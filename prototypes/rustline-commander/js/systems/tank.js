@@ -14,7 +14,8 @@ function toggleTankPace() { tankFastPref = !tankFastPref; }
 function tankFast() { return tankFastPref !== (down.has('ShiftLeft') || down.has('ShiftRight')); }
 function tankFootprint(x, z, h, dense) {
   const s = Math.sin(h), c = Math.cos(h), out = [];
-  for (const lx of [-1.3, 0, 1.3]) for (const lz of dense ? [-2.3, -1.15, 0, 1.15, 2.3] : [-2.3, 0, 2.3]) out.push({ x: x + c * lx + s * lz, z: z - s * lx + c * lz, lx, lz });
+  // dense (the collision test): every 65-77 cm, so the corner of a wall never slips in between and wedges the hull (iteration 81)
+  for (const lx of dense ? [-1.3, -0.65, 0, 0.65, 1.3] : [-1.3, 0, 1.3]) for (const lz of dense ? [-2.3, -1.53, -0.77, 0, 0.77, 1.53, 2.3] : [-2.3, 0, 2.3]) out.push({ x: x + c * lx + s * lz, z: z - s * lx + c * lz, lx, lz });
   return out;
 }
 /** Ground under a hull point: the smoothed relief (as drawn), or the top of something low and hard it drives onto. */
@@ -46,9 +47,10 @@ function tankFits(tk, x, z, h, climb) {
     let top = world.hmap[i];
     if (top > g && top - s > 0.6) { // something built or grown stands here
       const t = world.vox[VH * i + top - 1];
-      if (SOFTV.has(t)) { crushColumn(ix, iz, g, p.x, p.z, tk); top = world.hmap[i]; }
+      if (SOFTV.has(t)) { if (world.fmark[VH * i + top - 1] === 1) structCrushColumn(ix, iz, g, top); crushColumn(ix, iz, g, p.x, p.z, tk); top = world.hmap[i]; } // (a pile on the fine grid too: js/structs.js)
       // hard: a wall when it rises past climb above where this point of the hull rides now (a bridge deck does not)
-      if (top > g && top - Math.min(rideH(now[k].x, now[k].z), tk.y + 3) > climb) return null;
+      // (measured from its own ground at least, as the paths do, hardNear: a 1 m stub is never a wall to them and one to the hull)
+      if (top > g && top - Math.max(g, Math.min(rideH(now[k].x, now[k].z), tk.y + 3)) > climb) return null;
     }
     if (Math.abs(s - smoothH(now[k].x, now[k].z)) > tune.tank_step_max) return null; // a cliff wall, up or down: never driven (M1)
     const r = rideH(p.x, p.z), r0 = rideH(now[k].x, now[k].z);
@@ -141,12 +143,12 @@ function updateTank(dt) {
   if (state.mouse3) {
     const m = state.mouse3, d = Math.max(5, Math.min(150, Math.hypot(m.x - tk.x, m.z - tk.z)));
     const ax = tk.x + Math.sin(tk.turretYaw) * d, az = tk.z + Math.cos(tk.turretYaw) * d;
-    const ay = tk.aligned ? m.y : Math.max(world.WL - 0.2, Math.min(hAt(ax, az), 60));
+    const ay = tk.aligned ? m.y : Math.max(waterLevelAt(ax, az), Math.min(hAt(ax, az), 60));
     state.aimP = { x: ax, y: ay, z: az, dist: d };
     state.fireLine = lineOfFire(tk, S, state.aimP);
     // the coax (right click): the same bearing, as far as its range reaches, a straight line (fireTankMG)
     const sec = secWeapon(), d2 = Math.min(d, sec.range), bx = tk.x + Math.sin(tk.turretYaw) * d2, bz = tk.z + Math.cos(tk.turretYaw) * d2;
-    state.aimS = { x: bx, y: d2 < d ? Math.max(world.WL - 0.2, hAt(bx, bz)) : ay, z: bz, dist: d2, short: d > sec.range };
+    state.aimS = { x: bx, y: d2 < d ? Math.max(waterLevelAt(bx, bz), hAt(bx, bz)) : ay, z: bz, dist: d2, short: d > sec.range };
     state.fireLine2 = lineOfFire(tk, S, state.aimS, true);
   }
   if (state.mode === 'tank' && MS.l && !state.menu && !state.menuBlock && tk.reload <= 0 && state.aimP) { if (S.wkind === 'bullet') fireTankMG(tk, S); else if (S.wkind === 'flame') fireFlame(tk, S); else if (useRound()) fireCannon(tk, S); else tk.reload = 0.4; }
@@ -193,7 +195,7 @@ function fireCannon(tk, S) {
   const ang = rng() * Math.PI * 2, rr = Math.sqrt(rng()), k = Math.sqrt(tune.spread_long);
   const al = Math.cos(ang) * rr * R * k, ac = Math.sin(ang) * rr * R / k, sy = Math.sin(tk.turretYaw), cy = Math.cos(tk.turretYaw);
   const tx = a.x + sy * al + cy * ac, tz = a.z + cy * al - sy * ac;
-  const ty = tk.aligned && rr < 1.2 ? a.y : Math.max(world.WL - 0.2, hAt(tx, tz));
+  const ty = tk.aligned && rr < 1.2 ? a.y : Math.max(waterLevelAt(tx, tz), hAt(tx, tz));
   const mx = tk.x + Math.sin(tk.turretYaw) * (1.2 + S.barrel), mz = tk.z + Math.cos(tk.turretYaw) * (1.2 + S.barrel), my = tk.vy + 1.95;
   const dt = S.dtype || SHELLS[state.shell].dtype || state.shell; // a rocket launcher fires its own kind; a gun the round loaded (incendiary: fire)
   const own = S.dtype ? null : state.shell; // the round's reach on men, its crater and its strength on walls (iteration 74)

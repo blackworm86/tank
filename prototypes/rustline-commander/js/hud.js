@@ -101,11 +101,11 @@ function minimapImage() {
     UI.mapT = state.t; UI.mapGen = world.gen; world.mapDirty = false;
     const c = UI.map.getContext('2d'), img = c.createImageData(N, N), d = img.data;
     for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
-      const h = world.hmap[x + N * z], i = (x + N * z) * 4;
+      const h = world.hmap[x + N * z], i = (x + N * z) * 4, wet = world.wcls ? world.wcls[x + N * z] : 0;
       let col;
-      if (h < world.WL) col = 0x4d6f5a;
+      if (wet) col = wet === 2 ? 0x3e6470 : 0x6c8f86; // deep water, a ford (js/water.js)
       else { const t = world.vox[vi(x, h - 1, z)]; col = VCOL[t] || 0x888888; }
-      const k = h < world.WL ? 1 : 0.72 + Math.min(1, h / 22) * 0.45;
+      const k = wet ? 1 : 0.72 + Math.min(1, h / 22) * 0.45;
       d[i] = Math.min(255, ((col >> 16) & 255) * k); d[i + 1] = Math.min(255, ((col >> 8) & 255) * k); d[i + 2] = Math.min(255, (col & 255) * k); d[i + 3] = 255;
     }
     c.putImageData(img, 0, 0);

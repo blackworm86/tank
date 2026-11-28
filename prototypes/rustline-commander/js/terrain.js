@@ -103,7 +103,7 @@ function surfaceY(x, z) {
   if (!smoothLook()) { // the voxel look: bare ground is the sloped surface through its corners (world.cor)
     const ix = Math.floor(x), iz = Math.floor(z); if (!inMap(ix, iz) || !world.cor) return hAt(x, z);
     const i = ix + world.N * iz;
-    return world.hmap[i] === world.groundRaw[i] ? smoothH(x, z) : hAt(x, z);
+    return world.hmap[i] === world.groundRaw[i] ? (FG.h && world.road[i] !== 2 ? fineY(x, z) : smoothH(x, z)) : hAt(x, z); // the 25 cm ground (js/ground.js)
   }
   if (!TER.ground || TER.N !== world.N) return hAt(x, z);
   const ix = Math.floor(x), iz = Math.floor(z); if (!inMap(ix, iz)) return hAt(x, z);

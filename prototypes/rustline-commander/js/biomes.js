@@ -259,7 +259,7 @@ function powerLine(sites) {
 /** A free spot for a hedgehog at (x, z): dry, level, nothing built or grown, no road under it or beside it. */
 function trapSpot(x, z) {
   const N = world.N, g = groundOf(x, z);
-  if (x < 3 || z < 3 || x > N - 4 || z > N - 4 || g < world.WL + 1) return false;
+  if (x < 3 || z < 3 || x > N - 4 || z > N - 4 || wetGround(x + N * z, g, 1)) return false;
   for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const i = x + a + N * (z + b); if (world.road[i] || world.sown[i] || world.bld[i] || world.hmap[i] > groundOf(x + a, z + b) || Math.abs(groundOf(x + a, z + b) - g) > 0) return false; }
   return true;
 }
@@ -283,15 +283,24 @@ function trapClusters(sites) {
  * Finds a free, dry, fairly flat footprint w x d (plus margin) away from the sites, the roads and anything
  * already built. Returns {x, z, g} with g the height to level it to, or null.
  */
+/**
+ * A free area for a w x d building. With o.score (js/settle.js: farmScore, villageScore...) the best of up to
+ * o.pick good areas found: buildings go where the land suits them (iteration 80); without it, the first found.
+ */
 function findArea(w, d, o) {
   const N = world.N, m = o.margin ?? 2, flat = o.flat ?? 3, road = o.road ?? 3;
+  let best = null, bs = -1e9, got = 0;
   for (let tries = 0; tries < (o.tries || 60); tries++) {
     const x = o.cx != null ? Math.round(o.cx + (rng() - 0.5) * 2 * o.r - w / 2) : 6 + Math.floor(rng() * (N - 12 - w));
     const z = o.cz != null ? Math.round(o.cz + (rng() - 0.5) * 2 * o.r - d / 2) : 6 + Math.floor(rng() * (N - 12 - d));
     if (x < 5 || z < 5 || x + w > N - 5 || z + d > N - 5) continue;
-    if (areaOK(x, z, w, d, m, flat, road, o.sites)) return { x, z, g: areaG(x, z, w, d) };
+    if (!areaOK(x, z, w, d, m, flat, road, o.sites)) continue;
+    const A = { x, z, g: areaG(x, z, w, d) };
+    if (!o.score) return A;
+    const s = o.score(A, w, d) + rng() * 0.5; if (s > bs) { bs = s; best = A; }
+    if (++got >= (o.pick || 6)) break;
   }
-  return null;
+  return best;
 }
 function areaG(x, z, w, d) { let s = 0, n = 0; for (let dz = 0; dz < d; dz++) for (let dx = 0; dx < w; dx++) { s += groundOf(x + dx, z + dz); n++; } return Math.max(world.WL + 1, Math.round(s / n)); }
 function areaOK(x, z, w, d, m, flat, road, sites) {
@@ -300,7 +309,7 @@ function areaOK(x, z, w, d, m, flat, road, sites) {
   for (let dz = -m; dz < d + m; dz++) for (let dx = -m; dx < w + m; dx++) {
     const xx = x + dx, zz = z + dz; if (!inMap(xx, zz)) return false;
     const i = xx + N * zz, g = groundOf(xx, zz);
-    if (g < WL + 1 || world.bld[i] || world.keep[i] || world.hmap[i] > g) return false; // water, a building, a kept place (the garage), anything built or grown
+    if (wetGround(i, g, 1) || world.bld[i] || world.keep[i] || world.hmap[i] > g) return false; // water, a building, a kept place (the garage), anything built or grown
     if (dx >= 0 && dz >= 0 && dx < w && dz < d) { lo = Math.min(lo, g); hi = Math.max(hi, g); }
   }
   if (hi - lo > flat) return false;
@@ -316,7 +325,7 @@ function recomputeArea(x0, z0, w, d) { for (let z = z0; z < z0 + d; z++) for (le
 
 /** A farmstead: farmhouse, barn, a silo or a water tower, hay, a fence round the yard. */
 function farmstead(sites) {
-  const A = findArea(18, 16, { sites, flat: 3, margin: 2 });
+  const A = findArea(18, 16, { sites, flat: 3, margin: 2, score: farmScore, tries: 120 }); // low, flat land near water (js/settle.js)
   if (!A) return false;
   levelGround(A.x, A.z, 18, 16, A.g, 1); recomputeArea(A.x - 2, A.z - 2, 22, 20);
   const g = A.g;
@@ -329,11 +338,12 @@ function farmstead(sites) {
   addProp('barrel', A.x + 8.5, g, A.z + 7.5, { ay: g - 1, crush: true, col: 0x56693a });
   keepArea(A.x, A.z, 18, 16, 1);
   recomputeArea(A.x - 4, A.z - 4, 26, 24);
+  settleTrack(A.x + 8, A.z + 9); // a dirt track from the yard down to the road (js/settle.js)
   return true;
 }
 /** A village: a church (or a well) on a paved square, houses round it with their doors to the square. */
 function village(sites) {
-  const C = findArea(12, 12, { sites, flat: 3, margin: 3, tries: 120 });
+  const C = findArea(12, 12, { sites, flat: 3, margin: 3, tries: 160, score: villageScore }); // off a road, near water (js/settle.js)
   if (!C) return false;
   const cx = C.x + 6, cz = C.z + 6;
   levelGround(C.x, C.z, 12, 12, C.g, 1);
@@ -351,6 +361,7 @@ function village(sites) {
     onArea({ x: hx, z: hz, g: areaG(hx, hz, w, d) }, w, d, (x, z, gg) => buildHouse(x, z, w, d, gg, { wall: [V.PLAST, V.BRICK, V.PLAST, V.ADOBE][Math.floor(rng() * 4)], corner: V.BRICK, roof: rng() < 0.8 ? 'gable' : 'flat', roofT: rng() < 0.75 ? V.TILE : V.METAL, chimney: rng() < 0.5, floors: rng() < 0.3 ? 2 : 1, shape: rng() < 0.3 ? 'L' : 'rect', face }));
     n++;
   }
+  settleTrack(C.x + 1, C.z + 11); // a track from the square to the road (js/settle.js)
   return true;
 }
 /**
@@ -367,7 +378,7 @@ function cityGrid(sites, ns) {
       if (dx >= 0 && dz >= 0 && dx < B && dz < B) continue;
       const xx = x + dx, zz = z + dz; if (!inMap(xx, zz) || world.road[xx + N * zz]) continue;
       if (sites.some(s => Math.hypot(xx - s.x, zz - s.z) < padR(s) + 1)) continue;
-      const g = groundOf(xx, zz); if (g > world.WL && world.hmap[xx + N * zz] === g) world.vox[vi(xx, g - 1, zz)] = V.ROAD;
+      const g = groundOf(xx, zz); if (!wetGround(xx + N * zz, g, 0.5) && world.hmap[xx + N * zz] === g) world.vox[vi(xx, g - 1, zz)] = V.ROAD;
     }
     if (!areaOK(x, z, B, B, 1, 4, 2, sites)) continue;
     const r = rng(), g = areaG(x, z, B, B);
@@ -389,6 +400,7 @@ function cityGrid(sites, ns) {
  */
 function buildLayout(sites, placed, freeSpot, P, ns) {
   const L = LAYOUTS[world.layout];
+  settleMaps(); // how far each cell lies from water and from a road (js/settle.js)
   if (L.build) L.build(placed, ns); // the layout's own buildings (the LAYOUTS entry)
   buildSettlement(sites, placed); // factions.js: the settlement of the faction holding the sector
   if (L.after) L.after(placed, ns);
@@ -431,7 +443,7 @@ function buildGarage(s, R) {
       const x = cx + a, z = cz + b; if (!inMap(x, z) || x < 3 || z < 3 || x > N - 4 || z > N - 4) { score += 100; continue; }
       if (world.road[x + N * z] && Math.abs(a) <= 4 && Math.abs(b) <= 4) score += 100;
       const h = colTop(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h);
-      if (h < WL + 1) score += 20;
+      if (wetGround(x + N * z, h, 1)) score += 20;
     }
     score += (hi - lo) * 2;
     const gx = s.x + ux * (R + 2), gz = s.z + uz * (R + 2);

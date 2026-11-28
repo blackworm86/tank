@@ -50,7 +50,7 @@ function initView() {
 
   initTerrain(); // terrain.js: ground textures, ground material, trees, tufts, stones
   R3.water = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshPhongMaterial({ color: 0x3d5a50, specular: 0x9fb0a6, shininess: 90, transparent: true, opacity: 0.84, depthWrite: false, normalMap: R3.terTex.wn, normalScale: new THREE.Vector2(0.55, 0.55) }));
-  R3.water.rotation.x = -Math.PI / 2; R3.water.receiveShadow = !CHEAP; sc.add(R3.water);
+  R3.water.rotation.x = -Math.PI / 2; R3.water.receiveShadow = !CHEAP; sc.add(R3.water); R3.water.visible = false; // the water is drawn cell by cell (js/water.js)
   R3.outer = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshBasicMaterial({ color: 0x000000, fog: false })); // the void past the map's edge
   R3.outer.rotation.x = -Math.PI / 2; sc.add(R3.outer);
 
@@ -108,7 +108,7 @@ function ellipsePoints(line, cx, cz, ra, rb, ang, lift, y, dashed) {
   for (let i = 0; i < n; i++) {
     const t = i / n * Math.PI * 2, u = Math.cos(t) * ra, v = Math.sin(t) * rb, x = cx + s * u + c * v, z = cz + c * u - s * v;
     const h = y != null ? y : hAt(x, z);
-    a.setXYZ(i, x, (h < 99 ? Math.max(h, world.WL - 0.2) : world.WL) + lift, z);
+    a.setXYZ(i, x, (h < 99 ? Math.max(h, waterLevelAt(x, z)) : world.WL) + lift, z);
   }
   a.needsUpdate = true;
   if (dashed) line.computeLineDistances();
@@ -217,7 +217,7 @@ function buildChunkGeo(cx, cz) {
     const top = world.hmap[x + N * z], base = VH * (x + N * z), gtop = sm ? TER.ground[x + N * z] : 0;
     // a building's walls reach down past the drawn ground so no gap shows under them
     let skirt = 0, g0 = 0, low = 0;
-    if (!sm) { qx = x; qz = z; g0 = gh(x, z); const m = pushGround(x, z, gh, quad); low = m === undefined ? g0 : g0 - m; } // the ground drawn as a surface; built voxels from its top
+    if (!sm) { qx = x; qz = z; g0 = gh(x, z); if (FG.h) low = 0.6; else { const m = pushGround(x, z, gh, quad); low = m === undefined ? g0 : g0 - m; } } // the ground drawn on its 25 cm grid (js/ground.js) or as a surface; built voxels from its top
     if (sm && top > gtop) { let lo = gtop; for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) if (inMap(x + dx, z + dz)) lo = Math.min(lo, TER.gs[x + dx + N * (z + dz)]); skirt = gtop - lo + 0.6; }
     for (let y = sm ? gtop : g0; y < top; y++) {
       const t = world.vox[base + y]; if (!t || t === V.TREE || world.fmark[base + y] === 1) continue; // a structure draws its own fine cells (js/structs.js)
@@ -263,6 +263,7 @@ function setChunk(key) {
   if (m) { m.geometry.dispose(); m.geometry = g; }
   else { m = new THREE.Mesh(g, R3.voxMat); m.castShadow = !CHEAP; m.receiveShadow = !CHEAP; R3.chunks.set(key, m); R3.chunkGroup.add(m); }
   setTerrainChunk(key);
+  if (!smoothLook()) groundChunk(key); // the 25 cm ground (js/ground.js)
   TER.decorDirty = true;
 }
 /** Throws away every chunk and builds the new world's. */
@@ -276,6 +277,8 @@ function rebuildWorldView() {
   world.dirty.clear();
   applyBiomeView(); rebuildDecor(); buildPropsView();
   rebuildStructsView(); // js/structs.js: one mesh a structure
+  if (!smoothLook()) rebuildGroundView(); // js/ground.js: the 25 cm ground
+  rebuildWaterView(); // js/water.js: the water, cell by cell
   const WS = world.N;
   R3.terTex.wn.repeat.set(WS / 9, WS / 9);
   R3.water.scale.set(WS, WS, 1); R3.water.position.set(world.N / 2, world.WL - 0.2, world.N / 2);
@@ -631,7 +634,11 @@ function pickWorld(mx, my) {
   const { o, d } = screenRay(mx, my);
   const hit = rayVoxel(o.x, o.y, o.z, d.x, d.y, d.z, 1200);
   const tw = d.y < 0 ? (world.WL - 0.2 - o.y) / d.y : 1e9;
-  if (hit && hit.t < tw) return { x: o.x + d.x * hit.t, y: o.y + d.y * hit.t, z: o.z + d.z * hit.t };
+  if (hit && hit.t < tw) {
+    const p = { x: o.x + d.x * hit.t, y: o.y + d.y * hit.t, z: o.z + d.z * hit.t }, wl = waterLevelAt(p.x, p.z);
+    if (wl > p.y && d.y < 0) { const t2 = (wl - o.y) / d.y; return { x: o.x + d.x * t2, y: wl, z: o.z + d.z * t2 }; } // the water's surface over the bed
+    return p;
+  }
   if (tw < 1e9) return { x: o.x + d.x * tw, y: world.WL - 0.2, z: o.z + d.z * tw };
   return null;
 }
@@ -640,7 +647,7 @@ function ringPoints(line, cx, cz, r, lift, dashed) {
   for (let i = 0; i < n; i++) {
     const t = i / n * Math.PI * 2, x = cx + Math.cos(t) * r, z = cz + Math.sin(t) * r;
     const h = hAt(x, z);
-    a.setXYZ(i, x, (h < 99 ? Math.max(h, world.WL - 0.2) : world.WL) + lift, z);
+    a.setXYZ(i, x, (h < 99 ? Math.max(h, waterLevelAt(x, z)) : world.WL) + lift, z);
   }
   a.needsUpdate = true;
   if (dashed) line.computeLineDistances();
@@ -735,6 +742,7 @@ function renderWorld() {
   if (R3.worldGen !== world.gen || R3.look !== smoothLook()) rebuildWorldView();
   rebuildDirty(10);
   rebuildStructsDirty(8);
+  { const now = performance.now(), dt = Math.min(0.1, (now - (R3.lastFrame || now)) / 1000); R3.lastFrame = now; groundUpload(); drawWater(dt); } // js/ground.js, js/water.js
   if (TER.decorDirty && performance.now() - TER.decorAt > 400) rebuildDecor();
   R3.terTex.wn.offset.set((state.t || 0) * 0.011, (state.t || 0) * 0.006);
   updateCamera();
