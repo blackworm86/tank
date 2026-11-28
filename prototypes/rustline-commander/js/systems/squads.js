@@ -113,7 +113,17 @@ function setDest(m, x, z) {
     .map(v => ({ x: v.x, z: v.z, r: Math.min(v.rad + mr, Math.sqrt(dist2(v, m)) - 0.4) }));
   PF.avoid = (px, pz) => { for (const v of vs) if ((px - v.x) ** 2 + (pz - v.z) ** 2 < v.r * v.r) return true; return false; };
   PF.climb = climber(m) ? tune.climb_max : 0;
-  m.path = findPath(m.x, m.z, x, z, 1, m.veh ? 9000 : 12000, m.veh ? 1 : 3, m.veh ? tune.tank_ground_climb : 1); PF.avoid = null; PF.climb = 0;
+  const run = n => findPath(m.x, m.z, x, z, 1, n, m.veh ? 1 : 3, m.veh ? tune.tank_ground_climb : 1);
+  const short = p => { const q = p && p[p.length - 1]; return q ? Math.hypot(q.x - x, q.z - z) : 1e9; };
+  m.path = run(m.veh ? 9000 : 12000);
+  // a way that stops short (iteration 81), when it is not there already: searched again, first through the
+  // standing hulls (several vehicles sent off together close one another in: they will have moved by then), then
+  // wider (a long way round, a river crossed only by a far bridge)
+  if (short(m.path) > 6 && Math.hypot(m.x - x, m.z - z) > 6) {
+    if (vs.length) { PF.avoid = null; const p = run(m.veh ? 9000 : 12000); if (short(p) < short(m.path) - 1) m.path = p; }
+    if (m.veh && short(m.path) > 6) { const p = run(tune.path_nodes_far); if (short(p) < short(m.path)) m.path = p; }
+  }
+  PF.avoid = null; PF.climb = 0;
   if ((!m.path || m.path.length < 2) && !m.veh && raised(m)) { // stranded on a roof with no way down: he climbs down beside it
     const p = spotNear(m.x, m.z, m.id % 6); m.x = p.x; m.z = p.z; m.y = m.vy = hAt(p.x, p.z);
     m.path = findPath(m.x, m.z, x, z, 1, 6000, 3, 1);

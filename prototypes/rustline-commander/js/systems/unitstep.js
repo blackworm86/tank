@@ -174,7 +174,9 @@ function vehFits(e, x, z, hd) {
 function hullFree(e, x, z) {
   for (const o of state.ents) {
     if (o === e || !o.alive || !o.veh || o.inside) continue;
-    const R = e.rad + o.rad - 0.1, dn = (o.x - x) ** 2 + (o.z - z) ** 2;
+    // (a little past where the hulls push apart, so a hull never drives on into another that shoves it back: it is
+    // blocked instead, and backs out and finds another way, iteration 81)
+    const R = e.rad + o.rad + 0.05, dn = (o.x - x) ** 2 + (o.z - z) ** 2;
     if (dn < R * R && dn < (o.x - e.x) ** 2 + (o.z - e.z) ** 2) return false;
   }
   return true;
@@ -198,11 +200,12 @@ function driveAlong(e, dt) {
     e.backT -= dt; const v = 1.6, nx = e.x - Math.sin(e.heading) * v * dt, nz = e.z - Math.cos(e.heading) * v * dt;
     if (vehCanGo(e, nx, nz)) { e.x = nx; e.z = nz; e.vs = -v; } else e.backT = 0;
     e.moving = true;
-    if (e.backT <= 0 && e.dest) { e.vs = 0; const d0 = e.dest; setDest(e, d0.x, d0.z); }
+    if (e.backT <= 0 && e.dest) { e.vs = 0; const d0 = e.dest; setDest(e, d0.x, d0.z); e.exactT = tune.veh_exact_time; } // the new way followed cell by cell a while: the shortcut that wedged it is not taken again (iteration 81)
     return;
   }
   // (a point it is already on is always passed: steering at a point under the hull only spins it)
-  while (e.pi < last && (Math.hypot(P[e.pi].x - e.x, P[e.pi].z - e.z) < 1 || (Math.hypot(P[e.pi].x - e.x, P[e.pi].z - e.z) < LA && vehLine(e, P[e.pi + 1].x, P[e.pi + 1].z)))) e.pi++;
+  if (e.exactT > 0) e.exactT -= dt;
+  while (e.pi < last && (Math.hypot(P[e.pi].x - e.x, P[e.pi].z - e.z) < 1 || (!(e.exactT > 0) && Math.hypot(P[e.pi].x - e.x, P[e.pi].z - e.z) < LA && vehLine(e, P[e.pi + 1].x, P[e.pi + 1].z)))) e.pi++;
   const wp = P[e.pi], dx = wp.x - e.x, dz = wp.z - e.z, d = Math.hypot(dx, dz);
   let top = unitSpeed(e) * (shallow(e.x, e.z) ? 0.55 : 1), want = Math.atan2(dx, dz), dir = 1;
   // told which way to face and the way runs the other way: back up, front to the enemy
@@ -212,7 +215,8 @@ function driveAlong(e, dt) {
   if (e.pi === last && (d < Math.max(0.7, e.rad * 0.5) || (d < e.rad + 1.2 && off > 1.2))) { e.pi = P.length; e.vs = 0; e.moving = false; e.stuckT = 0; return; }
   const full = ((ENEMY[e.kind] && ENEMY[e.kind].hullTurnMove) || Math.max(60, hullTurn(e) * 1.4)) * Math.PI / 180;
   const roll = tracked(e) ? 1 : Math.min(1, tune.veh_wheel_turn + sp0 / Math.max(0.1, top) * (1 - tune.veh_wheel_turn) * 1.5);
-  e.heading = turnToward(e.heading, want, full * roll * dt);
+  // (a turn that would swing a corner of the hull into a wall waits: it drives on straight a little first, iteration 81)
+  { const nh = turnToward(e.heading, want, full * roll * dt); if (!vehFits(e, e.x, e.z, e.heading) || vehFits(e, e.x, e.z, nh)) e.heading = nh; }
   // the speed it wants: less into a turn, less near the end (tracks stop to pivot, wheels keep rolling)
   let aim = top * Math.max(tracked(e) ? 0 : 0.35, Math.cos(Math.min(Math.PI / 2, off)));
   if (e.pi === last) aim = Math.min(aim, 0.6 + d * 0.9);
@@ -235,7 +239,8 @@ function driveAlong(e, dt) {
   const strict = vehFits(e, e.x, e.z, e.heading), fits = (x, z) => (strict ? vehFits(e, x, z, e.heading) : vehCanGo(e, x, z)) && hullFree(e, x, z);
   const side = angDiff(e.heading, want) > 0 ? 1 : -1;
   let went = v < 1e-4;
-  for (const [da, k] of [[0, 1], [0.6 * side, 0.6], [-0.6 * side, 0.6]]) {
+  // (wider, slower slides too: a corner of the hull caught on the corner of a wall comes off it sideways, iteration 81)
+  for (const [da, k] of [[0, 1], [0.6 * side, 0.6], [-0.6 * side, 0.6], [1.2 * side, 0.35], [-1.2 * side, 0.35]]) {
     if (went) break;
     const a = e.heading + da, nx = e.x + Math.sin(a) * v * k * dir * dt, nz = e.z + Math.cos(a) * v * k * dir * dt;
     if (fits(nx, nz)) { e.x = nx; e.z = nz; went = true; }
@@ -244,8 +249,11 @@ function driveAlong(e, dt) {
   else { e.vs = 0; e.blockT = (e.blockT || 0) + dt; if (e.blockT > 0.6) { e.blockT = 0; e.backT = 0.9; } } // wedged: back up, then a new way
   e.moving = true;
   // no headway for a while (giving way, or circling): think again about the way, round the standing hulls
-  const now = Math.hypot(wp.x - e.x, wp.z - e.z);
-  e.stuckT = Math.max(0, (e.stuckT || 0) + (d - now < top * dt * 0.1 && (off < 0.5 || aim === 0) ? dt : -dt * 2));
+  // (measured from the last frame, not from before this move: a hull shoved back by the one it presses on, unitstep's
+  // push apart, makes no headway however it slides, iteration 81)
+  const now = Math.hypot(wp.x - e.x, wp.z - e.z), d0 = e.lastWp === wp && e.lastD != null ? e.lastD : d;
+  e.stuckT = Math.max(0, (e.stuckT || 0) + (d0 - now < top * dt * 0.1 && (off < 0.5 || aim === 0) ? dt : -dt * 2));
+  e.lastWp = wp; e.lastD = now;
   // held up a few metres short of the end (a hull parked there): close enough, it stops here
   if (e.stuckT > tune.unstick_time && e.dest && Math.hypot(e.dest.x - e.x, e.dest.z - e.z) < 5) { e.pi = P.length; e.vs = 0; e.moving = false; e.stuckT = 0; return; }
   if (e.stuckT > tune.unstick_time && e.dest) { const d0 = e.dest; e.stuckT = 0; setDest(e, d0.x + (rng() - 0.5) * 1.5, d0.z + (rng() - 0.5) * 1.5); }

@@ -23,9 +23,13 @@ function hardNear(x, z) {
   for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) {
     const xx = x + a, zz = z + b; if (!inMap(xx, zz)) continue;
     const i = xx + world.N * zz, h = world.hmap[i];
+    if (world.wunder && world.wunder[i]) { // a bridge (js/bridges.js): its railing is a wall a hull keeps a cell off, its deck is ridden like ground
+      if (!world.road[i] && a >= -1 && a <= 1 && b >= -1 && b <= 1) return true;
+      continue;
+    }
     if (Math.abs(world.groundRaw[i] - c) >= tune.map_cliff) return true; // a cliff edge, above or below (M7)
     if (a < -1 || a > 1 || b < -1 || b > 1) continue;
-    if (h < world.WL - 1) return true; // deep water beside: a hull would hang over it
+    if (world.wcls && world.wcls[i] === 2) return true; // deep water beside: a hull would hang over it
     if (h - world.groundRaw[i] > 1 && !SOFTV.has(world.vox[VH * i + h - 1]) && world.road[i] !== 2) return true;
   }
   return false;
@@ -98,9 +102,10 @@ function recomputeColumn(x, z) {
   for (let y = VH - 1; y >= 0; y--) if (world.vox[base + y]) { h = y + 1; break; }
   world.hmap[x + world.N * z] = h;
   world.navGen = (world.navGen || 0) + 1;
+  if (FG.h) groundReconcile(x, z); // the 25 cm ground follows a 1 m column changed by other hands (js/ground.js)
 }
 /** A cell a soldier can stand in: on the map and not deeper than a ford. */
-function walkable(x, z) { return inMap(x, z) && world.hmap[x + world.N * z] >= world.WL - 1; }
+function walkable(x, z) { return inMap(x, z) && (!world.wcls || world.wcls[x + world.N * z] < 2); }
 /** A cell standing above most of its neighbours: the top of a wall, a crate, a pillar. Soldiers do not stand there. */
 function perch(x, z) {
   if (!inMap(x, z)) return false;
@@ -108,8 +113,10 @@ function perch(x, z) {
   for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if ((dx || dz) && hAt(x + dx, z + dz) <= h - 1) hi++;
   return hi >= 5;
 }
-function deepWater(x, z) { const h = hAt(x, z); return h < world.WL - 1; }
-function shallow(x, z) { return hAt(x, z) < world.WL; }
+/** Deep water (js/water.js: water_deep or more over the ground): no way through. */
+function deepWater(x, z) { const ix = Math.floor(x), iz = Math.floor(z); return !!world.wcls && inMap(ix, iz) && world.wcls[ix + world.N * iz] === 2; }
+/** Water at all (a ford or deeper): slow going, no place to stand and fight. */
+function shallow(x, z) { const ix = Math.floor(x), iz = Math.floor(z); return !!world.wcls && inMap(ix, iz) && world.wcls[ix + world.N * iz] >= 1; }
 
 // ---- Generation -----------------------------------------------------------------------------
 /** Builds a whole new map for a run from rng(). Returns the sites (start, outposts, camps, fortress...). */
@@ -164,6 +171,8 @@ function wgFrame(G) {
   world.scorch = new Uint8Array(N * N);
   world.groundRaw = new Uint8Array(N * N); world.gsm = new Float32Array(N * N); world.cor = new Float32Array(N * N * 4);
   world.buildings = []; world.bld = new Int16Array(N * N); world.props = []; world.keep = new Uint8Array(N * N);
+  world.bruns = []; world.wunder = null; world.bkind = null; world.bdeck = null; // the bridges (js/bridges.js)
+  world.wbed = new Uint8Array(N * N); world.wd = null; world.wcls = null; world.wgen = null; // the water (js/land.js plans it, js/water.js runs it)
   structsReset(N); // js/structs.js: the structures on their fine grid
   world.dirty.clear(); world.gen++; world.mapDirty = true;
   const ns = Math.floor(rng() * 1e6);
@@ -182,88 +191,7 @@ function wgFrame(G) {
   if (lands.length) lands[0].land(P);
   Object.assign(G, { P, S, N, WL, ns, C, real, canon, SC, EC, GS });
 }
-/** The water and the long lines: the river (wide in the river geography), the mesa and its canyon, the lakes, the fords. */
-function wgWater(G) {
-  const { P, N, ns, canon, SC, EC } = G;
-  const wideRiver = world.geos.some(g => GEOS[g].wideRiver);
-  // Polylines in canonical space (start near 0,0; fortress near N,N).
-  const poly = (ax, az, bx, bz, wig, freq, s, n) => {
-    const pts = [], L = Math.hypot(bx - ax, bz - az), px = -(bz - az) / L, pz = (bx - ax) / L;
-    const ph = rng() * 6.28;
-    for (let i = 0; i <= n; i++) {
-      const t = i / n, off = Math.sin(t * freq + ph) * wig + (vnoise(t * 5, 0.5, s) - 0.5) * wig * 1.6;
-      pts.push([ax + (bx - ax) * t + px * off, az + (bz - az) * t + pz * off, t]);
-    }
-    return pts;
-  };
-  // the river crosses the way somewhere between a third and two thirds of it, at a slant of its own (or there is none)
-  const rt = 0.35 + rng() * 0.3, rb = (rng() - 0.5) * 1.3, rmx = SC[0] + (EC[0] - SC[0]) * rt, rmz = SC[1] + (EC[1] - SC[1]) * rt;
-  const rdir = [Math.cos(-Math.PI / 4 + rb), Math.sin(-Math.PI / 4 + rb)], RL = N * 0.95;
-  const river = wideRiver || rng() < tune.river_chance ? poly(rmx - rdir[0] * RL, rmz - rdir[1] * RL, rmx + rdir[0] * RL, rmz + rdir[1] * RL, 9, 8, ns + 3, 260) : [];
-  const mesa = poly(N * 0.3, N * 1.1, N * 1.1, N * 0.3, 5, 4, ns + 4, 160);
-  const canyon = poly(N * 0.5, N * 0.5, N * 0.9, N * 0.9, 7, 7, ns + 5, 120);
-  const lakes = [];
-  if (P.lakes) for (let k = 0; k < 6 && lakes.length < 2 + (rng() < 0.4 ? 1 : 0); k++) { // anywhere off the start, the exit and the river
-    const [x, z] = canon(16 + rng() * (N - 32), 16 + rng() * (N - 32));
-    if (Math.hypot(x - SC[0], z - SC[1]) < 34 || Math.hypot(x - EC[0], z - EC[1]) < 34 || (river.length && distTo(river, x, z) < 22)) continue;
-    lakes.push({ x, z, r: 6 + rng() * 6 });
-  }
-  const wide = wideRiver && river.length > 0, fords = wide ? [river[Math.floor(river.length * (0.3 + rng() * 0.12))], river[Math.floor(river.length * (0.6 + rng() * 0.12))]] : [];
-  // every river can be forded somewhere (iteration 57): a narrow one gets river_fords fords spread along the way
-  const nf = Math.round(tune.river_fords);
-  if (!wide && river.length) for (let k = 0; k < nf; k++) fords.push(river[Math.floor(river.length * (0.36 + (k + 0.2 + rng() * 0.6) * 0.28 / nf))]);
-  world.fords = fords; // in canonical space (G.canon): for checks
-  Object.assign(G, { river, mesa, canyon, lakes, wide, fords });
-}
-/** The relief: noise, mountains, the mesa, the geography, the river valley, the shape's walls, the lakes; then the soft blurs. */
-function wgRelief(G) {
-  const { P, N, WL, ns, C, canon, GS, river, mesa, canyon, lakes, wide, fords } = G;
-  // the map's shape: open, a valley between rock walls along the way, a basin ringed by mountains (biomes.js)
-  const SH = SHAPES[world.shape], wallK = SH && SH.wall ? (cx, cz) => SH.wall(cx, cz, N, ns, C) : () => 0;
-  const Hf = new Float32Array(N * N);
-  for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
-    const [cx, cz] = canon(x, z);
-    let h = 6 + fbm(cx / 36, cz / 36, ns, 4) * P.relief;
-    const rg = 1 - Math.abs(vnoise(cx / 20, cz / 20, ns + 7) * 2 - 1);
-    const mask = smooth(0.52, 0.75, fbm(cx / 50, cz / 50, ns + 9, 3));
-    h += mask * rg * rg * 20 * P.mountains;
-    // the mesa band, cut by a canyon
-    const dm = distTo(mesa, cx, cz);
-    const raise = 9 * smooth(13, 9, dm);
-    const dc = distTo(canyon, cx, cz);
-    const cut = smooth(5.5, 3, dc);
-    if (P.mesa) h += raise * (1 - cut);
-    h += GS.raise(cx, cz); // ridges and passes, plateaus
-    // the river valley (wide and deep in the river geography: bridges and a ford or two are the only crossings)
-    const dr = distTo(river, cx, cz), wd = wide ? 3.2 : 0;
-    if (dr < 10 + wd * 1.5) h = Math.min(h, WL + 0.6 + (dr - 4 - wd) * 0.9);
-    if (dr < 4.2 + wd) h = Math.min(h, WL - 1);
-    if (dr < 2.6 + wd) h = Math.min(h, WL - 2.2);
-    if (fords.length && dr < 4.2 + wd && fords.some(f => Math.hypot(cx - f[0], cz - f[1]) < 6)) h = Math.max(h, WL - 0.6); // a ford: shallow enough to drive
-    // a ford's banks come down to it as a track a tank climbs (1 every 2 m), cut through whatever rises there (iteration 57)
-    for (const f of fords) { const df = Math.hypot(cx - f[0], cz - f[1]); if (df < 16) h = Math.min(h, WL - 0.6 + Math.max(0, df - 5) * 0.5); }
-    const wk = wallK(cx, cz); if (wk > 0) h = h * (1 - wk) + (tune.wall_height + fbm(cx / 9, cz / 9, ns + 52, 2) * 4) * wk; // the rock walls of a valley or a basin
-    for (const L of lakes) {
-      const dl = Math.hypot(cx - L.x, cz - L.z);
-      if (dl < L.r + 5) h = Math.min(h, WL + 0.5 + (dl - L.r) * 0.7);
-      if (dl < L.r) h = Math.min(h, WL - 1.5 - (L.r - dl) * 0.25);
-    }
-    Hf[x + N * z] = h;
-  }
-
-  // soft blurs: hills become ramps a tank can climb, while mesas and ridges stay cliffs
-  for (let pass = 0; pass < Math.round(tune.terrain_smooth); pass++) {
-    const B = new Float32Array(N * N);
-    for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
-      let s = 0, n = 0;
-      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, zz = z + dz; if (xx < 0 || zz < 0 || xx >= N || zz >= N) continue; s += Hf[xx + N * zz]; n++; }
-      const i = x + N * z, m = s / n;
-      B[i] = Math.abs(m - Hf[i]) < 2.5 ? m : Hf[i];
-    }
-    Hf.set(B);
-  }
-  Object.assign(G, { wallK, Hf });
-}
+// The water and the relief (the natural land) are built in js/land.js (iteration 80).
 /** The sites: the start, the exit or the fortress, the outposts, the camps; named, and the ground under them flattened. */
 function wgSites(G) {
   const { P, S, N, WL, real, canon, SC, EC, GS, river, mesa, lakes, wide, wallK, Hf } = G;
@@ -286,23 +214,38 @@ function wgSites(G) {
   sites.start = place(SC[0], SC[1], 'start');
   sites.fortress = place(EC[0], EC[1], world.spec && !S.final ? 'exit' : 'fortress'); // a sector's exit, or the Horde's gate
   // outposts along the way, one each side of the river
+  // (iteration 80, js/settle.js: the best of a few good spots, near water on dry level ground)
   for (const t of (S.outposts === 0 ? [] : S.outposts === 1 ? [0.5] : [0.3, 0.68])) {
-    for (let tries = 0; tries < 200; tries++) {
-      const off = (rng() - 0.5) * (60 + tries), along = (rng() - 0.5) * Math.min(40, tries * 0.3);
-      const cx = SC[0] + (EC[0] - SC[0]) * t + off * 0.7 + along, cz = SC[1] + (EC[1] - SC[1]) * t - off * 0.7 + along;
-      if (okSpot(cx, cz, placed, 26)) { sites.outposts.push(place(cx, cz, 'outpost')); break; }
-    }
+    let n = 0;
+    const tryOne = () => {
+      for (; n < 200; n++) {
+        const off = (rng() - 0.5) * (60 + n), along = (rng() - 0.5) * Math.min(40, n * 0.3);
+        const cx = SC[0] + (EC[0] - SC[0]) * t + off * 0.7 + along, cz = SC[1] + (EC[1] - SC[1]) * t - off * 0.7 + along;
+        if (okSpot(cx, cz, placed, 26)) { n++; return { cx, cz }; }
+      }
+      return null;
+    };
+    const c = siteBest(8, tryOne, c => outpostScore(G, c));
+    if (c) sites.outposts.push(place(c.cx, c.cz, 'outpost'));
   }
   // camps, the first close to the start
+  // (iteration 80, js/settle.js: raiders hold the high ground that looks down on the way through)
   const want = P.camps;
-  for (let tries = 0; tries < 600 && sites.camps.length < want; tries++) {
-    let cx, cz;
-    if (sites.camps.length === 0 && tries < 150) { const a = Math.PI / 4 + (rng() - 0.5) * 0.9, d = 54 + rng() * 8; cx = SC[0] + Math.cos(a) * d; cz = SC[1] + Math.sin(a) * d; }
-    else [cx, cz] = canon(16 + rng() * (N - 32), 16 + rng() * (N - 32));
-    if (Math.hypot(cx - SC[0], cz - SC[1]) < 50) continue;
-    if (Math.hypot(cx - EC[0], cz - EC[1]) < 30) continue;
-    if (!okSpot(cx, cz, placed, 24)) continue;
-    sites.camps.push(place(cx, cz, 'camp'));
+  const campTry = first => {
+    for (let k = 0; k < 40; k++) {
+      let cx, cz;
+      if (first) { const a = Math.PI / 4 + (rng() - 0.5) * 0.9, d = 54 + rng() * 8; cx = SC[0] + Math.cos(a) * d; cz = SC[1] + Math.sin(a) * d; }
+      else [cx, cz] = canon(16 + rng() * (N - 32), 16 + rng() * (N - 32));
+      if (Math.hypot(cx - SC[0], cz - SC[1]) < 50) continue;
+      if (Math.hypot(cx - EC[0], cz - EC[1]) < 30) continue;
+      if (!okSpot(cx, cz, placed, 24)) continue;
+      return { cx, cz };
+    }
+    return null;
+  };
+  for (let k = 0; k < want; k++) {
+    const c = siteBest(k ? 14 : 8, () => campTry(k === 0), c => campScore(G, c)) || siteBest(8, () => campTry(false), c => campScore(G, c));
+    if (c) sites.camps.push(place(c.cx, c.cz, 'camp'));
   }
   sites.camps.sort((a, b) => Math.hypot(a.cx - SC[0], a.cz - SC[1]) - Math.hypot(b.cx - SC[0], b.cz - SC[1]));
   sites.camps.forEach((c, i) => { c.tier = 1 + Math.floor(i * 3 / Math.max(1, sites.camps.length)); if (S.tier) c.tier = Math.min(3, S.tier + Math.floor(i * 2 / Math.max(2, sites.camps.length))); c.name = 'Campo ' + 'ABCDEFGH'[i]; });
@@ -366,10 +309,12 @@ function wgRoads(G) {
  */
 function wgSlopes(G) {
   const { N, WL, hi, placed } = G, k = 1 / Math.max(1, tune.ramp_run), C = tune.map_cliff, D2 = Math.SQRT2 * k;
+  const WT = G.wt || new Float32Array(N * N).fill(-1); // the water's planned level near each cell (js/land.js), -1 none
   const fix = new Uint8Array(N * N), f = new Float32Array(N * N);
+  const deck = i => world.road[i] === 2; // a bridge's deck stands over the land, not on it (js/bridges.js): nothing banks up to it
   for (let i = 0; i < N * N; i++) { if (world.road[i]) fix[i] = 1; f[i] = hi[i]; } // roads (graded at the ramp when carved) and bridges hold
   for (const s of placed) { const r = padR(s); for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) if (inMap(s.x + dx, s.z + dz)) fix[s.x + dx + N * (s.z + dz)] = 1; }
-  const wet = i => hi[i] < WL && !fix[i];
+  const wet = i => WT[i] >= 0 && hi[i] < WT[i] && !fix[i];
   const NB = [[1, 0, k], [-1, 0, k], [0, 1, k], [0, -1, k], [1, 1, D2], [-1, 1, D2], [1, -1, D2], [-1, -1, D2]];
   const sweep = (fn) => { // forward then backward over the map, until nothing changes
     for (let pass = 0; pass < 60; pass++) {
@@ -394,7 +339,8 @@ function wgSlopes(G) {
     let v = f[i];
     for (const [a, b, d] of NB) {
       const xx = x + a, zz = z + b; if (!inMap(xx, zz)) continue;
-      const j = xx + N * zz, q = wet(j) ? Math.max(f[j], WL - 1) : f[j]; // the bank meets the shallow bed at the ramp
+      const j = xx + N * zz; if (deck(j)) continue;
+      const q = wet(j) ? Math.max(f[j], WT[j] - 1) : f[j]; // the bank meets the shallow bed at the ramp
       if (Math.abs(f[i] - q) >= C) continue; // a cliff: the wall stays
       if (q + d < v) v = q + d;
     }
@@ -407,17 +353,18 @@ function wgSlopes(G) {
     let v = f[i];
     for (const [a, b, d] of NB) {
       const xx = x + a, zz = z + b; if (!inMap(xx, zz)) continue;
-      const j = xx + N * zz, q = wet(j) ? f[j] : Math.max(f[j], WL);
+      const j = xx + N * zz; if (deck(j)) continue;
+      const q = wet(j) ? f[j] : Math.max(f[j], WT[i]);
       if (Math.abs(f[i] - q) >= C) continue; // a canyon wall into the river stays
       if (q - d > v) v = q - d;
     }
-    v = Math.min(v, WL - 1);
+    v = Math.min(v, Math.floor(WT[i] - 0.3));
     if (v > f[i] + 1e-4) { f[i] = v; return 1; }
     return 0;
   });
   // 2. bank up: free land below a held cell (a road, a pad) rises to meet it at the ramp
   const g = new Float32Array(N * N).fill(-1e9);
-  for (let i = 0; i < N * N; i++) if (fix[i]) g[i] = f[i];
+  for (let i = 0; i < N * N; i++) if (fix[i] && !deck(i)) g[i] = f[i];
   sweep((x, z) => {
     const i = x + N * z; if (fix[i] || wet(i)) return 0;
     let v = g[i];
@@ -429,13 +376,14 @@ function wgSlopes(G) {
     if (v > g[i] + 1e-4) { g[i] = v; return 1; }
     return 0;
   });
-  for (let i = 0; i < N * N; i++) if (!fix[i]) hi[i] = wet(i) ? Math.min(WL - 1, Math.round(f[i])) : Math.max(WL, Math.round(Math.max(f[i], g[i])));
+  for (let i = 0; i < N * N; i++) if (!fix[i]) hi[i] = wet(i) ? Math.max(1, Math.min(Math.floor(WT[i] - 0.3), Math.round(f[i]))) : Math.max(WT[i] >= 0 ? Math.ceil(WT[i]) : 1, Math.round(Math.max(f[i], g[i]))); // dry land by the water stays over it
   // 3. clean up, on whole voxels: ledges become ramps, 1-cell pits fill, 1-cell spikes go
   for (let pass = 0; pass < 20; pass++) {
     let ch = 0;
     for (let z = 1; z < N - 1; z++) for (let x = 1; x < N - 1; x++) {
       const i = x + N * z; if (fix[i] || wet(i)) continue;
-      const n4 = [i - 1, i + 1, i - N, i + N];
+      const n4 = [i - 1, i + 1, i - N, i + N].filter(j => !deck(j));
+      if (!n4.length) continue;
       let lo = 1e9, hiN = -1e9;
       for (const j of n4) { lo = Math.min(lo, hi[j]); hiN = Math.max(hiN, hi[j]); }
       if (hi[i] < lo) { hi[i] = lo; ch++; continue; }
@@ -443,7 +391,7 @@ function wgSlopes(G) {
       for (const j of n4) {
         const d = hi[i] - hi[j];
         if (d >= 2 && d < C) { hi[i] = hi[j] + 1; ch++; break; } // a ledge above a neighbour: cut it to a ramp
-        if (-d >= 2 && -d < C && fix[j] && hi[j] >= WL) { hi[i] = hi[j] - 1; ch++; break; } // below a held cell: bank it up
+        if (-d >= 2 && -d < C && fix[j] && !(WT[j] >= 0 && hi[j] < WT[j])) { hi[i] = hi[j] - 1; ch++; break; } // below a held cell: bank it up
       }
     }
     if (!ch) break;
@@ -451,11 +399,12 @@ function wgSlopes(G) {
 }
 /** The voxel columns: bedrock, strata, dirt and sand, roads and bridges. */
 function wgColumns(G) {
-  const { N, WL, ns, hi } = G;
+  const { N, WL, ns, hi } = G, WT = G.wt;
   // Fill columns.
   const V_ = world.vox;
   for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
-    const i = x + N * z, h = hi[i], base = VH * i;
+    const i = x + N * z, base = VH * i;
+    const h = world.road[i] === 2 ? Math.max(1, Math.min(hi[i] - 1, world.wbed[i] || hi[i] - 1)) : hi[i]; // a bridge's column: the river bed only, its deck a structure (js/bridges.js)
     let slope = 0;
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const xx = x + dx, zz = z + dz; if (!inMap(xx, zz)) continue; slope = Math.max(slope, Math.abs(h - hi[xx + N * zz]));
@@ -466,14 +415,12 @@ function wgColumns(G) {
       const strata = (y % 5 < 2) ? V.RED : V.ROCK;
       if (y === 0) t = V.BED;
       else if (y === h - 1) {
-        if (world.road[i] === 2) t = V.RUST;
-        else if (world.road[i] === 1) t = V.ROAD;
-        else if (h < WL) t = V.DIRT;
+        if (world.road[i] === 1) t = V.ROAD;
+        else if (WT && WT[i] >= 0 && h < WT[i]) t = V.DIRT; // under the water
         else if (slope >= 2 || h >= 17) t = strata;
-        else if (h <= WL + 1) t = V.SAND;
+        else if (WT && WT[i] >= 0 && h <= WT[i] + 1) t = V.SAND; // a beach
         else t = sandy ? V.SAND : V.DIRT;
-      } else if (world.road[i] === 2 && y >= h - 3) t = V.RUST;
-      else if (y >= h - 3 && slope < 2 && h < 17) t = V.DIRT;
+      } else if (y >= h - 3 && slope < 2 && h < 17) t = V.DIRT;
       else t = strata;
       V_[base + y] = t;
     }
@@ -531,7 +478,7 @@ function wgScatter(G) {
   const freeSpot = (minSite, flatMax) => {
     for (let tries = 0; tries < 80; tries++) {
       const x = 6 + Math.floor(rng() * (N - 12)), z = 6 + Math.floor(rng() * (N - 12));
-      const h = hAt(x, z); if (h < WL + 1) continue;
+      const h = hAt(x, z); if (wetGround(x + N * z, h, 1)) continue;
       let bad = false;
       for (const s of placed) if (Math.hypot(s.x - x, s.z - z) < minSite) { bad = true; break; }
       if (bad) continue;
@@ -579,8 +526,6 @@ function wgPatrols(G) {
   }
 }
 registerWorldStep('frame', { order: 10, run: wgFrame });
-registerWorldStep('water', { order: 20, run: wgWater });
-registerWorldStep('relief', { order: 30, run: wgRelief });
 registerWorldStep('sites', { order: 40, run: wgSites });
 registerWorldStep('roads', { order: 50, run: wgRoads });
 registerWorldStep('slopes', { order: 55, run: wgSlopes });
@@ -599,7 +544,7 @@ function plantTrees(placed, ns) {
   const N = world.N, WL = world.WL;
   for (let z = 2; z < N - 2; z++) for (let x = 2; x < N - 2; x++) {
     const i = x + N * z, h = world.hmap[i];
-    if (h < WL + 1) continue;
+    if (wetGround(i, h, 1)) continue;
     const t = world.vox[vi(x, h - 1, z)]; if (t !== V.SAND && t !== V.DIRT && t !== V.ROCK && t !== V.RED) continue;
     if (world.bld[i] || world.keep[i]) continue; // never inside a building, a yard or a settlement
     let bad = false;
@@ -666,6 +611,7 @@ function recomputeAll() { for (let z = 0; z < world.N; z++) for (let x = 0; x < 
 
 /** A* across the raw heights for a road: gentle slopes cheap, water costly (it gets a bridge). */
 function roadAStar(hi, N, WL, a, b) {
+  const WT = world.wgen; // the planned water levels (js/land.js)
   const sx = a.x, sz = a.z, tx = b.x, tz = b.z;
   const g = new Float32Array(N * N).fill(1e9), from = new Int32Array(N * N).fill(-1), closed = new Uint8Array(N * N);
   const heap = new MinHeap();
@@ -682,7 +628,7 @@ function roadAStar(hi, N, WL, a, b) {
       const n = nx + N * nz; if (closed[n]) continue;
       const dh = Math.abs(hi[n] - hi[c]);
       let cost = (dx && dz ? 1.414 : 1) + dh * dh * 2.5;
-      if (hi[n] < WL) cost += 6;
+      if (WT && WT[n] >= 0 && hi[n] < WT[n]) cost += 9; // water: a bridge, so the narrowest crossing
       if (world.road[n]) cost *= 0.5;
       const ng = g[c] + cost;
       if (ng < g[n]) { g[n] = ng; from[n] = c; heap.push(n, ng + Math.hypot(tx - nx, tz - nz) * 1.1); }
@@ -696,23 +642,50 @@ function roadAStar(hi, N, WL, a, b) {
 
 /** Carves a road into the heights: smoothed, slope-limited, bridged over water. */
 function carveRoad(hi, N, WL, path) {
-  const n = path.length, th = new Float32Array(n);
+  const n = path.length, th = new Float32Array(n), WT = world.wgen;
+  const wet = j => WT && WT[j] >= 0 && hi[j] < WT[j];
+  const low = i => { const j = path[i][0] + N * path[i][1]; return WT && WT[j] >= 0 ? Math.ceil(WT[j] + tune.bridge_clear) : 1; }; // a deck stands over the water, its beams clear of it (bridge_clear)
   for (let i = 0; i < n; i++) th[i] = hi[path[i][0] + N * path[i][1]];
   const sm = new Float32Array(n);
-  for (let i = 0; i < n; i++) { let s = 0, c = 0; for (let k = -3; k <= 3; k++) { const j = i + k; if (j >= 0 && j < n) { s += th[j]; c++; } } sm[i] = Math.max(WL, s / c); }
+  for (let i = 0; i < n; i++) { let s = 0, c = 0; for (let k = -3; k <= 3; k++) { const j = i + k; if (j >= 0 && j < n) { s += th[j]; c++; } } sm[i] = Math.max(low(i), s / c); }
   const gr = 1 / Math.max(1, tune.ramp_run); // a road climbs no steeper than a ramp (M1)
-  for (let i = 1; i < n; i++) { sm[i] = Math.min(sm[i], sm[i - 1] + gr); sm[i] = Math.max(sm[i], sm[i - 1] - gr); }
-  for (let i = n - 2; i >= 0; i--) { sm[i] = Math.min(sm[i], sm[i + 1] + gr); sm[i] = Math.max(sm[i], sm[i + 1] - gr); }
+  // graded by the metres between the points, not the steps (iteration 81): a road that runs on the diagonal as a
+  // staircase of steps would otherwise climb 1 m a cell, too steep for the command tank's hull
+  const grade = lockd => {
+    for (let i = 1; i < n; i++) if (!lockd || !lockd[i]) for (let k = 1; k <= 4 && i - k >= 0; k++) { const d = gr * Math.hypot(path[i][0] - path[i - k][0], path[i][1] - path[i - k][1]); sm[i] = Math.max(sm[i - k] - d, Math.min(sm[i], sm[i - k] + d)); }
+    for (let i = n - 2; i >= 0; i--) if (!lockd || !lockd[i]) for (let k = 1; k <= 4 && i + k < n; k++) { const d = gr * Math.hypot(path[i][0] - path[i + k][0], path[i][1] - path[i + k][1]); sm[i] = Math.max(sm[i + k] - d, Math.min(sm[i], sm[i + k] + d)); }
+  };
+  grade(null);
+  // a bridge's deck is level (iteration 81, js/bridges.js): each run over water at the height of its higher end
+  // and of the water's clearance; the land either side ramps up or down to it
+  const lock = new Uint8Array(n);
+  for (let i = 0; i < n; ) {
+    const j0 = path[i][0] + N * path[i][1]; if (!(wet(j0) || world.road[j0] === 2)) { i++; continue; }
+    let k = i; while (k + 1 < n) { const j = path[k + 1][0] + N * path[k + 1][1]; if (!(wet(j) || world.road[j] === 2)) break; k++; }
+    // from bank to bank: the higher bank by the crossing (the ground as it was, not the smoothed road), at most bridge_high over the water
+    let H = 0, L = 0; for (let q = i; q <= k; q++) L = Math.max(L, low(q));
+    for (let q = Math.max(0, i - 3); q <= Math.min(n - 1, k + 3); q++) { const j = path[q][0] + N * path[q][1]; if (!wet(j) && world.road[j] !== 2) H = Math.max(H, th[q]); }
+    H = Math.max(L, Math.min(H, L + tune.bridge_high));
+    // a deck another road already laid here keeps its height: this road comes up (or down) to it
+    let D = 0; for (let q = i; q <= k; q++) { const j = path[q][0] + N * path[q][1]; if (world.road[j] === 2) D = Math.max(D, hi[j]); }
+    if (D) H = D;
+    for (let q = i; q <= k; q++) { sm[q] = H; lock[q] = 1; }
+    if (world.bruns) world.bruns.push({ a: path[i], b: path[k] }); // the crossing's line (js/bridges.js lays the deck along it)
+    i = k + 1;
+  }
+  for (let rep = 0; rep < 2; rep++) grade(lock);
   for (let i = 0; i < n; i++) {
-    const [x, z] = path[i], h = Math.max(WL, Math.round(sm[i]));
+    const [x, z] = path[i], h = Math.max(low(i), Math.round(sm[i]));
     const RW = Math.round(tune.road_half_width);
     for (let dz = -RW; dz <= RW; dz++) for (let dx = -RW; dx <= RW; dx++) {
       const xx = x + dx, zz = z + dz; if (xx < 0 || zz < 0 || xx >= N || zz >= N) continue;
-      const j = xx + N * zz, was = hi[j];
+      const j = xx + N * zz, was = hi[j], under = wet(j);
       hi[j] = h;
-      if (was < WL || world.road[j] === 2) world.road[j] = 2; else if (!world.road[j]) world.road[j] = 1;
+      // a deck only where the road's own line crosses the water (lock); where its edge just clips a shore, an embankment of earth
+      if ((under && lock[i]) || world.road[j] === 2) { world.road[j] = 2; if (under) world.wbed[j] = Math.max(1, Math.min(world.wbed[j] || 255, was)); } else if (!world.road[j]) world.road[j] = 1; // a deck: the water runs under it over its bed
     }
-    // shoulders: 1-voxel steps a tank climbs, so the road is never a trench or a causeway
+    // shoulders: 1-voxel steps a tank climbs, so the road is never a trench or a causeway (none beside a bridge's deck: the banks stay as they are)
+    if (lock[i]) continue;
     const SW = RW + Math.round(tune.road_shoulder);
     for (let dz = -SW; dz <= SW; dz++) for (let dx = -SW; dx <= SW; dx++) {
       const d = Math.max(Math.abs(dx), Math.abs(dz)); if (d <= RW) continue;
@@ -720,7 +693,7 @@ function carveRoad(hi, N, WL, path) {
       const j = xx + N * zz; if (world.road[j]) continue;
       const lim = d - RW;
       if (hi[j] > h + lim) hi[j] = h + lim;
-      if (hi[j] < h - lim && hi[j] >= WL) hi[j] = Math.max(WL, h - lim);
+      if (hi[j] < h - lim && !wet(j)) hi[j] = h - lim;
     }
   }
 }
@@ -739,7 +712,7 @@ function relaxRoads(hi, N, placed) {
     const r = padR(s);
     for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) if (inMap(s.x + dx, s.z + dz)) pad[s.x + dx + N * (s.z + dz)] = 1;
   }
-  for (let i = 0; i < N * N; i++) if (world.road[i]) { near[i] = 0; q.push(i); }
+  for (let i = 0; i < N * N; i++) if (world.road[i]) { near[i] = 0; q.push(i); if (world.road[i] === 2) pad[i] = 1; } // a bridge's deck holds like a pad: its approaches climb to it (iteration 81)
   for (let k = 0; k < q.length; k++) {
     const i = q[k], x = i % N, z = (i / N) | 0; if (near[i] >= 3) continue;
     for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + a, zz = z + b; if (!inMap(xx, zz)) continue; const j = xx + N * zz; if (near[j] === 255) { near[j] = near[i] + 1; q.push(j); } }
@@ -747,18 +720,43 @@ function relaxRoads(hi, N, placed) {
   const nb = i => { const x = i % N, z = (i / N) | 0, o = []; if (x > 0) o.push(i - 1); if (x < N - 1) o.push(i + 1); if (z > 0) o.push(i - N); if (z < N - 1) o.push(i + N); return o; };
   const road = [], LB = new Int16Array(N * N);
   for (let i = 0; i < N * N; i++) if (near[i] === 0) road.push(i);
-  // 1. a pad's height reaches along the road as a floor that drops 1 a cell (the road climbs to meet it)
-  for (const i of road) LB[i] = pad[i] ? hi[i] : 0;
-  for (let pass = 0, ch = 1; pass < 200 && ch; pass++) {
-    ch = 0;
-    for (const i of road) for (const j of nb(i)) if (near[j] === 0 && !pad[j] && LB[i] - 1 > LB[j]) { LB[j] = LB[i] - 1; ch++; }
+  // (iteration 81: the road cells within 2 of each other, so a ramp is 1 every 2 cells, M1, not 1 a cell: a ramp
+  // that steep reads as a cliff to the vehicles' paths, hardNear, and the hulls could not take it)
+  const nb2 = i => { const x = i % N, z = (i / N) | 0, o = []; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { if (!a && !b) continue; const xx = x + a, zz = z + b; if (xx >= 0 && zz >= 0 && xx < N && zz < N && near[xx + N * zz] === 0) o.push(xx + N * zz); } return o; };
+  const NB2 = new Map(); for (const i of road) NB2.set(i, nb2(i));
+  // 1. a pad's height reaches along the road as a floor that drops 1 every 2 cells (the road climbs to meet it)
+  const floors = () => {
+    for (const i of road) LB[i] = pad[i] ? hi[i] : 0;
+    for (let pass = 0, ch = 1; pass < 200 && ch; pass++) {
+      ch = 0;
+      for (const i of road) for (const j of NB2.get(i)) if (!pad[j] && LB[i] - 1 > LB[j]) { LB[j] = LB[i] - 1; ch++; }
+    }
+  };
+  // a deck lower than the floor a site's pad sets on the road beside it rises to it, level, at most bridge_high
+  // over the water (iteration 81): otherwise that road stays above the deck as a cliff and the bridge leads nowhere
+  for (const i of road) if (world.road[i] === 2) pad[i] = 0;
+  floors();
+  const WT = world.wgen, seen = new Uint8Array(N * N);
+  for (const i0 of road) {
+    if (world.road[i0] !== 2 || seen[i0]) continue;
+    const C = [i0]; seen[i0] = 1;
+    for (let k = 0; k < C.length; k++) for (const j of nb(C[k])) if (world.road[j] === 2 && !seen[j]) { seen[j] = 1; C.push(j); }
+    let T = 0, cap = 0, D = 0;
+    for (const c of C) {
+      D = Math.max(D, hi[c]);
+      cap = Math.max(cap, (WT && WT[c] >= 0 ? Math.ceil(WT[c] + tune.bridge_clear) : hi[c]) + tune.bridge_high);
+      for (const j of NB2.get(c)) if (world.road[j] !== 2) T = Math.max(T, LB[j] - 1);
+    }
+    const H = Math.max(D, Math.min(T, cap));
+    for (const c of C) { hi[c] = H; pad[c] = 1; }
   }
+  floors();
   for (const i of road) if (!pad[i] && hi[i] < LB[i]) hi[i] = LB[i];
-  // 2. every road step above 1 is cut down (never below that floor): monotone, so it settles
+  // 2. every road step above 1 within 2 cells is cut down (never below that floor): monotone, so it settles
   for (let pass = 0, ch = 1; pass < 200 && ch; pass++) {
     ch = 0;
-    for (const i of road) for (const j of nb(i)) {
-      if (near[j] !== 0 || pad[j] || hi[j] - hi[i] <= 1) continue;
+    for (const i of road) for (const j of NB2.get(i)) {
+      if (pad[j] || hi[j] - hi[i] <= 1) continue;
       const v = Math.max(hi[i] + 1, LB[j]); if (v < hi[j]) { hi[j] = v; ch++; }
     }
   }
@@ -913,7 +911,7 @@ function applyMapRules(sites) {
     for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) if (inMap(x + a, z + b)) near[x + a + N * (z + b)] = 1;
   }
   for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
-    const i = x + N * z; if (!near[i] || world.road[i] === 2) continue;
+    const i = x + N * z; if (!near[i] || world.road[i] === 2 || (world.wunder && world.wunder[i])) continue; // (a bridge's railings stand)
     if (keep && Math.hypot(x - keep.x, z - keep.z) < 6) continue;
     if (pads.some(o => Math.hypot(x - o.x, z - o.z) < o.r)) continue; // a site keeps its own layout
     const base = VH * i;
@@ -942,7 +940,7 @@ function applyMapRules(sites) {
       const h = world.hmap[i], n4 = [i - 1, i + 1, i - N, i + N];
       let lo = 99, cut = h;
       for (const j of n4) { const g = world.hmap[j]; lo = Math.min(lo, g); if (natTop(j) && h - g >= 2 && h - g < C) cut = Math.min(cut, g + 1); }
-      if (h < lo && h >= world.WL) { for (let y = h; y < lo; y++) world.vox[VH * i + y] = V.DIRT; recomputeColumn(x, z); ch++; continue; }
+      if (h < lo && !wetGround(i, h)) { for (let y = h; y < lo; y++) world.vox[VH * i + y] = V.DIRT; recomputeColumn(x, z); ch++; continue; }
       if (cut < h) { for (let y = cut; y < h; y++) world.vox[VH * i + y] = 0; world.vox[VH * i + cut - 1] = world.vox[VH * i + cut - 1] || V.DIRT; recomputeColumn(x, z); ch++; }
     }
     if (!ch) break;
@@ -959,7 +957,7 @@ function mapReport() {
   for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
     const i = x + N * z;
     rh[i] = world.road[i] === 2 ? world.hmap[i] : world.gsm[i]; // a bridge deck is ridden on
-    if (world.hmap[i] < WL - 1 && world.road[i] !== 2) continue; // deep water
+    if (world.wcls && world.wcls[i] === 2) continue; // deep water
     const built = world.hmap[i] - world.groundRaw[i];
     if (world.road[i] !== 2 && built > 1 && !SOFTV.has(world.vox[VH * i + world.hmap[i] - 1])) continue; // a wall
     ok[i] = 1;
@@ -977,7 +975,7 @@ function mapReport() {
   const f = world.sites.fortress, gate = { x: f.x + (f.gateDir ? f.gateDir.x : 0) * 19, z: f.z + (f.gateDir ? f.gateDir.z : 0) * 19, name: f.name }; // the gate is shot open: its outside must be reachable
   const all = [...world.sites.camps, ...world.sites.outposts, gate];
   let dry = 0, got = 0, spikes = 0, roadside = 0;
-  for (let i = 0; i < N * N; i++) if (world.hmap[i] >= WL) { dry++; if (seen[i]) got++; }
+  for (let i = 0; i < N * N; i++) if (!world.wcls || !world.wcls[i]) { dry++; if (seen[i]) got++; }
   for (let z = 1; z < N - 1; z++) for (let x = 1; x < N - 1; x++) {
     const i = x + N * z; if (natTop(i) && world.hmap[i] - Math.max(world.hmap[i - 1], world.hmap[i + 1], world.hmap[i - N], world.hmap[i + N]) > 3) spikes++;
     const fw = world.sites.firstWall;
@@ -1049,10 +1047,12 @@ function blastVoxels(cx, cy, cz, r, H) { // H: the hit (type, damage, penetratio
     for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
       if (!inMap(x, z)) continue;
       const k = vi(x, y, z), t = world.vox[k]; if (!t || t === V.BED || world.fmark[k] === 1) continue; // a structure's cells: structBlast below
+      if (FG.h && GROUNDV.has(t)) continue; // the ground: carved on its 25 cm grid below
       const ddx = x + 0.5 - cx, ddy = y + 0.5 - cy, ddz = z + 0.5 - cz;
       const rr = r * VHARD[t] * (0.85 + rng() * 0.3);
       if (ddx * ddx + ddy * ddy + ddz * ddz <= rr * rr) { world.vox[k] = 0; removed.push(x, y, z, t); markDirty(x, z); }
     }
+  groundCarve(cx, cy, cz, r, removed); // the ground on its 25 cm grid (js/ground.js)
   for (const v of structBlast(cx, cy, cz, r, H)) removed.push(v); // the structures on their fine grid (js/structs.js)
   // scorched ground around the blast (drawn darker, the grass burnt off)
   if (world.scorch) for (let z = z0 - 1; z <= z1 + 1; z++) for (let x = x0 - 1; x <= x1 + 1; x++) {
@@ -1076,7 +1076,7 @@ function blastVoxels(cx, cy, cz, r, H) { // H: the hit (type, damage, penetratio
  * crossed by the tank and the soldiers alike.
  */
 function bridgeRubble(x0, z0, x1, z1) {
-  const N = world.N, R = world.road, H = world.hmap, D = world.deckH, floor = world.WL - Math.round(tune.bridge_rubble);
+  const N = world.N, R = world.road, H = world.hmap, D = world.deckH, floorAt = c => { const l = waterLevelI(c); return (l >= 0 ? Math.floor(l) : world.WL) - Math.round(tune.bridge_rubble); };
   const inC = new Map(), list = [], seeds = [];
   for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) if (inMap(x, z) && R[x + N * z] === 2) seeds.push(x + N * z);
   if (!seeds.length) return;
@@ -1097,7 +1097,7 @@ function bridgeRubble(x0, z0, x1, z1) {
   const t = new Map(), fall = 1 / Math.max(1, tune.ramp_run), heap = new MinHeap(), NB = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   const cap = (c, v) => D && v > D[c] ? D[c] : v; // never above the deck or the road as built
   for (const c of list) {
-    const cx = c % N, cz = (c / N) | 0; let v = Math.max(H[c], R[c] === 2 ? floor : 0);
+    const cx = c % N, cz = (c / N) | 0; let v = Math.max(H[c], R[c] === 2 ? floorAt(c) : 0);
     for (const [a, b] of NB) {
       const x = cx + a, z = cz + b; if (!inMap(x, z)) continue;
       const n = x + N * z; if (inC.has(n) || !(R[n] || natTop(n))) continue;
@@ -1116,9 +1116,10 @@ function bridgeRubble(x0, z0, x1, z1) {
   let bx0 = N, bz0 = N, bx1 = -1, bz1 = -1;
   for (const c of list) {
     // up to the ramp, and every hollow a blast cut under what still stands (an overhang would ride as a wall)
+    if (R[c] === 2 && H[c] >= D[c] && world.fmark[VH * c + H[c] - 1] === 1) continue; // a deck still standing (js/bridges.js): the river runs on under it
     const tv = H[c] ? world.vox[VH * c + H[c] - 1] : 0, solidTop = GROUNDV.has(tv) || tv === V.RUST; // not under a canopy
     const top = Math.max(Math.floor(t.get(c) + 1e-3), solidTop ? H[c] : 0);
-    const m = R[c] === 2 ? V.RUST : R[c] ? V.ROAD : V.DIRT; // off a deck the wreckage is ground the tank rides (GROUNDV)
+    const m = R[c] === 2 ? (world.bkind && world.bkind[c] === 2 ? V.CONC : V.RUST) : R[c] ? V.ROAD : V.DIRT; // off a deck the wreckage is ground the tank rides (GROUNDV)
     let filled = 0;
     for (let y = 1; y < top; y++) { const k = VH * c + y; if (!world.vox[k] && world.fmark[k] !== 1) { world.vox[k] = m; world.fmark[k] = 0; filled = 1; } } // a structure's solid cell stays its own
     if (!filled) continue;
@@ -1245,6 +1246,7 @@ function findPath(sx, sz, tx, tz, maxStep = 1, maxNodes = 7000, maxDrop = maxSte
   }
   const H = PF.heap; H.size = 0;
   const s = ax + N * az, goal = bx + N * bz, hm = world.hmap;
+  const tight = natStep > maxStep && hardNear(ax, az); // a hull already beside a wall may leave it by the cells next to it
   PF.stamp[s] = PF.cur; PF.g[s] = 0; PF.from[s] = -1; H.push(s, 0);
   let bestNode = s, bestH = 1e9, it = 0, found = false;
   while (H.size && it++ < maxNodes) {
@@ -1266,16 +1268,18 @@ function findPath(sx, sz, tx, tz, maxStep = 1, maxNodes = 7000, maxDrop = maxSte
         if (!PF.climb || dx && dz || Math.abs(up) > PF.climb || !natTop(n) || !natTop(c)) continue;
         climbC = Math.abs(up) * tune.climb_cost;
       }
-      if (natStep > maxStep && hardNear(nx, nz) && (Math.abs(nx - ax) > 2 || Math.abs(nz - az) > 2)) continue; // a vehicle keeps a cell clear of walls and posts
+      const hn = natStep > maxStep && hardNear(nx, nz);
+      if (hn && (!tight || Math.abs(nx - ax) > 2 || Math.abs(nz - az) > 2)) continue; // a vehicle keeps a cell clear of walls and posts (near its start only when it already stands in a tight spot, and then it leaves the wall first)
       if (dx && dz) { // no cutting corners
         const a = cx + dx + N * cz, b = cx + N * (cz + dz);
         if (!walkable(cx + dx, cz) || !walkable(cx, cz + dz) || Math.abs(hm[a] - hm[c]) > lim || Math.abs(hm[b] - hm[c]) > lim) continue;
       }
       let cost = dx && dz ? 1.414 : 1;
-      if (hm[n] < world.WL) cost += 1.5;
+      if (world.wcls && world.wcls[n] === 1) cost += 1.5; // a ford: slower going
       if (climbC) cost += climbC; // a climb: slow, taken when the way round is long
       else if (-up > maxStep) cost += 2; // a jump down: fine, not preferred
       if (perch(nx, nz)) cost += 6;
+      if (hn) cost += 4;
       const ng = PF.g[c] + cost;
       if (PF.stamp[n] !== PF.cur || ng < PF.g[n]) {
         PF.stamp[n] = PF.cur; PF.g[n] = ng; PF.from[n] = c;

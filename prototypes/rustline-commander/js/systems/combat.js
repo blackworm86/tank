@@ -121,7 +121,7 @@ function updateProjectiles(dt) {
     for (let k = 0; k < n && !done; k++) {
       p.vy -= p.g * h; p.x += p.vx * h; p.y += p.vy * h; p.z += p.vz * h;
       if (p.x < 0 || p.z < 0 || p.x >= N || p.z >= N || p.y < -2) { done = true; break; }
-      if (solidF(p.x, p.y, p.z) || (p.y < world.WL - 0.2 && shallow(p.x, p.z))) {
+      if (solidF(p.x, p.y, p.z) || p.y < waterLevelAt(p.x, p.z)) { // a wall, the ground, or the water's surface
         explode(p, p.x - p.vx * h * 0.5, p.y - p.vy * h * 0.5, p.z - p.vz * h * 0.5, null); done = true; break;
       }
       if (p.kind !== 'mortar' || p.vy < 0) for (const e of state.ents) {

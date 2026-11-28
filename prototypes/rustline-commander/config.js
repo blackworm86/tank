@@ -79,9 +79,33 @@ window.CONFIG = {
   shape_force: { value: 0, min: 0, max: 3, step: 1 },          // 0 = the campaign's map shape; 1 open, 2 valley, 3 basin (testing)
   valley_width: { value: 0.24, min: 0.12, max: 0.45, step: 0.01 }, // a valley map's half width (share of the map side)
   wall_height: { value: 25, min: 14, max: 28, step: 1 },         // the rock walls round a valley or a basin
+  // the natural land (iteration 80, js/land.js) and the water (js/water.js)
+  land_warp: { value: 18, min: 0, max: 40, step: 1 },              // how far the rolling ground is pushed about (m): no straight lines, no grid
+  land_erosion: { value: 1, min: 0, max: 3, step: 0.1 },           // rain wearing the land: gullies down the slopes, the valleys filled in
+  land_erode_max: { value: 2.5, min: 0, max: 6, step: 0.1 },       // the most the rain cuts any place down (m)
+  river_drop: { value: 2.5, min: 0, max: 5, step: 0.1 },           // how much a river's surface falls from where it enters the map to where it leaves (m)
+  camp_high_k: { value: 1, min: 0, max: 3, step: 0.1 },             // how much raiders want the high ground for a camp (js/settle.js)
+  pond_max: { value: 3, min: 0, max: 12, step: 1 },                // ponds a map keeps in its widest hollows (the lakes besides)
+  pond_max_cells: { value: 500, min: 50, max: 3000, step: 50 },    // a hollow wider than this (m2) stays dry: a pond is no inland sea
+  pond_depth: { value: 1.6, min: 0.5, max: 4, step: 0.1 },         // the deepest a pond gets (m)
+  land_pond_depth: { value: 3, min: 1, max: 6, step: 0.5 },        // the deepest a hollow fills with water (m); a hollow shallower than 1 m fills with earth
+  water_deep: { value: 1.3, min: 0.6, max: 2, step: 0.05 },         // water this deep (m) is no way through, and drowns
+  water_damp: { value: 0.985, min: 0.9, max: 1, step: 0.001 },      // how long a flow keeps going (each step of the water): lower settles a flood sooner
+  water_pin: { value: 3, min: 0.5, max: 10, step: 0.5 },            // how fast a river comes back to its level (a second): it is fed from upstream
+  water_hz: { value: 20, min: 5, max: 40, step: 1 },                // steps of the water a second
+  water_current: { value: 0.6, min: 0, max: 2, step: 0.05 },        // a river's drawn current before the water has run (m/s)
+  ground_warp: { value: 0.45, min: 0, max: 1, step: 0.05 },         // how far a cliff's edge wanders on the 25 cm grid (m)
+  ground_rough: { value: 0.5, min: 0, max: 1.5, step: 0.05 },       // the little relief of open ground on the 25 cm grid (m; rock twice)
   river_chance: { value: 0.65, min: 0, max: 1, step: 0.05 },     // chance a sector without the river geography still has a river
   river_fords: { value: 1, min: 0, max: 3, step: 1 },            // fords on a river that is not the wide one (the wide river always has 2)
   bridge_rubble: { value: 1, min: 1, max: 1, step: 1 },          // a blown bridge deck lies this many metres under the water: a ford of wreckage, never a gap
+  bridge_high: { value: 8, min: 0, max: 20, step: 1 },          // a bridge's deck stands at the higher bank, at most this many metres over its least height
+  bridge_clear: { value: 1.3, min: 0.1, max: 3, step: 0.1 },     // metres a bridge's deck stands over the water at least (js/bridges.js)
+  bridge_min_cells: { value: 12, min: 1, max: 40, step: 1 },     // a crossing over fewer road cells than this is a causeway of earth, not a bridge
+  bridge_conc: { value: 0.3, min: 0, max: 1, step: 0.05 },        // chance a bridge out of the city is concrete rather than wood (js/bridges.js)
+  bridge_conc_len: { value: 25, min: 8, max: 40, step: 1 },      // a bridge longer than this (m) is always concrete
+  bridge_wood_span: { value: 4, min: 2, max: 6, step: 0.5 },      // metres between a wooden bridge's rows of piles
+  bridge_conc_span: { value: 9, min: 5, max: 12, step: 0.5 },     // metres between a concrete bridge's piers
   geo_force: { value: 0, min: 0, max: 4, step: 1 },            // 0 = the campaign's geography; 1 ridges, 2 wide river, 3 plateaus, 4 hills (testing)
   ridge_height: { value: 13, min: 4, max: 20, step: 1 },        // how tall the ridges stand over the land (passes cut through)
   plateau_height: { value: 10, min: 3, max: 16, step: 1 },      // the plateaus' cliff height
@@ -126,7 +150,7 @@ window.CONFIG = {
   tank_ground_climb: { value: 2.3, min: 1, max: 4, step: 0.1 }, // max step on natural ground (a slope, not a wall) for the tank and vehicle paths (voxels)
   tank_unstick_time: { value: 0.8, min: 0.2, max: 3, step: 0.1 }, // seconds pushing without moving before the hull slides free
   tank_climb: { value: 1.25, min: 0.5, max: 3, step: 0.05 },    // max step one point of the hull can climb at once (voxels)
-  tank_slope_span: { value: 3.5, min: 2, max: 10, step: 0.5 },  // max height difference across the hull footprint: steeper is impassable
+  tank_slope_span: { value: 5.5, min: 2, max: 10, step: 0.5 },  // max height difference across the hull footprint: steeper is impassable (iteration 81: 3.5 stopped the tank on the 1-a-cell ramps the paths take where roads meet)
   tank_step_max: { value: 1.5, min: 0.5, max: 3, step: 0.1 },   // max rise between two neighbouring points of the hull on the ground: a cliff edge is more
   tank_glance: { value: 70, min: 0, max: 180, step: 5 },        // deg/s the hull steers itself off a corner it is caught on
   tank_hp: { value: 300, min: 50, max: 1500, step: 10 },        // base integrity
@@ -352,6 +376,8 @@ window.CONFIG = {
   veh_gap: { value: 1.2, min: 0.2, max: 4, step: 0.1 },          // metres two vehicles keep between their hulls: arrival spots, giving way
   veh_accel: { value: 4, min: 1, max: 20, step: 0.5 },          // every vehicle but the command tank: speed gained or lost a second (m/s2)
   veh_lookahead: { value: 3.5, min: 1, max: 8, step: 0.5 },     // how far ahead along its path a driver steers (m): wider curves, no zigzag
+  path_nodes_far: { value: 40000, min: 9000, max: 80000, step: 1000 }, // the wider search when a way stops short of where it was sent (cells searched)
+  veh_exact_time: { value: 4, min: 0, max: 10, step: 0.5 }, // after backing out of a wedge, seconds a vehicle follows its new way cell by cell (no shortcuts)
   veh_wheel_turn: { value: 0.35, min: 0, max: 1, step: 0.05 },  // a wheeled vehicle's turning at a standstill, of its full turn rate (tracks pivot: 1)
   turret_scan: { value: 0.6, min: 0, max: 1.5, step: 0.05 },    // how far a vehicle's turret sweeps either side of its watch bearing with no target (rad)
   jeep_hp: { value: 90, min: 20, max: 400, step: 5 },            // jeep: open, fast, thin-skinned (rifles hurt it)

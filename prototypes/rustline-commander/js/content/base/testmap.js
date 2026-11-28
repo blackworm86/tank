@@ -52,9 +52,10 @@ function wgTestRelief(G) {
     const ox = Math.max(yx - x, 0, x - (yx + W - 1)), oz = Math.max(yz - z, 0, z - (yz + D - 1)), od = Math.hypot(ox, oz);
     if (od < 8) h = base + (h - base) * od / 8;
     Hf[x + N * z] = h;
+    if (G.wt) { G.wt[x + N * z] = dw < 9 ? WL - 0.2 : -1; G.wriv[x + N * z] = dw < 4 ? 1 : 0; } // the river's water (js/land.js plans it, js/water.js runs it)
   }
   keepArea(yx, yz, W, D, 3); // nothing else is built in the gallery, no tree grows there
-  Object.assign(G, { river: [], lakes: [], mesa: [], wide: false, fords: [], testYard: { x: yx, z: yz } });
+  Object.assign(G, { river: [], lakes: [], mesa: [], wide: false, fords: [], riverR: null, testYard: { x: yx, z: yz } });
 }
 registerWorldStep('testRelief', { order: 35, run: wgTestRelief });
 

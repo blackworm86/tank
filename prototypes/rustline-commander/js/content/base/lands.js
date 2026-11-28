@@ -25,7 +25,7 @@ registerBiome('ash', { name: 'Terre bruciate', sky: 0x9e968e, hemi: [0xdcd2c8, 0
 
 // ---- Zone layouts -------------------------------------------------------------------------------------------
 registerLayout('wild', { name: 'lande aperte', forestK: 1, ruins: 1,
-    after(placed) { for (let k = 0; k < 4; k++) { const A = findArea(6, 6, { sites: placed }); onArea(A, 6, 6, (x, z, g) => (BIOME().hut || shack)(x, z, g, [rng() - 0.5, rng() - 0.5])); } } });
+    after(placed) { for (let k = 0; k < 4; k++) { const A = findArea(6, 6, { sites: placed, score: hutScore }); onArea(A, 6, 6, (x, z, g) => (BIOME().hut || shack)(x, z, g, [rng() - 0.5, rng() - 0.5])); } } });
 registerLayout('rural', { name: 'campagna', forestK: 0.7, ruins: 0.3,
     build(placed) { for (let k = 0; k < 6; k++) farmstead(placed); } });
 registerLayout('villages', { name: 'villaggi', forestK: 0.8, ruins: 0.3,
