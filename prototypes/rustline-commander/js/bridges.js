@@ -133,6 +133,11 @@ function bridgeBuild(G, Bin) {
   const set = (fx, fy, fz, m) => { if (fy >= 0 && fy < S.sy) sset(S, fx, fy, fz, m); };
   // rows along the span from end to end, every `step` metres at most; posts across, every `step` metres from rail to rail
   const rowAt = (s, step, w) => { const n = Math.max(1, Math.round((s1 - s0) / step)), st = (s1 - s0) / n, k = Math.max(0, Math.min(n, Math.round((s - s0) / st))); return Math.abs(s - (s0 + k * st)) < w; };
+  // Architecture rule A8 (iteration 87): every bridge is old and mended. The spans between rows of piles or piers;
+  // one of them, now and then, came down and was bridged again (logs on a wooden bridge, steel girders under plates
+  // on a concrete one). bridge_wear: how much is missing, broken or replaced.
+  const wear = tune.bridge_wear, sid = Math.floor(rng() * 9999), nS = Math.max(1, Math.round((s1 - s0) / (conc ? tune.bridge_conc_span : tune.bridge_wood_span))), stS = (s1 - s0) / nS;
+  const rebuilt = nS >= 2 && rng() < tune.bridge_rebuilt ? Math.floor(rng() * nS) : -1;
   const acrossAt = (t, step, w) => { const n = Math.max(1, Math.round((tB - tA) / step)), st = (tB - tA) / n, k = Math.max(0, Math.min(n, Math.round((t - tA) / st))); return Math.abs(t - (tA + k * st)) < w; };
   for (let fz = 0; fz < S.sz; fz++) for (let fx = 0; fx < S.sx; fx++) {
     const cx = (fx / F) | 0, cz = (fz / F) | 0; if (!S.own[cx + S.w * cz]) continue;
@@ -149,23 +154,50 @@ function bridgeBuild(G, Bin) {
     let Tl = T; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = i + a + N * b; if (inB.has(n) || rails.has(n)) Tl = Math.min(Tl, ((inB.has(n) ? hi[n] : rails.get(n)) - S.yb) * F); }
     for (let fy = Tl - 2; fy < T - 2; fy++) set(fx, fy, fz, conc ? FM.CONC : FM.BEAM);
     const railLine = Math.min(Math.abs(t - tA), Math.abs(t - tB)) < (conc ? 0.26 : 0.14);
+    const k = Math.max(0, Math.min(nS - 1, Math.floor((s - s0) / stS))), inR = k === rebuilt && s > s0 + k * stS + 0.5 && s < s0 + (k + 1) * stS - 0.5;
+    const side = t < 0 ? 1 : 0, pl = Math.floor((s - s0) * 4), h = (a, b) => hash2(a, b, sid);
+    // (a deck's 1 m cell keeps at least 24 of its 64 fine cells wherever a plank or a slab is gone: it stays a road, struct_fill)
     if (!conc) {
-      set(fx, T - 1, fz, FM.DECK); set(fx, T - 2, fz, FM.DECK); // planks on joists
+      if (inR) { // the span rebuilt with logs laid across, 50 cm each, on a bed of beams
+        set(fx, T - 3, fz, FM.BEAM); if (pl % 2 === 0) { set(fx, T - 1, fz, FM.WOOD); set(fx, T - 2, fz, FM.WOOD); } else set(fx, T - 2, fz, FM.BEAM);
+      } else { // planks on joists: one gone here and there (the joist under it shows), some replaced with new wood or a sheet of tin
+        const hp = h(pl, 1);
+        if (hp < 0.06 * wear) { set(fx, T - 2, fz, FM.DECK); set(fx, T - 3, fz, FM.BEAM); }
+        else { set(fx, T - 1, fz, hp < 0.15 * wear ? FM.WOOD : hp < 0.19 * wear ? FM.METAL : FM.DECK); set(fx, T - 2, fz, FM.DECK); }
+      }
       if (rowAt(s, tune.bridge_wood_span, 0.26)) {
         set(fx, T - 3, fz, FM.BEAM); // a pile cap across
-        if (acrossAt(t, 1.6, 0.26)) for (let fy = bot; fy < T - 3; fy++) set(fx, fy, fz, FM.BEAM); // a pile (50 cm) down to the bed
+        if (acrossAt(t, 1.6, 0.26)) for (let fy = bot; fy < T - 3; fy++) set(fx, fy, fz, h(fy >> 2, pl + fz) < 0.08 ? FM.RUST : FM.BEAM); // a pile (50 cm) down to the bed, iron bands nailed on
       }
-      if (railLine) { const post = rowAt(s, 1.5, 0.14); for (let fy = T; fy < T + 4; fy++) if (post || fy === T + 1 || fy === T + 3) set(fx, fy, fz, FM.WOOD); } // posts and two rails
+      if (railLine) { // posts and two rails: a stretch with the top rail gone, a stretch broken to a stub, the joints lashed with rope
+        const post = rowAt(s, 1.5, 0.14), seg = Math.floor((s - s0) / 1.5), hr = h(seg * 2 + side, 11), gap = hr < 0.16 * wear, topGone = hr < 0.5 * wear;
+        for (let fy = T; fy < T + 4; fy++) {
+          if (gap) { if (post && fy === T) set(fx, fy, fz, FM.WOOD); continue; }
+          if (post && fy < (topGone ? T + 3 : T + 4)) set(fx, fy, fz, (fy === T + 1 || fy === T + 3) && h(seg, side + 21) < 0.6 ? FM.HAY : FM.WOOD);
+          else if (fy === T + 1 || (fy === T + 3 && !topGone)) set(fx, fy, fz, FM.WOOD);
+        }
+      }
+    } else if (inR) { // the span came down and was bridged again: steel plates on girders, a steel railing
+      set(fx, T - 1, fz, h(pl, 5) < 0.12 ? FM.RUST : FM.METAL);
+      if (((t - tA) % 1 + 1) % 1 < 0.26) for (let fy = T - 4; fy < T - 1; fy++) set(fx, fy, fz, FM.RUST); // a girder every metre
+      if (railLine) { const post = rowAt(s, 1.5, 0.14); for (let fy = T; fy < T + 4; fy++) if (post || fy === T + 3) set(fx, fy, fz, FM.RUST); }
     } else {
-      set(fx, T - 1, fz, FM.CONC); set(fx, T - 2, fz, FM.CONC); // the slab
+      // the slab: a hole patched with a steel plate here and there
+      const pa = Math.floor((s - s0) / 1.5), pb = Math.floor((t - tA) / 1.5), plate = h(pa * 7 + pb, 31) < 0.14 * wear;
+      const edge = plate && (((s - s0) / 1.5 % 1) < 0.17 || ((t - tA) / 1.5 % 1) < 0.17);
+      set(fx, T - 1, fz, plate ? (edge ? FM.RUST : FM.METAL) : FM.CONC); set(fx, T - 2, fz, FM.CONC);
       if (rowAt(s, tune.bridge_conc_span, 0.45)) {
         set(fx, T - 3, fz, FM.CONC); // the pier's head
-        if (acrossAt(t, 2.6, 0.45) && t > tA - 0.05 && t < tB + 0.05) for (let fy = bot; fy < T - 3; fy++) set(fx, fy, fz, FM.CONC); // a pier
+        if (acrossAt(t, 2.6, 0.45) && t > tA - 0.05 && t < tB + 0.05) for (let fy = bot; fy < T - 3; fy++) set(fx, fy, fz, h(fx * 31 + fy, fz + 7) < 0.05 * wear ? FM.RUST : FM.CONC); // a pier, spalled to its rebar here and there
       }
-      if (railLine) for (let fy = T; fy < T + 3; fy++) set(fx, fy, fz, FM.CONC); // the parapet
+      if (railLine) { // the parapet: stretches knocked down to a ragged stub with the rebar standing out of it
+        const seg = Math.floor((s - s0) / 2), hr = h(seg * 2 + side, 41);
+        if (hr < 0.35 * wear) { const stub = T + (h(fx, fz + 43) < 0.5 ? 1 : 0); for (let fy = T; fy < stub; fy++) set(fx, fy, fz, FM.CONC); if ((fx + fz) % 3 === 0 && h(fx, fz + 47) < 0.6) for (let fy = stub; fy < T + 2 + (h(fx, fz) < 0.5 ? 1 : 0); fy++) set(fx, fy, fz, FM.RUST); }
+        else for (let fy = T; fy < T + 3; fy++) set(fx, fy, fz, fy === T + 2 && h(fx * 3, fz + 49) < 0.15 ? 0 : FM.CONC);
+      }
     }
   }
   for (const c of cols) { world.wunder[c] = 1; if (inB.has(c)) { world.bkind[c] = S.bridge; world.bdeck[c] = hi[c]; } else world.wbed[c] = hi[c]; }
   projectStruct(S);
-  world.bridges.push({ id: S.id, kind: S.bridge, len: Math.round(len), cells: span.length, ab: ab.size, x: mx, z: mz });
+  world.bridges.push({ id: S.id, kind: S.bridge, len: Math.round(len), rebuilt: rebuilt >= 0, cells: span.length, ab: ab.size, x: mx, z: mz });
 }

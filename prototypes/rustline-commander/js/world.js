@@ -863,7 +863,7 @@ function buildFortress(f) {
   for (const [ax, az] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
     const w = 7, d = 7, x0 = ax < 0 ? f.x - 13 : f.x + 6, z0 = az < 0 ? f.z - 13 : f.z + 6;
     levelGround(x0, z0, w, d, g, 1); recomputeArea(x0 - 2, z0 - 2, w + 4, d + 4);
-    buildHouse(x0, z0, w, d, g, { wall: V.CONC, corner: V.CONC, floors: 3, face: [-ax, -az], ruin: 0.35 + rng() * 0.25 });
+    buildHouse(x0, z0, w, d, g, { lived: 'raid', wall: V.CONC, corner: V.CONC, floors: 3, face: [-ax, -az], ruin: 0.35 + rng() * 0.25 });
     f.towers.push({ x: x0 + w / 2, z: z0 + d / 2 });
   }
   f.gateDir = { x: sdx, z: sdz };
