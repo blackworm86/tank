@@ -52,6 +52,20 @@ window.CONFIG = {
   struct_ap_hole: { value: 0.6, min: 0.1, max: 2, step: 0.05 },   // the rim of a piercing round's hole, times its blast radius (a 105 makes a wider hole than a 25)
   struct_bullet: { value: 6, min: 0, max: 40, step: 0.5 },        // a bullet's damage on a wall cell, times its softness (heavy machine gun: 3 times)
   struct_weak: { value: 0.8, min: 0, max: 1, step: 0.05 },        // share of its load and moment a cell about to give way no longer bears
+  struct_wear: { value: 0.7, min: 0, max: 1, step: 0.05 },     // A4 (iteration 82): how worn everything built looks: stains, dust on top, wood gone grey
+  struct_rust: { value: 0.75, min: 0, max: 1, step: 0.05 },     // A7: how much of the metal is rust, and its orange runs
+  struct_streak: { value: 0.35, min: 0, max: 0.8, step: 0.05 },  // A4: dark streaks running down the walls
+  struct_grime: { value: 0.3, min: 0, max: 0.8, step: 0.05 },   // A4: damp and dirt at the foot of the walls (the first 1.8 m)
+  struct_cellvar: { value: 0.22, min: 0, max: 0.6, step: 0.02 }, // A4: how much each 25 cm cell differs from the next
+  struct_peel: { value: 0.8, min: 0, max: 1, step: 0.05 },      // A4: plaster flaking off to the brick under it
+  struct_dull: { value: 0.35, min: 0, max: 1, step: 0.05 },     // A4: how faded and grey the colours are
+  struct_soot: { value: 0.55, min: 0, max: 0.9, step: 0.05 },   // A4: how black a wall over scorched ground goes
+  win_frame: { value: 0.35, min: 0, max: 1, step: 0.05 },      // A5 (iteration 83): the share of windows that keep the wreck of their wooden frame
+  roof_holes: { value: 0.32, min: 0, max: 0.8, step: 0.02 },    // A3: how much of a pitched roof has lost its tiles or sheets (more on a ruined house)
+  rebar: { value: 0.16, min: 0, max: 0.6, step: 0.02 },        // A5 (iteration 84): the chance a broken concrete edge shows its bars (half that on a broken wall top)
+  lived_ruin: { value: 0.3, min: 0, max: 1, step: 0.05 },      // A6 (iteration 85): the most a house people live in is ruined (its roof still on)
+  lived_board: { value: 0.7, min: 0, max: 1, step: 0.05 },     // A6: the share of a lived-in house's windows boarded up (sandbagged by raiders)
+  village_lived: { value: 0.5, min: 0, max: 1, step: 0.05 },   // A6: the chance a village still has people (its houses patched up)
   struct_crack_dark: { value: 0.5, min: 0, max: 0.8, step: 0.05 }, // how much darker the most cracked cells are drawn
   collapse_impact: { value: 0.5, min: 0, max: 2, step: 0.05 },   // how hard a falling piece strikes a roof or a wall it lands on: crater radius a cube root of m3, times its speed
   collapse_tip: { value: 3, min: 0, max: 8, step: 0.5 },         // metres a second (and a turn) a piece that tips over goes that way as it falls
@@ -104,6 +118,8 @@ window.CONFIG = {
   bridge_min_cells: { value: 12, min: 1, max: 40, step: 1 },     // a crossing over fewer road cells than this is a causeway of earth, not a bridge
   bridge_conc: { value: 0.3, min: 0, max: 1, step: 0.05 },        // chance a bridge out of the city is concrete rather than wood (js/bridges.js)
   bridge_conc_len: { value: 25, min: 8, max: 40, step: 1 },      // a bridge longer than this (m) is always concrete
+  bridge_wear: { value: 0.7, min: 0, max: 1, step: 0.05 },        // A8 (iteration 87): how much of a bridge is missing, broken or patched (planks, railings, parapets, plates)
+  bridge_rebuilt: { value: 0.35, min: 0, max: 1, step: 0.05 },     // A8: chance a bridge of two spans or more has one rebuilt (logs on wood, steel girders on concrete)
   bridge_wood_span: { value: 4, min: 2, max: 6, step: 0.5 },      // metres between a wooden bridge's rows of piles
   bridge_conc_span: { value: 9, min: 5, max: 12, step: 0.5 },     // metres between a concrete bridge's piers
   geo_force: { value: 0, min: 0, max: 4, step: 1 },            // 0 = the campaign's geography; 1 ridges, 2 wide river, 3 plateaus, 4 hills (testing)

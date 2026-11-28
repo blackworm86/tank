@@ -122,19 +122,28 @@ function buildHouse(x0, z0, w, d, g, o) { return structHouse(x0, z0, w, d, g, o)
 /** An upright cylinder (silos, fuel and water tanks, wells): built round on the fine grid by fineCylinder (js/structs.js). */
 function cylinder(cx, cz, r, g, h, t, band, cap) { fineCylinder(cx, cz, r, g, h, t, band, cap); }
 /** A wrecked car: rusty or painted body, the glass gone; built on the fine grid by fineCar (js/structs.js). Cover for infantry. */
-function carWreck(x, z, g, ax) { fineCar(x, z, g, ax, [V.RUST, V.JUNK, V.METAL, V.RAID, V.PLAST][Math.floor(rng() * 5)]); }
+function carWreck(x, z, g, ax) { fineCar(x, z, g, ax, [V.RUST, V.RUST, V.METAL, V.RAID, V.STRIPE][Math.floor(rng() * 5)]); } // metal bodies only, all rusting (A7)
 
 // ---- Rural, village and city buildings ------------------------------------------------------------------------
 /** A farmhouse: plastered walls, a tiled pitched roof with a chimney. */
-function farmhouse(x, z, g, face) { return buildHouse(x, z, 6, 5, g, { wall: rng() < 0.6 ? V.PLAST : V.BRICK, corner: V.BRICK, roof: 'gable', roofT: V.TILE, chimney: true, floors: rng() < 0.5 ? 2 : 1, face }); }
+function farmhouse(x, z, g, face) { return buildHouse(x, z, 6, 5, g, { lived: 'folk', wall: rng() < 0.6 ? V.PLAST : V.BRICK, corner: V.BRICK, roof: 'gable', roofT: V.TILE, chimney: true, floors: rng() < 0.5 ? 2 : 1, face }); }
 /** A barn: red planks, a big door 3 wide on a short side, a metal pitched roof, hay bales by it. */
 function barn(x, z, g, face) {
-  const b = buildHouse(x, z, 7, 9, g, { wall: V.PLANK, corner: V.WOOD, roof: 'gable', roofT: V.METAL, extra: 1, win: false, doorW: 2, doorH: 3, face });
+  const b = buildHouse(x, z, 7, 9, g, { lived: 'folk', wall: V.PLANK, corner: V.WOOD, roof: 'gable', roofT: V.METAL, extra: 1, win: false, doorW: 2, doorH: 3, face });
   for (let k = 0; k < 3; k++) { put(x - 2, g, z + 2 + k * 2, V.HAY); if (k !== 1) put(x - 2, g + 1, z + 2 + k * 2, V.HAY); }
   return b;
 }
 /** A grain silo: a tall ribbed cylinder with a cone cap. */
-function silo(x, z, g) { cylinder(x, z, 2.2, g, 9, V.METAL, V.STRIPE, V.METAL); }
+function silo(x, z, g) {
+  const S = fineCylinder(x, z, 2.2, g, 9, V.METAL, V.STRIPE, V.METAL), ox = x + 0.5, oz = z + 0.5, r = 2.55, a = Math.floor(rng() * 4) * Math.PI / 2;
+  const dx = Math.round(Math.cos(a)), dz = Math.round(Math.sin(a)), lx = ox + dx * (r + 0.15), lz = oz + dz * (r + 0.15), px = -dz, pz = dx;
+  // the ladder (A2: its parts visible): two rails half a metre apart, a rung every 50 cm, from 0.5 m to the top
+  for (const s of [-0.3, 0.3]) fbox(S, lx + px * s - 0.12, g + 0.5, lz + pz * s - 0.12, lx + px * s + 0.13, g + 9.5, lz + pz * s + 0.13, FM.RUST);
+  for (let yy = g + 0.75; yy < g + 9.5; yy += 0.5) fbox(S, lx - Math.abs(px) * 0.3 - 0.12, yy, lz - Math.abs(pz) * 0.3 - 0.12, lx + Math.abs(px) * 0.3 + 0.13, yy + 0.25, lz + Math.abs(pz) * 0.3 + 0.13, FM.RUST);
+  for (let h = 1 + Math.floor(rng() * 3); h > 0; h--) { const b = rng() * 6.28, yy = g + 1.5 + rng() * 7; fhole(S, ox + Math.cos(b) * r, yy, oz + Math.sin(b) * r, 0.3 + rng() * 0.45); }
+  if (rng() < 0.5) { const b = rng() * 6.28; fhole(S, ox + Math.cos(b) * 1.4, g + 10, oz + Math.sin(b) * 1.4, 0.9); }
+  projectStruct(S); world.sdirty.add(S.id);
+}
 /**
  * A water tower, one structure on the fine grid: four wooden legs half a metre square, bare for the first 2.5 m,
  * two ring beams with crossed braces between them, a plank deck and the metal tank with a rusty cap on it. Lose
@@ -147,10 +156,12 @@ function waterTower(x, z, g, steel) { // steel: a rusty steel frame (industrial 
   for (let i = 0; i < 4; i++) {
     const [a, b] = legs[i], [c, d] = legs[(i + 1) % 4];
     for (const ry of [r0, r1]) fbox(S, Math.min(a, c) - 0.125, ry, Math.min(b, d) - 0.125, Math.max(a, c) + 0.125, ry + 0.25, Math.max(b, d) + 0.125, W); // the ring beams
-    fbeam(S, a, r0 + 0.25, b, c, r1, d, 0.25, W); fbeam(S, c, r0 + 0.25, d, a, r1, b, 0.25, W); // the crossed braces
+    if (rng() < 0.75) fbeam(S, a, r0 + 0.25, b, c, r1, d, 0.25, W); else fbeam(S, a, r0 + 0.25, b, (a + c) / 2, r0 + 0.25, (b + d) / 2, 0.25, W); // a brace snapped and hanging
+    fbeam(S, c, r0 + 0.25, d, a, r1, b, 0.25, W); // the crossed braces
   }
   fbox(S, x - 0.25, top, z - 0.25, x + 4.25, top + 0.5, z + 4.25, W); // the deck
   fineCylinder(x + 1.5, z + 1.5, 1.9, top + 0.5, 3, steel ? V.STRIPE : V.METAL, null, V.RUST, S);
+  for (let h = Math.floor(rng() * 3); h > 0; h--) { const b = rng() * 6.28; fhole(S, x + 2 + Math.cos(b) * 2.2, top + 1.2 + rng() * 1.8, z + 2 + Math.sin(b) * 2.2, 0.25 + rng() * 0.3); }
   projectStruct(S); world.sdirty.add(S.id);
 }
 /** A church: a plastered nave with a tiled roof and a bell tower with open arches and a cross. */
@@ -173,25 +184,56 @@ function shack(x, z, g, face) { return buildHouse(x, z, 5, 4, g, { wall: V.METAL
 /** A petrol station: a canopy on four posts over two pumps, a little shop, a sign. */
 function petrolStation(x, z, g) {
   const S = objStruct(x, z, 6, 4, g, 5), top = g + 3; // the canopy, one structure on the fine grid: four posts, a slab with a striped rim
-  for (const [a, b] of [[0.5, 0.5], [5.5, 0.5], [0.5, 3.5], [5.5, 3.5]]) fbox(S, x + a - 0.25, g, z + b - 0.25, x + a + 0.25, top, z + b + 0.25, FM.METAL);
-  fbox(S, x, top, z, x + 6, top + 0.5, z + 4, FM.METAL);
-  for (const [a0, b0, a1, b1] of [[0, 0, 6, 0.25], [0, 3.75, 6, 4], [0, 0, 0.25, 4], [5.75, 0, 6, 4]]) fbox(S, x + a0, top, z + b0, x + a1, top + 0.5, z + b1, FM.STRIPE);
+  const posts = [[0.5, 0.5], [5.5, 0.5], [0.5, 3.5], [5.5, 3.5]], lost = rng() < 0.6 ? Math.floor(rng() * 4) : -1, sag = lost < 0 ? 0 : 0.75 + Math.floor(rng() * 3) * 0.25;
+  posts.forEach(([a, b], i) => { if (i === lost) fbox(S, x + a - 0.25, g, z + b - 0.25, x + a + 0.25, g + 0.5, z + b + 0.25, FM.RUST); // a stump
+    else fbox(S, x + a - 0.25, g, z + b - 0.25, x + a + 0.25, top, z + b + 0.25, FM.METAL); });
+  for (let a = 0; a < 6; a += 0.5) for (let b = 0; b < 4; b += 0.5) { // the slab in 50 cm tiles, sagging toward the lost post, a few gone
+    const d = lost < 0 ? 9 : Math.hypot(a + 0.25 - posts[lost][0], b + 0.25 - posts[lost][1]), dy = Math.round(sag * Math.max(0, 1 - d / 3.5) * 4) / 4;
+    if (hash2(x * 4 + a * 2, z * 4 + b * 2, 98) < 0.08 && a > 0.4 && a < 5.5 && b > 0.4 && b < 3.5) continue;
+    const rim = a < 0.4 || a > 5.4 || b < 0.4 || b > 3.4;
+    fbox(S, x + a, top - dy, z + b, x + a + 0.5, top + 0.5 - dy, z + b + 0.5, !rim ? FM.METAL : hash2(a * 2, b * 2, x + 99) < 0.3 ? FM.RUST : FM.STRIPE);
+  }
   projectStruct(S); world.sdirty.add(S.id);
   addProp('pump', x + 2, g, z + 2, { ay: g - 1 }); addProp('pump', x + 4, g, z + 2, { ay: g - 1 });
   buildHouse(x, z + 6, 6, 4, g, { wall: V.PLAST, corner: V.STRIPE, roof: 'flat', shop: true, face: [0, -1] });
   signboard(x + 8, z + 1, g, 0, 'fuel', false);
-  for (let k = 0; k < 3; k++) addProp('barrel', x + 7 + k * 0.9, g, z + 6 + (k % 2) * 0.9, { ay: g - 1, crush: true, col: [0xa62f28, 0x56693a, 0x7d8b92][k] });
+  for (let k = 0; k < 3; k++) addProp('barrel', x + 7 + k * 0.9, g, z + 6 + (k % 2) * 0.9, { ay: g - 1, crush: true, col: [0x7e3a2a, 0x56693a, 0x6f777a][k] });
 }
 
 // ---- Obstacles and industry: objects on the fine grid (js/structs.js kit) -----------------------------------------
+/** A hole of radius r (metres) punched through S around the world point (cx, cy, cz), its ragged edge gone to rust (A7). */
+function fhole(S, cx, cy, cz, r) {
+  const F = S.F, R = Math.ceil((r + 0.3) * F), ix = Math.floor((cx - S.x0) * F), iy = Math.floor((cy - S.yb) * F), iz = Math.floor((cz - S.z0) * F), ns = Math.floor(rng() * 9999);
+  for (let dy = -R; dy <= R; dy++) for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) {
+    const x = ix + dx, y = iy + dy, z = iz + dz, m = sget(S, x, y, z); if (!m) continue;
+    const d = Math.hypot(dx, dy, dz) / F - (hash2(x * 7 + y, z, ns) - 0.5) * 0.3;
+    if (d < r) sset(S, x, y, z, 0); else if (d < r + 0.3) sset(S, x, y, z, FM.RUST);
+  }
+}
 /** A shipping container, 6 x 2 m (along x when ax), 2.5 m tall, hollow with one end open; stack: a second on top. */
 function container(x, z, g, ax, stack) {
   const L = 6, Wd = 2, H = 2.5, n = stack ? 2 : 1, x1 = x + (ax ? L : Wd), z1 = z + (ax ? Wd : L), S = objStruct(x, z, x1 - x, z1 - z, g, H * n + 1);
+  // in the container's own frame: l along it (0..L), w across (0..Wd); world box from a frame box
+  const bx = (l0, y0, w0, l1, y1, w1, m) => ax ? fbox(S, x + l0, y0, z + w0, x + l1, y1, z + w1, m) : fbox(S, x + w0, y0, z + l0, x + w1, y1, z + l1, m);
   for (let k = 0; k < n; k++) {
-    const m = [FM.RUST, FM.RAID, FM.METAL, FM.STRIPE][Math.floor(rng() * 4)], y = g + k * H;
-    fbox(S, x, y, z, x1, y + H, z1, m);
-    if (ax) fbox(S, x + 0.5, y + 0.25, z + 0.5, x1 - (k ? 0.5 : 0), y + H - 0.5, z1 - 0.5, 0); // hollow, the end at x1 open below
-    else fbox(S, x + 0.5, y + 0.25, z + 0.5, x1 - 0.5, y + H - 0.5, z1 - (k ? 0.5 : 0), 0);
+    const m = [FM.RUST, FM.RAID, FM.METAL, FM.STRIPE, FM.METAL][Math.floor(rng() * 5)], y = g + k * H, open = !k;
+    bx(0, y, 0, L, y + H, Wd, m);
+    bx(0.5, y + 0.25, 0.5, L - (open ? 0 : 0.5), y + H - 0.5, Wd - 0.5, 0); // hollow, the end at L open on the ground
+    // corrugated sides: every other 25 cm strip of the outer skin pressed in, the four corner posts and the sill whole
+    for (let l = 0.25; l < L - 0.25; l += 0.5) { bx(l, y + 0.25, 0, l + 0.25, y + H - 0.25, 0.25, 0); bx(l, y + 0.25, Wd - 0.25, l + 0.25, y + H - 0.25, Wd, 0); }
+    for (const [l0, w0] of [[0, 0], [L - 0.25, 0], [0, Wd - 0.25], [L - 0.25, Wd - 0.25]]) bx(l0, y, w0, l0 + 0.25, y + H, w0 + 0.25, FM.RUST);
+    bx(0, y, 0, L, y + 0.25, Wd, FM.RUST); // the rusted sill
+    if (open) { // the doors: gone, or one shut with its lock bars and the other gone, or one hanging half open inside the end
+      const v = rng();
+      if (v < 0.45) { bx(L - 0.25, y + 0.25, 0.25, L, y + H - 0.25, 1, m); for (const w of [0.5]) bx(L - 0.25, y + 0.25, w, L, y + H - 0.25, w + 0.25, FM.RUST); }
+      else if (v < 0.7) bx(L - 1, y + 0.25, Wd - 0.5, L - 0.25, y + H - 0.5, Wd - 0.25, m); // a door swung in against the wall
+    } else bx(L - 0.25, y + 0.5, 0.75, L, y + H - 0.5, 1, FM.RUST); // the shut doors of the top one: their lock bar
+    // shot through and dented: a hole or two in the walls, a panel pressed in
+    for (let h = rng() < 0.6 ? 1 + Math.floor(rng() * 2) : 0; h > 0; h--) {
+      const l = 0.8 + rng() * (L - 1.6), side = rng() < 0.5 ? 0.12 : Wd - 0.12, yy = y + 0.6 + rng() * (H - 1.2);
+      ax ? fhole(S, x + l, yy, z + side, 0.25 + rng() * 0.3) : fhole(S, x + side, yy, z + l, 0.25 + rng() * 0.3);
+    }
+    if (rng() < 0.5) { const l = 1 + Math.floor(rng() * 3), side = rng() < 0.5 ? 0 : Wd - 0.25; bx(l, y + 0.75, side, l + 1.5, y + 1.75, side + 0.25, 0); }
   }
   projectStruct(S); world.sdirty.add(S.id);
 }
@@ -200,8 +242,11 @@ function pylon(x, z, g) {
   const S = objStruct(x - 2, z - 2, 7, 7, g, 15), M = FM.METAL, H = 13, cx = x + 1.5, cz = z + 1.5;
   const foot = [[x + 0.25, z + 0.25], [x + 2.75, z + 0.25], [x + 2.75, z + 2.75], [x + 0.25, z + 2.75]], lean = (p, k) => [p[0] + (cx - p[0]) * 0.75 * k, p[1] + (cz - p[1]) * 0.75 * k];
   for (const f of foot) { const t = lean(f, 1); fbeam(S, f[0], g, f[1], t[0], g + H, t[1], 0.5, M); }
-  for (const h of [3, 6.5, 10]) { const ring = foot.map(f => lean(f, h / H)); for (let i = 0; i < 4; i++) { const a = ring[i], b = ring[(i + 1) % 4]; fbeam(S, a[0], g + h, a[1], b[0], g + h, b[1], 0.25, M); } }
-  fbeam(S, cx - 3.25, g + 11, cz, cx + 3.25, g + 11, cz, 0.25, M); fbeam(S, cx - 2.25, g + 12.5, cz, cx + 2.25, g + 12.5, cz, 0.25, M);
+  for (const h of [3, 6.5, 10]) { const ring = foot.map(f => lean(f, h / H)); for (let i = 0; i < 4; i++) { if (h > 3 && rng() < 0.12) continue; const a = ring[i], b = ring[(i + 1) % 4]; fbeam(S, a[0], g + h, a[1], b[0], g + h, b[1], 0.25, M); } }
+  const v = rng(), sd = rng() < 0.5 ? -1 : 1; // the arms: whole, one end bent down, or one end gone
+  fbeam(S, cx - 3.25, g + 11, cz, cx + 3.25, g + 11, cz, 0.25, M);
+  if (v < 0.45) fbeam(S, cx - 2.25, g + 12.5, cz, cx + 2.25, g + 12.5, cz, 0.25, M);
+  else { fbeam(S, cx, g + 12.5, cz, cx - sd * 2.25, g + 12.5, cz, 0.25, M); if (v < 0.75) fbeam(S, cx, g + 12.5, cz, cx + sd * 1.9, g + 11.4, cz, 0.25, FM.RUST); }
   projectStruct(S); world.sdirty.add(S.id);
 }
 /** A Czech hedgehog: three rusty steel beams crossed at the middle, 1.6 m tall; its core stops a vehicle. */
@@ -218,9 +263,17 @@ function perimWall(x0, z0, len, ax, g, t) {
   const S = objStruct(x0, z0, ax ? len : 1, ax ? 1 : len, g, 4), m = fmOf(t, FM.CONC);
   for (let k = 0; k < len; k++) {
     const x = ax ? x0 + k : x0, z = ax ? z0 : z0 + k, pil = k % 3 === 0, h = hash2(x, z, 91);
-    if (!pil && h < 0.12) continue; // a gap
-    const top = pil ? 3 : h < 0.3 ? 1.25 : 2.5; // broken down to half height here and there
-    if (pil) fbox(S, x, g, z, x + 1, g + top, z + 1, FM.CONC); else fbox(S, ax ? x : x + 0.25, g, ax ? z + 0.25 : z, ax ? x + 1 : x + 0.75, g + top, ax ? z + 0.75 : z + 1, m);
+    const pan = (y0, y1, mm) => fbox(S, ax ? x : x + 0.25, y0, ax ? z + 0.25 : z, ax ? x + 1 : x + 0.75, y1, ax ? z + 0.75 : z + 1, mm);
+    if (!pil && h < 0.12) { // a gap: the panel fell, a stub and a low heap of its rubble left
+      pan(g, g + 0.25 + Math.floor(hash2(x, z, 92) * 2) * 0.25, m === FM.CONC ? FM.RUBC : FM.RUBB);
+      if (m === FM.CONC && hash2(x, z, 93) < 0.6) fbox(S, x + 0.375, g + 0.25, z + 0.375, x + 0.625, g + 1, z + 0.625, FM.RUST);
+      continue;
+    }
+    const top = pil ? 3 : h < 0.3 ? 1.25 + Math.floor(hash2(x, z, 94) * 3) * 0.25 : 2.5; // broken down to half height here and there
+    if (pil) { fbox(S, x, g, z, x + 1, g + top, z + 1, FM.CONC); if (hash2(x, z, 95) < 0.7) fbox(S, x, g + top - 0.25, z, x + 1, g + top, z + 1, FM.RUBC); }
+    else { pan(g, g + top, m); pan(g, g + 0.25, m === FM.BRICK ? FM.CONC : FM.RUBC); // a plinth
+      if (top < 2.5) { if (m === FM.CONC && hash2(x, z, 96) < 0.5) fbox(S, x + 0.375, g + top, z + 0.375, x + 0.625, g + top + 0.5, z + 0.625, FM.RUST); } // rebar out of the broken top
+      else if (hash2(x, z, 97) < 0.5) pan(g + top - 0.25, g + top, FM.RUBC); } // a chipped coping
   }
   projectStruct(S); world.sdirty.add(S.id);
 }
@@ -352,13 +405,13 @@ function village(sites) {
   if (rng() < 0.65) church(C.x + 3, C.z + 2, C.g, [0, 1]);
   else { cylinder(cx, cz, 1.6, C.g, 1, V.CONC, null, null); addProp('well', cx + 0.5, C.g + 1, cz + 0.5, { ay: C.g }); }
   recomputeArea(C.x - 4, C.z - 4, 20, 20);
-  let n = 0;
+  let n = 0; const lived = rng() < tune.village_lived ? 'folk' : null; // (some villages still have people: A6)
   for (let k = 0; k < 24 && n < 7; k++) {
     const a = rng() * 6.283, rr = 13 + rng() * 6, w = 5 + Math.floor(rng() * 3), d = 5 + Math.floor(rng() * 2);
     const hx = Math.round(cx + Math.cos(a) * rr - w / 2), hz = Math.round(cz + Math.sin(a) * rr - d / 2);
     if (hx < 5 || hz < 5 || hx + w > world.N - 5 || hz + d > world.N - 5 || !areaOK(hx, hz, w, d, 1, 3, 2, sites)) continue;
     const face = [cx - (hx + w / 2), cz - (hz + d / 2)];
-    onArea({ x: hx, z: hz, g: areaG(hx, hz, w, d) }, w, d, (x, z, gg) => buildHouse(x, z, w, d, gg, { wall: [V.PLAST, V.BRICK, V.PLAST, V.ADOBE][Math.floor(rng() * 4)], corner: V.BRICK, roof: rng() < 0.8 ? 'gable' : 'flat', roofT: rng() < 0.75 ? V.TILE : V.METAL, chimney: rng() < 0.5, floors: rng() < 0.3 ? 2 : 1, shape: rng() < 0.3 ? 'L' : 'rect', face }));
+    onArea({ x: hx, z: hz, g: areaG(hx, hz, w, d) }, w, d, (x, z, gg) => buildHouse(x, z, w, d, gg, { lived, wall: [V.PLAST, V.BRICK, V.PLAST, V.ADOBE][Math.floor(rng() * 4)], corner: V.BRICK, roof: rng() < 0.8 ? 'gable' : 'flat', roofT: rng() < 0.75 ? V.TILE : V.METAL, chimney: rng() < 0.5, floors: rng() < 0.3 ? 2 : 1, shape: rng() < 0.3 ? 'L' : 'rect', face }));
     n++;
   }
   settleTrack(C.x + 1, C.z + 11); // a track from the square to the road (js/settle.js)
@@ -423,7 +476,7 @@ function buildOutpost(s, home) {
     for (let dz = -1; dz <= 4; dz++) for (let dx = -1; dx <= 5; dx++) if (inMap(s.x + a + dx, s.z + b + dz) && world.road[s.x + a + dx + N * (s.z + b + dz)]) return false;
     return true;
   });
-  corners.slice(0, 3).forEach(([a, b], k) => buildHouse(s.x + a, s.z + b, 5, 4, g, { wall: k === 1 ? V.PLAST : V.CONC, corner: V.CONC, face: [0, b < 0 ? 1 : -1], ruin: 0.3 + rng() * 0.3 }));
+  corners.slice(0, 3).forEach(([a, b], k) => buildHouse(s.x + a, s.z + b, 5, 4, g, { lived: 'folk', wall: k === 1 ? V.PLAST : V.CONC, corner: V.CONC, face: [0, b < 0 ? 1 : -1], ruin: 0.3 + rng() * 0.3 }));
   for (let k = 0; k < 4; k++) addProp('barrel', s.x - 3 + k * 0.9, g, s.z + 3.5 + (k % 2) * 0.8, { ay: g - 1, crush: true, col: k % 2 ? 0x56693a : 0x8e4b27 });
   addProp('crate', s.x + 3.5, g, s.z - 3.5, { ay: g - 1, crush: true }); addProp('crate', s.x + 4.4, g, s.z - 3.3, { ay: g - 1, crush: true });
   s.home = home;
@@ -483,7 +536,7 @@ function buildCamp(c) {
     if ((a % 16) < 3) continue; // four ways in
     if (a % 5 === 0) c.spots.push({ x: c.x + 0.5 + Math.cos(ang) * 5.2, z: c.z + 0.5 + Math.sin(ang) * 5.2 });
   }
-  buildHouse(c.x - 2, c.z - 2, 5, 5, g, { wall: V.CONC, corner: V.CONC, face: [0, 1], ruin: 0.35 + rng() * 0.3 });
+  buildHouse(c.x - 2, c.z - 2, 5, 5, g, { lived: 'raid', wall: V.CONC, corner: V.CONC, face: [0, 1], ruin: 0.35 + rng() * 0.3 });
   c.tower = { x: c.x + 3.5, z: c.z - 6.5 }; // the lookout's place (its tower comes back on the fine grid later)
   addProp('fire', c.x + 4.5, g, c.z + 3.5, { ay: g - 1 }); addProp('fire', c.x - 3.5, g, c.z + 3.5, { ay: g - 1 });
 }
@@ -585,7 +638,7 @@ function partsGeo(parts) {
   for (const [k, sx, sy, sz, px, py, pz, hex] of parts) {
     let g = k === 'cyl' ? new THREE.CylinderGeometry(sx / 2, sx / 2, sy, 10) : k === 'cone' ? new THREE.ConeGeometry(sx / 2, sy, 8) : k === 'torus' ? new THREE.TorusGeometry(sx / 2, sz, 6, 12) : new THREE.BoxGeometry(sx, sy, sz);
     if (k === 'torus' && sy !== 'up') g.rotateX(Math.PI / 2); // flat rings, or upright wheels
-    g.translate(px, py + (k === 'torus' ? 0 : sy / 2), pz); // (a torus's sy is only its orientation) g = g.toNonIndexed();
+    g.translate(px, py + (k === 'torus' ? 0 : sy / 2), pz); g = g.toNonIndexed(); // (a torus's sy is only its orientation)
     c.setHex(hex);
     const P = g.attributes.position, Nn = g.attributes.normal;
     for (let i = 0; i < P.count; i++) { pos.push(P.getX(i), P.getY(i), P.getZ(i)); nor.push(Nn.getX(i), Nn.getY(i), Nn.getZ(i)); col.push(c.r, c.g, c.b); }
@@ -603,7 +656,7 @@ function propModels() {
     barrel: partsGeo([['cyl', 0.62, 0.86, 0, 0, 0, 0, 0xffffff], ['cyl', 0.66, 0.06, 0, 0, 0.2, 0, 0xcccccc], ['cyl', 0.66, 0.06, 0, 0, 0.62, 0, 0xcccccc]]),
     crate: partsGeo([['box', 0.8, 0.7, 0.8, 0, 0, 0, 0x8a6a3c], ['box', 0.84, 0.08, 0.84, 0, 0.32, 0, 0x6a4e2a], ['box', 0.1, 0.72, 0.84, 0, 0, 0, 0x6a4e2a]]),
     tyres: partsGeo([['torus', 0.8, 0, 0.16, 0, 0.16, 0, 0x2a2828], ['torus', 0.8, 0, 0.16, 0, 0.46, 0, 0x2e2c2c], ['torus', 0.8, 0, 0.16, 0, 0.76, 0, 0x2a2828]]),
-    pump: partsGeo([['box', 0.6, 0.15, 0.5, 0, 0, 0, 0x8a8a84], ['box', 0.46, 1.3, 0.36, 0, 0.15, 0, 0xc8302a], ['box', 0.36, 0.3, 0.38, 0, 1.0, 0, 0xe8e0cc], ['box', 0.08, 0.5, 0.08, 0.28, 0.55, 0, 0x222222]]),
+    pump: partsGeo([['box', 0.6, 0.15, 0.5, 0, 0, 0, 0x8a8a84], ['box', 0.46, 1.3, 0.36, 0, 0.15, 0, 0x8e3a2c], ['box', 0.36, 0.3, 0.38, 0, 1.0, 0, 0xe8e0cc], ['box', 0.08, 0.5, 0.08, 0.28, 0.55, 0, 0x222222]]),
     lamp: partsGeo([['cyl', 0.14, 4.2, 0, 0, 0, 0, 0x4a4e52], ['box', 1.1, 0.1, 0.12, 0.5, 4.1, 0, 0x4a4e52], ['box', 0.36, 0.14, 0.24, 1.0, 3.98, 0, 0xe8e4c0]]),
     antenna: partsGeo([['cyl', 0.08, 3.6, 0, 0, 0, 0, 0x9aa0a4], ['box', 0.7, 0.05, 0.05, 0, 2.6, 0, 0x9aa0a4], ['box', 0.5, 0.05, 0.05, 0, 3.1, 0, 0x9aa0a4], ['cone', 0.2, 0.3, 0, 0, 3.6, 0, 0xd03a2a]]),
     tank: partsGeo([['cyl', 1.6, 1.2, 0, 0, 0.3, 0, 0x7a6450], ['cone', 1.7, 0.5, 0, 0, 1.5, 0, 0x5a4a3c], ['box', 0.1, 0.3, 0.1, -0.6, 0, -0.6, 0x3a3a3a], ['box', 0.1, 0.3, 0.1, 0.6, 0, 0.6, 0x3a3a3a]]),
@@ -615,11 +668,42 @@ function propModels() {
     hook: partsGeo([['box', 0.06, 1.6, 0.06, 0, -1.6, 0, 0x333333], ['torus', 0.4, 0, 0.06, 0, -1.7, 0, 0xd8b030], ['box', 6.5, 0.25, 0.3, 0, -0.25, 0, 0xd8b030]]),
   };
 }
+/**
+ * Architecture rules A4/A7 for the props (iteration 86): barrels, pumps, lamps, tanks, barriers are old too. The
+ * colours faded toward grey (struct_dull), rust in patches over the paint (struct_rust, less on dark rubber and wood),
+ * dirt at the foot (struct_grime), each prop a little different from the next.
+ */
+function propWeatherShader(sh) {
+  sh.uniforms.uRust = { value: tune.struct_rust }; sh.uniforms.uGrime = { value: tune.struct_grime }; sh.uniforms.uDull = { value: tune.struct_dull };
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPW; varying float vPY;')
+    .replace('#include <begin_vertex>', `#include <begin_vertex>
+    { vec4 wq = vec4(transformed, 1.0);
+      #ifdef USE_INSTANCING
+      wq = instanceMatrix * wq;
+      #endif
+      vPW = (modelMatrix * wq).xyz; vPY = transformed.y; }`);
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+    uniform float uRust; uniform float uGrime; uniform float uDull; varying vec3 vPW; varying float vPY;
+    float ph(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+    float pn(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(mix(ph(i), ph(i + vec3(1, 0, 0)), f.x), mix(ph(i + vec3(0, 1, 0)), ph(i + vec3(1, 1, 0)), f.x), f.y),
+                 mix(mix(ph(i + vec3(0, 0, 1)), ph(i + vec3(1, 0, 1)), f.x), mix(ph(i + vec3(0, 1, 1)), ph(i + vec3(1, 1, 1)), f.x), f.y), f.z); }`)
+    .replace('#include <color_fragment>', `#include <color_fragment>
+    {
+      vec3 col = diffuseColor.rgb; float L = dot(col, vec3(0.299, 0.587, 0.114)), mx = max(col.r, max(col.g, col.b));
+      col = mix(col, vec3(L) * vec3(1.03, 0.98, 0.9), min(1.0, uDull * 1.8));
+      float n = pn(vPW * 3.0) * 0.6 + pn(vPW * 7.0) * 0.4, r = smoothstep(0.42, 0.7, n) * uRust * smoothstep(0.12, 0.3, mx);
+      col = mix(col, mix(vec3(0.22, 0.08, 0.03), vec3(0.42, 0.17, 0.06), pn(vPW * 11.0)), r);
+      col *= 1.0 - uGrime * 1.2 * (1.0 - smoothstep(0.0, 0.6, vPY)) * (0.5 + 0.5 * n);
+      col *= 0.85 + 0.25 * pn(floor(vPW * 0.7) + 3.0);
+      diffuseColor.rgb = col;
+    }`);
+}
 /** Builds the prop meshes for the new world: instanced models, signboards, the site markers. */
 function buildPropsView() {
   if (R3.propG) { R3.scene.remove(R3.propG); R3.propG.traverse(o => { if (o.userData.own) { o.geometry && o.geometry.dispose(); if (o.material && o.material.map && o.isSprite) o.material.map.dispose(); } }); }
   const G = new THREE.Group(); R3.propG = G; R3.scene.add(G);
-  if (!R3.propModels) { R3.propModels = propModels(); R3.propMat = new THREE.MeshLambertMaterial({ vertexColors: true }); R3.propGlow = new THREE.MeshBasicMaterial({ vertexColors: true }); }
+  if (!R3.propModels) { R3.propModels = propModels(); R3.propMat = new THREE.MeshLambertMaterial({ vertexColors: true }); R3.propMat.onBeforeCompile = propWeatherShader; R3.propGlow = new THREE.MeshBasicMaterial({ vertexColors: true }); }
   R3.propInst = {};
   const props = world.props || [];
   for (const k of Object.keys(R3.propModels)) {
