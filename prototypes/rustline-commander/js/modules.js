@@ -13,8 +13,8 @@
 const STD_SYSTEMS = [
   { id: 'turret', short: 'Torretta', desc: "Il motore che gira la torretta: più livelli, più in fretta il cannone arriva dove punta il mouse.", name: 'Torretta', icon: 'turret', look: [[], ['t_ring'], ['t_servo'], ['t_ring', 't_servo']], up: k => 'torretta +' + pc(k) },
   { id: 'stab', short: 'Stabilizzatore', desc: "Tiene il cannone fermo mentre lo scafo si muove: si spara meglio in marcia e si mira prima.", name: 'Stabilizzatore', icon: 'stab', look: [[], ['t_gyro'], ['t_gyro'], ['t_stab']], up: k => 'dispersione in moto -' + pc(k) + ', mira più rapida' },
-  { id: 'gun', short: 'Arma principale', desc: "Lavori sull'arma principale: ricarica più rapida, più danno e meno dispersione.", name: 'Arma principale', icon: 'cannon', look: [[], ['g_brake'], ['g_long'], ['g_long', 'g_brake']], up: k => 'ricarica -' + pc(k) + ', danno +' + pc(k * 0.8) + ', dispersione -' + pc(k * 0.8) },
-  { id: 'coax', short: 'Coassiale', desc: "La mitragliatrice del click destro: regge più a lungo prima di scaldarsi e spara più in fretta.", name: 'Mitragliatrice coassiale', icon: 'coax', look: [[], ['c_heavy'], ['c_water'], ['c_twin']], up: k => 'calore sopportato +' + pc(k) + ', cadenza +' + pc(k * 0.12) },
+  { id: 'gun', weapon: true, short: 'Arma principale', desc: "Lavori sull'arma principale: ricarica più rapida, più danno e meno dispersione.", name: 'Arma principale', icon: 'cannon', look: [[], ['g_brake'], ['g_long'], ['g_long', 'g_brake']], up: k => 'ricarica -' + pc(k) + ', danno +' + pc(k * 0.8) + ', dispersione -' + pc(k * 0.8) },
+  { id: 'coax', weapon: true, short: 'Coassiale', desc: "La mitragliatrice del click destro: regge più a lungo prima di scaldarsi e spara più in fretta.", name: 'Mitragliatrice coassiale', icon: 'coax', look: [[], ['c_heavy'], ['c_water'], ['c_twin']], up: k => 'calore sopportato +' + pc(k) + ', cadenza +' + pc(k * 0.12) },
   { id: 'armor', short: 'Corazza', desc: "Piastre sullo scafo: meno danni presi (sul retro metà dell'effetto) e più integrità.", name: 'Corazza', icon: 'armor', look: [[], ['f_plates'], ['f_plates', 's_plates'], ['f_comp', 's_comp']], up: k => 'danni subiti -' + pc(k) + ' (retro metà), +' + Math.round(tune.std_armor_hp) + ' integrità' },
   { id: 'engine', short: 'Motore', desc: "Più velocità di punta e molta più accelerazione.", name: 'Motore', icon: 'engine', look: [[], ['d_diesel'], ['d_turbo'], ['d_v12']], up: k => 'velocità +' + pc(k) + ', accelerazione +' + pc(k * 4) },
   { id: 'tracks', short: 'Cingoli e ruote', desc: "Lo scafo ruota più in fretta e sale su gradini più alti.", name: 'Cingoli e ruote', icon: 'tracks', look: [[], ['d_wide'], ['d_wide'], ['d_race']], up: k => 'rotazione +' + pc(k) + ', sale +' + (k * 1.5).toFixed(2) + ' m' },
@@ -97,6 +97,11 @@ function plateParts(par, pieces, hex, cond, seed) {
   for (let i = 0; i < burns && pieces.length; i++) { const q = pieces[Math.floor(hash01(i, seed + 9) * pieces.length)]; bx(par, q[0] * 0.4 + 0.04, q[1] * 0.4, q[2] * 0.4 + 0.04, 0x141210, q[3] + (hash01(i, seed + 11) - 0.5) * 0.2, q[4], q[5], q[6] || 0, q[7] || 0, q[8] || 0); }
 }
 /**
+ * Upgrades on the hull in play: off until the way each hull gets its modules is redefined (2026-11-29, the
+ * director). The weapons (main gun, coaxial) always show; the models sheet (?scene=models) still shows every look.
+ */
+const SHOW_UPGRADE_LOOKS = false;
+/**
  * Puts the standard systems' looks and the advanced systems' looks on the command vehicle's model g
  * (made by the hull's own builder). The barrel length L comes from the weapon; the roof goes on the
  * turret, or on the hull of the APC.
@@ -107,8 +112,8 @@ function dressTank(g, hull) {
   const L = tankBarrel(hull);
   const R = D.roofHull ? { p: u.hull, x: D.roofHull[0], y: D.roofHull[1], z: D.roofHull[2] } : { p: u.turret, x: D.roofTur[0], y: D.roofTur[1], z: D.roofTur[2] };
   const ids = [];
-  for (const S of STD_SYSTEMS) ids.push(...S.look[Math.min(lvl(S.id), S.look.length - 1)]);
-  for (const id of state.systems || []) if (SYSTEMS[id] && SYSTEMS[id].look) ids.push(SYSTEMS[id].look);
+  for (const S of STD_SYSTEMS) if (S.weapon || SHOW_UPGRADE_LOOKS) ids.push(...S.look[Math.min(lvl(S.id), S.look.length - 1)]);
+  if (SHOW_UPGRADE_LOOKS) for (const id of state.systems || []) if (SYSTEMS[id] && SYSTEMS[id].look) ids.push(SYSTEMS[id].look);
   for (const id of ids) {
     if (assetMount(u.sockets, assetFor('look:' + id, u.asset))) continue; // js/assets.js: the module's model (for this hull, when fitted) on a socket that takes it
     if (MODULES[id] && MODULES[id].build) MODULES[id].build(G, D, 1, L, R);

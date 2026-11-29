@@ -4,19 +4,19 @@
   "status": "abbozzo",
   "use": ["hull:apc", "unit:apc"],
   "concept": "references/concepts/apc-comando/apc-comando-v01.webp",
-  "evidence": ["prototypes/rustline-commander/evidence/i89-apc-glb-sheet.jpg", "prototypes/rustline-commander/evidence/i90-tracks-on-ground.jpg", "prototypes/rustline-commander/evidence/i90-gun-elevation.jpg", "prototypes/rustline-commander/evidence/i89-turret-toss.jpg", "prototypes/rustline-commander/evidence/i91-apc-free-zone.jpg"],
+  "evidence": ["prototypes/rustline-commander/evidence/i89-apc-glb-sheet.jpg", "prototypes/rustline-commander/evidence/i90-tracks-on-ground.jpg", "prototypes/rustline-commander/evidence/i90-gun-elevation.jpg", "prototypes/rustline-commander/evidence/i89-turret-toss.jpg", "prototypes/rustline-commander/evidence/i91-apc-free-zone.jpg", "prototypes/rustline-commander/evidence/i92-apc-sheet-glacis.jpg", "prototypes/rustline-commander/evidence/i92-apc-glacis-compare.jpg"],
   "name": "APC di comando",
   "concept": "references/concepts/apc-comando/apc-comando-v01.webp",
-  "notes": "Read off the v01 sheet (five matching views); from v03 the muzzle brake and the shackles, from v04 the ladder on the rear door, and a hazard stripe on the glacis so it reads from above (V5). The turret's free zone (2026-11-29): the rear deck load lies flat (no rack, nothing above 2.715 m within 2.5 m of the ring), the aerial stands on the turret, the radio mast socket at the rear right corner, the hull cupola takes no module (the gun passes over it). Game frame: metres, x to the vehicle's left, y up, z forward; rotations XYZ in degrees.",
+  "notes": "Read off the v01 sheet (five matching views); from v03 the muzzle brake and the shackles, from v04 the ladder on the rear door, and a hazard stripe on the glacis so it reads from above (V5). Retouched 2026-11-29 against v01: the glacis as steep as the side view (48 degrees, from 2.1 m ahead of the centre down to the 1.33 m nose), the turret lower with steeper conical sides and a flat dome (1.44 m across at the base, 1.04 m at the top); the hull sides stay upright as drawn. The turret's free zone (2026-11-29): the rear deck load lies flat (no rack, nothing above 2.715 m within 2.5 m of the ring), the aerial stands on the turret, the radio mast socket at the rear right corner, the hull cupola takes no module (the gun passes over it). Game frame: metres, x to the vehicle's left, y up, z forward; rotations XYZ in degrees.",
   "budget": 3000,
   "collision": { "radius": 2.5 },
-  "hull": { "kit": "HullTracked", "p": { "Length": 6.3, "Width": 2.9, "Roof": 2.5, "Sponson": 1.2, "Nose": 1.4, "GlacisTop": 1.55, "Belly": 0.45, "LowWidth": 1.9, "LowNose": 2.75 } },
+  "hull": { "kit": "HullTracked", "p": { "Length": 6.3, "Width": 2.9, "Roof": 2.5, "Sponson": 1.2, "Nose": 1.33, "GlacisTop": 2.1, "Belly": 0.45, "LowWidth": 1.9, "LowNose": 2.75 } },
   "running": { "wheels": 5, "wheelR": 0.37, "gap": 1.05, "wheelY": 0.4, "trackX": 1.2, "trackW": 0.48, "sprocket": [2.72, 0.7, 0.3], "idler": [-2.78, 0.52, 0.29], "travel": 0.16, "shoe": 0.26, "thick": 0.07, "sides": 8 },
   "parts": [
-    { "kit": "Plate", "at": [-0.15, 1.895, 2.43], "rot": [34.5, 0, 0], "p": { "Width": 1.7, "Length": 0.95, "Thick": 0.04 } },
-    { "kit": "Plate", "at": [0.78, 2.17, 2.03], "rot": [34.5, 0, 0], "p": { "Width": 0.5, "Length": 0.42, "Thick": 0.06 }, "mat": "rust" },
-    { "kit": "Stripe", "at": [0, 1.51, 2.99], "rot": [34.5, 0, 0], "p": { "Width": 2.6, "Length": 0.22, "Count": 8 } },
-    { "kit": "Cylinder", "ax": "x", "at": [0, 2.16, 2.17], "p": { "Radius": 0.04, "Length": 1.4, "Sides": 6 }, "mat": "rust" },
+    { "kit": "Plate", "at": [-0.15, 1.873, 2.697], "rot": [48.1, 0, 0], "p": { "Width": 1.7, "Length": 0.95, "Thick": 0.04 } },
+    { "kit": "Plate", "at": [0.78, 2.172, 2.441], "rot": [48.1, 0, 0], "p": { "Width": 0.5, "Length": 0.42, "Thick": 0.06 }, "mat": "rust" },
+    { "kit": "Stripe", "at": [0, 1.454, 3.052], "rot": [48.1, 0, 0], "p": { "Width": 2.6, "Length": 0.22, "Count": 8 } },
+    { "kit": "Cylinder", "ax": "x", "at": [0, 2.077, 2.547], "p": { "Radius": 0.04, "Length": 1.4, "Sides": 6 }, "mat": "rust" },
 
     { "kit": "Box", "mirror": true, "at": [1.12, 2.58, 1.83], "p": { "Size": [0.38, 0.22, 0.22] } },
     { "kit": "Cylinder", "mirror": true, "ax": "z", "at": [1.03, 2.59, 1.95], "p": { "Radius": 0.06, "Length": 0.05, "Sides": 8 }, "mat": "lens" },
@@ -84,18 +84,18 @@
   ],
   "turret": {
     "kit": "TurretCast", "at": [0.35, 2.5, -0.35],
-    "p": { "Ring": 0.72, "Body": 0.66, "Top": 0.55, "Height": 0.38, "Dome": 0.5, "Sides": 12 },
+    "p": { "Ring": 0.72, "Body": 0.72, "Top": 0.52, "Height": 0.42, "Dome": 0.25, "Sides": 12 },
     "parts": [
-      { "kit": "Cylinder", "at": [0.12, 0.75, -0.18], "p": { "Radius": 0.21, "Length": 0.06, "Sides": 10 } },
-      { "kit": "Box", "at": [0.2, 0.79, -0.18], "p": { "Size": [0.05, 0.26, 0.04] }, "mat": "dark" },
-      { "kit": "Box", "mirror": true, "at": [0.2, 0.66, 0.36], "p": { "Size": [0.13, 0.1, 0.09] }, "mat": "dark" },
+      { "kit": "Cylinder", "at": [0.12, 0.66, -0.18], "p": { "Radius": 0.21, "Length": 0.06, "Sides": 10 } },
+      { "kit": "Box", "at": [0.2, 0.7, -0.18], "p": { "Size": [0.05, 0.26, 0.04] }, "mat": "dark" },
+      { "kit": "Box", "mirror": true, "at": [0.2, 0.61, 0.36], "p": { "Size": [0.13, 0.1, 0.09] }, "mat": "dark" },
       { "kit": "Box", "at": [0, 0.34, 0.6], "p": { "Size": [0.44, 0.3, 0.32] } },
       { "kit": "Cylinder", "mirror": true, "ax": "z", "at": [0.52, 0.42, 0.3], "p": { "Radius": 0.05, "Length": 0.22, "Sides": 5 } },
-      { "kit": "Cylinder", "mirror": true, "ax": "z", "at": [0.6, 0.45, 0.16], "p": { "Radius": 0.05, "Length": 0.22, "Sides": 5 } },
-      { "kit": "Plate", "at": [-0.3, 0.6, -0.35], "rot": [-17, 23, 0], "p": { "Width": 0.38, "Length": 0.3, "Thick": 0.04 } }
+      { "kit": "Cylinder", "mirror": true, "ax": "z", "at": [0.56, 0.45, 0.16], "p": { "Radius": 0.05, "Length": 0.22, "Sides": 5 } },
+      { "kit": "Plate", "at": [-0.3, 0.58, -0.35], "rot": [-17, 23, 0], "p": { "Width": 0.38, "Length": 0.3, "Thick": 0.04 } }
     ],
     "sockets": [
-      { "name": "SOCK.turret.roof.1", "at": [0, 0.76, -0.2], "rot": [-90, 0, 0], "size": [0.8, 0.8, 0.6] },
+      { "name": "SOCK.turret.roof.1", "at": [0, 0.66, -0.2], "rot": [-90, 0, 0], "size": [0.8, 0.8, 0.6] },
       { "name": "SOCK.mantlet.1", "at": [0, 0.34, 0.76], "rot": [0, 0, 0], "size": [0.6, 0.4, 0.4] }
     ],
     "gun": {
@@ -107,7 +107,7 @@
     "antennas": [ { "name": "ANT.1", "at": [0.38, 0.42, -0.4], "len": 1.7, "r": 0.02 } ]
   },
   "sockets": [
-    { "name": "SOCK.glacis.1", "at": [0, 1.9, 2.42], "rot": [-55.5, 0, 0], "size": [2.6, 1.4, 0.35] },
+    { "name": "SOCK.glacis.1", "at": [0, 1.915, 2.625], "rot": [-41.9, 0, 0], "size": [2.6, 1.5, 0.35] },
     { "name": "SOCK.side.L.1", "at": [1.45, 1.8, 0], "rot": [0, 90, 0], "size": [5.4, 1.2, 0.4] },
     { "name": "SOCK.side.R.1", "at": [-1.45, 1.8, 0], "rot": [0, -90, 0], "size": [5.4, 1.2, 0.4] },
     { "name": "SOCK.rear.1", "at": [0, 1.5, -3.15], "rot": [0, 180, 0], "size": [2.6, 1.6, 0.5] },
