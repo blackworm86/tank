@@ -206,11 +206,19 @@ def overlaps(dg):
         if r and r.startswith('UPG.'): up.append(ob)
         elif not r and not ob.name.startswith(('WHEEL.', 'SPROCKET.', 'IDLER.', 'TRACK.', 'ANT.')): fixed.append(ob)
     S = {ob.name: solid_parts(ob, dg) for ob in up + fixed}
+    def on_gun(ob):
+        a = ob
+        while a:
+            if a.name == 'GUN': return True
+            a = a.parent
+        return False
     out = []
     for u in up:
         tu, pu = S[u.name]
         if not tu: continue
+        weapon = WEAPON_RE.match(root(u) or '')
         for f in fixed:
+            if weapon and on_gun(f): continue  # a weapon drawn in Blender takes the plain barrel's place: the game hides it
             tf, pf = S[f.name]
             if not tf: continue
             hits = [p for p in pu if in_box(pf, p) and inside(tf, p)] + [p for p in pf if in_box(pu, p) and inside(tu, p)]
@@ -229,6 +237,7 @@ def overlaps(dg):
 
 
 LEVEL_RE = re.compile(r'^(UPG\.\w+\.\d+|KIT\.\w+)$')
+WEAPON_RE = re.compile(r'^UPG\.(STAB)?W[A-Z0-9]+\.')  # a weapon drawn in Blender, or what goes on it
 
 
 def surface_samples(co, polys, step=0.05):
@@ -250,8 +259,15 @@ def level_audit(dg):
     turret (its load, its levels, the gun and its levels) going into what is fixed on the hull (the hull, its load,
     its levels) as the turret turns, every 10 degrees, the gun level; a level's part touching nothing it can hang on
     (its own level, the levels under it of the same system, the base model), sampled over its faces, 1.5 cm slack.
-    The Corazza's hull and turret parts (ARMOR, ARMORT) count as one system. Returns ['levels: ...', ...]."""
-    fam = lambda s: 'ARMOR' if s in ('ARMOR', 'ARMORT') else s
+    The Corazza's hull and turret parts (ARMOR, ARMORT) count as one system, so do the Stabilizzatore's (STAB, STABG);
+    a level that goes with one gun (a weapon drawn in Blender, W*, or the plain barrel) is never checked against one
+    that goes with another, and a weapon's own rams may rest on it. Returns ['levels: ...', ...]."""
+    fam = lambda s: 'ARMOR' if s == 'ARMORT' else 'STAB' if s.startswith('STAB') else s
+    def variant(sy):  # which gun a level goes with: a weapon's tag, 'base' for the plain barrel's, None for any
+        if re.fullmatch(r'W[A-Z0-9]+', sy): return sy
+        if sy.startswith('STABW'): return sy[4:]
+        return 'base' if sy == 'STABG' else None
+    together = lambda a, b: a['var'] is None or b['var'] is None or a['var'] == b['var']
     def lroot(ob):
         a = ob
         while a:
@@ -273,7 +289,7 @@ def level_audit(dg):
         if not tree: continue
         ev = ob.evaluated_get(dg); me = ev.to_mesh(); W = CI @ ob.matrix_world
         co = [W @ v.co for v in me.vertices]; polys = [tuple(p.vertices) for p in me.polygons]; ev.to_mesh_clear()
-        M.append({'name': ob.name, 'root': r, 'sys': fam(r.split('.')[1]) if r else None, 'lv': int(r.split('.')[2]) if r else 0,
+        M.append({'name': ob.name, 'root': r, 'sys': fam(r.split('.')[1]) if r else None, 'var': variant(r.split('.')[1]) if r else None, 'lv': int(r.split('.')[2]) if r else 0,
                   'tur': on_turret(ob), 'tree': tree, 'pts': pts, 'co': co, 'polys': polys,
                   'lo': Vector([min(p[i] for p in co) for i in range(3)]), 'hi': Vector([max(p[i] for p in co) for i in range(3)])})
     near = lambda a, b, m: all(a['lo'][i] - m <= b['hi'][i] and b['lo'][i] - m <= a['hi'][i] for i in range(3))
@@ -281,7 +297,7 @@ def level_audit(dg):
     out = []
     for i, a in enumerate(U):  # levels of different systems
         for b in U[i + 1:]:
-            if a['sys'] == b['sys'] or not near(a, b, 0): continue
+            if a['sys'] == b['sys'] or not near(a, b, 0) or not together(a, b): continue  # one weapon is mounted at a time
             hits = [p for p in a['pts'] if in_box(b['co'], p) and inside(b['tree'], p)] + [p for p in b['pts'] if in_box(a['co'], p) and inside(a['tree'], p)]
             if hits: out.append(f"levels: {a['name']} into {b['name']} ({len(hits)} points, at {tuple(round(v, 2) for v in hits[0])})")
     if 'TURRET' in bpy.data.objects:  # the turret turning
@@ -302,7 +318,7 @@ def level_audit(dg):
         ok = False; sa = None
         for b in M:
             if b is a or not near(a, b, 0.05): continue
-            if b['root'] and b['root'] != a['root'] and (b['sys'] != a['sys'] or a['sys'] == 'COAX' or b['lv'] > a['lv']): continue
+            if b['root'] and b['root'] != a['root'] and not (a['var'] not in (None, 'base') and b['sys'] == a['var']) and (b['sys'] != a['sys'] or a['sys'] == 'COAX' or b['lv'] > a['lv'] or not together(a, b)): continue  # a weapon's rams may rest on that weapon
             if any(in_box(b['co'], p) and inside(b['tree'], p) for p in a['co']) or any(in_box(a['co'], p) and inside(a['tree'], p) for p in b['co']): ok = True; break
             if sa is None: sa = surface_samples(a['co'], a['polys'])
             for p in sa:
@@ -677,6 +693,302 @@ def armor_upgrades(spec, hull, tur, names):
     lay_parts(tl, g, names)
 
 
+# A mount's frame on the hull: u across the face, v up it, w out of it. rear: out of the rear plate (-z); side: out of
+# the left side (+x, mirrored to the right); top: up out of the deck (v runs to the rear).
+FACES = {
+    'rear': {'P': lambda o, u, v, w: (o[0] + u, o[1] + v, o[2] - w), 'ax': {'u': 'x', 'v': 'y', 'w': 'z'},
+             'size': lambda du, dv, dw: [du, dw, dv], 'grille': ([-90, 0, 0], 'uv')},
+    'side': {'P': lambda o, u, v, w: (o[0] + w, o[1] + v, o[2] + u), 'ax': {'u': 'z', 'v': 'y', 'w': 'x'},
+             'size': lambda du, dv, dw: [dw, du, dv], 'grille': ([0, 0, -90], 'vu')},
+    'top': {'P': lambda o, u, v, w: (o[0] + u, o[1] + w, o[2] - v), 'ax': {'u': 'x', 'v': 'z', 'w': 'y'},
+            'size': lambda du, dv, dw: [du, dv, dw], 'grille': ([0, 0, 0], 'uv')},
+}
+
+
+def mount(E):
+    """The part makers for one mount (E: at, face, mirror): box(u, v, w, du, dv, dw), cyl(axis, u, v, w, r, len),
+    grille(u, v, w, du, dv, slats), each in the mount's frame."""
+    F = FACES[E.get('face', 'rear')]; o = E['at']; mi = E.get('mirror', False)
+    at = lambda u, v, w: [round(c, 3) for c in F['P'](o, u, v, w)]
+    def box(u, v, w, du, dv, dw, mat='dark'):
+        return {'kit': 'Box', 'at': at(u, v, w), 'p': {'Size': [round(s, 3) for s in F['size'](du, dv, dw)]}, 'mat': mat, 'mirror': mi}
+    def cyl(a, u, v, w, r, L, mat='rust', sides=6):
+        return {'kit': 'Cylinder', 'ax': F['ax'][a], 'at': at(u, v, w), 'p': {'Radius': r, 'Length': round(L, 3), 'Sides': sides}, 'mat': mat, 'mirror': mi}
+    def grille(u, v, w, du, dv, slats):
+        rot, ord_ = F['grille']; wd, ln = (du, dv) if ord_ == 'uv' else (dv, du)
+        return {'kit': 'Grille', 'at': at(u, v, w), 'rot': rot, 'p': {'Width': round(wd, 3), 'Length': round(ln, 3), 'Slats': slats}, 'mat': {'Well': 'black', 'Slat': 'dark'}, 'mirror': mi}
+    return box, cyl, grille
+
+
+def engine_upgrades(spec, hull, names):
+    """The Motore looks (design/vehicle-modules-v2.md, B; concept references/concepts/motore/motore-v02.webp, chosen
+    2026-11-29), each level adding to the one before, placed by spec.engine on this hull's rear, clear of its load:
+    1 a silencer on brackets (muffler: at the brackets' foot on the face, off its stand-off, len, brk the brackets'
+    u, up the tail pipes' rise), a perforated heat shield over it, two tail pipes turned up at its ends;
+    2 an armoured engine box with a louvred grille and a pipe up each side (box: at, off, size [du, dv, dw], brk);
+    3 a turbocharger (turbo: at, off, out -1 to turn its outlet down), an intercooler with its fins (cooler: at, off, size) and two tall exhaust
+    stacks with rain flaps (stacks: at the left stack's foot, h; mirrored).
+    Everything stays out of the turret's free zone (the gun and the bustle turn over the deck), so on a low hull the
+    stacks are short. bars: plain steel bars [corner, corner] per level that tie a part to the hull where its brackets cannot reach.
+    UPG.ENGINE.n are children of HULL."""
+    E = spec.get('engine')
+    if not E: return
+    lv = [[], [], []]
+    def stand(P, E, du):  # brackets from the face out to the stand-off
+        box = mount(E)[0]; off = E.get('off', 0)
+        if off > 0:
+            for ub in E.get('brk', [-du * 0.3, du * 0.3]): P.append(box(ub, 0, off / 2, 0.06, 0.08, off))
+        return off
+    # 1: the silencer
+    M = E['muffler']; box, cyl, _ = mount(M); L = M['len']; r = M.get('r', 0.11); c = stand(lv[0], M, L) + r - 0.01
+    lv[0].append(cyl('u', 0, 0, c, r, L, 'bare', 8))
+    sw = c + r * 0.85 + 0.015
+    lv[0].append(box(0, 0, sw, L * 0.78, r * 1.7, 0.03, 'steel'))
+    for i in range(5):
+        lv[0].append(box((i - 2) * L * 0.15, (i % 2 - 0.5) * r * 0.7, sw + 0.018, 0.05, 0.04, 0.008, 'black'))
+    up = M.get('up', 0.32)
+    for e in (-1, 1):
+        x = e * (L / 2 + 0.1)
+        lv[0] += [cyl('u', e * (L / 2 + 0.03), 0, c, 0.045, 0.18), cyl('v', x, up / 2 - 0.04, c, 0.045, up + 0.04)]
+    # 2: the armoured engine box
+    B = E['box']; box, cyl, grille = mount(B); du, dv, dw = B['size']; w0 = stand(lv[1], B, du)
+    lv[1] += [box(0, 0, w0 + dw / 2, du, dv, dw, 'plate'), grille(0, 0, w0 + dw, du - 0.12, dv - 0.12, max(3, round((dv - 0.12) / 0.09)))]
+    for e in (-1, 1):
+        lv[1].append(cyl('v', e * (du / 2 + 0.04), 0, w0 + dw * 0.5, 0.05, dv * 0.85))
+    # 3: the turbocharger, the intercooler, the stacks
+    T = E['turbo']; box, cyl, _ = mount(T); w0 = stand(lv[2], T, 0.2); ou = T.get('out', 1)  # the outlet up, or down
+    lv[2] += [box(0, 0, w0 + 0.05, 0.14, 0.14, 0.1), cyl('w', 0, 0, w0 + 0.17, 0.16, 0.14, 'steel', 10), cyl('w', 0, 0, w0 + 0.255, 0.06, 0.04, 'dark'),
+              cyl('u', 0.2, 0.06 * ou, w0 + 0.17, 0.075, 0.24, 'bare'), cyl('v', -0.08, 0.27 * ou, w0 + 0.17, 0.06, 0.26)]
+    K = E['cooler']; box, cyl, grille = mount(K); du, dv, dw = K['size']; w0 = stand(lv[2], K, du)
+    lv[2] += [box(0, 0, w0 + dw / 2, du, dv, dw, 'dark'), grille(0, 0, w0 + dw, du - 0.06, dv - 0.06, max(3, round((dv - 0.06) / 0.06)))]
+    for e in (-1, 1): lv[2].append(cyl('v', e * (du / 2 + 0.03), 0, w0 + dw / 2, 0.045, dv * 0.8))
+    S = E['stacks']; x, y0, z = S['at']; h = S['h']; sr = S.get('r', 0.075)
+    st = lambda kit, at, p, mat, **k: dict({'kit': kit, 'at': [round(a, 3) for a in at], 'p': p, 'mat': mat, 'mirror': True}, **k)
+    lv[2] += [st('Cylinder', (x, y0 + h / 2, z), {'Radius': sr, 'Length': h, 'Sides': 6}, 'rust'),
+              st('Box', (x, y0 + h - 0.01, z - sr * 0.4), {'Size': [sr * 2.4, sr * 2.6, 0.02]}, 'dark', rot=[-25, 0, 0])]
+    for k, bars in enumerate(E.get('bars', [[], [], []])):
+        for a, b in bars:
+            c = [(a[i] + b[i]) / 2 for i in range(3)]; d = [abs(a[i] - b[i]) for i in range(3)]
+            lv[k].append({'kit': 'Box', 'at': [round(v, 3) for v in c], 'p': {'Size': [round(d[0], 3), round(d[2], 3), round(d[1], 3)]}, 'mat': 'dark', 'mirror': True})
+    for i, parts in enumerate(lv):
+        g = empty(f'UPG.ENGINE.{i + 1}', game_matrix(), hull)
+        lay_parts(parts, g, names)
+
+
+WEAPON_TAG = {'ac25': 'WAC25', 'c105': 'W105'}
+
+
+def weapon_upgrades(spec, gun, names):
+    """The main weapons drawn in Blender (design/vehicle-modules-v2.md, B; concepts references/concepts/cannoncino25/
+    cannoncino25-v01.webp and references/concepts/cannone105/cannone105-v01.webp, chosen 2026-11-29), each fitted
+    to this gun from turret.gun.weapons (len: the muzzle's distance from the trunnions; k: the size) and the
+    mantlet's face (gun.coax.face). Everything stands forward of the face: the turret hides the rest.
+    UPG.<tag>.0 is the weapon itself, which the game shows in place of the plain barrel when that weapon is mounted;
+    .1-.3 the Arma principale levels on it, each adding to the one before:
+    25 mm: 0 the receiver box, the sleeve, the barrel, the brake, the ammunition box and its chute; 1 a perforated
+    cooling jacket; 2 a ranging gun on top and the front sight; 3 the double-baffle brake and an armoured ammo box
+    lid. 105 mm: 0 the slanted mantlet plate (on the far side of the coaxial, which keeps its port), the stepped
+    barrel, the bore evacuator; 1 the segmented thermal sleeve; 2 the clamp bands and a laser box on the plate; 3 the muzzle reference sensor and a striped armour
+    plate. FX.muzzle.<tag> marks each muzzle. UPG.<tag>.n are children of GUN."""
+    gp = spec['turret']['gun']; Wp = gp.get('weapons')
+    if not Wp: return
+    f = gp.get('coax', {}).get('face', 0.05); sx = gp.get('coax', {}).get('at', [0.17])[0]; s = 1 if sx >= 0 else -1
+    cylz = lambda z0, z1, r, mat='dark', sides=8, x=0, y=0: {'kit': 'Cylinder', 'ax': 'z', 'at': [round(x, 3), round(y, 3), round((z0 + z1) / 2, 3)], 'p': {'Radius': round(r, 3), 'Length': round(z1 - z0, 3), 'Sides': sides}, 'mat': mat}
+    bx = lambda x, y, z, sx_, sy, sz, mat='paint2', rot=None: dict({'kit': 'Box', 'at': [round(x, 3), round(y, 3), round(z, 3)], 'p': {'Size': [round(sx_, 3), round(sz, 3), round(sy, 3)]}, 'mat': mat}, **({'rot': rot} if rot else {}))
+    for wid, W in Wp.items():
+        tag = WEAPON_TAG[wid]; k = W.get('k', 1.0); L = W['len']; lv = [[], [], [], []]
+        if wid == 'ac25':
+            rw, rh, rl = 0.2 * k, 0.24 * k, 0.5 * k; z0 = f + 0.01; zr = z0 + rl; rb = 0.032 * k   # the receiver, the barrel
+            lv[0] += [bx(0, 0, z0 + rl / 2, rw, rh, rl), bx(0, rh / 2 + 0.012, z0 + rl * 0.45, rw * 0.7, 0.024, rl * 0.7, 'dark'),
+                      cylz(zr, zr + 0.3 * k, 0.055 * k, 'paint2'), cylz(zr + 0.25 * k, L - 0.1, rb, 'steel', 6), cylz(L - 0.13, L, 0.05 * k, 'black', 6)]
+            ax_ = -s * (rw / 2 + 0.08 * k)                                   # the ammo box away from the coaxial's side
+            lv[0] += [bx(ax_, -0.02, z0 + rl * 0.5, 0.15 * k, 0.2 * k, 0.28 * k, 'paint2'), bx(ax_, 0.09 * k, z0 + rl * 0.5, 0.16 * k, 0.02, 0.29 * k, 'dark'),
+                      bx(-s * (rw / 2 + 0.003), 0.03, z0 + rl * 0.5, 0.01, 0.06, 0.12, 'dark')]
+            # 1: the cooling jacket over the barrel's middle
+            perforated(lv[1], 0, 0, zr + 0.32 * k, round((L - zr) * 0.45, 3), round(0.05 * k, 3), s, mat='dark', n=5)
+            # 2: the ranging gun on top of the receiver, its own little receiver; the front sight post at the muzzle
+            yt = rh / 2 + 0.024 + 0.035 * k
+            lv[2] += [bx(0, yt, z0 + rl * 0.35, 0.07 * k, 0.07 * k, 0.22 * k, 'dark'), cylz(z0 + rl * 0.46, z0 + rl * 1.7, 0.018 * k, 'black', 6, 0, yt),
+                      bx(0, 0.065 * k, L - 0.2, 0.025, 0.07 * k, 0.03, 'dark')]
+            # 3: the double-baffle brake, the armoured lid over the ammo box
+            lv[3] += [cylz(L - 0.2, L + 0.02, 0.06 * k, 'black', 6), bx(0, 0, L - 0.11, 0.17 * k, 0.07 * k, 0.03, 'dark'), bx(0, 0, L - 0.03, 0.17 * k, 0.07 * k, 0.03, 'dark'),
+                      bx(ax_ - s * 0.08 * k, -0.01, z0 + rl * 0.5, 0.02, 0.24 * k, 0.32 * k, 'plate')]
+        else:
+            pw, ph, pt = 0.9 * k, 0.5 * k, 0.1 * k; z0 = f + 0.02 + pt / 2                # the mantlet plate, a little laid back,
+            sl = gp['p'].get('Sleeve', 0.1); xa, xb = -s * pw / 2, s * sl                    # from the far side to just past the barrel:
+            pc = (xa + xb) / 2; pwd = abs(xb - xa); T = Matrix.Rotation(math.radians(-8), 3, 'X')  # the coaxial keeps its side
+            lv[0].append(bx(pc, 0, z0, pwd, ph, pt, 'paint2', [-8, 0, 0]))
+            for ex in (xa + s * 0.06, xb - s * 0.06):
+                for ey in (-1, 1):
+                    p = Vector((0, 0, z0)) + T @ Vector((0, ey * (ph / 2 - 0.06), pt / 2 + 0.008)); lv[0].append(bx(ex, p.y, p.z, 0.05, 0.05, 0.02, 'dark', [-8, 0, 0]))
+            za = z0 + pt / 2; rb = W.get('r', 0.075) * k; r0 = min(rb * 1.35, sl)       # beside the coaxial no thicker than the sleeve
+            lv[0] += [cylz(za - 0.02, za + 0.75 * k, r0, 'paint2'), cylz(za + 0.75 * k, za + 1.45 * k, rb * 1.15, 'paint2'), cylz(za + 1.45 * k, L, rb, 'paint2'),
+                      cylz(za + 1.6 * k, za + 2.0 * k, rb * 1.5, 'paint2', 10)]
+            # 1: the thermal sleeve: bands along the barrel past the coaxial
+            for i in range(4): lv[1].append(cylz(za + 0.8 * k + i * 0.18 * k, za + 0.85 * k + i * 0.18 * k, rb * 1.3, 'dark', 8))
+            # 2: clamp bands on the slimmer barrel, a laser box on the plate's top, on the side away from the coaxial
+            for zz in (za + 2.15 * k, za + 2.6 * k): lv[2].append(cylz(zz, zz + 0.05, rb * 1.25, 'dark', 8))
+            lb = Vector((0, 0, z0)) + T @ Vector((0, ph / 2 + 0.06 * k, 0))
+            lv[2] += [bx(-s * pw * 0.28, lb.y, lb.z, 0.16 * k, 0.12 * k, 0.12 * k, 'dark'), cylz(lb.z + 0.06 * k, lb.z + 0.09 * k, 0.03 * k, 'lens', 8, -s * pw * 0.28, lb.y)]
+            # 3: the muzzle reference sensor on a band near the muzzle, a striped armour plate over the mantlet plate
+            ap = Vector((0, 0, z0)) + T @ Vector((0, -ph * 0.1, pt / 2 + 0.02))
+            lv[3] += [cylz(L - 0.2, L - 0.14, rb * 1.3, 'dark', 8), bx(0, rb * 1.3 + 0.03, L - 0.17, 0.08, 0.06, 0.1, 'dark'),
+                      bx(-s * pw * 0.25, ap.y, ap.z, pw * 0.36, ph * 0.6, 0.04, 'plate', [-8, 0, 0]),
+                      {'kit': 'Stripe', 'at': [round(-s * pw * 0.25, 3), round(ap.y + ph * 0.18, 3), round(ap.z + 0.022, 3)], 'rot': [82, 0, 0], 'p': {'Width': round(pw * 0.33, 3), 'Length': 0.08, 'Count': 4}}]
+        for i, parts in enumerate(lv):
+            g = empty(f'UPG.{tag}.{i}', game_matrix(), gun)
+            lay_parts(parts, g, names)
+        empty(f'FX.muzzle.{tag}', game_matrix((0, 0, round(L, 3))), gun)
+
+
+def roof_y(ob, x, z):
+    """The height of an object's top surface at (x, z) in its own game frame: a ray down onto its evaluated mesh."""
+    bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get()
+    ok, loc, _, _ = ob.evaluated_get(dg).ray_cast(C.to_3x3() @ Vector((x, 5.0, z)), Vector((0, 0, -1)), distance=10.0, depsgraph=dg)
+    return round((CI.to_3x3() @ loc).y, 3) if ok else None
+
+
+def wall_x(ob, s, y, z):
+    """Where an object's side wall is at height y and depth z in its own game frame, on the left (s 1) or the right
+    (s -1): a ray in from that side onto its evaluated mesh, at the nearest height it meets the wall."""
+    bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get()
+    # the cast body's straight band is missed by the ray (its quads): the wall there is the one just above or below it
+    for dy in [0] + [sg * 0.02 * i for i in range(1, 15) for sg in (1, -1)]:
+        ok, loc, _, _ = ob.evaluated_get(dg).ray_cast(C.to_3x3() @ Vector((s * 5.0, y + dy, z)), Vector((-s, 0, 0)), distance=10.0, depsgraph=dg)
+        if ok: return round((CI.to_3x3() @ loc).x, 3)
+    return None
+
+
+def on_wall(tur, s, y, z, h, w):
+    """The outer face of what the turret's wall reaches at the box's corners (s: the side): a box hung there touches
+    the wall at its outermost point and goes into it nowhere."""
+    return s * max(s * wall_x(tur, s, y + a, z + b) for a in (-h / 2, 0, h / 2) for b in (-w / 2, 0, w / 2))
+
+
+def turret_drive_upgrades(spec, tur, names):
+    """The Torretta looks (design/vehicle-modules-v2.md, B; concept references/concepts/torretta/torretta-v01.jpg,
+    chosen 2026-11-29), each level adding to the one before, from turret.drive:
+    1 an armoured collar of bolted segments round the turret's ring band, above the deck's flat load (collar: r its
+    radius, by default just outside the ring; y its foot, h its height, n the segments);
+    2 the traverse motor's housing hung on one side wall, two junction boxes, its cables down into the turret's foot
+    (motor: side 1 left or -1 right, y, z the box's centre, k);
+    3 the hydraulic power unit on the other side wall or on the roof (unit: side, y, z, or roof [x, z]; k): a finned
+    box, two accumulators on top and the steel pipes between them.
+    UPG.TURRET.n are children of TURRET (they turn with it)."""
+    tp = spec['turret']; D = tp.get('drive')
+    if not D: return
+    q = tp['p']; lv = [[], [], []]
+    # 1: the collar
+    Co = D.get('collar', {}); t = 0.05; n = Co.get('n', 12); y0 = Co.get('y', 0.03); h = Co.get('h', 0.1 - y0)  # round the ring band, clear of the deck's flat load
+    r = Co.get('r', q['Ring'] + 0.015 + t / 2)
+    seg = 2 * r * math.tan(math.pi / n)
+    for i in range(n):
+        a = (i + 0.5) * 2 * math.pi / n; x, z = r * math.sin(a), r * math.cos(a)
+        lv[0].append({'kit': 'Box', 'at': [round(x, 3), round(y0 + h / 2, 3), round(z, 3)], 'rot': [0, round(math.degrees(a), 2), 0], 'p': {'Size': [round(seg - 0.015, 3), t, h]}, 'mat': ['plate', 'bare'][i % 2]})
+        for e in (1,):
+            b = Vector((e * seg * 0.3, 0, t / 2 + 0.006)); R = Matrix.Rotation(a, 3, 'Y'); p = Vector((x, y0 + h * 0.5, z)) + R @ b
+            lv[0].append({'kit': 'Box', 'at': [round(p.x, 3), round(p.y, 3), round(p.z, 3)], 'rot': [0, round(math.degrees(a), 2), 0], 'p': {'Size': [0.035, 0.015, 0.035]}, 'mat': 'dark'})
+    # 2: the traverse motor
+    M = D['motor']; s = M['side']; k = M.get('k', 1.0); y, z = M['y'], M['z']; w, hh, d = 0.34 * k, 0.26 * k, 0.24 * k
+    xi = on_wall(tur, s, y, z, hh, w); xc = xi + s * d / 2
+    lv[1] += [{'kit': 'Box', 'at': [round(xc, 3), y, z], 'p': {'Size': [round(d, 3), round(w, 3), round(hh, 3)]}, 'mat': 'paint2'},
+              {'kit': 'Box', 'at': [round(xc, 3), round(y + hh / 2 + 0.012, 3), z], 'p': {'Size': [round(d * 0.8, 3), round(w * 0.6, 3), 0.024]}, 'mat': 'dark'}]
+    for dz, sz in ((-w * 0.25, 0.1), (w * 0.22, 0.08)):  # junction boxes on the outer face
+        lv[1].append({'kit': 'Box', 'at': [round(xi + s * (d + 0.03), 3), round(y + hh * 0.1, 3), round(z + dz, 3)], 'p': {'Size': [0.06, sz, sz]}, 'mat': 'dark'})
+    for j in range(3):  # cables out of the bottom, bowed out, back into the turret's foot
+        zc = round(z + (j - 1) * w * 0.25, 3); xa = xi + s * d * 0.6; yf = 0.16; xf = wall_x(tur, s, yf, zc) + s * 0.012
+        lv[1] += [{'kit': 'Beam', 'a': [round(xa, 3), round(y - hh / 2 + 0.01, 3), zc], 'b': [round(xa + s * 0.06, 3), round((y - hh / 2 + yf) / 2, 3), zc], 't': 0.03, 'mat': 'black'},
+                  {'kit': 'Beam', 'a': [round(xa + s * 0.06, 3), round((y - hh / 2 + yf) / 2, 3), zc], 'b': [round(xf, 3), yf, zc], 't': 0.03, 'mat': 'black'}]
+    # 3: the hydraulic power unit
+    U = D['unit']; k = U.get('k', 1.0); w, hh, d = 0.42 * k, 0.26 * k, 0.26 * k
+    if 'roof' in U:  # standing on the roof, its fins to the rear
+        x, z = U['roof']; y0 = max(roof_y(tur, x + a, z + b) for a in (-d / 2, 0, d / 2) for b in (-w / 2, 0, w / 2))
+        c = Vector((x, y0 + hh / 2, z)); box = [d, w, hh]; fin = ({'at': [x, round(y0 + hh / 2, 3), round(z - w / 2 - 0.002, 3)], 'rot': [-90, 0, 0], 'p': {'Width': round(d - 0.04, 3), 'Length': round(hh - 0.04, 3)}})
+        top = y0 + hh; s = 1 if x >= 0 else -1
+    else:
+        s = U['side']; y, z = U['y'], U['z']; xi = on_wall(tur, s, y, z, hh, w); c = Vector((xi + s * d / 2, y, z)); box = [d, w, hh]
+        fin = {'at': [round(xi + s * (d + 0.002), 3), y, z], 'rot': [0, 0, -90 * s], 'p': {'Width': round(hh - 0.04, 3), 'Length': round(w - 0.04, 3)}}
+        top = y + hh / 2
+    lv[2].append({'kit': 'Box', 'at': [round(v, 3) for v in c], 'p': {'Size': [round(v, 3) for v in box]}, 'mat': 'paint2'})
+    lv[2].append(dict({'kit': 'Grille', 'mat': {'Well': 'dark', 'Slat': 'steel'}}, **fin)); lv[2][-1]['p']['Slats'] = 5
+    for e in (-1, 1):  # the accumulators lying on top, pipes from each down the box's ends
+        ya = round(top + 0.05, 3); za = round(c.z + e * w * 0.2, 3)
+        lv[2].append({'kit': 'Cylinder', 'ax': 'x', 'at': [round(c.x, 3), ya, za], 'p': {'Radius': 0.05, 'Length': round(d * 0.85, 3), 'Sides': 8}, 'mat': 'steel'})
+        lv[2].append({'kit': 'Beam', 'a': [round(c.x + s * d * 0.42, 3), ya, za], 'b': [round(c.x + s * (d / 2 + 0.02), 3), round(c.y - hh * 0.25, 3), round(c.z + e * (w / 2 - 0.05), 3)], 't': 0.03, 'mat': 'steel'})
+    for i, parts in enumerate(lv):
+        g = empty(f'UPG.TURRET.{i + 1}', game_matrix(), tur)
+        lay_parts(parts, g, names)
+
+
+def stab_upgrades(spec, tur, gun, names):
+    """The Stabilizzatore looks (design/vehicle-modules-v2.md, B; concept references/concepts/stabilizzatore/
+    stabilizzatore-v03.webp, chosen 2026-11-29), each level adding to the one before, from turret.stab:
+    1 an armoured gyro box on the turret roof (gyro: [x, z] on the roof, k its size) with its cables down to the roof;
+    2 two hydraulic rams over the gun from a yoke behind to a clamp in front, elevating with it (rams: len, x the rams'
+    spread); over the plain barrel, and over each weapon drawn in Blender (on the 25 mm's receiver, on the 105's
+    barrel in front of its plate);
+    3 a stabilised sight head on a turning base on the roof (sight: [x, z], k): armoured, two lenses, the side door
+    open, hazard stripes on top.
+    The roof's height under each is read off the turret itself. UPG.STAB.1 and UPG.STAB.3 are children of TURRET,
+    UPG.STABG.2 (the plain barrel's) and UPG.STAB<weapon tag>.2 of GUN."""
+    St = spec['turret'].get('stab')
+    if not St: return
+    gp = spec['turret']['gun']; q = gp['p']; cx = gp.get('coax', {})
+    l1, l3 = [], []
+    # 1: the gyro box
+    G = St['gyro']; k = G.get('k', 1.0); (x, z) = G['at']; a = round(0.26 * k, 3)
+    y = max(roof_y(tur, x + e * a / 2, z + f * a / 2) for e in (-1, 0, 1) for f in (-1, 0, 1))  # on the roof's highest point under it
+    l1 += [{'kit': 'Box', 'at': [x, round(y + a / 2, 3), z], 'p': {'Size': [a, a, a]}, 'mat': 'paint2'},
+           {'kit': 'Box', 'at': [x, round(y + a + 0.012, 3), z], 'p': {'Size': [round(a * 0.8, 3), round(a * 0.8, 3), 0.024]}, 'mat': 'dark'},
+           {'kit': 'Box', 'at': [x, round(y + a * 0.5, 3), round(z + a / 2 + 0.008, 3)], 'p': {'Size': [round(a * 0.75, 3), 0.016, round(a * 0.75, 3)]}, 'mat': 'black'}]
+    s = 1 if x >= 0 else -1
+    for j in range(2):  # the cables, bowed out of the box's side and down to the roof
+        zc = round(z + (j - 0.5) * a * 0.45, 3); xa = round(x + s * a / 2, 3); xb = round(x + s * (a / 2 + 0.09), 3); xr = round(x + s * (a / 2 + 0.03), 3)
+        yr = roof_y(tur, xr, zc)
+        l1 += [{'kit': 'Beam', 'a': [xa, round(y + a * 0.62, 3), zc], 'b': [xb, round(y + a * 0.4, 3), zc], 't': 0.035, 'mat': 'black'},
+               {'kit': 'Beam', 'a': [xb, round(y + a * 0.4, 3), zc], 'b': [xr, round(yr + 0.025, 3), zc], 't': 0.035, 'mat': 'black'}]
+    # 2: the rams over the gun: a yoke on the sleeve behind, a clamp on the barrel in front; a set for the plain barrel
+    # (UPG.STABG.2) and one for each weapon drawn in Blender (UPG.STAB<tag>.2), which the game shows with that weapon
+    R = St.get('rams', {}); L = R.get('len', 0.45); f = cx.get('face', 0.05)
+    sl, br, SL = q.get('Sleeve', 0.1), q['Radius'], q.get('SleeveLength', 0.3)
+    def rams(fz, L, yr, xr, lo):
+        P = []
+        if lo:  # the yokes down to what carries them
+            for zz, d in ((fz + 0.04, 0.08), (fz + L, 0.07)):
+                b = lo(zz); hi = yr + 0.04
+                P.append({'kit': 'Box', 'at': [0, round((b + hi) / 2, 3), round(zz, 3)], 'p': {'Size': [round(2 * xr + 0.1, 3), d, round(hi - b + 0.005, 3)]}, 'mat': 'dark'})
+        for e in (-1, 1):
+            xx = round(e * xr, 3)
+            P += [{'kit': 'Cylinder', 'ax': 'z', 'at': [xx, round(yr, 3), round(fz + 0.04 + L * 0.3, 3)], 'p': {'Radius': 0.045, 'Length': round(L * 0.6, 3), 'Sides': 8}, 'mat': 'paint2'},
+                  {'kit': 'Cylinder', 'ax': 'z', 'at': [xx, round(yr, 3), round(fz + 0.04 + L * 0.72, 3)], 'p': {'Radius': 0.024, 'Length': round(L * 0.5, 3), 'Sides': 6}, 'mat': 'steel'},
+                  {'kit': 'Cylinder', 'ax': 'z', 'at': [xx, round(yr, 3), round(fz + 0.04 + L * 0.6, 3)], 'p': {'Radius': 0.05, 'Length': 0.03, 'Sides': 8}, 'mat': 'dark'}]
+        return P
+    sets = [('UPG.STABG.2', rams(f + 0.05, L, sl + 0.05, R.get('x', round(sl * 0.8, 3)), lambda zz: sl if zz <= SL else br))]
+    for wid, W in gp.get('weapons', {}).items():
+        k = W.get('k', 1.0); tag = WEAPON_TAG[wid]
+        if wid == 'ac25':  # lying on the receiver's top, either side of the ranging gun
+            sets.append((f'UPG.STAB{tag}.2', rams(f + 0.05, 0.4 * k, 0.12 * k + 0.045, 0.1 * k + 0.01, None)))
+        else:              # on the barrel's first section, in front of the mantlet plate
+            r0 = min(W.get('r', 0.075) * k * 1.35, sl)
+            sets.append((f'UPG.STAB{tag}.2', rams(f + 0.09 + 0.1 * k, L, r0 + 0.05, round(sl * 0.8, 3), lambda zz, r0=r0: r0)))
+    # 3: the sight head
+    H = St['sight']; k = H.get('k', 1.0); (x, z) = H['at']; rb = 0.13 * k
+    y = max(roof_y(tur, x + rb * math.cos(t), z + rb * math.sin(t)) for t in [i * math.pi / 4 for i in range(8)])
+    w, d, h = round(0.3 * k, 3), round(0.26 * k, 3), round(0.24 * k, 3); yb = round(y + 0.06 + 0.07, 3)
+    l3 += [{'kit': 'Cylinder', 'at': [x, round(y + 0.03, 3), z], 'p': {'Radius': round(0.13 * k, 3), 'Length': 0.06, 'Sides': 10}, 'mat': 'dark'},
+           {'kit': 'Cylinder', 'at': [x, round(y + 0.095, 3), z], 'p': {'Radius': round(0.07 * k, 3), 'Length': 0.08, 'Sides': 8}, 'mat': 'paint2'},
+           {'kit': 'Box', 'at': [x, round(yb + h / 2, 3), z], 'p': {'Size': [w, d, h]}, 'mat': 'paint2'},
+           {'kit': 'Box', 'at': [x, round(yb + h * 0.55, 3), round(z + d / 2 + 0.008, 3)], 'p': {'Size': [round(w * 0.85, 3), 0.016, round(h * 0.7, 3)]}, 'mat': 'dark'},
+           {'kit': 'Stripe', 'at': [x, round(yb + h + 0.002, 3), round(z - d * 0.1, 3)], 'p': {'Width': round(w * 0.9, 3), 'Length': round(d * 0.35, 3), 'Count': 4}}]
+    for lx, ly, lr in ((-0.07, 0.6, 0.05), (0.06, 0.62, 0.035), (0.06, 0.32, 0.03)):
+        l3.append({'kit': 'Cylinder', 'ax': 'z', 'at': [round(x + lx * k, 3), round(yb + h * ly, 3), round(z + d / 2 + 0.02, 3)], 'p': {'Radius': round(lr * k, 3), 'Length': 0.03, 'Sides': 8}, 'mat': 'lens'})
+    hx = round(x + s * w / 2, 3); hz = round(z + d / 2, 3)  # the door, hinged at the head's front corner, swung open
+    l3.append({'kit': 'Box', 'at': [round(hx + s * 0.05 * k, 3), round(yb + h / 2, 3), round(hz + 0.0866 * k, 3)], 'rot': [0, -s * 60, 0], 'p': {'Size': [round(0.2 * k, 3), 0.02, round(h * 0.9, 3)]}, 'mat': 'paint2'})
+    for nm, parts, par in [('UPG.STAB.1', l1, tur), ('UPG.STAB.3', l3, tur)] + [(n, P, gun) for n, P in sets]:
+        g = empty(nm, game_matrix(), par)
+        lay_parts(parts, g, names)
+
+
 def build(spec_path):
     spec = json.load(open(spec_path, encoding='utf-8'))
     if spec.get('fitted'):  # a fitted module: one model per hull that offers its socket, laid out to that socket's size
@@ -733,8 +1045,12 @@ def build_one(spec, spec_path):
             for k in tp.get('sockets', []): empty(k['name'], game_matrix(k['at'], k.get('rot', (0, 0, 0))), tur, {'size': k['size']})
             turret_upgrades(spec, tur, gun, names)
             armor_upgrades(spec, hull, tur, names)
+            stab_upgrades(spec, tur, gun, names)
+            turret_drive_upgrades(spec, tur, names)
+            weapon_upgrades(spec, gun, names)
             for a in tp.get('antennas', []):  # an aerial on the turret turns with it: the gun never meets it
                 part(a['name'], 'RL.Cylinder', {'Radius': a.get('r', 0.02), 'Length': a['len'], 'Sides': 5, 'Base': 1.0}, a.get('mat', 'dark'), game_matrix(a['at']), tur)
+        engine_upgrades(spec, hull, names)
         for a in spec.get('antennas', []):
             part(a['name'], 'RL.Cylinder', {'Radius': a.get('r', 0.02), 'Length': a['len'], 'Sides': 5, 'Base': 1.0}, a.get('mat', 'dark'), game_matrix(a['at']), hull)
         for k in spec.get('sockets', []): empty(k['name'], game_matrix(k['at'], k.get('rot', (0, 0, 0))), hull, {'size': k['size']})

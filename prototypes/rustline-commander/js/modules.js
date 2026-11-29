@@ -120,6 +120,12 @@ function dressTank(g, hull, all) { // all: every look, as in the workshop's show
     if (S.id === 'radio' && assetLevels(g, 'RADIO', lvl('radio'))) continue; // js/assets.js: the radio box, mast and dishes fitted to this turret
     if (S.id === 'coax' && assetLevels(g, 'COAX', Math.min(3, lvl('coax')), true)) continue; // js/assets.js: one coaxial gun at a time, on the gun
     if (S.id === 'armor' && assetLevels(g, 'ARMOR', lvl('armor'))) { assetLevels(g, 'ARMORT', lvl('armor')); continue; } // js/assets.js: glacis plates, side panels, composite blocks; the turret's cheek blocks turn with it
+    if (S.id === 'engine' && assetLevels(g, 'ENGINE', lvl('engine'))) continue; // silencer, armoured engine box, turbo with intercooler and stacks
+    if (S.id === 'stab' && assetLevels(g, 'STAB', lvl('stab'))) { // gyro box, the rams over the gun (they elevate with it; a set for each weapon drawn in Blender), the sight head
+      const wt = g.userData.wtag; assetLevels(g, 'STABG', wt ? 0 : lvl('stab')); for (const t of ['WAC25', 'W105']) assetLevels(g, 'STAB' + t, t === wt ? lvl('stab') : 0); continue;
+    }
+    if (S.id === 'gun' && g.userData.wtag && assetLevels(g, g.userData.wtag, lvl('gun'))) { g.userData.rig.upg['UPG.' + g.userData.wtag + '.0'].visible = true; continue; } // the weapon drawn in Blender and its levels on it
+    if (S.id === 'turret' && assetLevels(g, 'TURRET', lvl('turret'))) continue; // ring collar, traverse motor, hydraulic unit
     if (!(S.weapon || all || SHOW_UPGRADE_LOOKS)) continue;
     ids.push(...S.look[Math.min(lvl(S.id), S.look.length - 1)]);
   }

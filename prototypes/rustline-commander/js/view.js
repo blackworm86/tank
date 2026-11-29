@@ -723,7 +723,7 @@ function addXray(model, hex) {
  */
 function makeCommandModel(all) {
   const L = tankLook(), code = { apc: () => makeAPCModel(L.barrel, { command: true, seed: 1 }), light: () => makeLightTankModel(L.barrel) }[L.hull] || (() => makeTankModel(L));
-  const id = assetFor('hull:' + L.hull), g = assetReady(id) ? makeAssetVehicle(id, null, { gunK: tankStats().barrel / GUN_REF }) : code();
+  const id = assetFor('hull:' + L.hull), g = assetReady(id) ? makeAssetVehicle(id, null, { gunK: tankStats().barrel / GUN_REF, weapon: state.weapon }) : code();
   if (id && !assetReady(id)) g.userData.fallback = true;
   dressTank(g, L.hull, all); return g;
 }
