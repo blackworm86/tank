@@ -375,6 +375,139 @@ def track_upgrades(spec, hull, names):
                   + [{'kit': 'Cylinder', 'ax': 'x', 'p': {'Radius': round(r * 0.3, 3), 'Length': round(w + 0.1, 3), 'Sides': 6}, 'mat': 'steel'}], o, names)
 
 
+def perforated(parts, x, y, z0, L, r, s, mat='dark', n=5):
+    """A machine-gun barrel jacket along +z from z0, L long, radius r, with rows of cooling holes on top and on the
+    outer side (s: +1 left, -1 right)."""
+    parts.append({'kit': 'Cylinder', 'ax': 'z', 'at': [x, y, round(z0 + L / 2, 3)], 'p': {'Radius': r, 'Length': L, 'Sides': 8}, 'mat': mat})
+    for i in range(n):
+        z = round(z0 + (i + 0.6) * L / (n + 0.2), 3)
+        parts.append({'kit': 'Box', 'at': [x, round(y + r * 0.97, 3), z], 'p': {'Size': [0.026, 0.04, 0.012]}, 'mat': 'black'})
+        parts.append({'kit': 'Box', 'at': [round(x + s * r * 0.97, 3), y, z], 'p': {'Size': [0.012, 0.04, 0.026]}, 'mat': 'black'})
+
+
+def muzzle(parts, x, y, z, r=0.022, tip=0.14):
+    """The bare barrel out of a jacket's front at z, and its flash hider."""
+    parts.append({'kit': 'Cylinder', 'ax': 'z', 'at': [x, y, round(z + tip / 2, 3)], 'p': {'Radius': r, 'Length': tip, 'Sides': 6}, 'mat': 'steel'})
+    parts.append({'kit': 'Cylinder', 'ax': 'z', 'at': [x, y, round(z + tip + 0.03, 3)], 'p': {'Radius': round(r * 1.4, 3), 'Length': 0.06, 'Sides': 6}, 'mat': 'black'})
+
+
+def turret_upgrades(spec, tur, gun, names):
+    """The Radio and Coassiale looks (design/vehicle-modules-v2.md, B; concepts references/concepts/radio/radio-v02.webp
+    and references/concepts/coassiale/coassiale-v03.webp, chosen 2026-11-29), fitted to this turret and gun.
+    Radio, each level adding to the one before, on turret.radio (at: the radio box's bottom centre in the turret's
+    frame; wall: true when the box hangs on the rear wall of a cast turret, false on a roof; side: where the
+    mast goes, +1 left; k: size): 1 an armoured radio box with two whip aerials on spring bases; 2 a telescopic mast
+    beside it with a dipole crossbar and guy wires; 3 a radome on a post, a dish, a junction box and cables.
+    Coassiale, one level at a time, on gun.coax (at, len: the base gun's cylinder in the gun's frame; face: where it
+    leaves the mantlet): 0 the base gun; 1 a heavy barrel with a perforated jacket; 2 a water-cooled jacket with a
+    hose to a water can; 3 twin guns with perforated jackets fed by a belt from an ammunition box.
+    UPG.RADIO.n are children of TURRET, UPG.COAX.n of GUN (they elevate with it); hidden until bought, except
+    UPG.COAX.0, which the game shows while no level is."""
+    tp = spec['turret']; rd = tp.get('radio'); cx = tp['gun'].get('coax')
+    if rd:
+        k = rd.get('k', 1.0); bx, by, bz = rd['at']; s = rd.get('side', 1)
+        w, d, h = round(0.6 * k, 3), round(0.3 * k, 3), round(0.3 * k, 3)
+        out = -1 if bz < 0 else 1                       # the box's outer face: away from the turret
+        top = round(by + h, 3)
+        lv = [[], [], []]
+        # 1: the box, its lid, two knobs and a handle on the outer face, brackets to the wall, two whips on springs
+        lv[0].append({'kit': 'Box', 'at': [bx, round(by + h / 2, 3), bz], 'p': {'Size': [w, d, h]}, 'mat': 'paint2'})
+        lv[0].append({'kit': 'Box', 'at': [bx, round(top + 0.015, 3), bz], 'p': {'Size': [round(w + 0.03, 3), round(d + 0.03, 3), 0.03]}, 'mat': 'dark'})
+        fo = round(bz + out * (d / 2 + 0.01), 3)        # the outer face: a dark front panel, two dials on it, a carrying handle
+        lv[0].append({'kit': 'Box', 'at': [round(bx - w * 0.17, 3), round(by + h * 0.55, 3), fo], 'p': {'Size': [round(w * 0.5, 3), 0.02, round(h * 0.55, 3)]}, 'mat': 'dark'})
+        for e in (-1, 1):
+            lv[0].append({'kit': 'Cylinder', 'ax': 'z', 'at': [round(bx - w * 0.17 + e * w * 0.11, 3), round(by + h * 0.55, 3), round(fo + out * 0.02, 3)], 'p': {'Radius': 0.03, 'Length': 0.03, 'Sides': 6}, 'mat': 'steel'})
+        lv[0].append({'kit': 'Box', 'at': [round(bx + w * 0.3, 3), round(by + h * 0.5, 3), round(fo + out * 0.015, 3)], 'p': {'Size': [0.03, 0.03, round(h * 0.55, 3)]}, 'mat': 'steel'})
+        if rd.get('wall'):  # hung on a cast turret's rear wall: brackets out to the wall's inscribed circle at their height
+            tq = tp['p']; inner = bz - out * d / 2
+            for e in (-1, 1):
+                for yy in (by + h * 0.2, by + h * 0.8):
+                    xb = bx + e * w * 0.35; r = tq['Body'] + (tq['Top'] - tq['Body']) * min(1, max(0, (yy - 0.13) / (tq['Height'] / 2) - 1))  # straight to mid height, then in to Top
+                    zw = out * (r - (r - r * math.cos(math.pi / tq.get('Sides', 12))) * abs(xb) / (r * math.sin(math.pi / tq.get('Sides', 12))) + 0.02); L = round(abs(zw - inner), 3)  # the wall at the bracket's lower edge, a vertex at the rear
+                    lv[0].append({'kit': 'Box', 'at': [round(xb, 3), round(yy, 3), round(inner - out * L / 2, 3)], 'p': {'Size': [0.04, L, 0.04]}, 'mat': 'dark'})
+        wz = round(bz + out * (d / 2 - 0.06), 3)
+        for x in [round(bx + e * (w / 2 - 0.06), 3) for e in (-1, 1)]:
+            lv[0].append({'kit': 'Cylinder', 'at': [x, round(top + 0.08, 3), wz], 'p': {'Radius': 0.03, 'Length': 0.1, 'Sides': 6}, 'mat': 'dark'})
+            for j in range(3):
+                lv[0].append({'kit': 'Cylinder', 'at': [x, round(top + 0.05 + j * 0.03, 3), wz], 'p': {'Radius': 0.042, 'Length': 0.012, 'Sides': 6}, 'mat': 'steel'})
+            lv[0].append({'kit': 'Cylinder', 'at': [x, round(top + 0.13, 3), wz], 'p': {'Radius': 0.011, 'Length': round(1.5 * k, 3), 'Sides': 4, 'Base': 1.0}, 'mat': 'dark'})
+        # 2: the telescopic mast in a clamp on the box's side, three sections, the dipole crossbar, guy wires
+        mx = round(bx + s * (w / 2 + 0.07), 3); y0 = round(by + h * 0.15, 3)
+        lv[1].append({'kit': 'Box', 'at': [round(bx + s * (w / 2 + 0.035), 3), round(by + h / 2, 3), bz], 'p': {'Size': [0.07, 0.12, round(h * 0.8, 3)]}, 'mat': 'dark'})
+        y = y0
+        for r, L in ((0.045, 0.75 * k), (0.034, 0.65 * k), (0.024, 0.55 * k)):
+            lv[1].append({'kit': 'Cylinder', 'at': [mx, round(y, 3), bz], 'p': {'Radius': r, 'Length': round(L, 3), 'Sides': 6, 'Base': 1.0}, 'mat': 'paint2' if r > 0.03 else 'steel'})
+            lv[1].append({'kit': 'Cylinder', 'at': [mx, round(y + L - 0.02, 3), bz], 'p': {'Radius': round(r + 0.012, 3), 'Length': 0.04, 'Sides': 6}, 'mat': 'dark'})
+            y += L - 0.06
+        ym = round(y + 0.06, 3)
+        lv[1].append({'kit': 'Cylinder', 'ax': 'x', 'at': [mx, ym, bz], 'p': {'Radius': 0.018, 'Length': round(0.95 * k, 3), 'Sides': 5}, 'mat': 'steel'})
+        for e in (-1, 1):
+            lv[1].append({'kit': 'Cylinder', 'ax': 'x', 'at': [round(mx + e * 0.475 * k, 3), ym, bz], 'p': {'Radius': 0.03, 'Length': 0.08, 'Sides': 6}, 'mat': 'black'})
+        yg = round(y0 + (ym - y0) * 0.62, 3)
+        for ax_, az_ in ((bx - s * (w / 2 - 0.02), bz + out * (d / 2 - 0.02)), (bx - s * (w / 2 - 0.02), bz - out * (d / 2 - 0.02))):
+            lv[1].append({'kit': 'Beam', 'a': [mx, yg, bz], 'b': [round(ax_, 3), round(top + 0.03, 3), round(az_, 3)], 't': 0.008, 'mat': 'dark'})
+        lv[1].append({'kit': 'Box', 'at': [round(mx + s * 0.16, 3), round(by + 0.03, 3), bz], 'p': {'Size': [0.32, 0.04, 0.04]}, 'mat': 'dark'})
+        lv[1].append({'kit': 'Beam', 'a': [mx, yg, bz], 'b': [round(mx + s * 0.31, 3), round(by + 0.05, 3), bz], 't': 0.008, 'mat': 'dark'})
+        # 3: a radome on a post at the box's inner side, a dish on a yoke, a junction box and the cables between them
+        rx = round(bx - s * w * 0.18, 3); rz = round(bz - out * d * 0.12, 3)
+        lv[2].append({'kit': 'Cylinder', 'at': [rx, round(top + 0.03, 3), rz], 'p': {'Radius': 0.03, 'Length': round(0.32 * k, 3), 'Sides': 6, 'Base': 1.0}, 'mat': 'dark'})
+        lv[2].append({'kit': 'TurretCast', 'at': [rx, round(top + 0.03 + 0.3 * k, 3), rz], 'p': {'Ring': 0.06, 'Body': round(0.17 * k, 3), 'Top': round(0.17 * k, 3), 'Height': 0.08, 'Dome': 1.0, 'Sides': 10}, 'mat': {'Paint': 'bare', 'Paint2': 'dark'}})
+        dx_ = round(bx + s * w * 0.12, 3); dz = round(bz + out * d * 0.15, 3); dy = round(top + 0.03 + 0.22 * k, 3)
+        lv[2].append({'kit': 'Cylinder', 'at': [dx_, round(top + 0.03, 3), dz], 'p': {'Radius': 0.025, 'Length': round(0.2 * k, 3), 'Sides': 6, 'Base': 1.0}, 'mat': 'dark'})
+        lv[2].append({'kit': 'Box', 'at': [dx_, dy, dz], 'p': {'Size': [0.05, 0.1, 0.08]}, 'mat': 'dark'})
+        lv[2].append({'kit': 'RoadWheel', 'at': [dx_, round(dy + 0.06, 3), round(dz + out * 0.05, 3)], 'rot': [0, -out * 50, 90], 'p': {'Radius': round(0.2 * k, 3), 'Width': 0.05, 'Sides': 10}, 'mat': {'Rubber': 'paint2', 'Disc': 'bare', 'Hub': 'dark'}})
+        jx = round(bx - s * w * 0.02, 3); jz = round(bz - out * d * 0.25, 3)
+        lv[2].append({'kit': 'Box', 'at': [jx, round(top + 0.08, 3), jz], 'p': {'Size': [0.14, 0.1, 0.1]}, 'mat': 'dark'})
+        for ax_, az_, ay_ in ((rx, rz, top + 0.12), (dx_, dz, top + 0.1)):
+            lv[2].append({'kit': 'Beam', 'a': [jx, round(top + 0.1, 3), jz], 'b': [ax_, round(ay_, 3), az_], 't': 0.022, 'mat': 'black'})
+        lv[2].append({'kit': 'Beam', 'a': [round(jx + s * 0.07, 3), round(top + 0.08, 3), jz], 'b': [round(bx + s * w / 2, 3), round(by + h * 0.75, 3), jz], 't': 0.022, 'mat': 'black'})
+        for i, parts in enumerate(lv):
+            g = empty(f'UPG.RADIO.{i + 1}', game_matrix(), tur)
+            lay_parts(parts, g, names)
+    if cx:
+        (x, y, zc), L, fz = cx['at'], cx['len'], cx['face']
+        s = 1 if x >= 0 else -1; kc = cx.get('k', 1.3)
+        rmax = abs(x) - tp['gun']['p'].get('Sleeve', 0.1) - 0.012   # a jacket stops short of the main gun's sleeve
+        r1, r2, r3 = round(min(0.042 * kc, rmax), 3), round(min(0.075 * kc, rmax), 3), round(min(0.036 * kc, rmax, 0.05), 3)
+        lv = [[], [], [], []]
+        zm = max(zc + L / 2, fz + 0.35)                  # the base gun's muzzle; it shows from the mantlet's face
+        lv[0].append({'kit': 'Cylinder', 'ax': 'z', 'at': [x, y, round((fz + zm) / 2, 3)], 'p': {'Radius': cx.get('r', 0.025), 'Length': round(zm - fz, 3), 'Sides': 6}, 'mat': 'dark'})
+        # 1: the heavy barrel: a perforated jacket out of the mantlet, the bare barrel and its flash hider
+        J = round(max(0.42, zc + L / 2 - fz), 3)
+        lv[1].append({'kit': 'Cylinder', 'ax': 'z', 'at': [x, y, round(fz + 0.02, 3)], 'p': {'Radius': round(r1 + 0.01, 3), 'Length': 0.04, 'Sides': 8}, 'mat': 'black'})
+        perforated(lv[1], x, y, fz + 0.04, J, r1, s)
+        muzzle(lv[1], x, y, fz + 0.04 + J, r=round(r1 * 0.55, 3))
+        # 2: the water jacket, its end caps, the hose down to a water can strapped beside the mantlet
+        Jw = round(J * 0.85, 3); zw = fz + 0.03
+        lv[2].append({'kit': 'Cylinder', 'ax': 'z', 'at': [x, y, round(zw + Jw / 2, 3)], 'p': {'Radius': r2, 'Length': Jw, 'Sides': 10}, 'mat': 'paint2'})
+        for z in (zw + 0.015, zw + Jw - 0.015):
+            lv[2].append({'kit': 'Cylinder', 'ax': 'z', 'at': [x, y, round(z, 3)], 'p': {'Radius': round(r2 + 0.008, 3), 'Length': 0.03, 'Sides': 10}, 'mat': 'dark'})
+        muzzle(lv[2], x, y, zw + Jw, r=round(r1 * 0.55, 3), tip=0.2)
+        cxw = round(x + s * (r2 + 0.17), 3); cy = round(y - 0.14, 3); czc = round(fz + 0.12, 3)
+        lv[2].append({'kit': 'Jerrycan', 'at': [cxw, cy, czc], 'rot': [0, 90, 0], 'p': {'Width': 0.22, 'Thick': 0.1, 'Height': 0.26}, 'mat': {'Mat': 'paint2', 'Rib': 'dark'}})
+        lv[2].append({'kit': 'Box', 'at': [round(x + s * 0.13, 3), round(y + 0.02, 3), czc], 'p': {'Size': [0.1, 0.05, 0.03]}, 'mat': 'dark'})
+        h0 = [x, round(y - r2 - 0.005, 3), round(zw + 0.08, 3)]; h1 = [round(x + s * 0.12, 3), round(y - 0.2, 3), round(zw + 0.03, 3)]
+        lv[2].append({'kit': 'Cylinder', 'at': [x, round(y - r2, 3), h0[2]], 'p': {'Radius': 0.02, 'Length': 0.04, 'Sides': 6}, 'mat': 'dark'})
+        lv[2].append({'kit': 'Beam', 'a': h0, 'b': h1, 't': 0.03, 'mat': 'rubber'})
+        lv[2].append({'kit': 'Beam', 'a': h1, 'b': [round(cxw - s * 0.04, 3), round(cy + 0.27, 3), czc], 't': 0.03, 'mat': 'rubber'})
+        # 3: twin guns side by side, a receiver block across them, the ammunition box outboard, the belt over to the guns
+        x2 = round(x + s * (2 * r3 + 0.025), 3)
+        for xx in (x, x2):
+            perforated(lv[3], xx, y, fz + 0.1, round(J - 0.04, 3), r3, s, n=4)
+            muzzle(lv[3], xx, y, fz + 0.06 + J, r=round(r3 * 0.55, 3))
+        lv[3].append({'kit': 'Box', 'at': [round((x + x2) / 2, 3), y, round(fz + 0.05, 3)], 'p': {'Size': [round(abs(x2 - x) + 2 * r3 + 0.04, 3), 0.1, round(2 * r3 + 0.05, 3)]}, 'mat': 'dark'})
+        lv[3].append({'kit': 'Box', 'at': [round((x + x2) / 2, 3), round(y + 0.075, 3), round(fz + 0.05, 3)], 'p': {'Size': [0.16, 0.08, 0.02]}, 'mat': 'steel'})
+        ax_ = round(x2 + s * 0.17, 3)
+        lv[3].append({'kit': 'Box', 'at': [ax_, round(y - 0.03, 3), round(fz + 0.09, 3)], 'p': {'Size': [0.14, 0.22, 0.2]}, 'mat': 'paint2'})
+        lv[3].append({'kit': 'Box', 'at': [ax_, round(y + 0.075, 3), round(fz + 0.09, 3)], 'p': {'Size': [0.15, 0.23, 0.015]}, 'mat': 'dark'})
+        b0 = [round(ax_ - s * 0.03, 3), round(y + 0.09, 3), round(fz + 0.07, 3)]; b1 = [round(x2 + s * 0.06, 3), round(y + 0.14, 3), round(fz + 0.06, 3)]; b2 = [round((x + x2) / 2, 3), round(y + 0.09, 3), round(fz + 0.06, 3)]
+        lv[3].append({'kit': 'Beam', 'a': b0, 'b': b1, 'w': 0.07, 't': 0.03, 'mat': 'brass'})
+        lv[3].append({'kit': 'Beam', 'a': b1, 'b': b2, 'w': 0.07, 't': 0.03, 'mat': 'brass'})
+        for i, parts in enumerate(lv):
+            g = empty(f'UPG.COAX.{i}', game_matrix(), gun)
+            lay_parts(parts, g, names)
+
+
 def build(spec_path):
     spec = json.load(open(spec_path, encoding='utf-8'))
     if spec.get('fitted'):  # a fitted module: one model per hull that offers its socket, laid out to that socket's size
@@ -429,6 +562,7 @@ def build_one(spec, spec_path):
             lay_parts(gp.get('parts', []), gun, names)
             for f in gp.get('fx', []): empty(f['name'], game_matrix(f['at'], f.get('rot', (0, 0, 0))), gun)
             for k in tp.get('sockets', []): empty(k['name'], game_matrix(k['at'], k.get('rot', (0, 0, 0))), tur, {'size': k['size']})
+            turret_upgrades(spec, tur, gun, names)
             for a in tp.get('antennas', []):  # an aerial on the turret turns with it: the gun never meets it
                 part(a['name'], 'RL.Cylinder', {'Radius': a.get('r', 0.02), 'Length': a['len'], 'Sides': 5, 'Base': 1.0}, a.get('mat', 'dark'), game_matrix(a['at']), tur)
         for a in spec.get('antennas', []):

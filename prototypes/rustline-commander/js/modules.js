@@ -115,6 +115,8 @@ function dressTank(g, hull, all) { // all: every look, as in the workshop's show
   for (const S of STD_SYSTEMS) {
     if (!(S.weapon || all || SHOW_UPGRADE_LOOKS)) continue;
     if (S.id === 'tracks' && assetTracks(g, lvl('tracks'))) continue; // js/assets.js: the running gear's own levels, built in Blender for this hull
+    if (S.id === 'radio' && assetLevels(g, 'RADIO', lvl('radio'))) continue; // js/assets.js: the radio box, mast and dishes fitted to this turret
+    if (S.id === 'coax' && assetLevels(g, 'COAX', Math.min(3, lvl('coax')), true)) continue; // js/assets.js: one coaxial gun at a time, on the gun
     ids.push(...S.look[Math.min(lvl(S.id), S.look.length - 1)]);
   }
   if (all || SHOW_UPGRADE_LOOKS) for (const id of state.systems || []) if (SYSTEMS[id] && SYSTEMS[id].look) ids.push(SYSTEMS[id].look);
