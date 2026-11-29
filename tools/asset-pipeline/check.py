@@ -5,7 +5,8 @@
 # contract (names, the hierarchy, one wheel a side per road wheel, sockets of known types with a size); triangles
 # within the budget; the hull inside its collision circle; every file in assets/models and assets/specs listed in
 # assets/provenance.yaml; the concept and evidence files a spec names exist; then the compatibility matrix, hulls by
-# modules. Exit 1 when anything fails. The result also goes to out/check.json, for the board (board.py).
+# modules; the turret's free zone (no hull part, aerial or socket volume where the gun sweeps); fitted modules (one
+# variant per hull, <id>@<hull>.glb). Exit 1 when anything fails. The result also goes to out/check.json, for the board (board.py).
 import os, sys, json, glob, struct, re, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -46,6 +47,20 @@ def main():
             f = s.get('concept') if k == 'concept' else k
             if f and not os.path.exists(os.path.join(GAME, '..', '..', f)): fails.append(f'{s["id"]}: {f} does not exist')
         sid = s['id']; g = os.path.join(GAME, 'assets', 'models', sid + '.glb')
+        if s.get('fitted'):  # a fitted module: one model per hull, laid out to that hull's socket
+            vs = sorted(glob.glob(os.path.join(GAME, 'assets', 'models', sid + '@*.glb'))); s['variants'] = {}
+            if not vs: fails.append(f'{sid}: no variant built (tools/asset-pipeline/build_all.sh)')
+            for v in vs:
+                vid = os.path.basename(v)[:-4]; hid = vid.split('@', 1)[1]
+                if os.path.getmtime(v) < max(os.path.getmtime(sp), newest_tool): fails.append(f'{vid}: the model is older than its spec or the kit: rebuild')
+                j = read_glb(v); total = sum(tris(j, n) for n in j['nodes'])
+                if total > s.get('budget', 1e9): fails.append(f'{vid}: {total} triangles, over its budget of {s["budget"]}')
+                root = next((n for n in j['nodes'] if n.get('name') == 'MODULE'), None)
+                if not root: fails.append(f'{vid}: no node MODULE')
+                s['variants'][hid] = (root or {}).get('extras', {}).get('size')
+                notes.append(f'{vid}: {total} triangles (budget {s.get("budget", "-")}), fitted to {hid}')
+            modules[sid] = s
+            continue
         if not os.path.exists(g): fails.append(f'{sid}: not built (tools/asset-pipeline/build_all.sh)'); continue
         if os.path.getmtime(g) < max(os.path.getmtime(sp), newest_tool): fails.append(f'{sid}: the model is older than its spec or the kit: rebuild')
         j = read_glb(g); nodes = j['nodes']; names = [n.get('name', '') for n in nodes]
@@ -70,6 +85,10 @@ def main():
             for side in 'LR':
                 w = [n for n in names if n.startswith(f'WHEEL.{side}.')]
                 if len(w) != s['running']['wheels']: fails.append(f'{sid}: {len(w)} wheels on side {side}, the spec says {s["running"]["wheels"]}')
+            hx = (nodes[byname['HULL']].get('extras') or {}) if 'HULL' in byname else {}
+            for c in json.loads(hx.get('clearance') or '[]'): fails.append(f'{sid}: in the turret\'s free zone, {c}')
+            if hx.get('zone'):
+                z = json.loads(hx['zone']); notes.append(f'{sid}: free zone {z["radius"]} m round the turret, nothing above {z["limit"]} m')
             hp = s['hull']['p']; r = s['collision']['radius']
             if hp['Width'] / 2 > r: fails.append(f'{sid}: {hp["Width"]} m wide, wider than its collision circle ({r} m radius)')
             if hp['Length'] / 2 > r * 1.4: fails.append(f'{sid}: {hp["Length"]} m long, too long for its collision circle ({r} m radius)')
@@ -79,7 +98,8 @@ def main():
         notes.append(f'{sid}: {total} triangles (budget {s.get("budget", "-")}), {len(nodes)} nodes, sockets: {", ".join(sorted(socks)) or "none"}')
     for f in glob.glob(os.path.join(GAME, 'assets', 'models', '*')):
         rel = os.path.relpath(f, GAME).replace('\\', '/')
-        if f'path: {rel}' not in prov: fails.append(f'{rel}: not in assets/provenance.yaml')
+        fam = rel.split('@')[0] + '@*.glb' if '@' in rel else None  # a fitted module's variants share one entry
+        if f'path: {rel}' not in prov and not (fam and f'path: {fam}' in prov): fails.append(f'{rel}: not in assets/provenance.yaml')
     # the matrix: a module goes on a hull that has a socket of a type it fits, at least as big
     if modules and hulls:
         print('Compatibility (hull x module):')
@@ -87,8 +107,12 @@ def main():
             row = []
             for m, ms in modules.items():
                 fit = [sz for t in ms['fits'] for sz in socks.get(t, [])]
-                ok = any(all(ms['size'][k] <= sz[k] + 1e-6 for k in range(3)) for sz in fit)
-                v = "yes" if ok else ("too big" if fit else "no socket"); matrix.setdefault(h, {})[m] = v
+                if ms.get('fitted'):
+                    v = "yes (fitted)" if h in ms['variants'] else ("too small" if fit else "no socket")
+                else:
+                    ok = any(all(ms['size'][k] <= sz[k] + 1e-6 for k in range(3)) for sz in fit)
+                    v = "yes" if ok else ("too big" if fit else "no socket")
+                matrix.setdefault(h, {})[m] = v
                 row.append(f'{m}: {v}')
             print(f'  {h}: ' + '; '.join(row))
     for n in notes: print('note:', n)

@@ -46,9 +46,20 @@
   tool: "tools/asset-pipeline/build.py (Blender geometry nodes kit) from assets/specs/apc_cmd.json"
   date: 2026-11-29
   ships: false
-- path: assets/models/mod_glacis_plates.glb
+- path: assets/models/mod_glacis_plates@*.glb
   origin: code
-  tool: "tools/asset-pipeline/build.py (Blender geometry nodes kit) from assets/specs/mod_glacis_plates.json"
+  tool: "tools/asset-pipeline/build.py (Blender geometry nodes kit) from assets/specs/mod_glacis_plates.json: a fitted module, one model per hull laid out on its glacis socket"
+  date: 2026-11-29
+  ships: false
+- path: assets/specs/light_cmd.json
+  origin: ai
+  tool: "measured off the concept references/concepts/carro-leggero/carro-leggero-v02.webp (Gemini, Studio asset) for the asset pipeline"
+  model: "claude-opus-5-5"
+  date: 2026-11-29
+  ships: false
+- path: assets/models/light_cmd.glb
+  origin: code
+  tool: "tools/asset-pipeline/build.py (Blender geometry nodes kit) from assets/specs/light_cmd.json"
   date: 2026-11-29
   ships: false
 - path: assets/models/models.js

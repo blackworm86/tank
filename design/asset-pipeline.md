@@ -42,7 +42,21 @@ Stati di un'unità nel catalogo: **abbozzo** (forme semplici, contratto completo
 
 Una mesh di nome `*.LOD1` è il livello di dettaglio semplice dello stesso nodo.
 
-**Agganci.** Tipi: `glacis`, `side.L`, `side.R`, `rear`, `roof`, `turret.roof`, `mantlet`, `muzzle`, `cupola`, `antenna`, `tracks`. Ogni aggancio ha un volume massimo (nella specifica). Ogni modulo dichiara i tipi su cui va e il suo ingombro. Uno scafo è compatibile con un modulo se offre un aggancio del tipo giusto e abbastanza grande; se no il modulo non è offerto su quello scafo (lo dice la matrice).
+**Agganci.** Tipi: `glacis`, `side.L`, `side.R`, `rear`, `roof`, `turret.roof`, `mantlet`, `muzzle`, `cupola`, `antenna`, `tracks`. Ogni scafo descrive i suoi agganci con le misure vere della superficie (larghezza, altezza lungo la superficie, profondità verso fuori) e la loro inclinazione. Ogni modulo dichiara i tipi su cui va. Uno scafo è compatibile con un modulo se offre un aggancio del tipo giusto e abbastanza grande; se no il modulo non è offerto su quello scafo e la matrice dice perché ("manca l'aggancio", "troppo grande", "troppo piccolo").
+
+**Zona libera della torretta** (deciso il 2026-11-29). Il cannone gira sopra lo scafo: dove passa non c'è niente.
+- La zona è il cerchio che la canna spazza attorno all'anello della torretta (dagli orecchioni alla bocca, più il raggio del freno). Dentro, nessun pezzo dello scafo, nessun carico, nessuna antenna e nessun volume d'aggancio sale sopra il bordo basso della canna tenuta orizzontale, meno 4 cm. Tra l'anello e gli orecchioni niente sale sopra la base della torretta.
+- La build la calcola dalla specifica e il controllo blocca: "nella zona libera, HULL.p28: 5 cm troppo alto".
+- Il carico va sui fianchi, sui parafanghi e sulla piastra posteriore; sul ponte motore restano griglie, teli e casse piatte. Le antenne stanno sulla torretta (girano con lei) o fuori dal cerchio. Un aggancio per moduli alti (traliccio radio) sta fuori dal cerchio.
+- Canne più lunghe di quella del concept (arma da 105, canna lunga) e moduli fatti in codice: il gioco misura il modello montato e, per ogni direzione della torretta, calcola quanto il cannone può abbassarsi o deve alzarsi per passarci sopra (come i carri veri alzano il cannone sopra il vano motore). Il cannone non attraversa mai niente.
+
+**Moduli che vanno su scafi diversi** (deciso il 2026-11-29). Lo stesso potenziamento si monta su ogni scafo, anche futuro, perché il modulo non è disegnato per uno scafo ma per un tipo d'aggancio:
+- **Moduli adattati** (lamiere, gonne laterali, gabbie, griglie, carico sul retro): la specifica è una ricetta (`fitted`: righe, misura di una cella, margini, pezzo del kit, materiali). La build legge l'aggancio di ogni scafo e costruisce una variante per scafo, `<modulo>@<scafo>.glb`: le lamiere si dispongono su quanto è largo quel glacis, le gonne sulla lunghezza di quel cingolo. Uno scafo nuovo con il suo glacis riceve le sue lamiere alla prossima build, senza toccare il modulo.
+- **Moduli fissi** (radio, faro, lanciafumogeni, mitragliatrice sulla cupola, traliccio): un solo modello con il suo ingombro; vanno su qualunque aggancio del tipo giusto che li contiene. Poiché i volumi d'aggancio sono già fuori dalla zona libera, un modulo che ci sta non tocca il cannone.
+- La coerenza viene dal kit (stesse piastre, bulloni, cinghie, palette e usura) e dal concept: il modulo si disegna una volta, su uno scafo di riferimento, con la tavola "modulo" dello Studio.
+- Nel gioco il modulo si chiede per ruolo e scafo (`assetFor('look:f_plates', scafo)`): la variante fatta per quello scafo, mai quella di un altro. Finché un modulo non è in Blender resta quello in codice, posato con le misure che lo scafo porta nel catalogo (`dim`).
+
+**Canna.** Il concept di ogni scafo disegna il 75 mm. Nel gioco la canna è quella del modello per `barrel / 2.6` (un'arma più lunga o la canna lunga la allungano).
 
 **Soldati.** Uno scheletro unico, ossa con nomi fissi (`hips, spine, chest, neck, head, upperarm.L/R, forearm.L/R, hand.L/R, thigh.L/R, shin.L/R, foot.L/R`). L'equipaggiamento si aggancia alle ossa (`head`, `chest`, `back`, `hand.R`, `hip`). Animazioni con nomi fissi: `idle, walk, run, crouch, crouch_walk, prone, crawl, aim, fire, throw, cover_lean_L, cover_lean_R, climb, hit, death_1..3`.
 
@@ -69,12 +83,36 @@ Una mesh di nome `*.LOD1` è il livello di dettaglio semplice dello stesso nodo.
 - Ruoli: ogni specifica dice in `use` a cosa serve (`hull:apc`, `unit:apc`, `look:f_plates`); il gioco chiede un ruolo al catalogo e non nomina mai un modello. Senza modello per quel ruolo resta il sostituto fatto in codice.
 - Caricatore: il `GLTFLoader` di three.js r186, nella cartella `vendor/` (`three-addons.js`); il lato gioco è `js/assets.js` (lettura, sockets, cingoli, sospensioni, antenne, esplosione).
 
+## Studio asset (dal 2026-11-29)
+
+La pagina ospitata **Studio asset Rustline** (https://claude.ai/artifact/B8XShvZ8eVM1p65SJZByY1, privata; sorgente in `tools/asset-pipeline/studio/studio.html`) è il banco di lavoro comune, usabile anche dal telefono. Una scheda per asset (56: mezzi del giocatore, alleati, predoni, moduli, soldati), ognuna con quattro passi:
+
+1. **Prompt.** Il prompt standard è sempre `STILE + TAVOLA + SOGGETTO`, con una versione `S·T·D` per blocco. STILE è la tavola `stile-v08` in parole, uguale per tutti; TAVOLA dipende dalla famiglia (mezzo, modulo con modifica Nano Banana sulla tavola scelta del mezzo, personaggio) e dice cosa allegare; SOGGETTO è l'unica parte dell'asset. Ogni modifica a un blocco aumenta la sua versione e scrive il perché nel registro.
+2. **Concept.** L'utente carica le immagini di Gemini: ognuna resta legata alla versione del prompt che l'ha prodotta. Ne sceglie una (fase 1 fatta), scarta le altre, scrive note.
+3. **Modello.** Claude mette accanto al concept scelto l'anteprima della build Blender e le prove in gioco.
+4. **Revisione.** L'utente tocca un punto di un'immagine e scrive il problema; Claude risponde sulla stessa voce e la segna risolta; l'utente la chiude o la riapre.
+
+Il lavoro di Claude quando l'utente scrive "caricate" o "rivisto":
+- legge le schede e le sottoraccolte (`cards/<id>`, `concepts`, `models`, `issues`) con ArtifactData;
+- scarica i concept nuovi (Artifact `read` con l'id dell'immagine) in `references/concepts/<asset>/` con il nome `<asset>-vNN` e la voce in provenance; quello scelto diventa il `concept` della specifica;
+- aggiorna il SOGGETTO (o lo STILE, o la TAVOLA, se il problema è di tutti) e ne registra la versione e il perché;
+- scrive o corregge la specifica, lancia `build_all.sh`, carica anteprima e prove nello Studio (`models`), aggiorna fasi, triangoli e risposte ai problemi.
+
+`tools/asset-pipeline/studio/seed.py` scrive i dati iniziali (stile, tavole, catalogo); non tocca mai ciò che lo Studio contiene.
+
 ## Stato (spike APC, 2026-11-29)
 
 - Riuscito: l'APC del giocatore e gli APC alleati arrivano dal `.glb`; le lamiere frontali (`mod_glacis_plates`) si montano sul socket del glacis; i cingoli scorrono (in curva ogni lato col suo passo), le ruote seguono il terreno (fino a 0,15 m di corsa), l'antenna si flette, nell'esplosione la torretta salta (`veh_turret_toss` delle volte) e i pezzi `DEBRIS` volano.
 - Prova parametrica: 5 ruote da 0,37 m portate a 6 da 0,32 m solo nella specifica; rilanciata la build, il cingolo si è riavvolto da solo e il check è passato. Rimesso a 5.
 - Prove: `prototypes/rustline-commander/evidence/i89-*.jpg`.
-- Da fare: gli altri moduli in Blender (oggi in codice, montati con le misure di `HULL_DIM`), gli altri scafi, i soldati con lo scheletro.
+- Da fare: gli altri moduli in Blender (oggi in codice, montati con le misure di `HULL_DIM` o del catalogo), gli altri scafi, i soldati con lo scheletro.
+
+## Stato (carro leggero e zona libera, 2026-11-29)
+
+- Carro leggero di comando dalla tavola v02 (Studio asset): `assets/specs/light_cmd.json`, 2288 triangoli. Ruota motrice davanti, 5 ruote, scafo stretto con parafanghi, torretta saldata esagonale arretrata, 75 mm lungo con freno di bocca, cupola e antenna sulla torretta; il carico della tavola sul ponte motore spostato su fianchi e piastra posteriore (zona libera di 3,64 m).
+- APC rimesso nella regola: telaio e sacchi alti tolti dal retro, carico piatto, antenna sulla torretta, aggancio del traliccio radio all'angolo posteriore destro, cupola dello scafo senza moduli (il cannone ci passa sopra).
+- Lamiere frontali come primo modulo adattato: una variante per l'APC (3 colonne su 2,6 m) e una per il carro leggero (3 colonne su 2,1 m), dalla stessa ricetta.
+- Prove: `prototypes/rustline-commander/evidence/i91-*.jpg`.
 
 ## Decisioni aperte
 

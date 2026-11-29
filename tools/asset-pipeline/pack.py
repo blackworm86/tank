@@ -8,7 +8,7 @@ import os, json, base64, glob
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GAME = os.path.abspath(os.path.join(HERE, '..', '..', 'prototypes', 'rustline-commander'))
-KEEP = ('id', 'family', 'status', 'use', 'name', 'budget', 'collision', 'fits', 'size', 'system', 'look')
+KEEP = ('id', 'family', 'status', 'use', 'name', 'budget', 'collision', 'fits', 'size', 'system', 'look', 'dim')
 
 
 def main():
@@ -16,6 +16,12 @@ def main():
     for p in sorted(glob.glob(os.path.join(GAME, 'assets', 'specs', '*.json'))):
         s = json.load(open(p, encoding='utf-8'))
         if 'id' not in s: continue  # the palette
+        if s.get('fitted'):  # a fitted module: one model per hull (<id>@<hull>.glb), the catalog says which hull
+            for f in sorted(glob.glob(os.path.join(GAME, 'assets', 'models', s['id'] + '@*.glb'))):
+                vid = os.path.basename(f)[:-4]
+                cat[vid] = dict({k: s[k] for k in KEEP if k in s}, id=vid, hull=vid.split('@', 1)[1])
+                glb[vid] = base64.b64encode(open(f, 'rb').read()).decode('ascii')
+            continue
         f = os.path.join(GAME, 'assets', 'models', s['id'] + '.glb')
         if not os.path.exists(f): print('pack: no model for', s['id'], '(not built yet: the game uses its stand-in)'); continue
         cat[s['id']] = {k: s[k] for k in KEEP if k in s}

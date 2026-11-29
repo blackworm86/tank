@@ -1,0 +1,436 @@
+<title>Studio asset Rustline</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a field workshop's job board - the pipeline rail on top, the catalogue on the left, the open job sheet on the right (stacked on a phone). */
+:root {
+  --bg: #ecebe3; --panel: #f8f7f1; --panel2: #e3e1d6; --ink: #23231c; --dim: #66655a; --line: #d0cdbf;
+  --accent: #b4561f; --accent-ink: #fff8f0; --olive: #556042; --ok: #4c8737; --warn: #b98512; --bad: #b23a26; --todo: #cbc7b6;
+  --f-head: "Barlow Condensed", "Arial Narrow", sans-serif; --f-body: "IBM Plex Sans", system-ui, sans-serif; --f-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #15160f; --panel: #1f2018; --panel2: #2a2b21; --ink: #ebe8dc; --dim: #a29f8e; --line: #36372b;
+  --accent: #e07a3c; --accent-ink: #1b1209; --olive: #95a374; --ok: #7bb65e; --warn: #e2b142; --bad: #e6624c; --todo: #424335; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #15160f; --panel: #1f2018; --panel2: #2a2b21; --ink: #ebe8dc; --dim: #a29f8e; --line: #36372b;
+  --accent: #e07a3c; --accent-ink: #1b1209; --olive: #95a374; --ok: #7bb65e; --warn: #e2b142; --bad: #e6624c; --todo: #424335; color-scheme: dark }
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body { background: var(--bg); color: var(--ink); font: 14px/1.5 var(--f-body); }
+button, input, textarea { font: inherit; color: inherit }
+button { cursor: pointer }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.wrap { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); max-width: 1500px; margin: 0 auto }
+header.top { border-bottom: 1px solid var(--line); background: var(--panel) }
+header.top .wrap { padding-block: 12px; display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: baseline }
+h1 { font: 700 26px/1 var(--f-head); letter-spacing: .02em; margin: 0; text-transform: uppercase; text-wrap: balance }
+h1 span { color: var(--accent) }
+.meta { color: var(--dim); font-size: 12.5px }
+.rail { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; padding-block: 12px }
+.ph { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; text-align: left; min-width: 0 }
+.ph.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent) }
+.ph .n { font: 500 11px var(--f-mono); color: var(--dim) }
+.ph .t { font: 700 16px/1.1 var(--f-head); text-transform: uppercase; letter-spacing: .03em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.ph .c { font: 500 12px var(--f-mono); color: var(--dim); font-variant-numeric: tabular-nums }
+.ph .c b { color: var(--ink); font-size: 15px }
+.bar { height: 4px; background: var(--todo); border-radius: 2px; overflow: hidden; margin-top: 5px }
+.bar i { display: block; height: 100%; background: var(--ok) }
+.main { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: 16px; padding-block: 4px 40px; align-items: start }
+.side { position: sticky; top: env(safe-area-inset-top, 0px); max-height: calc(100vh - 20px); display: flex; flex-direction: column; gap: 8px; min-width: 0 }
+.filters { display: flex; flex-wrap: wrap; gap: 6px }
+.chipbtn { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 3px 10px; font-size: 12.5px }
+.chipbtn.on { background: var(--ink); color: var(--bg); border-color: var(--ink) }
+input[type=search], textarea { width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px }
+.list { overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); min-height: 120px }
+.grp { font: 700 13px var(--f-head); text-transform: uppercase; letter-spacing: .06em; color: var(--accent); padding: 8px 10px 4px; position: sticky; top: 0; background: var(--panel); z-index: 1 }
+.item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--line); padding: 7px 10px }
+.item:hover { background: var(--panel2) }
+.item.sel { background: var(--panel2); box-shadow: inset 3px 0 0 var(--accent) }
+.item .nm { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.item .rl { font: 11px var(--f-mono); color: var(--dim); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.dots { display: inline-flex; gap: 2px; align-items: center; flex-wrap: wrap }
+.dot { width: 9px; height: 9px; border-radius: 2px; background: var(--todo); display: inline-block }
+.dot.ok { background: var(--ok) } .dot.warn { background: var(--warn) } .dot.fail { background: var(--bad) } .dot.na { background: transparent; border: 1px dashed var(--dim) }
+.badges { display: inline-flex; gap: 4px; justify-content: flex-end; align-items: center }
+.bd { font: 500 11px var(--f-mono); padding: 0 6px; border-radius: 9px; background: var(--panel2); color: var(--dim) }
+.bd.hot { background: var(--accent); color: var(--accent-ink) }
+.st { font: 600 11px var(--f-mono); text-transform: uppercase; letter-spacing: .04em; padding: 1px 7px; border-radius: 4px; border: 1px solid var(--line); color: var(--dim); white-space: nowrap }
+.st.abbozzo { color: var(--warn); border-color: var(--warn) } .st.dettaglio { color: var(--olive); border-color: var(--olive) } .st.finale, .st.scelto { color: var(--ok); border-color: var(--ok) }
+.sheet { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; min-width: 0 }
+.sheet-h { padding: 14px 16px 0; display: grid; gap: 6px }
+.sheet-h h2 { font: 700 28px/1 var(--f-head); text-transform: uppercase; letter-spacing: .02em; margin: 0; text-wrap: balance }
+.row { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center }
+.mono { font-family: var(--f-mono); font-size: 12px }
+.dim { color: var(--dim) }
+.back { display: none; justify-self: start; background: none; border: 0; color: var(--accent); padding: 0; font-weight: 600 }
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); padding: 10px 12px 0; overflow-x: auto }
+.tab { background: none; border: 0; border-bottom: 3px solid transparent; padding: 6px 10px 7px; font: 700 16px var(--f-head); text-transform: uppercase; letter-spacing: .05em; color: var(--dim); white-space: nowrap }
+.tab.on { color: var(--ink); border-bottom-color: var(--accent) }
+.tab .bd { margin-left: 4px; vertical-align: 2px }
+.body { padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0 }
+.body > * { min-width: 0 }
+.lbl { font: 700 13px var(--f-head); text-transform: uppercase; letter-spacing: .07em; color: var(--dim); margin: 0 0 6px }
+.note { border-left: 3px solid var(--olive); background: var(--panel2); padding: 8px 10px; border-radius: 0 6px 6px 0; font-size: 13.5px }
+.prompt { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; min-width: 0 }
+.prompt pre { margin: 0; padding: 12px; white-space: pre-wrap; word-break: break-word; font: 12.5px/1.55 var(--f-mono); max-height: 46vh; overflow: auto }
+.prompt .bar2 { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding: 6px 8px 6px 12px; border-bottom: 1px solid var(--line) }
+.btn { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 5px 12px; font-weight: 600; font-size: 13px }
+.btn.pri { background: var(--accent); color: var(--accent-ink); border-color: var(--accent) }
+.btn.sm { padding: 2px 9px; font-size: 12px }
+.btn:disabled { opacity: .5; cursor: default }
+details { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; background: var(--panel) }
+details summary { cursor: pointer; font-weight: 600 }
+.blocks { display: grid; gap: 10px; margin-top: 10px }
+.blocks b { font: 700 14px var(--f-head); letter-spacing: .07em; color: var(--accent) }
+.blocks p { margin: 2px 0 0; font: 12px/1.5 var(--f-mono); white-space: pre-wrap; word-break: break-word }
+.log { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none }
+.log li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; font-size: 13px }
+.drop { border: 2px dashed var(--line); border-radius: 10px; padding: 18px; text-align: center; display: grid; gap: 6px; justify-items: center; background: var(--bg); cursor: pointer }
+.drop.over { border-color: var(--accent); background: var(--panel2) }
+.drop input { display: none }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px }
+.tile { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--bg); display: grid; min-width: 0 }
+.tile.chosen { border-color: var(--ok); box-shadow: 0 0 0 2px var(--ok) }
+.tile.rejected img { opacity: .45 }
+.tile img, .shot img { width: 100%; max-width: 100%; aspect-ratio: 16 / 10; object-fit: contain; background: var(--panel2); display: block; cursor: zoom-in }
+.tile .tb { padding: 8px; display: grid; gap: 6px }
+.tile textarea { font-size: 13px; resize: vertical }
+.cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 12px }
+.shot { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--bg); min-width: 0 }
+.shot .cap { padding: 6px 8px; font-size: 12.5px; color: var(--dim) }
+.strip { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px }
+.strip button { flex: none; width: 96px; border: 2px solid transparent; border-radius: 6px; padding: 0; background: none; overflow: hidden; text-align: left }
+.strip button.on { border-color: var(--accent) }
+.strip img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; display: block; background: var(--panel2) }
+.strip span { display: block; font-size: 11px; color: var(--dim); padding: 2px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.stage { position: relative; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel2); cursor: crosshair; touch-action: manipulation }
+.stage img { display: block; width: 100%; max-width: 100%; user-select: none; -webkit-user-select: none; -webkit-user-drag: none }
+.pin { position: absolute; transform: translate(-50%, -50%); width: 26px; height: 26px; border-radius: 50%; background: var(--bad); color: #fff; font: 700 12px/22px var(--f-mono); text-align: center; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .45); pointer-events: none }
+.pin.done { background: var(--ok) } .pin.new { background: var(--accent) }
+.issues { display: grid; gap: 8px }
+.iss { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--bg) }
+.iss .num { width: 24px; height: 24px; border-radius: 50%; background: var(--bad); color: #fff; font: 700 12px/24px var(--f-mono); text-align: center }
+.iss.risolto .num { background: var(--warn) } .iss.chiuso .num { background: var(--ok) }
+.iss .txt { white-space: pre-wrap; word-break: break-word }
+.reply { grid-column: 2; border-left: 3px solid var(--accent); padding: 4px 8px; background: var(--panel2); border-radius: 0 6px 6px 0; font-size: 13px; white-space: pre-wrap; word-break: break-word }
+.empty { color: var(--dim); margin: 0 }
+.kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 12px; font-size: 13px }
+.kv b { color: var(--dim); font-weight: 500 }
+.toast { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 8px 14px; border-radius: 8px; font-size: 13px; z-index: 20; max-width: calc(100% - 32px) }
+.lb { position: fixed; inset: 0; background: rgba(10, 10, 8, .9); display: flex; align-items: center; justify-content: center; z-index: 30; padding: max(12px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px)) }
+.lb img { max-width: 100%; max-height: 100%; object-fit: contain }
+@media (max-width: 900px) {
+  .rail { grid-template-columns: repeat(4, minmax(0, 1fr)) }
+  .main { grid-template-columns: minmax(0, 1fr) }
+  .side { position: static; max-height: none }
+  body.detail .side { display: none }
+  body:not(.detail) .sheet { display: none }
+  .back { display: inline }
+  .cmp { grid-template-columns: 1fr }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important } }
+</style>
+
+<header class="top"><div class="wrap">
+  <h1>Studio asset <span>Rustline</span></h1>
+  <span class="meta" id="meta">Carico il catalogo…</span>
+</div></header>
+<div class="wrap"><nav class="rail" id="rail" aria-label="Fasi della pipeline"></nav></div>
+<div class="wrap main">
+  <aside class="side">
+    <div class="filters" id="filters"></div>
+    <input type="search" id="q" placeholder="Cerca un asset, un ruolo, una parola del soggetto" aria-label="Cerca">
+    <div class="list" id="list"><p class="empty" style="padding:12px">Il catalogo compare qui appena il database risponde.</p></div>
+  </aside>
+  <section class="sheet" id="sheet" aria-live="polite"><div class="body"><p class="empty">Scegli un asset dal catalogo.</p></div></section>
+</div>
+<div id="toast" class="toast" hidden></div>
+<div id="lb" class="lb" hidden><img id="lbi" alt="Immagine ingrandita"></div>
+
+<script>
+'use strict';
+const PHASES = [['Catalogo', 'scheda e ruolo nel gioco'], ['Concept', 'tavola Gemini scelta'], ['Specifica', 'misure e agganci in metri'], ['Kit a nodi', 'gruppi Geometry Nodes'], ['Build', '.glb e anteprima'], ['Controllo', 'contratto, budget, matrice'], ['In gioco', 'montato per ruolo'], ['Animazione', 'cingoli, scheletro, esplosione']];
+const GROUPS = ['Mezzi del giocatore', 'Alleati', 'Predoni', 'Moduli', 'Soldati'];
+const WORD = { ok: 'fatto', warn: 'da rifare', fail: 'fallito', todo: 'da fare', na: 'non serve' };
+const S = { db: null, assets: null, uid: null, canWrite: true, style: null, tpl: null, summary: null, cards: new Map(), sel: null, tab: 'prompt', group: 'Tutti', phase: -1,
+  sub: { concepts: [], models: [], issues: [] }, unsub: [], revImg: null, pending: null, loaded: false };
+const $ = id => document.getElementById(id);
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') e.className = v; else if (k === 'text') e.textContent = String(v); else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const k of kids.flat()) if (k != null && k !== false) e.append(k.nodeType ? k : document.createTextNode(String(k)));
+  return e;
+}
+const blob = id => '/_blob/' + encodeURIComponent(id);
+const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 2800); }
+function zoom(src) { $('lbi').src = src; $('lb').hidden = false; }
+$('lb').onclick = () => { $('lb').hidden = true; };
+const now = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); };
+
+// ---- the standard prompt: STYLE + TEMPLATE + SUBJECT -------------------------------------------------------------
+function tplOf(c) { return (S.tpl && S.tpl[c.template]) || null; }
+function promptVer(c) { const t = tplOf(c); return 'S' + (S.style ? S.style.v : '?') + '·T' + (t ? t.v : '?') + '·D' + (c.subjectV || 1); }
+function promptText(c) { const t = tplOf(c); if (!t || !S.style) return ''; return t.text.split('{SUBJECT}').join(c.subject || '').split('{STYLE}').join(S.style.text); }
+
+// ---- the catalogue ------------------------------------------------------------------------------------------------
+function cardsList() { return [...S.cards.values()].sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) || String(a.name).localeCompare(String(b.name), 'it')); }
+const firstOpen = c => (c.phases || []).findIndex(p => p !== 'ok' && p !== 'na');
+function renderRail() {
+  const all = cardsList(), R = $('rail'); R.replaceChildren();
+  PHASES.forEach(([t, d], i) => {
+    const done = all.filter(c => ['ok', 'na'].includes((c.phases || [])[i])).length;
+    R.append(h('button', { class: 'ph' + (S.phase === i ? ' on' : ''), title: d + ' - tocca per vedere chi è fermo qui', onclick: () => { S.phase = S.phase === i ? -1 : i; renderRail(); renderList(); } },
+      h('div', { class: 'n', text: 'Fase ' + i }), h('div', { class: 't', text: t }), h('div', { class: 'c' }, h('b', { text: done }), ' / ' + all.length),
+      h('div', { class: 'bar' }, h('i', { style: 'width:' + (all.length ? done / all.length * 100 : 0) + '%' }))));
+  });
+}
+function renderFilters() {
+  const F = $('filters'); F.replaceChildren();
+  for (const g of ['Tutti', ...GROUPS]) {
+    const n = g === 'Tutti' ? S.cards.size : cardsList().filter(c => c.group === g).length;
+    F.append(h('button', { class: 'chipbtn' + (S.group === g ? ' on' : ''), onclick: () => { S.group = g; renderFilters(); renderList(); } }, g + ' ', h('span', { class: 'mono', text: n })));
+  }
+}
+function renderList() {
+  const q = $('q').value.trim().toLowerCase(), L = $('list');
+  const list = cardsList().filter(c => (S.group === 'Tutti' || c.group === S.group) && (S.phase < 0 || firstOpen(c) === S.phase)
+    && (!q || [c.name, c.id, (c.roles || []).join(' '), c.subject].join(' ').toLowerCase().includes(q)));
+  L.replaceChildren();
+  if (!S.loaded) { L.append(h('p', { class: 'empty', style: 'padding:12px', text: 'Il catalogo compare qui appena il database risponde.' })); return; }
+  if (!list.length) { L.append(h('p', { class: 'empty', style: 'padding:12px', text: S.cards.size ? 'Nessun asset con questi filtri.' : 'Il catalogo è vuoto: chiedi a Claude di caricarlo.' })); return; }
+  for (const g of GROUPS) {
+    const G = list.filter(c => c.group === g); if (!G.length) continue;
+    L.append(h('div', { class: 'grp', text: g + ' · ' + G.length }));
+    for (const c of G) {
+      const k = c.counts || {};
+      L.append(h('button', { class: 'item' + (c.id === S.sel ? ' sel' : ''), onclick: () => select(c.id) },
+        h('span', { class: 'nm', text: c.name }),
+        h('span', { class: 'badges' }, k.open ? h('span', { class: 'bd hot', title: 'Problemi aperti', text: k.open + ' !' }) : null, k.concepts ? h('span', { class: 'bd', title: 'Concept caricati', text: k.concepts + ' img' }) : null, h('span', { class: 'st ' + c.status, text: c.status })),
+        h('span', { class: 'rl', text: (c.roles || []).join(' · ') }),
+        h('span', { class: 'dots' }, (c.phases || []).map((p, i) => h('i', { class: 'dot ' + p, title: i + ' ' + PHASES[i][0] + ': ' + WORD[p] })))));
+    }
+  }
+}
+function renderMeta() {
+  const s = S.summary, parts = [S.cards.size + ' asset nel catalogo'];
+  if (s) parts.push('pipeline aggiornata il ' + s.time, s.passed ? 'controllo superato' : (s.fails || []).length + ' problemi al controllo');
+  const open = cardsList().reduce((a, c) => a + ((c.counts || {}).open || 0), 0); if (open) parts.push(open + ' problemi di modellazione aperti');
+  $('meta').textContent = parts.join(' · ');
+}
+
+// ---- the job sheet ------------------------------------------------------------------------------------------------
+function select(id) {
+  if (S.sel !== id) { S.sel = id; S.revImg = null; S.pending = null; store.set('studio.sel', id); subscribeCard(id); }
+  document.body.classList.add('detail'); renderList(); renderSheet(); window.scrollTo(0, 0);
+}
+function subscribeCard(id) {
+  S.unsub.forEach(u => u()); S.unsub = []; S.sub = { concepts: [], models: [], issues: [] };
+  if (!S.db) return;
+  for (const k of ['concepts', 'models', 'issues']) {
+    S.unsub.push(S.db.collection('cards/' + id + '/' + k).onSnapshot(snap => {
+      S.sub[k] = snap.docs.map(d => Object.assign({ _id: d.id }, d.data())).sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')) || a._id.localeCompare(b._id));
+      renderSheet();
+    }, e => toast('Non riesco a leggere ' + k + ' (' + e.code + ')')));
+  }
+}
+function renderSheet() {
+  const c = S.cards.get(S.sel), SH = $('sheet'); SH.replaceChildren();
+  if (!c) { SH.append(h('div', { class: 'body' }, h('p', { class: 'empty', text: 'Scegli un asset dal catalogo.' }))); return; }
+  const open = S.sub.issues.filter(i => i.state === 'aperto').length;
+  SH.append(h('div', { class: 'sheet-h' },
+    h('button', { class: 'back', onclick: () => { document.body.classList.remove('detail'); } }, '← Catalogo'),
+    h('h2', { text: c.name }),
+    h('div', { class: 'row' }, h('span', { class: 'st ' + c.status, text: c.status }), h('span', { class: 'mono', text: (c.roles || []).join(' · ') }), h('span', { class: 'mono', title: 'Versione del prompt: stile · tavola · soggetto', text: 'prompt ' + promptVer(c) }),
+      c.budget ? h('span', { class: 'mono dim', text: (c.tris ? c.tris + ' / ' : 'budget ') + c.budget + ' triangoli' }) : null),
+    h('div', { class: 'dots', style: 'gap:4px 10px' }, (c.phases || []).map((p, i) => h('span', { class: 'row', style: 'gap:3px', title: WORD[p] }, h('i', { class: 'dot ' + p }), h('span', { class: 'mono dim', style: 'font-size:11px', text: PHASES[i][0] }))))));
+  const tabs = [['prompt', 'Prompt', null], ['concept', 'Concept', S.sub.concepts.length || null], ['model', 'Modello', S.sub.models.length || null], ['review', 'Revisione', open || null]];
+  SH.append(h('div', { class: 'tabs', role: 'tablist' }, tabs.map(([k, n, b]) => h('button', { class: 'tab' + (S.tab === k ? ' on' : ''), role: 'tab', 'aria-selected': S.tab === k ? 'true' : 'false', onclick: () => { S.tab = k; store.set('studio.tab', k); renderSheet(); } }, n, b ? h('span', { class: 'bd' + (k === 'review' ? ' hot' : ''), text: b }) : null))));
+  const body = h('div', { class: 'body' }); SH.append(body);
+  ({ prompt: tabPrompt, concept: tabConcept, model: tabModel, review: tabReview })[S.tab](c, body);
+}
+
+function copyText(text, pre) {
+  const fallback = () => { const r = document.createRange(); r.selectNodeContents(pre); const s = getSelection(); s.removeAllRanges(); s.addRange(r); toast('Testo selezionato: copialo dal menu del telefono'); };
+  try { navigator.clipboard.writeText(text).then(() => toast('Prompt copiato: incollalo in Gemini'), fallback); } catch (e) { fallback(); }
+}
+function tabPrompt(c, body) {
+  const t = tplOf(c), text = promptText(c);
+  if (!t || !S.style) { body.append(h('p', { class: 'empty', text: 'Stile o modelli di tavola non ancora caricati.' })); return; }
+  const pre = h('pre', { text });
+  body.append(h('div', {}, h('p', { class: 'lbl', text: 'Passo 1 · Copia il prompt in Gemini' }), h('div', { class: 'prompt' },
+    h('div', { class: 'bar2' }, h('span', { class: 'mono dim', text: t.name + ' · ' + promptVer(c) }), h('button', { class: 'btn pri', onclick: () => copyText(text, pre) }, 'Copia prompt')), pre)));
+  const attach = h('div', { class: 'note' }, h('b', { text: 'Cosa allegare: ' }), t.attach);
+  const ref = t.attachCard && S.cards.get(t.attachCard);
+  if (ref && ref.chosen) attach.append(h('div', { style: 'margin-top:8px;max-width:320px' }, h('img', { src: blob(ref.chosen), alt: 'Tavola da allegare: ' + ref.name, style: 'border-radius:6px;cursor:zoom-in;max-width:100%', onclick: () => zoom(blob(ref.chosen)) }), h('div', { class: 'mono dim', text: 'Tavola scelta: ' + ref.name + ' (tieni premuto per salvarla)' })));
+  body.append(attach);
+  body.append(h('details', {}, h('summary', {}, 'Come è fatto il prompt'), h('div', { class: 'blocks' },
+    h('div', {}, h('b', { text: 'STILE v' + S.style.v }), h('span', { class: 'mono dim', text: '  uguale per tutti gli asset' }), h('p', { text: S.style.text })),
+    h('div', {}, h('b', { text: 'TAVOLA v' + t.v }), h('span', { class: 'mono dim', text: '  ' + t.name }), h('p', { text: t.text })),
+    h('div', {}, h('b', { text: 'SOGGETTO v' + (c.subjectV || 1) }), h('span', { class: 'mono dim', text: '  solo questo asset' }), h('p', { text: c.subject })))));
+  const log = [...(c.log || [])].reverse();
+  body.append(h('div', {}, h('p', { class: 'lbl', text: 'Versioni del prompt' }), h('ul', { class: 'log' }, log.map(l => h('li', {}, h('span', { class: 'mono dim', text: l.v + ' · ' + l.at }), h('span', { text: l.why }))))));
+  const ta = h('textarea', { id: 'unote', rows: 3, placeholder: 'Che cosa vuoi diverso? Claude legge questa nota e aggiorna il soggetto o lo stile.' }); ta.value = c.userNote || '';
+  body.append(h('div', {}, h('p', { class: 'lbl', text: 'Nota per Claude' }), ta, h('div', { class: 'row', style: 'margin-top:6px' }, h('button', { class: 'btn', disabled: !S.canWrite, onclick: async () => {
+    try { await S.db.doc('cards/' + c.id).update({ userNote: ta.value, noteAt: now() }); toast('Nota salvata'); } catch (e) { toast('Nota non salvata (' + e.code + ')'); }
+  } }, 'Salva nota'), c.noteAt ? h('span', { class: 'mono dim', text: 'salvata il ' + c.noteAt }) : null)));
+}
+
+async function bumpCounts(c, patch) {
+  const counts = Object.assign({ concepts: S.sub.concepts.length, open: S.sub.issues.filter(i => i.state === 'aperto').length }, patch);
+  try { await S.db.doc('cards/' + c.id).update({ counts, updated: now() }); } catch (e) {}
+}
+async function uploadFiles(c, files) {
+  if (!S.assets) { toast('Per caricare immagini servono i permessi di modifica sullo Studio.'); return; }
+  const imgs = [...files].filter(f => /^image\/(png|jpeg|webp|gif)$/.test(f.type));
+  if (!imgs.length) { toast('Servono immagini PNG, JPEG o WebP.'); return; }
+  let n = 0; const before = S.sub.concepts.length; // the live list grows while uploading: count from what was there
+  for (const f of imgs) {
+    try {
+      toast('Carico ' + (n + 1) + ' di ' + imgs.length + '…');
+      const r = await S.assets.upload(f);
+      await S.db.collection('cards/' + c.id + '/concepts').add({ asset: r.id, ver: promptVer(c), at: now(), by: S.uid, state: 'nuovo', note: '', file: f.name || 'immagine' });
+      n++;
+    } catch (e) { toast('Caricamento non riuscito (' + (e.code || 'errore') + ')'); }
+  }
+  if (n) { await bumpCounts(c, { concepts: before + n }); toast(n + (n > 1 ? ' immagini caricate' : ' immagine caricata') + '. Quando hai finito scrivi a Claude "caricate".'); }
+}
+function tabConcept(c, body) {
+  const input = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', multiple: true, id: 'up', onchange: e => uploadFiles(c, e.target.files) });
+  const drop = h('label', { class: 'drop', for: 'up' }, input, h('b', { text: 'Passo 2 · Carica le immagini di Gemini' }),
+    h('span', { class: 'empty', text: S.assets ? 'Tocca per sceglierle, trascinale qui o incollale. Ognuna resta legata al prompt ' + promptVer(c) + '.' : 'Per caricare servono i permessi di modifica sullo Studio.' }));
+  drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+  drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); uploadFiles(c, e.dataTransfer.files); });
+  body.append(drop);
+  if (!S.sub.concepts.length) { body.append(h('p', { class: 'empty', text: 'Ancora nessun concept per questo asset. Copia il prompt dalla scheda Prompt, genera 4 varianti in Gemini e caricale qui.' })); return; }
+  const grid = h('div', { class: 'grid' });
+  for (const x of S.sub.concepts) {
+    const note = h('textarea', { rows: 2, placeholder: 'Cosa va e cosa no in questa tavola' }); note.value = x.note || '';
+    note.addEventListener('change', async () => { try { await S.db.doc('cards/' + c.id + '/concepts/' + x._id).update({ note: note.value }); toast('Nota salvata'); } catch (e) { toast('Nota non salvata (' + e.code + ')'); } });
+    grid.append(h('div', { class: 'tile' + (x.state === 'scelto' ? ' chosen' : x.state === 'scartato' ? ' rejected' : '') },
+      h('img', { src: blob(x.asset), alt: 'Concept ' + (x.file || ''), loading: 'lazy', onclick: () => zoom(blob(x.asset)) }),
+      h('div', { class: 'tb' },
+        h('div', { class: 'row' }, h('span', { class: 'st ' + x.state, text: x.state }), h('span', { class: 'mono dim', text: (x.ver || '') + ' · ' + (x.at || '') })),
+        h('div', { class: 'row' },
+          x.state !== 'scelto' ? h('button', { class: 'btn sm pri', disabled: !S.canWrite, onclick: () => choose(c, x) }, 'Scegli') : null,
+          x.state === 'nuovo' ? h('button', { class: 'btn sm', disabled: !S.canWrite, onclick: () => setState(c, x, 'scartato') }, 'Scarta') : null,
+          x.state === 'scartato' ? h('button', { class: 'btn sm', disabled: !S.canWrite, onclick: () => setState(c, x, 'nuovo') }, 'Ripristina') : null,
+          h('button', { class: 'btn sm', onclick: () => { S.tab = 'review'; S.revImg = x.asset; S.pending = null; renderSheet(); } }, 'Segna un problema')),
+        note)));
+  }
+  body.append(grid);
+}
+async function setState(c, x, state) { try { await S.db.doc('cards/' + c.id + '/concepts/' + x._id).update({ state }); } catch (e) { toast('Non salvato (' + e.code + ')'); } }
+async function choose(c, x) {
+  try {
+    for (const o of S.sub.concepts) if (o.state === 'scelto' && o._id !== x._id) await S.db.doc('cards/' + c.id + '/concepts/' + o._id).update({ state: 'nuovo' });
+    await S.db.doc('cards/' + c.id + '/concepts/' + x._id).update({ state: 'scelto' });
+    const phases = [...(c.phases || [])]; phases[1] = 'ok';
+    await S.db.doc('cards/' + c.id).update({ chosen: x.asset, chosenVer: x.ver || '', phases, updated: now() });
+    toast('Concept scelto. Claude ne ricava la specifica e il modello.');
+  } catch (e) { toast('Scelta non salvata (' + e.code + ')'); }
+}
+
+function tabModel(c, body) {
+  const chosen = c.chosen, M = S.sub.models;
+  if (!M.length) {
+    body.append(h('p', { class: 'empty', text: chosen ? 'Concept scelto. Il modello compare qui dopo la build in Blender: a sinistra il concept, a destra la stessa vista del modello.' : 'Prima scegli un concept nella scheda Concept: da lì Claude ricava misure e agganci e costruisce il modello.' }));
+    if (chosen) body.append(h('div', { class: 'shot', style: 'max-width:520px' }, h('img', { src: blob(chosen), alt: 'Concept scelto', onclick: () => zoom(blob(chosen)) }), h('div', { class: 'cap', text: 'Concept scelto' })));
+    return;
+  }
+  if (c.build) body.append(h('div', { class: 'kv' }, Object.entries(c.build).map(([k, v]) => [h('b', { text: k }), h('span', { class: 'mono', text: String(v) })]).flat()));
+  for (const m of M) {
+    body.append(h('div', { class: 'cmp' },
+      chosen ? h('div', { class: 'shot' }, h('img', { src: blob(chosen), alt: 'Concept scelto', loading: 'lazy', onclick: () => zoom(blob(chosen)) }), h('div', { class: 'cap', text: 'Concept scelto' })) : h('div', {}),
+      h('div', { class: 'shot' }, h('img', { src: blob(m.asset), alt: m.caption || 'Modello', loading: 'lazy', onclick: () => zoom(blob(m.asset)) }),
+        h('div', { class: 'cap row' }, h('b', { text: m.caption || 'Modello' }), h('span', { text: (m.kind || '') + ' · ' + (m.at || '') }), h('button', { class: 'btn sm', onclick: () => { S.tab = 'review'; S.revImg = m.asset; S.pending = null; renderSheet(); } }, 'Segna un problema')))));
+  }
+}
+
+function reviewImages(c) {
+  const out = [], seen = new Set(), add = (asset, label) => { if (asset && !seen.has(asset)) { seen.add(asset); out.push({ asset, label }); } };
+  for (const m of S.sub.models) add(m.asset, m.caption || 'Modello');
+  add(c.chosen, 'Concept scelto');
+  for (const x of S.sub.concepts) add(x.asset, 'Concept ' + (x.ver || ''));
+  return out;
+}
+function issueNum(i) { const ordered = [...S.sub.issues].sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')) || a._id.localeCompare(b._id)); return ordered.indexOf(i) + 1; }
+function tabReview(c, body) {
+  const imgs = reviewImages(c);
+  if (!imgs.length) body.append(h('p', { class: 'empty', text: 'Niente da rivedere: carica un concept o aspetta il primo modello.' }));
+  else {
+    if (!S.revImg || !imgs.some(i => i.asset === S.revImg)) S.revImg = imgs[0].asset;
+    body.append(h('div', {}, h('p', { class: 'lbl', text: 'Passo 3 · Tocca l\'immagine nel punto sbagliato' }),
+      h('div', { class: 'strip' }, imgs.map(i => h('button', { class: S.revImg === i.asset ? 'on' : '', onclick: () => { S.revImg = i.asset; S.pending = null; renderSheet(); } }, h('img', { src: blob(i.asset), alt: '', loading: 'lazy' }), h('span', { text: i.label }))))));
+    const img = h('img', { src: blob(S.revImg), alt: 'Immagine da rivedere', draggable: 'false' });
+    const stage = h('div', { class: 'stage' }, img);
+    for (const i of S.sub.issues.filter(x => x.img === S.revImg)) stage.append(h('span', { class: 'pin' + (i.state === 'aperto' ? '' : ' done'), style: 'left:' + (i.x * 100) + '%;top:' + (i.y * 100) + '%', text: issueNum(i) }));
+    if (S.pending && S.pending.img === S.revImg) stage.append(h('span', { class: 'pin new', style: 'left:' + (S.pending.x * 100) + '%;top:' + (S.pending.y * 100) + '%', text: '+' }));
+    stage.addEventListener('click', e => {
+      const r = img.getBoundingClientRect(); if (!r.width) return;
+      S.pending = { img: S.revImg, x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) };
+      renderSheet(); setTimeout(() => { const t = $('itext'); if (t) t.focus(); }, 0);
+    });
+    body.append(stage);
+    if (S.pending && S.pending.img === S.revImg) {
+      const ta = h('textarea', { id: 'itext', rows: 3, placeholder: 'Che cosa non va in questo punto? Es.: torretta troppo alta, ruote troppo piccole, manca il portellone.' });
+      body.append(h('div', { class: 'note' }, ta, h('div', { class: 'row', style: 'margin-top:6px' },
+        h('button', { class: 'btn pri', disabled: !S.canWrite, onclick: () => addIssue(c, ta.value) }, 'Segna il problema'),
+        h('button', { class: 'btn', onclick: () => { S.pending = null; renderSheet(); } }, 'Annulla'))));
+    }
+  }
+  const list = [...S.sub.issues].sort((a, b) => (a.state === 'aperto' ? 0 : 1) - (b.state === 'aperto' ? 0 : 1) || issueNum(a) - issueNum(b));
+  body.append(h('div', {}, h('p', { class: 'lbl', text: 'Problemi · ' + S.sub.issues.filter(i => i.state === 'aperto').length + ' aperti' }),
+    list.length ? h('div', { class: 'issues' }, list.map(i => h('div', { class: 'iss ' + i.state },
+      h('span', { class: 'num', text: issueNum(i) }),
+      h('div', {}, h('div', { class: 'txt', text: i.text }), h('div', { class: 'row mono dim', style: 'margin-top:4px' }, h('span', { text: i.state + ' · ' + (i.at || '') }),
+        h('button', { class: 'btn sm', onclick: () => { S.revImg = i.img; S.pending = null; renderSheet(); } }, 'Mostra'),
+        i.state !== 'chiuso' ? h('button', { class: 'btn sm', disabled: !S.canWrite, onclick: () => setIssue(c, i, 'chiuso') }, i.state === 'risolto' ? 'Confermo, chiudi' : 'Chiudi') : null,
+        i.state !== 'aperto' ? h('button', { class: 'btn sm', disabled: !S.canWrite, onclick: () => setIssue(c, i, 'aperto') }, 'Riapri') : null)),
+      i.reply ? h('div', { class: 'reply' }, h('b', { text: 'Claude' + (i.replyAt ? ' · ' + i.replyAt : '') + ': ' }), i.reply) : null))) : h('p', { class: 'empty', text: 'Nessun problema segnato. Tocca un punto dell\'immagine per aggiungerne uno.' })));
+}
+async function addIssue(c, text) {
+  text = (text || '').trim(); if (!text) { toast('Scrivi che cosa non va.'); return; }
+  const p = S.pending;
+  try {
+    await S.db.collection('cards/' + c.id + '/issues').add({ img: p.img, x: p.x, y: p.y, text, state: 'aperto', by: S.uid, at: now(), reply: '' });
+    S.pending = null; await bumpCounts(c, { open: S.sub.issues.filter(i => i.state === 'aperto').length + 1 });
+    toast('Problema segnato. Claude lo legge alla prossima revisione.');
+  } catch (e) { toast('Non salvato (' + e.code + ')'); }
+}
+async function setIssue(c, i, state) {
+  try {
+    await S.db.doc('cards/' + c.id + '/issues/' + i._id).update({ state, stateAt: now() });
+    await bumpCounts(c, { open: S.sub.issues.filter(x => (x._id === i._id ? state : x.state) === 'aperto').length });
+  } catch (e) { toast('Non salvato (' + e.code + ')'); }
+}
+
+// ---- start --------------------------------------------------------------------------------------------------------
+document.addEventListener('paste', e => {
+  const c = S.cards.get(S.sel); if (!c || S.tab !== 'concept') return;
+  const files = [...((e.clipboardData && e.clipboardData.files) || [])]; if (files.length) { e.preventDefault(); uploadFiles(c, files); }
+});
+$('q').addEventListener('input', renderList);
+S.tab = store.get('studio.tab') || 'prompt';
+renderRail(); renderFilters(); renderList();
+(async () => {
+  const use = n => (window.claude && claude.use ? claude.use(n) : Promise.resolve(null));
+  const [db, user, assets] = await Promise.all([use('db'), use('user'), use('assets')]);
+  S.db = db; S.assets = assets;
+  if (!db) { $('meta').textContent = 'Lo Studio funziona da claude.ai con l\'accesso fatto: qui non raggiunge il database.'; S.loaded = true; renderList(); return; }
+  if (user) { try { S.uid = await user.id(); const w = await user.can('data.write'); if (w === false) S.canWrite = false; } catch (e) {} }
+  const late = setTimeout(() => { if (!S.loaded) $('meta').textContent = 'Il database non risponde ancora: i dati potrebbero arrivare tra poco.'; }, 10000);
+  db.doc('config/style').onSnapshot(d => { S.style = d.exists ? d.data() : null; renderSheet(); }, () => {});
+  db.doc('config/templates').onSnapshot(d => { S.tpl = d.exists ? d.data() : null; renderSheet(); }, () => {});
+  db.doc('pipeline/summary').onSnapshot(d => { S.summary = d.exists ? d.data() : null; renderMeta(); }, () => {});
+  db.collection('cards').onSnapshot(snap => {
+    clearTimeout(late); S.loaded = true; S.cards = new Map(snap.docs.map(d => [d.id, Object.assign({ id: d.id }, d.data())]));
+    if (!S.sel) { const last = store.get('studio.sel'); if (last && S.cards.has(last)) { S.sel = last; subscribeCard(last); } else if (S.cards.size && innerWidth > 900) { S.sel = cardsList()[0].id; subscribeCard(S.sel); } }
+    renderRail(); renderFilters(); renderList(); renderMeta(); renderSheet();
+  }, e => { clearTimeout(late); S.loaded = true; $('meta').textContent = 'Il catalogo non si legge (' + e.code + ').'; renderList(); });
+})();
+</script>

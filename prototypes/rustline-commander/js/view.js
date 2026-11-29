@@ -563,7 +563,11 @@ function makeCrateModel(body, band) {
 function modelFor(e) {
   // a role with a model in the catalog (js/assets.js) is drawn from it; until the model is read, the code-built stand-in, swapped later
   const fromAsset = (use, make, fall) => { const id = assetFor(use); if (assetReady(id)) return make(id); const g = fall(); if (id) g.userData.fallback = true; return g; };
-  if (e.kind === 'tank') { const L = tankLook(), g = L.hull === 'apc' ? fromAsset('hull:apc', id => makeAssetVehicle(id, L.barrel), () => makeAPCModel(L.barrel, { command: true, seed: 1 })) : L.hull === 'light' ? makeLightTankModel(L.barrel) : makeTankModel(L); dressTank(g, L.hull); return g; } // modules.js: the fitted modules
+  if (e.kind === 'tank') { // the hull's model from the catalog ('hull:apc', 'hull:light', 'hull:mbt'), else its code-built stand-in
+    const L = tankLook(), code = { apc: () => makeAPCModel(L.barrel, { command: true, seed: 1 }), light: () => makeLightTankModel(L.barrel) }[L.hull] || (() => makeTankModel(L));
+    const g = fromAsset('hull:' + L.hull, id => makeAssetVehicle(id, null, { gunK: tankStats().barrel / GUN_REF }), code);
+    dressTank(g, L.hull); return g; // modules.js: the fitted modules
+  }
   if (e.kind === 'apc') return fromAsset('unit:apc', id => makeAssetVehicle(id, 1.44), () => makeAPCModel(1.44, { command: false, seed: e.id || 1 }));
   if (e.kind === 'jeep') return makeJeepModel();
   if (e.kind === 'ltank') return makeLightTankModel();
@@ -654,6 +658,7 @@ function syncModel(e) {
       e.model.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(ud.gun), p = ud.gun.getWorldPosition(new THREE.Vector3()), sc = ud.gun.getWorldScale(new THREE.Vector3());
       ud.muzzleZ = bb.isEmpty() ? 0 : Math.max(0.3, (bb.max.z - p.z) / (sc.z || 1));
     }
+    if (ud.gun && ud.turret && ud.hull && !ud.lift) ud.lift = gunLift(ud); // js/assets.js: where the gun must lift over the hull and its load
   }
   const m = e.model, u = m.userData;
   m.position.set(e.x, e.vy + (e.kind === 'tank' ? 0 : surfaceY(e.x, e.z) - hAt(e.x, e.z)), e.z);
@@ -664,7 +669,7 @@ function syncModel(e) {
   if (u.gun && e.gunElev != null && !u.tossed) { // the gun rises to the shot's angle less the hull's own tilt along the turret
     const r = (e.turretYaw ?? e.heading) - e.heading, A = u.rig && u.rig.adj; // A: the hull settled on its wheels (js/assets.js)
     const hullEl = (-(e.pitch || 0) + (A ? Math.atan(A.b) : 0)) * Math.cos(r) + ((e.roll || 0) + (A ? Math.atan(A.c) : 0)) * Math.sin(r);
-    u.gun.rotation.x = -Math.max(-tune.gun_depress * Math.PI / 180, Math.min(tune.gun_elev_max * Math.PI / 180, e.gunElev - hullEl));
+    u.gun.rotation.x = -Math.max(gunLow(u, r), Math.min(tune.gun_elev_max * Math.PI / 180, e.gunElev - hullEl)); // never through the hull or its load
   }
   if (u.ring) { // the squad's colour; a picked soldier in white, the rest of his squad faint
     const on = !!e.selected && e.alive && (state.mode === 'cmd' || !!state.tpause); u.ring.visible = on; // only while orders are given: the selection stays for the next pause
