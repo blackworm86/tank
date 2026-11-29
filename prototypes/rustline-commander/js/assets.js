@@ -164,7 +164,7 @@ function gunLift(u) {
       const i = ((k % N) + N) % N, need = Math.atan2(p.y + rb + m - pivY, t); if (need > lift[i]) lift[i] = need;
     }
   };
-  hull.traverse(o => {
+  hull.traverseVisible(o => { // what is shown only: an upgrade level not bought is hidden and never in the gun's way
     if (!o.isMesh || o.isInstancedMesh || o.userData.xray || o.userData.noXray || skip.has(o)) return;
     const P = o.geometry.attributes.position, I = o.geometry.index; if (!P) return;
     M.multiplyMatrices(inv, o.matrixWorld);

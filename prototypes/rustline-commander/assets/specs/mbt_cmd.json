@@ -80,7 +80,8 @@
       "parts": [
         {"kit": "Cylinder", "ax": "z", "at": [0.0, 0.0, 1.551], "p": {"Radius": 0.143, "Length": 0.605, "Sides": 8}},
         {"kit": "Cylinder", "ax": "z", "at": [0.0, 0.0, 2.475], "p": {"Radius": 0.094, "Length": 0.055, "Sides": 8}, "mat": "dark"},
-        {"kit": "Cylinder", "ax": "z", "at": [0.0, 0.0, 3.135], "p": {"Radius": 0.094, "Length": 0.055, "Sides": 8}, "mat": "dark"}
+        {"kit": "Cylinder", "ax": "z", "at": [0.0, 0.0, 3.135], "p": {"Radius": 0.094, "Length": 0.055, "Sides": 8}, "mat": "dark"},
+        {"kit": "Box", "at": [0.396, -0.044, 0.24], "p": {"Size": [0.11, 0.28, 0.11]}, "mat": "dark"}
       ],
       "coax": {"at": [0.396, -0.044, 0.275], "len": 0.55, "r": 0.028, "face": 0.38},
       "fx": [
