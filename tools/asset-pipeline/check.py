@@ -12,7 +12,7 @@ import os, sys, json, glob, struct, re, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 GAME = os.path.abspath(os.path.join(HERE, '..', '..', 'prototypes', 'rustline-commander'))
 SOCKET_TYPES = {'glacis', 'side.L', 'side.R', 'rear', 'roof', 'turret.roof', 'mantlet', 'muzzle', 'cupola', 'antenna', 'tracks.L', 'tracks.R'}
-CONTRACT = re.compile(r'^(HULL|TURRET|GUN|WHEEL\.[LR]\.\d\d|SPROCKET\.[LR]|IDLER\.[LR]|TRACK\.SHOE|ANT\.\d+|SOCK\..+\.\d+|FX\.[\w.]+|DEBRIS\.\w+|MODULE)$')
+CONTRACT = re.compile(r'^(HULL|TURRET|GUN|WHEEL\.[LR]\.\d\d|SPROCKET\.[LR]|IDLER\.[LR]|TRACK\.SHOE|KIT\.\w+|UPG\.\w+\.\d|ANT\.\d+|SOCK\..+\.\d+|FX\.[\w.]+|DEBRIS\.\w+|MODULE)$')
 
 
 def read_glb(path):
@@ -68,8 +68,15 @@ def main():
         for i, n in enumerate(nodes):
             for c in n.get('children', []): parent[c] = i
         byname = {n: i for i, n in enumerate(names)}
-        total = sum(tris(j, n) for n in nodes)
+        # the upgrade levels (UPG.*) and the swap shapes (KIT.*) are counted apart, each level against its own budget
+        def sub(i): return tris(j, nodes[i]) + sum(sub(c) for c in nodes[i].get('children', []))
+        extra = {n: sub(i) for i, n in enumerate(names) if re.match(r'^(KIT\.\w+|UPG\.\w+\.\d)$', n)}
+        total = sum(tris(j, n) for n in nodes) - sum(extra.values())
         if total > s.get('budget', 1e9): fails.append(f'{sid}: {total} triangles, over its budget of {s["budget"]}')
+        ub = s.get('upgrade_budget', 400)
+        for n, t in sorted(extra.items()):
+            if n.startswith('UPG.') and t > ub: fails.append(f'{sid}: {n} {t} triangles, over the level budget of {ub}')
+        if extra: notes.append(f'{sid}: upgrade levels ' + ', '.join(f'{n} {t}' for n, t in sorted(extra.items())))
         socks = {}
         for i, n in enumerate(names):
             if n.startswith('SOCK.'):

@@ -9,7 +9,7 @@
 
 const ASSETS = { cat: {}, scene: {}, parts: {}, gen: 0, pending: 0 };
 const GUN_REF = 2.6; // the 75 mm's barrel in js/loadout.js: the gun every hull concept is drawn with (a model's gun is scaled by barrel / GUN_REF)
-const CONTRACT_RE = /^(HULL|TURRET|GUN|WHEEL\.[LR]\.\d\d|SPROCKET\.[LR]|IDLER\.[LR]|TRACK\.SHOE|ANT\.\d+|DEBRIS\.\w+|MODULE)$/;
+const CONTRACT_RE = /^(HULL|TURRET|GUN|WHEEL\.[LR]\.\d\d|SPROCKET\.[LR]|IDLER\.[LR]|TRACK\.SHOE|KIT\.\w+|UPG\.\w+\.\d|ANT\.\d+|DEBRIS\.\w+|MODULE)$/;
 
 /** Reads every packed model (window.RL_ASSETS) with three's glTF loader; ASSETS.gen counts the ones ready. */
 function assetsInit() {
@@ -59,7 +59,7 @@ function assetParts(id) {
     const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), scl = new THREE.Vector3(); M.decompose(pos, quat, scl); return { pos, quat, parent: par };
   };
   for (const n in nodes) P.rel[n] = rel(nodes[n], parentOf(nodes[n]));
-  for (const n in owned) { const r = assetMerge(owned[n], nodes[n], n === 'MODULE' ? 2.0 : null); P.geo[n] = r; if (n !== 'TRACK.SHOE') P.tris += r.tris; }
+  for (const n in owned) { const r = assetMerge(owned[n], nodes[n], n === 'MODULE' ? 2.0 : null); P.geo[n] = r; if (n !== 'TRACK.SHOE' && !/^(KIT|UPG)\./.test(n)) P.tris += r.tris; } // a swap shape or an upgrade level is not the base model
   sc.traverse(o => {
     const n = aName(o);
     if (n.startsWith('SOCK.')) { const r = rel(o, parentOf(o)); P.sockets.push({ name: n, type: n.slice(5).replace(/\.\d+$/, ''), owner: r.parent, pos: r.pos, quat: r.quat, size: o.userData.size || [0, 0, 0] }); }
@@ -104,12 +104,13 @@ function makeAssetVehicle(id, L, o = {}) {
   };
   mesh('HULL', hull);
   const tr = P.rel.TURRET, tur = new THREE.Group(); tur.position.copy(tr.pos).multiplyScalar(S); tur.quaternion.copy(tr.quat); tur.scale.setScalar(S); g.add(tur); mesh('TURRET', tur);
-  const rig = { id, R, wheels: [], spr: [], ants: [], debris: [], track: [], phase: [0, 0], N: [0, 0] };
+  const rig = { id, R, P, wheels: [], spr: [], ants: [], debris: [], track: [], upg: {}, dx: 0, phase: [0, 0], N: [0, 0] };
   for (const n in P.rel) {
     const side = n.includes('.L') ? 1 : -1;
     if (n.startsWith('WHEEL.')) { const w = place(n, hull); rig.wheels.push({ o: w, side, rest: w.position.clone(), off: 0, r: R.wheelR }); }
-    else if (n.startsWith('SPROCKET.')) rig.spr.push({ o: place(n, hull), side, r: R.sprocket[2] });
-    else if (n.startsWith('IDLER.')) rig.spr.push({ o: place(n, hull), side, r: R.idler[2] });
+    else if (n.startsWith('SPROCKET.')) rig.spr.push({ o: place(n, hull), side, r: R.sprocket[2], kind: 'SPROCKET' });
+    else if (n.startsWith('IDLER.')) rig.spr.push({ o: place(n, hull), side, r: R.idler[2], kind: 'IDLER' });
+    else if (n.startsWith('UPG.')) { const u = place(n, hull); u.visible = false; rig.upg[n] = u; } // an upgrade level's parts: hidden until bought (assetTracks)
     else if (n.startsWith('ANT.')) rig.ants.push({ o: place(n, P.rel[n].parent === 'TURRET' ? tur : hull), tx: 0, tz: 0, vx: 0, vz: 0 }); // on the turret it turns with it
     else if (n.startsWith('DEBRIS.')) rig.debris.push({ o: place(n, hull) });
   }
@@ -195,6 +196,26 @@ function assetMount(sockets, id) {
   return false;
 }
 
+/**
+ * The Cingoli e ruote level lv (0-3) on an asset vehicle g (design/vehicle-modules-v2.md, B): each level adds its
+ * fixed parts (UPG.TRACKS.n) and swaps in its shapes, fitted by the build to this hull: 1 the wider track, 2 its
+ * grousers, 3 the reinforced wheels and the spoked sprocket and idler. Returns false when the model has no levels.
+ */
+function assetTracks(g, lv) {
+  const rig = g.userData.rig; if (!rig || !rig.upg['UPG.TRACKS.1']) return false;
+  const P = rig.P, geo = n => P.geo[n] && P.geo[n].geo;
+  for (let k = 1; k <= 3; k++) if (rig.upg['UPG.TRACKS.' + k]) rig.upg['UPG.TRACKS.' + k].visible = lv >= k;
+  const shoe = geo(lv >= 2 ? 'KIT.SHOE2' : lv >= 1 ? 'KIT.SHOE1' : 'TRACK.SHOE') || geo('TRACK.SHOE');
+  for (const im of rig.track) im.geometry = shoe;
+  shoe.computeBoundingBox(); rig.th = Math.max(rig.R.thick / 2, -shoe.boundingBox.min.y, shoe.boundingBox.max.y);
+  rig.dx = lv >= 1 ? rig.R.upDx || 0 : 0;
+  const swap = (o, base, up) => { const m = o.children[0], G = lv >= 3 && geo(up); if (!m) return; if (!m.userData.baseGeo) m.userData.baseGeo = m.geometry; m.geometry = G || m.userData.baseGeo; };
+  for (const w of rig.wheels) swap(w.o, 'WHEEL', 'KIT.WHEEL3');
+  for (const s of rig.spr) swap(s.o, s.kind, 'KIT.' + s.kind + '3');
+  rigLayTracks(rig);
+  return true;
+}
+
 // ---- The rig (phase 7): the running gear, the track, the aerials, the blast -----------------------------------
 /** One side's track (s 1 left, -1 right) as a closed line [z, y] round the sprocket, over the wheels, round the idler. */
 function rigTrackPath(rig, s) {
@@ -221,7 +242,7 @@ function rigLayTracks(rig) {
     const s = k ? -1 : 1, pts = rigTrackPath(rig, s), cum = [0];
     for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
     const tot = cum[cum.length - 1]; if (!rig.N[k]) rig.N[k] = Math.max(8, Math.round(tot / rig.R.shoe));
-    const N = rig.N[k], sp = tot / N, ph = ((rig.phase[k] % sp) + sp) % sp, im = rig.track[k], x = s * rig.R.trackX;
+    const N = rig.N[k], sp = tot / N, ph = ((rig.phase[k] % sp) + sp) % sp, im = rig.track[k], x = s * (rig.R.trackX + (rig.dx ? rig.R.upShift ?? rig.dx / 2 : 0)); // a wider track grows outward, or into the room under skirts
     let j = 1;
     for (let i = 0; i < N; i++) {
       const d = i * sp + ph;
