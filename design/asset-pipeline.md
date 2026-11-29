@@ -114,6 +114,14 @@ Il lavoro di Claude quando l'utente scrive "caricate" o "rivisto":
 - Lamiere frontali come primo modulo adattato: una variante per l'APC (3 colonne su 2,6 m) e una per il carro leggero (3 colonne su 2,1 m), dalla stessa ricetta.
 - Prove: `prototypes/rustline-commander/evidence/i91-*.jpg`.
 
+## Stato (carro principale, 2026-11-29)
+
+- Le prime 7 tavole (soggetto D1) avevano la sagoma del carro leggero: Gemini le disegna tutte della stessa misura se il soggetto non dà la scala col soldato. Il soggetto D3 la dà ("lungo quanto quattro soldati sdraiati, il soldato arriva al bordo della fiancata") e chiede un carro moderno sul modello dell'M1 Abrams. Scelta la v10.
+- `assets/specs/mbt_cmd.json`, 2784 triangoli: scafo 7,1 × 3,54 m con le gonne, 6 ruote, tenditore davanti e motrice dietro (il cingolo si avvolge per posizione, qualunque ruota tiri), torretta saldata a cuneo (nuovo gruppo del kit `RL.TurretWedge`), cannone liscio con estrattore dei fumi, cupola con mitragliatrice, due antenne e tutto il carico nel cesto della torretta. Il cannone spazza 5,18 m: tutto lo scafo resta sotto 1,99 m.
+- Le lamiere frontali hanno la loro variante anche qui (2,4 m), senza toccare il modulo.
+- Le tavole v03-v07 della prima serie restano come riferimento per i moduli (lama, mitragliatrice in cupola, corazza a piastre e a blocchi).
+- Prove: `prototypes/rustline-commander/evidence/i92-*.jpg`.
+
 ## Decisioni aperte
 
 - Animazioni dei soldati: libreria CC0 adattata al nostro scheletro (consigliata), generate da script, o fatte a mano.
