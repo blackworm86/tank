@@ -8,6 +8,7 @@
 // a model is read, or when there is none, the code-built stand-in is used (js/models.js, js/view.js).
 
 const ASSETS = { cat: {}, scene: {}, parts: {}, gen: 0, pending: 0 };
+const GUN_REF = 2.6; // the 75 mm's barrel in js/loadout.js: the gun every hull concept is drawn with (a model's gun is scaled by barrel / GUN_REF)
 const CONTRACT_RE = /^(HULL|TURRET|GUN|WHEEL\.[LR]\.\d\d|SPROCKET\.[LR]|IDLER\.[LR]|TRACK\.SHOE|ANT\.\d+|DEBRIS\.\w+|MODULE)$/;
 
 /** Reads every packed model (window.RL_ASSETS) with three's glTF loader; ASSETS.gen counts the ones ready. */
@@ -23,8 +24,20 @@ function assetsInit() {
     loader.parse(b.buffer, '', gl => { ASSETS.scene[id] = gl.scene; ASSETS.pending--; ASSETS.gen++; }, err => { ASSETS.pending--; console.warn('asset ' + id, err); });
   }
 }
-/** The catalog's model for a game role ('hull:apc', 'unit:apc', 'look:f_plates'), or null. */
-function assetFor(use) { for (const id in ASSETS.cat) { const u = ASSETS.cat[id].use; if (u && u.includes(use)) return id; } return null; }
+/**
+ * The catalog's model for a game role ('hull:apc', 'unit:apc', 'look:f_plates'), or null. hull: the hull's model id;
+ * a fitted module has one model per hull (id@hull, design/asset-pipeline.md, Modules): that hull's is preferred, and
+ * one made for another hull is never returned.
+ */
+function assetFor(use, hull) {
+  let any = null;
+  for (const id in ASSETS.cat) {
+    const c = ASSETS.cat[id]; if (!c.use || !c.use.includes(use)) continue;
+    if (c.hull) { if (hull && c.hull === hull) return id; continue; }
+    if (!any) any = id;
+  }
+  return any;
+}
 function assetReady(id) { return !!(id && ASSETS.scene[id]); }
 function aName(o) { return (o.userData && o.userData.name) || o.name || ''; }
 
@@ -90,19 +103,22 @@ function makeAssetVehicle(id, L, o = {}) {
     return grp;
   };
   mesh('HULL', hull);
+  const tr = P.rel.TURRET, tur = new THREE.Group(); tur.position.copy(tr.pos).multiplyScalar(S); tur.quaternion.copy(tr.quat); tur.scale.setScalar(S); g.add(tur); mesh('TURRET', tur);
   const rig = { id, R, wheels: [], spr: [], ants: [], debris: [], track: [], phase: [0, 0], N: [0, 0] };
   for (const n in P.rel) {
     const side = n.includes('.L') ? 1 : -1;
     if (n.startsWith('WHEEL.')) { const w = place(n, hull); rig.wheels.push({ o: w, side, rest: w.position.clone(), off: 0, r: R.wheelR }); }
     else if (n.startsWith('SPROCKET.')) rig.spr.push({ o: place(n, hull), side, r: R.sprocket[2] });
     else if (n.startsWith('IDLER.')) rig.spr.push({ o: place(n, hull), side, r: R.idler[2] });
-    else if (n.startsWith('ANT.')) rig.ants.push({ o: place(n, hull), tx: 0, tz: 0, vx: 0, vz: 0 });
+    else if (n.startsWith('ANT.')) rig.ants.push({ o: place(n, P.rel[n].parent === 'TURRET' ? tur : hull), tx: 0, tz: 0, vx: 0, vz: 0 }); // on the turret it turns with it
     else if (n.startsWith('DEBRIS.')) rig.debris.push({ o: place(n, hull) });
   }
-  const tr = P.rel.TURRET, tur = new THREE.Group(); tur.position.copy(tr.pos).multiplyScalar(S); tur.quaternion.copy(tr.quat); tur.scale.setScalar(S); g.add(tur); mesh('TURRET', tur);
   const gr = P.rel.GUN, gun = new THREE.Group(); gun.position.copy(gr.pos); tur.add(gun);
-  const gm = mesh('GUN', gun), gl = P.geo.GUN.geo.boundingBox.max.z; if (L && gl > 0.3) gm.scale.z = L / gl; // the weapon's length (the gun upgrades)
-  const muzzleZ = L && gl > 0.3 ? L : gl; // the barrel's tip in the gun's frame: shots and the line of fire start there
+  // the barrel: L metres long (a weapon on a vehicle drawn in code), or o.gunK times the drawn one (the command
+  // vehicle: the concept's gun is the 75 mm, a longer weapon or the barrel upgrades stretch it)
+  const gm = mesh('GUN', gun), gl = P.geo.GUN.geo.boundingBox.max.z, k = o.gunK ? o.gunK : L && gl > 0.3 ? L / gl : 1;
+  gm.scale.z = k;
+  const muzzleZ = gl * k; // the barrel's tip in the gun's frame: shots and the line of fire start there
   const sockets = {};
   for (const s of P.sockets) {
     const par = s.owner === 'TURRET' ? tur : s.owner === 'GUN' ? gun : hull, k = new THREE.Object3D();
@@ -115,6 +131,55 @@ function makeAssetVehicle(id, L, o = {}) {
   g.userData = { turret: tur, gun, hull, gunZ: gun.position.z, muzzleZ, rig, sockets, asset: id };
   selRing(g, 3.4);
   return g;
+}
+
+/**
+ * The gun's lift profile (design/asset-pipeline.md, the turret's free zone): for each of 72 bearings of the turret
+ * on the hull, the lowest elevation (radians, over the hull) at which the barrel clears everything fixed to the hull
+ * (the hull, its load, the modules mounted on it, drawn in code or from a model); positive where the gun must lift
+ * over something, as real tanks lift the gun over the engine deck. Wheels, track and aerials (whips that bend) are
+ * left out. Measured once on the model as it stands, with the barrel it has. u: the model's userData.
+ */
+function gunLift(u) {
+  const N = 72, lift = new Float32Array(N).fill(-Math.PI / 2), hull = u.hull, tur = u.turret, gun = u.gun;
+  if (!hull || !tur || !gun) return lift;
+  const z0 = gun.position.z, rx = gun.rotation.x, ry = tur.rotation.y; gun.position.z = u.gunZ ?? z0; gun.rotation.x = 0; tur.rotation.y = 0;
+  hull.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(hull.matrixWorld).invert(), toHull = p => p.applyMatrix4(inv);
+  const T = toHull(tur.getWorldPosition(new THREE.Vector3())), Gp = toHull(gun.getWorldPosition(new THREE.Vector3()));
+  const tip = toHull(gun.localToWorld(new THREE.Vector3(0, 0, u.muzzleZ || 1)));
+  const pivD = Math.hypot(Gp.x - T.x, Gp.z - T.z), pivY = Gp.y, R = Math.hypot(tip.x - T.x, tip.z - T.z);
+  const unit = 1 / new THREE.Vector3().setFromMatrixScale(hull.matrixWorld).x * new THREE.Vector3().setFromMatrixScale(gun.matrixWorld).x; // a gun-frame metre in hull units
+  const rb = 0.1 * unit, m = 0.04 * unit;
+  gun.position.z = z0; gun.rotation.x = rx; tur.rotation.y = ry;
+  const skip = new Set(); tur.traverse(o => skip.add(o)); if (u.rig) for (const a of u.rig.ants) a.o.traverse(o => skip.add(o));
+  const M = new THREE.Matrix4(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), q = new THREE.Vector3();
+  const test = p => {
+    const dx = p.x - T.x, dz = p.z - T.z, d = Math.hypot(dx, dz); if (d < pivD * 0.9 || d > R + rb + m) return;
+    const bv = Math.atan2(dx, dz), w = Math.asin(Math.min(1, (rb + m) / Math.max(d, 1e-3)));
+    for (let k = Math.floor((bv - w) / (2 * Math.PI) * N); k <= Math.ceil((bv + w) / (2 * Math.PI) * N); k++) {
+      const bk = k * 2 * Math.PI / N, t = d * Math.cos(bv - bk) - pivD; if (t <= 0.05) continue;
+      const i = ((k % N) + N) % N, need = Math.atan2(p.y + rb + m - pivY, t); if (need > lift[i]) lift[i] = need;
+    }
+  };
+  hull.traverse(o => {
+    if (!o.isMesh || o.isInstancedMesh || o.userData.xray || o.userData.noXray || skip.has(o)) return;
+    const P = o.geometry.attributes.position, I = o.geometry.index; if (!P) return;
+    M.multiplyMatrices(inv, o.matrixWorld);
+    const n = I ? I.count : P.count, at = j => I ? I.getX(j) : j;
+    for (let j = 0; j + 2 < n; j += 3) { // each triangle: its corners, the middle of its edges, its centre
+      a.fromBufferAttribute(P, at(j)).applyMatrix4(M); b.fromBufferAttribute(P, at(j + 1)).applyMatrix4(M); c.fromBufferAttribute(P, at(j + 2)).applyMatrix4(M);
+      test(a); test(b); test(c); test(q.copy(a).add(b).multiplyScalar(0.5)); test(q.copy(b).add(c).multiplyScalar(0.5)); test(q.copy(a).add(c).multiplyScalar(0.5)); test(q.copy(a).add(b).add(c).multiplyScalar(1 / 3));
+    }
+  });
+  return lift;
+}
+/** The lowest elevation the gun may take at turret bearing r (radians, on the hull): the lift profile and the depression limit. */
+function gunLow(u, r) {
+  const low = -tune.gun_depress * Math.PI / 180;
+  if (!u.lift) return low;
+  const N = u.lift.length, i = ((Math.round(r / (2 * Math.PI) * N) % N) + N) % N;
+  return Math.max(low, u.lift[i]);
 }
 
 /** A module's model on the first free socket that takes it (its type in `fits`, big enough). False when none does. */

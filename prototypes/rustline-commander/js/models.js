@@ -298,18 +298,20 @@ function modelsMan(h, kind = 'rifle') {
   const m = makeSoldier(kind), s = m.children[0]; s.scale.setScalar(1); m.updateMatrixWorld(true);
   const b = new THREE.Box3().setFromObject(s); s.scale.setScalar(h / Math.max(0.1, b.max.y - b.min.y)); return m;
 }
-/** The gallery's APC: from its Blender model when read (js/assets.js), else the code-built stand-in; ?asset=0 forces the stand-in. */
+/** The gallery's hull (?hull=apc|light, the APC by default): from its Blender model when read (js/assets.js, the concept's gun), else the code-built stand-in (gun L long); ?asset=0 forces the stand-in. */
+function modelsHullId() { return params.get('hull') || 'apc'; }
 function modelsAPC(L, seed) {
-  const id = assetFor('hull:apc');
-  if (assetReady(id) && params.get('asset') !== '0') { const m = makeAssetVehicle(id, L); m.userData.src = 'dal .glb (Blender)'; return m; }
+  const id = assetFor('hull:' + modelsHullId());
+  if (assetReady(id) && params.get('asset') !== '0') { const m = makeAssetVehicle(id, null, { gunK: 1 }); m.userData.src = 'dal .glb (Blender)'; return m; }
+  if (modelsHullId() === 'light') { const m = makeLightTankModel(L); m.userData.src = 'abbozzo in codice'; return m; }
   const m = makeAPCModel(L, { command: true, seed }); m.userData.src = 'abbozzo in codice'; return m;
 }
 function modelsSheetScene() {
   const s = new THREE.Scene(); modelsLights(s, 0xdcdcd6);
   const keep = CONFIG.model_veh_scale.value; CONFIG.model_veh_scale.value = 1; // the sheet is in real metres
   const apc = modelsAPC(1.6, 1); CONFIG.model_veh_scale.value = keep;
-  const D = HULL_DIM.apc, u = apc.userData; u.ring.visible = false;
-  if (!u.asset) MODULES.r_radio.build({ hull: u.hull, tur: u.turret, gun: u.gun, root: apc }, D, 1, 1.6, { p: u.hull, x: D.roofHull[0], y: D.roofHull[1], z: D.roofHull[2] }); // the concept's tall mast: the radio at level 1
+  const u = apc.userData, D = (u.asset && ASSETS.cat[u.asset].dim) || HULL_DIM.apc; if (u.ring) u.ring.visible = false;
+  if (!u.asset && modelsHullId() === 'apc') MODULES.r_radio.build({ hull: u.hull, tur: u.turret, gun: u.gun, root: apc }, D, 1, 1.6, { p: u.hull, x: D.roofHull[0], y: D.roofHull[1], z: D.roofHull[2] }); // the concept's tall mast: the radio at level 1
   s.add(apc);
   const man = modelsMan(1.8); man.position.set(2.4, 0, -3.4); man.rotation.y = -0.5; man.traverse(o => o.layers.set(1)); s.add(man);
   const ppm = 78, oc = (w, h, pos, look, up) => { const c = new THREE.OrthographicCamera(-w / 2 / ppm, w / 2 / ppm, h / 2 / ppm, -h / 2 / ppm, 0.1, 100); c.position.set(...pos); if (up) c.up.set(...up); c.lookAt(...look); c.updateProjectionMatrix(); return c; };
@@ -321,16 +323,18 @@ function modelsSheetScene() {
   ];
   const p = new THREE.PerspectiveCamera(30, 590 / 300, 0.5, 200); p.position.set(9.0, 6.6, 7.4); p.lookAt(0.6, 1.1, -0.6); p.layers.enable(1); // front left, like the concept's
   views.push({ rect: [660, 400, 590, 300], cam: p, name: 'Tre quarti, con un uomo di 1,8 m' });
-  return { scene: s, views, tris: modelTris(apc), title: 'APC di comando dal concept v01, in metri reali, ' + apc.userData.src };
+  const name = u.asset ? ASSETS.cat[u.asset].name : 'APC di comando';
+  return { scene: s, views, tris: modelTris(apc), title: name + ' dal concept, in metri reali, ' + apc.userData.src };
 }
 function modelsGameScene() {
   const s = new THREE.Scene(); modelsLights(s, 0xb9a27c);
   const gnd = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshLambertMaterial({ color: 0x9a8a62 })); gnd.rotation.x = -Math.PI / 2; s.add(gnd);
-  const D = HULL_DIM.apc, row = [];
+  const row = [];
   [[], ['f_plates', 'd_diesel', 'd_wide', 't_ring', 'g_brake', 'c_heavy', 'r_radio', 'b_handles'], ['f_comp', 's_comp', 'd_v12', 'd_race', 't_ring', 't_servo', 't_stab', 'g_long', 'g_brake', 'c_twin', 'r_long', 'b_bay']].forEach((ids, i) => {
-    const m = modelsAPC(1.44, 1 + i), u = m.userData, G = { hull: u.hull, tur: u.turret, gun: u.gun, root: m };
-    for (const id of ids) if (!assetMount(u.sockets, assetFor('look:' + id)) && MODULES[id]) MODULES[id].build(G, D, 1, 1.44, { p: u.hull, x: D.roofHull[0], y: D.roofHull[1], z: D.roofHull[2] });
-    u.ring.visible = false; m.position.set((i - 1) * 9, 0, 0); m.rotation.y = 0.75; s.add(m); row.push(m);
+    const m = modelsAPC(1.44, 1 + i), u = m.userData, G = { hull: u.hull, tur: u.turret, gun: u.gun, root: m }, D = (u.asset && ASSETS.cat[u.asset].dim) || HULL_DIM[modelsHullId()];
+    const RF = D.roofHull ? { p: u.hull, x: D.roofHull[0], y: D.roofHull[1], z: D.roofHull[2] } : { p: u.turret, x: D.roofTur[0], y: D.roofTur[1], z: D.roofTur[2] };
+    for (const id of ids) if (!assetMount(u.sockets, assetFor('look:' + id, u.asset)) && MODULES[id]) MODULES[id].build(G, D, 1, 1.44, RF);
+    if (u.ring) u.ring.visible = false; m.position.set((i - 1) * 9, 0, 0); m.rotation.y = 0.75; s.add(m); row.push(m);
   });
   for (const [x, z] of [[-14.5, 2.5], [-13, 3.6]]) { const m = makeSoldier('rifle'); m.position.set(x, 0, z); m.rotation.y = 0.75; s.add(m); }
   const c = new THREE.PerspectiveCamera(tune.cam_fov, W / (H - 60), 1, 500), pitch = tune.cam_pitch * Math.PI / 180, dist = 24;

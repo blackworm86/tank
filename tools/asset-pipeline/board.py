@@ -68,7 +68,12 @@ def main():
     for sp in sorted(glob.glob(os.path.join(GAME, 'assets', 'specs', '*.json'))):
         s = json.load(open(sp, encoding='utf-8'))
         if 'id' not in s: continue
-        sid = s['id']; glb = os.path.join(GAME, 'assets', 'models', sid + '.glb'); rp = os.path.join(OUT, sid + '.report.json')
+        sid = s['id']; vid = sid; glb = os.path.join(GAME, 'assets', 'models', sid + '.glb')
+        if s.get('fitted'):  # a fitted module: one model per hull; the board shows the first, and lists the hulls
+            vs = sorted(glob.glob(os.path.join(GAME, 'assets', 'models', sid + '@*.glb')))
+            if vs: glb = vs[0]; vid = os.path.basename(vs[0])[:-4]
+            s['notes'] = s.get('notes', '') + ' Variants: ' + (', '.join(os.path.basename(v)[:-4] for v in vs) or 'none yet') + '.'
+        rp = os.path.join(OUT, vid + '.report.json')
         report = json.load(open(rp, encoding='utf-8')) if os.path.exists(rp) else {}
         fails = [f for f in chk.get('fails', []) if f.startswith(sid + ':')]
         concept = s.get('concept'); has_c = bool(concept) and os.path.exists(os.path.join(ROOT, concept))
@@ -76,7 +81,7 @@ def main():
         built = os.path.exists(glb); fresh = built and os.path.getmtime(glb) >= max(os.path.getmtime(sp), tools_t)
         ph = ['ok', 'ok' if has_c else 'todo', 'ok', 'ok' if report.get('by_kit') else 'todo',
               'ok' if fresh else ('warn' if built else 'todo'), 'fail' if fails else ('ok' if chk.get('passed') is not None and built else 'todo'),
-              'ok' if (f'"{sid}"' in packed and s.get('use')) else 'todo',
+              'ok' if ((f'"{sid}"' in packed or f'"{sid}@' in packed) and s.get('use')) else 'todo',
               'na' if module else ('ok' if s.get('running') else 'todo')]
         sockets = []
         if built:
@@ -88,11 +93,11 @@ def main():
             'status': s.get('status', 'abbozzo'), 'use': s.get('use', []), 'phases': ph, 'fails': fails,
             'tris': report.get('tris'), 'budget': s.get('budget'), 'byKit': report.get('by_kit', {}), 'warnings': report.get('warnings', []),
             'concept': rel(os.path.join(ROOT, concept)) if has_c else None,
-            'preview': rel(os.path.join(OUT, sid + '.png')) if os.path.exists(os.path.join(OUT, sid + '.png')) else None,
+            'preview': rel(os.path.join(OUT, vid + '.png')) if os.path.exists(os.path.join(OUT, vid + '.png')) else None,
             'evidence': [rel(os.path.join(ROOT, e)) for e in s.get('evidence', []) if os.path.exists(os.path.join(ROOT, e))],
             'fits': s.get('fits'), 'size': s.get('size'), 'running': s.get('running'), 'sockets': sockets, 'notes': s.get('notes', ''),
             'files': {'spec': os.path.relpath(sp, ROOT).replace('\\', '/'), 'glb': os.path.relpath(glb, ROOT).replace('\\', '/'),
-                      'blend': os.path.relpath(os.path.join(OUT, sid + '.blend'), ROOT).replace('\\', '/')},
+                      'blend': os.path.relpath(os.path.join(OUT, vid + '.blend'), ROOT).replace('\\', '/')},
             'cmd': f'bash tools/asset-pipeline/build_all.sh {sid}',
             'built': time.strftime('%Y-%m-%d %H:%M', time.localtime(os.path.getmtime(glb))) if built else None,
         })
