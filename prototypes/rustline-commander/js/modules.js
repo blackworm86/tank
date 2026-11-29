@@ -112,7 +112,11 @@ function dressTank(g, hull, all) { // all: every look, as in the workshop's show
   const L = tankBarrel(hull);
   const R = D.roofHull ? { p: u.hull, x: D.roofHull[0], y: D.roofHull[1], z: D.roofHull[2] } : { p: u.turret, x: D.roofTur[0], y: D.roofTur[1], z: D.roofTur[2] };
   const ids = [];
-  for (const S of STD_SYSTEMS) if (S.weapon || all || SHOW_UPGRADE_LOOKS) ids.push(...S.look[Math.min(lvl(S.id), S.look.length - 1)]);
+  for (const S of STD_SYSTEMS) {
+    if (!(S.weapon || all || SHOW_UPGRADE_LOOKS)) continue;
+    if (S.id === 'tracks' && assetTracks(g, lvl('tracks'))) continue; // js/assets.js: the running gear's own levels, built in Blender for this hull
+    ids.push(...S.look[Math.min(lvl(S.id), S.look.length - 1)]);
+  }
   if (all || SHOW_UPGRADE_LOOKS) for (const id of state.systems || []) if (SYSTEMS[id] && SYSTEMS[id].look) ids.push(SYSTEMS[id].look);
   for (const id of ids) {
     if (assetMount(u.sockets, assetFor('look:' + id, u.asset))) continue; // js/assets.js: the module's model (for this hull, when fitted) on a socket that takes it
