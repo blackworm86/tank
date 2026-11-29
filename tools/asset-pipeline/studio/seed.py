@@ -66,6 +66,18 @@ TEMPLATES = {
             "soft even lighting, no text, no numbers, no labels, no logos.\n\nThe weapon: {SUBJECT}. Real military "
             "hardware proportions, visible bolts, clamps and cables, worn and repaired by hand; an original design, not a "
             "copy of any real weapon.\n\n{STYLE}")},
+    'addon': {
+        'name': 'Sistema avanzato (un pezzo da montare)', 'v': 1,
+        'attach': "Nessun allegato: con un'immagine allegata Gemini la ricopia quasi uguale. Lo stile sta tutto nel testo; dove va montato lo dice il soggetto.",
+        'text': (
+            "Concept sheet for one add-on system bolted onto an armoured vehicle in an original post-apocalyptic "
+            "real-time tactics video game. Top half: the add-on alone in orthographic front, side and top views and one "
+            "three-quarter view, all at the same scale, a 1.8 m human figure for scale. Bottom half: two three-quarter "
+            "views of it fitted in its place on a plain olive drab tracked armoured vehicle, one closed or at rest and one "
+            "working (deployed, firing or open), so it reads where it sits, how big it is and what it does. Plain light grey "
+            "background, soft even lighting, no text, no numbers, no labels, no logos.\n\nThe add-on: {SUBJECT}. Real "
+            "military hardware proportions, made from salvaged parts in a field workshop; an original design, not a copy of "
+            "any real product.\n\n{STYLE}")},
     'soldier': {
         'name': 'Tavola di un personaggio', 'v': 1,
         'attach': "Nessun allegato: con un'immagine allegata Gemini la ricopia quasi uguale. Lo stile sta tutto nel testo.",
@@ -132,7 +144,7 @@ SYSTEMS = [
     ('turret', 'Torretta', "the turret's traverse drive, around the turret ring and in the bustle at the turret rear. Level 1: a bolted shrapnel guard collar around the turret ring; level 2: an armoured electric traverse motor housing on the bustle with a cable run; level 3: a hydraulic drive, a bigger housing with pipes, an accumulator cylinder and cooling fins"),
     ('stab', 'Stabilizzatore', "the main gun's stabiliser. Level 1: a gyroscope box with cables bolted on the side of the turret; level 2: two hydraulic actuators on the gun cradle linked to the mantlet; level 3: a stabilised gunner's sight head, a periscope box with armoured shutters, on the turret roof"),
     ('coax', 'Coassiale', "the coaxial machine gun beside the main gun in the mantlet. Level 1: a heavy barrel with a perforated cooling jacket; level 2: a water-cooled barrel with a thick jacket and a hose to a small water can; level 3: twin machine guns side by side fed by belts from an ammunition box"),
-    ('armor', 'Corazza', "add-on armour for the hull front, the hull sides and the turret cheeks, following the sloped faces. Level 1: welded steel plates on rails across the sloped front; level 2: the same plus spaced plates or slat skirts hung on the hull sides over the tracks; level 3: the same plus rows of composite or explosive reactive armour blocks on the front and on the turret cheeks"),
+    ('armor', 'Corazza', "add-on armour for the hull front, the hull sides and the turret cheeks, following the sloped faces. Level 1: welded steel plates on rails across the sloped front; level 2: the same plus spaced steel plates bolted on the hull sides above the tracks; level 3: the same plus thick bolted composite armour blocks on the front and on the turret cheeks (no slat cage, skirts or reactive bricks: those are separate add-ons)"),
     ('engine', 'Motore', "engine upgrades seen at the rear of the hull and on the rear fenders, never on the engine deck. Level 1: new exhaust pipes and a perforated heat shield on the rear plate; level 2: bigger air filters in boxes on the rear fenders and a larger rear grille; level 3: a turbo, two tall exhaust stacks at the rear corners and an intercooler box"),
     ('tracks', 'Cingoli e ruote', "the running gear of a tracked vehicle. Level 1: wider tracks with extension plates on every link and the fenders widened to match; level 2: grousers (ice cleats) on the track links and long rubber mud flaps; level 3: reinforced road wheels with thicker rims, a heavy-duty idler and track tensioner"),
     ('bay', 'Vano truppe (APC)', "the troop compartment of a boxy tracked armoured personnel carrier (only this vehicle has one). Level 1: firing ports with armoured covers along the hull sides; level 2: two rows of roof hatches over the troop compartment; level 3: a big rear ramp door folding down on a hydraulic arm"),
@@ -152,6 +164,66 @@ WEAPONS = [
     ('mlrs', 'Lanciamissili multiplo', "a multiple rocket launcher in place of a gun: a box launcher of twelve rocket tubes in a 3 by 4 grid on an elevating cradle, a blast shield behind it, armoured covers that swing up over the tube mouths. Level 1: a reload rack with spare rockets beside the pod; level 2: a second pod of twelve tubes; level 3: a longer pod of guided missiles with a targeting sensor box"),
     ('howitzer', 'Obice di artiglieria', "a short, fat-barrelled howitzer for high-angle indirect fire: a big bore with a large double-baffle muzzle brake, a long recoil cylinder above the barrel, a high-elevation cradle, a shell rack behind the mantlet. Level 1: a rammer arm to load faster; level 2: a longer barrel with a fume extractor; level 3: a ballistic computer box and a muzzle velocity radar on the cradle"),
 ]
+# The advanced systems (js/content/base/arsenal.js: the hull's slots, APC 4, light 3, MBT 2), one look each; the
+# last ones are new proposals (design/vehicle-modules-v2.md, E), not in the game yet.
+ADVANCED = [
+    ('cage', 'Gabbia antirazzo', "slat cage armour: a frame of flat steel bars standing 40 cm off the hull sides, the hull rear and the turret, on bolted brackets"),
+    ('skirts', 'Minigonne', "heavy side skirts: hinged panels of rubber-faced steel hanging over the whole length of the tracks, a few panels mismatched"),
+    ('era', 'Corazza reattiva a cariche', "explosive reactive armour: rows of flat steel bricks with bolted lids on the sloped front and the turret front, a few bricks already blown off"),
+    ('thermal', 'Visore termico', "a thermal imaging sight: an armoured box with a big round dark lens window and a sliding shutter, on the turret roof, cables into the turret"),
+    ('autorep', 'Kit autoriparante', "a self-repair kit: a folded robotic welding arm, two gas bottles and a toolbox clamped on the rear of the hull; working: the arm unfolded, welding a plate"),
+    ('rack', 'Rastrelliera extra', "an extra ammunition ready-rack: an armoured box with blow-off panels on the turret bustle, shell tubes visible through the open lid"),
+    ('blade', 'Lama apripista', "a dozer blade on two push arms at the front of the hull, hydraulic rams, scraped bare steel on the cutting edge"),
+    ('radar', 'Radar di scoperta', "a small rotating search radar: a slotted bar antenna on a short mast with a motor housing, on the turret rear"),
+    ('medbay', 'Infermeria da campo', "a field infirmary kit: a red-cross medical locker, two folded stretchers on a rack and a roll-out awning on the hull side; working: the awning out, a stretcher down"),
+    ('smoke', 'Lanciafumogeni', "smoke grenade dischargers: two banks of four angled cups on the turret sides; working: grenades in flight and white smoke"),
+    ('turbo', "Iniezione d'azoto", "nitrous oxide injection: two blue gas cylinders strapped on the rear plate with copper pipes into the engine; working: blue flame from the exhausts"),
+    ('repair', 'Saldatrice automatica', "an automatic welding rig: a gas cylinder pair, a generator box and an articulated arm folded on the hull side; working: sparks and a glowing seam"),
+    ('ping', 'Impulso radar', "a radar pulse emitter: a flat square panel antenna folded down on the turret rear; working: raised on its mast and tilted"),
+    ('salvo', 'Lanciarazzi a salve', "a four-tube anti-tank rocket pod on an arm on the side of the turret, armoured caps over the tubes; working: caps open, a rocket leaving"),
+    # new (2026-11-29)
+    ('rws', 'Mitragliatrice remota', "a remote weapon station: a small armoured mini-turret with a machine gun, a camera head and an ammunition box, on the turret roof"),
+    ('aps', 'Protezione attiva', "an active protection system: two flat radar panels and two small launcher boxes at the turret corners; working: a launcher firing a charge at an incoming rocket"),
+    ('mortar', 'Mortaio di bordo', "a breech-loaded mortar in a box mount on the rear of the hull roof, behind the turret's reach; working: the box open and the tube raised"),
+    ('drone', 'Drone da ricognizione', "a small quadcopter scout drone in an armoured launch box with a hinged lid on the hull; working: the lid open and the drone lifting off"),
+    ('relay', 'Ripetitore da campo', "a rack of three droppable radio relay beacons with folding legs and folded aerials on the hull rear; working: one beacon standing on the ground with its aerial up"),
+    ('frag', 'Granate antiuomo', "close-in anti-personnel grenade launchers: a ring of short tubes around the base of the turret; working: grenades bursting in a ring close around the vehicle"),
+    ('camo', 'Rete mimetica', "a rolled camouflage net with folding poles strapped along the hull side; working: the net spread over the whole vehicle on its poles"),
+    ('artillery', 'Richiesta di fuoco', "a long-range artillery radio set: a big radio box with a tall telescopic whip and a map case on the turret rear; working: the whip fully up"),
+    ('speaker', 'Altoparlanti', "big horn loudspeakers on a bracket on the turret, a siren between them; working: sound waves drawn as dust shaking off"),
+]
+# What each advanced system does in play (from js/content/base/arsenal.js, js/loadout.js and config.js), shown on its
+# Studio sheet. kind, recharge seconds (active ones), the rule, and for the proposals the values still to tune.
+ADV_RULES = {
+    'cage': ('passivo', 0, "Le barre fanno scoppiare la testata dei razzi prima che tocchi lo scafo: -45% dei danni da razzi, anche dalle esplosioni dei razzi dei predoni. Nessun effetto su proiettili e cannonate. Contro i predoni lanciarazzi."),
+    'skirts': ('passivo', 0, "-30% dei danni sui fianchi e sul retro; il fronte non cambia. Per chi viene aggirato o attraversa strade strette."),
+    'era': ('passivo', 0, "3 cariche per partita: ognuno dei primi 3 colpi pesanti (cannonate e razzi) non fa nessun danno e consuma una carica. Le cariche non tornano. (In officina il testo dice \"di ogni settore\", ma il gioco conta 3 cariche in tutto.)"),
+    'thermal': ('passivo', 0, "Il mezzo vede il 40% più lontano: scopre nemici e ripari prima di essere a tiro."),
+    'autorep': ('passivo', 0, "Dopo 6 s senza subire colpi lo scafo si ripara da solo, 1,5 punti al secondo. Premia chi si ritira dietro un riparo tra uno scontro e l'altro."),
+    'rack': ('passivo', 0, "+50% di colpi trasportati per l'arma principale: si sta più a lungo senza rifornirsi."),
+    'blade': ('passivo', 0, "-25% dei danni frontali; il mezzo supera gradini e macerie più alti di 0,5 m."),
+    'radar': ('passivo', 0, "Rivela la mappa fino a 95 m intorno al mezzo e ogni 5 s mostra un segnale dei nemici entro 85 m, anche dietro i ripari."),
+    'medbay': ('passivo', 0, "I soldati entro 8 m dal mezzo guariscono, 2 punti al secondo. La squadra deve restare vicina al mezzo."),
+    'smoke': ('attivo', 30, "Una cortina di fumo di 8 m di raggio intorno al mezzo: per 9 s i nemici non vedono attraverso. Per ritirarsi o attraversare un tratto scoperto."),
+    'turbo': ('attivo', 25, "+60% di velocità per 5 s. Per fuggire o chiudere la distanza."),
+    'repair': ('attivo', 60, "Ripara il 35% dello scafo in 4 s, anche sotto il fuoco."),
+    'ping': ('attivo', 40, "Per 6 s mostra tutti i nemici entro 140 m, anche quelli nascosti."),
+    'salvo': ('attivo', 20, "Spara 4 razzi anticarro uno dopo l'altro dove miri."),
+    'rws': ('passivo', 0, "Proposta. Una mitragliatrice in minitorretta tira da sola al fante nemico più vicino entro 30 m, in qualsiasi direzione, mentre il cannone mira altrove. Debole sui mezzi. Da tarare: danno, cadenza, raggio."),
+    'aps': ('passivo', 0, "Proposta. Abbatte a distanza un razzo in arrivo ogni 12 s; non ferma le cannonate. La carica ferisce i propri fanti entro 5 m. Da tarare: ricarica, raggio del danno ai propri."),
+    'mortar': ('attivo', 25, "Proposta. 3 granate a tiro curvo dove miri, fino a 120 m: scavalcano muri e colline. Non tira sotto i 25 m. Da tarare: danno, dispersione, portata."),
+    'drone': ('attivo', 45, "Proposta. Un drone vola al punto mirato e per 12 s scopre un cerchio di 40 m, anche fuori dal raggio radio. I nemici possono abbatterlo. Da tarare: durata, raggio, portata."),
+    'relay': ('attivo', 30, "Proposta. Posa a terra un ripetitore (massimo 3): le squadre entro 40 m da un ripetitore ricevono gli ordini come se fossero nel raggio radio. I nemici possono distruggerlo. Da tarare: raggio, numero, salute."),
+    'frag': ('attivo', 18, "Proposta. Una corona di esplosioni entro 8 m intorno al mezzo contro i fanti che lo assaltano (kamikaze, lanciarazzi vicini). Ferisce anche i propri soldati aggrappati o vicini. Da tarare: danno, raggio."),
+    'camo': ('attivo', 20, "Proposta. Si stende in 3 s da fermo: finché il mezzo non si muove e non spara, i nemici oltre 25 m non lo vedono. Muoversi o sparare la toglie. Da tarare: tempo di posa, distanza."),
+    'artillery': ('attivo', 90, "Proposta. Un colpo d'artiglieria sul punto mirato, dentro il raggio radio: dopo 6 s cadono 5 granate su 15 m e abbattono gli edifici. I nemici vedono arrivare il segnale e possono scappare. Da tarare: ritardo, granate, area."),
+    'speaker': ('attivo', 35, "Proposta. Per 6 s i predoni entro 35 m si fermano o scappano, i più deboli per primi; nessun effetto sui mezzi. Da tarare: durata, raggio, chi resiste."),
+}
+ADV_COMMON = {
+    'passivo': "Passivo: funziona da solo finché è montato. Costa 170 rottami.",
+    'attivo': "Attivo: lo usi col suo tasto mentre guidi (R T F G V B, nell'ordine degli slot), poi si ricarica. Costa 230 rottami.",
+}
+ADV_WHERE = "Si compra nelle officine (ognuna ne vende un paio) o si trova nelle casse rare; occupa uno slot avanzato: APC 4, carro leggero 3, MBT 2."
 SOLDIERS = [
     ('rifle', 'Fuciliere', "a rifleman in faded olive fatigues and a steel helmet, a chest rig, a small backpack, an assault rifle"),
     ('recruit', 'Recluta', "a young recruit in mismatched fatigues and a field cap, a short carbine, no armour"),
@@ -187,6 +259,10 @@ def main():
     for c in CARDS: docs['cards/' + c[1]] = card(*c)
     for i, n, s in MODS: docs['cards/look:' + i] = card('Moduli superati', 'look:' + i, n, M, s, ['look:' + i], 'mod_glacis_plates' if i == 'f_plates' else None, 400)  # the old looks: replaced by the Sistemi sheets
     for i, n, s in SYSTEMS: docs['cards/sys:' + i] = card('Sistemi', 'sys:' + i, n, P, s, ['sys:%s:%d' % (i, l) for l in (1, 2, 3)], None, 400)
+    for i, n, s in ADVANCED:
+        k, cd, how = ADV_RULES[i]; new = how.startswith('Proposta.')
+        docs['cards/adv:' + i] = dict(card('Sistemi avanzati', 'adv:' + i, n, 'addon', s, ['adv:' + i], None, 400), status='proposto' if new else 'in codice',
+                                      rules={'kind': k, 'cd': cd, 'text': how[len('Proposta. '):] if new else how, 'common': ADV_COMMON[k] + (' Ricarica %d s.' % cd if cd else ''), 'where': ADV_WHERE, 'inGame': not new})
     for i, n, s in WEAPONS: docs['cards/weapon:' + i] = card('Armi', 'weapon:' + i, n, W, s, ['weapon:' + i] + ['weapon:%s:%d' % (i, l) for l in (1, 2, 3)], None, 800)
     for i, n, s in SOLDIERS: docs['cards/soldier:' + i] = card('Soldati', 'soldier:' + i, n, S, s, ['soldier:' + i], None, 600)
     for path, d in docs.items():
