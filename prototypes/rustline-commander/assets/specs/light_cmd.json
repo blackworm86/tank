@@ -86,9 +86,10 @@
     "gun": {
       "kit": "Barrel", "at": [0, 0.29, 0.86],
       "p": { "Length": 2.65, "Radius": 0.06, "Sleeve": 0.11, "SleeveLength": 0.5, "Brake": 0.1, "BrakeLength": 0.3, "Sides": 8 },
-      "parts": [ { "kit": "Cylinder", "ax": "z", "at": [0.2, -0.04, 0.2], "p": { "Radius": 0.025, "Length": 0.45, "Sides": 6 }, "mat": "dark" } ],
+      "coax": { "at": [0.2, -0.04, 0.2], "len": 0.45, "face": 0.1 },
       "fx": [ { "name": "FX.muzzle", "at": [0, 0, 2.78] } ]
     },
+    "radio": { "at": [0, 0.2, -1.08], "wall": true, "side": 1 },
     "antennas": [ { "name": "ANT.1", "at": [-0.4, 0.42, -0.42], "len": 1.8, "r": 0.02 } ]
   },
   "sockets": [

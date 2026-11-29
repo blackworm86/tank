@@ -79,13 +79,14 @@
       "parts": [
         {"kit": "Cylinder", "ax": "z", "at": [0.0, 0.0, 1.551], "p": {"Radius": 0.143, "Length": 0.605, "Sides": 8}},
         {"kit": "Cylinder", "ax": "z", "at": [0.0, 0.0, 2.475], "p": {"Radius": 0.094, "Length": 0.055, "Sides": 8}, "mat": "dark"},
-        {"kit": "Cylinder", "ax": "z", "at": [0.0, 0.0, 3.135], "p": {"Radius": 0.094, "Length": 0.055, "Sides": 8}, "mat": "dark"},
-        {"kit": "Cylinder", "ax": "z", "at": [0.396, -0.044, 0.275], "p": {"Radius": 0.028, "Length": 0.55, "Sides": 6}, "mat": "dark"}
+        {"kit": "Cylinder", "ax": "z", "at": [0.0, 0.0, 3.135], "p": {"Radius": 0.094, "Length": 0.055, "Sides": 8}, "mat": "dark"}
       ],
+      "coax": {"at": [0.396, -0.044, 0.275], "len": 0.55, "r": 0.028, "face": 0.38},
       "fx": [
         {"name": "FX.muzzle", "at": [0.0, 0.0, 3.674]}
       ]
     },
+    "radio": {"at": [0.0, 0.938, -1.3], "wall": false, "side": -1, "k": 1.15},
     "antennas": [
       {"name": "ANT.1", "at": [1.155, 0.858, -1.65], "len": 2.31, "r": 0.024},
       {"name": "ANT.2", "at": [-1.155, 0.858, -1.65], "len": 2.31, "r": 0.024}

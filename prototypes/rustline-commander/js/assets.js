@@ -110,7 +110,7 @@ function makeAssetVehicle(id, L, o = {}) {
     if (n.startsWith('WHEEL.')) { const w = place(n, hull); rig.wheels.push({ o: w, side, rest: w.position.clone(), off: 0, r: R.wheelR }); }
     else if (n.startsWith('SPROCKET.')) rig.spr.push({ o: place(n, hull), side, r: R.sprocket[2], kind: 'SPROCKET' });
     else if (n.startsWith('IDLER.')) rig.spr.push({ o: place(n, hull), side, r: R.idler[2], kind: 'IDLER' });
-    else if (n.startsWith('UPG.')) { const u = place(n, hull); u.visible = false; rig.upg[n] = u; } // an upgrade level's parts: hidden until bought (assetTracks)
+    else if (n.startsWith('UPG.')) { const par = P.rel[n].parent; if (par === 'GUN') continue; const u = place(n, par === 'TURRET' ? tur : hull); u.visible = /\.0$/.test(n); rig.upg[n] = u; } // an upgrade level's parts: hidden until bought (assetTracks, assetLevels); a level 0 is the base part
     else if (n.startsWith('ANT.')) rig.ants.push({ o: place(n, P.rel[n].parent === 'TURRET' ? tur : hull), tx: 0, tz: 0, vx: 0, vz: 0 }); // on the turret it turns with it
     else if (n.startsWith('DEBRIS.')) rig.debris.push({ o: place(n, hull) });
   }
@@ -120,6 +120,7 @@ function makeAssetVehicle(id, L, o = {}) {
   const gm = mesh('GUN', gun), gl = P.geo.GUN.geo.boundingBox.max.z, k = o.gunK ? o.gunK : L && gl > 0.3 ? L / gl : 1;
   gm.scale.z = k;
   const muzzleZ = gl * k; // the barrel's tip in the gun's frame: shots and the line of fire start there
+  for (const n in P.rel) if (n.startsWith('UPG.') && P.rel[n].parent === 'GUN') { const u = place(n, gun); u.visible = /\.0$/.test(n); rig.upg[n] = u; } // the coaxial's levels elevate with the gun; not stretched with the barrel
   const sockets = {};
   for (const s of P.sockets) {
     const par = s.owner === 'TURRET' ? tur : s.owner === 'GUN' ? gun : hull, k = new THREE.Object3D();
@@ -194,6 +195,18 @@ function assetMount(sockets, id) {
     return true;
   }
   return false;
+}
+
+/**
+ * A standard system's levels built in Blender on an asset vehicle g (design/vehicle-modules-v2.md, B): the parts
+ * UPG.<sys>.n, shown up to level lv (the Radio: each level adds to the one before) or, with one, only level lv (the
+ * Coassiale: each level replaces the gun, level 0 being the base one). Returns false when the model has no levels.
+ */
+function assetLevels(g, sys, lv, one) {
+  const U = g.userData.rig && g.userData.rig.upg, pre = 'UPG.' + sys + '.';
+  if (!U || !Object.keys(U).some(n => n.startsWith(pre))) return false;
+  for (const n in U) if (n.startsWith(pre)) { const k = +n.slice(pre.length); U[n].visible = one ? k === lv : k >= 1 && k <= lv; }
+  return true;
 }
 
 /**

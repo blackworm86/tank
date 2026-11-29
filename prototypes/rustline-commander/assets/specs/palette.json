@@ -2,7 +2,7 @@
   "about": "The vehicles' palette (rule V6: our side faded olive with grey and rust, never sand or camouflage). Each key is a material VC.<key> in the build; the game turns material colours into vertex colours and weathers them.",
   "colours": {
     "paint": "#5f6b3b", "paint2": "#525d33", "wheel": "#5a643b", "rubber": "#2b2927", "track": "#37332f",
-    "steel": "#6a6b65", "plate": "#7b7c73", "bare": "#b4b6ac", "rust": "#8a4524", "canvas": "#9d906a", "canvas2": "#807758",
+    "steel": "#6a6b65", "plate": "#7b7c73", "bare": "#b4b6ac", "brass": "#b08a3e", "rust": "#8a4524", "canvas": "#9d906a", "canvas2": "#807758",
     "duffel": "#56643b", "wood": "#6e6a44", "rope": "#7a5e3d", "yel": "#d0a32e", "black": "#1f1d1b",
     "lens": "#e6dfb0", "red": "#9c2a20", "dark": "#272523"
   }
