@@ -52,6 +52,12 @@ window.CONFIG = {
   struct_ap_hole: { value: 0.6, min: 0.1, max: 2, step: 0.05 },   // the rim of a piercing round's hole, times its blast radius (a 105 makes a wider hole than a 25)
   struct_bullet: { value: 6, min: 0, max: 40, step: 0.5 },        // a bullet's damage on a wall cell, times its softness (heavy machine gun: 3 times)
   struct_weak: { value: 0.8, min: 0, max: 1, step: 0.05 },        // share of its load and moment a cell about to give way no longer bears
+  model_veh_scale: { value: 0.8, min: 0.5, max: 1.2, step: 0.05 }, // V1 (models plan): vehicles are built in real metres and drawn at this scale (soldiers stay 1.45)
+  veh_rust: { value: 0.75, min: 0, max: 1, step: 0.05 },        // V6: rust patches and runs on the vehicles' paint
+  veh_chip: { value: 0.6, min: 0, max: 1, step: 0.05 },         // V6: paint chipped to the bare steel
+  veh_grime: { value: 0.55, min: 0, max: 1, step: 0.05 },       // V6: mud on the running gear and the lower hull, dust on top
+  veh_dull: { value: 0.3, min: 0, max: 1, step: 0.05 },         // V6: how faded the vehicles' paint is
+  veh_turret_toss: { value: 0.75, min: 0, max: 1, step: 0.05 }, // design/asset-pipeline.md: how often a vehicle blowing up throws its turret
   struct_wear: { value: 0.7, min: 0, max: 1, step: 0.05 },     // A4 (iteration 82): how worn everything built looks: stains, dust on top, wood gone grey
   struct_rust: { value: 0.75, min: 0, max: 1, step: 0.05 },     // A7: how much of the metal is rust, and its orange runs
   struct_streak: { value: 0.35, min: 0, max: 0.8, step: 0.05 },  // A4: dark streaks running down the walls

@@ -312,6 +312,27 @@ Approvate il 2026-11-28 (iterations 82-87): tutto ciò che l'uomo ha costruito s
 - A9 Il gioco prima: porta e interni liberi per le guarnigioni (M10), strade sgombre (M4), percorsi dei mezzi (M7); la statica coerente con quello che si vede; il distruggibile resta distruggibile; un budget di celle e triangoli per tipo.
 - A10 Varietà: ogni tipo ha regole con intervalli, non un modello fisso, due case non sono mai uguali; stile per bioma: deserto adobe e tetti piani, foresta legno e falde, ghiaccio blocchi di cemento, cenere industria.
 
+## Model rules
+Approvate il 2026-11-28 (iterations 88-95, piano in design/models-plan.md): veicoli e soldati sono costruiti da un kit parametrico, ogni tipo descritto da dati con intervalli; concept con Gemini in references/concepts/. Scala leggibile: soldati ingranditi (1,45), mezzi con proporzioni reali ma ingombri del gioco.
+- V1 Scala leggibile; il modello rispetta le misure di collisione del gioco, la scala di disegno è in config.
+- V2 Un sistema di marcia per mezzo con le parti visibili: cingolato (5-6 ruote portanti, motrice, tenditore, rulli, maglie da 50 cm), ruotato (4x4, 6x6), semicingolato.
+- V3 Scafo: piastre inclinate, spigoli smussati, saldature, portelli, ganci, fari con griglia, cassette, taniche, carichi legati.
+- V4 Torretta e armi: fusa o saldata, mantelletto, canna con estrattore e freno di bocca, cupola, periscopi, antenna, cesto; mitragliatrici su supporto con scudo.
+- V5 Leggibilità dall'alto: una sagoma per ruolo; un dettaglio esiste solo se si vede alla distanza di gioco; strisce e segni di fazione.
+- V6 Mondo morto (A4, A7): vernice sbiadita, ruggine, lamiere spaiate saldate, pezzi mancanti, roba legata sopra; i predoni con corazze improvvisate, lame, spuntoni, pittura a mano.
+- V7 Moduli su agganci con nome (spalto, fianchi, retro, tetto torretta, mantelletto, bocca, cupola, antenna, cingoli): ogni livello dei 9 sistemi si vede.
+- V8 Danno in tre stadi: integro, danneggiato (pezzi persi, fumo), distrutto (bruciato, torretta spostata o saltata, come i relitti delle mappe).
+- V9 Varietà: intervalli per tipo dal seme dell'entità, due mezzi mai uguali.
+- V10 Budget: MBT al massimo 3000 triangoli, mezzi leggeri 1500; una mesh fusa più le parti mobili; un livello di dettaglio più semplice da lontano.
+- S1 Proporzioni di 7,5 teste, 1,75-1,85 m con variazione, disegnati a scala 1,45.
+- S2 Scheletro (bacino, busto, testa, spalla, gomito, anca, ginocchio), le mani sull'arma; pose: in piedi, cammina, corre, accucciato, prono, arrampicata, mira, lancio, ferito, morte.
+- S3 Silhouette di ruolo leggibile dall'alto: copricapo, zaino, arma e un segno proprio (antenna, croce, ghillie, tubo anticarro, cassetta).
+- S4 Fazioni: noi in vecchie uniformi oliva spaiate e rattoppate; i predoni in pelle e rottami, maschere, rosso e giallo, niente di uguale.
+- S5 Equipaggiamento a moduli: testa, torso, schiena, armi.
+- S6 Usura: tessuti sbiaditi, fango alle gambe, metallo opaco.
+- S7 Varietà: corporatura, colori e accessori dal seme del soldato.
+- S8 Budget: al massimo 600 triangoli per soldato, una mesh per arto.
+
 ## Redesign (iterations 60-67)
 La specifica del 2026-11-28, nelle tue parole; vale sopra le regole più vecchie che la contraddicono.
 
