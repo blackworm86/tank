@@ -178,18 +178,21 @@ on('campaignStart', () => { if (TEST_FOG !== null) { CONFIG.fog.value = TEST_FOG
 /** Starts the test map: the hull picked on the title screen, no Horde, no mission, a few squads to order about, no fog. */
 function startTestMap() {
   reset();
-  TEST_FOG = CONFIG.fog.value; CONFIG.fog.value = 0; // the whole map in sight (F2 switches the fog back on)
+  TEST_FOG = CONFIG.fog.value; CONFIG.fog.value = 1; // the map to explore, as in a campaign (F2 switches the fog off)
   world.spec = Object.assign({}, TEST_SPEC); state.node = null; state.test = true; state.t = 0;
   newRun(null);
   state.mission = null; state.npcs = []; state.quests = []; // no mission, no Horde, no one met on the way
   const tk = state.tank, back = (k, d) => ({ x: tk.x - Math.sin(tk.heading + k) * d, z: tk.z - Math.cos(tk.heading + k) * d });
-  for (const [slots, k] of [[['rifle', 'rifle', 'rifle', 'mg'], 0.6], [['sniper', 'at'], -0.6], [['ltank'], 0.2], [['recruit', 'recruit', 'recruit'], -0.2], [['td'], 0]]) {
+  // [slots, bearing, level]: the recruits and the riflemen start ready to be promoted, to try the Job choice (js/systems/jobs.js)
+  for (const [slots, k, r] of [[['rifle', 'rifle', 'rifle', 'mg'], 0.6, Math.round(tune.spec_level)], [['sniper', 'at'], -0.6, 0], [['ltank'], 0.2, 0], [['recruit', 'recruit', 'recruit'], -0.2, 1], [['td'], 0, 0]]) {
     const p = back(k, slots[0] === 'jeep' ? 14 : 9); const sq = addSquad(slots, p.x, p.z); if (sq) sq.order = { t: 'hold' }; // the usual posture: they fire at the targets in reach (Q in the order menu holds their fire)
+    if (sq && r) promote(sq, r);
   }
   state.scrap = 999;
   placeTargets();
   say('Test', 'Mappa di test: nessun nemico vero. Rampe, strada, gola nella montagna, altopiano con una rampa, scarpata, fiume con un guado, villaggi e rocce.', '#9fe3a0');
   if (world.testYard) say('Test', 'Galleria degli asset a destra della partenza (88 x 60 m): case, fienile, chiesa, bunker, distributore; palazzi in mattoni, a L, a U, a corte, a telaio, una torre di 12 piani e uno scheletro; cisterne, silos, capannone, container, traliccio, cavalli di frisia, muri, staccionate, sacchi di sabbia, balle, auto, casse e barili. Tutto intero, per provare danni e crolli.', '#9fe3a0');
+  say('Test', 'Promozioni: le reclute sono già Esperte e i fucilieri Veterani. Sulla scheda della squadra, la freccia dorata sopra un soldato apre la scelta del nuovo incarico. La mappa è da esplorare (F2 toglie la nebbia).', '#ffd36a');
   say('Test', 'K: officina di prova (sandbox): scafo, sistemi, livelli su e giù, armi, colpi e soldati, tutto gratis.', '#9fe3a0');
   say('Test', 'Y: cambia arma (25mm, lanciagranate, 75mm, 105mm, lanciarazzi HEAT, lanciafiamme); Tab: tipo di colpo (HE, AP, FRAG, INC incendiario). Sopra i bersagli: i numeri del danno (grigio: fermato dalla corazza, giallo: fianco o retro).', '#ffd36a');
   say('Test', 'Davanti a te ' + TEST_TARGETS.length + ' bersagli da 15 a 70 m (alcuni dietro sacchi): non si muovono e non sparano, abbattuti ricompaiono dopo ' + TEST_RESPAWN + ' s. Colpi infiniti. Le squadre sparano ai bersagli a tiro: Q nel menu ordini (Non sparare) le ferma. Nuovi: la jeep con mitragliatrice e, col click destro su un bersaglio, il Fuoco di soppressione (S).', '#ffd36a');
