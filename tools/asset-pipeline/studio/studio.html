@@ -70,6 +70,8 @@ input[type=search], textarea { width: 100%; background: var(--panel); border: 1p
 .body { padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0 }
 .body > * { min-width: 0 }
 .lbl { font: 700 13px var(--f-head); text-transform: uppercase; letter-spacing: .07em; color: var(--dim); margin: 0 0 6px }
+.st.proposto { color: var(--warn); border-color: var(--warn); border-style: dashed }
+.rules { margin-top: 8px; font-size: 13.5px } .rules p { margin: 4px 0 } .rules .k { font-weight: 600 }
 .note { border-left: 3px solid var(--olive); background: var(--panel2); padding: 8px 10px; border-radius: 0 6px 6px 0; font-size: 13.5px }
 .prompt { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; min-width: 0 }
 .prompt pre { margin: 0; padding: 12px; white-space: pre-wrap; word-break: break-word; font: 12.5px/1.55 var(--f-mono); max-height: 46vh; overflow: auto }
@@ -150,7 +152,7 @@ details summary { cursor: pointer; font-weight: 600 }
 <script>
 'use strict';
 const PHASES = [['Catalogo', 'scheda e ruolo nel gioco'], ['Concept', 'tavola Gemini scelta'], ['Specifica', 'misure e agganci in metri'], ['Kit a nodi', 'gruppi Geometry Nodes'], ['Build', '.glb e anteprima'], ['Controllo', 'contratto, budget, matrice'], ['In gioco', 'montato per ruolo'], ['Animazione', 'cingoli, scheletro, esplosione']];
-const GROUPS = ['Mezzi del giocatore', 'Sistemi', 'Armi', 'Alleati', 'Predoni', 'Soldati', 'Moduli superati'];
+const GROUPS = ['Mezzi del giocatore', 'Sistemi', 'Sistemi avanzati', 'Armi', 'Alleati', 'Predoni', 'Soldati', 'Moduli superati'];
 /** The groups in order, then any group a card names that the list above does not know (so no card is ever hidden). */
 function groupsAll() { const g = [...GROUPS]; for (const c of S.cards.values()) if (c.group && !g.includes(c.group)) g.push(c.group); return g; }
 const WORD = { ok: 'fatto', warn: 'da rifare', fail: 'fallito', todo: 'da fare', na: 'non serve' };
@@ -211,7 +213,7 @@ function renderList() {
       const k = c.counts || {};
       L.append(h('button', { class: 'item' + (c.id === S.sel ? ' sel' : ''), onclick: () => select(c.id) },
         h('span', { class: 'nm', text: c.name }),
-        h('span', { class: 'badges' }, k.open ? h('span', { class: 'bd hot', title: 'Problemi aperti', text: k.open + ' !' }) : null, k.concepts ? h('span', { class: 'bd', title: 'Concept caricati', text: k.concepts + ' img' }) : null, h('span', { class: 'st ' + c.status, text: c.status })),
+        h('span', { class: 'badges' }, k.open ? h('span', { class: 'bd hot', title: 'Problemi aperti', text: k.open + ' !' }) : null, k.concepts ? h('span', { class: 'bd', title: 'Concept caricati', text: k.concepts + ' img' }) : null, c.rules ? h('span', { class: 'bd', title: 'Tipo di sistema avanzato', text: c.rules.kind }) : null, h('span', { class: 'st ' + c.status, text: c.status })),
         h('span', { class: 'rl', text: (c.roles || []).join(' · ') }),
         h('span', { class: 'dots' }, (c.phases || []).map((p, i) => h('i', { class: 'dot ' + p, title: i + ' ' + PHASES[i][0] + ': ' + WORD[p] })))));
     }
@@ -249,6 +251,9 @@ function renderSheet() {
     h('div', { class: 'row' }, h('span', { class: 'st ' + c.status, text: c.status }), h('span', { class: 'mono', text: (c.roles || []).join(' · ') }), h('span', { class: 'mono', title: 'Versione del prompt: stile · tavola · soggetto', text: 'prompt ' + promptVer(c) }),
       c.budget ? h('span', { class: 'mono dim', text: (c.tris ? c.tris + ' / ' : 'budget ') + c.budget + ' triangoli' }) : null),
     h('div', { class: 'dots', style: 'gap:4px 10px' }, (c.phases || []).map((p, i) => h('span', { class: 'row', style: 'gap:3px', title: WORD[p] }, h('i', { class: 'dot ' + p }), h('span', { class: 'mono dim', style: 'font-size:11px', text: PHASES[i][0] }))))));
+  if (c.rules) { const R = c.rules; SH.lastChild.append(h('div', { class: 'note rules' },
+    h('p', {}, h('span', { class: 'k', text: 'Cosa fa nel gioco' + (R.inGame ? '' : ' (proposta, non ancora nel gioco)') + ': ' }), R.text),
+    h('p', { class: 'dim', text: R.common }), h('p', { class: 'dim', text: R.where }))); }
   const tabs = [['prompt', 'Prompt', null], ['concept', 'Concept', S.sub.concepts.length || null], ['model', 'Modello', S.sub.models.length || null], ['review', 'Revisione', open || null]];
   SH.append(h('div', { class: 'tabs', role: 'tablist' }, tabs.map(([k, n, b]) => h('button', { class: 'tab' + (S.tab === k ? ' on' : ''), role: 'tab', 'aria-selected': S.tab === k ? 'true' : 'false', onclick: () => { S.tab = k; store.set('studio.tab', k); renderSheet(); } }, n, b ? h('span', { class: 'bd' + (k === 'review' ? ' hot' : ''), text: b }) : null))));
   const body = h('div', { class: 'body' }); SH.append(body);

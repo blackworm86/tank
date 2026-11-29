@@ -60,6 +60,47 @@ lanciafiamme) diventano modelli propri, con la loro culla e il loro mantelletto,
 Nello Studio ci sono anche railgun, laser, lanciamissili multiplo e obice di artiglieria (richiesti il
 2026-11-29): per ora solo concept, nel gioco non esistono ancora.
 
+## E. Sistemi avanzati (reintegrati il 2026-11-29)
+
+Nel gioco non sono mai spariti: i 14 di `js/content/base/arsenal.js` si montano negli slot avanzati (APC 4,
+leggero 3, MBT 2). Erano spariti solo dal piano e dallo Studio, e i loro aspetti in gioco sono spenti con gli
+altri (`SHOW_UPGRADE_LOOKS`). Richiesta: "Voglio che li reintegri, e aggiungine altri".
+
+- Ogni sistema avanzato è **un pezzo solo** (nessun livello), con un aggancio suo che non si sovrappone a quelli
+  dei sistemi base; nello Studio ha una scheda nel gruppo "Sistemi avanzati", tavola "Sistema avanzato".
+- La Corazza base resta fatta di lamiere e blocchi imbullonati: gabbia, gonne e corazza reattiva sono avanzati.
+
+| Sistema | Tipo | Aspetto | Dove |
+|---|---|---|---|
+| Gabbia antirazzo | passivo | griglia di barre staccata dallo scafo | fianchi, retro, torretta |
+| Minigonne | passivo | pannelli incernierati sopra i cingoli | fianchi |
+| Corazza reattiva | passivo | mattoni con coperchio imbullonato | glacis e fronte della torretta |
+| Visore termico | passivo | scatola con lente scura e otturatore | tetto della torretta |
+| Kit autoriparante | passivo | braccio saldatore ripiegato, bombole | retro dello scafo |
+| Rastrelliera extra | passivo | cassa con pannelli di sfogo | cesto della torretta |
+| Lama apripista | passivo | lama su due bracci e pistoni | fronte |
+| Radar di scoperta | passivo | barra fessurata su albero corto | retro della torretta |
+| Infermeria da campo | passivo | armadietto, barelle, tenda | fianco dello scafo |
+| Lanciafumogeni | attivo | due batterie di tubi inclinati | fianchi della torretta |
+| Iniezione d'azoto | attivo | due bombole blu e tubi di rame | piastra posteriore |
+| Saldatrice automatica | attivo | generatore, bombole, braccio | fianco dello scafo |
+| Impulso radar | attivo | pannello piatto che si alza | retro della torretta |
+| Lanciarazzi a salve | attivo | contenitore a quattro tubi su braccio | fianco della torretta |
+
+Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e test):
+
+| Sistema | Tipo | Cosa fa | Aspetto |
+|---|---|---|---|
+| Mitragliatrice remota | passivo | seconda arma automatica che tira da sola ai fanti vicini | minitorretta con camera sul tetto |
+| Protezione attiva | passivo | abbatte un razzo in arrivo ogni tanto | pannelli radar e lanciatori agli angoli della torretta |
+| Mortaio di bordo | attivo | tiro curvo oltre le coperture | mortaio in cassa sul retro |
+| Drone da ricognizione | attivo | scopre un'area lontana per qualche secondo | cassa di lancio con coperchio |
+| Ripetitore da campo | attivo | posa un ripetitore che allarga il raggio radio | rastrelliera di tre beacon |
+| Granate antiuomo | attivo | esplosione a corona contro i fanti vicini | anello di tubi alla base della torretta |
+| Rete mimetica | attivo | da fermo il mezzo non si vede da lontano | rete arrotolata con pali sul fianco |
+| Richiesta di fuoco | attivo | un colpo d'artiglieria su un punto dopo un ritardo | radio grande con stilo telescopico |
+| Altoparlanti | attivo | i predoni vicini si fermano o scappano | trombe e sirena sulla torretta |
+
 ## C. Come si costruiscono
 
 - Concept: nello Studio asset (hosted) ogni sistema ha una scheda con una tavola del pezzo nei livelli 1-3, ogni
@@ -77,5 +118,5 @@ Nello Studio ci sono anche railgun, laser, lanciamissili multiplo e obice di art
 1. Dati e gioco: tabella dei sistemi per scafo, Maniglie al posto del Vano sui carri, pesi per scafo, testi
    dell'officina, test; il brief aggiornato.
 2. Agganci dei tre scafi.
-3. Un sistema per iterazione, con confronto col concept e screenshot: Radio, Corazza, Coassiale e Arma (con le armi
+3. Un sistema per iterazione (poi i sistemi avanzati, uno per iterazione, e i nuovi nel gioco), con confronto col concept e screenshot: Radio, Corazza, Coassiale e Arma (con le armi
    principali), Motore, Cingoli, Torretta e Stabilizzatore, Vano e Maniglie.
