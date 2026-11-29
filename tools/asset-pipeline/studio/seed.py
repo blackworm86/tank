@@ -42,18 +42,21 @@ TEMPLATES = {
             "old and worn like the rest of the vehicle, fitted by hand in a field workshop. Change nothing else; add no text "
             "and no labels.\n\n{STYLE}")},
     'part': {
-        'name': 'Pezzo in tre livelli (sistema base)', 'v': 1,
-        'attach': "Nessun allegato: con un'immagine allegata Gemini la ricopia quasi uguale. Lo stile sta tutto nel testo; dove va montato il pezzo lo dice il soggetto.",
+        'name': 'Pezzo in tre livelli (sistema base)', 'v': 2,
+        'attach': "Allega l'immagine dei tre scafi (scheda Riferimenti > Tre scafi, qui sotto): Gemini monta il pezzo sui nostri mezzi veri. Se ridisegna gli scafi o fa il pezzo troppo piccolo, rigenera senza allegato.",
+        'attachCard': 'ref:hulls',
         'text': (
-            "Concept sheet for one upgradeable vehicle part in an original post-apocalyptic real-time tactics video game, "
-            "shown at three upgrade levels side by side in three columns, left to right level 1, level 2, level 3, each "
-            "level clearly bigger, heavier or more elaborate than the one before. In every column: the part alone in "
-            "orthographic front, side and top views and one three-quarter view, all at the same scale; under the three "
-            "columns, one row with a three-quarter view of each level fitted in its place on a plain olive drab tracked "
-            "armoured vehicle, so it reads where it sits and how big it is. A 1.8 m human figure for scale on the left, "
-            "plain light grey background, soft even lighting, no text, no numbers, no labels, no logos.\n\nThe part: "
-            "{SUBJECT}. Real military hardware proportions, made from salvaged parts in a field workshop; an original "
-            "design, not a copy of any real product.\n\n{STYLE}")},
+            "Concept sheet for one upgradeable vehicle part in an original post-apocalyptic real-time tactics video game. "
+            "The attached image shows the game's three tracked vehicles at the same scale, left to right: a modular armoured personnel carrier, a light tank and a main battle tank. They are fixed reference models: draw them as they are, do not redesign them. "
+            "Top half: the part alone at three upgrade levels in three columns, left to right level 1, level 2, level 3, "
+            "each level clearly bigger, heavier or more elaborate than the one before; in every column orthographic front, "
+            "side and top views and one three-quarter view, all at the same scale. Bottom half: the level 3 part fitted in "
+            "its place on each of the attached vehicles that can take it (the part says which), each vehicle drawn from the "
+            "same three-quarter view as in the attached image and unchanged except for the part, so it reads where it sits "
+            "on each hull and how it adapts to each. A 1.8 m human figure for scale on the left, plain light grey "
+            "background, soft even lighting, no text, no numbers, no labels, no logos.\n\nThe part: {SUBJECT}. Real "
+            "military hardware proportions, made from salvaged parts in a field workshop; an original design, not a copy "
+            "of any real product.\n\n{STYLE}")},
     'weapon': {
         'name': 'Arma principale (con i 3 livelli)', 'v': 1,
         'attach': "Nessun allegato: con un'immagine allegata Gemini la ricopia quasi uguale. Lo stile sta tutto nel testo.",
@@ -67,17 +70,19 @@ TEMPLATES = {
             "hardware proportions, visible bolts, clamps and cables, worn and repaired by hand; an original design, not a "
             "copy of any real weapon.\n\n{STYLE}")},
     'addon': {
-        'name': 'Sistema avanzato (un pezzo da montare)', 'v': 1,
-        'attach': "Nessun allegato: con un'immagine allegata Gemini la ricopia quasi uguale. Lo stile sta tutto nel testo; dove va montato lo dice il soggetto.",
+        'name': 'Sistema avanzato (un pezzo da montare)', 'v': 2,
+        'attach': "Allega l'immagine dei tre scafi (scheda Riferimenti > Tre scafi, qui sotto): Gemini monta il pezzo sui nostri mezzi veri. Se ridisegna gli scafi o fa il pezzo troppo piccolo, rigenera senza allegato.",
+        'attachCard': 'ref:hulls',
         'text': (
             "Concept sheet for one add-on system bolted onto an armoured vehicle in an original post-apocalyptic "
-            "real-time tactics video game. Top half: the add-on alone in orthographic front, side and top views and one "
-            "three-quarter view, all at the same scale, a 1.8 m human figure for scale. Bottom half: two three-quarter "
-            "views of it fitted in its place on a plain olive drab tracked armoured vehicle, one closed or at rest and one "
-            "working (deployed, firing or open), so it reads where it sits, how big it is and what it does. Plain light grey "
-            "background, soft even lighting, no text, no numbers, no labels, no logos.\n\nThe add-on: {SUBJECT}. Real "
-            "military hardware proportions, made from salvaged parts in a field workshop; an original design, not a copy of "
-            "any real product.\n\n{STYLE}")},
+            "real-time tactics video game. The attached image shows the game's three tracked vehicles at the same scale, left to right: a modular armoured personnel carrier, a light tank and a main battle tank. They are fixed reference models: draw them as they are, do not redesign them. "
+            "Top half: the add-on alone in orthographic front, side and top views and one three-quarter view, all at the "
+            "same scale, and one more view of it working (deployed, firing or open). Bottom half: the add-on fitted in its "
+            "place on each of the three attached vehicles, each drawn from the same three-quarter view as in the attached "
+            "image and unchanged except for the add-on, so it reads where it sits on each hull and how big it is. A 1.8 m "
+            "human figure for scale, plain light grey background, soft even lighting, no text, no numbers, no labels, no "
+            "logos.\n\nThe add-on: {SUBJECT}. Real military hardware proportions, made from salvaged parts in a field "
+            "workshop; an original design, not a copy of any real product.\n\n{STYLE}")},
     'soldier': {
         'name': 'Tavola di un personaggio', 'v': 1,
         'attach': "Nessun allegato: con un'immagine allegata Gemini la ricopia quasi uguale. Lo stile sta tutto nel testo.",
@@ -147,8 +152,8 @@ SYSTEMS = [
     ('armor', 'Corazza', "add-on armour for the hull front, the hull sides and the turret cheeks, following the sloped faces. Level 1: welded steel plates on rails across the sloped front; level 2: the same plus spaced steel plates bolted on the hull sides above the tracks; level 3: the same plus thick bolted composite armour blocks on the front and on the turret cheeks (no slat cage, skirts or reactive bricks: those are separate add-ons)"),
     ('engine', 'Motore', "engine upgrades seen at the rear of the hull and on the rear fenders, never on the engine deck. Level 1: new exhaust pipes and a perforated heat shield on the rear plate; level 2: bigger air filters in boxes on the rear fenders and a larger rear grille; level 3: a turbo, two tall exhaust stacks at the rear corners and an intercooler box"),
     ('tracks', 'Cingoli e ruote', "the running gear of a tracked vehicle. Level 1: wider tracks with extension plates on every link and the fenders widened to match; level 2: grousers (ice cleats) on the track links and long rubber mud flaps; level 3: reinforced road wheels with thicker rims, a heavy-duty idler and track tensioner"),
-    ('bay', 'Vano truppe (APC)', "the troop compartment of a boxy tracked armoured personnel carrier (only this vehicle has one). Level 1: firing ports with armoured covers along the hull sides; level 2: two rows of roof hatches over the troop compartment; level 3: a big rear ramp door folding down on a hydraulic arm"),
-    ('handles', 'Maniglie (carri)', "tank riders' fittings on a tank hull (tanks have no troop compartment, the infantry rides outside). Level 1: steel grab rails welded along the hull sides and the turret sides; level 2: folding seats with footrests on the fenders; level 3: small armoured rider platforms with side shields on the rear fenders, with soldiers seated on them"),
+    ('bay', 'Vano truppe (APC)', "the troop compartment of the armoured personnel carrier (the left vehicle; only it has one, draw it on that vehicle only). Level 1: firing ports with armoured covers along the hull sides; level 2: two rows of roof hatches over the troop compartment; level 3: a big rear ramp door folding down on a hydraulic arm"),
+    ('handles', 'Maniglie (carri)', "tank riders' fittings on the two tanks (the middle and right vehicles; they have no troop compartment, the infantry rides outside; not on the personnel carrier). Level 1: steel grab rails welded along the hull sides and the turret sides; level 2: folding seats with footrests on the fenders; level 3: small armoured rider platforms with side shields on the rear fenders, with soldiers seated on them"),
 ]
 # The main weapons (js/content/base/arsenal.js), each with the three levels of the Arma principale system.
 WEAPONS = [
@@ -263,6 +268,9 @@ def main():
         k, cd, how = ADV_RULES[i]; new = how.startswith('Proposta.')
         docs['cards/adv:' + i] = dict(card('Sistemi avanzati', 'adv:' + i, n, 'addon', s, ['adv:' + i], None, 400), status='proposto' if new else 'in codice',
                                       rules={'kind': k, 'cd': cd, 'text': how[len('Proposta. '):] if new else how, 'common': ADV_COMMON[k] + (' Ricarica %d s.' % cd if cd else ''), 'where': ADV_WHERE, 'inGame': not new})
+    docs['cards/ref:hulls'] = dict(card('Riferimenti', 'ref:hulls', 'Tre scafi', None, '', [], None, None), status='scelto', phases=['ok'] + ['na'] * 7,
+                                   chosen='5867f02b242d4262db63b2d61930c63c',  # references/concepts/stile/tre-scafi-riferimento.png
+                                   ref="I tre mezzi del giocatore come sono nel gioco, alla stessa scala: da sinistra APC, carro leggero, carro principale. Si allega alle tavole dei Sistemi e dei Sistemi avanzati, così Gemini monta il pezzo sui nostri mezzi veri. Va rifatta quando cambia un modello.")
     for i, n, s in WEAPONS: docs['cards/weapon:' + i] = card('Armi', 'weapon:' + i, n, W, s, ['weapon:' + i] + ['weapon:%s:%d' % (i, l) for l in (1, 2, 3)], None, 800)
     for i, n, s in SOLDIERS: docs['cards/soldier:' + i] = card('Soldati', 'soldier:' + i, n, S, s, ['soldier:' + i], None, 600)
     for path, d in docs.items():

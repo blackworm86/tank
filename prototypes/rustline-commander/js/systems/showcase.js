@@ -54,7 +54,7 @@ function showModel(T) {
     let M = SHOW.cache.get(key);
     if (!M) {
       const g = makeCommandModel(true); // js/view.js
-      const u = g.userData; if (u.ring) u.ring.visible = false;
+      const u = g.userData; if (u.ring) g.remove(u.ring); // the selection ring (hidden) would count in the vehicle's size
       g.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(g), c = box.getCenter(new THREE.Vector3());
       g.position.set(-c.x, -box.min.y, -c.z); g.updateMatrixWorld(true); // centred on the stand, on its top
