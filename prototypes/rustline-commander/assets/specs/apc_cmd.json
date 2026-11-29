@@ -3,6 +3,8 @@
   "family": "hull.tracked",
   "status": "abbozzo",
   "use": ["hull:apc", "unit:apc"],
+  "concept": "references/concepts/apc-comando/apc-comando-v01.webp",
+  "evidence": ["prototypes/rustline-commander/evidence/i89-apc-glb-sheet.jpg", "prototypes/rustline-commander/evidence/i90-tracks-on-ground.jpg", "prototypes/rustline-commander/evidence/i90-gun-elevation.jpg", "prototypes/rustline-commander/evidence/i89-turret-toss.jpg"],
   "name": "APC di comando",
   "concept": "references/concepts/apc-comando/apc-comando-v01.webp",
   "notes": "Read off the v01 sheet (five matching views); from v03 the muzzle brake and the shackles, from v04 the ladder on the rear door, and a hazard stripe on the glacis so it reads from above (V5). Game frame: metres, x to the vehicle's left, y up, z forward; rotations XYZ in degrees.",

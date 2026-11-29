@@ -3,6 +3,7 @@
   "family": "module",
   "status": "abbozzo",
   "use": ["look:f_plates"],
+  "evidence": ["prototypes/rustline-commander/evidence/i89-glacis-socket.jpg"],
   "name": "Lamiere frontali (armatura livello 1)",
   "system": "armor", "look": "f_plates",
   "notes": "Mounted on a socket: local +z out of the surface, x across, y up the slope. Six welded plates on two rails, one gone rusty.",

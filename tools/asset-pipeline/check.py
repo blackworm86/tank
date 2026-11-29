@@ -4,8 +4,9 @@
 # For every spec in <game>/assets/specs: the model is built and newer than its spec and the kit; its nodes keep the
 # contract (names, the hierarchy, one wheel a side per road wheel, sockets of known types with a size); triangles
 # within the budget; the hull inside its collision circle; every file in assets/models and assets/specs listed in
-# assets/provenance.yaml; then the compatibility matrix, hulls by modules. Exit 1 when anything fails.
-import os, sys, json, glob, struct, re
+# assets/provenance.yaml; the concept and evidence files a spec names exist; then the compatibility matrix, hulls by
+# modules. Exit 1 when anything fails. The result also goes to out/check.json, for the board (board.py).
+import os, sys, json, glob, struct, re, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GAME = os.path.abspath(os.path.join(HERE, '..', '..', 'prototypes', 'rustline-commander'))
@@ -36,11 +37,14 @@ def main():
     fails, notes = [], []
     prov = open(os.path.join(GAME, 'assets', 'provenance.yaml'), encoding='utf-8').read()
     newest_tool = max(os.path.getmtime(os.path.join(HERE, f)) for f in ('kit.py', 'build.py'))
-    hulls, modules = {}, {}
+    hulls, modules, matrix = {}, {}, {}
     for sp in sorted(glob.glob(os.path.join(GAME, 'assets', 'specs', '*.json'))):
         s = json.load(open(sp, encoding='utf-8')); rel = os.path.relpath(sp, GAME).replace('\\', '/')
         if f'path: {rel}' not in prov: fails.append(f'{rel}: not in assets/provenance.yaml')
         if 'id' not in s: continue
+        for k in ['concept'] + list(s.get('evidence', [])):
+            f = s.get('concept') if k == 'concept' else k
+            if f and not os.path.exists(os.path.join(GAME, '..', '..', f)): fails.append(f'{s["id"]}: {f} does not exist')
         sid = s['id']; g = os.path.join(GAME, 'assets', 'models', sid + '.glb')
         if not os.path.exists(g): fails.append(f'{sid}: not built (tools/asset-pipeline/build_all.sh)'); continue
         if os.path.getmtime(g) < max(os.path.getmtime(sp), newest_tool): fails.append(f'{sid}: the model is older than its spec or the kit: rebuild')
@@ -84,11 +88,15 @@ def main():
             for m, ms in modules.items():
                 fit = [sz for t in ms['fits'] for sz in socks.get(t, [])]
                 ok = any(all(ms['size'][k] <= sz[k] + 1e-6 for k in range(3)) for sz in fit)
-                row.append(f'{m}: {"yes" if ok else ("too big" if fit else "no socket")}')
+                v = "yes" if ok else ("too big" if fit else "no socket"); matrix.setdefault(h, {})[m] = v
+                row.append(f'{m}: {v}')
             print(f'  {h}: ' + '; '.join(row))
     for n in notes: print('note:', n)
     for f in fails: print('FAIL:', f)
     print('check:', 'failed' if fails else 'passed', f'({len(fails)} problems)')
+    os.makedirs(os.path.join(HERE, 'out'), exist_ok=True)  # for the board (board.py)
+    json.dump({'time': time.strftime('%Y-%m-%d %H:%M'), 'passed': not fails, 'fails': fails, 'notes': notes, 'matrix': matrix},
+              open(os.path.join(HERE, 'out', 'check.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     sys.exit(1 if fails else 0)
 
 

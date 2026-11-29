@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # PROTOTYPE - NOT FOR PRODUCTION
-# Rustline Commander asset pipeline (design/asset-pipeline.md): builds every spec, packs, checks.
+# Rustline Commander asset pipeline (design/asset-pipeline.md): builds every spec, packs, checks, draws the board.
 #   bash tools/asset-pipeline/build_all.sh            all specs
 #   bash tools/asset-pipeline/build_all.sh apc_cmd    one (then pack and check everything)
 # Blender: $BLENDER, or the newest one installed under Program Files.
@@ -16,4 +16,6 @@ if [ $# -gt 0 ]; then for id in "$@"; do LIST+=("$SPECS/$id.json"); done
 else for f in "$SPECS"/*.json; do [ "$(basename "$f")" = palette.json ] || LIST+=("$f"); done; fi
 "$B" -b --factory-startup -P "$HERE/build.py" -- "${LIST[@]}" 2>&1 | grep -E '^BUILD|Error|Traceback|File "' || true
 python "$HERE/pack.py"
-python "$HERE/check.py"
+rc=0; python "$HERE/check.py" || rc=$?
+python "$HERE/board.py"   # the board: tools/asset-pipeline/out/board.html
+exit $rc

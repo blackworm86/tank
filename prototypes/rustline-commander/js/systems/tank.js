@@ -125,8 +125,9 @@ function updateTank(dt) {
   // the turret sits on the hull: it turns with it, then traverses on its own toward the mouse
   tk.turretYaw += angDiff(tk.prevHd ?? tk.heading, tk.heading); tk.prevHd = tk.heading;
   const prevT = tk.turretYaw;
+  const P = tankPivot(tk); // the turret turns about its own ring, off the hull's centre on some hulls
   if (state.mode === 'tank' && state.mouse3 && !state.menu) {
-    const want = Math.atan2(state.mouse3.x - tk.x, state.mouse3.z - tk.z);
+    const want = Math.atan2(state.mouse3.x - P.x, state.mouse3.z - P.z);
     tk.turretYaw = turnToward(tk.turretYaw, want, S.turret * Math.PI / 180 * dt);
     tk.aligned = Math.abs(angDiff(tk.turretYaw, want)) < tune.aligned_deg * Math.PI / 180;
   } else { tk.aligned = false; tk.turretYaw = turnToward(tk.turretYaw, tk.heading, S.turret * Math.PI / 180 * dt); } // command mode: gun back to the front
@@ -141,15 +142,18 @@ function updateTank(dt) {
   tk.recoil = Math.max(0, tk.recoil - dt * 2.5);
   // where the gun points now, at the mouse's distance
   if (state.mouse3) {
-    const m = state.mouse3, d = Math.max(5, Math.min(150, Math.hypot(m.x - tk.x, m.z - tk.z)));
-    const ax = tk.x + Math.sin(tk.turretYaw) * d, az = tk.z + Math.cos(tk.turretYaw) * d;
+    const m = state.mouse3, d = Math.max(5, Math.min(150, Math.hypot(m.x - P.x, m.z - P.z)));
+    const ax = P.x + Math.sin(tk.turretYaw) * d, az = P.z + Math.cos(tk.turretYaw) * d;
     const ay = tk.aligned ? m.y : Math.max(waterLevelAt(ax, az), Math.min(hAt(ax, az), 60));
     state.aimP = { x: ax, y: ay, z: az, dist: d };
     state.fireLine = lineOfFire(tk, S, state.aimP);
     // the coax (right click): the same bearing, as far as its range reaches, a straight line (fireTankMG)
-    const sec = secWeapon(), d2 = Math.min(d, sec.range), bx = tk.x + Math.sin(tk.turretYaw) * d2, bz = tk.z + Math.cos(tk.turretYaw) * d2;
+    const sec = secWeapon(), d2 = Math.min(d, sec.range), bx = P.x + Math.sin(tk.turretYaw) * d2, bz = P.z + Math.cos(tk.turretYaw) * d2;
     state.aimS = { x: bx, y: d2 < d ? Math.max(waterLevelAt(bx, bz), hAt(bx, bz)) : ay, z: bz, dist: d2, short: d > sec.range };
     state.fireLine2 = lineOfFire(tk, S, state.aimS, true);
+    // the gun's elevation: the angle the round leaves the muzzle at, reached at the gun's own speed
+    const q = state.fireLine.pts, el = Math.atan2(q[1].y - q[0].y, Math.hypot(q[1].x - q[0].x, q[1].z - q[0].z));
+    tk.gunElev = turnToward(tk.gunElev || 0, el, tune.gun_elev_speed * Math.PI / 180 * dt);
   }
   if (state.mode === 'tank' && MS.l && !state.menu && !state.menuBlock && tk.reload <= 0 && state.aimP) { if (S.wkind === 'bullet') fireTankMG(tk, S); else if (S.wkind === 'flame') fireFlame(tk, S); else if (useRound()) fireCannon(tk, S); else tk.reload = 0.4; }
   if (S.wkind === 'flame' && state.t - (tk.flameT ?? -9) > tune.flamer_wait) state.fuel = Math.min(tune.flamer_fuel, (state.fuel ?? tune.flamer_fuel) + tune.flamer_regen * dt); // the flamethrower's fuel comes back
@@ -159,14 +163,29 @@ function updateTank(dt) {
     state.tut = 1; say('Radio', 'Il mouse punta il cannone, ma la torretta gira lenta. Da fermo il cerchio si stringe. Click sinistro: cannone (colpi contati). Click destro: arma secondaria.', '#9fe3a0');
   }
 }
+const _tv = new THREE.Vector3();
+/** The turret ring's centre on the ground plane: from the drawn model when there is one, else the hull's centre. */
+function tankPivot(tk) {
+  const u = tk.model && tk.model.userData;
+  if (u && u.turret && !u.tossed) { u.turret.getWorldPosition(_tv); return { x: _tv.x, z: _tv.z }; }
+  return { x: tk.x, z: tk.z };
+}
+/**
+ * The gun's muzzle in the world: the tip of the drawn barrel (it turns, rises and recoils with the model), or, with no
+ * model yet, `off` metres ahead of the hull's centre at a fixed height.
+ */
+function tankMuzzle(tk, off) {
+  const u = tk.model && tk.model.userData;
+  if (u && u.gun && u.muzzleZ && !u.tossed) { u.gun.localToWorld(_tv.set(0, 0, u.muzzleZ)); return { x: _tv.x, y: _tv.y, z: _tv.z }; }
+  return { x: tk.x + Math.sin(tk.turretYaw) * off, y: tk.vy + 1.95, z: tk.z + Math.cos(tk.turretYaw) * off };
+}
 /**
  * The path the round would take now (the gun's bearing, the mouse's distance): 33 points from the
  * muzzle along the shell's arc (straight for the machine gun), and the index of the first point
  * inside something solid (-1: a clear line). The HUD draws it red from there on.
  */
 function lineOfFire(tk, S, a, asBullet) {
-  const bullet = asBullet || S.wkind === 'bullet' || S.wkind === 'flame', off = bullet ? 2.2 : 1.2 + S.barrel;
-  const mx = tk.x + Math.sin(tk.turretYaw) * off, mz = tk.z + Math.cos(tk.turretYaw) * off, my = tk.vy + 1.95;
+  const bullet = asBullet || S.wkind === 'bullet' || S.wkind === 'flame', { x: mx, y: my, z: mz } = tankMuzzle(tk, bullet ? 2.2 : 1.2 + S.barrel);
   const g = bullet ? 0 : S.shotG || tune.shell_gravity, D = Math.max(0.5, Math.hypot(a.x - mx, a.z - mz)), T = D / (S.shotSpeed || tune.shell_speed);
   const ty = (bullet ? a.y + 0.6 : a.y), vy = (ty - my + 0.5 * g * T * T) / T;
   const pts = []; let block = -1;
@@ -196,7 +215,7 @@ function fireCannon(tk, S) {
   const al = Math.cos(ang) * rr * R * k, ac = Math.sin(ang) * rr * R / k, sy = Math.sin(tk.turretYaw), cy = Math.cos(tk.turretYaw);
   const tx = a.x + sy * al + cy * ac, tz = a.z + cy * al - sy * ac;
   const ty = tk.aligned && rr < 1.2 ? a.y : Math.max(waterLevelAt(tx, tz), hAt(tx, tz));
-  const mx = tk.x + Math.sin(tk.turretYaw) * (1.2 + S.barrel), mz = tk.z + Math.cos(tk.turretYaw) * (1.2 + S.barrel), my = tk.vy + 1.95;
+  const { x: mx, y: my, z: mz } = tankMuzzle(tk, 1.2 + S.barrel);
   const dt = S.dtype || SHELLS[state.shell].dtype || state.shell; // a rocket launcher fires its own kind; a gun the round loaded (incendiary: fire)
   const own = S.dtype ? null : state.shell; // the round's reach on men, its crater and its strength on walls (iteration 74)
   launch({ kind: 'shell', team: 0, owner: tk, dmg: S.dmg, blast: S.blast * (own ? shellK(own, 'unit') : 1), groundR: own ? S.blast * shellK(own, 'ground') : undefined, bldK: own ? shellK(own, 'bld') : undefined, shell: state.shell, dtype: dt, pen: dt === 'ap' || dt === 'heat' ? S.pen : undefined }, mx, my, mz, tx, ty, tz, S.shotSpeed || tune.shell_speed, S.shotG || tune.shell_gravity);
@@ -213,9 +232,9 @@ function fireTankMG(tk, S, sec) {
   const W = sec || { dmg: S.dmg, range: S.range, heavy: false };
   const a = state.aimP, d = Math.min(a.dist, W.range), R = tk.spread * d + 0.25;
   const ang = rng() * Math.PI * 2, rr = Math.sqrt(rng()) * R;
-  const ex = tk.x + Math.sin(tk.turretYaw) * d + Math.cos(ang) * rr, ez = tk.z + Math.cos(tk.turretYaw) * d + Math.sin(ang) * rr;
+  const P = tankPivot(tk), ex = P.x + Math.sin(tk.turretYaw) * d + Math.cos(ang) * rr, ez = P.z + Math.cos(tk.turretYaw) * d + Math.sin(ang) * rr;
   const ey = d < a.dist ? tk.vy + 1.6 : (tk.aligned ? a.y : hAt(ex, ez)) + 0.6;
-  const mx = tk.x + Math.sin(tk.turretYaw) * 2.2, mz = tk.z + Math.cos(tk.turretYaw) * 2.2, my = tk.vy + 1.95;
+  const { x: mx, y: my, z: mz } = tankMuzzle(tk, 2.2);
   const vx = ex - mx, vy = ey - my, vz = ez - mz, L2 = vx * vx + vy * vy + vz * vz || 1;
   let best = null, bt = 2;
   for (const e of state.ents) {

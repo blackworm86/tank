@@ -650,6 +650,10 @@ function syncModel(e) {
   if (!e.model) {
     e.model = modelFor(e); addXray(e.model, e.team ? 0xff4030 : 0x58ff5a); R3.units.add(e.model);
     const ud = e.model.userData; if (ud.turret && ud.hull && ud.turret.parent !== ud.hull) ud.hull.attach(ud.turret); // the turret sits on the hull: it pitches and rolls with it
+    if (ud.gun && ud.muzzleZ == null) { // the barrel's tip in the gun's frame, measured once (the asset models know it)
+      e.model.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(ud.gun), p = ud.gun.getWorldPosition(new THREE.Vector3()), sc = ud.gun.getWorldScale(new THREE.Vector3());
+      ud.muzzleZ = bb.isEmpty() ? 0 : Math.max(0.3, (bb.max.z - p.z) / (sc.z || 1));
+    }
   }
   const m = e.model, u = m.userData;
   m.position.set(e.x, e.vy + (e.kind === 'tank' ? 0 : surfaceY(e.x, e.z) - hAt(e.x, e.z)), e.z);
@@ -657,6 +661,11 @@ function syncModel(e) {
   if (u.hull) { u.hull.rotation.x = e.pitch || 0; u.hull.rotation.z = e.roll || 0; }
   if (u.turret && !u.tossed) u.turret.rotation.y = (e.turretYaw ?? e.heading) - e.heading;
   if (u.gun) u.gun.position.z = u.gunZ - (e.recoil || 0) * 0.7;
+  if (u.gun && e.gunElev != null && !u.tossed) { // the gun rises to the shot's angle less the hull's own tilt along the turret
+    const r = (e.turretYaw ?? e.heading) - e.heading, A = u.rig && u.rig.adj; // A: the hull settled on its wheels (js/assets.js)
+    const hullEl = (-(e.pitch || 0) + (A ? Math.atan(A.b) : 0)) * Math.cos(r) + ((e.roll || 0) + (A ? Math.atan(A.c) : 0)) * Math.sin(r);
+    u.gun.rotation.x = -Math.max(-tune.gun_depress * Math.PI / 180, Math.min(tune.gun_elev_max * Math.PI / 180, e.gunElev - hullEl));
+  }
   if (u.ring) { // the squad's colour; a picked soldier in white, the rest of his squad faint
     const on = !!e.selected && e.alive && (state.mode === 'cmd' || !!state.tpause); u.ring.visible = on; // only while orders are given: the selection stays for the next pause
     if (on) {
