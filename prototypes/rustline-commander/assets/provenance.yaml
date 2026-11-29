@@ -78,3 +78,8 @@
   tool: "tools/asset-pipeline/pack.py: every built model in base64 and the catalog, for play from a file"
   date: 2026-11-29
   ships: true
+- path: assets/fx/fx.js
+  origin: code
+  tool: "tools/asset-pipeline/fx: Blender Mantaflow fire baked and rendered in Cycles (fire_bake.py), packed into six-way lit flipbooks (fx_pack.py), motion vectors and WebP data URLs (fx_flow.py)"
+  date: 2026-11-29
+  ships: true

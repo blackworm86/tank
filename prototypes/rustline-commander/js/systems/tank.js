@@ -295,9 +295,8 @@ function fireFlame(tk, S) {
   }
   const ex = tk.x + sx * L, ez = tk.z + cz * L;
   if (state.t - (tk.igniteT ?? -9) > tune.flamer_ignite) { tk.igniteT = state.t; igniteArea(ex, hAt(ex, ez) + 0.5, ez, 1.6, tk); }
-  for (let i = 0; i < 6; i++) { // the stream: tongues of fire that widen out along it, smoke where it ends
-    const f = 1.5 + (i + rng()) / 6 * (L - 1.5);
-    state.fx.push({ kind: 'flash', x: tk.x + sx * f + (rng() - 0.5) * f * 0.18, y: my - 0.4 - f * 0.04 + rng() * 0.5, z: tk.z + cz * f + (rng() - 0.5) * f * 0.18, t: 0, life: 0.3, s: 0.35 + f * 0.09, rise: 1, col: 0xff7a20 });
-  }
+  const N0 = tankMuzzle(tk, 1.2); // the stream: burning liquid thrown in an arc (js/fxplus.js), a flicker at the nozzle
+  napalmEmit(N0.x, N0.y, N0.z, yaw, L);
+  if (rng() < 0.5) state.fx.push({ kind: 'flash', x: N0.x, y: N0.y, z: N0.z, t: 0, life: 0.12, s: 0.35, col: 0xff8a30 });
   if (rng() < 0.3) state.fx.push({ kind: 'smoke', x: ex, y: hAt(ex, ez) + 0.8, z: ez, t: 0, life: 1.4, s: 0.9, rise: 2, col: 0x3a2a20 });
 }

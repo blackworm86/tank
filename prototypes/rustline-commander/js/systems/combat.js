@@ -91,8 +91,10 @@ function explode(p, x, y, z, direct) {
   if (p.smoke) { smokeAt(x, z); return; } // a smoke grenade (iteration 71)
   const gr = p.groundR ?? p.blast; // the main gun's rounds dig their own crater (iteration 74): fragmentation scarcely scratches
   const removed = gr > 0.05 ? blastVoxels(x, y, z, gr, { dtype: p.dtype, dmg: p.dmg * (p.bldK ?? 1), pen: p.pen, vx: p.vx, vy: p.vy, vz: p.vz }) : [];
+  const wet = inWater(x, y, z); // js/fxplus.js: a column of spray where the water takes it
+  if (wet) waterSplash(x, z, Math.max(0.4, Math.min(2.5, p.blast / 1.8)));
   spawnDebris(removed, x, y, z, 40);
-  blastFx(x, y, z, p.blast);
+  if (!wet || y > waterLevelAt(x, z) + 0.2) blastFx(x, y, z, p.blast);
   if (p.fire || p.dtype === 'fire') { fireSplash(x, y, z); igniteArea(x, y, z, p.blast * tune.fire_inc_r, p.owner); } // a molotov, an incendiary round (js/fire.js)
   sfx(p.kind === 'rpg' ? 'boomS' : 'boom', x, z);
   const tk = state.tank, d = Math.hypot(x - tk.x, z - tk.z);
@@ -158,7 +160,7 @@ function blastFx(x, y, z, r) {
   for (let i = 0; i < ne; i++) { const a = rng() * 6.28, v = 2 + rng() * 4 * Math.min(2, r); state.fx.push({ kind: 'ember', x, y: y + 0.3, z, t: 0, life: 0.5 + rng() * 0.7, s: 0.1 + rng() * 0.07, rise: 1.5 + rng() * 3, vx: Math.cos(a) * v, vz: Math.sin(a) * v }); }
 }
 function muzzle(x, y, z, s) { state.fx.push({ kind: 'flash', x, y, z, t: 0, life: 0.09, s: s * 0.6 }); state.fx.push({ kind: 'smoke', x, y, z, t: 0, life: 0.9, s: s * 0.7, rise: 1.2, col: 0xb8ab9c }); }
-function tracer(ax, ay, az, bx, by, bz, col) { state.tracers.push({ ax, ay, az, bx, by, bz, t: 0, life: 0.14, col }); if (state.tracers.length > 600) state.tracers.shift(); }
+function tracer(ax, ay, az, bx, by, bz, col) { state.tracers.push({ ax, ay, az, bx, by, bz, t: 0, life: 0.14, col }); if (state.tracers.length > 600) state.tracers.shift(); if (inWater(bx, by, bz) && rng() < 0.6) waterSplash(bx, bz, 0.1); } // a bullet in the water: a small splash (js/fxplus.js)
 function mark(x, z, col) { state.marks.push({ x, y: hAt(x, z), z, t: 0, life: 0.9, col }); }
 function floatText(x, y, z, s, col) { state.floats.push({ x, y, z, s, col, t: 0 }); }
 function say(who, text, col) {
