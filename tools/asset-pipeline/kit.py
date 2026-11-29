@@ -89,13 +89,20 @@ def build_kit():
     made = []
 
     # A tracked hull: sponsons over the tracks (flat roof, sloped glacis, upright rear) and the lower hull between them.
+    # NoseRake slopes the nose under the glacis: its bottom edge set that far back (0 = upright).
     T = Tree('RL.HullTracked', [('Length', 'float', 6.3), ('Width', 'float', 2.9), ('Roof', 'float', 2.5), ('Sponson', 'float', 1.2),
                                 ('Nose', 'float', 1.4), ('GlacisTop', 'float', 1.55), ('Belly', 'float', 0.45), ('LowWidth', 'float', 1.9),
-                                ('LowNose', 'float', 2.75), ('Paint', 'material', None), ('Paint2', 'material', None)])
+                                ('LowNose', 'float', 2.75), ('NoseRake', 'float', 0.0), ('Taper', 'float', 0.0), ('Paint', 'material', None), ('Paint2', 'material', None)])
     hz = T.mul(T.i('Length'), 0.5); nhz = T.mul(hz, -1.0)
     # the profile, front at -Y; listed so its face looks to +X
-    up = T.prism([(hz, T.i('Roof')), (T.mul(T.i('GlacisTop'), -1.0), T.i('Roof')), (nhz, T.i('Nose')), (nhz, T.i('Sponson')), (hz, T.i('Sponson'))], T.i('Width'), T.i('Paint'))
-    low = T.prism([(T.sub(hz, 0.1), T.add(T.i('Sponson'), 0.02)), (T.add(nhz, 0.02), T.add(T.i('Sponson'), 0.02)), (T.mul(T.i('LowNose'), -1.0), T.i('Belly')), (T.sub(hz, 0.1), T.i('Belly'))], T.i('LowWidth'), T.i('Paint2'))
+    up = T.prism([(hz, T.i('Roof')), (T.mul(T.i('GlacisTop'), -1.0), T.i('Roof')), (nhz, T.i('Nose')), (T.add(nhz, T.i('NoseRake')), T.i('Sponson')), (hz, T.i('Sponson'))], T.i('Width'), T.i('Paint'))
+    # Taper leans the upper hull's sides in: at the roof each side is that much narrower than at the sponson (0 = upright);
+    # x falls linearly with height, so every face stays flat
+    sp = T.n('ShaderNodeSeparateXYZ', Vector=T.n('GeometryNodeInputPosition').outputs[0])
+    hn = T.n('ShaderNodeMath', {'operation': 'DIVIDE', 'use_clamp': True}); T.set(hn.inputs[0], T.sub(sp.outputs['Z'], T.i('Sponson'))); T.set(hn.inputs[1], T.sub(T.i('Roof'), T.i('Sponson')))
+    sx = T.sub(1.0, T.div(T.mul(T.i('Taper'), hn.outputs[0]), T.mul(T.i('Width'), 0.5)))
+    up = T.n('GeometryNodeSetPosition', Geometry=up, Position=T.xyz(T.mul(sp.outputs['X'], sx), sp.outputs['Y'], sp.outputs['Z'])).outputs['Geometry']
+    low = T.prism([(T.sub(hz, 0.1), T.add(T.i('Sponson'), 0.02)), (T.add(nhz, T.add(0.02, T.i('NoseRake'))), T.add(T.i('Sponson'), 0.02)), (T.mul(T.i('LowNose'), -1.0), T.i('Belly')), (T.sub(hz, 0.1), T.i('Belly'))], T.i('LowWidth'), T.i('Paint2'))
     T.out(T.join(up, low)); made.append('RL.HullTracked')
 
     # A road wheel (a pair seen as one), on the X axis: rubber rim, the disc standing out of it, the hub.
@@ -108,7 +115,7 @@ def build_kit():
     T.out(T.move(T.join(rim, disc, hub), r=(0, 1.5708, 0))); made.append('RL.RoadWheel')
 
     # A cast turret: the ring, a body tapering up, a flattened dome on it.
-    T = Tree('RL.TurretCast', [('Ring', 'float', 0.72), ('Body', 'float', 0.66), ('Top', 'float', 0.55), ('Height', 'float', 0.38), ('Dome', 'float', 0.5), ('Sides', 'int', 12),
+    T = Tree('RL.TurretCast', [('Ring', 'float', 0.72), ('Body', 'float', 0.66), ('Top', 'float', 0.55), ('Height', 'float', 0.38), ('Dome', 'float', 0.5), ('Sides', 'int', 12), ('Turn', 'float', 0.0),
                                ('Paint', 'material', None), ('Paint2', 'material', None)])
     ring = T.move(T.cyl(T.i('Ring'), 0.1, T.i('Sides'), T.i('Paint2')), T.xyz(0, 0, 0.05))
     body = T.move(T.cyl(T.i('Body'), T.i('Height'), T.i('Sides'), T.i('Paint'), r2=T.i('Top')), T.xyz(0, 0, T.add(0.1, T.mul(T.i('Height'), 0.5))))
@@ -116,19 +123,35 @@ def build_kit():
     zpos = T.n('ShaderNodeSeparateXYZ', Vector=T.n('GeometryNodeInputPosition').outputs[0]).outputs['Z']
     half = T.n('GeometryNodeDeleteGeometry', {'domain': 'POINT'}, Geometry=sph, Selection=T.m('LESS_THAN', zpos, -0.001)).outputs['Geometry']
     dome = T.move(T.setmat(half, T.i('Paint')), T.xyz(0, 0, T.add(0.1, T.i('Height'))), s=T.xyz(1, 1, T.i('Dome')))
-    T.out(T.join(ring, body, dome)); made.append('RL.TurretCast')
+    # Turn (radians) spins the faceted body and dome on the vertical: a corner or a flat to the front
+    tn = T.n('GeometryNodeTransform', Geometry=T.join(body, dome)); T.t.links.new(T.xyz(0, 0, T.i('Turn')), tn.inputs['Rotation'])
+    T.out(T.join(ring, tn.outputs['Geometry'])); made.append('RL.TurretCast')
 
     # A welded slab turret (modern tanks): seen from above a flat face at the front (Face wide, Front ahead of the
-    # ring), cheeks angled back to the full Width (Cheek long), straight sides to the Back; vertical walls Height
-    # tall, a flat roof; the ring under it. Built as a plan outline pushed up, then stood on the ring.
+    # ring), cheeks angled back to the full Width (Cheek long), straight sides to the Back; walls Height tall, a flat
+    # roof; the ring under it. Built as a plan outline pushed up, then stood on the ring. The walls lean in to shed
+    # hits: at the roof each side comes in by Side, the front face and cheeks go back by Rake, the rear by RearRake
+    # (all 0 = upright walls); the roof is the base outline shrunk, so every face stays flat.
     T = Tree('RL.TurretWedge', [('Ring', 'float', 1.0), ('Width', 'float', 3.0), ('Front', 'float', 2.0), ('Back', 'float', -1.6), ('Face', 'float', 1.1),
-                                ('Cheek', 'float', 1.0), ('Height', 'float', 0.85), ('Paint', 'material', None), ('Paint2', 'material', None)])
+                                ('Cheek', 'float', 1.0), ('Height', 'float', 0.85), ('Side', 'float', 0.0), ('Rake', 'float', 0.0), ('RearRake', 'float', 0.0), ('Undercut', 'float', 0.0),
+                                ('Paint', 'material', None), ('Paint2', 'material', None)])
     hw = T.mul(T.i('Width'), 0.5); hf = T.mul(T.i('Face'), 0.5); nhw = T.mul(hw, -1.0); nhf = T.mul(hf, -1.0)
     nF = T.mul(T.i('Front'), -1.0); nFC = T.mul(T.sub(T.i('Front'), T.i('Cheek')), -1.0); nB = T.mul(T.i('Back'), -1.0)
     # the plan in the prism's (y, z) plane: y is Blender's Y (-forward), z is minus Blender's X; listed so the top looks up
     body = T.prism([(nF, hf), (nFC, hw), (nB, hw), (nB, nhw), (nFC, nhw), (nF, nhf)], T.i('Height'), T.i('Paint'))
     body = T.move(body, T.xyz(0, 0, T.add(0.08, T.mul(T.i('Height'), 0.5))), r=(0, -1.5708, 0))
     body = T.n('GeometryNodeFlipFaces', Mesh=body).outputs['Mesh']  # turned on its side the solid comes out inside out: every face looks outward again
+    # lean the walls: h 0 at the base, 1 at the roof; x scaled toward the centre, y toward the ring (front and rear apart)
+    sp = T.n('ShaderNodeSeparateXYZ', Vector=T.n('GeometryNodeInputPosition').outputs[0])
+    px, py, pz = sp.outputs['X'], sp.outputs['Y'], sp.outputs['Z']
+    hn = T.n('ShaderNodeMath', {'operation': 'DIVIDE', 'use_clamp': True}); T.set(hn.inputs[0], T.sub(pz, 0.08)); T.set(hn.inputs[1], T.i('Height')); h = hn.outputs[0]
+    sx = T.sub(1.0, T.div(T.mul(T.i('Side'), h), hw))
+    fr = T.m('LESS_THAN', py, 0.0)  # 1 ahead of the ring (-Y), 0 behind it
+    k = T.add(T.mul(fr, T.div(T.i('Rake'), T.i('Front'))), T.mul(T.sub(1.0, fr), T.div(T.i('RearRake'), nB)))
+    sy = T.sub(1.0, T.mul(k, h))
+    # the bustle's floor rises toward the rear by Undercut (0 = flat): behind the ring the base lifts with y, the roof stays
+    lift = T.mul(T.mul(T.sub(1.0, fr), T.div(py, nB)), T.mul(T.i('Undercut'), T.sub(1.0, h)))
+    body = T.n('GeometryNodeSetPosition', Geometry=body, Position=T.xyz(T.mul(px, sx), T.mul(py, sy), T.add(pz, lift))).outputs['Geometry']
     ring = T.move(T.cyl(T.i('Ring'), 0.1, 16, T.i('Paint2')), T.xyz(0, 0, 0.05))
     T.out(T.join(ring, body)); made.append('RL.TurretWedge')
 
