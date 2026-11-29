@@ -110,7 +110,9 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   ogni scafo, una variante per scafo (`id@scafo`); il check verifica triangoli e zona libera del cannone.
 - Agganci: un giro sui tre scafi aggiunge quelli che mancano (retro della torretta, scarichi, parafanghi, stazioni
   della canna) e dà a quelli sulle pareti oblique la loro inclinazione.
-- In gioco: `SHOW_UPGRADE_LOOKS` diventa un interruttore per sistema, acceso quando il suo modello è pronto; alla
+- In gioco: un sistema con i livelli costruiti in Blender (concept approvato nello Studio) si vede sempre, anche in
+  partita (il direttore, 2026-11-29: "accendi in partita sempre i moduli che abbiamo approvato"); oggi Cingoli,
+  Radio, Coassiale e Corazza. `SHOW_UPGRADE_LOOKS` resta spento solo per gli aspetti ancora disegnati in codice; alla
   fine spariscono `HULL_DIM` e le scatole disegnate in codice.
 
 ## D. Ordine di lavoro

@@ -97,8 +97,9 @@ function plateParts(par, pieces, hex, cond, seed) {
   for (let i = 0; i < burns && pieces.length; i++) { const q = pieces[Math.floor(hash01(i, seed + 9) * pieces.length)]; bx(par, q[0] * 0.4 + 0.04, q[1] * 0.4, q[2] * 0.4 + 0.04, 0x141210, q[3] + (hash01(i, seed + 11) - 0.5) * 0.2, q[4], q[5], q[6] || 0, q[7] || 0, q[8] || 0); }
 }
 /**
- * Upgrades on the hull in play: off until the way each hull gets its modules is redefined (2026-11-29, the
- * director). The weapons (main gun, coaxial) always show; the models sheet (?scene=models) still shows every look.
+ * The looks still drawn in code, in play: off until each system's model is built in Blender (2026-11-29, the
+ * director). The systems with Blender levels always show (dressTank); the weapons (main gun, coaxial) always show;
+ * the models sheet (?scene=models) still shows every look.
  */
 const SHOW_UPGRADE_LOOKS = false;
 /**
@@ -113,11 +114,13 @@ function dressTank(g, hull, all) { // all: every look, as in the workshop's show
   const R = D.roofHull ? { p: u.hull, x: D.roofHull[0], y: D.roofHull[1], z: D.roofHull[2] } : { p: u.turret, x: D.roofTur[0], y: D.roofTur[1], z: D.roofTur[2] };
   const ids = [];
   for (const S of STD_SYSTEMS) {
-    if (!(S.weapon || all || SHOW_UPGRADE_LOOKS)) continue;
+    // a system whose levels are built in Blender for this hull (its concept approved in the Studio) always shows, in
+    // play too (the director, 2026-11-29); the looks still drawn in code only in the workshop until their model is made
     if (S.id === 'tracks' && assetTracks(g, lvl('tracks'))) continue; // js/assets.js: the running gear's own levels, built in Blender for this hull
     if (S.id === 'radio' && assetLevels(g, 'RADIO', lvl('radio'))) continue; // js/assets.js: the radio box, mast and dishes fitted to this turret
     if (S.id === 'coax' && assetLevels(g, 'COAX', Math.min(3, lvl('coax')), true)) continue; // js/assets.js: one coaxial gun at a time, on the gun
     if (S.id === 'armor' && assetLevels(g, 'ARMOR', lvl('armor'))) { assetLevels(g, 'ARMORT', lvl('armor')); continue; } // js/assets.js: glacis plates, side panels, composite blocks; the turret's cheek blocks turn with it
+    if (!(S.weapon || all || SHOW_UPGRADE_LOOKS)) continue;
     ids.push(...S.look[Math.min(lvl(S.id), S.look.length - 1)]);
   }
   if (all || SHOW_UPGRADE_LOOKS) for (const id of state.systems || []) if (SYSTEMS[id] && SYSTEMS[id].look) ids.push(SYSTEMS[id].look);
