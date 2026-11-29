@@ -18,7 +18,8 @@ const cam = { x: 0, y: 0, z: 0, yaw: Math.PI / 4, yawT: Math.PI / 4, dist: 70, s
 function initView() {
   const gl = document.createElement('canvas'); gl.id = 'gl';
   document.body.insertBefore(gl, document.getElementById('game'));
-  const r = new THREE.WebGLRenderer({ canvas: gl, antialias: !CHEAP, powerPreference: 'high-performance', preserveDrawingBuffer: true });
+  const Q = qualityStart(); // js/quality.js: the graphics level for this GPU (antialiasing is fixed with the context)
+  const r = new THREE.WebGLRenderer({ canvas: gl, antialias: !CHEAP && Q.aa, powerPreference: 'high-performance', preserveDrawingBuffer: true });
   r.setPixelRatio(CHEAP ? 0.5 : Math.min(devicePixelRatio || 1, 1.5));
   r.shadowMap.enabled = !CHEAP; r.shadowMap.type = THREE.PCFSoftShadowMap;
   R3.renderer = r; R3.gl = gl;
@@ -34,6 +35,7 @@ function initView() {
   Object.assign(sun.shadow.camera, { left: -80, right: 80, top: 80, bottom: -80, near: 1, far: 320 });
   sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04;
   sc.add(sun); sc.add(sun.target); R3.sun = sun;
+  qualityApply(); // pixel ratio, shadows and bloom for the level picked
 
   // every voxel face gets a thin darker rim: the voxel look stays readable from far away
   const tc = document.createElement('canvas'); tc.width = tc.height = 16;
