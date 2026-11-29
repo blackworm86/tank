@@ -9,6 +9,7 @@
 
 const ASSETS = { cat: {}, scene: {}, parts: {}, gen: 0, pending: 0 };
 const GUN_REF = 2.6; // the 75 mm's barrel in js/loadout.js: the gun every hull concept is drawn with (a model's gun is scaled by barrel / GUN_REF)
+const WEAPON_TAG = { ac25: 'WAC25', c105: 'W105' }; // the main weapons drawn in Blender: their level groups' tag (tools/asset-pipeline/build.py, weapon_upgrades)
 const CONTRACT_RE = /^(HULL|TURRET|GUN|WHEEL\.[LR]\.\d\d|SPROCKET\.[LR]|IDLER\.[LR]|TRACK\.SHOE|KIT\.\w+|UPG\.\w+\.\d|ANT\.\d+|DEBRIS\.\w+|MODULE)$/;
 
 /** Reads every packed model (window.RL_ASSETS) with three's glTF loader; ASSETS.gen counts the ones ready. */
@@ -91,7 +92,8 @@ function assetMerge(meshes, owner, gy0) {
 
 /**
  * A tracked vehicle from its model, with the same groups the game drives (hull, turret, gun) and its rig: wheels on
- * springs, the track chain, aerials, the pieces that fly off. L: the gun's length in metres (the weapon's).
+ * springs, the track chain, aerials, the pieces that fly off. L: the gun's length in metres (the weapon's); o.gunK the
+ * plain barrel's stretch, o.weapon the main weapon mounted (one drawn in Blender replaces the plain barrel).
  */
 function makeAssetVehicle(id, L, o = {}) {
   const P = assetParts(id), S = tune.model_veh_scale, R = P.running;
@@ -118,9 +120,12 @@ function makeAssetVehicle(id, L, o = {}) {
   // the barrel: L metres long (a weapon on a vehicle drawn in code), or o.gunK times the drawn one (the command
   // vehicle: the concept's gun is the 75 mm, a longer weapon or the barrel upgrades stretch it)
   const gm = mesh('GUN', gun), gl = P.geo.GUN.geo.boundingBox.max.z, k = o.gunK ? o.gunK : L && gl > 0.3 ? L / gl : 1;
-  gm.scale.z = k;
-  const muzzleZ = gl * k; // the barrel's tip in the gun's frame: shots and the line of fire start there
-  for (const n in P.rel) if (n.startsWith('UPG.') && P.rel[n].parent === 'GUN') { const u = place(n, gun); u.visible = /\.0$/.test(n); rig.upg[n] = u; } // the coaxial's levels elevate with the gun; not stretched with the barrel
+  // o.weapon: the main weapon mounted; one drawn in Blender for this hull (UPG.<tag>.0, design/vehicle-modules-v2.md, B)
+  // takes the plain barrel's place, at its own length, its muzzle where the build marked it (FX.muzzle.<tag>)
+  const WT = WEAPON_TAG[o.weapon], wtag = WT && P.rel['UPG.' + WT + '.0'] ? WT : null, mz = wtag && P.fx.find(f => f.name === 'FX.muzzle.' + wtag);
+  gm.scale.z = k; gm.visible = !wtag;
+  const muzzleZ = mz ? mz.pos.z : gl * k; // the barrel's tip in the gun's frame: shots and the line of fire start there
+  for (const n in P.rel) if (n.startsWith('UPG.') && P.rel[n].parent === 'GUN') { const u = place(n, gun); u.visible = /^UPG\.W[A-Z0-9]+\.0$/.test(n) ? n === 'UPG.' + wtag + '.0' : /\.0$/.test(n); rig.upg[n] = u; } // the coaxial's levels elevate with the gun; not stretched with the barrel
   const sockets = {};
   for (const s of P.sockets) {
     const par = s.owner === 'TURRET' ? tur : s.owner === 'GUN' ? gun : hull, k = new THREE.Object3D();
@@ -130,7 +135,7 @@ function makeAssetVehicle(id, L, o = {}) {
   for (let i = 0; i < 2; i++) { const im = new THREE.InstancedMesh(P.geo['TRACK.SHOE'].geo, vehMat(), 200); im.userData.noXray = true; im.frustumCulled = false; im.castShadow = !CHEAP; hull.add(im); rig.track.push(im); }
   const sb = P.geo['TRACK.SHOE'].geo.boundingBox; rig.th = Math.max(R.thick / 2, -sb.min.y, sb.max.y); // the shoe's real half-thickness (grousers included)
   rigLayTracks(rig);
-  g.userData = { turret: tur, gun, hull, gunZ: gun.position.z, muzzleZ, rig, sockets, asset: id };
+  g.userData = { turret: tur, gun, hull, gunZ: gun.position.z, muzzleZ, rig, sockets, asset: id, wtag };
   selRing(g, 3.4);
   return g;
 }
