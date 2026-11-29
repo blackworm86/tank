@@ -8,6 +8,7 @@
 # -y forward, z up, and the glTF exporter brings it back.
 import bpy, sys, os, json, math, glob
 from mathutils import Matrix, Euler, Vector
+from mathutils.bvhtree import BVHTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -136,6 +137,97 @@ def game_points(ob, dg):
     return pts
 
 
+def solid_parts(ob, dg):
+    """The evaluated mesh of ob in the game's frame as a BVH (for inside tests) and its sample points pulled 1 cm in
+    toward the part's centre (so parts that only touch never count as going into each other)."""
+    ev = ob.evaluated_get(dg); me = ev.to_mesh()
+    try:
+        if not me or not len(me.polygons): return None, []
+        M = CI @ ob.matrix_world
+        co = [M @ v.co for v in me.vertices]
+        tree = BVHTree.FromPolygons(co, [tuple(p.vertices) for p in me.polygons])
+        c = sum(co, Vector()) / len(co); pts = list(co)
+        for e in me.edges: a, b = e.vertices; pts.append((co[a] + co[b]) / 2)
+        for p in me.polygons: pts.append(sum((co[i] for i in p.vertices), Vector()) / len(p.vertices))
+        pts = [p + (c - p).normalized() * min(0.01, (c - p).length) for p in pts]
+        return tree, pts
+    finally:
+        ev.to_mesh_clear()
+
+
+def in_box(pts, p):
+    """True when point p is within the bounding box of pts."""
+    return all(min(q[i] for q in pts) <= p[i] <= max(q[i] for q in pts) for i in range(3))
+
+
+def inside(tree, p):
+    """True when point p is inside the closed solid of tree (odd crossings along two directions)."""
+    def odd(d):
+        n, o = 0, p.copy()
+        for _ in range(64):
+            hit = tree.ray_cast(o, d)
+            if hit[0] is None: break
+            n += 1; o = hit[0] + d * 1e-4
+        return n % 2 == 1
+    return all(odd(Vector(d).normalized()) for d in ((0.577, 0.613, 0.541), (-0.31, 0.87, -0.38), (0.71, -0.23, -0.66)))
+
+
+def convex(pts):
+    """The convex hull of 2D points, counter-clockwise (monotone chain)."""
+    pts = sorted(set(pts))
+    def half(seq):
+        h = []
+        for p in seq:
+            while len(h) >= 2 and (h[-1][0] - h[-2][0]) * (p[1] - h[-2][1]) - (h[-1][1] - h[-2][1]) * (p[0] - h[-2][0]) <= 0: h.pop()
+            h.append(p)
+        return h
+    lo, up = half(pts), half(pts[::-1])
+    return lo[:-1] + up[:-1]
+
+
+def in_convex(h, p):
+    """True when 2D point p is inside the counter-clockwise convex polygon h."""
+    return all((h[(i + 1) % len(h)][0] - h[i][0]) * (p[1] - h[i][1]) - (h[(i + 1) % len(h)][1] - h[i][1]) * (p[0] - h[i][0]) > 0 for i in range(len(h)))
+
+
+def overlaps(dg):
+    """The upgrade levels' parts (UPG.*) against the hull, its load and the turret, both ways, and the wide track
+    (HULL's running upTrack) against the hull and its load: pairs that go more than 1 cm into each other."""
+    def root(ob):
+        a = ob
+        while a:
+            if a.name.startswith(('UPG.', 'KIT.')): return a.name
+            a = a.parent
+        return None
+    up, fixed = [], []
+    for ob in bpy.data.objects:
+        if ob.type != 'MESH': continue
+        r = root(ob)
+        if r and r.startswith('UPG.'): up.append(ob)
+        elif not r and not ob.name.startswith(('WHEEL.', 'SPROCKET.', 'IDLER.', 'TRACK.', 'ANT.')): fixed.append(ob)
+    S = {ob.name: solid_parts(ob, dg) for ob in up + fixed}
+    out = []
+    for u in up:
+        tu, pu = S[u.name]
+        if not tu: continue
+        for f in fixed:
+            tf, pf = S[f.name]
+            if not tf: continue
+            hits = [p for p in pu if in_box(pf, p) and inside(tf, p)] + [p for p in pf if in_box(pu, p) and inside(tu, p)]
+            if hits: out.append(f'{u.name} into {f.name} ({len(hits)} points, at {tuple(round(v, 2) for v in hits[0])})')
+    H = bpy.data.objects['HULL']; R = json.loads(H['running'])
+    if 'upDx' in R:  # the wide track: its real outline round the sprocket, the idler and the wheels, and its width
+        (sz, sy, sr), (iz, iy, ir) = R['sprocket'], R['idler']
+        tx, ws, t = R['trackX'] + R['upShift'], R['trackW'] + R['upDx'], R['thick'] / 2 + 0.035
+        n = R['wheels']; circ = [(sz, sy, sr), (iz, iy, ir)] + [((i - (n - 1) / 2) * R['gap'], R['wheelY'], R['wheelR']) for i in range(n)]
+        hull2 = convex([(z + (r + t) * math.cos(a), y + (r + t) * math.sin(a)) for z, y, r in circ for a in [k * math.pi / 8 for k in range(16)]])
+        for f in fixed:
+            pf = S[f.name][1]
+            hits = [p for p in pf if abs(abs(p.x) - tx) < ws / 2 and in_convex(hull2, (p.z, p.y))]
+            if hits: out.append(f'wide track into {f.name} ({len(hits)} points, at {tuple(round(v, 2) for v in hits[0])})')
+    return out
+
+
 def clearance(spec, dg):
     """The turret's free zone (design/asset-pipeline.md, Contracts): within the circle the gun sweeps, nothing fixed
     to the hull, no aerial and no socket's volume rises above the lower edge of the barrel held level; between the
@@ -193,73 +285,93 @@ def fitted_parts(F, size):
 def track_upgrades(spec, hull, names):
     """The Cingoli e ruote looks (design/vehicle-modules-v2.md, B; concept references/concepts/cingoli/
     cingoli-v02.webp, chosen 2026-11-29), fitted to this hull's running gear. Each level adds to the one before:
-    1 the track wider outward (shoes with light extension caps) under a fender widened by bolted plates;
-    2 grousers on the shoes and rubber mud flaps at both ends of the fenders;
-    3 reinforced road wheels, spoked sprocket and idler, the track tensioner's spring on the fender, hazard stripes.
+    1 the track 40% wider (shoes with light steel extension caps) and the fender carried out over it: a bolted steel
+    strip from the hull's own fender edge (running.fender: [x, y], the outer edge and the top of the fender the hull
+    already has) out past the new track, with a downturned outer lip and sloped ends;
+    2 tall steel grousers on the shoes and rubber mud flaps hanging behind and in front of the tracks;
+    3 reinforced road wheels (light rims), spoked sprocket and idler, the tensioner's spring by the idler, hazard
+    stripes on the fender's front end.
+    Every part sits outboard of the hull's own fender or beyond its ends, so nothing goes into the hull or its load
+    (the build checks it: overlaps()). A hull whose sides come down over the track (the MBT's skirts) can only
+    widen it into the room under them; its fender is the skirt's lower edge.
     UPG.TRACKS.n hold each level's fixed parts (children of HULL, hidden until the level is bought); KIT.* are the
-    shapes the game swaps in (the shoe, the wheels), each in its own frame at the origin. Writes R['upDx']."""
+    shapes the game swaps in, each in its own frame at the origin. Writes R['upDx'] and R['upShift']."""
     R = spec['running']; hp = spec['hull']['p']
     tw, th, sh = R['trackW'], R['thick'], R['shoe']
-    dx = round(tw * R.get('wide', 0.3), 3); R['upDx'] = dx
+    dx = round(tw * R.get('wide', 0.4), 3)
     (sz, sy, sr), (iz, iy, ir) = R['sprocket'], R['idler']
-    top = max(sy + sr, iy + ir) + th                       # the top run of the track
-    yf = round(max(hp['Sponson'], top + 0.04), 3)          # the fender: the sponson's edge, or just over the track
-    hw = hp['Width'] / 2
-    # a hull whose sides come down over the track (the MBT's skirts) widens it inward, out of sight, and gets its
-    # fender plates as a lip along the skirt's lower edge; an open running gear widens it outward under a wider fender
-    covered = hw > R['trackX'] + tw / 2 + 0.03
+    hw, hl = hp['Width'] / 2, hp['Length'] / 2
+    fx, fy = R.get('fender', [hw, hp['Sponson']])
+    covered = fx > R['trackX'] + tw / 2 + 0.05
     if covered:  # under skirts the track can only fill the room it has: out to the skirt, in to the lower hull
-        out = max(0.0, hw - (R['trackX'] + tw / 2) - 0.02); inn = max(0.0, R['trackX'] - tw / 2 - hp['LowWidth'] / 2 - 0.02)
-        a = min(out, dx / 2); b = min(inn, dx - a); a = min(out, dx - b); dx = round(a + b, 3); R['upDx'] = dx; R['upShift'] = round((a - b) / 2, 3)
-    else: R['upShift'] = round(dx / 2, 3)
-    if covered: yf = round(hp['Sponson'], 3); xi = hw - 0.03; xo = hw + 0.13
-    else: xo = max(R['trackX'] + tw / 2 + dx + 0.03, hw + 0.1); xi = min(hw, R['trackX'] + tw / 2) - 0.04
-    wf = round(xo - xi, 3); xc = round((xo + xi) / 2, 3)
-    z0, z1 = min(sz - sr, iz - ir) - 0.08, max(sz + sr, iz + ir) + 0.08   # rear and front ends of the run (front +z)
-    if covered: z0, z1 = min(z0, -hp['Length'] / 2 + 0.05), max(z1, hp['Length'] / 2 - 0.05)
-    zf = 1 if iz > sz else -1                              # the idler's end: the tensioner sits there
-    L = z1 - z0; n = max(3, round(L / 0.95)); seg = L / n
+        out = max(0.0, fx - (R['trackX'] + tw / 2) - 0.03); inn = max(0.0, R['trackX'] - tw / 2 - hp['LowWidth'] / 2 - 0.03)
+        a = min(out, dx / 2); b = min(inn, dx - a); a = min(out, dx - b); dx = round(a + b, 3); shift = round((a - b) / 2, 3)
+    else: shift = round(dx / 2, 3)
+    R['upDx'] = dx; R['upShift'] = shift
+    ws = tw + dx; tx = R['trackX'] + shift                 # the new track: its width and centre
+    zr, zf = -hl, hl                                       # the hull's ends (front +z)
+    ide = 1 if iz > sz else -1                             # the idler's end: the tensioner sits there
     lv = [[], [], []]
-    # 1: plates bolted along the fender, light steel and paint, a lip at each end
+    T = 0.035                                              # sheet thickness
+    SL = math.radians(35); EL = 0.42                       # the fender's sloped ends: angle and length
+    # 1: the fender carried out over the wide track: a strip of bolted plates flush with the fender's top, an outer
+    # lip turned down, the ends sloping down over the track's curve
+    xi = fx; xo = fx + 0.14 if covered else max(tx + ws / 2 + 0.06, fx + 0.2); ytop = fy
+    wf = round(xo - xi, 3); xc = round((xi + xo) / 2, 3)
+    n = max(3, round(2 * hl / 1.0)); seg = 2 * hl / n
     for i in range(n):
-        lv[0].append({'kit': 'Plate', 'at': [xc, yf, round(z0 + (i + 0.5) * seg, 3)], 'p': {'Width': wf, 'Length': round(seg - 0.03, 3), 'Thick': 0.03},
-                      'mat': ['plate', 'steel', 'plate', 'paint2'][i % 4], 'mirror': True})
-    for z in (z0, z1):
-        lv[0].append({'kit': 'Box', 'at': [xc, yf - 0.05, round(z, 3)], 'p': {'Size': [wf, 0.04, 0.13]}, 'mat': 'steel', 'mirror': True})
-    # 2: mud flaps hanging from both ends, long at the rear, short at the front, on a steel bar
-    hfl = round(max(0.3, yf - R['wheelY'] * 0.55), 3); xfl = round(R['trackX'] + R['upShift'], 3); wfl = round(tw + dx, 3)
-    for z, k in ((z0 - 0.02, 1.0), (z1 + 0.02, 0.6)):
-        h = round(hfl * k, 3); s = 1 if z > 0 else -1
-        lv[1].append({'kit': 'Box', 'at': [xfl, round(yf - h / 2, 3), round(z, 3)], 'p': {'Size': [wfl, 0.03, h]}, 'mat': 'rubber', 'mirror': True})
-        lv[1].append({'kit': 'Box', 'at': [xfl, yf - 0.03, round(z - s * 0.03, 3)], 'p': {'Size': [wfl + 0.04, 0.05, 0.06]}, 'mat': 'steel', 'mirror': True})
-    # 3: the tensioner's spring along the fender at the idler's end, a rod through it, hazard stripes at the front
-    zs = round(iz - zf * 0.55, 3); xs = round(max(xo - 0.14, hw + 0.08), 3); ys = round(yf + 0.11, 3)
-    lv[2].append({'kit': 'Cylinder', 'ax': 'z', 'at': [xs, ys, zs], 'p': {'Radius': 0.035, 'Length': 1.1, 'Sides': 6}, 'mat': 'dark', 'mirror': True})
-    lv[2].append({'kit': 'Cylinder', 'ax': 'z', 'at': [xs, ys, zs], 'p': {'Radius': 0.07, 'Length': 0.62, 'Sides': 8}, 'mat': 'steel', 'mirror': True})
-    for j in range(3):
-        lv[2].append({'kit': 'Cylinder', 'ax': 'z', 'at': [xs, ys, round(zs - 0.2 + j * 0.2, 3)], 'p': {'Radius': 0.085, 'Length': 0.03, 'Sides': 8}, 'mat': 'dark', 'mirror': True})
-    for z in (zs - zf * 0.36, zs + zf * 0.36):
-        lv[2].append({'kit': 'Box', 'at': [xs, yf + 0.07, round(z, 3)], 'p': {'Size': [0.16, 0.05, 0.14]}, 'mat': 'dark', 'mirror': True})
-    lv[2].append({'kit': 'Stripe', 'at': [xc, yf + 0.031, round(z1 - 0.2, 3)], 'p': {'Width': wf, 'Length': 0.24, 'Count': 5}, 'mirror': True})
+        lv[0].append({'kit': 'Plate', 'at': [xc, round(ytop - T - 0.005, 3), round(zr + (i + 0.5) * seg, 3)], 'p': {'Width': wf, 'Length': round(seg - 0.02, 3), 'Thick': T},
+                      'mat': ['bare', 'plate'][i % 2], 'mirror': True})
+    lip = 0.1 if covered else 0.12
+    lv[0].append({'kit': 'Box', 'at': [round(xo - 0.015, 3), round(ytop - lip / 2, 3), 0], 'p': {'Size': [0.03, round(2 * hl, 3), lip]}, 'mat': 'bare', 'mirror': True})
+    if not covered:  # sloped end plates past each end of the hull, as wide as the whole new track
+        ein = min(xi, tx - ws / 2 - 0.03)
+        for e in (-1, 1):
+            zc = e * (hl + math.cos(SL) * EL / 2); yc = ytop - T / 2 - math.sin(SL) * EL / 2
+            lv[0].append({'kit': 'Box', 'at': [round((ein + xo) / 2, 3), round(yc, 3), round(zc, 3)], 'rot': [e * 35, 0, 0],
+                          'p': {'Size': [round(xo - ein, 3), EL, T]}, 'mat': 'plate', 'mirror': True})
+    # 2: mud flaps: rubber sheets on a steel bar, hanging behind and in front of each track, beyond the hull's ends
+    # (under the sloped end's tip)
+    yb = R['wheelY'] * 0.45
+    for e, k in ((-1, 1.0), (1, 0.75)):
+        z = e * (hl + (math.cos(SL) * EL + 0.03 if not covered else 0.05))
+        ytf = (ytop - math.sin(SL) * EL - T) if not covered else fy
+        h = round(max(0.25, (ytf - yb) * k), 3)
+        lv[1].append({'kit': 'Box', 'at': [round(tx, 3), round(ytf - h / 2, 3), round(z, 3)], 'p': {'Size': [round(ws + 0.06, 3), 0.025, h]}, 'mat': 'rubber', 'mirror': True})
+        lv[1].append({'kit': 'Box', 'at': [round(tx, 3), round(ytf - 0.03, 3), round(z, 3)], 'p': {'Size': [round(ws + 0.12, 3), 0.06, 0.06]}, 'mat': 'steel', 'mirror': True})
+    # 3: the tensioner: a coil spring on two brackets by the idler, along the fender's outer edge; hazard stripes on
+    # the fender's front end
+    if covered: xs = round(fx + 0.1, 3); ys = round(fy + 0.16, 3)
+    else: xs = round(xo - 0.1, 3); ys = round(ytop + 0.085, 3)
+    zs = round(ide * (hl - 0.55), 3)
+    lv[2].append({'kit': 'Cylinder', 'ax': 'z', 'at': [xs, ys, zs], 'p': {'Radius': 0.028, 'Length': 0.95, 'Sides': 6}, 'mat': 'dark', 'mirror': True})
+    for j in range(4):
+        lv[2].append({'kit': 'Cylinder', 'ax': 'z', 'at': [xs, ys, round(zs - 0.24 + j * 0.16, 3)], 'p': {'Radius': 0.07, 'Length': 0.05, 'Sides': 8}, 'mat': 'bare', 'mirror': True})
+    for e in (-1, 1):
+        if covered: lv[2].append({'kit': 'Box', 'at': [round(fx + 0.05, 3), ys, round(zs + e * 0.42, 3)], 'p': {'Size': [0.1, 0.06, 0.06]}, 'mat': 'dark', 'mirror': True})
+        else:
+            bh = round(ys - ytop, 3)
+            lv[2].append({'kit': 'Box', 'at': [xs, round(ytop + bh / 2, 3), round(zs + e * 0.42, 3)], 'p': {'Size': [0.12, 0.06, bh]}, 'mat': 'dark', 'mirror': True})
+    if not covered:
+        lv[2].append({'kit': 'Stripe', 'at': [xc, round(ytop + 0.002, 3), round(zf - 0.25, 3)], 'p': {'Width': round(wf - 0.04, 3), 'Length': 0.3, 'Count': 4}, 'mirror': True})
     for k, parts in enumerate(lv):
         g = empty(f'UPG.TRACKS.{k + 1}', game_matrix(), hull)
         lay_parts(parts, g, names)
     # the shapes the game swaps in: the wide shoe, the grousered shoe, the reinforced wheel, the spoked sprocket and idler
-    ws = tw + dx
     for nm, gr in (('KIT.SHOE1', False), ('KIT.SHOE2', True)):
         s = part(nm, 'RL.TrackShoe', {'Width': ws, 'Length': sh, 'Thick': th}, None, game_matrix(), None)
-        cap = [{'kit': 'Box', 'at': [x * (ws / 2 - 0.05), 0, 0], 'p': {'Size': [0.1, sh - 0.05, th + 0.012]}, 'mat': 'plate'} for x in (-1, 1)]
-        if gr: cap.append({'kit': 'Box', 'at': [0, th / 2 + 0.03, 0], 'p': {'Size': [ws - 0.04, 0.05, 0.06]}, 'mat': 'steel'})
+        cap = [{'kit': 'Box', 'at': [x * (ws / 2 - 0.05), 0, 0], 'p': {'Size': [0.1, sh - 0.05, th + 0.012]}, 'mat': 'bare'} for x in (-1, 1)]
+        if gr: cap += [{'kit': 'Box', 'at': [x * ws / 4, round(th / 2 + 0.005, 3), 0], 'p': {'Size': [round(ws / 2 - 0.06, 3), 0.07, 0.05]}, 'mat': 'bare'} for x in (-1, 1)]  # light cleats, a gap in the middle, only 3 cm over the pad: the track keeps its run
         lay_parts(cap, s, names)
     wr, ww = R['wheelR'], tw - 0.06
     w3 = part('KIT.WHEEL3', 'RL.RoadWheel', {'Radius': wr, 'Width': ww, 'Sides': R.get('sides', 9)}, {'Hub': 'dark'}, game_matrix(), None)
     # the concept's reinforced wheel: a wide light rim ring, the painted centre, a heavy hub
-    lay_parts([{'kit': 'Cylinder', 'ax': 'x', 'p': {'Radius': round(wr * 0.84, 3), 'Length': round(ww + 0.04, 3), 'Sides': R.get('sides', 9)}, 'mat': 'plate'},
+    lay_parts([{'kit': 'Cylinder', 'ax': 'x', 'p': {'Radius': round(wr * 0.84, 3), 'Length': round(ww + 0.04, 3), 'Sides': R.get('sides', 9)}, 'mat': 'bare'},
                {'kit': 'Cylinder', 'ax': 'x', 'p': {'Radius': round(wr * 0.52, 3), 'Length': round(ww + 0.07, 3), 'Sides': 8}, 'mat': 'paint2'},
                {'kit': 'Cylinder', 'ax': 'x', 'p': {'Radius': round(wr * 0.2, 3), 'Length': round(ww + 0.12, 3), 'Sides': 6}, 'mat': 'dark'}], w3, names)
     for nm, (_, _, r), w in (('KIT.SPROCKET3', R['sprocket'], tw + 0.02), ('KIT.IDLER3', R['idler'], tw)):
         o = part(nm, 'RL.RoadWheel', {'Radius': r, 'Width': w, 'Sides': 10}, {'Rubber': 'wheel', 'Disc': 'dark'}, game_matrix(), None)
-        lay_parts([{'kit': 'Box', 'rot': [a, 0, 0], 'p': {'Size': [round(w + 0.04, 3), round(r * 1.7, 3), 0.06]}, 'mat': 'paint2'} for a in (0, 60, 120)]
+        lay_parts([{'kit': 'Box', 'rot': [a, 0, 0], 'p': {'Size': [round(w + 0.04, 3), round(r * 1.7, 3), 0.06]}, 'mat': 'bare'} for a in (0, 60, 120)]
                   + [{'kit': 'Cylinder', 'ax': 'x', 'p': {'Radius': round(r * 0.3, 3), 'Length': round(w + 0.1, 3), 'Sides': 6}, 'mat': 'steel'}], o, names)
 
 
@@ -333,6 +445,8 @@ def build_one(spec, spec_path):
     if 'turret' in spec:
         clear, zone = clearance(spec, dg)
         bpy.data.objects['HULL']['clearance'] = json.dumps(clear); bpy.data.objects['HULL']['zone'] = json.dumps(zone)
+    if spec['family'].startswith('hull.'):
+        ov = overlaps(dg); bpy.data.objects['HULL']['overlaps'] = json.dumps(ov); warn += ov
     for ob in bpy.context.scene.objects:
         if ob.type != 'MESH': continue
         ev = ob.evaluated_get(dg); me = ev.to_mesh(); t = sum(len(p.vertices) - 2 for p in me.polygons); ev.to_mesh_clear()

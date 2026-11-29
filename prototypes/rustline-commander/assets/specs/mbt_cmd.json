@@ -11,7 +11,7 @@
   "collision": {"radius": 2.86},
   "dim": {"sx": 1.947, "sy": 0.99, "len": 7.26, "fz": 3.74, "fy": 1.21, "fw": 2.86, "rz": -3.905, "ry": 1.43, "top": 1.87, "tw": 3.3, "td": 3.96, "th": 0.946, "roofTur": [0.55, 0.946, -0.99], "trackX": 1.518, "trackW": 0.704, "trackL": 7.26},
   "hull": {"kit": "HullTracked", "p": {"Length": 7.81, "Width": 3.894, "Roof": 1.87, "Sponson": 0.66, "Nose": 1.144, "GlacisTop": 2.09, "Belly": 0.462, "LowWidth": 2.2, "LowNose": 3.355, "NoseRake": 0.286}},
-  "running": {"wheels": 6, "wheelR": 0.396, "gap": 0.902, "wheelY": 0.457, "trackX": 1.518, "trackW": 0.704, "sprocket": [-3.135, 0.968, 0.44], "idler": [3.201, 0.605, 0.33], "travel": 0.176, "shoe": 0.264, "thick": 0.088, "sides": 10},
+  "running": { "fender": [1.947, 0.66],"wheels": 6, "wheelR": 0.396, "gap": 0.902, "wheelY": 0.457, "trackX": 1.518, "trackW": 0.704, "sprocket": [-3.135, 0.968, 0.44], "idler": [3.201, 0.605, 0.33], "travel": 0.176, "shoe": 0.264, "thick": 0.088, "sides": 10},
   "parts": [
     {"kit": "Plate", "at": [0.0, 1.617, 2.728], "rot": [21.8, 0, 0], "p": {"Width": 0.77, "Length": 0.55, "Thick": 0.055}, "mat": "paint2"},
     {"kit": "Box", "at": [0.0, 1.716, 2.497], "rot": [21.8, 0, 0], "p": {"Size": [0.44, 0.088, 0.088]}, "mat": "dark"},

@@ -11,7 +11,7 @@
   "budget": 3000,
   "collision": { "radius": 2.5 },
   "hull": { "kit": "HullTracked", "p": { "Length": 6.3, "Width": 2.9, "Roof": 2.5, "Sponson": 1.2, "Nose": 1.33, "GlacisTop": 2.1, "Belly": 0.45, "LowWidth": 1.9, "LowNose": 2.75 } },
-  "running": { "wheels": 5, "wheelR": 0.37, "gap": 1.05, "wheelY": 0.4, "trackX": 1.2, "trackW": 0.48, "sprocket": [2.72, 0.7, 0.3], "idler": [-2.78, 0.52, 0.29], "travel": 0.16, "shoe": 0.26, "thick": 0.07, "sides": 8 },
+  "running": { "fender": [1.53, 1.2], "wheels": 5, "wheelR": 0.37, "gap": 1.05, "wheelY": 0.4, "trackX": 1.2, "trackW": 0.48, "sprocket": [2.72, 0.7, 0.3], "idler": [-2.78, 0.52, 0.29], "travel": 0.16, "shoe": 0.26, "thick": 0.07, "sides": 8 },
   "parts": [
     { "kit": "Plate", "at": [-0.15, 1.873, 2.697], "rot": [48.1, 0, 0], "p": { "Width": 1.7, "Length": 0.95, "Thick": 0.04 } },
     { "kit": "Plate", "at": [0.78, 2.172, 2.441], "rot": [48.1, 0, 0], "p": { "Width": 0.5, "Length": 0.42, "Thick": 0.06 }, "mat": "rust" },

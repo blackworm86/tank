@@ -11,7 +11,7 @@
   "collision": { "radius": 2.2 },
   "dim": { "sx": 1.15, "sy": 0.8, "len": 4.6, "fz": 2.35, "fy": 1.12, "fw": 2.1, "rz": -2.55, "ry": 1.45, "top": 1.82, "tw": 1.5, "td": 1.5, "th": 0.58, "roofTur": [0.2, 0.58, -0.35], "trackX": 1.12, "trackW": 0.5, "trackL": 4.6 },
   "hull": { "kit": "HullTracked", "p": { "Length": 5.08, "Width": 2.3, "Roof": 1.82, "Sponson": 1.0, "Nose": 1.12, "GlacisTop": 1.23, "Belly": 0.42, "LowWidth": 1.62, "LowNose": 2.3, "Taper": 0.18 } },
-  "running": { "wheels": 5, "wheelR": 0.3, "gap": 0.7, "wheelY": 0.36, "trackX": 1.12, "trackW": 0.5, "sprocket": [2.12, 0.66, 0.27], "idler": [-2.06, 0.62, 0.26], "travel": 0.14, "shoe": 0.2, "thick": 0.06, "sides": 8 },
+  "running": { "fender": [1.44, 1.02], "wheels": 5, "wheelR": 0.3, "gap": 0.7, "wheelY": 0.36, "trackX": 1.12, "trackW": 0.5, "sprocket": [2.12, 0.66, 0.27], "idler": [-2.06, 0.62, 0.26], "travel": 0.14, "shoe": 0.2, "thick": 0.06, "sides": 8 },
   "parts": [
     { "kit": "Plate", "at": [-0.42, 1.515, 1.82], "rot": [28, 0, 0], "p": { "Width": 0.55, "Length": 0.5, "Thick": 0.05 }, "mat": "paint2" },
     { "kit": "Box", "at": [-0.42, 1.6, 1.68], "rot": [28, 0, 0], "p": { "Size": [0.3, 0.06, 0.08] }, "mat": "dark" },
@@ -24,7 +24,7 @@
 
     { "kit": "Box", "at": [1.29, 1.0, 0.0], "p": { "Size": [0.3, 5.0, 0.04] }, "mat": "paint2" },
     { "kit": "Box", "at": [-1.29, 1.0, 0.0], "p": { "Size": [0.3, 5.0, 0.04] }, "mat": "paint2" },
-    { "kit": "Box", "mirror": true, "at": [1.29, 0.93, 2.42], "rot": [-30, 0, 0], "p": { "Size": [0.3, 0.3, 0.04] }, "mat": "paint2" },
+    { "kit": "Box", "mirror": true, "at": [1.29, 0.925, 2.63], "rot": [30, 0, 0], "p": { "Size": [0.3, 0.3, 0.04] }, "mat": "paint2" },
 
     { "kit": "Cylinder", "ax": "z", "at": [1.29, 1.16, 0.6], "p": { "Radius": 0.13, "Length": 1.15, "Sides": 8 }, "mat": "canvas" },
     { "kit": "Beam", "a": [1.08, 1.38, 0.25], "b": [1.43, 1.04, 0.25], "t": 0.03 },

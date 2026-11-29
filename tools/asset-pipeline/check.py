@@ -94,6 +94,7 @@ def main():
                 if len(w) != s['running']['wheels']: fails.append(f'{sid}: {len(w)} wheels on side {side}, the spec says {s["running"]["wheels"]}')
             hx = (nodes[byname['HULL']].get('extras') or {}) if 'HULL' in byname else {}
             for c in json.loads(hx.get('clearance') or '[]'): fails.append(f'{sid}: in the turret\'s free zone, {c}')
+            for c in json.loads(hx.get('overlaps') or '[]'): fails.append(f'{sid}: parts going into each other, {c}')
             if hx.get('zone'):
                 z = json.loads(hx['zone']); notes.append(f'{sid}: free zone {z["radius"]} m round the turret, nothing above {z["limit"]} m')
             hp = s['hull']['p']; r = s['collision']['radius']
