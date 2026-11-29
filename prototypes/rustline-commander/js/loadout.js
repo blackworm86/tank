@@ -172,7 +172,7 @@ function fireRocket(tk) {
   const R = tk.spread * a.dist * 0.6, an = rng() * 6.28, rr = Math.sqrt(rng()) * R;
   const tx = a.x + Math.cos(an) * rr, tz = a.z + Math.sin(an) * rr, ty = (tk.aligned && rr < 1 ? a.y : hAt(tx, tz)) + 0.8;
   const sx = Math.cos(tk.turretYaw) * 0.9, sz = -Math.sin(tk.turretYaw) * 0.9;
-  const mx = tk.x + Math.sin(tk.turretYaw) * 1.4 + sx, mz = tk.z + Math.cos(tk.turretYaw) * 1.4 + sz, my = tk.vy + 2.3;
+  const P = tankPivot(tk), mx = P.x + Math.sin(tk.turretYaw) * 1.4 + sx, mz = P.z + Math.cos(tk.turretYaw) * 1.4 + sz, my = tk.vy + 2.3;
   launch({ kind: 'rpg', team: 0, owner: tk, dmg: tune.mod_rocket_damage, blast: 1.5 }, mx, my, mz, tx, ty, tz, tune.rpg_speed * 1.2, 3);
   muzzle(mx, my, mz, 0.6); sfx('rpg', tk.x, tk.z); state.lastShot = state.t;
 }

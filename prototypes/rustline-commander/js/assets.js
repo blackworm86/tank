@@ -102,6 +102,7 @@ function makeAssetVehicle(id, L, o = {}) {
   const tr = P.rel.TURRET, tur = new THREE.Group(); tur.position.copy(tr.pos).multiplyScalar(S); tur.quaternion.copy(tr.quat); tur.scale.setScalar(S); g.add(tur); mesh('TURRET', tur);
   const gr = P.rel.GUN, gun = new THREE.Group(); gun.position.copy(gr.pos); tur.add(gun);
   const gm = mesh('GUN', gun), gl = P.geo.GUN.geo.boundingBox.max.z; if (L && gl > 0.3) gm.scale.z = L / gl; // the weapon's length (the gun upgrades)
+  const muzzleZ = L && gl > 0.3 ? L : gl; // the barrel's tip in the gun's frame: shots and the line of fire start there
   const sockets = {};
   for (const s of P.sockets) {
     const par = s.owner === 'TURRET' ? tur : s.owner === 'GUN' ? gun : hull, k = new THREE.Object3D();
@@ -109,8 +110,9 @@ function makeAssetVehicle(id, L, o = {}) {
     (sockets[s.type] = sockets[s.type] || []).push(k);
   }
   for (let i = 0; i < 2; i++) { const im = new THREE.InstancedMesh(P.geo['TRACK.SHOE'].geo, vehMat(), 200); im.userData.noXray = true; im.frustumCulled = false; im.castShadow = !CHEAP; hull.add(im); rig.track.push(im); }
+  const sb = P.geo['TRACK.SHOE'].geo.boundingBox; rig.th = Math.max(R.thick / 2, -sb.min.y, sb.max.y); // the shoe's real half-thickness (grousers included)
   rigLayTracks(rig);
-  g.userData = { turret: tur, gun, hull, gunZ: gun.position.z, rig, sockets, asset: id };
+  g.userData = { turret: tur, gun, hull, gunZ: gun.position.z, muzzleZ, rig, sockets, asset: id };
   selRing(g, 3.4);
   return g;
 }
@@ -131,13 +133,17 @@ function assetMount(sockets, id) {
 // ---- The rig (phase 7): the running gear, the track, the aerials, the blast -----------------------------------
 /** One side's track (s 1 left, -1 right) as a closed line [z, y] round the sprocket, over the wheels, round the idler. */
 function rigTrackPath(rig, s) {
-  const R = rig.R, t = R.thick / 2, [sz, sy, sr] = R.sprocket, [iz, iy, ir] = R.idler, rs = sr + t, ri = ir + t, pts = [];
+  const R = rig.R, t = rig.th || R.thick / 2, [sz, sy, sr] = R.sprocket, [iz, iy, ir] = R.idler, rs = sr + t, ri = ir + t, pts = [];
   const ws = rig.wheels.filter(w => w.side === s).map(w => [w.o.position.z, w.o.position.y, w.r]).sort((a, b) => b[0] - a[0]);
   const top0 = sy + rs, top1 = iy + ri;
   pts.push([sz, top0]);
   for (const [z, y, r] of ws) { const line = top1 + (top0 - top1) * (z - iz) / (sz - iz); if (y + r + t > line) pts.push([z, y + r + t]); } // the top run, lifted by a wheel pushed up
   for (let k = 0; k <= 6; k++) { const a = Math.PI / 2 + k * Math.PI / 6; pts.push([iz + ri * Math.cos(a), iy + ri * Math.sin(a)]); } // round the idler
-  for (let i = ws.length - 1; i >= 0; i--) { const [z, y, r] = ws[i]; pts.push([z, y - r - t]); } // under the wheels, on the ground
+  const mids = rig.mids && rig.mids[s > 0 ? 0 : 1];
+  for (let i = ws.length - 1; i >= 0; i--) { // under the wheels, on the ground; between two wheels it rides over a bump rather than through it
+    const [z, y, r] = ws[i]; pts.push([z, y - r - t]);
+    if (i > 0 && mids && mids[i]) { const n = ws[i - 1], y0 = y - r - t, y1 = n[1] - n[2] - t; for (const [f, g] of mids[i]) { const line = y0 + (y1 - y0) * f, gy = g + t; if (gy > line) pts.push([z + (n[0] - z) * f, gy]); } }
+  }
   for (let k = 0; k <= 6; k++) { const a = -Math.PI / 2 + k * Math.PI / 6; pts.push([sz + rs * Math.cos(a), sy + rs * Math.sin(a)]); } // round the sprocket
   return pts;
 }
@@ -175,14 +181,38 @@ function rigUpdate(e, m, u) {
   }
   rig.px = e.x; rig.pz = e.z; rig.ph = e.heading;
   const dist = [dF - dH * R.trackX, dF + dH * R.trackX]; // the left track (+x) slows in a left turn
-  m.updateMatrixWorld(true);
+  // the hull settles on its wheels: what each wheel needs to touch the ground (hull units), a plane through those needs
+  // (lift, pitch, roll on top of the simulation's), and anything the travel cannot take lifts the whole hull
+  u.hull.position.y = 0; m.updateMatrixWorld(true);
+  const W = rig.wheels, need = W.map(w => { _rv.copy(w.rest); u.hull.localToWorld(_rv); return (surfaceY(_rv.x, _rv.z) + (R.wheelR + 2 * rig.th) * S - _rv.y) / S; }); // the track runs under the wheel: its thickness too
+  const zm = W.reduce((a, w) => a + w.rest.z, 0) / W.length, nm = need.reduce((a, v) => a + v, 0) / W.length;
+  let sb = 0, sbz = 0, sc = 0, scx = 0;
+  W.forEach((w, i) => { const dz = w.rest.z - zm; sb += need[i] * dz; sbz += dz * dz; sc += need[i] * w.rest.x; scx += w.rest.x * w.rest.x; });
+  const b = Math.max(-0.25, Math.min(0.25, sbz ? sb / sbz : 0)), c = Math.max(-0.25, Math.min(0.25, scx ? sc / scx : 0));
+  let a = nm - b * zm; for (let i = 0; i < W.length; i++) a = Math.max(a, need[i] - b * W[i].rest.z - c * W[i].rest.x - R.travel);
+  a = Math.max(-0.3, Math.min(0.8, a));
+  const A = rig.adj || (rig.adj = { a, b, c }), ks = Math.min(1, dt * 12);
+  A.a += (a - A.a) * ks; A.b += (b - A.b) * ks; A.c += (c - A.c) * ks;
+  u.hull.position.y = A.a * S; u.hull.rotation.x -= Math.atan(A.b); u.hull.rotation.z += Math.atan(A.c);
   const k = Math.min(1, dt * 14);
-  for (const w of rig.wheels) { // the wheel looks for the ground under it, within its travel
-    _rv.copy(w.rest); u.hull.localToWorld(_rv);
-    const tgt = Math.max(-R.travel, Math.min(R.travel, (surfaceY(_rv.x, _rv.z) + R.wheelR * S - _rv.y) / S));
+  W.forEach((w, i) => { // each wheel takes the rest within its travel
+    const tgt = Math.max(-R.travel, Math.min(R.travel, need[i] - A.a - A.b * w.rest.z - A.c * w.rest.x));
     w.off += (tgt - w.off) * k; w.o.position.y = w.rest.y + w.off;
     w.o.rotation.x += dist[w.side > 0 ? 0 : 1] / w.r;
-  }
+  });
+  // the ground between two wheels, for the track's bottom run (rigTrackPath)
+  m.updateMatrixWorld(true);
+  rig.mids = [1, -1].map(s => {
+    const ws = W.filter(w => w.side === s).sort((p, q) => q.o.position.z - p.o.position.z), out = [];
+    for (let i = 1; i < ws.length; i++) {
+      out[i] = [0.25, 0.5, 0.75].map(f => { // three points across the gap: a 25 cm bump between two wheels is not missed
+        const p = ws[i].o.position, q = ws[i - 1].o.position, y0 = p.y + (q.y - p.y) * f - R.wheelR;
+        _rv.set(s * R.trackX, y0, p.z + (q.z - p.z) * f); u.hull.localToWorld(_rv);
+        return [f, y0 + (surfaceY(_rv.x, _rv.z) - _rv.y) / S];
+      });
+    }
+    return out;
+  });
   for (const w of rig.spr) w.o.rotation.x += dist[w.side > 0 ? 0 : 1] / w.r;
   rig.phase[0] -= dist[0]; rig.phase[1] -= dist[1];
   rigLayTracks(rig);

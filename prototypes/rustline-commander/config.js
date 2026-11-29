@@ -196,6 +196,9 @@ window.CONFIG = {
   spread_long: { value: 1.6, min: 1, max: 3, step: 0.1 },       // the cannon's scatter is an ellipse this many times longer (along the shot) than wide, same area as the circle
   aim_time: { value: 1.1, min: 0.1, max: 4, step: 0.05 },       // seconds for the circle to close by ~63%
   aligned_deg: { value: 2, min: 0.2, max: 10, step: 0.2 },      // turret counts as "on target" under this
+  gun_elev_speed: { value: 30, min: 5, max: 120, step: 5 },     // deg/s the main gun rises or dips toward the shot's angle
+  gun_elev_max: { value: 35, min: 5, max: 70, step: 1 },        // deg the gun can rise over the hull
+  gun_depress: { value: 8, min: 0, max: 20, step: 1 },          // deg the gun can dip under the hull
 
   // ---- Command vehicle hulls: multipliers on the battle tank's tank_* values (js/systems/vehicle.js) ----
   hull_mbt_seats: { value: 0, min: 0, max: 12, step: 1 },      // infantry it carries before parts
