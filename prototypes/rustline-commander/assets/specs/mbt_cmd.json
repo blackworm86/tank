@@ -1,0 +1,106 @@
+{
+  "id": "mbt_cmd",
+  "family": "hull.tracked",
+  "status": "abbozzo",
+  "use": ["hull:mbt"],
+  "name": "Carro principale di comando",
+  "concept": "references/concepts/carro-pesante/carro-pesante-v10.webp",
+  "evidence": ["prototypes/rustline-commander/evidence/i92-mbt-sheet.jpg", "prototypes/rustline-commander/evidence/i92-mbt-modules.jpg"],
+  "notes": "Read off the v10 sheet (prompt S1 T1 D3, after the M1 Abrams and today's tanks) with the 1.8 m soldier as the rule: side view 76 px a metre, the top view 79. A long low hull (7.1 m by 3.54 m, deck at 1.7 m) with flat skirts down to 0.55 m over six road wheels, the idler at the front and the drive sprocket at the rear, a shallow glacis; a wide flat slab turret with a wedge front (RL.TurretWedge: 3.0 m wide, 0.86 m tall, 4.3 m long with the basket) set behind the middle; a long smoothbore with a bore evacuator, no muzzle brake, 1.3 m beyond the nose; the commander's cupola with a heavy machine gun, the gunner's sight, smoke launchers on the cheeks, hazard stripes on the turret roof (V5, read from above), two aerials at the turret rear; all the load in the basket on the bustle (sandbags, jerrycans, two spare road wheels, ammo boxes). The turret's free zone (design/asset-pipeline.md): the gun reaches 5.2 m from the ring, the whole hull, so nothing on it rises above 1.99 m, and within the turret's own swing (3 m wide) nothing above its base: grilles, flat stowage lids on the fenders. Game frame: metres, x to the vehicle's left, y up, z forward; rotations XYZ in degrees.",
+  "budget": 3000,
+  "collision": { "radius": 2.6 },
+  "dim": { "sx": 1.77, "sy": 0.9, "len": 6.6, "fz": 3.4, "fy": 1.1, "fw": 2.6, "rz": -3.55, "ry": 1.3, "top": 1.7, "tw": 3.0, "td": 3.6, "th": 0.86, "roofTur": [0.5, 0.86, -0.9], "trackX": 1.38, "trackW": 0.64, "trackL": 6.6 },
+  "hull": { "kit": "HullTracked", "p": { "Length": 7.1, "Width": 3.54, "Roof": 1.7, "Sponson": 0.6, "Nose": 1.04, "GlacisTop": 1.9, "Belly": 0.42, "LowWidth": 2.0, "LowNose": 3.2 } },
+  "running": { "wheels": 6, "wheelR": 0.36, "gap": 0.82, "wheelY": 0.415, "trackX": 1.38, "trackW": 0.64, "sprocket": [-2.85, 0.88, 0.4], "idler": [2.91, 0.55, 0.3], "travel": 0.16, "shoe": 0.24, "thick": 0.08, "sides": 10 },
+  "parts": [
+    { "kit": "Plate", "at": [0, 1.47, 2.48], "rot": [21.8, 0, 0], "p": { "Width": 0.7, "Length": 0.5, "Thick": 0.05 }, "mat": "paint2" },
+    { "kit": "Box", "at": [0, 1.56, 2.27], "rot": [21.8, 0, 0], "p": { "Size": [0.4, 0.08, 0.08] }, "mat": "dark" },
+    { "kit": "Plate", "at": [0.85, 1.25, 3.0], "rot": [21.8, 0, 12], "p": { "Width": 0.55, "Length": 0.45, "Thick": 0.04 }, "mat": "rust" },
+    { "kit": "Box", "mirror": true, "at": [0.95, 1.1, 3.45], "p": { "Size": [0.28, 0.16, 0.16] }, "mat": "dark" },
+    { "kit": "Cylinder", "mirror": true, "ax": "z", "at": [0.95, 1.12, 3.54], "p": { "Radius": 0.06, "Length": 0.04, "Sides": 8 }, "mat": "lens" },
+    { "kit": "Box", "mirror": true, "at": [0.9, 0.82, 3.56], "p": { "Size": [0.16, 0.14, 0.2] }, "mat": "dark" },
+    { "kit": "Cylinder", "mirror": true, "ax": "x", "at": [0.9, 0.76, 3.62], "p": { "Radius": 0.06, "Length": 0.24, "Sides": 6 }, "mat": "rust" },
+
+    { "kit": "Box", "mirror": true, "at": [1.6, 1.715, -0.4], "p": { "Size": [0.3, 2.2, 0.03] }, "mat": "paint2" },
+    { "kit": "Box", "mirror": true, "at": [1.6, 1.76, 1.6], "p": { "Size": [0.3, 1.2, 0.12] }, "mat": "paint2" },
+    { "kit": "Box", "mirror": true, "at": [1.775, 1.15, 2.2], "p": { "Size": [0.02, 0.03, 1.1] }, "mat": "dark" },
+    { "kit": "Box", "mirror": true, "at": [1.775, 1.15, 0.9], "p": { "Size": [0.02, 0.03, 1.1] }, "mat": "dark" },
+    { "kit": "Box", "mirror": true, "at": [1.775, 1.15, -0.4], "p": { "Size": [0.02, 0.03, 1.1] }, "mat": "dark" },
+    { "kit": "Box", "mirror": true, "at": [1.775, 1.15, -1.7], "p": { "Size": [0.02, 0.03, 1.1] }, "mat": "dark" },
+    { "kit": "Plate", "at": [1.77, 1.05, 0.55], "rot": [0, 0, -90], "p": { "Width": 0.8, "Length": 0.62, "Thick": 0.04 }, "mat": "plate" },
+    { "kit": "Plate", "at": [1.77, 1.1, -2.3], "rot": [0, 0, -90], "p": { "Width": 0.7, "Length": 0.8, "Thick": 0.04 }, "mat": "rust" },
+    { "kit": "Plate", "at": [-1.77, 1.05, 1.4], "rot": [0, 0, 90], "p": { "Width": 0.8, "Length": 0.7, "Thick": 0.04 }, "mat": "plate" },
+
+    { "kit": "Grille", "at": [0, 1.7, -2.95], "p": { "Width": 1.9, "Length": 0.65, "Slats": 9 } },
+    { "kit": "Box", "mirror": true, "at": [0.7, 1.71, -1.8], "p": { "Size": [1.0, 0.9, 0.03] }, "mat": "paint2" },
+    { "kit": "Box", "mirror": true, "at": [0.7, 1.715, -1.8], "p": { "Size": [0.12, 0.06, 0.02] }, "mat": "dark" },
+    { "kit": "Grille", "at": [0, 1.25, -3.555], "rot": [-90, 0, 0], "p": { "Width": 1.8, "Length": 0.55, "Slats": 8 } },
+    { "kit": "Box", "mirror": true, "at": [1.4, 1.5, -3.56], "p": { "Size": [0.16, 0.05, 0.1] }, "mat": "red" },
+    { "kit": "Box", "at": [0, 0.78, -3.58], "p": { "Size": [0.22, 0.2, 0.16] }, "mat": "dark" },
+    { "kit": "Box", "mirror": true, "at": [1.1, 0.85, -3.57], "p": { "Size": [0.14, 0.16, 0.12] }, "mat": "dark" }
+  ],
+  "turret": {
+    "kit": "TurretWedge", "at": [0, 1.7, -0.35],
+    "p": { "Ring": 1.05, "Width": 3.0, "Front": 2.06, "Back": -1.58, "Face": 1.0, "Cheek": 0.85, "Height": 0.78 },
+    "parts": [
+      { "kit": "Box", "at": [0, 0.42, 2.08], "p": { "Size": [1.0, 0.24, 0.52] }, "mat": "paint2" },
+      { "kit": "Box", "at": [0, 0.33, -1.9], "p": { "Size": [2.6, 0.64, 0.04] }, "mat": "dark" },
+      { "kit": "Beam", "mirror": true, "a": [1.3, 0.35, -1.58], "b": [1.3, 0.35, -2.22], "t": 0.04, "mat": "dark" },
+      { "kit": "Beam", "mirror": true, "a": [1.3, 0.62, -1.58], "b": [1.3, 0.62, -2.22], "t": 0.04, "mat": "dark" },
+      { "kit": "Beam", "a": [1.3, 0.62, -2.22], "b": [-1.3, 0.62, -2.22], "t": 0.04, "mat": "dark" },
+      { "kit": "Beam", "a": [1.3, 0.35, -2.22], "b": [-1.3, 0.35, -2.22], "t": 0.04, "mat": "dark" },
+      { "kit": "Bundle", "at": [-0.35, 0.36, -1.9], "p": { "Width": 1.1, "Length": 0.55, "Height": 0.3 }, "mat": "canvas" },
+      { "kit": "Bundle", "at": [0.2, 0.66, -1.85], "p": { "Width": 0.9, "Length": 0.45, "Height": 0.22 }, "mat": "canvas2" },
+      { "kit": "Box", "at": [0.75, 0.48, -1.95], "rot": [0, 6, 0], "p": { "Size": [0.45, 0.5, 0.26] }, "mat": "wood" },
+      { "kit": "Box", "at": [0.75, 0.7, -1.95], "p": { "Size": [0.4, 0.35, 0.18] }, "mat": "red" },
+      { "kit": "Jerrycan", "mirror": true, "at": [1.32, 0.35, -1.75], "rot": [0, 90, 0] },
+      { "kit": "RoadWheel", "debris": 1, "at": [1.0, 0.62, -2.32], "rot": [0, 90, 0], "p": { "Radius": 0.34, "Width": 0.2, "Sides": 9 } },
+      { "kit": "RoadWheel", "debris": 2, "at": [-1.0, 0.62, -2.32], "rot": [0, 90, 0], "p": { "Radius": 0.34, "Width": 0.2, "Sides": 9 } },
+      { "kit": "Bundle", "mirror": true, "at": [1.42, 0.45, -1.1], "rot": [0, 90, 0], "p": { "Width": 0.8, "Length": 0.3, "Height": 0.3 }, "mat": "canvas" },
+
+      { "kit": "Cylinder", "at": [-0.52, 0.95, -0.16], "p": { "Radius": 0.34, "Length": 0.18, "Sides": 8 } },
+      { "kit": "Box", "at": [-0.52, 1.12, -0.08], "p": { "Size": [0.2, 0.28, 0.2] }, "mat": "paint2" },
+      { "kit": "Box", "at": [-0.52, 1.28, 0.02], "p": { "Size": [0.12, 0.62, 0.12] }, "mat": "dark" },
+      { "kit": "Cylinder", "ax": "z", "at": [-0.52, 1.28, 0.62], "p": { "Radius": 0.03, "Length": 0.75, "Sides": 6 }, "mat": "dark" },
+      { "kit": "Cylinder", "at": [0.48, 0.87, -0.1], "p": { "Radius": 0.3, "Length": 0.04, "Sides": 10 }, "mat": "paint2" },
+      { "kit": "Box", "at": [-0.85, 1.0, 0.95], "p": { "Size": [0.42, 0.45, 0.28] }, "mat": "paint2" },
+      { "kit": "Box", "at": [-0.85, 1.02, 1.18], "p": { "Size": [0.34, 0.03, 0.18] }, "mat": "lens" },
+      { "kit": "Box", "mirror": true, "at": [1.28, 0.6, 1.05], "rot": [0, 40, 0], "p": { "Size": [0.18, 0.34, 0.22] }, "mat": "dark" },
+      { "kit": "Stripe", "mirror": true, "at": [1.2, 0.87, -0.1], "rot": [0, 90, 0], "p": { "Width": 0.62, "Length": 0.26, "Count": 4 } },
+      { "kit": "Plate", "at": [0.3, 0.87, 0.9], "p": { "Width": 0.5, "Length": 0.5, "Thick": 0.03 }, "mat": "rust" }
+    ],
+    "sockets": [
+      { "name": "SOCK.turret.roof.1", "at": [0.5, 0.86, -0.9], "rot": [-90, 0, 0], "size": [0.7, 0.7, 0.6] },
+      { "name": "SOCK.mantlet.1", "at": [0, 0.42, 2.35], "rot": [0, 0, 0], "size": [0.9, 0.5, 0.35] },
+      { "name": "SOCK.cupola.1", "at": [-0.52, 1.04, -0.16], "rot": [-90, 0, 0], "size": [0.7, 0.7, 0.5] }
+    ],
+    "gun": {
+      "kit": "Barrel", "at": [0, 0.42, 1.84],
+      "p": { "Length": 3.28, "Radius": 0.07, "Sleeve": 0.12, "SleeveLength": 0.8, "Brake": 0.085, "BrakeLength": 0.1, "Sides": 8 },
+      "parts": [
+        { "kit": "Cylinder", "ax": "z", "at": [0, 0, 1.41], "p": { "Radius": 0.13, "Length": 0.55, "Sides": 8 } },
+        { "kit": "Cylinder", "ax": "z", "at": [0, 0, 2.25], "p": { "Radius": 0.085, "Length": 0.05, "Sides": 8 }, "mat": "dark" },
+        { "kit": "Cylinder", "ax": "z", "at": [0, 0, 2.85], "p": { "Radius": 0.085, "Length": 0.05, "Sides": 8 }, "mat": "dark" },
+        { "kit": "Cylinder", "ax": "z", "at": [0.36, -0.04, 0.25], "p": { "Radius": 0.025, "Length": 0.5, "Sides": 6 }, "mat": "dark" }
+      ],
+      "fx": [ { "name": "FX.muzzle", "at": [0, 0, 3.34] } ]
+    },
+    "antennas": [
+      { "name": "ANT.1", "at": [1.05, 0.78, -1.5], "len": 2.1, "r": 0.022 },
+      { "name": "ANT.2", "at": [-1.05, 0.78, -1.5], "len": 2.1, "r": 0.022 }
+    ]
+  },
+  "sockets": [
+    { "name": "SOCK.glacis.1", "at": [0, 1.37, 2.73], "rot": [-68.2, 0, 0], "size": [2.6, 1.4, 0.25] },
+    { "name": "SOCK.side.L.1", "at": [1.77, 1.1, 0], "rot": [0, 90, 0], "size": [6.4, 0.9, 0.35] },
+    { "name": "SOCK.side.R.1", "at": [-1.77, 1.1, 0], "rot": [0, -90, 0], "size": [6.4, 0.9, 0.35] },
+    { "name": "SOCK.rear.1", "at": [0, 1.2, -3.55], "rot": [0, 180, 0], "size": [3.0, 0.8, 0.35] },
+    { "name": "SOCK.tracks.L.1", "at": [1.38, 0.42, 0], "rot": [0, 90, 0], "size": [6.6, 0.9, 0.3] },
+    { "name": "SOCK.tracks.R.1", "at": [-1.38, 0.42, 0], "rot": [0, -90, 0], "size": [6.6, 0.9, 0.3] }
+  ],
+  "fx": [
+    { "name": "FX.exhaust", "at": [0, 1.25, -3.65] },
+    { "name": "FX.fire.1", "at": [0, 1.8, -2.4] },
+    { "name": "FX.fire.2", "at": [0.6, 1.8, 0.8] }
+  ]
+}

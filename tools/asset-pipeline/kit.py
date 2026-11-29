@@ -118,6 +118,20 @@ def build_kit():
     dome = T.move(T.setmat(half, T.i('Paint')), T.xyz(0, 0, T.add(0.1, T.i('Height'))), s=T.xyz(1, 1, T.i('Dome')))
     T.out(T.join(ring, body, dome)); made.append('RL.TurretCast')
 
+    # A welded slab turret (modern tanks): seen from above a flat face at the front (Face wide, Front ahead of the
+    # ring), cheeks angled back to the full Width (Cheek long), straight sides to the Back; vertical walls Height
+    # tall, a flat roof; the ring under it. Built as a plan outline pushed up, then stood on the ring.
+    T = Tree('RL.TurretWedge', [('Ring', 'float', 1.0), ('Width', 'float', 3.0), ('Front', 'float', 2.0), ('Back', 'float', -1.6), ('Face', 'float', 1.1),
+                                ('Cheek', 'float', 1.0), ('Height', 'float', 0.85), ('Paint', 'material', None), ('Paint2', 'material', None)])
+    hw = T.mul(T.i('Width'), 0.5); hf = T.mul(T.i('Face'), 0.5); nhw = T.mul(hw, -1.0); nhf = T.mul(hf, -1.0)
+    nF = T.mul(T.i('Front'), -1.0); nFC = T.mul(T.sub(T.i('Front'), T.i('Cheek')), -1.0); nB = T.mul(T.i('Back'), -1.0)
+    # the plan in the prism's (y, z) plane: y is Blender's Y (-forward), z is minus Blender's X; listed so the top looks up
+    body = T.prism([(nF, hf), (nFC, hw), (nB, hw), (nB, nhw), (nFC, nhw), (nF, nhf)], T.i('Height'), T.i('Paint'))
+    body = T.move(body, T.xyz(0, 0, T.add(0.08, T.mul(T.i('Height'), 0.5))), r=(0, -1.5708, 0))
+    body = T.n('GeometryNodeFlipFaces', Mesh=body).outputs['Mesh']  # turned on its side the solid comes out inside out: every face looks outward again
+    ring = T.move(T.cyl(T.i('Ring'), 0.1, 16, T.i('Paint2')), T.xyz(0, 0, 0.05))
+    T.out(T.join(ring, body)); made.append('RL.TurretWedge')
+
     # A gun: a sleeve at the trunnions, the barrel forward (-Y), a muzzle brake.
     T = Tree('RL.Barrel', [('Length', 'float', 1.6), ('Radius', 'float', 0.055), ('Sleeve', 'float', 0.09), ('SleeveLength', 'float', 0.32), ('Brake', 'float', 0.085), ('BrakeLength', 'float', 0.2),
                            ('Sides', 'int', 8), ('Paint2', 'material', None), ('Steel', 'material', None), ('Dark', 'material', None)])

@@ -23,7 +23,7 @@ CI = C.inverted()
 KIT_MATS = {
     'RL.HullTracked': {'Paint': 'paint', 'Paint2': 'paint2'},
     'RL.RoadWheel': {'Rubber': 'rubber', 'Disc': 'wheel', 'Hub': 'steel'},
-    'RL.TurretCast': {'Paint': 'paint', 'Paint2': 'paint2'},
+    'RL.TurretCast': {'Paint': 'paint', 'Paint2': 'paint2'}, 'RL.TurretWedge': {'Paint': 'paint', 'Paint2': 'paint2'},
     'RL.Barrel': {'Paint2': 'paint2', 'Steel': 'steel', 'Dark': 'dark'},
     'RL.Box': {'Mat': 'paint2'}, 'RL.Cylinder': {'Mat': 'paint2'},
     'RL.Plate': {'Mat': 'plate', 'Bolt': 'dark', 'Rust': 'rust'},

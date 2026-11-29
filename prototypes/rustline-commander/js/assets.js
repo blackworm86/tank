@@ -198,7 +198,9 @@ function assetMount(sockets, id) {
 // ---- The rig (phase 7): the running gear, the track, the aerials, the blast -----------------------------------
 /** One side's track (s 1 left, -1 right) as a closed line [z, y] round the sprocket, over the wheels, round the idler. */
 function rigTrackPath(rig, s) {
-  const R = rig.R, t = rig.th || R.thick / 2, [sz, sy, sr] = R.sprocket, [iz, iy, ir] = R.idler, rs = sr + t, ri = ir + t, pts = [];
+  // the wheel at the front and the one at the back, whichever drives (the sprocket is at the front on some hulls, at the rear on others)
+  const R = rig.R, t = rig.th || R.thick / 2, fwd = R.sprocket[0] >= R.idler[0];
+  const [sz, sy, sr] = fwd ? R.sprocket : R.idler, [iz, iy, ir] = fwd ? R.idler : R.sprocket, rs = sr + t, ri = ir + t, pts = [];
   const ws = rig.wheels.filter(w => w.side === s).map(w => [w.o.position.z, w.o.position.y, w.r]).sort((a, b) => b[0] - a[0]);
   const top0 = sy + rs, top1 = iy + ri;
   pts.push([sz, top0]);
