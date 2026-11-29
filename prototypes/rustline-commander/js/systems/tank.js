@@ -47,6 +47,7 @@ function tankFits(tk, x, z, h, climb) {
     let top = world.hmap[i];
     if (top > g && top - s > 0.6) { // something built or grown stands here
       const t = world.vox[VH * i + top - 1];
+      if (t === V.TREE && treeAt(i) === 2) { if (treeBlocks(i, vehHeavy(tk))) return null; treeFell(ix, iz, tk.heading); top = world.hmap[i]; } // a trunk stops it; a heavy hull pushes a thin one over (js/trees.js)
       if (SOFTV.has(t)) { if (world.fmark[VH * i + top - 1] === 1) structCrushColumn(ix, iz, g, top); crushColumn(ix, iz, g, p.x, p.z, tk); top = world.hmap[i]; } // (a pile on the fine grid too: js/structs.js)
       // hard: a wall when it rises past climb above where this point of the hull rides now (a bridge deck does not)
       // (measured from its own ground at least, as the paths do, hardNear: a 1 m stub is never a wall to them and one to the hull)
@@ -254,7 +255,7 @@ function fireTankMG(tk, S, sec) {
     else if (rng() < tune.cover_chip) chipCover(best, tk);
   } else if (rng() < 0.25) { // a burst chews soft cover where it lands
     const ix = Math.floor(ex), iz = Math.floor(ez), g = hAt(ex, ez), v = getV(ix, g - 1, iz);
-    if (SOFTV.has(v) && !world.fmark[vi(ix, g - 1, iz)]) { setV(ix, g - 1, iz, 0); recomputeColumn(ix, iz); spawnDebris([ix, g - 1, iz, v], ix + 0.5, g - 0.5, iz + 0.5, 1); }
+    if (SOFTV.has(v) && v !== V.TREE && !world.fmark[vi(ix, g - 1, iz)]) { setV(ix, g - 1, iz, 0); recomputeColumn(ix, iz); spawnDebris([ix, g - 1, iz, v], ix + 0.5, g - 0.5, iz + 0.5, 1); }
   }
   const sh = structShot(mx, my, mz, hx, hy, hz, W.heavy, best ? 0 : 1, null); // js/structs.js: a miss strikes the wall where it lands and chips it
   tracer(mx, my, mz, sh.x, sh.y, sh.z, [1, 0.9, 0.5]);

@@ -70,6 +70,7 @@ function hullTurn(e) { const k = 'hull_turn_' + e.kind; return (k in CONFIG ? tu
 function chestH(e) { return e.veh ? 1.3 : 1.15; }
 function canSee(a, b) {
   if (state.smokes && state.smokes.length && smokeBlocks(a, b)) return false; // nobody sees through a smoke screen
+  if (leavesHide(a, b)) return false; // a soldier under a crown, seen from a far vehicle (js/trees.js)
   if (a.garrison || b.garrison) return lineClearPast(a.x, a.y + eyeH(a), a.z, b.x, b.y + chestH(b), b.z, a.garrison, b.garrison);
   return lineClear(a.x, a.y + eyeH(a), a.z, b.x, b.y + chestH(b), b.z);
 }

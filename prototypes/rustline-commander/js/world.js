@@ -31,6 +31,7 @@ function hardNear(x, z) {
     if (a < -1 || a > 1 || b < -1 || b > 1) continue;
     if (world.wcls && world.wcls[i] === 2) return true; // deep water beside: a hull would hang over it
     if (h - world.groundRaw[i] > 1 && !SOFTV.has(world.vox[VH * i + h - 1]) && world.road[i] !== 2) return true;
+    if (treeBlocks(i, false)) return true; // a standing trunk (js/trees.js)
   }
   return false;
 }
@@ -172,6 +173,7 @@ function wgFrame(G) {
   world.groundRaw = new Uint8Array(N * N); world.gsm = new Float32Array(N * N); world.cor = new Float32Array(N * N * 4);
   world.buildings = []; world.bld = new Int16Array(N * N); world.props = []; world.keep = new Uint8Array(N * N);
   world.bruns = []; world.wunder = null; world.bkind = null; world.bdeck = null; // the bridges (js/bridges.js)
+  world.tfire = null; // the trees' state (js/trees.js)
   world.wbed = new Uint8Array(N * N); world.wd = null; world.wcls = null; world.wgen = null; // the water (js/land.js plans it, js/water.js runs it)
   structsReset(N); // js/structs.js: the structures on their fine grid
   world.dirty.clear(); world.gen++; world.mapDirty = true;
@@ -960,6 +962,7 @@ function mapReport() {
     if (world.wcls && world.wcls[i] === 2) continue; // deep water
     const built = world.hmap[i] - world.groundRaw[i];
     if (world.road[i] !== 2 && built > 1 && !SOFTV.has(world.vox[VH * i + world.hmap[i] - 1])) continue; // a wall
+    if (treeBlocks(i, false)) continue; // a standing trunk (js/trees.js)
     ok[i] = 1;
   }
   const seen = new Uint8Array(N * N), s = world.sites.start, q = [s.x + N * s.z]; seen[q[0]] = 1;
@@ -1046,12 +1049,13 @@ function blastVoxels(cx, cy, cz, r, H) { // H: the hit (type, damage, penetratio
   for (let y = Math.max(1, Math.floor(cy) - R); y <= Math.min(VH - 1, Math.floor(cy) + R); y++)
     for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
       if (!inMap(x, z)) continue;
-      const k = vi(x, y, z), t = world.vox[k]; if (!t || t === V.BED || world.fmark[k] === 1) continue; // a structure's cells: structBlast below
+      const k = vi(x, y, z), t = world.vox[k]; if (!t || t === V.BED || t === V.TREE || world.fmark[k] === 1) continue; // a structure's cells: structBlast below; trees: treeBlast
       if (FG.h && GROUNDV.has(t)) continue; // the ground: carved on its 25 cm grid below
       const ddx = x + 0.5 - cx, ddy = y + 0.5 - cy, ddz = z + 0.5 - cz;
       const rr = r * VHARD[t] * (0.85 + rng() * 0.3);
       if (ddx * ddx + ddy * ddy + ddz * ddz <= rr * rr) { world.vox[k] = 0; removed.push(x, y, z, t); markDirty(x, z); }
     }
+  treeBlast(cx, cy, cz, r, H ? H.dtype : 'he'); // HE fells the trees, AP and FRAG chip them (js/trees.js)
   groundCarve(cx, cy, cz, r, removed); // the ground on its 25 cm grid (js/ground.js)
   for (const v of structBlast(cx, cy, cz, r, H)) removed.push(v); // the structures on their fine grid (js/structs.js)
   // scorched ground around the blast (drawn darker, the grass burnt off)
@@ -1314,6 +1318,7 @@ function coverQuality(x, z, h) {
   const i = x + world.N * z, nh = world.hmap[i], g = world.groundRaw[i];
   if (nh < h + 1 || nh > h + 8) return 0;
   if (nh <= g || world.road[i] === 2) return nh - h >= tune.map_cliff ? 2 : 0; // bare ground or a bridge deck
+  const tc = treeCover(i); if (tc >= 0) return tc; // a trunk: heavy standing, light fallen or charred (js/trees.js)
   return SOFTV.has(getV(x, nh - 1, z)) ? 1 : 2;
 }
 /**
