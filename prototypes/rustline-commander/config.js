@@ -513,6 +513,18 @@ window.CONFIG = {
   fx_fire_occlude: { value: 0.35, min: 0, max: 1, step: 0.05 },  // how much a flame dims what is behind it (0: pure glow, washes out on pale ground)
   fx_black_smoke: { value: 0.85, min: 0.1, max: 1, step: 0.02 },  // how thick a fire's black smoke is
   fx_embers: { value: 1, min: 0, max: 4, step: 0.1 },             // sparks from fires and blasts
+  fx_bloom: { value: 1, min: 0, max: 3, step: 0.05 },             // the glow of what is brighter than white: fire, blasts, muzzle flashes (iteration 94, js/post.js; 0: off)
+  fx_bloom_threshold: { value: 1, min: 0.5, max: 4, step: 0.05 }, // how bright a pixel must be to glow
+  fx_flip: { value: 1, min: 0, max: 1, step: 1 },                 // fire, smoke and the napalm stream from fluid simulations baked in Blender (iteration 94, js/fxfire.js); 0: the sprites
+  fx_fire_hdr: { value: 6, min: 0.5, max: 12, step: 0.1 },       // how much brighter than white the fire's core burns (it blooms)
+  fx_flip_fps: { value: 24, min: 8, max: 48, step: 1 },          // frames a second the baked fire plays at
+  fx_fire_cluster: { value: 3, min: 1, max: 8, step: 0.5 },      // fires closer than this (metres) are drawn as one blaze
+  fx_water: { value: 1, min: 0, max: 3, step: 0.1 },              // spray and foam (iteration 92): shells and bullets in the water, hulls in a river (0: none)
+  fx_napalm_drops: { value: 12, min: 1, max: 30, step: 1 },        // drops of burning liquid the flamethrower throws each pulse
+  fx_napalm_speed: { value: 20, min: 6, max: 50, step: 1 },       // their speed out of the nozzle, metres a second (the arc follows)
+  fx_napalm_g: { value: 9.8, min: 1, max: 20, step: 0.2 },        // the gravity that bends the stream down
+  fx_napalm_pools: { value: 160, min: 0, max: 600, step: 10 },    // burning pools on the ground at most
+  fx_napalm_pool_s: { value: 5, min: 0.5, max: 20, step: 0.5 },   // seconds a pool burns (on water it floats and drifts with the wind)
   fire_light: { value: 30, min: 0, max: 120, step: 0.5 },           // the flickering light a fire or a blast throws on the ground
   fire_inc_r: { value: 0.9, min: 0.5, max: 4, step: 0.1 },        // reach of an incendiary's flames, times its blast radius
 

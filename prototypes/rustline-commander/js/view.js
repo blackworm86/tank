@@ -831,7 +831,7 @@ function renderWorld() {
       }
     }
   }
-  R3.renderer.render(R3.scene, R3.camera);
+  postRender(R3.scene, R3.camera); // js/post.js: HDR, bloom
 }
 
 // ---- The figures sheet (?scene=figures) ----------------------------------------------------------

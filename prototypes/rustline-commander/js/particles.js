@@ -124,12 +124,13 @@ const pfxHash = (x, z) => { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758
 function drawParticles() {
   if (!PFX.ready) initParticles();
   const S = PFX.smoke, F = PFX.fire, T = state.t || 0;
-  S.n = 0; F.n = 0; pfxTune();
+  S.n = 0; F.n = 0; pfxTune(); fxpBegin(); // js/fxplus.js: shader flames, burning pools, foam
   const wx = tune.fx_wind_x, wz = tune.fx_wind_z, fs = tune.fx_flame_size, sa = tune.fx_smoke_alpha, gl = tune.fx_glow;
   const flashes = [];
   SMK.length = 0;
   for (const f of state.fx || []) {
     if (f.t < 0) continue; // not born yet (a delayed puff)
+    if (f.kind === 'ring' || f.kind === 'foam') continue; // drawn flat on the water (js/fxplus.js)
     const k = f.t / f.life, h = pfxHash(f.x, f.z), rot0 = h * 6.28;
     if (f.kind === 'flash') {
       // a fireball: a hot core, a wide soft glow; tinted by its colour when it has one
@@ -147,11 +148,16 @@ function drawParticles() {
       const y = f.y + f.rise * (1 - (1 - k) * (1 - k));
       const tw = 0.7 + 0.3 * Math.sin(t * 30 + rot0 * 5);
       pfxPut(F, x, y, z, f.s * (1 - k * 0.5), 0, c[0] * 1.2, c[1] * 1.1, c[2], (1 - k) * tw);
+    } else if (f.kind === 'spray') {
+      // a drop of water thrown up: flies, falls, thins to mist (js/fxplus.js sends them)
+      const t = f.t, x = f.x + f.vx * t, y = f.y + f.vy * t - 4.9 * t * t, z = f.z + f.vz * t;
+      if (y < f.y - 0.3) continue;
+      const c = f.col ?? 0xe6eef0;
+      SMK.push([x, y, z, f.s * (0.7 + k * 1.4), rot0 + t, (c >> 16 & 255) / 255, (c >> 8 & 255) / 255, (c & 255) / 255, Math.min(1, k * 10) * (1 - k) * 0.85, 0]);
     } else if (isHot(f.col)) {
-      // a tongue of flame: rises, narrows, goes yellow to red
-      const c = flameCol(k * 1.05), up = f.rise * (k * 0.8 + k * k * 0.2), fl = 0.85 + 0.15 * Math.sin(T * 24 + rot0 * 7);
-      const sz = f.s * fs * (1.25 - k * 0.75) * fl * 2.0;
-      pfxPut(F, f.x + wx * f.t * 0.3, f.y + up, f.z + wz * f.t * 0.3, sz, (h - 0.5) * 0.4, c[0], c[1], c[2], Math.min(1, k * 8) * (1 - k) * 0.95, 1.5 - k * 0.4);
+      // a tongue of flame: a shader flame (js/fxplus.js) that rises and dies
+      const up = f.rise * (k * 0.6 + k * k * 0.2), w = f.s * fs * 1.7 * (1.1 - k * 0.5);
+      fxFlame(f.x + wx * f.t * 0.3, f.y + up - w * 0.4, f.z + wz * f.t * 0.3, w, w * 2.3, h, Math.min(1, k * 8) * (1 - k * k), 1, 1, 1, (h - 0.5) * 0.3);
     } else {
       // a puff of smoke: swells, rises with an easing, drifts with the wind, fades in and out
       const c = f.col != null ? f.col : 0x6f6259, r = (c >> 16 & 255) / 255, g = (c >> 8 & 255) / 255, b = (c & 255) / 255;
@@ -174,11 +180,15 @@ function drawParticles() {
     const base = f.ground ? p.y + 0.15 : p.y - 0.05;
     const big = (0.75 + 0.6 * h) * fs * life * (step > 1 ? 1.3 : 1);   // fires differ: some roar, some lick
     pfxPut(F, p.x, base + 0.4, p.z, 3.4 * gl * life * Math.sqrt(step), 0, 0.55 * wob, 0.2 * wob, 0.04, 0.6);
-    for (let j = 0; j < 4; j++) {
-      const ph = (T * (1.3 + j * 0.31 + h * 0.4) + h * 3 + j * 0.29) % 1;   // each flame climbs and is born again
-      const c = flameCol(ph * 0.95), sw = Math.sin(T * 9 + j * 2 + h * 20) * 0.15, o = (j - 1.5) * 0.22;
-      pfxPut(F, p.x + sw + o + wx * ph * 0.35, base + 0.1 + ph * 2.1 * big, p.z + o * 0.6 + wz * ph * 0.35,
-        (1.6 - ph * 1.05) * big, sw * 0.8, c[0], c[1], c[2], Math.min(1, ph * 7) * (1 - ph) * 0.95 * life, 1.7 - ph * 0.5);
+    // shader flames (js/fxplus.js): a burning crown is a ring of tall tongues, a patch on the ground a pool of fire under two or three
+    const lean = -wx * 0.07;
+    if (f.tree != null) {
+      for (let j = 0; j < 4; j++) { const a = h * 6.28 + j * 1.57, rr = 0.7 + (j & 1) * 0.35; fxFlame(p.x + Math.cos(a) * rr, base - 1.2 + (j & 1) * 0.6, p.z + Math.sin(a) * rr, 1.5 * big, 3.4 * big, h + j * 0.21, life, 1, 1, 1, lean); }
+      fxFlame(p.x, base - 0.3, p.z, 1.9 * big, 4.2 * big, h + 0.9, life, 1, 1, 1, lean);
+    } else {
+      if (f.ground && FXP.ready) fxpPut(FXP.decal, p.x, base - 0.1, p.z, 2.2 * big, 2.2 * big, h * 6.28, h, 0, 1, 1, 1, life * 0.8);
+      const n = f.ground ? 3 : 2;
+      for (let j = 0; j < n; j++) { const o = (j - (n - 1) / 2) * 0.35 * big; fxFlame(p.x + o, base - 0.05, p.z + o * 0.5 * Math.sin(h * 9), (1.0 + 0.3 * ((j + 1) % 2)) * big, (2.0 + h * 0.9 + 0.5 * (j % 2)) * big, h + j * 0.31, life, 1, 1, 1, lean); }
     }
     if (lights.length < PFX.lights.length && !lights.some(q => (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < 64)) lights.push({ x: p.x, y: base + 1.2, z: p.z, w: wob * life, fire: true });
   }
@@ -197,6 +207,8 @@ function drawParticles() {
     l.intensity = tune.fire_light * (q.fire ? q.w : q.w * 3);
     l.distance = q.fire ? 12 : 10 + q.w * 4;
   });
+  fxfDraw(T); // js/fxfire.js: fire, smoke and the napalm stream as flipbooks of baked fluid simulations
+  fxpDraw(T); // js/fxplus.js
   for (const Lr of [S, F]) {
     Lr.g.instanceCount = Lr.n;
     for (const a of ['iPos', 'iSz', 'iCol']) Lr.g.getAttribute(a).needsUpdate = true;

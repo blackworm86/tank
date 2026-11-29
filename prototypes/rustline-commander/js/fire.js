@@ -81,7 +81,7 @@ function updateFires(dt) {
     if (f.tree != null) treeFireTick(f); // a crown passes the fire to the crowns near it (js/trees.js)
     else if (f.ground && rng() < tune.tree_catch) treesIgniteNear(f.x, f.z, 1.2, 1, f.src); // the tree over a burning patch
     const p = firePos(f);
-    if (state.fx && rng() < fxP) state.fx.push({ kind: 'smoke', x: p.x + (rng() - 0.5) * 0.4, y: p.y + 0.2, z: p.z + (rng() - 0.5) * 0.4, t: 0, life: 0.7, s: 0.45, rise: 2.2, col: rng() < 0.5 ? 0xff7a1a : 0xffb030 });
+    if (state.fx && !tune.fx_flip && rng() < fxP) state.fx.push({ kind: 'smoke', x: p.x + (rng() - 0.5) * 0.4, y: p.y + 0.2, z: p.z + (rng() - 0.5) * 0.4, t: 0, life: 0.7, s: 0.45, rise: 2.2, col: rng() < 0.5 ? 0xff7a1a : 0xffb030 });
     // black smoke, thick and rising high, lit orange from below while it is low (iteration 79)
     if (state.fx && rng() < fxP * 0.8) state.fx.push({ kind: 'smoke', x: p.x + (rng() - 0.5) * 0.8, y: p.y + 1.2, z: p.z + (rng() - 0.5) * 0.8, t: 0, life: 4.5 + rng() * 2.5, s: 1 + rng() * 0.7, rise: 7 + rng() * 4, col: rng() < 0.5 ? 0x141110 : 0x1e1916, heat: 1 });
     if (state.fx && rng() < fxP * 0.35 * tune.fx_embers) state.fx.push({ kind: 'ember', x: p.x + (rng() - 0.5) * 0.6, y: p.y + 0.3, z: p.z + (rng() - 0.5) * 0.6, t: 0, life: 1 + rng() * 1.2, s: 0.09 + rng() * 0.06, rise: 2.5 + rng() * 2.5, vx: (rng() - 0.5) * 0.8, vz: (rng() - 0.5) * 0.8 });
