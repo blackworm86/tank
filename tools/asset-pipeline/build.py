@@ -6,7 +6,7 @@
 # solid looks outward, exports <game>/assets/models/<id>.glb, and keeps the .blend and a preview render in
 # tools/asset-pipeline/out/. The spec is in the game's frame (metres, x left, y up, z forward); Blender's is x left,
 # -y forward, z up, and the glTF exporter brings it back.
-import bpy, sys, os, json, math, glob
+import bpy, sys, os, json, math, glob, re
 from mathutils import Matrix, Euler, Vector
 from mathutils.bvhtree import BVHTree
 
@@ -225,6 +225,91 @@ def overlaps(dg):
             pf = S[f.name][1]
             hits = [p for p in pf if abs(abs(p.x) - tx) < ws / 2 and in_convex(hull2, (p.z, p.y))]
             if hits: out.append(f'wide track into {f.name} ({len(hits)} points, at {tuple(round(v, 2) for v in hits[0])})')
+    return out
+
+
+LEVEL_RE = re.compile(r'^(UPG\.\w+\.\d+|KIT\.\w+)$')
+
+
+def surface_samples(co, polys, step=0.05):
+    """Points over every face of a mesh (corners, then a grid about `step` apart on each triangle of the face)."""
+    out = list(co)
+    for p in polys:
+        for k in range(1, len(p) - 1):
+            a, b, c = co[p[0]], co[p[k]], co[p[k + 1]]
+            n = min(12, max(1, math.ceil(max((b - a).length, (c - b).length, (a - c).length) / step)))
+            for i in range(n + 1):
+                for j in range(n + 1 - i):
+                    out.append(a + (b - a) * (i / n) + (c - a) * (j / n))
+    return out
+
+
+def level_audit(dg):
+    """The vehicle with every upgrade level on at once (design/asset-pipeline.md, Controlli): a level going into a
+    level of another system (the coaxial's levels each on its own, as the game shows one); a part riding on the
+    turret (its load, its levels, the gun and its levels) going into what is fixed on the hull (the hull, its load,
+    its levels) as the turret turns, every 10 degrees, the gun level; a level's part touching nothing it can hang on
+    (its own level, the levels under it of the same system, the base model), sampled over its faces, 1.5 cm slack.
+    The Corazza's hull and turret parts (ARMOR, ARMORT) count as one system. Returns ['levels: ...', ...]."""
+    fam = lambda s: 'ARMOR' if s in ('ARMOR', 'ARMORT') else s
+    def lroot(ob):
+        a = ob
+        while a:
+            if LEVEL_RE.match(a.name): return a.name
+            a = a.parent
+        return None
+    def on_turret(ob):
+        a = ob
+        while a:
+            if a.name == 'TURRET': return True
+            a = a.parent
+        return False
+    M = []
+    for ob in bpy.data.objects:
+        if ob.type != 'MESH' or ob.name == 'TRACK.SHOE': continue
+        r = lroot(ob)
+        if r and r.startswith('KIT.'): continue
+        tree, pts = solid_parts(ob, dg)
+        if not tree: continue
+        ev = ob.evaluated_get(dg); me = ev.to_mesh(); W = CI @ ob.matrix_world
+        co = [W @ v.co for v in me.vertices]; polys = [tuple(p.vertices) for p in me.polygons]; ev.to_mesh_clear()
+        M.append({'name': ob.name, 'root': r, 'sys': fam(r.split('.')[1]) if r else None, 'lv': int(r.split('.')[2]) if r else 0,
+                  'tur': on_turret(ob), 'tree': tree, 'pts': pts, 'co': co, 'polys': polys,
+                  'lo': Vector([min(p[i] for p in co) for i in range(3)]), 'hi': Vector([max(p[i] for p in co) for i in range(3)])})
+    near = lambda a, b, m: all(a['lo'][i] - m <= b['hi'][i] and b['lo'][i] - m <= a['hi'][i] for i in range(3))
+    U = [m for m in M if m['root']]
+    out = []
+    for i, a in enumerate(U):  # levels of different systems
+        for b in U[i + 1:]:
+            if a['sys'] == b['sys'] or not near(a, b, 0): continue
+            hits = [p for p in a['pts'] if in_box(b['co'], p) and inside(b['tree'], p)] + [p for p in b['pts'] if in_box(a['co'], p) and inside(a['tree'], p)]
+            if hits: out.append(f"levels: {a['name']} into {b['name']} ({len(hits)} points, at {tuple(round(v, 2) for v in hits[0])})")
+    if 'TURRET' in bpy.data.objects:  # the turret turning
+        tp = CI @ bpy.data.objects['TURRET'].matrix_world.translation
+        H = [m for m in M if not m['tur'] and not m['name'].startswith(('WHEEL.', 'SPROCKET.', 'IDLER.', 'ANT.'))]
+        sweep = {}
+        for deg in range(0, 360, 10):
+            R = Matrix.Rotation(math.radians(deg), 3, 'Y')
+            for a in M:
+                if not a['tur'] or a['name'] == 'TURRET': continue
+                pr = [tp + R @ (p - tp) for p in a['pts']]
+                lo = Vector([min(p[i] for p in pr) for i in range(3)]); hi = Vector([max(p[i] for p in pr) for i in range(3)])
+                for b in H:
+                    if not all(lo[i] <= b['hi'][i] and b['lo'][i] <= hi[i] for i in range(3)): continue
+                    if any(in_box(b['co'], p) and inside(b['tree'], p) for p in pr): sweep.setdefault((a['name'], b['name']), []).append(deg)
+        for (a, b), d in sorted(sweep.items()): out.append(f"turning: {a} into {b} with the turret at {d[0]}-{d[-1]} degrees")
+    for a in U:  # floating
+        ok = False; sa = None
+        for b in M:
+            if b is a or not near(a, b, 0.05): continue
+            if b['root'] and b['root'] != a['root'] and (b['sys'] != a['sys'] or a['sys'] == 'COAX' or b['lv'] > a['lv']): continue
+            if any(in_box(b['co'], p) and inside(b['tree'], p) for p in a['co']) or any(in_box(a['co'], p) and inside(a['tree'], p) for p in b['co']): ok = True; break
+            if sa is None: sa = surface_samples(a['co'], a['polys'])
+            for p in sa:
+                h = b['tree'].find_nearest(p)
+                if h[0] is not None and h[3] < 0.015: ok = True; break
+            if ok: break
+        if not ok: out.append(f"floating: {a['name']} touches nothing it can hang on")
     return out
 
 
@@ -666,6 +751,7 @@ def build_one(spec, spec_path):
         bpy.data.objects['HULL']['clearance'] = json.dumps(clear); bpy.data.objects['HULL']['zone'] = json.dumps(zone)
     if spec['family'].startswith('hull.'):
         ov = overlaps(dg); bpy.data.objects['HULL']['overlaps'] = json.dumps(ov); warn += ov
+        au = level_audit(dg); bpy.data.objects['HULL']['audit'] = json.dumps(au); warn += au
     for ob in bpy.context.scene.objects:
         if ob.type != 'MESH': continue
         ev = ob.evaluated_get(dg); me = ev.to_mesh(); t = sum(len(p.vertices) - 2 for p in me.polygons); ev.to_mesh_clear()
