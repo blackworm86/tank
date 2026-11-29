@@ -24,7 +24,7 @@ function shopTab() { return SHOP_TABS[state.shopTab] || SHOP_TABS[shopTabs()[0]]
 function drawShop() {
   UI.buttons = [];
   ctx.fillStyle = 'rgba(14,10,8,0.6)'; ctx.fillRect(0, 0, W, H);
-  const x0 = 110, y0 = 40, w = W - 220, h = H - 80;
+  const x0 = 40, y0 = 40, w = W - 80, h = H - 80; // wide: the vehicle tab's 3D showcase needs the room (iteration 96)
   panel(x0, y0, w, h);
   text(state.sandbox ? 'Officina di prova · tutto gratis' : state.shopSite.field ? 'Officina da campo - prima di partire' : 'Officina - ' + state.shopSite.name, x0 + 24, y0 + 30, 24, '#ffd9a0', 'left');
   gearIcon(x0 + w - 200, y0 + 30, 10, HC.gold); text(state.sandbox ? 'rottami illimitati' : state.scrap + ' rottami', x0 + w - 184, y0 + 30, 18, HC.gold, 'left');

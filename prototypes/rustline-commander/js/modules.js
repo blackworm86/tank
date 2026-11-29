@@ -103,17 +103,17 @@ function plateParts(par, pieces, hex, cond, seed) {
 const SHOW_UPGRADE_LOOKS = false;
 /**
  * Puts the standard systems' looks and the advanced systems' looks on the command vehicle's model g
- * (made by the hull's own builder). The barrel length L comes from the weapon; the roof goes on the
+ * (made by the hull's own builder); all puts every look on, the hidden ones too (the workshop's showcase). The barrel length L comes from the weapon; the roof goes on the
  * turret, or on the hull of the APC.
  */
-function dressTank(g, hull) {
+function dressTank(g, hull, all) { // all: every look, as in the workshop's showcase (js/systems/showcase.js)
   const u = g.userData, G = { hull: u.hull, tur: u.turret, gun: u.gun, root: g };
   const D = (u.asset && ASSETS.cat[u.asset] && ASSETS.cat[u.asset].dim) || HULL_DIM[hull]; // a hull from the catalog brings its own sizes (metres)
   const L = tankBarrel(hull);
   const R = D.roofHull ? { p: u.hull, x: D.roofHull[0], y: D.roofHull[1], z: D.roofHull[2] } : { p: u.turret, x: D.roofTur[0], y: D.roofTur[1], z: D.roofTur[2] };
   const ids = [];
-  for (const S of STD_SYSTEMS) if (S.weapon || SHOW_UPGRADE_LOOKS) ids.push(...S.look[Math.min(lvl(S.id), S.look.length - 1)]);
-  if (SHOW_UPGRADE_LOOKS) for (const id of state.systems || []) if (SYSTEMS[id] && SYSTEMS[id].look) ids.push(SYSTEMS[id].look);
+  for (const S of STD_SYSTEMS) if (S.weapon || all || SHOW_UPGRADE_LOOKS) ids.push(...S.look[Math.min(lvl(S.id), S.look.length - 1)]);
+  if (all || SHOW_UPGRADE_LOOKS) for (const id of state.systems || []) if (SYSTEMS[id] && SYSTEMS[id].look) ids.push(SYSTEMS[id].look);
   for (const id of ids) {
     if (assetMount(u.sockets, assetFor('look:' + id, u.asset))) continue; // js/assets.js: the module's model (for this hull, when fitted) on a socket that takes it
     if (MODULES[id] && MODULES[id].build) MODULES[id].build(G, D, 1, L, R);

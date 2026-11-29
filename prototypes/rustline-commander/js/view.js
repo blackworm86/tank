@@ -565,11 +565,7 @@ function makeCrateModel(body, band) {
 function modelFor(e) {
   // a role with a model in the catalog (js/assets.js) is drawn from it; until the model is read, the code-built stand-in, swapped later
   const fromAsset = (use, make, fall) => { const id = assetFor(use); if (assetReady(id)) return make(id); const g = fall(); if (id) g.userData.fallback = true; return g; };
-  if (e.kind === 'tank') { // the hull's model from the catalog ('hull:apc', 'hull:light', 'hull:mbt'), else its code-built stand-in
-    const L = tankLook(), code = { apc: () => makeAPCModel(L.barrel, { command: true, seed: 1 }), light: () => makeLightTankModel(L.barrel) }[L.hull] || (() => makeTankModel(L));
-    const g = fromAsset('hull:' + L.hull, id => makeAssetVehicle(id, null, { gunK: tankStats().barrel / GUN_REF }), code);
-    dressTank(g, L.hull); return g; // modules.js: the fitted modules
-  }
+  if (e.kind === 'tank') return makeCommandModel(false);
   if (e.kind === 'apc') return fromAsset('unit:apc', id => makeAssetVehicle(id, 1.44), () => makeAPCModel(1.44, { command: false, seed: e.id || 1 }));
   if (e.kind === 'jeep') return makeJeepModel();
   if (e.kind === 'ltank') return makeLightTankModel();
@@ -650,6 +646,16 @@ function addXray(model, hex) {
   if (!m) m = R3.xray[hex] = new THREE.MeshBasicMaterial({ color: hex, depthWrite: false, depthFunc: THREE.GreaterDepth, fog: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -60 }); // a little slack: a hull dipping into a slope is not hidden
   const parts = []; model.traverse(o => { if (o.isMesh && o !== model.userData.ring) { if (o.userData.noXray) o.renderOrder = 2; else parts.push(o); } }); // no twin, but drawn after the twins all the same
   for (const o of parts) { const x = new THREE.Mesh(o.geometry, m); x.userData.xray = true; x.renderOrder = 1; o.renderOrder = 2; o.add(x); }
+}
+/**
+ * The command vehicle as fitted now: the hull's model from the catalog ('hull:apc', 'hull:light', 'hull:mbt'), else
+ * its code-built stand-in, dressed with the fitted modules (modules.js). all: every look on, the ones hidden in play too.
+ */
+function makeCommandModel(all) {
+  const L = tankLook(), code = { apc: () => makeAPCModel(L.barrel, { command: true, seed: 1 }), light: () => makeLightTankModel(L.barrel) }[L.hull] || (() => makeTankModel(L));
+  const id = assetFor('hull:' + L.hull), g = assetReady(id) ? makeAssetVehicle(id, null, { gunK: tankStats().barrel / GUN_REF }) : code();
+  if (id && !assetReady(id)) g.userData.fallback = true;
+  dressTank(g, L.hull, all); return g;
 }
 function syncModel(e) {
   if (e.model && e.model.userData.fallback && ASSETS.gen && e.alive) { R3.units.remove(e.model); e.model = null; } // its model has been read: the stand-in goes

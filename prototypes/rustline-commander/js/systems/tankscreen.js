@@ -33,7 +33,7 @@ function stdPreview(id) {
 }
 
 // ---- Hover zones: the detail card shows the last zone under the mouse -------------------------------------
-const TSZ = { hot: null };
+const TSZ = { hot: null, last: null }; // last: the zone of the frame before (the showcase draws before the boxes)
 function tsZone(x, y, w, h, item) { if (MS.x >= x && MS.x <= x + w && MS.y >= y && MS.y <= y + h) TSZ.hot = item; return TSZ.hot === item; }
 
 /**
@@ -42,7 +42,7 @@ function tsZone(x, y, w, h, item) { if (MS.x >= x && MS.x <= x + w && MS.y >= y 
  */
 function drawTankPanel(x0, w, cy, bottom, live) {
   TSZ.hot = null;
-  const L = { x: x0 + 24, w: 250 }, R = { x: x0 + w - 24 - 250, w: 250 };
+  const L = { x: x0 + 24, w: 226 }, R = { x: x0 + w - 24 - 226, w: 226 };
   const C = { x: L.x + L.w + 20, w: R.x - 20 - (L.x + L.w + 20) };
   const detH = 122, mainB = bottom - detH - 10;
   drawWeaponCol(L, cy, mainB, live);
@@ -50,6 +50,7 @@ function drawTankPanel(x0, w, cy, bottom, live) {
   if (live && state.tsPick) drawPick(C, cy, mainB);
   else drawHullCol(C, cy, mainB, live);
   drawDetail(x0 + 24, bottom - detH, w - 48, detH, live);
+  TSZ.last = TSZ.hot;
 }
 
 // ---- Left: the main weapon and its rounds ------------------------------------------------------------------
@@ -84,30 +85,15 @@ function drawWeaponCol(L, cy, mainB, live) {
   });
 }
 
-// ---- Middle: the hull from above with the 9 standard systems around it ---------------------------------------
+// ---- Middle: the vehicle in 3D (js/systems/showcase.js) with the 9 standard systems around it -----------------
 function drawHullCol(C, cy, mainB, live) {
   text('Sistemi standard · ' + stdMax() + ' livelli', C.x + C.w / 2, cy + 8, 16, '#ffd9a0');
-  const bw = 160, top = cy + 22, n = STD_LEFT.length, step = Math.floor((mainB - top) / n), bh = Math.min(64, step - 6);
-  const hx0 = C.x + bw + 14, hx1 = C.x + C.w - bw - 14, hw = hx1 - hx0, mid = (hx0 + hx1) / 2;
-  // the drawing: tracks, hull, turret, barrel, antenna
-  const hh = Math.min(mainB - top - 60, hw * 2.1), ht = top + 40 + Math.max(0, (mainB - top - 50 - hh) / 2), hb = ht + hh;
-  ctx.fillStyle = '#2a201a'; ctx.fillRect(hx0 + 2, ht, hw * 0.2, hh); ctx.fillRect(hx1 - 2 - hw * 0.2, ht, hw * 0.2, hh);
-  ctx.strokeStyle = '#4a3a2e'; ctx.lineWidth = 1;
-  for (let yy = ht + 6; yy < hb; yy += 10) { ctx.beginPath(); ctx.moveTo(hx0 + 2, yy); ctx.lineTo(hx0 + 2 + hw * 0.2, yy); ctx.moveTo(hx1 - 2 - hw * 0.2, yy); ctx.lineTo(hx1 - 2, yy); ctx.stroke(); }
-  rrect(hx0 + hw * 0.16, ht + 8, hw * 0.68, hh - 16, 8, '#5e5034', '#8a7650');
-  const tx = mid, ty = ht + hh * 0.42, tr = hw * 0.26;
-  ctx.fillStyle = '#6e5e3c'; ctx.strokeStyle = '#a08a5a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(tx, ty, tr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#8a7650'; ctx.fillRect(tx - 4, top + 4, 8, ty - tr - top - 2);
-  ctx.fillStyle = '#4a4030'; ctx.fillRect(tx + 7, ty - tr - 22, 4, 22);
-  const ax = hx0 + hw * 0.27, ay = hb - 30; ctx.strokeStyle = '#c8b48a'; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(ax, ay - 26); ctx.stroke();
-  // where each system sits on the drawing
-  const AT = {
-    turret: [tx, ty], stab: [tx - tr * 0.6, ty + tr * 0.4], gun: [tx, top + 14], coax: [tx + 9, ty - tr - 14], radio: [ax, ay - 20],
-    armor: [mid + hw * 0.2, ht + 14], engine: [mid + hw * 0.15, hb - 18], tracks: [hx1 - 2 - hw * 0.1, ht + hh * 0.5], bay: [mid + hw * 0.05, ty + tr + (hb - ty - tr) * 0.4],
-  };
+  const bw = 150, top = cy + 22, n = STD_LEFT.length, step = Math.floor((mainB - top) / n), bh = Math.min(64, step - 6);
+  const vx = C.x + bw + 12, vw = C.w - 2 * bw - 24;
+  const AT = drawShowcase(vx, top, vw, mainB - top - 4, TSZ.last, live), mid = [vx + vw / 2, top + (mainB - top) / 2];
   const box = (id, x, y, left) => {
     const S = STD[id], l = lvl(id), c = stdCost(id), hot = tsZone(x, y, bw, bh, 'std:' + id);
-    const [px, py] = AT[id], ex = left ? x + bw : x;
+    const [px, py] = AT[id] || mid, ex = left ? x + bw : x;
     ctx.strokeStyle = hot ? '#ffe08a' : l ? 'rgba(255,211,106,0.55)' : 'rgba(200,180,140,0.25)'; ctx.lineWidth = hot ? 2 : 1;
     ctx.beginPath(); ctx.moveTo(ex, y + bh / 2); ctx.lineTo(px, py); ctx.stroke();
     ctx.fillStyle = hot ? '#ffe08a' : '#d8c6a4'; ctx.beginPath(); ctx.arc(px, py, 3, 0, Math.PI * 2); ctx.fill();
@@ -225,7 +211,7 @@ function drawDetail(x, y, w, h, live) {
 function drawTankScreen() {
   UI.buttons = [];
   ctx.fillStyle = 'rgba(14,10,8,0.62)'; ctx.fillRect(0, 0, W, H);
-  const x0 = 110, y0 = 40, w = W - 220, h = H - 80;
+  const x0 = 40, y0 = 40, w = W - 80, h = H - 80;
   panel(x0, y0, w, h);
   text('Mezzo · ' + HULLS[state.hull].name, x0 + 24, y0 + 30, 24, '#ffd9a0', 'left');
   gearIcon(x0 + w - 200, y0 + 30, 10, HC.gold); text(state.scrap + ' rottami', x0 + w - 184, y0 + 30, 18, HC.gold, 'left');
