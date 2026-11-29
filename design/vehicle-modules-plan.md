@@ -1,5 +1,7 @@
 # Piano: mezzi modulari visibili
 
+> **Superato** (2026-11-29) da `design/vehicle-modules-v2.md`: sistemi base per scafo e il loro aspetto.
+
 > Rustline Commander · scritto nell'iteration 16 · costruito nell'iteration 18 (vedi "Deciso e costruito" in fondo).
 > Richiesta: "voglio che una modifica si veda sul mezzo (una torretta nuova, un doppio cannone,
 > placche di corazzatura, cingoli più ampi ecc.)".

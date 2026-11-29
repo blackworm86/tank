@@ -150,7 +150,9 @@ details summary { cursor: pointer; font-weight: 600 }
 <script>
 'use strict';
 const PHASES = [['Catalogo', 'scheda e ruolo nel gioco'], ['Concept', 'tavola Gemini scelta'], ['Specifica', 'misure e agganci in metri'], ['Kit a nodi', 'gruppi Geometry Nodes'], ['Build', '.glb e anteprima'], ['Controllo', 'contratto, budget, matrice'], ['In gioco', 'montato per ruolo'], ['Animazione', 'cingoli, scheletro, esplosione']];
-const GROUPS = ['Mezzi del giocatore', 'Alleati', 'Predoni', 'Moduli', 'Soldati'];
+const GROUPS = ['Mezzi del giocatore', 'Sistemi', 'Armi', 'Alleati', 'Predoni', 'Soldati', 'Moduli superati'];
+/** The groups in order, then any group a card names that the list above does not know (so no card is ever hidden). */
+function groupsAll() { const g = [...GROUPS]; for (const c of S.cards.values()) if (c.group && !g.includes(c.group)) g.push(c.group); return g; }
 const WORD = { ok: 'fatto', warn: 'da rifare', fail: 'fallito', todo: 'da fare', na: 'non serve' };
 const S = { db: null, assets: null, uid: null, canWrite: true, style: null, tpl: null, summary: null, cards: new Map(), sel: null, tab: 'prompt', group: 'Tutti', phase: -1,
   sub: { concepts: [], models: [], issues: [] }, unsub: [], revImg: null, pending: null, loaded: false };
@@ -177,7 +179,7 @@ function promptVer(c) { const t = tplOf(c); return 'S' + (S.style ? S.style.v : 
 function promptText(c) { const t = tplOf(c); if (!t || !S.style) return ''; return t.text.split('{SUBJECT}').join(c.subject || '').split('{STYLE}').join(S.style.text); }
 
 // ---- the catalogue ------------------------------------------------------------------------------------------------
-function cardsList() { return [...S.cards.values()].sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) || String(a.name).localeCompare(String(b.name), 'it')); }
+function cardsList() { return [...S.cards.values()].sort((a, b) => groupsAll().indexOf(a.group) - groupsAll().indexOf(b.group) || String(a.name).localeCompare(String(b.name), 'it')); }
 const firstOpen = c => (c.phases || []).findIndex(p => p !== 'ok' && p !== 'na');
 function renderRail() {
   const all = cardsList(), R = $('rail'); R.replaceChildren();
@@ -190,7 +192,7 @@ function renderRail() {
 }
 function renderFilters() {
   const F = $('filters'); F.replaceChildren();
-  for (const g of ['Tutti', ...GROUPS]) {
+  for (const g of ['Tutti', ...groupsAll()]) {
     const n = g === 'Tutti' ? S.cards.size : cardsList().filter(c => c.group === g).length;
     F.append(h('button', { class: 'chipbtn' + (S.group === g ? ' on' : ''), onclick: () => { S.group = g; renderFilters(); renderList(); } }, g + ' ', h('span', { class: 'mono', text: n })));
   }
@@ -202,7 +204,7 @@ function renderList() {
   L.replaceChildren();
   if (!S.loaded) { L.append(h('p', { class: 'empty', style: 'padding:12px', text: 'Il catalogo compare qui appena il database risponde.' })); return; }
   if (!list.length) { L.append(h('p', { class: 'empty', style: 'padding:12px', text: S.cards.size ? 'Nessun asset con questi filtri.' : 'Il catalogo è vuoto: chiedi a Claude di caricarlo.' })); return; }
-  for (const g of GROUPS) {
+  for (const g of groupsAll()) {
     const G = list.filter(c => c.group === g); if (!G.length) continue;
     L.append(h('div', { class: 'grp', text: g + ' · ' + G.length }));
     for (const c of G) {

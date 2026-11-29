@@ -41,6 +41,31 @@ TEMPLATES = {
             "rendering exactly as they are. Add one thing, shown in every view where it would be visible: {SUBJECT}. It is "
             "old and worn like the rest of the vehicle, fitted by hand in a field workshop. Change nothing else; add no text "
             "and no labels.\n\n{STYLE}")},
+    'part': {
+        'name': 'Pezzo in tre livelli (sistema base)', 'v': 1,
+        'attach': "Nessun allegato: con un'immagine allegata Gemini la ricopia quasi uguale. Lo stile sta tutto nel testo; dove va montato il pezzo lo dice il soggetto.",
+        'text': (
+            "Concept sheet for one upgradeable vehicle part in an original post-apocalyptic real-time tactics video game, "
+            "shown at three upgrade levels side by side in three columns, left to right level 1, level 2, level 3, each "
+            "level clearly bigger, heavier or more elaborate than the one before. In every column: the part alone in "
+            "orthographic front, side and top views and one three-quarter view, all at the same scale; under the three "
+            "columns, one row with a three-quarter view of each level fitted in its place on a plain olive drab tracked "
+            "armoured vehicle, so it reads where it sits and how big it is. A 1.8 m human figure for scale on the left, "
+            "plain light grey background, soft even lighting, no text, no numbers, no labels, no logos.\n\nThe part: "
+            "{SUBJECT}. Real military hardware proportions, made from salvaged parts in a field workshop; an original "
+            "design, not a copy of any real product.\n\n{STYLE}")},
+    'weapon': {
+        'name': 'Arma principale (con i 3 livelli)', 'v': 1,
+        'attach': "Nessun allegato: con un'immagine allegata Gemini la ricopia quasi uguale. Lo stile sta tutto nel testo.",
+        'text': (
+            "Concept sheet for an original turret-mounted main weapon of an armoured vehicle in a post-apocalyptic "
+            "real-time tactics video game. Top half: the weapon alone with its mantlet and cradle, without the turret, in "
+            "orthographic side, front and top views and one three-quarter view from the front left, all at the same scale, "
+            "a 1.8 m human figure beside it for scale. Bottom half: three side views of the same weapon left to right, "
+            "upgraded at level 1, level 2 and level 3, each one building on the one before. Plain light grey background, "
+            "soft even lighting, no text, no numbers, no labels, no logos.\n\nThe weapon: {SUBJECT}. Real military "
+            "hardware proportions, visible bolts, clamps and cables, worn and repaired by hand; an original design, not a "
+            "copy of any real weapon.\n\n{STYLE}")},
     'soldier': {
         'name': 'Tavola di un personaggio', 'v': 1,
         'attach': "Nessun allegato: con un'immagine allegata Gemini la ricopia quasi uguale. Lo stile sta tutto nel testo.",
@@ -99,6 +124,34 @@ MODS = [
     ('b_handles', 'Maniglie esterne', "grab handles and footsteps welded along the hull sides for infantry riding outside"),
     ('b_bay', 'Vano ampliato', "an enlarged troop compartment: a raised boxy roof extension at the back with a hatch and vision slits"),
 ]
+# The 9 standard systems' looks, one sheet per system with its three levels (design/vehicle-modules-v2.md, B).
+# The main gun's own levels are on each weapon's sheet. Vano truppe is the APC's, Maniglie the tanks'.
+P = 'part'; W = 'weapon'
+SYSTEMS = [
+    ('radio', 'Radio', "the commander's radio and its aerial at the rear of the turret roof. Level 1: a radio set in an armoured box with two whip aerials on spring bases; level 2: a telescopic mast with a dipole crossbar and thin guy wires, folding back along the turret; level 3: a compact satellite antenna, a small dome radome or a folding dish on a short post, with a junction box and cables"),
+    ('turret', 'Torretta', "the turret's traverse drive, around the turret ring and in the bustle at the turret rear. Level 1: a bolted shrapnel guard collar around the turret ring; level 2: an armoured electric traverse motor housing on the bustle with a cable run; level 3: a hydraulic drive, a bigger housing with pipes, an accumulator cylinder and cooling fins"),
+    ('stab', 'Stabilizzatore', "the main gun's stabiliser. Level 1: a gyroscope box with cables bolted on the side of the turret; level 2: two hydraulic actuators on the gun cradle linked to the mantlet; level 3: a stabilised gunner's sight head, a periscope box with armoured shutters, on the turret roof"),
+    ('coax', 'Coassiale', "the coaxial machine gun beside the main gun in the mantlet. Level 1: a heavy barrel with a perforated cooling jacket; level 2: a water-cooled barrel with a thick jacket and a hose to a small water can; level 3: twin machine guns side by side fed by belts from an ammunition box"),
+    ('armor', 'Corazza', "add-on armour for the hull front, the hull sides and the turret cheeks, following the sloped faces. Level 1: welded steel plates on rails across the sloped front; level 2: the same plus spaced plates or slat skirts hung on the hull sides over the tracks; level 3: the same plus rows of composite or explosive reactive armour blocks on the front and on the turret cheeks"),
+    ('engine', 'Motore', "engine upgrades seen at the rear of the hull and on the rear fenders, never on the engine deck. Level 1: new exhaust pipes and a perforated heat shield on the rear plate; level 2: bigger air filters in boxes on the rear fenders and a larger rear grille; level 3: a turbo, two tall exhaust stacks at the rear corners and an intercooler box"),
+    ('tracks', 'Cingoli e ruote', "the running gear of a tracked vehicle. Level 1: wider tracks with extension plates on every link and the fenders widened to match; level 2: grousers (ice cleats) on the track links and long rubber mud flaps; level 3: reinforced road wheels with thicker rims, a heavy-duty idler and track tensioner"),
+    ('bay', 'Vano truppe (APC)', "the troop compartment of a boxy tracked armoured personnel carrier (only this vehicle has one). Level 1: firing ports with armoured covers along the hull sides; level 2: two rows of roof hatches over the troop compartment; level 3: a big rear ramp door folding down on a hydraulic arm"),
+    ('handles', 'Maniglie (carri)', "tank riders' fittings on a tank hull (tanks have no troop compartment, the infantry rides outside). Level 1: steel grab rails welded along the hull sides and the turret sides; level 2: folding seats with footrests on the fenders; level 3: small armoured rider platforms with side shields on the rear fenders, with soldiers seated on them"),
+]
+# The main weapons (js/content/base/arsenal.js), each with the three levels of the Arma principale system.
+WEAPONS = [
+    ('ac25', 'Cannoncino 25 mm', "a 25 mm autocannon in a small mantlet: a thin long barrel with a flash hider, a box ammunition feed on the side, a coaxial machine gun beside it. Level 1: a perforated heat shroud on the barrel; level 2: a longer barrel with a muzzle velocity sensor; level 3: a heavy muzzle brake and a second, bigger feed box"),
+    ('gl', 'Lanciagranate a tamburo', "an automatic drum-fed grenade launcher: a short fat barrel, a big round drum magazine beside the breech, in a boxy mantlet. Level 1: a second drum; level 2: a longer barrel with a cooling jacket; level 3: twin launchers fed from one drum"),
+    ('c75', 'Cannone 75 mm', "a 75 mm tank gun in a cast mantlet with a recoil cylinder housing above the barrel and a double-baffle muzzle brake. Level 1: thermal sleeve bands on the barrel; level 2: a longer barrel with a bore evacuator; level 3: a bigger muzzle brake and a muzzle reference sensor"),
+    ('c105', 'Cannone 105 mm', "a long 105 mm tank gun with a bore evacuator halfway along and a thermal sleeve, no muzzle brake, in a wide flat mantlet with a sight aperture. Level 1: a full thermal sleeve; level 2: a lengthened barrel; level 3: a muzzle reference sensor and a heavier cradle"),
+    ('rl', 'Lanciarazzi a carica cava', "a turret rocket launcher in place of a gun: a box pod of four anti-tank rocket tubes on a cradle, armoured doors over the front of the tubes. Level 1: a blast deflector at the back of the pod; level 2: a six-tube pod; level 3: an eight-tube pod with a guidance sight box"),
+    ('flamer', 'Lanciafiamme', "a heavy flamethrower in place of a gun: a thick nozzle barrel with an igniter at the tip, fuel pipes back to an armoured fuel tank behind the mantlet. Level 1: a longer nozzle; level 2: a second pressure tank; level 3: twin nozzles"),
+    # Asked for on 2026-11-29, not in the game yet: concepts first, the weapons themselves come later.
+    ('railgun', 'Railgun', "an electromagnetic railgun rebuilt from salvaged industrial parts: two long parallel rails held by heavy clamps along a square open barrel, thick power cables back to a bank of capacitors in an armoured box behind the mantlet, a faint blue glow between the rails. Level 1: cooling fins along the rails; level 2: longer rails and a second capacitor bank; level 3: a muzzle stabiliser ring and liquid cooling pipes along the barrel"),
+    ('laser', 'Laser', "a heavy combat laser in place of a gun: a thick lens tube with a recessed armoured lens at the front and a shutter, radiator panels and coolant pipes, a generator box behind the mantlet, improvised from scrap and old optics. Level 1: bigger radiator panels; level 2: a longer focusing tube with a second lens; level 3: twin emitters on one mount"),
+    ('mlrs', 'Lanciamissili multiplo', "a multiple rocket launcher in place of a gun: a box launcher of twelve rocket tubes in a 3 by 4 grid on an elevating cradle, a blast shield behind it, armoured covers that swing up over the tube mouths. Level 1: a reload rack with spare rockets beside the pod; level 2: a second pod of twelve tubes; level 3: a longer pod of guided missiles with a targeting sensor box"),
+    ('howitzer', 'Obice di artiglieria', "a short, fat-barrelled howitzer for high-angle indirect fire: a big bore with a large double-baffle muzzle brake, a long recoil cylinder above the barrel, a high-elevation cradle, a shell rack behind the mantlet. Level 1: a rammer arm to load faster; level 2: a longer barrel with a fume extractor; level 3: a ballistic computer box and a muzzle velocity radar on the cradle"),
+]
 SOLDIERS = [
     ('rifle', 'Fuciliere', "a rifleman in faded olive fatigues and a steel helmet, a chest rig, a small backpack, an assault rifle"),
     ('recruit', 'Recluta', "a young recruit in mismatched fatigues and a field cap, a short carbine, no armour"),
@@ -132,7 +185,9 @@ def main():
     docs = {'config/style': {'v': 1, 'text': STYLE, 'board': None, 'log': [{'v': 1, 'why': "Ricavato dalla tavola di stile scelta (stile-v08): look comune, usura, palette, scala.", 'at': TODAY}]},
             'config/templates': {k: dict(t, log=[{'v': 1, 'why': 'Prima versione standard.', 'at': TODAY}]) for k, t in TEMPLATES.items()}}
     for c in CARDS: docs['cards/' + c[1]] = card(*c)
-    for i, n, s in MODS: docs['cards/look:' + i] = card('Moduli', 'look:' + i, n, M, s, ['look:' + i], 'mod_glacis_plates' if i == 'f_plates' else None, 400)
+    for i, n, s in MODS: docs['cards/look:' + i] = card('Moduli superati', 'look:' + i, n, M, s, ['look:' + i], 'mod_glacis_plates' if i == 'f_plates' else None, 400)  # the old looks: replaced by the Sistemi sheets
+    for i, n, s in SYSTEMS: docs['cards/sys:' + i] = card('Sistemi', 'sys:' + i, n, P, s, ['sys:%s:%d' % (i, l) for l in (1, 2, 3)], None, 400)
+    for i, n, s in WEAPONS: docs['cards/weapon:' + i] = card('Armi', 'weapon:' + i, n, W, s, ['weapon:' + i] + ['weapon:%s:%d' % (i, l) for l in (1, 2, 3)], None, 800)
     for i, n, s in SOLDIERS: docs['cards/soldier:' + i] = card('Soldati', 'soldier:' + i, n, S, s, ['soldier:' + i], None, 600)
     for path, d in docs.items():
         with open(os.path.join(OUT, path.replace(':', '_') + '.json'), 'w', encoding='utf-8') as f: json.dump(d, f, ensure_ascii=False, indent=1)
