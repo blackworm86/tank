@@ -27,7 +27,7 @@ function setJob(m, k) {
   if (!jobOptions(m).includes(k)) return false;
   const f = m.hp / Math.max(1, m.maxhp), sq = m.squad;
   m.kind = k; m.rank = 0; m.xp = 0; m.maxhp = unitHp(m); m.hp = Math.max(1, m.maxhp * f);
-  if (m.model) { R3.units.remove(m.model); m.model = null; } // view.js makes the new figure
+  if (m.model) { dropFigure(m.model); m.model = null; } // view.js makes the new figure
   if (sq) { const i = sq.members.indexOf(m); if (i >= 0) sq.slots[i] = k; if (!sq.named) sq.name = squadName(sq.slots); }
   floatText(m.x, m.y + 2.6, m.z, UT[k].name + '!', '#ffd36a');
   if (sq) say(sq.name, 'Nuovo incarico: ' + UT[k].name + '.', '#ffd36a');
