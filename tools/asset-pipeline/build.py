@@ -775,12 +775,12 @@ def engine_upgrades(spec, hull, names):
         lay_parts(parts, g, names)
 
 
-WEAPON_TAG = {'ac25': 'WAC25', 'c105': 'W105'}
+WEAPON_TAG = {'ac25': 'WAC25', 'c105': 'W105', 'c75': 'WC75', 'flamer': 'WFLAM'}
 
 
 def weapon_upgrades(spec, gun, names):
     """The main weapons drawn in Blender (design/vehicle-modules-v2.md, B; concepts references/concepts/cannoncino25/
-    cannoncino25-v01.webp and references/concepts/cannone105/cannone105-v01.webp, chosen 2026-11-29), each fitted
+    cannoncino25-v01.webp, references/concepts/cannone105/cannone105-v01.webp and the two below, chosen 2026-11-29), each fitted
     to this gun from turret.gun.weapons (len: the muzzle's distance from the trunnions; k: the size) and the
     mantlet's face (gun.coax.face). Everything stands forward of the face: the turret hides the rest.
     UPG.<tag>.0 is the weapon itself, which the game shows in place of the plain barrel when that weapon is mounted;
@@ -789,7 +789,13 @@ def weapon_upgrades(spec, gun, names):
     cooling jacket; 2 a ranging gun on top and the front sight; 3 the double-baffle brake and an armoured ammo box
     lid. 105 mm: 0 the slanted mantlet plate (on the far side of the coaxial, which keeps its port), the stepped
     barrel, the bore evacuator; 1 the segmented thermal sleeve; 2 the clamp bands and a laser box on the plate; 3 the muzzle reference sensor and a striped armour
-    plate. FX.muzzle.<tag> marks each muzzle. UPG.<tag>.n are children of GUN."""
+    plate. 75 mm (concept references/concepts/cannone75/cannone75-v02.webp): 0 the stepped barrel, the recoil
+    cylinder over it, the double-baffle brake; 1 thermal sleeve bands; 2 the bore evacuator and a rangefinder on the
+    recoil cylinder; 3 a bigger brake ring and the muzzle reference sensor. Flamethrower (concept references/concepts/
+    lanciafiamme/lanciafiamme-v01.webp): 0 the fuel housing clear of the coaxial, the fuel bottle on its far side, the
+    nozzle barrel with its fuel pipes, the nozzle and the pilot burner under it (the game lights the pilot flame at the
+    muzzle); 1 a perforated heat shield; 2 a second bottle on the first; 3 a fan nozzle with twin igniters in a guard cage.
+    FX.muzzle.<tag> marks each muzzle. UPG.<tag>.n are children of GUN."""
     gp = spec['turret']['gun']; Wp = gp.get('weapons')
     if not Wp: return
     f = gp.get('coax', {}).get('face', 0.05); sx = gp.get('coax', {}).get('at', [0.17])[0]; s = 1 if sx >= 0 else -1
@@ -813,6 +819,47 @@ def weapon_upgrades(spec, gun, names):
             # 3: the double-baffle brake, the armoured lid over the ammo box
             lv[3] += [cylz(L - 0.2, L + 0.02, 0.06 * k, 'black', 6), bx(0, 0, L - 0.11, 0.17 * k, 0.07 * k, 0.03, 'dark'), bx(0, 0, L - 0.03, 0.17 * k, 0.07 * k, 0.03, 'dark'),
                       bx(ax_ - s * 0.08 * k, -0.01, z0 + rl * 0.5, 0.02, 0.24 * k, 0.32 * k, 'plate')]
+        elif wid == 'c75':
+            sl = gp['p'].get('Sleeve', 0.1); rb = W.get('r', 0.06) * k; r0 = min(rb * 1.4, sl); z0 = f + 0.01
+            rc = 0.07 * k; yc = sl + rc                                                        # the recoil cylinder over the barrel
+            lv[0] += [cylz(z0, z0 + 0.7 * k, r0, 'paint2'), cylz(z0 + 0.7 * k, L - 0.25 * k, rb, 'paint2'),
+                      cylz(z0, z0 + 0.75 * k, rc, 'paint2', 8, 0, yc), cylz(z0 + 0.75 * k, z0 + 0.79 * k, rc * 0.7, 'dark', 8, 0, yc),
+                      bx(0, (r0 + yc - rc) / 2 + 0.005, z0 + 0.35 * k, 0.08 * k, yc - rc - r0 + 0.02, 0.06, 'dark'),
+                      bx(0, (r0 + yc - rc) / 2 + 0.005, z0 + 0.68 * k, 0.08 * k, yc - rc - r0 + 0.02, 0.06, 'dark'),
+                      cylz(z0 + 0.3 * k, z0 + 0.35 * k, rc * 1.1, 'dark', 8, 0, yc)]
+            bz = L - 0.25 * k                                                                    # the double-baffle brake
+            lv[0] += [cylz(bz, L, rb * 1.5, 'dark', 8), bx(0, 0, bz + 0.07 * k, rb * 3.4, rb * 1.4, 0.035, 'black'), bx(0, 0, bz + 0.17 * k, rb * 3.4, rb * 1.4, 0.035, 'black')]
+            # 1: thermal sleeve bands along the barrel
+            for i in range(4): lv[1].append(cylz(z0 + 0.85 * k + i * 0.14 * k, z0 + 0.89 * k + i * 0.14 * k, rb * 1.25, 'dark', 8))
+            # 2: the bore evacuator halfway, a rangefinder box on the recoil cylinder's back
+            zm = (z0 + 0.79 * k + bz) / 2
+            lv[2] += [cylz(zm - 0.13 * k, zm + 0.13 * k, rb * 1.55, 'paint2', 10),
+                      bx(0, yc + rc + 0.055 * k, z0 + 0.14 * k, 0.2 * k, 0.11 * k, 0.16 * k, 'dark'), cylz(z0 + 0.22 * k, z0 + 0.25 * k, 0.03 * k, 'lens', 8, 0.05 * k, yc + rc + 0.055 * k)]
+            # 3: a bigger brake ring, the muzzle reference sensor on a band
+            lv[3] += [cylz(bz - 0.04, bz, rb * 1.75, 'dark', 8), cylz(bz - 0.16 * k, bz - 0.12 * k, rb * 1.3, 'dark', 8), bx(0, rb * 1.3 + 0.03, bz - 0.14 * k, 0.07, 0.06, 0.08, 'dark')]
+        elif wid == 'flamer':
+            sl = gp['p'].get('Sleeve', 0.1); hw, hh, hl = 0.28 * k, 0.36 * k, 0.45 * k; z0 = f + 0.01  # the fuel housing, clear of the coaxial
+            xa, xb = -s * hw, s * sl; pc = (xa + xb) / 2; yh = 0.04 * k                       # a little high: turned over the deck it clears the load
+            lv[0] += [bx(pc, yh, z0 + hl / 2, abs(xb - xa), hh, hl, 'paint2'), bx(pc, yh + hh / 2 + 0.012, z0 + hl / 2, abs(xb - xa) * 0.8, 0.024, hl * 0.8, 'dark'),
+                      {'kit': 'Stripe', 'at': [round(xa + s * 0.003, 3), round(yh + hh * 0.2, 3), round(z0 + hl * 0.25, 3)], 'rot': [0, 0, round(s * 90, 1)], 'p': {'Width': round(hh * 0.45, 3), 'Length': round(hl * 0.3, 3), 'Count': 4}}]
+            rb = 0.065 * k; zn = L - 0.28 * k                                                    # the nozzle barrel, the nozzle, the igniter
+            lv[0] += [cylz(z0 + hl, zn, rb, 'paint2'), cylz(zn, L, rb * 1.35, 'steel', 8), cylz(zn - 0.03, zn + 0.02, rb * 1.5, 'dark', 8),
+                      bx(0, -rb * 1.35 - 0.02, L - 0.06, 0.05, 0.05, 0.12, 'dark'), bx(0, -rb * 1.35 - 0.03, L + 0.015, 0.03, 0.02, 0.05, 'black')]
+            for e in (-1, 1):                                                                    # two fuel pipes along under the barrel
+                lv[0].append(cylz(z0 + hl, zn - 0.02, 0.02 * k, 'steel', 6, e * rb * 0.75, -rb * 0.95))
+            bxo = xa - s * 0.1 * k                                                               # the fuel bottle on the far side
+            lv[0] += [cylz(z0 + 0.04, z0 + hl - 0.04, 0.1 * k, 'paint2', 8, bxo, 0.04 * k)]
+            for zz in (z0 + 0.13 * k, z0 + 0.32 * k): lv[0].append(cylz(zz, zz + 0.03, 0.108 * k, 'rust', 8, bxo, 0.04 * k))
+            # 1: a perforated heat shield over the nozzle barrel
+            perforated(lv[1], 0, 0, round(zn - 0.42 * k, 3), round(0.38 * k, 3), round(rb * 1.4, 3), s, mat='steel', n=5)
+            # 2: a second bottle on top of the first (under it, turned over the deck, it would sweep the load)
+            lv[2] += [cylz(z0 + 0.04, z0 + hl - 0.04, 0.09 * k, 'paint2', 8, bxo, 0.23 * k)]
+            for zz in (z0 + 0.13 * k, z0 + 0.32 * k): lv[2].append(cylz(zz, zz + 0.03, 0.098 * k, 'rust', 8, bxo, 0.23 * k))
+            # 3: a wide fan nozzle with twin igniters and a guard cage round it
+            lv[3] += [bx(0, 0, L + 0.04, rb * 3.2, rb * 1.1, 0.1, 'steel')]
+            for e in (-1, 1):
+                lv[3] += [bx(e * rb * 1.3, -rb * 0.8, L + 0.07, 0.03, 0.03, 0.05, 'black'),
+                          bx(e * rb * 2.1, 0, L + 0.05, 0.02, rb * 2.4, 0.24, 'steel'), bx(0, e * rb * 1.2, L + 0.05, rb * 4.2, 0.02, 0.24, 'steel')]
         else:
             pw, ph, pt = 0.9 * k, 0.5 * k, 0.1 * k; z0 = f + 0.02 + pt / 2                # the mantlet plate, a little laid back,
             sl = gp['p'].get('Sleeve', 0.1); xa, xb = -s * pw / 2, s * sl                    # from the far side to just past the barrel:
@@ -968,6 +1015,11 @@ def stab_upgrades(spec, tur, gun, names):
         k = W.get('k', 1.0); tag = WEAPON_TAG[wid]
         if wid == 'ac25':  # lying on the receiver's top, either side of the ranging gun
             sets.append((f'UPG.STAB{tag}.2', rams(f + 0.05, 0.4 * k, 0.12 * k + 0.045, 0.1 * k + 0.01, None)))
+        elif wid == 'c75':  # either side of the recoil cylinder over the barrel, at its height
+            rc = 0.07 * k
+            sets.append((f'UPG.STAB{tag}.2', rams(f + 0.05, 0.45 * k, sl + rc, rc * 1.1 + 0.05, None)))
+        elif wid == 'flamer':  # lying on the fuel housing's top
+            sets.append((f'UPG.STAB{tag}.2', rams(f + 0.05, 0.34 * k, 0.22 * k + 0.07, 0.12 * k, None)))
         else:              # on the barrel's first section, in front of the mantlet plate
             r0 = min(W.get('r', 0.075) * k * 1.35, sl)
             sets.append((f'UPG.STAB{tag}.2', rams(f + 0.09 + 0.1 * k, L, r0 + 0.05, round(sl * 0.8, 3), lambda zz, r0=r0: r0)))
