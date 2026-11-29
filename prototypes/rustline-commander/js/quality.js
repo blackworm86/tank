@@ -1,7 +1,7 @@
 // PROTOTYPE - NOT FOR PRODUCTION
 // Rustline Commander - quality.js: the graphics quality, picked by itself. At start it reads which GPU the browser
 // gave the game and begins at a level that GPU can hold (an integrated Intel low, a small NVIDIA MX medium); then it
-// watches the frame rate in play and steps down when it stays under QUALITY_AUTO.down, up again when it stays over
+// watches the frame rate in play (on a focused page only) and steps down when it stays under QUALITY_AUTO.down, up again when it stays over
 // QUALITY_AUTO.up, never back to a level it had to leave. The level reached is remembered for that GPU.
 // ?quality=0..3 (or minima, bassa, media, alta) fixes it and turns the automatic choice off.
 'use strict';
@@ -21,7 +21,7 @@ const QUALITY_LEVELS = [
  */
 const QUALITY_AUTO = { down: 40, up: 57, downS: 3, upS: 10, warm: 4, gain: 1.15 };
 const QUALITY = { level: 3, auto: true, ceil: 3, gpu: '', fps: 0, trial: null, last: 0, warm: QUALITY_AUTO.warm, sum: 0, n: 0, good: 0, bloom0: null };
-const QUALITY_KEY = 'rustline.quality';
+const QUALITY_KEY = 'rustline.quality.2'; // .2: levels saved before the focus check (iteration 99) may come from a throttled page, so they are not read
 
 /** The name of the GPU the browser hands to WebGL (ANGLE's string on Windows), or ''. */
 function qualityGpu() {
@@ -83,11 +83,21 @@ function qualitySet(l, why) {
   if (typeof events !== 'undefined') events.push({ type: 'quality', level: l, why });
 }
 
-/** Every frame: the frame time, averaged over the windows QUALITY_AUTO names; hidden tabs and long stalls do not count. */
+/**
+ * True when the frame rate says something about the drawing: the page is shown and has the focus (a window in the
+ * background, or a page shown in a pane that is hidden, is slowed by the browser while still "visible") and a match
+ * is being played (menus and loading screens are not the game's load).
+ */
+function qualityMeasurable() {
+  if (document.hidden || (document.hasFocus && !document.hasFocus())) return false;
+  return typeof scene === 'undefined' || scene === 'play';
+}
+/** Every frame: the frame time, averaged over the windows QUALITY_AUTO names; hidden or unfocused pages, menus and long stalls do not count. */
 function qualityTick(t) {
   requestAnimationFrame(qualityTick);
   const dt = QUALITY.last ? (t - QUALITY.last) / 1000 : 0; QUALITY.last = t;
-  if (!QUALITY.auto || document.hidden || dt <= 0 || dt > 0.25) return;
+  if (!QUALITY.auto || dt <= 0 || dt > 0.25) return;
+  if (!qualityMeasurable()) { QUALITY.sum = 0; QUALITY.n = 0; QUALITY.warm = QUALITY_AUTO.warm; return; } // coming back, it waits again before it counts
   if (QUALITY.warm > 0) { QUALITY.warm -= dt; return; }
   QUALITY.sum += dt; QUALITY.n++;
   if (QUALITY.sum < QUALITY_AUTO.downS) return;

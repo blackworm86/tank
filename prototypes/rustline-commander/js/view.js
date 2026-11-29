@@ -285,7 +285,7 @@ function rebuildWorldView() {
   R3.terTex.wn.repeat.set(WS / 9, WS / 9);
   R3.water.scale.set(WS, WS, 1); R3.water.position.set(world.N / 2, world.WL - 0.2, world.N / 2);
   R3.outer.position.set(world.N / 2, -0.5, world.N / 2);
-  for (const c of R3.units.children.slice()) R3.units.remove(c);
+  for (const c of R3.units.children.slice()) dropFigure(c);
   R3.worldGen = world.gen;
 }
 function rebuildDirty(max) {
@@ -298,6 +298,52 @@ function mat(hex) { let m = R3.mats.get(hex); if (!m) { m = new THREE.MeshLamber
 function bx(p, sx, sy, sz, hex, x, y, z, rx = 0, ry = 0, rz = 0) {
   const m = new THREE.Mesh(R3.box, mat(hex)); m.scale.set(sx, sy, sz); m.position.set(x, y, z); m.rotation.set(rx, ry, rz);
   m.castShadow = !CHEAP; p.add(m); return m;
+}
+/** The one material of the merged figures: each box keeps its colour in its vertices. */
+function figMat() { return R3.figMat || (R3.figMat = new THREE.MeshLambertMaterial({ vertexColors: true })); }
+/**
+ * A figure built from boxes (bx), drawn in far fewer calls (iteration 99): in each group of the figure, the boxes that
+ * never move on their own become one mesh with the boxes' colours in its vertices. A group still turns, swings or
+ * recoils as one (a turret, a gun, an arm), so nothing the game moves changes. Left as they are: the parts the figure
+ * names in its userData (legs, a radar dish), hidden boxes, and any box not in a plain mat() colour.
+ */
+function mergeFigure(g) {
+  const keep = new Set(), note = v => { if (v && v.isObject3D) keep.add(v); else if (Array.isArray(v)) v.forEach(note); };
+  for (const k in g.userData) note(g.userData[k]);
+  const by = new Map();
+  g.traverse(o => {
+    if (!o.isMesh || o.isInstancedMesh || o.geometry !== R3.box || !o.visible || keep.has(o) || !o.parent) return;
+    if (o.material !== R3.mats.get(o.material.color.getHex())) return; // a material of its own (a glow, a flash): not a plain colour
+    (by.get(o.parent) || by.set(o.parent, []).get(o.parent)).push(o);
+  });
+  const B = R3.box, bp = B.attributes.position, bn = B.attributes.normal, bi = B.index, nv = bp.count, v = new THREE.Vector3(), N = new THREE.Matrix3();
+  for (const [p, list] of by) {
+    if (list.length < 2) continue;
+    const pos = new Float32Array(list.length * nv * 3), nor = new Float32Array(list.length * nv * 3), col = new Float32Array(list.length * nv * 3), idx = [];
+    let cast = false;
+    list.forEach((o, j) => {
+      o.updateMatrix(); N.getNormalMatrix(o.matrix); const c = o.material.color; cast = cast || o.castShadow;
+      for (let i = 0; i < nv; i++) {
+        const k = (j * nv + i) * 3;
+        v.fromBufferAttribute(bp, i).applyMatrix4(o.matrix); pos[k] = v.x; pos[k + 1] = v.y; pos[k + 2] = v.z;
+        v.fromBufferAttribute(bn, i).applyMatrix3(N).normalize(); nor[k] = v.x; nor[k + 1] = v.y; nor[k + 2] = v.z;
+        col[k] = c.r; col[k + 1] = c.g; col[k + 2] = c.b;
+      }
+      for (let i = 0; i < bi.count; i++) idx.push(bi.getX(i) + j * nv);
+      p.remove(o);
+    });
+    const G = new THREE.BufferGeometry();
+    G.setAttribute('position', new THREE.BufferAttribute(pos, 3)); G.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); G.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    G.setIndex(idx); G.computeBoundingSphere();
+    const m = new THREE.Mesh(G, figMat()); m.castShadow = cast; m.userData.merged = true; p.add(m);
+  }
+  return g;
+}
+/** Takes a figure out of the scene and frees the shapes mergeFigure made for it. */
+function dropFigure(m) {
+  if (!m) return;
+  if (m.parent) m.parent.remove(m);
+  m.traverse(o => { if (o.userData.merged) o.geometry.dispose(); });
 }
 function selRing(g, r) {
   const m = new THREE.Mesh(new THREE.RingGeometry(r * 0.78, r, 24), new THREE.MeshBasicMaterial({ color: 0x4fe3e0, side: THREE.DoubleSide, fog: false, transparent: true, opacity: 0.95 }));
@@ -595,8 +641,32 @@ function updateCamera() {
   R3.scene.fog.near = cam.dist * 1.3; R3.scene.fog.far = cam.dist * 3.4 + 60;
   const s = R3.sun;
   s.position.set(cam.x - 45, cam.y + 95, cam.z - 30); s.target.position.set(cam.x, cam.y, cam.z);
-  const ext = Math.min(110, cam.dist * 1.05);
-  Object.assign(s.shadow.camera, { left: -ext, right: ext, top: ext, bottom: -ext }); s.shadow.camera.updateProjectionMatrix();
+  fitSunShadow(c, s);
+}
+/** h: the two ground heights, under and over the tank's (hills, roofs); pad: metres around; step: the box moves in whole steps; far: the longest corner ray, in camera distances. */
+const SUN_FIT = { h: [-6, 24], pad: 4, step: 2, far: 1.85, pts: null, v: null };
+/**
+ * The sun's shadow box fitted to what the camera sees, not a square around the tank (iteration 99): the four corners
+ * of the screen are carried down to the ground at two heights and the box is the smallest one holding them as the sun
+ * sees them. A smaller box draws fewer things in the shadow pass (three.js culls what is outside it) and spends the
+ * map's pixels on the screen only. A corner ray that never meets the ground stops at SUN_FIT.far camera distances.
+ */
+function fitSunShadow(c, s) {
+  const F = SUN_FIT, sc = s.shadow.camera;
+  if (!F.pts) { F.pts = []; for (let i = 0; i < 8; i++) F.pts.push(new THREE.Vector3()); F.v = new THREE.Vector3(); }
+  const far = cam.dist * F.far;
+  let k = 0;
+  for (const hy of F.h) for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    const d = F.v.set(sx, sy, 0.5).unproject(c).sub(c.position).normalize();
+    let t = d.y < -1e-3 ? (cam.y + hy - c.position.y) / d.y : far;
+    if (t < 0 || t > far) t = far;
+    F.pts[k++].copy(c.position).addScaledVector(d, t);
+  }
+  sc.position.copy(s.position); sc.lookAt(s.target.position); sc.updateMatrixWorld(); // placed as three.js places it for the shadow pass
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  for (const p of F.pts) { const q = F.v.copy(p).applyMatrix4(sc.matrixWorldInverse); x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
+  const q = v => Math.round(v / F.step) * F.step; // whole steps: the box does not breathe by a hair every frame
+  Object.assign(sc, { left: q(x0 - F.pad), right: q(x1 + F.pad), bottom: q(y0 - F.pad), top: q(y1 + F.pad) }); sc.updateProjectionMatrix();
 }
 /** World point to logical screen coordinates. */
 const _v3 = { v: null };
@@ -658,9 +728,9 @@ function makeCommandModel(all) {
   dressTank(g, L.hull, all); return g;
 }
 function syncModel(e) {
-  if (e.model && e.model.userData.fallback && ASSETS.gen && e.alive) { R3.units.remove(e.model); e.model = null; } // its model has been read: the stand-in goes
+  if (e.model && e.model.userData.fallback && ASSETS.gen && e.alive) { dropFigure(e.model); e.model = null; } // its model has been read: the stand-in goes
   if (!e.model) {
-    e.model = modelFor(e); addXray(e.model, e.team ? 0xff4030 : 0x58ff5a); R3.units.add(e.model);
+    e.model = mergeFigure(modelFor(e)); addXray(e.model, e.team ? 0xff4030 : 0x58ff5a); R3.units.add(e.model);
     const ud = e.model.userData; if (ud.turret && ud.hull && ud.turret.parent !== ud.hull) ud.hull.attach(ud.turret); // the turret sits on the hull: it pitches and rolls with it
     if (ud.gun && ud.muzzleZ == null) { // the barrel's tip in the gun's frame, measured once (the asset models know it)
       e.model.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(ud.gun), p = ud.gun.getWorldPosition(new THREE.Vector3()), sc = ud.gun.getWorldScale(new THREE.Vector3());
@@ -751,16 +821,16 @@ function renderWorld() {
   R3.terTex.wn.offset.set((state.t || 0) * 0.011, (state.t || 0) * 0.006);
   updateCamera();
   for (const e of state.ents) {
-    if (e.gone) { if (e.model) { R3.units.remove(e.model); e.model = null; } continue; }
+    if (e.gone) { if (e.model) { dropFigure(e.model); e.model = null; } continue; }
     if (e.inside) { if (e.model) e.model.visible = false; continue; }
-    if (e.kind === 'tank' && e.lookKey !== state.lookKey) { if (e.model) R3.units.remove(e.model); e.model = null; e.lookKey = state.lookKey; }
+    if (e.kind === 'tank' && e.lookKey !== state.lookKey) { dropFigure(e.model); e.model = null; e.lookKey = state.lookKey; }
     syncModel(e);
     if (e.model && e.model.userData.radar) e.model.userData.radar.rotation.y += 0.04; // a radar dish turns
     if (e.model) e.model.visible = !hiddenFoe(e); // the fog of war: a raider nobody sees is not drawn
   }
   for (const p of state.npcs || []) {
     if (!explored(p.x, p.z)) { if (p.models) for (const m of p.models) m.visible = false; continue; } // in unexplored land nobody is drawn // neutral people by the road: plain figures turned to the tank
-    if (!p.models || p.models[0].parent !== R3.units) { p.models = []; for (let i = 0; i < p.n; i++) { const m = makeSoldier(p.kind); R3.units.add(m); p.models.push(m); } }
+    if (!p.models || p.models[0].parent !== R3.units) { p.models = []; for (let i = 0; i < p.n; i++) { const m = mergeFigure(makeSoldier(p.kind)); R3.units.add(m); p.models.push(m); } }
     p.models.forEach((m, i) => { const x = p.x + (i - (p.n - 1) / 2) * 1.5, z = p.z + (i % 2) * 0.9; m.position.set(x, surfaceY(x, z), z); m.rotation.set(0, Math.atan2(state.tank.x - x, state.tank.z - z), 0); m.visible = !p.done; });
   }
   updateFogMesh();
