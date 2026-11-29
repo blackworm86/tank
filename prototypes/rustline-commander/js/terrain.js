@@ -408,22 +408,28 @@ function rebuildDecor() {
     if (h > g && world.vox[VH * i + h - 1] === V.TREE) {
       let c = 0; while (c < h - g && world.vox[VH * i + h - 1 - c] === V.TREE) c++;
       const px = x + 0.3 + hash2(x, z, 820) * 0.4, pz = z + 0.3 + hash2(z, x, 820) * 0.4;
-      const y = (sm ? terrainY(px, pz) : h - c) - 0.05, s = 0.8 + hash2(x, z, 822) * 0.55, kind = hash2(x, z, 821), yaw = hash2(x, z, 823) * 6.28, br = 0.88 + hash2(x, z, 824) * 0.24;
+      const y = (sm ? terrainY(px, pz) : h - c) - 0.05, s = 0.8 + hash2(x, z, 822) * 0.55, kind = hash2(x, z, 821), br = 0.88 + hash2(x, z, 824) * 0.24;
+      const fs = world.tfire ? world.tfire[i] : 0, yaw = world.tfallSet && world.tfallSet[i] ? world.tfall[i] / 255 * 6.2832 : hash2(x, z, 823) * 6.28; // js/trees.js: burning 1, charred 2; a felled trunk lies away from the blast
+      if (fs === 2 && c >= 2) { // charred: a black trunk and a few stubs of branches
+        nt = putInst(D.trunk, nt, px, y, pz, 0, yaw, 0, 0.24 * s, 3.0 * s, 0.24 * s, 0x1c1814, br);
+        for (let b = 0; b < 3; b++) nt = putInst(D.trunk, nt, px, y + (1.4 + b * 0.5) * s, pz, 0.8 + b * 0.15, yaw + b * 2.1, 0, 0.08 * s, (1.0 - b * 0.2) * s, 0.08 * s, 0x231d17, br);
+        continue;
+      }
       if (c < 2) { // a broken stump and the trunk lying beside it
         nt = putInst(D.trunk, nt, px, y, pz, 0, yaw, 0, 0.32 * s, 0.7, 0.32 * s, pick(PAL.trunk, kind), br);
         nt = putInst(D.trunk, nt, px + Math.sin(yaw) * 0.4, y + 0.25, pz + Math.cos(yaw) * 0.4, Math.PI / 2, yaw, 0, 0.24 * s, 3.2 * s, 0.24 * s, pick(PAL.trunk, kind), br * 0.9);
         continue;
       }
-      const TB = BIOME().trees;
+      const TB = BIOME().trees, burn = fs === 1 ? c2 => lerpHex(c2, 0x3a1a08, 0.55) : c2 => c2; // a burning crown goes dark and red
       if (kind < TB[0]) { // conifer
         nt = putInst(D.trunk, nt, px, y, pz, 0, yaw, 0, 0.22 * s, 1.8 * s, 0.22 * s, pick(PAL.trunk, kind * 2), br);
-        const cc = pick(PAL.conifer, hash2(x, z, 825));
+        const cc = burn(pick(PAL.conifer, hash2(x, z, 825)));
         nc = putInst(D.cone, nc, px, y + 1.1 * s, pz, 0, yaw, 0, 1.55 * s, 2.3 * s, 1.55 * s, cc, br);
         nc = putInst(D.cone, nc, px, y + 2.3 * s, pz, 0, yaw + 1, 0, 1.2 * s, 2.0 * s, 1.2 * s, cc, br * 1.04);
         nc = putInst(D.cone, nc, px, y + 3.4 * s, pz, 0, yaw + 2, 0, 0.82 * s, 1.8 * s, 0.82 * s, cc, br * 1.08);
       } else if (kind < TB[1]) { // broadleaf
         nt = putInst(D.trunk, nt, px, y, pz, 0, yaw, 0, 0.28 * s, 2.6 * s, 0.28 * s, pick(PAL.trunk, kind), br);
-        const lc = pick(PAL.leaf, hash2(x, z, 826));
+        const lc = burn(pick(PAL.leaf, hash2(x, z, 826)));
         nb = putInst(D.blob, nb, px, y + 3.2 * s, pz, 0, yaw, 0, 1.55 * s, 1.25 * s, 1.55 * s, lc, br);
         nb = putInst(D.blob, nb, px + Math.sin(yaw) * 0.8 * s, y + 2.7 * s, pz + Math.cos(yaw) * 0.8 * s, 0, yaw, 0, 1.1 * s, 0.95 * s, 1.1 * s, lc, br * 0.94);
         nb = putInst(D.blob, nb, px - Math.cos(yaw) * 0.7 * s, y + 2.8 * s, pz + Math.sin(yaw) * 0.7 * s, 0, yaw, 0, 1.0 * s, 0.9 * s, 1.0 * s, lc, br * 1.06);

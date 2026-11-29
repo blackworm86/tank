@@ -14,6 +14,7 @@ const FMFIRE = [0, 0, 0, 0, 0, 0.8, 0, 0, 0, 0, 0.7, 0, 0.35, 1, 1, 0, 0, 0.3, 0
 function igniteArea(x, y, z, r, src) {
   if (!state.fires) { state.fires = []; state.fireKeys = new Set(); }
   groundFire(x, z, src, 0);
+  treesIgniteNear(x, z, r, tune.tree_ignite, src); // the crowns in its reach (js/trees.js)
   if (!world.structs) return;
   let n = 0; // a few spots catch (fire_ignite), the fire spreads from them
   for (const S of world.structs) {
@@ -68,7 +69,7 @@ function updateFires(dt) {
   const fxP = Math.min(1, 40 / L.length), burnt = new Set();
   for (let i = L.length - 1; i >= 0; i--) {
     const f = L[i];
-    if (f.ground) { if (state.t > f.until) { L.splice(i, 1); continue; } }
+    if (f.ground) { if (state.t > f.until) { if (f.tree != null) treeBurntOut(f); L.splice(i, 1); continue; } }
     else { const S = world.structs[f.S]; if (!S || !S.cells[f.l]) { state.fireKeys.delete(f.S * 16777216 + f.l); L.splice(i, 1); continue; } }
     if (f.ground && f.tick - dt <= 0 && (f.gen || 0) < tune.fire_ground_gens && state.t - (f.t0 || 0) > 0.8) { // it creeps to the ground next to it
       for (let j = 0; j < 2; j++) {
@@ -77,6 +78,8 @@ function updateFires(dt) {
       }
     }
     f.tick -= dt; if (f.tick > 0) continue; f.tick = 0.5;
+    if (f.tree != null) treeFireTick(f); // a crown passes the fire to the crowns near it (js/trees.js)
+    else if (f.ground && rng() < tune.tree_catch) treesIgniteNear(f.x, f.z, 1.2, 1, f.src); // the tree over a burning patch
     const p = firePos(f);
     if (state.fx && rng() < fxP) state.fx.push({ kind: 'smoke', x: p.x + (rng() - 0.5) * 0.4, y: p.y + 0.2, z: p.z + (rng() - 0.5) * 0.4, t: 0, life: 0.7, s: 0.45, rise: 2.2, col: rng() < 0.5 ? 0xff7a1a : 0xffb030 });
     // black smoke, thick and rising high, lit orange from below while it is low (iteration 79)

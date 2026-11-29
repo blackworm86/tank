@@ -23,6 +23,16 @@ window.CONFIG = {
   forest_amount: { value: 0.45, min: 0, max: 1, step: 0.05 },    // share of the map under woods and forests
   forest_density: { value: 0.26, min: 0.05, max: 0.5, step: 0.01 }, // trees per cell inside a forest
   tree_scatter: { value: 0.003, min: 0, max: 0.05, step: 0.002 }, // lone trees per cell elsewhere
+  // trees (iteration 91, js/trees.js): a standing trunk stops vehicles and is heavy cover; HE fells it, fire burns it
+  tree_thin: { value: 0.27, min: 0, max: 1, step: 0.01 },          // share of the living trees young and thin enough for the MBT to push over (dead ones always are)
+  tree_hide_dist: { value: 18, min: 0, max: 80, step: 1 },         // a soldier under a green crown is not seen from a vehicle farther than this (metres)
+  tree_hits: { value: 3, min: 1, max: 10, step: 1 },               // AP or FRAG hits that bring a tree down (one HE does)
+  tree_burn_s: { value: 16, min: 2, max: 60, step: 1 },            // seconds a crown burns before it stands charred
+  tree_fire_r: { value: 3.2, min: 1, max: 8, step: 0.1 },          // metres a burning crown reaches the crowns round it
+  tree_fire_spread: { value: 0.06, min: 0, max: 1, step: 0.01 },   // chance a half second each crown in reach catches (a thick wood burns through, a thin one dies out)
+  tree_ignite: { value: 0.8, min: 0, max: 1, step: 0.05 },         // chance each crown in an incendiary's reach catches
+  tree_catch: { value: 0.25, min: 0, max: 1, step: 0.05 },         // chance a half second a burning patch of ground lights the tree over it
+  tree_smoke_r: { value: 4, min: 0, max: 12, step: 0.5 },          // a burning wood's smoke: a screen this wide nobody sees through (0: none)
   grass_tufts: { value: 1.4, min: 0, max: 3, step: 0.1 },       // dry grass tufts per grassy cell (looks only)
   stone_density: { value: 0.04, min: 0, max: 0.4, step: 0.01 }, // loose stones and boulders (looks only)
   terrain_smooth: { value: 3, min: 0, max: 5, step: 1 },        // blur passes over the hills: more = gentler ramps (cliffs stay)

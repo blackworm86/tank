@@ -152,6 +152,7 @@ function vehCanGo(e, x, z) {
   const ix = Math.floor(x), iz = Math.floor(z); if (!inMap(ix, iz) || deepWater(x, z)) return false;
   const i = ix + world.N * iz, top = world.hmap[i], g = world.groundRaw[i];
   if (top - g > 1 && !SOFTV.has(world.vox[VH * i + top - 1]) && world.road[i] !== 2) return false;
+  if (treeBlocks(i, vehHeavy(e))) return false; // a standing trunk (js/trees.js)
   return Math.abs(smoothH(x, z) - smoothH(e.x, e.z)) <= tune.tank_step_max;
 }
 /**
@@ -166,6 +167,7 @@ function vehFits(e, x, z, hd) {
     if (!inMap(ix, iz) || deepWater(px, pz)) return false;
     const i = ix + world.N * iz, top = world.hmap[i], g = world.groundRaw[i];
     if (top - g > 1 && !SOFTV.has(world.vox[VH * i + top - 1]) && world.road[i] !== 2) return false;
+    if (treeBlocks(i, vehHeavy(e))) return false;
     if (Math.abs(smoothH(px, pz) - h0) > tune.tank_step_max + 0.5) return false;
   }
   return true;
@@ -514,6 +516,6 @@ function chipCover(t, from) {
   const x = Math.floor(t.x + dx / L * 1.1), z = Math.floor(t.z + dz / L * 1.1);
   for (let y = h + 1; y >= h; y--) {
     const v = getV(x, y, z);
-    if (SOFTV.has(v) && !world.fmark[vi(x, y, z)]) { setV(x, y, z, 0); recomputeColumn(x, z); spawnDebris([x, y, z, v], x + 0.5, y + 0.5, z + 0.5, 1); return; }
+    if (SOFTV.has(v) && v !== V.TREE && !world.fmark[vi(x, y, z)]) { setV(x, y, z, 0); recomputeColumn(x, z); spawnDebris([x, y, z, v], x + 0.5, y + 0.5, z + 0.5, 1); return; }
   }
 }
