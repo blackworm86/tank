@@ -152,7 +152,7 @@ details summary { cursor: pointer; font-weight: 600 }
 <script>
 'use strict';
 const PHASES = [['Catalogo', 'scheda e ruolo nel gioco'], ['Concept', 'tavola Gemini scelta'], ['Specifica', 'misure e agganci in metri'], ['Kit a nodi', 'gruppi Geometry Nodes'], ['Build', '.glb e anteprima'], ['Controllo', 'contratto, budget, matrice'], ['In gioco', 'montato per ruolo'], ['Animazione', 'cingoli, scheletro, esplosione']];
-const GROUPS = ['Mezzi del giocatore', 'Sistemi', 'Sistemi avanzati', 'Armi', 'Alleati', 'Predoni', 'Soldati', 'Moduli superati'];
+const GROUPS = ['Mezzi del giocatore', 'Sistemi', 'Sistemi avanzati', 'Armi', 'Alleati', 'Predoni', 'Soldati', 'Riferimenti', 'Moduli superati'];
 /** The groups in order, then any group a card names that the list above does not know (so no card is ever hidden). */
 function groupsAll() { const g = [...GROUPS]; for (const c of S.cards.values()) if (c.group && !g.includes(c.group)) g.push(c.group); return g; }
 const WORD = { ok: 'fatto', warn: 'da rifare', fail: 'fallito', todo: 'da fare', na: 'non serve' };
@@ -265,6 +265,11 @@ function copyText(text, pre) {
   try { navigator.clipboard.writeText(text).then(() => toast('Prompt copiato: incollalo in Gemini'), fallback); } catch (e) { fallback(); }
 }
 function tabPrompt(c, body) {
+  if (c.ref) { // a reference image to attach to other sheets' prompts: no prompt of its own
+    body.append(h('p', { class: 'lbl', text: 'Immagine di riferimento da allegare' }), h('div', { class: 'note', text: c.ref }));
+    if (c.chosen) body.append(h('div', { style: 'margin-top:10px' }, h('img', { src: blob(c.chosen), alt: c.name, style: 'border-radius:6px;cursor:zoom-in;max-width:100%', onclick: () => zoom(blob(c.chosen)) }), h('div', { class: 'mono dim', text: 'Tieni premuto per salvarla' })));
+    return;
+  }
   const t = tplOf(c), text = promptText(c);
   if (!t || !S.style) { body.append(h('p', { class: 'empty', text: 'Stile o modelli di tavola non ancora caricati.' })); return; }
   const pre = h('pre', { text });
