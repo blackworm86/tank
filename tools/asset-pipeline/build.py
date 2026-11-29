@@ -508,6 +508,90 @@ def turret_upgrades(spec, tur, gun, names):
             lay_parts(parts, g, names)
 
 
+def armor_upgrades(spec, hull, tur, names):
+    """The Corazza looks (design/vehicle-modules-v2.md, B; concept references/concepts/corazza/corazza-v01.webp,
+    chosen 2026-11-29), each level adding to the one before, fitted to this hull from spec.armor:
+    1 welded plates on two rails across the glacis (front: x the half width covered, off the stand-off from the
+    glacis for the rails, s the stretch down the slope [from, to] in metres from its top edge, cols how many plates);
+    2 spaced plates bolted along the upper hull's sides (side: face the hull's side at the panels' height, x the
+    panels' inner face, y and z their extent, rails the heights of the stand-off rails to the hull, none when the
+    panels stand on the fender: foot, the bar's inner x);
+    3 thick composite blocks bolted over the glacis plates (comp: s the centre down the slope, len their length) and
+    on the turret's cheeks (cheek: on a cast turret ang the flat's bearing from the front, w h t its size; on a
+    welded wedge turret taken from its own cheek faces).
+    The glacis is the hull kit's own plane (Roof, GlacisTop, Nose, Length), so the plates follow it on every hull.
+    UPG.ARMOR.n are children of HULL; the turret's blocks are UPG.ARMORT.3 under TURRET (they turn with it)."""
+    A = spec.get('armor')
+    if not A: return
+    hp = spec['hull']['p']; hz = hp['Length'] / 2
+    a = math.atan2(hp['Roof'] - hp['Nose'], hz - hp['GlacisTop']); ad = round(math.degrees(a), 2)
+    n = Vector((0, math.cos(a), math.sin(a))); d = Vector((0, -math.sin(a), math.cos(a)))   # out of the glacis; down it
+    top = Vector((0, hp['Roof'], hp['GlacisTop']))
+    on = lambda x, s, h: [round(v, 3) for v in (top + d * s + n * h + Vector((x, 0, 0))).to_tuple()]
+    lv = [[], [], []]; tl = []
+    F = A['front']; off = F.get('off', 0.08); s0, s1 = F['s']; X = F['x']; cols = F.get('cols', 3)
+    PT = 0.05                                             # plate thickness
+    # 1: two rails across, held off the glacis by a post at each end (what the hull already carries on its glacis,
+    # lamps and plates, stays under them), the plates on the rails, a little askew as welded by hand; one in four rusted
+    for s in (s0 + 0.18 * (s1 - s0), s0 + 0.82 * (s1 - s0)):
+        lv[0].append({'kit': 'Box', 'at': on(0, s, off - 0.02), 'rot': [ad, 0, 0], 'p': {'Size': [round(2 * X + 0.06, 3), 0.08, 0.04]}, 'mat': 'dark'})
+        for px in F.get('posts', [-X, X]):  # where the glacis is clear down to the steel
+            lv[0].append({'kit': 'Box', 'at': on(round(px, 3), s, (off - 0.04) / 2), 'rot': [ad, 0, 0], 'p': {'Size': [0.06, 0.06, round(off - 0.04, 3)]}, 'mat': 'dark'})
+    cw = 2 * X / cols
+    for i in range(cols):
+        x = -X + (i + 0.5) * cw
+        lv[0].append({'kit': 'Plate', 'at': on(round(x, 3), (s0 + s1) / 2, off), 'rot': [ad, 0, [0, 2, -2, 1][i % 4]], 'p': {'Width': round(cw - 0.05, 3), 'Length': round(s1 - s0, 3), 'Thick': PT},
+                      'mat': {'Mat': ['plate', 'bare', 'plate', 'rust'][i % 4]}})
+    # 2: the side panels, a row of bolted plates standing off the upper hull, on rails or on the fender
+    S = A['side']; (y0, y1), (z0, z1) = S['y'], S['z']; xs = S['x']
+    m = max(1, round((z1 - z0) / 0.95)); pl = (z1 - z0) / m
+    for i in range(m):
+        lv[1].append({'kit': 'Plate', 'at': [xs, round((y0 + y1) / 2, 3), round(z0 + (i + 0.5) * pl, 3)], 'rot': [0, 0, -90], 'p': {'Width': round(y1 - y0, 3), 'Length': round(pl - 0.04, 3), 'Thick': PT},
+                      'mat': {'Mat': ['plate', 'bare', 'paint2', 'plate', 'bare', 'rust'][i % 6]}, 'mirror': True})
+    for y in S.get('rails', []):
+        w = round(xs - S['face'], 3)
+        lv[1].append({'kit': 'Box', 'at': [round(S['face'] + w / 2, 3), y, round((z0 + z1) / 2, 3)], 'p': {'Size': [w, round(z1 - z0 - 0.1, 3), 0.06]}, 'mat': 'dark', 'mirror': True})
+    if S.get('foot'):  # standing on the fender: a bar along the panels' foot
+        fx0 = S['foot']; fx1 = xs + PT + 0.02
+        lv[1].append({'kit': 'Box', 'at': [round((fx0 + fx1) / 2, 3), round(y0 - 0.02, 3), round((z0 + z1) / 2, 3)], 'p': {'Size': [round(fx1 - fx0, 3), round(z1 - z0, 3), 0.04]}, 'mat': 'dark', 'mirror': True})
+    # 3: composite blocks over the glacis plates, two bolt heads each
+    Cp = A['comp']; bt = Cp.get('t', 0.14); bl = Cp.get('len', 0.5); h0 = off + PT + 0.005
+    for i in range(cols):
+        x = round(-X + (i + 0.5) * cw, 3); bw = round(cw - 0.1, 3)
+        lv[2].append({'kit': 'Box', 'at': on(x, Cp['s'], h0 + bt / 2), 'rot': [ad, 0, 0], 'p': {'Size': [bw, bl, bt]}, 'mat': ['bare', 'plate'][i % 2]})
+        for e in (-1, 1):
+            lv[2].append({'kit': 'Box', 'at': on(round(x + e * (bw / 2 - 0.08), 3), Cp['s'], h0 + bt + 0.01), 'rot': [ad, 0, 0], 'p': {'Size': [0.06, 0.06, 0.02]}, 'mat': 'dark'})
+    # 3: the turret's cheeks
+    tp = spec['turret']; q = tp['p']; Ck = A.get('cheek', {})
+    if tp['kit'] == 'TurretCast':
+        th = math.radians(Ck.get('ang', 45)); f = q['Body'] * math.cos(math.pi / q.get('Sides', 12)); t = Ck.get('t', 0.14)
+        r = f + 0.01 + t / 2; w, h = Ck.get('w', 0.42), Ck.get('h', q['Height'] * 0.7); yc = 0.1 + h / 2 + 0.01
+        blocks = [((r * math.sin(th), yc, r * math.cos(th)), (0, math.degrees(th), 0), (w, h, t))]
+    else:  # a welded wedge: the cheek face from the front face's corner back to the full width, leaning in as the kit leans it
+        hf, hw, Fr, Ch, H = q['Face'] / 2, q['Width'] / 2, q['Front'], q['Cheek'], q['Height']
+        A0, B0 = Vector((hf, 0, Fr)), Vector((hw, 0, Fr - Ch)); e = B0 - A0; nb = Vector((-e.z, 0, e.x)).normalized()
+        if nb.x < 0: nb = -nb
+        mid = (A0 + B0) / 2; sxk, szk = q.get('Side', 0) / hw, q.get('Rake', 0) / Fr
+        hi = Vector((mid.x * (1 - sxk), 0, mid.z * (1 - szk))); lean = math.atan2(-(hi - mid).dot(nb), H)
+        pm = Vector((mid.x * (1 - sxk * 0.5), 0.08 + H * 0.5, mid.z * (1 - szk * 0.5)))
+        t = Ck.get('t', 0.2); w = round(e.length * Ck.get('wk', 0.55), 3); h = round(H * 0.8 / math.cos(lean), 3)
+        nt = Vector((nb.x * math.cos(lean), math.sin(lean), nb.z * math.cos(lean)))
+        c = pm + nt * (t / 2 + 0.03); th = math.atan2(nb.x, nb.z)
+        blocks = [(c.to_tuple(), (-math.degrees(lean), math.degrees(th), 0), (w, h, t))]
+    for (cx, cy, cz), rot, (w, h, t) in blocks:
+        tl.append({'kit': 'Box', 'at': [round(cx, 3), round(cy, 3), round(cz, 3)], 'rot': [round(v, 2) for v in rot], 'p': {'Size': [round(w, 3), round(t, 3), round(h, 3)]}, 'mat': 'plate', 'mirror': True})
+        o = Vector((cx, cy, cz)); R = Euler([math.radians(v) for v in rot], 'XYZ').to_matrix()
+        for ex in (-1, 1):
+            for ey in ((-1, 1) if w > 0.6 else (1,)):  # bolt heads on its face: four, or two along the top of a small block
+                p = o + R @ Vector((ex * (w / 2 - 0.07), ey * (h / 2 - 0.07), t / 2 + 0.01))
+                tl.append({'kit': 'Box', 'at': [round(v, 3) for v in p.to_tuple()], 'rot': [round(v, 2) for v in rot], 'p': {'Size': [0.06, 0.02, 0.06]}, 'mat': 'dark', 'mirror': True})
+    for i, parts in enumerate(lv):
+        g = empty(f'UPG.ARMOR.{i + 1}', game_matrix(), hull)
+        lay_parts(parts, g, names)
+    g = empty('UPG.ARMORT.3', game_matrix(), tur)
+    lay_parts(tl, g, names)
+
+
 def build(spec_path):
     spec = json.load(open(spec_path, encoding='utf-8'))
     if spec.get('fitted'):  # a fitted module: one model per hull that offers its socket, laid out to that socket's size
@@ -563,6 +647,7 @@ def build_one(spec, spec_path):
             for f in gp.get('fx', []): empty(f['name'], game_matrix(f['at'], f.get('rot', (0, 0, 0))), gun)
             for k in tp.get('sockets', []): empty(k['name'], game_matrix(k['at'], k.get('rot', (0, 0, 0))), tur, {'size': k['size']})
             turret_upgrades(spec, tur, gun, names)
+            armor_upgrades(spec, hull, tur, names)
             for a in tp.get('antennas', []):  # an aerial on the turret turns with it: the gun never meets it
                 part(a['name'], 'RL.Cylinder', {'Radius': a.get('r', 0.02), 'Length': a['len'], 'Sides': 5, 'Base': 1.0}, a.get('mat', 'dark'), game_matrix(a['at']), tur)
         for a in spec.get('antennas', []):
