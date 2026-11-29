@@ -486,7 +486,7 @@ def turret_upgrades(spec, tur, gun, names):
         cxw = round(x + s * (r2 + 0.17), 3); cy = round(y - 0.14, 3); czc = round(fz + 0.12, 3)
         lv[2].append({'kit': 'Jerrycan', 'at': [cxw, cy, czc], 'rot': [0, 90, 0], 'p': {'Width': 0.22, 'Thick': 0.1, 'Height': 0.26}, 'mat': {'Mat': 'paint2', 'Rib': 'dark'}})
         lv[2].append({'kit': 'Box', 'at': [round(x + s * 0.13, 3), round(y + 0.02, 3), czc], 'p': {'Size': [0.1, 0.05, 0.03]}, 'mat': 'dark'})
-        h0 = [x, round(y - r2 - 0.005, 3), round(zw + 0.08, 3)]; h1 = [round(x + s * 0.12, 3), round(y - 0.2, 3), round(zw + 0.03, 3)]
+        h0 = [x, round(y - r2 - 0.005, 3), round(zw + 0.08, 3)]; h1 = [round(x + s * 0.12, 3), round(y - 0.13, 3), round(zw + 0.03, 3)]  # no lower than the can's top: over the engine deck the turret turns clear
         lv[2].append({'kit': 'Cylinder', 'at': [x, round(y - r2, 3), h0[2]], 'p': {'Radius': 0.02, 'Length': 0.04, 'Sides': 6}, 'mat': 'dark'})
         lv[2].append({'kit': 'Beam', 'a': h0, 'b': h1, 't': 0.03, 'mat': 'rubber'})
         lv[2].append({'kit': 'Beam', 'a': h1, 'b': [round(cxw - s * 0.04, 3), round(cy + 0.27, 3), czc], 't': 0.03, 'mat': 'rubber'})
@@ -565,7 +565,7 @@ def armor_upgrades(spec, hull, tur, names):
     tp = spec['turret']; q = tp['p']; Ck = A.get('cheek', {})
     if tp['kit'] == 'TurretCast':
         th = math.radians(Ck.get('ang', 45)); f = q['Body'] * math.cos(math.pi / q.get('Sides', 12)); t = Ck.get('t', 0.14)
-        r = f + 0.01 + t / 2; w, h = Ck.get('w', 0.42), Ck.get('h', q['Height'] * 0.7); yc = 0.1 + h / 2 + 0.01
+        r = f + 0.03 + t / 2; w, h = Ck.get('w', 0.42), Ck.get('h', q['Height'] * 0.7); yc = 0.1 + h / 2 + 0.01  # clear of the faceted body's corners
         blocks = [((r * math.sin(th), yc, r * math.cos(th)), (0, math.degrees(th), 0), (w, h, t))]
     else:  # a welded wedge: the cheek face from the front face's corner back to the full width, leaning in as the kit leans it
         hf, hw, Fr, Ch, H = q['Face'] / 2, q['Width'] / 2, q['Front'], q['Cheek'], q['Height']
