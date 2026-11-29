@@ -506,6 +506,8 @@ window.CONFIG = {
   fire_ignite_max: { value: 24, min: 1, max: 200, step: 1 },      // cells an incendiary sets alight at most (the fire spreads from them)
   // how fire and smoke look (iteration 78, js/particles.js)
   fx_flame_size: { value: 1, min: 0.3, max: 3, step: 0.05 },      // flames' size
+  fx_pilot_size: { value: 0.45, min: 0.05, max: 1.5, step: 0.05 }, // the flamethrower's pilot flame at the nozzle, always lit while it is mounted (metres tall / 2)
+  fx_pilot_flicker: { value: 0.25, min: 0, max: 0.8, step: 0.05 }, // how much the pilot flame's size flickers
   fx_glow: { value: 1, min: 0, max: 3, step: 0.05 },              // the soft glow around flames and blasts
   fx_smoke_alpha: { value: 0.62, min: 0.1, max: 1, step: 0.02 },  // how thick a puff of smoke is
   fx_wind_x: { value: 0.7, min: -4, max: 4, step: 0.1 },          // the wind that carries smoke and flames, metres a second

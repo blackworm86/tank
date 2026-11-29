@@ -114,6 +114,13 @@ function fxfDraw(T) {
       fxfFlame('flame', p[0] + (hj - 0.5) * 0.4, p[1] - 0.1, p[2] + (hj - 0.5) * 0.3, 1.6 * k, 3.2 * k, hj, Math.min(1, p[3] * 1.3), 0.8 * p[3], lean * 0.7);
     }
   }
+  // the flamethrower's pilot flame: a small flame always lit at the nozzle while the flamethrower is mounted (the
+  // director, 2026-11-29), flickering, bent by the wind; it rides the muzzle as the turret turns and the gun rises
+  const tk = state.tank;
+  if (tk && state.weapon === 'flamer' && !(tk.hp <= 0) && tk.model) {
+    const m = tankMuzzle(tk, 1.2), f = 1 + tune.fx_pilot_flicker * (Math.sin(T * 23.0) * 0.6 + Math.sin(T * 37.3 + 1.3) * 0.4), k = tune.fx_pilot_size * f;
+    fxfFlame('flame', m.x, m.y - 0.08 * k, m.z, 0.7 * k, 1.6 * k, (T * 0.9) % 1, 1, 0.05, lean * 1.5);
+  }
   // the napalm stream: the flame stretched along the arc of the last pulse, wider as it flies, the phases scrolling with it
   const J = state.napJet;
   if (J && T - J.t < 0.15) {

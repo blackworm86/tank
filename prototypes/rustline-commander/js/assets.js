@@ -9,7 +9,7 @@
 
 const ASSETS = { cat: {}, scene: {}, parts: {}, gen: 0, pending: 0 };
 const GUN_REF = 2.6; // the 75 mm's barrel in js/loadout.js: the gun every hull concept is drawn with (a model's gun is scaled by barrel / GUN_REF)
-const WEAPON_TAG = { ac25: 'WAC25', c105: 'W105' }; // the main weapons drawn in Blender: their level groups' tag (tools/asset-pipeline/build.py, weapon_upgrades)
+const WEAPON_TAG = { ac25: 'WAC25', c105: 'W105', c75: 'WC75', flamer: 'WFLAM' }; // the main weapons drawn in Blender: their level groups' tag (tools/asset-pipeline/build.py, weapon_upgrades)
 const CONTRACT_RE = /^(HULL|TURRET|GUN|WHEEL\.[LR]\.\d\d|SPROCKET\.[LR]|IDLER\.[LR]|TRACK\.SHOE|KIT\.\w+|UPG\.\w+\.\d|ANT\.\d+|DEBRIS\.\w+|MODULE)$/;
 
 /** Reads every packed model (window.RL_ASSETS) with three's glTF loader; ASSETS.gen counts the ones ready. */

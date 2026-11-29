@@ -88,7 +88,7 @@
     "gun": {
       "kit": "Barrel", "at": [0, 0.29, 0.86],
       "p": { "Length": 2.65, "Radius": 0.06, "Sleeve": 0.11, "SleeveLength": 0.5, "Brake": 0.1, "BrakeLength": 0.3, "Sides": 8 },
-      "weapons": {"ac25": {"len": 1.8}, "c105": {"len": 3.8, "k": 0.9}}, "coax": { "at": [0.2, -0.04, 0.2], "len": 0.45, "face": 0.1 },
+      "weapons": {"ac25": {"len": 1.8}, "c105": {"len": 3.8, "k": 0.9}, "c75": {"len": 2.6}, "flamer": {"len": 1.5}}, "coax": { "at": [0.2, -0.04, 0.2], "len": 0.45, "face": 0.1 },
       "fx": [ { "name": "FX.muzzle", "at": [0, 0, 2.78] } ]
     },
     "drive": {"motor": {"side": 1, "y": 0.2, "z": -0.25}, "unit": {"side": -1, "y": 0.22, "z": 0.03, "k": 0.8}, "collar": {"y": 0.07, "h": 0.036}}, "stab": {"gyro": {"at": [0.3, -0.3]}, "sight": {"at": [0.3, 0.32]}}, "radio": { "at": [0, 0.2, -1.08], "wall": true, "side": 1 },
