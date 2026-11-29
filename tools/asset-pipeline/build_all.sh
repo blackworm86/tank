@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# PROTOTYPE - NOT FOR PRODUCTION
+# Rustline Commander asset pipeline (design/asset-pipeline.md): builds every spec, packs, checks.
+#   bash tools/asset-pipeline/build_all.sh            all specs
+#   bash tools/asset-pipeline/build_all.sh apc_cmd    one (then pack and check everything)
+# Blender: $BLENDER, or the newest one installed under Program Files.
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$HERE/../.." && pwd)"
+SPECS="$ROOT/prototypes/rustline-commander/assets/specs"
+B="${BLENDER:-}"
+if [ -z "$B" ]; then B="$(ls -d "/c/Program Files/Blender Foundation"/Blender*/ 2>/dev/null | sort -V | tail -1)blender.exe"; fi
+[ -x "$B" ] || { echo "Blender not found: set BLENDER"; exit 2; }
+LIST=()
+if [ $# -gt 0 ]; then for id in "$@"; do LIST+=("$SPECS/$id.json"); done
+else for f in "$SPECS"/*.json; do [ "$(basename "$f")" = palette.json ] || LIST+=("$f"); done; fi
+"$B" -b --factory-startup -P "$HERE/build.py" -- "${LIST[@]}" 2>&1 | grep -E '^BUILD|Error|Traceback|File "' || true
+python "$HERE/pack.py"
+python "$HERE/check.py"

@@ -545,29 +545,7 @@ function makeLightTankModel(L = 2.0) {
   selRing(g, 3.0);
   return g;
 }
-/** The troop carrier: a long boxy hull on tracks, a small machine-gun turret, a rear door. */
-function makeAPCModel(L = 1.4) {
-  const g = new THREE.Group(), hull = new THREE.Group(); g.add(hull);
-  for (const s of [-1, 1]) {
-    bx(hull, 0.8, 0.9, 5.2, PC.track, s * 1.45, 0.45, 0);
-    for (let i = -2; i <= 2; i++) bx(hull, 0.86, 0.46, 0.46, PC.wheel, s * 1.45, 0.35, i * 1.0);
-  }
-  bx(hull, 2.3, 1.5, 4.9, PC.olive, 0, 1.05, -0.1);
-  bx(hull, 2.3, 0.7, 1.2, PC.olive2, 0, 1.15, 2.55, -0.75);
-  bx(hull, 2.32, 0.1, 0.5, PC.stripe, 0, 1.82, 0.9);
-  bx(hull, 1.3, 1.2, 0.12, PC.drab, 0, 1.0, -2.6); bx(hull, 0.12, 0.12, 0.12, PC.metal, 0.45, 1.0, -2.68);
-  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) bx(hull, 0.06, 0.18, 0.45, PC.black, s * 1.16, 1.5, -1.4 + i * 1.0);
-  bx(hull, 0.6, 0.06, 0.8, PC.rust, -0.6, 1.81, -1.4);
-  const tur = new THREE.Group(); tur.position.set(0.3, 1.82, 0.4); g.add(tur);
-  bx(tur, 1.0, 0.45, 1.0, PC.olive2, 0, 0.22, 0); bx(tur, 0.7, 0.4, 0.1, PC.drab, 0, 0.55, 0.45);
-  const gun = new THREE.Group(); gun.position.set(0, 0.32, 0.5); tur.add(gun);
-  bx(gun, 0.12 * Math.max(1, L / 2), 0.12 * Math.max(1, L / 2), L, PC.metal, 0, 0, L / 2); bx(gun, 0.2, 0.2, 0.3, PC.black, 0, 0, 0.1);
-  bx(tur, 0.42, 0.44, 0.3, 0x6b6a45, -0.25, 0.55, -0.35); bx(tur, 0.28, 0.28, 0.28, PC.skin, -0.25, 0.9, -0.35); bx(tur, 0.34, 0.12, 0.34, PC.helmet, -0.25, 1.08, -0.35);
-  bx(tur, 0.06, 1.6, 0.06, PC.black, 0.4, 1.0, -0.4); bx(tur, 0.14, 0.14, 0.14, PC.cyan, 0.4, 1.8, -0.4);
-  g.userData = { turret: tur, gun, hull, gunZ: 0.5 };
-  selRing(g, 3.4);
-  return g;
-}
+// The troop carrier and the command APC: js/models.js (the vehicle kit, built from its concept).
 function makePickupModel() {
   const g = new THREE.Group(), s = new THREE.Group(); g.add(s);
   bx(s, 0.9, 0.6, 0.9, PC.rust, 0, 0.3, 0); bx(s, 0.92, 0.12, 0.2, PC.yel, 0, 0.62, 0);
@@ -583,8 +561,10 @@ function makeCrateModel(body, band) {
   return g;
 }
 function modelFor(e) {
-  if (e.kind === 'tank') { const L = tankLook(), g = L.hull === 'apc' ? makeAPCModel(L.barrel) : L.hull === 'light' ? makeLightTankModel(L.barrel) : makeTankModel(L); dressTank(g, L.hull); return g; } // modules.js: the fitted modules
-  if (e.kind === 'apc') return makeAPCModel();
+  // a role with a model in the catalog (js/assets.js) is drawn from it; until the model is read, the code-built stand-in, swapped later
+  const fromAsset = (use, make, fall) => { const id = assetFor(use); if (assetReady(id)) return make(id); const g = fall(); if (id) g.userData.fallback = true; return g; };
+  if (e.kind === 'tank') { const L = tankLook(), g = L.hull === 'apc' ? fromAsset('hull:apc', id => makeAssetVehicle(id, L.barrel), () => makeAPCModel(L.barrel, { command: true, seed: 1 })) : L.hull === 'light' ? makeLightTankModel(L.barrel) : makeTankModel(L); dressTank(g, L.hull); return g; } // modules.js: the fitted modules
+  if (e.kind === 'apc') return fromAsset('unit:apc', id => makeAssetVehicle(id, 1.44), () => makeAPCModel(1.44, { command: false, seed: e.id || 1 }));
   if (e.kind === 'jeep') return makeJeepModel();
   if (e.kind === 'ltank') return makeLightTankModel();
   if (e.kind === 'td') return makeTDModel();
@@ -662,10 +642,11 @@ function addXray(model, hex) {
   // drawn after the ground and before the figures (renderOrder 1 < 2): where the figure itself shows,
   // it covers its twin; only the parts behind a hill, tree or wall stay coloured
   if (!m) m = R3.xray[hex] = new THREE.MeshBasicMaterial({ color: hex, depthWrite: false, depthFunc: THREE.GreaterDepth, fog: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -60 }); // a little slack: a hull dipping into a slope is not hidden
-  const parts = []; model.traverse(o => { if (o.isMesh && o !== model.userData.ring) parts.push(o); });
+  const parts = []; model.traverse(o => { if (o.isMesh && o !== model.userData.ring) { if (o.userData.noXray) o.renderOrder = 2; else parts.push(o); } }); // no twin, but drawn after the twins all the same
   for (const o of parts) { const x = new THREE.Mesh(o.geometry, m); x.userData.xray = true; x.renderOrder = 1; o.renderOrder = 2; o.add(x); }
 }
 function syncModel(e) {
+  if (e.model && e.model.userData.fallback && ASSETS.gen && e.alive) { R3.units.remove(e.model); e.model = null; } // its model has been read: the stand-in goes
   if (!e.model) {
     e.model = modelFor(e); addXray(e.model, e.team ? 0xff4030 : 0x58ff5a); R3.units.add(e.model);
     const ud = e.model.userData; if (ud.turret && ud.hull && ud.turret.parent !== ud.hull) ud.hull.attach(ud.turret); // the turret sits on the hull: it pitches and rolls with it
@@ -674,7 +655,7 @@ function syncModel(e) {
   m.position.set(e.x, e.vy + (e.kind === 'tank' ? 0 : surfaceY(e.x, e.z) - hAt(e.x, e.z)), e.z);
   m.rotation.set(0, e.heading, 0);
   if (u.hull) { u.hull.rotation.x = e.pitch || 0; u.hull.rotation.z = e.roll || 0; }
-  if (u.turret) u.turret.rotation.y = (e.turretYaw ?? e.heading) - e.heading;
+  if (u.turret && !u.tossed) u.turret.rotation.y = (e.turretYaw ?? e.heading) - e.heading;
   if (u.gun) u.gun.position.z = u.gunZ - (e.recoil || 0) * 0.7;
   if (u.ring) { // the squad's colour; a picked soldier in white, the rest of his squad faint
     const on = !!e.selected && e.alive && (state.mode === 'cmd' || !!state.tpause); u.ring.visible = on; // only while orders are given: the selection stays for the next pause
@@ -692,6 +673,7 @@ function syncModel(e) {
     if (e.veh) { if (!u.burnt) { m.traverse(o => { if (o.isMesh && o !== u.ring && !o.userData.xray) o.material = mat(0x2b2522); }); u.burnt = true; } }
     else { const k = Math.min(1, (state.t - e.deathT) * 3); m.rotation.z = k * Math.PI / 2 * (e.id % 2 ? 1 : -1); m.position.y = e.vy + 0.2 - Math.max(0, state.t - e.deathT - 4) * 0.4; }
   }
+  if (u.rig) rigUpdate(e, m, u); // js/assets.js: springs, wheels, tracks, aerials; the blast
 }
 /**
  * The fog of war on the map: a dark see-through sheet laid over the tops of the voxels (ground, trees,
@@ -740,7 +722,7 @@ function renderWorld() {
   if (!R3.ready || !state.ents) return;
   if (typeof scene !== 'undefined' && scene === 'shop' && shopTab().preview) previewCam(); else restoreCam();
   if (R3.worldGen !== world.gen || R3.look !== smoothLook()) rebuildWorldView();
-  rebuildDirty(10);
+  rebuildDirty(10); vehWeatherSync();
   rebuildStructsDirty(8);
   { const now = performance.now(), dt = Math.min(0.1, (now - (R3.lastFrame || now)) / 1000); R3.lastFrame = now; groundUpload(); drawWater(dt); } // js/ground.js, js/water.js
   if (TER.decorDirty && performance.now() - TER.decorAt > 400) rebuildDecor();

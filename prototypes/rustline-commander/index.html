@@ -19,6 +19,7 @@
 <body>
 <canvas id="game"></canvas>
 <script src="vendor/three.js"></script>
+<script src="vendor/three-addons.js"></script>
 <script src="config.js"></script>
 <script src="js/core.js"></script>
 <script src="js/world.js"></script>
@@ -30,6 +31,9 @@
 <script src="js/settle.js"></script>
 <script src="js/bridges.js"></script>
 <script src="js/view.js"></script>
+<script src="js/models.js"></script>
+<script src="assets/models/models.js"></script>
+<script src="js/assets.js"></script>
 <script src="js/particles.js"></script>
 <script src="js/terrain.js"></script>
 <script src="js/systems/units.js"></script>
@@ -208,6 +212,11 @@ const scenes = {
     update(dt) { state.t += dt; },
     draw() { ctx.clearRect(0, 0, W, H); const labels = renderFigures(); drawFiguresLabels(labels); },
   },
+  // the models sheet (js/models.js): the vehicles drawn from their concepts; 1 the sheet, 2 at the game's scale
+  models: {
+    update(dt) { state.t += dt; if (pressed('Digit1')) state.modPage = 'sheet'; if (pressed('Digit2')) state.modPage = 'game'; },
+    draw() { ctx.clearRect(0, 0, W, H); const page = state.modPage || params.get('page') || 'sheet'; drawModelsLabels(renderModels(page)); },
+  },
   title: {
     update(dt) {
       state.t += dt;
@@ -319,6 +328,7 @@ window.game = {
 };
 
 initView();
+assetsInit(); // js/assets.js: the models built in Blender, read in the background (the stand-ins until then)
 reset();
 scene = params.get('scene') || 'title';
 if (scene === 'test') goTest();

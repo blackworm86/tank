@@ -71,7 +71,8 @@ function plateStage(c) { return c <= 0.001 ? 0 : Math.ceil(c * 4); }
 // ---- The look: modules on the hull ---------------------------------------------------------------------
 /** Where things go on each hull (model units). */
 const HULL_DIM = {
-  apc: { sx: 1.88, sy: 0.95, len: 4.6, fz: 2.95, fy: 0.85, fw: 2.5, rz: -2.72, ry: 1.25, top: 1.82, roofHull: [-0.5, 1.82, -1.4], tw: 1.0, td: 1.0, th: 0.45, trackX: 1.45, trackW: 0.8, trackL: 5.2 },
+  // the APC is built in metres from its concept (js/models.js, APC_SPEC) and scaled as a whole: these are metres
+  apc: { sx: 1.5, sy: 1.0, len: 5.6, fz: 2.95, fy: 1.45, fw: 2.6, rz: -3.2, ry: 2.0, top: 2.5, roofHull: [1.0, 2.5, -1.1], tw: 1.3, td: 1.3, th: 0.75, trackX: 1.2, trackW: 0.48, trackL: 5.6 },
   light: { sx: 1.62, sy: 0.72, len: 3.8, fz: 2.4, fy: 0.72, fw: 2.3, rz: -2.05, ry: 1.0, top: 1.27, tw: 1.7, td: 1.9, th: 0.65, roofTur: [-0.55, 0.65, -0.6], trackX: 1.2, trackW: 0.75, trackL: 4.2 },
   mbt: { sx: 1.98, sy: 0.88, len: 4.8, fz: 2.95, fy: 0.85, fw: 2.9, rz: -2.62, ry: 1.25, top: 1.47, tw: 2.2, td: 2.5, th: 0.8, roofTur: [-0.75, 0.9, -0.95], trackX: 1.45, trackW: 0.9, trackL: 5.4 },
 };
@@ -107,7 +108,10 @@ function dressTank(g, hull) {
   const ids = [];
   for (const S of STD_SYSTEMS) ids.push(...S.look[Math.min(lvl(S.id), S.look.length - 1)]);
   for (const id of state.systems || []) if (SYSTEMS[id] && SYSTEMS[id].look) ids.push(SYSTEMS[id].look);
-  for (const id of ids) if (MODULES[id] && MODULES[id].build) MODULES[id].build(G, D, 1, L, R);
+  for (const id of ids) {
+    if (assetMount(u.sockets, assetFor('look:' + id))) continue; // js/assets.js: the module's model on a socket that takes it
+    if (MODULES[id] && MODULES[id].build) MODULES[id].build(G, D, 1, L, R);
+  }
 }
 /** The command vehicle's barrel length on its model. */
 function tankBarrel(hull) { return tankStats().barrel * (hull === 'mbt' ? 1 : hull === 'light' ? 0.8 : 0.9); }
