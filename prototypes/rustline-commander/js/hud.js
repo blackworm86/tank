@@ -478,12 +478,16 @@ function drawHUD() {
  */
 function drawGunnerArcs() {
   const tk = state.tank; if (!tk || !tk.alive || !state.aimP) return;
-  const S = tankStats(), arc = (r, f, col, w) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.arc(MS.x, MS.y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, Math.min(1, f))); ctx.stroke(); };
-  arc(15, 1, 'rgba(20,16,12,0.55)', 4); arc(21, 1, 'rgba(20,16,12,0.55)', 4);
+  // iteration 126 (the director chose proposal A, "parentesi"): the centre stays clear to see what is hit; the
+  // reload is the left bracket, filling from the bottom up, the coax's heat the right one; both GUN_R from the cross
+  const S = tankStats(), R = tune.cursor_bracket_r, span = tune.cursor_bracket_deg * Math.PI / 180, cl = f => Math.max(0, Math.min(1, f));
+  const left = (f, col, w) => { if (f <= 0) return; ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.arc(MS.x, MS.y, R, Math.PI - span / 2, Math.PI - span / 2 + span * cl(f), false); ctx.stroke(); };
+  const right = (f, col, w) => { if (f <= 0) return; ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.arc(MS.x, MS.y, R, span / 2, span / 2 - span * cl(f), true); ctx.stroke(); };
+  ctx.lineCap = 'round'; left(1, 'rgba(20,16,12,0.45)', 5); right(1, 'rgba(20,16,12,0.45)', 5);
   const ready = tk.reload <= 0, fr = ready ? 1 : 1 - tk.reload / Math.max(0.01, S.reload);
-  arc(15, fr, ready ? (tk.aligned ? '#ffffff' : '#ffb060') : '#9a9a9a', 2.5);
+  left(fr, ready ? (tk.aligned ? '#ffffff' : '#ffb060') : '#9a9a9a', 3);
   const heat = tk.heat || 0, hot = tk.jammed ? (Math.floor(state.t * 6) % 2 ? '#ff3a2a' : '#7a2a1a') : heat > 0.75 ? '#ff6a3a' : heat > 0.4 ? '#f2b13a' : '#e8d070';
-  arc(21, tk.jammed ? 1 : heat, hot, 2.5);
+  right(tk.jammed ? 1 : heat, hot, 3); ctx.lineCap = 'butt';
   if (!tk.aligned) { // where the gun points now: the turret still swinging toward the cross
     const a = state.aimP, p = toScreen(a.x, a.y + 0.2, a.z);
     if (p.on && Math.hypot(p.x - MS.x, p.y - MS.y) > 26) { ctx.save(); ctx.strokeStyle = 'rgba(255,176,96,0.55)'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(MS.x, MS.y); ctx.lineTo(p.x, p.y); ctx.stroke(); ctx.restore(); }
@@ -502,8 +506,9 @@ function drawCursor() {
     ctx.beginPath(); ctx.moveTo(MS.x, MS.y); ctx.lineTo(MS.x + 13, MS.y + 5); ctx.lineTo(MS.x + 6, MS.y + 7); ctx.lineTo(MS.x + 4, MS.y + 14); ctx.closePath(); ctx.fill(); ctx.stroke();
   } else {
     ctx.strokeStyle = '#ffe6a0'; ctx.lineWidth = 2;
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.beginPath(); ctx.moveTo(MS.x + dx * 4, MS.y + dy * 4); ctx.lineTo(MS.x + dx * 9, MS.y + dy * 9); ctx.stroke(); }
-    ctx.fillStyle = '#ffe6a0'; ctx.fillRect(MS.x - 1, MS.y - 1, 2, 2);
+    // iteration 126: four short ticks outside a clear centre (cursor_gap), no dot: what is aimed at stays in view
+    const g0 = tune.cursor_gap, g1 = g0 + 6; ctx.lineWidth = 1.5;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.strokeStyle = 'rgba(20,16,12,0.5)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(MS.x + dx * g0, MS.y + dy * g0); ctx.lineTo(MS.x + dx * g1, MS.y + dy * g1); ctx.stroke(); ctx.strokeStyle = '#ffe6a0'; ctx.lineWidth = 1.5; ctx.stroke(); }
     drawGunnerArcs();
   }
 }

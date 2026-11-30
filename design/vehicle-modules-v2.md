@@ -377,6 +377,16 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   amico!"). Proiettili, razzi, granate e proiettili da carro colpiscono anche gli amici oltre `ff_safe` dalla bocca;
   la coassiale e il lanciafiamme del carro, il lanciafiamme nemico e le armi pesanti colpiscono chiunque. Un colpo
   amico non fa rispondere al fuoco contro chi l'ha sparato.
+- Mirino e coassiale (iterazione 126; il direttore: "il cursore copre troppo la vista di quello contro cui si sta
+  sparando; il giocatore deve poter vedere il punto di impatto della mitragliatrice e dell'arma principale, pur
+  potendo leggere l'anello di ricarica e l'anello di surriscaldamento", scelta la proposta A, "parentesi"; "i colpi
+  della mitragliatrice coassiale devono provenire dalla bocca o bocche della mitragliatrice, non dall'arma
+  principale"). Il centro del mirino resta libero (`cursor_gap`, 13 px): quattro tacche corte, nessun punto. La
+  ricarica è la parentesi a sinistra, che si riempie dal basso; il calore della coassiale la parentesi a destra
+  (`cursor_bracket_r` 30 px, `cursor_bracket_deg` 110°); colori come prima. L'ellisse del cannone e il cerchio della
+  coassiale a terra sono solo contorno (`aim_fill` 0). La coassiale spara dalla bocca della sua mitragliatrice, letta
+  dal modello del livello montato; la binata alterna le due canne. Linea di tiro, lampo, tracciante e fumo della
+  canna calda partono da lì.
 - Morale ed esperienza (iterazione 123; il direttore: "il morale massimo dovrebbe anche tenere conto del livello di
   esperienza del soldato, sia amico che nemico"; scelta la proposta C). Una sola regola per i due lati. Il morale di
   partenza e di ritorno è l'addestramento più `mor_rank_up` (8) per livello d'esperienza (0-3). Addestramento

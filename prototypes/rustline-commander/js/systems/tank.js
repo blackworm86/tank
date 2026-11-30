@@ -185,13 +185,41 @@ function tankMuzzle(tk, off) {
   return { x: tk.x + Math.sin(tk.turretYaw) * off, y: tk.vy + 1.95, z: tk.z + Math.cos(tk.turretYaw) * off };
 }
 /**
+ * The coaxial gun's muzzles in the gun's own frame (iteration 126, the director: "i colpi della mitragliatrice
+ * coassiale devono provenire dalla bocca (o bocche) della mitragliatrice, non dall'arma principale"): the front ends
+ * of the visible UPG.COAX level's barrels, one point per barrel (the twin has two), read once from its geometry and
+ * kept until the level or the gun's stretch changes. Null with no coaxial model.
+ */
+function coaxMuzzles(u) {
+  const U = u.rig && u.rig.upg; if (!U) return null;
+  let o = null, nm = ''; for (const n in U) if (n.startsWith('UPG.COAX.') && U[n].visible) { o = U[n]; nm = n; break; }
+  if (!o) return null;
+  const key = nm + ':' + u.gun.scale.z.toFixed(3);
+  if (u.coaxMz && u.coaxMz.key === key) return u.coaxMz.pts;
+  u.gun.updateMatrixWorld(true); o.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(u.gun.matrixWorld).invert(), v = new THREE.Vector3(), all = [];
+  o.traverse(m => { const p = m.geometry && m.geometry.attributes.position; if (!p) return; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld).applyMatrix4(inv); all.push([v.x, v.y, v.z]); } });
+  if (!all.length) return null;
+  let zmax = -1e9; for (const p of all) zmax = Math.max(zmax, p[2]);
+  const tip = all.filter(p => p[2] > zmax - 0.04), x0 = Math.min(...tip.map(p => p[0])), x1 = Math.max(...tip.map(p => p[0])), mid = (x0 + x1) / 2;
+  const groups = x1 - x0 > 0.12 ? [tip.filter(p => p[0] < mid), tip.filter(p => p[0] >= mid)] : [tip]; // wider than one barrel: the twin's two (each a hollow ring)
+  const pts = groups.map(g => { let x = 0, y = 0; for (const p of g) { x += p[0]; y += p[1]; } return { x: x / g.length, y: y / g.length, z: zmax + 0.02 }; });
+  u.coaxMz = { key, pts }; return pts;
+}
+/** The coaxial gun's muzzle in the world for round k (the twin alternates its barrels); the main gun's with no model. */
+function coaxMuzzle(tk, k) {
+  const u = tk.model && tk.model.userData, P = u && u.gun && !u.tossed && coaxMuzzles(u);
+  if (!P || !P.length) return tankMuzzle(tk, 2.2);
+  const p = P[(k || 0) % P.length]; u.gun.localToWorld(_tv.set(p.x, p.y, p.z)); return { x: _tv.x, y: _tv.y, z: _tv.z };
+}
+/**
  * The path the round would take now (the gun's bearing, the mouse's distance): 33 points from the
  * muzzle along the shell's arc (straight for the machine gun), and the index of the first point
  * inside something solid (-1: a clear line). The HUD draws it red from there on.
  */
 function lineOfFire(tk, S, a, asBullet) {
   const beam = !asBullet && (S.wkind === 'rail' || S.wkind === 'laser'), how = !asBullet && S.wkind === 'howitzer';
-  const bullet = asBullet || S.wkind === 'bullet' || S.wkind === 'flame' || beam, { x: mx, y: my, z: mz } = tankMuzzle(tk, bullet && !beam ? 2.2 : 1.2 + S.barrel);
+  const bullet = asBullet || S.wkind === 'bullet' || S.wkind === 'flame' || beam, { x: mx, y: my, z: mz } = asBullet ? coaxMuzzle(tk, 0) : tankMuzzle(tk, bullet && !beam ? 2.2 : 1.2 + S.barrel);
   const D = Math.max(0.5, Math.hypot(a.x - mx, a.z - mz)), arc = !asBullet && S.wkind === 'salvo' ? salvoArc(D) : null; // iteration 113: the salvo's high arc
   const g = how ? tune.how_g : arc ? arc.g : bullet ? 0 : S.shotG || tune.shell_gravity, T = how ? tune.how_flight : arc ? arc.T : D / (S.shotSpeed || tune.shell_speed);
   const ty = (bullet ? a.y + 0.6 : a.y), vy = (ty - my + 0.5 * g * T * T) / T;
@@ -280,7 +308,7 @@ function fireTankMG(tk, S, sec) {
   const ang = rng() * Math.PI * 2, rr = Math.sqrt(rng()) * R;
   const P = tankPivot(tk), ex = P.x + Math.sin(tk.turretYaw) * d + Math.cos(ang) * rr, ez = P.z + Math.cos(tk.turretYaw) * d + Math.sin(ang) * rr;
   const ey = d < a.dist ? tk.vy + 1.6 : (tk.aligned ? a.y : hAt(ex, ez)) + 0.6;
-  const { x: mx, y: my, z: mz } = tankMuzzle(tk, 2.2);
+  const { x: mx, y: my, z: mz } = sec ? coaxMuzzle(tk, tk.coaxK = (tk.coaxK || 0) + 1) : tankMuzzle(tk, 2.2); // iteration 126: the coax's own muzzle(s)
   const vx = ex - mx, vy = ey - my, vz = ez - mz, L2 = vx * vx + vy * vy + vz * vz || 1;
   let best = null, bt = 2;
   for (const e of state.ents) {

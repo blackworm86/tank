@@ -271,7 +271,7 @@ function tankSystems(tk, dt) {
       if (tk.heat >= 1) { tk.jammed = true; sfx('crunch', tk.x, tk.z); }
     }
   }
-  if (tk.heat > 0.45 && rng() < dt * 8 * tk.heat) { const m = tankMuzzle(tk, 2.2); state.fx.push({ kind: 'smoke', x: m.x, y: m.y, z: m.z, t: 0, life: 1.2, s: 0.16 + tk.heat * 0.14, rise: 1.4, col: 0xd8d4cc }); } // iteration 111: a hot coax barrel smokes
+  if (tk.heat > 0.45 && rng() < dt * 8 * tk.heat) { const m = coaxMuzzle(tk, Math.floor(rng() * 2)); state.fx.push({ kind: 'smoke', x: m.x, y: m.y, z: m.z, t: 0, life: 1.2, s: 0.16 + tk.heat * 0.14, rise: 1.4, col: 0xd8d4cc }); } // iteration 111: a hot coax barrel smokes
   if (driving) for (const id of state.systems) { const k = SYSTEMS[id].active && sysKey(id); if (k && pressed(k)) activateSystem(id); }
   if (driving && pressed('Tab')) cycleShell();
   if (driving || state.armSys) sysAiming(tk);
