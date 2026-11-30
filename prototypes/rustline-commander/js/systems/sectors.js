@@ -116,7 +116,7 @@ function drawCone(x, z, y0, face, arc, R, col, alpha) {
 /** Where a sector drawn from ground point p starts: the middle of the building there (infantry going in), or p itself. */
 function sectorOrigin(p, sel) {
   const b = sel.some(sq => alive(sq).some(m => !m.veh)) ? buildingAt(p.x, p.z) : null;
-  return b && !b.ruined ? { x: b.x0 + b.w / 2, z: b.z0 + b.d / 2, y: b.g + b.h, b } : { x: p.x, z: p.z, y: hAt(p.x, p.z), b: null };
+  return b && !b.ruined ? { x: p.x, z: p.z, y: b.g + b.h, b } : { x: p.x, z: p.z, y: hAt(p.x, p.z), b: null }; // iteration 128: where the button went down, never the roof's middle
 }
 /** The cone of the sector being dragged out (g: the order gesture, or the open menu's). */
 function drawDragCone(g) {
@@ -128,7 +128,7 @@ function drawDragCone(g) {
 function drawSectors() {
   for (const sq of state.squads) {
     const w = sq.order && sq.order.watch; if (!sq.selected || !w || !alive(sq).length) continue;
-    drawCone(w.x, w.z, hAt(w.x, w.z), w.face, w.arc, squadReach(sq), sq.order.area ? '#9fd8ff' : sqColor(sq), 0.09);
+    drawCone(w.x, w.z, hAt(w.x, w.z), w.face, w.arc, squadReach(sq), sq.order.area ? '#9fd8ff' : sqColor(sq), tune.sector_alpha); // iteration 128: the only sector drawn, so readable
     const A = sq.order.area; if (A) { const p = toScreen(A.x, A.y + 0.4, A.z); if (p.on) { ctx.strokeStyle = '#9fd8ff'; ctx.lineWidth = 2; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.arc(p.x, p.y, 14, 0, 6.3); ctx.stroke(); ctx.setLineDash([]); } }
   }
 }

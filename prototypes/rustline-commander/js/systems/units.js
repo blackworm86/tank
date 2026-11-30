@@ -17,7 +17,7 @@ const UT = {
   radio: { name: 'Operatore radio', team: 0, w: 'carbine', cost: 'cost_radio' },
   scout: { name: 'Esploratore', team: 0, w: 'scout', cost: 'cost_scout', climb: true },
   at: { name: 'Anticarro', team: 0, w: 'bazooka', cost: 'cost_at' },
-  ltank: { name: 'Carro leggero', team: 0, veh: true, rad: 1.9, w: 'ltgun', cost: 'cost_ltank' },
+  ltank: { name: 'Carro leggero', team: 0, veh: true, rad: 1.9, w: 'ltgun', coax: 'ltcoax', cost: 'cost_ltank' }, // iteration 128: a coaxial gun for men
   td: { name: 'Cacciacarri', team: 0, veh: true, rad: 2.0, w: 'tdgun', cost: 'cost_td' },
   jeep: { name: 'Jeep', team: 0, veh: true, rad: 1.4, w: 'jeepmg', cost: 'cost_jeep' },
   htrack: { name: 'Half Track', team: 0, veh: true, rad: 1.9, w: 'hmg', cost: 'cost_htrack' },
@@ -36,6 +36,7 @@ function weapon(k) {
     case 'mg': return { kind: 'bullet', range: tune.mg_range, dmg: tune.mg_damage, rate: tune.mg_rate, acc: tune.mg_acc, snd: 'mg', chip: 0.5, arc: tune.mg_arc, turn: tune.mg_turn };
     case 'bazooka': return { kind: 'rpg', range: tune.at_range, dmg: tune.at_damage, rate: tune.at_rate, blast: 1.2 }; // the Anti-tank's shaped charge: long between shots
     case 'ltgun': return { kind: 'shell', range: tune.ltank_range, dmg: tune.ltank_damage, rate: tune.ltank_reload, blast: 1.4 };
+    case 'ltcoax': return { kind: 'bullet', range: tune.tank_mg_range, dmg: tune.tank_mg_damage, rate: tune.tank_mg_rate, acc: tune.mg_acc, snd: 'mg', chip: 0.5 }; // iteration 128: the support tank's coax, the command tank's numbers
     case 'recruit': return { kind: 'bullet', range: tune.rifle_range * 0.9, dmg: tune.rifle_damage * tune.recruit_k, rate: tune.rifle_rate * 1.1, acc: tune.rifle_acc * tune.recruit_k };
     case 'carbine': return { kind: 'bullet', range: tune.rifle_range * 0.85, dmg: tune.rifle_damage * 0.8, rate: tune.rifle_rate * 0.9, acc: tune.rifle_acc * 0.95 };
     case 'scout': return { kind: 'bullet', range: tune.rifle_range * 0.95, dmg: tune.rifle_damage * 0.85, rate: tune.rifle_rate, acc: tune.rifle_acc };

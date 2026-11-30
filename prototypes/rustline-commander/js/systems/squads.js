@@ -416,7 +416,7 @@ function roleUpkeep(sq, ms) {
     if (th) { m.combatT = state.t; m.threat = th; }
     if (m.kind === 'sniper') { sniperUpkeep(m, sq); continue; }
     if (marching || sq.order.ambush || m.moving) continue;
-    if (sq.order.t === 'attack' || (sq.order.t === 'suppress' && sq.order.stay)) continue; // iteration 125: the attack branch places them; a suppression told to hold the spot holds it
+    if (sq.order.t === 'attack' || sq.order.stay) continue; // iteration 125: the attack branch places them; a suppression told to hold the spot holds it
     if (!(state.t - (m.combatT || -99) < 6 && m.threat && m.threat.alive)) continue;
     if (m.kind === 'mg' && m.nest) continue; // iteration 116: a gunner in his nest holds it, he does not wander off to dig another
     if (tune.smart_soldiers) { soldierPosition(m, sq); continue; } // tactics.js: the best spot by role against every threat
@@ -481,6 +481,29 @@ function overwatchSpot(ax, az, R, en) {
 }
 function orderFollow(sq) { leaveBuilding(sq); sq.order = { t: 'follow' }; sq.tick = 0; say(sq.name, 'Ricevuto, vi seguiamo.'); }
 /** Sends the squad's infantry into a building: they walk to its door and take the places inside. */
+/**
+ * A bearing dragged where the squad already is (iteration 128, the director: "la squadra esce o si sposta prima di
+ * prendere posizione"): in its own building, those inside stay at their windows and take that side, those outside go
+ * in; out in the open, within turn_r of where they stand, they stop, turn and hold the sector from there (stay: no
+ * cover search moves them). False when the point is somewhere else (an ordinary order).
+ */
+function holdInPlace(sq, pt, face) {
+  const all = alive(sq), inf = all.filter(m => !m.veh && !m.inside && !m.rideOn);
+  if (!inf.length || inf.length !== all.length) return false;
+  const b = buildingAt(pt.x, pt.z);
+  if (b && !b.ruined) {
+    const ins = inf.filter(m => m.garrison === b); if (!ins.length) return false;
+    sq.order = { t: ins.length === inf.length ? 'garrisoned' : 'garrison', b, t0: state.t };
+    inf.forEach(m => { if (m.garrison === b) return; if (m.garrison) exitBuilding(m, sq.members.indexOf(m)); setDest(m, b.out.x, b.out.z); });
+    setSector(sq, pt.x, pt.z, face); b.reposT = -99; say(sq.name, 'Ricevuto, teniamo quel lato.'); return true;
+  }
+  if (inf.some(m => m.garrison)) return false;
+  const c = inf.reduce((a, m) => ({ x: a.x + m.x / inf.length, z: a.z + m.z / inf.length }), { x: 0, z: 0 });
+  if (Math.hypot(c.x - pt.x, c.z - pt.z) > tune.turn_r || inf.some(m => Math.hypot(m.x - pt.x, m.z - pt.z) > tune.turn_r + 3)) return false;
+  sq.order = { t: 'hold', done: true, stay: true };
+  for (const m of inf) { if (m.moving) { m.path = null; m.moving = false; } m.face = face; m.moveFace = face; m.pref = null; }
+  setSector(sq, c.x, c.z, face); say(sq.name, 'Ricevuto: teniamo il settore da qui.'); return true;
+}
 function orderGarrison(sq, b) {
   const ms = alive(sq).filter(m => !m.veh);
   if (!b.ruined && buildingWalls(b) < b.walls0 * tune.garrison_ruin) b.ruined = true;
@@ -488,9 +511,9 @@ function orderGarrison(sq, b) {
   if (!ms.length) { say(sq.name, 'Non possiamo entrare.', '#e0a070'); return false; }
   const mine = ms.filter(m => m.garrison === b).length;
   if (mine === ms.length) { say(sq.name, 'Siamo già dentro.'); return false; }
-  leaveBuilding(sq);
+  sq.members.forEach((m, i) => { if (m && m.alive && m.garrison && m.garrison !== b) exitBuilding(m, i); }); // iteration 128: those already in this building stay at their windows
   sq.order = { t: 'garrison', b, t0: state.t }; sq.tick = 0;
-  for (const m of ms) { setDest(m, b.out.x, b.out.z); m.face = null; m.pref = null; }
+  for (const m of ms) { if (m.garrison === b) continue; setDest(m, b.out.x, b.out.z); m.face = null; m.pref = null; }
   say(sq.name, 'Entriamo nell\'edificio!'); mark(b.door.x, b.door.z, 0x8fe36a);
   return true;
 }
@@ -822,13 +845,14 @@ function issueOrder(kind, append, pt, face, tgt) {
       if (tankStats().seats > 0 && alive(sq).some(m => canRide(m) && !m.inside)) orderBoard(sq); else orderFollow(sq); // climb in, or follow me
       continue;
     }
+    if (face != null && !tgt && (!kind || kind === 'cover' || kind === 'watch') && holdInPlace(sq, pt, face)) continue; // iteration 128: a bearing where they stand turns them, nobody walks off
     const bAt = (!kind || kind === 'cover') && !tgt ? buildingAt(pt.x, pt.z) : null;
     if (bAt && alive(sq).some(m => !m.veh)) { // right-click on a building: go in (iteration 121: storm it if the enemy holds it; dragged, hold that side)
       if (sq.members.some(m => m && m.alive && m.inside)) unloadSquad(sq);
       if (!bAt.ruined && bldFoes(bAt).length) { orderStorm(sq, bAt); continue; }
       const mine = alive(sq).filter(m => !m.veh).every(m => m.garrison === bAt), cx = bAt.x0 + bAt.w / 2, cz = bAt.z0 + bAt.d / 2;
-      if (mine && face != null) { sq.order = { t: 'garrisoned', b: bAt }; setSector(sq, cx, cz, face); bAt.reposT = -99; say(sq.name, 'Ricevuto, teniamo quel lato.'); continue; }
-      if (orderGarrison(sq, bAt)) setSector(sq, cx, cz, face); continue;
+      if (mine && face != null) { sq.order = { t: 'garrisoned', b: bAt }; setSector(sq, pt.x, pt.z, face); bAt.reposT = -99; say(sq.name, 'Ricevuto, teniamo quel lato.'); continue; }
+      if (orderGarrison(sq, bAt)) setSector(sq, pt.x, pt.z, face); continue;
     }
     if (tgt && (kind === 'attack' || !kind) && fireFromBuilding(sq, tgt)) continue; // iteration 124: hit it from the windows
     if (leaveBuilding(sq)) say(sq.name, 'Usciamo!');
