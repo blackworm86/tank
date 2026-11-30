@@ -841,7 +841,7 @@ function legAll(f) {
  */
 function issueOrder(kind, append, pt, face, tgt) {
   const sel = selectedSquads();
-  if (!sel.length) { say('Radio', 'Nessuna squadra selezionata: click o tasti 1-6.', '#e0a070'); return false; }
+  if (!sel.length) { say('Radio', 'Nessuna squadra selezionata: click o tasti 1-' + maxSquads() + '.', '#e0a070'); return false; }
   pt = pt || state.mouse3; if (!pt) return false;
   if (kind === 'attack' && !tgt) tgt = nearestEnemyTo(pt.x, pt.z, 0, 4);
   if (kind === 'move' || kind === 'cover' || kind === 'ambush' || kind === 'watch' || kind === 'fortify') tgt = null;
@@ -890,7 +890,7 @@ function issueOrder(kind, append, pt, face, tgt) {
 function regroupTo(n) {
   const sel = selectedSquads();
   let us = (state.picked && state.picked.size ? [...state.picked] : sel.flatMap(sq => alive(sq))).filter(m => m.alive && m.squad && !m.inside);
-  if (!us.length) { say('Radio', 'Scegli prima i soldati: click, riquadro o 1-6.', '#e0a070'); return; }
+  if (!us.length) { say('Radio', 'Scegli prima i soldati: click, riquadro o 1-' + maxSquads() + '.', '#e0a070'); return; }
   const veh = us.some(m => m.veh); us = us.filter(m => !m.veh);
   if (!us.length) { say('Radio', 'Un mezzo resta sempre una squadra a sé.', '#e0a070'); return; }
   const to = moveUnits(us, state.squads[n] || null);
@@ -924,7 +924,7 @@ function moveUnits(us, to) {
     if (state.squads.length >= maxSquads()) { say('Radio', 'Massimo ' + maxSquads() + ' squadre.', '#e0a070'); return null; }
     to = newSquad(); made = true;
   }
-  if (to.slots.length + us.length > tune.squad_size) { say('Radio', 'Al massimo ' + tune.squad_size + ' soldati per squadra.', '#e0a070'); if (made) state.squads.splice(state.squads.indexOf(to), 1); return null; }
+  if (to.slots.length + us.length > tune.squad_max_size) { say('Radio', 'Al massimo ' + tune.squad_max_size + ' soldati per squadra.', '#e0a070'); if (made) state.squads.splice(state.squads.indexOf(to), 1); return null; }
   const why = compoBlock([...footKinds(to), ...us.map(m => m.kind)]); // iteration 116: the squad's make-up
   if (why) { say('Radio', why, '#e0a070'); if (made) state.squads.splice(state.squads.indexOf(to), 1); return null; }
   const from = new Set();

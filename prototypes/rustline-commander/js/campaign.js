@@ -199,7 +199,7 @@ function campaignUpdate(dt) {
     if (p.done) continue;
     const d = Math.hypot(p.x - tk.x, p.z - tk.z);
     if (!p.seen && d < 46) { p.seen = true; say('Radio', p.fac ? FACTIONS[p.fac].sign + ' in vista. Avvicinati col carro per parlarci.' : 'Gente in vista, sembrano neutrali. Avvicinati col carro per parlarci.', p.fac ? FACTIONS[p.fac].col : '#cfd8e0'); }
-    if (d < (p.r || tune.npc_radius) && !state.goScene && !state.tpause) { p.done = true; tk.speed = 0; state.event = { p, ev: p.mk ? p.mk(p) : p.ev, res: null }; state.goScene = 'event'; }
+    if (d < (p.r || tune.npc_radius) && !state.goScene && !state.tpause) { p.done = true; tk.speed = 0; state.event = { p, ev: withLeave(p.mk ? p.mk(p) : p.ev), res: null }; state.goScene = 'event'; }
   }
   // the Horde's clock
   state.hordeT -= dt;
@@ -321,7 +321,7 @@ const EVENTS = [
     choices: [
       { label: 'Accoglili nel gruppo', act: () => { if (state.node.col > 0 && rng() < 0.2) { ambush(5); return 'Era una trappola! Altri predoni escono dai cespugli.'; } joinSquad(['recruit', 'recruit'], 'Disertori', state.tank.x - 4, state.tank.z - 4); return 'Si mettono in fila dietro al carro: due reclute in più.'; } },
       { label: 'Prendi le loro armi e mandali via (+20 rottami)', act: () => { state.scrap += 20; return 'Lasciano fucili e munizioni e spariscono tra le rovine.'; } },
-      { label: 'Tira dritto', act: () => 'Li lasci al loro destino.' },
+      { label: 'Tira dritto', leave: true, act: () => 'Li lasci al loro destino.' },
     ] },
   { id: 'cecchino', fac: null, fig: 'sniper', figs: 1, title: 'Il cecchino solitario', text: 'Un tiratore scelto ti osserva da un tetto. "Ho una buona canna e la mira ferma. Per 60 rottami lavoro per te fino alla fine."',
     choices: [
@@ -331,12 +331,12 @@ const EVENTS = [
   { id: 'affamati', fac: 'coloni', fig: 'medic', title: 'Coloni affamati', text: 'Una famiglia di coloni accanto a un fuoco spento. "Non mangiamo da giorni. Se ci aiutate, mio figlio viene con voi: è sveglio e sa curare."',
     choices: [
       { label: 'Dividi le scorte (30 rottami)', need: () => state.scrap >= 30, act: () => { state.scrap -= 30; joinSquad(['medic'], 'Medico dei coloni', state.tank.x - 3, state.tank.z - 3); return 'Il ragazzo prende la borsa del medico e sale dietro al carro.'; } },
-      { label: 'Indica loro un avamposto e prosegui', act: () => 'Ti ringraziano comunque.' },
+      { label: 'Indica loro un avamposto e prosegui', leave: true, act: () => 'Ti ringraziano comunque.' },
     ] },
   { id: 'capovillaggio', fac: 'coloni', fig: 'rifle', title: 'Il capo villaggio', text: '"I predoni del campo qui vicino ci portano via tutto. Distruggetelo e vi pagheremo, e i nostri giovani vi seguiranno."',
     choices: [
       { label: 'Accetta l\'incarico', need: () => !!nearestCamp(), act: () => { const c = nearestCamp(); state.quests.push({ kind: 'camp', site: c, scrap: 45, recruits: ['recruit', 'recruit'], giver: 'Capo villaggio', text: 'Distruggi ' + c.name }); return 'Incarico: distruggi ' + c.name + '. Ricompensa: 45 rottami e due volontari.'; } },
-      { label: 'Non abbiamo tempo', act: () => 'Il vecchio abbassa lo sguardo.' },
+      { label: 'Non abbiamo tempo', leave: true, act: () => 'Il vecchio abbassa lo sguardo.' },
     ] },
   { id: 'mercante', fac: 'mercanti', fig: 'rifle', title: 'La carovana dei mercanti', text: 'Camion carichi di ferraglia e un mercante dal sorriso d\'oro. "Pezzi buoni, comandante. Prezzi onesti... quasi."',
     choices: [
@@ -347,7 +347,7 @@ const EVENTS = [
   { id: 'contrabbando', fac: 'mercanti', fig: 'rifle', title: 'Il contrabbandiere', text: '"Ho una cassa di munizioni speciali e nessuno a cui venderla. 40 rottami e la cassa è tua. Garantito... più o meno."',
     choices: [
       { label: 'Compra la cassa (40 rottami)', need: () => state.scrap >= 40, act: () => { state.scrap -= 40; if (rng() < 0.6) { state.scrap += 65; return 'Dentro c\'è roba buona: la rivendi subito per 65 rottami.'; } hurtTank(0.12); return 'La cassa esplode quando la apri. Il carro incassa il colpo.'; } },
-      { label: 'Lascia perdere', act: () => 'Il contrabbandiere sputa per terra.' },
+      { label: 'Lascia perdere', leave: true, act: () => 'Il contrabbandiere sputa per terra.' },
     ] },
   { id: 'ferito', fac: null, fig: 'rifle', figs: 1, title: 'Un soldato ferito', text: 'Un soldato del tuo vecchio battaglione, ferito a una gamba. "Comandante... pensavo foste tutti morti. Portatemi con voi."',
     choices: [
@@ -357,7 +357,7 @@ const EVENTS = [
   { id: 'deposito', fac: null, fig: 'rifle', figs: 1, title: 'Il deposito sepolto', text: 'Un vecchio indica una botola mezza sepolta. "Roba dell\'esercito, prima della fine. Io non ci scendo: potrebbe essere minata."',
     choices: [
       { label: 'Apri la botola', act: () => { if (rng() < 0.6) { state.scrap += 35; return 'Casse intatte: 35 rottami.'; } hurtTank(0.18); return 'Una mina! Il carro è danneggiato.'; } },
-      { label: 'Lascia stare', act: () => 'Meglio non rischiare.' },
+      { label: 'Lascia stare', leave: true, act: () => 'Meglio non rischiare.' },
     ] },
   { id: 'sopravvissuti', fac: null, fig: 'recruit', figs: 2, title: 'Sopravvissuti', text: 'Due figure magre escono da un rudere con le mani alzate. "Non abbiamo niente, solo queste gambe e la voglia di farla pagare all\'Orda. Prendeteci con voi."',
     choices: [
@@ -367,14 +367,22 @@ const EVENTS = [
   { id: 'segnale', fac: null, fig: 'rifle', figs: 1, title: 'Il radioamatore', text: 'Un uomo con un\'antenna fatta di rottami. "Ascolto le frequenze dell\'Orda da mesi. Per 30 rottami vi dico dove sono i loro campi."',
     choices: [
       { label: 'Paga 30 rottami', need: () => state.scrap >= 30, act: () => { state.scrap -= 30; state.campsKnown = true; return 'Segna i campi sulla tua mappa: ora sono cerchiati sulla minimappa.'; } },
-      { label: 'Abbiamo i nostri occhi', act: () => 'Torna alle sue cuffie.' },
+      { label: 'Abbiamo i nostri occhi', leave: true, act: () => 'Torna alle sue cuffie.' },
     ] },
   { id: 'caccia', fac: null, fig: 'rifle', title: 'I cacciatori di taglie', text: '"Il Capo paga per ogni testa dei suoi nemici; noi paghiamo per le teste dei suoi. Abbattete 8 predoni e vi diamo 70 rottami."',
     choices: [
       { label: 'Accetta', act: () => { state.quests.push({ kind: 'kills', n: 8, k0: state.kills, scrap: 35, giver: 'Cacciatori di taglie', text: 'Abbatti 8 predoni' }); return 'Incarico: abbatti 8 predoni. Ricompensa: 35 rottami.'; } },
-      { label: 'Non siamo mercenari', act: () => '"Come volete."' },
+      { label: 'Non siamo mercenari', leave: true, act: () => '"Come volete."' },
     ] },
 ];
+/**
+ * Iteration 146 (the director: "serve sempre un'opzione 'declini e te ne vai'"): every encounter can be left. An event
+ * with no choice marked leave (a plain no that costs nothing) gets "Declini e te ne vai" last, always open.
+ */
+function withLeave(ev) {
+  if (!ev || ev.choices.some(c => c.leave)) return ev;
+  return Object.assign({}, ev, { choices: ev.choices.concat([{ label: 'Declini e te ne vai', leave: true, act: () => 'Un cenno di saluto, e riparti.' }]) });
+}
 function pickEvent(fac, used, firstRecruit) {
   if (firstRecruit) return EVENTS.find(e => e.id === 'disertori');
   const pool = EVENTS.filter(e => !used.has(e.id) && (e.fac === fac || (!e.fac && rng() < 0.7)));

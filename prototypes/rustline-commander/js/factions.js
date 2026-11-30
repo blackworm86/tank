@@ -237,14 +237,14 @@ function factionEvent(p) {
     if (rep(f) >= 0 && once('sys')) C.push({ label: 'Baratta un sistema antico (' + ps + ')', need: () => state.scrap >= ps && !!randomSystem(true), act: () => { state.scrap -= ps; mark('sys'); const r = giveSystem(randomSystem(true)); addRep(f, 5); return 'Ti consegnano una reliquia funzionante: ' + r + '.'; } });
     if (friend) C.push({ label: 'Benedizione del Ferro: ripara tutto (' + pb + ')', need: () => state.scrap >= pb && tk.hp < tk.maxhp, act: () => { state.scrap -= pb; tk.hp = tk.maxhp; return 'Mani esperte e canti strani: lo scafo è come nuovo.'; } });
     C.push({ label: 'Profana il santuario (+40 rottami, diventano ostili)', act: () => { state.scrap += 40; addRep(f, -60); factionAttack(f, p.x, p.z, 5); return 'Spogli i relitti sacri. Le maschere imbracciano i lanciarazzi!'; } });
-    C.push({ label: 'Vattene in silenzio', act: () => 'I canti riprendono alle tue spalle.' });
+    C.push({ label: 'Vattene in silenzio', leave: true, act: () => 'I canti riprendono alle tue spalle.' });
   } else if (f === 'ratti') {
     text = friend ? '"Ehi, socio! Abbiamo trovato roba buona, ne vuoi una parte?"' : 'Moto truccate, tende e cumuli di ferraglia. Un tipo magro con gli occhiali da saldatore ti squadra. "Questi relitti sono nostri. Chi arriva prima, prende."';
     const px = fprice(f, 50);
     if (once('share')) C.push({ label: 'Spartisci il bottino (+20 rottami)', act: () => { mark('share'); state.scrap += 20; addRep(f, 15); return 'Ti passano una parte del bottino: 20 rottami. "Alla prossima, socio."'; } });
     if (once('scout')) C.push({ label: 'Assolda i loro esploratori (' + px + '): rivelano la zona', need: () => state.scrap >= px, act: () => { state.scrap -= px; mark('scout'); revealAround(p.x, p.z, tune.scout_reveal); state.campsKnown = true; addRep(f, 5); return 'Ti segnano campi e strade: la zona attorno è scoperta, i campi cerchiati.'; } });
     C.push({ label: 'Cacciali via (i relitti tornano liberi)', act: () => { addRep(f, -35); factionAttack(f, p.x, p.z, 3); state.rats = false; return 'I Ratti montano in sella e aprono il fuoco!'; } });
-    C.push({ label: 'Lasciali in pace', act: () => '"Saggio, comandante."' });
+    C.push({ label: 'Lasciali in pace', leave: true, act: () => '"Saggio, comandante."' });
   }
   return { title: F.name + ' · ' + repLabel(f) + ' (' + rep(f) + ')', text, choices: C };
 }

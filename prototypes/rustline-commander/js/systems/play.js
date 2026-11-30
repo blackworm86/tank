@@ -16,16 +16,21 @@ function stepPlay(dt) {
     return;
   }
   state.t += dt; state.stepN++; state.snd = 0;
+  // iteration 146: with the F2 panel open each part of the step is timed (core.js PERF), so a slow moment names its cause
+  const pf = PERF.on, s0 = pf ? performance.now() : 0; let t0 = s0;
+  const lap = k => { if (!pf) return; const t = performance.now(); perfAdd(k, t - t0); t0 = t; };
   if (R3.ready) state.mouse3 = pickWorld(MS.x, MS.y);
-  handleInput();
-  updateTank(dt);
+  handleInput(); lap('mouse e comandi');
+  updateTank(dt); lap('carro');
   for (const sq of state.squads) { squadUpkeep(sq, dt); for (const m of sq.members) if (m) m.selected = sq.selected && m.alive; }
   pruneFallen(); // the fallen leave their cards, an empty squad goes (squads.js)
-  updateUnits(dt);
-  updateProjectiles(dt);
-  updateEffects(dt);
-  updateRun(dt);
+  lap('ordini delle squadre');
+  updateUnits(dt); lap('soldati, nemici e mezzi');
+  updateProjectiles(dt); lap('proiettili');
+  updateEffects(dt); lap('effetti');
+  updateRun(dt); lap('partita');
   emit('playStep', dt); // core.js events: anything that runs each step of play (the test map's targets)
+  if (pf) { const e = performance.now() - s0; PERF.steps++; if (e > PERF.maxStep) PERF.maxStep = e; }
   const tk = state.tank, aim = state.mode === 'tank' && state.mouse3 ? state.mouse3 : null;
   let lx = 0, lz = 0;
   if (aim) { lx = (aim.x - tk.x) * 0.22; lz = (aim.z - tk.z) * 0.22; const L = Math.hypot(lx, lz); if (L > 12) { lx *= 12 / L; lz *= 12 / L; } }
@@ -55,17 +60,18 @@ function handleInput() {
   if (pressed('KeyQ')) cam.yawT -= Math.PI / 2;
   if (pressed('KeyE') && !state.canShop) cam.yawT += Math.PI / 2;
   if (MS.wheel) cam.dist = Math.max(tune.cam_dist_min, Math.min(tune.cam_dist_max, cam.dist * (MS.wheel > 0 ? 1.1 : 1 / 1.1))); // iteration 117: the same step both ways, so the zoom has fixed steps (view.js camPitch)
-  // the left hand: 1-6 pick a squad (Shift adds), Alt+1-6 puts the chosen soldiers in that squad, the key left of 1 picks them all
+  // the left hand: 1-4 pick a squad (Shift adds), Alt+1-4 puts the chosen soldiers in that squad, the key left of 1 picks them all.
+  // Iteration 146 (the brief: "1-4 squadra"): one key per squad there can be, so 1-4, and 1-8 in the last stand with the army.
   const alt = down.has('AltLeft') || down.has('AltRight');
   if (state.tpause) { // squads are picked and ordered only in the tactical pause
-    for (let i = 0; i < 6; i++) if (pressed('Digit' + (i + 1))) { if (alt) regroupTo(i); else { selectSquad(state.squads[i], down.has('ShiftLeft') || down.has('ShiftRight')); state.picked = null; } }
+    for (let i = 0; i < maxSquads(); i++) if (pressed('Digit' + (i + 1))) { if (alt) regroupTo(i); else { selectSquad(state.squads[i], down.has('ShiftLeft') || down.has('ShiftRight')); state.picked = null; } }
     if (pressed('Backquote') || pressed('IntlBackslash')) { for (const s of state.squads) s.selected = alive(s).length > 0; state.picked = null; }
   }
   // iteration 120 (the director: "mantieni solo seguimi e cicla postura"): the only two order keys, in both modes; in the
   // pause they go to the chosen squads (all when none is chosen), driving to every squad. Every other order is the mouse's.
   if (tk.alive && pressed('KeyZ')) quickFollow();
   if (tk.alive && pressed('KeyX')) quickPosture();
-  if (pressed('F2')) { state.dev = !state.dev; say('Radio', state.dev ? 'Pannello sviluppo aperto (F2). Shift+J: nemico sotto il mouse.' : 'Pannello sviluppo chiuso.', '#c8a0ff'); }
+  if (pressed('F2')) { state.dev = !state.dev; PERF.on = state.dev; PERF.t0 = 0; PERF.ms = {}; PERF.frames = 0; PERF.steps = 0;say('Radio', state.dev ? 'Pannello sviluppo aperto (F2). Shift+J: nemico sotto il mouse.' : 'Pannello sviluppo chiuso.', '#c8a0ff'); }
   if (state.dev) devInput();
   if (!tk.alive) return;
   if (pressed('CapsLock')) { toggleTankPace(); say('Pilota', tankFast() ? 'Massima velocità.' : 'Passo della fanteria.', '#ffd9a0'); } // tank.js
@@ -110,7 +116,7 @@ function handleInput() {
       const add = down.has('ShiftLeft') || down.has('ShiftRight');
       if (Math.abs(MS.x - d.x) < 6 && Math.abs(MS.y - d.y) < 6) {
         const f = friendlyUnderMouse(); selectSquad(f ? f.squad : null, add);
-        // the soldier clicked is picked too (for Alt+1-6); Shift adds to the picked
+        // the soldier clicked is picked too (for Alt+1-4); Shift adds to the picked
         if (!f) state.picked = null; else { if (!add || !state.picked) state.picked = new Set(); state.picked.add(f); }
       }
       else {
