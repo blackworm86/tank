@@ -293,7 +293,7 @@ function drawHUD() {
   bar(24, 40, 210, 13, tk.hp / tk.maxhp, tk.hp / tk.maxhp > 0.35 ? '#8fd86a' : '#e0503a');
   text(Math.ceil(tk.hp) + ' / ' + Math.round(tk.maxhp), 129, 47, 11, '#10140c');
   bar(24, 58, 210, 13, S.reload > 0 ? 1 - tk.reload / S.reload : 1, tk.reload > 0 ? '#c9a35a' : '#ffe08a');
-  const st = tk.reload > 0 && S.wkind !== 'bullet' && S.wkind !== 'flame' && S.wkind !== 'salvo' ? 'RICARICA' : cmd ? S.wname : S.wname + (tk.aligned ? ' · IN LINEA' : ' · ALLINEA');
+  const st = tk.reload > 0 && S.wkind !== 'bullet' && S.wkind !== 'flame' && S.wkind !== 'salvo' ? 'RICARICA' : cmd ? S.wname : S.wname + (state.aimP && state.aimP.out ? ' · FUORI GITTATA' : tk.aligned ? ' · IN LINEA' : ' · ALLINEA');
   text(st, 129, 65, 11, '#1a120c');
   // the rounds by type (X changes the loaded one), the coax on the right button
   if (countedGun()) {

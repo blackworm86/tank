@@ -269,6 +269,14 @@ window.CONFIG = {
   flamer_ignite: { value: 0.25, min: 0.05, max: 2, step: 0.05 },  // seconds between the fires the stream lights where it ends
   flamer_move: { value: 1, min: 0.2, max: 3, step: 0.05 },
   flamer_weight: { value: 0.3, min: 0, max: 3, step: 0.1 },
+  // iteration 106: each gun's own range (metres; aiming past it the shot falls at the range, the ring greys)
+  range_ac25: { value: 70, min: 10, max: 300, step: 5 },
+  range_gl: { value: 55, min: 10, max: 300, step: 5 },
+  gl_min: { value: 8, min: 0, max: 40, step: 1 },                 // the grenade launcher's least distance
+  range_c75: { value: 90, min: 10, max: 300, step: 5 },
+  range_c105: { value: 110, min: 10, max: 300, step: 5 },
+  range_rl: { value: 80, min: 10, max: 300, step: 5 },
+  c75_reload: { value: 2.2, min: 0.3, max: 8, step: 0.1 },        // the 75mm's own reload (the quick gun)
   // iteration 105: the four new main weapons (design/vehicle-modules-v2.md, section F)
   rail_damage: { value: 240, min: 20, max: 800, step: 10 },       // railgun: damage of a full charge on each unit along the line
   rail_pen: { value: 320, min: 0, max: 600, step: 10 },           // mm it gets through: any armour
@@ -287,9 +295,9 @@ window.CONFIG = {
   rail_l2: { value: 1.4, min: 1, max: 3, step: 0.05 },            // level 2 (long rails): range and solid bored x
   laser_dps: { value: 26, min: 2, max: 200, step: 1 },            // laser: damage a second on first touch
   laser_build: { value: 1.6, min: 0, max: 10, step: 0.1 },        // the damage factor grows this much a second on the same target
-  laser_build_max: { value: 4, min: 1, max: 10, step: 0.5 },      // up to this many times the first touch
+  laser_build_max: { value: 3, min: 1, max: 10, step: 0.5 },      // up to this many times the first touch
   laser_pen: { value: 45, min: 0, max: 300, step: 5 },            // mm it burns through at the first touch (x the factor)
-  laser_range: { value: 70, min: 10, max: 200, step: 5 },         // metres the beam reaches
+  laser_range: { value: 60, min: 10, max: 200, step: 5 },         // metres the beam reaches
   laser_heat: { value: 4, min: 0.5, max: 20, step: 0.5 },         // seconds of beam from cold to locked
   laser_cool: { value: 0.35, min: 0.05, max: 2, step: 0.05 },     // heat shed a second when it rests
   laser_unlock: { value: 0.35, min: 0, max: 0.9, step: 0.05 },    // a locked laser fires again when cooled to this
