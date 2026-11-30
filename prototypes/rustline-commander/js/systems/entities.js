@@ -5,6 +5,22 @@
 'use strict';
 
 // ---- Entities -------------------------------------------------------------------------------------------
+// ---- Names: every soldier of ours has her or his own (iteration 114, design/vehicle-modules-v2.md: "Squadre") ----------
+const NAME_F = ['Ada', 'Alba', 'Anja', 'Bea', 'Bruna', 'Carla', 'Dalia', 'Dora', 'Edda', 'Elena', 'Elsa', 'Emma', 'Fiora', 'Gaia', 'Greta', 'Ilde', 'Ines', 'Irina', 'Iris', 'Lara', 'Lea', 'Lidia', 'Livia', 'Luce', 'Mara', 'Marta', 'Mila', 'Nadia', 'Nina', 'Noemi', 'Olga', 'Rina', 'Rita', 'Rosa', 'Sara', 'Silvia', 'Sonia', 'Tea', 'Vera', 'Viola', 'Yara', 'Zoe', 'Amina', 'Leila', 'Kira', 'Petra', 'Selma', 'Tamara'];
+const NAME_M = ['Aldo', 'Amir', 'Bruno', 'Carlo', 'Dario', 'Dino', 'Elio', 'Enzo', 'Ettore', 'Fausto', 'Franco', 'Gino', 'Guido', 'Ivan', 'Ivo', 'Leo', 'Lino', 'Luca', 'Marco', 'Mario', 'Milo', 'Nico', 'Omar', 'Oscar', 'Paolo', 'Piero', 'Remo', 'Renzo', 'Rino', 'Sandro', 'Sergio', 'Teo', 'Tito', 'Ugo', 'Vito', 'Yuri', 'Zeno', 'Bogdan', 'Darko', 'Emil', 'Goran', 'Karim', 'Mirko', 'Pavel', 'Radu', 'Stefan', 'Tomas', 'Viktor'];
+const NAME_LAST = ['Bassi', 'Bellini', 'Bini', 'Bruni', 'Caputo', 'Carli', 'Conti', 'Costa', 'Danesi', 'Ferri', 'Fiore', 'Gallo', 'Gatti', 'Greco', 'Leoni', 'Longo', 'Lupo', 'Marini', 'Mele', 'Moretti', 'Neri', 'Orsi', 'Palma', 'Pace', 'Rizzo', 'Rocca', 'Rossi', 'Rota', 'Ruggeri', 'Sala', 'Santi', 'Serra', 'Testa', 'Valli', 'Villa', 'Zanetti', 'Ricci', 'Fabbri', 'Ferro', 'Corsi', 'Lombardi', 'Barbieri', 'Mancini', 'Riva', 'Sartori', 'Silvestri', 'Vitale', 'Draghi', 'Novak', 'Kovac', 'Haddad', 'Petrov', 'Horvat', 'Mansour', 'Jansen', 'Brandt', 'Duval', 'Moreau', 'Ortega', 'Navarro', 'Okafor', 'Sato', 'Tanaka'];
+/** The names given this campaign (a new campaign clears it, newRun): no two soldiers share one. */
+const NAMES_USED = new Set();
+/** A first and last name no soldier of ours has had this campaign, and whether she is a woman (fem). Cosmetic: Math.random, not the game's rng. */
+function newSoldierName() {
+  for (let i = 0; i < 500; i++) {
+    const fem = Math.random() < 0.45, F = fem ? NAME_F : NAME_M, n = F[Math.floor(Math.random() * F.length)] + ' ' + NAME_LAST[Math.floor(Math.random() * NAME_LAST.length)];
+    if (!NAMES_USED.has(n)) { NAMES_USED.add(n); return { name: n, fem }; }
+  }
+  return { name: 'Soldato ' + (NAMES_USED.size + 1), fem: false };
+}
+/** A soldier's surname (the radio's way of calling her or him), or the kind's name for one with none. */
+function surname(e) { return e && e.name ? e.name.split(' ').slice(1).join(' ') : UT[e.kind].name; }
 function spawn(kind, x, z, extra) {
   const d = UT[kind];
   const e = Object.assign({
@@ -13,6 +29,7 @@ function spawn(kind, x, z, extra) {
     path: null, pi: 0, moving: false, target: null, pref: null, squad: null, group: null, inCover: false, recoil: 0,
   }, extra || {});
   e.maxhp = e.hp = unitHp(e);
+  if (e.team === 0 && !e.veh && kind !== 'tank' && !e.dummy) { if (!e.name) Object.assign(e, newSoldierName()); else NAMES_USED.add(e.name); } // iteration 114: her or his own name
   // a unit that would stand where it cannot get to the fight from (a mesa top, a rock, a walled pocket) is
   // moved to the nearest spot it can (iteration 56); a fixed gun, the command tank and a test dummy stay put
   if (kind !== 'tank' && !e.fixed && !e.inside && !e.dummy && !canReach(x, z, e.veh)) {

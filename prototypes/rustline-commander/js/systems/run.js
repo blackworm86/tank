@@ -9,6 +9,7 @@
 /** The hull the title screen has picked for the next run. */
 const HULL_PICK = { id: 'apc' };
 function newRun(carry) {
+  if (!carry) NAMES_USED.clear(); // a new campaign: the names are free again (js/systems/entities.js)
   genWorld();
   Object.assign(state, {
     ents: [], squads: [], proj: [], debris: [], fx: [], tracers: [], marks: [], pickups: [], floats: [], msgs: [], groups: [],

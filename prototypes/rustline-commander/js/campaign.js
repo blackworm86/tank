@@ -101,7 +101,7 @@ function carryOut() {
       const m = sq.members[i];
       if (!m || !m.alive) return; // the fallen are gone
       if (!with_(m)) { lost++; return; }
-      slots.push(k); mem.push({ kind: m.kind, rank: m.rank || 0, xp: m.xp || 0, hp: m.veh ? m.hp / m.maxhp : 1 });
+      slots.push(k); mem.push({ kind: m.kind, rank: m.rank || 0, xp: m.xp || 0, hp: m.veh ? m.hp / m.maxhp : 1, name: m.name, fem: m.fem });
     });
     if (mem.length) squads.push({ name: sq.name, named: !!sq.named, color: sq.color, roe: roeOf(sq).k, gait: gaitOf(sq).k, form: formOf(sq).k, slots, mem });
   }
@@ -117,10 +117,10 @@ function exitCount() {
 /** Brings the carried squads back near (x,z), facing like the tank. */
 function restoreSquads(list, x, z) {
   list.forEach((d, j) => {
-    const sq = { id: state.squads.length, slots: d.slots.slice(), members: [], order: { t: 'follow' }, selected: false, tick: 0, roe: d.roe || 'free', gait: d.gait || 'normal', form: d.form || 'free', name: d.name, named: d.named, color: d.color };
+    const sq = { id: state.squads.length, slots: d.slots.slice(), members: [], order: { t: 'follow' }, selected: false, tick: 0, roe: d.roe || 'free', gait: d.gait === 'stealth' ? 'stealth' : 'run', form: d.form || 'free', name: d.name, named: d.named, color: d.color };
     d.mem.forEach((md, i) => {
       const p = spotNear(x - 3 * (j % 3), z - 3 * Math.floor(j / 3), i);
-      const m = spawn(md.kind, p.x, p.z, { rank: md.rank, xp: md.xp });
+      const m = spawn(md.kind, p.x, p.z, { rank: md.rank, xp: md.xp, name: md.name, fem: md.fem });
       m.maxhp = unitHp(m); m.hp = Math.max(1, m.maxhp * md.hp); m.squad = sq; m.heading = m.turretYaw = state.tank.heading; sq.members[i] = m;
     });
     state.squads.push(sq); sqColor(sq);

@@ -263,6 +263,22 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   - un colpo dall'alto (obice, mortai dei predoni, molotov) mostra dove cade: un anello arancione che si stringe fino
     all'impatto, grande quanto l'esplosione;
   - railgun: una sbarra blu elettrico che svanisce in un secondo, con archi che crepitano lungo il tiro.
+- Squadre, fase 1 di 5 (iterazione 114; il direttore: "le icone dei soldati sono difficili da leggere; voglio che trovi
+  un'iconografia più semplice, ispirata alle icone NATO, ma quadrate, magari con codice colore, sempre con il livello del
+  soldato e la sua specializzazione; voglio anche che ogni soldato o soldatessa abbia un nome unico", poi "il movimento
+  al passo non serve a nulla, metti solo corsa o stealth"). Le fasi approvate: 1 icone e nomi; 2 ordini semplificati,
+  postura e composizioni delle squadre; 3 morale e reazioni autonome; 4 edifici (finestre, uscita, assalto con
+  flashbang); 5 campi distrutti o catturati.
+  - icone: un quadrato con la cornice nel colore della squadra e il simbolo della specializzazione ispirato alla NATO:
+    X fuciliere, X tratteggiata recluta, X con la barra dell'arma mitragliere, mirino cecchino, diagonale esploratore,
+    croce rossa medico, il ponte del genio geniere, fulmine radio, V rovesciata anticarro; per i mezzi l'ovale dei
+    cingoli (carro leggero), l'ovale con la V (cacciacarri), la X sui cingoli (semicingolato), la linea sulle ruote
+    (jeep). Sulle schede: la barra della salute a sinistra, il grado in tacche d'oro sopra, giallo se soppresso, un
+    angolo d'oro quando può prendere un incarico. Sopra la testa di ogni soldato la stessa icona, più piccola, col grado;
+  - nomi: ogni soldato o soldatessa ha nome e cognome unici nella campagna (45% donne), che restano da un settore
+    all'altro; si leggono passando il mouse sull'icona e alla radio quando cade ("Mara Conti è caduta!");
+  - andature: solo "Di corsa" (la solita: 1,25 volte più veloce, spara anche correndo con mira x0,7) e "Furtiva"; il
+    passo normale è tolto (`run_speed`, `run_acc`).
 - Lanciamissili (iterazione 113; il direttore: "al momento lancia i missili in linea retta come se fosse il
   lanciarazzi a carica cava; i missili del lanciamissili dovrebbero seguire invece una traiettoria da MLRS, su bersagli
   multipli"): ogni razzo sale ripido fino a un culmine pari al 40% della distanza (almeno 10 m) e ricade quasi in

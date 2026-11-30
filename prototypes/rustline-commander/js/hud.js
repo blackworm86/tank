@@ -32,39 +32,44 @@ function clickButtons() {
 // ---- Small drawn icons (no emoji, every one drawn) ------------------------------------------------
 /** The card's word for a squad walking its plan: what the leg under way does about firing. */
 function legLabel(o) { const p = o.pts && o.pts[o.i]; return p && p.supp && p.supp.alive ? 'Marcia, soppressione' : p && p.fire === 'none' ? 'Marcia, non spara' : 'In marcia'; }
-/** A tiny silhouette of a unit kind, for squad cards and the barracks. */
-function unitIcon(kind, x, y, s, col) {
-  ctx.save(); ctx.translate(x, y); ctx.scale(s / 20, s / 20); ctx.fillStyle = col;
-  const dead = col === '#5a3a32';
-  if (kind === 'jeep') {
-    ctx.fillRect(-9, -1, 18, 5); ctx.fillRect(1, -5, 2, 4); ctx.fillRect(-6, -8, 2, 7); ctx.fillRect(-6, -9, 8, 2);
-    ctx.fillStyle = '#1d1b1a'; ctx.fillRect(-8, 4, 4, 4); ctx.fillRect(4, 4, 4, 4);
-  } else if (kind === 'htrack') {
-    ctx.fillRect(-10, -2, 20, 6); ctx.fillRect(4, -6, 6, 4); ctx.fillRect(-2, -7, 2, 5);
-    ctx.fillStyle = '#1d1b1a'; ctx.fillRect(-10, 4, 12, 4); ctx.fillRect(5, 4, 4, 4);
-  } else if (kind === 'td') {
-    ctx.fillRect(-10, -1, 20, 6); ctx.beginPath(); ctx.moveTo(-6, -1); ctx.lineTo(4, -1); ctx.lineTo(1, -6); ctx.lineTo(-6, -6); ctx.closePath(); ctx.fill(); ctx.fillRect(2, -5, 11, 2);
-    ctx.fillStyle = '#1d1b1a'; ctx.fillRect(-10, 5, 20, 3);
-  } else if (kind === 'ltank') {
-    ctx.fillRect(-10, -1, 20, 6); ctx.fillRect(-5, -6, 9, 5); ctx.fillRect(4, -5, 8, 2);
-    ctx.fillStyle = '#1d1b1a'; ctx.fillRect(-10, 5, 20, 3);
-  } else {
-    ctx.fillRect(-2, -9, 4, 4); // head
-    ctx.fillRect(-3, -5, 6, 7); // body
-    ctx.fillRect(-3, 2, 2, 6); ctx.fillRect(1, 2, 2, 6); // legs
-    ctx.fillStyle = dead ? col : '#2a2220';
-    if (kind === 'rifle') ctx.fillRect(2, -4, 7, 1.6);
-    if (kind === 'sniper') { ctx.fillRect(2, -4, 10, 1.4); ctx.fillRect(5, -6, 3, 1.6); }
-    if (kind === 'mg') { ctx.fillRect(2, -4, 8, 3); ctx.fillRect(7, -1, 1, 3); }
-    if (kind === 'medic') { ctx.fillStyle = dead ? col : '#f2ede2'; ctx.fillRect(-6, -4, 3, 6); ctx.fillStyle = dead ? col : '#c0392b'; ctx.fillRect(-5.6, -2.2, 2.2, 0.9); ctx.fillRect(-5, -3, 1, 2.6); }
-    if (kind === 'eng') { ctx.fillStyle = dead ? col : '#e0b040'; ctx.fillRect(-6, -4, 3, 6); ctx.fillStyle = dead ? col : '#2a2220'; ctx.fillRect(2, -5, 2, 9); ctx.fillRect(1, -6, 4, 2); }
-    if (kind === 'radio') { ctx.fillStyle = dead ? col : '#5a6a40'; ctx.fillRect(-7, -5, 4, 7); ctx.fillStyle = dead ? col : '#2a2220'; ctx.fillRect(-6, -13, 1, 8); ctx.fillRect(2, -4, 6, 1.6); }
-    if (kind === 'scout') { ctx.fillRect(2, -4, 6, 1.4); ctx.fillStyle = dead ? col : '#c8b070'; ctx.fillRect(-3, -10, 6, 2); }
-    if (kind === 'at') { ctx.fillRect(-8, -7, 14, 3); ctx.fillRect(4, -8, 3, 5); } // the tube on the shoulder
-    if (kind === 'recruit') ctx.fillRect(2, -3, 5, 1.4); // a short carbine
+/**
+ * A unit's icon (iteration 114, design/vehicle-modules-v2.md: "Squadre"): a square after the NATO symbols, its frame in
+ * the squad's colour (frame; col when none), the symbol of the specialisation inside. col: the state, '#a8d870' alive,
+ * '#5a3a32' fallen (the symbol greyed and crossed out). Rank ticks: rankPips; health and suppression: the squad cards.
+ */
+function unitIcon(kind, x, y, s, col, frame) {
+  const dead = col === '#5a3a32', h = s / 2, lw = Math.max(1.2, s * 0.09), a = h * 0.6;
+  ctx.save(); ctx.translate(x, y);
+  ctx.fillStyle = 'rgba(28,26,22,0.92)'; ctx.fillRect(-h, -h, s, s);
+  ctx.strokeStyle = dead ? '#5a3a32' : frame || col; ctx.lineWidth = lw; ctx.strokeRect(-h + lw / 2, -h + lw / 2, s - lw, s - lw);
+  const ink = dead ? '#6a5a50' : col === '#a8d870' ? '#ece6d6' : col;
+  ctx.strokeStyle = ink; ctx.fillStyle = ink; ctx.lineWidth = Math.max(1.3, s * 0.1); ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
+  const line = (...p) => { ctx.beginPath(); ctx.moveTo(p[0], p[1]); for (let k = 2; k < p.length; k += 2) ctx.lineTo(p[k], p[k + 1]); ctx.stroke(); };
+  const X = (k = 1, dy = 0) => { line(-a * k, -a * k + dy, a * k, a * k + dy); line(a * k, -a * k + dy, -a * k, a * k + dy); };
+  const oval = (rx, ry, dy) => { ctx.beginPath(); ctx.ellipse(0, dy, rx, ry, 0, 0, Math.PI * 2); ctx.stroke(); };
+  switch (kind) {
+    case 'recruit': ctx.setLineDash([s * 0.13, s * 0.1]); X(); ctx.setLineDash([]); break; // a dashed infantry X: not yet trained
+    case 'rifle': X(); break; // infantry
+    case 'mg': X(); ctx.fillStyle = 'rgb(28,26,22)'; ctx.fillRect(-a * 0.85, -a * 0.28, a * 1.7, a * 0.56); ctx.strokeRect(-a * 0.85, -a * 0.28, a * 1.7, a * 0.56); break; // infantry with a weapon bar
+    case 'sniper': ctx.beginPath(); ctx.arc(0, 0, a * 0.58, 0, Math.PI * 2); ctx.stroke(); line(0, -a, 0, -a * 0.3); line(0, a, 0, a * 0.3); line(-a, 0, -a * 0.3, 0); line(a, 0, a * 0.3, 0); break; // a reticle
+    case 'scout': line(-a, a, a, -a); break; // reconnaissance: one diagonal
+    case 'medic': ctx.strokeStyle = dead ? ink : '#ff6a5a'; ctx.lineWidth = s * 0.2; line(0, -a, 0, a); line(-a, 0, a, 0); break;
+    case 'eng': line(-a, a * 0.55, -a, -a * 0.3, a, -a * 0.3, a, a * 0.55); line(0, -a * 0.3, 0, a * 0.55); break; // the engineers' bridge
+    case 'radio': ctx.lineJoin = 'round'; line(a * 0.35, -a, -a * 0.4, a * 0.05, a * 0.35, a * 0.05, -a * 0.35, a); break; // signals: a bolt
+    case 'at': ctx.globalAlpha = 0.45; X(); ctx.globalAlpha = 1; line(-a, a, 0, -a, a, a); break; // anti-armour: the inverted V
+    case 'ltank': oval(a, a * 0.55, 0); break; // armour: the track's oval
+    case 'td': oval(a, a * 0.42, a * 0.35); line(-a * 0.7, a * 0.1, 0, -a, a * 0.7, a * 0.1); break; // armour with the anti-armour V
+    case 'htrack': X(0.6, -a * 0.3); oval(a * 0.9, a * 0.3, a * 0.65); break; // mechanised infantry: the X over a track
+    case 'jeep': line(0, -a, 0, a * 0.3); ctx.beginPath(); ctx.arc(-a * 0.55, a * 0.7, a * 0.25, 0, Math.PI * 2); ctx.arc(a * 0.55, a * 0.7, a * 0.25, 0, Math.PI * 2); ctx.fill(); break; // motorised: the line on wheels
+    default: X();
   }
-  if (dead) { ctx.strokeStyle = '#c0392b'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-7, -8); ctx.lineTo(7, 8); ctx.moveTo(7, -8); ctx.lineTo(-7, 8); ctx.stroke(); }
+  if (dead) { ctx.strokeStyle = '#c0392b'; ctx.lineWidth = 2; line(-h + 2, -h + 2, h - 2, h - 2); line(h - 2, -h + 2, -h + 2, h - 2); }
   ctx.restore();
+}
+/** A soldier's rank as gold ticks over his icon (n 0-3), centred on x, bottom at y. */
+function rankPips(x, y, n, s = 1) {
+  ctx.fillStyle = '#ffd36a'; const w = 3 * s, g = 1.6 * s, W = n * w + (n - 1) * g;
+  for (let k = 0; k < n; k++) ctx.fillRect(x - W / 2 + k * (w + g), y - 2.4 * s, w, 2.4 * s);
 }
 function gearIcon(x, y, r, col) {
   ctx.save(); ctx.translate(x, y); ctx.fillStyle = col;
@@ -196,10 +201,13 @@ function chevrons(x, y, n, s = 1) {
 }
 function drawHUD() {
   const tk = state.tank, S = tankStats(), cmd = state.mode === 'cmd' || state.tpause, tp = state.tpause;
-  // promoted soldiers wear their chevrons over their heads
+  // iteration 114: every soldier of ours wears his icon over his head, framed in the squad's colour, with his rank
   for (const e of state.ents) {
-    if (!e.alive || e.team !== 0 || e.veh || e.inside || !e.rank) continue;
-    const p = toScreen(e.x, surfaceY(e.x, e.z) + 2.3, e.z); if (p.on) chevrons(p.x, p.y, e.rank, 1);
+    if (!e.alive || e.team !== 0 || e.veh || e.inside || e.kind === 'tank' || !e.squad) continue;
+    const p = toScreen(e.x, surfaceY(e.x, e.z) + 2.5, e.z); if (!p.on) continue;
+    ctx.globalAlpha = 0.9; unitIcon(e.kind, p.x, p.y, 13, '#a8d870', sqColor(e.squad));
+    if (e.rank && e.kind !== 'recruit') rankPips(p.x, p.y - 8.5, e.rank, 0.85);
+    ctx.globalAlpha = 1;
   }
   // buildings held by soldiers: a badge over the roof with how many are inside
   for (const b of world.buildings) {
@@ -362,15 +370,17 @@ function drawHUD() {
       if (card.post.x - fw - 4 > 66 + nw) { card.form = { x: card.post.x - fw - 4, y: y + 5, w: fw, h: 17 }; rrect(card.form.x, card.form.y, fw, 17, 4, 'rgba(0,0,0,0.35)', fo.k === 'free' ? 'rgba(232,220,196,0.3)' : fo.col); text(fo.short, card.form.x + fw / 2, y + 14, 10, fo.k === 'free' ? HC.dim : fo.col); } }
 
     sq.slots.forEach((k, j) => {
-      const m = sq.members[j], ix = 30 + j * 21, iy = y + 37, pk = !!(m && state.picked && state.picked.has(m));
+      const m = sq.members[j], ix = 32 + j * 25, iy = y + 36, pk = !!(m && state.picked && state.picked.has(m));
       if (pk) rrect(ix - 10, iy - 11, 20, 22, 3, 'rgba(255,255,255,0.22)', '#ffffff');
       const lifted = dragging && m && (dragging.m === m || (pk && state.picked.has(dragging.m)));
-      unitIcon(k, ix, iy, 17, lifted ? 'rgba(168,216,112,0.25)' : m && m.alive ? '#a8d870' : '#5a3a32');
-      if (m && m.alive && m.rank && m.kind !== 'recruit') chevrons(ix, iy - 11, m.rank, 0.7);
+      unitIcon(k, ix, iy, 20, lifted ? 'rgba(168,216,112,0.25)' : m && m.alive ? '#a8d870' : '#5a3a32', col);
+      if (m && m.alive && suppressed(m)) { ctx.fillStyle = 'rgba(240,192,64,0.3)'; ctx.fillRect(ix - 10, iy - 10, 20, 20); } // iteration 114: pinned down
+      if (m && m.alive) { const f = Math.max(0, m.hp / m.maxhp); ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(ix - 13.5, iy - 10, 3, 20); ctx.fillStyle = f > 0.6 ? '#7bd36a' : f > 0.3 ? '#f0c040' : '#e0503a'; ctx.fillRect(ix - 13.5, iy + 10 - 20 * f, 3, 20 * f); } // health
+      if (m && m.alive && m.rank && m.kind !== 'recruit') rankPips(ix, iy - 11.5, m.rank, 0.9);
       if (m && m.alive && m.kind === 'medic') { const f = Math.max(0, medPower(m)) / tune.medic_power; ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(ix - 8, iy + 10, 16, 3); ctx.fillStyle = f > 0.3 ? '#7fe07a' : '#e0a050'; ctx.fillRect(ix - 8, iy + 10, 16 * f, 3); } // the medic's bandages
       if (m && m.alive && !m.veh) { const xp = xpProgress(m); if (xp) { ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(ix - 8, iy + 14, 16, 2); ctx.fillStyle = xp.ready ? '#ffd36a' : '#e0b860'; ctx.fillRect(ix - 8, iy + 14, 16 * xp.f, 2); } } // iteration 69: XP toward the next level
       const job = !!(m && jobOptions(m).length); // jobs.js: a new Job to choose, the gold arrow opens it
-      if (job) { const p = 0.6 + 0.4 * Math.sin(performance.now() / 180); ctx.fillStyle = 'rgba(255,211,106,' + p + ')'; ctx.beginPath(); ctx.moveTo(ix + 7, iy - 19); ctx.lineTo(ix + 13, iy - 11); ctx.lineTo(ix + 1, iy - 11); ctx.closePath(); ctx.fill(); }
+      if (job) { const p = 0.6 + 0.4 * Math.sin(performance.now() / 180); ctx.fillStyle = 'rgba(255,211,106,' + p + ')'; ctx.beginPath(); ctx.moveTo(ix + 10, iy - 10); ctx.lineTo(ix + 10, iy - 1); ctx.lineTo(ix + 1, iy - 10); ctx.closePath(); ctx.fill(); } // iteration 114: a gold corner on the icon
       if (m && !m.alive) { // fallen: crossed out till he leaves the card (pruneFallen), fading in the last second
         ctx.globalAlpha = Math.max(0.2, Math.min(1, tune.fallen_show - (state.t - (m.deathT || 0))));
         ctx.strokeStyle = '#ff4a3a'; ctx.lineWidth = 3; ctx.lineCap = 'round';
@@ -386,7 +396,7 @@ function drawHUD() {
     text(heard ? ord : 'Fuori portata', 238, y + 39, 11, heard ? HC.dim : HC.warn, 'right');
     { ctx.font = `11px ${FONT}`; const sw = ctx.measureText(heard ? ord : 'Fuori portata').width; ctx.font = `bold 9px ${FONT}`; const gw = ctx.measureText(gt.short).width + 12; // the gait, left of the order
       card.gait = { x: 232 - sw - gw, y: y + 31, w: gw, h: 15 };
-      rrect(card.gait.x, card.gait.y, gw, 15, 4, 'rgba(0,0,0,0.35)', gt.k === 'normal' ? 'rgba(232,220,196,0.3)' : gt.col); text(gt.short, card.gait.x + gw / 2, y + 39, 9, gt.k === 'normal' ? HC.dim : gt.col); }
+      rrect(card.gait.x, card.gait.y, gw, 15, 4, 'rgba(0,0,0,0.35)', gt.col); text(gt.short, card.gait.x + gw / 2, y + 39, 9, gt.col); }
     if (h > 52) { let tx = 24; ctx.font = 'bold 10px ' + FONT; for (const t of sq.traits) { const tw = ctx.measureText(t.name).width; if (tx + tw > 238) break; text(t.name, tx, y + 55, 10, t.bad ? '#e0a070' : '#b6d77a', 'left'); tx += tw + 8; } }
     y += h + 5;
   });

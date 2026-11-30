@@ -59,7 +59,6 @@ function updateUnits(dt) {
       if (!e.team && e.squad) { // the squad's posture decides whether it opens fire
         const r = roe(e), hit = state.t - (e.squad.attackedT || -99) < tune.posture_memory, ordered = t === e.pref;
         if (!ordered && (r === 'hold' || (r === 'return' && !hit))) aligned = false; // the rules of engagement (squads.js ROES)
-        if (!e.veh && e.moving && gait(e) === 'run') aligned = false; // running: no fire on the move
         const lg = legNow(e); if (lg && lg.fire === 'none') aligned = false; // a leg of the plan told not to fire
       }
       const fw = e.kind === 'at' && !e.team && !t.veh ? weapon('pistol') : w; // the anti-tank keeps his rockets for hulls: a pistol on men
@@ -473,6 +472,7 @@ function fire(e, t, w) {
     if (t.garrison) acc *= tune.bld_cover; // a man behind a window is a small target
     if (!e.team) acc = Math.min(0.97, acc * rankK(e, 'rank_acc') * modOf(e).acc);
     if (suppressed(e)) acc *= tune.suppress_acc;
+    if (!e.team && !e.veh && e.moving && gait(e) === 'run') acc *= tune.run_acc; // iteration 114: running, a worse aim
     if (e.squad && e.squad.order.sprungT != null && state.t - e.squad.order.sprungT < 4) acc = Math.min(0.97, acc * tune.ambush_bonus);
     const cover = t.veh || t.rideOn ? 0 : coverFrom(t, e.x, e.z); // a rider sits in the open
     if (cover === 2) acc *= tune.cover_factor; else if (cover === 1) acc *= tune.cover_light;

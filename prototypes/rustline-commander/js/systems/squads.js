@@ -39,22 +39,22 @@ const ROES = [
  * move; stealth: slower by stealth_speed, seen by raiders only within ambush_reveal until it fires.
  */
 const GAITS = [
-  { k: 'normal', name: 'Normale', short: 'PASSO', col: '#e8dcc4', desc: 'Si muove e spara secondo le regole d\'ingaggio.' },
-  { k: 'run', name: 'Di corsa', short: 'CORSA', col: '#9fe3a0', desc: 'Più veloce; non spara mentre corre.' },
+  // iteration 114 (the director: "il movimento al passo non serve a nulla, metti solo corsa o stealth"): two gaits
+  { k: 'run', name: 'Di corsa', short: 'CORSA', col: '#9fe3a0', desc: 'Più veloce; spara anche mentre corre, con meno precisione.' },
   { k: 'stealth', name: 'Furtiva', short: 'FURTIVA', col: '#9fd8ff', desc: 'Più lenta; i nemici la vedono solo da vicino finché non spara.' },
 ];
 /** An old save's posture as the new rules and gait. */
 function migratePosture(sq) {
   if (!sq.posture) return;
   sq.roe = sq.roe || ({ hold: 'hold', return: 'return' }[sq.posture] || 'free');
-  sq.gait = sq.gait || (sq.posture === 'stealth' ? 'stealth' : 'normal');
+  sq.gait = sq.gait || (sq.posture === 'stealth' ? 'stealth' : 'run');
   delete sq.posture;
 }
 function roeOf(sq) { if (sq) migratePosture(sq); return ROES.find(q => q.k === ((sq && sq.roe) || 'free')); }
-function gaitOf(sq) { if (sq) migratePosture(sq); return GAITS.find(q => q.k === ((sq && sq.gait) || 'normal')); }
+function gaitOf(sq) { if (sq) migratePosture(sq); return GAITS.find(q => q.k === (sq && sq.gait)) || GAITS[0]; } // an old 'normal' runs
 /** A soldier's squad's rules of engagement and gait ('free', 'normal' with no squad). */
 function roe(e) { return e.squad ? roeOf(e.squad).k : 'free'; }
-function gait(e) { return e.squad ? gaitOf(e.squad).k : 'normal'; }
+function gait(e) { return e.squad ? gaitOf(e.squad).k : 'run'; }
 function setRoe(sq, k) { sq.roe = k; const r = roeOf(sq); say(sq.name, 'Regole d\'ingaggio: ' + r.name.toLowerCase() + '.', r.col); }
 function setGait(sq, k) { sq.gait = k; const g = gaitOf(sq); say(sq.name, 'Andatura: ' + g.name.toLowerCase() + '.', g.col); }
 function nextOf(list, k) { return list[(list.findIndex(q => q.k === k) + 1) % list.length]; }
@@ -64,13 +64,13 @@ function cycleGait(sq) { setGait(sq, nextOf(GAITS, gaitOf(sq).k).k); }
 function stealthy(o) { return !o.team && !o.veh && gait(o) === 'stealth' && state.t - (o.firedT || -99) > 3; }
 /** An empty squad at the end of the list, with its own colour. */
 function newSquad() {
-  const sq = { id: state.squads.length, slots: [], members: [], order: { t: 'hold' }, selected: false, tick: 0, roe: 'free', gait: 'normal' };
+  const sq = { id: state.squads.length, slots: [], members: [], order: { t: 'hold' }, selected: false, tick: 0, roe: 'free', gait: 'run' };
   state.squads.push(sq); sqColor(sq); return sq;
 }
 /** Adds a squad of the given unit kinds near (x,z). */
 function addSquad(slots, x, z, force) {
   if (state.squads.length >= maxSquads()) return null;
-  const sq = { id: state.squads.length, slots: slots.slice(), members: [], order: { t: 'hold' }, selected: false, tick: 0, roe: 'free', gait: 'normal' };
+  const sq = { id: state.squads.length, slots: slots.slice(), members: [], order: { t: 'hold' }, selected: false, tick: 0, roe: 'free', gait: 'run' };
   slots.forEach((k, i) => { const p = spotNear(x, z, i); const m = spawn(k, p.x, p.z); m.squad = sq; m.heading = state.tank ? state.tank.heading : 0; m.turretYaw = m.heading; sq.members[i] = m; });
   sq.name = squadName(slots);
   state.squads.push(sq); sqColor(sq);
