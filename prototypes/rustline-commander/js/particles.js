@@ -143,7 +143,7 @@ function drawParticles() {
       if (f.s > 0.6 && k < 0.5) flashes.push({ x: f.x, y: f.y, z: f.z, w: f.s * (1 - k * 2) });
     } else if (f.kind === 'ember') {
       // a spark: small, bright, wandering up and going out red
-      const c = flameCol(0.2 + k * 0.7), t = f.t;
+      const c = f.col != null ? [(f.col >> 16 & 255) / 255, (f.col >> 8 & 255) / 255, (f.col & 255) / 255] : flameCol(0.2 + k * 0.7), t = f.t; // iteration 110: a coloured spark (metal, splinters)
       const x = f.x + (f.vx || 0) * t + Math.sin(t * 7 + rot0) * 0.25 + wx * t * 0.6, z = f.z + (f.vz || 0) * t + Math.cos(t * 6 + rot0) * 0.25 + wz * t * 0.6;
       const y = f.y + f.rise * (1 - (1 - k) * (1 - k));
       const tw = 0.7 + 0.3 * Math.sin(t * 30 + rot0 * 5);

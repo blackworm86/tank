@@ -224,7 +224,7 @@ function fireCannon(tk, S) {
   const { x: mx, y: my, z: mz } = tankMuzzle(tk, 1.2 + S.barrel);
   const dt = S.dtype || SHELLS[state.shell].dtype || state.shell; // a rocket launcher fires its own kind; a gun the round loaded (incendiary: fire)
   const own = S.dtype ? null : state.shell; // the round's reach on men, its crater and its strength on walls (iteration 74)
-  launch({ kind: 'shell', team: 0, owner: tk, dmg: S.dmg, blast: S.blast * (own ? shellK(own, 'unit') : 1), groundR: own ? S.blast * shellK(own, 'ground') : undefined, bldK: own ? shellK(own, 'bld') : undefined, shell: state.shell, dtype: dt, pen: dt === 'ap' || dt === 'heat' ? S.pen : undefined, endD: Math.hypot(tx - mx, tz - mz) + tune.shell_overfly }, mx, my, mz, tx, ty, tz, S.shotSpeed || tune.shell_speed, S.shotG || tune.shell_gravity);
+  launch({ kind: 'shell', wpn: state.weapon, team: 0, owner: tk, dmg: S.dmg, blast: S.blast * (own ? shellK(own, 'unit') : 1), groundR: own ? S.blast * shellK(own, 'ground') : undefined, bldK: own ? shellK(own, 'bld') : undefined, shell: state.shell, dtype: dt, pen: dt === 'ap' || dt === 'heat' ? S.pen : undefined, endD: Math.hypot(tx - mx, tz - mz) + tune.shell_overfly }, mx, my, mz, tx, ty, tz, S.shotSpeed || tune.shell_speed, S.shotG || tune.shell_gravity);
   tk.reload = S.reload; tk.recoil = state.weapon === 'c75' || state.weapon === 'c105' ? 1 : 0.35; tk.spread += S.fireSpread;
   state.lastShot = state.t;
   muzzle(mx, my, mz, 1.3); sfx('cannon', tk.x, tk.z); cam.shake = Math.max(cam.shake, tune.shake * 0.6);
@@ -273,6 +273,8 @@ function fireTankMG(tk, S, sec) {
 function launch(p, x, y, z, tx, ty, tz, speed, g) {
   const dx = tx - x, dz = tz - z, D = Math.max(0.5, Math.hypot(dx, dz)), t = D / speed;
   Object.assign(p, { x, y, z, ox: x, oz: z, vx: dx / t, vz: dz / t, vy: (ty - y + 0.5 * g * t * t) / t, g, life: t + 2 });
+  // iteration 110: a shell from above (the howitzer, a mortar, a molotov) shows where it falls, a ring shrinking until it lands
+  if (p.kind === 'mortar' && !p.grenade && !p.smoke) state.marks.push({ x: tx, y: ty, z: tz, t: 0, life: t, col: 0xff7a10, r: Math.max(1, (p.blast || 1) * 0.8) });
   if (!p.dtype) p.dtype = DTYPE_OF_KIND[p.kind] || 'he'; // js/damage.js
   state.proj.push(p);
 }

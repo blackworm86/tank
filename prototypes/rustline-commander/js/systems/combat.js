@@ -49,6 +49,7 @@ function dmgTo(e, amt, kind, src, hit) {
   if (e.kind === 'tank') { state.hurtT = state.t; cam.shake = Math.max(cam.shake, tune.shake * Math.min(1.6, amt / 30)); }
   e.hp -= amt;
   dmgNumber(e, amt, D, res, side, src); // js/damage.js
+  if (res === 'ricochet' && e.veh) ricochetFx(e); // iteration 110: a spark that glances off
   if (src) { e.shotBy = src; e.shotT = state.t; e.revealed = true; if (!e.team && e.squad) e.squad.attackedT = state.t; }
   if (lurking(e)) springAmbush(e.squad);
   if (e.team === 1 && src && src.team === 0) { alertGroup(e.group, src); giveXp(src, tune.xp_hit * xpFactor(src, e)); }
@@ -94,7 +95,7 @@ function explode(p, x, y, z, direct) {
   const wet = inWater(x, y, z); // js/fxplus.js: a column of spray where the water takes it
   if (wet) waterSplash(x, z, Math.max(0.4, Math.min(2.5, p.blast / 1.8)));
   spawnDebris(removed, x, y, z, 40);
-  if (!wet || y > waterLevelAt(x, z) + 0.2) blastFx(x, y, z, p.blast);
+  if (!wet || y > waterLevelAt(x, z) + 0.2) { blastFx(x, y, z, p.blast); impactFx(p, x, y, z); }
   if (p.blast >= 1) { state.dusts = (state.dusts || []).filter(s => state.t < s.until); state.dusts.push({ x, z, r: p.blast * 1.6, until: state.t + 2.5 }); } // the dust a laser beam dims in (iteration 105)
   if (p.fire || p.dtype === 'fire') { fireSplash(x, y, z); igniteArea(x, y, z, p.blast * tune.fire_inc_r, p.owner); } // a molotov, an incendiary round (js/fire.js)
   sfx(p.kind === 'rpg' ? 'boomS' : 'boom', x, z);
@@ -142,8 +143,59 @@ function updateProjectiles(dt) {
     }
     p.life -= dt;
     if (done || p.life < 0) state.proj.splice(i, 1);
-    else if (p.kind === 'rpg' && rng() < 0.5) state.fx.push({ kind: 'smoke', x: p.x, y: p.y, z: p.z, t: 0, life: 0.8, s: 0.35, rise: 0.6, col: 0xbdb3a6 });
+    else projTrail(p);
   }
+}
+
+// ---- How each round looks (iteration 110, design/vehicle-modules-v2.md: "Proiettili") ----------------------------
+// The shape tells the weapon, the colour the round's type, the trail its weight. Raiders' rounds look the same.
+/** The round's family, for its shape and trail: small, shell, big, gren, nade, canister, bottle, how, rocket, salvo. */
+function projFamily(p) {
+  if (p.smoke) return 'canister';
+  if (p.grenade) return 'nade';
+  if (p.kind === 'mortar') return p.fire ? 'bottle' : 'how'; // the howitzer and the raiders' mortars; a molotov
+  if (p.kind === 'rpg') return p.salvo ? 'salvo' : 'rocket';
+  if (p.wpn === 'gl') return 'gren';
+  if (p.wpn === 'rl' || p.dtype === 'heat') return 'rocket';
+  if (p.wpn === 'ac25') return 'small';
+  if (p.wpn === 'c105') return 'big';
+  return 'shell'; // the 75 mm, the raiders' guns and anti-tank guns
+}
+/** The colour of each type of round: its tracer and its burst. */
+const ROUND_COL = { he: 0xffa040, ap: 0xcfe8ff, frag: 0xffe060, fire: 0xff4a20, heat: 0xffc070 };
+/** What a round leaves behind it in flight, each step: smoke, a thread, sparks. */
+function projTrail(p) {
+  const f = projFamily(p), puff = (ch, s, life, rise, col) => { if (rng() < ch) state.fx.push({ kind: 'smoke', x: p.x, y: p.y, z: p.z, t: 0, life, s, rise, col }); };
+  if (f === 'rocket') puff(0.6, 0.35, 0.9, 0.6, 0xbdb3a6);
+  else if (f === 'salvo') puff(0.8, 0.42, 1.6, 0.3, 0xeeece6);
+  else if (f === 'canister') puff(0.6, 0.32, 1.2, 0.5, 0xe8e6e0);
+  else if (f === 'gren' || f === 'nade') puff(0.3, 0.16, 0.6, 0.2, 0x8a8478);
+  else if (f === 'how') puff(0.12, 0.22, 0.5, 0.2, 0x9a948a);
+  if (p.dtype === 'frag' && f !== 'nade') puff(0.25, 0.2, 0.6, 0.3, 0x8f8a80);
+  if ((p.dtype === 'fire' || f === 'bottle') && rng() < 0.5) state.fx.push({ kind: 'ember', x: p.x, y: p.y, z: p.z, t: 0, life: 0.4 + rng() * 0.3, s: 0.09, rise: 0.4 });
+}
+/** The burst of each type of round, on top of the blast's own fire and smoke (blastFx). */
+function impactFx(p, x, y, z) {
+  const sp = Math.hypot(p.vx, p.vz) || 1, dx = p.vx / sp, dz = p.vz / sp;
+  const spark = (n, vmin, vmax, rmin, rmax, col, fwd) => { for (let i = 0; i < n; i++) { const a = rng() * 6.28, v = vmin + rng() * (vmax - vmin); state.fx.push({ kind: 'ember', x, y: y + 0.2, z, t: 0, life: 0.25 + rng() * 0.35, s: 0.07 + rng() * 0.05, rise: rmin + rng() * (rmax - rmin), vx: Math.cos(a) * v + dx * fwd, vz: Math.sin(a) * v + dz * fwd, col }); } };
+  if (p.dtype === 'ap') { // a piercing round: a white flash and metal sparks, almost no fire
+    state.fx.push({ kind: 'flash', x, y, z, t: 0, life: 0.08, s: 0.55, col: ROUND_COL.ap });
+    spark(9, 4, 9, 0.3, 1.2, 0xe8f4ff, 2);
+  } else if (p.dtype === 'frag') { // splinters: a wide flat ring of sparks and grey dust
+    spark(16, 6, 12, 0.1, 0.5, 0xffe070, 0);
+    for (let i = 0; i < 7; i++) { const a = i / 7 * 6.28, r = (p.blast || 1) * 0.9; state.fx.push({ kind: 'smoke', x: x + Math.cos(a) * r, y: y + 0.3, z: z + Math.sin(a) * r, t: 0, life: 1.1, s: 0.5, rise: 0.8, col: 0x8f8a80 }); }
+  } else if (p.dtype === 'heat') { // a shaped charge: a narrow jet of fire forward
+    for (let k = 0; k < 4; k++) state.fx.push({ kind: 'flash', x: x + dx * k * 0.6, y: y + 0.2, z: z + dz * k * 0.6, t: k * 0.01, life: 0.1, s: 0.55 - k * 0.1, col: ROUND_COL.heat });
+    spark(6, 3, 6, 0.2, 0.8, 0xffd080, 6);
+  }
+  if (p.howitzer || (p.kind === 'mortar' && !p.grenade && !p.smoke && (p.blast || 0) >= 2)) // from above: a tall column of dust
+    for (let i = 0; i < 8; i++) state.fx.push({ kind: 'smoke', x: x + (rng() - 0.5) * 2, y: y + 0.5, z: z + (rng() - 0.5) * 2, t: -i * 0.05, life: 3.5 + rng(), s: 1.3 + rng() * 0.6, rise: 6 + rng() * 4, col: 0x7a6a58 });
+}
+/** A piercing round glancing off a vehicle: a small white flash and a few sparks thrown up and away. */
+function ricochetFx(e) {
+  const x = e.x, y = e.y + 1.3, z = e.z;
+  state.fx.push({ kind: 'flash', x, y, z, t: 0, life: 0.08, s: 0.35, col: 0xe8f4ff });
+  for (let i = 0; i < 5; i++) { const a = rng() * 6.28, v = 5 + rng() * 4; state.fx.push({ kind: 'ember', x, y, z, t: 0, life: 0.3 + rng() * 0.25, s: 0.08, rise: 2 + rng(), vx: Math.cos(a) * v, vz: Math.sin(a) * v, col: 0xfff0c0 }); }
 }
 
 // ---- Effects ---------------------------------------------------------------------------------------------
