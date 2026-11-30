@@ -421,6 +421,15 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Il tasto che rimbalza (iterazione 135; il direttore, con un video: "ho tenuto premuto il pulsante destro del mouse
+  tutto il tempo; perché il punto di movimento e la freccia si spostano?"). Nel video, a tasto tenuto, l'ordine parte e
+  una nuova freccia nasce dove si trovava il cursore un istante prima, due volte in 12 s: il browser ha ricevuto un
+  rilascio e subito una nuova pressione. Il gioco non li genera mai da sé: è il tasto del mouse che, tenuto premuto a
+  lungo mentre il mouse si muove, perde il contatto per qualche millisecondo. Ora un rilascio conta solo se il tasto
+  resta su per `rel_grace` (0,12 s); una nuova pressione entro quel tempo continua lo stesso gesto, con il perno fermo
+  dov'era. Vale anche per il menu aperto tenendo fermo il tasto. Prova: un trascinamento con due rimbalzi di 20 e 60
+  ms resta un solo gesto con lo stesso perno; l'ordine parte 0,12 s dopo il rilascio vero; un click veloce dà ancora
+  l'ordine.
 - Tre correzioni ai nemici dall'audit (iterazione 134; il direttore: "sì, i nemici"). Gli aggiratori: chi era arrivato
   sul fianco restava a inchiodare per tutto lo scontro, anche se il bersaglio si spostava. Ora, ogni piano del gruppo,
   un ex aggiratore che si ritrova dalla parte di chi inchioda (entro `reflank_ang`, 50°, dalla loro direzione rispetto
