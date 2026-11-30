@@ -124,11 +124,15 @@ function coneEdge(x, z, y0, face, arc, R) {
   }
   _coneCache.set(key, out); return out;
 }
-/** A cone on the ground from (x,z) along face, arc wide and R long, at height y0 at its tip (hud canvas). */
-function drawCone(x, z, y0, face, arc, R, col, alpha) {
+/**
+ * A cone from (x,z) along face, arc wide and R long, at height y0 at its tip (hud canvas): its edge on the ground and
+ * roofs where the sight ends, or, flat (iteration 130, while it is being dragged), every point at the tip's height, so
+ * the cone lies on the very plane the mouse moves on and its middle runs under the cursor.
+ */
+function drawCone(x, z, y0, face, arc, R, col, alpha, flat) {
   const p0 = toScreen(x, y0 + 0.3, z); if (!p0.on) return;
   const pts = [];
-  for (const q of coneEdge(x, z, y0, face, arc, R)) { const p = toScreen(q.x, q.y + 0.3, q.z); if (p.on) pts.push(p); } // iteration 129: the edge where the sight ends
+  for (const q of coneEdge(x, z, y0, face, arc, R)) { const p = toScreen(q.x, (flat ? y0 : q.y) + 0.3, q.z); if (p.on) pts.push(p); } // iteration 129: the edge where the sight ends
   if (pts.length < 2) return;
   ctx.save(); ctx.globalAlpha = alpha; ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.moveTo(p0.x, p0.y); for (const p of pts) ctx.lineTo(p.x, p.y); ctx.closePath(); ctx.fill();
@@ -142,8 +146,8 @@ function sectorOrigin(p, sel) {
 /** The cone of the sector being dragged out (g: the order gesture, or the open menu's). */
 function drawDragCone(g) {
   const sel = selectedSquads().filter(inRadio); if (!sel.length || g.face == null) return;
-  const o = sectorOrigin(g.p, sel), R = Math.max(...sel.map(squadReach)), arc = Math.max(...sel.map(sectorArc));
-  drawCone(o.x, o.z, o.y, g.face, arc, R, sqColor(sel[0]), 0.22); // iteration 129: the squad's colour
+  const R = Math.max(...sel.map(squadReach)), arc = Math.max(...sel.map(sectorArc));
+  drawCone(g.p.x, g.p.z, g.p.y, g.face, arc, R, sqColor(sel[0]), 0.22, true); // iteration 130: from the very point pressed (ground, roof or wall), flat on the mouse's plane; 129: the squad's colour
 }
 /** The sectors the chosen squads hold, faint (command mode). */
 function drawSectors() {

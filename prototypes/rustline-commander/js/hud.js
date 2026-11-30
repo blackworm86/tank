@@ -569,6 +569,15 @@ function drawFiguresLabels(labels) {
 
 // ---- Order aids: where infantry would take cover, the facing arrow ----------------------------------
 /** An arrow lying on the ground from (x,z) along bearing a, len units long. */
+/** An arrow on the screen from (ax,ay) to (bx,by) (iteration 130: the dragged bearing, its head under the cursor). */
+function screenArrow(ax, ay, bx, by, col, w) {
+  const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy); if (L < 4) return;
+  const ux = dx / L, uy = dy / L, hs = Math.min(16, L * 0.45);
+  ctx.save(); ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = w || 3; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx - ux * hs * 0.6, by - uy * hs * 0.6); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx - ux * hs - uy * hs * 0.55, by - uy * hs + ux * hs * 0.55); ctx.lineTo(bx - ux * hs + uy * hs * 0.55, by - uy * hs - ux * hs * 0.55); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
 function groundArrow(x, z, a, len, col, w) {
   const y = hAt(x, z) + 0.4, ex = x + Math.sin(a) * len, ez = z + Math.cos(a) * len;
   const p0 = toScreen(x, y, z), p1 = toScreen(ex, hAt(ex, ez) + 0.4, ez); if (!p0.on || !p1.on) return;
@@ -674,8 +683,10 @@ function drawOrderAids() {
   if (g && g.face != null) { // iteration 121: the cone of the sector under the arrow (sectors.js)
     const col = sel.length ? sqColor(sel[0]) : '#8fe36a', o = sectorOrigin(g.p, sel); // iteration 129: the squad's colour
     drawDragCone(g);
-    groundArrow(o.x, o.z, g.face, Math.max(3, Math.min(30, g.tip ? Math.hypot(g.tip.x - g.p.x, g.tip.z - g.p.z) : 6)), col, 4);
-    const p0 = toScreen(o.x, o.y + 0.4, o.z);
+    // iteration 130 (the director: "se clicca e tiene premuto su un edificio non voglio che tirando il mouse il cursore si
+    // sposti"): the arrow from the point pressed to the cursor itself, on the plane the bearing is read on
+    const p0 = toScreen(g.p.x, g.p.y + 0.3, g.p.z);
+    if (p0.on) screenArrow(p0.x, p0.y, MS.x, MS.y, col, 4);
     if (p0.on) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(p0.x, p0.y, 5, 0, 6.3); ctx.fill(); }
     text(o.b ? 'lato dell\'edificio da tenere' : 'settore da tenere', MS.x + 18, MS.y + 18, 12, col, 'left');
   }
@@ -687,7 +698,7 @@ function drawMenu() {
   const p0 = toScreen(m.p.x, m.p.y + 0.3, m.p.z);
   const sc = selectedSquads()[0], mc = sc ? sqColor(sc) : HC.cyan; // iteration 129: the squad's colour
   if (p0.on) { ctx.strokeStyle = mc; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p0.x, p0.y, 9, 0, 6.3); ctx.stroke(); ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(m.x, m.y + 12); ctx.stroke(); }
-  if (m.face != null) { drawDragCone(m.g); groundArrow(m.p.x, m.p.z, m.face, m.g.tip ? Math.max(3, Math.min(30, Math.hypot(m.g.tip.x - m.p.x, m.g.tip.z - m.p.z))) : 5, mc, 3); }
+  if (m.face != null) { drawDragCone(m.g); const t = m.g.tip, q = t && toScreen(t.x, m.p.y + 0.3, t.z); if (p0.on && q && q.on) screenArrow(p0.x, p0.y, q.x, q.y, mc, 3); } // iteration 130: to where the mouse let go
   rrect(m.x, m.y, MENU.w, m.h, 7, 'rgba(18,14,11,0.94)', HC.edge);
   text(m.title, m.x + 12, m.y + 14, 13, HC.gold, 'left');
   text('Tab · Invio · Esc', m.x + MENU.w - 10, m.y + 14, 11, HC.dim, 'right');
