@@ -26,7 +26,7 @@ function beamFx(a, b, col, life, w, look) { state.tracers.push(Object.assign({ a
 /** The first raider whose body the point (x,y,z) is in, skipping those in skip. */
 function unitAtPoint(x, y, z, skip) {
   for (const e of state.ents) {
-    if (!e.alive || e.team !== 1 || e.inside || (skip && skip.has(e))) continue;
+    if (!e.alive || e === state.tank || e.inside || (skip && skip.has(e))) continue; // iteration 125: ours too
     if (e.veh) { if ((e.x - x) ** 2 + (e.z - z) ** 2 < e.rad * e.rad && y > e.y - 0.3 && y < e.y + 3) return e; }
     else if ((e.x - x) ** 2 + ((e.y + 0.9 - y) * 0.7) ** 2 + (e.z - z) ** 2 < 0.45) return e;
   }

@@ -164,7 +164,7 @@ function raiderRole(e, w) {
     if (g.known && g.kind !== 'camp' && g.kind !== 'fort' && Math.hypot(g.known.x - e.x, g.known.z - e.z) > w.range * 1.4) { exitBuilding(e, e.id % 6); e.roleT = -99; }
     else return true;
   }
-  if (!g.known || e.role === 'fixed' || e.role === 'rocket') return false;
+  if (!g.known || e.role === 'fixed' || (e.role === 'rocket' && nearestFriendVeh(e, 45))) return false; // iteration 125: with no hull near, a rocket man takes cover like the rest
   // iteration 67: the nearest foe it knows of is its mark (a squad as well as the tank), the group's last sighting otherwise
   const threats = threatsFor(e, 50), t = threats[0] || null, T = t && !t.veh && Math.hypot(t.x - e.x, t.z - e.z) < Math.hypot(g.known.x - e.x, g.known.z - e.z) ? t : g.known;
   const leash = g.kind === 'camp' ? { x: g.home.x, z: g.home.z, r: tune.leash + 6 } : g.kind === 'fort' ? { x: g.home.x, z: g.home.z, r: 14 } : null;
@@ -235,7 +235,7 @@ function squadSense(sq, ms) {
     orderRetreat(sq, 'Non reggiamo! Ripieghiamo sul carro!'); // squads.js (iteration 70)
     return;
   }
-  if (squadLevel(inf) >= tune.ai_bld_level && foes.length) { // a building with room, close by, toward cover
+  if (squadLevel(inf) >= tune.ai_bld_level && foes.length && sq.order.t !== 'follow' && !sq.order.watch) { // a building with room, close by, toward cover (125: not while following the tank or holding a sector)
     let best = null, bd = tune.ai_bld_range ** 2;
     for (const b of world.buildings) {
       if (b.ruined || b.cap - b.occ.length < inf.length) continue;

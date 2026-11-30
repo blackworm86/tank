@@ -758,6 +758,16 @@ window.CONFIG = {
   squad_smokes: { value: 2, min: 0, max: 6, step: 1 },            // smoke grenades each squad has per sector
   retreat_speed: { value: 1.25, min: 1, max: 1.8, step: 0.05 }, // falling back on the tank, the soldiers run this much faster (iteration 70)
   watch_arc: { value: 90, min: 30, max: 180, step: 5 },          // degrees of the sector a watching squad covers
+  ai_foe_rocket_men: { value: 2.5, min: 1, max: 6, step: 0.5 },   // iteration 125: a raider rocket man keeps his rockets for hulls: men this x later
+  ff_safe: { value: 2.5, min: 0, max: 6, step: 0.5 },              // friendly fire: nobody within this of the shooter is hit by his round or blocks him
+  ff_lane: { value: 0.6, min: 0.2, max: 1.5, step: 0.05 },         // half-width of a man in a round's way
+  ff_stray: { value: 0.35, min: 0, max: 1, step: 0.05 },           // chance a missed round hits the first man in its way
+  order_walk_max: { value: 40, min: 10, max: 120, step: 5 },       // seconds a squad may take to board or go into a building before it gives up
+  ai_min_hurt: { value: 0.05, min: 0, max: 0.5, step: 0.01 },    // iteration 124: our soldiers ignore a hull their rounds hurt less than this share
+  ai_threat_k: { value: 0.5, min: 0.1, max: 1, step: 0.05 },      // a machine gunner, rocketeer, sniper, mortar, flamer or bomber: this x his distance², sooner
+  ai_sniper_inf_k: { value: 0.5, min: 0.1, max: 1, step: 0.05 },  // a sniper's pick of men over hulls
+  ai_light_veh_k: { value: 2, min: 1, max: 6, step: 0.5 },        // a light hull rifles only dent: later (more the thicker)
+  ai_broken_k: { value: 2.5, min: 1, max: 6, step: 0.5 },         // a man running away: later
   sector_arc_sniper: { value: 50, min: 15, max: 120, step: 5 }, // iteration 121: degrees of a sniper squad's sector (sectors.js)
   veh_reverse_d: { value: 0, min: 0, max: 40, step: 1 },        // iteration 122: a vehicle told to face the other way backs up only this last stretch (0: never, it turns once there)
   veh_unwedge: { value: 1.5, min: 0.3, max: 4, step: 0.1 },      // iteration 122: how far a hull wedged both ways may ease off the wall

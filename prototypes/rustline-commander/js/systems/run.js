@@ -78,5 +78,6 @@ function addRaider(g, kind, x, z, tier, fixed) {
   const e = spawn(kind, x, z, { tier, group: g, fixed: !!fixed, homeSpot: { x, z } });
   e.heading = e.turretYaw = rng() * 6.28;
   if (hasMorale(e)) { e.rank = foeRank(tier); e.mor = null; } // iteration 123: his level of experience (morale.js)
+  if (g.n0 != null && !e.role) { e.role = e.veh ? 'circle' : ENEMY[kind] && ENEMY[kind].rocket ? 'rocket' : fixed ? 'fixed' : 'pin'; g.n0++; } // iteration 125: one joining a group already in a fight (a lorry's load) gets a role too
   g.members.push(e); return e;
 }

@@ -310,8 +310,29 @@ function orderMove(sq, x, z, how = 'auto', append = false, face = null) {
   say(sq.name, how === 'assault' ? 'Avanziamo all\'attacco!' : how === 'cover' ? (n ? 'Ricevuto, prendiamo copertura.' : 'Nessuna copertura li, ci andiamo comunque.') : n ? 'Ricevuto, ci mettiamo al riparo.' : 'Ricevuto, in movimento.');
   mark(x, z, col);
 }
+/**
+ * An attack on enemy t given to a squad inside a building (iteration 124, the director: "il cecchino appostato in un
+ * edificio ha abbandonato l'edificio"): when any of them can hit t from a window of it (within his weapon's range, a
+ * clear line from one of its places) they stay in and turn to it (bldAim). True: done so. False: out they go.
+ */
+function fireFromBuilding(sq, t) {
+  const ms = alive(sq).filter(m => m.garrison); if (!ms.length || !t || !t.alive) return false;
+  const b = ms[0].garrison, ty = t.y + chestH(t);
+  const can = ms.some(m => {
+    const w = UT[m.kind] && weapon(UT[m.kind].w); if (!w || !w.range) return false;
+    const R = w.range * (m.kind === 'sniper' ? modOf(m).range || 1 : 1); if (dist2(m, t) > R * R) return false;
+    if (canSee(m, t)) return true;
+    return b.slots.some(s => lineClearPast(s.x, b.g + (m.floorY || 0) + 1.5, s.z, t.x, ty, t.z, b, null));
+  });
+  if (!can) return false;
+  sq.order.focus = t; b.reposT = -99;
+  for (const m of ms) { m.pref = t; m.think = 0; }
+  say(sq.name, 'Bersaglio ricevuto: lo colpiamo da qui.'); mark(t.x, t.z, 0xff6a4a);
+  return true;
+}
 function orderAttack(sq, target) {
   const ms = alive(sq); if (!ms.length) return;
+  if (target.veh && ms.every(m => { const w = UT[m.kind] && weapon(UT[m.kind].w); return !w || bulletK(target, w) < tune.ai_min_hurt; })) say(sq.name, 'Le nostre armi non lo scalfiscono: ci proviamo lo stesso.', '#e0a070'); // iteration 124
   for (const m of ms) { m.pref = target; m.face = null; m.moveFace = null; }
   sq.order = { t: 'attack', target };
   sq.tick = 0;
@@ -339,7 +360,7 @@ function orderBoard(sq) {
   const S = tankStats();
   if (!S.seats) { say('Radio', 'Il mezzo non ha posti: montali all\'officina (Vano truppe).', '#e0a070'); return false; }
   if (!alive(sq).some(m => canRide(m) && !m.inside)) { say(sq.name, sq.members.some(m => m && m.inside) ? 'Siamo già a bordo.' : 'Non possiamo salire.', '#e0a070'); return false; }
-  sq.order = { t: 'board' }; sq.tick = 0;
+  sq.order = { t: 'board', t0: state.t }; sq.tick = 0;
   say(sq.name, 'Arriviamo, teneteci un posto!');
   return true;
 }
@@ -390,11 +411,12 @@ function roleUpkeep(sq, ms) {
   const marching = sq.order.t === 'move' && !sq.order.done;
   let told = false;
   for (const m of ms) {
-    if (m.veh || m.inside || m.garrison || m.task || m.morS === 'broken') continue; // a soldier on a task (iteration 71) does it first; a broken one runs (morale.js)
+    if (m.veh || m.inside || m.garrison || m.rideOn || m.task || m.morS === 'broken') continue; // a soldier on a task (iteration 71) does it first; a broken one runs (morale.js); a rider sits (125)
     const th = (m.target && m.target.alive && m.target) || (m.shotBy && m.shotBy.alive && state.t - m.shotT < 6 && m.shotBy) || null;
     if (th) { m.combatT = state.t; m.threat = th; }
     if (m.kind === 'sniper') { sniperUpkeep(m, sq); continue; }
     if (marching || sq.order.ambush || m.moving) continue;
+    if (sq.order.t === 'attack' || (sq.order.t === 'suppress' && sq.order.stay)) continue; // iteration 125: the attack branch places them; a suppression told to hold the spot holds it
     if (!(state.t - (m.combatT || -99) < 6 && m.threat && m.threat.alive)) continue;
     if (m.kind === 'mg' && m.nest) continue; // iteration 116: a gunner in his nest holds it, he does not wander off to dig another
     if (tune.smart_soldiers) { soldierPosition(m, sq); continue; } // tactics.js: the best spot by role against every threat
@@ -421,9 +443,11 @@ function sniperUpkeep(m, sq) {
   else if (o.t === 'move') { const p = o.pts[Math.min(o.i, o.pts.length - 1)]; ax = p.x; az = p.z; R = o.perch ? 7 : 10; }
   else if (o.t === 'attack' && o.target && o.target.alive) {
     const t = o.target, d = Math.hypot(m.x - t.x, m.z - t.z) || 1, keep = Math.min(d, tune.sniper_range * 0.8);
+    // iteration 124: already in reach and in sight, he stays and fires; else the post that sees the target, not the nearest enemy
+    if (d <= tune.sniper_range * (modOf(m).range || 1) && canSee(m, t)) { if (m.moving) m.path = null; m.post = { x: m.x, z: m.z }; m.face = Math.atan2(t.x - m.x, t.z - m.z); return; }
     ax = t.x + (m.x - t.x) / d * keep; az = t.z + (m.z - t.z) / d * keep; R = 12;
   }
-  const en = m.threat && m.threat.alive && state.t - (m.combatT || -99) < 8 ? m.threat : nearestEnemyTo(m.x, m.z, 0, tune.sniper_sight);
+  const en = o.t === 'attack' && o.target && o.target.alive ? o.target : m.threat && m.threat.alive && state.t - (m.combatT || -99) < 8 ? m.threat : nearestEnemyTo(m.x, m.z, 0, tune.sniper_sight);
   const close = en && Math.hypot(en.x - m.x, en.z - m.z) < tune.sniper_standoff * 0.6;
   const far = Math.hypot(ax - m.x, az - m.z) > R;
   if (!close && !far && m.post && state.t - (m.snipeT || -99) < 10) return;
@@ -465,7 +489,7 @@ function orderGarrison(sq, b) {
   const mine = ms.filter(m => m.garrison === b).length;
   if (mine === ms.length) { say(sq.name, 'Siamo già dentro.'); return false; }
   leaveBuilding(sq);
-  sq.order = { t: 'garrison', b }; sq.tick = 0;
+  sq.order = { t: 'garrison', b, t0: state.t }; sq.tick = 0;
   for (const m of ms) { setDest(m, b.out.x, b.out.z); m.face = null; m.pref = null; }
   say(sq.name, 'Entriamo nell\'edificio!'); mark(b.door.x, b.door.z, 0x8fe36a);
   return true;
@@ -503,6 +527,7 @@ function squadUpkeep(sq, dt) {
   sq.tick -= dt; if (sq.tick > 0) return; sq.tick = 1.2;
   const ms = alive(sq), tk = state.tank; if (!ms.length || !tk.alive) return;
   const heard = inRadio(sq);
+  if ((sq.order.t === 'board' || sq.order.t === 'garrison') && state.t - (sq.order.t0 ?? state.t) > tune.order_walk_max) { say(sq.name, sq.order.t === 'board' ? 'Non riusciamo a salire: ci fermiamo qui.' : 'Non riusciamo a entrare: ci fermiamo qui.', '#e0a070'); sq.order = { t: 'hold' }; return; } // iteration 125
   if (sq.order.t === 'board') {
     let left = 0;
     for (const m of ms) {
@@ -563,8 +588,8 @@ function squadUpkeep(sq, dt) {
     const t = sq.order.target;
     if (!t || !t.alive) { sq.order = { t: 'hold' }; say(sq.name, 'Bersaglio eliminato.'); return; }
     for (const m of ms) {
-      if (m.kind === 'sniper' || m.kind === 'medic') continue; // the sniper picks a post, the medic stays with the wounded
-      const w = weapon(UT[m.kind].w), ok = dist2(m, t) <= (w.range * 0.9) ** 2 && (w.indirect || canSee(m, t));
+      if (m.kind === 'sniper' || m.kind === 'medic' || m.task) continue; // the sniper picks a post, the medic stays with the wounded, a task first (125)
+      const w = m.kind === 'at' && !t.veh ? weapon('pistol') : weapon(UT[m.kind].w), ok = dist2(m, t) <= (w.range * 0.9) ** 2 && (w.indirect || canSee(m, t)); // iteration 125: the anti-tank closes to his pistol's reach on a man
       if (ok) m.path = null; else if (!m.path || m.pi >= m.path.length || state.t - m.pathT > 2.5) setDest(m, t.x + (m.id % 3 - 1) * 2, t.z + (m.id % 2 - 0.5) * 3);
     }
   } else if (sq.order.t === 'move' && !sq.order.done) {
@@ -805,6 +830,7 @@ function issueOrder(kind, append, pt, face, tgt) {
       if (mine && face != null) { sq.order = { t: 'garrisoned', b: bAt }; setSector(sq, cx, cz, face); bAt.reposT = -99; say(sq.name, 'Ricevuto, teniamo quel lato.'); continue; }
       if (orderGarrison(sq, bAt)) setSector(sq, cx, cz, face); continue;
     }
+    if (tgt && (kind === 'attack' || !kind) && fireFromBuilding(sq, tgt)) continue; // iteration 124: hit it from the windows
     if (leaveBuilding(sq)) say(sq.name, 'Usciamo!');
     if (sq.members.some(m => m && m.alive && m.inside)) unloadSquad(sq);
     { let n = 0; for (const m of alive(sq)) if (m.rideOn && m.rideOn.squad !== sq) { dismount(m); n++; } if (n) say(sq.name, 'Giù dal mezzo, ci andiamo a piedi.'); } // riders on another squad's vehicle walk; on their own, it drives them

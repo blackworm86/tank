@@ -67,6 +67,7 @@ function updateUnits(dt) {
         const lg = legNow(e); if (lg && lg.fire === 'none') aligned = false; // a leg of the plan told not to fire
       }
       if ((e.stunT || 0) > state.t) aligned = false; // a flashbang: blind and deaf (garrison.js)
+      if (aligned && !w.indirect && friendInLine(e, t)) aligned = false; // iteration 125: a friend in the line of fire
       const fw = e.kind === 'at' && !e.team && !t.veh ? weapon('pistol') : w; // the anti-tank keeps his rockets for hulls: a pistol on men
       if (e.cool <= 0 && aligned && (!e.moving || e.veh || fw.kind === 'bullet' || fw.move)) { fire(e, t, fw); e.revealed = true; e.cool = fw.rate * (0.85 + rng() * 0.3) * (e.team ? 1 : (1 - (e.rank || 0) * tune.rank_rate) * modOf(e).rate * (e.nest ? tune.nest_rate : 1)); }
     } else {
@@ -340,13 +341,53 @@ function suppressing(e) {
 }
 /** The leg of its squad's plan a unit walks now (null: no plan, or arrived). */
 function legNow(e) { const o = e.squad && e.squad.order; return o && o.t === 'move' && !o.done ? o.pts[o.i] : null; }
+/**
+ * How much of a bullet weapon's damage gets through vehicle o's side (iteration 124): 1 on a man, near 0 on armour
+ * thicker than its bite (damage.js armourHit).
+ */
+function bulletK(o, w) {
+  if (!o.veh || w.kind !== 'bullet') return 1;
+  return armourHit(o, { dtype: 'bullet', pen: w.heavy ? tune.pen_heavy : tune.pen_bullet }, 'side').k * dtypeK('bullet', true);
+}
+/**
+ * How far down our soldier e's list target o goes (iteration 124, the director: "il cecchino ha tentato continuamente
+ * di colpire un veicolo corazzato, ignorando bersagli a cui avrebbe fatto danni"): a multiplier on the squared
+ * distance, less is sooner. A man with a machine gun, a rocket, a scoped rifle, a mortar or a flamer goes first
+ * (ai_threat_k), a sniper picks men (ai_sniper_inf_k), a light hull his bullets only dent waits (ai_light_veh_k), a
+ * man running away or giving up last (ai_broken_k).
+ */
+const AI_THREATS = new Set(['r_mg', 'r_rpg', 'r_sniper', 'r_mortar', 'r_flame', 'r_bomber']);
+/** Our kinds a raider wants down first (iteration 125): the machine gun, the sniper, the anti-tank, the radioman. */
+const FOE_THREATS = new Set(['mg', 'sniper', 'at', 'radio']);
+function targetK(e, w, o) {
+  let k = 1;
+  if (o.veh) { if (w.kind === 'bullet') k *= tune.ai_light_veh_k / Math.max(0.2, bulletK(o, w)); }
+  else {
+    if (AI_THREATS.has(o.kind)) k *= tune.ai_threat_k;
+    if (e.kind === 'sniper') k *= tune.ai_sniper_inf_k;
+    if (o.morS === 'broken') k *= tune.ai_broken_k;
+  }
+  return k;
+}
+/**
+ * The same for a raider (iteration 125): our machine gunner, sniper, anti-tank and radioman first (ai_threat_k); a
+ * flamer keeps off hulls it only scorches, a rocket man keeps his rockets for them (ai_foe_rocket_men).
+ */
+function foeTargetK(e, w, o) {
+  let k = 1;
+  if (!o.veh && FOE_THREATS.has(o.kind)) k *= tune.ai_threat_k;
+  if (w.kind === 'flame' && o.veh) k *= 4;
+  if (w.kind === 'rpg' && !o.veh) k *= tune.ai_foe_rocket_men;
+  return k;
+}
 function pickTarget(e, w) {
   const sight = (e.team ? tune.raider_sight * (w.sight || 1) : e.kind === 'sniper' ? tune.sniper_sight * modOf(e).sight : tune.sight_range) + (e.rank || 0) * 2;
   const spot = e.kind === 'sniper' && !e.team; // the sniper fires on what his side sees, as far as his rifle reaches (iteration 63)
   const R = w.indirect || spot ? w.range : Math.min(w.range, sight + (e.veh ? 6 : 0));
   if (e.pref && e.pref.surr != null) e.pref = null;
   const up = o => Math.max(0, Math.min(tune.high_max, e.y - o.y)) * tune.high_sight; // iteration 65: from above he sees farther (never past his weapon)
-  if (e.pref && e.pref.alive && dist2(e, e.pref) <= R * R && (w.indirect ? seenByTeam(e.pref, e.team) : canSee(e, e.pref))) return e.pref;
+  const Rp = e.kind === 'at' && !e.team && e.pref && !e.pref.veh ? weapon('pistol').range : R; // iteration 125: on a man the anti-tank fires his pistol
+  if (e.pref && e.pref.alive && dist2(e, e.pref) <= Rp * Rp && (w.indirect ? seenByTeam(e.pref, e.team) : canSee(e, e.pref))) return e.pref;
   if (e.pref && e.pref.alive && suppressing(e) && !w.indirect && dist2(e, e.pref) <= w.range * w.range) return e.pref; // suppression: at where it is, seen or not
   const c = [];
   for (const o of state.ents) {
@@ -355,11 +396,14 @@ function pickTarget(e, w) {
     const d = dist2(e, o); if (d > Math.min(w.range, R + up(o)) ** 2) continue;
     if (e.team === 1 && (lurking(o) || stealthy(o)) && d > tune.ambush_reveal ** 2) continue; // an ambush, or a stealthy soldier, still unseen
     if (!e.team && !inWatch(e, o)) continue; // watching a sector: only what is in it (iteration 70)
+    if (!e.team && bulletK(o, w) < tune.ai_min_hurt) continue; // iteration 124: armour his rounds cannot scratch
     if (w.min && d < w.min * w.min) continue;
-    if (e.kind === 'at' && !e.team && !o.veh && d > 14 * 14) continue; // men only within his pistol's reach
+    if (e.kind === 'at' && !e.team && !o.veh && d > weapon('pistol').range ** 2) continue; // men only within his pistol's reach
+    if (w.kind === 'ap' && !e.team && !o.veh) continue; // iteration 125: the tank destroyer's gun is for hulls, not men
     c.push([d, o]);
   }
-  if (w.kind === 'ap' || w.kind === 'rpg') for (const it of c) if (it[1].veh) it[0] *= 0.15; // anti-tank guns and rockets hunt vehicles first
+  // iteration 125: the weighting runs for every weapon (in 124 a dangling else skipped it for every rifle and machine gun)
+  for (const it of c) { if ((w.kind === 'ap' || w.kind === 'rpg') && it[1].veh) it[0] *= 0.15; it[0] *= e.team ? foeTargetK(e, w, it[1]) : targetK(e, w, it[1]); } // anti-tank guns and rockets hunt vehicles first
   c.sort((a, b) => a[0] - b[0]);
   for (let i = 0; i < Math.min(4, c.length); i++) {
     const o = c[i][1];
@@ -488,6 +532,38 @@ function alertGroup(g, src) {
  * high_acc to his aim (up to high_max metres); each metre below takes high_acc away (the target is in cover of the crest).
  */
 function heightK(e, t) { const dh = (e.y + eyeH(e)) - (t.y + chestH(t)); return Math.max(0.5, 1 + Math.max(-tune.high_max, Math.min(tune.high_max, dh)) * tune.high_acc); }
+/**
+ * Friendly fire (iteration 125, the director: "introduci anche il fuoco amico; le unità amiche prendono danno sempre,
+ * non solo dal fuoco indiretto"). friendInLine: a unit of e's side, past ff_safe from him, within ff_lane of the line
+ * to t and short of it: he holds his fire. strayHit: a round that missed flies on to where it struck; the first unit of
+ * either side within ff_lane of its way (past ff_safe, not the shooter, not the target) is hit with ff_stray.
+ */
+function friendInLine(e, t) {
+  const vx = t.x - e.x, vz = t.z - e.z, L2 = vx * vx + vz * vz; if (L2 < 1) return false;
+  for (const o of state.ents) {
+    if (o === e || o === t || !o.alive || o.team !== e.team || o.inside || o.surr != null) continue;
+    const s = ((o.x - e.x) * vx + (o.z - e.z) * vz) / L2; if (s <= 0 || s >= 1) continue;
+    const r = o.veh ? o.rad : tune.ff_lane, px = e.x + vx * s - o.x, pz = e.z + vz * s - o.z;
+    if (s * s * L2 > tune.ff_safe ** 2 && px * px + pz * pz < r * r) return true;
+  }
+  return false;
+}
+function strayHit(e, t, ax, ay, az, bx, by, bz, w) {
+  const vx = bx - ax, vy = by - ay, vz = bz - az, L2 = vx * vx + vy * vy + vz * vz; if (L2 < 1) return null;
+  let best = null, bs = 2;
+  for (const o of state.ents) {
+    if (o === e || o === t || !o.alive || o.inside || o.surr != null) continue;
+    const cy = o.y + chestH(o), s = ((o.x - ax) * vx + (cy - ay) * vy + (o.z - az) * vz) / L2; if (s <= 0 || s > 1 || s >= bs) continue;
+    if (s * s * L2 < tune.ff_safe ** 2) continue;
+    const px = ax + vx * s - o.x, py = ay + vy * s - cy, pz = az + vz * s - o.z, r = o.veh ? o.rad : tune.ff_lane;
+    if (px * px + pz * pz + (py * 0.6) ** 2 > r * r) continue;
+    best = o; bs = s;
+  }
+  if (!best || rng() >= tune.ff_stray) return null;
+  dmgTo(best, w.dmg, w.heavy ? 'heavy' : 'bullet', e);
+  if (best.team === e.team && best.team === 0 && state.t - (state.ffMsgT || -99) > 8) { state.ffMsgT = state.t; say(best.squad ? best.squad.name : 'Radio', 'Fuoco amico! Attenti a dove sparate!', '#ff9a7a'); }
+  return best;
+}
 function fire(e, t, w) {
   e.firedT = state.t;
   const yaw = e.veh ? e.turretYaw : e.heading, off = e.veh ? 1.6 : 0.6;
@@ -520,6 +596,7 @@ function fire(e, t, w) {
     } else {
       const sh = structShot(mx, my, mz, t.x + (rng() - 0.5) * 3, t.y + 0.4 + rng(), t.z + (rng() - 0.5) * 3, w.heavy, 2, e.garrison); // js/structs.js: a wall in the way, or behind, is struck and chipped
       tracer(mx, my, mz, sh.x, sh.y, sh.z, col);
+      strayHit(e, t, mx, my, mz, sh.x, sh.y, sh.z, w); // iteration 125: whoever stands where it flew
       if (!sh.hit && cover && rng() < tune.cover_chip * (w.chip || 1)) chipCover(t, e);
     }
     // machine guns pin infantry down: slower, worse aim for a while; so does every round of a suppression order

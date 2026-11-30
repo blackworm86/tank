@@ -51,7 +51,7 @@ function dmgTo(e, amt, kind, src, hit) {
   if (!e.veh && e.maxhp) moraleHit(e, amt / e.maxhp * tune.mor_hit); // morale.js (iteration 117)
   dmgNumber(e, amt, D, res, side, src); // js/damage.js
   if (res === 'ricochet' && e.veh) ricochetFx(e); // iteration 110: a spark that glances off
-  if (src) { e.shotBy = src; e.shotT = state.t; e.revealed = true; if (!e.team && e.squad) e.squad.attackedT = state.t; }
+  if (src && src.team !== e.team) { e.shotBy = src; e.shotT = state.t; e.revealed = true; if (!e.team && e.squad) e.squad.attackedT = state.t; } // (a friend's round is no enemy to answer, iteration 125)
   if (lurking(e)) springAmbush(e.squad);
   if (e.team === 1 && src && src.team === 0) { alertGroup(e.group, src); giveXp(src, tune.xp_hit * xpFactor(src, e)); }
   if (e.team === 0 && e.squad && src && src.team === 1 && state.t - (e.squad.fireMsgT || -99) > 12) { e.squad.fireMsgT = state.t; say(e.squad.name, 'Siamo sotto fuoco!', '#ff9a7a'); }
@@ -138,7 +138,8 @@ function updateProjectiles(dt) {
         explode(p, p.x - p.vx * h * 0.5, p.y - p.vy * h * 0.5, p.z - p.vz * h * 0.5, null); done = true; break;
       }
       if (p.kind !== 'mortar' || p.vy < 0) for (const e of state.ents) {
-        if (!e.alive || e.team === p.team || e.inside) continue;
+        if (!e.alive || e.inside || e === p.owner) continue; // iteration 125: friendly fire, past ff_safe from where it left
+        if (e.team === p.team && (p.x - p.ox) ** 2 + (p.z - p.oz) ** 2 < tune.ff_safe ** 2) continue;
         if (e.veh) { const dx = e.x - p.x, dz = e.z - p.z; if (dx * dx + dz * dz < e.rad * e.rad && p.y > e.y - 0.2 && p.y < e.y + 2.8) { explode(p, p.x, p.y, p.z, e); done = true; break; } }
         else { const dx = e.x - p.x, dy = e.y + 0.9 - p.y, dz = e.z - p.z; if (dx * dx + dy * dy + dz * dz < 0.55) { explode(p, p.x, p.y, p.z, e); done = true; break; } }
       }
