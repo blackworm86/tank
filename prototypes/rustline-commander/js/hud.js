@@ -536,9 +536,7 @@ function drawTitle() {
   rrect(W / 2 - 430, 70, 860, 120, 8, 'rgba(28,20,16,0.7)', null);
   text('RUSTLINE COMMANDER', W / 2, 115, 62, '#ffcf8a');
   text('Un carro, una radio, poche squadre di disperati. La terra bruciata cambia a ogni run.', W / 2, 162, 18, HC.text);
-  panel(W / 2 - 470, 220, 450, 300);
-  text('Comandi', W / 2 - 450, 246, 18, '#ffd9a0', 'left');
-  { const st = Math.min(24, 228 / CONTROLS.length); CONTROLS.forEach((c, i) => text(c, W / 2 - 450, 274 + i * st, st < 20 ? 13 : 14, HC.text, 'left')); } // the lines fit the panel
+  drawLevelPanel(W / 2 - 470, 220); // the level test (js/content/base/leveltest.js); the keys go to a menu of their own later
   panel(W / 2 + 20, 220, 450, 190);
   drawAchievements(W / 2 + 40, 246);
   drawHullPicker(W / 2 + 20, 420);

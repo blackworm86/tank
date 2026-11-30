@@ -89,6 +89,7 @@
 <script src="js/content/base/modules.js"></script>
 <script src="js/content/base/arsenal.js"></script>
 <script src="js/content/base/testmap.js"></script>
+<script src="js/content/base/leveltest.js"></script>
 <script>
 'use strict';
 // The one-shot's starter: only what the checks read. Keep the fixed step, the clock hook,
@@ -198,19 +199,22 @@ function tone(freq, dur, type = 'square', vol = 0.3) {
 
 // ---- Scenes -------------------------------------------------------------------------------
 let scene, state, runNo = 0, campSeed = 0;
-function reset() {
+/** A new campaign straight into its first sector; edit(node), when given, returns the sector to start from instead (the level test). */
+function reset(edit) {
   // a fixed seed (the address, config, or a headless check) replays the same campaigns; otherwise each one is new
   const fixed = Number(params.get('seed')) || CONFIG.seed || (window.GAME_CLOCK || CHEAP ? 1 : 0);
   campSeed = fixed ? fixed + runNo * 7919 : 1 + (Date.now() + runNo * 7919) % 999983; runNo++;
   seed = campSeed;
   // state.gained: what this run gained or learned, the high the ending shows.
   state = { t: 0, score: 0, gained: '' };
-  newCampaign(); startNode(campNode(0), null); state.goScene = null;
+  newCampaign(); const n0 = campNode(0); startNode(edit ? edit(n0) : n0, null); state.goScene = null;
 }
 /** A new run with the same hull, straight into its first sector. */
-function restartRun() { reset(); scene = 'play'; }
+function restartRun() { if (state.levelTest) goLevelTest(); else { reset(); scene = 'play'; } }
 /** The test map (js/content/base/testmap.js): no enemies, every kind of ground, a few squads. */
 function goTest() { startTestMap(); scene = 'play'; }
+/** The level test (js/content/base/leveltest.js): a sector of the kind picked on the title screen. */
+function goLevelTest() { startLevelTest(); scene = 'play'; }
 /** Back to the title screen (a fresh map behind it), where the hull is picked. */
 function goTitle() { reset(); scene = 'title'; }
 /** The end screens: R or Enter for a new run, Esc for the title, or their buttons. */
@@ -241,6 +245,7 @@ const scenes = {
       clickButtons();
       if (pressed('Enter') || pressed('Space') || pressed('NumpadEnter')) { reset(); scene = 'play'; }
       else if (pressed('KeyT')) goTest();
+      else if (pressed('KeyL')) goLevelTest();
       MS.lp = MS.rp = MS.lr = MS.rr = false;
     },
     draw() { ctx.clearRect(0, 0, W, H); renderWorld(); drawTitle(); },
