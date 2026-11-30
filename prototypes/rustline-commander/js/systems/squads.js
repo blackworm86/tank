@@ -248,19 +248,24 @@ function claimSpot(m, x, z, taken) {
     for (let k = 1; k < n; k++) if (!hullAt(x + dx * k / n, z + dz * k / n, hd)) return false;
     return true;
   };
-  const ok = (px, pz) => {
+  // lvl 2: everything; 1: a vehicle's spot not reached straight from the point (the point itself no place for a hull: by a
+  // cliff, a wall, trees); 0: only ground and room from the others (iteration 144: when no spot passed, every vehicle
+  // sent there got the very point, the same for all, and they shoved one another round it for ever)
+  const ok = (px, pz, lvl) => {
     const cx = Math.floor(px), cz = Math.floor(pz);
-    if (!walkable(cx, cz) || deepWater(px, pz) || (m.veh ? hardNear(cx, cz) || !hullAt(px, pz, m.heading) || !reach(px, pz) : perch(cx, cz))) return false;
+    if (!walkable(cx, cz) || deepWater(px, pz)) return false;
+    if (lvl > 0 && (m.veh ? hardNear(cx, cz) || !hullAt(px, pz, m.heading) || (lvl > 1 && !reach(px, pz)) : perch(cx, cz))) return false;
     for (const t of taken) if ((!m.veh || t.veh) && (t.x - px) ** 2 + (t.z - pz) ** 2 < (t.gap + me) ** 2) return false;
     return true;
   };
-  for (let r = 0; r <= 14; r += step) {
+  for (const lvl of m.veh ? [2, 1, 0] : [2, 0]) for (let r = 0; r <= 14; r += step) {
     const n = r ? Math.ceil(2 * Math.PI * r / step) : 1;
     for (let k = 0; k < n; k++) {
       const a = k / n * Math.PI * 2 + r * 0.7, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
-      if (ok(px, pz)) { taken.push({ x: px, z: pz, gap: me, veh: !!m.veh }); return { x: px, z: pz }; }
+      if (ok(px, pz, lvl)) { taken.push({ x: px, z: pz, gap: me, veh: !!m.veh }); return { x: px, z: pz }; }
     }
   }
+  taken.push({ x, z, gap: me, veh: !!m.veh });
   return { x, z };
 }
 function goTo(sq, x, z, how, face) {
@@ -870,6 +875,10 @@ function issueOrder(kind, append, pt, face, tgt) {
     else if (tgt) orderAttack(sq, tgt);
     else { orderMove(sq, pt.x, pt.z, kind === 'move' ? 'none' : kind === 'cover' ? 'cover' : kind === 'attack' ? 'assault' : 'auto', append, face); if (kind !== 'attack') setSector(sq, pt.x, pt.z, face); } // iteration 121: dragged, the sector to hold
   }
+  // iteration 144: several vehicles sent off together leave one after another, the one with the shortest way first,
+  // so they do not all nose into the same gap at once (driveAlong waits for departT)
+  { const vs = sel.flatMap(sq => alive(sq)).filter(m => m.veh && m.path && m.pi < m.path.length).sort((a, b) => (a.path.length - a.pi) - (b.path.length - b.pi));
+    vs.forEach((m, i) => { m.departT = vs.length > 1 ? state.t + i * tune.veh_convoy_gap : 0; m.yieldT = 0; }); }
   if (any) { sfx('radio'); if (state.tut === 2) { state.tut = 3; say('Radio', 'Ti sentono solo dentro l\'anello ciano: la radio ha un raggio limitato. Migliorala all\'officina, tra un settore e l\'altro.', '#9fe3a0'); } }
   return any;
 }
