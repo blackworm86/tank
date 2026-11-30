@@ -421,6 +421,12 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- L'angolo dorato riapre la scelta dell'incarico (iterazione 142; il direttore: "hai rimosso la possibilità di far
+  avanzare i soldati quando hanno abbastanza XP!"). Dall'iterazione 114 l'avviso è un angolo dorato in alto a destra
+  dell'icona del soldato, ma il clic si cercava ancora sopra l'icona, dove stava la vecchia freccia: la maggior parte
+  dei clic sull'angolo andava a vuoto (in pausa tattica prendeva il soldato da trascinare). Ora la metà in alto a
+  destra dell'icona apre le scelte, in guida come in pausa; il resto dell'icona prende e trascina il soldato come
+  prima. Codice: `cardInput` in `js/systems/squads.js`.
 - Rocce naturali, fuoco contenuto, reticolo sulla superficie, squadre che entrano (iterazione 141; il direttore:
   "cosa sono queste formazioni squadrate di roccia? sono assurde, non hanno nulla di naturale", "rimodula la
   propagazione degli incendi e l'entità del fuoco generato dalle granate incendiarie", "il reticolo ... è sempre
