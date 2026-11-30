@@ -421,6 +421,23 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Esperienza oltre le uccisioni e la squadra iniziale dell'APC (iterazione 147; il direttore: "l'esperienza dei soldati
+  dovrebbe salire anche se sopravvivono alla fine di una mappa, e dovrebbe esserci altro modo di ottenerla; per esempio
+  i medici non ottengono esperienza mai, non uccidendo nessuno. Un soldato che arriva vivo alla fine delle otto fasi
+  dovrebbe essere elite; ma il giocatore già dal terzo/quarto settore dovrebbe avere un buon gruppo di specialisti" e
+  "giocando con l'apc, il giocatore dovrebbe iniziare con una squadra composta da un fuciliere, un mitragliere e un
+  esploratore"). **Esperienza:** chi lascia il settore con il carro prende `xp_sector` 15; il medico 0,1 per ogni
+  punto curato (la borsa da 100 a settore: 10) e 4 per chi salva dalla morte (`xp_heal`, `xp_save`); il geniere 0,05
+  per punto riparato su un mezzo e 2 per i sacchi posati (`xp_repair`, `xp_build`); il primo dei nostri che avvista un
+  nemico 2, l'esploratore o il cecchino 4, e se lo vedono in più il merito va all'esploratore (`xp_spot`); l'XP oltre
+  la soglia che apre la scelta passa al nuovo incarico o alla specializzazione invece di sparire (`xp_keep`). Conti:
+  recluta → incarico a 15; incarico Veterano (40) → specializzazione; Élite della specializzazione a 80. Con 15 a
+  settore, 8-24 per i campi presi e i combattimenti, una recluta è specialista al terzo-quarto settore e un soldato
+  vivo alla fine degli otto è Élite. **Squadra iniziale:** l'APC parte con fuciliere, mitragliere ed esploratore
+  (`kit` dello scafo in `js/systems/vehicle.js`), solo all'inizio della campagna; carro leggero e MBT da decidere.
+  Provati in gioco: la squadra al primo settore, 15 XP a testa all'uscita, il medico che impara curando (21 punti: 2,1),
+  l'esploratore che avvista (4), la recluta con 40 XP che diventa fuciliere con 25. Prove:
+  `production/qa/evidence/i147-*.jpg`. Mappe e IA: bozza da approvare, nessun codice ancora.
 - Squadre da 6, tasti 1-4, il gioco che non crolla più e un'uscita da ogni incontro (iterazione 146; il direttore:
   "Sì, allinealo", "C'è un grosso calo del framerate che non riesco a capire; al secondo stage, assaltando il secondo
   campo dell'orda, il framerate si abbassa e rende il gioco ingiocabile; se passo alla modalità comando, il gioco torna

@@ -27,7 +27,10 @@ function setJob(m, k) {
   if (!jobOptions(m).includes(k)) return false;
   const why = jobBlock(m, k); if (why) { say('Radio', why, '#e0a070'); return false; }
   const f = m.hp / Math.max(1, m.maxhp), sq = m.squad;
+  // iteration 147: the XP past the threshold that opened the choice carries into the new Job (xp_keep), so nothing earned is lost
+  const gate = tune['rank_xp_' + (JOBS[m.kind].stage === 0 ? 1 : Math.round(tune.spec_level))], keep = tune.xp_keep ? Math.max(0, (m.xp || 0) - gate) : 0;
   m.kind = k; m.rank = 0; m.xp = 0; m.maxhp = unitHp(m); m.hp = Math.max(1, m.maxhp * f);
+  if (keep) giveXp(m, keep);
   if (m.model) { dropFigure(m.model); m.model = null; } // view.js makes the new figure
   if (sq) { const i = sq.members.indexOf(m); if (i >= 0) sq.slots[i] = k; if (!sq.named) sq.name = squadName(sq.slots); }
   floatText(m.x, m.y + 2.6, m.z, UT[k].name + '!', '#ffd36a');

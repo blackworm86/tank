@@ -507,6 +507,7 @@ function medicSkill(e, dt) {
   for (const o of state.ents) {
     if (!o.alive || o.team !== 0 || o.veh || o.inside || o.hp >= o.maxhp || dist2(o, e) > tune.medic_radius ** 2) continue;
     const h = Math.min(o.maxhp - o.hp, tune.medic_heal * dt, e.med); o.hp += h; e.med -= h; tended = true;
+    giveXp(e, h * tune.xp_heal); // iteration 147: a medic learns by healing
     if (e.med <= 0) { say(e.squad ? e.squad.name : 'Medico', 'Il medico ha finito le bende.', '#e0a070'); break; }
     o.healAcc = (o.healAcc || 0) + h;
     if (o.healAcc >= 5) { floatText(o.x, o.y + 2.2, o.z, '+' + Math.round(o.healAcc), '#7fe07a'); o.healAcc = 0; }
@@ -537,6 +538,7 @@ function medicSave(e, kind) {
   const m = state.ents.find(o => o.alive && o !== e && o.kind === 'medic' && o.team === 0 && !o.inside && medPower(o) >= tune.medic_save_cost && dist2(o, e) < tune.medic_save_radius ** 2);
   if (!m || rng() >= tune.medic_save) return false;
   e.saved = (e.saved || 0) + 1; e.hp = e.maxhp * 0.3; e.supT = state.t + 2; m.med -= tune.medic_save_cost;
+  giveXp(m, tune.xp_save); // iteration 147
   floatText(e.x, e.y + 2.4, e.z, 'salvato dal medico', '#7fe07a');
   if (e.squad) say(e.squad.name, 'Medico! ...È vivo, lo rimettiamo in piedi!', '#7fe07a');
   return true;
@@ -548,6 +550,7 @@ function engSkill(e, dt) {
     if (!v.alive || v.team !== 0 || !v.veh || v.hp >= v.maxhp || dist2(v, e) > (tune.eng_radius + v.rad) ** 2) continue;
     const h = Math.min(v.maxhp - v.hp, tune.eng_repair * dt, state.scrap / Math.max(0.01, tune.eng_scrap_hp));
     v.hp += h; v.fixAcc = (v.fixAcc || 0) + h; e.scrapAcc = (e.scrapAcc || 0) + h * tune.eng_scrap_hp;
+    giveXp(e, h * tune.xp_repair); // iteration 147: an engineer learns by repairing
     if (e.scrapAcc >= 1) { const n = Math.floor(e.scrapAcc); state.scrap = Math.max(0, state.scrap - n); e.scrapAcc -= n; }
     if (v.fixAcc >= 8) { floatText(v.x, v.y + 3, v.z, '+' + Math.round(v.fixAcc) + ' riparato', '#9fd8ff'); v.fixAcc = 0; }
     break;
@@ -558,7 +561,7 @@ function engSkill(e, dt) {
   const sq = e.squad, holding = sq && sq.order && (sq.order.t === 'hold' || (sq.order.t === 'move' && sq.order.done));
   if (!th || !holding) return; // iteration 116: both, never a wall toward wherever he happened to look
   e.buildT = state.t;
-  if (placeBags(e, angTo(e, th))) { floatText(e.x, e.y + 2.2, e.z, 'sacchi di sabbia', '#e0c890'); sfx('crunch', e.x, e.z); }
+  if (placeBags(e, angTo(e, th))) { floatText(e.x, e.y + 2.2, e.z, 'sacchi di sabbia', '#e0c890'); sfx('crunch', e.x, e.z); giveXp(e, tune.xp_build); }
 }
 /**
  * Sandbags in front of soldier e toward bearing a. A row of three (an engineer's), or with crescent a machine gun's

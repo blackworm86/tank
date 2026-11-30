@@ -18,6 +18,13 @@ function updateFog() {
       if (dist2(f, e) <= r * r && canSee(f, e)) s = true;
     }
     e.seen = s || state.t < (e.pingT || 0); // a radar pulse shows them for a while
+    // iteration 147: the first of our soldiers to sight an enemy learns from it (a scout or a sniper twice); the tank's eyes earn nothing
+    if (s && !e.spotXp) {
+      e.spotXp = true;
+      const sees = o => o !== tk && !o.veh && dist2(o, e) <= sightOf(o) ** 2 && canSee(o, e), eye = o => o.kind === 'scout' || o.kind === 'sniper';
+      const f = eyes.find(o => eye(o) && sees(o)) || eyes.find(o => !eye(o) && sees(o)); // the scout first, when he sees it too
+      if (f) giveXp(f, tune.xp_spot * (f.kind === 'scout' || f.kind === 'sniper' ? 2 : 1));
+    }
   }
 }
 /**
