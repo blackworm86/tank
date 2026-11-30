@@ -277,7 +277,7 @@ function renderModels(page) {
   vehWeatherSync();
   const r = R3.renderer, k = (parseInt(R3.gl.style.width) || W) / W;
   if (!R3.modS || R3.modGen !== ASSETS.gen) { R3.modS = {}; R3.modGen = ASSETS.gen; } // a model read since: build the views again
-  if (!R3.modS[page]) R3.modS[page] = page === 'game' ? modelsGameScene() : modelsSheetScene();
+  if (!R3.modS[page]) R3.modS[page] = page === 'game' ? modelsGameScene() : page === 'units' ? modelsUnitsScene() : modelsSheetScene();
   const M = R3.modS[page];
   r.setScissorTest(true);
   for (const v of M.views) {
@@ -301,6 +301,8 @@ function modelsMan(h, kind = 'rifle') {
 /** The gallery's hull (?hull=apc|light, the APC by default): from its Blender model when read (js/assets.js, the concept's gun), else the code-built stand-in (gun L long); ?asset=0 forces the stand-in. */
 function modelsHullId() { return params.get('hull') || 'apc'; }
 function modelsAPC(L, seed) {
+  const uid = params.get('unit'); // ?unit=unit_td|raider_tank|...: an allied or raider vehicle on the sheet (iteration 140)
+  if (uid && assetReady(uid)) { const m = makeAssetVehicle(uid); m.userData.src = 'dal .glb (Blender)'; return m; }
   const id = assetFor('hull:' + modelsHullId());
   if (assetReady(id) && params.get('asset') !== '0') { const m = makeAssetVehicle(id, null, { gunK: 1 }); m.userData.src = 'dal .glb (Blender)'; return m; }
   if (modelsHullId() === 'light') { const m = makeLightTankModel(L); m.userData.src = 'abbozzo in codice'; return m; }
@@ -341,10 +343,31 @@ function modelsGameScene() {
   c.position.set(0, Math.sin(pitch) * dist, Math.cos(pitch) * dist); c.lookAt(0, 1, 0);
   return { scene: s, views: [{ rect: [0, 60, W, H - 60], cam: c, name: '' }], tris: modelTris(row[0]), title: 'In gioco: mezzi in scala ' + tune.model_veh_scale + ', soldati 1,45; nudo, moduli liv. 1, moduli liv. 3; ' + row[0].userData.src };
 }
+/** Page 'units' (?page=units, key 3): the allied and raider vehicles from their concepts at the game's scale, each with its name, by two soldiers. */
+const MODEL_UNITS = ['unit_td', 'unit_ltank', 'unit_htrack', 'unit_jeep', 'raider_tank', 'raider_spg', 'raider_truck', 'raider_technical', 'raider_buggy', 'raider_bike'];
+function modelsUnitsScene() {
+  const s = new THREE.Scene(); modelsLights(s, 0xb9a27c);
+  const gnd = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), new THREE.MeshLambertMaterial({ color: 0x9a8a62 })); gnd.rotation.x = -Math.PI / 2; s.add(gnd);
+  const labels = [], ids = MODEL_UNITS.filter(assetReady);
+  ids.forEach((id, i) => {
+    const m = makeAssetVehicle(id), col = i % 5, row = Math.floor(i / 5);
+    if (m.userData.ring) m.userData.ring.visible = false;
+    m.position.set((col - 2) * 7.2, 0, (row - 0.5) * 8.5); m.rotation.y = 0.75; s.add(m);
+    labels.push({ name: ASSETS.cat[id].name, at: new THREE.Vector3((col - 2) * 7.2, 0, (row - 0.5) * 8.5 + 3.2) });
+  });
+  for (const [x, z] of [[-21, -3], [-20.2, -2.2]]) { const m = makeSoldier('rifle'); m.position.set(x, 0, z); m.rotation.y = 0.75; s.add(m); }
+  const c = new THREE.PerspectiveCamera(tune.cam_fov, W / (H - 60), 1, 500), pitch = tune.cam_pitch * Math.PI / 180, dist = 38;
+  c.position.set(0, Math.sin(pitch) * dist, Math.cos(pitch) * dist + 1); c.lookAt(0, 0, 0.5);
+  return { scene: s, views: [{ rect: [0, 60, W, H - 60], cam: c, name: '' }], labels, cam: c, tris: ids.reduce((a, id) => a + assetParts(id).tris, 0), title: 'Alleati e predoni dai concept, in scala ' + tune.model_veh_scale };
+}
 /** The sheet's labels (drawn on the 2D canvas over the views). */
 function drawModelsLabels(M) {
   if (!M) return;
   rrect(W / 2 - 340, 10, 680, 38, 6, 'rgba(28,24,20,0.85)', null);
   text(M.title + '  ·  ' + M.tris + ' triangoli  ·  tasti 1 / 2', W / 2, 29, 16, '#efe6d2');
+  if (M.labels) for (const l of M.labels) { // the units' names under each vehicle (page 'units')
+    const v = l.at.clone().project(M.cam), x = (v.x + 1) / 2 * W, y = 60 + (1 - v.y) / 2 * (H - 60);
+    ctx.font = `14px ${FONT}`; const w = ctx.measureText(l.name).width + 14; rrect(x - w / 2, y - 11, w, 22, 4, 'rgba(28,24,20,0.8)', null); text(l.name, x, y, 14, '#efe6d2');
+  }
   for (const v of M.views) if (v.name) { ctx.font = `14px ${FONT}`; const w = ctx.measureText(v.name).width + 14; rrect(v.rect[0] + 6, v.rect[1] + 6, w, 22, 4, 'rgba(28,24,20,0.75)', null); text(v.name, v.rect[0] + 13, v.rect[1] + 17, 14, '#efe6d2', 'left'); }
 }

@@ -12,7 +12,7 @@ import os, sys, json, glob, struct, re, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 GAME = os.path.abspath(os.path.join(HERE, '..', '..', 'prototypes', 'rustline-commander'))
 SOCKET_TYPES = {'glacis', 'side.L', 'side.R', 'rear', 'roof', 'turret.roof', 'mantlet', 'muzzle', 'cupola', 'antenna', 'tracks.L', 'tracks.R'}
-CONTRACT = re.compile(r'^(HULL|TURRET|GUN|WHEEL\.[LR]\.\d\d|SPROCKET\.[LR]|IDLER\.[LR]|TRACK\.SHOE|KIT\.\w+|UPG\.\w+\.\d|ANT\.\d+|SOCK\..+\.\d+|FX\.[\w.]+|DEBRIS\.\w+|MODULE)$')
+CONTRACT = re.compile(r'^(HULL|TURRET|GUN|WHEEL\.[LR]\.\d\d|TYRE\.[LRC]\.\d\d|SPROCKET\.[LR]|IDLER\.[LR]|TRACK\.SHOE|KIT\.\w+|UPG\.\w+\.\d|ANT\.\d+|SOCK\..+\.\d+|FX\.[\w.]+|DEBRIS\.\w+|MODULE)$')
 
 
 def read_glb(path):
@@ -102,6 +102,20 @@ def main():
             if hp['Width'] / 2 > r: fails.append(f'{sid}: {hp["Width"]} m wide, wider than its collision circle ({r} m radius)')
             if hp['Length'] / 2 > r * 1.4: fails.append(f'{sid}: {hp["Length"]} m long, too long for its collision circle ({r} m radius)')
             hulls[sid] = socks
+        elif s['family'].startswith('unit.'):  # an allied or raider vehicle drawn whole (build.py build_unit)
+            R = s['running']
+            need = ['HULL', 'TURRET', 'GUN'] + (['SPROCKET.L', 'SPROCKET.R', 'IDLER.L', 'IDLER.R', 'TRACK.SHOE'] if R.get('wheels') else [])
+            for k in need:
+                if k not in byname: fails.append(f'{sid}: no node {k}')
+            if 'TURRET' in byname and parent.get(byname['TURRET']) != byname.get('HULL'): fails.append(f'{sid}: TURRET is not a child of HULL')
+            if 'GUN' in byname and parent.get(byname['GUN']) != byname.get('TURRET'): fails.append(f'{sid}: GUN is not a child of TURRET')
+            want = sum(2 if t['x'] > 0 else 1 for t in R.get('tyres', []))
+            got = len([n for n in names if n.startswith('TYRE.')])
+            if got != want: fails.append(f'{sid}: {got} tyres, the spec says {want}')
+            if R.get('wheels'):
+                for side in 'LR':
+                    w = [n for n in names if n.startswith(f'WHEEL.{side}.')]
+                    if len(w) != R['wheels']: fails.append(f'{sid}: {len(w)} wheels on side {side}, the spec says {R["wheels"]}')
         else:
             modules[sid] = s
         notes.append(f'{sid}: {total} triangles (budget {s.get("budget", "-")}), {len(nodes)} nodes, sockets: {", ".join(sorted(socks)) or "none"}')

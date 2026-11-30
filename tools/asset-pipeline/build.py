@@ -97,6 +97,11 @@ def lay_parts(parts, parent, names):
             if p.get('debris'): nm = f"DEBRIS.{p['debris']}" + ('' if s > 0 else 'R')
             if nm in names: nm += f'.{i}'
             names.add(nm)
+            if p['kit'] == 'Loft':
+                at = list(p.get('at', (0, 0, 0)))
+                if s < 0: at[0] = -at[0]
+                loft(nm, p['pts'], p.get('mat', 'paint'), at, parent, p.get('rot', (0, 0, 0)))
+                continue
             if p['kit'] == 'Beam':
                 a = Vector(p['a']); b = Vector(p['b'])
                 if s < 0: a.x, b.x = -a.x, -b.x
@@ -109,6 +114,29 @@ def lay_parts(parts, parent, names):
             at = list(p.get('at', (0, 0, 0))); rot = list(p.get('rot', (0, 0, 0)))
             if s < 0: at[0] = -at[0]; rot[1] = -rot[1]; rot[2] = -rot[2]
             part(nm, 'RL.' + p['kit'], p.get('p'), p.get('mat'), game_matrix(at, rot, AX_PRE.get(p.get('ax', 'y'))), parent)
+
+
+def loft(name, pts, mat, at, parent, rot=(0, 0, 0)):
+    """A solid from a side profile with its own width at each point: pts [[z, y, half width], ...] going round the
+    profile (game frame, front +z), each point a pair of corners at +x and -x. Casemates leaning in at the top, bonnets,
+    cabs, gun shields, fuel tanks: what an extruded profile (the same width everywhere) cannot do. A plain mesh with
+    one palette material; its normals are set to look outward."""
+    import bmesh
+    me = bpy.data.meshes.new(name); ob = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(ob)
+    bm = bmesh.new(); L, R = [], []
+    for z, y, hw in pts:
+        L.append(bm.verts.new(C.to_3x3() @ Vector((hw, y, z)))); R.append(bm.verts.new(C.to_3x3() @ Vector((-hw, y, z))))
+    n = len(pts)
+    bm.faces.new(L); bm.faces.new(list(reversed(R)))
+    for i in range(n):
+        j = (i + 1) % n
+        bm.faces.new([L[i], R[i], R[j], L[j]])
+    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me); bm.free()
+    me.materials.append(bpy.data.materials['VC.' + mat])
+    ob.parent = parent; ob.matrix_basis = game_matrix(at, rot)
+    return ob
 
 
 def inside_out(ob, dg):
@@ -1211,7 +1239,9 @@ def build_one(spec, spec_path):
     palette(pal['colours'])
     kit.build_kit()
     names = set()
-    if spec['family'].startswith('hull.'):
+    if spec['family'].startswith('unit.'):
+        build_unit(spec, names)
+    elif spec['family'].startswith('hull.'):
         hp = spec['hull']
         hull = part('HULL', 'RL.' + hp['kit'], hp['p'], hp.get('mat'), game_matrix(), None)
         # the running gear (V2): road wheels, the drive sprocket, the idler; the game lays the track
@@ -1247,6 +1277,7 @@ def build_one(spec, spec_path):
             for a in tp.get('antennas', []):  # an aerial on the turret turns with it: the gun never meets it
                 part(a['name'], 'RL.Cylinder', {'Radius': a.get('r', 0.02), 'Length': a['len'], 'Sides': 5, 'Base': 1.0}, a.get('mat', 'dark'), game_matrix(a['at']), tur)
         engine_upgrades(spec, hull, names)
+        part_levels(spec, hull, bpy.data.objects.get('TURRET'), names)
         for a in spec.get('antennas', []):
             part(a['name'], 'RL.Cylinder', {'Radius': a.get('r', 0.02), 'Length': a['len'], 'Sides': 5, 'Base': 1.0}, a.get('mat', 'dark'), game_matrix(a['at']), hull)
         for k in spec.get('sockets', []): empty(k['name'], game_matrix(k['at'], k.get('rot', (0, 0, 0))), hull, {'size': k['size']})
@@ -1258,7 +1289,7 @@ def build_one(spec, spec_path):
     # checks the build itself can make: solids looking outward, the triangle count (the track shoe counts once)
     dg = bpy.context.evaluated_depsgraph_get(); warn = []; tris = 0; per = {}
     clear, zone = ([], None)
-    if 'turret' in spec:
+    if 'turret' in spec and spec['family'].startswith('hull.'):
         clear, zone = clearance(spec, dg)
         bpy.data.objects['HULL']['clearance'] = json.dumps(clear); bpy.data.objects['HULL']['zone'] = json.dumps(zone)
     if spec['family'].startswith('hull.'):
@@ -1279,6 +1310,72 @@ def build_one(spec, spec_path):
     print('BUILD', json.dumps(rep))
 
 
+def part_levels(spec, hull, tur, names):
+    """A standard system's levels written out in the hull spec (spec 'levels', iteration 140): {SYS: [[parts of level
+    1], [level 2], [level 3]]}, each level adding to the one before, as the game shows them (js/modules.js). A part with
+    'on': 'turret' goes in UPG.<SYS>T.n on the turret (it turns with it), the rest in UPG.<SYS>.n on the hull. A part
+    with 'pivot' goes in its own group UPG.<pivot>.n, placed at pivot_at: the game moves that group (the troop bay's
+    rear ramp lowers when the vehicle stands). The concepts: references/concepts/maniglie, references/concepts/vano-truppe."""
+    for sys, lvs in (spec.get('levels') or {}).items():
+        for k, parts in enumerate(lvs):
+            groups = {}
+            for p in parts:
+                if p.get('pivot'): key = (p['pivot'], hull, tuple(p.get('pivot_at', (0, 0, 0))))
+                elif p.get('on') == 'turret': key = (sys + 'T', tur, None)
+                else: key = (sys, hull, None)
+                groups.setdefault(key, []).append(p)
+            for (nm, par, at), ps in groups.items():
+                g = empty(f'UPG.{nm}.{k + 1}', game_matrix(at or (0, 0, 0)), par)
+                lay_parts([{kk: vv for kk, vv in p.items() if kk not in ('on', 'pivot', 'pivot_at')} for p in ps], g, names)
+
+
+def build_unit(spec, names):
+    """A unit (design/asset-pipeline.md, Contratti): an allied or raider vehicle drawn whole, without the command
+    vehicle's upgrade levels. family: unit.tracked (road wheels, sprocket, idler, the track the game lays),
+    unit.wheeled (tyres), unit.halftrack (tyres in front, a track behind), unit.bike (two tyres on the centre line).
+    The hull is a kit hull (hull.kit) or, without one, an empty HULL holding the parts. Tyres: running.tyres, each
+    {x, y, z, r, w, steer}; x > 0 makes a pair (TYRE.L.nn and TYRE.R.nn), x 0 one tyre (TYRE.C.nn); steer turns it
+    with the turning rate in the game. The turret and gun are named as on a hull, so the game aims them the same way."""
+    hp = spec.get('hull') or {}
+    if hp.get('kit'): hull = part('HULL', 'RL.' + hp['kit'], hp['p'], hp.get('mat'), game_matrix(), None)
+    else: hull = empty('HULL', game_matrix(), None)
+    R = spec['running']
+    hull['budget'] = spec['budget']; hull['collision'] = spec['collision']
+    if R.get('wheels'):  # the track's running gear, centred on running.wz along the hull (a half-track's is at the back)
+        n = R['wheels']; wz = R.get('wz', 0.0)
+        for side, s in (('L', 1), ('R', -1)):
+            x = s * R['trackX']
+            for i in range(n):
+                z = wz + (i - (n - 1) / 2) * R['gap']
+                part(f'WHEEL.{side}.{i + 1:02d}', 'RL.RoadWheel', {'Radius': R['wheelR'], 'Width': R['trackW'] - 0.06, 'Sides': R.get('sides', 9)}, R.get('wheelMat'), game_matrix((x, R['wheelY'], z)), hull)
+            sz, sy, sr = R['sprocket']; iz, iy, ir = R['idler']
+            part(f'SPROCKET.{side}', 'RL.RoadWheel', {'Radius': sr, 'Width': R['trackW'] + 0.02, 'Sides': 8}, {'Rubber': 'wheel', 'Disc': R.get('sprMat', 'paint2')}, game_matrix((x, sy, sz)), hull)
+            part(f'IDLER.{side}', 'RL.RoadWheel', {'Radius': ir, 'Width': R['trackW'], 'Sides': 8}, {'Rubber': 'wheel', 'Disc': R.get('sprMat', 'paint2')}, game_matrix((x, iy, iz)), hull)
+        part('TRACK.SHOE', 'RL.TrackShoe', {'Width': R['trackW'], 'Length': R['shoe'], 'Thick': R['thick']}, None, game_matrix(), None)
+    for i, t in enumerate(R.get('tyres', [])):
+        sides = (('L', 1), ('R', -1)) if t['x'] > 0 else (('C', 1),)
+        for side, s in sides:
+            o = part(f'TYRE.{side}.{i + 1:02d}', 'RL.RoadWheel', {'Radius': t['r'], 'Width': t['w'], 'Sides': t.get('sides', 12)},
+                     {'Rubber': 'rubber', 'Disc': t.get('disc', 'wheel'), 'Hub': 'steel'}, game_matrix((s * t['x'], t['y'], t['z'])), hull)
+            o['steer'] = 1 if t.get('steer') else 0; o['r'] = t['r']
+    hull['running'] = json.dumps(R)
+    lay_parts(spec.get('parts', []), hull, names)
+    tp = spec['turret']
+    if tp.get('kit'): tur = part('TURRET', 'RL.' + tp['kit'], tp['p'], tp.get('mat'), game_matrix(tp['at']), hull)
+    else: tur = empty('TURRET', game_matrix(tp['at']), hull)
+    lay_parts(tp.get('parts', []), tur, names)
+    gp = tp['gun']
+    if gp.get('kit'): gun = part('GUN', 'RL.' + gp['kit'], gp['p'], gp.get('mat'), game_matrix(gp['at']), tur)
+    else: gun = empty('GUN', game_matrix(gp['at']), tur)
+    lay_parts(gp.get('parts', []), gun, names)
+    for f in gp.get('fx', []): empty(f['name'], game_matrix(f['at'], f.get('rot', (0, 0, 0))), gun)
+    for a in tp.get('antennas', []):
+        part(a['name'], 'RL.Cylinder', {'Radius': a.get('r', 0.02), 'Length': a['len'], 'Sides': 5, 'Base': 1.0}, a.get('mat', 'dark'), game_matrix(a['at']), tur)
+    for a in spec.get('antennas', []):
+        part(a['name'], 'RL.Cylinder', {'Radius': a.get('r', 0.02), 'Length': a['len'], 'Sides': 5, 'Base': 1.0}, a.get('mat', 'dark'), game_matrix(a['at']), hull)
+    for f in spec.get('fx', []): empty(f['name'], game_matrix(f['at'], f.get('rot', (0, 0, 0))), hull)
+
+
 def preview(sid, spec):
     """A three-quarter view from the front left, in Blender's workbench, to look at without the game."""
     sc = bpy.context.scene; sc.render.engine = 'BLENDER_WORKBENCH'
@@ -1290,7 +1387,7 @@ def preview(sid, spec):
         a = ob
         while a and not a.name.startswith(('KIT.', 'UPG.')): a = a.parent
         if a: ob.hide_render = True
-    hull = spec['family'].startswith('hull.'); d = 13 if hull else 4
+    hull = spec['family'].startswith(('hull.', 'unit.')); d = spec.get('view', 13) if hull else 4
     cam.location = C.to_3x3() @ Vector((d * 0.72, d * 0.52, d * 0.62))
     look = C.to_3x3() @ Vector((0, 1.0 if hull else 0.2, 0)); cam.rotation_euler = (look - cam.location).to_track_quat('-Z', 'Y').to_euler()
     sc.render.filepath = os.path.join(OUT, sid + '.png')

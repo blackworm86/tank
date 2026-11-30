@@ -126,6 +126,11 @@ function dressTank(g, hull, all) { // all: every look, as in the workshop's show
     }
     if (S.id === 'gun' && g.userData.wtag && assetLevels(g, g.userData.wtag, lvl('gun'))) { g.userData.rig.upg['UPG.' + g.userData.wtag + '.0'].visible = true; continue; } // the weapon drawn in Blender and its levels on it
     if (S.id === 'turret' && assetLevels(g, 'TURRET', lvl('turret'))) continue; // ring collar, traverse motor, hydraulic unit
+    if (S.id === 'bay') { // the Vano truppe: on the APC firing ports, roof hatches, the rear ramp (it opens when the APC stops, js/assets.js rigUpdate); on a tank the Maniglie: rails, pads, riders (iteration 140)
+      const lb = Math.min(3, lvl('bay'));
+      if (assetLevels(g, 'BAY', lb)) { assetLevels(g, 'RAMP', lb); continue; }
+      if (assetLevels(g, 'HANDLES', lb)) { assetLevels(g, 'HANDLEST', lb); continue; }
+    }
     if (!(S.weapon || all || SHOW_UPGRADE_LOOKS)) continue;
     ids.push(...S.look[Math.min(lvl(S.id), S.look.length - 1)]);
   }
