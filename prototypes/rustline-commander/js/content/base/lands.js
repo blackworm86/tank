@@ -6,19 +6,19 @@
 'use strict';
 
 // ---- Biomes ------------------------------------------------------------------------------------------------
-registerBiome('desert', { name: 'Deserto', hut: adobeHut, sky: 0xdcc6a0, hemi: [0xffeedd, 0x5e5238, 1.35], sun: [0xfff0d8, 2.5], water: [0x4a6a5a, 0.84],
+registerBiome('desert', { name: 'Deserto', fuel: 0.7, hut: adobeHut, sky: 0xdcc6a0, hemi: [0xffeedd, 0x5e5238, 1.35], sun: [0xfff0d8, 2.5], water: [0x4a6a5a, 0.84],
     tint: { g: [0xd8b47a, 0.78], m: [0x8a6a4a, 0.45], r: [0xb27a58, 0.3], a: [0xb8a080, 0.12], d: [0xcfa26a, 0.55] },
     trees: [0.04, 0.42], conifer: [0x4a5232, 0x55593a], leaf: [0x7d7440, 0x8a7a44, 0x6c7140], dead: [0x7a6a58, 0x8a7864, 0x6a5a4a],
     tuft: [0xc8b070, 0xb7a467, 0xd4bc80, 0xa89458], tufts: 0.45, mud: 0.3, map: { mesa: true, lakes: false, forest: 0.12, mountains: 1 } });
-registerBiome('forest', { name: 'Foresta', sky: 0xb4c0a6, hemi: [0xeef6e0, 0x3a4630, 1.3], sun: [0xfff2dc, 2.3], water: [0x2e4c42, 0.86],
+registerBiome('forest', { name: 'Foresta', fuel: 1, sky: 0xb4c0a6, hemi: [0xeef6e0, 0x3a4630, 1.3], sun: [0xfff2dc, 2.3], water: [0x2e4c42, 0.86],
     tint: { g: [0x5a7e36, 0.62], m: [0x4a3a28, 0.3], r: [0x7a806a, 0.25], a: [0x5a5a56, 0.05], d: [0x6e5a3e, 0.35] },
     trees: [0.5, 0.95], conifer: [0x2c4628, 0x34502c, 0x3c5a30, 0x284024], leaf: [0x4c7630, 0x5a8434, 0x66883a, 0x46682c], dead: [0x5d5148, 0x6a5a4a],
     tuft: [0x6f8a3c, 0x7e9446, 0x5f7a34, 0x8c9a50], tufts: 1.3, mud: 1, map: { mesa: false, lakes: true, forest: 1, mountains: 0.8 } });
-registerBiome('ice', { name: 'Ghiaccio', sky: 0xd2dbe4, hemi: [0xeaf2ff, 0x6a7482, 1.4], sun: [0xf2f6ff, 2.2], water: [0x9cb8c8, 0.95],
+registerBiome('ice', { name: 'Ghiaccio', fuel: 0.15, sky: 0xd2dbe4, hemi: [0xeaf2ff, 0x6a7482, 1.4], sun: [0xf2f6ff, 2.2], water: [0x9cb8c8, 0.95],
     tint: { g: [0xf0f4f8, 0.9], m: [0x8a96a2, 0.85], r: [0x8a929c, 0.45], a: [0xc8ccd2, 0.3], d: [0xdfe5ec, 0.8] },
     trees: [0.78, 0.84], conifer: [0x5e746a, 0x6c8278, 0x536860, 0x7a8e86], leaf: [0x7a8274, 0x6c7466], dead: [0x5a5450, 0x6a625c],
     tuft: [0xc8ccc4, 0xb4b8ae, 0xd8dcd4], tufts: 0.25, mud: 0.25, snow: true, map: { mesa: false, lakes: true, forest: 0.45, mountains: 1.3 } });
-registerBiome('ash', { name: 'Terre bruciate', sky: 0x9e968e, hemi: [0xdcd2c8, 0x3e3834, 1.25], sun: [0xffd6ae, 1.9], water: [0x3a3a32, 0.88],
+registerBiome('ash', { name: 'Terre bruciate', fuel: 0.45, sky: 0x9e968e, hemi: [0xdcd2c8, 0x3e3834, 1.25], sun: [0xffd6ae, 1.9], water: [0x3a3a32, 0.88],
     tint: { g: [0x6a625a, 0.76], m: [0x2a2826, 0.5], r: [0x5a5450, 0.4], a: [0x4a4846, 0.1], d: [0x5c544c, 0.62] },
     trees: [0.08, 0.2], conifer: [0x2e3028, 0x3a3a30], leaf: [0x4e4a38, 0x5a5440], dead: [0x3a3430, 0x2e2a28, 0x4a423c],
     tuft: [0x6a645a, 0x5a564e, 0x7a7266], tufts: 0.55, mud: 0.7, map: { mesa: true, lakes: false, forest: 0.35, mountains: 1 } });

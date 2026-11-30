@@ -34,15 +34,21 @@ function igniteArea(x, y, z, r, src) {
  * sand some, rock, roads, concrete and water never.
  */
 function groundFuel(x, z) {
+  // iteration 141 (the director: two molotovs had lit "un incendio ingestibile su terra, assolutamente non coerente"):
+  // bare dirt and sand carry little (a few dry tufts), grass and scrub more, a wood most; and the land's own dryness
+  // (the biome's fuel: the snow of the ice lands hardly burns, the burnt lands have little left to burn)
   const h = hAt(x, z), ix = Math.floor(x), iz = Math.floor(z);
   let t = getV(ix, Math.floor(h) - 1, iz); if (!t) t = getV(ix, Math.floor(h) - 2, iz);
-  return t === V.TREE ? 1.6 : t === V.GREEN ? 1.2 : t === V.WOOD || t === V.JUNK || t === V.BAG ? 1 : t === V.DIRT ? 0.7 : t === V.SAND ? 0.45 : 0;
+  const f = t === V.TREE ? 1.6 : t === V.GREEN ? 1.2 : t === V.WOOD || t === V.JUNK || t === V.BAG ? 1 : t === V.DIRT ? tune.fuel_dirt : t === V.SAND ? tune.fuel_sand : 0;
+  const B = typeof BIOME === 'function' ? BIOME() : null;
+  return f * (B && B.fuel != null ? B.fuel : 1);
 }
 /** A burning patch on the ground at (x,z), once a patch of ground (1.25 m); gen: how many spreads from where it was lit. */
 function groundFire(x, z, src, gen) {
   if (!state.fires) { state.fires = []; state.fireKeys = new Set(); }
   const key = 'g' + Math.round(x / 1.25) + ',' + Math.round(z / 1.25);
   if (state.fireKeys.has(key) || state.fires.length >= tune.fire_max) return false;
+  if (gen && state.fires.reduce((n, f) => n + (f.ground && f.tree == null ? 1 : 0), 0) >= tune.fire_ground_max) return false; // a creeping fire never outgrows this many burning patches
   state.fireKeys.add(key);
   state.fires.push({ ground: true, x, y: hAt(x, z), z, until: state.t + tune.fire_ground_s * (gen ? 0.7 + rng() * 0.6 : 1), src, tick: rng() * 0.3, gen, t0: state.t });
   return true;
@@ -72,7 +78,7 @@ function updateFires(dt) {
     if (f.ground) { if (state.t > f.until) { if (f.tree != null) treeBurntOut(f); L.splice(i, 1); continue; } }
     else { const S = world.structs[f.S]; if (!S || !S.cells[f.l]) { state.fireKeys.delete(f.S * 16777216 + f.l); L.splice(i, 1); continue; } }
     if (f.ground && f.tick - dt <= 0 && (f.gen || 0) < tune.fire_ground_gens && state.t - (f.t0 || 0) > 0.8) { // it creeps to the ground next to it
-      for (let j = 0; j < 2; j++) {
+      for (let j = 0; j < tune.fire_ground_tries; j++) {
         const a = rng() * 6.28, nx = f.x + Math.cos(a) * 1.3, nz = f.z + Math.sin(a) * 1.3;
         if (rng() < tune.fire_ground_spread * groundFuel(nx, nz)) groundFire(nx, nz, f.src, (f.gen || 0) + 1);
       }

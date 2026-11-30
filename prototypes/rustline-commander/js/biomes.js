@@ -17,7 +17,8 @@ for (const k of [V.CLOTH, V.HAY, V.PLANK]) SOFTV.add(k);
 /**
  * Each biome tints the five ground textures (rgb, how much), and sets the sky, the light, the water, the
  * trees (share of conifers, broadleaves, dead ones and their colours), the grass tufts and the map's
- * relief (mesa, lakes, forest share).
+ * relief (mesa, lakes, forest share). fuel: how readily its bare ground carries a fire (js/fire.js groundFuel; 1 when
+ * unset, the ice lands' snow 0.15).
  */
 const BIOMES = adopt('biome', {});
 /** Adds a biome (the fields above; hut is the lone hut of open lands, a shack when it says none). */

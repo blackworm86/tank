@@ -97,7 +97,7 @@
 
 // ---- Built to be checked ----------------------------------------------------------------
 const params = new URLSearchParams(location.search);
-const tune = new Proxy({}, { get: (_, k) => CONFIG[k].value }); // live: tune.speed is CONFIG.speed.value
+const tune = new Proxy({}, { get: (_, k) => CONFIG[k] ? CONFIG[k].value : undefined }); // live: tune.speed is CONFIG.speed.value; a key the config lacks reads undefined (iteration 141: tune['hpref_' + kind] ?? ... threw for a recruit, and a squad ordered into a building stopped at its door)
 const STEP = 1 / 60;            // simulation step in seconds; motion is per second, never per frame
 const W = 1280, H = 720;        // logical size
 const PIXEL = false;

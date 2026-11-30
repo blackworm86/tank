@@ -117,6 +117,7 @@ function initView() {
   // in a colour that reads on sand, grass, rock and roofs: orange for the main weapon, yellow for the coax
   const disc = (col, op) => { const m = new THREE.Mesh(new THREE.CircleGeometry(1, 48), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, depthTest: false, depthWrite: false, fog: false, side: THREE.DoubleSide })); m.renderOrder = 3; m.visible = false; R3.scene.add(m); return m; };
   R3.aimFill = disc(0xff7a10, tune.aim_fill); R3.aimSFill = disc(0xffd040, tune.aim_fill * 0.7);
+  R3.aimDot = disc(0xffffff, 0.95); R3.aimSDot = disc(0xfff0c0, 0.9); // iteration 141: where the round goes, a solid dot at the ring's centre
   // an armed aimed system (iteration 108): where its round lands, painted, and the dashed edge of what it spreads (the smoke)
   R3.sysFill = disc(0xff7a10, 0.45); R3.sysCloud = disc(0xcfc8bd, 0.18);
   R3.sysRing = makeLoop(64, new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 0.8, gapSize: 0.5, transparent: true, opacity: 0.95, fog: false, depthTest: false })); R3.sysRing.renderOrder = 4;
@@ -176,6 +177,53 @@ function drawRound(p) {
   }
 }
 /** Lays a painted disc flat at height y: radius ra along the bearing ang, rb across (iteration 108). */
+/**
+ * Iteration 139 (the director: "il reticolo ... è sempre orientato in orizzontale, non si adegua alla superficie contro
+ * cui si sta prendendo la mira; ... non si capisce effettivamente dove cadranno i colpi"): where a round meets what it
+ * hits and which way that surface faces. From p (in the open) toward q (in or past the obstacle): the first solid
+ * point (rayVoxel, the fine cells of a structure too) and its normal, the side the round comes from, read off which
+ * of the six neighbours round the contact are solid (a wall faces sideways, a roof or the ground up, a slope between).
+ */
+function surfaceHit(p, q) {
+  const dx = q.x - p.x, dy = q.y - p.y, dz = q.z - p.z, L = Math.hypot(dx, dy, dz) || 1, ux = dx / L, uy = dy / L, uz = dz / L;
+  const h = rayVoxel(p.x, p.y, p.z, ux, uy, uz, L + 1.5);
+  const c = h ? { x: p.x + ux * h.t, y: p.y + uy * h.t, z: p.z + uz * h.t } : { x: q.x, y: q.y, z: q.z };
+  const e = 0.3, b = { x: c.x - ux * 0.05, y: c.y - uy * 0.05, z: c.z - uz * 0.05 };
+  let nx = 0, ny = 0, nz = 0;
+  for (const [a, bb, cc] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) if (solidF(b.x + a * e, b.y + bb * e, b.z + cc * e)) { nx -= a; ny -= bb; nz -= cc; }
+  let n = Math.hypot(nx, ny, nz);
+  if (n < 0.5) { nx = -ux; ny = -uy; nz = -uz; n = 1; } // a lone cell or the open ground: face the round
+  nx /= n; ny /= n; nz /= n;
+  if (nx * ux + ny * uy + nz * uz > 0) { nx = -nx; ny = -ny; nz = -nz; } // always the side the round comes from
+  if (ny > 0.8) { nx = 0; ny = 1; nz = 0; } // the ground and roofs: level, as before
+  return { c, n: { x: nx, y: ny, z: nz }, u: { x: ux, y: uy, z: uz } };
+}
+const _ax = new THREE.Vector3(), _ay = new THREE.Vector3(), _an = new THREE.Vector3(), _aM = new THREE.Matrix4();
+/** The two axes of an ellipse lying on the surface S (surfaceHit): the first along the shot as it meets it, the second across. */
+function surfAxes(S) {
+  _an.set(S.n.x, S.n.y, S.n.z);
+  _ax.set(S.u.x, S.u.y, S.u.z).addScaledVector(_an, -_ax.dot(_an)); // the shot's direction laid on the surface
+  if (_ax.lengthSq() < 0.04) _ax.set(0, 1, 0).addScaledVector(_an, -_an.y); // head-on into a wall: the range error lands up or down it
+  if (_ax.lengthSq() < 1e-4) _ax.set(1, 0, 0);
+  _ax.normalize(); _ay.crossVectors(_an, _ax).normalize();
+}
+/** An ellipse on the surface S: half-axes ra along the shot and rb across, lifted lift off it. */
+function surfEllipse(line, S, ra, rb, lift, dashed) {
+  surfAxes(S); const a = line.geometry.attributes.position, n = a.count, c = S.c;
+  for (let i = 0; i < n; i++) {
+    const t = i / n * Math.PI * 2, u = Math.cos(t) * ra, v = Math.sin(t) * rb;
+    a.setXYZ(i, c.x + _ax.x * u + _ay.x * v + _an.x * lift, c.y + _ax.y * u + _ay.y * v + _an.y * lift, c.z + _ax.z * u + _ay.z * v + _an.z * lift);
+  }
+  a.needsUpdate = true;
+  if (dashed) line.computeLineDistances();
+}
+/** A painted disc on the surface S (the circle mesh's x along the shot, its y across, its face out of the surface). */
+function surfDisc(m, S, ra, rb, lift, col, op) {
+  surfAxes(S); m.visible = true;
+  m.position.set(S.c.x + _an.x * lift, S.c.y + _an.y * lift, S.c.z + _an.z * lift);
+  m.quaternion.setFromRotationMatrix(_aM.makeBasis(_ax, _ay, _an)); m.scale.set(ra, rb, 1);
+  m.material.color.setHex(col); m.material.opacity = op;
+}
 function fillDisc(m, x, y, z, ra, rb, ang, col, op) {
   m.visible = true; m.position.set(x, y, z); m.rotation.set(-Math.PI / 2, ang - Math.PI / 2, 0, 'YXZ'); m.scale.set(ra, rb, 1);
   m.material.color.setHex(col); m.material.opacity = op;
@@ -970,7 +1018,7 @@ function renderWorld() {
   R3.aim.visible = R3.aim2.visible = R3.gunLine.visible = show && state.mode === 'tank' && !!state.aimP;
   R3.gunRed.visible = R3.gunLine.visible && !!state.fireLine && state.fireLine.block >= 0;
   R3.aimS.visible = R3.aim.visible && !!state.aimS && !!state.fireLine2;
-  R3.aimFill.visible = R3.aimSFill.visible = false; // painted again below while their rings show
+  R3.aimFill.visible = R3.aimSFill.visible = R3.aimDot.visible = R3.aimSDot.visible = false; // painted again below while their rings show
   R3.sysFill.visible = R3.sysCloud.visible = R3.sysRing.visible = false;
   if (show && state.mode === 'tank' && state.armSys && SYSTEMS[state.armSys] && SYSTEMS[state.armSys].aim) { // the armed system's reticle at the cursor
     const A = SYSTEMS[state.armSys].aim, P = sysPoint(tk, SYSTEMS[state.armSys]);
@@ -993,22 +1041,28 @@ function renderWorld() {
       // the main weapon's scatter where its round really lands: on the first thing in the way, or at the mouse;
       // a shell's is an ellipse spread_long times longer along the shot (fireCannon), a bullet's a circle
       const S = tankStats(), fl0 = state.fireLine, a = state.aimP, hit = fl0 && fl0.block >= 0 && fl0.block < 32 ? fl0.pts[fl0.block] : null;
-      const at = hit || a, dd = Math.hypot(at.x - tk.x, at.z - tk.z), hR = HEAVY_KINDS.has(S.wkind) ? heavyAimR(S, tk, dd) : null;
+      // iteration 141: the scatter lies on what the round meets, a wall, a roof, a slope or the ground, with a dot where it goes
+      const bi = fl0 ? (fl0.block >= 1 ? fl0.block : 32) : 0, SH = fl0 ? surfaceHit(fl0.pts[bi - 1], fl0.pts[bi]) : { c: a, n: { x: 0, y: 1, z: 0 }, u: { x: Math.sin(tk.turretYaw), y: 0, z: Math.cos(tk.turretYaw) } };
+      // (no block: the round lands at the mouse; the ray runs on past it to the surface there, for its facing)
+      const at = SH.c, dd = Math.hypot(at.x - tk.x, at.z - tk.z), hR = HEAVY_KINDS.has(S.wkind) ? heavyAimR(S, tk, dd) : null;
       const R = hR ?? Math.max(0.4, tk.spread * dd), kl = S.wkind === 'bullet' || hR != null ? 1 : Math.sqrt(tune.spread_long);
-      const fy = hit ? hit.y : a.y; // flat where it lands: one height, so on a building it marks the roof, not a column
-      ellipsePoints(R3.aim, at.x, at.z, R * kl, R / kl, tk.turretYaw, 0.2, fy); ellipsePoints(R3.aim2, at.x, at.z, R * kl + 0.14, R / kl + 0.14, tk.turretYaw, 0.18, fy);
-      fillDisc(R3.aimFill, at.x, fy + 0.19, at.z, R * kl, R / kl, tk.turretYaw, a.out || tk.reload > 0 ? 0x9a9a9a : hit ? 0xff4a2a : 0xff7a10, tune.aim_fill);
+      surfEllipse(R3.aim, SH, R * kl, R / kl, 0.2); surfEllipse(R3.aim2, SH, R * kl + 0.14, R / kl + 0.14, 0.18);
+      const grey = a.out || tk.reload > 0;
+      surfDisc(R3.aimFill, SH, R * kl, R / kl, 0.19, grey ? 0x9a9a9a : hit ? 0xff4a2a : 0xff7a10, tune.aim_fill);
+      surfDisc(R3.aimDot, SH, tune.aim_dot, tune.aim_dot, 0.22, grey ? 0xbdbdbd : hit ? 0xff6a4a : tk.aligned ? 0xffffff : 0xffa040, 0.95);
       R3.aim.material.color.setHex(tk.reload > 0 || a.out || (S.wkind === 'howitzer' && tk.howWhy) || (S.wkind === 'laser' && tk.lzLock) ? 0x9a9a9a : hit ? 0xff6a4a : tk.aligned ? 0xffffff : 0xffa040);
-      if (hit) placeX(R3.hitX, hit.x, hit.y, hit.z, 1.1);
+      if (hit) placeX(R3.hitX, at.x, at.y, at.z, 1.1);
       // the coax: its own dashed circle, as far as its range, on what it would hit
       if (R3.aimS.visible) {
-        const f2 = state.fireLine2, s = state.aimS, h2 = f2.block >= 0 && f2.block < 32 ? f2.pts[f2.block] : null, c2 = h2 || s;
-        const r2 = tk.spread * (1 + (tk.heat || 0) * tune.mg_heat_spread) * Math.hypot(c2.x - tk.x, c2.z - tk.z) + 0.25;
-        const sy2 = h2 ? h2.y : s.y;
-        ellipsePoints(R3.aimS, c2.x, c2.z, r2, r2, 0, 0.25, sy2, true);
-        fillDisc(R3.aimSFill, c2.x, sy2 + 0.22, c2.z, r2, r2, 0, s.short ? 0xb0a090 : 0xffd040, tune.aim_fill * 0.7);
+        const f2 = state.fireLine2, s = state.aimS, h2 = f2.block >= 0 && f2.block < 32 ? f2.pts[f2.block] : null;
+        const b2 = f2.block >= 1 ? f2.block : 32, S2 = surfaceHit(f2.pts[b2 - 1], f2.pts[b2]);
+        if (!h2 && f2.block < 0) S2.c = { x: s.x, y: s.y, z: s.z };
+        const c2 = S2.c, r2 = tk.spread * (1 + (tk.heat || 0) * tune.mg_heat_spread) * Math.hypot(c2.x - tk.x, c2.z - tk.z) + 0.25;
+        surfEllipse(R3.aimS, S2, r2, r2, 0.25, true);
+        surfDisc(R3.aimSFill, S2, r2, r2, 0.22, s.short ? 0xb0a090 : 0xffd040, tune.aim_fill * 0.7);
+        surfDisc(R3.aimSDot, S2, tune.aim_dot * 0.7, tune.aim_dot * 0.7, 0.24, s.short ? 0xb0a090 : 0xfff0c0, 0.9);
         R3.aimS.material.color.setHex(tk.jammed ? 0xff3a2a : h2 ? 0xff9a7a : s.short ? 0xb0a090 : 0xfff0c0);
-        if (h2) placeX(R3.hitX2, h2.x, h2.y, h2.z, 0.7);
+        if (h2) placeX(R3.hitX2, c2.x, c2.y, c2.z, 0.7);
       }
       // the line of fire: the round's real path, red from the first thing in the way to the mouse
       const fl = state.fireLine, gp = R3.gunLine.geometry.attributes.position, rp = R3.gunRed.geometry.attributes.position;

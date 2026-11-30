@@ -380,6 +380,23 @@ function wgSlopes(G) {
     return 0;
   });
   for (let i = 0; i < N * N; i++) if (!fix[i]) hi[i] = wet(i) ? Math.max(1, Math.min(Math.floor(WT[i] - 0.3), Math.round(f[i]))) : Math.max(WT[i] >= 0 ? Math.ceil(WT[i]) : 1, Math.round(Math.max(f[i], g[i]))); // dry land by the water stays over it
+  // 2b. iteration 141 (the director: "cosa sono queste formazioni squadrate di roccia? sono assurde, non hanno nulla di
+  // naturale"): the cut-down sweep eats a hill from every side and stops wherever the step to the cut land has become
+  // a cliff, so the hill's core is left standing as a pillar or a slab a few metres thick and many tall. An opening
+  // (the lowest height in a square of rock_min_width cells, then the highest of those lows) keeps only what is at
+  // least that wide: anything narrower standing a cliff above it comes down to the land round it. Mountains,
+  // mesas, ridges and terraces are wider and stay; roads and pads hold.
+  const RW = Math.max(0, Math.round((tune.rock_min_width - 1) / 2));
+  if (RW > 0) {
+    const pass = (src, take) => { // a square window as two passes, along x then along z
+      const a = new Float32Array(N * N), b = new Float32Array(N * N);
+      for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) { let v = src[x + N * z]; for (let d = -RW; d <= RW; d++) { const xx = x + d; if (xx >= 0 && xx < N) v = take(v, src[xx + N * z]); } a[x + N * z] = v; }
+      for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) { let v = a[x + N * z]; for (let d = -RW; d <= RW; d++) { const zz = z + d; if (zz >= 0 && zz < N) v = take(v, a[x + N * zz]); } b[x + N * z] = v; }
+      return b;
+    };
+    const opened = pass(pass(hi, Math.min), Math.max);
+    for (let i = 0; i < N * N; i++) if (!fix[i] && !(WT[i] >= 0 && hi[i] < WT[i]) && hi[i] - opened[i] >= C) hi[i] = Math.max(1, Math.round(opened[i]));
+  }
   // 3. clean up, on whole voxels: ledges become ramps, 1-cell pits fill, 1-cell spikes go
   for (let pass = 0; pass < 20; pass++) {
     let ch = 0;
@@ -942,13 +959,39 @@ function buildRuin(s) {
 }
 /** A rock outcrop (natural ground): a rounded block with cliff sides, at least map_cliff + 1 tall: cover for infantry, an obstacle a tank drives round. */
 function rockOutcrop(x0, z0, r, h) {
-  const ns = Math.floor(rng() * 9999), R = Math.ceil(r) + 1;
+  // iteration 141 (the director: "formazioni squadrate di roccia ... non hanno nulla di naturale"): no longer a
+  // flat-topped block with sheer sides but a cluster of rounded boulders, each a dome (tall in the middle, falling
+  // away to its rim: cover in the middle, a tank drives round it), their tops broken by noise,
+  // a few loose stones round them; the rock mostly grey with rusty patches, never in painted stripes
+  const ns = Math.floor(rng() * 9999), n = 2 + Math.floor(rng() * 3), top = Math.max(tune.map_cliff + 1, h);
+  const B = [];
+  for (let k = 0; k < n; k++) {
+    const a = rng() * 6.283, o = k ? r * (0.35 + rng() * 0.45) : 0, rb = r * (k ? 0.45 + rng() * 0.35 : 0.7 + rng() * 0.2);
+    B.push({ x: x0 + Math.cos(a) * o, z: z0 + Math.sin(a) * o, r: Math.max(1.4, rb), h: top * (k ? 0.55 + rng() * 0.4 : 1) + rng() });
+  }
+  // loose stones: low and wide (a single column 3 high read as a little pillar in play)
+  for (let k = 0; k < 3 + Math.floor(rng() * 4); k++) { const a = rng() * 6.283, o = r * (1.1 + rng() * 0.7); B.push({ x: x0 + Math.cos(a) * o, z: z0 + Math.sin(a) * o, r: 1.3 + rng() * 0.8, h: 1 + rng() * 0.8 }); }
+  const R = Math.ceil(r * 2) + 2, W = 2 * R + 1, HT = new Int16Array(W * W);
   for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) {
     const x = x0 + dx, z = z0 + dz; if (!inMap(x, z)) continue;
-    const d = Math.hypot(dx, dz) / (r * (0.85 + vnoise(x * 0.5, z * 0.5, ns) * 0.3));
-    if (d >= 1) continue;
-    const g = colTop(x, z), top = Math.max(tune.map_cliff + 1, h); // a rock is a flat-topped block with cliff sides (M1): never a 1-2 m ledge
-    for (let y = 0; y < top; y++) put(x, g + y, z, ((g + y) % 4 < 2) ? V.RED : V.ROCK);
+    let best = 0;
+    for (const b of B) {
+      const d = Math.hypot(x + 0.5 - b.x, z + 0.5 - b.z) / (b.r * (0.82 + vnoise(x * 0.45, z * 0.45, ns + 3) * 0.36));
+      if (d >= 1) continue;
+      best = Math.max(best, b.h * Math.pow(1 - d * d, 0.75) + (vnoise(x * 0.7, z * 0.7, ns + 5) - 0.5) * 1.2);
+    }
+    HT[dx + R + W * (dz + R)] = Math.max(0, Math.round(best));
+  }
+  // no spike: a column stands at most 1 above its highest neighbour, so the rock always reads as a mound, never a post
+  for (let i = 0; i < W * W; i++) {
+    const cx = i % W, cz = (i / W) | 0; let m = 0;
+    for (const [ex, ez] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = cx + ex, nz = cz + ez; if (nx >= 0 && nz >= 0 && nx < W && nz < W) m = Math.max(m, HT[nx + W * nz]); }
+    if (HT[i] > m + 1) HT[i] = m + 1;
+  }
+  for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) {
+    const x = x0 + dx, z = z0 + dz, ht = HT[dx + R + W * (dz + R)]; if (ht < 1 || !inMap(x, z)) continue;
+    const g = colTop(x, z);
+    for (let y = 0; y < ht; y++) put(x, g + y, z, vnoise(x * 0.35, (g + y) * 0.5 + z * 0.35, ns + 7) < 0.33 ? V.RED : V.ROCK);
   }
 }
 /**
