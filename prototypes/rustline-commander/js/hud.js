@@ -243,15 +243,10 @@ function drawHUD() {
   if (tp) { ctx.fillStyle = 'rgba(10,22,34,0.22)'; ctx.fillRect(0, 0, W, H); ctx.strokeStyle = 'rgba(255,210,122,0.55)'; ctx.lineWidth = 4; ctx.strokeRect(2, 2, W - 4, H - 4); }
   // drawn paths: each selected squad's remaining stops (every squad's in the tactical pause)
   for (const sq of state.squads) {
-    const ms = alive(sq), o = sq.order; if (!ms.length || !(sq.selected || tp)) continue;
+    const ms = alive(sq), o = sq.order; if (!ms.length || !(sq.selected || tp) || !(cmd || state.gest || state.menu)) continue; // iteration 128: the orders show in command mode only
     let cx = 0, cz = 0, cy = 0; for (const m of ms) { cx += m.x; cz += m.z; cy += m.y; } cx /= ms.length; cz /= ms.length; cy /= ms.length;
     let prev = toScreen(cx, cy + 0.6, cz);
-    if (o.watch) { // iteration 70: the watched sector, a fan on the ground
-      const w = o.watch, r = tune.watch_draw, y0 = hAt(w.x, w.z) + 0.4, c0 = toScreen(w.x, y0, w.z);
-      if (c0.on) { ctx.save(); ctx.globalAlpha = sq.selected ? 0.8 : 0.45; ctx.strokeStyle = '#9fd8ff'; ctx.fillStyle = 'rgba(159,216,255,0.10)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(c0.x, c0.y);
-        for (let k = 0; k <= 12; k++) { const a = w.face - w.arc / 2 + w.arc * k / 12, q = toScreen(w.x + Math.sin(a) * r, y0, w.z + Math.cos(a) * r); ctx.lineTo(q.x, q.y); }
-        ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); }
-    }
+    // (iteration 128: the old flat fan of iteration 70 is gone; the sector is the cone of sectors.js drawSectors, with its reach over the ground)
     ctx.lineWidth = 2; ctx.setLineDash([6, 5]);
     if (o.t === 'move' && !o.done) {
       for (let i = o.i; i < o.pts.length; i++) {

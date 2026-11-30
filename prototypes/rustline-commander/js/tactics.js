@@ -44,7 +44,7 @@ function scoreSpot(m, x, z, threats, o) {
   if (o.toward) s += (Math.hypot(o.toward.x - m.x, o.toward.z - m.z) - Math.hypot(o.toward.x - x, o.toward.z - z)) * (o.progK || 0);
   if (o.highK) s += (h - hAt(m.x, m.z)) * o.highK;
   if (o.side) s -= Math.abs(Math.abs((x - o.side.x) * o.side.px + (z - o.side.z) * o.side.pz) - o.side.off) * 0.6; // the machine gun's place to the side
-  if (o.flankV) { const a = Math.abs(angDiff(o.flankV.heading, Math.atan2(x - o.flankV.x, z - o.flankV.z))); s += a > 1.1 ? 8 : -4; } // the anti-tank gun: off the hull's front
+  if (o.flankV) { const a = Math.abs(angDiff(o.flankV.heading, Math.atan2(x - o.flankV.x, z - o.flankV.z))); s += a > 2.3 ? 12 : a > 1.1 ? 8 : -6; } // the anti-tank gun: off the hull's front, the rear best (iteration 128)
   for (const f of state.ents) {
     if (f === m || !f.alive || f.team !== m.team || f.veh || f.inside) continue;
     const fx = f.dest && f.moving ? f.dest.x : f.x, fz = f.dest && f.moving ? f.dest.z : f.z;
@@ -97,6 +97,12 @@ function soldierPosition(m, sq) {
   const o = roleOpts(m, sq, threats), t = threats[0];
   o.R += Math.floor(lv / 3); o.highK = (o.highK || 0) + lv * tune.ai_high_k;
   let cx = m.x, cz = m.z;
+  if (o.flankV) { // iteration 128: the anti-tank soldier works round to the hull's side or rear (at_flank_ang off its front), from height if he can
+    const v = o.flankV, side = angDiff(v.heading, Math.atan2(m.x - v.x, m.z - v.z)) >= 0 ? 1 : -1, a = v.heading + side * tune.at_flank_ang * Math.PI / 180, D = o.range * 0.7;
+    const fx = v.x + Math.sin(a) * D, fz = v.z + Math.cos(a) * D, L = Math.hypot(fx - m.x, fz - m.z);
+    if (L > 3) { const st = Math.min(L, 10); cx = m.x + (fx - m.x) / L * st; cz = m.z + (fz - m.z) / L * st; }
+    o.highK = (o.highK || 0) + 0.5;
+  }
   if (o.minD > 10) { const dx = t.x - m.x, dz = t.z - m.z, L = Math.hypot(dx, dz) || 1; if (L < o.minD) { cx -= dx / L * (o.minD - L); cz -= dz / L * (o.minD - L); } } // support men drop back
   const here = scoreSpot(m, m.x, m.z, threats, o), sp = bestSpot(m, cx, cz, o.R, threats, o);
   if (!sp || sp.s < here + tune.cover_margin * Math.max(0.4, 1.4 - lv * tune.ai_exp_k) || Math.hypot(sp.x - m.x, sp.z - m.z) < 1) return;

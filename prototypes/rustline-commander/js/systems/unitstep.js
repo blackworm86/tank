@@ -18,7 +18,7 @@ function updateUnits(dt) {
     const g = e.group;
     if (g && !g.alert && dist2(e, tk) > 90 * 90) continue; // far and calm: asleep
     if (e.surr != null && surrStep(e)) continue; // morale.js: hands up, till he is taken away
-    e.think -= dt; e.cool -= dt; e.recoil = Math.max(0, (e.recoil || 0) - dt * 3);
+    e.think -= dt; e.cool -= dt; e.cool2 = (e.cool2 || 0) - dt; // cool2: a vehicle's coax (iteration 128) e.recoil = Math.max(0, (e.recoil || 0) - dt * 3);
     moraleStep(e, dt); // morale.js (iteration 117)
     const w = weapon(UT[e.kind].w);
     if (!e.team && e.kind === 'sniper') w.range *= modOf(e).range; // iteration 116: a scout spotting for him
@@ -70,8 +70,9 @@ function updateUnits(dt) {
       if (aligned && !w.indirect && friendInLine(e, t)) aligned = false; // iteration 125: a friend in the line of fire
       if (aligned && e.team && e.kind === 'r_rpg' && rocketWaits(e, t)) aligned = false; // iteration 127: the militia's rocket waits for the machine gun
       if (e.team && e.q >= 5) foeGrenade(e); // the elite throw grenades
-      const fw = e.kind === 'at' && !e.team && !t.veh ? weapon('pistol') : w; // the anti-tank keeps his rockets for hulls: a pistol on men
-      if (e.cool <= 0 && aligned && (!e.moving || e.veh || fw.kind === 'bullet' || fw.move)) { fire(e, t, fw); e.revealed = true; e.cool = fw.rate * (0.85 + rng() * 0.3) * (e.team ? 1 : (1 - (e.rank || 0) * tune.rank_rate) * modOf(e).rate * (e.nest ? tune.nest_rate : 1)); }
+      const co = !e.team && e.veh && UT[e.kind] && UT[e.kind].coax && !t.veh && !t.garrison; // iteration 128: a man in the open gets the coax, never the gun
+      const fw = co ? weapon(UT[e.kind].coax) : e.kind === 'at' && !e.team && !t.veh ? weapon('pistol') : w, ck = co ? 'cool2' : 'cool'; // the anti-tank keeps his rockets for hulls: a pistol on men
+      if (e[ck] <= 0 && aligned && (!e.moving || e.veh || fw.kind === 'bullet' || fw.move)) { fire(e, t, fw); e.revealed = true; e[ck] = fw.rate * (0.85 + rng() * 0.3) * (e.team ? 1 : (1 - (e.rank || 0) * tune.rank_rate) * modOf(e).rate * (e.nest ? tune.nest_rate : 1)); }
     } else {
       if (!e.moving && e.face != null) e.heading = turnToward(e.heading, e.face, (e.veh ? hullTurn(e) * Math.PI / 180 : w && w.turn ? w.turn * Math.PI / 180 : 6) * dt);
       if (e.veh && UT[e.kind].w) e.turretYaw = turnToward(e.turretYaw, watchYaw(e), Math.min(turretRate(e), tune.turret_return * 2) * dt);
@@ -403,6 +404,7 @@ function pickTarget(e, w) {
     if (w.min && d < w.min * w.min) continue;
     if (e.kind === 'at' && !e.team && !o.veh && d > weapon('pistol').range ** 2) continue; // men only within his pistol's reach
     if (w.kind === 'ap' && !e.team && !o.veh) continue; // iteration 125: the tank destroyer's gun is for hulls, not men
+    if (!e.team && e.veh && UT[e.kind] && UT[e.kind].coax && !o.veh && !o.garrison && d > weapon(UT[e.kind].coax).range ** 2) continue; // iteration 128: men only within the coax's reach
     c.push([d, o]);
   }
   // iteration 125: the weighting runs for every weapon (in 124 a dangling else skipped it for every rifle and machine gun)

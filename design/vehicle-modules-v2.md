@@ -407,6 +407,20 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   predoni restano senza capo; milizia, veterani ed élite ne nominano uno nuovo, il più esperto, dopo 12, 6 e 3 s
   (`lead_repl_3/4/5`); intanto niente avanzata a coppie. Al primo contatto la radio dice chi sono ("Milizia: si
   muovono a coppie, coprendosi").
+- Comandi più precisi e armi logiche (iterazione 128; il direttore: "rimangono disegnati tutti i comandi
+  sovrascritti", "il punto di partenza della freccia si sposta e la squadra esce o si sposta prima di prendere
+  posizione", "è assurdo che il carro di supporto spari proiettili di cannone contro la fanteria", "i soldati anticarro
+  devono ingaggiare veicoli e corazzati, possibilmente dai lati o da dietro o dall'alto", "linee di tiro, coni di tiro e
+  overlay dei comandi devono essere visibili nella modalità comando, non carro"). Percorsi, settori e linee degli
+  ordini si disegnano solo in modalità comando (o mentre si dà un ordine). Il vecchio ventaglio piatto
+  dell'iterazione 70 è tolto: resta un solo cono per settore, quello con la gittata della squadra sul terreno, più
+  visibile (`sector_alpha`). La freccia parte sempre da dove si è premuto il tasto, anche su un tetto (prima saltava
+  al centro dell'edificio). Una direzione trascinata dove la squadra già sta (entro `turn_r`, 4 m) la fa solo girare:
+  si fermano e tengono il settore da lì, senza cercare altre coperture; nel proprio edificio chi è dentro resta alle
+  finestre di quel lato e chi è fuori entra (prima uscivano tutti e rientravano). Il carro di supporto ha una
+  coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
+  per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
+  fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
 - Morale ed esperienza (iterazione 123; il direttore: "il morale massimo dovrebbe anche tenere conto del livello di
   esperienza del soldato, sia amico che nemico"; scelta la proposta C). Una sola regola per i due lati. Il morale di
   partenza e di ritorno è l'addestramento più `mor_rank_up` (8) per livello d'esperienza (0-3). Addestramento
