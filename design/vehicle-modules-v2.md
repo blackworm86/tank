@@ -279,6 +279,16 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
     all'altro; si leggono passando il mouse sull'icona e alla radio quando cade ("Mara Conti è caduta!");
   - andature: solo "Di corsa" (la solita: 1,25 volte più veloce, spara anche correndo con mira x0,7) e "Furtiva"; il
     passo normale è tolto (`run_speed`, `run_acc`).
+- Squadre, fase 2a (iterazione 115; il direttore: "la gestione degli ordini è molto complessa, il giocatore è saturato
+  di informazioni"): un click destro rapido dà l'ordine ovvio per ciò che c'è sotto il mouse (nemico: attacca; edificio:
+  entra; carro comando: sali o seguimi; mezzo da trasporto: sali; terreno: vai al riparo, o assalto se la squadra è
+  aggressiva); tenendo premuto il destro per 0,3 s si apre il menu, di quattro voci al massimo: l'ordine ovvio, fino a
+  due adatti al bersaglio e ai mestieri della squadra (esci o scendi, ripara, soppressione, granata, piazza la
+  mitragliatrice, fumogeno, raccogli, scorta) e Ripiega sul carro (Fermi qui sul carro). Regole d'ingaggio, andatura e
+  formazione diventano un'unica postura, sulla scheda e col tasto I: Prudente (furtiva, risponde solo al fuoco),
+  Normale (di corsa, spara a tutto, al riparo), Aggressiva (di corsa, un ordine sul terreno è un assalto). Escono dal
+  menu: vai senza sparare, agguato, sorveglia il settore, aggiungi tappa, le impostazioni (`menu_hold`, `POSTURES`).
+  Restano i tasti V, F, R, T, H, B, U, Z, X, C e Shift + click destro per le tappe.
 - Lanciamissili (iterazione 113; il direttore: "al momento lancia i missili in linea retta come se fosse il
   lanciarazzi a carica cava; i missili del lanciamissili dovrebbero seguire invece una traiettoria da MLRS, su bersagli
   multipli"): ogni razzo sale ripido fino a un culmine pari al 40% della distanza (almeno 10 m) e ricade quasi in
