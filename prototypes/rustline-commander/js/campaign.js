@@ -102,6 +102,7 @@ function carryOut() {
       const m = sq.members[i];
       if (!m || !m.alive) return; // the fallen are gone
       if (!with_(m)) { lost++; return; }
+      if (!m.veh) giveXp(m, tune.xp_sector); // iteration 147: alive at the end of the map, and along with the tank
       slots.push(k); mem.push({ kind: m.kind, rank: m.rank || 0, xp: m.xp || 0, hp: m.veh ? m.hp / m.maxhp : 1, name: m.name, fem: m.fem });
     });
     if (mem.length) squads.push({ name: sq.name, named: !!sq.named, color: sq.color, roe: roeOf(sq).k, gait: gaitOf(sq).k, form: formOf(sq).k, slots, mem });

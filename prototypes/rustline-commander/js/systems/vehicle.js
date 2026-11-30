@@ -10,7 +10,9 @@
  * tank's own values (the battle tank is the 1.0 of everything).
  */
 const HULLS = {
-  apc: { name: 'APC modulare', short: 'APC', desc: ['Veloce, corazza leggera.', 'Cannoncino 25mm + coass.', '4 sistemi avanzati.'], weapon: 'ac25', slots: 4, weightK: 1, rad: 2.5 },
+  // kit (iteration 147, the director: "giocando con l'apc, il giocatore dovrebbe iniziare con una squadra composta da un fuciliere, un
+  // mitragliere e un esploratore"): the squad the campaign starts with; the other two hulls' are still to be decided
+  apc: { name: 'APC modulare', short: 'APC', desc: ['Veloce, corazza leggera.', 'Cannoncino 25mm + coass.', '4 sistemi avanzati.'], weapon: 'ac25', slots: 4, weightK: 1, rad: 2.5, kit: ['rifle', 'mg', 'scout'] },
   light: { name: 'Carro leggero', short: 'Leggero', desc: ['Velocissimo, sottile.', 'Cannone 75mm + coass.', '3 sistemi avanzati.'], weapon: 'c75', slots: 3, weightK: 0.5, rad: 2.4 },
   mbt: { name: 'Carro da battaglia', short: 'MBT', desc: ['Corazza spessa,', 'cannone 105mm + coass.', '2 sistemi avanzati.'], weapon: 'c105', slots: 2, weightK: 0.15, rad: 2.75 },
 };

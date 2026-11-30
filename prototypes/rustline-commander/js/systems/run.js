@@ -32,8 +32,9 @@ function newRun(carry) {
   state.tank = tk; state.startPos = { x: tk.x, z: tk.z };
   if (carry) tk.hp = Math.max(1, Math.round(tk.maxhp * carry.hp));
   const back = { x: tk.x - Math.sin(tk.heading) * 6, z: tk.z - Math.cos(tk.heading) * 6 };
-  // the first sector starts with the tank alone ; later ones bring who came along
+  // the first sector starts with the hull's own squad (its kit); later ones bring who came along
   if (carry) restoreSquads(carry.squads, back.x, back.z);
+  else if (state.node && !state.node.final && HULLS[state.hull].kit) addSquad(HULLS[state.hull].kit, back.x, back.z); // iteration 147: the hull's first squad (vehicle.js)
   // raiders
   for (const c of s.camps) {
     const g = newGroup('camp', c.x + 0.5, c.z + 0.5, c);

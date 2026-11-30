@@ -486,6 +486,15 @@ window.CONFIG = {
   xp_ref_hp: { value: 26, min: 1, max: 300, step: 1 },           // an enemy with this much health (a raider) is worth xp_kill; vehicles count twice
   xp_falloff: { value: 0.25, min: 0, max: 1, step: 0.05 },        // XP lost for each level a soldier stands above the enemy (0-9 ladder)
   spec_level: { value: 2, min: 1, max: 3, step: 1 },              // the Job level that unlocks its specialisation
+  // iteration 147 (the director: "l'esperienza dei soldati dovrebbe salire anche se sopravvivono alla fine di una mappa"; a
+  // soldier alive at the end of the 8 sectors Elite, specialists by the 3rd-4th): XP for more than killing
+  xp_sector: { value: 15, min: 0, max: 60, step: 1 },             // to every soldier who leaves a sector with the tank (8 sectors: 120, with the camps past Elite)
+  xp_heal: { value: 0.1, min: 0, max: 1, step: 0.01 },            // a medic's XP per hp he heals (his bag, 100 hp a sector: 10)
+  xp_save: { value: 4, min: 0, max: 20, step: 1 },                // a medic who saves a man from dying
+  xp_repair: { value: 0.05, min: 0, max: 1, step: 0.01 },         // an engineer's XP per hp of a vehicle he repairs
+  xp_build: { value: 2, min: 0, max: 10, step: 0.5 },             // an engineer's sandbags laid
+  xp_spot: { value: 2, min: 0, max: 10, step: 0.5 },              // the soldier who first sights an enemy (a scout or a sniper twice)
+  xp_keep: { value: 1, min: 0, max: 1, step: 1 },                 // 1 = XP past the threshold carries into the new Job or specialisation (0: it starts from nothing)
   recruit_k: { value: 0.75, min: 0.3, max: 1, step: 0.05 },       // a Recruit's damage and aim against a rifleman's
   rank_speed: { value: 0.06, min: 0, max: 0.3, step: 0.01 },      // speed per rank
   rank_acc: { value: 0.1, min: 0, max: 0.5, step: 0.01 },         // aim per rank
