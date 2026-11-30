@@ -421,6 +421,50 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Le regole degli edifici B1-B7 e B9 (iterazione 138; il direttore: "Approvo", poi "Lavora sul resto" e "Procedi da
+  solo finché non hai finito questa parte"). **B1 tessuto urbano:** la città è una griglia di isolati di 20 x 12 m,
+  ciascuno cinto da un marciapiede di un metro (lastre di 25 cm, materiale PAVE, e un cordolo di cemento sul lato
+  strada, qualche lastra mancante: `pave_broken`) tra carreggiate larghe `street_w` (5 m) d'asfalto rotto a chiazze
+  (`asph_broken`). Un isolato che l'acqua, una strada o i livelli tagliano si costruisce a metà (due lotti di 9 m con
+  un passaggio lastricato di 2 m in mezzo): così gli edifici di una città sono 34-82 (prima circa 30). I fronti sono
+  continui: case a schiera affiancate con un vicolo di un metro, chiuso sulla strada da un muro in sei casi su dieci,
+  e muri di cinta dove un palazzo non arriva. Nei villaggi ogni casa ha il suo lotto, a `plot_margin` (2 m) dai muri,
+  cinto da un muretto (mattoni o cemento con la copertina, a tratti crollato) o da uno steccato (pali ogni 2 m, due
+  traverse, assi con dei vuoti), il cancello verso la piazza; la fattoria ha lo steccato al posto della fila di cubi.
+  **B2 tipologie:** casa a schiera 5-7 m di fronte e 5 di profondità, 2-4 piani, tetto a falde col colmo lungo la strada
+  o piano; palazzina in muratura 3-5 piani; palazzo a telaio 3-5 piani con balconi e negozi (la torre resta rara,
+  `tower_max`); capannone su capriate d'acciaio (una ogni 4 m: catena, puntoni, montanti e diagonali; senza il solaio
+  in cima, il tetto poggia sulle pareti); campanile staccato di un metro dalla chiesa (3 x 3 m, `bell_h` 13 m, cella
+  campanaria con quattro archi e la campana, tetto a piramide e croce); negozio con la vetrina al piano terra (due
+  aperture di 2,25 m ai lati della porta, la saracinesca a metà, chiusa o sparita) e l'insegna sopra (farmacia,
+  alimentari, tabacchi, ferramenta, bar, hotel, mercato). Lotti di città: `city_rows` (45%) a schiera, 30% palazzine,
+  17% a telaio, il resto vuoti con le macerie. **B3 facciate:** marcapiano 25 cm in fuori a ogni solaio (di mattoni
+  su un muro di mattoni, di cemento sugli altri), cornicione sotto il parapetto dei tetti piani, cantonali a blocchi
+  di 50 cm alterni lunghi e corti dove l'angolo è di un'altra pietra, piano terra in un materiale suo (pietra grigia
+  con le fughe ogni 50 cm, o mattoni) sotto i piani intonacati; finestre già allineate per piano (A1). Baracche,
+  stalle, capannoni e capanne restano lisci. **B4 rovine a telaio:** il tamponamento manca a chiazze (interi tratti di
+  un piano, `infill_loss` per la rovina; lo scheletro ne perde la maggior parte); un pilastro perimetrale saltato da un
+  piano in su fa calare i solai che reggeva verso di lui (fino a un piano meno una cella, niente a 4 m: `sag_chance`);
+  il palazzo a telaio di `core_floors` (3) piani o più ha il vano scala in cemento, 3 x 3 m sul retro, con le rampe a
+  due tese, una porta per piano e il torrino un piano sopra il tetto: resta in piedi quando il resto se ne va (nessun
+  soldato vi si sistema). **B5 danni con una causa:** ogni mappa ha la direzione da cui sparavano i cannoni; il lato
+  di ogni edificio che vi guardava prende le brecce, i colpi, l'angolo crollato, il tetto se ne va da quella testata e
+  i solai sono più bucati vicino a lui (`shell_bias` 70% dei colpi; `shell_stray` 25% degli edifici colpiti da
+  ovunque). Misura su 45 edifici di una città: muro rimasto sul lato colpito 46%, sugli altri 75%; il lato colpito è
+  il peggiore in 44 casi su 45. Le macerie restano nel margine dell'edificio, sul marciapiede: la carreggiata resta
+  libera (M4). **B6 un colore per edificio:** il materiale delle pareti di ogni edificio ha una sua tinta (12 intonaci
+  caldi e distinti dal cemento, 6 mattoni, 5 cementi, 4 terre); le macerie la tengono; `building_tint` 0 la spegne.
+  **B7 arredo:** lampioni agli angoli e lungo i marciapiedi (`lamp_share` 60% in piedi), cassonetti verniciati accanto
+  al cordolo (cavi, coperchio giù, alzato o sparito: copertura), le carcasse bruciate in strada; pali della luce di
+  legno (`pole_h` 7,5 m, traversa e isolatori) lungo tutte le strade di campagne e villaggi ogni `pole_gap` (18) celle,
+  con i fili tesi tra un palo e l'altro, e i conduttori tra i tralicci: fili che pendono (catenaria) e spariscono quando
+  un palo o un braccio viene abbattuto. **B9 oggetti in scala vera:** tralicci di `pylon_h` 22 m (erano 13) su base di 4
+  m, a traliccio con un anello ogni 4 m e una diagonale a zig-zag per faccia, due mensole di 4,5 e 3,5 m di traverso
+  alla linea con le catene di isolatori; serbatoi d'acqua su gambe di `wtower_h` 9 m (erano 6,5) con tre campate di
+  controventi e la scala, vasca alta 3,5 m; container di 6 x 2,5 m (erano 2 m di larghezza; il vero è 2,44);
+  nell'area industriale una cisterna di 6 m di diametro e 6 di altezza. Corretto anche lo shader: acciaio e asfalto
+  prendevano l'invecchiamento del legno. Misure su 9 mappe a seme fisso: tutte le basi raggiungibili, terra
+  raggiungibile 0,86-0,92 (come prima); una città si genera in 1-2,5 s (prima circa 1 s, ora ha più edifici).
 - Guadi al posto dei ponti (iterazione 137; il direttore, dopo i ponti in voxel: "evitiamo i ponti per ora. Fai in
   modo che le mappe abbiano dei guadi attraversabili, la resa grafica dei ponti é terribile"). Con `bridges_on` 0 una
   strada che incontra l'acqua la passa a guado: tutta la sua larghezza in acqua poggia su un fondo `ford_depth` (0,6 m)

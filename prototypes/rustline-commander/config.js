@@ -147,6 +147,26 @@ window.CONFIG = {
   tower_max: { value: 2, min: 0, max: 8, step: 1 },               // iteration 136: towers on a city map at most (landmarks)
   tower_floors_min: { value: 6, min: 3, max: 15, step: 1 },       // a tower's storeys, least
   tower_floors_max: { value: 8, min: 3, max: 15, step: 1 },       // and most
+  // ---- Iteration 138, the director's building rules (B1-B7, B9: design/vehicle-modules-v2.md) ----
+  building_tint: { value: 1, min: 0, max: 1, step: 1 },          // B6: each building's wall material in its own shade (1) or all alike (0)
+  infill_loss: { value: 0.35, min: 0, max: 1, step: 0.05 },      // B4: how much of a ruined frame's infill is gone, in patches (times its ruin)
+  core_floors: { value: 3, min: 2, max: 15, step: 1 },           // B4: a frame block of this many storeys or more has a concrete stair core
+  sag_chance: { value: 0.8, min: 0, max: 1.5, step: 0.05 },      // B4: the chance (times its ruin) a frame block lost a pillar and its slabs sag
+  shell_bias: { value: 0.7, min: 0, max: 1, step: 0.05 },        // B5: the share of a building's breaches and shell holes on the side that faced the guns
+  shell_stray: { value: 0.25, min: 0, max: 1, step: 0.05 },      // B5: the share of buildings hit from any side (the street fighting)
+  street_w: { value: 5, min: 3, max: 9, step: 1 },               // B1: a city street's carriageway, metres between the sidewalks (a metre each)
+  city_rows: { value: 0.45, min: 0, max: 1, step: 0.05 },        // B1: the share of city lots built as terraces of row houses (then flats 30%, frame blocks 17%, the rest empty)
+  shop_share: { value: 0.4, min: 0, max: 1, step: 0.05 },        // B2: the share of row houses (and masonry flats) with a shop on the ground floor
+  asph_broken: { value: 0.2, min: 0, max: 0.6, step: 0.02 },     // B7: how much of a city street's asphalt is broken to the gravel (a noise threshold)
+  pave_broken: { value: 0.06, min: 0, max: 0.5, step: 0.02 },    // B1: the share of a sidewalk's slabs gone
+  lamp_share: { value: 0.6, min: 0, max: 1, step: 0.05 },        // B7: the share of a city's street lamps still standing
+  dumpster_share: { value: 0.45, min: 0, max: 1, step: 0.05 },   // B7: the chance of each of a city lot's two dumpsters
+  plot_margin: { value: 2, min: 0, max: 4, step: 1 },            // B1: metres of yard between a village house and its plot's wall or fence (0: no plots)
+  bell_h: { value: 13, min: 8, max: 20, step: 0.5 },             // B2: a village bell tower's height to its cornice (the roof and cross over it)
+  pole_h: { value: 7.5, min: 5, max: 11, step: 0.5 },            // B7: a wooden power pole's height
+  pole_gap: { value: 18, min: 0, max: 40, step: 1 },             // B7: road cells between two power poles along the main road (0: none)
+  pylon_h: { value: 22, min: 12, max: 34, step: 1 },             // B9: a power-line pylon's height (was 13 m)
+  wtower_h: { value: 9, min: 5, max: 14, step: 0.5 },            // B9: a water tower's legs, to its deck (was 6.5 m)
   geo_force: { value: 0, min: 0, max: 4, step: 1 },            // 0 = the campaign's geography; 1 ridges, 2 wide river, 3 plateaus, 4 hills (testing)
   ridge_height: { value: 9, min: 4, max: 20, step: 1 },        // how tall the ridges stand over the land (passes cut through)
   plateau_height: { value: 6, min: 3, max: 16, step: 1 },      // the plateaus' cliff height

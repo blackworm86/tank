@@ -172,7 +172,7 @@ function wgFrame(G) {
   world.road = new Uint8Array(N * N);
   world.scorch = new Uint8Array(N * N);
   world.groundRaw = new Uint8Array(N * N); world.gsm = new Float32Array(N * N); world.cor = new Float32Array(N * N * 4);
-  world.buildings = []; world.bld = new Int16Array(N * N); world.props = []; world.keep = new Uint8Array(N * N);
+  world.buildings = []; world.bld = new Int16Array(N * N); world.props = []; world.wires = []; world.keep = new Uint8Array(N * N);
   world.bruns = []; world.wunder = null; world.bkind = null; world.bdeck = null; // the bridges (js/bridges.js)
   world.tfire = null; // the trees' state (js/trees.js)
   world.wbed = new Uint8Array(N * N); world.wd = null; world.wcls = null; world.wgen = null; // the water (js/land.js plans it, js/water.js runs it)
@@ -289,7 +289,7 @@ function wgRoads(G) {
     const p = roadAStar(hi, N, WL, chain[k], chain[k + 1]);
     if (p) { const q = straightCrossings(hi, N, p); carveRoad(hi, N, WL, q); roadPaths.push(q); } // iteration 137: over water the road runs straight along the grid
   }
-  sites.roadMain = roadPaths[0] || [];
+  sites.roadMain = roadPaths[0] || []; sites.roadPaths = roadPaths; // (all of them: iteration 138, the power poles along the roads)
   // the sites keep their flat ground after the roads ran through
   for (const s of placed) {
     const r = padR(s), K = 6;
