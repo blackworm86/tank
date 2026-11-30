@@ -88,7 +88,7 @@ function kill(e, src, kind) {
 }
 /** A shell, rocket or mortar round goes off: voxels fly, units in the radius are hurt. */
 function explode(p, x, y, z, direct) {
-  if (p.smoke) { smokeAt(x, z); return; } // a smoke grenade (iteration 71)
+  if (p.smoke) { smokeAt(x, z, p.smokeR, p.smokeT); return; } // a smoke grenade (iteration 71); the tank's is bigger (iteration 108)
   const gr = p.groundR ?? p.blast; // the main gun's rounds dig their own crater (iteration 74): fragmentation scarcely scratches
   const removed = gr > 0.05 ? blastVoxels(x, y, z, gr, { dtype: p.dtype, dmg: p.dmg * (p.bldK ?? 1), pen: p.pen, vx: p.vx, vy: p.vy, vz: p.vz }) : [];
   const wet = inWater(x, y, z); // js/fxplus.js: a column of spray where the water takes it
@@ -127,6 +127,9 @@ function updateProjectiles(dt) {
     let done = false;
     for (let k = 0; k < n && !done; k++) {
       p.vy -= p.g * h; p.x += p.vx * h; p.y += p.vy * h; p.z += p.vz * h;
+      // past where it was aimed (endD: the player's shells, fireCannon) a round that met nothing drops almost straight down,
+      // so it falls inside its circle instead of skimming on over low ground (iteration 108)
+      if (p.endD && (p.x - p.ox) ** 2 + (p.z - p.oz) ** 2 > p.endD * p.endD) { p.vx *= 0.08; p.vz *= 0.08; p.vy = Math.min(p.vy, -6); p.endD = 0; }
       if (p.x < 0 || p.z < 0 || p.x >= N || p.z >= N || p.y < -2) { done = true; break; }
       if (solidF(p.x, p.y, p.z) || p.y < waterLevelAt(p.x, p.z)) { // a wall, the ground, or the water's surface
         explode(p, p.x - p.vx * h * 0.5, p.y - p.vy * h * 0.5, p.z - p.vz * h * 0.5, null); done = true; break;

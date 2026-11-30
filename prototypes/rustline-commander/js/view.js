@@ -95,6 +95,13 @@ function initView() {
   R3.aimS = makeLoop(40, new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 0.45, gapSize: 0.35, transparent: true, opacity: 0.95, fog: false }));
   R3.hitX = makeX(0xff3a2a); R3.hitX2 = makeX(0xff7a5a);
   for (const l of [R3.aim, R3.aim2, R3.aimS]) { l.material.depthTest = false; l.renderOrder = 4; } // seen through trees and walls: they mark where the round goes
+  // iteration 108: each circle is also painted, flat at the height where the round lands (never stretched up a wall),
+  // in a colour that reads on sand, grass, rock and roofs: orange for the main weapon, yellow for the coax
+  const disc = (col, op) => { const m = new THREE.Mesh(new THREE.CircleGeometry(1, 48), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, depthTest: false, depthWrite: false, fog: false, side: THREE.DoubleSide })); m.renderOrder = 3; m.visible = false; R3.scene.add(m); return m; };
+  R3.aimFill = disc(0xff7a10, tune.aim_fill); R3.aimSFill = disc(0xffd040, tune.aim_fill * 0.7);
+  // an armed aimed system (iteration 108): where its round lands, painted, and the dashed edge of what it spreads (the smoke)
+  R3.sysFill = disc(0xff7a10, 0.45); R3.sysCloud = disc(0xcfc8bd, 0.18);
+  R3.sysRing = makeLoop(64, new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 0.8, gapSize: 0.5, transparent: true, opacity: 0.95, fog: false, depthTest: false })); R3.sysRing.renderOrder = 4;
   R3.ready = true;
   fitGL();
 }
@@ -120,6 +127,11 @@ function ellipsePoints(line, cx, cz, ra, rb, ang, lift, y, dashed) {
   }
   a.needsUpdate = true;
   if (dashed) line.computeLineDistances();
+}
+/** Lays a painted disc flat at height y: radius ra along the bearing ang, rb across (iteration 108). */
+function fillDisc(m, x, y, z, ra, rb, ang, col, op) {
+  m.visible = true; m.position.set(x, y, z); m.rotation.set(-Math.PI / 2, ang - Math.PI / 2, 0, 'YXZ'); m.scale.set(ra, rb, 1);
+  m.material.color.setHex(col); m.material.opacity = op;
 }
 function makePool(name, make) { R3.pools[name] = { make, items: [], used: 0 }; }
 function poolGet(name) {
@@ -893,6 +905,16 @@ function renderWorld() {
   R3.aim.visible = R3.aim2.visible = R3.gunLine.visible = show && state.mode === 'tank' && !!state.aimP;
   R3.gunRed.visible = R3.gunLine.visible && !!state.fireLine && state.fireLine.block >= 0;
   R3.aimS.visible = R3.aim.visible && !!state.aimS && !!state.fireLine2;
+  R3.aimFill.visible = R3.aimSFill.visible = false; // painted again below while their rings show
+  R3.sysFill.visible = R3.sysCloud.visible = R3.sysRing.visible = false;
+  if (show && state.mode === 'tank' && state.armSys && SYSTEMS[state.armSys] && SYSTEMS[state.armSys].aim) { // the armed system's reticle at the cursor
+    const A = SYSTEMS[state.armSys].aim, P = sysPoint(tk, SYSTEMS[state.armSys]);
+    if (P) {
+      const hr = aimVal(A.hit), cr = A.cloud ? aimVal(A.cloud) : 0, gr = P.out ? 0x9a9a9a : 0xff7a10;
+      fillDisc(R3.sysFill, P.x, P.y + 0.21, P.z, hr, hr, 0, gr, 0.45);
+      if (cr) { fillDisc(R3.sysCloud, P.x, P.y + 0.2, P.z, cr, cr, 0, 0xcfc8bd, 0.18); R3.sysRing.visible = true; ellipsePoints(R3.sysRing, P.x, P.z, cr, cr, 0, 0.25, P.y, true); R3.sysRing.material.color.setHex(P.out ? 0x9a9a9a : 0xffffff); }
+    }
+  }
   // (a block at the last point is the round landing where it was aimed, not something in the way)
   R3.hitX.visible = R3.aim.visible && !!state.fireLine && state.fireLine.block >= 0 && state.fireLine.block < 32;
   R3.hitX2.visible = R3.aimS.visible && state.fireLine2.block >= 0 && state.fireLine2.block < 32;
@@ -908,14 +930,18 @@ function renderWorld() {
       const S = tankStats(), fl0 = state.fireLine, a = state.aimP, hit = fl0 && fl0.block >= 0 && fl0.block < 32 ? fl0.pts[fl0.block] : null;
       const at = hit || a, dd = Math.hypot(at.x - tk.x, at.z - tk.z), hR = HEAVY_KINDS.has(S.wkind) ? heavyAimR(S, tk, dd) : null;
       const R = hR ?? Math.max(0.4, tk.spread * dd), kl = S.wkind === 'bullet' || hR != null ? 1 : Math.sqrt(tune.spread_long);
-      ellipsePoints(R3.aim, at.x, at.z, R * kl, R / kl, tk.turretYaw, 0.2, hit ? hit.y : null); ellipsePoints(R3.aim2, at.x, at.z, R * kl + 0.14, R / kl + 0.14, tk.turretYaw, 0.18, hit ? hit.y : null);
+      const fy = hit ? hit.y : a.y; // flat where it lands: one height, so on a building it marks the roof, not a column
+      ellipsePoints(R3.aim, at.x, at.z, R * kl, R / kl, tk.turretYaw, 0.2, fy); ellipsePoints(R3.aim2, at.x, at.z, R * kl + 0.14, R / kl + 0.14, tk.turretYaw, 0.18, fy);
+      fillDisc(R3.aimFill, at.x, fy + 0.19, at.z, R * kl, R / kl, tk.turretYaw, a.out || tk.reload > 0 ? 0x9a9a9a : hit ? 0xff4a2a : 0xff7a10, tune.aim_fill);
       R3.aim.material.color.setHex(tk.reload > 0 || a.out || (S.wkind === 'howitzer' && tk.howWhy) || (S.wkind === 'laser' && tk.lzLock) ? 0x9a9a9a : hit ? 0xff6a4a : tk.aligned ? 0xffffff : 0xffa040);
       if (hit) placeX(R3.hitX, hit.x, hit.y, hit.z, 1.1);
       // the coax: its own dashed circle, as far as its range, on what it would hit
       if (R3.aimS.visible) {
         const f2 = state.fireLine2, s = state.aimS, h2 = f2.block >= 0 && f2.block < 32 ? f2.pts[f2.block] : null, c2 = h2 || s;
         const r2 = tk.spread * (1 + (tk.heat || 0) * tune.mg_heat_spread) * Math.hypot(c2.x - tk.x, c2.z - tk.z) + 0.25;
-        ellipsePoints(R3.aimS, c2.x, c2.z, r2, r2, 0, 0.25, h2 ? h2.y : null, true);
+        const sy2 = h2 ? h2.y : s.y;
+        ellipsePoints(R3.aimS, c2.x, c2.z, r2, r2, 0, 0.25, sy2, true);
+        fillDisc(R3.aimSFill, c2.x, sy2 + 0.22, c2.z, r2, r2, 0, s.short ? 0xb0a090 : 0xffd040, tune.aim_fill * 0.7);
         R3.aimS.material.color.setHex(tk.jammed ? 0xff3a2a : h2 ? 0xff9a7a : s.short ? 0xb0a090 : 0xfff0c0);
         if (h2) placeX(R3.hitX2, h2.x, h2.y, h2.z, 0.7);
       }

@@ -187,6 +187,26 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   i bersagli"): il raggio è un'asta con alone rosso largo, bagliore rosso e nucleo bianco, attenuato da fumo e polvere;
   dove tocca getta scintille (il doppio su un'unità che su un muro) e un lampo. Valori in `config.js`
   (`laser_beam_w`, `laser_core_w`, `laser_sparks`).
+- Gittata e cerchio (iterazione 108; il direttore, 2026-11-30: "fai in modo che il cerchio di previsione caduta colpi
+  sia coerente con la gittata"): la mira di ogni arma, anche le raffiche del 25 mm, si ferma alla sua gittata. Un
+  proiettile che oltre il punto mirato non incontra nulla cade quasi a picco entro `shell_overfly` metri, quindi dentro
+  il suo cerchio, invece di proseguire radente oltre la gittata. I cerchi di mira sono dipinti piatti all'altezza
+  dell'impatto (su un edificio un disco sul tetto o sul muro, mai una colonna), con un riempimento visibile su ogni
+  superficie: arancione per l'arma principale, giallo per la coassiale (tratteggiata), grigio fuori gittata o in
+  ricarica (`aim_fill` per l'opacità).
+- Mira col Maiusc (iterazione 108; il direttore, 2026-11-30: "Maiusc lo dedichiamo alla gestione dei bersagli
+  multipli"): l'andatura cambia solo con Bloc Maiusc, il Maiusc tenuto non la cambia più. Le armi e i sistemi che
+  lanciano più colpi si puntano col Maiusc, e mentre è premuto il click non spara l'arma principale:
+  - lanciamissili multiplo: Maiusc tenuto, il cursore segna fino a 12 punti; al rilascio parte un razzo per punto;
+  - lanciafumogeni: premi il suo tasto (si mette in allerta, di nuovo per annullare), tieni Maiusc, scegli il punto e
+    rilascia: la granata cade lì (entro `smoke_launch_range`). Il reticolo mostra in arancione dove cade e col bordo
+    tratteggiato l'estensione massima del fumo (`smoke_radius`, `smoke_time`);
+  - lanciarazzi a salve: premi il tasto, tieni Maiusc, clicca fino a 4 punti e rilascia; un razzo per punto, tutti
+    sul cursore se non ne segni (`sys_rocket_range`, `sys_rocket_scatter`).
+  Il tempo di ricarica parte al lancio, non quando si preme il tasto.
+- Da fare (il direttore, 2026-11-30):
+  - i proiettili si disegnano diversi a seconda del tipo di colpo (HE, AP, HEAT, incendiario...) e dell'arma (granate,
+    razzi, proiettili d'obice, missili...);
 - Fiamma pilota: con il lanciafiamme montato una piccola fiamma resta sempre accesa in volata, anche senza sparare
   (il direttore, 2026-11-29: "assicurati che il lanciafiamme abbia un effetto fiamma pilota attivo"); si spegne
   quando il mezzo è distrutto. Grandezza e tremolio in `config.js` (`fx_pilot_size`, `fx_pilot_flicker`).

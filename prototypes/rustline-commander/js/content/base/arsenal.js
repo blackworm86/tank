@@ -27,11 +27,13 @@ registerSystem('rack', { name: 'Rastrelliera extra', short: 'Rastrel', desc: 'Pa
 registerSystem('blade', { name: 'Lama apripista', short: 'Lama', look: 'f_blade', desc: 'Passivo: -25% danni frontali, sale +0.5 m.' });
 registerSystem('radar', { name: 'Radar di scoperta', short: 'Radar', look: 'r_radar', desc: 'Passivo: rivela la mappa fino a 95, blip dei nemici entro 85 ogni 5 s.' });
 registerSystem('medbay', { name: 'Infermeria da campo', short: 'Infermer', desc: 'Passivo: i soldati entro 8 m dal mezzo guariscono.' });
-registerSystem('smoke', { name: 'Lanciafumogeni', short: 'Fumo', active: true, cd: 30, desc: 'Attivo: cortina di fumo, i nemici non vedono attraverso per 9 s.',
-  use(tk) {
-    state.smokes.push({ x: tk.x, z: tk.z, r: tune.smoke_radius, until: state.t + 9 });
-    for (let i = 0; i < 26; i++) { const a = rng() * 6.28, r = rng() * tune.smoke_radius; state.fx.push({ kind: 'smoke', x: tk.x + Math.cos(a) * r, y: hAt(tk.x, tk.z) + 1, z: tk.z + Math.sin(a) * r, t: -rng() * 0.6, life: 9, s: 2.6, rise: 0.4, col: 0xcfc8bd }); }
-    sfx('rpg', tk.x, tk.z);
+registerSystem('smoke', { name: 'Lanciafumogeni', short: 'Fumo', active: true, cd: 30, desc: 'Attivo: premi il tasto, tieni Maiusc, scegli il punto e rilascia: una granata fumogena fa una cortina che i nemici non attraversano con lo sguardo.',
+  // iteration 108: aimed with Shift; the reticle shows where it lands (hit) and how far the cloud spreads (cloud)
+  aim: { n: 1, range: () => tune.smoke_launch_range, hit: 1.2, cloud: () => tune.smoke_radius, col: 0xcfc8bd },
+  useAt(tk, pts) {
+    const p = pts[0], P = tankPivot(tk), M = { x: P.x, y: tk.vy + 2.2, z: P.z }, D = Math.hypot(p.x - M.x, p.z - M.z);
+    launch({ kind: 'mortar', grenade: true, smoke: true, smokeR: tune.smoke_radius, smokeT: tune.smoke_time, team: 0, owner: tk, dmg: 0, blast: 0.1, dtype: 'frag', endD: D + 0.5 }, M.x, M.y, M.z, p.x, p.y + 0.3, p.z, D / (1.0 + D / 30), 14);
+    muzzle(M.x, M.y, M.z, 0.4); sfx('rpg', tk.x, tk.z);
   }
 });
 registerSystem('turbo', { name: 'Iniezione d\'azoto', short: 'Azoto', active: true, cd: 25, desc: 'Attivo: +60% velocità per 5 s.',
@@ -43,6 +45,7 @@ registerSystem('repair', { name: 'Saldatrice automatica', short: 'Saldat', activ
 registerSystem('ping', { name: 'Impulso radar', short: 'Impulso', active: true, cd: 40, desc: 'Attivo: mostra tutti i nemici entro 140 per 6 s.',
   use(tk) { for (const e of state.ents) if (e.alive && e.team === 1 && dist2(e, tk) < 140 * 140) e.pingT = state.t + 6; sfx('radio'); }
 });
-registerSystem('salvo', { name: 'Lanciarazzi a salve', short: 'Salva', active: true, cd: 20, desc: 'Attivo: 4 razzi anticarro dove miri.',
-  use(tk) { state.salvo = { n: 4, next: state.t }; }
+registerSystem('salvo', { name: 'Lanciarazzi a salve', short: 'Salva', active: true, cd: 20, desc: 'Attivo: premi il tasto, tieni Maiusc, clicca fino a 4 punti e rilascia: un razzo anticarro per punto (tutti e 4 sul cursore se non ne segni).',
+  aim: { n: 4, range: () => tune.sys_rocket_range, hit: () => tune.sys_rocket_scatter + 1.5, col: 0xffb040 }, // iteration 108: aimed with Shift
+  useAt(tk, pts) { state.salvo = { n: 4, next: state.t, pts }; }
 });

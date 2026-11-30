@@ -7,11 +7,13 @@
 // ---- The command tank ------------------------------------------------------------------------------------
 /**
  * The pace (iteration 58): the tank drives at the infantry's pace (march_speed) so the squads keep up; Caps Lock
- * switches to full speed and back, Shift held gives the other pace while it is down. Kept over the whole run.
+ * switches to full speed and back (iteration 108: only Caps Lock; Shift is the multiple-target aim). Kept over the whole run.
  */
 let tankFastPref = false;
 function toggleTankPace() { tankFastPref = !tankFastPref; }
-function tankFast() { return tankFastPref !== (down.has('ShiftLeft') || down.has('ShiftRight')); }
+function tankFast() { return tankFastPref; }
+/** True while Shift is held driving the tank: the aim of the weapons and systems that fire at several points (iteration 108). */
+function shiftHeld() { return state.mode === 'tank' && !state.menu && (down.has('ShiftLeft') || down.has('ShiftRight')); }
 function tankFootprint(x, z, h, dense) {
   const s = Math.sin(h), c = Math.cos(h), out = [];
   // dense (the collision test): every 65-77 cm, so the corner of a wall never slips in between and wedges the hull (iteration 81)
@@ -143,7 +145,7 @@ function updateTank(dt) {
   tk.recoil = Math.max(0, tk.recoil - dt * 2.5);
   // where the gun points now, at the mouse's distance
   if (state.mouse3) {
-    const m = state.mouse3, aimed = S.wkind === 'shell' || HEAVY_KINDS.has(S.wkind), maxD = aimed && S.range ? S.range : 150, minD = Math.max(5, aimed ? S.minRange || 0 : 0); // iteration 106: each gun its own range
+    const m = state.mouse3, maxD = S.range || 150, minD = Math.max(5, S.minRange || 0); // iteration 106: each gun its own range; iteration 108: every kind, the 25 mm's bursts too
     const raw = Math.hypot(m.x - P.x, m.z - P.z), d = Math.max(minD, Math.min(maxD, raw));
     const ax = P.x + Math.sin(tk.turretYaw) * d, az = P.z + Math.cos(tk.turretYaw) * d;
     const ay = tk.aligned && Math.abs(raw - d) < 0.5 ? m.y : Math.max(waterLevelAt(ax, az), Math.min(hAt(ax, az), 60));
@@ -158,7 +160,7 @@ function updateTank(dt) {
     tk.gunElev = turnToward(tk.gunElev || 0, el, tune.gun_elev_speed * Math.PI / 180 * dt);
   }
   if (HEAVY_KINDS.has(S.wkind)) updateHeavy(tk, S, dt); // iteration 105: railgun, laser, howitzer, rocket salvo (js/systems/heavyweapons.js)
-  else if (state.mode === 'tank' && MS.l && !state.menu && !state.menuBlock && tk.reload <= 0 && state.aimP) { if (S.wkind === 'bullet') fireTankMG(tk, S); else if (S.wkind === 'flame') fireFlame(tk, S); else if (useRound()) fireCannon(tk, S); else tk.reload = 0.4; }
+  else if (state.mode === 'tank' && MS.l && !shiftHeld() && !state.menu && !state.menuBlock && tk.reload <= 0 && state.aimP) { if (S.wkind === 'bullet') fireTankMG(tk, S); else if (S.wkind === 'flame') fireFlame(tk, S); else if (useRound()) fireCannon(tk, S); else tk.reload = 0.4; }
   if (S.wkind === 'flame' && state.t - (tk.flameT ?? -9) > tune.flamer_wait) state.fuel = Math.min(tune.flamer_fuel, (state.fuel ?? tune.flamer_fuel) + tune.flamer_regen * dt); // the flamethrower's fuel comes back
   tankSystems(tk, dt);
   // tutorial: the first moves
@@ -222,7 +224,7 @@ function fireCannon(tk, S) {
   const { x: mx, y: my, z: mz } = tankMuzzle(tk, 1.2 + S.barrel);
   const dt = S.dtype || SHELLS[state.shell].dtype || state.shell; // a rocket launcher fires its own kind; a gun the round loaded (incendiary: fire)
   const own = S.dtype ? null : state.shell; // the round's reach on men, its crater and its strength on walls (iteration 74)
-  launch({ kind: 'shell', team: 0, owner: tk, dmg: S.dmg, blast: S.blast * (own ? shellK(own, 'unit') : 1), groundR: own ? S.blast * shellK(own, 'ground') : undefined, bldK: own ? shellK(own, 'bld') : undefined, shell: state.shell, dtype: dt, pen: dt === 'ap' || dt === 'heat' ? S.pen : undefined }, mx, my, mz, tx, ty, tz, S.shotSpeed || tune.shell_speed, S.shotG || tune.shell_gravity);
+  launch({ kind: 'shell', team: 0, owner: tk, dmg: S.dmg, blast: S.blast * (own ? shellK(own, 'unit') : 1), groundR: own ? S.blast * shellK(own, 'ground') : undefined, bldK: own ? shellK(own, 'bld') : undefined, shell: state.shell, dtype: dt, pen: dt === 'ap' || dt === 'heat' ? S.pen : undefined, endD: Math.hypot(tx - mx, tz - mz) + tune.shell_overfly }, mx, my, mz, tx, ty, tz, S.shotSpeed || tune.shell_speed, S.shotG || tune.shell_gravity);
   tk.reload = S.reload; tk.recoil = state.weapon === 'c75' || state.weapon === 'c105' ? 1 : 0.35; tk.spread += S.fireSpread;
   state.lastShot = state.t;
   muzzle(mx, my, mz, 1.3); sfx('cannon', tk.x, tk.z); cam.shake = Math.max(cam.shake, tune.shake * 0.6);
