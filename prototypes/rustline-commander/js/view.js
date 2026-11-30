@@ -724,7 +724,7 @@ function makeCrateModel(body, band) {
 function modelFor(e) {
   // a role with a model in the catalog (js/assets.js) is drawn from it; until the model is read, the code-built stand-in, swapped later
   const fromAsset = (use, make, fall) => { const id = assetFor(use); if (assetReady(id)) return make(id); const g = fall(); if (id) g.userData.fallback = true; return g; };
-  if (e.kind === 'tank') return makeCommandModel(false);
+  if (e.kind === 'tank') return driveKind() ? modelFor({ kind: driveKind(), id: 1 }) : makeCommandModel(false); // iteration 143: the vehicle test drives any kind (drivetest.js)
   if (e.kind === 'apc') return fromAsset('unit:apc', id => makeAssetVehicle(id, 1.44), () => makeAPCModel(1.44, { command: false, seed: e.id || 1 }));
   // iteration 140: the allied and raider vehicles from their concepts (tools/asset-pipeline/unit_specs.py), the code-built figure until read
   if (e.kind === 'jeep') return fromAsset('unit:jeep', id => makeAssetVehicle(id), makeJeepModel);

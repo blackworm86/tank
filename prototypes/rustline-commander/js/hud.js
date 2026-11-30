@@ -315,7 +315,7 @@ function drawHUD() {
     text(fast ? 'MASSIMA' : 'FANTERIA', 119, py, 10, fast ? '#ffd27a' : '#cfeeb0');
     text('Bloc Maiusc', 234, py, 10, HC.dim, 'right');
   }
-  text(HULLS[state.hull || 'apc'].short.toUpperCase(), 24, 29, 12, HC.dim, 'left');
+  text((driveKind() ? driveName(DRIVE_LIST[DRIVE_PICK]) : HULLS[state.hull || 'apc'].short).toUpperCase(), 24, 29, 12, HC.dim, 'left'); // iteration 143: the vehicle test names the kind driven
   gearIcon(184, 29, 6, HC.gold); text(String(state.scrap), 194, 29, 13, HC.gold, 'left');
   bar(24, 40, 210, 13, tk.hp / tk.maxhp, tk.hp / tk.maxhp > 0.35 ? '#8fd86a' : '#e0503a');
   text(Math.ceil(tk.hp) + ' / ' + Math.round(tk.maxhp), 129, 47, 11, '#10140c');
@@ -359,6 +359,7 @@ function drawHUD() {
     rrect(W / 2 - 95, 10, 190, 26, 6, cmd ? 'rgba(18,56,58,0.88)' : 'rgba(60,40,22,0.88)', cmd ? HC.cyan : '#d9a35a');
     text('CARRO · Spazio: comando e ordini', W / 2, 23, 13, '#ffd9a0');
   }
+  drawDriveTag(); // iteration 143: the vehicle test's vehicle and keys (js/content/base/drivetest.js)
 
   // minimap and objective
   const MSZ = 180; drawMinimap(W - MSZ - 20, 20, MSZ);
@@ -543,6 +544,7 @@ function drawTitle() {
   rrect(W / 2 - 200, H - 100, 400, 50, 8, 'rgba(60,40,22,0.92)', '#d9a35a');
   text('Invio per iniziare', W / 2, H - 75, 26, '#fff2d8');
   button(W / 2 + 220, H - 96, 200, 42, 'Mappa di test  (T)', goTest, { size: 15 }); // no enemies: driving, orders, cover
+  button(W / 2 - 420, H - 96, 200, 42, 'Prova mezzi  (V)', goDriveTest, { size: 15 }); // iteration 143: drive any vehicle, the raiders' too
   text(state.titleMsg || 'Fuggi per 8 settori fino all\'esercito e resisti all\'ultimo assalto dell\'Orda. Nuovi mezzi solo con gli achievement.', W / 2, H - 28, 15, state.titleMsg ? HC.gold : HC.text);
   // development only: wipes achievements and unlocked hulls
   button(W - 170, 16, 150, 32, 'RESET dati', resetMeta, { size: 13 });

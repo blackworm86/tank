@@ -421,6 +421,20 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Prova mezzi (iterazione 143; il direttore: "aggiungi una modalità di test in cui posso testare tutti i mezzi, anche
+  quelli nemici, in modo che possa guidarli"). Sul titolo, "Prova mezzi" o V apre la mappa di test al volante di uno
+  dei 13 mezzi del gioco:
+  - i tre scafi di comando (APC, carro leggero, MBT);
+  - i quattro alleati (jeep, half track, carro leggero, cacciacarri);
+  - i sei dei predoni (moto, buggy, tecnica, camion blindato, carro rottame, semovente).
+  Si guida con i tasti del carro (W A S D, il mouse punta la torretta se c'è). Virgola e punto cambiano mezzo dove
+  si trova. Uno scafo di comando si guida come in un run. Gli altri mezzi hanno il loro modello Blender, la stessa
+  velocità massima con cui li muove l'IA, metà di quella in retromarcia, la loro sterzata (`hull_turn_*`), la loro
+  salute e il loro ingombro. L'arma resta quella scelta (Y la cambia): la prova è su come il mezzo si muove e si
+  vede. L'andatura parte da "massima" (Bloc Maiusc torna al passo della fanteria, che teneva tutti a 3,8 m/s).
+  Un'etichetta sotto quella della modalità e il pannello in alto a sinistra dicono che mezzo guidi. Misurato su
+  un rettilineo: ogni mezzo arriva alla sua velocità, dalla moto (11 m/s) al semovente (3,2 m/s). Codice:
+  `js/content/base/drivetest.js`; `modelFor` in `view.js`; `driveStats` in `tankStats`.
 - L'angolo dorato riapre la scelta dell'incarico (iterazione 142; il direttore: "hai rimosso la possibilità di far
   avanzare i soldati quando hanno abbastanza XP!"). Dall'iterazione 114 l'avviso è un angolo dorato in alto a destra
   dell'icona del soldato, ma il clic si cercava ancora sopra l'icona, dove stava la vecchia freccia: la maggior parte
