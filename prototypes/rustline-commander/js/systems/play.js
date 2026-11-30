@@ -47,7 +47,7 @@ function handleInput() {
   }
   if (pressed('KeyQ')) cam.yawT -= Math.PI / 2;
   if (pressed('KeyE') && !state.canShop) cam.yawT += Math.PI / 2;
-  if (MS.wheel) cam.dist = Math.max(tune.cam_dist_min, Math.min(tune.cam_dist_max, cam.dist * (MS.wheel > 0 ? 1.1 : 0.9)));
+  if (MS.wheel) cam.dist = Math.max(tune.cam_dist_min, Math.min(tune.cam_dist_max, cam.dist * (MS.wheel > 0 ? 1.1 : 1 / 1.1))); // iteration 117: the same step both ways, so the zoom has fixed steps (view.js camBehind)
   // the left hand: 1-6 pick a squad (Shift adds), Alt+1-6 puts the chosen soldiers in that squad, the key left of 1 picks them all
   const alt = down.has('AltLeft') || down.has('AltRight');
   if (state.tpause) { // squads are picked and ordered only in the tactical pause

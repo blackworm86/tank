@@ -689,17 +689,25 @@ function modelFor(e) {
 // ---- Per-frame drawing of the world -----------------------------------------------------------------
 /** Zoom fraction: 0 at cam_dist_min, 1 at cam_dist_max. */
 function camZoomT() { return Math.max(0, Math.min(1, (cam.dist - tune.cam_dist_min) / Math.max(1, tune.cam_dist_max - tune.cam_dist_min))); }
+/** True when the zoom is in its closest cam_behind_steps wheel steps (each step x1.1 from cam_dist_min): the view behind the hull. */
+function camBehind() { return cam.dist <= tune.cam_dist_min * 1.1 ** Math.max(0, tune.cam_behind_steps - 1) * 1.02; }
 /** Camera pitch in radians: cam_pitch_near close in (over the tank's shoulders), cam_pitch far out (bird's eye), eased. */
 function camPitch() { const t = camZoomT(); return (tune.cam_pitch_near + (tune.cam_pitch - tune.cam_pitch_near) * t * (2 - t)) * Math.PI / 180; } // iteration 109: an even progression
 function updateCamera() {
   const p = camPitch(), ah = tune.cam_ahead * (1 - camZoomT()); // close in, the camera looks ahead of the tank
   let dy = cam.yawT - cam.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
   cam.yaw += dy * 0.15;
-  // iteration 109: the closer the zoom, the more the view swings round behind the hull (cam_behind); cam.vyaw is the
-  // bearing the view really has (the minimap and the map panning read it), cam.yaw the one Q and E choose
-  const tk = state.tank, w = tk && tk.alive ? tune.cam_behind * (1 - camZoomT()) ** 1.5 : 0;
+  // iteration 117 (the director: "la rotazione della telecamera deve avvenire solo con i tasti di rotazione Q e E; la
+  // telecamera si piazza alle spalle del carro solo quando il punto di vista arriva agli ultimi tre step dello zoom vicino
+  // al carro"): only in the closest cam_behind_steps wheel steps does the view sit behind the hull and turn with it;
+  // anywhere else it keeps the bearing Q and E chose and never turns by itself. Leaving the close steps, the view stays
+  // where it was looking (cam.yaw takes that bearing), so zooming out turns nothing either. cam.vyaw is the bearing the
+  // view really has (the minimap and the map panning read it).
+  const tk = state.tank, behind = !!(tk && tk.alive) && tune.cam_behind > 0 && camBehind();
+  if (cam.wasBehind && !behind && cam.vyaw != null) cam.yaw = cam.yawT = cam.vyaw;
+  cam.wasBehind = behind;
   let want = cam.yaw;
-  if (w > 0) { let d2 = tk.heading + Math.PI - cam.yaw; while (d2 > Math.PI) d2 -= Math.PI * 2; while (d2 < -Math.PI) d2 += Math.PI * 2; want = cam.yaw + d2 * w; }
+  if (behind) { let d2 = tk.heading + Math.PI - cam.yaw; while (d2 > Math.PI) d2 -= Math.PI * 2; while (d2 < -Math.PI) d2 += Math.PI * 2; want = cam.yaw + d2 * tune.cam_behind; }
   if (cam.vyaw == null) cam.vyaw = want;
   let dv = want - cam.vyaw; while (dv > Math.PI) dv -= Math.PI * 2; while (dv < -Math.PI) dv += Math.PI * 2;
   cam.vyaw += dv * 0.08;
