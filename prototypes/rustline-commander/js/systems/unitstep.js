@@ -308,6 +308,7 @@ function moveAlong(e, dt) {
 function suppressing(e) {
   const o = e.squad && e.squad.order; if (!o) return false;
   if (o.t === 'suppress') return true;
+  if (areaFiring(e)) return !!e.areaPref; // iteration 121: a suppressed sector (sectors.js)
   const lg = o.t === 'move' && !o.done ? o.pts[o.i] : null; // a plan's leg with suppression on its target
   return !!(lg && lg.supp && lg.supp === e.pref);
 }
@@ -475,7 +476,7 @@ function fire(e, t, w) {
     acc *= heightK(e, t); // iteration 65: from above he aims better, from below worse
     if (e.garrison) acc *= tune.bld_acc; // at a window, braced
     acc *= formAccK(e, t); // iteration 68: a line ahead, a wedge or an echelon
-    if (!e.team && e.squad && e.squad.order.watch && e.squad.order.done && !e.moving) acc *= tune.watch_acc; // iteration 70: set and waiting
+    if (!e.team && sectorSet(e) && !e.moving) acc *= tune.watch_acc; // iteration 70: set and waiting (121: in a building too)
     if (t.garrison) acc *= tune.bld_cover; // a man behind a window is a small target
     if (!e.team) acc = Math.min(0.97, acc * rankK(e, 'rank_acc') * modOf(e).acc);
     if (suppressed(e)) acc *= tune.suppress_acc;

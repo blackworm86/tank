@@ -71,12 +71,15 @@ function handleInput() {
   }
   if (state.gest) {
     const g = state.gest;
-    g.face = Math.hypot(MS.x - g.sx, MS.y - g.sy) > 14 && state.mouse3 ? Math.atan2(state.mouse3.x - g.p.x, state.mouse3.z - g.p.z) : null;
+    // iteration 121: the bearing on a flat plane at the clicked height, so it does not jump over walls and roofs (sectors.js)
+    const q = planeAt(MS.x, MS.y, g.p.y); g.tip = q;
+    g.face = Math.hypot(MS.x - g.sx, MS.y - g.sy) > 14 && q ? Math.atan2(q.x - g.p.x, q.z - g.p.z) : null;
     // iteration 115: the right button held still opens the menu of orders (four rows); a quick click gives the obvious one
     const plain = g.btn === 'r' && !g.kind && tune.context_menu && selectedSquads().length;
     if (plain && g.face == null && MS.r && performance.now() - g.t0 > tune.menu_hold * 1000) { openMenu(g, shift); state.gest = null; return; }
     if (g.btn === 'r' ? (MS.rr || !MS.r) : (MS.lr || !MS.l)) {
       if (plain && shift) openMenu(g, true); // Shift: the menu of a path stop
+      else if (plain && g.face != null && !g.tgt && g.tip && sectorMenuFor(g)) { g.sector = true; openMenu(g); } // machine gunners: hold the sector, or suppress it
       else if (plain) { const it = primaryOrder(g, selectedSquads()); if (it && !it.off) it.act(); }
       else issueOrder(g.kind, shift, g.p, g.face, g.face == null || g.kind === 'attack' ? g.tgt : null);
       state.gest = null;

@@ -52,6 +52,8 @@ function setForm(sq, k) { sq.form = k; const f = formOf(sq); say(sq.name, 'Forma
 /** The squad's next formation. */
 function cycleForm(sq) { setForm(sq, nextOf(FORMS, formOf(sq).k).k); }
 /** Sets the formation of the squads that follow the tank. */
+/** The tank's next formation (iteration 121: the button over the squad cards). */
+function cycleTankForm() { setTankForm(nextOf(FORMS, tankForm().k).k); }
 function setTankForm(k) { state.tankForm = k; const f = tankForm(); say('Radio', 'Seguendo il carro: ' + f.name.toLowerCase() + '.', f.col); }
 
 /**
