@@ -469,8 +469,8 @@ function orderGarrison(sq, b) {
 /** Puts a soldier at a free place inside the building (spread over the floor). */
 function enterBuilding(m, b) {
   const used = new Set(b.occ.map(o => o.slotI)); let k = 0; while (used.has(k)) k++;
-  const s = b.slots[Math.min(b.slots.length - 1, Math.floor(k * b.slots.length / b.cap))];
-  m.garrison = b; m.slotI = k; b.occ.push(m);
+  const s = bldSlotFor(b, m, bldThreat(b, m.team)) || b.slots[Math.min(b.slots.length - 1, Math.floor(k * b.slots.length / b.cap))]; // iteration 118: the side toward the enemy (garrison.js)
+  m.garrison = b; m.slotI = k; m.slotP = s; m.slotGo = null; b.occ.push(m);
   m.floorY = m.kind === 'sniper' ? Math.max(0, Math.floor(b.h / 3) - 1) * 3 : 0; // the sniper takes the top floor (iteration 63)
   m.x = s.x; m.z = s.z; m.y = m.vy = b.g + m.floorY; m.path = null; m.moving = false; m.dest = null; m.face = null;
 }
@@ -517,6 +517,7 @@ function squadUpkeep(sq, dt) {
   if (sq.order.t === 'inside') return;
   if (sq.order.t === 'ride') { rideUpkeep(sq, ms); sq.tick = 0.3; return; } // ride.js
   squadSense(sq, ms); // tactics.js: a building to hold, or back to the tank (iteration 66)
+  if (sq.order.t === 'storm') { stormUpkeep(sq, ms); sq.tick = 0.3; return; } // garrison.js (iteration 118)
   if (sq.order.t === 'garrison') {
     const b = sq.order.b; let left = 0;
     for (const m of ms) {

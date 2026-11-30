@@ -30,7 +30,7 @@ function updateUnits(dt) {
       if (e.team === 1 && e.morS !== 'broken') raiderThink(e, w); // a broken raider only runs (morale.js)
       if (!e.veh && !e.fixed && !e.garrison && !e.moving && raised(e) && state.t - (e.strandT || -99) > 2) unstrand(e);
     }
-    if (e.garrison) { e.path = null; e.moving = false; e.y = e.vy = e.garrison.g + (e.floorY || 0); } // inside a building, at a window (a sniper on the top floor)
+    if (e.garrison) { e.path = null; e.moving = false; garrisonSlide(e, dt); e.y = e.vy = e.garrison.g + (e.floorY || 0); } // inside a building, at a window (a sniper on the top floor)
     else if (e.rideOn) { seatPos(e); e.path = null; e.moving = false; } // on a jeep's seat: it goes where the jeep goes
     else {
       moveAlong(e, dt);
@@ -66,6 +66,7 @@ function updateUnits(dt) {
         if (!ordered && (r === 'hold' || (r === 'return' && !hit))) aligned = false; // the rules of engagement (squads.js ROES)
         const lg = legNow(e); if (lg && lg.fire === 'none') aligned = false; // a leg of the plan told not to fire
       }
+      if ((e.stunT || 0) > state.t) aligned = false; // a flashbang: blind and deaf (garrison.js)
       const fw = e.kind === 'at' && !e.team && !t.veh ? weapon('pistol') : w; // the anti-tank keeps his rockets for hulls: a pistol on men
       if (e.cool <= 0 && aligned && (!e.moving || e.veh || fw.kind === 'bullet' || fw.move)) { fire(e, t, fw); e.revealed = true; e.cool = fw.rate * (0.85 + rng() * 0.3) * (e.team ? 1 : (1 - (e.rank || 0) * tune.rank_rate) * modOf(e).rate * (e.nest ? tune.nest_rate : 1)); }
     } else {
