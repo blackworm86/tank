@@ -421,6 +421,24 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Perno fisso, vista dipinta, altezza per mestiere (iterazione 132; il direttore: "il punto di origine cambia", "vorrei
+  fossero tridimensionali e dipinti sulle superfici che toccano", "i cecchini dovrebbero sempre raggiungere il tetto,
+  gli anticarro trovare una posizione al primo/secondo piano"). La freccia parte da un perno che non si muove dalla
+  pressione al rilascio: il centro del tetto dell'edificio premuto, o il punto premuto a terra; l'anello del perno
+  si vede già prima che la direzione esista. Il cono piatto è sparito: al suo posto la vista vera, dipinta sul mondo
+  nel colore della squadra. Da ogni occhio (dove gli uomini staranno davvero: le finestre e i piani che sceglieranno
+  nell'edificio, o i ripari attorno al punto a terra; al massimo quattro) partono raggi sull'arco del settore; lungo
+  ognuno, a passi di `sight_step`, è visto quello che sta sopra tutte le linee di vista precedenti. Si dipingono il
+  terreno e i tetti visti (quadrati di `sight_cell`) e le facce dei muri rivolte all'occhio; dietro un ostacolo resta
+  scoperto. La vernice sbiadisce a un terzo alla gittata (`sight_alpha`). Lo stesso disegno vale per il settore già
+  dato, in modalità comando, dagli uomini dove stanno. Negli edifici ogni soldato sceglie posto e altezza: i livelli
+  sono il piano terra, ogni solaio presente (ogni 3 m) e il tetto se è piano, letti dai voxel (un solaio crollato non
+  c'è più). Ogni mestiere ha un'altezza preferita (`hpref_*`): il cecchino più in alto che può, l'anticarro 4,5 m
+  (primo o secondo piano, sopra il tetto sottile dei mezzi), il mitragliere 1,5 m per il tiro radente, gli altri
+  3 m, medico e geniere al piano terra; mai più in alto di `h_steep` volte la distanza dal nemico. Conta sempre la
+  linea di tiro dalla finestra (una soffitta senza finestre perde con un piano che ne ha una). Prova: torre di 15 m,
+  cecchino sul tetto a 15 m, anticarro al primo piano a 3 m; casa di 6 m, mitragliere al piano terra, fucilieri tra
+  piano terra e tetto; il perno non si è mai mosso durante il trascinamento.
 - Il gesto di trascinamento, semplificato (iterazione 131; il direttore: "il cono e la freccia vengono disegnati in
   base a dove si clicca sull'edificio, non dalla miglior posizione di tiro", "assicurati che i comandi reagiscano bene
   anche in situazioni concitate"). Provato com'era, premendo su una griglia di punti sopra un edificio: un punto su

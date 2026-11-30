@@ -99,45 +99,6 @@ function blindShot(m, A, w) {
 }
 on('playStep', dt => areaFireStep(dt));
 
-// ---- Drawing: the cone under the arrow, and the sectors of the chosen squads -----------------------------------
-/**
- * The far edge of a cone from (x,z) along face, arc wide, at most R long, its eye cone_eye above y0 (iteration 129, the
- * director: "i coni di attacco seguissero terreno ed edifici"): on each of 24 rays the sight goes on in steps of
- * cone_step while the line from the eye to a man's chest there is clear, and ends on the first wall, roof or crest in
- * the way; each end point sits at the height of the ground (or the roof, or the water) under it. Kept for half a second.
- */
-const _coneCache = new Map();
-function coneEdge(x, z, y0, face, arc, R) {
-  const key = [x, z, y0, face, arc, R].map(v => v.toFixed(2)).join(',') + ',' + Math.floor(performance.now() / 500);
-  const had = _coneCache.get(key); if (had) return had;
-  if (_coneCache.size > 64) _coneCache.clear();
-  const ey = y0 + tune.cone_eye, out = [];
-  const lay = (px, pz) => { const h = hAt(px, pz); return { x: px, z: pz, y: h < 99 ? Math.max(h, waterLevelAt(px, pz)) : world.WL }; };
-  for (let k = 0; k <= 24; k++) {
-    const a = face - arc / 2 + arc * k / 24, sx = Math.sin(a), sz = Math.cos(a);
-    let end = lay(x + sx * R, z + sz * R);
-    for (let r = tune.cone_step; r <= R; r += tune.cone_step) {
-      const q = lay(x + sx * r, z + sz * r);
-      if (!lineClear(x, ey, z, q.x, q.y + 1.2, q.z)) { end = q; break; }
-    }
-    out.push(end);
-  }
-  _coneCache.set(key, out); return out;
-}
-/**
- * A cone from (x,z) along face, arc wide and R long, at height y0 at its tip (hud canvas): its edge on the ground and
- * roofs where the sight ends, or, flat (iteration 130, while it is being dragged), every point at the tip's height, so
- * the cone lies on the very plane the mouse moves on and its middle runs under the cursor.
- */
-function drawCone(x, z, y0, face, arc, R, col, alpha, flat) {
-  const p0 = toScreen(x, y0 + 0.3, z); if (!p0.on) return;
-  const pts = [];
-  for (const q of coneEdge(x, z, y0, face, arc, R)) { const p = toScreen(q.x, (flat ? y0 : q.y) + 0.3, q.z); if (p.on) pts.push(p); } // iteration 129: the edge where the sight ends
-  if (pts.length < 2) return;
-  ctx.save(); ctx.globalAlpha = alpha; ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = 1.5;
-  ctx.beginPath(); ctx.moveTo(p0.x, p0.y); for (const p of pts) ctx.lineTo(p.x, p.y); ctx.closePath(); ctx.fill();
-  ctx.globalAlpha = Math.min(1, alpha * 4); ctx.setLineDash([6, 5]); ctx.stroke(); ctx.restore();
-}
 /**
  * The building whose box the screen ray at (mx,my) enters first (windows, doors and gaps in its walls count: the whole
  * silhouette is the building), and how far along the ray; null with none. Ruins do not count.
@@ -181,27 +142,112 @@ function bldFacade(b, face) {
   const s = Math.sin(face), c = Math.cos(face), hx = b.w / 2, hz = b.d / 2, cx = b.x0 + hx, cz = b.z0 + hz, out = tune.bld_facade_out;
   return Math.abs(s) * hz > Math.abs(c) * hx ? { x: cx + Math.sign(s) * (hx + out), z: cz } : { x: cx, z: cz + Math.sign(c) * (hz + out) };
 }
-/** Where order gesture g's arrow and cone start: the side of its building along the bearing, or the point pressed. */
-function gestOrigin(g) {
-  if (g.b && g.face != null) { const f = bldFacade(g.b, g.face); return { x: f.x, y: g.p.y, z: f.z }; }
-  return g.p;
+// ---- The sight, painted on the world (iteration 132) -----------------------------------------------------------
+// The director: "i coni di tiro ... vorrei fossero tridimensionali e dipinti sulle superfici che toccano". From each eye
+// (where the men will stand, at their eye height), rays fan out over the sector's arc; along each, a step at a time,
+// what lies above every sightline so far is seen: the ground, a roof, and the face of a wall turned toward the eye.
+// Those are painted on the world in the squad's colour, fading with the distance; what lies behind is left bare.
+
+const SIGHT = new Map(); // id -> { mesh, key, t }
+/** A HUD frame begins: every painted sight hides until a draw this frame shows it again. */
+function sightFrame() { for (const s of SIGHT.values()) s.mesh.visible = false; }
+/** The surface at (x,z): the ground, a roof, or the water over a bed. */
+function surfAt(x, z) { const h = hAt(x, z); return h < 99 ? Math.max(h, waterLevelAt(x, z)) : world.WL; }
+/** The quads (positions, colours with alpha) of what eyes see along face, arc wide, R long, in colour col. */
+function sightGeom(eyes, face, arc, R, col) {
+  const st = tune.sight_step, cs = tune.sight_cell, grid = new Map(), walls = [];
+  for (const e of eyes) {
+    const n = Math.min(tune.sight_rays, Math.max(8, Math.ceil(arc * R / cs)));
+    for (let i = 0; i < n; i++) {
+      const a = face - arc / 2 + arc * i / (n - 1), sx = Math.sin(a), sz = Math.cos(a), wd = Math.max(cs, R * arc / n) * 0.5;
+      let top = -1e9, hp = surfAt(e.x, e.z);
+      for (let r = st; r <= R; r += st) {
+        const px = e.x + sx * r, pz = e.z + sz * r, h = surfAt(px, pz), line = e.y + top * r;
+        if (h > hp + 0.6 && h > line) walls.push({ x: px - sx * st * 0.5, z: pz - sz * st * 0.5, lo: Math.max(hp, line), hi: h, a, wd, r }); // a wall's face turned to the eye
+        if ((h + 0.2 - e.y) / r >= top) { const gx = Math.floor(px / cs), gz = Math.floor(pz / cs), key = gx + ',' + gz, o = grid.get(key); if (!o || o.r > r) grid.set(key, { x: gx * cs, z: gz * cs, h, r }); }
+        top = Math.max(top, (h - e.y) / r); hp = h;
+      }
+    }
+  }
+  const C = new THREE.Color(col), P = [], K = [];
+  const quad = (v, al) => { for (const q of [0, 1, 2, 0, 2, 3]) { P.push(...v[q]); K.push(C.r, C.g, C.b, al); } };
+  const alpha = r => tune.sight_alpha * (1 - 0.65 * Math.min(1, r / R));
+  for (const g of grid.values()) { const y = g.h + 0.06; quad([[g.x, y, g.z], [g.x + cs, y, g.z], [g.x + cs, y, g.z + cs], [g.x, y, g.z + cs]], alpha(g.r)); }
+  for (const w of walls) { const tx = Math.cos(w.a) * w.wd, tz = -Math.sin(w.a) * w.wd; quad([[w.x - tx, w.lo, w.z - tz], [w.x + tx, w.lo, w.z + tz], [w.x + tx, w.hi, w.z + tz], [w.x - tx, w.hi, w.z - tz]], alpha(w.r) * 1.2); }
+  return { P, K };
 }
-/** Where a sector drawn from ground point p starts: the middle of the building there (infantry going in), or p itself. */
-function sectorOrigin(p, sel) {
-  const b = sel.some(sq => alive(sq).some(m => !m.veh)) ? buildingAt(p.x, p.z) : null;
-  return b && !b.ruined ? { x: p.x, z: p.z, y: b.g + b.h, b } : { x: p.x, z: p.z, y: hAt(p.x, p.z), b: null }; // iteration 128: where the button went down, never the roof's middle
+/**
+ * Paints (or keeps) sight `id`: what eyes see along face, arc wide, R long, in colour col. Worked out again when the
+ * eyes, the bearing or the colour change (at most every sight_redraw seconds) and each second (the world breaks).
+ */
+function paintSight(id, eyes, face, arc, R, col) {
+  if (!R3.ready || !eyes.length || face == null) return;
+  let s = SIGHT.get(id);
+  if (!s) {
+    const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+    const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat); mesh.frustumCulled = false; mesh.renderOrder = 2; R3.scene.add(mesh);
+    s = { mesh, key: '', t: -1e9 }; SIGHT.set(id, s);
+  }
+  s.mesh.visible = true;
+  const now = performance.now(), key = eyes.map(e => e.x.toFixed(1) + ',' + e.z.toFixed(1) + ',' + e.y.toFixed(1)).join(';') + '|' + face.toFixed(3) + '|' + arc.toFixed(2) + '|' + R.toFixed(0) + '|' + col + '|' + Math.floor(now / 1000);
+  if (key === s.key || now - s.t < tune.sight_redraw * 1000) return;
+  s.key = key; s.t = now;
+  const { P, K } = sightGeom(eyes, face, arc, R, col), g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(K, 4));
+  s.mesh.geometry.dispose(); s.mesh.geometry = g;
 }
-/** The cone of the sector being dragged out (g: the order gesture, or the open menu's). */
-function drawDragCone(g) {
+/** Where order gesture g's arrow starts, fixed from the press to the release: the top of its building's roof, or the point pressed. */
+function gestPin(g) { return g.b ? { x: g.b.x0 + g.b.w / 2, y: g.b.g + g.b.h, z: g.b.z0 + g.b.d / 2 } : g.p; }
+/** Where building b's man at (x,z), y metres up, looks out along face: his window, just outside the wall, at his eye. */
+function bldEye(b, x, z, y, face) {
+  const s = Math.sin(face), c = Math.cos(face);
+  const tx = s > 1e-6 ? (b.x0 + b.w - x) / s : s < -1e-6 ? (b.x0 - x) / s : 1e9, tz = c > 1e-6 ? (b.z0 + b.d - z) / c : c < -1e-6 ? (b.z0 - z) / c : 1e9;
+  const t = Math.min(tx, tz) + tune.bld_facade_out; return { x: x + s * t, z: z + c * t, y: b.g + y + tune.eye_h };
+}
+/** At most four eyes, kept apart (two within 2 m at the same height are one). */
+function fewEyes(es) { const out = []; for (const e of es) { if (out.length >= 4) break; if (!out.some(o => Math.hypot(o.x - e.x, o.z - e.z) < 2 && Math.abs(o.y - e.y) < 1)) out.push(e); } return out; }
+/**
+ * Where the chosen squads' men would look from, for order gesture g (its bearing set): in a building, the places they
+ * would take on that side (the floors and the roof their trades want, bldSlotFor), at their windows; on open ground,
+ * the cover they would take round the point (coverSpotsAt). Kept on g while the bearing moves less than 3 degrees.
+ */
+function gestEyes(g, sel) {
+  if (g.eyes && g.eyesF != null && Math.abs(angDiff(g.eyesF, g.face)) < 0.05) return g.eyes;
+  const ms = sel.filter(inRadio).flatMap(sq => alive(sq)).filter(m => !m.inside && !m.rideOn), inf = ms.filter(m => !m.veh);
+  let es = [];
+  if (g.b && inf.length) {
+    const b = g.b, cx = b.x0 + b.w / 2, cz = b.z0 + b.d / 2, t = { x: cx + Math.sin(g.face) * tune.bld_look * 0.5, z: cz + Math.cos(g.face) * tune.bld_look * 0.5, y: b.g, veh: false };
+    const used = new Set(b.occ.filter(o => o.alive && !inf.includes(o) && o.slotP).map(o => placeKey(o.slotP, o.floorY)));
+    const pl = inf.map(m => { const p = bldSlotFor(b, m, t, used); used.add(placeKey(p.s, p.y)); return p; }).sort((a, c) => c.y - a.y);
+    es = pl.map(p => bldEye(b, p.s.x, p.s.z, p.y, g.face));
+  } else if (inf.length) {
+    es = coverSpotsAt(g.p.x, g.p.z, inf.length, { x: Math.sin(g.face), z: Math.cos(g.face) }, true).map(c => ({ x: c.x, z: c.z, y: surfAt(c.x, c.z) + tune.eye_h }));
+  }
+  if (!es.length) es = [{ x: g.p.x, z: g.p.z, y: surfAt(g.p.x, g.p.z) + (inf.length ? tune.eye_h : 2.5) }];
+  g.eyes = fewEyes(es); g.eyesF = g.face; return g.eyes;
+}
+/** The sight of the sector being dragged out (g: the order gesture, or the open menu's), painted on the world. */
+function drawDragSight(g) {
   const sel = selectedSquads().filter(inRadio); if (!sel.length || g.face == null) return;
   const R = Math.max(...sel.map(squadReach)), arc = Math.max(...sel.map(sectorArc));
-  const o = gestOrigin(g); drawCone(o.x, o.z, o.y, g.face, arc, R, sqColor(sel[0]), 0.22, true); // iteration 131: from the firing spot (a building: its side along the arrow), flat on the mouse's plane; 129: the squad's colour
+  paintSight('drag', gestEyes(g, sel), g.face, arc, R, sqColor(sel[0]));
 }
-/** The sectors the chosen squads hold, faint (command mode). */
+/** Where squad sq's men look from over its sector w: each at his window or where he stands; with nobody there yet, w's tip. */
+function sectorEyes(sq, w) {
+  const es = [];
+  for (const m of alive(sq)) {
+    if (m.inside || m.rideOn) continue;
+    if (m.garrison) es.push(bldEye(m.garrison, m.x, m.z, m.floorY || 0, w.face));
+    else if (Math.hypot(m.x - w.x, m.z - w.z) < 8) es.push({ x: m.x, z: m.z, y: m.y + (m.veh ? 2.5 : tune.eye_h) });
+  }
+  es.sort((a, b) => b.y - a.y);
+  return es.length ? fewEyes(es) : [{ x: w.x, z: w.z, y: surfAt(w.x, w.z) + tune.eye_h }];
+}
+/** The sectors the chosen squads hold, painted on the world (command mode). */
 function drawSectors() {
   for (const sq of state.squads) {
     const w = sq.order && sq.order.watch; if (!sq.selected || !w || !alive(sq).length) continue;
-    drawCone(w.x, w.z, hAt(w.x, w.z), w.face, w.arc, squadReach(sq), sq.order.area ? '#9fd8ff' : sqColor(sq), tune.sector_alpha); // iteration 128: the only sector drawn, so readable
+    paintSight('sq' + sq.id, sectorEyes(sq, w), w.face, w.arc, squadReach(sq), sq.order.area ? '#9fd8ff' : sqColor(sq));
     const A = sq.order.area; if (A) { const p = toScreen(A.x, A.y + 0.4, A.z); if (p.on) { ctx.strokeStyle = '#9fd8ff'; ctx.lineWidth = 2; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.arc(p.x, p.y, 14, 0, 6.3); ctx.stroke(); ctx.setLineDash([]); } }
   }
 }
