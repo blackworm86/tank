@@ -41,7 +41,9 @@ function inSector(w, x, z) { return Math.abs(angDiff(w.face, Math.atan2(x - w.x,
  * t with no sector. A point bld_look away along the sector stands for the enemy to face.
  */
 function bldAim(b, m, t) {
-  const o = m.squad && m.squad.order, w = o && (o.t === 'garrison' || o.t === 'garrisoned') && o.watch;
+  const o = m.squad && m.squad.order;
+  if (o && o.focus && o.focus.alive && (o.t === 'garrison' || o.t === 'garrisoned')) return o.focus; // iteration 124: an attack from the windows
+  const w = o && (o.t === 'garrison' || o.t === 'garrisoned') && o.watch;
   if (!w) return t;
   if (t && inSector(w, t.x, t.z)) return t;
   return { x: w.x + Math.sin(w.face) * tune.bld_look * 0.5, z: w.z + Math.cos(w.face) * tune.bld_look * 0.5, y: b.g + (m.floorY || 0), veh: false };

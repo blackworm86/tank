@@ -347,6 +347,36 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   con la barra: verde "Cattura", giallo "Conteso", rosso "Perdiamo la presa"; la radio dice quando si comincia a
   prenderlo e quando è conteso (js/systems/camps.js, chiavi `cap_*`, `camp_destroy_frac`, `camp_cap_k`,
   `camp_destroy_k`). Le fortezze dell'Orda restano come sono (il boss).
+- Attacco e scelta dei bersagli (iterazione 124; il direttore: "il comando attacca su una unità specifica funziona
+  molto male; ho provato a darlo a un cecchino appostato in un edificio, il cecchino ha abbandonato l'edificio, ha
+  raggiunto una posizione illogica e non ha attaccato il bersaglio", "il cecchino ha tentato continuamente di colpire
+  un veicolo corazzato, ignorando bersagli a cui avrebbe fatto danni"). Attacco da un edificio: se qualcuno dentro
+  può colpire il bersaglio da una delle finestre (a portata della sua arma, linea di tiro libera da uno dei posti),
+  la squadra resta dentro, si sposta alle finestre verso di lui e gli spara; altrimenti esce e attacca come prima. Il
+  cecchino con un ordine d'attacco: se il bersaglio è già a portata e in vista resta dov'è e spara; altrimenti cerca
+  la postazione che vede il bersaglio, non il nemico più vicino. Scelta dei bersagli (i nostri): un mezzo che le
+  pallottole non scalfiscono (meno di `ai_min_hurt`, 5% del danno, sul fianco) non è un bersaglio; un mezzo leggero
+  viene dopo la fanteria (`ai_light_veh_k`); mitraglieri, razzieri, cecchini, mortaisti, lanciafiamme e kamikaze
+  vengono prima (`ai_threat_k`); il cecchino preferisce gli uomini (`ai_sniper_inf_k`); chi scappa viene per ultimo
+  (`ai_broken_k`). Ordinando di attaccare un mezzo che le armi della squadra non scalfiscono la radio lo dice, e
+  ci provano lo stesso. Le armi anticarro continuano a cercare prima i mezzi.
+- AI di tutti i soldati e fuoco amico (iterazione 125; il direttore: "controlla la logica dell'AI per tutti i soldati,
+  non solo per i cecchini!", "introduci anche il fuoco amico; le unità amiche prendono danno sempre, non solo dal
+  fuoco indiretto"). Scelta dei bersagli: il peso dell'iterazione 124 vale ora per ogni arma (prima un errore lo
+  saltava per fucili e mitragliatrici). I predoni hanno la loro regola: prima il nostro mitragliere, il cecchino,
+  l'anticarro e il radiofonista (`ai_threat_k`); il lanciafiamme lascia stare gli scafi; il razziere tiene i razzi per
+  i mezzi (`ai_foe_rocket_men`). L'anticarro contro un uomo usa la pistola e si avvicina alla sua portata; il
+  cannone del cacciacarri non spara alla fanteria. Ordini: con un attacco o una soppressione "resta qui" la squadra
+  non si rimette in copertura da sola; chi è a bordo resta a bordo; salire su un mezzo o entrare in un edificio ha un
+  tempo massimo (`order_walk_max`, 40 s), poi la radio lo dice e la squadra si ferma. Una squadra che segue il carro
+  o tiene un settore non occupa edifici da sola. Il razziere nemico senza scafi vicini usa le coperture; il cecchino
+  nemico cambia postazione quando il bersaglio è fuori portata; chi arriva su un camion entra nel gioco del gruppo.
+  Fuoco amico: chi spara (fanti e mezzi) non tira se un amico è sulla linea, oltre `ff_safe` (2,5 m) da lui ed entro
+  `ff_lane` (0,6 m; un mezzo con la sua sagoma). Un colpo mancato prosegue fino a dove si ferma: il primo uomo o mezzo
+  di qualunque lato sulla sua strada viene colpito con probabilità `ff_stray` (35%), e la radio avvisa ("Fuoco
+  amico!"). Proiettili, razzi, granate e proiettili da carro colpiscono anche gli amici oltre `ff_safe` dalla bocca;
+  la coassiale e il lanciafiamme del carro, il lanciafiamme nemico e le armi pesanti colpiscono chiunque. Un colpo
+  amico non fa rispondere al fuoco contro chi l'ha sparato.
 - Morale ed esperienza (iterazione 123; il direttore: "il morale massimo dovrebbe anche tenere conto del livello di
   esperienza del soldato, sia amico che nemico"; scelta la proposta C). Una sola regola per i due lati. Il morale di
   partenza e di ritorno è l'addestramento più `mor_rank_up` (8) per livello d'esperienza (0-3). Addestramento

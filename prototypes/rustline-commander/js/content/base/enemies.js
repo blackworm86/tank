@@ -57,7 +57,7 @@ function biteFire(e, t, w) { dmgTo(t, w.dmg, 'bullet', e); sfx('small', e.x, e.z
 function flameFire(e, t, w) {
   const yaw = angTo(e, t);
   for (const o of state.ents) {
-    if (!o.alive || o.team === e.team || o.inside) continue;
+    if (!o.alive || o === e || o.inside) continue; // iteration 125: his own men too
     const d = Math.sqrt(dist2(e, o)); if (d > w.range || Math.abs(angDiff(yaw, angTo(e, o))) > 0.45) continue;
     dmgTo(o, w.dmg * (o.veh ? 0.3 : 1) * (1 - d / w.range * 0.4), 'blast', e);
     if (!o.veh && o.alive) o.supT = state.t + tune.suppress_time;
@@ -106,7 +106,7 @@ function enemyThink(e, w, g) {
   }
   if (D.close) { if (d > D.close) { if (repath()) setDest(e, tgt.x, tgt.z); } else e.path = null; return true; }
   if (D.perch) { // a high post near home, then it stays and shoots
-    if (!e.post) e.post = overwatchSpot(e.homeSpot.x, e.homeSpot.z, 14, tgt) || e.homeSpot;
+    if (!e.post || (state.t - (e.postT || -99) > 8 && Math.hypot(tgt.x - e.post.x, tgt.z - e.post.z) > w.range)) { e.postT = state.t; e.post = overwatchSpot(e.homeSpot.x, e.homeSpot.z, 14, tgt) || e.homeSpot; } // iteration 125: a new post when the target is out of reach
     if (e.target) e.path = null;
     else if (Math.hypot(e.post.x - e.x, e.post.z - e.z) > 1.5 && repath(3)) setDest(e, e.post.x, e.post.z);
     return true;

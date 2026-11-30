@@ -284,7 +284,7 @@ function fireTankMG(tk, S, sec) {
   const vx = ex - mx, vy = ey - my, vz = ez - mz, L2 = vx * vx + vy * vy + vz * vz || 1;
   let best = null, bt = 2;
   for (const e of state.ents) {
-    if (!e.alive || e.team !== 1 || e.inside) continue;
+    if (!e.alive || e === tk || e.inside) continue; // iteration 125: our own soldiers in the burst are hit too
     const cy = e.y + chestH(e), t = ((e.x - mx) * vx + (cy - my) * vy + (e.z - mz) * vz) / L2;
     if (t < 0 || t > 1.08 || t >= bt) continue;
     const px = mx + vx * t, py = my + vy * t, pz = mz + vz * t, r = e.veh ? e.rad : 0.75;
@@ -333,7 +333,7 @@ function fireFlame(tk, S) {
   for (let d = 2; d <= S.range; d += 0.5) if (solidF(tk.x + sx * d, my - d * 0.05, tk.z + cz * d)) { L = d; break; }
   const half = tune.flamer_cone * Math.PI / 180;
   for (const e of state.ents) {
-    if (!e.alive || e.team !== 1 || e.inside) continue;
+    if (!e.alive || e === tk || e.inside) continue; // iteration 125: the flame burns whoever is in it
     const dx = e.x - tk.x, dz = e.z - tk.z, d = Math.hypot(dx, dz);
     if (d < 1 || d > L + (e.veh ? e.rad : 0.5)) continue;
     if (Math.abs(angDiff(yaw, Math.atan2(dx, dz))) > half + (e.veh ? e.rad / d : 0.4 / d)) continue;
