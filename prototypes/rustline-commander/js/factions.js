@@ -175,7 +175,8 @@ function factionUpdate(dt) {
 function factionAttack(f, x, z, n) {
   const g = newGroup('hunt', x, z, null); g.alert = true; g.seenT = state.t; g.known = { x: state.tank.x, z: state.tank.z }; g.fac = f;
   const tier = Math.min(3, 1 + (state.node.col >> 1) + (f === 'disertori' ? 1 : 0));
-  for (let i = 0; i < n; i++) { const q = spotNear(x, z, i), k = f === 'culto' ? (i % 2 ? 'r_rpg' : 'r_rifle') : f === 'disertori' && i === 1 ? 'r_mg' : i === 3 ? 'r_rpg' : 'r_rifle', e = addRaider(g, k, q.x, q.z, tier); if (FACTION_TRAIN[f]) { e.train = FACTION_TRAIN[f]; e.mor = null; } }
+  g.doc = sectorDoctrine(f); groupQuality(g, tier); const ks = squadKinds(g.q, g.doc, n); // iteration 127: the faction's doctrine (doctrine.js)
+  for (let i = 0; i < ks.length; i++) { const q = spotNear(x, z, i), k = ks[i], e = addRaider(g, k, q.x, q.z, tier); if (FACTION_TRAIN[f]) { e.train = FACTION_TRAIN[f]; e.mor = null; } }
   if (f === 'ratti' || (f === 'mercanti' && n >= 4)) { const q = spotNear(x + 4, z, 6); addRaider(g, 'technical', q.x, q.z, tier); }
   for (const p of state.npcs) if (p.fac === f) { p.done = true; p.hostile = true; }
   say(FACTIONS[f].short, 'Aprite il fuoco!', '#ff7a6a');

@@ -387,6 +387,26 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale a terra sono solo contorno (`aim_fill` 0). La coassiale spara dalla bocca della sua mitragliatrice, letta
   dal modello del livello montato; la binata alterna le due canne. Linea di tiro, lampo, tracciante e fumo della
   canna calda partono da lì.
+- Nemici: livelli, dottrine e capisquadra (iterazione 127; il direttore: "ripensare alle composizioni di tipo di truppe
+  e qualità dei nemici, composizione delle squadre nemiche, comportamenti (sbandati fino a truppe d'élite)", scelta la
+  proposta C). Ogni gruppo nemico ha una qualità da 1 a 5: il livello del campo, +1 nelle ultime due colonne della
+  campagna, ±1 a caso (`foe_q_up`, `foe_q_down`), spostata e limitata dalla dottrina di chi tiene il settore. Dottrine:
+  l'Orda 1-5; i Ratti di Ferro 1-3, un gradino sotto, più straccioni e cani; il Culto della Ruggine 2-5, fanatici, con
+  kamikaze (fino alla milizia) e lanciafiamme (dalla milizia in su); i Disertori 3-5, un gradino sopra; la milizia
+  (Mercanti e Coloni ostili) 2-3. Nei settori dei Mercanti e dei Coloni i campi sono dell'Orda. La qualità decide la
+  squadra (il caposquadra per primo), l'addestramento (sbandati 40, predoni 55, milizia e veterani 65, élite 75) e i
+  gradi (sbandati 0, predoni 0-1, milizia 1, veterani 2, élite 3). Comportamenti: gli sbandati vengono vicino (metà
+  distanza), non aggirano, non entrano negli edifici e si disperdono al 30% di perdite (`q1_scatter`); i predoni come
+  prima; la milizia avanza a coppie, metà ferma a sparare e metà in movimento, a turni di `bound_time` (5 s), e il
+  razziere spara a un mezzo solo mentre la mitragliatrice del gruppo tiene giù le teste; i veterani in più sparano
+  prima ai nostri mitraglieri, cecchini, anticarro e radiofonisti, ripiegano più tardi e in ordine, metà a coprire;
+  l'élite non ripiega mai, chiama rinforzi ogni 30 s, combatte più vicino (`q5_band`) e i fucilieri lanciano granate
+  (`foe_nade_cd`, 9 s). Il caposquadra ha una stella dorata sopra i gradi, un grado in più e il 30% di salute in più
+  (`lead_hp`); i nostri soldati lo scelgono prima. Quando cade i suoi perdono morale (`lead_mor` 40: ×1,6 sbandati,
+  ×1 predoni, ×0,7 milizia, ×0,4 veterani, ×0,25 élite) e chi aggirava torna a inchiodare; gli sbandati scappano; i
+  predoni restano senza capo; milizia, veterani ed élite ne nominano uno nuovo, il più esperto, dopo 12, 6 e 3 s
+  (`lead_repl_3/4/5`); intanto niente avanzata a coppie. Al primo contatto la radio dice chi sono ("Milizia: si
+  muovono a coppie, coprendosi").
 - Morale ed esperienza (iterazione 123; il direttore: "il morale massimo dovrebbe anche tenere conto del livello di
   esperienza del soldato, sia amico che nemico"; scelta la proposta C). Una sola regola per i due lati. Il morale di
   partenza e di ritorno è l'addestramento più `mor_rank_up` (8) per livello d'esperienza (0-3). Addestramento

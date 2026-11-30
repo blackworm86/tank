@@ -37,8 +37,8 @@ function newRun(carry) {
   // raiders
   for (const c of s.camps) {
     const g = newGroup('camp', c.x + 0.5, c.z + 0.5, c);
-    const n = Math.round((4 + c.tier * 2) * tune.camp_men_k), kinds = [];
-    for (let i = 0; i < n; i++) kinds.push(i === 1 ? 'r_mg' : i === 3 || (i === 6 && c.tier >= 3) ? 'r_rpg' : 'r_rifle');
+    const n = Math.round((4 + c.tier * 2) * tune.camp_men_k);
+    groupQuality(g, c.tier); const kinds = squadKinds(g.q, g.doc, n); // iteration 127: the squad of its quality and doctrine (doctrine.js)
     kinds.forEach((k, i) => { const p = c.spots[(i * 3) % c.spots.length] || spotNear(c.x, c.z, i); addRaider(g, k, p.x, p.z, c.tier); });
     addRaider(g, c.tier >= 2 ? 'r_mg' : 'r_rifle', c.tower.x, c.tower.z, c.tier, true);
     if (c.tier >= 3) { const p = spotNear(c.x + 8, c.z, 0); addRaider(g, 'technical', p.x, p.z, c.tier); }
@@ -49,7 +49,7 @@ function newRun(carry) {
     g.wps = [];
     for (let k = 0; k < 3; k++) { const a2 = k * 2.1 + rng(), r = p.first ? 4 : 12; const w = spotNear(p.x + Math.cos(a2) * r, p.z + Math.sin(a2) * r, k); g.wps.push(w); }
     g.wpi = 0;
-    patrolKinds(p).forEach((k, i) => { const q = spotNear(p.x, p.z, i); addRaider(g, k, q.x, q.z, p.tier); }); // enemies.js: gangs, packs, rabble
+    patrolKinds(p, g).forEach((k, i) => { const q = spotNear(p.x, p.z, i); addRaider(g, k, q.x, q.z, p.tier); }); // enemies.js: gangs, packs, rabble
     if (!p.first && p.tier >= 3 && rng() < 0.6) { const q = spotNear(p.x, p.z, 5); addRaider(g, 'technical', q.x, q.z, p.tier); }
   }
   const f = s.fortress;
@@ -78,6 +78,7 @@ function addRaider(g, kind, x, z, tier, fixed) {
   const e = spawn(kind, x, z, { tier, group: g, fixed: !!fixed, homeSpot: { x, z } });
   e.heading = e.turretYaw = rng() * 6.28;
   if (hasMorale(e)) { e.rank = foeRank(tier); e.mor = null; } // iteration 123: his level of experience (morale.js)
+  joinDoctrine(g, e, tier); // iteration 127: the group's quality, training and level, and its leader (doctrine.js)
   if (g.n0 != null && !e.role) { e.role = e.veh ? 'circle' : ENEMY[kind] && ENEMY[kind].rocket ? 'rocket' : fixed ? 'fixed' : 'pin'; g.n0++; } // iteration 125: one joining a group already in a fight (a lorry's load) gets a role too
   g.members.push(e); return e;
 }
