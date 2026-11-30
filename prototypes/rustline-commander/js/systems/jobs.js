@@ -25,14 +25,26 @@ function jobOptions(m) {
 /** Soldier m takes Job k: the new Job's weapon, look and level 0; the share of health he had stays. */
 function setJob(m, k) {
   if (!jobOptions(m).includes(k)) return false;
+  const why = jobBlock(m, k); if (why) { say('Radio', why, '#e0a070'); return false; }
   const f = m.hp / Math.max(1, m.maxhp), sq = m.squad;
   m.kind = k; m.rank = 0; m.xp = 0; m.maxhp = unitHp(m); m.hp = Math.max(1, m.maxhp * f);
   if (m.model) { dropFigure(m.model); m.model = null; } // view.js makes the new figure
   if (sq) { const i = sq.members.indexOf(m); if (i >= 0) sq.slots[i] = k; if (!sq.named) sq.name = squadName(sq.slots); }
   floatText(m.x, m.y + 2.6, m.z, UT[k].name + '!', '#ffd36a');
   if (sq) say(sq.name, 'Nuovo incarico: ' + UT[k].name + '.', '#ffd36a');
+  if (sq && k === 'sniper' && footKinds(sq).length > tune.sniper_team) { const to = moveUnits([m], null); if (to) say(to.name, 'Il cecchino ora è un battitore libero: affiancagli un esploratore.', '#ffd36a'); }
   sfx('coin');
   return true;
+}
+/**
+ * Why soldier m may not take Job k now (iteration 116), or null: the squad's make-up (compoBlock) with him in it. A
+ * new sniper in a big squad leaves for a squad of his own, so he is held back only when no squad is free for him.
+ */
+function jobBlock(m, k) {
+  const sq = m.squad; if (!sq) return null;
+  const ks = footKinds(sq), i = ks.indexOf(m.kind); if (i >= 0) ks.splice(i, 1);
+  if (k === 'sniper') return ks.length + 1 > tune.sniper_team && state.squads.length >= maxSquads() ? 'Il cecchino vuole una squadra sua: ci sono già ' + maxSquads() + ' squadre.' : null;
+  return compoBlock([...ks, k]);
 }
 /** A soldier's place on the ladder: 0-3 as a Recruit, 3-6 in a Job, 6-9 specialised (the stage, then the level). */
 function soldierLevel(m) { return (JOBS[m.kind] ? JOBS[m.kind].stage * 3 : 0) + (m.rank || 0); }
@@ -82,11 +94,11 @@ function drawJobPick() {
   rrect(x, y, w, h, 6, 'rgba(24,18,14,0.96)', '#ffd36a');
   text(UT[P.m.kind].name + ' ' + JOB_LEVELS[P.m.rank || 0] + ': scegli il nuovo incarico', x + 12, y + 15, 12, '#ffd9a0', 'left');
   opts.forEach((k, i) => {
-    const r = { k, x: x + 6, y: y + 26 + i * rh, w: w - 12, h: rh - 4 }, on = inRect(r, MS.x, MS.y);
-    rrect(r.x, r.y, r.w, r.h, 4, on ? 'rgba(255,211,106,0.18)' : 'rgba(0,0,0,0.3)', on ? '#ffd36a' : '#5a4030');
-    unitIcon(k, r.x + 18, r.y + r.h / 2, 20, '#a8d870');
-    text(UT[k].name, r.x + 36, r.y + 11, 13, HC.text, 'left');
-    text(wrap(ROLE_DESC[k] || '', r.w - 44, 11)[0], r.x + 36, r.y + 26, 11, HC.dim, 'left');
+    const r = { k, x: x + 6, y: y + 26 + i * rh, w: w - 12, h: rh - 4 }, on = inRect(r, MS.x, MS.y), why = jobBlock(P.m, k);
+    rrect(r.x, r.y, r.w, r.h, 4, on && !why ? 'rgba(255,211,106,0.18)' : 'rgba(0,0,0,0.3)', on && !why ? '#ffd36a' : '#5a4030');
+    unitIcon(k, r.x + 18, r.y + r.h / 2, 20, why ? '#6a5a50' : '#a8d870');
+    text(UT[k].name, r.x + 36, r.y + 11, 13, why ? HC.dim : HC.text, 'left');
+    text(wrap(why || (k === 'sniper' && footKinds(P.m.squad).length > tune.sniper_team ? 'Lascia la squadra: battitore libero, con al più un compagno.' : ROLE_DESC[k] || ''), r.w - 44, 11)[0], r.x + 36, r.y + 26, 11, why ? '#e0a070' : HC.dim, 'left');
     UI.jobOpts.push(r);
   });
 }

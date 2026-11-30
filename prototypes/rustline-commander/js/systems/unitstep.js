@@ -18,6 +18,7 @@ function updateUnits(dt) {
     if (g && !g.alert && dist2(e, tk) > 90 * 90) continue; // far and calm: asleep
     e.think -= dt; e.cool -= dt; e.recoil = Math.max(0, (e.recoil || 0) - dt * 3);
     const w = weapon(UT[e.kind].w);
+    if (!e.team && e.kind === 'sniper') w.range *= modOf(e).range; // iteration 116: a scout spotting for him
     if (e.think <= 0) {
       e.think = 0.35 + rng() * 0.15;
       e.target = e.climbH != null ? null : pickTarget(e, w); // on a rock face: hands on the rock, no shooting
@@ -308,7 +309,7 @@ function suppressing(e) {
 /** The leg of its squad's plan a unit walks now (null: no plan, or arrived). */
 function legNow(e) { const o = e.squad && e.squad.order; return o && o.t === 'move' && !o.done ? o.pts[o.i] : null; }
 function pickTarget(e, w) {
-  const sight = (e.team ? tune.raider_sight * (w.sight || 1) : e.kind === 'sniper' ? tune.sniper_sight : tune.sight_range) + (e.rank || 0) * 2;
+  const sight = (e.team ? tune.raider_sight * (w.sight || 1) : e.kind === 'sniper' ? tune.sniper_sight * modOf(e).sight : tune.sight_range) + (e.rank || 0) * 2;
   const spot = e.kind === 'sniper' && !e.team; // the sniper fires on what his side sees, as far as his rifle reaches (iteration 63)
   const R = w.indirect || spot ? w.range : Math.min(w.range, sight + (e.veh ? 6 : 0));
   const up = o => Math.max(0, Math.min(tune.high_max, e.y - o.y)) * tune.high_sight; // iteration 65: from above he sees farther (never past his weapon)

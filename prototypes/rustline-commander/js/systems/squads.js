@@ -392,6 +392,7 @@ function roleUpkeep(sq, ms) {
     if (m.kind === 'sniper') { sniperUpkeep(m, sq); continue; }
     if (marching || sq.order.ambush || m.moving) continue;
     if (!(state.t - (m.combatT || -99) < 6 && m.threat && m.threat.alive)) continue;
+    if (m.kind === 'mg' && m.nest) continue; // iteration 116: a gunner in his nest holds it, he does not wander off to dig another
     if (tune.smart_soldiers) { soldierPosition(m, sq); continue; } // tactics.js: the best spot by role against every threat
     if (state.t - (m.coverT || -99) < 4) continue;
     const R = ROLE[m.kind] || ROLE.rifle, t = m.threat;
@@ -413,7 +414,7 @@ function sniperUpkeep(m, sq) {
   const tk = state.tank, o = sq.order;
   let ax = m.x, az = m.z, R = 9;
   if (o.t === 'follow') { ax = tk.x - Math.sin(tk.heading) * 14; az = tk.z - Math.cos(tk.heading) * 14; R = 12; }
-  else if (o.t === 'move') { const p = o.pts[Math.min(o.i, o.pts.length - 1)]; ax = p.x; az = p.z; R = 10; }
+  else if (o.t === 'move') { const p = o.pts[Math.min(o.i, o.pts.length - 1)]; ax = p.x; az = p.z; R = o.perch ? 7 : 10; }
   else if (o.t === 'attack' && o.target && o.target.alive) {
     const t = o.target, d = Math.hypot(m.x - t.x, m.z - t.z) || 1, keep = Math.min(d, tune.sniper_range * 0.8);
     ax = t.x + (m.x - t.x) / d * keep; az = t.z + (m.z - t.z) / d * keep; R = 12;
@@ -714,6 +715,12 @@ function dropCarry(m) { const p = m.carry; if (!p) return; m.carry = null; p.tak
 /** The untaken pickup within 2.5 m of (x,z), or null. */
 function pickupAt(x, z) { let best = null, bd = 2.5 * 2.5; for (const p of state.pickups) { if (p.taken) continue; const d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < bd) { bd = d; best = p; } } return best; }
 /** Fortifica qui: the squad goes there; on arriving its engineers lay sandbags and its machine gunners dig a nest, facing face. */
+/** Appostati qui (iteration 116): the sniper's squad goes to (x,z) and he takes the best post near it (overwatchSpot), facing face. */
+function orderPerch(sq, x, z, face) {
+  orderMove(sq, x, z, 'cover', false, face); sq.order.perch = true;
+  for (const m of alive(sq)) if (m.kind === 'sniper') { m.snipeT = -99; m.post = null; }
+  say(sq.name, 'Cecchino: cerco una posizione in alto, con la visuale libera.');
+}
 function orderFortify(sq, x, z, face) {
   if (face == null) { const en = nearestEnemyTo(x, z, 0, 60); face = en ? Math.atan2(en.x - x, en.z - z) : headingTo(alive(sq), x, z); }
   orderMove(sq, x, z, 'auto', false, face); sq.order.fortify = { face };
@@ -725,7 +732,7 @@ function fortifyNow(sq, ms, o) {
   for (const m of ms) {
     if (m.veh || m.garrison || m.inside) continue;
     if (m.kind === 'eng') { n += placeBags(m, o.fortify.face); m.buildT = state.t; }
-    else if (m.kind === 'mg') { n += placeBags(m, o.fortify.face); m.nest = true; m.stillT = state.t; floatText(m.x, m.y + 2.2, m.z, 'nido di mitragliatrice', '#e0c890'); }
+    else if (m.kind === 'mg') { n += placeBags(m, o.fortify.face, true); m.nest = true; m.nestFace = o.fortify.face; m.stillT = state.t; floatText(m.x, m.y + 2.2, m.z, 'nido di mitragliatrice', '#e0c890'); }
   }
   if (n) { sfx('crunch', ms[0].x, ms[0].z); say(sq.name, 'Posizione fortificata.', '#e0c890'); } else say(sq.name, 'Niente da costruire qui.', '#e0a070');
   o.fortify = null;
@@ -827,6 +834,21 @@ function regroupTo(n) {
   if (to) { for (const s of state.squads) s.selected = s === to; state.picked = null; if (veh) say('Radio', 'I mezzi restano squadre a sé.', '#e0a070'); }
 }
 /**
+ * Why a squad of these soldier kinds may not be (iteration 116, design/vehicle-modules-v2.md: "Squadre, fase 2b"), or
+ * null when it may: a sniper works alone or with one partner (sniper_team); medics, engineers, radiomen and anti-tank
+ * at most spec_max each; machine gunners at most mg_max. Riflemen, scouts and recruits: as many as fit.
+ */
+function compoBlock(kinds) {
+  const c = {}; for (const k of kinds) c[k] = (c[k] || 0) + 1;
+  if (c.sniper && kinds.length > tune.sniper_team) return 'Il cecchino lavora da solo o con un compagno: al massimo ' + tune.sniper_team + ' nella sua squadra.';
+  if (c.sniper > 1) return 'Un solo cecchino per squadra.';
+  for (const k of ['medic', 'eng', 'radio', 'at']) if (c[k] > tune.spec_max) return 'Al massimo ' + tune.spec_max + ' ' + UT[k].name.toLowerCase() + ' per squadra.';
+  if (c.mg > tune.mg_max) return 'Al massimo ' + tune.mg_max + ' mitraglieri per squadra.';
+  return null;
+}
+/** The kinds of squad sq's living soldiers (vehicles apart). */
+function footKinds(sq) { return sq ? sq.members.filter(m => m && m.alive && !m.veh).map(m => m.kind) : []; }
+/**
  * Moves soldiers into squad `to` (null: a new squad at the end). Vehicles never move: a vehicle is a
  * squad of its own. Squads left with nobody alive go and the rest are numbered again. Returns the squad.
  */
@@ -840,6 +862,8 @@ function moveUnits(us, to) {
     to = newSquad(); made = true;
   }
   if (to.slots.length + us.length > tune.squad_size) { say('Radio', 'Al massimo ' + tune.squad_size + ' soldati per squadra.', '#e0a070'); if (made) state.squads.splice(state.squads.indexOf(to), 1); return null; }
+  const why = compoBlock([...footKinds(to), ...us.map(m => m.kind)]); // iteration 116: the squad's make-up
+  if (why) { say('Radio', why, '#e0a070'); if (made) state.squads.splice(state.squads.indexOf(to), 1); return null; }
   const from = new Set();
   for (const m of us) {
     const q = m.squad, i = q.members.indexOf(m);

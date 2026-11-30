@@ -289,6 +289,22 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   Normale (di corsa, spara a tutto, al riparo), Aggressiva (di corsa, un ordine sul terreno è un assalto). Escono dal
   menu: vai senza sparare, agguato, sorveglia il settore, aggiungi tappa, le impostazioni (`menu_hold`, `POSTURES`).
   Restano i tasti V, F, R, T, H, B, U, Z, X, C e Shift + click destro per le tappe.
+- Squadre, fase 2b (iterazione 116; il direttore: "i cecchini dovrebbero essere battitori liberi, in squadra con al
+  massimo un altro soldato (un esploratore aumenta la gittata; un medico cura automaticamente le truppe, un geniere
+  aumenta la velocità di costruzione dei nidi di mitragliatrice [...])" e "i mitraglieri costruiscono i nidi di
+  mitragliatrice in modo strano"). Composizioni: un cecchino sta da solo o con un compagno (`sniper_team` 2); al
+  massimo un medico, un geniere, un radiofonista e un anticarro per squadra (`spec_max` 1) e due mitraglieri
+  (`mg_max` 2); fucilieri, esploratori e reclute quanti ne stanno. Uno spostamento che rompe la regola è rifiutato
+  via radio; nella scelta del mestiere la voce che la rompe è grigia con il motivo. Un soldato che diventa cecchino in
+  una squadra grande ne esce in una squadra sua ("battitore libero"); se le squadre sono già al massimo, aspetta.
+  Bonus: un esploratore accanto al cecchino porta gittata e vista del cecchino a x1,2 (`spotter_k`); un geniere nella
+  squadra dimezza il tempo del nido e dei sacchi (`eng_nest_k` 0,5); il medico cura già da solo. Nido: il mitragliere
+  si interra solo se c'è un fronte, cioè una minaccia o una direzione data dall'ordine (la freccia trascinata, Fortifica
+  qui), mai verso dove guardava per caso; i sacchi sono una mezzaluna di cinque a 2 m, da -75° a +75° verso quel fronte
+  (`nest_arc`, `nest_radius`); dove ci sono già sacchi non ne mette altri sopra; nel nido resta lì e non va a
+  scavarne un altro. Il geniere mette sacchi da solo solo se la squadra tiene la posizione E c'è una minaccia, verso di
+  essa. Cecchino: per una squadra con cecchino il click destro rapido sul terreno è "Appostati qui": il cecchino cerca
+  entro 7 m il posto più alto con visuale libera e lontano dal nemico (`orderPerch`).
 - Lanciamissili (iterazione 113; il direttore: "al momento lancia i missili in linea retta come se fosse il
   lanciarazzi a carica cava; i missili del lanciamissili dovrebbero seguire invece una traiettoria da MLRS, su bersagli
   multipli"): ogni razzo sale ripido fino a un culmine pari al 40% della distanza (almeno 10 m) e ricade quasi in

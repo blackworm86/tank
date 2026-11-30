@@ -475,6 +475,13 @@ window.CONFIG = {
   grenade_damage: { value: 40, min: 5, max: 200, step: 5 },
   grenade_blast: { value: 1.6, min: 0.5, max: 4, step: 0.1 },
   nest_time: { value: 4, min: 0, max: 30, step: 0.5 },            // seconds a machine gunner stands before his nest is up
+  nest_arc: { value: 75, min: 0, max: 90, step: 5 },              // iteration 116: the nest's sandbags, a crescent from -arc to +arc degrees
+  nest_radius: { value: 2, min: 1, max: 3, step: 0.1 },         // and how far in front of the gunner
+  sniper_team: { value: 2, min: 1, max: 4, step: 1 },             // iteration 116: a sniper's squad holds him and at most one other
+  spec_max: { value: 1, min: 1, max: 4, step: 1 },                // medics, engineers, radiomen, anti-tank: at most this many of each per squad
+  mg_max: { value: 2, min: 1, max: 4, step: 1 },                  // machine gunners per squad
+  spotter_k: { value: 1.2, min: 1, max: 2, step: 0.05 },          // a scout beside a sniper: his range and sight, x
+  eng_nest_k: { value: 0.5, min: 0.1, max: 1, step: 0.05 },       // an engineer in the squad: nest and sandbag time, x
   nest_rate: { value: 0.75, min: 0.3, max: 1, step: 0.05 },       // his time between bursts in the nest
   nest_sup: { value: 1.6, min: 1, max: 4, step: 0.1 },            // and how much longer it pins them down
   radio_op_range: { value: 18, min: 4, max: 60, step: 1 },        // a radio operator's own ring
