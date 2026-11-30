@@ -307,6 +307,9 @@ window.CONFIG = {
   laser_weight: { value: 0.6, min: 0, max: 3, step: 0.1 },
   laser_l1: { value: 1.4, min: 1, max: 3, step: 0.05 },           // level 1 (bigger radiators): heat time x
   laser_l2: { value: 1.6, min: 1, max: 3, step: 0.05 },           // level 2 (second lens): build-up x, and the smoke lets this much more through
+  laser_beam_w: { value: 0.16, min: 0.02, max: 1, step: 0.01 },  // radius of the beam's red glow, metres
+  laser_core_w: { value: 0.06, min: 0.01, max: 0.5, step: 0.01 }, // radius of its white-hot core
+  laser_sparks: { value: 3, min: 0, max: 12, step: 1 },           // sparks a frame thrown where it touches a unit (half on walls)
   laser_twin: { value: 0.7, min: 0.2, max: 2, step: 0.05 },       // level 3 (twin emitters): metres between the two beams
   how_damage: { value: 170, min: 20, max: 600, step: 10 },        // howitzer: direct hit damage
   how_blast: { value: 4.2, min: 1, max: 8, step: 0.1 },           // blast radius

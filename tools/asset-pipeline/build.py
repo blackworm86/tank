@@ -775,7 +775,8 @@ def engine_upgrades(spec, hull, names):
         lay_parts(parts, g, names)
 
 
-WEAPON_TAG = {'ac25': 'WAC25', 'c105': 'W105', 'c75': 'WC75', 'flamer': 'WFLAM'}
+WEAPON_TAG = {'ac25': 'WAC25', 'c105': 'W105', 'c75': 'WC75', 'flamer': 'WFLAM',
+              'gl': 'WGL', 'rl': 'WRL', 'railgun': 'WRAIL', 'laser': 'WLAS', 'howitzer': 'WHOW', 'mlrs': 'WMLRS'}
 
 
 def weapon_upgrades(spec, gun, names):
@@ -801,6 +802,7 @@ def weapon_upgrades(spec, gun, names):
     f = gp.get('coax', {}).get('face', 0.05); sx = gp.get('coax', {}).get('at', [0.17])[0]; s = 1 if sx >= 0 else -1
     cylz = lambda z0, z1, r, mat='dark', sides=8, x=0, y=0: {'kit': 'Cylinder', 'ax': 'z', 'at': [round(x, 3), round(y, 3), round((z0 + z1) / 2, 3)], 'p': {'Radius': round(r, 3), 'Length': round(z1 - z0, 3), 'Sides': sides}, 'mat': mat}
     bx = lambda x, y, z, sx_, sy, sz, mat='paint2', rot=None: dict({'kit': 'Box', 'at': [round(x, 3), round(y, 3), round(z, 3)], 'p': {'Size': [round(sx_, 3), round(sz, 3), round(sy, 3)]}, 'mat': mat}, **({'rot': rot} if rot else {}))
+    cylx = lambda x, y, z, r, w, mat='dark', sides=8: {'kit': 'Cylinder', 'ax': 'x', 'at': [round(x, 3), round(y, 3), round(z, 3)], 'p': {'Radius': round(r, 3), 'Length': round(w, 3), 'Sides': sides}, 'mat': mat}
     for wid, W in Wp.items():
         tag = WEAPON_TAG[wid]; k = W.get('k', 1.0); L = W['len']; lv = [[], [], [], []]
         if wid == 'ac25':
@@ -860,6 +862,132 @@ def weapon_upgrades(spec, gun, names):
             for e in (-1, 1):
                 lv[3] += [bx(e * rb * 1.3, -rb * 0.8, L + 0.07, 0.03, 0.03, 0.05, 'black'),
                           bx(e * rb * 2.1, 0, L + 0.05, 0.02, rb * 2.4, 0.24, 'steel'), bx(0, e * rb * 1.2, L + 0.05, rb * 4.2, 0.02, 0.24, 'steel')]
+        elif wid == 'gl':  # concept references/concepts/lanciagranate/lanciagranate-v02.webp
+            sl = gp['p'].get('Sleeve', 0.1); rw, rh, rl = 0.26 * k, 0.22 * k, 0.46 * k; z0 = f + 0.01   # the receiver, clear of the coaxial
+            xb = s * sl; xa = xb - s * rw; pc = (xa + xb) / 2; rb = 0.05 * k
+            lv[0] += [bx(pc, 0, z0 + rl / 2, rw, rh, rl), bx(pc, rh / 2 + 0.012, z0 + rl * 0.45, rw * 0.6, 0.024, rl * 0.7, 'dark'),
+                      bx(pc, 0, z0 + rl + 0.015, rw * 0.9, rh * 0.9, 0.03, 'dark'),
+                      cylz(z0 + rl, L - 0.13 * k, rb, 'paint2'), cylz(L - 0.15 * k, L, 0.065 * k, 'black', 6), bx(0, 0, L - 0.07 * k, 0.15 * k, 0.03, 0.035, 'dark')]
+            xd = xa - s * 0.06 * k; yd = -0.03 * k                                               # the drum on the far side, its feed
+            lv[0] += [cylx(xd, yd, z0 + rl * 0.45, 0.13 * k, 0.12 * k, 'paint2', 10), cylx(xd - s * 0.01, yd, z0 + rl * 0.45, 0.05 * k, 0.12 * k, 'dark', 8),
+                      bx(xa - s * 0.004, 0.02 * k, z0 + rl * 0.45, 0.012, 0.08 * k, 0.1 * k, 'dark')]
+            # 1: a second drum beside the first
+            xd2 = xd - s * 0.12 * k
+            lv[1] += [cylx(xd2, yd, z0 + rl * 0.45, 0.13 * k, 0.12 * k, 'paint2', 10), cylx(xd2 - s * 0.01, yd, z0 + rl * 0.45, 0.05 * k, 0.12 * k, 'dark', 8)]
+            # 2: a perforated cooling jacket on the barrel
+            perforated(lv[2], 0, 0, round(z0 + rl + 0.05 * k, 3), round((L - 0.15 * k - z0 - rl) * 0.75, 3), round(0.068 * k, 3), s, mat='dark', n=4)
+            # 3: a sight box with its ranging laser on the receiver's front, an armoured cover over the drums
+            ys = rh / 2 + 0.045 * k
+            lv[3] += [bx(pc, ys, z0 + rl * 0.8, 0.09 * k, 0.09 * k, 0.15 * k, 'dark'), cylz(z0 + rl * 0.8 + 0.075 * k, z0 + rl * 0.8 + 0.095 * k, 0.03 * k, 'lens', 8, pc, ys),
+                      cylz(z0 + rl * 0.8, z0 + rl * 0.8 + 0.14 * k, 0.015 * k, 'black', 6, pc + s * 0.06 * k, ys),
+                      bx(xd - s * 0.06 * k, yd + 0.13 * k + 0.008, z0 + rl * 0.45, 0.28 * k, 0.02, 0.3 * k, 'plate')]
+        elif wid == 'rl':  # concept references/concepts/lanciarazzi/lanciarazzi-v02.webp
+            sl = gp['p'].get('Sleeve', 0.1); pw, ph = 0.36 * k, 0.34 * k; z0 = f + 0.14 * k; pl = L - z0  # the pod of four tubes, no taller than the mantlet,
+            xb = s * sl; xa = xb - s * pw; pc = (xa + xb) / 2; yp = ph / 2 - 0.07 * k                   # raised: turned over the deck it clears the load
+            lv[0] += [bx(pc - s * 0.02 * k, yp, z0 - 0.03 * k, pw + 0.04 * k, ph + 0.04 * k, 0.06 * k, 'paint2'),          # its mantlet plate
+                      bx(pc, yp, z0 + pl / 2, pw, ph, pl), bx(pc, yp + ph / 2 + 0.01, L - 0.03, pw, 0.02, 0.05, 'dark'),
+                      cylz(f + 0.01, z0 - 0.06 * k + 0.005, min(0.06 * k, sl), 'paint2', 8)]              # on the cradle's stub
+            for zz in (z0 + 0.25 * pl, z0 + 0.7 * pl): lv[0].append(bx(pc, yp, zz, pw + 0.02, ph + 0.02, 0.04, 'dark'))
+            for i in (-1, 1):
+                for j in (-1, 1): lv[0].append(cylz(L - 0.03, L + 0.005, 0.06 * k, 'black', 8, pc + i * pw / 4, yp + j * ph / 4))
+            # 1: a blast deflector over the pod's back, leaning back
+            lv[1].append({'kit': 'Beam', 'a': [round(pc, 3), round(yp + ph / 2 - 0.005, 3), round(z0 + 0.12 * k, 3)], 'b': [round(pc, 3), round(yp + ph / 2 + 0.13 * k, 3), round(z0 + 0.01, 3)], 'w': round(pw * 0.9, 3), 't': 0.02, 'mat': 'plate'})
+            # 2: the six-tube pod: a third column on the far side, the same height
+            xc = xa - s * pw / 4
+            lv[2] += [bx(xc + s * 0.005, yp, z0 + pl / 2, pw / 2 + 0.01, ph, pl)]
+            for j in (-1, 1): lv[2].append(cylz(L - 0.03, L + 0.005, 0.06 * k, 'black', 8, xc, yp + j * ph / 4))
+            # 3: a guidance sight with a big lens on the pod's far side, its cable back to the plate
+            xg = xa - s * (pw / 2 + 0.07 * k - 0.004)
+            lv[3] += [bx(xg, yp + 0.05 * k, L - 0.2 * k, 0.14 * k, 0.16 * k, 0.24 * k, 'dark'), cylz(L - 0.08 * k, L - 0.06 * k, 0.05 * k, 'lens', 10, xg, yp + 0.05 * k),
+                      {'kit': 'Beam', 'a': [round(xg, 3), round(yp - 0.03 * k, 3), round(L - 0.32 * k, 3)], 'b': [round(xa - s * pw / 2, 3), round(yp - 0.03 * k, 3), round(z0 - 0.005, 3)], 't': 0.025, 'mat': 'black'}]
+        elif wid == 'railgun':  # concept references/concepts/railgun/railgun-v02.webp
+            sl = gp['p'].get('Sleeve', 0.1); cw, ch, cl = 0.34 * k, 0.3 * k, 0.42 * k; z0 = f + 0.01   # the capacitor box, clear of the coaxial
+            xb = s * sl; xa = xb - s * cw; pc = (xa + xb) / 2; zb = z0 + cl; a = min(0.09 * k, sl - 0.025 * k); zm = (zb + L) / 2
+            lv[0] += [bx(pc, 0, z0 + cl / 2, cw, ch, cl), bx(pc, ch / 2 + 0.012, z0 + cl / 2, cw * 0.8, 0.024, cl * 0.8, 'dark'),
+                      {'kit': 'Stripe', 'at': [round(xa - s * 0.003, 3), round(-ch * 0.25, 3), round(z0 + cl * 0.5, 3)], 'rot': [0, 0, round(s * 90, 1)], 'p': {'Width': round(ch * 0.3, 3), 'Length': round(cl * 0.6, 3), 'Count': 4}}]
+            for ex in (-1, 1):                                                                   # the square open barrel: four longerons,
+                for ey in (-1, 1): lv[0].append(bx(ex * a, ey * a, zm, 0.035 * k, 0.035 * k, L - zb))
+            lv[0] += [bx(0, a - 0.025 * k, zm, a * 1.3, 0.02 * k, L - zb, 'dark'), bx(0, -a + 0.025 * k, zm, a * 1.3, 0.02 * k, L - zb, 'dark'),  # the two rails,
+                      bx(0, 0, zm, 0.015 * k, a * 1.1, L - zb - 0.06, 'glow')]                  # the glow between them
+            for zz in (zb + 0.06 * k, zm, L - 0.05 * k):                                         # square clamps
+                lv[0] += [bx(0, a + 0.015 * k, zz, 2 * a + 0.06 * k, 0.03 * k, 0.06 * k, 'dark'), bx(0, -a - 0.015 * k, zz, 2 * a + 0.06 * k, 0.03 * k, 0.06 * k, 'dark'),
+                          bx(-a - 0.015 * k, 0, zz, 0.03 * k, 2 * a, 0.06 * k, 'dark'), bx(a + 0.015 * k, 0, zz, 0.03 * k, 2 * a, 0.06 * k, 'dark')]
+            for e in (-1, 1):                                                                    # power cables from the box to the first clamp
+                lv[0].append({'kit': 'Beam', 'a': [round(pc - s * cw * 0.3, 3), round(e * ch * 0.3, 3), round(zb - 0.01, 3)], 'b': [round(-a - 0.03 * k, 3), round(e * a * 0.6, 3), round(zb + 0.06 * k, 3)], 't': 0.025, 'mat': 'black'})
+            # 1: cooling fins along the barrel's top
+            n = 6
+            for i in range(n): lv[1].append(bx(0, a + 0.0175 * k + 0.022 * k, zb + 0.15 * k + i * (L - zb - 0.3 * k) / (n - 1), 2 * a + 0.02 * k, 0.05 * k, 0.015, 'steel'))
+            # 2: a second capacitor bank beside the box on the far side, cabled to it
+            lv[2] += [bx(xa - s * 0.09 * k, -0.02 * k, z0 + cl * 0.5, 0.18 * k, ch * 0.85, cl * 0.8), bx(xa - s * 0.09 * k, ch * 0.425 - 0.02 * k + 0.012, z0 + cl * 0.5, 0.14 * k, 0.024, cl * 0.6, 'dark')]
+            # 3: a muzzle stabiliser ring, liquid cooling pipes along the barrel's underside
+            lv[3] += [bx(0, 0, L - 0.04, 2 * a + 0.12 * k, 2 * a + 0.12 * k, 0.05 * k, 'black')]
+            for e in (-1, 1): lv[3].append(cylz(zb + 0.12 * k, L - 0.12 * k, 0.02 * k, 'steel', 6, e * a * 0.5, -a - 0.03 * k - 0.02 * k))
+        elif wid == 'laser':  # concept references/concepts/laser/laser-v01.webp
+            sl = gp['p'].get('Sleeve', 0.1); gw, gh, gl_ = 0.32 * k, 0.32 * k, 0.4 * k; z0 = f + 0.01   # the generator, clear of the coaxial
+            xb = s * sl; xa = xb - s * gw; pc = (xa + xb) / 2; zt = z0 + gl_; rt = min(0.1 * k, sl)
+            lv[0] += [bx(pc, 0, z0 + gl_ / 2, gw, gh, gl_), bx(pc, gh / 2 + 0.012, z0 + gl_ / 2, gw * 0.8, 0.024, gl_ * 0.8, 'dark'),
+                      {'kit': 'Grille', 'at': [round(xa - s * 0.002, 3), 0, round(z0 + gl_ / 2, 3)], 'rot': [0, 0, -90 * s], 'p': {'Width': round(gh - 0.06, 3), 'Length': round(gl_ - 0.06, 3), 'Slats': 5}, 'mat': {'Well': 'dark', 'Slat': 'steel'}},
+                      cylz(zt, L - 0.14 * k, rt, 'paint2', 10), cylz(L - 0.16 * k, L, rt * 1.2, 'dark', 10), cylz(L - 0.035, L - 0.01, rt * 0.8, 'lens', 10),
+                      bx(0, rt * 1.2 + 0.008, L - 0.06 * k, rt * 1.6, 0.02, 0.1 * k, 'paint2')]          # the lens, recessed, its shutter up
+            for zz in (zt + 0.12 * k, L - 0.35 * k): lv[0].append(cylz(zz, zz + 0.04, rt * 1.12, 'dark', 10))
+            lv[0].append(cylz(zt, L - 0.18 * k, 0.018 * k, 'steel', 6, -s * (rt + 0.012 * k), -rt * 0.3))   # the coolant pipe on the far side
+            # 1: radiator fins along the tube's top
+            for i in range(5): lv[1].append(bx(0, rt + 0.02 * k, zt + 0.2 * k + i * 0.1 * k, rt * 1.5, 0.05 * k, 0.018, 'steel'))
+            # 2: a focusing housing with a second lens halfway along the tube
+            zh = (zt + L - 0.16 * k) / 2 + 0.12 * k
+            lv[2] += [cylz(zh - 0.09 * k, zh + 0.09 * k, rt * 1.35, 'paint2', 10), cylz(zh + 0.09 * k, zh + 0.11 * k, rt * 0.7, 'lens', 10)]
+            # 3: a twin emitter on the far side, braced to the first
+            x2 = -s * (rt * 2 + 0.05 * k); r2 = rt * 0.8
+            lv[3] += [cylz(zt, L - 0.12 * k, r2, 'paint2', 10, x2), cylz(L - 0.14 * k, L - 0.02, r2 * 1.2, 'dark', 10, x2), cylz(L - 0.05, L - 0.03, r2 * 0.8, 'lens', 10, x2),
+                      bx(x2 / 2, 0, zt + 0.05 * k, abs(x2), rt * 0.8, 0.06 * k, 'dark'), bx(x2 / 2, 0, L - 0.4 * k, abs(x2), rt * 0.6, 0.05 * k, 'dark')]
+        elif wid == 'howitzer':  # concept references/concepts/obice/obice-v01.webp
+            sl = gp['p'].get('Sleeve', 0.1); rb = min(0.085 * k, sl); z0 = f + 0.01; rc = 0.075 * k; yc = sl + rc   # a short fat barrel, the recoil cylinder over it
+            lv[0] += [cylz(z0, z0 + 0.6 * k, min(rb * 1.15, sl), 'paint2', 10), cylz(z0 + 0.6 * k, L - 0.3 * k, rb, 'paint2', 10),
+                      cylz(z0, z0 + 1.0 * k, rc, 'paint2', 8, 0, yc), cylz(z0 + 1.0 * k, z0 + 1.04 * k, rc * 0.7, 'dark', 8, 0, yc)]
+            for zz in (z0 + 0.3 * k, z0 + 0.85 * k): lv[0].append(bx(0, (rb + yc - rc) / 2 + 0.005, zz, 0.09 * k, yc - rc - rb + 0.03, 0.07, 'dark'))
+            bz = L - 0.3 * k                                                                     # the big double-baffle brake
+            lv[0] += [cylz(bz, L, rb * 1.45, 'dark', 10), bx(0, 0, bz + 0.08 * k, rb * 3.6, rb * 1.5, 0.045, 'black'), bx(0, 0, bz + 0.21 * k, rb * 3.6, rb * 1.5, 0.045, 'black')]
+            xp = -s * (sl + 0.02 * k)                                                            # the high-elevation cradle's plate on the far side,
+            lv[0] += [bx(xp, -0.04 * k, z0 + 0.3 * k, 0.04 * k, 0.2 * k, 0.6 * k)]
+            xr = xp - s * (0.02 * k + 0.09 * k)                                                  # the ready rack of shells hung on it
+            lv[0] += [bx(xr, -0.03 * k, z0 + 0.24 * k, 0.18 * k, 0.14 * k, 0.3 * k, 'dark')]
+            for i in range(3): lv[0].append(cylz(z0 + 0.39 * k, z0 + 0.47 * k, 0.03 * k, 'brass', 6, xr + (i - 1) * 0.055 * k, -0.03 * k))
+            # 1: the rammer arm folded along the cradle plate's top
+            yt = -0.04 * k + 0.1 * k
+            lv[1] += [{'kit': 'Beam', 'a': [round(xp, 3), round(yt - 0.005, 3), round(z0 + 0.05 * k, 3)], 'b': [round(xp, 3), round(yt + 0.02 * k, 3), round(z0 + 0.3 * k, 3)], 't': 0.035, 'mat': 'steel'},
+                      {'kit': 'Beam', 'a': [round(xp, 3), round(yt + 0.02 * k, 3), round(z0 + 0.3 * k, 3)], 'b': [round(xp, 3), round(yt - 0.005, 3), round(z0 + 0.55 * k, 3)], 't': 0.035, 'mat': 'steel'},
+                      bx(xp, yt + 0.02 * k, z0 + 0.3 * k, 0.05 * k, 0.05 * k, 0.05 * k, 'dark')]
+            # 2: a fume extractor halfway along the barrel
+            zm = (z0 + 0.6 * k + bz) / 2
+            lv[2] += [cylz(zm - 0.13 * k, zm + 0.13 * k, rb * 1.5, 'paint2', 10)]
+            # 3: a ballistic computer on the recoil cylinder, a muzzle-velocity radar on the cradle plate
+            lv[3] += [bx(0, yc + rc + 0.05 * k, z0 + 0.95 * k, 0.1 * k, 0.1 * k, 0.16 * k, 'dark'),
+                      bx(xp - s * 0.04 * k, yt + 0.01 * k, z0 + 0.62 * k, 0.06 * k, 0.1 * k, 0.08 * k, 'dark'), cylz(z0 + 0.66 * k, z0 + 0.68 * k, 0.045 * k, 'steel', 8, xp - s * 0.04 * k, yt + 0.02 * k)]
+        elif wid == 'mlrs':  # concept references/concepts/lanciamissili/lanciamissili-v01.webp
+            sl = gp['p'].get('Sleeve', 0.1); pw, ph = 0.5 * k, 0.4 * k; z0 = f + 0.14 * k; pl = L - z0   # the pod of twelve tubes, clear of the coaxial,
+            xb = s * sl; xa = xb - s * pw; pc = (xa + xb) / 2; yp = ph / 2 - 0.08 * k                   # raised over the deck's load
+            lv[0] += [bx(pc - s * 0.02 * k, yp, z0 - 0.03 * k, pw + 0.04 * k, ph + 0.08 * k, 0.06 * k, 'plate'),   # the blast shield behind it
+                      bx(pc, yp, z0 + pl / 2, pw, ph, pl), bx(pc, yp, z0 + pl * 0.55, pw + 0.02, ph + 0.02, 0.05, 'dark'),
+                      cylz(f + 0.01, z0 - 0.06 * k + 0.005, min(0.06 * k, sl), 'paint2', 8)]
+            def mouths(P, yc):
+                for i in range(4):
+                    for j in range(3): P.append(cylz(L - 0.025, L + 0.005, 0.042 * k, 'black', 6, pc + (i - 1.5) * pw / 4, yc + (j - 1) * ph / 3.2))
+            mouths(lv[0], yp)
+            for e in (-1, 1):                                                                    # the two covers swung up off the mouths
+                lv[0].append({'kit': 'Beam', 'a': [round(pc + e * pw / 4, 3), round(yp + ph / 2, 3), round(L - 0.01, 3)], 'b': [round(pc + e * pw / 4, 3), round(yp + ph / 2 + 0.17 * k, 3), round(L + 0.08 * k, 3)], 'w': round(pw * 0.46, 3), 't': 0.02, 'mat': 'paint2'})
+            # 1: a reload rack of spare rockets on the far side
+            xs = xa - s * 0.09 * k
+            ys = yp + 0.05 * k
+            lv[1] += [bx(xs, ys, z0 + pl / 2, 0.18 * k, 0.02, pl * 0.8, 'dark'), bx(xa - s * 0.005, ys, z0 + pl * 0.15, 0.01, 0.1 * k, 0.04, 'dark')]
+            for i in range(3): lv[1] += [cylz(z0 + pl * 0.12, z0 + pl * 0.8, 0.032 * k, 'steel', 8, xa - s * (0.035 * k + i * 0.055 * k), ys + 0.01 + 0.032 * k),
+                                         cylz(z0 + pl * 0.8, z0 + pl * 0.86, 0.02 * k, 'red', 6, xa - s * (0.035 * k + i * 0.055 * k), ys + 0.01 + 0.032 * k)]
+            # 2: a second pod of twelve on top of the first
+            y2 = yp + ph + 0.01
+            lv[2] += [bx(pc, y2, z0 + pl / 2, pw, ph, pl), bx(pc, y2, z0 + pl * 0.55, pw + 0.02, ph + 0.02, 0.05, 'dark')]
+            mouths(lv[2], y2)
+            # 3: guided missiles' noses out of the top pod's middle row, a targeting sensor on it
+            for i in range(4): lv[3].append(cylz(L, L + 0.09 * k, 0.03 * k, 'plate', 8, pc + (i - 1.5) * pw / 4, y2))
+            lv[3] += [bx(pc + s * pw * 0.25, y2 + ph / 2 + 0.06 * k, L - 0.2 * k, 0.18 * k, 0.12 * k, 0.18 * k, 'dark'), cylz(L - 0.11 * k, L - 0.09 * k, 0.04 * k, 'lens', 8, pc + s * pw * 0.25, y2 + ph / 2 + 0.06 * k)]
         else:
             pw, ph, pt = 0.9 * k, 0.5 * k, 0.1 * k; z0 = f + 0.02 + pt / 2                # the mantlet plate, a little laid back,
             sl = gp['p'].get('Sleeve', 0.1); xa, xb = -s * pw / 2, s * sl                    # from the far side to just past the barrel:
@@ -998,14 +1126,15 @@ def stab_upgrades(spec, tur, gun, names):
     # (UPG.STABG.2) and one for each weapon drawn in Blender (UPG.STAB<tag>.2), which the game shows with that weapon
     R = St.get('rams', {}); L = R.get('len', 0.45); f = cx.get('face', 0.05)
     sl, br, SL = q.get('Sleeve', 0.1), q['Radius'], q.get('SleeveLength', 0.3)
-    def rams(fz, L, yr, xr, lo):
+    def rams(fz, L, yr, xr, lo, cx=0.0, pts=None):
+        """Two rams from fz, L long: at height yr either side of x = cx (xr apart), or at the (x, y) points pts."""
         P = []
         if lo:  # the yokes down to what carries them
             for zz, d in ((fz + 0.04, 0.08), (fz + L, 0.07)):
                 b = lo(zz); hi = yr + 0.04
                 P.append({'kit': 'Box', 'at': [0, round((b + hi) / 2, 3), round(zz, 3)], 'p': {'Size': [round(2 * xr + 0.1, 3), d, round(hi - b + 0.005, 3)]}, 'mat': 'dark'})
-        for e in (-1, 1):
-            xx = round(e * xr, 3)
+        for xx, yy in (pts or [(cx + e * xr, yr) for e in (-1, 1)]):
+            xx = round(xx, 3); yr = yy
             P += [{'kit': 'Cylinder', 'ax': 'z', 'at': [xx, round(yr, 3), round(fz + 0.04 + L * 0.3, 3)], 'p': {'Radius': 0.045, 'Length': round(L * 0.6, 3), 'Sides': 8}, 'mat': 'paint2'},
                   {'kit': 'Cylinder', 'ax': 'z', 'at': [xx, round(yr, 3), round(fz + 0.04 + L * 0.72, 3)], 'p': {'Radius': 0.024, 'Length': round(L * 0.5, 3), 'Sides': 6}, 'mat': 'steel'},
                   {'kit': 'Cylinder', 'ax': 'z', 'at': [xx, round(yr, 3), round(fz + 0.04 + L * 0.6, 3)], 'p': {'Radius': 0.05, 'Length': 0.03, 'Sides': 8}, 'mat': 'dark'}]
@@ -1020,6 +1149,21 @@ def stab_upgrades(spec, tur, gun, names):
             sets.append((f'UPG.STAB{tag}.2', rams(f + 0.05, 0.45 * k, sl + rc, rc * 1.1 + 0.05, None)))
         elif wid == 'flamer':  # lying on the fuel housing's top
             sets.append((f'UPG.STAB{tag}.2', rams(f + 0.05, 0.34 * k, 0.22 * k + 0.07, 0.12 * k, None)))
+        elif wid in ('gl', 'railgun', 'laser', 'rl', 'mlrs'):  # on the body's top (the rocket pods: on the far side, low)
+            sx = 1 if cx.get('at', [0.17])[0] >= 0 else -1
+            if wid == 'gl':
+                w, h = 0.26 * k, 0.22 * k; sets.append((f'UPG.STAB{tag}.2', rams(f + 0.05, 0.25 * k, h / 2 + 0.024 + 0.05, 0.075 * k, None, cx=sx * (sl - w / 2))))
+            elif wid in ('railgun', 'laser'):
+                w, h, l = (0.34 * k, 0.3 * k, 0.42 * k) if wid == 'railgun' else (0.32 * k, 0.32 * k, 0.4 * k)
+                sets.append((f'UPG.STAB{tag}.2', rams(f + 0.05, l * 0.85, h / 2 + 0.024 + 0.045, 0.08 * k, None, cx=sx * (sl - w / 2))))
+            elif wid == 'rl':
+                w, h = 0.36 * k, 0.34 * k; sets.append((f'UPG.STAB{tag}.2', rams(f + 0.14 * k + 0.15 * k, 0.4 * k, h - 0.07 * k + 0.045, 0.08 * k, None, cx=sx * (sl - w / 2))))
+            else:
+                w, h = 0.5 * k, 0.4 * k; xf = sx * sl - sx * w - sx * 0.045
+                yp = h / 2 - 0.08 * k; sets.append((f'UPG.STAB{tag}.2', rams(f + 0.14 * k + 0.05, 0.5 * k, 0, 0, None, pts=[(xf, yp - 0.15 * k), (xf, yp - 0.05 * k + 0.01)])))
+        elif wid == 'howitzer':  # either side of the recoil cylinder, as on the 75
+            rc = 0.075 * k
+            sets.append((f'UPG.STAB{tag}.2', rams(f + 0.05, 0.45 * k, sl + rc, rc * 1.1 + 0.05, None)))
         else:              # on the barrel's first section, in front of the mantlet plate
             r0 = min(W.get('r', 0.075) * k * 1.35, sl)
             sets.append((f'UPG.STAB{tag}.2', rams(f + 0.09 + 0.1 * k, L, r0 + 0.05, round(sl * 0.8, 3), lambda zz, r0=r0: r0)))

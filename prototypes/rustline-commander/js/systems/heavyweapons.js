@@ -22,7 +22,7 @@ function revealTank(tk, r) {
   for (const e of state.ents) if (e.alive && e.team === 1 && dist2(e, tk) < r * r) alertGroup(e.group, tk);
 }
 /** A straight beam drawn whole from a to b for life seconds (view.js draws tracers with beam set at full length). */
-function beamFx(a, b, col, life) { state.tracers.push({ ax: a.x, ay: a.y, az: a.z, bx: b.x, by: b.y, bz: b.z, t: 0, life, col, beam: true }); }
+function beamFx(a, b, col, life, w) { state.tracers.push({ ax: a.x, ay: a.y, az: a.z, bx: b.x, by: b.y, bz: b.z, t: 0, life, col, beam: true, w }); } // w: drawn as a thick glowing rod (js/view.js)
 /** The first raider whose body the point (x,y,z) is in, skipping those in skip. */
 function unitAtPoint(x, y, z, skip) {
   for (const e of state.ents) {
@@ -180,8 +180,11 @@ function laserBeam(tk, S, M, D, dt, share, slot) {
     if (c.t >= tune.laser_cut) { c.t = 0; const rem = blastVoxels(cx, cy, cz, 0.6, { dtype: 'fire', dmg: 40, pen: S.pen }); spawnDebris(rem, cx, cy, cz, 4); }
   }
   if (state.t - (tk.lzIgn ?? -9) > tune.laser_ignite && (solid || tgt)) { tk.lzIgn = state.t; igniteArea(B.x, B.y, B.z, 0.9, tk); }
-  beamFx(M, B, dim ? [0.6, 0.12, 0.06] : [1, 0.12, 0.04], 0.07);
-  if (rng() < 0.5) state.fx.push({ kind: 'flash', x: B.x, y: B.y, z: B.z, t: 0, life: 0.08, s: 0.45 * att + 0.15, col: 0xff7040 });
+  beamFx(M, B, dim ? [0.6, 0.12, 0.06] : [1, 0.12, 0.04], 0.07, att);
+  if (rng() < 0.7) state.fx.push({ kind: 'flash', x: B.x, y: B.y, z: B.z, t: 0, life: 0.1, s: (tgt ? 0.75 : 0.5) * att + 0.2, col: 0xff7040 });
+  // sparks thrown back off what it burns: more off a unit, fewer off a wall
+  const ns = (solid || tgt) ? Math.round(tune.laser_sparks * (tgt ? 1 : 0.5) * att + rng() * 0.6) : 0;
+  for (let i = 0; i < ns; i++) { const a = rng() * 6.28, v = 2 + rng() * 5; state.fx.push({ kind: 'ember', x: B.x - D.x * 0.2, y: B.y, z: B.z - D.z * 0.2, t: 0, life: 0.25 + rng() * 0.4, s: 0.07 + rng() * 0.06, rise: 0.4 + rng() * 1.6, vx: Math.cos(a) * v - D.x * 3, vz: Math.sin(a) * v - D.z * 3 }); }
   if (rng() < 0.2) state.fx.push({ kind: 'smoke', x: B.x, y: B.y, z: B.z, t: 0, life: 0.9, s: 0.35, rise: 1.2, col: 0x4a3a30 });
 }
 
