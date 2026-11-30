@@ -145,6 +145,7 @@ function worldSteps() { return Object.keys(WORLD_STEPS).sort((a, b) => (WORLD_ST
 /** Builds a whole new map for a run from rng(), step by step. Returns the sites (start, outposts, camps, fortress...). */
 function genWorld() {
   const G = {};
+  world.towerN = 0; // iteration 136: the towers raised on this map (biomes.js cityBlock)
   world.deckH = null; // no wreckage rule while the map is being built
   for (const id of worldSteps()) WORLD_STEPS[id].run(G);
   world.sites = G.sites;

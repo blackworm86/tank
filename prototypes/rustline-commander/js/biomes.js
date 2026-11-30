@@ -172,8 +172,9 @@ function church(x, z, g, face) { return buildHouse(x, z, 6, 10, g, { wall: V.PLA
  * them shot to a skeleton of pillars and slabs. Flat roofs, half shot away.
  */
 function cityBlock(x, z, w, d, g, face) {
-  const tower = w >= 7 && d >= 7 && rng() < tune.city_tower, frame = tower || rng() < 0.45;
-  const maxF = Math.max(3, Math.floor((VH - g - 4) / 3)), floors = Math.min(maxF, tower ? 8 + Math.floor(rng() * 8) : frame ? 3 + Math.floor(rng() * 4) : 2 + Math.floor(rng() * 3)), brick = !frame && rng() < 0.55;
+  const tower = w >= 7 && d >= 7 && (world.towerN || 0) < tune.tower_max && rng() < tune.city_tower, frame = tower || rng() < 0.45; // iteration 136: a landmark or two, not a skyline
+  if (tower) world.towerN = (world.towerN || 0) + 1;
+  const maxF = Math.max(3, Math.floor((VH - g - 4) / 3)), floors = Math.min(maxF, tower ? tune.tower_floors_min + Math.floor(rng() * (tune.tower_floors_max - tune.tower_floors_min + 1)) : frame ? 3 + Math.floor(rng() * 3) : 2 + Math.floor(rng() * 3)), brick = !frame && rng() < 0.55; // iteration 136: towers 6-8 storeys, frames 3-5
   const shape = tower ? (rng() < 0.3 ? 'L' : 'rect') : w >= 7 && d >= 7 ? ['rect', 'L', 'U', 'court'][Math.floor(rng() * (w >= 10 && d >= 10 ? 4 : 3))] : 'rect';
   return buildHouse(x, z, w, d, g, { wall: brick ? V.BRICK : frame ? (rng() < 0.5 ? V.PLAST : V.BRICK) : V.CONC, corner: V.CONC, floors, face, shape, system: frame ? 'frame' : 'masonry', shop: frame && rng() < 0.7, balcony: frame && !tower && rng() < 0.6, skeleton: tower && rng() < 0.4, ruin: tune.struct_ruin * (0.8 + rng() * 0.6) });
 }
