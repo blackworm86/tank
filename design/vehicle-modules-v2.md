@@ -421,6 +421,20 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Tre correzioni ai nemici dall'audit (iterazione 134; il direttore: "sì, i nemici"). Gli aggiratori: chi era arrivato
+  sul fianco restava a inchiodare per tutto lo scontro, anche se il bersaglio si spostava. Ora, ogni piano del gruppo,
+  un ex aggiratore che si ritrova dalla parte di chi inchioda (entro `reflank_ang`, 50°, dalla loro direzione rispetto
+  al bersaglio) torna ad aggirare, al massimo ogni `reflank_cd` secondi, finché il gruppo ha un capo e non ripiega. I
+  cani: correvano verso il carro (che non possono mordere) e restavano fermi accanto ai cingoli, ignorando i fanti a
+  40 m. Ora la loro preda è il nostro fante più vicino allo scoperto che il loro lato vede entro `dog_hunt` (60 m) o
+  che fiutano entro `dog_nose` (25 m); senza prede restano a `dog_keep` (8 m) dai mezzi, e si scansano da uno scafo che
+  punta su di loro. Un cane non è mai inchiodato dal fuoco (o carica o scappa), non si arrende, e in rotta trova la
+  via di fuga anche aggirando un mezzo. Gli edifici: un predone che puntava una porta irraggiungibile ci provava per
+  sempre. Ora dopo `foe_bld_give` (20 s) rinuncia, ripensa la posizione e per un minuto non riprova quell'edificio.
+  Prove: tre cani lanciati con i fanti a 18 m dietro il carro li caricano, uno cade e due colpiti scappano, nessuno
+  resta fermo accanto al carro; con i fanti a 46 m e non visti restano a 8-10 m dal carro; ex aggiratori riportati
+  tra chi inchioda tornano ad aggirare, quelli ancora di lato no; un predone con una porta irraggiungibile da 25 s
+  rinuncia, e in 30 s di scontro nessuno resta bloccato verso una porta.
 - Tre correzioni ai nostri soldati dall'audit (iterazione 133; il direttore: "prima quelli amici"). Il medico: andava
   dal ferito, dopo 2,5 s la squadra lo richiamava al suo posto in formazione e lui ripartiva, avanti e indietro. Ora il
   ferito più grave entro `medic_seek` (a parità, il più vicino) diventa un suo compito, come se l'avesse dato il

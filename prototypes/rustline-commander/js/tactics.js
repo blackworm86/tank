@@ -154,6 +154,19 @@ function groupPlan(g) {
     ms.forEach((m, i) => { m.half = i % 2; }); // iteration 127: two halves, for fire and movement
     g.flankSide = rng() < 0.5 ? 1 : -1;
   }
+  // iteration 134 (the audit: a flanker that got round once pinned for the rest of the fight): a former flanker who finds
+  // himself on the pinners' side of the target (within reflank_ang of them, the target having moved) goes round again,
+  // at most every reflank_cd seconds, while the group is led and not falling back
+  if (gq > 1 && !g.retreat && g.known && led(g)) {
+    const pins = ms.filter(m => m.role === 'pin' && m.flankN == null);
+    if (pins.length) {
+      const T = g.known, c = pins.reduce((a, m) => ({ x: a.x + m.x / pins.length, z: a.z + m.z / pins.length }), { x: 0, z: 0 }), front = Math.atan2(c.x - T.x, c.z - T.z);
+      for (const m of ms) {
+        if (m.flankN == null || m.role !== 'pin' || state.t - (m.flankT || -99) < tune.reflank_cd) continue;
+        if (Math.abs(angDiff(front, Math.atan2(m.x - T.x, m.z - T.z))) < tune.reflank_ang * Math.PI / 180) { m.role = 'flank'; m.roleT = -99; m.flankT = state.t; }
+      }
+    }
+  }
   const loss = 1 - ms.length / g.n0;
   if (!g.called && loss >= tune.reinforce_loss && g.known) { // help from the nearest calm group
     g.called = true; g.calledT = state.t;
@@ -172,6 +185,7 @@ function groupPlan(g) {
 /** A raider on foot acts out his role. True when it set his move (or he holds a chosen spot). */
 function raiderRole(e, w) {
   const g = e.group; groupPlan(g);
+  if (e.wantB && state.t - (e.wantBT || 0) > tune.foe_bld_give) { e.bldNo = e.wantB; e.bldNoT = state.t; e.wantB = null; if (e.dest && Math.hypot(e.dest.x - e.bldNo.out.x, e.dest.z - e.bldNo.out.z) < 1) { e.path = null; e.moving = false; } e.roleT = -99; } // iteration 134 (the audit: a door he could not reach held him for ever): given up, think again
   if (e.garrison) { // a window to fire from; hunters leave it once the target is out of reach
     if (g.known && g.kind !== 'camp' && g.kind !== 'fort' && Math.hypot(g.known.x - e.x, g.known.z - e.z) > w.range * 1.4) { exitBuilding(e, e.id % 6); e.roleT = -99; }
     else return true;
@@ -194,9 +208,9 @@ function raiderRole(e, w) {
     return false;
   }
   if ((e.q || 2) > 1 && (e.role === 'pin' || e.role === 'flank') && t && L > 9) { // (the rabble never think of a building, iteration 127) // a building within foe_bld_range: in, and fire from the windows
-    const b = e.wantB && !e.wantB.ruined && e.wantB.occ.length < e.wantB.cap ? e.wantB : world.buildings.find(b => !b.ruined && b.occ.length < b.cap && Math.hypot(b.door.x - e.x, b.door.z - e.z) < tune.foe_bld_range && Math.hypot(b.door.x - T.x, b.door.z - T.z) > 8 && Math.hypot(b.door.x - T.x, b.door.z - T.z) < w.range * 1.05 && (!leash || Math.hypot(b.door.x - leash.x, b.door.z - leash.z) < leash.r));
+    const b = e.wantB && !e.wantB.ruined && e.wantB.occ.length < e.wantB.cap ? e.wantB : world.buildings.find(b => !b.ruined && b.occ.length < b.cap && !(b === e.bldNo && state.t - e.bldNoT < 60) && Math.hypot(b.door.x - e.x, b.door.z - e.z) < tune.foe_bld_range && Math.hypot(b.door.x - T.x, b.door.z - T.z) > 8 && Math.hypot(b.door.x - T.x, b.door.z - T.z) < w.range * 1.05 && (!leash || Math.hypot(b.door.x - leash.x, b.door.z - leash.z) < leash.r));
     if (b && Math.hypot(b.out.x - e.x, b.out.z - e.z) < 1.8) { enterBuilding(e, b); e.wantB = null; return true; }
-    if (b) { e.wantB = b; setDest(e, b.out.x, b.out.z); return true; }
+    if (b) { if (e.wantB !== b) e.wantBT = state.t; e.wantB = b; setDest(e, b.out.x, b.out.z); return true; }
   }
   // a band at foe_band of its range: no closer than it needs, cover within foe_cover_r, height valued (iteration 67)
   const band = w.range * tune.foe_band * ((e.q || 2) <= 1 ? 0.55 : (e.q || 2) >= 5 ? tune.q5_band : 1); // iteration 127: the rabble come close, the elite assault into grenade range
@@ -206,7 +220,7 @@ function raiderRole(e, w) {
     const side = (e.flankN || 0) % 2 ? -1 : 1, fx = T.x + px * side * tune.flank_dist - dx / L * 6, fz = T.z + pz * side * tune.flank_dist - dz / L * 6; // flankers split to both sides
     const fl = Math.hypot(fx - e.x, fz - e.z);
     if (fl > 5) { const st = Math.min(8, fl); cx = e.x + (fx - e.x) / fl * st; cz = e.z + (fz - e.z) / fl * st; Object.assign(o, { toward: { x: fx, z: fz }, progK: 1, walkK: 0.1 }); }
-    else e.role = 'pin';
+    else { e.role = 'pin'; e.flankT = state.t; } // round: he pins from the side (iteration 134: until the target moves off it)
   } else if (L > band + 3) { const st = Math.min(9, L - band); cx += dx / L * st; cz += dz / L * st; Object.assign(o, { toward: { x: T.x - dx / L * band, z: T.z - dz / L * band }, progK: 0.5 }); } // closing to the band, cover to cover
   else if (L < band * 0.6) { const st = Math.min(6, band - L); cx -= dx / L * st; cz -= dz / L * st; } // too close: back to the band
   if (suppressed(e)) Object.assign(o, { progK: 0, walkK: 0.6, toward: null }); // pinned down: the nearest cover will do

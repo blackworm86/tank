@@ -91,6 +91,20 @@ function enemyOnKill(e) {
 function fireSplash(x, y, z) { for (let i = 0; i < 7; i++) state.fx.push({ kind: i % 2 ? 'flash' : 'smoke', x: x + (rng() - 0.5) * 3, y: y + 0.3, z: z + (rng() - 0.5) * 3, t: -i * 0.15, life: 1.4, s: 0.6, rise: 2, col: 0xff6a18 }); }
 
 // ---- How they fight --------------------------------------------------------------------------------------------
+/**
+ * A dog's prey (iteration 134): the nearest of our men on foot, in the open (not in a building, not aboard), that its
+ * side sees within dog_hunt metres or that it smells within dog_nose; null with none.
+ */
+function dogPrey(e) {
+  let best = null, bd = tune.dog_hunt ** 2;
+  for (const o of state.ents) {
+    if (!o.alive || o.team !== 0 || o.veh || o.inside || o.garrison || o.rideOn || o.surr != null) continue;
+    const d = dist2(o, e); if (d >= bd) continue;
+    if (d > tune.dog_nose ** 2 && !seenByTeam(o, 1)) continue;
+    bd = d; best = o;
+  }
+  return best;
+}
 /** The special kinds' own ways (called by raiderThink once the group is alert); true when it decided. */
 function enemyThink(e, w, g) {
   const D = ENEMY[e.kind]; if (!D || D.inert) return !!(D && D.inert);
@@ -101,6 +115,18 @@ function enemyThink(e, w, g) {
   if (D.charge) { // dogs and bombers run straight in; a bomber wants a hull
     let t = tgt;
     if (e.kind === 'r_bomber') { const v = nearestFriendVeh(e, 45); if (v) t = v; }
+    else if (D.beast) { // iteration 134 (the audit: the pack ran at the tank and sat by its tracks, the men 40 m off untouched)
+      if (raiderTactics(e, w)) return true; // a hull bearing down: they leap aside like anyone
+      const man = dogPrey(e);
+      if (man) { t = man; e.pref = man; }
+      else { // only hulls about: hold off them at dog_keep, nose toward the last sighting
+        const v = nearestFriendVeh(e, tune.dog_keep + 4);
+        if (v && Math.hypot(v.x - e.x, v.z - e.z) < tune.dog_keep) { if (repath(1)) { const L = Math.hypot(e.x - v.x, e.z - v.z) || 1, s = openSpot(v.x + (e.x - v.x) / L * (tune.dog_keep + 3), v.z + (e.z - v.z) / L * (tune.dog_keep + 3)); if (s) setDest(e, s.x, s.z); } }
+        else if (Math.hypot(t.x - e.x, t.z - e.z) > tune.dog_keep + 2) { if (repath(1.5)) { const L = Math.hypot(t.x - e.x, t.z - e.z), k = (L - tune.dog_keep) / L; setDest(e, e.x + (t.x - e.x) * k, e.z + (t.z - e.z) * k); } }
+        else e.path = null;
+        return true;
+      }
+    }
     if (repath(0.9) && Math.hypot(t.x - e.x, t.z - e.z) > 1.2) setDest(e, t.x, t.z);
     return true;
   }
