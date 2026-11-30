@@ -946,7 +946,10 @@ function inRect(r, x, y) { return !!r && x >= r.x && x <= r.x + r.w && y >= r.y 
 function cardInput() {
   if (jobPickInput()) return true; // jobs.js: a soldier's choice of Job is open
   if (MS.lp && UI.formBtn && inRect(UI.formBtn, MS.x, MS.y)) { MS.lp = false; MS.drag = null; state.menuBlock = true; cycleTankForm(); return true; } // iteration 121
-  if (MS.lp) { const c = cardAt(MS.x, MS.y), ic = c && c.icons.find(i => i.job && Math.abs(MS.x - i.x - 7) < 7 && Math.abs(MS.y - i.y + 13) < 7); // the gold arrow: his choices
+  // the gold corner (hud.js draws it inside the icon's top right since iteration 114): his choices. Iteration 142 (the
+  // director: "hai rimosso la possibilità di far avanzare i soldati quando hanno abbastanza XP"): the click zone stayed
+  // above the icon, where the old arrow was, and missed most of the corner; it is now the icon's top-right half
+  if (MS.lp) { const c = cardAt(MS.x, MS.y), ic = c && c.icons.find(i => i.job && MS.x >= i.x - 1 && MS.x <= i.x + 12 && MS.y >= i.y - 12 && MS.y <= i.y + 2);
     if (ic) { MS.lp = false; MS.drag = null; state.menuBlock = true; openJobPick(ic.m, ic.x, ic.y); return true; } }
   if (!state.tpause) { // driving: the cards are only a display, and a click on one is not a shot
     if (MS.lp && cardAt(MS.x, MS.y)) { MS.lp = false; state.menuBlock = true; return true; }
