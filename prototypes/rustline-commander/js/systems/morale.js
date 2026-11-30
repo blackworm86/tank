@@ -56,6 +56,7 @@ function moraleState(e) {
   const was = e.morS || 'ok';
   let s = e.mor < tune.mor_break ? 'broken' : e.mor < tune.mor_shaken ? 'shaken' : 'ok';
   if (was === 'broken' && e.mor < tune.mor_rally) s = 'broken';
+  if (e.routed) s = 'broken'; // iteration 119: his camp has fallen, he does not come back (camps.js)
   if (s === was) return;
   e.morS = s;
   const sq = !e.team && e.squad, who = e.name || UT[e.kind].name, talk = sq && state.t - (sq.morMsgT || -99) > tune.mor_msg_cd;
@@ -82,7 +83,7 @@ function brokenRun(e) {
     e.fleeT = state.t;
     let ax = 0, az = 0;
     if (o) { const L = Math.sqrt(dist2(o, e)) || 1; ax = (e.x - o.x) / L; az = (e.z - o.z) / L; }
-    const h = e.group && e.group.home, hl = h ? Math.hypot(h.x - e.x, h.z - e.z) : 0;
+    const h = !e.routed && e.group && e.group.home, hl = h ? Math.hypot(h.x - e.x, h.z - e.z) : 0;
     if (h && hl > 4) { ax += (h.x - e.x) / hl * 0.4; az += (h.z - e.z) / hl * 0.4; }
     const L = Math.hypot(ax, az) || 1, p = openSpot(e.x + ax / L * 10, e.z + az / L * 10) || openSpot(e.x + ax / L * 5, e.z + az / L * 5);
     if (p) setDest(e, p.x, p.z);

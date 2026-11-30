@@ -18,15 +18,7 @@ function updateRun(dt) {
   }
   for (const g of state.groups) {
     if (g.cleared || g.kind !== 'camp') continue;
-    if (g.members.every(m => !m.alive)) {
-      g.cleared = true; g.site.cleared = true; state.camps++;
-      for (const sq of state.squads) for (const m of alive(sq)) giveXp(m, tune.xp_camp);
-      const bonus = Math.round(tune.scrap_camp * g.site.tier);
-      dropLoot(g.home.x + 2, g.home.z + 1, tune.loot_camp); dropAmmo(g.home.x - 2, g.home.z - 1, 6, tune.ammo_drop_camp);
-      state.scrap += bonus; sfx('coin');
-      say('Radio', g.site.name + ' ripulito! +' + bonus + ' rottami. Spendili all\'officina, all\'uscita dal settore.', '#9fe3a0');
-      floatText(g.home.x, g.site.g + 4, g.home.z, '+' + bonus + ' rottami', '#ffd36a');
-    }
+    if (g.members.every(m => !m.alive)) campNeutralize(g, 'cleared'); // every man down; captured or destroyed: camps.js (iteration 119)
   }
   state.canShop = null; // no garages on the map: the field workshop opens at the exit (campaign.js leaveSector)
   if (state.tut >= 1 && !state.campHint) {

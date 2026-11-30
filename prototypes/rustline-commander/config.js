@@ -687,6 +687,15 @@ window.CONFIG = {
   mg_turn: { value: 70, min: 10, max: 360, step: 5 },          // deg/s
 
   // ---- The Horde: enemies (js/systems/horde.js, js/content/base/raiders.js, js/content/base/enemies.js) ----
+  cap_r: { value: 9, min: 4, max: 20, step: 0.5 },                // iteration 119: the ring round a camp's centre our infantry must hold to take it
+  cap_time: { value: 20, min: 3, max: 90, step: 1 },              // seconds one soldier takes to capture a camp nobody contests
+  cap_per_man: { value: 0.25, min: 0, max: 1, step: 0.05 },       // each soldier more: this much faster
+  cap_max_k: { value: 2, min: 1, max: 4, step: 0.1 },             // but at most this many times
+  cap_decay: { value: 0.5, min: 0, max: 2, step: 0.05 },          // the bar going back with nobody of ours in the ring, x the capture speed
+  cap_tick: { value: 0.25, min: 0.05, max: 1, step: 0.05 },       // seconds between capture checks
+  camp_destroy_frac: { value: 0.45, min: 0.1, max: 0.9, step: 0.05 }, // share of the bunker's walls below which the camp is destroyed
+  camp_cap_k: { value: 1.5, min: 0.5, max: 3, step: 0.05 },       // the camp's bonus when captured, x (and a crate more likely)
+  camp_destroy_k: { value: 0.6, min: 0, max: 2, step: 0.05 },     // when destroyed, x (no crate: the stores burn)
   camp_men_k: { value: 1.3, min: 0.5, max: 3, step: 0.1 },       // raiders in a camp, times the old count
   bomb_damage: { value: 120, min: 20, max: 400, step: 10 },      // a bomber's charge
   bomber_speed: { value: 1.5, min: 0.5, max: 3, step: 0.1 },     // bombers run (times the infantry speed)

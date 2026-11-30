@@ -334,6 +334,19 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   stanza: 45% di colpire (x1,8 su uno stordito, +10% a livello per i nostri), 30 di danno. Quando dentro non resta
   nessun nemico (morti o arresi), "Edificio preso!" e la squadra lo tiene. Senza flashbang entrano lo stesso; dopo 40 s
   l'assalto si annulla (js/systems/garrison.js, chiavi `bld_*`, `cqb_*`, `flash_*`, `squad_flashes`, `storm_time`).
+- Squadre, fase 5 (iterazione 119; il direttore: "per neutralizzare un campo/fortezza nemico non dovrebbe essere
+  necessario uccidere tutte le truppe che la difendono; si potrebbe distruggere completamente, o catturare con un
+  assalto"). Un campo dei predoni cade in tre modi. Catturato: la nostra fanteria (non in rotta) sta nel cerchio di 9 m
+  attorno al centro, o nel suo bunker, e lì non c'è nessun difensore in grado di combattere; una barra si riempie in
+  20 s con un soldato, il 25% più in fretta per ogni soldato in più (al massimo il doppio). Con un difensore nel cerchio
+  il campo è conteso e la barra si ferma; senza nessuno dei nostri torna indietro a metà velocità. Distrutto: il bunker
+  al centro scende sotto il 45% dei muri (il cannone). Ripulito: tutti i difensori morti o presi prigionieri, come
+  prima. Quando cade, i difensori rimasti vanno in rotta per sempre: fuggono lontano da noi e si arrendono se raggiunti.
+  Ricompense: catturato x1,5 rottami, esperienza x1,5, doppia probabilità di cassa e munizioni; distrutto x0,6 e
+  nessuna cassa (le scorte bruciano); ripulito come prima. Vicino al campo un cerchio tratteggiato a terra e un riquadro
+  con la barra: verde "Cattura", giallo "Conteso", rosso "Perdiamo la presa"; la radio dice quando si comincia a
+  prenderlo e quando è conteso (js/systems/camps.js, chiavi `cap_*`, `camp_destroy_frac`, `camp_cap_k`,
+  `camp_destroy_k`). Le fortezze dell'Orda restano come sono (il boss).
 - Lanciamissili (iterazione 113; il direttore: "al momento lancia i missili in linea retta come se fosse il
   lanciarazzi a carica cava; i missili del lanciamissili dovrebbero seguire invece una traiettoria da MLRS, su bersagli
   multipli"): ogni razzo sale ripido fino a un culmine pari al 40% della distanza (almeno 10 m) e ricade quasi in
