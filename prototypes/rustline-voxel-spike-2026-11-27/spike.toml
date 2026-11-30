@@ -1,0 +1,22 @@
+# PROTOTYPE - NOT FOR PRODUCTION
+# Parameters of the voxel spike. The code never hardcodes these (PLAN.md, "Prove e risultati").
+# Run from this folder: cargo run --release   (or: cargo run --release -- other.toml)
+
+[window]
+title = "Rustline voxel spike"
+width = 1920
+height = 1080
+# false = uncapped, so frame time shows the real headroom; true for the 60 Hz feel.
+vsync = false
+
+[overlay]
+font_size = 22.0
+
+[measure]
+warmup_frames = 300
+measure_frames = 1200
+screenshot = "evidence/s0-window.png"
+perf_tsv = "evidence/perf.tsv"
+phase = "S0"
+scenario = "finestra vuota + cubo"
+exit_when_done = true

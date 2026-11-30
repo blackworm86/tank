@@ -1,0 +1,30 @@
+# PROTOTYPE - NOT FOR PRODUCTION
+# Rustline Commander, voxel spike (option A). Plan: PLAN.md in this folder.
+[package]
+name = "rustline_voxel_spike"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.97.1"
+publish = false
+
+[dependencies]
+# Pinned on 2026-12-01: Bevy 0.20.1 (brings wgpu 30). S1 may change this, with reasons in DESIGN.md.
+bevy = { version = "=0.20.1", features = ["bevy_dev_tools"] }
+serde = { version = "1", features = ["derive"] }
+toml = "0.9"
+
+[features]
+# Tracy profiler: cargo run --release --features tracy, then connect the Tracy GUI.
+tracy = ["bevy/trace_tracy"]
+
+# Fast iteration: our code lightly optimised, dependencies fully optimised.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+# Measurements are taken only in --release.
+[profile.release]
+codegen-units = 1
+lto = "thin"

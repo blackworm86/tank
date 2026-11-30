@@ -1,0 +1,3 @@
+# PROTOTYPE - NOT FOR PRODUCTION
+# Rust build output (several GB), never committed.
+/target/
