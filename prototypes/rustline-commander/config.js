@@ -601,6 +601,8 @@ window.CONFIG = {
 
   // ---- Friendly vehicles: armoured car, anti-tank gun, support tank (js/systems/units.js, js/systems/entities.js) ----
   veh_gap: { value: 1.2, min: 0.2, max: 4, step: 0.1 },          // metres two vehicles keep between their hulls: arrival spots, giving way
+  veh_convoy_gap: { value: 0.9, min: 0, max: 4, step: 0.1 },     // iteration 144: seconds between the departures of vehicles sent together (the nearest to its spot first)
+  veh_yield_max: { value: 5, min: 1, max: 20, step: 0.5 },       // iteration 144: seconds a vehicle waits for another before it takes a way round it (or stops, if within 6 m of its spot)
   veh_accel: { value: 4, min: 1, max: 20, step: 0.5 },          // every vehicle but the command tank: speed gained or lost a second (m/s2)
   veh_lookahead: { value: 3.5, min: 1, max: 8, step: 0.5 },     // how far ahead along its path a driver steers (m): wider curves, no zigzag
   path_nodes_far: { value: 40000, min: 9000, max: 80000, step: 1000 }, // the wider search when a way stops short of where it was sent (cells searched)

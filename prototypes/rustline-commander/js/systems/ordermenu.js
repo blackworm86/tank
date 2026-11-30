@@ -39,6 +39,9 @@ function primaryOrder(g, sel) {
   const onTank = Math.hypot(p.x - tk.x, p.z - tk.z) < tk.rad + 0.9 || (g.fu === tk && !g.tgt); // iteration 120: the tank under the cursor too, not only under the ground point
   const all = f => () => { let any = false; for (const sq of sel) { if (inRadio(sq)) { f(sq); any = true; } else say(sq.name, 'Fuori portata radio: non vi sentiamo.', '#e0a070'); } if (any) sfx('radio'); };
   const rv = !g.tgt && !onTank ? rideAt(p) || (g.fu && g.fu !== tk && seatsOf(g.fu) > 0 ? g.fu : null) : null; // the vehicle under the cursor too
+  // iteration 144 (the director: "non c'è modo di far scendere i soldati da jeep e half track"): a right click on the
+  // vehicle the squad rides, or on its own transport carrying men, gets them down
+  if (rv && (ms.some(m => m.rideOn === rv) || (ms.includes(rv) && ridersOf(rv).length))) return { key: 'U', label: 'Scendi dal mezzo', col: '#4fe3e0', desc: DESC.getoff, act: all(quickOut) };
   if (rv && ms.some(m => canRide(m) && !m.inside)) return { key: 'J', label: 'Sali su ' + UT[rv.kind].name + ' (' + Math.max(0, rideFree(rv)) + ' posti)', col: '#4fe3e0', desc: DESC.ride, off: rideFree(rv) <= 0, act: all(sq => { if (alive(sq).some(m => canRide(m))) orderRide(sq, rv); }) };
   if (onTank) return riders && tankStats().seats > 0 ? { key: 'B', label: 'Sali a bordo (' + Math.max(0, seatsFree()) + ' posti)', desc: DESC.board, act: () => { let any = false; for (const sq of sel) if (inRadio(sq)) any = orderBoard(sq) || any; if (any) sfx('radio'); } }
     : { key: 'Z', label: 'Seguimi', desc: DESC.follow, act: all(orderFollow) };
@@ -89,6 +92,8 @@ function quickMenuItems(g, sel) {
   if (riders && own.length) extra.unshift({ key: 'J', label: own.length === 1 ? 'Sali su ' + UT[own[0].kind].name + ' (' + rideFree(own[0]) + ' posti)' : 'Salite sui vostri mezzi', col: '#4fe3e0', desc: DESC.ride, act: all(sq => { const v = transportOf(sq); if (v && rideFree(v) > 0) orderRide(sq, v); }) });
   if (riders && !onTank && tk.alive && tankStats().seats > 0) extra.unshift({ key: 'B', label: 'Sali sul carro (' + Math.max(0, seatsFree()) + ' posti)', desc: DESC.board, off: seatsFree() <= 0, act: () => { let any = false; for (const sq of sel) if (inRadio(sq)) any = orderBoard(sq) || any; else say(sq.name, 'Fuori portata radio: non vi sentiamo.', '#e0a070'); if (any) sfx('radio'); } });
   const items = [primaryOrder(g, sel)];
+  // iteration 144: getting off a vehicle or out of a building is never pushed off the menu by the climb-on rows
+  extra.sort((a, b) => (b.key === 'U') - (a.key === 'U'));
   for (const it of extra) { if (items.length >= 3) break; if (!items.some(o => o.label === it.label)) items.push(it); }
   items.push(onTank ? { key: 'H', label: 'Fermi qui', desc: DESC.hold, act: all(orderHold) } : { key: 'B', label: 'Ripiega sul carro', col: '#ff9a7a', desc: DESC.retreat, act: all(sq => orderRetreat(sq)) });
   return items;

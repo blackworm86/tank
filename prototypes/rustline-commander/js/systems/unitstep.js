@@ -218,8 +218,23 @@ function vehUnwedge(e) {
   }
   return false;
 }
+/** The hull of another vehicle that keeps e's hull from (x,z) (hullFree's test), or null. */
+function hullBlocker(e, x, z) {
+  for (const o of state.ents) {
+    if (o === e || !o.alive || !o.veh || o.inside) continue;
+    const R = e.rad + o.rad + 0.05, dn = (o.x - x) ** 2 + (o.z - z) ** 2;
+    if (dn < R * R && dn < (o.x - e.x) ** 2 + (o.z - e.z) ** 2) return o;
+  }
+  return null;
+}
+/** True while vehicle o is on its way somewhere (it has a path left), not parked. */
+function vehUnderway(o) { return o.kind === 'tank' ? Math.abs(o.speed || 0) > 0.3 : !!(o.path && o.pi < o.path.length); }
 function driveAlong(e, dt) {
   const P = e.path, last = P.length - 1, LA = tune.veh_lookahead + e.rad * 0.5;
+  // iteration 144 (the director: "un carro leggero, una jeep e un half track cercavano di raggiungere lo stesso punto,
+  // intralciandosi l'un l'altro e bloccandosi ruotando su se stessi, oppure schiantandosi contro un albero"): vehicles
+  // sent together leave one after another (issueOrder, veh_convoy_gap), not all into the same gap at once
+  if (e.departT > state.t) { e.vs = 0; e.moving = false; e.stuckT = 0; return; }
   if (e.backT > 0) { // backing out of a jam, then a new way
     e.backT -= dt; const v = 1.6, nx = e.x - Math.sin(e.heading) * v * dt, nz = e.z - Math.cos(e.heading) * v * dt;
     if (vehCanGo(e, nx, nz)) { e.x = nx; e.z = nz; e.vs = -v; } else { e.backT = 0; vehUnwedge(e); } // iteration 122: wedged both ways, it eases off the wall
@@ -259,6 +274,7 @@ function driveAlong(e, dt) {
   if (e.pi === last) aim = Math.min(aim, 0.6 + d * 0.9);
   // give way: a hull just ahead stops it (a standing one, the command tank, or a moving one with the lower id); one a little further slows it
   const hs = Math.sin(e.heading) * dir, hc = Math.cos(e.heading) * dir;
+  let yielded = false; // waiting for another vehicle: patience, not a jam (iteration 144)
   for (const o of state.ents) {
     if (o === e || !o.alive || !o.veh || o.inside) continue;
     const ox = o.x - e.x, oz = o.z - e.z, od = Math.hypot(ox, oz), Rr = e.rad + o.rad + tune.veh_gap;
@@ -268,7 +284,7 @@ function driveAlong(e, dt) {
     // a moving one is traffic: the one with the higher id waits
     const going = o.kind === 'tank' ? Math.abs(o.speed || 0) > 0.3 : o.moving && Math.abs(o.vs || 0) > 0.2;
     if (!going) continue;
-    if (od < Rr) { if (o.kind === 'tank' || (o.id || 0) < (e.id || 0)) aim = 0; }
+    if (od < Rr) { if (o.kind === 'tank' || (o.id || 0) < (e.id || 0)) { aim = 0; yielded = true; } }
     else aim = Math.min(aim, top * (0.3 + (od - Rr) / 3 * 0.7));
   }
   const v = Math.max(0, sp0 + Math.max(-tune.veh_accel * 2 * dt, Math.min(tune.veh_accel * dt, aim - sp0))); // (never below 0: braking past it drove the hull the wrong way)
@@ -283,14 +299,32 @@ function driveAlong(e, dt) {
     if (fits(nx, nz)) { e.x = nx; e.z = nz; went = true; }
   }
   if (went) { e.vs = v * dir; e.blockT = Math.max(0, (e.blockT || 0) - dt); }
-  else { e.vs = 0; e.blockT = (e.blockT || 0) + dt; if (e.blockT > 0.6) { e.blockT = 0; e.backT = 0.9; } } // wedged: back up, then a new way
+  else {
+    e.vs = 0;
+    // iteration 144: stopped by another hull on its way, not by the ground: the lower id has the way. The higher one
+    // waits; a higher one standing in the lower one's way (itself waiting) backs off to clear it. Only a parked hull is
+    // a wall to back away from and drive round (before, both pushed, backed, turned and took new ways for ever)
+    const ax = e.x + Math.sin(e.heading) * 0.6 * dir, az = e.z + Math.cos(e.heading) * 0.6 * dir;
+    const o = vehFits(e, ax, az, e.heading) ? hullBlocker(e, ax, az) : null;
+    if (o && vehUnderway(o)) {
+      yielded = true; e.blockT = 0;
+      if (o.kind !== 'tank' && (o.id || 0) > (e.id || 0) && !(o.backT > 0) && Math.abs(o.vs || 0) < 0.2) o.backT = 0.6;
+    } else { e.blockT = (e.blockT || 0) + dt; if (e.blockT > 0.6) { e.blockT = 0; e.backT = 0.9; } } // wedged: back up, then a new way
+  }
+  e.yieldT = yielded ? (e.yieldT || 0) + dt : 0;
   e.moving = true;
   // no headway for a while (giving way, or circling): think again about the way, round the standing hulls
   // (measured from the last frame, not from before this move: a hull shoved back by the one it presses on, unitstep's
   // push apart, makes no headway however it slides, iteration 81)
   const now = Math.hypot(wp.x - e.x, wp.z - e.z), d0 = e.lastWp === wp && e.lastD != null ? e.lastD : d;
-  e.stuckT = Math.max(0, (e.stuckT || 0) + (d0 - now < top * dt * 0.1 && (off < 0.5 || aim === 0) ? dt : -dt * 2));
+  e.stuckT = Math.max(0, (e.stuckT || 0) + (!yielded && d0 - now < top * dt * 0.1 && (off < 0.5 || aim === 0) ? dt : -dt * 2));
   e.lastWp = wp; e.lastD = now;
+  // waited veh_yield_max for the others: near the end, here will do; farther, a way round them
+  if (e.yieldT > tune.veh_yield_max && e.dest) {
+    e.yieldT = 0;
+    if (Math.hypot(e.dest.x - e.x, e.dest.z - e.z) < 6) { e.pi = P.length; e.vs = 0; e.moving = false; e.stuckT = 0; return; }
+    const d1 = e.dest; setDest(e, d1.x, d1.z); return;
+  }
   // held up a few metres short of the end (a hull parked there): close enough, it stops here
   if (e.stuckT > tune.unstick_time && e.dest && Math.hypot(e.dest.x - e.x, e.dest.z - e.z) < 5) { e.pi = P.length; e.vs = 0; e.moving = false; e.stuckT = 0; return; }
   if (e.stuckT > tune.unstick_time && e.dest) { const d0 = e.dest; e.stuckT = 0; setDest(e, d0.x + (rng() - 0.5) * 1.5, d0.z + (rng() - 0.5) * 1.5); }

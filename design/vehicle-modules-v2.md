@@ -421,6 +421,28 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Scendere da jeep e half track (iterazione 144; il direttore: "non c'è modo di far scendere i soldati da jeep e half
+  track"). Un click destro rapido sul mezzo su cui la squadra viaggia (o sul suo mezzo, con uomini a bordo) li fa
+  scendere: prima dava "Vai qui". Tenendo premuto, "Scendi dal mezzo" è la prima riga del menu. Le righe per uscire
+  da un edificio o scendere da un mezzo vengono prima di quelle per salire, perché il menu tiene solo tre ordini
+  più "Ripiega" e non devono restare fuori. Codice: `primaryOrder` e `quickMenuItems` in
+  `js/systems/ordermenu.js`.
+  Più mezzi verso lo stesso punto (il direttore: "un carro leggero, una jeep e un half track cercavano di raggiungere
+  lo stesso punto di destinazione, intralciandosi l'un l'altro e bloccandosi ruotando su se stessi, oppure
+  schiantandosi contro un albero"). Le cause e le correzioni:
+  - Quando il punto non era un posto per uno scafo (vicino a una scarpata, a un muro, agli alberi), `claimSpot` non
+    trovava nessun posto e dava a tutti il punto stesso: i mezzi si spingevano intorno alla stessa casella. Ora cerca
+    in tre passate (tutto; senza il tragitto diritto dal punto; solo terreno e distanza dagli altri), e ogni mezzo ha
+    il suo posto.
+  - Partono in colonna: prima quello con la strada più corta, poi gli altri a `veh_convoy_gap` (0,9 s).
+  - Chi dà la precedenza a un mezzo in movimento aspetta fermo, senza contare come incastrato. Prima ogni attesa
+    finiva in retromarcia e in una strada nuova presa a caso. Se un mezzo con precedenza più bassa (id più alto) è
+    fermo sulla strada di un altro, arretra lui. Dopo `veh_yield_max` (5 s) di attesa ricalcola la strada, oppure si
+    ferma se è a meno di 6 m dal suo posto.
+  Misurato su 6 direzioni con carro leggero, jeep e half track mandati insieme: arrivati entro 30 s 18 su 18 (prima
+  12), retromarcia 0,2 s per mezzo (prima 2,2), strade ricalcolate 0,2 per mezzo (prima 2,8), distanza finale dal
+  punto 6,3 m (prima 11,7). Codice: `driveAlong`, `hullBlocker` in `js/systems/unitstep.js`; `claimSpot` e
+  `issueOrder` in `js/systems/squads.js`.
 - Prova mezzi (iterazione 143; il direttore: "aggiungi una modalità di test in cui posso testare tutti i mezzi, anche
   quelli nemici, in modo che possa guidarli"). Sul titolo, "Prova mezzi" o V apre la mappa di test al volante di uno
   dei 13 mezzi del gioco:
