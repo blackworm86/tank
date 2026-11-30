@@ -421,6 +421,15 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Il gesto di trascinamento (iterazione 130; il direttore: "se il giocatore clicca e tiene premuto significa che
+  sta tracciando un cono di attacco/soppressione da quel punto o edificio", "se clicca e tiene premuto su un edificio
+  non voglio che tirando il mouse il cursore si sposti"). La direzione si leggeva sul piano all'altezza del punto
+  premuto (il tetto), ma freccia e cono si disegnavano a terra: su un edificio alto si staccavano dal cursore e
+  sembravano scivolare via. Ora il punto premuto resta fermo per tutto il gesto, la freccia va da quel punto
+  esattamente al cursore (disegnata sullo schermo) e il cono del trascinamento sta sullo stesso piano, all'altezza
+  del punto premuto, con l'asse sotto il mouse. Il settore piazzato, a gesto finito, segue ancora terreno ed edifici.
+  Prova da un tetto: punto premuto fermo, punta della freccia a meno di 4 px dal cursore, asse del cono entro 3° dalla
+  direzione del mouse.
 - Interfaccia di comando, seconda passata (iterazione 129; il direttore, con un video in pausa tattica: "perché
   continua a comportarsi così l'interfaccia comando?", "i coni di attacco e i comandi nel colore della squadra a cui
   li sto dando", "i coni di attacco seguissero terreno ed edifici"). Gli anelli che segnano un ordine si accumulavano
