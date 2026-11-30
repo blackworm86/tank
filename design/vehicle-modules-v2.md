@@ -421,6 +421,15 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Interfaccia di comando, seconda passata (iterazione 129; il direttore, con un video in pausa tattica: "perché
+  continua a comportarsi così l'interfaccia comando?", "i coni di attacco e i comandi nel colore della squadra a cui
+  li sto dando", "i coni di attacco seguissero terreno ed edifici"). Gli anelli che segnano un ordine si accumulavano
+  in pausa tattica, perché svanivano col tempo di gioco, fermo: ora svaniscono in tempo reale. Anelli, freccia, cono
+  del trascinamento e segno del menu sono nel colore della squadra comandata. Il bordo di ogni cono segue terreno ed
+  edifici: ogni raggio va avanti finché la linea di vista dalla punta (un occhio `cone_eye` sopra) a un uomo resta
+  libera, a passi di `cone_step`, e si ferma sul primo muro, tetto o cresta; la punta è a terra o sul tetto. Il
+  cecchino con "Appostati qui" e una direzione va proprio in quel punto (prima cercava il punto più alto entro 7 m) e,
+  tenendo un settore o fermo sul posto, ci resta finché un nemico non gli arriva troppo vicino.
 - Morale ed esperienza (iterazione 123; il direttore: "il morale massimo dovrebbe anche tenere conto del livello di
   esperienza del soldato, sia amico che nemico"; scelta la proposta C). Una sola regola per i due lati. Il morale di
   partenza e di ritorno è l'addestramento più `mor_rank_up` (8) per livello d'esperienza (0-3). Addestramento
