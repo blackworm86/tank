@@ -496,7 +496,7 @@ function holdInPlace(sq, pt, face) {
     const ins = inf.filter(m => m.garrison === b); if (!ins.length) return false;
     sq.order = { t: ins.length === inf.length ? 'garrisoned' : 'garrison', b, t0: state.t };
     inf.forEach(m => { if (m.garrison === b) return; if (m.garrison) exitBuilding(m, sq.members.indexOf(m)); setDest(m, b.out.x, b.out.z); });
-    setSector(sq, pt.x, pt.z, face); b.reposT = -99; say(sq.name, 'Ricevuto, teniamo quel lato.'); return true;
+    { const fo = bldFacade(b, face); setSector(sq, fo.x, fo.z, face); } b.reposT = -99; say(sq.name, 'Ricevuto, teniamo quel lato.'); return true; // iteration 131: from its side
   }
   if (inf.some(m => m.garrison)) return false;
   const c = inf.reduce((a, m) => ({ x: a.x + m.x / inf.length, z: a.z + m.z / inf.length }), { x: 0, z: 0 });
@@ -852,8 +852,9 @@ function issueOrder(kind, append, pt, face, tgt) {
       if (sq.members.some(m => m && m.alive && m.inside)) unloadSquad(sq);
       if (!bAt.ruined && bldFoes(bAt).length) { orderStorm(sq, bAt); continue; }
       const mine = alive(sq).filter(m => !m.veh).every(m => m.garrison === bAt), cx = bAt.x0 + bAt.w / 2, cz = bAt.z0 + bAt.d / 2;
-      if (mine && face != null) { sq.order = { t: 'garrisoned', b: bAt }; setSector(sq, pt.x, pt.z, face); bAt.reposT = -99; say(sq.name, 'Ricevuto, teniamo quel lato.'); continue; }
-      if (orderGarrison(sq, bAt)) setSector(sq, pt.x, pt.z, face); continue;
+      const fo = face != null ? bldFacade(bAt, face) : pt; // iteration 131: the sector from the building's side along the arrow
+      if (mine && face != null) { sq.order = { t: 'garrisoned', b: bAt }; setSector(sq, fo.x, fo.z, face); bAt.reposT = -99; say(sq.name, 'Ricevuto, teniamo quel lato.'); continue; }
+      if (orderGarrison(sq, bAt)) setSector(sq, fo.x, fo.z, face); continue;
     }
     if (tgt && (kind === 'attack' || !kind) && fireFromBuilding(sq, tgt)) continue; // iteration 124: hit it from the windows
     if (leaveBuilding(sq)) say(sq.name, 'Usciamo!');

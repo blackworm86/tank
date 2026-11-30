@@ -421,6 +421,24 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Il gesto di trascinamento, semplificato (iterazione 131; il direttore: "il cono e la freccia vengono disegnati in
+  base a dove si clicca sull'edificio, non dalla miglior posizione di tiro", "assicurati che i comandi reagiscano bene
+  anche in situazioni concitate"). Provato com'era, premendo su una griglia di punti sopra un edificio: un punto su
+  cinque della sua sagoma (finestre, porte, il colmo del tetto) contava come terreno, e l'ordine diventava "vai al
+  riparo" accanto al muro; l'altezza del punto premuto andava da 8 a 17 m, quindi freccia e cono partivano ogni volta
+  da un punto diverso; tenendo fermo il tasto 0,3 s prima di trascinare si apriva il menu e il trascinamento andava
+  perso; 14 px di tremolio bastavano per una direzione a caso. Ora: il punto dell'ordine si legge una volta sola, alla
+  pressione (`orderAnchor`). Con fanteria scelta, tutta la sagoma di un edificio (tetto compreso, `bld_roof`; anche il
+  terreno a `bld_snap` davanti) è l'edificio. Freccia e cono partono dalla posizione di tiro: il centro del lato
+  dell'edificio verso cui punta la freccia, appena fuori dal muro (`bld_facade_out`), all'altezza da cui sparano gli
+  uomini (`bld_fire_h`); cambia solo quando la freccia passa a un altro lato. Lì parte anche il settore, e gli uomini
+  dentro prendono i posti con linea di tiro su quel lato. Su un edificio la direzione conta solo quando il mouse è
+  fuori dal tetto (prima girava attorno al centro a ogni tremolio). Un trascinamento comincia dopo `drag_px` (22 px):
+  un click affrettato resta un click. Il menu aperto tenendo fermo il tasto lascia il posto al trascinamento se il
+  mouse si sposta col tasto ancora premuto. In campo aperto il punto premuto resta fermo e la squadra cerca il riparo
+  migliore entro `cover_tight_r`. Prova con il clic che trema: la sagoma è tutta edificio, un solo punto di partenza
+  per lato, un click tremolante entra nell'edificio, tenere fermo e poi trascinare dà la direzione, i quattro uomini
+  entrati stanno ai quattro posti più avanzati sul lato della freccia.
 - Il gesto di trascinamento (iterazione 130; il direttore: "se il giocatore clicca e tiene premuto significa che
   sta tracciando un cono di attacco/soppressione da quel punto o edificio", "se clicca e tiene premuto su un edificio
   non voglio che tirando il mouse il cursore si sposti"). La direzione si leggeva sul piano all'altezza del punto

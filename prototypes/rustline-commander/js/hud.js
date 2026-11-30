@@ -652,7 +652,7 @@ function drawOrderAids() {
     ctx.font = `bold 12px ${FONT}`; const w = ctx.measureText(lab).width + 16;
     rrect(MS.x + 16, MS.y - 30, w, 20, 4, 'rgba(10,14,12,0.85)', bIn.ruined ? '#e05a4a' : '#7fe35a');
     text(lab, MS.x + 24, MS.y - 20, 12, bIn.ruined ? '#f0a090' : '#b9f59a', 'left');
-  } else if (at && sel.length && !(g ? g.tgt && g.face == null : enemyUnderMouse())) {
+  } else if (at && sel.length && !(g && g.b) && !(g ? g.tgt && g.face == null : enemyUnderMouse())) { // iteration 131: a building's order shows no ground cover
     const nInf = sel.reduce((a, sq) => a + alive(sq).filter(m => !m.veh).length, 0);
     const face = g ? g.face : null, kind = g ? g.kind : null;
     if (nInf) {
@@ -685,10 +685,10 @@ function drawOrderAids() {
     drawDragCone(g);
     // iteration 130 (the director: "se clicca e tiene premuto su un edificio non voglio che tirando il mouse il cursore si
     // sposti"): the arrow from the point pressed to the cursor itself, on the plane the bearing is read on
-    const p0 = toScreen(g.p.x, g.p.y + 0.3, g.p.z);
+    const og = gestOrigin(g), p0 = toScreen(og.x, og.y + 0.3, og.z); // iteration 131: from the firing spot, the side of the building along the arrow
     if (p0.on) screenArrow(p0.x, p0.y, MS.x, MS.y, col, 4);
     if (p0.on) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(p0.x, p0.y, 5, 0, 6.3); ctx.fill(); }
-    text(o.b ? 'lato dell\'edificio da tenere' : 'settore da tenere', MS.x + 18, MS.y + 18, 12, col, 'left');
+    text(g.b ? 'lato dell\'edificio da tenere' : 'settore da tenere', MS.x + 18, MS.y + 18, 12, col, 'left');
   }
 }
 
@@ -698,7 +698,7 @@ function drawMenu() {
   const p0 = toScreen(m.p.x, m.p.y + 0.3, m.p.z);
   const sc = selectedSquads()[0], mc = sc ? sqColor(sc) : HC.cyan; // iteration 129: the squad's colour
   if (p0.on) { ctx.strokeStyle = mc; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p0.x, p0.y, 9, 0, 6.3); ctx.stroke(); ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(m.x, m.y + 12); ctx.stroke(); }
-  if (m.face != null) { drawDragCone(m.g); const t = m.g.tip, q = t && toScreen(t.x, m.p.y + 0.3, t.z); if (p0.on && q && q.on) screenArrow(p0.x, p0.y, q.x, q.y, mc, 3); } // iteration 130: to where the mouse let go
+  if (m.face != null) { drawDragCone(m.g); const og = gestOrigin(m.g), a = toScreen(og.x, og.y + 0.3, og.z), t = m.g.tip, q = t && toScreen(t.x, m.p.y + 0.3, t.z); if (a.on && q && q.on) screenArrow(a.x, a.y, q.x, q.y, mc, 3); } // iteration 131: from the firing spot to where the mouse let go
   rrect(m.x, m.y, MENU.w, m.h, 7, 'rgba(18,14,11,0.94)', HC.edge);
   text(m.title, m.x + 12, m.y + 14, 13, HC.gold, 'left');
   text('Tab · Invio · Esc', m.x + MENU.w - 10, m.y + 14, 11, HC.dim, 'right');

@@ -761,6 +761,11 @@ window.CONFIG = {
   squad_smokes: { value: 2, min: 0, max: 6, step: 1 },            // smoke grenades each squad has per sector
   retreat_speed: { value: 1.25, min: 1, max: 1.8, step: 0.05 }, // falling back on the tank, the soldiers run this much faster (iteration 70)
   watch_arc: { value: 90, min: 30, max: 180, step: 5 },          // degrees of the sector a watching squad covers
+  drag_px: { value: 22, min: 8, max: 60, step: 2 },             // iteration 131: pixels the mouse must go with the right button down before it is a drag (a hurried click stays a click)
+  bld_snap: { value: 0.75, min: 0, max: 3, step: 0.25 },          // metres before a building's box along the mouse ray that still count as the building
+  bld_roof: { value: 4, min: 0, max: 8, step: 0.5 },             // metres over a building's walls its roof may rise (the silhouette a click on it hits)
+  bld_fire_h: { value: 1.5, min: 0.5, max: 4, step: 0.25 },        // height over a building's floor its men fire from: where a building's order arrow and cone sit
+  bld_facade_out: { value: 0.6, min: 0, max: 2, step: 0.1 },      // how far outside the wall a building's sector starts (clear of its own walls)
   cone_eye: { value: 1.6, min: 0.5, max: 4, step: 0.1 },          // iteration 129: a cone's eye above its tip, for the line of sight that ends it
   cone_step: { value: 1.5, min: 0.5, max: 4, step: 0.25 },        // the step along each ray of a cone
   sector_alpha: { value: 0.2, min: 0.05, max: 0.6, step: 0.01 },  // iteration 128: how strong a held sector's cone shows in command mode

@@ -138,6 +138,54 @@ function drawCone(x, z, y0, face, arc, R, col, alpha, flat) {
   ctx.beginPath(); ctx.moveTo(p0.x, p0.y); for (const p of pts) ctx.lineTo(p.x, p.y); ctx.closePath(); ctx.fill();
   ctx.globalAlpha = Math.min(1, alpha * 4); ctx.setLineDash([6, 5]); ctx.stroke(); ctx.restore();
 }
+/**
+ * The building whose box the screen ray at (mx,my) enters first (windows, doors and gaps in its walls count: the whole
+ * silhouette is the building), and how far along the ray; null with none. Ruins do not count.
+ */
+function bldUnderRay(mx, my) {
+  const { o, d } = screenRay(mx, my); let best = null;
+  for (const b of world.buildings) {
+    if (b.ruined) continue;
+    let t0 = 0, t1 = 1e9;
+    for (const [oo, dd, lo, hi] of [[o.x, d.x, b.x0, b.x0 + b.w], [o.y, d.y, b.g, b.g + b.h + tune.bld_roof], [o.z, d.z, b.z0, b.z0 + b.d]]) {
+      if (Math.abs(dd) < 1e-9) { if (oo < lo || oo > hi) { t0 = 1e9; break; } continue; }
+      let a = (lo - oo) / dd, c = (hi - oo) / dd; if (a > c) [a, c] = [c, a];
+      t0 = Math.max(t0, a); t1 = Math.min(t1, c); if (t0 > t1) break;
+    }
+    if (t0 <= t1 && t0 < 1e9 && (!best || t0 < best.t)) best = { b, t: t0 };
+  }
+  return best;
+}
+/**
+ * Where an order pressed at the screen point (mx,my) lands (iteration 131, the director: "il cono e la freccia vengono
+ * disegnati in base a dove si clicca sull'edificio, non dalla miglior posizione di tiro"; "situazioni concitate in cui
+ * il giocatore non clicca esattamente"). Read once, at the press, and never again during the drag. With infantry
+ * chosen, anywhere on a building's silhouette (roof, wall, window, door, or the ground a hand's breadth before it) is
+ * that building: the anchor is its middle at the height men fire from inside; otherwise the point under the mouse.
+ */
+function orderAnchor(mx, my, sel) {
+  const p = pickWorld(mx, my); if (!p) return null;
+  if (sel.some(sq => alive(sq).some(m => !m.veh))) {
+    const h = bldUnderRay(mx, my), { o } = screenRay(mx, my), tp = Math.hypot(p.x - o.x, p.y - o.y, p.z - o.z);
+    const hit = buildingAt(p.x, p.z); // the ray stopped on it (a roof's ridge too)
+    const b = hit && !hit.ruined ? hit : h && h.t <= tp + tune.bld_snap ? h.b : null;
+    if (b) { return { x: b.x0 + b.w / 2, y: b.g + tune.bld_fire_h, z: b.z0 + b.d / 2, b }; }
+  }
+  return { x: p.x, y: p.y, z: p.z, b: null };
+}
+/**
+ * The middle of building b's side that faces along face, a little outside its wall: where its men fire from on that
+ * side. One of four points, so the arrow's start only moves when the arrow swings round to another side.
+ */
+function bldFacade(b, face) {
+  const s = Math.sin(face), c = Math.cos(face), hx = b.w / 2, hz = b.d / 2, cx = b.x0 + hx, cz = b.z0 + hz, out = tune.bld_facade_out;
+  return Math.abs(s) * hz > Math.abs(c) * hx ? { x: cx + Math.sign(s) * (hx + out), z: cz } : { x: cx, z: cz + Math.sign(c) * (hz + out) };
+}
+/** Where order gesture g's arrow and cone start: the side of its building along the bearing, or the point pressed. */
+function gestOrigin(g) {
+  if (g.b && g.face != null) { const f = bldFacade(g.b, g.face); return { x: f.x, y: g.p.y, z: f.z }; }
+  return g.p;
+}
 /** Where a sector drawn from ground point p starts: the middle of the building there (infantry going in), or p itself. */
 function sectorOrigin(p, sel) {
   const b = sel.some(sq => alive(sq).some(m => !m.veh)) ? buildingAt(p.x, p.z) : null;
@@ -147,7 +195,7 @@ function sectorOrigin(p, sel) {
 function drawDragCone(g) {
   const sel = selectedSquads().filter(inRadio); if (!sel.length || g.face == null) return;
   const R = Math.max(...sel.map(squadReach)), arc = Math.max(...sel.map(sectorArc));
-  drawCone(g.p.x, g.p.z, g.p.y, g.face, arc, R, sqColor(sel[0]), 0.22, true); // iteration 130: from the very point pressed (ground, roof or wall), flat on the mouse's plane; 129: the squad's colour
+  const o = gestOrigin(g); drawCone(o.x, o.z, o.y, g.face, arc, R, sqColor(sel[0]), 0.22, true); // iteration 131: from the firing spot (a building: its side along the arrow), flat on the mouse's plane; 129: the squad's colour
 }
 /** The sectors the chosen squads hold, faint (command mode). */
 function drawSectors() {
