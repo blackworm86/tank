@@ -526,6 +526,22 @@ window.CONFIG = {
   // ---- Squads, orders and garrisons (js/systems/squads.js, js/systems/ordermenu.js) ----
   squad_size: { value: 8, min: 1, max: 12, step: 1 },            // most soldiers in one squad (Alt+1-6)
   smart_soldiers: { value: 1, min: 0, max: 1, step: 1 },        // 1 = soldiers score cover against every threat and take positions by role
+  bld_tick: { value: 1, min: 0.2, max: 5, step: 0.1 },            // iteration 118: seconds between checks of every held building
+  bld_look: { value: 60, min: 10, max: 120, step: 5 },            // how far the soldiers inside look for the enemy to face
+  bld_repos: { value: 3, min: 1, max: 20, step: 0.5 },            // seconds between the soldiers' moves to better places inside
+  bld_leave: { value: 0.7, min: 0.3, max: 1, step: 0.05 },        // share of the walls below which, under fire, they leave (above garrison_ruin)
+  bld_fire_leave: { value: 2, min: 1, max: 20, step: 1 },         // fires in the building that make them leave
+  bld_fire_mor: { value: 10, min: 0, max: 50, step: 1 },          // morale they lose leaving a burning building
+  cqb_hit: { value: 0.45, min: 0.05, max: 1, step: 0.05 },        // close quarters: chance a soldier inside hits an enemy inside, each tick
+  cqb_stun_k: { value: 1.8, min: 1, max: 3, step: 0.1 },          // x against a stunned man
+  cqb_dmg: { value: 30, min: 5, max: 100, step: 1 },              // damage of a hit inside
+  squad_flashes: { value: 2, min: 0, max: 6, step: 1 },           // flashbangs each squad has per sector
+  flash_throw: { value: 4, min: 1, max: 12, step: 0.5 },          // from how near the door it is thrown
+  flash_fuse: { value: 1.2, min: 0.3, max: 4, step: 0.1 },        // seconds before it goes off
+  flash_time: { value: 4, min: 1, max: 12, step: 0.5 },           // seconds the enemies inside are stunned (no fire)
+  flash_r: { value: 4, min: 1, max: 10, step: 0.5 },              // and those outside within this many metres
+  flash_mor: { value: 25, min: 0, max: 60, step: 1 },             // morale it takes from them
+  storm_time: { value: 40, min: 10, max: 120, step: 5 },          // seconds an assault may take before it is called off
   garrison_cap: { value: 6, min: 1, max: 12, step: 1 },          // most soldiers one building takes
   garrison_ruin: { value: 0.45, min: 0.1, max: 0.9, step: 0.05 }, // share of its walls left below which a building throws its soldiers out
   garrison_hurt: { value: 12, min: 0, max: 50, step: 1 },        // damage to each soldier thrown out by a collapse   // steepest smoothed rise between cells the tank takes (map report)

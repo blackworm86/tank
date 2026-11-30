@@ -320,6 +320,20 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   di 0,5 s all'impatto) si sposta fuori dal raggio. Sulle schede una barretta a destra di ogni icona mostra il morale
   (blu, ambra se scosso, rossa se in rotta, con la cornice che lampeggia); sopra la testa un "!" ambra o rosso; la
   radio dice chi è scosso, chi ripiega e chi si riprende (js/systems/morale.js, chiavi `mor_*`, `surr_*`, `dodge_*`).
+- Squadre, fase 4 (iterazione 118; il direttore: "la fanteria dovrebbe poter 'assaltare' gli edifici usando flashbang"
+  e "i soldati negli edifici devono sfruttare al meglio la propria posizione, spostarsi in posizioni di tiro migliori, o
+  abbandonando l'edificio se compromesso o in fiamme"). Vale per noi e per i nemici. Chi è dentro un edificio, ogni 3 s,
+  va al posto libero sul lato che guarda il nemico più vicino visto entro 60 m, preferendo quello con la linea di tiro
+  libera (la finestra); attraversa la stanza camminando. Entrando prende subito quel lato. Se nell'edificio bruciano 2
+  fuochi escono tutti dalla porta (morale -10); se sotto il fuoco nemico i muri scendono sotto il 70% escono prima che
+  crolli (il crollo, sotto il 45%, resta com'era). I nostri, usciti, si mettono al riparo 7 m oltre la porta, dal lato
+  lontano dal nemico. Assalto: su un edificio con nemici dentro il click destro rapido della fanteria diventa
+  "Assalta l'edificio": la squadra va alla porta, chi arriva entro 4 m lancia dentro un flashbang (2 per squadra a
+  settore) che dopo 1,2 s stordisce per 4 s tutti i nemici dentro e quelli entro 4 m fuori (non sparano, morale -25),
+  poi entrano tutti, anche oltre la capienza. Dentro, ogni secondo, ognuno che non è stordito spara a un nemico della
+  stanza: 45% di colpire (x1,8 su uno stordito, +10% a livello per i nostri), 30 di danno. Quando dentro non resta
+  nessun nemico (morti o arresi), "Edificio preso!" e la squadra lo tiene. Senza flashbang entrano lo stesso; dopo 40 s
+  l'assalto si annulla (js/systems/garrison.js, chiavi `bld_*`, `cqb_*`, `flash_*`, `squad_flashes`, `storm_time`).
 - Lanciamissili (iterazione 113; il direttore: "al momento lancia i missili in linea retta come se fosse il
   lanciarazzi a carica cava; i missili del lanciamissili dovrebbero seguire invece una traiettoria da MLRS, su bersagli
   multipli"): ogni razzo sale ripido fino a un culmine pari al 40% della distanza (almeno 10 m) e ricade quasi in

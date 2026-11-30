@@ -45,6 +45,7 @@ function primaryOrder(g, sel) {
   const b = inf ? buildingAt(p.x, p.z) : null;
   if (b) {
     if (!b.ruined && buildingWalls(b) < b.walls0 * tune.garrison_ruin) b.ruined = true;
+    const fo = bldFoes(b); if (!b.ruined && fo.length) { const fl = sel.reduce((a, sq) => a + Math.max(0, sq.flashes ?? tune.squad_flashes), 0); return { key: 'Y', label: 'Assalta l\'edificio' + (fl ? ' (flashbang ' + fl + ')' : ''), col: '#ff8a6a', desc: DESC.storm(), act: () => { let any = false; for (const sq of sel) if (inRadio(sq)) any = orderStorm(sq, b) || any; else say(sq.name, 'Fuori portata radio: non vi sentiamo.', '#e0a070'); if (any) sfx('radio'); } }; } // iteration 118
     if (!b.ruined) return { key: 'Y', label: 'Entra nell\'edificio (' + b.occ.length + '/' + b.cap + ')', col: '#b9f59a', desc: DESC.enter, act: () => issueOrder(null, false, p, null, null) };
   }
   if (sel.every(sq => alive(sq).some(m => m.kind === 'sniper'))) return { key: 'V', label: 'Appostati qui', col: '#b9f59a', desc: DESC.perch, act: all(sq => orderPerch(sq, p.x, p.z, g.face)) }; // iteration 116
@@ -87,6 +88,7 @@ function quickMenuItems(g, sel) {
 }
 /** What each order does, shown at the menu's foot under the highlighted row. */
 const DESC = {
+  storm: () => 'Vanno alla porta, lanciano dentro un flashbang (i nemici restano storditi ' + Math.round(tune.flash_time) + ' s) ed entrano: dentro si combatte da vicino. ' + Math.round(tune.squad_flashes) + ' flashbang per squadra a settore.',
   perch: 'Il cecchino cerca lì vicino il posto più alto con la visuale libera, lontano dal nemico; il compagno resta con lui.',
   nade: 'Il geniere più vicino si avvicina a tiro e lancia una granata lì: le schegge passano coperture e finestre.',
   smoke: () => 'Un soldato lancia un fumogeno lì: per ' + Math.round(tune.smoke_nade_time) + ' s i nemici non vedono attraverso. ' + Math.round(tune.squad_smokes) + ' per squadra a settore.',
