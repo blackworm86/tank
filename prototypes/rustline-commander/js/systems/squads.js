@@ -419,6 +419,9 @@ function roleUpkeep(sq, ms) {
     if (sq.order.t === 'attack' || sq.order.stay) continue; // iteration 125: the attack branch places them; a suppression told to hold the spot holds it
     if (!(state.t - (m.combatT || -99) < 6 && m.threat && m.threat.alive)) continue;
     if (m.kind === 'mg' && m.nest) continue; // iteration 116: a gunner in his nest holds it, he does not wander off to dig another
+    // iteration 133 (the audit: the soldiers' own sense moved them off the spot given): arrived where the player sent them,
+    // that is their post, and any better cover is looked for only within post_leash of it
+    const o = sq.order; m.leash = o.t === 'move' && o.done ? (m.ordSpot && m.ordSpot.o === o ? m.ordSpot : (m.ordSpot = { x: m.x, z: m.z, o })) : null;
     if (tune.smart_soldiers) { soldierPosition(m, sq); continue; } // tactics.js: the best spot by role against every threat
     if (state.t - (m.coverT || -99) < 4) continue;
     const R = ROLE[m.kind] || ROLE.rifle, t = m.threat;

@@ -104,6 +104,7 @@ function soldierPosition(m, sq) {
     o.highK = (o.highK || 0) + 0.5;
   }
   if (o.minD > 10) { const dx = t.x - m.x, dz = t.z - m.z, L = Math.hypot(dx, dz) || 1; if (L < o.minD) { cx -= dx / L * (o.minD - L); cz -= dz / L * (o.minD - L); } } // support men drop back
+  if (m.leash) { cx = m.leash.x; cz = m.leash.z; o.R = Math.min(o.R, tune.post_leash); } // iteration 133: a post the player gave: better cover only round it (squads.js roleUpkeep)
   const here = scoreSpot(m, m.x, m.z, threats, o), sp = bestSpot(m, cx, cz, o.R, threats, o);
   if (!sp || sp.s < here + tune.cover_margin * Math.max(0.4, 1.4 - lv * tune.ai_exp_k) || Math.hypot(sp.x - m.x, sp.z - m.z) < 1) return;
   setDest(m, sp.x, sp.z); m.face = Math.atan2(t.x - sp.x, t.z - sp.z);

@@ -516,9 +516,17 @@ function medicSkill(e, dt) {
   const sq = e.squad, marching = sq && sq.order && sq.order.t === 'move' && !sq.order.done;
   if (e.moving || marching || state.t - (e.seekT || -9) < 1.5) return;
   e.seekT = state.t;
-  let best = null, bd = tune.medic_seek ** 2;
-  for (const o of state.ents) if (o.alive && o !== e && o.team === 0 && !o.veh && !o.inside && !o.garrison && o.hp < o.maxhp * 0.85) { const d = dist2(o, e); if (d < bd) { bd = d; best = o; } }
-  if (best && bd > (tune.medic_radius * 0.6) ** 2) setDest(e, best.x + 0.8, best.z + 0.4);
+  // iteration 133 (the audit: the medic went to a wounded man, the squad called him back to his place, and again): the
+  // worst hurt within medic_seek (the nearer the better) becomes his task, as if the player had given it (squads.js
+  // taskStep): he stays beside him till he is well, and nothing else moves him meanwhile
+  if (e.task) return;
+  let best = null, bs = -1e9;
+  for (const o of state.ents) {
+    if (!o.alive || o === e || o.team !== 0 || o.veh || o.inside || o.garrison || o.hp >= o.maxhp * 0.85) continue;
+    const d = Math.sqrt(dist2(o, e)); if (d > tune.medic_seek) continue;
+    const s = (1 - o.hp / o.maxhp) * 20 - d; if (s > bs) { bs = s; best = o; }
+  }
+  if (best && dist2(best, e) > (tune.medic_radius * 0.6) ** 2) e.task = { k: 'heal', o: best, auto: true, ord: sq && sq.order, t0: state.t, goT: -9 };
 }
 /**
  * A soldier of ours who would die with a medic close by is saved (once or twice a sector, by chance):
