@@ -35,14 +35,17 @@ function waterInit(G) {
   const N = world.N, NN = N * N, wt = world.wgen, wriv = G && G.wriv;
   const wd = new Float32Array(NN), pin = new Float32Array(NN).fill(-1), lv = new Float32Array(NN).fill(-1);
   if (!world.wbed || world.wbed.length !== NN) world.wbed = new Uint8Array(NN);
-  const q = [];
+  const q = [], far = new Uint8Array(NN); // far: cells from the planned water (iteration 137)
   if (wt) for (let i = 0; i < NN; i++) if (wt[i] >= 0 && waterFloor(i) < wt[i] - 0.02) { lv[i] = wt[i]; if (wriv && wriv[i]) pin[i] = wt[i]; q.push(i); }
   for (let k = 0; k < q.length; k++) {
     const c = q[k], x = c % N, z = (c / N) | 0;
+    // a river fills the low ground it reaches; a lake or a pond only its own bowl and a few cells past it (iteration
+    // 137: a pond planned in a hollow whose rim the later steps lowered ran 110 m and drowned the start's pad)
+    if (pin[c] < 0 && far[c] >= 3) continue;
     for (const [a, b] of WNB) {
       const xx = x + a, zz = z + b; if (!inMap(xx, zz)) continue;
       const n = xx + N * zz; if (lv[n] >= 0 || waterFloor(n) >= lv[c] - 0.02) continue;
-      lv[n] = lv[c]; if (pin[c] >= 0) pin[n] = lv[c]; q.push(n);
+      lv[n] = lv[c]; if (pin[c] >= 0) pin[n] = lv[c]; else far[n] = far[c] + 1; q.push(n);
     }
   }
   for (let i = 0; i < NN; i++) if (lv[i] >= 0) wd[i] = lv[i] - waterFloor(i);

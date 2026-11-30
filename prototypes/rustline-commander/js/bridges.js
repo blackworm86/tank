@@ -45,8 +45,8 @@ function bridgeBed(G, c) { const h = G.hi[c], w = world.wbed[c]; return Math.max
 /**
  * One bridge over the deck cells B (column indices). Its axis is the long axis of B (s along the span, t across);
  * a railing runs in the cells beside the deck that stand 2 or more below it (water, a low bank), none where the
- * bank meets the deck (the abutments). Concrete in the city, over a long span (bridge_conc_len) or by chance
- * (bridge_conc); wood otherwise.
+ * bank meets the deck (the abutments). The kind by the span (B8, iteration 137): wood, concrete or a steel truss,
+ * its bays, piers, edges and abutments the tiles of its kit (bridgeKit), worn by rule A8 (bridgeWear).
  */
 function bridgeBuild(G, Bin) {
   const N = world.N, R = world.road, hi = G.hi, F = structRes(), RW = Math.round(tune.road_half_width);
@@ -110,94 +110,151 @@ function bridgeBuild(G, Bin) {
     }
   }
   // the axis: the long axis of the deck cells
-  const span = B.filter(c => !ab.has(c));
-  let mx = 0, mz = 0; for (const c of span) { mx += c % N + 0.5; mz += ((c / N) | 0) + 0.5; } mx /= span.length; mz /= span.length;
+  const spanC = B.filter(c => !ab.has(c));
+  let mx = 0, mz = 0; for (const c of spanC) { mx += c % N + 0.5; mz += ((c / N) | 0) + 0.5; } mx /= spanC.length; mz /= spanC.length;
   let cxx = 0, czz = 0, cxz = 0;
-  for (const c of span) { const dx = c % N + 0.5 - mx, dz = ((c / N) | 0) + 0.5 - mz; cxx += dx * dx; czz += dz * dz; cxz += dx * dz; }
+  for (const c of spanC) { const dx = c % N + 0.5 - mx, dz = ((c / N) | 0) + 0.5 - mz; cxx += dx * dx; czz += dz * dz; cxz += dx * dz; }
   const ang = axis ? Math.atan2(axis.uz, axis.ux) : 0.5 * Math.atan2(2 * cxz, cxx - czz), u0 = Math.cos(ang), u1 = Math.sin(ang);
   const sOf = (x, z) => (x - mx) * u0 + (z - mz) * u1, tOf = (x, z) => -(x - mx) * u1 + (z - mz) * u0;
   let sMin = 1e9, sMax = -1e9, tMin = 1e9, tMax = -1e9;
   for (const c of B) { if (ab.has(c)) continue; const x = c % N + 0.5, z = ((c / N) | 0) + 0.5, s = sOf(x, z), t = tOf(x, z); sMin = Math.min(sMin, s); sMax = Math.max(sMax, s); tMin = Math.min(tMin, t); tMax = Math.max(tMax, t); }
   const tA = tMin - 0.65, tB = tMax + 0.65, s0 = sMin + 0.2, s1 = sMax - 0.2, len = sMax - sMin + 1;
-  const conc = world.layout === 'city' || len > tune.bridge_conc_len || rng() < tune.bridge_conc;
-  // the structure: from the lowest bed to 2 m over the highest deck, over the deck and railing columns
+  // Architecture rule B8 (iteration 137): the kind by the span - wood up to bridge_wood_len, concrete up to
+  // bridge_steel_len, a steel truss beyond (or now and then over a long concrete span); the city builds no wooden ones
+  const city = world.layout === 'city';
+  const kind = len > tune.bridge_steel_len || (len > tune.bridge_wood_len && rng() < tune.bridge_steel) ? 3 : len > tune.bridge_wood_len || city || rng() < tune.bridge_conc ? 2 : 1;
+  const K = bridgeKit(kind);
+  // the structure: from the lowest bed to the kit's top over the highest deck, over the deck and railing columns
   const cols = new Set([...B, ...rails.keys()]);
   let x0 = N, z0 = N, x1 = -1, z1 = -1, lo = VH, top = 0;
   for (const c of cols) {
     const x = c % N, z = (c / N) | 0; x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z);
     lo = Math.min(lo, inB.has(c) ? bridgeBed(G, c) : hi[c]); top = Math.max(top, inB.has(c) ? hi[c] : rails.get(c));
   }
-  if (top + 2 >= VH) return;
-  const S = newStruct(x0, z0, x1 - x0 + 1, z1 - z0 + 1, lo, top + 2 - lo, 0, cols);
-  S.bridge = conc ? 2 : 1;
+  const above = Math.ceil(K.above) + 1;
+  if (top + above >= VH) return;
+  const S = newStruct(x0, z0, x1 - x0 + 1, z1 - z0 + 1, lo, top + above - lo, 0, cols);
+  S.bridge = kind;
   const set = (fx, fy, fz, m) => { if (fy >= 0 && fy < S.sy) sset(S, fx, fy, fz, m); };
-  // rows along the span from end to end, every `step` metres at most; posts across, every `step` metres from rail to rail
-  const rowAt = (s, step, w) => { const n = Math.max(1, Math.round((s1 - s0) / step)), st = (s1 - s0) / n, k = Math.max(0, Math.min(n, Math.round((s - s0) / st))); return Math.abs(s - (s0 + k * st)) < w; };
-  // Architecture rule A8 (iteration 87): every bridge is old and mended. The spans between rows of piles or piers;
-  // one of them, now and then, came down and was bridged again (logs on a wooden bridge, steel girders under plates
-  // on a concrete one). bridge_wear: how much is missing, broken or replaced.
-  const wear = tune.bridge_wear, sid = Math.floor(rng() * 9999), nS = Math.max(1, Math.round((s1 - s0) / (conc ? tune.bridge_conc_span : tune.bridge_wood_span))), stS = (s1 - s0) / nS;
+  // the bays: whole tiles from end to end (stretched a little to fit), a pier at every pierEvery-th joint; A8: one bay
+  // now and then came down and was bridged again with the kit's mended bay
+  const wear = tune.bridge_wear, sid = Math.floor(rng() * 9999), span = s1 - s0, nS = Math.max(1, Math.round(span / K.L)), stS = span / nS, kU = K.L / stS;
   const rebuilt = nS >= 2 && rng() < tune.bridge_rebuilt ? Math.floor(rng() * nS) : -1;
-  const acrossAt = (t, step, w) => { const n = Math.max(1, Math.round((tB - tA) / step)), st = (tB - tA) / n, k = Math.max(0, Math.min(n, Math.round((t - tA) / st))); return Math.abs(t - (tA + k * st)) < w; };
+  const tMid = (tA + tB) / 2, h = (a, b) => hash2(a, b, sid), Tl = K.tiles;
   for (let fz = 0; fz < S.sz; fz++) for (let fx = 0; fx < S.sx; fx++) {
     const cx = (fx / F) | 0, cz = (fz / F) | 0; if (!S.own[cx + S.w * cz]) continue;
     const i = S.x0 + cx + N * (S.z0 + cz), deck = inB.has(i);
     const px = S.x0 + (fx + 0.5) / F, pz = S.z0 + (fz + 0.5) / F, s = sOf(px, pz), t = tOf(px, pz);
     const D = deck ? hi[i] : rails.get(i), bed = deck ? bridgeBed(G, i) : hi[i];
     const T = (D - S.yb) * F, bot = (bed - S.yb) * F; // the deck's top fine layer is T - 1
-    if (ab.has(i)) { // an abutment: masonry from the bed up to the road (brick under a wooden bridge, concrete under a concrete one)
-      for (let fy = bot; fy < T; fy++) set(fx, fy, fz, conc ? FM.CONC : FM.BRICK);
+    if (ab.has(i)) { // an abutment: the kit's wall on its faces toward the water, its fill inside, its cap on top
+      const solid = (dx, dz) => { const ax = ((fx + dx) / F) | 0, az = ((fz + dz) / F) | 0, n = S.x0 + ax + N * (S.z0 + az); return fx + dx < 0 || fz + dz < 0 || fx + dx >= S.sx || fz + dz >= S.sz ? hi[n] >= H - 1 : ab.has(n) || inB.has(n) || hi[n] >= H - 1; };
+      const face = !solid(1, 0) || !solid(-1, 0) || !solid(0, 1) || !solid(0, -1);
+      for (let fy = bot; fy < T; fy++) set(fx, fy, fz, bridgeAbutCell(K, face, fx, fy, fz, T, h));
       continue;
     }
-    if (t < tA - 0.15 || t > tB + 0.15) continue; // beyond the railing
-    // where a deck cell beside stands lower, the slab reaches down to it: the steps of a deck are one piece
-    let Tl = T; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = i + a + N * b; if (inB.has(n) || rails.has(n)) Tl = Math.min(Tl, ((inB.has(n) ? hi[n] : rails.get(n)) - S.yb) * F); }
-    for (let fy = Tl - 2; fy < T - 2; fy++) set(fx, fy, fz, conc ? FM.CONC : FM.BEAM);
-    const railLine = Math.min(Math.abs(t - tA), Math.abs(t - tB)) < (conc ? 0.26 : 0.14);
-    const k = Math.max(0, Math.min(nS - 1, Math.floor((s - s0) / stS))), inR = k === rebuilt && s > s0 + k * stS + 0.5 && s < s0 + (k + 1) * stS - 0.5;
-    const side = t < 0 ? 1 : 0, pl = Math.floor((s - s0) * 4), h = (a, b) => hash2(a, b, sid);
-    // (a deck's 1 m cell keeps at least 24 of its 64 fine cells wherever a plank or a slab is gone: it stays a road, struct_fill)
-    if (!conc) {
-      if (inR) { // the span rebuilt with logs laid across, 50 cm each, on a bed of beams
-        set(fx, T - 3, fz, FM.BEAM); if (pl % 2 === 0) { set(fx, T - 1, fz, FM.WOOD); set(fx, T - 2, fz, FM.WOOD); } else set(fx, T - 2, fz, FM.BEAM);
-      } else { // planks on joists: one gone here and there (the joist under it shows), some replaced with new wood or a sheet of tin
-        const hp = h(pl, 1);
-        if (hp < 0.06 * wear) { set(fx, T - 2, fz, FM.DECK); set(fx, T - 3, fz, FM.BEAM); }
-        else { set(fx, T - 1, fz, hp < 0.15 * wear ? FM.WOOD : hp < 0.19 * wear ? FM.METAL : FM.DECK); set(fx, T - 2, fz, FM.DECK); }
+    const e = Math.min(t - tA, tB - t); // metres in from the nearer edge of the deck (below 0: outside it)
+    if (e < -K.out) continue;
+    const sl = Math.max(0, Math.min(span - 1e-4, s - s0)), k = Math.min(nS - 1, Math.floor(sl / stS)), u = (sl - k * stS) * kU, mend = k === rebuilt;
+    // the nearest joint along the span, and whether a pier stands there (the ends are the abutments)
+    const j = Math.round(sl / stS), dJ = (sl - j * stS) * kU, pier = j > 0 && j < nS && j % K.pierEvery === 0 && Math.abs(dJ) <= K.pierHalf;
+    const capB = T + K.capY0 * F;
+    for (let fy = Math.max(0, bot); fy < S.sy; fy++) {
+      const y = (fy + 0.5 - T) / F;
+      let m = 0;
+      // the edge: kerb, railing, parapet or truss along each side (a truss's end panels lean in)
+      if (e < K.edgeV) {
+        let et = mend && Tl.mendEdge ? Tl.mendEdge : Tl.edge, ue = ((u % K.P) + K.P) % K.P;
+        if (K.endPanel && (k === 0 || k === nS - 1) && Tl.edgeEnd) { et = Tl.edgeEnd; ue = k === 0 ? u : K.L - u; }
+        m = kitCell(et, ue, e, y);
       }
-      if (rowAt(s, tune.bridge_wood_span, 0.26)) {
-        set(fx, T - 3, fz, FM.BEAM); // a pile cap across
-        if (acrossAt(t, 1.6, 0.26)) for (let fy = bot; fy < T - 3; fy++) set(fx, fy, fz, h(fy >> 2, pl + fz) < 0.08 ? FM.RUST : FM.BEAM); // a pile (50 cm) down to the bed, iron bands nailed on
+      // the bay: deck, stringers, girders, floor beams
+      if (!m && e >= 0) {
+        const bt = mend && Tl.mend ? Tl.mend : Tl.bay;
+        if (!(K.endPanel && (k === 0 || k === nS - 1) && y > 1.5 && (k === 0 ? u : K.L - u) < 0.5)) // no strut over a truss's sloping end
+          m = kitCell(bt, u, (((t - tA) % K.SW) + K.SW) % K.SW, y);
       }
-      if (railLine) { // posts and two rails: a stretch with the top rail gone, a stretch broken to a stub, the joints lashed with rope
-        const post = rowAt(s, 1.5, 0.14), seg = Math.floor((s - s0) / 1.5), hr = h(seg * 2 + side, 11), gap = hr < 0.16 * wear, topGone = hr < 0.5 * wear;
-        for (let fy = T; fy < T + 4; fy++) {
-          if (gap) { if (post && fy === T) set(fx, fy, fz, FM.WOOD); continue; }
-          if (post && fy < (topGone ? T + 3 : T + 4)) set(fx, fy, fz, (fy === T + 1 || fy === T + 3) && h(seg, side + 21) < 0.6 ? FM.HAY : FM.WOOD);
-          else if (fy === T + 1 || (fy === T + 3 && !topGone)) set(fx, fy, fz, FM.WOOD);
+      // the pier: its cap across the deck, its columns (or wall) down to the bed, a footing at the bottom
+      if (!m && pier && e >= 0) {
+        if (fy >= capB) m = kitCell(Tl.cap, dJ, (((t - tA) % 1) + 1) % 1, y);
+        else {
+          const tc = ((((t - tMid) % K.CS) + K.CS * 1.5) % K.CS) - K.CS / 2, yc = (((capB - fy - 1) / F % K.colPeriod) + K.colPeriod) % K.colPeriod;
+          m = kitCell(Tl.col, dJ, tc, K.colPeriod - yc - 0.5 / F);
+          if (!m && K.foot && fy < bot + K.foot.h * F && Math.hypot(dJ, tc) < K.foot.r) m = FM[K.foot.mat];
         }
       }
-    } else if (inR) { // the span came down and was bridged again: steel plates on girders, a steel railing
-      set(fx, T - 1, fz, h(pl, 5) < 0.12 ? FM.RUST : FM.METAL);
-      if (((t - tA) % 1 + 1) % 1 < 0.26) for (let fy = T - 4; fy < T - 1; fy++) set(fx, fy, fz, FM.RUST); // a girder every metre
-      if (railLine) { const post = rowAt(s, 1.5, 0.14); for (let fy = T; fy < T + 4; fy++) if (post || fy === T + 3) set(fx, fy, fz, FM.RUST); }
-    } else {
-      // the slab: a hole patched with a steel plate here and there
-      const pa = Math.floor((s - s0) / 1.5), pb = Math.floor((t - tA) / 1.5), plate = h(pa * 7 + pb, 31) < 0.14 * wear;
-      const edge = plate && (((s - s0) / 1.5 % 1) < 0.17 || ((t - tA) / 1.5 % 1) < 0.17);
-      set(fx, T - 1, fz, plate ? (edge ? FM.RUST : FM.METAL) : FM.CONC); set(fx, T - 2, fz, FM.CONC);
-      if (rowAt(s, tune.bridge_conc_span, 0.45)) {
-        set(fx, T - 3, fz, FM.CONC); // the pier's head
-        if (acrossAt(t, 2.6, 0.45) && t > tA - 0.05 && t < tB + 0.05) for (let fy = bot; fy < T - 3; fy++) set(fx, fy, fz, h(fx * 31 + fy, fz + 7) < 0.05 * wear ? FM.RUST : FM.CONC); // a pier, spalled to its rebar here and there
-      }
-      if (railLine) { // the parapet: stretches knocked down to a ragged stub with the rebar standing out of it
-        const seg = Math.floor((s - s0) / 2), hr = h(seg * 2 + side, 41);
-        if (hr < 0.35 * wear) { const stub = T + (h(fx, fz + 43) < 0.5 ? 1 : 0); for (let fy = T; fy < stub; fy++) set(fx, fy, fz, FM.CONC); if ((fx + fz) % 3 === 0 && h(fx, fz + 47) < 0.6) for (let fy = stub; fy < T + 2 + (h(fx, fz) < 0.5 ? 1 : 0); fy++) set(fx, fy, fz, FM.RUST); }
-        else for (let fy = T; fy < T + 3; fy++) set(fx, fy, fz, fy === T + 2 && h(fx * 3, fz + 49) < 0.15 ? 0 : FM.CONC);
-      }
+      if (!m) continue;
+      m = bridgeWear(K, m, u, e, y, k, t < tMid ? 1 : 0, fx, fy, fz, h, wear);
+      if (m) set(fx, fy, fz, m);
     }
   }
   for (const c of cols) { world.wunder[c] = 1; if (inB.has(c)) { world.bkind[c] = S.bridge; world.bdeck[c] = hi[c]; } else world.wbed[c] = hi[c]; }
   projectStruct(S);
-  world.bridges.push({ id: S.id, kind: S.bridge, len: Math.round(len), rebuilt: rebuilt >= 0, cells: span.length, ab: ab.size, x: mx, z: mz });
+  world.bridges.push({ id: S.id, kind: S.bridge, kit: K.id, len: Math.round(len), rebuilt: rebuilt >= 0, cells: spanC.length, ab: ab.size, x: mx, z: mz });
+}
+
+// ---- The kits (iteration 137, architecture rule B8; tools/asset-pipeline/voxkit.py) ----------------------------------
+/**
+ * The kit of a bridge kind (1 wood, 2 concrete, 3 steel) from assets/vox/voxkits.js: its tiles decoded once, and what
+ * the builder reads off them (edgeV: how far in from the edge the edge tile reaches; out: how far out; above: its top).
+ */
+function bridgeKit(kind) {
+  const id = ['', 'bridge_wood', 'bridge_conc', 'bridge_steel'][kind], V0 = window.RL_VOX, K = V0 && V0.kits[id];
+  if (!K) throw new Error('bridges.js: no kit ' + id + ' (assets/vox/voxkits.js: python tools/asset-pipeline/voxkit.py)');
+  if (!K.ready) {
+    const R = V0.res;
+    for (const T of Object.values(K.tiles)) { const b = atob(T.c), c = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) c[i] = b.charCodeAt(i); T.cells = c; T.R = R; }
+    const E = K.tiles.edge; K.edgeV = E.v0 + E.nv / R; K.out = -E.v0;
+    K.above = Math.max(...Object.values(K.tiles).map(T => T.y0 + T.ny / R)); K.id = id; K.ready = true;
+  }
+  return K;
+}
+/** The fine material of tile T at (u, v, y) metres in its own frame; 0 outside it or where it is empty. */
+function kitCell(T, u, v, y) {
+  const iu = Math.floor((u - T.u0) * T.R), iv = Math.floor((v - T.v0) * T.R), iy = Math.floor((y - T.y0) * T.R);
+  if (iu < 0 || iv < 0 || iy < 0 || iu >= T.nu || iv >= T.nv || iy >= T.ny) return 0;
+  return T.cells[iu + T.nu * (iv + T.nv * iy)];
+}
+/**
+ * An abutment's fine cell (the kit's abut): on a face toward the water the wall (a crib of logs with posts every 2 m
+ * on a wooden bridge, concrete with patches of the brick under it on the others), inside the fill (stones), the top
+ * layer the cap the road runs over.
+ */
+function bridgeAbutCell(K, face, fx, fy, fz, T, h) {
+  const A = K.abut, F = structRes();
+  if (fy === T - 1) return FM[A.cap];
+  if (!face) return FM[A.fill];
+  if (A.post && ((fx + fz) % (2 * F) === 0)) return FM[A.post];
+  if (A.post) return ((fy / (F >> 1)) | 0) % 2 ? FM[A.face] : FM.BEAM; // the crib's logs, two to a metre
+  if (A.patch && h((fx >> 1) * 13 + (fy >> 1), (fz >> 1) + 5) < 0.12) return FM[A.patch];
+  return FM[A.face];
+}
+/**
+ * Architecture rule A8 on a kit's cell (iteration 87, now on the kits): planks gone, replaced or patched with tin; a
+ * railing's stretch broken off or its top rail gone; steel plates over holes in the road; a parapet knocked down to a
+ * stub with its rebar standing; steel rusting in patches. side: which side of the deck (each its own breaks).
+ */
+function bridgeWear(K, m, u, e, y, k, side, fx, fy, fz, h, wear) {
+  const seg = Math.floor(u / K.P) + k * 17;
+  if (m === FM.DECK && y > -0.25) {
+    const hp = h(Math.floor(u * 4) + k * 101, 1);
+    return hp < 0.06 * wear ? 0 : hp < 0.15 * wear ? FM.WOOD : hp < 0.19 * wear ? FM.METAL : m;
+  }
+  if (K.id === 'bridge_wood' && e < 0 && y > 0) { // the railing
+    const hr = h(seg * 2 + side, 11);
+    if (hr < 0.16 * wear) return y < 0.25 ? m : 0;
+    if (hr < 0.5 * wear && y > 0.75) return 0;
+    return m;
+  }
+  if (m === FM.ASPH) {
+    const pa = Math.floor(u / 1.5) + k * 13, pb = Math.floor(e / 1.5);
+    if (h(pa * 7 + pb, 31) < 0.14 * wear) return ((u / 1.5) % 1 < 0.17 || (e / 1.5) % 1 < 0.17) ? FM.RUST : FM.METAL;
+    return m;
+  }
+  if (K.id === 'bridge_conc' && e < 0.5 && y > 0 && (m === FM.CONC || m === FM.RUBC)) { // the parapet knocked down here and there
+    if (h(seg * 2 + side, 41) < 0.35 * wear) { if (y < 0.25 + (h(fx, fz + 43) < 0.5 ? 0.25 : 0)) return m; return (fx + fz) % 3 === 0 && y < 0.75 && h(fx, fz + 47) < 0.6 ? FM.RUST : 0; }
+    return m;
+  }
+  if (m === FM.METAL && h((fx >> 1) * 7 + (fy >> 1) * 3, (fz >> 1) + 61) < 0.18 * wear) return FM.RUST;
+  return m;
 }

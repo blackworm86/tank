@@ -421,6 +421,22 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Guadi al posto dei ponti (iterazione 137; il direttore, dopo i ponti in voxel: "evitiamo i ponti per ora. Fai in
+  modo che le mappe abbiano dei guadi attraversabili, la resa grafica dei ponti é terribile"). Con `bridges_on` 0 una
+  strada che incontra l'acqua la passa a guado: tutta la sua larghezza in acqua poggia su un fondo `ford_depth` (0,6 m)
+  sotto la superficie, arrotondato al metro, all'altezza del punto più fondo dell'attraversamento; un letto più fondo
+  è riempito fino lì (una secca, sempre sott'acqua: mai una diga), uno più alto è scavato; le rive scendono in rampa.
+  Il carro ci passa al 60% della velocità (come in ogni acqua bassa), la fanteria lo attraversa più lenta. Ogni
+  attraversamento è ridisegnato dritto lungo l'asse della griglia, dall'ultima cella asciutta a 3 celle oltre la riva
+  opposta, poi ricucito al percorso sulla terra (`straightCrossings`): niente guadi a zig-zag sulle diagonali.
+  Corretto anche lo spandersi dell'acqua all'avvio: un lago o uno stagno si allarga al più 3 celle oltre quelle
+  previste (un fiume riempie ancora la bassura che raggiunge); prima uno stagno a 110 m allagava la base di partenza.
+  Prova su 8 mappe: tutte le basi raggiungibili, terra raggiungibile 0,85-0,92, nessuna cella di strada più fonda di
+  un guado (prima 1-4 su due mappe); il carro entra, attraversa circa 1 m d'acqua e risale. I ponti in voxel restano
+  nel codice ma spenti: kit di tasselli (`assets/voxspecs/bridge_{wood,conc,steel}.json`, dai concept dello Studio)
+  trasformati in celle da `tools/asset-pipeline/voxkit.py` in `assets/vox/voxkits.js`, scelti per luce (legno fino a
+  `bridge_wood_len` 12 m, ferro oltre `bridge_steel_len` 40 m), due materiali nuovi ASPH (asfalto) e STEEL (acciaio
+  da travata, sbalzo statico 12 m invece dei 4 del metallo). Da riprendere con la regola B8 quando la resa sarà giusta.
 - Contrattacco dell'élite e mappe a livelli leggibili (iterazione 136; il direttore: "Élite A, mappe B", e sulle
   mappe: "i grattacieli sono fin troppo alti, così come le montagne; l'orografia del terreno è fin troppo varia e in
   alcuni casi estremi, e genera problemi di visualizzazione e lettura della mappa ... mantengano sfide tattiche e

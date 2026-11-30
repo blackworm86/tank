@@ -287,7 +287,7 @@ function wgRoads(G) {
   const roadPaths = [];
   for (let k = 0; k + 1 < chain.length; k++) {
     const p = roadAStar(hi, N, WL, chain[k], chain[k + 1]);
-    if (p) { carveRoad(hi, N, WL, p); roadPaths.push(p); }
+    if (p) { const q = straightCrossings(hi, N, p); carveRoad(hi, N, WL, q); roadPaths.push(q); } // iteration 137: over water the road runs straight along the grid
   }
   sites.roadMain = roadPaths[0] || [];
   // the sites keep their flat ground after the roads ran through
@@ -643,11 +643,55 @@ function roadAStar(hi, N, WL, a, b) {
   return path.reverse();
 }
 
+/**
+ * A road's crossings made straight (iteration 137, rule B8; the director: "non sembrano per nulla ponti"): the path
+ * the search found crosses water on the diagonal or in a dog-leg, and a bridge laid on a diagonal of the voxel grid
+ * comes out a stair of 25 cm steps on every edge, square and shapeless. Each run over water is redrawn from the last
+ * dry cell before it as a straight line along the grid axis nearer the road's way across, on until three dry cells
+ * past the far bank, then joined back to the path on the land (on the diagonal there, where it does no harm). A
+ * crossing that would come out much longer than the path's own, or that finds no dry land, stays as it was.
+ */
+function straightCrossings(hi, N, path) {
+  const WT = world.wgen; if (!WT) return path;
+  const wet = (x, z) => { if (x < 1 || z < 1 || x >= N - 1 || z >= N - 1) return true; const j = x + N * z; return (WT[j] >= 0 && hi[j] < WT[j]) || world.road[j] === 2; };
+  const out = []; let i = 0;
+  while (i < path.length) {
+    if (!wet(path[i][0], path[i][1]) || i === 0) { out.push(path[i]); i++; continue; }
+    let k = i; while (k + 1 < path.length && wet(path[k + 1][0], path[k + 1][1])) k++;
+    if (k + 1 >= path.length) { for (let q = i; q <= k; q++) out.push(path[q]); i = k + 1; continue; }
+    const A = path[i - 1], P = path[Math.max(0, i - 3)], Q = path[Math.min(path.length - 1, k + 3)], run = k - i + 1;
+    const ax = Math.abs(Q[0] - P[0]) >= Math.abs(Q[1] - P[1]);
+    let best = null;
+    for (const useX of [ax, !ax]) { // the axis nearer the way across first, the other if it is much shorter
+      const dx = useX ? Math.sign(Q[0] - P[0]) || 1 : 0, dz = useX ? 0 : Math.sign(Q[1] - P[1]) || 1, L = [];
+      let x = A[0], z = A[1], dry = 0, seenWet = false;
+      for (let n = 0; n < run * 2 + 12 && dry < 3; n++) { x += dx; z += dz; L.push([x, z]); if (wet(x, z)) { seenWet = true; dry = 0; } else if (seenWet) dry++; }
+      if (dry < 3 || !seenWet || L.length > run * 1.6 + 8) continue;
+      // join the far end back to the path, on dry land
+      const B = L[L.length - 1];
+      for (let q = k + 1; q < Math.min(path.length, k + 18); q++) {
+        const C = path[q], J = []; let jx = B[0], jz = B[1], ok = true;
+        while (jx !== C[0] || jz !== C[1]) { jx += Math.sign(C[0] - jx); jz += Math.sign(C[1] - jz); J.push([jx, jz]); if (wet(jx, jz)) { ok = false; break; } }
+        if (ok && (!best || L.length + J.length < best.L.length + best.J.length)) { best = { L, J, q }; break; }
+      }
+      if (best && useX === ax) break;
+    }
+    if (!best) { for (let q = i; q <= k; q++) out.push(path[q]); i = k + 1; continue; }
+    for (const c of best.L) out.push(c);
+    for (const c of best.J) out.push(c);
+    i = best.q + 1;
+  }
+  return out;
+}
 /** Carves a road into the heights: smoothed, slope-limited, bridged over water. */
 function carveRoad(hi, N, WL, path) {
   const n = path.length, th = new Float32Array(n), WT = world.wgen;
   const wet = j => WT && WT[j] >= 0 && hi[j] < WT[j];
-  const low = i => { const j = path[i][0] + N * path[i][1]; return WT && WT[j] >= 0 ? Math.ceil(WT[j] + tune.bridge_clear) : 1; }; // a deck stands over the water, its beams clear of it (bridge_clear)
+  // iteration 137 (the director: "evitiamo i ponti per ora. Fai in modo che le mappe abbiano dei guadi attraversabili"):
+  // with bridges_on 0 a road meets the water in a ford, its bed raised to ford_depth under the surface, the banks
+  // ramping down to it; with 1 a deck stands over the water, its beams clear of it (bridge_clear)
+  const ford = !tune.bridges_on;
+  const low = i => { const j = path[i][0] + N * path[i][1]; return WT && WT[j] >= 0 ? (ford ? (wet(j) ? Math.max(1, Math.round(WT[j] - tune.ford_depth)) : 1) : Math.ceil(WT[j] + tune.bridge_clear)) : 1; };
   for (let i = 0; i < n; i++) th[i] = hi[path[i][0] + N * path[i][1]];
   const sm = new Float32Array(n);
   for (let i = 0; i < n; i++) { let s = 0, c = 0; for (let k = -3; k <= 3; k++) { const j = i + k; if (j >= 0 && j < n) { s += th[j]; c++; } } sm[i] = Math.max(low(i), s / c); }
@@ -666,6 +710,11 @@ function carveRoad(hi, N, WL, path) {
     const j0 = path[i][0] + N * path[i][1]; if (!(wet(j0) || world.road[j0] === 2)) { i++; continue; }
     let k = i; while (k + 1 < n) { const j = path[k + 1][0] + N * path[k + 1][1]; if (!(wet(j) || world.road[j] === 2)) break; k++; }
     // from bank to bank: the higher bank by the crossing (the ground as it was, not the smoothed road), at most bridge_high over the water
+    if (ford) { // a ford: the road down to the bed the whole way across, at its deepest crossing's level (never a dam)
+      let F = 1e9; for (let q = i; q <= k; q++) F = Math.min(F, low(q));
+      for (let q = i; q <= k; q++) { sm[q] = F; lock[q] = 1; }
+      i = k + 1; continue;
+    }
     let H = 0, L = 0; for (let q = i; q <= k; q++) L = Math.max(L, low(q));
     for (let q = Math.max(0, i - 3); q <= Math.min(n - 1, k + 3); q++) { const j = path[q][0] + N * path[q][1]; if (!wet(j) && world.road[j] !== 2) H = Math.max(H, th[q]); }
     H = Math.max(L, Math.min(H, L + tune.bridge_high));
@@ -683,9 +732,11 @@ function carveRoad(hi, N, WL, path) {
     for (let dz = -RW; dz <= RW; dz++) for (let dx = -RW; dx <= RW; dx++) {
       const xx = x + dx, zz = z + dz; if (xx < 0 || zz < 0 || xx >= N || zz >= N) continue;
       const j = xx + N * zz, was = hi[j], under = wet(j);
-      hi[j] = h;
+      // in the water a ford's whole width, edges too, lies on a bed ford_depth under the surface: a deeper river bed is
+      // filled up to it (a gravel bar, still under water: never a dam), a higher one cut down to it
+      hi[j] = ford && under ? Math.min(h, Math.max(1, Math.round(WT[j] - tune.ford_depth))) : h;
       // a deck only where the road's own line crosses the water (lock); where its edge just clips a shore, an embankment of earth
-      if ((under && lock[i]) || world.road[j] === 2) { world.road[j] = 2; if (under) world.wbed[j] = Math.max(1, Math.min(world.wbed[j] || 255, was)); } else if (!world.road[j]) world.road[j] = 1; // a deck: the water runs under it over its bed
+      if (!ford && ((under && lock[i]) || world.road[j] === 2)) { world.road[j] = 2; if (under) world.wbed[j] = Math.max(1, Math.min(world.wbed[j] || 255, was)); } else if (!world.road[j]) world.road[j] = 1; // a deck: the water runs under it over its bed
     }
     // shoulders: 1-voxel steps a tank climbs, so the road is never a trench or a causeway (none beside a bridge's deck: the banks stay as they are)
     if (lock[i]) continue;

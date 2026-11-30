@@ -9,18 +9,18 @@
 
 /** Fine materials (0 is air). */
 const FM = { AIR: 0, CONC: 1, BRICK: 2, PLAST: 3, ADOBE: 4, WOOD: 5, METAL: 6, RUST: 7, RUBC: 8, RUBB: 9, BEAM: 10, TILE: 11,
-  BAG: 12, HAY: 13, CLOTH: 14, STRIPE: 15, RAID: 16, JUNK: 17, GLASS: 18, TYRE: 19, DECK: 20 }; // DECK: a bridge's planks (iteration 81: hard, not crushed)
+  BAG: 12, HAY: 13, CLOTH: 14, STRIPE: 15, RAID: 16, JUNK: 17, GLASS: 18, TYRE: 19, DECK: 20, ASPH: 21, STEEL: 22 }; // DECK: a bridge's planks (iteration 81: hard, not crushed); ASPH: a concrete bridge's road; STEEL: a truss's riveted girders, stiff over a whole span (iteration 137)
 /**
  * The 1 m kind each fine material projects to. Sandbags, hay, canvas and junk stay soft (light cover, crushed by
  * tracks: vehCrush); a structure's wood (barns, fences, platforms) projects hard.
  */
 const FMV = [0, V.CONC, V.BRICK, V.PLAST, V.ADOBE, V.ADOBE, V.METAL, V.RUST, V.CONC, V.BRICK, V.CONC, V.TILE,
-  V.BAG, V.HAY, V.CLOTH, V.STRIPE, V.RAID, V.JUNK, V.GLASS, V.JUNK, V.PLANK];
+  V.BAG, V.HAY, V.CLOTH, V.STRIPE, V.RAID, V.JUNK, V.GLASS, V.JUNK, V.PLANK, V.CONC, V.METAL];
 /** How hard each fine material is to blow away (multiplies the blast radius). */
-const FMH = [0, 0.62, 0.72, 0.8, 0.9, 1.1, 0.75, 0.8, 1.05, 1.05, 0.55, 1, 1.15, 1.3, 1.4, 0.78, 0.78, 1.15, 1.5, 1.1, 1];
+const FMH = [0, 0.62, 0.72, 0.8, 0.9, 1.1, 0.75, 0.8, 1.05, 1.05, 0.55, 1, 1.15, 1.3, 1.4, 0.78, 0.78, 1.15, 1.5, 1.1, 1, 0.62, 0.7];
 /** Fine material colours (sRGB hex). */
 const FMCOL = [0, 0x9e968b, 0x9c5038, 0xd2c3a2, 0xbba57c, 0x7c5535, 0x7d8b92, 0x8e4b27, 0x8a8279, 0x86513c, 0x5c4a3a, 0xa04428,
-  VCOL[V.BAG], VCOL[V.HAY], VCOL[V.CLOTH], VCOL[V.STRIPE], VCOL[V.RAID], VCOL[V.JUNK], VCOL[V.GLASS], 0x2b2724, 0x8d6e4b];
+  VCOL[V.BAG], VCOL[V.HAY], VCOL[V.CLOTH], VCOL[V.STRIPE], VCOL[V.RAID], VCOL[V.JUNK], VCOL[V.GLASS], 0x2b2724, 0x8d6e4b, 0x4a4743, 0x6e7a80];
 /** Fine materials tracks crush (vehCrush). */
 const FSOFT = new Set([FM.WOOD, FM.BAG, FM.HAY, FM.CLOTH, FM.JUNK]);
 /**
@@ -28,19 +28,19 @@ const FSOFT = new Set([FM.WOOD, FM.BAG, FM.HAY, FM.CLOTH, FM.JUNK]);
  * half a metre thick, so light); FMC the load a cell bearing on the one under it carries before it is crushed
  * (statics_load times); FMM the moment (weight times metres of overhang) a bearing cell holds (statics_moment
  * times); FMS the metres a cell may reach out from the nearest cell that bears (statics_span times).
- *            AIR  CONC BRICK PLAST ADOBE WOOD METAL RUST RUBC RUBB BEAM TILE BAG  HAY  CLOTH STRIPE RAID JUNK GLASS TYRE DECK */
-const FMW = [0,   1,   0.9,  0.85, 0.8,  0.35, 0.15, 0.15, 0.8, 0.75, 0.4, 0.7, 0.6, 0.2, 0.05, 0.15,  0.15, 0.3, 0.3,  0.2, 0.4];
-const FMC = [0,   400, 250,  200,  120,  80,   300,  150,  20,  20,   120, 60,  40,  15,  5,    300,   200,  30,  10,   200, 300];
-const FMM = [0,   150, 60,   50,   30,   130,  50,   30,   5,   5,    150, 10,  10,  5,   5,    50,    40,   15,  5,    100, 150];
-const FMS = [0,   6,   1.5,  1.5,  1,    3,    4,    3,    0.5, 0.5,  4,   1,   0.5, 0.5, 2,    4,     3,    2,   0.5,  0.5, 4];
+ *            AIR  CONC BRICK PLAST ADOBE WOOD METAL RUST RUBC RUBB BEAM TILE BAG  HAY  CLOTH STRIPE RAID JUNK GLASS TYRE DECK ASPH STEEL */
+const FMW = [0,   1,   0.9,  0.85, 0.8,  0.35, 0.15, 0.15, 0.8, 0.75, 0.4, 0.7, 0.6, 0.2, 0.05, 0.15,  0.15, 0.3, 0.3,  0.2, 0.4, 1, 0.3];
+const FMC = [0,   400, 250,  200,  120,  80,   300,  150,  20,  20,   120, 60,  40,  15,  5,    300,   200,  30,  10,   200, 300, 400, 500];
+const FMM = [0,   150, 60,   50,   30,   130,  50,   30,   5,   5,    150, 10,  10,  5,   5,    50,    40,   15,  5,    100, 150, 150, 300];
+const FMS = [0,   6,   1.5,  1.5,  1,    3,    4,    3,    0.5, 0.5,  4,   1,   0.5, 0.5, 2,    4,     3,    2,   0.5,  0.5, 4, 6, 12];
 /**
  * Damage (iteration 53): FMHP the integrity of a fine cell (the damage it takes before it goes; on the way it cracks,
  * drawn darker, and bears less: struct_weak); FMARM the mm of penetration a piercing round or a shaped charge spends
  * crossing it; FMSOFT how much bullets and splinters bite it (soft wood, glass and canvas; hardly concrete).
- *              AIR CONC BRICK PLAST ADOBE WOOD METAL RUST RUBC RUBB BEAM TILE BAG  HAY  CLOTH STRIPE RAID JUNK GLASS TYRE DECK */
-const FMHP   = [0,  60,  40,   30,   25,   30,  50,   35,  15,  15,  35,  15,  40,  15,  5,    50,    40,  20,  3,    40, 35];
-const FMARM  = [0,  60,  40,   25,   25,   12,  25,   18,  20,  20,  15,  10,  30,  5,   1,    25,    25,  15,  2,    20, 15];
-const FMSOFT = [0,  0.05, 0.1, 0.35, 0.3,  0.8, 0.15, 0.25, 0.5, 0.5, 0.6, 0.6, 0.2, 1,   1,    0.15,  0.15, 0.5, 1.5, 0.3, 0.6];
+ *              AIR CONC BRICK PLAST ADOBE WOOD METAL RUST RUBC RUBB BEAM TILE BAG  HAY  CLOTH STRIPE RAID JUNK GLASS TYRE DECK ASPH STEEL */
+const FMHP   = [0,  60,  40,   30,   25,   30,  50,   35,  15,  15,  35,  15,  40,  15,  5,    50,    40,  20,  3,    40, 35, 50, 70];
+const FMARM  = [0,  60,  40,   25,   25,   12,  25,   18,  20,  20,  15,  10,  30,  5,   1,    25,    25,  15,  2,    20, 15, 50, 40];
+const FMSOFT = [0,  0.05, 0.1, 0.35, 0.3,  0.8, 0.15, 0.25, 0.5, 0.5, 0.6, 0.6, 0.2, 1,   1,    0.15,  0.15, 0.5, 1.5, 0.3, 0.6, 0.05, 0.1];
 /** The fine material a 1 m kind becomes (d when it has none). */
 function fmOf(t, d) {
   const m = { [V.CONC]: FM.CONC, [V.BRICK]: FM.BRICK, [V.PLAST]: FM.PLAST, [V.ADOBE]: FM.ADOBE, [V.PLANK]: FM.WOOD, [V.WOOD]: FM.WOOD, [V.METAL]: FM.METAL, [V.RUST]: FM.RUST, [V.TILE]: FM.TILE,
@@ -671,9 +671,9 @@ function landBlocks(P, yb, v) {
   return rub;
 }
 /** Materials that bend rather than shatter: they land in bigger blocks. */
-const FMBEND = new Set([FM.WOOD, FM.METAL, FM.RUST, FM.BEAM, FM.STRIPE, FM.RAID, FM.TYRE, FM.DECK]);
+const FMBEND = new Set([FM.WOOD, FM.METAL, FM.RUST, FM.BEAM, FM.STRIPE, FM.RAID, FM.TYRE, FM.DECK, FM.STEEL]);
 /** The rubble kind a falling piece's material breaks into. */
-function rubbleOf(m) { return m === FM.BRICK || m === FM.RUBB || m === FM.TILE ? FM.RUBB : m === FM.WOOD || m === FM.BEAM || m === FM.DECK ? FM.BEAM : m === FM.METAL || m === FM.RUST || m === FM.STRIPE || m === FM.RAID || m === FM.JUNK ? FM.RUST : m === FM.ADOBE || m === FM.HAY || m === FM.BAG ? m : FM.RUBC; } // metal comes down as scrap
+function rubbleOf(m) { return m === FM.BRICK || m === FM.RUBB || m === FM.TILE ? FM.RUBB : m === FM.WOOD || m === FM.BEAM || m === FM.DECK ? FM.BEAM : m === FM.METAL || m === FM.STEEL || m === FM.RUST || m === FM.STRIPE || m === FM.RAID || m === FM.JUNK ? FM.RUST : m === FM.ADOBE || m === FM.HAY || m === FM.BAG ? m : FM.RUBC; } // metal comes down as scrap
 /**
  * The structure holding column (x, z); a free column gets a new one, a 4 x 4 m tile of the free columns round it
  * from the lowest natural ground there, 12 m tall (rubble, ported 1 m things, sandbags laid in play).
