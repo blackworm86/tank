@@ -110,7 +110,7 @@ function buyAmmo(type, n) {
 
 // ---- Advanced systems (3 slots on the modular APC, up to 5 with its frame) --------------------------------------
 /**
- * Systems: passive ones work while mounted; active ones fire with their key (R T F G V B, iterations 60 and 69) while
+ * Systems: passive ones work while mounted; active ones fire with their key (1 to 6, iterations 60 and 120) while
  * driving, then recharge (cd seconds). Bought at garages (each sells a couple) or found in rare crates.
  */
 const SYSTEMS = adopt('system', {});
@@ -128,7 +128,7 @@ function mountSystem(id) {
   if (state.systems.length >= sysSlots()) { state.shopMsg = 'Nessuno slot libero: smonta prima un sistema.'; return; }
   const hp0 = tankStats().hp; state.systems.push(id); state.stats = null; state.lookKey++;
   const hp1 = tankStats().hp; if (hp1 > hp0) state.tank.hp += hp1 - hp0;
-  const k = SYSTEMS[id].active && sysKey(id); state.shopMsg = SYSTEMS[id].name + ' montato' + (k ? ' (tasto ' + k.slice(3) + ').' : '.'); sfx('coin');
+  const k = SYSTEMS[id].active && sysKey(id); state.shopMsg = SYSTEMS[id].name + ' montato' + (k ? ' (tasto ' + keyName(k) + ').' : '.'); sfx('coin');
 }
 /** Takes a system off (it stays in the store). */
 function unmountSystem(id) {
@@ -246,12 +246,14 @@ function smokeBlocks(a, b) {
   return false;
 }
 /**
- * The keys of the active systems (iterations 60, 69): R T F G V B, left to right and top to bottom, given in the
+ * The keys of the active systems (iterations 60, 120): 1 to 6, given in the
  * order the active systems sit in their slots (passive ones take none). sysKey(id): the code, or null.
  */
-const SYS_KEYS = ['KeyR', 'KeyT', 'KeyF', 'KeyG', 'KeyV', 'KeyB']; // iteration 69: Z X C are the quick orders
+const SYS_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6']; // iteration 120: the digits, the left hand stays on WASD
 function sysKey(id) { const k = state.systems.filter(s => SYSTEMS[s].active).indexOf(id); return k >= 0 ? SYS_KEYS[k] || null : null; }
-/** The tank's systems each step: coax on the right button, the active systems on R T F G V B, Tab for rounds, repairs, salvos, the field hospital. */
+/** The key's name as the player sees it ("1"). */
+function keyName(code) { return code ? code.replace(/^(Key|Digit)/, '') : ''; }
+/** The tank's systems each step: coax on the right button, the active systems on 1-6, Tab for rounds, repairs, salvos, the field hospital. */
 function tankSystems(tk, dt) {
   tk.reload2 = Math.max(0, (tk.reload2 || 0) - dt);
   const driving = state.mode === 'tank' && !state.tpause && !state.menu && !state.menuBlock;

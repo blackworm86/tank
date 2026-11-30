@@ -194,7 +194,7 @@ function drawDetail(x, y, w, h, live) {
   } else if (it.startsWith('sys:')) {
     const id = it.slice(4), S0 = SYSTEMS[id], k = S0.active && sysKey(id);
     title = S0.name; desc = S0.desc;
-    L.push(S0.active ? (k ? 'Si usa col tasto ' + k.slice(3) + ', poi si ricarica.' : 'Montato prende uno dei tasti R T F G V B.') : 'Lavora da solo finché è montato.');
+    L.push(S0.active ? (k ? 'Si usa col tasto ' + keyName(k) + ', poi si ricarica.' : 'Montato prende uno dei tasti da 1 a 6.') : 'Lavora da solo finché è montato.');
     if (!state.owned.includes(id) && !state.sandbox) { foot = 'Costa ' + systemCost(id) + ' rottami.'; footCol = HC.gold; }
   }
   text(title, x + 14, y + 16, 16, '#ffd9a0', 'left');

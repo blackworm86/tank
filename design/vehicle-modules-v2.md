@@ -347,6 +347,22 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   con la barra: verde "Cattura", giallo "Conteso", rosso "Perdiamo la presa"; la radio dice quando si comincia a
   prenderlo e quando è conteso (js/systems/camps.js, chiavi `cap_*`, `camp_destroy_frac`, `camp_cap_k`,
   `camp_destroy_k`). Le fortezze dell'Orda restano come sono (il boss).
+- Comandi, pulizia (iterazione 120; il direttore: "temo tu abbia semplificato troppo i comandi; manca 'entra nel carro'
+  o 'sali su jeep/half track'" e "uniforma le rules of engagement, da comandi a tastiera risultano assegnati, ma non nel
+  pannello delle squadre"). Salire: dovunque si apra il menu, le prime voci dopo l'ordine ovvio sono "Sali sul carro
+  (N posti)" (se lo scafo ha posti) e "Sali su Jeep/Semicingolato (N posti)" per il mezzo della squadra; il click destro
+  rapido sul carro o su un mezzo vale anche quando il cursore è sulla sagoma e non sul terreno ai suoi piedi, e sul
+  mezzo della propria squadra dà "Sali su". Ingaggio: le regole d'ingaggio non si impostano più da sole; sono solo
+  nella postura, che ora ha quattro voci: Prudente (risponde al fuoco, furtiva), Normale, Aggressiva e Non sparare
+  (solo il bersaglio ordinato, furtiva); la scheda mostra sempre la postura vera (tag "NON SPARA"). Tolti i comandi
+  rimasti senza tasto né scheda (regole e andatura separate, formazione sulla scheda).
+  Tasti (il direttore: "mantieni solo i comandi seguimi e cicla postura per tutte le squadre in modalità carro; voglio
+  una soluzione semplice ed ergonomica"): alle squadre restano due tasti, Z seguimi e X postura successiva (guidando
+  a tutte; in pausa alle squadre scelte, o a tutte se nessuna è scelta). Tolti H, B, U, I, C, gli ordini armati
+  V/F/R/T, F tenuto per attaccare, il tasto Menu e X formazione col carro: ogni altro ordine passa dal click destro
+  (rapido: l'ordine ovvio; tenuto: il menu). Le voci del menu si scelgono con 1, 2, 3, 4 dall'alto, sempre gli stessi
+  tasti. I sistemi attivi passano da R T F G V B a 1-6 (guidando; in pausa 1-6 sceglie le squadre), così la mano
+  sinistra resta su WASD.
 - Lanciamissili (iterazione 113; il direttore: "al momento lancia i missili in linea retta come se fosse il
   lanciarazzi a carica cava; i missili del lanciamissili dovrebbero seguire invece una traiettoria da MLRS, su bersagli
   multipli"): ogni razzo sale ripido fino a un culmine pari al 40% della distanza (almeno 10 m) e ricade quasi in
