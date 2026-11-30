@@ -421,6 +421,98 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- La nebbia di guerra come in un RTS classico (iterazione 154; il direttore: "ho bisogno che trovi un modo di
+  rappresentare la nebbia di guerra della mappa non ancora visitata più chiaro e sexy. Quello attuale é scomodo,
+  brutto, poco chiaro", poi, scartata una prima prova a banchi di polvere animata con un bordo ambra: "No, é ancora
+  peggio di prima. Voglio che la mappa non ancora esplorata sia completamente nera, e quella esplorata ma non
+  attualmente visibile sia "grigiata", come un qualsiasi RTS tipo Warcraft 3!"). **Mai esplorata:** nero pieno
+  (`fog_unknown` 1), con un bordo sfumato di una o due celle; la lastra sta su una quota liscia, 4 m (`fog_lid`) sopra
+  il tronco o il tetto più alto entro 8 m, così copre anche le chiome e non forma più punte sopra alberi e case come
+  prima (quando ricalcava ogni tetto a 11 m da terra); finché una zona non è del tutto esplorata la lastra resta su
+  quella quota, e scende sui tetti solo dove si conosce, così la sfumatura non taglia gli edifici. **Esplorata ma non
+  sorvegliata:** un velo grigio (`fog_dark` 0,72) che spegne colori e contrasto; dove qualcuno guarda, tutto a colori.
+  Le sacche di una cella rimaste dietro un muro (6 vicine su 8 conosciute) contano come esplorate. **Minimappa:**
+  stesso schema, nero l'inesplorato e grigio il non sorvegliato. La quota della lastra si calcola una volta per mappa;
+  il disegno costa 2,5-5,7 ms per fotogramma. Codice: `js/view.js` (`updateFogMesh`, shader `FOG_VS`/`FOG_FS`),
+  `js/hud.js` (minimappa), `js/loadout.js` (`exploreUpdate`). Prove: `production/qa/evidence/i154-*.jpg` (prima,
+  nero, grigio, minimappa).
+- La fanteria e il carro si proteggono a vicenda (iterazione 153; il direttore: "La fanteria dovrebbe proteggere il
+  carro del giocatore andando in avanscoperta, il carro del giocatore dovrebbe proteggere la sua fanteria", "usare la
+  mappa per aiutare il giocatore e mettersi in salvo/al sicuro (alleati)"; approvato: "L'ordine dei passi va bene",
+  "NON FERMARTI FINCHE NON HAI FINITO"). **Avanti in ricognizione:** click destro sul carro, nuova riga del menu. La
+  squadra va `recon_ahead` (30 m) davanti al muso del carro, di riparo in riparo e in silenzio (i predoni la vedono solo
+  da vicino, come col passo furtivo, ma senza rallentare); si sposta su un nuovo punto quando il carro ha fatto
+  `recon_step` (8 m). Al primo nemico che vede si ferma al coperto e lo dice: "Contatto! 8 nemici a ore 12, 65 m dal
+  carro. Ci fermiamo al coperto", con un segno a terra; dopo `recon_resume` (12 s) senza contatti riparte. Sulla
+  scheda: "Ricognizione" / "Contatto". **La fanteria protegge il carro:** un lanciarazzi entro `guard_tank_r` (30 m) dal
+  carro pesa per i nostri come se fosse a un quarto della distanza (`guard_rocket_k`): lo prendono per primo. **Il carro
+  protegge la fanteria:** una squadra con metà degli uomini inchiodati chiede fuoco su chi la inchioda ("Siamo
+  inchiodati! Chiediamo fuoco su predone, ore 12, 70 m"), con un segno a terra e un anello rosso sulla minimappa per
+  `callfire_keep` (20 s), al più ogni `callfire_cd` (15 s); gli altri nostri lo prendono di mira prima
+  (`callfire_k`) e se il carro lo abbatte: "Colpito! Grazie, carro." **Vie di fuga:** chi ripiega gira attorno ai
+  nemici che vede a `escape_r` (10 m) invece di passarci accanto (provato: 10-11 m contro 1-3 m di prima). Codice:
+  `js/systems/recon.js`, `squads.js` (ordine, silenzio, fuga), `ordermenu.js`, `unitstep.js` (`targetK`). Prove:
+  `production/qa/evidence/i153-*.jpg`.
+- Mine e mezzi in scafo coperto (iterazione 152; approvato: "Mine e ordigni: sì" e il passo "mine e ordigni, mezzi in
+  scafo coperto (nemici e alleati)"). **Mine:** mine anticarro sulle strettoie della strada e ordigni sulla strada
+  accanto ai campi, una nel primo settore e due per livello dopo; l'esploratore (12 m) e il geniere (10 m) le vedono
+  con la linea di vista, la radio le segnala ("Mina anticarro sulla strada a ore 8! Segnato."), restano scritte a terra
+  ("✖ MINA", vicino al carro) e sulla minimappa; il geniere va a disinnescarle (3 s); un nostro mezzo su una mina la fa
+  saltare (140), un uomo su un ordigno lo fa saltare (70). **Scafo coperto:** un mezzo fermo dietro una cresta, una
+  roccia o un muretto alto 0,8-2,2 m a 2,5-4,5 m davanti a sé, verso chi spara, mostra solo la torretta e prende metà
+  di ogni colpo diretto (`hd_taken`; "scafo coperto" sul mezzo; provato: 8 contro 17). I carri nemici arrivati alla loro
+  distanza e i nostri mezzi fermi in combattimento cercano entro `hd_seek` (14 m) un posto così da cui il cannone veda
+  ancora il bersaglio (c'è nella metà dei posti; 0,2 ms a ricerca); i nostri non si allontanano dal punto assegnato.
+  La prima volta che il carro del giocatore è in scafo coperto sotto il fuoco la radio lo spiega. Il terreno resta
+  distruttibile: in prova il carro nemico ha spianato a cannonate la cresta che copriva il nostro. Codice:
+  `js/systems/hulldown.js`, `combat.js` (`dmgTo`), `enemies.js`, `intel.js` (mine). Prove: `i152-*.jpg`.
+- Nemici con posture: guardia, imboscata, ritirata ordinata, rinforzi via radio (iterazione 151; il direttore: "i
+  nemici si lanciano quasi sempre verso il giocatore e scappano quando in difficoltà, non reagiscono in modo tattico,
+  non preparano trappole, stanno attorno alle loro roccaforti"; approvato il passo "posture (guardia preparata,
+  imboscata, pattuglia), ritirata ordinata, rinforzi via radio"). **Guardia:** i fucilieri di un campo restano ai loro
+  posti, cercando riparo entro `guard_r` (6 m) dal proprio posto, finché il nemico non arriva a `guard_counter` (26 m)
+  dal centro; fiancheggiatori e lanciarazzi sono la riserva che esce (provato: i primi si spostano 0-5 m, la riserva
+  13-27 m). **Imboscata:** dal secondo settore 1-2 gruppi (fucilieri, mitragliere, lanciarazzi) sui posti sopra le
+  strettoie; finché non sparano si vedono solo entro `foe_ambush_seen` (14 m, l'esploratore 1,6 volte), si sentono
+  solo dall'esploratore, e trattengono il fuoco finché il bersaglio non è a `foe_ambush_kill` (26 m): poi sparano
+  tutti insieme (provato: invisibili da 50 a 23 m, aperto il fuoco a 20). **Rinforzi via radio:** con un terzo di
+  perdite il caposquadra (o chi sta più indietro) chiama ("Intercettato: chiedono rinforzi via radio! Fermate il loro
+  radiofonista", "radio!" sopra di lui); dopo `reinforce_delay` (8 s) arriva il gruppo calmo più vicino, ma se lui è a
+  terra: "Il loro radiofonista è a terra: niente rinforzi". **Ritirata ordinata:** un campo battuto ripiega sulla sua
+  seconda posizione (dietro il campo, al riparo, scelta dalla mappa tattica), che diventa la sua casa; quando metà è
+  arrivata: "I predoni si sono attestati su una seconda posizione" (provato su 3 mappe su 4; i veterani tengono fino
+  al 75% di perdite). Il piano del gruppo ora gira chiunque sia rimasto (cecchino, mortaio e lanciafiamme da soli non
+  lo facevano girare) e chi ha l'ordine di ripiegare ripiega qualunque sia il suo mestiere. Codice: `js/tactics.js`,
+  `run.js` (imboscate), `unitstep.js`, `fog.js`. Prove: `i151-imboscata.jpg`.
+- Punti panoramici, depositi nascosti, movimento cauto (iterazione 150; approvato: "Punti panoramici: alture naturali",
+  "Movimento cauto: basta il passo di fanteria"). Cinque alture naturali per mappa (le più rilevate, almeno 40 m l'una
+  dall'altra, ▲ sulla minimappa): uno dei nostri in cima per `overlook_time` (1,5 s) scopre `overlook_reveal` (85 m),
+  segna i campi e i gruppi in giro (le imboscate solo l'esploratore) e i depositi ("Ricognizione dall'altura: 1 campo, 1
+  gruppo in movimento, 2 depositi nascosti segnati sulla mappa"). Due depositi nascosti fuori strada, nel bosco o in
+  alto, lontani dai campi: rottami (45), munizioni, a volte una cassa. Il carro a passo di fanteria (`tankFast` spento)
+  si fa notare a 0,65 della distanza, l'esploratore fermo a 0,6, finché il gruppo non è in allerta. Codice:
+  `js/systems/intel.js`. Prove: `i150-altura-e-nascondigli.jpg`.
+- Zone, sentiero nascosto e mappa tattica (iterazione 149; il direttore: "le mappe producono conflitto, opportunità,
+  coperture, strettoie, vie di fuga, sentieri nascosti per cogliere di sorpresa il nemico o aggirarlo, ottenere
+  intelligence e accedere a zone nascoste"). A fine generazione la mappa si legge a celle di 4 m: pianura, terreno
+  rotto, bosco, città, altura, acqua; le strettoie della strada (meno di 12 m liberi di traverso); sopra ognuna il posto
+  d'imboscata; per ogni campo una seconda posizione; un sentiero a piedi dalla partenza all'uscita lontano dalla strada
+  e dai campi, nel bosco quando può, disegnato a puntini sulla minimappa dove è esplorato (se il primo tentativo non
+  passa, un secondo guada l'acqua bassa e passa sui ponti: c'è su 30 mappe su 30). Codice: `js/systems/tacmap.js`.
+  Prove: `i149-mappa-tattica.jpg`.
+- Rilievo leggibile, strade che non passano nei campi, segni prima del contatto (iterazione 148; il direttore: "Le mappe
+  sono ancora estremamente complesse, difficili da leggere, con i nemici che appaiono senza preavviso [...] la
+  montagna é veramente eccessiva", "Dovremmo ispirarci a come Zelda breathe of the wild invita il giocatore a
+  esplorare"; approvato: "Montagna: va bene un massimo di 15 m con 2-3 livelli"). **Rilievo:** gradoni da 4 m, 2
+  livelli (`terrace_step`, `terrace_levels`), le pianure basse schiacciate (`terrace_low_k`): le alture stanno 7-9 m
+  sopra la pianura (prima 13-20 m in 10-12 livelli). **Strade:** la strada va dalla partenza all'uscita passando a
+  `road_camp_gap` (18 m) dal bordo di ogni campo, dal lato della via dritta, e la ricerca evita i campi; due campi
+  vicini spostano il punto di passaggio; la strada principale è ora tutta la catena (prima solo il primo tratto, che
+  con i campi fuori strada poteva essere lungo pochi metri e faceva cadere il posto di blocco dei Disertori). Provato:
+  nessun punto della strada dentro un campo su 30 mappe, passa a 10-27 m dal centro. **Segni:** ogni campo fuma, una
+  colonna visibile da lontano; il carro e i nostri in portata radio sentono i gruppi entro `intel_hear` (75 m, il campo;
+  l'esploratore 1,35 volte): "Sento voci e un generatore a ore 10, circa 50 m", con un "?" sulla minimappa. Codice:
+  `js/world.js`, `js/land.js`, `js/systems/intel.js`. Prove: `i148-strada-accanto-al-campo.jpg`.
 - Esperienza oltre le uccisioni e la squadra iniziale dell'APC (iterazione 147; il direttore: "l'esperienza dei soldati
   dovrebbe salire anche se sopravvivono alla fine di una mappa, e dovrebbe esserci altro modo di ottenerla; per esempio
   i medici non ottengono esperienza mai, non uccidendo nessuno. Un soldato che arriva vivo alla fine delle otto fasi

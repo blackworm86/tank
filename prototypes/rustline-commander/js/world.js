@@ -127,7 +127,7 @@ function shallow(x, z) { const ix = Math.floor(x), iz = Math.floor(z); return !!
  */
 function mapPreset() {
   if (tune.map_simple) return biomePreset({ size: 128, relief: 4, mountains: 0, mesa: false, lakes: false, camps: 3, ruins: 6, rocks: 5, forest: 0.3 });
-  return biomePreset({ size: Math.round(tune.map_size / 16) * 16, relief: 11, mountains: tune.mountain_amount, mesa: true, lakes: true, camps: Math.round(tune.camp_count), ruins: Math.round(tune.ruin_count), rocks: Math.round(tune.rock_count), forest: tune.forest_amount });
+  return biomePreset({ size: Math.round(tune.map_size / 16) * 16, relief: tune.land_relief, mountains: tune.mountain_amount, mesa: true, lakes: true, camps: Math.round(tune.camp_count), ruins: Math.round(tune.ruin_count), rocks: Math.round(tune.rock_count), forest: tune.forest_amount });
 }
 /**
  * The map is built by registered steps, in their order (low first). Each step reads and adds to G, the
@@ -282,14 +282,32 @@ function wgRoads(G) {
   const hi = new Int16Array(N * N);
   for (let i = 0; i < N * N; i++) hi[i] = Math.max(1, Math.min(VH - 12, Math.round(Hf[i])));
 
-  // Roads: a chain from the start through every site to the fortress, carved and bridged.
-  const chain = [sites.start, ...[...sites.camps, ...sites.outposts].sort((a, b) => Math.hypot(a.cx - SC[0], a.cz - SC[1]) - Math.hypot(b.cx - SC[0], b.cz - SC[1])), sites.fortress];
+  // Roads: a chain from the start to the fortress, carved and bridged. Iteration 148 (approved: "le strade non passano più
+  // dentro i campi: passano vicino, sotto gli occhi del campo"): the chain runs by a point road_camp_gap metres off each
+  // camp, on its side toward the straight way through, and the search keeps off every camp's pad.
+  const S0 = sites.start, E0 = sites.fortress, ex = E0.x - S0.x, ez = E0.z - S0.z, eL2 = ex * ex + ez * ez || 1;
+  const camps = [...sites.camps, ...sites.outposts], avoid = camps.map(c => ({ x: c.x, z: c.z, r: padR(c) + 5 }));
+  const wps = camps.map(c => {
+    const t = Math.max(0, Math.min(1, ((c.x - S0.x) * ex + (c.z - S0.z) * ez) / eL2)), px = S0.x + ex * t, pz = S0.z + ez * t;
+    // (a camp right on the straight way: the side of it is across that way, never its centre)
+    let dx = px - c.x, dz = pz - c.z, d = Math.hypot(dx, dz); if (d < 2) { const L = Math.sqrt(eL2); dx = -ez / L; dz = ex / L; d = 1; }
+    const g = padR(c) + tune.road_camp_gap, a0 = Math.atan2(dx, dz);
+    // (two camps close together: the point turns round its own camp until no camp's pad holds it)
+    const at = a => ({ x: Math.max(3, Math.min(N - 4, Math.round(c.x + Math.sin(a) * g))), z: Math.max(3, Math.min(N - 4, Math.round(c.z + Math.cos(a) * g))) });
+    const free = p => avoid.every(v => (p.x - v.x) ** 2 + (p.z - v.z) ** 2 >= v.r * v.r);
+    let p = at(a0);
+    for (let k = 1; k <= 6 && !free(p); k++) { const q = at(a0 + k * 0.45); if (free(q)) { p = q; break; } const r = at(a0 - k * 0.45); if (free(r)) { p = r; break; } }
+    return { x: p.x, z: p.z, t };
+  }).sort((a, b) => a.t - b.t);
+  const chain = [S0, ...wps, E0];
   const roadPaths = [];
   for (let k = 0; k + 1 < chain.length; k++) {
-    const p = roadAStar(hi, N, WL, chain[k], chain[k + 1]);
+    const p = roadAStar(hi, N, WL, chain[k], chain[k + 1], avoid);
     if (p) { const q = straightCrossings(hi, N, p); carveRoad(hi, N, WL, q); roadPaths.push(q); } // iteration 137: over water the road runs straight along the grid
   }
-  sites.roadMain = roadPaths[0] || []; sites.roadPaths = roadPaths; // (all of them: iteration 138, the power poles along the roads)
+  // iteration 148: the main road is the whole chain, start to exit (with camps no longer on it, its first leg alone
+  // could be a few metres long; the settlement, the tank's first heading and the tactical map all read it)
+  sites.roadMain = roadPaths.reduce((a, p) => a.concat(a.length ? p.slice(1) : p), []); sites.roadPaths = roadPaths; // (all of them: iteration 138, the power poles along the roads)
   // the sites keep their flat ground after the roads ran through
   for (const s of placed) {
     const r = padR(s), K = 6;
@@ -630,7 +648,7 @@ function smoothH(x, z) {
 function recomputeAll() { for (let z = 0; z < world.N; z++) for (let x = 0; x < world.N; x++) recomputeColumn(x, z); world.mapDirty = true; }
 
 /** A* across the raw heights for a road: gentle slopes cheap, water costly (it gets a bridge). */
-function roadAStar(hi, N, WL, a, b) {
+function roadAStar(hi, N, WL, a, b, avoid) {
   const WT = world.wgen; // the planned water levels (js/land.js)
   const sx = a.x, sz = a.z, tx = b.x, tz = b.z;
   const g = new Float32Array(N * N).fill(1e9), from = new Int32Array(N * N).fill(-1), closed = new Uint8Array(N * N);
@@ -650,6 +668,7 @@ function roadAStar(hi, N, WL, a, b) {
       let cost = (dx && dz ? 1.414 : 1) + dh * dh * 2.5;
       if (WT && WT[n] >= 0 && hi[n] < WT[n]) cost += 9; // water: a bridge, so the narrowest crossing
       if (world.road[n]) cost *= 0.5;
+      if (avoid) for (const v of avoid) if ((nx - v.x) ** 2 + (nz - v.z) ** 2 < v.r * v.r) { cost += 40; break; } // iteration 148: never through a camp
       const ng = g[c] + cost;
       if (ng < g[n]) { g[n] = ng; from[n] = c; heap.push(n, ng + Math.hypot(tx - nx, tz - nz) * 1.1); }
     }

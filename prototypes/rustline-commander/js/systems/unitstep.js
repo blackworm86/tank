@@ -404,6 +404,9 @@ function targetK(e, w, o) {
     if (o.leader) k *= tune.ai_threat_k; // iteration 127: their squad leader
     if (e.kind === 'sniper') k *= tune.ai_sniper_inf_k;
     if (o.morS === 'broken') k *= tune.ai_broken_k;
+    // iteration 153 (the director: "la fanteria protegge il carro"): our men on foot go first for a rocket man close to the tank
+    if (!e.veh && ENEMY[o.kind] && ENEMY[o.kind].rocket && state.tank.alive && dist2(o, state.tank) < tune.guard_tank_r ** 2) k *= tune.guard_rocket_k;
+    if (o.callFireT && state.t - o.callFireT < tune.callfire_keep) k *= tune.callfire_k; // and for the one a pinned squad asked fire on
   }
   return k;
 }
@@ -431,7 +434,12 @@ function pickTarget(e, w) {
   for (const o of state.ents) {
     if (!o.alive || o.team === e.team || o.inside || o.surr != null) continue; // a man with his hands up is not a target
     if (w.noVeh && o.veh) continue; // dogs bite men, not hulls
-    const d = dist2(e, o); if (d > Math.min(w.range, R + up(o)) ** 2) continue;
+    // iteration 150 (approved: "movimento cauto: basta il passo di fanteria"): a raider notices the tank at infantry pace,
+    // or a scout standing still, later (quiet_k, scout_hide_k); once his group is alerted, at his full sight
+    // (iteration 151: an ambush is watching, quiet or not, it sees)
+    const qk = e.team !== 1 || (e.group && (e.group.alert || e.group.kind === 'ambush')) ? 1 : o.kind === 'tank' && !tankFast() ? tune.quiet_k : o.kind === 'scout' && !o.moving ? tune.scout_hide_k : 1;
+    const d = dist2(e, o); if (d > Math.min(w.range, R * qk + up(o)) ** 2) continue;
+    if (e.group && e.group.kind === 'ambush' && !e.group.alert && d > tune.foe_ambush_kill ** 2) continue; // iteration 151: a hidden ambush holds its fire until the target is close, then all fire
     if (e.team === 1 && (lurking(o) || stealthy(o)) && d > tune.ambush_reveal ** 2) continue; // an ambush, or a stealthy soldier, still unseen
     if (!e.team && !inWatch(e, o)) continue; // watching a sector: only what is in it (iteration 70)
     if (!e.team && bulletK(o, w) < tune.ai_min_hurt) continue; // iteration 124: armour his rounds cannot scratch
@@ -478,14 +486,17 @@ function raiderThink(e, w) {
     return;
   }
   if (e.fixed) return;
+  // iteration 151: the group's plan runs whoever is left (a sniper, a mortar and a flamer think for themselves and never
+  // reached it), and a man told to fall back falls back whatever his trade
+  if (tune.smart_raiders) { groupPlan(g); if (!e.veh && e.role === 'retreat' && raiderRole(e, w)) return; }
   if (D && D.think && D.think(e, w, g)) return; // the entry's own way of fighting (enemies.js)
   if (!e.veh && raiderTactics(e, w)) return;
   if (tune.smart_raiders && !e.veh && raiderRole(e, w)) return; // tactics.js: pin, flank, buildings, retreat
   if (tune.smart_raiders && D && D.circleSmart && circleTarget(e)) return; // technicals circle, firing on the move
   if (e.target && !e.veh) { e.path = null; return; }
-  if (e.target && e.veh && dist2(e, e.target) < (w.range * tune.foe_veh_band) ** 2 && canSee(e, e.target)) { e.path = null; return; } // a hull holds at its gun's range (iteration 67)
+  if (e.target && e.veh && dist2(e, e.target) < (w.range * tune.foe_veh_band) ** 2 && canSee(e, e.target)) { if (!seekHullDown(e, e.target)) e.path = null; return; } // a hull holds at its gun's range (iteration 67), behind a crest when one is near (iteration 152)
   if (g.known && (!e.path || e.pi >= e.path.length || state.t - e.pathT > 3)) {
-    const lim = g.kind === 'camp' ? tune.leash : g.kind === 'fort' ? 11 : g.kind === 'hunt' ? 999 : 36;
+    const lim = g.kind === 'camp' ? tune.leash : g.kind === 'fort' ? 11 : g.kind === 'hunt' ? 999 : g.kind === 'ambush' ? tune.ambush_leash : 36;
     let dx = g.known.x - g.home.x, dz = g.known.z - g.home.z; const L = Math.hypot(dx, dz);
     if (L > lim) { dx *= lim / L; dz *= lim / L; }
     const tx = g.home.x + dx + (e.id % 5 - 2) * 1.4, tz = g.home.z + dz + (e.id % 3 - 1) * 1.4;

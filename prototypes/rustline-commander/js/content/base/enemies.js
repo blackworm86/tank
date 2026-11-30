@@ -149,7 +149,7 @@ function enemyThink(e, w, g) {
       if (repath(2)) setDest(e, e.x + (e.x - tgt.x) / (d || 1) * 20, e.z + (e.z - tgt.z) / (d || 1) * 20);
     } else if (d > D.standoff && !(e.target && e.kind === 'r_spg')) {
       if (repath(2)) { const k = (d - D.standoff * 0.85) / d; setDest(e, e.x + (tgt.x - e.x) * k, e.z + (tgt.z - e.z) * k); }
-    } else e.path = null;
+    } else if (!seekHullDown(e, tgt)) e.path = null; // iteration 152: at its distance, behind a crest when one is near (js/systems/hulldown.js)
     return true;
   }
   if (e.unloaded) { if (e.target) e.path = null; return true; } // an emptied truck stays and fires its gun

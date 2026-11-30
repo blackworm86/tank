@@ -79,7 +79,7 @@ function gait(e) { return e.squad ? gaitOf(e.squad).k : 'run'; }
 // iteration 120: the rules of engagement and the gait are set only through the posture (setPosture), never alone
 function nextOf(list, k) { return list[(list.findIndex(q => q.k === k) + 1) % list.length]; }
 /** A soldier moving in stealth that has not fired lately: raiders spot it only up close. */
-function stealthy(o) { return !o.team && !o.veh && gait(o) === 'stealth' && state.t - (o.firedT || -99) > 3; }
+function stealthy(o) { return !o.team && !o.veh && (gait(o) === 'stealth' || onRecon(o)) && state.t - (o.firedT || -99) > 3; } // iteration 153: a squad on recon moves quietly too (recon.js)
 /** An empty squad at the end of the list, with its own colour. */
 function newSquad() {
   const sq = { id: state.squads.length, slots: [], members: [], order: { t: 'hold' }, selected: false, tick: 0, roe: 'free', gait: 'run' };
@@ -130,7 +130,11 @@ function setDest(m, x, z) {
   const vs = state.ents.filter(v => v.alive && v.veh && v !== m && dist2(v, m) < 60 * 60 && (m.veh || dist2(v, m) > (v.rad + mr) ** 2) && !(v.moving || (v.kind === 'tank' && Math.abs(v.speed) > 0.5)))
     .map(v => ({ x: v.x, z: v.z, r: Math.min(v.rad + mr, Math.sqrt(dist2(v, m)) - 0.4) }));
   const bad = m.veh && m.avoidPts && m.avoidPts.length ? m.avoidPts : null, br2 = tune.veh_corner_r ** 2; // iteration 122: corners where the hull could not turn
-  PF.avoid = (px, pz) => { for (const v of vs) if ((px - v.x) ** 2 + (pz - v.z) ** 2 < v.r * v.r) return true; if (bad) for (const b of bad) if ((px - b.x) ** 2 + (pz - b.z) ** 2 < br2) return true; return false; };
+  // iteration 153 (approved: "vie di fuga"): a soldier falling back goes round the enemies he can see, escape_r wide,
+  // instead of running past them (not round one standing where he is going, or right beside him)
+  const er2 = tune.escape_r ** 2, flee = !m.team && !m.veh && m.squad && m.squad.order.retreat && !m.squad.order.done
+    ? state.ents.filter(o => o.alive && o.team === 1 && !hiddenFoe(o) && dist2(o, m) < 60 * 60 && dist2(o, m) > er2 && (o.x - x) ** 2 + (o.z - z) ** 2 > er2 * 1.5).map(o => ({ x: o.x, z: o.z })) : null;
+  PF.avoid = (px, pz) => { for (const v of vs) if ((px - v.x) ** 2 + (pz - v.z) ** 2 < v.r * v.r) return true; if (bad) for (const b of bad) if ((px - b.x) ** 2 + (pz - b.z) ** 2 < br2) return true; if (flee) for (const o of flee) if ((px - o.x) ** 2 + (pz - o.z) ** 2 < er2) return true; return false; };
   PF.climb = climber(m) ? tune.climb_max : 0;
   const run = n => findPath(m.x, m.z, x, z, 1, n, m.veh ? 1 : 3, m.veh ? tune.tank_ground_climb : 1);
   const short = p => { const q = p && p[p.length - 1]; return q ? Math.hypot(q.x - x, q.z - z) : 1e9; };
@@ -139,7 +143,7 @@ function setDest(m, x, z) {
   // standing hulls (several vehicles sent off together close one another in: they will have moved by then), then
   // wider (a long way round, a river crossed only by a far bridge)
   if (short(m.path) > 6 && Math.hypot(m.x - x, m.z - z) > 6) {
-    if (vs.length || bad) { PF.avoid = null; const p = run(m.veh ? 9000 : 12000); if (short(p) < short(m.path) - 1) m.path = p; }
+    if (vs.length || bad || flee) { PF.avoid = null; const p = run(m.veh ? 9000 : 12000); if (short(p) < short(m.path) - 1) m.path = p; }
     if (m.veh && short(m.path) > 6) { const p = run(tune.path_nodes_far); if (short(p) < short(m.path)) m.path = p; }
   }
   PF.avoid = null; PF.climb = 0;
@@ -596,6 +600,7 @@ function squadUpkeep(sq, dt) {
   }
   if (sq.order.t === 'garrisoned') return;
   if (sq.order.t === 'escort') { if (!heard) { sq.order = { t: 'hold' }; say(sq.name, 'Segnale perso, teniamo la posizione.', '#e0a070'); return; } escortUpkeep(sq, ms); }
+  else if (sq.order.t === 'recon') { if (!heard) { sq.order = { t: 'hold' }; say(sq.name, 'Segnale perso, teniamo la posizione.', '#e0a070'); return; } reconUpkeep(sq, ms); } // iteration 153 (recon.js)
   else if (sq.order.t === 'follow') {
     if (!heard) { sq.order = { t: 'hold' }; say(sq.name, 'Segnale perso, teniamo la posizione.', '#e0a070'); return; }
     sq.formFace = tk.heading;
@@ -656,6 +661,7 @@ function orderRetreat(sq, msg = 'Ripieghiamo sul carro!') {
   leaveBuilding(sq);
   const p = retreatSpot(sq); orderMove(sq, p.x, p.z, 'none');
   sq.order.retreat = true; sq.order.pts[0].fire = 'none';
+  for (const m of alive(sq)) if (!m.veh && m.dest && m.path) setDest(m, m.dest.x, m.dest.z); // iteration 153: now a retreat, the way round the enemy (setDest's escape)
   say(sq.name, msg, '#ff9a7a');
 }
 /** Sorveglia settore: to (x,z), then fire only on what comes into the arc (watch_arc wide, facing face), aiming better (watch_acc). */
