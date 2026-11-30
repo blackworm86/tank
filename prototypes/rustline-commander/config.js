@@ -310,7 +310,10 @@ window.CONFIG = {
   laser_weight: { value: 0.6, min: 0, max: 3, step: 0.1 },
   laser_l1: { value: 1.4, min: 1, max: 3, step: 0.05 },           // level 1 (bigger radiators): heat time x
   laser_l2: { value: 1.6, min: 1, max: 3, step: 0.05 },           // level 2 (second lens): build-up x, and the smoke lets this much more through
-  aim_fill: { value: 0.28, min: 0, max: 1, step: 0.02 },          // opacity of the painted aim circles (orange: the gun, yellow: the coax)
+  aim_fill: { value: 0, min: 0, max: 1, step: 0.02 },             // opacity of the painted aim circles (orange: the gun, yellow: the coax); 0 since iteration 126: only their edges, the target stays in view
+  cursor_gap: { value: 13, min: 4, max: 30, step: 1 },              // iteration 126: the clear centre of the gun cross, px
+  cursor_bracket_r: { value: 30, min: 16, max: 60, step: 1 },       // the reload (left) and coax heat (right) brackets: their radius, px
+  cursor_bracket_deg: { value: 110, min: 40, max: 170, step: 5 },   // and how far round each bracket runs, degrees
   shell_overfly: { value: 1.5, min: 0, max: 20, step: 0.5 },     // metres a shell may fly past its aim point before it drops (it falls in its circle)
   laser_beam_w: { value: 0.16, min: 0.02, max: 1, step: 0.01 },  // radius of the beam's red glow, metres
   laser_core_w: { value: 0.06, min: 0.01, max: 0.5, step: 0.01 }, // radius of its white-hot core
