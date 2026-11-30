@@ -148,8 +148,6 @@ window.CONFIG = {
   context_menu: { value: 1, min: 0, max: 1, step: 1 },          // 1: right-click opens the menu of orders; 0: right-click orders at once (move/attack/enter)
   cam_pitch: { value: 52, min: 35, max: 75, step: 1 },          // degrees down from horizon, zoomed out (bird's eye)
   cam_pitch_near: { value: 20, min: 15, max: 60, step: 1 },     // degrees down from horizon, zoomed in (over the tank's shoulders, RTS-style)
-  cam_behind: { value: 1, min: 0, max: 1, step: 0.05 },        // zoomed in, how far the view swings round behind the hull (0: never, 1: right behind)
-  cam_behind_steps: { value: 3, min: 0, max: 10, step: 1 },     // iteration 117: the closest wheel steps where the view sits behind the hull; elsewhere only Q and E turn it
   cam_ahead: { value: 4, min: 0, max: 30, step: 1 },            // metres the camera looks ahead of the tank, zoomed in (none zoomed out)
   vox_jitter: { value: 0.03, min: 0, max: 0.2, step: 0.01 },   // per-voxel brightness variation (the larger, the more the surface looks gridded)
   // the ground's reading (iteration 77): high ground lighter, low ground darker; the edge of a drop the tank cannot
@@ -754,6 +752,12 @@ window.CONFIG = {
   retreat_speed: { value: 1.25, min: 1, max: 1.8, step: 0.05 }, // falling back on the tank, the soldiers run this much faster (iteration 70)
   watch_arc: { value: 90, min: 30, max: 180, step: 5 },          // degrees of the sector a watching squad covers
   sector_arc_sniper: { value: 50, min: 15, max: 120, step: 5 }, // iteration 121: degrees of a sniper squad's sector (sectors.js)
+  veh_reverse_d: { value: 0, min: 0, max: 40, step: 1 },        // iteration 122: a vehicle told to face the other way backs up only this last stretch (0: never, it turns once there)
+  veh_unwedge: { value: 1.5, min: 0.3, max: 4, step: 0.1 },      // iteration 122: how far a hull wedged both ways may ease off the wall
+  veh_corner_r: { value: 2, min: 0.5, max: 5, step: 0.5 },      // iteration 122: how wide a berth the new way gives a corner the hull could not turn at
+  veh_pivot_wait: { value: 1.2, min: 0.3, max: 5, step: 0.1 },   // seconds a pivot blocked by a wall waits before backing out for a new way
+  cover_tight_r: { value: 3, min: 1, max: 6, step: 0.5 },        // iteration 122: a dragged order looks for cover only this near the point
+  cover_tight_ahead: { value: 1, min: 0, max: 4, step: 0.5 },    // and never more than this past it along the arrow
   sector_close: { value: 10, min: 0, max: 30, step: 1 },          // an enemy this close is answered even outside the sector
   supp_area_r: { value: 5, min: 2, max: 12, step: 0.5 },          // metres round the arrow's tip a suppressed sector pins down
   watch_acc: { value: 1.15, min: 1, max: 1.6, step: 0.05 },      // aim of a squad set in its sector

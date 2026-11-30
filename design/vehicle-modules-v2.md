@@ -347,6 +347,23 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   con la barra: verde "Cattura", giallo "Conteso", rosso "Perdiamo la presa"; la radio dice quando si comincia a
   prenderlo e quando è conteso (js/systems/camps.js, chiavi `cap_*`, `camp_destroy_frac`, `camp_cap_k`,
   `camp_destroy_k`). Le fortezze dell'Orda restano come sono (il boss).
+- Correzioni agli ordini e alla camera (iterazione 122). Camera (il direttore: "togli la telecamera a inseguimento;
+  sballa i punti di vista normali (nord, sud, est, ovest). lascia comunque il punto di vista più inclinato verso
+  l'orizzonte"): la vista gira solo con Q ed E a ogni zoom; da vicino si inclina soltanto verso l'orizzonte
+  (`cam_pitch_near`). Tolti `cam_behind` e `cam_behind_steps`. Menu del settore (il direttore: "se una squadra sta già
+  presidiando o sopprimendo un settore e cerco di dare una nuova posizione di tiro, il menu non mi propone presidia o
+  sopprimi"): i propri soldati vicini al click non lo bloccano più; lo bloccano solo il carro comando e un mezzo con
+  posti di un'altra squadra. Punto d'arrivo (il direttore: "cliccando un punto e tirando per definire la direzione, il
+  punto si sposta più avanti nella direzione della freccia"): con una freccia trascinata la copertura si cerca solo
+  entro `cover_tight_r` (3 m) dal punto e mai oltre `cover_tight_ahead` (1 m) davanti a lui lungo la freccia; prima
+  arrivava a 5 m. Mezzi (il direttore: "il pathfinding di carri e veicoli lascia molto a desiderare, soprattutto se dai
+  a un carro un settore da presidiare"): con un settore un mezzo non fa più il percorso in retromarcia
+  (`veh_reverse_d` 0): guida in avanti e si gira una volta arrivato; prima, a 10 m dalla fine, oscillava avanti e
+  indietro per sempre. Una virata in cui un angolo dello scafo entrerebbe in un muro lo lasciava fermo per sempre: ora
+  avanza piano per liberare l'angolo, dopo `veh_pivot_wait` arretra, e il nuovo percorso sta a `veh_corner_r` da quella
+  curva. Uno scafo incastrato in avanti e indietro si stacca dal muro (fino a `veh_unwedge`, 1,5 m). Prova in città,
+  10 destinazioni dietro edifici con il settore verso il punto di partenza o di lato: prima 3-4 arrivate su 8, ora 10
+  su 10, tutte girate esattamente verso la freccia.
 - Ordini direzionali (iterazione 121; il direttore: "la freccia di direzione negli edifici si muove a scatti ed è
   difficile definire una linea di tiro; manca anche l'arco di azione della truppa", "cliccare su un edificio dovrebbe
   fornire assalta edificio se è pieno, se è vuoto il clicca e trascina per definire la direzione di fuoco; con
