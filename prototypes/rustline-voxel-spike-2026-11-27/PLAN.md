@@ -1,15 +1,30 @@
+<!-- PROTOTYPE - NOT FOR PRODUCTION -->
 # Spike voxel veri — opzione A (Rust + Bevy + wgpu)
 
-Data: 2026-11-27 · Stato: approvato il 2026-11-27, **RIMANDATO** · Cartella: `prototypes/rustline-voxel-spike-2026-11-27/`
+Data: 2026-11-27 · Stato: approvato il 2026-11-27, rimandato lo stesso giorno, **SBLOCCATO il 2026-12-01: procede in parallelo alle meccaniche** · Cartella: `prototypes/rustline-voxel-spike-2026-11-27/`
 
-## Quando si parte
+## Lavoro in parallelo (dal 2026-12-01)
 
-Rimandato il 2026-11-27 per scelta: prima il gameplay e i sistemi. Lo spike parte solo quando:
+Il 2026-11-27 lo spike era stato rimandato finché il gioco JS non avesse avuto il verdetto e un loop «blindato». Il
+2026-12-01 il direttore lo ha sbloccato: *"vorrei iniziassi il lavoro per il nuovo engine. portiamolo avanti
+parallelamente allo sviluppo delle meccaniche."* Lo spike misura il rischio tecnico (rendering, distruzione, crolli),
+che non dipende dai dettagli del gameplay. Intanto il design continua a maturare nel JS. Accordi approvati:
 
-1. il prototipo JS (`prototypes/rustline-commander`) ha il suo verdetto dopo 2-3 run completi, ed è PROCEED;
-2. il loop di gioco e i sistemi sono «blindati»: regole stabili, scritte nel brief, che non cambiano più a ogni iterazione.
+- **Dove.** Tutto in questa cartella: progetto Cargo (`Cargo.toml`, `src/`), `spike.toml`, `README.md`, `RULES-REF.md`
+  ed `evidence/`. `target/` sta nel `.gitignore` locale. Niente crate nella radice del repo: se il verdetto è SÌ,
+  l'engine vero si riscrive pulito altrove, come vogliono le regole dei prototipi.
+- **Branch.** `main`, nella stessa cartella di lavoro della sessione delle meccaniche. Le due sessioni toccano cartelle
+  diverse e ognuna fa commit solo dei propri file. Push con `git push tank main`.
+- **Regole di gioco.** Il JS è il riferimento e lo spike non lo tocca mai. [RULES-REF.md](RULES-REF.md) indica i file e le
+  funzioni a un commit fissato (`fc9b0d0`). All'inizio di ogni fase un `git log` controlla se sono cambiati. I valori
+  copiati in `spike.toml` portano la fonte accanto.
+- **Sessioni.** Una sessione nuova per fase. Fable 5.2 (effort high) solo per S1, per il solutore di S4 e per un eventuale
+  debug difficile; Opus 5.5 per tutto il resto. Ogni sessione Fable si chiude con un documento scritto.
 
-Fino ad allora il gioco JS resta il laboratorio del design; questo piano non si tocca. Prima di partire, ricontrollare hardware, budget e versioni (Bevy, wgpu, Rapier, Avian), che nel frattempo possono essere cambiati.
+## Quando si parte (storico, 2026-11-27)
+
+La condizione originale (verdetto PROCEED del JS dopo 2-3 run e loop «blindato») non vale più per lo spike. Resta valida
+per il **porting del gameplay**, che è fuori dallo spike e si decide dopo S6.
 
 ## La domanda
 
@@ -23,15 +38,28 @@ Le regole spike dello studio fissano un tetto di ~4 ore per domanda. Questa è t
 quindi è divisa in **sotto-spike S0–S6**, ognuno con la propria domanda, il proprio test e il proprio sì/no.
 Se uno fallisce ci si ferma e si decide (correggere, cambiare approccio, rivalutare le altre opzioni).
 
-## Hardware di riferimento (misurato oggi)
+## Hardware di riferimento (misurato il 2026-11-27, ricontrollato il 2026-12-01)
 
 | | |
 |---|---|
-| GPU | NVIDIA GeForce GTX 1080 Ti (11 GB, Pascal: niente ray tracing hardware, compute shader sì) |
+| GPU | NVIDIA GeForce GTX 1080 Ti (11 GB, Pascal: niente ray tracing hardware, compute shader sì), driver 582.66 |
 | CPU | AMD Ryzen 7 5800X, 8 core |
 | RAM | 32 GB |
 | Schermo | 1920 × 1080, 60 Hz |
-| Toolchain | Rust **non installato**; Visual Studio Build Tools 2026 con il carico C++ presente; git 2.51 |
+| Toolchain | Rust **1.100.1** stable MSVC (rustup 1.29.3, installato il 2026-12-01); VS Build Tools 2026 (MSVC 14.51, Windows SDK 10.0.26100); git 2.51 |
+
+## Versioni (verificate su crates.io il 2026-12-01)
+
+| Pacchetto | Versione | Nota |
+|---|---|---|
+| Rust stable | 1.100.1 | Bevy 0.20 richiede almeno 1.97.1 |
+| Bevy | **0.20.1** (fissata con `=` in `Cargo.toml`) | porta con sé wgpu 30 |
+| wgpu | 30.0.2 | quello di Bevy: niente seconda copia |
+| Avian3d | 0.8.0 | per Bevy 0.20 |
+| bevy_rapier3d / rapier3d | 0.37.0 / 0.36.1 | per Bevy 0.20 |
+| Profiler | `bevy/trace_tracy` (feature `tracy`) | tracy-client 0.19; la GUI di Tracy si scarica a parte quando serve |
+
+S1 conferma o cambia queste scelte in `DESIGN.md`.
 
 ## Budget (i numeri che decidono il sì/no)
 
@@ -81,7 +109,7 @@ Uscita di S1: `DESIGN.md` nella cartella dello spike, con le scelte, le alternat
 
 | # | Domanda / lavoro | Modello · sforzo | Uscita e sì/no |
 |---|---|---|---|
-| **S0** | Impianto: installare rustup (stable, MSVC), `cargo new`, Bevy con versione fissata, finestra, contatore fps e frame time, profiler (Tracy o puffin), `spike.toml` per i parametri. | Opus 5.5 · medium | La finestra si apre e mostra i ms per frame. |
+| **S0** | Impianto: installare rustup (stable, MSVC), `cargo new`, Bevy con versione fissata, finestra, contatore fps e frame time, profiler (Tracy), `spike.toml` per i parametri. | Opus 5.5 · medium | La finestra si apre e mostra i ms per frame. **Fatto il 2026-12-01**: vedi `evidence/`. |
 | **S1** | Progetto tecnico: le scelte sopra. | **Fable 5.2 · high**, sessione nuova | `DESIGN.md` approvato da te. |
 | **S2** | Mondo statico: rilievo procedurale come la mappa di test (cresta con gola, mesa, scarpata, colline, fiume con guado) + una ventina di edifici a scatola. Renderer voxel. Camera RTS con pitch da 33° a 56° legato allo zoom. | Opus 5.5 · high | ≥ 60 fps con tutta la mappa e VRAM a budget. Altrimenti sessione Fable di debug. |
 | **S3** | Distruzione: sfera HE con decadimento, tunnel AP per penetrazione, scheggiatura, integrità per voxel, upload solo dei brick toccati. Prova: 20 esplosioni al secondo per 30 s. | Opus 5.5 · high | Modifica + upload ≤ 2 ms per frame. |
@@ -115,11 +143,32 @@ alla misura.
 - Domanda di accettazione: "Accetti la fase SN come checkpoint?" con le scelte **Accetto e pusha** / **Annullala**.
 - Commit in formato Conventional Commits, con nel corpo `Design: prototypes/rustline-voxel-spike-2026-11-27/PLAN.md`.
 
-## Brief per la sessione Fable di S1 (da incollare)
+## Brief per la sessione Fable di S1 (da incollare, aggiornato il 2026-12-01)
 
-> Leggi `prototypes/rustline-voxel-spike-2026-11-27/PLAN.md`. Sei nella fase S1: progetta il motore voxel dello spike
-> e scrivi `DESIGN.md` nella stessa cartella. Fissa memoria dei voxel, renderer, pezzi dinamici, fisica, flusso dati e
-> versioni, ognuno con le alternative scartate e il budget in ms/MB, rispetto all'hardware e ai budget del piano.
-> Come riferimento delle regole di danno, statica e fuoco guarda `prototypes/rustline-commander/js/structs.js`,
-> `js/damage.js` e `js/fire.js` (non vanno tradotti). Verifica sul web le versioni attuali di Bevy, wgpu, Rapier e
-> Avian. Non scrivere codice. Mostrami il documento prima di salvarlo.
+Sessione nuova, modello **Fable 5.2, effort high**, nella cartella del repo `C:\Users\ricca\Desktop\tank`, su `main`.
+
+> Rispondi in italiano e segui il protocollo dello studio: domanda, opzioni, decisione, bozza, approvazione. Chiedi prima
+> di scrivere un file.
+>
+> Leggi `prototypes/rustline-voxel-spike-2026-11-27/PLAN.md` (per intero), `README.md` e `RULES-REF.md` nella stessa
+> cartella. S0 è fatto: c'è uno scheletro Bevy 0.20.1 in `src/main.rs`, con i parametri in `spike.toml` e le misure in
+> `evidence/perf.tsv`. Sei nella fase **S1**: progetta il motore voxel dello spike e scrivi `DESIGN.md` nella stessa
+> cartella.
+>
+> Fissa, ognuno con le alternative scartate e il budget in ms e MB rispetto all'hardware e ai budget del piano:
+> memoria dei voxel, renderer (ray marching in compute shader contro mesh greedy: quale prima e come misurare l'altro),
+> pezzi dinamici, fisica (Avian 0.8, Rapier 0.37 o contatti a mano), rilevamento dei pezzi staccati e statica, flusso
+> dati e thread, versioni.
+>
+> Riscala a voxel da 25 cm le tabelle di materiali, danno e statica elencate in `RULES-REF.md` (le regole JS non vanno
+> tradotte, solo capite). Prima controlla con il `git log` di `RULES-REF.md` se sono cambiate dal commit `fc9b0d0`.
+> Le versioni le ho verificate il 2026-12-01 (tabella in `PLAN.md`): ricontrollale solo se proponi di cambiarle.
+>
+> Dividi S2 e S3 in passi da una seduta Opus ciascuno, con la prova di ogni passo. Non scrivere codice e non toccare
+> `prototypes/rustline-commander/`, dove un'altra sessione continua le meccaniche. Mostrami il documento prima di
+> salvarlo. Dopo la mia approvazione fai il commit (Conventional Commits, corpo
+> `Design: prototypes/rustline-voxel-spike-2026-11-27/PLAN.md, S1`, senza righe di attribuzione) e
+> `git push tank main`. Mai su `origin`; non committare `.claude/launch.json` né `waveletNoiseTile.bin`.
+>
+> Un hook GateGuard nega la prima Write o Edit di ogni file: dichiara i fatti (chi lo usa, nessun doppione, lo schema
+> dei dati, la mia istruzione testuale) e riprova con lo stesso contenuto.
