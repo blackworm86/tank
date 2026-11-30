@@ -143,10 +143,11 @@ function updateTank(dt) {
   tk.recoil = Math.max(0, tk.recoil - dt * 2.5);
   // where the gun points now, at the mouse's distance
   if (state.mouse3) {
-    const m = state.mouse3, d = Math.max(5, Math.min(HEAVY_KINDS.has(S.wkind) ? Math.max(150, S.range) : 150, Math.hypot(m.x - P.x, m.z - P.z)));
+    const m = state.mouse3, aimed = S.wkind === 'shell' || HEAVY_KINDS.has(S.wkind), maxD = aimed && S.range ? S.range : 150, minD = Math.max(5, aimed ? S.minRange || 0 : 0); // iteration 106: each gun its own range
+    const raw = Math.hypot(m.x - P.x, m.z - P.z), d = Math.max(minD, Math.min(maxD, raw));
     const ax = P.x + Math.sin(tk.turretYaw) * d, az = P.z + Math.cos(tk.turretYaw) * d;
-    const ay = tk.aligned ? m.y : Math.max(waterLevelAt(ax, az), Math.min(hAt(ax, az), 60));
-    state.aimP = { x: ax, y: ay, z: az, dist: d };
+    const ay = tk.aligned && Math.abs(raw - d) < 0.5 ? m.y : Math.max(waterLevelAt(ax, az), Math.min(hAt(ax, az), 60));
+    state.aimP = { x: ax, y: ay, z: az, dist: d, out: raw > maxD + 0.5 || raw < minD - 0.5 }; // out: past the range, the shot falls at its end
     state.fireLine = lineOfFire(tk, S, state.aimP);
     // the coax (right click): the same bearing, as far as its range reaches, a straight line (fireTankMG)
     const sec = secWeapon(), d2 = Math.min(d, sec.range), bx = P.x + Math.sin(tk.turretYaw) * d2, bz = P.z + Math.cos(tk.turretYaw) * d2;

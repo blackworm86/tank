@@ -895,7 +895,7 @@ function renderWorld() {
       const at = hit || a, dd = Math.hypot(at.x - tk.x, at.z - tk.z), hR = HEAVY_KINDS.has(S.wkind) ? heavyAimR(S, tk, dd) : null;
       const R = hR ?? Math.max(0.4, tk.spread * dd), kl = S.wkind === 'bullet' || hR != null ? 1 : Math.sqrt(tune.spread_long);
       ellipsePoints(R3.aim, at.x, at.z, R * kl, R / kl, tk.turretYaw, 0.2, hit ? hit.y : null); ellipsePoints(R3.aim2, at.x, at.z, R * kl + 0.14, R / kl + 0.14, tk.turretYaw, 0.18, hit ? hit.y : null);
-      R3.aim.material.color.setHex(tk.reload > 0 || (S.wkind === 'howitzer' && tk.howWhy) || (S.wkind === 'laser' && tk.lzLock) ? 0x9a9a9a : hit ? 0xff6a4a : tk.aligned ? 0xffffff : 0xffa040);
+      R3.aim.material.color.setHex(tk.reload > 0 || a.out || (S.wkind === 'howitzer' && tk.howWhy) || (S.wkind === 'laser' && tk.lzLock) ? 0x9a9a9a : hit ? 0xff6a4a : tk.aligned ? 0xffffff : 0xffa040);
       if (hit) placeX(R3.hitX, hit.x, hit.y, hit.z, 1.1);
       // the coax: its own dashed circle, as far as its range, on what it would hit
       if (R3.aimS.visible) {

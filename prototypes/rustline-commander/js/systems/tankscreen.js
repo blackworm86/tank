@@ -182,7 +182,7 @@ function drawDetail(x, y, w, h, live) {
     else if (st.kind === 'howitzer') L.push('Danno ' + Math.round(st.dmg) + ' · scoppio ' + st.blast + ' · gittata ' + Math.round(st.min) + '-' + Math.round(st.range) + ' m · ricarica ' + st.reload.toFixed(1) + ' s · solo da fermo');
     else if (st.kind === 'salvo') L.push(tune.salvo_pod + ' razzi da ' + Math.round(st.dmg) + ' per salva · gittata ' + Math.round(st.min) + '-' + Math.round(st.range) + ' m · cassone ricaricato in ' + tune.salvo_reload + ' s da fermo');
     else if (st.kind === 'flame') L.push(Math.round(st.dmg) + ' danni al secondo · portata ' + Math.round(st.range) + ' m · ' + tune.flamer_fuel + ' s di carburante che torna da solo');
-    else L.push('Danno ' + Math.round(st.dmg) + ' · ' + (st.kind === 'bullet' ? 'un colpo ogni ' + st.reload.toFixed(2) + ' s' : 'ricarica ' + st.reload.toFixed(1) + ' s') + (st.ammo ? ' · ' + st.ammo + ' colpi' : ' · colpi infiniti') + (st.weight ? ' · pesa (meno velocità)' : ''));
+    else L.push('Danno ' + Math.round(st.dmg) + ' · ' + (st.kind === 'bullet' ? 'un colpo ogni ' + st.reload.toFixed(2) + ' s' : 'ricarica ' + st.reload.toFixed(1) + ' s') + (st.range ? ' · gittata ' + (st.min ? st.min + '-' : '') + Math.round(st.range) + ' m' : '') + (st.ammo ? ' · ' + st.ammo + ' colpi' : ' · colpi infiniti') + (st.weight ? ' · pesa (meno velocità)' : ''));
     if (st.moveK) L.push('In movimento: dispersione x' + st.moveK + (st.gK ? ' · tiro a parabola alta, scavalca i ripari' : ''));
     if (!state.weaponsOwned.includes(id) && !state.sandbox) { foot = 'Costa ' + W0.cost + ' rottami (poi si cambia gratis).'; footCol = HC.gold; }
   } else if (it.startsWith('s:')) {
