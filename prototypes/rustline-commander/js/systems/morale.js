@@ -7,17 +7,40 @@
 // mor_break he breaks: he stops firing and runs (ours behind the tank, the enemy away from us) until he is back over
 // mor_rally. A broken enemy caught by one of ours within surr_r surrenders. And a soldier of ours dodges a shell he
 // sees coming down beside him.
+// Iteration 123 (the director: "il morale massimo dovrebbe anche tenere conto del livello di esperienza del soldato,
+// sia amico che nemico"): one rule for both sides. The morale a soldier starts with and climbs back to is his training
+// (the kind of troops: rabble, raiders, regulars, elite, fanatics) plus mor_rank_up a level of experience (rank 0-3;
+// the enemy's from the camp's tier, foeRank). Each level takes mor_rank_k off every loss and lowers the rally mark by
+// mor_rally_rank. And the level decides what a broken man does (brokenMode): a recruit runs (an enemy may give up), an
+// expert falls back to the nearest cover, a veteran withdraws in order still firing, and the elite never break: at
+// worst shaken, they hold, and never give up.
 'use strict';
+
+/** The training of each kind (its class, mor_train_<class>); ours are regulars, the enemy raiders, unless listed. */
+const TRAIN_OF = { r_rabble: 'rabble', dog: 'rabble', recruit: 'raider', r_bomber: 'fanatic' };
+/** A unit's training class: its own (e.train, set by a faction), its kind's, or its side's. */
+function trainOf(e) { return e.train || TRAIN_OF[e.kind] || (e.team ? 'raider' : 'regular'); }
+/** A unit's level of experience, 0-3 (a recruit counts as 0). */
+function expOf(e) { return e.kind === 'recruit' ? 0 : Math.max(0, Math.min(3, e.rank || 0)); }
+/**
+ * An enemy's level for a camp of tier t (1-3): t-1, one more with foe_rank_up, one less with foe_rank_down (0-3).
+ * Rolled when he is set down (run.js addRaider).
+ */
+function foeRank(t) { const r = rng(); return Math.max(0, Math.min(3, (t || 1) - 1 + (r < tune.foe_rank_up ? 1 : r > 1 - tune.foe_rank_down ? -1 : 0))); }
+/** What a broken man does, by his level: 'run' (0), 'cover' (1), 'withdraw' (2 and the elite, routed). */
+function brokenMode(e) { const r = expOf(e); return r >= 2 ? 'withdraw' : r === 1 ? 'cover' : 'run'; }
+/** The mark a broken man must climb back over to rally: mor_rally, less mor_rally_rank a level. */
+function rallyAt(e) { return tune.mor_rally - expOf(e) * tune.mor_rally_rank; }
 
 /** True for a unit with a morale: a soldier on foot (no vehicles, the tank, practice targets or fixed guns). */
 function hasMorale(e) { return !!e && !e.veh && e.kind !== 'tank' && !e.dummy && !e.fixed && !(UT[e.kind] && UT[e.kind].inert); }
-/** The morale a unit starts with and climbs back to: ours mor_base and mor_rank_up a level, the enemy mor_foe. */
-function moraleCap(e) { return e.team ? tune.mor_foe : Math.min(100, tune.mor_base + (e.rank || 0) * tune.mor_rank_up); }
-/** Morale lost: amt, less for our veterans (mor_rank_k a level). */
+/** The morale a unit starts with and climbs back to: its training and mor_rank_up a level of experience (both sides). */
+function moraleCap(e) { return Math.min(100, (tune['mor_train_' + trainOf(e)] ?? tune.mor_train_regular) + expOf(e) * tune.mor_rank_up); }
+/** Morale lost: amt, less for veterans (mor_rank_k a level, both sides). */
 function moraleHit(e, amt) {
   if (!hasMorale(e) || !e.alive || e.surr != null) return;
   if (e.mor == null) e.mor = moraleCap(e);
-  const k = e.team ? 1 : Math.max(0.3, 1 - (e.rank || 0) * tune.mor_rank_k);
+  const k = Math.max(0.3, 1 - expOf(e) * tune.mor_rank_k);
   e.mor = Math.max(0, e.mor - amt * k); e.morHitT = state.t;
   moraleState(e);
 }
@@ -55,16 +78,18 @@ function moraleStep(e, dt) {
 function moraleState(e) {
   const was = e.morS || 'ok';
   let s = e.mor < tune.mor_break ? 'broken' : e.mor < tune.mor_shaken ? 'shaken' : 'ok';
-  if (was === 'broken' && e.mor < tune.mor_rally) s = 'broken';
+  if (was === 'broken' && e.mor < rallyAt(e)) s = 'broken';
+  if (s === 'broken' && expOf(e) >= 3) s = 'shaken'; // iteration 123: the elite never break
   if (e.routed) s = 'broken'; // iteration 119: his camp has fallen, he does not come back (camps.js)
   if (s === was) return;
   e.morS = s;
   const sq = !e.team && e.squad, who = e.name || UT[e.kind].name, talk = sq && state.t - (sq.morMsgT || -99) > tune.mor_msg_cd;
   if (s === 'broken') {
+    const md = brokenMode(e);
     e.pref = null; e.fleeTo = null; e.fleeT = -99;
-    if (e.garrison) exitBuilding(e, (e.id || 0) % 6);
-    floatText(e.x, e.y + 2.6, e.z, 'in rotta!', e.team ? '#ffd36a' : '#ff7a6a');
-    if (sq) { sq.morMsgT = state.t; say(sq.name, who + ': non ce la faccio, ripiego sul carro!', '#ff9a7a'); }
+    if (e.garrison && md === 'run') exitBuilding(e, (e.id || 0) % 6); // the others fall back from inside too, later (brokenRun)
+    floatText(e.x, e.y + 2.6, e.z, md === 'run' ? 'in rotta!' : md === 'cover' ? 'ripiega!' : 'ripiega sparando', e.team ? '#ffd36a' : '#ff7a6a');
+    if (sq) { sq.morMsgT = state.t; say(sq.name, who + (md === 'run' ? ': non ce la faccio, ripiego sul carro!' : md === 'cover' ? ': ripiego al riparo!' : ': ripieghiamo combattendo!'), '#ff9a7a'); }
   } else if (was === 'broken') {
     e.path = null; e.fleeTo = null;
     if (sq) say(sq.name, who + (e.fem ? ' si è ripresa.' : ' si è ripreso.'), '#9fe3a0');
@@ -76,9 +101,10 @@ function moraleState(e) {
  */
 function brokenRun(e) {
   const tk = state.tank;
+  if (brokenMode(e) !== 'run' && fallBack(e)) return; // iteration 123: an expert or a veteran falls back to cover
   if (e.team === 1) {
     const o = nearestEnemyTo(e.x, e.z, 1, 40);
-    if (o && dist2(o, e) < tune.surr_r ** 2 && (!o.veh || o.kind === 'tank')) { surrender(e, o); return; }
+    if (o && dist2(o, e) < tune.surr_r ** 2 && (!o.veh || o.kind === 'tank') && expOf(e) <= 1) { surrender(e, o); return; } // veterans and the elite never give up
     if (state.t - (e.fleeT || -99) < tune.mor_flee_cd && e.path && e.pi < e.path.length) return;
     e.fleeT = state.t;
     let ax = 0, az = 0;
@@ -99,6 +125,30 @@ function brokenRun(e) {
   const p = e.fleeTo;
   if (Math.hypot(p.x - e.x, p.z - e.z) < 1.5) { e.path = null; return; } // there: he stays down behind the hull
   if (!e.dest || Math.hypot(e.dest.x - p.x, e.dest.z - p.z) > 1.5) setDest(e, p.x, p.z); // whatever order came, he runs
+}
+/**
+ * An expert or a veteran broken (iteration 123): to the nearest cover mor_fall_d metres back from the nearest enemy,
+ * facing him; there he stays down till he rallies. A veteran fires on the way (unitstep.js). An enemy caught there by
+ * one of ours within surr_r, still an expert, gives up as before (brokenRun). False: no cover found, he runs.
+ */
+function fallBack(e) {
+  if (e.garrison) { if (!bldFoes(e.garrison, e.team).length && state.t - (e.shotT || -99) > 3) return true; exitBuilding(e, (e.id || 0) % 6); } // inside and nobody shooting in: he stays
+  if (e.team === 1) { const o = nearestEnemyTo(e.x, e.z, 1, 40); if (o && dist2(o, e) < tune.surr_r ** 2 && (!o.veh || o.kind === 'tank') && expOf(e) <= 1) return false; }
+  if (e.fleeTo && state.t - (e.fleeT || -99) < tune.mor_flee_cd * 3) { if (Math.hypot(e.fleeTo.x - e.x, e.fleeTo.z - e.z) < 1.2) e.path = null; return true; }
+  // away from every enemy within 50 m, the nearer weighing more (not only the nearest: he would run into the others)
+  let ax = 0, az = 0;
+  for (const o of state.ents) {
+    if (!o.alive || o.team === e.team || o.inside || o.surr != null || (o.team !== 0 && o.team !== 1) || (e.team === 0 && hiddenFoe(o))) continue;
+    const dx = e.x - o.x, dz = e.z - o.z, d2 = dx * dx + dz * dz; if (d2 > 2500 || d2 < 0.01) continue;
+    ax += dx / d2; az += dz / d2;
+  }
+  if (!ax && !az) return false;
+  const L = Math.hypot(ax, az), ux = ax / L, uz = az / L, d = tune.mor_fall_d;
+  const c = findCoverSpots(e.x + ux * d, e.z + uz * d, 1, { x: -ux, z: -uz }, 6)[0];
+  if (!c) return false;
+  e.fleeT = state.t; e.fleeTo = { x: c.x, z: c.z }; e.face = Math.atan2(-ux, -uz);
+  setDest(e, c.x, c.z);
+  return true;
 }
 /** A broken enemy gives up to `by`: hands up, nobody shoots him, and after surr_time he is taken (a kill, no corpse). */
 function surrender(e, by) {

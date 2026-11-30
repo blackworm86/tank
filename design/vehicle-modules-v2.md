@@ -347,6 +347,18 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   con la barra: verde "Cattura", giallo "Conteso", rosso "Perdiamo la presa"; la radio dice quando si comincia a
   prenderlo e quando è conteso (js/systems/camps.js, chiavi `cap_*`, `camp_destroy_frac`, `camp_cap_k`,
   `camp_destroy_k`). Le fortezze dell'Orda restano come sono (il boss).
+- Morale ed esperienza (iterazione 123; il direttore: "il morale massimo dovrebbe anche tenere conto del livello di
+  esperienza del soldato, sia amico che nemico"; scelta la proposta C). Una sola regola per i due lati. Il morale di
+  partenza e di ritorno è l'addestramento più `mor_rank_up` (8) per livello d'esperienza (0-3). Addestramento
+  (`mor_train_*`): sbandati 40 (straccioni, cani), predoni 55 (anche le nostre reclute), regolari 65 (i nostri
+  soldati, i disertori), élite 75, fanatici 90 (kamikaze, il culto). Ogni livello toglie il 10% a ogni perdita e
+  abbassa di `mor_rally_rank` (5) la soglia per riprendersi (45, 40, 35, 30). I nemici hanno ora un livello:
+  quello del campo meno 1, uno in più col 25% e uno in meno col 25% (`foe_rank_up`, `foe_rank_down`); campo 1 quasi
+  tutti reclute, campo 3 per lo più veterani e un quarto élite. Il livello si vede sopra la testa del nemico avvistato.
+  In rotta, per livello: la recluta scappa (il nemico si può arrendere), l'esperto ripiega sul riparo più vicino a
+  `mor_fall_d` (10 m) lontano dai nemici, il veterano ripiega allo stesso modo ma sparando, e non si arrende; l'élite
+  non va mai in rotta: al peggio è scossa, resta al suo posto e non si arrende. Chi ripiega va lontano da tutti i
+  nemici entro 50 m, pesati per vicinanza (`fallBack`, `js/systems/morale.js`).
 - Correzioni agli ordini e alla camera (iterazione 122). Camera (il direttore: "togli la telecamera a inseguimento;
   sballa i punti di vista normali (nord, sud, est, ovest). lascia comunque il punto di vista più inclinato verso
   l'orizzonte"): la vista gira solo con Q ed E a ogni zoom; da vicino si inclina soltanto verso l'orizzonte

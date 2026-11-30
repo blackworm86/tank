@@ -56,7 +56,7 @@ function updateUnits(dt) {
       let aligned = !e.veh || Math.abs(angDiff(e.turretYaw, want)) < ((ENEMY[e.kind] && ENEMY[e.kind].alignTol) || 0.2);
       if (w.arc && Math.abs(angDiff(e.heading, want)) > w.arc * Math.PI / 180) aligned = false; // outside the arc: swing first
       if (w.kind === 'ap' && e.moving) aligned = false;
-      if (e.morS === 'broken') aligned = false; // iteration 117: broken, he runs and does not fire
+      if (e.morS === 'broken' && brokenMode(e) !== 'withdraw') aligned = false; // iteration 117: broken, he runs and does not fire (123: a veteran withdraws firing)
       if (e.kind === 'sniper' && e.moving) aligned = false; // a sniper shoots from a position, never on the move
       if (lurking(e)) { // an ambush: hold fire till they walk into it (or someone is hit)
         if (dist2(e, t) <= (w.range * tune.ambush_trigger) ** 2 || state.t - (e.shotT || -99) < 1) springAmbush(e.squad); else aligned = false;
