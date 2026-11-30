@@ -149,6 +149,7 @@ window.CONFIG = {
   cam_pitch: { value: 52, min: 35, max: 75, step: 1 },          // degrees down from horizon, zoomed out (bird's eye)
   cam_pitch_near: { value: 20, min: 15, max: 60, step: 1 },     // degrees down from horizon, zoomed in (over the tank's shoulders, RTS-style)
   cam_behind: { value: 1, min: 0, max: 1, step: 0.05 },        // zoomed in, how far the view swings round behind the hull (0: never, 1: right behind)
+  cam_behind_steps: { value: 3, min: 0, max: 10, step: 1 },     // iteration 117: the closest wheel steps where the view sits behind the hull; elsewhere only Q and E turn it
   cam_ahead: { value: 4, min: 0, max: 30, step: 1 },            // metres the camera looks ahead of the tank, zoomed in (none zoomed out)
   vox_jitter: { value: 0.03, min: 0, max: 0.2, step: 0.01 },   // per-voxel brightness variation (the larger, the more the surface looks gridded)
   // the ground's reading (iteration 77): high ground lighter, low ground darker; the edge of a drop the tank cannot
