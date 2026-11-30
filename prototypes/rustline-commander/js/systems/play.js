@@ -45,7 +45,9 @@ function handleInput() {
     const mh = state.menu.hold; // iteration 131: opened by holding still, the button still down: a drag after it is the drag
     if (mh && MS.r && Math.hypot(MS.x - mh.sx, MS.y - mh.sy) > tune.drag_px) { state.gest = mh; state.menu = null; }
     else {
-      if (mh && !MS.r) state.menu.hold = null;
+      if (mh && MS.rp && state.menu.upT != null && performance.now() - state.menu.upT < tune.rel_grace * 1000) { MS.rp = false; state.menu.upT = null; } // iteration 135: a bounce, the button still held
+      if (mh && !MS.r) { if (state.menu.upT == null) state.menu.upT = performance.now(); else if (performance.now() - state.menu.upT >= tune.rel_grace * 1000) state.menu.hold = null; }
+      else if (mh) state.menu.upT = null;
       if (MS.rp || !tk.alive) state.menu = null; // a new right-click: a new order (and a new menu)
       else { menuInput(); return; }
     }
@@ -69,6 +71,10 @@ function handleInput() {
   if (pressed('CapsLock')) { toggleTankPace(); say('Pilota', tankFast() ? 'Massima velocità.' : 'Passo della fanteria.', '#ffd9a0'); } // tank.js
   const cmd = state.mode === 'cmd' || state.tpause, shift = down.has('ShiftLeft') || down.has('ShiftRight');
   // the order gesture: press the right button on the ground, drag the arrow for the bearing to hold, let go to send it
+  // iteration 135 (the director's video: the button held all along, yet the order went and a new arrow began where the
+  // cursor was): a mouse button worn or pressed hard bounces, a release and a press a few milliseconds apart. A release
+  // waits rel_grace seconds before it counts; a press again within it carries on the same gesture, its pin unmoved
+  if (state.gest && state.gest.upT != null && MS.rp && performance.now() - state.gest.upT < tune.rel_grace * 1000) { state.gest.upT = null; MS.rp = false; }
   const anc = cmd && MS.rp ? orderAnchor(MS.x, MS.y, selectedSquads()) : null; // iteration 131: the building (its whole silhouette) or the point, read once
   if (anc) {
     state.gest = { btn: 'r', sx: MS.x, sy: MS.y, p: { x: anc.x, y: anc.y, z: anc.z }, b: anc.b, tgt: enemyUnderMouse(),
@@ -85,8 +91,11 @@ function handleInput() {
     g.face = g.moved && q && Math.hypot(q.x - g.p.x, q.z - g.p.z) > out ? Math.atan2(q.x - g.p.x, q.z - g.p.z) : g.moved && g.face != null && q ? g.face : null;
     // iteration 115: the right button held still opens the menu of orders (four rows); a quick click gives the obvious one
     const plain = g.btn === 'r' && !g.kind && tune.context_menu && selectedSquads().length;
-    if (plain && !g.moved && MS.r && performance.now() - g.t0 > tune.menu_hold * 1000) { openMenu(g, shift); if (state.menu) state.menu.hold = g; state.gest = null; return; }
-    if (g.btn === 'r' ? (MS.rr || !MS.r) : (MS.lr || !MS.l)) {
+    if (plain && !g.moved && MS.r && g.upT == null && performance.now() - g.t0 > tune.menu_hold * 1000) { openMenu(g, shift); if (state.menu) state.menu.hold = g; state.gest = null; return; }
+    const up = g.btn === 'r' ? (MS.rr || !MS.r) : (MS.lr || !MS.l);
+    if (up && g.upT == null) g.upT = performance.now(); // iteration 135: let go: it counts only if the button stays up rel_grace seconds
+    if (!up) g.upT = null;
+    if (up && performance.now() - g.upT >= tune.rel_grace * 1000) {
       if (plain && shift) openMenu(g, true); // Shift: the menu of a path stop
       else if (plain && g.face != null && !g.tgt && g.tip && sectorMenuFor(g)) { g.sector = true; openMenu(g); } // machine gunners: hold the sector, or suppress it
       else if (plain) { const it = primaryOrder(g, selectedSquads()); if (it && !it.off) it.act(); }

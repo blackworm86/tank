@@ -770,6 +770,7 @@ window.CONFIG = {
   retreat_speed: { value: 1.25, min: 1, max: 1.8, step: 0.05 }, // falling back on the tank, the soldiers run this much faster (iteration 70)
   watch_arc: { value: 90, min: 30, max: 180, step: 5 },          // degrees of the sector a watching squad covers
   drag_px: { value: 22, min: 8, max: 60, step: 2 },             // iteration 131: pixels the mouse must go with the right button down before it is a drag (a hurried click stays a click)
+  rel_grace: { value: 0.12, min: 0, max: 0.5, step: 0.01 },      // iteration 135: seconds a released right button must stay up before the order goes (a bouncing button pressed again within it carries on the drag)
   bld_snap: { value: 0.75, min: 0, max: 3, step: 0.25 },          // metres before a building's box along the mouse ray that still count as the building
   bld_roof: { value: 4, min: 0, max: 8, step: 0.5 },             // metres over a building's walls its roof may rise (the silhouette a click on it hits)
   bld_fire_h: { value: 1.5, min: 0.5, max: 4, step: 0.25 },        // height over a building's floor its men fire from: where a building's order arrow and cone sit
