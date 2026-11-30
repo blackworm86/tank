@@ -171,15 +171,22 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   della canna) e dà a quelli sulle pareti oblique la loro inclinazione.
 - In gioco: un sistema con i livelli costruiti in Blender (concept approvato nello Studio) si vede sempre, anche in
   partita (il direttore, 2026-11-29: "accendi in partita sempre i moduli che abbiamo approvato"); oggi Cingoli,
-  Radio, Coassiale, Corazza, Motore, Stabilizzatore, Torretta e le armi 25 mm, 75 mm, 105 mm e lanciafiamme. `SHOW_UPGRADE_LOOKS` resta
+  Radio, Coassiale, Corazza, Motore, Stabilizzatore, Torretta e tutte le dieci armi. `SHOW_UPGRADE_LOOKS` resta
   spento solo per gli aspetti ancora disegnati in codice; alla fine spariscono `HULL_DIM` e le scatole disegnate in
   codice.
-- Armi (dal 2026-11-29): il 25 mm, il 75 mm, il 105 mm e il lanciafiamme sono modelli Blender sul cannone di ogni
-  scafo (`UPG.WAC25.0`, `UPG.WC75.0`, `UPG.W105.0`, `UPG.WFLAM.0`; concept v01, v02 per il 75 mm). Montata quell'arma, il gioco nasconde la canna base e mostra il suo modello,
+- Armi (dal 2026-11-29; tutte e dieci dal 2026-11-30, iterazione 107): ogni arma è un modello Blender sul cannone di
+  ogni scafo: 25 mm `WAC25`, 75 mm `WC75`, 105 mm `W105`, lanciafiamme `WFLAM`, lanciagranate `WGL` (concept v02),
+  lanciarazzi `WRL` (v02), railgun `WRAIL` (v02), laser `WLAS` (v01), obice `WHOW` (v01), lanciamissili multiplo
+  `WMLRS` (v01); il gruppo di base è `UPG.<tag>.0`. I cassoni dei lanciarazzi sono rialzati sul perno della culla, così
+  girando la torretta non spazzano lo scafo. Montata quell'arma, il gioco nasconde la canna base e mostra il suo modello,
   con la volata dove la build l'ha segnata (`FX.muzzle.<tag>`); i livelli dell'Arma principale (1-3) stanno sopra.
-  Le altre armi allungano ancora la canna base. I pistoni dello Stabilizzatore (livello 2) hanno una versione per la
+  I pistoni dello Stabilizzatore (livello 2) hanno una versione per la
   canna base e una per ogni arma Blender (sul castello del 25 mm, sulla canna del 105 davanti alla piastra), e il
   gioco mostra quella dell'arma montata. La piastra del 105 lascia libero il lato della coassiale.
+- Raggio laser (il direttore, 2026-11-30: "più visibile, spesso e con un glow e effetto di impatto con scintille contro
+  i bersagli"): il raggio è un'asta con alone rosso largo, bagliore rosso e nucleo bianco, attenuato da fumo e polvere;
+  dove tocca getta scintille (il doppio su un'unità che su un muro) e un lampo. Valori in `config.js`
+  (`laser_beam_w`, `laser_core_w`, `laser_sparks`).
 - Fiamma pilota: con il lanciafiamme montato una piccola fiamma resta sempre accesa in volata, anche senza sparare
   (il direttore, 2026-11-29: "assicurati che il lanciafiamme abbia un effetto fiamma pilota attivo"); si spegne
   quando il mezzo è distrutto. Grandezza e tremolio in `config.js` (`fx_pilot_size`, `fx_pilot_flicker`).

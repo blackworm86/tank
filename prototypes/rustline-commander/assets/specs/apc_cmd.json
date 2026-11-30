@@ -103,7 +103,7 @@
     "gun": {
       "kit": "Barrel", "at": [0, 0.34, 0.72],
       "p": { "Length": 1.6, "Radius": 0.055, "Sleeve": 0.09, "SleeveLength": 0.32, "Brake": 0.085, "BrakeLength": 0.2, "Sides": 8 },
-      "weapons": {"ac25": {"len": 1.75}, "c105": {"len": 3.8, "k": 0.85}, "c75": {"len": 2.6, "k": 0.9}, "flamer": {"len": 1.5, "k": 0.9}}, "coax": { "at": [0.17, -0.03, 0.2], "len": 0.5, "face": 0.04 },
+      "weapons": {"ac25": {"len": 1.75}, "c105": {"len": 3.8, "k": 0.85}, "c75": {"len": 2.6, "k": 0.9}, "flamer": {"len": 1.5, "k": 0.9}, "gl": {"len": 1.35}, "rl": {"len": 1.25}, "railgun": {"len": 2.6, "k": 0.9}, "laser": {"len": 1.9, "k": 0.9}, "howitzer": {"len": 2.2, "k": 0.9}, "mlrs": {"len": 1.2, "k": 0.9}}, "coax": { "at": [0.17, -0.03, 0.2], "len": 0.5, "face": 0.04 },
       "fx": [ { "name": "FX.muzzle", "at": [0, 0, 1.7] } ]
     },
     "drive": {"motor": {"side": -1, "y": 0.2, "z": -0.2}, "unit": {"side": 1, "y": 0.36, "z": -0.25}, "collar": {"y": 0.07, "h": 0.036}}, "stab": {"gyro": {"at": [-0.32, 0.08]}, "sight": {"at": [0.36, 0.12]}}, "radio": { "at": [0, 0.2, -0.89], "wall": true, "side": -1 },

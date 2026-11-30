@@ -76,6 +76,12 @@ function initView() {
   R3.pools = {};
   makePool('shell', () => new THREE.Mesh(R3.box, new THREE.MeshBasicMaterial({ color: 0xffd27a, fog: false })));
   makePool('mark', () => { const m = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.05, 24), new THREE.MeshBasicMaterial({ color: 0x4fe3e0, transparent: true, side: THREE.DoubleSide, fog: false })); m.rotation.x = -Math.PI / 2; return m; });
+  // the laser's rod: a wide red halo, a red glow and a white-hot core (beam tracers with a w, js/systems/heavyweapons.js);
+  // the halo and the glow blend normally, so they stay red on pale sand, where an additive red would wash out
+  R3.cyl = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true);
+  makePool('beamHalo', () => new THREE.Mesh(R3.cyl, new THREE.MeshBasicMaterial({ color: 0xff3018, transparent: true, opacity: 0.2, depthWrite: false, fog: false })));
+  makePool('beamGlow', () => new THREE.Mesh(R3.cyl, new THREE.MeshBasicMaterial({ color: 0xff1a08, transparent: true, opacity: 0.6, depthWrite: false, fog: false })));
+  makePool('beamCore', () => new THREE.Mesh(R3.cyl, new THREE.MeshBasicMaterial({ color: 0xffd0b0, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })));
   makePool('pick', () => makePickupModel());
   makePool('ammo', () => makeCrateModel(0x5a6a30, PC.yel));
   makePool('loot', () => makeCrateModel(0x2f6f8f, 0x8fe0ff));
@@ -853,6 +859,14 @@ function renderWorld() {
   for (const p of state.proj) { const m = poolGet('shell'); m.position.set(p.x, p.y, p.z); m.scale.set(0.3, 0.3, 0.9); m.lookAt(p.x + p.vx, p.y + p.vy, p.z + p.vz); }
   for (const o of state.marks) { const m = poolGet('mark'); const k = o.t / o.life; m.position.set(o.x, o.y + 0.15, o.z); m.scale.setScalar(1.6 - k); m.material.opacity = 1 - k; m.material.color.setHex(o.col); }
   for (const p of state.pickups) { if (p.taken) continue; const m = poolGet(p.loot ? 'loot' : p.ammo ? 'ammo' : 'pick'); m.position.set(p.x, hAt(p.x, p.z) + 0.6 + Math.sin(state.t * 3 + p.x) * 0.2, p.z); m.userData.spin.rotation.y = state.t * 1.5; }
+  for (const t of state.tracers) { // the laser's thick glowing beams
+    if (t.w == null) continue;
+    const dx = t.bx - t.ax, dy = t.by - t.ay, dz = t.bz - t.az, L = Math.hypot(dx, dy, dz) || 1, k = 1 - t.t / t.life, fl = 0.85 + 0.15 * Math.sin(state.t * 70 + t.ax);
+    T.p.set(dx / L, dy / L, dz / L); T.q.setFromUnitVectors(R3.up || (R3.up = new THREE.Vector3(0, 1, 0)), T.p);
+    for (const [pool, r, op] of [['beamHalo', tune.laser_beam_w * 2.2 * fl, 0.22], ['beamGlow', tune.laser_beam_w * fl, 0.6], ['beamCore', tune.laser_core_w, 0.95]]) {
+      const m = poolGet(pool); m.position.set((t.ax + t.bx) / 2, (t.ay + t.by) / 2, (t.az + t.bz) / 2); m.quaternion.copy(T.q); m.scale.set(r, L, r); m.material.opacity = op * k * (0.35 + 0.65 * t.w);
+    }
+  }
   poolsEnd();
   // tracers
   let tn = 0; const tp = R3.tracerPos, tcl = R3.tracerCol;
