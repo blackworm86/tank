@@ -421,6 +421,16 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Il selettore "Prova livelli" (iterazione 139; il direttore: "aggiungi nel gioco un selettore per testare i livelli,
+  simile alla modalità di test; togli dalla splash page il riquadro con il riassunto dei tasti"). Sulla schermata del
+  titolo, al posto del riquadro dei comandi, un pannello sceglie la zona (lande aperte, campagna, villaggi, città
+  distrutta), la geografia, il bioma e la forma della mappa ("a caso" lascia il tiro della campagna), il settore da 1
+  a 7 (nemici, missione e rottami di quella colonna), Nemici sì/no (senza: niente campi, pattuglie, Orda, missione
+  "raggiungi l'uscita") e Mappa nuova/la stessa (ripete il seme dell'ultima prova). "Avvia la prova" o L parte con lo
+  scafo scelto; un messaggio dice il tipo e il numero della mappa; R alla fine della partita ne fa un'altra dello
+  stesso tipo. È un settore vero della campagna: si prosegue ai settori dopo come in un run. Il riepilogo dei tasti
+  resta in gioco (F1) e andrà in un menù dei comandi, con la rimappatura, più avanti. Codice:
+  `js/content/base/leveltest.js`; `reset(edit)` in `index.html`; `nodeSpec` legge `quiet`.
 - Le regole degli edifici B1-B7 e B9 (iterazione 138; il direttore: "Approvo", poi "Lavora sul resto" e "Procedi da
   solo finché non hai finito questa parte"). **B1 tessuto urbano:** la città è una griglia di isolati di 20 x 12 m,
   ciascuno cinto da un marciapiede di un metro (lastre di 25 cm, materiale PAVE, e un cordolo di cemento sul lato

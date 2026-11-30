@@ -76,6 +76,7 @@ function campNode(id) { for (const c of state.camp.cols) for (const n of c) if (
 /** What a sector's map holds, from its SITREP. */
 function nodeSpec(n) {
   if (n.final) return { final: true, camps: 0, outposts: 0, wrecks: 5, patrolK: 0, startBase: true, tier: 3, biome: n.biome, layout: n.layout, geos: ['hills'], shape: 'open', size: 176 };
+  if (n.quiet) return { faction: n.faction, biome: n.biome, layout: n.layout, geos: [n.geo, n.geo2].filter(Boolean), shape: n.shape, size: n.size, camps: 0, outposts: 0, wrecks: 2, patrolK: 0, tier: 1 }; // the level test without enemies
   return { faction: n.faction, biome: n.biome, layout: n.layout, geos: [n.geo, n.geo2].filter(Boolean), shape: n.shape, size: n.size, camps: n.enemy + 1, outposts: 0, wrecks: [0, 1, 2, 3][n.scrap], patrolK: [0, 0.35, 0.7, 1.1][n.enemy], tier: Math.min(3, 1 + Math.floor(n.col / 3)) };
 }
 /** Leaves for sector n: makes its map and brings the tank and whoever came along. */
