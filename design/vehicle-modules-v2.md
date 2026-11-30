@@ -421,6 +421,16 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- La run salvata (iterazione 155; il direttore: "aggiungi l'opzione di salvare la run in corso; se ne inizio una
+  nuova, la vecchia si perde"). Un solo slot nel browser (`localStorage`, chiave `rustline_run_v1`,
+  `js/systems/runsave.js`). La run si salva da sola in due momenti: all'ingresso di ogni settore e sulla mappa della
+  campagna. Il salvataggio tiene ciò che passa da un settore all'altro: la campagna con reputazione e piste, il
+  carro, rottami, moduli e munizioni, le squadre con gradi ed esperienza, il tempo e i dadi del generatore. Un settore
+  si ricostruisce identico dal suo seme, ma ciò che succede al suo interno non si salva: una run ripresa a metà
+  settore riparte dall'ingresso di quel settore. Dalla pausa "Salva ed esci al menu (Q)"; dalla mappa della campagna
+  "Salva ed esci al menu (Esc)". Sul titolo "Continua la run (C)" mostra settore, mezzo, rottami, uomini, data e ora.
+  Invio avvia una nuova run, che sovrascrive quella salvata. La fine della run, persa o vinta, cancella il
+  salvataggio. Le mappe di prova (test, prova livelli, prova mezzi) non salvano.
 - La nebbia di guerra come in un RTS classico (iterazione 154; il direttore: "ho bisogno che trovi un modo di
   rappresentare la nebbia di guerra della mappa non ancora visitata più chiaro e sexy. Quello attuale é scomodo,
   brutto, poco chiaro", poi, scartata una prima prova a banchi di polvere animata con un bordo ambra: "No, é ancora

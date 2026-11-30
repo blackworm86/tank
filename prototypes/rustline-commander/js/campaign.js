@@ -81,11 +81,13 @@ function nodeSpec(n) {
 }
 /** Leaves for sector n: makes its map and brings the tank and whoever came along. */
 function startNode(n, carry) {
+  const entry = runEntry(n, carry); // iteration 155: what rebuilds this sector from its entry (js/systems/runsave.js)
   state.camp.cur = n.id; if (!state.camp.visited.includes(n.id)) state.camp.visited.push(n.id);
   state.camp.sector = n.col + 1;
   world.spec = nodeSpec(n); state.node = n; state.final = !!n.final;
   state.t = 0;
   newRun(carry);
+  state.entry = entry; saveRun('sector'); // only a real run writes it (state.saveOn)
   state.goScene = 'play';
 }
 
@@ -239,6 +241,7 @@ function departSector() {
   const c = carryOut();
   if (!c.lost && c.squads.length >= 3) grantAch('allhome');
   state.carry = c; state.carryT = c.time; state.camp.lost = c.lost;
+  saveRun('map'); // iteration 155: the checkpoint on the campaign map
   state.goScene = 'campaign'; sfx('radio');
 }
 /** The hunters: a group sent at the tank (or at the army's camp) from far away. */
@@ -481,6 +484,7 @@ function drawCampaign() {
   const C = state.camp, R = reachable();
   text('LA RITIRATA', W / 2, 36, 32, '#ffcf8a');
   text('Otto settori fino a quello che resta dell\'esercito. Scegli dove andare: il SITREP dice cosa ti aspetta, ma non tutto.', W / 2, 68, 15, HC.dim);
+  if (state.saveOn) button(W - 250, 16, 230, 34, 'Salva ed esci al menu  (Esc)', goTitle, { size: 13 }); // iteration 155: the run is saved here
   for (const col of C.cols) for (const n of col) for (const id of n.next) {
     const m = campNode(id), a = campPos(n), b = campPos(m), lit = (n.id === C.cur && R.includes(m)) || (C.visited.includes(n.id) && C.visited.includes(m.id));
     ctx.strokeStyle = lit ? 'rgba(255,211,106,0.85)' : 'rgba(201,183,154,0.22)'; ctx.lineWidth = lit ? 3 : 1.5; ctx.setLineDash(lit ? [] : [5, 5]);
