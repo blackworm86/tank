@@ -5,7 +5,7 @@
 // the railgun charges while the trigger is held and bores in a straight line through what it meets; the laser is a
 // beam that follows the turret, burns harder the longer it stays on one target and locks when it overheats; the
 // howitzer drops a shell on any point the tank or a friend in radio reach sees, only standing still and never close;
-// the rocket salvo lays marks under the cursor while Shift is held (iteration 108) and ripples one rocket at each on release, then reloads an
+// the rocket salvo: Shift held, each left click lays a mark and a right click takes the last back (iteration 109); letting Shift go ripples one rocket at each, then reloads an
 // empty pod standing still. Every number is in config.js (rail_*, laser_*, how_*, salvo_*); the Arma principale's
 // levels (lvl('gun')) add each weapon's own gain.
 'use strict';
@@ -68,13 +68,21 @@ function updateHeavy(tk, S, dt) {
     const podMax = tune.salvo_pod * (lv >= 2 ? 2 : 1);
     if (tk.pod == null || tk.pod > podMax) tk.pod = podMax;
     tk.marks = tk.marks || []; tk.queue = tk.queue || [];
-    const m = state.mouse3, mark = shiftHeld() && !state.armSys; // Shift held lays the marks (a system armed takes Shift for itself)
-    if (mark && tk.pod > 0 && !tk.queue.length && m) { // lay marks under the cursor: it moves as fast as the hand, not the turret
-      const P = tankPivot(tk), d = Math.hypot(m.x - P.x, m.z - P.z), last = tk.marks[tk.marks.length - 1];
-      if (d >= S.minRange && d <= S.range && tk.marks.length < Math.min(tune.salvo_pod, tk.pod) && (!last || Math.hypot(m.x - last.x, m.z - last.z) >= tune.salvo_gap)) {
-        const mk = { x: m.x, y: Math.max(waterLevelAt(m.x, m.z), hAt(m.x, m.z)), z: m.z, t: 0, life: 600, col: 0xffb040 };
-        tk.marks.push(mk); state.marks.push(mk);
+    const m = state.mouse3, mark = shiftHeld() && !state.armSys; // Shift held: the marking (a system armed takes Shift for itself)
+    if (mark && !tk.queue.length) { // iteration 109: each left click lays a mark, a right click takes the last one back
+      if (MS.lp && m) {
+        MS.lp = false;
+        const P = tankPivot(tk), d = Math.hypot(m.x - P.x, m.z - P.z);
+        if (tk.pod <= 0) say('Equipaggio', 'Cassone vuoto: fermati per ricaricarlo.', '#e0a070');
+        else if (tk.marks.length >= Math.min(tune.salvo_pod * (lv >= 2 ? 2 : 1), tk.pod)) say('Equipaggio', 'Tutti i razzi hanno un bersaglio.', '#e0a070');
+        else if (d < S.minRange) say('Equipaggio', 'Troppo vicino: i razzi non scendono sotto i ' + Math.round(S.minRange) + ' m.', '#e0a070');
+        else {
+          const k = Math.min(1, S.range / d), x = P.x + (m.x - P.x) * k, z = P.z + (m.z - P.z) * k; // past the range: at its edge
+          const mk = { x, y: k < 1 ? Math.max(waterLevelAt(x, z), hAt(x, z)) : m.y, z, t: 0, life: 600, col: 0xffb040 };
+          tk.marks.push(mk); state.marks.push(mk);
+        }
       }
+      if (MS.rp) { MS.rp = false; const mk = tk.marks.pop(); if (mk) mk.life = mk.t; }
     } else if (!mark && tk.marks.length) { // Shift let go: the salvo goes
       tk.queue = tk.marks; tk.marks = []; tk.qT = 0;
       for (const mk of tk.queue) mk.life = mk.t + 3;

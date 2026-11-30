@@ -643,17 +643,26 @@ function modelFor(e) {
 /** Zoom fraction: 0 at cam_dist_min, 1 at cam_dist_max. */
 function camZoomT() { return Math.max(0, Math.min(1, (cam.dist - tune.cam_dist_min) / Math.max(1, tune.cam_dist_max - tune.cam_dist_min))); }
 /** Camera pitch in radians: cam_pitch_near close in (over the tank's shoulders), cam_pitch far out (bird's eye), eased. */
-function camPitch() { const t = Math.sqrt(camZoomT()); return (tune.cam_pitch_near + (tune.cam_pitch - tune.cam_pitch_near) * t) * Math.PI / 180; }
+function camPitch() { const t = camZoomT(); return (tune.cam_pitch_near + (tune.cam_pitch - tune.cam_pitch_near) * t * (2 - t)) * Math.PI / 180; } // iteration 109: an even progression
 function updateCamera() {
   const p = camPitch(), ah = tune.cam_ahead * (1 - camZoomT()); // close in, the camera looks ahead of the tank
   let dy = cam.yawT - cam.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
   cam.yaw += dy * 0.15;
+  // iteration 109: the closer the zoom, the more the view swings round behind the hull (cam_behind); cam.vyaw is the
+  // bearing the view really has (the minimap and the map panning read it), cam.yaw the one Q and E choose
+  const tk = state.tank, w = tk && tk.alive ? tune.cam_behind * (1 - camZoomT()) ** 1.5 : 0;
+  let want = cam.yaw;
+  if (w > 0) { let d2 = tk.heading + Math.PI - cam.yaw; while (d2 > Math.PI) d2 -= Math.PI * 2; while (d2 < -Math.PI) d2 += Math.PI * 2; want = cam.yaw + d2 * w; }
+  if (cam.vyaw == null) cam.vyaw = want;
+  let dv = want - cam.vyaw; while (dv > Math.PI) dv -= Math.PI * 2; while (dv < -Math.PI) dv += Math.PI * 2;
+  cam.vyaw += dv * 0.08;
+  const yaw = cam.vyaw;
   const c = R3.camera;
   c.fov = tune.cam_fov; c.aspect = W / H; c.updateProjectionMatrix();
   const f = Math.floor((state.t || 0) * 60);
   const sx = (hash2(f, 1, 3) - 0.5) * cam.shake, sz = (hash2(f, 2, 3) - 0.5) * cam.shake;
-  const lx = cam.x - Math.sin(cam.yaw) * ah, lz = cam.z - Math.cos(cam.yaw) * ah;
-  c.position.set(lx + Math.sin(cam.yaw) * Math.cos(p) * cam.dist + sx, cam.y + Math.sin(p) * cam.dist, lz + Math.cos(cam.yaw) * Math.cos(p) * cam.dist + sz);
+  const lx = cam.x - Math.sin(yaw) * ah, lz = cam.z - Math.cos(yaw) * ah;
+  c.position.set(lx + Math.sin(yaw) * Math.cos(p) * cam.dist + sx, cam.y + Math.sin(p) * cam.dist, lz + Math.cos(yaw) * Math.cos(p) * cam.dist + sz);
   c.lookAt(lx + sx, cam.y, lz + sz);
   c.updateMatrixWorld();
   R3.scene.fog.near = cam.dist * 1.3; R3.scene.fog.far = cam.dist * 3.4 + 60;
