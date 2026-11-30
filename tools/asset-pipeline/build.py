@@ -100,7 +100,14 @@ def lay_parts(parts, parent, names):
             if p['kit'] == 'Loft':
                 at = list(p.get('at', (0, 0, 0)))
                 if s < 0: at[0] = -at[0]
-                loft(nm, p['pts'], p.get('mat', 'paint'), at, parent, p.get('rot', (0, 0, 0)))
+                rot = list(p.get('rot', (0, 0, 0)))
+                if s < 0: rot[1], rot[2] = -rot[1], -rot[2]
+                loft(nm, p['pts'], p.get('mat', 'paint'), at, parent, rot, p.get('bevel', 0.0))
+                continue
+            if p['kit'] == 'Tyre':  # a spare wheel, as the running gear's (wheel())
+                at = list(p.get('at', (0, 0, 0))); rot = list(p.get('rot', (0, 0, 0)))
+                if s < 0: at[0] = -at[0]; rot[1] = -rot[1]; rot[2] = -rot[2]
+                wheel(nm, p['r'], p['w'], p.get('mat'), game_matrix(at, rot), parent, p.get('style', 'tyre'))
                 continue
             if p['kit'] == 'Beam':
                 a = Vector(p['a']); b = Vector(p['b'])
@@ -116,7 +123,55 @@ def lay_parts(parts, parent, names):
             part(nm, 'RL.' + p['kit'], p.get('p'), p.get('mat'), game_matrix(at, rot, AX_PRE.get(p.get('ax', 'y'))), parent)
 
 
-def loft(name, pts, mat, at, parent, rot=(0, 0, 0)):
+def wheel(name, r, w, mats, M, parent, style='tyre', steps=None):
+    """A wheel turned on a lathe (iteration 145), its axle on the game's x like the kit's RoadWheel: a profile spun
+    round the axle, then shaped. style 'tyre': a bulging sidewall, a knobbly tread (alternate rings stand proud), the
+    steel rim's lip and well, a dished centre, the hub and six wheel nuts. 'road': a tracked vehicle's road wheel, a
+    thin rubber tyre on a deep dish with a hub cap and nuts. 'sprocket': a toothed drive wheel. mats: {'Rubber',
+    'Disc', 'Hub'} palette keys."""
+    import bmesh
+    m = {'Rubber': 'rubber', 'Disc': 'wheel', 'Hub': 'steel'}; m.update(mats or {})
+    me = bpy.data.meshes.new(name); ob = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(ob)
+    for k in ('Rubber', 'Disc', 'Hub'): me.materials.append(bpy.data.materials['VC.' + m[k]])
+    h = w / 2
+    if style == 'tyre':
+        prof = [(0.03, 0.3), (0.2, 0.24), (0.55, 0.12), (0.62, 0.4), (0.7, 0.44), (0.88, 0.5), (1.0, 0.38)]
+        N = steps or 20; lug = 0.035
+    elif style == 'road':
+        prof = [(0.03, 0.34), (0.22, 0.22), (0.66, 0.08), (0.82, 0.4), (0.92, 0.46), (1.0, 0.38)]
+        N = steps or 14; lug = 0.0
+    else:  # sprocket
+        prof = [(0.03, 0.34), (0.24, 0.24), (0.72, 0.16), (0.86, 0.3), (1.0, 0.22)]
+        N = steps or 20; lug = 0.12
+    pts = [(rr * r, xx * h) for rr, xx in prof] + [(rr * r, -xx * h) for rr, xx in reversed(prof)]
+    bm = bmesh.new()
+    vs = [bm.verts.new((x, 0.0, rad)) for rad, x in pts]
+    es = [bm.edges.new((vs[i], vs[i + 1])) for i in range(len(vs) - 1)]
+    res = bmesh.ops.spin(bm, geom=vs + es, cent=(0, 0, 0), axis=(1, 0, 0), dvec=(0, 0, 0), angle=math.tau, steps=N, use_merge=True, use_duplicate=False)
+    if lug:  # the tread's lugs (a tyre) or the teeth (a sprocket): every other ring stands proud at the outer radius
+        for v in bm.verts:
+            rad = math.hypot(v.co.y, v.co.z)
+            if rad > r * 0.95:
+                k = round((math.atan2(v.co.z, v.co.y) % math.tau) / (math.tau / N))
+                if k % 2: v.co.y *= 1 + lug; v.co.z *= 1 + lug
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+    for f in bm.faces:
+        c = f.calc_center_median(); rad = math.hypot(c.y, c.z)
+        f.material_index = 0 if rad > r * (0.62 if style == 'tyre' else 0.8) else (2 if rad < r * 0.21 else 1)
+    if style == 'tyre':  # five wheel nuts round the hub
+        for i in range(5):
+            a = i * math.tau / 5
+            for sx in (1, -1):
+                mt = Matrix.Translation((sx * (0.3 * h + 0.012), math.cos(a) * r * 0.13, math.sin(a) * r * 0.13)) @ Matrix.Rotation(math.radians(90), 4, 'Y')
+                g = bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=5, radius1=r * 0.035, radius2=r * 0.035, depth=0.03, matrix=mt)
+                for f in {f for v in g['verts'] for f in v.link_faces}: f.material_index = 2
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me); bm.free()
+    ob.parent = parent; ob.matrix_basis = M
+    return ob
+
+
+def loft(name, pts, mat, at, parent, rot=(0, 0, 0), bevel=0.0):
     """A solid from a side profile with its own width at each point: pts [[z, y, half width], ...] going round the
     profile (game frame, front +z), each point a pair of corners at +x and -x. Casemates leaning in at the top, bonnets,
     cabs, gun shields, fuel tanks: what an extruded profile (the same width everywhere) cannot do. A plain mesh with
@@ -131,6 +186,8 @@ def loft(name, pts, mat, at, parent, rot=(0, 0, 0)):
     for i in range(n):
         j = (i + 1) % n
         bm.faces.new([L[i], R[i], R[j], L[j]])
+    if bevel > 0:  # a chamfer on every edge (iteration 145: the units' plates read as cut steel, not as blocks)
+        bmesh.ops.bevel(bm, geom=list(bm.edges) + list(bm.verts), offset=bevel, offset_type='OFFSET', segments=1, profile=0.5, affect='EDGES', clamp_overlap=True)
     bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.to_mesh(me); bm.free()
@@ -1252,10 +1309,11 @@ def build_one(spec, spec_path):
             x = s * R['trackX']
             for i in range(n):
                 z = (i - (n - 1) / 2) * R['gap']
-                part(f'WHEEL.{side}.{i + 1:02d}', 'RL.RoadWheel', {'Radius': R['wheelR'], 'Width': R['trackW'] - 0.06, 'Sides': R.get('sides', 9)}, None, game_matrix((x, R['wheelY'], z)), hull)
+                # iteration 145: the units' lathe-turned road wheel, so the command hulls match the allied vehicles
+                wheel(f'WHEEL.{side}.{i + 1:02d}', R['wheelR'], R['trackW'] - 0.06, {'Rubber': 'rubber', 'Disc': 'wheel', 'Hub': 'steel'}, game_matrix((x, R['wheelY'], z)), hull, 'road')
             sz, sy, sr = R['sprocket']; iz, iy, ir = R['idler']
-            part(f'SPROCKET.{side}', 'RL.RoadWheel', {'Radius': sr, 'Width': R['trackW'] + 0.02, 'Sides': 8}, {'Rubber': 'wheel', 'Disc': 'paint2'}, game_matrix((x, sy, sz)), hull)
-            part(f'IDLER.{side}', 'RL.RoadWheel', {'Radius': ir, 'Width': R['trackW'], 'Sides': 8}, {'Rubber': 'wheel', 'Disc': 'paint2'}, game_matrix((x, iy, iz)), hull)
+            wheel(f'SPROCKET.{side}', sr, R['trackW'] + 0.02, {'Rubber': 'dark', 'Disc': 'paint2', 'Hub': 'steel'}, game_matrix((x, sy, sz)), hull, 'sprocket')
+            wheel(f'IDLER.{side}', ir, R['trackW'], {'Rubber': 'wheel', 'Disc': 'paint2', 'Hub': 'steel'}, game_matrix((x, iy, iz)), hull, 'road')
         part('TRACK.SHOE', 'RL.TrackShoe', {'Width': R['trackW'], 'Length': R['shoe'], 'Thick': R['thick']}, None, game_matrix(), None)
         track_upgrades(spec, hull, names)
         hull['running'] = json.dumps(R)  # with upDx, the extra track width of the Cingoli levels
@@ -1347,16 +1405,15 @@ def build_unit(spec, names):
             x = s * R['trackX']
             for i in range(n):
                 z = wz + (i - (n - 1) / 2) * R['gap']
-                part(f'WHEEL.{side}.{i + 1:02d}', 'RL.RoadWheel', {'Radius': R['wheelR'], 'Width': R['trackW'] - 0.06, 'Sides': R.get('sides', 9)}, R.get('wheelMat'), game_matrix((x, R['wheelY'], z)), hull)
+                wheel(f'WHEEL.{side}.{i + 1:02d}', R['wheelR'], R['trackW'] - 0.06, dict({'Rubber': 'rubber', 'Disc': 'wheel', 'Hub': 'steel'}, **(R.get('wheelMat') or {})), game_matrix((x, R['wheelY'], z)), hull, 'road')
             sz, sy, sr = R['sprocket']; iz, iy, ir = R['idler']
-            part(f'SPROCKET.{side}', 'RL.RoadWheel', {'Radius': sr, 'Width': R['trackW'] + 0.02, 'Sides': 8}, {'Rubber': 'wheel', 'Disc': R.get('sprMat', 'paint2')}, game_matrix((x, sy, sz)), hull)
-            part(f'IDLER.{side}', 'RL.RoadWheel', {'Radius': ir, 'Width': R['trackW'], 'Sides': 8}, {'Rubber': 'wheel', 'Disc': R.get('sprMat', 'paint2')}, game_matrix((x, iy, iz)), hull)
+            wheel(f'SPROCKET.{side}', sr, R['trackW'] + 0.02, {'Rubber': 'dark', 'Disc': R.get('sprMat', 'paint2'), 'Hub': 'steel'}, game_matrix((x, sy, sz)), hull, 'sprocket')
+            wheel(f'IDLER.{side}', ir, R['trackW'], {'Rubber': 'wheel', 'Disc': R.get('sprMat', 'paint2'), 'Hub': 'steel'}, game_matrix((x, iy, iz)), hull, 'road')
         part('TRACK.SHOE', 'RL.TrackShoe', {'Width': R['trackW'], 'Length': R['shoe'], 'Thick': R['thick']}, None, game_matrix(), None)
     for i, t in enumerate(R.get('tyres', [])):
         sides = (('L', 1), ('R', -1)) if t['x'] > 0 else (('C', 1),)
         for side, s in sides:
-            o = part(f'TYRE.{side}.{i + 1:02d}', 'RL.RoadWheel', {'Radius': t['r'], 'Width': t['w'], 'Sides': t.get('sides', 12)},
-                     {'Rubber': 'rubber', 'Disc': t.get('disc', 'wheel'), 'Hub': 'steel'}, game_matrix((s * t['x'], t['y'], t['z'])), hull)
+            o = wheel(f'TYRE.{side}.{i + 1:02d}', t['r'], t['w'], {'Rubber': 'rubber', 'Disc': t.get('disc', 'wheel'), 'Hub': 'steel'}, game_matrix((s * t['x'], t['y'], t['z'])), hull, 'tyre', t.get('steps'))
             o['steer'] = 1 if t.get('steer') else 0; o['r'] = t['r']
     hull['running'] = json.dumps(R)
     lay_parts(spec.get('parts', []), hull, names)

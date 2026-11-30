@@ -22,11 +22,11 @@ const HORDE_SPECIAL = {
   r_flame: { name: 'Lanciafiamme', short: 'Fiamme', w: 'flame', hp: () => tune.raider_hp * 1.4, speed: () => tune.inf_speed * 0.95, close: 6.5 },
   r_rabble: { name: 'Straccione', short: 'Stracc.', w: 'r_pistol', hp: () => tune.raider_hp * 0.55, speed: () => tune.inf_speed * 1.05 },
   dog: { name: 'Cane dell\'Orda', short: 'Cani', w: 'bite', hp: () => tune.raider_hp * 0.5, speed: () => tune.inf_speed * tune.dog_speed, charge: true, beast: true },
-  bike: { name: 'Moto', short: 'Moto', veh: true, rad: 1.0, w: 'molotov', hp: () => tune.bike_hp, speed: () => tune.bike_speed, circle: true, turret: 400 },
-  buggy: { name: 'Buggy', short: 'Buggy', veh: true, rad: 1.3, w: 'r_mount', hp: () => tune.buggy_hp, speed: () => tune.buggy_speed, circle: true, turret: 240 },
-  truck: { name: 'Camion blindato', short: 'Camion', veh: true, rad: 2.0, w: 'r_mount', hp: () => tune.truck_hp, speed: () => tune.truck_speed, carry: true, turret: 160 },
-  r_tank: { name: 'Carro rottame', short: 'Carro', veh: true, heavy: true, rad: 2.0, w: 'r_gun', hp: () => tune.rtank_hp, speed: () => tune.rtank_speed, standoff: 26, turret: 50 },
-  r_spg: { name: 'Semovente', short: 'Semov.', veh: true, rad: 2.2, w: 'howitzer', hp: () => tune.spg_hp, speed: () => tune.rtank_speed * 0.8, standoff: 60, turret: 35 },
+  bike: { name: 'Moto', short: 'Moto', veh: true, rad: 1.25, w: 'molotov', hp: () => tune.bike_hp, speed: () => tune.bike_speed, circle: true, turret: 400 },
+  buggy: { name: 'Buggy', short: 'Buggy', veh: true, rad: 1.6, w: 'r_mount', hp: () => tune.buggy_hp, speed: () => tune.buggy_speed, circle: true, turret: 240 },
+  truck: { name: 'Camion blindato', short: 'Camion', veh: true, rad: 2.5, w: 'r_mount', hp: () => tune.truck_hp, speed: () => tune.truck_speed, carry: true, turret: 160 },
+  r_tank: { name: 'Carro rottame', short: 'Carro', veh: true, heavy: true, rad: 2.5, w: 'r_gun', hp: () => tune.rtank_hp, speed: () => tune.rtank_speed, standoff: 26, turret: 50 },
+  r_spg: { name: 'Semovente', short: 'Semov.', veh: true, rad: 2.75, w: 'howitzer', hp: () => tune.spg_hp, speed: () => tune.rtank_speed * 0.8, standoff: 60, turret: 35 },
   depot: { name: 'Deposito di carburante', short: 'Depos.', veh: true, rad: 3.2, w: null, hp: () => tune.depot_hp, speed: () => 0, inert: true },
 };
 // each one through the registry (content/horde.js), with the special kinds' own ways

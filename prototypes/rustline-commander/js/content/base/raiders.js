@@ -17,7 +17,7 @@ Object.assign(EXTRA_W, {
 registerEnemy('r_rifle', { name: 'Predone', short: 'Fucile', w: 'r_rifle', hpOf: (e, k) => tune.raider_hp * k, speed: () => tune.inf_speed * 0.92, model: () => makeSoldier('r_rifle') });
 registerEnemy('r_mg', { name: 'Mitragliere predone', short: 'Mitragl.', w: 'r_mg', hpOf: (e, k) => tune.raider_hp * k * 1.25, speed: () => tune.inf_speed * 0.85, noFlank: true, model: () => makeSoldier('r_mg') });
 registerEnemy('r_rpg', { name: 'Razziere', short: 'Razzi', w: 'rpg', hpOf: (e, k) => tune.raider_hp * k, speed: () => tune.inf_speed * 0.92, rocket: true, model: () => makeSoldier('r_rpg') });
-registerEnemy('technical', { name: 'Tecnica', short: 'Tecnica', veh: true, rad: 1.6, w: 'r_mount', hpOf: (e, k) => tune.technical_hp * k, speed: () => tune.technical_speed, circleSmart: true, tally: 'techKills', model: () => makeTechnicalModel() });
+registerEnemy('technical', { name: 'Tecnica', short: 'Tecnica', veh: true, rad: 2.0, w: 'r_mount', hpOf: (e, k) => tune.technical_hp * k, speed: () => tune.technical_speed, circleSmart: true, tally: 'techKills', model: () => makeTechnicalModel() });
 registerEnemy('boss', {
   name: 'Carro del Capo', short: 'Capo', veh: true, heavy: true, rad: 2.8, w: 'boss', hpOf: () => tune.boss_hp, speed: () => 2.6,
   eye: 2.9, turret: () => tune.boss_turret_speed, alignTol: 0.05, hullTurnMove: 45, muzzle: [6.2, 2.4], blastK: 0.8, loot: () => 1,

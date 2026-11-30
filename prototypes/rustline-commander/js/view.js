@@ -502,7 +502,7 @@ function makeTankModel(look) {
 }
 function legs(g, pants) { const a = bx(g, 0.22, 0.6, 0.26, pants, -0.13, 0.3, 0), b = bx(g, 0.22, 0.6, 0.26, pants, 0.13, 0.3, 0); return [a, b]; }
 function makeSoldier(kind) {
-  const g = new THREE.Group(), s = new THREE.Group(); g.add(s); s.scale.setScalar(1.45);
+  const g = new THREE.Group(), s = new THREE.Group(); g.add(s); s.scale.setScalar(tune.model_man_scale); // iteration 145: a 1.8 m man, the vehicles' metres
   const raider = kind.startsWith('r_');
   const pants = raider ? PC.leather : PC.khaki, shirt = raider ? PC.rshirt : PC.olive;
   const lg = legs(s, pants);
@@ -885,7 +885,7 @@ function syncModel(e) {
   if (!e.alive && !u.xrayOff) { u.xrayOff = true; m.traverse(o => { if (o.userData.xray) o.visible = false; }); }
   if (u.legs && e.alive) poseLimbs(e, u);
   if (e.climbH != null) { m.position.x -= Math.sin(e.heading) * 0.35; m.position.z -= Math.cos(e.heading) * 0.35; } // on the rock face, not into it
-  if (u.body) u.body.scale.y = 1.45 * (e.alive && e.inCover && !e.moving ? 0.72 : e.alive && !e.team && !e.veh && !e.garrison && e.squad && gait(e) === 'stealth' ? 0.8 : 1); // iteration 121: stealthy, crouched
+  if (u.body) u.body.scale.y = tune.model_man_scale * (e.alive && e.rideOn ? 0.72 : e.alive && e.inCover && !e.moving ? 0.72 : e.alive && !e.team && !e.veh && !e.garrison && e.squad && gait(e) === 'stealth' ? 0.8 : 1); // iteration 121: stealthy, crouched
   if (!e.alive) {
     if (e.veh) { if (!u.burnt) { m.traverse(o => { if (o.isMesh && o !== u.ring && !o.userData.xray) o.material = mat(0x2b2522); }); u.burnt = true; } }
     else { const k = Math.min(1, (state.t - e.deathT) * 3); m.rotation.z = k * Math.PI / 2 * (e.id % 2 ? 1 : -1); m.position.y = e.vy + 0.2 - Math.max(0, state.t - e.deathT - 4) * 0.4; }

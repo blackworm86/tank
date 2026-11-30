@@ -7,7 +7,7 @@
 // ---- Units and weapons ----------------------------------------------------------------------------
 /** Every unit kind. veh: a vehicle; rad: its body radius. The Horde's kinds join from the enemy registry (content/horde.js). */
 const UT = {
-  tank: { name: 'Carro comando', team: 0, veh: true, rad: 2.2 },
+  tank: { name: 'Carro comando', team: 0, veh: true, rad: 2.75 }, // iteration 145: the vehicles' radii x 1.25, drawn in true metres (model_veh_scale 1)
   recruit: { name: 'Recluta', team: 0, w: 'recruit', cost: 'cost_recruit' },
   rifle: { name: 'Fuciliere', team: 0, w: 'rifle', cost: 'cost_rifle' },
   sniper: { name: 'Cecchino', team: 0, w: 'sniper', cost: 'cost_sniper', climb: true },
@@ -17,10 +17,10 @@ const UT = {
   radio: { name: 'Operatore radio', team: 0, w: 'carbine', cost: 'cost_radio' },
   scout: { name: 'Esploratore', team: 0, w: 'scout', cost: 'cost_scout', climb: true },
   at: { name: 'Anticarro', team: 0, w: 'bazooka', cost: 'cost_at' },
-  ltank: { name: 'Carro leggero', team: 0, veh: true, rad: 1.9, w: 'ltgun', coax: 'ltcoax', cost: 'cost_ltank' }, // iteration 128: a coaxial gun for men
-  td: { name: 'Cacciacarri', team: 0, veh: true, rad: 2.0, w: 'tdgun', cost: 'cost_td' },
-  jeep: { name: 'Jeep', team: 0, veh: true, rad: 1.4, w: 'jeepmg', cost: 'cost_jeep' },
-  htrack: { name: 'Half Track', team: 0, veh: true, rad: 1.9, w: 'hmg', cost: 'cost_htrack' },
+  ltank: { name: 'Carro leggero', team: 0, veh: true, rad: 2.4, w: 'ltgun', coax: 'ltcoax', cost: 'cost_ltank' }, // iteration 128: a coaxial gun for men
+  td: { name: 'Cacciacarri', team: 0, veh: true, rad: 2.5, w: 'tdgun', cost: 'cost_td' },
+  jeep: { name: 'Jeep', team: 0, veh: true, rad: 1.75, w: 'jeepmg', cost: 'cost_jeep' },
+  htrack: { name: 'Half Track', team: 0, veh: true, rad: 2.4, w: 'hmg', cost: 'cost_htrack' },
 };
 const INF_KINDS = ['recruit', 'rifle', 'scout', 'medic', 'eng', 'mg', 'sniper', 'radio', 'at'];
 const VEH_KINDS = ['ltank', 'td', 'jeep', 'htrack'];

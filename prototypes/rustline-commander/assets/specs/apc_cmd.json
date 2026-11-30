@@ -8,7 +8,7 @@
   "name": "APC di comando",
   "concept": "references/concepts/apc-comando/apc-comando-v01.webp",
   "notes": "Read off the v01 sheet (five matching views); from v03 the muzzle brake and the shackles, from v04 the ladder on the rear door, and a hazard stripe on the glacis so it reads from above (V5). Retouched 2026-11-29 against v01: the glacis as steep as the side view (48 degrees, from 2.1 m ahead of the centre down to the 1.33 m nose), the turret lower with steeper conical sides and a flat dome (1.44 m across at the base, 1.04 m at the top); the hull sides stay upright as drawn. The turret's free zone (2026-11-29): the rear deck load lies flat (no rack, nothing above 2.715 m within 2.5 m of the ring), the aerial stands on the turret, the radio mast socket at the rear right corner, the hull cupola takes no module (the gun passes over it). Game frame: metres, x to the vehicle's left, y up, z forward; rotations XYZ in degrees.",
-  "budget": 3000,
+  "budget": 7500,
   "collision": { "radius": 2.5 },
   "hull": { "kit": "HullTracked", "p": { "Length": 6.3, "Width": 2.9, "Roof": 2.5, "Sponson": 1.2, "Nose": 1.33, "GlacisTop": 2.1, "Belly": 0.45, "LowWidth": 1.9, "LowNose": 2.75 } },
   "running": { "fender": [1.53, 1.2], "wheels": 5, "wheelR": 0.37, "gap": 1.05, "wheelY": 0.4, "trackX": 1.2, "trackW": 0.48, "sprocket": [2.72, 0.7, 0.3], "idler": [-2.78, 0.52, 0.29], "travel": 0.16, "shoe": 0.26, "thick": 0.07, "sides": 8 },
