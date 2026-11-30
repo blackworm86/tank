@@ -84,26 +84,32 @@ After play (risposte): Rifattorizza qui (niente build, restano i tag script).
 **Intent:** payoff builds (the build grows through the run) *(provisional)*
 
 ## Look and references
-- Look: 3D isometrico; il terreno torna voxel, "semplice, con rampe oblique e geografia semplice" *(you said)*: celle di 1 m, colori piatti per materiale, i dislivelli di 1 m disegnati come rampe inclinate continue e le scogliere come pareti di roccia; il terreno liscio e dettagliato di prima resta come opzione (terrain_look 1); edifici, coperture e figure restano in voxel; prima era un deserto di ruggine: sabbia ocra e terra bruciata (terreno), canyon di roccia rossastra, acqua verde-torbida (laghi e fiumi), metallo arrugginito e lamiere (edifici, veicoli), cielo polveroso color pesca, fiamme e traccianti arancioni; i tuoi mezzi con strisce di vernice verde militare, i predoni rosso sangue e giallo. Dettaglio distintivo: ogni colpo stacca voxel che volano via come detriti cubici e si posano a terra; il cerchio radio è un anello tratteggiato ciano attorno al carro. Ogni figura disegnata in voxel (soldati, carri, edifici): niente emoji, niente cerchi semplici. *(provisional)*
+- Look: 3D isometrico; il terreno torna voxel, "semplice, con rampe oblique e geografia semplice" *(you said)*: celle di 1 m, colori piatti per materiale, i dislivelli di 1 m disegnati come rampe inclinate continue e le scogliere come pareti di roccia; il terreno liscio e dettagliato di prima resta come opzione (terrain_look 1); una scala unica, 1 unità = 1 m (soldati di 1,8 m, mezzi alle misure reali); i mezzi e le persone/esseri viventi vengono dai modelli Blender fatti sui concept; edifici e coperture sono in voxel, con le regole B1-B9; i voxel saltano via a ogni colpo; per il passaggio a Rust + Bevy la risoluzione obiettivo diventa 25 cm, e l'art bible va scritto a quella scala (2026-11-30, approvato); prima era un deserto di ruggine: sabbia ocra e terra bruciata (terreno), canyon di roccia rossastra, acqua verde-torbida (laghi e fiumi), metallo arrugginito e lamiere (edifici, veicoli), cielo polveroso color pesca, fiamme e traccianti arancioni; i tuoi mezzi con strisce di vernice verde militare, i predoni rosso sangue e giallo. Dettaglio distintivo: ogni colpo stacca voxel che volano via come detriti cubici e si posano a terra; il cerchio radio è un anello tratteggiato ciano attorno al carro. Ogni figura è un modello o voxel: niente emoji, niente cerchi semplici. *(provisional)*
 - References: un RTS isometrico classico (la camera e le selezioni), un gioco a voxel distruttibile alla Teardown (i muri che cedono), un action roguelite alla Hades (il run e la valuta che resta) *(guessed)*.
 - View: 3D · Camera: isometrica angolata (circa 55°) che segue il carro, con zoom e rotazione a scatti di 90° *(inferred (strong))*.
 
 ## First minute
-Il carro parte in un avamposto ai margini di una valle di canyon; un messaggio radio dice "Muovi il carro: W/S, A/D". Esci dal cancello, muovi il mouse e vedi la torretta girare lenta verso il cursore, il reticolo largo mentre ti muovi. Un vecchio muro di predoni blocca la strada: lo prendi a cannonate e lo vedi esplodere in voxel. "Tab: comando" — selezioni la tua squadra di 3 fucilieri e il cecchino e li mandi dietro una roccia. Una pattuglia di 3 predoni a piedi spunta dalla collina: ti fermi, il cerchio si stringe, il colpo ne spazza via due insieme alla roccia dietro cui stavano; il cecchino finisce il terzo. Raccogli i rottami. *(guessed)*
+Parti nel primo settore con il carro scelto sul titolo e una prima squadra. Il SITREP dice cosa fare e com'è la mappa. Guidi con WASD, il mouse punta la torretta, che gira lenta, e il cerchio di dispersione si allarga mentre ti muovi. Il primo scontro è una pattuglia leggera. Spazio mette in pausa tattica: scegli la squadra e la mandi dietro una copertura con un click destro. Raccogli i rottami e cerchi l'uscita o l'obiettivo della missione. *(riscritto il 2026-11-30, approvato)*
 
 ## Challenge
-I primi 2–3 minuti sono pattuglie leggere; il primo campo fortificato (bunker, un mitragliere dietro sacchi di sabbia, un tecnico con razzi) arriva verso il minuto 3–5 e lì serve usare truppe e terreno, non solo il cannone. Più ti allontani dall'avamposto di partenza, più i campi sono grossi e con veicoli; la fortezza del capo predone ha mura e un carro pesante. Se il carro viene distrutto il run finisce: tieni solo le piastrine permanenti e ricominci su una mappa nuova. *(provisional)*
+La difficoltà cresce colonna dopo colonna della campagna: campi più grandi, mezzi leggeri e pesanti, cani, sciami, nemici speciali, l'élite che contrattacca le squadre indebolite. In ogni settore il tempo stringe per l'Orda. Se il carro cade, la partita finisce e si riparte dal settore 1 su mappe nuove. *(riscritto il 2026-11-30, approvato)*
 
 ## Core loop
-- Esplori la mappa generata, combatti pattuglie e assalti campi predoni con carro e squadre.
-- Raccogli rottami da relitti e campi ripuliti.
-- Agli avamposti compri pezzi per il carro (cannone, cingoli, corazza, radio, motore), assoldi soldati per rimpiazzare i caduti e crei team su misura.
-- Trovi e abbatti la fortezza del capo per vincere; se muori guadagni piastrine, compri un miglioramento permanente e riparti su una mappa nuova.
+*Riscritto il 2026-11-30 sul gioco dell'iterazione 144, testo approvato e corretto dal direttore.*
+- Attraversi una campagna di 8 settori su una mappa ad albero, come in FTL. Ogni settore è una mappa di battaglia generata, con zona, geografia, bioma e forma propri.
+- In ogni settore lo scopo è una missione: ripulire un campo, liberare prigionieri, recuperare un deposito, resistere, scortare, sabotare, dare la caccia. In alternativa basta raggiungere l'uscita. Combatti con il carro e le squadre e raccogli rottami.
+- Lungo la strada incontri gente neutrale e cinque fazioni (i Mercanti, la Comune [ex Coloni del pozzo], i Disertori, il Culto della Ruggine, i Ratti di Ferro), con scelte, incarichi e una reputazione che dura per tutta la campagna.
+- Le cinque fazioni potranno dare benefici coerenti con la fazione, e la possibilità di integrare tra i propri soldati soldati specifici della fazione, con abilità, punti di forza, debolezze, sinergie con altri soldati in squadra.
+- Aiutare certe fazioni riduce l'affinità con altre (Culto della Ruggine e Ratti di Ferro sono nemici, i Mercanti e la Comune si sopportano a malapena; i Disertori sono odiati e guardati con sospetto da tutti).
+- Avere specialisti specifici, appartenenti a una fazione, mezzi di supporto o upgrade particolari può sbloccare opzioni di dialogo speciali e nascoste, side quest esclusive o addirittura intere linee narrative da esplorare nella run, con ricompense in armi e upgrade che non si possono ottenere in altro modo o sbloccabili per l'intero gioco.
+- All'uscita di ogni settore c'è l'officina: migliori i 9 sistemi del carro, compri armi e sistemi avanzati, ripari, recluti soldati da reclute e componi le squadre.
+- Se resti troppo in un settore, arrivano i cacciatori dell'Orda (dopo 7 minuti).
 - Leads: l'azione del carro guida input e feel; il tactics/RTS guida ordini, selezione e camera; il roguelite guida il run, la morte e ciò che resta; l'economia a rottami è guidata dalle tue parole (comprare pezzi e soldati). *(inferred (strong))*
 
 ## Goal & fail state
-- Vinci distruggendo la fortezza del capo predone e il suo carro pesante.
-- Perdi quando il carro arriva a zero integrità: il run finisce.
+- Vinci nell'ottavo settore, nell'ultima difesa: insieme a quello che resta dell'esercito (fino a 4 squadre in più) respingi 6 ondate dell'Orda. L'ultima porta il Capo.
+- Perdi quando il carro comando è distrutto: la partita finisce.
+- Tra una partita e l'altra restano solo gli achievement, che sbloccano gli scafi: carro leggero e MBT. Introdurremo altri mezzi sbloccabili, fino a un totale di 8. Le "piastrine" del vecchio brief non esistono più.
 
 ## Features
 - [x] Carro con controlli tank e torretta a rotazione limitata che insegue il mouse; precisione da fermi che peggiora in movimento (cerchio di dispersione visibile)
@@ -422,7 +428,20 @@ Formazioni (iteration 68), decise il 2026-11-28 ("Accetto e pusha, poi inizia il
 - Si scelgono con una riga nel menu ordini che le fa scorrere (come l'andatura) e con un tasto in modalità Comando: O per la squadra, H per le squadre attorno al carro (P è la pausa).
 - Piccoli effetti, in config: Colonna più veloce in marcia; Riga più precisa in avanti e più esposta sui fianchi; Cuneo e scaglioni un po' più precisi. Con Libera e con "vai al riparo" la squadra cerca copertura all'arrivo come prima; con una formazione e un movimento semplice tiene la formazione.
 
-Tasti e XP (iteration 69), approvati il 2026-11-28:
+Squadre e comandi attuali (iterazione 144), approvati il 2026-11-30; sostituiscono i tasti dell'iterazione 69 qui sotto:
+- Squadre: massimo 4 squadre, 6 soldati per squadra. Jeep e half track non occupano posto in squadra; carro leggero e cacciacarri sono squadre a sé.
+- Titolo: Invio gioca, T mappa di test, L prova livelli, V prova mezzi.
+- Guida, movimento: WASD guida, Bloc Maiusc alterna passo della fanteria e velocità massima.
+- Guida, armi: mouse punta, click cannone, destro coassiale, Maiusc tenuto + click segna i bersagli, Tab proiettile, Y arma (solo nella mappa di test).
+- Guida, sistemi e squadre: 1-6 sistemi attivi, Z seguimi, X cambia postura.
+- Guida, vista e schermate: Q/E ruota la camera, rotella zoom, K schermata del carro, Spazio comando e pausa.
+- Comando (in pausa), vista: WASD sposta la vista.
+- Comando, squadre: 1-4 squadra (Maiusc aggiunge), \ tutte.
+- Comando, ordini: click sinistro sceglie, trascinato fa il riquadro; click destro dà l'ordine ovvio, trascinato il settore di tiro, tenuto premuto apre il menu numerato 1-9; Maiusc + destro aggiunge una tappa.
+- Sempre: F1 comandi, F2 sviluppo, P o Esc pausa.
+- Il redesign metteva i sistemi attivi su R T F G V B; oggi sono su 1-6.
+
+Tasti e XP (iteration 69), approvati il 2026-11-28 (superati dai comandi attuali qui sopra):
 - Nessun ordine usa W A S D Q E P M; col menu ordini aperto la vista non si muove.
 - Carro: WASD guida, Tab proiettile, sistemi attivi R T F G V B; rapidi Z seguimi, X formazione col carro, C cessate il fuoco (di nuovo C: l'ingaggio di prima), a tutte le squadre in portata radio.
 - Comando: stessi Z X C alle squadre scelte (a tutte se nessuna); V vai, F assalto/attacca, R al riparo, T agguato (+ click); H fermi, B bordo, U esci/scendi; I ingaggio, L andatura, O formazione ciclano senza chiudere il menu. Solo nel menu: N senza sparare, G soppressione, K tappa (e "entrambe" sul percorso), Y entra, J sali sul mezzo.
@@ -449,12 +468,11 @@ Mappatura dei vecchi pezzi (61): Torretta ← anello, servo · Stabilizzatore �
 - corazza direzionale (fronte, lati, retro, tetto) · in the slice
 - direzione da tenere negli ordini (freccia) · in the slice
 - coperture con anteprima, anche dietro i mezzi · in the slice
-- pannello di sviluppo per testare squadre · in the slice
 - tipi di scafo (APC modulare, leggero, MBT) scelti a inizio run, sbloccati dagli achievement · in the slice
 - arma principale, tipi di colpo, sistemi base con malus, sistemi avanzati attivi e passivi · in the slice
 - fanteria trasportata a bordo, capienza migliorabile · in the slice
 - terreno a pendii e rampe percorribile dal carro · in the slice
-- terreno realistico liscio (erba secca, fango, roccia, asfalto, acqua) · in the slice
+- terreno voxel a rampe (il liscio resta opzione) · in the slice
 - boschi e foreste abbattibili · in the slice
 - pezzi da comprare per moddare il carro · in the slice
 - pezzi trovati sul campo (arma secondaria, protezione, sistema) · in the slice
@@ -465,7 +483,7 @@ Mappatura dei vecchi pezzi (61): Torretta ← anello, servo · Stabilizzatore �
 - regole della mappa procedurale · in the slice
 - edifici in cui entrare con la fanteria · in the slice
 - menu contestuale degli ordini col click destro · in the slice
-- squadre ridefinibili (Alt+1-6, max 6, mezzi a sé) · in the slice
+- max 4 squadre di 6 soldati, mezzi a sé · in the slice
 - nebbia di guerra (visibile, terreno scuro dove non vedi) · in the slice
 - colore, nome e atteggiamento delle squadre · in the slice
 - unità nascoste in trasparenza (verde/rosso) · in the slice
@@ -487,6 +505,7 @@ Mappatura dei vecchi pezzi (61): Torretta ← anello, servo · Stabilizzatore �
 - missioni resisti, scorta, sabotaggio, caccia; piste su più settori · in the slice
 - nemici speciali, mezzi leggeri e pesanti, cani e sciami · in the slice
 - 9 sistemi standard a livelli (visibili sullo scafo) e slot dei sistemi avanzati 4/3/2 · in the slice
+- prova livelli e prova mezzi · in the slice
 
 ## Keep
 -
