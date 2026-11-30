@@ -50,6 +50,24 @@ function migratePosture(sq) {
   sq.gait = sq.gait || (sq.posture === 'stealth' ? 'stealth' : 'run');
   delete sq.posture;
 }
+/**
+ * The squad's posture (iteration 115, design/vehicle-modules-v2.md: "Squadre, fase 2"): one setting in place of the
+ * rules of engagement, the gait and the formation. cautious: stealthy, fires only when fired on; normal: runs, fires
+ * at will; aggr: runs, fires at will, and a plain order on the ground is an assault, straight there firing.
+ */
+const POSTURES = [
+  { k: 'cautious', name: 'Prudente', short: 'PRUDENTE', col: '#9fd8ff', roe: 'return', gait: 'stealth', desc: 'Furtiva; spara solo se le sparano. Ferma, tende un agguato.' },
+  { k: 'normal', name: 'Normale', short: 'NORMALE', col: '#9fe3a0', roe: 'free', gait: 'run', desc: 'Di corsa; spara a ogni nemico a tiro e va al riparo.' },
+  { k: 'aggr', name: 'Aggressiva', short: 'AGGRESSIVA', col: '#ff8a6a', roe: 'free', gait: 'run', desc: 'Di corsa; un ordine sul terreno è un assalto: dritta lì sparando.' },
+];
+/** The squad's posture (an old squad: read from its rules and gait). */
+function postureOf(sq) {
+  if (sq && sq.post) return POSTURES.find(q => q.k === sq.post) || POSTURES[1];
+  return sq && gaitOf(sq).k === 'stealth' ? POSTURES[0] : POSTURES[1];
+}
+/** Sets squad sq's posture k, its rules and gait with it. */
+function setPosture(sq, k, quiet) { const P = POSTURES.find(q => q.k === k) || POSTURES[1]; sq.post = P.k; sq.roe = P.roe; sq.gait = P.gait; sq.form = 'free'; if (!quiet) say(sq.name, 'Postura ' + P.name.toLowerCase() + '.', P.col); }
+function cyclePosture(sq) { setPosture(sq, nextOf(POSTURES, postureOf(sq).k).k); }
 function roeOf(sq) { if (sq) migratePosture(sq); return ROES.find(q => q.k === ((sq && sq.roe) || 'free')); }
 function gaitOf(sq) { if (sq) migratePosture(sq); return GAITS.find(q => q.k === (sq && sq.gait)) || GAITS[0]; } // an old 'normal' runs
 /** A soldier's squad's rules of engagement and gait ('free', 'normal' with no squad). */
@@ -880,7 +898,7 @@ function cardInput() {
   if (!MS.lp) return false;
   const c = cardAt(MS.x, MS.y); if (!c) return false;
   MS.lp = false; MS.drag = null; state.menuBlock = true; state.menu = null;
-  if (inRect(c.post, MS.x, MS.y)) { cycleRoe(c.sq); return true; }
+  if (inRect(c.post, MS.x, MS.y)) { cyclePosture(c.sq); return true; } // iteration 115: the posture
   if (c.gait && inRect(c.gait, MS.x, MS.y)) { cycleGait(c.sq); return true; }
   if (c.form && inRect(c.form, MS.x, MS.y)) { cycleForm(c.sq); return true; }
   if (inRect(c.edit, MS.x, MS.y)) { state.rename = { sq: c.sq, text: c.sq.name }; return true; }

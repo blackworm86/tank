@@ -26,63 +26,62 @@ function menuItems(g, append) {
     items.push({ key: 'F', label: 'Tappa ' + n + ': assalto', col: '#ff8a6a', desc: DESC.assault, act: () => issueOrder('attack', true, p, g.face, null) });
     return items;
   }
-  const ms = sel.flatMap(sq => alive(sq)), inf = ms.some(m => !m.veh), riders = ms.some(m => canRide(m) && !m.inside);
+  return quickMenuItems(g, sel);
+}
+/**
+ * The obvious order for what is under the mouse (iteration 115, design/vehicle-modules-v2.md: "Squadre, fase 2"), given
+ * by a quick right-click and first in the menu: an enemy, attack; a building, go in; the command tank, climb in or
+ * follow; a transport, climb on; the ground, go there into cover (an aggressive squad: assault there).
+ */
+function primaryOrder(g, sel) {
+  const tk = state.tank, p = g.p, ms = sel.flatMap(sq => alive(sq)), inf = ms.some(m => !m.veh), riders = ms.some(m => canRide(m) && !m.inside);
   const onTank = Math.hypot(p.x - tk.x, p.z - tk.z) < tk.rad + 0.9;
-  const b = inf && !onTank && !g.tgt ? buildingAt(p.x, p.z) : null;
   const all = f => () => { let any = false; for (const sq of sel) { if (inRadio(sq)) { f(sq); any = true; } else say(sq.name, 'Fuori portata radio: non vi sentiamo.', '#e0a070'); } if (any) sfx('radio'); };
-  // iteration 71: the Job skills on order
-  const has = k => sel.some(sq => inRadio(sq) && alive(sq).some(m => m.kind === k && !m.inside && !m.rideOn));
-  const sendTask = (k, t, msg) => () => { const m = pickDoer(sel, k, p.x, p.z); if (!m) { say('Radio', 'Nessuno libero per farlo, o fuori portata radio.', '#e0a070'); return; } giveTask(m, t(), msg); };
-  const fu = g.fu, vfix = onTank ? (tk.hp < tk.maxhp ? tk : null) : fu && fu.veh && fu.hp < fu.maxhp ? fu : null;
-  if (vfix) items.push({ key: 'Y', alt: ['C', 'K', 'J'], label: 'Ripara: ' + (vfix === tk ? 'il carro' : UT[vfix.kind].name), col: '#9fd8ff', desc: DESC.fix, off: !has('eng'), act: sendTask('eng', () => ({ k: 'fix', v: vfix }), 'Il geniere va a riparare.') });
-  if (fu && !fu.veh && fu.hp < fu.maxhp) items.push({ key: 'Y', alt: ['C', 'K', 'J'], label: 'Cura: ' + UT[fu.kind].name, col: '#7fe07a', desc: DESC.heal, off: !has('medic'), act: sendTask('medic', () => ({ k: 'heal', o: fu }), 'Il medico va da lui.') });
-  const pk = !onTank && !g.tgt ? pickupAt(p.x, p.z) : null;
-  if (pk) items.push({ key: 'Y', alt: ['C', 'K', 'J'], label: 'Raccogli: ' + (pk.ammo ? 'cassa di munizioni' : pk.loot ? 'cassa' : pk.value + ' rottami'), col: '#ffd36a', desc: DESC.fetch, act: sendTask(null, () => ({ k: 'fetch', p: pk }), 'Lo prendiamo e lo portiamo al carro.') });
-  if (!onTank && has('eng')) items.push({ key: 'C', alt: ['Y', 'K', 'J'], label: g.tgt ? 'Granata su: ' + UT[g.tgt.kind].name.toLowerCase() : 'Granata qui', col: '#ffd36a', desc: DESC.nade, act: sendTask('eng', () => ({ k: 'nade', x: g.tgt ? g.tgt.x : p.x, z: g.tgt ? g.tgt.z : p.z }), 'Granata in arrivo!') });
-  if (!onTank) { const left = sel.reduce((a, sq) => a + Math.max(0, sq.smokes ?? tune.squad_smokes), 0);
-    items.push({ key: 'K', alt: ['Y', 'C', 'J'], label: 'Fumogeno qui (' + left + ')', col: '#cfc8bd', desc: DESC.smoke(), off: !left, act: () => { const sq2 = sel.find(sq => inRadio(sq) && (sq.smokes ?? tune.squad_smokes) > 0); const m = sq2 && pickDoer([sq2], null, p.x, p.z); if (m) giveTask(m, { k: 'smoke', x: p.x, z: p.z }, 'Fumogeno!'); else say('Radio', 'Niente fumogeni, o fuori portata radio.', '#e0a070'); } }); }
-  if (!onTank && !g.tgt && (has('eng') || has('mg'))) items.push({ key: 'J', alt: ['K', 'Y', 'C'], label: 'Fortifica qui', col: '#e0c890', desc: DESC.fortify, act: () => issueOrder('fortify', false, p, g.face) });
-  if (g.fr && !onTank) { // a unit of ours not among the chosen: escort it (iteration 70)
-    const u = g.fr, nm = u.veh ? UT[u.kind].name : u.squad ? u.squad.name : UT[u.kind].name;
-    items.push({ key: 'Z', alt: ['J', 'K'], label: 'Scorta: ' + nm, col: '#9fe3a0', desc: DESC.escort, act: all(sq => orderEscort(sq, u)) });
-  }
-  if (g.tgt) {
-    const nm = UT[g.tgt.kind].name.toLowerCase();
-    items.push({ key: 'F', label: 'Attacca: ' + nm, col: '#ff8a6a', desc: DESC.attack, act: () => issueOrder('attack', false, p, g.face, g.tgt) });
-    items.push({ key: 'G', label: 'Fuoco di soppressione su: ' + nm, col: '#9fd8ff', desc: DESC.suppress, act: () => issueOrder('suppress', false, p, g.face, g.tgt) });
-  }
-  if (onTank) {
-    items.push({ key: 'Z', label: 'Seguimi', desc: DESC.follow, act: all(orderFollow) });
-    if (riders && tankStats().seats > 0) items.push({ key: 'B', label: 'Sali a bordo (' + Math.max(0, seatsFree()) + ' posti)', desc: DESC.board, act: () => { let any = false; for (const sq of sel) if (inRadio(sq)) any = orderBoard(sq) || any; if (any) sfx('radio'); } });
-  }
+  const rv = !g.tgt && !onTank ? rideAt(p) : null;
+  if (rv && ms.some(m => canRide(m) && !m.inside) && !sel.some(sq => alive(sq).includes(rv))) return { key: 'J', label: 'Sali su ' + UT[rv.kind].name + ' (' + Math.max(0, rideFree(rv)) + ' posti)', col: '#4fe3e0', desc: DESC.ride, off: rideFree(rv) <= 0, act: all(sq => { if (alive(sq).some(m => canRide(m))) orderRide(sq, rv); }) };
+  if (onTank) return riders && tankStats().seats > 0 ? { key: 'B', label: 'Sali a bordo (' + Math.max(0, seatsFree()) + ' posti)', desc: DESC.board, act: () => { let any = false; for (const sq of sel) if (inRadio(sq)) any = orderBoard(sq) || any; if (any) sfx('radio'); } }
+    : { key: 'Z', label: 'Seguimi', desc: DESC.follow, act: all(orderFollow) };
+  if (g.tgt) return { key: 'F', label: 'Attacca: ' + UT[g.tgt.kind].name.toLowerCase(), col: '#ff8a6a', desc: DESC.attack, act: () => issueOrder('attack', false, p, g.face, g.tgt) };
+  const b = inf ? buildingAt(p.x, p.z) : null;
   if (b) {
     if (!b.ruined && buildingWalls(b) < b.walls0 * tune.garrison_ruin) b.ruined = true;
-    items.push(b.ruined ? { key: 'Y', label: 'Edificio crollato', off: true, desc: 'Troppo distrutto per entrarci.' } : { key: 'Y', label: 'Entra nell\'edificio (' + b.occ.length + '/' + b.cap + ')', col: '#b9f59a', desc: DESC.enter, act: () => issueOrder(null, false, p, null, null) });
+    if (!b.ruined) return { key: 'Y', label: 'Entra nell\'edificio (' + b.occ.length + '/' + b.cap + ')', col: '#b9f59a', desc: DESC.enter, act: () => issueOrder(null, false, p, null, null) };
   }
-  if (!onTank) {
-    items.push({ key: 'V', label: g.tgt ? 'Vai lì (senza attaccare)' : 'Vai qui', desc: DESC.move, act: () => issueOrder('move', false, p, g.face) });
-    if (!g.tgt) items.push({ key: 'N', label: 'Vai qui senza sparare', col: '#b8b0a0', desc: DESC.nofire, act: () => { if (issueOrder('move', false, p, g.face)) legAll((o, q) => { q.fire = 'none'; }); } });
-    if (inf) items.push({ key: 'R', label: 'Vai al riparo qui', col: '#b9f59a', desc: DESC.cover, act: () => issueOrder('cover', false, p, g.face) });
-    if (!g.tgt) items.push({ key: 'F', label: 'Assalto fin qui', col: '#ff8a6a', desc: DESC.assault, act: () => issueOrder('attack', false, p, g.face, null) });
-    if (inf) items.push({ key: 'T', label: 'Agguato qui', desc: DESC.ambush(), act: () => issueOrder('ambush', false, p, g.face) });
-    if (!g.tgt) items.push({ key: 'G', alt: ['C', 'Y', 'K'], label: 'Sorveglia il settore qui', col: '#9fd8ff', desc: DESC.watch(), act: () => issueOrder('watch', false, p, g.face) });
-    if (sel.some(sq => sq.order.t === 'move' && !sq.order.done)) items.push({ key: 'K', label: 'Aggiungi tappa al percorso', desc: DESC.stop, act: () => issueOrder('move', true, p, g.face) });
-    items.push({ key: 'Z', label: 'Seguimi', desc: DESC.follow, act: all(orderFollow) });
+  if (sel.some(sq => postureOf(sq).k === 'aggr')) return { key: 'F', label: 'Assalto fin qui', col: '#ff8a6a', desc: DESC.assault, act: () => issueOrder('attack', false, p, g.face, null) };
+  return { key: 'V', label: inf ? 'Vai qui, al riparo' : 'Vai qui', col: '#b9f59a', desc: inf ? DESC.cover : DESC.move, act: () => issueOrder(inf ? 'cover' : 'move', false, p, g.face) };
+}
+/**
+ * The menu held open (iteration 115): at most four rows. The obvious order, then up to two that fit what is under the
+ * mouse and the squads' trades (out of a building or off a vehicle, repair, suppress, grenade, the machine gun's nest,
+ * smoke, pick up, escort), then fall back to the tank (or hold, on the tank). The rest is the posture's (squad card, I).
+ */
+function quickMenuItems(g, sel) {
+  const tk = state.tank, p = g.p, ms = sel.flatMap(sq => alive(sq));
+  const onTank = Math.hypot(p.x - tk.x, p.z - tk.z) < tk.rad + 0.9;
+  const all = f => () => { let any = false; for (const sq of sel) { if (inRadio(sq)) { f(sq); any = true; } else say(sq.name, 'Fuori portata radio: non vi sentiamo.', '#e0a070'); } if (any) sfx('radio'); };
+  const has = k => sel.some(sq => inRadio(sq) && alive(sq).some(m => m.kind === k && !m.inside && !m.rideOn));
+  const sendTask = (k, t, msg) => () => { const m = pickDoer(sel, k, p.x, p.z); if (!m) { say('Radio', 'Nessuno libero per farlo, o fuori portata radio.', '#e0a070'); return; } giveTask(m, t(), msg); };
+  const extra = [];
+  { const rodeV = ms.filter(m => seatsOf(m) > 0 && ridersOf(m).length), inB = ms.some(m => m.garrison), onV = ms.some(m => m.rideOn) || rodeV.length > 0;
+    if (inB || onV) extra.push({ key: 'U', label: inB && onV ? 'Esci e scendi' : inB ? 'Esci dall\'edificio' : 'Scendi dal mezzo', col: '#4fe3e0', desc: inB && !onV ? 'Escono dalla porta e si fermano fuori.' : DESC.getoff, act: all(quickOut) });
+    if (ms.some(m => m.inside)) extra.push({ key: 'U', label: 'Scendi dal carro', desc: 'Chi è a bordo scende accanto al carro comando.', act: () => unloadSelected() }); }
+  const fu = g.fu, vfix = onTank ? (tk.hp < tk.maxhp ? tk : null) : fu && fu.veh && fu.hp < fu.maxhp ? fu : null;
+  if (vfix && has('eng')) extra.push({ key: 'Y', label: 'Ripara: ' + (vfix === tk ? 'il carro' : UT[vfix.kind].name), col: '#9fd8ff', desc: DESC.fix, act: sendTask('eng', () => ({ k: 'fix', v: vfix }), 'Il geniere va a riparare.') });
+  if (g.tgt) {
+    const nm = UT[g.tgt.kind].name.toLowerCase();
+    extra.push({ key: 'G', label: 'Soppressione su: ' + nm, col: '#9fd8ff', desc: DESC.suppress, act: () => issueOrder('suppress', false, p, g.face, g.tgt) });
+    if (has('eng')) extra.push({ key: 'C', label: 'Granata su: ' + nm, col: '#ffd36a', desc: DESC.nade, act: sendTask('eng', () => ({ k: 'nade', x: g.tgt.x, z: g.tgt.z }), 'Granata in arrivo!') });
   }
-  items.push({ key: 'H', label: 'Fermi qui', desc: DESC.hold, act: all(orderHold) });
-  if (!onTank) items.push({ key: 'B', alt: ['C', 'G'], label: 'Ripiega sul carro', col: '#ff9a7a', desc: DESC.retreat, act: all(sq => orderRetreat(sq)) });
-  { const cur = roeOf(sel[0]), nx = nextOf(ROES, cur.k), g = gaitOf(sel[0]), ng = nextOf(GAITS, g.k);
-    items.push({ key: 'I', keep: true, label: 'Ingaggio: ' + cur.name + ' → ' + nx.name, col: nx.col, desc: nx.name + ': ' + nx.desc, act: () => { for (const sq of sel) setRoe(sq, nx.k); } });
-    items.push({ key: 'L', keep: true, label: 'Andatura: ' + g.name + ' → ' + ng.name, col: ng.col, desc: ng.name + ': ' + ng.desc, act: () => { for (const sq of sel) setGait(sq, ng.k); } });
-    const fo = formOf(sel[0]), nf = nextOf(FORMS, fo.k), tf = tankForm(), ntf = nextOf(FORMS, tf.k); // iteration 68
-    items.push({ key: 'O', keep: true, label: 'Formazione: ' + fo.name + ' → ' + nf.name, col: nf.col, desc: nf.name + ': ' + nf.desc, act: () => { for (const sq of sel) setForm(sq, nf.k); } });
-    items.push({ key: 'X', keep: true, label: 'Seguendo il carro: ' + tf.name + ' → ' + ntf.name, col: ntf.col, desc: 'Come si dispongono attorno al carro le squadre col Seguimi (non muove nessuno da sola). ' + ntf.name + ': ' + ntf.desc, act: () => setTankForm(ntf.k) }); }
-  const rv = !g.tgt ? rideAt(p) : null; // a transport under the mouse: climb on it (the squad's own too)
-  if (rv && ms.some(m => canRide(m) && !m.inside)) items.unshift({ key: 'J', label: 'Sali su ' + UT[rv.kind].name + ' (' + Math.max(0, rideFree(rv)) + ' posti liberi)', col: '#4fe3e0', desc: DESC.ride, off: rideFree(rv) <= 0, act: all(sq => { if (alive(sq).some(m => canRide(m))) orderRide(sq, rv); }) });
-  const rodeV = sel.flatMap(sq => alive(sq)).filter(m => seatsOf(m) > 0 && ridersOf(m).length);
-  { const inB = ms.some(m => m.garrison), onV = ms.some(m => m.rideOn) || rodeV.length > 0; // U: out of the building, off the vehicle, or both
-    if (inB || onV) items.push({ key: 'U', label: inB && onV ? 'Esci e scendi' : inB ? 'Esci dall\'edificio' : 'Scendi dal mezzo', col: '#4fe3e0', desc: inB && !onV ? 'Escono dalla porta e si fermano fuori.' : DESC.getoff, act: all(quickOut) }); }
-  if (ms.some(m => m.inside)) items.push({ key: 'B', label: 'Scendi dal mezzo', desc: 'Chi è a bordo scende accanto al carro comando.', act: () => unloadSelected() });
+  if (!onTank && !g.tgt && (has('mg') || has('eng'))) extra.push({ key: 'J', label: has('mg') ? 'Piazza la mitragliatrice qui' : 'Fortifica qui', col: '#e0c890', desc: DESC.fortify, act: () => issueOrder('fortify', false, p, g.face) });
+  if (!onTank) { const left = sel.reduce((a, sq) => a + Math.max(0, sq.smokes ?? tune.squad_smokes), 0);
+    if (left) extra.push({ key: 'K', label: 'Fumogeno qui (' + left + ')', col: '#cfc8bd', desc: DESC.smoke(), act: () => { const sq2 = sel.find(sq => inRadio(sq) && (sq.smokes ?? tune.squad_smokes) > 0); const m = sq2 && pickDoer([sq2], null, p.x, p.z); if (!m) { say('Radio', 'Nessuno libero per lanciarlo, o fuori portata radio.', '#e0a070'); return; } giveTask(m, { k: 'smoke', x: p.x, z: p.z }, 'Fumogeno!'); } }); }
+  const pk = !onTank && !g.tgt ? pickupAt(p.x, p.z) : null;
+  if (pk) extra.push({ key: 'Y', label: 'Raccogli: ' + (pk.ammo ? 'cassa di munizioni' : pk.loot ? 'cassa' : pk.value + ' rottami'), col: '#ffd36a', desc: DESC.fetch, act: sendTask(null, () => ({ k: 'fetch', p: pk }), 'Lo prendiamo e lo portiamo al carro.') });
+  if (g.fr && !onTank) { const u = g.fr, nm = u.veh ? UT[u.kind].name : u.squad ? u.squad.name : UT[u.kind].name; extra.push({ key: 'Z', label: 'Scorta: ' + nm, col: '#9fe3a0', desc: DESC.escort, act: all(sq => orderEscort(sq, u)) }); }
+  if (onTank && tankStats().seats > 0) extra.unshift({ key: 'Z', label: 'Seguimi', desc: DESC.follow, act: all(orderFollow) }); // on the tank: climb in first, or follow
+  const items = [primaryOrder(g, sel)];
+  for (const it of extra) { if (items.length >= 3) break; if (!items.some(o => o.label === it.label)) items.push(it); }
+  items.push(onTank ? { key: 'H', label: 'Fermi qui', desc: DESC.hold, act: all(orderHold) } : { key: 'B', label: 'Ripiega sul carro', col: '#ff9a7a', desc: DESC.retreat, act: all(sq => orderRetreat(sq)) });
   return items;
 }
 /** What each order does, shown at the menu's foot under the highlighted row. */

@@ -351,7 +351,7 @@ function drawHUD() {
   const dragging = state.dragSoldier && state.dragSoldier.moved ? state.dragSoldier : null;
   state.squads.forEach((sq, i) => {
     squadMod(sq);
-    const heard = inRadio(sq), ms = alive(sq), h = (sq.traits && sq.traits.length) ? 64 : 52, col = sqColor(sq), ps = roeOf(sq), card = { sq, x: 14, y, w: 230, h, icons: [] };
+    const heard = inRadio(sq), ms = alive(sq), h = (sq.traits && sq.traits.length) ? 64 : 52, col = sqColor(sq), ps = postureOf(sq), card = { sq, x: 14, y, w: 230, h, icons: [] };
     const over = dragging && cardAt(MS.x, MS.y) && cardAt(MS.x, MS.y).sq === sq && sq !== dragging.m.squad;
     rrect(14, y, 230, h, 6, over ? 'rgba(60,70,50,0.95)' : sq.selected ? 'rgba(32,36,32,0.92)' : 'rgba(24,18,14,0.72)', sq.selected || over ? col : 'rgba(142,75,39,0.55)');
     ctx.fillStyle = col; ctx.fillRect(15, y + 4, 4, h - 8);
@@ -362,12 +362,11 @@ function drawHUD() {
     if (renaming) rrect(39, y + 4, Math.max(90, nw + 12), 19, 3, 'rgba(0,0,0,0.55)', col);
     text(nm, 44, y + 14, 13, ms.length ? HC.text : '#8a7a68', 'left');
     card.edit = { x: 46 + nw, y: y + 4, w: 18, h: 19 }; if (!renaming) text('✎', 55 + nw, y + 14, 12, HC.dim);
-    // the rules of engagement (click: the next), the gait under them (click: the next)
+    // the posture (click: the next; iteration 115)
     ctx.font = `bold 10px ${FONT}`; const pw = ctx.measureText(ps.short).width + 12, gt = gaitOf(sq);
     card.post = { x: 238 - pw, y: y + 5, w: pw, h: 17 };
     rrect(card.post.x, card.post.y, pw, 17, 4, 'rgba(0,0,0,0.45)', ps.col); text(ps.short, card.post.x + pw / 2, y + 14, 10, ps.col);
-    { const fo = formOf(sq), fw = ctx.measureText(fo.short).width + 10; card.form = null; // the formation (click: the next), left of the rules, when there is room
-      if (card.post.x - fw - 4 > 66 + nw) { card.form = { x: card.post.x - fw - 4, y: y + 5, w: fw, h: 17 }; rrect(card.form.x, card.form.y, fw, 17, 4, 'rgba(0,0,0,0.35)', fo.k === 'free' ? 'rgba(232,220,196,0.3)' : fo.col); text(fo.short, card.form.x + fw / 2, y + 14, 10, fo.k === 'free' ? HC.dim : fo.col); } }
+    card.form = null; // iteration 115: the formation and the gait are in the posture
 
     sq.slots.forEach((k, j) => {
       const m = sq.members[j], ix = 32 + j * 25, iy = y + 36, pk = !!(m && state.picked && state.picked.has(m));
@@ -394,9 +393,7 @@ function drawHUD() {
     const ord = !ms.length ? 'Persa' : riding ? 'A bordo' : sq.order.t === 'board' ? 'Sale a bordo' : sq.order.t === 'ride' ? (ms.some(m => m.rideOn) && sq.order.done ? 'Sulla jeep' : 'Sale sulla jeep') : sq.order.t === 'garrison' ? 'Entra' : sq.order.t === 'garrisoned' ? 'Nell\'edificio' : sq.order.t === 'follow' ? 'Segue' : sq.order.t === 'escort' ? 'Scorta' : sq.order.watch && sq.order.done ? 'Sorveglia' : sq.order.retreat && !sq.order.done ? 'Ripiega' : sq.order.t === 'attack' ? 'Attacca' : sq.order.t === 'suppress' ? 'Soppressione' : sq.order.t === 'move' ? (sq.order.ambush ? (sq.order.sprung ? 'Agguato: fuoco!' : sq.order.done ? 'In agguato' : 'Si apposta') : sq.order.done ? 'In posizione' : sq.order.pts && sq.order.pts[sq.order.i] && sq.order.pts[sq.order.i].assault ? 'Assalto' : legLabel(sq.order)) : 'Ferma';
     { const nr = ms.reduce((a, m) => a + (seatsOf(m) > 0 ? ridersOf(m).length : 0), 0); if (nr) text(nr + ' a bordo', 238, y + 25, 10, '#4fe3e0', 'right'); } // a jeep's riders
     text(heard ? ord : 'Fuori portata', 238, y + 39, 11, heard ? HC.dim : HC.warn, 'right');
-    { ctx.font = `11px ${FONT}`; const sw = ctx.measureText(heard ? ord : 'Fuori portata').width; ctx.font = `bold 9px ${FONT}`; const gw = ctx.measureText(gt.short).width + 12; // the gait, left of the order
-      card.gait = { x: 232 - sw - gw, y: y + 31, w: gw, h: 15 };
-      rrect(card.gait.x, card.gait.y, gw, 15, 4, 'rgba(0,0,0,0.35)', gt.col); text(gt.short, card.gait.x + gw / 2, y + 39, 9, gt.col); }
+    card.gait = null;
     if (h > 52) { let tx = 24; ctx.font = 'bold 10px ' + FONT; for (const t of sq.traits) { const tw = ctx.measureText(t.name).width; if (tx + tw > 238) break; text(t.name, tx, y + 55, 10, t.bad ? '#e0a070' : '#b6d77a', 'left'); tx += tw + 8; } }
     y += h + 5;
   });
@@ -437,7 +434,7 @@ function drawHUD() {
   }
   // controls
   const lines = cmd
-    ? ['WASD vista   Q/E ruota   1-6 squadra   \\ tutte   Alt+1-6 sposta', 'Click dx: ordini   Shift+click dx: tappa', 'V vai  F assalto  R riparo  T agguato  (+ click)', 'H fermi   B bordo   U esci/scendi', 'I ingaggio   L andatura   O formazione', 'Z seguimi   X formazione col carro   C cessate il fuoco']
+    ? ['WASD vista   Q/E ruota   1-6 squadra   \\ tutte   Alt+1-6 sposta', 'Click dx: ordine ovvio   tieni premuto: menu   Shift: tappa', 'V vai  F assalto  R riparo  T agguato  (+ click)', 'H fermi   B bordo   U esci/scendi', 'I postura (prudente, normale, aggressiva)', 'Z seguimi   X formazione col carro   C cessate il fuoco']
     : ['WASD: guida il carro', 'Bloc Maiusc: passo fanteria / massima', 'Mouse: punta   Click: fuoco', 'Maiusc tenuto + click: segna bersagli (destro toglie)   rilascia: partono', 'Spazio: modo comando (pausa, ordini)', 'Tab: cambia proiettile   R T F G V B: sistemi attivi', 'Z seguimi   X formazione col carro   C cessate il fuoco', 'Q/E: ruota camera   Rotella: zoom'];
   if (state.dev) drawDevPanel();
   else if (!state.help) text('F1 comandi · F2 sviluppo', W - 16, H - 14, 11, 'rgba(201,183,154,0.75)', 'right');

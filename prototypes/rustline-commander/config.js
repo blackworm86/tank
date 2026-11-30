@@ -144,6 +144,7 @@ window.CONFIG = {
   hills_k: { value: 1.8, min: 1, max: 3, step: 0.1 },           // the hills geography: how much taller the mountains grow
 
   // ---- Camera and orders menu (js/view.js, js/systems/play.js, js/systems/ordermenu.js) ----
+  menu_hold: { value: 0.3, min: 0.1, max: 1.5, step: 0.05 },        // iteration 115: seconds the right button is held still to open the menu; a quicker click gives the obvious order
   context_menu: { value: 1, min: 0, max: 1, step: 1 },          // 1: right-click opens the menu of orders; 0: right-click orders at once (move/attack/enter)
   cam_pitch: { value: 52, min: 35, max: 75, step: 1 },          // degrees down from horizon, zoomed out (bird's eye)
   cam_pitch_near: { value: 20, min: 15, max: 60, step: 1 },     // degrees down from horizon, zoomed in (over the tank's shoulders, RTS-style)
