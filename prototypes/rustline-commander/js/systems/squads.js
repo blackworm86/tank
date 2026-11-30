@@ -59,10 +59,13 @@ const POSTURES = [
   { k: 'cautious', name: 'Prudente', short: 'PRUDENTE', col: '#9fd8ff', roe: 'return', gait: 'stealth', desc: 'Furtiva; spara solo se le sparano. Ferma, tende un agguato.' },
   { k: 'normal', name: 'Normale', short: 'NORMALE', col: '#9fe3a0', roe: 'free', gait: 'run', desc: 'Di corsa; spara a ogni nemico a tiro e va al riparo.' },
   { k: 'aggr', name: 'Aggressiva', short: 'AGGRESSIVA', col: '#ff8a6a', roe: 'free', gait: 'run', desc: 'Di corsa; un ordine sul terreno è un assalto: dritta lì sparando.' },
+  // iteration 120 (the director: "uniforma le rules of engagement"): holding fire is a posture too, so the card shows it
+  { k: 'silent', name: 'Non sparare', short: 'NON SPARA', col: '#b0a8a0', roe: 'hold', gait: 'stealth', desc: 'Furtiva; non spara mai, solo al bersaglio che le ordini (Attacca). C la mette e la toglie.' },
 ];
 /** The squad's posture (an old squad: read from its rules and gait). */
 function postureOf(sq) {
   if (sq && sq.post) return POSTURES.find(q => q.k === sq.post) || POSTURES[1];
+  if (sq && roeOf(sq).k === 'hold') return POSTURES[3]; // an old squad holding its fire
   return sq && gaitOf(sq).k === 'stealth' ? POSTURES[0] : POSTURES[1];
 }
 /** Sets squad sq's posture k, its rules and gait with it. */
@@ -73,11 +76,8 @@ function gaitOf(sq) { if (sq) migratePosture(sq); return GAITS.find(q => q.k ===
 /** A soldier's squad's rules of engagement and gait ('free', 'normal' with no squad). */
 function roe(e) { return e.squad ? roeOf(e.squad).k : 'free'; }
 function gait(e) { return e.squad ? gaitOf(e.squad).k : 'run'; }
-function setRoe(sq, k) { sq.roe = k; const r = roeOf(sq); say(sq.name, 'Regole d\'ingaggio: ' + r.name.toLowerCase() + '.', r.col); }
-function setGait(sq, k) { sq.gait = k; const g = gaitOf(sq); say(sq.name, 'Andatura: ' + g.name.toLowerCase() + '.', g.col); }
+// iteration 120: the rules of engagement and the gait are set only through the posture (setPosture), never alone
 function nextOf(list, k) { return list[(list.findIndex(q => q.k === k) + 1) % list.length]; }
-function cycleRoe(sq) { setRoe(sq, nextOf(ROES, roeOf(sq).k).k); }
-function cycleGait(sq) { setGait(sq, nextOf(GAITS, gaitOf(sq).k).k); }
 /** A soldier moving in stealth that has not fired lately: raiders spot it only up close. */
 function stealthy(o) { return !o.team && !o.veh && gait(o) === 'stealth' && state.t - (o.firedT || -99) > 3; }
 /** An empty squad at the end of the list, with its own colour. */
@@ -739,7 +739,7 @@ function fortifyNow(sq, ms, o) {
   o.fortify = null;
 }
 
-// ---- Quick orders (iteration 69): Z X C in both modes ------------------------------------------------------------
+// ---- Quick orders (iteration 120): Z follow, X posture ------------------------------------------------------------
 /** Who a quick order goes to: the chosen squads in Comando, else every squad; only those in radio reach hear it. */
 function quickSquads() {
   let ts = state.tpause ? selectedSquads() : []; if (!ts.length) ts = state.squads.filter(s => alive(s).length);
@@ -749,15 +749,12 @@ function quickSquads() {
 }
 /** Z: form on me, every squad that hears it follows the tank. */
 function quickFollow() { const ts = quickSquads(); for (const sq of ts) orderFollow(sq); if (ts.length) sfx('radio'); }
-/** C: hold fire, or (when they all already hold it) back to the rules each had before. */
-function quickHoldFire() {
+/** X: the next posture (prudente, normale, aggressiva, non sparare), the same for all of them, after the first one's (iteration 120). */
+function quickPosture() {
   const ts = quickSquads(); if (!ts.length) return;
-  const all = ts.every(sq => roeOf(sq).k === 'hold');
-  for (const sq of ts) {
-    if (all) setRoe(sq, sq.roePrev && sq.roePrev !== 'hold' ? sq.roePrev : 'free');
-    else if (roeOf(sq).k !== 'hold') { sq.roePrev = roeOf(sq).k; setRoe(sq, 'hold'); }
-  }
-  sfx('radio');
+  const n = nextOf(POSTURES, postureOf(ts[0]).k);
+  for (const sq of ts) setPosture(sq, n.k);
+  say('Radio', (ts.length > 1 ? 'Tutte le squadre: ' : ts[0].name + ': ') + n.name.toLowerCase() + '.', n.col); sfx('radio');
 }
 /** U: out of the building and off the vehicle, for the chosen squads. */
 function quickOut(sq) {
@@ -812,13 +809,6 @@ function issueOrder(kind, append, pt, face, tgt) {
   }
   if (any) { sfx('radio'); if (state.tut === 2) { state.tut = 3; say('Radio', 'Ti sentono solo dentro l\'anello ciano: la radio ha un raggio limitato. Migliorala all\'officina, tra un settore e l\'altro.', '#9fe3a0'); } }
   return any;
-}
-/** B: the selected squads climb in, or get out if some of them ride. */
-function boardOrUnload() {
-  const sel = selectedSquads();
-  if (sel.some(sq => sq.members.some(m => m && m.alive && m.inside))) { unloadSelected(); return; }
-  let any = false; for (const sq of sel) { if (inRadio(sq)) any = orderBoard(sq) || any; else say(sq.name, 'Fuori portata radio.', '#e0a070'); }
-  if (any) sfx('radio');
 }
 /**
  * Alt+N: the picked soldiers (or every soldier of the selected squads) join squad N, or make a new
@@ -924,8 +914,6 @@ function cardInput() {
   const c = cardAt(MS.x, MS.y); if (!c) return false;
   MS.lp = false; MS.drag = null; state.menuBlock = true; state.menu = null;
   if (inRect(c.post, MS.x, MS.y)) { cyclePosture(c.sq); return true; } // iteration 115: the posture
-  if (c.gait && inRect(c.gait, MS.x, MS.y)) { cycleGait(c.sq); return true; }
-  if (c.form && inRect(c.form, MS.x, MS.y)) { cycleForm(c.sq); return true; }
   if (inRect(c.edit, MS.x, MS.y)) { state.rename = { sq: c.sq, text: c.sq.name }; return true; }
   const ic = c.icons.find(i => i.m && i.m.alive && Math.abs(MS.x - i.x) < 10 && Math.abs(MS.y - i.y) < 11);
   if (ic && !ic.m.veh) { state.dragSoldier = { m: ic.m, x0: MS.x, y0: MS.y, moved: false, add }; return true; }

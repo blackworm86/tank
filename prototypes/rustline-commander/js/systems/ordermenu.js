@@ -35,10 +35,10 @@ function menuItems(g, append) {
  */
 function primaryOrder(g, sel) {
   const tk = state.tank, p = g.p, ms = sel.flatMap(sq => alive(sq)), inf = ms.some(m => !m.veh), riders = ms.some(m => canRide(m) && !m.inside);
-  const onTank = Math.hypot(p.x - tk.x, p.z - tk.z) < tk.rad + 0.9;
+  const onTank = Math.hypot(p.x - tk.x, p.z - tk.z) < tk.rad + 0.9 || (g.fu === tk && !g.tgt); // iteration 120: the tank under the cursor too, not only under the ground point
   const all = f => () => { let any = false; for (const sq of sel) { if (inRadio(sq)) { f(sq); any = true; } else say(sq.name, 'Fuori portata radio: non vi sentiamo.', '#e0a070'); } if (any) sfx('radio'); };
-  const rv = !g.tgt && !onTank ? rideAt(p) : null;
-  if (rv && ms.some(m => canRide(m) && !m.inside) && !sel.some(sq => alive(sq).includes(rv))) return { key: 'J', label: 'Sali su ' + UT[rv.kind].name + ' (' + Math.max(0, rideFree(rv)) + ' posti)', col: '#4fe3e0', desc: DESC.ride, off: rideFree(rv) <= 0, act: all(sq => { if (alive(sq).some(m => canRide(m))) orderRide(sq, rv); }) };
+  const rv = !g.tgt && !onTank ? rideAt(p) || (g.fu && g.fu !== tk && seatsOf(g.fu) > 0 ? g.fu : null) : null; // the vehicle under the cursor too
+  if (rv && ms.some(m => canRide(m) && !m.inside)) return { key: 'J', label: 'Sali su ' + UT[rv.kind].name + ' (' + Math.max(0, rideFree(rv)) + ' posti)', col: '#4fe3e0', desc: DESC.ride, off: rideFree(rv) <= 0, act: all(sq => { if (alive(sq).some(m => canRide(m))) orderRide(sq, rv); }) };
   if (onTank) return riders && tankStats().seats > 0 ? { key: 'B', label: 'Sali a bordo (' + Math.max(0, seatsFree()) + ' posti)', desc: DESC.board, act: () => { let any = false; for (const sq of sel) if (inRadio(sq)) any = orderBoard(sq) || any; if (any) sfx('radio'); } }
     : { key: 'Z', label: 'Seguimi', desc: DESC.follow, act: all(orderFollow) };
   if (g.tgt) return { key: 'F', label: 'Attacca: ' + UT[g.tgt.kind].name.toLowerCase(), col: '#ff8a6a', desc: DESC.attack, act: () => issueOrder('attack', false, p, g.face, g.tgt) };
@@ -59,7 +59,7 @@ function primaryOrder(g, sel) {
  */
 function quickMenuItems(g, sel) {
   const tk = state.tank, p = g.p, ms = sel.flatMap(sq => alive(sq));
-  const onTank = Math.hypot(p.x - tk.x, p.z - tk.z) < tk.rad + 0.9;
+  const onTank = Math.hypot(p.x - tk.x, p.z - tk.z) < tk.rad + 0.9 || (g.fu === tk && !g.tgt); // iteration 120: the tank under the cursor too, not only under the ground point
   const all = f => () => { let any = false; for (const sq of sel) { if (inRadio(sq)) { f(sq); any = true; } else say(sq.name, 'Fuori portata radio: non vi sentiamo.', '#e0a070'); } if (any) sfx('radio'); };
   const has = k => sel.some(sq => inRadio(sq) && alive(sq).some(m => m.kind === k && !m.inside && !m.rideOn));
   const sendTask = (k, t, msg) => () => { const m = pickDoer(sel, k, p.x, p.z); if (!m) { say('Radio', 'Nessuno libero per farlo, o fuori portata radio.', '#e0a070'); return; } giveTask(m, t(), msg); };
@@ -81,6 +81,12 @@ function quickMenuItems(g, sel) {
   if (pk) extra.push({ key: 'Y', label: 'Raccogli: ' + (pk.ammo ? 'cassa di munizioni' : pk.loot ? 'cassa' : pk.value + ' rottami'), col: '#ffd36a', desc: DESC.fetch, act: sendTask(null, () => ({ k: 'fetch', p: pk }), 'Lo prendiamo e lo portiamo al carro.') });
   if (g.fr && !onTank) { const u = g.fr, nm = u.veh ? UT[u.kind].name : u.squad ? u.squad.name : UT[u.kind].name; extra.push({ key: 'Z', label: 'Scorta: ' + nm, col: '#9fe3a0', desc: DESC.escort, act: all(sq => orderEscort(sq, u)) }); }
   if (onTank && tankStats().seats > 0) extra.unshift({ key: 'Z', label: 'Seguimi', desc: DESC.follow, act: all(orderFollow) }); // on the tank: climb in first, or follow
+  // iteration 120 (the director: "manca entra nel carro o sali su jeep/half track"): wherever the click, the menu offers to
+  // climb into the command tank and onto the squad's own transport, first of the extras
+  const riders = ms.some(m => canRide(m) && !m.inside), under = rideAt(p) || g.fu;
+  const own = sel.map(sq => transportOf(sq)).filter(v => v && rideFree(v) > 0 && v !== under);
+  if (riders && own.length) extra.unshift({ key: 'J', label: own.length === 1 ? 'Sali su ' + UT[own[0].kind].name + ' (' + rideFree(own[0]) + ' posti)' : 'Salite sui vostri mezzi', col: '#4fe3e0', desc: DESC.ride, act: all(sq => { const v = transportOf(sq); if (v && rideFree(v) > 0) orderRide(sq, v); }) });
+  if (riders && !onTank && tk.alive && tankStats().seats > 0) extra.unshift({ key: 'B', label: 'Sali sul carro (' + Math.max(0, seatsFree()) + ' posti)', desc: DESC.board, off: seatsFree() <= 0, act: () => { let any = false; for (const sq of sel) if (inRadio(sq)) any = orderBoard(sq) || any; else say(sq.name, 'Fuori portata radio: non vi sentiamo.', '#e0a070'); if (any) sfx('radio'); } });
   const items = [primaryOrder(g, sel)];
   for (const it of extra) { if (items.length >= 3) break; if (!items.some(o => o.label === it.label)) items.push(it); }
   items.push(onTank ? { key: 'H', label: 'Fermi qui', desc: DESC.hold, act: all(orderHold) } : { key: 'B', label: 'Ripiega sul carro', col: '#ff9a7a', desc: DESC.retreat, act: all(sq => orderRetreat(sq)) });
@@ -118,10 +124,9 @@ const DESC = {
   enter: 'Entrano e sparano dalle finestre: l\'edificio li protegge finché non crolla.',
 };
 /** Opens the menu at the mouse for the order gesture g (its point, its dragged bearing, its enemy). */
-/** The menu's letters (iteration 70): each row the first of its wishes (key, then alt) not taken above it and not W A S D Q E P M. */
+/** The menu's keys (iteration 120): the rows are numbered 1, 2, 3... top to bottom, the same keys every time. */
 function menuKeys(items) {
-  const used = new Set('WASDQEPM'.split(''));
-  for (const it of items) { const k = [it.key, ...(it.alt || [])].find(c => c && !used.has(c)); it.key = k || ''; if (k) used.add(k); }
+  items.forEach((it, i) => { it.key = i < 9 ? String(i + 1) : ''; });
   return items;
 }
 function openMenu(g, append) {
@@ -145,7 +150,7 @@ function menuHover() {
   const k = Math.floor((MS.y - m.y - MENU.head) / MENU.row); return k >= 0 && k < m.items.length ? k : -1;
 }
 /**
- * The menu's input: a click on a row or its letter sends the order; Tab (Shift+Tab back) or the arrows move the
+ * The menu's input: a click on a row or its number sends the order; Tab (Shift+Tab back) or the arrows move the
  * highlighted row and Enter or Space sends it; the mouse moving over a row highlights it; Esc or a click outside closes it.
  */
 function menuInput() {
@@ -156,7 +161,7 @@ function menuInput() {
   if (pressed('ArrowDown')) m.sel = menuStep(m, m.sel, 1);
   if (pressed('ArrowUp')) m.sel = menuStep(m, m.sel, -1);
   if ((pressed('Enter') || pressed('NumpadEnter') || pressed('Space')) && m.sel >= 0) pick = m.items[m.sel];
-  for (const it of m.items) if (!pick && !it.off && it.act && it.key && pressed('Key' + it.key)) { pick = it; break; }
+  for (const it of m.items) if (!pick && !it.off && it.act && it.key && (pressed('Digit' + it.key) || pressed('Numpad' + it.key))) { pick = it; break; }
   if (!pick && MS.lp) {
     const k = menuHover(); MS.lp = false; MS.drag = null; state.menuBlock = true; // this click is the menu's, not the cannon's
     if (k < 0) { if (!(MS.x >= m.x && MS.x <= m.x + MENU.w && MS.y >= m.y && MS.y <= m.y + m.h)) state.menu = null; return; }
@@ -169,8 +174,6 @@ function menuInput() {
     state.menu = null; pick.act();
   }
 }
-/** The order the next click gives, armed with a hotkey (V, F, R, T: iteration 69). */
-const ARM = { move: 'VAI', attack: 'ATTACCA / ASSALTO', cover: 'AL RIPARO', ambush: 'AGGUATO' };
 /** WASD (or the arrows) slide the view over the map, at a speed that follows the zoom. */
 function panCamera(dt) {
   const ax = (down.has('KeyD') || down.has('ArrowRight') ? 1 : 0) - (down.has('KeyA') || down.has('ArrowLeft') ? 1 : 0);
@@ -185,7 +188,7 @@ function panCamera(dt) {
  * picked and told what to do, the view moves with WASD; the orders start the moment play resumes.
  */
 function setTacticalPause(on) {
-  state.tpause = on; state.mode = on ? 'cmd' : 'tank'; state.arm = null; MS.drag = null; state.gest = null;
+  state.tpause = on; state.mode = on ? 'cmd' : 'tank'; MS.drag = null; state.gest = null;
   if (!on) { state.menu = null; state.dragSoldier = null; }
   const before = state.pauseOrders || new Map(), n = on ? 0 : state.squads.filter(sq => before.has(sq) && before.get(sq) !== sq.order).length;
   state.pauseOrders = on ? new Map(state.squads.map(sq => [sq, sq.order])) : null; // to tell at the resume who got new orders

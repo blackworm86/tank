@@ -53,38 +53,21 @@ function handleInput() {
   if (state.tpause) { // squads are picked and ordered only in the tactical pause
     for (let i = 0; i < 6; i++) if (pressed('Digit' + (i + 1))) { if (alt) regroupTo(i); else { selectSquad(state.squads[i], down.has('ShiftLeft') || down.has('ShiftRight')); state.picked = null; } }
     if (pressed('Backquote') || pressed('IntlBackslash')) { for (const s of state.squads) s.selected = alive(s).length > 0; state.picked = null; }
-    // iteration 69: H halt, B board or unload, U out; iteration 115: I cycles the chosen squads' posture
-    const each = f => { for (const sq of selectedSquads()) { if (inRadio(sq)) f(sq); else say(sq.name, 'Fuori portata radio.', '#e0a070'); } };
-    if (pressed('KeyH')) each(orderHold);
-    if (pressed('KeyB')) boardOrUnload();
-    if (pressed('KeyU')) each(quickOut);
-    const sel = selectedSquads();
-    if (sel.length && pressed('KeyI')) { const n = nextOf(POSTURES, postureOf(sel[0]).k).k; for (const sq of sel) setPosture(sq, n); } // iteration 115: the posture
   }
-  // the quick orders, in both modes (iteration 69): Z form on me, X the formation while following the tank, C hold fire
+  // iteration 120 (the director: "mantieni solo seguimi e cicla postura"): the only two order keys, in both modes; in the
+  // pause they go to the chosen squads (all when none is chosen), driving to every squad. Every other order is the mouse's.
   if (tk.alive && pressed('KeyZ')) quickFollow();
-  if (pressed('KeyX')) cycleTankForm();
-  if (tk.alive && pressed('KeyC')) quickHoldFire();
+  if (tk.alive && pressed('KeyX')) quickPosture();
   if (pressed('F2')) { state.dev = !state.dev; say('Radio', state.dev ? 'Pannello sviluppo aperto (F2). Shift+J: nemico sotto il mouse.' : 'Pannello sviluppo chiuso.', '#c8a0ff'); }
   if (state.dev) devInput();
   if (!tk.alive) return;
   if (pressed('CapsLock')) { toggleTankPace(); say('Pilota', tankFast() ? 'Massima velocità.' : 'Passo della fanteria.', '#ffd9a0'); } // tank.js
   const cmd = state.mode === 'cmd' || state.tpause, shift = down.has('ShiftLeft') || down.has('ShiftRight');
-  if (cmd) {
-    if (pressed('KeyV')) state.arm = state.arm === 'move' ? null : 'move';
-    if (pressed('KeyF')) state.arm = state.arm === 'attack' ? null : 'attack';
-    if (pressed('KeyR')) state.arm = state.arm === 'cover' ? null : 'cover'; // iteration 69: R al riparo, T agguato
-    if (pressed('KeyT')) state.arm = state.arm === 'ambush' ? null : 'ambush';
-    // the keyboard's Menu key opens the order menu at the mouse, like a right-click
-    if (pressed('ContextMenu') && state.mouse3 && selectedSquads().length) openMenu({ p: { x: state.mouse3.x, y: state.mouse3.y, z: state.mouse3.z }, face: null, tgt: enemyUnderMouse(), kind: null });
-  } else state.arm = null;
-  // the order gesture: press on the ground (right button, or left with an armed order), drag the
-  // arrow for the bearing to hold, let go to send it
-  if (cmd && state.mouse3 && (MS.rp || (state.arm && MS.lp))) {
-    state.gest = { btn: MS.rp ? 'r' : 'l', sx: MS.x, sy: MS.y, p: { x: state.mouse3.x, y: state.mouse3.y, z: state.mouse3.z }, tgt: enemyUnderMouse(),
-      kind: state.arm || (down.has('KeyF') ? 'attack' : null), face: null, t0: performance.now() };
+  // the order gesture: press the right button on the ground, drag the arrow for the bearing to hold, let go to send it
+  if (cmd && state.mouse3 && MS.rp) {
+    state.gest = { btn: 'r', sx: MS.x, sy: MS.y, p: { x: state.mouse3.x, y: state.mouse3.y, z: state.mouse3.z }, tgt: enemyUnderMouse(),
+      kind: null, face: null, t0: performance.now() };
     { const f = friendlyUnderMouse(); state.gest.fr = f && !(f.squad && f.squad.selected) ? f : null; state.gest.fu = f; } // fu: any of ours, to heal or repair (iteration 71) // a unit of ours: the menu offers to escort it (iteration 70)
-    if (state.gest.btn === 'l') { MS.lp = false; MS.drag = null; }
   }
   if (state.gest) {
     const g = state.gest;
@@ -95,8 +78,8 @@ function handleInput() {
     if (g.btn === 'r' ? (MS.rr || !MS.r) : (MS.lr || !MS.l)) {
       if (plain && shift) openMenu(g, true); // Shift: the menu of a path stop
       else if (plain) { const it = primaryOrder(g, selectedSquads()); if (it && !it.off) it.act(); }
-      else if (issueOrder(g.kind, shift, g.p, g.face, g.face == null || g.kind === 'attack' ? g.tgt : null) && state.arm && !shift) state.arm = null;
-      state.gest = null; if (g.btn === 'l') MS.lr = false;
+      else issueOrder(g.kind, shift, g.p, g.face, g.face == null || g.kind === 'attack' ? g.tgt : null);
+      state.gest = null;
     }
   }
   if (cmd) {

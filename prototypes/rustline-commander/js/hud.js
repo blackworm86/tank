@@ -340,7 +340,7 @@ function drawHUD() {
     rrect(bx, 96, 39, 16, 3, S2.active ? (wait ? 'rgba(60,40,30,0.9)' : 'rgba(30,70,80,0.9)') : 'rgba(40,40,36,0.8)', S2.active ? '#8fe0ff' : '#6a6458');
     if (wait) { ctx.fillStyle = 'rgba(143,224,255,0.35)'; ctx.fillRect(bx, 96, 39 * (1 - wait / S2.cd), 16); }
     const key = S2.active && sysKey(id);
-    text((key ? key.slice(3) + ' ' : '') + S2.short.slice(0, key ? 4 : 6), bx + 19.5, 104, 9, S2.active ? '#eaf7ff' : '#b8b0a0');
+    text((key ? keyName(key) + ' ' : '') + S2.short.slice(0, key ? 4 : 6), bx + 19.5, 104, 9, S2.active ? '#eaf7ff' : '#b8b0a0');
   });
   // mode tag
   if (tp) {
@@ -449,8 +449,8 @@ function drawHUD() {
   }
   // controls
   const lines = cmd
-    ? ['WASD vista   Q/E ruota   1-6 squadra   \\ tutte   Alt+1-6 sposta', 'Click dx: ordine ovvio   tieni premuto: menu   Shift: tappa', 'V vai  F assalto  R riparo  T agguato  (+ click)', 'H fermi   B bordo   U esci/scendi', 'I postura (prudente, normale, aggressiva)', 'Z seguimi   X formazione col carro   C cessate il fuoco']
-    : ['WASD: guida il carro', 'Bloc Maiusc: passo fanteria / massima', 'Mouse: punta   Click: fuoco', 'Maiusc tenuto + click: segna bersagli (destro toglie)   rilascia: partono', 'Spazio: modo comando (pausa, ordini)', 'Tab: cambia proiettile   R T F G V B: sistemi attivi', 'Z seguimi   X formazione col carro   C cessate il fuoco', 'Q/E: ruota camera   Rotella: zoom'];
+    ? ['WASD vista   Q/E ruota   Rotella zoom   Spazio riprende', '1-6 squadra (Maiusc aggiunge)   \\ tutte   Alt+1-6 sposta i soldati scelti', 'Click sinistro: scegli   trascina: riquadro', 'Click destro: ordine ovvio   tieni premuto: menu (voci 1-4)', 'Maiusc + click destro: tappa del percorso', 'Z seguimi   X cambia postura (squadre scelte, o tutte)']
+    : ['WASD: guida   Bloc Maiusc: passo fanteria / massima', 'Mouse: punta   Click: cannone   Destro: coassiale', 'Maiusc tenuto + click: segna bersagli (destro toglie)', 'Tab: proiettile   1-6: sistemi attivi', 'Z seguimi   X cambia postura (tutte le squadre)', 'Spazio: modo comando (pausa, ordini)', 'Q/E: ruota camera   Rotella: zoom   K: carro'];
   if (state.dev) drawDevPanel();
   else if (!state.help) text('F1 comandi · F2 sviluppo', W - 16, H - 14, 11, 'rgba(201,183,154,0.75)', 'right');
   else {
@@ -490,7 +490,6 @@ function drawCursor() {
     if (MS.drag) { ctx.strokeStyle = HC.cyan; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]); ctx.strokeRect(MS.drag.x, MS.drag.y, MS.x - MS.drag.x, MS.y - MS.drag.y); ctx.setLineDash([]); ctx.fillStyle = 'rgba(79,227,224,0.08)'; ctx.fillRect(MS.drag.x, MS.drag.y, MS.x - MS.drag.x, MS.y - MS.drag.y); }
     ctx.fillStyle = HC.cyan; ctx.strokeStyle = '#0c1a1a'; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(MS.x, MS.y); ctx.lineTo(MS.x + 13, MS.y + 5); ctx.lineTo(MS.x + 6, MS.y + 7); ctx.lineTo(MS.x + 4, MS.y + 14); ctx.closePath(); ctx.fill(); ctx.stroke();
-    if (state.arm) { const c = state.arm === 'attack' ? '#ff8a6a' : state.arm === 'cover' ? '#8fe36a' : HC.cyan; rrect(MS.x + 14, MS.y + 12, ctx.measureText(ARM[state.arm]).width + 18, 20, 4, 'rgba(10,14,12,0.85)', c); text(ARM[state.arm], MS.x + 23, MS.y + 22, 12, c, 'left'); }
   } else {
     ctx.strokeStyle = '#ffe6a0'; ctx.lineWidth = 2;
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.beginPath(); ctx.moveTo(MS.x + dx * 4, MS.y + dy * 4); ctx.lineTo(MS.x + dx * 9, MS.y + dy * 9); ctx.stroke(); }
@@ -618,7 +617,7 @@ function shieldIcon(x, y, q) {
 function drawOrderAids() {
   const g = state.gest, at = g ? g.p : state.mouse3;
   const sel = selectedSquads().filter(sq => inRadio(sq));
-  const bIn = at && !g && sel.length && (!state.arm || state.arm === 'cover') && !enemyUnderMouse() && sel.some(sq => alive(sq).some(m => !m.veh)) ? buildingAt(at.x, at.z) : null;
+  const bIn = at && !g && sel.length && !enemyUnderMouse() && sel.some(sq => alive(sq).some(m => !m.veh)) ? buildingAt(at.x, at.z) : null;
   if (bIn) { // a building under the mouse: the order is to go in
     if (!bIn.ruined && buildingWalls(bIn) < bIn.walls0 * tune.garrison_ruin) bIn.ruined = true;
     const lab = bIn.ruined ? 'Edificio crollato' : 'Entra nell\'edificio  ' + bIn.occ.length + '/' + bIn.cap;
@@ -628,7 +627,7 @@ function drawOrderAids() {
     text(lab, MS.x + 24, MS.y - 20, 12, bIn.ruined ? '#f0a090' : '#b9f59a', 'left');
   } else if (at && sel.length && !(g ? g.tgt && g.face == null : enemyUnderMouse())) {
     const nInf = sel.reduce((a, sq) => a + alive(sq).filter(m => !m.veh).length, 0);
-    const face = g ? g.face : null, kind = g ? g.kind : state.arm;
+    const face = g ? g.face : null, kind = g ? g.kind : null;
     if (nInf) {
       // where the threat is: the dragged bearing, or the nearest enemy
       const cell = Math.floor(at.x) + ',' + Math.floor(at.z) + ',' + (face == null ? '-' : face.toFixed(2));
