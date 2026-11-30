@@ -69,7 +69,7 @@ function updateTank(dt) {
   const fwd = drive ? (down.has('KeyW') || down.has('ArrowUp') ? 1 : 0) - (down.has('KeyS') || down.has('ArrowDown') ? 1 : 0) : 0;
   const turn = drive ? (down.has('KeyA') || down.has('ArrowLeft') ? 1 : 0) - (down.has('KeyD') || down.has('ArrowRight') ? 1 : 0) : 0;
   const wet = shallow(tk.x, tk.z) ? 0.6 : 1;
-  const target = fwd > 0 ? (tankFast() ? S.speed : Math.min(S.speed, tune.march_speed)) * wet : fwd < 0 ? -S.reverse * wet : 0;
+  const target = state.t < (tk.lockT || 0) ? 0 : fwd > 0 ? (tankFast() ? S.speed : Math.min(S.speed, tune.march_speed)) * wet : fwd < 0 ? -S.reverse * wet : 0;
   const acc = S.accel * (Math.sign(target) !== Math.sign(tk.speed) && tk.speed !== 0 ? 2 : 1);
   tk.speed += Math.max(-acc * dt, Math.min(acc * dt, target - tk.speed));
   const prevHead = tk.heading, px0 = tk.x, pz0 = tk.z;
@@ -143,7 +143,7 @@ function updateTank(dt) {
   tk.recoil = Math.max(0, tk.recoil - dt * 2.5);
   // where the gun points now, at the mouse's distance
   if (state.mouse3) {
-    const m = state.mouse3, d = Math.max(5, Math.min(150, Math.hypot(m.x - P.x, m.z - P.z)));
+    const m = state.mouse3, d = Math.max(5, Math.min(HEAVY_KINDS.has(S.wkind) ? Math.max(150, S.range) : 150, Math.hypot(m.x - P.x, m.z - P.z)));
     const ax = P.x + Math.sin(tk.turretYaw) * d, az = P.z + Math.cos(tk.turretYaw) * d;
     const ay = tk.aligned ? m.y : Math.max(waterLevelAt(ax, az), Math.min(hAt(ax, az), 60));
     state.aimP = { x: ax, y: ay, z: az, dist: d };
@@ -156,7 +156,8 @@ function updateTank(dt) {
     const q = state.fireLine.pts, el = Math.atan2(q[1].y - q[0].y, Math.hypot(q[1].x - q[0].x, q[1].z - q[0].z));
     tk.gunElev = turnToward(tk.gunElev || 0, el, tune.gun_elev_speed * Math.PI / 180 * dt);
   }
-  if (state.mode === 'tank' && MS.l && !state.menu && !state.menuBlock && tk.reload <= 0 && state.aimP) { if (S.wkind === 'bullet') fireTankMG(tk, S); else if (S.wkind === 'flame') fireFlame(tk, S); else if (useRound()) fireCannon(tk, S); else tk.reload = 0.4; }
+  if (HEAVY_KINDS.has(S.wkind)) updateHeavy(tk, S, dt); // iteration 105: railgun, laser, howitzer, rocket salvo (js/systems/heavyweapons.js)
+  else if (state.mode === 'tank' && MS.l && !state.menu && !state.menuBlock && tk.reload <= 0 && state.aimP) { if (S.wkind === 'bullet') fireTankMG(tk, S); else if (S.wkind === 'flame') fireFlame(tk, S); else if (useRound()) fireCannon(tk, S); else tk.reload = 0.4; }
   if (S.wkind === 'flame' && state.t - (tk.flameT ?? -9) > tune.flamer_wait) state.fuel = Math.min(tune.flamer_fuel, (state.fuel ?? tune.flamer_fuel) + tune.flamer_regen * dt); // the flamethrower's fuel comes back
   tankSystems(tk, dt);
   // tutorial: the first moves
@@ -186,8 +187,9 @@ function tankMuzzle(tk, off) {
  * inside something solid (-1: a clear line). The HUD draws it red from there on.
  */
 function lineOfFire(tk, S, a, asBullet) {
-  const bullet = asBullet || S.wkind === 'bullet' || S.wkind === 'flame', { x: mx, y: my, z: mz } = tankMuzzle(tk, bullet ? 2.2 : 1.2 + S.barrel);
-  const g = bullet ? 0 : S.shotG || tune.shell_gravity, D = Math.max(0.5, Math.hypot(a.x - mx, a.z - mz)), T = D / (S.shotSpeed || tune.shell_speed);
+  const beam = !asBullet && (S.wkind === 'rail' || S.wkind === 'laser'), how = !asBullet && S.wkind === 'howitzer';
+  const bullet = asBullet || S.wkind === 'bullet' || S.wkind === 'flame' || beam, { x: mx, y: my, z: mz } = tankMuzzle(tk, bullet && !beam ? 2.2 : 1.2 + S.barrel);
+  const g = how ? tune.how_g : bullet ? 0 : S.shotG || tune.shell_gravity, D = Math.max(0.5, Math.hypot(a.x - mx, a.z - mz)), T = how ? tune.how_flight : D / (S.shotSpeed || tune.shell_speed);
   const ty = (bullet ? a.y + 0.6 : a.y), vy = (ty - my + 0.5 * g * T * T) / T;
   const pts = []; let block = -1;
   for (let k = 0; k <= 32; k++) {

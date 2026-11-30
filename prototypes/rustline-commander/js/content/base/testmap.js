@@ -170,7 +170,7 @@ function testNextWeapon() {
   if (!state.weaponsOwned.includes(id)) state.weaponsOwned.push(id);
   state.weapon = id; state.stats = null; state.lookKey++; state.ammo = freshAmmo();
   const W = weaponStats(id);
-  say('Test', WEAPONS[id].name + ': danno ' + Math.round(W.dmg) + (W.pen ? ', perforazione ' + W.pen + ' mm' : '') + (W.dtype ? ', solo ' + DTYPES[W.dtype].name : W.kind === 'shell' ? ', Tab cambia colpo (HE, AP, FRAG, INC)' : W.kind === 'flame' ? ', getto di fuoco a ' + Math.round(W.range) + ' m' : ', proiettili') + '. Y: arma successiva.', '#ffd36a');
+  say('Test', WEAPONS[id].name + ': danno ' + Math.round(W.dmg) + (W.pen ? ', perforazione ' + W.pen + ' mm' : '') + (W.dtype ? ', solo ' + DTYPES[W.dtype].name : W.kind === 'shell' ? ', Tab cambia colpo (HE, AP, FRAG, INC)' : W.kind === 'flame' ? ', getto di fuoco a ' + Math.round(W.range) + ' m' : HEAVY_KINDS.has(W.kind) ? ', gittata ' + Math.round(W.range) + ' m. ' + WEAPONS[id].desc.split(':')[0] : ', proiettili') + '. Y: arma successiva.', '#ffd36a');
 }
 /** The fog switch as it was before the test map, put back when a campaign starts (null: nothing to put back). */
 let TEST_FOG = null;
@@ -194,7 +194,7 @@ function startTestMap() {
   if (world.testYard) say('Test', 'Galleria degli asset a destra della partenza (88 x 60 m): case, fienile, chiesa, bunker, distributore; palazzi in mattoni, a L, a U, a corte, a telaio, una torre di 12 piani e uno scheletro; cisterne, silos, capannone, container, traliccio, cavalli di frisia, muri, staccionate, sacchi di sabbia, balle, auto, casse e barili. Tutto intero, per provare danni e crolli.', '#9fe3a0');
   say('Test', 'Promozioni: le reclute sono già Esperte e i fucilieri Veterani. Sulla scheda della squadra, la freccia dorata sopra un soldato apre la scelta del nuovo incarico. La mappa è da esplorare (F2 toglie la nebbia).', '#ffd36a');
   say('Test', 'K: officina di prova (sandbox): scafo, sistemi, livelli su e giù, armi, colpi e soldati, tutto gratis.', '#9fe3a0');
-  say('Test', 'Y: cambia arma (25mm, lanciagranate, 75mm, 105mm, lanciarazzi HEAT, lanciafiamme); Tab: tipo di colpo (HE, AP, FRAG, INC incendiario). Sopra i bersagli: i numeri del danno (grigio: fermato dalla corazza, giallo: fianco o retro).', '#ffd36a');
+  say('Test', 'Y: cambia arma (25mm, lanciagranate, 75mm, 105mm, lanciarazzi HEAT, lanciafiamme, railgun, laser, obice, lanciamissili); Tab: tipo di colpo (HE, AP, FRAG, INC incendiario). Sopra i bersagli: i numeri del danno (grigio: fermato dalla corazza, giallo: fianco o retro).', '#ffd36a');
   say('Test', 'Davanti a te ' + TEST_TARGETS.length + ' bersagli da 15 a 70 m (alcuni dietro sacchi): non si muovono e non sparano, abbattuti ricompaiono dopo ' + TEST_RESPAWN + ' s. Colpi infiniti. Le squadre sparano ai bersagli a tiro: Q nel menu ordini (Non sparare) le ferma. Nuovi: la jeep con mitragliatrice e, col click destro su un bersaglio, il Fuoco di soppressione (S).', '#ffd36a');
 }
 

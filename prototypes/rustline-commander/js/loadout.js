@@ -20,6 +20,11 @@ function weaponIds() { return Object.keys(WEAPONS); }
 /** A main weapon's live numbers. */
 function weaponStats(id) {
   switch (id) {
+    // iteration 105: the four new weapons (js/systems/heavyweapons.js fires them; none uses counted rounds)
+    case 'railgun': return { kind: 'rail', dmg: tune.rail_damage, reload: tune.rail_reload, range: tune.rail_range * (lvl('gun') >= 2 ? tune.rail_l2 : 1), pen: tune.rail_pen, spreadK: 0.3, barrel: 3.6, ammo: 0, weight: tune.rail_weight, moveK: 1 };
+    case 'laser': return { kind: 'laser', dmg: tune.laser_dps, reload: 0, range: tune.laser_range, pen: tune.laser_pen, spreadK: 0, barrel: 2.2, ammo: 0, weight: tune.laser_weight, moveK: 1 };
+    case 'howitzer': return { kind: 'howitzer', dmg: tune.how_damage, reload: tune.how_reload * (lvl('gun') >= 1 ? tune.how_l1 : 1), blast: tune.how_blast, range: tune.how_range * (lvl('gun') >= 2 ? tune.how_l2 : 1), min: tune.how_min, spreadK: 0, barrel: 2.4, ammo: 0, weight: tune.how_weight, moveK: 1 };
+    case 'mlrs': return { kind: 'salvo', dmg: tune.salvo_damage, reload: tune.salvo_ripple, blast: tune.salvo_blast, range: tune.salvo_range, min: tune.salvo_min, spreadK: 0, barrel: 1.0, ammo: 0, weight: tune.salvo_weight, moveK: 1, speedK: tune.salvo_speed / tune.shell_speed, gK: 0.5 };
     case 'flamer': return { kind: 'flame', dmg: tune.flamer_dps, reload: 0.08, range: tune.flamer_range, barrel: 1.2, ammo: 0, weight: tune.flamer_weight, moveK: tune.flamer_move }; // iteration 75
     case 'gl': return { kind: 'shell', dmg: tune.cannon_damage * 0.5, reload: tune.gl_reload, blast: tune.cannon_blast * 1.05, spreadK: 1.3, barrel: 1.1, ammo: tune.ammo_gl, pen: tune.pen_gl, weight: tune.gl_weight, moveK: tune.gl_move, speedK: tune.gl_speed_k, gK: tune.gl_g_k };
     case 'c75': return { kind: 'shell', dmg: tune.cannon_damage, reload: tune.cannon_reload, blast: tune.cannon_blast, spreadK: 1, barrel: 2.6, ammo: tune.ammo_c75, pen: tune.pen_c75, weight: tune.c75_weight, moveK: tune.c75_move };
@@ -28,10 +33,13 @@ function weaponStats(id) {
     default: return { kind: 'shell', dmg: tune.tank_ac_damage, reload: tune.tank_ac_reload, blast: tune.tank_ac_blast, spreadK: 0.25, barrel: 1.6, ammo: tune.ammo_ac, pen: tune.pen_ac25, weight: 0, moveK: tune.ac25_move };
   }
 }
+/** True when the hull in play can mount weapon id (a weapon with no hulls list fits every hull). */
+function weaponFits(id) { const H = WEAPONS[id] && WEAPONS[id].hulls; return !H || H.includes(state.hull || 'apc'); }
 /** Buys (once) or equips a main weapon at the garage. The rounds carried scale to the new racks. */
 function equipWeapon(id) {
   if (state.weapon === id) { state.shopMsg = 'Già montata.'; return; }
   const W = WEAPONS[id];
+  if (!weaponFits(id)) { state.shopMsg = W.name + ': non su questo scafo.'; return; }
   if (!state.weaponsOwned.includes(id)) {
     if (state.scrap < W.cost) { state.shopMsg = 'Servono ' + W.cost + ' rottami.'; return; }
     state.scrap -= W.cost; state.weaponsOwned.push(id);

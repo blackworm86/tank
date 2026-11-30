@@ -144,7 +144,8 @@ function drawPick(C, cy, mainB) {
   const items = [];
   if (wpn) weaponIds().forEach(id => {
     const own = state.weaponsOwned.includes(id), eq = state.weapon === id, c = WEAPONS[id].cost;
-    items.push({ key: 'w:' + id, name: WEAPONS[id].name, line: eq ? 'Montata' : own ? 'Tua: click per montare' : state.sandbox ? 'Prendi e monta (gratis)' : 'Compra e monta: ' + c + ' rottami', col: eq ? '#b6d77a' : own ? HC.text : HC.gold, off: !own && state.scrap < c, active: eq, fn: () => { equipWeapon(id); if (state.weapon === id) state.tsPick = null; } });
+    const fits = weaponFits(id); // iteration 105: some weapons fit only some hulls
+    items.push({ key: 'w:' + id, name: WEAPONS[id].name, line: !fits ? 'Non su questo scafo' : eq ? 'Montata' : own ? 'Tua: click per montare' : state.sandbox ? 'Prendi e monta (gratis)' : 'Compra e monta: ' + c + ' rottami', col: !fits ? '#7a6a58' : eq ? '#b6d77a' : own ? HC.text : HC.gold, off: !fits || (!own && state.scrap < c), active: eq, fn: () => { equipWeapon(id); if (state.weapon === id) state.tsPick = null; } });
   });
   else {
     const free = state.systems.length < sysSlots();
@@ -176,7 +177,11 @@ function drawDetail(x, y, w, h, live) {
   } else if (it.startsWith('w:')) {
     const id = it.slice(2), W0 = WEAPONS[id], st = weaponStats(id);
     title = W0.name + (state.weapon === id ? ' · montata' : ''); desc = W0.desc;
-    if (st.kind === 'flame') L.push(Math.round(st.dmg) + ' danni al secondo · portata ' + Math.round(st.range) + ' m · ' + tune.flamer_fuel + ' s di carburante che torna da solo');
+    if (st.kind === 'rail') L.push('Danno ' + Math.round(st.dmg) + ' a piena carica su ogni bersaglio in linea · perforazione ' + st.pen + ' mm · gittata ' + Math.round(st.range) + ' m · ricarica ' + st.reload.toFixed(1) + ' s');
+    else if (st.kind === 'laser') L.push(Math.round(st.dmg) + ' danni al secondo, fino a x' + tune.laser_build_max + ' tenuto sul bersaglio · portata ' + Math.round(st.range) + ' m · ' + tune.laser_heat + ' s prima di surriscaldarsi');
+    else if (st.kind === 'howitzer') L.push('Danno ' + Math.round(st.dmg) + ' · scoppio ' + st.blast + ' · gittata ' + Math.round(st.min) + '-' + Math.round(st.range) + ' m · ricarica ' + st.reload.toFixed(1) + ' s · solo da fermo');
+    else if (st.kind === 'salvo') L.push(tune.salvo_pod + ' razzi da ' + Math.round(st.dmg) + ' per salva · gittata ' + Math.round(st.min) + '-' + Math.round(st.range) + ' m · cassone ricaricato in ' + tune.salvo_reload + ' s da fermo');
+    else if (st.kind === 'flame') L.push(Math.round(st.dmg) + ' danni al secondo · portata ' + Math.round(st.range) + ' m · ' + tune.flamer_fuel + ' s di carburante che torna da solo');
     else L.push('Danno ' + Math.round(st.dmg) + ' · ' + (st.kind === 'bullet' ? 'un colpo ogni ' + st.reload.toFixed(2) + ' s' : 'ricarica ' + st.reload.toFixed(1) + ' s') + (st.ammo ? ' · ' + st.ammo + ' colpi' : ' · colpi infiniti') + (st.weight ? ' · pesa (meno velocità)' : ''));
     if (st.moveK) L.push('In movimento: dispersione x' + st.moveK + (st.gK ? ' · tiro a parabola alta, scavalca i ripari' : ''));
     if (!state.weaponsOwned.includes(id) && !state.sandbox) { foot = 'Costa ' + W0.cost + ' rottami (poi si cambia gratis).'; footCol = HC.gold; }

@@ -95,6 +95,7 @@ function explode(p, x, y, z, direct) {
   if (wet) waterSplash(x, z, Math.max(0.4, Math.min(2.5, p.blast / 1.8)));
   spawnDebris(removed, x, y, z, 40);
   if (!wet || y > waterLevelAt(x, z) + 0.2) blastFx(x, y, z, p.blast);
+  if (p.blast >= 1) { state.dusts = (state.dusts || []).filter(s => state.t < s.until); state.dusts.push({ x, z, r: p.blast * 1.6, until: state.t + 2.5 }); } // the dust a laser beam dims in (iteration 105)
   if (p.fire || p.dtype === 'fire') { fireSplash(x, y, z); igniteArea(x, y, z, p.blast * tune.fire_inc_r, p.owner); } // a molotov, an incendiary round (js/fire.js)
   sfx(p.kind === 'rpg' ? 'boomS' : 'boom', x, z);
   const tk = state.tank, d = Math.hypot(x - tk.x, z - tk.z);
@@ -118,6 +119,10 @@ function updateProjectiles(dt) {
   const N = world.N;
   for (let i = state.proj.length - 1; i >= 0; i--) {
     const p = state.proj[i];
+    if (p.home && p.home.alive) { // a guided rocket of the salvo (iteration 105) steers to the vehicle it was marked on
+      const dx = p.home.x - p.x, dz = p.home.z - p.z, L = Math.hypot(dx, dz) || 1, hs = Math.hypot(p.vx, p.vz), k = Math.min(1, tune.salvo_turn * dt);
+      p.vx += (dx / L * hs - p.vx) * k; p.vz += (dz / L * hs - p.vz) * k;
+    }
     const sp = Math.hypot(p.vx, p.vy, p.vz), n = Math.max(1, Math.ceil(sp * dt / 0.2)), h = dt / n;
     let done = false;
     for (let k = 0; k < n && !done; k++) {

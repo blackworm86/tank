@@ -269,6 +269,67 @@ window.CONFIG = {
   flamer_ignite: { value: 0.25, min: 0.05, max: 2, step: 0.05 },  // seconds between the fires the stream lights where it ends
   flamer_move: { value: 1, min: 0.2, max: 3, step: 0.05 },
   flamer_weight: { value: 0.3, min: 0, max: 3, step: 0.1 },
+  // iteration 105: the four new main weapons (design/vehicle-modules-v2.md, section F)
+  rail_damage: { value: 240, min: 20, max: 800, step: 10 },       // railgun: damage of a full charge on each unit along the line
+  rail_pen: { value: 320, min: 0, max: 600, step: 10 },           // mm it gets through: any armour
+  rail_reload: { value: 4.5, min: 1, max: 12, step: 0.1 },        // seconds after a shot before it charges again
+  rail_charge: { value: 2, min: 0.3, max: 6, step: 0.1 },         // seconds to a full charge standing still
+  rail_charge_move: { value: 2.3, min: 1, max: 5, step: 0.1 },    // the charge takes this many times longer on the move
+  rail_min: { value: 0.25, min: 0, max: 1, step: 0.05 },          // the least charge a release fires
+  rail_hold: { value: 2.5, min: 0.5, max: 10, step: 0.5 },        // seconds a full charge can be held before it overheats and is lost
+  rail_range: { value: 160, min: 30, max: 300, step: 5 },         // metres a full charge flies
+  rail_pierce: { value: 7, min: 0, max: 30, step: 0.5 },          // metres of solid a full charge bores through
+  rail_veh_cost: { value: 2, min: 0, max: 10, step: 0.5 },        // metres of that each vehicle it goes through costs
+  rail_bore: { value: 0.75, min: 0.2, max: 2, step: 0.05 },       // radius of the tunnel it leaves
+  rail_reveal: { value: 70, min: 0, max: 200, step: 5 },          // metres: raiders this near are alerted by the flash
+  rail_weight: { value: 1.2, min: 0, max: 3, step: 0.1 },
+  rail_l1: { value: 0.75, min: 0.3, max: 1, step: 0.05 },         // Arma principale level 1 (cooling fins): charge time x
+  rail_l2: { value: 1.4, min: 1, max: 3, step: 0.05 },            // level 2 (long rails): range and solid bored x
+  laser_dps: { value: 26, min: 2, max: 200, step: 1 },            // laser: damage a second on first touch
+  laser_build: { value: 1.6, min: 0, max: 10, step: 0.1 },        // the damage factor grows this much a second on the same target
+  laser_build_max: { value: 4, min: 1, max: 10, step: 0.5 },      // up to this many times the first touch
+  laser_pen: { value: 45, min: 0, max: 300, step: 5 },            // mm it burns through at the first touch (x the factor)
+  laser_range: { value: 70, min: 10, max: 200, step: 5 },         // metres the beam reaches
+  laser_heat: { value: 4, min: 0.5, max: 20, step: 0.5 },         // seconds of beam from cold to locked
+  laser_cool: { value: 0.35, min: 0.05, max: 2, step: 0.05 },     // heat shed a second when it rests
+  laser_unlock: { value: 0.35, min: 0, max: 0.9, step: 0.05 },    // a locked laser fires again when cooled to this
+  laser_cut: { value: 0.3, min: 0.05, max: 3, step: 0.05 },       // seconds on one spot to cut a cell of wall, tree or cloth
+  laser_ignite: { value: 0.5, min: 0.05, max: 3, step: 0.05 },    // seconds between the fires it lights where it touches
+  laser_smoke: { value: 0.3, min: 0, max: 1, step: 0.05 },        // share left through smoke, dust or a fire
+  laser_weight: { value: 0.6, min: 0, max: 3, step: 0.1 },
+  laser_l1: { value: 1.4, min: 1, max: 3, step: 0.05 },           // level 1 (bigger radiators): heat time x
+  laser_l2: { value: 1.6, min: 1, max: 3, step: 0.05 },           // level 2 (second lens): build-up x, and the smoke lets this much more through
+  laser_twin: { value: 0.7, min: 0.2, max: 2, step: 0.05 },       // level 3 (twin emitters): metres between the two beams
+  how_damage: { value: 170, min: 20, max: 600, step: 10 },        // howitzer: direct hit damage
+  how_blast: { value: 4.2, min: 1, max: 8, step: 0.1 },           // blast radius
+  how_bld: { value: 1.8, min: 0.5, max: 5, step: 0.1 },           // strength on walls
+  how_reload: { value: 7, min: 1, max: 20, step: 0.5 },
+  how_range: { value: 240, min: 40, max: 400, step: 10 },         // metres
+  how_min: { value: 28, min: 0, max: 80, step: 1 },               // the least distance it can fire at
+  how_flight: { value: 2.6, min: 0.5, max: 6, step: 0.1 },        // seconds in the air
+  how_g: { value: 30, min: 5, max: 80, step: 1 },                 // the shell's gravity: how high the arc
+  how_scatter: { value: 4, min: 0, max: 15, step: 0.25 },         // landing error, metres (any distance)
+  how_lock: { value: 1.5, min: 0, max: 5, step: 0.1 },            // seconds the hull stays in battery after a shot
+  how_weight: { value: 1.4, min: 0, max: 3, step: 0.1 },
+  how_l1: { value: 0.7, min: 0.3, max: 1, step: 0.05 },           // level 1 (rammer): reload x
+  how_l2: { value: 1.25, min: 1, max: 3, step: 0.05 },            // level 2 (long barrel): range x
+  how_l3: { value: 0.5, min: 0.1, max: 1, step: 0.05 },           // level 3 (ballistic computer): scatter x, and the fall drawn
+  salvo_damage: { value: 55, min: 5, max: 300, step: 5 },         // rocket salvo: each rocket's direct hit
+  salvo_blast: { value: 2.3, min: 0.5, max: 6, step: 0.1 },
+  salvo_pod: { value: 12, min: 1, max: 40, step: 1 },             // rockets in one pod (one salvo at most)
+  salvo_ripple: { value: 0.16, min: 0.03, max: 1, step: 0.01 },   // seconds between rockets
+  salvo_gap: { value: 2.5, min: 0.5, max: 10, step: 0.25 },       // metres between two marks the cursor lays
+  salvo_range: { value: 130, min: 20, max: 300, step: 5 },
+  salvo_min: { value: 10, min: 0, max: 40, step: 1 },
+  salvo_scatter: { value: 2.5, min: 0, max: 10, step: 0.25 },     // each rocket's landing error, metres
+  salvo_speed: { value: 48, min: 10, max: 150, step: 1 },
+  salvo_reload: { value: 12, min: 1, max: 40, step: 0.5 },        // seconds standing still to reload an empty pod
+  salvo_back: { value: 7, min: 0, max: 20, step: 0.5 },           // metres behind the pod the blast reaches
+  salvo_back_dmg: { value: 10, min: 0, max: 100, step: 1 },       // damage it does to your own soldiers there
+  salvo_reveal: { value: 60, min: 0, max: 200, step: 5 },
+  salvo_weight: { value: 0.8, min: 0, max: 3, step: 0.1 },
+  salvo_l1: { value: 0.65, min: 0.2, max: 1, step: 0.05 },        // level 1 (reload rack): reload x
+  salvo_turn: { value: 2.2, min: 0, max: 10, step: 0.1 },         // level 3 (guided): how hard a rocket marked on a vehicle steers to it
   gl_weight: { value: 0.2, min: 0, max: 3, step: 0.1 },           // speed the weapon costs the hull (APC x1, light x0.5, MBT x0.15)
   c75_weight: { value: 0.7, min: 0, max: 3, step: 0.1 },
   c105_weight: { value: 1.3, min: 0, max: 3, step: 0.1 },
