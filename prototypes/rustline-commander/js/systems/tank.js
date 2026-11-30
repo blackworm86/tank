@@ -234,6 +234,45 @@ function fireCannon(tk, S) {
  * The hull's machine gun: one round along the gun line into the dispersion circle. The first enemy
  * near the line that the gun can see is hit (cover makes it miss more); a miss chews soft cover.
  */
+/**
+ * How the coax looks at each of its levels (iteration 111, design/vehicle-modules-v2.md: "Coassiale"): every n-th round
+ * a tracer (n), its colour, the glowing head's width (g, 0: a thin line only), the muzzle flash, spent cases thrown out.
+ */
+const COAX_LOOK = [
+  { n: 4, col: [1, 0.55, 0.2], g: 0, fl: 0.2, brass: false },
+  { n: 3, col: [1, 0.68, 0.28], g: 0, fl: 0.26, brass: false },
+  { n: 2, col: [1, 0.8, 0.4], g: 0.05, fl: 0.32, brass: true },
+  { n: 1, col: [1, 0.92, 0.55], g: 0.075, fl: 0.4, brass: true },
+];
+/** One coax round's effects: the flash, a tracer every few rounds (redder as the barrel heats), the case, the strike. */
+function coaxFx(tk, mx, my, mz, sh, hitE) {
+  const Lk = COAX_LOOK[Math.min(3, lvl('coax'))], heat = tk.heat || 0;
+  tk.mgN = (tk.mgN || 0) + 1;
+  state.fx.push({ kind: 'flash', x: mx, y: my, z: mz, t: 0, life: 0.05, s: Lk.fl * (0.8 + rng() * 0.4) });
+  if (tk.mgN % Lk.n === 0) {
+    const hk = Math.max(0, heat - 0.5) * 2, col = [Lk.col[0], Lk.col[1] * (1 - hk * 0.45), Lk.col[2] * (1 - hk * 0.7)];
+    state.tracers.push({ ax: mx, ay: my, az: mz, bx: sh.x, by: sh.y, bz: sh.z, t: 0, life: 0.14, col, g: Lk.g });
+    if (state.tracers.length > 600) state.tracers.shift();
+  }
+  if (Lk.brass) { // a spent case thrown out of the turret's side, falling to the hull
+    const sy = Math.sin(tk.turretYaw), cy = Math.cos(tk.turretYaw), v = 2 + rng() * 1.5, P = tankPivot(tk);
+    state.fx.push({ kind: 'brass', x: P.x + cy * 0.6, y: tk.vy + 2.1, z: P.z - sy * 0.6, t: 0, life: 0.55, s: 0.05, vx: cy * v + (rng() - 0.5), vy: 2 + rng(), vz: -sy * v + (rng() - 0.5), gy: tk.vy + 1 });
+  }
+  const x = sh.x, y = sh.y, z = sh.z;
+  if (inWater(x, y, z)) { if (rng() < 0.6) waterSplash(x, z, 0.1); return; }
+  if (hitE && hitE.veh) { // on metal: two sparks
+    for (let i = 0; i < 2; i++) { const a = rng() * 6.28, s = 2 + rng() * 3; state.fx.push({ kind: 'ember', x, y, z, t: 0, life: 0.2 + rng() * 0.2, s: 0.06, rise: 0.6 + rng(), vx: Math.cos(a) * s, vz: Math.sin(a) * s, col: 0xffe2a0 }); }
+  } else if (hitE) { // a man: a little dust at his feet now and then
+    if (rng() < 0.3) state.fx.push({ kind: 'smoke', x, y: hitE.y + 0.3, z, t: 0, life: 0.5, s: 0.2, rise: 0.4, col: 0xb8a582 });
+  } else if (sh.hit) { // a wall: grey dust and chips
+    state.fx.push({ kind: 'smoke', x, y, z, t: 0, life: 0.9, s: 0.42, rise: 0.4, col: 0x9a958c });
+    if (rng() < 0.5) state.fx.push({ kind: 'spray', x, y, z, t: 0, life: 0.5, s: 0.07, vx: (rng() - 0.5) * 3, vy: 1.5 + rng() * 2, vz: (rng() - 0.5) * 3, col: 0x8a857c });
+  } else { // the ground: a puff of dust and a clod kicked up
+    const g = hAt(x, z);
+    state.fx.push({ kind: 'smoke', x, y: g + 0.15, z, t: 0, life: 0.8 + rng() * 0.4, s: 0.38 + rng() * 0.25, rise: 0.6, col: 0xb59d78 });
+    if (rng() < 0.6) state.fx.push({ kind: 'spray', x, y: g + 0.1, z, t: 0, life: 0.5, s: 0.13, vx: (rng() - 0.5) * 2, vy: 2 + rng() * 2, vz: (rng() - 0.5) * 2, col: 0x8f7a5a });
+  }
+}
 function fireTankMG(tk, S, sec) {
   const W = sec || { dmg: S.dmg, range: S.range, heavy: false };
   const a = state.aimP, d = Math.min(a.dist, W.range), R = tk.spread * d + 0.25;
@@ -263,7 +302,7 @@ function fireTankMG(tk, S, sec) {
     if (SOFTV.has(v) && v !== V.TREE && !world.fmark[vi(ix, g - 1, iz)]) { setV(ix, g - 1, iz, 0); recomputeColumn(ix, iz); spawnDebris([ix, g - 1, iz, v], ix + 0.5, g - 0.5, iz + 0.5, 1); }
   }
   const sh = structShot(mx, my, mz, hx, hy, hz, W.heavy, best ? 0 : 1, null); // js/structs.js: a miss strikes the wall where it lands and chips it
-  tracer(mx, my, mz, sh.x, sh.y, sh.z, [1, 0.9, 0.5]);
+  if (sec) coaxFx(tk, mx, my, mz, sh, best); else tracer(mx, my, mz, sh.x, sh.y, sh.z, [1, 0.9, 0.5]);
   if (sec) tk.spread += tune.spread_fire * 0.03; else { tk.reload = S.reload; tk.recoil = 0.25; tk.spread += S.fireSpread; }
   state.lastShot = state.t;
   sfx('mg', tk.x, tk.z);

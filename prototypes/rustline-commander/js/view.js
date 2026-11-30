@@ -936,6 +936,13 @@ function renderWorld() {
       const m = poolGet(pool); m.position.set((t.ax + t.bx) / 2, (t.ay + t.by) / 2, (t.az + t.bz) / 2); m.quaternion.copy(T.q); m.scale.set(r, L, r); m.material.color.setHex(c); m.material.opacity = op * k * (0.35 + 0.65 * t.w);
     }
   }
+  for (const t of state.tracers) { // iteration 111: a coax tracer's glowing head, wider at a higher level (coaxFx, js/systems/tank.js)
+    if (!t.g) continue;
+    const h = Math.min(1, t.t / t.life * 2.2), k = 1 - t.t / t.life, dx = t.bx - t.ax, dy = t.by - t.ay, dz = t.bz - t.az, L = Math.hypot(dx, dy, dz) || 1;
+    const s = poolGet('pStreak'), hx = t.ax + dx * h, hy = t.ay + dy * h, hz = t.az + dz * h;
+    s.position.set(hx, hy, hz); s.lookAt(hx + dx, hy + dy, hz + dz); s.scale.set(t.g, t.g, Math.min(6, L * 0.18));
+    s.material.color.setRGB(t.col[0], t.col[1], t.col[2]); s.material.opacity = 0.9 * k;
+  }
   poolsEnd();
   // tracers
   let tn = 0; const tp = R3.tracerPos, tcl = R3.tracerCol;

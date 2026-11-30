@@ -255,3 +255,10 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
 2. Agganci dei tre scafi.
 3. Un sistema per iterazione (poi i sistemi avanzati, uno per iterazione, e i nuovi nel gioco), con confronto col concept e screenshot: Radio, Corazza, Coassiale e Arma (con le armi
    principali), Motore, Cingoli, Torretta e Stabilizzatore, Vano e Maniglie.
+- Coassiale (iterazione 111; il direttore: "voglio che la mitragliatrice coassiale mostri diverse animazioni a seconda
+  del livello, traccianti, sbuffi di polvere quando colpisce a terra"): ogni colpo fa un lampo in volata, più grande a
+  ogni livello; un tracciante ogni 4 colpi al livello 0, ogni 3 all'1, ogni 2 al 2, tutti al 3, dal giallo-arancio al
+  bianco-oro, e dal livello 2 il tracciante ha una testa luminosa; dal livello 2 la torretta butta fuori i bossoli.
+  Scaldandosi i traccianti virano al rosso e oltre metà calore la canna fuma. Dove colpisce: a terra uno sbuffo di
+  polvere e una zolla, su un muro polvere grigia e schegge, su un mezzo due scintille, nell'acqua uno spruzzo
+  (`COAX_LOOK`, `coaxFx` in js/systems/tank.js).

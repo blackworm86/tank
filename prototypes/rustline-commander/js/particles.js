@@ -148,6 +148,11 @@ function drawParticles() {
       const y = f.y + f.rise * (1 - (1 - k) * (1 - k));
       const tw = 0.7 + 0.3 * Math.sin(t * 30 + rot0 * 5);
       pfxPut(F, x, y, z, f.s * (1 - k * 0.5), 0, c[0] * 1.2, c[1] * 1.1, c[2], (1 - k) * tw);
+    } else if (f.kind === 'brass') {
+      // iteration 111: a spent case from the coax: thrown out, falls to the hull, glints as it tumbles
+      const t = f.t, x = f.x + f.vx * t, y = Math.max(f.gy ?? -1e9, f.y + f.vy * t - 9.8 * t * t), z = f.z + f.vz * t;
+      const tw = 0.45 + 0.55 * Math.abs(Math.sin(t * 38 + rot0 * 5));
+      pfxPut(F, x, y, z, f.s, 0, 0.95, 0.72, 0.28, (1 - k * k) * 0.7 * tw);
     } else if (f.kind === 'spray') {
       // a drop of water thrown up: flies, falls, thins to mist (js/fxplus.js sends them)
       const t = f.t, x = f.x + f.vx * t, y = f.y + f.vy * t - 4.9 * t * t, z = f.z + f.vz * t;
