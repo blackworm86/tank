@@ -102,6 +102,7 @@ window.CONFIG = {
   rock_count: { value: 12, min: 0, max: 60, step: 1 },          // rounded rock outcrops (map rule M3: no pillars or arches)
   map_max_grade: { value: 1.1, min: 0.3, max: 3, step: 0.1 },
   map_cliff: { value: 3, min: 2, max: 6, step: 1 },              // a ground step at least this high is a cliff wall: never a slope, never driven (M1)
+  rock_min_width: { value: 7, min: 0, max: 15, step: 2 },      // iteration 141: ground standing a cliff above the land round it must be at least this many metres wide; narrower pillars and slabs come down (0 = off)
   ramp_run: { value: 2, min: 1, max: 4, step: 1 },               // cells a ramp takes to climb 1 voxel: 2 = 1 m every 2 m, about 27 degrees (M1)
   biome_force: { value: 0, min: 0, max: 4, step: 1 },          // 0 = the campaign's biome; 1 desert, 2 forest, 3 ice, 4 burnt lands (testing)
   layout_force: { value: 0, min: 0, max: 4, step: 1 },         // 0 = the campaign's layout; 1 open lands, 2 farmland, 3 villages, 4 ruined city (testing)
@@ -340,6 +341,7 @@ window.CONFIG = {
   laser_l1: { value: 1.4, min: 1, max: 3, step: 0.05 },           // level 1 (bigger radiators): heat time x
   laser_l2: { value: 1.6, min: 1, max: 3, step: 0.05 },           // level 2 (second lens): build-up x, and the smoke lets this much more through
   aim_fill: { value: 0, min: 0, max: 1, step: 0.02 },             // opacity of the painted aim circles (orange: the gun, yellow: the coax); 0 since iteration 126: only their edges, the target stays in view
+  aim_dot: { value: 0.18, min: 0, max: 1, step: 0.02 },          // iteration 141: radius in metres of the solid dot where the round goes, at the centre of its scatter (on the surface it meets)
   cursor_gap: { value: 13, min: 4, max: 30, step: 1 },              // iteration 126: the clear centre of the gun cross, px
   cursor_bracket_r: { value: 30, min: 16, max: 60, step: 1 },       // the reload (left) and coax heat (right) brackets: their radius, px
   cursor_bracket_deg: { value: 110, min: 40, max: 170, step: 5 },   // and how far round each bracket runs, degrees
@@ -689,9 +691,13 @@ window.CONFIG = {
   fire_max: { value: 400, min: 0, max: 2000, step: 50 },          // fires burning at once at most
   fire_dps: { value: 14, min: 0, max: 100, step: 1 },             // damage a second to whoever stands within fire_r of a fire (fire type: dk_fire_*)
   fire_r: { value: 1.3, min: 0.3, max: 4, step: 0.1 },
-  fire_ground_spread: { value: 0.35, min: 0, max: 1, step: 0.01 }, // chance, twice a half second, a burning patch catches the ground next to it, times how readily it burns (iteration 79)
-  fire_ground_gens: { value: 8, min: 0, max: 30, step: 1 },        // how far a ground fire creeps: spreads from where it was lit, at most
-  fire_ground_s: { value: 8, min: 0, max: 30, step: 0.5 },        // seconds a burning patch on the ground lasts
+  fire_ground_spread: { value: 0.16, min: 0, max: 1, step: 0.01 }, // chance (fire_ground_tries times a half second) a burning patch catches the ground next to it, times how readily it burns (iteration 79)
+  fire_ground_gens: { value: 3, min: 0, max: 30, step: 1 },        // how far a ground fire creeps: spreads from where it was lit, at most
+  fire_ground_s: { value: 6, min: 0, max: 30, step: 0.5 },        // seconds a burning patch on the ground lasts
+  fire_ground_tries: { value: 1, min: 0, max: 4, step: 1 },     // iteration 141: neighbours a burning patch tries to light each half second (was 2)
+  fire_ground_max: { value: 40, min: 0, max: 400, step: 5 },     // iteration 141: burning patches of ground at most from a creeping fire (what an incendiary lights itself always burns)
+  fuel_dirt: { value: 0.35, min: 0, max: 2, step: 0.05 },        // iteration 141: how readily bare dirt carries a ground fire (grass 1.2, a wood 1.6); was 0.7
+  fuel_sand: { value: 0.12, min: 0, max: 2, step: 0.05 },        // iteration 141: bare sand; was 0.45
   fire_ignite: { value: 0.35, min: 0.01, max: 1, step: 0.01 },    // chance a burnable cell in an incendiary's reach catches, times how readily it burns
   fire_ignite_max: { value: 24, min: 1, max: 200, step: 1 },      // cells an incendiary sets alight at most (the fire spreads from them)
   // how fire and smoke look (iteration 78, js/particles.js)

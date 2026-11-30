@@ -421,6 +421,23 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Rocce naturali, fuoco contenuto, reticolo sulla superficie, squadre che entrano (iterazione 141; il direttore:
+  "cosa sono queste formazioni squadrate di roccia? sono assurde, non hanno nulla di naturale", "rimodula la
+  propagazione degli incendi e l'entità del fuoco generato dalle granate incendiarie", "il reticolo ... è sempre
+  orientato in orizzontale, non si adegua alla superficie", "un solo soldato di una squadra è entrato nell'edificio e
+  gli altri sono rimasti fuori"). Rocce: il taglio dei pendii lasciava pilastri e lastre squadrate; ora un'apertura
+  morfologica abbassa al livello del terreno intorno ogni roccia più stretta di `rock_min_width` (7 m). Gli
+  affioramenti sono gruppi di 2-4 massi a cupola, con la cima rotta dal rumore e qualche sasso basso e largo; nessuna
+  colonna supera di più di 1 m la vicina più alta. Il grigio è a chiazze ruggine, non a strisce. Fuoco: la terra e la
+  sabbia bruciano poco (`fuel_dirt` 0.35, `fuel_sand` 0.12) e ogni bioma ha il suo `fuel` (ghiaccio 0.15, cenere
+  0.45, deserto 0.7, foresta 1). Una chiazza accende un solo vicino ogni mezzo secondo (`fire_ground_tries`), per al
+  più 3 generazioni, e un fuoco che striscia non supera 40 chiazze (`fire_ground_max`). La prova: 14 molotov in 20 s
+  fanno un incendio di pochi focolai, spento in 25-40 s. Reticolo: il cerchio dell'arma principale e quello della
+  coassiale stanno sul piano di ciò che il colpo tocca (un muro in verticale, un tetto, un pendio, il terreno),
+  allungati lungo il tiro, con un punto pieno (`aim_dot`) dove va il colpo. Squadre: il proxy `tune` dava errore su
+  una chiave mancante (`hpref_` di reclute, ex prigionieri e altri tipi), e il giro delle squadre si fermava: la
+  radio diceva "Entriamo" ma nessuno si muoveva. Ora una chiave assente vale `undefined` e ricade sul fucile: tutte le
+  squadre provate entrano al completo in edificio e nell'APC.
 - Il selettore "Prova livelli" (iterazione 139; il direttore: "aggiungi nel gioco un selettore per testare i livelli,
   simile alla modalità di test; togli dalla splash page il riquadro con il riassunto dei tasti"). Sulla schermata del
   titolo, al posto del riquadro dei comandi, un pannello sceglie la zona (lande aperte, campagna, villaggi, città
