@@ -483,6 +483,34 @@ window.CONFIG = {
   mg_max: { value: 2, min: 1, max: 4, step: 1 },                  // machine gunners per squad
   spotter_k: { value: 1.2, min: 1, max: 2, step: 0.05 },          // a scout beside a sniper: his range and sight, x
   eng_nest_k: { value: 0.5, min: 0.1, max: 1, step: 0.05 },       // an engineer in the squad: nest and sandbag time, x
+  // iteration 117: morale (js/systems/morale.js, design/vehicle-modules-v2.md "Squadre, fase 3")
+  mor_base: { value: 70, min: 10, max: 100, step: 5 },            // our soldiers' morale, at level 0
+  mor_rank_up: { value: 6, min: 0, max: 20, step: 1 },            // and how much more a level
+  mor_foe: { value: 60, min: 10, max: 100, step: 5 },             // the enemy's
+  mor_rank_k: { value: 0.1, min: 0, max: 0.3, step: 0.02 },       // our veterans lose this much less a level
+  mor_sup_drain: { value: 6, min: 0, max: 30, step: 0.5 },        // lost each second pinned down
+  mor_hit: { value: 40, min: 0, max: 150, step: 5 },              // lost for a wound, x the share of health it took
+  mor_death: { value: 15, min: 0, max: 60, step: 1 },             // lost when a comrade falls within mor_death_r
+  mor_death_r: { value: 12, min: 2, max: 40, step: 1 },
+  mor_kill: { value: 4, min: 0, max: 30, step: 1 },               // gained when a foe falls within mor_death_r
+  mor_tank: { value: 5, min: 0, max: 30, step: 0.5 },             // the enemy loses each second our tank is within mor_tank_r
+  mor_tank_r: { value: 14, min: 4, max: 40, step: 1 },
+  mor_calm: { value: 4, min: 0, max: 20, step: 0.5 },             // seconds without a loss before it comes back
+  mor_regen: { value: 4, min: 0, max: 30, step: 0.5 },            // regained each second, calm
+  mor_cover_k: { value: 1.25, min: 1, max: 3, step: 0.05 },       // x in cover
+  mor_tank_aura: { value: 15, min: 0, max: 40, step: 1 },         // ours within this of the command tank
+  mor_aura_k: { value: 1.5, min: 1, max: 4, step: 0.1 },          // regain x near the tank, and x with a radioman in the squad
+  mor_safe_k: { value: 3, min: 1, max: 6, step: 0.5 },            // a broken man behind the hull: x
+  mor_shaken: { value: 50, min: 0, max: 100, step: 5 },           // below: shaken
+  mor_shaken_acc: { value: 0.75, min: 0.2, max: 1, step: 0.05 },  // a shaken soldier's aim, x
+  mor_break: { value: 25, min: 0, max: 100, step: 5 },            // below: broken, he runs and does not fire
+  mor_rally: { value: 45, min: 0, max: 100, step: 5 },            // a broken man is himself again over this
+  mor_flee_cd: { value: 2, min: 0.5, max: 10, step: 0.5 },        // seconds between a broken man's new escape points
+  mor_msg_cd: { value: 8, min: 0, max: 60, step: 1 },             // seconds between a squad's morale lines on the radio
+  surr_r: { value: 7, min: 2, max: 20, step: 0.5 },               // a broken enemy with one of ours this close gives up
+  surr_time: { value: 6, min: 1, max: 30, step: 0.5 },            // seconds before a prisoner is taken away
+  dodge_min: { value: 0.5, min: 0, max: 3, step: 0.1 },           // our soldiers dodge a shell landing more than this many seconds away
+  dodge_margin: { value: 1.5, min: 0, max: 5, step: 0.1 },        // within its blast and this much more
   nest_rate: { value: 0.75, min: 0.3, max: 1, step: 0.05 },       // his time between bursts in the nest
   nest_sup: { value: 1.6, min: 1, max: 4, step: 0.1 },            // and how much longer it pins them down
   radio_op_range: { value: 18, min: 4, max: 60, step: 1 },        // a radio operator's own ring

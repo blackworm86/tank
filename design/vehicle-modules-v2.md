@@ -305,6 +305,21 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   scavarne un altro. Il geniere mette sacchi da solo solo se la squadra tiene la posizione E c'è una minaccia, verso di
   essa. Cecchino: per una squadra con cecchino il click destro rapido sul terreno è "Appostati qui": il cecchino cerca
   entro 7 m il posto più alto con visuale libera e lontano dal nemico (`orderPerch`).
+- Squadre, fase 3 (iterazione 117; il direttore: "vorrei inserire una meccanica di morale delle truppe, sia proprie che
+  nemiche" e "i soldati dovrebbero essere più intelligenti e reagire in autonomia a pericoli"). Ogni fante, nostro e
+  nemico, ha un morale da 0 a 100: i nostri partono da 70 più 6 a livello, i nemici da 60. Lo abbassano la
+  soppressione (6 al secondo), le ferite (40 x la parte di salute persa), un compagno che cade entro 12 m (15) e, per i
+  nemici, il nostro carro entro 14 m (5 al secondo); un nemico abbattuto vicino ne ridà 4. Dopo 4 s senza perdite
+  risale di 4 al secondo, x1,25 al riparo, x1,5 entro 15 m dal carro e x1,5 con un radiofonista in squadra; i veterani
+  perdono il 10% in meno a livello. Sotto 50 il soldato è scosso (mira x0,75); sotto 25 è in rotta: non spara e
+  scappa, finché non torna sopra 45. I nostri in rotta corrono dietro il carro, dal lato opposto al nemico, ignorando
+  gli ordini, e lì si riprendono tre volte più in fretta; non si arrendono mai. I nemici in rotta escono dagli edifici
+  e fuggono lontano da noi, verso casa; se uno dei nostri arriva entro 7 m si arrendono: mani in alto, bandierina
+  bianca, nessuno gli spara, e dopo 6 s sono presi come prigionieri (contano come abbattuti, anche per liberare un
+  campo). Reazione: un nostro soldato vicino al punto di caduta di un colpo nemico (raggio dello scoppio + 1,5 m, più
+  di 0,5 s all'impatto) si sposta fuori dal raggio. Sulle schede una barretta a destra di ogni icona mostra il morale
+  (blu, ambra se scosso, rossa se in rotta, con la cornice che lampeggia); sopra la testa un "!" ambra o rosso; la
+  radio dice chi è scosso, chi ripiega e chi si riprende (js/systems/morale.js, chiavi `mor_*`, `surr_*`, `dodge_*`).
 - Lanciamissili (iterazione 113; il direttore: "al momento lancia i missili in linea retta come se fosse il
   lanciarazzi a carica cava; i missili del lanciamissili dovrebbero seguire invece una traiettoria da MLRS, su bersagli
   multipli"): ogni razzo sale ripido fino a un culmine pari al 40% della distanza (almeno 10 m) e ricade quasi in

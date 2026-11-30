@@ -207,7 +207,16 @@ function drawHUD() {
     const p = toScreen(e.x, surfaceY(e.x, e.z) + 2.5, e.z); if (!p.on) continue;
     ctx.globalAlpha = 0.9; unitIcon(e.kind, p.x, p.y, 13, '#a8d870', sqColor(e.squad));
     if (e.rank && e.kind !== 'recruit') rankPips(p.x, p.y - 8.5, e.rank, 0.85);
+    if (e.morS === 'broken') text('!', p.x + 10, p.y - 2, 13, '#ff5a4a'); // iteration 117: broken, running to the tank
+    else if (e.morS === 'shaken') text('!', p.x + 10, p.y - 2, 11, '#f0a040');
     ctx.globalAlpha = 1;
+  }
+  // iteration 117: an enemy with his hands up carries a small white flag
+  for (const e of state.ents) {
+    if (!e.alive || e.surr == null) continue;
+    const p = toScreen(e.x, surfaceY(e.x, e.z) + 2.4, e.z); if (!p.on) continue;
+    ctx.strokeStyle = '#d8d0c0'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(p.x, p.y + 6); ctx.lineTo(p.x, p.y - 10); ctx.stroke();
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(p.x, p.y - 10, 10, 6);
   }
   // buildings held by soldiers: a badge over the roof with how many are inside
   for (const b of world.buildings) {
@@ -376,6 +385,11 @@ function drawHUD() {
       if (m && m.alive && suppressed(m)) { ctx.fillStyle = 'rgba(240,192,64,0.3)'; ctx.fillRect(ix - 10, iy - 10, 20, 20); } // iteration 114: pinned down
       if (m && m.alive) { const f = Math.max(0, m.hp / m.maxhp); ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(ix - 13.5, iy - 10, 3, 20); ctx.fillStyle = f > 0.6 ? '#7bd36a' : f > 0.3 ? '#f0c040' : '#e0503a'; ctx.fillRect(ix - 13.5, iy + 10 - 20 * f, 3, 20 * f); } // health
       if (m && m.alive && m.rank && m.kind !== 'recruit') rankPips(ix, iy - 11.5, m.rank, 0.9);
+      if (m && m.alive && m.mor != null && !m.veh) { // iteration 117: morale, a thin bar at the right, blue, amber when shaken, red broken
+        const f = Math.max(0, m.mor / 100); ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(ix + 10, iy - 10, 2, 20);
+        ctx.fillStyle = m.morS === 'broken' ? '#ff5a4a' : m.morS === 'shaken' ? '#f0a040' : '#6ab0ff'; ctx.fillRect(ix + 10, iy + 10 - 20 * f, 2, 20 * f);
+        if (m.morS === 'broken') { ctx.strokeStyle = 'rgba(255,90,74,' + (0.5 + 0.5 * Math.sin(performance.now() / 120)) + ')'; ctx.lineWidth = 2; ctx.strokeRect(ix - 10, iy - 10, 20, 20); }
+      }
       if (m && m.alive && m.kind === 'medic') { const f = Math.max(0, medPower(m)) / tune.medic_power; ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(ix - 8, iy + 10, 16, 3); ctx.fillStyle = f > 0.3 ? '#7fe07a' : '#e0a050'; ctx.fillRect(ix - 8, iy + 10, 16 * f, 3); } // the medic's bandages
       if (m && m.alive && !m.veh) { const xp = xpProgress(m); if (xp) { ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(ix - 8, iy + 14, 16, 2); ctx.fillStyle = xp.ready ? '#ffd36a' : '#e0b860'; ctx.fillRect(ix - 8, iy + 14, 16 * xp.f, 2); } } // iteration 69: XP toward the next level
       const job = !!(m && jobOptions(m).length); // jobs.js: a new Job to choose, the gold arrow opens it

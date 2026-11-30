@@ -48,6 +48,7 @@ function dmgTo(e, amt, kind, src, hit) {
   if (e.garrison && !e.veh && kind !== 'blast') amt *= tune.bld_taken; // iteration 65: walls around him take part of it
   if (e.kind === 'tank') { state.hurtT = state.t; cam.shake = Math.max(cam.shake, tune.shake * Math.min(1.6, amt / 30)); }
   e.hp -= amt;
+  if (!e.veh && e.maxhp) moraleHit(e, amt / e.maxhp * tune.mor_hit); // morale.js (iteration 117)
   dmgNumber(e, amt, D, res, side, src); // js/damage.js
   if (res === 'ricochet' && e.veh) ricochetFx(e); // iteration 110: a spark that glances off
   if (src) { e.shotBy = src; e.shotT = state.t; e.revealed = true; if (!e.team && e.squad) e.squad.attackedT = state.t; }
@@ -60,6 +61,7 @@ function kill(e, src, kind) {
   if (e.carry) dropCarry(e); // what he carried stays where he fell (iteration 71)
   e.alive = false; e.hp = 0; e.deathT = state.t; e.path = null; e.moving = false; e.selected = false;
   emit('kill', e, src, kind); // enemies.js: a bomber's charge, a fuel depot going up
+  moraleDeath(e); // morale.js (iteration 117): his comrades lose heart
   if (e.veh) {
     blastFx(e.x, e.y + 1.2, e.z, 2.2);
     for (let i = 0; i < 6; i++) state.fx.push({ kind: 'smoke', x: e.x + (rng() - 0.5) * 2, y: e.y + 2, z: e.z + (rng() - 0.5) * 2, t: -i * 0.4, life: 3.5, s: 1.4, rise: 7, col: 0x2e2824 });

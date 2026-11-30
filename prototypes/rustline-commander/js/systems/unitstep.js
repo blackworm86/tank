@@ -9,6 +9,7 @@ function updateUnits(dt) {
   const tk = state.tank;
   state.fogT = (state.fogT || 0) - dt; if (state.fogT <= 0) { state.fogT = 0.2; updateFog(); updateVision(); radarUpdate(0.2); }
   state.bldT = (state.bldT || 0) - dt; if (state.bldT <= 0) { state.bldT = 1; checkBuildings(); }
+  dodgeShells(); // morale.js (iteration 117): shells coming down beside our soldiers
   for (const e of state.ents) {
     if (!e.alive) { if (!e.gone && state.t - e.deathT > (e.veh ? 40 : 9)) e.gone = true; continue; }
     if (e.kind === 'tank' || UT[e.kind].inert || e.dummy) continue; // (a depot only stands there; a practice target neither moves nor shoots)
@@ -16,7 +17,9 @@ function updateUnits(dt) {
     if (e.rideOn && !e.rideOn.alive) dismount(e); // its jeep is gone: on foot again (ride.js)
     const g = e.group;
     if (g && !g.alert && dist2(e, tk) > 90 * 90) continue; // far and calm: asleep
+    if (e.surr != null && surrStep(e)) continue; // morale.js: hands up, till he is taken away
     e.think -= dt; e.cool -= dt; e.recoil = Math.max(0, (e.recoil || 0) - dt * 3);
+    moraleStep(e, dt); // morale.js (iteration 117)
     const w = weapon(UT[e.kind].w);
     if (!e.team && e.kind === 'sniper') w.range *= modOf(e).range; // iteration 116: a scout spotting for him
     if (e.think <= 0) {
@@ -24,7 +27,7 @@ function updateUnits(dt) {
       e.target = e.climbH != null ? null : pickTarget(e, w); // on a rock face: hands on the rock, no shooting
       e.cover = e.veh || e.rideOn ? 0 : e.target ? coverFrom(e, e.target.x, e.target.z) : coverAround(e);
       e.inCover = e.cover > 0;
-      if (e.team === 1) raiderThink(e, w);
+      if (e.team === 1 && e.morS !== 'broken') raiderThink(e, w); // a broken raider only runs (morale.js)
       if (!e.veh && !e.fixed && !e.garrison && !e.moving && raised(e) && state.t - (e.strandT || -99) > 2) unstrand(e);
     }
     if (e.garrison) { e.path = null; e.moving = false; e.y = e.vy = e.garrison.g + (e.floorY || 0); } // inside a building, at a window (a sniper on the top floor)
@@ -53,6 +56,7 @@ function updateUnits(dt) {
       let aligned = !e.veh || Math.abs(angDiff(e.turretYaw, want)) < ((ENEMY[e.kind] && ENEMY[e.kind].alignTol) || 0.2);
       if (w.arc && Math.abs(angDiff(e.heading, want)) > w.arc * Math.PI / 180) aligned = false; // outside the arc: swing first
       if (w.kind === 'ap' && e.moving) aligned = false;
+      if (e.morS === 'broken') aligned = false; // iteration 117: broken, he runs and does not fire
       if (e.kind === 'sniper' && e.moving) aligned = false; // a sniper shoots from a position, never on the move
       if (lurking(e)) { // an ambush: hold fire till they walk into it (or someone is hit)
         if (dist2(e, t) <= (w.range * tune.ambush_trigger) ** 2 || state.t - (e.shotT || -99) < 1) springAmbush(e.squad); else aligned = false;
@@ -312,12 +316,13 @@ function pickTarget(e, w) {
   const sight = (e.team ? tune.raider_sight * (w.sight || 1) : e.kind === 'sniper' ? tune.sniper_sight * modOf(e).sight : tune.sight_range) + (e.rank || 0) * 2;
   const spot = e.kind === 'sniper' && !e.team; // the sniper fires on what his side sees, as far as his rifle reaches (iteration 63)
   const R = w.indirect || spot ? w.range : Math.min(w.range, sight + (e.veh ? 6 : 0));
+  if (e.pref && e.pref.surr != null) e.pref = null;
   const up = o => Math.max(0, Math.min(tune.high_max, e.y - o.y)) * tune.high_sight; // iteration 65: from above he sees farther (never past his weapon)
   if (e.pref && e.pref.alive && dist2(e, e.pref) <= R * R && (w.indirect ? seenByTeam(e.pref, e.team) : canSee(e, e.pref))) return e.pref;
   if (e.pref && e.pref.alive && suppressing(e) && !w.indirect && dist2(e, e.pref) <= w.range * w.range) return e.pref; // suppression: at where it is, seen or not
   const c = [];
   for (const o of state.ents) {
-    if (!o.alive || o.team === e.team || o.inside) continue;
+    if (!o.alive || o.team === e.team || o.inside || o.surr != null) continue; // a man with his hands up is not a target
     if (w.noVeh && o.veh) continue; // dogs bite men, not hulls
     const d = dist2(e, o); if (d > Math.min(w.range, R + up(o)) ** 2) continue;
     if (e.team === 1 && (lurking(o) || stealthy(o)) && d > tune.ambush_reveal ** 2) continue; // an ambush, or a stealthy soldier, still unseen
@@ -473,6 +478,7 @@ function fire(e, t, w) {
     if (t.garrison) acc *= tune.bld_cover; // a man behind a window is a small target
     if (!e.team) acc = Math.min(0.97, acc * rankK(e, 'rank_acc') * modOf(e).acc);
     if (suppressed(e)) acc *= tune.suppress_acc;
+    if (e.morS === 'shaken') acc *= tune.mor_shaken_acc; // iteration 117: shaken, a worse aim
     if (!e.team && !e.veh && e.moving && gait(e) === 'run') acc *= tune.run_acc; // iteration 114: running, a worse aim
     if (e.squad && e.squad.order.sprungT != null && state.t - e.squad.order.sprungT < 4) acc = Math.min(0.97, acc * tune.ambush_bonus);
     const cover = t.veh || t.rideOn ? 0 : coverFrom(t, e.x, e.z); // a rider sits in the open
