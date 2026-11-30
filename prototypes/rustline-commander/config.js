@@ -464,6 +464,12 @@ window.CONFIG = {
   medic_radius: { value: 6, min: 1, max: 20, step: 0.5 },
   post_leash: { value: 3, min: 0, max: 15, step: 0.5 },           // iteration 133: metres round the spot the player sent a soldier to within which he may look for better cover
   dodge_back: { value: 1.2, min: 0, max: 6, step: 0.2 },          // seconds after a dodged shell bursts before the soldier goes back to his post
+  reflank_ang: { value: 50, min: 10, max: 120, step: 5 },         // iteration 134: a former flanker this near the pinners' bearing from the target goes round again
+  reflank_cd: { value: 12, min: 3, max: 60, step: 1 },            // and at most this often (seconds)
+  foe_bld_give: { value: 20, min: 5, max: 90, step: 5 },          // seconds a raider tries to reach a building's door before he gives it up
+  dog_hunt: { value: 60, min: 10, max: 150, step: 5 },            // metres a dog hunts a man its side sees
+  dog_nose: { value: 25, min: 0, max: 80, step: 5 },              // metres a dog smells a man it does not see
+  dog_keep: { value: 8, min: 3, max: 25, step: 1 },               // with no man to hunt, a dog keeps this far off a hull
   medic_seek: { value: 16, min: 0, max: 50, step: 1 },            // a medic walks to wounded friends this near
   medic_save: { value: 0.5, min: 0, max: 1, step: 0.05 },         // chance a soldier falling near a medic is saved
   medic_save_radius: { value: 10, min: 0, max: 40, step: 1 },

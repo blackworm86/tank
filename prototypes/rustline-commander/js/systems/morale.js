@@ -104,14 +104,16 @@ function brokenRun(e) {
   if (brokenMode(e) !== 'run' && fallBack(e)) return; // iteration 123: an expert or a veteran falls back to cover
   if (e.team === 1) {
     const o = nearestEnemyTo(e.x, e.z, 1, 40);
-    if (o && dist2(o, e) < tune.surr_r ** 2 && (!o.veh || o.kind === 'tank') && expOf(e) <= 1) { surrender(e, o); return; } // veterans and the elite never give up
+    const beast = ENEMY[e.kind] && ENEMY[e.kind].beast; // iteration 134: a dog never gives up, it runs
+    if (!beast && o && dist2(o, e) < tune.surr_r ** 2 && (!o.veh || o.kind === 'tank') && expOf(e) <= 1) { surrender(e, o); return; } // veterans and the elite never give up
     if (state.t - (e.fleeT || -99) < tune.mor_flee_cd && e.path && e.pi < e.path.length) return;
     e.fleeT = state.t;
     let ax = 0, az = 0;
     if (o) { const L = Math.sqrt(dist2(o, e)) || 1; ax = (e.x - o.x) / L; az = (e.z - o.z) / L; }
     const h = !e.routed && e.group && e.group.home, hl = h ? Math.hypot(h.x - e.x, h.z - e.z) : 0;
     if (h && hl > 4) { ax += (h.x - e.x) / hl * 0.4; az += (h.z - e.z) / hl * 0.4; }
-    const L = Math.hypot(ax, az) || 1, p = openSpot(e.x + ax / L * 10, e.z + az / L * 10) || openSpot(e.x + ax / L * 5, e.z + az / L * 5);
+    const L = Math.hypot(ax, az) || 1, a0 = Math.atan2(ax / L, az / L);
+    let p = null; for (const da of [0, 0.6, -0.6, 1.2, -1.2]) for (const r of [10, 5]) if (!p) p = openSpot(e.x + Math.sin(a0 + da) * r, e.z + Math.cos(a0 + da) * r); // iteration 134: round an obstacle (a hull close by) if straight back is shut
     if (p) setDest(e, p.x, p.z);
     return;
   }
