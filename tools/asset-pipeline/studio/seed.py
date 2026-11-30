@@ -249,6 +249,16 @@ SOLDIERS = [
 ]
 
 
+# KIT: a man-made structure as a kit of repeating pieces (iteration 137, rule B8): the bridges first, buildings next.
+TEMPLATES['kit'] = {'name': 'Kit di una struttura (ponti, edifici)', 'v': 1, 'attach': "Nessun allegato: con un'immagine allegata Gemini la ricopia quasi uguale. Lo stile sta tutto nel testo.",
+    'text': 'Concept sheet for a modular kit of one man-made structure in an original post-apocalyptic real-time tactics video game seen from a high isometric camera. Top half: the whole structure assembled, one three-quarter view from above and one orthographic side elevation, a 1.8 m human figure and a 7 m long tracked tank on it for scale. Bottom half: the same structure taken apart into its repeating pieces laid out in a row, each piece alone in a three-quarter view and an orthographic side view at the same scale as above, in this order: {SUBJECT} Every piece shows its real construction - members, joints, bolts, rivets, reinforcement, planks - and the materials read clearly: concrete, brick, stone, timber, steel, corrugated iron. Plain light grey background, soft even lighting, no text, no numbers, no labels, no logos. An original design, not a copy of any real structure.\n\nStyle: chunky, clean low-poly 3D, like a game model lit by the sun - flat-shaded faces with small bevelled edges, no black outlines, no ink lines, no cel shading, no cartoon or toy look. Realistic proportions. Everything is decades old, damaged and mended by hand: weathered and stained concrete with exposed rusty rebar where it broke, rotten and replaced planks, rust with orange runs, missing pieces, steel plates and logs laid over the gaps, rope lashings.'}
+BRIDGES = [
+    ('wood', 'Ponte di legno (fino a 12 m)', "a timber trestle road bridge about 6 m wide for one lane of traffic. Pieces: (1) the abutment, a stone or log crib wall that holds the bank and carries the deck's end; (2) one 4 m bay of deck - planks laid across on longitudinal stringers, a kerb log on each edge; (3) one trestle bent - four or five round piles driven into the river bed, a cap beam on top, diagonal cross braces, iron bands; (4) one 2 m stretch of railing - square posts and two horizontal rails, lashed; (5) a damaged bay mended with logs laid across."),
+    ('conc', 'Ponte di cemento (12-40 m)', 'a reinforced concrete girder road bridge about 7 m wide carrying a two-lane road over a river. Pieces: (1) the abutment, a concrete wall with wing walls that hold the bank; (2) one 10 m span - a deck slab on three or four precast concrete beams; (3) one pier - two round columns on a footing in the river bed under a cap beam; (4) one 2 m stretch of parapet - a low concrete wall with drain holes; (5) a fallen span replaced by steel girders under riveted steel plates with a pipe railing.'),
+    ('steel', 'Ponte di ferro (oltre 40 m)', 'a riveted steel through-truss road bridge about 7 m wide over a wide river, the road deck between two trusses about 5 m tall. Pieces: (1) the abutment, a stone or concrete pier head with the bearing shoes; (2) one 6 m truss panel - top chord, bottom chord, verticals and diagonals built from riveted plates and angles, the cross beams under the deck and the top bracing between the two trusses; (3) one 6 m bay of deck - a concrete slab or timber planks on steel stringers; (4) one masonry river pier under a span joint; (5) a panel with a bent, shot-through diagonal mended with a welded rail and chains.'),
+]
+
+
 def card(group, cid, name, tpl, subject, roles, spec=None, budget=None):
     return {'id': cid, 'name': name, 'group': group, 'template': tpl, 'roles': roles, 'spec': spec, 'budget': budget,
             'status': 'in codice' if not spec else 'abbozzo', 'phases': ['ok'] + ['todo'] * 7,
@@ -272,6 +282,7 @@ def main():
                                    chosen='5867f02b242d4262db63b2d61930c63c',  # references/concepts/stile/tre-scafi-riferimento.png
                                    ref="I tre mezzi del giocatore come sono nel gioco, alla stessa scala: da sinistra APC, carro leggero, carro principale. Si allega alle tavole dei Sistemi e dei Sistemi avanzati, così Gemini monta il pezzo sui nostri mezzi veri. Va rifatta quando cambia un modello.")
     for i, n, s in WEAPONS: docs['cards/weapon:' + i] = card('Armi', 'weapon:' + i, n, W, s, ['weapon:' + i] + ['weapon:%s:%d' % (i, l) for l in (1, 2, 3)], None, 800)
+    for i, n, s in BRIDGES: docs['cards/bridge:' + i] = card('Ponti', 'bridge:' + i, n, 'kit', s, ['bridge:' + i], None, None)  # spec in assets/voxspecs, off while bridges_on is 0
     for i, n, s in SOLDIERS: docs['cards/soldier:' + i] = card('Soldati', 'soldier:' + i, n, S, s, ['soldier:' + i], None, 600)
     for path, d in docs.items():
         with open(os.path.join(OUT, path.replace(':', '_') + '.json'), 'w', encoding='utf-8') as f: json.dump(d, f, ensure_ascii=False, indent=1)

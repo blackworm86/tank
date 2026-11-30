@@ -128,16 +128,18 @@ window.CONFIG = {
   ground_rough: { value: 0.5, min: 0, max: 1.5, step: 0.05 },       // the little relief of open ground on the 25 cm grid (m; rock twice)
   river_chance: { value: 0.65, min: 0, max: 1, step: 0.05 },     // chance a sector without the river geography still has a river
   river_fords: { value: 1, min: 0, max: 3, step: 1 },            // fords on a river that is not the wide one (the wide river always has 2)
+  bridges_on: { value: 0, min: 0, max: 1, step: 1 },              // iteration 137: 0 = a road crosses water by a ford (the bridges' look is on hold), 1 = by a bridge (js/bridges.js)
+  ford_depth: { value: 0.6, min: 0.2, max: 1.2, step: 0.05 },      // metres of water over a ford's bed (under water_deep: a tank and a man wade it)
   bridge_rubble: { value: 1, min: 1, max: 1, step: 1 },          // a blown bridge deck lies this many metres under the water: a ford of wreckage, never a gap
   bridge_high: { value: 8, min: 0, max: 20, step: 1 },          // a bridge's deck stands at the higher bank, at most this many metres over its least height
   bridge_clear: { value: 1.3, min: 0.1, max: 3, step: 0.1 },     // metres a bridge's deck stands over the water at least (js/bridges.js)
   bridge_min_cells: { value: 12, min: 1, max: 40, step: 1 },     // a crossing over fewer road cells than this is a causeway of earth, not a bridge
   bridge_conc: { value: 0.3, min: 0, max: 1, step: 0.05 },        // chance a bridge out of the city is concrete rather than wood (js/bridges.js)
-  bridge_conc_len: { value: 25, min: 8, max: 40, step: 1 },      // a bridge longer than this (m) is always concrete
   bridge_wear: { value: 0.7, min: 0, max: 1, step: 0.05 },        // A8 (iteration 87): how much of a bridge is missing, broken or patched (planks, railings, parapets, plates)
   bridge_rebuilt: { value: 0.35, min: 0, max: 1, step: 0.05 },     // A8: chance a bridge of two spans or more has one rebuilt (logs on wood, steel girders on concrete)
-  bridge_wood_span: { value: 4, min: 2, max: 6, step: 0.5 },      // metres between a wooden bridge's rows of piles
-  bridge_conc_span: { value: 9, min: 5, max: 12, step: 0.5 },     // metres between a concrete bridge's piers
+  bridge_wood_len: { value: 12, min: 4, max: 40, step: 1 },       // B8 (iteration 137): a bridge longer than this (m) is not wooden; the bays and piers are the kit's (assets/voxspecs)
+  bridge_steel_len: { value: 40, min: 12, max: 120, step: 1 },     // a bridge longer than this is a steel truss
+  bridge_steel: { value: 0.3, min: 0, max: 1, step: 0.05 },        // chance a bridge longer than bridge_wood_len is a steel truss anyway
   terrace_on: { value: 1, min: 0, max: 1, step: 1 },             // iteration 136: the land settles on levels (1) or keeps its free relief (0)
   terrace_step: { value: 3, min: 1, max: 6, step: 0.5 },          // metres between two levels
   terrace_levels: { value: 3, min: 1, max: 6, step: 1 },          // levels over the low ground at most (a valley's or basin's rock wall one more)
