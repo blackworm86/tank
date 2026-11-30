@@ -7,8 +7,10 @@
 'use strict';
 
 /** The open seats of each vehicle that carries riders: [metres right, metres forward] from its centre. */
-const RIDE_SEATS = { jeep: [[0.42, 0.15], [-0.48, -1.15], [0.48, -1.15], [-0.42, 0.15]],
-  htrack: [[-0.55, -0.2], [0.55, -0.2], [-0.55, -1.0], [0.55, -1.0], [-0.55, -1.8], [0.55, -1.8]] };
+const RIDE_SEATS = { jeep: [[0.32, 0.02], [-0.4, -1.15], [0.4, -1.15], [-0.32, 0.02]], // iteration 145: the seats of the models in true metres
+  htrack: [[-0.62, -0.4], [0.62, -0.4], [-0.62, -1.1], [0.62, -1.1], [-0.62, -1.8], [0.62, -1.8]] };
+/** The floor each transport's riders stand on, above its ground (metres; the models' tub and bed). */
+const RIDE_FLOOR = { jeep: 0.53, htrack: 0.78 };
 /** A squad's own transport (jeep or half-track), or null. */
 function transportOf(sq) { return (sq && sq.members.find(m => m && m.alive && TRANSPORTS.includes(m.kind))) || null; }
 /** How many soldiers the vehicle carries (config <kind>_seats, at most its drawn seats). */
@@ -27,7 +29,7 @@ function mountOn(m, v) {
 /** Keeps a rider on its seat as the vehicle moves and turns. */
 function seatPos(m) {
   const v = m.rideOn, [r, f] = RIDE_SEATS[v.kind][m.seat], s = Math.sin(v.heading), c = Math.cos(v.heading);
-  m.x = v.x + s * f + c * r; m.z = v.z + c * f - s * r; m.y = m.vy = (v.vy ?? v.y) + 0.45;
+  m.x = v.x + s * f + c * r; m.z = v.z + c * f - s * r; m.y = m.vy = (v.vy ?? v.y) + (RIDE_FLOOR[v.kind] ?? 0.45);
 }
 /** Soldier m jumps down beside the vehicle, on its seat's side. */
 function dismount(m) {

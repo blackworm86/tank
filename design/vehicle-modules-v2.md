@@ -421,6 +421,35 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Mezzi rifatti sui concept e un'unica scala per uomini e mezzi (iterazione 145; il direttore: "non sono per nulla
+  soddisfatto dei modelli che hai creato. serve maggior dettaglio e aderenza ai concept, superfici oblique, più
+  poligoni, come hai fatto per i 3 mezzi del giocatore. rifalli" e "sarà poi necessario ridefinire le dimensioni degli
+  esseri umani, le proporzioni ora sono tutte sballate (la jeep è piccolissima)"). I dieci mezzi alleati e predoni
+  rifatti sulle tavole in `tools/asset-pipeline/unit_specs.py`: lamiere sagomate e smussate (il `Loft` del kit ha ora
+  lo smusso, `bevel`), casematte e cofani inclinati, torretta a cuneo sul carro leggero, mantelletto fuso sul
+  cacciacarri, catene, gonne di lamiere spaiate, lama da ruspa, rostro chiodato, gabbia di tubi, mitragliatrici con
+  camicia e cassetta. **Seconda passata** (il direttore: "Lavora ancora sui modelli, sono ancora di qualità scadente;
+  togli qualsiasi forma aumana a bordo dei modelli, li inseriremo successivamente. Voglio unaggior dettaglio e ancora
+  più aderenza ai concept; se necessario ridisegna anche gli scafi del giocatore, i modelli devono essere sexy,
+  coerenti nelle dimensioni e nello stile, completi, animati, dinamici, gli accessori a bordo piazzati con perizia e
+  coerenza strutturale e formale."): nessuna figura umana a bordo (mitraglieri, piloti, passeggeri dei livelli
+  Maniglie: al loro posto schienali, maniglioni, il sellino posteriore della moto con la cassetta di bottiglie
+  incendiarie); ruote tornite (`wheel()` in `build.py`: pneumatico col battistrada a tasselli, cerchio, dadi;
+  ruota portante a disco; ruota motrice dentata) su tutti i 13 mezzi, scafi del giocatore compresi, così lo stile
+  è uno solo; sulle tavole: jeep con gomme più grandi, parafanghi piatti sopra, passaruota dietro, longheroni fino ai
+  paraurti, verricello, mitragliatrice su palo alto; semicingolato con costole, lamiere chiodate, cinghie delle
+  taniche, porte posteriori; carro leggero con lo scafo più stretto e basso dei parafanghi a ripiano; carro predoni
+  con torretta bassa e larga, due portelli, griglie motore; camion a due assi col carico legato sopra le sponde;
+  buggy grigio con la gabbia d'acciaio e la ruota di scorta coricata sul portapacchi; semovente grigio come la
+  tavola; tecnica con la mitragliatrice alta sul palo. 2.700-11.500 triangoli (budget per famiglia: moto 4.000, ruote
+  8.500, semicingolato 10.000, cingoli 12.000; scafi del giocatore 7.500). Provate le animazioni nella prova mezzi:
+  ruote che girano, cingoli che scorrono, sterzo delle ruote anteriori, antenne, torretta e cannone. **Scala:** il soldato era 2,38 unità
+  e i mezzi metri x 0,8, cioè un uomo di 2,97 m. Ora 1 unità = 1 m: `model_veh_scale` 1,0, `model_man_scale` 1,1
+  (soldato di 1,8 m). Ingombri di gioco dei mezzi x 1,25 (jeep 1,75, semicingolato e carro leggero 2,4,
+  cacciacarri, camion e carro predoni 2,5, semovente e MBT 2,75, APC 2,5, tecnica 2, buggy 1,6, moto 1,25); posti
+  di jeep e semicingolato sui sedili e sul pianale dei modelli, i soldati del gioco a bordo. Provati in gioco: salita
+  nell'APC, jeep e semicingolato, ingresso in un edificio, la prova mezzi con tutti e 13. Prove:
+  `production/qa/evidence/i145-*.jpg`.
 - Scendere da jeep e half track (iterazione 144; il direttore: "non c'è modo di far scendere i soldati da jeep e half
   track"). Un click destro rapido sul mezzo su cui la squadra viaggia (o sul suo mezzo, con uomini a bordo) li fa
   scendere: prima dava "Vai qui". Tenendo premuto, "Scendi dal mezzo" è la prima riga del menu. Le righe per uscire

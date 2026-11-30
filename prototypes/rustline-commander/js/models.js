@@ -341,7 +341,7 @@ function modelsGameScene() {
   for (const [x, z] of [[-14.5, 2.5], [-13, 3.6]]) { const m = makeSoldier('rifle'); m.position.set(x, 0, z); m.rotation.y = 0.75; s.add(m); }
   const c = new THREE.PerspectiveCamera(tune.cam_fov, W / (H - 60), 1, 500), pitch = tune.cam_pitch * Math.PI / 180, dist = 24;
   c.position.set(0, Math.sin(pitch) * dist, Math.cos(pitch) * dist); c.lookAt(0, 1, 0);
-  return { scene: s, views: [{ rect: [0, 60, W, H - 60], cam: c, name: '' }], tris: modelTris(row[0]), title: 'In gioco: mezzi in scala ' + tune.model_veh_scale + ', soldati 1,45; nudo, moduli liv. 1, moduli liv. 3; ' + row[0].userData.src };
+  return { scene: s, views: [{ rect: [0, 60, W, H - 60], cam: c, name: '' }], tris: modelTris(row[0]), title: 'In gioco: mezzi in scala ' + tune.model_veh_scale + ', soldati ' + tune.model_man_scale + '; nudo, moduli liv. 1, moduli liv. 3; ' + row[0].userData.src };
 }
 /** Page 'units' (?page=units, key 3): the allied and raider vehicles from their concepts at the game's scale, each with its name, by two soldiers. */
 const MODEL_UNITS = ['unit_td', 'unit_ltank', 'unit_htrack', 'unit_jeep', 'raider_tank', 'raider_spg', 'raider_truck', 'raider_technical', 'raider_buggy', 'raider_bike'];
@@ -352,13 +352,14 @@ function modelsUnitsScene() {
   ids.forEach((id, i) => {
     const m = makeAssetVehicle(id), col = i % 5, row = Math.floor(i / 5);
     if (m.userData.ring) m.userData.ring.visible = false;
-    m.position.set((col - 2) * 7.2, 0, (row - 0.5) * 8.5); m.rotation.y = 0.75; s.add(m);
-    labels.push({ name: ASSETS.cat[id].name, at: new THREE.Vector3((col - 2) * 7.2, 0, (row - 0.5) * 8.5 + 3.2) });
+    const x = (col - 2) * 9.5, z = (row - 0.5) * 10.5;
+    m.position.set(x, 0, z); m.rotation.y = 0.75; s.add(m);
+    labels.push({ name: ASSETS.cat[id].name, at: new THREE.Vector3(x, 0, z + 3.8) });
+    const man = makeSoldier(id.startsWith('raider') ? 'r_rifle' : 'rifle'); man.position.set(x - 2.0, 0, z + 1.85); man.rotation.y = 0.75; s.add(man); // iteration 145: a 1.8 m man beside each
   });
-  for (const [x, z] of [[-21, -3], [-20.2, -2.2]]) { const m = makeSoldier('rifle'); m.position.set(x, 0, z); m.rotation.y = 0.75; s.add(m); }
-  const c = new THREE.PerspectiveCamera(tune.cam_fov, W / (H - 60), 1, 500), pitch = tune.cam_pitch * Math.PI / 180, dist = 38;
+  const c = new THREE.PerspectiveCamera(tune.cam_fov, W / (H - 60), 1, 500), pitch = tune.cam_pitch * Math.PI / 180, dist = 46;
   c.position.set(0, Math.sin(pitch) * dist, Math.cos(pitch) * dist + 1); c.lookAt(0, 0, 0.5);
-  return { scene: s, views: [{ rect: [0, 60, W, H - 60], cam: c, name: '' }], labels, cam: c, tris: ids.reduce((a, id) => a + assetParts(id).tris, 0), title: 'Alleati e predoni dai concept, in scala ' + tune.model_veh_scale };
+  return { scene: s, views: [{ rect: [0, 60, W, H - 60], cam: c, name: '' }], labels, cam: c, tris: ids.reduce((a, id) => a + assetParts(id).tris, 0), title: 'Alleati e predoni dai concept, mezzi in scala ' + tune.model_veh_scale + ', soldati ' + tune.model_man_scale + ' (1,8 m)' };
 }
 /** The sheet's labels (drawn on the 2D canvas over the views). */
 function drawModelsLabels(M) {

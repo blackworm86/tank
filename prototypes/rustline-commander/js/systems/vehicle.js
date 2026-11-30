@@ -10,9 +10,9 @@
  * tank's own values (the battle tank is the 1.0 of everything).
  */
 const HULLS = {
-  apc: { name: 'APC modulare', short: 'APC', desc: ['Veloce, corazza leggera.', 'Cannoncino 25mm + coass.', '4 sistemi avanzati.'], weapon: 'ac25', slots: 4, weightK: 1, rad: 2.0 },
-  light: { name: 'Carro leggero', short: 'Leggero', desc: ['Velocissimo, sottile.', 'Cannone 75mm + coass.', '3 sistemi avanzati.'], weapon: 'c75', slots: 3, weightK: 0.5, rad: 1.9 },
-  mbt: { name: 'Carro da battaglia', short: 'MBT', desc: ['Corazza spessa,', 'cannone 105mm + coass.', '2 sistemi avanzati.'], weapon: 'c105', slots: 2, weightK: 0.15, rad: 2.2 },
+  apc: { name: 'APC modulare', short: 'APC', desc: ['Veloce, corazza leggera.', 'Cannoncino 25mm + coass.', '4 sistemi avanzati.'], weapon: 'ac25', slots: 4, weightK: 1, rad: 2.5 },
+  light: { name: 'Carro leggero', short: 'Leggero', desc: ['Velocissimo, sottile.', 'Cannone 75mm + coass.', '3 sistemi avanzati.'], weapon: 'c75', slots: 3, weightK: 0.5, rad: 2.4 },
+  mbt: { name: 'Carro da battaglia', short: 'MBT', desc: ['Corazza spessa,', 'cannone 105mm + coass.', '2 sistemi avanzati.'], weapon: 'c105', slots: 2, weightK: 0.15, rad: 2.75 },
 };
 const HULL_IDS = ['apc', 'light', 'mbt'];
 
