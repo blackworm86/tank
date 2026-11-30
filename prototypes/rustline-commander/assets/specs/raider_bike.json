@@ -1,0 +1,429 @@
+{
+ "id": "raider_bike",
+ "family": "unit.bike",
+ "status": "abbozzo",
+ "use": [
+  "raider:bike"
+ ],
+ "name": "Moto predoni",
+ "concept": "references/concepts/moto-predoni/moto-predoni-v01.png",
+ "notes": "Tavola v01: a stripped motorcycle, 2.3 m, scrap plates on the headlight and the tank, sidebags and a bedroll, a rider in leather with a helmet and goggles; the rider's upper body turns to throw (the turret), the front wheel steers, the bike leans into turns.",
+ "budget": 1000,
+ "collision": {
+  "radius": 1.4
+ },
+ "view": 5,
+ "running": {
+  "travel": 0.1,
+  "tyres": [
+   {
+    "x": 0,
+    "y": 0.34,
+    "z": 0.85,
+    "r": 0.34,
+    "w": 0.13,
+    "steer": true,
+    "disc": "dark"
+   },
+   {
+    "x": 0,
+    "y": 0.35,
+    "z": -0.75,
+    "r": 0.35,
+    "w": 0.17,
+    "disc": "dark"
+   }
+  ]
+ },
+ "parts": [
+  {
+   "kit": "Beam",
+   "a": [
+    0,
+    0.78,
+    0.7
+   ],
+   "b": [
+    0,
+    0.32,
+    -0.65
+   ],
+   "t": 0.07,
+   "mat": "dark"
+  },
+  {
+   "kit": "Beam",
+   "a": [
+    0,
+    0.6,
+    -0.1
+   ],
+   "b": [
+    0,
+    0.32,
+    -0.75
+   ],
+   "t": 0.06,
+   "mat": "dark"
+  },
+  {
+   "kit": "Loft",
+   "pts": [
+    [
+     0.62,
+     0.82,
+     0.14
+    ],
+    [
+     0.62,
+     1.0,
+     0.13
+    ],
+    [
+     -0.1,
+     1.0,
+     0.15
+    ],
+    [
+     -0.15,
+     0.8,
+     0.14
+    ]
+   ],
+   "mat": "rgrey"
+  },
+  {
+   "kit": "Box",
+   "at": [
+    0,
+    0.55,
+    0.0
+   ],
+   "p": {
+    "Size": [
+     0.3,
+     0.5,
+     0.35
+    ]
+   },
+   "mat": "dark"
+  },
+  {
+   "kit": "Cylinder",
+   "ax": "z",
+   "at": [
+    0.14,
+    0.38,
+    -0.5
+   ],
+   "p": {
+    "Radius": 0.05,
+    "Length": 0.9,
+    "Sides": 6
+   },
+   "mat": "steel"
+  },
+  {
+   "kit": "Box",
+   "at": [
+    0,
+    0.94,
+    -0.45
+   ],
+   "p": {
+    "Size": [
+     0.26,
+     0.55,
+     0.1
+    ]
+   },
+   "mat": "leather"
+  },
+  {
+   "kit": "Beam",
+   "a": [
+    0.08,
+    1.15,
+    0.82
+   ],
+   "b": [
+    0.08,
+    0.33,
+    0.85
+   ],
+   "t": 0.04,
+   "mat": "steel",
+   "mirror": true
+  },
+  {
+   "kit": "Beam",
+   "a": [
+    0.35,
+    1.2,
+    0.7
+   ],
+   "b": [
+    -0.35,
+    1.2,
+    0.7
+   ],
+   "t": 0.03,
+   "mat": "dark"
+  },
+  {
+   "kit": "Cylinder",
+   "ax": "z",
+   "at": [
+    0,
+    1.05,
+    0.95
+   ],
+   "p": {
+    "Radius": 0.1,
+    "Length": 0.12,
+    "Sides": 8
+   },
+   "mat": "dark"
+  },
+  {
+   "kit": "Cylinder",
+   "ax": "z",
+   "at": [
+    0,
+    1.05,
+    1.015
+   ],
+   "p": {
+    "Radius": 0.08000000000000002,
+    "Length": 0.02,
+    "Sides": 8
+   },
+   "mat": "lens"
+  },
+  {
+   "kit": "Plate",
+   "at": [
+    0,
+    0.92,
+    0.78
+   ],
+   "p": {
+    "Width": 0.28,
+    "Length": 0.3,
+    "Thick": 0.02,
+    "Bolts": 0
+   },
+   "mat": "rred",
+   "rot": [
+    70,
+    0,
+    0
+   ]
+  },
+  {
+   "kit": "Box",
+   "at": [
+    0.24,
+    0.72,
+    -0.62
+   ],
+   "p": {
+    "Size": [
+     0.16,
+     0.45,
+     0.35
+    ]
+   },
+   "mat": "leather",
+   "mirror": true
+  },
+  {
+   "kit": "Bundle",
+   "at": [
+    0,
+    1.06,
+    -0.82
+   ],
+   "p": {
+    "Width": 0.4,
+    "Length": 0.3,
+    "Height": 0.2
+   },
+   "mat": "canvas2"
+  },
+  {
+   "kit": "Box",
+   "at": [
+    0.12,
+    0.62,
+    0.15
+   ],
+   "p": {
+    "Size": [
+     0.12,
+     0.45,
+     0.14
+    ]
+   },
+   "mat": "leather",
+   "rot": [
+    30,
+    0,
+    0
+   ],
+   "mirror": true
+  },
+  {
+   "kit": "Box",
+   "at": [
+    0.12,
+    0.36,
+    0.3
+   ],
+   "p": {
+    "Size": [
+     0.12,
+     0.14,
+     0.4
+    ]
+   },
+   "mat": "leather",
+   "mirror": true
+  }
+ ],
+ "turret": {
+  "at": [
+   0,
+   1.0,
+   -0.25
+  ],
+  "parts": [
+   {
+    "kit": "Box",
+    "at": [
+     0,
+     0.32,
+     0.05
+    ],
+    "p": {
+     "Size": [
+      0.4,
+      0.26,
+      0.55
+     ]
+    },
+    "mat": "leather",
+    "rot": [
+     18,
+     0,
+     0
+    ]
+   },
+   {
+    "kit": "Cylinder",
+    "ax": "y",
+    "at": [
+     0,
+     0.72,
+     0.18
+    ],
+    "p": {
+     "Radius": 0.1,
+     "Length": 0.2,
+     "Sides": 6
+    },
+    "mat": "skin"
+   },
+   {
+    "kit": "Cylinder",
+    "ax": "y",
+    "at": [
+     0,
+     0.82,
+     0.18
+    ],
+    "p": {
+     "Radius": 0.14,
+     "Length": 0.14,
+     "Sides": 8
+    },
+    "mat": "rbrown"
+   },
+   {
+    "kit": "Beam",
+    "a": [
+     0.2,
+     0.5,
+     0.15
+    ],
+    "b": [
+     0.3,
+     0.2,
+     0.85
+    ],
+    "t": 0.08,
+    "mat": "leather",
+    "mirror": true
+   }
+  ],
+  "gun": {
+   "at": [
+    0.25,
+    0.5,
+    0.1
+   ],
+   "parts": [
+    {
+     "kit": "Cylinder",
+     "ax": "z",
+     "at": [
+      0,
+      0,
+      0.1
+     ],
+     "p": {
+      "Radius": 0.04,
+      "Length": 0.16,
+      "Sides": 6
+     },
+     "mat": "glass"
+    },
+    {
+     "kit": "Cylinder",
+     "ax": "z",
+     "at": [
+      0,
+      0,
+      0.2
+     ],
+     "p": {
+      "Radius": 0.02,
+      "Length": 0.06,
+      "Sides": 5
+     },
+     "mat": "cloth"
+    }
+   ],
+   "fx": [
+    {
+     "name": "FX.muzzle",
+     "at": [
+      0,
+      0,
+      0.25
+     ]
+    }
+   ]
+  }
+ },
+ "fx": [
+  {
+   "name": "FX.exhaust",
+   "at": [
+    0.14,
+    0.38,
+    -0.95
+   ]
+  }
+ ]
+}

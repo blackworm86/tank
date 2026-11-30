@@ -1,0 +1,730 @@
+{
+ "id": "raider_truck",
+ "family": "unit.wheeled",
+ "status": "abbozzo",
+ "use": [
+  "raider:truck"
+ ],
+ "name": "Camion predoni",
+ "concept": "references/concepts/camion-predoni/camion-predoni-v01.png",
+ "notes": "Tavola v01: a big old cargo truck, 7.7 m, armoured with scrap plates, grilles over the windscreen and the side windows, an exhaust stack by the cab, a troop bed with sheet-metal walls and firing slots, spare tyre and crates on top. Front wheels steer, a tandem axle behind; a machine gun on the cab roof.",
+ "budget": 2000,
+ "collision": {
+  "radius": 3.6
+ },
+ "view": 13,
+ "running": {
+  "travel": 0.14,
+  "tyres": [
+   {
+    "x": 1.0,
+    "y": 0.56,
+    "z": 2.6,
+    "r": 0.56,
+    "w": 0.4,
+    "steer": true,
+    "disc": "rust"
+   },
+   {
+    "x": 1.0,
+    "y": 0.56,
+    "z": -1.6,
+    "r": 0.56,
+    "w": 0.42,
+    "disc": "rust"
+   },
+   {
+    "x": 1.0,
+    "y": 0.56,
+    "z": -2.8,
+    "r": 0.56,
+    "w": 0.42,
+    "disc": "rust"
+   }
+  ]
+ },
+ "parts": [
+  {
+   "kit": "Loft",
+   "pts": [
+    [
+     3.65,
+     0.8,
+     0.78
+    ],
+    [
+     3.65,
+     1.62,
+     0.78
+    ],
+    [
+     2.3,
+     1.72,
+     0.86
+    ],
+    [
+     2.3,
+     0.8,
+     0.86
+    ]
+   ],
+   "mat": "rgrey"
+  },
+  {
+   "kit": "Grille",
+   "at": [
+    0,
+    1.2,
+    3.66
+   ],
+   "p": {
+    "Width": 1.3,
+    "Length": 0.7,
+    "Slats": 7
+   },
+   "rot": [
+    90,
+    0,
+    0
+   ]
+  },
+  {
+   "kit": "Box",
+   "at": [
+    0,
+    0.7,
+    3.85
+   ],
+   "p": {
+    "Size": [
+     2.4,
+     0.18,
+     0.24
+    ]
+   },
+   "mat": "rust"
+  },
+  {
+   "kit": "Stripe",
+   "at": [
+    0,
+    0.78,
+    3.97
+   ],
+   "p": {
+    "Width": 2.2,
+    "Length": 0.16,
+    "Count": 8
+   },
+   "rot": [
+    90,
+    0,
+    0
+   ]
+  },
+  {
+   "kit": "Cylinder",
+   "ax": "z",
+   "at": [
+    0.95,
+    1.35,
+    3.6
+   ],
+   "p": {
+    "Radius": 0.1,
+    "Length": 0.12,
+    "Sides": 8
+   },
+   "mat": "dark",
+   "mirror": true
+  },
+  {
+   "kit": "Cylinder",
+   "ax": "z",
+   "at": [
+    0.95,
+    1.35,
+    3.665
+   ],
+   "p": {
+    "Radius": 0.08000000000000002,
+    "Length": 0.02,
+    "Sides": 8
+   },
+   "mat": "lens",
+   "mirror": true
+  },
+  {
+   "kit": "Loft",
+   "pts": [
+    [
+     3.4,
+     1.1,
+     0.16
+    ],
+    [
+     3.3,
+     1.2,
+     0.18
+    ],
+    [
+     2.0,
+     1.22,
+     0.18
+    ],
+    [
+     1.9,
+     1.1,
+     0.16
+    ]
+   ],
+   "mat": "rgrey",
+   "at": [
+    1.0,
+    0,
+    0
+   ],
+   "mirror": true
+  },
+  {
+   "kit": "Loft",
+   "pts": [
+    [
+     2.3,
+     0.85,
+     1.15
+    ],
+    [
+     2.3,
+     2.7,
+     1.08
+    ],
+    [
+     1.05,
+     2.75,
+     1.08
+    ],
+    [
+     1.05,
+     0.85,
+     1.15
+    ]
+   ],
+   "mat": "rgrey"
+  },
+  {
+   "kit": "Grille",
+   "at": [
+    0,
+    2.25,
+    2.31
+   ],
+   "p": {
+    "Width": 1.6,
+    "Length": 0.6,
+    "Slats": 6
+   },
+   "rot": [
+    90,
+    0,
+    0
+   ]
+  },
+  {
+   "kit": "Grille",
+   "at": [
+    1.14,
+    2.2,
+    1.7
+   ],
+   "p": {
+    "Width": 0.8,
+    "Length": 0.5,
+    "Slats": 5
+   },
+   "rot": [
+    0,
+    0,
+    90
+   ],
+   "mirror": true
+  },
+  {
+   "kit": "Plate",
+   "at": [
+    1.17,
+    1.4,
+    1.7
+   ],
+   "p": {
+    "Width": 0.9,
+    "Length": 0.8,
+    "Thick": 0.03,
+    "Bolts": 1.0
+   },
+   "mat": "rust",
+   "rot": [
+    0,
+    0,
+    -90
+   ],
+   "mirror": true
+  },
+  {
+   "kit": "Plate",
+   "at": [
+    0.5,
+    2.76,
+    1.7
+   ],
+   "p": {
+    "Width": 0.6,
+    "Length": 0.7,
+    "Thick": 0.03,
+    "Bolts": 1.0
+   },
+   "mat": "plate"
+  },
+  {
+   "kit": "Cylinder",
+   "ax": "y",
+   "at": [
+    1.25,
+    2.1,
+    1.0
+   ],
+   "p": {
+    "Radius": 0.08,
+    "Length": 2.2,
+    "Sides": 6
+   },
+   "mat": "dark"
+  },
+  {
+   "kit": "Cylinder",
+   "ax": "z",
+   "at": [
+    1.1,
+    0.85,
+    1.6
+   ],
+   "p": {
+    "Radius": 0.28,
+    "Length": 0.9,
+    "Sides": 10
+   },
+   "mat": "steel"
+  },
+  {
+   "kit": "Box",
+   "at": [
+    0,
+    0.95,
+    -1.35
+   ],
+   "p": {
+    "Size": [
+     2.4,
+     4.9,
+     0.12
+    ]
+   },
+   "mat": "rust"
+  },
+  {
+   "kit": "Box",
+   "at": [
+    1.18,
+    1.7,
+    -1.35
+   ],
+   "p": {
+    "Size": [
+     0.06,
+     4.9,
+     1.4
+    ]
+   },
+   "mat": "rgrey",
+   "mirror": true
+  },
+  {
+   "kit": "Box",
+   "at": [
+    0,
+    1.7,
+    -3.78
+   ],
+   "p": {
+    "Size": [
+     2.4,
+     0.06,
+     1.4
+    ]
+   },
+   "mat": "rgrey"
+  },
+  {
+   "kit": "Box",
+   "at": [
+    1.22,
+    1.9,
+    0.2
+   ],
+   "p": {
+    "Size": [
+     0.03,
+     0.45,
+     0.12
+    ]
+   },
+   "mat": "dark",
+   "mirror": true
+  },
+  {
+   "kit": "Box",
+   "at": [
+    1.22,
+    1.9,
+    -0.9
+   ],
+   "p": {
+    "Size": [
+     0.03,
+     0.45,
+     0.12
+    ]
+   },
+   "mat": "dark",
+   "mirror": true
+  },
+  {
+   "kit": "Box",
+   "at": [
+    1.22,
+    1.9,
+    -2.0
+   ],
+   "p": {
+    "Size": [
+     0.03,
+     0.45,
+     0.12
+    ]
+   },
+   "mat": "dark",
+   "mirror": true
+  },
+  {
+   "kit": "Box",
+   "at": [
+    1.22,
+    1.9,
+    -3.1
+   ],
+   "p": {
+    "Size": [
+     0.03,
+     0.45,
+     0.12
+    ]
+   },
+   "mat": "dark",
+   "mirror": true
+  },
+  {
+   "kit": "Plate",
+   "at": [
+    1.23,
+    1.45,
+    -0.5
+   ],
+   "p": {
+    "Width": 0.7,
+    "Length": 1.0,
+    "Thick": 0.03,
+    "Bolts": 1.0
+   },
+   "mat": "plate",
+   "rot": [
+    0,
+    0,
+    -90
+   ]
+  },
+  {
+   "kit": "Plate",
+   "at": [
+    -1.23,
+    1.4,
+    -2.4
+   ],
+   "p": {
+    "Width": 0.75,
+    "Length": 1.1,
+    "Thick": 0.03,
+    "Bolts": 1.0
+   },
+   "mat": "rust",
+   "rot": [
+    0,
+    0,
+    90
+   ]
+  },
+  {
+   "kit": "Plate",
+   "at": [
+    0.5,
+    1.6,
+    -3.83
+   ],
+   "p": {
+    "Width": 0.8,
+    "Length": 0.7,
+    "Thick": 0.03,
+    "Bolts": 1.0
+   },
+   "mat": "rred",
+   "rot": [
+    -90,
+    0,
+    0
+   ]
+  },
+  {
+   "kit": "RoadWheel",
+   "at": [
+    0.6,
+    2.55,
+    -3.0
+   ],
+   "rot": [
+    0,
+    0,
+    90
+   ],
+   "p": {
+    "Radius": 0.5,
+    "Width": 0.3,
+    "Sides": 10
+   },
+   "mat": {
+    "Rubber": "rubber",
+    "Disc": "wheel",
+    "Hub": "steel"
+   },
+   "debris": 1
+  },
+  {
+   "kit": "Box",
+   "at": [
+    -0.5,
+    2.5,
+    -2.6
+   ],
+   "p": {
+    "Size": [
+     0.6,
+     0.6,
+     0.5
+    ]
+   },
+   "mat": "wood"
+  },
+  {
+   "kit": "Box",
+   "at": [
+    0.5,
+    2.4,
+    -0.4
+   ],
+   "p": {
+    "Size": [
+     0.6,
+     0.7,
+     0.4
+    ]
+   },
+   "mat": "wood"
+  },
+  {
+   "kit": "Bundle",
+   "at": [
+    -0.4,
+    2.45,
+    -0.6
+   ],
+   "p": {
+    "Width": 0.8,
+    "Length": 0.55,
+    "Height": 0.35
+   },
+   "mat": "canvas2"
+  },
+  {
+   "kit": "Jerrycan",
+   "at": [
+    -0.8,
+    1.05,
+    0.5
+   ],
+   "rot": [
+    0,
+    90,
+    0
+   ],
+   "mat": "red"
+  },
+  {
+   "kit": "Jerrycan",
+   "at": [
+    -0.4,
+    1.05,
+    0.5
+   ],
+   "rot": [
+    0,
+    90,
+    0
+   ],
+   "mat": "duffel"
+  },
+  {
+   "kit": "Box",
+   "at": [
+    0.7,
+    0.6,
+    -3.85
+   ],
+   "p": {
+    "Size": [
+     0.14,
+     0.12,
+     0.12
+    ]
+   },
+   "mat": "red",
+   "mirror": true
+  }
+ ],
+ "turret": {
+  "at": [
+   -0.45,
+   2.75,
+   1.5
+  ],
+  "parts": [
+   {
+    "kit": "Cylinder",
+    "ax": "y",
+    "at": [
+     0,
+     0.04,
+     0
+    ],
+    "p": {
+     "Radius": 0.35,
+     "Length": 0.08,
+     "Sides": 10
+    },
+    "mat": "rust"
+   },
+   {
+    "kit": "Cylinder",
+    "ax": "y",
+    "at": [
+     0,
+     0.25,
+     0
+    ],
+    "p": {
+     "Radius": 0.04,
+     "Length": 0.4,
+     "Sides": 6
+    },
+    "mat": "dark"
+   }
+  ],
+  "gun": {
+   "at": [
+    0,
+    0.48,
+    0.05
+   ],
+   "parts": [
+    {
+     "kit": "Box",
+     "at": [
+      0,
+      0,
+      0.15
+     ],
+     "p": {
+      "Size": [
+       0.15,
+       0.6,
+       0.17
+      ]
+     },
+     "mat": "dark"
+    },
+    {
+     "kit": "Cylinder",
+     "ax": "z",
+     "at": [
+      0,
+      0.02,
+      0.75
+     ],
+     "p": {
+      "Radius": 0.035,
+      "Length": 0.75,
+      "Sides": 6
+     },
+     "mat": "dark"
+    },
+    {
+     "kit": "Plate",
+     "at": [
+      0,
+      0.06,
+      0.42
+     ],
+     "p": {
+      "Width": 0.48,
+      "Length": 0.34,
+      "Thick": 0.025,
+      "Bolts": 0
+     },
+     "mat": "rust",
+     "rot": [
+      90,
+      0,
+      0
+     ]
+    }
+   ],
+   "fx": [
+    {
+     "name": "FX.muzzle",
+     "at": [
+      0,
+      0.02,
+      1.15
+     ]
+    }
+   ]
+  }
+ },
+ "fx": [
+  {
+   "name": "FX.exhaust",
+   "at": [
+    1.25,
+    3.25,
+    1.0
+   ]
+  }
+ ]
+}

@@ -1,0 +1,534 @@
+{
+ "id": "unit_ltank",
+ "family": "unit.tracked",
+ "status": "abbozzo",
+ "use": [
+  "unit:ltank"
+ ],
+ "name": "Carro leggero alleato",
+ "concept": "references/concepts/carro-leggero-alleato/carro-leggero-alleato-v03.png",
+ "notes": "Tavola v03: 4.9 m hull on four large road wheels (sprocket at the back), a faceted cast turret set slightly forward with a short gun and the commander's cupola, fenders over the tracks, the load on the engine deck and on the fenders.",
+ "budget": 2000,
+ "collision": {
+  "radius": 2.9
+ },
+ "view": 13,
+ "hull": {
+  "kit": "HullTracked",
+  "p": {
+   "Length": 4.9,
+   "Width": 2.36,
+   "Roof": 1.5,
+   "Sponson": 1.0,
+   "Nose": 1.0,
+   "GlacisTop": 1.55,
+   "Belly": 0.42,
+   "LowWidth": 1.66,
+   "LowNose": 2.4,
+   "Taper": 0.1
+  }
+ },
+ "running": {
+  "wheels": 4,
+  "wheelR": 0.4,
+  "gap": 1.02,
+  "wheelY": 0.42,
+  "trackX": 1.04,
+  "trackW": 0.42,
+  "sprocket": [
+   -2.3,
+   0.66,
+   0.3
+  ],
+  "idler": [
+   2.3,
+   0.62,
+   0.28
+  ],
+  "wz": 0.0,
+  "travel": 0.14,
+  "shoe": 0.2,
+  "thick": 0.06,
+  "sides": 8,
+  "sprMat": "paint2"
+ },
+ "parts": [
+  {
+   "kit": "Box",
+   "at": [
+    1.18,
+    1.02,
+    0.0
+   ],
+   "p": {
+    "Size": [
+     0.3,
+     4.9,
+     0.04
+    ]
+   },
+   "mat": "paint2",
+   "mirror": true
+  },
+  {
+   "kit": "Box",
+   "at": [
+    1.18,
+    0.93,
+    2.48
+   ],
+   "p": {
+    "Size": [
+     0.3,
+     0.3,
+     0.04
+    ]
+   },
+   "mat": "paint2",
+   "rot": [
+    30,
+    0,
+    0
+   ],
+   "mirror": true
+  },
+  {
+   "kit": "Cylinder",
+   "ax": "z",
+   "at": [
+    0.78,
+    1.25,
+    2.3
+   ],
+   "p": {
+    "Radius": 0.1,
+    "Length": 0.12,
+    "Sides": 8
+   },
+   "mat": "dark",
+   "mirror": true
+  },
+  {
+   "kit": "Cylinder",
+   "ax": "z",
+   "at": [
+    0.78,
+    1.25,
+    2.365
+   ],
+   "p": {
+    "Radius": 0.08000000000000002,
+    "Length": 0.02,
+    "Sides": 8
+   },
+   "mat": "lens",
+   "mirror": true
+  },
+  {
+   "kit": "Stripe",
+   "at": [
+    0,
+    1.12,
+    2.45
+   ],
+   "p": {
+    "Width": 1.6,
+    "Length": 0.12,
+    "Count": 6
+   },
+   "rot": [
+    60,
+    0,
+    0
+   ]
+  },
+  {
+   "kit": "Plate",
+   "at": [
+    0.5,
+    1.33,
+    1.95
+   ],
+   "p": {
+    "Width": 0.5,
+    "Length": 0.4,
+    "Thick": 0.04,
+    "Bolts": 1.0
+   },
+   "mat": "plate",
+   "rot": [
+    60,
+    0,
+    0
+   ]
+  },
+  {
+   "kit": "Plate",
+   "at": [
+    -0.4,
+    1.27,
+    2.05
+   ],
+   "p": {
+    "Width": 0.4,
+    "Length": 0.35,
+    "Thick": 0.04,
+    "Bolts": 1.0
+   },
+   "mat": "rust",
+   "rot": [
+    60,
+    0,
+    10
+   ]
+  },
+  {
+   "kit": "Grille",
+   "at": [
+    0,
+    1.505,
+    -1.65
+   ],
+   "p": {
+    "Width": 1.2,
+    "Length": 0.9,
+    "Slats": 7
+   }
+  },
+  {
+   "kit": "Bundle",
+   "at": [
+    0.0,
+    1.5,
+    -2.25
+   ],
+   "p": {
+    "Width": 1.6,
+    "Length": 0.45,
+    "Height": 0.34
+   },
+   "mat": "canvas"
+  },
+  {
+   "kit": "Box",
+   "at": [
+    0.75,
+    1.55,
+    -1.25
+   ],
+   "p": {
+    "Size": [
+     0.42,
+     0.5,
+     0.34
+    ]
+   },
+   "mat": "wood"
+  },
+  {
+   "kit": "Box",
+   "at": [
+    -0.8,
+    1.55,
+    -1.3
+   ],
+   "p": {
+    "Size": [
+     0.4,
+     0.45,
+     0.3
+    ]
+   },
+   "mat": "wood"
+  },
+  {
+   "kit": "RoadWheel",
+   "at": [
+    -1.1,
+    1.62,
+    -2.0
+   ],
+   "rot": [
+    0,
+    0,
+    80
+   ],
+   "p": {
+    "Radius": 0.32,
+    "Width": 0.16,
+    "Sides": 10
+   },
+   "mat": {
+    "Rubber": "rubber",
+    "Disc": "wheel",
+    "Hub": "steel"
+   },
+   "debris": 1
+  },
+  {
+   "kit": "Jerrycan",
+   "at": [
+    1.18,
+    1.05,
+    -0.6
+   ],
+   "rot": [
+    0,
+    90,
+    0
+   ],
+   "mat": "duffel"
+  },
+  {
+   "kit": "Jerrycan",
+   "at": [
+    1.18,
+    1.05,
+    -1.0
+   ],
+   "rot": [
+    0,
+    90,
+    0
+   ],
+   "mat": "red"
+  },
+  {
+   "kit": "Cylinder",
+   "ax": "z",
+   "at": [
+    -1.18,
+    1.18,
+    0.6
+   ],
+   "p": {
+    "Radius": 0.12,
+    "Length": 1.4,
+    "Sides": 8
+   },
+   "mat": "rust"
+  },
+  {
+   "kit": "Beam",
+   "a": [
+    -1.1,
+    1.3,
+    0.25
+   ],
+   "b": [
+    -1.3,
+    1.04,
+    0.25
+   ],
+   "t": 0.03,
+   "mat": "rust"
+  },
+  {
+   "kit": "Beam",
+   "a": [
+    -1.1,
+    1.3,
+    0.95
+   ],
+   "b": [
+    -1.3,
+    1.04,
+    0.95
+   ],
+   "t": 0.03,
+   "mat": "rust"
+  },
+  {
+   "kit": "Box",
+   "at": [
+    0,
+    0.95,
+    -2.47
+   ],
+   "p": {
+    "Size": [
+     1.9,
+     0.06,
+     0.45
+    ]
+   },
+   "mat": "paint2"
+  },
+  {
+   "kit": "Box",
+   "at": [
+    0.6,
+    0.78,
+    -2.5
+   ],
+   "p": {
+    "Size": [
+     0.14,
+     0.1,
+     0.12
+    ]
+   },
+   "mat": "red",
+   "mirror": true
+  }
+ ],
+ "turret": {
+  "kit": "TurretCast",
+  "at": [
+   0,
+   1.5,
+   0.2
+  ],
+  "p": {
+   "Ring": 0.74,
+   "Body": 0.84,
+   "Top": 0.7,
+   "Height": 0.55,
+   "Dome": 0.22,
+   "Sides": 10,
+   "Turn": 0.0
+  },
+  "parts": [
+   {
+    "kit": "Box",
+    "at": [
+     0,
+     0.36,
+     0.8
+    ],
+    "p": {
+     "Size": [
+      0.5,
+      0.3,
+      0.36
+     ]
+    },
+    "mat": "paint2"
+   },
+   {
+    "kit": "Cylinder",
+    "ax": "y",
+    "at": [
+     -0.22,
+     0.86,
+     -0.15
+    ],
+    "p": {
+     "Radius": 0.24,
+     "Length": 0.16,
+     "Sides": 10
+    },
+    "mat": "paint2"
+   },
+   {
+    "kit": "Cylinder",
+    "ax": "y",
+    "at": [
+     -0.22,
+     0.95,
+     -0.15
+    ],
+    "p": {
+     "Radius": 0.19,
+     "Length": 0.04,
+     "Sides": 10
+    },
+    "mat": "paint"
+   },
+   {
+    "kit": "Cylinder",
+    "ax": "y",
+    "at": [
+     0.3,
+     0.8,
+     -0.25
+    ],
+    "p": {
+     "Radius": 0.12,
+     "Length": 0.08,
+     "Sides": 8
+    },
+    "mat": "dark"
+   },
+   {
+    "kit": "Bundle",
+    "at": [
+     0,
+     0.35,
+     -0.95
+    ],
+    "p": {
+     "Width": 0.9,
+     "Length": 0.35,
+     "Height": 0.3
+    },
+    "mat": "canvas2"
+   },
+   {
+    "kit": "Box",
+    "at": [
+     0.62,
+     0.45,
+     -0.6
+    ],
+    "p": {
+     "Size": [
+      0.2,
+      0.3,
+      0.25
+     ]
+    },
+    "mat": "wood"
+   }
+  ],
+  "gun": {
+   "kit": "Barrel",
+   "at": [
+    0,
+    0.36,
+    0.92
+   ],
+   "p": {
+    "Length": 1.55,
+    "Radius": 0.055,
+    "Sleeve": 0.11,
+    "SleeveLength": 0.4,
+    "Brake": 0.07,
+    "BrakeLength": 0.06,
+    "Sides": 8
+   },
+   "fx": [
+    {
+     "name": "FX.muzzle",
+     "at": [
+      0,
+      0,
+      1.6
+     ]
+    }
+   ]
+  },
+  "antennas": [
+   {
+    "name": "ANT.1",
+    "at": [
+     0.45,
+     0.75,
+     -0.5
+    ],
+    "len": 1.6,
+    "r": 0.018
+   }
+  ]
+ },
+ "fx": [
+  {
+   "name": "FX.exhaust",
+   "at": [
+    0.5,
+    1.4,
+    -2.5
+   ]
+  }
+ ]
+}

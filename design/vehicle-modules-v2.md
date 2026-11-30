@@ -444,6 +444,24 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   una chiave mancante (`hpref_` di reclute, ex prigionieri e altri tipi), e il giro delle squadre si fermava: la
   radio diceva "Entriamo" ma nessuno si muoveva. Ora una chiave assente vale `undefined` e ricade sul fucile: tutte le
   squadre provate entrano al completo in edificio e nell'APC.
+- Unità alleate e predoni in Blender, Maniglie e Vano truppe (iterazione 140; il direttore: "convertili e aggiungi i
+  modelli. fai attenzione alle animazioni di cingoli, torrette, armi, sospensioni, ruote"). Dieci mezzi dalle tavole
+  dello Studio, ciascuno con la sua specifica scritta da `tools/asset-pipeline/unit_specs.py`: cacciacarri (v01),
+  carro leggero alleato (v03), jeep (v02), semicingolato (v02); dei predoni buggy, camion, carro, moto, semovente e
+  tecnica (v01). Famiglie nuove `unit.tracked`, `unit.wheeled`, `unit.halftrack`, `unit.bike`: il mezzo intero, senza
+  livelli. Le gomme sono nodi `TYRE.L/R/C.nn` con raggio e sterzo; nel gioco girano con la strada del loro lato,
+  quelle davanti sterzano con la curva (passo del mezzo), la moto piega in curva, ogni ruota ha la sua molla; i
+  cingolati usano gli stessi cingoli, motrici e tenditori dei carri del giocatore, le torrette e le armi girano e si
+  alzano come quelle. Pezzo nuovo del kit `Loft` (un solido da un profilo: musi, cofani, parafanghi curvi). Nel gioco
+  il ruolo (`unit:jeep`, `raider:buggy`...) prende il modello; senza, resta quello in codice. **Vano truppe**
+  sull'APC (`UPG.BAY.n`): 1 feritoie sui fianchi, 2 due file di portelli sul tetto, 3 la rampa posteriore con i
+  pistoni, che si abbassa fino a terra dopo un secondo da fermo e si richiude appena il mezzo parte. **Maniglie** sui
+  carri (`UPG.HANDLES.n`, sullo stesso sistema `bay`): il cannone spazza tutto il ponte, quindi nessuno siede sopra
+  la linea della canna. Leggero: 1 corrimano sul ponte dietro la torretta e sui fianchi, 2 cuscini sui parafanghi
+  anteriori, 3 quattro fanti seduti lì con una lamiera di riparo. Principale: 1 corrimano sul tetto della torretta,
+  2 una pedana dietro la piastra posteriore, 3 due fanti seduti sulla pedana con lo schienale. Le ricette stanno
+  nella specifica di ogni scafo (`levels`), la build le monta e le controlla come gli altri livelli; si vedono in
+  gioco. Prove: `production/qa/evidence/i140-*.jpg`.
 - Il selettore "Prova livelli" (iterazione 139; il direttore: "aggiungi nel gioco un selettore per testare i livelli,
   simile alla modalità di test; togli dalla splash page il riquadro con il riassunto dei tasti"). Sulla schermata del
   titolo, al posto del riquadro dei comandi, un pannello sceglie la zona (lande aperte, campagna, villaggi, città

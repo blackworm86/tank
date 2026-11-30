@@ -33,6 +33,7 @@ Stati di un'unità nel catalogo: **abbozzo** (forme semplici, contratto completo
 | `TURRET` | la torretta | centro dell'anello |
 | `GUN` | l'arma principale, figlia di `TURRET` | orecchioni |
 | `WHEEL.L.01` … | ruote portanti, sinistra (L, +X) e destra (R) | asse della ruota |
+| `TYRE.L.01`, `TYRE.C.01` … | gomma di un mezzo a ruote (L, R, C al centro della moto); extra `r` raggio, `steer` se sterza | asse della ruota |
 | `SPROCKET.L`, `IDLER.L` | ruota motrice e tenditore | asse |
 | `TRACK.SHOE` | una maglia del cingolo (la catena la fa il gioco) | centro |
 | `ANT.<n>` | antenna, si flette | base |
@@ -129,6 +130,14 @@ Il lavoro di Claude quando l'utente scrive "caricate" o "rivisto":
 - APC rifatto sulla v01: glacis a 48° come la vista laterale (da 2,1 m davanti al centro al muso a 1,33 m), torretta più bassa a fianchi conici e cupola piatta; i fianchi restano verticali come nel concept (è un M113).
 - Nel gioco gli upgrade sul carro sono spenti (`SHOW_UPGRADE_LOOKS` in `js/modules.js`) finché non si ridefinisce come si generano per ogni scafo: si vedono solo le armi (arma principale e coassiale). La tavola dei modelli (?scene=models) li mostra ancora.
 - Prove: `prototypes/rustline-commander/evidence/i92-*.jpg`.
+
+## Stato (unità e livelli dalle specifiche, 2026-11-30)
+
+- Dieci unità alleate e predoni (`assets/specs/unit_*.json`, `raider_*.json`), scritte da `tools/asset-pipeline/unit_specs.py` (aiutanti `box`, `cyl`, `plate`, `beam`, `loft`, `figure`, `tracked`...): si rigenerano con `python tools/asset-pipeline/unit_specs.py`, poi `build_all.sh`.
+- Famiglie `unit.tracked`, `unit.wheeled`, `unit.halftrack`, `unit.bike` (`build_unit` in `build.py`): `HULL` è uno scafo del kit o un vuoto con i pezzi; `running.tyres` (`{x, y, z, r, w, steer}`) fa le gomme `TYRE.*`, `running.wz` sposta il treno di rotolamento (il semicingolato lo ha dietro); `TURRET` e `GUN` ci sono sempre (vuoti dove il mezzo non ha torretta), così il gioco li gira come sui carri. Il controllo richiede i nodi, i genitori e il numero di ruote e gomme.
+- Pezzo del kit `Loft`: un solido da un profilo di punti `[z, y, mezza larghezza]` (musi, cofani, serbatoi).
+- Livelli dalla specifica (`levels` in uno scafo, `part_levels` in `build.py`): `{SISTEMA: [[pezzi del livello 1], [2], [3]]}`; un pezzo con `on: "turret"` va in `UPG.<SISTEMA>T.n` e gira con la torretta, uno con `pivot` in un gruppo suo con il perno in `pivot_at` (la rampa dell'APC, `UPG.RAMP.3`, che il gioco ruota). Le ricette di Maniglie e Vano truppe le scrive `unit_specs.py` in fondo alla specifica di ogni scafo, una riga, senza toccare il resto.
+- Prove: `production/qa/evidence/i140-*.jpg`.
 
 ## Decisioni aperte
 

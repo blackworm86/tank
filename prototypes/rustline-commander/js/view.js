@@ -726,11 +726,14 @@ function modelFor(e) {
   const fromAsset = (use, make, fall) => { const id = assetFor(use); if (assetReady(id)) return make(id); const g = fall(); if (id) g.userData.fallback = true; return g; };
   if (e.kind === 'tank') return makeCommandModel(false);
   if (e.kind === 'apc') return fromAsset('unit:apc', id => makeAssetVehicle(id, 1.44), () => makeAPCModel(1.44, { command: false, seed: e.id || 1 }));
-  if (e.kind === 'jeep') return makeJeepModel();
-  if (e.kind === 'ltank') return makeLightTankModel();
-  if (e.kind === 'td') return makeTDModel();
-  if (e.kind === 'htrack') return makeHalfTrackModel();
-  const mk = registry('model')[e.kind]; if (mk) return mk(); // each registered kind's own figure (content/horde.js, enemies.js, missions.js)
+  // iteration 140: the allied and raider vehicles from their concepts (tools/asset-pipeline/unit_specs.py), the code-built figure until read
+  if (e.kind === 'jeep') return fromAsset('unit:jeep', id => makeAssetVehicle(id), makeJeepModel);
+  if (e.kind === 'ltank') return fromAsset('unit:ltank', id => makeAssetVehicle(id), () => makeLightTankModel());
+  if (e.kind === 'td') return fromAsset('unit:td', id => makeAssetVehicle(id), () => makeTDModel());
+  if (e.kind === 'htrack') return fromAsset('unit:htrack', id => makeAssetVehicle(id), makeHalfTrackModel);
+  const mk = registry('model')[e.kind], role = RAIDER_ROLE[e.kind];
+  if (role) return fromAsset(role, id => makeAssetVehicle(id), () => mk ? mk() : makeSoldier(e.kind));
+  if (mk) return mk(); // each registered kind's own figure (content/horde.js, enemies.js, missions.js)
   return makeSoldier(e.kind);
 }
 

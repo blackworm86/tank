@@ -10,7 +10,9 @@
 const ASSETS = { cat: {}, scene: {}, parts: {}, gen: 0, pending: 0 };
 const GUN_REF = 2.6; // the 75 mm's barrel in js/loadout.js: the gun every hull concept is drawn with (a model's gun is scaled by barrel / GUN_REF)
 const WEAPON_TAG = { ac25: 'WAC25', c105: 'W105', c75: 'WC75', flamer: 'WFLAM', gl: 'WGL', rl: 'WRL', railgun: 'WRAIL', laser: 'WLAS', howitzer: 'WHOW', mlrs: 'WMLRS' }; // the main weapons drawn in Blender: their level groups' tag (tools/asset-pipeline/build.py, weapon_upgrades)
-const CONTRACT_RE = /^(HULL|TURRET|GUN|WHEEL\.[LR]\.\d\d|SPROCKET\.[LR]|IDLER\.[LR]|TRACK\.SHOE|KIT\.\w+|UPG\.\w+\.\d|ANT\.\d+|DEBRIS\.\w+|MODULE)$/;
+/** The raider vehicles' roles in the catalog, by enemy kind (iteration 140, tools/asset-pipeline/unit_specs.py); view.js modelFor asks for them. */
+const RAIDER_ROLE = { bike: 'raider:bike', buggy: 'raider:buggy', truck: 'raider:truck', r_tank: 'raider:tank', r_spg: 'raider:spg', technical: 'raider:technical' };
+const CONTRACT_RE =/^(HULL|TURRET|GUN|WHEEL\.[LR]\.\d\d|TYRE\.[LRC]\.\d\d|SPROCKET\.[LR]|IDLER\.[LR]|TRACK\.SHOE|KIT\.\w+|UPG\.\w+\.\d|ANT\.\d+|DEBRIS\.\w+|MODULE)$/;
 
 /** Reads every packed model (window.RL_ASSETS) with three's glTF loader; ASSETS.gen counts the ones ready. */
 function assetsInit() {
@@ -50,7 +52,7 @@ function aName(o) { return (o.userData && o.userData.name) || o.name || ''; }
 function assetParts(id) {
   if (ASSETS.parts[id]) return ASSETS.parts[id];
   const sc = ASSETS.scene[id]; sc.updateMatrixWorld(true);
-  const nodes = {}, owned = {}, P = { geo: {}, rel: {}, sockets: [], fx: [], running: null, tris: 0 };
+  const nodes = {}, owned = {}, P = { geo: {}, rel: {}, ud: {}, sockets: [], fx: [], running: null, tris: 0 };
   const ownerOf = o => { for (let a = o; a; a = a.parent) if (CONTRACT_RE.test(aName(a))) return aName(a); return null; };
   const parentOf = o => { for (let a = o.parent; a; a = a.parent) if (CONTRACT_RE.test(aName(a))) return aName(a); return null; };
   sc.traverse(o => { const n = aName(o); if (CONTRACT_RE.test(n) && !nodes[n]) nodes[n] = o; });
@@ -59,7 +61,7 @@ function assetParts(id) {
     const M = new THREE.Matrix4(); if (par) M.copy(nodes[par].matrixWorld).invert(); M.multiply(o.matrixWorld);
     const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), scl = new THREE.Vector3(); M.decompose(pos, quat, scl); return { pos, quat, parent: par };
   };
-  for (const n in nodes) P.rel[n] = rel(nodes[n], parentOf(nodes[n]));
+  for (const n in nodes) { P.rel[n] = rel(nodes[n], parentOf(nodes[n])); P.ud[n] = nodes[n].userData || {}; } // the node's extras (a tyre's radius, whether it steers)
   for (const n in owned) { const r = assetMerge(owned[n], nodes[n], n === 'MODULE' ? 2.0 : null); P.geo[n] = r; if (n !== 'TRACK.SHOE' && !/^(KIT|UPG)\./.test(n)) P.tris += r.tris; } // a swap shape or an upgrade level is not the base model
   sc.traverse(o => {
     const n = aName(o);
@@ -106,10 +108,14 @@ function makeAssetVehicle(id, L, o = {}) {
   };
   mesh('HULL', hull);
   const tr = P.rel.TURRET, tur = new THREE.Group(); tur.position.copy(tr.pos).multiplyScalar(S); tur.quaternion.copy(tr.quat); tur.scale.setScalar(S); g.add(tur); mesh('TURRET', tur);
-  const rig = { id, R, P, wheels: [], spr: [], ants: [], debris: [], track: [], upg: {}, dx: 0, phase: [0, 0], N: [0, 0] };
+  const rig = { id, R, P, wheels: [], tyres: [], susp: [], spr: [], ants: [], debris: [], track: [], upg: {}, dx: 0, phase: [0, 0], N: [0, 0], steer: 0, lean: 0, th: (R.thick || 0) / 2 };
   for (const n in P.rel) {
-    const side = n.includes('.L') ? 1 : -1;
-    if (n.startsWith('WHEEL.')) { const w = place(n, hull); rig.wheels.push({ o: w, side, rest: w.position.clone(), off: 0, r: R.wheelR }); }
+    const side = n.includes('.L') ? 1 : n.includes('.C') ? 0 : -1;
+    if (n.startsWith('WHEEL.')) { const w = place(n, hull); const wh = { o: w, side, rest: w.position.clone(), off: 0, r: R.wheelR, track: true }; rig.wheels.push(wh); rig.susp.push(wh); }
+    else if (n.startsWith('TYRE.')) { // a road tyre (iteration 140): it spins with its own side's ground, a steering one turns with the turning rate
+      const w = place(n, hull), d = P.ud[n]; w.rotation.order = 'YXZ'; w.children[0] && (w.children[0].userData.noXray = true);
+      const ty = { o: w, side, rest: w.position.clone(), off: 0, r: d.r || 0.4, steer: !!d.steer }; rig.tyres.push(ty); rig.susp.push(ty);
+    }
     else if (n.startsWith('SPROCKET.')) rig.spr.push({ o: place(n, hull), side, r: R.sprocket[2], kind: 'SPROCKET' });
     else if (n.startsWith('IDLER.')) rig.spr.push({ o: place(n, hull), side, r: R.idler[2], kind: 'IDLER' });
     else if (n.startsWith('UPG.')) { const par = P.rel[n].parent; if (par === 'GUN') continue; const u = place(n, par === 'TURRET' ? tur : hull); u.visible = /\.0$/.test(n); rig.upg[n] = u; } // an upgrade level's parts: hidden until bought (assetTracks, assetLevels); a level 0 is the base part
@@ -132,11 +138,17 @@ function makeAssetVehicle(id, L, o = {}) {
     k.position.copy(s.pos); k.quaternion.copy(s.quat); k.userData = { type: s.type, size: s.size, used: false }; par.add(k);
     (sockets[s.type] = sockets[s.type] || []).push(k);
   }
-  for (let i = 0; i < 2; i++) { const im = new THREE.InstancedMesh(P.geo['TRACK.SHOE'].geo, vehMat(), 200); im.userData.noXray = true; im.frustumCulled = false; im.castShadow = !CHEAP; hull.add(im); rig.track.push(im); }
-  const sb = P.geo['TRACK.SHOE'].geo.boundingBox; rig.th = Math.max(R.thick / 2, -sb.min.y, sb.max.y); // the shoe's real half-thickness (grousers included)
-  rigLayTracks(rig);
+  if (P.geo['TRACK.SHOE']) { // a tracked vehicle (or a half-track): the two chains of shoes
+    for (let i = 0; i < 2; i++) { const im = new THREE.InstancedMesh(P.geo['TRACK.SHOE'].geo, vehMat(), 200); im.userData.noXray = true; im.frustumCulled = false; im.castShadow = !CHEAP; hull.add(im); rig.track.push(im); }
+    const sb = P.geo['TRACK.SHOE'].geo.boundingBox; rig.th = Math.max(R.thick / 2, -sb.min.y, sb.max.y); // the shoe's real half-thickness (grousers included)
+    rigLayTracks(rig);
+  }
+  // the wheelbase the steering tyres turn about: from them to the middle of the rest (the rear axles, or the track)
+  const st = rig.susp.filter(w => w.steer), rest = rig.susp.filter(w => !w.steer);
+  if (st.length && rest.length) rig.wb = st.reduce((a, w) => a + w.rest.z, 0) / st.length - rest.reduce((a, w) => a + w.rest.z, 0) / rest.length;
+  const C = ASSETS.cat[id] || {}; rig.bike = C.family === 'unit.bike';
   g.userData = { turret: tur, gun, hull, gunZ: gun.position.z, muzzleZ, rig, sockets, asset: id, wtag };
-  selRing(g, 3.4);
+  selRing(g, /^unit\./.test(C.family || '') && C.collision ? C.collision.radius * S * 1.1 : 3.4); // a unit's ring fits its size; the command vehicles keep theirs
   return g;
 }
 
@@ -286,11 +298,11 @@ function rigUpdate(e, m, u) {
     if (Math.abs(dF) > 3) dF = dH = 0; // a jump (a new map), not driving
   }
   rig.px = e.x; rig.pz = e.z; rig.ph = e.heading;
-  const dist = [dF - dH * R.trackX, dF + dH * R.trackX]; // the left track (+x) slows in a left turn
+  const tx = R.trackX || 0, dist = [dF - dH * tx, dF + dH * tx]; // the left track (+x) slows in a left turn
   // the hull settles on its wheels: what each wheel needs to touch the ground (hull units), a plane through those needs
   // (lift, pitch, roll on top of the simulation's), and anything the travel cannot take lifts the whole hull
   u.hull.position.y = 0; m.updateMatrixWorld(true);
-  const W = rig.wheels, need = W.map(w => { _rv.copy(w.rest); u.hull.localToWorld(_rv); return (surfaceY(_rv.x, _rv.z) + (R.wheelR + 2 * rig.th) * S - _rv.y) / S; }); // the track runs under the wheel: its thickness too
+  const W = rig.susp, need = W.map(w => { _rv.copy(w.rest); u.hull.localToWorld(_rv); return (surfaceY(_rv.x, _rv.z) + (w.r + (w.track ? 2 * rig.th : 0)) * S - _rv.y) / S; }); // the track runs under a road wheel: its thickness too; a tyre sits on the ground
   const zm = W.reduce((a, w) => a + w.rest.z, 0) / W.length, nm = need.reduce((a, v) => a + v, 0) / W.length;
   let sb = 0, sbz = 0, sc = 0, scx = 0;
   W.forEach((w, i) => { const dz = w.rest.z - zm; sb += need[i] * dz; sbz += dz * dz; sc += need[i] * w.rest.x; scx += w.rest.x * w.rest.x; });
@@ -300,16 +312,31 @@ function rigUpdate(e, m, u) {
   const A = rig.adj || (rig.adj = { a, b, c }), ks = Math.min(1, dt * 12);
   A.a += (a - A.a) * ks; A.b += (b - A.b) * ks; A.c += (c - A.c) * ks;
   u.hull.position.y = A.a * S; u.hull.rotation.x -= Math.atan(A.b); u.hull.rotation.z += Math.atan(A.c);
+  const ramp = rig.upg['UPG.RAMP.3'];
+  if (ramp && ramp.visible && dt > 0) { // the APC's rear ramp (Vano truppe 3): down to the ground after a moment stopped, up as soon as it moves
+    rig.still = Math.abs(dF) / dt < 0.3 && Math.abs(dH) / dt < 0.1 ? (rig.still || 0) + dt : 0;
+    const want = rig.still > 1.2 ? -1.85 : 0;
+    ramp.rotation.x += (want - ramp.rotation.x) * Math.min(1, dt * (want ? 1.5 : 4));
+  }
+  if (rig.bike && dt > 0) { // a bike leans into the turn (a left turn, dH > 0, rolls it to the left: rotation.z negative)
+    const want = Math.max(-0.45, Math.min(0.45, -(dH / dt) * (dF / dt) * 0.05));
+    rig.lean += (want - rig.lean) * Math.min(1, dt * 6); u.hull.rotation.z += rig.lean;
+  }
   const k = Math.min(1, dt * 14);
   W.forEach((w, i) => { // each wheel takes the rest within its travel
     const tgt = Math.max(-R.travel, Math.min(R.travel, need[i] - A.a - A.b * w.rest.z - A.c * w.rest.x));
     w.off += (tgt - w.off) * k; w.o.position.y = w.rest.y + w.off;
-    w.o.rotation.x += dist[w.side > 0 ? 0 : 1] / w.r;
+    w.o.rotation.x += (w.track ? dist[w.side > 0 ? 0 : 1] : dF - dH * w.rest.x) / w.r; // a road wheel turns with its track; a tyre with the ground under its own side
   });
+  if (rig.wb && Math.abs(dF) > 1e-4) { // the steering tyres point where the vehicle turns: the angle a wheelbase wb needs for the turn made
+    const want = Math.max(-0.6, Math.min(0.6, Math.atan(rig.wb * dH / dF)));
+    rig.steer += (want - rig.steer) * Math.min(1, dt * 8);
+  } else if (dt > 0) rig.steer *= Math.max(0, 1 - dt * 2);
+  for (const t of rig.tyres) if (t.steer) t.o.rotation.y = rig.steer;
   // the ground between two wheels, for the track's bottom run (rigTrackPath)
   m.updateMatrixWorld(true);
   rig.mids = [1, -1].map(s => {
-    const ws = W.filter(w => w.side === s).sort((p, q) => q.o.position.z - p.o.position.z), out = [];
+    const ws = rig.wheels.filter(w => w.side === s).sort((p, q) => q.o.position.z - p.o.position.z), out = [];
     for (let i = 1; i < ws.length; i++) {
       out[i] = [0.25, 0.5, 0.75].map(f => { // three points across the gap: a 25 cm bump between two wheels is not missed
         const p = ws[i].o.position, q = ws[i - 1].o.position, y0 = p.y + (q.y - p.y) * f - R.wheelR;
@@ -321,7 +348,7 @@ function rigUpdate(e, m, u) {
   });
   for (const w of rig.spr) w.o.rotation.x += dist[w.side > 0 ? 0 : 1] / w.r;
   rig.phase[0] -= dist[0]; rig.phase[1] -= dist[1];
-  rigLayTracks(rig);
+  if (rig.track.length) rigLayTracks(rig);
   if (dt > 0) { // the aerials: a damped spring pushed by the hull's speeding up, turning and the gun's kick
     const vl = dF / dt, acc = (vl - (rig.vl || 0)) / dt, turn = dH / dt * vl; rig.vl = vl;
     const kick = (e.recoil || 0) > (rig.rec || 0) + 0.2 ? -4 : 0; rig.rec = e.recoil || 0;
