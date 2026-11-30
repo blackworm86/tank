@@ -61,6 +61,7 @@ function tankStats() {
   const wid = state.weapon || HULLS[h].weapon, W = weaponStats(wid);
   s.wname = WEAPONS[wid].name; s.wkind = W.kind;
   if (W.kind === 'bullet' || W.kind === 'flame') { s.dmg = W.dmg; s.reload = W.reload; s.range = W.range; s.fireSpread = W.kind === 'flame' ? 0 : tune.spread_fire * 0.06; if (W.barrel) s.barrel = W.barrel; }
+  else if (HEAVY_KINDS.has(W.kind)) { s.dmg = W.dmg; s.reload = W.reload; s.blast = W.blast || 0; s.range = W.range; s.minRange = W.min || 0; s.pen = W.pen; s.dtype = null; s.fireSpread = tune.spread_fire * W.spreadK; s.barrel = W.barrel; } // iteration 105: js/systems/heavyweapons.js
   else { s.dmg = W.dmg; s.reload = W.reload; s.blast = W.blast; s.fireSpread = tune.spread_fire * W.spreadK; s.barrel = W.barrel; s.pen = W.pen; s.dtype = W.dtype || null; }
   s.moveSpread *= W.moveK || 1; s.shotSpeed = tune.shell_speed * (W.speedK || 1); s.shotG = tune.shell_gravity * (W.gK || 1); // iteration 75: each gun its own way
   s.dmg *= G.dmg; s.reload *= G.reload; s.fireSpread *= G.spread; s.barrel *= G.barrel; // the gun's own modules

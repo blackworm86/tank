@@ -292,8 +292,8 @@ function drawHUD() {
   gearIcon(184, 29, 6, HC.gold); text(String(state.scrap), 194, 29, 13, HC.gold, 'left');
   bar(24, 40, 210, 13, tk.hp / tk.maxhp, tk.hp / tk.maxhp > 0.35 ? '#8fd86a' : '#e0503a');
   text(Math.ceil(tk.hp) + ' / ' + Math.round(tk.maxhp), 129, 47, 11, '#10140c');
-  bar(24, 58, 210, 13, 1 - tk.reload / S.reload, tk.reload > 0 ? '#c9a35a' : '#ffe08a');
-  const st = tk.reload > 0 && S.wkind !== 'bullet' && S.wkind !== 'flame' ? 'RICARICA' : cmd ? S.wname : S.wname + (tk.aligned ? ' · IN LINEA' : ' · ALLINEA');
+  bar(24, 58, 210, 13, S.reload > 0 ? 1 - tk.reload / S.reload : 1, tk.reload > 0 ? '#c9a35a' : '#ffe08a');
+  const st = tk.reload > 0 && S.wkind !== 'bullet' && S.wkind !== 'flame' && S.wkind !== 'salvo' ? 'RICARICA' : cmd ? S.wname : S.wname + (tk.aligned ? ' · IN LINEA' : ' · ALLINEA');
   text(st, 129, 65, 11, '#1a120c');
   // the rounds by type (X changes the loaded one), the coax on the right button
   if (countedGun()) {
@@ -305,6 +305,10 @@ function drawHUD() {
       text(s, tx, 86, 12, on ? '#ffe08a' : state.ammo[k] ? HC.text : '#7a6a58', 'left'); tx += tw + 10;
     }
     text('Tab', tx + 2, 86, 11, HC.dim, 'left');
+  } else if (HEAVY_KINDS.has(S.wkind)) { // iteration 105: charge, heat, battery or rockets (js/systems/heavyweapons.js)
+    const [s, col, f, bc] = heavyHudLine(tk, S) || ['', HC.text, null];
+    text(s, 24, 86, 12, col, 'left');
+    if (f != null) { ctx.font = 'bold 12px ' + FONT; bar(Math.min(150, 30 + ctx.measureText(s).width), 81, 60, 9, Math.max(0, Math.min(1, f)), bc || col); }
   } else if (S.wkind === 'flame') { // the flamethrower's fuel (iteration 75)
     const f = (state.fuel ?? tune.flamer_fuel) / tune.flamer_fuel; text('Carburante', 24, 86, 12, f > 0.05 ? '#ffb070' : '#ff7a5a', 'left'); bar(96, 81, 80, 9, f, '#ff8a3a');
   } else text('Colpi non contati', 24, 86, 12, '#ffe08a', 'left');

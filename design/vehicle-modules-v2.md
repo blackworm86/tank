@@ -58,7 +58,61 @@ salendo di livello nessun pezzo sparisce.
 Anche le armi principali (cannoncino 25 mm, mitragliatrice pesante, lanciagranate, 75 mm, 105 mm, lanciarazzi,
 lanciafiamme) diventano modelli propri, con la loro culla e il loro mantelletto, invece di una canna allungata.
 Nello Studio ci sono anche railgun, laser, lanciamissili multiplo e obice di artiglieria (richiesti il
-2026-11-29): per ora solo concept, nel gioco non esistono ancora.
+2026-11-29): per ora solo concept, nel gioco non esistono ancora; come funzioneranno è nella sezione F.
+
+## F. Le armi nuove: come funzionano (approvato il 2026-11-30)
+
+Richiesta: "Prima di modellare vorrei proponessi il funzionamento meccanico di quelle nuove (laser, railgun, obice
+ecc). Devono avere un twist, un punto di forza, una debolezza e uno stile di gioco unico". Approvando: "Vai avanti
+così". Ognuna usa una regola che il gioco ha già e riempie un posto che le sei armi di oggi lasciano vuoto (il
+lanciagranate resta la parabola corta a vista, il lanciarazzi il colpo preciso contro i carri, il 105 il colpo
+pesante diretto). I livelli 1-3 dell'Arma principale seguono i pezzi dei concept. Nessuna usa i quattro tipi di
+colpo (HE, AP, FRAG, INC). Tutti i valori vanno in `config.js`.
+
+| Arma | Twist | Forza | Debolezza | Stile |
+|---|---|---|---|---|
+| Railgun | colpo da caricare tenendo premuto: da fermo ~2 s, in movimento più del doppio; più carica, più gittata e più strati trapassati | proiettile senza scoppio che attraversa in linea retta muri, rocce, alberi e più mezzi, scavando un tunnel | quasi nulla sulla fanteria sparsa, un colpo ogni 4-5 s, tenere la carica oltre il massimo scalda; il lampo rivela il mezzo ai nemici nel raggio | cecchino pesante: dietro una collina, le squadre indicano i mezzi, li buchi attraverso le coperture |
+| Laser | raggio continuo e istantaneo, esatto anche in corsa, che segue la torretta e non il mouse: mentre la torretta ruota taglia ciò su cui passa | il danno cresce sullo stesso bersaglio; taglia muri sottili, alberi, teli e accende il fuoco; nessuna munizione | calore: dopo ~4 s si blocca finché non si raffredda; fumo, polvere e incendi lo attenuano molto; poco sulla roccia e sui muri spessi | la spazzata: linee sul campo, una fila di fanti in un passaggio, gestendo il calore |
+| Obice | tiro indiretto su qualsiasi punto visto da una tua squadra nel raggio radio, anche fuori vista e dietro le montagne | l'esplosione più grande e la gittata più lunga: crateri, abbatte edifici, rocce e coperture | gittata minima 25-30 m; volo di 2-3 s; per sparare si mette in batteria (fermo, 1-2 s per ripartire); ricarica lenta | comandante d'artiglieria: indietro, fanti e cecchini avanti come occhi; senza squadre in contatto è quasi disarmato |
+| Lanciamissili multiplo | salva: tenendo premuto si segnano col cursore fino a 12 punti, al rilascio parte un razzo per punto a raffica | satura un'area in 2 s: il migliore contro gruppi, orde e basi; spiana un fronte largo di strutture | ricarica solo a cassone intero, ~12 s e da fermo, intanto resta la coassiale; razzi singoli imprecisi; il soffio ferisce le squadre dietro e si vede da lontano | colpisci e sparisci: ti avvicini, scarichi, ti ritiri a ricaricare |
+
+Livelli:
+- Railgun: 1 alette di raffreddamento, carica più rapida; 2 rotaie lunghe e secondo banco di condensatori, più
+  gittata e più strati; 3 anello stabilizzatore e raffreddamento a liquido, la carica tenuta in movimento non scende.
+- Laser: 1 radiatori maggiorati, più tempo prima del blocco; 2 secondo obiettivo, il danno cresce più in fretta e il
+  fumo lo ferma meno; 3 emettitori gemelli, due raggi affiancati e una striscia più larga.
+- Obice: 1 calcatoio, ricarica più veloce; 2 canna lunga, più gittata; 3 calcolatore balistico e radar, ellisse di
+  caduta e tempo di volo a vista, tiro più stretto.
+- Lanciamissili: 1 rastrelliera, ricarica più breve; 2 secondo cassone, due salve prima della ricarica; 3 missili
+  guidati, i razzi segnati su un mezzo lo inseguono.
+
+Scafi e costi indicativi (rottami): Railgun MBT e leggero, 650; Laser tutti, 520; Obice APC e MBT, 500; Lanciamissili
+APC e leggero, 420.
+
+In gioco dal 2026-11-30 (iterazione 105, `js/systems/heavyweapons.js`, valori `rail_*`, `laser_*`, `how_*`, `salvo_*`
+in `config.js`): meccanica e livelli come sopra; il modello è ancora la canna base allungata, i modelli Blender
+aspettano la scelta dei concept.
+
+## G. Le armi in gioco: caratteristiche (2026-11-30)
+
+Richiesta: "prepari una tabella con le caratteristiche di tutte le armi in gioco, inclusa gittata". Valori base
+(Arma principale a livello 0), letti dal gioco. Gittata: le armi a proiettile arrivano fin dove si mira, che oggi è
+150 m per tutte; le armi nuove hanno una gittata propria. Danno/s: danno diretto diviso il ciclo di fuoco, su un
+bersaglio, prima di corazza e tipo di danno.
+
+| Arma | Scafi | Costo | Tipo di danno | Danno | Ciclo | Danno/s | Gittata | Perforazione | Scoppio | Colpi | In movimento | Peso |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Cannoncino 25 mm | tutti | 0 | HE/AP/FRAG/INC | 22 | 0,35 s | 63 | 150 m (mira) | 30 mm | 0,75 | 60 | dispersione x0,6 | 0 |
+| Lanciagranate | tutti | 180 | HE/AP/FRAG/INC | 55 | 1,1 s | 50 | 150 m (mira), parabola alta | 20 mm | 2,2 | 36 | x1 | 0,2 |
+| Cannone 75 mm | tutti | 280 | HE/AP/FRAG/INC | 110 | 2,6 s | 42 | 150 m (mira) | 90 mm | 2,1 | 30 | x0,85 | 0,7 |
+| Cannone 105 mm | tutti | 460 | HE/AP/FRAG/INC | 187 | 3,6 s | 52 | 150 m (mira) | 140 mm | 3,0 | 20 | x1,6 | 1,3 |
+| Lanciarazzi a carica cava | tutti | 380 | carica cava | 150 | 2,6 s | 58 | 150 m (mira) | 180 mm a ogni distanza | 0,9 | 14 | x1,1 | 0,4 |
+| Lanciafiamme | tutti | 200 | fuoco | 60/s | continuo | 60 | 16 m | — | — | 7 s di carburante, torna da solo | x1 | 0,3 |
+| Railgun | leggero, MBT | 650 | perforante | 240 a piena carica, su ogni bersaglio in linea | 2 s di carica + 4,5 s | 37 | 160 m (224 al liv. 2) | 320 mm, trapassa 7 m di solido | — | infiniti | carica x2,3 più lenta | 1,2 |
+| Laser | tutti | 520 | fuoco (fanti), carica cava (mezzi) | 26/s, fino a x4 sullo stesso bersaglio | continuo, 4 s al blocco | 26-104 | 70 m | 45-180 mm | — | infiniti, calore | esatto | 0,6 |
+| Obice | APC, MBT | 500 | esplosivo dall'alto | 170 | 7 s | 24 | 28-240 m (300 al liv. 2), solo punti visti | — | 4,2 | infiniti | solo da fermo | 1,4 |
+| Lanciamissili multiplo | APC, leggero | 420 | esplosivo | 55 a razzo, 12 razzi in 2 s | salva + 12 s di ricarica da fermo | 47 (660 a salva) | 10-130 m | — | 2,3 | 12 a cassone | segna col cursore | 0,8 |
+| Coassiale (tasto destro) | tutti | — | proiettile | 7 | 0,16 s | 44 | 46 m | 4 mm | — | infiniti, calore | x1 | — |
 
 ## E. Sistemi avanzati (reintegrati il 2026-11-29)
 

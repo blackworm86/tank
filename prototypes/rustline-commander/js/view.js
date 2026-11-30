@@ -859,6 +859,11 @@ function renderWorld() {
   for (const t of state.tracers) {
     if (tn >= 600) break;
     const k = 1 - t.t / t.life, c = t.col, i = tn * 6, h = Math.min(1, t.t / t.life * 2.2);
+    if (t.beam) { // a railgun or laser beam: drawn whole from end to end, fading (js/systems/heavyweapons.js)
+      tp[i] = t.ax; tp[i + 1] = t.ay; tp[i + 2] = t.az; tp[i + 3] = t.bx; tp[i + 4] = t.by; tp[i + 5] = t.bz;
+      for (let j = 0; j < 6; j += 3) { tcl[i + j] = c[0] * k; tcl[i + j + 1] = c[1] * k; tcl[i + j + 2] = c[2] * k; }
+      tn++; continue;
+    }
     const hx = t.ax + (t.bx - t.ax) * h, hy = t.ay + (t.by - t.ay) * h, hz = t.az + (t.bz - t.az) * h;
     tp[i] = hx - (t.bx - t.ax) * 0.18; tp[i + 1] = hy - (t.by - t.ay) * 0.18; tp[i + 2] = hz - (t.bz - t.az) * 0.18;
     tp[i + 3] = hx; tp[i + 4] = hy; tp[i + 5] = hz;
@@ -887,9 +892,10 @@ function renderWorld() {
       // the main weapon's scatter where its round really lands: on the first thing in the way, or at the mouse;
       // a shell's is an ellipse spread_long times longer along the shot (fireCannon), a bullet's a circle
       const S = tankStats(), fl0 = state.fireLine, a = state.aimP, hit = fl0 && fl0.block >= 0 && fl0.block < 32 ? fl0.pts[fl0.block] : null;
-      const at = hit || a, dd = Math.hypot(at.x - tk.x, at.z - tk.z), R = Math.max(0.4, tk.spread * dd), kl = S.wkind === 'bullet' ? 1 : Math.sqrt(tune.spread_long);
+      const at = hit || a, dd = Math.hypot(at.x - tk.x, at.z - tk.z), hR = HEAVY_KINDS.has(S.wkind) ? heavyAimR(S, tk, dd) : null;
+      const R = hR ?? Math.max(0.4, tk.spread * dd), kl = S.wkind === 'bullet' || hR != null ? 1 : Math.sqrt(tune.spread_long);
       ellipsePoints(R3.aim, at.x, at.z, R * kl, R / kl, tk.turretYaw, 0.2, hit ? hit.y : null); ellipsePoints(R3.aim2, at.x, at.z, R * kl + 0.14, R / kl + 0.14, tk.turretYaw, 0.18, hit ? hit.y : null);
-      R3.aim.material.color.setHex(tk.reload > 0 ? 0x9a9a9a : hit ? 0xff6a4a : tk.aligned ? 0xffffff : 0xffa040);
+      R3.aim.material.color.setHex(tk.reload > 0 || (S.wkind === 'howitzer' && tk.howWhy) || (S.wkind === 'laser' && tk.lzLock) ? 0x9a9a9a : hit ? 0xff6a4a : tk.aligned ? 0xffffff : 0xffa040);
       if (hit) placeX(R3.hitX, hit.x, hit.y, hit.z, 1.1);
       // the coax: its own dashed circle, as far as its range, on what it would hit
       if (R3.aimS.visible) {
