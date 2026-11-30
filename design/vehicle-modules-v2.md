@@ -347,6 +347,22 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   con la barra: verde "Cattura", giallo "Conteso", rosso "Perdiamo la presa"; la radio dice quando si comincia a
   prenderlo e quando è conteso (js/systems/camps.js, chiavi `cap_*`, `camp_destroy_frac`, `camp_cap_k`,
   `camp_destroy_k`). Le fortezze dell'Orda restano come sono (il boss).
+- Ordini direzionali (iterazione 121; il direttore: "la freccia di direzione negli edifici si muove a scatti ed è
+  difficile definire una linea di tiro; manca anche l'arco di azione della truppa", "cliccare su un edificio dovrebbe
+  fornire assalta edificio se è pieno, se è vuoto il clicca e trascina per definire la direzione di fuoco; con
+  mitraglieri dovrebbe essere possibile ordinare un attacco oppure un fuoco di soppressione", "non vedo più la velocità
+  di movimento delle truppe"). La freccia trascinata segue il mouse su un piano orizzontale all'altezza del click, non
+  più il punto che il mouse tocca (che saltava tra muri e tetti). Sotto la freccia si vede il cono del settore: largo
+  `watch_arc` (90°; un cecchino `sector_arc_sniper`, 50°) e lungo quanto la gittata della squadra entro la vista (il
+  cecchino quanto il suo fucile). Ogni ordine trascinato dà un settore: arrivata, la squadra spara solo a chi ci entra,
+  mirando meglio (`watch_acc`), ma risponde a chi arriva entro `sector_close` (10 m). Il cono resta visibile, tenue,
+  sulle squadre scelte. Edifici: con nemici dentro il click destro li assalta; vuoto entra, trascinato entra e tiene
+  quel lato, ognuno alla finestra verso il settore (il cecchino in cima); già dentro, trascinare cambia il lato.
+  Mitraglieri: trascinato sul terreno, al rilascio un menu di due voci, 1 Presidia il settore e 2 Soppressione sul
+  settore (fuoco continuo sulla punta della freccia anche senza vedere nessuno; chi è entro `supp_area_r`, 5 m, resta
+  inchiodato; un nemico lì diventa il bersaglio di tutti). Sulla scheda torna il tag CORSA o FURTIVA accanto alla
+  postura e chi va furtivo si muove accucciato. La formazione col carro è un bottone in cima al pannello delle squadre
+  (`js/systems/sectors.js`).
 - Comandi, pulizia (iterazione 120; il direttore: "temo tu abbia semplificato troppo i comandi; manca 'entra nel carro'
   o 'sali su jeep/half track'" e "uniforma le rules of engagement, da comandi a tastiera risultano assegnati, ma non nel
   pannello delle squadre"). Salire: dovunque si apra il menu, le prime voci dopo l'ordine ovvio sono "Sali sul carro

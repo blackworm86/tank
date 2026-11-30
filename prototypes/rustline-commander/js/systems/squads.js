@@ -469,7 +469,7 @@ function orderGarrison(sq, b) {
 /** Puts a soldier at a free place inside the building (spread over the floor). */
 function enterBuilding(m, b) {
   const used = new Set(b.occ.map(o => o.slotI)); let k = 0; while (used.has(k)) k++;
-  const s = bldSlotFor(b, m, bldThreat(b, m.team)) || b.slots[Math.min(b.slots.length - 1, Math.floor(k * b.slots.length / b.cap))]; // iteration 118: the side toward the enemy (garrison.js)
+  const s = bldSlotFor(b, m, bldAim(b, m, bldThreat(b, m.team))) || b.slots[Math.min(b.slots.length - 1, Math.floor(k * b.slots.length / b.cap))]; // iteration 118: the side toward the enemy (garrison.js)
   m.garrison = b; m.slotI = k; m.slotP = s; m.slotGo = null; b.occ.push(m);
   m.floorY = m.kind === 'sniper' ? Math.max(0, Math.floor(b.h / 3) - 1) * 3 : 0; // the sniper takes the top floor (iteration 63)
   m.x = s.x; m.z = s.z; m.y = m.vy = b.g + m.floorY; m.path = null; m.moving = false; m.dest = null; m.face = null;
@@ -530,7 +530,7 @@ function squadUpkeep(sq, dt) {
       if (!m.path || m.pi >= m.path.length || state.t - m.pathT > 3) setDest(m, b.out.x, b.out.z);
     }
     sq.tick = 0.3;
-    if (!left) { sq.order = { t: 'garrisoned', b }; say(sq.name, 'Dentro! Teniamo l\'edificio.'); }
+    if (!left) { sq.order = { t: 'garrisoned', b, watch: sq.order.watch }; say(sq.name, 'Dentro! Teniamo l\'edificio.'); }
     return;
   }
   if (sq.order.t === 'garrisoned') return;
@@ -606,8 +606,9 @@ function orderWatch(sq, x, z, face) {
 }
 /** True when unit e of a squad watching a sector, in place, may fire on o (it is inside the arc). */
 function inWatch(e, o) {
-  const w = e.squad && e.squad.order.watch; if (!w || !e.squad.order.done) return true;
-  return Math.abs(angDiff(w.face, Math.atan2(o.x - w.x, o.z - w.z))) <= w.arc / 2;
+  if (!sectorSet(e)) return true; // iteration 121: on the way, or with no sector (sectors.js)
+  if (dist2(e, o) < tune.sector_close ** 2) return true; // too close to leave alone
+  return inSector(e.squad.order.watch, o.x, o.z);
 }
 /** Scorta: the squad keeps by unit u (a soldier stands for his squad, a vehicle for itself), behind its back. */
 function orderEscort(sq, u) {
@@ -718,7 +719,7 @@ function pickupAt(x, z) { let best = null, bd = 2.5 * 2.5; for (const p of state
 /** Fortifica qui: the squad goes there; on arriving its engineers lay sandbags and its machine gunners dig a nest, facing face. */
 /** Appostati qui (iteration 116): the sniper's squad goes to (x,z) and he takes the best post near it (overwatchSpot), facing face. */
 function orderPerch(sq, x, z, face) {
-  orderMove(sq, x, z, 'cover', false, face); sq.order.perch = true;
+  orderMove(sq, x, z, 'cover', false, face); sq.order.perch = true; setSector(sq, x, z, face); // iteration 121
   for (const m of alive(sq)) if (m.kind === 'sniper') { m.snipeT = -99; m.post = null; }
   say(sq.name, 'Cecchino: cerco una posizione in alto, con la visuale libera.');
 }
@@ -793,9 +794,12 @@ function issueOrder(kind, append, pt, face, tgt) {
       continue;
     }
     const bAt = (!kind || kind === 'cover') && !tgt ? buildingAt(pt.x, pt.z) : null;
-    if (bAt && alive(sq).some(m => !m.veh)) { // right-click on a building: go in
+    if (bAt && alive(sq).some(m => !m.veh)) { // right-click on a building: go in (iteration 121: storm it if the enemy holds it; dragged, hold that side)
       if (sq.members.some(m => m && m.alive && m.inside)) unloadSquad(sq);
-      orderGarrison(sq, bAt); continue;
+      if (!bAt.ruined && bldFoes(bAt).length) { orderStorm(sq, bAt); continue; }
+      const mine = alive(sq).filter(m => !m.veh).every(m => m.garrison === bAt), cx = bAt.x0 + bAt.w / 2, cz = bAt.z0 + bAt.d / 2;
+      if (mine && face != null) { sq.order = { t: 'garrisoned', b: bAt }; setSector(sq, cx, cz, face); bAt.reposT = -99; say(sq.name, 'Ricevuto, teniamo quel lato.'); continue; }
+      if (orderGarrison(sq, bAt)) setSector(sq, cx, cz, face); continue;
     }
     if (leaveBuilding(sq)) say(sq.name, 'Usciamo!');
     if (sq.members.some(m => m && m.alive && m.inside)) unloadSquad(sq);
@@ -805,7 +809,7 @@ function issueOrder(kind, append, pt, face, tgt) {
     else if (kind === 'fortify') orderFortify(sq, pt.x, pt.z, face);
     else if (kind === 'suppress') orderSuppress(sq, tgt);
     else if (tgt) orderAttack(sq, tgt);
-    else orderMove(sq, pt.x, pt.z, kind === 'move' ? 'none' : kind === 'cover' ? 'cover' : kind === 'attack' ? 'assault' : 'auto', append, face);
+    else { orderMove(sq, pt.x, pt.z, kind === 'move' ? 'none' : kind === 'cover' ? 'cover' : kind === 'attack' ? 'assault' : 'auto', append, face); if (kind !== 'attack') setSector(sq, pt.x, pt.z, face); } // iteration 121: dragged, the sector to hold
   }
   if (any) { sfx('radio'); if (state.tut === 2) { state.tut = 3; say('Radio', 'Ti sentono solo dentro l\'anello ciano: la radio ha un raggio limitato. Migliorala all\'officina, tra un settore e l\'altro.', '#9fe3a0'); } }
   return any;
@@ -882,6 +886,7 @@ function inRect(r, x, y) { return !!r && x >= r.x && x <= r.x + r.w && y >= r.y 
  */
 function cardInput() {
   if (jobPickInput()) return true; // jobs.js: a soldier's choice of Job is open
+  if (MS.lp && UI.formBtn && inRect(UI.formBtn, MS.x, MS.y)) { MS.lp = false; MS.drag = null; state.menuBlock = true; cycleTankForm(); return true; } // iteration 121
   if (MS.lp) { const c = cardAt(MS.x, MS.y), ic = c && c.icons.find(i => i.job && Math.abs(MS.x - i.x - 7) < 7 && Math.abs(MS.y - i.y + 13) < 7); // the gold arrow: his choices
     if (ic) { MS.lp = false; MS.drag = null; state.menuBlock = true; openJobPick(ic.m, ic.x, ic.y); return true; } }
   if (!state.tpause) { // driving: the cards are only a display, and a click on one is not a shot

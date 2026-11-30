@@ -10,6 +10,7 @@ const MENU = { w: 300, row: 26, head: 26, pad: 6, foot: 36 };
 /** Every order the selected squads can take at the clicked point (an enemy, a building, the own vehicle, open ground). */
 function menuItems(g, append) {
   const sel = selectedSquads(), tk = state.tank, p = g.p, items = [];
+  if (g.sector) return sectorItems(g, sel); // iteration 121: a dragged sector, for machine gunners (sectors.js)
   if (append) { // a stop on the drawn path: how to get there
     const n = Math.max(1, ...sel.map(sq => sq.order.t === 'move' && !sq.order.done && sq.order.pts ? sq.order.pts.length - (sq.order.i || 0) + 1 : 1));
     if (g.tgt && g.tgt.alive) { // Shift + right click on an enemy: what the path does about it
@@ -46,7 +47,7 @@ function primaryOrder(g, sel) {
   if (b) {
     if (!b.ruined && buildingWalls(b) < b.walls0 * tune.garrison_ruin) b.ruined = true;
     const fo = bldFoes(b); if (!b.ruined && fo.length) { const fl = sel.reduce((a, sq) => a + Math.max(0, sq.flashes ?? tune.squad_flashes), 0); return { key: 'Y', label: 'Assalta l\'edificio' + (fl ? ' (flashbang ' + fl + ')' : ''), col: '#ff8a6a', desc: DESC.storm(), act: () => { let any = false; for (const sq of sel) if (inRadio(sq)) any = orderStorm(sq, b) || any; else say(sq.name, 'Fuori portata radio: non vi sentiamo.', '#e0a070'); if (any) sfx('radio'); } }; } // iteration 118
-    if (!b.ruined) return { key: 'Y', label: 'Entra nell\'edificio (' + b.occ.length + '/' + b.cap + ')', col: '#b9f59a', desc: DESC.enter, act: () => issueOrder(null, false, p, null, null) };
+    if (!b.ruined) return { key: 'Y', label: 'Entra nell\'edificio (' + b.occ.length + '/' + b.cap + ')', col: '#b9f59a', desc: DESC.enter, act: () => issueOrder(null, false, p, g.face, null) }; // iteration 121: dragged, they hold that side
   }
   if (sel.every(sq => alive(sq).some(m => m.kind === 'sniper'))) return { key: 'V', label: 'Appostati qui', col: '#b9f59a', desc: DESC.perch, act: all(sq => orderPerch(sq, p.x, p.z, g.face)) }; // iteration 116
   if (sel.some(sq => postureOf(sq).k === 'aggr')) return { key: 'F', label: 'Assalto fin qui', col: '#ff8a6a', desc: DESC.assault, act: () => issueOrder('attack', false, p, g.face, null) };
@@ -94,6 +95,8 @@ function quickMenuItems(g, sel) {
 }
 /** What each order does, shown at the menu's foot under the highlighted row. */
 const DESC = {
+  sector: () => 'Ci vanno e tengono il settore della freccia (' + Math.round(tune.watch_arc) + '°, il cecchino ' + Math.round(tune.sector_arc_sniper) + '°): sparano a chi ci entra, mirando meglio; a chi arriva entro ' + Math.round(tune.sector_close) + ' m rispondono comunque.',
+  areaSupp: () => 'Ci vanno e tengono un fuoco continuo sulla punta della freccia, anche senza vedere nessuno: chi è entro ' + tune.supp_area_r + ' m resta inchiodato a terra.',
   storm: () => 'Vanno alla porta, lanciano dentro un flashbang (i nemici restano storditi ' + Math.round(tune.flash_time) + ' s) ed entrano: dentro si combatte da vicino. ' + Math.round(tune.squad_flashes) + ' flashbang per squadra a settore.',
   perch: 'Il cecchino cerca lì vicino il posto più alto con la visuale libera, lontano dal nemico; il compagno resta con lui.',
   nade: 'Il geniere più vicino si avvicina a tiro e lancia una granata lì: le schegge passano coperture e finestre.',

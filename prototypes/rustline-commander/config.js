@@ -753,6 +753,9 @@ window.CONFIG = {
   squad_smokes: { value: 2, min: 0, max: 6, step: 1 },            // smoke grenades each squad has per sector
   retreat_speed: { value: 1.25, min: 1, max: 1.8, step: 0.05 }, // falling back on the tank, the soldiers run this much faster (iteration 70)
   watch_arc: { value: 90, min: 30, max: 180, step: 5 },          // degrees of the sector a watching squad covers
+  sector_arc_sniper: { value: 50, min: 15, max: 120, step: 5 }, // iteration 121: degrees of a sniper squad's sector (sectors.js)
+  sector_close: { value: 10, min: 0, max: 30, step: 1 },          // an enemy this close is answered even outside the sector
+  supp_area_r: { value: 5, min: 2, max: 12, step: 0.5 },          // metres round the arrow's tip a suppressed sector pins down
   watch_acc: { value: 1.15, min: 1, max: 1.6, step: 0.05 },      // aim of a squad set in its sector
   watch_draw: { value: 20, min: 8, max: 40, step: 1 },            // metres of the sector's fan drawn on the ground
   form_gap: { value: 1.8, min: 1, max: 4, step: 0.1 },          // metres between soldiers in a formation (iteration 68)

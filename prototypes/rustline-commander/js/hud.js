@@ -268,6 +268,7 @@ function drawHUD() {
     }
     ctx.setLineDash([]); ctx.globalAlpha = 1;
   }
+  if (cmd && !state.gest && !state.menu) drawSectors(); // iteration 121: the chosen squads' sectors (sectors.js)
   if ((cmd || state.gest) && !state.menu) drawOrderAids();
   // bars over units
   for (const e of state.ents) {
@@ -359,6 +360,10 @@ function drawHUD() {
   // squad cards
   let y = (nsys ? 134 : 112) + 18; UI.cards = []; // below the tank panel and its pace row
   const dragging = state.dragSoldier && state.dragSoldier.moved ? state.dragSoldier : null;
+  if (state.squads.length) { // iteration 121: the formation of the squads following the tank (click: the next one)
+    const tf = tankForm(), lab = 'Col carro: ' + tf.name; ctx.font = `bold 11px ${FONT}`; const fw = ctx.measureText(lab).width + 20;
+    UI.formBtn = { x: 14, y, w: fw, h: 18 }; rrect(14, y, fw, 18, 4, 'rgba(24,18,14,0.8)', tf.col); text(lab + ' ▸', 24, y + 9, 11, tf.col, 'left'); y += 24;
+  } else UI.formBtn = null;
   state.squads.forEach((sq, i) => {
     squadMod(sq);
     const heard = inRadio(sq), ms = alive(sq), h = (sq.traits && sq.traits.length) ? 64 : 52, col = sqColor(sq), ps = postureOf(sq), card = { sq, x: 14, y, w: 230, h, icons: [] };
@@ -376,6 +381,7 @@ function drawHUD() {
     ctx.font = `bold 10px ${FONT}`; const pw = ctx.measureText(ps.short).width + 12, gt = gaitOf(sq);
     card.post = { x: 238 - pw, y: y + 5, w: pw, h: 17 };
     rrect(card.post.x, card.post.y, pw, 17, 4, 'rgba(0,0,0,0.45)', ps.col); text(ps.short, card.post.x + pw / 2, y + 14, 10, ps.col);
+    if (ms.some(m => !m.veh)) { const gs = gt.short, gw = ctx.measureText(gs).width + 10; rrect(card.post.x - gw - 4, y + 5, gw, 17, 4, 'rgba(0,0,0,0.3)', null); text(gs, card.post.x - gw / 2 - 4, y + 14, 10, gt.col); } // iteration 121: the gait, run or stealth
     card.form = null; // iteration 115: the formation and the gait are in the posture
 
     sq.slots.forEach((k, j) => {
@@ -449,7 +455,7 @@ function drawHUD() {
   }
   // controls
   const lines = cmd
-    ? ['WASD vista   Q/E ruota   Rotella zoom   Spazio riprende', '1-6 squadra (Maiusc aggiunge)   \\ tutte   Alt+1-6 sposta i soldati scelti', 'Click sinistro: scegli   trascina: riquadro', 'Click destro: ordine ovvio   tieni premuto: menu (voci 1-4)', 'Maiusc + click destro: tappa del percorso', 'Z seguimi   X cambia postura (squadre scelte, o tutte)']
+    ? ['WASD vista   Q/E ruota   Rotella zoom   Spazio riprende', '1-6 squadra (Maiusc aggiunge)   \\ tutte   Alt+1-6 sposta i soldati scelti', 'Click sinistro: scegli   trascina: riquadro', 'Click destro: ordine ovvio   trascina: settore di tiro   tieni premuto: menu (1-4)', 'Maiusc + click destro: tappa del percorso', 'Z seguimi   X cambia postura (squadre scelte, o tutte)']
     : ['WASD: guida   Bloc Maiusc: passo fanteria / massima', 'Mouse: punta   Click: cannone   Destro: coassiale', 'Maiusc tenuto + click: segna bersagli (destro toglie)', 'Tab: proiettile   1-6: sistemi attivi', 'Z seguimi   X cambia postura (tutte le squadre)', 'Spazio: modo comando (pausa, ordini)', 'Q/E: ruota camera   Rotella: zoom   K: carro'];
   if (state.dev) drawDevPanel();
   else if (!state.help) text('F1 comandi · F2 sviluppo', W - 16, H - 14, 11, 'rgba(201,183,154,0.75)', 'right');
@@ -653,12 +659,13 @@ function drawOrderAids() {
       }
     }
   }
-  if (g && g.face != null) {
-    const col = g.kind === 'attack' ? '#ff6a4a' : g.kind === 'cover' ? '#8fe36a' : HC.cyan;
-    groundArrow(g.p.x, g.p.z, g.face, Math.max(3, Math.min(14, Math.hypot(state.mouse3 ? state.mouse3.x - g.p.x : 0, state.mouse3 ? state.mouse3.z - g.p.z : 0))), col, 4);
-    const p0 = toScreen(g.p.x, g.p.y + 0.4, g.p.z);
+  if (g && g.face != null) { // iteration 121: the cone of the sector under the arrow (sectors.js)
+    const col = g.tgt ? '#ff6a4a' : '#8fe36a', o = sectorOrigin(g.p, sel);
+    drawDragCone(g);
+    groundArrow(o.x, o.z, g.face, Math.max(3, Math.min(30, g.tip ? Math.hypot(g.tip.x - g.p.x, g.tip.z - g.p.z) : 6)), col, 4);
+    const p0 = toScreen(o.x, o.y + 0.4, o.z);
     if (p0.on) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(p0.x, p0.y, 5, 0, 6.3); ctx.fill(); }
-    text('direzione da tenere', MS.x + 18, MS.y + 18, 12, col, 'left');
+    text(o.b ? 'lato dell\'edificio da tenere' : 'settore da tenere', MS.x + 18, MS.y + 18, 12, col, 'left');
   }
 }
 
@@ -667,7 +674,7 @@ function drawMenu() {
   const m = state.menu; if (!m) return;
   const p0 = toScreen(m.p.x, m.p.y + 0.3, m.p.z);
   if (p0.on) { ctx.strokeStyle = HC.cyan; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p0.x, p0.y, 9, 0, 6.3); ctx.stroke(); ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(m.x, m.y + 12); ctx.stroke(); }
-  if (m.face != null) groundArrow(m.p.x, m.p.z, m.face, 5, HC.cyan, 3);
+  if (m.face != null) { drawDragCone(m.g); groundArrow(m.p.x, m.p.z, m.face, m.g.tip ? Math.max(3, Math.min(30, Math.hypot(m.g.tip.x - m.p.x, m.g.tip.z - m.p.z))) : 5, HC.cyan, 3); }
   rrect(m.x, m.y, MENU.w, m.h, 7, 'rgba(18,14,11,0.94)', HC.edge);
   text(m.title, m.x + 12, m.y + 14, 13, HC.gold, 'left');
   text('Tab · Invio · Esc', m.x + MENU.w - 10, m.y + 14, 11, HC.dim, 'right');

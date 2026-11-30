@@ -74,7 +74,7 @@ function garrisonStep(dt) {
     if (teams.size > 1) { closeQuarters(b); continue; } // a fight inside: no time for windows
     if (state.t - (b.reposT || -99) < tune.bld_repos) continue; b.reposT = state.t;
     const team = b.occ[0].team, t = bldThreat(b, team);
-    for (const m of b.occ) { const s = bldSlotFor(b, m, t); if (s && s !== m.slotP) { m.slotP = s; m.slotGo = { x: s.x, z: s.z }; } }
+    for (const m of b.occ) { const s = bldSlotFor(b, m, bldAim(b, m, t)); if (s && s !== m.slotP) { m.slotP = s; m.slotGo = { x: s.x, z: s.z }; } }
   }
 }
 /** Close quarters (iteration 118): each soldier inside not stunned fires at an enemy inside; a stunned one is easier to hit. */
