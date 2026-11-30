@@ -521,9 +521,9 @@ function orderGarrison(sq, b) {
 /** Puts a soldier at a free place inside the building (spread over the floor). */
 function enterBuilding(m, b) {
   const used = new Set(b.occ.map(o => o.slotI)); let k = 0; while (used.has(k)) k++;
-  const s = bldSlotFor(b, m, bldAim(b, m, bldThreat(b, m.team))) || b.slots[Math.min(b.slots.length - 1, Math.floor(k * b.slots.length / b.cap))]; // iteration 118: the side toward the enemy (garrison.js)
+  const pl = bldSlotFor(b, m, bldAim(b, m, bldThreat(b, m.team))), s = pl.s; // iteration 118: the side toward the enemy; 132: and the height his trade wants (garrison.js)
   m.garrison = b; m.slotI = k; m.slotP = s; m.slotGo = null; b.occ.push(m);
-  m.floorY = m.kind === 'sniper' ? Math.max(0, Math.floor(b.h / 3) - 1) * 3 : 0; // the sniper takes the top floor (iteration 63)
+  m.floorY = pl.y; // iteration 132: a floor or the roof (the sniper the highest, the anti-tank a storey or two up)
   m.x = s.x; m.z = s.z; m.y = m.vy = b.g + m.floorY; m.path = null; m.moving = false; m.dest = null; m.face = null;
 }
 function exitBuilding(m, i) {

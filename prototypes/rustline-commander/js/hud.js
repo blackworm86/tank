@@ -206,6 +206,7 @@ function leaderMark(x, y) {
   ctx.closePath(); ctx.fillStyle = '#ffd36a'; ctx.strokeStyle = 'rgba(30,20,10,0.85)'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.fill(); ctx.restore();
 }
 function drawHUD() {
+  sightFrame(); // iteration 132: the painted sights show only while drawn (sectors.js)
   const tk = state.tank, S = tankStats(), cmd = state.mode === 'cmd' || state.tpause, tp = state.tpause;
   drawCampCapture(); // iteration 119: the ring and bar of a camp being taken (camps.js)
   // iteration 114: every soldier of ours wears his icon over his head, framed in the squad's colour, with his rank
@@ -680,15 +681,11 @@ function drawOrderAids() {
       }
     }
   }
-  if (g && g.face != null) { // iteration 121: the cone of the sector under the arrow (sectors.js)
-    const col = sel.length ? sqColor(sel[0]) : '#8fe36a', o = sectorOrigin(g.p, sel); // iteration 129: the squad's colour
-    drawDragCone(g);
-    // iteration 130 (the director: "se clicca e tiene premuto su un edificio non voglio che tirando il mouse il cursore si
-    // sposti"): the arrow from the point pressed to the cursor itself, on the plane the bearing is read on
-    const og = gestOrigin(g), p0 = toScreen(og.x, og.y + 0.3, og.z); // iteration 131: from the firing spot, the side of the building along the arrow
-    if (p0.on) screenArrow(p0.x, p0.y, MS.x, MS.y, col, 4);
-    if (p0.on) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(p0.x, p0.y, 5, 0, 6.3); ctx.fill(); }
-    text(g.b ? 'lato dell\'edificio da tenere' : 'settore da tenere', MS.x + 18, MS.y + 18, 12, col, 'left');
+  if (g && (g.face != null || g.b)) { // iteration 132: the sight painted on the world from where the men will be; the arrow from a pin that never moves
+    const col = sel.length ? sqColor(sel[0]) : '#8fe36a', pin = gestPin(g), p0 = toScreen(pin.x, pin.y + 0.3, pin.z);
+    if (g.face != null) { drawDragSight(g); if (p0.on) screenArrow(p0.x, p0.y, MS.x, MS.y, col, 4); }
+    if (p0.on) { ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(p0.x, p0.y, 7, 0, 6.3); ctx.stroke(); ctx.fillStyle = col; ctx.beginPath(); ctx.arc(p0.x, p0.y, 3, 0, 6.3); ctx.fill(); }
+    text(g.face == null ? 'trascina fuori dal tetto: il lato da tenere' : g.b ? 'lato dell\'edificio da tenere' : 'settore da tenere', MS.x + 18, MS.y + 18, 12, col, 'left');
   }
 }
 
@@ -698,7 +695,7 @@ function drawMenu() {
   const p0 = toScreen(m.p.x, m.p.y + 0.3, m.p.z);
   const sc = selectedSquads()[0], mc = sc ? sqColor(sc) : HC.cyan; // iteration 129: the squad's colour
   if (p0.on) { ctx.strokeStyle = mc; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p0.x, p0.y, 9, 0, 6.3); ctx.stroke(); ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(m.x, m.y + 12); ctx.stroke(); }
-  if (m.face != null) { drawDragCone(m.g); const og = gestOrigin(m.g), a = toScreen(og.x, og.y + 0.3, og.z), t = m.g.tip, q = t && toScreen(t.x, m.p.y + 0.3, t.z); if (a.on && q && q.on) screenArrow(a.x, a.y, q.x, q.y, mc, 3); } // iteration 131: from the firing spot to where the mouse let go
+  if (m.face != null) { drawDragSight(m.g); const pin = gestPin(m.g), a = toScreen(pin.x, pin.y + 0.3, pin.z), t = m.g.tip, q = t && toScreen(t.x, m.p.y + 0.3, t.z); if (a.on && q && q.on) screenArrow(a.x, a.y, q.x, q.y, mc, 3); } // iteration 132: from the pin to where the mouse let go
   rrect(m.x, m.y, MENU.w, m.h, 7, 'rgba(18,14,11,0.94)', HC.edge);
   text(m.title, m.x + 12, m.y + 14, 13, HC.gold, 'left');
   text('Tab · Invio · Esc', m.x + MENU.w - 10, m.y + 14, 11, HC.dim, 'right');

@@ -766,9 +766,20 @@ window.CONFIG = {
   bld_roof: { value: 4, min: 0, max: 8, step: 0.5 },             // metres over a building's walls its roof may rise (the silhouette a click on it hits)
   bld_fire_h: { value: 1.5, min: 0.5, max: 4, step: 0.25 },        // height over a building's floor its men fire from: where a building's order arrow and cone sit
   bld_facade_out: { value: 0.6, min: 0, max: 2, step: 0.1 },      // how far outside the wall a building's sector starts (clear of its own walls)
-  cone_eye: { value: 1.6, min: 0.5, max: 4, step: 0.1 },          // iteration 129: a cone's eye above its tip, for the line of sight that ends it
-  cone_step: { value: 1.5, min: 0.5, max: 4, step: 0.25 },        // the step along each ray of a cone
-  sector_alpha: { value: 0.2, min: 0.05, max: 0.6, step: 0.01 },  // iteration 128: how strong a held sector's cone shows in command mode
+  sight_step: { value: 0.5, min: 0.25, max: 2, step: 0.25 },      // iteration 132: metres between the steps along each ray of a painted sight
+  sight_cell: { value: 0.5, min: 0.25, max: 2, step: 0.25 },      // the side of a painted square of ground or roof
+  sight_rays: { value: 160, min: 16, max: 400, step: 8 },         // at most this many rays from each eye over the arc
+  sight_redraw: { value: 0.12, min: 0.03, max: 1, step: 0.01 },   // seconds between two workings-out of a sight while it changes
+  sight_alpha: { value: 0.55, min: 0.05, max: 1, step: 0.01 },    // how strong the paint is near the eye (it fades to a third at the reach)
+  eye_h: { value: 1.5, min: 0.5, max: 2.5, step: 0.1 },           // a man's eye over what he stands on
+  hpref_sniper: { value: 30, min: 0, max: 60, step: 1 },          // iteration 132: the height (m) each trade wants in a building: the sniper as high as he can
+  hpref_at: { value: 4.5, min: 0, max: 20, step: 0.5 },           // the anti-tank a storey or two up, over a hull's thin roof
+  hpref_mg: { value: 1.5, min: 0, max: 20, step: 0.5 },           // the machine gunner low, for grazing fire
+  hpref_rifle: { value: 3, min: 0, max: 20, step: 0.5 },          // the rest (rifles, scouts, recruits, the radio)
+  hpref_medic: { value: 0, min: 0, max: 20, step: 0.5 },          // the medic and the engineer on the ground floor, by the door
+  hpref_eng: { value: 0, min: 0, max: 20, step: 0.5 },
+  h_off: { value: 0.5, min: 0, max: 3, step: 0.05 },              // score lost for each metre away from that height
+  h_steep: { value: 0.5, min: 0.1, max: 2, step: 0.05 },          // never higher than this times the distance to the enemy (he would be under the sill)
   turn_r: { value: 4, min: 1, max: 10, step: 0.5 },              // iteration 128: a bearing dragged within this of the squad turns it in place
   at_flank_ang: { value: 120, min: 60, max: 180, step: 5 },       // where our anti-tank soldier goes round a hull: degrees off its front (180: dead astern)
   foe_q_up: { value: 0.25, min: 0, max: 0.6, step: 0.05 },        // iteration 127: chance a group is one quality above its tier (doctrine.js)

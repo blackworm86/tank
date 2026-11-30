@@ -32,20 +32,62 @@ function bldFires(b) {
   }
   return n;
 }
-/** The free place inside b nearest the side toward t (or, with none, spread over the floor) for soldier m. */
-function bldSlotFor(b, m, t) {
-  const used = new Set(b.occ.filter(o => o !== m && o.alive).map(o => o.slotP));
-  const free = b.slots.filter(s => !used.has(s)); if (!free.length) return m.slotP || b.slots[0];
-  if (!t) return free[Math.floor(((m.id || 0) * 7) % free.length)];
-  const cx = b.x0 + b.w / 2, cz = b.z0 + b.d / 2, dx = t.x - cx, dz = t.z - cz, L = Math.hypot(dx, dz) || 1, R = Math.max(b.w, b.d) / 2;
-  let best = null, bs = -1e9;
-  for (const s of free) {
-    let sc = ((s.x - cx) * dx + (s.z - cz) * dz) / L / R * 3; // toward the enemy: at the wall that faces it
-    if (lineClearPast(s.x, b.g + (m.floorY || 0) + 1.5, s.z, t.x, t.y + chestH(t), t.z, b, null)) sc += 4; // a window with a line of fire
-    sc -= Math.hypot(s.x - m.x, s.z - m.z) * 0.15; // not across the house for a little better
-    if (sc > bs) { bs = sc; best = s; }
+/**
+ * The heights over building b's ground floor a man can stand at (iteration 132, the director: "abbastanza sopraelevata
+ * da ottenere un vantaggio ma non troppo"): the ground floor, each storey whose slab is there (3 m apart), and the roof
+ * when it is flat (a slab with nothing over it: no gable). Read from the voxels, so a fallen floor is gone; kept 5 s.
+ */
+function bldLevels(b) {
+  if (b.levels && state.t - b.levelsT < 5) return b.levels;
+  const out = [0];
+  for (let y = 3; y <= b.h + 0.01; y += 3) {
+    let ok = 0; for (const s of b.slots) if (bldStand(b, s, y)) ok++;
+    if (ok >= b.slots.length * 0.3) out.push(y);
   }
-  return best;
+  b.levels = out; b.levelsT = state.t; return out;
+}
+/** True when a man can stand at place s of building b, y over its ground floor: a slab under his feet, room over it. */
+function bldStand(b, s, y) {
+  return !y || (solidF(s.x, b.g + y - 0.2, s.z) && !solidF(s.x, b.g + y + 0.6, s.z) && !solidF(s.x, b.g + y + 1.4, s.z));
+}
+/**
+ * How much soldier kind `kind` likes standing y metres up, t the enemy (or the point) he faces from (sx,sz): each trade
+ * its height (hpref_*: the sniper as high as he can, the anti-tank a storey or two up over a hull's thin roof, the
+ * machine gunner low for grazing fire), and never so high the enemy is under his feet (h_steep of the distance).
+ */
+function heightScore(kind, y, t, sx, sz) {
+  const pref = tune['hpref_' + (kind === 'hmg' ? 'mg' : kind)] ?? tune.hpref_rifle;
+  let sc = -Math.abs(y - pref) * tune.h_off;
+  if (t) { const d = Math.hypot(t.x - sx, t.z - sz), top = d * tune.h_steep; if (y > top) sc -= (y - top) * tune.h_off * 2; }
+  return sc;
+}
+/** The key of a place in a building: its spot and its height. */
+function placeKey(s, y) { return s.x + ',' + s.z + ',' + (y || 0); }
+/**
+ * The best free place in b for soldier m facing t (iteration 132: a spot and a height, {s, y}; the floors and the roof
+ * count): toward t, at the wall that faces it, with a line of fire from there, at his trade's height, not across the
+ * house for a little better. used: the places already taken (default: everyone else in b).
+ */
+function bldSlotFor(b, m, t, used) {
+  used = used || new Set(b.occ.filter(o => o !== m && o.alive && o.slotP).map(o => placeKey(o.slotP, o.floorY)));
+  const Ls = bldLevels(b), cx = b.x0 + b.w / 2, cz = b.z0 + b.d / 2, R = Math.max(b.w, b.d) / 2;
+  const dx = t ? t.x - cx : 0, dz = t ? t.z - cz : 0, L = Math.hypot(dx, dz) || 1;
+  const cand = [];
+  for (const s of b.slots) for (const y of Ls) {
+    if (used.has(placeKey(s, y)) || !bldStand(b, s, y)) continue;
+    let sc = heightScore(m.kind, y, t, s.x, s.z) - Math.hypot(s.x - m.x, s.z - m.z) * 0.15 - Math.abs(y - (m.floorY || 0)) * 0.05;
+    if (t) sc += ((s.x - cx) * dx + (s.z - cz) * dz) / L / R * 3; // toward the enemy: at the wall that faces it
+    else sc += ((((m.id || 0) * 7 + s.x * 13 + s.z * 31) % 17) / 17) * 0.5; // nobody to face: spread out
+    cand.push({ s, y, sc });
+  }
+  if (!cand.length) return m.slotP ? { s: m.slotP, y: m.floorY || 0 } : { s: b.slots[0], y: 0 };
+  cand.sort((a, b2) => b2.sc - a.sc);
+  if (t) { // a window with a line of fire, looked for among the best half-dozen of each height only (an attic with no window loses to a floor with one)
+    const seen = {};
+    for (const c of cand) { if ((seen[c.y] = (seen[c.y] || 0) + 1) > 6) continue; if (lineClearPast(c.s.x, b.g + c.y + 1.5, c.s.z, t.x, (t.y ?? b.g) + chestH(t), t.z, b, null)) c.sc += 4; }
+    cand.sort((a, b2) => b2.sc - a.sc);
+  }
+  return cand[0];
 }
 /** Everyone in b leaves by the door; ours then get clear of the enemy into cover. why: what the radio says (ours). */
 function bldAbandon(b, why) {
@@ -74,7 +116,7 @@ function garrisonStep(dt) {
     if (teams.size > 1) { closeQuarters(b); continue; } // a fight inside: no time for windows
     if (state.t - (b.reposT || -99) < tune.bld_repos) continue; b.reposT = state.t;
     const team = b.occ[0].team, t = bldThreat(b, team);
-    for (const m of b.occ) { const s = bldSlotFor(b, m, bldAim(b, m, t)); if (s && s !== m.slotP) { m.slotP = s; m.slotGo = { x: s.x, z: s.z }; } }
+    for (const m of b.occ) { const p = bldSlotFor(b, m, bldAim(b, m, t)); if (p && (p.s !== m.slotP || p.y !== (m.floorY || 0))) { m.slotP = p.s; m.floorY = p.y; m.slotGo = { x: p.s.x, z: p.s.z }; } } // iteration 132: a floor or the roof too
   }
 }
 /** Close quarters (iteration 118): each soldier inside not stunned fires at an enemy inside; a stunned one is easier to hit. */
