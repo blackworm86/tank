@@ -761,6 +761,8 @@ window.CONFIG = {
   squad_smokes: { value: 2, min: 0, max: 6, step: 1 },            // smoke grenades each squad has per sector
   retreat_speed: { value: 1.25, min: 1, max: 1.8, step: 0.05 }, // falling back on the tank, the soldiers run this much faster (iteration 70)
   watch_arc: { value: 90, min: 30, max: 180, step: 5 },          // degrees of the sector a watching squad covers
+  cone_eye: { value: 1.6, min: 0.5, max: 4, step: 0.1 },          // iteration 129: a cone's eye above its tip, for the line of sight that ends it
+  cone_step: { value: 1.5, min: 0.5, max: 4, step: 0.25 },        // the step along each ray of a cone
   sector_alpha: { value: 0.2, min: 0.05, max: 0.6, step: 0.01 },  // iteration 128: how strong a held sector's cone shows in command mode
   turn_r: { value: 4, min: 1, max: 10, step: 0.5 },              // iteration 128: a bearing dragged within this of the squad turns it in place
   at_flank_ang: { value: 120, min: 60, max: 180, step: 5 },       // where our anti-tank soldier goes round a hull: degrees off its front (180: dead astern)

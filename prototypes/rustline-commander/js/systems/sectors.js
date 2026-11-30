@@ -100,14 +100,35 @@ function blindShot(m, A, w) {
 on('playStep', dt => areaFireStep(dt));
 
 // ---- Drawing: the cone under the arrow, and the sectors of the chosen squads -----------------------------------
+/**
+ * The far edge of a cone from (x,z) along face, arc wide, at most R long, its eye cone_eye above y0 (iteration 129, the
+ * director: "i coni di attacco seguissero terreno ed edifici"): on each of 24 rays the sight goes on in steps of
+ * cone_step while the line from the eye to a man's chest there is clear, and ends on the first wall, roof or crest in
+ * the way; each end point sits at the height of the ground (or the roof, or the water) under it. Kept for half a second.
+ */
+const _coneCache = new Map();
+function coneEdge(x, z, y0, face, arc, R) {
+  const key = [x, z, y0, face, arc, R].map(v => v.toFixed(2)).join(',') + ',' + Math.floor(performance.now() / 500);
+  const had = _coneCache.get(key); if (had) return had;
+  if (_coneCache.size > 64) _coneCache.clear();
+  const ey = y0 + tune.cone_eye, out = [];
+  const lay = (px, pz) => { const h = hAt(px, pz); return { x: px, z: pz, y: h < 99 ? Math.max(h, waterLevelAt(px, pz)) : world.WL }; };
+  for (let k = 0; k <= 24; k++) {
+    const a = face - arc / 2 + arc * k / 24, sx = Math.sin(a), sz = Math.cos(a);
+    let end = lay(x + sx * R, z + sz * R);
+    for (let r = tune.cone_step; r <= R; r += tune.cone_step) {
+      const q = lay(x + sx * r, z + sz * r);
+      if (!lineClear(x, ey, z, q.x, q.y + 1.2, q.z)) { end = q; break; }
+    }
+    out.push(end);
+  }
+  _coneCache.set(key, out); return out;
+}
 /** A cone on the ground from (x,z) along face, arc wide and R long, at height y0 at its tip (hud canvas). */
 function drawCone(x, z, y0, face, arc, R, col, alpha) {
   const p0 = toScreen(x, y0 + 0.3, z); if (!p0.on) return;
   const pts = [];
-  for (let k = 0; k <= 24; k++) {
-    const a = face - arc / 2 + arc * k / 24, px = x + Math.sin(a) * R, pz = z + Math.cos(a) * R;
-    const h = hAt(px, pz), p = toScreen(px, (h < 99 ? Math.max(h, waterLevelAt(px, pz)) : world.WL) + 0.3, pz); if (p.on) pts.push(p);
-  }
+  for (const q of coneEdge(x, z, y0, face, arc, R)) { const p = toScreen(q.x, q.y + 0.3, q.z); if (p.on) pts.push(p); } // iteration 129: the edge where the sight ends
   if (pts.length < 2) return;
   ctx.save(); ctx.globalAlpha = alpha; ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.moveTo(p0.x, p0.y); for (const p of pts) ctx.lineTo(p.x, p.y); ctx.closePath(); ctx.fill();
@@ -122,7 +143,7 @@ function sectorOrigin(p, sel) {
 function drawDragCone(g) {
   const sel = selectedSquads().filter(inRadio); if (!sel.length || g.face == null) return;
   const o = sectorOrigin(g.p, sel), R = Math.max(...sel.map(squadReach)), arc = Math.max(...sel.map(sectorArc));
-  drawCone(o.x, o.z, o.y, g.face, arc, R, g.supp ? '#9fd8ff' : '#8fe36a', 0.22);
+  drawCone(o.x, o.z, o.y, g.face, arc, R, sqColor(sel[0]), 0.22); // iteration 129: the squad's colour
 }
 /** The sectors the chosen squads hold, faint (command mode). */
 function drawSectors() {

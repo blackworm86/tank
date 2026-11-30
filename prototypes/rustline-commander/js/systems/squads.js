@@ -440,7 +440,7 @@ function sniperUpkeep(m, sq) {
   const tk = state.tank, o = sq.order;
   let ax = m.x, az = m.z, R = 9;
   if (o.t === 'follow') { ax = tk.x - Math.sin(tk.heading) * 14; az = tk.z - Math.cos(tk.heading) * 14; R = 12; }
-  else if (o.t === 'move') { const p = o.pts[Math.min(o.i, o.pts.length - 1)]; ax = p.x; az = p.z; R = o.perch ? 7 : 10; }
+  else if (o.t === 'move') { const p = o.pts[Math.min(o.i, o.pts.length - 1)]; ax = p.x; az = p.z; R = o.exact || o.watch ? 1.5 : o.perch ? 7 : 10; } // iteration 129: a spot with a bearing is that spot
   else if (o.t === 'attack' && o.target && o.target.alive) {
     const t = o.target, d = Math.hypot(m.x - t.x, m.z - t.z) || 1, keep = Math.min(d, tune.sniper_range * 0.8);
     // iteration 124: already in reach and in sight, he stays and fires; else the post that sees the target, not the nearest enemy
@@ -449,6 +449,7 @@ function sniperUpkeep(m, sq) {
   }
   const en = o.t === 'attack' && o.target && o.target.alive ? o.target : m.threat && m.threat.alive && state.t - (m.combatT || -99) < 8 ? m.threat : nearestEnemyTo(m.x, m.z, 0, tune.sniper_sight);
   const close = en && Math.hypot(en.x - m.x, en.z - m.z) < tune.sniper_standoff * 0.6;
+  if ((o.stay || (o.watch && o.done)) && !close) { if (!m.post) m.post = { x: m.x, z: m.z }; return; } // iteration 129: holding a sector where he was told, he stays
   const far = Math.hypot(ax - m.x, az - m.z) > R;
   if (!close && !far && m.post && state.t - (m.snipeT || -99) < 10) return;
   m.snipeT = state.t;
@@ -771,7 +772,7 @@ function pickupAt(x, z) { let best = null, bd = 2.5 * 2.5; for (const p of state
 /** Fortifica qui: the squad goes there; on arriving its engineers lay sandbags and its machine gunners dig a nest, facing face. */
 /** Appostati qui (iteration 116): the sniper's squad goes to (x,z) and he takes the best post near it (overwatchSpot), facing face. */
 function orderPerch(sq, x, z, face) {
-  orderMove(sq, x, z, 'cover', false, face); sq.order.perch = true; setSector(sq, x, z, face); // iteration 121
+  orderMove(sq, x, z, 'cover', false, face); sq.order.perch = true; sq.order.exact = face != null; setSector(sq, x, z, face); // iteration 121 (129: a bearing given, that very spot)
   for (const m of alive(sq)) if (m.kind === 'sniper') { m.snipeT = -99; m.post = null; }
   say(sq.name, 'Cecchino: cerco una posizione in alto, con la visuale libera.');
 }

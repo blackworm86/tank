@@ -672,7 +672,7 @@ function drawOrderAids() {
     }
   }
   if (g && g.face != null) { // iteration 121: the cone of the sector under the arrow (sectors.js)
-    const col = g.tgt ? '#ff6a4a' : '#8fe36a', o = sectorOrigin(g.p, sel);
+    const col = sel.length ? sqColor(sel[0]) : '#8fe36a', o = sectorOrigin(g.p, sel); // iteration 129: the squad's colour
     drawDragCone(g);
     groundArrow(o.x, o.z, g.face, Math.max(3, Math.min(30, g.tip ? Math.hypot(g.tip.x - g.p.x, g.tip.z - g.p.z) : 6)), col, 4);
     const p0 = toScreen(o.x, o.y + 0.4, o.z);
@@ -685,8 +685,9 @@ function drawOrderAids() {
 function drawMenu() {
   const m = state.menu; if (!m) return;
   const p0 = toScreen(m.p.x, m.p.y + 0.3, m.p.z);
-  if (p0.on) { ctx.strokeStyle = HC.cyan; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p0.x, p0.y, 9, 0, 6.3); ctx.stroke(); ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(m.x, m.y + 12); ctx.stroke(); }
-  if (m.face != null) { drawDragCone(m.g); groundArrow(m.p.x, m.p.z, m.face, m.g.tip ? Math.max(3, Math.min(30, Math.hypot(m.g.tip.x - m.p.x, m.g.tip.z - m.p.z))) : 5, HC.cyan, 3); }
+  const sc = selectedSquads()[0], mc = sc ? sqColor(sc) : HC.cyan; // iteration 129: the squad's colour
+  if (p0.on) { ctx.strokeStyle = mc; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p0.x, p0.y, 9, 0, 6.3); ctx.stroke(); ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(m.x, m.y + 12); ctx.stroke(); }
+  if (m.face != null) { drawDragCone(m.g); groundArrow(m.p.x, m.p.z, m.face, m.g.tip ? Math.max(3, Math.min(30, Math.hypot(m.g.tip.x - m.p.x, m.g.tip.z - m.p.z))) : 5, mc, 3); }
   rrect(m.x, m.y, MENU.w, m.h, 7, 'rgba(18,14,11,0.94)', HC.edge);
   text(m.title, m.x + 12, m.y + 14, 13, HC.gold, 'left');
   text('Tab · Invio · Esc', m.x + MENU.w - 10, m.y + 14, 11, HC.dim, 'right');

@@ -925,7 +925,8 @@ function renderWorld() {
   // flashes, flames, embers and smoke: soft particles (js/particles.js, iteration 78)
   drawParticles();
   for (const p of state.proj) drawRound(p);
-  for (const o of state.marks) { const m = poolGet('mark'); const k = o.t / o.life; m.position.set(o.x, o.y + 0.15, o.z); m.scale.setScalar((o.r || 1) * (1.6 - k)); /* r: a landing ring's size (iteration 110) */ m.material.opacity = 1 - k; m.material.color.setHex(o.col); }
+  state.marks = state.marks.filter(o => !o.rt || performance.now() - o.rt < o.life * 1000); // iteration 129: an order's ring goes in the pause too
+  for (const o of state.marks) { const m = poolGet('mark'); const k = Math.min(0.99, o.rt ? Math.max(o.t / o.life, (performance.now() - o.rt) / 1000 / o.life) : o.t / o.life); m.position.set(o.x, o.y + 0.15, o.z); m.scale.setScalar((o.r || 1) * (1.6 - k)); /* r: a landing ring's size (iteration 110) */ m.material.opacity = 1 - k; m.material.color.setHex(o.col); }
   for (const p of state.pickups) { if (p.taken) continue; const m = poolGet(p.loot ? 'loot' : p.ammo ? 'ammo' : 'pick'); m.position.set(p.x, hAt(p.x, p.z) + 0.6 + Math.sin(state.t * 3 + p.x) * 0.2, p.z); m.userData.spin.rotation.y = state.t * 1.5; }
   for (const t of state.tracers) { // the laser's thick glowing beams
     if (t.w == null) continue;
