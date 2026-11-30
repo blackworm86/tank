@@ -10,6 +10,7 @@ window.CONFIG = {
   // ---- Core: seed and sound (index.html, js/systems/sound.js) ----
   seed: 0, // every gameplay random call reads rng(), seeded from this (or ?seed= in the address); 0 = a new seed each campaign (checks use 1)
   volume: { value: 0.5, min: 0, max: 1, step: 0.05 },
+  max_steps_frame: { value: 4, min: 1, max: 15, step: 1 },      // iteration 146: most simulation steps (1/60 s) a frame catches up; past it a heavy moment slows the game instead of making it crawl
 
   // ---- World: map generation (js/world.js, js/biomes.js, js/terrain.js, js/content/base/lands.js) ----
   map_simple: { value: 0, min: 0, max: 1, step: 1 },            // 1: the simple test map (128, gentle ground, one river, 3 camps); 0: the full map below
@@ -578,7 +579,6 @@ window.CONFIG = {
   scout_speed: { value: 1.25, min: 0.5, max: 2, step: 0.05 },
 
   // ---- Squads, orders and garrisons (js/systems/squads.js, js/systems/ordermenu.js) ----
-  squad_size: { value: 8, min: 1, max: 12, step: 1 },            // most soldiers in one squad (Alt+1-6)
   smart_soldiers: { value: 1, min: 0, max: 1, step: 1 },        // 1 = soldiers score cover against every threat and take positions by role
   bld_tick: { value: 1, min: 0.2, max: 5, step: 0.1 },            // iteration 118: seconds between checks of every held building
   bld_look: { value: 60, min: 10, max: 120, step: 5 },            // how far the soldiers inside look for the enemy to face
@@ -947,7 +947,7 @@ window.CONFIG = {
   cost_ltank: { value: 340, min: 0, max: 1500, step: 10 },
   cost_td: { value: 360, min: 0, max: 1500, step: 10 },
   cost_htrack: { value: 220, min: 0, max: 1000, step: 10 },
-  squad_max_size: { value: 6, min: 1, max: 8, step: 1 },
+  squad_max_size: { value: 6, min: 1, max: 8, step: 1 },        // iteration 146 (the brief: "6 soldati per squadra"): most soldiers in one squad, recruited, rescued or moved with Alt+N (squad_size 8 is gone)
 
   // ---- Effects (js/systems/combat.js, js/systems/tank.js) ----
   debris_max: { value: 500, min: 0, max: 2000, step: 50 },

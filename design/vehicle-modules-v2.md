@@ -421,6 +421,27 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Squadre da 6, tasti 1-4, il gioco che non crolla più e un'uscita da ogni incontro (iterazione 146; il direttore:
+  "Sì, allinealo", "C'è un grosso calo del framerate che non riesco a capire; al secondo stage, assaltando il secondo
+  campo dell'orda, il framerate si abbassa e rende il gioco ingiocabile; se passo alla modalità comando, il gioco torna
+  normale" e "negli incontri non è possibile uscire dall'incontro se non si hanno soldi. serve sempre un'opzione
+  'declini e te ne vai'"). **Il brief nel gioco:** una sola misura per la squadra, `squad_max_size` 6 (via
+  `squad_size` 8, che valeva solo per spostare soldati con Alt); i tasti delle squadre sono uno per squadra possibile,
+  1-4 (1-8 nell'ultima difesa con l'esercito), anche con Alt; aiuto F1, messaggi radio e consigli dicono 1-4.
+  **Il framerate:** il gioco simula a passi di 1/60 s e prima recuperava fino a 15 passi in un frame; un momento in
+  cui un passo costava più di 16 ms faceva recuperare di più a ogni frame, ogni frame più lento, fino a pochi
+  fotogrammi al secondo; in modalità comando la simulazione è ferma e tornava fluido. Ora al massimo
+  `max_steps_frame` passi (4) per frame: un momento pesante rallenta il gioco per un attimo e il tempo che non si
+  recupera si lascia andare. Misurato su un assalto al secondo campo del settore 2: in media 1-2 ms per passo, picchi
+  di 30-40 ms (predoni che cercano coperture e percorsi fino a 14 ms, muri ricostruiti dopo un colpo fino a 16 ms,
+  visione fino a 12 ms); sul computer del direttore, con la sua mappa, bastano a far partire il crollo. **Il
+  misuratore:** col pannello F2 aperto, un riquadro accanto dice fps, passi per frame, il passo più caro, il tempo
+  lasciato andare, e i ms per frame di ogni parte (disegno, carro, ordini, soldati nemici e mezzi, proiettili,
+  effetti, partita e ogni file che gira a ogni passo, per nome), i più cari in rosso: quando il gioco rallenta lo si
+  apre e si vede chi è. **Gli incontri:** ogni incontro ha sempre un modo di andarsene: dove c'è già un no che non
+  costa niente ("Lascia stare", "Tira dritto", "Lasciali in pace"…) resta quello; dove non c'è (la carovana dei
+  mercanti, gli incontri di sola spesa) l'ultima riga è "Declini e te ne vai", sempre attiva. Prove:
+  `production/qa/evidence/i146-*.jpg`.
 - Mezzi rifatti sui concept e un'unica scala per uomini e mezzi (iterazione 145; il direttore: "non sono per nulla
   soddisfatto dei modelli che hai creato. serve maggior dettaglio e aderenza ai concept, superfici oblique, più
   poligoni, come hai fatto per i 3 mezzi del giocatore. rifalli" e "sarà poi necessario ridefinire le dimensioni degli

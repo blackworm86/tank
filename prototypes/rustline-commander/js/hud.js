@@ -464,7 +464,7 @@ function drawHUD() {
   }
   // controls
   const lines = cmd
-    ? ['WASD vista   Q/E ruota   Rotella zoom   Spazio riprende', '1-6 squadra (Maiusc aggiunge)   \\ tutte   Alt+1-6 sposta i soldati scelti', 'Click sinistro: scegli   trascina: riquadro', 'Click destro: ordine ovvio   trascina: settore di tiro   tieni premuto: menu (1-4)', 'Maiusc + click destro: tappa del percorso', 'Z seguimi   X cambia postura (squadre scelte, o tutte)']
+    ? ['WASD vista   Q/E ruota   Rotella zoom   Spazio riprende', '1-' + maxSquads() + ' squadra (Maiusc aggiunge)   \\ tutte   Alt+1-' + maxSquads() + ' sposta i soldati scelti', 'Click sinistro: scegli   trascina: riquadro', 'Click destro: ordine ovvio   trascina: settore di tiro   tieni premuto: menu (1-4)', 'Maiusc + click destro: tappa del percorso', 'Z seguimi   X cambia postura (squadre scelte, o tutte)']
     : ['WASD: guida   Bloc Maiusc: passo fanteria / massima', 'Mouse: punta   Click: cannone   Destro: coassiale', 'Maiusc tenuto + click: segna bersagli (destro toglie)', 'Tab: proiettile   1-6: sistemi attivi', 'Z seguimi   X cambia postura (tutte le squadre)', 'Spazio: modo comando (pausa, ordini)', 'Q/E: ruota camera   Rotella: zoom   K: carro'];
   if (state.dev) drawDevPanel();
   else if (!state.help) text('F1 comandi · F2 sviluppo', W - 16, H - 14, 11, 'rgba(201,183,154,0.75)', 'right');
@@ -739,7 +739,24 @@ function drawArmor(x, y, tk) {
 }
 
 // ---- The development panel (F2) --------------------------------------------------------------------------
+/**
+ * The meter (iteration 146), beside the F2 panel: frames a second, steps a frame, the dearest step, game time let go,
+ * and the milliseconds each part of the game took per frame in the last second (core.js PERF), dearest first.
+ */
+function drawPerfMeter() {
+  const L = PERF.last.slice(0, 14), w = 268, x0 = W - 314 - w - 8, y0 = 270, h = 74 + L.length * 16;
+  rrect(x0, y0, w, h, 6, 'rgba(26,18,34,0.94)', '#b48cff');
+  text('MISURATORE · ms per frame', x0 + 12, y0 + 14, 13, '#d8c0ff', 'left');
+  const fps = PERF.fps || 0, bad = fps < 40;
+  text((fps ? fps.toFixed(0) : '–') + ' fps · ' + (PERF.spf || 0).toFixed(1) + ' passi/frame (max ' + tune.max_steps_frame + ')', x0 + 12, y0 + 34, 12, bad ? '#ff9a7a' : HC.text, 'left');
+  text('passo più caro ' + PERF.maxStepLast.toFixed(1) + ' ms · tempo lasciato ' + PERF.lostLast.toFixed(2) + ' s', x0 + 12, y0 + 52, 12, PERF.lostLast > 0 ? '#ff9a7a' : '#a890c8', 'left');
+  L.forEach(([k, v], i) => {
+    const y = y0 + 72 + i * 16, col = v > 8 ? '#ff9a7a' : v > 3 ? '#ffd36a' : HC.text;
+    text(k, x0 + 12, y, 12, col, 'left'); text(v.toFixed(1), x0 + w - 12, y, 12, col, 'right');
+  });
+}
 function drawDevPanel() {
+  drawPerfMeter();
   UI.buttons = [];
   const x0 = W - 314, y0 = 270, w = 300, h = H - y0 - 14;
   UI.devRect = { x: x0, y: y0, w, h };

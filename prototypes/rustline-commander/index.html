@@ -322,9 +322,17 @@ let last, acc = 0, ALPHA = 1; // ALPHA: how far the frame is between the last tw
 function tick() {
   const now = clock.now();
   acc += Math.min(now - last, 0.25); last = now; // a stall never fast-forwards the game
-  while (acc >= STEP) { step(); acc -= STEP; }
+  // iteration 146: at most max_steps_frame steps a frame. A heavy moment (a step dearer than its 16 ms) used to make
+  // every frame catch up more steps, each frame slower than the last, until the game crawled; now it slows for a
+  // moment and the time it could not catch up is let go.
+  let n = 0; const cap = (typeof tune !== 'undefined' && tune.max_steps_frame) || 4;
+  while (acc >= STEP && n < cap) { step(); acc -= STEP; n++; }
+  if (acc >= STEP) { PERF.lost += acc - acc % STEP; acc %= STEP; }
+  PERF.frameSteps = n;
   ALPHA = acc / STEP;
+  const t0 = PERF.on ? performance.now() : 0;
   drawFrame();
+  if (PERF.on) { perfAdd('disegno del frame', performance.now() - t0); PERF.frames++; perfTick(); }
 }
 /** The game's pointer outside play (play draws its own crosshair or command arrow). */
 function drawPointer() {
