@@ -15,7 +15,7 @@ registerWeapon('flamer', { name: 'Lanciafiamme', cost: 200, desc: 'Getto di fuoc
 registerWeapon('railgun', { name: 'Railgun', cost: 650, desc: 'Tieni premuto per caricare, rilascia per sparare: il proiettile trapassa in linea retta muri, rocce e più mezzi. Da fermo carica in fretta; il lampo ti rivela. Quasi nulla sulla fanteria sparsa.' });
 registerWeapon('laser', { name: 'Laser', cost: 520, desc: 'Raggio continuo, esatto anche in corsa, che segue la torretta e taglia ciò su cui passa: più resta su un bersaglio, più brucia. Si surriscalda; fumo, polvere e fuoco lo attenuano.' });
 registerWeapon('howitzer', { name: 'Obice', cost: 500, desc: 'Tiro a parabola su qualsiasi punto che tu o una squadra in contatto radio vedete, anche dietro le colline. Lo scoppio più grande, ma non sotto i 28 m, colpo lento e solo da fermo.' });
-registerWeapon('mlrs', { name: 'Lanciamissili multiplo', cost: 420, desc: 'Tieni premuto e passa il cursore per segnare fino a 12 punti: al rilascio parte un razzo per punto. Il cassone si ricarica solo vuoto e da fermo; il soffio ferisce chi sta dietro.' });
+registerWeapon('mlrs', { name: 'Lanciamissili multiplo', cost: 420, desc: 'Tieni Maiusc e passa il cursore per segnare fino a 12 punti: al rilascio parte un razzo per punto. Il cassone si ricarica solo vuoto e da fermo; il soffio ferisce chi sta dietro.' });
 
 // ---- Advanced systems (passive ones are read where they act, by id: modOn('cage')...) ---------------------
 registerSystem('cage', { name: 'Gabbia antirazzo', short: 'Gabbia', desc: 'Passivo: -45% danni da razzi.' });
