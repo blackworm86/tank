@@ -29,7 +29,7 @@ function weaponStats(id) {
     case 'gl': return { kind: 'shell', dmg: tune.cannon_damage * 0.5, reload: tune.gl_reload, range: tune.range_gl, min: tune.gl_min, blast: tune.cannon_blast * 1.05, spreadK: 1.3, barrel: 1.1, ammo: tune.ammo_gl, pen: tune.pen_gl, weight: tune.gl_weight, moveK: tune.gl_move, speedK: tune.gl_speed_k, gK: tune.gl_g_k };
     case 'c75': return { kind: 'shell', dmg: tune.cannon_damage, reload: tune.c75_reload, range: tune.range_c75, blast: tune.cannon_blast, spreadK: 1, barrel: 2.6, ammo: tune.ammo_c75, pen: tune.pen_c75, weight: tune.c75_weight, moveK: tune.c75_move };
     case 'rl': return { kind: 'shell', dtype: 'heat', dmg: tune.rl_damage, reload: tune.rl_reload, range: tune.range_rl, blast: tune.rl_blast, spreadK: 0.8, barrel: 1.4, ammo: tune.ammo_rl, pen: tune.pen_rl, weight: tune.rl_weight, moveK: tune.rl_move };
-    case 'c105': return { kind: 'shell', dmg: tune.cannon_damage * 1.7, reload: tune.cannon_reload + 1, range: tune.range_c105, blast: tune.cannon_blast * 1.45, spreadK: 1.15, barrel: 3.8, ammo: tune.ammo_c105, pen: tune.pen_c105, weight: tune.c105_weight, moveK: tune.c105_move };
+    case 'c105': return { kind: 'shell', dmg: tune.cannon_damage * 1.7, reload: tune.cannon_reload + 1, range: tune.range_c105, blast: tune.cannon_blast * tune.c105_blast_k, spreadK: 1.15, barrel: 3.8, ammo: tune.ammo_c105, pen: tune.pen_c105, weight: tune.c105_weight, moveK: tune.c105_move };
     default: return { kind: 'shell', dmg: tune.tank_ac_damage, reload: tune.tank_ac_reload, range: tune.range_ac25, blast: tune.tank_ac_blast, spreadK: 0.25, barrel: 1.6, ammo: tune.ammo_ac, pen: tune.pen_ac25, weight: 0, moveK: tune.ac25_move };
   }
 }

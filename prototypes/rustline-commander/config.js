@@ -230,9 +230,9 @@ window.CONFIG = {
 
   // ---- Main weapons, coax and rounds (js/loadout.js) ----
   tank_ac_damage: { value: 22, min: 2, max: 150, step: 1 },     // autocannon round
-  tank_ac_reload: { value: 0.35, min: 0.1, max: 3, step: 0.05 },
+  tank_ac_reload: { value: 0.45, min: 0.1, max: 3, step: 0.05 }, // iteration 112 balance (design/vehicle-modules-v2.md, "Bilanciamento"): was 0.35
   tank_ac_blast: { value: 0.75, min: 0.2, max: 3, step: 0.05 },
-  tank_mg_damage: { value: 7, min: 1, max: 60, step: 1 },       // light hull's machine gun
+  tank_mg_damage: { value: 5, min: 1, max: 60, step: 1 },       // light hull's machine gun // iteration 112 balance (design/vehicle-modules-v2.md, "Bilanciamento"): was 7
   tank_mg_rate: { value: 0.09, min: 0.03, max: 1, step: 0.01 },  // seconds between rounds
   tank_hmg_damage: { value: 11, min: 1, max: 80, step: 1 },     // APC heavy machine gun
   tank_hmg_rate: { value: 0.13, min: 0.03, max: 1, step: 0.01 },
@@ -246,7 +246,7 @@ window.CONFIG = {
   ammo_gl: { value: 36, min: 1, max: 300, step: 1 },              // grenade launcher
   ammo_c75: { value: 30, min: 1, max: 200, step: 1 },             // 75mm cannon
   ammo_c105: { value: 20, min: 1, max: 200, step: 1 },            // 105mm cannon
-  rl_damage: { value: 150, min: 20, max: 500, step: 5 },          // shaped-charge rocket launcher (test map, garage)
+  rl_damage: { value: 130, min: 20, max: 500, step: 5 },          // shaped-charge rocket launcher (test map, garage) // iteration 112 balance (design/vehicle-modules-v2.md, "Bilanciamento"): was 150
   rl_reload: { value: 2.6, min: 0.5, max: 8, step: 0.1 },
   rl_blast: { value: 0.9, min: 0.2, max: 3, step: 0.05 },
   ammo_rl: { value: 14, min: 1, max: 100, step: 1 },
@@ -261,8 +261,8 @@ window.CONFIG = {
   c75_move: { value: 0.85, min: 0.2, max: 3, step: 0.05 },        // the 75mm: the balanced gun
   c105_move: { value: 1.6, min: 0.2, max: 3, step: 0.05 },        // the 105mm: stop and shoot
   rl_move: { value: 1.1, min: 0.2, max: 3, step: 0.05 },
-  flamer_dps: { value: 60, min: 5, max: 300, step: 5 },           // the flamethrower: damage a second to whoever is in the stream (fire type: dk_fire_*), cover or not
-  flamer_range: { value: 16, min: 4, max: 40, step: 1 },          // metres the stream reaches
+  flamer_dps: { value: 75, min: 5, max: 300, step: 5 },           // the flamethrower: damage a second to whoever is in the stream (fire type: dk_fire_*), cover or not // iteration 112 balance (design/vehicle-modules-v2.md, "Bilanciamento"): was 60
+  flamer_range: { value: 20, min: 4, max: 40, step: 1 },          // metres the stream reaches // iteration 112 balance (design/vehicle-modules-v2.md, "Bilanciamento"): was 16
   flamer_cone: { value: 12, min: 2, max: 45, step: 1 },           // half the stream's width, degrees
   flamer_fuel: { value: 7, min: 1, max: 30, step: 0.5 },          // seconds of stream in the tank
   flamer_regen: { value: 0.7, min: 0, max: 5, step: 0.05 },       // seconds of fuel back each second it is not firing
@@ -280,10 +280,10 @@ window.CONFIG = {
   range_rl: { value: 55, min: 10, max: 300, step: 5 },
   c75_reload: { value: 2.2, min: 0.3, max: 8, step: 0.1 },        // the 75mm's own reload (the quick gun)
   // iteration 105: the four new main weapons (design/vehicle-modules-v2.md, section F)
-  rail_damage: { value: 240, min: 20, max: 800, step: 10 },       // railgun: damage of a full charge on each unit along the line
+  rail_damage: { value: 270, min: 20, max: 800, step: 10 },       // railgun: damage of a full charge on each unit along the line // iteration 112 balance (design/vehicle-modules-v2.md, "Bilanciamento"): was 240
   rail_pen: { value: 320, min: 0, max: 600, step: 10 },           // mm it gets through: any armour
   rail_reload: { value: 4.5, min: 1, max: 12, step: 0.1 },        // seconds after a shot before it charges again
-  rail_charge: { value: 2, min: 0.3, max: 6, step: 0.1 },         // seconds to a full charge standing still
+  rail_charge: { value: 1.5, min: 0.3, max: 6, step: 0.1 },         // seconds to a full charge standing still // iteration 112 balance (design/vehicle-modules-v2.md, "Bilanciamento"): was 2
   rail_charge_move: { value: 2.3, min: 1, max: 5, step: 0.1 },    // the charge takes this many times longer on the move
   rail_min: { value: 0.25, min: 0, max: 1, step: 0.05 },          // the least charge a release fires
   rail_hold: { value: 2.5, min: 0.5, max: 10, step: 0.5 },        // seconds a full charge can be held before it overheats and is lost
@@ -318,7 +318,7 @@ window.CONFIG = {
   how_damage: { value: 170, min: 20, max: 600, step: 10 },        // howitzer: direct hit damage
   how_blast: { value: 4.2, min: 1, max: 8, step: 0.1 },           // blast radius
   how_bld: { value: 1.8, min: 0.5, max: 5, step: 0.1 },           // strength on walls
-  how_reload: { value: 7, min: 1, max: 20, step: 0.5 },
+  how_reload: { value: 5.5, min: 1, max: 20, step: 0.5 }, // iteration 112 balance (design/vehicle-modules-v2.md, "Bilanciamento"): was 7
   how_range: { value: 70, min: 40, max: 400, step: 10 },         // metres
   how_min: { value: 22, min: 0, max: 80, step: 1 },               // the least distance it can fire at
   how_flight: { value: 2.6, min: 0.5, max: 6, step: 0.1 },        // seconds in the air
@@ -326,12 +326,13 @@ window.CONFIG = {
   how_scatter: { value: 4, min: 0, max: 15, step: 0.25 },         // landing error, metres (any distance)
   how_lock: { value: 1.5, min: 0, max: 5, step: 0.1 },            // seconds the hull stays in battery after a shot
   how_weight: { value: 1.4, min: 0, max: 3, step: 0.1 },
-  how_l1: { value: 0.7, min: 0.3, max: 1, step: 0.05 },           // level 1 (rammer): reload x
+  how_l1: { value: 0.8, min: 0.3, max: 1, step: 0.05 },           // level 1 (rammer): reload x // iteration 112 balance (design/vehicle-modules-v2.md, "Bilanciamento"): was 0.7
   how_l2: { value: 0.6, min: 0.1, max: 1, step: 0.05 },          // level 2 (long barrel): its least distance x (iteration 109: the range stays inside the view)
   how_l3: { value: 0.5, min: 0.1, max: 1, step: 0.05 },           // level 3 (ballistic computer): scatter x, and the fall drawn
   salvo_damage: { value: 55, min: 5, max: 300, step: 5 },         // rocket salvo: each rocket's direct hit
   salvo_blast: { value: 2.3, min: 0.5, max: 6, step: 0.1 },
   salvo_pod: { value: 12, min: 1, max: 40, step: 1 },             // rockets in one pod (one salvo at most)
+  salvo_pod2: { value: 6, min: 0, max: 40, step: 1 },             // level 2 (second pod): rockets it adds (iteration 112 balance: was a whole pod, 12)
   salvo_ripple: { value: 0.16, min: 0.03, max: 1, step: 0.01 },   // seconds between rockets
   salvo_gap: { value: 2.5, min: 0.5, max: 10, step: 0.25 },       // metres between two marks the cursor lays
   salvo_range: { value: 65, min: 20, max: 300, step: 5 },
@@ -347,7 +348,8 @@ window.CONFIG = {
   salvo_turn: { value: 2.2, min: 0, max: 10, step: 0.1 },         // level 3 (guided): how hard a rocket marked on a vehicle steers to it
   gl_weight: { value: 0.2, min: 0, max: 3, step: 0.1 },           // speed the weapon costs the hull (APC x1, light x0.5, MBT x0.15)
   c75_weight: { value: 0.7, min: 0, max: 3, step: 0.1 },
-  c105_weight: { value: 1.3, min: 0, max: 3, step: 0.1 },
+  c105_blast_k: { value: 1.71, min: 1, max: 3, step: 0.01 },      // the 105's blast, x cannon_blast (iteration 112 balance: was 1.45, 3,05 m; now 3,6)
+  c105_weight: { value: 1, min: 0, max: 3, step: 0.1 }, // iteration 112 balance (design/vehicle-modules-v2.md, "Bilanciamento"): was 1.3
   ammo_cost: { value: 5, min: 0, max: 50, step: 1 },              // scrap per round at the garage
   ammo_crates: { value: 1, min: 0, max: 10, step: 1 },            // crates of rounds lying by the road of each map
   ammo_crate_size: { value: 6, min: 1, max: 30, step: 1 },
@@ -381,7 +383,7 @@ window.CONFIG = {
   std_cost: { value: 50, min: 0, max: 500, step: 5 },            // scrap for level 1 (level n: n times this)
   std_turret_k: { value: 0.35, min: 0, max: 1, step: 0.05 },     // turret traverse per level
   std_stab_k: { value: 0.2, min: 0, max: 0.4, step: 0.02 },      // spread on the move cut per level (aim half of it)
-  std_gun_k: { value: 0.1, min: 0, max: 0.25, step: 0.01 },      // reload cut per level (damage and spread 0.8 of it)
+  std_gun_k: { value: 0.06, min: 0, max: 0.25, step: 0.01 },      // reload cut per level (damage and spread 0.8 of it) // iteration 112 balance (design/vehicle-modules-v2.md, "Bilanciamento"): was 0.1
   std_coax_k: { value: 0.6, min: 0, max: 2, step: 0.05 },        // coax heat it bears per level (cooling half, rate 0.12)
   std_armor_k: { value: 0.12, min: 0, max: 0.3, step: 0.01 },    // damage the armour stops per level (rear half)
   std_armor_hp: { value: 40, min: 0, max: 200, step: 5 },        // integrity per armour level
@@ -523,7 +525,7 @@ window.CONFIG = {
   // ---- Damage types and armour thickness (js/damage.js, js/systems/combat.js) ----
   pen_ac25: { value: 30, min: 0, max: 300, step: 5 },             // mm a piercing round of the 25mm gets through at point blank
   pen_gl: { value: 20, min: 0, max: 300, step: 5 },
-  pen_c75: { value: 90, min: 0, max: 300, step: 5 },
+  pen_c75: { value: 110, min: 0, max: 300, step: 5 }, // iteration 112 balance (design/vehicle-modules-v2.md, "Bilanciamento"): was 90
   pen_c105: { value: 140, min: 0, max: 300, step: 5 },
   pen_rl: { value: 180, min: 0, max: 400, step: 5 },              // shaped charge: the same at any range
   pen_ap: { value: 90, min: 0, max: 300, step: 5 },               // a piercing round with none of its own (the anti-tank gun)

@@ -65,7 +65,7 @@ function updateHeavy(tk, S, dt) {
       else fireHowitzer(tk, S);
     }
   } else if (S.wkind === 'salvo') {
-    const podMax = tune.salvo_pod * (lv >= 2 ? 2 : 1);
+    const podMax = tune.salvo_pod + (lv >= 2 ? tune.salvo_pod2 : 0); // iteration 112: the second pod adds salvo_pod2
     if (tk.pod == null || tk.pod > podMax) tk.pod = podMax;
     tk.marks = tk.marks || []; tk.queue = tk.queue || [];
     const m = state.mouse3, mark = shiftHeld() && !state.armSys; // Shift held: the marking (a system armed takes Shift for itself)
@@ -74,7 +74,7 @@ function updateHeavy(tk, S, dt) {
         MS.lp = false;
         const P = tankPivot(tk), d = Math.hypot(m.x - P.x, m.z - P.z);
         if (tk.pod <= 0) say('Equipaggio', 'Cassone vuoto: fermati per ricaricarlo.', '#e0a070');
-        else if (tk.marks.length >= Math.min(tune.salvo_pod * (lv >= 2 ? 2 : 1), tk.pod)) say('Equipaggio', 'Tutti i razzi hanno un bersaglio.', '#e0a070');
+        else if (tk.marks.length >= Math.min(podMax, tk.pod)) say('Equipaggio', 'Tutti i razzi hanno un bersaglio.', '#e0a070');
         else if (d < S.minRange) say('Equipaggio', 'Troppo vicino: i razzi non scendono sotto i ' + Math.round(S.minRange) + ' m.', '#e0a070');
         else {
           const k = Math.min(1, S.range / d), x = P.x + (m.x - P.x) * k, z = P.z + (m.z - P.z) * k; // past the range: at its edge
