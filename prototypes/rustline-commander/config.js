@@ -482,10 +482,17 @@ window.CONFIG = {
   spotter_k: { value: 1.2, min: 1, max: 2, step: 0.05 },          // a scout beside a sniper: his range and sight, x
   eng_nest_k: { value: 0.5, min: 0.1, max: 1, step: 0.05 },       // an engineer in the squad: nest and sandbag time, x
   // iteration 117: morale (js/systems/morale.js, design/vehicle-modules-v2.md "Squadre, fase 3")
-  mor_base: { value: 70, min: 10, max: 100, step: 5 },            // our soldiers' morale, at level 0
-  mor_rank_up: { value: 6, min: 0, max: 20, step: 1 },            // and how much more a level
-  mor_foe: { value: 60, min: 10, max: 100, step: 5 },             // the enemy's
-  mor_rank_k: { value: 0.1, min: 0, max: 0.3, step: 0.02 },       // our veterans lose this much less a level
+  mor_train_rabble: { value: 40, min: 10, max: 100, step: 5 },    // iteration 123: the morale of each training, at level 0 (both sides): rabble, dogs
+  mor_train_raider: { value: 55, min: 10, max: 100, step: 5 },    // raiders, our recruits
+  mor_train_regular: { value: 65, min: 10, max: 100, step: 5 },   // our soldiers, the deserters
+  mor_train_elite: { value: 75, min: 10, max: 100, step: 5 },     // a faction's picked troops
+  mor_train_fanatic: { value: 90, min: 10, max: 100, step: 5 },   // kamikaze, the cult
+  mor_rank_up: { value: 8, min: 0, max: 20, step: 1 },            // and how much more a level of experience
+  mor_rank_k: { value: 0.1, min: 0, max: 0.3, step: 0.02 },       // veterans lose this much less a level (both sides)
+  mor_rally_rank: { value: 5, min: 0, max: 15, step: 1 },         // a broken man rallies this much sooner a level
+  mor_fall_d: { value: 10, min: 3, max: 25, step: 1 },            // an expert or a veteran falls back to cover this far from the enemy
+  foe_rank_up: { value: 0.25, min: 0, max: 1, step: 0.05 },       // an enemy's level is his camp's tier less 1, one more with this chance
+  foe_rank_down: { value: 0.25, min: 0, max: 1, step: 0.05 },     // and one less with this one
   mor_sup_drain: { value: 6, min: 0, max: 30, step: 0.5 },        // lost each second pinned down
   mor_hit: { value: 40, min: 0, max: 150, step: 5 },              // lost for a wound, x the share of health it took
   mor_death: { value: 15, min: 0, max: 60, step: 1 },             // lost when a comrade falls within mor_death_r

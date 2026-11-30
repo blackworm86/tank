@@ -77,5 +77,6 @@ function newGroup(kind, x, z, site) { const g = { kind, home: { x, z }, site, al
 function addRaider(g, kind, x, z, tier, fixed) {
   const e = spawn(kind, x, z, { tier, group: g, fixed: !!fixed, homeSpot: { x, z } });
   e.heading = e.turretYaw = rng() * 6.28;
+  if (hasMorale(e)) { e.rank = foeRank(tier); e.mor = null; } // iteration 123: his level of experience (morale.js)
   g.members.push(e); return e;
 }

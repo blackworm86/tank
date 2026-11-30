@@ -203,6 +203,10 @@ function drawHUD() {
   const tk = state.tank, S = tankStats(), cmd = state.mode === 'cmd' || state.tpause, tp = state.tpause;
   drawCampCapture(); // iteration 119: the ring and bar of a camp being taken (camps.js)
   // iteration 114: every soldier of ours wears his icon over his head, framed in the squad's colour, with his rank
+  for (const e of state.ents) { // iteration 123: an enemy's level over his head, when he is seen (morale.js foeRank)
+    if (!e.alive || e.team !== 1 || !e.rank || e.veh || e.surr != null || hiddenFoe(e)) continue;
+    const p = toScreen(e.x, surfaceY(e.x, e.z) + 2.3, e.z); if (p.on) rankPips(p.x, p.y, e.rank, 0.85);
+  }
   for (const e of state.ents) {
     if (!e.alive || e.team !== 0 || e.veh || e.inside || e.kind === 'tank' || !e.squad) continue;
     const p = toScreen(e.x, surfaceY(e.x, e.z) + 2.5, e.z); if (!p.on) continue;
