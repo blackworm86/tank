@@ -199,13 +199,21 @@ function chevrons(x, y, n, s = 1) {
   for (let k = 0; k < n; k++) { const yy = y - k * 3.4 * s; ctx.beginPath(); ctx.moveTo(x - 4 * s, yy); ctx.lineTo(x, yy - 2.6 * s); ctx.lineTo(x + 4 * s, yy); ctx.stroke(); }
   ctx.restore();
 }
+/** The enemy squad leader's mark: a small gold star with a dark edge (iteration 127). */
+function leaderMark(x, y) {
+  ctx.save(); ctx.beginPath();
+  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 2.6 : 6; ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); }
+  ctx.closePath(); ctx.fillStyle = '#ffd36a'; ctx.strokeStyle = 'rgba(30,20,10,0.85)'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.fill(); ctx.restore();
+}
 function drawHUD() {
   const tk = state.tank, S = tankStats(), cmd = state.mode === 'cmd' || state.tpause, tp = state.tpause;
   drawCampCapture(); // iteration 119: the ring and bar of a camp being taken (camps.js)
   // iteration 114: every soldier of ours wears his icon over his head, framed in the squad's colour, with his rank
   for (const e of state.ents) { // iteration 123: an enemy's level over his head, when he is seen (morale.js foeRank)
-    if (!e.alive || e.team !== 1 || !e.rank || e.veh || e.surr != null || hiddenFoe(e)) continue;
-    const p = toScreen(e.x, surfaceY(e.x, e.z) + 2.3, e.z); if (p.on) rankPips(p.x, p.y, e.rank, 0.85);
+    if (!e.alive || e.team !== 1 || (!e.rank && !e.leader) || e.veh || e.surr != null || hiddenFoe(e)) continue;
+    const p = toScreen(e.x, surfaceY(e.x, e.z) + 2.3, e.z); if (!p.on) continue;
+    if (e.rank) rankPips(p.x, p.y, e.rank, 0.85);
+    if (e.leader) leaderMark(p.x, p.y - 10); // iteration 127: the squad leader (doctrine.js)
   }
   for (const e of state.ents) {
     if (!e.alive || e.team !== 0 || e.veh || e.inside || e.kind === 'tank' || !e.squad) continue;

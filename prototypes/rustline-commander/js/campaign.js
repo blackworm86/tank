@@ -251,7 +251,7 @@ function spawnWave(n, tier, from) {
   }
   if (!p) p = { x: N - 10, z: N - 10 };
   const g = newGroup('hunt', p.x, p.z, null); g.alert = true; g.seenT = state.t; g.known = { x: tk.x, z: tk.z };
-  waveKinds(n, tier, state.waveN || 0).forEach((k, i) => { // enemies.js: dogs, bikes, rabble, trucks, tanks by turns
+  waveKinds(n, tier, state.waveN || 0, g).forEach((k, i) => { // enemies.js: dogs, bikes, rabble, trucks, tanks by turns
     const q = spotNear(p.x, p.z, i), e = addRaider(g, k, q.x, q.z, tier); e.think = 0.2 + rng() * 0.5;
   });
   if (tier >= 2 && n >= 6) { const q = spotNear(p.x + 4, p.z, 7); addRaider(g, 'technical', q.x, q.z, tier); }

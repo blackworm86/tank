@@ -157,21 +157,23 @@ function campExtras(g, c) {
   if (t >= 3) { add(rng() < 0.5 ? 'r_tank' : 'truck', false, 18); if (rng() < 0.4) add('r_spg', false, 12); }
 }
 /** A roaming patrol's make-up: plain raiders, a bike gang, a dog pack, rabble, an assault squad or armour. */
-function patrolKinds(p) {
+function patrolKinds(p, g) {
   const n = p.n, t = p.tier || 1;
   if (p.first) return Array.from({ length: n }, () => 'r_rifle');
   const r = rng();
   if (r < 0.18) return t >= 2 ? ['bike', 'bike', 'buggy'] : ['bike', 'bike'];
-  if (r < 0.34) return ['r_rifle', ...Array.from({ length: 3 + t }, () => 'dog')];
-  if (r < 0.48) return Array.from({ length: 5 + t * 2 }, () => 'r_rabble');
+  if (r < 0.34) { if (g) g.q = 1; return ['r_rifle', ...Array.from({ length: 3 + t }, () => 'dog')]; } // iteration 127: a pack and a mob are rabble
+  if (r < 0.48) { if (g) g.q = 1; return ['r_rifle', ...Array.from({ length: 4 + t * 2 }, () => 'r_rabble')]; }
   if (r < 0.62 && t >= 2) return ['r_rifle', 'r_rifle', 'r_flame', 'r_bomber', 'r_rpg'];
   if (r < 0.7 && t >= 3) return ['r_tank', 'r_rifle', 'r_rifle'];
+  if (g) { groupQuality(g, t); return squadKinds(g.q, g.doc, n + 1); } // iteration 127: a squad of its quality (doctrine.js)
   return Array.from({ length: n + 1 }, (_, i) => i === 2 && t >= 2 ? 'r_rpg' : i === 3 ? 'r_mg' : 'r_rifle');
 }
 /** A hunter wave from the Horde: grows and changes with each wave. */
-function waveKinds(n, tier, waveN) {
+function waveKinds(n, tier, waveN, g) {
   const out = [];
-  for (let i = 0; i < n; i++) out.push(i % 5 === 1 ? 'r_mg' : i % 4 === 3 ? 'r_rpg' : i % 6 === 5 ? 'r_bomber' : 'r_rifle');
+  if (g) { groupQuality(g, tier); out.push(...squadKinds(g.q, g.doc, n)); } // iteration 127: a squad of its quality (doctrine.js)
+  else for (let i = 0; i < n; i++) out.push(i % 5 === 1 ? 'r_mg' : i % 4 === 3 ? 'r_rpg' : i % 6 === 5 ? 'r_bomber' : 'r_rifle');
   const flavour = (waveN + Math.floor(rng() * 3)) % 5;
   if (flavour === 0) for (let i = 0; i < 3 + tier; i++) out.push('dog');
   if (flavour === 1) out.push('bike', 'bike');

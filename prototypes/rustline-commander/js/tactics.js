@@ -137,21 +137,26 @@ function groupPlan(g) {
   if (state.t - (g.planT || -99) < 2.5) return;
   g.planT = state.t;
   const ms = g.members.filter(m => m.alive); if (!ms.length) return;
+  leaderUpkeep(g); boundUpkeep(g); // iteration 127: a new leader in time, the halves' turns to move (doctrine.js)
+  const gq = g.q || 2;
   if (g.n0 == null) {
     g.n0 = g.members.length;
     let k = 0; // roles: rockets hunt hulls, technicals circle, a share of riflemen go round the flank
     let nf = 0;
-    for (const m of ms) { m.role = m.veh ? 'circle' : ENEMY[m.kind] && ENEMY[m.kind].rocket ? 'rocket' : m.fixed ? 'fixed' : !(ENEMY[m.kind] && ENEMY[m.kind].noFlank) && (k++ % Math.max(2, Math.round(1 / tune.flank_share))) === 1 ? 'flank' : 'pin'; if (m.role === 'flank') m.flankN = nf++; }
+    for (const m of ms) { m.role = m.veh ? 'circle' : ENEMY[m.kind] && ENEMY[m.kind].rocket ? 'rocket' : m.fixed ? 'fixed' : gq > 1 && !(ENEMY[m.kind] && ENEMY[m.kind].noFlank) && (k++ % Math.max(2, Math.round(1 / tune.flank_share))) === 1 ? 'flank' : 'pin'; if (m.role === 'flank') m.flankN = nf++; }
+    ms.forEach((m, i) => { m.half = i % 2; }); // iteration 127: two halves, for fire and movement
     g.flankSide = rng() < 0.5 ? 1 : -1;
   }
   const loss = 1 - ms.length / g.n0;
   if (!g.called && loss >= tune.reinforce_loss && g.known) { // help from the nearest calm group
-    g.called = true;
+    g.called = true; g.calledT = state.t;
     const h = state.groups.filter(o => o !== g && !o.alert && o.members.some(m => m.alive) && Math.hypot(o.home.x - g.home.x, o.home.z - g.home.z) < tune.reinforce_range && (o.kind === 'camp' || o.kind === 'patrol'))
       .sort((a, b) => Math.hypot(a.home.x - g.home.x, a.home.z - g.home.z) - Math.hypot(b.home.x - g.home.x, b.home.z - g.home.z))[0];
     if (h) { alertGroup(h, g.known); h.reinf = true; say('Radio', 'Intercettato: i predoni chiamano rinforzi!', '#ff9a7a'); }
   }
-  if (!g.retreat && loss >= tune.retreat_loss && g.kind !== 'fort' && ms.length <= 3) {
+  if (gq >= 5 && g.called && state.t - (g.calledT || 0) > 30) g.called = false; // iteration 127: the elite keep calling for help
+  const rl = gq <= 1 ? tune.q1_scatter : gq >= 4 ? tune.retreat_loss + 0.15 : tune.retreat_loss; // the rabble break early, the veterans late, the elite never
+  if (!g.retreat && gq < 5 && loss >= rl && g.kind !== 'fort' && (gq <= 1 || ms.length <= 3)) {
     g.retreat = state.t; say('Radio', 'I predoni ripiegano!', '#9fe3a0');
     for (const m of ms) if (!m.fixed && !m.veh) { m.role = 'retreat'; m.roleT = -99; }
   }
@@ -168,10 +173,12 @@ function raiderRole(e, w) {
   // iteration 67: the nearest foe it knows of is its mark (a squad as well as the tank), the group's last sighting otherwise
   const threats = threatsFor(e, 50), t = threats[0] || null, T = t && !t.veh && Math.hypot(t.x - e.x, t.z - e.z) < Math.hypot(g.known.x - e.x, g.known.z - e.z) ? t : g.known;
   const leash = g.kind === 'camp' ? { x: g.home.x, z: g.home.z, r: tune.leash + 6 } : g.kind === 'fort' ? { x: g.home.x, z: g.home.z, r: 14 } : null;
+  if ((e.q || 2) >= 3 && led(g) && e.role === 'pin' && t && !boundsNow(e) && !suppressed(e) && Math.hypot(T.x - e.x, T.z - e.z) > w.range * tune.foe_band + 3) { if (e.moving) { e.path = null; e.moving = false; } return true; } // iteration 127, fire and movement: this half holds and fires while the other moves
   if (e.moving && e.path && e.pi < e.path.length && state.t - (e.roleT || -99) < tune.cover_rethink) return true;
   if (state.t - (e.roleT || -99) < tune.cover_rethink) return !!t; // holding a chosen spot
   e.roleT = state.t;
   const dx = T.x - e.x, dz = T.z - e.z, L = Math.hypot(dx, dz) || 1;
+  if (e.role === 'retreat' && (e.q || 2) >= 4 && !boundsNow(e) && t) return true; // iteration 127: the veterans withdraw in order, one half covering
   if (e.role === 'retreat') { // away from the enemy, into cover, back toward home
     const hx = g.home.x - e.x, hz = g.home.z - e.z, hl = Math.hypot(hx, hz);
     const ax = e.x - dx / L * 10 + (hl > 4 ? hx / hl * 4 : 0), az = e.z - dz / L * 10 + (hl > 4 ? hz / hl * 4 : 0);
@@ -179,13 +186,13 @@ function raiderRole(e, w) {
     if (sp) { setDest(e, sp.x, sp.z); return true; }
     return false;
   }
-  if ((e.role === 'pin' || e.role === 'flank') && t && L > 9) { // a building within foe_bld_range: in, and fire from the windows
+  if ((e.q || 2) > 1 && (e.role === 'pin' || e.role === 'flank') && t && L > 9) { // (the rabble never think of a building, iteration 127) // a building within foe_bld_range: in, and fire from the windows
     const b = e.wantB && !e.wantB.ruined && e.wantB.occ.length < e.wantB.cap ? e.wantB : world.buildings.find(b => !b.ruined && b.occ.length < b.cap && Math.hypot(b.door.x - e.x, b.door.z - e.z) < tune.foe_bld_range && Math.hypot(b.door.x - T.x, b.door.z - T.z) > 8 && Math.hypot(b.door.x - T.x, b.door.z - T.z) < w.range * 1.05 && (!leash || Math.hypot(b.door.x - leash.x, b.door.z - leash.z) < leash.r));
     if (b && Math.hypot(b.out.x - e.x, b.out.z - e.z) < 1.8) { enterBuilding(e, b); e.wantB = null; return true; }
     if (b) { e.wantB = b; setDest(e, b.out.x, b.out.z); return true; }
   }
   // a band at foe_band of its range: no closer than it needs, cover within foe_cover_r, height valued (iteration 67)
-  const band = w.range * tune.foe_band;
+  const band = w.range * tune.foe_band * ((e.q || 2) <= 1 ? 0.55 : (e.q || 2) >= 5 ? tune.q5_band : 1); // iteration 127: the rabble come close, the elite assault into grenade range
   let cx = e.x, cz = e.z, R = tune.foe_cover_r; const o = { range: w.range * 0.85, minD: band * 0.7, walkK: 0.2, leash, highK: tune.foe_high_k };
   if (e.role === 'flank') { // round to the side of the target, cover to cover
     const px = -dz / L * g.flankSide, pz = dx / L * g.flankSide;

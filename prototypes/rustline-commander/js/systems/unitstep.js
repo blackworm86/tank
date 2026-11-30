@@ -68,6 +68,8 @@ function updateUnits(dt) {
       }
       if ((e.stunT || 0) > state.t) aligned = false; // a flashbang: blind and deaf (garrison.js)
       if (aligned && !w.indirect && friendInLine(e, t)) aligned = false; // iteration 125: a friend in the line of fire
+      if (aligned && e.team && e.kind === 'r_rpg' && rocketWaits(e, t)) aligned = false; // iteration 127: the militia's rocket waits for the machine gun
+      if (e.team && e.q >= 5) foeGrenade(e); // the elite throw grenades
       const fw = e.kind === 'at' && !e.team && !t.veh ? weapon('pistol') : w; // the anti-tank keeps his rockets for hulls: a pistol on men
       if (e.cool <= 0 && aligned && (!e.moving || e.veh || fw.kind === 'bullet' || fw.move)) { fire(e, t, fw); e.revealed = true; e.cool = fw.rate * (0.85 + rng() * 0.3) * (e.team ? 1 : (1 - (e.rank || 0) * tune.rank_rate) * modOf(e).rate * (e.nest ? tune.nest_rate : 1)); }
     } else {
@@ -364,6 +366,7 @@ function targetK(e, w, o) {
   if (o.veh) { if (w.kind === 'bullet') k *= tune.ai_light_veh_k / Math.max(0.2, bulletK(o, w)); }
   else {
     if (AI_THREATS.has(o.kind)) k *= tune.ai_threat_k;
+    if (o.leader) k *= tune.ai_threat_k; // iteration 127: their squad leader
     if (e.kind === 'sniper') k *= tune.ai_sniper_inf_k;
     if (o.morS === 'broken') k *= tune.ai_broken_k;
   }
@@ -375,7 +378,7 @@ function targetK(e, w, o) {
  */
 function foeTargetK(e, w, o) {
   let k = 1;
-  if (!o.veh && FOE_THREATS.has(o.kind)) k *= tune.ai_threat_k;
+  if (!o.veh && FOE_THREATS.has(o.kind)) k *= tune.ai_threat_k * ((e.q || 2) >= 4 ? tune.ai_threat_k : 1); // the veterans and the elite more so (127)
   if (w.kind === 'flame' && o.veh) k *= 4;
   if (w.kind === 'rpg' && !o.veh) k *= tune.ai_foe_rocket_men;
   return k;
@@ -521,6 +524,7 @@ function alertGroup(g, src) {
       const rel = angDiff(tk.heading, Math.atan2(g.home.x - tk.x, g.home.z - tk.z));
       const clock = ((Math.round(-rel / (Math.PI / 6)) % 12) + 12) % 12 || 12;
       say('Radio', 'Contatto! Predoni a ore ' + clock + '.', '#ff9a7a');
+      groupSitrep(g); // iteration 127: who they are (doctrine.js)
       if (g.first) say('Radio', 'Fermati: da fermo il cerchio di tiro si stringe.', '#9fe3a0');
     }
   }

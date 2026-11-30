@@ -761,6 +761,17 @@ window.CONFIG = {
   squad_smokes: { value: 2, min: 0, max: 6, step: 1 },            // smoke grenades each squad has per sector
   retreat_speed: { value: 1.25, min: 1, max: 1.8, step: 0.05 }, // falling back on the tank, the soldiers run this much faster (iteration 70)
   watch_arc: { value: 90, min: 30, max: 180, step: 5 },          // degrees of the sector a watching squad covers
+  foe_q_up: { value: 0.25, min: 0, max: 0.6, step: 0.05 },        // iteration 127: chance a group is one quality above its tier (doctrine.js)
+  foe_q_down: { value: 0.25, min: 0, max: 0.6, step: 0.05 },      // and one below
+  lead_hp: { value: 1.3, min: 1, max: 2.5, step: 0.1 },           // a squad leader's health, times a man's
+  lead_mor: { value: 40, min: 0, max: 100, step: 5 },             // morale his men lose when he falls (x1.6 rabble, x1 raiders, x0.7 militia, x0.4 veterans, x0.25 elite)
+  lead_repl_3: { value: 12, min: 2, max: 60, step: 1 },           // seconds before the militia name a new leader
+  lead_repl_4: { value: 6, min: 2, max: 60, step: 1 },            // the veterans
+  lead_repl_5: { value: 3, min: 1, max: 60, step: 1 },            // the elite
+  bound_time: { value: 5, min: 2, max: 15, step: 0.5 },           // fire and movement: seconds each half moves while the other fires
+  q1_scatter: { value: 0.3, min: 0.1, max: 0.8, step: 0.05 },     // the share of a rabble band lost before it scatters
+  q5_band: { value: 0.6, min: 0.3, max: 1, step: 0.05 },          // the elite's fighting distance, times the others': close enough to throw grenades
+  foe_nade_cd: { value: 9, min: 3, max: 30, step: 1 },            // seconds between an elite rifleman's grenades
   ai_foe_rocket_men: { value: 2.5, min: 1, max: 6, step: 0.5 },   // iteration 125: a raider rocket man keeps his rockets for hulls: men this x later
   ff_safe: { value: 2.5, min: 0, max: 6, step: 0.5 },              // friendly fire: nobody within this of the shooter is hit by his round or blocks him
   ff_lane: { value: 0.6, min: 0.2, max: 1.5, step: 0.05 },         // half-width of a man in a round's way
