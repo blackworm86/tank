@@ -371,7 +371,7 @@ const ROLE_DESC = {
 };
 /** The squads' specialisations: read from who is in the squad, each with its bonus or malus. */
 const TRAITS = []; // the make-up bonuses are off for now (iteration 63): they come back if the game needs them
-const NO_MOD = Object.freeze({ acc: 1, sup: 1, taken: 1, coverK: 1, rate: 1, sight: 1, speed: 1, scatter: 1 });
+const NO_MOD = Object.freeze({ acc: 1, sup: 1, taken: 1, coverK: 1, rate: 1, sight: 1, speed: 1, scatter: 1, range: 1, build: 1 });
 /** The specialisations a squad of these kinds gets. */
 function traitsOf(kinds) {
   const c = { n: kinds.length, kinds: new Set(kinds).size };
@@ -386,6 +386,10 @@ function squadMod(sq) {
   if (sq.modKey === key && sq.mod) return sq.mod;
   const m = Object.assign({}, NO_MOD), tr = traitsOf(kinds);
   for (const t of tr) for (const k in t.mod) m[k] *= t.mod[k];
+  // iteration 116 (design/vehicle-modules-v2.md: "Squadre, fase 2b"): what a partner adds. A scout beside a sniper spots
+  // for him (range and sight); an engineer digs the machine gun's nest and the sandbags faster. Medics already heal.
+  if (kinds.includes('sniper') && kinds.includes('scout')) { m.range *= tune.spotter_k; m.sight *= tune.spotter_k; }
+  if (kinds.includes('eng')) m.build *= tune.eng_nest_k;
   sq.modKey = key; sq.mod = m; sq.traits = tr;
   return m;
 }
@@ -539,20 +543,32 @@ function engSkill(e, dt) {
     break;
   }
   // standing still without solid cover, a threat about or told to hold: sandbags in front of him
-  if (e.moving || e.cover >= 2 || state.t - (e.buildT || -99) < tune.eng_build_time) return;
+  if (e.moving || e.cover >= 2 || state.t - (e.buildT || -99) < tune.eng_build_time * modOf(e).build) return;
   const th = (e.target && e.target.alive && e.target) || (e.threat && e.threat.alive && state.t - (e.combatT || -99) < 8 && e.threat);
   const sq = e.squad, holding = sq && sq.order && (sq.order.t === 'hold' || (sq.order.t === 'move' && sq.order.done));
-  if (!th && !holding) return;
+  if (!th || !holding) return; // iteration 116: both, never a wall toward wherever he happened to look
   e.buildT = state.t;
-  if (placeBags(e, th ? angTo(e, th) : e.heading)) { floatText(e.x, e.y + 2.2, e.z, 'sacchi di sabbia', '#e0c890'); sfx('crunch', e.x, e.z); }
+  if (placeBags(e, angTo(e, th))) { floatText(e.x, e.y + 2.2, e.z, 'sacchi di sabbia', '#e0c890'); sfx('crunch', e.x, e.z); }
 }
-/** Three sandbags in a row in front of soldier e, toward bearing a. How many went down. */
-function placeBags(e, a) {
-  const fx = Math.sin(a), fz = Math.cos(a), g0 = hAt(e.x, e.z);
-  let n = 0;
-  for (const s of [-1, 0, 1]) {
-    const x = Math.floor(e.x + fx * 1.4 + fz * s), z = Math.floor(e.z + fz * 1.4 - fx * s); if (!inMap(x, z)) continue;
-    const g = hAt(x + 0.5, z + 0.5); if (Math.abs(g - g0) > 1 || getV(x, g, z) !== V.AIR) continue;
+/**
+ * Sandbags in front of soldier e toward bearing a. A row of three (an engineer's), or with crescent a machine gun's
+ * nest (iteration 116): five bags on an arc of +-nest_arc degrees, nest_radius ahead, the gun's field of fire. A cell
+ * already taken (bags from before, a wall, a unit) is left as it is, so a nest never doubles. How many went down.
+ */
+function placeBags(e, a, crescent) {
+  const g0 = hAt(e.x, e.z), cells = [];
+  if (crescent) {
+    const A = tune.nest_arc * Math.PI / 180, r = tune.nest_radius;
+    for (let k = -2; k <= 2; k++) { const b = a + A * k / 2; cells.push([Math.floor(e.x + Math.sin(b) * r), Math.floor(e.z + Math.cos(b) * r)]); }
+  } else {
+    const fx = Math.sin(a), fz = Math.cos(a);
+    for (const s of [-1, 0, 1]) cells.push([Math.floor(e.x + fx * 1.4 + fz * s), Math.floor(e.z + fz * 1.4 - fx * s)]);
+  }
+  let n = 0; const done = new Set();
+  for (const [x, z] of cells) {
+    if (done.has(x + ',' + z) || !inMap(x, z)) continue; done.add(x + ',' + z);
+    if (x === Math.floor(e.x) && z === Math.floor(e.z)) continue; // never on his own feet
+    const g = hAt(x + 0.5, z + 0.5); if (Math.abs(g - g0) > 1 || getV(x, g, z) !== V.AIR || structSolidAt(x + 0.5, g - 0.5, z + 0.5) === 1) continue; // bags from before (they raise the ground hAt reads): never a second row on top
     if (state.ents.some(o => o.alive && Math.floor(o.x) === x && Math.floor(o.z) === z)) continue;
     placeFine(x, g, z, V.BAG); n++; // on the fine grid (js/structs.js)
   }
@@ -577,8 +593,10 @@ function engGrenade(e) {
   floatText(e.x, e.y + 2.4, e.z, 'granata!', '#ffd36a');
 }
 /**
- * The machine gunner's nest (iteration 63): still for nest_time with a threat about or told to hold, he
- * stacks sandbags in front and his gun is set: faster fire, longer suppression, till he moves.
+ * The machine gunner's nest (iteration 63; iteration 116 the "weird nests" fixed): he digs in only when there is a
+ * front to face, a threat about or a bearing given by the order (the dragged arrow, a fortify order), and only once
+ * still for nest_time (halved by an engineer in the squad). The bags go in a crescent toward that front, never toward
+ * wherever he happened to look. Set, his gun fires faster and pins longer, till he moves.
  */
 function mgNest(e) {
   if (e.moving) { e.nest = false; e.stillT = state.t; return; }
@@ -586,8 +604,9 @@ function mgNest(e) {
   if (e.stillT == null) e.stillT = state.t; // never moved: still from now
   const th = (e.target && e.target.alive && e.target) || (e.threat && e.threat.alive && state.t - (e.combatT || -99) < 8 && e.threat);
   const sq = e.squad, holding = sq && sq.order && (sq.order.t === 'hold' || (sq.order.t === 'move' && sq.order.done));
-  if ((!th && !holding) || state.t - e.stillT < tune.nest_time) return;
-  e.nest = true; placeBags(e, th ? angTo(e, th) : e.heading);
+  const face = th ? angTo(e, th) : holding && e.face != null ? e.face : null;
+  if (face == null || state.t - e.stillT < tune.nest_time * modOf(e).build) return;
+  e.nest = true; e.nestFace = face; placeBags(e, face, true);
   floatText(e.x, e.y + 2.2, e.z, 'nido di mitragliatrice', '#e0c890'); sfx('crunch', e.x, e.z);
 }
 

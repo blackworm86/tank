@@ -47,6 +47,7 @@ function primaryOrder(g, sel) {
     if (!b.ruined && buildingWalls(b) < b.walls0 * tune.garrison_ruin) b.ruined = true;
     if (!b.ruined) return { key: 'Y', label: 'Entra nell\'edificio (' + b.occ.length + '/' + b.cap + ')', col: '#b9f59a', desc: DESC.enter, act: () => issueOrder(null, false, p, null, null) };
   }
+  if (sel.every(sq => alive(sq).some(m => m.kind === 'sniper'))) return { key: 'V', label: 'Appostati qui', col: '#b9f59a', desc: DESC.perch, act: all(sq => orderPerch(sq, p.x, p.z, g.face)) }; // iteration 116
   if (sel.some(sq => postureOf(sq).k === 'aggr')) return { key: 'F', label: 'Assalto fin qui', col: '#ff8a6a', desc: DESC.assault, act: () => issueOrder('attack', false, p, g.face, null) };
   return { key: 'V', label: inf ? 'Vai qui, al riparo' : 'Vai qui', col: '#b9f59a', desc: inf ? DESC.cover : DESC.move, act: () => issueOrder(inf ? 'cover' : 'move', false, p, g.face) };
 }
@@ -86,6 +87,7 @@ function quickMenuItems(g, sel) {
 }
 /** What each order does, shown at the menu's foot under the highlighted row. */
 const DESC = {
+  perch: 'Il cecchino cerca lì vicino il posto più alto con la visuale libera, lontano dal nemico; il compagno resta con lui.',
   nade: 'Il geniere più vicino si avvicina a tiro e lancia una granata lì: le schegge passano coperture e finestre.',
   smoke: () => 'Un soldato lancia un fumogeno lì: per ' + Math.round(tune.smoke_nade_time) + ' s i nemici non vedono attraverso. ' + Math.round(tune.squad_smokes) + ' per squadra a settore.',
   fix: 'Il geniere va accanto al mezzo e lo ripara, lontano dal fuoco e pagando in rottami.',
