@@ -244,13 +244,23 @@ function fireHowitzer(tk, S) {
  * One rocket of the salvo at mark mk, within salvo_scatter (at level 3 a mark laid on a vehicle makes a guided rocket
  * that steers to it, combat.js). The blast behind the pod hurts the tank's own soldiers standing there.
  */
+/**
+ * A salvo rocket's high arc to a point d metres away (iteration 113, design/vehicle-modules-v2.md: "Lanciamissili"):
+ * it climbs steeply to a top salvo_loft of the distance (at least salvo_apex_min) and comes down almost straight on its
+ * mark. speed: over the ground; g: the pull that brings it down there; T: seconds in flight.
+ */
+function salvoArc(d) {
+  const H = Math.max(tune.salvo_apex_min, d * tune.salvo_loft), T = Math.max(0.6, d / tune.salvo_hspeed);
+  return { speed: Math.max(0.5, d) / T, g: 8 * H / (T * T), T };
+}
 function fireSalvoRocket(tk, S, mk) {
   const M = tankMuzzle(tk, 1.2 + S.barrel);
   let home = null;
   if (lvl('gun') >= 3) for (const e of state.ents) if (e.alive && e.team === 1 && e.veh && (e.x - mk.x) ** 2 + (e.z - mk.z) ** 2 < 3.5 * 3.5) { home = e; break; }
   const sc = home ? 0 : tune.salvo_scatter, ang = rng() * Math.PI * 2, rr = Math.sqrt(rng()) * sc;
   const tx = (home ? home.x : mk.x) + Math.cos(ang) * rr, tz = (home ? home.z : mk.z) + Math.sin(ang) * rr, ty = Math.max(waterLevelAt(tx, tz), hAt(tx, tz));
-  launch({ kind: 'rpg', salvo: true, team: 0, owner: tk, dmg: S.dmg, blast: S.blast, bldK: 1.2, dtype: 'he', home }, M.x, M.y, M.z, tx, ty, tz, tune.salvo_speed, tune.shell_gravity * 0.5);
+  const arc = salvoArc(Math.hypot(tx - M.x, tz - M.z)); // iteration 113: a high arc, not a straight shot
+  launch({ kind: 'rpg', salvo: true, team: 0, owner: tk, dmg: S.dmg, blast: S.blast, bldK: 1.2, dtype: 'he', home }, M.x, M.y, M.z, tx, ty, tz, arc.speed, arc.g);
   const by = tk.turretYaw + Math.PI; // the back-blast
   for (const e of state.ents) {
     if (!e.alive || e.team !== 0 || e.veh || e.inside || e === tk) continue;

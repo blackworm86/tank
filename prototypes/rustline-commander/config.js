@@ -339,6 +339,9 @@ window.CONFIG = {
   salvo_min: { value: 10, min: 0, max: 40, step: 1 },
   salvo_scatter: { value: 2.5, min: 0, max: 10, step: 0.25 },     // each rocket's landing error, metres
   salvo_speed: { value: 48, min: 10, max: 150, step: 1 },
+  salvo_hspeed: { value: 24, min: 5, max: 80, step: 1 },          // iteration 113: a salvo rocket's speed over the ground, on its high arc (salvoArc)
+  salvo_loft: { value: 0.4, min: 0.05, max: 1.5, step: 0.05 },    // the arc's top over the pod, a share of the distance
+  salvo_apex_min: { value: 10, min: 2, max: 40, step: 1 },        // the arc's top at least this many metres up
   salvo_reload: { value: 12, min: 1, max: 40, step: 0.5 },        // seconds standing still to reload an empty pod
   salvo_back: { value: 7, min: 0, max: 20, step: 0.5 },           // metres behind the pod the blast reaches
   salvo_back_dmg: { value: 10, min: 0, max: 100, step: 1 },       // damage it does to your own soldiers there
