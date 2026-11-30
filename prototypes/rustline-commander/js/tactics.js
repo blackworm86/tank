@@ -145,6 +145,7 @@ function groupPlan(g) {
   g.planT = state.t;
   const ms = g.members.filter(m => m.alive); if (!ms.length) return;
   leaderUpkeep(g); boundUpkeep(g); // iteration 127: a new leader in time, the halves' turns to move (doctrine.js)
+  eliteCounter(g, ms); // iteration 136: the elite's raid on our weak spot (doctrine.js)
   const gq = g.q || 2;
   if (g.n0 == null) {
     g.n0 = g.members.length;
@@ -215,7 +216,10 @@ function raiderRole(e, w) {
   // a band at foe_band of its range: no closer than it needs, cover within foe_cover_r, height valued (iteration 67)
   const band = w.range * tune.foe_band * ((e.q || 2) <= 1 ? 0.55 : (e.q || 2) >= 5 ? tune.q5_band : 1); // iteration 127: the rabble come close, the elite assault into grenade range
   let cx = e.x, cz = e.z, R = tune.foe_cover_r; const o = { range: w.range * 0.85, minD: band * 0.7, walkK: 0.2, leash, highK: tune.foe_high_k };
-  if (e.role === 'flank') { // round to the side of the target, cover to cover
+  if (e.role === 'assault' && g.ca) { // iteration 136: the elite's counterattack, at the weak squad cover to cover (doctrine.js eliteCounter)
+    const P = g.ca.pt, ax = P.x - e.x, az = P.z - e.z, al = Math.hypot(ax, az) || 1;
+    if (al > 3) { const st = Math.min(8, al); cx = e.x + ax / al * st; cz = e.z + az / al * st; Object.assign(o, { toward: { x: P.x, z: P.z }, progK: 1.4, walkK: 0.05, minD: 0 }); }
+  } else if (e.role === 'flank') { // round to the side of the target, cover to cover
     const px = -dz / L * g.flankSide, pz = dx / L * g.flankSide;
     const side = (e.flankN || 0) % 2 ? -1 : 1, fx = T.x + px * side * tune.flank_dist - dx / L * 6, fz = T.z + pz * side * tune.flank_dist - dz / L * 6; // flankers split to both sides
     const fl = Math.hypot(fx - e.x, fz - e.z);

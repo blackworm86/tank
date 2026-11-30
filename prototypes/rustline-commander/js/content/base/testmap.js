@@ -64,7 +64,7 @@ registerWorldStep('testRelief', { order: 35, run: wgTestRelief });
  * whole, in three rows, to look at them and try how they are damaged and fall.
  * Row 1, houses: brick cottage, plastered farmhouse, adobe hut, tin shack, barn, church, bunker, petrol station,
  * a half-ruined house. Row 2, the city: brick block, L, U and court blocks, a concrete frame with shops and
- * balconies, a tower of 12 storeys, a tower shot to its skeleton. Row 3, obstacles: water towers (wood, steel), a
+ * balconies, a tower of 8 storeys (iteration 136: the landmark's cap), a tower shot to its skeleton. Row 3, obstacles: water towers (wood, steel), a
  * silo, a hangar, containers (single, stacked, both ways), a pylon, hedgehogs, perimeter walls (brick, concrete),
  * wooden fences, sandbag walls (low, two high, an emplacement), hay, car wrecks, crates, barrels, tyres, a well.
  * world.testYard: its box.
@@ -95,8 +95,8 @@ function wgTestYard(G) {
   H(26, 17, 10, 10, { wall: V.CONC, corner: V.CONC, floors: 2, shape: 'U' });
   H(39, 16, 12, 12, { wall: V.BRICK, corner: V.CONC, floors: 2, shape: 'court' });
   H(54, 17, 8, 8, { wall: V.PLAST, corner: V.CONC, floors: 5, system: 'frame', shop: true, balcony: true });
-  H(65, 16, 10, 10, { wall: V.BRICK, corner: V.CONC, floors: 12, system: 'frame', shop: true });
-  H(78, 17, 8, 8, { wall: V.PLAST, corner: V.CONC, floors: 10, system: 'frame', skeleton: true });
+  H(65, 16, 10, 10, { wall: V.BRICK, corner: V.CONC, floors: 8, system: 'frame', shop: true });
+  H(78, 17, 8, 8, { wall: V.PLAST, corner: V.CONC, floors: 7, system: 'frame', skeleton: true });
   // row 3: obstacles and industry
   waterTower(x + 3, z + 36, g); waterTower(x + 11, z + 36, g, true);
   silo(x + 21, z + 39, g);

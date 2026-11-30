@@ -170,6 +170,39 @@ function wgRelief(G) {
     }
     Hf.set(B);
   }
+  // 6. iteration 136 (the director chose proposal B, "livelli leggibili": "i grattacieli sono fin troppo alti, così
+  // come le montagne; l'orografia ... genera problemi di visualizzazione e lettura della mappa"): the high land settles on
+  // terrace_levels levels terrace_step apart (a valley's or basin's rock wall one more). The levels follow the land's own
+  // shape: the top terrace_share of the dry land is the first level, half of that the second, half again the third, so
+  // every geography keeps its ridges, mesas and hills as clean tiers. Between two levels a ramp where the slow noise
+  // says so (a tank drives up it), a clean step of one level elsewhere; never a wall of many. The low ground, the
+  // water, its banks and the lakes keep their own shape.
+  if (tune.terrace_on) {
+    const land = []; for (let i = 0; i < N * N; i++) if (wt[i] < 0) land.push(Hf[i]);
+    land.sort((a, b) => a - b);
+    const S = tune.terrace_step, L = Math.round(tune.terrace_levels), q = k => land[Math.min(land.length - 1, Math.floor(land.length * k))];
+    const th = []; for (let k = 0; k <= L; k++) th.push(q(k < L ? 1 - tune.terrace_share * 0.5 ** k : 0.985)); // th[L]: the rock walls' extra level
+    for (let k = 1; k < th.length; k++) th[k] = Math.max(th[k], th[k - 1] + 2); // two levels never crowd into one hillside
+    for (let z = 0; z < N && land.length; z++) for (let x = 0; x < N; x++) {
+      const i = x + N * z, h = Hf[i]; if (wt[i] >= 0 || h <= th[0] - 3) continue;
+      const [cx, cz] = canon(x, z), n = L + (wallK(cx, cz) > 0.5 ? 1 : 0);
+      const ramp = smooth(0.42, 0.62, fbm(cx / 38, cz / 38, ns + 91, 2)); // 0: a step a metre or two wide; 1: a long ramp
+      let up = 0;
+      for (let k = 0; k < n; k++) { const gap = (th[k + 1] ?? th[k] + 3) - th[k], w = Math.max(0.15, (0.06 + ramp * 0.44) * Math.min(gap, 6)); up += smooth(th[k] - w, th[k] + w, h); }
+      Hf[i] = Math.min(h, th[0]) + up * S;
+    }
+    // where the old slope was steep enough to cross two levels in one cell, the lower cell is raised to a ledge: a
+    // stair of one level at a time, never a cliff of two (the water and its banks excepted)
+    for (let pass = 0, ch = 1; pass < 8 && ch; pass++) {
+      ch = 0;
+      for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
+        const i = x + N * z; if (wt[i] >= 0) continue;
+        let m = 0; for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + dx, zz = z + dz; if (xx >= 0 && zz >= 0 && xx < N && zz < N && wt[xx + N * zz] < 0) m = Math.max(m, Hf[xx + N * zz]); }
+        if (m - Hf[i] > S + 0.25) { Hf[i] = m - S; ch = 1; }
+      }
+    }
+    G.terraceTh = th;
+  }
   world.wgen = wt;
   Object.assign(G, { wallK, Hf, wt, wriv, wlake });
 }
@@ -201,7 +234,7 @@ function wgBasins(G) {
     const capL = hi[i0] + maxD;
     while (heap.size) {
       const c = heap.pop(), h = hi[c];
-      if (h < level || wriv[c] || hi[c] < wt[c]) { spill = true; break; } // a way out: lower ground, the river, other water
+      if (h < level || wriv[c] || hi[c] < wt[c]) { spill = true; if (h < level) level = h; break; } // a way out: lower ground, the river, other water (iteration 136: the water stands at the lip it spills over, or it ran down and drowned the valley below, the start's pad with it)
       if (h >= capL) continue; // past the deepest this water gets: it stays a wall
       level = h; popped.push(c); seen[c] = 1;
       if (popped.length > maxCells) { big = true; break; }

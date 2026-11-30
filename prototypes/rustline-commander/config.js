@@ -108,7 +108,7 @@ window.CONFIG = {
   site_markers: { value: 1, min: 0, max: 1, step: 1 },         // 1 = floating labels over the garage, the camps and the exit once explored
   shape_force: { value: 0, min: 0, max: 3, step: 1 },          // 0 = the campaign's map shape; 1 open, 2 valley, 3 basin (testing)
   valley_width: { value: 0.24, min: 0.12, max: 0.45, step: 0.01 }, // a valley map's half width (share of the map side)
-  wall_height: { value: 25, min: 14, max: 28, step: 1 },         // the rock walls round a valley or a basin
+  wall_height: { value: 14, min: 14, max: 28, step: 1 },         // the rock walls round a valley or a basin
   // the natural land (iteration 80, js/land.js) and the water (js/water.js)
   land_warp: { value: 18, min: 0, max: 40, step: 1 },              // how far the rolling ground is pushed about (m): no straight lines, no grid
   land_erosion: { value: 1, min: 0, max: 3, step: 0.1 },           // rain wearing the land: gullies down the slopes, the valleys filled in
@@ -138,10 +138,17 @@ window.CONFIG = {
   bridge_rebuilt: { value: 0.35, min: 0, max: 1, step: 0.05 },     // A8: chance a bridge of two spans or more has one rebuilt (logs on wood, steel girders on concrete)
   bridge_wood_span: { value: 4, min: 2, max: 6, step: 0.5 },      // metres between a wooden bridge's rows of piles
   bridge_conc_span: { value: 9, min: 5, max: 12, step: 0.5 },     // metres between a concrete bridge's piers
+  terrace_on: { value: 1, min: 0, max: 1, step: 1 },             // iteration 136: the land settles on levels (1) or keeps its free relief (0)
+  terrace_step: { value: 3, min: 1, max: 6, step: 0.5 },          // metres between two levels
+  terrace_levels: { value: 3, min: 1, max: 6, step: 1 },          // levels over the low ground at most (a valley's or basin's rock wall one more)
+  terrace_share: { value: 0.4, min: 0.1, max: 0.8, step: 0.05 },  // the share of the dry land on the first level or above (half of it on the second, and so on)
+  tower_max: { value: 2, min: 0, max: 8, step: 1 },               // iteration 136: towers on a city map at most (landmarks)
+  tower_floors_min: { value: 6, min: 3, max: 15, step: 1 },       // a tower's storeys, least
+  tower_floors_max: { value: 8, min: 3, max: 15, step: 1 },       // and most
   geo_force: { value: 0, min: 0, max: 4, step: 1 },            // 0 = the campaign's geography; 1 ridges, 2 wide river, 3 plateaus, 4 hills (testing)
-  ridge_height: { value: 13, min: 4, max: 20, step: 1 },        // how tall the ridges stand over the land (passes cut through)
-  plateau_height: { value: 10, min: 3, max: 16, step: 1 },      // the plateaus' cliff height
-  hills_k: { value: 1.8, min: 1, max: 3, step: 0.1 },           // the hills geography: how much taller the mountains grow
+  ridge_height: { value: 9, min: 4, max: 20, step: 1 },        // how tall the ridges stand over the land (passes cut through)
+  plateau_height: { value: 6, min: 3, max: 16, step: 1 },      // the plateaus' cliff height
+  hills_k: { value: 1.3, min: 1, max: 3, step: 0.1 },           // the hills geography: how much taller the mountains grow
 
   // ---- Camera and orders menu (js/view.js, js/systems/play.js, js/systems/ordermenu.js) ----
   menu_hold: { value: 0.3, min: 0.1, max: 1.5, step: 0.05 },        // iteration 115: seconds the right button is held still to open the menu; a quicker click gives the obvious order
@@ -464,6 +471,12 @@ window.CONFIG = {
   medic_radius: { value: 6, min: 1, max: 20, step: 0.5 },
   post_leash: { value: 3, min: 0, max: 15, step: 0.5 },           // iteration 133: metres round the spot the player sent a soldier to within which he may look for better cover
   dodge_back: { value: 1.2, min: 0, max: 6, step: 0.2 },          // seconds after a dodged shell bursts before the soldier goes back to his post
+  ca_range: { value: 45, min: 10, max: 90, step: 5 },             // iteration 136: metres within which an elite group looks for a weak squad of ours to counterattack
+  ca_loss: { value: 0.33, min: 0.1, max: 0.9, step: 0.01 },       // a squad that has lost this share of its men is weak
+  ca_down: { value: 0.5, min: 0.1, max: 1, step: 0.05 },          // or one with this share pinned, shaken or broken
+  ca_time: { value: 30, min: 5, max: 90, step: 5 },               // seconds a counterattack lasts at most
+  ca_cost: { value: 0.3, min: 0.1, max: 1, step: 0.05 },          // it stops when it has cost the group this share of its men
+  ca_cd: { value: 40, min: 5, max: 180, step: 5 },                // seconds between two counterattacks of a group
   reflank_ang: { value: 50, min: 10, max: 120, step: 5 },         // iteration 134: a former flanker this near the pinners' bearing from the target goes round again
   reflank_cd: { value: 12, min: 3, max: 60, step: 1 },            // and at most this often (seconds)
   foe_bld_give: { value: 20, min: 5, max: 90, step: 5 },          // seconds a raider tries to reach a building's door before he gives it up

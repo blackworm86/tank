@@ -421,6 +421,30 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Contrattacco dell'élite e mappe a livelli leggibili (iterazione 136; il direttore: "Élite A, mappe B", e sulle
+  mappe: "i grattacieli sono fin troppo alti, così come le montagne; l'orografia del terreno è fin troppo varia e in
+  alcuni casi estremi, e genera problemi di visualizzazione e lettura della mappa ... mantengano sfide tattiche e
+  opzioni, ma che non generino geometrie assurde"). **Élite (A, colpo di mano sul punto debole):** un gruppo d'élite
+  guidato e non in ritirata cerca, entro `ca_range` (45 m), una nostra squadra a piedi che il suo lato vede e che ha
+  perso `ca_loss` (1/3) dei suoi uomini o ha `ca_down` (metà) degli uomini inchiodati, scossi o in fuga. Allora una
+  granata fumogena cade a metà strada, i fucilieri hanno la granata pronta, una metà del gruppo (copertura) resta a
+  tiro e spara sulla squadra, l'altra (assalto) le corre addosso da copertura a copertura. Finisce quando la squadra è
+  distrutta o tutta in fuga, dopo `ca_time` (30 s) o quando è costato al gruppo `ca_cost` (30%) dei suoi uomini: poi
+  tengono dove sono arrivati. Al più ogni `ca_cd` (40 s); i lanciarazzi restano a caccia di mezzi. Prova: squadra di 4
+  con 2 caduti, 7 élite a 34 m: fumo dopo 6 s, l'assalto passa da 32 a 5-7 m mentre la copertura resta a 20 m, la
+  squadra cade in 15 s. **Mappe (B, livelli leggibili):** il rilievo alto si posa su 3 livelli a 3 m l'uno dall'altro
+  (`terrace_step`, `terrace_levels`; le pareti di una valle o di una conca uno in più). I livelli seguono la forma
+  della geografia: il 40% più alto delle terre asciutte (`terrace_share`) è il primo livello, metà di quello il
+  secondo, metà ancora il terzo, così creste, mese e colline restano gradoni netti. Tra due livelli una rampa dove un
+  rumore lento lo dice (il carro ci sale) o un gradino netto di un livello; dove il pendio vecchio ne attraversava due
+  in una cella, la cella bassa diventa una cengia: mai un muro di due livelli. Bassure, fiumi, rive e laghi tengono la
+  loro forma. Abbassati anche creste 9 (era 13), altopiani 6 (10), colline ×1,3 (1,8), pareti 14 (25). Le torri: al
+  più `tower_max` (2) per mappa, di 6-8 piani (`tower_floors_min/max`, 18-24 m; erano 8-15); gli edifici a telaio 3-5
+  piani, la muratura 2-4. Misure su 8 mappe: suolo massimo 20-28 m (era 26-52), salti di 6 m o più 0,06-0,6% delle
+  coppie di celle (quasi tutti rocce affioranti), tutte le basi raggiungibili, terra raggiungibile 0,86-0,91 (era
+  0,42-0,66 con le stesse forme). Corretto anche un vecchio errore: un lago che tracimava teneva il livello del bordo
+  più alto e all'avvio l'acqua scendeva ad allagare la valle sotto (con creste e valle, base di partenza sott'acqua):
+  ora l'acqua sta al livello dello sbocco. Nella mappa di prova le due torri vetrina sono di 8 e 7 piani.
 - Il tasto che rimbalza (iterazione 135; il direttore, con un video: "ho tenuto premuto il pulsante destro del mouse
   tutto il tempo; perché il punto di movimento e la freccia si spostano?"). Nel video, a tasto tenuto, l'ordine parte e
   una nuova freccia nasce dove si trovava il cursore un istante prima, due volte in 12 s: il browser ha ricevuto un

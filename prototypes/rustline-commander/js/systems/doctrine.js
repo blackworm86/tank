@@ -143,6 +143,45 @@ function foeGrenade(e) {
   launch({ kind: 'mortar', grenade: true, team: 1, owner: e, dmg: tune.grenade_damage, blast: tune.grenade_blast, dtype: 'frag' }, e.x, e.y + 1.7, e.z, tx, best.y + 0.6, tz, D / (1.1 + D / 24), 14);
   floatText(e.x, e.y + 2.4, e.z, 'granata!', '#ff9a7a');
 }
+/**
+ * The elite's counterattack (iteration 136, design/vehicle-modules-v2.md: "Contrattacco dell'élite"; the director chose
+ * proposal A, a raid on the weak spot). Each plan, a led elite group not falling back looks at our squads within
+ * ca_range that its side sees: one that has lost ca_loss of its men, or ca_down of whose men are pinned, shaken or
+ * broken, is its mark. Smoke goes down between them, the riflemen's grenades are ready, one half (cover) fires on the
+ * squad while the other (assault) runs at it cover to cover. It ends when the squad is gone or broken, after ca_time,
+ * or when it has cost the group ca_cost of its men; then they hold where they got to. At most every ca_cd seconds.
+ */
+function eliteCounter(g, ms) {
+  if ((g.q || 2) < 5 || g.retreat || !led(g) || g.n0 == null) return; // n0: the group's roles are given out (tactics.js groupPlan)
+  const fit = ms.filter(m => !m.veh && !m.fixed && m.surr == null && !m.garrison);
+  const mid = a => a.reduce((s, m) => ({ x: s.x + m.x / a.length, z: s.z + m.z / a.length }), { x: 0, z: 0 });
+  const near = (a, m) => a.reduce((b, o) => !b || dist2(o, m) < dist2(b, m) ? o : b, null);
+  if (g.ca) {
+    const wm = alive(g.ca.sq).filter(m => !m.veh && !m.inside && !m.garrison);
+    if (!wm.length || wm.every(m => m.morS === 'broken') || state.t - g.ca.t0 > tune.ca_time || 1 - fit.length / g.ca.n0 >= tune.ca_cost) { endCounter(g, fit); return; }
+    g.ca.pt = mid(wm);
+    for (const m of fit) if (m.role === 'cover' || m.role === 'assault') m.pref = near(wm, m);
+    return;
+  }
+  if (state.t - (g.caT || -99) < tune.ca_cd || fit.length < 3) return;
+  const c = mid(fit); let best = null, bs = 0;
+  for (const sq of state.squads) {
+    const wm = alive(sq).filter(m => !m.veh && !m.inside && !m.garrison && !m.rideOn); if (!wm.length) continue;
+    const p = mid(wm); if (Math.hypot(p.x - c.x, p.z - c.z) > tune.ca_range || !wm.some(m => seenByTeam(m, 1))) continue;
+    const all = sq.members.filter(m => m && !m.veh).length + (sq.fallen || []).length || wm.length, loss = 1 - wm.length / all; // the fallen leave the squad's list (squads.js pruneFallen): counted back
+    const down = wm.filter(m => suppressed(m) || m.morS === 'broken' || m.morS === 'shaken').length / wm.length;
+    const s = Math.max(loss / tune.ca_loss, down / tune.ca_down);
+    if (s >= 1 && s > bs) { bs = s; best = { sq, p, wm }; }
+  }
+  if (!best) return;
+  g.ca = { sq: best.sq, pt: best.p, t0: state.t, n0: fit.length }; g.caT = state.t;
+  for (const m of fit) { if (m.role !== 'pin' && m.role !== 'flank') continue; m.role = (m.half || 0) === 0 ? 'assault' : 'cover'; m.roleT = -99; m.pref = near(best.wm, m); if (m.kind === 'r_rifle') m.nadeT = -99; }
+  const th = fit.find(m => m.role === 'cover') || fit[0], sx = (c.x + best.p.x) / 2, sz = (c.z + best.p.z) / 2, D = Math.hypot(sx - th.x, sz - th.z);
+  if (D > 3 && D < tune.grenade_range * 1.5) launch({ kind: 'mortar', grenade: true, smoke: true, smokeR: tune.smoke_radius, smokeT: tune.smoke_time, team: 1, owner: th, dmg: 0, blast: 0.1, dtype: 'frag' }, th.x, th.y + 1.7, th.z, sx, hAt(sx, sz), sz, D / (1.1 + D / 24), 14);
+  say('Radio', "L'élite contrattacca su " + best.sq.name + '!', '#ff9a7a');
+}
+/** The counterattack is over: everyone holds where he got to (pinning), the next one no sooner than ca_cd. */
+function endCounter(g, fit) { g.ca = null; g.caT = state.t; for (const m of fit) if (m.role === 'assault' || m.role === 'cover') { m.role = 'pin'; m.roleT = -99; } }
 /** The radio's first word on a group: who they are (the quality and the doctrine). */
 function groupSitrep(g) {
   if (g.sitrep || !g.q) return; g.sitrep = true;
