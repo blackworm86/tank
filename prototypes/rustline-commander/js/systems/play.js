@@ -42,8 +42,13 @@ function handleInput() {
   if (pressed('F1')) state.help = !state.help;
   if (cardInput()) return;
   if (state.menu) { // the order menu takes the mouse and the order keys till it closes
-    if (MS.rp || !tk.alive) state.menu = null; // a new right-click: a new order (and a new menu)
-    else { menuInput(); return; }
+    const mh = state.menu.hold; // iteration 131: opened by holding still, the button still down: a drag after it is the drag
+    if (mh && MS.r && Math.hypot(MS.x - mh.sx, MS.y - mh.sy) > tune.drag_px) { state.gest = mh; state.menu = null; }
+    else {
+      if (mh && !MS.r) state.menu.hold = null;
+      if (MS.rp || !tk.alive) state.menu = null; // a new right-click: a new order (and a new menu)
+      else { menuInput(); return; }
+    }
   }
   if (pressed('KeyQ')) cam.yawT -= Math.PI / 2;
   if (pressed('KeyE') && !state.canShop) cam.yawT += Math.PI / 2;
@@ -64,19 +69,23 @@ function handleInput() {
   if (pressed('CapsLock')) { toggleTankPace(); say('Pilota', tankFast() ? 'Massima velocità.' : 'Passo della fanteria.', '#ffd9a0'); } // tank.js
   const cmd = state.mode === 'cmd' || state.tpause, shift = down.has('ShiftLeft') || down.has('ShiftRight');
   // the order gesture: press the right button on the ground, drag the arrow for the bearing to hold, let go to send it
-  if (cmd && state.mouse3 && MS.rp) {
-    state.gest = { btn: 'r', sx: MS.x, sy: MS.y, p: { x: state.mouse3.x, y: state.mouse3.y, z: state.mouse3.z }, tgt: enemyUnderMouse(),
+  const anc = cmd && MS.rp ? orderAnchor(MS.x, MS.y, selectedSquads()) : null; // iteration 131: the building (its whole silhouette) or the point, read once
+  if (anc) {
+    state.gest = { btn: 'r', sx: MS.x, sy: MS.y, p: { x: anc.x, y: anc.y, z: anc.z }, b: anc.b, tgt: enemyUnderMouse(),
       kind: null, face: null, t0: performance.now() };
     { const f = friendlyUnderMouse(); state.gest.fr = f && !(f.squad && f.squad.selected) ? f : null; state.gest.fu = f; } // fu: any of ours, to heal or repair (iteration 71) // a unit of ours: the menu offers to escort it (iteration 70)
   }
   if (state.gest) {
     const g = state.gest;
     // iteration 121: the bearing on a flat plane at the clicked height, so it does not jump over walls and roofs (sectors.js)
+    // iteration 131: a drag only past drag_px (a hurried click is a click); on a building the bearing is from its middle
     const q = planeAt(MS.x, MS.y, g.p.y); g.tip = q;
-    g.face = Math.hypot(MS.x - g.sx, MS.y - g.sy) > 14 && q ? Math.atan2(q.x - g.p.x, q.z - g.p.z) : null;
+    if (Math.hypot(MS.x - g.sx, MS.y - g.sy) > tune.drag_px) g.moved = true;
+    const out = g.b ? Math.max(g.b.w, g.b.d) / 2 + 1 : 1; // on a building, a bearing only once the mouse is off its roof: steady, not swinging round its middle
+    g.face = g.moved && q && Math.hypot(q.x - g.p.x, q.z - g.p.z) > out ? Math.atan2(q.x - g.p.x, q.z - g.p.z) : g.moved && g.face != null && q ? g.face : null;
     // iteration 115: the right button held still opens the menu of orders (four rows); a quick click gives the obvious one
     const plain = g.btn === 'r' && !g.kind && tune.context_menu && selectedSquads().length;
-    if (plain && g.face == null && MS.r && performance.now() - g.t0 > tune.menu_hold * 1000) { openMenu(g, shift); state.gest = null; return; }
+    if (plain && !g.moved && MS.r && performance.now() - g.t0 > tune.menu_hold * 1000) { openMenu(g, shift); if (state.menu) state.menu.hold = g; state.gest = null; return; }
     if (g.btn === 'r' ? (MS.rr || !MS.r) : (MS.lr || !MS.l)) {
       if (plain && shift) openMenu(g, true); // Shift: the menu of a path stop
       else if (plain && g.face != null && !g.tgt && g.tip && sectorMenuFor(g)) { g.sector = true; openMenu(g); } // machine gunners: hold the sector, or suppress it
