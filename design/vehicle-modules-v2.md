@@ -71,7 +71,7 @@ colpo (HE, AP, FRAG, INC). Tutti i valori vanno in `config.js`.
 
 | Arma | Twist | Forza | Debolezza | Stile |
 |---|---|---|---|---|
-| Railgun | colpo da caricare tenendo premuto: da fermo ~2 s, in movimento più del doppio; più carica, più gittata e più strati trapassati | proiettile senza scoppio che attraversa in linea retta muri, rocce, alberi e più mezzi, scavando un tunnel | quasi nulla sulla fanteria sparsa, un colpo ogni 4-5 s, tenere la carica oltre il massimo scalda; il lampo rivela il mezzo ai nemici nel raggio | cecchino pesante: dietro una collina, le squadre indicano i mezzi, li buchi attraverso le coperture |
+| Railgun | colpo da caricare tenendo premuto: da fermo ~1,5 s, in movimento più del doppio; più carica, più gittata e più strati trapassati | proiettile senza scoppio che attraversa in linea retta muri, rocce, alberi e più mezzi, scavando un tunnel | quasi nulla sulla fanteria sparsa, un colpo ogni 4-5 s, tenere la carica oltre il massimo scalda; il lampo rivela il mezzo ai nemici nel raggio | cecchino pesante: dietro una collina, le squadre indicano i mezzi, li buchi attraverso le coperture |
 | Laser | raggio continuo e istantaneo, esatto anche in corsa, che segue la torretta e non il mouse: mentre la torretta ruota taglia ciò su cui passa | il danno cresce sullo stesso bersaglio; taglia muri sottili, alberi, teli e accende il fuoco; nessuna munizione | calore: dopo ~4 s si blocca finché non si raffredda; fumo, polvere e incendi lo attenuano molto; poco sulla roccia e sui muri spessi | la spazzata: linee sul campo, una fila di fanti in un passaggio, gestendo il calore |
 | Obice | tiro indiretto su qualsiasi punto visto da una tua squadra nel raggio radio, anche fuori vista e dietro le montagne | l'esplosione più grande e la gittata più lunga: crateri, abbatte edifici, rocce e coperture | gittata minima 25-30 m; volo di 2-3 s; per sparare si mette in batteria (fermo, 1-2 s per ripartire); ricarica lenta | comandante d'artiglieria: indietro, fanti e cecchini avanti come occhi; senza squadre in contatto è quasi disarmato |
 | Lanciamissili multiplo | salva: tenendo premuto si segnano col cursore fino a 12 punti, al rilascio parte un razzo per punto a raffica | satura un'area in 2 s: il migliore contro gruppi, orde e basi; spiana un fronte largo di strutture | ricarica solo a cassone intero, ~12 s e da fermo, intanto resta la coassiale; razzi singoli imprecisi; il soffio ferisce le squadre dietro e si vede da lontano | colpisci e sparisci: ti avvicini, scarichi, ti ritiri a ricaricare |
@@ -83,7 +83,7 @@ Livelli:
   fumo lo ferma meno; 3 emettitori gemelli, due raggi affiancati e una striscia più larga.
 - Obice: 1 calcatoio, ricarica più veloce; 2 canna lunga, distanza minima x0,6 (dall'iterazione 109, non più gittata); 3 calcolatore balistico e radar, tiro più
   stretto (x0,5); dall'iterazione 110 il punto di caduta si vede sempre, con ogni colpo dall'alto.
-- Lanciamissili: 1 rastrelliera, ricarica più breve; 2 secondo cassone, due salve prima della ricarica; 3 missili
+- Lanciamissili: 1 rastrelliera, ricarica più breve; 2 secondo cassone, 6 razzi in più (18 a cassone, dall'iterazione 112; prima 24); 3 missili
   guidati, i razzi segnati su un mezzo lo inseguono.
 
 Costi (rottami): Railgun 650, Laser 520, Obice 500, Lanciamissili 420. Scafi: per ora tutte le armi su tutti gli
@@ -113,19 +113,38 @@ così si vedono circa 72 m davanti al carro, 77 di lato e 42 dietro. Ogni gittat
 25 mm e laser 45-48), media per i cannoni e il lanciarazzi (55-60), lunga per le armi da fermo (lanciamissili 65,
 railgun 68, obice 70). I livelli non allungano più la gittata oltre la vista.
 
+Bilanciamento (iterazione 112, 2026-11-30; il direttore: "voglio ora che ragioni sul bilanciamento dei vari sistemi
+d'arma", poi "Applicale tutte"). Nei numeri si vedeva: livelli tutti uguali (ricarica -10%, danno +8% a livello, x1,8
+al terzo), il 25 mm gratuito sopra ogni cannone per danno al secondo, la coassiale a 78 danni/s, il lanciarazzi che
+toglieva al 105 il ruolo contro i mezzi, il secondo cassone che raddoppiava il lanciamissili (131 di media), il
+lanciafiamme dominato dal 25 mm, il railgun caro e lento, l'obice a 24 al primo livello. Cambiato:
+- livelli generici più leggeri: ricarica -6% e danno +5% a livello (`std_gun_k` 0,06; era 0,1); i perk con nome
+  restano, e pesano di più nel totale;
+- 25 mm: ricarica 0,45 s (era 0,35), 49 danni/s al livello 0 e 68 al terzo: resta l'arma contro fanti e mezzi
+  leggeri, sotto i cannoni;
+- coassiale: danno 5 (era 7), 56 danni/s a raffica, circa 27 di media col calore;
+- 75 mm: perforazione 110 mm (era 90), passa il frontale dei carri: il generalista;
+- 105 mm: scoppio 3,6 m (era 3,05) e peso 1,0 (era 1,3): il cannone d'assalto, il migliore contro gruppi e strutture;
+- lanciarazzi: danno 130 (era 150), resta il più forte contro i mezzi ma non annulla il 105;
+- lanciamissili: il secondo cassone aggiunge 6 razzi (`salvo_pod2`), non un cassone intero;
+- lanciafiamme: 20 m (era 16) e 75 danni/s (era 60), il rischio di stare a contatto è pagato;
+- railgun: carica 1,5 s (era 2) e 270 di danno (era 240), circa 45 danni/s contando la carica;
+- obice: ricarica 5,5 s (era 7), calcatoio x0,8 (era x0,7): 31 danni/s al primo livello, il salto del calcatoio è
+  più piccolo.
+
 | Arma | Scafi | Costo | Tipo di danno | Danno | Ciclo | Danno/s | Gittata | Perforazione | Scoppio | Colpi | In movimento | Peso |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Cannoncino 25 mm | tutti | 0 | HE/AP/FRAG/INC | 22 | 0,35 s | 63 | 48 m | 30 mm | 0,75 | 60 | dispersione x0,6 | 0 |
+| Cannoncino 25 mm | tutti | 0 | HE/AP/FRAG/INC | 22 | 0,45 s | 49 | 48 m | 30 mm | 0,75 | 60 | dispersione x0,6 | 0 |
 | Lanciagranate | tutti | 180 | HE/AP/FRAG/INC | 55 | 1,1 s | 50 | 8-40 m, parabola alta | 20 mm | 2,2 | 36 | x1 | 0,2 |
-| Cannone 75 mm | tutti | 280 | HE/AP/FRAG/INC | 110 | 2,2 s | 50 | 55 m | 90 mm | 2,1 | 30 | x0,85 | 0,7 |
-| Cannone 105 mm | tutti | 460 | HE/AP/FRAG/INC | 187 | 3,6 s | 52 | 60 m | 140 mm | 3,0 | 20 | x1,6 | 1,3 |
-| Lanciarazzi a carica cava | tutti | 380 | carica cava | 150 | 2,6 s | 58 | 55 m | 180 mm a ogni distanza | 0,9 | 14 | x1,1 | 0,4 |
-| Lanciafiamme | tutti | 200 | fuoco | 60/s | continuo | 60 | 16 m | — | — | 7 s di carburante, torna da solo | x1 | 0,3 |
-| Railgun | tutti | 650 | perforante | 240 a piena carica, su ogni bersaglio in linea | 2 s di carica + 4,5 s | 37 | 68 m | 320 mm, trapassa 7 m di solido | — | infiniti | carica x2,3 più lenta | 1,2 |
+| Cannone 75 mm | tutti | 280 | HE/AP/FRAG/INC | 110 | 2,2 s | 50 | 55 m | 110 mm | 2,1 | 30 | x0,85 | 0,7 |
+| Cannone 105 mm | tutti | 460 | HE/AP/FRAG/INC | 187 | 3,6 s | 52 | 60 m | 140 mm | 3,6 | 20 | x1,6 | 1,0 |
+| Lanciarazzi a carica cava | tutti | 380 | carica cava | 130 | 2,6 s | 50 | 55 m | 180 mm a ogni distanza | 0,9 | 14 | x1,1 | 0,4 |
+| Lanciafiamme | tutti | 200 | fuoco | 75/s | continuo | 75 | 20 m | — | — | 7 s di carburante, torna da solo | x1 | 0,3 |
+| Railgun | tutti | 650 | perforante | 270 a piena carica, su ogni bersaglio in linea | 1,5 s di carica + 4,5 s | 45 | 68 m | 320 mm, trapassa 7 m di solido | — | infiniti | carica x2,3 più lenta | 1,2 |
 | Laser | tutti | 520 | fuoco (fanti), carica cava (mezzi) | 26/s, fino a x3 sullo stesso bersaglio | continuo, 4 s al blocco | 26-78 | 45 m | 45-135 mm | — | infiniti, calore | esatto | 0,6 |
-| Obice | tutti | 500 | esplosivo dall'alto | 170 | 7 s | 24 | 22-70 m (13-70 al liv. 2), solo punti visti | — | 4,2 | infiniti | solo da fermo | 1,4 |
+| Obice | tutti | 500 | esplosivo dall'alto | 170 | 5,5 s | 31 | 22-70 m (13-70 al liv. 2), solo punti visti | — | 4,2 | infiniti | solo da fermo | 1,4 |
 | Lanciamissili multiplo | tutti | 420 | esplosivo | 55 a razzo, 12 razzi in 2 s | salva + 12 s di ricarica da fermo | 47 (660 a salva) | 10-65 m | — | 2,3 | 12 a cassone | Maiusc + click sui bersagli | 0,8 |
-| Coassiale (tasto destro) | tutti | — | proiettile | 7 | 0,16 s | 44 | 46 m | 4 mm | — | infiniti, calore | x1 | — |
+| Coassiale (tasto destro) | tutti | — | proiettile | 5 | 0,09 s | 56 | 46 m | 4 mm | — | infiniti, calore | x1 | — |
 
 ## E. Sistemi avanzati (reintegrati il 2026-11-29)
 
@@ -244,6 +263,13 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   - un colpo dall'alto (obice, mortai dei predoni, molotov) mostra dove cade: un anello arancione che si stringe fino
     all'impatto, grande quanto l'esplosione;
   - railgun: una sbarra blu elettrico che svanisce in un secondo, con archi che crepitano lungo il tiro.
+- Coassiale (iterazione 111; il direttore: "voglio che la mitragliatrice coassiale mostri diverse animazioni a seconda
+  del livello, traccianti, sbuffi di polvere quando colpisce a terra"): ogni colpo fa un lampo in volata, più grande a
+  ogni livello; un tracciante ogni 4 colpi al livello 0, ogni 3 all'1, ogni 2 al 2, tutti al 3, dal giallo-arancio al
+  bianco-oro, e dal livello 2 il tracciante ha una testa luminosa; dal livello 2 la torretta butta fuori i bossoli.
+  Scaldandosi i traccianti virano al rosso e oltre metà calore la canna fuma. Dove colpisce: a terra uno sbuffo di
+  polvere e una zolla, su un muro polvere grigia e schegge, su un mezzo due scintille, nell'acqua uno spruzzo
+  (`COAX_LOOK`, `coaxFx` in js/systems/tank.js).
 - Fiamma pilota: con il lanciafiamme montato una piccola fiamma resta sempre accesa in volata, anche senza sparare
   (il direttore, 2026-11-29: "assicurati che il lanciafiamme abbia un effetto fiamma pilota attivo"); si spegne
   quando il mezzo è distrutto. Grandezza e tremolio in `config.js` (`fx_pilot_size`, `fx_pilot_flicker`).
@@ -255,10 +281,3 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
 2. Agganci dei tre scafi.
 3. Un sistema per iterazione (poi i sistemi avanzati, uno per iterazione, e i nuovi nel gioco), con confronto col concept e screenshot: Radio, Corazza, Coassiale e Arma (con le armi
    principali), Motore, Cingoli, Torretta e Stabilizzatore, Vano e Maniglie.
-- Coassiale (iterazione 111; il direttore: "voglio che la mitragliatrice coassiale mostri diverse animazioni a seconda
-  del livello, traccianti, sbuffi di polvere quando colpisce a terra"): ogni colpo fa un lampo in volata, più grande a
-  ogni livello; un tracciante ogni 4 colpi al livello 0, ogni 3 all'1, ogni 2 al 2, tutti al 3, dal giallo-arancio al
-  bianco-oro, e dal livello 2 il tracciante ha una testa luminosa; dal livello 2 la torretta butta fuori i bossoli.
-  Scaldandosi i traccianti virano al rosso e oltre metà calore la canna fuma. Dove colpisce: a terra uno sbuffo di
-  polvere e una zolla, su un muro polvere grigia e schegge, su un mezzo due scintille, nell'acqua uno spruzzo
-  (`COAX_LOOK`, `coaxFx` in js/systems/tank.js).
