@@ -82,6 +82,24 @@ function initView() {
   makePool('beamHalo', () => new THREE.Mesh(R3.cyl, new THREE.MeshBasicMaterial({ color: 0xff3018, transparent: true, opacity: 0.2, depthWrite: false, fog: false })));
   makePool('beamGlow', () => new THREE.Mesh(R3.cyl, new THREE.MeshBasicMaterial({ color: 0xff1a08, transparent: true, opacity: 0.6, depthWrite: false, fog: false })));
   makePool('beamCore', () => new THREE.Mesh(R3.cyl, new THREE.MeshBasicMaterial({ color: 0xffd0b0, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })));
+  // iteration 110: the rounds' bodies, by family (projFamily, js/systems/combat.js); each built along +Z, nose forward
+  {
+    const cyl = (r0, r1, l, seg) => new THREE.CylinderGeometry(r1, r0, l, seg).rotateX(Math.PI / 2);
+    const lam = c => new THREE.MeshLambertMaterial({ color: c }), glow = c => new THREE.MeshBasicMaterial({ color: c, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+    const slugG = cyl(1, 1, 0.75, 8).translate(0, 0, -0.125), tipG = cyl(1, 0, 0.25, 8).translate(0, 0, 0.375);
+    makePool('pSlug', () => { const g = new THREE.Group(), m = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }); g.add(new THREE.Mesh(slugG, m), new THREE.Mesh(tipG, m)); g.userData.mat = m; return g; });
+    makePool('pBall', () => { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), lam(0x3b3d30)); m.userData.mat = m.material; return m; });
+    makePool('pCan', () => { const m = new THREE.Mesh(cyl(1, 1, 1, 8), lam(0xd8d6cf)); m.userData.mat = m.material; return m; });
+    makePool('pRocket', () => {
+      const g = new THREE.Group(), body = lam(0x5f6248);
+      g.add(new THREE.Mesh(cyl(1, 1, 0.8, 8).translate(0, 0, -0.1), body), new THREE.Mesh(cyl(1, 0, 0.3, 8).translate(0, 0, 0.45), lam(0x8a3a2a)));
+      for (let i = 0; i < 4; i++) { const f = new THREE.Mesh(new THREE.BoxGeometry(0.15, 2.4, 0.22).translate(0, 1.2, -0.42), body); f.rotation.z = i * Math.PI / 2; g.add(f); }
+      const fl = new THREE.Mesh(cyl(0.8, 0, 0.9, 8).rotateY(Math.PI).translate(0, 0, -0.9), glow(0xffb050)); g.add(fl); g.userData.flame = fl;
+      return g;
+    });
+    makePool('pStreak', () => new THREE.Mesh(cyl(0.2, 1, 1, 8).translate(0, 0, -0.5), glow(0xffa040)));
+    makePool('pBlink', () => new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), glow(0x60ff80)));
+  }
   makePool('pick', () => makePickupModel());
   makePool('ammo', () => makeCrateModel(0x5a6a30, PC.yel));
   makePool('loot', () => makeCrateModel(0x2f6f8f, 0x8fe0ff));
@@ -127,6 +145,35 @@ function ellipsePoints(line, cx, cz, ra, rb, ang, lift, y, dashed) {
   }
   a.needsUpdate = true;
   if (dashed) line.computeLineDistances();
+}
+/**
+ * One round in flight (iteration 110): its family's body, nose along its path, and for a gun's round a glowing tracer
+ * streak in its type's colour, as long as it is fast. Far out the rounds grow a little so they still read.
+ */
+const ROUND_SIZE = { small: [0.07, 0.45], shell: [0.11, 0.75], big: [0.15, 1.0], how: [0.2, 1.2], salvo: [0.08, 0.8], rocket: [0.1, 1.1] };
+function drawRound(p) {
+  const f = projFamily(p), sc = Math.max(1, cam.dist / 55), t = state.t || 0, sp = Math.hypot(p.vx, p.vy, p.vz) || 1;
+  const aim = (m) => { m.position.set(p.x, p.y, p.z); m.lookAt(p.x + p.vx, p.y + p.vy, p.z + p.vz); };
+  const col = ROUND_COL[p.dtype] ?? ROUND_COL.he;
+  if (f === 'small' || f === 'shell' || f === 'big' || f === 'how') {
+    const [r0, l0] = ROUND_SIZE[f], thin = p.dtype === 'ap' ? 0.75 : 1, m = poolGet('pSlug'); aim(m);
+    m.scale.set(r0 * thin * sc, r0 * thin * sc, l0 * sc); m.userData.mat.color.setHex(f === 'how' ? 0x3a3630 : col);
+    if (f !== 'how') { // the tracer: longer the faster, longer still for a piercing round
+      const s = poolGet('pStreak'), L = Math.min(4, Math.max(0.6, sp * 0.045)) * (p.dtype === 'ap' ? 1.6 : 1);
+      aim(s); s.scale.set(r0 * 1.7 * sc, r0 * 1.7 * sc, L * sc); s.material.color.setHex(col); s.material.opacity = 0.85;
+    }
+  } else if (f === 'gren' || f === 'nade' || f === 'bottle') {
+    const m = poolGet('pBall'), r = (f === 'gren' ? 0.16 : f === 'bottle' ? 0.13 : 0.12) * sc; aim(m); m.scale.setScalar(r);
+    m.rotation.x += t * 9; m.userData.mat.color.setHex(f === 'bottle' ? 0x4a6a3a : f === 'gren' ? 0x3b3d30 : 0x44503a);
+    if (f === 'bottle' || p.dtype === 'fire') { const b = poolGet('pBlink'); b.position.set(p.x, p.y, p.z); b.scale.setScalar(0.18 * sc); b.material.color.setHex(0xff7a30); b.material.opacity = 0.7 + 0.3 * Math.sin(t * 40); }
+    else if (f === 'gren') { const s = poolGet('pStreak'); aim(s); s.scale.set(0.2 * sc, 0.2 * sc, 0.8 * sc); s.material.color.setHex(col); s.material.opacity = 0.45; }
+  } else if (f === 'canister') {
+    const m = poolGet('pCan'); m.position.set(p.x, p.y, p.z); m.rotation.set(t * 7, t * 5, 0); m.scale.set(0.1 * sc, 0.1 * sc, 0.32 * sc);
+  } else { // a rocket: body, fins, a flickering motor flame; a guided one blinks green at the nose
+    const [r0, l0] = ROUND_SIZE[f], m = poolGet('pRocket'); aim(m); m.scale.set(r0 * sc, r0 * sc, l0 * sc);
+    const fl = m.userData.flame; fl.scale.set(1, 1, 0.8 + 0.4 * Math.sin(t * 50 + p.x)); fl.material.opacity = 0.9;
+    if (p.home && p.home.alive && Math.sin(t * 18) > 0) { const b = poolGet('pBlink'); b.position.set(p.x + p.vx / sp * l0 * 0.6, p.y + p.vy / sp * l0 * 0.6, p.z + p.vz / sp * l0 * 0.6); b.scale.setScalar(0.12 * sc); b.material.color.setHex(0x60ff80); b.material.opacity = 1; }
+  }
 }
 /** Lays a painted disc flat at height y: radius ra along the bearing ang, rb across (iteration 108). */
 function fillDisc(m, x, y, z, ra, rb, ang, col, op) {
@@ -877,15 +924,16 @@ function renderWorld() {
   D.count = n; D.instanceMatrix.needsUpdate = true; if (D.instanceColor) D.instanceColor.needsUpdate = true;
   // flashes, flames, embers and smoke: soft particles (js/particles.js, iteration 78)
   drawParticles();
-  for (const p of state.proj) { const m = poolGet('shell'); m.position.set(p.x, p.y, p.z); m.scale.set(0.3, 0.3, 0.9); m.lookAt(p.x + p.vx, p.y + p.vy, p.z + p.vz); }
-  for (const o of state.marks) { const m = poolGet('mark'); const k = o.t / o.life; m.position.set(o.x, o.y + 0.15, o.z); m.scale.setScalar(1.6 - k); m.material.opacity = 1 - k; m.material.color.setHex(o.col); }
+  for (const p of state.proj) drawRound(p);
+  for (const o of state.marks) { const m = poolGet('mark'); const k = o.t / o.life; m.position.set(o.x, o.y + 0.15, o.z); m.scale.setScalar((o.r || 1) * (1.6 - k)); /* r: a landing ring's size (iteration 110) */ m.material.opacity = 1 - k; m.material.color.setHex(o.col); }
   for (const p of state.pickups) { if (p.taken) continue; const m = poolGet(p.loot ? 'loot' : p.ammo ? 'ammo' : 'pick'); m.position.set(p.x, hAt(p.x, p.z) + 0.6 + Math.sin(state.t * 3 + p.x) * 0.2, p.z); m.userData.spin.rotation.y = state.t * 1.5; }
   for (const t of state.tracers) { // the laser's thick glowing beams
     if (t.w == null) continue;
     const dx = t.bx - t.ax, dy = t.by - t.ay, dz = t.bz - t.az, L = Math.hypot(dx, dy, dz) || 1, k = 1 - t.t / t.life, fl = 0.85 + 0.15 * Math.sin(state.t * 70 + t.ax);
     T.p.set(dx / L, dy / L, dz / L); T.q.setFromUnitVectors(R3.up || (R3.up = new THREE.Vector3(0, 1, 0)), T.p);
-    for (const [pool, r, op] of [['beamHalo', tune.laser_beam_w * 2.2 * fl, 0.22], ['beamGlow', tune.laser_beam_w * fl, 0.6], ['beamCore', tune.laser_core_w, 0.95]]) {
-      const m = poolGet(pool); m.position.set((t.ax + t.bx) / 2, (t.ay + t.by) / 2, (t.az + t.bz) / 2); m.quaternion.copy(T.q); m.scale.set(r, L, r); m.material.opacity = op * k * (0.35 + 0.65 * t.w);
+    const rw = t.rw ?? 1; // a rod's own width and colours (the railgun's is blue, iteration 110)
+    for (const [pool, r, op, c] of [['beamHalo', tune.laser_beam_w * 2.2 * fl * rw, 0.22, t.hc ?? 0xff3018], ['beamGlow', tune.laser_beam_w * fl * rw, 0.6, t.gc ?? 0xff1a08], ['beamCore', tune.laser_core_w * rw, 0.95, t.cc ?? 0xffd0b0]]) {
+      const m = poolGet(pool); m.position.set((t.ax + t.bx) / 2, (t.ay + t.by) / 2, (t.az + t.bz) / 2); m.quaternion.copy(T.q); m.scale.set(r, L, r); m.material.color.setHex(c); m.material.opacity = op * k * (0.35 + 0.65 * t.w);
     }
   }
   poolsEnd();

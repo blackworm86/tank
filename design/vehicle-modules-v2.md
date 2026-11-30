@@ -81,8 +81,8 @@ Livelli:
   strati trapassati (dall'iterazione 109 non più gittata); 3 anello stabilizzatore e raffreddamento a liquido, la carica tenuta in movimento non scende.
 - Laser: 1 radiatori maggiorati, più tempo prima del blocco; 2 secondo obiettivo, il danno cresce più in fretta e il
   fumo lo ferma meno; 3 emettitori gemelli, due raggi affiancati e una striscia più larga.
-- Obice: 1 calcatoio, ricarica più veloce; 2 canna lunga, distanza minima x0,6 (dall'iterazione 109, non più gittata); 3 calcolatore balistico e radar, ellisse di
-  caduta e tempo di volo a vista, tiro più stretto.
+- Obice: 1 calcatoio, ricarica più veloce; 2 canna lunga, distanza minima x0,6 (dall'iterazione 109, non più gittata); 3 calcolatore balistico e radar, tiro più
+  stretto (x0,5); dall'iterazione 110 il punto di caduta si vede sempre, con ogni colpo dall'alto.
 - Lanciamissili: 1 rastrelliera, ricarica più breve; 2 secondo cassone, due salve prima della ricarica; 3 missili
   guidati, i razzi segnati su un mezzo lo inseguono.
 
@@ -228,9 +228,22 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   delle granate fumogene dei soldati deve durare lo stesso periodo ma avere un volume minore"): la granata del carro
   fa una nube di 13 m di raggio, quella dei soldati di 4,5 m; entrambe durano 25 s (`smoke_radius`, `smoke_time`,
   `smoke_nade_r`, `smoke_nade_time`). La nube è un volume, a più altezze, rinnovato a ondate fino alla fine.
-- Da fare (il direttore, 2026-11-30):
-  - i proiettili si disegnano diversi a seconda del tipo di colpo (HE, AP, HEAT, incendiario...) e dell'arma (granate,
-    razzi, proiettili d'obice, missili...);
+- Proiettili (iterazione 110; il direttore: "segna anche che i proiettili dovranno essere rappresentati in modo
+  diverso, a seconda del tipo di proiettile (HE, AP ecc) e arma usata (granate, razzi ecc)", poi "Opzione ibrida,
+  colpi dei nemici uguali ai miei"): la forma dice l'arma, il colore il tipo di colpo, la scia il peso. I colpi dei
+  predoni sono disegnati con le stesse regole.
+  - forma: proiettile con ogiva e una scia luminosa (25 mm piccolo, 75 mm medio, 105 mm grosso, l'AP più sottile e con
+    la scia più lunga); granata tonda che rotola; razzo con alette e fiamma del motore (il guidato lampeggia verde in
+    punta); razzo della salva più piccolo, con una scia bianca densa; proiettile d'obice scuro e pesante; molotov con
+    la fiammella; fumogeno a cilindro che rotea;
+  - colore del tipo: HE arancio, AP bianco-azzurro, FRAG giallo, incendiario rosso, HEAT ambra;
+  - in volo: fumo dietro razzi, salve, fumogeni e granate, scintille dietro gli incendiari;
+  - all'impatto, oltre all'esplosione: AP lampo bianco e scintille di metallo; FRAG un anello piatto di schegge e
+    polvere; HEAT un getto di fuoco stretto in avanti; un colpo dall'alto alza una colonna di polvere. Un AP che
+    rimbalza su un mezzo fa un lampo e qualche scintilla;
+  - un colpo dall'alto (obice, mortai dei predoni, molotov) mostra dove cade: un anello arancione che si stringe fino
+    all'impatto, grande quanto l'esplosione;
+  - railgun: una sbarra blu elettrico che svanisce in un secondo, con archi che crepitano lungo il tiro.
 - Fiamma pilota: con il lanciafiamme montato una piccola fiamma resta sempre accesa in volata, anche senza sparare
   (il direttore, 2026-11-29: "assicurati che il lanciafiamme abbia un effetto fiamma pilota attivo"); si spegne
   quando il mezzo è distrutto. Grandezza e tremolio in `config.js` (`fx_pilot_size`, `fx_pilot_flicker`).

@@ -22,7 +22,7 @@ function revealTank(tk, r) {
   for (const e of state.ents) if (e.alive && e.team === 1 && dist2(e, tk) < r * r) alertGroup(e.group, tk);
 }
 /** A straight beam drawn whole from a to b for life seconds (view.js draws tracers with beam set at full length). */
-function beamFx(a, b, col, life, w) { state.tracers.push({ ax: a.x, ay: a.y, az: a.z, bx: b.x, by: b.y, bz: b.z, t: 0, life, col, beam: true, w }); } // w: drawn as a thick glowing rod (js/view.js)
+function beamFx(a, b, col, life, w, look) { state.tracers.push(Object.assign({ ax: a.x, ay: a.y, az: a.z, bx: b.x, by: b.y, bz: b.z, t: 0, life, col, beam: true, w }, look)); } // w: drawn as a thick glowing rod (js/view.js); look: its colours gc/hc/cc and width rw
 /** The first raider whose body the point (x,y,z) is in, skipping those in skip. */
 function unitAtPoint(x, y, z, skip) {
   for (const e of state.ents) {
@@ -133,7 +133,17 @@ function fireRail(tk, S, c) {
     if (power <= 0) { end = d; break; }
   }
   const B = { x: M.x + D.x * end, y: M.y + D.y * end, z: M.z + D.z * end };
-  beamFx(M, B, [0.55, 0.85, 1], 0.55); beamFx(M, B, [0.9, 0.97, 1], 0.2);
+  // iteration 110: an electric blue rod that fades over a second (the ionised trail) and arcs crackling along it
+  beamFx(M, B, [0.55, 0.85, 1], 1.0, 1, { gc: 0x2a8cff, hc: 0x4fb8ff, cc: 0xeef8ff, rw: 0.8 });
+  const L = Math.hypot(B.x - M.x, B.y - M.y, B.z - M.z), nA = Math.min(14, Math.ceil(L / 4));
+  for (let i = 0; i < nA; i++) {
+    let px = M.x + (B.x - M.x) * (i / nA), py = M.y + (B.y - M.y) * (i / nA), pz = M.z + (B.z - M.z) * (i / nA);
+    for (let j = 0; j < 3; j++) {
+      const f = (i + (j + 1) / 3) / nA, qx = M.x + (B.x - M.x) * f + (rng() - 0.5) * 0.9, qy = M.y + (B.y - M.y) * f + (rng() - 0.5) * 0.9, qz = M.z + (B.z - M.z) * f + (rng() - 0.5) * 0.9;
+      state.tracers.push({ ax: px, ay: py, az: pz, bx: qx, by: qy, bz: qz, t: -rng() * 0.4, life: 0.18 + rng() * 0.2, col: [0.55, 0.8, 1], beam: true });
+      px = qx; py = qy; pz = qz;
+    }
+  }
   state.fx.push({ kind: 'flash', x: M.x, y: M.y, z: M.z, t: 0, life: 0.18, s: 1.6, col: 0x8fd8ff });
   state.fx.push({ kind: 'flash', x: B.x, y: B.y, z: B.z, t: 0, life: 0.22, s: 1.2, col: 0x8fd8ff });
   tk.reload = S.reload; tk.recoil = 1; tk.spread += S.fireSpread; state.lastShot = state.t;
@@ -225,7 +235,6 @@ function fireHowitzer(tk, S) {
   const ang = rng() * Math.PI * 2, rr = Math.sqrt(rng()) * sc, tx = a.x + Math.cos(ang) * rr, tz = a.z + Math.sin(ang) * rr;
   const ty = Math.max(waterLevelAt(tx, tz), hAt(tx, tz)), D = Math.max(1, Math.hypot(tx - M.x, tz - M.z));
   launch({ kind: 'mortar', team: 0, owner: tk, dmg: S.dmg, blast: S.blast, groundR: S.blast * 1.1, bldK: tune.how_bld, dtype: 'he', howitzer: true }, M.x, M.y, M.z, tx, ty, tz, D / tune.how_flight, tune.how_g);
-  if (lvl('gun') >= 3) state.marks.push({ x: tx, y: ty, z: tz, t: 0, life: tune.how_flight, col: 0xff6a3a }); // the ballistic computer: where it falls
   tk.reload = S.reload; tk.recoil = 1; tk.lockT = state.t + tune.how_lock; state.lastShot = state.t;
   muzzle(M.x, M.y, M.z, 2.4); sfx('cannon', tk.x, tk.z); cam.shake = Math.max(cam.shake, tune.shake);
 }
@@ -241,7 +250,7 @@ function fireSalvoRocket(tk, S, mk) {
   if (lvl('gun') >= 3) for (const e of state.ents) if (e.alive && e.team === 1 && e.veh && (e.x - mk.x) ** 2 + (e.z - mk.z) ** 2 < 3.5 * 3.5) { home = e; break; }
   const sc = home ? 0 : tune.salvo_scatter, ang = rng() * Math.PI * 2, rr = Math.sqrt(rng()) * sc;
   const tx = (home ? home.x : mk.x) + Math.cos(ang) * rr, tz = (home ? home.z : mk.z) + Math.sin(ang) * rr, ty = Math.max(waterLevelAt(tx, tz), hAt(tx, tz));
-  launch({ kind: 'rpg', team: 0, owner: tk, dmg: S.dmg, blast: S.blast, bldK: 1.2, dtype: 'he', home }, M.x, M.y, M.z, tx, ty, tz, tune.salvo_speed, tune.shell_gravity * 0.5);
+  launch({ kind: 'rpg', salvo: true, team: 0, owner: tk, dmg: S.dmg, blast: S.blast, bldK: 1.2, dtype: 'he', home }, M.x, M.y, M.z, tx, ty, tz, tune.salvo_speed, tune.shell_gravity * 0.5);
   const by = tk.turretYaw + Math.PI; // the back-blast
   for (const e of state.ents) {
     if (!e.alive || e.team !== 0 || e.veh || e.inside || e === tk) continue;
