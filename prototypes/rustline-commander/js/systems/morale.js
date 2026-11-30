@@ -168,6 +168,11 @@ function surrStep(e) {
  */
 function dodgeShells() {
   if (state.t - (state.dodgeT || -99) < 0.2) return; state.dodgeT = state.t;
+  for (const e of state.ents) { // iteration 133: the shell has burst, back to the post (unless the order changed meanwhile)
+    const b = e.dodgeBack; if (!b || state.t < b.t) continue; e.dodgeBack = null;
+    if (!e.alive || (e.squad && e.squad.order !== b.ord) || e.morS === 'broken') continue;
+    setDest(e, b.x, b.z); e.face = b.face; e.coverT = state.t;
+  }
   for (const p of state.proj) {
     if (p.team !== 1 || !(p.blast >= 0.8) || p.smoke || !p.g) continue;
     const gy = hAt(p.x, p.z), disc = p.vy * p.vy + 2 * p.g * Math.max(0, p.y - gy);
@@ -176,9 +181,16 @@ function dodgeShells() {
     for (const e of state.ents) {
       if (!e.alive || e.team !== 0 || e.veh || e.inside || e.garrison || e.rideOn || e.surr != null || e.kind === 'tank') continue;
       const dx = e.x - lx, dz = e.z - lz, d = Math.hypot(dx, dz); if (d > R || state.t - (e.dodgeT || -99) < 1) continue;
+      // iteration 133 (the audit: he left his cover for the open, and never went back): a wall between him and where it
+      // lands shields him, he stays; else the nearest cover out of the blast (toward where it came from), the open only
+      // with none; and settled at his post, he goes back to it once it has burst
+      if (!lineClear(lx, hAt(lx, lz) + 0.6, lz, e.x, e.y + 1, e.z)) continue;
+      const vL = Math.hypot(p.vx, p.vz) || 1, thr = { x: -p.vx / vL, z: -p.vz / vL };
+      const cov = coverSpotsAt(e.x, e.z, 6, thr).filter(c => Math.hypot(c.x - lx, c.z - lz) > R + 0.5 && Math.hypot(c.x - e.x, c.z - e.z) < R + 6).sort((a, b) => (b.q - a.q) * 3 + Math.hypot(a.x - e.x, a.z - e.z) - Math.hypot(b.x - e.x, b.z - e.z))[0];
       const a = d > 0.2 ? Math.atan2(dx, dz) : (e.id || 0) * 2.4, r = R + 1.2;
-      const s = openSpot(lx + Math.sin(a) * r, lz + Math.cos(a) * r) || openSpot(lx + Math.sin(a + 0.8) * r, lz + Math.cos(a + 0.8) * r);
+      const s = cov || openSpot(lx + Math.sin(a) * r, lz + Math.cos(a) * r) || openSpot(lx + Math.sin(a + 0.8) * r, lz + Math.cos(a + 0.8) * r);
       if (!s) continue;
+      if (!e.moving && !e.dodgeBack) e.dodgeBack = { x: e.x, z: e.z, face: e.face, ord: e.squad && e.squad.order, t: state.t + t + tune.dodge_back };
       e.dodgeT = state.t; setDest(e, s.x, s.z);
       if (e.squad && state.t - (e.squad.dodgeMsgT || -99) > 6) { e.squad.dodgeMsgT = state.t; say(e.squad.name, 'Colpo in arrivo, al riparo!', '#ffd36a'); }
     }

@@ -421,6 +421,18 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Tre correzioni ai nostri soldati dall'audit (iterazione 133; il direttore: "prima quelli amici"). Il medico: andava
+  dal ferito, dopo 2,5 s la squadra lo richiamava al suo posto in formazione e lui ripartiva, avanti e indietro. Ora il
+  ferito più grave entro `medic_seek` (a parità, il più vicino) diventa un suo compito, come se l'avesse dato il
+  giocatore: gli resta accanto finché è guarito, e intanto né la formazione né il combattimento lo spostano. La
+  schivata dei colpi in arrivo: portava il soldato in un punto aperto qualunque e lì lo lasciava. Ora non schiva se un
+  muro sta tra lui e il punto d'impatto; altrimenti va al riparo più vicino fuori dal raggio (verso da dove arriva il
+  colpo), all'aperto solo se non ce n'è; e se era fermo al suo posto, `dodge_back` secondi dopo lo scoppio ci torna
+  (non se nel frattempo l'ordine è cambiato). Il posto dato: arrivati dove li ha mandati il giocatore, in combattimento
+  ognuno cerca un riparo migliore solo entro `post_leash` (3 m) dal punto d'arrivo. Prove: il medico va dal ferito a
+  11 m e resta finché è guarito, senza inversioni; un colpo di mortaio a 1,5 m da un fuciliere, lui si ripara a 4 m e
+  torna al suo posto (0,1 m); 25 s di scontro con quattro predoni, nessuno della squadra si allontana più di 2,6 m dal
+  suo punto d'arrivo.
 - Perno fisso, vista dipinta, altezza per mestiere (iterazione 132; il direttore: "il punto di origine cambia", "vorrei
   fossero tridimensionali e dipinti sulle superfici che toccano", "i cecchini dovrebbero sempre raggiungere il tetto,
   gli anticarro trovare una posizione al primo/secondo piano"). La freccia parte da un perno che non si muove dalla

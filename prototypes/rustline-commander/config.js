@@ -462,6 +462,8 @@ window.CONFIG = {
   // ---- Soldier trades: medic, engineer, scout (js/loadout.js) ----
   medic_heal: { value: 6, min: 0, max: 30, step: 0.5 },         // hp/s to hurt allies nearby
   medic_radius: { value: 6, min: 1, max: 20, step: 0.5 },
+  post_leash: { value: 3, min: 0, max: 15, step: 0.5 },           // iteration 133: metres round the spot the player sent a soldier to within which he may look for better cover
+  dodge_back: { value: 1.2, min: 0, max: 6, step: 0.2 },          // seconds after a dodged shell bursts before the soldier goes back to his post
   medic_seek: { value: 16, min: 0, max: 50, step: 1 },            // a medic walks to wounded friends this near
   medic_save: { value: 0.5, min: 0, max: 1, step: 0.05 },         // chance a soldier falling near a medic is saved
   medic_save_radius: { value: 10, min: 0, max: 40, step: 1 },
