@@ -150,17 +150,22 @@ function silo(x, z, g) {
  * two legs (or one, with the tank's weight hanging off the frame) and it tips and comes down whole (staticsFail).
  */
 function waterTower(x, z, g, steel) { // steel: a rusty steel frame (industrial zones)
-  const S = objStruct(x - 1, z - 1, 6, 6, g, 15), W = steel ? FM.RUST : FM.WOOD, top = g + 6.5, r0 = g + 2.5, r1 = g + 5;
+  // B9 (iteration 138): at true size - legs wtower_h tall (was 6.5 m), braced in three bays, a tank 3.5 m tall on top
+  const top = g + tune.wtower_h, S = objStruct(x - 1, z - 1, 6, 6, g, top - g + 8), W = steel ? FM.RUST : FM.WOOD, rings = [g + 2.5, g + (top - g) * 0.55, top - 0.75];
   const legs = [[x + 0.25, z + 0.25], [x + 3.75, z + 0.25], [x + 3.75, z + 3.75], [x + 0.25, z + 3.75]];
   for (const [a, b] of legs) fbox(S, a - 0.25, g, b - 0.25, a + 0.25, top, b + 0.25, W);
   for (let i = 0; i < 4; i++) {
     const [a, b] = legs[i], [c, d] = legs[(i + 1) % 4];
-    for (const ry of [r0, r1]) fbox(S, Math.min(a, c) - 0.125, ry, Math.min(b, d) - 0.125, Math.max(a, c) + 0.125, ry + 0.25, Math.max(b, d) + 0.125, W); // the ring beams
-    if (rng() < 0.75) fbeam(S, a, r0 + 0.25, b, c, r1, d, 0.25, W); else fbeam(S, a, r0 + 0.25, b, (a + c) / 2, r0 + 0.25, (b + d) / 2, 0.25, W); // a brace snapped and hanging
-    fbeam(S, c, r0 + 0.25, d, a, r1, b, 0.25, W); // the crossed braces
+    for (const ry of rings) fbox(S, Math.min(a, c) - 0.125, ry, Math.min(b, d) - 0.125, Math.max(a, c) + 0.125, ry + 0.25, Math.max(b, d) + 0.125, W); // the ring beams
+    for (let k = 0; k < rings.length - 1; k++) {
+      const r0 = rings[k], r1 = rings[k + 1];
+      if (rng() < 0.75) fbeam(S, a, r0 + 0.25, b, c, r1, d, 0.25, W); else fbeam(S, a, r0 + 0.25, b, (a + c) / 2, r0 + 0.25, (b + d) / 2, 0.25, W); // a brace snapped and hanging
+      fbeam(S, c, r0 + 0.25, d, a, r1, b, 0.25, W); // the crossed braces
+    }
   }
   fbox(S, x - 0.25, top, z - 0.25, x + 4.25, top + 0.5, z + 4.25, W); // the deck
-  fineCylinder(x + 1.5, z + 1.5, 1.9, top + 0.5, 3, steel ? V.STRIPE : V.METAL, null, V.RUST, S);
+  for (let y = g + 0.5; y < top; y += 0.5) fbox(S, x + 3.75, y, z + 1.75, x + 4.25, y + 0.25, z + 2.25, FM.RUST); // the ladder up a leg's side
+  fineCylinder(x + 1.5, z + 1.5, 1.9, top + 0.5, 3.5, steel ? V.STRIPE : V.METAL, null, V.RUST, S);
   for (let h = Math.floor(rng() * 3); h > 0; h--) { const b = rng() * 6.28; fhole(S, x + 2 + Math.cos(b) * 2.2, top + 1.2 + rng() * 1.8, z + 2 + Math.sin(b) * 2.2, 0.25 + rng() * 0.3); }
   projectStruct(S); world.sdirty.add(S.id);
 }
@@ -211,9 +216,9 @@ function fhole(S, cx, cy, cz, r) {
     if (d < r) sset(S, x, y, z, 0); else if (d < r + 0.3) sset(S, x, y, z, FM.RUST);
   }
 }
-/** A shipping container, 6 x 2 m (along x when ax), 2.5 m tall, hollow with one end open; stack: a second on top. */
+/** A shipping container, 6 x 2.5 m (along x when ax; B9: a real one is 6.06 x 2.44), 2.5 m tall, hollow with one end open; stack: a second on top. */
 function container(x, z, g, ax, stack) {
-  const L = 6, Wd = 2, H = 2.5, n = stack ? 2 : 1, x1 = x + (ax ? L : Wd), z1 = z + (ax ? Wd : L), S = objStruct(x, z, x1 - x, z1 - z, g, H * n + 1);
+  const L = 6, Wd = 2.5, H = 2.5, n = stack ? 2 : 1, x1 = x + (ax ? L : Wd), z1 = z + (ax ? Wd : L), S = objStruct(x, z, Math.ceil(x1 - x), Math.ceil(z1 - z), g, H * n + 1);
   // in the container's own frame: l along it (0..L), w across (0..Wd); world box from a frame box
   const bx = (l0, y0, w0, l1, y1, w1, m) => ax ? fbox(S, x + l0, y0, z + w0, x + l1, y1, z + w1, m) : fbox(S, x + w0, y0, z + l0, x + w1, y1, z + l1, m);
   for (let k = 0; k < n; k++) {
@@ -238,17 +243,40 @@ function container(x, z, g, ax, stack) {
   }
   projectStruct(S); world.sdirty.add(S.id);
 }
-/** A power-line pylon 13 m tall on a 3 x 3 m base: four steel legs leaning in, braced in rings, two cross arms. Shot through the legs, it falls. */
-function pylon(x, z, g) {
-  const S = objStruct(x - 2, z - 2, 7, 7, g, 15), M = FM.METAL, H = 13, cx = x + 1.5, cz = z + 1.5;
-  const foot = [[x + 0.25, z + 0.25], [x + 2.75, z + 0.25], [x + 2.75, z + 2.75], [x + 0.25, z + 2.75]], lean = (p, k) => [p[0] + (cx - p[0]) * 0.75 * k, p[1] + (cz - p[1]) * 0.75 * k];
+/**
+ * A power-line pylon (B9, iteration 138: at true size) pylon_h tall on a 4 x 4 m base: four steel legs leaning in to
+ * a metre square at the top, braced in rings every 4 m with crossed diagonals on each face, two cross arms across
+ * the line (lx, lz) - 4.5 m each side low, 3.5 m high - each end with its string of insulators. Shot through the
+ * legs, it falls. Returns its four wire ends (the upper arm's far end may be gone: then it holds no wire).
+ */
+function pylon(x, z, g, lx = 1, lz = 0) {
+  const H = tune.pylon_h, cx = x + 2, cz = z + 2, R = 6, S = objStruct(x + 2 - R, z + 2 - R, 2 * R, 2 * R, g, H + 3), M = FM.STEEL, px = -lz, pz = lx;
+  const foot = [[x + 0.25, z + 0.25], [x + 3.75, z + 0.25], [x + 3.75, z + 3.75], [x + 0.25, z + 3.75]], lean = (p, k) => [p[0] + (cx - p[0]) * 0.55 * k, p[1] + (cz - p[1]) * 0.55 * k];
   for (const f of foot) { const t = lean(f, 1); fbeam(S, f[0], g, f[1], t[0], g + H, t[1], 0.5, M); }
-  for (const h of [3, 6.5, 10]) { const ring = foot.map(f => lean(f, h / H)); for (let i = 0; i < 4; i++) { if (h > 3 && rng() < 0.12) continue; const a = ring[i], b = ring[(i + 1) % 4]; fbeam(S, a[0], g + h, a[1], b[0], g + h, b[1], 0.25, M); } }
-  const v = rng(), sd = rng() < 0.5 ? -1 : 1; // the arms: whole, one end bent down, or one end gone
-  fbeam(S, cx - 3.25, g + 11, cz, cx + 3.25, g + 11, cz, 0.25, M);
-  if (v < 0.45) fbeam(S, cx - 2.25, g + 12.5, cz, cx + 2.25, g + 12.5, cz, 0.25, M);
-  else { fbeam(S, cx, g + 12.5, cz, cx - sd * 2.25, g + 12.5, cz, 0.25, M); if (v < 0.75) fbeam(S, cx, g + 12.5, cz, cx + sd * 1.9, g + 11.4, cz, 0.25, FM.RUST); }
+  let h0 = 0, zig = 0;
+  for (let h = 4; h < H; h += 4) { // a lattice: a ring every 4 m, one diagonal a face, zig-zagging up (light, so it reads as one)
+    const r0 = foot.map(f => lean(f, h0 / H)), r1 = foot.map(f => lean(f, h / H));
+    for (let i = 0; i < 4; i++) {
+      const a = r1[i], b = r1[(i + 1) % 4], c = r0[i], e = r0[(i + 1) % 4];
+      if (rng() > 0.08) fbeam(S, a[0], g + h, a[1], b[0], g + h, b[1], 0.25, M); // the ring
+      if (rng() > 0.1) { if ((i + zig) % 2) fbeam(S, c[0], g + h0, c[1], b[0], g + h, b[1], 0.25, M); else fbeam(S, e[0], g + h0, e[1], a[0], g + h, a[1], 0.25, M); }
+    }
+    h0 = h; zig++;
+  }
+  const ends = [], ins = FM.GLASS, arm = (y, L, cut) => {
+    fbeam(S, cx - px * L, y, cz - pz * L, cx + px * (cut ? L * 0.45 : L), y, cz + pz * (cut ? L * 0.45 : L), 0.25, M);
+    for (const s of cut ? [-1] : [-1, 1]) { // the brace up to the mast, the string of insulators, the wire's end
+      const ex = cx + px * L * s, ez = cz + pz * L * s;
+      fbeam(S, cx + px * 0.6 * s, y + 1.5, cz + pz * 0.6 * s, cx + px * L * 0.7 * s, y, cz + pz * L * 0.7 * s, 0.25, M);
+      fbox(S, ex - 0.125, y - 1.25, ez - 0.125, ex + 0.125, y, ez + 0.125, ins);
+      ends.push({ p: [ex, y - 1.25, ez], at: [ex, y + 0.125, ez] });
+    }
+  };
+  const cut = rng() < 0.25; // the upper arm's far end shot away
+  arm(g + H - 6, 4.5, false); arm(g + H - 2, 3.5, cut);
+  fbeam(S, cx, g + H, cz, cx, g + H + 2, cz, 0.25, M); // the earth wire's peak
   projectStruct(S); world.sdirty.add(S.id);
+  return ends;
 }
 /** A Czech hedgehog: three rusty steel beams crossed at the middle, 1.6 m tall; its core stops a vehicle. */
 function hedgehog(x, z, g) {
@@ -288,9 +316,10 @@ function industrialZone(sites) {
   if (!A) return false;
   levelGround(A.x, A.z, W, D, A.g, 1); recomputeArea(A.x - 2, A.z - 2, W + 4, D + 4);
   const x = A.x, z = A.z, g = A.g;
-  buildHouse(x + 2, z + 2, 12, 9, g, { wall: rng() < 0.5 ? V.METAL : V.RUST, corner: V.CONC, floors: 2, hall: true, system: 'frame', roof: rng() < 0.6 ? 'gable' : 'shed', roofT: V.METAL, doorW: 3, doorH: 3, face: [0, 1], ruin: tune.struct_ruin * (0.3 + rng() * 0.6) });
+  buildHouse(x + 2, z + 2, 12, 9, g, { wall: rng() < 0.5 ? V.METAL : V.RUST, corner: V.CONC, floors: 2, hall: true, trusses: true, system: 'frame', roof: rng() < 0.6 ? 'gable' : 'shed', roofT: V.METAL, doorW: 3, doorH: 3, face: [0, 1], ruin: tune.struct_ruin * (0.3 + rng() * 0.6) }); // B2: a warehouse on steel trusses
   for (let k = 0; k < 3; k++) { container(x + 16, z + 2 + k * 3, g, true, rng() < 0.4); if (rng() < 0.6) container(x + 16, z + 11 + k * 3, g, true, rng() < 0.3); }
   waterTower(x + 3, z + 14, g, true);
+  cylinder(x + 10, z + 16, 2.6, g, 6, V.METAL, V.STRIPE, V.RUST); // B9: a fuel storage tank, 6 m across and 6 m tall
   perimWall(x, z + D - 1, W, true, g, rng() < 0.5 ? V.CONC : V.BRICK);
   perimWall(x + W - 1, z, D - 6, false, g, V.CONC);
   for (let k = 0; k < 3; k++) hedgehog(x + W - 1 + (k % 2 ? 2 : 0), z + D - 5 + k * 1.5 | 0, g);
@@ -301,12 +330,13 @@ function industrialZone(sites) {
 function powerLine(sites) {
   if (tune.pylon_gap <= 0) return 0;
   const N = world.N, a = rng() * Math.PI, cx = N * (0.3 + rng() * 0.4), cz = N * (0.3 + rng() * 0.4), dx = Math.cos(a), dz = Math.sin(a), gap = Math.max(10, tune.pylon_gap);
-  let n = 0;
+  let n = 0, prev = null;
   for (let t = -N; t <= N; t += gap) {
     const ox = Math.round(cx + dx * t), oz = Math.round(cz + dz * t);
-    if (ox < 6 || oz < 6 || ox > N - 9 || oz > N - 9 || !areaOK(ox - 1, oz - 1, 5, 5, 0, 2, 1, sites)) continue;
-    const g = areaG(ox, oz, 3, 3); levelGround(ox, oz, 3, 3, g, 0); recomputeArea(ox - 1, oz - 1, 5, 5);
-    pylon(ox, oz, g); keepArea(ox - 2, oz - 2, 7, 7, 0); n++;
+    if (ox < 7 || oz < 7 || ox > N - 11 || oz > N - 11 || !areaOK(ox - 1, oz - 1, 6, 6, 0, 2, 1, sites)) { prev = null; continue; }
+    const g = areaG(ox, oz, 4, 4); levelGround(ox, oz, 4, 4, g, 0); recomputeArea(ox - 1, oz - 1, 6, 6);
+    const ends = pylon(ox, oz, g, dx, dz); keepArea(ox - 2, oz - 2, 8, 8, 0); n++;
+    stringWires(prev, ends, 0.04); prev = ends; // B7: the conductors from the last pylon
   }
   return n;
 }
@@ -387,8 +417,7 @@ function farmstead(sites) {
   barn(A.x + 10, A.z + 1, g, [0, 1]);
   if (rng() < 0.5) silo(A.x + 4, A.z + 12, g); else waterTower(A.x + 2, A.z + 10, g);
   for (let k = 0; k < 4; k++) { const hx = A.x + 9 + k * 2, hz = A.z + 13; put(hx, g, hz, V.HAY); put(hx + 1, g, hz, V.HAY); if (k % 2) put(hx, g + 1, hz, V.HAY); }
-  for (let k = 0; k < 18; k++) { if (k % 7 === 3) continue; put(A.x + k, g, A.z + 15, V.WOOD); } // a fence with gaps
-  for (let k = 0; k < 16; k++) { if (k % 6 === 2) continue; put(A.x + 17, g, A.z + k, V.WOOD); }
+  plotFence(A.x, A.z + 15, 18, true, 'fence', 7, 9); plotFence(A.x + 17, A.z, 15, false, 'fence', 5, 7); // B1: a fence round the yard, a gate in each side
   addProp('barrel', A.x + 8.5, g, A.z + 7.5, { ay: g - 1, crush: true, col: 0x56693a });
   keepArea(A.x, A.z, 18, 16, 1);
   recomputeArea(A.x - 4, A.z - 4, 26, 24);
@@ -403,51 +432,318 @@ function village(sites) {
   levelGround(C.x, C.z, 12, 12, C.g, 1);
   for (let dz = 0; dz < 12; dz++) for (let dx = 0; dx < 12; dx++) { const x = C.x + dx, z = C.z + dz, g = groundOf(x, z); if (g > 0) world.vox[vi(x, g - 1, z)] = V.ROAD; }
   recomputeArea(C.x - 2, C.z - 2, 16, 16); keepArea(C.x, C.z, 12, 12, 1);
-  if (rng() < 0.65) church(C.x + 3, C.z + 2, C.g, [0, 1]);
+  if (rng() < 0.65) { church(C.x + 3, C.z + 2, C.g, [0, 1]); belltower(C.x + 10, C.z + 8, C.g); keepArea(C.x + 10, C.z + 8, 3, 3, 1); } // B2: the bell tower stands apart, a metre off the nave
   else { cylinder(cx, cz, 1.6, C.g, 1, V.CONC, null, null); addProp('well', cx + 0.5, C.g + 1, cz + 0.5, { ay: C.g }); }
   recomputeArea(C.x - 4, C.z - 4, 20, 20);
   let n = 0; const lived = rng() < tune.village_lived ? 'folk' : null; // (some villages still have people: A6)
-  for (let k = 0; k < 24 && n < 7; k++) {
-    const a = rng() * 6.283, rr = 13 + rng() * 6, w = 5 + Math.floor(rng() * 3), d = 5 + Math.floor(rng() * 2);
+  const P = Math.round(tune.plot_margin); // B1: each house on its plot, walled or fenced, its gate toward the square
+  for (let k = 0; k < 40 && n < 7; k++) {
+    const a = rng() * 6.283, rr = 13 + P + rng() * 6, w = 5 + Math.floor(rng() * 3), d = 5 + Math.floor(rng() * 2);
     const hx = Math.round(cx + Math.cos(a) * rr - w / 2), hz = Math.round(cz + Math.sin(a) * rr - d / 2);
-    if (hx < 5 || hz < 5 || hx + w > world.N - 5 || hz + d > world.N - 5 || !areaOK(hx, hz, w, d, 1, 3, 2, sites)) continue;
+    if (hx < 5 + P || hz < 5 + P || hx + w > world.N - 5 - P || hz + d > world.N - 5 - P || !areaOK(hx, hz, w, d, 1 + P, 3, 2, sites)) continue;
     const face = [cx - (hx + w / 2), cz - (hz + d / 2)];
     onArea({ x: hx, z: hz, g: areaG(hx, hz, w, d) }, w, d, (x, z, gg) => buildHouse(x, z, w, d, gg, { lived, wall: [V.PLAST, V.BRICK, V.PLAST, V.ADOBE][Math.floor(rng() * 4)], corner: V.BRICK, roof: rng() < 0.8 ? 'gable' : 'flat', roofT: rng() < 0.75 ? V.TILE : V.METAL, chimney: rng() < 0.5, floors: rng() < 0.3 ? 2 : 1, shape: rng() < 0.3 ? 'L' : 'rect', face }));
+    if (P > 0) plotRing(hx - P - 1, hz - P - 1, w + 2 * P + 2, d + 2 * P + 2, face, rng() < 0.5 ? 'wall' : 'fence');
     n++;
   }
   settleTrack(C.x + 1, C.z + 11); // a track from the square to the road (js/settle.js)
   return true;
 }
 /**
- * The ruined city: a street grid over a district of the map. Blocks hold one city block (or two narrow ones,
- * or an empty lot with rubble); the streets are paved and littered with wrecked cars and lamp posts.
+ * The ruined city (B1, iteration 138: an urban fabric, not houses scattered on a grid): a street grid over a
+ * district of the map. Each block is a lot 20 x 12 m ringed by a sidewalk a metre wide with its kerb, between
+ * carriageways street_w wide of asphalt broken in patches. A lot holds (B2):
+ *  - a terrace (city_rows of them): row houses 5-7 m wide along both long streets, back to back over a 2 m yard,
+ *    a metre's alley between two (closed at the street by a wall, some of them): a continuous street front;
+ *  - a small block of flats, masonry of 3-5 storeys, or a frame block of 3-5 with balconies and shops (or, a
+ *    landmark or two a map, a tower), along the front street, yard walls closing the rest of both fronts;
+ *  - an empty lot: rubble, a broken wall along the street.
+ * Then its street furniture (B7): lamps on the sidewalks, a dumpster or two, a burnt-out wreck in the street.
  */
 function cityGrid(sites, ns) {
-  const N = world.N, S = 14, B = 9, ox = 4 + Math.floor(rng() * 6), oz = 4 + Math.floor(rng() * 6);
+  const N = world.N, BX = 20, BZ = 12, SW = Math.round(tune.street_w), SX = BX + 2 + SW, SZ = BZ + 2 + SW, ox = 6 + Math.floor(rng() * 6), oz = 6 + Math.floor(rng() * 6);
   const district = (x, z) => fbm(x / 60, z / 60, ns + 91, 2) > 0.36;
+  const lots = [];
+  for (let bz = 0; oz + bz * SZ + BZ < N - 6; bz++) for (let bx = 0; ox + bx * SX + BX < N - 6; bx++) {
+    const x = ox + bx * SX, z = oz + bz * SZ; if (district(x + BX / 2, z + BZ / 2)) lots.push([x, z]);
+  }
+  // the carriageways round every lot of the district: asphalt, broken in patches to the gravel under it (B7)
+  for (const [x, z] of lots) for (let dz = -1 - SW; dz < BZ + 1 + SW; dz++) for (let dx = -1 - SW; dx < BX + 1 + SW; dx++) {
+    if (dx >= -1 && dz >= -1 && dx <= BX && dz <= BZ) continue; // the lot and its sidewalk
+    const xx = x + dx, zz = z + dz; if (!inMap(xx, zz) || world.road[xx + N * zz]) continue;
+    if (sites.some(s => Math.hypot(xx - s.x, zz - s.z) < padR(s) + 1)) continue;
+    paveCol(xx, zz, fbm(xx / 3.5, zz / 3.5, ns + 17, 2) < tune.asph_broken ? V.DIRT : V.ROAD);
+  }
   let built = 0;
-  for (let bz = 0; oz + bz * S + B < N - 4; bz++) for (let bx = 0; ox + bx * S + B < N - 4; bx++) {
-    const x = ox + bx * S, z = oz + bz * S; if (!district(x + B / 2, z + B / 2)) continue;
-    for (let dz = -3; dz < S - 2; dz++) for (let dx = -3; dx < S - 2; dx++) { // the streets round the block: asphalt
-      if (dx >= 0 && dz >= 0 && dx < B && dz < B) continue;
-      const xx = x + dx, zz = z + dz; if (!inMap(xx, zz) || world.road[xx + N * zz]) continue;
-      if (sites.some(s => Math.hypot(xx - s.x, zz - s.z) < padR(s) + 1)) continue;
-      const g = groundOf(xx, zz); if (!wetGround(xx + N * zz, g, 0.5) && world.hmap[xx + N * zz] === g) world.vox[vi(xx, g - 1, zz)] = V.ROAD;
+  for (const [lx, z] of lots) {
+    // a lot the water, a road or the land's levels cut into: its halves, 9 m each, a paved passage of 2 m between them
+    const parts = areaOK(lx, z, BX, BZ, 0, 4, 1, sites) ? [[lx, BX]] : [[lx, 9], [lx + BX - 9, 9]].filter(([px, pw]) => areaOK(px, z, pw, BZ, 0, 4, 1, sites));
+    for (const [x, W] of parts) {
+      const g = areaG(x, z, W, BZ), r = rng();
+      levelGround(x, z, W, BZ, g, 1); recomputeArea(x - 2, z - 2, W + 4, BZ + 4);
+      if (r < tune.city_rows) terraceBlock(x, z, g, W, BZ);
+      else if (r < tune.city_rows + 0.3) flatsBlock(x, z, g, W, BZ, false);
+      else if (r < tune.city_rows + 0.47) flatsBlock(x, z, g, W, BZ, true);
+      else emptyLot(x, z, g, W, BZ);
+      keepArea(x, z, W, BZ, 1);
+      sidewalk(x - 1, z - 1, W + 2, BZ + 2);
+      streetFurniture(x, z, g, W, BZ, sites);
+      recomputeArea(x - 4, z - 4, W + 8, BZ + 8);
+      built++;
     }
-    if (!areaOK(x, z, B, B, 1, 4, 2, sites)) continue;
-    const r = rng(), g = areaG(x, z, B, B);
-    if (r < 0.62) { const w = 7 + Math.floor(rng() * 3), d = 7 + Math.floor(rng() * 3), f = [[0, 1], [1, 0], [0, -1], [-1, 0]][Math.floor(rng() * 4)]; onArea({ x, z, g }, w, d, (xx, zz, gg) => cityBlock(xx, zz, w, d, gg, f)); }
-    else if (r < 0.85) { onArea({ x, z, g }, 4, 9, (xx, zz, gg) => cityBlock(xx, zz, 4, 9, gg, [-1, 0])); onArea({ x: x + 5, z, g }, 4, 9, (xx, zz, gg) => cityBlock(xx, zz, 4, 9, gg, [1, 0])); }
-    else { levelGround(x, z, B, B, g, 0); recomputeArea(x, z, B, B); for (let k = 0; k < 14; k++) { const rx = x + Math.floor(rng() * B), rz = z + Math.floor(rng() * B); put(rx, colTop(rx, rz), rz, rng() < 0.5 ? V.CONC : V.BRICK); } recomputeArea(x, z, B, B); }
-    if (rng() < 0.55) { // a wreck in the street
-      const ax = rng() < 0.5, cx = ax ? x + Math.floor(rng() * 5) : x + B + 1, cz = ax ? z + B + 1 : z + Math.floor(rng() * 5);
-      if (areaOK(cx, cz, ax ? 4 : 2, ax ? 2 : 4, 0, 1, 1, sites)) { carWreck(cx, cz, colTop(cx, cz), ax); recomputeArea(cx, cz, 4, 4); }
-    }
-    if (rng() < 0.6) { const lx = x - 1, lz = z - 1, lg = groundOf(lx, lz); if (inMap(lx, lz) && world.hmap[lx + N * lz] === lg) addProp('lamp', lx + 0.5, lg, lz + 0.5, { ay: lg - 1, crush: true }); }
-    built++;
   }
   return built;
 }
+/** Sets a column's top ground voxel to t (asphalt, its broken patches) where nothing stands on the natural ground. */
+function paveCol(x, z, t) {
+  if (!inMap(x, z)) return false;
+  const i = x + world.N * z, g = groundOf(x, z);
+  if (g < 1 || world.hmap[i] !== g || wetGround(i, g, 0.5)) return false;
+  world.vox[vi(x, g - 1, z)] = t; return true;
+}
+/**
+ * B1: a sidewalk round a lot, a metre wide (the ring of the box w x d from (x0, z0)): slabs 25 cm thick on the ground
+ * (PAVE), a concrete kerb along the street edge, a slab gone here and there (pave_broken). Its own structure where the
+ * columns are free; written into the buildings' margins (where their eaves and rubble go) where they are not.
+ */
+function sidewalk(x0, z0, w, d) {
+  const N = world.N, cols = new Set(), ring = [];
+  let lo = 99, hi = 0;
+  for (let dz = 0; dz < d; dz++) for (let dx = 0; dx < w; dx++) {
+    if (dx > 0 && dz > 0 && dx < w - 1 && dz < d - 1) continue;
+    const x = x0 + dx, z = z0 + dz; if (!inMap(x, z)) continue;
+    const i = x + N * z, g = groundOf(x, z); if (g < 1 || wetGround(i, g, 0.5) || world.road[i]) continue;
+    ring.push([dx, dz, x, z, g]); if (!world.sown[i]) cols.add(i); lo = Math.min(lo, g); hi = Math.max(hi, g);
+  }
+  if (!ring.length) return null;
+  const S = newStruct(x0, z0, w, d, lo, hi - lo + 1, 0, cols), F = S.F, touched = new Set([S]); S.obj = true;
+  for (const [dx, dz, x, z, g] of ring) for (let iz = 0; iz < F; iz++) for (let ix = 0; ix < F; ix++) {
+    const kerb = (dx === 0 && ix === 0) || (dx === w - 1 && ix === F - 1) || (dz === 0 && iz === 0) || (dz === d - 1 && iz === F - 1);
+    if (!kerb && hash2((x * F + ix) >> 1, (z * F + iz) >> 1, 913) < tune.pave_broken) continue; // a slab gone
+    const T = fput(x + (ix + 0.5) / F, g + 0.5 / F, z + (iz + 0.5) / F, kerb ? FM.CONC : FM.PAVE); if (T) touched.add(T);
+  }
+  for (const T of touched) { projectStruct(T); world.sdirty.add(T.id); }
+  return S;
+}
+/** The wall, half a metre thick, that closes a metre's alley at the street (a column at (x, z), its half toward the street: off 0 or 0.5). */
+function alleyWall(x, z, g, ax, off, h, m) {
+  const touched = new Set();
+  for (let a = 0.125; a < 1; a += 0.25) for (let b = 0.125; b < 0.5; b += 0.25) for (let y = g + 0.125; y < g + h; y += 0.25) {
+    const T = fput(ax ? x + a : x + off + b, y, ax ? z + off + b : z + a, y > g + h - 0.25 ? FM.CONC : m); if (T) touched.add(T);
+  }
+  for (const T of touched) { projectStruct(T); world.sdirty.add(T.id); }
+}
+/**
+ * B2: a row house, w (5-7) metres of street front and d deep, 2-4 storeys of masonry (plaster in its own colour, or
+ * brick), a pitched roof with its ridge along the street or a flat one behind a parapet, the door to the street;
+ * with shop a shop's front on the ground floor (its shutter half down, shut or gone) and its sign over it.
+ */
+function rowHouse(x, z, w, d, g, face, shop) {
+  const brick = rng() < 0.35, fl = 2 + Math.floor(rng() * 3);
+  const b = buildHouse(x, z, w, d, g, { wall: brick ? V.BRICK : V.PLAST, corner: brick ? V.BRICK : rng() < 0.4 ? V.BRICK : V.PLAST, floors: fl,
+    roof: rng() < 0.55 ? 'gable' : 'flat', roofT: rng() < 0.8 ? V.TILE : V.METAL, chimney: rng() < 0.4, face, shopFront: shop,
+    shutter: shop ? [0, 1, 1, 2][Math.floor(rng() * 4)] : 0, ruin: tune.struct_ruin * (0.5 + rng() * 0.9) });
+  if (shop) shopSign(x, z, w, d, g, face);
+  return b;
+}
+/** A shop's sign on the front wall over its windows (gone when that wall is). */
+function shopSign(x, z, w, d, g, face) {
+  const [fx, fz] = face, len = Math.max(2, Math.min(4.5, (fx ? d : w) - 2.5)), y = g + 2.55, tex = ['farmacia', 'alimentari', 'tabacchi', 'ferramenta', 'bar', 'hotel', 'market'][Math.floor(rng() * 7)];
+  const cx = fx > 0 ? x + w + 0.12 : fx < 0 ? x - 0.12 : x + w / 2, cz = fz > 0 ? z + d + 0.12 : fz < 0 ? z - 0.12 : z + d / 2;
+  const yaw = fx > 0 ? Math.PI / 2 : fx < 0 ? -Math.PI / 2 : fz < 0 ? Math.PI : 0;
+  addProp('sign', cx, y, cz, { yaw, tex, w: len, h: 0.62, ax: Math.floor(fx > 0 ? x + w - 1 : fx < 0 ? x : x + w / 2), ay: g + 2, az: Math.floor(fz > 0 ? z + d - 1 : fz < 0 ? z : z + d / 2) });
+}
+/** The widths (5-7 m) of the houses in a row len metres long, a metre's alley between two. */
+function rowWidths(len) {
+  for (let t = 0; t < 40; t++) {
+    const ws = []; let s = -1;
+    while (s < len - 5) { const w = 5 + Math.floor(rng() * 3); if (s + 1 + w > len) break; ws.push(w); s += 1 + w; }
+    if (s === len - 1 || s === len) return ws.map((w, i) => i === ws.length - 1 ? w + (len - s) : w);
+  }
+  return [len];
+}
+/** B1/B2: a terrace block - row houses along both long streets, back to back over a 2 m yard, their alleys closed at the street (some). */
+function terraceBlock(x, z, g, BX, BZ) {
+  const D = Math.floor((BZ - 2) / 2);
+  for (const [rz, face, off, wz] of [[z + BZ - D, [0, 1], 0.5, z + BZ - 1], [z, [0, -1], 0, z]]) {
+    let px = x;
+    const ws = rowWidths(BX);
+    ws.forEach((w, k) => {
+      rowHouse(px, rz, w, D, g, face, rng() < tune.shop_share);
+      px += w;
+      if (k < ws.length - 1) { if (rng() < 0.6) alleyWall(px, wz, g, true, off, 2.5, rng() < 0.5 ? FM.BRICK : FM.CONC); px += 1; }
+    });
+  }
+}
+/**
+ * B2: a block of flats on the front street - masonry of 3-5 storeys (plastered, a stone ground floor, string courses,
+ * quoins), or (frame) a concrete frame of 3-5 with balconies and shops, a stair core; a tower now and then (city_tower,
+ * at most tower_max a map). Yard walls close the rest of the front and the back street.
+ */
+function flatsBlock(x, z, g, BX, BZ, frame) {
+  const tower = frame && BX >= 12 && (world.towerN || 0) < tune.tower_max && rng() < tune.city_tower;
+  if (tower) world.towerN = (world.towerN || 0) + 1;
+  const w = tower ? 12 : Math.min(BX, 11 + Math.floor(rng() * 6)), d = tower ? 10 : 8 + Math.floor(rng() * 3), bx = rng() < 0.5 ? x : x + BX - w, bz = z + BZ - d;
+  const maxF = Math.max(3, Math.floor((VH - g - 7) / 3));
+  const fl = Math.min(maxF, tower ? tune.tower_floors_min + Math.floor(rng() * (tune.tower_floors_max - tune.tower_floors_min + 1)) : 3 + Math.floor(rng() * 3));
+  const brick = !frame && rng() < 0.4;
+  buildHouse(bx, bz, w, d, g, { wall: brick ? V.BRICK : frame ? (rng() < 0.5 ? V.PLAST : V.BRICK) : V.PLAST, corner: V.CONC, floors: fl, face: [0, 1],
+    shape: !tower && w >= 13 && rng() < 0.35 ? 'L' : 'rect', system: frame ? 'frame' : 'masonry', shop: frame && rng() < 0.7, shopFront: !frame && rng() < tune.shop_share,
+    shutter: [0, 1, 2][Math.floor(rng() * 3)], balcony: frame && !tower && rng() < 0.75, skeleton: tower && rng() < 0.4, ruin: tune.struct_ruin * (0.8 + rng() * 0.6) });
+  const t = rng() < 0.5 ? V.BRICK : V.CONC, rest = bx === x ? [x + w + 1, BX - w - 1] : [x, BX - w - 1];
+  if (rest[1] > 1) perimWall(rest[0], z + BZ - 1, rest[1], true, g, t); // the rest of the front
+  perimWall(x, z, BX, true, g, t); // the back street
+}
+/** An empty lot: heaps of rubble, a broken wall along the front street. */
+function emptyLot(x, z, g, BX, BZ) {
+  for (let k = 0; k < 26; k++) { const rx = x + Math.floor(rng() * BX), rz = z + Math.floor(rng() * BZ); put(rx, colTop(rx, rz), rz, rng() < 0.5 ? V.CONC : V.BRICK); }
+  recomputeArea(x, z, BX, BZ);
+  perimWall(x, z + BZ - 1, BX, true, g, rng() < 0.5 ? V.BRICK : V.CONC);
+}
+/**
+ * B7: a lot's street furniture - lamps at the sidewalk's corners and along its long sides (some gone), a dumpster or
+ * two by the kerb, a burnt-out wreck in the carriageway.
+ */
+function streetFurniture(x, z, g, BX, BZ, sites) {
+  const N = world.N, lamp = (lx, lz, yaw) => { const lg = groundOf(lx, lz); if (inMap(lx, lz) && rng() < tune.lamp_share && Math.abs(lg - g) <= 1) addProp('lamp', lx + 0.5, lg + 0.25, lz + 0.5, { ay: lg - 1, crush: true, yaw }); };
+  lamp(x - 1, z - 1, Math.PI * 0.75); lamp(x + BX, z - 1, Math.PI * 0.25); lamp(x - 1, z + BZ, -Math.PI * 0.75); lamp(x + BX, z + BZ, -Math.PI * 0.25);
+  if (BX >= 15) for (const lx of [x + Math.round(BX / 3), x + Math.round(BX * 2 / 3)]) { lamp(lx, z - 1, Math.PI / 2); lamp(lx, z + BZ, -Math.PI / 2); }
+  for (let k = 0; k < 2; k++) if (rng() < tune.dumpster_share) {
+    const south = rng() < 0.5, dx = x + 1 + Math.floor(rng() * (BX - 3)), dz = south ? z + BZ + 1 : z - 2; // the lane by the kerb
+    if (areaOK(dx, dz, 2, 1, 0, 1, 0, sites)) dumpster(dx, dz, groundOf(dx, dz), true);
+  }
+  if (rng() < 0.55) { // a wreck in the street, burnt out (A7)
+    const ax = rng() < 0.5, cx = ax ? x + Math.floor(rng() * (BX - 4)) : x + BX + 2, cz = ax ? z + BZ + 2 : z + Math.floor(rng() * (BZ - 4));
+    if (areaOK(cx, cz, ax ? 4 : 2, ax ? 2 : 4, 0, 1, 0, sites)) { carWreck(cx, cz, colTop(cx, cz), ax); recomputeArea(cx, cz, 4, 4); }
+  }
+}
+/** B7: a dumpster, 1.75 x 1 m and 1.25 m tall (along x when ax): a painted steel bin, hollow, its lid half open or gone. Cover. */
+function dumpster(x, z, g, ax) {
+  const S = objStruct(x, z, ax ? 2 : 1, ax ? 1 : 2, g, 2), m = FM.METAL;
+  S.tint = { m, hex: [0x3f5a3a, 0x5e6466, 0x7a6232, 0x41536a][Math.floor(rng() * 4)] };
+  const bx = (l0, y0, w0, l1, y1, w1, mm) => ax ? fbox(S, x + l0, y0, z + w0, x + l1, y1, z + w1, mm) : fbox(S, x + w0, y0, z + l0, x + w1, y1, z + l1, mm);
+  bx(0.125, g, 0, 1.875, g + 1.25, 1, m); bx(0.375, g + 0.25, 0.25, 1.625, g + 1.25, 0.75, 0); // the bin, hollow
+  const v = rng(); if (v < 0.5) bx(0.125, g + 1.25, 0, 1, g + 1.5, 1, m); else if (v < 0.8) bx(0.125, g + 1.25, 0.75, 1.875, g + 2, 1, m); // a lid down, or one up against the back
+  bx(0, g + 0.75, 0.25, 0.125, g + 1, 0.75, FM.RUST); bx(1.875, g + 0.75, 0.25, 2, g + 1, 0.75, FM.RUST); // the handles
+  projectStruct(S); world.sdirty.add(S.id);
+}
+/** B1: a plot's enclosure, the ring of the box w x d from (x0, z0), its 2 m gate in the middle of the side toward face (a wall or a fence). */
+function plotRing(x0, z0, w, d, face, kind) {
+  const side = Math.abs(face[0]) > Math.abs(face[1]) ? (face[0] > 0 ? 'e' : 'w') : (face[1] > 0 ? 's' : 'n'), gx = Math.floor(w / 2) - 1, gz = Math.floor(d / 2) - 2;
+  const gate = (s, g0) => side === s ? [g0, g0 + 2] : [-1, -1];
+  plotFence(x0, z0, w, true, kind, ...gate('n', gx)); plotFence(x0, z0 + d - 1, w, true, kind, ...gate('s', gx));
+  plotFence(x0, z0 + 1, d - 2, false, kind, ...gate('w', gz)); plotFence(x0 + w - 1, z0 + 1, d - 2, false, kind, ...gate('e', gz));
+}
+/**
+ * B1: a plot's wall or fence, len metres from (x0, z0) along x (ax) or z, following the ground column by column,
+ * a gap from gap0 to gap1 (metres along it) for the gate. A wall: brick or concrete half a metre thick, 1 m tall
+ * under a concrete coping, broken down here and there; a fence: posts every 2 m, two rails, pickets with gaps.
+ * Never on a road, in water, on what is built.
+ */
+function plotFence(x0, z0, len, ax, kind, gap0 = -1, gap1 = -1) {
+  const N = world.N, cells = []; let lo = 99, hi = 0;
+  for (let k = 0; k < len; k++) {
+    if (k >= gap0 && k < gap1) continue;
+    const x = ax ? x0 + k : x0, z = ax ? z0 : z0 + k; if (!inMap(x, z)) continue;
+    const i = x + N * z, g = groundOf(x, z); if (g < 1 || world.sown[i] || world.road[i] || world.bld[i] || wetGround(i, g, 0.5) || world.hmap[i] > g) continue;
+    cells.push([k, x, z, g]); lo = Math.min(lo, g); hi = Math.max(hi, g);
+  }
+  if (!cells.length) return null;
+  const S = objStruct(x0, z0, ax ? len : 1, ax ? 1 : len, lo, hi - lo + 2), wall = kind === 'wall', m = wall ? (rng() < 0.5 ? FM.BRICK : FM.CONC) : FM.WOOD, ns = Math.floor(rng() * 9999);
+  if (wall) S.tint = buildingTint(m);
+  for (const [k, x, z, g] of cells) {
+    const pan = (a0, y0, a1, y1, t0, t1, mm) => ax ? fbox(S, x + a0, y0, z + t0, x + a1, y1, z + t1, mm) : fbox(S, x + t0, y0, z + a0, x + t1, y1, z + a1, mm);
+    const h = hash2(x, z, ns);
+    if (wall) {
+      if (h < 0.1) { pan(0, g, 1, g + 0.25 + Math.floor(hash2(x, z, ns + 1) * 2) * 0.25, 0.25, 0.75, m === FM.BRICK ? FM.RUBB : FM.RUBC); continue; } // broken down
+      const top = h < 0.22 ? g + 0.75 : g + 1.25;
+      pan(0, g, 1, top - 0.25, 0.25, 0.75, m); pan(0, top - 0.25, 1, top, 0.25, 0.75, FM.CONC); // the wall, its coping
+    } else {
+      if (k % 2 === 0) pan(0.375, g, 0.625, g + 1.25, 0.375, 0.625, FM.WOOD); // a post
+      if (h > 0.15) pan(0, g + 0.5, 1, g + 0.75, 0.375, 0.625, FM.WOOD); // the rails, one gone here and there
+      if (hash2(x, z, ns + 3) > 0.15) pan(0, g + 0.95, 1, g + 1.2, 0.375, 0.625, FM.WOOD);
+      for (let a = 0; a < 1; a += 0.5) if (hash2(x * 2 + a * 2, z, ns + 5) > 0.35) pan(a + 0.125, g + 0.25, a + 0.375, g + 1.125, 0.375, 0.625, FM.WOOD); // pickets
+    }
+  }
+  projectStruct(S); world.sdirty.add(S.id);
+  return S;
+}
+/**
+ * B2 (iteration 138): a village church's bell tower, 3 x 3 m and bell_h tall, a metre off the nave: masonry half a
+ * metre thick (one colour), concrete quoins and a course every 4 m, a door at the foot, the belfry's arched openings
+ * on all four sides with the bell hung from a beam, a pyramid roof of tiles and a cross. Shot through on one side, some.
+ */
+function belltower(x, z, g) {
+  const H = tune.bell_h, S = objStruct(x, z, 3, 3, g, H + 4), m = rng() < 0.6 ? FM.BRICK : FM.PLAST, F = S.F;
+  S.tint = buildingTint(m);
+  fbox(S, x, g, z, x + 3, g + H, z + 3, m);
+  for (let y = 4; y < H - 3; y += 4) fbox(S, x, g + y, z, x + 3, g + y + 0.25, z + 3, FM.CONC); // the courses
+  for (const [a, b] of [[0, 0], [2.5, 0], [0, 2.5], [2.5, 2.5]]) fbox(S, x + a, g, z + b, x + a + 0.5, g + H, z + b + 0.5, FM.CONC); // the quoins
+  fbox(S, x, g + H - 3.25, z, x + 3, g + H - 3, z + 3, FM.CONC); fbox(S, x, g + H - 0.25, z, x + 3, g + H, z + 3, FM.CONC); // the belfry's sill and cornice
+  fbox(S, x + 0.5, g + 0.25, z + 0.5, x + 2.5, g + H - 0.25, z + 2.5, 0); // hollow, on a floor
+  fbox(S, x + 1, g + 0.25, z + 2.5, x + 2, g + 2.5, z + 3, 0); // the door
+  fbox(S, x + 1, g + H - 3, z, x + 2, g + H - 1, z + 3, 0); fbox(S, x, g + H - 3, z + 1, x + 3, g + H - 1, z + 2, 0); // the belfry's openings
+  fbox(S, x + 1.25, g + H - 1, z, x + 1.75, g + H - 0.75, z + 3, 0); fbox(S, x, g + H - 1, z + 1.25, x + 3, g + H - 0.75, z + 1.75, 0); // their arched heads
+  fbox(S, x + 0.5, g + H - 1.25, z + 1.375, x + 2.5, g + H - 1, z + 1.625, FM.BEAM); fbox(S, x + 1.125, g + H - 2.25, z + 1.125, x + 1.875, g + H - 1.25, z + 1.875, FM.RUST); // the bell on its beam
+  for (let k = 0; k < 6; k++) { const i = k * 0.25; fbox(S, x + i, g + H + k * 0.25, z + i, x + 3 - i, g + H + (k + 1) * 0.25, z + 3 - i, FM.TILE); } // the pyramid roof
+  fbox(S, x + 1.375, g + H + 1.5, z + 1.375, x + 1.625, g + H + 3, z + 1.625, FM.RUST); fbox(S, x + 1.125, g + H + 2.25, z + 1.375, x + 1.875, g + H + 2.5, z + 1.625, FM.RUST); // the cross
+  if (rng() < tune.struct_ruin) { const a = rng() * 6.28, y = 3 + rng() * (H - 7); carveSphere(S, (1.5 + Math.cos(a) * 1.5) * F, y * F, (1.5 + Math.sin(a) * 1.5) * F, F * (0.7 + rng() * 0.6), true); }
+  projectStruct(S); world.sdirty.add(S.id);
+}
+/**
+ * B7 (iteration 138): a wooden power pole 7.5 m tall, a cross arm 1.5 m across the line (ux, uz) with two glass
+ * insulators. Returns where its two wires hang from (and the arm's cells, to know when it is gone).
+ */
+function powerPole(x, z, g, ux, uz) {
+  const H = tune.pole_h, S = objStruct(x - 1, z - 1, 3, 3, g, H + 1), cx = x + 0.5, cz = z + 0.5, lean = rng() < 0.2 ? (rng() - 0.5) * 0.8 : 0;
+  fbeam(S, cx, g, cz, cx + lean * uz, g + H, cz - lean * ux, 0.25, FM.WOOD);
+  const tx = cx + lean * uz, tz = cz - lean * ux, y = g + H - 0.5;
+  fbeam(S, tx - ux * 0.9, y, tz - uz * 0.9, tx + ux * 0.9, y, tz + uz * 0.9, 0.25, FM.WOOD);
+  const ends = [-0.75, 0.75].map(s => { const px = tx + ux * s, pz = tz + uz * s; fbox(S, px - 0.125, y + 0.25, pz - 0.125, px + 0.125, y + 0.5, pz + 0.125, FM.GLASS); return { p: [px, y + 0.5, pz], at: [px, y + 0.125, pz] }; });
+  projectStruct(S); world.sdirty.add(S.id);
+  return ends;
+}
+/** B7: wires from the ends of one line of supports to the next (each end {p: where it hangs from, at: the cell that holds it}), sagging sag x span. */
+function stringWires(A, B, sag) {
+  if (!A || !B) return;
+  for (let k = 0; k < Math.min(A.length, B.length); k++) {
+    // pair each end with the nearer of the next support's ends (the arms may face either way)
+    const a = A[k], b = B.reduce((m, e) => Math.hypot(e.p[0] - a.p[0], e.p[2] - a.p[2]) < Math.hypot(m.p[0] - a.p[0], m.p[2] - a.p[2]) ? e : m, B[0]);
+    world.wires.push({ a: a.p, b: b.p, ha: a.at, hb: b.at, sag });
+  }
+}
+/**
+ * B7: a line of power poles along a road (each road of a rural or village map), pole_gap cells apart and a few metres
+ * off its side, wires from each to the next.
+ */
+function roadPoles(sites, path) {
+  if (!path || path.length < 30 || tune.pole_gap <= 0) return 0;
+  const N = world.N, off = tune.road_half_width + tune.road_shoulder + 2, gap = Math.round(tune.pole_gap), sd = rng() < 0.5 ? -1 : 1;
+  let prev = null, n = 0;
+  for (let i = 4; i < path.length - 4; i += gap) {
+    const a = path[i - 3], b = path[i + 3], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L;
+    const x = Math.round(path[i][0] - dz * off * sd), z = Math.round(path[i][1] + dx * off * sd);
+    if (x < 3 || z < 3 || x > N - 4 || z > N - 4 || !areaOK(x - 1, z - 1, 3, 3, 0, 3, 1, sites)) { prev = null; continue; }
+    const ends = powerPole(x, z, groundOf(x, z), -dz, dx); keepArea(x - 1, z - 1, 3, 3, 0); n++;
+    stringWires(prev, ends, 0.035); prev = ends;
+  }
+  return n;
+}
+/** B7: the wires drawn - each a sagging line between its two supports; gone when either support's cell is. */
+function wiresView() {
+  if (R3.wireMesh) { R3.propG.remove(R3.wireMesh); R3.wireMesh.geometry.dispose(); R3.wireMesh = null; }
+  const W = (world.wires || []).filter(w => !w.dead); if (!W.length || !R3.propG) return;
+  const pos = [], SEG = 10;
+  for (const w of W) {
+    const L = Math.hypot(w.b[0] - w.a[0], w.b[2] - w.a[2]), s = w.sag * L;
+    for (let k = 0; k < SEG; k++) for (const t of [k / SEG, (k + 1) / SEG]) pos.push(w.a[0] + (w.b[0] - w.a[0]) * t, w.a[1] + (w.b[1] - w.a[1]) * t - 4 * s * t * (1 - t), w.a[2] + (w.b[2] - w.a[2]) * t);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  R3.wireMesh = new THREE.LineSegments(g, R3.wireMat || (R3.wireMat = new THREE.LineBasicMaterial({ color: 0x1c1915 })));
+  R3.wireMesh.frustumCulled = false; R3.wireMesh.userData.own = true; R3.propG.add(R3.wireMesh);
+}
+/** Whether a wire's supports still hold it (their cell on the fine grid). */
+function wireHeld(w) { return structSolidAt(w.ha[0], w.ha[1], w.ha[2]) === 1 && structSolidAt(w.hb[0], w.hb[1], w.hb[2]) === 1; }
 /**
  * The structures of the map's layout, after the sites and the roads: farmsteads, villages, the city, petrol
  * stations, desert huts and lone ruins. freeSpot is genWorld's helper for the old ruins.
@@ -467,6 +763,7 @@ function buildLayout(sites, placed, freeSpot, P, ns) {
   for (let k = 0; k < P.ruins; k++) { const s = freeSpot(18, 2); if (s) { buildRuin(s); recomputeAll(); } }
   if (rng() < tune.industry_p) industrialZone(placed); // obstacles and industry
   world.pylons = powerLine(placed); world.traps = trapClusters(placed);
+  world.poles = world.layout === 'rural' || world.layout === 'villages' ? (sites.roadPaths || [rm]).reduce((n, p) => n + roadPoles(placed, p), 0) : 0; // B7: power poles and their wires along the main road
 }
 
 // ---- The sites, rebuilt ---------------------------------------------------------------------------------------
@@ -616,6 +913,9 @@ function signTex(kind) {
     garage: ['#26211c', '#ffc93c', 'OFFICINA'], exit: ['#1c3a24', '#c8ffb0', 'USCITA'], fuel: ['#e8e0cc', '#a62f28', 'BENZINA'], bar: ['#3a2418', '#ffd36a', 'BAR'],
     raid: ['#2a1210', '#e8dcc8', 'PREDONI'], horde: ['#1a0a08', '#ff5a40', "L'ORDA"], cult: ['#2a1408', '#e8905a', 'RUGGINE'],
     market: ['#2a1e10', '#ffd36a', 'MERCATO'], toll: ['#e8e0cc', '#a62f28', 'ALT · 4ª'], ratti: ['#1e1e1e', '#d0c0b0', 'RATTI'], village: ['#e8e0cc', '#3a5a2a', 'I POZZI'],
+    // B2 (iteration 138): the city's shops
+    farmacia: ['#e8e0cc', '#2f7a3a', 'FARMACIA'], alimentari: ['#2a3a5a', '#e8e0cc', 'ALIMENTARI'], tabacchi: ['#1e2a3a', '#e8e0cc', 'TABACCHI'],
+    ferramenta: ['#5a2a18', '#ffd36a', 'FERRAMENTA'], hotel: ['#3a1e2a', '#ffd8a0', 'HOTEL'],
   }[kind];
   x.fillStyle = S[0]; x.fillRect(0, 0, Wd, Hd);
   x.strokeStyle = S[1]; x.lineWidth = 8; x.strokeRect(6, 6, Wd - 12, Hd - 12);
@@ -629,7 +929,7 @@ function signTex(kind) {
   } else if (kind === 'garage') { // a spanner before the word
     x.save(); x.translate(40, 48); x.rotate(-0.7); x.fillRect(-6, -22, 12, 48); x.beginPath(); x.arc(0, -24, 14, 0, 6.3); x.fill(); x.fillStyle = S[0]; x.fillRect(-5, -40, 10, 16); x.restore();
     x.fillStyle = S[1]; x.font = 'bold 44px sans-serif'; x.fillText(S[2], 150, 50);
-  } else { x.font = 'bold ' + (kind === 'bar' ? 56 : 46) + 'px sans-serif'; x.fillText(S[2], 128, 50); }
+  } else { let fs = kind === 'bar' ? 56 : 46; x.font = 'bold ' + fs + 'px sans-serif'; const tw = x.measureText(S[2]).width; if (tw > 224) { fs = Math.floor(fs * 224 / tw); x.font = 'bold ' + fs + 'px sans-serif'; } x.fillText(S[2], 128, 50); } // (a long word smaller, to fit)
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return (R3.signTex[kind] = t);
 }
@@ -728,6 +1028,7 @@ function buildPropsView() {
   if (S.settle) mk(S.settle, S.settle.x, S.settle.z, FACTIONS[S.settle.fac].short.toUpperCase(), FACTIONS[S.settle.fac].col, 'flag');
   if (S.fortress) mk(S.fortress, S.fortress.x + 0.5, S.fortress.z + 0.5, S.fortress.kind === 'exit' ? 'USCITA' : S.fortress.name.toUpperCase(), S.fortress.kind === 'exit' ? '#8cff6a' : '#ff5a40', S.fortress.kind === 'exit' ? 'arrow' : 'skull');
   R3.propT = -1;
+  wiresView(); // B7: the wires between the poles and the pylons
 }
 /** A floating label: an icon in a disc and the place's name. */
 function markerSprite(txt, col, icon) {
@@ -762,6 +1063,8 @@ function updatePropsView() {
     if (on) { m.sp.position.y = hAt(m.x, m.z) + 8 + 4 * k; m.sp.scale.set(11 * k, 2.75 * k, 1); }
   }
   if (now - R3.propT < 400) return; R3.propT = now;
+  let cut = false; for (const w of world.wires || []) if (!w.dead && !wireHeld(w)) { w.dead = true; cut = true; } // a support shot away: its wires go
+  if (cut) wiresView();
   const T = R3.decT, counts = {};
   for (const p of world.props) {
     if (!p.dead && p.ay >= 1 && !getV(p.ax, p.ay, p.az)) p.dead = true; // its voxel was blown away

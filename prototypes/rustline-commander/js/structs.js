@@ -9,18 +9,18 @@
 
 /** Fine materials (0 is air). */
 const FM = { AIR: 0, CONC: 1, BRICK: 2, PLAST: 3, ADOBE: 4, WOOD: 5, METAL: 6, RUST: 7, RUBC: 8, RUBB: 9, BEAM: 10, TILE: 11,
-  BAG: 12, HAY: 13, CLOTH: 14, STRIPE: 15, RAID: 16, JUNK: 17, GLASS: 18, TYRE: 19, DECK: 20, ASPH: 21, STEEL: 22 }; // DECK: a bridge's planks (iteration 81: hard, not crushed); ASPH: a concrete bridge's road; STEEL: a truss's riveted girders, stiff over a whole span (iteration 137)
+  BAG: 12, HAY: 13, CLOTH: 14, STRIPE: 15, RAID: 16, JUNK: 17, GLASS: 18, TYRE: 19, DECK: 20, ASPH: 21, STEEL: 22, PAVE: 23 }; // DECK: a bridge's planks (iteration 81: hard, not crushed); ASPH: a concrete bridge's road; STEEL: a truss's riveted girders, stiff over a whole span (iteration 137); PAVE: a sidewalk's slabs (iteration 138, B1)
 /**
  * The 1 m kind each fine material projects to. Sandbags, hay, canvas and junk stay soft (light cover, crushed by
  * tracks: vehCrush); a structure's wood (barns, fences, platforms) projects hard.
  */
 const FMV = [0, V.CONC, V.BRICK, V.PLAST, V.ADOBE, V.ADOBE, V.METAL, V.RUST, V.CONC, V.BRICK, V.CONC, V.TILE,
-  V.BAG, V.HAY, V.CLOTH, V.STRIPE, V.RAID, V.JUNK, V.GLASS, V.JUNK, V.PLANK, V.CONC, V.METAL];
+  V.BAG, V.HAY, V.CLOTH, V.STRIPE, V.RAID, V.JUNK, V.GLASS, V.JUNK, V.PLANK, V.CONC, V.METAL, V.CONC];
 /** How hard each fine material is to blow away (multiplies the blast radius). */
-const FMH = [0, 0.62, 0.72, 0.8, 0.9, 1.1, 0.75, 0.8, 1.05, 1.05, 0.55, 1, 1.15, 1.3, 1.4, 0.78, 0.78, 1.15, 1.5, 1.1, 1, 0.62, 0.7];
+const FMH = [0, 0.62, 0.72, 0.8, 0.9, 1.1, 0.75, 0.8, 1.05, 1.05, 0.55, 1, 1.15, 1.3, 1.4, 0.78, 0.78, 1.15, 1.5, 1.1, 1, 0.62, 0.7, 0.62];
 /** Fine material colours (sRGB hex). */
 const FMCOL = [0, 0x9e968b, 0x9c5038, 0xd2c3a2, 0xbba57c, 0x7c5535, 0x7d8b92, 0x8e4b27, 0x8a8279, 0x86513c, 0x5c4a3a, 0xa04428,
-  VCOL[V.BAG], VCOL[V.HAY], VCOL[V.CLOTH], VCOL[V.STRIPE], VCOL[V.RAID], VCOL[V.JUNK], VCOL[V.GLASS], 0x2b2724, 0x8d6e4b, 0x4a4743, 0x6e7a80];
+  VCOL[V.BAG], VCOL[V.HAY], VCOL[V.CLOTH], VCOL[V.STRIPE], VCOL[V.RAID], VCOL[V.JUNK], VCOL[V.GLASS], 0x2b2724, 0x8d6e4b, 0x4a4743, 0x6e7a80, 0xa39b8e];
 /** Fine materials tracks crush (vehCrush). */
 const FSOFT = new Set([FM.WOOD, FM.BAG, FM.HAY, FM.CLOTH, FM.JUNK]);
 /**
@@ -28,31 +28,47 @@ const FSOFT = new Set([FM.WOOD, FM.BAG, FM.HAY, FM.CLOTH, FM.JUNK]);
  * half a metre thick, so light); FMC the load a cell bearing on the one under it carries before it is crushed
  * (statics_load times); FMM the moment (weight times metres of overhang) a bearing cell holds (statics_moment
  * times); FMS the metres a cell may reach out from the nearest cell that bears (statics_span times).
- *            AIR  CONC BRICK PLAST ADOBE WOOD METAL RUST RUBC RUBB BEAM TILE BAG  HAY  CLOTH STRIPE RAID JUNK GLASS TYRE DECK ASPH STEEL */
-const FMW = [0,   1,   0.9,  0.85, 0.8,  0.35, 0.15, 0.15, 0.8, 0.75, 0.4, 0.7, 0.6, 0.2, 0.05, 0.15,  0.15, 0.3, 0.3,  0.2, 0.4, 1, 0.3];
-const FMC = [0,   400, 250,  200,  120,  80,   300,  150,  20,  20,   120, 60,  40,  15,  5,    300,   200,  30,  10,   200, 300, 400, 500];
-const FMM = [0,   150, 60,   50,   30,   130,  50,   30,   5,   5,    150, 10,  10,  5,   5,    50,    40,   15,  5,    100, 150, 150, 300];
-const FMS = [0,   6,   1.5,  1.5,  1,    3,    4,    3,    0.5, 0.5,  4,   1,   0.5, 0.5, 2,    4,     3,    2,   0.5,  0.5, 4, 6, 12];
+ *            AIR  CONC BRICK PLAST ADOBE WOOD METAL RUST RUBC RUBB BEAM TILE BAG  HAY  CLOTH STRIPE RAID JUNK GLASS TYRE DECK ASPH STEEL PAVE */
+const FMW = [0,   1,   0.9,  0.85, 0.8,  0.35, 0.15, 0.15, 0.8, 0.75, 0.4, 0.7, 0.6, 0.2, 0.05, 0.15,  0.15, 0.3, 0.3,  0.2, 0.4, 1, 0.3, 1];
+const FMC = [0,   400, 250,  200,  120,  80,   300,  150,  20,  20,   120, 60,  40,  15,  5,    300,   200,  30,  10,   200, 300, 400, 500, 400];
+const FMM = [0,   150, 60,   50,   30,   130,  50,   30,   5,   5,    150, 10,  10,  5,   5,    50,    40,   15,  5,    100, 150, 150, 300, 150];
+const FMS = [0,   6,   1.5,  1.5,  1,    3,    4,    3,    0.5, 0.5,  4,   1,   0.5, 0.5, 2,    4,     3,    2,   0.5,  0.5, 4, 6, 12, 6];
 /**
  * Damage (iteration 53): FMHP the integrity of a fine cell (the damage it takes before it goes; on the way it cracks,
  * drawn darker, and bears less: struct_weak); FMARM the mm of penetration a piercing round or a shaped charge spends
  * crossing it; FMSOFT how much bullets and splinters bite it (soft wood, glass and canvas; hardly concrete).
- *              AIR CONC BRICK PLAST ADOBE WOOD METAL RUST RUBC RUBB BEAM TILE BAG  HAY  CLOTH STRIPE RAID JUNK GLASS TYRE DECK ASPH STEEL */
-const FMHP   = [0,  60,  40,   30,   25,   30,  50,   35,  15,  15,  35,  15,  40,  15,  5,    50,    40,  20,  3,    40, 35, 50, 70];
-const FMARM  = [0,  60,  40,   25,   25,   12,  25,   18,  20,  20,  15,  10,  30,  5,   1,    25,    25,  15,  2,    20, 15, 50, 40];
-const FMSOFT = [0,  0.05, 0.1, 0.35, 0.3,  0.8, 0.15, 0.25, 0.5, 0.5, 0.6, 0.6, 0.2, 1,   1,    0.15,  0.15, 0.5, 1.5, 0.3, 0.6, 0.05, 0.1];
+ *              AIR CONC BRICK PLAST ADOBE WOOD METAL RUST RUBC RUBB BEAM TILE BAG  HAY  CLOTH STRIPE RAID JUNK GLASS TYRE DECK ASPH STEEL PAVE */
+const FMHP   = [0,  60,  40,   30,   25,   30,  50,   35,  15,  15,  35,  15,  40,  15,  5,    50,    40,  20,  3,    40, 35, 50, 70, 45];
+const FMARM  = [0,  60,  40,   25,   25,   12,  25,   18,  20,  20,  15,  10,  30,  5,   1,    25,    25,  15,  2,    20, 15, 50, 40, 40];
+const FMSOFT = [0,  0.05, 0.1, 0.35, 0.3,  0.8, 0.15, 0.25, 0.5, 0.5, 0.6, 0.6, 0.2, 1,   1,    0.15,  0.15, 0.5, 1.5, 0.3, 0.6, 0.05, 0.1, 0.05];
 /** The fine material a 1 m kind becomes (d when it has none). */
 function fmOf(t, d) {
   const m = { [V.CONC]: FM.CONC, [V.BRICK]: FM.BRICK, [V.PLAST]: FM.PLAST, [V.ADOBE]: FM.ADOBE, [V.PLANK]: FM.WOOD, [V.WOOD]: FM.WOOD, [V.METAL]: FM.METAL, [V.RUST]: FM.RUST, [V.TILE]: FM.TILE,
     [V.BAG]: FM.BAG, [V.HAY]: FM.HAY, [V.CLOTH]: FM.CLOTH, [V.STRIPE]: FM.STRIPE, [V.RAID]: FM.RAID, [V.JUNK]: FM.JUNK, [V.GLASS]: FM.GLASS, [V.GREEN]: FM.CLOTH }[t];
   return m || d;
 }
+/**
+ * B6 (iteration 138): one colour a building. The shade its main wall material is drawn in: a faded paint on plaster
+ * (cream, ochre, salmon, sage, grey-blue...), one brick, one concrete, one mud; paint picks one (an index) or a hex.
+ * Rubble from the walls keeps it (a heap reads as the building it fell from). Null for the other materials.
+ */
+const TINTS = {
+  [FM.PLAST]: [0xe3cf9e, 0xd9a55a, 0xd88f6e, 0xc8714f, 0xe6cf84, 0xb8c48e, 0x9fb7c4, 0xd9a0a0, 0xe8e2d2, 0xb06a4a, 0xcbb27a, 0x8fb0a0], // (warm and distinct: the shader dulls them, and grey reads as concrete)
+  [FM.BRICK]: [0x9c5038, 0x8b4632, 0xa8603f, 0x7f4a3a, 0xa45a46, 0x93553a],
+  [FM.CONC]: [0x9e968b, 0xa8a196, 0x8f8981, 0xb0a898, 0x97928a],
+  [FM.ADOBE]: [0xbba57c, 0xc7a77a, 0xad9470, 0xc2aa86],
+};
+function buildingTint(m, paint) {
+  const P = TINTS[m]; if (!P || !tune.building_tint) return null;
+  const hex = paint == null ? P[Math.floor(rng() * P.length)] : paint < P.length ? P[paint] : paint;
+  return { m, hex };
+}
 /** Fine cells a metre. */
 function structRes() { return Math.max(2, Math.min(4, Math.round(tune.struct_res))); }
 
 // ---- Storage ---------------------------------------------------------------------------------------------
 /** Clears the structures for a new map of N x N columns. */
-function structsReset(N) { world.structs = []; world.sown = new Int16Array(N * N); world.fmark = new Uint8Array(N * N * VH); world.sdirty = new Set(); world.schip = new Set(); world.settleT = 0; world.pieces = []; }
+function structsReset(N) { world.structs = []; world.sown = new Int16Array(N * N); world.fmark = new Uint8Array(N * N * VH); world.sdirty = new Set(); world.schip = new Set(); world.settleT = 0; world.pieces = []; world.shellA = null; }
 /**
  * A new structure over the 1 m box from (x0, z0), w x d columns, its ground floor at height g, h metres tall
  * above it and `below` metres of foundation under it. Columns another structure already holds stay out of it,
@@ -518,7 +534,7 @@ function spawnPieces(S, seen) {
     fell += qt;
     if (qt < minCells || !world.pieces) { for (let i = 0; i < qt; i++) C[q[i]] = 0; continue; } // dust
     const P = { F, sx: x1 - x0 + 1, sy: y1 - y0 + 1, sz: z1 - z0 + 1, n: qt, x: S.x0 + x0 / F, y: S.yb + y0 / F, z: S.z0 + z0 / F,
-      vy: 0, drop: 0, fallen: 0, rx: 0, rz: 0, vrx: (rng() - 0.5) * 0.5, vrz: (rng() - 0.5) * 0.5, vx: 0, vz: 0, lim: 0.35, mesh: null };
+      vy: 0, drop: 0, fallen: 0, rx: 0, rz: 0, vrx: (rng() - 0.5) * 0.5, vrz: (rng() - 0.5) * 0.5, vx: 0, vz: 0, lim: 0.35, mesh: null, tint: S.tint, tintC: S.tintC };
     if (S.tip) {
       const ax = Math.abs(S.tip[0]) >= Math.abs(S.tip[1]) ? 0 : 2, sg = Math.sign(S.tip[ax ? 1 : 0]) || 1, wide = ax ? P.sz : P.sx;
       if (P.sy >= wide * 0.6 && P.sy >= 2 * F) P.hinge = { ax, s: sg, a: 0, w: 0.15 }; // tall: it turns over on its foot's edge (updatePieces)
@@ -889,7 +905,9 @@ function structHouse(x0, z0, w, d, g, o) {
   };
   let maxRH = 0; for (let r = 0; r < run; r++) maxRH = Math.max(maxRH, RH(alongX ? 0 : r, alongX ? r : 0));
   const chim = o.chimney && roof !== 'flat', roofTopM = Math.ceil((maxRH + 2) / F) + (chim ? 1 : 0) + 1;
-  const S = newStruct(x0 - M, z0 - M, w + 2 * M, d + 2 * M, g, fl * 3 + roofTopM, below);
+  const trussed = !!o.trusses && !!o.hall && roof !== 'flat'; // B2: a warehouse's steel trusses under its roof
+  const coreOn = frame && fl >= tune.core_floors && o.core !== false && !o.hall && U >= 7 && VD >= 7; // B4: a frame block's stair core
+  const S = newStruct(x0 - M, z0 - M, w + 2 * M, d + 2 * M, g, fl * 3 + roofTopM + (coreOn ? 3 : 0), below);
   const gy = below * F, fx0 = M * F, fz0 = M * F, base = gy + fl * SH; // base: the layer over the top slab
   // the door: the middle of the front
   const dX = side === 'w' ? 0 : side === 'e' ? w - 1 : Math.floor(w / 2), dZ = side === 'n' ? 0 : side === 's' ? d - 1 : Math.floor(d / 2);
@@ -906,6 +924,19 @@ function structHouse(x0, z0, w, d, g, o) {
   };
   const ruinV0 = o.ruin ?? tune.struct_ruin * (0.6 + rng() * 0.8), ruinV = o.lived ? Math.min(ruinV0, tune.lived_ruin) : ruinV0; // (a house people live in still stands: A6)
   const bay = 4, pillarAt = (mx, mz) => frame && (mx % bay === 0 || mx === w - 1) && (mz % bay === 0 || mz === d - 1);
+  // B3 (iteration 138, the director's building rules): a composed front. A string course 25 cm out at every storey's
+  // slab, a cornice at the top of a flat-roofed one, quoins at a masonry building's corners (blocks 50 cm tall, long
+  // and short in turn), a ground floor in its own material (grey stone courses grooved every 50 cm, or brick) under
+  // plastered storeys; huts, sheds, barns and halls keep their plain walls (o.facade false: none)
+  const fac = o.facade !== false && !o.hall && (wallM === FM.PLAST || wallM === FM.BRICK || wallM === FM.CONC);
+  const course = fac && fl > 1, cornice = fac && roof === 'flat' && fl > 1, quoin = fac && !frame && T >= 2 && cornM !== wallM; // (quoins only where the corner is of another stone)
+  const courseM = wallM === FM.BRICK && !frame ? FM.BRICK : FM.CONC; // a brick wall's course is brick, standing out: relief, not a grey stripe
+  const gfM = fac && !frame && fl >= 2 && o.base !== false ? (o.base || (wallM === FM.PLAST && rng() < 0.4 ? FM.BRICK : FM.CONC)) : 0;
+  const groove = gfM === FM.CONC && T >= 2, quoinM = cornM === wallM ? FM.CONC : cornM, PQ = Math.max(1, F >> 1);
+  const shopF = !frame && !!o.shopFront, shopH = SH - SL - 1; // B2: a masonry shop's front (its windows' height)
+  const outC = (fx, ly, fz, ox, oz, m) => { if (ox) sset(S, fx0 + fx + ox, gy + ly, fz0 + fz, m); if (oz) sset(S, fx0 + fx, gy + ly, fz0 + fz + oz, m); if (ox && oz) sset(S, fx0 + fx + ox, gy + ly, fz0 + fz + oz, m); };
+  // B6: one colour a building - its main wall material in one shade (faded paints on plaster, a brick, a concrete)
+  S.tint = buildingTint(wallM, o.paint);
   for (let fz = 0; fz < D; fz++) for (let fx = 0; fx < W; fx++) if (IN((fx / F) | 0, (fz / F) | 0)) for (let fy = 0; fy < gy; fy++) sset(S, fx0 + fx, fy, fz0 + fz, FM.CONC); // the foundation
   for (let fz = 0; fz < D; fz++) for (let fx = 0; fx < W; fx++) {
     const mx = (fx / F) | 0, mz = (fz / F) | 0; if (!IN(mx, mz)) continue;
@@ -921,18 +952,28 @@ function structHouse(x0, z0, w, d, g, o) {
     const rh = RH(fx, fz);
     const pa = wz ? fx : fz, lenF = wz ? W : D, dep = xm ? ix : xp ? F - 1 - ix : zm ? iz : zp ? F - 1 - iz : 0; // along the wall, and how deep in it (0 the outer face)
     const ox = xm ? -1 : xp ? 1 : 0, oz = zm ? -1 : zp ? 1 : 0;
+    // the outer face's cells (B3: what stands out of it): oxs/ozs the way out of a cell on the face, 0 off it
+    const oxs = xm && ix === 0 ? -1 : xp && ix === F - 1 ? 1 : 0, ozs = zm && iz === 0 ? -1 : zp && iz === F - 1 ? 1 : 0;
+    const qx = (IN(mx, mz - 1) ? F - 1 - iz : iz) < F / 2, qz = (IN(mx - 1, mz) ? F - 1 - ix : ix) < F / 2; // a corner cell within half a metre of the corner, on its x face and z face
     for (let ly = 0; ly < fl * SH + PR + rh + 2; ly++) {
-      const st = Math.floor(ly / SH), sy = ly % SH, slab = st < fl && sy >= SH - SL && !(o.hall && st < fl - 1); // a hall: one room up to the top slab
+      const st = Math.floor(ly / SH), sy = ly % SH, slab = st < fl && sy >= SH - SL && !(o.hall && (st < fl - 1 || trussed)); // a hall: one room up to the top slab (with trusses, up to the roof)
       let m = 0;
       if (ly < fl * SH) {
         if (pil) m = FM.CONC;
         else if (slab) m = wall && !frame ? (fl > 1 ? FM.CONC : corner ? cornM : wallM) : FM.CONC;
         else if (wall) {
           m = corner || pilWall ? (frame ? FM.CONC : cornM) : wallM;
+          let gfCell = false; // a plain cell of the ground floor's own material (grooved, B3)
+          if (gfM && st === 0 && !corner && !pilWall) { m = gfM; gfCell = sy >= Math.max(1, F >> 1); }
           if (!frame && plinthM && st === 0 && sy < Math.max(1, F >> 1) && !corner) m = plinthM;
           if (!corner && !pilWall) {
             const onDoor = front && st === 0 && Math.abs(along - dAt) < dw && sy < doorH;
             const shopOpen = frame && o.shop && front && st === 0 && sy < doorH;
+            // B2 (iteration 138): a shop's front on a masonry ground floor - a window 2.25 m tall each side of the door
+            // under a lintel, a pier of a cell left by the door; its shutter rolled half down, shut (o.shutter 2) or gone
+            const shopIn = shopF && front && st === 0 && pa >= T + F && pa < lenF - T - F && (pa < dAt * F - 1 || pa > (dAt + dw) * F);
+            const shopWin = shopIn && sy >= 1 && sy < shopH;
+            if (shopIn && sy === shopH) { m = lintM; gfCell = false; }
             let win = null;
             if (!frame && o.win !== false && (!o.hall || st === fl - 1)) {
               win = winRun(pa, lenF);
@@ -940,12 +981,15 @@ function structHouse(x0, z0, w, d, g, o) {
             }
             const inWin = !!win && pa >= win[0] && pa <= win[1];
             const winOK = frame ? o.win !== false && sy >= sill && sy < sill + winH && (!o.hall || st === fl - 1) : inWin && sy >= sill && sy < sill + winH;
-            if (win && pa >= win[0] - 1 && pa <= win[1] + 1 && sy === sill + winH) m = lintM; // the lintel
-            if (front && st === 0 && Math.abs(along - dAt) <= dw && sy === doorH && !onDoor) m = lintM; // over the door
+            if (win && pa >= win[0] - 1 && pa <= win[1] + 1 && sy === sill + winH) { m = lintM; gfCell = false; } // the lintel
+            if (front && st === 0 && Math.abs(along - dAt) <= dw && sy === doorH && !onDoor) { m = lintM; gfCell = false; } // over the door
+            if (gfCell && groove && dep === 0 && sy % 2 === 1 && sy < SH - SL) m = 0; // the ground floor's courses: a groove every 50 cm
             if (inWin && sy === sill - 1 && dep === 0) sset(S, fx0 + fx + ox, gy + ly, fz0 + fz + oz, lintM); // the sill, out of the wall
-            if (onDoor || shopOpen || winOK) m = 0;
+            if (onDoor || shopOpen || winOK || shopWin) m = 0;
+            if (shopWin && o.shutter && dep === 0 && sy >= (o.shutter > 1 ? 1 : shopH - 3) && hash2(pa >> 2, sy, hs + 61) > 0.12) m = (sy + (pa >> 3)) % 4 ? FM.METAL : FM.RUST; // the shutter's slats, holed here and there
             if (winOK && !frame && dep === T - 1 && (pa === win[0] || pa === win[1] || sy === sill || sy === sill + winH - 1) && hash2(win[2] * 7 + st * 31 + (wz ? 1 : 2), hs, 5) < tune.win_frame) m = FM.WOOD; // what is left of a frame
-            if (o.skeleton && st >= 1 && hash2(mx * 7 + st * 3, mz * 13 + st, 77) < 0.75) m = 0; // a skeleton: most infill gone, the frame left
+            // B4: a frame's infill goes in patches, whole stretches of a storey at once (a skeleton: most of it, the frame left)
+            if (frame && st >= 1 && fbm(mx / 2.5 + st * 3.1, mz / 2.5 + st * 1.7, hs + 55, 2) < (o.skeleton ? 0.62 : ruinV * tune.infill_loss)) m = 0;
             if (frame && sy === SH - SL - 1) m = 0; // an infill wall stops short of the slab over it: each floor's walls weigh on their own slab, carried to the pillars, never on the walls below
           }
         }
@@ -956,6 +1000,12 @@ function structHouse(x0, z0, w, d, g, o) {
         if (ry < rh && wall && (alongX ? wx : wz)) m = wallM;
       }
       if (m) sset(S, fx0 + fx, gy + ly, fz0 + fz, m);
+      if (fac && (oxs || ozs) && !o.skeleton) { // B3: string courses, the cornice, the quoins
+        if (ly < fl * SH) {
+          if (ly % SH === SH - SL && (Math.floor(ly / SH) < fl - 1 ? course : cornice)) outC(fx, ly, fz, oxs, ozs, Math.floor(ly / SH) < fl - 1 ? courseM : FM.CONC);
+          else if (quoin && corner && !pilWall) { const long = Math.floor(ly / PQ) % 2 === 0; outC(fx, ly, fz, long || qx ? oxs : 0, !long || qz ? ozs : 0, quoinM); }
+        } else if (cornice && ly === fl * SH + PR - 1) outC(fx, ly, fz, oxs, ozs, FM.CONC);
+      }
     }
   }
   // the pitched roof (A3, iteration 83): boards and rafters under the tiles or the sheet, past the walls by 25-50 cm on
@@ -991,7 +1041,59 @@ function structHouse(x0, z0, w, d, g, o) {
   // the doorstep outside kept clear of 1 m stuff
   const ox = x0 + dX + (side === 'w' ? -1 : side === 'e' ? 1 : 0), oz = z0 + dZ + (side === 'n' ? -1 : side === 's' ? 1 : 0);
   if (inMap(ox, oz)) for (let y = g; y < g + 3; y++) if (!GROUNDV.has(getV(ox, y, oz))) world.vox[vi(ox, y, oz)] = 0;
-  ruinHouse(S, { w, d, fl, g, M, wallM, dX, dZ, ox, oz, SL, top: base + maxRH + 3, ruin: ruinV, alongX, roofM: roof === 'flat' ? 0 : roofM });
+  // B2 (iteration 138): a warehouse's roof on steel trusses, one every 4 m across the span: a tie at the top of the
+  // walls, the rafters under the roof boards, a post and a diagonal each metre (the diagonals leaning to the ridge)
+  if (trussed) {
+    const top0 = gy + fl * SH, alongL = alongX ? W : D;
+    for (let a = 2 * F + (F >> 1); a < alongL - 2 * F; a += 4 * F) for (let s = 0; s < run; s++) {
+      const fx = alongX ? a : s, fz = alongX ? s : a, yb = top0 - 1, yt = Math.max(yb, top0 + RH(fx, fz) - 1), k = s % F;
+      const at = y => sset(S, fx0 + fx, y, fz0 + fz, FM.STEEL);
+      at(yb); at(yt);
+      if (k === 0) for (let y = yb; y <= yt; y++) at(y);
+      else at(yb + Math.round((yt - yb) * (s < run / 2 ? k : F - k) / F));
+    }
+  }
+  // B4 (iteration 138): a frame block's stair core, 3 x 3 m at the back in the middle: concrete walls round a dog-leg
+  // stair (two flights a storey, a landing between), a door on the side toward the front on every floor, up to a
+  // stair head a storey over the roof. It stands when the infill and the slabs have gone: a skeleton shows it.
+  const core = new Set();
+  if (coreOn) {
+    const u0 = Math.floor(U / 2) - 1, v0 = VD - 4, cm = (u, v) => side === 's' ? [u, d - 1 - v] : side === 'n' ? [u, v] : side === 'e' ? [w - 1 - v, u] : [v, u];
+    let ok = true, mx0 = 1e9, mz0 = 1e9, mx1 = -1, mz1 = -1;
+    for (let v = v0; v < v0 + 3; v++) for (let u = u0; u < u0 + 3; u++) { const [mx, mz] = cm(u, v); if (!IN(mx, mz)) ok = false; mx0 = Math.min(mx0, mx); mz0 = Math.min(mz0, mz); mx1 = Math.max(mx1, mx); mz1 = Math.max(mz1, mz); }
+    if (ok) {
+      const X0 = mx0 * F, X1 = (mx1 + 1) * F, Z0 = mz0 * F, Z1 = (mz1 + 1) * F, topY = base + SH, n1 = SH >> 1;
+      for (let mz = mz0; mz <= mz1; mz++) for (let mx = mx0; mx <= mx1; mx++) core.add(mx + w * mz);
+      const doorFace = side === 's' ? 'z1' : side === 'n' ? 'z0' : side === 'e' ? 'x1' : 'x0', xm2 = (X0 + X1) >> 1, zm2 = (Z0 + Z1) >> 1, dh = Math.round(2.25 * F);
+      for (let fz = Z0; fz < Z1; fz++) for (let fx = X0; fx < X1; fx++) {
+        const ring = fx === X0 || fx === X1 - 1 || fz === Z0 || fz === Z1 - 1;
+        const face = fx === X0 ? 'x0' : fx === X1 - 1 ? 'x1' : fz === Z0 ? 'z0' : fz === Z1 - 1 ? 'z1' : '', mid = face[0] === 'x' ? Math.abs(fz + 0.5 - zm2) < F / 2 : Math.abs(fx + 0.5 - xm2) < F / 2;
+        for (let y = gy; y < topY; y++) {
+          const sy = (y - gy) % SH, inDoor = face === doorFace && mid && sy < dh;
+          sset(S, fx0 + fx, y, fz0 + fz, ring ? (inDoor ? 0 : FM.CONC) : 0); // the walls, the well open through the slabs
+        }
+        sset(S, fx0 + fx, topY, fz0 + fz, FM.CONC); // the stair head's roof
+      }
+      // the flights, along x: the first in the low half of z up to a landing at the far end, the second back in the high half
+      const iX0 = X0 + 1, iX1 = X1 - 1, half = (Z0 + Z1) >> 1;
+      for (let st = 0; st < fl; st++) {
+        const yS = gy + st * SH, steps = (fx, y, zA, zB) => { for (let fz = zA; fz < zB; fz++) { sset(S, fx0 + fx, y, fz0 + fz, FM.CONC); if (y > gy) sset(S, fx0 + fx, y - 1, fz0 + fz, FM.CONC); } };
+        for (let k = 0; k < n1 && iX0 + k < iX1; k++) steps(iX0 + k, yS + k, Z0 + 1, half);
+        for (let fx = Math.min(iX1 - 1, iX0 + n1); fx < iX1; fx++) steps(fx, yS + n1, Z0 + 1, Z1 - 1); // the landing
+        for (let k = 0; k < SH - n1 - 1; k++) steps(Math.max(iX0, iX1 - 1 - (iX1 - iX0 - n1) - k), yS + n1 + 1 + k, half, Z1 - 1);
+      }
+    }
+  }
+  S.core = core;
+  // B5 (iteration 138): damage with a cause. The map's guns stood to one side (world.shellA): the building's side that
+  // faced them took the shells - its breaches, its shell holes, its fallen corner, the roof gone from that end, the
+  // floors holed near it; shell_stray of the buildings were hit from anywhere (the street fighting)
+  if (world.shellA == null) world.shellA = rng() * Math.PI * 2;
+  const sA = [Math.cos(world.shellA), Math.sin(world.shellA)], NRM = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+  let hit = 0; for (let k = 1; k < 4; k++) if (NRM[k][0] * sA[0] + NRM[k][1] * sA[1] > NRM[hit][0] * sA[0] + NRM[hit][1] * sA[1]) hit = k;
+  if (rng() < tune.shell_stray) hit = Math.floor(rng() * 4);
+  S.hit = hit; // (0 n, 1 s, 2 w, 3 e)
+  ruinHouse(S, { w, d, fl, g, M, wallM, dX, dZ, ox, oz, SL, top: base + maxRH + 3, ruin: ruinV, alongX, roofM: roof === 'flat' ? 0 : roofM, hit, frame, pillarAt, core });
   // A6 (iteration 85): where people live (o.lived: 'folk' or 'raid') the house is patched up with whatever was to hand:
   // a hole in a wall closed with corrugated iron up to the broken wall's lower shoulder (raiders: panels painted for
   // something else), windows boarded with gaps (raiders: sandbagged on the ground floor, a slit left to shoot from),
@@ -1030,6 +1132,7 @@ function structHouse(x0, z0, w, d, g, o) {
   projectStruct(S);
   const b = registerBuilding(x0, z0, w, d, g, fl * 3, dX, dZ);
   if (b && shape !== 'rect') { b.slots = b.slots.filter(p => IN(Math.floor(p.x) - x0, Math.floor(p.z) - z0)); b.cap = Math.min(tune.garrison_cap, b.slots.length); }
+  if (b && core.size) { b.slots = b.slots.filter(p => !core.has(Math.floor(p.x) - x0 + w * (Math.floor(p.z) - z0))); b.cap = Math.min(tune.garrison_cap, b.slots.length); } // (none in the stair core)
   S.bld = b; S.shape = shape; S.system = frame ? 'frame' : 'masonry'; world.sdirty.add(S.id);
   return b;
 }
@@ -1051,15 +1154,21 @@ function ruinHouse(S, H) {
   const SH = 3 * F, gy = (S.g - S.yb) * F, fx0 = M * F, fz0 = M * F, W = w * F, D = d * F, SL = H.SL || Math.max(1, F >> 1);
   const wallTop = gy + fl * SH, holes = [], X0 = -fx0, Z0 = -fz0, X1 = S.sx - fx0, Z1 = S.sz - fz0, T = Math.max(1, F >> 1);
   const outside = (fx, fz) => fx < 0 || fz < 0 || fx >= W || fz >= D;
+  const inCore = (fx, fz) => !!H.core && !outside(fx, fz) && H.core.has(((fx / F) | 0) + w * ((fz / F) | 0)); // B4: the stair core's columns
+  const side = () => H.hit != null && rng() < tune.shell_bias ? H.hit : Math.floor(rng() * 4); // B5: the side a breach or a shell hole is on
+  const hitK = sd => H.hit == null ? 1 : sd === H.hit ? 1.7 : 0.75;
   const clear = (fx, fz, y0) => { for (let fy = Math.max(0, y0); fy < S.sy; fy++) sset(S, fx0 + fx, fy, fz0 + fz, 0); };
   const rebar = (fx, fy, fz, dx, dy, dz, n) => { // bars out of broken concrete (structure fine coordinates)
     for (let k = 1; k <= n; k++) { const x = fx + dx * k, y = fy + dy * k, z = fz + dz * k; if (x < 0 || y < 0 || z < 0 || x >= S.sx || y >= S.sy || z >= S.sz || sget(S, x, y, z)) return; sset(S, x, y, z, FM.RUST); }
   };
   // 1. the roof
   if (dmg > 0.2) {
-    const Lr = H.alongX ? W : D, share = Math.min(1, (dmg - 0.2) * 1.5 * (0.6 + rng() * 0.6)), cut = Math.round(Lr * share), lo = rng() < 0.5;
+    // (B5: the roof goes from the end that faced the guns, when an end did)
+    const hx = H.hit == null ? -1 : H.alongX ? (H.hit === 2 ? 1 : H.hit === 3 ? 0 : -1) : (H.hit === 0 ? 1 : H.hit === 1 ? 0 : -1);
+    const Lr = H.alongX ? W : D, share = Math.min(1, (dmg - 0.2) * 1.5 * (0.6 + rng() * 0.6)), cut = Math.round(Lr * share), lo = hx >= 0 && rng() < 0.8 ? hx === 1 : rng() < 0.5;
     const a0 = lo ? -1e9 : Lr - cut, a1 = lo ? cut : 1e9;
     for (let fz = Z0; fz < Z1; fz++) for (let fx = X0; fx < X1; fx++) {
+      if (inCore(fx, fz)) continue; // (the stair head stands)
       const a = H.alongX ? fx : fz, t = H.alongX ? fz : fx, jg = Math.round(3 * (vnoise(t / 3, 0.5, ns) - 0.5));
       if (a + jg >= a0 && a + jg < a1) clear(fx, fz, wallTop - (outside(fx, fz) ? F : 0));
     }
@@ -1067,10 +1176,10 @@ function ruinHouse(S, H) {
   }
   // 2. the walls: a profile a side (n, s, w, e) of how far down from the top each fine column is broken
   const prof = [new Int16Array(W), new Int16Array(W), new Int16Array(D), new Int16Array(D)];
-  for (let sd = 0; sd < 4; sd++) { const P = prof[sd]; for (let a = 0; a < P.length; a++) P[a] = Math.round(dmg * 2.2 * vnoise(a / (1.2 * F), sd * 3.7, ns + 11)); }
+  for (let sd = 0; sd < 4; sd++) { const P = prof[sd]; for (let a = 0; a < P.length; a++) P[a] = Math.round(dmg * 2.2 * hitK(sd) * vnoise(a / (1.2 * F), sd * 3.7, ns + 11)); }
   const nb = Math.round(dmg * (1.5 + fl) * (0.6 + rng() * 0.8));
   for (let k = 0; k < nb; k++) {
-    const sd = Math.floor(rng() * 4), P = prof[sd], L = P.length, c = rng() * L, depth = Math.round(dmg * fl * SH * (0.3 + rng() * 0.8)), half = Math.round(F * (0.4 + rng() * 1.4));
+    const sd = side(), P = prof[sd], L = P.length, c = rng() * L, depth = Math.round(dmg * fl * SH * (0.3 + rng() * 0.8) * Math.min(1.25, hitK(sd))), half = Math.round(F * (0.4 + rng() * 1.4));
     for (let a = 0; a < L; a++) P[a] = Math.max(P[a], depth - Math.max(0, Math.round(Math.abs(a + 0.5 - c)) - half));
     if (depth > F) holes.push(sd < 2 ? [fx0 + c, sd === 0 ? fz0 : fz0 + D - 1, half + depth * 0.35, sd] : [sd === 2 ? fx0 : fx0 + W - 1, fz0 + c, half + depth * 0.35, sd]);
   }
@@ -1098,7 +1207,9 @@ function ruinHouse(S, H) {
         if ((hl ? a === a0 : a === a0 + len - 1) && hash2(fx, fz, ns + 4) < 0.5) rebar(fx0 + fx, y0 + (SL >> 1), fz0 + fz, ax ? (hl ? -1 : 1) : 0, 0, ax ? 0 : (hl ? -1 : 1), 1); // the bars at the hinge
       }
     }
-    for (let fz = 0; fz < D; fz++) for (let fx = 0; fx < W; fx++) if (fbm(fx / (2.5 * F), fz / (2.5 * F), ns + 7 + st * 13, 2) < lim) {
+    // (B5: holed more near the side that faced the guns)
+    const near = (fx, fz) => H.hit == null ? 1 : 0.45 + 1.1 * (1 - [fz / D, (D - 1 - fz) / D, fx / W, (W - 1 - fx) / W][H.hit]);
+    for (let fz = 0; fz < D; fz++) for (let fx = 0; fx < W; fx++) if (!inCore(fx, fz) && fbm(fx / (2.5 * F), fz / (2.5 * F), ns + 7 + st * 13, 2) < lim * near(fx, fz)) {
       gone[fx + W * fz] = 1; for (let k = 0; k < SL; k++) sset(S, fx0 + fx, y0 + k, fz0 + fz, 0);
     }
     // the bars out of a hole's edge
@@ -1110,16 +1221,41 @@ function ruinHouse(S, H) {
       }
     }
   }
+  // B4 (iteration 138): a frame's slabs sag where a pillar was lost. A pillar on the outside, on the side that faced
+  // the guns when it can, is shot away from a storey up; every slab it held droops toward it (most at the pillar, a
+  // storey's height less a cell at the most, nothing 4 m off): the stepped, hanging floors of a ruined frame block
+  if (H.frame && H.pillarAt && fl >= 2 && rng() < dmg * tune.sag_chance) {
+    const pil = []; for (let mz = 0; mz < d; mz++) for (let mx = 0; mx < w; mx++) if (H.pillarAt(mx, mz) && (mx === 0 || mz === 0 || mx === w - 1 || mz === d - 1)) pil.push([mx, mz]);
+    const onHit = pil.filter(([mx, mz]) => H.hit == null || [mz === 0, mz === d - 1, mx === 0, mx === w - 1][H.hit]), from = onHit.length ? onHit : pil;
+    const P = from[Math.floor(rng() * from.length)];
+    if (P) {
+      const st0 = 1 + Math.floor(rng() * (fl - 1)), R = 4 * F, sag = Math.round(F * (0.75 + rng() * 0.75)), pcx = P[0] * F + F / 2, pcz = P[1] * F + F / 2;
+      for (let y = gy + st0 * SH; y < wallTop; y++) for (let iz = 0; iz < F; iz++) for (let ix = 0; ix < F; ix++) sset(S, fx0 + P[0] * F + ix, y, fz0 + P[1] * F + iz, 0);
+      for (let k = st0; k < fl; k++) {
+        const y0 = gy + (k + 1) * SH - SL;
+        for (let fz = 0; fz < D; fz++) for (let fx = 0; fx < W; fx++) {
+          if (inCore(fx, fz)) continue;
+          const dd = Math.hypot(fx + 0.5 - pcx, fz + 0.5 - pcz); if (dd >= R) continue;
+          const drop = Math.min(SH - SL - 1, Math.round(sag * (1 - dd / R))); if (drop <= 0) continue;
+          const keep = []; for (let q = 0; q < SL; q++) keep.push(sget(S, fx0 + fx, y0 + q, fz0 + fz));
+          for (let q = 0; q < SL; q++) sset(S, fx0 + fx, y0 + q, fz0 + fz, 0);
+          for (let q = 0; q < SL; q++) if (keep[q]) sset(S, fx0 + fx, y0 + q - drop, fz0 + fz, keep[q]);
+        }
+      }
+      holes.push([fx0 + pcx, fz0 + pcz, F * 1.4, P[1] === 0 ? 0 : P[1] === d - 1 ? 1 : P[0] === 0 ? 2 : 3]);
+    }
+  }
   // 4. shell holes through the walls, and a fallen corner
   const top = H.top || wallTop + T;
   const nh = Math.round(dmg * (2 + fl) + rng() * 1.5 * Math.min(1, dmg * 3));
   for (let k = 0; k < nh; k++) {
-    const sd = Math.floor(rng() * 4), t = 0.15 + rng() * 0.7, hy = gy + F * 1.2 + rng() * (fl * SH - F * 1.5), r = F * (0.6 + rng() * 1.1 * (0.5 + dmg));
+    const sd = side(), t = 0.15 + rng() * 0.7, hy = gy + F * 1.2 + rng() * (fl * SH - F * 1.5), r = F * (0.6 + rng() * 1.1 * (0.5 + dmg));
     const hx = sd < 2 ? fx0 + t * W : sd === 2 ? fx0 : fx0 + W - 1, hz = sd < 2 ? (sd === 0 ? fz0 : fz0 + D - 1) : fz0 + t * D;
     carveSphere(S, hx, hy, hz, r, true); holes.push([hx, hz, r, sd]);
   }
-  if (rng() < dmg * 1.1) {
-    const cx = rng() < 0.5 ? fx0 : fx0 + W - 1, cz = rng() < 0.5 ? fz0 : fz0 + D - 1, r = F * (1.8 + rng() * 1.6) * (0.6 + dmg * 0.6);
+  if (rng() < dmg * 1.1) { // (B5: a corner on the side that faced the guns)
+    const hs2 = H.hit == null ? -1 : H.hit, lx = rng() < 0.5, lz = rng() < 0.5;
+    const cx = hs2 === 2 ? fx0 : hs2 === 3 ? fx0 + W - 1 : lx ? fx0 : fx0 + W - 1, cz = hs2 === 0 ? fz0 : hs2 === 1 ? fz0 + D - 1 : lz ? fz0 : fz0 + D - 1, r = F * (1.8 + rng() * 1.6) * (0.6 + dmg * 0.6);
     carveSphere(S, cx, top - rng() * SH, cz, r, true); holes.push([cx, cz, r * 1.2, cx === fx0 ? 2 : 3]);
   }
   dropLoose(S);
@@ -1392,8 +1528,8 @@ function structWeatherShader(sh) {
       col = mix(col, vec3(L) * vec3(1.03, 0.98, 0.9), uDull);
       col *= 1.0 + (wh(cid + m * 17.0) - 0.5) * uCellVar;
       float big = wf(P * 0.45), mid = wf(P * 1.6 + 3.1);
-      bool metal = (m > 5.5 && m < 7.5) || (m > 14.5 && m < 17.5) || (m > 18.5 && m < 19.5);
-      bool wood = (m > 4.5 && m < 5.5) || (m > 9.5 && m < 10.5) || m > 19.5;
+      bool metal = (m > 5.5 && m < 7.5) || (m > 14.5 && m < 17.5) || (m > 18.5 && m < 19.5) || (m > 21.5 && m < 22.5); // (steel too: iteration 138)
+      bool wood = (m > 4.5 && m < 5.5) || (m > 9.5 && m < 10.5) || (m > 19.5 && m < 20.5); // (the deck: not asphalt, steel or paving)
       if (m > 2.5 && m < 3.5) { // plaster flaking to the brick
         float f = wf(P * 1.1 + 7.0) + 0.1 * (1.0 - smoothstep(0.0, 2.5, P.y - vSt.y)), pe = smoothstep(0.66, 0.7, f) * uPeel; // (more where the damp rises)
         col = mix(col * (1.0 - 0.35 * smoothstep(0.6, 0.66, f) * uPeel), uBrick * (0.75 + 0.35 * wh(cid + 5.0)), pe);
@@ -1427,6 +1563,7 @@ function structGeo(S) {
   const cull = S.x0 !== undefined, GW = (S.w || 0) + 2, GH = cull ? new Int16Array(GW * (S.d + 2)) : null;
   if (cull) for (let b = 0; b < S.d + 2; b++) for (let a = 0; a < GW; a++) { const x = S.x0 - 1 + a, z = S.z0 - 1 + b; GH[a + GW * b] = inMap(x, z) ? groundOf(x, z) : 0; }
   const buried = (x, y, z) => S.yb + (y + 1) * inv <= GH[Math.floor(x / F) + 1 + GW * (Math.floor(z / F) + 1)] - 0.5; // (half a metre kept: the drawn ground dips on slopes)
+  const tint = S.tint, tintC = tint ? (S.tintC || (S.tintC = new THREE.Color(tint.hex))) : null; // B6: the building's own shade of its wall material
   let vc = 0;
   for (let d = 0; d < 3; d++) {
     const u = (d + 1) % 3, v = (d + 2) % 3, du = dims[u], dv = dims[v], mask = new Int16Array(du * dv), p = [0, 0, 0], q = [0, 0, 0];
@@ -1447,7 +1584,7 @@ function structGeo(S) {
         let hq = 1, done = false;
         for (; j + hq < dv; hq++) { for (let k = 0; k < wq; k++) if (mask[n + k + hq * du] !== c) { done = true; break; } if (done) break; }
         // one rectangle at slice p[d], from (i, j) wq x hq in (u, v)
-        const m = Math.abs(c) & 31, crack = Math.abs(c) >> 5, sgn = c > 0 ? 1 : -1, bc = R3.fmlin[m];
+        const m = Math.abs(c) & 31, crack = Math.abs(c) >> 5, sgn = c > 0 ? 1 : -1, bc = tint && m === tint.m ? tintC : R3.fmlin[m];
         const o = [0, 0, 0]; o[d] = p[d]; o[u] = i; o[v] = j;
         const e1 = [0, 0, 0], e2 = [0, 0, 0]; e1[u] = wq; e2[v] = hq;
         const corners = sgn > 0 ? [[0, 0], [1, 0], [1, 1], [0, 1]] : [[0, 0], [0, 1], [1, 1], [1, 0]];
