@@ -21,9 +21,9 @@ function weaponIds() { return Object.keys(WEAPONS); }
 function weaponStats(id) {
   switch (id) {
     // iteration 105: the four new weapons (js/systems/heavyweapons.js fires them; none uses counted rounds)
-    case 'railgun': return { kind: 'rail', dmg: tune.rail_damage, reload: tune.rail_reload, range: tune.rail_range * (lvl('gun') >= 2 ? tune.rail_l2 : 1), pen: tune.rail_pen, spreadK: 0.3, barrel: 3.6, ammo: 0, weight: tune.rail_weight, moveK: 1 };
+    case 'railgun': return { kind: 'rail', dmg: tune.rail_damage, reload: tune.rail_reload, range: tune.rail_range, pen: tune.rail_pen, spreadK: 0.3, barrel: 3.6, ammo: 0, weight: tune.rail_weight, moveK: 1 };
     case 'laser': return { kind: 'laser', dmg: tune.laser_dps, reload: 0, range: tune.laser_range, pen: tune.laser_pen, spreadK: 0, barrel: 2.2, ammo: 0, weight: tune.laser_weight, moveK: 1 };
-    case 'howitzer': return { kind: 'howitzer', dmg: tune.how_damage, reload: tune.how_reload * (lvl('gun') >= 1 ? tune.how_l1 : 1), blast: tune.how_blast, range: tune.how_range * (lvl('gun') >= 2 ? tune.how_l2 : 1), min: tune.how_min, spreadK: 0, barrel: 2.4, ammo: 0, weight: tune.how_weight, moveK: 1 };
+    case 'howitzer': return { kind: 'howitzer', dmg: tune.how_damage, reload: tune.how_reload * (lvl('gun') >= 1 ? tune.how_l1 : 1), blast: tune.how_blast, range: tune.how_range, min: tune.how_min * (lvl('gun') >= 2 ? tune.how_l2 : 1), spreadK: 0, barrel: 2.4, ammo: 0, weight: tune.how_weight, moveK: 1 };
     case 'mlrs': return { kind: 'salvo', dmg: tune.salvo_damage, reload: tune.salvo_ripple, blast: tune.salvo_blast, range: tune.salvo_range, min: tune.salvo_min, spreadK: 0, barrel: 1.0, ammo: 0, weight: tune.salvo_weight, moveK: 1, speedK: tune.salvo_speed / tune.shell_speed, gK: 0.5 };
     case 'flamer': return { kind: 'flame', dmg: tune.flamer_dps, reload: 0.08, range: tune.flamer_range, barrel: 1.2, ammo: 0, weight: tune.flamer_weight, moveK: tune.flamer_move }; // iteration 75
     case 'gl': return { kind: 'shell', dmg: tune.cannon_damage * 0.5, reload: tune.gl_reload, range: tune.range_gl, min: tune.gl_min, blast: tune.cannon_blast * 1.05, spreadK: 1.3, barrel: 1.1, ammo: tune.ammo_gl, pen: tune.pen_gl, weight: tune.gl_weight, moveK: tune.gl_move, speedK: tune.gl_speed_k, gK: tune.gl_g_k };
@@ -193,7 +193,7 @@ function activateSystem(id) {
   if (S.aim) { // iteration 108: pick it, hold Shift, choose the point(s), let go
     if (state.armSys === id) { disarmSystem(); say('Equipaggio', S.name + ': annullato.', '#c9b79a'); return; }
     disarmSystem(); state.armSys = id; state.sysPts = [];
-    say('Equipaggio', S.name + ' pronto: tieni Maiusc, ' + (S.aim.n > 1 ? 'clicca fino a ' + S.aim.n + ' punti' : 'scegli il punto') + ' e rilascia.', '#8fe0ff'); return;
+    say('Equipaggio', S.name + ' pronto: tieni Maiusc, ' + (S.aim.n > 1 ? 'clicca fino a ' + S.aim.n + ' punti' : 'clicca il punto') + ' (destro: togli l\'ultimo) e rilascia.', '#8fe0ff'); return;
   }
   state.sysCd[id] = state.t + S.cd;
   if (S.use) S.use(tk); // the entry's own effect
@@ -211,21 +211,28 @@ function sysPoint(tk, S) {
   return { x, z, y: k < 1 ? Math.max(waterLevelAt(x, z), hAt(x, z)) : m.y, out: d > r + 0.5 };
 }
 /**
- * The armed system's aim (iteration 108): while Shift is held each left click lays a point (up to S.aim.n); when Shift
- * is let go the system fires at them, or at the cursor if none was laid, and its cooldown starts.
+ * The armed system's aim (iterations 108, 109): while Shift is held each left click lays a point (up to S.aim.n; with one
+ * point a new click moves it) and a right click takes the last one back; when Shift is let go the system fires at them
+ * and its cooldown starts, or, with no point laid, it is called off.
  */
 function sysAiming(tk) {
   const id = state.armSys; if (!id) return;
   const S = SYSTEMS[id]; if (!S || !state.systems.includes(id) || !tk.alive) { disarmSystem(); return; }
   const P = sysPoint(tk, S);
   if (shiftHeld()) {
-    if (MS.lp && P && state.sysPts.length < S.aim.n) { const mk = { x: P.x, y: P.y, z: P.z, t: 0, life: 600, col: S.aim.col }; state.sysPts.push(mk); state.marks.push(mk); MS.lp = false; }
+    if (MS.lp && P) { // a left click lays a point; with one point to lay (the smoke) it moves it
+      MS.lp = false;
+      if (S.aim.n === 1) for (const m of state.sysPts.splice(0)) m.life = m.t;
+      if (state.sysPts.length < S.aim.n) { const mk = { x: P.x, y: P.y, z: P.z, t: 0, life: 600, col: S.aim.col }; state.sysPts.push(mk); state.marks.push(mk); }
+      else say('Equipaggio', S.name + ': al massimo ' + S.aim.n + ' punti.', '#e0a070');
+    }
+    if (MS.rp) { MS.rp = false; const m = state.sysPts.pop(); if (m) m.life = m.t; } // a right click takes the last point back
     state.sysShift = true;
   } else if (state.sysShift) {
     state.sysShift = false;
-    const pts = state.sysPts.length ? state.sysPts.map(m => ({ x: m.x, y: m.y, z: m.z })) : P ? [P] : [];
+    const pts = state.sysPts.map(m => ({ x: m.x, y: m.y, z: m.z }));
     disarmSystem();
-    if (!pts.length) return;
+    if (!pts.length) { say('Equipaggio', S.name + ': nessun punto scelto, annullato.', '#c9b79a'); return; } // no point: nothing goes, nothing waits
     state.sysCd[id] = state.t + S.cd; S.useAt(tk, pts); say('Equipaggio', S.name + '!', '#8fe0ff');
   }
 }
@@ -253,7 +260,7 @@ function tankSystems(tk, dt) {
   tk.heat = tk.heat || 0; tk.heatIdle = (tk.heatIdle || 0) + dt;
   if (tk.heatIdle > tune.mg_cool_wait || tk.jammed) tk.heat = Math.max(0, tk.heat - dt * tune.mg_cool * S.mgCool);
   if (tk.jammed && tk.heat <= tune.mg_unjam) tk.jammed = false;
-  if (driving && MS.r && tk.reload2 <= 0 && state.aimP) {
+  if (driving && MS.r && !shiftHeld() && tk.reload2 <= 0 && state.aimP) { // Shift held: the right button takes marks back
     if (tk.jammed) { if (state.t - (state.jamSay || -9) > 4) { state.jamSay = state.t; say('Equipaggio', 'Coassiale surriscaldata! Lasciala raffreddare.', '#ff9a7a'); } }
     else {
       const rate = w.rate * S.mgRate; tk.reload2 = rate; tk.heatIdle = 0;

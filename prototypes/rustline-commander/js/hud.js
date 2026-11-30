@@ -118,7 +118,7 @@ function drawMinimap(x0, y0, S) {
   ctx.save();
   ctx.beginPath(); ctx.rect(x0, y0, S, S); ctx.clip();
   ctx.fillStyle = '#2a1e18'; ctx.fillRect(x0, y0, S, S);
-  const fx = -Math.sin(cam.yaw), fz = -Math.cos(cam.yaw), rx = -fz, rz = fx; // camera forward and right on the ground
+  const vy = cam.vyaw ?? cam.yaw, fx = -Math.sin(vy), fz = -Math.cos(vy), rx = -fz, rz = fx; // camera forward and right on the ground (the view's real bearing)
   const k = S / (N * 1.05);
   ctx.translate(x0 + S / 2, y0 + S / 2);
   ctx.transform(rx * k, -fx * k, rz * k, -fz * k, 0, 0);
@@ -428,7 +428,7 @@ function drawHUD() {
   // controls
   const lines = cmd
     ? ['WASD vista   Q/E ruota   1-6 squadra   \\ tutte   Alt+1-6 sposta', 'Click dx: ordini   Shift+click dx: tappa', 'V vai  F assalto  R riparo  T agguato  (+ click)', 'H fermi   B bordo   U esci/scendi', 'I ingaggio   L andatura   O formazione', 'Z seguimi   X formazione col carro   C cessate il fuoco']
-    : ['WASD: guida il carro', 'Bloc Maiusc: passo fanteria / massima', 'Mouse: punta   Click: fuoco   Maiusc tenuto: segna i bersagli, rilascia e parte', 'Spazio: modo comando (pausa, ordini)', 'Tab: cambia proiettile   R T F G V B: sistemi attivi', 'Z seguimi   X formazione col carro   C cessate il fuoco', 'Q/E: ruota camera   Rotella: zoom'];
+    : ['WASD: guida il carro', 'Bloc Maiusc: passo fanteria / massima', 'Mouse: punta   Click: fuoco', 'Maiusc tenuto + click: segna bersagli (destro toglie)   rilascia: partono', 'Spazio: modo comando (pausa, ordini)', 'Tab: cambia proiettile   R T F G V B: sistemi attivi', 'Z seguimi   X formazione col carro   C cessate il fuoco', 'Q/E: ruota camera   Rotella: zoom'];
   if (state.dev) drawDevPanel();
   else if (!state.help) text('F1 comandi · F2 sviluppo', W - 16, H - 14, 11, 'rgba(201,183,154,0.75)', 'right');
   else {

@@ -145,8 +145,9 @@ window.CONFIG = {
 
   // ---- Camera and orders menu (js/view.js, js/systems/play.js, js/systems/ordermenu.js) ----
   context_menu: { value: 1, min: 0, max: 1, step: 1 },          // 1: right-click opens the menu of orders; 0: right-click orders at once (move/attack/enter)
-  cam_pitch: { value: 56, min: 35, max: 75, step: 1 },          // degrees down from horizon, zoomed out (bird's eye)
-  cam_pitch_near: { value: 33, min: 15, max: 60, step: 1 },     // degrees down from horizon, zoomed in (over the tank's shoulders, RTS-style)
+  cam_pitch: { value: 52, min: 35, max: 75, step: 1 },          // degrees down from horizon, zoomed out (bird's eye)
+  cam_pitch_near: { value: 20, min: 15, max: 60, step: 1 },     // degrees down from horizon, zoomed in (over the tank's shoulders, RTS-style)
+  cam_behind: { value: 1, min: 0, max: 1, step: 0.05 },        // zoomed in, how far the view swings round behind the hull (0: never, 1: right behind)
   cam_ahead: { value: 4, min: 0, max: 30, step: 1 },            // metres the camera looks ahead of the tank, zoomed in (none zoomed out)
   vox_jitter: { value: 0.03, min: 0, max: 0.2, step: 0.01 },   // per-voxel brightness variation (the larger, the more the surface looks gridded)
   // the ground's reading (iteration 77): high ground lighter, low ground darker; the edge of a drop the tank cannot
@@ -158,7 +159,7 @@ window.CONFIG = {
   cam_fov: { value: 32, min: 20, max: 60, step: 1 },            // degrees
   cam_dist: { value: 84, min: 30, max: 140, step: 1 },          // starting zoom distance
   cam_dist_min: { value: 35, min: 20, max: 80, step: 1 },
-  cam_dist_max: { value: 130, min: 80, max: 220, step: 1 },
+  cam_dist_max: { value: 160, min: 80, max: 220, step: 1 },
   pause_pan: { value: 40, min: 10, max: 120, step: 5 },        // camera pan speed with WASD during the tactical pause (m/s at default zoom)
 
   // ---- Fog, sight and stealth (js/systems/fog.js, js/view.js, js/systems/unitstep.js) ----
@@ -269,13 +270,14 @@ window.CONFIG = {
   flamer_ignite: { value: 0.25, min: 0.05, max: 2, step: 0.05 },  // seconds between the fires the stream lights where it ends
   flamer_move: { value: 1, min: 0.2, max: 3, step: 0.05 },
   flamer_weight: { value: 0.3, min: 0, max: 3, step: 0.1 },
-  // iteration 106: each gun's own range (metres; aiming past it the shot falls at the range, the ring greys)
-  range_ac25: { value: 70, min: 10, max: 300, step: 5 },
-  range_gl: { value: 55, min: 10, max: 300, step: 5 },
+  // iteration 106: each gun's own range (metres; aiming past it the shot falls at the range, the ring greys);
+  // iteration 109: every range fits in the widest view (about 72 m ahead at cam_dist_max, so at most 70), set by the weapon's role
+  range_ac25: { value: 48, min: 10, max: 300, step: 5 },
+  range_gl: { value: 40, min: 10, max: 300, step: 5 },
   gl_min: { value: 8, min: 0, max: 40, step: 1 },                 // the grenade launcher's least distance
-  range_c75: { value: 90, min: 10, max: 300, step: 5 },
-  range_c105: { value: 110, min: 10, max: 300, step: 5 },
-  range_rl: { value: 80, min: 10, max: 300, step: 5 },
+  range_c75: { value: 55, min: 10, max: 300, step: 5 },
+  range_c105: { value: 60, min: 10, max: 300, step: 5 },
+  range_rl: { value: 55, min: 10, max: 300, step: 5 },
   c75_reload: { value: 2.2, min: 0.3, max: 8, step: 0.1 },        // the 75mm's own reload (the quick gun)
   // iteration 105: the four new main weapons (design/vehicle-modules-v2.md, section F)
   rail_damage: { value: 240, min: 20, max: 800, step: 10 },       // railgun: damage of a full charge on each unit along the line
@@ -285,19 +287,19 @@ window.CONFIG = {
   rail_charge_move: { value: 2.3, min: 1, max: 5, step: 0.1 },    // the charge takes this many times longer on the move
   rail_min: { value: 0.25, min: 0, max: 1, step: 0.05 },          // the least charge a release fires
   rail_hold: { value: 2.5, min: 0.5, max: 10, step: 0.5 },        // seconds a full charge can be held before it overheats and is lost
-  rail_range: { value: 160, min: 30, max: 300, step: 5 },         // metres a full charge flies
+  rail_range: { value: 68, min: 30, max: 300, step: 5 },         // metres a full charge flies
   rail_pierce: { value: 7, min: 0, max: 30, step: 0.5 },          // metres of solid a full charge bores through
   rail_veh_cost: { value: 2, min: 0, max: 10, step: 0.5 },        // metres of that each vehicle it goes through costs
   rail_bore: { value: 0.75, min: 0.2, max: 2, step: 0.05 },       // radius of the tunnel it leaves
   rail_reveal: { value: 70, min: 0, max: 200, step: 5 },          // metres: raiders this near are alerted by the flash
   rail_weight: { value: 1.2, min: 0, max: 3, step: 0.1 },
   rail_l1: { value: 0.75, min: 0.3, max: 1, step: 0.05 },         // Arma principale level 1 (cooling fins): charge time x
-  rail_l2: { value: 1.4, min: 1, max: 3, step: 0.05 },            // level 2 (long rails): range and solid bored x
+  rail_l2: { value: 1.4, min: 1, max: 3, step: 0.05 },            // level 2 (long rails): solid bored x (iteration 109: not the range)
   laser_dps: { value: 26, min: 2, max: 200, step: 1 },            // laser: damage a second on first touch
   laser_build: { value: 1.6, min: 0, max: 10, step: 0.1 },        // the damage factor grows this much a second on the same target
   laser_build_max: { value: 3, min: 1, max: 10, step: 0.5 },      // up to this many times the first touch
   laser_pen: { value: 45, min: 0, max: 300, step: 5 },            // mm it burns through at the first touch (x the factor)
-  laser_range: { value: 60, min: 10, max: 200, step: 5 },         // metres the beam reaches
+  laser_range: { value: 45, min: 10, max: 200, step: 5 },         // metres the beam reaches
   laser_heat: { value: 4, min: 0.5, max: 20, step: 0.5 },         // seconds of beam from cold to locked
   laser_cool: { value: 0.35, min: 0.05, max: 2, step: 0.05 },     // heat shed a second when it rests
   laser_unlock: { value: 0.35, min: 0, max: 0.9, step: 0.05 },    // a locked laser fires again when cooled to this
@@ -317,22 +319,22 @@ window.CONFIG = {
   how_blast: { value: 4.2, min: 1, max: 8, step: 0.1 },           // blast radius
   how_bld: { value: 1.8, min: 0.5, max: 5, step: 0.1 },           // strength on walls
   how_reload: { value: 7, min: 1, max: 20, step: 0.5 },
-  how_range: { value: 240, min: 40, max: 400, step: 10 },         // metres
-  how_min: { value: 28, min: 0, max: 80, step: 1 },               // the least distance it can fire at
+  how_range: { value: 70, min: 40, max: 400, step: 10 },         // metres
+  how_min: { value: 22, min: 0, max: 80, step: 1 },               // the least distance it can fire at
   how_flight: { value: 2.6, min: 0.5, max: 6, step: 0.1 },        // seconds in the air
   how_g: { value: 30, min: 5, max: 80, step: 1 },                 // the shell's gravity: how high the arc
   how_scatter: { value: 4, min: 0, max: 15, step: 0.25 },         // landing error, metres (any distance)
   how_lock: { value: 1.5, min: 0, max: 5, step: 0.1 },            // seconds the hull stays in battery after a shot
   how_weight: { value: 1.4, min: 0, max: 3, step: 0.1 },
   how_l1: { value: 0.7, min: 0.3, max: 1, step: 0.05 },           // level 1 (rammer): reload x
-  how_l2: { value: 1.25, min: 1, max: 3, step: 0.05 },            // level 2 (long barrel): range x
+  how_l2: { value: 0.6, min: 0.1, max: 1, step: 0.05 },          // level 2 (long barrel): its least distance x (iteration 109: the range stays inside the view)
   how_l3: { value: 0.5, min: 0.1, max: 1, step: 0.05 },           // level 3 (ballistic computer): scatter x, and the fall drawn
   salvo_damage: { value: 55, min: 5, max: 300, step: 5 },         // rocket salvo: each rocket's direct hit
   salvo_blast: { value: 2.3, min: 0.5, max: 6, step: 0.1 },
   salvo_pod: { value: 12, min: 1, max: 40, step: 1 },             // rockets in one pod (one salvo at most)
   salvo_ripple: { value: 0.16, min: 0.03, max: 1, step: 0.01 },   // seconds between rockets
   salvo_gap: { value: 2.5, min: 0.5, max: 10, step: 0.25 },       // metres between two marks the cursor lays
-  salvo_range: { value: 130, min: 20, max: 300, step: 5 },
+  salvo_range: { value: 65, min: 20, max: 300, step: 5 },
   salvo_min: { value: 10, min: 0, max: 40, step: 1 },
   salvo_scatter: { value: 2.5, min: 0, max: 10, step: 0.25 },     // each rocket's landing error, metres
   salvo_speed: { value: 48, min: 10, max: 150, step: 1 },
@@ -356,10 +358,10 @@ window.CONFIG = {
   // ---- Advanced systems (js/loadout.js, js/content/base/arsenal.js) ----
   sys_cost: { value: 170, min: 0, max: 1000, step: 10 },          // an advanced system at a garage (active ones x1.35)
   mod_medbay: { value: 2, min: 0, max: 20, step: 0.5 },           // hp/s the field hospital gives soldiers near the hull
-  smoke_radius: { value: 8, min: 2, max: 20, step: 1 },                 // the tank's smoke launcher: the cloud's radius
-  smoke_time: { value: 9, min: 2, max: 30, step: 1 },                   // seconds its cloud lasts
-  smoke_launch_range: { value: 45, min: 10, max: 120, step: 5 },        // metres it throws its grenade (aimed with Shift, iteration 108)
-  sys_rocket_range: { value: 80, min: 10, max: 200, step: 5 },          // the rocket salvo system: how far it reaches
+  smoke_radius: { value: 13, min: 2, max: 20, step: 1 },                 // the tank's smoke launcher: the cloud's radius
+  smoke_time: { value: 25, min: 2, max: 60, step: 1 },                   // seconds its cloud lasts
+  smoke_launch_range: { value: 40, min: 10, max: 120, step: 5 },        // metres it throws its grenade (aimed with Shift, iteration 108)
+  sys_rocket_range: { value: 60, min: 10, max: 200, step: 5 },          // the rocket salvo system: how far it reaches
   sys_rocket_scatter: { value: 1.2, min: 0, max: 8, step: 0.1 },        // metres each rocket may miss its point by
   mod_rocket_damage: { value: 70, min: 5, max: 300, step: 5 },    // rocket pod (second weapon)
   mod_cage: { value: 0.45, min: 0, max: 0.9, step: 0.05 },        // rocket damage the cage stops
@@ -679,7 +681,7 @@ window.CONFIG = {
   task_time: { value: 40, min: 10, max: 120, step: 5 },          // seconds a soldier keeps at a task the player gave before giving up (iteration 71)
   smoke_throw: { value: 22, min: 8, max: 40, step: 1 },           // how far a soldier throws a smoke grenade
   smoke_nade_r: { value: 4.5, min: 2, max: 10, step: 0.5 },       // the smoke cloud's radius
-  smoke_nade_time: { value: 12, min: 4, max: 30, step: 1 },       // seconds the smoke lasts
+  smoke_nade_time: { value: 25, min: 4, max: 60, step: 1 },       // seconds the smoke lasts
   squad_smokes: { value: 2, min: 0, max: 6, step: 1 },            // smoke grenades each squad has per sector
   retreat_speed: { value: 1.25, min: 1, max: 1.8, step: 0.05 }, // falling back on the tank, the soldiers run this much faster (iteration 70)
   watch_arc: { value: 90, min: 30, max: 180, step: 5 },          // degrees of the sector a watching squad covers

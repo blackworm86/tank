@@ -78,10 +78,10 @@ colpo (HE, AP, FRAG, INC). Tutti i valori vanno in `config.js`.
 
 Livelli:
 - Railgun: 1 alette di raffreddamento, carica più rapida; 2 rotaie lunghe e secondo banco di condensatori, più
-  gittata e più strati; 3 anello stabilizzatore e raffreddamento a liquido, la carica tenuta in movimento non scende.
+  strati trapassati (dall'iterazione 109 non più gittata); 3 anello stabilizzatore e raffreddamento a liquido, la carica tenuta in movimento non scende.
 - Laser: 1 radiatori maggiorati, più tempo prima del blocco; 2 secondo obiettivo, il danno cresce più in fretta e il
   fumo lo ferma meno; 3 emettitori gemelli, due raggi affiancati e una striscia più larga.
-- Obice: 1 calcatoio, ricarica più veloce; 2 canna lunga, più gittata; 3 calcolatore balistico e radar, ellisse di
+- Obice: 1 calcatoio, ricarica più veloce; 2 canna lunga, distanza minima x0,6 (dall'iterazione 109, non più gittata); 3 calcolatore balistico e radar, ellisse di
   caduta e tempo di volo a vista, tiro più stretto.
 - Lanciamissili: 1 rastrelliera, ricarica più breve; 2 secondo cassone, due salve prima della ricarica; 3 missili
   guidati, i razzi segnati su un mezzo lo inseguono.
@@ -105,18 +105,26 @@ proiettile ha la sua gittata, costruita sulla vista (il carro vede a 50 m, i fan
 54); mirando oltre, il cerchio diventa grigio, l'HUD dice FUORI GITTATA e il colpo cade alla gittata. Il 75 mm
 ricarica in 2,2 s (era 2,6); il laser cresce fino a x3 (era x4) e arriva a 60 m (era 70).
 
+Rivista ancora il 2026-11-30 (iterazione 109; il direttore: "le gittate dei tiri eccedono il massimo livello di zoom
+della vista del giocatore; valuta di ridefinire le gittate (in base allo stile di gioco dell'arma) e di aumentare
+leggermente lo zoom"): lo zoom massimo passa da 130 a 160 con una vista un po' più radente (52° invece di 56°), e
+così si vedono circa 72 m davanti al carro, 77 di lato e 42 dietro. Ogni gittata ora sta dentro la vista, al massimo
+70 m, e segue il ruolo dell'arma: corta per chi spara in corsa o a contatto (lanciafiamme 16, lanciagranate 40,
+25 mm e laser 45-48), media per i cannoni e il lanciarazzi (55-60), lunga per le armi da fermo (lanciamissili 65,
+railgun 68, obice 70). I livelli non allungano più la gittata oltre la vista.
+
 | Arma | Scafi | Costo | Tipo di danno | Danno | Ciclo | Danno/s | Gittata | Perforazione | Scoppio | Colpi | In movimento | Peso |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Cannoncino 25 mm | tutti | 0 | HE/AP/FRAG/INC | 22 | 0,35 s | 63 | 70 m | 30 mm | 0,75 | 60 | dispersione x0,6 | 0 |
-| Lanciagranate | tutti | 180 | HE/AP/FRAG/INC | 55 | 1,1 s | 50 | 8-55 m, parabola alta | 20 mm | 2,2 | 36 | x1 | 0,2 |
-| Cannone 75 mm | tutti | 280 | HE/AP/FRAG/INC | 110 | 2,2 s | 50 | 90 m | 90 mm | 2,1 | 30 | x0,85 | 0,7 |
-| Cannone 105 mm | tutti | 460 | HE/AP/FRAG/INC | 187 | 3,6 s | 52 | 110 m | 140 mm | 3,0 | 20 | x1,6 | 1,3 |
-| Lanciarazzi a carica cava | tutti | 380 | carica cava | 150 | 2,6 s | 58 | 80 m | 180 mm a ogni distanza | 0,9 | 14 | x1,1 | 0,4 |
+| Cannoncino 25 mm | tutti | 0 | HE/AP/FRAG/INC | 22 | 0,35 s | 63 | 48 m | 30 mm | 0,75 | 60 | dispersione x0,6 | 0 |
+| Lanciagranate | tutti | 180 | HE/AP/FRAG/INC | 55 | 1,1 s | 50 | 8-40 m, parabola alta | 20 mm | 2,2 | 36 | x1 | 0,2 |
+| Cannone 75 mm | tutti | 280 | HE/AP/FRAG/INC | 110 | 2,2 s | 50 | 55 m | 90 mm | 2,1 | 30 | x0,85 | 0,7 |
+| Cannone 105 mm | tutti | 460 | HE/AP/FRAG/INC | 187 | 3,6 s | 52 | 60 m | 140 mm | 3,0 | 20 | x1,6 | 1,3 |
+| Lanciarazzi a carica cava | tutti | 380 | carica cava | 150 | 2,6 s | 58 | 55 m | 180 mm a ogni distanza | 0,9 | 14 | x1,1 | 0,4 |
 | Lanciafiamme | tutti | 200 | fuoco | 60/s | continuo | 60 | 16 m | — | — | 7 s di carburante, torna da solo | x1 | 0,3 |
-| Railgun | tutti | 650 | perforante | 240 a piena carica, su ogni bersaglio in linea | 2 s di carica + 4,5 s | 37 | 160 m (224 al liv. 2) | 320 mm, trapassa 7 m di solido | — | infiniti | carica x2,3 più lenta | 1,2 |
-| Laser | tutti | 520 | fuoco (fanti), carica cava (mezzi) | 26/s, fino a x3 sullo stesso bersaglio | continuo, 4 s al blocco | 26-78 | 60 m | 45-135 mm | — | infiniti, calore | esatto | 0,6 |
-| Obice | tutti | 500 | esplosivo dall'alto | 170 | 7 s | 24 | 28-240 m (300 al liv. 2), solo punti visti | — | 4,2 | infiniti | solo da fermo | 1,4 |
-| Lanciamissili multiplo | tutti | 420 | esplosivo | 55 a razzo, 12 razzi in 2 s | salva + 12 s di ricarica da fermo | 47 (660 a salva) | 10-130 m | — | 2,3 | 12 a cassone | segna col cursore | 0,8 |
+| Railgun | tutti | 650 | perforante | 240 a piena carica, su ogni bersaglio in linea | 2 s di carica + 4,5 s | 37 | 68 m | 320 mm, trapassa 7 m di solido | — | infiniti | carica x2,3 più lenta | 1,2 |
+| Laser | tutti | 520 | fuoco (fanti), carica cava (mezzi) | 26/s, fino a x3 sullo stesso bersaglio | continuo, 4 s al blocco | 26-78 | 45 m | 45-135 mm | — | infiniti, calore | esatto | 0,6 |
+| Obice | tutti | 500 | esplosivo dall'alto | 170 | 7 s | 24 | 22-70 m (13-70 al liv. 2), solo punti visti | — | 4,2 | infiniti | solo da fermo | 1,4 |
+| Lanciamissili multiplo | tutti | 420 | esplosivo | 55 a razzo, 12 razzi in 2 s | salva + 12 s di ricarica da fermo | 47 (660 a salva) | 10-65 m | — | 2,3 | 12 a cassone | Maiusc + click sui bersagli | 0,8 |
 | Coassiale (tasto destro) | tutti | — | proiettile | 7 | 0,16 s | 44 | 46 m | 4 mm | — | infiniti, calore | x1 | — |
 
 ## E. Sistemi avanzati (reintegrati il 2026-11-29)
@@ -197,13 +205,29 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
 - Mira col Maiusc (iterazione 108; il direttore, 2026-11-30: "Maiusc lo dedichiamo alla gestione dei bersagli
   multipli"): l'andatura cambia solo con Bloc Maiusc, il Maiusc tenuto non la cambia più. Le armi e i sistemi che
   lanciano più colpi si puntano col Maiusc, e mentre è premuto il click non spara l'arma principale:
-  - lanciamissili multiplo: Maiusc tenuto, il cursore segna fino a 12 punti; al rilascio parte un razzo per punto;
-  - lanciafumogeni: premi il suo tasto (si mette in allerta, di nuovo per annullare), tieni Maiusc, scegli il punto e
-    rilascia: la granata cade lì (entro `smoke_launch_range`). Il reticolo mostra in arancione dove cade e col bordo
-    tratteggiato l'estensione massima del fumo (`smoke_radius`, `smoke_time`);
-  - lanciarazzi a salve: premi il tasto, tieni Maiusc, clicca fino a 4 punti e rilascia; un razzo per punto, tutti
-    sul cursore se non ne segni (`sys_rocket_range`, `sys_rocket_scatter`).
+  - iterazione 109 (il direttore: "premere e tenere premuto maiusc, spostare il mouse sul bersaglio, premere tasto
+    sinistro… quando ha finito di designare i bersagli, rilascia maiusc: tutti i colpi partono"): col Maiusc tenuto
+    ogni click sinistro segna un bersaglio, spostare il mouse non segna nulla; ogni click destro toglie l'ultimo
+    bersaglio segnato (più click, a ritroso); al rilascio partono i colpi. Mentre il Maiusc è premuto il destro non
+    spara la coassiale;
+  - lanciamissili multiplo: fino a 12 bersagli (24 col secondo cassone), un razzo per bersaglio; sotto la distanza
+    minima il click è rifiutato, oltre la gittata il bersaglio va al suo limite;
+  - lanciafumogeni: premi il suo tasto (si mette in allerta, di nuovo per annullare), tieni Maiusc e clicca il punto;
+    un nuovo click lo sposta, il destro lo toglie. Al rilascio la granata cade lì (entro `smoke_launch_range`); senza
+    punto il lancio è annullato e il tempo di ricarica non parte. Il reticolo mostra in arancione dove cade e col bordo
+    tratteggiato l'estensione massima del fumo;
+  - lanciarazzi a salve: premi il tasto, tieni Maiusc, clicca fino a 4 punti e rilascia; i 4 razzi si dividono fra i
+    punti; senza punti è annullato (`sys_rocket_range`, `sys_rocket_scatter`).
   Il tempo di ricarica parte al lancio, non quando si preme il tasto.
+- Vista (iterazione 109; il direttore: "voglio anche che ruoti di più il punto di vista in orizzontale (alle spalle del
+  mezzo) avvicinandoti al mezzo con lo zoom, la progressione deve essere più evidente"): avvicinando lo zoom la vista
+  si abbassa verso l'orizzonte (da 52° a 20°, con una progressione regolare) e gira dietro lo scafo: allo zoom minimo
+  è alle spalle del mezzo, a metà circa per due terzi, allo zoom massimo resta l'angolo scelto con Q/E
+  (`cam_behind`, `cam_pitch_near`, `cam_pitch`, `cam_dist_max`).
+- Fumo (iterazione 109; il direttore: "il fumo lanciato dal carro del giocatore deve avere maggior volume, quello
+  delle granate fumogene dei soldati deve durare lo stesso periodo ma avere un volume minore"): la granata del carro
+  fa una nube di 13 m di raggio, quella dei soldati di 4,5 m; entrambe durano 25 s (`smoke_radius`, `smoke_time`,
+  `smoke_nade_r`, `smoke_nade_time`). La nube è un volume, a più altezze, rinnovato a ondate fino alla fine.
 - Da fare (il direttore, 2026-11-30):
   - i proiettili si disegnano diversi a seconda del tipo di colpo (HE, AP, HEAT, incendiario...) e dell'arma (granate,
     razzi, proiettili d'obice, missili...);

@@ -172,7 +172,7 @@ const ARM = { move: 'VAI', attack: 'ATTACCA / ASSALTO', cover: 'AL RIPARO', ambu
 function panCamera(dt) {
   const ax = (down.has('KeyD') || down.has('ArrowRight') ? 1 : 0) - (down.has('KeyA') || down.has('ArrowLeft') ? 1 : 0);
   const az = (down.has('KeyW') || down.has('ArrowUp') ? 1 : 0) - (down.has('KeyS') || down.has('ArrowDown') ? 1 : 0);
-  const v = tune.pause_pan * cam.dist / 84 * dt, sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw);
+  const v = tune.pause_pan * cam.dist / 84 * dt, sy = Math.sin(cam.vyaw ?? cam.yaw), cy = Math.cos(cam.vyaw ?? cam.yaw); // the view's real bearing (iteration 109)
   cam.x += (cy * ax - sy * az) * v; cam.z += (-sy * ax - cy * az) * v;
   cam.x = Math.max(0, Math.min(world.N, cam.x)); cam.z = Math.max(0, Math.min(world.N, cam.z));
   cam.y += (Math.min(40, hAt(cam.x, cam.z)) - cam.y) * Math.min(1, dt * 3);
