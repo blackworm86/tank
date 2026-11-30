@@ -183,13 +183,18 @@ function wgRelief(G) {
     const S = tune.terrace_step, L = Math.round(tune.terrace_levels), q = k => land[Math.min(land.length - 1, Math.floor(land.length * k))];
     const th = []; for (let k = 0; k <= L; k++) th.push(q(k < L ? 1 - tune.terrace_share * 0.5 ** k : 0.985)); // th[L]: the rock walls' extra level
     for (let k = 1; k < th.length; k++) th[k] = Math.max(th[k], th[k - 1] + 2); // two levels never crowd into one hillside
+    // iteration 148 (the director: "la montagna é veramente eccessiva, con dislivelli complicatissimi"; approved: at most 15 m,
+    // 2-3 levels): the low ground under the first level is pressed toward its middle height (terrace_low_k), so it rolls
+    // gently instead of climbing in steps everywhere; the levels stand on it as clean tiers
+    const lo = q(0.3), low = v => lo + (v - lo) * tune.terrace_low_k;
     for (let z = 0; z < N && land.length; z++) for (let x = 0; x < N; x++) {
-      const i = x + N * z, h = Hf[i]; if (wt[i] >= 0 || h <= th[0] - 3) continue;
+      const i = x + N * z, h = Hf[i]; if (wt[i] >= 0) continue;
+      if (h <= th[0] - 3) { Hf[i] = low(h); continue; }
       const [cx, cz] = canon(x, z), n = L + (wallK(cx, cz) > 0.5 ? 1 : 0);
       const ramp = smooth(0.42, 0.62, fbm(cx / 38, cz / 38, ns + 91, 2)); // 0: a step a metre or two wide; 1: a long ramp
       let up = 0;
       for (let k = 0; k < n; k++) { const gap = (th[k + 1] ?? th[k] + 3) - th[k], w = Math.max(0.15, (0.06 + ramp * 0.44) * Math.min(gap, 6)); up += smooth(th[k] - w, th[k] + w, h); }
-      Hf[i] = Math.min(h, th[0]) + up * S;
+      Hf[i] = low(Math.min(h, th[0])) + up * S;
     }
     // where the old slope was steep enough to cross two levels in one cell, the lower cell is raised to a ledge: a
     // stair of one level at a time, never a cliff of two (the water and its banks excepted)

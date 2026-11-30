@@ -444,6 +444,13 @@ function exploreUpdate(T, G) {
       for (let x = Math.max(0, Math.floor(cx - rr)); x <= Math.min(G - 1, Math.ceil(cx + rr)); x++)
         if ((x + 0.5 - cx) ** 2 + (z + 0.5 - cz) ** 2 <= rr * rr) E[x + G * z] = 1;
   }
+  // iteration 154: a pocket the eye missed behind a wall (a cell with 6 of its 8 neighbours known) counts as known, so
+  // the dust's edge does not ring every courtyard
+  for (let z = 1; z < G - 1; z++) for (let x = 1; x < G - 1; x++) {
+    const i = x + G * z; if (E[i]) continue;
+    const k = E[i - 1] + E[i + 1] + E[i - G] + E[i + G] + E[i - G - 1] + E[i - G + 1] + E[i + G - 1] + E[i + G + 1];
+    if (k >= 6) E[i] = 1;
+  }
   const X = world.exp; for (let i = 0; i < G * G; i++) X[i] += (E[i] - X[i]) * 0.5;
 }
 /** True when the map cell at world (x,z) has been explored. */

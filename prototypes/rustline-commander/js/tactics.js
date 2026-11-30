@@ -169,20 +169,48 @@ function groupPlan(g) {
     }
   }
   const loss = 1 - ms.length / g.n0;
-  if (!g.called && loss >= tune.reinforce_loss && g.known) { // help from the nearest calm group
+  // iteration 151 (approved: "chiamano rinforzi via radio; uccidere il loro radiofonista li isola"): one man (the leader, or
+  // the one farthest back) gets on the radio; reinforce_delay seconds later, if he is still alive, the nearest calm group comes
+  if (!g.called && loss >= tune.reinforce_loss && g.known) {
     g.called = true; g.calledT = state.t;
-    const h = state.groups.filter(o => o !== g && !o.alert && o.members.some(m => m.alive) && Math.hypot(o.home.x - g.home.x, o.home.z - g.home.z) < tune.reinforce_range && (o.kind === 'camp' || o.kind === 'patrol'))
-      .sort((a, b) => Math.hypot(a.home.x - g.home.x, a.home.z - g.home.z) - Math.hypot(b.home.x - g.home.x, b.home.z - g.home.z))[0];
-    if (h) { alertGroup(h, g.known); h.reinf = true; say('Radio', 'Intercettato: i predoni chiamano rinforzi!', '#ff9a7a'); }
+    const T0 = g.known; g.caller = g.leader && g.leader.alive ? g.leader : ms.slice().sort((a, b) => Math.hypot(b.x - T0.x, b.z - T0.z) - Math.hypot(a.x - T0.x, a.z - T0.z))[0];
+    if (g.caller) { floatText(g.caller.x, g.caller.y + 2.4, g.caller.z, 'radio!', '#ff9a7a'); say('Radio', 'Intercettato: chiedono rinforzi via radio! Fermate il loro radiofonista.', '#ff9a7a'); }
+  }
+  // iteration 151: a camp's men who fell back to its second position hold it as their new home
+  const fb = g.fallTo;
+  if (fb && !g.fellBack && ms.filter(m => Math.hypot(m.x - fb.x, m.z - fb.z) < 8).length >= Math.ceil(ms.length / 2)) {
+    g.fellBack = true; g.retreat = null;
+    for (const m of ms) { if (m.role === 'retreat') m.role = 'pin'; m.homeSpot = { x: m.x, z: m.z }; m.roleT = -99; }
+    say('Radio', 'I predoni si sono attestati su una seconda posizione.', '#ffd36a');
   }
   if (gq >= 5 && g.called && state.t - (g.calledT || 0) > 30) g.called = false; // iteration 127: the elite keep calling for help
   const rl = gq <= 1 ? tune.q1_scatter : gq >= 4 ? tune.retreat_loss + 0.15 : tune.retreat_loss; // the rabble break early, the veterans late, the elite never
-  if (!g.retreat && gq < 5 && loss >= rl && g.kind !== 'fort' && (gq <= 1 || ms.length <= 3)) {
+  if (!g.retreat && gq < 5 && loss >= rl && g.kind !== 'fort' && (gq <= 1 || ms.length <= 3 || (g.site && g.site.fallback && !g.fallTo))) { // iteration 151: a camp with a second position falls back to it in time
     g.retreat = state.t; say('Radio', 'I predoni ripiegano!', '#9fe3a0');
     for (const m of ms) if (!m.fixed && !m.veh) { m.role = 'retreat'; m.roleT = -99; }
+    // iteration 151: a camp's men fall back on its second position (js/systems/tacmap.js), which becomes their home: if
+    // they lose sight of us on the way they go on there, not back to the camp
+    const F = g.site && g.site.fallback;
+    if (F && !g.fallTo) { g.fallTo = { x: F.x, z: F.z }; g.home = { x: F.x, z: F.z }; ms.forEach((m, i) => { if (!m.fixed && !m.veh) m.homeSpot = spotNear(F.x, F.z, i); }); }
   }
   if (g.retreat && state.t - g.retreat > tune.retreat_time) { g.retreat = null; for (const m of ms) if (m.role === 'retreat') m.role = 'pin'; }
 }
+/**
+ * The radio call's outcome (iteration 151): reinforce_delay seconds after a group's radioman got on the radio, the
+ * nearest calm group comes if he is still standing; if he fell (or gave up) the call never went out. Runs apart from
+ * the group's plan, so it is told even when the group has lost sight of us.
+ */
+function radioCallUpkeep() {
+  for (const g of state.groups) {
+    if (!g.caller || state.t - g.calledT < tune.reinforce_delay) continue;
+    const c = g.caller; g.caller = null;
+    if (!c.alive || c.surr != null) { say('Radio', 'Il loro radiofonista è a terra: niente rinforzi.', '#9fe3a0'); continue; }
+    const h = state.groups.filter(o => o !== g && !o.alert && o.members.some(m => m.alive) && Math.hypot(o.home.x - g.home.x, o.home.z - g.home.z) < tune.reinforce_range && (o.kind === 'camp' || o.kind === 'patrol'))
+      .sort((a, b) => Math.hypot(a.home.x - g.home.x, a.home.z - g.home.z) - Math.hypot(b.home.x - g.home.x, b.home.z - g.home.z))[0];
+    if (h) { alertGroup(h, g.known || { x: c.x, z: c.z }); h.reinf = true; say('Radio', 'Intercettato: i rinforzi dei predoni sono in arrivo!', '#ff9a7a'); }
+  }
+}
+on('playStep', () => { if (state.groups && (state.rcTick = (state.rcTick || 0) + 1) % 30 === 0) radioCallUpkeep(); });
 /** A raider on foot acts out his role. True when it set his move (or he holds a chosen spot). */
 function raiderRole(e, w) {
   const g = e.group; groupPlan(g);
@@ -194,7 +222,7 @@ function raiderRole(e, w) {
   if (!g.known || e.role === 'fixed' || (e.role === 'rocket' && nearestFriendVeh(e, 45))) return false; // iteration 125: with no hull near, a rocket man takes cover like the rest
   // iteration 67: the nearest foe it knows of is its mark (a squad as well as the tank), the group's last sighting otherwise
   const threats = threatsFor(e, 50), t = threats[0] || null, T = t && !t.veh && Math.hypot(t.x - e.x, t.z - e.z) < Math.hypot(g.known.x - e.x, g.known.z - e.z) ? t : g.known;
-  const leash = g.kind === 'camp' ? { x: g.home.x, z: g.home.z, r: tune.leash + 6 } : g.kind === 'fort' ? { x: g.home.x, z: g.home.z, r: 14 } : null;
+  const leash = g.kind === 'camp' ? { x: g.home.x, z: g.home.z, r: tune.leash + 6 } : g.kind === 'fort' ? { x: g.home.x, z: g.home.z, r: 14 } : g.kind === 'ambush' ? { x: g.home.x, z: g.home.z, r: tune.ambush_leash } : null;
   if ((e.q || 2) >= 3 && led(g) && e.role === 'pin' && t && !boundsNow(e) && !suppressed(e) && Math.hypot(T.x - e.x, T.z - e.z) > w.range * tune.foe_band + 3) { if (e.moving) { e.path = null; e.moving = false; } return true; } // iteration 127, fire and movement: this half holds and fires while the other moves
   if (e.moving && e.path && e.pi < e.path.length && state.t - (e.roleT || -99) < tune.cover_rethink) return true;
   if (state.t - (e.roleT || -99) < tune.cover_rethink) return !!t; // holding a chosen spot
@@ -202,6 +230,8 @@ function raiderRole(e, w) {
   const dx = T.x - e.x, dz = T.z - e.z, L = Math.hypot(dx, dz) || 1;
   if (e.role === 'retreat' && (e.q || 2) >= 4 && !boundsNow(e) && t) return true; // iteration 127: the veterans withdraw in order, one half covering
   if (e.role === 'retreat') { // away from the enemy, into cover, back toward home
+    const fb = !g.fellBack && g.fallTo; // iteration 151: a camp falls back in order to its second position (js/systems/tacmap.js)
+    if (fb) { const sp = bestSpot(e, fb.x, fb.z, 5, threats, { range: 99, minD: 0, walkK: 0.05 }); if (sp) { setDest(e, sp.x, sp.z); return true; } }
     const hx = g.home.x - e.x, hz = g.home.z - e.z, hl = Math.hypot(hx, hz);
     const ax = e.x - dx / L * 10 + (hl > 4 ? hx / hl * 4 : 0), az = e.z - dz / L * 10 + (hl > 4 ? hz / hl * 4 : 0);
     const sp = bestSpot(e, ax, az, 5, threats, { range: 99, minD: 18, walkK: 0.05 });
@@ -216,7 +246,12 @@ function raiderRole(e, w) {
   // a band at foe_band of its range: no closer than it needs, cover within foe_cover_r, height valued (iteration 67)
   const band = w.range * tune.foe_band * ((e.q || 2) <= 1 ? 0.55 : (e.q || 2) >= 5 ? tune.q5_band : 1); // iteration 127: the rabble come close, the elite assault into grenade range
   let cx = e.x, cz = e.z, R = tune.foe_cover_r; const o = { range: w.range * 0.85, minD: band * 0.7, walkK: 0.2, leash, highK: tune.foe_high_k };
-  if (e.role === 'assault' && g.ca) { // iteration 136: the elite's counterattack, at the weak squad cover to cover (doctrine.js eliteCounter)
+  // iteration 151 (approved posture "guardia": "difende la roccaforte da posizioni preparate e tiene una riserva che
+  // contrattacca; non escono tutti di corsa"): a camp's pinners hold their own posts (their spot, cover round it) while the
+  // enemy stays outside guard_counter of the camp; the flankers are the reserve that goes out. Inside it: everyone fights.
+  const guard = g.kind === 'camp' && e.role === 'pin' && !g.retreat && Math.hypot(T.x - g.home.x, T.z - g.home.z) > tune.guard_counter;
+  if (guard) { const hs = e.homeSpot || g.home; cx = hs.x; cz = hs.z; R = tune.guard_r; Object.assign(o, { minD: 0, toward: null, leash: { x: g.home.x, z: g.home.z, r: tune.guard_r + 6 } }); }
+  else if (e.role === 'assault' && g.ca) { // iteration 136: the elite's counterattack, at the weak squad cover to cover (doctrine.js eliteCounter)
     const P = g.ca.pt, ax = P.x - e.x, az = P.z - e.z, al = Math.hypot(ax, az) || 1;
     if (al > 3) { const st = Math.min(8, al); cx = e.x + ax / al * st; cz = e.z + az / al * st; Object.assign(o, { toward: { x: P.x, z: P.z }, progK: 1.4, walkK: 0.05, minD: 0 }); }
   } else if (e.role === 'flank') { // round to the side of the target, cover to cover

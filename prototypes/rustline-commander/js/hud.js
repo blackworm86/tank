@@ -137,7 +137,13 @@ function drawMinimap(x0, y0, S) {
     if (UI.fogN !== world.visN) {
       UI.fogN = world.visN; const c2 = UI.fogC.getContext('2d'), im = c2.createImageData(G, G);
       const X = world.exp && world.exp.length === G * G ? world.exp : null;
-      for (let i = 0; i < G * G; i++) { const e = X ? X[i] : 0; im.data[i * 4] = 14; im.data[i * 4 + 1] = 10; im.data[i * 4 + 2] = 8; im.data[i * 4 + 3] = Math.round((1 - e) * 250 + e * (1 - world.vis[i]) * 175); }
+      // iteration 154 (the director: "come un qualsiasi RTS tipo Warcraft 3"): the unknown solid black, the known but
+      // unseen under a grey veil
+      for (let i = 0; i < G * G; i++) {
+        const e = X ? X[i] : 0, u = 1 - e, vis = world.vis[i], d = im.data, o = i * 4;
+        d[o] = d[o + 1] = Math.round(e * 70); d[o + 2] = Math.round(e * 76);
+        d[o + 3] = Math.round(u * 255 + e * (1 - vis) * 150);
+      }
       c2.putImageData(im, 0, 0);
     }
     ctx.imageSmoothingEnabled = true; ctx.drawImage(UI.fogC, 0, 0, G * 2, G * 2); ctx.imageSmoothingEnabled = false;
@@ -145,11 +151,13 @@ function drawMinimap(x0, y0, S) {
   const sites = world.sites;
   const flagMark = (sx, sz, col, s2) => { ctx.fillStyle = '#1d1b1a'; ctx.fillRect(sx - s2 - 1, sz - s2 - 1, s2 * 2 + 2, s2 * 2 + 2); ctx.fillStyle = col; ctx.fillRect(sx - s2, sz - s2, s2 * 2, s2 * 2); };
   for (const o of [sites.start, ...sites.outposts]) { flagMark(o.x, o.z, '#7fc85a', 4); ctx.fillStyle = '#1d1b1a'; ctx.fillRect(o.x - 1, o.z - 2.5, 2, 5); ctx.fillRect(o.x - 2.5, o.z - 1, 5, 2); }
-  for (const c of sites.camps) if (explored(c.x, c.z) || state.campsKnown) flagMark(c.x, c.z, c.cleared ? '#8a8378' : '#d0402e', 4); // camps show once found
+  for (const c of sites.camps) if (explored(c.x, c.z) || state.campsKnown || c.spotted) flagMark(c.x, c.z, c.cleared ? '#8a8378' : '#d0402e', 4); // camps show once found
   const f = sites.fortress;
   if (f.kind === 'exit') { ctx.strokeStyle = '#ffd36a'; ctx.lineWidth = 2.4 / k; ctx.strokeRect(f.x - 7, f.z - 7, 14, 14); ctx.fillStyle = '#ffd36a'; ctx.fillRect(f.x - 3, f.z - 3, 6, 6); }
   else { flagMark(f.x, f.z, '#d0402e', 7); ctx.fillStyle = '#1d1b1a'; for (let i = -6; i <= 4; i += 4) ctx.fillRect(f.x + i, f.z - 7, 2, 3); }
   if (typeof minimapMarks === 'function') minimapMarks(k);
+  if (typeof intelMinimap === 'function') intelMinimap(k);
+  if (typeof callFireMinimap === 'function') callFireMinimap(k); // iteration 153: who a pinned squad asked fire on (js/systems/recon.js) // iteration 148-152: what was heard, the overlooks, caches, mines, the trail (js/systems/intel.js)
   minimapBlips(k);
   ctx.strokeStyle = 'rgba(79,227,224,0.85)'; ctx.lineWidth = 1.2 / k; ctx.setLineDash([3 / k, 2 / k]);
   ctx.beginPath(); ctx.arc(tk.x, tk.z, tankStats().radio, 0, Math.PI * 2); ctx.stroke();
@@ -420,7 +428,7 @@ function drawHUD() {
     });
     UI.cards.push(card);
     const riding = ms.length && ms.every(m => m.inside || m.veh) && ms.some(m => m.inside);
-    const ord = !ms.length ? 'Persa' : riding ? 'A bordo' : sq.order.t === 'board' ? 'Sale a bordo' : sq.order.t === 'ride' ? (ms.some(m => m.rideOn) && sq.order.done ? 'Sulla jeep' : 'Sale sulla jeep') : sq.order.t === 'garrison' ? 'Entra' : sq.order.t === 'garrisoned' ? 'Nell\'edificio' : sq.order.t === 'follow' ? 'Segue' : sq.order.t === 'escort' ? 'Scorta' : sq.order.watch && sq.order.done ? 'Sorveglia' : sq.order.retreat && !sq.order.done ? 'Ripiega' : sq.order.t === 'attack' ? 'Attacca' : sq.order.t === 'suppress' ? 'Soppressione' : sq.order.t === 'move' ? (sq.order.ambush ? (sq.order.sprung ? 'Agguato: fuoco!' : sq.order.done ? 'In agguato' : 'Si apposta') : sq.order.done ? 'In posizione' : sq.order.pts && sq.order.pts[sq.order.i] && sq.order.pts[sq.order.i].assault ? 'Assalto' : legLabel(sq.order)) : 'Ferma';
+    const ord = !ms.length ? 'Persa' : riding ? 'A bordo' : sq.order.t === 'board' ? 'Sale a bordo' : sq.order.t === 'ride' ? (ms.some(m => m.rideOn) && sq.order.done ? 'Sulla jeep' : 'Sale sulla jeep') : sq.order.t === 'garrison' ? 'Entra' : sq.order.t === 'garrisoned' ? 'Nell\'edificio' : sq.order.t === 'follow' ? 'Segue' : sq.order.t === 'recon' ? (sq.order.halt ? 'Contatto' : 'Ricognizione') :sq.order.t === 'escort' ? 'Scorta' : sq.order.watch && sq.order.done ? 'Sorveglia' : sq.order.retreat && !sq.order.done ? 'Ripiega' : sq.order.t === 'attack' ? 'Attacca' : sq.order.t === 'suppress' ? 'Soppressione' : sq.order.t === 'move' ? (sq.order.ambush ? (sq.order.sprung ? 'Agguato: fuoco!' : sq.order.done ? 'In agguato' : 'Si apposta') : sq.order.done ? 'In posizione' : sq.order.pts && sq.order.pts[sq.order.i] && sq.order.pts[sq.order.i].assault ? 'Assalto' : legLabel(sq.order)) : 'Ferma';
     { const nr = ms.reduce((a, m) => a + (seatsOf(m) > 0 ? ridersOf(m).length : 0), 0); if (nr) text(nr + ' a bordo', 238, y + 25, 10, '#4fe3e0', 'right'); } // a jeep's riders
     text(heard ? ord : 'Fuori portata', 238, y + 39, 11, heard ? HC.dim : HC.warn, 'right');
     card.gait = null;

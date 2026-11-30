@@ -40,6 +40,9 @@ function dmgTo(e, amt, kind, src, hit) {
     amt *= dtypeK(D.dtype, true) * A.k;
     if (!D.splash && D.dtype !== 'bullet') e.lastHit = { side, t: state.t };
   } else if (D.dtype) amt *= dtypeK(D.dtype, false); // a soldier: how much of that type counts
+  if (e.veh && src && !D.splash && kind !== 'blast' && kind !== 'crush' && kind !== 'drown' && typeof hullDown === 'function' && hullDown(e, src)) { // iteration 152: only the turret shows over the crest (hulldown.js)
+    amt *= tune.hd_taken; if (state.t - (e.hdShownT || -99) > 2) { e.hdShownT = state.t; floatText(e.x, e.y + 5.2, e.z, 'scafo coperto', '#9fd0ff'); }
+  }
   if (e.kind === 'tank' && kind !== 'bullet' && kind !== 'heavy') amt *= 1 - Math.min(0.9, tankStats().armor);
   if (e.kind === 'tank') amt *= tankStats().hullArmor;
   if (kind === 'blast' && ENEMY[e.kind] && ENEMY[e.kind].blastK) amt *= ENEMY[e.kind].blastK;

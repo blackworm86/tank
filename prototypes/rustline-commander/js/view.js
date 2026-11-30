@@ -893,10 +893,25 @@ function syncModel(e) {
   if (u.rig) rigUpdate(e, m, u); // js/assets.js: springs, wheels, tracks, aerials; the blast
 }
 /**
- * The fog of war on the map: a dark see-through sheet laid over the tops of the voxels (ground, trees,
- * roofs), one vertex per 2x2 cell corner, its alpha growing where nobody sees (world.vis). The vertex
- * blend gives the fog a soft edge.
+ * The fog of war on the map, as in a classic real-time strategy game (iteration 154; the director: "Voglio che la
+ * mappa non ancora esplorata sia completamente nera, e quella esplorata ma non attualmente visibile sia "grigiata",
+ * come un qualsiasi RTS tipo Warcraft 3"): a sheet laid over the tops of the voxels (ground, trees, roofs), one
+ * vertex per 2x2 cell corner. Land nobody has reached (world.exp) is solid black, the sheet raised over its trees and
+ * roofs; land seen before but watched by nobody now (world.vis) lies under a grey veil that dulls its colours. The
+ * edges blend over a cell or two.
  */
+const FOG_VS = `
+  attribute float aE; attribute float aV;
+  varying float vE; varying float vV;
+  void main() { vE = aE; vV = aV; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+const FOG_FS = `
+  uniform float uUnknown, uDark; uniform vec3 uGrey;
+  varying float vE; varying float vV;
+  void main() {
+    float unk = 1.0 - smoothstep(0.1, 0.9, vE);      // 1 where nobody has been
+    float aK = (1.0 - vV) * uDark;                     // seen before, unseen now: the grey veil
+    gl_FragColor = vec4(mix(uGrey, vec3(0.0), unk), mix(aK, uUnknown, unk));
+  }`;
 function updateFogMesh() {
   const G = world.visG, V = world.vis, N = world.N;
   if (!G || !V || !tune.fog) { if (R3.fog) R3.fog.visible = false; return; }
@@ -905,27 +920,47 @@ function updateFogMesh() {
     if (R3.fog) R3.scene.remove(R3.fog);
     const g = new THREE.BufferGeometry(), idx = [];
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * n * 3), 3));
-    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * n * 4), 4));
+    g.setAttribute('aE', new THREE.BufferAttribute(new Float32Array(n * n), 1));
+    g.setAttribute('aV', new THREE.BufferAttribute(new Float32Array(n * n), 1));
     for (let z = 0; z < G; z++) for (let x = 0; x < G; x++) { const a = x + n * z, b = a + 1, c = a + n, d = c + 1; idx.push(a, c, b, b, c, d); }
     g.setIndex(idx);
-    R3.fog = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
+    const mt = new THREE.ShaderMaterial({ vertexShader: FOG_VS, fragmentShader: FOG_FS, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+      uniforms: { uUnknown: { value: 1 }, uDark: { value: 0.6 }, uGrey: { value: new THREE.Color(0.09, 0.092, 0.097) } } });
+    R3.fog = new THREE.Mesh(g, mt);
     R3.fog.renderOrder = 20; R3.fog.frustumCulled = false; R3.scene.add(R3.fog); R3.fogG = G; R3.fogN = -1;
   }
   R3.fog.visible = true;
+  const U = R3.fog.material.uniforms; U.uUnknown.value = tune.fog_unknown; U.uDark.value = tune.fog_dark;
   if (R3.fogN === world.visN) return; R3.fogN = world.visN;
-  const P = R3.fog.geometry.attributes.position, C = R3.fog.geometry.attributes.color, dark = tune.fog_dark, H = world.hmap;
+  const P = R3.fog.geometry.attributes.position, AE = R3.fog.geometry.attributes.aE, AV = R3.fog.geometry.attributes.aV, H = world.hmap;
   const vis = (x, z) => V[Math.max(0, Math.min(G - 1, x)) + G * Math.max(0, Math.min(G - 1, z))];
   const X = world.exp && world.exp.length === G * G ? world.exp : null, ex = (x, z) => X[Math.max(0, Math.min(G - 1, x)) + G * Math.max(0, Math.min(G - 1, z))];
   const top = (x, z) => { x = Math.max(0, Math.min(N - 1, x)); z = Math.max(0, Math.min(N - 1, z)); return Math.max(world.gsm[x + N * z], H[x + N * z]); };
+  // the black's lid: over each corner the highest top within 8 m, smoothed twice, so it lies as a soft sheet over
+  // trees and roofs instead of draping into tents (once per map: it stands only over land nobody has reached, where
+  // nothing is blown away; 2-8 ms, so never every frame)
+  if (!R3.fogLid || R3.fogLidGen !== world.gen || R3.fogLid.length !== n * n) {
+    R3.fogLidGen = world.gen;
+    let L = new Float32Array(n * n), T2 = new Float32Array(n * n);
+    for (let z = 0; z <= G; z++) for (let x = 0; x <= G; x++) { let m = world.WL; for (let dz = -4; dz <= 4; dz += 2) for (let dx = -4; dx <= 4; dx += 2) m = Math.max(m, top(x * 2 + dx, z * 2 + dz)); L[x + n * z] = m; }
+    for (let pass = 0; pass < 2; pass++) {
+      for (let z = 0; z <= G; z++) for (let x = 0; x <= G; x++) { let s = 0, c = 0; for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) { const xx = x + dx, zz = z + dz; if (xx < 0 || zz < 0 || xx > G || zz > G) continue; s += L[xx + n * zz]; c++; } T2[x + n * z] = Math.max(L[x + n * z] - 1.5, s / c); }
+      const t = L; L = T2; T2 = t;
+    }
+    R3.fogLid = L;
+  }
+  const LID = R3.fogLid;
   for (let z = 0; z <= G; z++) for (let x = 0; x <= G; x++) {
     const i = x + n * z, wx = x * 2, wz = z * 2;
     const v = (vis(x - 1, z - 1) + vis(x, z - 1) + vis(x - 1, z) + vis(x, z)) / 4;
     const e = X ? (ex(x - 1, z - 1) + ex(x, z - 1) + ex(x - 1, z) + ex(x, z)) / 4 : 0;
     const h = Math.max(world.WL, top(wx - 1, wz - 1), top(wx, wz - 1), top(wx - 1, wz), top(wx, wz));
-    P.setXYZ(i, wx, h + 0.15 + (1 - e) * tune.fog_lid, wz); // unexplored land is covered by a lid above trees and roofs
-    C.setXYZW(i, 0.01, 0.02, 0.04, (1 - e) * tune.fog_unknown + e * (1 - v) * dark); // unexplored: near black; explored but unseen: dim
+    // known land: the veil lies on it; anything short of fully known: the sheet stays up on its smooth lid, so the
+    // black's soft edge never slices through a roof or a tree
+    P.setXYZ(i, wx, e > 0.995 ? h + 0.15 : LID[i] + tune.fog_lid, wz);
+    AE.setX(i, e); AV.setX(i, v); // the shader makes the black and the grey veil from these
   }
-  P.needsUpdate = true; C.needsUpdate = true;
+  P.needsUpdate = true; AE.needsUpdate = true; AV.needsUpdate = true;
 }
 /** The workshop's Moduli tab looks at the command vehicle up close, turning; the play camera comes back after. */
 function previewCam() {

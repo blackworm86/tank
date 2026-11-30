@@ -17,6 +17,34 @@ window.CONFIG = {
   map_size: { value: 192, min: 96, max: 256, step: 16 },        // voxels per side
   water_level: { value: 4, min: 2, max: 8, step: 1 },           // water surface height, voxels
   mountain_amount: { value: 1, min: 0, max: 2, step: 0.1 },     // how tall the ridges grow
+  land_relief: { value: 11, min: 0, max: 20, step: 0.5 },        // iteration 148: the rolling of the low ground (m; was fixed at 11)
+  road_camp_gap: { value: 18, min: 6, max: 40, step: 1 },        // iteration 148: the road passes this far off a camp's pad, under its eyes, never through it
+  // iteration 149: the tactical map (js/systems/tacmap.js)
+  tac_high_q: { value: 0.75, min: 0.5, max: 0.95, step: 0.05 },   // the dry land above this share of heights, standing over its round, is high ground
+  tac_overlook_prom: { value: 2.5, min: 1, max: 8, step: 0.5 },   // how far an overlook stands over the land 24 m round it (m)
+  tac_overlooks: { value: 5, min: 0, max: 10, step: 1 },          // overlooks a map has at most
+  tac_overlook_gap: { value: 40, min: 15, max: 80, step: 5 },     // metres between two overlooks at least
+  tac_choke_w: { value: 12, min: 4, max: 30, step: 1 },           // a road point where the way across is narrower than this (m) is a chokepoint
+  tac_cache_road: { value: 26, min: 6, max: 40, step: 2 },        // a hidden cache lies at least this far from any road
+  tac_caches: { value: 2, min: 0, max: 5, step: 1 },              // hidden caches a map has
+  // iterations 148, 150, 152: signs before contact, overlooks, caches, the quiet tank, mines (js/systems/intel.js)
+  camp_smoke_t: { value: 0.8, min: 0.2, max: 5, step: 0.1 },      // seconds between two puffs of a camp's smoke column (seen over the trees)
+  intel_hear: { value: 75, min: 20, max: 150, step: 5 },          // a camp is heard this far from the tank or our men (a patrol 0.75 of it, an ambush 0.45 and by a scout only)
+  intel_scout_k: { value: 1.35, min: 1, max: 2, step: 0.05 },     // a scout hears this much farther
+  overlook_r: { value: 4, min: 2, max: 10, step: 0.5 },           // metres from an overlook's top that count as standing on it
+  overlook_time: { value: 1.5, min: 0, max: 6, step: 0.5 },       // seconds up there before the land round is surveyed
+  overlook_reveal: { value: 85, min: 30, max: 160, step: 5 },     // metres an overlook's survey explores (camps marked to 1.3 times it)
+  overlook_hint: { value: 110, min: 30, max: 200, step: 10 },     // an overlook shows on the minimap within this of the tank, or once explored
+  cache_scrap: { value: 45, min: 0, max: 200, step: 5 },          // scrap in a hidden cache (with ammo and a chance of loot)
+  cache_hint: { value: 70, min: 0, max: 200, step: 5 },           // a cache shows as "?" on the minimap within this of the tank
+  quiet_k: { value: 0.65, min: 0.3, max: 1, step: 0.05 },         // at infantry pace the tank is noticed at this share of the raiders' sight
+  scout_hide_k: { value: 0.6, min: 0.3, max: 1, step: 0.05 },     // a scout standing still is noticed at this share of it
+  mine_spot_scout: { value: 12, min: 3, max: 30, step: 1 },       // a scout sees a mine this far (with a line to it)
+  mine_spot_eng: { value: 10, min: 3, max: 30, step: 1 },         // an engineer the same
+  mine_eng_go: { value: 25, min: 0, max: 60, step: 1 },           // an engineer this near a seen mine, with no fight about, goes to make it safe
+  mine_disarm: { value: 3, min: 0.5, max: 10, step: 0.5 },        // seconds to make a mine safe
+  mine_dmg: { value: 140, min: 0, max: 400, step: 10 },           // an anti-tank mine on a hull
+  ied_dmg: { value: 70, min: 0, max: 300, step: 5 },              // a roadside bomb
   terrain_look: { value: 0, min: 0, max: 1, step: 1 },          // 0 = voxel ground with sloped ramps (the test look), 1 = the smooth detailed ground (grass, mud, rock, asphalt)
   terrain_detail: { value: 3, min: 1, max: 4, step: 1 },        // ground mesh subdivisions per voxel: more = finer relief
   terrain_grain: { value: 0.16, min: 0, max: 0.6, step: 0.02 }, // small bumps in the ground, metres
@@ -144,8 +172,9 @@ window.CONFIG = {
   bridge_steel_len: { value: 40, min: 12, max: 120, step: 1 },     // a bridge longer than this is a steel truss
   bridge_steel: { value: 0.3, min: 0, max: 1, step: 0.05 },        // chance a bridge longer than bridge_wood_len is a steel truss anyway
   terrace_on: { value: 1, min: 0, max: 1, step: 1 },             // iteration 136: the land settles on levels (1) or keeps its free relief (0)
-  terrace_step: { value: 3, min: 1, max: 6, step: 0.5 },          // metres between two levels
-  terrace_levels: { value: 3, min: 1, max: 6, step: 1 },          // levels over the low ground at most (a valley's or basin's rock wall one more)
+  terrace_step: { value: 4, min: 1, max: 6, step: 0.5 },          // metres between two levels (iteration 148: 4, was 3: fewer, clearer tiers)
+  terrace_levels: { value: 2, min: 1, max: 6, step: 1 },          // levels over the low ground at most (iteration 148: 2, was 3; approved 2-3 levels, at most 15 m) (a valley's or basin's rock wall one more)
+  terrace_low_k: { value: 0.2, min: 0, max: 1, step: 0.05 },     // iteration 148: how much of its rolling the low ground keeps (1 = all, as before)
   terrace_share: { value: 0.4, min: 0.1, max: 0.8, step: 0.05 },  // the share of the dry land on the first level or above (half of it on the second, and so on)
   tower_max: { value: 2, min: 0, max: 8, step: 1 },               // iteration 136: towers on a city map at most (landmarks)
   tower_floors_min: { value: 6, min: 3, max: 15, step: 1 },       // a tower's storeys, least
@@ -198,9 +227,9 @@ window.CONFIG = {
   fog: { value: 1, min: 0, max: 1, step: 1 },                   // 1: fog of war, raiders shown only while seen by the tank or a friend in radio reach
   tank_sight: { value: 50, min: 10, max: 120, step: 1 },          // how far the command tank's crew spots enemies
   fog_shot_reveal: { value: 1.5, min: 0, max: 6, step: 0.5 },    // seconds a raider's shot gives its place away (near the radio ring)
-  fog_unknown: { value: 0.97, min: 0, max: 1, step: 0.01 },     // how dark the ground nobody has explored yet is drawn (map and minimap)
-  fog_lid: { value: 11, min: 0, max: 30, step: 1 },              // how high the unexplored fog sits above the ground, covering trees and buildings
-  fog_dark: { value: 0.7, min: 0, max: 0.9, step: 0.05 },      // how dark the ground nobody sees is drawn
+  fog_unknown: { value: 1, min: 0, max: 1, step: 0.01 },         // how black the ground nobody has explored yet (1: solid, as in a classic RTS)
+  fog_lid: { value: 4, min: 0, max: 30, step: 1 },               // how high the unexplored black sits over the highest tree trunk or roof near it (iteration 154: over a smoothed top, not the ground; 4 m clears the crowns)
+  fog_dark: { value: 0.72, min: 0, max: 0.9, step: 0.02 },      // how thick the grey veil over ground seen before but watched by nobody now
   posture_memory: { value: 8, min: 1, max: 30, step: 1 },        // seconds a squad counts as 'shot at' (the Rispondi al fuoco rule of engagement)
   stealth_speed: { value: 0.7, min: 0.3, max: 1, step: 0.05 },   // a soldier's speed in the Furtiva gait
   run_speed: { value: 1.25, min: 1, max: 2.5, step: 0.05 },      // a soldier's speed in the Di corsa gait, the usual one (iteration 114: was 1.4 and held fire on the move; now it fires, worse: run_acc)
@@ -902,6 +931,32 @@ window.CONFIG = {
   retreat_time: { value: 20, min: 5, max: 60, step: 1 },        // seconds a beaten group stays back before fighting on
   circle_radius: { value: 18, min: 8, max: 35, step: 1 },       // the distance technicals circle their target at
   leash: { value: 22, min: 5, max: 80, step: 1 },               // how far camp raiders chase from home
+  // iteration 151 (approved: "posture (guardia preparata, imboscata, pattuglia), ritirata ordinata, rinforzi via radio")
+  reinforce_delay: { value: 8, min: 0, max: 30, step: 1 },      // seconds their radioman needs on the radio before help is sent (kill him first and none comes)
+  guard_counter: { value: 26, min: 5, max: 60, step: 1 },       // a camp's riflemen leave their posts only when the enemy is this close to the camp's centre
+  guard_r: { value: 6, min: 2, max: 15, step: 1 },              // how far round his post a guard looks for cover
+  ambush_groups: { value: 2, min: 0, max: 4, step: 1 },         // most ambush groups at the chokepoints in a sector (none in the first sector)
+  ambush_leash: { value: 16, min: 6, max: 40, step: 1 },        // how far an ambush group follows from its post
+  foe_ambush_kill: { value: 26, min: 8, max: 60, step: 1 },     // a hidden ambush holds its fire until a target is this close
+  foe_ambush_seen: { value: 14, min: 4, max: 40, step: 1 },     // until it opens fire an ambush shows only this close (a scout 1.6 times as far)
+  // iteration 153 (approved: "ricognizione alleata, carro e fanteria che si proteggono a vicenda, vie di fuga"): js/systems/recon.js
+  recon_ahead: { value: 30, min: 10, max: 60, step: 1 },        // metres ahead of the tank a squad on recon goes
+  recon_step: { value: 8, min: 3, max: 20, step: 1 },           // the tank moves this far before the recon squad moves on to a new point
+  recon_resume: { value: 12, min: 3, max: 40, step: 1 },        // seconds without a contact before the recon squad goes on
+  callfire_cd: { value: 15, min: 5, max: 60, step: 1 },         // seconds between one squad's calls for fire
+  callfire_keep: { value: 20, min: 5, max: 60, step: 1 },       // seconds the called enemy stays marked
+  callfire_k: { value: 0.4, min: 0.1, max: 1, step: 0.05 },     // our others weigh the called enemy as this much nearer
+  guard_tank_r: { value: 30, min: 5, max: 60, step: 1 },        // a rocket man this close to the tank...
+  guard_rocket_k: { value: 0.25, min: 0.05, max: 1, step: 0.05 }, // ...weighs this much nearer to our infantry: they take him first
+  escape_r: { value: 10, min: 3, max: 25, step: 1 },            // a soldier falling back keeps this far round each enemy he sees
+  // iteration 152 (approved: "mezzi in scafo coperto, nemici e alleati"): js/systems/hulldown.js
+  hd_on: { value: 1, min: 0, max: 1, step: 1 },                 // vehicles look for hull-down spots (0: never)
+  hd_taken: { value: 0.5, min: 0.1, max: 1, step: 0.05 },       // share of each hit a hull-down vehicle takes from the side it is covered on
+  hd_min: { value: 0.8, min: 0.3, max: 2, step: 0.1 },          // the crest in front rises at least this much above the hull's ground...
+  hd_max: { value: 2.2, min: 1, max: 4, step: 0.1 },            // ...and no more than this, so the gun clears it
+  hd_gun_h: { value: 2.6, min: 1.5, max: 4, step: 0.1 },        // the gun's height for the check that it still sees its target
+  hd_seek: { value: 14, min: 3, max: 25, step: 1 },             // how far a vehicle looks for a hull-down spot (14: half the places have one in reach)
+  hd_rethink: { value: 4, min: 1, max: 15, step: 0.5 },         // seconds between its looks
 
   // ---- Campaign, waves and missions (js/campaign.js, js/content/base/missions.js) ----
   horde_time: { value: 420, min: 30, max: 900, step: 10 },       // seconds on a sector before the Horde's hunters come

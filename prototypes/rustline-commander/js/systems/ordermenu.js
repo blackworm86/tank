@@ -92,6 +92,8 @@ function quickMenuItems(g, sel) {
   if (riders && own.length) extra.unshift({ key: 'J', label: own.length === 1 ? 'Sali su ' + UT[own[0].kind].name + ' (' + rideFree(own[0]) + ' posti)' : 'Salite sui vostri mezzi', col: '#4fe3e0', desc: DESC.ride, act: all(sq => { const v = transportOf(sq); if (v && rideFree(v) > 0) orderRide(sq, v); }) });
   if (riders && !onTank && tk.alive && tankStats().seats > 0) extra.unshift({ key: 'B', label: 'Sali sul carro (' + Math.max(0, seatsFree()) + ' posti)', desc: DESC.board, off: seatsFree() <= 0, act: () => { let any = false; for (const sq of sel) if (inRadio(sq)) any = orderBoard(sq) || any; else say(sq.name, 'Fuori portata radio: non vi sentiamo.', '#e0a070'); if (any) sfx('radio'); } });
   const items = [primaryOrder(g, sel)];
+  // iteration 153 (approved: "Avanti in ricognizione"): on the tank, a squad with men on foot can go ahead of it
+  if (onTank && tk.alive && ms.some(m => !m.veh)) items.push({ key: 'R', label: 'Avanti in ricognizione', col: '#9fd8ff', desc: DESC.recon(), act: all(orderRecon) });
   // iteration 144: getting off a vehicle or out of a building is never pushed off the menu by the climb-on rows
   extra.sort((a, b) => (b.key === 'U') - (a.key === 'U'));
   for (const it of extra) { if (items.length >= 3) break; if (!items.some(o => o.label === it.label)) items.push(it); }
@@ -100,6 +102,7 @@ function quickMenuItems(g, sel) {
 }
 /** What each order does, shown at the menu's foot under the highlighted row. */
 const DESC = {
+  recon: () => 'Vanno ' + Math.round(tune.recon_ahead) + ' m davanti al carro, in silenzio e di riparo in riparo; al primo contatto si fermano al coperto e dicono cosa vedono e dove.',
   sector: () => 'Ci vanno e tengono il settore della freccia (' + Math.round(tune.watch_arc) + '°, il cecchino ' + Math.round(tune.sector_arc_sniper) + '°): sparano a chi ci entra, mirando meglio; a chi arriva entro ' + Math.round(tune.sector_close) + ' m rispondono comunque.',
   areaSupp: () => 'Ci vanno e tengono un fuoco continuo sulla punta della freccia, anche senza vedere nessuno: chi è entro ' + tune.supp_area_r + ' m resta inchiodato a terra.',
   storm: () => 'Vanno alla porta, lanciano dentro un flashbang (i nemici restano storditi ' + Math.round(tune.flash_time) + ' s) ed entrano: dentro si combatte da vicino. ' + Math.round(tune.squad_flashes) + ' flashbang per squadra a settore.',

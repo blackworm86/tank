@@ -53,6 +53,15 @@ function newRun(carry) {
     patrolKinds(p, g).forEach((k, i) => { const q = spotNear(p.x, p.z, i); addRaider(g, k, q.x, q.z, p.tier); }); // enemies.js: gangs, packs, rabble
     if (!p.first && p.tier >= 3 && rng() < 0.6) { const q = spotNear(p.x, p.z, 5); addRaider(g, 'technical', q.x, q.z, p.tier); }
   }
+  // iteration 151 (approved posture "imboscata": "un gruppo nascosto su una strettoia, apre il fuoco tutti insieme"): from
+  // sector 2 on, 1-2 groups on the posts js/systems/tacmap.js found over the chokepoints, more with the tier
+  const tier = (world.spec && world.spec.tier) || 1, posts = (world.tac && world.tac.ambush) || [];
+  const na = tier <= 1 ? 0 : Math.min(tune.ambush_groups, posts.length, tier >= 3 ? 2 : 1);
+  for (const a of posts.slice().sort((p, q) => q.s - p.s).slice(0, na)) {
+    const g = newGroup('ambush', a.x, a.z, null); g.post = a;
+    const kinds = ['r_rifle', 'r_rifle', 'r_mg'].concat(tier >= 2 ? ['r_rpg'] : [], tier >= 3 ? ['r_rifle'] : []);
+    kinds.forEach((k, i) => { const q = spotNear(a.x, a.z, i); addRaider(g, k, q.x, q.z, tier); });
+  }
   const f = s.fortress;
   if (f.kind === 'fortress' && !state.final) { // the old Chief's fortress (a map with no campaign)
   const fg = newGroup('fort', f.x + 0.5, f.z + 0.5, f);

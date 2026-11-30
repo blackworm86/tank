@@ -14,7 +14,8 @@ function updateFog() {
     if (!tune.fog) { e.seen = true; continue; }
     let s = state.t - (e.firedT || -99) < tune.fog_shot_reveal && tk.alive && dist2(e, tk) < (R + 25) ** 2;
     for (let k = 0; k < eyes.length && !s; k++) {
-      const f = eyes[k], r = sightOf(f);
+      const f = eyes[k], amb = e.group && e.group.kind === 'ambush' && !e.group.alert; // iteration 151: an unsprung ambush shows only close (a scout sees it farther)
+      const r = amb ? Math.min(sightOf(f), tune.foe_ambush_seen * (f.kind === 'scout' ? 1.6 : 1)) : sightOf(f);
       if (dist2(f, e) <= r * r && canSee(f, e)) s = true;
     }
     e.seen = s || state.t < (e.pingT || 0); // a radar pulse shows them for a while
