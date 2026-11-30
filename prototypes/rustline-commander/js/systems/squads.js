@@ -212,7 +212,7 @@ function nearestSeenFoe(m, maxD) {
 }
 function nearestEnemyTo(x, z, team, maxD) {
   let best = null, bd = maxD * maxD;
-  for (const e of state.ents) if (e.alive && e.team !== team) { const d = (e.x - x) ** 2 + (e.z - z) ** 2; if (d < bd) { bd = d; best = e; } }
+  for (const e of state.ents) if (e.alive && e.team !== team && e.surr == null) { const d = (e.x - x) ** 2 + (e.z - z) ** 2; if (d < bd) { bd = d; best = e; } }
   return best;
 }
 /**
@@ -386,7 +386,7 @@ function roleUpkeep(sq, ms) {
   const marching = sq.order.t === 'move' && !sq.order.done;
   let told = false;
   for (const m of ms) {
-    if (m.veh || m.inside || m.garrison || m.task) continue; // a soldier on a task (iteration 71) does it first
+    if (m.veh || m.inside || m.garrison || m.task || m.morS === 'broken') continue; // a soldier on a task (iteration 71) does it first; a broken one runs (morale.js)
     const th = (m.target && m.target.alive && m.target) || (m.shotBy && m.shotBy.alive && state.t - m.shotT < 6 && m.shotBy) || null;
     if (th) { m.combatT = state.t; m.threat = th; }
     if (m.kind === 'sniper') { sniperUpkeep(m, sq); continue; }
@@ -538,7 +538,7 @@ function squadUpkeep(sq, dt) {
     if (!heard) { sq.order = { t: 'hold' }; say(sq.name, 'Segnale perso, teniamo la posizione.', '#e0a070'); return; }
     sq.formFace = tk.heading;
     if (!followInForm(sq, ms)) ms.forEach((m, i) => {
-      if (m.task) return; // on a task (iteration 71)
+      if (m.task || m.morS === 'broken') return; // on a task (iteration 71), or broken and running (morale.js)
       if (m.kind === 'sniper' && !m.veh) return; // its own post (roleUpkeep)
       if (state.t - (m.combatT || -99) < 6 && !m.veh) return; // fighting: stays in its cover till it is over
       const a = tk.heading + Math.PI + (i - (ms.length - 1) / 2) * 0.45 + (sq.id % 2 ? 0.6 : -0.6) * (1 + (sq.id >> 1) * 0.5), r = 7 + (sq.id >> 1) * 2 + (m.veh ? 3 : 0) + (m.kind === 'medic' ? 4 : 0);
