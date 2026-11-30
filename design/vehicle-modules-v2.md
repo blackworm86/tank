@@ -263,6 +263,13 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   - un colpo dall'alto (obice, mortai dei predoni, molotov) mostra dove cade: un anello arancione che si stringe fino
     all'impatto, grande quanto l'esplosione;
   - railgun: una sbarra blu elettrico che svanisce in un secondo, con archi che crepitano lungo il tiro.
+- Lanciamissili (iterazione 113; il direttore: "al momento lancia i missili in linea retta come se fosse il
+  lanciarazzi a carica cava; i missili del lanciamissili dovrebbero seguire invece una traiettoria da MLRS, su bersagli
+  multipli"): ogni razzo sale ripido fino a un culmine pari al 40% della distanza (almeno 10 m) e ricade quasi in
+  verticale sul suo bersaglio, a 24 m/s sul terreno: 1,7 s a 40 m, 2,7 s a 65 m. La salva parte a raffica e si apre a
+  ventaglio sui punti segnati; ogni razzo mostra l'anello di caduta. La linea di tiro e l'alzo del lanciatore seguono
+  l'arco; i razzi guidati del livello 3 inseguono il mezzo anche sull'arco (`salvoArc`, `salvo_hspeed`, `salvo_loft`,
+  `salvo_apex_min`).
 - Coassiale (iterazione 111; il direttore: "voglio che la mitragliatrice coassiale mostri diverse animazioni a seconda
   del livello, traccianti, sbuffi di polvere quando colpisce a terra"): ogni colpo fa un lampo in volata, più grande a
   ogni livello; un tracciante ogni 4 colpi al livello 0, ogni 3 all'1, ogni 2 al 2, tutti al 3, dal giallo-arancio al

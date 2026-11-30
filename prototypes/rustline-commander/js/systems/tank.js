@@ -192,7 +192,8 @@ function tankMuzzle(tk, off) {
 function lineOfFire(tk, S, a, asBullet) {
   const beam = !asBullet && (S.wkind === 'rail' || S.wkind === 'laser'), how = !asBullet && S.wkind === 'howitzer';
   const bullet = asBullet || S.wkind === 'bullet' || S.wkind === 'flame' || beam, { x: mx, y: my, z: mz } = tankMuzzle(tk, bullet && !beam ? 2.2 : 1.2 + S.barrel);
-  const g = how ? tune.how_g : bullet ? 0 : S.shotG || tune.shell_gravity, D = Math.max(0.5, Math.hypot(a.x - mx, a.z - mz)), T = how ? tune.how_flight : D / (S.shotSpeed || tune.shell_speed);
+  const D = Math.max(0.5, Math.hypot(a.x - mx, a.z - mz)), arc = !asBullet && S.wkind === 'salvo' ? salvoArc(D) : null; // iteration 113: the salvo's high arc
+  const g = how ? tune.how_g : arc ? arc.g : bullet ? 0 : S.shotG || tune.shell_gravity, T = how ? tune.how_flight : arc ? arc.T : D / (S.shotSpeed || tune.shell_speed);
   const ty = (bullet ? a.y + 0.6 : a.y), vy = (ty - my + 0.5 * g * T * T) / T;
   const pts = []; let block = -1;
   for (let k = 0; k <= 32; k++) {
@@ -313,7 +314,7 @@ function launch(p, x, y, z, tx, ty, tz, speed, g) {
   const dx = tx - x, dz = tz - z, D = Math.max(0.5, Math.hypot(dx, dz)), t = D / speed;
   Object.assign(p, { x, y, z, ox: x, oz: z, vx: dx / t, vz: dz / t, vy: (ty - y + 0.5 * g * t * t) / t, g, life: t + 2 });
   // iteration 110: a shell from above (the howitzer, a mortar, a molotov) shows where it falls, a ring shrinking until it lands
-  if (p.kind === 'mortar' && !p.grenade && !p.smoke) state.marks.push({ x: tx, y: ty, z: tz, t: 0, life: t, col: 0xff7a10, r: Math.max(1, (p.blast || 1) * 0.8) });
+  if ((p.kind === 'mortar' && !p.grenade && !p.smoke) || p.salvo) state.marks.push({ x: tx, y: ty, z: tz, t: 0, life: t, col: 0xff7a10, r: Math.max(1, (p.blast || 1) * 0.8) });
   if (!p.dtype) p.dtype = DTYPE_OF_KIND[p.kind] || 'he'; // js/damage.js
   state.proj.push(p);
 }
