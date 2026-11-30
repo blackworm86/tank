@@ -83,7 +83,7 @@ function kill(e, src, kind) {
     say('Radio', 'Il carro comando è distrutto...', '#ff7a6a');
   } else if (e.squad) {
     const sq = e.squad; // he stays on the card, crossed out, till pruneFallen takes him off (squads.js)
-    say(sq.name, alive(sq).length ? (kind === 'drown' ? 'Uomo in acqua, l\'abbiamo perso!' : 'Uomo a terra!') : 'Squadra annientata.', '#ff7a6a');
+    say(sq.name, alive(sq).length ? (kind === 'drown' ? 'Uomo in acqua, l\'abbiamo perso!' : (e.name ? e.name + (e.fem ? ' è caduta!' : ' è caduto!') : 'Uomo a terra!')) : 'Squadra annientata.', '#ff7a6a');
     if (!alive(sq).length) sq.selected = false;
   }
 }

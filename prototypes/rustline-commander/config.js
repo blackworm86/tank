@@ -171,7 +171,8 @@ window.CONFIG = {
   fog_dark: { value: 0.7, min: 0, max: 0.9, step: 0.05 },      // how dark the ground nobody sees is drawn
   posture_memory: { value: 8, min: 1, max: 30, step: 1 },        // seconds a squad counts as 'shot at' (the Rispondi al fuoco rule of engagement)
   stealth_speed: { value: 0.7, min: 0.3, max: 1, step: 0.05 },   // a soldier's speed in the Furtiva gait
-  run_speed: { value: 1.4, min: 1, max: 2.5, step: 0.05 },       // a soldier's speed in the Di corsa gait (no fire on the move)
+  run_speed: { value: 1.25, min: 1, max: 2.5, step: 0.05 },      // a soldier's speed in the Di corsa gait, the usual one (iteration 114: was 1.4 and held fire on the move; now it fires, worse: run_acc)
+  run_acc: { value: 0.7, min: 0.2, max: 1, step: 0.05 },         // a running soldier's aim, x
   sight_range: { value: 34, min: 10, max: 80, step: 1 },        // how far any soldier spots enemies
 
   // ---- Command tank: hull (js/systems/vehicle.js, js/systems/tank.js) ----

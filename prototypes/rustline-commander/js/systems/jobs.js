@@ -62,7 +62,7 @@ function xpProgress(m) {
 function drawXpTip() {
   for (const c of UI.cards || []) for (const ic of c.icons || []) {
     if (!ic.m || !ic.m.alive || Math.abs(MS.x - ic.x) > 10 || Math.abs(MS.y - ic.y) > 11) continue;
-    const xp = xpProgress(ic.m), line = xp ? xp.line : UT[ic.m.kind].name + ' · ' + Math.ceil(ic.m.hp) + '/' + Math.ceil(ic.m.maxhp);
+    const xp = xpProgress(ic.m), line = (ic.m.name ? ic.m.name + ' · ' : '') + (xp ? xp.line : UT[ic.m.kind].name + ' · ' + Math.ceil(ic.m.hp) + '/' + Math.ceil(ic.m.maxhp)); // iteration 114: the name first
     ctx.font = '12px ' + FONT; const w = ctx.measureText(line).width + 20, y = ic.y - 12;
     rrect(252, y, w, 24, 5, 'rgba(24,18,14,0.94)', xp && xp.ready ? '#ffd36a' : '#8a7050');
     text(line, 262, y + 12, 12, HC.text, 'left');
