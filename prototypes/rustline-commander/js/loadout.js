@@ -175,9 +175,9 @@ function tankModDmg(side, kind, src) {
 /** The coaxial machine gun every hull carries: right button while driving. */
 function secWeapon() { return { id: 'coax', kind: 'bullet', dmg: tune.tank_mg_damage, rate: tune.tank_mg_rate, range: tune.tank_mg_range, heavy: false }; }
 /** One anti-tank rocket from the hull toward the aim. */
-function fireRocket(tk) {
-  const a = state.aimP; if (!a) return;
-  const R = tk.spread * a.dist * 0.6, an = rng() * 6.28, rr = Math.sqrt(rng()) * R;
+function fireRocket(tk, pt) { // pt: the point chosen with Shift (iteration 108), else the gun line's
+  const a = pt || state.aimP; if (!a) return;
+  const R = pt ? tune.sys_rocket_scatter : tk.spread * a.dist * 0.6, an = rng() * 6.28, rr = Math.sqrt(rng()) * R;
   const tx = a.x + Math.cos(an) * rr, tz = a.z + Math.sin(an) * rr, ty = (tk.aligned && rr < 1 ? a.y : hAt(tx, tz)) + 0.8;
   const sx = Math.cos(tk.turretYaw) * 0.9, sz = -Math.sin(tk.turretYaw) * 0.9;
   const P = tankPivot(tk), mx = P.x + Math.sin(tk.turretYaw) * 1.4 + sx, mz = P.z + Math.cos(tk.turretYaw) * 1.4 + sz, my = tk.vy + 2.3;
@@ -186,13 +186,48 @@ function fireRocket(tk) {
 }
 /** Seconds until system id is ready again (0: ready). */
 function sysWait(id) { return Math.max(0, ((state.sysCd || {})[id] || 0) - state.t); }
-/** Fires an active system. */
+/** Fires an active system; one aimed at points (S.aim) is armed instead, and fired with Shift (sysAiming). */
 function activateSystem(id) {
   const S = SYSTEMS[id], tk = state.tank; if (!S || !S.active || !tk.alive) return;
   if (sysWait(id) > 0) { say('Equipaggio', S.name + ': pronto tra ' + Math.ceil(sysWait(id)) + ' s.', '#e0a070'); return; }
+  if (S.aim) { // iteration 108: pick it, hold Shift, choose the point(s), let go
+    if (state.armSys === id) { disarmSystem(); say('Equipaggio', S.name + ': annullato.', '#c9b79a'); return; }
+    disarmSystem(); state.armSys = id; state.sysPts = [];
+    say('Equipaggio', S.name + ' pronto: tieni Maiusc, ' + (S.aim.n > 1 ? 'clicca fino a ' + S.aim.n + ' punti' : 'scegli il punto') + ' e rilascia.', '#8fe0ff'); return;
+  }
   state.sysCd[id] = state.t + S.cd;
   if (S.use) S.use(tk); // the entry's own effect
   say('Equipaggio', S.name + '!', '#8fe0ff');
+}
+/** Drops the armed system and the points laid for it. */
+function disarmSystem() { for (const m of state.sysPts || []) m.life = m.t; state.armSys = null; state.sysPts = []; }
+/** A value of an aimed system's aim: a number, or a function of the tuning. */
+function aimVal(v) { return typeof v === 'function' ? v() : v; }
+/** The point under the cursor for an aimed system, brought within its range of the tank; out: it was past it. */
+function sysPoint(tk, S) {
+  const m = state.mouse3; if (!m) return null;
+  const P = tankPivot(tk), dx = m.x - P.x, dz = m.z - P.z, d = Math.hypot(dx, dz) || 1, r = aimVal(S.aim.range), k = Math.min(1, r / d);
+  const x = P.x + dx * k, z = P.z + dz * k;
+  return { x, z, y: k < 1 ? Math.max(waterLevelAt(x, z), hAt(x, z)) : m.y, out: d > r + 0.5 };
+}
+/**
+ * The armed system's aim (iteration 108): while Shift is held each left click lays a point (up to S.aim.n); when Shift
+ * is let go the system fires at them, or at the cursor if none was laid, and its cooldown starts.
+ */
+function sysAiming(tk) {
+  const id = state.armSys; if (!id) return;
+  const S = SYSTEMS[id]; if (!S || !state.systems.includes(id) || !tk.alive) { disarmSystem(); return; }
+  const P = sysPoint(tk, S);
+  if (shiftHeld()) {
+    if (MS.lp && P && state.sysPts.length < S.aim.n) { const mk = { x: P.x, y: P.y, z: P.z, t: 0, life: 600, col: S.aim.col }; state.sysPts.push(mk); state.marks.push(mk); MS.lp = false; }
+    state.sysShift = true;
+  } else if (state.sysShift) {
+    state.sysShift = false;
+    const pts = state.sysPts.length ? state.sysPts.map(m => ({ x: m.x, y: m.y, z: m.z })) : P ? [P] : [];
+    disarmSystem();
+    if (!pts.length) return;
+    state.sysCd[id] = state.t + S.cd; S.useAt(tk, pts); say('Equipaggio', S.name + '!', '#8fe0ff');
+  }
 }
 /** True when the line from a to b crosses a smoke screen (they cannot see each other through it). */
 function smokeBlocks(a, b) {
@@ -229,7 +264,8 @@ function tankSystems(tk, dt) {
   }
   if (driving) for (const id of state.systems) { const k = SYSTEMS[id].active && sysKey(id); if (k && pressed(k)) activateSystem(id); }
   if (driving && pressed('Tab')) cycleShell();
-  if (state.salvo && state.salvo.n > 0 && state.t >= state.salvo.next) { fireRocket(tk); state.salvo.n--; state.salvo.next = state.t + 0.25; }
+  if (driving || state.armSys) sysAiming(tk);
+  if (state.salvo && state.salvo.n > 0 && state.t >= state.salvo.next) { const q = state.salvo; fireRocket(tk, q.pts && q.pts[(q.i = (q.i ?? -1) + 1) % q.pts.length]); q.n--; q.next = state.t + 0.25; }
   if (state.t < (state.repairUntil || 0)) tk.hp = Math.min(tk.maxhp, tk.hp + tk.maxhp * 0.35 / 4 * dt);
   if (modOn('autorep') && tk.hp < tk.maxhp && state.t - state.hurtT > tune.mod_autorep_wait) tk.hp = Math.min(tk.maxhp, tk.hp + tune.mod_autorep * dt);
   if (modOn('medbay')) for (const o of state.ents) if (o.alive && o.team === 0 && !o.veh && o.hp < o.maxhp && (o.inside || dist2(o, tk) < 64)) o.hp = Math.min(o.maxhp, o.hp + tune.mod_medbay * dt);

@@ -635,10 +635,10 @@ function taskGo(m, x, z, r) {
   return false;
 }
 /** A thrown smoke grenade lands: a cloud enemies cannot see through (smoke_nade_r wide, smoke_nade_time long). */
-function smokeAt(x, z) {
-  const r = tune.smoke_nade_r;
-  state.smokes.push({ x, z, r, until: state.t + tune.smoke_nade_time });
-  for (let i = 0; i < 16; i++) { const a = rng() * 6.28, q = rng() * r; state.fx.push({ kind: 'smoke', x: x + Math.cos(a) * q, y: hAt(x, z) + 1, z: z + Math.sin(a) * q, t: -rng() * 0.5, life: tune.smoke_nade_time, s: 2.2, rise: 0.3, col: 0xcfc8bd }); }
+function smokeAt(x, z, r = tune.smoke_nade_r, life = tune.smoke_nade_time) { // r, life: the tank's launcher throws a bigger one (iteration 108)
+  state.smokes.push({ x, z, r, until: state.t + life });
+  const n = Math.round(16 * Math.max(1, r / 4.5));
+  for (let i = 0; i < n; i++) { const a = rng() * 6.28, q = rng() * r; state.fx.push({ kind: 'smoke', x: x + Math.cos(a) * q, y: hAt(x, z) + 1, z: z + Math.sin(a) * q, t: -rng() * 0.5, life, s: 2.2 + r * 0.05, rise: 0.3, col: 0xcfc8bd }); }
   sfx('rpg', x, z);
 }
 /** A soldier throws something from where he stands to (x,z): a grenade's splinters, or smoke. */

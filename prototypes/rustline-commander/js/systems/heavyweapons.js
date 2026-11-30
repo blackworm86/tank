@@ -5,7 +5,7 @@
 // the railgun charges while the trigger is held and bores in a straight line through what it meets; the laser is a
 // beam that follows the turret, burns harder the longer it stays on one target and locks when it overheats; the
 // howitzer drops a shell on any point the tank or a friend in radio reach sees, only standing still and never close;
-// the rocket salvo lays marks under the cursor while held and ripples one rocket at each on release, then reloads an
+// the rocket salvo lays marks under the cursor while Shift is held (iteration 108) and ripples one rocket at each on release, then reloads an
 // empty pod standing still. Every number is in config.js (rail_*, laser_*, how_*, salvo_*); the Arma principale's
 // levels (lvl('gun')) add each weapon's own gain.
 'use strict';
@@ -14,7 +14,7 @@
 const HEAVY_KINDS = new Set(['rail', 'laser', 'howitzer', 'salvo']);
 
 /** True while the left button is held to fire the main weapon (not in a menu, the gun line known). */
-function mainHeld() { return state.mode === 'tank' && MS.l && !state.menu && !state.menuBlock && !!state.aimP; }
+function mainHeld() { return state.mode === 'tank' && MS.l && !shiftHeld() && !state.menu && !state.menuBlock && !!state.aimP; }
 /** True when the hull is (nearly) standing still. */
 function hullStill(tk) { return Math.abs(tk.speed) < 0.3; }
 /** Raiders within r metres of the tank are alerted to it (the railgun's flash, a salvo's launch). */
@@ -68,14 +68,14 @@ function updateHeavy(tk, S, dt) {
     const podMax = tune.salvo_pod * (lv >= 2 ? 2 : 1);
     if (tk.pod == null || tk.pod > podMax) tk.pod = podMax;
     tk.marks = tk.marks || []; tk.queue = tk.queue || [];
-    const m = state.mouse3;
-    if (held && tk.pod > 0 && !tk.queue.length && m) { // lay marks under the cursor: it moves as fast as the hand, not the turret
+    const m = state.mouse3, mark = shiftHeld() && !state.armSys; // Shift held lays the marks (a system armed takes Shift for itself)
+    if (mark && tk.pod > 0 && !tk.queue.length && m) { // lay marks under the cursor: it moves as fast as the hand, not the turret
       const P = tankPivot(tk), d = Math.hypot(m.x - P.x, m.z - P.z), last = tk.marks[tk.marks.length - 1];
       if (d >= S.minRange && d <= S.range && tk.marks.length < Math.min(tune.salvo_pod, tk.pod) && (!last || Math.hypot(m.x - last.x, m.z - last.z) >= tune.salvo_gap)) {
         const mk = { x: m.x, y: Math.max(waterLevelAt(m.x, m.z), hAt(m.x, m.z)), z: m.z, t: 0, life: 600, col: 0xffb040 };
         tk.marks.push(mk); state.marks.push(mk);
       }
-    } else if (!held && tk.marks.length) { // release: the salvo goes
+    } else if (!mark && tk.marks.length) { // Shift let go: the salvo goes
       tk.queue = tk.marks; tk.marks = []; tk.qT = 0;
       for (const mk of tk.queue) mk.life = mk.t + 3;
       revealTank(tk, tune.salvo_reveal);

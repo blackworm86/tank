@@ -307,6 +307,8 @@ window.CONFIG = {
   laser_weight: { value: 0.6, min: 0, max: 3, step: 0.1 },
   laser_l1: { value: 1.4, min: 1, max: 3, step: 0.05 },           // level 1 (bigger radiators): heat time x
   laser_l2: { value: 1.6, min: 1, max: 3, step: 0.05 },           // level 2 (second lens): build-up x, and the smoke lets this much more through
+  aim_fill: { value: 0.28, min: 0, max: 1, step: 0.02 },          // opacity of the painted aim circles (orange: the gun, yellow: the coax)
+  shell_overfly: { value: 1.5, min: 0, max: 20, step: 0.5 },     // metres a shell may fly past its aim point before it drops (it falls in its circle)
   laser_beam_w: { value: 0.16, min: 0.02, max: 1, step: 0.01 },  // radius of the beam's red glow, metres
   laser_core_w: { value: 0.06, min: 0.01, max: 0.5, step: 0.01 }, // radius of its white-hot core
   laser_sparks: { value: 3, min: 0, max: 12, step: 1 },           // sparks a frame thrown where it touches a unit (half on walls)
@@ -354,7 +356,11 @@ window.CONFIG = {
   // ---- Advanced systems (js/loadout.js, js/content/base/arsenal.js) ----
   sys_cost: { value: 170, min: 0, max: 1000, step: 10 },          // an advanced system at a garage (active ones x1.35)
   mod_medbay: { value: 2, min: 0, max: 20, step: 0.5 },           // hp/s the field hospital gives soldiers near the hull
-  smoke_radius: { value: 8, min: 2, max: 20, step: 1 },
+  smoke_radius: { value: 8, min: 2, max: 20, step: 1 },                 // the tank's smoke launcher: the cloud's radius
+  smoke_time: { value: 9, min: 2, max: 30, step: 1 },                   // seconds its cloud lasts
+  smoke_launch_range: { value: 45, min: 10, max: 120, step: 5 },        // metres it throws its grenade (aimed with Shift, iteration 108)
+  sys_rocket_range: { value: 80, min: 10, max: 200, step: 5 },          // the rocket salvo system: how far it reaches
+  sys_rocket_scatter: { value: 1.2, min: 0, max: 8, step: 0.1 },        // metres each rocket may miss its point by
   mod_rocket_damage: { value: 70, min: 5, max: 300, step: 5 },    // rocket pod (second weapon)
   mod_cage: { value: 0.45, min: 0, max: 0.9, step: 0.05 },        // rocket damage the cage stops
   mod_skirts: { value: 0.3, min: 0, max: 0.9, step: 0.05 },       // side and rear damage the skirts stop

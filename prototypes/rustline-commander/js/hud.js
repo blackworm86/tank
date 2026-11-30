@@ -281,7 +281,7 @@ function drawHUD() {
   if (tk.lastHit && state.t - tk.lastHit.t < 4) drawArmor(252, 14, tk);
   const nsys = state.systems.length, pb = nsys ? 110 : 88; // pb: the panel's height before the pace row
   panel(14, 14, 230, pb + 18);
-  { // the pace (iteration 58): infantry or full speed; Caps Lock switches, Shift held gives the other
+  { // the pace (iteration 58): infantry or full speed; Caps Lock switches (iteration 108: Shift is the multiple-target aim)
     const fast = tankFast(), py = 14 + pb + 6;
     text('Andatura', 24, py, 11, HC.dim, 'left');
     rrect(80, py - 8, 78, 16, 4, fast ? 'rgba(90,60,20,0.85)' : 'rgba(40,70,30,0.85)', fast ? '#ffb040' : '#a8d870');
@@ -428,7 +428,7 @@ function drawHUD() {
   // controls
   const lines = cmd
     ? ['WASD vista   Q/E ruota   1-6 squadra   \\ tutte   Alt+1-6 sposta', 'Click dx: ordini   Shift+click dx: tappa', 'V vai  F assalto  R riparo  T agguato  (+ click)', 'H fermi   B bordo   U esci/scendi', 'I ingaggio   L andatura   O formazione', 'Z seguimi   X formazione col carro   C cessate il fuoco']
-    : ['WASD: guida il carro', 'Bloc Maiusc: passo fanteria / massima   Shift tenuto: l\'altra', 'Mouse: punta   Click: fuoco', 'Spazio: modo comando (pausa, ordini)', 'Tab: cambia proiettile   R T F G V B: sistemi attivi', 'Z seguimi   X formazione col carro   C cessate il fuoco', 'Q/E: ruota camera   Rotella: zoom'];
+    : ['WASD: guida il carro', 'Bloc Maiusc: passo fanteria / massima', 'Mouse: punta   Click: fuoco   Maiusc tenuto: segna i bersagli, rilascia e parte', 'Spazio: modo comando (pausa, ordini)', 'Tab: cambia proiettile   R T F G V B: sistemi attivi', 'Z seguimi   X formazione col carro   C cessate il fuoco', 'Q/E: ruota camera   Rotella: zoom'];
   if (state.dev) drawDevPanel();
   else if (!state.help) text('F1 comandi · F2 sviluppo', W - 16, H - 14, 11, 'rgba(201,183,154,0.75)', 'right');
   else {
