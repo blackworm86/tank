@@ -549,8 +549,13 @@ function drawTitle() {
   panel(W / 2 + 20, 220, 450, 190);
   drawAchievements(W / 2 + 40, 246);
   drawHullPicker(W / 2 + 20, 420);
+  const R = loadRunSave(); // iteration 155: the saved run, if there is one (js/systems/runsave.js)
+  if (R) {
+    button(W / 2 - 470, H - 190, 450, 44, 'Continua la run  (C)', resumeRun, { size: 20 }); // under the level panel, clear of the hull cards
+    text(runSaveLine(R), W / 2 - 245, H - 130, 13, '#e8dcc8');
+  }
   rrect(W / 2 - 200, H - 100, 400, 50, 8, 'rgba(60,40,22,0.92)', '#d9a35a');
-  text('Invio per iniziare', W / 2, H - 75, 26, '#fff2d8');
+  text(R ? 'Invio: nuova run (sovrascrive quella salvata)' : 'Invio per iniziare', W / 2, H - 75, R ? 17 : 26, '#fff2d8');
   button(W / 2 + 220, H - 96, 200, 42, 'Mappa di test  (T)', goTest, { size: 15 }); // no enemies: driving, orders, cover
   button(W / 2 - 420, H - 96, 200, 42, 'Prova mezzi  (V)', goDriveTest, { size: 15 }); // iteration 143: drive any vehicle, the raiders' too
   text(state.titleMsg || 'Fuggi per 8 settori fino all\'esercito e resisti all\'ultimo assalto dell\'Orda. Nuovi mezzi solo con gli achievement.', W / 2, H - 28, 15, state.titleMsg ? HC.gold : HC.text);

@@ -78,6 +78,7 @@
 <script src="js/tactics.js"></script>
 <script src="js/hud.js"></script>
 <script src="js/campaign.js"></script>
+<script src="js/systems/runsave.js"></script>
 <script src="js/factions.js"></script>
 <script src="js/loadout.js"></script>
 <script src="js/modules.js"></script>
@@ -215,7 +216,9 @@ function reset(edit) {
   newCampaign(); const n0 = campNode(0); startNode(edit ? edit(n0) : n0, null); state.goScene = null;
 }
 /** A new run with the same hull, straight into its first sector. */
-function restartRun() { if (state.driveTest) goDriveTest(); else if (state.levelTest) goLevelTest(); else { reset(); scene = 'play'; } }
+function restartRun() { if (state.driveTest) goDriveTest(); else if (state.levelTest) goLevelTest(); else newRealRun(); }
+/** Iteration 155: a new run that saves itself (js/systems/runsave.js); the run saved before is overwritten. */
+function newRealRun() { reset(); startSaving(); scene = 'play'; }
 /** The test map (js/content/base/testmap.js): no enemies, every kind of ground, a few squads. */
 function goTest() { startTestMap(); scene = 'play'; }
 /** The level test (js/content/base/leveltest.js): a sector of the kind picked on the title screen. */
@@ -250,7 +253,8 @@ const scenes = {
       // the hull for the run: click a card, or the arrows
       if (pressed('ArrowRight') || pressed('ArrowLeft')) { const U = HULL_IDS.filter(h => meta.unlocked.includes(h)), i = Math.max(0, U.indexOf(HULL_PICK.id)); HULL_PICK.id = U[(i + (pressed('ArrowRight') ? 1 : U.length - 1)) % U.length]; }
       clickButtons();
-      if (pressed('Enter') || pressed('Space') || pressed('NumpadEnter')) { reset(); scene = 'play'; }
+      if (pressed('Enter') || pressed('Space') || pressed('NumpadEnter')) newRealRun();
+      else if (pressed('KeyC') && loadRunSave()) resumeRun(); // iteration 155: the saved run
       else if (pressed('KeyT')) goTest();
       else if (pressed('KeyL')) goLevelTest();
       else if (pressed('KeyV')) goDriveTest();
@@ -272,7 +276,7 @@ const scenes = {
   },
   // the campaign map between two sectors
   campaign: {
-    update() { campaignInput(); MS.lp = MS.rp = MS.lr = MS.rr = false; follow(); },
+    update() { if (pressed('Escape')) { goTitle(); return; } campaignInput(); MS.lp = MS.rp = MS.lr = MS.rr = false; follow(); }, // Esc: to the title, the run saved here
     draw() { ctx.clearRect(0, 0, W, H); renderWorld(); drawCampaign(); },
   },
   // someone met on the way: a few lines and a choice
@@ -293,10 +297,13 @@ const scenes = {
     draw() { scenes.play.draw(); drawTankScreen(); },
   },
   pause: {
-    update() { if (pressed('KeyP') || pressed('Escape')) scene = 'play'; MS.lp = MS.rp = MS.lr = MS.rr = false; },
+    update() { if (pressed('KeyP') || pressed('Escape')) scene = 'play'; else if (pressed('KeyQ')) goTitle(); else clickButtons(); MS.lp = MS.rp = MS.lr = MS.rr = false; },
     draw() {
-      scenes.play.draw(); ctx.fillStyle = 'rgba(14,10,8,0.55)'; ctx.fillRect(0, 0, W, H);
-      text('Pausa', W / 2, H / 2 - 20, 52, '#fff2d8'); text('P o Esc per riprendere', W / 2, H / 2 + 30, 20, '#e8dcc8');
+      scenes.play.draw(); UI.buttons = []; ctx.fillStyle = 'rgba(14,10,8,0.55)'; ctx.fillRect(0, 0, W, H);
+      text('Pausa', W / 2, H / 2 - 40, 52, '#fff2d8'); text('P o Esc per riprendere', W / 2, H / 2 + 10, 20, '#e8dcc8');
+      // iteration 155: out to the title; the run stays saved from this sector's entry
+      button(W / 2 - 170, H / 2 + 40, 340, 42, state.saveOn ? 'Salva ed esci al menu  (Q)' : 'Esci al menu  (Q)', goTitle, { size: 15 });
+      if (state.saveOn) text('La run riprenderà dall\'ingresso del settore ' + state.camp.sector + '/8.', W / 2, H / 2 + 102, 14, HC.dim);
     },
   },
   over: {
