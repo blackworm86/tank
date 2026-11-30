@@ -645,7 +645,7 @@ function drawOrderAids() {
       // where the soldiers would go on a cover order
       const key = cell + ',' + nInf + ',' + state.stepN;
       if (kind !== 'move' && kind !== 'attack') {
-        if (UI.coverKey !== key) { UI.coverKey = key; UI.coverSpots = coverSpotsAt(at.x, at.z, nInf, threatAt()); }
+        if (UI.coverKey !== key) { UI.coverKey = key; UI.coverSpots = coverSpotsAt(at.x, at.z, nInf, threatAt(), face != null); }
         for (const c of UI.coverSpots || []) coverPip(c.x, c.z, c.q, 0.95);
       }
       if (!g) { // the badge by the mouse: the cover of the very point under it

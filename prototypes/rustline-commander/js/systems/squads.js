@@ -129,7 +129,8 @@ function setDest(m, x, z) {
   // a soldier round those not already beside him
   const vs = state.ents.filter(v => v.alive && v.veh && v !== m && dist2(v, m) < 60 * 60 && (m.veh || dist2(v, m) > (v.rad + mr) ** 2) && !(v.moving || (v.kind === 'tank' && Math.abs(v.speed) > 0.5)))
     .map(v => ({ x: v.x, z: v.z, r: Math.min(v.rad + mr, Math.sqrt(dist2(v, m)) - 0.4) }));
-  PF.avoid = (px, pz) => { for (const v of vs) if ((px - v.x) ** 2 + (pz - v.z) ** 2 < v.r * v.r) return true; return false; };
+  const bad = m.veh && m.avoidPts && m.avoidPts.length ? m.avoidPts : null, br2 = tune.veh_corner_r ** 2; // iteration 122: corners where the hull could not turn
+  PF.avoid = (px, pz) => { for (const v of vs) if ((px - v.x) ** 2 + (pz - v.z) ** 2 < v.r * v.r) return true; if (bad) for (const b of bad) if ((px - b.x) ** 2 + (pz - b.z) ** 2 < br2) return true; return false; };
   PF.climb = climber(m) ? tune.climb_max : 0;
   const run = n => findPath(m.x, m.z, x, z, 1, n, m.veh ? 1 : 3, m.veh ? tune.tank_ground_climb : 1);
   const short = p => { const q = p && p[p.length - 1]; return q ? Math.hypot(q.x - x, q.z - z) : 1e9; };
@@ -138,7 +139,7 @@ function setDest(m, x, z) {
   // standing hulls (several vehicles sent off together close one another in: they will have moved by then), then
   // wider (a long way round, a river crossed only by a far bridge)
   if (short(m.path) > 6 && Math.hypot(m.x - x, m.z - z) > 6) {
-    if (vs.length) { PF.avoid = null; const p = run(m.veh ? 9000 : 12000); if (short(p) < short(m.path) - 1) m.path = p; }
+    if (vs.length || bad) { PF.avoid = null; const p = run(m.veh ? 9000 : 12000); if (short(p) < short(m.path) - 1) m.path = p; }
     if (m.veh && short(m.path) > 6) { const p = run(tune.path_nodes_far); if (short(p) < short(m.path)) m.path = p; }
   }
   PF.avoid = null; PF.climb = 0;
@@ -177,11 +178,14 @@ function coverAround(e) {
  * Where infantry would take cover near (x,z): voxel cover from the map plus spots behind friendly
  * vehicles and wrecks (away from the threat, or on the side of the point when there is none).
  */
-function coverSpotsAt(x, z, n, threat) {
-  const cand = findCoverSpots(x, z, n + 6, threat).slice();
+function coverSpotsAt(x, z, n, threat, tight) {
+  // iteration 122 (the director: "cliccando un punto e tirando per definire la direzione, il punto si sposta più avanti
+  // nella direzione della freccia"): with a dragged bearing (tight) the cover is looked for only within cover_tight_r of
+  // the point and never more than cover_tight_ahead past it along the arrow
+  const cand = findCoverSpots(x, z, n + 6, threat, tight ? Math.ceil(tune.cover_tight_r) : undefined).filter(c => !tight || (Math.hypot(c.x - x, c.z - z) <= tune.cover_tight_r && (c.x - x) * threat.x + (c.z - z) * threat.z <= tune.cover_tight_ahead));
   for (const v of state.ents) {
     if (!v.veh || v.gone || (v.alive && v.team !== 0)) continue;
-    if ((v.x - x) ** 2 + (v.z - z) ** 2 > 8 * 8) continue;
+    if ((v.x - x) ** 2 + (v.z - z) ** 2 > (tight ? tune.cover_tight_r + v.rad : 8) ** 2) continue;
     if (v.alive && (v.moving || (v.kind === 'tank' && Math.abs(v.speed) > 0.5))) continue;
     let bx = -(threat ? threat.x : 0), bz = -(threat ? threat.z : 0);
     if (!threat) { bx = x - v.x; bz = z - v.z; }
@@ -270,7 +274,7 @@ function goTo(sq, x, z, how, face) {
   const fk = formOf(sq).k, inForm = fk !== 'free' && how !== 'cover'; // iteration 68: the squad's formation, unless sent to cover
   const fh = face != null ? face : headingTo(ms, x, z); sq.formFace = fh;
   const fpts = inForm ? formArrival(sq, ms, x, z, fh) : null;
-  const inf = ms.filter(m => !m.veh), spots = how === 'none' || inForm ? [] : coverSpotsAt(x, z, inf.length, threat);
+  const inf = ms.filter(m => !m.veh), spots = how === 'none' || inForm ? [] : coverSpotsAt(x, z, inf.length, threat, face != null);
   // a line across the facing (or a loose ring without one) for whoever finds no cover
   const px = face != null ? Math.cos(face) : 0, pz = face != null ? -Math.sin(face) : 0;
   let k = 0;
@@ -286,7 +290,7 @@ function goTo(sq, x, z, how, face) {
       else { const a = i / Math.max(1, ms.length) * Math.PI * 2, r = m.veh || ms.length === 1 ? 0 : 1.6; d = { x: x + Math.cos(a) * r, z: z + Math.sin(a) * r }; }
       d = claimSpot(m, d.x, d.z, taken);
     }
-    setDest(m, d.x, d.z); m.pref = null; m.fDest = { x: d.x, z: d.z }; m.formDone = false;
+    m.avoidPts = null; setDest(m, d.x, d.z); m.pref = null; m.fDest = { x: d.x, z: d.z }; m.formDone = false;
     m.face = face != null ? face : fpts ? fh : null; m.moveFace = face;
   });
   return spots.length;

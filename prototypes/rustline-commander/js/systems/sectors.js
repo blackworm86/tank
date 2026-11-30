@@ -133,7 +133,7 @@ function drawSectors() {
 /** True when a dragged sector should ask (machine gunners chosen, on open ground, not on the tank or a building). */
 function sectorMenuFor(g) {
   const sel = selectedSquads(); if (!sel.some(sq => inRadio(sq) && alive(sq).some(m => m.kind === 'mg' || m.kind === 'hmg' || m.kind === 'jeepmg' || (UT[m.kind] && UT[m.kind].w === 'mg')))) return false;
-  const tk = state.tank; if (Math.hypot(g.p.x - tk.x, g.p.z - tk.z) < tk.rad + 0.9 || g.fu) return false;
+  const tk = state.tank, fu = g.fu; if (Math.hypot(g.p.x - tk.x, g.p.z - tk.z) < tk.rad + 0.9 || fu === tk || (fu && seatsOf(fu) > 0 && !(fu.squad && fu.squad.selected))) return false; // iteration 122: our soldiers near the click do not stop it
   return !buildingAt(g.p.x, g.p.z);
 }
 /** The menu after a dragged sector for machine gunners: hold it, or put suppression fire on it. */

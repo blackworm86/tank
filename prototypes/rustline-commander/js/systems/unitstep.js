@@ -201,11 +201,24 @@ function vehLine(e, x, z) {
  * stop at the end. Tracks pivot on the spot; wheels turn only as they roll. Blocked, it slides along the obstacle;
  * still blocked, it backs up and looks for another way. It gives way to the vehicle ahead (veh_gap).
  */
+/**
+ * A hull wedged against a wall, unable to go forward or back (iteration 122): it eases to the nearest pose within
+ * veh_unwedge metres where the whole hull fits, its own heading first, then turned toward its next point.
+ */
+function vehUnwedge(e) {
+  if (vehFits(e, e.x, e.z, e.heading)) return false;
+  const P = e.path, wp = P && P[Math.min(e.pi, P.length - 1)], hs = [e.heading]; if (wp) hs.push(Math.atan2(wp.x - e.x, wp.z - e.z));
+  for (let r = 0.3; r <= tune.veh_unwedge + 1e-6; r += 0.3) for (const h of hs) for (let k = 0; k < 16; k++) {
+    const a = k / 16 * Math.PI * 2, x = e.x + Math.sin(a) * r, z = e.z + Math.cos(a) * r;
+    if (vehFits(e, x, z, h) && hullFree(e, x, z)) { e.x = x; e.z = z; e.heading = h; return true; }
+  }
+  return false;
+}
 function driveAlong(e, dt) {
   const P = e.path, last = P.length - 1, LA = tune.veh_lookahead + e.rad * 0.5;
   if (e.backT > 0) { // backing out of a jam, then a new way
     e.backT -= dt; const v = 1.6, nx = e.x - Math.sin(e.heading) * v * dt, nz = e.z - Math.cos(e.heading) * v * dt;
-    if (vehCanGo(e, nx, nz)) { e.x = nx; e.z = nz; e.vs = -v; } else e.backT = 0;
+    if (vehCanGo(e, nx, nz)) { e.x = nx; e.z = nz; e.vs = -v; } else { e.backT = 0; vehUnwedge(e); } // iteration 122: wedged both ways, it eases off the wall
     e.moving = true;
     if (e.backT <= 0 && e.dest) { e.vs = 0; const d0 = e.dest; setDest(e, d0.x, d0.z); e.exactT = tune.veh_exact_time; } // the new way followed cell by cell a while: the shortcut that wedged it is not taken again (iteration 81)
     return;
@@ -216,16 +229,29 @@ function driveAlong(e, dt) {
   const wp = P[e.pi], dx = wp.x - e.x, dz = wp.z - e.z, d = Math.hypot(dx, dz);
   let top = unitSpeed(e) * (shallow(e.x, e.z) ? 0.55 : 1), want = Math.atan2(dx, dz), dir = 1;
   // told which way to face and the way runs the other way: back up, front to the enemy
-  if (e.moveFace != null && Math.abs(angDiff(e.moveFace, want)) > 1.9) { want += Math.PI; top *= 0.55; dir = -1; }
+  // (iteration 122: only for the last veh_reverse_d metres, farther it drives forward; and once it backs up it keeps
+  // backing up on that way: deciding again each frame, at the edge of the stretch it went forward and back for ever)
+  if (e.revP !== P) { e.revP = P; e.revOn = false; }
+  if (!e.revOn && e.moveFace != null && Math.abs(angDiff(e.moveFace, want)) > 1.9 && Math.hypot(P[last].x - e.x, P[last].z - e.z) < tune.veh_reverse_d) e.revOn = true;
+  if (e.revOn && e.moveFace != null) { want += Math.PI; top *= 0.55; dir = -1; }
   const off = Math.abs(angDiff(e.heading, want)), sp0 = Math.abs(e.vs || 0);
   // there, or so near that turning round to reach the very point would only spin it on the spot
   if (e.pi === last && (d < Math.max(0.7, e.rad * 0.5) || (d < e.rad + 1.2 && off > 1.2))) { e.pi = P.length; e.vs = 0; e.moving = false; e.stuckT = 0; return; }
   const full = ((ENEMY[e.kind] && ENEMY[e.kind].hullTurnMove) || Math.max(60, hullTurn(e) * 1.4)) * Math.PI / 180;
   const roll = tracked(e) ? 1 : Math.min(1, tune.veh_wheel_turn + sp0 / Math.max(0.1, top) * (1 - tune.veh_wheel_turn) * 1.5);
   // (a turn that would swing a corner of the hull into a wall waits: it drives on straight a little first, iteration 81)
-  { const nh = turnToward(e.heading, want, full * roll * dt); if (!vehFits(e, e.x, e.z, e.heading) || vehFits(e, e.x, e.z, nh)) e.heading = nh; }
+  let turnBlocked = false;
+  { const nh = turnToward(e.heading, want, full * roll * dt); if (!vehFits(e, e.x, e.z, e.heading) || vehFits(e, e.x, e.z, nh)) e.heading = nh; else turnBlocked = off > 0.05; }
   // the speed it wants: less into a turn, less near the end (tracks stop to pivot, wheels keep rolling)
   let aim = top * Math.max(tracked(e) ? 0 : 0.35, Math.cos(Math.min(Math.PI / 2, off)));
+  // iteration 122 (the director: "il pathfinding di carri e veicoli lascia molto a desiderare"): a pivot a wall stops
+  // (a corner of the hull would go into it) used to leave the hull standing for good, neither turning nor rolling; now it
+  // creeps on to free the corner, and after veh_pivot_wait it backs out and looks for a new way
+  if (turnBlocked) {
+    aim = Math.max(aim, top * 0.3); e.pivotT = (e.pivotT || 0) + dt;
+    // the corner too tight for the hull is remembered: the new way keeps off it (setDest, PF.avoid)
+    if (e.pivotT > tune.veh_pivot_wait) { e.pivotT = 0; e.backT = 0.9; e.avoidPts = (e.avoidPts || []).concat([{ x: wp.x, z: wp.z }]).slice(-8); }
+  } else e.pivotT = 0;
   if (e.pi === last) aim = Math.min(aim, 0.6 + d * 0.9);
   // give way: a hull just ahead stops it (a standing one, the command tank, or a moving one with the lower id); one a little further slows it
   const hs = Math.sin(e.heading) * dir, hc = Math.cos(e.heading) * dir;
@@ -241,7 +267,7 @@ function driveAlong(e, dt) {
     if (od < Rr) { if (o.kind === 'tank' || (o.id || 0) < (e.id || 0)) aim = 0; }
     else aim = Math.min(aim, top * (0.3 + (od - Rr) / 3 * 0.7));
   }
-  const v = sp0 + Math.max(-tune.veh_accel * 2 * dt, Math.min(tune.veh_accel * dt, aim - sp0));
+  const v = Math.max(0, sp0 + Math.max(-tune.veh_accel * 2 * dt, Math.min(tune.veh_accel * dt, aim - sp0))); // (never below 0: braking past it drove the hull the wrong way)
   // the hull must fit where it goes (only the centre while it is still wedged in somewhere); blocked, it slides along
   const strict = vehFits(e, e.x, e.z, e.heading), fits = (x, z) => (strict ? vehFits(e, x, z, e.heading) : vehCanGo(e, x, z)) && hullFree(e, x, z);
   const side = angDiff(e.heading, want) > 0 ? 1 : -1;
