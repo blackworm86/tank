@@ -59,6 +59,9 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
 
   Nota: lo studio segnala `engine.name: Bevy` come valore fuori dalla sua lista (Godot, Unity, Unreal, Web), ma lo
   legge comunque. Non serve cambiare la lista.
+- **Doppio clic** (2026-12-01): il gioco cerca `config\game.toml` nella cartella di lavoro, accanto all'eseguibile e
+  poi sopra di esso. Se non lo trova, spiega il motivo e aspetta Invio. `tools\dist.ps1` prepara `dist\rustline\`,
+  una cartella da copiare e lanciare ovunque con un doppio clic su `rustline.exe`.
 - **Prossima: P1**, mondo e rendering.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un

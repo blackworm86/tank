@@ -1,9 +1,13 @@
-//! Starts Rustline Commander: reads the command line and config/game.toml, then runs the game.
+//! Starts Rustline Commander: reads the command line and the values file, then runs the game.
 //!
 //! `cargo run --release` plays; `-- --smoke` draws a few frames and exits; `-- --shot <file.png>` takes one
-//! screenshot and exits. Both automatic runs print one line with the frame numbers.
+//! screenshot and exits. Both automatic runs print one line with the frame numbers. Without `--config` the values
+//! file is looked for under the working directory, next to the executable, then above it
+//! ([`rustline::config::find_config`]), so a double click on the executable works too.
 
 use std::{
+    io::{self, BufRead as _},
+    path::{Path, PathBuf},
     process::ExitCode,
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -11,32 +15,51 @@ use std::{
 use bevy::app::AppExit;
 use rustline::{
     build_app,
-    config::GameConfig,
+    config::{DEFAULT_CONFIG_PATH, GameConfig, find_config, game_root},
     core::{Cli, GameSeed, RunMode},
 };
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    let interactive = args.is_empty();
     let cli = match Cli::parse(&args) {
         Ok(c) => c,
-        Err(e) => {
-            eprintln!("{e}\n{}", Cli::USAGE);
-            return ExitCode::from(2);
-        }
+        Err(e) => return fail(&format!("{e}\n{}", Cli::USAGE), interactive),
     };
-    let config = match GameConfig::load(&cli.config_path) {
+    let Some(config_path) = cli.config_path.clone().or_else(locate_config) else {
+        return fail(
+            &format!("non trovo {DEFAULT_CONFIG_PATH} né qui, né accanto all'eseguibile, né sopra; indicalo con --config"),
+            interactive,
+        );
+    };
+    let config = match GameConfig::load(&config_path) {
         Ok(c) => c,
-        Err(e) => {
-            eprintln!("{e}");
-            return ExitCode::from(2);
-        }
+        Err(e) => return fail(&e.to_string(), interactive),
     };
     let mode = RunMode::from_cli(&cli, &config.run);
     let seed = GameSeed::resolve(config.sim.seed, clock_seed());
-    match build_app(config, mode, seed).run() {
+    match build_app(config, mode, seed, &game_root(&config_path)).run() {
         AppExit::Success => ExitCode::SUCCESS,
         AppExit::Error(code) => ExitCode::from(code.get()),
     }
+}
+
+/// The values file under the working directory, next to the executable or above it.
+fn locate_config() -> Option<PathBuf> {
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let exe = std::env::current_exe().ok();
+    find_config(&cwd, exe.as_deref().and_then(Path::parent), Path::is_file)
+}
+
+/// Prints why the game cannot start. Started with a double click (no arguments), the console would close at once:
+/// it waits for Enter so the reason can be read.
+fn fail(message: &str, interactive: bool) -> ExitCode {
+    eprintln!("Rustline Commander non parte: {message}");
+    if interactive {
+        eprintln!("Premi Invio per chiudere.");
+        let _ = io::stdin().lock().lines().next();
+    }
+    ExitCode::from(2)
 }
 
 /// A fresh seed from the clock, for a values file that asks for a new seed each run.
