@@ -66,6 +66,8 @@ pub struct MapCfg {
     pub window_step_m: f32,
     pub door_w_m: f32,
     pub door_h_m: f32,
+    /// S4.2: least wall between the door and a ground-floor window.
+    pub door_clear_m: f32,
     pub flat_tol_m: f32,
     pub building_gap_m: f32,
     pub edge_margin_m: f32,
@@ -77,6 +79,10 @@ pub struct MapCfg {
     pub tower_floors: u32,
     pub pillar_m: f32,
     pub pillar_step_m: f32,
+    /// S4.2 (S4-SOLVER.md section 14, point 1): box buildings with a side over this get a row of inner pillars
+    /// (inner_pillar_m square, every pillar_step_m) down the middle of the long side.
+    pub inner_pillar_over_m: f32,
+    pub inner_pillar_m: f32,
     pub infill_m: f32,
     pub house_x: f32,
     pub house_w_m: f32,
@@ -323,23 +329,50 @@ fn box_building(
         w.fill_box([x0, ya, z1 - wl], [x1, yb, z1], wall_mat);
         w.fill_box([x0, ya, z0], [x0 + wl, yb, z1], wall_mat);
         w.fill_box([x1 - wl, ya, z0], [x1, yb, z1], wall_mat);
-        // Windows: holes through the walls every window_step, the corners kept.
+        // S4.2: the row of inner concrete pillars, so no slab reaches past the concrete's overhang.
+        let (lx, lz) = (x1 - x0, z1 - z0);
+        if lx.max(lz) as f32 * vm > map.inner_pillar_over_m {
+            let ip = v(map.inner_pillar_m, vm).max(1);
+            let len = lx.max(lz);
+            let n = (len as f32 * vm / map.pillar_step_m).round().max(2.0) as i32;
+            for k in 1..n {
+                let c = len * k / n - ip / 2;
+                let (px, pz) = if lx >= lz { (x0 + c, (z0 + z1) / 2 - ip / 2) } else { ((x0 + x1) / 2 - ip / 2, z0 + c) };
+                w.fill_box([px, ya, pz], [px + ip, yb, pz + ip], id::CONC);
+            }
+        }
+        // Windows: holes through the walls every window_step, the corners kept. S4.2: on the ground floor a window
+        // that would leave less than door_clear_m of wall beside the door is left out (a sliver of wall one voxel wide
+        // there was crushed at rest by the door's lintel: S4-SOLVER.md section 14, point 1, decided 2026-12-01).
         let (wy0, wy1) = (ya + sill, (ya + sill + wh).min(yb - 1));
+        let (dw, clear) = (v(map.door_w_m, vm), v(map.door_clear_m, vm));
+        let (mx, mz) = ((x0 + x1) / 2, (z0 + z1) / 2);
+        let by_door = |side: u32, a: i32| {
+            let c = if side % 2 == 0 { mx } else { mz };
+            f == 0 && door % 4 == side && a < c + dw / 2 + clear && a + ww > c - dw / 2 - clear
+        };
         let mut x = x0 + wl + step / 2;
         while x + ww <= x1 - wl {
-            w.fill_box([x, wy0, z0], [x + ww, wy1, z0 + wl], id::AIR);
-            w.fill_box([x, wy0, z1 - wl], [x + ww, wy1, z1], id::AIR);
+            if !by_door(0, x) {
+                w.fill_box([x, wy0, z0], [x + ww, wy1, z0 + wl], id::AIR);
+            }
+            if !by_door(2, x) {
+                w.fill_box([x, wy0, z1 - wl], [x + ww, wy1, z1], id::AIR);
+            }
             x += step;
         }
         let mut z = z0 + wl + step / 2;
         while z + ww <= z1 - wl {
-            w.fill_box([x0, wy0, z], [x0 + wl, wy1, z + ww], id::AIR);
-            w.fill_box([x1 - wl, wy0, z], [x1, wy1, z + ww], id::AIR);
+            if !by_door(3, z) {
+                w.fill_box([x0, wy0, z], [x0 + wl, wy1, z + ww], id::AIR);
+            }
+            if !by_door(1, z) {
+                w.fill_box([x1 - wl, wy0, z], [x1, wy1, z + ww], id::AIR);
+            }
             z += step;
         }
         if f == 0 {
-            let (dw, dh) = (v(map.door_w_m, vm), v(map.door_h_m, vm));
-            let (mx, mz) = ((x0 + x1) / 2, (z0 + z1) / 2);
+            let dh = v(map.door_h_m, vm);
             let (a, b) = match door % 4 {
                 0 => ([mx - dw / 2, ya, z0], [mx + dw / 2, ya + dh, z0 + wl]),
                 1 => ([x1 - wl, ya, mz - dw / 2], [x1, ya + dh, mz + dw / 2]),
@@ -439,12 +472,18 @@ fn water_tower(w: &mut VoxelWorld, g0: &Ground, map: &MapCfg, vm: f32, cxm: f32,
         w.fill_box([x0, y, z0], [x0 + 1, y + leg, z1], id::BEAM);
         w.fill_box([x1 - 1, y, z0], [x1, y + leg, z1], id::BEAM);
         let n = span - leg;
+        // S4.2: each step starts at the height of the one before, so the steps share a face (a step that rose 2 voxels
+        // touched the one before only at an edge, and the statics held it from nowhere: S4-SOLVER.md section 14,
+        // point 1, the generator's geometry).
+        let mut last = prev;
         for t in 0..=n {
             let yy = prev + (y - prev) * t / n.max(1);
-            w.fill_box([x0 + leg / 2 + t, yy, z0], [x0 + leg / 2 + t + 1, yy + leg, z0 + 1], id::BEAM);
-            w.fill_box([x1 - leg / 2 - t - 1, yy, z1 - 1], [x1 - leg / 2 - t, yy + leg, z1], id::BEAM);
-            w.fill_box([x0, yy, z1 - leg / 2 - t - 1], [x0 + 1, yy + leg, z1 - leg / 2 - t], id::BEAM);
-            w.fill_box([x1 - 1, yy, z0 + leg / 2 + t], [x1, yy + leg, z0 + leg / 2 + t + 1], id::BEAM);
+            let y0 = last.min(yy);
+            last = yy;
+            w.fill_box([x0 + leg / 2 + t, y0, z0], [x0 + leg / 2 + t + 1, yy + leg, z0 + 1], id::BEAM);
+            w.fill_box([x1 - leg / 2 - t - 1, y0, z1 - 1], [x1 - leg / 2 - t, yy + leg, z1], id::BEAM);
+            w.fill_box([x0, y0, z1 - leg / 2 - t - 1], [x0 + 1, yy + leg, z1 - leg / 2 - t], id::BEAM);
+            w.fill_box([x1 - 1, y0, z0 + leg / 2 + t], [x1, yy + leg, z0 + leg / 2 + t + 1], id::BEAM);
         }
         prev = y;
         y += ring;

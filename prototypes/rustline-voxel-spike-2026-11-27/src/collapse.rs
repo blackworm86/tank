@@ -16,6 +16,7 @@ use bevy::prelude::Resource;
 use bevy::tasks::{AsyncComputeTaskPool, Task, futures::check_ready};
 use serde::Deserialize;
 
+use crate::statics::{self, StaticsParams, Util};
 use crate::voxel::{B, BUILT_MIN, Cell, EDIT_ADDED, EDIT_COL, EDIT_DAMAGED, EDIT_REMOVED, EDIT_SHIFT, VoxelWorld, solid};
 use crate::worldgen::Zone;
 
@@ -39,6 +40,23 @@ pub struct CollapseCfg {
     /// Smoke puffs a component turned to dust gives, at most, and the density of each.
     pub dust_puffs: u32,
     pub dust_amount: f32,
+    /// S4.2, the statics (js/structs.js staticsFail @fc9b0d0, DESIGN.md section 9).
+    pub statics_span: f32,
+    pub statics_load: f32,
+    pub statics_moment: f32,
+    /// In voxels (the JS 0.3 m x 4).
+    pub statics_tip: f32,
+    pub statics_iter: u32,
+    pub struct_weak: f32,
+    /// Seconds a zone creaks before what fails gives way, times 0.5-1.5 at random (collapse_delay).
+    pub collapse_delay: f32,
+    /// Seed of that random factor.
+    pub creak_seed: u64,
+}
+
+/// The statics tables of the materials and the rules of `[collapse]`.
+pub fn statics_params(c: &CollapseCfg, mats: &crate::materials::MaterialTable, vm: f32) -> StaticsParams {
+    StaticsParams::new(mats, c.statics_span, c.statics_load, c.statics_moment, c.statics_tip, c.struct_weak, c.statics_iter, vm)
 }
 
 /// A scripted cut (S4.1 evidence): every voxel of the zone's footprint between band_m[0] and band_m[1] metres above
@@ -72,6 +90,9 @@ pub struct ZoneState {
     pub marked_at: f32,
     pub last_start: f32,
     pub busy: bool,
+    /// S4.2: while the zone creaks, until when, and the result waiting for it.
+    pub creak_until: Option<f32>,
+    pub pending: Option<Analysis>,
 }
 
 pub const NO_ZONE: u16 = u16::MAX;
@@ -113,7 +134,7 @@ impl Zones {
                 }
             }
         }
-        self.list.push(ZoneState { zone, removed: 0, added: 0, due: Due::No, marked_at: 0.0, last_start: f32::NEG_INFINITY, busy: false });
+        self.list.push(ZoneState { zone, removed: 0, added: 0, due: Due::No, marked_at: 0.0, last_start: f32::NEG_INFINITY, busy: false, creak_until: None, pending: None });
         (i, got)
     }
 
@@ -291,23 +312,47 @@ pub struct Analysis {
     pub added: u32,
     /// Built voxels of the zone in the copy.
     pub members: u32,
+    /// Detached before any statics (cut off by the damage itself): they go at once.
     pub components: Vec<Component>,
+    /// S4.2: the voxels the statics failed, over all rounds (copy indices), and what the later floods found cut off
+    /// once they were gone. Both wait for the creak (collapse_delay).
+    pub failed: Vec<u32>,
+    pub fallen: Vec<Component>,
+    /// The ratios of the first round: how hard the zone works as it stands.
+    pub util: Util,
+    /// ms of each round of statics, and of the first flood fill.
+    pub round_ms: Vec<f64>,
+    pub flood_ms: f64,
     pub copy_ms: f64,
     pub analysis_ms: f64,
 }
 
+impl Analysis {
+    /// Whether the statics left anything to fail.
+    pub fn gives_way(&self) -> bool {
+        !self.failed.is_empty() || !self.fallen.is_empty()
+    }
+
+    /// World voxel of copy index i.
+    pub fn world_of(&self, i: u32) -> IVec3 {
+        let [nx, ny, _] = self.n;
+        let i = i as usize;
+        IVec3::new(self.org[0] + (i % nx) as i32, self.org[1] + ((i / nx) % ny) as i32, self.org[2] + (i / (nx * ny)) as i32)
+    }
+}
+
 const ST_EMPTY: u8 = 0;
-const ST_ANCHOR: u8 = 1;
+const ST_ANCHOR: u8 = statics::ST_ANCHOR;
 const ST_LOOSE: u8 = 2;
-const ST_HELD: u8 = 3;
+const ST_HELD: u8 = statics::ST_HELD;
 const ST_FREE: u8 = 4;
 
-/// The flood fill of S4-SOLVER.md section 4: from every anchor through the zone's built voxels (6 neighbours), then a
-/// second fill over the built voxels it did not reach, one component each.
-pub fn analyse(c: &ZoneCopy) -> Analysis {
+/// The analysis of a zone copy: the flood fill of S4-SOLVER.md section 4 (from every anchor through the zone's built
+/// voxels, 6 neighbours, then a second fill over the built voxels it did not reach, one component each), then the
+/// rounds of statics of section 5.
+pub fn analyse(c: &ZoneCopy, p: &StaticsParams) -> Analysis {
     let t0 = Instant::now();
     let [nx, ny, nz] = c.n;
-    let (sy, sz) = (nx, nx * ny);
     let len = nx * ny * nz;
     let mut st = vec![ST_EMPTY; len];
     let mut members = 0u32;
@@ -335,6 +380,57 @@ pub fn analyse(c: &ZoneCopy) -> Analysis {
             }
         }
     }
+    let t1 = Instant::now();
+    let components = flood(&mut st, c.n, c.org);
+    let flood_ms = t1.elapsed().as_secs_f64() * 1000.0;
+    // S4.2: up to `iter` rounds of statics: what fails is taken out of the copy, the flood runs again over what is
+    // left, and what it no longer reaches falls with it (S4-SOLVER.md section 5, "Giri").
+    let (mut failed, mut fallen, mut util, mut round_ms) = (Vec::new(), Vec::new(), Util::default(), Vec::new());
+    for r in 0..p.iter {
+        let t = Instant::now();
+        let mut u = Util::default();
+        let bad = statics::fail(c.n, &st, &c.vox, p, &mut u);
+        round_ms.push(t.elapsed().as_secs_f64() * 1000.0);
+        if r == 0 {
+            util = u;
+        }
+        if bad.is_empty() {
+            break;
+        }
+        for &i in &bad {
+            st[i as usize] = ST_EMPTY;
+        }
+        failed.extend(bad);
+        for s in st.iter_mut() {
+            if *s == ST_HELD {
+                *s = ST_LOOSE;
+            }
+        }
+        fallen.extend(flood(&mut st, c.n, c.org));
+    }
+    Analysis {
+        zone: c.zone,
+        org: c.org,
+        n: c.n,
+        added: c.added,
+        members,
+        components,
+        failed,
+        fallen,
+        util,
+        round_ms,
+        flood_ms,
+        copy_ms: c.copy_ms,
+        analysis_ms: t0.elapsed().as_secs_f64() * 1000.0,
+    }
+}
+
+/// The fill from the anchors over `st` (ST_LOOSE zone voxels become ST_HELD), then one component for each group of
+/// zone voxels it did not reach (they become ST_FREE).
+fn flood(st: &mut [u8], n: [usize; 3], org: [i32; 3]) -> Vec<Component> {
+    let [nx, ny, nz] = n;
+    let (sy, sz) = (nx, nx * ny);
+    let len = nx * ny * nz;
     // Seeds: zone voxels with an anchor under them or beside them (not over them).
     let mut stack: Vec<u32> = Vec::new();
     for z in 0..nz {
@@ -410,8 +506,8 @@ pub fn analyse(c: &ZoneCopy) -> Analysis {
             voxels.push(i);
             let p = [(iu % nx) as i32, ((iu / nx) % ny) as i32, (iu / sz) as i32];
             for k in 0..3 {
-                lo[k] = lo[k].min(p[k] + c.org[k]);
-                hi[k] = hi[k].max(p[k] + c.org[k] + 1);
+                lo[k] = lo[k].min(p[k] + org[k]);
+                hi[k] = hi[k].max(p[k] + org[k] + 1);
             }
             let k = neighbours(iu, &mut nb);
             for &j in &nb[..k] {
@@ -423,16 +519,7 @@ pub fn analyse(c: &ZoneCopy) -> Analysis {
         }
         components.push(Component { count: voxels.len() as u32, lo, hi, voxels });
     }
-    Analysis {
-        zone: c.zone,
-        org: c.org,
-        n: c.n,
-        added: c.added,
-        members,
-        components,
-        copy_ms: c.copy_ms,
-        analysis_ms: t0.elapsed().as_secs_f64() * 1000.0,
-    }
+    components
 }
 
 // ---- Applying a result (main thread) ----------------------------------------------------------------------------------
@@ -443,6 +530,8 @@ pub struct Applied {
     /// Components of at least collapse_min voxels (pieces from S4.3 on) and smaller ones (dust).
     pub pieces: usize,
     pub dust: usize,
+    /// Voxels the statics failed (Part::Statics).
+    pub failed: usize,
     /// Box of everything taken out, world voxels (hi exclusive).
     pub lo: IVec3,
     pub hi: IVec3,
@@ -453,12 +542,36 @@ pub struct Applied {
 /// S4.1: every detached component turns to dust. Only voxels that still exist and are still built go (the world may
 /// have lost some since the copy). Tracking is off meanwhile: taking out a whole component cannot detach anything
 /// else, so it is counted as a removal without a new mark.
-pub fn apply(world: &mut VoxelWorld, zones: &mut Zones, a: &Analysis, cfg: &CollapseCfg) -> Applied {
+pub fn apply(world: &mut VoxelWorld, zones: &mut Zones, a: &Analysis, cfg: &CollapseCfg, part: Part) -> Applied {
     let mut out = Applied { lo: IVec3::MAX, hi: IVec3::MIN, ..Default::default() };
-    let [nx, ny, _] = a.n;
     let track = world.track;
     world.track = false;
-    for comp in &a.components {
+    // Takes one voxel out if it is still there and still built; a puff every `step`.
+    let take = |world: &mut VoxelWorld, out: &mut Applied, i: u32, puff: bool| {
+        let p = a.world_of(i);
+        if world.get(p.x, p.y, p.z).0 < BUILT_MIN {
+            return;
+        }
+        world.set(p.x, p.y, p.z, 0, 0);
+        out.removed += 1;
+        out.lo = out.lo.min(p);
+        out.hi = out.hi.max(p + IVec3::ONE);
+        if puff {
+            out.puffs.push(p.as_vec3() + Vec3::splat(0.5));
+        }
+    };
+    let comps: &[Component] = match part {
+        Part::Loose => &a.components,
+        Part::Statics => {
+            let step = (a.failed.len() / cfg.dust_puffs.max(1) as usize).max(1);
+            for (k, &i) in a.failed.iter().enumerate() {
+                take(world, &mut out, i, k % step == 0);
+            }
+            out.failed = a.failed.len();
+            &a.fallen
+        }
+    };
+    for comp in comps {
         let piece = comp.count >= cfg.collapse_min;
         if piece {
             out.pieces += 1
@@ -467,23 +580,20 @@ pub fn apply(world: &mut VoxelWorld, zones: &mut Zones, a: &Analysis, cfg: &Coll
         }
         let step = (comp.count / cfg.dust_puffs.max(1)).max(1) as usize;
         for (k, &i) in comp.voxels.iter().enumerate() {
-            let i = i as usize;
-            let p = IVec3::new(a.org[0] + (i % nx) as i32, a.org[1] + ((i / nx) % ny) as i32, a.org[2] + (i / (nx * ny)) as i32);
-            if world.get(p.x, p.y, p.z).0 < BUILT_MIN {
-                continue;
-            }
-            world.set(p.x, p.y, p.z, 0, 0);
-            out.removed += 1;
-            out.lo = out.lo.min(p);
-            out.hi = out.hi.max(p + IVec3::ONE);
-            if piece && k % step == 0 {
-                out.puffs.push(p.as_vec3() + Vec3::splat(0.5));
-            }
+            take(world, &mut out, i, piece && k % step == 0);
         }
     }
     world.track = track;
     zones.list[a.zone].removed += out.removed as u32;
     out
+}
+
+/// Which part of an analysis `apply` takes out: what the damage cut off (at once), or what the statics failed and
+/// what that left cut off (after the creak).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Part {
+    Loose,
+    Statics,
 }
 
 /// A scripted cut: takes out the band of the named zone's footprint. Returns the box cut (world voxels, hi
@@ -512,21 +622,129 @@ pub struct JobRec {
     pub apply_ms: f64,
     /// False when an addition came in meanwhile and the result was thrown away.
     pub valid: bool,
+    /// S4.2: ms of each round of statics, voxels failed, the zone's worst ratio in the first round.
+    pub round_ms: Vec<f64>,
+    pub failed: usize,
+    pub worst: f32,
+    /// What happened to the statics part: "" none, "creak" held for the creak, "fell" applied.
+    pub what: &'static str,
+}
+
+impl JobRec {
+    pub fn of(a: &Analysis, t: f32, valid: bool) -> Self {
+        Self {
+            t,
+            zone: a.zone,
+            cells: a.n.iter().product(),
+            members: a.members,
+            components: a.components.len(),
+            removed: 0,
+            copy_ms: a.copy_ms,
+            analysis_ms: a.analysis_ms,
+            apply_ms: 0.0,
+            valid,
+            round_ms: a.round_ms.clone(),
+            failed: a.failed.len(),
+            worst: a.util.worst(),
+            what: "",
+        }
+    }
+}
+
+/// What to do with the statics part of an analysis (S4-SOLVER.md section 5, "Giri e scricchiolio").
+pub enum Next {
+    /// Nothing fails.
+    Stands,
+    /// The zone starts to creak: dust at these voxels (world), the result waits.
+    Creak(Vec<IVec3>),
+    /// Still creaking: the result waits (it replaces the one before).
+    Wait,
+    /// The creak is over: apply it now.
+    Fall(Analysis),
 }
 
 #[derive(Resource)]
 pub struct Collapse {
     pub cfg: CollapseCfg,
     pub zones: Zones,
+    pub params: std::sync::Arc<StaticsParams>,
     pub jobs: Vec<Task<Analysis>>,
     pub settle_acc: f32,
     pub t: f32,
     pub log: Vec<JobRec>,
+    rng: u64,
 }
 
 impl Collapse {
-    pub fn new(cfg: CollapseCfg, zones: Zones) -> Self {
-        Self { cfg, zones, jobs: Vec::new(), settle_acc: 0.0, t: 0.0, log: Vec::new() }
+    pub fn new(cfg: CollapseCfg, zones: Zones, params: StaticsParams) -> Self {
+        let rng = cfg.creak_seed | 1;
+        Self { cfg, zones, params: std::sync::Arc::new(params), jobs: Vec::new(), settle_acc: 0.0, t: 0.0, log: Vec::new(), rng }
+    }
+
+    /// xorshift64*, in [0, 1).
+    fn rand(&mut self) -> f32 {
+        let mut x = self.rng;
+        x ^= x >> 12;
+        x ^= x << 25;
+        x ^= x >> 27;
+        self.rng = x;
+        ((x.wrapping_mul(0x2545_f491_4f6c_dd1d) >> 40) as f32) / (1u64 << 24) as f32
+    }
+
+    /// The statics part of a fresh analysis, the creak of the JS structCheck: the first time a zone has something
+    /// that fails it creaks for collapse_delay x (0.5-1.5) with dust, and the result waits; once the creak is over
+    /// the next result falls.
+    pub fn statics_step(&mut self, a: Analysis) -> Next {
+        if !a.gives_way() {
+            let s = &mut self.zones.list[a.zone];
+            s.creak_until = None;
+            s.pending = None;
+            return Next::Stands;
+        }
+        let creak = self.zones.list[a.zone].creak_until;
+        match creak {
+            None => {
+                let until = self.t + self.cfg.collapse_delay * (0.5 + self.rand());
+                let step = (a.failed.len() / self.cfg.dust_puffs.max(1) as usize).max(1);
+                let puffs = a.failed.iter().step_by(step).map(|&i| a.world_of(i)).collect();
+                let zi = a.zone;
+                let s = &mut self.zones.list[zi];
+                s.creak_until = Some(until);
+                s.pending = Some(a);
+                Next::Creak(puffs)
+            }
+            Some(u) if self.t < u => {
+                let zi = a.zone;
+                self.zones.list[zi].pending = Some(a);
+                Next::Wait
+            }
+            Some(_) => {
+                let s = &mut self.zones.list[a.zone];
+                s.creak_until = None;
+                s.pending = None;
+                Next::Fall(a)
+            }
+        }
+    }
+
+    /// The results whose creak is over: still valid (no addition since) they fall; else the zone is checked again.
+    /// After a fall the zone is checked again at once, so the collapse goes on storey by storey.
+    pub fn ripe(&mut self) -> Vec<Analysis> {
+        let t = self.t;
+        let mut out = Vec::new();
+        for s in &mut self.zones.list {
+            if s.busy || s.pending.is_none() || s.creak_until.is_some_and(|u| t < u) {
+                continue;
+            }
+            let a = s.pending.take().unwrap();
+            s.creak_until = None;
+            if s.added == a.added {
+                out.push(a);
+            }
+            s.due = Due::Now;
+            s.marked_at = t;
+        }
+        out
     }
 
     /// The finished analyses; a result whose zone saw an addition meanwhile is thrown away and the zone marked
@@ -541,18 +759,7 @@ impl Collapse {
                 s.busy = false;
                 if s.added != a.added {
                     s.due = Due::Now;
-                    self.log.push(JobRec {
-                        t: self.t,
-                        zone: a.zone,
-                        cells: a.n.iter().product(),
-                        members: a.members,
-                        components: a.components.len(),
-                        removed: 0,
-                        copy_ms: a.copy_ms,
-                        analysis_ms: a.analysis_ms,
-                        apply_ms: 0.0,
-                        valid: false,
-                    });
+                    self.log.push(JobRec::of(&a, self.t, false));
                     continue;
                 }
                 done.push(a);
@@ -597,7 +804,8 @@ impl Collapse {
             s.busy = true;
             s.due = Due::No;
             s.last_start = self.t;
-            self.jobs.push(AsyncComputeTaskPool::get().spawn(async move { analyse(&copy) }));
+            let p = self.params.clone();
+            self.jobs.push(AsyncComputeTaskPool::get().spawn(async move { analyse(&copy, &p) }));
             copies += 1;
         }
         copies
@@ -622,6 +830,14 @@ mod tests {
             rubble_tile_m: 8.0,
             dust_puffs: 32,
             dust_amount: 0.6,
+            statics_span: 1.0,
+            statics_load: 1.0,
+            statics_moment: 1.0,
+            statics_tip: 1.2,
+            statics_iter: 3,
+            struct_weak: 0.8,
+            collapse_delay: 0.7,
+            creak_seed: 7,
         }
     }
 
@@ -638,7 +854,7 @@ mod tests {
 
     fn run(w: &mut VoxelWorld, zones: &Zones, zi: usize) -> Analysis {
         w.commit();
-        analyse(&copy_zone(w, zones, zi))
+        analyse(&copy_zone(w, zones, zi), &StaticsParams::off())
     }
 
     /// Two pillars and a slab on them: an arch.
@@ -691,7 +907,7 @@ mod tests {
         let a = run(&mut w, &zones, 0);
         assert_eq!(a.components.len(), 2);
         w.track = true;
-        let out = apply(&mut w, &mut zones, &a, &cfg());
+        let out = apply(&mut w, &mut zones, &a, &cfg(), Part::Loose);
         assert_eq!((out.removed, out.pieces, out.dust), (29, 1, 1));
         assert!(!out.puffs.is_empty() && out.puffs.len() <= 32);
         assert_eq!(w.get(31, 21, 31).0, 0);
@@ -710,7 +926,7 @@ mod tests {
         let a = run(&mut w, &zones, 0);
         w.set(31, 21, 31, 0, 0);
         w.set(32, 22, 32, id::DIRT, 0);
-        let out = apply(&mut w, &mut zones, &a, &cfg());
+        let out = apply(&mut w, &mut zones, &a, &cfg(), Part::Loose);
         assert_eq!(out.removed, 25, "one gone, one no longer built");
         assert_eq!(w.get(32, 22, 32).0, id::DIRT);
     }
@@ -834,11 +1050,74 @@ mod tests {
         let out = crate::worldgen::generate(&mut w, &cfg.map, cfg.world.voxel_m, &mats);
         w.rebuild();
         let zones = Zones::from_gen(w.dims[0], w.dims[2], &out.zones);
+        let params = statics_params(cfg.collapse.as_ref().unwrap(), &mats, cfg.world.voxel_m);
         for (i, s) in zones.list.iter().enumerate() {
-            let a = analyse(&copy_zone(&w, &zones, i));
+            let a = analyse(&copy_zone(&w, &zones, i), &params);
             assert!(a.members > 0, "{} has no voxels", s.zone.name);
             let loose: u32 = a.components.iter().map(|c| c.count).sum();
             assert_eq!(a.components.len(), 0, "{}: {loose} voxels detached at rest", s.zone.name);
+            // S4.2: and it stands at rest under the statics (S4-SOLVER.md sections 11 and 14, point 1).
+            let at: Vec<(IVec3, u8)> = a.failed.iter().take(40).map(|&i| {
+                let p = a.world_of(i);
+                (p - IVec3::new(s.zone.lo[0], s.zone.base, s.zone.lo[2]), w.get(p.x, p.y, p.z).0)
+            }).collect();
+            assert!(!a.gives_way(), "{}: {} voxels fail at rest, {:?}; (from the corner at the base, material) {at:?}", s.zone.name, a.failed.len(), a.util);
+            assert!(a.util.worst() < 1.0, "{}: {:?}", s.zone.name, a.util);
         }
+    }
+
+    /// CONC as in DESIGN.md section 9, statics on, 3 rounds.
+    fn conc_params() -> StaticsParams {
+        let mut p = StaticsParams::off();
+        let c = id::CONC as usize;
+        (p.w[c], p.c[c], p.m[c], p.s[c]) = (1.0, 400.0, 150.0, 24.0);
+        p.iter = 3;
+        p
+    }
+
+    #[test]
+    fn rounds_take_the_cascade() {
+        // A post with a slab reaching out on one side only: the post tips and fails in the first round; the slab and
+        // the block on it, no longer reached from the ground, fall with it in the second flood.
+        let mut w = ground();
+        w.fill_box([10, 8, 10], [12, 20, 12], id::CONC);
+        w.fill_box([10, 20, 10], [24, 21, 12], id::CONC);
+        w.fill_box([21, 21, 10], [24, 23, 12], id::CONC);
+        let zones = Zones::from_gen(64, 64, &[zone("mensola", [8, 7, 8], [26, 30, 14])]);
+        w.commit();
+        let a = analyse(&copy_zone(&w, &zones, 0), &conc_params());
+        assert!(a.components.is_empty(), "nothing cut off by damage");
+        assert!(a.util.tip > 1.0, "{:?}", a.util);
+        assert!(!a.failed.is_empty() && !a.fallen.is_empty(), "failed {}, fallen {}", a.failed.len(), a.fallen.len());
+        let fallen: u32 = a.fallen.iter().map(|c| c.count).sum();
+        assert_eq!(a.failed.len() as u32 + fallen, a.members, "everything goes, between the rounds");
+        assert!(a.round_ms.len() >= 2);
+    }
+
+    #[test]
+    fn creak_holds_then_falls() {
+        let mut w = ground();
+        w.fill_box([10, 8, 10], [12, 20, 12], id::CONC);
+        w.fill_box([10, 20, 10], [24, 21, 12], id::CONC);
+        let zones = Zones::from_gen(64, 64, &[zone("mensola", [8, 7, 8], [26, 30, 14])]);
+        w.commit();
+        let mut col = Collapse::new(cfg(), zones, conc_params());
+        let a = analyse(&copy_zone(&w, &col.zones, 0), &col.params);
+        assert!(matches!(col.statics_step(a), Next::Creak(ref p) if !p.is_empty()), "first it creaks");
+        let until = col.zones.list[0].creak_until.unwrap();
+        assert!((0.35..=1.05).contains(&until), "0.7 x 0.5-1.5, got {until}");
+        assert!(col.ripe().is_empty(), "not yet");
+        let a = analyse(&copy_zone(&w, &col.zones, 0), &col.params);
+        assert!(matches!(col.statics_step(a), Next::Wait), "a new result while it creaks waits");
+        col.t = until + 0.01;
+        let ripe = col.ripe();
+        assert_eq!(ripe.len(), 1, "after the creak it falls");
+        assert_eq!(col.zones.list[0].due, Due::Now, "and the zone is checked again");
+        let out = apply(&mut w, &mut col.zones, &ripe[0], &col.cfg, Part::Statics);
+        assert!(out.removed > 0 && out.failed > 0);
+        // Once it has all gone, the next check finds nothing.
+        let a = analyse(&copy_zone(&w, &col.zones, 0), &col.params);
+        assert!(!a.gives_way(), "nothing left: it stands");
+        assert!(matches!(col.statics_step(a), Next::Stands));
     }
 }
