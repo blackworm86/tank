@@ -187,9 +187,124 @@ pub fn build_gpu_data(world: &VoxelWorld, mats: &MaterialTable, cfg: &RenderCfg,
     (grid, atlas, params, bytes + world.grid.len() * 4)
 }
 
+// ---- S3.1: changed cells and bricks to the GPU (DESIGN.md section 7) -------------------------------------------------
+
+/// One changed grid cell: its new grid value and, when it is a brick, the brick's bytes and its atlas slot (texels).
+pub struct CellUpload {
+    pub cell: [u32; 3],
+    pub value: u32,
+    pub brick: Option<([u32; 3], Vec<u8>)>,
+}
+
+/// What the main world hands the render world, behind a lock both hold (one writer, one reader, short holds).
+#[derive(Default)]
+pub struct Uploads {
+    pub items: std::collections::VecDeque<CellUpload>,
+    /// The two textures, once `setup_voxel` has made them.
+    pub ids: Option<(AssetId<Image>, AssetId<Image>)>,
+    /// Render-thread time of the writes, per frame that wrote anything (ms), and bricks written in all.
+    pub frame_ms: Vec<f64>,
+    pub bricks_written: usize,
+}
+
+#[derive(Resource, Clone, Default)]
+pub struct UploadQueue(pub std::sync::Arc<std::sync::Mutex<Uploads>>);
+
+/// Most bricks written per frame (DESIGN.md section 7); the rest wait for the next frame.
+pub const MAX_BRICKS_PER_FRAME: usize = 256;
+
+/// Drains the world's changed cells into the queue. Returns how many cells it queued.
+pub fn queue_changed(world: &mut VoxelWorld, atlas: UVec3, q: &UploadQueue) -> usize {
+    let changed = std::mem::take(&mut world.changed);
+    let cd = world.cdims;
+    let mut u = q.0.lock().unwrap();
+    for &c in &changed {
+        let c = c as usize;
+        let v = world.grid[c];
+        let cell = [(c % cd[0]) as u32, ((c / cd[0]) % cd[1]) as u32, (c / (cd[0] * cd[1])) as u32];
+        let brick = match Cell::decode(v) {
+            Cell::Brick(b) => Some(((atlas_slot(b, atlas) * B as u32).to_array(), world.brick(b).to_vec())),
+            _ => None,
+        };
+        u.items.push_back(CellUpload { cell, value: v, brick });
+    }
+    changed.len()
+}
+
+/// Render world, `RenderSystems::PrepareResources`: writes the queued cells and bricks into the two textures.
+pub fn upload_voxels(
+    q: Res<UploadQueue>,
+    images: Res<bevy::render::render_asset::RenderAssets<bevy::render::texture::GpuImage>>,
+    queue: Res<bevy::render::renderer::RenderQueue>,
+) {
+    use bevy::render::render_resource::{Origin3d, TexelCopyBufferLayout, TexelCopyTextureInfo, TextureAspect};
+    let t0 = std::time::Instant::now();
+    let mut u = q.0.lock().unwrap();
+    if u.items.is_empty() {
+        return;
+    }
+    let Some((gid, aid)) = u.ids else { return };
+    let (Some(grid), Some(atlas)) = (images.get(gid), images.get(aid)) else { return };
+    let mut bricks = 0;
+    while let Some(item) = u.items.front() {
+        if item.brick.is_some() && bricks >= MAX_BRICKS_PER_FRAME {
+            break;
+        }
+        let item = u.items.pop_front().unwrap();
+        // The brick first, so the grid never points at a brick the atlas does not hold yet.
+        if let Some((slot, bytes)) = &item.brick {
+            queue.write_texture(
+                TexelCopyTextureInfo {
+                    texture: &atlas.texture,
+                    mip_level: 0,
+                    origin: Origin3d { x: slot[0], y: slot[1], z: slot[2] },
+                    aspect: TextureAspect::All,
+                },
+                bytes,
+                TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(2 * B as u32), rows_per_image: Some(B as u32) },
+                Extent3d { width: B as u32, height: B as u32, depth_or_array_layers: B as u32 },
+            );
+            bricks += 1;
+        }
+        queue.write_texture(
+            TexelCopyTextureInfo {
+                texture: &grid.texture,
+                mip_level: 0,
+                origin: Origin3d { x: item.cell[0], y: item.cell[1], z: item.cell[2] },
+                aspect: TextureAspect::All,
+            },
+            &item.value.to_le_bytes(),
+            TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(4), rows_per_image: Some(1) },
+            Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
+        );
+    }
+    u.bricks_written += bricks;
+    let ms = t0.elapsed().as_secs_f64() * 1000.0;
+    u.frame_ms.push(ms);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn changed_cells_are_queued_with_their_bricks() {
+        let mut w = VoxelWorld::new([32, 32, 32], 64, 64);
+        w.rebuild();
+        w.changed.clear();
+        w.set(3, 4, 5, 7, 9);
+        w.commit();
+        let q = UploadQueue::default();
+        let ad = UVec3::new(4, 4, 4);
+        assert_eq!(queue_changed(&mut w, ad, &q), 1);
+        let u = q.0.lock().unwrap();
+        let item = &u.items[0];
+        assert_eq!(item.cell, [0, 0, 0]);
+        let (slot, bytes) = item.brick.as_ref().expect("a brick");
+        assert_eq!(*slot, [0, 0, 0], "first brick, first slot");
+        assert_eq!((bytes[2 * (3 + 8 * (4 + 8 * 5))], bytes[2 * (3 + 8 * (4 + 8 * 5)) + 1]), (7, 9));
+        assert!(w.changed.is_empty(), "drained");
+    }
 
     #[test]
     fn atlas_slots_are_unique_and_in_range() {

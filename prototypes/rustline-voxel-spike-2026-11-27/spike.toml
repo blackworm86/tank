@@ -7,8 +7,8 @@
 # "worldgen" (S2.1): build the test map, save the top view and one measurement row, no window.
 # "window" (S0): the 1080p window with frame time.
 # "mesh" (S2.5): the greedy-mesh fallback measured on the CPU only ([mesh] below), no window.
-# (S2.2-S2.4 were: mode "voxel".)
-mode = "mesh"
+# (S2.5 was: mode "mesh".)
+mode = "voxel"
 
 [window]
 title = "Rustline voxel spike"
@@ -24,7 +24,8 @@ font_size = 22.0
 warmup_frames = 300
 view_warmup_frames = 120
 # 0 = no measurement: the camera is free (WASD/arrows, wheel, Q/E or right mouse button).
-measure_frames = 1200
+# (S2.3 was: 1200, with the three [[view]]s.) 0 in S3.1: [shots] measures instead, then the camera is free.
+measure_frames = 0
 # worldgen writes the top view here; window writes its screenshot here; voxel uses each [[view]]'s screenshot.
 # (S2.1 was: screenshot "evidence/s2-1-map.png", phase "S2.1", scenario "mappa di test, solo generazione".)
 # (S2.2 was: screenshot "evidence/s2-2-first-pass.png", phase "S2.2", fixed view, shadows off.)
@@ -32,9 +33,39 @@ screenshot = "evidence/s2-3-view.png"
 perf_tsv = "evidence/perf.tsv"
 # (S2.3 was: phase "S2.3", scenario "camera RTS, raggi primari e ombre, acqua", the three [[view]]s, flight off.)
 # (S2.4 was: phase "S2.4", scenario "volo di 60 s su tutta la mappa, ombre e acqua", mode "voxel".)
-phase = "S2.5"
-scenario = "riserva misurata: mesh greedy di tutta la mappa e chunk rifatti dopo esplosioni, solo CPU"
+# (S2.5 was: phase "S2.5", scenario "riserva misurata: mesh greedy ...", mode "mesh".)
+phase = "S3.1"
+scenario = "sfera HE: colpi di cannone su mattone, cemento, intonaco e terra"
 exit_when_done = true
+
+# ---- S3.1: the HE sphere (DESIGN.md section 9, "Danno"; js/structs.js structHurt @fc9b0d0) ---------------------------
+[damage]
+struct_dmg = 8.0        # da config.js struct_dmg @fc9b0d0
+struct_dmg_exp = 0.7    # da config.js struct_dmg_exp @fc9b0d0
+struct_he_r = 1.2       # da config.js struct_he_r @fc9b0d0
+# Rough edge 0.85-1.15 (structs.js structHurt, "rough edges").
+edge_min = 0.85
+edge_span = 0.3
+
+# The round a left click fires.
+[shell]
+name = "cannone"
+dmg = 110.0             # danno del cannone (DESIGN.md section 9: forza 215)
+blast_r_m = 2.1         # raggio HE del cannone (DESIGN.md section 9: 2,1 m x 1,2 = 2,52 m)
+
+# Scripted shots from the close view of S2.3: the brick house's wall, the tower, the plaster building, open ground.
+[shots]
+enabled = true
+every_frames = 20
+settle_frames = 60
+screen = [[0.49, 0.80], [0.52, 0.86], [0.20, 0.45], [0.55, 0.28], [0.66, 0.45], [0.40, 0.95]]
+
+[shots.view]
+name = "vicina"
+focus_m = [100.0, 186.0]
+yaw_deg = 20.0
+dist_m = 35.0
+screenshot = "evidence/s3-1-craters.png"
 
 # ---- The fallback measured (S2.5, DESIGN.md section 3): greedy meshes on the CPU, never drawn ----------------------
 [mesh]
@@ -50,7 +81,8 @@ repeats = 21
 # ---- The measured flight of S2.4 (DESIGN.md section 10): the yes/no of S2 ------------------------------------------
 # When enabled it replaces the [[view]]s. The rig eases from key to key; every frame goes to frames_tsv.
 [flight]
-enabled = true
+# (S2.4 was: true.)
+enabled = false
 duration_s = 60.0
 frames_tsv = "evidence/s2-4-frames.tsv"
 
