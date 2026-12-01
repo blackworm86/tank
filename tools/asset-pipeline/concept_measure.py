@@ -2,6 +2,7 @@
 # Rustline Commander asset pipeline (design/asset-pipeline.md, Contratti: Soldati): the concept's silhouettes, measured.
 #   python tools/asset-pipeline/concept_measure.py <spec.json>            the concept's masks and profiles
 #   python tools/asset-pipeline/concept_measure.py <spec.json> --compare  ... and the model's against them (overlap)
+#   python tools/asset-pipeline/concept_measure.py --find <concept image> ...   a first guess at where the views sit
 # The spec's 'concept_views' says where each orthographic view of the turnaround sits in the concept's image: the
 # figure's centre column, the top of the helmet and the sole's row (the figure is spec['height'] tall between them),
 # and polygons to ignore (the rifle held or slung, which the model carries otherwise). The background is estimated per
@@ -71,6 +72,24 @@ def measure(spec_path):
     return spec
 
 
+def rows_report(path, c, m):
+    """Every 4 cm of height, the runs of the concept (C) and of the model (M) across the view, in metres: where to
+    widen, narrow or move a section."""
+    def runs(r):
+        xs = np.where(r)[0]
+        if not len(xs): return ''
+        out, st, pv = [], xs[0], xs[0]
+        for x in xs[1:]:
+            if x != pv + 1: out.append((st, pv)); st = x
+            pv = x
+        out.append((st, pv))
+        return ' '.join(f'{X0 + a / PPM:.2f}:{X0 + (b + 1) / PPM:.2f}' for a, b in out if b - a > 1)
+    with open(path, 'w') as f:
+        for y in np.arange(0.04, 1.84, 0.04):
+            r = H - 1 - int(y * PPM)
+            f.write(f'{y:.2f}  C {runs(c[r]):<40} | M {runs(m[r])}\n')
+
+
 def compare(spec):
     sid = spec['id']; res = {}; tiles = []; I = U = 0
     for name in spec['concept_views']:
@@ -83,6 +102,7 @@ def compare(spec):
         t = np.full((H, W, 3), 30, np.uint8)
         t[c & ~m] = (150, 150, 150); t[m & ~c] = (220, 50, 40); t[c & m] = (245, 245, 245); t[g] = t[g] // 2 + (0, 0, 60)
         tiles.append(t)
+        rows_report(os.path.join(OUT, f'{sid}_rows_{name}.txt'), c & ~g, m & ~g)
     res['all'] = {'iou': round(I / max(1, U), 3)}
     json.dump(res, open(os.path.join(OUT, sid + '.compare.json'), 'w'), indent=1)
     Image.fromarray(np.concatenate(tiles, axis=1)).save(os.path.join(OUT, sid + '_compare.png'))
@@ -109,6 +129,34 @@ def board(spec):
     out.save(os.path.join(OUT, sid + '_board.png'))
 
 
+def find(image):
+    """A first guess at a turnaround's standing views: the figure's pieces taller than 55% of the tallest, left to
+    right; for each the centre column (the head's top rows), the top, the lowest row, the columns. Writes
+    out/concept/find_<name>.png with the boxes drawn; check it and correct the numbers in the soldier's file."""
+    img = Image.open(image).convert('RGB'); m = figure_mask(img)
+    lab, n = ndimage.label(ndimage.binary_dilation(m, iterations=3))
+    boxes = []
+    for i, sl in enumerate(ndimage.find_objects(lab)):
+        ys, xs = sl; h = ys.stop - ys.start
+        boxes.append((h, xs.start, xs.stop, ys.start, ys.stop, i + 1))
+    tall = max(b[0] for b in boxes)
+    views = sorted([b for b in boxes if b[0] > 0.55 * tall], key=lambda b: b[1])
+    d = ImageDraw.Draw(img); out = []
+    for h, x0, x1, y0, y1, i in views:
+        comp = (lab == i) & m
+        top_rows = [r for r in range(y0, y1) if comp[r].any()][:max(4, h // 30)]
+        cx = int(np.mean([np.where(comp[r])[0].mean() for r in top_rows]))
+        out.append({'cx': cx, 'top': int(y0), 'sole': int(y1 - 1), 'x0': int(max(0, x0 - 6)), 'x1': int(min(img.width, x1 + 6))})
+        d.rectangle([x0, y0, x1, y1], outline=(255, 0, 0), width=2); d.line([cx, y0, cx, y1], fill=(0, 0, 255), width=1)
+    os.makedirs(OUT, exist_ok=True)
+    img.save(os.path.join(OUT, 'find_' + os.path.splitext(os.path.basename(image))[0] + '.png'))
+    print(json.dumps(out))
+    return out
+
+
 if __name__ == '__main__':
+    if sys.argv[1] == '--find':
+        for f in sys.argv[2:]: find(f)
+        sys.exit(0)
     spec = measure(os.path.abspath(sys.argv[1]))
     if '--compare' in sys.argv: compare(spec)

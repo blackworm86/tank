@@ -731,6 +731,8 @@ function modelFor(e) {
   if (e.kind === 'ltank') return fromAsset('unit:ltank', id => makeAssetVehicle(id), () => makeLightTankModel());
   if (e.kind === 'td') return fromAsset('unit:td', id => makeAssetVehicle(id), () => makeTDModel());
   if (e.kind === 'htrack') return fromAsset('unit:htrack', id => makeAssetVehicle(id), makeHalfTrackModel);
+  // iteration 165: the soldiers built in Blender (js/soldiers.js), skinned and animated; the code-built figure until read
+  if (SOLDIER_ROLE[e.kind] && tune.soldier_models) return fromAsset(SOLDIER_ROLE[e.kind], id => makeAssetSoldier(id), () => makeSoldier(e.kind));
   const mk = registry('model')[e.kind], role = RAIDER_ROLE[e.kind];
   if (role) return fromAsset(role, id => makeAssetVehicle(id), () => mk ? mk() : makeSoldier(e.kind));
   if (mk) return mk(); // each registered kind's own figure (content/horde.js, enemies.js, missions.js)
@@ -840,7 +842,12 @@ function addXray(model, hex) {
   // it covers its twin; only the parts behind a hill, tree or wall stay coloured
   if (!m) m = R3.xray[hex] = new THREE.MeshBasicMaterial({ color: hex, depthWrite: false, depthFunc: THREE.GreaterDepth, fog: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -60 }); // a little slack: a hull dipping into a slope is not hidden
   const parts = []; model.traverse(o => { if (o.isMesh && o !== model.userData.ring) { if (o.userData.noXray) o.renderOrder = 2; else parts.push(o); } }); // no twin, but drawn after the twins all the same
-  for (const o of parts) { const x = new THREE.Mesh(o.geometry, m); x.userData.xray = true; x.renderOrder = 1; o.renderOrder = 2; o.add(x); }
+  for (const o of parts) {
+    let x;
+    if (o.isSkinnedMesh) { x = new THREE.SkinnedMesh(o.geometry, m); x.bind(o.skeleton, o.bindMatrix); x.frustumCulled = false; } // a soldier from js/soldiers.js: the twin bends with him
+    else x = new THREE.Mesh(o.geometry, m);
+    x.userData.xray = true; x.renderOrder = 1; o.renderOrder = 2; o.add(x);
+  }
 }
 /**
  * The command vehicle as fitted now: the hull's model from the catalog ('hull:apc', 'hull:light', 'hull:mbt'), else
@@ -884,10 +891,12 @@ function syncModel(e) {
   }
   if (!e.alive && !u.xrayOff) { u.xrayOff = true; m.traverse(o => { if (o.userData.xray) o.visible = false; }); }
   if (u.legs && e.alive) poseLimbs(e, u);
+  if (u.skin) soldierAnimate(e, m, u); // js/soldiers.js: his clips from his state, the LOD by distance
   if (e.climbH != null) { m.position.x -= Math.sin(e.heading) * 0.35; m.position.z -= Math.cos(e.heading) * 0.35; } // on the rock face, not into it
   if (u.body) u.body.scale.y = tune.model_man_scale * (e.alive && e.rideOn ? 0.72 : e.alive && e.inCover && !e.moving ? 0.72 : e.alive && !e.team && !e.veh && !e.garrison && e.squad && gait(e) === 'stealth' ? 0.8 : 1); // iteration 121: stealthy, crouched
   if (!e.alive) {
     if (e.veh) { if (!u.burnt) { m.traverse(o => { if (o.isMesh && o !== u.ring && !o.userData.xray) o.material = mat(0x2b2522); }); u.burnt = true; } }
+    else if (u.skin) m.position.y = e.vy - Math.max(0, state.t - e.deathT - 4) * 0.4; // he falls by his death clip, then sinks away
     else { const k = Math.min(1, (state.t - e.deathT) * 3); m.rotation.z = k * Math.PI / 2 * (e.id % 2 ? 1 : -1); m.position.y = e.vy + 0.2 - Math.max(0, state.t - e.deathT - 4) * 0.4; }
   }
   if (u.rig) rigUpdate(e, m, u); // js/assets.js: springs, wheels, tracks, aerials; the blast

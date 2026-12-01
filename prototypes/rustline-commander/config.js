@@ -93,6 +93,9 @@ window.CONFIG = {
   struct_weak: { value: 0.8, min: 0, max: 1, step: 0.05 },        // share of its load and moment a cell about to give way no longer bears
   model_veh_scale: { value: 1.0, min: 0.5, max: 1.2, step: 0.05 }, // V1 (models plan): vehicles are built in real metres and drawn at this scale; iteration 145: 1 unit = 1 m (was 0.8, a man stood 2.97 m against the vehicles)
   model_man_scale: { value: 1.1, min: 0.8, max: 1.6, step: 0.05 }, // iteration 145: the soldier's figure (1.64 tall) at this scale: 1.8 m, the same metres as the vehicles (was 1.45, 2.38 m)
+  soldier_models: { value: 1, min: 0, max: 1, step: 1 },          // iteration 165: the soldiers built in Blender (js/soldiers.js) in play; 0 the code-built figures
+  soldier_lod1: { value: 55, min: 10, max: 200, step: 5 },        // iteration 165: metres from the camera past which a soldier is drawn with his LOD1 (about 40% of the triangles)
+  soldier_lod2: { value: 115, min: 20, max: 300, step: 5 },       // ... and with his LOD2 (about 14%), his animation stepped every other frame
   veh_rust: { value: 0.75, min: 0, max: 1, step: 0.05 },        // V6: rust patches and runs on the vehicles' paint
   veh_chip: { value: 0.6, min: 0, max: 1, step: 0.05 },         // V6: paint chipped to the bare steel
   veh_grime: { value: 0.55, min: 0, max: 1, step: 0.05 },       // V6: mud on the running gear and the lower hull, dust on top
