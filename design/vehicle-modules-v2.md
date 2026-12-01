@@ -421,6 +421,22 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Il Camion predoni misurato sulla sua tavola (iterazione 173). Quello di prima era basso per la tavola:
+  - tetto della cabina a 2,78 m, sponde a 1,95, gomme di raggio 0,56;
+  - sulla tavola: tetto a 3,1 m, sponde del cassone a 2,94, carico fino a 3,4, gomme di raggio 0,7 larghe 0,6.
+  Rifatto a gusci:
+  - cofano lungo fino a 2,25 m;
+  - parafanghi piatti con l'arco tagliato sulle ruote davanti (helper nuovo `arch()` in `unit_specs.py`, i punti
+    dell'arco per un `prof()`);
+  - cabina corazzata con la grata sul parabrezza e sui finestrini, i telai degli specchi;
+  - il tubo di scarico alto 3,6 m col paracalore e il serbatoio sotto;
+  - cassone largo 2,9 m con le feritoie, le porte dietro e il telaio sotto, carico legato sopra le sponde.
+  Sovrapposizione da 0,69 a 0,85 (lato 0,88, fronte 0,82, retro 0,83, alto 0,85). 7480 triangoli (budget 9500).
+  Trovato misurando: nel ruotato del tornio (`wheel()` di `build.py`) il battistrada è largo metà del `w` della
+  specifica (il profilo arriva a ±0,25·w). Le gomme di tutti i mezzi a ruote erano larghe la metà di quanto scritto.
+  Alla Tecnica le gomme vanno a `w` 1,1 (battistrada 0,55 come sulla tavola), da 0,825 a 0,838 (fronte 0,89, retro
+  0,88). Prove: `i173_camion_tavola.jpg`, `i173_camion_confronto.jpg`, `i173_camion_prima_dopo.jpg`,
+  `i173_camion_vicino.jpg`, `i173_camion_rts.jpg`.
 - La Tecnica predoni misurata sulla sua tavola (iterazione 172; il direttore: "continua e finisci tutti i modelli
   rimanenti"). Il pickup di prima era basso e stretto: 5,2 m su gomme da 0,42, tetto a 1,9. Sulla tavola è un pickup
   rialzato su gomme grosse (raggio 0,52, larghe 0,55, a 1,12 m dall'asse), largo 2,5 m sui parafanghi e alto
