@@ -59,7 +59,7 @@ Una mesh di nome `*.LOD1` è il livello di dettaglio semplice dello stesso nodo.
 
 **Canna.** Il concept di ogni scafo disegna il 75 mm. Nel gioco la canna è quella del modello per `barrel / 2.6` (un'arma più lunga o la canna lunga la allungano).
 
-**Soldati.** Uno scheletro unico, ossa con nomi fissi (`hips, spine, chest, neck, head, upperarm.L/R, forearm.L/R, hand.L/R, thigh.L/R, shin.L/R, foot.L/R`). L'equipaggiamento si aggancia alle ossa (`head`, `chest`, `back`, `hand.R`, `hip`). Animazioni con nomi fissi: `idle, walk, run, crouch, crouch_walk, prone, crawl, aim, fire, throw, cover_lean_L, cover_lean_R, climb, hit, death_1..3`.
+**Soldati.** Uno scheletro unico, ossa con nomi fissi (`hips, spine, chest, neck, head, upperarm.L/R, forearm.L/R, hand.L/R, thigh.L/R, shin.L/R, foot.L/R`). L'equipaggiamento si aggancia alle ossa (`head`, `chest`, `back`, `hand.R`, `hip`). Animazioni con nomi fissi: `idle, walk, run, crouch, crouch_walk, prone, crawl, aim, fire, reload, throw, cover_lean_L, cover_lean_R, climb, hit, death_1..3`.
 
 **Danno.** Tre stadi: integro, danneggiato, distrutto. I pezzi che si staccano sono nodi `DEBRIS.*` e `TURRET`; lo stadio distrutto è lo stesso modello bruciato dallo shader.
 
@@ -139,6 +139,16 @@ Il lavoro di Claude quando l'utente scrive "caricate" o "rivisto":
 - Livelli dalla specifica (`levels` in uno scafo, `part_levels` in `build.py`): `{SISTEMA: [[pezzi del livello 1], [2], [3]]}`; un pezzo con `on: "turret"` va in `UPG.<SISTEMA>T.n` e gira con la torretta, uno con `pivot` in un gruppo suo con il perno in `pivot_at` (la rampa dell'APC, `UPG.RAMP.3`, che il gioco ruota). Le ricette di Maniglie e Vano truppe le scrive `unit_specs.py` in fondo alla specifica di ogni scafo, una riga, senza toccare il resto.
 - Prove: `production/qa/evidence/i140-*.jpg`.
 
+## Stato (il primo soldato, 2026-12-01)
+
+- Deciso dal direttore: animazioni **generate da script** (non libreria CC0, non a mano). Concept scelto: `references/concepts/fuciliere/fuciliere-v02.png` (B, AK con calcio in legno).
+- Famiglia `soldier`, build a sé: `tools/asset-pipeline/soldier.py` (lo chiama `build_all.sh` per le specifiche con `"family": "soldier"`). La specifica (`assets/specs/soldier_rifle.json`, scritta da `soldier_specs.py`) elenca pezzi rigidi `box`, `fbox` (scatola rastremata da una sezione all'altra), `cyl`, `dome`, ognuno su un osso, nella posa di riposo e nel riferimento del gioco; i pezzi dell'arma sono nel riferimento dell'arma (origine all'impugnatura) e vanno sulla mano destra. Una sola mesh con scheletro, nessuna pittura dei pesi.
+- Le animazioni sono pose calcolate fotogramma per fotogramma da un rig in codice: bacino e busto per angoli, braccia e gambe per cinematica inversa a due ossa verso l'impugnatura e il paramano dell'arma e verso i piedi; ogni posa diventa le chiavi delle ossa, una traccia NLA per animazione, un'animazione glTF per nome del contratto. Gli extra del nodo `SOLDIER` dicono per ognuna se si ripete, la velocità al suolo (il gioco muove l'uomo a quella, i piedi non scivolano) e la rotazione del bacino (`hips_yaw`). `FX.muzzle` è la bocca dell'arma, figlio di `hand.R`.
+- Primo giro: `idle, walk, run, crouch, crouch_walk, prone, crawl, aim, fire, reload, hit, death_1, death_2` (`reload` aggiunto al contratto). Secondo giro: `throw, cover_lean_L, cover_lean_R, climb, death_3`.
+- Il controllo (`check.py`) vuole le ossa del contratto, le animazioni del primo giro, la mesh con lo scheletro, il budget, e un modello più recente della specifica e di `soldier.py`. La build lascia in `out/` l'anteprima, 4 fotogrammi di ogni animazione e il `.blend`.
+- Nel gioco: `ASSETS.anims[id]` tiene le clip; il banco fanteria (`js/content/base/inflab.js`, dal titolo con F) clona il modello con lo scheletro e mostra lo schema a due strati, gambe e busto, con il busto girato verso il bersaglio e sparo e colpito sommati. La partita non usa ancora il modello: i soldati restano quelli in codice.
+- Prove: `production/qa/evidence/i162_fuciliere_*`.
+
 ## Decisioni aperte
 
-- Animazioni dei soldati: libreria CC0 adattata al nostro scheletro (consigliata), generate da script, o fatte a mano.
+- Quando e come il Fuciliere entra in partita (al posto del soldato a cubi), e gli altri soldati sullo stesso scheletro.

@@ -12,6 +12,8 @@ import os, sys, json, glob, struct, re, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 GAME = os.path.abspath(os.path.join(HERE, '..', '..', 'prototypes', 'rustline-commander'))
 SOCKET_TYPES = {'glacis', 'side.L', 'side.R', 'rear', 'roof', 'turret.roof', 'mantlet', 'muzzle', 'cupola', 'antenna', 'tracks.L', 'tracks.R'}
+SOLDIER_BONES = ['hips', 'spine', 'chest', 'neck', 'head'] + [f'{b}.{s}' for b in ('upperarm', 'forearm', 'hand', 'thigh', 'shin', 'foot') for s in 'LR']
+SOLDIER_ANIMS = ['idle', 'walk', 'run', 'crouch', 'crouch_walk', 'prone', 'crawl', 'aim', 'fire', 'reload', 'hit', 'death_1', 'death_2']  # the first round (throw, cover leans, climb, death_3 later)
 CONTRACT = re.compile(r'^(HULL|TURRET|GUN|WHEEL\.[LR]\.\d\d|TYRE\.[LRC]\.\d\d|SPROCKET\.[LR]|IDLER\.[LR]|TRACK\.SHOE|KIT\.\w+|UPG\.\w+\.\d|ANT\.\d+|SOCK\..+\.\d+|FX\.[\w.]+|DEBRIS\.\w+|MODULE)$')
 
 
@@ -116,6 +118,15 @@ def main():
                 for side in 'LR':
                     w = [n for n in names if n.startswith(f'WHEEL.{side}.')]
                     if len(w) != R['wheels']: fails.append(f'{sid}: {len(w)} wheels on side {side}, the spec says {R["wheels"]}')
+        elif s['family'] == 'soldier':  # a soldier (soldier.py): the contract's skeleton and animations
+            if os.path.getmtime(g) < max(os.path.getmtime(sp), os.path.getmtime(os.path.join(HERE, 'soldier.py'))): fails.append(f'{sid}: the model is older than its spec or soldier.py: rebuild')
+            for b in SOLDIER_BONES:
+                if b not in byname: fails.append(f'{sid}: no bone {b}')
+            got = {a.get('name') for a in j.get('animations', [])}
+            for a in SOLDIER_ANIMS:
+                if a not in got: fails.append(f'{sid}: no animation {a}')
+            if not j.get('skins'): fails.append(f'{sid}: not skinned')
+            notes.append(f'{sid}: animations ' + ', '.join(sorted(got)))
         else:
             modules[sid] = s
         notes.append(f'{sid}: {total} triangles (budget {s.get("budget", "-")}), {len(nodes)} nodes, sockets: {", ".join(sorted(socks)) or "none"}')

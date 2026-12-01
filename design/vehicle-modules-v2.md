@@ -421,6 +421,20 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Il Fuciliere in Blender e il banco fanteria (iterazione 162; il direttore: "inizia a lavorare sulle figure umane; ho
+  caricato i concept per il Fuciliere (maschio), prova a modellarlo e animarlo. non inserilo direttamente nel gioco;
+  puoi creare un piccolo ambiente di test con l'engine attuale per provarlo come movimenti e dimensioni"; scelti il
+  concept B e le animazioni da script). Il primo soldato della pipeline (`design/asset-pipeline.md`, Soldati): lo
+  scheletro del contratto, pezzi rigidi legati ognuno a un osso (592 triangoli, budget 600), l'AK nella mano destra,
+  13 animazioni calcolate in Blender da un rig in codice (le mani restano sul fucile e i piedi a terra per cinematica
+  inversa): fermo, cammina, corre, accovacciato fermo e in avanti, a terra fermo e strisciando, mira, spara, ricarica,
+  colpito, due morti. Alto 1,80 m con l'elmetto, come il soldato di oggi. Non è in partita: il banco fanteria si apre
+  dal titolo (F o il bottone) ed è una scena sua, terreno piano con la griglia a 1 m, aste da 1 e 2 m, muro, cassa,
+  gradino, sacchi, l'APC di comando e il soldato a cubi accanto. Lo si muove con W A S D (Maiusc corre, C accovacciato,
+  Z a terra), il tasto destro mira, il clic spara, R ricarica, H colpito, K muore; il pannello a destra fa girare ogni
+  animazione da sola; tre camere, fino allo zoom di gioco. Le animazioni vanno in due strati, gambe e busto: cammina
+  con le gambe di una e mira con il busto dell'altra, il busto girato verso il bersaglio fino a 100°, oltre cammina
+  all'indietro; sparo e colpito si sommano a quello che fa. È lo schema che la fanteria userà in gioco.
 - Le mappe in gioco (iterazione 161; il direttore: "aggiungerei anche un tasto nel gioco che mostra la mappa
   dall'alto del settore in cui si trova il giocatore, e la mappa globale"). Il tasto G mette il gioco in pausa e apre
   la mappa del settore dall'alto, a tutto schermo (la minimappa ingrandita: nebbia, campi trovati, uscita, squadre);

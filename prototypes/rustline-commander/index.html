@@ -99,6 +99,7 @@
 <script src="js/content/base/testmap.js"></script>
 <script src="js/content/base/leveltest.js"></script>
 <script src="js/content/base/drivetest.js"></script>
+<script src="js/content/base/inflab.js"></script>
 <script>
 'use strict';
 // The one-shot's starter: only what the checks read. Keep the fixed step, the clock hook,
@@ -243,6 +244,8 @@ const scenes = {
     update(dt) { state.t += dt; },
     draw() { ctx.clearRect(0, 0, W, H); const labels = renderFigures(); drawFiguresLabels(labels); },
   },
+  // the infantry bench (js/content/base/inflab.js): the rifleman built in Blender, moved by hand; Esc back to the title
+  inflab: { update(dt) { state.t += dt; labUpdate(dt); }, draw() { labDraw(); } },
   // the models sheet (js/models.js): the vehicles drawn from their concepts; 1 the sheet, 2 at the game's scale
   models: {
     update(dt) { state.t += dt; if (pressed('Digit1')) state.modPage = 'sheet'; if (pressed('Digit2')) state.modPage = 'game'; },
@@ -261,6 +264,7 @@ const scenes = {
       else if (pressed('KeyT')) goTest();
       else if (pressed('KeyL')) goLevelTest();
       else if (pressed('KeyV')) goDriveTest();
+      else if (pressed('KeyF')) goInfantryLab(); // the infantry bench (js/content/base/inflab.js): the Blender rifleman, out of the game
       MS.lp = MS.rp = MS.lr = MS.rr = false;
     },
     draw() { ctx.clearRect(0, 0, W, H); renderWorld(); drawTitle(); },
