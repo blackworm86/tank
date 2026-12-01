@@ -55,8 +55,10 @@ Lezioni del Carro predoni:
 - `unit_specs.py` riscrive tutte le specifiche, e `check.py` le trova più nuove dei loro modelli. Per quelle che non
   sono cambiate (`git diff --quiet`) si rimette la data a prima del modello (`touch -d`), invece di ricostruirle tutte.
 - Il kit `TurretCast` mette il corpo della torretta H/2 sopra l'anello (in Blender 5 il cono sta sulla sua base): la
-  torretta si abbassa di H/2, l'anello finisce dentro lo scafo. Gli scafi del giocatore che lo usano (`apc_cmd`,
-  `light_cmd`) non sono stati toccati.
+  torretta si abbassa di H/2, l'anello finisce dentro lo scafo. Dall'iterazione 180 c'è `Seat`, che abbassa solo il
+  corpo: gli scafi del giocatore `apc_cmd` e `light_cmd` usano `Seat` = H/2. Il Carro predoni resta a 0.
+- Gli scafi di comando hanno la specifica scritta a mano: le viste sulla tavola (`concept_views`) vanno nel JSON. Le
+  viste del modello nascondono i livelli che si comprano in gioco (`UPG.<sis>.n`, n > 0) e le armi non montate.
 - Lo scafo a sponson si fa con `shell` (un profilo laterale con la sua mezza larghezza a ogni punto): le fiancate che
   rientrano in alto vengono da sole.
 - Triangoli: le ruote a 10 lati costano 308 l'una (12 sono 3700), a 8 lati circa 250; le gomme di scorta circa 600; le

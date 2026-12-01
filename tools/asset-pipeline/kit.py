@@ -115,10 +115,12 @@ def build_kit():
     T.out(T.move(T.join(rim, disc, hub), r=(0, 1.5708, 0))); made.append('RL.RoadWheel')
 
     # A cast turret: the ring, a body tapering up, a flattened dome on it.
+    # Seat lowers the body alone: Blender 5's cone stands on its base, so the body comes out H/2 above the ring; Seat
+    # H/2 sets it back on the ring under the dome (0 keeps the old placement, which the raider tank is built around).
     T = Tree('RL.TurretCast', [('Ring', 'float', 0.72), ('Body', 'float', 0.66), ('Top', 'float', 0.55), ('Height', 'float', 0.38), ('Dome', 'float', 0.5), ('Sides', 'int', 12), ('Turn', 'float', 0.0),
-                               ('Paint', 'material', None), ('Paint2', 'material', None)])
+                               ('Seat', 'float', 0.0), ('Paint', 'material', None), ('Paint2', 'material', None)])
     ring = T.move(T.cyl(T.i('Ring'), 0.1, T.i('Sides'), T.i('Paint2')), T.xyz(0, 0, 0.05))
-    body = T.move(T.cyl(T.i('Body'), T.i('Height'), T.i('Sides'), T.i('Paint'), r2=T.i('Top')), T.xyz(0, 0, T.add(0.1, T.mul(T.i('Height'), 0.5))))
+    body = T.move(T.cyl(T.i('Body'), T.i('Height'), T.i('Sides'), T.i('Paint'), r2=T.i('Top')), T.xyz(0, 0, T.sub(T.add(0.1, T.mul(T.i('Height'), 0.5)), T.i('Seat'))))
     sph = T.n('GeometryNodeMeshUVSphere', Segments=T.i('Sides'), Rings=6, Radius=T.i('Top')).outputs['Mesh']
     zpos = T.n('ShaderNodeSeparateXYZ', Vector=T.n('GeometryNodeInputPosition').outputs[0]).outputs['Z']
     half = T.n('GeometryNodeDeleteGeometry', {'domain': 'POINT'}, Geometry=sph, Selection=T.m('LESS_THAN', zpos, -0.001)).outputs['Geometry']

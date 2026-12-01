@@ -9,7 +9,7 @@
 # the model's extent in metres without the gun (length along z, width along x, height), the comparison's scale.
 # Frames (VF below): side and top 8 m along the vehicle, front and back 5 m across; side, front and back 0-4 m up;
 # top 5 m across. 80 px per metre.
-import bpy, sys, os, json, math
+import bpy, sys, os, re, json, math
 from mathutils import Vector, Matrix
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -26,6 +26,16 @@ VF = {
     'top': ((0, 0, -1), (0, 1, 0), (-1, 0, 0), 8.0, 5.0, (0, 0, 0)),
 }
 SKIP = ('DEBRIS', 'SOCK', 'FX.', 'MOD.', 'TRACK.SHOE')
+
+
+def bought(ob):
+    """Under an upgrade bought in play (assets.js): a level UPG.<sys>.n with n > 0, hidden until bought, or a weapon
+    drawn for this hull (UPG.W<tag>.0), shown only when mounted. A level 0 is a base part and stays in the views."""
+    while ob:
+        m = re.match(r'UPG\.([A-Z0-9]+)\.(\d+)$', ob.name)
+        if m: return m.group(2) != '0' or m.group(1).startswith('W')
+        ob = ob.parent
+    return False
 SPECS = os.path.join(ROOT, 'prototypes', 'rustline-commander', 'assets', 'specs')
 
 
@@ -69,7 +79,7 @@ def setup(sid):
     bpy.ops.import_scene.gltf(filepath=os.path.join(MODELS, sid + '.glb'))
     sc = bpy.context.scene
     for ob in sc.objects:
-        if any(under(ob, s) for s in SKIP): ob.hide_render = True
+        if any(under(ob, s) for s in SKIP) or bought(ob): ob.hide_render = True
     sc.render.engine = 'BLENDER_WORKBENCH'
     sh = sc.display.shading; sh.light = 'FLAT'; sh.color_type = 'MATERIAL'
     sc.render.film_transparent = True

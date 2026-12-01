@@ -421,6 +421,33 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- I tre scafi di comando misurati sulle loro tavole (iterazione 180).
+  - Le specifiche sono scritte a mano, quindi le viste sulla tavola (`concept_views`) stanno nel JSON stesso:
+    - APC v01, con la vista di lato disegnata al contrario;
+    - carro leggero v02;
+    - carro pesante v10.
+  - `vehicle_views.py` lasciava nelle viste tutti i livelli dei potenziamenti (corazze, motore, maniglie, cingoli),
+    che allungavano il modello e falsavano la scala. Ora nasconde quelli che in gioco si comprano (`UPG.<sis>.n` con
+    n > 0) e le armi diverse da quella montata. Restano i livelli 0, che sono parti di base.
+  - Le viste hanno mostrato un difetto vecchio: nel kit `TurretCast` il corpo della torretta usciva H/2 sopra
+    l'anello (il cono di Blender 5 sta sulla sua base). Su APC e carro leggero la torretta galleggiava e il cannone
+    usciva da sotto.
+    - Nuovo ingresso `Seat`: abbassa solo il corpo, sotto la cupola.
+    - APC: `Seat` 0,21. Carro leggero: `Seat` 0,26.
+    - Il Carro predoni resta a 0: è costruito attorno alla vecchia posizione.
+  - Carro leggero:
+    - torretta più alta, 0,52 m (prima 0,46), con cupola, periscopio e prese sul tetto alzati con lei;
+    - rotoli sui parafanghi più grossi, come sulla tavola;
+    - il collare dell'anello abbassato tra le griglie e il corpo.
+    - Sovrapposizione da 0,76 a 0,78 (lato 0,84, fronte 0,76, retro 0,76, alto 0,75).
+    - Fronte e alto restano bassi: la tavola li disegna più grandi del lato (l'alto 1,13 volte). La larghezza del
+      giocatore e le prese dei moduli non cambiano.
+  - APC: torretta appoggiata, da 0,82 a 0,83 (lato 0,86, fronte 0,83, retro 0,82, alto 0,81).
+  - Carro pesante: 0,86 (lato 0,84, fronte 0,76, retro 0,80, alto 0,92), non toccato. La sua vista di fronte è
+    disegnata più larga di quella dall'alto, che coincide.
+  - Le zone libere delle torrette, le prese dei moduli e i livelli restano dove erano. La costruzione non dà avvisi.
+  - Prove: `i180_carro_comando_*`, `i180_apc_comando_*`, `i180_carro_pesante_comando_*`. Per ognuno: `tavola`,
+    `confronto`, `prima_dopo`, `vicino`, `rts`.
 - La Jeep misurata sulla sua tavola v02 (iterazione 179).
   - Sulla tavola è più lunga e alta di quanto era:
     - 3,9 x 1,75 m, passo 2,24 m;
