@@ -1,0 +1,98 @@
+# PROTOTYPE - NOT FOR PRODUCTION
+# S4.7 (S4-SOLVER.md section 11, "Carico", the yes/no of S4): the S3.3 load test with fire, smoke and water on (S3.6,
+# s36/load-elements.toml: 600 shells in 30 s over the city, the camera orbiting, two incendiaries, two smoke grenades,
+# a shell on the river bank), with the collapses and the pieces on, and the 12-storey tower brought down in the middle
+# of it by the nine HE shells of s4/tower-base.toml. Frame <= 16.6 ms, edits <= 4.0 ms, physics <= 3.0 ms. Two rows: the
+# load test's (frames, edits, uploads) and the cuts' (from the first shell into the tower: frames, physics, pieces).
+# Goes over s36/load-elements.toml:
+#   cargo run --release -- spike.toml s36/load-elements.toml s4/load-tower.toml
+
+[measure]
+phase = "S4.7"
+scenario = "prova di carico S3.3 con fuoco, fumo e acqua, crolli e pezzi accesi; la torre di 12 piani abbattuta a metà prova da 9 colpi HE nei pilastri del lato sud"
+exit_when_done = true
+
+[load]
+enabled = true
+frames_tsv = "evidence/s4-7-load-frames.tsv"
+screenshot = "evidence/s4-7-load-after.png"
+
+[cuts]
+enabled = true
+before_screenshot = ""
+creak_screenshot = ""
+fall_screenshot = "evidence/s4-7-load-fall.png"
+fall_after_s = 2.0
+settle_frames = 120
+settle_s = 20.0
+
+[cuts.view]
+name = "torre"
+focus_m = [84.5, 184.0]
+yaw_deg = 20.0
+dist_m = 75.0
+screenshot = ""
+
+# The nine shells of s4/tower-base.toml, 3,000 frames later (about the middle of the test at 300 fps).
+[[cuts.shell]]
+zone = "S4 torre 12 piani"
+at_m = [1.0, 1.5, 0.0]
+dir = [0.0, 0.0, 1.0]
+round = "he"
+frame = 3060
+
+[[cuts.shell]]
+zone = "S4 torre 12 piani"
+at_m = [5.0, 1.5, 0.0]
+dir = [0.0, 0.0, 1.0]
+round = "he"
+frame = 3080
+
+[[cuts.shell]]
+zone = "S4 torre 12 piani"
+at_m = [9.0, 1.5, 0.0]
+dir = [0.0, 0.0, 1.0]
+round = "he"
+frame = 3100
+
+[[cuts.shell]]
+zone = "S4 torre 12 piani"
+at_m = [1.0, 1.5, 0.0]
+dir = [0.0, 0.0, 1.0]
+round = "he"
+frame = 3120
+
+[[cuts.shell]]
+zone = "S4 torre 12 piani"
+at_m = [5.0, 1.5, 0.0]
+dir = [0.0, 0.0, 1.0]
+round = "he"
+frame = 3140
+
+[[cuts.shell]]
+zone = "S4 torre 12 piani"
+at_m = [9.0, 1.5, 0.0]
+dir = [0.0, 0.0, 1.0]
+round = "he"
+frame = 3160
+
+[[cuts.shell]]
+zone = "S4 torre 12 piani"
+at_m = [1.0, 1.5, 0.0]
+dir = [0.0, 0.0, 1.0]
+round = "he"
+frame = 3180
+
+[[cuts.shell]]
+zone = "S4 torre 12 piani"
+at_m = [5.0, 1.5, 0.0]
+dir = [0.0, 0.0, 1.0]
+round = "he"
+frame = 3200
+
+[[cuts.shell]]
+zone = "S4 torre 12 piani"
+at_m = [9.0, 1.5, 0.0]
+dir = [0.0, 0.0, 1.0]
+round = "he"
+frame = 3220

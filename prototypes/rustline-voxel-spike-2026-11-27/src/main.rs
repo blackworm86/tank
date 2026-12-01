@@ -129,6 +129,13 @@ struct CutsCfg {
     /// after the last impact; then the checks of S4-SOLVER.md section 11 go in the row.
     #[serde(default)]
     wait_pieces: bool,
+    /// S4.7, the fire collapse: after the last shell, wait up to this many seconds for the first birth (the fire
+    /// takes its time to eat the legs); the row gives the seconds from the last shell to it. 0 = no wait.
+    #[serde(default)]
+    wait_birth_s: f32,
+    /// The least voxels of the birth waited for (a crumb the fire lets go is not the tower falling).
+    #[serde(default)]
+    wait_birth_voxels: u32,
     #[serde(default)]
     pieces_timeout_s: f32,
 }
@@ -237,6 +244,8 @@ struct CutRun {
     edits_from: usize,
     /// S4.5: app seconds of the first birth, and the fall screenshot taken.
     first_birth: Option<f32>,
+    /// S4.7: when the first birth of at least `wait_birth_voxels` came.
+    big_birth: Option<f32>,
     fall_shot: bool,
     /// S4.5: frames still left out of the samples after a screenshot (its readback costs 18-20 ms a few frames
     /// later, S4.4), and how many were.
@@ -246,6 +255,21 @@ struct CutRun {
     /// built voxels one by one (where, what), for the checks at the end.
     built0: Option<(u64, u64)>,
     snap: Vec<(IVec3, u8)>,
+}
+
+/// S4.7: the top of a column's natural voxels (under 16), the safety net's ground. The height map's top was a
+/// building's roof: a piece born inside the 12-storey tower, under its roof, was taken for one fallen through the
+/// ground and removed, 48,896 voxels of it.
+fn natural_top(w: &voxel::VoxelWorld, x: i32, z: i32) -> i32 {
+    let mut y = w.heights[x as usize + w.dims[0] * z as usize] as i32;
+    while y > 0 {
+        let m = w.get(x, y - 1, z).0;
+        if voxel::solid(m) && m < voxel::BUILT_MIN {
+            break;
+        }
+        y -= 1;
+    }
+    y
 }
 
 /// S4.6: the built voxels (id 16 and up) in the world box [lo, hi).
@@ -1182,20 +1206,22 @@ fn run_window(cfg: SpikeConfig) {
             .add_systems(
                 Update,
                 (
-                    scripted_shots,
-                    load_test,
-                    scripted_cuts,
-                    choose_round,
-                    fire_on_click,
+                    (mark::<0>, scripted_shots, load_test, scripted_cuts, choose_round, fire_on_click).chain(),
+                    mark::<1>,
                     collapse_update,
+                    mark::<2>,
                     physics_update,
+                    mark::<3>,
                     settle_update,
                     rain_test,
+                    mark::<4>,
                     elements_update,
                     commit_world,
+                    mark::<5>,
                     draw_flames,
                     camera::rts_control.run_if(free_camera),
                     camera::rts_apply,
+                    frame_split,
                 )
                     .chain()
                     .after(measure),
@@ -1211,6 +1237,33 @@ fn run_window(cfg: SpikeConfig) {
 
 #[derive(Component)]
 struct Spin;
+
+/// S4.7, FRAME_LOG=1: when a frame runs over 16.6 ms, where the main thread's Update went (the spike's own systems,
+/// split at the marks) and how much of the frame was outside it (render, extract, present, Bevy's own).
+static MARKS: std::sync::Mutex<[Option<Instant>; 6]> = std::sync::Mutex::new([None; 6]);
+static LAST_END: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
+
+fn mark<const N: usize>() {
+    MARKS.lock().unwrap()[N] = Some(Instant::now());
+}
+
+fn frame_split(time: Res<Time>) {
+    let end = Instant::now();
+    let prev_end = LAST_END.lock().unwrap().replace(end);
+    if std::env::var("FRAME_LOG").is_err() || time.delta_secs() <= 0.0166 {
+        return;
+    }
+    let m = *MARKS.lock().unwrap();
+    let ms = |a: Option<Instant>, b: Option<Instant>| match (a, b) {
+        (Some(a), Some(b)) => (b - a).as_secs_f64() * 1000.0,
+        _ => -1.0,
+    };
+    eprintln!(
+        "divisione: frame {:.1} ms; colpi e prove {:.2}, crolli {:.2}, fisica (tutta) {:.2}, pose {:.2}, elementi e commit {:.2}, resto dell'Update {:.2}; fuori dall'Update (dalla fine del precedente) {:.2} ms",
+        time.delta_secs() * 1000.0, ms(m[0], m[1]), ms(m[1], m[2]), ms(m[2], m[3]), ms(m[3], m[4]), ms(m[4], m[5]), ms(m[5], Some(end)),
+        ms(prev_end, m[0])
+    );
+}
 
 fn setup(
     mut commands: Commands,
@@ -1881,13 +1934,16 @@ fn load_test(
     mut log: ResMut<ShotLog>,
     mut el: ResMut<Elements>,
     mut run: ResMut<LoadRun>,
+    cut: Res<CutRun>,
     mut exit: MessageWriter<AppExit>,
 ) {
     let Some(l) = cfg.load.as_ref().filter(|l| l.enabled) else { return };
     let Some(mut vox) = vox else { return };
     run.frame += 1;
     if let Some(at) = run.exit_at {
-        if run.frame >= at && cfg.measure.exit_when_done {
+        // S4.7, the load test with a collapse: the cuts' row too before the exit.
+        let cuts_on = cfg.cuts.as_ref().is_some_and(|c| c.enabled);
+        if run.frame >= at && cfg.measure.exit_when_done && (!cuts_on || cut.done) {
             exit.write(AppExit::Success);
         }
         return;
@@ -2340,13 +2396,13 @@ fn physics_update(
     let (phys, assets) = (&mut *phys, &mut *assets);
     let w = &vox.world;
     let vm = cfg.world.voxel_m;
-    // The safety net's ground: the height-map top; off the map, everything is under it.
+    // The safety net's ground: the top of the column's natural voxels; off the map, everything is under it.
     let ground = |x: f32, z: f32| {
         let (ix, iz) = ((x / vm).floor() as i64, (z / vm).floor() as i64);
         if ix < 0 || iz < 0 || ix >= w.dims[0] as i64 || iz >= w.dims[2] as i64 {
             return f32::MAX;
         }
-        w.heights[ix as usize + w.dims[0] * iz as usize] as f32 * vm
+        natural_top(w, ix as i32, iz as i32) as f32 * vm
     };
     frame.0 = phys.update(w, time.delta_secs().min(0.1), time.elapsed_secs(), &ground);
     if std::env::var("PIECE_LOG").is_ok() && phys.step % 30 == 0 {
@@ -2788,9 +2844,10 @@ fn settle_update(
             if n > 0 {
                 vox.boxes.push((lo, hi));
             }
-            vox.boxes.push((s.lo, s.hi));
+            let dy = IVec3::Y * s.drop;
+            vox.boxes.push((s.lo - dy, s.hi));
             if let Some(w) = el.water.as_mut() {
-                w.touch(s.lo - IVec3::ONE, s.hi + IVec3::ONE);
+                w.touch(s.lo - dy - IVec3::ONE, s.hi + IVec3::ONE);
             }
             s.mark = Some((phys.copy_mark(), now));
         }
@@ -2806,7 +2863,7 @@ fn settle_update(
     while k < st.downs.len() {
         let s = &st.downs[k];
         if let Some((mark, t)) = s.mark {
-            let held = phys.held(s.lo.as_vec3() * vm, s.hi.as_vec3() * vm, mark);
+            let held = phys.held((s.lo - IVec3::Y * s.drop).as_vec3() * vm, s.hi.as_vec3() * vm, mark);
             if held || now - t > cc.hold_wait_s {
                 st.held_late += !held as u32;
                 let s = st.downs.swap_remove(k);
@@ -2816,8 +2873,8 @@ fn settle_update(
                 }
                 st.set_downs.push((s.ms, s.written, s.crushed.len(), s.slices, s.forced, now - s.t0));
                 info!(
-                    "posa{}: {} voxel scritti, {} schiacciati, {} fette, {:.3} ms, tolta dopo {:.2} s{}",
-                    if s.forced { " forzata" } else { "" }, s.written, s.crushed.len(), s.slices, s.ms, now - s.t0, if held { "" } else { " (piastrelle non ancora rifatte)" }
+                    "posa{}: {} voxel scritti ({} più in basso), {} schiacciati, {} fette, {:.3} ms, tolta dopo {:.2} s{}",
+                    if s.forced { " forzata" } else { "" }, s.written, s.drop, s.crushed.len(), s.slices, s.ms, now - s.t0, if held { "" } else { " (piastrelle non ancora rifatte)" }
                 );
                 st.last_down_t = now;
                 continue;
@@ -2918,7 +2975,7 @@ fn run_rain(cfg: &SpikeConfig) {
         if ix < 0 || iz < 0 || ix >= w.dims[0] as i64 || iz >= w.dims[2] as i64 {
             return f32::MAX;
         }
-        w.heights[ix as usize + w.dims[0] * iz as usize] as f32 * vm
+        natural_top(w, ix as i32, iz as i32) as f32 * vm
     };
     loop {
         t += h;
@@ -3083,13 +3140,15 @@ fn scripted_cuts(
     pf: Res<PhysFrame>,
     blog: Res<BirthLog>,
     settler: Option<Res<Settler>>,
+    (diag, load): (Res<DiagnosticsStore>, Res<LoadRun>),
     mut exit: MessageWriter<AppExit>,
 ) {
     let Some(c) = cfg.cuts.as_ref().filter(|c| c.enabled) else { return };
     let (Some(mut vox), Some(col)) = (vox, col) else { return };
     run.frame += 1;
     if let Some(at) = run.exit_at {
-        if run.frame >= at && cfg.measure.exit_when_done {
+        let load_on = cfg.load.as_ref().is_some_and(|l| l.enabled);
+        if run.frame >= at && cfg.measure.exit_when_done && (!load_on || load.done) {
             exit.write(AppExit::Success);
         }
         return;
@@ -3142,6 +3201,14 @@ fn scripted_cuts(
         run.skipped += 1;
     } else if run.cut_t.is_some() {
         run.samples.push(time.delta().as_secs_f64() * 1000.0);
+        // S4.7: FRAME_LOG=1 prints every frame over 16.6 ms with where its time went.
+        if time.delta_secs() > 0.0166 && std::env::var("FRAME_LOG").is_ok() {
+            eprintln!(
+                "frame lento: t {:.2} s, {:.1} ms, gpu {:?} ms, fisica {:.2} ms ({} passi), svegli {}, pezzi {}, modifiche {:.2} ms, posa {:.2} ms",
+                time.elapsed_secs(), time.delta_secs() * 1000.0, opaque_gpu_ms(&diag), pf.0.step_ms, pf.0.steps, pf.0.awake,
+                phys.as_ref().map(|p| p.pieces.len()).unwrap_or(0), vox.edit_ms, settler.as_ref().and_then(|s| s.frame_ms.last().copied()).unwrap_or(0.0)
+            );
+        }
         run.phys_ms.push(pf.0.step_ms);
         run.awake_peak = run.awake_peak.max(pf.0.awake);
         run.pieces_peak = run.pieces_peak.max(phys.as_ref().map(|p| p.pieces.len()).unwrap_or(0));
@@ -3205,6 +3272,10 @@ fn scripted_cuts(
     let last = c.cut.iter().map(|k| k.frame).chain(c.shell.iter().map(|s| s.frame)).max().unwrap_or(0);
     // S4.6: pieces still alive, waiting to be born or being set down keep the test going, up to pieces_timeout_s after
     // the last impact (or cut).
+    if c.wait_birth_s > 0.0 && run.big_birth.is_none() && blog.births[run.births_from.min(blog.births.len())..].iter().any(|b| b.1 >= c.wait_birth_voxels) {
+        run.big_birth = Some(time.elapsed_secs());
+    }
+    let waiting_birth = c.wait_birth_s > 0.0 && run.big_birth.is_none() && time.elapsed_secs() - run.last_t < c.wait_birth_s;
     let busy = c.wait_pieces
         && (phys.as_ref().is_some_and(|p| !p.pieces.is_empty())
             || !col.births.is_empty()
@@ -3216,6 +3287,7 @@ fn scripted_cuts(
         || since < last + c.settle_frames
         || time.elapsed_secs() - run.last_t < c.settle_s
         || busy
+        || waiting_birth
     {
         return;
     }
@@ -3311,6 +3383,16 @@ fn scripted_cuts(
             p_avg, p_p99, p_max, run.awake_peak, run.pieces_peak, lie
         )
     };
+    // S4.7, the fire collapse: the seconds from the last shell (the incendiary) to the first piece born.
+    let note = if c.wait_birth_s > 0.0 {
+        let f = |b: Option<f32>| b.map(|t| format!("{:.1} s", t - run.last_t)).unwrap_or_else(|| format!("nessuna in {:.0} s", c.wait_birth_s));
+        format!(
+            "{note}; S4.7 dall'accensione: prima nascita {}, prima nascita di almeno {} voxel {}, fuochi accesi alla fine {}, voxel bruciati {}",
+            f(run.first_birth), c.wait_birth_voxels, f(run.big_birth), el.fires.as_ref().map(|f| f.list.len()).unwrap_or(0), el.burnt
+        )
+    } else {
+        note
+    };
     // S4.6: what the impacts, breaks, craters and set-downs did, and the checks of S4-SOLVER.md section 11.
     let note = match (settler.as_ref(), run.built0) {
         (Some(st), Some((all0, z0))) if c.wait_pieces => {
@@ -3331,6 +3413,18 @@ fn scripted_cuts(
             }
             let touched = col.zones.list.iter().filter(|z| z.removed > 0 || z.added > 0).count();
             let alive = phys.as_ref().map(|p| p.pieces.len()).unwrap_or(0) + col.births.len() + st.downs.len();
+            // What is still alive, for the row: voxels, fixed, seconds awake, how far its set-down got.
+            if let Some(ph) = phys.as_ref() {
+                for (i, q) in ph.pieces.iter().enumerate() {
+                    let n = q.vol.as_ref().map(|v| settle::count(v)).unwrap_or(0);
+                    let d = st.downs.iter().find(|d| d.h == q.h).map(|d| format!("posa {}/{} campioni, scritta {}", d.cursor, d.samples(), d.mark.is_some()));
+                    let (pos, _) = ph.pose(i);
+                    warn!(
+                        "pezzo vivo alla fine: {n} voxel, dal mondo {}, fisso {}, sveglio da {:.1} s, addormentato {}, a {:.1?} m, {}",
+                        q.world, q.fixed, q.awake_s, ph.w.bodies[q.h].is_sleeping(), pos.to_array(), d.unwrap_or_else(|| "nessuna posa".into())
+                    );
+                }
+            }
             let last_imp = st.last_impact_t.unwrap_or(run.last_t);
             // With no set-down at all, nothing was left alive after the last impact.
             let after = if st.set_downs.is_empty() && st.tiny == 0 { 0.0 } else { st.last_down_t - last_imp };

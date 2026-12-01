@@ -1,0 +1,23 @@
+# PROTOTYPE - NOT FOR PRODUCTION
+# S4.7 (S4-SOLVER.md sections 11 and 12, "Torre di 12 piani"): the nine HE shells of s4/tower-base.toml into the three
+# pillars of the tower's south face, now with the pieces, the impacts and the set-downs of S4.5-S4.6. It should creak,
+# tip or crush, and come down storey by storey, with 200 or more pieces awake at the peak and no frame over 16.6 ms.
+# The test waits until no piece is left (25 s after the last impact at most); the row carries the automatic checks.
+# Goes over s4/tower-base.toml:
+#   cargo run --release -- spike.toml s4/tower-base.toml s4/tower-fall.toml
+
+[measure]
+phase = "S4.7"
+scenario = "torre di 12 piani: 9 colpi HE nei tre pilastri del lato sud; crolla con pezzi, rotture e pose"
+
+[cuts]
+before_screenshot = "evidence/s4-7-tower-before.png"
+creak_screenshot = "evidence/s4-7-tower-creak.png"
+fall_screenshot = "evidence/s4-7-tower-fall.png"
+fall_after_s = 2.0
+wait_pieces = true
+pieces_timeout_s = 25.0
+settle_s = 6.0
+
+[cuts.view]
+screenshot = "evidence/s4-7-tower-after.png"

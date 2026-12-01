@@ -286,6 +286,14 @@ pub struct SetDown {
     pub forced: bool,
     /// Once written whole: the tile copy serial then (the second hand-over rule) and the app seconds.
     pub mark: Option<(u64, f32)>,
+    /// S4.7: the box is scanned once before writing, for the lowest voxel of each column; then the whole piece is
+    /// written `drop` voxels lower (0 to 2) when every column hangs over air by at least that much. The piece's
+    /// colliders are boxes over 2 voxels and its tiles' too, so a piece asleep can stop a voxel over what holds it: written
+    /// there it hung, the flood cut it off, it was born again where it was and set down again, without end.
+    pub drop: i32,
+    pub scan: u64,
+    pub low: std::collections::HashMap<(i32, i32), i32>,
+    pub scanned: bool,
 }
 
 impl SetDown {
@@ -302,7 +310,7 @@ impl SetDown {
         // A hair inside, so an upright piece on the grid covers exactly its own voxels.
         let e = Vec3::splat(1e-3);
         let (lo, hi) = (((lo + e) / vm).floor().as_ivec3(), ((hi - e) / vm).ceil().as_ivec3());
-        Self { h, pos, rot, size, vol, lo, hi, cursor: 0, written: 0, crushed: Vec::new(), ms: 0.0, slices: 0, t0, forced, mark: None }
+        Self { h, pos, rot, size, vol, lo, hi, cursor: 0, written: 0, crushed: Vec::new(), ms: 0.0, slices: 0, t0, forced, mark: None, drop: 0, scan: 0, low: Default::default(), scanned: false }
     }
 
     pub fn samples(&self) -> u64 {
@@ -311,7 +319,18 @@ impl SetDown {
     }
 
     pub fn written_whole(&self) -> bool {
-        self.cursor >= self.samples()
+        self.scanned && self.cursor >= self.samples()
+    }
+
+    /// The piece's voxel for world voxel `w` (sampled at the centre of its lower face), if solid.
+    fn sample(&self, w: IVec3, vm: f32) -> Option<(u8, u8)> {
+        let l = self.rot.inverse() * ((w.as_vec3() + Vec3::new(0.5, 0.05, 0.5)) * vm - self.pos) / vm + self.size.as_vec3() * 0.5;
+        let li = l.floor().as_ivec3();
+        if li.cmplt(IVec3::ZERO).any() || li.cmpge(self.size).any() {
+            return None;
+        }
+        let j = 2 * (li.x + self.size.x * (li.y + self.size.y * li.z)) as usize;
+        solid(self.vol[j]).then(|| (self.vol[j], self.vol[j + 1]))
     }
 }
 
@@ -320,23 +339,40 @@ impl SetDown {
 pub fn set_down_slice(world: &mut VoxelWorld, s: &mut SetDown, vm: f32, budget: u64, zones: &mut Zones, tile: i32) -> u64 {
     let d = (s.hi - s.lo).max(IVec3::ZERO);
     let total = s.samples();
-    let end = s.cursor.saturating_add(budget).min(total);
-    let inv = s.rot.inverse();
-    let half = s.size.as_vec3() * 0.5;
-    let start = s.cursor;
     let (dx, dy) = (d.x as u64, d.y as u64);
+    let lo = s.lo;
+    let at = |k: u64| lo + IVec3::new((k % dx) as i32, ((k / dx) % dy) as i32, (k / (dx * dy)) as i32);
+    if !s.scanned {
+        let (start, end) = (s.scan, s.scan.saturating_add(budget).min(total));
+        for k in start..end {
+            let w = at(k);
+            if s.sample(w, vm).is_some() {
+                let e = s.low.entry((w.x, w.z)).or_insert(w.y);
+                *e = (*e).min(w.y);
+            }
+        }
+        s.scan = end;
+        if end < total {
+            return end - start;
+        }
+        // The drop: the least air under the columns' lowest voxels, if it is at most 2.
+        let gap = s
+            .low
+            .iter()
+            .map(|(&(x, z), &y)| (1..=3).take_while(|&g| world.in_bounds(x, y - g, z) && !solid(world.get(x, y - g, z).0)).count() as i32)
+            .min()
+            .unwrap_or(0);
+        s.drop = if gap <= 2 { gap } else { 0 };
+        s.scanned = true;
+        s.low = Default::default();
+        return end - start;
+    }
+    let end = s.cursor.saturating_add(budget).min(total);
+    let start = s.cursor;
     for k in start..end {
-        let w = s.lo + IVec3::new((k % dx) as i32, ((k / dx) % dy) as i32, (k / (dx * dy)) as i32);
-        let l = inv * ((w.as_vec3() + Vec3::new(0.5, 0.05, 0.5)) * vm - s.pos) / vm + half;
-        let li = l.floor().as_ivec3();
-        if li.cmplt(IVec3::ZERO).any() || li.cmpge(s.size).any() {
-            continue;
-        }
-        let j = 2 * (li.x + s.size.x * (li.y + s.size.y * li.z)) as usize;
-        let (m, dmg) = (s.vol[j], s.vol[j + 1]);
-        if !solid(m) {
-            continue;
-        }
+        let w = at(k);
+        let Some((m, dmg)) = s.sample(w, vm) else { continue };
+        let w = w - IVec3::Y * s.drop;
         if !world.in_bounds(w.x, w.y, w.z) || solid(world.get(w.x, w.y, w.z).0) {
             s.crushed.push(m);
             continue;
@@ -509,9 +545,36 @@ mod tests {
         // From y 2 to 6, the ground's top at 3: two layers of four are in the ground.
         let pos = (IVec3::new(10, 2, 10).as_vec3() + size.as_vec3() * 0.5) * vm;
         let mut s = SetDown::new(RigidBodyHandle::invalid(), pos, Quat::IDENTITY, size, slab(size), vm, 0.0, false);
-        set_down_slice(&mut w, &mut s, vm, u64::MAX / 2, &mut zones, 32);
+        while !s.written_whole() {
+            set_down_slice(&mut w, &mut s, vm, u64::MAX / 2, &mut zones, 32);
+        }
         assert_eq!(s.written, 32);
         assert_eq!(s.crushed.len(), 32);
+    }
+
+    #[test]
+    fn a_piece_asleep_a_voxel_over_the_ground_is_written_on_it() {
+        let mut w = floor();
+        let mut zones = Zones::new(64, 64);
+        let size = IVec3::new(4, 4, 4);
+        let vm = 0.25;
+        // From y 5 to 9, the ground's top at 3: one voxel of air under it, as its box colliders leave it.
+        let pos = (IVec3::new(10, 5, 10).as_vec3() + size.as_vec3() * 0.5) * vm;
+        let mut s = SetDown::new(RigidBodyHandle::invalid(), pos, Quat::IDENTITY, size, slab(size), vm, 0.0, false);
+        while !s.written_whole() {
+            set_down_slice(&mut w, &mut s, vm, 10, &mut zones, 32);
+        }
+        assert_eq!((s.drop, s.written), (1, 64));
+        assert_eq!(w.get(11, 4, 11).0, CONC, "written on the ground");
+        assert_eq!(w.get(11, 8, 11).0, 0, "not where it hung");
+        // Three voxels over it it is resting on something else: written where it is.
+        let pos = (IVec3::new(30, 7, 30).as_vec3() + size.as_vec3() * 0.5) * vm;
+        let mut s = SetDown::new(RigidBodyHandle::invalid(), pos, Quat::IDENTITY, size, slab(size), vm, 0.0, false);
+        while !s.written_whole() {
+            set_down_slice(&mut w, &mut s, vm, 10, &mut zones, 32);
+        }
+        assert_eq!(s.drop, 0);
+        assert_eq!(w.get(31, 7, 31).0, CONC);
     }
 
     #[test]
@@ -522,7 +585,9 @@ mod tests {
         let vm = 0.25;
         let pos = Vec3::new(8.0, 3.0, 8.0);
         let mut s = SetDown::new(RigidBodyHandle::invalid(), pos, Quat::from_rotation_y(0.6), size, slab(size), vm, 0.0, false);
-        set_down_slice(&mut w, &mut s, vm, u64::MAX / 2, &mut zones, 32);
+        while !s.written_whole() {
+            set_down_slice(&mut w, &mut s, vm, u64::MAX / 2, &mut zones, 32);
+        }
         // Sampling a turned box on the grid keeps its volume within a few voxels a face.
         assert!(s.written as f32 > 256.0 * 0.85 && (s.written as f32) < 256.0 * 1.15, "{} of 256", s.written);
     }
