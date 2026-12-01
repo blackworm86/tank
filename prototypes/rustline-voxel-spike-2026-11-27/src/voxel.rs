@@ -488,6 +488,11 @@ impl VoxelWorld {
         }
     }
 
+    /// Bricks in use (slots taken less the free ones), without walking the grid.
+    pub fn bricks_in_use(&self) -> usize {
+        self.bricks.len() / BRICK_BYTES - self.free.len()
+    }
+
     pub fn stats(&self) -> Stats {
         let mut s = Stats { cells: self.grid.len(), ..Default::default() };
         for &v in &self.grid {

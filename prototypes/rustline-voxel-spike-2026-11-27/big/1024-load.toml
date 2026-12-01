@@ -1,0 +1,20 @@
+# PROTOTYPE - NOT FOR PRODUCTION
+# S3.5 (DESIGN.md section 11): an extract of the S3.3 load test on the 1024 m map: 20 shots a second for 10 s over
+# the area of S3.3 scaled by 4. Apply after the map overlay:
+#   cargo run --release -- spike.toml big/1024-flight.toml big/1024-load.toml
+
+[measure]
+phase = "S3.5"
+scenario = "mappa 1024 m: estratto della prova di carico, 20 colpi al secondo per 10 s, camera in movimento"
+
+[flight]
+enabled = false
+
+[load]
+enabled = true
+duration_s = 10.0
+area_lo_m = [280.0, 480.0]
+area_hi_m = [760.0, 920.0]
+focus_m = [512.0, 688.0]
+frames_tsv = "evidence/s3-5-1024-load-frames.tsv"
+screenshot = "evidence/s3-5-1024-load.png"

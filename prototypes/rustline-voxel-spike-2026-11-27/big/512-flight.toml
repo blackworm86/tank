@@ -1,0 +1,39 @@
+# PROTOTYPE - NOT FOR PRODUCTION
+# S3.5 (DESIGN.md section 11): the test map at 512 m a side, the S2.4 flight with its keys twice as far apart.
+# Overlay on spike.toml:  cargo run --release -- spike.toml big/512-flight.toml
+
+[measure]
+phase = "S3.5"
+scenario = "mappa 512 m: volo di 60 s di S2.4 (fotogrammi chiave x 2), ombre e acqua"
+
+[world]
+size_m = [512.0, 64.0, 512.0]
+# ~4 x the 32535 bricks of 256 m is ~130000: over 131072 with no room for damage, so the 256 MiB atlas.
+brick_capacity = 262144
+
+[map]
+# The same density of buildings as the 256 m map (20 on 256 m x 256 m).
+buildings = 80
+
+[render]
+max_cell_steps = 640
+
+[load]
+enabled = false
+
+[flight]
+enabled = true
+duration_s = 60.0
+frames_tsv = "evidence/s3-5-512-frames.tsv"
+shot = [{ t_s = 32.0, path = "evidence/s3-5-512-whole.png" }]
+key = [
+  { t_s = 0.0,  focus_m = [200.0, 372.0], yaw_deg = 20.0,  dist_m = 40.0 },
+  { t_s = 8.0,  focus_m = [256.0, 280.0], yaw_deg = 40.0,  dist_m = 90.0 },
+  { t_s = 16.0, focus_m = [328.0, 280.0], yaw_deg = 90.0,  dist_m = 40.0 },
+  { t_s = 24.0, focus_m = [410.0, 112.0], yaw_deg = 150.0, dist_m = 70.0 },
+  { t_s = 32.0, focus_m = [256.0, 256.0], yaw_deg = 200.0, dist_m = 160.0 },
+  { t_s = 40.0, focus_m = [76.0, 282.0],  yaw_deg = 270.0, dist_m = 35.0 },
+  { t_s = 48.0, focus_m = [256.0, 452.0], yaw_deg = 320.0, dist_m = 60.0 },
+  { t_s = 56.0, focus_m = [200.0, 372.0], yaw_deg = 380.0, dist_m = 120.0 },
+  { t_s = 60.0, focus_m = [200.0, 372.0], yaw_deg = 380.0, dist_m = 120.0 },
+]

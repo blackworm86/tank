@@ -34,8 +34,11 @@ perf_tsv = "evidence/perf.tsv"
 # (S2.3 was: phase "S2.3", scenario "camera RTS, raggi primari e ombre, acqua", the three [[view]]s, flight off.)
 # (S2.4 was: phase "S2.4", scenario "volo di 60 s su tutta la mappa, ombre e acqua", mode "voxel".)
 # (S2.5 was: phase "S2.5", scenario "riserva misurata: mesh greedy ...", mode "mesh".)
-phase = "S3.1"
-scenario = "sfera HE: colpi di cannone su mattone, cemento, intonaco e terra"
+# (S3.1 was: phase "S3.1", scenario "sfera HE: colpi di cannone su mattone, cemento, intonaco e terra".)
+# (S3.2 was: phase "S3.2", scenario "AP e scheggiatura: perforanti nella casa di mattoni e nella torre, raffiche sul
+#  legno, l'intonaco e il cemento", [shots] enabled.)
+phase = "S3.3"
+scenario = "prova di carico: 20 colpi al secondo per 30 s su edifici e terreno, camera in movimento"
 exit_when_done = true
 
 # ---- S3.1: the HE sphere (DESIGN.md section 9, "Danno"; js/structs.js structHurt @fc9b0d0) ---------------------------
@@ -46,6 +49,19 @@ struct_he_r = 1.2       # da config.js struct_he_r @fc9b0d0
 # Rough edge 0.85-1.15 (structs.js structHurt, "rough edges").
 edge_min = 0.85
 edge_span = 0.3
+# AP (S3.2): structs.js structHurt, the 'ap' branch.
+struct_ap_k = 1.6       # da config.js struct_ap_k @fc9b0d0
+struct_ap_hole = 0.6    # da config.js struct_ap_hole @fc9b0d0
+ap_rim_min = 1.5        # structs.js: rim never under 1.5 cells
+ap_rim_k = 0.6          # structs.js: the rim takes 0.6 of the crossing
+ap_burst_min_m = 0.6    # structs.js: the burst where it stops, never under F x 0.6 = 0.6 m
+ap_burst_k = 0.3        # structs.js: the burst at 0.3 of the strength (heat 0.6)
+ap_steps = 160          # structs.js: 40 x F steps of half a cell
+# Bullets (S3.2): structs.js structChip.
+struct_chip = 0.2       # da config.js struct_chip @fc9b0d0 (m)
+struct_bullet = 6.0     # da config.js struct_bullet @fc9b0d0
+heavy_chip = 1.8        # structs.js: heavy rounds chip 1.8 times as far
+heavy_bullet = 3.0      # structs.js: and bite 3 times as hard
 
 # The round a left click fires.
 [shell]
@@ -53,19 +69,85 @@ name = "cannone"
 dmg = 110.0             # danno del cannone (DESIGN.md section 9: forza 215)
 blast_r_m = 2.1         # raggio HE del cannone (DESIGN.md section 9: 2,1 m x 1,2 = 2,52 m)
 
-# Scripted shots from the close view of S2.3: the brick house's wall, the tower, the plaster building, open ground.
-[shots]
+# The AP round (key 2): the anti-tank gun's 90 mm; damage and radius of the cannon (DESIGN.md section 9: rim 5 voxels).
+[ap_shell]
+name = "perforante"
+dmg = 110.0             # da config.js cannon_damage @fc9b0d0
+blast_r_m = 2.1         # da config.js cannon_blast @fc9b0d0
+pen_mm = 90.0           # da config.js pen_ap @fc9b0d0
+
+# ---- S3.3, the load test (DESIGN.md section 11): the yes/no of S3 --------------------------------------------------
+# 20 shots a second for 30 s at a fixed seed over the town and the ground round it (the test row, the middle, the
+# river bank), 3 in 4 HE and the rest AP, each from 40 m up and 40 m to a random side; the camera turns once round.
+[load]
 enabled = true
+duration_s = 30.0
+rate_hz = 20.0
+seed = 1955
+he_share = 0.75
+area_lo_m = [70.0, 120.0]
+area_hi_m = [190.0, 230.0]
+from_up_m = 40.0
+from_out_m = 40.0
+focus_m = [128.0, 172.0]
+dist_m = 120.0
+frames_tsv = "evidence/s3-3-frames.tsv"
+screenshot = "evidence/s3-3-after.png"
+
+# The machine gun (key 3): a burst at one point a click.
+[gun]
+name = "mitragliatrice pesante"
+heavy = true
+burst = 10
+
+# Scripted shots from the close view of S2.3.
+# (S3.1 was: six "he" shots at the brick house, the tower, the plaster building and the ground; s3-1-craters.png.)
+# S3.2: AP into the brick house and the tower, machine-gun bursts on the water tower's wood, the plaster and the
+# concrete tower.
+[shots]
+# (S3.2 was: true.)
+enabled = false
 every_frames = 20
 settle_frames = 60
-screen = [[0.49, 0.80], [0.52, 0.86], [0.20, 0.45], [0.55, 0.28], [0.66, 0.45], [0.40, 0.95]]
+
+[[shots.shot]]
+at = [0.49, 0.80]
+round = "ap"
+
+[[shots.shot]]
+at = [0.43, 0.84]
+round = "ap"
+
+[[shots.shot]]
+at = [0.98, 0.62]
+round = "ap"
+
+[[shots.shot]]
+at = [0.20, 0.45]
+round = "ap"
+
+[[shots.shot]]
+at = [0.93, 0.40]
+round = "mg"
+
+[[shots.shot]]
+at = [0.91, 0.30]
+round = "mg"
+
+[[shots.shot]]
+at = [0.60, 0.28]
+round = "mg"
+
+[[shots.shot]]
+at = [0.25, 0.60]
+round = "mg"
 
 [shots.view]
 name = "vicina"
 focus_m = [100.0, 186.0]
 yaw_deg = 20.0
 dist_m = 35.0
-screenshot = "evidence/s3-1-craters.png"
+screenshot = "evidence/s3-2-tunnel.png"
 
 # ---- The fallback measured (S2.5, DESIGN.md section 3): greedy meshes on the CPU, never drawn ----------------------
 [mesh]
