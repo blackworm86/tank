@@ -421,6 +421,21 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Gli insediamenti ricordano (iterazione 156; il direttore: "al momento alcune quest sembrano stranamente
+  ripetibili - per esempio quelle della Comune (ex Pozzi); il giocatore interagisce con gli NPC, sceglie un outcome,
+  si allontana, la quest torna disponibile all'infinito"). È il passo 1 del documento "Quest, incontri e fazioni:
+  proposte" (https://claude.ai/artifact/HU9uKrxoNhEfTjGZE2R4MA), approvato con le altre cinque decisioni. In
+  `js/factions.js` ogni scelta di un insediamento ha ora un limite:
+  - **Una volta per insediamento:** le scorte ai coloni e l'offerta al Culto, che davano reputazione all'infinito, e
+    il pedaggio o la forzatura del posto di blocco.
+  - **Una volta per campagna:** il medico dei pozzi e la squadra di veterani della 4ª, in `state.camp.q`, che entra
+    nel salvataggio della run.
+  - **Sempre:** il commercio (colpi, riparazioni, fabbri, benedizione del Ferro).
+
+  La finestra si riapre quando il carro torna solo se resta qualcosa da fare; altrimenti l'insediamento è chiuso per
+  quel settore. Un borgo requisito resta sbarrato ("Le porte sono sbarrate... Nessuno esce."). La campagna ricorda le
+  rapine (`coloni_rob`, `mercanti_rob`): il borgo o il mercato successivo lo sa e lo dice. Le altre proposte del
+  documento (schede di dati, editor web, fazioni sul territorio) seguono in iterazioni proprie.
 - La run salvata (iterazione 155; il direttore: "aggiungi l'opzione di salvare la run in corso; se ne inizio una
   nuova, la vecchia si perde"). Un solo slot nel browser (`localStorage`, chiave `rustline_run_v1`,
   `js/systems/runsave.js`). La run si salva da sola in due momenti: all'ingresso di ogni settore e sulla mappa della
