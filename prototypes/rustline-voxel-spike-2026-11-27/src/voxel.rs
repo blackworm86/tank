@@ -185,7 +185,7 @@ impl VoxelWorld {
     }
 
     #[inline]
-    fn in_bounds(&self, x: i32, y: i32, z: i32) -> bool {
+    pub fn in_bounds(&self, x: i32, y: i32, z: i32) -> bool {
         x >= 0 && y >= 0 && z >= 0 && (x as usize) < self.dims[0] && (y as usize) < self.dims[1] && (z as usize) < self.dims[2]
     }
 

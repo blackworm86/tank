@@ -22,6 +22,7 @@ mod materials;
 mod mesher;
 mod physics;
 mod render;
+mod settle;
 mod smoke;
 mod statics;
 mod voxel;
@@ -124,6 +125,12 @@ struct CutsCfg {
     fall_screenshot: String,
     #[serde(default)]
     fall_after_s: f32,
+    /// S4.6: also wait until no piece is left (alive, waiting to be born or being set down), at most pieces_timeout_s
+    /// after the last impact; then the checks of S4-SOLVER.md section 11 go in the row.
+    #[serde(default)]
+    wait_pieces: bool,
+    #[serde(default)]
+    pieces_timeout_s: f32,
 }
 
 /// S4.2: a round fired along `dir` at a point `at_m` metres from the zone's corner (x lo, base, z lo), from 6 m back.
@@ -235,6 +242,48 @@ struct CutRun {
     /// later, S4.4), and how many were.
     skip: u32,
     skipped: u32,
+    /// S4.6: before the first cut, the built voxels of the whole world and of the zones cut or shot, and those zones'
+    /// built voxels one by one (where, what), for the checks at the end.
+    built0: Option<(u64, u64)>,
+    snap: Vec<(IVec3, u8)>,
+}
+
+/// S4.6: the built voxels (id 16 and up) in the world box [lo, hi).
+fn built_in(world: &voxel::VoxelWorld, lo: IVec3, hi: IVec3) -> u64 {
+    let b = voxel::B as i32;
+    let d = IVec3::new(world.dims[0] as i32, world.dims[1] as i32, world.dims[2] as i32);
+    let (lo, hi) = (lo.max(IVec3::ZERO), hi.min(d));
+    if hi.cmple(lo).any() {
+        return 0;
+    }
+    let mut n = 0u64;
+    for cz in lo.z / b..=(hi.z - 1) / b {
+        for cy in lo.y / b..=(hi.y - 1) / b {
+            for cx in lo.x / b..=(hi.x - 1) / b {
+                let o = IVec3::new(cx, cy, cz) * b;
+                let (a, c) = (lo.max(o), hi.min(o + IVec3::splat(b)));
+                match world.cell(world.cell_index(cx as usize, cy as usize, cz as usize)) {
+                    voxel::Cell::Empty(_) => {}
+                    voxel::Cell::Uniform(m) => {
+                        if m >= voxel::BUILT_MIN {
+                            let e = c - a;
+                            n += (e.x * e.y * e.z) as u64;
+                        }
+                    }
+                    voxel::Cell::Brick(_) => {
+                        for z in a.z..c.z {
+                            for y in a.y..c.y {
+                                for x in a.x..c.x {
+                                    n += (world.get(x, y, z).0 >= voxel::BUILT_MIN) as u64;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    n
 }
 
 /// S3.6: the incendiary round (key 4): sets fire round where it lands (fire.js igniteArea).
@@ -697,7 +746,15 @@ fn setup_voxel(
     }
     // S4.3: the physics world, and what its pieces are drawn with.
     if let Some(pc) = cfg.physics.as_ref().filter(|p| p.enabled) {
-        commands.insert_resource(physics::Phys::new(pc.clone(), cfg.world.voxel_m));
+        let mut phys = physics::Phys::new(pc.clone(), cfg.world.voxel_m);
+        // S4.6: with the solver on, the pieces born from the world have impacts.
+        if let Some(cc) = cfg.collapse.as_ref().filter(|c| c.enabled) {
+            (phys.impact_v, phys.impact_cooldown) = (cc.break_v, cc.impact_cooldown);
+            let mt = materials::MaterialTable::from_list(&cfg.material).unwrap_or_else(|e| panic!("materials: {e}"));
+            let bend = (0..=255u8).map(|i| mt.get(i).is_some_and(|m| m.bend)).collect();
+            commands.insert_resource(Settler { min_block: cc.collapse_block, bend, rubble: mt.rubble.to_vec(), ..default() });
+        }
+        commands.insert_resource(phys);
         let table = materials::MaterialTable::from_list(&cfg.material).unwrap_or_else(|e| panic!("materials: {e}"));
         let pm = (0..=255u8)
             .map(|i| {
@@ -1132,6 +1189,7 @@ fn run_window(cfg: SpikeConfig) {
                     fire_on_click,
                     collapse_update,
                     physics_update,
+                    settle_update,
                     rain_test,
                     elements_update,
                     commit_world,
@@ -2053,8 +2111,11 @@ fn collapse_update(
     phys: Option<ResMut<physics::Phys>>,
     mut el: ResMut<Elements>,
     mut blog: ResMut<BirthLog>,
+    settler: Option<Res<Settler>>,
 ) {
     let (Some(mut vox), Some(mut col)) = (vox, col) else { return };
+    // S4.6: the rubble of each material, for half of what the statics fail.
+    let rubble: Option<Vec<u8>> = settler.map(|s| s.rubble.clone());
     let (vox, col, el) = (&mut *vox, &mut *col, &mut *el);
     let mut phys = phys;
     let pieces = phys.is_some();
@@ -2063,6 +2124,24 @@ fn collapse_update(
     let take = |vox: &mut Voxels, col: &mut collapse::Collapse, el: &mut Elements, phys: &mut Option<ResMut<physics::Phys>>, a: &collapse::Analysis, part: collapse::Part| {
         let t0 = Instant::now();
         let out = collapse::apply(&mut vox.world, &mut col.zones, a, &col.cfg, part, pieces);
+        // S4.6: half of what the statics failed is poured as rubble under where it was (S4-SOLVER.md section 5).
+        if let (Some(rub), false) = (rubble.as_ref(), out.crushed.is_empty()) {
+            let n = out.crushed.len() as i32;
+            let c = out.crushed.iter().fold(IVec3::ZERO, |a, (p, _)| a + *p) / n;
+            let top = out.crushed.iter().map(|(p, _)| p.y).max().unwrap_or(c.y);
+            let mats: Vec<u8> = out.crushed.iter().map(|&(_, m)| if rub[m as usize] != 0 { rub[m as usize] } else { m }).collect();
+            let r = col.cfg.heap_r;
+            let tile = (col.cfg.rubble_tile_m / vm).round().max(1.0) as i32;
+            settle::claim(&mut col.zones, IVec3::new(c.x - r, top - 64, c.z - r), IVec3::new(c.x + r + 1, top, c.z + r + 1));
+            let (lo, hi, placed) = settle::pour(&mut vox.world, &mut col.zones, tile, c.x, top, c.z, &mats, r);
+            if placed > 0 {
+                vox.dirty = true;
+                vox.boxes.push((lo, hi));
+                if let Some(w) = el.water.as_mut() {
+                    w.touch(lo - IVec3::ONE, hi + IVec3::ONE);
+                }
+            }
+        }
         let ms = t0.elapsed().as_secs_f64() * 1000.0;
         vox.edit_ms += ms;
         let queued = out.births.len();
@@ -2305,7 +2384,8 @@ fn physics_update(
             p.draw = Some(s);
             // S4.5: a piece born from the world brings its own volume. The rain's blocks are whole boxes of one
             // material: a few voxels of the outer layer are chipped off and a few cracked, so the voxels show.
-            let own = p.vol.take();
+            // S4.6: the piece keeps its volume (it breaks and is set down from it).
+            let own = p.vol.clone();
             let mut bytes = vec![0u8; 2 * (su.x * su.y * su.z) as usize];
             let mut h = 0x9E37_79B9u32 ^ s.wrapping_mul(2_654_435_761);
             for z in 0..su.z * own.is_none() as u32 {
@@ -2388,6 +2468,366 @@ fn physics_update(
         let mut u = q.0.lock().unwrap();
         u.piece_table = Some(t);
         u.piece_vols.extend(vols);
+    }
+}
+
+/// S4.6: the pieces being set down, the regulator, and what the impacts, breaks, craters and set-downs did (the test's
+/// row reads it).
+#[derive(Resource, Default)]
+struct Settler {
+    downs: Vec<settle::SetDown>,
+    /// Per material id: bends rather than shatters (FMBEND: blocks twice the side); its rubble (0: itself).
+    bend: Vec<bool>,
+    rubble: Vec<u8>,
+    family: u32,
+    seed: u64,
+    /// The rubble threshold now (collapse_block, doubled by the regulator), the physics ms of the last 30 frames, when
+    /// the regulator last moved, how many times it doubled, how many pieces it set down.
+    min_block: u32,
+    step_ms: std::collections::VecDeque<f64>,
+    last_reg: f32,
+    regulated: u32,
+    forced_reg: u32,
+    /// Impacts seen, left out for the cap, app seconds of the last one.
+    impacts: u32,
+    dropped: u32,
+    last_impact_t: Option<f32>,
+    /// Each break: ms, blocks, side, rubble voxels, speed. Each crater: ms, voxels gone, radius m. Each set-down: ms
+    /// in all, voxels written, crushed, slices, forced, seconds from its start to the piece taken out.
+    breaks: Vec<(f64, usize, i32, usize, f32)>,
+    craters: Vec<(f64, u32, f32)>,
+    set_downs: Vec<(f64, u32, usize, u32, bool, f32)>,
+    slice_ms: Vec<f64>,
+    /// Rubble voxels poured, blocks turned to rubble by the caps, set-down pieces taken out before the tiles held them
+    /// (after hold_wait_s), app seconds of the last piece taken out, ms of this system a frame it worked.
+    poured: usize,
+    /// Tiny pieces poured as rubble when they came to rest.
+    tiny: u32,
+    capped: usize,
+    held_late: u32,
+    last_down_t: f32,
+    frame_ms: Vec<f64>,
+}
+
+/// S4.6: a block of a broken piece as a piece of its own: its boxes, the parent's pose moved to the block's centre, the
+/// velocity of that point and the parent's spin.
+#[allow(clippy::too_many_arguments)]
+fn spawn_block(phys: &mut physics::Phys, blk: settle::Block, psize: IVec3, pos: Vec3, rot: Quat, motion: (Vec3, Vec3, Vec3), vm: f32, max_boxes: usize) -> usize {
+    let occ: Vec<bool> = blk.bytes.chunks_exact(2).map(|q| voxel::solid(q[0])).collect();
+    let (boxes, _) = collapse::part_boxes(&occ, blk.size, max_boxes);
+    let size = blk.size.as_vec3();
+    let boxes: Vec<(Vec3, Vec3)> = boxes.iter().map(|&(a, c)| (((a + c).as_vec3() * 0.5 - size * 0.5) * vm, (c - a).as_vec3() * 0.5 * vm)).collect();
+    let local = blk.lo.as_vec3() + size * 0.5 - psize.as_vec3() * 0.5;
+    let at = pos + rot * (local * vm);
+    let (lin, ang, com) = motion;
+    let kg = blk.weight * phys.cfg.kg_per_weight;
+    let i = phys.spawn_piece(at, rot, &boxes, size * 0.5 * vm, kg, blk.mat, lin + ang.cross(at - com), None);
+    phys.set_angvel(i, ang);
+    let p = &mut phys.pieces[i];
+    p.vol = Some(blk.bytes);
+    p.world = true;
+    i
+}
+
+/// The rubble a material turns into (itself when it has none).
+fn rubble_of(st: &Settler, m: u8) -> u8 {
+    if st.rubble[m as usize] != 0 { st.rubble[m as usize] } else { m }
+}
+
+/// S4.6 (S4-SOLVER.md sections 8, 9 and 10), after the physics: the frame's impacts break the pieces near the point
+/// and dig craters; the pieces asleep, awake longer than max_life_s or picked by the regulator are set down into the
+/// world in slices; a piece set down is taken out once the tiles under it hold what it wrote. All under the frame's
+/// one cap, after the shots and the births.
+#[allow(clippy::too_many_arguments)]
+fn settle_update(
+    cfg: Res<SpikeConfig>,
+    time: Res<Time>,
+    vox: Option<ResMut<Voxels>>,
+    col: Option<ResMut<collapse::Collapse>>,
+    phys: Option<ResMut<physics::Phys>>,
+    st: Option<ResMut<Settler>>,
+    pf: Res<PhysFrame>,
+    mut el: ResMut<Elements>,
+) {
+    let (Some(mut vox), Some(mut col), Some(mut phys), Some(mut st)) = (vox, col, phys, st) else { return };
+    let (vox, col, phys, st, el) = (&mut *vox, &mut *col, &mut *phys, &mut *st, &mut *el);
+    let cc = col.cfg.clone();
+    let vm = cfg.world.voxel_m;
+    let now = time.elapsed_secs();
+    let room = (cc.edit_cap_ms - cc.commit_reserve_ms) as f64;
+    let t_sys = Instant::now();
+    let tile = (cc.rubble_tile_m / vm).round().max(1.0) as i32;
+    // The regulator (section 10): the mean physics ms of the last 30 frames.
+    st.step_ms.push_back(pf.0.step_ms);
+    if st.step_ms.len() > 30 {
+        st.step_ms.pop_front();
+    }
+    let mean = st.step_ms.iter().sum::<f64>() / st.step_ms.len() as f64;
+    let mut force = 0;
+    if mean > cc.regulator_ms {
+        force = cc.regulator_set_downs;
+        if now - st.last_reg > 1.0 {
+            st.min_block = (st.min_block * 2).min(cc.collapse_block * 16);
+            st.last_reg = now;
+            st.regulated += 1;
+        }
+    } else if mean < cc.regulator_ms * 0.5 && st.min_block > cc.collapse_block && now - st.last_reg > 2.0 {
+        st.min_block = (st.min_block / 2).max(cc.collapse_block);
+        st.last_reg = now;
+    }
+    // The impacts (section 8): a crater where a heavy piece hits the world, then the break near the point.
+    let mut seen = std::collections::HashSet::new();
+    let impacts = std::mem::take(&mut phys.impacts);
+    for imp in impacts {
+        if !seen.insert(imp.h) {
+            continue;
+        }
+        st.impacts += 1;
+        st.last_impact_t = Some(now);
+        let Some(i) = phys.index_of(imp.h) else { continue };
+        if phys.pieces[i].fixed {
+            continue;
+        }
+        if vox.edit_ms >= room {
+            st.dropped += 1;
+            continue;
+        }
+        let Some(vol) = phys.pieces[i].vol.clone() else { continue };
+        let t0 = Instant::now();
+        let n = settle::count(&vol);
+        if imp.on_tile
+            && n >= cc.crater_min
+            && imp.v > cc.crater_v
+            && let (Some(dc), Some(sh)) = (cfg.damage.as_ref(), cfg.shell.as_ref())
+        {
+            let r_m = (cc.collapse_impact * (n as f32 * vm.powi(3)).cbrt() * imp.v / 7.0).min(cc.crater_max_m);
+            let c = imp.at / vm;
+            let out = damage::he_sphere(&mut vox.world, &vox.props, dc, c, r_m / vm, damage::strength(dc, sh.dmg));
+            let r = Vec3::splat(r_m / vm + 1.0);
+            let (lo, hi) = ((c - r).floor().as_ivec3(), (c + r).ceil().as_ivec3());
+            vox.dirty = true;
+            vox.boxes.push((lo, hi));
+            if let Some(w) = el.water.as_mut() {
+                w.touch(lo, hi);
+            }
+            if let Some(s) = el.smoke.as_mut() {
+                s.puff(imp.at, cc.dust_amount);
+            }
+            st.craters.push((t0.elapsed().as_secs_f64() * 1000.0, out.gone as u32, r_m));
+            info!("cratere d'urto a {:.1?} m: {n} voxel a {:.1} m/s, raggio {r_m:.2} m, {} voxel tolti", imp.at.to_array(), imp.v, out.gone);
+        }
+        let p = &phys.pieces[i];
+        let size = (p.half * 2.0 / vm).round().as_ivec3().max(IVec3::ONE);
+        let mut side = settle::block_side(cc.collapse_chunk, imp.v, cc.break_side_min, cc.break_side_max);
+        if st.bend[p.mat as usize] {
+            side *= 2;
+        }
+        // A block of a break breaks again only if it is more than twice the side it was broken with.
+        if p.broken == 0 || size.max_element() > 2 * p.broken {
+            let (pos, rot) = phys.pose(i);
+            let at = rot.inverse() * (imp.at - pos) / vm + size.as_vec3() * 0.5;
+            st.seed += 1;
+            let bc = settle::BreakCfg {
+                side,
+                radius: (cc.break_r_s * imp.v).max(cc.break_r_min_m) / vm,
+                max_blocks: cc.break_blocks,
+                frac: cc.collapse_frac,
+                min_block: st.min_block,
+                seed: cc.creak_seed ^ st.seed.wrapping_mul(0x9E37_79B9_7F4A_7C15),
+            };
+            let b = settle::break_at(&vol, size, at, &bc, &col.params.w);
+            if !b.blocks.is_empty() || !b.rubble.is_empty() {
+                let motion = phys.motion(i);
+                let parent = phys.pieces[i].broken;
+                let old = phys.remove_piece(i);
+                phys.gone.push((old.entity, old.draw));
+                st.family += 1;
+                let fam = st.family;
+                // The caps: awake pieces and the atlas's slots; beyond them a block is rubble.
+                let room_pieces = cc.awake_cap.saturating_sub(phys.awake()).min((render::PIECE_SLOTS as usize).saturating_sub(phys.pieces.len() + 1));
+                let mut rubble = b.rubble;
+                let nb = b.blocks.len();
+                for (k, blk) in b.blocks.into_iter().enumerate() {
+                    if k >= room_pieces {
+                        st.capped += 1;
+                        rubble.extend(blk.bytes.chunks_exact(2).filter(|q| voxel::solid(q[0])).map(|q| q[0]));
+                        continue;
+                    }
+                    let j = spawn_block(phys, blk, size, pos, rot, motion, vm, cc.max_boxes);
+                    phys.pieces[j].broken = side;
+                    phys.set_kin(j, fam, cc.kin_steps);
+                }
+                if let Some(r) = b.rest {
+                    let j = spawn_block(phys, r, size, pos, rot, motion, vm, cc.max_boxes);
+                    phys.pieces[j].broken = parent;
+                    phys.set_kin(j, fam, cc.kin_steps);
+                }
+                let rm: Vec<u8> = rubble.iter().map(|&m| rubble_of(st, m)).collect();
+                let c = (imp.at / vm).floor().as_ivec3();
+                let r = IVec3::new(cc.heap_r, 0, cc.heap_r);
+                settle::claim(&mut col.zones, c - r - IVec3::Y * 64, c + r + IVec3::ONE);
+                let (lo, hi, placed) = settle::pour(&mut vox.world, &mut col.zones, tile, c.x, c.y, c.z, &rm, cc.heap_r);
+                st.poured += placed;
+                if placed > 0 {
+                    vox.dirty = true;
+                    vox.boxes.push((lo, hi));
+                    if let Some(w) = el.water.as_mut() {
+                        w.touch(lo - IVec3::ONE, hi + IVec3::ONE);
+                    }
+                }
+                if let Some(s) = el.smoke.as_mut() {
+                    s.puff(imp.at, cc.dust_amount * 0.5);
+                }
+                st.breaks.push((t0.elapsed().as_secs_f64() * 1000.0, nb, side, rm.len(), imp.v));
+                info!(
+                    "rottura a {:.1?} m, {:.1} m/s ({}): pezzo di {n} voxel, {nb} blocchi di lato {side}, {} voxel in macerie, {:.3} ms",
+                    imp.at.to_array(), imp.v, if imp.on_tile { "sul mondo" } else { "su un pezzo" }, rm.len(), t0.elapsed().as_secs_f64() * 1000.0
+                );
+            }
+        }
+        vox.edit_ms += t0.elapsed().as_secs_f64() * 1000.0;
+    }
+    // The set-downs to start (section 9): asleep, awake longer than max_life_s, or the oldest awake for the regulator.
+    let mut start: Vec<(usize, bool)> = Vec::new();
+    for (i, p) in phys.pieces.iter().enumerate() {
+        if !p.world || p.fixed || p.vol.is_none() {
+            continue;
+        }
+        let asleep = phys.w.bodies[p.h].is_sleeping();
+        if asleep || p.awake_s > cc.max_life_s {
+            start.push((i, !asleep));
+        }
+    }
+    if force > 0 {
+        let mut awake: Vec<(usize, f32)> = phys
+            .pieces
+            .iter()
+            .enumerate()
+            .filter(|(i, p)| p.world && !p.fixed && p.vol.is_some() && !start.iter().any(|s| s.0 == *i))
+            .map(|(i, p)| (i, p.awake_s))
+            .collect();
+        awake.sort_by(|a, b| b.1.total_cmp(&a.1));
+        for (i, _) in awake.into_iter().take(force) {
+            start.push((i, true));
+            st.forced_reg += 1;
+        }
+    }
+    // A tiny piece is poured as rubble where it lies (section 9): set down on an edge it could be left floating.
+    start.sort_by_key(|s| std::cmp::Reverse(s.0));
+    let mut tiny = Vec::new();
+    start.retain(|&(i, _)| {
+        let small = phys.pieces[i].vol.as_ref().is_some_and(|v| settle::count(v) < cc.pour_below);
+        if small {
+            tiny.push(i);
+        }
+        !small
+    });
+    for i in tiny {
+        let t0 = Instant::now();
+        let (pos, _) = phys.pose(i);
+        let p = phys.remove_piece(i);
+        phys.gone.push((p.entity, p.draw));
+        // The indices in `start` above i moved: the last piece took index i.
+        let moved = phys.pieces.len();
+        for s in start.iter_mut() {
+            if s.0 == moved {
+                s.0 = i;
+            }
+        }
+        let rm: Vec<u8> = p.vol.unwrap_or_default().chunks_exact(2).filter(|q| voxel::solid(q[0])).map(|q| rubble_of(st, q[0])).collect();
+        let c = (pos / vm).floor().as_ivec3();
+        let r = IVec3::new(cc.heap_r, 0, cc.heap_r);
+        settle::claim(&mut col.zones, c - r - IVec3::Y * 64, c + r + IVec3::ONE);
+        let (lo, hi, n) = settle::pour(&mut vox.world, &mut col.zones, tile, c.x, c.y + 2, c.z, &rm, cc.heap_r);
+        st.poured += n;
+        st.tiny += 1;
+        if n > 0 {
+            vox.dirty = true;
+            vox.boxes.push((lo, hi));
+            if let Some(w) = el.water.as_mut() {
+                w.touch(lo - IVec3::ONE, hi + IVec3::ONE);
+            }
+        }
+        st.last_down_t = now;
+        vox.edit_ms += t0.elapsed().as_secs_f64() * 1000.0;
+    }
+    for (i, forced) in start {
+        let (pos, rot) = phys.pose(i);
+        let p = &phys.pieces[i];
+        let size = (p.half * 2.0 / vm).round().as_ivec3().max(IVec3::ONE);
+        let sd = settle::SetDown::new(p.h, pos, rot, size, p.vol.clone().unwrap_or_default(), vm, now, forced);
+        settle::claim(&mut col.zones, sd.lo, sd.hi);
+        phys.set_fixed(i);
+        st.downs.push(sd);
+    }
+    // The slices, oldest first, set_down_samples a frame, under the cap (one that waited birth_late_s goes anyway).
+    let mut budget = cc.set_down_samples;
+    for k in 0..st.downs.len() {
+        if budget == 0 {
+            break;
+        }
+        if st.downs[k].written_whole() {
+            continue;
+        }
+        if vox.edit_ms >= room && now - st.downs[k].t0 <= cc.birth_late_s {
+            break;
+        }
+        let t0 = Instant::now();
+        budget -= settle::set_down_slice(&mut vox.world, &mut st.downs[k], vm, budget, &mut col.zones, tile);
+        vox.dirty = true;
+        let mut placed = 0;
+        if st.downs[k].written_whole() {
+            // The crushed voxels are poured as rubble from the piece's centre.
+            let rm: Vec<u8> = st.downs[k].crushed.iter().map(|&m| rubble_of(st, m)).collect();
+            let s = &mut st.downs[k];
+            let c = (s.pos / vm).floor().as_ivec3();
+            let r = IVec3::new(cc.heap_r, 0, cc.heap_r);
+            settle::claim(&mut col.zones, IVec3::new(c.x, s.lo.y, c.z) - r, IVec3::new(c.x, s.hi.y, c.z) + r + IVec3::ONE);
+            let (lo, hi, n) = settle::pour(&mut vox.world, &mut col.zones, tile, c.x, s.hi.y, c.z, &rm, cc.heap_r);
+            placed = n;
+            if n > 0 {
+                vox.boxes.push((lo, hi));
+            }
+            vox.boxes.push((s.lo, s.hi));
+            if let Some(w) = el.water.as_mut() {
+                w.touch(s.lo - IVec3::ONE, s.hi + IVec3::ONE);
+            }
+            s.mark = Some((phys.copy_mark(), now));
+        }
+        let ms = t0.elapsed().as_secs_f64() * 1000.0;
+        st.downs[k].ms += ms;
+        st.poured += placed;
+        st.slice_ms.push(ms);
+        vox.edit_ms += ms;
+    }
+    // A piece written whole goes once the tiles over its box are built from copies taken after (the second hand-over
+    // rule), or after hold_wait_s.
+    let mut k = 0;
+    while k < st.downs.len() {
+        let s = &st.downs[k];
+        if let Some((mark, t)) = s.mark {
+            let held = phys.held(s.lo.as_vec3() * vm, s.hi.as_vec3() * vm, mark);
+            if held || now - t > cc.hold_wait_s {
+                st.held_late += !held as u32;
+                let s = st.downs.swap_remove(k);
+                if let Some(i) = phys.index_of(s.h) {
+                    let p = phys.remove_piece(i);
+                    phys.gone.push((p.entity, p.draw));
+                }
+                st.set_downs.push((s.ms, s.written, s.crushed.len(), s.slices, s.forced, now - s.t0));
+                info!(
+                    "posa{}: {} voxel scritti, {} schiacciati, {} fette, {:.3} ms, tolta dopo {:.2} s{}",
+                    if s.forced { " forzata" } else { "" }, s.written, s.crushed.len(), s.slices, s.ms, now - s.t0, if held { "" } else { " (piastrelle non ancora rifatte)" }
+                );
+                st.last_down_t = now;
+                continue;
+            }
+        }
+        k += 1;
+    }
+    let ms = t_sys.elapsed().as_secs_f64() * 1000.0;
+    if !st.downs.is_empty() || ms > 0.05 {
+        st.frame_ms.push(ms);
     }
 }
 
@@ -2642,6 +3082,7 @@ fn scripted_cuts(
     phys: Option<Res<physics::Phys>>,
     pf: Res<PhysFrame>,
     blog: Res<BirthLog>,
+    settler: Option<Res<Settler>>,
     mut exit: MessageWriter<AppExit>,
 ) {
     let Some(c) = cfg.cuts.as_ref().filter(|c| c.enabled) else { return };
@@ -2666,6 +3107,33 @@ fn scripted_cuts(
         return;
     }
     let since = run.frame - warm - 1;
+    // S4.6: what the checks at the end compare with, taken before the first cut.
+    if since == 0 && c.wait_pieces {
+        let w = &vox.world;
+        let all = built_in(w, IVec3::ZERO, IVec3::new(w.dims[0] as i32, w.dims[1] as i32, w.dims[2] as i32));
+        let mut zs = 0;
+        let names: Vec<&String> = c.cut.iter().map(|k| &k.zone).chain(c.shell.iter().map(|k| &k.zone)).collect();
+        for (zi, z) in col.zones.list.iter().enumerate() {
+            if !names.contains(&&z.zone.name) {
+                continue;
+            }
+            let cp = collapse::copy_zone(w, &col.zones, zi);
+            let [nx, ny, nz] = cp.n;
+            for zz in 0..nz {
+                for yy in 0..ny {
+                    for xx in 0..nx {
+                        let at = IVec3::new(cp.org[0] + xx as i32, cp.org[1] + yy as i32, cp.org[2] + zz as i32);
+                        let m = cp.vox[2 * (xx + nx * (yy + ny * zz))];
+                        if m >= voxel::BUILT_MIN && col.zones.at(at.x, at.z) == Some(zi) {
+                            run.snap.push((at, m));
+                            zs += 1;
+                        }
+                    }
+                }
+            }
+        }
+        run.built0 = Some((all, zs));
+    }
     if since == 0 && !c.before_screenshot.is_empty() {
         commands.spawn(Screenshot::primary_window()).observe(save_to_disk(c.before_screenshot.clone()));
     }
@@ -2735,10 +3203,19 @@ fn scripted_cuts(
         commands.spawn(Screenshot::primary_window()).observe(save_to_disk(c.creak_screenshot.clone()));
     }
     let last = c.cut.iter().map(|k| k.frame).chain(c.shell.iter().map(|s| s.frame)).max().unwrap_or(0);
+    // S4.6: pieces still alive, waiting to be born or being set down keep the test going, up to pieces_timeout_s after
+    // the last impact (or cut).
+    let busy = c.wait_pieces
+        && (phys.as_ref().is_some_and(|p| !p.pieces.is_empty())
+            || !col.births.is_empty()
+            || settler.as_ref().is_some_and(|s| !s.downs.is_empty())
+            || col.zones.list.iter().any(|z| z.due != collapse::Due::No || z.busy || z.pending.is_some() || z.creak_until.is_some()))
+        && time.elapsed_secs() - settler.as_ref().and_then(|s| s.last_impact_t).unwrap_or(0.0).max(run.last_t) < c.pieces_timeout_s;
     if run.next < c.cut.len()
         || run.next_shell < c.shell.len()
         || since < last + c.settle_frames
         || time.elapsed_secs() - run.last_t < c.settle_s
+        || busy
     {
         return;
     }
@@ -2833,7 +3310,63 @@ fn scripted_cuts(
             note, births.len(), voxels, b_avg, b_max, big.1, big.2, big.3, big.4, cap, e_avg, e_p99, e_max, frames.len(), over_cap, k_max,
             p_avg, p_p99, p_max, run.awake_peak, run.pieces_peak, lie
         )
-
+    };
+    // S4.6: what the impacts, breaks, craters and set-downs did, and the checks of S4-SOLVER.md section 11.
+    let note = match (settler.as_ref(), run.built0) {
+        (Some(st), Some((all0, z0))) if c.wait_pieces => {
+            let w = &vox.world;
+            let all1 = built_in(w, IVec3::ZERO, IVec3::new(w.dims[0] as i32, w.dims[1] as i32, w.dims[2] as i32));
+            let lost = all0.saturating_sub(all1);
+            let kept = (z0 as f64 - lost as f64) / (z0 as f64 - run.cut_voxels as f64).max(1.0);
+            let in_place = run.snap.iter().filter(|(p, m)| w.get(p.x, p.y, p.z).0 == *m).count();
+            let placed = in_place as f64 / run.snap.len().max(1) as f64;
+            let mut floating = Vec::new();
+            for (zi, z) in col.zones.list.iter().enumerate() {
+                if z.removed > 0 || z.added > 0 {
+                    let f = collapse::floating(w, &col.zones, zi);
+                    if f > 0 {
+                        floating.push(format!("{} {f}", z.zone.name));
+                    }
+                }
+            }
+            let touched = col.zones.list.iter().filter(|z| z.removed > 0 || z.added > 0).count();
+            let alive = phys.as_ref().map(|p| p.pieces.len()).unwrap_or(0) + col.births.len() + st.downs.len();
+            let last_imp = st.last_impact_t.unwrap_or(run.last_t);
+            // With no set-down at all, nothing was left alive after the last impact.
+            let after = if st.set_downs.is_empty() && st.tiny == 0 { 0.0 } else { st.last_down_t - last_imp };
+            let (bk_avg, _, bk_max) = stats3(&st.breaks.iter().map(|b| b.0).collect::<Vec<_>>());
+            let blocks: usize = st.breaks.iter().map(|b| b.1).sum();
+            let side = st.breaks.iter().map(|b| b.2 as f64).sum::<f64>() / st.breaks.len().max(1) as f64;
+            let v_max = st.breaks.iter().map(|b| b.4).fold(0.0, f32::max);
+            let (_, _, cr_max) = stats3(&st.craters.iter().map(|k| k.0).collect::<Vec<_>>());
+            let cr_gone: u32 = st.craters.iter().map(|k| k.1).sum();
+            let cr_r = st.craters.iter().map(|k| k.2).fold(0.0, f32::max);
+            let (sd_avg, _, sd_max) = stats3(&st.set_downs.iter().map(|k| k.0).collect::<Vec<_>>());
+            let written: u32 = st.set_downs.iter().map(|k| k.1).sum();
+            let crushed: usize = st.set_downs.iter().map(|k| k.2).sum();
+            let forced = st.set_downs.iter().filter(|k| k.4).count();
+            let (_, sl_p99, sl_max) = stats3(&st.slice_ms);
+            let (fm_avg, fm_p99, fm_max) = stats3(&st.frame_ms);
+            let ok = |b: bool| if b { "sì" } else { "NO" };
+            format!(
+                concat!(
+                    "{}; S4.6 urti {} ({} lasciati per il tetto), rotture {} ({} blocchi, lato medio {:.1} voxel, urto più forte {:.1} m/s, ",
+                    "ms media {:.3} peggiore {:.3}), crateri {} ({} voxel, raggio massimo {:.2} m, ms peggiore {:.3}), pose {} ({} forzate ",
+                    "a 8 s o dal regolatore; {} voxel scritti, {} schiacciati; ms per posa media {:.3} peggiore {:.3}; fetta p99 {:.3} ",
+                    "peggiore {:.3}; {} tolte prima che le piastrelle le reggessero; {} pezzi minuscoli versati come macerie), macerie versate {} voxel, {} blocchi in macerie per i ",
+                    "tetti, regolatore scattato {} volte ({} pezzi posati da lui); lavoro di urti e pose sul thread principale per frame ",
+                    "media {:.3} p99 {:.3} peggiore {:.3} ms; CONTROLLI: voxel sospesi in {} zone su {} toccate [{}] -> {}; conservazione ",
+                    "{:.1} % (voxel costruiti persi {} su {} delle zone colpite, {} tagliati) -> {}; voxel al loro posto {:.1} %; pezzi ",
+                    "vivi alla fine {} -> {}; ultimo pezzo posato {:.1} s dopo l'ultimo urto -> {}"
+                ),
+                note, st.impacts, st.dropped, st.breaks.len(), blocks, side, v_max, bk_avg, bk_max, st.craters.len(), cr_gone, cr_r, cr_max,
+                st.set_downs.len(), forced, written, crushed, sd_avg, sd_max, sl_p99, sl_max, st.held_late, st.tiny, st.poured, st.capped,
+                st.regulated, st.forced_reg, fm_avg, fm_p99, fm_max, floating.len(), touched, floating.join(", "),
+                ok(floating.is_empty()), kept * 100.0, lost, z0, run.cut_voxels, ok(kept >= 0.7), placed * 100.0, alive, ok(alive == 0),
+                after, ok(after <= 20.0)
+            )
+        }
+        _ => note,
     };
     info!("{} {}: {note}", cfg.measure.phase, cfg.measure.scenario);
     let row = format!(

@@ -138,7 +138,7 @@ retto, oppure se arriva di lato, dentro il suo strato, a un voxel retto entro lo
 | Voxel non retto, senza niente sopra (solaio oltre lo sbalzo) | sparisce, uno strato a giro | si stacca insieme ai vicini non retti e cade come pezzo |
 | Strato che ribalta | tutte le sezioni cedono, poi cerniera a mano | le sezioni dello strato cedono; la parte sopra cade di un voxel sui monconi e Rapier la rovescia (§8) |
 
-Un voxel non retto con un voxel retto sopra nella sua colonna resta appeso, come nel JS (la gamba tagliata sotto
+Un voxel non retto con un voxel sopra nella sua colonna (retto o no: così fa `staticsFail`) resta appeso, come nel JS (la gamba tagliata sotto
 il suo impalcato).
 
 **Giri e scricchiolio.** Fino a `statics_iter` 3 giri dentro la stessa analisi: cede, si toglie dalla copia, si
@@ -280,6 +280,12 @@ ingombro: S5 lo userà per il danno alle unità (`collapse_dmg`), che qui non si
 - *I pezzi restano oggetti:* già scartato in DESIGN.md §4.
 - *Raddrizzare il pezzo prima di scriverlo:* macerie più pulite. È una leva estetica, non di misura.
 
+**Esito di S4.6 (2026-12-01).** Urto, rottura vicino al punto, cratere, posa a fette, macerie a cumulo, regolatore e
+tetti sono fatti. Torre dell'acqua e casa di mattoni passano i controlli automatici del §11. Tre cose diverse da qui:
+il campione della posa è il centro della faccia bassa del voxel; ogni posa ha una zona-macerie sola grande quanto la
+sua impronta; le zone-macerie fanno il solo riempimento, senza statica (§14, punto 6). Un pezzo sotto 32 voxel si
+versa come macerie. La casa non perde l'angolo per un HE: §14, punto 7. README.md, S4.6 in dettaglio.
+
 ## 10. Budget: come si resta nel frame
 
 **Il punto di partenza misurato.** Con fuoco, fumo e acqua accesi il budget di S3 è al limite: 1,98 e 2,33 ms su
@@ -409,6 +415,14 @@ Le regole del JS non si toccano da qui (RULES-REF.md). Questi punti vanno anche 
    piano per piano.
 4. **Ribaltamento senza cerniera** (§8): stesso effetto, lo fa il motore fisico.
 5. **Analisi subito dopo una rimozione** invece che ogni 0,3 s (§4).
+6. **Zone-macerie senza statica** (S4.6): un pezzo posato è già fermo per la fisica, e il JS non ha mai controllato un
+   pezzo atterrato (diventava un cumulo). Con la statica il telaio di legno coricato della torre dell'acqua perdeva un
+   terzo dei voxel e tornava a cadere. I detriti su un solaio restano nella zona dell'edificio, con la sua statica.
+7. **Da decidere: l'angolo della casa non cade per un HE** (S4.6). Con la regola del JS un voxel non retto con un
+   voxel qualsiasi sopra resta appeso: l'angolo pende dal solaio di copertura e dal tetto, e il solaio di travi arriva
+   retto a 4 m. Né un HE né sette, né i muri del piano terra tolti su 8 × 6,5 m lo fanno cadere. Le strade: tenere il JS,
+   oppure appendere solo a un voxel retto (l'angolo cederebbe uno strato a giro). La prova S4.6 stacca l'angolo con un
+   taglio. README.md, S4.6 in dettaglio.
 
 ## 15. Parametri nuovi in `spike.toml`
 

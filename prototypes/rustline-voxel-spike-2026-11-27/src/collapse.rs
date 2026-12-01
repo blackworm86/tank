@@ -41,7 +41,6 @@ pub struct CollapseCfg {
     /// Zone copies a frame on the main thread (S4-SOLVER.md section 3).
     pub max_copies: usize,
     /// Side of a rubble zone, metres.
-    #[allow(dead_code)] // read when pieces land (S4.6)
     pub rubble_tile_m: f32,
     /// Smoke puffs a component turned to dust gives, at most, and the density of each.
     pub dust_puffs: u32,
@@ -69,6 +68,44 @@ pub struct CollapseCfg {
     pub birth_late_s: f32,
     /// Frames a birth waits at most for the physics tiles under its box.
     pub birth_wait_frames: u32,
+    /// S4.6, the impact and the break (S4-SOLVER.md section 8): the least jump of velocity that is an impact (m/s);
+    /// the block side collapse_chunk x sqrt(7 / v) voxels between break_side_min and break_side_max (twice for a
+    /// material that bends); blocks come off within break_r_s x v metres of the point (at least break_r_min_m), at most
+    /// break_blocks an impact; collapse_frac of the crack voxels and a block under collapse_block voxels turn to rubble.
+    pub break_v: f32,
+    pub collapse_chunk: f32,
+    pub break_side_min: i32,
+    pub break_side_max: i32,
+    pub break_r_s: f32,
+    pub break_r_min_m: f32,
+    pub break_blocks: usize,
+    pub collapse_frac: f32,
+    pub collapse_block: u32,
+    /// Steps a piece waits after its birth or its last impact before another; steps the blocks of one break ignore
+    /// each other.
+    pub impact_cooldown: u64,
+    pub kin_steps: u64,
+    /// The impact crater: a piece of at least crater_min voxels faster than crater_v digs a sphere of radius
+    /// collapse_impact x cbrt(volume m^3) x v / 7, at most crater_max_m.
+    pub crater_min: u32,
+    pub crater_v: f32,
+    pub collapse_impact: f32,
+    pub crater_max_m: f32,
+    /// S4.6, the set-down (section 9): a piece awake longer than max_life_s is set down anyway; samples a frame; seconds
+    /// a set-down piece waits at most for the tiles that hold what it wrote; columns a rubble heap spreads.
+    pub max_life_s: f32,
+    pub set_down_samples: u64,
+    pub hold_wait_s: f32,
+    pub heap_r: i32,
+    /// S4.6, the regulator and the caps (section 10): over regulator_ms of physics a frame on average (30 frames), the
+    /// rubble threshold doubles and regulator_set_downs of the oldest awake pieces are set down a frame; awake pieces
+    /// at most (the atlas's slots are the other cap).
+    pub regulator_ms: f64,
+    pub regulator_set_downs: usize,
+    pub awake_cap: usize,
+    /// S4.6: a piece of fewer voxels than this is poured as rubble when it comes to rest, not set down whole (the tiny
+    /// blocks of section 9).
+    pub pour_below: u32,
 }
 
 /// What the worker needs for the recipes (S4.5).
@@ -128,6 +165,10 @@ pub struct ZoneState {
     /// S4.2: while the zone creaks, until when, and the result waiting for it.
     pub creak_until: Option<f32>,
     pub pending: Option<Analysis>,
+    /// S4.6: a rubble zone (made where a piece is set down or rubble is poured outside the buildings): its analysis is
+    /// the flood alone, no statics. A piece set down came to rest under the physics already; the statics of the JS
+    /// never saw a landed piece (it became a heap), and on a lying wooden frame they failed a third of it.
+    pub rubble: bool,
 }
 
 pub const NO_ZONE: u16 = u16::MAX;
@@ -169,13 +210,23 @@ impl Zones {
                 }
             }
         }
-        self.list.push(ZoneState { zone, removed: 0, added: 0, due: Due::No, marked_at: 0.0, last_start: f32::NEG_INFINITY, busy: false, creak_until: None, pending: None });
+        self.list.push(ZoneState {
+            zone,
+            removed: 0,
+            added: 0,
+            due: Due::No,
+            marked_at: 0.0,
+            last_start: f32::NEG_INFINITY,
+            busy: false,
+            creak_until: None,
+            pending: None,
+            rubble: false,
+        });
         (i, got)
     }
 
     /// The zone of the rubble tile holding column (x, z): the column's zone if it has one, else a new tile zone
     /// (`tile` voxels a side) claiming the tile's free columns, its copy starting at height `lo_y`.
-    #[allow(dead_code)] // S4.6 makes rubble zones when pieces land; only the tests use it in S4.1.
     pub fn rubble_zone(&mut self, x: i32, z: i32, tile: i32, lo_y: i32) -> Option<usize> {
         if let Some(i) = self.at(x, z) {
             return Some(i);
@@ -190,7 +241,9 @@ impl Zones {
             hi: [(tx + tile).min(self.nx as i32), lo_y + 1, (tz + tile).min(self.nz as i32)],
             base: lo_y,
         };
-        Some(self.add(zone).0)
+        let i = self.add(zone).0;
+        self.list[i].rubble = true;
+        Some(i)
     }
 
     pub fn at(&self, x: i32, z: i32) -> Option<usize> {
@@ -258,6 +311,8 @@ pub struct ZoneCopy {
     pub col_class: Vec<u8>,
     /// The zone's `added` counter when copied.
     pub added: u32,
+    /// S4.6: a rubble zone: the flood alone, no statics.
+    pub rubble: bool,
     pub copy_ms: f64,
 }
 
@@ -326,7 +381,7 @@ pub fn copy_zone(world: &VoxelWorld, zones: &Zones, zi: usize) -> ZoneCopy {
             };
         }
     }
-    ZoneCopy { zone: zi, org, n, vox, col_class, added: zs.added, copy_ms: t0.elapsed().as_secs_f64() * 1000.0 }
+    ZoneCopy { zone: zi, org, n, vox, col_class, added: zs.added, rubble: zs.rubble, copy_ms: t0.elapsed().as_secs_f64() * 1000.0 }
 }
 
 // ---- The analysis (worker thread) -----------------------------------------------------------------------------------
@@ -404,41 +459,14 @@ const ST_FREE: u8 = 4;
 /// rounds of statics of section 5.
 pub fn analyse(c: &ZoneCopy, p: &StaticsParams) -> Analysis {
     let t0 = Instant::now();
-    let [nx, ny, nz] = c.n;
-    let len = nx * ny * nz;
-    let mut st = vec![ST_EMPTY; len];
-    let mut members = 0u32;
-    for z in 0..nz {
-        for y in 0..ny {
-            let row = nx * (y + ny * z);
-            for x in 0..nx {
-                let i = row + x;
-                let m = c.vox[2 * i];
-                if !solid(m) {
-                    continue;
-                }
-                st[i] = if m < BUILT_MIN {
-                    ST_ANCHOR
-                } else {
-                    match c.col_class[x + nx * z] {
-                        COL_MEMBER => {
-                            members += 1;
-                            ST_LOOSE
-                        }
-                        COL_OLDER => ST_ANCHOR,
-                        _ => ST_EMPTY,
-                    }
-                };
-            }
-        }
-    }
+    let (mut st, members) = states(c);
     let t1 = Instant::now();
     let components = flood(&mut st, c.n, c.org);
     let flood_ms = t1.elapsed().as_secs_f64() * 1000.0;
     // S4.2: up to `iter` rounds of statics: what fails is taken out of the copy, the flood runs again over what is
     // left, and what it no longer reaches falls with it (S4-SOLVER.md section 5, "Giri").
     let (mut failed, mut fallen, mut util, mut round_ms) = (Vec::new(), Vec::new(), Util::default(), Vec::new());
-    for r in 0..p.iter {
+    for r in 0..if c.rubble { 0 } else { p.iter } {
         let t = Instant::now();
         let mut u = Util::default();
         let bad = statics::fail(c.n, &st, &c.vox, p, &mut u);
@@ -475,6 +503,48 @@ pub fn analyse(c: &ZoneCopy, p: &StaticsParams) -> Analysis {
         copy_ms: c.copy_ms,
         analysis_ms: t0.elapsed().as_secs_f64() * 1000.0,
     }
+}
+
+/// S4.6, the check at the end of a test (S4-SOLVER.md section 11): the voxels of zone zi that a flood from its anchors
+/// does not reach (floating), counted over a fresh copy of the world.
+pub fn floating(world: &VoxelWorld, zones: &Zones, zi: usize) -> u32 {
+    let c = copy_zone(world, zones, zi);
+    let (mut st, _) = states(&c);
+    flood(&mut st, c.n, c.org).iter().map(|k| k.count).sum()
+}
+
+/// The states of a copy before the flood: natural ground and older zones' built voxels anchor, the zone's own built
+/// voxels are loose; and how many of those.
+fn states(c: &ZoneCopy) -> (Vec<u8>, u32) {
+    let [nx, ny, nz] = c.n;
+    let len = nx * ny * nz;
+    let mut st = vec![ST_EMPTY; len];
+    let mut members = 0u32;
+    for z in 0..nz {
+        for y in 0..ny {
+            let row = nx * (y + ny * z);
+            for x in 0..nx {
+                let i = row + x;
+                let m = c.vox[2 * i];
+                if !solid(m) {
+                    continue;
+                }
+                st[i] = if m < BUILT_MIN {
+                    ST_ANCHOR
+                } else {
+                    match c.col_class[x + nx * z] {
+                        COL_MEMBER => {
+                            members += 1;
+                            ST_LOOSE
+                        }
+                        COL_OLDER => ST_ANCHOR,
+                        _ => ST_EMPTY,
+                    }
+                };
+            }
+        }
+    }
+    (st, members)
 }
 
 /// The fill from the anchors over `st` (ST_LOOSE zone voxels become ST_HELD), then one component for each group of
@@ -778,6 +848,9 @@ pub struct Applied {
     pub puffs: Vec<Vec3>,
     /// S4.5: the pieces to be born, from the bottom up (when `apply` makes pieces).
     pub births: Vec<Recipe>,
+    /// S4.6: half the voxels the statics failed (when `apply` makes pieces), as (where, material): poured as rubble
+    /// under where they were (S4-SOLVER.md section 5, the other half is dust).
+    pub crushed: Vec<(IVec3, u8)>,
 }
 
 /// S4.1: every detached component turns to dust. Only voxels that still exist and are still built go (the world may
@@ -807,7 +880,13 @@ pub fn apply(world: &mut VoxelWorld, zones: &mut Zones, a: &Analysis, cfg: &Coll
         Part::Statics => {
             let step = (a.failed.len() / cfg.dust_puffs.max(1) as usize).max(1);
             for (k, &i) in a.failed.iter().enumerate() {
+                let p = a.world_of(i);
+                let m = world.get(p.x, p.y, p.z).0;
+                let n = out.removed;
                 take(world, &mut out, i, k % step == 0);
+                if pieces && out.removed > n && k % 2 == 0 {
+                    out.crushed.push((p, m));
+                }
             }
             out.failed = a.failed.len();
             &a.fallen
@@ -1113,6 +1192,29 @@ mod tests {
             commit_reserve_ms: 1.0,
             birth_late_s: 0.25,
             birth_wait_frames: 6,
+            break_v: 3.0,
+            collapse_chunk: 10.0,
+            break_side_min: 2,
+            break_side_max: 16,
+            break_r_s: 0.5,
+            break_r_min_m: 2.0,
+            break_blocks: 32,
+            collapse_frac: 0.15,
+            collapse_block: 5,
+            impact_cooldown: 15,
+            kin_steps: 20,
+            crater_min: 32,
+            crater_v: 4.0,
+            collapse_impact: 0.5,
+            crater_max_m: 2.5,
+            max_life_s: 8.0,
+            set_down_samples: 100_000,
+            hold_wait_s: 2.0,
+            heap_r: 16,
+            regulator_ms: 2.5,
+            regulator_set_downs: 4,
+            awake_cap: 256,
+            pour_below: 32,
         }
     }
 
@@ -1367,6 +1469,24 @@ mod tests {
         let fallen: u32 = a.fallen.iter().map(|c| c.count).sum();
         assert_eq!(a.failed.len() as u32 + fallen, a.members, "everything goes, between the rounds");
         assert!(a.round_ms.len() >= 2);
+    }
+
+    #[test]
+    fn a_rubble_zone_has_the_flood_but_no_statics() {
+        // The tipping post of `rounds_take_the_cascade`, set down as rubble: it came to rest under the physics, so it
+        // stays; a block floating over it still comes off.
+        let mut w = ground();
+        w.fill_box([10, 8, 10], [12, 20, 12], id::CONC);
+        w.fill_box([10, 20, 10], [24, 21, 12], id::CONC);
+        w.fill_box([21, 21, 10], [24, 23, 12], id::CONC);
+        w.fill_box([30, 12, 30], [32, 14, 32], id::CONC);
+        let mut zones = Zones::new(64, 64);
+        let zi = zones.rubble_zone(10, 10, 32, 7).unwrap();
+        assert!(zones.list[zi].rubble);
+        w.commit();
+        let a = analyse(&copy_zone(&w, &zones, zi), &conc_params());
+        assert!(a.failed.is_empty() && a.fallen.is_empty() && a.round_ms.is_empty(), "no statics in a rubble zone");
+        assert_eq!(a.components.len(), 1, "the floating block still comes off");
     }
 
     #[test]

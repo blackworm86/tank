@@ -121,6 +121,9 @@ impl SolidMap {
 struct Hooks<'a> {
     solid: &'a HashMap<rp::ColliderHandle, Arc<SolidMap>>,
     born: &'a HashMap<rp::ColliderHandle, Birth>,
+    /// S4.6: the blocks of one break and what is left of the piece (one family) ignore each other until a step.
+    kin: &'a HashMap<rp::ColliderHandle, (u32, u64)>,
+    step: u64,
     /// A tile's side, metres.
     tile_m: f32,
     vm: f32,
@@ -168,6 +171,12 @@ impl rp::PhysicsHooks for Hooks<'_> {
     }
 
     fn filter_contact_pair(&self, c: &rp::PairFilterContext) -> Option<rp::SolverFlags> {
+        if let (Some(a), Some(b)) = (self.kin.get(&c.collider1), self.kin.get(&c.collider2))
+            && a.0 == b.0
+            && self.step < a.1.max(b.1)
+        {
+            return None;
+        }
         let (a, b) = (c.colliders[c.collider1].user_data, c.colliders[c.collider2].user_data);
         let (tile, tile_h, piece_h) = if a & TILE != 0 {
             (a, c.collider1, c.collider2)
@@ -192,6 +201,8 @@ struct Tile {
     col: Option<rp::ColliderHandle>,
     /// App seconds an awake piece last wanted it.
     used: f32,
+    /// S4.6: the serial of the copy it was built from (the second hand-over rule).
+    serial: u64,
 }
 
 /// What a worker returns for a tile.
@@ -201,6 +212,17 @@ pub struct Built {
     surface: usize,
     solid: Option<Arc<SolidMap>>,
     ms: f64,
+    serial: u64,
+}
+
+/// S4.6: a piece hit something (S4-SOLVER.md section 8): the jump of its velocity at the deepest contact point in one
+/// step, m/s; that point, metres; whether it hit the world (a tile) or another piece.
+#[derive(Clone, Copy, Debug)]
+pub struct Impact {
+    pub h: rp::RigidBodyHandle,
+    pub v: f32,
+    pub at: Vec3,
+    pub on_tile: bool,
 }
 
 /// A rigid piece. S4.3: one box (the blocks of the rain); S4.5 gives the pieces born from the world their boxes.
@@ -218,6 +240,16 @@ pub struct Piece {
     /// S4.5: the volume of a piece born from the world ((material, damage) a voxel, size = half * 2 / vm), until the
     /// drawing takes it.
     pub vol: Option<Vec<u8>>,
+    /// S4.6: born from the world (or broken from such a piece): it breaks, digs and is set down; the rain's blocks not.
+    pub world: bool,
+    /// S4.6: the step it was born on, seconds awake, its velocity, spin and centre of mass after the last step, the
+    /// side of the blocks it was broken with (0: not from a break), set down (fixed), the step of its last impact.
+    pub born_step: u64,
+    pub awake_s: f32,
+    pub prev: (Vec3, Vec3, Vec3),
+    pub broken: i32,
+    pub fixed: bool,
+    pub last_hit: u64,
 }
 
 /// One frame of the physics, for the measurement.
@@ -276,6 +308,14 @@ pub struct Phys {
     pub want_boxes: Vec<(Vec3, Vec3)>,
     /// S4.5: tiles changed while their copy was already on a worker: built again as soon as that one is in.
     redo: HashSet<IVec3>,
+    /// S4.6: the impacts of the frame's steps, for the caller; the least jump of velocity that is one (m/s, infinite:
+    /// none) and the steps a piece waits after its birth or its last impact before another.
+    pub impacts: Vec<Impact>,
+    pub impact_v: f32,
+    pub impact_cooldown: u64,
+    /// S4.6: the families of the breaks, by collider (family, until step); tile copies started (their serials).
+    kin: HashMap<rp::ColliderHandle, (u32, u64)>,
+    copies: u64,
 }
 
 impl Phys {
@@ -303,6 +343,11 @@ impl Phys {
             born: HashMap::new(),
             want_boxes: Vec::new(),
             redo: HashSet::new(),
+            impacts: Vec::new(),
+            impact_v: f32::INFINITY,
+            impact_cooldown: 15,
+            kin: HashMap::new(),
+            copies: 0,
         }
     }
 
@@ -346,8 +391,93 @@ impl Phys {
             let g = Vec3::splat(self.vm);
             self.born.insert(ch, Birth { step: self.step, lo: lo - g, hi: hi + g });
         }
-        self.pieces.push(Piece { h, half, mat, entity: None, draw: None, landed: false, jumped: false, vy: vel.y, vol: None });
+        let com = bv(self.w.bodies[h].center_of_mass());
+        self.pieces.push(Piece {
+            h,
+            half,
+            mat,
+            entity: None,
+            draw: None,
+            landed: false,
+            jumped: false,
+            vy: vel.y,
+            vol: None,
+            world: birth.is_some(),
+            born_step: self.step,
+            awake_s: 0.0,
+            prev: (vel, Vec3::ZERO, com),
+            broken: 0,
+            fixed: false,
+            last_hit: 0,
+        });
         self.pieces.len() - 1
+    }
+
+    /// S4.6: piece i joins a family (the blocks of one break and what is left): its members ignore each other for
+    /// `steps` steps, so boxes that overlap a little at birth do not throw them apart.
+    pub fn set_kin(&mut self, i: usize, family: u32, steps: u64) {
+        let until = self.step + steps;
+        let cols: Vec<rp::ColliderHandle> = self.w.bodies[self.pieces[i].h].colliders().to_vec();
+        for ch in cols {
+            self.kin.insert(ch, (family, until));
+            let c = &mut self.w.colliders[ch];
+            c.set_active_hooks(c.active_hooks() | rp::ActiveHooks::FILTER_CONTACT_PAIRS);
+        }
+    }
+
+    /// S4.6: sets piece i down: its body becomes fixed (it still holds what lies on it) while its voxels go back into
+    /// the world.
+    pub fn set_fixed(&mut self, i: usize) {
+        let p = &mut self.pieces[i];
+        p.fixed = true;
+        self.w.bodies[p.h].set_body_type(rp::RigidBodyType::Fixed, true);
+    }
+
+    /// S4.6: piece i's velocity, spin and centre of mass (world).
+    pub fn motion(&self, i: usize) -> (Vec3, Vec3, Vec3) {
+        let b = &self.w.bodies[self.pieces[i].h];
+        (bv(b.linvel()), bv(b.angvel()), bv(b.center_of_mass()))
+    }
+
+    /// S4.6: sets piece i spinning.
+    pub fn set_angvel(&mut self, i: usize, w: Vec3) {
+        let h = self.pieces[i].h;
+        self.w.bodies[h].set_angvel(rv(w), true);
+    }
+
+    /// S4.6: the index of the piece with body h.
+    pub fn index_of(&self, h: rp::RigidBodyHandle) -> Option<usize> {
+        self.pieces.iter().position(|p| p.h == h)
+    }
+
+    /// S4.6: the serial of the last tile copy started; a tile from a later copy holds what was written before.
+    pub fn copy_mark(&self) -> u64 {
+        self.copies
+    }
+
+    /// S4.6, the second hand-over rule: whether every live tile over the box (metres, grown by a voxel) was built from
+    /// a copy after `mark` and none is waiting to be built again (a tile not live holds nothing, and nothing awake
+    /// wants it).
+    pub fn held(&self, lo: Vec3, hi: Vec3, mark: u64) -> bool {
+        let g = Vec3::splat(self.vm);
+        let (a, b) = (self.tile_of(((lo - g) / self.vm).floor().as_ivec3()), self.tile_of(((hi + g) / self.vm).floor().as_ivec3()));
+        for kz in a.z..=b.z {
+            for ky in a.y.max(0)..=b.y {
+                for kx in a.x..=b.x {
+                    let k = IVec3::new(kx, ky, kz);
+                    if self.queued.contains(&k) {
+                        return false;
+                    }
+                    if let Some(t) = self.tiles.get(&k)
+                        && t.col.is_some()
+                        && t.serial <= mark
+                    {
+                        return false;
+                    }
+                }
+            }
+        }
+        true
     }
 
     /// S4.5: whether every tile over the box (metres, grown by the margin) is live (with a collider or all air).
@@ -381,6 +511,7 @@ impl Phys {
         let p = self.pieces.swap_remove(i);
         for ch in self.w.bodies[p.h].colliders() {
             self.born.remove(ch);
+            self.kin.remove(ch);
         }
         let w = &mut self.w;
         w.bodies.remove(p.h, &mut w.islands, &mut w.colliders, &mut w.impulse_joints, &mut w.multibody_joints, &mut w.soft_bodies, true);
@@ -394,7 +525,7 @@ impl Phys {
     }
 
     pub fn awake(&self) -> usize {
-        self.pieces.iter().filter(|p| !self.w.bodies[p.h].is_sleeping()).count()
+        self.pieces.iter().filter(|p| !p.fixed && !self.w.bodies[p.h].is_sleeping()).count()
     }
 
     /// Live tiles with a collider (the ones the cap counts).
@@ -444,7 +575,7 @@ impl Phys {
         let mut want: Vec<(IVec3, bool)> = Vec::new();
         for p in &self.pieces {
             let b = &self.w.bodies[p.h];
-            if b.is_sleeping() {
+            if b.is_sleeping() || p.fixed {
                 continue;
             }
             let (pos, vel) = (bv(b.translation()), bv(b.linvel()));
@@ -496,7 +627,7 @@ impl Phys {
                 // A tile of air (its 64 cells empty) holds nothing: it is live at once, with no collider, and is not
                 // counted in the cap.
                 if tile_is_air(world, k, tv) {
-                    self.tiles.insert(k, Tile { col: None, used: t });
+                    self.tiles.insert(k, Tile { col: None, used: t, serial: 0 });
                     continue;
                 }
                 rec.wanted += 1;
@@ -533,7 +664,13 @@ impl Phys {
             let mats = world.copy_mats(lo.to_array(), [n, n, n]);
             let cfg = self.cfg.clone();
             let step = self.step;
-            self.jobs.push(AsyncComputeTaskPool::get().spawn(async move { build_tile(k, &mats, &cfg, vm, step) }));
+            self.copies += 1;
+            let serial = self.copies;
+            self.jobs.push(AsyncComputeTaskPool::get().spawn(async move {
+                let mut b = build_tile(k, &mats, &cfg, vm, step);
+                b.serial = serial;
+                b
+            }));
             rec.tiles_started += 1;
         }
         rec.copy_ms = t0.elapsed().as_secs_f64() * 1000.0;
@@ -575,7 +712,7 @@ impl Phys {
         while self.acc >= h && rec.steps < self.cfg.max_steps {
             self.acc -= h;
             self.step += 1;
-            self.w.step_with_events(&Hooks { solid: &self.solid, born: &self.born, tile_m: tv as f32 * vm, vm }, &());
+            self.w.step_with_events(&Hooks { solid: &self.solid, born: &self.born, kin: &self.kin, step: self.step, tile_m: tv as f32 * vm, vm }, &());
             rec.steps += 1;
             let c = &self.w.physics_pipeline.counters;
             rec.cd_ms += c.stages.collision_detection_time.time_ms();
@@ -596,14 +733,18 @@ impl Phys {
         rec
     }
 
-    /// Jumps and the safety net, after each step.
+    /// Jumps, the safety net and (S4.6) the impacts, after each step.
     fn after_step(&mut self, ground_m: &dyn Fn(f32, f32) -> f32) {
         let mut out = Vec::new();
+        let h = 1.0 / self.cfg.hz;
         for (i, p) in self.pieces.iter_mut().enumerate() {
             let b = &self.w.bodies[p.h];
-            if b.is_sleeping() {
+            let (v, w, com) = (bv(b.linvel()), bv(b.angvel()), bv(b.center_of_mass()));
+            let prev = std::mem::replace(&mut p.prev, (v, w, com));
+            if b.is_sleeping() || p.fixed {
                 continue;
             }
+            p.awake_s += h;
             let pos = bv(b.translation());
             if pos.y < ground_m(pos.x, pos.z) - 1.0 - p.half.length() {
                 if std::env::var("FALL_LOG").is_ok() {
@@ -614,15 +755,50 @@ impl Phys {
             }
             let Some(&ch) = b.colliders().first() else { continue };
             let (mut tile, mut other) = (false, false);
+            // S4.6: the deepest contact point (distance, world point, on a tile).
+            let mut deep: Option<(f32, Vec3, bool)> = None;
+            let pose = *self.w.colliders[ch].position();
             for pair in self.w.narrow_phase.contact_pairs_with(ch) {
                 if !pair.has_any_active_contact() {
                     continue;
                 }
-                let o = if pair.collider1 == ch { pair.collider2 } else { pair.collider1 };
-                if self.w.colliders[o].user_data & TILE != 0 {
+                let me1 = pair.collider1 == ch;
+                let o = if me1 { pair.collider2 } else { pair.collider1 };
+                let on_tile = self.w.colliders[o].user_data & TILE != 0;
+                if on_tile {
                     tile = true
                 } else {
                     other = true
+                }
+                if !p.world {
+                    continue;
+                }
+                for m in pair.manifolds() {
+                    let sub = m.subshape_poses.as_ref().and_then(|s| if me1 { s.pos1 } else { s.pos2 });
+                    for pt in &m.points {
+                        if deep.is_none_or(|d| pt.dist < d.0) {
+                            let lp = if me1 { pt.local_p1 } else { pt.local_p2 };
+                            let lp = match sub {
+                                Some(s) => s.transform_point(lp),
+                                None => lp,
+                            };
+                            deep = Some((pt.dist, bv(pose.transform_point(lp)), on_tile));
+                        }
+                    }
+                }
+            }
+            // S4.6, an impact (S4-SOLVER.md section 8): the velocity of the deepest contact point jumps by impact_v or
+            // more in one step. One a piece at most every impact_cooldown steps, and none so soon after its birth.
+            if let Some((_, at, on_tile)) = deep
+                && self.step >= p.last_hit + self.impact_cooldown
+                && self.step >= p.born_step + self.impact_cooldown
+            {
+                let before = prev.0 + prev.1.cross(at - prev.2);
+                let after = v + w.cross(at - com);
+                let dv = (after - before).length();
+                if dv >= self.impact_v {
+                    p.last_hit = self.step;
+                    self.impacts.push(Impact { h: p.h, v: dv, at, on_tile });
                 }
             }
             // A jump: a piece resting or sliding on the tiles alone (not falling onto them: its vertical speed was
@@ -652,7 +828,7 @@ impl Phys {
             self.drop_collider(h);
         }
         let Some(mut col) = b.col.take() else {
-            self.tiles.insert(b.key, Tile { col: None, used });
+            self.tiles.insert(b.key, Tile { col: None, used, serial: b.serial });
             return;
         };
         if self.cfg.tile_combine {
@@ -669,7 +845,7 @@ impl Phys {
         if let Some(m) = b.solid {
             self.solid.insert(h, m);
         }
-        self.tiles.insert(b.key, Tile { col: Some(h), used });
+        self.tiles.insert(b.key, Tile { col: Some(h), used, serial: b.serial });
     }
 
     /// Takes a tile's collider out (without waking what rests on it) with its solid map.
@@ -693,7 +869,10 @@ impl Phys {
     #[cfg(test)]
     pub fn step_once(&mut self) {
         self.step += 1;
-        self.w.step_with_events(&Hooks { solid: &self.solid, born: &self.born, tile_m: self.cfg.tile_vox as f32 * self.vm, vm: self.vm }, &());
+        self.w.step_with_events(
+            &Hooks { solid: &self.solid, born: &self.born, kin: &self.kin, step: self.step, tile_m: self.cfg.tile_vox as f32 * self.vm, vm: self.vm },
+            &(),
+        );
         self.after_step(&|_, _| f32::MIN);
     }
 }
@@ -759,7 +938,7 @@ pub fn build_tile(key: IVec3, mats: &[u8], cfg: &PhysCfg, vm: f32, step: u64) ->
             .user_data(TILE | step as u128)
             .active_hooks(rp::ActiveHooks::MODIFY_SOLVER_CONTACTS)
             .build();
-        return Built { key, col: Some(col), surface: boxes.len(), solid: Some(map), ms: t0.elapsed().as_secs_f64() * 1000.0 };
+        return Built { key, col: Some(col), surface: boxes.len(), solid: Some(map), ms: t0.elapsed().as_secs_f64() * 1000.0, serial: 0 };
     }
     let col = (!coords.is_empty()).then(|| {
         let o = (key * tv).as_vec3() * vm;
@@ -770,7 +949,7 @@ pub fn build_tile(key: IVec3, mats: &[u8], cfg: &PhysCfg, vm: f32, step: u64) ->
             .user_data(TILE | step as u128)
             .build()
     });
-    Built { key, col, surface, solid: None, ms: t0.elapsed().as_secs_f64() * 1000.0 }
+    Built { key, col, surface, solid: None, ms: t0.elapsed().as_secs_f64() * 1000.0, serial: 0 }
 }
 
 /// Greedy boxes over the solid voxels of the copy's core (x runs, grown along z, then along y), in core voxel
@@ -850,6 +1029,52 @@ mod tests {
         w.fill_box([0, 0, 0], [64, 8, 64], 4);
         w.commit();
         w
+    }
+
+    #[test]
+    fn a_piece_from_the_world_landing_fast_is_an_impact_where_it_touches() {
+        let w = floor();
+        let mut p = Phys::new(cfg(), 0.25);
+        p.impact_v = 3.0;
+        p.put_tile_now(&w, IVec3::ZERO);
+        // A 1 m block 2.5 m over the floor (top at 2 m): it lands at sqrt(2 x 12 x 2.5) = 7.7 m/s; the contact point's
+        // jump adds what the bounce and the spin take (restitution).
+        let i = p.spawn_box(Vec3::new(4.0, 5.0, 4.0), Quat::IDENTITY, Vec3::splat(0.5), 17, 1.0, Vec3::ZERO, false);
+        p.pieces[i].world = true;
+        let mut hits = Vec::new();
+        for _ in 0..120 {
+            p.step_once();
+            hits.append(&mut p.impacts);
+        }
+        assert_eq!(hits.len(), 1, "one impact: {hits:?}");
+        let h = hits[0];
+        assert!(h.on_tile);
+        assert!(h.v > 7.0 && h.v < 10.0, "the jump is about the landing speed: {}", h.v);
+        assert!((h.at.y - 2.0).abs() < 0.1 && (h.at.x - 4.0).abs() <= 0.55 && (h.at.z - 4.0).abs() <= 0.55, "at the floor under it: {}", h.at);
+        // A rain block (not from the world) never has one.
+        let j = p.spawn_box(Vec3::new(6.0, 5.0, 6.0), Quat::IDENTITY, Vec3::splat(0.5), 17, 1.0, Vec3::ZERO, false);
+        for _ in 0..120 {
+            p.step_once();
+        }
+        assert!(p.impacts.iter().all(|k| k.h != p.pieces[j].h));
+    }
+
+    #[test]
+    fn a_set_down_piece_waits_for_a_tile_built_after_it() {
+        let w = floor();
+        let mut p = Phys::new(cfg(), 0.25);
+        p.put_tile_now(&w, IVec3::ZERO);
+        let mark = p.copy_mark();
+        // The live tile was built from a copy before the mark: it does not hold what was written after.
+        assert!(!p.held(Vec3::splat(1.0), Vec3::splat(2.0), mark));
+        // Where no tile is live, nothing waits.
+        assert!(p.held(Vec3::splat(20.0), Vec3::splat(21.0), mark));
+        // A tile from a later copy holds it.
+        p.copies += 1;
+        let mut b = build_tile(IVec3::ZERO, &w.copy_mats([-1, -1, -1], [34, 34, 34]), &p.cfg.clone(), 0.25, p.step);
+        b.serial = p.copies;
+        p.put_tile(b, 0.0);
+        assert!(p.held(Vec3::splat(1.0), Vec3::splat(2.0), mark));
     }
 
     #[test]

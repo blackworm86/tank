@@ -1,0 +1,74 @@
+# PROTOTYPE - NOT FOR PRODUCTION
+# S4.6 (S4-SOLVER.md section 11, "Casa di mattoni"): an AP round through the brick house's south wall, then an HE shell
+# on its south-west corner, then (no number of shells does it with the JS rules, see below) the corner cut free. The corner should fall with part of the roof and of the slab, and the rest stand (at least
+# 40 % of the voxels where they were); what falls breaks where it lands and is set down into the world. The test waits
+# until no piece is left, then the automatic checks go in the row (no floating voxels, at least 70 % kept, no piece
+# alive 20 s after the last impact). Screenshots before, 3.5 s after the first birth and after.
+#   cargo run --release -- spike.toml s4/brick-house.toml
+# The AP alone (it should make nothing fall):
+#   cargo run --release -- spike.toml s4/brick-house.toml s4/brick-house-ap.toml
+
+[measure]
+phase = "S4.6"
+scenario = "casa di mattoni: un AP attraverso il muro sud, un HE sull'angolo sud-ovest, poi l'angolo staccato da un taglio a L (i muri del piano terra dell'angolo e una fessura dal piano terra al colmo)"
+exit_when_done = true
+
+[load]
+enabled = false
+
+[cuts]
+enabled = true
+before_screenshot = "evidence/s4-6-house-before.png"
+fall_screenshot = "evidence/s4-6-house-fall.png"
+fall_after_s = 3.5
+settle_frames = 120
+settle_s = 6.0
+wait_pieces = true
+pieces_timeout_s = 25.0
+
+# The AP through the south wall (z = 0 from the zone's corner), 2.5 m from the corner and 1.0 m over the base (under the windows, clear of the door).
+[[cuts.shell]]
+zone = "S4 casa di mattoni"
+at_m = [2.5, 1.0, 0.0]
+dir = [0.0, 0.0, 1.0]
+round = "ap"
+frame = 60
+
+# One HE on the south-west corner, from the diagonal, at the ground floor. Alone it punches a hole of 200-400 voxels and
+# the house stands: with the JS tables the slab of beams holds 4 m over a gap and a brick wall 1.5 m (S4-SOLVER.md
+# section 5). A salvo of seven, 2,000 voxels, made 15 fail and nothing fall (README.md, S4.6 in detail).
+[[cuts.shell]]
+zone = "S4 casa di mattoni"
+at_m = [0.0, 1.0, 0.0]
+dir = [1.0, 0.0, 1.0]
+round = "he"
+frame = 600
+
+# Then the corner cut free, for the shells it would take (with the JS rules no hole lets it fall: a voxel not held with
+# anything over it hangs, so the corner hangs from the roof and the top slab, and the slab of beams reaches 4 m;
+# README.md, S4.6 in detail): its ground-floor walls 4 x 4 m, and an L-shaped slot 0.5 m wide through walls, slabs and
+# roof, from the ground floor to the ridge.
+[[cuts.cut]]
+zone = "S4 casa di mattoni"
+band_m = [0.5, 3.0]
+xz_m = [0.0, 0.0, 4.0, 4.0]
+frame = 900
+
+[[cuts.cut]]
+zone = "S4 casa di mattoni"
+band_m = [0.5, 12.0]
+xz_m = [4.0, 0.0, 4.5, 4.5]
+frame = 900
+
+[[cuts.cut]]
+zone = "S4 casa di mattoni"
+band_m = [0.5, 12.0]
+xz_m = [0.0, 4.0, 4.5, 4.5]
+frame = 900
+
+[cuts.view]
+name = "casa"
+focus_m = [100.0, 186.0]
+yaw_deg = 200.0
+dist_m = 35.0
+screenshot = "evidence/s4-6-house-after.png"

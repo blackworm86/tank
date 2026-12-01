@@ -179,6 +179,30 @@ edit_cap_ms = 4.0           # spike: the one cap of the world's edits a frame on
 commit_reserve_ms = 1.0     # spike: births stop this short of the cap, for the frame's one commit
 birth_late_s = 0.25         # spike: a birth waiting longer than this goes even over the cap (section 10)
 birth_wait_frames = 6       # spike: frames a birth waits at most for the physics tiles under its box (section 6)
+# S4.6: impact, break, crater, set-down, regulator (S4-SOLVER.md sections 8, 9, 10 and 15).
+break_v = 3.0               # spike: an impact is a jump of the contact point's velocity of at least 3 m/s in a step (section 8)
+collapse_chunk = 10.0       # da config.js collapse_chunk @fc9b0d0: block side 10 voxels x sqrt(7 / v)
+break_side_min = 2          # spike: ... between 2 ...
+break_side_max = 16         # spike: ... and 16 voxels (section 8)
+break_r_s = 0.5             # spike: blocks come off within 0.5 s x v of the point ...
+break_r_min_m = 2.0         # spike: ... at least 2 m (section 8)
+break_blocks = 32           # spike: blocks an impact at most (section 8)
+collapse_frac = 0.15        # da config.js collapse_frac @fc9b0d0: share of the crack voxels turned to rubble
+collapse_block = 5          # da config.js collapse_block @fc9b0d0: a block under 5 voxels is rubble
+impact_cooldown = 15        # spike: steps between two impacts of a piece, and after its birth (0.25 s)
+kin_steps = 20              # spike: steps the blocks of one break ignore each other (their boxes overlap a little)
+crater_min = 32             # spike: a piece of at least 32 voxels ...
+crater_v = 4.0              # spike: ... faster than 4 m/s digs a crater (section 8)
+collapse_impact = 0.5       # da config.js collapse_impact @fc9b0d0: crater radius 0.5 x cbrt(volume m^3) x v / 7 ...
+crater_max_m = 2.5          # spike: ... at most 2.5 m
+max_life_s = 8.0            # spike: a piece awake 8 s is set down anyway (section 9)
+set_down_samples = 100000   # spike: set-down samples a frame (~1 ms, section 9)
+hold_wait_s = 2.0           # spike: a set-down piece waits at most 2 s for the new tiles under it (second hand-over rule)
+heap_r = 16                 # spike: columns a rubble heap spreads at most from where it is poured (4 m)
+regulator_ms = 2.5          # spike: over 2.5 ms of physics a frame on average (section 10) ...
+regulator_set_downs = 4     # spike: ... the 4 oldest awake pieces are set down a frame, and the rubble threshold doubles
+awake_cap = 256             # spike: awake pieces at most; beyond, new blocks are rubble (section 10)
+pour_below = 32             # spike: a piece under 32 voxels that comes to rest is poured as rubble (section 9, tiny blocks)
 
 # S4.3: the physics world of the collapses (S4-SOLVER.md sections 7, 8, 10 and 15; src/physics.rs).
 [physics]

@@ -1,0 +1,23 @@
+# PROTOTYPE - NOT FOR PRODUCTION
+# S4.6 (S4-SOLVER.md section 11, "Casa di mattoni"): the AP round of s4/brick-house.toml alone, through the south wall
+# 2.5 m from the corner: nothing should fall (the row's analyses give no failure, no component, no piece). Goes over
+# s4/brick-house.toml (the lists of shells and cuts are replaced):
+#   cargo run --release -- spike.toml s4/brick-house.toml s4/brick-house-ap.toml
+
+[measure]
+scenario = "casa di mattoni: un AP attraverso il muro sud, da solo"
+
+[cuts]
+before_screenshot = ""
+fall_screenshot = ""
+cut = []
+
+[[cuts.shell]]
+zone = "S4 casa di mattoni"
+at_m = [2.5, 1.0, 0.0]
+dir = [0.0, 0.0, 1.0]
+round = "ap"
+frame = 60
+
+[cuts.view]
+screenshot = "evidence/s4-6-house-ap.png"

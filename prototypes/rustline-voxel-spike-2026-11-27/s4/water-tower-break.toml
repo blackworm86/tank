@@ -1,0 +1,24 @@
+# PROTOTYPE - NOT FOR PRODUCTION
+# S4.6 (S4-SOLVER.md sections 8, 9 and 11): the water tower of S4.5 (two legs of one side cut away 0.5-3.0 m over the
+# base, as HE shells would) with the impacts on: the tower tips over whole, and where it hits the ground it breaks into
+# blocks near the point (the tank, wood, in big blocks), digs a crater, and every piece is set down into the world when
+# it sleeps. The test waits until no piece is left (25 s after the last impact at most), then the automatic checks go in
+# the row: no floating voxels in the zones touched, at least 70 % of the voxels kept, no piece alive 20 s after the last
+# impact. Goes over s4/water-tower.toml:
+#   cargo run --release -- spike.toml s4/water-tower.toml s4/water-tower-break.toml
+
+[measure]
+phase = "S4.6"
+scenario = "torre dell'acqua: due gambe dello stesso lato tagliate a 0,5-3,0 m; si rovescia, si rompe dove urta, si posa nel mondo"
+
+[cuts]
+before_screenshot = "evidence/s4-6-tower-before.png"
+creak_screenshot = ""
+fall_screenshot = "evidence/s4-6-tower-fall.png"
+fall_after_s = 3.5
+wait_pieces = true
+pieces_timeout_s = 25.0
+settle_s = 6.0
+
+[cuts.view]
+screenshot = "evidence/s4-6-tower-after.png"
