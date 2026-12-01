@@ -421,6 +421,23 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Il Carro leggero alleato misurato sulla sua tavola v03 (iterazione 177).
+  - Su questa tavola è la vista dall'alto a essere disegnata al contrario (muso a destra): `"flip": true`.
+  - Sulla tavola:
+    - scafo più alto, col ponte a 1,62 m (prima 1,4);
+    - largo 2,9 m sui parafanghi;
+    - torretta fino a 2,5 m;
+    - quattro ruote grandi di raggio 0,44, cingoli larghi 0,5.
+  - Lo scafo è rifatto a gusci, senza il kit: scafo basso, scafo sopra i cingoli col glacis lungo, bordi dei
+    parafanghi.
+  - La torretta resta il kit `TurretWedge`, più larga (1,9) e più alta (0,86), con le sue parti in proporzione:
+    maschera, piastre sulle guance, cupola, portello, cassa sul retro.
+  - Il carico è alzato sul ponte e sui parafanghi; fari in gabbia sugli angoli del muso.
+  - La vista dall'alto della tavola è più piccola di quella di lato (4,75 m invece di 5,4 di scafo): allargare i
+    parafanghi abbassa il totale, quindi la larghezza resta quella della vista di fronte.
+  - Sovrapposizione da 0,74 a 0,82 (lato 0,84, fronte 0,86, retro 0,85, alto 0,78). 7462 triangoli.
+  - Prove: `i177_carro_leggero_tavola.jpg`, `i177_carro_leggero_confronto.jpg`,
+    `i177_carro_leggero_prima_dopo.jpg`, `i177_carro_leggero_vicino.jpg`, `i177_carro_leggero_rts.jpg`.
 - Il Cacciacarri misurato sulla sua tavola (iterazione 176), il primo dei mezzi alleati.
   - La vista di lato di questa tavola è disegnata al contrario, col muso a destra. `vehicle_measure.py` ha un'opzione
     nuova per vista, `"flip": true`: la scatola e i poligoni si scrivono come sulla tavola, e la vista è letta
