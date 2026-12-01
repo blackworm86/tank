@@ -421,6 +421,21 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- La Jeep misurata sulla sua tavola v02 (iterazione 179).
+  - Sulla tavola è più lunga e alta di quanto era:
+    - 3,9 x 1,75 m, passo 2,24 m;
+    - gomme di raggio 0,35, larghe (tassello 0,36 m), a z +1,25 e -0,99;
+    - cofano e vasca fino a 1,16 m (prima 1,02);
+    - parabrezza fino a 1,64 m, inclinato indietro;
+    - specchietti larghi, a x 0,88.
+  - Rifatto sulle quote:
+    - carico dietro più alto (casse, sacchi, corde);
+    - la ruota di scorta sulla coda, con le sue staffe;
+    - schienali più bassi, così che dal lato non coprano la vasca aperta;
+    - la mitragliatrice sul suo palo a z -0,62.
+  - Sovrapposizione da 0,78 a 0,82 (lato 0,77, fronte 0,84, retro 0,83, alto 0,83). Circa 6800 triangoli.
+  - Prove: `i179_jeep_tavola.jpg`, `i179_jeep_confronto.jpg`, `i179_jeep_prima_dopo.jpg`, `i179_jeep_vicino.jpg`,
+    `i179_jeep_rts.jpg`.
 - Il Semicingolato misurato sulla sua tavola v02 (iterazione 178).
   - `vehicle_views.py` disegna già il cingolo dei semicingolati: la sua catena parte da ruota dentata e
     tendicingolo, che il treno `tracked()` con le gomme davanti ha; le gomme stanno nel modello.
