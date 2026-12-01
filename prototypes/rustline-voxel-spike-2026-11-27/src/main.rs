@@ -119,6 +119,11 @@ struct CutsCfg {
     shell: Vec<ShellShot>,
     #[serde(default)]
     creak_screenshot: String,
+    /// S4.5: a screenshot `fall_after_s` seconds after the first piece is born ("" = none).
+    #[serde(default)]
+    fall_screenshot: String,
+    #[serde(default)]
+    fall_after_s: f32,
 }
 
 /// S4.2: a round fired along `dir` at a point `at_m` metres from the zone's corner (x lo, base, z lo), from 6 m back.
@@ -216,6 +221,20 @@ struct CutRun {
     next_shell: usize,
     last_t: f32,
     creak_shot: bool,
+    /// S4.5: from the first cut on: the physics ms a frame, the peak of awake pieces and of pieces, and where the
+    /// birth log stood.
+    phys_ms: Vec<f64>,
+    awake_peak: usize,
+    pieces_peak: usize,
+    births_from: usize,
+    edits_from: usize,
+    /// S4.5: app seconds of the first birth, and the fall screenshot taken.
+    first_birth: Option<f32>,
+    fall_shot: bool,
+    /// S4.5: frames still left out of the samples after a screenshot (its readback costs 18-20 ms a few frames
+    /// later, S4.4), and how many were.
+    skip: u32,
+    skipped: u32,
 }
 
 /// S3.6: the incendiary round (key 4): sets fire round where it lands (fire.js igniteArea).
@@ -369,6 +388,23 @@ struct Voxels {
     world: voxel::VoxelWorld,
     props: damage::Props,
     atlas: UVec3,
+    /// S4.5, the frame's edits (S4-SOLVER.md section 10): ms spent on them so far this frame (the one cap is checked
+    /// against it), whether anything changed (the frame's one commit), the boxes (voxels) whose height map follows the
+    /// commit, the last shot logged this frame (it gets the commit's ms), and whether the elements changed voxels.
+    edit_ms: f64,
+    dirty: bool,
+    boxes: Vec<(IVec3, IVec3)>,
+    last_shot: Option<usize>,
+    el_changed: bool,
+}
+
+/// S4.5: every birth (ms, voxels, volume size, boxes and their resolution) and, per frame with edits, the ms of all the
+/// edits with the commit, of the commit alone, and the births done.
+#[derive(Resource, Default)]
+struct BirthLog {
+    births: Vec<(f64, u32, IVec3, usize, i32)>,
+    frames: Vec<(f64, f64, usize)>,
+    this_frame: usize,
 }
 
 /// One shot's cost and effect.
@@ -673,7 +709,7 @@ fn setup_voxel(
             .collect();
         commands.insert_resource(PieceAssets { mesh: meshes.add(Cuboid::new(1.0, 1.0, 1.0)), mats: pm, vox: None });
     }
-    commands.insert_resource(Voxels { world, props: init.props.clone(), atlas: init.atlas_dims });
+    commands.insert_resource(Voxels { world, props: init.props.clone(), atlas: init.atlas_dims, edit_ms: 0.0, dirty: false, boxes: Vec::new(), last_shot: None, el_changed: false });
     let mut params = init.params.take().expect("voxel params");
     let wm = init.world_m;
     // S3.6: the smoke volume's texture (one texel when there is no smoke).
@@ -1084,6 +1120,7 @@ fn run_window(cfg: SpikeConfig) {
             .init_resource::<CutRun>()
             .init_resource::<RainRun>()
             .init_resource::<PhysFrame>()
+            .init_resource::<BirthLog>()
             .add_systems(Startup, setup_voxel)
             .add_systems(
                 Update,
@@ -1093,10 +1130,11 @@ fn run_window(cfg: SpikeConfig) {
                     scripted_cuts,
                     choose_round,
                     fire_on_click,
-                    elements_update,
+                    collapse_update,
                     physics_update,
                     rain_test,
-                    collapse_update,
+                    elements_update,
+                    commit_world,
                     draw_flames,
                     camera::rts_control.run_if(free_camera),
                     camera::rts_apply,
@@ -1432,8 +1470,6 @@ fn measure(
 fn fire(
     cfg: &SpikeConfig,
     vox: &mut Voxels,
-    q: &render::UploadQueue,
-    hm: &mut camera::HeightMap,
     ray: Ray3d,
     round: Round,
     log: &mut ShotLog,
@@ -1489,29 +1525,18 @@ fn fire(
     if let Some(w) = el.water.as_mut() {
         w.touch(lo.floor().as_ivec3() - IVec3::ONE, hi.ceil().as_ivec3() + IVec3::ONE);
     }
-    let t1 = Instant::now();
-    let cells = vox.world.commit();
-    let t2 = Instant::now();
-    render::queue_changed(&mut vox.world, vox.atlas, q);
-    let t3 = Instant::now();
-    let w = &vox.world;
-    let (x0, x1) = ((lo.x.floor().max(0.0)) as usize, (hi.x.ceil().max(0.0) as usize).min(w.dims[0] - 1));
-    let (z0, z1) = ((lo.z.floor().max(0.0)) as usize, (hi.z.ceil().max(0.0) as usize).min(w.dims[2] - 1));
-    for z in z0..=z1 {
-        for x in x0..=x1 {
-            hm.h[x + hm.nx * z] = w.heights[x + w.dims[0] * z];
-        }
-    }
-    let ms = |a: Instant, b: Instant| (b - a).as_secs_f64() * 1000.0;
-    let rec = ShotRec { round, blast_ms: ms(t0, t1), commit_ms: ms(t1, t2), queue_ms: ms(t2, t3), touched: out.touched, gone: out.gone, cells };
+    // S4.5: no commit here: the frame's one commit (`commit_world`) gives this shot its ms, the height map its box.
+    let blast_ms = t0.elapsed().as_secs_f64() * 1000.0;
+    vox.edit_ms += blast_ms;
+    vox.dirty = true;
+    vox.boxes.push((lo.floor().as_ivec3(), hi.ceil().as_ivec3() + IVec3::ONE));
+    let rec = ShotRec { round, blast_ms, commit_ms: 0.0, queue_ms: 0.0, touched: out.touched, gone: out.gone, cells: 0 };
     // One line a shot, except in the load test (600 lines would cost the frames they measure).
     if !cfg.load.as_ref().is_some_and(|l| l.enabled) {
-        info!(
-            "{name} at {:.1?} m: {} voxels touched, {} removed, {} cells{extra}; hit {:.3} ms, commit {:.3} ms, queue {:.3} ms",
-            (entry * vm).to_array(), rec.touched, rec.gone, rec.cells, rec.blast_ms, rec.commit_ms, rec.queue_ms
-        );
+        info!("{name} at {:.1?} m: {} voxels touched, {} removed{extra}; hit {:.3} ms", (entry * vm).to_array(), rec.touched, rec.gone, rec.blast_ms);
     }
     log.shots.push(rec);
+    vox.last_shot = Some(log.shots.len() - 1);
     true
 }
 
@@ -1570,9 +1595,11 @@ fn elements_update(
         changed += w.update(&mut vox.world, wc, dt);
     }
     let t2 = Instant::now();
+    // S4.5: the frame's one commit (`commit_world`) writes its ms in the third column.
+    vox.edit_ms += (t2 - t0).as_secs_f64() * 1000.0;
     if changed > 0 {
-        vox.world.commit();
-        render::queue_changed(&mut vox.world, vox.atlas, &q);
+        vox.dirty = true;
+        vox.el_changed = true;
     }
     let t3 = Instant::now();
     // Smoke (S3.6): every fire feeds it; after a step the changed box goes to the GPU and the box to the uniform.
@@ -1638,8 +1665,6 @@ fn fire_on_click(
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
     cams: Query<(&Camera, &GlobalTransform)>,
     vox: Option<ResMut<Voxels>>,
-    q: Res<render::UploadQueue>,
-    hm: Option<ResMut<camera::HeightMap>>,
     round: Res<Round>,
     mut log: ResMut<ShotLog>,
     mut el: ResMut<Elements>,
@@ -1647,12 +1672,12 @@ fn fire_on_click(
     if !buttons.just_pressed(MouseButton::Left) {
         return;
     }
-    let (Some(mut vox), Some(mut hm)) = (vox, hm) else { return };
+    let Some(mut vox) = vox else { return };
     let Ok(win) = windows.single() else { return };
     let Some(cursor) = win.cursor_position() else { return };
     let Ok((cam, gt)) = cams.single() else { return };
     if let Ok(ray) = cam.viewport_to_world(gt, cursor) {
-        fire(&cfg, &mut vox, &q, &mut hm, ray, *round, &mut log, &mut el);
+        fire(&cfg, &mut vox, ray, *round, &mut log, &mut el);
     }
 }
 
@@ -1668,14 +1693,13 @@ fn scripted_shots(
     mut rigs: Query<&mut camera::RtsCamera>,
     vox: Option<ResMut<Voxels>>,
     q: Res<render::UploadQueue>,
-    hm: Option<ResMut<camera::HeightMap>>,
     mut log: ResMut<ShotLog>,
     mut el: ResMut<Elements>,
     mut run: ResMut<ShotRun>,
     mut exit: MessageWriter<AppExit>,
 ) {
     let Some(s) = cfg.shots.as_ref().filter(|s| s.enabled) else { return };
-    let (Some(mut vox), Some(mut hm)) = (vox, hm) else { return };
+    let Some(mut vox) = vox else { return };
     run.frame += 1;
     if let Some(at) = run.exit_at {
         if run.frame >= at && cfg.measure.exit_when_done {
@@ -1704,7 +1728,7 @@ fn scripted_shots(
             if let (Ok(win), Ok((cam, gt))) = (windows.single(), cams.single()) {
                 let px = Vec2::new(p[0] * win.width(), p[1] * win.height());
                 if let Ok(ray) = cam.viewport_to_world(gt, px) {
-                    if !fire(&cfg, &mut vox, &q, &mut hm, ray, Round::parse(&sp.round), &mut log, &mut el) {
+                    if !fire(&cfg, &mut vox, ray, Round::parse(&sp.round), &mut log, &mut el) {
                         warn!("shot {} at screen {p:?} hit nothing", run.fired);
                     }
                 }
@@ -1796,14 +1820,13 @@ fn load_test(
     mut rigs: Query<&mut camera::RtsCamera>,
     vox: Option<ResMut<Voxels>>,
     q: Res<render::UploadQueue>,
-    hm: Option<ResMut<camera::HeightMap>>,
     mut log: ResMut<ShotLog>,
     mut el: ResMut<Elements>,
     mut run: ResMut<LoadRun>,
     mut exit: MessageWriter<AppExit>,
 ) {
     let Some(l) = cfg.load.as_ref().filter(|l| l.enabled) else { return };
-    let (Some(mut vox), Some(mut hm)) = (vox, hm) else { return };
+    let Some(mut vox) = vox else { return };
     run.frame += 1;
     if let Some(at) = run.exit_at {
         if run.frame >= at && cfg.measure.exit_when_done {
@@ -1852,7 +1875,7 @@ fn load_test(
         let target = Vec3::new(x, top - 0.5, z);
         let from = target + Vec3::new(side.cos() * l.from_out_m, l.from_up_m, side.sin() * l.from_out_m);
         let ray = Ray3d { origin: from, direction: Dir3::new(target - from).unwrap_or(Dir3::NEG_Y) };
-        if !fire(&cfg, &mut vox, &q, &mut hm, ray, round, &mut log, &mut el) {
+        if !fire(&cfg, &mut vox, ray, round, &mut log, &mut el) {
             run.misses += 1;
         }
         run.shots += 1;
@@ -1876,7 +1899,7 @@ fn load_test(
         }
         let from = p + Vec3::new(0.05, 60.0, 0.05);
         let ray = Ray3d { origin: from, direction: Dir3::new(p - Vec3::Y * 0.5 - from).unwrap_or(Dir3::NEG_Y) };
-        let ok = fire(&cfg, &mut vox, &q, &mut hm, ray, Round::parse(&ev.round), &mut log, &mut el);
+        let ok = fire(&cfg, &mut vox, ray, Round::parse(&ev.round), &mut log, &mut el);
         info!("{} event at {:.1} s: {} at {:.1?} m{}", cfg.measure.phase, t, ev.round, p.to_array(), if ok { "" } else { " (missed)" });
         run.events += 1;
     }
@@ -2019,40 +2042,54 @@ fn sync_heights(world: &voxel::VoxelWorld, hm: &mut camera::HeightMap, lo: IVec3
     }
 }
 
-/// Every frame, after the shots and the elements: applies the analyses that finished (S4.1: detached components turn
-/// to dust, with a puff of smoke), then marks the zones the frame's changes fall in and starts the analyses due.
+/// Every frame, after the shots: applies the analyses that finished (dust for the crumbs; S4.5: the parts of a
+/// detached component queued for birth), then gives birth to the parts waiting, from the bottom up, inside the one cap
+/// of the frame's edits (S4-SOLVER.md sections 6 and 10). The commit and the next analyses are `commit_world`'s.
+#[allow(clippy::too_many_arguments)]
 fn collapse_update(
     cfg: Res<SpikeConfig>,
-    time: Res<Time>,
     vox: Option<ResMut<Voxels>>,
     col: Option<ResMut<collapse::Collapse>>,
-    q: Res<render::UploadQueue>,
-    hm: Option<ResMut<camera::HeightMap>>,
+    phys: Option<ResMut<physics::Phys>>,
     mut el: ResMut<Elements>,
+    mut blog: ResMut<BirthLog>,
 ) {
-    let (Some(mut vox), Some(mut col), Some(mut hm)) = (vox, col, hm) else { return };
+    let (Some(mut vox), Some(mut col)) = (vox, col) else { return };
     let (vox, col, el) = (&mut *vox, &mut *col, &mut *el);
+    let mut phys = phys;
+    let pieces = phys.is_some();
     let vm = cfg.world.voxel_m;
-    let (mut lo, mut hi) = (IVec3::MAX, IVec3::MIN);
-    // Takes a part out, puffs its dust, grows the changed box; returns the ms.
-    let mut take = |vox: &mut Voxels, col: &mut collapse::Collapse, el: &mut Elements, a: &collapse::Analysis, part: collapse::Part| {
+    // Takes a part out (dust) or queues its births, puffs the dust, marks the boxes; returns the voxels and ms.
+    let take = |vox: &mut Voxels, col: &mut collapse::Collapse, el: &mut Elements, phys: &mut Option<ResMut<physics::Phys>>, a: &collapse::Analysis, part: collapse::Part| {
         let t0 = Instant::now();
-        let out = collapse::apply(&mut vox.world, &mut col.zones, a, &col.cfg, part);
+        let out = collapse::apply(&mut vox.world, &mut col.zones, a, &col.cfg, part, pieces);
         let ms = t0.elapsed().as_secs_f64() * 1000.0;
+        vox.edit_ms += ms;
+        let queued = out.births.len();
+        let t = col.t;
+        col.births.extend(out.births.into_iter().map(|r| (r, t, 0)));
         if out.removed > 0 {
-            lo = lo.min(out.lo);
-            hi = hi.max(out.hi);
+            vox.dirty = true;
+            vox.boxes.push((out.lo, out.hi));
+            if let Some(p) = phys.as_mut() {
+                p.note_box(out.lo, out.hi);
+            }
+            if let Some(w) = el.water.as_mut() {
+                w.touch(out.lo - IVec3::ONE, out.hi + IVec3::ONE);
+            }
             if let Some(s) = el.smoke.as_mut() {
                 for p in &out.puffs {
                     s.puff(*p * vm, col.cfg.dust_amount);
                 }
             }
+        }
+        if out.removed > 0 || queued > 0 {
             let what = match part {
                 collapse::Part::Loose => format!("{} componenti staccati dal danno ({} pezzi, {} briciole)", a.components.len(), out.pieces, out.dust),
                 collapse::Part::Statics => format!("{} voxel cedono per la statica, {} componenti rimasti senza appoggio", out.failed, a.fallen.len()),
             };
             info!(
-                "crollo in {}: {what}, {} voxel in polvere; copia {:.3} ms, analisi {:.3} ms (giri {:?}), applicazione {ms:.3} ms",
+                "crollo in {}: {what}, {} voxel in polvere, {queued} pezzi in coda per nascere; copia {:.3} ms, analisi {:.3} ms (giri {:?}), applicazione {ms:.3} ms",
                 col.zones.list[a.zone].zone.name, out.removed, a.copy_ms, a.analysis_ms, a.round_ms
             );
         }
@@ -2060,13 +2097,13 @@ fn collapse_update(
     };
     // The creaks that are over fall now.
     for a in col.ripe() {
-        let (removed, ms) = take(vox, col, el, &a, collapse::Part::Statics);
+        let (removed, ms) = take(vox, col, el, &mut phys, &a, collapse::Part::Statics);
         let mut rec = collapse::JobRec::of(&a, col.t, true);
         (rec.removed, rec.apply_ms, rec.what) = (removed, ms, "fell");
         col.log.push(rec);
     }
     for a in col.collect() {
-        let (removed, ms) = take(vox, col, el, &a, collapse::Part::Loose);
+        let (removed, ms) = take(vox, col, el, &mut phys, &a, collapse::Part::Loose);
         let mut rec = collapse::JobRec::of(&a, col.t, true);
         (rec.removed, rec.apply_ms) = (removed, ms);
         match col.statics_step(a) {
@@ -2081,7 +2118,7 @@ fn collapse_update(
                 }
             }
             collapse::Next::Fall(a) => {
-                let (r2, ms2) = take(vox, col, el, &a, collapse::Part::Statics);
+                let (r2, ms2) = take(vox, col, el, &mut phys, &a, collapse::Part::Statics);
                 rec.removed += r2;
                 rec.apply_ms += ms2;
                 rec.what = "fell";
@@ -2089,20 +2126,114 @@ fn collapse_update(
         }
         col.log.push(rec);
     }
-    if lo.x < hi.x {
+    // S4.5: the births, oldest first (a component's parts from the bottom up), while the frame's edits stay
+    // commit_reserve_ms under the cap; one that waited birth_late_s goes anyway (one a frame). Each waits up to
+    // birth_wait_frames for the physics tiles under its box.
+    let Some(phys) = phys.as_mut() else { return };
+    let cc = col.cfg.clone();
+    let room = (cc.edit_cap_ms - cc.commit_reserve_ms) as f64;
+    let mut born = 0;
+    while let Some((r, tq, waited)) = col.births.front_mut() {
+        let late = col.t - *tq > cc.birth_late_s;
+        if vox.edit_ms >= room && !(late && born == 0) {
+            break;
+        }
+        let (lo_m, hi_m) = (r.lo.as_vec3() * vm, (r.lo + r.size).as_vec3() * vm);
+        if *waited < cc.birth_wait_frames && !phys.tiles_ready(lo_m, hi_m) {
+            phys.want_boxes.push((lo_m, hi_m));
+            *waited += 1;
+            break;
+        }
+        let (r, _, _) = col.births.pop_front().unwrap();
         let t0 = Instant::now();
-        vox.world.commit();
-        render::queue_changed(&mut vox.world, vox.atlas, &q);
-        let ms = t0.elapsed().as_secs_f64() * 1000.0;
-        if let Some(r) = col.log.last_mut() {
-            r.apply_ms += ms;
+        let b = collapse::take_piece(&mut vox.world, &r, &col.params.w);
+        if b.count == 0 {
+            continue;
         }
+        col.zones.list[r.zone].removed += b.count;
+        vox.dirty = true;
+        vox.boxes.push((b.lo, b.hi));
+        phys.note_box(b.lo, b.hi);
         if let Some(w) = el.water.as_mut() {
-            w.touch(lo - IVec3::ONE, hi + IVec3::ONE);
+            w.touch(b.lo - IVec3::ONE, b.hi + IVec3::ONE);
         }
-        sync_heights(&vox.world, &mut hm, lo, hi);
+        let size = r.size.as_vec3();
+        let boxes: Vec<(Vec3, Vec3)> =
+            r.boxes.iter().map(|&(a, c)| (((a + c).as_vec3() * 0.5 - size * 0.5) * vm, (c - a).as_vec3() * 0.5 * vm)).collect();
+        let pos = (r.lo.as_vec3() + size * 0.5) * vm;
+        let kg = b.weight * phys.cfg.kg_per_weight;
+        let i = phys.spawn_piece(pos, Quat::IDENTITY, &boxes, size * 0.5 * vm, kg, b.mat, Vec3::ZERO, Some((b.lo.as_vec3() * vm, b.hi.as_vec3() * vm)));
+        phys.pieces[i].vol = Some(b.bytes);
+        let ms = t0.elapsed().as_secs_f64() * 1000.0;
+        vox.edit_ms += ms;
+        blog.births.push((ms, b.count, r.size, r.boxes.len(), r.res));
+        born += 1;
+        info!(
+            "nasce un pezzo in {}: {} voxel, volume {}, {} scatole (risoluzione {}), {:.0} kg, {ms:.3} ms",
+            col.zones.list[r.zone].zone.name, b.count, r.size, r.boxes.len(), r.res, kg
+        );
     }
-    col.dispatch(&mut vox.world, time.delta_secs().min(0.1));
+    blog.this_frame += born;
+}
+
+/// S4.5: the frame's one commit and upload (S4-SOLVER.md section 10), after every edit of the frame: shots, births,
+/// dust, fire and water. The height map follows the boxes; the commit's ms go to the frame's last shot, to the
+/// elements' row and to the load test's row. Then the physics and the solver see the frame's edits: the live tiles
+/// they touch are queued again, the zones are marked and the analyses due start.
+#[allow(clippy::too_many_arguments)]
+fn commit_world(
+    time: Res<Time>,
+    vox: Option<ResMut<Voxels>>,
+    q: Res<render::UploadQueue>,
+    hm: Option<ResMut<camera::HeightMap>>,
+    col: Option<ResMut<collapse::Collapse>>,
+    phys: Option<ResMut<physics::Phys>>,
+    mut log: ResMut<ShotLog>,
+    mut el: ResMut<Elements>,
+    mut load: ResMut<LoadRun>,
+    mut blog: ResMut<BirthLog>,
+) {
+    let (Some(mut vox), Some(mut hm)) = (vox, hm) else { return };
+    let vox = &mut *vox;
+    if vox.dirty {
+        let t0 = Instant::now();
+        let cells = vox.world.commit();
+        let t1 = Instant::now();
+        render::queue_changed(&mut vox.world, vox.atlas, &q);
+        let t2 = Instant::now();
+        for (lo, hi) in std::mem::take(&mut vox.boxes) {
+            sync_heights(&vox.world, &mut hm, lo, hi);
+        }
+        let ms = |a: Instant, b: Instant| (b - a).as_secs_f64() * 1000.0;
+        let (c_ms, q_ms) = (ms(t0, t1), ms(t1, t2));
+        if let Some(i) = vox.last_shot {
+            let r = &mut log.shots[i];
+            (r.commit_ms, r.queue_ms, r.cells) = (c_ms, q_ms, cells);
+            if let Some(f) = load.frames.last_mut()
+                && f.3 > 0
+            {
+                f.1 += c_ms + q_ms;
+            }
+        }
+        if vox.el_changed
+            && let Some(f) = el.frame_ms.last_mut()
+        {
+            f.2 = c_ms + q_ms;
+        }
+        vox.edit_ms += ms(t0, Instant::now());
+        let n = blog.this_frame;
+        blog.frames.push((vox.edit_ms, c_ms + q_ms, n));
+    }
+    (vox.edit_ms, vox.dirty, vox.last_shot, vox.el_changed, blog.this_frame) = (0.0, false, None, false, 0);
+    if let Some(mut p) = phys {
+        p.note_edits(&vox.world, 0);
+    }
+    match col {
+        Some(mut c) => {
+            c.dispatch(&mut vox.world, time.delta_secs().min(0.1));
+        }
+        None => vox.world.edits.clear(),
+    }
 }
 
 /// S4.3: every frame, before the collapse solver takes the frame's edits: queues again the live tiles they touch, steps
@@ -2130,7 +2261,6 @@ fn physics_update(
     let (phys, assets) = (&mut *phys, &mut *assets);
     let w = &vox.world;
     let vm = cfg.world.voxel_m;
-    phys.note_edits(w, 0);
     // The safety net's ground: the height-map top; off the map, everything is under it.
     let ground = |x: f32, z: f32| {
         let (ix, iz) = ((x / vm).floor() as i64, (z / vm).floor() as i64);
@@ -2140,6 +2270,13 @@ fn physics_update(
         w.heights[ix as usize + w.dims[0] * iz as usize] as f32 * vm
     };
     frame.0 = phys.update(w, time.delta_secs().min(0.1), time.elapsed_secs(), &ground);
+    if std::env::var("PIECE_LOG").is_ok() && phys.step % 30 == 0 {
+        for i in 0..phys.pieces.len() {
+            let (pos, rot) = phys.pose(i);
+            let b = &phys.w.bodies[phys.pieces[i].h];
+            eprintln!("piece {i} step {} pos {pos:.2?} tilt {:.1} vel {:.2?} sleep {} mass {:.0} com {:.2?} tiles {}", phys.step, (rot * Vec3::Y).y.clamp(-1.0, 1.0).acos().to_degrees(), b.linvel(), b.is_sleeping(), b.mass(), b.center_of_mass(), phys.solid_tiles());
+        }
+    }
     for (e, slot) in phys.gone.drain(..) {
         if let Some(e) = e {
             commands.entity(e).despawn();
@@ -2166,11 +2303,12 @@ fn physics_update(
                 continue;
             };
             p.draw = Some(s);
-            // The rain's blocks are whole boxes of one material: a few voxels of the outer layer are chipped off and
-            // a few cracked, so the voxels show (S4.5 copies real pieces out of the world).
+            // S4.5: a piece born from the world brings its own volume. The rain's blocks are whole boxes of one
+            // material: a few voxels of the outer layer are chipped off and a few cracked, so the voxels show.
+            let own = p.vol.take();
             let mut bytes = vec![0u8; 2 * (su.x * su.y * su.z) as usize];
             let mut h = 0x9E37_79B9u32 ^ s.wrapping_mul(2_654_435_761);
-            for z in 0..su.z {
+            for z in 0..su.z * own.is_none() as u32 {
                 for y in 0..su.y {
                     for x in 0..su.x {
                         h ^= h << 13;
@@ -2186,7 +2324,7 @@ fn physics_update(
                     }
                 }
             }
-            vols.push((render::piece_slot(s).0, su, bytes));
+            vols.push((render::piece_slot(s).0, su, own.unwrap_or(bytes)));
             let mesh = v.meshes[s as usize]
                 .get_or_insert_with(|| {
                     let mut m = Mesh::from(Cuboid::new(1.0, 1.0, 1.0));
@@ -2498,15 +2636,16 @@ fn scripted_cuts(
     mut rigs: Query<&mut camera::RtsCamera>,
     vox: Option<ResMut<Voxels>>,
     col: Option<Res<collapse::Collapse>>,
-    q: Res<render::UploadQueue>,
-    hm: Option<ResMut<camera::HeightMap>>,
     mut run: ResMut<CutRun>,
     mut log: ResMut<ShotLog>,
     mut el: ResMut<Elements>,
+    phys: Option<Res<physics::Phys>>,
+    pf: Res<PhysFrame>,
+    blog: Res<BirthLog>,
     mut exit: MessageWriter<AppExit>,
 ) {
     let Some(c) = cfg.cuts.as_ref().filter(|c| c.enabled) else { return };
-    let (Some(mut vox), Some(col), Some(mut hm)) = (vox, col, hm) else { return };
+    let (Some(mut vox), Some(col)) = (vox, col) else { return };
     run.frame += 1;
     if let Some(at) = run.exit_at {
         if run.frame >= at && cfg.measure.exit_when_done {
@@ -2530,34 +2669,33 @@ fn scripted_cuts(
     if since == 0 && !c.before_screenshot.is_empty() {
         commands.spawn(Screenshot::primary_window()).observe(save_to_disk(c.before_screenshot.clone()));
     }
-    if run.cut_t.is_some() {
+    if run.cut_t.is_some() && run.skip > 0 {
+        run.skip -= 1;
+        run.skipped += 1;
+    } else if run.cut_t.is_some() {
         run.samples.push(time.delta().as_secs_f64() * 1000.0);
+        run.phys_ms.push(pf.0.step_ms);
+        run.awake_peak = run.awake_peak.max(pf.0.awake);
+        run.pieces_peak = run.pieces_peak.max(phys.as_ref().map(|p| p.pieces.len()).unwrap_or(0));
+    } else {
+        (run.births_from, run.edits_from) = (blog.births.len(), blog.frames.len());
     }
     let vm = cfg.world.voxel_m;
     while run.next < c.cut.len() && c.cut[run.next].frame <= since {
         let k = &c.cut[run.next];
         run.next += 1;
-        let Some(z) = col.zones.list.iter().find(|s| s.zone.name == k.zone) else {
+        if !col.zones.list.iter().any(|s| s.zone.name == k.zone) {
             warn!("cut: no zone named {:?}", k.zone);
             continue;
-        };
-        // Count what the band holds before it goes.
-        let (y0, y1) = (z.zone.base + (k.band_m[0] / vm).round() as i32, z.zone.base + (k.band_m[1] / vm).round() as i32);
-        let mut n = 0;
-        for zz in z.zone.lo[2]..z.zone.hi[2] {
-            for yy in y0..y1 {
-                for xx in z.zone.lo[0]..z.zone.hi[0] {
-                    n += voxel::solid(vox.world.get(xx, yy, zz).0) as usize;
-                }
-            }
         }
         let t0 = Instant::now();
         let vox = &mut *vox;
-        let Some((lo, hi)) = collapse::cut(&mut vox.world, &col.zones, k, vm) else { continue };
-        vox.world.commit();
-        render::queue_changed(&mut vox.world, vox.atlas, &q);
-        sync_heights(&vox.world, &mut hm, lo, hi);
-        info!("taglio in {}: banda {:?} m sopra la base, {n} voxel tolti in {:.3} ms", k.zone, k.band_m, t0.elapsed().as_secs_f64() * 1000.0);
+        let Some((lo, hi, n)) = collapse::cut(&mut vox.world, &col.zones, k, vm) else { continue };
+        let ms = t0.elapsed().as_secs_f64() * 1000.0;
+        vox.edit_ms += ms;
+        vox.dirty = true;
+        vox.boxes.push((lo, hi));
+        info!("taglio in {}: banda {:?} m sopra la base{}, {n} voxel tolti in {ms:.3} ms", k.zone, k.band_m, k.xz_m.map(|b| format!(", riquadro {b:?} m")).unwrap_or_default());
         run.cut_voxels += n;
         if run.cut_t.is_none() {
             run.cut_t = Some(col.t);
@@ -2575,7 +2713,7 @@ fn scripted_cuts(
         let target = Vec3::new(z.zone.lo[0] as f32 * vm, z.zone.base as f32 * vm, z.zone.lo[2] as f32 * vm) + Vec3::from(s.at_m);
         let Ok(dir) = Dir3::new(Vec3::from(s.dir)) else { continue };
         let ray = Ray3d::new(target - *dir * 6.0, dir);
-        if !fire(&cfg, &mut vox, &q, &mut hm, ray, Round::parse(&s.round), &mut log, &mut el) {
+        if !fire(&cfg, &mut vox, ray, Round::parse(&s.round), &mut log, &mut el) {
             warn!("shell {} at {:?} hit nothing", run.next_shell - 1, s.at_m);
         }
         if run.cut_t.is_none() {
@@ -2583,8 +2721,17 @@ fn scripted_cuts(
         }
         run.last_t = time.elapsed_secs();
     }
+    if run.cut_t.is_some() && run.first_birth.is_none() && blog.births.len() > run.births_from {
+        run.first_birth = Some(time.elapsed_secs());
+    }
+    if !run.fall_shot && !c.fall_screenshot.is_empty() && run.first_birth.is_some_and(|t| time.elapsed_secs() - t >= c.fall_after_s) {
+        run.fall_shot = true;
+        run.skip = 10;
+        commands.spawn(Screenshot::primary_window()).observe(save_to_disk(c.fall_screenshot.clone()));
+    }
     if !run.creak_shot && !c.creak_screenshot.is_empty() && col.zones.list.iter().any(|z| z.creak_until.is_some()) {
         run.creak_shot = true;
+        run.skip = 10;
         commands.spawn(Screenshot::primary_window()).observe(save_to_disk(c.creak_screenshot.clone()));
     }
     let last = c.cut.iter().map(|k| k.frame).chain(c.shell.iter().map(|s| s.frame)).max().unwrap_or(0);
@@ -2640,10 +2787,54 @@ fn scripted_cuts(
          {comps} componenti staccati, {creaks} scricchiolii, {falls} cedimenti, {removed} voxel in polvere, dal primo colpo al primo crollo \
          {latency}; giro di statica medio {rd_avg:.2} ms, peggiore {rd_max:.2} ms (thread di lavoro); {per_zone}; copia peggiore \
          {copy_max:.3} ms, analisi media {an_avg:.3} peggiore {an_max:.3} ms (thread di lavoro), applicazione + commit peggiore \
-         {ap_max:.3} ms; frame sopra 16,6 ms: {over}; fps e ms sui {} frame dal primo colpo allo screenshot; vram = delta GPU totale \
+         {ap_max:.3} ms; frame sopra 16,6 ms: {over}; fps e ms sui {} frame dal primo colpo allo screenshot (tolti i {} dopo gli screenshot intermedi); vram = delta GPU totale \
          (nvidia-smi), ram = working set di picco",
-        cfg.window.width, cfg.window.height, cfg.window.vsync, c.cut.len(), run.cut_voxels, c.shell.len(), recs.len(), run.samples.len()
+        cfg.window.width, cfg.window.height, cfg.window.vsync, c.cut.len(), run.cut_voxels, c.shell.len(), recs.len(), run.samples.len(),
+        run.skipped
     );
+    // S4.5: the births, the frame's edits under the one cap, the physics, and how the pieces lie at the end.
+    let births = &blog.births[run.births_from.min(blog.births.len())..];
+    let note = if births.is_empty() {
+        note
+    } else {
+        let (b_avg, _, b_max) = stats3(&births.iter().map(|b| b.0).collect::<Vec<_>>());
+        let voxels: u32 = births.iter().map(|b| b.1).sum();
+        let big = births.iter().max_by_key(|b| b.1).unwrap();
+        let frames = &blog.frames[run.edits_from.min(blog.frames.len())..];
+        let (e_avg, e_p99, e_max) = stats3(&frames.iter().map(|f| f.0).collect::<Vec<_>>());
+        let (_, _, k_max) = stats3(&frames.iter().map(|f| f.1).collect::<Vec<_>>());
+        let cap = col.cfg.edit_cap_ms as f64;
+        let over_cap = frames.iter().filter(|f| f.0 > cap).count();
+        let (p_avg, p_p99, p_max) = stats3(&run.phys_ms);
+        let lie = phys
+            .as_ref()
+            .map(|p| {
+                let mut v: Vec<(f32, f32, f32, bool)> = (0..p.pieces.len())
+                    .map(|i| {
+                        let (pos, rot) = p.pose(i);
+                        let tilt = (rot * Vec3::Y).y.clamp(-1.0, 1.0).acos().to_degrees();
+                        (p.pieces[i].half.element_product(), tilt, pos.y, p.w.bodies[p.pieces[i].h].is_sleeping())
+                    })
+                    .collect();
+                v.sort_by(|a, b| b.0.total_cmp(&a.0));
+                let asleep = v.iter().filter(|x| x.3).count();
+                v.first()
+                    .map(|b| format!("il pezzo più grande è inclinato di {:.0}° col centro a {:.1} m; {asleep} pezzi su {} addormentati", b.1, b.2, v.len()))
+                    .unwrap_or_default()
+            })
+            .unwrap_or_default();
+        format!(
+            concat!(
+                "{}; S4.5 nascite {} ({} voxel), ms per nascita media {:.3} peggiore {:.3}, la più grande {} voxel in un volume {} ",
+                "con {} scatole a risoluzione {}; modifiche del frame (tetto {:.1} ms) media {:.3} p99 {:.3} peggiore {:.3} ms su {} ",
+                "frame con modifiche, {} sopra il tetto, commit + coda peggiore {:.3} ms; fisica media {:.3} p99 {:.3} peggiore {:.3} ",
+                "ms, picco {} svegli e {} pezzi; {}"
+            ),
+            note, births.len(), voxels, b_avg, b_max, big.1, big.2, big.3, big.4, cap, e_avg, e_p99, e_max, frames.len(), over_cap, k_max,
+            p_avg, p_p99, p_max, run.awake_peak, run.pieces_peak, lie
+        )
+
+    };
     info!("{} {}: {note}", cfg.measure.phase, cfg.measure.scenario);
     let row = format!(
         "{}\t{}\t{}\t{:.1}\t{worst:.2}\t{p99:.2}\t{vram}\t{ram}\t{note}\n",
@@ -2750,6 +2941,7 @@ fn run_collapse(cfg: &SpikeConfig) {
     let mut cut_notes = Vec::new();
     for k in cfg.cuts.as_ref().map(|c| c.cut.as_slice()).unwrap_or(&[]) {
         collapse::cut(&mut world, &zones, k, vm).unwrap_or_else(|| panic!("cut: no zone named {:?}", k.zone));
+        world.flush_skip();
         world.commit();
         let edits = std::mem::take(&mut world.edits);
         zones.mark(&edits, 0.0);
@@ -2761,8 +2953,8 @@ fn run_collapse(cfg: &SpikeConfig) {
                 let a = analyse(&copy_zone(&world, &zones, zi), &params);
                 checks += 1;
                 rounds.extend(a.round_ms.iter().copied());
-                let r1 = apply(&mut world, &mut zones, &a, &cc, Part::Loose).removed;
-                let r2 = apply(&mut world, &mut zones, &a, &cc, Part::Statics).removed;
+                let r1 = apply(&mut world, &mut zones, &a, &cc, Part::Loose, false).removed;
+                let r2 = apply(&mut world, &mut zones, &a, &cc, Part::Statics, false).removed;
                 world.commit();
                 removed += r1 + r2;
                 if r1 + r2 == 0 || checks >= 20 {

@@ -309,6 +309,11 @@ stessa coda di caricamento.
 
 Tocca anche il percorso di S3: dopo, la prova S3.3 e la S3.6 si rifanno per controllare che non peggiorino.
 
+**Esito di S4.5 (2026-12-01).** Il tetto unico, il commit unico e la correzione sono fatti. La nascita della torre
+dell'acqua (2.488 voxel) costa 0,08-0,11 ms, il commit di quel frame 1,85 ms. In più: una cella riempita manda alla
+GPU le distanze abbassate delle vicine (prima non partivano), e più di 8 celle riempite vicine rifanno una scatola sola.
+Le scatole di un pezzo si fermano a un quarto di risoluzione anche se sono più di 12 (§6). README.md, S4.5 in dettaglio.
+
 **Thread principale, caso peggiore, a 60 fps.**
 
 | Voce | ms | Fonte |

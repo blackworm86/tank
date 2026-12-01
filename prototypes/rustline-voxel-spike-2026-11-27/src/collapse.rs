@@ -4,6 +4,12 @@
 // finds. In S4.1 a detached component turns to dust (it is taken out of the world, with a puff of smoke); statics
 // come in S4.2 and rigid pieces from S4.3 on.
 //
+// S4.5 (S4-SOLVER.md section 6): a detached component of at least collapse_min voxels is not dust any more. The worker
+// that analysed it also writes its recipe: cut on a grid of max_side voxels (random origin) when a side is longer,
+// each part with its voxels, its greedy boxes (at most max_boxes, at half and quarter resolution when there are more)
+// and its weight. The main thread then gives birth to the parts from the bottom up (`take_piece`): the voxels that
+// still exist go into the piece's volume and out of the world.
+//
 // Zones: every map column belongs to one zone at most. The building zones come from worldgen, in order; rubble
 // zones (8 x 8 m tiles) are added later, so a higher index is a younger zone. A built voxel (id >= 16) is anchored
 // when natural ground (id 1-6) is under it or beside it; in the one-voxel border of the copy a built voxel of an
@@ -52,6 +58,32 @@ pub struct CollapseCfg {
     pub collapse_delay: f32,
     /// Seed of that random factor.
     pub creak_seed: u64,
+    /// S4.5: a piece is cut on a grid of this many voxels when a side is longer (DESIGN.md section 4), and has at most
+    /// this many boxes (S4-SOLVER.md section 6).
+    pub max_side: u32,
+    pub max_boxes: usize,
+    /// S4.5: the one cap of the world's edits on the main thread a frame, ms (S4-SOLVER.md section 10); births stop
+    /// `commit_reserve_ms` short of it (the frame's one commit comes after), except one that waited `birth_late_s`.
+    pub edit_cap_ms: f32,
+    pub commit_reserve_ms: f32,
+    pub birth_late_s: f32,
+    /// Frames a birth waits at most for the physics tiles under its box.
+    pub birth_wait_frames: u32,
+}
+
+/// What the worker needs for the recipes (S4.5).
+#[derive(Clone, Copy, Debug)]
+pub struct RecipeCfg {
+    pub min: u32,
+    pub side: u32,
+    pub boxes: usize,
+    pub seed: u64,
+}
+
+impl CollapseCfg {
+    pub fn recipe(&self) -> RecipeCfg {
+        RecipeCfg { min: self.collapse_min, side: self.max_side.max(1), boxes: self.max_boxes.max(1), seed: self.creak_seed }
+    }
 }
 
 /// The statics tables of the materials and the rules of `[collapse]`.
@@ -60,13 +92,16 @@ pub fn statics_params(c: &CollapseCfg, mats: &crate::materials::MaterialTable, v
 }
 
 /// A scripted cut (S4.1 evidence): every voxel of the zone's footprint between band_m[0] and band_m[1] metres above
-/// its base is taken out, at `frame` frames after the warm-up.
+/// its base is taken out, at `frame` frames after the warm-up. S4.5: `xz_m` [x0, z0, x1, z1] metres from the zone's
+/// corner limits it to a box (one leg of the water tower).
 #[derive(Deserialize, Clone, Debug)]
 pub struct CutCfg {
     pub zone: String,
     pub band_m: [f32; 2],
     #[serde(default)]
     pub frame: u32,
+    #[serde(default)]
+    pub xz_m: Option<[f32; 4]>,
 }
 
 /// When a zone is due for analysis.
@@ -297,12 +332,29 @@ pub fn copy_zone(world: &VoxelWorld, zones: &Zones, zi: usize) -> ZoneCopy {
 // ---- The analysis (worker thread) -----------------------------------------------------------------------------------
 
 /// A detached component: its voxels (indices into the copy), how many, and its box (world voxels, hi exclusive).
-#[allow(dead_code)] // the box feeds the recipe of S4.5; the tests read it
+/// S4.5: the recipe of its pieces (empty for dust), and the voxels of parts too small to be pieces (dust).
 pub struct Component {
     pub count: u32,
     pub lo: [i32; 3],
     pub hi: [i32; 3],
     pub voxels: Vec<u32>,
+    pub parts: Vec<Recipe>,
+    pub crumbs: Vec<u32>,
+}
+
+/// S4.5, one piece to be born (S4-SOLVER.md section 6): its volume's corner in the world and size (voxels), the
+/// voxels it takes (indices into the volume, x + sx * (y + sy * z)), its boxes (volume voxels, [lo, hi)) at
+/// resolution `res`, and its weight at analysis time (sum of the materials' P).
+#[derive(Clone, Debug)]
+pub struct Recipe {
+    pub zone: usize,
+    pub lo: IVec3,
+    pub size: IVec3,
+    pub cells: Vec<u32>,
+    pub boxes: Vec<(IVec3, IVec3)>,
+    pub res: i32,
+    #[allow(dead_code)] // the birth weighs what still exists (`take_piece`); the tests read this one
+    pub weight: f32,
 }
 
 pub struct Analysis {
@@ -517,9 +569,196 @@ fn flood(st: &mut [u8], n: [usize; 3], org: [i32; 3]) -> Vec<Component> {
                 }
             }
         }
-        components.push(Component { count: voxels.len() as u32, lo, hi, voxels });
+        components.push(Component { count: voxels.len() as u32, lo, hi, voxels, parts: Vec::new(), crumbs: Vec::new() });
     }
     components
+}
+
+// ---- S4.5: the recipes (worker thread) --------------------------------------------------------------------------------
+
+/// Writes the recipe of every component of the analysis with at least `rc.min` voxels (S4-SOLVER.md section 6): cut
+/// on a grid of `rc.side` voxels with a random origin when a side is longer, parts sorted from the bottom up, each with
+/// its greedy boxes and weight. A part under `rc.min` voxels is dust (`crumbs`).
+pub fn recipes(a: &mut Analysis, c: &ZoneCopy, p: &StaticsParams, rc: &RecipeCfg) {
+    let (zone, org, n) = (a.zone, a.org, a.n);
+    let world_of = |i: u32| {
+        let i = i as usize;
+        IVec3::new(org[0] + (i % n[0]) as i32, org[1] + ((i / n[0]) % n[1]) as i32, org[2] + (i / (n[0] * n[1])) as i32)
+    };
+    let mut seq = 0u64;
+    for comp in a.components.iter_mut().chain(a.fallen.iter_mut()) {
+        if comp.count < rc.min {
+            continue;
+        }
+        seq += 1;
+        let lo = IVec3::from(comp.lo);
+        let ext = IVec3::from(comp.hi) - lo;
+        let side = rc.side as i32;
+        // The grid's origin: random in [0, side) on each axis that needs cutting (splitmix of seed, zone, box).
+        let mut h = rc.seed ^ (zone as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ (seq << 32) ^ (comp.lo[0] as u64) << 40 ^ (comp.lo[2] as u64) << 20 ^ comp.lo[1] as u64;
+        let mut next = || {
+            h = h.wrapping_add(0x9E37_79B9_7F4A_7C15);
+            let mut z = h;
+            z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+            z ^ (z >> 31)
+        };
+        let off = IVec3::new(
+            if ext.x > side { (next() % side as u64) as i32 } else { 0 },
+            if ext.y > side { (next() % side as u64) as i32 } else { 0 },
+            if ext.z > side { (next() % side as u64) as i32 } else { 0 },
+        );
+        let key = |w: IVec3| -> IVec3 {
+            let d = w - lo;
+            IVec3::new(
+                if ext.x > side { (d.x + side - off.x).div_euclid(side) } else { 0 },
+                if ext.y > side { (d.y + side - off.y).div_euclid(side) } else { 0 },
+                if ext.z > side { (d.z + side - off.z).div_euclid(side) } else { 0 },
+            )
+        };
+        let mut groups: std::collections::BTreeMap<(i32, i32, i32), Vec<(IVec3, u32)>> = std::collections::BTreeMap::new();
+        for &i in &comp.voxels {
+            let w = world_of(i);
+            let k = key(w);
+            groups.entry((k.y, k.z, k.x)).or_default().push((w, i));
+        }
+        for (_, vox) in groups {
+            if (vox.len() as u32) < rc.min {
+                comp.crumbs.extend(vox.iter().map(|v| v.1));
+                continue;
+            }
+            let (mut plo, mut phi) = (IVec3::MAX, IVec3::MIN);
+            for &(w, _) in &vox {
+                plo = plo.min(w);
+                phi = phi.max(w + IVec3::ONE);
+            }
+            let size = phi - plo;
+            let su = size.as_uvec3();
+            let mut occ = vec![false; (su.x * su.y * su.z) as usize];
+            let mut cells = Vec::with_capacity(vox.len());
+            let mut weight = 0.0;
+            for &(w, i) in &vox {
+                let l = (w - plo).as_uvec3();
+                let li = l.x + su.x * (l.y + su.y * l.z);
+                occ[li as usize] = true;
+                cells.push(li);
+                weight += p.w[c.vox[2 * i as usize] as usize];
+            }
+            let (boxes, res) = part_boxes(&occ, size, rc.boxes);
+            comp.parts.push(Recipe { zone, lo: plo, size, cells, boxes, res, weight });
+        }
+        comp.parts.sort_by_key(|r| (r.lo.y, r.lo.z, r.lo.x));
+    }
+}
+
+/// The greedy boxes of a part's occupancy, at resolution 1, then 2, then 4 while there are more than `max` (a coarse
+/// cell is solid when any voxel in it is): the boxes then cover a little more than the part. At a quarter the count
+/// stands, whatever it is (S4-SOLVER.md section 6: coarser would fill a hollow frame whole). In volume voxels, [lo, hi).
+pub fn part_boxes(occ: &[bool], size: IVec3, max: usize) -> (Vec<(IVec3, IVec3)>, i32) {
+    let mut res = 1;
+    loop {
+        let n = (size + IVec3::splat(res - 1)) / res;
+        let nu = n.as_uvec3();
+        let mut g = vec![false; (nu.x * nu.y * nu.z) as usize];
+        for z in 0..size.z {
+            for y in 0..size.y {
+                for x in 0..size.x {
+                    if occ[(x + size.x * (y + size.y * z)) as usize] {
+                        let q = IVec3::new(x, y, z) / res;
+                        g[(q.x + n.x * (q.y + n.y * q.z)) as usize] = true;
+                    }
+                }
+            }
+        }
+        let boxes = greedy(&g, n);
+        if boxes.len() <= max || res >= 4 || n.max_element() <= 1 {
+            let out = boxes.into_iter().map(|(a, b)| (a * res, (b * res).min(size))).collect();
+            return (out, res);
+        }
+        res *= 2;
+    }
+}
+
+/// Greedy boxes over a grid of n cells (x runs, grown along z, then along y), [lo, hi) in cells.
+pub fn greedy(g: &[bool], n: IVec3) -> Vec<(IVec3, IVec3)> {
+    let (nx, ny, nz) = (n.x as usize, n.y as usize, n.z as usize);
+    let idx = |x: usize, y: usize, z: usize| x + nx * (y + ny * z);
+    let mut used = vec![false; g.len()];
+    let mut out = Vec::new();
+    for y in 0..ny {
+        for z in 0..nz {
+            for x in 0..nx {
+                if used[idx(x, y, z)] || !g[idx(x, y, z)] {
+                    continue;
+                }
+                let free = |x: usize, y: usize, z: usize, used: &Vec<bool>| g[idx(x, y, z)] && !used[idx(x, y, z)];
+                let mut x1 = x + 1;
+                while x1 < nx && free(x1, y, z, &used) {
+                    x1 += 1;
+                }
+                let mut z1 = z + 1;
+                while z1 < nz && (x..x1).all(|xx| free(xx, y, z1, &used)) {
+                    z1 += 1;
+                }
+                let mut y1 = y + 1;
+                while y1 < ny && (z..z1).all(|zz| (x..x1).all(|xx| free(xx, y1, zz, &used))) {
+                    y1 += 1;
+                }
+                for yy in y..y1 {
+                    for zz in z..z1 {
+                        for xx in x..x1 {
+                            used[idx(xx, yy, zz)] = true;
+                        }
+                    }
+                }
+                out.push((IVec3::new(x as i32, y as i32, z as i32), IVec3::new(x1 as i32, y1 as i32, z1 as i32)));
+            }
+        }
+    }
+    out
+}
+
+/// S4.5, a piece born: its volume ((material, damage) a voxel, the atlas's layout), the voxels taken, their weight,
+/// the most common material, and the box they came from (world voxels, hi exclusive).
+pub struct Born {
+    pub bytes: Vec<u8>,
+    pub count: u32,
+    pub weight: f32,
+    pub mat: u8,
+    pub lo: IVec3,
+    pub hi: IVec3,
+}
+
+/// The birth of S4-SOLVER.md section 6, on the main thread: the recipe's voxels that still exist and are still built
+/// go into the piece's volume and out of the world (tracking off: a whole part going cannot detach anything the
+/// solver does not already know about). The caller counts them as removals of the zone.
+pub fn take_piece(world: &mut VoxelWorld, r: &Recipe, weights: &[f32]) -> Born {
+    let su = r.size.as_uvec3();
+    let mut bytes = vec![0u8; 2 * (su.x * su.y * su.z) as usize];
+    let track = world.track;
+    world.track = false;
+    let mut out = Born { bytes: Vec::new(), count: 0, weight: 0.0, mat: 0, lo: IVec3::MAX, hi: IVec3::MIN };
+    let mut seen = [0u32; 256];
+    for &li in &r.cells {
+        let l = IVec3::new((li % su.x) as i32, ((li / su.x) % su.y) as i32, (li / (su.x * su.y)) as i32);
+        let w = r.lo + l;
+        let (m, d) = world.get(w.x, w.y, w.z);
+        if m < BUILT_MIN {
+            continue;
+        }
+        bytes[2 * li as usize] = m;
+        bytes[2 * li as usize + 1] = d;
+        world.set(w.x, w.y, w.z, 0, 0);
+        out.count += 1;
+        out.weight += weights[m as usize];
+        seen[m as usize] += 1;
+        out.lo = out.lo.min(w);
+        out.hi = out.hi.max(w + IVec3::ONE);
+    }
+    world.track = track;
+    out.mat = (0..256).max_by_key(|&m| seen[m]).unwrap_or(0) as u8;
+    out.bytes = bytes;
+    out
 }
 
 // ---- Applying a result (main thread) ----------------------------------------------------------------------------------
@@ -537,12 +776,15 @@ pub struct Applied {
     pub hi: IVec3,
     /// Where the dust puffs go, in voxels.
     pub puffs: Vec<Vec3>,
+    /// S4.5: the pieces to be born, from the bottom up (when `apply` makes pieces).
+    pub births: Vec<Recipe>,
 }
 
 /// S4.1: every detached component turns to dust. Only voxels that still exist and are still built go (the world may
 /// have lost some since the copy). Tracking is off meanwhile: taking out a whole component cannot detach anything
-/// else, so it is counted as a removal without a new mark.
-pub fn apply(world: &mut VoxelWorld, zones: &mut Zones, a: &Analysis, cfg: &CollapseCfg, part: Part) -> Applied {
+/// else, so it is counted as a removal without a new mark. S4.5: with `pieces`, a component with a recipe stays in the
+/// world and its parts come back in `births` (only its crumbs turn to dust).
+pub fn apply(world: &mut VoxelWorld, zones: &mut Zones, a: &Analysis, cfg: &CollapseCfg, part: Part, pieces: bool) -> Applied {
     let mut out = Applied { lo: IVec3::MAX, hi: IVec3::MIN, ..Default::default() };
     let track = world.track;
     world.track = false;
@@ -578,6 +820,13 @@ pub fn apply(world: &mut VoxelWorld, zones: &mut Zones, a: &Analysis, cfg: &Coll
         } else {
             out.dust += 1
         }
+        if pieces && !comp.parts.is_empty() {
+            for &i in &comp.crumbs {
+                take(world, &mut out, i, false);
+            }
+            out.births.extend(comp.parts.iter().cloned());
+            continue;
+        }
         let step = (comp.count / cfg.dust_puffs.max(1)).max(1) as usize;
         for (k, &i) in comp.voxels.iter().enumerate() {
             take(world, &mut out, i, piece && k % step == 0);
@@ -596,14 +845,27 @@ pub enum Part {
     Statics,
 }
 
-/// A scripted cut: takes out the band of the named zone's footprint. Returns the box cut (world voxels, hi
-/// exclusive), None when no zone has that name.
-pub fn cut(world: &mut VoxelWorld, zones: &Zones, c: &CutCfg, vm: f32) -> Option<(IVec3, IVec3)> {
+/// A scripted cut: takes out the band of the named zone's footprint (or of its `xz_m` box). Returns the box cut
+/// (world voxels, hi exclusive) and the solid voxels it held, None when no zone has that name.
+pub fn cut(world: &mut VoxelWorld, zones: &Zones, c: &CutCfg, vm: f32) -> Option<(IVec3, IVec3, usize)> {
     let z = &zones.list.iter().find(|s| s.zone.name == c.zone)?.zone;
     let (y0, y1) = (z.base + (c.band_m[0] / vm).round() as i32, z.base + (c.band_m[1] / vm).round() as i32);
-    let (lo, hi) = (IVec3::new(z.lo[0], y0, z.lo[2]), IVec3::new(z.hi[0], y1, z.hi[2]));
+    let (mut lo, mut hi) = (IVec3::new(z.lo[0], y0, z.lo[2]), IVec3::new(z.hi[0], y1, z.hi[2]));
+    if let Some([x0, z0, x1, z1]) = c.xz_m {
+        let v = |m: f32| (m / vm).round() as i32;
+        lo = IVec3::new(z.lo[0] + v(x0), y0, z.lo[2] + v(z0));
+        hi = IVec3::new(z.lo[0] + v(x1), y1, z.lo[2] + v(z1));
+    }
+    let mut n = 0;
+    for zz in lo.z..hi.z {
+        for yy in lo.y..hi.y {
+            for xx in lo.x..hi.x {
+                n += solid(world.get(xx, yy, zz).0) as usize;
+            }
+        }
+    }
     world.fill_box(lo.to_array(), hi.to_array(), 0);
-    Some((lo, hi))
+    Some((lo, hi, n))
 }
 
 // ---- The resource the voxel mode keeps ----------------------------------------------------------------------------------
@@ -673,12 +935,14 @@ pub struct Collapse {
     pub t: f32,
     pub log: Vec<JobRec>,
     rng: u64,
+    /// S4.5: the parts waiting to be born, oldest first (with the time they were queued and frames waited for tiles).
+    pub births: std::collections::VecDeque<(Recipe, f32, u32)>,
 }
 
 impl Collapse {
     pub fn new(cfg: CollapseCfg, zones: Zones, params: StaticsParams) -> Self {
         let rng = cfg.creak_seed | 1;
-        Self { cfg, zones, params: std::sync::Arc::new(params), jobs: Vec::new(), settle_acc: 0.0, t: 0.0, log: Vec::new(), rng }
+        Self { cfg, zones, params: std::sync::Arc::new(params), jobs: Vec::new(), settle_acc: 0.0, t: 0.0, log: Vec::new(), rng, births: Default::default() }
     }
 
     /// xorshift64*, in [0, 1).
@@ -805,7 +1069,12 @@ impl Collapse {
             s.due = Due::No;
             s.last_start = self.t;
             let p = self.params.clone();
-            self.jobs.push(AsyncComputeTaskPool::get().spawn(async move { analyse(&copy, &p) }));
+            let rc = self.cfg.recipe();
+            self.jobs.push(AsyncComputeTaskPool::get().spawn(async move {
+                let mut a = analyse(&copy, &p);
+                recipes(&mut a, &copy, &p, &rc);
+                a
+            }));
             copies += 1;
         }
         copies
@@ -838,6 +1107,12 @@ mod tests {
             struct_weak: 0.8,
             collapse_delay: 0.7,
             creak_seed: 7,
+            max_side: 64,
+            max_boxes: 12,
+            edit_cap_ms: 4.0,
+            commit_reserve_ms: 1.0,
+            birth_late_s: 0.25,
+            birth_wait_frames: 6,
         }
     }
 
@@ -907,7 +1182,7 @@ mod tests {
         let a = run(&mut w, &zones, 0);
         assert_eq!(a.components.len(), 2);
         w.track = true;
-        let out = apply(&mut w, &mut zones, &a, &cfg(), Part::Loose);
+        let out = apply(&mut w, &mut zones, &a, &cfg(), Part::Loose, false);
         assert_eq!((out.removed, out.pieces, out.dust), (29, 1, 1));
         assert!(!out.puffs.is_empty() && out.puffs.len() <= 32);
         assert_eq!(w.get(31, 21, 31).0, 0);
@@ -926,7 +1201,7 @@ mod tests {
         let a = run(&mut w, &zones, 0);
         w.set(31, 21, 31, 0, 0);
         w.set(32, 22, 32, id::DIRT, 0);
-        let out = apply(&mut w, &mut zones, &a, &cfg(), Part::Loose);
+        let out = apply(&mut w, &mut zones, &a, &cfg(), Part::Loose, false);
         assert_eq!(out.removed, 25, "one gone, one no longer built");
         assert_eq!(w.get(32, 22, 32).0, id::DIRT);
     }
@@ -1113,11 +1388,107 @@ mod tests {
         let ripe = col.ripe();
         assert_eq!(ripe.len(), 1, "after the creak it falls");
         assert_eq!(col.zones.list[0].due, Due::Now, "and the zone is checked again");
-        let out = apply(&mut w, &mut col.zones, &ripe[0], &col.cfg, Part::Statics);
+        let out = apply(&mut w, &mut col.zones, &ripe[0], &col.cfg, Part::Statics, false);
         assert!(out.removed > 0 && out.failed > 0);
         // Once it has all gone, the next check finds nothing.
         let a = analyse(&copy_zone(&w, &col.zones, 0), &col.params);
         assert!(!a.gives_way(), "nothing left: it stands");
         assert!(matches!(col.statics_step(a), Next::Stands));
+    }
+
+    /// S4.5: a beam 150 voxels long cut off its pillar is cut on the 64 grid; every part fits a 64^3 slot, the parts
+    /// hold every voxel (or crumbs), come from the bottom up, and their boxes cover every voxel.
+    #[test]
+    fn a_long_component_is_cut_into_parts_of_64_at_most() {
+        let mut w = VoxelWorld::new([160, 64, 64], 8192, 64);
+        w.fill_box([0, 0, 0], [160, 8, 64], id::DIRT);
+        w.fill_box([10, 8, 10], [12, 30, 12], id::CONC);
+        w.fill_box([4, 30, 10], [154, 32, 13], id::CONC);
+        let zones = Zones::from_gen(160, 64, &[zone("trave", [4, 7, 10], [154, 32, 13])]);
+        w.fill_box([10, 12, 10], [12, 13, 12], id::AIR);
+        w.commit();
+        let c = copy_zone(&w, &zones, 0);
+        let mut a = analyse(&c, &StaticsParams::off());
+        recipes(&mut a, &c, &StaticsParams::off(), &cfg().recipe());
+        assert_eq!(a.components.len(), 1);
+        let comp = &a.components[0];
+        assert!(comp.parts.len() >= 3, "150 voxels on a 64 grid: {} parts", comp.parts.len());
+        let held: usize = comp.parts.iter().map(|r| r.cells.len()).sum::<usize>() + comp.crumbs.len();
+        assert_eq!(held, comp.count as usize, "every voxel is in a part or a crumb");
+        for r in &comp.parts {
+            assert!(r.size.max_element() <= 64, "part of {} fits a 64^3 slot", r.size);
+            assert!(r.boxes.len() <= 12, "{} boxes", r.boxes.len());
+            for &li in &r.cells {
+                let s = r.size;
+                let l = IVec3::new(li as i32 % s.x, (li as i32 / s.x) % s.y, li as i32 / (s.x * s.y));
+                assert!(r.boxes.iter().any(|(a, b)| l.cmpge(*a).all() && l.cmplt(*b).all()), "voxel {l} is in a box");
+            }
+        }
+        assert!(comp.parts.windows(2).all(|p| p[0].lo.y <= p[1].lo.y), "from the bottom up");
+    }
+
+    /// S4.5: a shape with more than 12 boxes goes to half resolution; the boxes still cover it.
+    #[test]
+    fn too_many_boxes_halve_the_resolution() {
+        let size = IVec3::new(16, 16, 16);
+        let mut occ = vec![false; 16 * 16 * 16];
+        // A checker of 1-voxel posts: 64 boxes at full resolution.
+        for z in 0..16 {
+            for y in 0..16 {
+                for x in 0..16 {
+                    occ[x + 16 * (y + 16 * z)] = x % 2 == 0 && z % 2 == 0;
+                }
+            }
+        }
+        let (boxes, res) = part_boxes(&occ, size, 12);
+        assert!(res >= 2 && boxes.len() <= 12, "{} boxes at resolution {res}", boxes.len());
+        for (i, &o) in occ.iter().enumerate() {
+            if o {
+                let l = IVec3::new(i as i32 % 16, (i as i32 / 16) % 16, i as i32 / 256);
+                assert!(boxes.iter().any(|(a, b)| l.cmpge(*a).all() && l.cmplt(*b).all()));
+            }
+        }
+    }
+
+    /// S4.5: a birth takes the recipe's voxels that still exist into the volume and out of the world; one that went
+    /// meanwhile is not taken, the rest is conserved.
+    #[test]
+    fn a_birth_takes_the_voxels_that_still_exist() {
+        let mut w = ground();
+        w.fill_box([10, 8, 10], [12, 30, 12], id::CONC);
+        w.fill_box([4, 30, 4], [20, 32, 20], id::BRICK);
+        w.set(5, 31, 5, id::BRICK, 90);
+        let zones = Zones::from_gen(64, 64, &[zone("pilastro", [4, 7, 4], [20, 32, 20])]);
+        w.fill_box([10, 15, 10], [12, 16, 12], id::AIR);
+        w.commit();
+        let c = copy_zone(&w, &zones, 0);
+        let mut a = analyse(&c, &StaticsParams::off());
+        let mut weights = vec![0.0; 256];
+        weights[id::CONC as usize] = 1.0;
+        weights[id::BRICK as usize] = 0.5;
+        let p = StaticsParams { w: weights.clone(), ..StaticsParams::off() };
+        recipes(&mut a, &c, &p, &cfg().recipe());
+        let r = &a.components[0].parts[0];
+        assert_eq!(r.cells.len(), 2 * 2 * 14 + 16 * 16 * 2);
+        assert!((r.weight - (56.0 + 256.0)).abs() < 1e-3, "weight {}", r.weight);
+        // One voxel goes before the birth.
+        w.set(19, 31, 19, 0, 0);
+        let b = take_piece(&mut w, r, &weights);
+        assert_eq!(b.count as usize, r.cells.len() - 1, "all but the one gone");
+        assert_eq!(b.mat, id::BRICK);
+        let mut left = 0;
+        for z in 4..20 {
+            for y in 16..32 {
+                for x in 4..20 {
+                    left += solid(w.get(x, y, z).0) as usize;
+                }
+            }
+        }
+        assert_eq!(left, 0, "the world is empty where the piece was");
+        let l = IVec3::new(5, 31, 5) - r.lo;
+        let li = (l.x + r.size.x * (l.y + r.size.y * l.z)) as usize;
+        assert_eq!((b.bytes[2 * li], b.bytes[2 * li + 1]), (id::BRICK, 90), "material and damage carried over");
+        let in_vol = b.bytes.chunks_exact(2).filter(|v| v[0] != 0).count();
+        assert_eq!(in_vol, b.count as usize, "voxels conserved");
     }
 }

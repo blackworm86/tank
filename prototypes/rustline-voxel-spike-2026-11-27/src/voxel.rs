@@ -13,6 +13,9 @@ pub const B: usize = 8;
 const B3: usize = B * B * B;
 /// Bytes per brick: (material, damage) per voxel.
 pub const BRICK_BYTES: usize = B3 * 2;
+/// S4.5: more filled cells than this in one commit, sitting together, get one exact box instead of a lowering each.
+const FILLED_ONE_BOX: usize = 8;
+
 /// Largest skip distance an empty cell stores (cells of 8 voxels, Chebyshev).
 pub const SKIP_MAX: u8 = 7;
 
@@ -95,7 +98,12 @@ pub struct VoxelWorld {
     dirty: Vec<u32>,
     /// Cells changed by commits, for the GPU upload of S2.2 (drained there).
     pub changed: Vec<u32>,
+    #[allow(dead_code)] // S4.5: commit no longer rebuilds every distance when many cells changed (S4-SOLVER.md section 10)
     skip_rebuild_cells: usize,
+    /// S4.5: boxes of cells whose skip distances wait for their real recompute (inclusive cell boxes), oldest first,
+    /// and how many a commit does.
+    skip_queue: std::collections::VecDeque<([i32; 3], [i32; 3])>,
+    pub skip_boxes_per_commit: usize,
     /// S4.1: when on, `set` and `set_cell` log what each change did to a column (`edits`), so the collapse
     /// solver can mark the zone it falls in (S4-SOLVER.md section 4). Off while the map is generated.
     pub track: bool,
@@ -151,6 +159,8 @@ impl VoxelWorld {
             dirty: Vec::new(),
             changed: Vec::new(),
             skip_rebuild_cells: skip_rebuild_cells as usize,
+            skip_queue: std::collections::VecDeque::new(),
+            skip_boxes_per_commit: 2,
             track: false,
             edits: Vec::new(),
         }
@@ -373,9 +383,15 @@ impl VoxelWorld {
 
     /// Applies the changes since the last commit: compacts the touched cells, updates the height map and the skip
     /// distances, and queues the cells for the GPU (`changed`). Returns how many cells it handled.
+    ///
+    /// S4.5, the fix of S4-SOLVER.md section 10: a cell that became solid lowers the skip distance of the empty cells
+    /// within SKIP_MAX to their distance from it (exact, no recompute); a cell that is air now gets distance 1 (always
+    /// safe) and the box round it is queued for the real recompute, `skip_boxes_per_commit` boxes a commit. Every
+    /// empty cell whose distance drops goes to the GPU too; one that rises does not (the GPU's lower value is safe).
     pub fn commit(&mut self) -> usize {
         let list = std::mem::take(&mut self.dirty);
-        let mut skip_cells: Vec<usize> = Vec::new();
+        let mut emptied: Vec<usize> = Vec::new();
+        let mut filled: Vec<usize> = Vec::new();
         let mut cols: Vec<(usize, usize)> = Vec::new();
         let mut col_seen = std::collections::HashSet::new();
         for &c in &list {
@@ -383,9 +399,12 @@ impl VoxelWorld {
             let was_empty = self.dirty_flag[c] == 2;
             self.dirty_flag[c] = 0;
             let now = self.compact(c);
-            // A cell that became solid makes its neighbours' distances unsafe; one that is air now needs its own.
-            if now.is_empty() || was_empty {
-                skip_cells.push(c);
+            if now.is_empty() {
+                // Air now (emptied, or touched and back to air): 1 at once, the real value from the queue.
+                self.grid[c] = Cell::Empty(1).encode();
+                emptied.push(c);
+            } else if was_empty {
+                filled.push(c);
             }
             let cx = c % self.cdims[0];
             let cz = c / (self.cdims[0] * self.cdims[1]);
@@ -400,27 +419,77 @@ impl VoxelWorld {
         let r = SKIP_MAX as i32;
         let cd = self.cdims;
         let coords = move |c: usize| [(c % cd[0]) as i32, ((c / cd[0]) % cd[1]) as i32, (c / (cd[0] * cd[1])) as i32];
-        // One box round all of them when they sit together (one blast), else one box each.
+        // Many filled cells together (water filling a crater, a heap): one exact box now is cheaper than lowering
+        // round each; a few: each lowers its neighbours.
+        let (mut flo, mut fhi) = ([i32::MAX; 3], [i32::MIN; 3]);
+        for &c in &filled {
+            let p = coords(c);
+            for k in 0..3 {
+                flo[k] = flo[k].min(p[k]);
+                fhi[k] = fhi[k].max(p[k]);
+            }
+        }
+        if filled.len() > FILLED_ONE_BOX && (0..3).all(|k| fhi[k] - flo[k] <= 2 * r) {
+            self.rebuild_skip_box(flo.map(|v| v - r), fhi.map(|v| v + r));
+        } else {
+            for c in filled {
+                self.lower_skip_around(c);
+            }
+        }
+        // One box round the emptied cells when they sit together (one blast, one piece), else one box each.
         let (mut lo, mut hi) = ([i32::MAX; 3], [i32::MIN; 3]);
-        for &c in &skip_cells {
+        for &c in &emptied {
             let p = coords(c);
             for k in 0..3 {
                 lo[k] = lo[k].min(p[k]);
                 hi[k] = hi[k].max(p[k]);
             }
         }
-        let together = !skip_cells.is_empty() && (0..3).all(|k| hi[k] - lo[k] <= 2 * r);
-        if together {
-            self.rebuild_skip_box(lo.map(|v| v - r), hi.map(|v| v + r));
-        } else if skip_cells.len() > self.skip_rebuild_cells {
-            self.rebuild_skip_all();
+        if !emptied.is_empty() && (0..3).all(|k| hi[k] - lo[k] <= 2 * r) {
+            self.skip_queue.push_back((lo.map(|v| v - r), hi.map(|v| v + r)));
         } else {
-            for c in skip_cells {
+            for c in emptied {
                 let p = coords(c);
-                self.rebuild_skip_box(p.map(|v| v - r), p.map(|v| v + r));
+                self.skip_queue.push_back((p.map(|v| v - r), p.map(|v| v + r)));
             }
         }
+        for _ in 0..self.skip_boxes_per_commit {
+            let Some((a, b)) = self.skip_queue.pop_front() else { break };
+            self.rebuild_skip_box(a, b);
+        }
         list.len()
+    }
+
+    /// Boxes of skip distances still waiting for their recompute.
+    pub fn skip_pending(&self) -> usize {
+        self.skip_queue.len()
+    }
+
+    /// Recomputes every queued box now (headless runs and tests).
+    pub fn flush_skip(&mut self) {
+        while let Some((a, b)) = self.skip_queue.pop_front() {
+            self.rebuild_skip_box(a, b);
+        }
+    }
+
+    /// Cell c became solid: every empty cell within SKIP_MAX gets min(its distance, its distance from c).
+    fn lower_skip_around(&mut self, c: usize) {
+        let r = SKIP_MAX as i32;
+        let cd = [self.cdims[0] as i32, self.cdims[1] as i32, self.cdims[2] as i32];
+        let p = [(c % self.cdims[0]) as i32, ((c / self.cdims[0]) % self.cdims[1]) as i32, (c / (self.cdims[0] * self.cdims[1])) as i32];
+        for z in (p[2] - r).max(0)..=(p[2] + r).min(cd[2] - 1) {
+            for y in (p[1] - r).max(0)..=(p[1] + r).min(cd[1] - 1) {
+                for x in (p[0] - r).max(0)..=(p[0] + r).min(cd[0] - 1) {
+                    let e = self.cell_index(x as usize, y as usize, z as usize);
+                    let Cell::Empty(s) = self.cell(e) else { continue };
+                    let d = (x - p[0]).abs().max((y - p[1]).abs()).max((z - p[2]).abs()) as u8;
+                    if d < s {
+                        self.grid[e] = Cell::Empty(d.max(1)).encode();
+                        self.changed.push(e as u32);
+                    }
+                }
+            }
+        }
     }
 
     /// Compacts every cell and rebuilds heights and skip distances from scratch (after generation).
@@ -428,6 +497,7 @@ impl VoxelWorld {
         for c in std::mem::take(&mut self.dirty) {
             self.dirty_flag[c as usize] = 0;
         }
+        self.skip_queue.clear();
         for c in 0..self.grid.len() {
             self.compact(c);
         }
@@ -541,7 +611,16 @@ impl VoxelWorld {
                     let c = self.cell_index(cx as usize, cy as usize, cz as usize);
                     if self.cell(c).is_empty() {
                         let v = d[idx((cx - glo[0]) as usize, (cy - glo[1]) as usize, (cz - glo[2]) as usize)];
-                        self.grid[c] = Cell::Empty(v.clamp(1, SKIP_MAX)).encode();
+                        let v = v.clamp(1, SKIP_MAX);
+                        // S4.5: a distance that drops goes to the GPU too (before, only the touched cells went, and a
+                        // cell beside a new solid one could leap over it). One that rises stays lower on the GPU: still
+                        // safe, and a blast raises thousands.
+                        if let Cell::Empty(old) = self.cell(c)
+                            && v < old
+                        {
+                            self.changed.push(c as u32);
+                        }
+                        self.grid[c] = Cell::Empty(v).encode();
                     }
                 }
             }
@@ -770,6 +849,57 @@ mod tests {
         w.fill_box([16, 0, 16], [40, 9, 40], 0);
         w.commit();
         check_skip(&w);
+    }
+
+    /// S4.5: after the queue is done, the distances are the ones a full rebuild gives.
+    #[test]
+    fn commit_then_the_queue_gives_the_exact_distances() {
+        let mut w = small();
+        w.fill_box([0, 0, 0], [64, 9, 64], 3);
+        w.fill_box([20, 9, 20], [28, 40, 28], 17);
+        w.rebuild();
+        // A blast, a scattered fill, a whole cell emptied, and the tower cut: emptied and filled cells together.
+        w.fill_box([0, 0, 0], [12, 9, 12], 0);
+        w.set(60, 60, 60, 18, 0);
+        w.set(2, 50, 60, 18, 0);
+        w.fill_box([20, 16, 20], [28, 24, 28], 0);
+        // A heap: 27 cells filled together take the one-box path.
+        w.fill_box([36, 24, 36], [60, 48, 60], 18);
+        w.skip_boxes_per_commit = 0;
+        w.commit();
+        check_skip(&w);
+        assert!(w.skip_pending() > 0, "the emptied cells wait for their recompute");
+        w.flush_skip();
+        check_skip(&w);
+        let g = w.grid.clone();
+        w.rebuild_skip_all();
+        assert_eq!(g, w.grid, "incremental distances = full rebuild");
+    }
+
+    /// S4.5: a filled cell lowers the empty cells round it at once, and they go to the GPU; an emptied cell is 1 at
+    /// once.
+    #[test]
+    fn a_fill_lowers_its_neighbours_and_an_emptied_cell_is_one() {
+        let mut w = small();
+        w.fill_box([0, 0, 0], [64, 9, 64], 3);
+        w.rebuild();
+        w.changed.clear();
+        w.set(36, 44, 36, 18, 0);
+        w.commit();
+        check_skip(&w);
+        let n = w.cell_index(5, 5, 4);
+        assert_eq!(w.cell(n), Cell::Empty(1), "beside the new cell (4, 5, 4)");
+        assert!(w.changed.contains(&(n as u32)), "the lowered neighbour is uploaded");
+        assert_eq!(w.cell(w.cell_index(4, 5, 7)), Cell::Empty(3));
+        w.changed.clear();
+        w.skip_boxes_per_commit = 0;
+        w.set(36, 44, 36, 0, 0);
+        w.commit();
+        assert_eq!(w.cell(w.cell_index(4, 5, 4)), Cell::Empty(1), "emptied: 1 at once");
+        check_skip(&w);
+        w.flush_skip();
+        assert_eq!(w.cell(n), Cell::Empty(4), "the queue raises it back (the ground's top cell is y 1)");
+        assert!(!w.changed.contains(&(n as u32)), "a rise is not uploaded: the GPU's 1 stays, safe");
     }
 
     #[test]

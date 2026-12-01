@@ -1,0 +1,10 @@
+# PROTOTYPE - NOT FOR PRODUCTION
+# S4.5: the S3.6 load test (fire, smoke and water on top of S3.3) again with the frame's one commit and the commit()
+# fix, with no collapse and no physics (as S3.6 ran). Goes over s36/load-elements.toml and s4/s3-again.toml:
+#   cargo run --release -- spike.toml s36/load-elements.toml s4/s3-again.toml s4/s36-again.toml
+
+[measure]
+scenario = "S3.6 rifatta col commit unico per frame e la correzione di commit(), senza crolli"
+
+[load]
+frames_tsv = "evidence/s4-5-s3-6-frames.tsv"

@@ -13,7 +13,11 @@
 //
 // The two hand-over rules: a piece born from the world ignores contacts with a tile built before it was born (the
 // tile still holds the piece's own voxels; the new one comes in 1-3 frames); a piece set down stays fixed until a
-// tile built after it holds it (S4.6).
+// tile built after it holds it (S4.6). S4.5: the first rule holds only for the tiles that overlap the box the piece
+// was born in (a tile elsewhere, however old, does not hold the piece's voxels and must hold the piece).
+//
+// S4.5: a piece born from the world is one compound collider of its recipe's boxes (at most 12), with the mass of
+// its voxels; its body's origin is the centre of its volume.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
@@ -116,7 +120,18 @@ impl SolidMap {
 /// greedy split, or a tile's face against the next tile) is dropped.
 struct Hooks<'a> {
     solid: &'a HashMap<rp::ColliderHandle, Arc<SolidMap>>,
+    born: &'a HashMap<rp::ColliderHandle, Birth>,
+    /// A tile's side, metres.
+    tile_m: f32,
     vm: f32,
+}
+
+/// S4.5: where and when a piece was born from the world (its box in metres, grown by a voxel; the step).
+#[derive(Clone, Copy, Debug)]
+pub struct Birth {
+    pub step: u64,
+    pub lo: Vec3,
+    pub hi: Vec3,
 }
 
 impl rp::PhysicsHooks for Hooks<'_> {
@@ -154,14 +169,18 @@ impl rp::PhysicsHooks for Hooks<'_> {
 
     fn filter_contact_pair(&self, c: &rp::PairFilterContext) -> Option<rp::SolverFlags> {
         let (a, b) = (c.colliders[c.collider1].user_data, c.colliders[c.collider2].user_data);
-        let (tile, piece) = if a & TILE != 0 {
-            (a, b)
+        let (tile, tile_h, piece_h) = if a & TILE != 0 {
+            (a, c.collider1, c.collider2)
         } else if b & TILE != 0 {
-            (b, a)
+            (b, c.collider2, c.collider1)
         } else {
             return Some(rp::SolverFlags::COMPUTE_RIGID_IMPULSES);
         };
-        if piece & FROM_WORLD != 0 && (tile & STEP_MASK) < (piece & STEP_MASK) {
+        let Some(birth) = self.born.get(&piece_h) else { return Some(rp::SolverFlags::COMPUTE_RIGID_IMPULSES) };
+        let lo = bv(c.colliders[tile_h].translation());
+        let hi = lo + Vec3::splat(self.tile_m);
+        let overlaps = lo.cmplt(birth.hi).all() && hi.cmpgt(birth.lo).all();
+        if overlaps && (tile & STEP_MASK) < birth.step as u128 {
             None
         } else {
             Some(rp::SolverFlags::COMPUTE_RIGID_IMPULSES)
@@ -196,6 +215,9 @@ pub struct Piece {
     pub landed: bool,
     pub jumped: bool,
     pub vy: f32,
+    /// S4.5: the volume of a piece born from the world ((material, damage) a voxel, size = half * 2 / vm), until the
+    /// drawing takes it.
+    pub vol: Option<Vec<u8>>,
 }
 
 /// One frame of the physics, for the measurement.
@@ -248,6 +270,12 @@ pub struct Phys {
     pub jumps: usize,
     /// Pieces that went more than 1 m under the height map (the safety net takes them out).
     pub fell_through: usize,
+    /// S4.5: the births of the pieces from the world (first hand-over rule), by collider.
+    born: HashMap<rp::ColliderHandle, Birth>,
+    /// S4.5: boxes (metres) whose tiles are wanted at once this frame (births waiting for their floor).
+    pub want_boxes: Vec<(Vec3, Vec3)>,
+    /// S4.5: tiles changed while their copy was already on a worker: built again as soon as that one is in.
+    redo: HashSet<IVec3>,
 }
 
 impl Phys {
@@ -272,6 +300,9 @@ impl Phys {
             tile_ms: Vec::new(),
             jumps: 0,
             fell_through: 0,
+            born: HashMap::new(),
+            want_boxes: Vec::new(),
+            redo: HashSet::new(),
         }
     }
 
@@ -279,6 +310,17 @@ impl Phys {
     /// hand-over rule.
     #[allow(clippy::too_many_arguments)]
     pub fn spawn_box(&mut self, pos: Vec3, rot: Quat, half: Vec3, mat: u8, weight: f32, vel: Vec3, from_world: bool) -> usize {
+        let kg = weight.max(0.05) * self.cfg.kg_per_weight * (half * 2.0 / self.vm).element_product();
+        let r = Vec3::splat(half.length());
+        let birth = from_world.then_some((pos - r, pos + r));
+        self.spawn_piece(pos, rot, &[(Vec3::ZERO, half)], half, kg, mat, vel, birth)
+    }
+
+    /// S4.5: a piece of boxes (centre in the piece's frame and half sides, metres) whose volume is `half` a side, of
+    /// `kg`, at `pos` (the centre of its volume). `birth` (metres) sets the first hand-over rule for the tiles that
+    /// overlap that box.
+    #[allow(clippy::too_many_arguments)]
+    pub fn spawn_piece(&mut self, pos: Vec3, rot: Quat, boxes: &[(Vec3, Vec3)], half: Vec3, kg: f32, mat: u8, vel: Vec3, birth: Option<(Vec3, Vec3)>) -> usize {
         let c = &self.cfg;
         let mut body = rp::RigidBodyBuilder::dynamic()
             .pose(rp::Pose::from_parts(rv(pos), rp::Rotation::from_xyzw(rot.x, rot.y, rot.z, rot.w)))
@@ -290,22 +332,56 @@ impl Phys {
         act.angular_threshold = c.sleep_ang;
         act.time_until_sleep = c.sleep_s;
         let h = self.w.insert_body(body);
-        let density = weight.max(0.05) * c.kg_per_weight / (self.vm * self.vm * self.vm);
-        let mut col = rp::ColliderBuilder::cuboid(half.x, half.y, half.z)
-            .density(density)
-            .friction(c.friction)
-            .restitution(c.restitution);
-        if from_world {
+        let shape = if boxes.len() == 1 && boxes[0].0 == Vec3::ZERO {
+            rp::SharedShape::cuboid(boxes[0].1.x, boxes[0].1.y, boxes[0].1.z)
+        } else {
+            rp::SharedShape::compound(boxes.iter().map(|(o, hb)| (rp::Pose::from_translation(rv(*o)), rp::SharedShape::cuboid(hb.x, hb.y, hb.z))).collect())
+        };
+        let mut col = rp::ColliderBuilder::new(shape).mass(kg.max(1.0)).friction(c.friction).restitution(c.restitution);
+        if birth.is_some() {
             col = col.user_data(FROM_WORLD | self.step as u128).active_hooks(rp::ActiveHooks::FILTER_CONTACT_PAIRS);
         }
-        self.w.insert_collider(col, Some(h));
-        self.pieces.push(Piece { h, half, mat, entity: None, draw: None, landed: false, jumped: false, vy: vel.y });
+        let ch = self.w.insert_collider(col, Some(h));
+        if let Some((lo, hi)) = birth {
+            let g = Vec3::splat(self.vm);
+            self.born.insert(ch, Birth { step: self.step, lo: lo - g, hi: hi + g });
+        }
+        self.pieces.push(Piece { h, half, mat, entity: None, draw: None, landed: false, jumped: false, vy: vel.y, vol: None });
         self.pieces.len() - 1
+    }
+
+    /// S4.5: whether every tile over the box (metres, grown by the margin) is live (with a collider or all air).
+    pub fn tiles_ready(&self, lo: Vec3, hi: Vec3) -> bool {
+        let m = Vec3::splat(self.cfg.tile_margin_m);
+        let (a, b) = (self.tile_of(((lo - m) / self.vm).floor().as_ivec3()), self.tile_of(((hi + m) / self.vm).floor().as_ivec3()));
+        for kz in a.z..=b.z {
+            for ky in a.y.max(0)..=b.y {
+                for kx in a.x..=b.x {
+                    if !self.tiles.contains_key(&IVec3::new(kx, ky, kz)) {
+                        return false;
+                    }
+                }
+            }
+        }
+        true
+    }
+
+    /// S4.5: queues again every live tile whose copy (one voxel of border) overlaps the world box [lo, hi) in voxels:
+    /// the births and the dust are taken out with tracking off, so their edits are not in `world.edits`.
+    pub fn note_box(&mut self, lo: IVec3, hi: IVec3) {
+        let (a, b) = (self.tile_of(lo - IVec3::ONE), self.tile_of(hi));
+        let keys: Vec<IVec3> = self.tiles.keys().chain(self.queued.iter()).copied().filter(|k| k.cmpge(a).all() && k.cmple(b).all()).collect();
+        for k in keys {
+            self.requeue(k);
+        }
     }
 
     /// Takes piece i out (swap-remove: the last piece takes its index).
     pub fn remove_piece(&mut self, i: usize) -> Piece {
         let p = self.pieces.swap_remove(i);
+        for ch in self.w.bodies[p.h].colliders() {
+            self.born.remove(ch);
+        }
         let w = &mut self.w;
         w.bodies.remove(p.h, &mut w.islands, &mut w.colliders, &mut w.impulse_joints, &mut w.multibody_joints, &mut w.soft_bodies, true);
         p
@@ -326,6 +402,16 @@ impl Phys {
         self.tiles.values().filter(|t| t.col.is_some()).count()
     }
 
+    /// Queues tile k again after a change. S4.5: one whose copy is already on a worker (queued, but not in the
+    /// queue) is marked to be built once more when it comes in: its copy was taken before the change.
+    fn requeue(&mut self, k: IVec3) {
+        if self.queued.insert(k) {
+            self.queue.push_back(k);
+        } else if !self.queue.contains(&k) {
+            self.redo.insert(k);
+        }
+    }
+
     fn tile_of(&self, v: IVec3) -> IVec3 {
         v.div_euclid(IVec3::splat(self.cfg.tile_vox))
     }
@@ -342,11 +428,9 @@ impl Phys {
         if cols.is_empty() {
             return;
         }
-        let keys: Vec<IVec3> = self.tiles.keys().copied().filter(|k| cols.contains(&(k.x, k.z))).collect();
+        let keys: Vec<IVec3> = self.tiles.keys().chain(self.queued.iter()).copied().filter(|k| cols.contains(&(k.x, k.z))).collect();
         for k in keys {
-            if self.queued.insert(k) {
-                self.queue.push_back(k);
-            }
+            self.requeue(k);
         }
     }
 
@@ -375,6 +459,18 @@ impl Phys {
                     for kx in a.x..=z.x {
                         let k = IVec3::new(kx, ky, kz);
                         want.push((k, k.cmpge(na).all() && k.cmple(nz).all()));
+                    }
+                }
+            }
+        }
+        // S4.5: the floors the births wait for, urgent.
+        for (lo, hi) in std::mem::take(&mut self.want_boxes) {
+            let m = Vec3::splat(self.cfg.tile_margin_m);
+            let (a, z) = (self.tile_of(((lo - m) / vm).floor().as_ivec3()), self.tile_of(((hi + m) / vm).floor().as_ivec3()));
+            for kz in a.z..=z.z {
+                for ky in a.y.max(0)..=z.y {
+                    for kx in a.x..=z.x {
+                        want.push((IVec3::new(kx, ky, kz), true));
                     }
                 }
             }
@@ -449,8 +545,13 @@ impl Phys {
                 drop(self.jobs.swap_remove(i));
                 self.queued.remove(&b.key);
                 self.tile_ms.push((b.ms, b.surface));
+                let again = self.redo.remove(&b.key).then_some(b.key);
                 self.put_tile(b, t);
                 rec.tiles_in += 1;
+                if let Some(k) = again {
+                    self.queued.insert(k);
+                    self.queue.push_front(k);
+                }
             } else {
                 i += 1;
             }
@@ -474,7 +575,7 @@ impl Phys {
         while self.acc >= h && rec.steps < self.cfg.max_steps {
             self.acc -= h;
             self.step += 1;
-            self.w.step_with_events(&Hooks { solid: &self.solid, vm }, &());
+            self.w.step_with_events(&Hooks { solid: &self.solid, born: &self.born, tile_m: tv as f32 * vm, vm }, &());
             rec.steps += 1;
             let c = &self.w.physics_pipeline.counters;
             rec.cd_ms += c.stages.collision_detection_time.time_ms();
@@ -592,7 +693,7 @@ impl Phys {
     #[cfg(test)]
     pub fn step_once(&mut self) {
         self.step += 1;
-        self.w.step_with_events(&Hooks { solid: &self.solid, vm: self.vm }, &());
+        self.w.step_with_events(&Hooks { solid: &self.solid, born: &self.born, tile_m: self.cfg.tile_vox as f32 * self.vm, vm: self.vm }, &());
         self.after_step(&|_, _| f32::MIN);
     }
 }
@@ -840,6 +941,30 @@ mod tests {
         }
         let (pos, _) = p2.pose(0);
         assert!((pos.y - 2.5).abs() < 0.05, "the new tile holds it at 2.5 m, it is at {}", pos.y);
+    }
+
+    /// S4.5: the first hand-over rule holds only where the piece was born: an old tile below, away from the birth
+    /// box, holds a piece of two boxes, which keeps the mass it was given.
+    #[test]
+    fn an_older_tile_away_from_the_birth_still_holds_the_piece() {
+        let w = floor();
+        let mut p = Phys::new(cfg(), 0.25);
+        p.put_tile_now(&w, IVec3::new(1, 0, 0));
+        for _ in 0..5 {
+            p.step_once();
+        }
+        // An L of two boxes, 1 x 0.5 x 0.5 m and 0.5 x 0.5 x 0.5 m on top of one end, born at 9 m (the tile is 0-8 m).
+        let boxes = [(Vec3::new(0.0, -0.25, 0.0), Vec3::new(0.5, 0.25, 0.25)), (Vec3::new(-0.25, 0.25, 0.0), Vec3::splat(0.25))];
+        let pos = Vec3::new(12.0, 9.0, 4.0);
+        let half = Vec3::new(0.5, 0.5, 0.25);
+        p.spawn_piece(pos, Quat::IDENTITY, &boxes, half, 300.0, 17, Vec3::ZERO, Some((pos - half, pos + half)));
+        assert!((p.w.bodies[p.pieces[0].h].mass() - 300.0).abs() < 0.5, "mass {}", p.w.bodies[p.pieces[0].h].mass());
+        for _ in 0..240 {
+            p.step_once();
+        }
+        let (at, _) = p.pose(0);
+        // The lower box's bottom is 0.5 m under the origin: resting on the floor's top at 2 m puts it at 2.5 m.
+        assert!((at.y - 2.5).abs() < 0.05, "held by the old tile at 2.5 m, it is at {}", at.y);
     }
 
     #[test]
