@@ -117,6 +117,14 @@ function minimapImage() {
   }
   return UI.map;
 }
+/** Iteration 161 (the director: "un tasto nel gioco che mostra la mappa dall'alto del settore ... e la mappa globale"): the sector seen from above, full size. */
+function drawSectorMap() {
+  ctx.fillStyle = 'rgba(12,9,7,0.88)'; ctx.fillRect(0, 0, W, H);
+  const S = Math.min(H - 110, W - 80), x0 = (W - S) / 2, y0 = 74;
+  text('MAPPA DEL SETTORE', W / 2, 28, 26, '#ffcf8a');
+  text((state.camp && state.camp.nodes ? 'G: mappa della regione   ·   ' : '') + 'Esc: torna al gioco   ·   il gioco è in pausa', W / 2, 54, 13, HC.dim);
+  drawMinimap(x0, y0, S);
+}
 function drawMinimap(x0, y0, S) {
   const N = world.N, tk = state.tank;
   panel(x0 - 6, y0 - 6, S + 12, S + 12);
@@ -473,7 +481,7 @@ function drawHUD() {
   // controls
   const lines = cmd
     ? ['WASD vista   Q/E ruota   Rotella zoom   Spazio riprende', '1-' + maxSquads() + ' squadra (Maiusc aggiunge)   \\ tutte   Alt+1-' + maxSquads() + ' sposta i soldati scelti', 'Click sinistro: scegli   trascina: riquadro', 'Click destro: ordine ovvio   trascina: settore di tiro   tieni premuto: menu (1-4)', 'Maiusc + click destro: tappa del percorso', 'Z seguimi   X cambia postura (squadre scelte, o tutte)']
-    : ['WASD: guida   Bloc Maiusc: passo fanteria / massima', 'Mouse: punta   Click: cannone   Destro: coassiale', 'Maiusc tenuto + click: segna bersagli (destro toglie)', 'Tab: proiettile   1-6: sistemi attivi', 'Z seguimi   X cambia postura (tutte le squadre)', 'Spazio: modo comando (pausa, ordini)', 'Q/E: ruota camera   Rotella: zoom   K: carro'];
+    : ['WASD: guida   Bloc Maiusc: passo fanteria / massima', 'Mouse: punta   Click: cannone   Destro: coassiale', 'Maiusc tenuto + click: segna bersagli (destro toglie)', 'Tab: proiettile   1-6: sistemi attivi', 'Z seguimi   X cambia postura (tutte le squadre)', 'Spazio: modo comando (pausa, ordini)', 'Q/E: ruota camera   Rotella: zoom   K: carro', 'G: mappa del settore, poi della regione'];
   if (state.dev) drawDevPanel();
   else if (!state.help) text('F1 comandi · F2 sviluppo', W - 16, H - 14, 11, 'rgba(201,183,154,0.75)', 'right');
   else {

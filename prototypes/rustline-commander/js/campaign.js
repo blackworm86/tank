@@ -529,11 +529,13 @@ function campaignInput() {
 function drawCampaign() {
   UI.buttons = [];
   ctx.fillStyle = 'rgba(16,11,8,0.95)'; ctx.fillRect(0, 0, W, H);
-  const C = state.camp, R = reachable(), N = C.nodes, g = regionBox(), Fn = C.front + C.frontStep;
+  const view = !!state.mapView; // iteration 161: opened from a sector with G, to look at, not to travel
+  const C = state.camp, R = view ? [] : reachable(), N = C.nodes, g = regionBox(), Fn = C.front + C.frontStep;
   text('LA RITIRATA', W / 2, 28, 30, '#ffcf8a');
   text('Raggiungi quello che resta dell\'esercito, a destra. Il fronte dell\'Orda avanza di un passo a ogni mossa: i settori che raggiunge sono perduti.', W / 2, 56, 14, HC.dim);
-  if (state.campMsg) text(state.campMsg, W / 2, 74, 13, HC.gold);
-  if (state.saveOn) button(W - 250, 12, 230, 32, 'Salva ed esci al menu  (Esc)', goTitle, { size: 13 }); // iteration 155: the run is saved here
+  if (view) text('Sei nel settore azzurro. G o Esc: torna al gioco (il gioco è in pausa).', W / 2, 74, 13, HC.gold);
+  else if (state.campMsg) text(state.campMsg, W / 2, 74, 13, HC.gold);
+  if (state.saveOn && !view) button(W - 250, 12, 230, 32, 'Salva ed esci al menu  (Esc)', goTitle, { size: 13 }); // iteration 155: the run is saved here
   // the land
   ctx.globalAlpha = 0.55; ctx.drawImage(regionBg(C), g.x, g.y); ctx.globalAlpha = 1;
   ctx.strokeStyle = 'rgba(201,183,154,0.35)'; ctx.lineWidth = 1; ctx.strokeRect(g.x, g.y, g.w, g.h);
@@ -576,7 +578,7 @@ function drawCampaign() {
   }
   if (C.clocks) drawPolitics(C); // iteration 160
   text('▦ città  ≈ pozzi  ⋀ passo  ━ strada grande  ╌ fronte alla prossima mossa  ◯ colore di chi lo tiene  + fiorente  ! in crisi  ⚑ occupato  ✕ distrutto  ·  settori giocati ' + (C.played || 0) + ', mosse ' + C.moves, g.x, g.y + g.h + 10, 11, HC.dim, 'left');
-  const sel = hover && R.includes(hover) ? hover : R.length === 1 ? R[0] : null;
+  const sel = hover && (R.includes(hover) || (view && hover.id !== C.cur)) ? hover : R.length === 1 ? R[0] : null;
   const bx = W - 460, by = H - 140;
   panel(bx, by, 440, 124);
   if (sel) {
@@ -595,7 +597,8 @@ function drawCampaign() {
       if (sel.chain && !C.chains[sel.chain.id].done) signs.push('pista: ' + CHAINS[sel.chain.id].name);
       wrap((MISSIONS[sel.mission] ? 'Missione: ' + MISSIONS[sel.mission].name.toLowerCase() + '. ' : '') + 'Segnali: ' + (signs.length ? signs.join(', ') : 'nessuno'), 412, 12).slice(0, 2).forEach((l, i) => text(l, bx + 16, by + 73 + i * 16, 12, HC.text, 'left'));
     }
-    if (!sel.final && overrun(sel, Fn)) text('Il fronte ci arriva con te: l\'Orda sarà già lì. Tasto ' + (R.indexOf(sel) + 1) + ' per partire', bx + 16, by + 112, 12, HC.bad, 'left');
+    if (view) text(sel.lost || overrun(sel) ? 'Perduto: l\'Orda è passata di qui.' : C.visited.includes(sel.id) ? 'Già visitato.' : 'Da qui si vede solo il SITREP: si sceglie la strada all\'uscita dal settore.', bx + 16, by + 112, 12, HC.dim, 'left');
+    else if (!sel.final && overrun(sel, Fn)) text('Il fronte ci arriva con te: l\'Orda sarà già lì. Tasto ' + (R.indexOf(sel) + 1) + ' per partire', bx + 16, by + 112, 12, HC.bad, 'left');
     else text('Click o tasto ' + (R.indexOf(sel) + 1) + (seen ? ' per attraversarlo' : ' per partire'), bx + 16, by + 112, 12, HC.dim, 'left');
   } else { // iteration 159: no sector picked, the news of this turn
     const NW = newsNow();
