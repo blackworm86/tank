@@ -1,0 +1,70 @@
+# Procedura: un mezzo misurato sulla sua tavola
+
+Come è stato rifatto il Carro predoni (iterazione 168) e come si rifanno gli altri mezzi: la stessa idea dei soldati
+(`design/soldier-procedure.md`), la sagoma del modello confrontata con quella del concept, ma misurata sulla lunghezza
+del mezzo invece che sull'altezza della figura. Il gioco decide le dimensioni, il concept la forma.
+
+Strumenti, in `tools/asset-pipeline/`:
+
+| File | Cosa fa |
+|---|---|
+| `unit_specs.py` | i mezzi: parti, torretta, cingoli o ruote; `spec(..., views=...)` dice dove stanno le viste nella tavola |
+| `build.py` | Blender, senza finestra: il `.glb` dalla specifica |
+| `vehicle_views.py` | Blender: il modello di lato (il muso a sinistra, come nelle tavole), di fronte, dietro e dall'alto, a colori piatti, più i tre quarti; disegna anche i cingoli, che il gioco stende quando carica il mezzo |
+| `vehicle_measure.py` | il confronto: le maschere del concept nel riferimento del modello, la sovrapposizione per vista, le righe, la tavola |
+
+## 1. Dove stanno le viste
+
+`python tools/asset-pipeline/vehicle_measure.py --find <tavola>` stampa i riquadri dei pezzi della tavola e li disegna in
+`out/concept/find_<nome>.png`. Nella specifica, per ogni vista (`side`, `front`, `back`, `top`):
+
+- `box`: [x0, y0, x1, y1] in pixel della tavola;
+- `ground`: la riga sotto i cingoli o le gomme, **non l'ombra** (la si trova ingrandendo la tavola: l'ombra sta sotto,
+  più chiara e sfumata);
+- `ignore`: poligoni da non contare: il cannone di lato e dall'alto (la sua lunghezza si giudica sulla tavola, non col
+  numero), l'ombra a terra fra i cingoli e ai lati nelle viste di fronte e dietro.
+
+La scala: la vista di lato senza cannone è lunga quanto il modello senza cannone (`<id>.extent.json`). Il concept si
+appoggia al modello con il retro e il suolo (lato), il centro e il suolo (fronte, retro), il retro e il centro (alto).
+
+## 2. Misurare il concept
+
+Prima di modellare si leggono le quote sulla tavola: la vista del concept nel riferimento del modello, con una griglia
+ogni 0,5 m (`vehicle_measure.resample` sui colori della tavola, una griglia disegnata sopra). **Leggere le quote dalla
+griglia con le sue etichette**, non a occhio: il cannone del Carro predoni è stato letto lungo un metro di troppo.
+Le tavole non sono coerenti fra viste (il cannone dall'alto arriva più avanti che di lato): si prende la media.
+
+## 3. Costruire e confrontare
+
+```
+python tools/asset-pipeline/unit_specs.py
+<blender> -b --factory-startup -P tools/asset-pipeline/build.py -- prototypes/rustline-commander/assets/specs/<id>.json
+<blender> -b --factory-startup -P tools/asset-pipeline/vehicle_views.py -- <id>
+python tools/asset-pipeline/vehicle_measure.py <id>
+```
+
+Escono in `out/concept/`: `<id>_board.png` (sopra il concept, sotto il modello, i tre quarti: **il giudizio vero è a
+occhio, qui**), `<id>_compare.png` (grigio solo il concept, rosso solo il modello, bianco entrambi, blu ignorato),
+`<id>_rows_<vista>.txt` (ogni 10 cm lungo il mezzo, o 5 cm in altezza di fronte e dietro, i tratti del concept C e del
+modello M in metri), `<id>.compare.json`. `build_all.sh` li rifà per ogni mezzo che ha `concept_views`.
+
+Obiettivo: circa 0,85 in tutto. Il Carro predoni: da 0,75 a 0,89 (lato 0,83, fronte 0,88, retro 0,89, alto 0,94).
+
+Lezioni del Carro predoni:
+
+- `unit_specs.py` riscrive tutte le specifiche, e `check.py` le trova più nuove dei loro modelli. Per quelle che non
+  sono cambiate (`git diff --quiet`) si rimette la data a prima del modello (`touch -d`), invece di ricostruirle tutte.
+- Il kit `TurretCast` mette il corpo della torretta H/2 sopra l'anello (in Blender 5 il cono sta sulla sua base): la
+  torretta si abbassa di H/2, l'anello finisce dentro lo scafo. Gli scafi del giocatore che lo usano (`apc_cmd`,
+  `light_cmd`) non sono stati toccati.
+- Lo scafo a sponson si fa con `shell` (un profilo laterale con la sua mezza larghezza a ogni punto): le fiancate che
+  rientrano in alto vengono da sole.
+- Triangoli: le ruote a 10 lati costano 308 l'una (12 sono 3700), a 8 lati circa 250; le gomme di scorta circa 600; le
+  catene `n` anelli per lato. Il budget del mezzo è 12000.
+- I colori si giudicano sulla tavola: il concept è grigio con la ruggine a macchie, non arancione sotto.
+
+## 4. Nel gioco e nello Studio
+
+`pack.py`, poi `check.py`. Prove in `production/qa/evidence/` e `prototypes/rustline-commander/evidence/`, `iNNN_*`: la
+tavola, il confronto, il prima e dopo, il mezzo in partita da vicino e alla camera di gioco. Nello Studio la tavola e
+uno scatto in partita nei `models` della scheda, `budget`, `counts` e una voce nel `log`.

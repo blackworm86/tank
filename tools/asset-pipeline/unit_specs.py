@@ -118,9 +118,10 @@ def tracked(wheels, wr, gap, wy, tx, tw, spr, idl, wz=0.0, travel=0.14, sides=8,
     return R
 
 
-def spec(sid, use, name, concept, family, budget, radius, running, parts, turret, notes, hull=None, antennas=None, fx=None, view=13):
+def spec(sid, use, name, concept, family, budget, radius, running, parts, turret, notes, hull=None, antennas=None, fx=None, view=13, views=None):
     s = {'id': sid, 'family': family, 'status': 'abbozzo', 'use': [use], 'name': name, 'concept': concept, 'notes': notes,
          'budget': budget, 'collision': {'radius': radius}, 'view': view}
+    if views: s['concept_views'] = views  # where the sheet's orthographic views sit (vehicle_measure.py)
     if hull: s['hull'] = hull
     s['running'] = running; s['parts'] = parts; s['turret'] = turret
     if antennas: s['antennas'] = antennas
@@ -293,44 +294,77 @@ ALL.append(spec('unit_ltank', 'unit:ltank', 'Carro leggero alleato', 'references
     hull={'kit': 'HullTracked', 'p': {'Length': 4.9, 'Width': 1.96, 'Roof': 1.4, 'Sponson': 1.0, 'Nose': 1.0, 'GlacisTop': 1.4, 'Belly': 0.42, 'LowWidth': 1.66, 'LowNose': 2.4, 'Taper': 0.1}},
     fx=[{'name': 'FX.exhaust', 'at': [0.5, 1.3, -2.6]}]))
 
-# ---- Carro predoni (raider:tank), tavola v01 (iteration 145: remade on the sheet) -----------------------------
-# An old medium tank rebuilt by raiders, 5.8 m on six road wheels: mismatched plates welded over the glacis, the
-# turret and the flanks, a skirt of scrap plates, chains sagging everywhere, caged headlights, a ram bar, red and
-# ochre hand paint over grey and rust; tyres, crates, jerrycans and sandbags chained on the back deck and turret.
+# ---- Carro predoni (raider:tank), tavola v01 (iteration 168: measured on the sheet, vehicle_measure.py) ---------
+# An old medium tank rebuilt by raiders, measured on its sheet's four views (scaled to 6.3 m long): a sponson hull
+# 3.3 m wide with sides leaning in, a roof at 1.97 m, the glacis from the roof at z +1.5 down to the nose at 1.15 m; the
+# lower hull between the tracks; tracks 0.62 wide on six road wheels in three bogies, the big toothed sprocket high in
+# front, the idler at the back; a large round cast turret (2.1 m across, the cupola at 2.95 m) with a boxed mantlet
+# and a short gun on the axis (its muzzle at z +2.9); fenders with stowage along both sides, scrap plates hanging over the tracks, chains, caged
+# headlights on the glacis, a bumper bar; crates, tyres, jerrycans and sandbags on the engine deck and the turret.
 RT = {'Paint': 'rgrey', 'Paint2': 'rust'}
 P = []
-P += [plate([0.45, 1.5, 2.25], 0.7, 0.55, 'plate', rot=[55, 0, 0], t=0.03, bolts=0.8), plate([-0.4, 1.38, 2.45], 0.6, 0.5, 'rred', rot=[55, 0, 8], t=0.03, bolts=0.8),
-      plate([0.0, 1.62, 2.02], 0.5, 0.3, 'rust', rot=[55, 0, -6], t=0.03, bolts=0.5), plate([-0.85, 1.55, 2.1], 0.42, 0.4, 'rgrey', rot=[55, 0, 0], t=0.03, bolts=0.6)]
-P += [slab([0, 0.98, 2.98], [2.5, 0.12, 0.22], 'rust', 0.02), cyl([0, 0.9, 3.12], 0.08, 2.3, 'rust', ax='x', sides=8), beam([0.9, 0.95, 2.98], [0.9, 0.9, 3.12], 0.06, 'rust', mirror=True)]  # ram bar
-P += headlamp([0.88, 1.32, 2.62], 0.1) + [slab([0.88, 1.32, 2.72], [0.26, 0.03, 0.26], 'dark', 0.005, mirror=True)]
-P += [stripe([0.85, 1.75, 1.6], 0.5, 0.12, 4, rot=[55, 0, 0]), box([-0.9, 1.62, 1.88], [0.4, 0.04, 0.12], 'ryel', rot=[-55, 0, 0]), box([0.3, 1.82, 1.4], [0.6, 0.06, 0.02], 'rred', rot=[0, 30, 0])]
-for i, (z, m) in enumerate(((1.9, 'plate'), (0.95, 'rust'), (-0.05, 'rred'), (-1.05, 'plate'), (-2.05, 'rust'))):  # the scrap skirt, plates of every kind
-    P.append(plate([1.43, 0.7, z], 0.6 + 0.06 * (i % 2), 0.98, m, rot=[0, 0, -88 + (i % 3) * 3], t=0.03, mirror=True, bolts=0.7))
-P += [box([1.45, 0.72, 0.45], [0.02, 0.5, 0.1], 'ryel', mirror=True), box([1.45, 0.6, -1.5], [0.02, 0.6, 0.08], 'rred')]
-P += [prof([(2.8, 1.04), (-2.8, 1.04), (-2.8, 1.08), (2.8, 1.08)], 0.12, 'rust', [1.38, 0, 0], 0.01, mirror=True)]
-for z0, z1 in ((2.5, 1.2), (1.2, -0.2), (-0.2, -1.6), (-1.6, -2.8)):  # chains sagging along the flanks
-    P += chain([1.42, 1.05, z0], [1.42, 1.05, z1], 0.22, mirror=True)
-P += chain([0.95, 1.85, 2.2], [0.95, 1.1, 2.9], 0.08, mirror=True) + chain([1.2, 1.85, -1.4], [-1.2, 1.85, -1.4], 0.0, up=0.35)
-P += [plate([1.25, 1.45, 0.4], 0.5, 1.0, 'rred', rot=[0, 0, -70], t=0.025, mirror=True, bolts=0.5), plate([1.25, 1.5, -0.9], 0.4, 0.6, 'rgrey', rot=[0, 0, -70], t=0.025, bolts=0.5)]
-P += [grille([0.45, 1.86, -0.95], 0.6, 0.85, 7, mirror=True), grille([0.0, 1.86, -1.85], 1.3, 0.9, 8), spare([0.85, 2.02, -2.25], 0.36, 0.2, rot=[0, 0, 90], debris=1), spare([0.85, 2.22, -2.25], 0.36, 0.2, rot=[0, 0, 90]), spare([-0.95, 2.02, -2.3], 0.36, 0.2, rot=[0, 0, 90])]
-P += crate([0.0, 2.05, -2.65], [1.0, 0.36, 0.36]) + crate([-0.15, 2.0, -1.55], [0.5, 0.5, 0.3], 'rbrown') + crate([0.6, 2.0, -1.4], [0.45, 0.4, 0.3], 'wood')
-P += [jerry([1.3, 1.25, -1.5], rot=(0, 0, 0), mat='red'), jerry([1.3, 1.25, -1.9], rot=(0, 0, 0)), jerry([-1.3, 1.25, -1.7], rot=(0, 0, 0), mat='red'), jerry([-0.7, 2.02, -1.1])]
-P += [sandbag([-0.75, 2.0, -1.65], 0.5, 0.3), sandbag([-0.6, 2.0, -2.75], 0.5, 0.3, mat='canvas2'), sandbag([1.0, 1.95, -2.75], 0.5, 0.3)]
-P += [slab([0, 1.2, -2.92], [2.3, 0.06, 0.6], 'rust', 0.015), grille([0, 1.0, -2.96], 1.6, 0.3, 8, rot=[-90, 0, 0]), cyl([0.6, 0.72, -2.98], 0.06, 0.06, 'rust', ax='x', sides=8, mirror=True)]
-TP = [slab([0, 0.42, 0.95], [0.62, 0.36, 0.42], 'rust', 0.03), cyl([-0.3, 0.7, -0.15], 0.27, 0.1, 'rgrey', sides=12), cyl([-0.3, 0.76, -0.15], 0.22, 0.04, 'rust', sides=10), box([-0.3, 0.79, -0.15], [0.3, 0.04, 0.04], 'dark'), cyl([0.35, 0.7, -0.3], 0.22, 0.06, 'rust', sides=10), box([0.35, 0.74, -0.12], [0.12, 0.04, 0.05], 'dark')]  # the two hatches, their handles
-TP += [plate([0.74, 0.45, 0.25], 0.45, 0.6, 'rred', rot=[0, 0, -80], t=0.03, bolts=0.8), plate([-0.76, 0.45, 0.1], 0.42, 0.55, 'rgrey', rot=[0, 0, 80], t=0.03, bolts=0.8), plate([0.3, 0.69, 0.45], 0.4, 0.35, 'rust', t=0.02, bolts=0.6), slab([0, 0.3, -0.98], [1.5, 0.5, 0.36], 'rust', 0.03)]  # a roof patch, the scrap bustle
-TP += [box([-0.88, 0.4, -0.2], [0.04, 0.6, 0.16], 'ryel'), spare([0.0, 0.58, -1.05], 0.34, 0.2, rot=[0, 0, 90])] + crate([0.6, 0.5, -0.85], [0.36, 0.32, 0.3], 'wood') + crate([-0.6, 0.5, -0.85], [0.36, 0.3, 0.28], 'rbrown')
-TP += chain([0.88, 0.52, 0.6], [0.88, 0.52, -0.7], 0.22) + chain([-0.88, 0.52, 0.6], [-0.88, 0.52, -0.7], 0.22) + chain([0.6, 0.6, 0.72], [-0.6, 0.6, 0.72], 0.0, up=0.1) + [beam([0.55, 0.6, -0.6], [0.55, 1.1, -0.65], 0.025, 'dark')]
+# the hull: the upper hull over the tracks (sides leaning in), the lower hull between them, the cast nose, the fenders
+P += [shell([(-3.0, 1.1, 1.66), (-3.0, 1.66, 1.6), (-1.05, 1.8, 1.57), (-0.9, 1.97, 1.55), (1.5, 1.97, 1.55), (2.95, 1.22, 1.62), (3.0, 1.1, 1.66)], 'rgrey', bevel=0.04)]
+P += [shell([(-2.92, 0.5, 1.17), (-2.92, 1.12, 1.17), (3.0, 1.12, 1.17), (3.05, 0.85, 1.12), (2.8, 0.5, 1.05)], 'rgrey', bevel=0.05)]
+P += [shell([(2.78, 0.48, 0.95), (3.12, 0.62, 0.9), (3.14, 0.95, 0.9), (3.0, 1.0, 0.95)], 'rgrey', bevel=0.06)]
+P += [prof([(3.12, 1.06), (-3.0, 1.06), (-3.0, 1.12), (2.95, 1.12), (3.2, 0.98), (3.18, 0.93)], 0.38, 'rgrey', [1.48, 0, 0], 0.01, mirror=True)]
+P += [slab([1.48, 1.0, 3.12], [0.66, 0.06, 0.2], 'rust', 0.01, rot=[30, 0, 0], mirror=True)]
+# the glacis: welded plates of every kind, the caged headlights, a spare road wheel, tow shackles, the bumper bar
+P += [plate([0.55, 1.6, 2.2], 0.75, 0.62, 'plate', rot=[62, 0, 0], t=0.03, bolts=0.8), plate([-0.5, 1.45, 2.45], 0.7, 0.5, 'rred', rot=[62, 0, 6], t=0.03, bolts=0.8),
+      plate([0.0, 1.78, 1.88], 0.6, 0.35, 'rust', rot=[62, 0, -5], t=0.03, bolts=0.5), plate([-1.05, 1.62, 2.12], 0.42, 0.45, 'rgrey', rot=[62, 0, 0], t=0.03, bolts=0.6)]
+P += headlamp([1.22, 1.55, 2.62], 0.13) + [box([1.22, 1.55, 2.66], [0.34, 0.3, 0.12], 'dark', mirror=True)]
+P += [beam([1.05, 1.36, 2.6], [1.05, 1.74, 2.6], 0.02, 'dark', mirror=True), beam([1.39, 1.36, 2.6], [1.39, 1.74, 2.6], 0.02, 'dark', mirror=True)]
+P += [spare([-0.45, 1.62, 2.28], 0.26, 0.14, rot=[0, 0, 90]), stripe([0.5, 1.4, 2.6], 0.5, 0.14, 4, rot=[62, 0, 0])]
+P += [cyl([0.55, 0.62, 3.12], 0.08, 0.05, 'rust', ax='x', sides=6, mirror=True)]
+P += [cyl([0, 0.9, 3.13], 0.07, 2.7, 'rust', ax='x', sides=8), beam([1.1, 0.9, 2.98], [1.1, 0.9, 3.13], 0.06, 'rust', mirror=True)]
+P += chain([0.95, 1.95, 1.5], [1.1, 1.0, 2.95], 0.12, n=5, mirror=True)
+# the sides: scrap plates hanging over the tracks, the stripes, the chains sagging along
+for i, (z, m, hgt) in enumerate(((1.65, 'rgrey', 0.95), (0.65, 'rust', 0.85), (-0.35, 'rred', 0.9), (-1.35, 'plate', 0.8))):
+    P.append(plate([1.84, 1.02, z], hgt, 0.98, m, rot=[0, 0, -90 + (i % 3) * 2], t=0.03, mirror=True, bolts=0.7))
+P += [box([1.87, 0.95, 1.45], [0.02, 0.6, 0.08], 'ryel', mirror=True), box([1.87, 0.95, 1.3], [0.02, 0.6, 0.08], 'ryel'), box([1.87, 1.0, -0.6], [0.02, 0.5, 0.25], 'rred', mirror=True)]
+for z0, z1 in ((2.6, 0.4), (0.4, -1.9)):
+    P += chain([1.88, 1.4, z0], [1.88, 1.4, z1], 0.32, n=6, mirror=True)
+# the bogies: a housing over each pair of road wheels, a return roller on it
+for z in (1.735, 0.235, -1.265):
+    P += [slab([1.48, 0.66, z], [0.3, 0.42, 0.36], 'rust', 0.03, mirror=True), cyl([1.48, 0.98, z - 0.05], 0.09, 0.5, 'rust', ax='x', sides=8, mirror=True)]
+# the stowage along the fenders and the sponsons (sandbags, crates, jerrycans, a tyre), as the top view lays it out
+P += [sandbag([1.62, 1.28, 1.45], 0.75, 0.32, mat='canvas'), sandbag([-1.62, 1.28, 1.55], 0.7, 0.32, mat='canvas2'), sandbag([1.62, 1.28, -2.35], 0.7, 0.32, mat='canvas2'), sandbag([-1.62, 1.28, -2.3], 0.75, 0.34)]
+P += crate([1.62, 1.33, 0.55], [0.32, 0.5, 0.36], 'wood') + crate([-1.62, 1.33, 0.45], [0.32, 0.45, 0.34], 'rbrown') + crate([1.62, 1.3, -1.5], [0.3, 0.5, 0.32], 'wood') + crate([-1.62, 1.3, -1.6], [0.3, 0.45, 0.3], 'wood')
+P += [jerry([1.6, 1.35, 1.0], rot=(0, 0, 0), mat='red'), jerry([-1.6, 1.35, 0.95], rot=(0, 0, 0), mat='red'), jerry([-1.6, 1.35, -0.15], rot=(0, 0, 0)), jerry([1.6, 1.35, -0.1], rot=(0, 0, 0))]
+P += [sandbag([1.62, 1.28, -0.75], 0.6, 0.34, mat='canvas2'), sandbag([-1.62, 1.28, -0.8], 0.6, 0.34)]
+# the engine deck: the grilles, crates, a tyre, sandbags; the rear stowage box and the exhausts
+P += [grille([0.45, 1.81, -1.65], 0.62, 0.9, 7, mirror=True)]
+P += crate([0.0, 2.02, -1.3], [1.1, 0.4, 0.42], 'wood') + crate([0.15, 2.4, -1.35], [0.8, 0.36, 0.36], 'rbrown') + crate([0.55, 2.05, -2.0], [0.55, 0.45, 0.48], 'rbrown') + crate([-0.5, 2.0, -2.05], [0.6, 0.5, 0.38], 'wood')
+P += [spare([0.1, 2.38, -2.15], 0.36, 0.22, rot=[0, 0, 90], debris=1), sandbag([0.6, 1.92, -2.7], 0.55, 0.32, mat='canvas2'), sandbag([-0.55, 1.92, -2.72], 0.55, 0.32), sandbag([0.0, 2.06, -2.7], 0.5, 0.3)]
+P += [slab([0, 1.5, -3.06], [2.6, 0.14, 0.7], 'rust', 0.02), grille([0, 0.95, -2.94], 1.7, 0.36, 9, rot=[-90, 0, 0]), cyl([0.75, 1.1, -3.0], 0.08, 0.14, 'dark', ax='z', sides=6, mirror=True)]
+P += [box([0, 1.88, -3.1], [2.2, 0.06, 0.04], 'ryel')]
+P += chain([1.3, 2.0, -1.0], [1.3, 1.95, -2.9], 0.12, n=5, mirror=True)
+# the turret: big, round, cast. TurretCast's body stands H/2 above its ring (the kit's cone sits on its base in
+# Blender 5), so the turret is set 0.42 lower: the ring inside the hull, the body on the roof at 2.05, its top at 2.85.
+# The boxed mantlet, the cupola and the loader's hatch, plates welded on the sides,
+# a jerrycan, crates on the bustle, chains
+TP = [slab([0, 0.86, 1.12], [0.95, 0.4, 0.5], 'rgrey', 0.06), cyl([0, 0.86, 1.34], 0.16, 0.12, 'rust', ax='z', sides=10)]
+TP += [cyl([-0.4, 1.3, -0.2], 0.3, 0.14, 'rgrey', sides=12), cyl([-0.4, 1.39, -0.2], 0.25, 0.05, 'rust', sides=10), box([-0.4, 1.42, -0.2], [0.32, 0.04, 0.04], 'dark'),
+       cyl([0.42, 1.3, -0.15], 0.24, 0.06, 'rust', sides=10), box([0.42, 1.34, 0.0], [0.12, 0.04, 0.06], 'dark'), cyl([-0.55, 1.2, 0.4], 0.07, 0.1, 'dark', sides=6)]
+TP += [plate([1.05, 0.82, 0.3], 0.42, 0.6, 'rred', rot=[0, 0, -82], t=0.03, bolts=0.8), plate([-1.06, 0.8, 0.2], 0.4, 0.55, 'rgrey', rot=[0, 0, 82], t=0.03, bolts=0.8),
+       plate([0.5, 1.14, 0.45], 0.42, 0.36, 'rust', rot=[-8, 0, 0], t=0.02, bolts=0.6), plate([0.0, 0.74, -1.1], 0.8, 0.42, 'rust', rot=[90, 0, 0], t=0.03, bolts=0.6)]
+TP += [jerry([1.05, 0.84, -0.45], rot=(0, 0, 0), mat='red'), box([-1.07, 0.82, -0.35], [0.04, 0.5, 0.16], 'ryel')]
+TP += crate([0.45, 0.87, -1.28], [0.45, 0.36, 0.4], 'wood') + crate([-0.4, 0.84, -1.3], [0.5, 0.38, 0.34], 'rbrown')
+TP += chain([1.0, 1.04, 0.75], [1.0, 1.04, -0.85], 0.2, n=6) + chain([-1.0, 1.04, 0.75], [-1.0, 1.04, -0.85], 0.2, n=6) + [beam([0.62, 1.12, -0.75], [0.62, 1.42, -0.82], 0.035, 'dark')]
 ALL.append(spec('raider_tank', 'raider:tank', 'Carro predoni', 'references/concepts/carro-predoni/carro-predoni-v01.png', 'unit.tracked', 12000, 3.2,
-    tracked(6, 0.33, 0.8, 0.36, 1.14, 0.5, [2.72, 0.8, 0.32], [-2.75, 0.56, 0.28], sides=10, wheelMat={'Disc': 'rust'}, sprMat='rust'),
-    P, {'kit': 'TurretCast', 'at': [0, 1.85, 0.15], 'p': {'Ring': 0.88, 'Body': 1.08, 'Top': 0.94, 'Height': 0.5, 'Dome': 0.08, 'Sides': 8, 'Turn': 0.3927}, 'mat': RT,
+    tracked(6, 0.3, 0.75, 0.33, 1.48, 0.62, [2.69, 0.82, 0.38], [-2.45, 0.76, 0.31], wz=0.235, sides=8, wheelMat={'Disc': 'rust'}, sprMat='rust'),
+    P, {'kit': 'TurretCast', 'at': [0, 1.55, 0.05], 'p': {'Ring': 1.0, 'Body': 1.13, 'Top': 0.95, 'Height': 0.8, 'Dome': 0.25, 'Sides': 12, 'Turn': 0.2618}, 'mat': RT,
         'parts': TP,
-        'gun': {'kit': 'Barrel', 'at': [0, 0.3, 1.15], 'p': {'Length': 2.5, 'Radius': 0.065, 'Sleeve': 0.13, 'SleeveLength': 0.55, 'Brake': 0.095, 'BrakeLength': 0.24, 'Sides': 10},
-                'parts': [box([0, 0.08, 1.2], [0.14, 0.4, 0.02], 'rred')], 'fx': [{'name': 'FX.muzzle', 'at': [0, 0, 2.6]}]}},
-    'Tavola v01, rifatta (iterazione 145): an old medium tank rebuilt by raiders, 5.8 m on six road wheels; mismatched bolted plates on the glacis, flanks and turret, a skirt '
-    'of scrap plates, chains sagging everywhere, caged headlights, a ram bar, red and ochre hand paint over grey and rust; tyres, crates, jerrycans and sandbags on the deck.',
-    hull={'kit': 'HullTracked', 'p': {'Length': 5.8, 'Width': 2.62, 'Roof': 1.85, 'Sponson': 1.05, 'Nose': 1.0, 'GlacisTop': 1.35, 'Belly': 0.45, 'LowWidth': 1.84, 'LowNose': 2.75, 'NoseRake': 0.25, 'Taper': 0.15}, 'mat': RT},
-    antennas=[{'name': 'ANT.1', 'at': [-0.9, 1.85, -1.2], 'len': 2.2, 'r': 0.02}], fx=[{'name': 'FX.exhaust', 'at': [0.6, 1.9, -2.9]}]))
+        'gun': {'kit': 'Barrel', 'at': [0, 0.86, 1.36], 'p': {'Length': 1.65, 'Radius': 0.08, 'Sleeve': 0.12, 'SleeveLength': 0.3, 'Brake': 0.092, 'BrakeLength': 0.1, 'Sides': 10},
+                'parts': [box([0, 0.12, 0.7], [0.16, 0.06, 0.02], 'rred')], 'fx': [{'name': 'FX.muzzle', 'at': [0, 0, 1.7]}]}},
+    'Tavola v01, misurata (iterazione 168): an old medium tank rebuilt by raiders, 6.3 m long and 3.7 m across the fenders; a sponson hull leaning in, the '
+    'glacis with welded plates and caged headlights, tracks on six road wheels in three bogies with the big sprocket high in front, a large round cast '
+    'turret with a boxed mantlet, scrap plates hanging over the tracks, chains, stowage along the fenders and on the engine deck.',
+    antennas=[{'name': 'ANT.1', 'at': [-0.95, 1.97, -0.9], 'len': 1.2, 'r': 0.02}], fx=[{'name': 'FX.exhaust', 'at': [0.75, 1.1, -3.08]}],
+    views={'side': {'box': [444, 40, 945, 300], 'ground': 278, 'ignore': [[[484, 90], [603, 90], [603, 112], [484, 112]]]},
+           'front': {'box': [33, 40, 379, 300], 'ground': 280, 'ignore': [[[144, 262], [298, 262], [298, 290], [144, 290]], [[33, 266], [84, 266], [84, 290], [33, 290]], [[360, 266], [379, 266], [379, 290], [360, 290]]]},
+           'back': {'box': [987, 40, 1307, 300], 'ground': 281, 'ignore': [[[1078, 262], [1232, 262], [1232, 290], [1078, 290]], [[987, 266], [1019, 266], [1019, 290], [987, 290]], [[1292, 266], [1307, 266], [1307, 290], [1292, 290]]]},
+           'top': {'box': [200, 355, 725, 690], 'ignore': [[[216, 494], [378, 494], [378, 521], [216, 521]]]}}))
 
 # ---- Semovente predoni (raider:spg), tavola v01 (iteration 145: remade on the sheet) --------------------------
 # A howitzer on an old tracked chassis (5.8 m, five road wheels on bogies): an open-topped fighting box of riveted

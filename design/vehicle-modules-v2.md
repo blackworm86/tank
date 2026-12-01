@@ -421,6 +421,20 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Il Carro predoni misurato sulla sua tavola (iterazione 168; il direttore, sul nuovo flusso di lavoro per i mezzi:
+  "parti dai mezzi nemici"). Due strumenti nuovi in `tools/asset-pipeline/`: `vehicle_views.py` (Blender) disegna il
+  modello di lato, di fronte, dietro e dall'alto, coi cingoli che il gioco stende a parte; `vehicle_measure.py` mette le
+  quattro viste del concept nello stesso riferimento (scala dalla lunghezza senza cannone, appoggio sul retro e sul
+  suolo) e scrive la sovrapposizione, le righe e la tavola. Procedura in `design/vehicle-procedure.md`; `build_all.sh`
+  rifà il confronto per ogni mezzo con `concept_views`. Il Carro predoni di prima stava a 0,72 (uno scafo a cassone alto
+  con una torretta ottagonale piccola); quello nuovo, rifatto sulle quote lette sulla tavola, a 0,89 (lato 0,83, fronte
+  0,88, retro 0,89, alto 0,94): scafo a sponson largo 3,7 m sui parafanghi con le fiancate che rientrano, glacis con
+  piastre saldate e fari in gabbia, cingoli larghi 0,62 su sei ruote in tre carrelli con la ruota dentata alta davanti,
+  torretta fusa tonda di 2,1 m, cannone corto in asse, piastre di recupero appese sui cingoli, catene, carico sui
+  parafanghi e sul ponte motore. 10864 triangoli (budget 12000). Il kit `TurretCast` mette il corpo mezzo `Height` sopra
+  l'anello: per questo carro la torretta è abbassata di 0,42; gli scafi del giocatore che lo usano non sono toccati.
+  Prove: `i168_carro_predoni_tavola.jpg`, `i168_carro_predoni_confronto.jpg`, `i168_carro_predoni_prima_dopo.jpg`,
+  `i168_carro_predoni_vicino.jpg`, `i168_carro_predoni_rts.jpg`.
 - La camminata furtiva col passo lungo (iterazione 167; il direttore: "fai un'animazione col passo più lungo"). In
   andatura furtiva i soldati vanno da 2,8 a 4,3 m/s, e la clip accovacciata copriva 0,64 m/s: le gambe dovevano girare
   da 4 a 7 volte più veloci, e anche a 2,5 i piedi scivolavano. Ora `crouch_walk` (`soldier.py`) è una corsetta

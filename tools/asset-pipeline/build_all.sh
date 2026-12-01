@@ -21,6 +21,12 @@ if [ ${#VEH[@]} -gt 0 ]; then "$B" -b --factory-startup -P "$HERE/build.py" -- "
 if [ ${#MEN[@]} -gt 0 ]; then "$B" -b --factory-startup -P "$HERE/soldier.py" -- "${MEN[@]}" 2>&1 | grep -E '^BUILD|Error|Traceback|File "' || true; fi
 # the soldiers' silhouettes against their concept (the overlap; out/concept/)
 for s in "${MEN[@]}"; do python "$HERE/concept_measure.py" "$s" --compare | grep -E "^COMPARE" || true; done
+# the vehicles measured on their sheet (iteration 168: those whose spec has concept_views; design/vehicle-procedure.md)
+VM=(); for f in "${VEH[@]}"; do if grep -q '"concept_views"' "$f"; then VM+=("$(basename "$f" .json)"); fi; done
+if [ ${#VM[@]} -gt 0 ]; then
+  "$B" -b --factory-startup -P "$HERE/vehicle_views.py" -- "${VM[@]}" 2>&1 | grep -E 'Error|Traceback' || true
+  python "$HERE/vehicle_measure.py" "${VM[@]}" | grep -E "^COMPARE" || true
+fi
 python "$HERE/pack.py"
 rc=0; python "$HERE/check.py" || rc=$?
 python "$HERE/board.py"   # the board: tools/asset-pipeline/out/board.html
