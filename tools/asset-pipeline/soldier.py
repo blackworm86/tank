@@ -397,7 +397,9 @@ ANIMS = {  # name: (frames, loop, ground speed m/s, pose(t))
     'walk': (22, True, 1.15 * 24 / 22, walk_cycle(1.15, 0.6, 0.09, 0.895, 0.022, WALK)),
     'run': (16, True, 2.3 * 24 / 16, walk_cycle(2.3, 0.36, 0.2, 0.895, 0.04, RUN, gun_bob=0.02, lean=12, sway=7)),
     'crouch': (40, True, 0.0, lambda t: off(CROUCH, chest=(1.2 * math.sin(2 * math.pi * t), 0, 0))),
-    'crouch_walk': (28, True, 0.75 * 24 / 28, walk_cycle(0.75, 0.62, 0.08, 0.66, 0.015, CWALK, lean=20, sway=3)),
+    # iteration 167: the stealthy gait moves at 2.8-4.3 m/s, so the crouched walk is a long-strided crouched jog (2 m a
+    # cycle at 3 m/s) and the legs keep pace at 0.9-1.4 times its speed instead of sliding
+    'crouch_walk': (16, True, 2.0 * 24 / 16, walk_cycle(2.0, 0.42, 0.14, 0.72, 0.03, CWALK, gun_bob=0.018, lean=22, sway=5)),
     'prone': (40, True, 0.0, lambda t: off(PRONE, chest=(1.0 * math.sin(2 * math.pi * t), 0, 0))),
     'crawl': (40, True, 0.5, crawl),
     'aim': (24, True, 0.0, lambda t: off(AIM, chest=(0.6 * math.sin(2 * math.pi * t), 0, 0))),
