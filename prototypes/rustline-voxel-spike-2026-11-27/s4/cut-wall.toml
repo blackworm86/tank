@@ -1,0 +1,32 @@
+# PROTOTYPE - NOT FOR PRODUCTION
+# S4.1 (S4-SOLVER.md section 12): the brick house, its ground-floor walls cut through by a band 1.0-1.5 m above the
+# floor. Nothing holds the upper storey and the roof any more: the solver finds them detached and, in S4.1, turns
+# them to dust. A screenshot before, one after, a row in perf.tsv.
+#   cargo run --release -- spike.toml s4/cut-wall.toml
+# The same cut without a window, with the copy and analysis times of every zone:
+#   cargo run --release -- spike.toml s4/cut-wall.toml s4/bench.toml
+
+[measure]
+phase = "S4.1"
+scenario = "casa di mattoni: muri del piano terra tagliati da una fascia a 1,0-1,5 m, il piano di sopra e il tetto staccati"
+exit_when_done = true
+
+[load]
+enabled = false
+
+[cuts]
+enabled = true
+before_screenshot = "evidence/s4-1-before.png"
+settle_frames = 180
+
+[[cuts.cut]]
+zone = "S4 casa di mattoni"
+band_m = [1.0, 1.5]
+frame = 60
+
+[cuts.view]
+name = "casa"
+focus_m = [100.0, 186.0]
+yaw_deg = 20.0
+dist_m = 35.0
+screenshot = "evidence/s4-1-after.png"

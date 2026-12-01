@@ -6,8 +6,8 @@ per voxel e con crolli fisici a blocchi rigidi, a **≥ 60 fps a 1080p** su GTX 
 in campo e la camera RTS. Stack: Rust, Bevy (app ed ECS), renderer voxel wgpu fatto in casa, fisica Rapier con collider voxel (DESIGN.md §5).
 
 **Stato.** In corso, dal 2026-12-01 in parallelo alle meccaniche del gioco JS. Fase attuale: **S0, S1, S2 e S3 fatti (S3.4 non è servita), S2 e S3 sono SÌ, S3.6 (fuoco, fumo e
-acqua semplice) fatta**, prossima S4 (crolli; il solutore va a una sessione Fable, PLAN.md). Il piano completo, i budget e le fasi sono in [PLAN.md](PLAN.md). Le scelte tecniche
-e i passi di S2 e S3 sono in [DESIGN.md](DESIGN.md). Le regole di gioco di riferimento sono in [RULES-REF.md](RULES-REF.md).
+acqua semplice) fatta**, S4 (crolli) in corso: **S4.1 fatto**, prossimo S4.2 (statica). Il piano completo, i budget e le fasi sono in [PLAN.md](PLAN.md). Le scelte tecniche
+e i passi di S2 e S3 sono in [DESIGN.md](DESIGN.md); il risolutore dei crolli e i passi di S4 sono in [S4-SOLVER.md](S4-SOLVER.md). Le regole di gioco di riferimento sono in [RULES-REF.md](RULES-REF.md).
 
 ## Come si lancia
 
@@ -18,6 +18,8 @@ cargo run --release                      # la modalità scelta in spike.toml [ru
 cargo run --release -- altro.toml        # stessi passi con un altro file di parametri
 cargo run --release -- spike.toml big/1024-flight.toml   # S3.5: spike.toml con sopra le sezioni di un altro file
 cargo run --release -- spike.toml s36/load-elements.toml # S3.6: la prova di carico con fuoco, fumo e acqua
+cargo run --release -- spike.toml s4/cut-wall.toml       # S4.1: la casa di mattoni tagliata, in finestra
+cargo run --release -- spike.toml s4/cut-wall.toml s4/bench.toml # S4.1: copia e analisi di ogni zona, senza finestra
 cargo run --release --features tracy     # con il profiler Tracy (collegare la GUI di Tracy)
 cargo test --release                     # i test (brickmap, materiali, stesso seme = stesso mondo)
 ```
@@ -38,6 +40,12 @@ Modalità (`[run] mode` in [spike.toml](spike.toml)):
   (frame, tempo GPU del passo opaco, VRAM), salva gli screenshot ed esce. Con `measure_frames = 0` la camera è
   libera: WASD o frecce per spostarsi, rotella per lo zoom (35-160 m, inclinazione da 33° a 56°), Q/E o tasto
   destro del mouse per ruotare.
+  Da S4.1 (`[collapse]`, `src/collapse.rs`) ogni modifica segna la zona dell'edificio in cui cade; il componente
+  che non tocca più il terreno si trova su un thread di lavoro e, per ora, sparisce in polvere con uno sbuffo di
+  fumo. Con `[cuts] enabled = true` (file `s4/cut-wall.toml`) taglia una fascia di una zona a script, fa gli
+  screenshot prima e dopo e scrive una riga in `perf.tsv`.
+- `collapse` (S4.1): genera la mappa e misura il risolutore solo su CPU: copia e analisi di ogni zona (mediana e
+  peggiore di 7 giri), controllo che niente sia staccato a riposo, poi i tagli di `[cuts]`. Nessuna finestra.
 - `mesh` (S2.5): genera la mappa e misura la riserva (b) solo su CPU: mesh greedy di tutta la mappa a chunk di
   32³ (quad, triangoli, memoria stimata, ms) e chunk rifatti dopo le esplosioni di `[mesh]`. Nessuna finestra, nulla
   viene disegnato. Il mesher è `src/mesher.rs`.
@@ -67,6 +75,24 @@ e salva l'immagine indicata. Le misure valgono solo in `--release`.
 | S3.3 prova di carico (sì/no di S3) | **S3 SÌ.** 600 colpi in 30 s (20 al secondo, seme 1955, 455 HE e 145 AP) sulla città e sul terreno attorno, ognuno da 40 m di altezza e 40 m di lato, la camera che fa un giro: 336.360 voxel tolti, nessun colpo a vuoto. Modifica sul thread principale nei frame con un colpo 0,27 ms medi, **p99 1,05 ms, peggiore 1,22 ms**; caricamento sul thread di rendering 0,17 ms medi, **p99 0,22, peggiore 0,25 ms** (10.282 brick scritti). Peggiore modifica + peggiore caricamento 1,47 ms: budget di 2 ms per frame rispettato. Frame: 446 fps, p99 2,98 ms, peggiore 4,19 ms, nessuno sopra 16,6 ms; GPU p99 2,58 ms. Brick vivi da 32.540 a 34.116 su 131.072. A 400 fps ogni colpo cade in un frame suo; a 60 fps 20 colpi al secondo sono uno ogni 3 frame, e due colpi nello stesso frame (1,2 ms l'uno al peggio) passerebbero i 2 ms: in quel caso si mette in coda il secondo al frame dopo. S3.4 non serve (2026-12-01) | `evidence/s3-3-after.png`, `evidence/s3-3-frames.tsv`, `evidence/perf.tsv` |
 | S3.5 mappe grandi | **Regge fino a 1024 m.** Stesso generatore, densità di edifici uguale (80 e 320), file in `big/`. **512 m:** 116.800 brick (atlante da 262.144), mondo 0,65 s, volo di 60 s a 487 fps, p99 3,46 ms, GPU p99 3,07 ms (peggiore 6,5 ms nella gola), RAM 1,0 GB, avvio 1,7 s; VRAM +526 MB come a 256 m, numero da ricontrollare. **1024 m:** 440.904 brick (atlante da 524.288 = 512 MiB, 544 MiB di texture), mondo 2,5 s + dati GPU 0,2 s, **avvio 3,8 s**, volo a 407 fps, p99 4,77 ms, GPU p99 4,24 ms (peggiore 6,8), VRAM +1.040 MB, RAM 1,9 GB; un solo frame sopra 16,6 ms, lo screenshot. Estratto HE su 1024 m (200 colpi in 10 s): modifica peggiore 1,09 ms + caricamento peggiore 0,28 ms = 1,37 ms, frame peggiore 7,5 ms, brick vivi 441.827 su 524.288. **Primo budget che si rompe:** generazione + caricamento ≤ 2 s di DESIGN.md §2, a 1024 m 2,7 s (l'avvio totale resta sotto i 5 s). Leva: generazione su più thread per zone, poi lo streaming per zone se le mappe crescono ancora. Seconda soglia da tenere d'occhio: la capienza dei brick, all'84 % a 1024 m (82 mila liberi; 200 colpi ne usano ~900); leva: brick più grandi o atlante da 1 milione. Il pathfinding sulle mappe grandi resta fuori dallo spike (PLAN.md) (2026-12-01) | `evidence/s3-5-512-whole.png`, `evidence/s3-5-1024-whole.png`, `evidence/s3-5-1024-load.png`, `evidence/s3-5-*-frames.tsv`, `evidence/perf.tsv` |
 | S3.6 fuoco, fumo e acqua | **SÌ, dentro tutti i budget.** Fuoco, acqua e fumo insieme: peggiore 1,12 ms di CPU (budget 1,5). Fumo che riempie lo schermo: +0,27 ms di GPU in media, +0,44 al p99 (budget 1,5). 402,8 fps, 0 frame sopra 16,6 ms. Il budget di S3 resta al limite con gli elementi accesi (1,98 e 2,33 ms in due giri, contro 2). Dettagli e limiti sotto la tabella (2026-12-01) | `evidence/s3-6-after.png`, `evidence/s3-6-close.png`, `evidence/s3-6-close-no-smoke.png`, `evidence/s3-6-no-smoke.png`, `evidence/s3-6-*frames.tsv`, `evidence/perf.tsv` |
+| S4.1 zone e pezzi staccati | **SÌ.** Zone degli edifici (23, una colonna in una zona sola) e zone-macerie a piastrelle da 8 m (per ora solo nei test); segni di rimozione, danno e aggiunta registrati da `VoxelWorld::set`; copia densa con bordo; riempimento dagli ancoraggi sul pool asincrono, al più 2 analisi insieme e 2 copie per frame; il risultato si butta solo se nel frattempo c'è stata un'aggiunta. **Senza finestra, un thread, mediana di 7:** torre 266 mila celle, 70.400 pieni, copia 0,12 ms (peggiore 0,19), analisi 1,08 ms (peggiore 1,14); casa 62.832 celle, 16.762 pieni, copia 0,06, analisi 0,28; torre dell'acqua 0,03 e 0,09; edificio più grande (n. 10, 58.580 pieni) copia 0,13, analisi 0,88. Budget del §3-§4: copia ≤ 0,5 ms per 2 copie, analisi ≤ 4 ms: rispettati. Niente staccato a riposo in nessuna delle 23 strutture. **In finestra:** i muri del piano terra della casa tagliati da una fascia a 1,0-1,5 m (520 voxel): il piano di sopra e il tetto, 11.882 voxel, trovati staccati e messi in polvere 3 ms dopo il taglio (un'analisi, copia 0,03 ms, analisi 0,27 ms, applicazione + commit 1,56 ms); 405 fps, p99 3,67 ms, peggiore 8,92 ms, 0 frame sopra 16,6 ms. 13 test nuovi, 56 in tutto (2026-12-01) | `evidence/s4-1-before.png`, `evidence/s4-1-after.png`, `evidence/perf.tsv` |
+
+### S4.1 in dettaglio
+
+- **La copia era il primo sforamento.** Il primo giro copiava materiale e danno in due vettori, voxel per voxel: la
+  torre costava 0,50 ms (stima del §3: 0,25), cioè da sola tutto il tetto delle 2 copie. Ora la copia tiene la coppia
+  (materiale, danno) come i brick, e una riga di brick è un solo `copy_from_slice`: 0,12 ms. La riga di quel primo
+  giro è stata tolta da `perf.tsv`.
+- **L'analisi sta sotto le stime:** torre 1,08 ms contro 1,5 stimati, casa 0,28 contro 0,3.
+- **Applicazione + commit 1,56 ms** per 11.882 voxel in un frame. È un'operazione sola: il tetto unico di 4 ms per
+  le modifiche e la divisione delle nascite grandi sono di S4.5. Il commit di oggi ha il difetto del §2, punto 4.
+- **Ancoraggi:** terreno sotto o di fianco, mai sopra; nel bordo, il voxel costruito di una zona più vecchia.
+  Togliere terreno accanto a un edificio segna anche la sua zona (un ancoraggio in meno).
+- **Lo screenshot "dopo" è inquadrato più in basso** di quello "prima": la camera RTS segue la mappa delle altezze
+  sotto il suo fuoco, che con la casa si è abbassata di parecchi metri. Non è un errore del risolutore.
+- **Limiti di questo passo:** niente statica (S4.2): un solaio oltre lo sbalzo resta su. Niente pezzi: ciò che è
+  staccato sparisce. Il registro delle modifiche è attivo anche nella prova di carico di S3.3 e S3.6, che non ho
+  rifatto: lo fa S4.5 con il commit unico.
 
 ### S3.6 in dettaglio
 

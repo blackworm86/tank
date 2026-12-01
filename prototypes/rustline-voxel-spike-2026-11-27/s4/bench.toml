@@ -1,0 +1,11 @@
+# PROTOTYPE - NOT FOR PRODUCTION
+# S4.1: the solver measured without a window: copy and analysis of every zone (median and worst of 7, one thread),
+# nothing detached at rest, then the cuts of the file before it.
+#   cargo run --release -- spike.toml s4/cut-wall.toml s4/bench.toml
+
+[run]
+mode = "collapse"
+
+[measure]
+phase = "S4.1"
+scenario = "risolutore senza finestra: copia e analisi di ogni zona, poi il taglio della casa di mattoni"
