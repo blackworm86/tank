@@ -137,7 +137,8 @@ function soldierAnimate(e, m, u) {
     } else if (low) lo = up = 'crouch';
     else lo = up = t ? 'aim' : 'idle';
     soldierLayers(S, lo, up, 0.22);
-    // the legs' pace from his ground speed; the stealthy gait (2.9 m/s) outruns the crouched clip (0.64) even at 2.5
+    // the legs' pace from his ground speed; the crouched clip is a long-strided jog at 3 m/s (iteration 167), so the
+    // stealthy gait (2.8-4.3 m/s) plays it at 0.9-1.4 and the feet keep to the ground
     if (S.lo) S.lo.timeScale = moving && !climbing ? Math.max(0.5, Math.min(2.5, sp / ((meta[lo] && meta[lo].speed) || walk))) : 1;
     if (S.fire && e.cool > S.cool + 0.05 && t) S.fire.reset().play(); // the cooldown restarted: a shot
     S.cool = e.cool || 0;
