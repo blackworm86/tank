@@ -421,6 +421,22 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- La Tecnica predoni misurata sulla sua tavola (iterazione 172; il direttore: "continua e finisci tutti i modelli
+  rimanenti"). Il pickup di prima era basso e stretto: 5,2 m su gomme da 0,42, tetto a 1,9. Sulla tavola è un pickup
+  rialzato su gomme grosse (raggio 0,52, larghe 0,55, a 1,12 m dall'asse), largo 2,5 m sui parafanghi e alto
+  2,3 m alla cabina. Rifatto a gusci:
+  - cofano lungo fino a 1,84 m;
+  - cabina corazzata più larga, coi finestrini a feritoia, piastre rivettate, il tetto con la botola e i predellini;
+  - parafanghi davanti con l'arco tagliato sulla ruota;
+  - fiancate del cassone con gli archi dietro;
+  - griglia, bull bar coi fari in gabbia e la lama a punte bassa davanti;
+  - la mitragliatrice sul palo alto a 2,56 m dietro due scudi inclinati indietro, con la cassa delle munizioni;
+  - nel cassone taniche su una cassa, sacchetti, casse, una gomma di scorta in piedi e una distesa.
+  La vista dall'alto della tavola è più larga di quella di fronte, quindi la larghezza è una via di mezzo.
+  Allungare il cassone sposta la scala di tutte le viste e abbassa il totale; resta lungo com'era. Sovrapposizione
+  da 0,64 a 0,83 (lato 0,81, fronte 0,86, retro 0,85, alto 0,81). 7116 triangoli (budget 9000). Prove:
+  `i172_tecnica_tavola.jpg`, `i172_tecnica_confronto.jpg`, `i172_tecnica_prima_dopo.jpg`, `i172_tecnica_vicino.jpg`,
+  `i172_tecnica_rts.jpg`.
 - Il Semovente predoni misurato sulla sua tavola (iterazione 171; il direttore: "ridisegna i modelli rimasti con la
   nuova procedura", primo dei dodici mezzi rimasti, partendo dai nemici). Le quote sono lette sulla griglia della
   tavola nel riferimento del modello. Le viste della tavola non concordano: la casamatta comincia a z +1,1 di lato e
