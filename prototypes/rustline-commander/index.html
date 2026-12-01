@@ -268,6 +268,7 @@ const scenes = {
   play: {
     update(dt) {
       if (pressed('KeyP') || (pressed('Escape') && !state.menu && !state.jobPick)) { scene = 'pause'; return; }
+      if (pressed('KeyG') && !state.menu && !state.jobPick) { hit.delete('KeyG'); state.bigMap = 'sector'; scene = 'bigmap'; return; } // iteration 161: the maps
       if (pressed('KeyK') && !state.menu && !state.jobPick) { state.tsPick = null; if (state.test) openSandbox(); else scene = 'tank'; return; } // iteration 72: the vehicle screen; 73: the test map's sandbox
       try { stepPlay(dt); } catch (err) { reportError(err); }
       // the run ends even if something above went wrong: a lost tank always reaches the end screen
@@ -276,6 +277,18 @@ const scenes = {
       follow();
     },
     draw() { ctx.clearRect(0, 0, W, H); renderWorld(); drawHUD(); drawMapHUD(); drawMenu(); drawCursor(); },
+  },
+  // iteration 161: the sector from above, then the region (G cycles, Esc goes back); the game waits
+  bigmap: {
+    update() {
+      if (pressed('Escape')) { hit.delete('Escape'); scene = 'play'; return; }
+      if (pressed('KeyG') || pressed('Tab')) { hit.delete('KeyG'); hit.delete('Tab'); if (state.bigMap === 'sector' && state.camp && state.camp.nodes) state.bigMap = 'region'; else { scene = 'play'; return; } }
+      MS.lp = MS.rp = MS.lr = MS.rr = false; follow();
+    },
+    draw() {
+      ctx.clearRect(0, 0, W, H); renderWorld();
+      if (state.bigMap === 'region') { state.mapView = true; try { drawCampaign(); } finally { state.mapView = false; } } else drawSectorMap();
+    },
   },
   // the campaign map between two sectors
   campaign: {

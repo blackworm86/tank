@@ -421,6 +421,12 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Le mappe in gioco (iterazione 161; il direttore: "aggiungerei anche un tasto nel gioco che mostra la mappa
+  dall'alto del settore in cui si trova il giocatore, e la mappa globale"). Il tasto G mette il gioco in pausa e apre
+  la mappa del settore dall'alto, a tutto schermo (la minimappa ingrandita: nebbia, campi trovati, uscita, squadre);
+  G di nuovo apre la mappa della regione, la stessa della campagna ma da guardare (niente viaggio, niente
+  salvataggio, SITREP su ogni settore al passaggio del mouse); G una terza volta, o Esc, torna al gioco. Nella lista
+  F1 dei comandi.
 - La politica (iterazione 160; il direttore: "Approvo"). È la terza e ultima iterazione del passo 4, in
   `js/systems/territory.js`. Orologi delle ambizioni, visibili nel riquadro a destra della mappa: Ratti il deposito
   (prendono le città vicine, forza +1), Culto la reliquia (crociata: guerra ai Ratti), Mercanti la strada (tengono la
