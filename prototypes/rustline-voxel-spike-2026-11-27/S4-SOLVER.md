@@ -443,7 +443,7 @@ Le regole del JS non si toccano da qui (RULES-REF.md). Questi punti vanno anche 
    retto a 4 m. Né un HE né sette, né i muri del piano terra tolti su 8 × 6,5 m lo fanno cadere. Le strade: tenere il JS,
    oppure appendere solo a un voxel retto (l'angolo cederebbe uno strato a giro). La prova S4.6 stacca l'angolo con un
    taglio. README.md, S4.6 in dettaglio.
-8. **Da decidere: il sì/no di S4** (S4.7; dopo S4.8 resta solo la fisica peggiore di un passo, 3,55 ms sotto carico
+8. **Deciso: S4 SÌ** (il direttore, 2026-12-01), con la nota sulla fisica peggiore di un passo (S4.7; dopo S4.8 resta solo la fisica peggiore di un passo, 3,55 ms sotto carico
    con p99 2,34: si rimisura a macchina scarica, poi sì, o sì con la nota, o una leva nuova sulle piastrelle). In S4.7: Tre criteri fuori: 120 pezzi svegli al picco (non 200), fisica 5,28 ms al
    peggio (un passo, p99 2,40), modifiche del frame fino a 12,8 ms sotto carico. Le strade: S4.8 con le leve del §13
    (pezzi grandi spezzati in più parti alla nascita, meno scatole, regolatore più basso, posa e commit dei pezzi grandi
