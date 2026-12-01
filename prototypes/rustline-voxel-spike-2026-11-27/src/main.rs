@@ -1,8 +1,13 @@
 // PROTOTYPE - NOT FOR PRODUCTION
-// Rustline Commander voxel spike, phase S0: a window that shows frame time,
-// reads its parameters from spike.toml and records one measurement row.
+// Rustline Commander voxel spike. Two modes, chosen by spike.toml [run] mode:
+// - "window" (S0): a window that shows frame time and records one measurement row;
+// - "worldgen" (S2.1): builds the test map in memory, saves its top view and one measurement row.
 
-use std::{fs, io::Write as _, path::PathBuf, time::Duration};
+mod materials;
+mod voxel;
+mod worldgen;
+
+use std::{fs, io::Write as _, path::PathBuf, time::{Duration, Instant}};
 
 use bevy::{
     diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin},
@@ -15,9 +20,19 @@ use serde::Deserialize;
 /// All tunable values of the spike, read from spike.toml (never hardcoded).
 #[derive(Resource, Deserialize, Clone, Debug)]
 struct SpikeConfig {
+    run: RunCfg,
     window: WindowCfg,
     overlay: OverlayCfg,
     measure: MeasureCfg,
+    world: voxel::WorldCfg,
+    map: worldgen::MapCfg,
+    material: Vec<materials::MaterialDef>,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+struct RunCfg {
+    /// "window" or "worldgen".
+    mode: String,
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -53,7 +68,12 @@ fn load_config() -> SpikeConfig {
         .nth(1)
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("spike.toml"));
-    let text = fs::read_to_string(&path)
+    load_config_from(&path)
+}
+
+/// Reads and parses a parameter file (also used by the tests, with the spike.toml next to Cargo.toml).
+fn load_config_from(path: &PathBuf) -> SpikeConfig {
+    let text = fs::read_to_string(path)
         .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
     toml::from_str(&text).unwrap_or_else(|e| panic!("bad {}: {e}", path.display()))
 }
@@ -72,6 +92,125 @@ struct OverlayText;
 
 fn main() {
     let cfg = load_config();
+    match cfg.run.mode.as_str() {
+        "worldgen" => run_worldgen(&cfg),
+        "window" => run_window(cfg),
+        other => panic!("unknown [run] mode {other:?}: use \"window\" or \"worldgen\""),
+    }
+}
+
+/// S2.1: builds the test map, checks it against the budget of DESIGN.md section 2, saves the top view and a row.
+fn run_worldgen(cfg: &SpikeConfig) {
+    let mats = materials::MaterialTable::from_list(&cfg.material).unwrap_or_else(|e| panic!("materials: {e}"));
+    let t0 = Instant::now();
+    let mut world = voxel::VoxelWorld::from_cfg(&cfg.world);
+    let out = worldgen::generate(&mut world, &cfg.map, cfg.world.voxel_m, &mats);
+    let t_gen = t0.elapsed();
+    let t1 = Instant::now();
+    world.rebuild();
+    let t_rebuild = t1.elapsed();
+    let total_ms = (t_gen + t_rebuild).as_secs_f64() * 1000.0;
+    let s = world.stats();
+    let hash = world.content_hash();
+    let ram_mb = peak_ram_bytes() as f64 / (1024.0 * 1024.0);
+    let world_mib = s.bytes as f64 / (1024.0 * 1024.0);
+    println!(
+        "S2.1 worldgen: {} x {} x {} voxels, {} materials\n\
+         cells {} (empty {}, uniform {}, bricks {}), brick slots {} / {}\n\
+         world memory {world_mib:.1} MiB, peak RAM {ram_mb:.0} MB\n\
+         generation {:.0} ms + rebuild {:.0} ms = {total_ms:.0} ms\n\
+         buildings {} / {}, zones {}, water at {} voxels, content hash {hash:016x}",
+        world.dims[0], world.dims[1], world.dims[2], mats.count(),
+        s.cells, s.empty, s.uniform, s.bricks_live, s.bricks_slots, cfg.world.brick_capacity,
+        t_gen.as_secs_f64() * 1000.0, t_rebuild.as_secs_f64() * 1000.0,
+        out.buildings, cfg.map.buildings, out.zones.len(), out.water_v,
+    );
+    for z in &out.zones {
+        println!("  zone {:<22} {:?} .. {:?}", z.name, z.lo, z.hi);
+    }
+
+    let mc = &cfg.measure;
+    if !mc.screenshot.is_empty() {
+        save_top_view(&world, &mats, out.water_v, cfg.map.water_color, &mc.screenshot);
+        println!("top view saved to {}", mc.screenshot);
+    }
+    let note = format!(
+        "solo CPU, nessuna finestra; brick {} su {}, mondo {world_mib:.1} MiB, generazione {:.0} ms + ricostruzione {:.0} ms = {total_ms:.0} ms, edifici {} + 3 di prova, hash {hash:016x}; ram = working set di picco",
+        s.bricks_live, cfg.world.brick_capacity, t_gen.as_secs_f64() * 1000.0, t_rebuild.as_secs_f64() * 1000.0, out.buildings,
+    );
+    let row = format!("{}\t{}\t{}\t-\t-\t-\t-\t{ram_mb:.0}\t{note}\n", today(), mc.phase, mc.scenario);
+    append_perf_row(&mc.perf_tsv, &row);
+}
+
+/// Saves the top view as a PNG through Bevy's own image support (no extra crate).
+fn save_top_view(world: &voxel::VoxelWorld, mats: &materials::MaterialTable, water_v: i32, water_color: u32, path: &str) {
+    use bevy::asset::RenderAssetUsages;
+    use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+    let px = worldgen::top_view(world, mats, water_v, water_color);
+    let img = Image::new(
+        Extent3d { width: world.dims[0] as u32, height: world.dims[2] as u32, depth_or_array_layers: 1 },
+        TextureDimension::D2,
+        px,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::MAIN_WORLD,
+    );
+    if let Some(dir) = std::path::Path::new(path).parent() {
+        let _ = fs::create_dir_all(dir);
+    }
+    img.try_into_dynamic()
+        .unwrap_or_else(|e| panic!("top view: {e:?}"))
+        .save(path)
+        .unwrap_or_else(|e| panic!("cannot save {path}: {e}"));
+}
+
+/// Appends one row to the measurement TSV, writing the header first if the file is new.
+fn append_perf_row(path: &str, row: &str) {
+    let new_file = !std::path::Path::new(path).exists();
+    if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(path) {
+        if new_file {
+            let _ = f.write_all(
+                b"data_utc\tfase\tscenario\tfps_medio\tms_peggiore\tms_p99\tvram_mb\tram_mb\tnote\n",
+            );
+        }
+        let _ = f.write_all(row.as_bytes());
+    }
+}
+
+/// Peak working set of this process in bytes (Windows; 0 elsewhere).
+#[cfg(windows)]
+fn peak_ram_bytes() -> usize {
+    #[repr(C)]
+    #[allow(non_snake_case)]
+    struct ProcessMemoryCounters {
+        cb: u32,
+        PageFaultCount: u32,
+        PeakWorkingSetSize: usize,
+        WorkingSetSize: usize,
+        QuotaPeakPagedPoolUsage: usize,
+        QuotaPagedPoolUsage: usize,
+        QuotaPeakNonPagedPoolUsage: usize,
+        QuotaNonPagedPoolUsage: usize,
+        PagefileUsage: usize,
+        PeakPagefileUsage: usize,
+    }
+    unsafe extern "system" {
+        fn GetCurrentProcess() -> *mut core::ffi::c_void;
+        fn K32GetProcessMemoryInfo(process: *mut core::ffi::c_void, counters: *mut ProcessMemoryCounters, cb: u32) -> i32;
+    }
+    let mut c: ProcessMemoryCounters = unsafe { std::mem::zeroed() };
+    c.cb = std::mem::size_of::<ProcessMemoryCounters>() as u32;
+    // SAFETY: plain Win32 calls on this process with a correctly sized, zeroed struct.
+    let ok = unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut c, c.cb) };
+    if ok != 0 { c.PeakWorkingSetSize } else { 0 }
+}
+
+#[cfg(not(windows))]
+fn peak_ram_bytes() -> usize {
+    0
+}
+
+/// S0: the window with frame time.
+fn run_window(cfg: SpikeConfig) {
     let present_mode = if cfg.window.vsync {
         PresentMode::AutoVsync
     } else {

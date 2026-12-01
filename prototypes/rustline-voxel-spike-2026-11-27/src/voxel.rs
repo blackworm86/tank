@@ -1,0 +1,659 @@
+// PROTOTYPE - NOT FOR PRODUCTION
+// The voxel world as a two-level brickmap (DESIGN.md section 2): a coarse grid of 8^3 cells, each one empty
+// (with a skip distance), uniform (one material, whole) or a brick of 512 voxels holding (material, damage).
+// Coordinates: x and z horizontal, y up, all in voxels of 25 cm. Layout of the grid and of a brick:
+// index = x + X * (y + Y * z), the same order a 3D texture uses (width x, height y, depth z) for S2.2.
+// `commit` and the GPU queue are used from S2.2 and S3 on (tested here).
+#![allow(dead_code)]
+
+use serde::Deserialize;
+
+/// Brick side in voxels. Part of the architecture (DESIGN.md section 2), not a tuning value.
+pub const B: usize = 8;
+const B3: usize = B * B * B;
+/// Bytes per brick: (material, damage) per voxel.
+pub const BRICK_BYTES: usize = B3 * 2;
+/// Largest skip distance an empty cell stores (cells of 8 voxels, Chebyshev).
+pub const SKIP_MAX: u8 = 7;
+
+const TAG_SHIFT: u32 = 30;
+const LOW: u32 = (1 << TAG_SHIFT) - 1;
+const TAG_EMPTY: u32 = 0;
+const TAG_UNIFORM: u32 = 1;
+const TAG_BRICK: u32 = 2;
+
+/// The world's size and the brick budget, from spike.toml `[world]`.
+#[derive(Deserialize, Clone, Debug)]
+pub struct WorldCfg {
+    /// Map size in metres: x (east), y (up), z (south).
+    pub size_m: [f32; 3],
+    /// Voxel side in metres (0.25 in DESIGN.md).
+    pub voxel_m: f32,
+    /// Bricks the store may hold at most (131072 = 128 MiB in DESIGN.md section 2).
+    pub brick_capacity: u32,
+    /// Cells of one commit above which the skip distances are rebuilt whole instead of box by box.
+    pub skip_rebuild_cells: u32,
+}
+
+/// One grid cell, decoded.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Cell {
+    /// Air; the skip distance (1..=7 cells) to the nearest cell that is not air.
+    Empty(u8),
+    /// The whole cell is one material, undamaged.
+    Uniform(u8),
+    /// The cell's voxels live in this brick.
+    Brick(u32),
+}
+
+impl Cell {
+    pub fn encode(self) -> u32 {
+        match self {
+            Cell::Empty(s) => (TAG_EMPTY << TAG_SHIFT) | s as u32,
+            Cell::Uniform(m) => (TAG_UNIFORM << TAG_SHIFT) | m as u32,
+            Cell::Brick(b) => (TAG_BRICK << TAG_SHIFT) | (b & LOW),
+        }
+    }
+    pub fn decode(v: u32) -> Cell {
+        match v >> TAG_SHIFT {
+            TAG_EMPTY => Cell::Empty((v & LOW) as u8),
+            TAG_UNIFORM => Cell::Uniform((v & LOW) as u8),
+            _ => Cell::Brick(v & LOW),
+        }
+    }
+    pub fn is_empty(self) -> bool {
+        matches!(self, Cell::Empty(_))
+    }
+}
+
+/// Counts for the measurement row.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Stats {
+    pub cells: usize,
+    pub empty: usize,
+    pub uniform: usize,
+    pub bricks_live: usize,
+    pub bricks_slots: usize,
+    /// Bytes of grid + bricks + height map actually held.
+    pub bytes: usize,
+}
+
+pub struct VoxelWorld {
+    /// Size in voxels.
+    pub dims: [usize; 3],
+    /// Size in cells.
+    pub cdims: [usize; 3],
+    pub grid: Vec<u32>,
+    /// Brick store: brick b at bytes [b * 1024, b * 1024 + 1024), voxel i at 2i (material) and 2i + 1 (damage).
+    pub bricks: Vec<u8>,
+    free: Vec<u32>,
+    capacity: u32,
+    /// Height of the top solid voxel + 1 per voxel column (0: no voxel), index x + X * z.
+    pub heights: Vec<u16>,
+    /// Cells touched since the last commit, and whether each was empty then (1 = no, 2 = yes, 0 = clean).
+    dirty_flag: Vec<u8>,
+    dirty: Vec<u32>,
+    /// Cells changed by commits, for the GPU upload of S2.2 (drained there).
+    pub changed: Vec<u32>,
+    skip_rebuild_cells: usize,
+}
+
+impl VoxelWorld {
+    /// An empty world. Every size must be a whole number of cells.
+    pub fn new(dims: [usize; 3], capacity: u32, skip_rebuild_cells: u32) -> Self {
+        assert!(dims.iter().all(|&d| d > 0 && d % B == 0), "world size {dims:?} must be a multiple of {B}");
+        let cdims = [dims[0] / B, dims[1] / B, dims[2] / B];
+        let n = cdims[0] * cdims[1] * cdims[2];
+        assert!((capacity as u64) <= LOW as u64, "brick capacity too large for the cell encoding");
+        Self {
+            dims,
+            cdims,
+            grid: vec![Cell::Empty(SKIP_MAX).encode(); n],
+            bricks: Vec::new(),
+            free: Vec::new(),
+            capacity,
+            heights: vec![0; dims[0] * dims[2]],
+            dirty_flag: vec![0; n],
+            dirty: Vec::new(),
+            changed: Vec::new(),
+            skip_rebuild_cells: skip_rebuild_cells as usize,
+        }
+    }
+
+    /// A world sized from spike.toml `[world]`.
+    pub fn from_cfg(w: &WorldCfg) -> Self {
+        let v = |m: f32| (m / w.voxel_m).round() as usize;
+        Self::new([v(w.size_m[0]), v(w.size_m[1]), v(w.size_m[2])], w.brick_capacity, w.skip_rebuild_cells)
+    }
+
+    #[inline]
+    pub fn cell_index(&self, cx: usize, cy: usize, cz: usize) -> usize {
+        cx + self.cdims[0] * (cy + self.cdims[1] * cz)
+    }
+
+    #[inline]
+    fn in_bounds(&self, x: i32, y: i32, z: i32) -> bool {
+        x >= 0 && y >= 0 && z >= 0 && (x as usize) < self.dims[0] && (y as usize) < self.dims[1] && (z as usize) < self.dims[2]
+    }
+
+    #[inline]
+    fn local(x: usize, y: usize, z: usize) -> usize {
+        (x % B) + B * ((y % B) + B * (z % B))
+    }
+
+    pub fn cell(&self, c: usize) -> Cell {
+        Cell::decode(self.grid[c])
+    }
+
+    /// The 1024 bytes of brick b.
+    pub fn brick(&self, b: u32) -> &[u8] {
+        let o = b as usize * BRICK_BYTES;
+        &self.bricks[o..o + BRICK_BYTES]
+    }
+
+    /// (material, damage) of a voxel; air outside the world.
+    pub fn get(&self, x: i32, y: i32, z: i32) -> (u8, u8) {
+        if !self.in_bounds(x, y, z) {
+            return (0, 0);
+        }
+        let (x, y, z) = (x as usize, y as usize, z as usize);
+        match self.cell(self.cell_index(x / B, y / B, z / B)) {
+            Cell::Empty(_) => (0, 0),
+            Cell::Uniform(m) => (m, 0),
+            Cell::Brick(b) => {
+                let o = b as usize * BRICK_BYTES + 2 * Self::local(x, y, z);
+                (self.bricks[o], self.bricks[o + 1])
+            }
+        }
+    }
+
+    fn mark_dirty(&mut self, c: usize, was_empty: bool) {
+        if self.dirty_flag[c] == 0 {
+            self.dirty_flag[c] = if was_empty { 2 } else { 1 };
+            self.dirty.push(c as u32);
+        }
+    }
+
+    /// A new brick filled with (m, 0). Panics when the store is full: the spike reports that as a failed budget.
+    fn alloc(&mut self, m: u8) -> u32 {
+        let b = match self.free.pop() {
+            Some(b) => b,
+            None => {
+                let n = (self.bricks.len() / BRICK_BYTES) as u32;
+                assert!(n < self.capacity, "brick store full: {} bricks (world.brick_capacity)", self.capacity);
+                self.bricks.resize(self.bricks.len() + BRICK_BYTES, 0);
+                n
+            }
+        };
+        let o = b as usize * BRICK_BYTES;
+        for v in self.bricks[o..o + BRICK_BYTES].chunks_exact_mut(2) {
+            v[0] = m;
+            v[1] = 0;
+        }
+        b
+    }
+
+    /// Makes cell c a brick (if it is not one) and returns it.
+    fn ensure_brick(&mut self, c: usize) -> u32 {
+        match self.cell(c) {
+            Cell::Brick(b) => b,
+            Cell::Empty(_) => {
+                let b = self.alloc(0);
+                self.grid[c] = Cell::Brick(b).encode();
+                b
+            }
+            Cell::Uniform(m) => {
+                let b = self.alloc(m);
+                self.grid[c] = Cell::Brick(b).encode();
+                b
+            }
+        }
+    }
+
+    /// Sets one voxel (air carries no damage). The cell is compacted, the heights and skip distances follow at
+    /// `commit`.
+    pub fn set(&mut self, x: i32, y: i32, z: i32, m: u8, dmg: u8) {
+        if !self.in_bounds(x, y, z) {
+            return;
+        }
+        let (x, y, z) = (x as usize, y as usize, z as usize);
+        let c = self.cell_index(x / B, y / B, z / B);
+        let cell = self.cell(c);
+        match cell {
+            Cell::Empty(_) if m == 0 => return,
+            Cell::Uniform(u) if u == m && dmg == 0 => return,
+            _ => {}
+        }
+        self.mark_dirty(c, cell.is_empty());
+        let b = self.ensure_brick(c);
+        let o = b as usize * BRICK_BYTES + 2 * Self::local(x, y, z);
+        self.bricks[o] = m;
+        self.bricks[o + 1] = if m == 0 { 0 } else { dmg };
+    }
+
+    /// Sets a whole cell to one material (0 = air), freeing its brick.
+    pub fn set_cell(&mut self, c: usize, m: u8) {
+        let cell = self.cell(c);
+        let same = match cell {
+            Cell::Empty(_) => m == 0,
+            Cell::Uniform(u) => u == m,
+            Cell::Brick(_) => false,
+        };
+        if same {
+            return;
+        }
+        self.mark_dirty(c, cell.is_empty());
+        if let Cell::Brick(b) = cell {
+            self.free.push(b);
+        }
+        self.grid[c] = if m == 0 { Cell::Empty(1) } else { Cell::Uniform(m) }.encode();
+    }
+
+    /// Writes every voxel of cell (cx, cy, cz) from f(lx, ly, lz) -> material (undamaged).
+    pub fn write_cell(&mut self, cx: usize, cy: usize, cz: usize, mut f: impl FnMut(usize, usize, usize) -> u8) {
+        let c = self.cell_index(cx, cy, cz);
+        let cell = self.cell(c);
+        self.mark_dirty(c, cell.is_empty());
+        let b = self.ensure_brick(c);
+        let o = b as usize * BRICK_BYTES;
+        for lz in 0..B {
+            for ly in 0..B {
+                for lx in 0..B {
+                    let i = o + 2 * (lx + B * (ly + B * lz));
+                    self.bricks[i] = f(lx, ly, lz);
+                    self.bricks[i + 1] = 0;
+                }
+            }
+        }
+    }
+
+    /// Fills the voxel box [lo, hi) with material m (0 = air): whole cells at once, the edges voxel by voxel.
+    pub fn fill_box(&mut self, lo: [i32; 3], hi: [i32; 3], m: u8) {
+        let lo = [0, 1, 2].map(|k| lo[k].max(0));
+        let hi = [0, 1, 2].map(|k| hi[k].min(self.dims[k] as i32));
+        if (0..3).any(|k| lo[k] >= hi[k]) {
+            return;
+        }
+        let bi = B as i32;
+        for cz in lo[2] / bi..=(hi[2] - 1) / bi {
+            for cy in lo[1] / bi..=(hi[1] - 1) / bi {
+                for cx in lo[0] / bi..=(hi[0] - 1) / bi {
+                    let c0 = [cx * bi, cy * bi, cz * bi];
+                    let whole = (0..3).all(|k| lo[k] <= c0[k] && c0[k] + bi <= hi[k]);
+                    if whole {
+                        let c = self.cell_index(cx as usize, cy as usize, cz as usize);
+                        self.set_cell(c, m);
+                        continue;
+                    }
+                    for z in lo[2].max(c0[2])..hi[2].min(c0[2] + bi) {
+                        for y in lo[1].max(c0[1])..hi[1].min(c0[1] + bi) {
+                            for x in lo[0].max(c0[0])..hi[0].min(c0[0] + bi) {
+                                self.set(x, y, z, m, 0);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// A brick whose voxels are all one material and whole goes back to Empty or Uniform; returns the new cell.
+    fn compact(&mut self, c: usize) -> Cell {
+        let Cell::Brick(b) = self.cell(c) else { return self.cell(c) };
+        let d = self.brick(b);
+        let m = d[0];
+        if d.chunks_exact(2).all(|v| v[0] == m && v[1] == 0) {
+            self.free.push(b);
+            let new = if m == 0 { Cell::Empty(1) } else { Cell::Uniform(m) };
+            self.grid[c] = new.encode();
+            return new;
+        }
+        Cell::Brick(b)
+    }
+
+    /// Applies the changes since the last commit: compacts the touched cells, updates the height map and the skip
+    /// distances, and queues the cells for the GPU (`changed`). Returns how many cells it handled.
+    pub fn commit(&mut self) -> usize {
+        let list = std::mem::take(&mut self.dirty);
+        let mut skip_cells: Vec<usize> = Vec::new();
+        let mut cols: Vec<(usize, usize)> = Vec::new();
+        let mut col_seen = std::collections::HashSet::new();
+        for &c in &list {
+            let c = c as usize;
+            let was_empty = self.dirty_flag[c] == 2;
+            self.dirty_flag[c] = 0;
+            let now = self.compact(c);
+            // A cell that became solid makes its neighbours' distances unsafe; one that is air now needs its own.
+            if now.is_empty() || was_empty {
+                skip_cells.push(c);
+            }
+            let cx = c % self.cdims[0];
+            let cz = c / (self.cdims[0] * self.cdims[1]);
+            if col_seen.insert((cx, cz)) {
+                cols.push((cx, cz));
+            }
+            self.changed.push(c as u32);
+        }
+        for (cx, cz) in cols {
+            self.update_heights_cell_column(cx, cz);
+        }
+        if skip_cells.len() > self.skip_rebuild_cells {
+            self.rebuild_skip_all();
+        } else {
+            for c in skip_cells {
+                let cx = (c % self.cdims[0]) as i32;
+                let cy = ((c / self.cdims[0]) % self.cdims[1]) as i32;
+                let cz = (c / (self.cdims[0] * self.cdims[1])) as i32;
+                let r = SKIP_MAX as i32;
+                self.rebuild_skip_box([cx - r, cy - r, cz - r], [cx + r, cy + r, cz + r]);
+            }
+        }
+        list.len()
+    }
+
+    /// Compacts every cell and rebuilds heights and skip distances from scratch (after generation).
+    pub fn rebuild(&mut self) {
+        for c in std::mem::take(&mut self.dirty) {
+            self.dirty_flag[c as usize] = 0;
+        }
+        for c in 0..self.grid.len() {
+            self.compact(c);
+        }
+        for cz in 0..self.cdims[2] {
+            for cx in 0..self.cdims[0] {
+                self.update_heights_cell_column(cx, cz);
+            }
+        }
+        self.rebuild_skip_all();
+        self.changed = (0..self.grid.len() as u32).collect();
+    }
+
+    /// Top solid voxel + 1 of the voxel column (x, z), from the cells down.
+    pub fn column_top(&self, x: usize, z: usize) -> u16 {
+        for cy in (0..self.cdims[1]).rev() {
+            match self.cell(self.cell_index(x / B, cy, z / B)) {
+                Cell::Empty(_) => continue,
+                Cell::Uniform(_) => return ((cy + 1) * B) as u16,
+                Cell::Brick(b) => {
+                    let d = self.brick(b);
+                    for ly in (0..B).rev() {
+                        if d[2 * ((x % B) + B * (ly + B * (z % B)))] != 0 {
+                            return (cy * B + ly + 1) as u16;
+                        }
+                    }
+                }
+            }
+        }
+        0
+    }
+
+    fn update_heights_cell_column(&mut self, cx: usize, cz: usize) {
+        for z in cz * B..(cz + 1) * B {
+            for x in cx * B..(cx + 1) * B {
+                self.heights[x + self.dims[0] * z] = self.column_top(x, z);
+            }
+        }
+    }
+
+    fn rebuild_skip_all(&mut self) {
+        let c = self.cdims;
+        self.rebuild_skip_box([0, 0, 0], [c[0] as i32 - 1, c[1] as i32 - 1, c[2] as i32 - 1]);
+    }
+
+    /// Recomputes the skip distance of the empty cells in the cell box [lo, hi] (inclusive). It works on the box
+    /// grown by SKIP_MAX, so every value written back is exact: a two-pass chamfer over the 26 neighbours gives
+    /// the exact Chebyshev distance, capped at SKIP_MAX. Outside the world counts as air.
+    pub fn rebuild_skip_box(&mut self, lo: [i32; 3], hi: [i32; 3]) {
+        let r = SKIP_MAX as i32;
+        let cd = [self.cdims[0] as i32, self.cdims[1] as i32, self.cdims[2] as i32];
+        let lo = [0, 1, 2].map(|k| lo[k].max(0));
+        let hi = [0, 1, 2].map(|k| hi[k].min(cd[k] - 1));
+        if (0..3).any(|k| lo[k] > hi[k]) {
+            return;
+        }
+        let glo = [0, 1, 2].map(|k| (lo[k] - r).max(0));
+        let ghi = [0, 1, 2].map(|k| (hi[k] + r).min(cd[k] - 1));
+        let n = [0, 1, 2].map(|k| (ghi[k] - glo[k] + 1) as usize);
+        let idx = |x: usize, y: usize, z: usize| x + n[0] * (y + n[1] * z);
+        let mut d = vec![SKIP_MAX; n[0] * n[1] * n[2]];
+        for z in 0..n[2] {
+            for y in 0..n[1] {
+                for x in 0..n[0] {
+                    let c = self.cell_index(x + glo[0] as usize, y + glo[1] as usize, z + glo[2] as usize);
+                    if !self.cell(c).is_empty() {
+                        d[idx(x, y, z)] = 0;
+                    }
+                }
+            }
+        }
+        // Forward pass: the 13 neighbours already visited in (z, y, x) order; backward: the other 13.
+        for pass in 0..2 {
+            let fwd = pass == 0;
+            for zi in 0..n[2] {
+                let z = if fwd { zi } else { n[2] - 1 - zi };
+                for yi in 0..n[1] {
+                    let y = if fwd { yi } else { n[1] - 1 - yi };
+                    for xi in 0..n[0] {
+                        let x = if fwd { xi } else { n[0] - 1 - xi };
+                        let i = idx(x, y, z);
+                        let mut v = d[i];
+                        if v == 0 {
+                            continue;
+                        }
+                        for dz in -1i32..=1 {
+                            for dy in -1i32..=1 {
+                                for dx in -1i32..=1 {
+                                    let before = (dz, dy, dx) < (0, 0, 0);
+                                    if (dz, dy, dx) == (0, 0, 0) || before != fwd {
+                                        continue;
+                                    }
+                                    let (nx, ny, nz) = (x as i32 + dx, y as i32 + dy, z as i32 + dz);
+                                    if nx < 0 || ny < 0 || nz < 0 || nx >= n[0] as i32 || ny >= n[1] as i32 || nz >= n[2] as i32 {
+                                        continue;
+                                    }
+                                    let w = d[idx(nx as usize, ny as usize, nz as usize)].saturating_add(1);
+                                    if w < v {
+                                        v = w;
+                                    }
+                                }
+                            }
+                        }
+                        d[i] = v;
+                    }
+                }
+            }
+        }
+        for cz in lo[2]..=hi[2] {
+            for cy in lo[1]..=hi[1] {
+                for cx in lo[0]..=hi[0] {
+                    let c = self.cell_index(cx as usize, cy as usize, cz as usize);
+                    if self.cell(c).is_empty() {
+                        let v = d[idx((cx - glo[0]) as usize, (cy - glo[1]) as usize, (cz - glo[2]) as usize)];
+                        self.grid[c] = Cell::Empty(v.clamp(1, SKIP_MAX)).encode();
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn stats(&self) -> Stats {
+        let mut s = Stats { cells: self.grid.len(), ..Default::default() };
+        for &v in &self.grid {
+            match Cell::decode(v) {
+                Cell::Empty(_) => s.empty += 1,
+                Cell::Uniform(_) => s.uniform += 1,
+                Cell::Brick(_) => s.bricks_live += 1,
+            }
+        }
+        s.bricks_slots = self.bricks.len() / BRICK_BYTES;
+        s.bytes = self.grid.len() * 4 + self.bricks.len() + self.heights.len() * 2;
+        s
+    }
+
+    /// A hash of every voxel's (material, damage), for the determinism test and the measurement row.
+    pub fn content_hash(&self) -> u64 {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        let mut eat = |b: u8| {
+            h ^= b as u64;
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        };
+        for &v in &self.grid {
+            match Cell::decode(v) {
+                Cell::Empty(_) => eat(0),
+                Cell::Uniform(m) => {
+                    eat(1);
+                    eat(m);
+                }
+                Cell::Brick(b) => {
+                    eat(2);
+                    for &x in self.brick(b) {
+                        eat(x);
+                    }
+                }
+            }
+        }
+        h
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn small() -> VoxelWorld {
+        VoxelWorld::new([64, 64, 64], 4096, 64)
+    }
+
+    /// Every empty cell's skip s: no cell within Chebyshev distance s - 1 is solid.
+    fn check_skip(w: &VoxelWorld) {
+        let cd = w.cdims.map(|v| v as i32);
+        for cz in 0..cd[2] {
+            for cy in 0..cd[1] {
+                for cx in 0..cd[0] {
+                    let Cell::Empty(s) = w.cell(w.cell_index(cx as usize, cy as usize, cz as usize)) else { continue };
+                    assert!((1..=SKIP_MAX).contains(&s));
+                    let r = s as i32 - 1;
+                    for z in (cz - r).max(0)..=(cz + r).min(cd[2] - 1) {
+                        for y in (cy - r).max(0)..=(cy + r).min(cd[1] - 1) {
+                            for x in (cx - r).max(0)..=(cx + r).min(cd[0] - 1) {
+                                let c = w.cell_index(x as usize, y as usize, z as usize);
+                                assert!(w.cell(c).is_empty(), "cell ({cx},{cy},{cz}) skip {s} but ({x},{y},{z}) is solid");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn cell_encoding_round_trips() {
+        for c in [Cell::Empty(1), Cell::Empty(7), Cell::Uniform(17), Cell::Uniform(255), Cell::Brick(0), Cell::Brick(131_071)] {
+            assert_eq!(Cell::decode(c.encode()), c);
+        }
+    }
+
+    #[test]
+    fn set_and_get_a_voxel() {
+        let mut w = small();
+        assert_eq!(w.get(10, 20, 30), (0, 0));
+        w.set(10, 20, 30, 17, 40);
+        assert_eq!(w.get(10, 20, 30), (17, 40));
+        assert_eq!(w.get(11, 20, 30), (0, 0));
+        assert_eq!(w.get(-1, 0, 0), (0, 0), "outside is air");
+        w.commit();
+        assert_eq!(w.get(10, 20, 30), (17, 40));
+        assert_eq!(w.stats().bricks_live, 1);
+    }
+
+    #[test]
+    fn uniform_cell_turns_into_brick_and_back() {
+        let mut w = small();
+        w.fill_box([8, 8, 8], [16, 16, 16], 4);
+        w.commit();
+        let c = w.cell_index(1, 1, 1);
+        assert_eq!(w.cell(c), Cell::Uniform(4), "a whole cell stays uniform");
+        assert_eq!(w.stats().bricks_live, 0);
+        w.set(9, 9, 9, 0, 0);
+        assert!(matches!(w.cell(c), Cell::Brick(_)), "one voxel taken out makes a brick");
+        assert_eq!(w.get(9, 9, 9), (0, 0));
+        assert_eq!(w.get(10, 9, 9), (4, 0));
+        w.commit();
+        assert!(matches!(w.cell(c), Cell::Brick(_)));
+        w.set(9, 9, 9, 4, 0);
+        w.commit();
+        assert_eq!(w.cell(c), Cell::Uniform(4), "filled back whole: brick freed");
+        assert_eq!(w.stats().bricks_live, 0);
+        assert_eq!(w.stats().bricks_slots, 1, "the slot stays for reuse");
+        w.set(20, 20, 20, 3, 0);
+        w.commit();
+        assert_eq!(w.stats().bricks_slots, 1, "a new brick reuses the freed slot");
+    }
+
+    #[test]
+    fn damaged_voxel_keeps_the_brick() {
+        let mut w = small();
+        w.fill_box([0, 0, 0], [8, 8, 8], 17);
+        w.set(3, 3, 3, 17, 100);
+        w.commit();
+        assert!(matches!(w.cell(0), Cell::Brick(_)));
+        assert_eq!(w.get(3, 3, 3), (17, 100));
+    }
+
+    #[test]
+    fn emptied_brick_is_freed() {
+        let mut w = small();
+        w.set(5, 5, 5, 18, 0);
+        w.commit();
+        assert_eq!(w.stats().bricks_live, 1);
+        w.set(5, 5, 5, 0, 0);
+        w.commit();
+        assert_eq!(w.stats().bricks_live, 0);
+        assert!(w.cell(0).is_empty());
+    }
+
+    #[test]
+    fn height_map_follows_changes() {
+        let mut w = small();
+        w.fill_box([0, 0, 0], [64, 12, 64], 3);
+        w.commit();
+        assert_eq!(w.heights[5 + 64 * 7], 12);
+        w.set(5, 30, 7, 17, 0);
+        w.commit();
+        assert_eq!(w.heights[5 + 64 * 7], 31);
+        w.set(5, 30, 7, 0, 0);
+        w.fill_box([4, 8, 6], [7, 12, 9], 0);
+        w.commit();
+        assert_eq!(w.heights[5 + 64 * 7], 8, "a hole lowers the column");
+        assert_eq!(w.heights[0], 12);
+    }
+
+    #[test]
+    fn skip_distances_are_safe() {
+        let mut w = small();
+        w.fill_box([0, 0, 0], [64, 9, 64], 3);
+        w.set(40, 50, 40, 17, 0);
+        w.rebuild();
+        check_skip(&w);
+        assert_eq!(w.cell(w.cell_index(5, 3, 5)), Cell::Empty(2), "two cells above solid ground");
+        // Incremental: a new solid cell lowers the distances round it, a removed one raises nothing unsafe.
+        w.set(8, 40, 8, 18, 0);
+        w.commit();
+        check_skip(&w);
+        w.set(40, 50, 40, 0, 0);
+        w.commit();
+        check_skip(&w);
+        w.fill_box([16, 0, 16], [40, 9, 40], 0);
+        w.commit();
+        check_skip(&w);
+    }
+
+    #[test]
+    #[should_panic(expected = "brick store full")]
+    fn full_store_is_reported() {
+        let mut w = VoxelWorld::new([64, 64, 64], 2, 64);
+        w.set(1, 1, 1, 3, 0);
+        w.set(9, 1, 1, 3, 0);
+        w.set(17, 1, 1, 3, 0);
+    }
+}
