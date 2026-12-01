@@ -172,6 +172,13 @@ statics_iter = 3            # da config.js statics_iter @fc9b0d0
 struct_weak = 0.8           # da config.js struct_weak @fc9b0d0
 collapse_delay = 0.7        # da config.js collapse_delay @fc9b0d0 (times 0.5-1.5 at random, structs.js structCheck)
 creak_seed = 1955           # spike: seed of that random factor
+# S4.5: the birth of the pieces (S4-SOLVER.md sections 6 and 10).
+max_side = 64               # spike: a piece longer than this (voxels) is cut on a grid with a random origin (DESIGN.md section 4)
+max_boxes = 12              # spike: boxes of a piece at most; beyond, half and quarter resolution (section 6)
+edit_cap_ms = 4.0           # spike: the one cap of the world's edits a frame on the main thread (section 10)
+commit_reserve_ms = 1.0     # spike: births stop this short of the cap, for the frame's one commit
+birth_late_s = 0.25         # spike: a birth waiting longer than this goes even over the cap (section 10)
+birth_wait_frames = 6       # spike: frames a birth waits at most for the physics tiles under its box (section 6)
 
 # S4.3: the physics world of the collapses (S4-SOLVER.md sections 7, 8, 10 and 15; src/physics.rs).
 [physics]

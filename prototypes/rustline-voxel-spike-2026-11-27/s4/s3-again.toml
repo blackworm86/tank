@@ -1,0 +1,20 @@
+# PROTOTYPE - NOT FOR PRODUCTION
+# S4.5 (S4-SOLVER.md section 10): the S3.3 load test again with the frame's one commit and the commit() fix, with no
+# collapse and no physics (as S3.3 ran), to check the S3 path did not get worse. Over the S3.6 file it redoes S3.6:
+#   cargo run --release -- spike.toml s4/s3-again.toml
+#   cargo run --release -- spike.toml s36/load-elements.toml s4/s3-again.toml s4/s36-again.toml
+
+[measure]
+phase = "S4.5"
+scenario = "S3.3 rifatta col commit unico per frame e la correzione di commit(), senza crolli"
+
+[load]
+enabled = true
+frames_tsv = "evidence/s4-5-s3-3-frames.tsv"
+screenshot = ""
+
+[collapse]
+enabled = false
+
+[physics]
+enabled = false

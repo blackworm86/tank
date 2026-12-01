@@ -531,8 +531,10 @@ mod tests {
         w.commit();
         let q = UploadQueue::default();
         let ad = UVec3::new(4, 4, 4);
-        assert_eq!(queue_changed(&mut w, ad, &q), 1);
+        // S4.5: the cell, then the empty cells round it whose skip distance it lowered (63 in this 4^3-cell world).
+        assert_eq!(queue_changed(&mut w, ad, &q), 64);
         let u = q.0.lock().unwrap();
+        assert!(u.items.iter().skip(1).all(|i| i.brick.is_none()), "the neighbours are cells only");
         let item = &u.items[0];
         assert_eq!(item.cell, [0, 0, 0]);
         let (slot, bytes) = item.brick.as_ref().expect("a brick");
