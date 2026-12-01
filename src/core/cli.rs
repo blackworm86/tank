@@ -1,0 +1,127 @@
+//! The command line: which values file to read and whether this is an automatic run.
+
+use std::path::PathBuf;
+
+use bevy::prelude::Resource;
+
+use crate::config::{DEFAULT_CONFIG_PATH, RunCfg};
+
+/// What the command line asked for, before the values file is read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Cli {
+    /// The values file.
+    pub config_path: PathBuf,
+    /// `--smoke`: start, draw a few frames, exit.
+    pub smoke: bool,
+    /// `--shot <file>`: start, take one screenshot, exit.
+    pub shot: Option<PathBuf>,
+}
+
+impl Cli {
+    /// How to call the game.
+    pub const USAGE: &'static str = "usage: rustline [--config <file>] [--smoke | --shot <file.png>]";
+
+    /// Reads the arguments after the program name.
+    pub fn parse(args: &[String]) -> Result<Self, String> {
+        let mut cli = Cli { config_path: PathBuf::from(DEFAULT_CONFIG_PATH), smoke: false, shot: None };
+        let mut it = args.iter();
+        while let Some(a) = it.next() {
+            match a.as_str() {
+                "--config" => cli.config_path = it.next().ok_or("--config needs a file")?.into(),
+                "--smoke" => cli.smoke = true,
+                "--shot" => cli.shot = Some(it.next().ok_or("--shot needs a file")?.into()),
+                other => return Err(format!("unknown argument '{other}'")),
+            }
+        }
+        if cli.smoke && cli.shot.is_some() {
+            return Err("--smoke and --shot are two different runs: pick one".into());
+        }
+        Ok(cli)
+    }
+}
+
+/// How this run ends.
+#[derive(Resource, Debug, Clone, PartialEq, Eq)]
+pub enum RunMode {
+    /// The player closes the window.
+    Play,
+    /// Exits cleanly after `frames` frames and prints the frame numbers.
+    Smoke {
+        /// Frames drawn before exiting.
+        frames: u32,
+    },
+    /// Takes a screenshot on frame `at`, prints the frame numbers and exits `exit_after` frames later.
+    Shot {
+        /// The image file.
+        path: PathBuf,
+        /// The frame of the screenshot.
+        at: u32,
+        /// Frames waited after it so the file is written.
+        exit_after: u32,
+    },
+}
+
+impl RunMode {
+    /// The run the command line asked for, with its frame counts from the values file.
+    pub fn from_cli(cli: &Cli, run: &RunCfg) -> Self {
+        match (&cli.shot, cli.smoke) {
+            (Some(path), _) => {
+                RunMode::Shot { path: path.clone(), at: run.shot_after_frames, exit_after: run.shot_exit_frames }
+            }
+            (None, true) => RunMode::Smoke { frames: run.smoke_frames },
+            (None, false) => RunMode::Play,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
+
+    fn run_cfg() -> RunCfg {
+        RunCfg { smoke_frames: 7, shot_after_frames: 11, shot_exit_frames: 3 }
+    }
+
+    #[test]
+    fn no_arguments_is_play_with_the_default_values_file() {
+        let cli = Cli::parse(&[]).unwrap();
+        assert_eq!(cli.config_path, PathBuf::from(DEFAULT_CONFIG_PATH));
+        assert_eq!(RunMode::from_cli(&cli, &run_cfg()), RunMode::Play);
+    }
+
+    #[test]
+    fn smoke_takes_its_frames_from_the_values_file() {
+        let cli = Cli::parse(&args(&["--smoke"])).unwrap();
+        assert_eq!(RunMode::from_cli(&cli, &run_cfg()), RunMode::Smoke { frames: 7 });
+    }
+
+    #[test]
+    fn shot_takes_its_file_and_frames() {
+        let cli = Cli::parse(&args(&["--config", "x.toml", "--shot", "a.png"])).unwrap();
+        assert_eq!(cli.config_path, PathBuf::from("x.toml"));
+        assert_eq!(
+            RunMode::from_cli(&cli, &run_cfg()),
+            RunMode::Shot { path: "a.png".into(), at: 11, exit_after: 3 }
+        );
+    }
+
+    #[test]
+    fn a_flag_without_its_file_is_refused() {
+        assert!(Cli::parse(&args(&["--shot"])).is_err());
+        assert!(Cli::parse(&args(&["--config"])).is_err());
+    }
+
+    #[test]
+    fn an_unknown_argument_is_refused_naming_it() {
+        assert!(Cli::parse(&args(&["--fast"])).unwrap_err().contains("--fast"));
+    }
+
+    #[test]
+    fn smoke_and_shot_together_are_refused() {
+        assert!(Cli::parse(&args(&["--smoke", "--shot", "a.png"])).is_err());
+    }
+}

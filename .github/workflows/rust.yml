@@ -1,0 +1,22 @@
+# Rustline Commander: the game's tests on every push to main and every pull request (ADR-0001; the studio's
+# CI rule in .claude/docs/coding-standards.md). Windows, as the game's target platform (project.yaml).
+name: rust
+
+on:
+  push:
+    branches: [main]
+    paths: ["src/**", "tests/**", "config/**", "Cargo.toml", "Cargo.lock", ".github/workflows/rust.yml"]
+  pull_request:
+    paths: ["src/**", "tests/**", "config/**", "Cargo.toml", "Cargo.lock", ".github/workflows/rust.yml"]
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust 1.100.1 (ADR-0001)
+        run: rustup toolchain install 1.100.1 --profile minimal && rustup default 1.100.1
+      - uses: Swatinem/rust-cache@v2
+      # The dev profile: the release profile's LTO would triple the build time for the same answer.
+      - name: Tests
+        run: cargo test --locked

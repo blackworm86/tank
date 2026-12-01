@@ -5,14 +5,19 @@ Each agent owns a specific domain, enforcing separation of concerns and quality.
 
 ## Technology Stack
 
-- **Engine**: [CHOOSE: Web / Godot 4 / Unity / Unreal Engine 5]
-- **Language**: [CHOOSE: TypeScript / GDScript / C# / C++ / Blueprint]
+- **Engine**: Bevy 0.20.1 (wgpu 30), physics bevy_rapier3d 0.37.0, all pinned with `=`
+  ([ADR-0001](docs/architecture/adr-0001-engine-rust-bevy.md))
+- **Language**: Rust stable 1.100.1, edition 2024
 - **Version Control**: Git with trunk-based development
-- **Build System**: [SPECIFY after choosing engine]
-- **Asset Pipeline**: [SPECIFY after choosing engine]
+- **Build System**: Cargo, at the repo root (`cargo run --release`, `cargo test --release`);
+  code in `src/`, integration tests in `tests/`, unit tests beside the code
+- **Asset Pipeline**: game values in `config/*.toml`; models from `tools/asset-pipeline/` (Blender)
+- **Port plan**: [production/porting-plan.md](production/porting-plan.md); the JS prototype in
+  `prototypes/rustline-commander/` is the rules reference, read at pinned commits
 
-> **Note**: Engine-specialist agents exist for Godot, Unity, and Unreal with
-> dedicated sub-specialists. Use the set matching your engine.
+> **Note**: Bevy has no engine-specialist agents. `project.yaml` routes code to
+> `engine-programmer`, shaders to `technical-artist`, UI to `ui-programmer`.
+> Check Bevy APIs against the pinned sources in `~/.cargo/registry`, not memory.
 
 ## Project Structure
 

@@ -39,6 +39,28 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
 | **P5** | Nemici e missione: un tipo di nemico con la sua IA, una missione con l'uscita, vittoria e sconfitta. **Fine della fetta verticale.** | Una partita giocabile dall'inizio alla fine; prova del direttore. |
 | **P6+** | Si allarga, nell'ordine che sceglierà il direttore dopo P5: fuoco, fumo e acqua; campagna ad albero alla FTL; officina e moduli; squadre e reclutamento; nebbia di guerra e minimappa; HUD; mappe procedurali e grandi; formazioni; il resto del JS. | Una fase per sistema, con la stessa prova. |
 
+## Stato
+
+- **ADR-0001 accettato** dal direttore il 2026-12-01 ("Accetto").
+- **P0 fatto** (2026-12-01):
+  - il workspace Cargo alla radice e i cinque plugin per strato (`src/core`, `world`, `systems`, `content`,
+    `presentation`);
+  - i valori in `config/game.toml`, controllati all'avvio con il nome del campo sbagliato;
+  - il passo fisso a 60 Hz e il seme come in config.js;
+  - l'overlay con fps, ms per frame, peggiore e p99;
+  - due corse automatiche: `--smoke` e `--shot <file>`;
+  - `project.yaml` con il motore, lo stack in CLAUDE.md, `docs/engine-reference/bevy/VERSION.md` e la CI
+    (`.github/workflows/rust.yml`, `cargo test` su Windows).
+
+  La prova:
+  - `cargo test --release`: 40 test verdi (26 unitari, 3 di avvio, 11 di documentazione);
+  - smoke: 180 frame misurati, media 1,46 ms (683 fps), p99 3,25 ms, peggiore 3,65 ms, 0 frame sopra 16,6 ms;
+  - screenshot `production/qa/evidence/porting-p0-window.png`: 645 fps, peggiore 1,97 ms sulla scena di prova.
+
+  Nota: lo studio segnala `engine.name: Bevy` come valore fuori dalla sua lista (Godot, Unity, Unreal, Web), ma lo
+  legge comunque. Non serve cambiare la lista.
+- **Prossima: P1**, mondo e rendering.
+
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre
 in P4-P5.

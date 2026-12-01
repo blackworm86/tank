@@ -1,0 +1,39 @@
+# Rustline Commander: the game, in Rust + Bevy (ADR-0001, docs/architecture/adr-0001-engine-rust-bevy.md).
+# The plan of the port is production/porting-plan.md.
+
+[workspace]
+# The prototypes keep their own Cargo projects and are never part of the game (.claude/rules/prototype-code.md).
+exclude = ["prototypes", "tools"]
+
+[package]
+name = "rustline"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97.1"
+publish = false
+description = "Rustline Commander: real-time tactics with a tank and its squads in a world of real voxels."
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "rustline"
+path = "src/main.rs"
+
+[dependencies]
+# Pinned with `=`: they change only with a new ADR (ADR-0001, Decision 1).
+bevy = { version = "=0.20.1" }
+serde = { version = "1", features = ["derive"] }
+toml = "0.9"
+
+# Fast iteration: our code lightly optimised, dependencies fully optimised.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+# Measurements are taken only in --release, as in the voxel spike.
+[profile.release]
+codegen-units = 1
+lto = "thin"
