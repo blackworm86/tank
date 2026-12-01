@@ -71,6 +71,8 @@ Lezioni della Tecnica e del Camion predoni (iterazioni 172-173):
   sopra la ruota, al piede davanti.
 - La scatola della vista di lato si stringe sul mezzo, non sull'ombra: se resta vuota in fondo, la scala di tutte le
   viste è sbagliata.
+- Le sagome si confrontano piene: i buchi del concept e del modello (roll-bar, tra i cingoli) sono riempiti
+  (iterazione 174). Una tavola senza vista dall'alto si misura sulle tre che ha.
 - Allungare il modello cambia la scala di tutte le viste (la lunghezza di lato è il metro): un pezzo che sporge di
   poco si verifica sul totale, non solo sulla vista di lato.
 
