@@ -1,0 +1,212 @@
+{
+ "results": [
+  {
+   "metodo": "A",
+   "soldati": 24,
+   "fps": 10,
+   "frame_p95_ms": 100,
+   "cpu_ms": 4.61,
+   "gpu_ms": 26.84,
+   "draw_calls": 242,
+   "triangoli": 35690
+  },
+  {
+   "metodo": "A",
+   "soldati": 60,
+   "fps": 10,
+   "frame_p95_ms": 100,
+   "cpu_ms": 10.29,
+   "gpu_ms": 101.89,
+   "draw_calls": 602,
+   "triangoli": 89222
+  },
+  {
+   "metodo": "A",
+   "soldati": 100,
+   "fps": 10,
+   "frame_p95_ms": 100,
+   "cpu_ms": 18.45,
+   "gpu_ms": 104.39,
+   "draw_calls": 1002,
+   "triangoli": 148702
+  },
+  {
+   "metodo": "A",
+   "soldati": 150,
+   "fps": 10,
+   "frame_p95_ms": 100,
+   "cpu_ms": 31.54,
+   "gpu_ms": 94.44,
+   "draw_calls": 1502,
+   "triangoli": 223052
+  },
+  {
+   "metodo": "A",
+   "soldati": 250,
+   "fps": 10,
+   "frame_p95_ms": 100,
+   "cpu_ms": 44.89,
+   "gpu_ms": 95.45,
+   "draw_calls": 2502,
+   "triangoli": 371752
+  },
+  {
+   "metodo": "A2",
+   "soldati": 24,
+   "fps": 10.8,
+   "frame_p95_ms": 100,
+   "cpu_ms": 1.5,
+   "gpu_ms": 0.26,
+   "draw_calls": 26,
+   "triangoli": 35690
+  },
+  {
+   "metodo": "A2",
+   "soldati": 60,
+   "fps": 10.8,
+   "frame_p95_ms": 100,
+   "cpu_ms": 3.52,
+   "gpu_ms": 0.59,
+   "draw_calls": 62,
+   "triangoli": 89222
+  },
+  {
+   "metodo": "A2",
+   "soldati": 100,
+   "fps": 10.3,
+   "frame_p95_ms": 100,
+   "cpu_ms": 4.1,
+   "gpu_ms": 0.95,
+   "draw_calls": 102,
+   "triangoli": 148702
+  },
+  {
+   "metodo": "A2",
+   "soldati": 150,
+   "fps": 10.1,
+   "frame_p95_ms": 100,
+   "cpu_ms": 6.98,
+   "gpu_ms": 1.41,
+   "draw_calls": 152,
+   "triangoli": 223052
+  },
+  {
+   "metodo": "A2",
+   "soldati": 250,
+   "fps": 10.7,
+   "frame_p95_ms": 100,
+   "cpu_ms": 10.83,
+   "gpu_ms": 2.31,
+   "draw_calls": 252,
+   "triangoli": 371752
+  },
+  {
+   "metodo": "B",
+   "soldati": 24,
+   "fps": 10.7,
+   "frame_p95_ms": 100,
+   "cpu_ms": 0.32,
+   "gpu_ms": 0.06,
+   "draw_calls": 3,
+   "triangoli": 35690
+  },
+  {
+   "metodo": "B",
+   "soldati": 60,
+   "fps": 10,
+   "frame_p95_ms": 100,
+   "cpu_ms": 0.29,
+   "gpu_ms": 0.08,
+   "draw_calls": 3,
+   "triangoli": 89222
+  },
+  {
+   "metodo": "B",
+   "soldati": 100,
+   "fps": 10.2,
+   "frame_p95_ms": 100,
+   "cpu_ms": 0.31,
+   "gpu_ms": 0.1,
+   "draw_calls": 3,
+   "triangoli": 148702
+  },
+  {
+   "metodo": "B",
+   "soldati": 150,
+   "fps": 10.3,
+   "frame_p95_ms": 100,
+   "cpu_ms": 0.28,
+   "gpu_ms": 0.13,
+   "draw_calls": 3,
+   "triangoli": 223052
+  },
+  {
+   "metodo": "B",
+   "soldati": 250,
+   "fps": 10.3,
+   "frame_p95_ms": 100,
+   "cpu_ms": 0.23,
+   "gpu_ms": 0.18,
+   "draw_calls": 3,
+   "triangoli": 371752
+  },
+  {
+   "metodo": "C",
+   "soldati": 24,
+   "fps": 10.2,
+   "frame_p95_ms": 100,
+   "cpu_ms": 0.21,
+   "gpu_ms": 0.06,
+   "draw_calls": 3,
+   "triangoli": 35690
+  },
+  {
+   "metodo": "C",
+   "soldati": 60,
+   "fps": 11.2,
+   "frame_p95_ms": 100,
+   "cpu_ms": 0.3,
+   "gpu_ms": 0.08,
+   "draw_calls": 3,
+   "triangoli": 89222
+  },
+  {
+   "metodo": "C",
+   "soldati": 100,
+   "fps": 12,
+   "frame_p95_ms": 100,
+   "cpu_ms": 0.28,
+   "gpu_ms": 0.1,
+   "draw_calls": 3,
+   "triangoli": 148702
+  },
+  {
+   "metodo": "C",
+   "soldati": 150,
+   "fps": 10.6,
+   "frame_p95_ms": 100,
+   "cpu_ms": 0.26,
+   "gpu_ms": 0.12,
+   "draw_calls": 3,
+   "triangoli": 223052
+  },
+  {
+   "metodo": "C",
+   "soldati": 250,
+   "fps": 10.5,
+   "frame_p95_ms": 100,
+   "cpu_ms": 0.3,
+   "gpu_ms": 0.17,
+   "draw_calls": 3,
+   "triangoli": 371752
+  }
+ ],
+ "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Claude/7.37095.0 Chrome/156.0.8078.100 Safari/537.36 MSIX",
+ "gpu": "ANGLE (NVIDIA, NVIDIA GeForce GTX 1080 Ti (0x00001B06) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+ "size": [
+  1600,
+  900,
+  1
+ ],
+ "visible": "visible"
+}

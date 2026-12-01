@@ -149,6 +149,32 @@ Il lavoro di Claude quando l'utente scrive "caricate" o "rivisto":
 - Nel gioco: `ASSETS.anims[id]` tiene le clip; il banco fanteria (`js/content/base/inflab.js`, dal titolo con F) clona il modello con lo scheletro e mostra lo schema a due strati, gambe e busto, con il busto girato verso il bersaglio e sparo e colpito sommati. La partita non usa ancora il modello: i soldati restano quelli in codice.
 - Prove: `production/qa/evidence/i162_fuciliere_*`.
 
+## Il Fuciliere v2: misurato sul concept (2026-12-01)
+
+Il direttore ha scartato il primo modello ("fa schifo") e ha scelto una pipeline fatta in casa, senza servizi
+image-to-3D, perché i soldati restino nello stile dei mezzi: colori piatti con l'usura del gioco, budget 1200-1500
+triangoli se le prestazioni reggono.
+
+- **Misura del concept** (`tools/asset-pipeline/concept_measure.py`): la specifica dice dove stanno nel concept le
+  viste ortogonali (`concept_views`: colonna centrale, cima dell'elmetto, suola, poligoni da ignorare come il fucile).
+  Lo script ritaglia le sagome, le porta in un riferimento comune (metri, 200 px/m) e scrive il profilo a ogni 2 cm.
+- **Corpo continuo**: i pezzi `loft` sono sezioni (centro, larghezza, profondità, pesi) unite in fila lungo le ossa,
+  con il profilo a superellisse. I pesi sfumano tra due ossa su bacino, vita, spalle, gomiti, polsi, ginocchia e
+  caviglie, così la pelle si piega invece di spezzarsi. L'equipaggiamento (cinturone, due giberne doppie, tasche sui
+  fianchi, bretelle, cinghia del fucile, taschini, zaino con patta e tasca) resta in pezzi rigidi, legati a un osso o a
+  una miscela di ossa (`wt`).
+- **Verifica della sagoma**: `soldier.py` mette il modello nella posa del concept (A con i gomiti un po' piegati, i
+  piedi aperti), toglie il fucile e lo rende ortogonale da fronte, lato e dietro. `concept_measure.py --compare` calcola
+  la sovrapposizione (IoU) e compone il confronto e la tavola concept/modello. Il modello raggiunge 0,84
+  (fronte 0,86, lato 0,89, dietro 0,79); il dietro paga lo zaino e il busto più largo del concept.
+- **LOD dalla stessa specifica** (`lod_parts`): ogni pezzo può dire a quale livello sparisce (`lod`). I loft tengono
+  meno anelli e meno lati, e `cap2` chiude un loft al livello 2. Nello stesso `.glb` ci sono `BODY`, `BODY_LOD1` e
+  `BODY_LOD2` sullo stesso scheletro: 1487, 574 e 208 triangoli. Il controllo li conta a parte, ciascuno contro la sua
+  quota del budget (45% e 15%).
+- Scheletro: avambraccio e mano più lunghi (polso a 0,84 m, punta della mano a 0,73 m). Le animazioni sono le stesse
+  13: la cinematica inversa usa le lunghezze nuove.
+- Nel banco fanteria L cambia il LOD mostrato. Il benchmark usa il LOD0, il caso peggiore.
+
 ## Decisioni aperte
 
 - Quando e come il Fuciliere entra in partita (al posto del soldato a cubi), e gli altri soldati sullo stesso scheletro.

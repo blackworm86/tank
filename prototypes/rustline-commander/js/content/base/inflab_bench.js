@@ -128,7 +128,10 @@ function benchSetup() {
   const s = new THREE.Scene(); modelsLights(s, 0xb9c4c8);
   const gnd = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshLambertMaterial({ color: 0x8c8266 })); gnd.rotation.x = -Math.PI / 2; s.add(gnd);
   const g5 = new THREE.GridHelper(200, 40, 0x6e6650, 0x6e6650); g5.position.y = 0.01; s.add(g5);
-  const src = ASSETS.scene[id], clips = ASSETS.anims[id];
+  // the full model (LOD0) only: the worst case; BODY_LOD1 and BODY_LOD2 taken off a copy
+  const src = THREE_ADDONS.SkeletonUtils.clone(ASSETS.scene[id]), clips = ASSETS.anims[id];
+  const lodNodes = []; src.traverse(o => { if (/^BODY_LOD\d/.test(o.name)) lodNodes.push(o); });
+  for (const o of lodNodes) o.parent.remove(o);
   const root = src.getObjectByName('SOLDIER'), meta = JSON.parse((root && root.userData.anims) || '{}');
   BENCH = { s, src, clips, meta, uTime: { value: 0 }, cam: new THREE.PerspectiveCamera(tune.cam_fov, W / H, 1, 1500), results: [], samples: [], gpu: [], method: 'C', n: 100, near: false, units: [], objs: [], t: 0, last: 0 };
   const t0 = performance.now();
