@@ -5,8 +5,8 @@
 per voxel e con crolli fisici a blocchi rigidi, a **≥ 60 fps a 1080p** su GTX 1080 Ti / Ryzen 7 5800X / 32 GB, con 50 unità
 in campo e la camera RTS. Stack: Rust, Bevy (app ed ECS), renderer voxel wgpu fatto in casa, fisica Rapier con collider voxel (DESIGN.md §5).
 
-**Stato.** In corso, dal 2026-12-01 in parallelo alle meccaniche del gioco JS. Fase attuale: **S0, S1, S2.1, S2.2 e S2.3 fatti**, prossima S2.4
-(volo di camera di 60 s su tutta la mappa: il sì/no di S2). Il piano completo, i budget e le fasi sono in [PLAN.md](PLAN.md). Le scelte tecniche
+**Stato.** In corso, dal 2026-12-01 in parallelo alle meccaniche del gioco JS. Fase attuale: **S0, S1 e S2 (S2.1-S2.4) fatti, S2 è SÌ**, prossima S2.5
+(misura della mesh greedy solo su CPU, come riserva). Il piano completo, i budget e le fasi sono in [PLAN.md](PLAN.md). Le scelte tecniche
 e i passi di S2 e S3 sono in [DESIGN.md](DESIGN.md). Le regole di gioco di riferimento sono in [RULES-REF.md](RULES-REF.md).
 
 ## Come si lancia
@@ -21,8 +21,10 @@ cargo test --release                     # i test (brickmap, materiali, stesso s
 ```
 
 Modalità (`[run] mode` in [spike.toml](spike.toml)):
-- `voxel` (S2.2-S2.3, attuale): genera la mappa, la carica sulla GPU e la disegna col ray marching, con ombre del
-  sole, acqua, camera RTS e un cubo Bevy mezzo interrato. Con le `[[view]]` di `spike.toml` misura ogni vista
+- `voxel` (S2.2-S2.4, attuale): genera la mappa, la carica sulla GPU e la disegna col ray marching, con ombre del
+  sole, acqua, camera RTS e un cubo Bevy mezzo interrato. Con `[flight] enabled = true` la camera segue i
+  fotogrammi chiave per `duration_s` secondi, registra ogni frame in `frames_tsv`, scatta gli `[[flight.shot]]` ed
+  esce. Altrimenti, con le `[[view]]` di `spike.toml`, misura ogni vista
   (frame, tempo GPU del passo opaco, VRAM), salva gli screenshot ed esce. Con `measure_frames = 0` la camera è
   libera: WASD o frecce per spostarsi, rotella per lo zoom (35-160 m, inclinazione da 33° a 56°), Q/E o tasto
   destro del mouse per ruotare.
@@ -45,5 +47,6 @@ e salva l'immagine indicata. Le misure valgono solo in `--release`.
 | S2.1 mondo in memoria | SÌ: 1024×256×1024 voxel, 32.535 brick su 131.072, mondo 36,4 MiB (budget 140), generazione + ricostruzione 165 ms (budget 2 s), RAM di picco 82 MB; 20 edifici + 3 strutture di prova, 11 test verdi (2026-12-01) | `evidence/s2-1-map.png`, `evidence/perf.tsv` |
 | S2.2 primo passaggio voxel | SÌ: vista fissa a 1080p, 652 fps medi, peggiore 4,41 ms, p99 2,05 ms; GPU del passo opaco (voxel + cubo) 1,16 ms medi (budget dei raggi primari 3,5 ms); texture voxel 130 MiB, VRAM +515 MB, RAM 527 MB; il cubo Bevy mezzo interrato copre e viene coperto. Scarto da DESIGN.md §3: il passaggio è un materiale Bevy sulla scatola del mondo invece di un triangolo a schermo intero (stesso costo per pixel, molto meno codice); se S2.4 lo smentisce si torna al piano (2026-12-01) | `evidence/s2-2-first-pass.png`, `evidence/perf.tsv` |
 | S2.3 camera e luce | SÌ: ombre del sole con un secondo raggio, acqua, camera RTS. Tre viste a 1080p: vicina 348 fps (p99 7,68 ms, GPU 2,29 ms), media 444 fps (p99 2,84 ms, GPU 1,89 ms), lontana 428 fps (p99 2,49 ms, GPU 1,95 ms); budget GPU raggi + ombre 6 ms. La vista vicina ha un p99 alto non spiegato (prima vista dopo il riscaldamento): da guardare in S2.4. L'acqua è un piano trasparente Bevy, più grigia che blu dopo il tonemapping (2026-12-01) | `evidence/s2-3-near.png`, `evidence/s2-3-mid.png`, `evidence/s2-3-far.png`, `evidence/perf.tsv` |
+| S2.4 volo di 60 s (sì/no di S2) | **S2 SÌ.** Volo di 60 s sopra tutta la mappa (fiume, città, vista d'insieme a 160 m, gola), ombre e acqua a 1080p: 490 fps medi, p99 2,90 ms, un solo frame sopra 16,6 ms (19,89 ms); GPU del passo opaco 1,68 ms medi, p99 2,47, peggiore 4,04; VRAM +526 MB, RAM 530 MB, avvio 1,26 s. Il log per frame spiega i picchi: quelli sopra 10 ms cadono esattamente sui tre screenshot (16, 32 e 40 s), con la GPU a 1,2-1,8 ms, quindi è la cattura; e nei primi 0,75 s dopo il riscaldamento c'è un transitorio di CPU (49 frame sopra 5 ms, GPU 1,6 ms), che spiega anche il p99 della vista vicina di S2.3. Volo di controllo senza screenshot e con 900 frame di riscaldamento: 498 fps, peggiore 4,54 ms, p99 2,91 ms, 0 frame sopra 16,6 ms, GPU p99 2,54 ms, avvio 1,20 s. Budget di S2 rispettati con ampio margine: frame ≤ 16,6 ms, GPU ≤ 10 ms, VRAM ≤ 3 GB, avvio ≤ 5 s (2026-12-01) | `evidence/s2-4-river.png`, `evidence/s2-4-whole-map.png`, `evidence/s2-4-gorge.png`, `evidence/s2-4-frames.tsv`, `evidence/perf.tsv` |
 
 Il verdetto finale andrà in `SPIKE-NOTE.md` (S6).
