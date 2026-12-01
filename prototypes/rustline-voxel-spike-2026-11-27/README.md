@@ -5,8 +5,8 @@
 per voxel e con crolli fisici a blocchi rigidi, a **≥ 60 fps a 1080p** su GTX 1080 Ti / Ryzen 7 5800X / 32 GB, con 50 unità
 in campo e la camera RTS. Stack: Rust, Bevy (app ed ECS), renderer voxel wgpu fatto in casa, fisica Rapier con collider voxel (DESIGN.md §5).
 
-**Stato.** In corso, dal 2026-12-01 in parallelo alle meccaniche del gioco JS. Fase attuale: **S0, S1, S2 e S3 fatti (S3.4 non è servita), S2 e S3 sono SÌ**, prossima S4
-(crolli; il solutore va a una sessione Fable, PLAN.md). Il piano completo, i budget e le fasi sono in [PLAN.md](PLAN.md). Le scelte tecniche
+**Stato.** In corso, dal 2026-12-01 in parallelo alle meccaniche del gioco JS. Fase attuale: **S0, S1, S2 e S3 fatti (S3.4 non è servita), S2 e S3 sono SÌ, S3.6 (fuoco, fumo e
+acqua semplice) fatta**, prossima S4 (crolli; il solutore va a una sessione Fable, PLAN.md). Il piano completo, i budget e le fasi sono in [PLAN.md](PLAN.md). Le scelte tecniche
 e i passi di S2 e S3 sono in [DESIGN.md](DESIGN.md). Le regole di gioco di riferimento sono in [RULES-REF.md](RULES-REF.md).
 
 ## Come si lancia
@@ -17,6 +17,7 @@ Serve Rust stable (MSVC) con rustup e i VS Build Tools con il carico C++. Dalla 
 cargo run --release                      # la modalità scelta in spike.toml [run] mode
 cargo run --release -- altro.toml        # stessi passi con un altro file di parametri
 cargo run --release -- spike.toml big/1024-flight.toml   # S3.5: spike.toml con sopra le sezioni di un altro file
+cargo run --release -- spike.toml s36/load-elements.toml # S3.6: la prova di carico con fuoco, fumo e acqua
 cargo run --release --features tracy     # con il profiler Tracy (collegare la GUI di Tracy)
 cargo test --release                     # i test (brickmap, materiali, stesso seme = stesso mondo)
 ```
@@ -25,7 +26,9 @@ Modalità (`[run] mode` in [spike.toml](spike.toml)):
 - `voxel` (S2.2-S3.1, attuale): genera la mappa, la carica sulla GPU e la disegna col ray marching, con ombre del
   sole, acqua, camera RTS e un cubo Bevy mezzo interrato. Da S3.1 il **clic sinistro spara** dove punta il mouse: tasto 1
   colpo HE, 2 perforante AP, 3 raffica di mitragliatrice pesante (`src/damage.rs`); solo le celle e i brick cambiati
-  vanno sulla GPU. Con
+  vanno sulla GPU. Da S3.6 il tasto 4 spara un incendiario (`src/fire.rs`), il tasto 5 un fumogeno (`src/smoke.rs`);
+  il fiume è fatto di voxel d'acqua trasparenti che entrano nei crateri sotto il loro livello (`src/water.rs`), i
+  fuochi fanno fumo e il vento lo porta. I file in `s36/` si mettono sopra `spike.toml` per le prove di S3.6. Con
   `[shots] enabled = true` spara una serie di colpi da una vista fissa, misura e salva lo screenshot. Con
   `[load] enabled = true` (attuale, S3.3) fa la prova di carico: 20 colpi al secondo a seme fisso con la camera
   che gira, poi una riga in `perf.tsv` e ogni frame in un TSV. I file in `big/` si mettono sopra `spike.toml`
@@ -63,5 +66,38 @@ e salva l'immagine indicata. Le misure valgono solo in `--release`.
 | S3.2 AP e scheggiatura | SÌ: il perforante di `structHurt` (mezzo voxel a passo, 160 passi, forza × 1,6 × quota di penetrazione rimasta, bordo del foro di 5 voxel a 0,6, scoppio finale a 0,3) e la scheggiatura di `structChip` (0,2 m, 6 × morbidezza, i vicini a metà; pesante 1,8 volte più largo e 3 volte più forte). Test: **90 mm contro due voxel di cemento ne attraversano 1,50** e si fermano dentro; un muro di un voxel lascia 30 mm; il vetro cede a 1 proiettile, il legno a 7, il cemento a nessuno di 50; il pesante morde più forte. Scarto dal JS: il percorso si decide prima sui voxel intatti, poi si applica il danno; nel JS il bordo di un voxel può svuotare il successivo prima che il colpo ci arrivi, e i 90 mm passerebbero due voxel di cemento. Nella finestra 4 perforanti (casa di mattoni e torre: 1,5-4,1 voxel di penetrazione, 1.385 voxel tolti) e 4 raffiche da 10 colpi (legno e intonaco cedono, il cemento si segna e basta, il terreno non si scheggia: `soft` 0 in DESIGN.md §9). Modifica 0,07 ms medi, 0,22 ms al peggio; caricamento 0,22 ms al peggio; 386 fps. Il buco del perforante è largo ~0,7 m, piccolo a 35 m di distanza. 3 test nuovi, 32 in tutto (2026-12-01) | `evidence/s3-2-tunnel.png`, `evidence/perf.tsv` |
 | S3.3 prova di carico (sì/no di S3) | **S3 SÌ.** 600 colpi in 30 s (20 al secondo, seme 1955, 455 HE e 145 AP) sulla città e sul terreno attorno, ognuno da 40 m di altezza e 40 m di lato, la camera che fa un giro: 336.360 voxel tolti, nessun colpo a vuoto. Modifica sul thread principale nei frame con un colpo 0,27 ms medi, **p99 1,05 ms, peggiore 1,22 ms**; caricamento sul thread di rendering 0,17 ms medi, **p99 0,22, peggiore 0,25 ms** (10.282 brick scritti). Peggiore modifica + peggiore caricamento 1,47 ms: budget di 2 ms per frame rispettato. Frame: 446 fps, p99 2,98 ms, peggiore 4,19 ms, nessuno sopra 16,6 ms; GPU p99 2,58 ms. Brick vivi da 32.540 a 34.116 su 131.072. A 400 fps ogni colpo cade in un frame suo; a 60 fps 20 colpi al secondo sono uno ogni 3 frame, e due colpi nello stesso frame (1,2 ms l'uno al peggio) passerebbero i 2 ms: in quel caso si mette in coda il secondo al frame dopo. S3.4 non serve (2026-12-01) | `evidence/s3-3-after.png`, `evidence/s3-3-frames.tsv`, `evidence/perf.tsv` |
 | S3.5 mappe grandi | **Regge fino a 1024 m.** Stesso generatore, densità di edifici uguale (80 e 320), file in `big/`. **512 m:** 116.800 brick (atlante da 262.144), mondo 0,65 s, volo di 60 s a 487 fps, p99 3,46 ms, GPU p99 3,07 ms (peggiore 6,5 ms nella gola), RAM 1,0 GB, avvio 1,7 s; VRAM +526 MB come a 256 m, numero da ricontrollare. **1024 m:** 440.904 brick (atlante da 524.288 = 512 MiB, 544 MiB di texture), mondo 2,5 s + dati GPU 0,2 s, **avvio 3,8 s**, volo a 407 fps, p99 4,77 ms, GPU p99 4,24 ms (peggiore 6,8), VRAM +1.040 MB, RAM 1,9 GB; un solo frame sopra 16,6 ms, lo screenshot. Estratto HE su 1024 m (200 colpi in 10 s): modifica peggiore 1,09 ms + caricamento peggiore 0,28 ms = 1,37 ms, frame peggiore 7,5 ms, brick vivi 441.827 su 524.288. **Primo budget che si rompe:** generazione + caricamento ≤ 2 s di DESIGN.md §2, a 1024 m 2,7 s (l'avvio totale resta sotto i 5 s). Leva: generazione su più thread per zone, poi lo streaming per zone se le mappe crescono ancora. Seconda soglia da tenere d'occhio: la capienza dei brick, all'84 % a 1024 m (82 mila liberi; 200 colpi ne usano ~900); leva: brick più grandi o atlante da 1 milione. Il pathfinding sulle mappe grandi resta fuori dallo spike (PLAN.md) (2026-12-01) | `evidence/s3-5-512-whole.png`, `evidence/s3-5-1024-whole.png`, `evidence/s3-5-1024-load.png`, `evidence/s3-5-*-frames.tsv`, `evidence/perf.tsv` |
+| S3.6 fuoco, fumo e acqua | **SÌ, dentro tutti i budget.** Fuoco, acqua e fumo insieme: peggiore 1,12 ms di CPU (budget 1,5). Fumo che riempie lo schermo: +0,27 ms di GPU in media, +0,44 al p99 (budget 1,5). 402,8 fps, 0 frame sopra 16,6 ms. Il budget di S3 resta al limite con gli elementi accesi (1,98 e 2,33 ms in due giri, contro 2). Dettagli e limiti sotto la tabella (2026-12-01) | `evidence/s3-6-after.png`, `evidence/s3-6-close.png`, `evidence/s3-6-close-no-smoke.png`, `evidence/s3-6-no-smoke.png`, `evidence/s3-6-*frames.tsv`, `evidence/perf.tsv` |
+
+### S3.6 in dettaglio
+
+**Cosa fa:**
+- **Fuoco:** è la lista sparsa di fire.js e brucia nel byte del danno, senza campi in più. L'incendiario sulla torre dell'acqua e quello sull'erba arrivano a 127 fuochi e 274 voxel bruciati.
+- **Acqua:** il fiume è fatto di 533.547 voxel d'acqua, disegnati trasparenti, ed è una riserva a livello fisso. La granata sulla riva (bordo a x 146,0 m, colpo a 144,5 m) fa entrare l'acqua nel cratere: 6.903 voxel riempiti.
+- **Fumo:** è una griglia di celle da 1 m (256×64×256: 4 MiB R8 sulla GPU, 2 × 16 MiB sulla CPU), aggiornata a 10 Hz solo nella scatola dove c'è fumo, col vento di config.js. Un fumogeno ha raggio 4,5 m e dura 25 s. Ogni fuoco fa fumo. Una linea di vista attraverso la cortina somma 10,1 densità × m: bloccata (la soglia è 3).
+
+**CPU per frame** (prova di carico S3.3 più 5 eventi):
+- fuoco peggiore 0,005 ms;
+- acqua peggiore 0,10 ms;
+- commit degli elementi peggiore 1,12 ms (il frame dell'allagamento);
+- fumo medio 0,015 ms, p99 0,65, peggiore 0,96 (scatola fino a 78.864 celle);
+- **i tre insieme peggiore 1,12 ms ≤ 1,5**.
+
+Il primo giro dava 1,54 ms per il fumo: il ciclo è stato riscritto riga per riga.
+
+**GPU del fumo**, a differenza con un giro senza fumo:
+- nella vista della prova di carico +0,03 ms;
+- **da vicino** (tre fumogeni a 30 m che riempiono lo schermo): 1,75 contro 1,48 ms di media (+0,27), p99 2,81 contro 2,37 (+0,44), ≤ 1,5.
+
+La scrittura del fumo sul thread di rendering costa al peggio 0,06 ms.
+
+**Frame:** 402,8 fps, peggiore 4,95 ms, 0 sopra 16,6.
+
+**Al limite:** il budget di S3 (≤ 2 ms) con gli elementi accesi. Questo giro dà modifica peggiore 1,73 + caricamento peggiore 0,25 = 1,98 ms; il primo giro dava 2,33 (caricamento peggiore 0,66). La S3.3 rifatta da sola dà 1,60.
+
+**Limiti:**
+- I mesh Bevy (unità, fiamme) davanti al voxel colpito ma dentro il fumo non vengono coperti dal fumo, perché il fumo è nel passo voxel. Per le unità serve il fumo anche su di loro (S5).
+- La griglia del fumo copre tutta la mappa: a 1024 m sarebbero 64 MiB di GPU e 512 MiB di CPU. Servono scatole per nuvola o una griglia sparsa.
+- Una sola scatola unisce nuvole lontane.
+- L'acqua non scorre: riempie fino al livello del fiume.
 
 Il verdetto finale andrà in `SPIKE-NOTE.md` (S6).

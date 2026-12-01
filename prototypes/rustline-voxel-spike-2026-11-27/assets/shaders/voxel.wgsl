@@ -31,11 +31,20 @@ struct VoxelParams {
     sun: vec4<f32>,      // direction towards the sun
     fog: vec4<f32>,      // fog colour (linear), fog start (voxels)
     fog_end: vec4<f32>,  // fog end (voxels)
+    water: vec4<f32>,    // S3.6: water material id (x), clearest share (y), absorption a voxel of depth (z)
+    smoke: vec4<f32>,    // S3.6: on (x), cell side in voxels (y), extinction a voxel per unit of density (z), step (w)
+    smoke_lo: vec4<f32>, // the box with smoke, voxels (xyz); most steps (w)
+    smoke_hi: vec4<f32>,
+    smoke_size: vec4<f32>, // the whole smoke volume, voxels
+    smoke_col: vec4<f32>,  // smoke colour (linear)
+    sky: vec4<f32>,        // sky colour (linear)
     palette: array<vec4<f32>, 256>,
 };
 @group(3) @binding(0) var grid: texture_3d<u32>;
 @group(3) @binding(1) var atlas: texture_3d<u32>;
 @group(3) @binding(2) var<uniform> p: VoxelParams;
+@group(3) @binding(3) var smoke_tex: texture_3d<f32>;
+@group(3) @binding(4) var smoke_samp: sampler;
 
 struct FragIn {
     @builtin(position) frag_coord: vec4<f32>,
@@ -81,8 +90,9 @@ fn argmin3(v: vec3<f32>) -> u32 {
     return 2u;
 }
 
-// The voxels of one brick, from the ray's entry into the cell to its exit.
-fn march_brick(ro: vec3<f32>, rd: vec3<f32>, inv: vec3<f32>, t_in: f32, cell: vec3<i32>, b: u32, axis_in: u32) -> Hit {
+// The voxels of one brick, from the ray's entry into the cell to its exit. Material `skip` counts as air (S3.6: the
+// ray under the water's surface; 0 = nothing skipped).
+fn march_brick(ro: vec3<f32>, rd: vec3<f32>, inv: vec3<f32>, t_in: f32, cell: vec3<i32>, b: u32, axis_in: u32, skip: u32) -> Hit {
     let lo = cell * 8;
     var vox = clamp(vec3<i32>(floor(ro + rd * (t_in + EPS))), lo, lo + vec3<i32>(7));
     let stp = vec3<i32>(sign(rd));
@@ -94,7 +104,7 @@ fn march_brick(ro: vec3<f32>, rd: vec3<f32>, inv: vec3<f32>, t_in: f32, cell: ve
     var axis = axis_in;
     for (var k = 0; k < BRICK_STEPS; k++) {
         let texel = textureLoad(atlas, slot + (vox - lo), 0);
-        if (texel.r != 0u) {
+        if (texel.r != 0u && texel.r != skip) {
             return Hit(true, t, texel.r, texel.g, axis, vox);
         }
         axis = argmin3(tmax);
@@ -113,7 +123,7 @@ fn march_brick(ro: vec3<f32>, rd: vec3<f32>, inv: vec3<f32>, t_in: f32, cell: ve
 }
 
 // The whole ray: into the world's box, then cell by cell (leaping empty space), into bricks where it meets them.
-fn trace(ro: vec3<f32>, rd: vec3<f32>) -> Hit {
+fn trace(ro: vec3<f32>, rd: vec3<f32>, skip: u32) -> Hit {
     let inv = 1.0 / rd;
     let dims = vec3<f32>(p.dims.xyz);
     let ta = (vec3<f32>(0.0) - ro) * inv;
@@ -145,10 +155,13 @@ fn trace(ro: vec3<f32>, rd: vec3<f32>) -> Hit {
             lo -= vec3<f32>(s);
             hi += vec3<f32>(s);
         } else if (tag == 1u) {
-            let vox = clamp(vec3<i32>(floor(pos)), cell * 8, cell * 8 + vec3<i32>(7));
-            return Hit(true, t, v & LOW, 0u, axis, vox);
+            if ((v & LOW) != skip) {
+                let vox = clamp(vec3<i32>(floor(pos)), cell * 8, cell * 8 + vec3<i32>(7));
+                return Hit(true, t, v & LOW, 0u, axis, vox);
+            }
+            // A cell all of the skipped material: cross it like air, without a leap.
         } else {
-            let h = march_brick(ro, rd, inv, t, cell, v & LOW, axis);
+            let h = march_brick(ro, rd, inv, t, cell, v & LOW, axis, skip);
             if (h.hit) {
                 return h;
             }
@@ -160,18 +173,9 @@ fn trace(ro: vec3<f32>, rd: vec3<f32>) -> Hit {
     return no_hit();
 }
 
-@fragment
-fn fragment(in: FragIn) -> FragOut {
-    let vm = p.scale.x;
-    let cam = view.world_position;
-    var rd = normalize(in.world_position.xyz - cam);
-    // No zero components: the DDA divides by them.
-    rd = select(rd, vec3<f32>(1e-7), abs(rd) < vec3<f32>(1e-7));
-    let ro = cam / vm;
-    let h = trace(ro, rd);
-    if (!h.hit) {
-        discard;
-    }
+// The colour of a hit: the material's, lit by the sun (with its shadow ray) and the ambient, varied per voxel and
+// darkened by damage. No fog.
+fn shade(ro: vec3<f32>, rd: vec3<f32>, h: Hit) -> vec3<f32> {
     let sgn = -sign(rd);
     let n = vec3<f32>(
         select(0.0, sgn.x, h.axis == 0u),
@@ -181,19 +185,86 @@ fn fragment(in: FragIn) -> FragOut {
     let base = p.palette[h.mat].rgb;
     let ambient = p.scale.y;
     var lambert = max(dot(n, p.sun.xyz), 0.0);
-    // Shadow (S2.3): a second ray from just off the lit face towards the sun; anything solid on the way blocks it.
-    // scale.w = 1 turns it on. Faces turned away from the sun skip it (they are dark anyway).
+    // Shadow (S2.3): a second ray from just off the lit face towards the sun; anything solid on the way blocks it
+    // (water lets the light through, S3.6). scale.w = 1 turns it on. Faces turned away from the sun skip it.
     if (p.scale.w > 0.5 && lambert > 0.0) {
         let shadow_origin = ro + rd * h.t + n * SHADOW_LIFT;
-        let s = trace(shadow_origin,select(p.sun.xyz, vec3<f32>(1e-7), abs(p.sun.xyz) < vec3<f32>(1e-7)));
+        let s = trace(shadow_origin, select(p.sun.xyz, vec3<f32>(1e-7), abs(p.sun.xyz) < vec3<f32>(1e-7)), u32(p.water.x));
         if (s.hit) {
             lambert = 0.0;
         }
     }
-    let shade = ambient + (1.0 - ambient) * lambert;
+    let lit = ambient + (1.0 - ambient) * lambert;
     let vary = 1.0 + (hash3(h.vox) - 0.5) * 2.0 * p.scale.z;
     let crack = 1.0 - 0.5 * f32(h.dmg) / 255.0;
-    var c = base * shade * vary * crack;
+    return base * lit * vary * crack;
+}
+
+// S3.6 smoke: the share of light that crosses the smoke box along the ray up to t_end (voxels). The box is clipped to
+// the ray, then sampled at most smoke_lo.w times (trilinear, one texel a 1 m cell); the density crossed times the
+// extinction gives the transmittance exp(-od).
+fn smoke_through(ro: vec3<f32>, rd: vec3<f32>, t_end: f32) -> f32 {
+    if (p.smoke.x < 0.5) {
+        return 1.0;
+    }
+    let inv = 1.0 / rd;
+    let a = (p.smoke_lo.xyz - ro) * inv;
+    let b = (p.smoke_hi.xyz - ro) * inv;
+    let lo = min(a, b);
+    let hi = max(a, b);
+    let t0 = max(max(lo.x, lo.y), max(lo.z, 0.0));
+    let t1 = min(min(hi.x, hi.y), min(hi.z, t_end));
+    if (t1 <= t0) {
+        return 1.0;
+    }
+    let n = clamp(u32(ceil((t1 - t0) / p.smoke.w)), 1u, u32(p.smoke_lo.w));
+    let dt = (t1 - t0) / f32(n);
+    var od = 0.0;
+    for (var i = 0u; i < n; i++) {
+        let q = ro + rd * (t0 + (f32(i) + 0.5) * dt);
+        od += textureSampleLevel(smoke_tex, smoke_samp, q / p.smoke_size.xyz, 0.0).r;
+    }
+    return exp(-od * dt * p.smoke.z);
+}
+
+@fragment
+fn fragment(in: FragIn) -> FragOut {
+    let vm = p.scale.x;
+    let cam = view.world_position;
+    var rd = normalize(in.world_position.xyz - cam);
+    // No zero components: the DDA divides by them.
+    rd = select(rd, vec3<f32>(1e-7), abs(rd) < vec3<f32>(1e-7));
+    let ro = cam / vm;
+    let h = trace(ro, rd, 0u);
+    if (!h.hit) {
+        // Smoke over the sky (S3.6): drawn against the sky colour at the box's far face; nothing = no pixel.
+        let ts = smoke_through(ro, rd, 1.0e9);
+        if (ts > 0.995) {
+            discard;
+        }
+        let clip_far = view.clip_from_world * vec4<f32>(in.world_position.xyz, 1.0);
+        var sky_out: FragOut;
+        sky_out.color = vec4<f32>(mix(p.smoke_col.rgb, p.sky.rgb, ts), 1.0);
+        sky_out.depth = clip_far.z / clip_far.w;
+        return sky_out;
+    }
+    var c = shade(ro, rd, h);
+    // Water (S3.6): the surface over what lies under it, more opaque the deeper the water.
+    let water = u32(p.water.x);
+    if (water != 0u && h.mat == water) {
+        let o2 = ro + rd * (h.t + EPS);
+        let below = trace(o2, rd, water);
+        var under = p.fog.rgb;
+        var depth = 1.0e4;
+        if (below.hit) {
+            under = shade(o2, rd, below);
+            depth = below.t;
+        }
+        let a = max(p.water.y, 1.0 - exp(-depth * p.water.z));
+        c = mix(under, c, a);
+    }
+    // Smoke between the camera and the hit (S3.6).
+    c = mix(p.smoke_col.rgb, c, smoke_through(ro, rd, h.t));
     let fog = smoothstep(p.fog.w, p.fog_end.x, h.t);
     c = mix(c, p.fog.rgb, fog);
 

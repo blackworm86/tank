@@ -1,0 +1,45 @@
+# PROTOTYPE - NOT FOR PRODUCTION
+# S3.6 (DESIGN.md section 11): the S3.3 load test with fire, smoke and water on top: an incendiary on the water
+# tower, two smoke grenades in a curtain, a shell on the river bank that lets the water in, a second incendiary on
+# the grass. Fire, water and smoke are timed per frame against 1.5 ms of CPU together.
+#   cargo run --release -- spike.toml s36/load-elements.toml
+# The same run without smoke, for its GPU cost:
+#   cargo run --release -- spike.toml s36/load-elements.toml s36/no-smoke.toml
+
+[measure]
+phase = "S3.6"
+scenario = "prova di carico S3.3 con fuoco, fumo e acqua: incendiario sulla torre dell'acqua, due fumogeni, granata sulla riva, incendiario sull'erba"
+
+[load]
+enabled = true
+frames_tsv = "evidence/s3-6-frames.tsv"
+screenshot = "evidence/s3-6-after.png"
+# Ends 2 m above the ground on either side of the smoke curtain.
+los_m = [[126.0, 2.0, 150.0], [166.0, 2.0, 170.0]]
+
+[[load.event]]
+at_s = 2.0
+round = "fire"
+target_m = [113.3, 25.7, 186.0]
+
+[[load.event]]
+at_s = 4.0
+round = "smoke"
+target_m = [142.0, 0.0, 158.0]
+
+[[load.event]]
+at_s = 4.5
+round = "smoke"
+target_m = [149.0, 0.0, 163.0]
+
+[[load.event]]
+at_s = 6.0
+round = "he"
+target_m = [120.0, 0.0, 172.0]
+bank = true
+bank_back_m = 1.5
+
+[[load.event]]
+at_s = 8.0
+round = "fire"
+target_m = [100.0, 0.0, 140.0]

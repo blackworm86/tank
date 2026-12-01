@@ -1,0 +1,13 @@
+# PROTOTYPE - NOT FOR PRODUCTION
+# S3.6: the close view of smoke-close.toml without smoke, for the smoke's GPU cost by difference.
+#   cargo run --release -- spike.toml s36/load-elements.toml s36/smoke-close.toml s36/close-no-smoke.toml
+
+[measure]
+scenario = "come fumo da vicino ma senza fumo (per il costo GPU del fumo)"
+
+[smoke]
+enabled = false
+
+[load]
+frames_tsv = "evidence/s3-6-close-no-smoke-frames.tsv"
+screenshot = "evidence/s3-6-close-no-smoke.png"
