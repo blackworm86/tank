@@ -810,13 +810,31 @@ function fortifyNow(sq, ms, o) {
 // ---- Quick orders (iteration 120): Z follow, X posture ------------------------------------------------------------
 /** Who a quick order goes to: the chosen squads in Comando, else every squad; only those in radio reach hear it. */
 function quickSquads() {
-  let ts = state.tpause ? selectedSquads() : []; if (!ts.length) ts = state.squads.filter(s => alive(s).length);
+  let ts = state.tpause || state.radio ? selectedSquads() : []; if (!ts.length) ts = state.squads.filter(s => alive(s).length);
   const heard = ts.filter(inRadio);
   if (ts.length && !heard.length) say('Radio', 'Nessuna squadra in portata radio.', '#e0a070');
   return heard;
 }
 /** Z: form on me, every squad that hears it follows the tank. */
 function quickFollow() { const ts = quickSquads(); for (const sq of ts) orderFollow(sq); if (ts.length) sfx('radio'); }
+/** Backspace (iteration 182): halt where they stand, the path's stops and any wait for the go dropped. */
+function quickStop() { const ts = quickSquads(); for (const sq of ts) { sq.goWait = null; orderHold(sq); } if (ts.length) sfx('radio'); }
+/** V tapped (iteration 182): every squad waiting for the go gets its order now, together. False: none was waiting. */
+function releaseGo() {
+  const ws = state.squads.filter(sq => sq.goWait && alive(sq).length);
+  if (!ws.length) return false;
+  const keep = state.squads.map(s => s.selected);
+  state.goNow = true;
+  for (const sq of ws) {
+    const w = sq.goWait; sq.goWait = null;
+    for (const s of state.squads) s.selected = s === sq;
+    issueOrder(w.kind, w.append, w.pt, w.face, w.tgt && w.tgt.alive ? w.tgt : null);
+  }
+  state.goNow = false;
+  state.squads.forEach((s, i) => { s.selected = keep[i]; });
+  say('Radio', ws.length > 1 ? 'Via! ' + ws.length + ' squadre partono insieme.' : 'Via!', '#ffd27a');
+  return true;
+}
 /** X: the next posture (prudente, normale, aggressiva, non sparare), the same for all of them, after the first one's (iteration 120). */
 function quickPosture() {
   const ts = quickSquads(); if (!ts.length) return;
@@ -852,6 +870,12 @@ function issueOrder(kind, append, pt, face, tgt) {
   if (kind === 'attack' && !tgt) tgt = nearestEnemyTo(pt.x, pt.z, 0, 4);
   if (kind === 'move' || kind === 'cover' || kind === 'ambush' || kind === 'watch' || kind === 'fortify') tgt = null;
   if (kind === 'suppress' && !(tgt && tgt.alive)) return false;
+  if (state.goHeld && !state.goNow) { // iteration 182: V held, the order waits for the go (play.js goKey)
+    let n = 0;
+    for (const sq of sel) { if (!inRadio(sq)) { say(sq.name, 'Fuori portata radio: non vi sentiamo.', '#e0a070'); continue; } sq.goWait = { kind, append, pt: { x: pt.x, y: pt.y, z: pt.z }, face, tgt }; n++; }
+    if (n) { state.goHeld.n += n; sfx('radio'); mark(pt.x, pt.z, 0xffd27a); say(n > 1 ? 'Radio' : sel.find(sq => sq.goWait).name, n > 1 ? n + ' squadre pronte: partono al via (V).' : 'Pronti, aspettiamo il via (V).', '#ffd27a'); }
+    return n > 0;
+  }
   let any = false;
   for (const sq of sel) {
     if (!inRadio(sq)) { say(sq.name, 'Fuori portata radio: non vi sentiamo.', '#e0a070'); continue; }
@@ -966,7 +990,7 @@ function cardInput() {
   // above the icon, where the old arrow was, and missed most of the corner; it is now the icon's top-right half
   if (MS.lp) { const c = cardAt(MS.x, MS.y), ic = c && c.icons.find(i => i.job && MS.x >= i.x - 1 && MS.x <= i.x + 12 && MS.y >= i.y - 12 && MS.y <= i.y + 2);
     if (ic) { MS.lp = false; MS.drag = null; state.menuBlock = true; openJobPick(ic.m, ic.x, ic.y); return true; } }
-  if (!state.tpause) { // driving: the cards are only a display, and a click on one is not a shot
+  if (!state.tpause && !state.radio) { // driving: the cards are only a display, and a click on one is not a shot (the radio held: they pick, iteration 182)
     if (MS.lp && cardAt(MS.x, MS.y)) { MS.lp = false; state.menuBlock = true; return true; }
     return false;
   }

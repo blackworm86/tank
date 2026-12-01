@@ -38,5 +38,7 @@ function sfx(kind, x, z) {
     case 'crunch': boom(0.35 * v, 0.25, 1200); break;
     case 'radio': tone(1250, 0.05, 'square', 0.08); tone(1650, 0.08, 'square', 0.06); break;
     case 'coin': tone(880, 0.08, 'triangle', 0.18); tone(1320, 0.14, 'triangle', 0.14); break;
+    case 'lock': tone(1900, 0.025, 'square', 0.04); tone(1150, 0.06, 'triangle', 0.07); break; // iteration 181: the gun comes on line
+    case 'ready': tone(640, 0.05, 'triangle', 0.07); tone(960, 0.09, 'triangle', 0.06); break; // and its round is loaded
   }
 }

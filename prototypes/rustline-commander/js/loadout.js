@@ -253,10 +253,25 @@ const SYS_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6']; /
 function sysKey(id) { const k = state.systems.filter(s => SYSTEMS[s].active).indexOf(id); return k >= 0 ? SYS_KEYS[k] || null : null; }
 /** The key's name as the player sees it ("1"). */
 function keyName(code) { return code ? code.replace(/^(Key|Digit)/, '') : ''; }
+/**
+ * Iteration 181: the man the gunner would fire the coax at on his own: an enemy soldier in the open, seen, in the coax's
+ * range, within deg degrees of the gun's line and with a clear line from the coax; the nearest to the line first.
+ */
+function coaxTarget(tk, w, deg) {
+  const P = tankPivot(tk), m = coaxMuzzle(tk, 0), lim = deg * Math.PI / 180; let best = null, bs = 1e9;
+  for (const e of state.ents) {
+    if (!e.alive || e.team !== 1 || e.veh || e.inside || hiddenFoe(e)) continue;
+    const d = Math.hypot(e.x - P.x, e.z - P.z); if (d > w.range || d < 3) continue;
+    const off = Math.abs(angDiff(tk.turretYaw, Math.atan2(e.x - P.x, e.z - P.z))); if (off > lim) continue;
+    const s = off * 20 + d; if (s >= bs || !lineClear(m.x, m.y, m.z, e.x, e.y + chestH(e), e.z)) continue;
+    best = e; bs = s;
+  }
+  return best;
+}
 /** The tank's systems each step: coax on the right button, the active systems on 1-6, Tab for rounds, repairs, salvos, the field hospital. */
 function tankSystems(tk, dt) {
   tk.reload2 = Math.max(0, (tk.reload2 || 0) - dt);
-  const driving = state.mode === 'tank' && !state.tpause && !state.menu && !state.menuBlock;
+  const driving = state.mode === 'tank' && !state.tpause && !state.radio && !state.menu && !state.menuBlock; // the radio held (iteration 182): the digits and the right button are the orders'
   const w = secWeapon(), S = tankStats();
   // the coax heats with every round: a full heat locks it until it has cooled to mg_unjam
   tk.heat = tk.heat || 0; tk.heatIdle = (tk.heatIdle || 0) + dt;
@@ -267,6 +282,22 @@ function tankSystems(tk, dt) {
     else {
       const rate = w.rate * S.mgRate; tk.reload2 = rate; tk.heatIdle = 0;
       const sp = tk.spread; tk.spread *= 1 + tk.heat * tune.mg_heat_spread; fireTankMG(tk, S, w); tk.spread = sp; // a hot barrel scatters
+      tk.heat = Math.min(1, tk.heat + rate / (tune.mg_heat_time * S.mgHeat));
+      if (tk.heat >= 1) { tk.jammed = true; sfx('crunch', tk.x, tk.z); }
+    }
+  }
+  // iteration 181: the gunner fires the coax on his own at men in the open near the gun's line: always in command mode
+  // (the turret swings onto them, tank.js), and from coax_auto_level of the Coassiale up while driving with the right button free
+  const cmdMode = state.mode === 'cmd' && !state.tpause && !state.menu;
+  const auto = (cmdMode && tune.coax_auto_cmd) || ((driving || state.radio) && !MS.r && lvl('coax') >= tune.coax_auto_level);
+  state.coaxAuto = auto ? coaxTarget(tk, w, cmdMode ? 60 : tune.coax_auto_deg) : null;
+  if (state.coaxAuto && !tk.jammed && tk.reload2 <= 0) {
+    const e = state.coaxAuto, P = tankPivot(tk), brg = Math.atan2(e.x - P.x, e.z - P.z);
+    if (Math.abs(angDiff(tk.turretYaw, brg)) < tune.coax_auto_deg * Math.PI / 180) {
+      const rate = w.rate * S.mgRate; tk.reload2 = rate; tk.heatIdle = 0;
+      const a0 = state.aimP, y0 = tk.turretYaw, sp = tk.spread, d = Math.hypot(e.x - P.x, e.z - P.z);
+      state.aimP = { x: e.x, y: hAt(e.x, e.z), z: e.z, dist: d, out: false }; tk.turretYaw = brg; // the gunner lays the coax on the man
+      tk.spread *= 1 + tk.heat * tune.mg_heat_spread; fireTankMG(tk, S, w); tk.spread = sp; tk.turretYaw = y0; state.aimP = a0;
       tk.heat = Math.min(1, tk.heat + rate / (tune.mg_heat_time * S.mgHeat));
       if (tk.heat >= 1) { tk.jammed = true; sfx('crunch', tk.x, tk.z); }
     }

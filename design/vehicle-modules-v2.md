@@ -421,6 +421,43 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Ordini senza fermarsi: la radio (iterazione 182). Dallo studio su Company of Heroes, Iron Harvest e Ground Control
+  (artifact "Mirino e comando").
+  - F tenuto mentre si guida è la radio. Il mouse dà gli ordini come nella pausa: click destro, trascina per il
+    settore, tieni premuto per il menu, Maiusc per le tappe. Click sinistro e riquadro scelgono, e le carte delle
+    squadre si cliccano.
+  - F+1-4 sceglie la squadra. I numeri tenuti da soli non andavano: 1-6 attivano già i sistemi del carro.
+  - WASD guida ancora. La torretta tiene il suo rilevamento e il cannone non spara. La vista non insegue il puntatore.
+  - Il tempo scorre al 40% (`radio_slow`). `radio_hold` 0 toglie il tasto.
+  - La fascia in alto e la cornice ciano dicono che la radio è aperta.
+  - "Al mio via": un ordine dato con V tenuto non parte. Sopra la squadra compare ASPETTA V, con una linea
+    tratteggiata fino alla meta. Un tocco di V senza ordini fa partire insieme tutte le squadre in attesa.
+    - Vale per gli ordini che passano da `issueOrder`: vai, copertura, attacca, entra. Sali, seguimi, appostati e
+      assalta l'edificio partono subito.
+  - Backspace è l'alt: la squadra si ferma dove sta, e il percorso e l'attesa del via si cancellano. Vale per le
+    squadre scelte (radio o pausa), o per tutte mentre si guida.
+  - Prove: `i182_radio_aspetta`, `i182_radio_via`, `i182_aiuto`.
+- Il mirino a convergenza (iterazione 181), dallo studio su Brigador e War Thunder.
+  - Anello, croce e linee si disegnano sull'HUD in 2D, non più con linee 3D da 1 px. L'ellisse di dispersione resta
+    sulla superficie che il colpo incontra, proiettata a schermo. `reticle_style` 0 torna al vecchio.
+  - Colori dell'anello:
+    - bianco con alone quando il cannone è in linea e carico, con un clic all'aggancio e un tono alla ricarica;
+    - ambra mentre gira o ricarica, con l'arco della ricarica attorno;
+    - rosso con una X se qualcosa blocca il colpo;
+    - grigio fuori gittata.
+  - Oltre 30° da girare (`ret_traverse_deg`), un arco va dalla canna al mouse, con un filo fino alla croce.
+  - Armi a tiro curvo: la parabola tratteggiata con il punto più alto. La gittata minima compare solo quando il mouse
+    ci si avvicina: un tratto verso il mouse, rosso se ci è dentro.
+  - Un mezzo nemico sotto l'anello, o il primo che la linea di tiro attraversa, mostra le sue quattro facce. Quella
+    colpita è accesa col risultato della regola della corazza (`armourHit`): "FIANCO · penetra / danno parziale /
+    rimbalza".
+  - Coassiale: con il destro tenuto ha il suo anello e l'arco del calore, mentre quello del cannone si attenua.
+  - Il cannoniere usa la coassiale da solo sulla fanteria allo scoperto, vista e con linea libera:
+    - in modalità comando sempre, girando la torretta sul bersaglio (`coax_auto_cmd`);
+    - guidando, dal livello 2 della Coassiale (`coax_auto_level`), entro 15° dalla canna (`coax_auto_deg`).
+    - Un segno indica l'uomo su cui spara.
+  - Prove: `i181_mirino_lato`, `i181_mirino_ricarica`, `i181_mirino_brandeggio`, `i181_mirino_curvo`,
+    `i181_mirino_curvo_minima`, `i181_coassiale`, `i181_coassiale_auto`.
 - I tre scafi di comando misurati sulle loro tavole (iterazione 180).
   - Le specifiche sono scritte a mano, quindi le viste sulla tavola (`concept_views`) stanno nel JSON stesso:
     - APC v01, con la vista di lato disegnata al contrario;
