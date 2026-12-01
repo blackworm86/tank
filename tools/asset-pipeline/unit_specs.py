@@ -505,55 +505,57 @@ ALL.append(spec('unit_jeep', 'unit:jeep', 'Jeep', 'references/concepts/jeep/jeep
     'crates, jerrycans and sandbags roped in the back, bumpers with tow hooks and a winch. Front wheels steer.',
     antennas=[{'name': 'ANT.1', 'at': [-0.68, 0.98, -1.55], 'len': 1.9, 'r': 0.015}], fx=[{'name': 'FX.exhaust', 'at': [-0.5, 0.42, -1.72]}], view=7))
 
-# ---- Semicingolato (unit:htrack), tavola v02 (iteration 145: remade on the sheet) -----------------------------
-# 6.0 x 2.2 m with the roller. Armoured bonnet with the louvred radiator armour, curved front wings with two
-# headlights each in guards, the unditching roller on its brackets, the cab with folded vision flaps, the open
-# armoured body with two benches, jerrycan racks and roped crates and sandbags along the sides, hazard stripes on
-# the tail, the heavy machine gun on its ring over the cab.
+# ---- Semicingolato (unit:htrack), tavola v02 (iteration 178: measured on the sheet) -----------------------------
+# 6.3 m with the roller, 2.5 m wide over the body. Armoured bonnet with the louvred radiator armour, curved front
+# wings with the arches cut over big tyres and two headlights each in guards, the unditching roller on its
+# brackets, the cab with folded vision flaps, the open armoured body up to 2.15 m with two benches, jerrycan racks
+# and roped crates and sandbags along the sides and on top, hazard stripes on the tail, the track behind with its
+# sprocket high in front, the heavy machine gun on its ring over the back of the cab.
 P = []
-P += [slab([0.45, 0.62, 0.6], [0.1, 4.6, 0.14], 'dark', mirror=True)]  # chassis rails
-P.append(shell([(1.25, 0.72, 0.74), (2.8, 0.72, 0.7), (2.86, 1.28, 0.62), (2.7, 1.4, 0.58), (1.25, 1.46, 0.62)], 'paint', bevel=0.03))  # armoured bonnet
-P += [slab([0, 1.0, 2.86], [1.12, 0.05, 0.52], 'paint2', 0.015)]  # the radiator armour's frame
-P += bars([0, 1.0, 2.9], 1.0, 0.42, 7, 'dark', 0.035)
-P += [plate([0.3, 1.43, 2.1], 0.38, 0.5, 'steel', t=0.015, bolts=0.5), plate([-0.2, 1.44, 1.65], 0.42, 0.4, 'rust', t=0.015, bolts=0.5), plate([0.62, 1.2, 1.9], 0.3, 0.6, 'plate', rot=[0, 0, -82], t=0.015, mirror=True)]
-P += [prof([(1.25, 0.72), (1.45, 1.05), (2.2, 1.12), (2.62, 1.05), (2.9, 0.78), (2.9, 0.72), (2.58, 0.98), (2.2, 1.04), (1.5, 0.98), (1.3, 0.68)], 0.17, 'paint', [0.9, 0, 0], 0.012, mirror=True)]  # front wings
-P += headlamp([0.84, 1.15, 2.6], 0.09) + headlamp([1.04, 1.12, 2.5], 0.08)
-P += [slab([0, 0.72, 3.0], [1.9, 0.14, 0.16], 'paint2', 0.02), slab([0.62, 0.72, 2.95], [0.08, 0.36, 0.1], 'dark', mirror=True), cyl([0, 0.72, 3.18], 0.18, 1.4, 'steel', ax='x', sides=10), cyl([0.72, 0.72, 3.18], 0.06, 0.12, 'dark', ax='x', sides=8, mirror=True)]
-P += [cyl([0.55, 0.66, 3.05], 0.05, 0.06, 'rust', ax='x', sides=8, mirror=True)]
+P += [slab([0.45, 0.66, 0.6], [0.1, 4.6, 0.14], 'dark', mirror=True)]  # chassis rails
+P.append(shell([(1.25, 0.76, 0.8), (2.8, 0.76, 0.76), (2.88, 1.36, 0.68), (2.72, 1.56, 0.64), (1.25, 1.64, 0.7)], 'paint', bevel=0.03))  # armoured bonnet
+P += [slab([0, 1.1, 2.88], [1.2, 0.05, 0.6], 'paint2', 0.015)] + bars([0, 1.1, 2.92], 1.08, 0.5, 7, 'dark', 0.035)  # the radiator armour
+P += [plate([0.3, 1.6, 2.1], 0.42, 0.55, 'steel', t=0.015, bolts=0.5), plate([-0.22, 1.62, 1.6], 0.45, 0.45, 'rust', t=0.015, bolts=0.5), plate([0.68, 1.3, 1.9], 0.34, 0.66, 'plate', rot=[0, 0, -82], t=0.015, mirror=True)]
+P += [prof([(2.95, 0.8), (2.86, 1.2), (2.2, 1.3), (1.45, 1.27), (1.3, 0.8)] + arch(2.12, 0.52, 0.62, 0.8), 0.18, 'paint', [0.92, 0, 0], 0.012, mirror=True)]  # front wings
+P += headlamp([0.88, 1.4, 2.7], 0.11) + headlamp([1.1, 1.38, 2.6], 0.1)
+P += [slab([0, 0.76, 3.0], [1.9, 0.14, 0.16], 'paint2', 0.02), slab([0.62, 0.76, 2.95], [0.08, 0.36, 0.1], 'dark', mirror=True), cyl([0, 0.7, 3.2], 0.2, 1.4, 'steel', ax='x', sides=10), cyl([0.72, 0.7, 3.2], 0.07, 0.12, 'dark', ax='x', sides=8, mirror=True)]
+P += [beam([0.6, 0.76, 2.95], [0.6, 0.7, 3.2], 0.05, 'dark', mirror=True), cyl([0.55, 0.7, 3.05], 0.05, 0.06, 'rust', ax='x', sides=8, mirror=True)]
 # the cab: an armoured box leaning in, the windscreen armour with folded vision flaps, side doors
-P.append(shell([(0.4, 0.72, 1.08), (1.3, 0.72, 1.06), (1.3, 1.46, 1.04), (1.12, 2.02, 1.0), (0.4, 2.02, 1.0)], 'paint', bevel=0.025))
-P += [plate([0.45, 1.84, 1.22], 0.46, 0.22, 'paint2', rot=[-70, 0, 0], t=0.02, mirror=True, bolts=0), box([0.45, 1.78, 1.2], [0.36, 0.03, 0.05], 'dark', mirror=True)]  # vision flaps and slits
-P += [plate([1.0, 1.35, 0.85], 0.62, 0.5, 'paint2', rot=[0, 0, -90], t=0.02, mirror=True, bolts=0.4), box([1.03, 1.55, 0.6], [0.04, 0.12, 0.04], 'dark', mirror=True)]  # doors
+P.append(shell([(0.3, 0.76, 1.12), (1.3, 0.76, 1.1), (1.3, 1.64, 1.08), (1.12, 2.2, 1.02), (0.3, 2.2, 1.02)], 'paint', bevel=0.025))
+P += [plate([0.48, 2.02, 1.22], 0.5, 0.24, 'paint2', rot=[-70, 0, 0], t=0.02, mirror=True, bolts=0), box([0.48, 1.96, 1.2], [0.4, 0.03, 0.05], 'dark', mirror=True)]  # vision flaps and slits
+P += [plate([1.06, 1.5, 0.82], 0.66, 0.6, 'paint2', rot=[0, 0, -90], t=0.02, mirror=True, bolts=0.4), box([1.09, 1.72, 0.55], [0.04, 0.12, 0.04], 'dark', mirror=True)]  # doors
 # the body: armoured sides and tail, benches, the floor; the stowage rail along the sides
-P += [side([(-2.48, 0.72), (0.42, 0.72), (0.42, 2.02), (-2.48, 2.02)], 1.06, 0.04, 'paint', 0.012), slab([0, 1.37, -2.46], [2.1, 0.05, 1.3], 'paint', 0.015), slab([0, 0.75, -1.02], [2.0, 2.9, 0.06], 'paint2', 0.01)]
-for x in (0.62, -0.62):
-    P += [slab([x, 0.98, -1.15], [0.44, 2.2, 0.42], 'paint2', 0.03), slab([x + (0.18 if x > 0 else -0.18), 1.3, -1.15], [0.08, 2.2, 0.44], 'canvas2', 0.02)]
-P += [beam([1.1, 1.6, 0.3], [1.1, 1.6, -2.4], 0.03, 'dark', mirror=True), beam([1.1, 1.2, 0.3], [1.1, 1.2, -2.4], 0.03, 'dark', mirror=True)]
-P += [jerry([1.14, 1.42, z], rot=(0, 0, 0)) for z in (-0.25, -0.6, -0.95)] + [jerry([1.14, 1.42, -1.3], rot=(0, 0, 0), mat='red'), jerry([-1.14, 1.42, -0.3], rot=(0, 0, 0))]
-P += crate([1.16, 1.45, -1.85], [0.16, 0.6, 0.5]) + crate([-1.16, 1.45, -1.0], [0.16, 0.7, 0.5], 'paint2')
-P += rope([(1.14, 1.75, 0.2), (1.16, 1.62, -0.7), (1.14, 1.75, -1.6), (1.16, 1.6, -2.3)])
-P += crate([0.5, 2.2, -1.9], [0.5, 0.6, 0.36]) + crate([0.5, 2.5, -2.0], [0.42, 0.42, 0.26], 'red') + crate([-0.4, 2.15, -2.2], [0.5, 0.4, 0.26], 'paint2')
-P += [sandbag([0.85, 2.12, -2.25], 0.5, 0.3, mat='canvas2'), sandbag([0.85, 2.12, -1.65], 0.5, 0.3), sandbag([0.15, 2.12, -2.32], 0.5, 0.3, mat='canvas2'), spare([-0.55, 1.2, -2.0], 0.42, 0.22, rot=[0, 0, 90], debris=1)]
-P += rope([(1.05, 2.05, -1.6), (0.5, 2.42, -1.6), (-0.2, 2.3, -1.6), (-1.05, 2.05, -1.6)])
-P += [stripe([0.75, 1.15, -2.5], 0.5, 0.12, 4, rot=[-90, 0, 0], mirror=True), stripe([0.62, 1.04, 2.82], 0.4, 0.1, 4, rot=[90, 0, 0], mirror=True)]
-P += [slab([0, 0.7, -2.55], [2.0, 0.1, 0.14], 'paint2', 0.015), cyl([0.6, 0.64, -2.64], 0.05, 0.06, 'rust', ax='x', sides=8, mirror=True), box([0.85, 1.9, -2.5], [0.12, 0.03, 0.08], 'red', mirror=True)]
-P += [prof([(-0.05, 0.86), (-2.6, 0.86), (-2.6, 0.9), (-0.05, 0.9)], 0.2, 'paint2', [0.92, 0, 0], 0.01, mirror=True)]  # track guards
-P += [slab([1.085, 1.32, -1.0], [0.03, 2.95, 0.06], 'paint2', 0.008, mirror=True), slab([1.085, 0.98, -1.0], [0.03, 2.95, 0.05], 'paint2', 0.008, mirror=True)]  # the body's ribs
-P += [plate([1.09, 1.68, z], 0.34, 0.5, m, rot=[0, 0, -90], t=0.015, bolts=0.8, mirror=True) for z, m in ((0.05, 'plate'), (-2.15, 'rust'))]  # patched plates, riveted
-P += [plate([1.09, 1.12, z], 0.22, 0.42, m, rot=[0, 0, -90], t=0.012, bolts=0.6, mirror=True) for z, m in ((-0.4, 'rust'), (-1.6, 'plate'))]
-P += [box([1.1, 1.28, z], [0.04, 0.05, 0.36], 'dark', mirror=True) for z in (-0.25, -0.6, -0.95, -1.3)]  # the jerrycans' straps on the rack
-P += [box([0, 1.36, -2.5], [0.03, 0.9, 1.2], 'dark'), box([0.36, 1.55, -2.49], [0.08, 0.05, 0.05], 'dark'), box([0.36, 1.15, -2.49], [0.08, 0.05, 0.05], 'dark')]  # the rear doors: the split and hinges
-ALL.append(spec('unit_htrack', 'unit:htrack', 'Semicingolato', 'references/concepts/semicingolato/semicingolato-v02.png', 'unit.halftrack', 10000, 3.1,
-    dict(tracked(4, 0.27, 0.52, 0.3, 0.88, 0.34, [0.05, 0.5, 0.28], [-2.2, 0.44, 0.26], wz=-1.08, travel=0.12, sides=10),
-         tyres=[{'x': 0.88, 'y': 0.46, 'z': 1.95, 'r': 0.46, 'w': 0.3, 'steer': True, 'sides': 14}]),
-    P, {'at': [-0.2, 2.02, 0.7], 'parts': [cyl([0, 0.06, 0], 0.5, 0.06, 'paint2', sides=16), cyl([0, 0.22, 0], 0.46, 0.05, 'dark', sides=16)] + [beam([0.4 * s, 0.03, 0.25 * t], [0.4 * s, 0.22, 0.25 * t], 0.04, 'dark') for s in (-1, 1) for t in (-1, 1)]
+P += [side([(-2.85, 0.76), (0.32, 0.76), (0.32, 2.15), (-2.85, 2.15)], 1.12, 0.04, 'paint', 0.012), slab([0, 1.45, -2.83], [2.4, 0.05, 1.4], 'paint', 0.015), slab([0, 0.8, -1.25], [2.3, 3.2, 0.06], 'paint2', 0.01)]
+for x in (0.68, -0.68):
+    P += [slab([x, 1.02, -1.3], [0.48, 2.4, 0.44], 'paint2', 0.03), slab([x + (0.2 if x > 0 else -0.2), 1.36, -1.3], [0.08, 2.4, 0.46], 'canvas2', 0.02)]
+P += [beam([1.16, 1.75, 0.2], [1.16, 1.75, -2.75], 0.03, 'dark', mirror=True), beam([1.16, 1.3, 0.2], [1.16, 1.3, -2.75], 0.03, 'dark', mirror=True)]
+P += [jerry([1.2, 1.55, z], rot=(0, 0, 0)) for z in (-0.3, -0.68, -1.06)] + [jerry([1.2, 1.55, -1.44], rot=(0, 0, 0), mat='red'), jerry([-1.2, 1.55, -0.35], rot=(0, 0, 0)), jerry([-1.2, 1.55, -0.75], rot=(0, 0, 0))]
+P += crate([1.2, 1.58, -2.1], [0.18, 0.7, 0.55]) + crate([-1.2, 1.58, -1.3], [0.18, 0.8, 0.55], 'paint2')
+P += rope([(1.2, 1.92, 0.1), (1.22, 1.78, -0.8), (1.2, 1.92, -1.7), (1.22, 1.76, -2.6)])
+P += crate([0.55, 2.4, -1.75], [0.55, 0.65, 0.4]) + crate([-0.45, 2.35, -2.4], [0.55, 0.45, 0.3], 'paint2') + crate([-0.1, 2.36, -1.2], [0.6, 0.5, 0.32], 'wood')
+P += [sandbag([0.9, 2.3, -2.45], 0.55, 0.32, mat='canvas2'), sandbag([0.9, 2.3, -1.15], 0.55, 0.32), sandbag([0.2, 2.3, -2.55], 0.55, 0.32, mat='canvas2'),
+      sandbag([-0.9, 2.3, -1.9], 0.55, 0.32), spare([-0.6, 1.3, -2.25], 0.44, 0.44, rot=[0, 0, 90], debris=1)]
+P += rope([(1.12, 2.15, -1.8), (0.5, 2.6, -1.8), (-0.2, 2.5, -1.8), (-1.12, 2.15, -1.8)])
+P += [stripe([0.85, 1.25, -2.87], 0.55, 0.14, 4, rot=[-90, 0, 0], mirror=True), stripe([0.68, 1.2, 2.9], 0.45, 0.12, 4, rot=[90, 0, 0], mirror=True)]
+P += [slab([0, 0.74, -2.92], [2.2, 0.1, 0.14], 'paint2', 0.015), cyl([0.6, 0.68, -3.0], 0.06, 0.06, 'rust', ax='x', sides=8, mirror=True), box([0.95, 2.0, -2.88], [0.14, 0.03, 0.08], 'red', mirror=True)]
+P += [prof([(-0.1, 1.24), (-2.85, 1.24), (-2.85, 1.3), (-0.1, 1.3)], 0.22, 'paint2', [0.94, 0, 0], 0.01, mirror=True)]  # track guards
+P += [slab([1.145, 1.42, -1.25], [0.03, 3.2, 0.06], 'paint2', 0.008, mirror=True), slab([1.145, 1.05, -1.25], [0.03, 3.2, 0.05], 'paint2', 0.008, mirror=True)]  # the body's ribs
+P += [plate([1.15, 1.85, z], 0.36, 0.55, m, rot=[0, 0, -90], t=0.015, bolts=0.8, mirror=True) for z, m in ((0.0, 'plate'), (-2.5, 'rust'))]  # patched plates, riveted
+P += [plate([1.15, 1.2, z], 0.24, 0.46, m, rot=[0, 0, -90], t=0.012, bolts=0.6, mirror=True) for z, m in ((-0.5, 'rust'), (-1.8, 'plate'))]
+P += [box([1.16, 1.4, z], [0.04, 0.05, 0.36], 'dark', mirror=True) for z in (-0.3, -0.68, -1.06, -1.44)]  # the jerrycans' straps on the rack
+P += [box([0, 1.45, -2.87], [0.03, 0.04, 1.3], 'dark'), box([0.4, 1.7, -2.86], [0.08, 0.05, 0.05], 'dark'), box([0.4, 1.2, -2.86], [0.08, 0.05, 0.05], 'dark')]  # the rear doors: the split and hinges
+ALL.append(spec('unit_htrack', 'unit:htrack', 'Semicingolato', 'references/concepts/semicingolato/semicingolato-v02.png', 'unit.halftrack', 10000, 3.2,
+    dict(tracked(4, 0.27, 0.5, 0.3, 0.86, 0.4, [-0.3, 0.95, 0.27], [-2.4, 0.95, 0.27], wz=-1.35, travel=0.12, sides=10),
+         tyres=[{'x': 0.88, 'y': 0.52, 'z': 2.12, 'r': 0.52, 'w': 0.9, 'steer': True, 'sides': 16}]),
+    P, {'at': [-0.15, 2.2, 0.1], 'parts': [cyl([0, 0.06, 0], 0.52, 0.06, 'paint2', sides=16), cyl([0, 0.22, 0], 0.48, 0.05, 'dark', sides=16)] + [beam([0.42 * s, 0.03, 0.26 * t], [0.42 * s, 0.22, 0.26 * t], 0.04, 'dark') for s in (-1, 1) for t in (-1, 1)]
         + [cyl([0, 0.4, 0], 0.05, 0.4, 'dark', sides=8)],
-        'gun': {'at': [0, 0.66, 0.05], 'parts': mg([0, 0, 0], 0.95, shield=[0.55, 0.36]),
+        'gun': {'at': [0, 0.5, 0.05], 'parts': mg([0, 0, 0], 0.95, shield=[0.5, 0.3]),
                 'fx': [{'name': 'FX.muzzle', 'at': [0, 0.02, 1.67]}]}},
-    'Tavola v02, rifatta (iterazione 145): 6.0 x 2.2 m. Armoured bonnet with the louvred radiator armour, curved wings with paired headlights, '
-    'the unditching roller, the cab with vision flaps, the open body with two benches, jerrycan racks, roped crates and sandbags, hazard '
-    'stripes, the track behind on four bogie wheels, the heavy machine gun on its ring over the cab.',
-    antennas=[{'name': 'ANT.1', 'at': [-0.95, 2.02, -2.3], 'len': 2.0, 'r': 0.015}], fx=[{'name': 'FX.exhaust', 'at': [0.75, 0.6, 1.4]}], view=10))
+    'Tavola v02, misurata sulla tavola (iterazione 178): 6.3 m with the roller, 2.5 m over the body. Armoured bonnet with the louvred radiator armour, curved wings '
+    'with the arches cut over big tyres and paired headlights, the unditching roller, the cab with vision flaps, the open body up to 2.15 m with two benches, jerrycan '
+    'racks, roped crates and sandbags, hazard stripes, the track behind with its sprocket high in front, the heavy machine gun on its ring over the back of the cab.',
+    antennas=[{'name': 'ANT.1', 'at': [-1.05, 2.15, -2.6], 'len': 2.0, 'r': 0.015}], fx=[{'name': 'FX.exhaust', 'at': [0.8, 0.62, 1.4]}], view=10,
+    views={'side': {'box': [383, 48, 960, 298], 'ground': 297, 'ignore': [[[383, 288], [446, 288], [446, 300], [383, 300]], [[546, 288], [690, 288], [690, 300], [546, 300]], [[945, 288], [960, 288], [960, 300], [945, 300]], [[606, 54], [690, 54], [690, 72], [606, 72]]]}, 'front': {'box': [100, 46, 322, 298], 'ground': 297, 'ignore': [[[146, 285], [277, 285], [277, 300], [146, 300]]]}, 'back': {'box': [1040, 46, 1302, 298], 'ground': 297, 'ignore': [[[1106, 285], [1234, 285], [1234, 300], [1106, 300]]]}, 'top': {'box': [84, 362, 602, 578]}}))
 
 # ---- Buggy predoni (raider:buggy), tavola v01 (iteration 174: measured on the sheet) ----------------------------
 # An open dune buggy, 4.4 x 2.0 m on a 2.8 m wheelbase: a sloped nose armoured with welded plates, a striped bumper

@@ -421,6 +421,27 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Il Semicingolato misurato sulla sua tavola v02 (iterazione 178).
+  - `vehicle_views.py` disegna già il cingolo dei semicingolati: la sua catena parte da ruota dentata e
+    tendicingolo, che il treno `tracked()` con le gomme davanti ha; le gomme stanno nel modello.
+  - Sulla tavola:
+    - gomme davanti di raggio 0,52 a z +2,12 (prima 0,46 a +1,95);
+    - cofano corazzato fino a 1,56 m;
+    - cabina e cassone alti fino a 2,2 e 2,15 m (prima 2,02);
+    - il cingolo con la ruota dentata alta davanti, a z -0,3;
+    - la mitragliatrice sull'anello sopra il retro della cabina, a z 0,1 (prima 0,7).
+  - Rifatto sulle quote:
+    - parafanghi con l'arco tagliato sulle gomme;
+    - il rullo davanti sui suoi bracci;
+    - portelli a feritoia;
+    - rastrelliere delle taniche e casse legate sui fianchi, carico legato sopra.
+  - Una giunta delle porte dietro era una scatola lunga 0,9 m che sporgeva dal retro: corretta. La `Size` di `box()`
+    è (x, lunghezza, altezza).
+  - La vista dall'alto della tavola è più corta e stretta di quella di lato, quindi la larghezza è una via di mezzo
+    (±1,12 il cassone).
+  - Sovrapposizione da 0,79 a 0,82 (lato 0,82, fronte 0,82, retro 0,81, alto 0,81). Circa 9800 triangoli.
+  - Prove: `i178_semicingolato_tavola.jpg`, `i178_semicingolato_confronto.jpg`, `i178_semicingolato_prima_dopo.jpg`,
+    `i178_semicingolato_vicino.jpg`, `i178_semicingolato_rts.jpg`.
 - Il Carro leggero alleato misurato sulla sua tavola v03 (iterazione 177).
   - Su questa tavola è la vista dall'alto a essere disegnata al contrario (muso a destra): `"flip": true`.
   - Sulla tavola:
