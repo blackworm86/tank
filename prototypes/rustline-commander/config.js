@@ -960,6 +960,9 @@ window.CONFIG = {
 
   // ---- Campaign, waves and missions (js/campaign.js, js/content/base/missions.js) ----
   horde_time: { value: 420, min: 30, max: 900, step: 10 },       // seconds on a sector before the Horde's hunters come
+  region_sectors: { value: 22, min: 12, max: 36, step: 1 },     // iteration 158: sectors in the campaign's region, besides the start and the army's camp
+  front_spare: { value: 3, min: 0, max: 8, step: 1 },           // iteration 158: moves the Horde's front leaves to spare on the shortest way to the army
+  front_caught_k: { value: 0.5, min: 0.1, max: 1, step: 0.05 }, // iteration 158: the hunters' clock when the front reached the sector first
   wave_every: { value: 45, min: 10, max: 180, step: 5 },          // seconds between hunter waves
   wave_size: { value: 4, min: 1, max: 12, step: 1 },              // raiders in the first wave
   wave_grow: { value: 1, min: 0, max: 5, step: 0.5 },             // more raiders each wave

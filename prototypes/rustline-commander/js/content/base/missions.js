@@ -175,9 +175,9 @@ const CHAINS = {
 };
 /** At a new campaign: two trails start in the early sectors. */
 function seedChains() {
-  const cols = state.camp.cols, ids = Object.keys(CHAINS).sort(() => rng() - 0.5).slice(0, 2);
+  const ids = Object.keys(CHAINS).sort(() => rng() - 0.5).slice(0, 2);
   state.camp.chains = {};
-  ids.forEach((id, k) => { state.camp.chains[id] = { step: 0, done: false }; const col = cols[1 + k]; col[Math.floor(rng() * col.length)].chain = { id, step: 0 }; });
+  ids.forEach((id, k) => { state.camp.chains[id] = { step: 0, done: false }; const col = nodesAtDepth(1 + k); col[Math.floor(rng() * col.length)].chain = { id, step: 0 }; }); // iteration 158: by depth on the region
 }
 /** The trail step of this sector, if any: a side objective on the map. */
 function chainSetup(n) {
@@ -217,7 +217,7 @@ function chainUpdate() {
 function sideDone(S) {
   S.done = true; const C = CHAINS[S.id], ch = state.camp.chains[S.id]; ch.step = S.step + 1; sfx('coin');
   if (ch.step < C.steps.length) {
-    for (const id of state.node.next) campNode(id).chain = { id: S.id, step: ch.step };
+    for (const id of aheadOf(state.node)) campNode(id).chain = { id: S.id, step: ch.step };
     say('Pista', C.name + ': fatto. La pista continua nel prossimo settore (' + C.steps[ch.step].text.toLowerCase() + ').', '#ffd36a');
     return;
   }
@@ -229,7 +229,7 @@ function sideDone(S) {
 /** Leaving with a trail step undone: the trail follows into the next sectors. */
 function chainLeave() {
   const S = state.side; if (!S || S.done) return;
-  for (const id of state.node.next) campNode(id).chain = { id: S.id, step: S.step };
+  for (const id of aheadOf(state.node)) campNode(id).chain = { id: S.id, step: S.step };
 }
 function chainHudLine() {
   const S = state.side; if (!S || S.done) return null;
