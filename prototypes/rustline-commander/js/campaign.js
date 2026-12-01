@@ -84,7 +84,7 @@ function newCampaign() {
     n.y = n.v;
     n.enemy = Math.max(1, Math.min(3, 1 + Math.floor(c / 3) + (rng() < 0.4 ? 1 : 0) - (rng() < 0.25 ? 1 : 0)));
     n.scrap = 1 + Math.floor(rng() * 3);
-    n.faction = rng() < 0.82 ? FACTION_IDS[Math.floor(rng() * FACTION_IDS.length)] : null; // who holds the sector (zones: iteration 159)
+    n.faction = null; // who holds the sector: the zones, after the land (iteration 159, js/systems/territory.js)
     n.outpost = rng() < 0.3;
     n.biome = regionBiome(seeds, n.u, n.v);
     n.layout = n.city ? 'city' : n.wells ? (rng() < 0.5 ? 'villages' : 'rural') : plain[Math.floor(rng() * plain.length)];
@@ -97,10 +97,12 @@ function newCampaign() {
   // the first sector: few raiders, prisoners to free and deserters to meet, so the tank finds its first men
   Object.assign(start, { enemy: 1, scrap: 2, faction: 'coloni', outpost: false, mission: 'rescue', layout: rng() < 0.5 ? 'rural' : 'villages' });
   Object.assign(fin, { final: true, enemy: 3, faction: null, outpost: true, mission: 'defend' });
+  start.st = 'tranquillo'; start.orig = 'coloni';
+  const fac = regionFactions(nodes, start, fin); // iteration 159: each faction takes root where the land is like it
   // the front: it keeps tune.front_spare moves behind a tank that takes the shortest way
   const hops = regionPath(nodes, start, fin, () => 1).length - 1, step = (fin.u - start.u) / hops, F0 = start.u - 0.06 - tune.front_spare * step; // as fast as the tank on the shortest way, front_spare moves behind
   const jag = [rng() * 6.3, rng() * 6.3];
-  state.camp = { nodes, seeds, cur: 0, visited: [0], lost: 0, sector: 1, played: 0, moves: 0, rep: {}, front: F0, frontStep: step, jag, hops };
+  state.camp = { nodes, seeds, cur: 0, visited: [0], lost: 0, sector: 1, played: 0, moves: 0, rep: {}, front: F0, frontStep: step, jag, hops, fac, news: [] };
   emit('campaignStart'); // core.js events: the trails over several sectors (missions.js)
 }
 /** The biome at a place in the region: the nearest patch. */
@@ -125,7 +127,7 @@ function aheadOf(n) { return n.next.filter(id => state.camp.nodes[id].u > n.u); 
 /** The front's bend at height v of the region: it does not advance as a straight line. */
 function frontJag(v) { const J = state.camp.jag; return 0.035 * Math.sin(6.28 * v * 1.3 + J[0]) + 0.02 * Math.sin(6.28 * v * 3.1 + J[1]); }
 /** Is sector n behind the front (F: the front's place, now by default)? The army's camp never is. */
-function overrun(n, F) { return !n.final && n.u + frontJag(n.v) < (F ?? state.camp.front); }
+function overrun(n, F) { if (n.final || (F == null && n.hold === state.camp.moves)) return false; return n.u + frontJag(n.v) < (F ?? state.camp.front); } // a thriving settlement holds it one turn (iteration 159)
 /** The roads the tank can take now: not to a lost sector, nor back to a visited one the front reaches with this move. */
 function reachable() {
   const C = state.camp, cur = campNode(C.cur); if (!cur) return [];
@@ -135,6 +137,7 @@ function reachable() {
 /** One move on the region: the front steps; a new sector is played, a visited one only crossed. */
 function travelTo(n) {
   const C = state.camp; C.front += C.frontStep; C.moves++;
+  C.dest = n.id; worldTurn(); // iteration 159: the front razes, crises end, factions spread (js/systems/territory.js); the sector the tank heads for stays as the SITREP said
   if (overrun(n)) n.caught = true; // the Horde is there first: the hunters come sooner
   if (C.visited.includes(n.id)) {
     C.cur = n.id; state.campMsg = 'Attraversi ' + regionName(n) + ' senza fermarti. Il fronte dell\'Orda avanza.';
@@ -149,7 +152,7 @@ function regionName(n) { return n.final ? 'il campo dell\'esercito' : (n.city ? 
 function nodeSpec(n) {
   if (n.final) return { final: true, camps: 0, outposts: 0, wrecks: 5, patrolK: 0, startBase: true, tier: 3, biome: n.biome, layout: n.layout, geos: ['hills'], shape: 'open', size: 176 };
   if (n.quiet) return { faction: n.faction, biome: n.biome, layout: n.layout, geos: [n.geo, n.geo2].filter(Boolean), shape: n.shape, size: n.size, camps: 0, outposts: 0, wrecks: 2, patrolK: 0, tier: 1 }; // the level test without enemies
-  return { faction: n.faction, biome: n.biome, layout: n.layout, geos: [n.geo, n.geo2].filter(Boolean), shape: n.shape, size: n.size, camps: n.enemy + 1, outposts: 0, wrecks: [0, 1, 2, 3][n.scrap], patrolK: [0, 0.35, 0.7, 1.1][n.enemy], tier: Math.min(3, 1 + Math.floor(n.col / 3)) };
+  return { faction: n.st === 'distrutto' ? null : n.faction, ruins: n.st === 'distrutto', biome: n.biome, layout: n.layout, geos: [n.geo, n.geo2].filter(Boolean), shape: n.shape, size: n.size, camps: n.enemy + 1, outposts: 0, wrecks: [0, 1, 2, 3][n.scrap], patrolK: [0, 0.35, 0.7, 1.1][n.enemy], tier: Math.min(3, 1 + Math.floor(n.col / 3)) };
 }
 /** Leaves for sector n: makes its map and brings the tank and whoever came along. */
 function startNode(n, carry) {
@@ -233,6 +236,7 @@ function setupMap() {
   else {
     say('SITREP', 'Tappa ' + state.camp.sector + ' · profondità ' + (n.col + 1) + '/8' + (n.caught ? ' · L\'ORDA È GIÀ QUI' : '') + ' · ' + BIOME().name + ', ' + LAYOUTS[world.layout].name + ' · ' + MISSIONS[M.kind].brief + ' L\'Orda ci darà la caccia tra ' + fmtT(state.hordeT) + '. (Campagna ' + campSeed + ': ?seed=' + campSeed + ' la rigioca.)', '#ffd9a0');
     say('SITREP', world.geos.map(g => GEOS[g].brief).join(' ') + (world.shape !== 'open' ? ' Mappa: ' + SHAPES[world.shape].name + '.' : '') + ' Nessuna officina qui: riparazioni e modifiche solo all\'uscita dal settore.', '#b6d77a');
+    for (const e of newsNow()) say('Notizie', e.t, e.col); // iteration 159: what changed in the region with this move
   }
 }
 /** The eighth sector: the army's last camp, its squads and tanks, and the Horde's gate. */
@@ -535,6 +539,8 @@ function drawCampaign() {
     ctx.fillStyle = here ? '#4fe3e0' : lost ? '#2a2220' : on ? '#ffd36a' : visited ? '#6a5a4a' : n.final ? '#8a2f28' : '#3a2c22';
     ctx.strokeStyle = n.final ? '#ff7a6a' : lost ? '#7a3a30' : on ? '#fff2d8' : '#a8743f'; ctx.lineWidth = on || hv ? 3 : 1.5;
     ctx.beginPath(); ctx.arc(p.x, p.y, r * pulse, 0, 6.3); ctx.fill(); ctx.stroke();
+    if (n.faction && !lost && !n.final) { ctx.strokeStyle = FACTIONS[n.faction].col; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(p.x, p.y, r * pulse + 4.5, 0, 6.3); ctx.stroke(); } // iteration 159: who holds it
+    const SS = n.st && SETTLE_STATES[n.st]; if (SS && SS.mark && !lost) text(SS.mark, p.x + 16, p.y + 14, 13, SS.col); // and how its settlement is
     if (lost) { ctx.strokeStyle = '#ff5a3a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(p.x - 6, p.y - 6); ctx.lineTo(p.x + 6, p.y + 6); ctx.moveTo(p.x + 6, p.y - 6); ctx.lineTo(p.x - 6, p.y + 6); ctx.stroke(); }
     const mark = n.city ? ['▦', '#d8c8b0'] : n.wells ? ['≈', '#8fd0ff'] : n.pass ? ['⋀', '#c8b89a'] : null; // the places
     if (mark && !n.final) text(mark[0], p.x - 17, p.y + 15, 13, lost ? '#6a5040' : mark[1]);
@@ -542,7 +548,7 @@ function drawCampaign() {
     if (n.final) text('ESERCITO', p.x, p.y + 32, 12, '#ff9a7a');
     if (here) text('SEI QUI', p.x, p.y - 24, 11, HC.cyan);
   }
-  text('▦ città   ≈ pozzi   ⋀ passo   ━ strada grande   ╌ il fronte alla prossima mossa   ·   settori giocati ' + (C.played || 0) + ', mosse ' + C.moves, g.x, g.y + g.h + 10, 11, HC.dim, 'left');
+  text('▦ città  ≈ pozzi  ⋀ passo  ━ strada grande  ╌ fronte alla prossima mossa  ◯ colore di chi lo tiene  + fiorente  ! in crisi  ⚑ occupato  ✕ distrutto  ·  settori giocati ' + (C.played || 0) + ', mosse ' + C.moves, g.x, g.y + g.h + 10, 11, HC.dim, 'left');
   const sel = hover && R.includes(hover) ? hover : R.length === 1 ? R[0] : null;
   const bx = W - 460, by = H - 140;
   panel(bx, by, 440, 124);
@@ -556,17 +562,30 @@ function drawCampaign() {
       text('Presenza nemica: ' + LEVEL[sel.enemy], bx + 16, by + 54, 13, ['', HC.ok, HC.warn, HC.bad][sel.enemy], 'left');
       text('Rottami: ' + PLENTY[sel.scrap], bx + 240, by + 54, 13, HC.gold, 'left');
       const signs = [];
-      if (sel.faction) signs.push(FACTIONS[sel.faction].sign + ' (' + repLabel(sel.faction) + ')');
+      if (sel.faction) signs.push(FACTIONS[sel.faction].sign + ' (' + repLabel(sel.faction) + (sel.st && sel.st !== 'tranquillo' ? ', ' + SETTLE_STATES[sel.st].name : '') + ', forza ' + facStr(sel.faction) + ')');
+      else if (sel.st === 'distrutto') signs.push('rovine di un insediamento');
       if (MISSIONS[sel.mission] && MISSIONS[sel.mission].sign) signs.push(MISSIONS[sel.mission].sign);
       if (sel.chain && !C.chains[sel.chain.id].done) signs.push('pista: ' + CHAINS[sel.chain.id].name);
       wrap((MISSIONS[sel.mission] ? 'Missione: ' + MISSIONS[sel.mission].name.toLowerCase() + '. ' : '') + 'Segnali: ' + (signs.length ? signs.join(', ') : 'nessuno'), 412, 12).slice(0, 2).forEach((l, i) => text(l, bx + 16, by + 73 + i * 16, 12, HC.text, 'left'));
     }
     if (!sel.final && overrun(sel, Fn)) text('Il fronte ci arriva con te: l\'Orda sarà già lì. Tasto ' + (R.indexOf(sel) + 1) + ' per partire', bx + 16, by + 112, 12, HC.bad, 'left');
     else text('Click o tasto ' + (R.indexOf(sel) + 1) + (seen ? ' per attraversarlo' : ' per partire'), bx + 16, by + 112, 12, HC.dim, 'left');
-  } else text('Passa il mouse su un settore giallo per il SITREP.', bx + 16, by + 60, 14, HC.dim, 'left');
-  const rx = 575, ry = H - 140; panel(rx, ry, 230, 124); // the factions' standing
-  text('Reputazione', rx + 12, ry + 16, 13, '#ffd9a0', 'left');
-  FACTION_IDS.forEach((f, i) => { const y = ry + 36 + i * 18, r = rep(f); text(FACTIONS[f].short, rx + 12, y, 12, FACTIONS[f].col, 'left'); ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(rx + 80, y - 4, 80, 8); ctx.fillStyle = repCol(f); ctx.fillRect(rx + 120, y - 4, r * 0.4, 8); text(repLabel(f), rx + 218, y, 11, repCol(f), 'right'); });
+  } else { // iteration 159: no sector picked, the news of this turn
+    const NW = newsNow();
+    text(NW.length ? 'NOTIZIE · mossa ' + C.moves : 'Passa il mouse su un settore giallo per il SITREP.', bx + 16, by + 16, NW.length ? 14 : 13, NW.length ? '#ffd9a0' : HC.dim, 'left');
+    let y = by + 36;
+    for (const e of NW) for (const l of wrap(e.t, 410, 12)) { if (y > by + 116) break; text(l, bx + 16, y, 12, e.col, 'left'); y += 15; }
+  }
+  const rx = 575, ry = H - 140; panel(rx, ry, 230, 124); // the factions' standing and strength (iteration 159)
+  text('Reputazione · forza', rx + 12, ry + 16, 13, '#ffd9a0', 'left');
+  FACTION_IDS.forEach((f, i) => {
+    const y = ry + 36 + i * 18, r = rep(f), gone = !facAlive(f);
+    text(FACTIONS[f].short, rx + 12, y, 12, gone ? '#6a5a4a' : FACTIONS[f].col, 'left');
+    if (gone) { text('sparita', rx + 218, y, 11, '#8a7a6a', 'right'); return; }
+    ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(rx + 76, y - 4, 60, 8); ctx.fillStyle = repCol(f); ctx.fillRect(rx + 106, y - 4, r * 0.3, 8);
+    for (let k = 0; k < 5; k++) { ctx.fillStyle = k < facStr(f) ? FACTIONS[f].col : 'rgba(255,255,255,0.15)'; ctx.fillRect(rx + 140 + k * 7, y - 3, 5, 6); }
+    text(repLabel(f), rx + 220, y, 11, repCol(f), 'right');
+  });
   const cx = 20, cy = H - 140; panel(cx, cy, 540, 124);
   const ca = state.carry, hpk = ca ? ca.hp : 1;
   text('Carro · integrità', cx + 16, cy + 20, 14, HC.text, 'left'); bar(cx + 150, cy + 13, 200, 13, hpk, hpk > 0.35 ? '#8fd86a' : '#e0503a');

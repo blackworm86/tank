@@ -963,6 +963,12 @@ window.CONFIG = {
   region_sectors: { value: 22, min: 12, max: 36, step: 1 },     // iteration 158: sectors in the campaign's region, besides the start and the army's camp
   front_spare: { value: 3, min: 0, max: 8, step: 1 },           // iteration 158: moves the Horde's front leaves to spare on the shortest way to the army
   front_caught_k: { value: 0.5, min: 0.1, max: 1, step: 0.05 }, // iteration 158: the hunters' clock when the front reached the sector first
+  zone_min: { value: 3, min: 1, max: 6, step: 1 },              // iteration 159: sectors a faction's zone grows to at least (one more at random)
+  crisis_turns: { value: 2, min: 1, max: 6, step: 1 },          // iteration 159: turns a settlement stays in crisis before it is taken or burnt
+  expand_chance: { value: 0.35, min: 0, max: 1, step: 0.05 },   // iteration 159: each turn, a faction of strength 4-5 spreads or raids with this chance
+  retreat_chance: { value: 0.3, min: 0, max: 1, step: 0.05 },   // iteration 159: each turn, a faction of strength 1 gives up a border sector with this chance
+  thrive_discount: { value: 0.15, min: 0, max: 0.5, step: 0.05 }, // iteration 159: a thriving settlement's prices are this much lower
+  front_loss_str: { value: 2, min: 1, max: 5, step: 1 },        // iteration 159: a faction is weaker by one for every this many sectors the front takes from it
   wave_every: { value: 45, min: 10, max: 180, step: 5 },          // seconds between hunter waves
   wave_size: { value: 4, min: 1, max: 12, step: 1 },              // raiders in the first wave
   wave_grow: { value: 1, min: 0, max: 5, step: 0.5 },             // more raiders each wave

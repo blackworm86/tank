@@ -17,14 +17,14 @@ function registerScheda(id, D) { D.id = id; return register('scheda', id, D); }
 /** The campaign's qualities: numbers with a name, kept for the whole campaign and in the run's save. */
 function quals() { return state.camp.q || (state.camp.q = {}); }
 /** The context of scheda S met through npc p: its faction, the values its effects leave for the texts. */
-function schedaCtx(S, p) { return { s: S, p, f: (S.dove && S.dove.insediamento) || (p && p.fac) || S.fazione || null, vars: {} }; }
+function schedaCtx(S, p) { const ins = S.dove && S.dove.insediamento; return { s: S, p, f: (ins && ins !== '*' ? ins : null) || (p && p.fac) || S.fazione || null, vars: {} }; } // '*': the settlement's own faction (iteration 159)
 /** A value: a number, 'tune.<key>', or 'costo' (the price of the choice being made). */
 function sVal(v, C) {
   if (typeof v === 'string') { if (v.startsWith('tune.')) return tune[v.slice(5)]; if (v === 'costo') return C.costo || 0; }
   return v;
 }
 /** The faction a condition or effect names: 'fazione' or nothing is the scheda's own. */
-function sFac(f, C) { return !f || f === 'fazione' ? C.f : f; }
+function sFac(f, C) { return !f || f === 'fazione' ? C.f : f === 'orig' ? state.node && state.node.orig : f; } // 'orig': who held the sector before (iteration 159)
 /** The key of a once-per-campaign mark (the same names iteration 156 used: once_coloni_medic). */
 function campKey(C, k) { return 'once_' + (C.f || C.s.id) + '_' + k; }
 function cmp(a, op, b) { return op === '>=' ? a >= b : op === '<=' ? a <= b : op === '>' ? a > b : op === '<' ? a < b : op === '!=' ? a !== b : a === b; }
@@ -50,6 +50,7 @@ function sCond(c, C) {
     case 'fatto': return c[1] === 'campagna' ? !!quals()[campKey(C, c[2])] : !!(C.p && C.p['o_' + c[2]]);
     case 'tiro': { const k = c[1] + 'Ok'; if (C.p[k] == null) C.p[k] = rng() < sVal(c[2], C); return C.p[k]; } // a settlement's roll, once (vetOk)
     case 'stato_insediamento': return !!C.p && C.p.stato === c[1];
+    case 'stato_settore': return !!state.node && state.node.st === c[1]; // iteration 159: the sector's settlement, from the campaign
     case 'non': return !sCond(c[1], C);
   }
   console.warn('scheda ' + C.s.id + ': condizione sconosciuta ' + c[0]); return false;
@@ -82,7 +83,8 @@ function sEff(e, C) {
     case 'rivela': revealAround(p.x, p.z, sVal(e[1], C)); return;
     case 'campi_noti': state.campsKnown = true; return;
     case 'flag': state[e[1]] = e[2]; return;
-    case 'stato_insediamento': if (p) p.stato = e[1]; return;
+    case 'stato_insediamento': if (p) p.stato = e[1]; settleFromScheda(e[1]); return; // iteration 159: the campaign remembers it
+    case 'forza': addStr(sFac(e[1], C), sVal(e[2], C)); return; // iteration 159: a faction's strength
   }
   console.warn('scheda ' + C.s.id + ': effetto sconosciuto ' + e[0]);
 }
@@ -105,6 +107,7 @@ function sQuest(T, C) {
 function sFmt(s, C) {
   return String(s).replace(/\{(\w+)(?::(\w+))?\}/g, (all, k, a) => {
     if (k === 'costo') return String(C.costo || 0);
+    if (k === 'orig') return state.node && state.node.orig ? FACTIONS[state.node.orig].short : 'gente del posto'; // iteration 159
     if (k === 'tune') return String(tune[a]);
     if (k === 'nome') { for (const sq of state.squads) for (const m of alive(sq)) if (m.kind === a) return m.name || a; return a; }
     return C.vars[k] != null ? String(C.vars[k]) : all;
@@ -153,6 +156,7 @@ function schedaWindow(S, p) {
   const C = schedaCtx(S, p), F = C.f && FACTIONS[C.f];
   let text = sText(S.testo, C);
   for (const a of S.aggiunte || []) if (sAll(a.se, C)) text += a.testo;
+  text = sFmt(text, C); // iteration 159: {orig} and the other placeholders in the scheda's own text
   const choices = [];
   for (const ch of S.scelte) {
     if (!sAll(ch.mostra, C) || sSpent(ch, C)) continue; // shown or hidden (mostra first: a settlement's roll is made when the window is)
@@ -184,7 +188,7 @@ function sAct(ch, C) {
 function settlementScheda(p) {
   let best = null;
   for (const id in SCHEDE) {
-    const S = SCHEDE[id]; if (!S.dove || S.dove.insediamento !== p.fac) continue;
+    const S = SCHEDE[id]; if (!S.dove || (S.dove.insediamento !== p.fac && S.dove.insediamento !== '*')) continue; // '*': any faction's (iteration 159)
     if (!sAll(S.richiede, schedaCtx(S, p))) continue;
     if (!best || (S.priorita || 0) > (best.priorita || 0)) best = S;
   }
@@ -203,6 +207,8 @@ function pickRoadScheda(fac, used, firstRecruit) {
   const road = Object.values(SCHEDE).filter(S => S.dove === 'strada');
   if (firstRecruit && SCHEDE.disertori) return SCHEDE.disertori;
   const ok = S => sAll(S.richiede, schedaCtx(S, null));
+  const first = road.filter(S => S.priorita && !used.has(S.id) && ok(S)).sort((a, b) => b.priorita - a.priorita)[0]; // iteration 159: what the sector's fate brings comes first
+  if (first) return first;
   const pool = road.filter(S => !used.has(S.id) && (S.fazione === fac || (!S.fazione && rng() < 0.7)) && ok(S));
   const any = pool.length ? pool : road.filter(S => !used.has(S.id) && ok(S));
   return any[Math.floor(rng() * any.length)] || road[0];

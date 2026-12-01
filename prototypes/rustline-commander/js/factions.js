@@ -33,7 +33,10 @@ function addRep(f, d) {
 function repLabel(f) { const r = rep(f); return r >= tune.rep_friend ? 'amici' : r <= -tune.rep_friend ? 'ostili' : 'neutrali'; }
 function repCol(f) { const l = repLabel(f); return l === 'amici' ? '#9fe3a0' : l === 'ostili' ? '#ff7a6a' : '#e8d8c0'; }
 /** A price with the faction's discount (friends) or markup (enemies). */
-function fprice(f, base) { return Math.round(base * (1 - Math.max(-1, Math.min(1, rep(f) / 100)) * tune.rep_discount)); }
+function fprice(f, base) {
+  const thrive = state.node && state.node.faction === f && state.node.st === 'fiorente' ? 1 - tune.thrive_discount : 1; // iteration 159: a thriving settlement
+  return Math.round(base * (1 - Math.max(-1, Math.min(1, rep(f) / 100)) * tune.rep_discount) * thrive);
+}
 
 // ---- Settlements (built with the map) -------------------------------------------------------------------------
 /**
@@ -41,6 +44,7 @@ function fprice(f, base) { return Math.round(base * (1 - Math.max(-1, Math.min(1
  * (sites.settle) is where its people stand and talk. The deserters' checkpoint sits across the main road.
  */
 function buildSettlement(sites, placed) {
+  if (world.spec && world.spec.ruins) { buildRuins(sites, placed); return; } // iteration 159: a settlement that was destroyed
   const f = world.spec && world.spec.faction; if (!f) return;
   const rm = sites.roadMain || [];
   let S = null;
@@ -57,6 +61,23 @@ function buildSettlement(sites, placed) {
     }
   }
   if (S) { S.fac = f; S.kind = 'settle'; sites.settle = S; }
+}
+/** The ruins of a destroyed settlement (iteration 159): broken walls, rubble, a burnt-out wreck, fires still going. */
+function buildRuins(sites, placed) {
+  const rm = sites.roadMain || [], p = rm.length > 30 ? rm[Math.floor(rm.length * (0.3 + rng() * 0.35))] : null;
+  let A = p ? findArea(14, 12, { sites: placed, cx: p[0], cz: p[1], r: 18, road: 3, tries: 120 }) : null;
+  if (!A) A = findArea(14, 12, { sites: placed, tries: 120 }); if (!A) return;
+  const x = A.x, z = A.z, g = A.g;
+  levelGround(x, z, 14, 12, g, 1); recomputeArea(x - 2, z - 2, 18, 16);
+  for (const [hx, hz] of [[1, 1], [8, 2]]) for (let a = 0; a < 5; a++) for (let b = 0; b < 5; b++) {
+    if (a > 0 && a < 4 && b > 0 && b < 4) continue; // the walls of two houses, broken to different heights
+    const h = Math.floor(rng() * 3); for (let y = 0; y < h; y++) put(x + hx + a, g + y, z + hz + b, rng() < 0.7 ? V.CONC : V.WOOD);
+  }
+  for (let k = 0; k < 10; k++) put(x + 1 + Math.floor(rng() * 12), g, z + 7 + Math.floor(rng() * 4), rng() < 0.5 ? V.JUNK : V.CONC); // rubble
+  carWreck(x + 5, z + 8, g, true);
+  for (let k = 0; k < 3; k++) addProp('fire', x + 2.5 + k * 4, g, z + 4.5 + (k % 2) * 3, { ay: g - 1 });
+  keepArea(x, z, 14, 12, 3); recomputeArea(x - 5, z - 5, 24, 22);
+  sites.ruins = { x: x + 7, z: z + 6, g };
 }
 /** The merchants' market: striped stalls of canvas on posts, a lorry with its load, crates, the sign. */
 function market(x, z, g) {
@@ -139,8 +160,12 @@ function setupFactions() {
   let pos = S ? { x: S.x, z: S.z } : null;
   if (!pos) { const rm = s.roadMain, p = rm[Math.floor(rm.length * 0.45)] || [s.start.x + 20, s.start.z + 20]; pos = spotNear(p[0] + 6, p[1] + 4, 0); }
   const host = repLabel(f) === 'ostili';
-  state.npcs.push({ x: pos.x, z: pos.z, fac: f, settle: true, done: host, hostile: host, seen: false, kind: FACTIONS[f].fig, n: f === 'disertori' ? 3 : 2, mk: factionEvent, r: f === 'disertori' && S ? 12 : null });
-  say('SITREP', 'Zona dei ' + FACTIONS[f].name + ' (' + repLabel(f) + '): ' + FACTIONS[f].place + '.', FACTIONS[f].col);
+  state.npcs.push({ x: pos.x, z: pos.z, fac: f, settle: true, done: host, hostile: host, seen: false, kind: FACTIONS[f].fig, n: f === 'disertori' ? 3 : 2, mk: factionEvent, r: f === 'disertori' && S ? 12 : null, stato: n.st });
+  // iteration 159: the settlement's state and the faction's strength, from the campaign (js/systems/territory.js)
+  const st = n.st && n.st !== 'tranquillo' ? ', insediamento ' + SETTLE_STATES[n.st].name : '';
+  say('SITREP', 'Zona dei ' + FACTIONS[f].name + ' (' + repLabel(f) + st + ', forza ' + facStr(f) + '): ' + FACTIONS[f].place + '.', FACTIONS[f].col);
+  if (n.st === 'occupato' && n.orig) say('SITREP', 'Era dei ' + FACTIONS[n.orig].short + ': i ' + FACTIONS[f].short + ' l\'hanno preso, i vecchi abitanti sono profughi.', '#ff9a7a');
+  if (n.st === 'fiorente' && !host && !n.volunteers) { n.volunteers = true; joinSquad(['recruit', 'recruit'], 'Volontari (' + FACTIONS[f].short + ')', pos.x, pos.z); say(FACTIONS[f].short, 'Le cose vanno bene, grazie a voi: due dei nostri vengono con voi.', '#9fe3a0'); }
   if (host) { // they remember: an armed welcome
     state.facRaidT = 8; state.facRaidAt = { x: pos.x, z: pos.z, f };
     say(FACTIONS[f].short, 'Sei sulla nostra lista, comandante. Non uscirai vivo da qui.', '#ff7a6a');
@@ -160,13 +185,19 @@ function factionUpdate(dt) {
   for (const p of state.npcs) if (p.settle && p.done && !p.hostile && !p.spent && Math.hypot(p.x - tk.x, p.z - tk.z) > (p.r || tune.npc_radius) + 8) {
     if (factionEvent(p).choices.some(c => !c.leave)) p.done = false; else p.spent = true;
   }
+  if (state.facGroups) for (const g of state.facGroups) if (!g.counted && g.members.length && g.members.every(m => !m.alive)) { g.counted = true; addStr(g.fac, -1, 'i loro uomini caduti'); } // iteration 159
   if (state.facRaidT > 0) { state.facRaidT -= dt; if (state.facRaidT <= 0) { const A = state.facRaidAt; factionAttack(A.f, A.x, A.z, 5); } }
   for (const q of state.quests) {
     if (q.done) continue;
     if (q.kind === 'deliver' && state.atExit) { q.done = true; state.scrap += q.scrap; sfx('coin'); say(q.giver, 'La cassa è arrivata. Eccovi ' + q.scrap + ' rottami.', '#ffd36a'); addRep(q.fac, 20); }
     if (q.kind === 'defend') {
-      if (!q.g && state.t >= q.at) { q.g = raidOn(q.site, Math.round(4 + state.node.col * 0.8)); say('Coloni', 'Arrivano! I predoni sono al borgo!', '#ff9a7a'); }
-      if (q.g && q.g.members.every(m => !m.alive)) { q.done = true; state.scrap += q.scrap; sfx('coin'); joinSquad(['recruit', 'recruit'], 'Milizia dei pozzi', q.site.x, q.site.z); tk.hp = Math.min(tk.maxhp, tk.hp + tk.maxhp * 0.3); say('Coloni', 'Il borgo è salvo! ' + q.scrap + ' rottami, riparazioni e due dei nostri con voi.', '#9fe3a0'); addRep('coloni', 25); }
+      const who = q.giver || 'Coloni', hf = (state.node && state.node.faction) || 'coloni'; // iteration 159: any faction's settlement can be defended
+      if (!q.g && state.t >= q.at) { q.g = raidOn(q.site, Math.round(4 + state.node.col * 0.8)); say(who, 'Arrivano! I predoni sono qui!', '#ff9a7a'); }
+      if (q.g && q.g.members.every(m => !m.alive)) {
+        q.done = true; state.scrap += q.scrap; sfx('coin'); joinSquad(['recruit', 'recruit'], 'Milizia (' + FACTIONS[hf].short + ')', q.site.x, q.site.z); tk.hp = Math.min(tk.maxhp, tk.hp + tk.maxhp * 0.3);
+        say(who, 'Siamo salvi! ' + q.scrap + ' rottami, riparazioni e due dei nostri con voi.', '#9fe3a0'); addRep(hf, 25);
+        setSettle(state.node, 'fiorente', 'Hai difeso ' + placeName(state.node) + ' dei ' + FACTIONS[hf].short + ': ora è fiorente.'); addStr(hf, 1, 'difesi dal carro');
+      }
     }
   }
   if (f === 'culto') for (const p of state.pickups) if (p.wreck && p.taken && !p.was) {
@@ -177,10 +208,12 @@ function factionUpdate(dt) {
 /** The faction's fighters turn on the tank: a group of armed men from (x,z), alerted. */
 function factionAttack(f, x, z, n) {
   const g = newGroup('hunt', x, z, null); g.alert = true; g.seenT = state.t; g.known = { x: state.tank.x, z: state.tank.z }; g.fac = f;
-  const tier = Math.min(3, 1 + (state.node.col >> 1) + (f === 'disertori' ? 1 : 0));
+  const S5 = facStr(f); n = Math.max(2, n + S5 - 3); // iteration 159: the faction's strength, more men and better ones
+  const tier = Math.min(3, 1 + (state.node.col >> 1) + (f === 'disertori' ? 1 : 0) + (S5 >= 4 ? 1 : 0));
   g.doc = sectorDoctrine(f); groupQuality(g, tier); const ks = squadKinds(g.q, g.doc, n); // iteration 127: the faction's doctrine (doctrine.js)
   for (let i = 0; i < ks.length; i++) { const q = spotNear(x, z, i), k = ks[i], e = addRaider(g, k, q.x, q.z, tier); if (FACTION_TRAIN[f]) { e.train = FACTION_TRAIN[f]; e.mor = null; } }
-  if (f === 'ratti' || (f === 'mercanti' && n >= 4)) { const q = spotNear(x + 4, z, 6); addRaider(g, 'technical', q.x, q.z, tier); }
+  if (f === 'ratti' || (f === 'mercanti' && n >= 4) || S5 >= 5) { const q = spotNear(x + 4, z, 6); addRaider(g, 'technical', q.x, q.z, tier); }
+  (state.facGroups || (state.facGroups = [])).push(g); // iteration 159: wiped out, the faction is weaker
   for (const p of state.npcs) if (p.fac === f) { p.done = true; p.hostile = true; }
   say(FACTIONS[f].short, 'Aprite il fuoco!', '#ff7a6a');
   return g;
