@@ -51,9 +51,10 @@ function updateUnits(dt) {
         e.lastFoe = { a: want, t: state.t }; // the gunner keeps watching that way after it is gone
         e.turretYaw = turnToward(e.turretYaw, want, turretRate(e) * dt);
         // a still hull turns its front to the enemy unless it was told which way to face
-        if (!e.moving && e.face == null) e.heading = turnToward(e.heading, want, hullTurn(e) * Math.PI / 180 * dt);
+        // (iteration 166: the tank destroyer's gun is fixed in its casemate: its hull turns to the target even when told which way to face)
+        if (!e.moving && (e.face == null || e.kind === 'td')) e.heading = turnToward(e.heading, want, hullTurn(e) * Math.PI / 180 * dt);
       } else if (!e.moving) e.heading = turnToward(e.heading, want, (w.turn ? w.turn * Math.PI / 180 : 8) * dt);
-      let aligned = !e.veh || Math.abs(angDiff(e.turretYaw, want)) < ((ENEMY[e.kind] && ENEMY[e.kind].alignTol) || 0.2);
+      let aligned = !e.veh || Math.abs(angDiff(e.kind === 'td' ? e.heading : e.turretYaw, want)) < (e.kind === 'td' ? tune.td_aim_tol * Math.PI / 180 : (ENEMY[e.kind] && ENEMY[e.kind].alignTol) || 0.2);
       if (w.arc && Math.abs(angDiff(e.heading, want)) > w.arc * Math.PI / 180) aligned = false; // outside the arc: swing first
       if (w.kind === 'ap' && e.moving) aligned = false;
       if (e.morS === 'broken' && brokenMode(e) !== 'withdraw') aligned = false; // iteration 117: broken, he runs and does not fire (123: a veteran withdraws firing)
@@ -75,8 +76,9 @@ function updateUnits(dt) {
       if (e[ck] <= 0 && aligned && (!e.moving || e.veh || fw.kind === 'bullet' || fw.move)) { fire(e, t, fw); e.revealed = true; e[ck] = fw.rate * (0.85 + rng() * 0.3) * (e.team ? 1 : (1 - (e.rank || 0) * tune.rank_rate) * modOf(e).rate * (e.nest ? tune.nest_rate : 1)); }
     } else {
       if (!e.moving && e.face != null) e.heading = turnToward(e.heading, e.face, (e.veh ? hullTurn(e) * Math.PI / 180 : w && w.turn ? w.turn * Math.PI / 180 : 6) * dt);
-      if (e.veh && UT[e.kind].w) e.turretYaw = turnToward(e.turretYaw, watchYaw(e), Math.min(turretRate(e), tune.turret_return * 2) * dt);
+      if (e.veh && UT[e.kind].w && e.kind !== 'td') e.turretYaw = turnToward(e.turretYaw, watchYaw(e), Math.min(turretRate(e), tune.turret_return * 2) * dt);
     }
+    if (e.kind === 'td') tdLay(e, t, dt);
     if (e.task && !e.team) taskStep(e, dt); // squads.js: a task the player gave (iteration 71)
     if (e.kind === 'medic' || e.kind === 'eng' || e.kind === 'mg') roleSkill(e, dt);
   }
@@ -143,7 +145,23 @@ function nudge(e, dx, dz) {
   if (walkable(Math.floor(nx), Math.floor(nz)) && Math.abs(hAt(nx, nz) - hAt(e.x, e.z)) <= 1) { e.x = nx; e.z = nz; }
 }
 /** A vehicle's turret speed, radians a second: the support tank's, the armoured car's, a raider's. */
-function turretRate(e) { return (e.kind === 'ltank' ? 70 : e.kind === 'td' ? tune.td_traverse : e.kind === 'jeep' || e.kind === 'htrack' ? tune.jeep_turret : enemyTurret(ENEMY[e.kind])) * Math.PI / 180; }
+function turretRate(e) { return (e.kind === 'ltank' ? 70 : e.kind === 'jeep' || e.kind === 'htrack' ? tune.jeep_turret : enemyTurret(ENEMY[e.kind])) * Math.PI / 180; }
+/**
+ * The tank destroyer lays its gun (iteration 166; the director: "il cacciacarri non brandeggia orizzontalmente, ma
+ * ruota su se stesso per acquisire i bersagli"): the gun is fixed in the casemate, so it points where the hull points
+ * and only rises or dips toward the target, at td_elev_speed; with no target it comes back level. view.js syncModel
+ * draws e.gunElev less the hull's own tilt, within gun_elev_max and the depression limit.
+ */
+function tdLay(e, t, dt) {
+  e.turretYaw = e.heading;
+  let want = 0;
+  if (t && t.alive) {
+    const d = Math.max(1, Math.hypot(t.x - e.x, t.z - e.z)), aimY = (t.vy ?? t.y ?? 0) + (t.veh ? 1.2 : 1.0);
+    want = Math.atan2(aimY - ((e.vy ?? e.y ?? 0) + eyeH(e)), d);
+  }
+  const g = e.gunElev || 0, step = tune.td_elev_speed * Math.PI / 180 * dt;
+  e.gunElev = g + Math.max(-step, Math.min(step, want - g));
+}
 /**
  * Where a vehicle's gunner looks with no target: along the way it drives, the way it was told to face, or the
  * last enemy seen, swept slowly turret_scan either side as the crew watches.
