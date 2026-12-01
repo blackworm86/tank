@@ -103,6 +103,7 @@ function newCampaign() {
   const hops = regionPath(nodes, start, fin, () => 1).length - 1, step = (fin.u - start.u) / hops, F0 = start.u - 0.06 - tune.front_spare * step; // as fast as the tank on the shortest way, front_spare moves behind
   const jag = [rng() * 6.3, rng() * 6.3];
   state.camp = { nodes, seeds, cur: 0, visited: [0], lost: 0, sector: 1, played: 0, moves: 0, rep: {}, front: F0, frontStep: step, jag, hops, fac, news: [] };
+  initClocks(state.camp); // iteration 160: the ambitions' clocks, the wars, the deeds (js/systems/territory.js)
   emit('campaignStart'); // core.js events: the trails over several sectors (missions.js)
 }
 /** The biome at a place in the region: the nearest patch. */
@@ -137,7 +138,7 @@ function reachable() {
 /** One move on the region: the front steps; a new sector is played, a visited one only crossed. */
 function travelTo(n) {
   const C = state.camp; C.front += C.frontStep; C.moves++;
-  C.dest = n.id; worldTurn(); // iteration 159: the front razes, crises end, factions spread (js/systems/territory.js); the sector the tank heads for stays as the SITREP said
+  C.dest = n.id; worldTurn(); politicsTurn(); // iteration 160: ambitions and wars // iteration 159: the front razes, crises end, factions spread (js/systems/territory.js); the sector the tank heads for stays as the SITREP said
   if (overrun(n)) n.caught = true; // the Horde is there first: the hunters come sooner
   if (C.visited.includes(n.id)) {
     C.cur = n.id; state.campMsg = 'Attraversi ' + regionName(n) + ' senza fermarti. Il fronte dell\'Orda avanza.';
@@ -479,7 +480,32 @@ function minimapMarks(k) {
 
 // ---- The campaign screen ----------------------------------------------------------------------------
 /** The region's box on the campaign screen (iteration 158). */
-function regionBox() { return { x: 50, y: 84, w: W - 100, h: H - 84 - 162 }; }
+function regionBox() { return { x: 30, y: 84, w: W - 60 - 232, h: H - 84 - 162 }; } // the politics panel on the right (iteration 160)
+/** Iteration 160: the commander's name and deeds, the factions' ambition clocks, the wars. Beside the region. */
+function drawPolitics(C) {
+  const g = regionBox(), x = g.x + g.w + 12, y0 = g.y, w = W - 30 - x; panel(x, y0, w, g.h);
+  let y = y0 + 16;
+  text('IL COMANDANTE', x + 12, y, 13, '#ffd9a0', 'left'); y += 18;
+  text(commanderTitle(), x + 12, y, 13, HC.text, 'left'); y += 16;
+  const D = deeds(), ks = Object.keys(DEEDS).filter(k => D[k]);
+  for (const l of wrap(ks.length ? ks.map(k => DEEDS[k].name + ' ' + D[k]).join(', ') : 'nessuna gesta, per ora', w - 24, 11)) { text(l, x + 12, y, 11, HC.dim, 'left'); y += 14; }
+  y += 8; text('AMBIZIONI', x + 12, y, 13, '#ffd9a0', 'left'); y += 20;
+  for (const f of FACTION_IDS) {
+    const K = C.clocks && C.clocks[f], nm = K && clockName(f);
+    const cx = x + 24, cy = y;
+    if (K && nm) for (let i = 0; i < K.max; i++) { // the clock: one slice per step
+      const a0 = -Math.PI / 2 + i / K.max * 6.283, a1 = a0 + 6.283 / K.max;
+      ctx.fillStyle = i < K.seg ? FACTIONS[f].col : 'rgba(255,255,255,0.1)'; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, 11, a0 + 0.06, a1 - 0.06); ctx.closePath(); ctx.fill();
+    } else { ctx.strokeStyle = 'rgba(255,255,255,0.2)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(cx, cy, 11, 0, 6.3); ctx.stroke(); }
+    text(FACTIONS[f].short, x + 42, cy - 6, 12, facAlive(f) ? FACTIONS[f].col : '#6a5a4a', 'left');
+    text(!facAlive(f) ? 'sparita' : nm ? nm + ' · ' + K.seg + '/' + K.max : 'ambizione compiuta', x + 42, cy + 8, 11, HC.dim, 'left');
+    y += 32;
+  }
+  y += 4; text('GUERRE', x + 12, y, 13, '#ffd9a0', 'left'); y += 18;
+  const Wr = C.wars || [];
+  if (!Wr.length) text('nessuna', x + 12, y, 11, HC.dim, 'left');
+  for (const wr of Wr) { text(FACTIONS[wr.a].short + ' contro ' + FACTIONS[wr.b].short, x + 12, y, 12, '#ff9a7a', 'left'); y += 15; }
+}
 function campPos(n) { const g = regionBox(); return { x: g.x + n.u * g.w, y: g.y + n.v * g.h }; }
 let REGION_BG = null; // the biome patches, painted once per campaign and screen size
 function regionBg(C) {
@@ -548,6 +574,7 @@ function drawCampaign() {
     if (n.final) text('ESERCITO', p.x, p.y + 32, 12, '#ff9a7a');
     if (here) text('SEI QUI', p.x, p.y - 24, 11, HC.cyan);
   }
+  if (C.clocks) drawPolitics(C); // iteration 160
   text('▦ città  ≈ pozzi  ⋀ passo  ━ strada grande  ╌ fronte alla prossima mossa  ◯ colore di chi lo tiene  + fiorente  ! in crisi  ⚑ occupato  ✕ distrutto  ·  settori giocati ' + (C.played || 0) + ', mosse ' + C.moves, g.x, g.y + g.h + 10, 11, HC.dim, 'left');
   const sel = hover && R.includes(hover) ? hover : R.length === 1 ? R[0] : null;
   const bx = W - 460, by = H - 140;

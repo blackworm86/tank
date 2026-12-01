@@ -50,6 +50,7 @@ function sCond(c, C) {
     case 'fatto': return c[1] === 'campagna' ? !!quals()[campKey(C, c[2])] : !!(C.p && C.p['o_' + c[2]]);
     case 'tiro': { const k = c[1] + 'Ok'; if (C.p[k] == null) C.p[k] = rng() < sVal(c[2], C); return C.p[k]; } // a settlement's roll, once (vetOk)
     case 'stato_insediamento': return !!C.p && C.p.stato === c[1];
+    case 'gesta': return cmp(deeds()[c[1]] || 0, c[2] || '>=', c[3] == null ? 1 : c[3]); // iteration 160: what is said of the commander
     case 'stato_settore': return !!state.node && state.node.st === c[1]; // iteration 159: the sector's settlement, from the campaign
     case 'non': return !sCond(c[1], C);
   }
@@ -84,6 +85,8 @@ function sEff(e, C) {
     case 'campi_noti': state.campsKnown = true; return;
     case 'flag': state[e[1]] = e[2]; return;
     case 'stato_insediamento': if (p) p.stato = e[1]; settleFromScheda(e[1]); return; // iteration 159: the campaign remembers it
+    case 'gesta': addDeed(e[1], e[2] || 1); return; // iteration 160
+    case 'orologio': clockStep(sFac(e[1], C), sVal(e[2], C)); return; // iteration 160: a faction's ambition, pushed or held back
     case 'forza': addStr(sFac(e[1], C), sVal(e[2], C)); return; // iteration 159: a faction's strength
   }
   console.warn('scheda ' + C.s.id + ': effetto sconosciuto ' + e[0]);
@@ -159,7 +162,8 @@ function schedaWindow(S, p) {
   text = sFmt(text, C); // iteration 159: {orig} and the other placeholders in the scheda's own text
   const choices = [];
   for (const ch of S.scelte) {
-    if (!sAll(ch.mostra, C) || sSpent(ch, C)) continue; // shown or hidden (mostra first: a settlement's roll is made when the window is)
+    if (!sAll(ch.mostra, C) || sSpent(ch, C)) continue;
+    if ((deeds().tradimenti || 0) >= 2 && (ch.effetti || []).some(e => e[0] === 'incarico')) continue; // iteration 160: no one trusts a traitor with a job // shown or hidden (mostra first: a settlement's roll is made when the window is)
     const cost = sCost(ch.costo, C), Cc = Object.assign({}, C, { costo: cost, vars: {} });
     choices.push({
       label: sFmt(ch.testo, Cc) + sRisk(ch, Cc), leave: !!ch.uscita,
