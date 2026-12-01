@@ -113,6 +113,7 @@ Uscita di S1: `DESIGN.md` nella cartella dello spike, con le scelte, le alternat
 | **S1** | Progetto tecnico: le scelte sopra. | **Fable 5.2 · high**, sessione nuova | `DESIGN.md` approvato da te. **Fatto il 2026-12-01**: vedi [DESIGN.md](DESIGN.md), che divide S2 in 5 passi e S3 in 3-4. |
 | **S2** | Mondo statico: rilievo procedurale come la mappa di test (cresta con gola, mesa, scarpata, colline, fiume con guado) + una ventina di edifici a scatola. Renderer voxel. Camera RTS con pitch da 33° a 56° legato allo zoom. | Opus 5.5 · high | ≥ 60 fps con tutta la mappa e VRAM a budget. Altrimenti sessione Fable di debug. |
 | **S3** | Distruzione: sfera HE con decadimento, tunnel AP per penetrazione, scheggiatura, integrità per voxel, upload solo dei brick toccati. Prova: 20 esplosioni al secondo per 30 s. | Opus 5.5 · high | Modifica + upload ≤ 2 ms per frame. |
+| **S3.5** | Mappe grandi: stesso generatore scalato a 512 m e a 1024 m di lato (griglia da 128×128×32 a 256×256×32 e 512×512×32 celle). Volo di 60 s di S2.4 su entrambe; su 1024 m un estratto della prova HE di S3.3. | Opus 5.5 · high | fps, frame peggiore, GPU p99, RAM, VRAM, brick usati, avvio (generazione + caricamento). In `perf.tsv` e nel README: quale budget si rompe per primo e con quale leva si rimedia (brick più grandi, streaming per zone, livelli di dettaglio). |
 | **S4** | Crolli: rilevamento dei pezzi staccati, pezzi come corpi rigidi voxel, caduta, urto, rottura in blocchi, assestamento. Prova: torre di 12 piani colpita alla base, casa di mattoni, torre dell'acqua in legno. | **Fable 5.2 · high** per il solutore, poi Opus 5.5 per il resto | ≥ 60 fps durante il crollo e ≥ 200 pezzi in caduta. |
 | **S5** | Carico completo: 50 unità che si muovono, esplosioni continue, un crollo, camera in movimento. 2 minuti registrati. | Opus 5.5 · high | Caso peggiore ≤ 16,6 ms e il 99° percentile annotato. |
 | **S6** | Verdetto: `SPIKE-NOTE.md` con domanda, risultati per budget, SÌ / NO / PARZIALE e cosa fare dopo. | Opus 5.5 · medium | Decidi tu: porting completo, correzioni o altra strada. |
@@ -127,6 +128,9 @@ Sono 2–4 sessioni in tutto. Ogni sessione Fable si chiude con un documento scr
 Gameplay, IA, HUD, negozio, run, suoni, salvataggi, il porting del codice JavaScript. Il codice JS resta lì come
 riferimento delle regole (danni, statica, fuoco). Lo spike **non** lo traduce: riscrive da zero solo quello che serve
 alla misura.
+
+Il pathfinding sulle mappe grandi (512-1024 m): con mappe così va ripensato (richiesta del direttore, 2026-12-01).
+Lo spike lo annota e basta, non lo progetta.
 
 ## Prove e risultati
 

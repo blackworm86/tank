@@ -317,8 +317,9 @@ Se S2.4 dà no: sessione Fable di debug, poi eventualmente il passaggio a (b).
 | **S3.2** AP e scheggiatura | Tunnel con penetrazione spesa per materiale, bordo del foro, scoppio finale; scheggiatura dei proiettili | Test: 90 mm contro due voxel di cemento (ne passa 1,5); vetro e legno cedono ai proiettili, il cemento no. Screenshot del tunnel in una casa |
 | **S3.3** Prova di carico | 20 esplosioni al secondo per 30 s, a seme fisso, su edifici e terreno, camera in movimento | Modifica + caricamento ≤ 2 ms per frame (peggiore e 99° percentile), brick usati, VRAM, frame ≤ 16,6 ms: **sì/no di S3** |
 | **S3.4** (solo se serve) | Ottimizzazione di ciò che sfora | Ripetizione di S3.3 |
+| **S3.5** Mappe grandi | `[world] size_m` e `[map]` scalati a 512 m e 1024 m. L'atlante cresce con i brick: a 256 m ne servono 32.535, a 512 m circa 130.000 (al limite dei 131.072, quindi atlante da 262.144 = 256 MiB), a 1024 m circa 520.000 (atlante da 524.288 = 512 MiB, 128 strati di brick: la texture è 512×512×1024, sotto il limite di 2048 delle texture 3D). `max_cell_steps` cresce con la griglia. | Volo di 60 s su 512 m e su 1024 m; estratto HE di S3.3 su 1024 m. Righe in `perf.tsv` con brick, VRAM, RAM, avvio; il primo budget che si rompe e la leva scelta |
 
-Il piano stimava una o due sedute per fase. Questa divisione ne prevede 5 per S2 e 3-4 per S3.
+Il piano stimava una o due sedute per fase. Questa divisione ne prevede 5 per S2 e 4-5 per S3.
 
 ## 12. Rischi
 
@@ -329,3 +330,5 @@ Il piano stimava una o due sedute per fase. Questa divisione ne prevede 5 per S2
 | 200 pezzi svegli superano i 3 ms | S4 | meno scatole per pezzo, `parallel`, sonno più aggressivo |
 | La statica a zone è troppo lenta su un edificio grande | analisi > 8 ms | zone più piccole, analisi a strati |
 | La capienza dei brick finisce | contatore al limite in S3.3 | atlante a 262.144 brick (256 MiB) |
+| Su 1024 m l'avvio supera i 5 s | generazione stimata 16 × 165 ms ≈ 2,6 s più il caricamento di ~550 MiB | generazione su più thread, poi streaming per zone |
+| Il pathfinding non regge mappe da 1024 m | fuori dallo spike | da ripensare nel porting del gameplay, non ora |

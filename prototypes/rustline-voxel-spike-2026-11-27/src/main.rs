@@ -6,8 +6,11 @@
 //   camera, sun shadows, water and a Bevy cube half buried in the ground. With [[view]]s in spike.toml it measures
 //   each view in turn (frame time, GPU time of the pass, VRAM) and exits; without, the camera is free.
 // - "mesh" (S2.5): builds the map and measures the greedy-mesh fallback on the CPU (quads, remesh ms), no window.
+// From S3.1 the voxel mode keeps the world: a left click fires a cannon shell (HE sphere) where the cursor points, and
+// [shots] fires a scripted series from a fixed view, times the change and the GPU upload, and saves the crater.
 
 mod camera;
+mod damage;
 mod materials;
 mod mesher;
 mod render;
@@ -49,7 +52,62 @@ struct SpikeConfig {
     /// The greedy-mesh measurement of S2.5 (mode "mesh").
     #[serde(default)]
     mesh: Option<mesher::MeshCfg>,
+    /// Damage rules and the round a click fires (S3.1).
+    #[serde(default)]
+    damage: Option<damage::DamageCfg>,
+    #[serde(default)]
+    shell: Option<damage::ShellCfg>,
+    /// The scripted shots of S3.1.
+    #[serde(default)]
+    shots: Option<ShotsCfg>,
     material: Vec<materials::MaterialDef>,
+}
+
+/// S3.1: shots fired from a fixed view at points of the screen, one every `every_frames` after the warm-up; then
+/// `settle_frames`, the screenshot of the view's `screenshot`, a row in perf.tsv.
+#[derive(Deserialize, Clone, Debug)]
+struct ShotsCfg {
+    enabled: bool,
+    view: camera::ViewCfg,
+    /// Screen points, as shares of the width and height (0,0 top left).
+    screen: Vec<[f32; 2]>,
+    every_frames: u32,
+    settle_frames: u32,
+}
+
+/// The voxel world kept after start-up (S3.1): the one writer is the main thread.
+#[derive(Resource)]
+struct Voxels {
+    world: voxel::VoxelWorld,
+    hp: [f32; 256],
+    atlas: UVec3,
+}
+
+/// One shot's cost and effect.
+#[derive(Clone, Debug)]
+struct ShotRec {
+    blast_ms: f64,
+    commit_ms: f64,
+    queue_ms: f64,
+    touched: usize,
+    gone: usize,
+    cells: usize,
+}
+
+#[derive(Resource, Default)]
+struct ShotLog {
+    shots: Vec<ShotRec>,
+}
+
+/// Where the scripted shots are.
+#[derive(Resource, Default)]
+struct ShotRun {
+    frame: u32,
+    fired: usize,
+    /// Frame time from the first shot to the screenshot.
+    samples: Vec<f64>,
+    exit_at: Option<u32>,
+    done: bool,
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -175,6 +233,10 @@ struct VoxelInit {
     world_m: Vec3,
     gpu_mib: f64,
     bricks: usize,
+    /// The world itself, moved into `Voxels` at start-up.
+    world: Option<voxel::VoxelWorld>,
+    hp: [f32; 256],
+    atlas_dims: UVec3,
 }
 
 /// GPU memory in use before the window opened (MB, from nvidia-smi), for the VRAM delta.
@@ -218,6 +280,13 @@ fn build_voxel_init(cfg: &SpikeConfig) -> VoxelInit {
         world_m: Vec3::new(world.dims[0] as f32, world.dims[1] as f32, world.dims[2] as f32) * vm,
         gpu_mib: bytes as f64 / 1048576.0,
         bricks: s.bricks_live,
+        hp: damage::hp_table(&mats),
+        atlas_dims: render::atlas_dims(&cfg.render, cfg.world.brick_capacity),
+        world: Some({
+            // The textures were built whole: nothing is waiting for the GPU.
+            world.changed.clear();
+            world
+        }),
     }
 }
 
@@ -230,9 +299,12 @@ fn setup_voxel(
     mut meshes: ResMut<Assets<Mesh>>,
     mut vmats: ResMut<Assets<render::VoxelMaterial>>,
     mut smats: ResMut<Assets<StandardMaterial>>,
+    uploads: Res<render::UploadQueue>,
 ) {
     let grid = images.add(init.grid.take().expect("voxel grid"));
     let atlas = images.add(init.atlas.take().expect("voxel atlas"));
+    uploads.0.lock().unwrap().ids = Some((grid.id(), atlas.id()));
+    commands.insert_resource(Voxels { world: init.world.take().expect("voxel world"), hp: init.hp, atlas: init.atlas_dims });
     let params = init.params.take().expect("voxel params");
     let wm = init.world_m;
     commands.spawn((
@@ -578,10 +650,22 @@ fn run_window(cfg: SpikeConfig) {
     if voxel_mode {
         render::set_shader_path(&cfg.render.shader);
         let init = build_voxel_init(&cfg);
+        let uploads = render::UploadQueue::default();
         app.add_plugins(MaterialPlugin::<render::VoxelMaterial>::default())
             .insert_resource(init)
+            .insert_resource(uploads.clone())
+            .init_resource::<ShotLog>()
+            .init_resource::<ShotRun>()
             .add_systems(Startup, setup_voxel)
-            .add_systems(Update, (camera::rts_control.run_if(free_camera), camera::rts_apply).chain().after(measure));
+            .add_systems(
+                Update,
+                (scripted_shots, fire_on_click, camera::rts_control.run_if(free_camera), camera::rts_apply)
+                    .chain()
+                    .after(measure),
+            );
+        app.sub_app_mut(bevy::render::RenderApp)
+            .insert_resource(uploads)
+            .add_systems(bevy::render::Render, render::upload_voxels.in_set(bevy::render::RenderSystems::PrepareResources));
     } else {
         app.add_systems(Startup, setup).add_systems(Update, spin);
     }
@@ -632,8 +716,17 @@ fn update_overlay(
     diagnostics: Res<DiagnosticsStore>,
     measure: Res<Measure>,
     cfg: Res<SpikeConfig>,
+    log: Option<Res<ShotLog>>,
     mut q: Query<&mut Text, With<OverlayText>>,
 ) {
+    let shots = match log.as_deref().and_then(|l| l.shots.last().map(|r| (l.shots.len(), r))) {
+        Some((n, r)) => format!(
+            "\ncolpi {n}: ultimo {} voxel tolti, modifica {:.2} ms (sfera {:.2}, commit {:.2}, coda {:.2})",
+            r.gone, r.blast_ms + r.commit_ms + r.queue_ms, r.blast_ms, r.commit_ms, r.queue_ms
+        ),
+        None if cfg.shell.is_some() => "\nclic sinistro = colpo di cannone".to_string(),
+        None => String::new(),
+    };
     let fps = diagnostics
         .get(&FrameTimeDiagnosticsPlugin::FPS)
         .and_then(|d| d.smoothed())
@@ -667,7 +760,7 @@ fn update_overlay(
     };
     for mut text in &mut q {
         text.0 = format!(
-            "Rustline voxel spike - {} - {}{view}\nfps {fps:.0}   frame {ms:.2} ms   peggiore {worst:.2} ms{gpu}\n{state}",
+            "Rustline voxel spike - {} - {}{view}\nfps {fps:.0}   frame {ms:.2} ms   peggiore {worst:.2} ms{gpu}\n{state}{shots}",
             cfg.measure.phase, cfg.measure.scenario
         );
     }
@@ -886,6 +979,178 @@ fn measure(
     }
     // Leave a few frames for the screenshot to reach the disk before the camera moves.
     m.shot_until = Some(m.frame + 30);
+}
+
+// ---- S3.1: cannon shots ------------------------------------------------------------------------------------------------
+
+/// Fires the configured shell along a ray (metres): the HE sphere where it first meets a solid voxel, then the commit
+/// (heights, skip distances), the changed cells queued for the GPU and the camera's height map refreshed round it.
+fn fire(cfg: &SpikeConfig, vox: &mut Voxels, q: &render::UploadQueue, hm: &mut camera::HeightMap, ray: Ray3d, log: &mut ShotLog) -> bool {
+    let (Some(dc), Some(shell)) = (cfg.damage.as_ref(), cfg.shell.as_ref()) else { return false };
+    let vm = cfg.world.voxel_m;
+    let reach = (cfg.world.size_m[0].max(cfg.world.size_m[2]) * 2.0) / vm;
+    let Some((_, centre)) = damage::ray_hit(&vox.world, ray.origin / vm, *ray.direction, reach) else { return false };
+    let rad = shell.blast_r_m * dc.struct_he_r / vm;
+    let t0 = Instant::now();
+    let out = damage::he_sphere(&mut vox.world, &vox.hp, dc, centre, rad, damage::strength(dc, shell.dmg));
+    let t1 = Instant::now();
+    let cells = vox.world.commit();
+    let t2 = Instant::now();
+    render::queue_changed(&mut vox.world, vox.atlas, q);
+    let t3 = Instant::now();
+    let w = &vox.world;
+    let (x0, x1) = (((centre.x - rad).floor().max(0.0)) as usize, ((centre.x + rad).ceil() as usize).min(w.dims[0] - 1));
+    let (z0, z1) = (((centre.z - rad).floor().max(0.0)) as usize, ((centre.z + rad).ceil() as usize).min(w.dims[2] - 1));
+    for z in z0..=z1 {
+        for x in x0..=x1 {
+            hm.h[x + hm.nx * z] = w.heights[x + w.dims[0] * z];
+        }
+    }
+    let ms = |a: Instant, b: Instant| (b - a).as_secs_f64() * 1000.0;
+    let rec = ShotRec { blast_ms: ms(t0, t1), commit_ms: ms(t1, t2), queue_ms: ms(t2, t3), touched: out.touched, gone: out.gone, cells };
+    info!(
+        "{} at {:.1?} m: {} voxels touched, {} removed, {} cells; blast {:.3} ms, commit {:.3} ms, queue {:.3} ms",
+        shell.name, (centre * vm).to_array(), rec.touched, rec.gone, rec.cells, rec.blast_ms, rec.commit_ms, rec.queue_ms
+    );
+    log.shots.push(rec);
+    true
+}
+
+/// A left click fires where the cursor points.
+#[allow(clippy::too_many_arguments)]
+fn fire_on_click(
+    cfg: Res<SpikeConfig>,
+    buttons: Res<ButtonInput<MouseButton>>,
+    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
+    cams: Query<(&Camera, &GlobalTransform)>,
+    vox: Option<ResMut<Voxels>>,
+    q: Res<render::UploadQueue>,
+    hm: Option<ResMut<camera::HeightMap>>,
+    mut log: ResMut<ShotLog>,
+) {
+    if !buttons.just_pressed(MouseButton::Left) {
+        return;
+    }
+    let (Some(mut vox), Some(mut hm)) = (vox, hm) else { return };
+    let Ok(win) = windows.single() else { return };
+    let Some(cursor) = win.cursor_position() else { return };
+    let Ok((cam, gt)) = cams.single() else { return };
+    if let Ok(ray) = cam.viewport_to_world(gt, cursor) {
+        fire(&cfg, &mut vox, &q, &mut hm, ray, &mut log);
+    }
+}
+
+/// S3.1 evidence: the scripted shots from a fixed view, then the screenshot and one row in perf.tsv.
+#[allow(clippy::too_many_arguments)]
+fn scripted_shots(
+    mut commands: Commands,
+    cfg: Res<SpikeConfig>,
+    time: Res<Time>,
+    vram_base: Res<VramBase>,
+    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
+    cams: Query<(&Camera, &GlobalTransform)>,
+    mut rigs: Query<&mut camera::RtsCamera>,
+    vox: Option<ResMut<Voxels>>,
+    q: Res<render::UploadQueue>,
+    hm: Option<ResMut<camera::HeightMap>>,
+    mut log: ResMut<ShotLog>,
+    mut run: ResMut<ShotRun>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    let Some(s) = cfg.shots.as_ref().filter(|s| s.enabled) else { return };
+    let (Some(mut vox), Some(mut hm)) = (vox, hm) else { return };
+    run.frame += 1;
+    if let Some(at) = run.exit_at {
+        if run.frame >= at && cfg.measure.exit_when_done {
+            exit.write(AppExit::Success);
+        }
+        return;
+    }
+    if run.done {
+        return;
+    }
+    if run.frame == 1 {
+        for mut rig in &mut rigs {
+            *rig = camera::RtsCamera::from_view(&s.view);
+        }
+    }
+    let warm = cfg.measure.warmup_frames;
+    if run.frame <= warm {
+        return;
+    }
+    run.samples.push(time.delta().as_secs_f64() * 1000.0);
+    let since = run.frame - warm - 1;
+    if run.fired < s.screen.len() {
+        if since % s.every_frames.max(1) == 0 {
+            let p = s.screen[run.fired];
+            if let (Ok(win), Ok((cam, gt))) = (windows.single(), cams.single()) {
+                let px = Vec2::new(p[0] * win.width(), p[1] * win.height());
+                if let Ok(ray) = cam.viewport_to_world(gt, px) {
+                    if !fire(&cfg, &mut vox, &q, &mut hm, ray, &mut log) {
+                        warn!("shot {} at screen {p:?} hit nothing", run.fired);
+                    }
+                }
+            }
+            run.fired += 1;
+        }
+        return;
+    }
+    if since < s.every_frames * s.screen.len() as u32 + s.settle_frames {
+        return;
+    }
+    run.done = true;
+    if !s.view.screenshot.is_empty() {
+        commands.spawn(Screenshot::primary_window()).observe(save_to_disk(s.view.screenshot.clone()));
+    }
+    run.exit_at = Some(run.frame + 30);
+
+    // The row: frame times over the shots, the cost of a change on the main thread, the uploads on the render thread.
+    let stat = |v: &[f64]| -> (f64, f64, f64) {
+        if v.is_empty() {
+            return (0.0, 0.0, 0.0);
+        }
+        let mut s = v.to_vec();
+        s.sort_by(f64::total_cmp);
+        let p99 = s[((s.len() as f64 * 0.99).ceil() as usize).saturating_sub(1).min(s.len() - 1)];
+        (s.iter().sum::<f64>() / s.len() as f64, p99, *s.last().unwrap())
+    };
+    let (avg, p99, worst) = stat(&run.samples);
+    let shots = &log.shots;
+    let modify: Vec<f64> = shots.iter().map(|r| r.blast_ms + r.commit_ms + r.queue_ms).collect();
+    let (m_avg, _, m_max) = stat(&modify);
+    let (b_avg, _, b_max) = stat(&shots.iter().map(|r| r.blast_ms).collect::<Vec<_>>());
+    let (c_avg, _, c_max) = stat(&shots.iter().map(|r| r.commit_ms).collect::<Vec<_>>());
+    let (q_avg, _, q_max) = stat(&shots.iter().map(|r| r.queue_ms).collect::<Vec<_>>());
+    let (up, bricks_up) = {
+        let u = q.0.lock().unwrap();
+        (u.frame_ms.clone(), u.bricks_written)
+    };
+    let (u_avg, _, u_max) = stat(&up);
+    let gone: usize = shots.iter().map(|r| r.gone).sum();
+    let touched: usize = shots.iter().map(|r| r.touched).sum();
+    let cells: usize = shots.iter().map(|r| r.cells).sum();
+    let st = vox.world.stats();
+    let vram = match (vram_base.0, vram_used_mb()) {
+        (Some(a), Some(b)) => format!("{}", b.saturating_sub(a)),
+        _ => "-".into(),
+    };
+    let ram = format!("{:.0}", peak_ram_bytes() as f64 / 1048576.0);
+    let shell = cfg.shell.as_ref().map(|s| s.name.as_str()).unwrap_or("?");
+    let note = format!(
+        "{}x{} vsync={}; {} colpi di {shell} su {} punti dalla vista {}: {touched} voxel toccati, {gone} tolti, {cells} celle; \
+         modifica sul thread principale (sfera + commit + coda) media {m_avg:.3} ms, peggiore {m_max:.3} ms \
+         (sfera {b_avg:.3}/{b_max:.3}, commit {c_avg:.3}/{c_max:.3}, coda {q_avg:.3}/{q_max:.3}); \
+         caricamento sul thread di rendering {} frame, medio {u_avg:.3} ms, peggiore {u_max:.3} ms, {bricks_up} brick scritti; \
+         brick vivi {} su {}; fps e ms sui {} frame dal primo colpo allo screenshot; vram = delta GPU totale (nvidia-smi), ram = working set di picco",
+        cfg.window.width, cfg.window.height, cfg.window.vsync, shots.len(), s.screen.len(), s.view.name,
+        up.len(), st.bricks_live, cfg.world.brick_capacity, run.samples.len()
+    );
+    info!("{} {}: {note}", cfg.measure.phase, cfg.measure.scenario);
+    let row = format!(
+        "{}\t{}\t{}\t{:.1}\t{worst:.2}\t{p99:.2}\t{vram}\t{ram}\t{note}\n",
+        today(), cfg.measure.phase, cfg.measure.scenario, 1000.0 / avg.max(1e-6)
+    );
+    append_perf_row(&cfg.measure.perf_tsv, &row);
 }
 
 /// UTC date as YYYY-MM-DD without extra crates (the TSV column is data_utc).

@@ -337,15 +337,27 @@ impl VoxelWorld {
         for (cx, cz) in cols {
             self.update_heights_cell_column(cx, cz);
         }
-        if skip_cells.len() > self.skip_rebuild_cells {
+        let r = SKIP_MAX as i32;
+        let cd = self.cdims;
+        let coords = move |c: usize| [(c % cd[0]) as i32, ((c / cd[0]) % cd[1]) as i32, (c / (cd[0] * cd[1])) as i32];
+        // One box round all of them when they sit together (one blast), else one box each.
+        let (mut lo, mut hi) = ([i32::MAX; 3], [i32::MIN; 3]);
+        for &c in &skip_cells {
+            let p = coords(c);
+            for k in 0..3 {
+                lo[k] = lo[k].min(p[k]);
+                hi[k] = hi[k].max(p[k]);
+            }
+        }
+        let together = !skip_cells.is_empty() && (0..3).all(|k| hi[k] - lo[k] <= 2 * r);
+        if together {
+            self.rebuild_skip_box(lo.map(|v| v - r), hi.map(|v| v + r));
+        } else if skip_cells.len() > self.skip_rebuild_cells {
             self.rebuild_skip_all();
         } else {
             for c in skip_cells {
-                let cx = (c % self.cdims[0]) as i32;
-                let cy = ((c / self.cdims[0]) % self.cdims[1]) as i32;
-                let cz = (c / (self.cdims[0] * self.cdims[1])) as i32;
-                let r = SKIP_MAX as i32;
-                self.rebuild_skip_box([cx - r, cy - r, cz - r], [cx + r, cy + r, cz + r]);
+                let p = coords(c);
+                self.rebuild_skip_box(p.map(|v| v - r), p.map(|v| v + r));
             }
         }
         list.len()
