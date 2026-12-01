@@ -1,0 +1,561 @@
+//! The player's tank: the hull driven with WASD on the voxel ground, the turret that turns toward the mouse at its own
+//! speed. The rules of js/systems/tank.js `updateTank` and `tankFits` @2d9cd4d, in metres; the numbers are `[tank]`
+//! of config/game.toml, each with its config.js source.
+//!
+//! The hull rides the ground under any water ([`Ground`]). A move is refused when a point of the footprint would leave
+//! the map or stand in deep water, when a point would change height by more than `step_max_m` in one step (a cliff),
+//! or when the footprint would get steeper than `slope_span_m` and steeper than it is now (so a ramp never stops it).
+//! When the straight move fails the hull slides along the obstacle, then glances off a caught corner; when the driver
+//! pushes and nothing moves for `unstick_s`, it is set on the nearest pose that fits (the JS's lessons on the tank that
+//! got stuck: iterations 4, 26 and 81).
+//!
+//! Not here yet: built obstacles and soft ones the hull crushes come with the buildings (P3); other vehicles with
+//! the enemies (P5).
+
+use bevy::prelude::*;
+use serde::Deserialize;
+
+use crate::world::VoxelMap;
+
+/// `[tank]` of config/game.toml: the light hull with the 75 mm gun.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct TankCfg {
+    /// Top speed forward, m/s, and the pace it keeps with the infantry until Caps Lock frees it.
+    pub speed_m_s: f32,
+    pub march_m_s: f32,
+    /// Top speed in reverse, m/s.
+    pub reverse_m_s: f32,
+    /// Acceleration toward the speed asked, m/s²; twice this when braking or changing direction.
+    pub accel_m_s2: f32,
+    /// Hull turn rate, degrees a second (it turns in place too).
+    pub turn_deg_s: f32,
+    /// Footprint: half width and half length, metres, and the points across and along it.
+    pub half_width_m: f32,
+    pub half_length_m: f32,
+    pub points_across: usize,
+    pub points_along: usize,
+    /// A footprint point may not change height by more than this in one step (a cliff), metres.
+    pub step_max_m: f32,
+    /// The footprint's spread of heights may not grow past this, metres.
+    pub slope_span_m: f32,
+    /// Water from this depth slows the hull by `ford_slow`; from `deep_water_m` it stops it.
+    pub ford_depth_m: f32,
+    pub ford_slow: f32,
+    pub deep_water_m: f32,
+    /// Sliding along an obstacle: the bearings tried off the line of travel, radians, in order.
+    pub slide_rad: Vec<f32>,
+    /// Glancing off a caught corner: degrees a second the hull is steered, and the share of the step it moves.
+    pub glance_deg_s: f32,
+    pub glance_step: f32,
+    /// What the speed keeps after a blocked move: when a slide or glance worked, when nothing did.
+    pub slide_keep: f32,
+    pub blocked_keep: f32,
+    /// Unsticking: seconds of pushing without moving, then the radii (m), bearings and heading offsets (rad) tried.
+    pub unstick_s: f32,
+    pub unstick_radii_m: Vec<f32>,
+    pub unstick_bearings: u32,
+    pub unstick_turns_rad: Vec<f32>,
+    /// A step shorter than this, metres, counts as not moving.
+    pub still_m: f32,
+    /// Settling on the ground: a footprint point counts at most this far above the hull (m); the hull sinks at most
+    /// `sink_m` below the ground at its centre; the drawn height and the tilt follow at these rates, 1/s.
+    pub reach_up_m: f32,
+    pub sink_m: f32,
+    pub height_follow: f32,
+    pub tilt_follow: f32,
+    /// Turret traverse, degrees a second, and the error under which it is on target, degrees.
+    pub turret_deg_s: f32,
+    pub aligned_deg: f32,
+    /// Where it starts: a share of the map's side (x, z), and the heading, degrees (0 faces south, +z).
+    pub spawn_at: [f32; 2],
+    pub spawn_heading_deg: f32,
+    /// The spawn search: rings this far apart, metres, up to `spawn_search_m`.
+    pub spawn_ring_m: f32,
+    pub spawn_search_m: f32,
+}
+
+/// What the hull rides on.
+pub trait Ground {
+    /// Height of the ground under (x, z), metres, and the water's depth over it; `None` off the map.
+    fn sample(&self, x: f32, z: f32) -> Option<(f32, f32)>;
+}
+
+impl Ground for VoxelMap {
+    fn sample(&self, x: f32, z: f32) -> Option<(f32, f32)> {
+        self.ground_at(x, z).map(|g| (g.ground_m, g.water_m))
+    }
+}
+
+/// The driver's keys for one step.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct DriveInput {
+    /// 1 forward (W), -1 back (S), 0 neither.
+    pub fwd: f32,
+    /// 1 left (A), -1 right (D), 0 neither.
+    pub turn: f32,
+    /// Full speed (Caps Lock) instead of the infantry's pace.
+    pub fast: bool,
+}
+
+/// The tank: its pose on the ground, its speed and its turret. Forward is (sin heading, cos heading) in x, z.
+#[derive(Component, Clone, Debug, PartialEq)]
+pub struct Tank {
+    /// Position on the ground, metres (x, z).
+    pub pos: Vec2,
+    /// Height the hull rides at, and its smoothed value the model and the muzzle use, metres.
+    pub y: f32,
+    pub vy: f32,
+    /// Heading, radians.
+    pub heading: f32,
+    /// Speed along the heading, m/s (negative in reverse).
+    pub speed: f32,
+    /// Pitch (negative: nose up) and roll (positive: left side up), radians.
+    pub pitch: f32,
+    pub roll: f32,
+    /// Turret bearing in the world, radians, and whether it is on its target.
+    pub turret_yaw: f32,
+    pub aligned: bool,
+    /// The hull's and the turret's turn rates in the last step, rad/s (they open the gun's spread).
+    pub hull_rate: f32,
+    pub turret_rate: f32,
+    /// Seconds the driver has pushed without the hull moving.
+    stuck_s: f32,
+    /// Times the hull was set free by the unstick search.
+    pub unsticks: u32,
+}
+
+/// The signed difference b - a between two angles, in (-pi, pi].
+///
+/// ```
+/// use rustline::systems::tank::ang_diff;
+/// assert!((ang_diff(3.0, -3.0) - (2.0 * std::f32::consts::PI - 6.0)).abs() < 1e-5);
+/// ```
+pub fn ang_diff(a: f32, b: f32) -> f32 {
+    use std::f32::consts::{PI, TAU};
+    let d = (b - a).rem_euclid(TAU);
+    if d > PI { d - TAU } else { d }
+}
+
+/// From angle `a` toward `b` by at most `step` radians, landing exactly on `b` (js/systems/entities.js turnToward).
+pub fn turn_toward(a: f32, b: f32, step: f32) -> f32 {
+    let d = ang_diff(a, b);
+    if d.abs() <= step { b } else { a + step * d.signum() }
+}
+
+/// Math.sign: 0 for 0.
+fn sign(v: f32) -> f32 {
+    if v > 0.0 {
+        1.0
+    } else if v < 0.0 {
+        -1.0
+    } else {
+        0.0
+    }
+}
+
+/// One point of the footprint: its offset in the hull's frame (lx to the left, lz forward) and in the world.
+#[derive(Clone, Copy, Debug)]
+pub struct FootPoint {
+    pub lx: f32,
+    pub lz: f32,
+    pub at: Vec2,
+}
+
+/// The footprint of a hull at (pos, heading): `across x along` points, evenly from side to side and end to end.
+pub fn footprint(cfg: &TankCfg, pos: Vec2, heading: f32, across: usize, along: usize) -> impl Iterator<Item = FootPoint> {
+    let (s, c) = heading.sin_cos();
+    let (hw, hl) = (cfg.half_width_m, cfg.half_length_m);
+    let lerp = |n: usize, i: usize, h: f32| if n < 2 { 0.0 } else { -h + 2.0 * h * i as f32 / (n - 1) as f32 };
+    (0..along).flat_map(move |j| {
+        (0..across).map(move |i| {
+            let (lx, lz) = (lerp(across, i, hw), lerp(along, j, hl));
+            FootPoint { lx, lz, at: Vec2::new(pos.x + c * lx + s * lz, pos.y - s * lx + c * lz) }
+        })
+    })
+}
+
+/// Most points the dense footprint may have (`points_across x points_along`): its heights live on the stack, so a
+/// step allocates nothing.
+pub const MAX_FOOT_POINTS: usize = 64;
+
+/// The heights of the dense footprint of the pose now, and their spread: what each move is measured against.
+struct Now {
+    heights: [f32; MAX_FOOT_POINTS],
+    spread: f32,
+}
+
+impl Tank {
+    /// A tank standing at (pos, heading), settled on the ground.
+    pub fn new(cfg: &TankCfg, ground: &impl Ground, pos: Vec2, heading: f32) -> Self {
+        let mut t = Self {
+            pos,
+            y: 0.0,
+            vy: 0.0,
+            heading,
+            speed: 0.0,
+            pitch: 0.0,
+            roll: 0.0,
+            turret_yaw: heading,
+            aligned: false,
+            hull_rate: 0.0,
+            turret_rate: 0.0,
+            stuck_s: 0.0,
+            unsticks: 0,
+        };
+        t.y = ground.sample(pos.x, pos.y).map_or(0.0, |g| g.0);
+        t.settle(cfg, ground, 1.0);
+        t.vy = t.y;
+        t
+    }
+
+    /// The first pose that fits, searched in rings round `spawn_at` (the hull may not start in water or on a cliff).
+    pub fn spawn(cfg: &TankCfg, ground: &impl Ground, side_m: f32) -> Option<Self> {
+        let centre = Vec2::from(cfg.spawn_at) * side_m;
+        let heading = cfg.spawn_heading_deg.to_radians();
+        let flat = |p: Vec2| {
+            let hs: Option<Vec<f32>> = footprint(cfg, p, heading, cfg.points_across, cfg.points_along)
+                .map(|f| ground.sample(f.at.x, f.at.y).filter(|g| g.1 <= cfg.ford_depth_m).map(|g| g.0))
+                .collect();
+            hs.filter(|h| spread(h) <= cfg.step_max_m)
+        };
+        let rings = (cfg.spawn_search_m / cfg.spawn_ring_m).ceil() as u32;
+        for r in 0..=rings {
+            let rad = r as f32 * cfg.spawn_ring_m;
+            let n = if r == 0 { 1 } else { (std::f32::consts::TAU * rad / cfg.spawn_ring_m).ceil() as u32 };
+            for k in 0..n {
+                let a = k as f32 / n as f32 * std::f32::consts::TAU;
+                let p = centre + Vec2::new(a.sin(), a.cos()) * rad;
+                if flat(p).is_some() {
+                    return Some(Self::new(cfg, ground, p, heading));
+                }
+            }
+        }
+        None
+    }
+
+    /// The pose now, measured on the dense footprint.
+    fn now(&self, cfg: &TankCfg, ground: &impl Ground) -> Now {
+        let mut heights = [0.0; MAX_FOOT_POINTS];
+        let mut n = 0;
+        for (h, f) in heights.iter_mut().zip(footprint(cfg, self.pos, self.heading, cfg.points_across, cfg.points_along)) {
+            *h = ground.sample(f.at.x, f.at.y).map_or(self.y, |g| g.0);
+            n += 1;
+        }
+        Now { heights, spread: spread(&heights[..n]) }
+    }
+
+    /// Whether the hull fits at (pos, heading) from the pose now (js/systems/tank.js tankFits).
+    fn fits(&self, cfg: &TankCfg, ground: &impl Ground, now: &Now, pos: Vec2, heading: f32) -> bool {
+        let (mut lo, mut hi) = (f32::INFINITY, f32::NEG_INFINITY);
+        for (k, f) in footprint(cfg, pos, heading, cfg.points_across, cfg.points_along).take(MAX_FOOT_POINTS).enumerate() {
+            let Some((g, water)) = ground.sample(f.at.x, f.at.y) else { return false };
+            if water >= cfg.deep_water_m || (g - now.heights[k]).abs() > cfg.step_max_m {
+                return false;
+            }
+            lo = lo.min(g);
+            hi = hi.max(g);
+        }
+        let span = hi - lo;
+        !(span > cfg.slope_span_m && span > now.spread + 0.01)
+    }
+
+    /// One step of driving: speed, turn, move (sliding or glancing when blocked), the unstick search, then the hull
+    /// settles on the ground.
+    pub fn drive(&mut self, cfg: &TankCfg, ground: &impl Ground, input: DriveInput, dt: f32) {
+        let wet = match ground.sample(self.pos.x, self.pos.y) {
+            Some((_, w)) if w > cfg.ford_depth_m => cfg.ford_slow,
+            _ => 1.0,
+        };
+        let target = if input.fwd > 0.0 {
+            let top = if input.fast { cfg.speed_m_s } else { cfg.speed_m_s.min(cfg.march_m_s) };
+            top * wet
+        } else if input.fwd < 0.0 {
+            -cfg.reverse_m_s * wet
+        } else {
+            0.0
+        };
+        let acc = cfg.accel_m_s2 * if sign(target) != sign(self.speed) && self.speed != 0.0 { 2.0 } else { 1.0 };
+        self.speed += (target - self.speed).clamp(-acc * dt, acc * dt);
+        let (prev_heading, prev_pos) = (self.heading, self.pos);
+        let now = self.now(cfg, ground);
+        if input.turn != 0.0 {
+            let back = if input.fwd < 0.0 { -1.0 } else { 1.0 };
+            let nh = self.heading + input.turn * cfg.turn_deg_s.to_radians() * dt * back;
+            if self.fits(cfg, ground, &now, self.pos, nh) {
+                self.heading = nh;
+            }
+        }
+        self.hull_rate = ang_diff(prev_heading, self.heading).abs() / dt;
+        if self.speed.abs() > 0.01 {
+            self.advance(cfg, ground, &now, dt);
+        }
+        let tried = input.fwd != 0.0 || input.turn != 0.0;
+        let still = self.pos.distance(prev_pos) < cfg.still_m && self.heading == prev_heading;
+        self.stuck_s = if tried && still { self.stuck_s + dt } else { 0.0 };
+        if self.stuck_s > cfg.unstick_s {
+            self.stuck_s = 0.0;
+            self.unstick(cfg, ground, &now);
+        }
+        self.turret_yaw += ang_diff(prev_heading, self.heading);
+        self.settle(cfg, ground, dt);
+    }
+
+    /// The move along the heading, or a slide along the obstacle, or a glance off it.
+    fn advance(&mut self, cfg: &TankCfg, ground: &impl Ground, now: &Now, dt: f32) {
+        let v = self.speed * dt;
+        let along = |h: f32, d: f32| Vec2::new(h.sin(), h.cos()) * d;
+        let straight = self.pos + along(self.heading, v);
+        if self.fits(cfg, ground, now, straight, self.heading) {
+            self.pos = straight;
+            return;
+        }
+        for &a in &cfg.slide_rad {
+            let p = self.pos + along(self.heading + a, v * a.cos());
+            if self.fits(cfg, ground, now, p, self.heading) {
+                self.pos = p;
+                self.speed *= cfg.slide_keep;
+                return;
+            }
+        }
+        for sg in [1.0, -1.0] {
+            let nh = self.heading + sg * cfg.glance_deg_s.to_radians() * dt;
+            let p = self.pos + along(nh, v * cfg.glance_step);
+            if self.fits(cfg, ground, now, p, nh) {
+                self.pos = p;
+                self.heading = nh;
+                self.speed *= cfg.slide_keep;
+                return;
+            }
+        }
+        self.speed *= cfg.blocked_keep;
+    }
+
+    /// Wedged: the nearest pose that fits, ring by ring.
+    fn unstick(&mut self, cfg: &TankCfg, ground: &impl Ground, now: &Now) {
+        for &r in &cfg.unstick_radii_m {
+            for k in 0..cfg.unstick_bearings {
+                let a = k as f32 / cfg.unstick_bearings as f32 * std::f32::consts::TAU;
+                let p = self.pos + Vec2::new(a.sin(), a.cos()) * r;
+                for &dh in &cfg.unstick_turns_rad {
+                    if self.fits(cfg, ground, now, p, self.heading + dh) {
+                        self.pos = p;
+                        self.heading += dh;
+                        self.speed = 0.0;
+                        self.unsticks += 1;
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Height, pitch and roll from the coarse footprint (3 x 3).
+    fn settle(&mut self, cfg: &TankCfg, ground: &impl Ground, dt: f32) {
+        let (mut sum, mut n, mut front, mut back, mut left, mut right) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+        for f in footprint(cfg, self.pos, self.heading, 3, 3) {
+            let g = ground.sample(f.at.x, f.at.y).map_or(self.y, |g| g.0).min(self.y + cfg.reach_up_m);
+            sum += g;
+            n += 1.0;
+            if f.lz > 0.0 {
+                front += g;
+            } else if f.lz < 0.0 {
+                back += g;
+            }
+            if f.lx > 0.0 {
+                left += g;
+            } else if f.lx < 0.0 {
+                right += g;
+            }
+        }
+        let centre = ground.sample(self.pos.x, self.pos.y).map_or(self.y, |g| g.0);
+        self.y = (sum / n).max(centre - cfg.sink_m);
+        self.vy += (self.y - self.vy) * (cfg.height_follow * dt).min(1.0);
+        let k = (cfg.tilt_follow * dt).min(1.0);
+        self.pitch += (-(front - back) / 3.0 / (2.0 * cfg.half_length_m) - self.pitch) * k;
+        self.roll += ((left - right) / 3.0 / (2.0 * cfg.half_width_m) - self.roll) * k;
+    }
+
+    /// The turret turns toward `target` (a point in the world, metres) at its own speed; with none it comes back to
+    /// the front. `aligned` is set when it is on target.
+    pub fn aim_turret(&mut self, cfg: &TankCfg, target: Option<Vec3>, dt: f32) {
+        let prev = self.turret_yaw;
+        let rate = cfg.turret_deg_s.to_radians() * dt;
+        match target {
+            Some(m) => {
+                let want = (m.x - self.pos.x).atan2(m.z - self.pos.y);
+                self.turret_yaw = turn_toward(self.turret_yaw, want, rate);
+                self.aligned = ang_diff(self.turret_yaw, want).abs() < cfg.aligned_deg.to_radians();
+            }
+            None => {
+                self.turret_yaw = turn_toward(self.turret_yaw, self.heading, rate);
+                self.aligned = false;
+            }
+        }
+        self.turret_rate = ang_diff(prev, self.turret_yaw).abs() / dt;
+    }
+}
+
+/// Highest less lowest.
+fn spread(h: &[f32]) -> f32 {
+    let (lo, hi) = h.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), &v| (lo.min(v), hi.max(v)));
+    hi - lo
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::GameConfig;
+
+    fn cfg() -> TankCfg {
+        GameConfig::load(concat!(env!("CARGO_MANIFEST_DIR"), "/config/game.toml").as_ref()).unwrap().tank
+    }
+
+    /// A ground made of a function of (x, z): (height, water depth), on a square map of 200 m.
+    struct Fake<F: Fn(f32, f32) -> (f32, f32)>(F);
+
+    impl<F: Fn(f32, f32) -> (f32, f32)> Ground for Fake<F> {
+        fn sample(&self, x: f32, z: f32) -> Option<(f32, f32)> {
+            ((0.0..=200.0).contains(&x) && (0.0..=200.0).contains(&z)).then(|| (self.0)(x, z))
+        }
+    }
+
+    const DT: f32 = 1.0 / 60.0;
+
+    fn run(t: &mut Tank, c: &TankCfg, g: &impl Ground, input: DriveInput, secs: f32) {
+        for _ in 0..(secs / DT).round() as usize {
+            t.drive(c, g, input, DT);
+        }
+    }
+
+    const FWD: DriveInput = DriveInput { fwd: 1.0, turn: 0.0, fast: true };
+
+    #[test]
+    fn on_flat_ground_it_reaches_its_top_speed_and_keeps_its_line() {
+        let c = cfg();
+        let g = Fake(|_, _| (5.0, 0.0));
+        let mut t = Tank::new(&c, &g, Vec2::new(100.0, 20.0), 0.0);
+        run(&mut t, &c, &g, FWD, 5.0);
+        assert!((t.speed - c.speed_m_s).abs() < 1e-3, "speed {}", t.speed);
+        assert!((t.pos.x - 100.0).abs() < 1e-3, "heading 0 drives along +z");
+        assert!(t.pos.y > 20.0 + c.speed_m_s * 3.0);
+        assert!((t.vy - 5.0).abs() < 1e-3 && t.pitch.abs() < 1e-4);
+    }
+
+    #[test]
+    fn the_march_pace_holds_it_back_until_caps_lock() {
+        let c = cfg();
+        let g = Fake(|_, _| (0.0, 0.0));
+        let mut t = Tank::new(&c, &g, Vec2::new(100.0, 20.0), 0.0);
+        run(&mut t, &c, &g, DriveInput { fast: false, ..FWD }, 4.0);
+        assert!((t.speed - c.march_m_s).abs() < 1e-3);
+    }
+
+    #[test]
+    fn it_climbs_a_ramp_and_pitches_nose_up() {
+        // 30 % up along +z: steep, but a ramp, not a cliff.
+        let c = cfg();
+        let g = Fake(|_, z| ((z - 40.0).max(0.0) * 0.3, 0.0));
+        let mut t = Tank::new(&c, &g, Vec2::new(100.0, 30.0), 0.0);
+        run(&mut t, &c, &g, FWD, 6.0);
+        assert!(t.pos.y > 60.0, "it kept going: z {}", t.pos.y);
+        assert!(t.pitch < -0.2, "nose up: pitch {}", t.pitch);
+        assert_eq!(t.unsticks, 0);
+    }
+
+    #[test]
+    fn a_cliff_stops_it_and_it_does_not_wedge() {
+        let c = cfg();
+        let g = Fake(|_, z| (if z > 40.0 { 4.0 } else { 0.0 }, 0.0));
+        let mut t = Tank::new(&c, &g, Vec2::new(100.0, 30.0), 0.0);
+        run(&mut t, &c, &g, FWD, 4.0);
+        assert!(t.pos.y < 40.0 - c.half_length_m + 0.5, "stopped at the foot: z {}", t.pos.y);
+        // Back off and turn: it moves again.
+        let before = t.pos;
+        run(&mut t, &c, &g, DriveInput { fwd: -1.0, turn: 1.0, fast: true }, 2.0);
+        assert!(t.pos.distance(before) > 1.0);
+    }
+
+    #[test]
+    fn it_slides_along_a_wall_met_at_an_angle() {
+        // A cliff along the line x = z + 60, met heading south-east-ish: it slides instead of stopping.
+        let c = cfg();
+        let g = Fake(|x, z| (if x > z + 60.0 { 4.0 } else { 0.0 }, 0.0));
+        let mut t = Tank::new(&c, &g, Vec2::new(70.0, 30.0), 0.4);
+        run(&mut t, &c, &g, FWD, 6.0);
+        assert!(t.pos.y > 50.0, "it went on along the wall: {:?}", t.pos);
+        assert!(t.pos.x < t.pos.y + 60.0, "and stayed off it");
+    }
+
+    #[test]
+    fn deep_water_stops_it_and_a_ford_slows_it() {
+        let c = cfg();
+        let deep = Fake(|_, z| (0.0, if z > 40.0 { c.deep_water_m + 0.1 } else { 0.0 }));
+        let mut t = Tank::new(&c, &deep, Vec2::new(100.0, 30.0), 0.0);
+        run(&mut t, &c, &deep, FWD, 4.0);
+        assert!(t.pos.y < 40.0);
+        let ford = Fake(|_, _| (0.0, c.ford_depth_m + 0.2));
+        let mut t = Tank::new(&c, &ford, Vec2::new(100.0, 30.0), 0.0);
+        run(&mut t, &c, &ford, FWD, 4.0);
+        assert!((t.speed - c.speed_m_s * c.ford_slow).abs() < 1e-3);
+    }
+
+    #[test]
+    fn reversing_steers_the_other_way() {
+        let c = cfg();
+        let g = Fake(|_, _| (0.0, 0.0));
+        let mut a = Tank::new(&c, &g, Vec2::new(100.0, 100.0), 0.0);
+        let mut b = a.clone();
+        run(&mut a, &c, &g, DriveInput { fwd: 1.0, turn: 1.0, fast: true }, 0.5);
+        run(&mut b, &c, &g, DriveInput { fwd: -1.0, turn: 1.0, fast: true }, 0.5);
+        assert!(a.heading > 0.0 && b.heading < 0.0);
+    }
+
+    #[test]
+    fn a_hull_in_a_pit_stays_there_and_the_search_gives_up() {
+        // A pit 5 cm larger than the hull each way with walls of 3 m: no pose of the search (0.4 m and out) fits.
+        let c = cfg();
+        let g = Fake(|x: f32, z: f32| (if (x - 100.0).abs() < c.half_width_m + 0.05 && (z - 100.0).abs() < c.half_length_m + 0.05 { 0.0 } else { 3.0 }, 0.0));
+        let mut t = Tank::new(&c, &g, Vec2::new(100.0, 100.0), 0.0);
+        run(&mut t, &c, &g, FWD, c.unstick_s + 0.5);
+        assert_eq!(t.unsticks, 0);
+        assert!(t.pos.distance(Vec2::new(100.0, 100.0)) < 0.5);
+    }
+
+    #[test]
+    fn a_wedged_hull_is_set_on_the_nearest_pose_that_fits() {
+        // A pole 1 m wide stands across the hull's path and the bow is pressed against it. Driving on fails, the
+        // slides and glances fail (the pole is wider than a step's reach), so after unstick_s the search moves it.
+        let c = cfg();
+        let g = Fake(|x: f32, z: f32| (if (x - 100.0).abs() < 0.5 && (z - 103.0).abs() < 0.5 { 4.0 } else { 0.0 }, 0.0));
+        let mut t = Tank::new(&c, &g, Vec2::new(100.0, 103.0 - 0.5 - c.half_length_m - 0.05), 0.0);
+        run(&mut t, &c, &g, FWD, c.unstick_s * 3.0);
+        assert!(t.unsticks > 0 || t.pos.y > 104.0, "it got past the pole: {:?}, {} unsticks", t.pos, t.unsticks);
+    }
+
+    #[test]
+    fn the_turret_turns_at_its_speed_and_is_carried_by_the_hull() {
+        let c = cfg();
+        let g = Fake(|_, _| (0.0, 0.0));
+        let mut t = Tank::new(&c, &g, Vec2::new(100.0, 100.0), 0.0);
+        let east = Some(Vec3::new(150.0, 0.0, 100.0));
+        t.aim_turret(&c, east, 0.5);
+        assert!((t.turret_yaw - c.turret_deg_s.to_radians() * 0.5).abs() < 1e-5);
+        assert!(!t.aligned);
+        for _ in 0..200 {
+            t.aim_turret(&c, east, DT);
+        }
+        assert!(t.aligned && (t.turret_yaw - std::f32::consts::FRAC_PI_2).abs() < 1e-5);
+        // The hull turns; the turret keeps its world bearing only by turning back at its own speed.
+        t.drive(&c, &g, DriveInput { fwd: 0.0, turn: 1.0, fast: false }, DT);
+        assert!(t.turret_yaw > std::f32::consts::FRAC_PI_2);
+    }
+
+    #[test]
+    fn it_spawns_on_dry_ground() {
+        let c = cfg();
+        let g = Fake(|x: f32, _| (0.0, if x < 110.0 { 2.0 } else { 0.0 }));
+        let t = Tank::spawn(&c, &g, 200.0).expect("a dry spot exists");
+        assert!(t.pos.x - c.half_width_m >= 110.0 - 1e-3, "spawned at {:?}", t.pos);
+    }
+}

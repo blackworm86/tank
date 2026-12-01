@@ -3,10 +3,14 @@
 //! a brick of 512 voxels holding (material, damage).
 //!
 //! Coordinates are voxels: x east, y up, z south. The grid and each brick are laid out `x + X * (y + Y * z)`, the
-//! order of a 3D texture, so both go to the GPU as they are. Edits after generation (and their GPU uploads) come with
-//! destruction in P3; P1 builds the world once and reads it.
+//! order of a 3D texture, so both go to the GPU as they are.
+//!
+//! Edits after generation (P2, the shots): [`VoxelWorld::set`] writes voxels and marks their cells; [`VoxelWorld::commit`]
+//! then compacts those cells, frees the bricks they no longer need, updates the heights and the skip distances, and
+//! lists the cells the GPU must receive ([`VoxelWorld::take_changed`]). This is the voxel spike's S3.1 and S4.5 code
+//! (`voxel.rs`), rewritten.
 
-use std::fmt;
+use std::{collections::VecDeque, fmt};
 
 /// Brick side in voxels: part of the architecture (the renderer's shader shares it), not a tuning value.
 pub const B: usize = 8;
@@ -107,9 +111,23 @@ pub struct VoxelWorld {
     cdims: [usize; 3],
     grid: Vec<u32>,
     bricks: Vec<u8>,
+    /// Brick slots given back, reused before the store grows.
+    free: Vec<u32>,
     capacity: u32,
     heights: Vec<u16>,
+    /// Cells touched since the last commit and what each was then (`DIRTY_*`), with their list.
+    dirty_flag: Vec<u8>,
+    dirty: Vec<u32>,
+    /// Cells whose stored value changed since the GPU last took them.
+    changed: Vec<u32>,
+    /// Inclusive cell boxes whose skip distances wait for their exact recompute, oldest first.
+    skip_queue: VecDeque<([i32; 3], [i32; 3])>,
 }
+
+/// `dirty_flag`: the cell is clean, was solid, or was air when first touched.
+const DIRTY_NONE: u8 = 0;
+const DIRTY_WAS_SOLID: u8 = 1;
+const DIRTY_WAS_AIR: u8 = 2;
 
 impl VoxelWorld {
     /// An empty world of `dims` voxels holding at most `capacity` bricks.
@@ -125,13 +143,19 @@ impl VoxelWorld {
             return Err(BrickmapError::BadSize(dims));
         }
         let cdims = dims.map(|d| d / B);
+        let cells = cdims[0] * cdims[1] * cdims[2];
         Ok(Self {
             dims,
             cdims,
-            grid: vec![Cell::Empty(SKIP_MAX).encode(); cdims[0] * cdims[1] * cdims[2]],
+            grid: vec![Cell::Empty(SKIP_MAX).encode(); cells],
             bricks: Vec::new(),
+            free: Vec::new(),
             capacity: capacity.min(LOW),
             heights: vec![0; dims[0] * dims[2]],
+            dirty_flag: vec![DIRTY_NONE; cells],
+            dirty: Vec::new(),
+            changed: Vec::new(),
+            skip_queue: VecDeque::new(),
         })
     }
 
@@ -156,9 +180,19 @@ impl VoxelWorld {
         &self.bricks[o..o + BRICK_BYTES]
     }
 
-    /// Bricks held.
+    /// Bricks held (slots taken less the slots given back).
     pub fn bricks_in_use(&self) -> usize {
+        self.bricks.len() / BRICK_BYTES - self.free.len()
+    }
+
+    /// Brick slots the store has grown to.
+    pub fn brick_slots(&self) -> usize {
         self.bricks.len() / BRICK_BYTES
+    }
+
+    /// True when voxel (x, y, z) is inside the world.
+    pub fn in_bounds(&self, x: i32, y: i32, z: i32) -> bool {
+        x >= 0 && y >= 0 && z >= 0 && (x as usize) < self.dims[0] && (y as usize) < self.dims[1] && (z as usize) < self.dims[2]
     }
 
     /// The most bricks the store may hold.
@@ -196,24 +230,21 @@ impl VoxelWorld {
     }
 
     /// Writes a whole cell from its 512 materials (index `lx + 8 * (ly + 8 * lz)`, undamaged): one material fills it
-    /// as a uniform cell (or air), anything else takes a brick.
+    /// as a uniform cell (or air), anything else takes a brick. For building the world: [`VoxelWorld::rebuild`]
+    /// follows, not [`VoxelWorld::commit`].
     pub fn put_cell(&mut self, cx: usize, cy: usize, cz: usize, mats: &[u8; B3]) -> Result<(), BrickmapError> {
         let c = self.cell_index(cx, cy, cz);
         let first = mats[0];
         if mats.iter().all(|&m| m == first) {
+            if let Cell::Brick(b) = self.cell(c) {
+                self.free.push(b);
+            }
             self.grid[c] = if first == 0 { Cell::Empty(1) } else { Cell::Uniform(first) }.encode();
             return Ok(());
         }
         let b = match self.cell(c) {
             Cell::Brick(b) => b,
-            _ => {
-                let n = self.bricks_in_use() as u32;
-                if n >= self.capacity {
-                    return Err(BrickmapError::Full(self.capacity));
-                }
-                self.bricks.resize(self.bricks.len() + BRICK_BYTES, 0);
-                n
-            }
+            _ => self.alloc(0)?,
         };
         let o = b as usize * BRICK_BYTES;
         for (i, &m) in mats.iter().enumerate() {
@@ -224,17 +255,208 @@ impl VoxelWorld {
         Ok(())
     }
 
-    /// Heights and skip distances from scratch, after the world is written.
+    /// A brick filled with (m, 0): a slot given back, or a new one while the store has room.
+    fn alloc(&mut self, m: u8) -> Result<u32, BrickmapError> {
+        let b = match self.free.pop() {
+            Some(b) => b,
+            None => {
+                let n = self.brick_slots() as u32;
+                if n >= self.capacity {
+                    return Err(BrickmapError::Full(self.capacity));
+                }
+                self.bricks.resize(self.bricks.len() + BRICK_BYTES, 0);
+                n
+            }
+        };
+        let o = b as usize * BRICK_BYTES;
+        for v in self.bricks[o..o + BRICK_BYTES].chunks_exact_mut(2) {
+            v[0] = m;
+            v[1] = 0;
+        }
+        Ok(b)
+    }
+
+    /// Sets one voxel to material `m` with damage `dmg` (air carries no damage). The cell becomes a brick if it was
+    /// not one; [`VoxelWorld::commit`] then compacts it and brings the heights, skip distances and GPU list up to
+    /// date. Outside the world nothing happens. Fails only when a brick is needed and the store is full.
+    ///
+    /// ```
+    /// use rustline::world::brickmap::VoxelWorld;
+    /// let mut w = VoxelWorld::new([16, 16, 16], 8).unwrap();
+    /// w.set(3, 4, 5, 2, 100).unwrap();
+    /// assert_eq!(w.get(3, 4, 5), (2, 100));
+    /// w.set(3, 4, 5, 0, 0).unwrap();
+    /// w.commit(1);
+    /// assert_eq!(w.bricks_in_use(), 0, "the brick of an all-air cell goes back");
+    /// ```
+    pub fn set(&mut self, x: i32, y: i32, z: i32, m: u8, dmg: u8) -> Result<(), BrickmapError> {
+        if !self.in_bounds(x, y, z) {
+            return Ok(());
+        }
+        let (x, y, z) = (x as usize, y as usize, z as usize);
+        let c = self.cell_index(x / B, y / B, z / B);
+        let dmg = if m == 0 { 0 } else { dmg };
+        let cell = self.cell(c);
+        let b = match cell {
+            Cell::Empty(_) if m == 0 => return Ok(()),
+            Cell::Uniform(u) if u == m && dmg == 0 => return Ok(()),
+            Cell::Brick(b) => b,
+            Cell::Empty(_) => self.alloc(0)?,
+            Cell::Uniform(u) => self.alloc(u)?,
+        };
+        if self.dirty_flag[c] == DIRTY_NONE {
+            self.dirty_flag[c] = if cell.is_empty() { DIRTY_WAS_AIR } else { DIRTY_WAS_SOLID };
+            self.dirty.push(c as u32);
+        }
+        self.grid[c] = Cell::Brick(b).encode();
+        let o = b as usize * BRICK_BYTES + 2 * ((x % B) + B * ((y % B) + B * (z % B)));
+        self.bricks[o] = m;
+        self.bricks[o + 1] = dmg;
+        Ok(())
+    }
+
+    /// A brick whose voxels are all one material and undamaged goes back to Empty or Uniform; returns the new cell.
+    fn compact(&mut self, c: usize) -> Cell {
+        let Cell::Brick(b) = self.cell(c) else { return self.cell(c) };
+        let d = self.brick(b);
+        let m = d[0];
+        if d.chunks_exact(2).all(|v| v[0] == m && v[1] == 0) {
+            self.free.push(b);
+            let new = if m == 0 { Cell::Empty(1) } else { Cell::Uniform(m) };
+            self.grid[c] = new.encode();
+            return new;
+        }
+        Cell::Brick(b)
+    }
+
+    /// Applies the edits since the last commit: compacts the touched cells, updates the heights under them and the
+    /// skip distances round them, and lists every cell whose stored value changed for the GPU. Returns the cells
+    /// touched.
+    ///
+    /// Skip distances (the spike's S4.5): a cell that became solid lowers the distance of the air cells near it at
+    /// once (exact and cheap). A cell that became air takes distance 1, always safe, and the box round it is queued
+    /// for the exact recompute; `skip_boxes` queued boxes are recomputed per commit (meanwhile the rays only step
+    /// shorter there).
+    pub fn commit(&mut self, skip_boxes: usize) -> usize {
+        let list = std::mem::take(&mut self.dirty);
+        let r = i32::from(SKIP_MAX);
+        let (mut lo, mut hi) = ([i32::MAX; 3], [i32::MIN; 3]);
+        let mut emptied = 0;
+        for &c in &list {
+            let c = c as usize;
+            let was_air = self.dirty_flag[c] == DIRTY_WAS_AIR;
+            self.dirty_flag[c] = DIRTY_NONE;
+            let p = self.cell_coords(c);
+            if self.compact(c).is_empty() {
+                self.grid[c] = Cell::Empty(1).encode();
+                emptied += 1;
+                for k in 0..3 {
+                    lo[k] = lo[k].min(p[k]);
+                    hi[k] = hi[k].max(p[k]);
+                }
+            } else if was_air {
+                self.lower_skip_around(p);
+            }
+            self.changed.push(c as u32);
+        }
+        // The heights of every voxel column under a touched cell, each cell column once.
+        let mut cols: Vec<(usize, usize)> = list
+            .iter()
+            .map(|&c| {
+                let p = self.cell_coords(c as usize);
+                (p[0] as usize, p[2] as usize)
+            })
+            .collect();
+        cols.sort_unstable();
+        cols.dedup();
+        for (cx, cz) in cols {
+            for z in cz * B..(cz + 1) * B {
+                for x in cx * B..(cx + 1) * B {
+                    self.heights[x + self.dims[0] * z] = self.column_top(x, z);
+                }
+            }
+        }
+        // One box round the emptied cells when they sit together (one blast), else one box each.
+        if emptied > 0 {
+            if (0..3).all(|k| hi[k] - lo[k] <= 2 * r) {
+                self.skip_queue.push_back((lo, hi));
+            } else {
+                for &c in &list {
+                    if self.cell(c as usize).is_empty() {
+                        let p = self.cell_coords(c as usize);
+                        self.skip_queue.push_back((p, p));
+                    }
+                }
+            }
+        }
+        for _ in 0..skip_boxes {
+            let Some((a, b)) = self.skip_queue.pop_front() else { break };
+            self.rebuild_skip_box(a, b);
+        }
+        list.len()
+    }
+
+    /// Boxes of skip distances still waiting for their exact recompute.
+    pub fn skip_pending(&self) -> usize {
+        self.skip_queue.len()
+    }
+
+    /// Recomputes every queued box now.
+    pub fn flush_skip(&mut self) {
+        while let Some((a, b)) = self.skip_queue.pop_front() {
+            self.rebuild_skip_box(a, b);
+        }
+    }
+
+    /// The cells whose stored value changed since the last call, for the GPU; the list starts empty again.
+    pub fn take_changed(&mut self) -> Vec<u32> {
+        std::mem::take(&mut self.changed)
+    }
+
+    /// (cx, cy, cz) of a grid index.
+    fn cell_coords(&self, c: usize) -> [i32; 3] {
+        let n = self.cdims;
+        [(c % n[0]) as i32, ((c / n[0]) % n[1]) as i32, (c / (n[0] * n[1])) as i32]
+    }
+
+    /// Cell `p` became solid: every air cell within SKIP_MAX takes min(its distance, its distance from p).
+    fn lower_skip_around(&mut self, p: [i32; 3]) {
+        let r = i32::from(SKIP_MAX);
+        let n = self.cdims.map(|v| v as i32);
+        for z in (p[2] - r).max(0)..=(p[2] + r).min(n[2] - 1) {
+            for y in (p[1] - r).max(0)..=(p[1] + r).min(n[1] - 1) {
+                for x in (p[0] - r).max(0)..=(p[0] + r).min(n[0] - 1) {
+                    let e = self.cell_index(x as usize, y as usize, z as usize);
+                    let Cell::Empty(s) = self.cell(e) else { continue };
+                    let d = (x - p[0]).abs().max((y - p[1]).abs()).max((z - p[2]).abs()) as u8;
+                    if d < s {
+                        self.grid[e] = Cell::Empty(d.max(1)).encode();
+                        self.changed.push(e as u32);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Heights and skip distances from scratch, after the world is written with [`VoxelWorld::put_cell`]. The GPU
+    /// takes the whole world after this, so nothing is listed as changed.
     pub fn rebuild(&mut self) {
         for z in 0..self.dims[2] {
             for x in 0..self.dims[0] {
                 self.heights[x + self.dims[0] * z] = self.column_top(x, z);
             }
         }
-        self.rebuild_skip();
+        let last = self.cdims.map(|v| v as i32 - 1);
+        self.rebuild_skip_box([0, 0, 0], last);
+        for c in std::mem::take(&mut self.dirty) {
+            self.dirty_flag[c as usize] = DIRTY_NONE;
+        }
+        self.skip_queue.clear();
+        self.changed.clear();
     }
 
-    /// The top solid voxel + 1 of every column (0: none), index `x + X * z`. Valid after [`VoxelWorld::rebuild`].
+    /// The top solid voxel + 1 of every column (0: none), index `x + X * z`. Valid after [`VoxelWorld::rebuild`] and
+    /// after each [`VoxelWorld::commit`].
     pub fn heights(&self) -> &[u16] {
         &self.heights
     }
@@ -258,12 +480,33 @@ impl VoxelWorld {
         0
     }
 
-    /// The skip distance of every empty cell: the exact Chebyshev distance to the nearest cell that is not air,
-    /// capped at [`SKIP_MAX`], by a two-pass chamfer over the 26 neighbours. Outside the world counts as air.
-    fn rebuild_skip(&mut self) {
-        let n = self.cdims;
+    /// The skip distance of the air cells in the inclusive cell box [lo, hi]: the exact Chebyshev distance to the
+    /// nearest cell that is not air, capped at [`SKIP_MAX`], by a two-pass chamfer over the 26 neighbours on the box
+    /// grown by SKIP_MAX (so every value written back is exact). Outside the world counts as air. A distance that
+    /// drops is listed for the GPU; one that rises is not (the GPU's lower value is still safe).
+    fn rebuild_skip_box(&mut self, lo: [i32; 3], hi: [i32; 3]) {
+        let r = i32::from(SKIP_MAX);
+        let cd = self.cdims.map(|v| v as i32);
+        let lo = [0, 1, 2].map(|k| lo[k].max(0));
+        let hi = [0, 1, 2].map(|k| hi[k].min(cd[k] - 1));
+        if (0..3).any(|k| lo[k] > hi[k]) {
+            return;
+        }
+        let glo = [0, 1, 2].map(|k| (lo[k] - r).max(0));
+        let ghi = [0, 1, 2].map(|k| (hi[k] + r).min(cd[k] - 1));
+        let n = [0, 1, 2].map(|k| (ghi[k] - glo[k] + 1) as usize);
         let idx = |x: usize, y: usize, z: usize| x + n[0] * (y + n[1] * z);
-        let mut d: Vec<u8> = self.grid.iter().map(|&v| if Cell::decode(v).is_empty() { SKIP_MAX } else { 0 }).collect();
+        let mut d = vec![SKIP_MAX; n[0] * n[1] * n[2]];
+        for z in 0..n[2] {
+            for y in 0..n[1] {
+                for x in 0..n[0] {
+                    let c = self.cell_index(x + glo[0] as usize, y + glo[1] as usize, z + glo[2] as usize);
+                    if !self.cell(c).is_empty() {
+                        d[idx(x, y, z)] = 0;
+                    }
+                }
+            }
+        }
         for fwd in [true, false] {
             for zi in 0..n[2] {
                 let z = if fwd { zi } else { n[2] - 1 - zi };
@@ -297,9 +540,17 @@ impl VoxelWorld {
                 }
             }
         }
-        for (g, &dist) in self.grid.iter_mut().zip(&d) {
-            if Cell::decode(*g).is_empty() {
-                *g = Cell::Empty(dist.clamp(1, SKIP_MAX)).encode();
+        for cz in lo[2]..=hi[2] {
+            for cy in lo[1]..=hi[1] {
+                for cx in lo[0]..=hi[0] {
+                    let c = self.cell_index(cx as usize, cy as usize, cz as usize);
+                    let Cell::Empty(old) = self.cell(c) else { continue };
+                    let v = d[idx((cx - glo[0]) as usize, (cy - glo[1]) as usize, (cz - glo[2]) as usize)].clamp(1, SKIP_MAX);
+                    if v < old {
+                        self.changed.push(c as u32);
+                    }
+                    self.grid[c] = Cell::Empty(v).encode();
+                }
             }
         }
     }
@@ -388,6 +639,89 @@ mod tests {
         w.rebuild();
         assert_eq!(w.heights()[2 + 8 * 4], 8 + 3 + 1);
         assert_eq!(w.heights()[0], 8);
+    }
+
+    /// A world 4 x 2 x 4 cells whose bottom layer of cells is all dirt (3).
+    fn ground() -> VoxelWorld {
+        let mut w = VoxelWorld::new([4 * B, 2 * B, 4 * B], 64).unwrap();
+        for cz in 0..4 {
+            for cx in 0..4 {
+                w.put_cell(cx, 0, cz, &cell_of(3)).unwrap();
+            }
+        }
+        w.rebuild();
+        w
+    }
+
+    #[test]
+    fn digging_a_uniform_cell_splits_it_into_a_brick_and_lowers_the_height() {
+        let mut w = ground();
+        w.set(10, 7, 10, 0, 0).unwrap();
+        w.set(10, 6, 10, 3, 200).unwrap();
+        assert_eq!(w.commit(1), 1);
+        assert!(matches!(w.cell(w.cell_index(1, 0, 1)), Cell::Brick(_)));
+        assert_eq!(w.get(10, 6, 10), (3, 200), "the damage is kept");
+        assert_eq!(w.heights()[10 + 4 * B * 10], 7);
+        assert_eq!(w.heights()[11 + 4 * B * 10], 8, "the next column is untouched");
+        assert!(w.take_changed().contains(&(w.cell_index(1, 0, 1) as u32)));
+        assert!(w.take_changed().is_empty(), "taken once");
+    }
+
+    #[test]
+    fn a_cell_dug_out_becomes_air_and_its_brick_is_reused() {
+        let mut w = ground();
+        for z in 0..B as i32 {
+            for y in 0..B as i32 {
+                for x in 0..B as i32 {
+                    w.set(x, y, z, 0, 0).unwrap();
+                }
+            }
+        }
+        w.commit(1);
+        assert!(w.cell(0).is_empty());
+        assert_eq!(w.bricks_in_use(), 0);
+        assert_eq!(w.heights()[0], 0);
+        w.set(B as i32, 0, 0, 0, 0).unwrap();
+        w.commit(1);
+        assert_eq!(w.brick_slots(), 1, "the freed slot was used again");
+    }
+
+    #[test]
+    fn skip_distances_are_exact_once_the_queue_drains() {
+        let mut w = ground();
+        for x in 0..(4 * B) as i32 {
+            for z in 0..B as i32 {
+                for y in 0..B as i32 {
+                    w.set(x, y, z, 0, 0).unwrap();
+                }
+            }
+        }
+        w.set(5, 12, 20, 4, 0).unwrap();
+        w.commit(0);
+        assert!(w.skip_pending() > 0);
+        w.flush_skip();
+        let mut fresh = w.clone();
+        fresh.rebuild();
+        assert_eq!(w.grid(), fresh.grid());
+    }
+
+    #[test]
+    fn writes_outside_the_world_are_ignored() {
+        let mut w = ground();
+        w.set(-1, 0, 0, 0, 0).unwrap();
+        w.set(0, 99, 0, 3, 0).unwrap();
+        assert_eq!(w.commit(1), 0);
+    }
+
+    #[test]
+    fn a_full_store_refuses_the_edit() {
+        let mut w = VoxelWorld::new([16, 8, 8], 1).unwrap();
+        w.put_cell(0, 0, 0, &cell_of(3)).unwrap();
+        w.put_cell(1, 0, 0, &cell_of(3)).unwrap();
+        w.rebuild();
+        w.set(0, 0, 0, 0, 0).unwrap();
+        assert_eq!(w.set(8, 0, 0, 0, 0), Err(BrickmapError::Full(1)));
+        assert_eq!(w.get(8, 0, 0), (3, 0));
     }
 
     #[test]

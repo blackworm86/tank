@@ -5,7 +5,14 @@
 //! with the sun and its shadow ray, shows the bottom through the water, and writes colour and depth, so Bevy meshes in
 //! the same opaque pass hide the voxels and are hidden by them.
 //!
-//! P1 draws the world as generated. Uploading edited cells (destruction) comes in P3, as the spike's `upload_voxels`.
+//! P2: the cells the shots change go up as they change ([`queue_voxel_uploads`] in the main world, [`upload_voxels`]
+//! in the render world), the spike's S3.1 `upload_voxels`: each changed cell writes its grid texel and, when it holds
+//! a brick, the brick's 8³ texels into the atlas first, at most `max_bricks_per_frame` bricks a frame.
+
+use std::{
+    collections::VecDeque,
+    sync::{Arc, Mutex, PoisonError},
+};
 
 use bevy::{
     asset::RenderAssetUsages,
@@ -15,10 +22,13 @@ use bevy::{
     pbr::{Material, MaterialPipeline, MaterialPipelineKey},
     prelude::*,
     render::{
+        render_asset::RenderAssets,
         render_resource::{
-            AsBindGroup, Extent3d, Face, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError,
-            TextureDimension, TextureFormat,
+            AsBindGroup, Extent3d, Face, Origin3d, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError,
+            TexelCopyBufferLayout, TexelCopyTextureInfo, TextureAspect, TextureDimension, TextureFormat,
         },
+        renderer::RenderQueue,
+        texture::GpuImage,
         view::Msaa,
     },
     shader::ShaderRef,
@@ -65,6 +75,8 @@ pub struct RenderCfg {
     pub water_clear: f32,
     /// How fast depth hides the bottom under the water, per metre.
     pub water_absorb_m: f32,
+    /// Most changed bricks written to the GPU a frame; the rest wait for the next (DESIGN.md section 7 of the spike).
+    pub max_bricks_per_frame: usize,
 }
 
 /// The shader's uniform block. Field order and types match `VoxelParams` in voxel_env_world.wgsl.
@@ -217,12 +229,18 @@ pub fn spawn_world_view(
     mut images: ResMut<Assets<Image>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<VoxelMaterial>>,
+    uploads: Res<UploadQueue>,
 ) {
     let r = &cfg.render;
     let ad = atlas_dims(r.atlas_bricks_xy, map.world.capacity());
     let cd = UVec3::from_array(map.world.cdims().map(|d| d as u32));
     let grid = images.add(texture_3d(cd, grid_bytes(&map.world), TextureFormat::R32Uint));
     let atlas = images.add(texture_3d(ad * B as u32, atlas_bytes(&map.world, ad), TextureFormat::Rg8Uint));
+    {
+        let mut u = uploads.lock();
+        u.textures = Some(VoxelTextures { grid: grid.id(), atlas: atlas.id(), atlas_bricks: ad });
+        u.max_bricks_per_frame = r.max_bricks_per_frame;
+    }
     let material = materials.add(VoxelMaterial { grid, atlas, params: voxel_params(&map, r, ad) });
     let size = Vec3::from_array(map.world.dims().map(|d| d as f32)) * map.voxel_m;
     commands.spawn((
@@ -233,8 +251,9 @@ pub fn spawn_world_view(
         NotShadowReceiver,
     ));
     commands.insert_resource(ClearColor(Color::LinearRgba(LinearRgba::from_vec3(linear_rgb(r.sky_color)))));
-    let rig = RtsCamera::start(&cfg.camera, map.side_m());
-    let at = rig_transform(&cfg.camera, &rig, map.height_at(rig.focus.x, rig.focus.y));
+    let mut rig = RtsCamera::start(&cfg.camera, map.side_m());
+    rig.focus_y = map.height_at(rig.focus.x, rig.focus.y);
+    let at = rig_transform(&cfg.camera, &rig);
     commands.spawn((
         Camera3d::default(),
         Projection::Perspective(PerspectiveProjection { fov: cfg.camera.fov_deg.to_radians(), ..default() }),
@@ -247,10 +266,149 @@ pub fn spawn_world_view(
     commands.spawn((DirectionalLight::default(), Transform::default().looking_to(-sun, Vec3::Y)));
 }
 
+// ---- P2: changed cells to the GPU (the spike's S3.1) -------------------------------------------------------------------
+
+/// The two textures the cells go into, and the atlas's size in bricks.
+#[derive(Clone, Copy, Debug)]
+pub struct VoxelTextures {
+    pub grid: AssetId<Image>,
+    pub atlas: AssetId<Image>,
+    pub atlas_bricks: UVec3,
+}
+
+/// One changed grid cell: its new grid value and, when it holds a brick, the brick's bytes and its atlas corner (texels).
+#[derive(Clone, Debug, PartialEq)]
+pub struct CellUpload {
+    pub cell: UVec3,
+    pub value: u32,
+    pub brick: Option<(UVec3, Vec<u8>)>,
+}
+
+/// What the main world hands the render world.
+#[derive(Default, Debug)]
+pub struct Uploads {
+    /// Cells waiting, oldest first.
+    pub items: VecDeque<CellUpload>,
+    /// The textures, once the world's view is spawned.
+    pub textures: Option<VoxelTextures>,
+    /// Most bricks written a frame (`[render] max_bricks_per_frame`).
+    pub max_bricks_per_frame: usize,
+    /// Bricks written in all, and the slowest frame's writes, ms (render thread).
+    pub bricks_written: usize,
+    pub worst_ms: f64,
+}
+
+/// The queue both worlds hold: the main world pushes, the render world drains; each holds the lock briefly.
+#[derive(Resource, Clone, Default, Debug)]
+pub struct UploadQueue(pub Arc<Mutex<Uploads>>);
+
+impl UploadQueue {
+    /// The queue, locked. A poisoned lock (a panic while held) still hands over its data: the cells are plain values.
+    pub fn lock(&self) -> std::sync::MutexGuard<'_, Uploads> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// The uploads of the cells `changed` (grid indices) of a world, with an atlas `ad` bricks in size.
+pub fn cell_uploads(world: &VoxelWorld, changed: &[u32], ad: UVec3) -> Vec<CellUpload> {
+    let cd = world.cdims();
+    changed
+        .iter()
+        .map(|&c| {
+            let c = c as usize;
+            let value = world.grid()[c];
+            let cell = UVec3::new((c % cd[0]) as u32, ((c / cd[0]) % cd[1]) as u32, (c / (cd[0] * cd[1])) as u32);
+            let brick = match Cell::decode(value) {
+                Cell::Brick(b) => Some((atlas_slot(b, ad) * B as u32, world.brick(b).to_vec())),
+                _ => None,
+            };
+            CellUpload { cell, value, brick }
+        })
+        .collect()
+}
+
+/// Main world, every frame: the cells the world changed go to the queue.
+pub fn queue_voxel_uploads(mut map: ResMut<VoxelMap>, uploads: Res<UploadQueue>) {
+    let changed = map.world.take_changed();
+    if changed.is_empty() {
+        return;
+    }
+    let mut u = uploads.lock();
+    let Some(t) = u.textures else { return };
+    let items = cell_uploads(&map.world, &changed, t.atlas_bricks);
+    u.items.extend(items);
+}
+
+/// Render world (`RenderSystems::PrepareResources`): writes the queued cells into the two textures, each brick before
+/// its grid texel, so the grid never points at a brick the atlas does not hold yet.
+pub fn upload_voxels(uploads: Res<UploadQueue>, images: Res<RenderAssets<GpuImage>>, queue: Res<RenderQueue>) {
+    let mut u = uploads.lock();
+    if u.items.is_empty() {
+        return;
+    }
+    let Some(t) = u.textures else { return };
+    let (Some(grid), Some(atlas)) = (images.get(t.grid), images.get(t.atlas)) else { return };
+    let t0 = std::time::Instant::now();
+    let mut bricks = 0;
+    while let Some(item) = u.items.front() {
+        if item.brick.is_some() && bricks >= u.max_bricks_per_frame {
+            break;
+        }
+        let Some(item) = u.items.pop_front() else { break };
+        if let Some((slot, bytes)) = &item.brick {
+            let b = B as u32;
+            queue.write_texture(
+                TexelCopyTextureInfo {
+                    texture: &atlas.texture,
+                    mip_level: 0,
+                    origin: Origin3d { x: slot.x, y: slot.y, z: slot.z },
+                    aspect: TextureAspect::All,
+                },
+                bytes,
+                TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(2 * b), rows_per_image: Some(b) },
+                Extent3d { width: b, height: b, depth_or_array_layers: b },
+            );
+            bricks += 1;
+        }
+        queue.write_texture(
+            TexelCopyTextureInfo {
+                texture: &grid.texture,
+                mip_level: 0,
+                origin: Origin3d { x: item.cell.x, y: item.cell.y, z: item.cell.z },
+                aspect: TextureAspect::All,
+            },
+            &item.value.to_le_bytes(),
+            TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(4), rows_per_image: Some(1) },
+            Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
+        );
+    }
+    u.bricks_written += bricks;
+    let ms = t0.elapsed().as_secs_f64() * 1000.0;
+    u.worst_ms = u.worst_ms.max(ms);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::world::brickmap::VoxelWorld;
+
+    #[test]
+    fn changed_cells_go_up_with_their_bricks() {
+        let mut w = VoxelWorld::new([16, 8, 8], 4).unwrap();
+        w.put_cell(0, 0, 0, &[3; 512]).unwrap();
+        w.put_cell(1, 0, 0, &[3; 512]).unwrap();
+        w.rebuild();
+        w.set(9, 7, 0, 0, 0).unwrap();
+        w.commit(1);
+        let changed = w.take_changed();
+        let ups = cell_uploads(&w, &changed, UVec3::new(2, 2, 1));
+        let up = ups.iter().find(|u| u.cell == UVec3::new(1, 0, 0)).expect("the dug cell goes up");
+        let (slot, bytes) = up.brick.as_ref().expect("with its brick");
+        assert_eq!(*slot, UVec3::ZERO, "the first brick, slot 0");
+        assert_eq!(bytes.len(), 2 * 512);
+        assert_eq!(bytes[2 * (1 + 8 * 7)], 0, "voxel (9, 7, 0) is air in the brick");
+        assert_eq!(Cell::decode(up.value), Cell::Brick(0));
+    }
 
     #[test]
     fn atlas_slots_are_unique_and_in_range() {

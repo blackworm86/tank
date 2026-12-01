@@ -18,9 +18,12 @@ window_frames = 600          # the overlay's worst and p99 are over the last 10 
 budget_ms = 16.6             # 60 fps (production/porting-plan.md, rule 3)
 
 [run]
-smoke_frames = 300           # --smoke: frames drawn before a clean exit; past the warm-up, so 180 are measured
-shot_after_frames = 240      # --shot: the screenshot is taken after warm-up and a full second more
+smoke_frames = 1500          # --smoke: frames drawn before a clean exit; long enough (about 5 s) for the script's shots
+shot_after_frames = 2000     # --shot: the screenshot after the script has fired two or three rounds
 shot_exit_frames = 30        # --shot: frames waited after the screenshot so the file is written
+script_aim_m = 30.0          # the runs' script: the mouse 30 m ahead of the tank ...
+script_aim_deg = 35.0        # ... 35 degrees to its left, so the turret turns before it fires
+script_fire_after_s = 1.0    # ... and the trigger held from 1 s in
 
 [overlay]
 font_size = 18.0
@@ -31,6 +34,7 @@ color = [0.95, 0.95, 0.85]
 voxel_m = 0.25               # 25 cm voxels: the director's choice of option A (ADR-0001)
 height_m = 48.0              # the land tops out near 30 m with the JS's terraces; room above for the towers to come
 brick_capacity = 65536       # 64 MiB of bricks in RAM and in the GPU atlas; the test map uses about half
+skip_boxes_per_commit = 1    # spike.toml (S4.8): one queued box a step, about 0.3 ms for a cannon's crater
 
 # The land: the JS's map generator, js/land.js @2d9cd4d (src/world/relief.rs).
 [relief]
@@ -82,6 +86,7 @@ fog_color = 0xa9c2d6         # spike.toml
 sky_color = 0xa9c2d6         # spike.toml
 water_clear = 0.35           # spike.toml (S3.6)
 water_absorb_m = 0.6         # spike.toml (S3.6)
+max_bricks_per_frame = 256   # spike render.rs MAX_BRICKS_PER_FRAME: a cannon's crater touches at most 64
 
 # The RTS camera (src/presentation/camera.rs): spike.toml [camera].
 [camera]
@@ -90,43 +95,210 @@ dist_min_m = 35.0            # config.js cam_dist_min @fc9b0d0
 dist_max_m = 160.0           # config.js cam_dist_max @fc9b0d0
 pitch_near_deg = 33.0        # spike.toml: pitch tied to zoom, 33 degrees close ...
 pitch_far_deg = 56.0         # ... 56 far
-start_focus = [0.5, 0.5]     # the middle of the map
-start_yaw_deg = 20.0         # spike.toml
-start_dist_m = 110.0         # far enough to see the river and a terrace or two
-pan_k = 0.9                  # spike.toml
+start_focus = [0.5, 0.5]     # the middle of the map (the tank's spawn takes over in P2)
+start_yaw_deg = 225.0        # js/systems/run.js @2d9cd4d: a quadrant off the tank's back, 45 degrees to the side
+start_dist_m = 84.0          # config.js cam_dist @2d9cd4d
+pan_k = 0.9                  # spike.toml (the command mode's pan, P4)
 zoom_step = 0.12             # spike.toml
-turn_deg_s = 90.0            # spike.toml
-turn_deg_px = 0.25           # spike.toml
+# P2, the camera follows the tank (js/systems/play.js @2d9cd4d): it moves toward the tank plus a look toward the mouse.
+follow_rate = 4.0            # play.js: min(1, 4 dt) a step
+look_k = 0.22                # play.js: 0.22 of the way to the mouse ...
+look_max_m = 12.0            # ... at most 12 m
+turn_step_deg = 90.0         # play.js: Q and E turn the view a quarter (iteration 122: no chase camera)
+turn_ease = 9.75             # view.js: 0.15 of the way a frame at 60 fps, as a rate (1/s)
+
+# ---- The tank (P2) ----------------------------------------------------------------------------------------------------
+# The voxel damage every shot uses: spike.toml [damage], which follows js/structs.js structHurt @fc9b0d0 (the same at
+# 2d9cd4d). src/world/damage.rs.
+[damage]
+struct_dmg = 8.0             # config.js struct_dmg
+struct_dmg_exp = 0.7         # config.js struct_dmg_exp
+struct_he_r = 1.2            # config.js struct_he_r
+edge_min = 0.85              # structs.js structHurt: the rough edge, 0.85 ...
+edge_span = 0.3              # ... to 1.15
+struct_ap_k = 1.6            # config.js struct_ap_k
+struct_ap_hole = 0.6         # config.js struct_ap_hole
+ap_rim_min = 1.5             # structs.js: the rim never under 1.5 cells
+ap_rim_k = 0.6               # structs.js: the rim takes 0.6 of the crossing
+ap_burst_min_m = 0.6         # structs.js: the burst where it stops, never under 0.6 m
+ap_burst_k = 0.3             # structs.js: at 0.3 of the strength
+ap_steps = 160               # spike.toml: 40 m in steps of half a voxel
+
+# The player's hull: the light tank with the 75 mm gun, js/systems/vehicle.js tankStats @2d9cd4d (light: speed x 1.3,
+# turn x 1.25; the gun's weight 0.7 x 0.5 off the speeds). src/systems/tank.rs.
+[tank]
+speed_m_s = 8.75             # (tank_speed 7 x 1.3) - 0.35
+march_m_s = 3.8              # config.js march_speed: the pace until Caps Lock
+reverse_m_s = 4.375          # (tank_reverse 3.5 x 1.3) - 0.175
+accel_m_s2 = 6.0             # config.js tank_accel
+turn_deg_s = 75.0            # config.js tank_turn 60 x 1.25
+half_width_m = 1.3           # tank.js tankFootprint: 2.6 m ...
+half_length_m = 2.3          # ... by 4.6 m
+points_across = 5            # tank.js: the dense footprint, 5 x 7 (iteration 81)
+points_along = 7
+step_max_m = 1.5             # config.js tank_step_max
+slope_span_m = 5.5           # config.js tank_slope_span
+ford_depth_m = 0.12          # js/water.js: a ford from 12 cm ...
+ford_slow = 0.6              # tank.js: ... slows the hull to 0.6
+deep_water_m = 1.3           # config.js water_deep: no way through
+slide_rad = [0.3, -0.3, 0.65, -0.65, 1.0, -1.0, 1.35, -1.35]  # tank.js: the slide's bearings
+glance_deg_s = 70.0          # config.js tank_glance
+glance_step = 0.6            # tank.js: a glance moves 0.6 of the step
+slide_keep = 0.92            # tank.js: speed kept after a slide ...
+blocked_keep = 0.6           # ... and after a blocked step
+unstick_s = 0.8              # config.js tank_unstick_time
+unstick_radii_m = [0.4, 0.8, 1.2, 1.7, 2.3, 3.0]  # tank.js: the unstick search
+unstick_bearings = 16
+unstick_turns_rad = [0.0, 0.3, -0.3, 0.7, -0.7]
+still_m = 0.002              # tank.js: a step this short is no step
+reach_up_m = 3.0             # tank.js: a footprint point counts at most 3 m above the hull
+sink_m = 0.5                 # tank.js: the hull sinks at most 0.5 m under its centre
+height_follow = 10.0         # tank.js: the drawn height follows at min(1, 10 dt)
+tilt_follow = 8.0            # tank.js: pitch and roll at min(1, 8 dt)
+turret_deg_s = 50.0          # config.js turret_speed
+aligned_deg = 2.0            # config.js aligned_deg
+spawn_at = [0.5, 0.5]        # the test map's middle
+spawn_heading_deg = 0.0      # facing south
+spawn_ring_m = 2.0           # the spawn search: rings 2 m apart ...
+spawn_search_m = 80.0        # ... up to 80 m out
+
+# The 75 mm gun: js/loadout.js and config.js @2d9cd4d; the flight from js/systems/combat.js. src/systems/gunnery.rs.
+[gun]
+reload_s = 2.2               # config.js c75_reload
+damage = 110.0               # config.js cannon_damage (the spike's S3: strength 215)
+blast_m = 2.1                # config.js cannon_blast
+pen_mm = 110.0               # config.js pen_c75
+ap_falloff_m = 400.0         # config.js ap_falloff
+ap_falloff_min = 0.4         # js/damage.js: never under 40 %
+range_m = 55.0               # config.js range_c75
+min_range_m = 5.0            # tank.js: never closer than 5 m
+barrel_m = 2.6               # js/loadout.js: the c75's barrel
+muzzle_ahead_m = 1.2         # tank.js tankMuzzle: 1.2 + barrel ahead ...
+muzzle_y_m = 1.95            # ... 1.95 m above the hull
+ammo = 30                    # config.js ammo_c75
+shell_speed = 70.0           # config.js shell_speed
+shell_gravity = 14.0         # config.js shell_gravity
+substep_m = 0.2              # combat.js: flight steps of 0.2 m
+life_extra_s = 2.0           # tank.js launch: life = flight time + 2
+overfly_m = 1.5              # config.js shell_overfly
+overfly_keep = 0.08          # combat.js: past it, 0.08 of the speed across ...
+overfly_fall_m_s = 6.0       # ... and falling at least 6 m/s
+spread_min = 0.012           # config.js spread_min
+spread_move = 0.09           # config.js spread_move
+spread_turn = 0.05           # config.js spread_turn
+spread_turret_k = 0.6        # tank.js: the turret's turning counts 0.6
+spread_k = 1.0               # js/loadout.js: the c75's spread factor
+move_k = 0.85                # js/loadout.js: the c75's move factor
+spread_fire = 0.04           # config.js spread_fire
+spread_grow = 6.0            # tank.js: opens at min(1, 6 dt)
+aim_time_s = 1.1             # config.js aim_time
+spread_start = 0.09          # js/systems/run.js: the spread at the start
+spread_long = 1.6            # config.js spread_long
+cycle_reload_s = 0.8         # js/loadout.js cycleShell
+switch_reload_s = 1.0        # js/loadout.js useRound: the crew loads the other kind
+dry_reload_s = 0.4           # tank.js: every rack dry
+recoil_kick = 1.0            # tank.js: the c75 and c105 kick fully ...
+recoil_return = 2.5          # ... and come back at 2.5 a second
+recoil_m = 0.7               # js/view.js: 0.7 m at full kick
+elev_deg_s = 30.0            # config.js gun_elev_speed
+line_points = 32             # tank.js lineOfFire: 33 points
+line_clear_m = 3.0           # tank.js: nothing within 3 m of the hull blocks the line
+line_tail_drop_m = 0.25      # tank.js: the last stretch checked 0.25 m low
+
+# The drawn tank and the gunner's sight: the light hull of assets/specs/light_cmd.json @2d9cd4d as boxes and a hexagonal
+# turret until the Blender model (P6+); the sight's colours from js/view.js @2d9cd4d. src/presentation/tank_view.rs.
+[tank_model]
+hull_size_m = [2.3, 1.0, 5.08]   # light_cmd.json: 5.08 m long, 2.3 wide, roof at 1.82 ...
+hull_y_m = 0.82                  # ... over the tracks
+hull_color = 0x6b6a4a            # olive drab, until the art bible says otherwise
+track_size_m = [0.5, 0.85, 5.0]
+track_x_m = 0.95
+track_color = 0x2c2a26
+turret_radius_m = 0.75           # light_cmd.json: a hexagonal turret 1.5 m wide ...
+turret_height_m = 0.58           # ... 0.58 m tall
+turret_sides = 6
+turret_z_m = -0.2
+turret_color = 0x77764f
+mount_z_m = 0.6                  # the gun's mount near the turret's front
+barrel_radius_m = 0.07
+elev_max_deg = 35.0              # config.js gun_elev_max
+depress_deg = 8.0                # config.js gun_depress
+shell_radius_m = 0.12
+shell_color = 0xffd080
+flash_s = 0.35
+flash_color = 0xffa040
+flash_k = 0.8
+line_color = 0xffd080            # view.js gunLine
+blocked_color = 0xff3a2a         # view.js gunRed and hitX
+cross_m = 0.6
+ring_lift_m = 0.08
+ring_min_m = 0.4                 # view.js: the ellipse never under 0.4 m
+ring_wait_color = 0x9a9a9a       # view.js: reloading or out of range
+ring_blocked_color = 0xff6a4a    # blocked
+ring_ready_color = 0xffffff      # on target
+ring_turning_color = 0xffa040    # still turning
+dot_m = 0.18                     # config.js aim_dot
+pick_max_m = 1200.0              # view.js pickWorld: the mouse's ray looks 1200 m
+
+# The rounds (js/loadout.js SHELLS @2d9cd4d), in the order Tab cycles them; a full rack is 60 % HE and 40 % AP.
+[[shell]]
+id = "HE"
+name = "esplosivo"
+ground_k = 1.0               # config.js shell_he_ground
+bld_k = 1.0                  # config.js shell_he_bld
+pierce = false
+rack_share = 0.6
+
+[[shell]]
+id = "AP"
+name = "perforante"
+ground_k = 0.35              # config.js shell_ap_ground
+bld_k = 0.7                  # config.js shell_ap_bld
+pierce = true
+rack_share = 0.4
 
 # ---- The voxel materials ----------------------------------------------------------------------------------------------
 # Ids and colours of the natural ground: spike.toml [[material]] (DESIGN.md section 9, the JS's V kinds of
-# js/world.js @2d9cd4d). The code finds them by name (src/world/materials.rs). Built materials come with the buildings.
+# js/world.js @2d9cd4d). hp (integrity) and armor_mm are the spike's proposal for natural ground (DESIGN.md section 9):
+# I = 215 x (1 - VHARD / 1.2)^2, so the cannon's crater keeps the JS's size; 0 never breaks. The code finds them by name (src/world/materials.rs). Built materials come with the buildings.
 [[material]]
 id = 1
 name = "BED"
 color = 0x3b2b22
+hp = 0.0
+armor_mm = 100000.0
 
 [[material]]
 id = 2
 name = "SAND"
 color = 0xd8a560
+hp = 6.0
+armor_mm = 6.0
 
 [[material]]
 id = 3
 name = "DIRT"
 color = 0x9e6c47
+hp = 6.0
+armor_mm = 8.0
 
 [[material]]
 id = 4
 name = "ROCK"
 color = 0x91624a
+hp = 63.0
+armor_mm = 50.0
 
 [[material]]
 id = 5
 name = "RED"
 color = 0xb4573b
+hp = 73.0
+armor_mm = 45.0
 
 [[material]]
 id = 7
 name = "WATER"
 color = 0x3d6e8c
+hp = 0.0
+armor_mm = 50.0
