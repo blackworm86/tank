@@ -567,6 +567,7 @@ function drawTitle() {
   text(R ? 'Invio: nuova run (sovrascrive quella salvata)' : 'Invio per iniziare', W / 2, H - 75, R ? 17 : 26, '#fff2d8');
   button(W / 2 + 220, H - 96, 200, 42, 'Mappa di test  (T)', goTest, { size: 15 }); // no enemies: driving, orders, cover
   button(W / 2 - 420, H - 96, 200, 42, 'Prova mezzi  (V)', goDriveTest, { size: 15 }); // iteration 143: drive any vehicle, the raiders' too
+  button(W / 2 + 430, H - 96, 190, 42, 'Banco fanteria  (F)', goInfantryLab, { size: 15 }); // the Blender rifleman on a test ground (js/content/base/inflab.js)
   text(state.titleMsg || 'Fuggi per 8 settori fino all\'esercito e resisti all\'ultimo assalto dell\'Orda. Nuovi mezzi solo con gli achievement.', W / 2, H - 28, 15, state.titleMsg ? HC.gold : HC.text);
   // development only: wipes achievements and unlocked hulls
   button(W - 170, 16, 150, 32, 'RESET dati', resetMeta, { size: 13 });

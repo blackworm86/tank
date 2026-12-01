@@ -32,6 +32,14 @@
     "skin": "#a9785a",
     "cloth": "#6a5a44",
     "glass": "#39443f",
-    "grey": "#6c6e66"
+    "grey": "#6c6e66",
+    "uniform": "#6a7244",
+    "uniform2": "#5b633a",
+    "webbing": "#7d7852",
+    "boot": "#4f3b2b",
+    "mud": "#6e5a3e",
+    "helmet": "#6f726b",
+    "stock": "#7a4527",
+    "gunmetal": "#3b3b38"
   }
 }

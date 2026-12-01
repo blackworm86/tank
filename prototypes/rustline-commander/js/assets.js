@@ -7,7 +7,7 @@
 // The game never names an asset: it asks the catalog for a role ('hull:apc', 'unit:apc', 'look:f_plates'). Until
 // a model is read, or when there is none, the code-built stand-in is used (js/models.js, js/view.js).
 
-const ASSETS = { cat: {}, scene: {}, parts: {}, gen: 0, pending: 0 };
+const ASSETS = { cat: {}, scene: {}, anims: {}, parts: {}, gen: 0, pending: 0 };
 const GUN_REF = 2.6; // the 75 mm's barrel in js/loadout.js: the gun every hull concept is drawn with (a model's gun is scaled by barrel / GUN_REF)
 const WEAPON_TAG = { ac25: 'WAC25', c105: 'W105', c75: 'WC75', flamer: 'WFLAM', gl: 'WGL', rl: 'WRL', railgun: 'WRAIL', laser: 'WLAS', howitzer: 'WHOW', mlrs: 'WMLRS' }; // the main weapons drawn in Blender: their level groups' tag (tools/asset-pipeline/build.py, weapon_upgrades)
 /** The raider vehicles' roles in the catalog, by enemy kind (iteration 140, tools/asset-pipeline/unit_specs.py); view.js modelFor asks for them. */
@@ -24,7 +24,7 @@ function assetsInit() {
     const s = atob(A.glb[id]), b = new Uint8Array(s.length);
     for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
     ASSETS.pending++;
-    loader.parse(b.buffer, '', gl => { ASSETS.scene[id] = gl.scene; ASSETS.pending--; ASSETS.gen++; }, err => { ASSETS.pending--; console.warn('asset ' + id, err); });
+    loader.parse(b.buffer, '', gl => { ASSETS.scene[id] = gl.scene; ASSETS.anims[id] = gl.animations || []; ASSETS.pending--; ASSETS.gen++; }, err => { ASSETS.pending--; console.warn('asset ' + id, err); }); // anims: a soldier's clips (tools/asset-pipeline/soldier.py)
   }
 }
 /**

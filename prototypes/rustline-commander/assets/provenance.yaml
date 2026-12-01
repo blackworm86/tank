@@ -193,3 +193,14 @@
   tool: "tools/asset-pipeline/build.py (Blender geometry nodes kit, build_unit) from assets/specs/unit_td.json"
   date: 2026-11-30
   ships: false
+- path: assets/specs/soldier_rifle.json
+  origin: ai
+  tool: "written by tools/asset-pipeline/soldier_specs.py, measured off the concept references/concepts/fuciliere/fuciliere-v02.png (Gemini, Studio asset card soldier:rifle, prompt S1 T1 D1) for the asset pipeline"
+  model: "claude-opus-5-5"
+  date: 2026-12-01
+  ships: false
+- path: assets/models/soldier_rifle.glb
+  origin: code
+  tool: "tools/asset-pipeline/soldier.py (Blender: the contract's skeleton, rigid parts, animations computed by a rig in code) from assets/specs/soldier_rifle.json"
+  date: 2026-12-01
+  ships: false

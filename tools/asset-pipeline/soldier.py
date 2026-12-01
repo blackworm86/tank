@@ -1,0 +1,486 @@
+# PROTOTYPE - NOT FOR PRODUCTION
+# Rustline Commander asset pipeline (design/asset-pipeline.md, Contratti: Soldati), phase 4 for the soldiers.
+#   blender -b --factory-startup -P tools/asset-pipeline/soldier.py -- <spec.json> [...]
+# The shared skeleton with the contract's bone names, the spec's rigid parts bound whole to their bones (one skinned
+# mesh, no weight painting), the weapon in the right hand, and the animations computed here, frame by frame: a small
+# rig in code (a two-bone IK puts the hands on the gun and the feet on the ground, the torso and the head turn by
+# angles) gives each bone's pose, and that pose is keyed. The animations are one glTF animation each, by the contract's
+# names; their loop flag and ground speed go in the SOLDIER node's extras (anims). Exports <game>/assets/models/<id>.glb,
+# and keeps the .blend, a preview and a frame sheet of every animation in tools/asset-pipeline/out/.
+#
+# Frames: the spec and the rig work in the game's frame (metres, y up, the figure facing +z, his left on +x); Blender's
+# is x, -z, y (C below); the glTF exporter brings it back.
+import bpy, bmesh, sys, os, json, math
+from mathutils import Matrix, Vector, Quaternion
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
+GAME = os.path.join(ROOT, 'prototypes', 'rustline-commander')
+OUT = os.path.join(HERE, 'out')
+C = Matrix.Rotation(math.radians(90), 4, 'X')
+CI = C.inverted()
+FPS = 24
+
+# ---- The skeleton (contract): name, head, tail (game frame, rest pose), parent, the bone's Z axis hint ---------------
+FWD, UP = (0, 0, 1), (0, 1, 0)
+LEFT_BONES = [
+    ('upperarm.L', (0.2, 1.42, 0), (0.225, 1.13, 0), 'chest', FWD),
+    ('forearm.L', (0.225, 1.13, 0), (0.245, 0.855, 0), 'upperarm.L', FWD),
+    ('hand.L', (0.245, 0.855, 0), (0.25, 0.77, 0), 'forearm.L', FWD),
+    ('thigh.L', (0.1, 0.92, 0), (0.1, 0.5, 0.01), 'hips', FWD),
+    ('shin.L', (0.1, 0.5, 0.01), (0.1, 0.1, -0.01), 'thigh.L', FWD),
+    ('foot.L', (0.1, 0.1, -0.01), (0.1, 0.03, 0.17), 'shin.L', UP),
+]
+def other(n): return n[:-2] + ('.R' if n.endswith('.L') else '.L') if n[-2:] in ('.L', '.R') else n
+BONES = [
+    ('hips', (0, 0.95, 0), (0, 1.07, 0), None, FWD),
+    ('spine', (0, 1.07, 0), (0, 1.22, 0), 'hips', FWD),
+    ('chest', (0, 1.22, 0), (0, 1.45, 0), 'spine', FWD),
+    ('neck', (0, 1.45, 0), (0, 1.56, 0), 'chest', FWD),
+    ('head', (0, 1.56, 0), (0, 1.8, 0), 'neck', FWD),
+] + LEFT_BONES + [(other(n), (-h[0], h[1], h[2]), (-t[0], t[1], t[2]), other(p), z) for n, h, t, p, z in LEFT_BONES]
+ORDER = [b[0] for b in BONES]  # parents before children
+
+
+def g2b(v): return C.to_3x3() @ Vector(v)
+
+
+def frame(Y, Zhint, at=(0, 0, 0)):
+    """A 4x4 frame (game coords) with its Y along Y and its Z as near Zhint as the Y allows; X = Y x Z."""
+    Y = Vector(Y).normalized(); Zh = Vector(Zhint)
+    Z = (Zh - Y * Zh.dot(Y))
+    if Z.length < 1e-6: Z = Vector((0, 0, 1)) - Y * Y.z
+    Z.normalize(); X = Y.cross(Z)
+    M = Matrix((X, Y, Z)).transposed().to_4x4(); M.translation = Vector(at); return M
+
+
+def frame_xy(Y, Xhint, at=(0, 0, 0)):
+    """As frame(), with the X axis as near Xhint as the Y allows; Z = X x Y."""
+    Y = Vector(Y).normalized(); Xh = Vector(Xhint)
+    X = (Xh - Y * Xh.dot(Y)).normalized(); Z = X.cross(Y)
+    M = Matrix((X, Y, Z)).transposed().to_4x4(); M.translation = Vector(at); return M
+
+
+def rotw(ypr):
+    """A world rotation from yaw (about y, + turns the front to his left), pitch (about x, + tips forward / the muzzle
+    down) and roll (about z), in degrees, applied in that order: yaw @ pitch @ roll."""
+    y, p, r = (math.radians(a) for a in ypr)
+    return Matrix.Rotation(y, 4, 'Y') @ Matrix.Rotation(p, 4, 'X') @ Matrix.Rotation(r, 4, 'Z')
+
+
+def rotl(bts):
+    """A bone's local rotation: bend about its X (+ the tip forward), twist about its Y (+ to his left), side about Z."""
+    b, t, s = (math.radians(a) for a in bts)
+    return Matrix.Rotation(t, 4, 'Y') @ Matrix.Rotation(b, 4, 'X') @ Matrix.Rotation(s, 4, 'Z')
+
+
+def T(v): return Matrix.Translation(Vector(v))
+
+
+def rot_only(M): R = M.copy(); R.translation = Vector((0, 0, 0)); return R
+
+
+# The hands on the gun, as hand-bone frames in the gun's frame (origin the pistol grip, +z the muzzle, +y up): the
+# right hand's fingers down and forward round the grip, the palm to the side; the left under the handguard, palm up.
+GRIP_R = frame((0, -0.894, 0.447), (0, 0.447, 0.894), (-0.012, 0.045, -0.055))
+MUZZLE = (0, 0.07, 0.72)  # in the gun's frame (soldier_specs.py, the AK's muzzle brake)
+GRIP_L = frame_xy((-0.45, 0.25, 0.85), (0, -1, 0), (0.035, -0.035, 0.2))
+
+# ---- Geometry: the spec's parts, in the game's frame -----------------------------------------------------------------
+def solid(rings, cap0=True, cap1=True):
+    """A closed solid from rings of points (each ring the same count): quads between rings, n-gons at the ends."""
+    V = [p for r in rings for p in r]; n = len(rings[0]); F = []
+    for k in range(len(rings) - 1):
+        for i in range(n): F.append([k * n + i, k * n + (i + 1) % n, (k + 1) * n + (i + 1) % n, (k + 1) * n + i])
+    if cap0: F.append(list(range(n))[::-1])
+    if cap1: F.append([(len(rings) - 1) * n + i for i in range(n)])
+    return V, F
+
+
+def section(M, w, d): return [M @ Vector((sx * w / 2, 0, sz * d / 2)) for sx, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+
+
+def ring(M, r, n, ph=0.5): return [M @ Vector((r * math.cos(2 * math.pi * (i + ph) / n), 0, r * math.sin(2 * math.pi * (i + ph) / n))) for i in range(n)]
+
+
+def axis_frame(a, b):
+    a, b = Vector(a), Vector(b); Y = b - a
+    hint = FWD if abs(Y.normalized().z) < 0.9 else UP
+    return frame(Y, hint, a), frame(Y, hint, b)
+
+
+def part_geo(p):
+    k = p['kind']
+    if k == 'box':
+        M = T(p['at']) @ rotw(p.get('rot', (0, 0, 0)))
+        w, h, d = p['size']
+        return solid([section(M @ T((0, -h / 2, 0)), w, d), section(M @ T((0, h / 2, 0)), w, d)])
+    if k == 'fbox':
+        Ma, Mb = axis_frame(p['a'], p['b'])
+        return solid([section(Ma, p['wa'], p['da']), section(Mb, p['wb'], p['db'])])
+    if k == 'cyl':
+        Ma, Mb = axis_frame(p['a'], p['b'])
+        return solid([ring(Ma, p['r'], p['n']), ring(Mb, p['r2'], p['n'])])
+    if k == 'dome':
+        at = Vector(p['at']); n = p['n']
+        return solid([ring(T(at), p['r'], n), ring(T(at + Vector((0, p['h'], 0))), p['r'] * 0.72, n)])
+    raise KeyError(k)
+
+
+def mirrored(p):
+    q = json.loads(json.dumps(p)); q['bone'] = other(p['bone'])
+    for key in ('at', 'a', 'b'):
+        if key in q: q[key][0] = -q[key][0]
+    if 'rot' in q: q['rot'][1] = -q['rot'][1]; q['rot'][2] = -q['rot'][2]
+    return q
+
+
+def palette(path, extra_keys):
+    pal = json.load(open(path, encoding='utf-8'))['colours']
+    for key in extra_keys:
+        h = int(pal[key].lstrip('#'), 16)
+        rgb = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in (((h >> s) & 255) / 255 for s in (16, 8, 0))]
+        m = bpy.data.materials.new('VC.' + key); m.diffuse_color = (*rgb, 1.0); m.use_nodes = True
+        bsdf = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+        bsdf.inputs['Base Color'].default_value = (*rgb, 1.0); bsdf.inputs['Roughness'].default_value = 0.9
+
+
+# ---- The rig in code: a pose (dict) -> each bone's frame in the game ------------------------------------------------
+class Rig:
+    def __init__(self, arm):
+        self.arm = arm
+        self.Mbl = {b.name: b.matrix_local.copy() for b in arm.data.bones}   # rest, Blender's armature space
+        self.R = {n: CI @ M for n, M in self.Mbl.items()}                     # rest, game frame
+        self.parent = {n: p for n, h, t, p, z in BONES}
+        self.len = {n: (Vector(t) - Vector(h)).length for n, h, t, p, z in BONES}
+
+    def child(self, G, par, ch, local=None):
+        M = G[par] @ self.R[par].inverted() @ self.R[ch]
+        return M @ rotl(local) if local else M
+
+    def two_bone(self, A, Tgt, pole, l1, l2, zsign):
+        d = Tgt - A; dist = max(abs(l1 - l2) + 1e-3, min(d.length, (l1 + l2) * 0.9995)); u = d.normalized()
+        a = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist); h = math.sqrt(max(0.0, l1 * l1 - a * a))
+        v = Vector(pole) - u * Vector(pole).dot(u)
+        if v.length < 1e-6: v = Vector((0, 1, 0)) - u * u.y
+        v.normalize()
+        E = A + u * a + v * h; Tc = A + u * dist
+        return frame(E - A, v * zsign, A), frame(Tc - E, v * zsign, E), Tc
+
+    def solve(self, P):
+        G = {}
+        pos, ypr = P['hips']
+        G['hips'] = T(pos) @ rotw(ypr) @ rot_only(self.R['hips'])
+        G['spine'] = self.child(G, 'hips', 'spine', P['spine'])
+        G['chest'] = self.child(G, 'spine', 'chest', P['chest'])
+        G['neck'] = self.child(G, 'chest', 'neck', P['neck'])
+        G['head'] = self.child(G, 'neck', 'head', P['head'])
+        # the gun: in the chest's rest space (it moves with him) or the world's
+        gpos, gypr = P['gun']
+        gun = T(gpos) @ rotw(gypr)
+        if P.get('gs', 'chest') == 'chest': gun = G['chest'] @ self.R['chest'].inverted() @ gun
+        space = G['chest'] @ self.R['chest'].inverted()
+        hand = {'R': gun @ GRIP_R, 'L': gun @ GRIP_L}
+        w = P.get('handLw', 0.0)
+        if w > 0:  # the left hand off the gun (reloading, falling): its own frame in the chest's space
+            fpos, fypr = P['handL']
+            free = space @ T(fpos) @ rotw(fypr) @ rot_only(self.R['hand.L'])
+            hand['L'] = blend(hand['L'], free, w)
+        Xc, Yc, Zc = (rot_only(G['chest']) @ Vector(v) for v in ((1, 0, 0), (0, 1, 0), (0, 0, 1)))
+        for s, sx in (('L', 1), ('R', -1)):
+            ua, fa, hd = f'upperarm.{s}', f'forearm.{s}', f'hand.{s}'
+            A = self.child(G, 'chest', ua).translation
+            pole = P.get('elbow' + s) or (-Zc * 0.35 - Yc * 0.6 + Xc * sx * 0.6)
+            G[ua], G[fa], wrist = self.two_bone(A, hand[s].translation, Vector(pole), self.len[ua], self.len[fa], -1)
+            G[hd] = T(wrist) @ rot_only(hand[s])
+        Xh, Zh = (rot_only(G['hips']) @ Vector(v) for v in ((1, 0, 0), (0, 0, 1)))
+        for s, sx in (('L', 1), ('R', -1)):
+            th, sh, ft = f'thigh.{s}', f'shin.{s}', f'foot.{s}'
+            fpos, fyaw, fpitch = P['foot' + s]
+            A = self.child(G, 'hips', th).translation
+            pole = P.get('knee' + s) or (Zh + Xh * sx * P.get('kneeOut', 0.12))
+            G[th], G[sh], ankle = self.two_bone(A, Vector(fpos), Vector(pole), self.len[th], self.len[sh], 1)
+            G[ft] = T(ankle) @ rotw((fyaw, fpitch, 0)) @ rot_only(self.R[ft])
+        return G, gun
+
+    def basis(self, G):
+        """Each bone's local transform (location, quaternion) from its frame: Blender's pose = C @ frame."""
+        out = {}
+        for n in ORDER:
+            P = C @ G[n]; par = self.parent[n]
+            if par is None: B = self.Mbl[n].inverted() @ P
+            else: B = (self.Mbl[par].inverted() @ self.Mbl[n]).inverted() @ (C @ G[par]).inverted() @ P
+            loc, q, _ = B.decompose(); out[n] = (loc, q)
+        return out
+
+
+def blend(A, B, w):
+    la, qa, _ = A.decompose(); lb, qb, _ = B.decompose()
+    M = qa.slerp(qb, w).to_matrix().to_4x4(); M.translation = la.lerp(lb, w); return M
+
+
+# ---- The animations (contract names), as poses over normalised time t in [0, 1) ---------------------------------------
+def lerp(a, b, w):
+    if isinstance(a, (int, float)): return a + (b - a) * w
+    if a is None or b is None: return a if w < 0.5 else b
+    if isinstance(a, str): return a if w < 0.5 else b
+    return type(a)(lerp(x, y, w) for x, y in zip(a, b)) if not isinstance(a, dict) else {k: lerp(a[k], b[k], w) for k in a}
+
+
+def pose(base=None, **kw):
+    P = dict(base or BASE); P.update(kw); return P
+
+
+def keyed(keys):
+    """Poses at times, eased in between (smoothstep)."""
+    def f(t):
+        for (t0, p0), (t1, p1) in zip(keys, keys[1:]):
+            if t <= t1:
+                u = 0 if t1 == t0 else (t - t0) / (t1 - t0); u = u * u * (3 - 2 * u)
+                return lerp(p0, p1, u)
+        return keys[-1][1]
+    return f
+
+
+def off(P, **d):
+    """P with offsets added: hips_y, hips_z, gun (dx, dy, dz, dyaw, dpitch, droll), chest/spine/head (b, t, s)."""
+    Q = dict(P)
+    (x, y, z), r = Q['hips']; Q['hips'] = ((x + d.get('hx', 0), y + d.get('hy', 0), z + d.get('hz', 0)), tuple(a + b for a, b in zip(r, d.get('hr', (0, 0, 0)))))
+    if 'gun' in d:
+        g = d['gun']; (x, y, z), r = Q['gun']; Q['gun'] = ((x + g[0], y + g[1], z + g[2]), (r[0] + g[3], r[1] + g[4], r[2] + g[5]))
+    for k in ('spine', 'chest', 'neck', 'head'):
+        if k in d: Q[k] = tuple(a + b for a, b in zip(Q[k], d[k]))
+    return Q
+
+
+BASE = dict(  # standing at the low ready: the gun across the body, the muzzle down to his left front
+    hips=((0, 0.945, 0), (-12, 3, 0)), spine=(3, 4, 0), chest=(2, 6, 0), neck=(0, 0, 0), head=(-6, 0, 0),
+    gun=((-0.07, 1.12, 0.3), (38, 16, -18)), gs='chest',
+    footL=((0.13, 0.1, 0.07), 10, 0), footR=((-0.12, 0.1, -0.06), -18, 0), handLw=0.0, handL=((0.2, 1.0, 0.1), (0, 0, 0)))
+AIM = pose(hips=((0, 0.935, 0), (-32, 3, 0)), spine=(3, 10, 0), chest=(7, 12, 0), neck=(6, 4, 0), head=(14, 6, -8),
+           gun=((-0.075, 1.36, 0.31), (10, 0, 0)), footL=((0.13, 0.1, 0.16), -8, 0), footR=((-0.13, 0.1, -0.13), -48, 0))
+CROUCH = pose(hips=((0, 0.6, -0.06), (-22, 22, 0)), spine=(6, 6, 0), chest=(6, 8, 0), neck=(-8, 2, 0), head=(-16, 4, -6),
+              gun=((-0.075, 1.36, 0.31), (14, 0, 0)), footL=((0.15, 0.1, 0.26), -6, 0), footR=((-0.16, 0.1, -0.24), -32, 0))
+PRONE = pose(hips=((0, 0.16, -0.12), (0, 87, 0)), spine=(-10, 0, 0), chest=(-16, 2, 0), neck=(-24, 0, 0), head=(-30, 0, 0),
+             gun=((-0.08, 0.3, 0.72), (0, -2, 0)), gs='world', elbowL=(0.6, -1, 0.1), elbowR=(-0.6, -1, 0.1),
+             footL=((0.22, 0.17, -0.84), 18, 80), footR=((-0.2, 0.17, -0.86), -18, 80))
+
+
+def walk_cycle(stride, beta, lift, h0, bob, base, gun_bob=0.012, lean=0.0, sway=4.0):
+    """A walk or run in place: each foot on the ground for beta of the cycle, moving back the stride's part, then
+    swinging forward lifted; the hips drop at each heel strike, the pelvis turns with the swinging leg."""
+    L = stride * beta
+    def foot(ph, x, yaw):
+        if ph < beta:
+            s = ph / beta; z = L / 2 - L * s
+            pitch = -14 * max(0.0, 1 - s * 6) + 24 * max(0.0, (s - 0.75) / 0.25)
+            y = 0.1 + 0.15 * math.sin(math.radians(max(0.0, pitch)))
+        else:
+            s = (ph - beta) / (1 - beta); z = -L / 2 + L * (1 - math.cos(math.pi * s)) / 2
+            y = 0.1 + lift * math.sin(math.pi * s) + 0.03 * (1 - s); pitch = 30 * (1 - s) - 14 * s
+        return ((x, y, z), yaw, pitch)
+    def f(t):
+        P = dict(base)
+        c2 = math.cos(4 * math.pi * t); s1 = math.sin(2 * math.pi * t)
+        P['hips'] = ((0, h0 - bob * c2, 0), (sway * s1, lean, -2.5 * s1))
+        P['spine'] = (base['spine'][0], -sway * 0.5 * s1, base['spine'][2])
+        P['chest'] = (base['chest'][0], base['chest'][1] - sway * 0.6 * s1, 1.5 * s1)
+        P['footL'] = foot(t % 1.0, 0.11, 4); P['footR'] = foot((t + 0.5) % 1.0, -0.11, -4)
+        (gx, gy, gz), gr = base['gun']; P['gun'] = ((gx, gy + gun_bob * c2, gz), gr)
+        return P
+    return f
+
+
+WALK = pose(spine=(4, 2, 0), chest=(2, 4, 0), gun=((-0.07, 1.12, 0.3), (38, 18, -18)))
+RUN = pose(spine=(6, 0, 0), chest=(6, 2, 0), neck=(-6, 0, 0), head=(-10, 0, 0), gun=((-0.03, 1.2, 0.25), (72, -38, -10)))
+CWALK = pose(CROUCH, spine=(8, 4, 0), chest=(6, 8, 0), gun=((-0.075, 1.32, 0.31), (14, -6, 0)))
+
+
+def crawl(t):
+    P = dict(PRONE); s = math.sin(2 * math.pi * t); c = math.cos(2 * math.pi * t)
+    P['hips'] = ((0.03 * s, 0.16, -0.12), (6 * s, 87, 7 * s))
+    pull = lambda ph: max(0.0, math.sin(2 * math.pi * ph))
+    for side, x, ph in (('L', 0.22, t), ('R', -0.2, t + 0.5)):
+        k = pull(ph); P['foot' + side] = ((x + math.copysign(0.2, x) * k, 0.17 + 0.03 * k, -0.86 + 0.3 * k), math.copysign(18 + 30 * k, x), 80 - 10 * k)
+    P['gun'] = ((-0.08, 0.3 + 0.02 * abs(c), 0.72 + 0.05 * c), (0, -2, 0))
+    P['chest'] = (-16, 2 - 6 * s, 0)
+    return P
+
+
+def ready(P): return dict(P)
+
+
+RELOAD_GUN = ((-0.05, 1.22, 0.24), (12, 22, -38))
+MAG = (0.0, 1.1, 0.4)
+RELOAD = keyed([
+    (0.0, AIM),
+    (0.12, pose(AIM, gun=RELOAD_GUN)),
+    (0.24, pose(AIM, gun=RELOAD_GUN, handLw=1.0, handL=(MAG, (40, -100, 0)))),
+    (0.42, pose(AIM, gun=RELOAD_GUN, handLw=1.0, handL=((0.14, 1.03, 0.14), (0, -15, 0)))),
+    (0.6, pose(AIM, gun=RELOAD_GUN, handLw=1.0, handL=((0.04, 1.05, 0.38), (40, -100, 0)))),
+    (0.68, pose(AIM, gun=RELOAD_GUN, handLw=1.0, handL=(MAG, (40, -100, 0)))),
+    (0.76, pose(AIM, gun=((-0.05, 1.24, 0.25), (12, 18, -30)), handLw=1.0, handL=(MAG, (40, -100, 0)))),
+    (0.9, pose(AIM, handLw=0.0, handL=(MAG, (40, -100, 0)))),
+    (1.0, AIM)])
+
+FIRE = keyed([(0.0, AIM), (0.15, off(AIM, gun=(0, 0.012, -0.04, 0, -7, 0), chest=(-3, 0, 0), head=(-2, 0, 0), hz=-0.01)), (1.0, AIM)])
+HIT = keyed([(0.0, BASE), (0.22, off(BASE, hz=-0.07, hy=-0.03, hr=(6, -6, 4), spine=(-8, 0, 4), chest=(-12, -6, 6), head=(-18, 8, 10), gun=(0, 0.05, -0.04, 0, -25, 0))), (1.0, BASE)])
+DEATH1 = keyed([
+    (0.0, BASE),
+    (0.18, off(BASE, hy=-0.12, hz=-0.06, chest=(-18, -5, 6), head=(-25, 10, 0), gun=(0.04, -0.05, 0, 0, 20, 0))),
+    (0.5, pose(BASE, hips=((0, 0.5, -0.38), (8, -42, 6)), spine=(-10, 0, 0), chest=(-10, -6, 4), head=(-20, 10, 0),
+               gun=((-0.3, 1.0, 0.1), (20, 60, -40)), handLw=1.0, handL=((0.42, 1.25, 0.1), (0, 0, 70)),
+               footL=((0.15, 0.1, 0.12), 14, -10), footR=((-0.14, 0.1, 0.0), -20, -10))),
+    (0.78, pose(BASE, hips=((0.02, 0.14, -0.72), (10, -86, 8)), spine=(-4, 0, 0), chest=(-6, -4, 6), neck=(10, 20, 0), head=(14, 30, 0),
+                gun=((-0.45, 1.22, 0.0), (10, 90, 0)), handLw=1.0, handL=((0.55, 1.42, 0.05), (0, 0, 100)),
+                footL=((0.2, 0.12, 0.2), 30, -70), footR=((-0.16, 0.12, 0.14), -40, -70))),
+    (0.86, pose(BASE, hips=((0.02, 0.16, -0.72), (10, -84, 8)), spine=(-4, 0, 0), chest=(-6, -4, 6), neck=(10, 20, 0), head=(14, 30, 0),
+                gun=((-0.45, 1.22, 0.0), (10, 90, 0)), handLw=1.0, handL=((0.55, 1.42, 0.05), (0, 0, 100)),
+                footL=((0.2, 0.12, 0.2), 30, -70), footR=((-0.16, 0.12, 0.14), -40, -70))),
+    (1.0, pose(BASE, hips=((0.02, 0.14, -0.72), (10, -86, 8)), spine=(-4, 0, 0), chest=(-6, -4, 6), neck=(10, 20, 0), head=(14, 30, 0),
+               gun=((-0.45, 1.22, 0.0), (10, 90, 0)), handLw=1.0, handL=((0.55, 1.42, 0.05), (0, 0, 100)),
+               footL=((0.2, 0.12, 0.2), 30, -70), footR=((-0.16, 0.12, 0.14), -40, -70)))])
+D2_KNEEL = pose(BASE, hips=((0, 0.56, 0.06), (4, 18, -4)), spine=(10, 0, 0), chest=(12, 0, 4), neck=(10, 0, 0), head=(20, 0, 0),
+                gun=((-0.12, 0.95, 0.3), (10, 60, -20)), footL=((0.13, 0.14, -0.38), 8, 82), footR=((-0.13, 0.14, -0.36), -8, 82))
+D2_DOWN = pose(BASE, hips=((0.02, 0.15, 0.26), (8, 86, -6)), spine=(4, 4, 0), chest=(6, 6, 0), neck=(-10, 40, 0), head=(-20, 40, 0),
+               gun=((-0.34, 1.08, 0.22), (10, -70, 20)), handLw=1.0, handL=((0.5, 1.5, -0.06), (0, 0, 95)),
+               footL=((0.16, 0.16, -0.58), 20, 80), footR=((-0.14, 0.16, -0.6), -14, 80))
+DEATH2 = keyed([(0.0, BASE), (0.12, off(BASE, hz=0.04, chest=(14, 0, 0), head=(12, 0, 0))), (0.42, D2_KNEEL), (0.8, D2_DOWN),
+                (0.88, off(D2_DOWN, hy=0.02)), (1.0, D2_DOWN)])
+
+
+def loop(f): return f
+
+
+ANIMS = {  # name: (frames, loop, ground speed m/s, pose(t))
+    'idle': (48, True, 0.0, lambda t: off(BASE, chest=(1.5 * math.sin(2 * math.pi * t), 0, 0), hy=-0.004 * math.sin(2 * math.pi * t))),
+    'walk': (22, True, 1.15 * 24 / 22, walk_cycle(1.15, 0.6, 0.09, 0.895, 0.022, WALK)),
+    'run': (16, True, 2.3 * 24 / 16, walk_cycle(2.3, 0.36, 0.2, 0.895, 0.04, RUN, gun_bob=0.02, lean=12, sway=7)),
+    'crouch': (40, True, 0.0, lambda t: off(CROUCH, chest=(1.2 * math.sin(2 * math.pi * t), 0, 0))),
+    'crouch_walk': (28, True, 0.75 * 24 / 28, walk_cycle(0.75, 0.62, 0.08, 0.66, 0.015, CWALK, lean=20, sway=3)),
+    'prone': (40, True, 0.0, lambda t: off(PRONE, chest=(1.0 * math.sin(2 * math.pi * t), 0, 0))),
+    'crawl': (40, True, 0.5, crawl),
+    'aim': (24, True, 0.0, lambda t: off(AIM, chest=(0.6 * math.sin(2 * math.pi * t), 0, 0))),
+    'fire': (6, False, 0.0, FIRE),
+    'reload': (60, False, 0.0, RELOAD),
+    'hit': (12, False, 0.0, HIT),
+    'death_1': (40, False, 0.0, DEATH1),
+    'death_2': (44, False, 0.0, DEATH2),
+}
+
+
+# ---- Build ----------------------------------------------------------------------------------------------------------
+def build(spec_path):
+    spec = json.load(open(spec_path, encoding='utf-8')); sid = spec['id']
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    sc = bpy.context.scene; sc.render.fps = FPS
+    parts = []
+    for p in spec['parts']:
+        parts.append(p)
+        if p.get('mirror'): parts.append(mirrored(p))
+    keys = sorted({p['mat'] for p in parts})
+    palette(os.path.join(os.path.dirname(spec_path), 'palette.json'), keys)
+
+    # the skeleton
+    ad = bpy.data.armatures.new('RIG'); arm = bpy.data.objects.new('SOLDIER', ad); sc.collection.objects.link(arm)
+    bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode='EDIT')
+    for n, h, t, par, z in BONES:
+        eb = ad.edit_bones.new(n); eb.head = g2b(h); eb.tail = g2b(t); eb.align_roll(g2b(z))
+        if par: eb.parent = ad.edit_bones[par]
+        eb.use_connect = False
+    bpy.ops.object.mode_set(mode='OBJECT')
+    rig = Rig(arm)
+
+    # the body: one mesh, each part's vertices in its bone's group; the gun's parts go from the grip into the right hand
+    bm = bmesh.new(); groups = {}; mat_index = {k: i for i, k in enumerate(keys)}
+    gun_rest = rig.R['hand.R'] @ GRIP_R.inverted()
+    for p in parts:
+        V, F = part_geo(p); bone = p['bone']
+        if bone == 'gun': V = [gun_rest @ v for v in V]; bone = 'hand.R'
+        vs = [bm.verts.new(g2b(v)) for v in V]
+        fs = [bm.faces.new([vs[i] for i in f]) for f in F]
+        for f in fs: f.material_index = mat_index[p['mat']]
+        bmesh.ops.recalc_face_normals(bm, faces=fs)
+        groups.setdefault(bone, []).extend(vs)
+    bm.verts.index_update()
+    gidx = {b: [v.index for v in vs] for b, vs in groups.items()}
+    me = bpy.data.meshes.new(sid); bm.to_mesh(me); bm.free()
+    for k in keys: me.materials.append(bpy.data.materials['VC.' + k])
+    body = bpy.data.objects.new('BODY', me); sc.collection.objects.link(body); body.parent = arm
+    for b, idx in gidx.items(): body.vertex_groups.new(name=b).add(idx, 1.0, 'REPLACE')
+    body.modifiers.new('rig', 'ARMATURE').object = arm
+    tris = sum(len(p.vertices) - 2 for p in me.polygons)
+    # FX.muzzle: the muzzle's point, on the right hand's bone (the game puts the flash and the tracer there)
+    fx = bpy.data.objects.new('FX.muzzle', None); sc.collection.objects.link(fx); fx.empty_display_size = 0.05
+    fx.parent = arm; fx.parent_type = 'BONE'; fx.parent_bone = 'hand.R'
+    bpy.context.view_layer.update(); fx.matrix_world = C @ gun_rest @ T(MUZZLE)
+
+    # the animations: one action each, every frame keyed from the rig, pushed to an NLA track of the same name
+    arm.animation_data_create()
+    for pb in arm.pose.bones: pb.rotation_mode = 'QUATERNION'
+    info = {}
+    for name, (frames, looped, speed, fn) in ANIMS.items():
+        act = bpy.data.actions.new(name); arm.animation_data.action = act
+        prev = {}
+        n_keys = frames + 1 if looped else frames
+        for f in range(n_keys):
+            t = (f / frames) if looped else (f / max(1, frames - 1))
+            G, _ = rig.solve(fn(t % 1.0 if looped and f < frames else (0.0 if looped else t)))
+            B = rig.basis(G)
+            for bn, (loc, q) in B.items():
+                if bn in prev and prev[bn].dot(q) < 0: q.negate()
+                prev[bn] = q
+                pb = arm.pose.bones[bn]; pb.location = loc; pb.rotation_quaternion = q
+                pb.keyframe_insert('location', frame=f + 1, group=bn); pb.keyframe_insert('rotation_quaternion', frame=f + 1, group=bn)
+        tr = arm.animation_data.nla_tracks.new(); tr.name = name
+        st = tr.strips.new(name, 1, act); st.name = name
+        arm.animation_data.action = None
+        info[name] = {'loop': looped, 'speed': round(speed, 3), 'frames': frames, 'fps': FPS, 'hips_yaw': round(fn(0.0)['hips'][1][0], 2)}  # the game turns the torso by the difference when it plays one clip's legs under another's torso
+    for pb in arm.pose.bones: pb.location = (0, 0, 0); pb.rotation_quaternion = (1, 0, 0, 0)
+    arm['anims'] = json.dumps(info); arm['height'] = spec.get('height', 1.8); arm['budget'] = spec['budget']; arm['tris'] = tris
+
+    os.makedirs(OUT, exist_ok=True); os.makedirs(os.path.join(GAME, 'assets', 'models'), exist_ok=True)
+    glb = os.path.join(GAME, 'assets', 'models', sid + '.glb')
+    bpy.ops.export_scene.gltf(filepath=glb, export_format='GLB', export_apply=False, export_extras=True, export_yup=True,
+                              export_cameras=False, export_lights=False, export_skins=True, export_animations=True,
+                              export_animation_mode='NLA_TRACKS', export_force_sampling=True)
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, sid + '.blend'))
+    sheet(sid, arm, info)
+    rep = {'id': sid, 'tris': tris, 'anims': info, 'warnings': [], 'spec': os.path.relpath(spec_path, ROOT).replace('\\', '/')}
+    json.dump(rep, open(os.path.join(OUT, sid + '.report.json'), 'w'), indent=1)
+    print('BUILD', json.dumps(rep))
+
+
+def sheet(sid, arm, info):
+    """The preview (idle, three quarters from the front left) and a frame sheet: 4 frames of every animation, each a
+    small render in out/<id>.frames/<anim>_<k>.png (board.py and the eye put them together)."""
+    sc = bpy.context.scene; sc.render.engine = 'BLENDER_WORKBENCH'
+    sc.display.shading.light = 'STUDIO'; sc.display.shading.color_type = 'MATERIAL'; sc.display.shading.show_shadows = False
+    sc.world = bpy.data.worlds.new('w'); sc.world.color = (0.75, 0.75, 0.72)
+    cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.objects.link(cam); sc.camera = cam
+    cam.data.lens = 50
+    gnd = bpy.data.meshes.new('gnd'); bmg = bmesh.new(); bmesh.ops.create_grid(bmg, x_segments=1, y_segments=1, size=1.6); bmg.to_mesh(gnd); bmg.free()
+    g = bpy.data.objects.new('gnd', gnd); sc.collection.objects.link(g)
+    gm = bpy.data.materials.new('gnd'); gm.diffuse_color = (0.42, 0.38, 0.3, 1); gnd.materials.append(gm)
+    def shoot(path, d=4.2, h=0.9, look=0.8, res=(960, 540)):
+        sc.render.resolution_x, sc.render.resolution_y = res
+        cam.location = C.to_3x3() @ Vector((d * 0.62, h + d * 0.18, d * 0.78))
+        tgt = C.to_3x3() @ Vector((0, look, 0)); cam.rotation_euler = (tgt - cam.location).to_track_quat('-Z', 'Y').to_euler()
+        sc.render.filepath = path; bpy.ops.render.render(write_still=True)
+    def play(name, frame):
+        arm.animation_data.action = bpy.data.actions[name]
+        sl = bpy.data.actions[name].slots
+        if len(sl): arm.animation_data.action_slot = sl[0]
+        sc.frame_set(frame)
+    play('idle', 1); shoot(os.path.join(OUT, sid + '.png'), d=6.0, h=0.2, look=0.9)
+    fd = os.path.join(OUT, sid + '.frames'); os.makedirs(fd, exist_ok=True)
+    for name, I in info.items():
+        n = I['frames']
+        for k in range(4):
+            play(name, 1 + round(k * (n - 1) / 3)); shoot(os.path.join(fd, f'{name}_{k}.png'), d=4.6, h=0.9, look=0.7, res=(300, 340))
+    arm.animation_data.action = None
+
+
+if __name__ == '__main__':
+    argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+    for p in argv: build(os.path.abspath(p))
