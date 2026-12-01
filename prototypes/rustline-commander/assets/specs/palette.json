@@ -40,6 +40,11 @@
     "mud": "#6e5a3e",
     "helmet": "#6f726b",
     "stock": "#7a4527",
-    "gunmetal": "#3b3b38"
+    "gunmetal": "#3b3b38",
+    "white": "#c9c5b6",
+    "ghillie": "#7a7444",
+    "ghillie2": "#5d5d35",
+    "khaki": "#8a7f56",
+    "helmet_y": "#c49a2e"
   }
 }

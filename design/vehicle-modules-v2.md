@@ -421,6 +421,25 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Gli altri sette soldati da Blender, in partita (iterazione 165; il direttore: "il modello è accettabile per ora.
+  salva la procedura che hai seguito per creare questo modello, poi procedi coi prossimi; [...] Modellali tutti e
+  inseriscili nel prototipo"). La procedura del Fuciliere è in `design/soldier-procedure.md`. La pipeline ora è
+  divisa: in `tools/asset-pipeline/soldier_kit.py` stanno i pezzi comuni (il corpo misurato sul Fuciliere, copricapi,
+  kit, cinque armi con la loro impugnatura). Ogni soldato è un file in `soldiers/`; `soldier_specs.py` scrive le
+  specifiche. Il Fuciliere ricostruito così è identico (1487 triangoli, 0,843). Concept scelti nello Studio:
+  Anticarro v02, Cecchino v03, Esploratore v01, Geniere v03, Medico v03, Mitragliere v02, Recluta v01. La
+  specifica porta anche la posa del concept per le sagome (`stance`: braccia, gomiti, gambe), perché i concept non
+  aprono le braccia tutti come il Fuciliere. Sovrapposizioni: Recluta 0,81, Medico 0,82, Mitragliere 0,77, Cecchino
+  0,77, Geniere 0,76, Anticarro 0,73, Esploratore 0,72. Il numero cala dove il concept tiene l'arma davanti al corpo,
+  non è in posa A o disegna il lato a un'altra scala; le tavole contano più del numero. Tutti stanno nei budget
+  (LOD0 ≤ 1500, LOD1 ≤ 675, LOD2 ≤ 225) e `check.py` passa. In partita `js/soldiers.js` prende i soldati del
+  giocatore dal catalogo, per tipo. Ogni soldato ha il suo scheletro e un'unica maglia per LOD; l'animazione la
+  sceglie il suo stato (fermo, mira, corsa, accovacciato in copertura o furtivo, morte). Le gambe corrono alla sua
+  velocità, il busto si gira verso il bersaglio e lo sparo si somma a quello che fa. Il LOD cambia con la distanza
+  dalla camera (`soldier_lod1` 55 m, `soldier_lod2` 115 m). La sagoma vista attraverso i muri ora si piega con lui.
+  Costo: 0,07 ms di CPU per 9 soldati. Il marconista non ha concept e resta a cubi; restano a cubi anche i predoni.
+  Aperto: l'andatura furtiva va a 2,9 m/s e la clip accovacciata a 0,64, quindi anche accelerata di 2,5 volte i
+  piedi scivolano. Prove: `production/qa/evidence/i165_*`.
 - Il Fuciliere rifatto sul concept, con tre LOD (iterazione 164; il direttore: "Approvo, procedi. per le texture
   proviamo con colori piatti, approvo il budget 1200/1500 se non impatta le prestazioni", dopo aver scartato il primo
   modello e chiesto una strada senza servizi image-to-3D). Lo script `tools/asset-pipeline/concept_measure.py` misura le

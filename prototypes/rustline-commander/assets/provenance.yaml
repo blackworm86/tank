@@ -204,3 +204,80 @@
   tool: "tools/asset-pipeline/soldier.py (Blender: the contract's skeleton, a skin lofted from sections measured on the concept with blended weights, rigid kit, three LODs, animations computed by a rig in code) from assets/specs/soldier_rifle.json"
   date: 2026-12-01
   ships: false
+- path: assets/specs/soldier_at.json
+  origin: ai
+  tool: "written by tools/asset-pipeline/soldier_specs.py from tools/asset-pipeline/soldiers/at.py, measured off the concept references/concepts/anticarro/anticarro-v02.webp (Anticarro, Studio asset card soldier:at) for the asset pipeline"
+  model: "claude-opus-5-5"
+  date: 2026-12-01
+  ships: false
+- path: assets/models/soldier_at.glb
+  origin: code
+  tool: "tools/asset-pipeline/soldier.py (Blender: the contract's skeleton, a skin lofted from sections measured on the concept with blended weights, rigid kit, three LODs, animations computed by a rig in code) from assets/specs/soldier_at.json"
+  date: 2026-12-01
+  ships: false
+- path: assets/specs/soldier_sniper.json
+  origin: ai
+  tool: "written by tools/asset-pipeline/soldier_specs.py from tools/asset-pipeline/soldiers/sniper.py, measured off the concept references/concepts/cecchino/cecchino-v03.webp (Cecchino, Studio asset card soldier:sniper) for the asset pipeline"
+  model: "claude-opus-5-5"
+  date: 2026-12-01
+  ships: false
+- path: assets/models/soldier_sniper.glb
+  origin: code
+  tool: "tools/asset-pipeline/soldier.py (Blender: the contract's skeleton, a skin lofted from sections measured on the concept with blended weights, rigid kit, three LODs, animations computed by a rig in code) from assets/specs/soldier_sniper.json"
+  date: 2026-12-01
+  ships: false
+- path: assets/specs/soldier_scout.json
+  origin: ai
+  tool: "written by tools/asset-pipeline/soldier_specs.py from tools/asset-pipeline/soldiers/scout.py, measured off the concept references/concepts/esploratore/esploratore-v01.webp (Esploratore, Studio asset card soldier:scout) for the asset pipeline"
+  model: "claude-opus-5-5"
+  date: 2026-12-01
+  ships: false
+- path: assets/models/soldier_scout.glb
+  origin: code
+  tool: "tools/asset-pipeline/soldier.py (Blender: the contract's skeleton, a skin lofted from sections measured on the concept with blended weights, rigid kit, three LODs, animations computed by a rig in code) from assets/specs/soldier_scout.json"
+  date: 2026-12-01
+  ships: false
+- path: assets/specs/soldier_engineer.json
+  origin: ai
+  tool: "written by tools/asset-pipeline/soldier_specs.py from tools/asset-pipeline/soldiers/engineer.py, measured off the concept references/concepts/geniere/geniere-v03.webp (Geniere, Studio asset card soldier:engineer) for the asset pipeline"
+  model: "claude-opus-5-5"
+  date: 2026-12-01
+  ships: false
+- path: assets/models/soldier_engineer.glb
+  origin: code
+  tool: "tools/asset-pipeline/soldier.py (Blender: the contract's skeleton, a skin lofted from sections measured on the concept with blended weights, rigid kit, three LODs, animations computed by a rig in code) from assets/specs/soldier_engineer.json"
+  date: 2026-12-01
+  ships: false
+- path: assets/specs/soldier_medic.json
+  origin: ai
+  tool: "written by tools/asset-pipeline/soldier_specs.py from tools/asset-pipeline/soldiers/medic.py, measured off the concept references/concepts/medico/medico-v03.webp (Medico, Studio asset card soldier:medic) for the asset pipeline"
+  model: "claude-opus-5-5"
+  date: 2026-12-01
+  ships: false
+- path: assets/models/soldier_medic.glb
+  origin: code
+  tool: "tools/asset-pipeline/soldier.py (Blender: the contract's skeleton, a skin lofted from sections measured on the concept with blended weights, rigid kit, three LODs, animations computed by a rig in code) from assets/specs/soldier_medic.json"
+  date: 2026-12-01
+  ships: false
+- path: assets/specs/soldier_mg.json
+  origin: ai
+  tool: "written by tools/asset-pipeline/soldier_specs.py from tools/asset-pipeline/soldiers/mg.py, measured off the concept references/concepts/mitragliere/mitragliere-v02.webp (Mitragliere, Studio asset card soldier:mg) for the asset pipeline"
+  model: "claude-opus-5-5"
+  date: 2026-12-01
+  ships: false
+- path: assets/models/soldier_mg.glb
+  origin: code
+  tool: "tools/asset-pipeline/soldier.py (Blender: the contract's skeleton, a skin lofted from sections measured on the concept with blended weights, rigid kit, three LODs, animations computed by a rig in code) from assets/specs/soldier_mg.json"
+  date: 2026-12-01
+  ships: false
+- path: assets/specs/soldier_recruit.json
+  origin: ai
+  tool: "written by tools/asset-pipeline/soldier_specs.py from tools/asset-pipeline/soldiers/recruit.py, measured off the concept references/concepts/recluta/recluta-v01.webp (Recluta, Studio asset card soldier:recruit) for the asset pipeline"
+  model: "claude-opus-5-5"
+  date: 2026-12-01
+  ships: false
+- path: assets/models/soldier_recruit.glb
+  origin: code
+  tool: "tools/asset-pipeline/soldier.py (Blender: the contract's skeleton, a skin lofted from sections measured on the concept with blended weights, rigid kit, three LODs, animations computed by a rig in code) from assets/specs/soldier_recruit.json"
+  date: 2026-12-01
+  ships: false

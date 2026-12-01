@@ -85,7 +85,7 @@ def rot_only(M): R = M.copy(); R.translation = Vector((0, 0, 0)); return R
 # The hands on the gun, as hand-bone frames in the gun's frame (origin the pistol grip, +z the muzzle, +y up): the
 # right hand's fingers down and forward round the grip, the palm to the side; the left under the handguard, palm up.
 GRIP_R = frame((0, -0.894, 0.447), (0, 0.447, 0.894), (-0.012, 0.045, -0.055))
-MUZZLE = (0, 0.07, 0.72)  # in the gun's frame (soldier_specs.py, the AK's muzzle brake)
+MUZZLE = (0, 0.07, 0.72)  # in the gun's frame (the AK's muzzle brake); build() sets it and GRIP_L from the spec's weapon
 GRIP_L = frame_xy((-0.45, 0.25, 0.85), (0, -1, 0), (0.035, -0.035, 0.2))
 
 # ---- Geometry: the spec's parts, in the game's frame -----------------------------------------------------------------
@@ -111,13 +111,13 @@ def axis_frame(a, b):
     return frame(Y, hint, a), frame(Y, hint, b)
 
 
-def superring(M, w, d, n, e):
+def superring(M, w, d, n, e, jag=0.0):
     """A ring of n points round the section w x d (along the frame's X and Z), a superellipse: e 1 an ellipse, below
-    1 squarer (fuller corners)."""
+    1 squarer (fuller corners); jag pushes every other point out by that share (a ragged edge, the ghillie's)."""
     pts = []
     for i in range(n):
-        a = 2 * math.pi * (i + 0.5) / n; c, s = math.cos(a), math.sin(a)
-        pts.append(M @ Vector((math.copysign(abs(c) ** e, c) * w / 2, 0, math.copysign(abs(s) ** e, s) * d / 2)))
+        a = 2 * math.pi * (i + 0.5) / n; c, s = math.cos(a), math.sin(a); j = 1 + (jag if i % 2 else 0)
+        pts.append(M @ Vector((math.copysign(abs(c) ** e, c) * w / 2 * j, 0, math.copysign(abs(s) ** e, s) * d / 2 * j)))
     return pts
 
 
@@ -132,7 +132,7 @@ def loft_geo(p):
     for i, r in enumerate(R):
         t = cs[min(i + 1, len(cs) - 1)] - cs[max(i - 1, 0)]
         hint = FWD if abs(t.normalized().z) < 0.9 else UP
-        rings.append(superring(frame(t, hint, cs[i]), r[1], r[2], n, e)); W += [weights_of(r[3])] * n
+        rings.append(superring(frame(t, hint, cs[i]), r[1], r[2], n, e, p.get('jag', 0.0))); W += [weights_of(r[3])] * n
     c0, c1 = p.get('caps', (True, True))
     V, F = solid(rings, c0, c1)
     mats = p.get('mats') or [p['mat']] * (len(R) - 1)
@@ -459,6 +459,9 @@ def make_body(sc, arm, name, parts, keys, gun_rest, mesh_name):
 
 def build(spec_path):
     spec = json.load(open(spec_path, encoding='utf-8')); sid = spec['id']
+    global GRIP_L, MUZZLE  # where this soldier's weapon is held by the left hand, and its muzzle (soldier_kit.py WEAPONS)
+    GRIP_L = frame_xy((-0.45, 0.25, 0.85), (0, -1, 0), tuple(spec.get('grip_l', (0.035, -0.035, 0.2))))
+    MUZZLE = tuple(spec.get('muzzle', (0, 0.07, 0.72)))
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc = bpy.context.scene; sc.render.fps = FPS
     parts = []
@@ -521,7 +524,7 @@ def build(spec_path):
                               export_animation_mode='NLA_TRACKS', export_force_sampling=True)
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, sid + '.blend'))
     sheet(sid, arm, info)
-    if spec.get('concept_views'): silhouettes(sid, arm, body, rig, gun_v)
+    if spec.get('concept_views'): silhouettes(sid, arm, body, rig, gun_v, spec.get('stance', {}))
     rep = {'id': sid, 'tris': tris, 'lods': lods, 'anims': info, 'warnings': [], 'spec': os.path.relpath(spec_path, ROOT).replace('\\', '/')}
     json.dump(rep, open(os.path.join(OUT, sid + '.report.json'), 'w'), indent=1)
     print('BUILD', json.dumps(rep))
@@ -564,10 +567,13 @@ def sheet(sid, arm, info):
     arm.animation_data.action = None
 
 
-def silhouettes(sid, arm, body, rig, gun_v):
+def silhouettes(sid, arm, body, rig, gun_v, stance):
     """The model's silhouettes for concept_measure.py --compare: the concept's stance (the arms out as in its A pose,
     the feet apart), the gun left out, orthographic and flat white on black, in the comparison frame (x -0.7 to 0.7 m,
-    y 0 to 1.9 m, 200 px per metre): from the front (+z), his right side (-x) and the back (-z)."""
+    y 0 to 1.9 m, 200 px per metre): from the front (+z), his right side (-x) and the back (-z). stance: the spec's
+    angles of the concept's pose, in degrees (arm: the upper arm out, elbow: the forearm further out, leg, foot), the
+    rifleman's when absent."""
+    st = dict(arm=18, elbow=12, leg=5, foot=-5); st.update(stance or {})
     sc = bpy.context.scene
     G = dict(rig.R)
     def swing(chain, axis, deg):
@@ -575,10 +581,10 @@ def silhouettes(sid, arm, body, rig, gun_v):
         Rm = T(P) @ Matrix.Rotation(math.radians(deg), 4, axis) @ T(-P)
         for b in chain: G[b] = Rm @ G[b]
     for s, sx in (('L', 1), ('R', -1)):                          # the concept's A pose, the elbows a little bent
-        swing([f'upperarm.{s}', f'forearm.{s}', f'hand.{s}'], 'Z', 18 * sx)
-        swing([f'forearm.{s}', f'hand.{s}'], 'Z', 12 * sx)
-        swing([f'thigh.{s}', f'shin.{s}', f'foot.{s}'], 'Z', 5 * sx)
-        swing([f'foot.{s}'], 'Z', -5 * sx)
+        swing([f'upperarm.{s}', f'forearm.{s}', f'hand.{s}'], 'Z', st['arm'] * sx)
+        swing([f'forearm.{s}', f'hand.{s}'], 'Z', st['elbow'] * sx)
+        swing([f'thigh.{s}', f'shin.{s}', f'foot.{s}'], 'Z', st['leg'] * sx)
+        swing([f'foot.{s}'], 'Z', st['foot'] * sx)
     arm.animation_data.action = None
     for tr in arm.animation_data.nla_tracks: tr.mute = True       # the clips would pose him over the stance
     for bn, (loc, q) in rig.basis(G).items():
