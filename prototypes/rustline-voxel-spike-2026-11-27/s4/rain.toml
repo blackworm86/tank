@@ -1,4 +1,8 @@
 # PROTOTYPE - NOT FOR PRODUCTION
+# S4.4: the same rain with the blocks drawn as voxels (their own volume in the pieces' atlas, ray marched in a box);
+# the opaque pass is timed for 120 frames before the first block, from the same view, as the baseline of the pieces'
+# GPU cost (must be <= 1.0 ms, DESIGN.md section 3). As S4.3, with Bevy cubes:
+#   cargo run --release -- spike.toml s4/rain.toml s4/rain-cubes.toml
 # S4.3 (S4-SOLVER.md sections 11 and 12): the rain of blocks, the yes/no of Rapier. 256 box blocks of 2-16 voxels a
 # side (the JS's grid blocks, collapse_chunk), concrete, brick, plaster, adobe and wood, dropped in 3 s from 6-24 m
 # over the top of a 48 x 48 m square of the town around the 12-storey tower (roofs, streets, the hill's foot), with
@@ -8,8 +12,10 @@
 #   cargo run --release -- spike.toml s4/rain.toml s4/rain-voxels.toml
 
 [measure]
-phase = "S4.3"
-scenario = "pioggia di 256 blocchi su citta e terreno, senza crolli"
+# (S4.3 was: phase "S4.3", scenario "pioggia di 256 blocchi su citta e terreno, senza crolli", draw_voxels false,
+# screenshots s4-3-rain.png and s4-3-after.png.)
+phase = "S4.4"
+scenario = "pioggia di 256 blocchi disegnati come voxel"
 exit_when_done = true
 
 [load]
@@ -26,11 +32,12 @@ speed_m_s = 4.0
 area_m = [72.0, 166.0, 120.0, 214.0]
 mats = [17, 18, 19, 20, 21]
 settle_s = 20.0
-peak_screenshot = "evidence/s4-3-rain.png"
+peak_screenshot = "evidence/s4-4-rain.png"
+gpu_pre_frames = 120
 
 [rain.view]
 name = "pioggia"
 focus_m = [96.0, 190.0]
 yaw_deg = 20.0
 dist_m = 80.0
-screenshot = "evidence/s4-3-after.png"
+screenshot = "evidence/s4-4-after.png"

@@ -149,10 +149,16 @@ struct RainCfg {
     settle_s: f32,
     view: camera::ViewCfg,
     peak_screenshot: String,
+    /// S4.4: frames whose opaque-pass GPU time is taken before the first block, as the baseline of the pieces' cost.
+    #[serde(default)]
+    gpu_pre_frames: u32,
 }
 
 #[derive(Resource, Default)]
 struct RainRun {
+    /// S4.4: opaque-pass GPU ms before the first block and while blocks are there.
+    gpu_pre: Vec<f64>,
+    gpu: Vec<f64>,
     frame: u32,
     spawned: usize,
     t0: Option<f32>,
@@ -160,6 +166,9 @@ struct RainRun {
     samples: Vec<f64>,
     recs: Vec<physics::FrameRec>,
     peak_shot: bool,
+    /// Frames left out after the screenshot, and how many in all.
+    skip: u32,
+    skipped: u32,
     done: bool,
     exit_at: Option<u32>,
 }
@@ -168,15 +177,28 @@ struct RainRun {
 #[derive(Resource, Default)]
 struct PhysFrame(physics::FrameRec);
 
-/// What the pieces are drawn with in S4.3: one unit cube, scaled, and one plain material per voxel material.
+/// What the pieces are drawn with: in S4.3 one unit cube, scaled, and one plain material per voxel material; from S4.4
+/// (`[physics] draw_voxels`) their voxels, ray marched in a box (`vox`).
 #[derive(Resource)]
 struct PieceAssets {
     mesh: Handle<Mesh>,
     mats: Vec<Option<Handle<StandardMaterial>>>,
+    vox: Option<PieceVox>,
+}
+
+/// S4.4: the one piece material, a unit box per atlas slot (its uv carries the slot number) and the free slots.
+struct PieceVox {
+    mat: Handle<render::PieceMaterial>,
+    meshes: Vec<Option<Handle<Mesh>>>,
+    atlas: render::PieceAtlas,
 }
 
 #[derive(Component)]
 struct PieceMesh;
+
+/// S4.4: the box that compiles the pieces' pipeline during the warm-up; gone with the first piece.
+#[derive(Component)]
+struct PieceWarm;
 
 /// Where the scripted cuts are.
 #[derive(Resource, Default)]
@@ -619,11 +641,14 @@ fn setup_voxel(
     mut images: ResMut<Assets<Image>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut vmats: ResMut<Assets<render::VoxelMaterial>>,
+    mut pmats: ResMut<Assets<render::PieceMaterial>>,
     mut smats: ResMut<Assets<StandardMaterial>>,
     uploads: Res<render::UploadQueue>,
 ) {
+    let mut piece_vox = None;
     let grid = images.add(init.grid.take().expect("voxel grid"));
     let atlas = images.add(init.atlas.take().expect("voxel atlas"));
+    let (grid_h, atlas_h) = (grid.clone(), atlas.clone());
     uploads.0.lock().unwrap().ids = Some((grid.id(), atlas.id()));
     let mut world = init.world.take().expect("voxel world");
     // S4.1: with the solver on, every change from now on marks its zone.
@@ -646,7 +671,7 @@ fn setup_voxel(
                 })
             })
             .collect();
-        commands.insert_resource(PieceAssets { mesh: meshes.add(Cuboid::new(1.0, 1.0, 1.0)), mats: pm });
+        commands.insert_resource(PieceAssets { mesh: meshes.add(Cuboid::new(1.0, 1.0, 1.0)), mats: pm, vox: None });
     }
     commands.insert_resource(Voxels { world, props: init.props.clone(), atlas: init.atlas_dims });
     let mut params = init.params.take().expect("voxel params");
@@ -658,6 +683,29 @@ fn setup_voxel(
     uploads.0.lock().unwrap().smoke_id = Some(smoke_tex.id());
     if let (Some(s), Some(sc)) = (elements.smoke.as_ref(), cfg.smoke.as_ref()) {
         render::set_smoke_params(&mut params, sc, s, cfg.world.voxel_m);
+    }
+    // S4.4: the pieces' material, with the world's textures and parameters (no smoke over pieces).
+    if cfg.physics.as_ref().is_some_and(|p| p.enabled && p.draw_voxels) {
+        let (pa, pt) = render::piece_images();
+        let (pa, pt) = (images.add(pa), images.add(pt));
+        uploads.0.lock().unwrap().piece_ids = Some((pa.id(), pt.id()));
+        let mut pp = params.clone();
+        pp.smoke = Vec4::ZERO;
+        let mat = pmats.add(render::PieceMaterial {
+            grid: grid_h.clone(),
+            atlas: atlas_h.clone(),
+            params: pp,
+            smoke: smoke_tex.clone(),
+            piece_atlas: pa,
+            piece_table: pt,
+        });
+        // A box over the whole world pointing at a row past the table (all zeros: an empty volume, every pixel
+        // discarded), so the pieces' pipeline is compiled during the warm-up, not on the frame of the first piece.
+        let mut warm = Mesh::from(Cuboid::new(1.0, 1.0, 1.0));
+        let k = warm.count_vertices();
+        warm.insert_attribute(Mesh::ATTRIBUTE_UV_0, vec![[render::PIECE_SLOTS as f32, 0.0]; k]);
+        commands.spawn((Mesh3d(meshes.add(warm)), MeshMaterial3d(mat.clone()), Transform::from_translation(wm * 0.5).with_scale(wm), NotShadowCaster, PieceWarm));
+        piece_vox = Some(PieceVox { mat, meshes: vec![None; render::PIECE_SLOTS as usize], atlas: render::PieceAtlas::default() });
     }
     let vmat = vmats.add(render::VoxelMaterial { grid, atlas, params, smoke: smoke_tex });
     commands.insert_resource(VoxelMatHandle(vmat.clone()));
@@ -726,6 +774,13 @@ fn setup_voxel(
         MeshMaterial3d(smats.add(Color::srgb_u8((col >> 16) as u8, (col >> 8) as u8, col as u8))),
         Transform::from_xyz(cfg.scene.cube_xz_m[0], init.cube_ground_m, cfg.scene.cube_xz_m[1]),
     ));
+    if let Some(v) = piece_vox {
+        commands.queue(move |w: &mut World| {
+            if let Some(mut a) = w.get_resource_mut::<PieceAssets>() {
+                a.vox = Some(v);
+            }
+        });
+    }
     spawn_overlay(&mut commands, &cfg);
 }
 
@@ -1019,7 +1074,7 @@ fn run_window(cfg: SpikeConfig) {
         render::set_shader_path(&cfg.render.shader);
         let init = build_voxel_init(&cfg);
         let uploads = render::UploadQueue::default();
-        app.add_plugins(MaterialPlugin::<render::VoxelMaterial>::default())
+        app.add_plugins((MaterialPlugin::<render::VoxelMaterial>::default(), MaterialPlugin::<render::PieceMaterial>::default()))
             .insert_resource(init)
             .insert_resource(uploads.clone())
             .init_resource::<ShotLog>()
@@ -2059,12 +2114,20 @@ fn physics_update(
     time: Res<Time>,
     vox: Option<Res<Voxels>>,
     phys: Option<ResMut<physics::Phys>>,
-    assets: Option<Res<PieceAssets>>,
+    assets: Option<ResMut<PieceAssets>>,
     mut cubes: Query<&mut Transform, With<PieceMesh>>,
     mut frame: ResMut<PhysFrame>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    q: Res<render::UploadQueue>,
+    warm: Query<Entity, With<PieceWarm>>,
 ) {
-    let (Some(vox), Some(mut phys), Some(assets)) = (vox, phys, assets) else { return };
-    let phys = &mut *phys;
+    let (Some(vox), Some(mut phys), Some(mut assets)) = (vox, phys, assets) else { return };
+    if !phys.pieces.is_empty() {
+        for e in &warm {
+            commands.entity(e).despawn();
+        }
+    }
+    let (phys, assets) = (&mut *phys, &mut *assets);
     let w = &vox.world;
     let vm = cfg.world.voxel_m;
     phys.note_edits(w, 0);
@@ -2077,12 +2140,89 @@ fn physics_update(
         w.heights[ix as usize + w.dims[0] * iz as usize] as f32 * vm
     };
     frame.0 = phys.update(w, time.delta_secs().min(0.1), time.elapsed_secs(), &ground);
-    for e in phys.gone.drain(..).flatten() {
-        commands.entity(e).despawn();
+    for (e, slot) in phys.gone.drain(..) {
+        if let Some(e) = e {
+            commands.entity(e).despawn();
+        }
+        if let (Some(s), Some(v)) = (slot, assets.vox.as_mut()) {
+            v.atlas.give(s);
+        }
     }
+    // S4.4: the table of the pieces drawn as voxels, rewritten whole every frame (1296 rows of 80 bytes).
+    let mut table = assets.vox.as_ref().map(|_| vec![0u8; (render::PIECE_ROW * render::PIECE_SLOTS * 16) as usize]);
+    let mut vols = Vec::new();
     for i in 0..phys.pieces.len() {
         let (pos, rot) = phys.pose(i);
         let p = &mut phys.pieces[i];
+        let size = (p.half * 2.0 / vm).round().max(Vec3::ONE);
+        if p.entity.is_none()
+            && let Some(v) = assets.vox.as_mut()
+        {
+            // S4.4: a slot of the atlas, its volume (S4.4: the block's material, whole) and a box with its uv.
+            let su = size.as_uvec3();
+            let Some(s) = v.atlas.take(su.max_element()) else {
+                warn!("pieces' atlas full: a piece of {su} is not drawn");
+                p.entity = Some(commands.spawn_empty().id());
+                continue;
+            };
+            p.draw = Some(s);
+            // The rain's blocks are whole boxes of one material: a few voxels of the outer layer are chipped off and
+            // a few cracked, so the voxels show (S4.5 copies real pieces out of the world).
+            let mut bytes = vec![0u8; 2 * (su.x * su.y * su.z) as usize];
+            let mut h = 0x9E37_79B9u32 ^ s.wrapping_mul(2_654_435_761);
+            for z in 0..su.z {
+                for y in 0..su.y {
+                    for x in 0..su.x {
+                        h ^= h << 13;
+                        h ^= h >> 17;
+                        h ^= h << 5;
+                        let outer = x == 0 || y == 0 || z == 0 || x + 1 == su.x || y + 1 == su.y || z + 1 == su.z;
+                        let i = 2 * (x + su.x * (y + su.y * z)) as usize;
+                        if outer && su.min_element() > 2 && h % 100 < 18 {
+                            continue;
+                        }
+                        bytes[i] = p.mat;
+                        bytes[i + 1] = if h % 100 > 92 { 200 } else { 0 };
+                    }
+                }
+            }
+            vols.push((render::piece_slot(s).0, su, bytes));
+            let mesh = v.meshes[s as usize]
+                .get_or_insert_with(|| {
+                    let mut m = Mesh::from(Cuboid::new(1.0, 1.0, 1.0));
+                    let k = m.count_vertices();
+                    m.insert_attribute(Mesh::ATTRIBUTE_UV_0, vec![[s as f32, 0.0]; k]);
+                    meshes.add(m)
+                })
+                .clone();
+            p.entity = Some(
+                commands
+                    .spawn((
+                        Mesh3d(mesh),
+                        MeshMaterial3d(v.mat.clone()),
+                        Transform { translation: pos, rotation: rot, scale: size * vm },
+                        NotShadowCaster,
+                        NotShadowReceiver,
+                        PieceMesh,
+                    ))
+                    .id(),
+            );
+        }
+        if let (Some(s), Some(t)) = (p.draw, table.as_mut()) {
+            // local = R^T (world - pos) / vm + size / 2: row k is the piece's axis k over vm.
+            let mut row = [0f32; 20];
+            for (k, axis) in [Vec3::X, Vec3::Y, Vec3::Z].into_iter().enumerate() {
+                let r = rot * axis / vm;
+                row[4 * k..4 * k + 4].copy_from_slice(&[r.x, r.y, r.z, -r.dot(pos) + size[k] * 0.5]);
+            }
+            let corner = render::piece_slot(s).0.as_vec3();
+            row[12..16].copy_from_slice(&[corner.x, corner.y, corner.z, 0.0]);
+            row[16..20].copy_from_slice(&[size.x, size.y, size.z, 0.0]);
+            let o = (s * render::PIECE_ROW * 16) as usize;
+            for (j, f) in row.iter().enumerate() {
+                t[o + 4 * j..o + 4 * j + 4].copy_from_slice(&f.to_le_bytes());
+            }
+        }
         match p.entity {
             Some(e) => {
                 if let Ok(mut t) = cubes.get_mut(e) {
@@ -2105,6 +2245,11 @@ fn physics_update(
                 );
             }
         }
+    }
+    if let Some(t) = table {
+        let mut u = q.0.lock().unwrap();
+        u.piece_table = Some(t);
+        u.piece_vols.extend(vols);
     }
 }
 
@@ -2237,6 +2382,8 @@ fn rain_test(
     frame: Res<PhysFrame>,
     mut run: ResMut<RainRun>,
     mut exit: MessageWriter<AppExit>,
+    diag: Res<DiagnosticsStore>,
+    q: Res<render::UploadQueue>,
 ) {
     let Some(rc) = cfg.rain.as_ref().filter(|r| r.enabled) else { return };
     let (Some(vox), Some(mut phys)) = (vox, phys) else { return };
@@ -2259,11 +2406,25 @@ fn rain_test(
     if run.frame <= cfg.measure.warmup_frames {
         return;
     }
+    // S4.4: the baseline of the opaque pass, before any block.
+    if run.frame <= cfg.measure.warmup_frames + rc.gpu_pre_frames {
+        if let Some(g) = opaque_gpu_ms(&diag) {
+            run.gpu_pre.push(g);
+        }
+        return;
+    }
     let now = time.elapsed_secs();
     let t0 = *run.t0.get_or_insert(now);
-    if run.spawned > 0 {
+    if run.spawned > 0 && run.skip > 0 {
+        // The frames of the screenshot's capture (a 1080p read-back, 18-20 ms, 5-8 frames after the request) are not the
+        // scene's.
+        run.skip -= 1;
+    } else if run.spawned > 0 {
         run.samples.push(time.delta().as_secs_f64() * 1000.0);
         run.recs.push(frame.0);
+        if let Some(g) = opaque_gpu_ms(&diag) {
+            run.gpu.push(g);
+        }
     }
     // The blocks due by now.
     let due = if rc.spawn_s <= 0.0 { rc.count } else { ((now - t0) / rc.spawn_s * rc.count as f32).ceil() as usize }.min(rc.count);
@@ -2276,6 +2437,8 @@ fn rain_test(
         run.peak_shot = true;
         if !rc.peak_screenshot.is_empty() {
             commands.spawn(Screenshot::primary_window()).observe(save_to_disk(rc.peak_screenshot.clone()));
+            run.skip = 10;
+            run.skipped += 10;
         }
     }
     let t_last = t0 + rc.spawn_s;
@@ -2295,10 +2458,26 @@ fn rain_test(
         _ => "-".into(),
     };
     let ram = format!("{:.0}", peak_ram_bytes() as f64 / 1048576.0);
+    // S4.4: the pieces' GPU cost as the opaque pass with blocks less the pass before them, from the same view.
+    let gpu_note = if run.gpu_pre.is_empty() || run.gpu.is_empty() {
+        String::new()
+    } else {
+        let (pre, _, _) = stats3(&run.gpu_pre);
+        let (g_avg, g_p99, g_max) = stats3(&run.gpu);
+        let pm = q.0.lock().unwrap().piece_ms.clone();
+        let (pm_avg, _, pm_max) = stats3(&pm.iter().map(|x| x.0).collect::<Vec<_>>());
+        let pbytes: usize = pm.iter().map(|x| x.1).sum();
+        format!(
+            "; GPU passo opaco prima dei blocchi {pre:.2} ms, con i blocchi media {g_avg:.2} p99 {g_p99:.2} peggiore {g_max:.2} \
+             (i pezzi costano la differenza, {:.2} ms in media); volumi dei pezzi sul thread di rendering {:.0} KiB in tutto, \
+             scrittura per frame media {pm_avg:.3} peggiore {pm_max:.3} ms (con la tabella)",
+            g_avg - pre, pbytes as f64 / 1024.0
+        )
+    };
     let note = format!(
-        "{}x{} vsync={}; {}; frame sopra 16,6 ms: {over}; fps e ms sui {} frame dal primo blocco alla fine; vram = delta GPU \
-         totale (nvidia-smi), ram = working set di picco",
-        cfg.window.width, cfg.window.height, cfg.window.vsync, rain_note(rc, &phys, &run.recs), run.samples.len()
+        "{}x{} vsync={}; {}{gpu_note}; frame sopra 16,6 ms: {over}; fps e ms sui {} frame dal primo blocco alla fine, tolti i {} della cattura dello screenshot a metà; vram = \
+         delta GPU totale (nvidia-smi), ram = working set di picco",
+        cfg.window.width, cfg.window.height, cfg.window.vsync, rain_note(rc, &phys, &run.recs), run.samples.len(), run.skipped
     );
     info!("{} {}: {note}", cfg.measure.phase, cfg.measure.scenario);
     let row = format!(

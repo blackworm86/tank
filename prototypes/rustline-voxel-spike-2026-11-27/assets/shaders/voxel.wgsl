@@ -1,5 +1,6 @@
 // PROTOTYPE - NOT FOR PRODUCTION
-// S2.2-S2.3 voxel pass (DESIGN.md section 3): primary rays, and from S2.3 a shadow ray towards the sun. Drawn on the back faces of the world's box by
+// S2.2-S2.3 voxel pass (DESIGN.md section 3): primary rays, and from S2.3 a shadow ray towards the sun; from S4.4 the
+// pieces too (fragment_piece, at the end). Drawn on the back faces of the world's box by
 // VoxelMaterial (src/render.rs). For each pixel: a ray from the camera, a DDA over the grid of 8^3 cells that leaps
 // empty space by the skip distance stored in each empty cell, then a DDA over the voxels of each brick it meets.
 // Writes the colour and the depth of the hit, so Bevy meshes in the same pass are hidden and hide correctly.
@@ -45,6 +46,11 @@ struct VoxelParams {
 @group(3) @binding(2) var<uniform> p: VoxelParams;
 @group(3) @binding(3) var smoke_tex: texture_3d<f32>;
 @group(3) @binding(4) var smoke_samp: sampler;
+// S4.4, the pieces (PieceMaterial in src/render.rs; the world's material does not bind these, its entry point does
+// not read them): the pieces' atlas, and the table with one row of 5 texels a slot (local-from-world rows 0-2,
+// metres to voxels; the slot's corner in the atlas; the volume's size).
+@group(3) @binding(5) var piece_atlas: texture_3d<u32>;
+@group(3) @binding(6) var piece_table: texture_2d<f32>;
 
 struct FragIn {
     @builtin(position) frag_coord: vec4<f32>,
@@ -269,6 +275,107 @@ fn fragment(in: FragIn) -> FragOut {
     c = mix(c, p.fog.rgb, fog);
 
     let world = (ro + rd * h.t) * vm;
+    let clip = view.clip_from_world * vec4<f32>(world, 1.0);
+    var out: FragOut;
+    out.color = vec4<f32>(c, 1.0);
+    out.depth = clip.z / clip.w;
+    return out;
+}
+
+// ---- S4.4: a piece (DESIGN.md section 4) ------------------------------------------------------------------------------
+// Drawn on the front faces of a box the size of the piece's volume. The ray from the camera is taken into the volume's
+// voxels by the piece's local-from-world map (row `slot` of the table, the slot number comes in uv.x), marched there
+// voxel by voxel, shaded like the world (sun with the world's shadow, ambient, per-voxel variation, cracks, fog) and
+// written with its depth; a ray that meets nothing is discarded. No smoke over a piece, no shadow of the pieces.
+
+struct PieceIn {
+    @builtin(position) frag_coord: vec4<f32>,
+    @location(0) world_position: vec4<f32>,
+    @location(2) uv: vec2<f32>,
+};
+
+// A ray crosses at most 64 + 64 + 64 voxels of a 64^3 volume.
+const PIECE_STEPS: i32 = 192;
+// Offset that keeps the per-voxel variation of two pieces apart.
+const PIECE_HASH: i32 = 7919;
+
+@fragment
+fn fragment_piece(in: PieceIn) -> FragOut {
+    let row = i32(in.uv.x + 0.5);
+    // The warm-up box points past the table: nothing to draw.
+    if (row >= i32(textureDimensions(piece_table).y)) {
+        discard;
+    }
+    let m0 = textureLoad(piece_table, vec2<i32>(0, row), 0);
+    let m1 = textureLoad(piece_table, vec2<i32>(1, row), 0);
+    let m2 = textureLoad(piece_table, vec2<i32>(2, row), 0);
+    let slot = vec3<i32>(textureLoad(piece_table, vec2<i32>(3, row), 0).xyz);
+    let size = textureLoad(piece_table, vec2<i32>(4, row), 0).xyz;
+    let cam = view.world_position;
+    var rw = normalize(in.world_position.xyz - cam);
+    rw = select(rw, vec3<f32>(1e-7), abs(rw) < vec3<f32>(1e-7));
+    // The same parameter t (metres along rw) in both frames: local = ro + rd * t.
+    let ro = vec3<f32>(dot(m0.xyz, cam) + m0.w, dot(m1.xyz, cam) + m1.w, dot(m2.xyz, cam) + m2.w);
+    var rd = vec3<f32>(dot(m0.xyz, rw), dot(m1.xyz, rw), dot(m2.xyz, rw));
+    rd = select(rd, vec3<f32>(1e-7), abs(rd) < vec3<f32>(1e-7));
+    let inv = 1.0 / rd;
+    let ta = -ro * inv;
+    let tb = (size - ro) * inv;
+    let tn = min(ta, tb);
+    let tf = max(ta, tb);
+    var t = max(max(tn.x, max(tn.y, tn.z)), 0.0);
+    let t_far = min(tf.x, min(tf.y, tf.z));
+    if (t >= t_far) {
+        discard;
+    }
+    var axis = 0u;
+    if (tn.y >= tn.x && tn.y >= tn.z) { axis = 1u; } else if (tn.z >= tn.x && tn.z >= tn.y) { axis = 2u; }
+    let hi = vec3<i32>(size) - vec3<i32>(1);
+    var vox = clamp(vec3<i32>(floor(ro + rd * (t + EPS))), vec3<i32>(0), hi);
+    let stp = vec3<i32>(sign(rd));
+    let tdelta = abs(inv);
+    var tmax = (vec3<f32>(vox) + select(vec3<f32>(0.0), vec3<f32>(1.0), rd > vec3<f32>(0.0)) - ro) * inv;
+    var texel = vec4<u32>(0u);
+    for (var k = 0; k < PIECE_STEPS; k++) {
+        texel = textureLoad(piece_atlas, slot + vox, 0);
+        if (texel.r != 0u) {
+            break;
+        }
+        axis = argmin3(tmax);
+        if (axis == 0u) {
+            t = tmax.x; vox.x += stp.x; tmax.x += tdelta.x;
+        } else if (axis == 1u) {
+            t = tmax.y; vox.y += stp.y; tmax.y += tdelta.y;
+        } else {
+            t = tmax.z; vox.z += stp.z; tmax.z += tdelta.z;
+        }
+        if (any(vox < vec3<i32>(0)) || any(vox > hi)) {
+            break;
+        }
+    }
+    if (texel.r == 0u) {
+        discard;
+    }
+    // The face's normal, back to the world: the map's rows are the world axes in local terms, so a local axis in the
+    // world is the column of those rows.
+    let sgn = -sign(rd);
+    let nl = vec3<f32>(select(0.0, sgn.x, axis == 0u), select(0.0, sgn.y, axis == 1u), select(0.0, sgn.z, axis == 2u));
+    let n = normalize(vec3<f32>(m0.x, m1.x, m2.x) * nl.x + vec3<f32>(m0.y, m1.y, m2.y) * nl.y + vec3<f32>(m0.z, m1.z, m2.z) * nl.z);
+    let vm = p.scale.x;
+    let world = cam + rw * t;
+    var lambert = max(dot(n, p.sun.xyz), 0.0);
+    if (p.scale.w > 0.5 && lambert > 0.0) {
+        let s = trace(world / vm + n * SHADOW_LIFT, select(p.sun.xyz, vec3<f32>(1e-7), abs(p.sun.xyz) < vec3<f32>(1e-7)), u32(p.water.x));
+        if (s.hit) {
+            lambert = 0.0;
+        }
+    }
+    let ambient = p.scale.y;
+    let lit = ambient + (1.0 - ambient) * lambert;
+    let vary = 1.0 + (hash3(vox + vec3<i32>(row * PIECE_HASH)) - 0.5) * 2.0 * p.scale.z;
+    let crack = 1.0 - 0.5 * f32(texel.g) / 255.0;
+    var c = p.palette[texel.r].rgb * lit * vary * crack;
+    c = mix(c, p.fog.rgb, smoothstep(p.fog.w, p.fog_end.x, t / vm));
     let clip = view.clip_from_world * vec4<f32>(world, 1.0);
     var out: FragOut;
     out.color = vec4<f32>(c, 1.0);

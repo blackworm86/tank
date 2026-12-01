@@ -132,6 +132,115 @@ pub fn set_smoke_params(p: &mut VoxelParams, cfg: &crate::smoke::SmokeCfg, s: &c
     p.smoke_col = linear_rgb(cfg.color).extend(1.0);
 }
 
+// ---- S4.4: the pieces (DESIGN.md section 4) ---------------------------------------------------------------------------
+
+/// The material of every piece: the world's grid, atlas and parameters (a piece takes the world's shadow), the pieces'
+/// own atlas (Rg8Uint 256^3, material and damage as in the world's bricks) and a table with one row of 5 texels a slot
+/// (Rgba32Float): the three rows of the piece's local-from-world map (metres to voxels of its volume), the slot's
+/// corner in the atlas and the volume's size. Its fragment shader is `fragment_piece` in the same file as the world's.
+#[derive(Asset, TypePath, AsBindGroup, Clone)]
+pub struct PieceMaterial {
+    #[texture(0, sample_type = "u_int", dimension = "3d")]
+    pub grid: Handle<Image>,
+    #[texture(1, sample_type = "u_int", dimension = "3d")]
+    pub atlas: Handle<Image>,
+    #[uniform(2)]
+    pub params: VoxelParams,
+    #[texture(3, dimension = "3d")]
+    #[sampler(4)]
+    pub smoke: Handle<Image>,
+    #[texture(5, sample_type = "u_int", dimension = "3d")]
+    pub piece_atlas: Handle<Image>,
+    #[texture(6, sample_type = "float", filterable = false)]
+    pub piece_table: Handle<Image>,
+}
+
+impl Material for PieceMaterial {
+    fn fragment_shader() -> ShaderRef {
+        ShaderRef::Path(SHADER_PATH.get().cloned().unwrap_or_else(|| "shaders/voxel.wgsl".into()).into())
+    }
+
+    /// Front faces (the default culling), and the piece's entry point.
+    fn specialize(
+        _pipeline: &MaterialPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        _layout: &MeshVertexBufferLayoutRef,
+        _key: MaterialPipelineKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        if let Some(f) = descriptor.fragment.as_mut() {
+            f.entry_point = Some("fragment_piece".into());
+        }
+        Ok(())
+    }
+}
+
+/// Side of the pieces' atlas in texels, and the slots: 16 of 64^3 (z 0-64), 256 of 32^3 (z 64-192), 1024 of 16^3
+/// (z 192-256), DESIGN.md section 4.
+pub const PIECE_ATLAS: u32 = 256;
+pub const PIECE_SLOTS: u32 = 16 + 256 + 1024;
+/// Texels a row of the piece table.
+pub const PIECE_ROW: u32 = 5;
+
+/// Slot id -> (corner in texels, side).
+pub fn piece_slot(id: u32) -> (UVec3, u32) {
+    if id < 16 {
+        (UVec3::new(id % 4, id / 4, 0) * 64, 64)
+    } else if id < 272 {
+        let i = id - 16;
+        (UVec3::new(i % 8, (i / 8) % 8, i / 64) * 32 + UVec3::new(0, 0, 64), 32)
+    } else {
+        let i = id - 272;
+        (UVec3::new(i % 16, (i / 16) % 16, i / 256) * 16 + UVec3::new(0, 0, 192), 16)
+    }
+}
+
+/// The free slots of each size.
+pub struct PieceAtlas {
+    free: [Vec<u32>; 3],
+}
+
+impl Default for PieceAtlas {
+    fn default() -> Self {
+        Self { free: [(0..16).rev().collect(), (16..272).rev().collect(), (272..PIECE_SLOTS).rev().collect()] }
+    }
+}
+
+impl PieceAtlas {
+    /// The smallest free slot that holds a volume of `side` voxels at most on each axis (a bigger one when the small
+    /// ones are taken); None when nothing fits.
+    pub fn take(&mut self, side: u32) -> Option<u32> {
+        let first = if side <= 16 { 2 } else if side <= 32 { 1 } else if side <= 64 { 0 } else { return None };
+        (0..=first).rev().find_map(|k| self.free[k].pop())
+    }
+    pub fn give(&mut self, id: u32) {
+        let k = if id < 16 { 0 } else if id < 272 { 1 } else { 2 };
+        self.free[k].push(id);
+    }
+}
+
+/// The pieces' atlas (zeros) and table (zeros) images.
+pub fn piece_images() -> (Image, Image) {
+    let n = PIECE_ATLAS;
+    let atlas = Image::new(
+        Extent3d { width: n, height: n, depth_or_array_layers: n },
+        TextureDimension::D3,
+        vec![0u8; (n * n * n * 2) as usize],
+        TextureFormat::Rg8Uint,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    let table = Image::new(
+        Extent3d { width: PIECE_ROW, height: PIECE_SLOTS, depth_or_array_layers: 1 },
+        TextureDimension::D2,
+        vec![0u8; (PIECE_ROW * PIECE_SLOTS * 16) as usize],
+        TextureFormat::Rgba32Float,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    (atlas, table)
+}
+
+/// Bytes of piece volumes written to the GPU a frame at most (S4-SOLVER.md section 6: 1 MiB).
+pub const PIECE_BYTES_PER_FRAME: usize = 1 << 20;
+
 static SHADER_PATH: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
 /// Must be called once before `MaterialPlugin::<VoxelMaterial>` is added (the shader path is in spike.toml).
@@ -152,6 +261,10 @@ impl Material for VoxelMaterial {
         _key: MaterialPipelineKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
         descriptor.primitive.cull_mode = Some(Face::Front);
+        // S4.4: the file also holds the pieces' entry point.
+        if let Some(f) = descriptor.fragment.as_mut() {
+            f.entry_point = Some("fragment".into());
+        }
         Ok(())
     }
 }
@@ -272,6 +385,12 @@ pub struct Uploads {
     pub smoke_id: Option<AssetId<Image>>,
     pub smoke: Vec<(UVec3, UVec3, Vec<u8>)>,
     pub smoke_ms: Vec<f64>,
+    /// S4.4: the pieces' atlas and table, the volumes waiting (corner in texels, size, bytes), this frame's table, and
+    /// the render-thread ms of each frame that wrote pieces with the bytes it wrote.
+    pub piece_ids: Option<(AssetId<Image>, AssetId<Image>)>,
+    pub piece_vols: std::collections::VecDeque<(UVec3, UVec3, Vec<u8>)>,
+    pub piece_table: Option<Vec<u8>>,
+    pub piece_ms: Vec<(f64, usize)>,
 }
 
 #[derive(Resource, Clone, Default)]
@@ -323,6 +442,37 @@ pub fn upload_voxels(
         }
         let ms = t0.elapsed().as_secs_f64() * 1000.0;
         u.smoke_ms.push(ms);
+    }
+    // S4.4: the pieces' volumes (1 MiB a frame at most; one larger than that goes alone) and the table.
+    if let Some((pa, pt)) = u.piece_ids
+        && let (Some(atlas), Some(table)) = (images.get(pa), images.get(pt))
+        && (!u.piece_vols.is_empty() || u.piece_table.is_some())
+    {
+        let t0 = std::time::Instant::now();
+        let mut bytes = 0;
+        while let Some((_, _, b)) = u.piece_vols.front() {
+            if bytes > 0 && bytes + b.len() > PIECE_BYTES_PER_FRAME {
+                break;
+            }
+            let (lo, size, b) = u.piece_vols.pop_front().unwrap();
+            queue.write_texture(
+                TexelCopyTextureInfo { texture: &atlas.texture, mip_level: 0, origin: Origin3d { x: lo.x, y: lo.y, z: lo.z }, aspect: TextureAspect::All },
+                &b,
+                TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(2 * size.x), rows_per_image: Some(size.y) },
+                Extent3d { width: size.x, height: size.y, depth_or_array_layers: size.z },
+            );
+            bytes += b.len();
+        }
+        if let Some(t) = u.piece_table.take() {
+            queue.write_texture(
+                TexelCopyTextureInfo { texture: &table.texture, mip_level: 0, origin: Origin3d::ZERO, aspect: TextureAspect::All },
+                &t,
+                TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(PIECE_ROW * 16), rows_per_image: Some(PIECE_SLOTS) },
+                Extent3d { width: PIECE_ROW, height: PIECE_SLOTS, depth_or_array_layers: 1 },
+            );
+        }
+        let ms = t0.elapsed().as_secs_f64() * 1000.0;
+        u.piece_ms.push((ms, bytes));
     }
     if u.items.is_empty() {
         return;
@@ -401,6 +551,30 @@ mod tests {
             assert!(seen.insert(s));
         }
         assert_eq!(atlas_slot(131_071, ad), UVec3::new(63, 63, 31));
+    }
+
+    #[test]
+    fn piece_slots_tile_the_atlas_without_overlap() {
+        let mut seen = std::collections::HashSet::new();
+        for id in 0..PIECE_SLOTS {
+            let (lo, side) = piece_slot(id);
+            assert!(lo.max_element() + side <= PIECE_ATLAS, "slot {id} fits");
+            assert_eq!(lo % side, UVec3::ZERO, "slot {id} is aligned to its size");
+            // Mark its 16^3 sub-blocks: none may be taken twice.
+            for z in (0..side).step_by(16) {
+                for y in (0..side).step_by(16) {
+                    for x in (0..side).step_by(16) {
+                        assert!(seen.insert(lo + UVec3::new(x, y, z)), "slot {id} overlaps another");
+                    }
+                }
+            }
+        }
+        assert_eq!(seen.len() as u32, (PIECE_ATLAS / 16).pow(3), "the slots fill the atlas");
+        let mut a = PieceAtlas::default();
+        assert_eq!(piece_slot(a.take(10).unwrap()).1, 16);
+        assert_eq!(piece_slot(a.take(20).unwrap()).1, 32);
+        assert_eq!(piece_slot(a.take(64).unwrap()).1, 64);
+        assert!(a.take(65).is_none());
     }
 
     #[test]

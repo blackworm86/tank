@@ -60,6 +60,9 @@ pub struct PhysCfg {
     pub restitution: f32,
     /// Soft CCD distance, m.
     pub soft_ccd_m: f32,
+    /// S4.4: the pieces are drawn as voxels (their own volume, ray marched); off = Bevy cubes (S4.3).
+    #[serde(default)]
+    pub draw_voxels: bool,
     /// A piece touching only tiles that moves up faster than this (m/s) counts as a jump (S4.3 evidence).
     pub jump_vy: f32,
 }
@@ -187,6 +190,8 @@ pub struct Piece {
     pub half: Vec3,
     pub mat: u8,
     pub entity: Option<Entity>,
+    /// S4.4: the slot of its volume in the pieces' atlas, when it is drawn as voxels.
+    pub draw: Option<u32>,
     /// Touched a tile once; was thrown up (see `after_step`); its vertical speed after the last step.
     pub landed: bool,
     pub jumped: bool,
@@ -236,8 +241,8 @@ pub struct Phys {
     /// The solid maps of the live box tiles, by collider.
     solid: HashMap<rp::ColliderHandle, Arc<SolidMap>>,
     pub pieces: Vec<Piece>,
-    /// Entities of pieces taken out by the physics itself (the safety net), for the caller to despawn.
-    pub gone: Vec<Option<Entity>>,
+    /// Entities and atlas slots of pieces taken out by the physics itself (the safety net), for the caller to free.
+    pub gone: Vec<(Option<Entity>, Option<u32>)>,
     /// Worker ms of every tile shaped, and its surface voxels.
     pub tile_ms: Vec<(f64, usize)>,
     pub jumps: usize,
@@ -294,7 +299,7 @@ impl Phys {
             col = col.user_data(FROM_WORLD | self.step as u128).active_hooks(rp::ActiveHooks::FILTER_CONTACT_PAIRS);
         }
         self.w.insert_collider(col, Some(h));
-        self.pieces.push(Piece { h, half, mat, entity: None, landed: false, jumped: false, vy: vel.y });
+        self.pieces.push(Piece { h, half, mat, entity: None, draw: None, landed: false, jumped: false, vy: vel.y });
         self.pieces.len() - 1
     }
 
@@ -534,7 +539,7 @@ impl Phys {
         for &i in out.iter().rev() {
             self.fell_through += 1;
             let p = self.remove_piece(i);
-            self.gone.push(p.entity);
+            self.gone.push((p.entity, p.draw));
         }
     }
 
@@ -733,6 +738,7 @@ mod tests {
             friction: 0.7,
             restitution: 0.0,
             soft_ccd_m: 0.5,
+            draw_voxels: false,
             jump_vy: 1.5,
         }
     }
