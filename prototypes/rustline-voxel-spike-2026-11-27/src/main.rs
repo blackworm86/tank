@@ -11,10 +11,13 @@
 
 mod camera;
 mod damage;
+mod fire;
 mod materials;
 mod mesher;
 mod render;
+mod smoke;
 mod voxel;
+mod water;
 mod worldgen;
 
 use std::{fs, io::Write as _, path::PathBuf, time::{Duration, Instant}};
@@ -68,8 +71,39 @@ struct SpikeConfig {
     /// The load test of S3.3.
     #[serde(default)]
     load: Option<LoadCfg>,
+    /// Fire and simple water (S3.6).
+    #[serde(default)]
+    fire: Option<fire::FireCfg>,
+    #[serde(default)]
+    water: Option<water::WaterCfg>,
+    #[serde(default)]
+    incendiary: Option<IncendiaryCfg>,
+    #[serde(default)]
+    smoke: Option<smoke::SmokeCfg>,
     material: Vec<materials::MaterialDef>,
 }
+
+/// S3.6: the incendiary round (key 4): sets fire round where it lands (fire.js igniteArea).
+#[derive(Deserialize, Clone, Debug)]
+struct IncendiaryCfg {
+    name: String,
+    radius_m: f32,
+}
+
+/// S3.6: fire and water, with what they cost per frame.
+#[derive(Resource)]
+struct Elements {
+    fires: Option<fire::Fires>,
+    water: Option<water::Water>,
+    smoke: Option<smoke::Smoke>,
+    /// Per frame: fire ms, water ms, commit + queue ms (0 when nothing changed), smoke ms (step + upload bytes).
+    frame_ms: Vec<(f64, f64, f64, f64)>,
+    burnt: usize,
+}
+
+/// The voxel material's handle, so the smoke box can be updated in its uniform block (S3.6).
+#[derive(Resource)]
+struct VoxelMatHandle(Handle<render::VoxelMaterial>);
 
 /// S3.3 (DESIGN.md section 11): rate_hz shots a second for duration_s at a fixed seed, on buildings and ground in an
 /// area, the camera orbiting; modify and upload per frame against the 2 ms budget, frames against 16.6 ms.
@@ -91,6 +125,25 @@ struct LoadCfg {
     dist_m: f32,
     frames_tsv: String,
     screenshot: String,
+    /// S3.6: events fired on top of the shots at given seconds (incendiary, smoke, a shell on the river bank).
+    #[serde(default)]
+    event: Vec<LoadEvent>,
+    /// S3.6: a line of sight (two points, metres) checked against the smoke at the end.
+    #[serde(default)]
+    los_m: Option<[[f32; 3]; 2]>,
+}
+
+/// S3.6: one scripted event of the load test: a round fired straight down at a point (metres). With `bank`, the
+/// point moves east along x to the first water column and stops `bank_back_m` short of it.
+#[derive(Deserialize, Clone, Debug)]
+struct LoadEvent {
+    at_s: f32,
+    round: String,
+    target_m: [f32; 3],
+    #[serde(default)]
+    bank: bool,
+    #[serde(default)]
+    bank_back_m: f32,
 }
 
 /// State of the load test.
@@ -106,6 +159,10 @@ struct LoadRun {
     bricks_peak: usize,
     exit_at: Option<u32>,
     done: bool,
+    /// S3.6: events fired so far, peak fires, peak smoke box (cells).
+    events: usize,
+    fires_peak: usize,
+    smoke_peak: usize,
 }
 
 impl LoadRun {
@@ -146,6 +203,8 @@ enum Round {
     He,
     Ap,
     Mg,
+    Fire,
+    Smoke,
 }
 
 impl Round {
@@ -153,6 +212,8 @@ impl Round {
         match s {
             "ap" => Round::Ap,
             "mg" => Round::Mg,
+            "fire" => Round::Fire,
+            "smoke" => Round::Smoke,
             _ => Round::He,
         }
     }
@@ -161,6 +222,8 @@ impl Round {
             Round::He => "HE",
             Round::Ap => "AP",
             Round::Mg => "mitragliatrice",
+            Round::Fire => "incendiario",
+            Round::Smoke => "fumogeno",
         }
     }
 }
@@ -358,6 +421,10 @@ struct VoxelInit {
     world: Option<voxel::VoxelWorld>,
     props: damage::Props,
     atlas_dims: UVec3,
+    elements: Option<Elements>,
+    /// Voxels of water filled at start-up (S3.6).
+    #[allow(dead_code)]
+    water_start: usize,
 }
 
 /// GPU memory in use before the window opened (MB, from nvidia-smi), for the VRAM delta.
@@ -378,8 +445,21 @@ fn build_voxel_init(cfg: &SpikeConfig) -> VoxelInit {
     let mats = materials::MaterialTable::from_list(&cfg.material).unwrap_or_else(|e| panic!("materials: {e}"));
     let t0 = Instant::now();
     let mut world = voxel::VoxelWorld::from_cfg(&cfg.world);
-    worldgen::generate(&mut world, &cfg.map, cfg.world.voxel_m, &mats);
+    let gen_out = worldgen::generate(&mut world, &cfg.map, cfg.world.voxel_m, &mats);
     world.rebuild();
+    // S3.6: the river and the ford as water voxels, then fire and water ready to run.
+    let water_on = cfg.water.as_ref().is_some_and(|w| w.enabled) && cfg.render.water_voxels;
+    let mut water_start = 0;
+    let water = water_on.then(|| {
+        let w = water::Water::new(gen_out.water_v);
+        water_start = w.fill_initial(&mut world);
+        world.rebuild();
+        w
+    });
+    let fires = cfg.fire.as_ref().map(|f| fire::Fires::new(f, &mats));
+    let world_m = Vec3::new(world.dims[0] as f32, world.dims[1] as f32, world.dims[2] as f32) * cfg.world.voxel_m;
+    let smoke = cfg.smoke.as_ref().filter(|s| s.enabled).map(|s| smoke::Smoke::new(s, world_m));
+    let elements = Elements { fires, water, smoke, frame_ms: Vec::new(), burnt: 0 };
     let t_world = t0.elapsed();
     let t1 = Instant::now();
     let (grid, atlas, params, bytes) = render::build_gpu_data(&world, &mats, &cfg.render, cfg.world.brick_capacity, cfg.world.voxel_m);
@@ -389,7 +469,7 @@ fn build_voxel_init(cfg: &SpikeConfig) -> VoxelInit {
     let cube_ground_m = world.heights[cx.min(world.dims[0] - 1) + world.dims[0] * cz.min(world.dims[2] - 1)] as f32 * vm;
     let s = world.stats();
     info!(
-        "voxel world ready: {} bricks, world {:.0} ms, GPU data {:.0} ms, {:.1} MiB of textures",
+        "voxel world ready: {} bricks, world {:.0} ms, GPU data {:.0} ms, {:.1} MiB of textures, {water_start} water voxels",
         s.bricks_live, t_world.as_secs_f64() * 1000.0, t_gpu.as_secs_f64() * 1000.0, bytes as f64 / 1048576.0
     );
     VoxelInit {
@@ -403,6 +483,8 @@ fn build_voxel_init(cfg: &SpikeConfig) -> VoxelInit {
         bricks: s.bricks_live,
         props: damage::props(&mats),
         atlas_dims: render::atlas_dims(&cfg.render, cfg.world.brick_capacity),
+        elements: Some(elements),
+        water_start,
         world: Some({
             // The textures were built whole: nothing is waiting for the GPU.
             world.changed.clear();
@@ -426,11 +508,21 @@ fn setup_voxel(
     let atlas = images.add(init.atlas.take().expect("voxel atlas"));
     uploads.0.lock().unwrap().ids = Some((grid.id(), atlas.id()));
     commands.insert_resource(Voxels { world: init.world.take().expect("voxel world"), props: init.props.clone(), atlas: init.atlas_dims });
-    let params = init.params.take().expect("voxel params");
+    let mut params = init.params.take().expect("voxel params");
     let wm = init.world_m;
+    // S3.6: the smoke volume's texture (one texel when there is no smoke).
+    let elements = init.elements.take().expect("elements");
+    let smoke_dims = elements.smoke.as_ref().map(|s| s.dims).unwrap_or(UVec3::ONE);
+    let smoke_tex = images.add(render::smoke_image(smoke_dims));
+    uploads.0.lock().unwrap().smoke_id = Some(smoke_tex.id());
+    if let (Some(s), Some(sc)) = (elements.smoke.as_ref(), cfg.smoke.as_ref()) {
+        render::set_smoke_params(&mut params, sc, s, cfg.world.voxel_m);
+    }
+    let vmat = vmats.add(render::VoxelMaterial { grid, atlas, params, smoke: smoke_tex });
+    commands.insert_resource(VoxelMatHandle(vmat.clone()));
     commands.spawn((
         Mesh3d(meshes.add(Cuboid::new(wm.x, wm.y, wm.z))),
-        MeshMaterial3d(vmats.add(render::VoxelMaterial { grid, atlas, params })),
+        MeshMaterial3d(vmat),
         Transform::from_translation(wm * 0.5),
         NotShadowCaster,
         NotShadowReceiver,
@@ -449,19 +541,33 @@ fn setup_voxel(
         rig,
     ));
     commands.insert_resource(hm);
-    // Water: one transparent plane at the water level over the whole map, drawn after the voxels (depth-tested).
-    let wc = cfg.map.water_color;
-    commands.spawn((
-        Mesh3d(meshes.add(Plane3d::default().mesh().size(wm.x, wm.z))),
-        MeshMaterial3d(smats.add(StandardMaterial {
-            base_color: Color::srgba_u8((wc >> 16) as u8, (wc >> 8) as u8, wc as u8, (cfg.scene.water_alpha * 255.0) as u8),
-            alpha_mode: AlphaMode::Blend,
+    commands.insert_resource(elements);
+    // Flames (S3.6): one small glowing cube per fire, drawn by `draw_flames`.
+    commands.insert_resource(FlameAssets {
+        mesh: meshes.add(Cuboid::new(1.0, 1.0, 1.0)),
+        mat: smats.add(StandardMaterial {
+            base_color: Color::srgb(1.0, 0.45, 0.08),
+            emissive: LinearRgba::rgb(6.0, 2.0, 0.3),
             unlit: true,
             ..default()
-        })),
-        Transform::from_xyz(wm.x * 0.5, cfg.map.water_m, wm.z * 0.5),
-        NotShadowCaster,
-    ));
+        }),
+    });
+    // Water: before S3.6 one transparent plane at the water level over the whole map, drawn after the voxels
+    // (depth-tested); with water voxels the voxel pass draws it instead.
+    if !cfg.render.water_voxels {
+        let wc = cfg.map.water_color;
+        commands.spawn((
+            Mesh3d(meshes.add(Plane3d::default().mesh().size(wm.x, wm.z))),
+            MeshMaterial3d(smats.add(StandardMaterial {
+                base_color: Color::srgba_u8((wc >> 16) as u8, (wc >> 8) as u8, wc as u8, (cfg.scene.water_alpha * 255.0) as u8),
+                alpha_mode: AlphaMode::Blend,
+                unlit: true,
+                ..default()
+            })),
+            Transform::from_xyz(wm.x * 0.5, cfg.map.water_m, wm.z * 0.5),
+            NotShadowCaster,
+        ));
+    }
     commands.insert_resource(ClearColor(Color::srgb_u8(
         (cfg.render.sky_color >> 16) as u8,
         (cfg.render.sky_color >> 8) as u8,
@@ -782,7 +888,7 @@ fn run_window(cfg: SpikeConfig) {
             .add_systems(Startup, setup_voxel)
             .add_systems(
                 Update,
-                (scripted_shots, load_test, choose_round, fire_on_click, camera::rts_control.run_if(free_camera), camera::rts_apply)
+                (scripted_shots, load_test, choose_round, fire_on_click, elements_update, draw_flames, camera::rts_control.run_if(free_camera), camera::rts_apply)
                     .chain()
                     .after(measure),
             );
@@ -843,7 +949,7 @@ fn update_overlay(
     round: Option<Res<Round>>,
     mut q: Query<&mut Text, With<OverlayText>>,
 ) {
-    let arm = round.map(|r| format!("\nclic sinistro = {} (1 HE, 2 AP, 3 mitragliatrice)", r.label())).unwrap_or_default();
+    let arm = round.map(|r| format!("\nclic sinistro = {} (1 HE, 2 AP, 3 mitragliatrice, 4 incendiario, 5 fumogeno)", r.label())).unwrap_or_default();
     let shots = match log.as_deref().and_then(|l| l.shots.last().map(|r| (l.shots.len(), r))) {
         Some((n, r)) => format!(
             "{arm}\ncolpi {n}: ultimo {} {} voxel tolti, modifica {:.2} ms (colpo {:.2}, commit {:.2}, coda {:.2})",
@@ -1111,7 +1217,16 @@ fn measure(
 /// burst; then the commit (heights, skip distances), the changed cells queued for the GPU and the camera's height map
 /// refreshed round what was touched.
 #[allow(clippy::too_many_arguments)]
-fn fire(cfg: &SpikeConfig, vox: &mut Voxels, q: &render::UploadQueue, hm: &mut camera::HeightMap, ray: Ray3d, round: Round, log: &mut ShotLog) -> bool {
+fn fire(
+    cfg: &SpikeConfig,
+    vox: &mut Voxels,
+    q: &render::UploadQueue,
+    hm: &mut camera::HeightMap,
+    ray: Ray3d,
+    round: Round,
+    log: &mut ShotLog,
+    el: &mut Elements,
+) -> bool {
     let Some(dc) = cfg.damage.as_ref() else { return false };
     let vm = cfg.world.voxel_m;
     let reach = (cfg.world.size_m[0].max(cfg.world.size_m[2]) * 2.0) / vm;
@@ -1145,7 +1260,23 @@ fn fire(cfg: &SpikeConfig, vox: &mut Voxels, q: &render::UploadQueue, hm: &mut c
             }
             (o, at - Vec3::splat(3.0), at + Vec3::splat(3.0), format!("{} x{}", g.name, g.burst), String::new())
         }
+        Round::Fire => {
+            let (Some(inc), Some(fc), Some(fires)) = (cfg.incendiary.as_ref(), cfg.fire.as_ref(), el.fires.as_mut()) else { return false };
+            let r = inc.radius_m / vm;
+            let lit = fires.ignite_area(&vox.world, fc, entry, r, vm);
+            let extra = format!(", {lit} fires lit");
+            (damage::BlastOut::default(), entry - Vec3::splat(r), entry + Vec3::splat(r), inc.name.clone(), extra)
+        }
+        Round::Smoke => {
+            let (Some(sc), Some(sm)) = (cfg.smoke.as_ref(), el.smoke.as_mut()) else { return false };
+            // The cloud's heart a metre above where it lands.
+            sm.grenade(sc, entry * vm + Vec3::Y);
+            (damage::BlastOut::default(), entry, entry, "fumogeno".to_string(), String::new())
+        }
     };
+    if let Some(w) = el.water.as_mut() {
+        w.touch(lo.floor().as_ivec3() - IVec3::ONE, hi.ceil().as_ivec3() + IVec3::ONE);
+    }
     let t1 = Instant::now();
     let cells = vox.world.commit();
     let t2 = Instant::now();
@@ -1172,7 +1303,7 @@ fn fire(cfg: &SpikeConfig, vox: &mut Voxels, q: &render::UploadQueue, hm: &mut c
     true
 }
 
-/// Keys 1, 2, 3 choose the round a click fires: HE, AP, machine gun.
+/// Keys 1, 2, 3, 4 choose the round a click fires: HE, AP, machine gun, incendiary.
 fn choose_round(keys: Res<ButtonInput<KeyCode>>, mut r: ResMut<Round>) {
     if keys.just_pressed(KeyCode::Digit1) {
         *r = Round::He;
@@ -1180,6 +1311,110 @@ fn choose_round(keys: Res<ButtonInput<KeyCode>>, mut r: ResMut<Round>) {
         *r = Round::Ap;
     } else if keys.just_pressed(KeyCode::Digit3) {
         *r = Round::Mg;
+    } else if keys.just_pressed(KeyCode::Digit4) {
+        *r = Round::Fire;
+    } else if keys.just_pressed(KeyCode::Digit5) {
+        *r = Round::Smoke;
+    }
+}
+
+// ---- S3.6: fire and water --------------------------------------------------------------------------------------------
+
+/// The flames' mesh and material.
+#[derive(Resource)]
+struct FlameAssets {
+    mesh: Handle<Mesh>,
+    mat: Handle<StandardMaterial>,
+}
+
+#[derive(Component)]
+struct Flame;
+
+/// Every frame: the fires burn and spread, the water fills; when voxels changed, one commit and the upload queue.
+/// The ms of each go to `Elements::frame_ms`.
+fn elements_update(
+    cfg: Res<SpikeConfig>,
+    time: Res<Time>,
+    vox: Option<ResMut<Voxels>>,
+    q: Res<render::UploadQueue>,
+    el: Option<ResMut<Elements>>,
+    vmat: Option<Res<VoxelMatHandle>>,
+    mut vmats: ResMut<Assets<render::VoxelMaterial>>,
+) {
+    let (Some(mut vox), Some(mut el)) = (vox, el) else { return };
+    let dt = time.delta_secs().min(0.1);
+    let vm = cfg.world.voxel_m;
+    let el = &mut *el;
+    let vox = &mut *vox;
+    let t0 = Instant::now();
+    let mut changed = 0;
+    if let (Some(f), Some(fc)) = (el.fires.as_mut(), cfg.fire.as_ref()) {
+        let s = f.update(&mut vox.world, &vox.props, fc, dt, vm);
+        changed += s.hurt;
+        el.burnt += s.burnt;
+    }
+    let t1 = Instant::now();
+    if let (Some(w), Some(wc)) = (el.water.as_mut(), cfg.water.as_ref()) {
+        changed += w.update(&mut vox.world, wc, dt);
+    }
+    let t2 = Instant::now();
+    if changed > 0 {
+        vox.world.commit();
+        render::queue_changed(&mut vox.world, vox.atlas, &q);
+    }
+    let t3 = Instant::now();
+    // Smoke (S3.6): every fire feeds it; after a step the changed box goes to the GPU and the box to the uniform.
+    if let (Some(s), Some(sc)) = (el.smoke.as_mut(), cfg.smoke.as_ref()) {
+        let pts: Vec<Vec3> = el.fires.as_ref().map(|f| f.list.iter().map(|f| f.at * vm).collect()).unwrap_or_default();
+        if s.update(sc, dt, &pts) {
+            let was_on = s.sent.is_some();
+            if let Some(up) = s.take_upload() {
+                q.0.lock().unwrap().smoke.push(up);
+            }
+            if (was_on || s.bx.is_some())
+                && let Some(h) = vmat.as_ref()
+                && let Some(mut m) = vmats.get_mut(&h.0)
+            {
+                render::set_smoke_params(&mut m.params, sc, s, vm);
+            }
+        }
+    }
+    let t4 = Instant::now();
+    let ms = |a: Instant, b: Instant| (b - a).as_secs_f64() * 1000.0;
+    el.frame_ms.push((ms(t0, t1), ms(t1, t2), ms(t2, t3), ms(t3, t4)));
+}
+
+/// One glowing cube per fire, flickering; a ground fire's is flatter and wider.
+fn draw_flames(
+    mut commands: Commands,
+    cfg: Res<SpikeConfig>,
+    time: Res<Time>,
+    el: Option<Res<Elements>>,
+    assets: Option<Res<FlameAssets>>,
+    mut q: Query<(Entity, &mut Transform), With<Flame>>,
+) {
+    let (Some(el), Some(assets)) = (el, assets) else { return };
+    let Some(fires) = el.fires.as_ref() else { return };
+    let vm = cfg.world.voxel_m;
+    let t = time.elapsed_secs();
+    let mut existing: Vec<(Entity, Mut<Transform>)> = q.iter_mut().collect();
+    for (i, f) in fires.list.iter().enumerate() {
+        let flick = 0.75 + 0.25 * (t * 9.0 + i as f32 * 1.7).sin();
+        let (pos, scale) = if f.ground {
+            (f.at * vm + Vec3::Y * 0.15, Vec3::new(0.9, 0.3 * flick, 0.9))
+        } else {
+            (f.at * vm + Vec3::Y * 0.1, Vec3::splat(0.22 * flick))
+        };
+        let tf = Transform::from_translation(pos).with_scale(scale);
+        match existing.get_mut(i) {
+            Some((_, t)) => **t = tf,
+            None => {
+                commands.spawn((Mesh3d(assets.mesh.clone()), MeshMaterial3d(assets.mat.clone()), tf, NotShadowCaster, Flame));
+            }
+        }
+    }
+    for (e, _) in existing.into_iter().skip(fires.list.len()) {
+        commands.entity(e).despawn();
     }
 }
 
@@ -1195,6 +1430,7 @@ fn fire_on_click(
     hm: Option<ResMut<camera::HeightMap>>,
     round: Res<Round>,
     mut log: ResMut<ShotLog>,
+    mut el: ResMut<Elements>,
 ) {
     if !buttons.just_pressed(MouseButton::Left) {
         return;
@@ -1204,7 +1440,7 @@ fn fire_on_click(
     let Some(cursor) = win.cursor_position() else { return };
     let Ok((cam, gt)) = cams.single() else { return };
     if let Ok(ray) = cam.viewport_to_world(gt, cursor) {
-        fire(&cfg, &mut vox, &q, &mut hm, ray, *round, &mut log);
+        fire(&cfg, &mut vox, &q, &mut hm, ray, *round, &mut log, &mut el);
     }
 }
 
@@ -1222,6 +1458,7 @@ fn scripted_shots(
     q: Res<render::UploadQueue>,
     hm: Option<ResMut<camera::HeightMap>>,
     mut log: ResMut<ShotLog>,
+    mut el: ResMut<Elements>,
     mut run: ResMut<ShotRun>,
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -1255,7 +1492,7 @@ fn scripted_shots(
             if let (Ok(win), Ok((cam, gt))) = (windows.single(), cams.single()) {
                 let px = Vec2::new(p[0] * win.width(), p[1] * win.height());
                 if let Ok(ray) = cam.viewport_to_world(gt, px) {
-                    if !fire(&cfg, &mut vox, &q, &mut hm, ray, Round::parse(&sp.round), &mut log) {
+                    if !fire(&cfg, &mut vox, &q, &mut hm, ray, Round::parse(&sp.round), &mut log, &mut el) {
                         warn!("shot {} at screen {p:?} hit nothing", run.fired);
                     }
                 }
@@ -1349,6 +1586,7 @@ fn load_test(
     q: Res<render::UploadQueue>,
     hm: Option<ResMut<camera::HeightMap>>,
     mut log: ResMut<ShotLog>,
+    mut el: ResMut<Elements>,
     mut run: ResMut<LoadRun>,
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -1382,6 +1620,11 @@ fn load_test(
     if run.frame <= cfg.measure.warmup_frames {
         return;
     }
+    if run.t0.is_none() {
+        // The elements' costs from the first measured frame on.
+        el.frame_ms.clear();
+        q.0.lock().unwrap().smoke_ms.clear();
+    }
     let t0 = *run.t0.get_or_insert(now);
     let t = (now - t0) as f32;
     // Every shot due by now, each from a random side above a random point of the area.
@@ -1397,11 +1640,36 @@ fn load_test(
         let target = Vec3::new(x, top - 0.5, z);
         let from = target + Vec3::new(side.cos() * l.from_out_m, l.from_up_m, side.sin() * l.from_out_m);
         let ray = Ray3d { origin: from, direction: Dir3::new(target - from).unwrap_or(Dir3::NEG_Y) };
-        if !fire(&cfg, &mut vox, &q, &mut hm, ray, round, &mut log) {
+        if !fire(&cfg, &mut vox, &q, &mut hm, ray, round, &mut log, &mut el) {
             run.misses += 1;
         }
         run.shots += 1;
     }
+    // S3.6: the scripted events due by now, each fired straight down at its point.
+    while let Some(ev) = l.event.get(run.events).filter(|e| e.at_s <= t) {
+        let mut p = Vec3::from(ev.target_m);
+        let top_at = |w: &voxel::VoxelWorld, x: f32, z: f32| -> (f32, u8) {
+            let (ix, iz) = (((x / vm) as usize).min(w.dims[0] - 1), ((z / vm) as usize).min(w.dims[2] - 1));
+            let h = w.heights[ix + w.dims[0] * iz] as i32;
+            (h as f32 * vm, w.get(ix as i32, h - 1, iz as i32).0)
+        };
+        if ev.bank {
+            let mut x = p.x;
+            while x < cfg.world.size_m[0] - 1.0 && top_at(&vox.world, x, p.z).1 != materials::id::WATER {
+                x += vm;
+            }
+            p.x = x - ev.bank_back_m;
+            p.y = top_at(&vox.world, p.x, p.z).0;
+            info!("{} event: the river's west edge at z {:.1} m is x {x:.2} m; the shell lands at x {:.2} m", cfg.measure.phase, p.z, p.x);
+        }
+        let from = p + Vec3::new(0.05, 60.0, 0.05);
+        let ray = Ray3d { origin: from, direction: Dir3::new(p - Vec3::Y * 0.5 - from).unwrap_or(Dir3::NEG_Y) };
+        let ok = fire(&cfg, &mut vox, &q, &mut hm, ray, Round::parse(&ev.round), &mut log, &mut el);
+        info!("{} event at {:.1} s: {} at {:.1?} m{}", cfg.measure.phase, t, ev.round, p.to_array(), if ok { "" } else { " (missed)" });
+        run.events += 1;
+    }
+    run.fires_peak = run.fires_peak.max(el.fires.as_ref().map(|f| f.list.len()).unwrap_or(0));
+    run.smoke_peak = run.smoke_peak.max(el.smoke.as_ref().map(|s| s.box_cells()).unwrap_or(0));
     let change: f64 = log.shots[before..].iter().map(|r| r.blast_ms + r.commit_ms + r.queue_ms).sum();
     let fired = (log.shots.len() - before) as u32;
     let gpu = opaque_gpu_ms(&diagnostics).unwrap_or(-1.0);
@@ -1442,6 +1710,7 @@ fn load_test(
     let (u_avg, u_p99, u_max) = stat(&up);
     let shots = &log.shots;
     let he = shots.iter().filter(|r| r.round == Round::He).count();
+    let ap = shots.iter().filter(|r| r.round == Round::Ap).count();
     let gone: usize = shots.iter().map(|r| r.gone).sum();
     let live = vox.world.bricks_in_use();
     let vram = match (vram_base.0, vram_used_mb()) {
@@ -1451,14 +1720,53 @@ fn load_test(
     let ram = format!("{:.0}", peak_ram_bytes() as f64 / 1048576.0);
     let budget = if c_max + u_max <= 2.0 { "dentro" } else { "fuori" };
     let note = format!(
-        "{}x{} vsync={}; {} colpi in {:.0} s ({he} HE, {} AP, {} a vuoto), {gone} voxel tolti, seme {}; \
+        "{}x{} vsync={}; {} colpi in {:.0} s ({he} HE, {ap} AP, {} altri, {} a vuoto), {gone} voxel tolti, seme {}; \
          frame sopra 16,6 ms: {over}; modifica sul thread principale nei frame con colpi media {c_avg:.3} ms, p99 {c_p99:.3}, peggiore {c_max:.3}; \
          caricamento sul thread di rendering media {u_avg:.3} ms, p99 {u_p99:.3}, peggiore {u_max:.3} su {} frame, {bricks_up} brick scritti; \
          peggiore modifica + peggiore caricamento {:.3} ms: budget 2 ms {budget}; GPU passo opaco media {g_avg:.2} ms, p99 {g_p99:.2}, peggiore {g_max:.2}; \
          brick vivi {live} (picco {}) su {}; frame per frame in {}; vram = delta GPU totale (nvidia-smi), ram = working set di picco",
-        cfg.window.width, cfg.window.height, cfg.window.vsync, run.shots, l.duration_s, shots.len() - he, run.misses, l.seed,
+        cfg.window.width, cfg.window.height, cfg.window.vsync, run.shots, l.duration_s, shots.len() - he - ap, run.misses, l.seed,
         up.len(), c_max + u_max, run.bricks_peak, cfg.world.brick_capacity, l.frames_tsv
     );
+    // S3.6: what fire, water and smoke cost per frame on the main thread, and the smoke's writes on the render thread.
+    let note = if l.event.is_empty() && el.smoke.as_ref().is_none_or(|s| s.sources.is_empty() && s.bx.is_none()) {
+        note
+    } else {
+        let col = |f: fn(&(f64, f64, f64, f64)) -> f64| -> Vec<f64> { el.frame_ms.iter().map(f).collect() };
+        let (f_avg, f_p99, f_max) = stat(&col(|x| x.0));
+        let (w_avg, w_p99, w_max) = stat(&col(|x| x.1));
+        let (k_avg, k_p99, k_max) = stat(&col(|x| x.2));
+        let (s_avg, s_p99, s_max) = stat(&col(|x| x.3));
+        let (a_avg, a_p99, a_max) = stat(&col(|x| x.0 + x.1 + x.2 + x.3));
+        let su = q.0.lock().unwrap().smoke_ms.clone();
+        let (su_avg, su_p99, su_max) = stat(&su);
+        let filled = el.water.as_ref().map(|w| w.filled).unwrap_or(0);
+        let pending = el.water.as_ref().map(|w| w.pending()).unwrap_or(0);
+        let los = match (l.los_m, el.smoke.as_ref(), cfg.smoke.as_ref()) {
+            (Some([a, b]), Some(s), Some(sc)) => {
+                // y is the height above the ground at each end.
+                let ground = |p: [f32; 3]| {
+                    let w = &vox.world;
+                    let (ix, iz) = (((p[0] / vm) as usize).min(w.dims[0] - 1), ((p[2] / vm) as usize).min(w.dims[2] - 1));
+                    [p[0], p[1] + w.heights[ix + w.dims[0] * iz] as f32 * vm, p[2]]
+                };
+                let (a, b) = (ground(a), ground(b));
+                let od = s.optical_depth(Vec3::from(a), Vec3::from(b));
+                format!("; linea di vista {:?}-{:?} m: {od:.1} densità x m, {}", a, b, if s.blocks(sc, Vec3::from(a), Vec3::from(b)) { "bloccata" } else { "libera" })
+            }
+            _ => String::new(),
+        };
+        let budget = if a_max <= 1.5 { "dentro" } else { "fuori" };
+        format!(
+            "{note}; S3.6 eventi {} di {}; fuoco media {f_avg:.3} ms, p99 {f_p99:.3}, peggiore {f_max:.3} (picco {} fuochi, {} voxel bruciati); \
+             acqua media {w_avg:.3}, p99 {w_p99:.3}, peggiore {w_max:.3} ({filled} voxel riempiti, {pending} in attesa); \
+             commit + coda degli elementi media {k_avg:.3}, p99 {k_p99:.3}, peggiore {k_max:.3}; \
+             fumo media {s_avg:.3}, p99 {s_p99:.3}, peggiore {s_max:.3} (scatola di picco {} celle); \
+             i tre insieme media {a_avg:.3}, p99 {a_p99:.3}, peggiore {a_max:.3}: budget 1,5 ms {budget}; \
+             scrittura del fumo sul thread di rendering media {su_avg:.3}, p99 {su_p99:.3}, peggiore {su_max:.3} su {} frame{los}",
+            run.events, l.event.len(), run.fires_peak, el.burnt, run.smoke_peak, su.len()
+        )
+    };
     info!("{} {}: fps {:.1}, worst {worst:.2} ms, p99 {p99:.2} ms; {note}", cfg.measure.phase, cfg.measure.scenario, 1000.0 / avg);
     let row = format!(
         "{}\t{}\t{}\t{:.1}\t{worst:.2}\t{p99:.2}\t{vram}\t{ram}\t{note}\n",

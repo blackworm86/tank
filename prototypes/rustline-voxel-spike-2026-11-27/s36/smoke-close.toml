@@ -1,0 +1,22 @@
+# PROTOTYPE - NOT FOR PRODUCTION
+# S3.6: the smoke's worst case on the GPU: the camera 30 m from a curtain of three grenades that fills the screen, no
+# shots. Run it with and without smoke; the difference of the opaque pass is the smoke's cost.
+#   cargo run --release -- spike.toml s36/load-elements.toml s36/smoke-close.toml
+#   cargo run --release -- spike.toml s36/load-elements.toml s36/smoke-close.toml s36/no-smoke.toml
+
+[measure]
+scenario = "fumo da vicino: tre fumogeni in cortina a 30 m dalla camera, che riempiono lo schermo, nessun colpo"
+
+[load]
+duration_s = 20.0
+rate_hz = 0.0
+focus_m = [146.0, 160.0]
+dist_m = 30.0
+frames_tsv = "evidence/s3-6-close-frames.tsv"
+screenshot = "evidence/s3-6-close.png"
+los_m = [[136.0, 2.0, 150.0], [156.0, 2.0, 170.0]]
+event = [
+    { at_s = 0.5, round = "smoke", target_m = [142.0, 0.0, 158.0] },
+    { at_s = 0.5, round = "smoke", target_m = [148.0, 0.0, 162.0] },
+    { at_s = 0.5, round = "smoke", target_m = [152.0, 0.0, 156.0] },
+]

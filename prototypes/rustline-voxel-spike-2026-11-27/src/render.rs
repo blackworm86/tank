@@ -48,6 +48,14 @@ pub struct RenderCfg {
     pub fog_color: u32,
     /// Clear colour (sky), sRGB.
     pub sky_color: u32,
+    /// S3.6: water as voxels drawn see-through (no water plane); the clearest the surface gets (share of the water's
+    /// own colour) and how fast depth hides the bottom (per metre).
+    #[serde(default)]
+    pub water_voxels: bool,
+    #[serde(default)]
+    pub water_clear: f32,
+    #[serde(default)]
+    pub water_absorb_m: f32,
 }
 
 /// The uniform block of the voxel shader. Field order and types must match `VoxelParams` in voxel.wgsl.
@@ -67,6 +75,20 @@ pub struct VoxelParams {
     pub fog: Vec4,
     /// Fog end in voxels (x).
     pub fog_end: Vec4,
+    /// S3.6: water material id (x, 0 = none), clearest share (y), absorption a voxel of depth (z).
+    pub water: Vec4,
+    /// S3.6 smoke: on 1 / off 0 (x), cell side in voxels (y), extinction a voxel per unit of density (z), step along
+    /// the ray in voxels (w).
+    pub smoke: Vec4,
+    /// The box with smoke in it, in voxels (xyz), and the most steps (w, in smoke_lo).
+    pub smoke_lo: Vec4,
+    pub smoke_hi: Vec4,
+    /// The whole smoke volume in voxels (xyz), for the texture coordinates.
+    pub smoke_size: Vec4,
+    /// Smoke colour (linear rgb).
+    pub smoke_col: Vec4,
+    /// Sky colour (linear rgb): what smoke over the sky is blended with.
+    pub sky: Vec4,
     /// Linear colour per material id.
     pub palette: [Vec4; 256],
 }
@@ -80,6 +102,34 @@ pub struct VoxelMaterial {
     pub atlas: Handle<Image>,
     #[uniform(2)]
     pub params: VoxelParams,
+    /// S3.6: smoke density, R8Unorm, one texel per smoke cell, sampled with linear filtering.
+    #[texture(3, dimension = "3d")]
+    #[sampler(4)]
+    pub smoke: Handle<Image>,
+}
+
+/// The smoke volume's texture (1 texel when there is no smoke).
+pub fn smoke_image(dims: UVec3) -> Image {
+    let mut img = Image::new(
+        Extent3d { width: dims.x, height: dims.y, depth_or_array_layers: dims.z },
+        TextureDimension::D3,
+        vec![0u8; (dims.x * dims.y * dims.z) as usize],
+        TextureFormat::R8Unorm,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    img.sampler = bevy::image::ImageSampler::linear();
+    img
+}
+
+/// Sets the smoke fields of the uniform block: off when there is no smoke box.
+pub fn set_smoke_params(p: &mut VoxelParams, cfg: &crate::smoke::SmokeCfg, s: &crate::smoke::Smoke, voxel_m: f32) {
+    let cv = s.cell_m / voxel_m;
+    p.smoke = Vec4::new(if s.bx.is_some() { 1.0 } else { 0.0 }, cv, 3.0 * voxel_m / cfg.draw_opaque, cfg.draw_step * cv);
+    let (lo, hi) = s.bx.unwrap_or((IVec3::ZERO, IVec3::ZERO));
+    p.smoke_lo = (lo.as_vec3() * cv).extend(cfg.draw_steps as f32);
+    p.smoke_hi = ((hi + IVec3::ONE).as_vec3() * cv).extend(0.0);
+    p.smoke_size = (s.dims.as_vec3() * cv).extend(0.0);
+    p.smoke_col = linear_rgb(cfg.color).extend(1.0);
 }
 
 static SHADER_PATH: std::sync::OnceLock<String> = std::sync::OnceLock::new();
@@ -182,6 +232,18 @@ pub fn build_gpu_data(world: &VoxelWorld, mats: &MaterialTable, cfg: &RenderCfg,
         sun: sun.extend(0.0),
         fog: linear_rgb(cfg.fog_color).extend(cfg.fog_start_m / voxel_m),
         fog_end: Vec4::new(cfg.fog_end_m / voxel_m, 0.0, 0.0, 0.0),
+        water: Vec4::new(
+            if cfg.water_voxels { crate::materials::id::WATER as f32 } else { 0.0 },
+            cfg.water_clear,
+            cfg.water_absorb_m * voxel_m,
+            0.0,
+        ),
+        smoke: Vec4::ZERO,
+        smoke_lo: Vec4::ZERO,
+        smoke_hi: Vec4::ZERO,
+        smoke_size: Vec4::ONE,
+        smoke_col: Vec4::ZERO,
+        sky: linear_rgb(cfg.sky_color).extend(1.0),
         palette,
     };
     (grid, atlas, params, bytes + world.grid.len() * 4)
@@ -205,6 +267,11 @@ pub struct Uploads {
     /// Render-thread time of the writes, per frame that wrote anything (ms), and bricks written in all.
     pub frame_ms: Vec<f64>,
     pub bricks_written: usize,
+    /// S3.6: the smoke texture and the boxes waiting to be written (corner, size, one byte a cell), with the
+    /// render-thread ms of each frame that wrote smoke.
+    pub smoke_id: Option<AssetId<Image>>,
+    pub smoke: Vec<(UVec3, UVec3, Vec<u8>)>,
+    pub smoke_ms: Vec<f64>,
 }
 
 #[derive(Resource, Clone, Default)]
@@ -240,9 +307,27 @@ pub fn upload_voxels(
     use bevy::render::render_resource::{Origin3d, TexelCopyBufferLayout, TexelCopyTextureInfo, TextureAspect};
     let t0 = std::time::Instant::now();
     let mut u = q.0.lock().unwrap();
+    // S3.6: the smoke boxes, oldest first (each is the union of the smoke and the box sent before, so cells that
+    // cleared go up as zero).
+    if !u.smoke.is_empty()
+        && let Some(sid) = u.smoke_id
+        && let Some(tex) = images.get(sid)
+    {
+        for (lo, size, bytes) in std::mem::take(&mut u.smoke) {
+            queue.write_texture(
+                TexelCopyTextureInfo { texture: &tex.texture, mip_level: 0, origin: Origin3d { x: lo.x, y: lo.y, z: lo.z }, aspect: TextureAspect::All },
+                &bytes,
+                TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(size.x), rows_per_image: Some(size.y) },
+                Extent3d { width: size.x, height: size.y, depth_or_array_layers: size.z },
+            );
+        }
+        let ms = t0.elapsed().as_secs_f64() * 1000.0;
+        u.smoke_ms.push(ms);
+    }
     if u.items.is_empty() {
         return;
     }
+    let t0 = std::time::Instant::now();
     let Some((gid, aid)) = u.ids else { return };
     let (Some(grid), Some(atlas)) = (images.get(gid), images.get(aid)) else { return };
     let mut bricks = 0;

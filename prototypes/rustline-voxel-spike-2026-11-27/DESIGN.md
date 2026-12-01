@@ -294,8 +294,10 @@ Ogni voxel toccato accumula `255 × quota / I` nel byte di danno; a 255 sparisce
 
 Ogni valore copiato in `spike.toml` porta la fonte accanto, per esempio `# da structs.js FMHP @fc9b0d0`.
 
-**Fuoco.** Esiste nel JS (`js/fire.js`) ed è fuori misura nello spike. Il byte di danno e il materiale bastano a
-ospitarlo dopo; non si riserva altro.
+**Fuoco (S3.6).** Lo stato di combustione **non** richiede un campo per voxel. Come nel JS, i voxel che bruciano sono
+pochi (al più 400): stanno in una lista a parte con posizione e scadenza, e il danno del fuoco passa dal byte di
+danno che c'è già. Un byte in più per voxel costerebbe il 50 % in più di memoria dei brick (128 MiB → 192 MiB a
+256 m) per servire 400 voxel alla volta.
 
 ## 10. S2 in passi (una seduta Opus ciascuno)
 
@@ -318,6 +320,7 @@ Se S2.4 dà no: sessione Fable di debug, poi eventualmente il passaggio a (b).
 | **S3.3** Prova di carico | 20 esplosioni al secondo per 30 s, a seme fisso, su edifici e terreno, camera in movimento | Modifica + caricamento ≤ 2 ms per frame (peggiore e 99° percentile), brick usati, VRAM, frame ≤ 16,6 ms: **sì/no di S3** |
 | **S3.4** (solo se serve) | Ottimizzazione di ciò che sfora | Ripetizione di S3.3 |
 | **S3.5** Mappe grandi | `[world] size_m` e `[map]` scalati a 512 m e 1024 m. L'atlante cresce con i brick: a 256 m ne servono 32.535, a 512 m circa 130.000 (al limite dei 131.072, quindi atlante da 262.144 = 256 MiB), a 1024 m circa 520.000 (atlante da 524.288 = 512 MiB, 128 strati di brick: la texture è 512×512×1024, sotto il limite di 2048 delle texture 3D). `max_cell_steps` cresce con la griglia. | Volo di 60 s su 512 m e su 1024 m; estratto HE di S3.3 su 1024 m. Righe in `perf.tsv` con brick, VRAM, RAM, avvio; il primo budget che si rompe e la leva scelta |
+| **S3.6** Fuoco, fumo e acqua semplice (due sedute: a) fuoco e acqua, b) fumo e prova insieme) | **Fuoco:** come `fire.js`. È una lista di fuochi accesi (al più `fire_max` 400), ognuno su un voxel con la sua scadenza. Ogni mezzo secondo ogni fuoco toglie `fire_burn` 0,12 dell'integrità al secondo al suo voxel, passando dal byte di danno. Poi può accendere un vicino con probabilità `fire_spread` 0,08 × quanto il materiale brucia (`FMFIRE`), il doppio verso l'alto. Il voxel bruciato sparisce, quindi alimenta i crolli di S4. Il fuoco a terra striscia sull'erba e sul terreno secco con `fire_ground_*`. **Fumo:** griglia di celle da 1 m (256 × 16 × 256 = 1 MiB, una texture `R8`) aggiornata 10 volte al secondo sulla CPU: sorgenti (fuochi, cortine), diffusione, vento, diradamento. Si caricano solo le fette cambiate. Il ray marcher accumula la densità lungo il raggio fino al primo voxel colpito. Linea di vista: `smoke_between(a, b)` somma la densità sulle celle da 1 m tra due punti, e oltre una soglia la vista è bloccata; le unità la chiamano come oggi chiamano il controllo dei muri. **Acqua:** un materiale `WATER` nei voxel, disegnato semitrasparente dal ray marcher, al posto del piano d'acqua di oggi (che allaga ogni cratere sotto gli 8 m su tutta la mappa). All'avvio il fiume si riempie di `WATER` fino al suo livello. Ogni tick un numero limitato di voxel d'acqua scende nell'aria sotto di sé o si allarga di lato verso l'aria più bassa, quindi un cratere accanto alla riva si riempie a vista. Niente onde né pressione. | Scena: un edificio di legno che brucia, due cortine fumogene, un cratere HE accanto alla riva che si allaga, il tutto con i colpi di S3.3. Righe in `perf.tsv` con ms di CPU di fuoco, fumo e acqua (separati e insieme), ms di GPU del fumo, frame peggiore e p99; screenshot; test: il legno brucia e sparisce, il cemento no; il fumo blocca la linea di vista e si dirada; il cratere si riempie fino al livello del fiume e non oltre |
 
 Il piano stimava una o due sedute per fase. Questa divisione ne prevede 5 per S2 e 4-5 per S3.
 
@@ -332,3 +335,5 @@ Il piano stimava una o due sedute per fase. Questa divisione ne prevede 5 per S2
 | La capienza dei brick finisce | contatore al limite in S3.3 | atlante a 262.144 brick (256 MiB) |
 | Su 1024 m l'avvio supera i 5 s | generazione stimata 16 × 165 ms ≈ 2,6 s più il caricamento di ~550 MiB | generazione su più thread, poi streaming per zone |
 | Il pathfinding non regge mappe da 1024 m | fuori dallo spike | da ripensare nel porting del gameplay, non ora |
+| Il fumo costa troppa GPU | passo opaco sopra i 6 ms con le cortine | meno passi nel volume, metà risoluzione, fumo solo entro la nebbia |
+| L'acqua a voxel crea troppi brick lungo il fiume | brick vivi in forte crescita in S3.6 | livello d'acqua per colonna al posto dei voxel |

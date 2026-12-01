@@ -1,0 +1,13 @@
+# PROTOTYPE - NOT FOR PRODUCTION
+# S3.6: the combined run without smoke, so the GPU cost of the smoke march is the difference of the two runs.
+#   cargo run --release -- spike.toml s36/load-elements.toml s36/no-smoke.toml
+
+[measure]
+scenario = "come la prova S3.6 ma senza fumo (per il costo GPU del fumo)"
+
+[smoke]
+enabled = false
+
+[load]
+frames_tsv = "evidence/s3-6-no-smoke-frames.tsv"
+screenshot = "evidence/s3-6-no-smoke.png"

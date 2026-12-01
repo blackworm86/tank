@@ -16,6 +16,8 @@ pub mod id {
     pub const ROCK: u8 = 4;
     pub const RED: u8 = 5;
     pub const ROAD: u8 = 6;
+    /// S3.6: water as voxels.
+    pub const WATER: u8 = 7;
     pub const CONC: u8 = 17;
     pub const BRICK: u8 = 18;
     pub const PLAST: u8 = 19;
@@ -28,7 +30,7 @@ pub mod id {
 
     /// The names the ids above must carry in spike.toml.
     pub const NAMED: &[(u8, &str)] = &[
-        (BED, "BED"), (SAND, "SAND"), (DIRT, "DIRT"), (ROCK, "ROCK"), (RED, "RED"), (ROAD, "ROAD"),
+        (BED, "BED"), (SAND, "SAND"), (DIRT, "DIRT"), (ROCK, "ROCK"), (RED, "RED"), (ROAD, "ROAD"), (WATER, "WATER"),
         (CONC, "CONC"), (BRICK, "BRICK"), (PLAST, "PLAST"), (WOOD, "WOOD"), (BEAM, "BEAM"),
         (TILE, "TILE"), (GLASS, "GLASS"), (DECK, "DECK"), (ASPH, "ASPH"),
     ];
@@ -64,6 +66,12 @@ pub struct MaterialDef {
     /// Bends rather than shatters (FMBEND).
     #[serde(default)]
     pub bend: bool,
+    /// S3.6: how readily it burns (fire.js FMFIRE; 0 = never).
+    #[serde(default)]
+    pub burn: f32,
+    /// S3.6: how readily a ground fire creeps over it (fire.js groundFuel; 0 = never).
+    #[serde(default)]
+    pub fuel: f32,
 }
 
 /// The table, indexed by id (256 slots, `None` where no material is defined).
@@ -138,7 +146,10 @@ mod tests {
     #[test]
     fn table_matches_design_section_9() {
         let t = table();
-        assert_eq!(t.count(), 29, "6 natural + 23 built");
+        assert_eq!(t.count(), 30, "6 natural + water + 23 built");
+        assert_eq!(t.get(id::WOOD).unwrap().burn, 0.8, "fire.js FMFIRE");
+        assert_eq!(t.get(id::CONC).unwrap().burn, 0.0);
+        assert_eq!(t.get(id::DIRT).unwrap().fuel, 0.35, "config.js fuel_dirt");
         let conc = t.get(id::CONC).unwrap();
         assert_eq!((conc.hp, conc.armor_mm, conc.load, conc.span_m), (60.0, 60.0, 400.0, 6.0));
         let steel = t.get(38).unwrap();
@@ -155,7 +166,7 @@ mod tests {
     fn duplicate_and_unknown_rubble_are_refused() {
         let base = MaterialDef {
             id: 40, name: "X".into(), color: 0, weight: 0.0, load: 0.0, moment: 0.0, span_m: 0.0,
-            hp: 1.0, armor_mm: 1.0, soft: 0.0, hard: 1.0, rubble: String::new(), bend: false,
+            hp: 1.0, armor_mm: 1.0, soft: 0.0, hard: 1.0, rubble: String::new(), bend: false, burn: 0.0, fuel: 0.0,
         };
         let twice = vec![base.clone(), base.clone()];
         assert!(MaterialTable::from_list(&twice).is_err());

@@ -100,6 +100,56 @@ name = "mitragliatrice pesante"
 heavy = true
 burst = 10
 
+# ---- S3.6: fire and simple water (DESIGN.md sections 9 and 11; js/fire.js @fc9b0d0) ---------------------------------
+# The incendiary round (key 4): sets fire round where it lands (fire.js igniteArea).
+[incendiary]
+name = "incendiario"
+radius_m = 2.0
+
+[fire]
+fire_burn = 0.12            # da config.js fire_burn @fc9b0d0 (a plank lasts ~8 s)
+fire_spread = 0.08          # da config.js fire_spread @fc9b0d0
+fire_max = 400              # da config.js fire_max @fc9b0d0
+fire_ignite = 0.35          # da config.js fire_ignite @fc9b0d0
+fire_ignite_max = 24        # da config.js fire_ignite_max @fc9b0d0
+fire_ground_spread = 0.16   # da config.js fire_ground_spread @fc9b0d0
+fire_ground_gens = 3        # da config.js fire_ground_gens @fc9b0d0
+fire_ground_s = 6.0         # da config.js fire_ground_s @fc9b0d0
+fire_ground_tries = 1       # da config.js fire_ground_tries @fc9b0d0
+fire_ground_max = 40        # da config.js fire_ground_max @fc9b0d0
+tick_s = 0.5                # fire.js updateFires: every half second
+ground_patch_m = 1.25       # fire.js groundFire: a patch of 1.25 m
+ground_step_m = 1.3         # fire.js updateFires: it creeps 1.3 m
+up_k = 2.0                  # fire.js updateFires: twice upward
+down_k = 0.5                # fire.js updateFires: half downward
+seed = 1955
+
+# The river is a reservoir at its level: air below it next to water fills, per_tick voxels a tick at most.
+[water]
+enabled = true
+tick_s = 0.1
+per_tick = 400
+
+# Smoke (key 5 throws a smoke grenade; every fire puffs a little): a density grid of 1 m cells, stepped on the CPU.
+[smoke]
+enabled = true
+cell_m = 1.0
+tick_s = 0.1
+spread_s = 1.5              # share exchanged with the neighbours a second
+fade_s = 8.0                # density falls to 1/e in this many seconds once nothing feeds it
+wind_m_s = [0.7, 0.35]      # da config.js fx_wind_x, fx_wind_z @fc9b0d0
+rise_m_s = 0.15
+grenade_r_m = 4.5           # da config.js smoke_nade_r @fc9b0d0
+grenade_s = 25.0            # da config.js smoke_nade_time @fc9b0d0
+grenade_rate = 0.8          # density a second at the heart of the cloud
+fire_rate = 0.6             # density a second a fire puts in the cell above it
+los_block = 3.0             # density x metres past which a line of sight is blocked
+clear = 0.004               # below one step of the 8-bit texture a cell is empty
+draw_opaque = 4.0           # density x metres that hide what is behind
+draw_step = 0.5             # cells a step along the ray
+draw_steps = 96
+color = 0x8a8a84
+
 # Scripted shots from the close view of S2.3.
 # (S3.1 was: six "he" shots at the brick house, the tower, the plaster building and the ground; s3-1-craters.png.)
 # S3.2: AP into the brick house and the tower, machine-gun bursts on the water tower's wood, the plaster and the
@@ -252,6 +302,11 @@ fog_start_m = 160.0
 fog_end_m = 420.0
 fog_color = 0xa9c2d6
 sky_color = 0xa9c2d6
+# S3.6: water as voxels, drawn see-through (no water plane): the surface is at least this share of the water's own
+# colour, and the bottom fades out by this much a metre of depth.
+water_voxels = true
+water_clear = 0.35
+water_absorb_m = 0.6
 
 # ---- The RTS camera (S2.3) --------------------------------------------------------------------------------------------
 [camera]
@@ -412,6 +467,7 @@ hard = 0.0
 [[material]]
 id = 2
 name = "SAND"
+fuel = 0.12             # da config.js fuel_sand @fc9b0d0
 color = 0xd8a560
 hp = 6.0
 armor_mm = 6.0
@@ -421,6 +477,7 @@ hard = 1.0
 [[material]]
 id = 3
 name = "DIRT"
+fuel = 0.35             # da config.js fuel_dirt @fc9b0d0
 color = 0x9e6c47
 hp = 6.0
 armor_mm = 8.0
@@ -516,6 +573,7 @@ rubble = "ADOBE"
 [[material]]
 id = 21
 name = "WOOD"
+burn = 0.8               # da fire.js FMFIRE @fc9b0d0
 color = 0x7c5535
 weight = 0.35
 load = 80.0
@@ -589,6 +647,7 @@ rubble = "RUBB"
 [[material]]
 id = 26
 name = "BEAM"
+burn = 0.7               # da fire.js FMFIRE @fc9b0d0
 color = 0x5c4a3a
 weight = 0.4
 load = 120.0
@@ -618,6 +677,7 @@ rubble = "RUBB"
 [[material]]
 id = 28
 name = "BAG"
+burn = 0.35               # da fire.js FMFIRE @fc9b0d0
 color = 0xb99d6c
 weight = 0.6
 load = 40.0
@@ -632,6 +692,7 @@ rubble = "BAG"
 [[material]]
 id = 29
 name = "HAY"
+burn = 1.0               # da fire.js FMFIRE @fc9b0d0
 color = 0xd9bb62
 weight = 0.2
 load = 15.0
@@ -646,6 +707,7 @@ rubble = "HAY"
 [[material]]
 id = 30
 name = "CLOTH"
+burn = 1.0               # da fire.js FMFIRE @fc9b0d0
 color = 0xbba57c
 weight = 0.05
 load = 5.0
@@ -690,6 +752,7 @@ bend = true
 [[material]]
 id = 33
 name = "JUNK"
+burn = 0.3               # da fire.js FMFIRE @fc9b0d0
 color = 0x5f5347
 weight = 0.3
 load = 30.0
@@ -718,6 +781,7 @@ rubble = "RUBC"
 [[material]]
 id = 35
 name = "TYRE"
+burn = 0.5               # da fire.js FMFIRE @fc9b0d0
 color = 0x2b2724
 weight = 0.2
 load = 200.0
@@ -787,3 +851,13 @@ armor_mm = 40.0
 soft = 0.05
 hard = 0.62
 rubble = "RUBC"
+
+# S3.6: water as voxels (DESIGN.md section 11), drawn see-through by the voxel pass; blasts do not remove it.
+[[material]]
+id = 7
+name = "WATER"
+color = 0x3d6e8c
+hp = 0.0
+armor_mm = 50.0
+soft = 0.0
+hard = 0.0
