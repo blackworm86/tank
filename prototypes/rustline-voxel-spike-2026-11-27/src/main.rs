@@ -1,17 +1,24 @@
 // PROTOTYPE - NOT FOR PRODUCTION
-// Rustline Commander voxel spike. Two modes, chosen by spike.toml [run] mode:
+// Rustline Commander voxel spike. Three modes, chosen by spike.toml [run] mode:
 // - "window" (S0): a window that shows frame time and records one measurement row;
-// - "worldgen" (S2.1): builds the test map in memory, saves its top view and one measurement row.
+// - "worldgen" (S2.1): builds the test map in memory, saves its top view and one measurement row;
+// - "voxel" (S2.2): builds the map, uploads it to the GPU and draws it with the voxel pass from a fixed view,
+//   with a Bevy cube half buried in the ground; measures frame time, GPU time of the pass and VRAM.
 
 mod materials;
+mod render;
 mod voxel;
 mod worldgen;
 
 use std::{fs, io::Write as _, path::PathBuf, time::{Duration, Instant}};
 
 use bevy::{
+    camera::{Projection, PerspectiveProjection},
     diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin},
+    light::{NotShadowCaster, NotShadowReceiver},
+    pbr::MaterialPlugin,
     prelude::*,
+    render::{diagnostic::RenderDiagnosticsPlugin, view::Msaa},
     render::view::screenshot::{Screenshot, save_to_disk},
     window::{PresentMode, WindowResolution},
 };
@@ -26,13 +33,37 @@ struct SpikeConfig {
     measure: MeasureCfg,
     world: voxel::WorldCfg,
     map: worldgen::MapCfg,
+    render: render::RenderCfg,
+    camera: CameraCfg,
+    scene: SceneCfg,
     material: Vec<materials::MaterialDef>,
 }
 
 #[derive(Deserialize, Clone, Debug)]
 struct RunCfg {
-    /// "window" or "worldgen".
+    /// "window", "worldgen" or "voxel".
     mode: String,
+}
+
+/// The fixed view of S2.2 (S2.3 brings the RTS camera).
+#[derive(Deserialize, Clone, Debug)]
+struct CameraCfg {
+    /// Camera position and the point it looks at, in metres (x east, y up, z south).
+    pos_m: [f32; 3],
+    look_at_m: [f32; 3],
+    /// Vertical field of view in degrees.
+    fov_deg: f32,
+}
+
+/// The Bevy mesh that checks the voxels and the meshes hide each other right (S2.2).
+#[derive(Deserialize, Clone, Debug)]
+struct SceneCfg {
+    /// Where the cube stands (x, z in metres); its centre sits on the ground there, so half of it is buried.
+    cube_xz_m: [f32; 2],
+    cube_size_m: f32,
+    cube_color: u32,
+    /// Sunlight on the cube (lux) and the direction it comes from (towards the sun, as render.sun_dir).
+    sun_lux: f32,
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -83,6 +114,8 @@ fn load_config_from(path: &PathBuf) -> SpikeConfig {
 struct Measure {
     frame: u32,
     samples: Vec<f64>,
+    /// GPU time of the main opaque pass per measured frame (when the GPU reports it).
+    gpu: Vec<f64>,
     done: bool,
     exit_at: Option<u32>,
 }
@@ -94,9 +127,141 @@ fn main() {
     let cfg = load_config();
     match cfg.run.mode.as_str() {
         "worldgen" => run_worldgen(&cfg),
-        "window" => run_window(cfg),
-        other => panic!("unknown [run] mode {other:?}: use \"window\" or \"worldgen\""),
+        "window" | "voxel" => run_window(cfg),
+        other => panic!("unknown [run] mode {other:?}: use \"window\", \"worldgen\" or \"voxel\""),
     }
+}
+
+/// What the voxel mode built before the window opened, taken by `setup_voxel` (the images move to the assets).
+#[derive(Resource)]
+struct VoxelInit {
+    grid: Option<Image>,
+    atlas: Option<Image>,
+    params: Option<render::VoxelParams>,
+    /// Ground height (m) under the cube.
+    cube_ground_m: f32,
+    world_m: Vec3,
+    gpu_mib: f64,
+    bricks: usize,
+}
+
+/// GPU memory in use before the window opened (MB, from nvidia-smi), for the VRAM delta.
+#[derive(Resource, Default)]
+struct VramBase(Option<u32>);
+
+/// Memory used on the first GPU in MB, from nvidia-smi (None if it is not there).
+fn vram_used_mb() -> Option<u32> {
+    let out = std::process::Command::new("nvidia-smi")
+        .args(["--query-gpu=memory.used", "--format=csv,noheader,nounits"])
+        .output()
+        .ok()?;
+    String::from_utf8_lossy(&out.stdout).lines().next()?.trim().parse().ok()
+}
+
+/// Builds the world and its GPU data for the voxel mode.
+fn build_voxel_init(cfg: &SpikeConfig) -> VoxelInit {
+    let mats = materials::MaterialTable::from_list(&cfg.material).unwrap_or_else(|e| panic!("materials: {e}"));
+    let t0 = Instant::now();
+    let mut world = voxel::VoxelWorld::from_cfg(&cfg.world);
+    worldgen::generate(&mut world, &cfg.map, cfg.world.voxel_m, &mats);
+    world.rebuild();
+    let t_world = t0.elapsed();
+    let t1 = Instant::now();
+    let (grid, atlas, params, bytes) = render::build_gpu_data(&world, &mats, &cfg.render, cfg.world.brick_capacity, cfg.world.voxel_m);
+    let t_gpu = t1.elapsed();
+    let vm = cfg.world.voxel_m;
+    let (cx, cz) = ((cfg.scene.cube_xz_m[0] / vm) as usize, (cfg.scene.cube_xz_m[1] / vm) as usize);
+    let cube_ground_m = world.heights[cx.min(world.dims[0] - 1) + world.dims[0] * cz.min(world.dims[2] - 1)] as f32 * vm;
+    let s = world.stats();
+    info!(
+        "voxel world ready: {} bricks, world {:.0} ms, GPU data {:.0} ms, {:.1} MiB of textures",
+        s.bricks_live, t_world.as_secs_f64() * 1000.0, t_gpu.as_secs_f64() * 1000.0, bytes as f64 / 1048576.0
+    );
+    VoxelInit {
+        grid: Some(grid),
+        atlas: Some(atlas),
+        params: Some(params),
+        cube_ground_m,
+        world_m: Vec3::new(world.dims[0] as f32, world.dims[1] as f32, world.dims[2] as f32) * vm,
+        gpu_mib: bytes as f64 / 1048576.0,
+        bricks: s.bricks_live,
+    }
+}
+
+/// S2.2 scene: the world's box with the voxel material, a fixed camera, the sun, and the test cube.
+fn setup_voxel(
+    mut commands: Commands,
+    cfg: Res<SpikeConfig>,
+    mut init: ResMut<VoxelInit>,
+    mut images: ResMut<Assets<Image>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut vmats: ResMut<Assets<render::VoxelMaterial>>,
+    mut smats: ResMut<Assets<StandardMaterial>>,
+) {
+    let grid = images.add(init.grid.take().expect("voxel grid"));
+    let atlas = images.add(init.atlas.take().expect("voxel atlas"));
+    let params = init.params.take().expect("voxel params");
+    let wm = init.world_m;
+    commands.spawn((
+        Mesh3d(meshes.add(Cuboid::new(wm.x, wm.y, wm.z))),
+        MeshMaterial3d(vmats.add(render::VoxelMaterial { grid, atlas, params })),
+        Transform::from_translation(wm * 0.5),
+        NotShadowCaster,
+        NotShadowReceiver,
+    ));
+    let c = &cfg.camera;
+    commands.spawn((
+        Camera3d::default(),
+        Projection::Perspective(PerspectiveProjection { fov: c.fov_deg.to_radians(), ..default() }),
+        Msaa::Off,
+        Transform::from_translation(Vec3::from(c.pos_m)).looking_at(Vec3::from(c.look_at_m), Vec3::Y),
+    ));
+    commands.insert_resource(ClearColor(Color::srgb_u8(
+        (cfg.render.sky_color >> 16) as u8,
+        (cfg.render.sky_color >> 8) as u8,
+        cfg.render.sky_color as u8,
+    )));
+    let sun = Vec3::from(cfg.render.sun_dir).normalize();
+    commands.spawn((
+        DirectionalLight { illuminance: cfg.scene.sun_lux, shadow_maps_enabled: false, ..default() },
+        Transform::from_translation(sun).looking_at(Vec3::ZERO, Vec3::Y),
+    ));
+    let s = cfg.scene.cube_size_m;
+    let col = cfg.scene.cube_color;
+    commands.spawn((
+        Mesh3d(meshes.add(Cuboid::new(s, s, s))),
+        MeshMaterial3d(smats.add(Color::srgb_u8((col >> 16) as u8, (col >> 8) as u8, col as u8))),
+        Transform::from_xyz(cfg.scene.cube_xz_m[0], init.cube_ground_m, cfg.scene.cube_xz_m[1]),
+    ));
+    spawn_overlay(&mut commands, &cfg);
+}
+
+fn spawn_overlay(commands: &mut Commands, cfg: &SpikeConfig) {
+    commands.spawn((
+        Text::new("..."),
+        TextFont {
+            font_size: bevy::text::FontSize::Px(cfg.overlay.font_size),
+            ..default()
+        },
+        TextColor(Color::srgb(0.95, 0.95, 0.85)),
+        Node {
+            position_type: PositionType::Absolute,
+            top: Val::Px(10.0),
+            left: Val::Px(12.0),
+            ..default()
+        },
+        OverlayText,
+    ));
+}
+
+/// The GPU time (ms) of the main opaque pass, where the voxel pass draws, if the GPU reports timestamps.
+fn opaque_gpu_ms(d: &DiagnosticsStore) -> Option<f64> {
+    d.iter()
+        .find(|x| {
+            let p = x.path().as_str();
+            p.contains("main_opaque_pass_3d") && p.ends_with("elapsed_gpu")
+        })
+        .and_then(|x| x.value())
 }
 
 /// S2.1: builds the test map, checks it against the budget of DESIGN.md section 2, saves the top view and a row.
@@ -209,29 +374,45 @@ fn peak_ram_bytes() -> usize {
     0
 }
 
-/// S0: the window with frame time.
+/// S0 ("window") and S2.2 ("voxel"): the 1080p window with frame time and one measurement row.
 fn run_window(cfg: SpikeConfig) {
     let present_mode = if cfg.window.vsync {
         PresentMode::AutoVsync
     } else {
         PresentMode::AutoNoVsync
     };
-    App::new()
-        .add_plugins(DefaultPlugins.set(WindowPlugin {
-            primary_window: Some(Window {
-                title: cfg.window.title.clone(),
-                resolution: WindowResolution::new(cfg.window.width, cfg.window.height),
-                present_mode,
+    let voxel_mode = cfg.run.mode == "voxel";
+    let vram_base = VramBase(vram_used_mb());
+    // Assets next to spike.toml (the folder the spike runs from), also when the exe is started directly.
+    let assets = std::env::current_dir().map(|d| d.join("assets")).unwrap_or_else(|_| PathBuf::from("assets"));
+    let mut app = App::new();
+    app.add_plugins(
+        DefaultPlugins
+            .set(WindowPlugin {
+                primary_window: Some(Window {
+                    title: cfg.window.title.clone(),
+                    resolution: WindowResolution::new(cfg.window.width, cfg.window.height),
+                    present_mode,
+                    ..default()
+                }),
                 ..default()
-            }),
-            ..default()
-        }))
-        .add_plugins(FrameTimeDiagnosticsPlugin::default())
-        .insert_resource(cfg)
-        .init_resource::<Measure>()
-        .add_systems(Startup, setup)
-        .add_systems(Update, (spin, update_overlay, measure))
-        .run();
+            })
+            .set(AssetPlugin { file_path: assets.to_string_lossy().into_owned(), ..default() }),
+    )
+    .add_plugins((FrameTimeDiagnosticsPlugin::default(), RenderDiagnosticsPlugin))
+    .insert_resource(vram_base)
+    .init_resource::<Measure>()
+    .add_systems(Update, (update_overlay, measure));
+    if voxel_mode {
+        render::set_shader_path(&cfg.render.shader);
+        let init = build_voxel_init(&cfg);
+        app.add_plugins(MaterialPlugin::<render::VoxelMaterial>::default())
+            .insert_resource(init)
+            .add_systems(Startup, setup_voxel);
+    } else {
+        app.add_systems(Startup, setup).add_systems(Update, spin);
+    }
+    app.insert_resource(cfg).run();
 }
 
 #[derive(Component)]
@@ -265,21 +446,7 @@ fn setup(
         Transform::from_xyz(0.0, 0.8, 0.0),
         Spin,
     ));
-    commands.spawn((
-        Text::new("..."),
-        TextFont {
-            font_size: bevy::text::FontSize::Px(cfg.overlay.font_size),
-            ..default()
-        },
-        TextColor(Color::srgb(0.95, 0.95, 0.85)),
-        Node {
-            position_type: PositionType::Absolute,
-            top: Val::Px(10.0),
-            left: Val::Px(12.0),
-            ..default()
-        },
-        OverlayText,
-    ));
+    spawn_overlay(&mut commands, &cfg);
 }
 
 fn spin(time: Res<Time>, mut q: Query<&mut Transform, With<Spin>>) {
@@ -303,6 +470,7 @@ fn update_overlay(
         .and_then(|d| d.smoothed())
         .unwrap_or(0.0);
     let worst = measure.samples.iter().cloned().fold(0.0, f64::max);
+    let gpu = opaque_gpu_ms(&diagnostics).map(|g| format!("   GPU passo opaco {g:.2} ms")).unwrap_or_default();
     let state = if measure.done {
         "misura salvata".to_string()
     } else if measure.frame < cfg.measure.warmup_frames {
@@ -312,7 +480,7 @@ fn update_overlay(
     };
     for mut text in &mut q {
         text.0 = format!(
-            "Rustline voxel spike - {} - {}\nfps {fps:.0}   frame {ms:.2} ms   peggiore {worst:.2} ms\n{state}",
+            "Rustline voxel spike - {} - {}\nfps {fps:.0}   frame {ms:.2} ms   peggiore {worst:.2} ms{gpu}\n{state}",
             cfg.measure.phase, cfg.measure.scenario
         );
     }
@@ -322,6 +490,9 @@ fn measure(
     mut commands: Commands,
     time: Res<Time>,
     cfg: Res<SpikeConfig>,
+    diagnostics: Res<DiagnosticsStore>,
+    vram_base: Res<VramBase>,
+    init: Option<Res<VoxelInit>>,
     mut m: ResMut<Measure>,
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -338,6 +509,9 @@ fn measure(
         return;
     }
     m.samples.push(time.delta().as_secs_f64() * 1000.0);
+    if let Some(g) = opaque_gpu_ms(&diagnostics) {
+        m.gpu.push(g);
+    }
     if (m.samples.len() as u32) < mc.measure_frames {
         return;
     }
@@ -349,22 +523,31 @@ fn measure(
     let worst = *sorted.last().unwrap();
     let p99 = sorted[((sorted.len() as f64 * 0.99).ceil() as usize - 1).min(sorted.len() - 1)];
     let fps = 1000.0 / avg_ms;
-    info!("S0 measure: fps {fps:.1}, worst {worst:.2} ms, p99 {p99:.2} ms");
+    let gpu = if m.gpu.is_empty() {
+        "GPU passo opaco non disponibile".to_string()
+    } else {
+        let mut g = m.gpu.clone();
+        g.sort_by(|a, b| a.total_cmp(b));
+        let avg = g.iter().sum::<f64>() / g.len() as f64;
+        let p99 = g[((g.len() as f64 * 0.99).ceil() as usize - 1).min(g.len() - 1)];
+        format!("GPU passo opaco (voxel + cubo) medio {avg:.2} ms, p99 {p99:.2} ms, peggiore {:.2} ms", g.last().unwrap())
+    };
+    let vram = match (vram_base.0, vram_used_mb()) {
+        (Some(a), Some(b)) => format!("{}", b.saturating_sub(a)),
+        _ => "-".into(),
+    };
+    let ram = format!("{:.0}", peak_ram_bytes() as f64 / 1048576.0);
+    let world = init
+        .map(|i| format!("; {} brick, texture voxel {:.1} MiB", i.bricks, i.gpu_mib))
+        .unwrap_or_default();
+    info!("{} measure: fps {fps:.1}, worst {worst:.2} ms, p99 {p99:.2} ms, {gpu}, VRAM +{vram} MB, RAM {ram} MB", mc.phase);
 
     let date = today();
     let row = format!(
-        "{date}\t{}\t{}\t{fps:.1}\t{worst:.2}\t{p99:.2}\t-\t-\t{}x{} vsync={} frames={}\n",
+        "{date}\t{}\t{}\t{fps:.1}\t{worst:.2}\t{p99:.2}\t{vram}\t{ram}\t{}x{} vsync={} frames={}; {gpu}{world}; vram = delta GPU totale (nvidia-smi), ram = working set di picco\n",
         mc.phase, mc.scenario, cfg.window.width, cfg.window.height, cfg.window.vsync, sorted.len()
     );
-    let new_file = !std::path::Path::new(&mc.perf_tsv).exists();
-    if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(&mc.perf_tsv) {
-        if new_file {
-            let _ = f.write_all(
-                b"data_utc\tfase\tscenario\tfps_medio\tms_peggiore\tms_p99\tvram_mb\tram_mb\tnote\n",
-            );
-        }
-        let _ = f.write_all(row.as_bytes());
-    }
+    append_perf_row(&mc.perf_tsv, &row);
 
     if !mc.screenshot.is_empty() {
         commands

@@ -3,9 +3,10 @@
 # Run from this folder: cargo run --release   (or: cargo run --release -- other.toml)
 
 [run]
+# "voxel" (S2.2): the test map drawn by the voxel pass from a fixed view, measured, then exit.
 # "worldgen" (S2.1): build the test map, save the top view and one measurement row, no window.
 # "window" (S0): the 1080p window with frame time.
-mode = "worldgen"
+mode = "voxel"
 
 [window]
 title = "Rustline voxel spike"
@@ -20,12 +21,43 @@ font_size = 22.0
 [measure]
 warmup_frames = 300
 measure_frames = 1200
-# worldgen writes the top view here; window writes its screenshot here.
-screenshot = "evidence/s2-1-map.png"
+# worldgen writes the top view here; window and voxel write their screenshot here.
+# (S2.1 was: screenshot "evidence/s2-1-map.png", phase "S2.1", scenario "mappa di test, solo generazione".)
+screenshot = "evidence/s2-2-first-pass.png"
 perf_tsv = "evidence/perf.tsv"
-phase = "S2.1"
-scenario = "mappa di test, solo generazione"
+phase = "S2.2"
+scenario = "vista fissa, solo raggi primari, cubo Bevy mezzo interrato"
 exit_when_done = true
+
+# ---- The voxel pass (DESIGN.md section 3; S2.2: primary rays only) -------------------------------------------------
+[render]
+shader = "shaders/voxel.wgsl"
+# 64 x 64 bricks a layer; 131072 bricks -> 32 layers: a 512 x 512 x 256 Rg8Uint atlas, 128 MiB (DESIGN.md section 2).
+atlas_bricks_xy = [64, 64]
+# The grid is 128 x 32 x 128 cells: a ray crossing the whole map diagonally meets under 300 of them.
+max_cell_steps = 320
+sun_dir = [-0.45, 0.8, -0.4]
+ambient = 0.35
+voxel_variation = 0.06
+fog_start_m = 160.0
+fog_end_m = 420.0
+fog_color = 0xa9c2d6
+sky_color = 0xa9c2d6
+
+# ---- The fixed view of S2.2 (the RTS camera comes in S2.3) ----------------------------------------------------------
+[camera]
+# From the south-east, about 95 m from the S4 test row, looking down at about 38 degrees.
+pos_m = [130.0, 70.0, 250.0]
+look_at_m = [100.0, 14.0, 184.0]
+fov_deg = 32.0   # da config.js cam_fov @fc9b0d0
+
+# ---- The Bevy mesh that checks voxels and meshes hide each other right ----------------------------------------------
+[scene]
+# On open ground south of the tower and the brick house; its centre on the ground, so its lower half is buried.
+cube_xz_m = [94.0, 197.0]
+cube_size_m = 4.0
+cube_color = 0x2f6fd8
+sun_lux = 3000.0
 
 # ---- The voxel world (DESIGN.md section 2) ----------------------------------------------------------------------
 [world]
