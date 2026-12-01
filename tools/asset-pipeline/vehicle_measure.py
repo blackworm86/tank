@@ -118,7 +118,7 @@ def measure(sid):
         c = resample(m_c, ac, af, s, name); g = resample(ign[name], ac, af, s, name)
         Image.fromarray((c * 255).astype(np.uint8)).save(os.path.join(OUT, f'{sid}_{name}.png'))
         look = Image.open(os.path.join(OUT, f'{sid}_{name}_look.png')).convert('RGBA')
-        m = np.asarray(look)[:, :, 3] > 128
+        m = ndimage.binary_fill_holes(np.asarray(look)[:, :, 3] > 128)  # a silhouette, holes filled like the concept's
         i = (c & m & ~g).sum(); u = ((c | m) & ~g).sum(); I += i; U += u
         res[name] = {'iou': round(i / max(1, u), 3), 'concept_only': int((c & ~m & ~g).sum()), 'model_only': int((m & ~c & ~g).sum())}
         t = np.full(c.shape + (3,), 30, np.uint8)

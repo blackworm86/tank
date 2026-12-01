@@ -421,6 +421,21 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Il Buggy predoni misurato sulla sua tavola (iterazione 174). La tavola non ha la vista dall'alto, quindi si
+  misura su tre viste (`vgrid.py` salta quelle che mancano). Sulla tavola:
+  - passo di 3 m (prima 2,4), gomme di raggio 0,46-0,48 larghe 0,4 a 0,95 m dall'asse;
+  - vasca alta fino a 1,15 m;
+  - roll-bar lungo, da z +0,4 a -0,7 a 1,72 m, che scende fino al portapacchi dietro;
+  - mitragliatrice sopra il roll-bar a 2 m;
+  - dietro i sedili carico alto: casse, taniche, sacchetti e due gomme di scorta inclinate.
+  `vehicle_measure.py` adesso riempie i buchi anche nella sagoma del modello, come già faceva per quella del concept.
+  Prima un roll-bar aperto contava come concept mancante dentro i tubi; ora si confrontano due sagome piene.
+  Con la misura nuova:
+  - Buggy da 0,76 a 0,86 (lato 0,85, fronte 0,89, retro 0,87); con la misura vecchia da 0,60 a 0,80;
+  - gli altri predoni: Carro 0,91, Semovente 0,89 (lato da 0,85 a 0,91: il vuoto tra i cingoli e lo scafo), Camion
+    0,86, Tecnica 0,84.
+  6654 triangoli (budget 8500). Prove: `i174_buggy_tavola.jpg`, `i174_buggy_confronto.jpg`,
+  `i174_buggy_prima_dopo.jpg`, `i174_buggy_vicino.jpg`, `i174_buggy_rts.jpg`.
 - Il Camion predoni misurato sulla sua tavola (iterazione 173). Quello di prima era basso per la tavola:
   - tetto della cabina a 2,78 m, sponde a 1,95, gomme di raggio 0,56;
   - sulla tavola: tetto a 3,1 m, sponde del cassone a 2,94, carico fino a 3,4, gomme di raggio 0,7 larghe 0,6.
