@@ -1,0 +1,15 @@
+# PROTOTYPE - NOT FOR PRODUCTION
+# S4.3-S4.4: the rain of blocks drawn as Bevy cubes (the S4.3 way), for the GPU comparison. No screenshots.
+#   cargo run --release -- spike.toml s4/rain.toml s4/rain-cubes.toml
+
+[measure]
+scenario = "pioggia di 256 blocchi disegnati come cubi di Bevy"
+
+[physics]
+draw_voxels = false
+
+[rain]
+peak_screenshot = ""
+
+[rain.view]
+screenshot = ""

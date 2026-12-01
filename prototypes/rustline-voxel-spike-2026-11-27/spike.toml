@@ -194,6 +194,7 @@ kg_per_weight = 37.5        # spike: a 25 cm voxel of weight 1 (concrete) is 37.
 friction = 0.7              # spike: Rapier friction of pieces and tiles
 restitution = 0.0           # spike: nothing bounces
 soft_ccd_m = 0.5            # spike: soft CCD distance (section 8: at 30 m/s a block moves 0.5 m a step)
+draw_voxels = true          # S4.4: pieces drawn as their voxels (atlas, ray marched box); false = Bevy cubes (S4.3)
 jump_vy = 1.5               # spike: evidence only, a piece touching only tiles that rises faster counts as a jump
 
 # Scripted shots from the close view of S2.3.
