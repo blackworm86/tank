@@ -421,6 +421,22 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Il motore delle schede (iterazione 157; il direttore: "passo 2"). È il passo 2 del documento "Quest, incontri e
+  fazioni: proposte". Incontri sulla strada e finestre degli insediamenti sono ora schede di dati in
+  `js/content/base/encounters.js`, lette da `js/systems/storylets.js`.
+  - **Le schede sono 17:** gli 11 incontri che erano `EVENTS` in `campaign.js` e le finestre dei 5 insediamenti che
+    erano `factionEvent` in `factions.js`. Il borgo derubato è una scheda a priorità più alta.
+  - **Cosa dice una scheda:** dove compare, cosa richiede, la priorità, le scelte. Ogni scelta ha costo, mostra
+    (nascosta) o richiede (spenta), ripeti per insediamento o per campagna, effetti, esiti con probabilità e aiuto.
+  - **Vocabolario:** condizioni ed effetti sono una lista fissa, `sCond` e `sEff`. Le qualità della campagna stanno
+    in `state.camp.q`.
+  - **Comportamento:** in gioco succede quello che succedeva prima. Le novità sono due. Le scelte rischiose mostrano
+    la parola del rischio (decisione 3: sicuro, probabile, rischioso, azzardo), salvo le trappole e i casi neutri, che
+    la nascondono. Al deposito sepolto un geniere alza la riuscita da 60% a 90%: "Apri la botola · probabile · con il
+    geniere: sicuro".
+  - **Prova:** tutte le scelte di tutte le schede eseguite senza errori. Prezzi, sconti delle fazioni, limiti
+    dell'iterazione 156 e incontri che si aprono avvicinandosi col carro come prima. Il geniere vince l'89% su 2000
+    tiri.
 - Gli insediamenti ricordano (iterazione 156; il direttore: "al momento alcune quest sembrano stranamente
   ripetibili - per esempio quelle della Comune (ex Pozzi); il giocatore interagisce con gli NPC, sceglie un outcome,
   si allontana, la quest torna disponibile all'infinito"). È il passo 1 del documento "Quest, incontri e fazioni:
