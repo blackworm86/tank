@@ -1,6 +1,6 @@
 # Rustline Commander: the game values read at startup (ADR-0001, Decision 2). Nothing of these is written in the
-# code. A value taken from the JS prototype names its source as "config.js <key> @<commit>"; a value taken from the
-# voxel spike names its file; the others give their reason.
+# code. A value taken from the JS prototype names its source as "config.js <key> @<commit>" (or the JS file it is a
+# rule of); a value taken from the voxel spike names its file; the others give their reason.
 
 [window]
 title = "Rustline Commander"
@@ -26,14 +26,107 @@ shot_exit_frames = 30        # --shot: frames waited after the screenshot so the
 font_size = 18.0
 color = [0.95, 0.95, 0.85]
 
-# P0 only: a ground and a sun so the window shows a lit 3D view. P1 replaces it with the voxel world.
-[test_scene]
-ground_size_m = 64.0
-ground_color = [0.32, 0.30, 0.24]
-sky_color = [0.53, 0.66, 0.80]
-sun_lux = 10000.0
-sun_direction = [-0.5, -1.0, -0.3]   # the way the light travels
-marker_size_m = 2.0                  # a cube in the middle, so the view shows depth and shading
-marker_color = [0.55, 0.36, 0.20]
-camera_position = [24.0, 18.0, 24.0]
-camera_look_at = [0.0, 0.0, 0.0]
+# ---- The world (P1) ---------------------------------------------------------------------------------------------------
+[world]
+voxel_m = 0.25               # 25 cm voxels: the director's choice of option A (ADR-0001)
+height_m = 48.0              # the land tops out near 30 m with the JS's terraces; room above for the towers to come
+brick_capacity = 65536       # 64 MiB of bricks in RAM and in the GPU atlas; the test map uses about half
+
+# The land: the JS's map generator, js/land.js @2d9cd4d (src/world/relief.rs).
+[relief]
+map_size_m = 192             # config.js map_size @2d9cd4d
+water_level_m = 4.0          # config.js water_level @2d9cd4d (voxels of 1 m there: metres here)
+land_relief = 11.0           # config.js land_relief @2d9cd4d
+mountain_amount = 1.0        # config.js mountain_amount @2d9cd4d (temperate biome: x1)
+mesa = true                  # mapPreset @2d9cd4d: the full map has the mesa
+lakes = true                 # mapPreset @2d9cd4d: and the lakes
+land_warp = 18.0             # config.js land_warp @2d9cd4d
+land_erosion = 1.0           # config.js land_erosion @2d9cd4d
+land_erode_max = 2.5         # config.js land_erode_max @2d9cd4d
+river_drop = 2.5             # config.js river_drop @2d9cd4d
+river_chance = 1.0           # P1 test map: always a river to look at (config.js river_chance @2d9cd4d is 0.65)
+river_fords = 1              # config.js river_fords @2d9cd4d
+wide_river = false           # the river geography's wide river: with the geographies (P6+)
+terrain_smooth = 3           # config.js terrain_smooth @2d9cd4d
+terrace_on = true            # config.js terrace_on @2d9cd4d
+terrace_step = 4.0           # config.js terrace_step @2d9cd4d
+terrace_levels = 2           # config.js terrace_levels @2d9cd4d
+terrace_low_k = 0.2          # config.js terrace_low_k @2d9cd4d
+terrace_share = 0.4          # config.js terrace_share @2d9cd4d
+
+# The voxel columns: the rules of js/world.js wgColumns @2d9cd4d in metres (src/world/columns.rs).
+[columns]
+bed_m = 1.0                  # wgColumns: y === 0, the bottom 1 m voxel
+top_m = 1.0                  # wgColumns: y === h - 1, the top 1 m voxel
+dirt_depth_m = 3.0           # wgColumns: y >= h - 3
+rock_slope_m = 2.0           # wgColumns: slope >= 2
+rock_above_m = 17.0          # wgColumns: h >= 17
+beach_m = 1.0                # wgColumns: h <= WT + 1
+strata_band_m = 5            # wgColumns: y % 5 < 2
+strata_red_m = 2
+sandy_scale_m = 9.0          # wgColumns: fbm(x / 9, z / 9, ns + 11, 2) < 0.52
+sandy_below = 0.52
+
+# ---- The view (P1) ----------------------------------------------------------------------------------------------------
+# The voxel renderer (src/presentation/voxel_render.rs, assets/shaders/voxel_env_world.wgsl): spike.toml [render].
+[render]
+atlas_bricks_xy = [64, 64]   # spike.toml: 64 x 64 bricks a layer; the layers follow from world.brick_capacity
+max_cell_steps = 320         # spike.toml: a ray across the whole map meets fewer cells than this
+sun_dir = [-0.45, 0.8, -0.4] # spike.toml
+ambient = 0.35               # spike.toml
+voxel_variation = 0.06       # spike.toml
+shadows = true               # spike.toml: the shadow ray (DESIGN.md section 3)
+fog_start_m = 160.0          # spike.toml
+fog_end_m = 420.0            # spike.toml
+fog_color = 0xa9c2d6         # spike.toml
+sky_color = 0xa9c2d6         # spike.toml
+water_clear = 0.35           # spike.toml (S3.6)
+water_absorb_m = 0.6         # spike.toml (S3.6)
+
+# The RTS camera (src/presentation/camera.rs): spike.toml [camera].
+[camera]
+fov_deg = 32.0               # config.js cam_fov @fc9b0d0 (via spike.toml)
+dist_min_m = 35.0            # config.js cam_dist_min @fc9b0d0
+dist_max_m = 160.0           # config.js cam_dist_max @fc9b0d0
+pitch_near_deg = 33.0        # spike.toml: pitch tied to zoom, 33 degrees close ...
+pitch_far_deg = 56.0         # ... 56 far
+start_focus = [0.5, 0.5]     # the middle of the map
+start_yaw_deg = 20.0         # spike.toml
+start_dist_m = 110.0         # far enough to see the river and a terrace or two
+pan_k = 0.9                  # spike.toml
+zoom_step = 0.12             # spike.toml
+turn_deg_s = 90.0            # spike.toml
+turn_deg_px = 0.25           # spike.toml
+
+# ---- The voxel materials ----------------------------------------------------------------------------------------------
+# Ids and colours of the natural ground: spike.toml [[material]] (DESIGN.md section 9, the JS's V kinds of
+# js/world.js @2d9cd4d). The code finds them by name (src/world/materials.rs). Built materials come with the buildings.
+[[material]]
+id = 1
+name = "BED"
+color = 0x3b2b22
+
+[[material]]
+id = 2
+name = "SAND"
+color = 0xd8a560
+
+[[material]]
+id = 3
+name = "DIRT"
+color = 0x9e6c47
+
+[[material]]
+id = 4
+name = "ROCK"
+color = 0x91624a
+
+[[material]]
+id = 5
+name = "RED"
+color = 0xb4573b
+
+[[material]]
+id = 7
+name = "WATER"
+color = 0x3d6e8c
