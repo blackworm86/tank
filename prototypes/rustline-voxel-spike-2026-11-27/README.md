@@ -5,8 +5,8 @@
 per voxel e con crolli fisici a blocchi rigidi, a **≥ 60 fps a 1080p** su GTX 1080 Ti / Ryzen 7 5800X / 32 GB, con 50 unità
 in campo e la camera RTS. Stack: Rust, Bevy (app ed ECS), renderer voxel wgpu fatto in casa, fisica Rapier con collider voxel (DESIGN.md §5).
 
-**Stato.** In corso, dal 2026-12-01 in parallelo alle meccaniche del gioco JS. Fase attuale: **S0, S1 e S2 (S2.1-S2.4) fatti, S2 è SÌ**, prossima S2.5
-(misura della mesh greedy solo su CPU, come riserva). Il piano completo, i budget e le fasi sono in [PLAN.md](PLAN.md). Le scelte tecniche
+**Stato.** In corso, dal 2026-12-01 in parallelo alle meccaniche del gioco JS. Fase attuale: **S0, S1 e S2 (S2.1-S2.5) fatti, S2 è SÌ**, prossima S3.1
+(danno a sfera HE: voxel tolti, brick creati e liberati, caricamento sulla GPU). Il piano completo, i budget e le fasi sono in [PLAN.md](PLAN.md). Le scelte tecniche
 e i passi di S2 e S3 sono in [DESIGN.md](DESIGN.md). Le regole di gioco di riferimento sono in [RULES-REF.md](RULES-REF.md).
 
 ## Come si lancia
@@ -28,6 +28,9 @@ Modalità (`[run] mode` in [spike.toml](spike.toml)):
   (frame, tempo GPU del passo opaco, VRAM), salva gli screenshot ed esce. Con `measure_frames = 0` la camera è
   libera: WASD o frecce per spostarsi, rotella per lo zoom (35-160 m, inclinazione da 33° a 56°), Q/E o tasto
   destro del mouse per ruotare.
+- `mesh` (S2.5): genera la mappa e misura la riserva (b) solo su CPU: mesh greedy di tutta la mappa a chunk di
+  32³ (quad, triangoli, memoria stimata, ms) e chunk rifatti dopo le esplosioni di `[mesh]`. Nessuna finestra, nulla
+  viene disegnato. Il mesher è `src/mesher.rs`.
 - `worldgen` (S2.1): genera la mappa di test in memoria, stampa brick, memoria e tempi, salva la vista
   dall'alto, poi esce. Nessuna finestra.
 - `window` (S0): finestra 1080p con il tempo per frame.
@@ -48,5 +51,6 @@ e salva l'immagine indicata. Le misure valgono solo in `--release`.
 | S2.2 primo passaggio voxel | SÌ: vista fissa a 1080p, 652 fps medi, peggiore 4,41 ms, p99 2,05 ms; GPU del passo opaco (voxel + cubo) 1,16 ms medi (budget dei raggi primari 3,5 ms); texture voxel 130 MiB, VRAM +515 MB, RAM 527 MB; il cubo Bevy mezzo interrato copre e viene coperto. Scarto da DESIGN.md §3: il passaggio è un materiale Bevy sulla scatola del mondo invece di un triangolo a schermo intero (stesso costo per pixel, molto meno codice); se S2.4 lo smentisce si torna al piano (2026-12-01) | `evidence/s2-2-first-pass.png`, `evidence/perf.tsv` |
 | S2.3 camera e luce | SÌ: ombre del sole con un secondo raggio, acqua, camera RTS. Tre viste a 1080p: vicina 348 fps (p99 7,68 ms, GPU 2,29 ms), media 444 fps (p99 2,84 ms, GPU 1,89 ms), lontana 428 fps (p99 2,49 ms, GPU 1,95 ms); budget GPU raggi + ombre 6 ms. La vista vicina ha un p99 alto non spiegato (prima vista dopo il riscaldamento): da guardare in S2.4. L'acqua è un piano trasparente Bevy, più grigia che blu dopo il tonemapping (2026-12-01) | `evidence/s2-3-near.png`, `evidence/s2-3-mid.png`, `evidence/s2-3-far.png`, `evidence/perf.tsv` |
 | S2.4 volo di 60 s (sì/no di S2) | **S2 SÌ.** Volo di 60 s sopra tutta la mappa (fiume, città, vista d'insieme a 160 m, gola), ombre e acqua a 1080p: 490 fps medi, p99 2,90 ms, un solo frame sopra 16,6 ms (19,89 ms); GPU del passo opaco 1,68 ms medi, p99 2,47, peggiore 4,04; VRAM +526 MB, RAM 530 MB, avvio 1,26 s. Il log per frame spiega i picchi: quelli sopra 10 ms cadono esattamente sui tre screenshot (16, 32 e 40 s), con la GPU a 1,2-1,8 ms, quindi è la cattura; e nei primi 0,75 s dopo il riscaldamento c'è un transitorio di CPU (49 frame sopra 5 ms, GPU 1,6 ms), che spiega anche il p99 della vista vicina di S2.3. Volo di controllo senza screenshot e con 900 frame di riscaldamento: 498 fps, peggiore 4,54 ms, p99 2,91 ms, 0 frame sopra 16,6 ms, GPU p99 2,54 ms, avvio 1,20 s. Budget di S2 rispettati con ampio margine: frame ≤ 16,6 ms, GPU ≤ 10 ms, VRAM ≤ 3 GB, avvio ≤ 5 s (2026-12-01) | `evidence/s2-4-river.png`, `evidence/s2-4-whole-map.png`, `evidence/s2-4-gorge.png`, `evidence/s2-4-frames.tsv`, `evidence/perf.tsv` |
+| S2.5 riserva misurata | Misurata, non serve: mesh greedy a chunk di 32³, solo CPU e un thread. Tutta la mappa dà 252.619 quad = **505.238 triangoli** (2.172 chunk con facce su 8.192, al massimo 1.152 quad in un chunk), circa 13 MiB di mesh a 8 B per vertice; DESIGN.md stimava 2-6 milioni, sono quattro volte meno. Tutta la mappa in 1,23 s; un chunk 0,56 ms medi, p99 0,65 ms. Cinque esplosioni di 2 m (5.888 voxel tolti): 11 chunk rifatti, mediana 0,54 ms, peggiore 0,57 ms, esplosione peggiore 2,07 ms in tutto (tocca fino a 4 chunk). La riserva quindi regge: in S3.3 (budget di 2 ms per frame) andrebbe su più thread (non ho misurato quanto pesa la copia del chunk dalla brickmap rispetto al mesher). Il danno dei voxel non entra nelle mesh (servirebbe un attributo per vertice). 6 test nuovi, 22 in tutto (2026-12-01) | `src/mesher.rs`, `evidence/perf.tsv` |
 
 Il verdetto finale andrà in `SPIKE-NOTE.md` (S6).
