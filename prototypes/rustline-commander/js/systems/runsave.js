@@ -21,14 +21,14 @@ function saveRun(at) {
   const R = at === 'map'
     ? { at, seed, camp: clone(state.camp), carry: clone(state.carry), carryT: state.carryT || 0, hull: HULL_PICK.id }
     : Object.assign({ at }, E);
-  R.v = 1; R.when = Date.now(); R.campSeed = campSeed;
+  R.v = 2; R.when = Date.now(); R.campSeed = campSeed; // iteration 158: version 2, the campaign is a region (a version-1 save cannot be resumed)
   const map = at === 'map'; // at a sector's entry the sector is already built: its squads and scrap are the ones on the field
   R.sum = { sector: map ? state.camp.sector + 1 : state.camp.sector, hull: (C && C.hull) || state.hull || HULL_PICK.id, scrap: map ? C.scrap : state.scrap,
     men: map ? C.squads.reduce((a, q) => a + q.mem.length, 0) : state.squads.reduce((a, q) => a + alive(q).length, 0), at };
   try { localStorage.setItem(RUN_KEY, JSON.stringify(R)); } catch (e) { /* not kept: a private window, a full disk */ }
 }
 /** The saved run, or null. */
-function loadRunSave() { try { const R = JSON.parse(localStorage.getItem(RUN_KEY) || 'null'); return R && R.v === 1 && R.camp ? R : null; } catch (e) { return null; } }
+function loadRunSave() { try { const R = JSON.parse(localStorage.getItem(RUN_KEY) || 'null'); return R && R.v === 2 && R.camp ? R : null; } catch (e) { return null; } }
 function clearRunSave() { try { localStorage.removeItem(RUN_KEY); } catch (e) { /* nothing to wipe */ } }
 
 /** From now on this run writes its checkpoints (a real run, not a test map); the first one is the sector just entered. */
@@ -47,13 +47,15 @@ function resumeRun() {
     state.carry = clone(R.carry); state.saveOn = true; scene = 'campaign';
   } else {
     startNode(campNode(R.node), R.carry); state.goScene = null; state.saveOn = true; scene = 'play';
-    say('Radio', 'Run ripresa: settore ' + state.camp.sector + '/8 dal suo ingresso.', '#9fe3a0');
+    say('Radio', 'Run ripresa: tappa ' + state.camp.sector + ', dal suo ingresso.', '#9fe3a0');
   }
   return true;
 }
 /** One line about the saved run, for the title. */
 function runSaveLine(R) {
   const s = R.sum || {}, d = new Date(R.when);
-  return 'Settore ' + (s.sector || '?') + '/8' + (s.at === 'map' ? ' (mappa della campagna)' : '') + ' · ' + (HULLS[s.hull] ? HULLS[s.hull].short : s.hull) + ' · ' + (s.scrap || 0) + ' rottami · ' + (s.men || 0) + ' uomini · ' +
+  return 'Tappa ' + (s.sector || '?') + (s.at === 'map' ? ' (mappa della campagna)' : '') + ' · ' + (HULLS[s.hull] ? HULLS[s.hull].short : s.hull) + ' · ' + (s.scrap || 0) + ' rottami · ' + (s.men || 0) + ' uomini · ' +
     d.toLocaleDateString('it-IT') + ' ' + d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
 }
+/** A save from before iteration 158 (the old campaign map), which cannot be resumed: the title says so. */
+function oldRunSave() { try { const R = JSON.parse(localStorage.getItem(RUN_KEY) || 'null'); return !!(R && R.v !== 2); } catch (e) { return false; } }

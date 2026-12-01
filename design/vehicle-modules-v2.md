@@ -421,6 +421,22 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- La regione aperta e il fronte dell'Orda (iterazione 158; il direttore: "Regione aperta, ma l'avanzamento
+  dell'Orda elimina opzioni; il giocatore non può tornare nei settori overrun dall'orda"). È la prima delle tre
+  iterazioni del passo 4 (fazioni sul territorio). La mappa della campagna non è più a 8 colonne: è una regione con
+  24 settori (`region_sectors`, più partenza ed esercito) collegati da strade percorribili nei due sensi, che non si
+  incrociano e senza vicoli ciechi (ogni settore ha una strada più in profondità). Prima il terreno: cinque macchie di
+  bioma, la strada grande (la via più corta da un lato all'altro), due città, tre pozzi e tre passi, che decidono
+  zona e forma del settore. La profondità (1-8, dalla posizione orizzontale) prende il posto della colonna per la
+  difficoltà. Il fronte dell'Orda è una linea curva che parte `front_spare` mosse (3) dietro un carro che va dritto e
+  avanza di un passo a ogni mossa: i settori che raggiunge sono perduti, bruciati sulla mappa. Un settore già visitato
+  si attraversa senza giocarlo (la mossa conta), ma non se il fronte ci arriva con quella mossa. Se il fronte arriva
+  per primo nel settore in cui entri, i cacciatori arrivano a metà tempo (`front_caught_k`). Il SITREP e la riga sotto
+  la minimappa dicono la tappa (settori giocati) e la profondità; la mappa mostra il fronte e dove arriverà alla
+  prossima mossa. Il salvataggio della run passa alla versione 2: una run salvata prima non si riprende, e il titolo
+  lo dice. Su 300 campagne generate: nessuna strada incrociata, tutti i settori raggiungibili, e la via diretta lascia
+  2-3 mosse di margine (mai raggiunta dal fronte). Le fazioni restano tirate settore per settore: zone, stati e forza
+  sono l'iterazione 159.
 - Il motore delle schede (iterazione 157; il direttore: "passo 2"). È il passo 2 del documento "Quest, incontri e
   fazioni: proposte". Incontri sulla strada e finestre degli insediamenti sono ora schede di dati in
   `js/content/base/encounters.js`, lette da `js/systems/storylets.js`.

@@ -554,6 +554,7 @@ function drawTitle() {
     button(W / 2 - 470, H - 190, 450, 44, 'Continua la run  (C)', resumeRun, { size: 20 }); // under the level panel, clear of the hull cards
     text(runSaveLine(R), W / 2 - 245, H - 130, 13, '#e8dcc8');
   }
+  else if (oldRunSave()) text('La run salvata è di una versione precedente (la mappa della campagna è cambiata): non si può riprendere.', W / 2 - 245, H - 150, 13, '#c8a888'); // iteration 158
   rrect(W / 2 - 200, H - 100, 400, 50, 8, 'rgba(60,40,22,0.92)', '#d9a35a');
   text(R ? 'Invio: nuova run (sovrascrive quella salvata)' : 'Invio per iniziare', W / 2, H - 75, R ? 17 : 26, '#fff2d8');
   button(W / 2 + 220, H - 96, 200, 42, 'Mappa di test  (T)', goTest, { size: 15 }); // no enemies: driving, orders, cover
@@ -569,7 +570,7 @@ function drawEnd(win) {
   text(state.gained || (win ? 'Vittoria' : 'Game over'), W / 2, 130, 44, win ? '#b6f08a' : '#ff9a7a');
   const mins = Math.floor(state.t / 60), secs = Math.floor(state.t % 60);
   const T = (state.carryT || 0) + state.t, mm = Math.floor(T / 60), ss = Math.floor(T % 60);
-  const rows = [['Settori attraversati', (state.camp ? state.camp.sector : 1) + ' / 8'], ['Campi ripuliti', state.camps], ['Predoni abbattuti', state.kills], ['Rottami in tasca', state.scrap], ['Durata', mm + ' min ' + ss + ' s'], ['Nuovi achievement', (state.newAch || []).length ? state.newAch.join(', ') : 'nessuno']];
+  const rows = [['Settori giocati', String(state.camp ? state.camp.sector : 1)], ['Campi ripuliti', state.camps], ['Predoni abbattuti', state.kills], ['Rottami in tasca', state.scrap], ['Durata', mm + ' min ' + ss + ' s'], ['Nuovi achievement', (state.newAch || []).length ? state.newAch.join(', ') : 'nessuno']];
   rows.forEach((r, i) => { text(r[0], W / 2 - 300, 186 + i * 28, 18, HC.text, 'left'); text(String(r[1]), W / 2 + 300, 186 + i * 28, i === 5 ? 14 : 18, i === 5 ? HC.gold : HC.text, 'right'); });
   drawAchievements(W / 2 - 300, 370);
   button(W / 2 - 330, 556, 320, 46, 'Nuova run · ' + HULLS[HULL_PICK.id].name + '  (R / Invio)', restartRun, { size: 15 });

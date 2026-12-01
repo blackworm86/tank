@@ -37,7 +37,7 @@ function startLevelTest() {
   const P = LEVEL_PICK, R = levelRows(), pick = k => R.find(r => r[2] === k)[1][P[k]].id;
   if (P.same && LEVEL_SEED) { CONFIG.seed = LEVEL_SEED; runNo = 0; }
   reset(n0 => {
-    const c = pick('col'), n = state.camp.cols[c][0]; // the sector of that column (its enemies, scrap and mission)
+    const c = pick('col'), n = nodesAtDepth(c)[0]; // the sector of that depth (iteration 158) (its enemies, scrap and mission)
     n.layout = pick('layout');
     const g = pick('geo'), b = pick('biome'), s = pick('shape');
     if (g) { n.geo = g; n.geo2 = null; }

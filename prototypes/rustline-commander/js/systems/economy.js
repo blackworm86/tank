@@ -34,7 +34,7 @@ function endRun() {
   const sector = state.camp ? state.camp.sector : 1;
   if (state.saveOn) { clearRunSave(); state.saveOn = false; } // iteration 155: a run that ended leaves no save behind
   checkAch();
-  state.gained = win ? 'L\'Orda è respinta!' : 'Il carro comando è perso · settore ' + sector + '/8';
+  state.gained = win ? 'L\'Orda è respinta!' : 'Il carro comando è perso · tappa ' + sector;
   state.goScene = win ? 'results' : 'over';
   state.result = null;
 }
