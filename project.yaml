@@ -25,3 +25,36 @@ framework:
 # here. `/project-settings --local <key>=<value>` writes there; `/project-settings <key>=<value>`
 # edits this file. See `.claude/docs/config-resolution.md` for the full
 # precedence order.
+
+# Engine: ADR-0001 (docs/architecture/adr-0001-engine-rust-bevy.md), accepted 2026-12-01.
+# Bevy is not a row of the studio's engine table (.claude/engines/engines.tsv), so the folders and
+# commands are written out here rather than inherited from a row.
+engine:
+  name: Bevy
+  version: "0.20.1"
+  language: Rust
+  rendering: "custom voxel ray marcher on wgpu 30 (brickmap 8^3)"
+  physics: "bevy_rapier3d 0.37.0"
+  code_root: src
+  test_root: tests
+
+# No engine-specialist agents exist for Bevy: the general programmers handle it (ADR-0001, Consequences).
+specialists:
+  code: engine-programmer
+  shader: technical-artist
+  ui: ui-programmer
+
+commands:
+  build: "cargo build --release"
+  test: "cargo test --release"
+  run: "cargo run --release"
+  smoke: "cargo run --release -- --smoke"
+
+platform:
+  targets: [Windows]
+  primary_input: keyboard_mouse
+
+# Budgets from the voxel spike (prototypes/rustline-voxel-spike-2026-11-27/SPIKE-NOTE.md).
+performance:
+  target_framerate: 60
+  frame_budget_ms: 16.6

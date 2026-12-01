@@ -1,0 +1,39 @@
+# Rustline Commander: the game values read at startup (ADR-0001, Decision 2). Nothing of these is written in the
+# code. A value taken from the JS prototype names its source as "config.js <key> @<commit>"; a value taken from the
+# voxel spike names its file; the others give their reason.
+
+[window]
+title = "Rustline Commander"
+width = 1920                 # the budget machine's screen, 1080p (SPIKE-NOTE.md)
+height = 1080
+vsync = false                # measured without vsync, as in the spike; a player setting comes with the options menu
+
+[sim]
+fixed_hz = 60.0              # spike.toml [physics] hz: the fixed step of the simulation (S4-SOLVER.md section 8)
+seed = 0                     # config.js seed @2d9cd4d: 0 = a new seed each run, any other value fixes it
+
+[measure]
+warmup_frames = 120          # frames left out of the numbers while the first pipelines compile
+window_frames = 600          # the overlay's worst and p99 are over the last 10 s at 60 fps
+budget_ms = 16.6             # 60 fps (production/porting-plan.md, rule 3)
+
+[run]
+smoke_frames = 300           # --smoke: frames drawn before a clean exit; past the warm-up, so 180 are measured
+shot_after_frames = 240      # --shot: the screenshot is taken after warm-up and a full second more
+shot_exit_frames = 30        # --shot: frames waited after the screenshot so the file is written
+
+[overlay]
+font_size = 18.0
+color = [0.95, 0.95, 0.85]
+
+# P0 only: a ground and a sun so the window shows a lit 3D view. P1 replaces it with the voxel world.
+[test_scene]
+ground_size_m = 64.0
+ground_color = [0.32, 0.30, 0.24]
+sky_color = [0.53, 0.66, 0.80]
+sun_lux = 10000.0
+sun_direction = [-0.5, -1.0, -0.3]   # the way the light travels
+marker_size_m = 2.0                  # a cube in the middle, so the view shows depth and shading
+marker_color = [0.55, 0.36, 0.20]
+camera_position = [24.0, 18.0, 24.0]
+camera_look_at = [0.0, 0.0, 0.0]

@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed
+Accepted (2026-12-01, dal direttore: "Accetto")
 
 > **Who may move this to `Accepted`: the user, or `technical-director` on the
 > user's explicit confirmation. No other agent, and no skill on its own.**

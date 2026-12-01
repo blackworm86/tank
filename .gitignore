@@ -178,3 +178,7 @@ $RECYCLE.BIN/
 # tools/asset-pipeline writes .blend files, previews and reports here; the specs rebuild them.
 /tools/asset-pipeline/out/
 __pycache__/
+
+# === Rust (ADR-0001) ===
+# Cargo build output, several GB, never committed.
+/target/
