@@ -6,7 +6,7 @@ per voxel e con crolli fisici a blocchi rigidi, a **≥ 60 fps a 1080p** su GTX 
 in campo e la camera RTS. Stack: Rust, Bevy (app ed ECS), renderer voxel wgpu fatto in casa, fisica Rapier con collider voxel (DESIGN.md §5).
 
 **Stato.** In corso, dal 2026-12-01 in parallelo alle meccaniche del gioco JS. Fase attuale: **S0, S1, S2 e S3 fatti (S3.4 non è servita), S2 e S3 sono SÌ, S3.6 (fuoco, fumo e
-acqua semplice) fatta**, S4 (crolli) **SÌ** (approvato dal direttore il 2026-12-01, con la nota sulla fisica peggiore di un passo: 3,55 ms sotto carico, p99 2,34); **S5 fatto** (2 minuti a carico completo con 50 unità: frame peggiore 8,66 ms, p99 3,53-3,83 ms, 0 sopra 16,6 ms); prossimo **S6** (il verdetto, `SPIKE-NOTE.md`). Il piano completo, i budget e le fasi sono in [PLAN.md](PLAN.md). Le scelte tecniche
+acqua semplice) fatta**, S4 (crolli) **SÌ** (approvato dal direttore il 2026-12-01, con la nota sulla fisica peggiore di un passo: 3,55 ms sotto carico, p99 2,34); **S5 fatto** (2 minuti a carico completo con 50 unità: frame peggiore 8,66 ms, p99 3,53-3,83 ms, 0 sopra 16,6 ms); **S6 in bozza**: il verdetto proposto è SÌ, in [SPIKE-NOTE.md](SPIKE-NOTE.md), e lo decide il direttore. Il piano completo, i budget e le fasi sono in [PLAN.md](PLAN.md). Le scelte tecniche
 e i passi di S2 e S3 sono in [DESIGN.md](DESIGN.md); il risolutore dei crolli e i passi di S4 sono in [S4-SOLVER.md](S4-SOLVER.md). Le regole di gioco di riferimento sono in [RULES-REF.md](RULES-REF.md).
 
 ## Come si lancia
