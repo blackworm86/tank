@@ -40,6 +40,8 @@ pub struct RenderCfg {
     pub ambient: f32,
     /// How much each voxel's shade differs from the next (0 = flat).
     pub voxel_variation: f32,
+    /// Sun shadows by a second ray (S2.3); off = the S2.2 pass.
+    pub shadows: bool,
     /// Fog: distance in metres where it starts and where it is full, and its colour (sRGB).
     pub fog_start_m: f32,
     pub fog_end_m: f32,
@@ -57,7 +59,7 @@ pub struct VoxelParams {
     pub cdims: UVec4,
     /// Atlas size in bricks (xyz).
     pub atlas: UVec4,
-    /// Voxel side in metres (x), ambient (y), per-voxel variation (z).
+    /// Voxel side in metres (x), ambient (y), per-voxel variation (z), shadows on 1 / off 0 (w).
     pub scale: Vec4,
     /// Sun direction (xyz, towards the sun).
     pub sun: Vec4,
@@ -176,7 +178,7 @@ pub fn build_gpu_data(world: &VoxelWorld, mats: &MaterialTable, cfg: &RenderCfg,
         dims: UVec4::new(world.dims[0] as u32, world.dims[1] as u32, world.dims[2] as u32, B as u32),
         cdims: UVec4::new(cd[0] as u32, cd[1] as u32, cd[2] as u32, cfg.max_cell_steps),
         atlas: ad.extend(0),
-        scale: Vec4::new(voxel_m, cfg.ambient, cfg.voxel_variation, 0.0),
+        scale: Vec4::new(voxel_m, cfg.ambient, cfg.voxel_variation, if cfg.shadows { 1.0 } else { 0.0 }),
         sun: sun.extend(0.0),
         fog: linear_rgb(cfg.fog_color).extend(cfg.fog_start_m / voxel_m),
         fog_end: Vec4::new(cfg.fog_end_m / voxel_m, 0.0, 0.0, 0.0),

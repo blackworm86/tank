@@ -2,9 +2,11 @@
 // Rustline Commander voxel spike. Three modes, chosen by spike.toml [run] mode:
 // - "window" (S0): a window that shows frame time and records one measurement row;
 // - "worldgen" (S2.1): builds the test map in memory, saves its top view and one measurement row;
-// - "voxel" (S2.2): builds the map, uploads it to the GPU and draws it with the voxel pass from a fixed view,
-//   with a Bevy cube half buried in the ground; measures frame time, GPU time of the pass and VRAM.
+// - "voxel" (S2.2-S2.3): builds the map, uploads it to the GPU and draws it with the voxel pass, with the RTS
+//   camera, sun shadows, water and a Bevy cube half buried in the ground. With [[view]]s in spike.toml it measures
+//   each view in turn (frame time, GPU time of the pass, VRAM) and exits; without, the camera is free.
 
+mod camera;
 mod materials;
 mod render;
 mod voxel;
@@ -34,8 +36,11 @@ struct SpikeConfig {
     world: voxel::WorldCfg,
     map: worldgen::MapCfg,
     render: render::RenderCfg,
-    camera: CameraCfg,
+    camera: camera::CameraCfg,
     scene: SceneCfg,
+    /// Views measured in turn (voxel mode); none = free camera.
+    #[serde(default)]
+    view: Vec<camera::ViewCfg>,
     material: Vec<materials::MaterialDef>,
 }
 
@@ -43,16 +48,6 @@ struct SpikeConfig {
 struct RunCfg {
     /// "window", "worldgen" or "voxel".
     mode: String,
-}
-
-/// The fixed view of S2.2 (S2.3 brings the RTS camera).
-#[derive(Deserialize, Clone, Debug)]
-struct CameraCfg {
-    /// Camera position and the point it looks at, in metres (x east, y up, z south).
-    pos_m: [f32; 3],
-    look_at_m: [f32; 3],
-    /// Vertical field of view in degrees.
-    fov_deg: f32,
 }
 
 /// The Bevy mesh that checks the voxels and the meshes hide each other right (S2.2).
@@ -64,6 +59,8 @@ struct SceneCfg {
     cube_color: u32,
     /// Sunlight on the cube (lux) and the direction it comes from (towards the sun, as render.sun_dir).
     sun_lux: f32,
+    /// Opacity of the water plane (its colour and height come from [map]).
+    water_alpha: f32,
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -83,6 +80,9 @@ struct OverlayCfg {
 struct MeasureCfg {
     /// Frames skipped before measuring (shader compile, first uploads).
     warmup_frames: u32,
+    /// Frames skipped after each change of view, before measuring it.
+    #[serde(default)]
+    view_warmup_frames: u32,
     /// Frames measured after the warm-up; 0 disables the measurement.
     measure_frames: u32,
     /// Screenshot taken when the measurement ends ("" = none).
@@ -113,6 +113,11 @@ fn load_config_from(path: &PathBuf) -> SpikeConfig {
 #[derive(Resource, Default)]
 struct Measure {
     frame: u32,
+    /// Which run (view) is being measured, and its frame count.
+    run: usize,
+    run_frame: u32,
+    /// Waiting until this frame for a screenshot to reach the disk before the next view.
+    shot_until: Option<u32>,
     samples: Vec<f64>,
     /// GPU time of the main opaque pass per measured frame (when the GPU reports it).
     gpu: Vec<f64>,
@@ -140,6 +145,7 @@ struct VoxelInit {
     params: Option<render::VoxelParams>,
     /// Ground height (m) under the cube.
     cube_ground_m: f32,
+    heights: Option<camera::HeightMap>,
     world_m: Vec3,
     gpu_mib: f64,
     bricks: usize,
@@ -182,6 +188,7 @@ fn build_voxel_init(cfg: &SpikeConfig) -> VoxelInit {
         atlas: Some(atlas),
         params: Some(params),
         cube_ground_m,
+        heights: Some(camera::HeightMap { nx: world.dims[0], nz: world.dims[2], voxel_m: vm, h: world.heights.clone() }),
         world_m: Vec3::new(world.dims[0] as f32, world.dims[1] as f32, world.dims[2] as f32) * vm,
         gpu_mib: bytes as f64 / 1048576.0,
         bricks: s.bricks_live,
@@ -210,11 +217,31 @@ fn setup_voxel(
         NotShadowReceiver,
     ));
     let c = &cfg.camera;
+    let hm = init.heights.take().expect("height map");
+    let rig = match cfg.view.first() {
+        Some(v) => camera::RtsCamera::from_view(v),
+        None => camera::RtsCamera { focus: Vec2::from(c.start_focus_m), yaw: c.start_yaw_deg.to_radians(), dist: c.start_dist_m },
+    };
     commands.spawn((
         Camera3d::default(),
         Projection::Perspective(PerspectiveProjection { fov: c.fov_deg.to_radians(), ..default() }),
         Msaa::Off,
-        Transform::from_translation(Vec3::from(c.pos_m)).looking_at(Vec3::from(c.look_at_m), Vec3::Y),
+        camera::rig_transform(c, &rig, &hm),
+        rig,
+    ));
+    commands.insert_resource(hm);
+    // Water: one transparent plane at the water level over the whole map, drawn after the voxels (depth-tested).
+    let wc = cfg.map.water_color;
+    commands.spawn((
+        Mesh3d(meshes.add(Plane3d::default().mesh().size(wm.x, wm.z))),
+        MeshMaterial3d(smats.add(StandardMaterial {
+            base_color: Color::srgba_u8((wc >> 16) as u8, (wc >> 8) as u8, wc as u8, (cfg.scene.water_alpha * 255.0) as u8),
+            alpha_mode: AlphaMode::Blend,
+            unlit: true,
+            ..default()
+        })),
+        Transform::from_xyz(wm.x * 0.5, cfg.map.water_m, wm.z * 0.5),
+        NotShadowCaster,
     ));
     commands.insert_resource(ClearColor(Color::srgb_u8(
         (cfg.render.sky_color >> 16) as u8,
@@ -408,7 +435,8 @@ fn run_window(cfg: SpikeConfig) {
         let init = build_voxel_init(&cfg);
         app.add_plugins(MaterialPlugin::<render::VoxelMaterial>::default())
             .insert_resource(init)
-            .add_systems(Startup, setup_voxel);
+            .add_systems(Startup, setup_voxel)
+            .add_systems(Update, (camera::rts_control.run_if(free_camera), camera::rts_apply).chain().after(measure));
     } else {
         app.add_systems(Startup, setup).add_systems(Update, spin);
     }
@@ -471,19 +499,28 @@ fn update_overlay(
         .unwrap_or(0.0);
     let worst = measure.samples.iter().cloned().fold(0.0, f64::max);
     let gpu = opaque_gpu_ms(&diagnostics).map(|g| format!("   GPU passo opaco {g:.2} ms")).unwrap_or_default();
+    let view = cfg.view.get(measure.run).map(|v| format!(" - vista {}", v.name)).unwrap_or_default();
+    let warm = if measure.run == 0 { cfg.measure.warmup_frames } else { cfg.measure.view_warmup_frames };
     let state = if measure.done {
         "misura salvata".to_string()
-    } else if measure.frame < cfg.measure.warmup_frames {
-        format!("riscaldamento {}/{}", measure.frame, cfg.measure.warmup_frames)
+    } else if cfg.measure.measure_frames == 0 {
+        "camera libera: WASD/frecce, rotella, Q/E o tasto destro".to_string()
+    } else if measure.run_frame < warm {
+        format!("riscaldamento {}/{warm}", measure.run_frame)
     } else {
         format!("misura {}/{}", measure.samples.len(), cfg.measure.measure_frames)
     };
     for mut text in &mut q {
         text.0 = format!(
-            "Rustline voxel spike - {} - {}\nfps {fps:.0}   frame {ms:.2} ms   peggiore {worst:.2} ms{gpu}\n{state}",
+            "Rustline voxel spike - {} - {}{view}\nfps {fps:.0}   frame {ms:.2} ms   peggiore {worst:.2} ms{gpu}\n{state}",
             cfg.measure.phase, cfg.measure.scenario
         );
     }
+}
+
+/// The camera is the player's when no measured view is running.
+fn free_camera(cfg: Res<SpikeConfig>, m: Res<Measure>) -> bool {
+    cfg.view.is_empty() || cfg.measure.measure_frames == 0 || m.done
 }
 
 fn measure(
@@ -493,19 +530,49 @@ fn measure(
     diagnostics: Res<DiagnosticsStore>,
     vram_base: Res<VramBase>,
     init: Option<Res<VoxelInit>>,
+    mut rigs: Query<&mut camera::RtsCamera>,
     mut m: ResMut<Measure>,
     mut exit: MessageWriter<AppExit>,
 ) {
     m.frame += 1;
     if let Some(at) = m.exit_at {
-        // Leave a few frames for the screenshot to reach the disk.
         if m.frame >= at {
             exit.write(AppExit::Success);
         }
         return;
     }
     let mc = &cfg.measure;
-    if m.done || mc.measure_frames == 0 || m.frame <= mc.warmup_frames {
+    if m.done || mc.measure_frames == 0 {
+        return;
+    }
+    // After a view's screenshot: wait for it to reach the disk, then the next view (or the end).
+    if let Some(until) = m.shot_until {
+        if m.frame < until {
+            return;
+        }
+        m.shot_until = None;
+        m.run += 1;
+        m.run_frame = 0;
+        m.samples.clear();
+        m.gpu.clear();
+        if m.run >= cfg.view.len().max(1) {
+            m.done = true;
+            if mc.exit_when_done {
+                m.exit_at = Some(m.frame + 5);
+            }
+            return;
+        }
+    }
+    if m.run_frame == 0 {
+        if let Some(v) = cfg.view.get(m.run) {
+            for mut rig in &mut rigs {
+                *rig = camera::RtsCamera::from_view(v);
+            }
+        }
+    }
+    m.run_frame += 1;
+    let warm = if m.run == 0 { mc.warmup_frames } else { mc.view_warmup_frames };
+    if m.run_frame <= warm {
         return;
     }
     m.samples.push(time.delta().as_secs_f64() * 1000.0);
@@ -515,7 +582,12 @@ fn measure(
     if (m.samples.len() as u32) < mc.measure_frames {
         return;
     }
-    m.done = true;
+    let view = cfg.view.get(m.run);
+    let scenario = match view {
+        Some(v) => format!("{}, vista {}", mc.scenario, v.name),
+        None => mc.scenario.clone(),
+    };
+    let shot = view.map(|v| v.screenshot.clone()).unwrap_or_else(|| mc.screenshot.clone());
 
     let mut sorted = m.samples.clone();
     sorted.sort_by(|a, b| a.total_cmp(b));
@@ -540,23 +612,21 @@ fn measure(
     let world = init
         .map(|i| format!("; {} brick, texture voxel {:.1} MiB", i.bricks, i.gpu_mib))
         .unwrap_or_default();
-    info!("{} measure: fps {fps:.1}, worst {worst:.2} ms, p99 {p99:.2} ms, {gpu}, VRAM +{vram} MB, RAM {ram} MB", mc.phase);
+    info!("{} {scenario}: fps {fps:.1}, worst {worst:.2} ms, p99 {p99:.2} ms, {gpu}, VRAM +{vram} MB, RAM {ram} MB", mc.phase);
 
     let date = today();
+    let shadows = if cfg.run.mode == "voxel" { format!(", ombre {}", if cfg.render.shadows { "sì" } else { "no" }) } else { String::new() };
     let row = format!(
-        "{date}\t{}\t{}\t{fps:.1}\t{worst:.2}\t{p99:.2}\t{vram}\t{ram}\t{}x{} vsync={} frames={}; {gpu}{world}; vram = delta GPU totale (nvidia-smi), ram = working set di picco\n",
-        mc.phase, mc.scenario, cfg.window.width, cfg.window.height, cfg.window.vsync, sorted.len()
+        "{date}\t{}\t{scenario}\t{fps:.1}\t{worst:.2}\t{p99:.2}\t{vram}\t{ram}\t{}x{} vsync={} frames={}{shadows}; {gpu}{world}; vram = delta GPU totale (nvidia-smi), ram = working set di picco\n",
+        mc.phase, cfg.window.width, cfg.window.height, cfg.window.vsync, sorted.len()
     );
     append_perf_row(&mc.perf_tsv, &row);
 
-    if !mc.screenshot.is_empty() {
-        commands
-            .spawn(Screenshot::primary_window())
-            .observe(save_to_disk(mc.screenshot.clone()));
+    if !shot.is_empty() {
+        commands.spawn(Screenshot::primary_window()).observe(save_to_disk(shot));
     }
-    if mc.exit_when_done {
-        m.exit_at = Some(m.frame + 30);
-    }
+    // Leave a few frames for the screenshot to reach the disk before the camera moves.
+    m.shot_until = Some(m.frame + 30);
 }
 
 /// UTC date as YYYY-MM-DD without extra crates (the TSV column is data_utc).
