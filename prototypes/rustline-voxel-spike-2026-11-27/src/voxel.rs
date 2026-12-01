@@ -548,6 +548,53 @@ impl VoxelWorld {
         }
     }
 
+    /// S4.3: the materials of the box [lo, lo + n), air outside the world; index x + nx * (y + ny * z). Copied cell
+    /// by cell (a uniform cell fills its rows, a brick copies its bytes), for the physics tiles.
+    pub fn copy_mats(&self, lo: [i32; 3], n: [usize; 3]) -> Vec<u8> {
+        let mut out = vec![0u8; n[0] * n[1] * n[2]];
+        let d = self.dims.map(|v| v as i32);
+        let a = [lo[0].max(0), lo[1].max(0), lo[2].max(0)];
+        let b = [(lo[0] + n[0] as i32).min(d[0]), (lo[1] + n[1] as i32).min(d[1]), (lo[2] + n[2] as i32).min(d[2])];
+        if a[0] >= b[0] || a[1] >= b[1] || a[2] >= b[2] {
+            return out;
+        }
+        let bi = B as i32;
+        for cz in a[2] / bi..=(b[2] - 1) / bi {
+            for cy in a[1] / bi..=(b[1] - 1) / bi {
+                for cx in a[0] / bi..=(b[0] - 1) / bi {
+                    let cell = self.cell(self.cell_index(cx as usize, cy as usize, cz as usize));
+                    let (ax, bx) = (a[0].max(cx * bi), b[0].min(cx * bi + bi));
+                    let (ay, by) = (a[1].max(cy * bi), b[1].min(cy * bi + bi));
+                    let (az, bz) = (a[2].max(cz * bi), b[2].min(cz * bi + bi));
+                    match cell {
+                        Cell::Empty(_) => {}
+                        Cell::Uniform(m) => {
+                            for zz in az..bz {
+                                for yy in ay..by {
+                                    let row = (ax - lo[0]) as usize + n[0] * ((yy - lo[1]) as usize + n[1] * (zz - lo[2]) as usize);
+                                    out[row..row + (bx - ax) as usize].fill(m);
+                                }
+                            }
+                        }
+                        Cell::Brick(br) => {
+                            let o = br as usize * BRICK_BYTES;
+                            for zz in az..bz {
+                                for yy in ay..by {
+                                    let row = (ax - lo[0]) as usize + n[0] * ((yy - lo[1]) as usize + n[1] * (zz - lo[2]) as usize);
+                                    for xx in ax..bx {
+                                        out[row + (xx - ax) as usize] =
+                                            self.bricks[o + 2 * Self::local(xx as usize, yy as usize, zz as usize)];
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+
     /// Bricks in use (slots taken less the free ones), without walking the grid.
     pub fn bricks_in_use(&self) -> usize {
         self.bricks.len() / BRICK_BYTES - self.free.len()

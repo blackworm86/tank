@@ -207,6 +207,10 @@ disegnano voxel identici nello stesso punto: non si vede.
 **Rete di sicurezza:** un pezzo fuori mappa o più di 1 m sotto la mappa delle altezze diventa macerie in
 superficie.
 
+**Esito di S4.3 (2026-12-01).** Con 256 blocchi la forma `Voxels` costa 2,95 ms per passo (p99 7,2), le scatole greedy
+0,51 ms: le piastrelle sono composti di scatole, con un filtro dei contatti fantasma sulle giunture (README.md, S4.3 in
+dettaglio). Tetto delle piastrelle vive 256.
+
 **Alternative scartate.**
 - *`set_voxel` sul posto:* preciso e immediato, ma ogni voxel tolto obbliga ad aggiungere i vicini interni, ~0,7 ms
   per un cratere HE vicino a un crollo. È la leva se le ricostruzioni restano indietro.
