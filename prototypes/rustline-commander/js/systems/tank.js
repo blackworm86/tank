@@ -13,7 +13,7 @@ let tankFastPref = false;
 function toggleTankPace() { tankFastPref = !tankFastPref; }
 function tankFast() { return tankFastPref; }
 /** True while Shift is held driving the tank: the aim of the weapons and systems that fire at several points (iteration 108). */
-function shiftHeld() { return state.mode === 'tank' && !state.menu && (down.has('ShiftLeft') || down.has('ShiftRight')); }
+function shiftHeld() { return state.mode === 'tank' && !state.radio && !state.menu &&(down.has('ShiftLeft') || down.has('ShiftRight')); }
 function tankFootprint(x, z, h, dense) {
   const s = Math.sin(h), c = Math.cos(h), out = [];
   // dense (the collision test): every 65-77 cm, so the corner of a wall never slips in between and wedges the hull (iteration 81)
@@ -129,11 +129,16 @@ function updateTank(dt) {
   tk.turretYaw += angDiff(tk.prevHd ?? tk.heading, tk.heading); tk.prevHd = tk.heading;
   const prevT = tk.turretYaw;
   const P = tankPivot(tk); // the turret turns about its own ring, off the hull's centre on some hulls
-  if (state.mode === 'tank' && state.mouse3 && !state.menu) {
+  if (state.radio) { /* iteration 182: the radio held, the gunner holds his bearing while the mouse gives orders */ }
+  else if (state.mode === 'tank' && state.mouse3 && !state.menu) {
     const want = Math.atan2(state.mouse3.x - P.x, state.mouse3.z - P.z);
+    tk.aimWant = want; // the bearing the turret is swinging to (the sight's traverse arc, hud.js)
     tk.turretYaw = turnToward(tk.turretYaw, want, S.turret * Math.PI / 180 * dt);
     tk.aligned = Math.abs(angDiff(tk.turretYaw, want)) < tune.aligned_deg * Math.PI / 180;
-  } else { tk.aligned = false; tk.turretYaw = turnToward(tk.turretYaw, tk.heading, S.turret * Math.PI / 180 * dt); } // command mode: gun back to the front
+  } else { // command mode: gun back to the front, or onto the man the gunner fires the coax at (iteration 181, loadout.js)
+    const ca = state.mode === 'cmd' && state.coaxAuto && state.coaxAuto.alive ? state.coaxAuto : null;
+    tk.aligned = false; tk.turretYaw = turnToward(tk.turretYaw, ca ? Math.atan2(ca.x - P.x, ca.z - P.z) : tk.heading, S.turret * Math.PI / 180 * dt);
+  }
   const tTurn = Math.abs(angDiff(prevT, tk.turretYaw)) / dt;
   // dispersion: grows with motion, closes while still
   const mv = Math.min(1, Math.abs(tk.speed) / Math.max(1, S.speed));
@@ -160,7 +165,7 @@ function updateTank(dt) {
     tk.gunElev = turnToward(tk.gunElev || 0, el, tune.gun_elev_speed * Math.PI / 180 * dt);
   }
   if (HEAVY_KINDS.has(S.wkind)) updateHeavy(tk, S, dt); // iteration 105: railgun, laser, howitzer, rocket salvo (js/systems/heavyweapons.js)
-  else if (state.mode === 'tank' && MS.l && !shiftHeld() && !state.menu && !state.menuBlock && tk.reload <= 0 && state.aimP) { if (S.wkind === 'bullet') fireTankMG(tk, S); else if (S.wkind === 'flame') fireFlame(tk, S); else if (useRound()) fireCannon(tk, S); else tk.reload = 0.4; }
+  else if (state.mode === 'tank' && !state.radio && MS.l && !shiftHeld() && !state.menu && !state.menuBlock && tk.reload <= 0 && state.aimP) { if (S.wkind === 'bullet') fireTankMG(tk, S); else if (S.wkind === 'flame') fireFlame(tk, S); else if (useRound()) fireCannon(tk, S); else tk.reload = 0.4; }
   if (S.wkind === 'flame' && state.t - (tk.flameT ?? -9) > tune.flamer_wait) state.fuel = Math.min(tune.flamer_fuel, (state.fuel ?? tune.flamer_fuel) + tune.flamer_regen * dt); // the flamethrower's fuel comes back
   tankSystems(tk, dt);
   // tutorial: the first moves
@@ -233,7 +238,7 @@ function lineOfFire(tk, S, a, asBullet) {
     const p = pts[31], q = pts[32];
     for (let s = 1; s < 4; s++) { const f = s / 4; if (solidF(p.x + (q.x - p.x) * f, p.y + (q.y - p.y) * f - 0.25, p.z + (q.z - p.z) * f)) { block = 32; break; } }
   }
-  return { pts, block };
+  return { pts, block, T, curved: !bullet && g > 0 && (how || !!arc || g > (tune.shell_gravity || 14) * 1.5) }; // T: seconds of flight; curved: a lobbed round, its arc drawn by the sight
 }
 function vehicleBlocked(tk, x, z) {
   for (const e of state.ents) {

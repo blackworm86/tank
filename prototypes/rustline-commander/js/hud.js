@@ -223,7 +223,7 @@ function leaderMark(x, y) {
 }
 function drawHUD() {
   sightFrame(); // iteration 132: the painted sights show only while drawn (sectors.js)
-  const tk = state.tank, S = tankStats(), cmd = state.mode === 'cmd' || state.tpause, tp = state.tpause;
+  const tk = state.tank, S = tankStats(), cmd = ordersOn(), tp = state.tpause; // iteration 182: the radio held counts as giving orders
   drawCampCapture(); // iteration 119: the ring and bar of a camp being taken (camps.js)
   // iteration 114: every soldier of ours wears his icon over his head, framed in the squad's colour, with his rank
   for (const e of state.ents) { // iteration 123: an enemy's level over his head, when he is seen (morale.js foeRank)
@@ -258,6 +258,14 @@ function drawHUD() {
     text(lab, p.x + 8, p.y + 1, 12, mine ? '#b9f59a' : '#f0a090');
   }
   if (tp) { ctx.fillStyle = 'rgba(10,22,34,0.22)'; ctx.fillRect(0, 0, W, H); ctx.strokeStyle = 'rgba(255,210,122,0.55)'; ctx.lineWidth = 4; ctx.strokeRect(2, 2, W - 4, H - 4); }
+  if (state.radio) { ctx.strokeStyle = 'rgba(79,227,224,0.5)'; ctx.lineWidth = 3; ctx.strokeRect(2, 2, W - 4, H - 4); } // iteration 182: the radio held
+  // iteration 182: the squads waiting for the go, a tag over each and a line to where they will go
+  for (const sq of state.squads) {
+    const w = sq.goWait, ms = w && alive(sq); if (!ms || !ms.length) continue;
+    const lead = ms[0], p = toScreen(lead.x, surfaceY(lead.x, lead.z) + 6.2, lead.z), q = toScreen(w.pt.x, w.pt.y + 0.3, w.pt.z);
+    if (p.on && q.on) { ctx.save(); ctx.setLineDash([3, 5]); ctx.strokeStyle = 'rgba(255,210,122,0.7)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(p.x, p.y + 8); ctx.lineTo(q.x, q.y); ctx.stroke(); ctx.restore(); }
+    if (p.on) { rrect(p.x - 34, p.y - 9, 68, 18, 5, 'rgba(70,52,16,0.92)', '#ffd27a'); text('ASPETTA V', p.x, p.y, 11, '#ffd27a'); }
+  }
   // drawn paths: each selected squad's remaining stops (every squad's in the tactical pause)
   for (const sq of state.squads) {
     const ms = alive(sq), o = sq.order; if (!ms.length || !(sq.selected || tp) || !(cmd || state.gest || state.menu)) continue; // iteration 128: the orders show in command mode only
@@ -371,9 +379,12 @@ function drawHUD() {
   if (tp) {
     rrect(W / 2 - 170, 10, 340, 26, 6, 'rgba(70,52,16,0.94)', '#ffd27a');
     text('PAUSA TATTICA · ordini · WASD vista · Spazio riprende', W / 2, 23, 13, '#ffd27a');
+  } else if (state.radio) { // iteration 182
+    rrect(W / 2 - 230, 10, 460, 26, 6, 'rgba(18,56,58,0.92)', HC.cyan);
+    text('RADIO · tempo ' + Math.round(tune.radio_slow * 100) + '% · F+1-' + maxSquads() + ' squadra · V tenuto: al mio via · Backspace: alt', W / 2, 23, 13, '#bff6f4');
   } else {
-    rrect(W / 2 - 95, 10, 190, 26, 6, cmd ? 'rgba(18,56,58,0.88)' : 'rgba(60,40,22,0.88)', cmd ? HC.cyan : '#d9a35a');
-    text('CARRO · Spazio: comando e ordini', W / 2, 23, 13, '#ffd9a0');
+    rrect(W / 2 - 140, 10, 280, 26, 6, cmd ? 'rgba(18,56,58,0.88)' : 'rgba(60,40,22,0.88)', cmd ? HC.cyan : '#d9a35a');
+    text(tune.radio_hold ? 'CARRO · F tenuto: radio · Spazio: pausa' : 'CARRO · Spazio: comando e ordini', W / 2, 23, 13, '#ffd9a0');
   }
   drawDriveTag(); // iteration 143: the vehicle test's vehicle and keys (js/content/base/drivetest.js)
 
@@ -474,14 +485,14 @@ function drawHUD() {
     });
   }
   if (state.canShop) {
-    const py = (state.mode === 'cmd' || state.tpause) ? H - 226 : H - 200;
+    const py = ordersOn() ? H - 226 : H - 200;
     rrect(W / 2 - 200, py, 400, 34, 6, 'rgba(40,70,30,0.92)', '#b6d77a');
     text('Garage - ' + state.canShop.name + '   [E] apri', W / 2, py + 17, 15, '#eaf7d0');
   }
   // controls
-  const lines = cmd
-    ? ['WASD vista   Q/E ruota   Rotella zoom   Spazio riprende', '1-' + maxSquads() + ' squadra (Maiusc aggiunge)   \\ tutte   Alt+1-' + maxSquads() + ' sposta i soldati scelti', 'Click sinistro: scegli   trascina: riquadro', 'Click destro: ordine ovvio   trascina: settore di tiro   tieni premuto: menu (1-4)', 'Maiusc + click destro: tappa del percorso', 'Z seguimi   X cambia postura (squadre scelte, o tutte)']
-    : ['WASD: guida   Bloc Maiusc: passo fanteria / massima', 'Mouse: punta   Click: cannone   Destro: coassiale', 'Maiusc tenuto + click: segna bersagli (destro toglie)', 'Tab: proiettile   1-6: sistemi attivi', 'Z seguimi   X cambia postura (tutte le squadre)', 'Spazio: modo comando (pausa, ordini)', 'Q/E: ruota camera   Rotella: zoom   K: carro', 'G: mappa del settore, poi della regione'];
+  const lines = state.tpause || state.mode === 'cmd' // the radio held: WASD still drives, the driving keys stand
+    ? ['WASD vista   Q/E ruota   Rotella zoom   Spazio riprende', '1-' + maxSquads() + ' squadra (Maiusc aggiunge)   \\ tutte   Alt+1-' + maxSquads() + ' sposta i soldati scelti', 'Click sinistro: scegli   trascina: riquadro', 'Click destro: ordine ovvio   trascina: settore di tiro   tieni premuto: menu (1-4)', 'Maiusc + click destro: tappa del percorso   V tenuto: aspetta il via', 'Z seguimi   X cambia postura (squadre scelte, o tutte)']
+    : ['WASD: guida   Bloc Maiusc: passo fanteria / massima', 'Mouse: punta   Click: cannone   Destro: coassiale', 'Maiusc tenuto + click: segna bersagli (destro toglie)', 'Tab: proiettile   1-6: sistemi attivi', 'Z seguimi   X cambia postura (tutte le squadre)', 'F tenuto: radio, ordini senza fermarsi (F+1-' + maxSquads() + ' squadra)', 'V tenuto + ordine: al mio via, V da solo: via   Backspace: alt', 'Spazio: modo comando (pausa, ordini)', 'Q/E: ruota camera   Rotella: zoom   K: carro', 'G: mappa del settore, poi della regione'];
   if (state.dev) drawDevPanel();
   else if (!state.help) text('F1 comandi · F2 sviluppo', W - 16, H - 14, 11, 'rgba(201,183,154,0.75)', 'right');
   else {
@@ -516,16 +527,162 @@ function drawGunnerArcs() {
   if (state.aimS && state.aimS.short) { const s = state.aimS, p = toScreen(s.x, s.y + 0.6, s.z); if (p.on) text('MG fuori portata', p.x, p.y - 12, 11, '#d8c8a8'); }
 }
 /**
+ * Iteration 181, the convergence sight (design/vehicle-modules-v2.md, iterazione 181; the studies of War Thunder,
+ * World of Tanks, Brigador Killers and Helldivers 2): one intent and one solution. The mouse is a small cross; on the
+ * surface the round would meet there is one ring, where the gun would hit now, as big as its scatter. The reload fills
+ * an arc round it; while the turret swings a thin line ties the cross to it, and past ret_traverse_deg an arc round the
+ * turret shows the swing; when the gun comes on line the ring swells, settles and turns white with a click. A lobbed
+ * round shows its arc, a blocked one the red stretch past what is in the way. Over a vehicle the ring shows its faces and
+ * what this round would do to the one it hits. Holding the coax dims the gun's ring and shows the coax's own.
+ * Everything is projected from the 3D points (view.js surfScreen) and drawn here, so lines keep their width.
+ */
+const RET = { amber: '#f0a64a', ready: '#f4f7f2', bad: '#ff6b55', grey: '#9a9a9a', cream: '#ffe6a0', dark: 'rgba(15,13,11,0.6)', full: '#8fd18a', part: '#f2c15a' };
+function retStroke(pts, col, w, dash, close) {
+  if (pts.length < 2) return;
+  ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); if (close) ctx.closePath();
+  ctx.setLineDash(dash || []); ctx.strokeStyle = RET.dark; ctx.lineWidth = w + 3; ctx.stroke();
+  ctx.strokeStyle = col; ctx.lineWidth = w; ctx.stroke(); ctx.setLineDash([]);
+}
+function retDot(p, r, col) { ctx.beginPath(); ctx.arc(p.x, p.y, r + 1.2, 0, 6.3); ctx.fillStyle = RET.dark; ctx.fill(); ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, 6.3); ctx.fillStyle = col; ctx.fill(); }
+/** A ring of the ground round (x, z) at radius r from bearing a0 to a1 (0 = +z), as screen points. */
+function retGroundArc(x, z, r, a0, a1, n, lift) {
+  const out = [];
+  for (let i = 0; i <= n; i++) { const t = a0 + (a1 - a0) * i / n, px = x + Math.sin(t) * r, pz = z + Math.cos(t) * r, h = hAt(px, pz); const p = toScreen(px, (h < 99 ? Math.max(h, waterLevelAt(px, pz)) : world.WL) + (lift || 0.3), pz); if (p.on) out.push(p); }
+  return out;
+}
+/** The part of a closed ring of screen points that the fraction f covers, from its top point clockwise on screen. */
+function retFrom(pts, f) {
+  if (pts.length < 3 || f <= 0) return [];
+  let top = 0; for (let i = 1; i < pts.length; i++) if (pts[i].y < pts[top].y) top = i;
+  const n = pts.length - 1, cw = ((pts[(top + 1) % n].x - pts[top].x) >= 0) ? 1 : -1, out = [];
+  for (let k = 0; k <= Math.round(n * Math.min(1, f)); k++) out.push(pts[((top + cw * k) % n + n) % n]);
+  return out;
+}
+/** The small cross at the mouse: where the player wants to fire. */
+function retCross() {
+  const g0 = tune.ret_cross_gap, g1 = g0 + tune.ret_cross_len;
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    ctx.beginPath(); ctx.moveTo(MS.x + dx * g0, MS.y + dy * g0); ctx.lineTo(MS.x + dx * g1, MS.y + dy * g1);
+    ctx.strokeStyle = RET.dark; ctx.lineWidth = 4; ctx.stroke(); ctx.strokeStyle = RET.cream; ctx.lineWidth = 1.6; ctx.stroke();
+  }
+}
+/** What the loaded round would do to a vehicle's face: armourHit's result (js/damage.js) for the gun as it is now. */
+function retRoundOn(e, side, S) {
+  if (S.wkind === 'flame') return null;
+  let D;
+  if (S.wkind === 'bullet') D = dmgProfile(S.heavy ? 'heavy' : 'bullet');
+  else { const dt = S.dtype || (SHELLS[state.shell] && SHELLS[state.shell].dtype) || state.shell; D = dmgProfile('shell', { dtype: dt, pen: dt === 'ap' || dt === 'heat' ? S.pen : undefined }); }
+  return armourHit(e, D, side).res;
+}
+/** A vehicle under the ring: its four faces round it, the one this shot meets lit, and what the round would do there. */
+function retFaces(tk, S, c) {
+  // the vehicle the round meets: under the ring, or (a flat round) the first one across the gun line on its way there,
+  // since the mouse ray over a hull runs on to the ground behind it
+  let best = null, bd = 1e9;
+  const P0 = tankPivot(tk), lx = c.x - P0.x, lz = c.z - P0.z, L2 = lx * lx + lz * lz || 1, flat = !(state.fireLine && state.fireLine.curved);
+  for (const e of state.ents) {
+    if (!e.alive || !e.veh || e.team !== 1 || hiddenFoe(e)) continue;
+    const d = Math.hypot(e.x - c.x, e.z - c.z);
+    if (d < e.rad + 0.8) { if (d - 1e3 < bd) { bd = d - 1e3; best = e; } continue; }
+    if (!flat) continue;
+    const t = Math.max(0, Math.min(1, ((e.x - P0.x) * lx + (e.z - P0.z) * lz) / L2));
+    if (Math.hypot(P0.x + lx * t - e.x, P0.z + lz * t - e.z) < e.rad + 0.2 && t < bd) { bd = t; best = e; }
+  }
+  if (!best) return;
+  const e = best, P = tankPivot(tk), side = armorSide(e, null, P), res = retRoundOn(e, side, S);
+  const fa = tune.armor_front_arc * Math.PI / 180, ra = tune.armor_rear_arc * Math.PI / 180, r = e.rad + 1.1, h = e.heading, gap = 0.07;
+  const faces = [['front', -fa, fa], ['side', fa, Math.PI - ra], ['rear', Math.PI - ra, Math.PI + ra], ['side', Math.PI + ra, Math.PI * 2 - fa]];
+  const col = res === 'full' ? RET.full : res === 'partial' ? RET.part : RET.bad;
+  const toTank = angDiff(h, Math.atan2(P.x - e.x, P.z - e.z)); // which side faces the tank: the lit one of the two
+  for (const [k, a0, a1] of faces) {
+    const mid = angDiff(0, (a0 + a1) / 2), lit = k === side && (k !== 'side' || Math.sign(mid) === Math.sign(toTank));
+    const pts = retGroundArc(e.x, e.z, r, h + a0 + gap, h + a1 - gap, 16, 0.35);
+    if (lit) retStroke(pts, col, 4); else { ctx.globalAlpha = 0.45; retStroke(pts, 'rgba(230,225,214,0.7)', 1.6); ctx.globalAlpha = 1; }
+  }
+  const p = toScreen(e.x, e.y + 3.4, e.z);
+  if (p.on && res) text(SIDE_NAME[side] + ' · ' + (res === 'full' ? 'penetra' : res === 'partial' ? 'danno parziale' : 'rimbalza'), p.x, p.y, 13, col, 'center');
+}
+function drawReticle() {
+  const tk = state.tank, r = state.ret;
+  if (!tk || !tk.alive || !state.aimP || !r) { retCross(); return; }
+  const S = tankStats(), a = state.aimP, fl = state.fireLine, ready = tk.reload <= 0;
+  const coax = MS.r && !shiftHeld() && state.mode === 'tank' && !state.menu;
+  const col = a.out || r.grey ? RET.grey : r.hit ? RET.bad : tk.aligned && ready ? RET.ready : RET.amber;
+  // the click as the gun comes on line, the chime as its round is loaded
+  const H = state.retH || (state.retH = { al: true, lockT: -9, rdy: true });
+  if (tk.aligned && !H.al && !a.out) { H.lockT = state.t; sfx('lock'); }
+  if (ready && !H.rdy) sfx('ready');
+  H.al = tk.aligned; H.rdy = ready;
+  const snap = Math.max(0, 1 - (state.t - H.lockT) / 0.25) * tune.ret_snap, sc = 1 + snap + (tk.recoil || 0) * 0.12;
+  const dim = coax ? tune.ret_coax_dim : 1;
+  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.globalAlpha = dim;
+  // a lobbed round's arc, red past what is in the way, its top marked, its least range round the tank
+  if (fl && fl.curved) {
+    const end = fl.block >= 0 ? fl.block : 32, A = [], B = [];
+    let top = 0; for (let k = 0; k <= 32; k++) { const q = fl.pts[k], p = toScreen(q.x, q.y + 0.05, q.z); if (q.y > fl.pts[top].y) top = k; if (!p.on) continue; (k <= end ? A : B).push(p); }
+    if (B.length && A.length) B.unshift(A[A.length - 1]);
+    retStroke(A, a.out ? RET.grey : 'rgba(240,166,74,0.85)', 1.5, [3, 5]); if (B.length) retStroke(B, RET.bad, 1.8, [3, 4]);
+    const tp = fl.pts[top], pt = toScreen(tp.x, tp.y, tp.z); if (pt.on && top > 0 && top < 32) retDot(pt, 2.6, RET.amber);
+    // the least range: only as the mouse comes near it, a stretch of it facing the mouse, stronger the closer
+    const m3 = state.mouse3;
+    if ((S.minRange || 0) > 0 && m3) {
+      const P = tankPivot(tk), dm = Math.hypot(m3.x - P.x, m3.z - P.z), near = 1 - (dm - S.minRange) / (S.minRange * 0.6);
+      if (near > 0) {
+        const am = Math.atan2(m3.x - P.x, m3.z - P.z), w = 0.8;
+        ctx.globalAlpha = dim * Math.min(1, near) * 0.8;
+        retStroke(retGroundArc(P.x, P.z, S.minRange, am - w, am + w, 24), dm < S.minRange ? RET.bad : RET.amber, 1.6, [4, 5]);
+        ctx.globalAlpha = dim;
+      }
+    }
+  } else if (fl && fl.block >= 0 && fl.block < 32) { // a straight round: only the stretch past what blocks it
+    const B = []; for (let k = fl.block; k <= 32; k++) { const q = fl.pts[k], p = toScreen(q.x, q.y + 0.05, q.z); if (p.on) B.push(p); }
+    retStroke(B, RET.bad, 1.8, [5, 4]);
+  }
+  if (r.hit) { const p = toScreen(r.S.c.x, r.S.c.y, r.S.c.z); if (p.on) { retStroke([{ x: p.x - 7, y: p.y - 7 }, { x: p.x + 7, y: p.y + 7 }], RET.bad, 2.4); retStroke([{ x: p.x - 7, y: p.y + 7 }, { x: p.x + 7, y: p.y - 7 }], RET.bad, 2.4); } }
+  // the ring: where the gun would hit now, as big as its scatter
+  const ring = surfScreen(r.S, r.ra * sc, r.rb * sc, 0.2, 56), on = tk.aligned && ready && !a.out && !r.hit && !r.grey;
+  if (on) { ctx.save(); ctx.shadowColor = 'rgba(244,247,242,0.85)'; ctx.shadowBlur = 10; retStroke(ring, col, tune.ret_ring_w + 0.6, null, true); ctx.restore(); }
+  else retStroke(ring, col, tune.ret_ring_w, a.out ? [5, 5] : null, true);
+  // the reload: an arc round the ring filling clockwise from its top
+  if (!ready) { const f = 1 - tk.reload / Math.max(0.01, S.reload), pad = tune.ret_reload_pad; retStroke(retFrom(surfScreen(r.S, r.ra * sc + pad, r.rb * sc + pad, 0.2, 64), f), RET.amber, 3.2); }
+  const cp = toScreen(r.S.c.x, r.S.c.y, r.S.c.z); if (cp.on) retDot(cp, 2.2, col);
+  // the swing: past ret_traverse_deg an arc round the turret from where it points to where it is going
+  const err = tk.aimWant != null ? angDiff(tk.turretYaw, tk.aimWant) : 0;
+  if (!tk.aligned && Math.abs(err) > tune.ret_traverse_deg * Math.PI / 180) {
+    const P = tankPivot(tk), arc = retGroundArc(P.x, P.z, tune.ret_traverse_r, tk.turretYaw, tk.turretYaw + err, Math.max(6, Math.round(Math.abs(err) * 20)), 0.5);
+    retStroke(arc, 'rgba(240,166,74,0.85)', 2.6); if (arc.length) retDot(arc[arc.length - 1], 3.2, RET.cream);
+  }
+  // the tether from the cross to the ring while the turret turns, fading as they meet
+  if (tune.ret_tether && !tk.aligned && cp.on) { const k = Math.min(1, Math.abs(err) / 0.3); ctx.globalAlpha = dim * (0.25 + 0.5 * k); ctx.beginPath(); ctx.moveTo(MS.x, MS.y); ctx.lineTo(cp.x, cp.y); ctx.strokeStyle = RET.amber; ctx.lineWidth = 1.2; ctx.stroke(); }
+  ctx.restore();
+  if (tune.ret_faces && !coax) retFaces(tk, S, r.S.c);
+  // the coax held: its own dashed ring and its heat round it
+  if (coax && state.retS) {
+    const s = state.retS, heat = tk.heat || 0, cc = tk.jammed ? RET.bad : s.hit ? '#ff9a7a' : s.short ? '#b0a090' : RET.cream;
+    ctx.save(); ctx.lineCap = 'round';
+    retStroke(surfScreen(s.S, s.r, s.r, 0.25, 40), cc, 1.8, [4, 4], true);
+    const hc = tk.jammed ? (Math.floor(state.t * 6) % 2 ? RET.bad : '#7a2a1a') : heat > 0.75 ? RET.bad : heat > 0.45 ? RET.amber : RET.part;
+    retStroke(retFrom(surfScreen(s.S, s.r + 0.45, s.r + 0.45, 0.25, 48), tk.jammed ? 1 : heat), hc, 3);
+    const p = toScreen(s.S.c.x, s.S.c.y + 0.6, s.S.c.z);
+    if (p.on && tk.jammed) text('INCEPPATA', p.x, p.y - 14, 12, RET.bad, 'center'); else if (p.on && s.short) text('MG fuori portata', p.x, p.y - 14, 11, '#d8c8a8', 'center');
+    ctx.restore();
+  }
+  // the gunner's own target when he fires the coax alone (loadout.js tankSystems)
+  const ca = state.coaxAuto; if (ca && ca.alive) { const p = toScreen(ca.x, ca.y + 2.3, ca.z); if (p.on) retStroke([{ x: p.x - 6, y: p.y - 5 }, { x: p.x, y: p.y + 1 }, { x: p.x + 6, y: p.y - 5 }], RET.cream, 1.6); }
+  retCross();
+}
+/**
  * The game's own cursor, drawn last so nothing covers it (the order menu opens right under it): the command
  * arrow in command mode or over the menu, the gun's cross while driving.
  */
 function drawCursor() {
-  const cmd = state.mode === 'cmd' || state.tpause || !!state.menu;
+  const cmd = ordersOn() || !!state.menu;
   if (cmd) {
     if (MS.drag) { ctx.strokeStyle = HC.cyan; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]); ctx.strokeRect(MS.drag.x, MS.drag.y, MS.x - MS.drag.x, MS.y - MS.drag.y); ctx.setLineDash([]); ctx.fillStyle = 'rgba(79,227,224,0.08)'; ctx.fillRect(MS.drag.x, MS.drag.y, MS.x - MS.drag.x, MS.y - MS.drag.y); }
     ctx.fillStyle = HC.cyan; ctx.strokeStyle = '#0c1a1a'; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(MS.x, MS.y); ctx.lineTo(MS.x + 13, MS.y + 5); ctx.lineTo(MS.x + 6, MS.y + 7); ctx.lineTo(MS.x + 4, MS.y + 14); ctx.closePath(); ctx.fill(); ctx.stroke();
-  } else {
+  } else if (tune.reticle_style >= 1) drawReticle(); // iteration 181: the convergence sight
+  else {
     ctx.strokeStyle = '#ffe6a0'; ctx.lineWidth = 2;
     // iteration 126: four short ticks outside a clear centre (cursor_gap), no dot: what is aimed at stays in view
     const g0 = tune.cursor_gap, g1 = g0 + 6; ctx.lineWidth = 1.5;

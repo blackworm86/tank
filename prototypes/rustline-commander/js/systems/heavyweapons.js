@@ -14,7 +14,7 @@
 const HEAVY_KINDS = new Set(['rail', 'laser', 'howitzer', 'salvo']);
 
 /** True while the left button is held to fire the main weapon (not in a menu, the gun line known). */
-function mainHeld() { return state.mode === 'tank' && MS.l && !shiftHeld() && !state.menu && !state.menuBlock && !!state.aimP; }
+function mainHeld() { return state.mode === 'tank' && !state.radio && MS.l && !shiftHeld() && !state.menu && !state.menuBlock && !!state.aimP; }
 /** True when the hull is (nearly) standing still. */
 function hullStill(tk) { return Math.abs(tk.speed) < 0.3; }
 /** Raiders within r metres of the tank are alerted to it (the railgun's flash, a salvo's launch). */

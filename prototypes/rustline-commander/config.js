@@ -213,6 +213,11 @@ window.CONFIG = {
   // ---- Camera and orders menu (js/view.js, js/systems/play.js, js/systems/ordermenu.js) ----
   menu_hold: { value: 0.3, min: 0.1, max: 1.5, step: 0.05 },        // iteration 115: seconds the right button is held still to open the menu; a quicker click gives the obvious order
   context_menu: { value: 1, min: 0, max: 1, step: 1 },          // 1: right-click opens the menu of orders; 0: right-click orders at once (move/attack/enter)
+  // iteration 182: orders without stopping. F held is the radio: the mouse gives orders as in the pause, F+1-4 picks a
+  // squad, WASD still drives, the turret holds its bearing and time runs at radio_slow. An order given with V held
+  // waits for the go: a tap of V sends every waiting squad at once. Backspace halts the chosen squads (all, driving).
+  radio_hold: { value: 1, min: 0, max: 1, step: 1 },            // 0: no radio key, orders only in the pause
+  radio_slow: { value: 0.4, min: 0.1, max: 1, step: 0.05 },     // how fast time runs while F is held (1: not slowed)
   cam_pitch: { value: 52, min: 35, max: 75, step: 1 },          // degrees down from horizon, zoomed out (bird's eye)
   cam_pitch_near: { value: 20, min: 15, max: 60, step: 1 },     // degrees down from horizon, zoomed in (over the tank's shoulders, RTS-style)
   cam_ahead: { value: 4, min: 0, max: 30, step: 1 },            // metres the camera looks ahead of the tank, zoomed in (none zoomed out)
@@ -310,6 +315,11 @@ window.CONFIG = {
   mg_unjam: { value: 0.3, min: 0, max: 0.9, step: 0.05 },       // a locked coax fires again when cooled to this
   mg_heat_spread: { value: 0.7, min: 0, max: 3, step: 0.1 },    // extra scatter at full heat
   tank_mg_range: { value: 46, min: 10, max: 100, step: 1 },
+  // iteration 181: the gunner fires the coax on his own at men in the open close to the gun's line, in command mode
+  // and, from coax_auto_level of the Coassiale up, while driving when the right button is not held
+  coax_auto_cmd: { value: 1, min: 0, max: 1, step: 1 },
+  coax_auto_level: { value: 2, min: 1, max: 4, step: 1 },          // 4: never while driving
+  coax_auto_deg: { value: 15, min: 2, max: 45, step: 1 },          // how far off the gun's line, degrees
   ammo_ac: { value: 60, min: 1, max: 400, step: 5 },              // rounds the 25mm autocannon's racks hold
   ammo_gl: { value: 36, min: 1, max: 300, step: 1 },              // grenade launcher
   ammo_c75: { value: 30, min: 1, max: 200, step: 1 },             // 75mm cannon
@@ -382,6 +392,19 @@ window.CONFIG = {
   cursor_gap: { value: 13, min: 4, max: 30, step: 1 },              // iteration 126: the clear centre of the gun cross, px
   cursor_bracket_r: { value: 30, min: 16, max: 60, step: 1 },       // the reload (left) and coax heat (right) brackets: their radius, px
   cursor_bracket_deg: { value: 110, min: 40, max: 170, step: 5 },   // and how far round each bracket runs, degrees
+  // iteration 181, the convergence sight (design/vehicle-modules-v2.md): a small cross for where you want to fire, one
+  // ring on the surface for where the gun would hit now, drawn on the HUD from the 3D points so lines keep their width
+  reticle_style: { value: 1, min: 0, max: 1, step: 1 },          // 1 the convergence sight, 0 the old rings and brackets
+  ret_ring_w: { value: 2, min: 1, max: 5, step: 0.5 },            // the ring's line, px (ready: +0.6 and a glow)
+  ret_reload_pad: { value: 0.45, min: 0.1, max: 2, step: 0.05 },  // metres between the ring and the reload arc round it
+  ret_snap: { value: 0.18, min: 0, max: 0.6, step: 0.02 },        // how much the ring swells when the gun comes on line, then settles in 0.25 s
+  ret_tether: { value: 1, min: 0, max: 1, step: 1 },               // the thin line from the cross to the ring while the turret turns
+  ret_traverse_deg: { value: 30, min: 0, max: 180, step: 5 },      // past this many degrees to go, an arc round the turret shows the swing
+  ret_traverse_r: { value: 7.5, min: 3, max: 20, step: 0.5 },      // its radius, metres
+  ret_cross_gap: { value: 3, min: 0, max: 20, step: 1 },           // the cross's clear centre, px
+  ret_cross_len: { value: 6, min: 2, max: 20, step: 1 },           // the length of each of its arms, px
+  ret_coax_dim: { value: 0.3, min: 0, max: 1, step: 0.05 },        // the gun's ring while the coax is held (one sight at a time)
+  ret_faces: { value: 1, min: 0, max: 1, step: 1 },                // a vehicle under the ring shows its four faces and what this round would do to the one it hits
   shell_overfly: { value: 1.5, min: 0, max: 20, step: 0.5 },     // metres a shell may fly past its aim point before it drops (it falls in its circle)
   laser_beam_w: { value: 0.16, min: 0.02, max: 1, step: 0.01 },  // radius of the beam's red glow, metres
   laser_core_w: { value: 0.06, min: 0.01, max: 0.5, step: 0.01 }, // radius of its white-hot core

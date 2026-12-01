@@ -15,6 +15,8 @@ function stepPlay(dt) {
     MS.lp = MS.rp = MS.lr = MS.rr = false; MS.wheel = 0;
     return;
   }
+  radioUpkeep();
+  if (state.radio) dt *= tune.radio_slow; // iteration 182: F held, time runs slow while the orders go out
   state.t += dt; state.stepN++; state.snd = 0;
   // iteration 146: with the F2 panel open each part of the step is timed (core.js PERF), so a slow moment names its cause
   const pf = PERF.on, s0 = pf ? performance.now() : 0; let t0 = s0;
@@ -31,7 +33,7 @@ function stepPlay(dt) {
   updateRun(dt); lap('partita');
   emit('playStep', dt); // core.js events: anything that runs each step of play (the test map's targets)
   if (pf) { const e = performance.now() - s0; PERF.steps++; if (e > PERF.maxStep) PERF.maxStep = e; }
-  const tk = state.tank, aim = state.mode === 'tank' && state.mouse3 ? state.mouse3 : null;
+  const tk = state.tank, aim = state.mode === 'tank' && !state.radio && state.mouse3 ? state.mouse3 : null; // the radio's pointer does not drag the view
   let lx = 0, lz = 0;
   if (aim) { lx = (aim.x - tk.x) * 0.22; lz = (aim.z - tk.z) * 0.22; const L = Math.hypot(lx, lz); if (L > 12) { lx *= 12 / L; lz *= 12 / L; } }
   const k = Math.min(1, dt * 4);
@@ -39,6 +41,26 @@ function stepPlay(dt) {
   else { cam.x += (tk.x + lx - cam.x) * k; cam.z += (tk.z + lz - cam.z) * k; cam.y += (tk.vy - cam.y) * k; }
   cam.shake *= 0.9;
   MS.lp = MS.rp = MS.lr = MS.rr = false; MS.wheel = 0;
+}
+/** Orders are given now: in the tactical pause, or with the radio key held while driving (iteration 182). */
+function ordersOn() { return state.mode === 'cmd' || !!state.tpause || !!state.radio; }
+/**
+ * Iteration 182 (orders without stopping, the CoH and Ground Control study): F held while driving is the radio. The mouse
+ * gives orders as in the pause, F+1-4 picks a squad, WASD still drives, the turret holds and time runs at radio_slow.
+ */
+function radioUpkeep() {
+  const tk = state.tank, on = !!tune.radio_hold && tk.alive && state.mode === 'tank' && !state.tpause && !state.rename && down.has('KeyF');
+  if (on && !state.radio) { MS.drag = null; state.menuBlock = true; sfx('radio'); }
+  if (!on && state.radio) { state.menu = null; state.gest = null; MS.drag = null; state.menuBlock = MS.l; } // let go: the gun again; a held left button is not a shot
+  state.radio = on;
+}
+/**
+ * Iteration 182: "al mio via". An order given with V held waits (squads.js issueOrder); a tap of V with no order given
+ * sends every waiting squad at once.
+ */
+function goKey() {
+  if (pressed('KeyV')) state.goHeld = { n: 0 };
+  if (state.goHeld && !down.has('KeyV')) { const n = state.goHeld.n; state.goHeld = null; if (!n && !releaseGo()) say('Radio', 'Nessuna squadra aspetta il via. Tieni V mentre dai un ordine.', '#e0a070'); }
 }
 function handleInput() {
   const tk = state.tank;
@@ -63,7 +85,7 @@ function handleInput() {
   // the left hand: 1-4 pick a squad (Shift adds), Alt+1-4 puts the chosen soldiers in that squad, the key left of 1 picks them all.
   // Iteration 146 (the brief: "1-4 squadra"): one key per squad there can be, so 1-4, and 1-8 in the last stand with the army.
   const alt = down.has('AltLeft') || down.has('AltRight');
-  if (state.tpause) { // squads are picked and ordered only in the tactical pause
+  if (state.tpause || state.radio) { // squads are picked in the tactical pause, or with the radio held (F+1-4, iteration 182)
     for (let i = 0; i < maxSquads(); i++) if (pressed('Digit' + (i + 1))) { if (alt) regroupTo(i); else { selectSquad(state.squads[i], down.has('ShiftLeft') || down.has('ShiftRight')); state.picked = null; } }
     if (pressed('Backquote') || pressed('IntlBackslash')) { for (const s of state.squads) s.selected = alive(s).length > 0; state.picked = null; }
   }
@@ -71,11 +93,13 @@ function handleInput() {
   // pause they go to the chosen squads (all when none is chosen), driving to every squad. Every other order is the mouse's.
   if (tk.alive && pressed('KeyZ')) quickFollow();
   if (tk.alive && pressed('KeyX')) quickPosture();
+  if (tk.alive && pressed('Backspace')) quickStop(); // iteration 182: halt, the queue and any wait for the go dropped
+  if (tk.alive) goKey();
   if (pressed('F2')) { state.dev = !state.dev; PERF.on = state.dev; PERF.t0 = 0; PERF.ms = {}; PERF.frames = 0; PERF.steps = 0;say('Radio', state.dev ? 'Pannello sviluppo aperto (F2). Shift+J: nemico sotto il mouse.' : 'Pannello sviluppo chiuso.', '#c8a0ff'); }
   if (state.dev) devInput();
   if (!tk.alive) return;
   if (pressed('CapsLock')) { toggleTankPace(); say('Pilota', tankFast() ? 'Massima velocità.' : 'Passo della fanteria.', '#ffd9a0'); } // tank.js
-  const cmd = state.mode === 'cmd' || state.tpause, shift = down.has('ShiftLeft') || down.has('ShiftRight');
+  const cmd = ordersOn(), shift =down.has('ShiftLeft') || down.has('ShiftRight');
   // the order gesture: press the right button on the ground, drag the arrow for the bearing to hold, let go to send it
   // iteration 135 (the director's video: the button held all along, yet the order went and a new arrow began where the
   // cursor was): a mouse button worn or pressed hard bounces, a release and a press a few milliseconds apart. A release

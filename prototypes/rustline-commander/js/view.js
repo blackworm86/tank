@@ -217,6 +217,19 @@ function surfEllipse(line, S, ra, rb, lift, dashed) {
   a.needsUpdate = true;
   if (dashed) line.computeLineDistances();
 }
+/**
+ * Iteration 181: an ellipse on the surface S (surfaceHit) as screen points, for the sight drawn on the HUD with lines of
+ * any width: n points from angle a0 round to a1 (radians in the ellipse's own frame), half-axes ra along the shot, rb across.
+ */
+function surfScreen(S, ra, rb, lift, n, a0 = 0, a1 = Math.PI * 2) {
+  surfAxes(S); const c = S.c, out = [];
+  for (let i = 0; i <= n; i++) {
+    const t = a0 + (a1 - a0) * i / n, u = Math.cos(t) * ra, v = Math.sin(t) * rb;
+    const p = toScreen(c.x + _ax.x * u + _ay.x * v + _an.x * lift, c.y + _ax.y * u + _ay.y * v + _an.y * lift, c.z + _ax.z * u + _ay.z * v + _an.z * lift);
+    if (p.on) out.push(p);
+  }
+  return out;
+}
 /** A painted disc on the surface S (the circle mesh's x along the shot, its y across, its face out of the surface). */
 function surfDisc(m, S, ra, rb, lift, col, op) {
   surfAxes(S); m.visible = true;
@@ -882,7 +895,7 @@ function syncModel(e) {
     u.gun.rotation.x = -Math.max(gunLow(u, r), Math.min(tune.gun_elev_max * Math.PI / 180, e.gunElev - hullEl)); // never through the hull or its load
   }
   if (u.ring) { // the squad's colour; a picked soldier in white, the rest of his squad faint
-    const on = !!e.selected && e.alive && (state.mode === 'cmd' || !!state.tpause); u.ring.visible = on; // only while orders are given: the selection stays for the next pause
+    const on = !!e.selected && e.alive && ordersOn(); u.ring.visible = on; // only while orders are given: the selection stays for the next pause
     if (on) {
       const pk = state.picked && state.picked.size ? state.picked.has(e) : null;
       u.ring.material.color.set(pk ? '#ffffff' : e.squad && e.kind !== 'tank' ? sqColor(e.squad) : '#4fe3e0');
@@ -1099,6 +1112,9 @@ function renderWorld() {
       surfDisc(R3.aimDot, SH, tune.aim_dot, tune.aim_dot, 0.22, grey ? 0xbdbdbd : hit ? 0xff6a4a : tk.aligned ? 0xffffff : 0xffa040, 0.95);
       R3.aim.material.color.setHex(tk.reload > 0 || a.out || (S.wkind === 'howitzer' && tk.howWhy) || (S.wkind === 'laser' && tk.lzLock) ? 0x9a9a9a : hit ? 0xff6a4a : tk.aligned ? 0xffffff : 0xffa040);
       if (hit) placeX(R3.hitX, at.x, at.y, at.z, 1.1);
+      // iteration 181: what the convergence sight (hud.js drawReticle) needs, read off the same surface and scatter
+      state.ret = { S: SH, ra: R * kl, rb: R / kl, hit: !!hit, heavy: hR != null, grey: (S.wkind === 'howitzer' && !!tk.howWhy) || (S.wkind === 'laser' && !!tk.lzLock) };
+      state.retS = null;
       // the coax: its own dashed circle, as far as its range, on what it would hit
       if (R3.aimS.visible) {
         const f2 = state.fireLine2, s = state.aimS, h2 = f2.block >= 0 && f2.block < 32 ? f2.pts[f2.block] : null;
@@ -1110,6 +1126,7 @@ function renderWorld() {
         surfDisc(R3.aimSDot, S2, tune.aim_dot * 0.7, tune.aim_dot * 0.7, 0.24, s.short ? 0xb0a090 : 0xfff0c0, 0.9);
         R3.aimS.material.color.setHex(tk.jammed ? 0xff3a2a : h2 ? 0xff9a7a : s.short ? 0xb0a090 : 0xfff0c0);
         if (h2) placeX(R3.hitX2, c2.x, c2.y, c2.z, 0.7);
+        state.retS = { S: S2, r: r2, hit: !!h2, short: !!s.short };
       }
       // the line of fire: the round's real path, red from the first thing in the way to the mouse
       const fl = state.fireLine, gp = R3.gunLine.geometry.attributes.position, rp = R3.gunRed.geometry.attributes.position;
@@ -1119,8 +1136,10 @@ function renderWorld() {
         R3.gunLine.geometry.setDrawRange(0, end + 1); gp.needsUpdate = true;
         if (fl.block >= 0) { for (let k = fl.block; k <= 32; k++) rp.setXYZ(k - fl.block, fl.pts[k].x, fl.pts[k].y + 0.05, fl.pts[k].z); R3.gunRed.geometry.setDrawRange(0, 33 - fl.block); rp.needsUpdate = true; }
       }
-    }
-  }
+      // the convergence sight draws all of this on the HUD instead: the 3D rings and lines stay hidden
+      if (tune.reticle_style >= 1) for (const o of [R3.aim, R3.aim2, R3.aimFill, R3.aimDot, R3.gunLine, R3.gunRed, R3.hitX, R3.aimS, R3.aimSFill, R3.aimSDot, R3.hitX2]) o.visible = false;
+    } else state.ret = state.retS = null;
+  } else state.ret = state.retS = null;
   postRender(R3.scene, R3.camera); // js/post.js: HDR, bloom
 }
 
