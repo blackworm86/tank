@@ -41,6 +41,55 @@ pub struct ViewCfg {
     pub screenshot: String,
 }
 
+/// The measured camera flight of S2.4 (spike.toml `[flight]`): keyframes the rig passes through in time.
+#[derive(Deserialize, Clone, Debug)]
+pub struct FlightCfg {
+    pub enabled: bool,
+    pub duration_s: f32,
+    /// One row per measured frame: time, frame ms, GPU ms, focus, distance.
+    pub frames_tsv: String,
+    #[serde(default)]
+    pub shot: Vec<ShotCfg>,
+    pub key: Vec<KeyCfg>,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+pub struct ShotCfg {
+    pub t_s: f32,
+    pub path: String,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+pub struct KeyCfg {
+    pub t_s: f32,
+    pub focus_m: [f32; 2],
+    pub yaw_deg: f32,
+    pub dist_m: f32,
+}
+
+/// The rig at time t of a flight: eased between the two keyframes round t, held at the ends.
+pub fn flight_at(keys: &[KeyCfg], t: f32) -> RtsCamera {
+    let rig = |k: &KeyCfg| RtsCamera { focus: Vec2::from(k.focus_m), yaw: k.yaw_deg.to_radians(), dist: k.dist_m };
+    let Some(first) = keys.first() else { return RtsCamera { focus: Vec2::ZERO, yaw: 0.0, dist: 90.0 } };
+    if t <= first.t_s {
+        return rig(first);
+    }
+    for w in keys.windows(2) {
+        let (a, b) = (&w[0], &w[1]);
+        if t <= b.t_s {
+            let u = ((t - a.t_s) / (b.t_s - a.t_s).max(1e-6)).clamp(0.0, 1.0);
+            let e = u * u * (3.0 - 2.0 * u);
+            let (ra, rb) = (rig(a), rig(b));
+            return RtsCamera {
+                focus: ra.focus.lerp(rb.focus, e),
+                yaw: ra.yaw + (rb.yaw - ra.yaw) * e,
+                dist: ra.dist + (rb.dist - ra.dist) * e,
+            };
+        }
+    }
+    rig(keys.last().unwrap())
+}
+
 /// The rig on the camera entity.
 #[derive(Component, Clone, Debug)]
 pub struct RtsCamera {
@@ -154,6 +203,16 @@ mod tests {
         assert!((pitch_for(&c, 160.0).to_degrees() - 56.0).abs() < 1e-4);
         assert!((pitch_for(&c, 10.0).to_degrees() - 33.0).abs() < 1e-4, "clamped below");
         assert!((pitch_for(&c, 97.5).to_degrees() - 44.5).abs() < 1e-3);
+    }
+
+    #[test]
+    fn flight_passes_through_its_keys() {
+        let k = |t: f32, x: f32, d: f32| KeyCfg { t_s: t, focus_m: [x, 0.0], yaw_deg: 0.0, dist_m: d };
+        let keys = vec![k(0.0, 0.0, 40.0), k(10.0, 100.0, 160.0), k(20.0, 50.0, 40.0)];
+        assert_eq!(flight_at(&keys, -1.0).focus.x, 0.0);
+        assert_eq!(flight_at(&keys, 10.0).focus.x, 100.0);
+        assert!((flight_at(&keys, 5.0).focus.x - 50.0).abs() < 1e-4, "half way, eased symmetric");
+        assert_eq!(flight_at(&keys, 30.0).dist, 40.0, "held at the end");
     }
 
     #[test]

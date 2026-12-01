@@ -28,9 +28,85 @@ measure_frames = 1200
 # (S2.2 was: screenshot "evidence/s2-2-first-pass.png", phase "S2.2", fixed view, shadows off.)
 screenshot = "evidence/s2-3-view.png"
 perf_tsv = "evidence/perf.tsv"
-phase = "S2.3"
-scenario = "camera RTS, raggi primari e ombre, acqua"
+# (S2.3 was: phase "S2.3", scenario "camera RTS, raggi primari e ombre, acqua", the three [[view]]s, flight off.)
+phase = "S2.4"
+scenario = "volo di 60 s su tutta la mappa, ombre e acqua"
 exit_when_done = true
+
+# ---- The measured flight of S2.4 (DESIGN.md section 10): the yes/no of S2 ------------------------------------------
+# When enabled it replaces the [[view]]s. The rig eases from key to key; every frame goes to frames_tsv.
+[flight]
+enabled = true
+duration_s = 60.0
+frames_tsv = "evidence/s2-4-frames.tsv"
+
+[[flight.shot]]
+t_s = 16.0
+path = "evidence/s2-4-river.png"
+
+[[flight.shot]]
+t_s = 32.0
+path = "evidence/s2-4-whole-map.png"
+
+[[flight.shot]]
+t_s = 40.0
+path = "evidence/s2-4-gorge.png"
+
+# The test row close up; the middle of the map; the river close, looking west; the mesa; the whole map from the
+# farthest zoom; the gorge through the ridge at the nearest zoom; the escarpment; back out.
+[[flight.key]]
+t_s = 0.0
+focus_m = [100.0, 186.0]
+yaw_deg = 20.0
+dist_m = 40.0
+
+[[flight.key]]
+t_s = 8.0
+focus_m = [128.0, 140.0]
+yaw_deg = 40.0
+dist_m = 90.0
+
+[[flight.key]]
+t_s = 16.0
+focus_m = [164.0, 140.0]
+yaw_deg = 90.0
+dist_m = 40.0
+
+[[flight.key]]
+t_s = 24.0
+focus_m = [205.0, 56.0]
+yaw_deg = 150.0
+dist_m = 70.0
+
+[[flight.key]]
+t_s = 32.0
+focus_m = [128.0, 128.0]
+yaw_deg = 200.0
+dist_m = 160.0
+
+[[flight.key]]
+t_s = 40.0
+focus_m = [38.0, 141.0]
+yaw_deg = 270.0
+dist_m = 35.0
+
+[[flight.key]]
+t_s = 48.0
+focus_m = [128.0, 226.0]
+yaw_deg = 320.0
+dist_m = 60.0
+
+[[flight.key]]
+t_s = 56.0
+focus_m = [100.0, 186.0]
+yaw_deg = 380.0
+dist_m = 120.0
+
+[[flight.key]]
+t_s = 60.0
+focus_m = [100.0, 186.0]
+yaw_deg = 380.0
+dist_m = 120.0
 
 # ---- The voxel pass (DESIGN.md section 3; S2.2: primary rays only) -------------------------------------------------
 [render]

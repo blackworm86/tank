@@ -41,6 +41,9 @@ struct SpikeConfig {
     /// Views measured in turn (voxel mode); none = free camera.
     #[serde(default)]
     view: Vec<camera::ViewCfg>,
+    /// The measured flight of S2.4; when enabled it replaces the views.
+    #[serde(default)]
+    flight: Option<camera::FlightCfg>,
     material: Vec<materials::MaterialDef>,
 }
 
@@ -121,6 +124,12 @@ struct Measure {
     samples: Vec<f64>,
     /// GPU time of the main opaque pass per measured frame (when the GPU reports it).
     gpu: Vec<f64>,
+    /// Flight: when it started (seconds of app time), screenshots taken, one row per frame.
+    flight_t0: Option<f64>,
+    shots_done: usize,
+    flight_rows: Vec<String>,
+    /// Milliseconds from process start to the first frame with the voxel pass drawing.
+    startup_ms: Option<f64>,
     done: bool,
     exit_at: Option<u32>,
 }
@@ -128,7 +137,18 @@ struct Measure {
 #[derive(Component)]
 struct OverlayText;
 
+/// When the process started, for the start-up time (PLAN.md budget: map on screen within 5 s).
+static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+
+impl SpikeConfig {
+    /// The flight, if there is one and it is on.
+    fn flight(&self) -> Option<&camera::FlightCfg> {
+        self.flight.as_ref().filter(|f| f.enabled)
+    }
+}
+
 fn main() {
+    START.get_or_init(Instant::now);
     let cfg = load_config();
     match cfg.run.mode.as_str() {
         "worldgen" => run_worldgen(&cfg),
@@ -499,10 +519,20 @@ fn update_overlay(
         .unwrap_or(0.0);
     let worst = measure.samples.iter().cloned().fold(0.0, f64::max);
     let gpu = opaque_gpu_ms(&diagnostics).map(|g| format!("   GPU passo opaco {g:.2} ms")).unwrap_or_default();
-    let view = cfg.view.get(measure.run).map(|v| format!(" - vista {}", v.name)).unwrap_or_default();
+    let view = if cfg.flight().is_some() {
+        String::new()
+    } else {
+        cfg.view.get(measure.run).map(|v| format!(" - vista {}", v.name)).unwrap_or_default()
+    };
     let warm = if measure.run == 0 { cfg.measure.warmup_frames } else { cfg.measure.view_warmup_frames };
     let state = if measure.done {
         "misura salvata".to_string()
+    } else if let Some(f) = cfg.flight() {
+        if measure.run_frame < cfg.measure.warmup_frames {
+            format!("riscaldamento {}/{}", measure.run_frame, cfg.measure.warmup_frames)
+        } else {
+            format!("volo {} frame su {:.0} s", measure.samples.len(), f.duration_s)
+        }
     } else if cfg.measure.measure_frames == 0 {
         "camera libera: WASD/frecce, rotella, Q/E o tasto destro".to_string()
     } else if measure.run_frame < warm {
@@ -520,7 +550,98 @@ fn update_overlay(
 
 /// The camera is the player's when no measured view is running.
 fn free_camera(cfg: Res<SpikeConfig>, m: Res<Measure>) -> bool {
-    cfg.view.is_empty() || cfg.measure.measure_frames == 0 || m.done
+    m.done || (cfg.flight().is_none() && (cfg.view.is_empty() || cfg.measure.measure_frames == 0))
+}
+
+/// GPU time above which the voxel pass is taken to be drawing (an empty opaque pass costs about 0.01 ms).
+const VOXEL_PASS_DRAWING_MS: f64 = 0.2;
+
+/// S2.4: the measured flight. Warm-up at the first key, then the rig follows the keys for duration_s, every frame
+/// recorded; screenshots on the way; one summary row in perf.tsv and the frames in their own TSV.
+#[allow(clippy::too_many_arguments)]
+fn measure_flight(
+    commands: &mut Commands,
+    cfg: &SpikeConfig,
+    f: &camera::FlightCfg,
+    now_s: f64,
+    dt_ms: f64,
+    gpu_now: Option<f64>,
+    vram_base: &VramBase,
+    init: Option<&VoxelInit>,
+    rigs: &mut Query<&mut camera::RtsCamera>,
+    m: &mut Measure,
+) {
+    let mc = &cfg.measure;
+    m.run_frame += 1;
+    if m.run_frame <= mc.warmup_frames {
+        for mut rig in rigs.iter_mut() {
+            *rig = camera::flight_at(&f.key, 0.0);
+        }
+        return;
+    }
+    let t0 = *m.flight_t0.get_or_insert(now_s);
+    let t = (now_s - t0) as f32;
+    let rig = camera::flight_at(&f.key, t);
+    for mut r in rigs.iter_mut() {
+        *r = rig.clone();
+    }
+    m.samples.push(dt_ms);
+    if let Some(g) = gpu_now {
+        m.gpu.push(g);
+    }
+    m.flight_rows.push(format!(
+        "{t:.3}\t{dt_ms:.3}\t{}\t{:.1}\t{:.1}\t{:.1}\n",
+        gpu_now.map(|g| format!("{g:.3}")).unwrap_or_else(|| "-".into()),
+        rig.focus.x, rig.focus.y, rig.dist
+    ));
+    while let Some(s) = f.shot.get(m.shots_done) {
+        if t < s.t_s {
+            break;
+        }
+        commands.spawn(Screenshot::primary_window()).observe(save_to_disk(s.path.clone()));
+        m.shots_done += 1;
+    }
+    if t < f.duration_s {
+        return;
+    }
+    m.done = true;
+    let stat = |v: &[f64]| -> (f64, f64, f64) {
+        let mut s = v.to_vec();
+        s.sort_by(|a, b| a.total_cmp(b));
+        let avg = s.iter().sum::<f64>() / s.len().max(1) as f64;
+        let p99 = s[((s.len() as f64 * 0.99).ceil() as usize).saturating_sub(1).min(s.len() - 1)];
+        (avg, p99, *s.last().unwrap())
+    };
+    let (avg, p99, worst) = stat(&m.samples);
+    let fps = 1000.0 / avg;
+    let gpu = if m.gpu.is_empty() {
+        "GPU passo opaco non disponibile".to_string()
+    } else {
+        let (ga, gp, gw) = stat(&m.gpu);
+        format!("GPU passo opaco medio {ga:.2} ms, p99 {gp:.2} ms, peggiore {gw:.2} ms")
+    };
+    let over = m.samples.iter().filter(|&&x| x > 16.6).count();
+    let vram = match (vram_base.0, vram_used_mb()) {
+        (Some(a), Some(b)) => format!("{}", b.saturating_sub(a)),
+        _ => "-".into(),
+    };
+    let ram = format!("{:.0}", peak_ram_bytes() as f64 / 1048576.0);
+    let startup = m.startup_ms.map(|s| format!("{:.2} s", s / 1000.0)).unwrap_or_else(|| "-".into());
+    let world = init.map(|i| format!(", {} brick, texture voxel {:.1} MiB", i.bricks, i.gpu_mib)).unwrap_or_default();
+    info!("{} flight: fps {fps:.1}, worst {worst:.2} ms, p99 {p99:.2} ms, frames over 16.6 ms {over}, {gpu}, VRAM +{vram} MB, RAM {ram} MB, start-up {startup}", mc.phase);
+    let row = format!(
+        "{}\t{}\t{}\t{fps:.1}\t{worst:.2}\t{p99:.2}\t{vram}\t{ram}\t{}x{} vsync={} frames={} in {:.0} s, sopra 16,6 ms: {over}; {gpu}; avvio fino al passo voxel {startup}{world}; frame per frame in {}; vram = delta GPU totale (nvidia-smi), ram = working set di picco\n",
+        today(), mc.phase, mc.scenario, cfg.window.width, cfg.window.height, cfg.window.vsync, m.samples.len(), f.duration_s, f.frames_tsv
+    );
+    append_perf_row(&mc.perf_tsv, &row);
+    let mut tsv = String::from("t_s\tframe_ms\tgpu_opaco_ms\tfuoco_x_m\tfuoco_z_m\tdistanza_m\n");
+    for r in &m.flight_rows {
+        tsv.push_str(r);
+    }
+    if let Err(e) = fs::write(&f.frames_tsv, tsv) {
+        warn!("cannot write {}: {e}", f.frames_tsv);
+    }
+    m.exit_at = Some(m.frame + 30);
 }
 
 fn measure(
@@ -542,7 +663,20 @@ fn measure(
         return;
     }
     let mc = &cfg.measure;
-    if m.done || mc.measure_frames == 0 {
+    let gpu_now = opaque_gpu_ms(&diagnostics);
+    if m.startup_ms.is_none() && gpu_now.is_some_and(|g| g > VOXEL_PASS_DRAWING_MS) {
+        m.startup_ms = START.get().map(|s| s.elapsed().as_secs_f64() * 1000.0);
+    }
+    if m.done {
+        return;
+    }
+    if let Some(f) = cfg.flight() {
+        let now = time.elapsed_secs_f64();
+        let dt = time.delta().as_secs_f64() * 1000.0;
+        measure_flight(&mut commands, &cfg, f, now, dt, gpu_now, &vram_base, init.as_deref(), &mut rigs, &mut m);
+        return;
+    }
+    if mc.measure_frames == 0 {
         return;
     }
     // After a view's screenshot: wait for it to reach the disk, then the next view (or the end).
