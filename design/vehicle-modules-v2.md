@@ -421,6 +421,16 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Il banco modelli (iterazione 169; il direttore: "aggiungi al 'inspector' dei soldati tutti i soldati e anche tutti i
+  modelli del gioco - carri, camion, moto ecc."). Il banco fanteria (titolo, F) diventa il banco modelli
+  (`js/content/base/inflab.js`), con un pannello a tre schede. Soldati (8): uno qualunque degli otto soldati Blender
+  diventa quello che si comanda, con le sue animazioni e i suoi LOD. Fanteria (11): operatore radio, i predoni, il
+  cane, il profugo. Mezzi (15): i tre scafi di comando e tutti i mezzi alleati e nemici. I modelli di Fanteria e Mezzi
+  vanno in mostra accanto a lui, costruiti come li costruisce il gioco (`modelFor`, `makeAssetVehicle`), con la fonte
+  (Blender o disegnato in codice), i triangoli (i cingoli a parte, come nel budget) e le misure; la camera li
+  inquadra di tre quarti, G la riporta su di lui o sul modello, muoversi la riporta su di lui. Provati tutti i 34
+  modelli: nessun errore. Prove: `i169_banco_modelli.jpg` (le quattro), `i169_banco_mezzi.jpg`,
+  `i169_banco_fanteria.jpg`, `i169_banco_soldati.jpg`, `i169_banco_moto.jpg`.
 - Il Carro predoni misurato sulla sua tavola (iterazione 168; il direttore, sul nuovo flusso di lavoro per i mezzi:
   "parti dai mezzi nemici"). Due strumenti nuovi in `tools/asset-pipeline/`: `vehicle_views.py` (Blender) disegna il
   modello di lato, di fronte, dietro e dall'alto, coi cingoli che il gioco stende a parte; `vehicle_measure.py` mette le

@@ -120,7 +120,8 @@ lati ne costa una ventina: a 4 lati rientra).
    figura animata prende il posto di quella a cubi (`js/soldiers.js`, `SOLDIER_ROLE`: il tipo del gioco e il suo
    ruolo). Le animazioni le sceglie lo stato del soldato; il LOD la distanza dalla camera (`soldier_lod1`,
    `soldier_lod2` in `config.js`); `soldier_models: 0` torna alle figure a cubi.
-4. Il banco fanteria (titolo, F) per guardarlo da vicino: L cambia il LOD.
+4. Il banco modelli (titolo, F) per guardarlo da vicino: la scheda Soldati sceglie quale si comanda, L cambia il LOD;
+   le schede Fanteria e Mezzi mettono accanto a lui ogni altro modello del gioco, per la scala.
 
 ## 7. Prove e registro
 

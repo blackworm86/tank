@@ -65,6 +65,6 @@ Lezioni del Carro predoni:
 
 ## 4. Nel gioco e nello Studio
 
-`pack.py`, poi `check.py`. Prove in `production/qa/evidence/` e `prototypes/rustline-commander/evidence/`, `iNNN_*`: la
+`pack.py`, poi `check.py`. Il banco modelli (titolo, F, scheda Mezzi) lo mostra accanto a un soldato, coi suoi triangoli e le sue misure. Prove in `production/qa/evidence/` e `prototypes/rustline-commander/evidence/`, `iNNN_*`: la
 tavola, il confronto, il prima e dopo, il mezzo in partita da vicino e alla camera di gioco. Nello Studio la tavola e
 uno scatto in partita nei `models` della scheda, `budget`, `counts` e una voce nel `log`.
