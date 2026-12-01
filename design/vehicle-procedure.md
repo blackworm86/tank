@@ -63,6 +63,17 @@ Lezioni del Carro predoni:
   catene `n` anelli per lato. Il budget del mezzo è 12000.
 - I colori si giudicano sulla tavola: il concept è grigio con la ruggine a macchie, non arancione sotto.
 
+Lezioni della Tecnica e del Camion predoni (iterazioni 172-173):
+
+- Una gomma (`running.tyres[].w`, `spare(..., w)`) ha il battistrada largo metà di `w`: per una gomma larga 0,6 m
+  sulla tavola si scrive `w` 1,2.
+- L'arco del parafango si fa con `prof(contorno + arch(zc, yc, r, ycut))`: `arch()` dà i punti dal piede dietro,
+  sopra la ruota, al piede davanti.
+- La scatola della vista di lato si stringe sul mezzo, non sull'ombra: se resta vuota in fondo, la scala di tutte le
+  viste è sbagliata.
+- Allungare il modello cambia la scala di tutte le viste (la lunghezza di lato è il metro): un pezzo che sporge di
+  poco si verifica sul totale, non solo sulla vista di lato.
+
 Lezioni del Semovente predoni (iterazione 171):
 
 - Quando le viste non concordano, si guarda quale vista conta per quel pezzo: una sovrastruttura che dall'alto cade
