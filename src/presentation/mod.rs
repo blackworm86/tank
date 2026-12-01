@@ -1,11 +1,14 @@
-//! The presentation layer (presentazione): the window, the view, the measurement overlay and the screenshot run.
-//!
-//! In P0 the view is a placeholder scene (`[test_scene]` in config/game.toml); P1 replaces it with the voxel world.
+//! The presentation layer (presentazione): the window, the voxel world's view, the RTS camera, the measurement
+//! overlay and the screenshot run.
+
+pub mod camera;
+pub mod voxel_render;
 
 use std::{fmt::Write as _, fs};
 
 use bevy::{
     diagnostic::{DiagnosticPath, DiagnosticsStore, FrameCount, FrameTimeDiagnosticsPlugin},
+    pbr::MaterialPlugin,
     prelude::*,
     render::view::screenshot::{Screenshot, save_to_disk},
     text::FontSize,
@@ -15,6 +18,7 @@ use bevy::{
 use crate::{
     config::{GameConfig, WindowCfg},
     core::{FrameStats, GameSeed, RunMode, summary_line},
+    world::{VoxelMap, WorldSet},
 };
 
 /// The window the game opens, from `[window]` of the values file.
@@ -37,8 +41,8 @@ pub fn window_plugin(w: &WindowCfg) -> WindowPlugin {
     }
 }
 
-/// The view, the overlay with fps and ms per frame, and the screenshot run. Needs the render plugins
-/// (`DefaultPlugins`) and [`crate::core::CorePlugin`].
+/// The voxel world's view, the camera, the overlay with fps and ms per frame, and the screenshot run. Needs the render
+/// plugins (`DefaultPlugins`), [`crate::core::CorePlugin`] and [`crate::world::WorldPlugin`].
 ///
 /// ```no_run
 /// let mut app = bevy::prelude::App::new();
@@ -51,7 +55,12 @@ impl Plugin for PresentationPlugin {
         if !app.is_plugin_added::<FrameTimeDiagnosticsPlugin>() {
             app.add_plugins(FrameTimeDiagnosticsPlugin::default());
         }
-        app.add_systems(Startup, (spawn_test_scene, spawn_overlay))
+        app.add_plugins(MaterialPlugin::<voxel_render::VoxelMaterial>::default())
+            .add_systems(Startup, (voxel_render::spawn_world_view.after(WorldSet::Generate), spawn_overlay))
+            .add_systems(
+                Update,
+                (camera::rts_control, camera::rts_apply).chain().run_if(resource_exists::<VoxelMap>),
+            )
             .add_systems(Update, update_overlay)
             .add_systems(Last, drive_shot_run);
     }
@@ -61,44 +70,12 @@ impl Plugin for PresentationPlugin {
 #[derive(Component)]
 struct OverlayText;
 
-fn rgb(c: [f32; 3]) -> Color {
-    Color::srgb(c[0], c[1], c[2])
-}
-
-fn spawn_test_scene(
-    mut commands: Commands,
-    cfg: Res<GameConfig>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-) {
-    let s = &cfg.test_scene;
-    commands.insert_resource(ClearColor(rgb(s.sky_color)));
-    commands.spawn((
-        Camera3d::default(),
-        Transform::from_translation(Vec3::from_array(s.camera_position))
-            .looking_at(Vec3::from_array(s.camera_look_at), Vec3::Y),
-    ));
-    commands.spawn((
-        DirectionalLight { illuminance: s.sun_lux, shadow_maps_enabled: true, ..default() },
-        Transform::default().looking_to(Vec3::from_array(s.sun_direction), Vec3::Y),
-    ));
-    commands.spawn((
-        Mesh3d(meshes.add(Plane3d::default().mesh().size(s.ground_size_m, s.ground_size_m))),
-        MeshMaterial3d(materials.add(rgb(s.ground_color))),
-    ));
-    let m = s.marker_size_m;
-    commands.spawn((
-        Mesh3d(meshes.add(Cuboid::new(m, m, m))),
-        MeshMaterial3d(materials.add(rgb(s.marker_color))),
-        Transform::from_xyz(0.0, m * 0.5, 0.0),
-    ));
-}
-
 fn spawn_overlay(mut commands: Commands, cfg: Res<GameConfig>) {
+    let c = cfg.overlay.color;
     commands.spawn((
         Text::new(""),
         TextFont { font_size: FontSize::Px(cfg.overlay.font_size), ..default() },
-        TextColor(rgb(cfg.overlay.color)),
+        TextColor(Color::srgb(c[0], c[1], c[2])),
         Node { position_type: PositionType::Absolute, top: Val::Px(10.0), left: Val::Px(12.0), ..default() },
         OverlayText,
     ));
@@ -110,6 +87,7 @@ fn update_overlay(
     mut stats: ResMut<FrameStats>,
     cfg: Res<GameConfig>,
     seed: Res<GameSeed>,
+    map: Option<Res<VoxelMap>>,
     mut q: Query<&mut Text, With<OverlayText>>,
 ) {
     let Ok(mut text) = q.single_mut() else { return };
@@ -117,7 +95,7 @@ fn update_overlay(
     let ms = smoothed(&diagnostics, &FrameTimeDiagnosticsPlugin::FRAME_TIME);
     let t = &mut text.0;
     t.clear();
-    let _ = writeln!(t, "Rustline Commander, P0 impianto");
+    let _ = writeln!(t, "Rustline Commander, P1 mondo");
     let _ = writeln!(t, "{fps:.0} fps   {ms:.2} ms per frame");
     if stats.warming_up() {
         let _ = writeln!(t, "riscaldamento...");
@@ -125,7 +103,15 @@ fn update_overlay(
         let (worst, p99, n) = (stats.recent_worst(), stats.recent_p99(), stats.recent_len());
         let _ = writeln!(t, "ultimi {n} frame: peggiore {worst:.2} ms, p99 {p99:.2} ms (budget {} ms)", cfg.measure.budget_ms);
     }
-    let _ = write!(t, "seme {}", seed.0);
+    match map {
+        Some(m) => {
+            let _ = write!(t, "seme {}, mappa {:.0} m, generata in {:.0} ms", seed.0, m.side_m(), m.gen_ms);
+        }
+        None => {
+            let _ = write!(t, "seme {}", seed.0);
+        }
+    }
+    let _ = write!(t, "\nWASD sposta, rotella zoom, Q/E o tasto destro ruota");
 }
 
 /// The smoothed value of a diagnostic, 0 before it has one.

@@ -12,6 +12,19 @@ use std::{
 use bevy::prelude::Resource;
 use serde::Deserialize;
 
+pub use crate::{
+    presentation::{camera::CameraCfg, voxel_render::RenderCfg},
+    world::{
+        WorldCfg,
+        columns::ColumnsCfg,
+        materials::{MaterialDef, MaterialTable, GroundIds},
+        relief::ReliefCfg,
+    },
+};
+
+/// Brick side in voxels: the world's size must be a whole number of cells.
+const BRICK: usize = crate::world::brickmap::B;
+
 /// Where the values file sits inside the game's folder.
 pub const DEFAULT_CONFIG_PATH: &str = "config/game.toml";
 
@@ -57,8 +70,18 @@ pub struct GameConfig {
     pub run: RunCfg,
     /// The measurement overlay.
     pub overlay: OverlayCfg,
-    /// The placeholder scene of P0, replaced by the voxel world in P1.
-    pub test_scene: TestSceneCfg,
+    /// The world's size and budget.
+    pub world: WorldCfg,
+    /// The map generator's land (the JS's tuning values).
+    pub relief: ReliefCfg,
+    /// The voxel columns' rules.
+    pub columns: ColumnsCfg,
+    /// The voxel renderer.
+    pub render: RenderCfg,
+    /// The RTS camera.
+    pub camera: CameraCfg,
+    /// The voxel materials, `[[material]]`.
+    pub material: Vec<MaterialDef>,
 }
 
 /// The game window.
@@ -117,30 +140,6 @@ pub struct OverlayCfg {
     pub font_size: f32,
     /// Text colour, sRGB components in 0..=1.
     pub color: [f32; 3],
-}
-
-/// The placeholder scene of P0.
-#[derive(Deserialize, Clone, Debug, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct TestSceneCfg {
-    /// Side of the square ground, metres.
-    pub ground_size_m: f32,
-    /// Ground colour, sRGB 0..=1.
-    pub ground_color: [f32; 3],
-    /// Sky (clear) colour, sRGB 0..=1.
-    pub sky_color: [f32; 3],
-    /// Sun illuminance, lux.
-    pub sun_lux: f32,
-    /// The direction the sunlight travels (need not be unit length).
-    pub sun_direction: [f32; 3],
-    /// Side of the reference cube in the middle, metres.
-    pub marker_size_m: f32,
-    /// Reference cube colour, sRGB 0..=1.
-    pub marker_color: [f32; 3],
-    /// Camera position, metres.
-    pub camera_position: [f32; 3],
-    /// The point the camera looks at, metres.
-    pub camera_look_at: [f32; 3],
 }
 
 /// Why the game values could not be used.
@@ -225,18 +224,67 @@ impl GameConfig {
         }
         positive_f32("overlay.font_size", self.overlay.font_size)?;
         unit_rgb("overlay.color", self.overlay.color)?;
-        positive_f32("test_scene.ground_size_m", self.test_scene.ground_size_m)?;
-        unit_rgb("test_scene.ground_color", self.test_scene.ground_color)?;
-        unit_rgb("test_scene.sky_color", self.test_scene.sky_color)?;
-        positive_f32("test_scene.sun_lux", self.test_scene.sun_lux)?;
-        let d = self.test_scene.sun_direction;
-        if !(d.iter().all(|v| v.is_finite()) && d.iter().any(|v| *v != 0.0)) {
-            return Err(invalid("test_scene.sun_direction", format!("{d:?} is not a direction")));
+        self.validate_world()?;
+        self.validate_view()
+    }
+
+    /// The world, the generator and the materials.
+    fn validate_world(&self) -> Result<(), ConfigError> {
+        positive_f32("world.voxel_m", self.world.voxel_m)?;
+        positive_f32("world.height_m", self.world.height_m)?;
+        positive_u32("world.brick_capacity", self.world.brick_capacity)?;
+        if self.relief.map_size_m < 32 {
+            return Err(invalid("relief.map_size_m", format!("{} m is smaller than 32", self.relief.map_size_m)));
         }
-        positive_f32("test_scene.marker_size_m", self.test_scene.marker_size_m)?;
-        unit_rgb("test_scene.marker_color", self.test_scene.marker_color)?;
-        if self.test_scene.camera_position == self.test_scene.camera_look_at {
-            return Err(invalid("test_scene.camera_look_at", "the camera cannot look at its own position".into()));
+        let dims = self.world.dims(self.relief.map_size_m);
+        let whole = |m: f32, d: usize| ((m / self.world.voxel_m) - d as f32).abs() < 1e-3 && d % BRICK == 0;
+        if !whole(self.relief.map_size_m as f32, dims[0]) {
+            return Err(invalid("relief.map_size_m", format!("must be a whole number of {BRICK}-voxel cells")));
+        }
+        if !whole(self.world.height_m, dims[1]) {
+            return Err(invalid("world.height_m", format!("must be a whole number of {BRICK}-voxel cells")));
+        }
+        if self.relief.terrace_on && self.relief.terrace_step <= 0.0 {
+            return Err(invalid("relief.terrace_step", "must be more than 0 with terraces on".into()));
+        }
+        if !(0.0..=1.0).contains(&self.relief.river_chance) {
+            return Err(invalid("relief.river_chance", format!("{} is not a chance in 0..=1", self.relief.river_chance)));
+        }
+        if self.columns.strata_band_m <= 0 || !(0..=self.columns.strata_band_m).contains(&self.columns.strata_red_m) {
+            return Err(invalid("columns.strata_red_m", "must be within a strata band of more than 0 m".into()));
+        }
+        let table = MaterialTable::new(&self.material).map_err(|e| invalid("material", e))?;
+        GroundIds::resolve(&table).map_err(|e| invalid("material", e))?;
+        Ok(())
+    }
+
+    /// The renderer and the camera.
+    fn validate_view(&self) -> Result<(), ConfigError> {
+        let r = &self.render;
+        if r.atlas_bricks_xy.contains(&0) {
+            return Err(invalid("render.atlas_bricks_xy", "must be more than 0 on both axes".into()));
+        }
+        positive_u32("render.max_cell_steps", r.max_cell_steps)?;
+        if !(r.sun_dir.iter().all(|v| v.is_finite()) && r.sun_dir[1] > 0.0) {
+            return Err(invalid("render.sun_dir", format!("{:?} must point up, towards the sun", r.sun_dir)));
+        }
+        for (field, v) in [("render.ambient", r.ambient), ("render.water_clear", r.water_clear)] {
+            if !(0.0..=1.0).contains(&v) {
+                return Err(invalid(field, format!("{v} is not a share in 0..=1")));
+            }
+        }
+        if !(r.fog_start_m >= 0.0 && r.fog_end_m > r.fog_start_m) {
+            return Err(invalid("render.fog_end_m", "must be beyond render.fog_start_m".into()));
+        }
+        let c = &self.camera;
+        if !(c.fov_deg > 0.0 && c.fov_deg < 180.0) {
+            return Err(invalid("camera.fov_deg", format!("{} is not in (0, 180)", c.fov_deg)));
+        }
+        if !(c.dist_min_m > 0.0 && c.dist_max_m > c.dist_min_m) {
+            return Err(invalid("camera.dist_max_m", "must be beyond camera.dist_min_m, both more than 0".into()));
+        }
+        if c.start_focus.iter().any(|v| !(0.0..=1.0).contains(v)) {
+            return Err(invalid("camera.start_focus", "is a share of the map: both in 0..=1".into()));
         }
         Ok(())
     }
@@ -305,8 +353,35 @@ mod tests {
     #[test]
     fn a_colour_component_above_one_is_refused() {
         let mut cfg = shipped();
-        cfg.test_scene.sky_color[2] = 1.5;
-        assert_eq!(field_of(cfg.validate().unwrap_err()), "test_scene.sky_color");
+        cfg.overlay.color[2] = 1.5;
+        assert_eq!(field_of(cfg.validate().unwrap_err()), "overlay.color");
+    }
+
+    #[test]
+    fn a_map_that_is_not_whole_cells_is_refused() {
+        let mut cfg = shipped();
+        cfg.relief.map_size_m = 193; // 772 voxels: not a whole number of 8-voxel cells
+        assert_eq!(field_of(cfg.validate().unwrap_err()), "relief.map_size_m");
+    }
+
+    #[test]
+    fn a_missing_ground_material_is_refused_naming_it() {
+        let mut cfg = shipped();
+        cfg.material.retain(|m| m.name != "WATER");
+        match cfg.validate().unwrap_err() {
+            ConfigError::Invalid { field, reason } => {
+                assert_eq!(field, "material");
+                assert!(reason.contains("WATER"), "{reason}");
+            }
+            other => panic!("expected an invalid field, got {other}"),
+        }
+    }
+
+    #[test]
+    fn a_camera_whose_far_limit_is_not_beyond_the_near_is_refused() {
+        let mut cfg = shipped();
+        cfg.camera.dist_max_m = cfg.camera.dist_min_m;
+        assert_eq!(field_of(cfg.validate().unwrap_err()), "camera.dist_max_m");
     }
 
     #[test]
@@ -320,17 +395,10 @@ mod tests {
     }
 
     #[test]
-    fn a_zero_sun_direction_is_refused() {
+    fn a_sun_under_the_horizon_is_refused() {
         let mut cfg = shipped();
-        cfg.test_scene.sun_direction = [0.0; 3];
-        assert_eq!(field_of(cfg.validate().unwrap_err()), "test_scene.sun_direction");
-    }
-
-    #[test]
-    fn a_camera_looking_at_itself_is_refused() {
-        let mut cfg = shipped();
-        cfg.test_scene.camera_look_at = cfg.test_scene.camera_position;
-        assert_eq!(field_of(cfg.validate().unwrap_err()), "test_scene.camera_look_at");
+        cfg.render.sun_dir = [0.3, -0.8, 0.2];
+        assert_eq!(field_of(cfg.validate().unwrap_err()), "render.sun_dir");
     }
 
     #[test]

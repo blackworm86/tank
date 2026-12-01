@@ -1,0 +1,691 @@
+//! The natural land of a map on a 1 m grid: the rolling ground, the mountains, the mesa and its canyon, worn by rain,
+//! then the river with its fords and the lakes cut into it, softened, and settled on terraces.
+//!
+//! A port of the JS prototype's js/land.js (`wgWater`, `wgRelief`, `landErode`) and of the frame of js/world.js
+//! (`wgFrame`) at commit 2d9cd4d. The rules and their numbers are the JS's; the tuning values come from
+//! `[relief]` in config/game.toml with their config.js names. Left for the full map generator (production plan P6+):
+//! the geographies (`GS.raise`), the shapes' rock walls (`wallK`), the hollows that fill into ponds (`wgBasins`) and the
+//! biomes. A map is not the JS's map for the same seed (the JS draws more numbers before these steps), but it is built
+//! by the same rules and the same seed always gives the same map.
+
+use std::f64::consts::{FRAC_1_SQRT_2, PI};
+
+use serde::Deserialize;
+
+use super::noise::{LandRng, fbm, smooth, vnoise};
+
+/// The tuning values of the land, from `[relief]` in config/game.toml (config.js names in the comments there).
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct ReliefCfg {
+    /// Side of the map, metres (config.js `map_size`, rounded to 16 as the JS does).
+    pub map_size_m: u32,
+    /// The water's mean level, metres (config.js `water_level`).
+    pub water_level_m: f64,
+    /// Rolling of the low ground, metres (config.js `land_relief`).
+    pub land_relief: f64,
+    /// How tall the ridges grow (config.js `mountain_amount`).
+    pub mountain_amount: f64,
+    /// The mesa band and its canyon (the preset's `mesa`).
+    pub mesa: bool,
+    /// Lakes in the low ground (the preset's `lakes`).
+    pub lakes: bool,
+    /// How far the ground is pushed about, metres (config.js `land_warp`).
+    pub land_warp: f64,
+    /// Rain wearing the land, 0 = off (config.js `land_erosion`).
+    pub land_erosion: f64,
+    /// The most rain cuts any place down, metres (config.js `land_erode_max`).
+    pub land_erode_max: f64,
+    /// How much the river's surface falls along its course, metres (config.js `river_drop`).
+    pub river_drop: f64,
+    /// Chance the map has a river (config.js `river_chance`).
+    pub river_chance: f64,
+    /// Fords on a narrow river (config.js `river_fords`).
+    pub river_fords: u32,
+    /// The wide river of the river geography: wider, always two fords.
+    pub wide_river: bool,
+    /// Blur passes over the hills (config.js `terrain_smooth`).
+    pub terrain_smooth: u32,
+    /// The high land settles on levels (config.js `terrace_on`).
+    pub terrace_on: bool,
+    /// Metres between two levels (config.js `terrace_step`).
+    pub terrace_step: f64,
+    /// Levels over the low ground (config.js `terrace_levels`).
+    pub terrace_levels: u32,
+    /// How much of its rolling the low ground keeps (config.js `terrace_low_k`).
+    pub terrace_low_k: f64,
+    /// Share of the dry land on the first level or above (config.js `terrace_share`).
+    pub terrace_share: f64,
+}
+
+/// A polyline in canonical space: `[x, z, t]` with t from 0 to 1 along it.
+pub type Line = Vec<[f64; 3]>;
+
+/// A lake: its centre in canonical space, radius, noise seed, elongation, angle and the ground height it sank into.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Lake {
+    /// Centre x, canonical metres.
+    pub x: f64,
+    /// Centre z, canonical metres.
+    pub z: f64,
+    /// Radius, metres.
+    pub r: f64,
+    /// Seed of its shore's noise.
+    pub s: i32,
+    /// Elongation.
+    pub e: f64,
+    /// Angle, radians.
+    pub a: f64,
+    /// Height of the ground where it lies, metres.
+    pub hb: f64,
+}
+
+/// The land of one map on its 1 m grid, index `x + n * z`.
+#[derive(Clone, Debug)]
+pub struct Relief {
+    /// Cells per side.
+    pub n: usize,
+    /// Ground height per cell, metres.
+    pub hf: Vec<f32>,
+    /// The level the water stands at near each cell, metres; negative where there is none.
+    pub wt: Vec<f32>,
+    /// The river's own cells (1), which hold their level.
+    pub wriv: Vec<u8>,
+    /// The river's course, canonical space; empty when the map has none.
+    pub river: Line,
+    /// The fords, canonical points on the river.
+    pub fords: Vec<[f64; 3]>,
+    /// The lakes.
+    pub lakes: Vec<Lake>,
+    /// The terrace thresholds, metres (empty with terraces off).
+    pub terrace_th: Vec<f64>,
+    /// The noise seed of this map, for the steps after the relief.
+    pub ns: i32,
+}
+
+/// The map's frame (js/world.js `wgFrame`): the land is laid out in a canonical space where the start and the exit sit
+/// on the diagonal, then turned by a random angle about the centre.
+#[derive(Clone, Copy, Debug)]
+struct Frame {
+    n: usize,
+    c: f64,
+    ca: f64,
+    sa: f64,
+    sc: [f64; 2],
+    ec: [f64; 2],
+}
+
+impl Frame {
+    fn new(n: usize, alpha: f64) -> Self {
+        let c = n as f64 / 2.0;
+        let (ca, sa) = (alpha.cos(), alpha.sin());
+        let (rdx, rdz) = (FRAC_1_SQRT_2 * (ca - sa), FRAC_1_SQRT_2 * (sa + ca));
+        let far = |m: f64| (n as f64 / 2.0 - m) / rdx.abs().max(rdz.abs());
+        let (ds, de) = (far(22.0), far(27.0));
+        Frame {
+            n,
+            c,
+            ca,
+            sa,
+            sc: [c - FRAC_1_SQRT_2 * ds, c - FRAC_1_SQRT_2 * ds],
+            ec: [c + FRAC_1_SQRT_2 * de, c + FRAC_1_SQRT_2 * de],
+        }
+    }
+
+    /// A map cell's position in canonical space.
+    fn canon(&self, x: usize, z: usize) -> [f64; 2] {
+        let (dx, dz) = (x as f64 - self.c, z as f64 - self.c);
+        [self.c + dx * self.ca + dz * self.sa, self.c - dx * self.sa + dz * self.ca]
+    }
+
+    /// The map cell of a canonical point, kept a cell inside the edge.
+    fn real(&self, cx: f64, cz: f64) -> (usize, usize) {
+        let (dx, dz) = (cx - self.c, cz - self.c);
+        let hi = (self.n - 2) as f64;
+        let x = (self.c + dx * self.ca - dz * self.sa).round().clamp(1.0, hi);
+        let z = (self.c + dx * self.sa + dz * self.ca).round().clamp(1.0, hi);
+        (x as usize, z as usize)
+    }
+}
+
+/// Distance from (x, z) to the nearest point of a line (js/world.js `distTo`).
+fn dist_to(pts: &Line, x: f64, z: f64) -> f64 {
+    dist_t(pts, x, z).0
+}
+
+/// Distance from (x, z) to the nearest point of a line, and that point's t (js/land.js `distT`).
+fn dist_t(pts: &Line, x: f64, z: f64) -> (f64, f64) {
+    let (mut best, mut bt) = (f64::INFINITY, 0.0);
+    for p in pts {
+        let (dx, dz) = (p[0] - x, p[1] - z);
+        let d = dx * dx + dz * dz;
+        if d < best {
+            best = d;
+            bt = p[2];
+        }
+    }
+    (best.sqrt(), bt)
+}
+
+/// A meandering line from a to b: a long bend, a shorter one on it, and noise (js/land.js `wgWater`, `poly`).
+fn meander(rng: &mut LandRng, a: [f64; 2], b: [f64; 2], wig: f64, freq: f64, s: i32, n: usize) -> Line {
+    let l = (b[0] - a[0]).hypot(b[1] - a[1]);
+    let (px, pz) = (-(b[1] - a[1]) / l, (b[0] - a[0]) / l);
+    let ph = rng.next_f64() * 6.28;
+    let ph2 = rng.next_f64() * 6.28;
+    (0..=n)
+        .map(|i| {
+            let t = i as f64 / n as f64;
+            let off = (t * freq + ph).sin() * wig
+                + (t * freq * 2.3 + ph2).sin() * wig * 0.35
+                + (vnoise(t * 4.0, 0.5, s) - 0.5) * wig * 1.4;
+            [a[0] + (b[0] - a[0]) * t + px * off, a[1] + (b[1] - a[1]) * t + pz * off, t]
+        })
+        .collect()
+}
+
+/// The river's water surface at t along its course.
+fn river_level(up: f64, down: f64, flip: bool, t: f64) -> f64 {
+    let u = if flip { 1.0 - t } else { t };
+    up + (down - up) * u
+}
+
+/// Builds the land of one map from its seed.
+///
+/// ```
+/// use rustline::world::relief::{generate, ReliefCfg};
+/// let cfg: ReliefCfg = toml::from_str(r#"
+///     map_size_m = 64
+///     water_level_m = 4.0
+///     land_relief = 11.0
+///     mountain_amount = 1.0
+///     mesa = true
+///     lakes = false
+///     land_warp = 18.0
+///     land_erosion = 0.0
+///     land_erode_max = 2.5
+///     river_drop = 2.5
+///     river_chance = 1.0
+///     river_fords = 1
+///     wide_river = false
+///     terrain_smooth = 3
+///     terrace_on = true
+///     terrace_step = 4.0
+///     terrace_levels = 2
+///     terrace_low_k = 0.2
+///     terrace_share = 0.4
+/// "#).unwrap();
+/// let land = generate(&cfg, 1955);
+/// assert_eq!(land.hf.len(), 64 * 64);
+/// ```
+pub fn generate(cfg: &ReliefCfg, seed: u32) -> Relief {
+    let n = cfg.map_size_m as usize;
+    let mut rng = LandRng::new(seed);
+    // js/world.js wgFrame: the map's noise seed and the turn of the map.
+    let ns = (rng.next_f64() * 1e6).floor() as i32;
+    let frame = Frame::new(n, rng.next_f64() * PI * 2.0);
+    let (river, fords, mesa, canyon) = water_lines(cfg, &frame, ns, &mut rng);
+    let wide = cfg.wide_river && !river.is_empty();
+
+    // 1. the bones: warped rolling ground, mountains, the mesa band cut by its canyon.
+    let mut hf = vec![0f32; n * n];
+    for z in 0..n {
+        for x in 0..n {
+            let [cx, cz] = frame.canon(x, z);
+            let wx = cx + (fbm(cx / 45.0, cz / 45.0, ns + 71, 3) - 0.5) * cfg.land_warp;
+            let wz = cz + (fbm(cx / 45.0, cz / 45.0, ns + 72, 3) - 0.5) * cfg.land_warp;
+            let mut h = 6.0 + fbm(wx / 36.0, wz / 36.0, ns, 4) * cfg.land_relief;
+            let rg = 1.0 - (vnoise(wx / 20.0, wz / 20.0, ns + 7) * 2.0 - 1.0).abs();
+            let mask = smooth(0.52, 0.75, fbm(wx / 50.0, wz / 50.0, ns + 9, 3));
+            h += mask * rg * rg * 20.0 * cfg.mountain_amount;
+            if cfg.mesa {
+                h += 9.0 * smooth(13.0, 9.0, dist_to(&mesa, cx, cz)) * (1.0 - smooth(5.5, 3.0, dist_to(&canyon, cx, cz)));
+            }
+            hf[x + n * z] = h as f32;
+        }
+    }
+
+    // 2. the rain.
+    erode(&mut hf, n, (ns + 77) as u32, cfg.land_erosion, cfg.land_erode_max);
+
+    // 3. the river runs from the map's high end to its low one, its surface dropping river_drop metres.
+    let wl = cfg.water_level_m.round();
+    let (up, down) = (wl + cfg.river_drop / 2.0, wl - cfg.river_drop / 2.0);
+    let mut flip = false;
+    if !river.is_empty() {
+        let end_h = |a: usize, b: usize| {
+            let (mut s, mut k) = (0.0, 0);
+            for p in &river[a..b] {
+                let (px, pz) = frame.real(p[0], p[1]);
+                if px > 2 && pz > 2 && px < n - 3 && pz < n - 3 {
+                    s += f64::from(hf[px + n * pz]);
+                    k += 1;
+                }
+            }
+            if k > 0 { s / f64::from(k) } else { 0.0 }
+        };
+        let len = river.len();
+        flip = end_h(0, (len as f64 * 0.3) as usize) < end_h((len as f64 * 0.7) as usize, len);
+    }
+
+    // The lakes: in the low ground, off the start, the exit and the river.
+    let mut lakes: Vec<Lake> = Vec::new();
+    if cfg.lakes {
+        for k in 0..40 {
+            if lakes.len() >= 2 + usize::from(rng.next_f64() < 0.4) {
+                break;
+            }
+            let mut best: Option<(f64, f64, f64)> = None;
+            for _ in 0..6 {
+                let ax = 16.0 + rng.next_f64() * (n as f64 - 32.0);
+                let az = 16.0 + rng.next_f64() * (n as f64 - 32.0);
+                let [x, z] = frame.canon(ax as usize, az as usize);
+                let near = |p: [f64; 2], d: f64| (x - p[0]).hypot(z - p[1]) < d;
+                if near(frame.sc, 36.0) || near(frame.ec, 36.0) || (!river.is_empty() && dist_to(&river, x, z) < 24.0) {
+                    continue;
+                }
+                if lakes.iter().any(|l| (x - l.x).hypot(z - l.z) < l.r + 26.0) {
+                    continue;
+                }
+                let (px, pz) = frame.real(x, z);
+                let h = f64::from(hf[px + n * pz]);
+                if best.is_none_or(|b| h < b.2) {
+                    best = Some((x, z, h));
+                }
+            }
+            if let Some((x, z, hb)) = best {
+                let r = 6.0 + rng.next_f64() * 7.0;
+                let e = 0.7 + rng.next_f64() * 0.6;
+                let a = rng.next_f64() * 3.14;
+                lakes.push(Lake { x, z, r, s: ns + 300 + k, e, a, hb });
+            }
+        }
+    }
+
+    // 4. the water's beds.
+    let mut wt = vec![-1f32; n * n];
+    let mut wriv = vec![0u8; n * n];
+    for z in 0..n {
+        for x in 0..n {
+            let [cx, cz] = frame.canon(x, z);
+            let i = x + n * z;
+            let mut h = f64::from(hf[i]);
+            if !river.is_empty() {
+                let (dr, t) = dist_t(&river, cx, cz);
+                // the width breathes along the course
+                let wd = if wide { 3.2 } else { 0.0 } + (vnoise(t * 9.0, 2.5, ns + 81) - 0.5) * 2.2;
+                let l = river_level(up, down, flip, t);
+                if dr < 12.0 + wd * 1.5 {
+                    // the banks, and never lower than the water: low land past them keeps dry behind a levee
+                    h = h.min(l + 0.9 + (dr - 4.4 - wd).max(0.0) * (0.75 + vnoise(cx / 9.0, cz / 9.0, ns + 82) * 0.4));
+                    if dr >= 7.0 + wd {
+                        h = h.max(l + 0.6);
+                    }
+                    wt[i] = l as f32;
+                }
+                if dr < 4.2 + wd {
+                    h = h.min(l - 1.2);
+                    wriv[i] = 1;
+                }
+                if dr < 2.6 + wd {
+                    h = h.min(l - 2.4 - smooth(2.6 + wd, 0.0, dr) * 0.8); // the deep channel
+                }
+                if !fords.is_empty() && dr < 4.2 + wd && fords.iter().any(|f| (cx - f[0]).hypot(cz - f[1]) < 6.0) {
+                    h = h.max(l - 0.7); // a ford: shallow enough to drive
+                }
+                for f in &fords {
+                    let df = (cx - f[0]).hypot(cz - f[1]);
+                    if df < 16.0 {
+                        h = h.min(l - 0.7 + (df - 5.0).max(0.0) * 0.5); // its banks come down to it as a track
+                    }
+                }
+            }
+            for lk in &lakes {
+                let (dx, dz) = (cx - lk.x, cz - lk.z);
+                let u = dx * lk.a.cos() + dz * lk.a.sin();
+                let v = -dx * lk.a.sin() + dz * lk.a.cos();
+                let ang = v.atan2(u);
+                let r = lk.r * (0.72 + vnoise(ang.cos() * 1.6 + 5.0, ang.sin() * 1.6 + 5.0, lk.s) * 0.56); // an irregular shore
+                let dl = (u / lk.e).hypot(v * lk.e);
+                // a bowl with a low shoulder, so the water has a rim to fill to
+                if dl < r + 9.0 {
+                    h = h.max(lk.hb + 0.1 - (dl - r - 4.0).max(0.0) * 0.45);
+                }
+                if dl < r + 5.0 {
+                    h = h.min(lk.hb - 0.4 + (dl - r) * 0.5);
+                    wt[i] = wt[i].max((lk.hb - 0.6) as f32);
+                }
+                if dl < r {
+                    h = h.min(lk.hb - 1.6 - (r - dl) * 0.22);
+                }
+            }
+            hf[i] = h as f32;
+        }
+    }
+
+    // 5. soft blurs: hills become ramps a tank can climb, while mesas and ridges stay cliffs; a river bed stays a bed.
+    for _ in 0..cfg.terrain_smooth {
+        let mut b = vec![0f32; n * n];
+        for z in 0..n {
+            for x in 0..n {
+                let (mut s, mut k) = (0.0f64, 0);
+                for dz in -1i32..=1 {
+                    for dx in -1i32..=1 {
+                        let (xx, zz) = (x as i32 + dx, z as i32 + dz);
+                        if xx < 0 || zz < 0 || xx >= n as i32 || zz >= n as i32 {
+                            continue;
+                        }
+                        s += f64::from(hf[xx as usize + n * zz as usize]);
+                        k += 1;
+                    }
+                }
+                let i = x + n * z;
+                let m = s / f64::from(k);
+                let mut v = if (m - f64::from(hf[i])).abs() < 2.5 { m as f32 } else { hf[i] };
+                if wriv[i] != 0 {
+                    v = v.min(hf[i] + 0.2);
+                }
+                b[i] = v;
+            }
+        }
+        hf = b;
+    }
+
+    // 6. the high land settles on terrace_levels levels terrace_step apart (iterations 136 and 148 of the JS).
+    let terrace_th = if cfg.terrace_on { terraces(cfg, &frame, ns, &mut hf, &wt) } else { Vec::new() };
+
+    Relief { n, hf, wt, wriv, river, fords, lakes, terrace_th, ns }
+}
+
+/// The long lines: the river's course, the mesa and its canyon, the fords (js/land.js `wgWater`).
+fn water_lines(cfg: &ReliefCfg, fr: &Frame, ns: i32, rng: &mut LandRng) -> (Line, Vec<[f64; 3]>, Line, Line) {
+    let nf = fr.n as f64;
+    // the river crosses the way somewhere between a third and two thirds of it, at a slant of its own (or there is none)
+    let rt = 0.35 + rng.next_f64() * 0.3;
+    let rb = (rng.next_f64() - 0.5) * 1.3;
+    let rm = [fr.sc[0] + (fr.ec[0] - fr.sc[0]) * rt, fr.sc[1] + (fr.ec[1] - fr.sc[1]) * rt];
+    let rdir = [(-PI / 4.0 + rb).cos(), (-PI / 4.0 + rb).sin()];
+    let rl = nf * 0.95;
+    let river = if cfg.wide_river || rng.next_f64() < cfg.river_chance {
+        let a = [rm[0] - rdir[0] * rl, rm[1] - rdir[1] * rl];
+        let b = [rm[0] + rdir[0] * rl, rm[1] + rdir[1] * rl];
+        meander(rng, a, b, 11.0, 7.0, ns + 3, 320)
+    } else {
+        Vec::new()
+    };
+    let mesa = meander(rng, [nf * 0.3, nf * 1.1], [nf * 1.1, nf * 0.3], 5.0, 4.0, ns + 4, 160);
+    let canyon = meander(rng, [nf * 0.5, nf * 0.5], [nf * 0.9, nf * 0.9], 7.0, 7.0, ns + 5, 120);
+    let wide = cfg.wide_river && !river.is_empty();
+    let mut fords = Vec::new();
+    let at = |f: f64| river[((river.len() as f64 * f).floor() as usize).min(river.len() - 1)];
+    if wide {
+        let f1 = at(0.3 + rng.next_f64() * 0.12);
+        let f2 = at(0.6 + rng.next_f64() * 0.12);
+        fords.extend([f1, f2]);
+    } else if !river.is_empty() {
+        // every river can be forded somewhere: river_fords fords spread along the way
+        let k_all = f64::from(cfg.river_fords.max(1));
+        for k in 0..cfg.river_fords {
+            fords.push(at(0.36 + (f64::from(k) + 0.2 + rng.next_f64() * 0.6) * 0.28 / k_all));
+        }
+    }
+    (river, fords, mesa, canyon)
+}
+
+/// Rain wearing the land (js/land.js `landErode`): each drop runs downhill with some inertia, picks up soil where it
+/// speeds up and drops it where it slows. No cell sinks more than `max_m` or rises more than 0.6 of it.
+fn erode(h: &mut [f32], n: usize, seed: u32, amount: f64, max_m: f64) {
+    if amount <= 0.0 {
+        return;
+    }
+    // The JS's constants of the drop's physics.
+    const INERTIA: f64 = 0.35;
+    const CAP_K: f64 = 5.0;
+    const MIN_SLOPE: f64 = 0.02;
+    const ERODE_K: f64 = 0.35;
+    const DEPOSIT_K: f64 = 0.3;
+    const EVAP: f64 = 0.025;
+    const GRAV: f64 = 4.0;
+    const MAX_STEPS: usize = 48;
+    let mut r = LandRng::new(seed);
+    let drops = (n as f64 * n as f64 * 0.45 * amount).round() as usize;
+    let h0 = h.to_vec();
+    let at = |h: &[f32], i: usize| f64::from(h[i]);
+    let put = |h: &mut [f32], i: usize, fx: f64, fz: f64, v: f64| {
+        for (j, w) in [(i, (1.0 - fx) * (1.0 - fz)), (i + 1, fx * (1.0 - fz)), (i + n, (1.0 - fx) * fz), (i + n + 1, fx * fz)] {
+            h[j] = (f64::from(h[j]) + v * w) as f32;
+        }
+    };
+    let hi = n as f64 - 2.0;
+    for _ in 0..drops {
+        let mut x = 1.0 + r.next_f64() * (n as f64 - 3.0);
+        let mut z = 1.0 + r.next_f64() * (n as f64 - 3.0);
+        let (mut dx, mut dz, mut sp, mut w, mut sed) = (0.0f64, 0.0f64, 1.0f64, 1.0f64, 0.0f64);
+        for _ in 0..MAX_STEPS {
+            let (ix, iz) = (x as usize, z as usize);
+            let (fx, fz) = (x - ix as f64, z - iz as f64);
+            let i = ix + n * iz;
+            let (a, b, c, d) = (at(h, i), at(h, i + 1), at(h, i + n), at(h, i + n + 1));
+            let gx = (b - a) * (1.0 - fz) + (d - c) * fz;
+            let gz = (c - a) * (1.0 - fx) + (d - b) * fx;
+            let h0v = a * (1.0 - fx) * (1.0 - fz) + b * fx * (1.0 - fz) + c * (1.0 - fx) * fz + d * fx * fz;
+            dx = dx * INERTIA - gx * (1.0 - INERTIA);
+            dz = dz * INERTIA - gz * (1.0 - INERTIA);
+            let l = dx.hypot(dz);
+            if l < 1e-6 {
+                break;
+            }
+            dx /= l;
+            dz /= l;
+            let (nx, nz) = (x + dx, z + dz);
+            if nx < 1.0 || nz < 1.0 || nx >= hi || nz >= hi {
+                break;
+            }
+            let (jx, jz) = (nx as usize, nz as usize);
+            let (gx2, gz2) = (nx - jx as f64, nz - jz as f64);
+            let j = jx + n * jz;
+            let h1 = at(h, j) * (1.0 - gx2) * (1.0 - gz2)
+                + at(h, j + 1) * gx2 * (1.0 - gz2)
+                + at(h, j + n) * (1.0 - gx2) * gz2
+                + at(h, j + n + 1) * gx2 * gz2;
+            let dh = h1 - h0v;
+            let cap = (-dh).max(MIN_SLOPE) * sp * w * CAP_K;
+            if sed > cap || dh > 0.0 {
+                let amt = if dh > 0.0 { dh.min(sed) } else { (sed - cap) * DEPOSIT_K };
+                sed -= amt;
+                put(h, i, fx, fz, amt);
+            } else {
+                let amt = ((cap - sed) * ERODE_K).min(-dh);
+                put(h, i, fx, fz, -amt);
+                sed += amt;
+            }
+            sp = (sp * sp - dh * GRAV).max(0.0).sqrt();
+            w *= 1.0 - EVAP;
+            x = nx;
+            z = nz;
+            if w < 0.05 {
+                break;
+            }
+        }
+    }
+    for (v, v0) in h.iter_mut().zip(h0) {
+        let (lo, hi) = (f64::from(v0) - max_m, f64::from(v0) + max_m * 0.6);
+        *v = f64::from(*v).clamp(lo, hi) as f32;
+    }
+}
+
+/// The terraces (js/land.js `wgRelief` step 6): the top `terrace_share` of the dry land is the first level, half of
+/// that the second, and so on; the low ground under the first level is pressed toward its middle height; between two
+/// levels a ramp where the slow noise says so, a clean step elsewhere; never a cliff of two levels. Returns the
+/// thresholds.
+fn terraces(cfg: &ReliefCfg, fr: &Frame, ns: i32, hf: &mut [f32], wt: &[f32]) -> Vec<f64> {
+    let n = fr.n;
+    let mut land: Vec<f64> = (0..n * n).filter(|&i| wt[i] < 0.0).map(|i| f64::from(hf[i])).collect();
+    if land.is_empty() {
+        return Vec::new();
+    }
+    land.sort_by(f64::total_cmp);
+    let s = cfg.terrace_step;
+    let l = cfg.terrace_levels as usize;
+    let q = |k: f64| land[((land.len() as f64 * k).floor() as usize).min(land.len() - 1)];
+    let mut th: Vec<f64> =
+        (0..=l).map(|k| q(if k < l { 1.0 - cfg.terrace_share * 0.5f64.powi(k as i32) } else { 0.985 })).collect();
+    for k in 1..th.len() {
+        th[k] = th[k].max(th[k - 1] + 2.0); // two levels never crowd into one hillside
+    }
+    let lo = q(0.3);
+    let low = |v: f64| lo + (v - lo) * cfg.terrace_low_k;
+    for z in 0..n {
+        for x in 0..n {
+            let i = x + n * z;
+            if wt[i] >= 0.0 {
+                continue;
+            }
+            let h = f64::from(hf[i]);
+            if h <= th[0] - 3.0 {
+                hf[i] = low(h) as f32;
+                continue;
+            }
+            let [cx, cz] = fr.canon(x, z);
+            // the shapes' rock walls (one more level) are not ported: `l` levels only
+            let ramp = smooth(0.42, 0.62, fbm(cx / 38.0, cz / 38.0, ns + 91, 2)); // 0: a step; 1: a long ramp
+            let mut up = 0.0;
+            for k in 0..l {
+                let gap = th.get(k + 1).copied().unwrap_or(th[k] + 3.0) - th[k];
+                let w = ((0.06 + ramp * 0.44) * gap.min(6.0)).max(0.15);
+                up += smooth(th[k] - w, th[k] + w, h);
+            }
+            hf[i] = (low(h.min(th[0])) + up * s) as f32;
+        }
+    }
+    // where the old slope crossed two levels in one cell, the lower cell is raised to a ledge
+    for _ in 0..8 {
+        let mut changed = false;
+        for z in 0..n {
+            for x in 0..n {
+                let i = x + n * z;
+                if wt[i] >= 0.0 {
+                    continue;
+                }
+                let mut m = 0.0f32;
+                for (dx, dz) in [(1i32, 0i32), (-1, 0), (0, 1), (0, -1)] {
+                    let (xx, zz) = (x as i32 + dx, z as i32 + dz);
+                    if xx >= 0 && zz >= 0 && xx < n as i32 && zz < n as i32 {
+                        let j = xx as usize + n * zz as usize;
+                        if wt[j] < 0.0 {
+                            m = m.max(hf[j]);
+                        }
+                    }
+                }
+                if f64::from(m - hf[i]) > s + 0.25 {
+                    hf[i] = m - s as f32;
+                    changed = true;
+                }
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    th
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The shipped `[relief]`, at 96 m so the tests stay fast.
+    fn cfg() -> ReliefCfg {
+        let all: toml::Table = toml::from_str(include_str!("../../config/game.toml")).unwrap();
+        let mut c: ReliefCfg = all["relief"].clone().try_into().unwrap();
+        c.map_size_m = 96;
+        c
+    }
+
+    /// The frame `generate` used for this seed (its first two draws).
+    fn frame_of(n: usize, seed: u32) -> Frame {
+        let mut r = LandRng::new(seed);
+        let _ns = r.next_f64();
+        Frame::new(n, r.next_f64() * PI * 2.0)
+    }
+
+    #[test]
+    fn the_same_seed_gives_the_same_land() {
+        let (a, b) = (generate(&cfg(), 7), generate(&cfg(), 7));
+        assert_eq!(a.hf, b.hf);
+        assert_eq!(a.wt, b.wt);
+    }
+
+    #[test]
+    fn two_seeds_give_two_lands() {
+        assert_ne!(generate(&cfg(), 7).hf, generate(&cfg(), 8).hf);
+    }
+
+    #[test]
+    fn the_river_bed_lies_under_its_water() {
+        let land = generate(&cfg(), 7);
+        assert!(!land.river.is_empty(), "river_chance 1 always gives a river");
+        let bed: Vec<usize> = (0..land.hf.len()).filter(|&i| land.wriv[i] != 0).collect();
+        assert!(!bed.is_empty());
+        for i in bed {
+            assert!(land.hf[i] < land.wt[i], "cell {i}: bed {} not under water {}", land.hf[i], land.wt[i]);
+        }
+    }
+
+    #[test]
+    fn a_ford_is_shallow_enough_to_drive() {
+        let land = generate(&cfg(), 7);
+        let f = land.fords.first().expect("a ford");
+        let frame = frame_of(land.n, 7);
+        // The deepest river cell within 3 m of the ford: 0.7 m by the rule, give or take the blur and the few
+        // centimetres the river's surface falls across the ford.
+        let mut deepest = 0.0f32;
+        for z in 0..land.n {
+            for x in 0..land.n {
+                let [cx, cz] = frame.canon(x, z);
+                let i = x + land.n * z;
+                if land.wriv[i] != 0 && (cx - f[0]).hypot(cz - f[1]) < 3.0 {
+                    deepest = deepest.max(land.wt[i] - land.hf[i]);
+                }
+            }
+        }
+        assert!(deepest > 0.0 && deepest <= 0.8, "ford depth {deepest} m");
+    }
+
+    #[test]
+    fn the_dry_land_keeps_no_cliff_of_two_levels() {
+        let c = cfg();
+        let land = generate(&c, 7);
+        let n = land.n;
+        for z in 0..n {
+            for x in 0..n - 1 {
+                let (i, j) = (x + n * z, x + 1 + n * z);
+                if land.wt[i] < 0.0 && land.wt[j] < 0.0 {
+                    let d = f64::from((land.hf[i] - land.hf[j]).abs());
+                    assert!(d <= c.terrace_step + 0.25 + 1e-3, "cells {i}-{j} differ {d} m");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn no_river_without_the_chance() {
+        let mut c = cfg();
+        c.river_chance = 0.0;
+        let land = generate(&c, 7);
+        assert!(land.river.is_empty() && land.fords.is_empty());
+        assert!(land.wriv.iter().all(|&v| v == 0));
+    }
+
+    #[test]
+    fn erosion_never_cuts_deeper_than_its_cap() {
+        let n = 32;
+        let mut h: Vec<f32> = (0..n * n).map(|i| ((i % n) as f32 * 0.7).sin() * 4.0 + (i / n) as f32 * 0.3).collect();
+        let h0 = h.clone();
+        erode(&mut h, n, 3, 2.0, 1.5);
+        for (a, b) in h.iter().zip(&h0) {
+            assert!(f64::from(*a) >= f64::from(*b) - 1.5 - 1e-4 && f64::from(*a) <= f64::from(*b) + 0.9 + 1e-4);
+        }
+        assert_ne!(h, h0, "it wore something");
+    }
+}

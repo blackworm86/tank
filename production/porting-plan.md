@@ -62,7 +62,29 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
 - **Doppio clic** (2026-12-01): il gioco cerca `config\game.toml` nella cartella di lavoro, accanto all'eseguibile e
   poi sopra di esso. Se non lo trova, spiega il motivo e aspetta Invio. `tools\dist.ps1` prepara `dist\rustline\`,
   una cartella da copiare e lanciare ovunque con un doppio clic su `rustline.exe`.
-- **Prossima: P1**, mondo e rendering.
+- **P1 fatto** (2026-12-01): il mondo voxel e la sua vista.
+  - Il generatore delle mappe di `js/land.js` e le colonne di `js/world.js wgColumns`, alle regole del commit
+    **2d9cd4d**, in metri e con voxel da 25 cm (`src/world/noise.rs`, `relief.rs`, `columns.rs`). Il rumore dà gli
+    stessi numeri del JS: i test li confrontano con valori presi da node.
+  - La mappa di prova è di 192 m, 768 x 192 x 768 voxel. Ha un fiume sempre presente (`river_chance = 1.0` solo per
+    la prova), guadi, laghi, mesa, canyon e terrazze. Si genera in 170-250 ms: circa 47-50 mila mattoni, 48-51 MiB.
+  - Brickmap a celle di 8³ con salto di smussatura (`src/world/brickmap.rs`) e materiali per nome dal file dei valori
+    (`materials.rs`).
+  - Ray marching nel box del mondo con ombre, acqua trasparente e nebbia (`assets/shaders/voxel_env_world.wgsl`,
+    `src/presentation/voxel_render.rs`). Il disegno è la riscrittura di produzione dello shader dello spike, senza
+    fumo e senza pezzi.
+  - Camera RTS con il beccheggio legato allo zoom: WASD o frecce, rotella, Q/E o tasto destro (`camera.rs`).
+
+  Non ancora portati, perché arrivano con le loro fasi (P6+): le geografie (`GS.raise`), i muri (`wallK`), i bacini e
+  gli stagni (`wgBasins`), i biomi, le strade, il fiume largo.
+
+  La prova:
+  - `cargo test --release`: 100 test verdi (72 unitari, 3 di avvio, 25 di documentazione; i doc-test da soli
+    impiegano circa 4 minuti);
+  - smoke, due corse: 180 frame misurati, media 3,0-3,1 ms (323-329 fps), p99 6,3-6,9 ms, peggiore 8,4 ms, 0 frame
+    sopra 16,6 ms;
+  - screenshot `production/qa/evidence/porting-p1-map.png`: 295 fps, peggiore 5,5 ms.
+- **Prossima: P2**, il carro.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre
