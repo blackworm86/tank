@@ -950,3 +950,19 @@ hp = 0.0
 armor_mm = 50.0
 soft = 0.0
 hard = 0.0
+
+# S5.1 (PLAN.md S5, DESIGN.md sections 3, 6 and 7): the fifty units, plain Bevy meshes walking on the height map.
+[units]
+enabled = false             # on in s5/*.toml
+tanks = 10                  # spike: ten tanks ...
+soldiers = 40               # spike: ... and forty soldiers, the fifty of PLAN.md
+tank_speed = 7.0            # da config.js tank_speed @fc9b0d0 (units/s, a unit is a metre)
+inf_speed = 4.2             # da config.js inf_speed @fc9b0d0
+max_step_m = 1.0            # spike: the ground rising more than 1 m in a step turns a unit (a wall, a building)
+area_lo_m = [70.0, 120.0]   # spike: the load test's area ...
+area_hi_m = [190.0, 230.0]  # ... (s3: [load] area_lo_m, area_hi_m)
+seed = 1944
+collapse_dmg = 80.0         # da config.js collapse_dmg @fc9b0d0: damage a falling piece does a cubic metre
+tank_hp = 300.0             # da config.js tank_hp @fc9b0d0
+inf_hp = 30.0               # da config.js inf_hp @fc9b0d0
+crush_vy = 1.0              # spike: a piece hurts only coming down faster than 1 m/s
