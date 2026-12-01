@@ -366,45 +366,73 @@ ALL.append(spec('raider_tank', 'raider:tank', 'Carro predoni', 'references/conce
            'back': {'box': [987, 40, 1307, 300], 'ground': 281, 'ignore': [[[1078, 262], [1232, 262], [1232, 290], [1078, 290]], [[987, 266], [1019, 266], [1019, 290], [987, 290]], [[1292, 266], [1307, 266], [1307, 290], [1292, 290]]]},
            'top': {'box': [200, 355, 725, 690], 'ignore': [[[216, 494], [378, 494], [378, 521], [216, 521]]]}}))
 
-# ---- Semovente predoni (raider:spg), tavola v01 (iteration 145: remade on the sheet) --------------------------
-# A howitzer on an old tracked chassis (5.8 m, five road wheels on bogies): an open-topped fighting box of riveted
-# scrap plates round the gun (an angled front shield in panels, tall side walls, uneven tops), the short fat barrel
-# with its recoil cylinders, a dozer blade with hazard stripes on push arms in front, caged headlights, jerrycans
-# and tool racks on the flanks, tyres, crates and sandbags piled on the engine deck behind the box.
+# ---- Semovente predoni (raider:spg), tavola v01 (iteration 171: measured on the sheet, vehicle_measure.py) --------
+# A howitzer in an open box of scrap plates on an old medium tank's chassis, measured on its sheet's four views (the
+# sheet's views disagree: the box starts at z +1.1 on the side and +0.3 from above, the blade at +3.0 and +2.6: the
+# mean of the two). The hull 5.6 m with its rounded cast nose, the roof at 1.6 m; tracks 0.6 wide on six road wheels
+# in three bogies, the toothed sprocket in front at 0.62 m, the idler behind; a dozer blade 1.7 m wide on push arms in
+# front and a recoil spade hinged at the back; the box on the roof (its top 2.9 m, walls flaring out to 1.47 m) with
+# riveted plates of every colour, open at the back; the fat barrel with its muzzle brake at 2.45 m and two recoil
+# cylinders; tools, crates and jerrycans along the fenders, tyres, a crate and sandbags on the engine deck.
 P = []
-P += [prof([(0, -0.32), (0.18, -0.28), (0.22, 0.32), (0.06, 0.36), (0, 0.32)], 1.42, 'rust', [0, 0.78, 3.05], 0.02)]  # the dozer blade, curved
-P += [stripe([0.7, 0.85, 3.3], 1.0, 0.16, 6, rot=[80, 0, 0], mirror=True)]
-P += [beam([1.0, 0.7, 3.05], [1.15, 0.85, 1.9], 0.08, 'rust', mirror=True), cyl([1.0, 0.95, 2.6], 0.05, 0.6, 'steel', ax='z', sides=8, rot=[-20, 0, 0], mirror=True)]  # push arms and rams
-P += headlamp([0.82, 1.32, 2.55], 0.1) + [slab([0.82, 1.32, 2.66], [0.26, 0.03, 0.26], 'dark', 0.005, mirror=True)]
-P += [plate([0.35, 1.45, 2.2], 0.55, 0.5, 'plate', rot=[55, 0, 0], t=0.025, bolts=0.8), plate([-0.4, 1.38, 2.35], 0.5, 0.45, 'rgrey', rot=[55, 0, 6], t=0.025, bolts=0.8)]
-P += [plate([1.4, 0.72, z], 0.6, 0.95, m, rot=[0, 0, -88], t=0.03, mirror=True, bolts=0.7) for z, m in ((1.6, 'plate'), (0.55, 'rust'), (-0.5, 'rgrey'), (-1.55, 'rust'))]
-P += [prof([(2.8, 1.04), (-2.8, 1.04), (-2.8, 1.08), (2.8, 1.08)], 0.12, 'rust', [1.38, 0, 0], 0.01, mirror=True)]
-P += [jerry([1.32, 1.25, z], rot=(0, 0, 0), mat=m) for z, m in ((-0.9, 'red'), (-1.3, 'duffel'), (-1.7, 'red'))] + [jerry([-1.32, 1.25, -1.2], rot=(0, 0, 0))]
-P += [box([-1.3, 1.25, 0.6], [0.04, 1.0, 0.06], 'wood'), box([-1.3, 1.25, 1.15], [0.05, 0.25, 0.14], 'steel'), box([-1.3, 1.15, 0.2], [0.04, 0.8, 0.05], 'wood')]  # shovel, pick
-P += crate([1.32, 1.3, 0.3], [0.2, 0.6, 0.42], 'wood') + crate([-1.3, 1.3, -0.4], [0.2, 0.5, 0.4], 'rbrown')
-P += [grille([0, 1.86, -2.05], 1.3, 0.8, 8), spare([0.6, 1.95, -2.4], 0.36, 0.2, rot=[0, 0, 90], debris=1), spare([-0.55, 1.95, -2.35], 0.36, 0.2, rot=[0, 0, 90]), spare([-0.55, 2.15, -2.35], 0.36, 0.2, rot=[0, 0, 70])]
-P += crate([0.6, 2.05, -1.6], [0.6, 0.45, 0.36]) + crate([-0.55, 2.0, -1.65], [0.5, 0.4, 0.3], 'rbrown') + crate([0.05, 2.0, -2.8], [1.4, 0.3, 0.32], 'wood')
-P += [sandbag([0.0, 1.98, -1.6], 0.5, 0.3), sandbag([1.0, 1.98, -2.75], 0.5, 0.3, mat='canvas2'), sandbag([-1.0, 1.98, -2.75], 0.5, 0.3)]
-P += rope([(1.3, 1.86, -2.0), (0.6, 2.35, -2.0), (-0.6, 2.35, -2.0), (-1.3, 1.86, -2.0)])
-P += [slab([0, 1.2, -2.92], [2.3, 0.06, 0.6], 'rust', 0.015), stripe([0.75, 1.15, -2.96], 0.5, 0.14, 4, rot=[-90, 0, 0], mirror=True), cyl([0, 0.75, -3.05], 0.07, 0.3, 'rust', ax='z', sides=8)]
-P += [cyl([0.55, 1.6, -2.95], 0.08, 0.5, 'dark', sides=8, mirror=True)]  # exhausts
-# the fighting box (on the TURRET so it turns a little with the gun): riveted panels of every colour, uneven tops
-SH = [prof([(0, 0), (0, 0.95), (0.08, 0.95), (0.3, 0)], 0.95, 'plate', [0, 0, 0.95], 0.015)]  # the angled front shield
-SH += [plate([x, 0.55, 1.18], 0.42, 0.55, m, rot=[70, 0, r], t=0.025, bolts=0.9) for x, m, r in ((0.6, 'rgrey', 0), (0.0, 'rust', 0), (-0.6, 'plate', 4))]
-SH += [plate([x, 1.08, 1.0], 0.4, 0.36, m, rot=[80, 0, 0], t=0.025, bolts=0.8) for x, m in ((0.62, 'rust'), (-0.55, 'rgrey'))]
-SH += [side([(-1.2, 0), (1.05, 0), (1.05, 1.0), (0.4, 1.3), (-0.3, 1.18), (-1.2, 1.05)], 1.0, 0.04, 'rgrey', 0.012)]
-SH += [plate([1.03, 0.6, z], 0.5, 0.6, m, rot=[0, 0, -90], t=0.02, mirror=True, bolts=0.8) for z, m in ((0.55, 'plate'), (-0.6, 'rgrey'))]
-SH += [slab([0, 0.08, -0.1], [1.95, 2.3, 0.1], 'rgrey', 0.02)] + crate([0.6, 0.35, -0.85], [0.42, 0.5, 0.42], 'wood') + crate([-0.6, 0.33, -0.85], [0.42, 0.4, 0.38], 'paint2')
-SH += [slab([0, 0.5, 0.25], [0.5, 0.8, 0.55], 'dark', 0.03), cyl([0, 0.75, 0.0], 0.1, 0.8, 'dark', ax='z', sides=8), box([0.36, 0.55, 0.3], [0.04, 0.4, 0.04], 'dark')]  # the breech and cradle
+# the hull: the upper hull over the tracks (the nose rounded down to the fenders), the lower hull between them, fenders
+P += [shell([(-2.66, 1.04, 1.32), (-2.66, 1.48, 1.27), (-2.52, 1.6, 1.22), (2.15, 1.6, 1.16), (2.55, 1.46, 1.18), (2.82, 1.27, 1.24), (2.95, 1.04, 1.3)], 'rolive', bevel=0.05)]
+P += [shell([(-2.62, 0.45, 0.83), (-2.62, 1.06, 0.83), (2.94, 1.06, 0.83), (3.0, 0.8, 0.8), (2.76, 0.45, 0.78)], 'rolive', bevel=0.05)]
+P += [prof([(2.98, 1.0), (-2.68, 1.0), (-2.68, 1.07), (2.98, 1.07)], 0.31, 'rust', [1.15, 0, 0], 0.01, mirror=True)]  # fenders over the tracks, out to 1.46
+# the glacis: caged headlights, the driver's hatch and periscope, welded plates, the tow shackles
+P += headlamp([0.9, 1.5, 2.52], 0.11) + [box([0.9, 1.5, 2.58], [0.3, 0.28, 0.1], 'dark', mirror=True)]
+P += [cyl([-0.5, 1.6, 2.1], 0.22, 0.06, 'rolive', sides=10), cyl([-0.5, 1.66, 2.1], 0.08, 0.1, 'dark', sides=6), box([0.45, 1.62, 2.0], [0.5, 0.05, 0.35], 'plate')]
+P += [plate([0.3, 1.52, 2.42], 0.5, 0.4, 'plate', rot=[62, 0, 0], t=0.02, bolts=0.7), plate([-0.35, 1.38, 2.62], 0.5, 0.36, 'rust', rot=[62, 0, 5], t=0.02, bolts=0.7)]
+P += [cyl([0.45, 0.58, 2.92], 0.08, 0.05, 'rust', ax='x', sides=6, mirror=True), slab([0.45, 0.62, 2.86], [0.1, 0.12, 0.14], 'dark', 0.01, mirror=True)]
+# the dozer blade on its push arms and rams, hazard stripes on its face
+P += [prof([(0, -0.36), (0.15, -0.32), (0.19, 0.38), (0.05, 0.42), (0, 0.38)], 0.86, 'rust', [0, 0.8, 3.08], 0.02)]
+P += [stripe([0.43, 0.8, 3.27], 0.8, 0.6, 5, rot=[82, 0, 0], mirror=True)]
+P += [beam([0.72, 0.62, 3.06], [0.92, 0.72, 2.6], 0.08, 'rust', mirror=True), cyl([0.6, 0.95, 2.9], 0.05, 0.5, 'steel', ax='z', sides=8, rot=[-25, 0, 0], mirror=True)]
+# the recoil spade hinged at the back, its arms, the tow bar, stripes
+P += [prof([(-2.56, 1.02), (-2.68, 1.02), (-3.22, 0.18), (-3.12, 0.15), (-2.8, 0.52)], 0.86, 'rust', None, 0.015)]
+P += [beam([0.8, 0.98, -2.62], [0.8, 0.42, -2.98], 0.07, 'rust', mirror=True), slab([0, 0.66, -2.72], [0.1, 0.08, 0.72], 'rust', 0.01), stripe([0.43, 0.42, -3.02], 0.8, 0.3, 5, rot=[-58, 0, 0], mirror=True)]
+# the bogies: a spring housing over each pair of road wheels, a return roller above
+for z in (1.71, 0.31, -1.09):
+    P += [slab([1.15, 0.6, z], [0.3, 0.4, 0.36], 'rust', 0.03, mirror=True), cyl([1.15, 0.95, z], 0.08, 0.5, 'rust', ax='x', sides=8, mirror=True)]
+# the flanks: the tool rack (shovel and pick) on the left, crates and jerrycans on the fender shelves, as the side and top views lay them
+P += [box([-1.27, 1.38, 1.45], [0.04, 0.06, 0.9], 'wood'), box([-1.27, 1.38, 1.98], [0.05, 0.22, 0.18], 'steel'), box([-1.27, 1.3, 1.2], [0.04, 0.05, 0.75], 'wood'), box([-1.27, 1.3, 0.8], [0.05, 0.2, 0.06], 'steel')]
+P += [box([1.27, 1.4, 1.5], [0.04, 0.06, 0.85], 'wood'), box([1.27, 1.4, 2.0], [0.05, 0.22, 0.16], 'steel')]
+P += crate([1.4, 1.3, 0.4], [0.26, 0.7, 0.42], 'wood') + crate([-1.4, 1.3, 0.35], [0.26, 0.6, 0.42], 'rbrown')
+P += [jerry([1.42, 1.32, z], rot=(0, 0, 0), mat=m) for z, m in ((-0.5, 'red'), (-0.92, 'duffel'))] + [jerry([-1.42, 1.32, -0.6], rot=(0, 0, 0)), jerry([-1.42, 1.32, -1.0], rot=(0, 0, 0), mat='red')]
+P += crate([1.4, 1.36, -1.62], [0.26, 0.62, 0.5], 'wood') + crate([1.4, 1.33, -2.3], [0.26, 0.6, 0.45], 'rbrown') + crate([-1.4, 1.34, -1.7], [0.26, 0.7, 0.46], 'wood') + crate([-1.4, 1.3, -2.35], [0.26, 0.5, 0.4], 'wood')
+# the engine deck: the grilles, a crate, two tyres lying flat, sandbags; the rear plate, its stripes, the exhausts
+P += [grille([0, 1.61, -1.95], 1.3, 0.7, 8)]
+P += crate([0.6, 1.79, -1.35], [0.6, 0.62, 0.38], 'wood') + crate([0.55, 2.08, -1.4], [0.45, 0.5, 0.22], 'rbrown') + crate([-0.55, 1.77, -1.35], [0.5, 0.5, 0.34], 'rbrown')
+P += [spare([-0.4, 1.78, -2.15], 0.38, 0.2, rot=[0, 0, 65], debris=1), spare([0.42, 1.78, -2.05], 0.38, 0.2, rot=[0, 0, 115])]
+P += [sandbag([0.95, 1.7, -2.4], 0.5, 0.3, mat='canvas2'), sandbag([0.95, 1.84, -2.35], 0.45, 0.28), sandbag([-0.98, 1.7, -2.45], 0.5, 0.3)]
+P += [slab([0, 1.28, -2.69], [2.5, 0.05, 0.42], 'rust', 0.015), stripe([0.95, 1.3, -2.72], 0.4, 0.3, 4, rot=[-90, 0, 0]), box([0.6, 1.0, -2.67], [0.14, 0.04, 0.08], 'red', mirror=True)]
+P += [cyl([0.55, 1.75, -2.6], 0.07, 0.35, 'dark', sides=8, mirror=True)]  # exhausts
+# the fighting box (on the TURRET, at the roof: the game turns it a little with the gun): side walls cut to the sheet's
+# profile, the front shield in two leaning halves with the low plate between them under the gun, riveted plates of
+# every colour, plates hung on the walls leaning out, the floor, the breech and its cradle, crates; open at the back
+SH = [side([(1.12, 0), (0.66, 1.3), (0.2, 1.28), (-0.15, 1.08), (-0.6, 1.02), (-0.8, 0.86), (-1.0, 0.5), (-1.35, 0.42), (-1.35, 0)], 1.3, 0.05, 'rgrey', 0.012)]
+SH += [prof([(1.12, 0), (1.17, 0.02), (0.71, 1.3), (0.66, 1.29)], 0.52, 'plate', [0.78, 0, 0], 0.015, mirror=True)]
+SH += [prof([(1.12, 0), (1.17, 0.02), (0.97, 0.55), (0.92, 0.54)], 0.27, 'rgrey', [0, 0, 0], 0.015)]
+SH += [plate([0.62, 0.42, 1.02], 0.44, 0.55, 'rgrey', rot=[70, 0, 0], t=0.025, bolts=0.9), plate([-0.6, 0.48, 1.0], 0.46, 0.6, 'rust', rot=[70, 0, 3], t=0.025, bolts=0.9),
+       plate([0.76, 1.0, 0.82], 0.42, 0.45, 'rust', rot=[70, 0, -4], t=0.025, bolts=0.8), plate([-0.72, 0.98, 0.83], 0.48, 0.5, 'plate', rot=[70, 0, 0], t=0.025, bolts=0.8)]
+SH += [plate([1.37, 0.78, z], 0.55, 0.62, m, rot=[0, 0, -80], t=0.025, mirror=True, bolts=0.8) for z, m in ((0.3, 'plate'), (-0.38, 'rust'))]
+SH += [plate([1.34, 0.4, -1.0], 0.42, 0.5, 'rgrey', rot=[0, 0, -90], t=0.02, bolts=0.6, mirror=True)]
+SH += [slab([0, 0.05, -0.2], [2.5, 2.2, 0.08], 'rgrey', 0.02), slab([0, 0.2, -1.33], [2.6, 0.05, 0.38], 'rgrey', 0.01)]
+SH += [slab([0, 0.5, 0.1], [0.5, 0.9, 0.55], 'dark', 0.03), cyl([0, 0.85, -0.4], 0.15, 0.7, 'dark', ax='z', sides=10), box([0.36, 0.55, 0.0], [0.04, 0.45, 0.04], 'dark')]
+SH += crate([0.75, 0.3, -0.95], [0.42, 0.42, 0.42], 'wood') + crate([-0.72, 0.28, -0.95], [0.4, 0.4, 0.36], 'paint2') + [jerry([-0.35, 0.3, -1.0], rot=(0, 0, 0), mat='red')]
 ALL.append(spec('raider_spg', 'raider:spg', 'Semovente predoni', 'references/concepts/semovente-predoni/semovente-predoni-v01.png', 'unit.tracked', 12000, 3.2,
-    tracked(5, 0.36, 0.96, 0.38, 1.14, 0.5, [2.72, 0.8, 0.32], [-2.75, 0.56, 0.28], sides=10, wheelMat={'Disc': 'rust'}, sprMat='rust'),
-    P, {'at': [0, 1.85, 0.3], 'parts': SH,
-        'gun': {'kit': 'Barrel', 'at': [0, 0.7, 0.6], 'p': {'Length': 2.0, 'Radius': 0.13, 'Sleeve': 0.2, 'SleeveLength': 1.0, 'Brake': 0.17, 'BrakeLength': 0.32, 'Sides': 12},
-                'parts': [cyl([0.16, 0.16, 0.6], 0.06, 1.1, 'steel', ax='z', sides=8), cyl([-0.16, 0.16, 0.6], 0.06, 1.1, 'steel', ax='z', sides=8)], 'fx': [{'name': 'FX.muzzle', 'at': [0, 0, 2.1]}]}},
-    'Tavola v01, rifatta (iterazione 145): a howitzer on an old tracked chassis (5.8 m, five road wheels); an open-topped fighting box of riveted scrap plates round the gun, '
-    'a short fat barrel with recoil cylinders, a curved dozer blade on push arms, caged headlights, tools and jerrycans on the flanks, tyres, crates and sandbags on the deck.',
-    hull={'kit': 'HullTracked', 'p': {'Length': 5.8, 'Width': 2.62, 'Roof': 1.85, 'Sponson': 1.05, 'Nose': 1.0, 'GlacisTop': 1.35, 'Belly': 0.45, 'LowWidth': 1.84, 'LowNose': 2.75, 'NoseRake': 0.25, 'Taper': 0.12}, 'mat': {'Paint': 'rgrey', 'Paint2': 'rust'}},
-    fx=[{'name': 'FX.exhaust', 'at': [0.55, 1.88, -2.95]}]))
+    tracked(6, 0.27, 0.7, 0.3, 1.15, 0.6, [2.66, 0.62, 0.31], [-2.2, 0.69, 0.3], wz=0.31, sides=8, wheelMat={'Disc': 'rust'}, sprMat='rust'),
+    P, {'at': [0, 1.6, 0.0], 'mat': {'Paint': 'rgrey', 'Paint2': 'rust'}, 'parts': SH,
+        'gun': {'kit': 'Barrel', 'at': [0, 0.85, 0.8], 'p': {'Length': 0.85, 'Radius': 0.13, 'Sleeve': 0.17, 'SleeveLength': 0.5, 'Brake': 0.21, 'BrakeLength': 0.3, 'Sides': 12},
+                'parts': [cyl([0, -0.31, 0.45], 0.1, 0.9, 'steel', ax='z', sides=8), cyl([0, 0.22, 0.25], 0.06, 0.5, 'steel', ax='z', sides=8)], 'fx': [{'name': 'FX.muzzle', 'at': [0, 0, 0.9]}]}},
+    'Tavola v01, misurata (iterazione 171): a howitzer in an open box of scrap plates on an old tracked chassis, 6.4 m with the blade and the spade; the hull 5.6 m, '
+    'tracks on six road wheels in three bogies with the sprocket in front, the box 2.9 m high with riveted plates, the fat barrel with a muzzle brake, a dozer '
+    'blade and a recoil spade, tools, crates and jerrycans on the fenders, tyres and sandbags on the engine deck.',
+    fx=[{'name': 'FX.exhaust', 'at': [0.55, 1.95, -2.6]}],
+    views={'side': {'box': [426, 37, 947, 282], 'ground': 266, 'ignore': [[[556, 55], [628, 55], [605, 118], [556, 118]]]},
+           'front': {'box': [74, 35, 367, 280], 'ground': 270, 'ignore': [[[158, 240], [284, 240], [284, 275], [158, 275]], [[74, 255], [109, 255], [109, 280], [74, 280]], [[333, 255], [367, 255], [367, 280], [333, 280]]]},
+           'back': {'box': [1009, 34, 1317, 280], 'ground': 270, 'ignore': [[[1088, 256], [1218, 256], [1218, 275], [1088, 275]], [[1009, 255], [1043, 255], [1043, 280], [1009, 280]], [[1262, 255], [1317, 255], [1317, 280], [1262, 280]]]},
+           'top': {'box': [406, 329, 882, 585], 'ignore': [[[548, 433], [612, 433], [612, 466], [548, 466]]]}}))
 
 # ---- Jeep (unit:jeep), tavola v02 (iteration 145: remade on the sheet) ------------------------------------------
 # 3.4 x 1.6 m (a 1.8 m man to the bonnet's top at his hips). Flat bonnet with welded patches, a grille of horizontal
