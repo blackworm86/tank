@@ -280,42 +280,44 @@ ALL.append(spec('unit_td', 'unit:td', 'Cacciacarri', 'references/concepts/caccia
     antennas=[{'name': 'ANT.1', 'at': [-0.75, 2.75, -0.8], 'len': 2.0, 'r': 0.02}], fx=[{'name': 'FX.exhaust', 'at': [0.65, 2.32, -3.05]}],
     views={'side': {'box': [417, 26, 1007, 266], 'ground': 265, 'flip': True, 'ignore': [[[772, 106], [1008, 106], [1008, 144], [772, 144]], [[561, 24], [576, 24], [576, 99], [561, 99]]]}, 'front': {'box': [138, 26, 379, 266], 'ground': 265, 'ignore': [[[192, 24], [204, 24], [204, 96], [192, 96]]]}, 'back': {'box': [1035, 26, 1275, 266], 'ground': 265, 'ignore': [[[1208, 24], [1222, 24], [1222, 96], [1208, 96]]]}, 'top': {'box': [350, 468, 777, 694], 'ignore': [[[349, 560], [418, 560], [418, 590], [349, 590]]]}}))
 
-# ---- Carro leggero alleato (unit:ltank), tavola v03 (iteration 145: remade on the sheet) ----------------------
-# 4.9 m hull on four large road wheels (sprocket at the back), full-length fenders with headlights in guards at the
+# ---- Carro leggero alleato (unit:ltank), tavola v03 (iteration 177: measured on the sheet; its top view drawn mirrored) ----
+# 5.4 m hull, 2.9 m over the fenders, on four large road wheels (sprocket at the back), full-length fenders with headlights in guards at the
 # front corners, tow shackles and hazard stripes, a faceted welded turret with bolted cheek plates, the cupola and a
 # second hatch, the short gun in a boxed mantlet, the stowage bin on the turret's back; louvred engine deck, a
 # spare tyre, crates, sandbags, a tarp roll and tools along the fenders.
 P = []
-P += [prof([(2.5, 0.98), (2.62, 0.9), (2.62, 0.94), (2.52, 1.02), (-2.5, 1.02), (-2.5, 0.98)], 0.21, 'paint2', [1.13, 0, 0], 0.01, mirror=True)]  # fenders, a wide shelf out past the hull
-P += [slab([1.32, 0.96, z], [0.03, 0.06, 0.1], 'dark', 0.005, mirror=True) for z in (1.8, 0.6, -0.6, -1.8)]  # the fenders' brackets
-P += headlamp([1.05, 1.18, 2.45], 0.1) + [beam([0.9, 1.02, 2.4], [0.9, 1.3, 2.55], 0.025, 'dark', mirror=True), beam([1.2, 1.02, 2.4], [1.2, 1.3, 2.55], 0.025, 'dark', mirror=True)]
-P += [stripe([0.95, 0.97, 2.62], 0.4, 0.08, 4, rot=[90, 0, 0], mirror=True), stripe([1.05, 1.02, -2.52], 0.36, 0.08, 4, rot=[-90, 0, 0], mirror=True)]
-P += [cyl([0.55, 0.78, 2.45], 0.07, 0.06, 'rust', ax='x', sides=8, mirror=True), slab([0.55, 0.82, 2.4], [0.1, 0.12, 0.14], 'dark', 0.01, mirror=True)]
-P += [plate([0.1, 1.24, 2.0], 0.62, 0.42, 'plate', rot=[60, 0, 0], t=0.02, bolts=0.6), box([0.48, 1.33, 1.8], [0.36, 0.05, 0.05], 'dark')]  # glacis plate, driver's slit
-P += [box([-0.5, 1.25, 2.15], [0.03, 0.4, 0.03], 'rust', rot=[60, 0, 0]), box([-0.5, 1.28, 2.1], [0.2, 0.03, 0.03], 'rust', rot=[60, 0, 0])]
-P += [grille([0.42, 1.41, -1.5], 0.7, 1.0, 8), grille([-0.42, 1.41, -1.5], 0.7, 1.0, 8), slab([0, 1.42, -2.25], [1.6, 0.36, 0.05], 'paint2', 0.01)]
-P += crate([0.6, 1.62, -2.15], [0.55, 0.4, 0.4]) + crate([0.0, 1.58, -2.2], [0.5, 0.36, 0.32], 'red') + crate([-0.62, 1.6, -2.15], [0.5, 0.42, 0.36], 'wood')
-P += [spare([0.55, 1.55, -1.2], 0.3, 0.15, rot=[0, 0, 90], debris=1), sandbag([-0.55, 1.5, -1.2], 0.5, 0.3), sandbag([-0.55, 1.5, -0.75], 0.5, 0.3, mat='canvas2'), bundle([0.0, 1.65, -2.42], 1.5, 0.3, 0.26, 'canvas2')]
-P += rope([(1.0, 1.42, -2.0), (0.6, 1.85, -2.0), (-0.6, 1.85, -2.0), (-1.0, 1.42, -2.0)])
-P += [cyl([-1.17, 1.15, 0.6], 0.11, 1.5, 'rust', ax='z', sides=8), cyl([-1.17, 1.15, -0.5], 0.08, 0.6, 'wood', ax='z', sides=8), beam([-1.08, 1.03, 0.0], [-1.08, 1.03, 1.2], 0.04, 'wood'), box([-1.08, 1.05, 1.3], [0.04, 0.22, 0.08], 'steel')]
-P += [jerry([1.17, 1.24, -0.4], rot=(0, 0, 0)), jerry([1.17, 1.24, -0.8], rot=(0, 0, 0), mat='red'), cyl([1.12, 1.2, 0.6], 0.07, 1.2, 'dark', ax='z', sides=8), crate([1.16, 1.16, -1.6], [0.26, 0.5, 0.26], 'paint2')[0]]
-P += [slab([0, 0.95, -2.47], [1.9, 0.06, 0.45], 'paint2', 0.015), box([0.6, 0.82, -2.5], [0.14, 0.04, 0.08], 'red', mirror=True), cyl([0.5, 0.68, -2.5], 0.06, 0.06, 'rust', ax='x', sides=8, mirror=True)]
-P += [cyl([0.5, 1.3, -2.48], 0.07, 0.3, 'dark', ax='z', sides=8)]  # exhaust
-TP = [slab([0, 0.34, 0.9], [0.56, 0.32, 0.38], 'paint2', 0.03), box([0.18, 0.34, 1.07], [0.06, 0.03, 0.1], 'dark')]  # mantlet, coax port
-TP += [plate([0.74, 0.3, 0.1], 0.5, 0.7, 'plate', rot=[0, 0, -78], t=0.03, mirror=True, bolts=0.8)]  # bolted cheek plates
-TP += [cyl([-0.25, 0.66, -0.15], 0.25, 0.14, 'paint2', sides=12), cyl([-0.25, 0.75, -0.15], 0.2, 0.04, 'paint', sides=10), box([-0.25, 0.7, 0.08], [0.24, 0.03, 0.05], 'dark')]  # cupola
-TP += [cyl([0.3, 0.62, -0.3], 0.17, 0.04, 'paint2', sides=10), box([0.3, 0.65, -0.13], [0.14, 0.03, 0.04], 'dark')]  # loader's hatch
-TP += crate([0, 0.32, -1.08], [1.0, 0.32, 0.38], 'paint2') + crate([0.5, 0.6, -1.0], [0.36, 0.3, 0.24], 'wood') + [spare([-0.62, 0.42, -0.85], 0.24, 0.12, rot=[0, 0, 90])]
+# the hull in shells: the lower hull between the tracks, the upper hull over them with the glacis, the fender lips
+P += [shell([(-2.5, 0.42, 0.92), (-2.5, 1.34, 0.92), (2.5, 1.34, 0.92), (2.75, 1.0, 0.9), (2.5, 0.42, 0.86)], 'paint', bevel=0.05)]
+P += [shell([(-2.58, 1.3, 1.42), (-2.58, 1.62, 1.4), (0.95, 1.62, 1.4), (2.72, 1.38, 1.42), (2.72, 1.3, 1.42)], 'paint', bevel=0.04)]
+P += [prof([(2.75, 1.3), (-2.6, 1.3), (-2.6, 1.36), (2.72, 1.36)], 0.08, 'paint2', [1.44, 0, 0], 0.01, mirror=True)]  # fender lips
+P += headlamp([1.2, 1.5, 2.62], 0.13) + [beam([1.0, 1.36, 2.6], [1.0, 1.66, 2.68], 0.025, 'dark', mirror=True), beam([1.4, 1.36, 2.6], [1.4, 1.66, 2.68], 0.025, 'dark', mirror=True)]
+P += [stripe([1.2, 1.3, 2.76], 0.5, 0.1, 4, rot=[90, 0, 0], mirror=True), stripe([1.2, 1.3, -2.62], 0.5, 0.1, 4, rot=[-90, 0, 0], mirror=True)]
+P += [cyl([0.55, 0.85, 2.75], 0.08, 0.06, 'rust', ax='x', sides=8, mirror=True), slab([0.55, 0.88, 2.7], [0.1, 0.12, 0.14], 'dark', 0.01, mirror=True)]
+P += [plate([0.1, 1.5, 1.9], 0.7, 0.5, 'plate', rot=[82, 0, 0], t=0.02, bolts=0.6), box([0.5, 1.55, 1.6], [0.4, 0.05, 0.05], 'dark')]  # glacis plate, driver's slit
+P += [box([-0.5, 1.52, 2.0], [0.03, 0.4, 0.03], 'rust', rot=[82, 0, 0]), box([-0.5, 1.54, 1.95], [0.2, 0.03, 0.03], 'rust', rot=[82, 0, 0])]
+P += [grille([0.45, 1.63, -1.6], 0.75, 1.0, 8), grille([-0.45, 1.63, -1.6], 0.75, 1.0, 8), slab([0, 1.64, -2.3], [1.7, 0.36, 0.05], 'paint2', 0.01)]
+P += crate([0.6, 1.86, -2.2], [0.6, 0.45, 0.45]) + crate([0.0, 1.82, -2.25], [0.55, 0.4, 0.38], 'red') + crate([-0.65, 1.84, -2.2], [0.55, 0.45, 0.42], 'wood')
+P += [spare([0.7, 1.82, -1.3], 0.34, 0.36, rot=[0, 0, 90], debris=1), sandbag([-0.6, 1.74, -1.3], 0.6, 0.34), sandbag([-0.6, 1.74, -0.85], 0.6, 0.34, mat='canvas2'), sandbag([0.0, 1.9, -1.5], 0.6, 0.34), bundle([0.0, 1.9, -2.5], 1.7, 0.34, 0.3, 'canvas2')]
+P += rope([(1.1, 1.62, -2.0), (0.6, 2.1, -2.0), (-0.6, 2.1, -2.0), (-1.1, 1.62, -2.0)])
+P += [cyl([-1.15, 1.75, 0.4], 0.13, 1.6, 'rust', ax='z', sides=8), cyl([-1.15, 1.75, -0.8], 0.09, 0.6, 'wood', ax='z', sides=8), beam([-1.2, 1.64, 0.0], [-1.2, 1.64, 1.3], 0.04, 'wood'), box([-1.2, 1.66, 1.4], [0.04, 0.22, 0.08], 'steel')]
+P += [jerry([1.18, 1.85, -0.4], rot=(0, 0, 0)), jerry([1.18, 1.85, -0.8], rot=(0, 0, 0), mat='red'), cyl([1.15, 1.75, 0.5], 0.09, 1.4, 'dark', ax='z', sides=8), crate([1.18, 1.8, -1.7], [0.36, 0.6, 0.36], 'paint2')[0]]
+P += [slab([0, 1.15, -2.55], [2.0, 0.06, 0.45], 'paint2', 0.015), box([0.7, 1.5, -2.6], [0.14, 0.04, 0.08], 'red', mirror=True), cyl([0.5, 0.8, -2.55], 0.07, 0.06, 'rust', ax='x', sides=8, mirror=True)]
+P += [cyl([0.5, 1.5, -2.55], 0.08, 0.3, 'dark', ax='z', sides=8)]  # exhaust
+TP = [slab([0, 0.5, 0.95], [0.66, 0.36, 0.44], 'paint2', 0.03), box([0.2, 0.5, 1.14], [0.06, 0.03, 0.1], 'dark')]  # mantlet, coax port
+TP += [plate([0.95, 0.45, 0.1], 0.6, 0.8, 'plate', rot=[0, 0, -78], t=0.03, mirror=True, bolts=0.8)]  # bolted cheek plates
+TP += [cyl([-0.28, 0.92, -0.15], 0.28, 0.16, 'paint2', sides=12), cyl([-0.28, 1.02, -0.15], 0.22, 0.04, 'paint', sides=10), box([-0.28, 0.96, 0.1], [0.26, 0.03, 0.05], 'dark')]  # cupola
+TP += [cyl([0.32, 0.87, -0.3], 0.19, 0.04, 'paint2', sides=10), box([0.32, 0.9, -0.12], [0.14, 0.03, 0.04], 'dark')]  # loader's hatch
+TP += crate([0, 0.45, -1.12], [1.3, 0.4, 0.45], 'paint2') + crate([0.55, 0.7, -1.1], [0.42, 0.36, 0.26], 'wood') + [spare([-0.65, 0.6, -0.95], 0.28, 0.24, rot=[0, 0, 90])]
 ALL.append(spec('unit_ltank', 'unit:ltank', 'Carro leggero alleato', 'references/concepts/carro-leggero-alleato/carro-leggero-alleato-v03.png', 'unit.tracked', 12000, 2.9,
-    tracked(4, 0.4, 1.02, 0.42, 1.04, 0.42, [-2.3, 0.66, 0.3], [2.3, 0.62, 0.28], sides=12),
-    P, {'kit': 'TurretWedge', 'at': [0, 1.4, 0.0], 'p': {'Ring': 0.74, 'Width': 1.62, 'Front': 0.9, 'Back': -0.92, 'Face': 0.9, 'Cheek': 0.95, 'Height': 0.62, 'Side': 0.16, 'Rake': 0.18, 'Undercut': 0.08},
+    tracked(4, 0.44, 1.0, 0.55, 1.19, 0.5, [-2.2, 0.8, 0.32], [2.45, 0.8, 0.32], wz=0.12, sides=12),
+    P, {'kit': 'TurretWedge', 'at': [0, 1.62, 0.0], 'p': {'Ring': 0.85, 'Width': 1.9, 'Front': 0.95, 'Back': -0.92, 'Face': 1.0, 'Cheek': 1.1, 'Height': 0.86, 'Side': 0.2, 'Rake': 0.18, 'Undercut': 0.08},
         'parts': TP,
-        'gun': {'kit': 'Barrel', 'at': [0, 0.34, 1.0], 'p': {'Length': 1.55, 'Radius': 0.06, 'Sleeve': 0.12, 'SleeveLength': 0.45, 'Brake': 0.08, 'BrakeLength': 0.1, 'Sides': 10}, 'fx': [{'name': 'FX.muzzle', 'at': [0, 0, 1.6]}]},
-        'antennas': [{'name': 'ANT.1', 'at': [0.55, 0.62, -0.6], 'len': 1.6, 'r': 0.018}]},
-    'Tavola v03, rifatta (iterazione 145): 4.9 m hull on four large road wheels (sprocket at the back), full fenders with guarded headlights, a faceted welded turret '
+        'gun': {'kit': 'Barrel', 'at': [0, 0.5, 1.1], 'p': {'Length': 1.55, 'Radius': 0.06, 'Sleeve': 0.12, 'SleeveLength': 0.45, 'Brake': 0.08, 'BrakeLength': 0.1, 'Sides': 10}, 'fx': [{'name': 'FX.muzzle', 'at': [0, 0, 1.6]}]},
+        'antennas': [{'name': 'ANT.1', 'at': [0.6, 0.86, -0.6], 'len': 1.6, 'r': 0.018}]},
+    'Tavola v03, misurata sulla tavola (iterazione 177): 5.4 m hull, 2.9 m over the fenders, on four large road wheels (sprocket at the back), full fenders with guarded headlights, a faceted welded turret '
     'with bolted cheek plates, the cupola, a short gun in a boxed mantlet, the stowage bin on its back; louvred deck, crates, sandbags, a spare tyre, tools on the fenders.',
-    hull={'kit': 'HullTracked', 'p': {'Length': 4.9, 'Width': 1.96, 'Roof': 1.4, 'Sponson': 1.0, 'Nose': 1.0, 'GlacisTop': 1.4, 'Belly': 0.42, 'LowWidth': 1.66, 'LowNose': 2.4, 'Taper': 0.1}},
-    fx=[{'name': 'FX.exhaust', 'at': [0.5, 1.3, -2.6]}]))
+    fx=[{'name': 'FX.exhaust', 'at': [0.5, 1.5, -2.72]}],
+    views={'side': {'box': [436, 42, 890, 262], 'ground': 261, 'ignore': [[[514, 74], [580, 74], [580, 103], [514, 103]]]}, 'front': {'box': [98, 42, 345, 262], 'ground': 261, 'ignore': [[[150, 238], [294, 238], [294, 263], [150, 263]]]}, 'back': {'box': [1003, 42, 1256, 262], 'ground': 261, 'ignore': [[[1060, 238], [1200, 238], [1200, 263], [1060, 263]]]}, 'top': {'box': [440, 312, 840, 523], 'flip': True, 'ignore': [[[700, 400], [772, 400], [772, 428], [700, 428]]]}}))
 
 # ---- Carro predoni (raider:tank), tavola v01 (iteration 168: measured on the sheet, vehicle_measure.py) ---------
 # An old medium tank rebuilt by raiders, measured on its sheet's four views (scaled to 6.3 m long): a sponson hull
