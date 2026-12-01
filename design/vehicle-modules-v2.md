@@ -421,6 +421,23 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Il Semovente predoni misurato sulla sua tavola (iterazione 171; il direttore: "ridisegna i modelli rimasti con la
+  nuova procedura", primo dei dodici mezzi rimasti, partendo dai nemici). Le quote sono lette sulla griglia della
+  tavola nel riferimento del modello. Le viste della tavola non concordano: la casamatta comincia a z +1,1 di lato e
+  +0,3 dall'alto, la lama a +3,0 e +2,6. Dall'alto la casamatta sta comunque dentro lo scafo, quindi la si mette dove
+  la dice la vista di lato; per la lama si prende la media. Rifatto senza il kit dello scafo, a gusci come il Carro
+  predoni:
+  - scafo di 5,6 m col muso fuso arrotondato, tetto a 1,6 m (prima 1,85);
+  - cingoli larghi 0,6 su sei ruote in tre carrelli, la ruota dentata davanti a 0,62 m;
+  - casamatta aperta dietro, alta 2,9 m (prima 3,15), con le pareti che si aprono fino a 1,47 m e lamiere rivettate;
+  - l'obice grosso col freno di bocca a 2,45 m e due cilindri di rinculo;
+  - lama da 1,7 m (prima 2,84) su bracci di spinta, vomere di rinculo incernierato dietro;
+  - attrezzi, casse e taniche sui parafanghi, due gomme inclinate, casse e sacchetti sul ponte motore.
+  Lo scafo prende un colore nuovo della tavolozza dei predoni, `rolive` (#7a7360, oliva sbiadito: il concept
+  misurato fa #7e7764); la casamatta resta grigia. Sovrapposizione da 0,81 a 0,88 (lato 0,85, fronte 0,91, retro
+  0,92, alto 0,86). 10020 triangoli (budget 12000). Prove: `i171_semovente_tavola.jpg`,
+  `i171_semovente_confronto.jpg`, `i171_semovente_prima_dopo.jpg`, `i171_semovente_vicino.jpg`,
+  `i171_semovente_rts.jpg`.
 - Niente fuoco amico, la mira vera e il razzo che non esce dal muro (iterazione 170; il direttore: "togli il fuoco
   amico. É fin troppo punitivo"; "quando mirano girano il tronco come una trottola sui fianchi. Inoltre non allineano
   l'arma in modo corretto, la tengono bassa"; "il soldato anticarro ha tentato di sparare a un carro nemico dal piano

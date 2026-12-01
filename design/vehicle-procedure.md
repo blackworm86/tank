@@ -63,6 +63,15 @@ Lezioni del Carro predoni:
   catene `n` anelli per lato. Il budget del mezzo è 12000.
 - I colori si giudicano sulla tavola: il concept è grigio con la ruggine a macchie, non arancione sotto.
 
+Lezioni del Semovente predoni (iterazione 171):
+
+- Quando le viste non concordano, si guarda quale vista conta per quel pezzo: una sovrastruttura che dall'alto cade
+  comunque dentro lo scafo (la casamatta) si mette dove la dice la vista di lato; un pezzo che sporge (la lama) prende
+  la media.
+- Per rimettere le date delle specifiche non cambiate, `touch -d "<data> - 1 minute"` sbaglia ("- 1" è letto come un
+  fuso orario) e `check.py` le trova tutte più nuove: si usa `os.utime` in Python, alla data del modello meno 60 s.
+- Un colore che manca si aggiunge a `palette.json` (lo legge solo `build.py`, gli altri modelli restano freschi).
+
 ## 4. Nel gioco e nello Studio
 
 `pack.py`, poi `check.py`. Il banco modelli (titolo, F, scheda Mezzi) lo mostra accanto a un soldato, coi suoi triangoli e le sue misure. Prove in `production/qa/evidence/` e `prototypes/rustline-commander/evidence/`, `iNNN_*`: la
