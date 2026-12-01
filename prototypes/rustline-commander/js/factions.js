@@ -156,7 +156,10 @@ function setupFactions() {
 /** Each step: settlements to talk to again, jobs, raids, the cult's eyes on the wrecks. */
 function factionUpdate(dt) {
   const tk = state.tank, f = state.node && state.node.faction;
-  for (const p of state.npcs) if (p.settle && p.done && !p.hostile && Math.hypot(p.x - tk.x, p.z - tk.z) > (p.r || tune.npc_radius) + 8) p.done = false; // drive off and back to talk again
+  // drive off and back to talk again, but only while something is left to do there (iteration 156); spent: nothing left
+  for (const p of state.npcs) if (p.settle && p.done && !p.hostile && !p.spent && Math.hypot(p.x - tk.x, p.z - tk.z) > (p.r || tune.npc_radius) + 8) {
+    if (factionEvent(p).choices.some(c => !c.leave)) p.done = false; else p.spent = true;
+  }
   if (state.facRaidT > 0) { state.facRaidT -= dt; if (state.facRaidT <= 0) { const A = state.facRaidAt; factionAttack(A.f, A.x, A.z, 5); } }
   for (const q of state.quests) {
     if (q.done) continue;
@@ -201,7 +204,11 @@ function giveSystem(id) { state.owned.push(id); if (state.systems.length < sysSl
 /** The settlement's window, built when the tank comes up: lines and choices depend on the reputation. */
 function factionEvent(p) {
   const f = p.fac, F = FACTIONS[f], friend = repLabel(f) === 'amici', tk = state.tank, C = [];
+  // iteration 156: limits. once/mark: once in this settlement; onceRun/markRun: once in the whole campaign (state.camp.q,
+  // kept in the run's save); deed: what the tank did to this faction, remembered from one settlement to the next.
   const once = k => !p['o_' + k], mark = k => { p['o_' + k] = true; };
+  const Q = state.camp.q || (state.camp.q = {}), onceRun = k => !Q['once_' + f + '_' + k], markRun = k => { Q['once_' + f + '_' + k] = 1; };
+  const deed = k => Q[f + '_' + k] || 0, addDeed = k => { Q[f + '_' + k] = deed(k) + 1; };
   let text = '';
   if (f === 'mercanti') {
     text = friend ? '"Il nostro miglior cliente! Per te prezzi di favore, comandante."' : 'Bancarelle sotto i teloni, un camion carico e guardie con le mani sui fucili. "Si compra, si vende. Niente risse."';
@@ -210,30 +217,36 @@ function factionEvent(p) {
     C.push({ label: 'Riparazioni, +50% integrità (' + pr + ')', need: () => state.scrap >= pr && tk.hp < tk.maxhp, act: () => { state.scrap -= pr; tk.hp = Math.min(tk.maxhp, tk.hp + tk.maxhp * 0.5); addRep(f, 3); return 'Saldature fresche sullo scafo.'; } });
     if (once('sys')) C.push({ label: 'Un sistema avanzato dal camion (' + ps + ')', need: () => state.scrap >= ps && !!randomSystem(), act: () => { state.scrap -= ps; mark('sys'); const r = giveSystem(randomSystem()); addRep(f, 5); return 'Affare fatto: ' + r + '.'; } });
     if (once('job')) C.push({ label: 'Incarico: porta una loro cassa all\'uscita (+' + tune.job_scrap + ' rottami)', act: () => { mark('job'); state.quests.push({ kind: 'deliver', fac: f, scrap: tune.job_scrap, giver: F.short, text: 'Porta la cassa dei mercanti all\'uscita' }); return 'La cassa è nel vano. Portala all\'uscita del settore.'; } });
-    C.push({ label: 'Rapina la carovana (+60 rottami, diventano ostili)', act: () => { state.scrap += 60; addRep(f, -60); factionAttack(f, p.x, p.z, 4); return 'Prendi quello che puoi. Le guardie aprono il fuoco!'; } });
+    if (deed('rob') && !friend) text += ' Le guardie ti riconoscono: la voce della carovana rapinata è arrivata fin qui.';
+    C.push({ label: 'Rapina la carovana (+60 rottami, diventano ostili)', act: () => { state.scrap += 60; addDeed('rob'); addRep(f, -60); factionAttack(f, p.x, p.z, 4); return 'Prendi quello che puoi. Le guardie aprono il fuoco!'; } });
   } else if (f === 'coloni') {
-    text = friend ? '"Gli amici dei pozzi sono sempre i benvenuti. Cosa possiamo fare per voi?"' : 'Case basse, un pozzo, gente magra e diffidente. "Qui abbiamo poco, e i predoni vengono a prenderselo."';
     const pr = fprice(f, 30);
-    C.push({ label: 'Lascia loro delle scorte (30 rottami)', need: () => state.scrap >= 30, act: () => { state.scrap -= 30; addRep(f, 15); if (once('medic')) { mark('medic'); joinSquad(['medic'], 'Medico dei pozzi', tk.x - 3, tk.z - 3); return 'Ti ringraziano. Il loro medico viene con te.'; } return 'Ti ringraziano con le lacrime agli occhi.'; } });
+    if (p.robbed) { // iteration 156: a hamlet the tank stripped has nothing left to give, and says so
+      text = 'Le porte sono sbarrate. Dietro le finestre, gente che ti ha visto portare via le loro provviste. Nessuno esce.';
+      return { title: F.name + ' · ' + repLabel(f) + ' (' + rep(f) + ')', text, choices: [{ label: 'Vattene', leave: true, act: () => 'Nessuno ti saluta.' }] };
+    }
+    text = friend ? '"Gli amici dei pozzi sono sempre i benvenuti. Cosa possiamo fare per voi?"' : 'Case basse, un pozzo, gente magra e diffidente. "Qui abbiamo poco, e i predoni vengono a prenderselo."';
+    if (deed('rob') && !friend) text += ' Qualcuno sussurra: "È il carro che ha svuotato il borgo dei pozzi."';
+    if (once('gift')) C.push({ label: 'Lascia loro delle scorte (30 rottami)', need: () => state.scrap >= 30, act: () => { state.scrap -= 30; mark('gift'); addRep(f, 15); if (onceRun('medic')) { markRun('medic'); joinSquad(['medic'], 'Medico dei pozzi', tk.x - 3, tk.z - 3); return 'Ti ringraziano. Il loro medico viene con te.'; } return 'Ti ringraziano con le lacrime agli occhi.'; } });
     if (once('def')) C.push({ label: 'Incarico: difendi il borgo dalla prossima razzia', act: () => { mark('def'); state.quests.push({ kind: 'defend', site: { x: p.x, z: p.z }, at: state.t + tune.raid_delay, scrap: tune.job_scrap, giver: F.short, text: 'Difendi il borgo dei coloni' }); return 'I predoni arriveranno tra poco. Prepara le difese attorno al borgo.'; } });
     if (friend && once('vol')) C.push({ label: 'Chiedi dei volontari', act: () => { mark('vol'); joinSquad(['recruit', 'recruit'], 'Volontari dei pozzi', tk.x - 4, tk.z - 4); return 'Due giovani prendono i fucili e salgono dietro al carro.'; } });
     C.push({ label: 'I fabbri del borgo: +30% integrità (' + pr + ')', need: () => state.scrap >= pr && tk.hp < tk.maxhp, act: () => { state.scrap -= pr; tk.hp = Math.min(tk.maxhp, tk.hp + tk.maxhp * 0.3); return 'Lamiere battute a mano, ma reggono.'; } });
-    C.push({ label: 'Requisisci le provviste (+30 rottami, li tradisci)', act: () => { state.scrap += 30; addRep(f, -45); return 'Prendi tutto. Ti guardano andare via in silenzio.'; } });
+    C.push({ label: 'Requisisci le provviste (+30 rottami, li tradisci)', act: () => { state.scrap += 30; p.robbed = true; addDeed('rob'); addRep(f, -45); return 'Prendi tutto. Ti guardano andare via in silenzio.'; } });
   } else if (f === 'disertori') {
     const toll = friend ? 0 : fprice(f, tune.toll);
     text = friend ? '"Passa pure, comandante. Chi combatte l\'Orda è dei nostri."' : 'Sacchetti di sabbia, una sbarra a strisce e mitragliatrici puntate. "Posto di blocco della 4ª. Si paga, o si torna indietro."';
-    C.push({ label: toll ? 'Paga il pedaggio (' + toll + ' rottami)' : 'Passa (sei un amico)', need: () => state.scrap >= toll, act: () => { state.scrap -= toll; liftBarrier(); addRep(f, 5); return 'La sbarra si alza. "Buona strada."'; } });
+    if (once('toll')) C.push({ label: toll ? 'Paga il pedaggio (' + toll + ' rottami)' : 'Passa (sei un amico)', need: () => state.scrap >= toll, act: () => { state.scrap -= toll; mark('toll'); liftBarrier(); addRep(f, 5); return 'La sbarra si alza. "Buona strada."'; } });
     const pv = fprice(f, 140);
     if (p.vetOk == null) p.vetOk = rng() < tune.vet_squad_chance; // iteration 76: a whole squad is rare
-    if (once('vet') && p.vetOk) C.push({ label: 'Assolda una squadra di veterani (' + pv + ')', need: () => state.scrap >= pv, act: () => { state.scrap -= pv; mark('vet'); promote(joinSquad(['rifle', 'mg', 'at'], 'Veterani della 4ª', tk.x - 4, tk.z - 4, true), 2); addRep(f, 5); return 'Tre veterani salgono a bordo. Sanno il fatto loro.'; } });
+    if (once('vet') && onceRun('vet') && p.vetOk) C.push({ label: 'Assolda una squadra di veterani (' + pv + ')', need: () => state.scrap >= pv, act: () => { state.scrap -= pv; mark('vet'); markRun('vet'); promote(joinSquad(['rifle', 'mg', 'at'], 'Veterani della 4ª', tk.x - 4, tk.z - 4, true), 2); addRep(f, 5); return 'Tre veterani salgono a bordo. Sanno il fatto loro.'; } });
     if (friend && once('ap')) C.push({ label: 'Colpi perforanti dal loro deposito (8 AP, 25)', need: () => state.scrap >= 25 && ammoTotal() < ammoMax(), act: () => { state.scrap -= 25; mark('ap'); return addAmmo('ap', 8) + ' colpi AP caricati.'; } });
     const half = Math.round(WEAPONS.c75.cost / 2);
     if (friend && once('gun') && !state.weaponsOwned.includes('c75')) C.push({ label: 'Cannone 75mm a metà prezzo (' + half + ')', need: () => state.scrap >= half, act: () => { state.scrap -= half; mark('gun'); state.weaponsOwned.push('c75'); return 'Il cannone è tuo: montalo all\'officina, all\'uscita dal settore (Arma e colpi).'; } });
-    C.push({ label: 'Passa con la forza', act: () => { liftBarrier(); addRep(f, -40); factionAttack(f, p.x, p.z, 5); return 'Sfondi la sbarra. Dal bunker partono le raffiche!'; } });
+    if (once('toll')) C.push({ label: 'Passa con la forza', act: () => { mark('toll'); liftBarrier(); addRep(f, -40); factionAttack(f, p.x, p.z, 5); return 'Sfondi la sbarra. Dal bunker partono le raffiche!'; } });
   } else if (f === 'culto') {
     text = friend ? '"Il Ferro ti riconosce, fratello. Le macchine antiche parlano di te."' : 'Totem di lamiera, fuochi e uomini con maschere di rottami che cantano attorno a un mucchio di relitti. "Il Ferro dorme qui. Non svegliarlo."';
     const ps = fprice(f, Math.round(tune.sys_cost * 1.1)), pb = fprice(f, 80);
-    C.push({ label: 'Offerta di rottami al Ferro (40)', need: () => state.scrap >= 40, act: () => { state.scrap -= 40; addRep(f, 15); return 'Il sacerdote annuisce. Il Culto ti guarda con meno sospetto.'; } });
+    if (once('gift')) C.push({ label: 'Offerta di rottami al Ferro (40)', need: () => state.scrap >= 40, act: () => { state.scrap -= 40; mark('gift'); addRep(f, 15); return 'Il sacerdote annuisce. Il Culto ti guarda con meno sospetto.'; } });
     if (rep(f) >= 0 && once('sys')) C.push({ label: 'Baratta un sistema antico (' + ps + ')', need: () => state.scrap >= ps && !!randomSystem(true), act: () => { state.scrap -= ps; mark('sys'); const r = giveSystem(randomSystem(true)); addRep(f, 5); return 'Ti consegnano una reliquia funzionante: ' + r + '.'; } });
     if (friend) C.push({ label: 'Benedizione del Ferro: ripara tutto (' + pb + ')', need: () => state.scrap >= pb && tk.hp < tk.maxhp, act: () => { state.scrap -= pb; tk.hp = tk.maxhp; return 'Mani esperte e canti strani: lo scafo è come nuovo.'; } });
     C.push({ label: 'Profana il santuario (+40 rottami, diventano ostili)', act: () => { state.scrap += 40; addRep(f, -60); factionAttack(f, p.x, p.z, 5); return 'Spogli i relitti sacri. Le maschere imbracciano i lanciarazzi!'; } });
