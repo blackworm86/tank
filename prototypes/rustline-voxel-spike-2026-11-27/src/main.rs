@@ -8,8 +8,12 @@
 // - "mesh" (S2.5): builds the map and measures the greedy-mesh fallback on the CPU (quads, remesh ms), no window.
 // From S3.1 the voxel mode keeps the world: a left click fires a cannon shell (HE sphere) where the cursor points, and
 // [shots] fires a scripted series from a fixed view, times the change and the GPU upload, and saves the crater.
+// From S4.1 ([collapse], src/collapse.rs) every change marks its zone; detached components are found on a worker
+// thread and turn to dust. Mode "collapse" times the copy and the analysis of every zone, no window; [cuts] cuts a
+// band out of a zone in the window and records what the solver did.
 
 mod camera;
+mod collapse;
 mod damage;
 mod fire;
 mod materials;
@@ -80,7 +84,37 @@ struct SpikeConfig {
     incendiary: Option<IncendiaryCfg>,
     #[serde(default)]
     smoke: Option<smoke::SmokeCfg>,
+    /// The collapse solver (S4).
+    #[serde(default)]
+    collapse: Option<collapse::CollapseCfg>,
+    /// The scripted cuts of S4.1.
+    #[serde(default)]
+    cuts: Option<CutsCfg>,
     material: Vec<materials::MaterialDef>,
+}
+
+/// S4.1: bands cut out of zones from a fixed view; a screenshot before, one after `settle_frames`, a row in perf.tsv.
+#[derive(Deserialize, Clone, Debug)]
+struct CutsCfg {
+    enabled: bool,
+    view: camera::ViewCfg,
+    before_screenshot: String,
+    settle_frames: u32,
+    cut: Vec<collapse::CutCfg>,
+}
+
+/// Where the scripted cuts are.
+#[derive(Resource, Default)]
+struct CutRun {
+    frame: u32,
+    next: usize,
+    /// Frame ms from the first cut to the screenshot.
+    samples: Vec<f64>,
+    /// Collapse clock at the first cut; voxels cut.
+    cut_t: Option<f32>,
+    cut_voxels: usize,
+    done: bool,
+    exit_at: Option<u32>,
 }
 
 /// S3.6: the incendiary round (key 4): sets fire round where it lands (fire.js igniteArea).
@@ -400,8 +434,9 @@ fn main() {
     match cfg.run.mode.as_str() {
         "worldgen" => run_worldgen(&cfg),
         "mesh" => run_mesh(&cfg),
+        "collapse" => run_collapse(&cfg),
         "window" | "voxel" => run_window(cfg),
-        other => panic!("unknown [run] mode {other:?}: use \"window\", \"worldgen\", \"voxel\" or \"mesh\""),
+        other => panic!("unknown [run] mode {other:?}: use \"window\", \"worldgen\", \"voxel\", \"mesh\" or \"collapse\""),
     }
 }
 
@@ -425,6 +460,8 @@ struct VoxelInit {
     /// Voxels of water filled at start-up (S3.6).
     #[allow(dead_code)]
     water_start: usize,
+    /// The structures' zones, for the collapse solver (S4.1).
+    zones: Vec<worldgen::Zone>,
 }
 
 /// GPU memory in use before the window opened (MB, from nvidia-smi), for the VRAM delta.
@@ -485,6 +522,7 @@ fn build_voxel_init(cfg: &SpikeConfig) -> VoxelInit {
         atlas_dims: render::atlas_dims(&cfg.render, cfg.world.brick_capacity),
         elements: Some(elements),
         water_start,
+        zones: gen_out.zones,
         world: Some({
             // The textures were built whole: nothing is waiting for the GPU.
             world.changed.clear();
@@ -507,7 +545,14 @@ fn setup_voxel(
     let grid = images.add(init.grid.take().expect("voxel grid"));
     let atlas = images.add(init.atlas.take().expect("voxel atlas"));
     uploads.0.lock().unwrap().ids = Some((grid.id(), atlas.id()));
-    commands.insert_resource(Voxels { world: init.world.take().expect("voxel world"), props: init.props.clone(), atlas: init.atlas_dims });
+    let mut world = init.world.take().expect("voxel world");
+    // S4.1: with the solver on, every change from now on marks its zone.
+    if let Some(cc) = cfg.collapse.as_ref().filter(|c| c.enabled) {
+        world.track = true;
+        let zones = collapse::Zones::from_gen(world.dims[0], world.dims[2], &init.zones);
+        commands.insert_resource(collapse::Collapse::new(cc.clone(), zones));
+    }
+    commands.insert_resource(Voxels { world, props: init.props.clone(), atlas: init.atlas_dims });
     let mut params = init.params.take().expect("voxel params");
     let wm = init.world_m;
     // S3.6: the smoke volume's texture (one texel when there is no smoke).
@@ -885,10 +930,22 @@ fn run_window(cfg: SpikeConfig) {
             .init_resource::<ShotRun>()
             .init_resource::<Round>()
             .init_resource::<LoadRun>()
+            .init_resource::<CutRun>()
             .add_systems(Startup, setup_voxel)
             .add_systems(
                 Update,
-                (scripted_shots, load_test, choose_round, fire_on_click, elements_update, draw_flames, camera::rts_control.run_if(free_camera), camera::rts_apply)
+                (
+                    scripted_shots,
+                    load_test,
+                    scripted_cuts,
+                    choose_round,
+                    fire_on_click,
+                    elements_update,
+                    collapse_update,
+                    draw_flames,
+                    camera::rts_control.run_if(free_camera),
+                    camera::rts_apply,
+                )
                     .chain()
                     .after(measure),
             );
@@ -1783,6 +1840,311 @@ fn load_test(
 }
 
 /// UTC date as YYYY-MM-DD without extra crates (the TSV column is data_utc).
+// ---- S4.1: the collapse solver ------------------------------------------------------------------------------------------
+
+/// Mean, 99th percentile and worst of a list of ms (zeros for an empty list).
+fn stats3(v: &[f64]) -> (f64, f64, f64) {
+    if v.is_empty() {
+        return (0.0, 0.0, 0.0);
+    }
+    let mut s = v.to_vec();
+    s.sort_by(f64::total_cmp);
+    let p99 = s[((s.len() as f64 * 0.99).ceil() as usize).saturating_sub(1).min(s.len() - 1)];
+    (s.iter().sum::<f64>() / s.len() as f64, p99, *s.last().unwrap())
+}
+
+/// Copies the world's height map into the camera's over the voxel box [lo, hi).
+fn sync_heights(world: &voxel::VoxelWorld, hm: &mut camera::HeightMap, lo: IVec3, hi: IVec3) {
+    let (x0, x1) = (lo.x.max(0) as usize, (hi.x.max(0) as usize).min(world.dims[0]));
+    let (z0, z1) = (lo.z.max(0) as usize, (hi.z.max(0) as usize).min(world.dims[2]));
+    for z in z0..z1 {
+        for x in x0..x1 {
+            hm.h[x + hm.nx * z] = world.heights[x + world.dims[0] * z];
+        }
+    }
+}
+
+/// Every frame, after the shots and the elements: applies the analyses that finished (S4.1: detached components turn
+/// to dust, with a puff of smoke), then marks the zones the frame's changes fall in and starts the analyses due.
+fn collapse_update(
+    cfg: Res<SpikeConfig>,
+    time: Res<Time>,
+    vox: Option<ResMut<Voxels>>,
+    col: Option<ResMut<collapse::Collapse>>,
+    q: Res<render::UploadQueue>,
+    hm: Option<ResMut<camera::HeightMap>>,
+    mut el: ResMut<Elements>,
+) {
+    let (Some(mut vox), Some(mut col), Some(mut hm)) = (vox, col, hm) else { return };
+    let (vox, col) = (&mut *vox, &mut *col);
+    let vm = cfg.world.voxel_m;
+    let (mut lo, mut hi) = (IVec3::MAX, IVec3::MIN);
+    for a in col.collect() {
+        let t0 = Instant::now();
+        let out = collapse::apply(&mut vox.world, &mut col.zones, &a, &col.cfg);
+        let apply_ms = t0.elapsed().as_secs_f64() * 1000.0;
+        if out.removed > 0 {
+            lo = lo.min(out.lo);
+            hi = hi.max(out.hi);
+            if let Some(s) = el.smoke.as_mut() {
+                for p in &out.puffs {
+                    s.puff(*p * vm, col.cfg.dust_amount);
+                }
+            }
+            info!(
+                "crollo in {}: {} componenti staccati ({} pezzi, {} briciole), {} voxel in polvere; copia {:.3} ms, analisi {:.3} ms, applicazione {apply_ms:.3} ms",
+                col.zones.list[a.zone].zone.name, a.components.len(), out.pieces, out.dust, out.removed, a.copy_ms, a.analysis_ms
+            );
+        }
+        let rec = collapse::JobRec {
+            t: col.t,
+            zone: a.zone,
+            cells: a.n.iter().product(),
+            members: a.members,
+            components: a.components.len(),
+            removed: out.removed,
+            copy_ms: a.copy_ms,
+            analysis_ms: a.analysis_ms,
+            apply_ms,
+            valid: true,
+        };
+        col.log.push(rec);
+    }
+    if lo.x < hi.x {
+        let t0 = Instant::now();
+        vox.world.commit();
+        render::queue_changed(&mut vox.world, vox.atlas, &q);
+        let ms = t0.elapsed().as_secs_f64() * 1000.0;
+        if let Some(r) = col.log.last_mut() {
+            r.apply_ms += ms;
+        }
+        if let Some(w) = el.water.as_mut() {
+            w.touch(lo - IVec3::ONE, hi + IVec3::ONE);
+        }
+        sync_heights(&vox.world, &mut hm, lo, hi);
+    }
+    col.dispatch(&mut vox.world, time.delta_secs().min(0.1));
+}
+
+/// S4.1 evidence: from a fixed view, a screenshot, then the scripted cuts; after settle_frames the second screenshot
+/// and one row in perf.tsv with what the solver did.
+#[allow(clippy::too_many_arguments)]
+fn scripted_cuts(
+    mut commands: Commands,
+    cfg: Res<SpikeConfig>,
+    time: Res<Time>,
+    vram_base: Res<VramBase>,
+    mut rigs: Query<&mut camera::RtsCamera>,
+    vox: Option<ResMut<Voxels>>,
+    col: Option<Res<collapse::Collapse>>,
+    q: Res<render::UploadQueue>,
+    hm: Option<ResMut<camera::HeightMap>>,
+    mut run: ResMut<CutRun>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    let Some(c) = cfg.cuts.as_ref().filter(|c| c.enabled) else { return };
+    let (Some(mut vox), Some(col), Some(mut hm)) = (vox, col, hm) else { return };
+    run.frame += 1;
+    if let Some(at) = run.exit_at {
+        if run.frame >= at && cfg.measure.exit_when_done {
+            exit.write(AppExit::Success);
+        }
+        return;
+    }
+    if run.done {
+        return;
+    }
+    if run.frame == 1 {
+        for mut rig in &mut rigs {
+            *rig = camera::RtsCamera::from_view(&c.view);
+        }
+    }
+    let warm = cfg.measure.warmup_frames;
+    if run.frame <= warm {
+        return;
+    }
+    let since = run.frame - warm - 1;
+    if since == 0 && !c.before_screenshot.is_empty() {
+        commands.spawn(Screenshot::primary_window()).observe(save_to_disk(c.before_screenshot.clone()));
+    }
+    if run.cut_t.is_some() {
+        run.samples.push(time.delta().as_secs_f64() * 1000.0);
+    }
+    let vm = cfg.world.voxel_m;
+    while run.next < c.cut.len() && c.cut[run.next].frame <= since {
+        let k = &c.cut[run.next];
+        run.next += 1;
+        let Some(z) = col.zones.list.iter().find(|s| s.zone.name == k.zone) else {
+            warn!("cut: no zone named {:?}", k.zone);
+            continue;
+        };
+        // Count what the band holds before it goes.
+        let (y0, y1) = (z.zone.base + (k.band_m[0] / vm).round() as i32, z.zone.base + (k.band_m[1] / vm).round() as i32);
+        let mut n = 0;
+        for zz in z.zone.lo[2]..z.zone.hi[2] {
+            for yy in y0..y1 {
+                for xx in z.zone.lo[0]..z.zone.hi[0] {
+                    n += voxel::solid(vox.world.get(xx, yy, zz).0) as usize;
+                }
+            }
+        }
+        let t0 = Instant::now();
+        let vox = &mut *vox;
+        let Some((lo, hi)) = collapse::cut(&mut vox.world, &col.zones, k, vm) else { continue };
+        vox.world.commit();
+        render::queue_changed(&mut vox.world, vox.atlas, &q);
+        sync_heights(&vox.world, &mut hm, lo, hi);
+        info!("taglio in {}: banda {:?} m sopra la base, {n} voxel tolti in {:.3} ms", k.zone, k.band_m, t0.elapsed().as_secs_f64() * 1000.0);
+        run.cut_voxels += n;
+        if run.cut_t.is_none() {
+            run.cut_t = Some(col.t);
+        }
+    }
+    let last = c.cut.iter().map(|k| k.frame).max().unwrap_or(0);
+    if run.next < c.cut.len() || since < last + c.settle_frames {
+        return;
+    }
+    run.done = true;
+    if !c.view.screenshot.is_empty() {
+        commands.spawn(Screenshot::primary_window()).observe(save_to_disk(c.view.screenshot.clone()));
+    }
+    run.exit_at = Some(run.frame + 30);
+
+    let (avg, p99, worst) = stats3(&run.samples);
+    let over = run.samples.iter().filter(|&&v| v > 16.6).count();
+    let t_cut = run.cut_t.unwrap_or(0.0);
+    let recs: Vec<&collapse::JobRec> = col.log.iter().filter(|r| r.t >= t_cut).collect();
+    let (_, _, copy_max) = stats3(&recs.iter().map(|r| r.copy_ms).collect::<Vec<_>>());
+    let (an_avg, _, an_max) = stats3(&recs.iter().map(|r| r.analysis_ms).collect::<Vec<_>>());
+    let (_, _, ap_max) = stats3(&recs.iter().map(|r| r.apply_ms).collect::<Vec<_>>());
+    let removed: usize = recs.iter().map(|r| r.removed).sum();
+    let comps: usize = recs.iter().filter(|r| r.valid).map(|r| r.components).sum();
+    let thrown = recs.iter().filter(|r| !r.valid).count();
+    let latency = recs.iter().find(|r| r.removed > 0).map(|r| format!("{:.0} ms", (r.t - t_cut) * 1000.0)).unwrap_or_else(|| "-".into());
+    let per_zone = recs
+        .iter()
+        .filter(|r| r.removed > 0)
+        .map(|r| {
+            format!(
+                "{} ({} celle, {} pieni: copia {:.3} ms, analisi {:.3} ms, applicazione + commit {:.3} ms, {} componenti, {} voxel)",
+                col.zones.list[r.zone].zone.name, r.cells, r.members, r.copy_ms, r.analysis_ms, r.apply_ms, r.components, r.removed
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("; ");
+    let vram = match (vram_base.0, vram_used_mb()) {
+        (Some(a), Some(b)) => format!("{}", b.saturating_sub(a)),
+        _ => "-".into(),
+    };
+    let ram = format!("{:.0}", peak_ram_bytes() as f64 / 1048576.0);
+    let note = format!(
+        "{}x{} vsync={}; {} tagli, {} voxel tagliati; {} analisi dal taglio ({thrown} buttate per un'aggiunta), {comps} componenti staccati, \
+         {removed} voxel in polvere, dal taglio al crollo {latency}; {per_zone}; copia peggiore {copy_max:.3} ms, analisi media {an_avg:.3} \
+         peggiore {an_max:.3} ms (thread di lavoro), applicazione + commit peggiore {ap_max:.3} ms; frame sopra 16,6 ms: {over}; \
+         fps e ms sui {} frame dal taglio allo screenshot; vram = delta GPU totale (nvidia-smi), ram = working set di picco",
+        cfg.window.width, cfg.window.height, cfg.window.vsync, c.cut.len(), run.cut_voxels, recs.len(), run.samples.len()
+    );
+    info!("{} {}: {note}", cfg.measure.phase, cfg.measure.scenario);
+    let row = format!(
+        "{}\t{}\t{}\t{:.1}\t{worst:.2}\t{p99:.2}\t{vram}\t{ram}\t{note}\n",
+        today(), cfg.measure.phase, cfg.measure.scenario, 1000.0 / avg.max(1e-6)
+    );
+    append_perf_row(&cfg.measure.perf_tsv, &row);
+}
+
+/// S4.1, mode "collapse": builds the map, then times the copy and the analysis of every zone (median and worst of 7,
+/// one thread), checks nothing is detached at rest, makes the [cuts] and runs the solver on them. One row, no window.
+fn run_collapse(cfg: &SpikeConfig) {
+    use collapse::{Due, analyse, apply, copy_zone};
+    let cc = cfg.collapse.clone().expect("mode \"collapse\" needs a [collapse] section");
+    let mats = materials::MaterialTable::from_list(&cfg.material).unwrap_or_else(|e| panic!("materials: {e}"));
+    let vm = cfg.world.voxel_m;
+    let t0 = Instant::now();
+    let mut world = voxel::VoxelWorld::from_cfg(&cfg.world);
+    let out = worldgen::generate(&mut world, &cfg.map, vm, &mats);
+    world.rebuild();
+    if cfg.water.as_ref().is_some_and(|w| w.enabled) && cfg.render.water_voxels {
+        water::Water::new(out.water_v).fill_initial(&mut world);
+        world.rebuild();
+    }
+    println!("S4.1: map ready in {:.0} ms, {} zones", t0.elapsed().as_secs_f64() * 1000.0, out.zones.len());
+    let mut zones = collapse::Zones::from_gen(world.dims[0], world.dims[2], &out.zones);
+    const REPS: usize = 7;
+    // Per zone: name, cells, built voxels, components at rest, copy (median, worst), analysis (median, worst).
+    let mut rows = Vec::new();
+    for i in 0..zones.list.len() {
+        let (mut cp, mut an) = (Vec::new(), Vec::new());
+        let mut last = (0, 0, 0);
+        for _ in 0..REPS {
+            let c = copy_zone(&world, &zones, i);
+            cp.push(c.copy_ms);
+            let a = analyse(&c);
+            an.push(a.analysis_ms);
+            last = (a.n.iter().product::<usize>(), a.members, a.components.len());
+        }
+        cp.sort_by(f64::total_cmp);
+        an.sort_by(f64::total_cmp);
+        let r = (zones.list[i].zone.name.clone(), last.0, last.1, last.2, cp[REPS / 2], cp[REPS - 1], an[REPS / 2], an[REPS - 1]);
+        println!(
+            "  {:<22} {:>8} celle {:>7} pieni {} staccati  copia {:.3} / {:.3} ms  analisi {:.3} / {:.3} ms",
+            r.0, r.1, r.2, r.3, r.4, r.5, r.6, r.7
+        );
+        rows.push(r);
+    }
+    let loose_at_rest: usize = rows.iter().map(|r| r.3).sum();
+    let copy_worst = rows.iter().map(|r| r.5).fold(0.0, f64::max);
+    let an_worst = rows.iter().map(|r| r.7).fold(0.0, f64::max);
+    let biggest = rows.iter().filter(|r| r.0.starts_with("edificio")).max_by_key(|r| r.1).map(|r| r.0.clone()).unwrap_or_default();
+    let fmt = |r: &(String, usize, u32, usize, f64, f64, f64, f64)| {
+        format!("{}: {} celle, {} pieni, copia {:.3} ms (peggiore {:.3}), analisi {:.3} ms (peggiore {:.3})", r.0, r.1, r.2, r.4, r.5, r.6, r.7)
+    };
+    let named: Vec<String> = rows
+        .iter()
+        .filter(|r| r.0.starts_with("S4 ") || r.0 == biggest)
+        .map(|r| if r.0 == biggest { format!("{} (il più grande)", fmt(r)) } else { fmt(r) })
+        .collect();
+    // The cuts: each one marks its zones; each zone due is copied, analysed and applied, then checked again.
+    world.track = true;
+    let mut cut_notes = Vec::new();
+    for k in cfg.cuts.as_ref().map(|c| c.cut.as_slice()).unwrap_or(&[]) {
+        collapse::cut(&mut world, &zones, k, vm).unwrap_or_else(|| panic!("cut: no zone named {:?}", k.zone));
+        world.commit();
+        let edits = std::mem::take(&mut world.edits);
+        zones.mark(&edits, 0.0);
+        let due: Vec<usize> = (0..zones.list.len()).filter(|&i| zones.list[i].due == Due::Now).collect();
+        for zi in due {
+            zones.list[zi].due = Due::No;
+            let c = copy_zone(&world, &zones, zi);
+            let a = analyse(&c);
+            let t = Instant::now();
+            let ap = apply(&mut world, &mut zones, &a, &cc);
+            world.commit();
+            let apply_ms = t.elapsed().as_secs_f64() * 1000.0;
+            let after = analyse(&copy_zone(&world, &zones, zi));
+            let line = format!(
+                "taglio {:?} m in {}: {} componenti ({} pezzi, {} briciole), {} voxel in polvere, copia {:.3} ms, analisi {:.3} ms, \
+                 applicazione + commit {apply_ms:.3} ms, dopo: {} staccati",
+                k.band_m, zones.list[zi].zone.name, a.components.len(), ap.pieces, ap.dust, ap.removed, a.copy_ms, a.analysis_ms,
+                after.components.len()
+            );
+            println!("  {line}");
+            cut_notes.push(line);
+        }
+    }
+    let ram_mb = peak_ram_bytes() as f64 / 1048576.0;
+    let note = format!(
+        "solo CPU, un thread, nessuna finestra; mediana e peggiore di {REPS} giri per zona; {}; tutte le {} zone: copia peggiore \
+         {copy_worst:.3} ms, analisi peggiore {an_worst:.3} ms, componenti staccati a riposo {loose_at_rest}; {}; ram = working set di picco",
+        named.join("; "),
+        rows.len(),
+        if cut_notes.is_empty() { "nessun taglio".to_string() } else { cut_notes.join("; ") }
+    );
+    let mc = &cfg.measure;
+    let row = format!("{}\t{}\t{}\t-\t-\t-\t-\t{ram_mb:.0}\t{note}\n", today(), mc.phase, mc.scenario);
+    append_perf_row(&mc.perf_tsv, &row);
+    println!("row written to {}", mc.perf_tsv);
+}
+
 fn today() -> String {
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

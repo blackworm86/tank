@@ -98,6 +98,8 @@ pub struct Zone {
     pub name: String,
     pub lo: [i32; 3],
     pub hi: [i32; 3],
+    /// Top of the foundation (the ground floor's level), in voxels; S4 scripts cut relative to it.
+    pub base: i32,
 }
 
 pub struct GenOut {
@@ -349,7 +351,7 @@ fn box_building(
     }
     let top = g + floors as i32 * st;
     w.fill_box([x0, top, z0], [x1, top + sl, z1], slab_mat);
-    Zone { name, lo: [x0, lo, z0], hi: [x1, top + sl, z1] }
+    Zone { name, lo: [x0, lo, z0], hi: [x1, top + sl, z1], base: g }
 }
 
 /// The 12-storey tower of S4: a concrete frame (pillars and slabs) with brick infill and ribbon windows.
@@ -382,7 +384,7 @@ fn tower(w: &mut VoxelWorld, g0: &Ground, map: &MapCfg, vm: f32, cxm: f32, czm: 
     }
     let top = g + map.tower_floors as i32 * st;
     w.fill_box([x0, top, z0], [x1, top + sl, z1], id::CONC);
-    Zone { name: "S4 torre 12 piani".into(), lo: [x0, lo, z0], hi: [x1, top + sl, z1] }
+    Zone { name: "S4 torre 12 piani".into(), lo: [x0, lo, z0], hi: [x1, top + sl, z1], base: g }
 }
 
 /// The brick house of S4: two storeys, wooden floors, a stepped tiled gable roof on brick gable ends.
@@ -462,7 +464,7 @@ fn water_tower(w: &mut VoxelWorld, g0: &Ground, map: &MapCfg, vm: f32, cxm: f32,
             }
         }
     }
-    Zone { name: "S4 torre dell'acqua".into(), lo: [cx - ri.max(dk / 2), lo, cz - ri.max(dk / 2)], hi: [cx + ri.max(dk / 2) + 1, top + 1 + th, cz + ri.max(dk / 2) + 1] }
+    Zone { name: "S4 torre dell'acqua".into(), lo: [cx - ri.max(dk / 2), lo, cz - ri.max(dk / 2)], hi: [cx + ri.max(dk / 2) + 1, top + 1 + th, cz + ri.max(dk / 2) + 1], base: g }
 }
 
 /// Generates the whole map into an empty world. Call `w.rebuild()` after it.

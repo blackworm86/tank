@@ -96,6 +96,40 @@ pub struct VoxelWorld {
     /// Cells changed by commits, for the GPU upload of S2.2 (drained there).
     pub changed: Vec<u32>,
     skip_rebuild_cells: usize,
+    /// S4.1: when on, `set` and `set_cell` log what each change did to a column (`edits`), so the collapse
+    /// solver can mark the zone it falls in (S4-SOLVER.md section 4). Off while the map is generated.
+    pub track: bool,
+    /// Logged changes: column index (x + X * z) in the low 30 bits, the kind (EDIT_*) in the top 2.
+    pub edits: Vec<u32>,
+}
+
+/// A solid voxel was taken out (or became water).
+pub const EDIT_REMOVED: u32 = 1;
+/// A solid voxel only took damage.
+pub const EDIT_DAMAGED: u32 = 2;
+/// A built voxel appeared where there was none, or a voxel changed material.
+pub const EDIT_ADDED: u32 = 3;
+pub const EDIT_SHIFT: u32 = 30;
+pub const EDIT_COL: u32 = (1 << EDIT_SHIFT) - 1;
+/// Ids from here up are built materials (DESIGN.md section 9: 16 + FM index); 1-6 are natural ground, 7 water.
+pub const BUILT_MIN: u8 = 16;
+
+/// Solid for the collapse solver: anything but air and water.
+#[inline]
+pub fn solid(m: u8) -> bool {
+    m != 0 && m != crate::materials::id::WATER
+}
+
+/// What changing voxel `old` into `new` did, as an EDIT_* kind (0: nothing the solver cares about).
+#[inline]
+pub fn edit_kind(old: (u8, u8), new: (u8, u8)) -> u32 {
+    match (solid(old.0), solid(new.0)) {
+        (true, false) => EDIT_REMOVED,
+        (false, true) => if new.0 >= BUILT_MIN { EDIT_ADDED } else { 0 },
+        (true, true) if old.0 != new.0 => EDIT_ADDED,
+        (true, true) if old.1 != new.1 => EDIT_DAMAGED,
+        _ => 0,
+    }
 }
 
 impl VoxelWorld {
@@ -117,6 +151,15 @@ impl VoxelWorld {
             dirty: Vec::new(),
             changed: Vec::new(),
             skip_rebuild_cells: skip_rebuild_cells as usize,
+            track: false,
+            edits: Vec::new(),
+        }
+    }
+
+    #[inline]
+    fn log_edit(&mut self, x: usize, z: usize, kind: u32) {
+        if kind != 0 {
+            self.edits.push((x + self.dims[0] * z) as u32 | (kind << EDIT_SHIFT));
         }
     }
 
@@ -227,8 +270,13 @@ impl VoxelWorld {
         self.mark_dirty(c, cell.is_empty());
         let b = self.ensure_brick(c);
         let o = b as usize * BRICK_BYTES + 2 * Self::local(x, y, z);
-        self.bricks[o] = m;
-        self.bricks[o + 1] = if m == 0 { 0 } else { dmg };
+        let old = (self.bricks[o], self.bricks[o + 1]);
+        let new = (m, if m == 0 { 0 } else { dmg });
+        self.bricks[o] = new.0;
+        self.bricks[o + 1] = new.1;
+        if self.track {
+            self.log_edit(x, z, edit_kind(old, new));
+        }
     }
 
     /// Sets a whole cell to one material (0 = air), freeing its brick.
@@ -243,6 +291,18 @@ impl VoxelWorld {
             return;
         }
         self.mark_dirty(c, cell.is_empty());
+        if self.track {
+            // The whole cell: its four corner columns stand for it (a zone is never narrower than a cell).
+            let kind = match cell {
+                Cell::Empty(_) => edit_kind((0, 0), (m, 0)),
+                Cell::Uniform(u) => edit_kind((u, 0), (m, 0)),
+                Cell::Brick(_) => if solid(m) { EDIT_ADDED } else { EDIT_REMOVED },
+            };
+            let (cx, cz) = (c % self.cdims[0], c / (self.cdims[0] * self.cdims[1]));
+            for (dx, dz) in [(0, 0), (B - 1, 0), (0, B - 1), (B - 1, B - 1)] {
+                self.log_edit(cx * B + dx, cz * B + dz, kind);
+            }
+        }
         if let Cell::Brick(b) = cell {
             self.free.push(b);
         }
@@ -663,6 +723,35 @@ mod tests {
         w.fill_box([16, 0, 16], [40, 9, 40], 0);
         w.commit();
         check_skip(&w);
+    }
+
+    #[test]
+    fn tracked_changes_log_their_kind() {
+        let mut w = small();
+        w.fill_box([0, 0, 0], [64, 8, 64], 3);
+        w.fill_box([8, 8, 8], [16, 16, 16], 17);
+        assert!(w.edits.is_empty(), "nothing logged while tracking is off");
+        w.track = true;
+        let kind = |w: &VoxelWorld, i: usize| (w.edits[i] >> EDIT_SHIFT, (w.edits[i] & EDIT_COL) as usize);
+        w.set(9, 9, 9, 17, 80);
+        assert_eq!(kind(&w, 0), (EDIT_DAMAGED, 9 + 64 * 9));
+        w.set(9, 9, 9, 0, 0);
+        assert_eq!(kind(&w, 1).0, EDIT_REMOVED);
+        w.set(30, 30, 30, 18, 0);
+        assert_eq!(kind(&w, 2).0, EDIT_ADDED);
+        w.set(30, 31, 30, id_dirt(), 0);
+        assert_eq!(w.edits.len(), 3, "natural ground appearing is not an addition");
+        w.set(30, 31, 30, crate::materials::id::WATER, 0);
+        assert_eq!(kind(&w, 3).0, EDIT_REMOVED, "water counts as air: dirt turned to water is a removal");
+        w.set(5, 5, 5, 0, 0);
+        assert_eq!(kind(&w, 4).0, EDIT_REMOVED, "ground taken out is a removal: it may hold a building up");
+        w.edits.clear();
+        w.fill_box([8, 8, 8], [16, 16, 16], 0);
+        assert!(w.edits.len() >= 4 && w.edits.iter().all(|e| e >> EDIT_SHIFT == EDIT_REMOVED), "a whole cell emptied");
+    }
+
+    fn id_dirt() -> u8 {
+        crate::materials::id::DIRT
     }
 
     #[test]

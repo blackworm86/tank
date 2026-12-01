@@ -150,6 +150,20 @@ draw_step = 0.5             # cells a step along the ray
 draw_steps = 96
 color = 0x8a8a84
 
+# ---- S4: the collapse solver (S4-SOLVER.md section 15; src/collapse.rs) -------------------------------------------------
+# S4.1: zones, marks, the dense copy, the flood fill from the anchors on a worker thread; detached components turn
+# to dust. Statics (S4.2) and rigid pieces (S4.3-S4.6) add their keys here.
+[collapse]
+enabled = true
+collapse_min = 4            # da config.js collapse_min 0.06 m^3 @fc9b0d0 (DESIGN.md section 9: 4 voxels)
+struct_settle = 0.3         # da config.js struct_settle @fc9b0d0
+min_gap_s = 0.1             # spike: least time between two analyses of a zone after a removal (S4-SOLVER.md section 4)
+max_jobs = 2                # spike: zones in analysis at once (DESIGN.md section 6)
+max_copies = 2              # spike: zone copies a frame on the main thread (S4-SOLVER.md section 3)
+rubble_tile_m = 8.0         # spike: side of a rubble zone (S4-SOLVER.md section 3)
+dust_puffs = 48             # spike: smoke puffs at most for a component turned to dust (S4.1 only)
+dust_amount = 0.7           # spike: density of each puff
+
 # Scripted shots from the close view of S2.3.
 # (S3.1 was: six "he" shots at the brick house, the tower, the plaster building and the ground; s3-1-craters.png.)
 # S3.2: AP into the brick house and the tower, machine-gun bursts on the water tower's wood, the plaster and the
