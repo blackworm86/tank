@@ -421,6 +421,34 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Niente fuoco amico, la mira vera e il razzo che non esce dal muro (iterazione 170; il direttore: "togli il fuoco
+  amico. É fin troppo punitivo"; "quando mirano girano il tronco come una trottola sui fianchi. Inoltre non allineano
+  l'arma in modo corretto, la tengono bassa"; "il soldato anticarro ha tentato di sparare a un carro nemico dal piano
+  alto senza tenere conto dell'ostacolo che rappresentava l'edificio in cui erano"). **Fuoco amico**: `friendly_fire: 0`
+  in `config.js`. Nessuno è colpito dalla propria parte, né dai colpi né dagli scoppi né dal fuoco né dal ritorno della
+  salva (`dmgTo` scarta i danni di una sorgente della stessa squadra, compreso lui stesso), e nessuno trattiene più il
+  fuoco per un compagno sulla linea di tiro. Con 1 torna quello dell'iterazione 125. **La trottola**: three.js riscrive
+  un osso solo quando il valore della clip cambia; nella mira la colonna sta ferma, così la torsione verso il bersaglio
+  si sommava a ogni fotogramma e il busto girava sui fianchi (misurati 65° fra bacino e colonna in un mitragliere fermo).
+  Ora prima di ogni passo dell'animazione si rimette la posa pulita (`soldierAnimate`, e lo stesso nel banco). La
+  torsione e l'inclinazione si avvicinano a quanto serve a `soldier_twist_rate` (5 rad/s), senza scatti. Il bersaglio
+  resta tenuto 1,5 s dopo che sparisce fra due colpi, così la posa non salta fra mira e riposo. **La mira**: il fucile va
+  alla spalla, l'impugnatura 8 cm più su e la canna alzata di 11°. C'è una clip nuova `crouch_aim`, in ginocchio con
+  l'arma in mira: prima, al riparo con un nemico, tenevano l'arma bassa a -30° e la volata a 50 cm da terra. Il busto
+  mira anche correndo, se il bersaglio è entro 100° dal suo verso (oltre non mira, invece di girarsi da un fianco
+  all'altro). Il petto si inclina verso l'altezza del bersaglio, e si toglie la pendenza del bacino della clip delle
+  gambe (`hips_pitch` nei metadati delle clip, `soldier_tilt_lean`). Misure in partita, lungo la canna: il cecchino in
+  piedi ha 1° di errore in direzione e 1° in altezza, il mitragliere 1° (prima 55°). Correndo, su 42 campioni, l'errore
+  medio in altezza è di +1° (prima da +10 a +15°). **Il razzo**: chi è in un edificio vede attraverso i muri del proprio
+  (`lineClearPast`, le finestre), il razzo no. Prima di lanciarlo (`blastClear`) si segue il suo percorso dritto dalla
+  bocca al punto dove andrà, ogni 10 cm (i muri delle strutture sono spessi 25 cm, a 30 cm passavano). Se tocca
+  qualcosa prima degli ultimi 2 m (`rocket_clear_end`), non tira. Dentro un edificio spara solo quando è alla sua
+  finestra, non mentre la raggiunge. L'edificio gli dà una finestra da cui il razzo esce (`rocket_window`, +6), non
+  solo una da cui vede. Se non ce n'è, trattiene il razzo e la radio lo dice: "Anticarro: da qui il razzo prende il
+  muro, non tiro. Spostateci." Vale anche per i predoni col razzo; i mezzi non cambiano. Provato in partita: dal piano
+  alto il razzo resta trattenuto, poi lui va a un'altra finestra, e tre razzi su tre colpiscono il carro, nessuno vicino
+  a chi spara. Prove: `i170_at_trattiene.jpg`, `i170_at_spara.jpg`, `i170_mira_prima.jpg`, `i170_mira_ginocchio.jpg`,
+  `i170_mira_corsa.jpg`, `i170_posa_mira.png` (prima e dopo, di lato), `i170_posa_ginocchio.png`.
 - Il banco modelli (iterazione 169; il direttore: "aggiungi al 'inspector' dei soldati tutti i soldati e anche tutti i
   modelli del gioco - carri, camion, moto ecc."). Il banco fanteria (titolo, F) diventa il banco modelli
   (`js/content/base/inflab.js`), con un pannello a tre schede. Soldati (8): uno qualunque degli otto soldati Blender

@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 GAME = os.path.abspath(os.path.join(HERE, '..', '..', 'prototypes', 'rustline-commander'))
 SOCKET_TYPES = {'glacis', 'side.L', 'side.R', 'rear', 'roof', 'turret.roof', 'mantlet', 'muzzle', 'cupola', 'antenna', 'tracks.L', 'tracks.R'}
 SOLDIER_BONES = ['hips', 'spine', 'chest', 'neck', 'head'] + [f'{b}.{s}' for b in ('upperarm', 'forearm', 'hand', 'thigh', 'shin', 'foot') for s in 'LR']
-SOLDIER_ANIMS = ['idle', 'walk', 'run', 'crouch', 'crouch_walk', 'prone', 'crawl', 'aim', 'fire', 'reload', 'hit', 'death_1', 'death_2']  # the first round (throw, cover leans, climb, death_3 later)
+SOLDIER_ANIMS = ['idle', 'walk', 'run', 'crouch', 'crouch_walk', 'prone', 'crawl', 'aim', 'crouch_aim', 'fire', 'reload', 'hit', 'death_1', 'death_2']  # the first round (throw, cover leans, climb, death_3 later)
 CONTRACT = re.compile(r'^(HULL|TURRET|GUN|WHEEL\.[LR]\.\d\d|TYRE\.[LRC]\.\d\d|SPROCKET\.[LR]|IDLER\.[LR]|TRACK\.SHOE|KIT\.\w+|UPG\.\w+\.\d|ANT\.\d+|SOCK\..+\.\d+|FX\.[\w.]+|DEBRIS\.\w+|MODULE)$')
 
 

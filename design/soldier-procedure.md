@@ -11,7 +11,7 @@ Strumenti, tutti in `tools/asset-pipeline/`:
 | `soldier_kit.py` | i pezzi comuni: `body()` (il corpo misurato sul Fuciliere), `headgear()`, i pezzi del kit (cinturone, giberne, bretelle, zaino...), le armi `WEAPONS` con le loro impugnature, `spec()` |
 | `soldiers/<id>.py` | un soldato: il suo `SPEC`, fatto dai pezzi comuni più i suoi |
 | `soldier_specs.py` | scrive `prototypes/rustline-commander/assets/specs/soldier_<id>.json` per ogni soldato (o per quelli nominati) |
-| `soldier.py` | Blender, senza finestra: scheletro, pelle con i pesi, kit, arma in mano, 3 LOD, le 13 animazioni, il `.glb`, le anteprime, le sagome nella posa del concept |
+| `soldier.py` | Blender, senza finestra: scheletro, pelle con i pesi, kit, arma in mano, 3 LOD, le 14 animazioni, il `.glb`, le anteprime, le sagome nella posa del concept |
 | `concept_measure.py` | trova le viste nel concept (`--find`), ne ritaglia le sagome, le confronta col modello (`--compare`): sovrapposizione, tavola, righe |
 | `check.py` | il contratto: ossa, animazioni, budget, LOD, freschezza |
 | `pack.py` | impacchetta i modelli per il gioco (`assets/models/models.js`) |
@@ -119,7 +119,10 @@ lati ne costa una ventina: a 4 lati rientra).
 3. Il ruolo (`soldier:<ruolo>` in `use`) lega il modello al tipo di soldato in gioco: `js/assets.js` lo carica, la
    figura animata prende il posto di quella a cubi (`js/soldiers.js`, `SOLDIER_ROLE`: il tipo del gioco e il suo
    ruolo). Le animazioni le sceglie lo stato del soldato; il LOD la distanza dalla camera (`soldier_lod1`,
-   `soldier_lod2` in `config.js`); `soldier_models: 0` torna alle figure a cubi.
+   `soldier_lod2` in `config.js`); `soldier_models: 0` torna alle figure a cubi. Le gambe e il busto possono
+   suonare clip diverse (correndo il busto mira): il gioco gira il busto della differenza di `hips_yaw` e lo inclina
+   della differenza di `hips_pitch`, che `soldier.py` scrive nei metadati di ogni clip. Quello che il gioco aggiunge
+   sopra una clip va rimesso a zero prima di ogni passo: three.js non riscrive un osso fermo nella clip (iterazione 170).
 4. Il banco modelli (titolo, F) per guardarlo da vicino: la scheda Soldati sceglie quale si comanda, L cambia il LOD;
    le schede Fanteria e Mezzi mettono accanto a lui ogni altro modello del gioco, per la scala.
 

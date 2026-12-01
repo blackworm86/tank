@@ -24,6 +24,7 @@ function armorSide(e, hit, src) {
 }
 function dmgTo(e, amt, kind, src, hit) {
   if (!e.alive) return;
+  if (!tune.friendly_fire && src && src.team === e.team) return; // iteration 170: no friendly fire (his own side, himself included)
   if (e.kind === 'tank' && state.god) return;
   const D = dmgProfile(kind, hit); // js/damage.js: its type and penetration
   let res = 'full', side = null;
@@ -142,7 +143,7 @@ function updateProjectiles(dt) {
       }
       if (p.kind !== 'mortar' || p.vy < 0) for (const e of state.ents) {
         if (!e.alive || e.inside || e === p.owner) continue; // iteration 125: friendly fire, past ff_safe from where it left
-        if (e.team === p.team && (p.x - p.ox) ** 2 + (p.z - p.oz) ** 2 < tune.ff_safe ** 2) continue;
+        if (e.team === p.team && (!tune.friendly_fire || (p.x - p.ox) ** 2 + (p.z - p.oz) ** 2 < tune.ff_safe ** 2)) continue; // iteration 170: without friendly fire it flies past its own side
         if (e.veh) { const dx = e.x - p.x, dz = e.z - p.z; if (dx * dx + dz * dz < e.rad * e.rad && p.y > e.y - 0.2 && p.y < e.y + 2.8) { explode(p, p.x, p.y, p.z, e); done = true; break; } }
         else { const dx = e.x - p.x, dy = e.y + 0.9 - p.y, dz = e.z - p.z; if (dx * dx + dy * dy + dz * dz < 0.55) { explode(p, p.x, p.y, p.z, e); done = true; break; } }
       }

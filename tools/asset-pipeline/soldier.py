@@ -297,10 +297,16 @@ BASE = dict(  # standing at the low ready: the gun across the body, the muzzle d
     hips=((0, 0.945, 0), (-12, 3, 0)), spine=(3, 4, 0), chest=(2, 6, 0), neck=(0, 0, 0), head=(-6, 0, 0),
     gun=((-0.07, 1.12, 0.3), (38, 16, -18)), gs='chest',
     footL=((0.13, 0.1, 0.07), 10, 0), footR=((-0.12, 0.1, -0.06), -18, 0), handLw=0.0, handL=((0.2, 1.0, 0.1), (0, 0, 0)))
+# iteration 170 (the director: "non allineano l'arma in modo corretto, la tengono bassa"): the rifle shouldered, the
+# grip 8 cm higher and the gun pitched up 11 degrees against the chest's lean, so it lies level at the eye's height
 AIM = pose(hips=((0, 0.935, 0), (-32, 3, 0)), spine=(3, 10, 0), chest=(7, 12, 0), neck=(6, 4, 0), head=(14, 6, -8),
-           gun=((-0.075, 1.36, 0.31), (10, 0, 0)), footL=((0.13, 0.1, 0.16), -8, 0), footR=((-0.13, 0.1, -0.13), -48, 0))
+           gun=((-0.075, 1.44, 0.29), (10, -11, 0)), footL=((0.13, 0.1, 0.16), -8, 0), footR=((-0.13, 0.1, -0.13), -48, 0))
 CROUCH = pose(hips=((0, 0.6, -0.06), (-22, 22, 0)), spine=(6, 6, 0), chest=(6, 8, 0), neck=(-8, 2, 0), head=(-16, 4, -6),
               gun=((-0.075, 1.36, 0.31), (14, 0, 0)), footL=((0.15, 0.1, 0.26), -6, 0), footR=((-0.16, 0.1, -0.24), -32, 0))
+# iteration 170: kneeling behind cover with a target, the rifle shouldered: the crouch's legs, the torso nearly upright and
+# the gun level at the eye (the crouch holds it low across the body, 30 degrees down)
+CROUCH_AIM = pose(CROUCH, hips=((0, 0.6, -0.06), (-24, 10, 0)), spine=(3, 4, 0), chest=(7, 8, 0), neck=(6, 4, 0), head=(14, 4, -8),
+                  gun=((-0.075, 1.44, 0.29), (10, -13, 0)))
 PRONE = pose(hips=((0, 0.16, -0.12), (0, 87, 0)), spine=(-10, 0, 0), chest=(-16, 2, 0), neck=(-24, 0, 0), head=(-30, 0, 0),
              gun=((-0.08, 0.3, 0.72), (0, -2, 0)), gs='world', elbowL=(0.6, -1, 0.1), elbowR=(-0.6, -1, 0.1),
              footL=((0.22, 0.17, -0.84), 18, 80), footR=((-0.2, 0.17, -0.86), -18, 80))
@@ -403,6 +409,7 @@ ANIMS = {  # name: (frames, loop, ground speed m/s, pose(t))
     'prone': (40, True, 0.0, lambda t: off(PRONE, chest=(1.0 * math.sin(2 * math.pi * t), 0, 0))),
     'crawl': (40, True, 0.5, crawl),
     'aim': (24, True, 0.0, lambda t: off(AIM, chest=(0.6 * math.sin(2 * math.pi * t), 0, 0))),
+    'crouch_aim': (24, True, 0.0, lambda t: off(CROUCH_AIM, chest=(0.5 * math.sin(2 * math.pi * t), 0, 0))),
     'fire': (6, False, 0.0, FIRE),
     'reload': (60, False, 0.0, RELOAD),
     'hit': (12, False, 0.0, HIT),
@@ -515,7 +522,7 @@ def build(spec_path):
         tr = arm.animation_data.nla_tracks.new(); tr.name = name
         st = tr.strips.new(name, 1, act); st.name = name
         arm.animation_data.action = None
-        info[name] = {'loop': looped, 'speed': round(speed, 3), 'frames': frames, 'fps': FPS, 'hips_yaw': round(fn(0.0)['hips'][1][0], 2)}  # the game turns the torso by the difference when it plays one clip's legs under another's torso
+        info[name] = {'loop': looped, 'speed': round(speed, 3), 'frames': frames, 'fps': FPS, 'hips_yaw': round(fn(0.0)['hips'][1][0], 2), 'hips_pitch': round(sum(fn(k / 8)['hips'][1][1] for k in range(8)) / 8, 2)}  # the game turns the torso by the difference when it plays one clip's legs under another's torso
     for pb in arm.pose.bones: pb.location = (0, 0, 0); pb.rotation_quaternion = (1, 0, 0, 0)
     arm['anims'] = json.dumps(info); arm['height'] = spec.get('height', 1.8); arm['budget'] = spec['budget']; arm['tris'] = tris; arm['lods'] = json.dumps(lods)
 

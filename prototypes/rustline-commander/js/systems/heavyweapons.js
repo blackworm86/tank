@@ -262,7 +262,7 @@ function fireSalvoRocket(tk, S, mk) {
   const arc = salvoArc(Math.hypot(tx - M.x, tz - M.z)); // iteration 113: a high arc, not a straight shot
   launch({ kind: 'rpg', salvo: true, team: 0, owner: tk, dmg: S.dmg, blast: S.blast, bldK: 1.2, dtype: 'he', home }, M.x, M.y, M.z, tx, ty, tz, arc.speed, arc.g);
   const by = tk.turretYaw + Math.PI; // the back-blast
-  for (const e of state.ents) {
+  if (tune.friendly_fire) for (const e of state.ents) { // iteration 170: without friendly fire the back-blast hurts nobody of ours
     if (!e.alive || e.team !== 0 || e.veh || e.inside || e === tk) continue;
     const dx = e.x - tk.x, dz = e.z - tk.z, d = Math.hypot(dx, dz);
     if (d < tune.salvo_back && Math.abs(angDiff(by, Math.atan2(dx, dz))) < 0.9) dmgTo(e, tune.salvo_back_dmg, 'blast', null, { dtype: 'he', x: tk.x, z: tk.z });

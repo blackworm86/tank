@@ -120,35 +120,55 @@ function soldierAnimate(e, m, u) {
   let dt = S.t == null ? 0 : now - S.t; S.t = now; dt = Math.max(0, Math.min(0.25, dt));
   const cd = R3.camera.position.distanceTo(m.position), lod = Math.min(S.lods.length - 1, cd > tune.soldier_lod2 ? 2 : cd > tune.soldier_lod1 ? 1 : 0);
   if (lod !== S.lod) { S.lods[S.lod].visible = false; S.lods[lod].visible = true; S.lod = lod; }
-  const meta = S.K.meta, Hy = n => ((meta[n] && meta[n].hips_yaw) || 0) * Math.PI / 180;
-  let tw = 0;
+  const meta = S.K.meta, Hy = n => ((meta[n] && meta[n].hips_yaw) || 0) * Math.PI / 180, Hp = n => ((meta[n] && meta[n].hips_pitch) || 0) * Math.PI / 180;
+  let tw = 0, el = 0, need = 0;
   if (!e.alive) {
     if (!S.dead) { S.dead = true; const n = 'death_' + ((e.id || 0) % 2 + 1); soldierLayers(S, n, n, 0.12); if (S.lo) S.lo.timeScale = 1; }
   } else {
-    const t = e.target && e.target.alive ? e.target : null, climbing = e.climbH != null;
+    // iteration 170 (the director: "quando mirano girano il tronco come una trottola sui fianchi [...] non sembrano
+    // prendere la mira"): the target held 1.5 s after it is lost between two shots, so the aim does not flicker to idle
+    const t0 = e.target && e.target.alive ? e.target : null; if (t0) { S.tgt = t0; S.tgtT = now; }
+    const t = t0 || (S.tgt && S.tgt.alive && now - S.tgtT < 1.5 ? S.tgt : null), climbing = e.climbH != null;
     const moving = !!e.moving && !e.rideOn && !e.garrison;
     const low = !!e.rideOn || (e.inCover && !moving) || (!e.team && !e.veh && !e.garrison && e.squad && gait(e) === 'stealth');
     const sp = moving ? unitSpeed(e) : 0, walk = (meta.walk && meta.walk.speed) || 1.25, run = (meta.run && meta.run.speed) || 3.4;
     let lo, up;
     if (climbing) lo = up = 'walk';
-    else if (moving) {
-      lo = low ? 'crouch_walk' : sp > (walk + run) / 2 ? 'run' : 'walk';
-      up = t && lo === 'walk' ? 'aim' : lo;
-    } else if (low) lo = up = 'crouch';
+    else if (moving) lo = up = low ? 'crouch_walk' : sp > (walk + run) / 2 ? 'run' : 'walk';
+    else if (low) lo = up = t && meta.crouch_aim ? 'crouch_aim' : 'crouch'; // iteration 170: kneeling, the rifle shouldered
     else lo = up = t ? 'aim' : 'idle';
+    // with a target the torso aims whatever the legs do (he fires running too), if it can turn that far: past 100
+    // degrees (the target behind him) he does not aim at all, rather than whip the torso from one side to the other
+    if (t && !climbing && up !== 'aim' && !(low && !moving)) {
+      need = angDiff(e.heading, angTo(e, t)) + Hy('aim') - Hy(lo);
+      if (Math.abs(need) < (S.aimMv ? 1.75 : 1.5)) up = 'aim'; // a margin, so at the edge he does not flicker
+    }
+    S.aimMv = moving && up === 'aim';
     soldierLayers(S, lo, up, 0.22);
     // the legs' pace from his ground speed; the crouched clip is a long-strided jog at 3 m/s (iteration 167), so the
     // stealthy gait (2.8-4.3 m/s) plays it at 0.9-1.4 and the feet keep to the ground
     if (S.lo) S.lo.timeScale = moving && !climbing ? Math.max(0.5, Math.min(2.5, sp / ((meta[lo] && meta[lo].speed) || walk))) : 1;
     if (S.fire && e.cool > S.cool + 0.05 && t) S.fire.reset().play(); // the cooldown restarted: a shot
     S.cool = e.cool || 0;
-    if (t && up === 'aim') tw = Math.max(-1.75, Math.min(1.75, angDiff(e.heading, angTo(e, t)) + Hy(up) - Hy(lo)));
+    if (t && (up === 'aim' || up === 'crouch_aim')) {
+      tw = Math.max(-1.75, Math.min(1.75, angDiff(e.heading, angTo(e, t)) + Hy(up) - Hy(lo)));
+      const d = Math.max(1, Math.sqrt(dist2(e, t))); el = Math.max(-0.6, Math.min(0.6, Math.atan2((t.vy ?? t.y ?? 0) + chestH(t) - ((e.vy ?? e.y ?? 0) + (up === 'crouch_aim' ? 1.1 : 1.5)), d))) + (Hp(lo) - Hp(up)) * tune.soldier_tilt_lean; // the height to the target (from the muzzle's), and the legs' clip's pelvis lean (running) made up
+    }
   }
+  // the twist and the tilt eased toward what is wanted (soldier_twist_rate): no jump when the target or the gait changes
+  const k = tune.soldier_twist_rate * dt, ease = (a, b) => a + Math.max(-k, Math.min(k, b - a));
+  S.tw = ease(S.tw || 0, tw); S.el = ease(S.el || 0, el); tw = S.tw;
   S.acc += dt;
   if (S.lod >= 2 && (S.frame++ & 1)) return; // far away: every other frame
+  // iteration 170: the twist is put on top of the clip, and three.js writes a bone only when the clip's value changes:
+  // where it holds still (the spine in the aim) the twist was added again every frame and the torso spun like a top.
+  // So the clean pose goes back before each step, and the twist is put on it afresh
+  if (S.q0) { S.spine.quaternion.copy(S.q0[0]); S.chest.quaternion.copy(S.q0[1]); }
   S.mixer.update(S.acc); S.acc = 0;
-  if (tw && S.spine && S.chest) { // the torso toward the target, the legs where they go
-    const q = soldierAnimate.q || (soldierAnimate.q = new THREE.Quaternion()), Y = soldierAnimate.Y || (soldierAnimate.Y = new THREE.Vector3(0, 1, 0));
+  if (S.spine && S.chest) { S.q0 = S.q0 || [new THREE.Quaternion(), new THREE.Quaternion()]; S.q0[0].copy(S.spine.quaternion); S.q0[1].copy(S.chest.quaternion); }
+  if ((tw || S.el) && S.spine && S.chest) { // the torso toward the target, the legs where they go; the chest tilted to its height
+    const q = soldierAnimate.q || (soldierAnimate.q = new THREE.Quaternion()), Y = soldierAnimate.Y || (soldierAnimate.Y = new THREE.Vector3(0, 1, 0)), X = soldierAnimate.X || (soldierAnimate.X = new THREE.Vector3(1, 0, 0));
     q.setFromAxisAngle(Y, tw * 0.4); S.spine.quaternion.multiply(q); q.setFromAxisAngle(Y, tw * 0.6); S.chest.quaternion.multiply(q);
+    if (S.el) { q.setFromAxisAngle(X, -S.el * tune.soldier_tilt_sign); S.chest.quaternion.multiply(q); }
   }
 }
