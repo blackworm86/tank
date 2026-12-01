@@ -421,6 +421,23 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- La Moto predoni misurata sulla sua tavola (iterazione 175). Sulla tavola c'è il pilota: lo si toglie dal
+  confronto con un poligono `ignore` per vista:
+  - di lato il busto, il braccio e la gamba;
+  - di fronte il busto e le due gambe;
+  - dietro il busto e lo stivale.
+  La vista dall'alto della tavola ha un alone d'ombra largo quanto la moto che il colore non separa, quindi la moto
+  si misura su tre viste. Il modello rifatto sulle quote della tavola:
+  - gomme di raggio 0,335 col battistrada largo 0,22 (prima 0,07);
+  - manubrio largo 0,96 m a 1,17;
+  - serbatoio più basso e largo (0,74-0,99 m, ±0,22);
+  - il bicilindrico più grosso con la protezione davanti;
+  - le borse laterali a ±0,39 e il rotolo legato sul portapacchi;
+  - lo scarico sul lato giusto (la vista di dietro lo vuole a destra).
+  Sovrapposizione da 0,68 a 0,81 (lato 0,81, fronte 0,89, retro 0,77). 2900 triangoli circa (budget 4000).
+  In partita, per fotografarla: un predone non avvistato è nascosto, si forza `seen`/`revealed`. Prove:
+  `i175_moto_tavola.jpg`, `i175_moto_confronto.jpg`, `i175_moto_prima_dopo.jpg`, `i175_moto_vicino.jpg`,
+  `i175_moto_rts.jpg`.
 - Il Buggy predoni misurato sulla sua tavola (iterazione 174). La tavola non ha la vista dall'alto, quindi si
   misura su tre viste (`vgrid.py` salta quelle che mancano). Sulla tavola:
   - passo di 3 m (prima 2,4), gomme di raggio 0,46-0,48 larghe 0,4 a 0,95 m dall'asse;

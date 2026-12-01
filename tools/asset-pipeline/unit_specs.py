@@ -686,7 +686,7 @@ ALL.append(spec('raider_technical', 'raider:technical', 'Tecnica predoni', 'refe
            'back': {'box': [1019, 34, 1309, 280], 'ground': 271, 'ignore': [[[1099, 246], [1209, 246], [1209, 282], [1099, 282]], [[1019, 258], [1043, 258], [1043, 282], [1019, 282]], [[1265, 258], [1309, 258], [1309, 282], [1265, 282]]]},
            'top': {'box': [406, 328, 885, 588]}}))
 
-# ---- Moto predoni (raider:bike), tavola v01 (iteration 145: remade on the sheet) ------------------------------
+# ---- Moto predoni (raider:bike), tavola v01 (iteration 175: measured on the sheet, the rider left out) ---------
 # A stripped motorcycle, 2.2 m: telescopic fork with a scrap-plate front mudguard, a round caged headlight, high bars,
 # the teardrop tank patched with red and ochre, a V-twin with its crankcase and the pipes sweeping back, swingarm
 # and two shocks, the seat, a rear rack with leather saddlebags and a roped bedroll, the tail light. No rider (crews
@@ -694,30 +694,31 @@ ALL.append(spec('raider_technical', 'raider:technical', 'Tecnica predoni', 'refe
 P = []
 P += [beam([0, 0.98, 0.62], [0, 0.42, -0.1], 0.06, 'dark'), beam([0, 0.98, 0.62], [0, 0.95, -0.45], 0.05, 'dark'), beam([0, 0.42, -0.1], [0, 0.4, 0.45], 0.05, 'dark')]  # the frame
 P += [beam([0.09, 1.12, 0.66], [0.09, 0.36, 0.86], 0.045, 'steel', mirror=True), cyl([0.09, 0.95, 0.7], 0.035, 0.32, 'dark', sides=8, rot=[-15, 0, 0], mirror=True)]  # fork
-P += [prof([(0.62, 0.6), (0.85, 0.72), (1.12, 0.64), (1.15, 0.58), (0.85, 0.66), (0.62, 0.55)], 0.08, 'rgrey', [0, 0, 0], 0.01), box([0, 0.62, 0.98], [0.17, 0.04, 0.06], 'rred', rot=[20, 0, 0])]  # mudguard
-P += headlamp([0, 1.08, 0.86], 0.11, mirror=False) + [beam([0.36, 1.26, 0.6], [-0.36, 1.26, 0.6], 0.03, 'dark'), beam([0.1, 1.12, 0.68], [0.18, 1.26, 0.62], 0.03, 'dark', mirror=True),
-                                                        cyl([0.36, 1.26, 0.6], 0.025, 0.1, 'leather', ax='x', sides=6, mirror=True)]
-P += [shell([(0.55, 0.92, 0.1), (0.62, 1.04, 0.12), (0.4, 1.12, 0.15), (-0.08, 1.06, 0.14), (-0.12, 0.92, 0.12)], 'rgrey', bevel=0.02)]  # the tank
-P += [plate([0.11, 1.05, 0.25], 0.08, 0.25, 'rred', rot=[0, 0, -60], t=0.01, mirror=True, bolts=0), box([0.13, 1.02, 0.05], [0.02, 0.2, 0.04], 'ryel', rot=[0, 0, -60])]
-P += [slab([0, 0.55, 0.12], [0.24, 0.4, 0.3], 'dark', 0.03), cyl([0, 0.82, 0.3], 0.07, 0.32, 'steel', sides=8, rot=[30, 0, 0]), cyl([0, 0.82, -0.05], 0.07, 0.32, 'steel', sides=8, rot=[-30, 0, 0])]  # V-twin
-P += [cyl([0.14, 0.48, 0.15], 0.11, 0.06, 'steel', ax='x', sides=10)]  # the crankcase cover
-P += [beam([0.08, 0.72, 0.38], [0.15, 0.36, 0.3], 0.045, 'rust'), beam([0.15, 0.36, 0.3], [0.17, 0.4, -0.8], 0.045, 'rust'), cyl([0.17, 0.42, -0.75], 0.055, 0.32, 'steel', ax='z', sides=8)]  # pipes
+P += [prof([(0.62, 0.62), (0.85, 0.74), (1.12, 0.66), (1.15, 0.6), (0.85, 0.68), (0.62, 0.57)], 0.1, 'rgrey', [0, 0, 0], 0.01), plate([0.0, 0.36, 0.98], 0.26, 0.32, 'rust', rot=[90, 0, 0], t=0.015, bolts=0.6), box([0, 0.7, 0.98], [0.17, 0.04, 0.06], 'rred', rot=[20, 0, 0])]  # mudguard
+P += headlamp([0, 0.97, 0.66], 0.12, mirror=False) + [beam([0.46, 1.17, 0.56], [-0.46, 1.17, 0.56], 0.03, 'dark'), beam([0.1, 1.12, 0.66], [0.2, 1.17, 0.6], 0.03, 'dark', mirror=True),
+                                                        cyl([0.46, 1.17, 0.56], 0.028, 0.12, 'leather', ax='x', sides=6, mirror=True), beam([0.46, 1.17, 0.56], [0.5, 1.2, 0.5], 0.02, 'dark', mirror=True)]
+P += [shell([(0.4, 0.74, 0.16), (0.44, 0.9, 0.2), (0.3, 0.99, 0.22), (0.0, 0.97, 0.2), (-0.06, 0.78, 0.16)], 'rgrey', bevel=0.02)]  # the tank
+P += [plate([0.17, 0.92, 0.25], 0.1, 0.25, 'rred', rot=[0, 0, -60], t=0.01, mirror=True, bolts=0), box([0.2, 0.88, 0.05], [0.02, 0.2, 0.05], 'ryel', rot=[0, 0, -60])]
+P += [slab([0, 0.48, 0.1], [0.3, 0.5, 0.36], 'dark', 0.03), cyl([0.03, 0.62, 0.24], 0.1, 0.3, 'steel', sides=8, rot=[30, 0, 0]), cyl([-0.03, 0.62, -0.04], 0.1, 0.3, 'steel', sides=8, rot=[-30, 0, 0]), slab([0, 0.66, 0.1], [0.36, 0.06, 0.06], 'dark', 0.01)]  # V-twin
+P += [cyl([0.17, 0.4, 0.15], 0.12, 0.06, 'steel', ax='x', sides=10), slab([0, 0.72, 0.5], [0.22, 0.18, 0.44], 'rgrey', 0.02), plate([0.0, 0.74, 0.6], 0.2, 0.3, 'rust', rot=[90, 0, 0], t=0.012, bolts=0.6)]  # the crankcase cover
+P += [beam([-0.08, 0.72, 0.38], [-0.15, 0.36, 0.3], 0.045, 'rust'), beam([-0.15, 0.36, 0.3], [-0.18, 0.33, -0.3], 0.05, 'rust'), cyl([-0.19, 0.3, -0.5], 0.07, 0.7, 'steel', ax='z', sides=8, rot=[-6, 0, 0]), cyl([0.0, 0.28, 0.0], 0.04, 0.5, 'dark', ax='x', sides=6)]  # pipes
 P += [beam([0.1, 0.42, -0.1], [0.1, 0.36, -0.78], 0.04, 'dark', mirror=True), cyl([0.12, 0.65, -0.58], 0.035, 0.42, 'ryel', sides=6, rot=[-25, 0, 0], mirror=True)]  # swingarm, shocks
-P += [slab([0, 0.98, -0.38], [0.26, 0.55, 0.08], 'leather', 0.025), prof([(-0.55, 0.92), (-0.62, 0.95), (-1.05, 0.62), (-1.0, 0.6)], 0.08, 'rgrey', None, 0.01)]  # seat, rear mudguard
-P += [beam([0.13, 1.0, -0.6], [0.13, 1.0, -0.98], 0.03, 'dark', mirror=True), slab([0.22, 0.82, -0.75], [0.14, 0.36, 0.3], 'leather', 0.02, mirror=True), slab([0.29, 0.86, -0.75], [0.02, 0.24, 0.16], 'rbrown', 0.005, mirror=True)]
-P += [cyl([0, 1.12, -0.8], 0.12, 0.42, 'canvas2', ax='x', sides=8), slab([0, 1.08, -0.62], [0.3, 0.2, 0.14], 'paint2', 0.02)] + rope([(0.2, 1.0, -0.85), (0.0, 1.26, -0.85), (-0.2, 1.0, -0.85)])
-P += [box([0, 0.8, -1.02], [0.08, 0.03, 0.05], 'red'), box([0, 0.66, -1.04], [0.14, 0.02, 0.1], 'steel')]
+P += [slab([0, 0.8, -0.3], [0.3, 0.5, 0.1], 'leather', 0.025), prof([(-0.5, 0.74), (-0.6, 0.78), (-1.05, 0.62), (-1.0, 0.58)], 0.09, 'rgrey', None, 0.01)]  # seat, rear mudguard
+P += [beam([0.13, 0.82, -0.5], [0.13, 0.82, -1.12], 0.03, 'dark', mirror=True), beam([0.13, 0.82, -1.12], [-0.13, 0.82, -1.12], 0.03, 'dark'), slab([0.3, 0.67, -0.72], [0.18, 0.46, 0.34], 'leather', 0.03, mirror=True), slab([0.39, 0.7, -0.72], [0.02, 0.3, 0.2], 'rbrown', 0.005, mirror=True)]
+P += [cyl([0, 0.95, -0.82], 0.12, 0.62, 'canvas2', ax='x', sides=8), slab([0, 0.92, -0.62], [0.36, 0.2, 0.16], 'paint2', 0.02), slab([0, 0.9, -1.0], [0.3, 0.2, 0.16], 'dark', 0.02)] + rope([(0.3, 0.85, -0.85), (0.0, 1.08, -0.85), (-0.3, 0.85, -0.85)])
+P += [box([0, 0.78, -1.1], [0.1, 0.03, 0.06], 'red'), box([0, 0.66, -1.08], [0.16, 0.02, 0.12], 'steel')]
 ALL.append(spec('raider_bike', 'raider:bike', 'Moto predoni', 'references/concepts/moto-predoni/moto-predoni-v01.png', 'unit.bike', 4000, 1.4,
-    {'travel': 0.1, 'tyres': [{'x': 0, 'y': 0.34, 'z': 0.86, 'r': 0.34, 'w': 0.13, 'steer': True, 'disc': 'dark', 'sides': 14}, {'x': 0, 'y': 0.35, 'z': -0.78, 'r': 0.35, 'w': 0.17, 'disc': 'dark', 'sides': 14}]},
-    P, {'at': [0, 1.02, -0.62], 'parts': [slab([0, 0.0, 0.0], [0.24, 0.3, 0.06], 'leather', 0.02), beam([0.13, 0.0, -0.14], [0.13, 0.12, -0.14], 0.02, 'steel', mirror=True),
+    {'travel': 0.1, 'tyres': [{'x': 0, 'y': 0.335, 'z': 0.86, 'r': 0.335, 'w': 0.42, 'steer': True, 'disc': 'dark', 'sides': 14}, {'x': 0, 'y': 0.335, 'z': -0.78, 'r': 0.335, 'w': 0.44, 'disc': 'dark', 'sides': 14}]},
+    P, {'at': [0, 0.86, -0.6], 'parts': [slab([0, 0.0, 0.0], [0.24, 0.3, 0.06], 'leather', 0.02), beam([0.13, 0.0, -0.14], [0.13, 0.12, -0.14], 0.02, 'steel', mirror=True),
                                          beam([0.13, 0.12, -0.14], [-0.13, 0.12, -0.14], 0.02, 'steel')],  # the pillion pad and its grab rail (the thrower sits here, added later)
         'gun': {'at': [0.24, -0.12, 0.05], 'parts': [slab([0, 0, 0], [0.12, 0.24, 0.16], 'wood', 0.01)] + [cyl([0, 0.1, z], 0.025, 0.1, 'glass', sides=6) for z in (-0.07, 0.0, 0.07)]
                 + [cyl([0, 0.17, z], 0.008, 0.05, 'cloth', sides=4) for z in (-0.07, 0.0, 0.07)],  # a box of fire bottles, rags in their necks
                 'fx': [{'name': 'FX.muzzle', 'at': [0, 0.2, 0.0]}]}},
-    'Tavola v01, rifatta (iterazione 145): a stripped motorcycle, 2.2 m; telescopic fork, scrap-plate mudguard, caged round headlight, the patched teardrop tank, a V-twin with '
+    'Tavola v01, misurata sulla tavola (iterazione 175): a stripped motorcycle, 2.2 m; telescopic fork, scrap-plate mudguard, caged round headlight, the patched teardrop tank, a V-twin with '
     'its pipes, swingarm and shocks, saddlebags and a roped bedroll on the rack; no rider (added later as a figure). '
     'The front wheel steers, the bike leans into turns.',
-    fx=[{'name': 'FX.exhaust', 'at': [0.17, 0.42, -0.95]}], view=5))
+    fx=[{'name': 'FX.exhaust', 'at': [-0.19, 0.3, -0.88]}], view=5,
+    views={'side': {'box': [433, 18, 900, 343], 'ground': 342, 'ignore': [[[598, 16], [760, 16], [765, 175], [755, 205], [745, 290], [685, 290], [680, 215], [640, 195], [640, 140], [598, 135]], [[433, 334], [455, 334], [455, 345], [433, 345]], [[545, 334], [780, 334], [780, 345], [545, 345]], [[872, 334], [900, 334], [900, 345], [872, 345]]]}, 'front': {'box': [150, 18, 325, 346], 'ground': 345, 'ignore': [[[148, 16], [327, 16], [327, 132], [148, 132]], [[155, 132], [206, 132], [206, 282], [155, 282]], [[268, 132], [320, 132], [320, 282], [268, 282]], [[150, 322], [213, 322], [213, 348], [150, 348]], [[262, 322], [325, 322], [325, 348], [262, 348]]]}, 'back': {'box': [1052, 18, 1222, 346], 'ground': 345, 'ignore': [[[1050, 16], [1224, 16], [1224, 135], [1050, 135]], [[1062, 240], [1092, 240], [1092, 284], [1062, 284]], [[1052, 325], [1118, 325], [1118, 348], [1052, 348]], [[1162, 325], [1222, 325], [1222, 348], [1162, 348]]]}}))
 
 
 # ---- The command hulls' levels of Maniglie (tanks) and Vano truppe (the APC), iteration 140 -------------------
