@@ -4,13 +4,13 @@ use std::path::PathBuf;
 
 use bevy::prelude::Resource;
 
-use crate::config::{DEFAULT_CONFIG_PATH, RunCfg};
+use crate::config::RunCfg;
 
 /// What the command line asked for, before the values file is read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Cli {
-    /// The values file.
-    pub config_path: PathBuf,
+    /// The values file named with `--config`; `None` lets [`crate::config::find_config`] look for it.
+    pub config_path: Option<PathBuf>,
     /// `--smoke`: start, draw a few frames, exit.
     pub smoke: bool,
     /// `--shot <file>`: start, take one screenshot, exit.
@@ -23,11 +23,11 @@ impl Cli {
 
     /// Reads the arguments after the program name.
     pub fn parse(args: &[String]) -> Result<Self, String> {
-        let mut cli = Cli { config_path: PathBuf::from(DEFAULT_CONFIG_PATH), smoke: false, shot: None };
+        let mut cli = Cli { config_path: None, smoke: false, shot: None };
         let mut it = args.iter();
         while let Some(a) = it.next() {
             match a.as_str() {
-                "--config" => cli.config_path = it.next().ok_or("--config needs a file")?.into(),
+                "--config" => cli.config_path = Some(it.next().ok_or("--config needs a file")?.into()),
                 "--smoke" => cli.smoke = true,
                 "--shot" => cli.shot = Some(it.next().ok_or("--shot needs a file")?.into()),
                 other => return Err(format!("unknown argument '{other}'")),
@@ -87,9 +87,9 @@ mod tests {
     }
 
     #[test]
-    fn no_arguments_is_play_with_the_default_values_file() {
+    fn no_arguments_is_play_with_the_values_file_left_to_find() {
         let cli = Cli::parse(&[]).unwrap();
-        assert_eq!(cli.config_path, PathBuf::from(DEFAULT_CONFIG_PATH));
+        assert_eq!(cli.config_path, None);
         assert_eq!(RunMode::from_cli(&cli, &run_cfg()), RunMode::Play);
     }
 
@@ -102,7 +102,7 @@ mod tests {
     #[test]
     fn shot_takes_its_file_and_frames() {
         let cli = Cli::parse(&args(&["--config", "x.toml", "--shot", "a.png"])).unwrap();
-        assert_eq!(cli.config_path, PathBuf::from("x.toml"));
+        assert_eq!(cli.config_path, Some(PathBuf::from("x.toml")));
         assert_eq!(
             RunMode::from_cli(&cli, &run_cfg()),
             RunMode::Shot { path: "a.png".into(), at: 11, exit_after: 3 }

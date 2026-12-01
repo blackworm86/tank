@@ -12,6 +12,8 @@ pub mod presentation;
 pub mod systems;
 pub mod world;
 
+use std::path::Path;
+
 use bevy::{asset::AssetPlugin, prelude::*};
 
 use crate::{
@@ -19,20 +21,21 @@ use crate::{
     core::{CorePlugin, GameSeed, RunMode},
 };
 
-/// The game with its window: every layer on top of Bevy's default plugins.
+/// The game with its window: every layer on top of Bevy's default plugins. `root` is the game's folder, the one
+/// holding `config/` and `assets/` ([`config::game_root`]).
 ///
 /// ```no_run
 /// use rustline::{build_app, config::GameConfig, core::{GameSeed, RunMode}};
 /// let cfg = GameConfig::load("config/game.toml".as_ref()).unwrap();
-/// build_app(cfg, RunMode::Play, GameSeed(1955)).run();
+/// build_app(cfg, RunMode::Play, GameSeed(1955), ".".as_ref()).run();
 /// ```
-pub fn build_app(config: GameConfig, mode: RunMode, seed: GameSeed) -> App {
+pub fn build_app(config: GameConfig, mode: RunMode, seed: GameSeed, root: &Path) -> App {
     let mut app = App::new();
     app.add_plugins(
         DefaultPlugins
             .set(presentation::window_plugin(&config.window))
-            // Assets sit in assets/ next to config/, under the working directory, as `cargo run` starts it.
-            .set(AssetPlugin { file_path: "assets".into(), ..default() }),
+            // Assets sit in assets/ next to config/, wherever the game was started from.
+            .set(AssetPlugin { file_path: root.join("assets").to_string_lossy().into_owned(), ..default() }),
     );
     add_simulation(&mut app, config, mode, seed);
     app.add_plugins(presentation::PresentationPlugin);

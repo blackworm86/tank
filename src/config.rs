@@ -12,8 +12,36 @@ use std::{
 use bevy::prelude::Resource;
 use serde::Deserialize;
 
-/// Where the game looks for its values when no `--config` is given, relative to the working directory.
+/// Where the values file sits inside the game's folder.
 pub const DEFAULT_CONFIG_PATH: &str = "config/game.toml";
+
+/// Finds the values file when no `--config` is given: first under the working directory (`cargo run` from the repo
+/// root), then next to the executable (a packaged folder, started with a double click), then in each folder above the
+/// executable (`target\release\rustline.exe` started from the repo). `exists` is the file check, injected for tests.
+///
+/// ```
+/// use std::path::{Path, PathBuf};
+/// use rustline::config::find_config;
+/// let found = find_config(Path::new("C:/elsewhere"), Some(Path::new("C:/repo/target/release")),
+///     |p| p == Path::new("C:/repo/config/game.toml"));
+/// assert_eq!(found, Some(PathBuf::from("C:/repo/config/game.toml")));
+/// ```
+pub fn find_config(cwd: &Path, exe_dir: Option<&Path>, exists: impl Fn(&Path) -> bool) -> Option<PathBuf> {
+    std::iter::once(cwd)
+        .chain(exe_dir.into_iter().flat_map(Path::ancestors))
+        .map(|dir| dir.join(DEFAULT_CONFIG_PATH))
+        .find(|p| exists(p))
+}
+
+/// The game's folder for a values file at `<root>/config/<file>`: the folder that also holds `assets/`.
+///
+/// ```
+/// use std::path::Path;
+/// assert_eq!(rustline::config::game_root(Path::new("C:/game/config/game.toml")), Path::new("C:/game"));
+/// ```
+pub fn game_root(config_path: &Path) -> PathBuf {
+    config_path.parent().and_then(Path::parent).map(Path::to_path_buf).unwrap_or_default()
+}
 
 /// All the game values, one section per table of `config/game.toml`.
 #[derive(Resource, Deserialize, Clone, Debug, PartialEq)]
@@ -321,6 +349,31 @@ mod tests {
             ConfigError::Parse { message, .. } => assert!(message.contains("fixed_hz"), "{message}"),
             other => panic!("expected a parse error, got {other}"),
         }
+    }
+
+    #[test]
+    fn the_working_directory_wins_over_the_executable_folder() {
+        let found = find_config(Path::new("/repo"), Some(Path::new("/pack")), |_| true);
+        assert_eq!(found, Some(Path::new("/repo").join(DEFAULT_CONFIG_PATH)));
+    }
+
+    #[test]
+    fn a_packaged_folder_is_found_next_to_the_executable() {
+        let want = Path::new("/pack").join(DEFAULT_CONFIG_PATH);
+        let found = find_config(Path::new("/desktop"), Some(Path::new("/pack")), |p| p == want);
+        assert_eq!(found, Some(want));
+    }
+
+    #[test]
+    fn the_repo_is_found_above_the_build_folder() {
+        let want = Path::new("/repo").join(DEFAULT_CONFIG_PATH);
+        let found = find_config(Path::new("/desktop"), Some(Path::new("/repo/target/release")), |p| p == want);
+        assert_eq!(found, Some(want));
+    }
+
+    #[test]
+    fn no_values_file_anywhere_is_none() {
+        assert_eq!(find_config(Path::new("/a"), Some(Path::new("/b/c")), |_| false), None);
     }
 
     #[test]
