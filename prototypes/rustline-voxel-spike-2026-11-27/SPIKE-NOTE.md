@@ -1,5 +1,5 @@
 <!-- PROTOTYPE - NOT FOR PRODUCTION -->
-# SPIKE-NOTE: voxel veri per Rustline Commander (S6, bozza per il direttore)
+# SPIKE-NOTE: voxel veri per Rustline Commander (S6)
 
 Data: 2026-12-01. Spike: `prototypes/rustline-voxel-spike-2026-11-27/` (Rust 1.100.1, Bevy 0.20.1, wgpu 30,
 bevy_rapier3d 0.37.0). Macchina: GTX 1080 Ti, Ryzen 7 5800X, 32 GB, 1920 × 1080 a 60 Hz. Ogni numero viene da una
@@ -23,7 +23,7 @@ riga di `evidence/perf.tsv` e da uno screenshot in `evidence/`; il racconto fase
 16,6 ms: il caso peggiore ne usa la metà. Le note sotto sono sfori di un singolo frame o di un singolo passo, mai del
 frame intero.
 
-**Verdetto proposto: SÌ.** Lo decide il direttore (PLAN.md, S6).
+**Verdetto del direttore (2026-12-01): SÌ, strada A, porting completo** ("Procedi col porting completo"). Lo spike è concluso; il porting si pianifica fuori da questa cartella.
 
 ## Risultati per budget
 
