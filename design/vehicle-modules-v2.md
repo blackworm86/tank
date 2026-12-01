@@ -421,6 +421,17 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Il benchmark della fanteria (iterazione 163; il direttore: "Prima il benchmark", dopo la ricerca
+  `reports/Fanteria RTS e pipeline Blender.md`). Dal banco fanteria, B apre una scena che disegna il Fuciliere da 24 a
+  250 volte allo zoom di gioco, che camminano, corrono, mirano e si accovacciano, in quattro modi: A come oggi (uno
+  scheletro e un mixer per soldato, una mesh per materiale, 10 disegni a soldato), A2 lo stesso con la mesh unita, B
+  le animazioni cotte nei vertici (VAT) e C le ossa cotte in una texture con lo scheletro istanziato nello shader
+  (scritto qui, senza scaricare librerie); B e C disegnano tutti in un colpo. "Esegui tutto" misura le 20 prove; con
+  `?bench=auto` parte da sola. Misurato su GTX 1080 Ti, Chrome in primo piano senza limite di fps (prove
+  `production/qa/evidence/i163_benchmark_fanteria.*`): a 250 soldati A fa 23,5 ms di CPU a frame e 41 fps, A2 3,8 ms,
+  B e C 0,1 ms; la GPU sta sotto 0,1 ms con B e C anche a 148.000 triangoli. Il costo non sono i triangoli ma i
+  disegni e i mixer: un soldato va fatto con una mesh e un materiale, e disegnato istanziato. C è la strada che propongo
+  (196 KB di ossa per tutte le animazioni, indipendente dalla mesh; la VAT di B cresce con i vertici).
 - Il Fuciliere in Blender e il banco fanteria (iterazione 162; il direttore: "inizia a lavorare sulle figure umane; ho
   caricato i concept per il Fuciliere (maschio), prova a modellarlo e animarlo. non inserilo direttamente nel gioco;
   puoi creare un piccolo ambiente di test con l'engine attuale per provarlo come movimenti e dimensioni"; scelti il
