@@ -232,42 +232,53 @@ def sandbag(at, l=0.5, w=0.3, rot=None, mat='canvas'):
 
 ALL = []
 
-# ---- Cacciacarri (unit:td), tavola v01 (iteration 145: remade on the sheet) ----------------------------------
-# A low hull on six road wheels, a casemate leaning in on all sides with chamfered edges, the long gun in a cast
-# pig's-head mantlet right of centre, four round hatches on the roof, rusty plates welded on the casemate's flanks,
-# paired headlights in guards, tow shackles, hazard stripes; on the engine deck behind the casemate three spare
-# road wheels, crates, jerrycans and sandbags roped down.
+# ---- Cacciacarri (unit:td), tavola v01 (iteration 176: measured on the sheet; the side view is drawn mirrored) ----
+# A tank destroyer 6.6 m long and 3.7 m wide over the fenders, measured on its sheet: a low hull over tracks 0.68 wide
+# on six road wheels, the sprocket in front and the idler behind; a casemate leaning in on all sides up to a flat
+# roof at 2.75 m, the long gun in a cast pig's-head mantlet right of centre, four round hatches on the roof, rusty
+# plates welded on the casemate's flanks, paired headlights on the fenders, tow shackles, hazard stripes; the raised
+# engine deck behind the casemate with spare road wheels, crates, jerrycans and sandbags roped down, stowage boxes
+# along both fenders.
 P = []
-P.append(shell([(2.45, 1.28, 1.42), (1.05, 2.12, 1.06), (-1.15, 2.12, 1.06), (-1.5, 1.28, 1.42)], 'paint', bevel=0.04))  # the casemate
-for x, z in ((0.42, 0.55), (-0.42, 0.55), (0.42, -0.4), (-0.42, -0.4)):  # four round hatches with hinges
-    P += [cyl([x, 2.14, z], 0.24, 0.05, 'paint2', sides=12), cyl([x, 2.17, z], 0.16, 0.02, 'paint', sides=10), box([x, 2.17, z - 0.24], [0.2, 0.05, 0.05], 'dark')]
-P += [stripe([0.62, 1.75, 1.84], 0.5, 0.12, 4, rot=[58, 0, 0]), stripe([-0.6, 1.4, 2.2], 0.6, 0.12, 4, rot=[58, 0, 0]), stripe([0.95, 1.07, 3.0], 0.6, 0.12, 4, rot=[62, 0, 0], mirror=True)]
-P += [plate([-0.75, 1.55, 1.95], 0.42, 0.36, 'rust', rot=[58, 0, 8], t=0.02, bolts=0.4), plate([0.95, 1.4, 2.2], 0.36, 0.3, 'steel', rot=[58, 0, -8], t=0.02, bolts=0.4)]
-P += headlamp([0.95, 1.22, 2.92], 0.08) + headlamp([1.15, 1.2, 2.88], 0.07)
-P += [cyl([0.55, 0.88, 3.12], 0.07, 0.06, 'rust', ax='x', sides=8, mirror=True), slab([0.55, 0.9, 3.06], [0.1, 0.12, 0.14], 'dark', 0.01, mirror=True)]
-P += [prof([(3.05, 1.08), (-3.05, 1.08), (-3.05, 1.12), (3.0, 1.12)], 0.2, 'paint2', [1.35, 0, 0], 0.01, mirror=True)]  # the fenders
-P += [plate([1.27, 1.66, 0.0], 0.6, 1.1, 'plate', rot=[0, 0, -74], t=0.025, mirror=True, bolts=0.6), plate([1.31, 1.52, 0.95], 0.45, 0.62, 'rust', rot=[0, 0, -74], t=0.025, bolts=0.6),
-      plate([-1.33, 1.5, -0.95], 0.42, 0.5, 'steel', rot=[0, 0, 74], t=0.02, bolts=0.6)]
-P += [beam([1.14, 1.98, -0.6], [1.38, 1.15, -0.6], 0.03, 'rust'), beam([1.14, 1.98, 0.6], [1.38, 1.15, 0.6], 0.03, 'rust')]
+# the hull: the lower hull between the tracks, the upper hull over them, the raised engine deck, the nose
+P += [shell([(-3.1, 0.45, 1.06), (-3.1, 1.3, 1.06), (3.0, 1.3, 1.06), (3.3, 1.0, 1.02), (2.95, 0.45, 0.98)], 'paint', bevel=0.05)]
+P += [shell([(-3.2, 1.28, 1.85), (-3.2, 1.62, 1.85), (2.6, 1.62, 1.85), (3.28, 1.34, 1.8), (3.28, 1.28, 1.8)], 'paint', bevel=0.04)]
+P += [shell([(-3.2, 1.6, 1.5), (-3.2, 1.94, 1.45), (-1.0, 1.94, 1.45), (-1.0, 1.6, 1.5)], 'paint', bevel=0.03)]
+P += [prof([(3.3, 1.3), (-3.22, 1.3), (-3.22, 1.36), (3.25, 1.36)], 0.12, 'paint2', [1.8, 0, 0], 0.01, mirror=True)]  # fender lips
+# the casemate
+P.append(shell([(2.55, 1.6, 1.28), (1.85, 2.62, 1.02), (1.72, 2.75, 0.98), (-0.95, 2.75, 0.98), (-1.05, 1.6, 1.28)], 'paint', bevel=0.04))
+for x, z in ((0.45, 0.85), (-0.45, 0.85), (0.45, -0.15), (-0.45, -0.15)):  # four round hatches with hinges
+    P += [cyl([x, 2.77, z], 0.26, 0.05, 'paint2', sides=12), cyl([x, 2.8, z], 0.17, 0.02, 'paint', sides=10), box([x, 2.8, z - 0.26], [0.2, 0.05, 0.05], 'dark')]
+P += [stripe([-0.45, 2.42, 2.08], 0.7, 0.12, 5, rot=[55, 0, 0]), stripe([1.3, 1.64, 2.9], 0.7, 0.12, 4, rot=[0, 0, 0], mirror=True)]
+P += [plate([0.75, 2.1, 2.2], 0.5, 0.5, 'rust', rot=[55, 0, 8], t=0.02, bolts=0.4), plate([-0.95, 1.95, 2.35], 0.4, 0.4, 'steel', rot=[55, 0, -8], t=0.02, bolts=0.4)]
+P += [plate([1.15, 2.2, 0.3], 1.0, 1.3, 'plate', rot=[0, 0, -78], t=0.025, mirror=True, bolts=0.6), plate([1.2, 2.0, 1.25], 0.7, 0.7, 'rust', rot=[0, 0, -78], t=0.025, bolts=0.6),
+      plate([-1.2, 2.0, -0.6], 0.6, 0.6, 'steel', rot=[0, 0, 78], t=0.02, bolts=0.6), plate([-1.15, 2.25, 0.9], 0.7, 0.6, 'rust', rot=[0, 0, 78], t=0.02, bolts=0.6)]
+P += [beam([1.0, 2.7, -0.4], [1.28, 1.65, -0.4], 0.03, 'rust'), beam([1.0, 2.7, 0.9], [1.28, 1.65, 0.9], 0.03, 'rust')]
+P += headlamp([1.5, 1.75, 2.85], 0.1) + headlamp([1.72, 1.75, 2.82], 0.09)
+P += [cyl([0.6, 0.95, 3.32], 0.08, 0.06, 'rust', ax='x', sides=8, mirror=True), slab([0.6, 0.98, 3.26], [0.12, 0.14, 0.16], 'dark', 0.01, mirror=True)]
+P += [slab([0, 1.45, 3.29], [2.1, 0.06, 0.24], 'paint2', 0.01), stripe([0.7, 1.45, 3.33], 0.6, 0.18, 4, rot=[90, 0, 0], mirror=True)]
+# stowage along the fenders
+P += crate([1.6, 1.85, -0.3], [0.42, 0.7, 0.45], 'wood') + crate([1.6, 1.85, -1.2], [0.42, 0.8, 0.45], 'paint2') + crate([-1.6, 1.85, -0.5], [0.42, 0.9, 0.45], 'rbrown') + crate([-1.6, 1.85, -1.6], [0.42, 0.6, 0.4], 'wood')
+P += [sandbag([1.62, 1.82, 0.7], 0.6, 0.36, rot=[0, 90, 0]), sandbag([-1.62, 1.82, 0.6], 0.6, 0.36, rot=[0, 90, 0], mat='canvas2'), jerry([1.62, 1.85, -2.2], rot=(0, 0, 0)), jerry([-1.62, 1.85, -2.5], rot=(0, 0, 0), mat='red')]
 # the engine deck's load
-P += [grille([0.42, 1.31, -2.25], 0.7, 0.9, 7), grille([-0.42, 1.31, -2.25], 0.7, 0.9, 7)]
-P += [spare([0.78, 1.42, -1.75], 0.33, 0.14, rot=[0, 0, 90], debris=1), spare([0.78, 1.58, -1.75], 0.33, 0.14, rot=[0, 0, 90]), spare([0.8, 1.6, -2.42], 0.33, 0.14, rot=[0, 0, 60])]
-P += crate([-0.82, 1.5, -1.75], [0.5, 0.62, 0.42]) + crate([-0.82, 1.86, -1.75], [0.42, 0.5, 0.3], 'red') + crate([0.05, 1.47, -2.85], [1.4, 0.36, 0.32], 'wood')
-P += [jerry([1.3, 1.25, -1.4], rot=(0, 0, 0)), jerry([1.3, 1.25, -1.8], rot=(0, 0, 0)), jerry([-1.3, 1.25, -1.55], rot=(0, 0, 0), mat='red'), jerry([-0.2, 1.48, -1.65])]
-P += [sandbag([-0.75, 1.42, -2.45], 0.5, 0.3), sandbag([-0.2, 1.42, -2.5], 0.5, 0.3, mat='canvas2'), sandbag([-0.5, 1.58, -2.5], 0.5, 0.3)]
-P += rope([(1.4, 1.2, -2.1), (0.8, 1.8, -2.1), (-0.8, 2.0, -2.0), (-1.4, 1.2, -2.0)]) + rope([(1.4, 1.2, -1.45), (0.4, 1.7, -1.5), (-1.4, 1.2, -1.5)])
-P += [slab([0, 0.95, -3.14], [2.3, 0.06, 0.5], 'paint2', 0.015), box([0.7, 0.85, -3.18], [0.14, 0.04, 0.08], 'red', mirror=True), cyl([0.45, 0.72, -3.2], 0.06, 0.06, 'rust', ax='x', sides=8, mirror=True)]
-P += [slab([0.75, 0.9, -3.18], [0.3, 0.06, 0.3], 'plate', 0.01), cyl([0.6, 1.4, -3.05], 0.07, 0.35, 'dark', sides=8, mirror=True)]  # exhausts
-ALL.append(spec('unit_td', 'unit:td', 'Cacciacarri', 'references/concepts/cacciacarri/cacciacarri-v01.png', 'unit.tracked', 12000, 3.4,
-    tracked(6, 0.35, 0.84, 0.37, 1.2, 0.52, [2.75, 0.68, 0.3], [-2.82, 0.6, 0.28], sides=10),
-    P, {'at': [0.25, 1.72, 1.72], 'parts': [shell([(0.0, -0.36, 0.4), (0.3, -0.3, 0.33), (0.48, -0.15, 0.24), (0.52, 0.12, 0.2), (0.4, 0.3, 0.24), (0.0, 0.38, 0.36)], 'paint', bevel=0.03),
-                                            box([0.2, 0.36, 0.15], [0.12, 0.2, 0.03], 'dark'), stripe([0, 0.36, 0.25], 0.3, 0.1, 3, rot=[0, 0, 0])],
-        'gun': {'kit': 'Barrel', 'at': [0, 0, 0.45], 'p': {'Length': 4.3, 'Radius': 0.07, 'Sleeve': 0.13, 'SleeveLength': 0.9, 'Brake': 0.13, 'BrakeLength': 0.36, 'Sides': 10},
-                'parts': [box([0.14, 0, 4.15], [0.02, 0.2, 0.1], 'dark'), box([-0.14, 0, 4.15], [0.02, 0.2, 0.1], 'dark')], 'fx': [{'name': 'FX.muzzle', 'at': [0, 0, 4.8]}]}},
-    'Tavola v01, rifatta (iterazione 145): hull 6.2 m on six road wheels, the casemate leaning in with chamfered edges up to 2.1 m, the long gun (4.3 m) in a cast mantlet '
-    'right of centre; four round hatches, welded plates on the flanks, paired headlights, three spare road wheels, crates, jerrycans and sandbags roped on the engine deck.',
-    hull={'kit': 'HullTracked', 'p': {'Length': 6.2, 'Width': 2.95, 'Roof': 1.3, 'Sponson': 1.04, 'Nose': 0.9, 'GlacisTop': 2.4, 'Belly': 0.42, 'LowWidth': 1.9, 'LowNose': 2.9, 'NoseRake': 0.2}},
-    antennas=[{'name': 'ANT.1', 'at': [-0.85, 2.12, -0.9], 'len': 2.0, 'r': 0.02}], fx=[{'name': 'FX.exhaust', 'at': [0.6, 1.58, -3.05]}]))
+P += [grille([0.5, 1.95, -2.6], 0.7, 0.9, 7), grille([-0.5, 1.95, -2.6], 0.7, 0.9, 7)]
+P += [spare([0.75, 2.24, -1.4], 0.32, 0.28, rot=[0, 90, 0], debris=1), spare([0.75, 2.24, -1.75], 0.32, 0.28, rot=[0, 90, 0]), spare([0.3, 2.06, -2.2], 0.32, 0.28, rot=[0, 0, 90])]
+P += crate([-0.7, 2.15, -1.35], [0.6, 0.62, 0.42]) + crate([-0.7, 2.5, -1.35], [0.5, 0.5, 0.3], 'red') + crate([0.05, 2.1, -2.95], [1.6, 0.36, 0.32], 'wood') + crate([-0.75, 2.12, -2.2], [0.5, 0.5, 0.36], 'paint2')
+P += [jerry([0.0, 2.2, -1.5]), sandbag([0.7, 2.06, -2.75], 0.5, 0.3), sandbag([-0.4, 2.05, -2.6], 0.5, 0.3, mat='canvas2'), sandbag([1.1, 2.3, -1.0], 0.5, 0.3)]
+P += rope([(1.45, 1.94, -1.9), (0.8, 2.5, -1.9), (-0.8, 2.7, -1.8), (-1.45, 1.94, -1.8)]) + rope([(1.45, 1.94, -1.25), (0.4, 2.45, -1.3), (-1.45, 1.94, -1.3)])
+P += [slab([0, 1.55, -3.22], [2.6, 0.06, 0.5], 'paint2', 0.015), box([0.8, 1.45, -3.26], [0.16, 0.04, 0.1], 'red', mirror=True), cyl([0.5, 0.95, -3.14], 0.07, 0.06, 'rust', ax='x', sides=8, mirror=True)]
+P += [cyl([0.65, 2.1, -3.05], 0.08, 0.4, 'dark', sides=8, mirror=True)]  # exhausts
+ALL.append(spec('unit_td', 'unit:td', 'Cacciacarri', 'references/concepts/cacciacarri/cacciacarri-v01.png', 'unit.tracked', 12000, 3.6,
+    tracked(6, 0.31, 0.8, 0.42, 1.47, 0.68, [2.9, 0.85, 0.38], [-2.68, 0.85, 0.36], wz=0.25, sides=10),
+    P, {'at': [-0.25, 2.16, 2.25], 'parts': [shell([(0.0, -0.4, 0.44), (0.3, -0.34, 0.36), (0.5, -0.16, 0.26), (0.54, 0.14, 0.22), (0.42, 0.34, 0.26), (0.0, 0.42, 0.4)], 'paint', bevel=0.03),
+                                            box([0.22, 0.4, 0.15], [0.12, 0.2, 0.03], 'dark'), stripe([0, 0.4, 0.25], 0.3, 0.1, 3, rot=[0, 0, 0])],
+        'gun': {'kit': 'Barrel', 'at': [0, 0, 0.48], 'p': {'Length': 4.3, 'Radius': 0.08, 'Sleeve': 0.14, 'SleeveLength': 0.9, 'Brake': 0.14, 'BrakeLength': 0.38, 'Sides': 10},
+                'parts': [box([0.15, 0, 4.15], [0.02, 0.2, 0.1], 'dark'), box([-0.15, 0, 4.15], [0.02, 0.2, 0.1], 'dark')], 'fx': [{'name': 'FX.muzzle', 'at': [0, 0, 4.85]}]}},
+    'Tavola v01, misurata sulla tavola (iterazione 176): hull 6.6 m and 3.7 m over the fenders on six road wheels, tracks 0.68 wide; the casemate leaning in up to a flat roof at '
+    '2.75 m, the long gun (4.3 m) in a cast mantlet right of centre; four round hatches, welded plates on the flanks, paired headlights on the fenders, stowage along the fenders, '
+    'spare road wheels, crates, jerrycans and sandbags roped on the raised engine deck.',
+    antennas=[{'name': 'ANT.1', 'at': [-0.75, 2.75, -0.8], 'len': 2.0, 'r': 0.02}], fx=[{'name': 'FX.exhaust', 'at': [0.65, 2.32, -3.05]}],
+    views={'side': {'box': [417, 26, 1007, 266], 'ground': 265, 'flip': True, 'ignore': [[[772, 106], [1008, 106], [1008, 144], [772, 144]], [[561, 24], [576, 24], [576, 99], [561, 99]]]}, 'front': {'box': [138, 26, 379, 266], 'ground': 265, 'ignore': [[[192, 24], [204, 24], [204, 96], [192, 96]]]}, 'back': {'box': [1035, 26, 1275, 266], 'ground': 265, 'ignore': [[[1208, 24], [1222, 24], [1222, 96], [1208, 96]]]}, 'top': {'box': [350, 468, 777, 694], 'ignore': [[[349, 560], [418, 560], [418, 590], [349, 590]]]}}))
 
 # ---- Carro leggero alleato (unit:ltank), tavola v03 (iteration 145: remade on the sheet) ----------------------
 # 4.9 m hull on four large road wheels (sprocket at the back), full-length fenders with headlights in guards at the

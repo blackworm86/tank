@@ -51,6 +51,22 @@ def concept_view(src, ign_src, v, name):
     return m, anchor, (xs.min(), xs.max() + 1)
 
 
+def flipped(v, W):
+    """A view drawn the other way round on the sheet ('flip': true, its front on the right in the side view): the
+    view's box and ignore polygons mirrored across the sheet of width W, to be read on the mirrored sheet."""
+    if not v.get('flip'): return v
+    x0, y0, x1, y1 = v['box']
+    out = dict(v); out['box'] = [W - x1, y0, W - x0, y1]
+    out['ignore'] = [[[W - x, y] for x, y in poly] for poly in v.get('ignore', [])]
+    return out
+
+
+def sheet_for(v, img, src):
+    """The sheet image and its figure mask, mirrored when the view is flipped."""
+    if not v.get('flip'): return img, src
+    return img.transpose(Image.FLIP_LEFT_RIGHT), src[:, ::-1]
+
+
 def frame_anchor(name, ex):
     w, h = FRAME[name]
     if name == 'side': return (w / 2 - ex['rear'], h)
@@ -104,13 +120,14 @@ def measure(sid):
     spec = json.load(open(os.path.join(SPECS, sid + '.json'), encoding='utf-8'))
     ex = json.load(open(os.path.join(OUT, sid + '.extent.json')))
     img = Image.open(os.path.join(ROOT, spec['concept'])).convert('RGB'); rgb = np.asarray(img)
-    src = figure_mask(img); views = spec['concept_views']
-    ign = {}
+    src0 = figure_mask(img); views = {n: flipped(v, img.width) for n, v in spec['concept_views'].items()}
+    ign = {}; srcs = {}; rgbs = {}
     for name, v in views.items():
+        im_v, srcs[name] = sheet_for(spec['concept_views'][name], img, src0); rgbs[name] = np.asarray(im_v)
         g = Image.new('L', img.size, 0); d = ImageDraw.Draw(g)
         for poly in v.get('ignore', []): d.polygon([tuple(p) for p in poly], fill=255)
         ign[name] = np.asarray(g) > 0
-    cv = {name: concept_view(src, ign[name], v, name) for name, v in views.items()}
+    cv = {name: concept_view(srcs[name], ign[name], v, name) for name, v in views.items()}
     lo, hi = cv['side'][2]; s = (hi - lo) / ex['length']   # the sheet's pixels per metre
     res = {}; tiles = []; tops = []; bottoms = []; I = U = 0
     for name in views:
@@ -125,7 +142,7 @@ def measure(sid):
         t[c & ~m] = (150, 150, 150); t[m & ~c] = (220, 50, 40); t[c & m] = (245, 245, 245); t[g] = t[g] // 2 + (0, 0, 60)
         tiles.append(t)
         rows_report(os.path.join(OUT, f'{sid}_rows_{name}.txt'), name, c & ~g, m & ~g)
-        tops.append(Image.fromarray(resample(rgb, ac, af, s, name, True)))
+        tops.append(Image.fromarray(resample(rgbs[name], ac, af, s, name, True)))
         bg = Image.new('RGBA', look.size, (205, 205, 205, 255)); bg.alpha_composite(look); bottoms.append(bg.convert('RGB'))
     res['all'] = {'iou': round(I / max(1, U), 3)}; res['scale_px_per_m'] = round(s, 2)
     json.dump(res, open(os.path.join(OUT, sid + '.compare.json'), 'w'), indent=1)

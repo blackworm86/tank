@@ -421,6 +421,24 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Il Cacciacarri misurato sulla sua tavola (iterazione 176), il primo dei mezzi alleati.
+  - La vista di lato di questa tavola è disegnata al contrario, col muso a destra. `vehicle_measure.py` ha un'opzione
+    nuova per vista, `"flip": true`: la scatola e i poligoni si scrivono come sulla tavola, e la vista è letta
+    specchiata.
+  - Sulla tavola il mezzo è più largo e più alto del modello di prima: 3,7 m sui parafanghi (prima 2,95) e casamatta
+    a 2,75 m (prima 2,12).
+  - Rifatto a gusci, senza il kit `HullTracked`:
+    - scafo basso fra i cingoli e scafo sopra fino a 1,62 m;
+    - cingoli larghi 0,68 su sei ruote, ruota dentata davanti e tendicingolo dietro;
+    - casamatta inclinata su ogni lato fino al tetto piatto a 2,75 m, con quattro portelli tondi e lamiere saldate
+      sui fianchi;
+    - ponte motore rialzato a 1,94 m col carico legato (ruote di scorta, casse, taniche, sacchetti);
+    - casse lungo i parafanghi e i fari doppi sui parafanghi;
+    - la maschera a testa di maiale a sinistra del centro, come la mostra la vista di fronte.
+  - Sovrapposizione da 0,71 a 0,90 (lato 0,91, fronte 0,87, retro 0,87, alto 0,91). 10038 triangoli (budget
+    12000).
+  - Prove: `i176_cacciacarri_tavola.jpg`, `i176_cacciacarri_confronto.jpg`, `i176_cacciacarri_prima_dopo.jpg`,
+    `i176_cacciacarri_vicino.jpg`, `i176_cacciacarri_rts.jpg`.
 - La Moto predoni misurata sulla sua tavola (iterazione 175). Sulla tavola c'è il pilota: lo si toglie dal
   confronto con un poligono `ignore` per vista:
   - di lato il busto, il braccio e la gamba;
