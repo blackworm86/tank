@@ -40,7 +40,7 @@ Controllo delle regole: `git log fc9b0d0.. -- structs.js damage.js fire.js confi
 4. **`commit()` ricalcola le distanze di salto anche per le celle svuotate**, e oltre 64 celle sparse le rifà
    tutte. Un pezzo grande che nasce svuota 200 celle in un colpo. Il §10 propone la correzione.
 
-I punti 1 e 2 sono il primo lavoro del passo S4.2 e una decisione tua (§14).
+I punti 1 e 2 sono il primo lavoro del passo S4.2; la scelta è presa (§14).
 
 ## 3. Zone e copia
 
@@ -362,7 +362,7 @@ conservano i voxel; **ogni struttura generata sta in piedi da ferma**.
 | Passo | Lavoro | Prova |
 |---|---|---|
 | **S4.1** Zone e pezzi staccati | Zone degli edifici e zone-macerie, segni di rimozione, danno e aggiunta, copia densa, compito sul pool, riempimento e componenti, i due contatori. Per ora il componente staccato sparisce in polvere | Test del §11 sul collegamento. Un muro tagliato sulla casa: ms di copia e di analisi su torre e casa; screenshot |
-| **S4.2** Statica | Retto, carichi, sezioni, piastre, ribaltamento, giri, scricchiolio. Tabella dell'utilizzo a riposo di ogni struttura; correzione della geometria secondo la tua scelta (§14). Ciò che cede sparisce ancora in polvere | Test del §11 sulla statica. Tutte le strutture reggono da ferme. Torre colpita alla base: la parte alta cede; ms per giro |
+| **S4.2** Statica | Retto, carichi, sezioni, piastre, ribaltamento, giri, scricchiolio. Tabella dell'utilizzo a riposo di ogni struttura; correzione della geometria del generatore (§14). Ciò che cede sparisce ancora in polvere | Test del §11 sulla statica. Tutte le strutture reggono da ferme. Torre colpita alla base: la parte alta cede; ms per giro |
 | **S4.3** Rapier e piastrelle | `bevy_rapier3d =0.37.0`, controllo delle API citate qui, piastrelle `Voxels` da 8 m con il loro ciclo di vita, le due regole di passaggio. Blocchi disegnati come cubi Bevy | Pioggia di blocchi: **sì/no di Rapier**. Se no: piastrelle a scatole, poi Avian |
 | **S4.4** Disegno dei pezzi | Atlante dei pezzi, scatole con ray marching dentro, profondità e ombra del mondo (DESIGN.md §4), caricamento a tetto | Pioggia di blocchi con pezzi voxel veri: GPU dei pezzi ≤ 1,0 ms; screenshot |
 | **S4.5** Nascita | Ricetta sul thread di lavoro, nascita, tetto unico delle modifiche, un solo commit per frame, correzione di `commit()`. I pezzi cadono e restano oggetti | Torre dell'acqua con una gamba tagliata: si rovescia intera. ms di nascita. S3.3 e S3.6 rifatte: non peggiorano |
@@ -391,10 +391,10 @@ Sono 7 sedute più una di riserva. Il piano ne stimava una o due: l'ordine mette
 
 Le regole del JS non si toccano da qui (RULES-REF.md). Questi punti vanno anche in `SPIKE-NOTE.md` a S6.
 
-1. **Strutture che non reggono da ferme (§2).** Proposta: cambiare la geometria del generatore, non le regole.
-   Pilastri della torre da 2 m (`pillar_m`), e una fila di pilastri interni negli edifici a scatola con un lato
-   sopra i 12 m. Cambia l'impronta del mondo e di poco i brick di S2 e S3. Alternativa: `statics_load` 2 nello
-   spike, che lascia la mappa uguale ma si allontana dal JS.
+1. **Strutture che non reggono da ferme (§2).** **Deciso dal direttore il 2026-12-01: geometria del generatore,
+   le regole restano quelle del JS.** Pilastri della torre da 2 m (`pillar_m`) e una fila di pilastri interni
+   negli edifici a scatola con un lato sopra i 12 m. Cambia l'impronta del mondo e di poco i brick di S2 e S3.
+   Scartato: `statics_load` 2.
 2. **Ciò che non è retto cade come pezzo** invece di sparire in polvere (§5). Si vede il solaio che viene giù.
 3. **Rottura solo vicino all'urto** invece di tutto il pezzo all'atterraggio (§8). Serve al budget e al crollo
    piano per piano.
