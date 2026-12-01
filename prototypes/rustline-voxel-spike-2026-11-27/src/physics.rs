@@ -302,6 +302,8 @@ pub struct Phys {
     pub jumps: usize,
     /// Pieces that went more than 1 m under the height map (the safety net takes them out).
     pub fell_through: usize,
+    /// S4.7: pieces taken out for a speed not finite or over 150 m/s.
+    pub wild: usize,
     /// S4.5: the births of the pieces from the world (first hand-over rule), by collider.
     born: HashMap<rp::ColliderHandle, Birth>,
     /// S4.5: boxes (metres) whose tiles are wanted at once this frame (births waiting for their floor).
@@ -340,6 +342,7 @@ impl Phys {
             tile_ms: Vec::new(),
             jumps: 0,
             fell_through: 0,
+            wild: 0,
             born: HashMap::new(),
             want_boxes: Vec::new(),
             redo: HashSet::new(),
@@ -578,13 +581,17 @@ impl Phys {
             if b.is_sleeping() || p.fixed {
                 continue;
             }
-            let (pos, vel) = (bv(b.translation()), bv(b.linvel()));
+            // S4.7: the lead is capped (a piece thrown absurdly fast wanted billions of tiles and hung the frame).
+            let (pos, vel) = (bv(b.translation()), bv(b.linvel()).clamp_length_max(30.0));
             let r = p.half.length() + self.cfg.tile_margin_m;
             let lead = vel * self.cfg.tile_lead_s;
             let lo = pos.min(pos + lead) - Vec3::splat(r);
             let hi = pos.max(pos + lead) + Vec3::splat(r);
             let (a, z) = (self.tile_of((lo / vm).floor().as_ivec3()), self.tile_of((hi / vm).floor().as_ivec3()));
             let (na, nz) = (self.tile_of(((pos - Vec3::splat(r)) / vm).floor().as_ivec3()), self.tile_of(((pos + Vec3::splat(r)) / vm).floor().as_ivec3()));
+            // Only the tiles of the map (a huge piece far off would loop over tiles that do not exist).
+            let top = IVec3::new(world.dims[0] as i32, world.dims[1] as i32, world.dims[2] as i32) / tv - IVec3::ONE;
+            let (a, z) = (a.clamp(IVec3::ZERO, top), z.clamp(IVec3::ZERO, top));
             for kz in a.z..=z.z {
                 for ky in a.y.max(0)..=z.y {
                     for kx in a.x..=z.x {
@@ -746,6 +753,13 @@ impl Phys {
             }
             p.awake_s += h;
             let pos = bv(b.translation());
+            // S4.7, the safety net's second half: a piece with a speed that is not finite or over 150 m/s is taken out.
+            if !v.is_finite() || !pos.is_finite() || v.length() > 150.0 {
+                eprintln!("pezzo fuori controllo tolto: pos {pos:?} vel {v:?} half {:?} step {}", p.half, self.step);
+                self.wild += 1;
+                out.push(i);
+                continue;
+            }
             if pos.y < ground_m(pos.x, pos.z) - 1.0 - p.half.length() {
                 if std::env::var("FALL_LOG").is_ok() {
                     eprintln!("fell: pos {pos:?} vel {:?} half {:?} ground {} step {}", bv(b.linvel()), p.half, ground_m(pos.x, pos.z), self.step);

@@ -538,6 +538,10 @@ fn states(c: &ZoneCopy) -> (Vec<u8>, u32) {
                             ST_LOOSE
                         }
                         COL_OLDER => ST_ANCHOR,
+                        // S4.6/S4.7: rubble leans on any built voxel beside it, a younger zone's too. Debris set down
+                        // later beside it is as solid as debris set down before; with the building rule the two halves
+                        // of a heap in two rubble zones cut each other off and were born again and again.
+                        _ if c.rubble => ST_ANCHOR,
                         _ => ST_EMPTY,
                     }
                 };
@@ -1487,6 +1491,25 @@ mod tests {
         let a = analyse(&copy_zone(&w, &zones, zi), &conc_params());
         assert!(a.failed.is_empty() && a.fallen.is_empty() && a.round_ms.is_empty(), "no statics in a rubble zone");
         assert_eq!(a.components.len(), 1, "the floating block still comes off");
+    }
+
+    #[test]
+    fn rubble_leans_on_a_younger_zone_a_building_does_not() {
+        // A slab lying over two zones' columns, on the ground only in the younger zone's.
+        let mut w = ground();
+        w.fill_box([10, 8, 10], [30, 9, 12], id::CONC);
+        w.fill_box([25, 8, 10], [30, 9, 12], id::AIR);
+        w.fill_box([25, 9, 10], [30, 10, 12], id::CONC);
+        w.fill_box([10, 9, 10], [25, 10, 12], id::CONC);
+        w.fill_box([10, 8, 10], [25, 9, 12], id::AIR);
+        w.fill_box([25, 8, 10], [30, 9, 12], id::CONC);
+        let mut zones = Zones::new(64, 64);
+        let old = zones.rubble_zone(10, 10, 15, 7).unwrap();
+        zones.add(zone("giovane", [15, 7, 8], [32, 10, 14]));
+        w.commit();
+        assert!(analyse(&copy_zone(&w, &zones, old), &conc_params()).components.is_empty(), "rubble leans on the younger zone");
+        zones.list[old].rubble = false;
+        assert_eq!(analyse(&copy_zone(&w, &zones, old), &StaticsParams::off()).components.len(), 1, "a building does not");
     }
 
     #[test]

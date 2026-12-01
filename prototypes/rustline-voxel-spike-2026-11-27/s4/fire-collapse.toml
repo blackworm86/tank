@@ -1,0 +1,52 @@
+# PROTOTYPE - NOT FOR PRODUCTION
+# S4.7 (S4-SOLVER.md section 11, "Crollo da fuoco"): an incendiary at the foot of each leg of the water tower's west
+# side, no shell (one alone burnt 173 voxels and went out, and the tower stood on three legs, as it should): the fire (S3.6, fire.js rules) eats the wooden legs and bracing, the statics give way, the tower falls. The
+# test waits for the first piece of 500 voxels or more born (a crumb the fire lets go is not the tower falling; up to
+# 180 s from the ignition) and then until no piece is left; the row gives
+# the seconds from the ignition to the first birth and the automatic checks. Screenshots before, 3.5 s into the fall
+# and after.
+#   cargo run --release -- spike.toml s4/fire-collapse.toml
+
+[measure]
+phase = "S4.7"
+scenario = "crollo da fuoco: un incendiario al piede di ciascuna gamba del lato ovest della torre dell'acqua, nessun colpo"
+exit_when_done = true
+
+[load]
+enabled = false
+
+[cuts]
+enabled = true
+before_screenshot = "evidence/s4-7-fire-before.png"
+fall_screenshot = "evidence/s4-7-fire-fall.png"
+fall_after_s = 3.5
+settle_frames = 120
+settle_s = 6.0
+wait_pieces = true
+pieces_timeout_s = 25.0
+wait_birth_s = 180.0
+wait_birth_voxels = 500
+
+# From outside the corner, on the diagonal, 0.5 m over the base: the ray meets the leg (0.5-1.0 m on x and z).
+[[cuts.shell]]
+zone = "S4 torre dell'acqua"
+at_m = [0.75, 0.5, 0.75]
+dir = [1.0, 0.0, 1.0]
+round = "fire"
+frame = 60
+
+# The other leg of the same side (4.0-4.5 m on z), from the west along x (on the diagonal from outside its corner the
+# ray started in the rise of the ground there and lit the grass).
+[[cuts.shell]]
+zone = "S4 torre dell'acqua"
+at_m = [0.75, 0.5, 4.25]
+dir = [1.0, 0.0, 0.0]
+round = "fire"
+frame = 61
+
+[cuts.view]
+name = "torre dell'acqua"
+focus_m = [119.0, 183.0]
+yaw_deg = 200.0
+dist_m = 48.0
+screenshot = "evidence/s4-7-fire-after.png"

@@ -286,6 +286,17 @@ il campione della posa è il centro della faccia bassa del voxel; ogni posa ha u
 sua impronta; le zone-macerie fanno il solo riempimento, senza statica (§14, punto 6). Un pezzo sotto 32 voxel si
 versa come macerie. La casa non perde l'angolo per un HE: §14, punto 7. README.md, S4.6 in dettaglio.
 
+**Esito di S4.7 (2026-12-01), sì/no aspetta il direttore.** Torre di 12 piani, crollo da fuoco e prova di carico
+fatti, con i controlli del §11 tutti sì (conservazione 92-97 %, 0 sospesi, 0 pezzi vivi). Il fuoco abbatte la torre
+dell'acqua in 6,9-7,1 s con un incendiario per gamba dei due piedi di un lato (uno solo: regge su tre gambe). Fuori dai
+criteri: pezzi svegli al picco 120 nella torre (≥ 200), fisica 5,28 ms al peggio nella torre (≤ 3,0; 2,76 nel carico),
+modifiche del frame 6,4 ms (torre) e 12,8 ms (carico) al peggio contro il tetto di 4,0 (il commit e la coda dopo la
+posa di un pezzo grande). I frame sopra 16,6 ms stanno fuori dall'Update: la macchina era condivisa. Tre difetti
+corretti: la posa scrive il pezzo fino a 2 voxel più in basso quando sotto c'è aria (le scatole a 2 voxel lo lasciano
+sospeso e rinasceva all'infinito); la rete di sicurezza usa i voxel naturali (la mappa delle altezze dava il tetto della
+torre e cancellava un pezzo di 48.896 voxel); le velocità fuori controllo. Le zone-macerie si appoggiano a qualunque voxel
+costruito accanto (§14, punto 6). Le scelte: §14, punto 8. README.md, S4.7 in dettaglio.
+
 ## 10. Budget: come si resta nel frame
 
 **Il punto di partenza misurato.** Con fuoco, fumo e acqua accesi il budget di S3 è al limite: 1,98 e 2,33 ms su
@@ -423,6 +434,11 @@ Le regole del JS non si toccano da qui (RULES-REF.md). Questi punti vanno anche 
    retto a 4 m. Né un HE né sette, né i muri del piano terra tolti su 8 × 6,5 m lo fanno cadere. Le strade: tenere il JS,
    oppure appendere solo a un voxel retto (l'angolo cederebbe uno strato a giro). La prova S4.6 stacca l'angolo con un
    taglio. README.md, S4.6 in dettaglio.
+8. **Da decidere: il sì/no di S4** (S4.7). Tre criteri fuori: 120 pezzi svegli al picco (non 200), fisica 5,28 ms al
+   peggio (un passo, p99 2,40), modifiche del frame fino a 12,8 ms sotto carico. Le strade: S4.8 con le leve del §13
+   (pezzi grandi spezzati in più parti alla nascita, meno scatole, regolatore più basso, posa e commit dei pezzi grandi
+   su più frame) e S4.7 rimisurata a macchina scarica; oppure un sì con le note, rimandando le leve al gioco. README.md,
+   S4.7 in dettaglio.
 
 ## 15. Parametri nuovi in `spike.toml`
 

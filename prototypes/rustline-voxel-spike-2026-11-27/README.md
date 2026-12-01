@@ -6,7 +6,7 @@ per voxel e con crolli fisici a blocchi rigidi, a **≥ 60 fps a 1080p** su GTX 
 in campo e la camera RTS. Stack: Rust, Bevy (app ed ECS), renderer voxel wgpu fatto in casa, fisica Rapier con collider voxel (DESIGN.md §5).
 
 **Stato.** In corso, dal 2026-12-01 in parallelo alle meccaniche del gioco JS. Fase attuale: **S0, S1, S2 e S3 fatti (S3.4 non è servita), S2 e S3 sono SÌ, S3.6 (fuoco, fumo e
-acqua semplice) fatta**, S4 (crolli) in corso: **S4.1-S4.6 fatti**, prossimo S4.7 (misura: torre di 12 piani, crollo da fuoco, prova di carico, sì/no di S4). Il piano completo, i budget e le fasi sono in [PLAN.md](PLAN.md). Le scelte tecniche
+acqua semplice) fatta**, S4 (crolli) in corso: **S4.1-S4.6 fatti, S4.7 misurato**: il sì/no di S4 aspetta il direttore (sotto, "S4.7 in dettaglio": tre criteri fuori budget). Il piano completo, i budget e le fasi sono in [PLAN.md](PLAN.md). Le scelte tecniche
 e i passi di S2 e S3 sono in [DESIGN.md](DESIGN.md); il risolutore dei crolli e i passi di S4 sono in [S4-SOLVER.md](S4-SOLVER.md). Le regole di gioco di riferimento sono in [RULES-REF.md](RULES-REF.md).
 
 ## Come si lancia
@@ -29,6 +29,10 @@ cargo run --release -- spike.toml s36/load-elements.toml s4/s3-again.toml s4/s36
 cargo run --release -- spike.toml s4/water-tower.toml s4/water-tower-break.toml # S4.6: la torre si rovescia, si rompe dove urta, si posa
 cargo run --release -- spike.toml s4/brick-house.toml    # S4.6: la casa di mattoni: AP, HE, l'angolo staccato cade, si rompe, si posa
 cargo run --release -- spike.toml s4/brick-house.toml s4/brick-house-ap.toml # S4.6: l'AP da solo non fa cadere niente
+cargo run --release -- spike.toml s4/tower-base.toml s4/tower-fall.toml # S4.7: la torre di 12 piani crolla con pezzi, rotture e pose
+cargo run --release -- spike.toml s4/fire-collapse.toml  # S4.7: il crollo da fuoco della torre dell'acqua
+cargo run --release -- spike.toml s36/load-elements.toml s4/load-tower.toml # S4.7: la prova di carico con la torre abbattuta a metà
+# FRAME_LOG=1 davanti a una prova a colpi stampa ogni frame sopra 16,6 ms con la sua divisione (fisica, pose, fuori dall'Update)
 cargo run --release -- spike.toml s4/rain.toml s4/rain-cubes.toml # S4.3-S4.4: la stessa con i cubi di Bevy
 cargo run --release -- spike.toml s4/rain.toml s4/rain-bench.toml # S4.3: la stessa senza finestra, la sola fisica
 cargo run --release -- spike.toml s4/rain.toml s4/rain-bench.toml s4/rain-voxels.toml # S4.3: con le forme Voxels
@@ -93,6 +97,48 @@ e salva l'immagine indicata. Le misure valgono solo in `--release`.
 | S4.4 disegno dei pezzi | **SÌ.** Ogni pezzo ha il suo volume (materiale, danno) in un atlante 3D `Rg8Uint` 256³ (32 MiB: 16 posti da 64³, 256 da 32³, 1.024 da 16³) ed è disegnato su una scatola grande quanto il volume: il fragment shader `fragment_piece` porta il raggio nel volume con la trasformazione del pezzo (una tabella di 5 texel a posto, riscritta ogni frame), fa il DDA sui voxel, scrive colore e profondità, scarta ciò che non colpisce; il pezzo riceve l'ombra del mondo e la nebbia. **Pioggia di 256 blocchi disegnati come voxel** (con qualche voxel scheggiato e incrinato): passo opaco della GPU 2,17 ms prima dei blocchi, 2,43 ms di media con i blocchi (p99 3,10, peggiore 3,74): **i pezzi costano 0,25 ms in media** (budget 1,0, DESIGN.md §3); con i cubi di Bevy lo stesso passo resta a 2,11. Volumi caricati sul thread di rendering: 381 KiB in tutto, al più 0,15 ms per frame con la tabella (tetto 1 MiB). 360 fps, p99 3,67 ms, peggiore 4,47 ms, 0 frame sopra 16,6. 1 test nuovo, 71 in tutto (2026-12-01) | `evidence/s4-4-rain.png`, `evidence/s4-4-after.png`, `evidence/perf.tsv` |
 | S4.5 nascita | **SÌ.** Un componente staccato di almeno 4 voxel non è più polvere. Il thread di lavoro che l'ha trovato ne scrive la ricetta: tagliato su una griglia da 64 voxel (origine a caso) se un lato è più lungo, i pezzi dal basso in alto, ciascuno con le sue scatole greedy e il suo peso. Il thread principale lo fa nascere: copia materiale e danno dei voxel che esistono ancora nel volume del pezzo, li toglie dal mondo, crea il corpo Rapier con le scatole e la massa dei voxel (P × 37,5 kg). Le modifiche al mondo del frame hanno un tetto unico di 4 ms e un solo commit alla fine; `commit()` è corretto come nel §10. **Torre dell'acqua:** con una gamba tolta da 0,5 a 3,0 m regge (scricchiola, 11 voxel); tolta anche la seconda dello stesso lato, la statica fa cedere 72 voxel e il resto, 2.488 voxel (volume 20 × 54 × 20, 30 scatole a un quarto di risoluzione, 35 t), **nasce come un pezzo solo in 0,08-0,11 ms e si rovescia intero**: in 4 s arriva a 90°, coricato, e si addormenta (cinque giri su cinque). Modifiche del frame peggiori 1,96 ms (commit + coda 1,85) su 4 di tetto. 405 fps, p99 3,48 ms, peggiore 4,59 ms, 0 frame sopra 16,6. **S3.3 e S3.6 rifatte non peggiorano**, a confronto alla pari con la versione di S4.4 sulla stessa mappa, due giri a testa (sotto). 6 test nuovi, 77 in tutto (2026-12-01) | `evidence/s4-5-before.png`, `evidence/s4-5-creak.png`, `evidence/s4-5-fall.png`, `evidence/s4-5-after.png`, `evidence/s4-5-s3-*-frames.tsv`, `evidence/perf.tsv` |
 | S4.6 urto, rottura e posa | **SÌ, con una nota per il direttore.** Un pezzo nato dal mondo urta quando la velocità del suo punto di contatto più profondo salta di almeno 3 m/s in un passo. Si rompe solo vicino al punto: blocchi di lato 10 × √(7/v) voxel (2-16, doppio per il legno), quelli entro 0,5 s × v (almeno 2 m), al più 32; il 15 % dei voxel delle crepe e i blocchi sotto 5 voxel diventano macerie, versate a cumulo; il resto resta un pezzo. Un pezzo di almeno 32 voxel sopra 4 m/s scava un cratere (la sfera di S3.1, raggio fino a 2,5 m). Quando dorme, o è sveglio da 8 s, il pezzo diventa fisso e si posa nel mondo a fette (100 mila campioni a frame), ed esce quando le piastrelle rifatte dopo la posa lo reggono (seconda regola di passaggio); un pezzo sotto 32 voxel si versa come macerie. Regolatore e tetti fatti, mai scattati in queste prove. **Torre dell'acqua:** si rovescia, telaio e cisterna urtano a 7-11 m/s: 10 rotture (8 blocchi), 6 crateri, 6 pose (2.797 voxel scritti), 14 pezzetti versati; l'ultimo pezzo posato 1,7 s dopo l'ultimo urto, nessun voxel sospeso, 93,9 % dei voxel conservato. 404 fps, p99 3,36 ms, peggiore 4,07 ms. **Casa di mattoni:** l'AP da solo non fa cedere niente (un'analisi, 0 cedimenti). L'HE sull'angolo toglie 416 voxel e scricchiola (12 voxel), ma **l'angolo non cade, né con un colpo né con sette**: con le regole del JS un voxel non retto con un voxel sopra resta appeso, e il solaio di travi arriva retto a 4 m (sotto, per il direttore). Con l'angolo staccato da un taglio a L, il primo piano e il tetto dell'angolo (2.234 voxel, 52 t) cadono di un piano a 9 m/s, scavano il pavimento, si rompono in 2 blocchi più il resto e si posano: 79,9 % dei voxel al loro posto, 96,4 % conservato, 0 sospesi, nessun pezzo vivo dopo 1,9 s. 383 fps, peggiore 4,50 ms. Urti, rotture e pose costano al thread principale 0,58 ms al peggio in un frame; le modifiche del frame restano sotto il tetto (al peggio 1,94 e 2,00 ms su 4), la fisica al peggio 1,07 ms. 11 test nuovi, 88 in tutto (2026-12-01) | `evidence/s4-6-tower-before.png`, `evidence/s4-6-tower-fall.png`, `evidence/s4-6-tower-after.png`, `evidence/s4-6-house-before.png`, `evidence/s4-6-house-fall.png`, `evidence/s4-6-house-after.png`, `evidence/s4-6-house-ap.png`, `evidence/perf.tsv` |
+| S4.7 misura | **Da decidere: tre criteri fuori.** Misurata su una macchina condivisa con altre sessioni (CPU al 22-70 % prima delle prove). **Torre di 12 piani:** nove HE nei pilastri del lato sud; scricchiola, la parte alta (due pezzi da 48 mila voxel) si schiaccia sul piano terra e si rompe urto dopo urto. Controlli tutti sì: 0 voxel sospesi, 97,3 % conservato, 0 pezzi vivi alla fine, ultima posa 4,8 s dopo l'ultimo urto. 270 fps, p99 7,5 ms; **picco 120 pezzi svegli (criterio 200)**; **fisica peggiore 5,28 ms (p99 2,40, criterio 3,0)**; **modifiche del frame peggiori 6,38 ms, 25 frame sopra il tetto di 4,0 (commit + coda 5,0 ms)**. **Crollo da fuoco:** un incendiario per gamba dei due piedi del lato ovest; la torre dell'acqua cade intera **6,9 s dopo l'accensione** (7,1 nel giro prima); controlli sì (92,1 %). Un incendiario solo brucia 173 voxel e si spegne: la torre regge su tre gambe, come deve. **Prova di carico** (S3.3 con fuoco, fumo e acqua, crolli e pezzi accesi, la torre abbattuta a metà): 260 e 266 fps, p99 9,7 e 8,7 ms; **fisica peggiore 2,76 ms (sì)**; **modifiche peggiori 12,8 ms, 76 frame sopra il tetto (commit + coda 8,7)**; picco 54 svegli (171 in un giro a macchina carica). I frame sopra 16,6 ms (6-15 a prova) sono fuori dall'Update dello spike (25-27 ms su 40, i miei sistemi 1-3 ms): macchina. Tre difetti trovati e corretti (sotto). 2 test nuovi, 90 in tutto (2026-12-01) | `evidence/s4-7-tower-*.png`, `evidence/s4-7-fire-*.png`, `evidence/s4-7-load-*.png`, `evidence/s4-7-load-frames.tsv`, `evidence/perf.tsv` |
+
+### S4.7 in dettaglio
+
+- **Le prove.** `s4/tower-fall.toml` (sopra `s4/tower-base.toml`) aspetta che non resti nessun pezzo, poi i controlli
+  di S4.6 vanno nella riga. `s4/fire-collapse.toml` accende due incendiari (uno per piede del lato ovest), nessun
+  colpo, e aspetta fino a 180 s il primo pezzo di almeno 500 voxel (`wait_birth_s`, `wait_birth_voxels`): la riga
+  porta i secondi dall'accensione. `s4/load-tower.toml` (sopra `s36/load-elements.toml`) è la prova di carico con i
+  crolli accesi e i nove colpi della torre 3.000 frame dopo l'inizio; le due prove aspettano l'una la fine
+  dell'altra prima di uscire, e danno due righe (quella del carico e quella dei colpi).
+- **Tre difetti, corretti.**
+  1. *Pezzi che rinascevano all'infinito.* Le scatole dei pezzi e delle piastrelle sono a 2 voxel: un pezzo
+     addormentato può fermarsi un voxel sopra ciò che lo regge; scritto lì era appeso, l'analisi lo staccava, rinasceva
+     dov'era e si riposava, senza fine (tre pezzetti, 25 s fino al tempo massimo). La posa ora scandisce prima il volume
+     per il voxel più basso di ogni colonna e scrive tutto il pezzo fino a 2 voxel più in basso quando sotto ogni
+     colonna c'è almeno tanta aria (`settle.rs`, `SetDown::drop`). Nella torre 21 pose su 55 scendono di 1-2 voxel.
+  2. *La rete di sicurezza cancellava la torre.* Un pezzo sotto il "terreno" meno la sua mezza diagonale è tolto come
+     caduto attraverso; il terreno era la cima della colonna nella mappa delle altezze, cioè il tetto della torre. Un
+     pezzo di 48.896 voxel nato dentro la torre, sotto il tetto, spariva al passo dopo: la conservazione era al 51 %.
+     Il terreno è ora la cima dei voxel naturali della colonna (`natural_top`): 96-97 %.
+  3. *Velocità fuori controllo.* Una velocità non finita faceva girare all'infinito il ciclo delle piastrelle volute.
+     La velocità di guida delle piastrelle è limitata a 30 m/s, l'intervallo delle piastrelle è chiuso nella mappa, e un
+     pezzo con velocità non finita o sopra 150 m/s è tolto (`wild`, mai successo dopo le altre correzioni).
+  Più una regola delle zone-macerie (S4-SOLVER.md §14, punto 6): le macerie si appoggiano a qualunque voxel costruito
+  accanto, anche di una zona più giovane; con la regola degli edifici le due metà di un cumulo in due zone si
+  tagliavano a vicenda e rinascevano (la torre faceva 1.813 nascite e 1.770 pose, ora 79-211).
+- **Cosa sfora, e dove.**
+  - *Pezzi svegli al picco: 120 (torre), 54-171 (carico), criterio 200.* La torre non si sbriciola: la statica del JS
+    la fa nascere in pochi pezzi grandi (due da 48 mila voxel), e una rottura stacca al più 32 blocchi vicino al punto.
+    Il criterio misura il carico della fisica: la pioggia di S4.3 ne tiene 254 svegli in 0,74 ms.
+  - *Fisica: peggiore 5,28 ms nella torre (p99 2,40), 2,76 nel carico.* Il picco è il passo in cui i due pezzi da 101 e
+    89 scatole atterrano sulle piastrelle.
+  - *Modifiche del frame: peggiori 6,4 ms (torre) e 12,8 ms (carico), contro un tetto di 4,0.* Il tetto si controlla prima
+    di ogni lavoro, ma un lavoro solo lo passa: il commit e la coda dopo la posa del pezzo grande (36-41 mila voxel in
+    3-5 fette) arrivano a 5,0 ms, e nel carico si sommano ai colpi (8,7 ms).
+  - *Frame sopra 16,6 ms: 6-15 a prova a macchina scarica, migliaia a macchina carica.* `FRAME_LOG=1` mostra che in
+    quei frame lo spike usa 1-3 ms e 25-27 ms stanno fuori dall'Update (rendering, presentazione, sistema): la
+    macchina condivisa. Il sì/no va rimisurato a macchina scarica.
+- **Le leve (S4-SOLVER.md §13, S4.8).** Per i pezzi: rompere i pezzi grandi alla nascita sulla griglia di 64 voxel anche
+  sotto i 64 (es. 32), o più blocchi per rottura. Per la fisica: meno scatole per i pezzi grandi, il regolatore a 2,5 ms
+  (mai scattato) più basso. Per le modifiche: posare i pezzi grandi in fette più piccole e spezzare il commit della
+  posa su più frame.
 
 ### S4.6 in dettaglio
 
