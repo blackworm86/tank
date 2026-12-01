@@ -6,7 +6,9 @@
 # "voxel" (S2.2): the test map drawn by the voxel pass from a fixed view, measured, then exit.
 # "worldgen" (S2.1): build the test map, save the top view and one measurement row, no window.
 # "window" (S0): the 1080p window with frame time.
-mode = "voxel"
+# "mesh" (S2.5): the greedy-mesh fallback measured on the CPU only ([mesh] below), no window.
+# (S2.2-S2.4 were: mode "voxel".)
+mode = "mesh"
 
 [window]
 title = "Rustline voxel spike"
@@ -29,9 +31,21 @@ measure_frames = 1200
 screenshot = "evidence/s2-3-view.png"
 perf_tsv = "evidence/perf.tsv"
 # (S2.3 was: phase "S2.3", scenario "camera RTS, raggi primari e ombre, acqua", the three [[view]]s, flight off.)
-phase = "S2.4"
-scenario = "volo di 60 s su tutta la mappa, ombre e acqua"
+# (S2.4 was: phase "S2.4", scenario "volo di 60 s su tutta la mappa, ombre e acqua", mode "voxel".)
+phase = "S2.5"
+scenario = "riserva misurata: mesh greedy di tutta la mappa e chunk rifatti dopo esplosioni, solo CPU"
 exit_when_done = true
+
+# ---- The fallback measured (S2.5, DESIGN.md section 3): greedy meshes on the CPU, never drawn ----------------------
+[mesh]
+chunk = 32
+# Packed vertex: position 3 x u16, normal and material in one u16 = 8 bytes.
+vertex_bytes = 8
+# The test row (tower and brick house), the middle of the town, the river bank, the gorge, the mesa: the views of S2.4.
+blast_xz_m = [[100.0, 186.0], [128.0, 140.0], [164.0, 140.0], [38.0, 141.0], [205.0, 56.0]]
+# About the HE crater of S3.1 (8.4 voxels).
+blast_radius_m = 2.0
+repeats = 21
 
 # ---- The measured flight of S2.4 (DESIGN.md section 10): the yes/no of S2 ------------------------------------------
 # When enabled it replaces the [[view]]s. The rig eases from key to key; every frame goes to frames_tsv.

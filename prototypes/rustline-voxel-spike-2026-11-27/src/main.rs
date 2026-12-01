@@ -5,9 +5,11 @@
 // - "voxel" (S2.2-S2.3): builds the map, uploads it to the GPU and draws it with the voxel pass, with the RTS
 //   camera, sun shadows, water and a Bevy cube half buried in the ground. With [[view]]s in spike.toml it measures
 //   each view in turn (frame time, GPU time of the pass, VRAM) and exits; without, the camera is free.
+// - "mesh" (S2.5): builds the map and measures the greedy-mesh fallback on the CPU (quads, remesh ms), no window.
 
 mod camera;
 mod materials;
+mod mesher;
 mod render;
 mod voxel;
 mod worldgen;
@@ -44,6 +46,9 @@ struct SpikeConfig {
     /// The measured flight of S2.4; when enabled it replaces the views.
     #[serde(default)]
     flight: Option<camera::FlightCfg>,
+    /// The greedy-mesh measurement of S2.5 (mode "mesh").
+    #[serde(default)]
+    mesh: Option<mesher::MeshCfg>,
     material: Vec<materials::MaterialDef>,
 }
 
@@ -152,8 +157,9 @@ fn main() {
     let cfg = load_config();
     match cfg.run.mode.as_str() {
         "worldgen" => run_worldgen(&cfg),
+        "mesh" => run_mesh(&cfg),
         "window" | "voxel" => run_window(cfg),
-        other => panic!("unknown [run] mode {other:?}: use \"window\", \"worldgen\" or \"voxel\""),
+        other => panic!("unknown [run] mode {other:?}: use \"window\", \"worldgen\", \"voxel\" or \"mesh\""),
     }
 }
 
@@ -352,6 +358,125 @@ fn run_worldgen(cfg: &SpikeConfig) {
     );
     let row = format!("{}\t{}\t{}\t-\t-\t-\t-\t{ram_mb:.0}\t{note}\n", today(), mc.phase, mc.scenario);
     append_perf_row(&mc.perf_tsv, &row);
+}
+
+/// S2.5: the greedy-mesh fallback measured on the CPU only (DESIGN.md section 3): quads of the whole map, ms to remesh
+/// each chunk an explosion touches, triangles and memory estimated. One row in perf.tsv, no window.
+fn run_mesh(cfg: &SpikeConfig) {
+    let mc = cfg.mesh.as_ref().expect("mode \"mesh\" needs a [mesh] section");
+    let mats = materials::MaterialTable::from_list(&cfg.material).unwrap_or_else(|e| panic!("materials: {e}"));
+    let mut world = voxel::VoxelWorld::from_cfg(&cfg.world);
+    worldgen::generate(&mut world, &cfg.map, cfg.world.voxel_m, &mats);
+    world.rebuild();
+    let ms = |t: Instant| t.elapsed().as_secs_f64() * 1000.0;
+
+    // The whole map, chunk by chunk, on one thread.
+    let n = mc.chunk;
+    let cd = mesher::chunk_dims(&world, n);
+    let mut pad = mesher::Padded::new(n);
+    let (mut mask, mut quads) = (Vec::new(), Vec::new());
+    let (mut total, mut max_q) = (0usize, 0usize);
+    let mut chunk_ms = Vec::new();
+    let t0 = Instant::now();
+    for cz in 0..cd[2] {
+        for cy in 0..cd[1] {
+            for cx in 0..cd[0] {
+                let tc = Instant::now();
+                if !mesher::extract(&world, n, cx, cy, cz, &mut pad) {
+                    continue;
+                }
+                quads.clear();
+                mesher::mesh_chunk(&pad, &mut mask, &mut quads);
+                chunk_ms.push(ms(tc));
+                total += quads.len();
+                max_q = max_q.max(quads.len());
+            }
+        }
+    }
+    let whole_ms = ms(t0);
+    let chunks_all = cd[0] * cd[1] * cd[2];
+    chunk_ms.sort_by(f64::total_cmp);
+    let pct = |v: &[f64], p: f64| if v.is_empty() { 0.0 } else { v[((v.len() - 1) as f64 * p).round() as usize] };
+    let chunk_mean = chunk_ms.iter().sum::<f64>() / chunk_ms.len().max(1) as f64;
+
+    // Explosions: a sphere of air at each site, then every chunk it touches is remeshed `repeats` times.
+    let vm = cfg.world.voxel_m;
+    let r = (mc.blast_radius_m / vm).round() as i32;
+    let mut remesh = Vec::new();
+    let mut per_blast = Vec::new();
+    let mut carved = 0usize;
+    for xz in &mc.blast_xz_m {
+        let (x, z) = ((xz[0] / vm) as i32, (xz[1] / vm) as i32);
+        let top = world.heights[x as usize + world.dims[0] * z as usize] as i32;
+        let y = top - r / 2;
+        for dz in -r..=r {
+            for dy in -r..=r {
+                for dx in -r..=r {
+                    if dx * dx + dy * dy + dz * dz <= r * r {
+                        if world.get(x + dx, y + dy, z + dz).0 != 0 {
+                            carved += 1;
+                        }
+                        world.set(x + dx, y + dy, z + dz, 0, 0);
+                    }
+                }
+            }
+        }
+        world.commit();
+        let c_of = |v: i32, k: usize| ((v.max(0) as usize) / n).min(cd[k] - 1);
+        let lo = [c_of(x - r - 1, 0), c_of(y - r - 1, 1), c_of(z - r - 1, 2)];
+        let hi = [c_of(x + r + 1, 0), c_of(y + r + 1, 1), c_of(z + r + 1, 2)];
+        let mut sum = 0.0;
+        for cz in lo[2]..=hi[2] {
+            for cy in lo[1]..=hi[1] {
+                for cx in lo[0]..=hi[0] {
+                    let mut t = Vec::with_capacity(mc.repeats);
+                    for _ in 0..mc.repeats.max(1) {
+                        let tc = Instant::now();
+                        quads.clear();
+                        if mesher::extract(&world, n, cx, cy, cz, &mut pad) {
+                            mesher::mesh_chunk(&pad, &mut mask, &mut quads);
+                        }
+                        t.push(ms(tc));
+                    }
+                    t.sort_by(f64::total_cmp);
+                    let med = t[t.len() / 2];
+                    remesh.push(med);
+                    sum += med;
+                }
+            }
+        }
+        per_blast.push(sum);
+    }
+    remesh.sort_by(f64::total_cmp);
+    let remesh_med = pct(&remesh, 0.5);
+    let remesh_max = remesh.last().copied().unwrap_or(0.0);
+    let blast_max = per_blast.iter().copied().fold(0.0, f64::max);
+
+    let tris = 2 * total;
+    let mesh_mib = (total * 4 * mc.vertex_bytes + total * 6 * 4) as f64 / 1048576.0;
+    let ram_mb = peak_ram_bytes() as f64 / (1024.0 * 1024.0);
+    println!(
+        "S2.5 greedy mesh, chunks of {n}^3: {} meshed of {chunks_all}\n\
+         whole map: {total} quads = {tris} triangles, most in one chunk {max_q}, mesh ~{mesh_mib:.0} MiB \
+         ({} B a vertex + u32 indices)\n\
+         whole map on one thread {whole_ms:.0} ms; a chunk: mean {chunk_mean:.3} ms, p99 {:.3} ms, worst {:.3} ms\n\
+         {} blasts of {} m ({carved} voxels removed): {} chunk remeshes, median {remesh_med:.3} ms, worst {remesh_max:.3} ms, \
+         worst blast {blast_max:.3} ms in all\n\
+         peak RAM {ram_mb:.0} MB",
+        chunk_ms.len(), mc.vertex_bytes, pct(&chunk_ms, 0.99), pct(&chunk_ms, 1.0),
+        mc.blast_xz_m.len(), mc.blast_radius_m, remesh.len(),
+    );
+    let note = format!(
+        "solo CPU, un thread, nessuna finestra; chunk {n}^3: {} con facce su {chunks_all}; mappa intera {total} quad = {tris} triangoli \
+         (massimo {max_q} in un chunk), mesh stimata {mesh_mib:.0} MiB a {} B per vertice + indici u32; tutta la mappa in {whole_ms:.0} ms, \
+         un chunk medio {chunk_mean:.3} ms, p99 {:.3} ms; {} esplosioni di raggio {} m ({carved} voxel tolti): {} chunk rifatti, \
+         mediana {remesh_med:.3} ms, peggiore {remesh_max:.3} ms, esplosione peggiore {blast_max:.3} ms in tutto; \
+         ms_peggiore = chunk rifatto più lento; ram = working set di picco",
+        chunk_ms.len(), mc.vertex_bytes, pct(&chunk_ms, 0.99), mc.blast_xz_m.len(), mc.blast_radius_m, remesh.len(),
+    );
+    let m = &cfg.measure;
+    let row = format!("{}\t{}\t{}\t-\t{remesh_max:.3}\t-\t-\t{ram_mb:.0}\t{note}\n", today(), m.phase, m.scenario);
+    append_perf_row(&m.perf_tsv, &row);
 }
 
 /// Saves the top view as a PNG through Bevy's own image support (no extra crate).
