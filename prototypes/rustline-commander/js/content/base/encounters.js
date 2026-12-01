@@ -112,7 +112,7 @@ registerScheda('ins_mercanti', { dove: { insediamento: 'mercanti' },
     { testo: 'Incarico: porta una loro cassa all\'uscita (+{tune:job_scrap} rottami)', ripeti: 'insediamento', chiave: 'job',
       effetti: [['incarico', { kind: 'deliver', fac: 'fazione', scrap: 'tune.job_scrap', giver: 'fazione', text: 'Porta la cassa dei mercanti all\'uscita' }]],
       esito: 'La cassa è nel vano. Portala all\'uscita del settore.' },
-    { testo: 'Rapina la carovana (+60 rottami, diventano ostili)', effetti: [['rottami', 60], ['qualita', 'mercanti_rob', '+', 1], ['rep', 'fazione', -60], ['attacco', 'fazione', 4]],
+    { testo: 'Rapina la carovana (+60 rottami, diventano ostili)', effetti: [['rottami', 60], ['qualita', 'mercanti_rob', '+', 1], ['gesta', 'rapine'], ['rep', 'fazione', -60], ['attacco', 'fazione', 4]],
       esito: 'Prendi quello che puoi. Le guardie aprono il fuoco!' },
   ] });
 // a hamlet the tank stripped (iteration 156): it wins over the usual window while it holds
@@ -186,7 +186,7 @@ registerScheda('ins_crisi', { dove: { insediamento: '*' }, priorita: 20, richied
   testo: 'Fumo dalle case, feriti sulla soglia. "I predoni sono passati due notti fa. Torneranno, e non abbiamo più niente."',
   scelte: [
     { testo: 'Lascia viveri e medicine ({costo} rottami)', costo: 40, ripeti: 'insediamento', chiave: 'aiuto_crisi',
-      effetti: [['rep', 'fazione', 15], ['stato_insediamento', 'tranquillo'], ['forza', 'fazione', 1]], esito: 'Il posto si rimette in piedi. Non lo dimenticheranno.' },
+      effetti: [['rep', 'fazione', 15], ['stato_insediamento', 'tranquillo'], ['forza', 'fazione', 1], ['orologio', 'fazione', 1]], esito: 'Il posto si rimette in piedi. Non lo dimenticheranno.' },
     { testo: 'Resta a difenderli dalla prossima razzia', ripeti: 'insediamento', chiave: 'def_crisi',
       effetti: [['incarico', { kind: 'defend', site: 'qui', at: '+raid_delay', scrap: 'tune.job_scrap', giver: 'fazione', text: 'Difendi l\'insediamento in crisi' }]],
       esito: 'Torneranno presto. Prepara le difese: se li respingi, il posto rifiorisce.' },
@@ -195,16 +195,21 @@ registerScheda('ins_crisi', { dove: { insediamento: '*' }, priorita: 20, richied
 registerScheda('profughi', { dove: 'strada', fazione: null, priorita: 10, richiede: [['stato_settore', 'occupato']], figura: 'recruit', figure: 3, titolo: 'Profughi',
   testo: 'Carretti, bambini, un vecchio con un fucile. "Eravamo dei {orig}. I nuovi padroni ci hanno cacciati dalle nostre case."',
   scelte: [
-    { testo: 'Prendi con te chi sa combattere', effetti: [['arruola', ['recruit', 'recruit'], 'Profughi armati', { d: 3 }]], esito: 'Due di loro salgono sul carro. Gli altri riprendono la strada.' },
+    { testo: 'Prendi con te chi sa combattere', effetti: [['arruola', ['recruit', 'recruit'], 'Profughi armati', { d: 3 }], ['gesta', 'accolti']], esito: 'Due di loro salgono sul carro. Gli altri riprendono la strada.' },
     { testo: 'Dai loro dei viveri (20 rottami)', costo: 20, effetti: [['rep', 'orig', 12]], esito: '"Lo racconteremo a chi è rimasto dei nostri."' },
     { testo: 'Non possiamo aiutarvi', uscita: true, esito: 'Si fanno da parte per lasciar passare il carro.' },
   ] });
 registerScheda('superstiti_rovine', { dove: 'strada', fazione: null, priorita: 10, richiede: [['stato_settore', 'distrutto']], figura: 'recruit', figure: 2, titolo: 'Tra le rovine',
   testo: '"Era il nostro borgo. Dei {orig} di qui siamo rimasti noi." Tra le macerie, qualcosa si può ancora recuperare.',
   scelte: [
-    { testo: 'Portali via con te', effetti: [['arruola', ['recruit', 'recruit'], 'Superstiti', { d: 3 }]], esito: 'Raccolgono quel poco che hanno e salgono dietro al carro.' },
+    { testo: 'Portali via con te', effetti: [['arruola', ['recruit', 'recruit'], 'Superstiti', { d: 3 }], ['gesta', 'accolti']], esito: 'Raccolgono quel poco che hanno e salgono dietro al carro.' },
     { testo: 'Scava tra le macerie', esiti: [
       { p: 0.6, testo: 'Casse intatte sotto un tetto crollato: 35 rottami.', effetti: [['rottami', 35]] },
       { p: 0.4, testo: 'I predoni aspettavano chi sarebbe venuto a scavare!', effetti: [['imboscata', 4]] }] },
     { testo: 'Lasciali alle loro rovine', uscita: true, esito: 'Il fumo resta dietro di te.' },
   ] });
+
+// ---- What is said of the commander (iteration 160: the deeds, js/systems/territory.js) -----------------------------
+registerScheda('ins_mercanti_chiuso', { dove: { insediamento: 'mercanti' }, priorita: 15, richiede: [['gesta', 'rapine', '>=', 2], ['non', ['amici']]],
+  testo: 'I banchi si chiudono uno dopo l\'altro mentre il carro si avvicina. "Sappiamo chi sei. Qui non si vende ai predoni."',
+  scelte: [{ testo: 'Vattene', uscita: true, esito: 'Le serrande restano abbassate finché non sei lontano.' }] });

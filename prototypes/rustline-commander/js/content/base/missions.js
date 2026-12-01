@@ -62,7 +62,7 @@ registerMission('rescue', {
     if (!M.target.cleared) return;
     M.done = true;
     joinSquad(['recruit', 'recruit'], 'Ex prigionieri', M.target.x + 0.5, M.target.z + 0.5);
-    say('Ex prigionieri', 'Grazie, comandante! Siamo con te.', '#9fe3a0');
+    say('Ex prigionieri', 'Grazie, comandante! Siamo con te.', '#9fe3a0'); addDeed('liberati'); // iteration 160
     missionDoneSay();
   },
 });
@@ -127,7 +127,7 @@ registerMission('escort', {
     });
     if (!alive.length) { M.done = true; M.failed = true; say('Radio', 'I profughi sono tutti morti. Non c\'è più niente da fare qui.', '#ff7a6a'); return; }
     if (alive.every(c => Math.hypot(c.x - ex.x, c.z - ex.z) < tune.exit_radius + 6)) {
-      M.done = true; const n = alive.length, v = n * tune.escort_pay; state.scrap += v; addRep('coloni', n * 3); sfx('coin');
+      M.done = true; const n = alive.length, v = n * tune.escort_pay; state.scrap += v; addRep('coloni', n * 3); addDeed('accolti'); // iteration 160 sfx('coin');
       say('Profughi', 'Siamo salvi! Grazie, comandante. (' + n + '/' + M.n0 + ' vivi, +' + v + ' rottami)', '#9fe3a0');
       if (n >= 3) joinSquad(['recruit'], 'Profugo armato', tk.x - 4, tk.z - 4);
     }

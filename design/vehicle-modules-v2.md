@@ -421,6 +421,24 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- La politica (iterazione 160; il direttore: "Approvo"). È la terza e ultima iterazione del passo 4, in
+  `js/systems/territory.js`. Orologi delle ambizioni, visibili nel riquadro a destra della mappa: Ratti il deposito
+  (prendono le città vicine, forza +1), Culto la reliquia (crociata: guerra ai Ratti), Mercanti la strada (tengono la
+  strada grande: pedaggio `toll_k`, sconto per i loro amici), Coloni l'acqua di tutti (i loro pozzi fioriscono),
+  Disertori il passo (prendono i passi). Ogni turno l'orologio avanza con probabilità `clock_base` +
+  `clock_per_str` × forza; le schede lo spingono o frenano (effetto `orologio`). Compiuta l'ambizione, l'orologio
+  riparte come guerra al nemico. La regola del terzo: un cambio di reputazione dà un terzo agli alleati e un terzo
+  contrario ai nemici (`AFFINITY`: Mercanti-Coloni alleati, Culto-Ratti e Disertori-Mercanti nemici), un solo passo.
+  Guerre: per un orologio o tra nemici confinanti entrambi a forza 3+; a ogni turno il più forte (a sorte, pesata)
+  mette in crisi un settore di confine dell'altro, ogni due turni tutti e due perdono forza, e la guerra finisce
+  quando uno scende a 1. Nel settore di una fazione in guerra, vicino al nemico, la battaglia può essere già iniziata
+  (`war_battle`): il nemico assalta l'insediamento, e respingerlo entro `war_hold` secondi è un incarico (il posto
+  fiorisce, la reputazione sale); se l'assalto regge, il posto va in crisi. Gesta: rapine, tradimenti (un colpo di
+  -20 o più a una fazione amica), insediamenti lasciati alla crisi, difesi, prigionieri liberati, profughi accolti.
+  Danno un titolo al comandante (il Predone, il Difensore, ...); con 2 rapine i mercati chiudono i banchi, con 2
+  tradimenti nessuno affida incarichi, con 2 difese chi cade in crisi chiama via radio. Su 200 campagne simulate di 9
+  mosse: nessun errore, circa 2 ambizioni compiute per campagna (la prima verso la sesta mossa), una guerra in tre
+  campagne su quattro.
 - Le fazioni sul territorio (iterazione 159; il direttore: "Approvo, procedi"). È la seconda iterazione del passo 4,
   in `js/systems/territory.js`. Zone: all'inizio ogni fazione mette radici in un settore che le somiglia (Coloni ai
   pozzi, Mercanti sulla strada grande, Culto nel deserto o nelle terre bruciate, Ratti in città, Disertori su un

@@ -969,6 +969,11 @@ window.CONFIG = {
   retreat_chance: { value: 0.3, min: 0, max: 1, step: 0.05 },   // iteration 159: each turn, a faction of strength 1 gives up a border sector with this chance
   thrive_discount: { value: 0.15, min: 0, max: 0.5, step: 0.05 }, // iteration 159: a thriving settlement's prices are this much lower
   front_loss_str: { value: 2, min: 1, max: 5, step: 1 },        // iteration 159: a faction is weaker by one for every this many sectors the front takes from it
+  clock_base: { value: 0.25, min: 0, max: 1, step: 0.05 },      // iteration 160: each turn an ambition's clock moves one slice with this chance...
+  clock_per_str: { value: 0.08, min: 0, max: 0.3, step: 0.01 }, // ...plus this much for each point of the faction's strength
+  toll_k: { value: 0.15, min: 0, max: 0.5, step: 0.05 },        // iteration 160: on the great road held by the merchants, prices this much higher (lower for their friends)
+  war_battle: { value: 0.5, min: 0, max: 1, step: 0.05 },       // iteration 160: chance to find the battle already on, in a sector at war next to its foe
+  war_hold: { value: 150, min: 30, max: 600, step: 10 },        // iteration 160: seconds to drive the assault off before the settlement falls into crisis
   wave_every: { value: 45, min: 10, max: 180, step: 5 },          // seconds between hunter waves
   wave_size: { value: 4, min: 1, max: 12, step: 1 },              // raiders in the first wave
   wave_grow: { value: 1, min: 0, max: 5, step: 0.5 },             // more raiders each wave

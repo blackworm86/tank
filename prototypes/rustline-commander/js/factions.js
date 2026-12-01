@@ -23,19 +23,25 @@ const FACTION_TRAIN = { disertori: 'regular', culto: 'fanatic' };
 // ---- Reputation -------------------------------------------------------------------------------------------
 /** A faction's standing with the tank, -100..100, kept for the whole campaign. */
 function rep(f) { return (state.camp && state.camp.rep && state.camp.rep[f]) || 0; }
-function addRep(f, d) {
+function addRep(f, d, spread) {
   if (!state.camp) return;
   const R = state.camp.rep || (state.camp.rep = {}), was = repLabel(f);
   R[f] = Math.max(-100, Math.min(100, (R[f] || 0) + d));
   const now = repLabel(f);
   say(FACTIONS[f].short, 'Reputazione ' + (d > 0 ? '+' : '') + d + ' (' + R[f] + ', ' + now + ')' + (now !== was ? ': ora siamo ' + now + '.' : '.'), d > 0 ? '#9fe3a0' : '#ff9a7a');
+  if (spread === false) return; // a share passed on by the rule of the third does not pass on again
+  if (was === 'amici' && d <= -20 && typeof addDeed === 'function') addDeed('tradimenti'); // iteration 160: turning on friends
+  // iteration 160, the rule of the third: a third to the faction's allies, a third against it to its enemies (js/systems/territory.js)
+  const A = (typeof AFFINITY !== 'undefined' && AFFINITY[f]) || {};
+  for (const g in A) { const k = Math.trunc(d * A[g] / 3); if (k) addRep(g, k, false); }
 }
 function repLabel(f) { const r = rep(f); return r >= tune.rep_friend ? 'amici' : r <= -tune.rep_friend ? 'ostili' : 'neutrali'; }
 function repCol(f) { const l = repLabel(f); return l === 'amici' ? '#9fe3a0' : l === 'ostili' ? '#ff7a6a' : '#e8d8c0'; }
 /** A price with the faction's discount (friends) or markup (enemies). */
 function fprice(f, base) {
   const thrive = state.node && state.node.faction === f && state.node.st === 'fiorente' ? 1 - tune.thrive_discount : 1; // iteration 159: a thriving settlement
-  return Math.round(base * (1 - Math.max(-1, Math.min(1, rep(f) / 100)) * tune.rep_discount) * thrive);
+  const N = state.node, toll = state.camp && state.camp.toll && N && N.road ? (repLabel('mercanti') === 'amici' ? 1 - tune.toll_k : 1 + tune.toll_k) : 1; // iteration 160: the merchants hold the great road
+  return Math.round(base * (1 - Math.max(-1, Math.min(1, rep(f) / 100)) * tune.rep_discount) * thrive * toll);
 }
 
 // ---- Settlements (built with the map) -------------------------------------------------------------------------
@@ -163,9 +169,10 @@ function setupFactions() {
   state.npcs.push({ x: pos.x, z: pos.z, fac: f, settle: true, done: host, hostile: host, seen: false, kind: FACTIONS[f].fig, n: f === 'disertori' ? 3 : 2, mk: factionEvent, r: f === 'disertori' && S ? 12 : null, stato: n.st });
   // iteration 159: the settlement's state and the faction's strength, from the campaign (js/systems/territory.js)
   const st = n.st && n.st !== 'tranquillo' ? ', insediamento ' + SETTLE_STATES[n.st].name : '';
-  say('SITREP', 'Zona dei ' + FACTIONS[f].name + ' (' + repLabel(f) + st + ', forza ' + facStr(f) + '): ' + FACTIONS[f].place + '.', FACTIONS[f].col);
+  say('SITREP', 'Zona ' + ({ culto: 'del ', mercanti: 'della ' }[f] || 'dei ') + FACTIONS[f].name + ' (' + repLabel(f) + st + ', forza ' + facStr(f) + '): ' + FACTIONS[f].place + '.', FACTIONS[f].col);
   if (n.st === 'occupato' && n.orig) say('SITREP', 'Era dei ' + FACTIONS[n.orig].short + ': i ' + FACTIONS[f].short + ' l\'hanno preso, i vecchi abitanti sono profughi.', '#ff9a7a');
   if (n.st === 'fiorente' && !host && !n.volunteers) { n.volunteers = true; joinSquad(['recruit', 'recruit'], 'Volontari (' + FACTIONS[f].short + ')', pos.x, pos.z); say(FACTIONS[f].short, 'Le cose vanno bene, grazie a voi: due dei nostri vengono con voi.', '#9fe3a0'); }
+  if (!host) warBattle(n, pos, f); // iteration 160: a faction at war, the battle may already be on
   if (host) { // they remember: an armed welcome
     state.facRaidT = 8; state.facRaidAt = { x: pos.x, z: pos.z, f };
     say(FACTIONS[f].short, 'Sei sulla nostra lista, comandante. Non uscirai vivo da qui.', '#ff7a6a');
@@ -185,6 +192,10 @@ function factionUpdate(dt) {
   for (const p of state.npcs) if (p.settle && p.done && !p.hostile && !p.spent && Math.hypot(p.x - tk.x, p.z - tk.z) > (p.r || tune.npc_radius) + 8) {
     if (factionEvent(p).choices.some(c => !c.leave)) p.done = false; else p.spent = true;
   }
+  for (const q of state.quests) if (q.war && !q.done && q.g && state.t > q.until && q.g.members.some(m => m.alive)) { // iteration 160: the assault held out
+    q.done = true; q.failed = true; const nf = state.node.faction;
+    if (nf) { setSettle(state.node, 'crisi', facThe(q.foe, 1) + ' hanno messo in crisi ' + placeName(state.node) + ' ' + facOf(nf) + '.'); say(FACTIONS[nf].short, 'Non ce l\'abbiamo fatta. Il borgo è perduto.', '#ff7a6a'); }
+  }
   if (state.facGroups) for (const g of state.facGroups) if (!g.counted && g.members.length && g.members.every(m => !m.alive)) { g.counted = true; addStr(g.fac, -1, 'i loro uomini caduti'); } // iteration 159
   if (state.facRaidT > 0) { state.facRaidT -= dt; if (state.facRaidT <= 0) { const A = state.facRaidAt; factionAttack(A.f, A.x, A.z, 5); } }
   for (const q of state.quests) {
@@ -196,7 +207,7 @@ function factionUpdate(dt) {
       if (q.g && q.g.members.every(m => !m.alive)) {
         q.done = true; state.scrap += q.scrap; sfx('coin'); joinSquad(['recruit', 'recruit'], 'Milizia (' + FACTIONS[hf].short + ')', q.site.x, q.site.z); tk.hp = Math.min(tk.maxhp, tk.hp + tk.maxhp * 0.3);
         say(who, 'Siamo salvi! ' + q.scrap + ' rottami, riparazioni e due dei nostri con voi.', '#9fe3a0'); addRep(hf, 25);
-        setSettle(state.node, 'fiorente', 'Hai difeso ' + placeName(state.node) + ' dei ' + FACTIONS[hf].short + ': ora è fiorente.'); addStr(hf, 1, 'difesi dal carro');
+        setSettle(state.node, 'fiorente', 'Hai difeso ' + placeName(state.node) + ' ' + facOf(hf) + ': ora è fiorente.'); addStr(hf, 1, 'difesi dal carro'); addDeed('difesi'); // iteration 160
       }
     }
   }
@@ -204,6 +215,21 @@ function factionUpdate(dt) {
     p.was = true; addRep('culto', -8); say('Culto', 'Hai profanato un relitto sacro. Il Culto ti osserva.', '#e8905a');
     if (repLabel('culto') === 'ostili' && !state.cultMad) { state.cultMad = true; const S = world.sites.settle; factionAttack('culto', S ? S.x : tk.x + 20, S ? S.z : tk.z + 20, 4); }
   }
+}
+/**
+ * Iteration 160: the sector's faction is at war and a foe holds a sector next to it: by tune.war_battle the foe's men
+ * are already assaulting the settlement, and holding them off is a job (the defend job, with a time limit).
+ */
+function warBattle(n, pos, f) {
+  if (typeof warFoes !== 'function' || !state.camp.wars) return;
+  const foes = warFoes(f).filter(g => n.next.some(id => state.camp.nodes[id].faction === g)); if (!foes.length || rng() >= tune.war_battle) return;
+  const foe = foes[0];
+  let p = null; for (let k = 0; k < 30 && !p; k++) { const a = rng() * 6.28, x = pos.x + Math.sin(a) * 36, z = pos.z + Math.cos(a) * 36; if (x > 6 && z > 6 && x < world.N - 6 && z < world.N - 6 && walkable(Math.floor(x), Math.floor(z))) p = { x, z }; }
+  if (!p) return;
+  const g = factionAttack(foe, p.x, p.z, 4); g.alert = false; g.known = { x: pos.x, z: pos.z }; g.base = { x: pos.x, z: pos.z };
+  for (const q of state.npcs) if (q.fac === foe) q.hostile = true;
+  state.quests.push({ kind: 'defend', war: true, foe, site: { x: pos.x, z: pos.z }, at: 0, g, until: state.t + tune.war_hold, scrap: tune.job_scrap, giver: FACTIONS[f].short, text: 'Respingi l\'assalto ' + facOf(foe) });
+  say('SITREP', 'Battaglia in corso: ' + facThe(foe) + ' assaltano ' + FACTIONS[f].place + '. Se li respingi entro ' + fmtT(tune.war_hold) + ', il posto è salvo.', '#ff9a7a');
 }
 /** The faction's fighters turn on the tank: a group of armed men from (x,z), alerted. */
 function factionAttack(f, x, z, n) {
