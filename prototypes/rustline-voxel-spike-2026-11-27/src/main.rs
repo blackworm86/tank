@@ -25,6 +25,7 @@ mod render;
 mod settle;
 mod smoke;
 mod statics;
+mod units;
 mod voxel;
 mod water;
 mod worldgen;
@@ -100,6 +101,9 @@ struct SpikeConfig {
     physics: Option<physics::PhysCfg>,
     #[serde(default)]
     rain: Option<RainCfg>,
+    /// S5.1: the fifty units.
+    #[serde(default)]
+    units: Option<units::UnitsCfg>,
     material: Vec<materials::MaterialDef>,
 }
 
@@ -376,6 +380,8 @@ struct LoadEvent {
 /// State of the load test.
 #[derive(Resource, Default)]
 struct LoadRun {
+    /// S5.2: frames left out for the cuts' screenshots.
+    shot_skipped: u32,
     frame: u32,
     t0: Option<f64>,
     shots: u32,
@@ -1191,6 +1197,11 @@ fn run_window(cfg: SpikeConfig) {
         render::set_shader_path(&cfg.render.shader);
         let init = build_voxel_init(&cfg);
         let uploads = render::UploadQueue::default();
+        if let Some(u) = cfg.units.as_ref().filter(|u| u.enabled) {
+            app.insert_resource(units::UnitsCfgRes(u.clone()))
+                .insert_resource(units::UnitSun(Vec3::from(cfg.render.sun_dir).normalize()))
+                .insert_resource(units::UnitVoxelM(cfg.world.voxel_m));
+        }
         app.add_plugins((MaterialPlugin::<render::VoxelMaterial>::default(), MaterialPlugin::<render::PieceMaterial>::default()))
             .insert_resource(init)
             .insert_resource(uploads.clone())
@@ -1214,6 +1225,7 @@ fn run_window(cfg: SpikeConfig) {
                     mark::<3>,
                     settle_update,
                     rain_test,
+                    (units::spawn_units, units::update_units).chain(),
                     mark::<4>,
                     elements_update,
                     commit_world,
@@ -1242,6 +1254,12 @@ struct Spin;
 /// split at the marks) and how much of the frame was outside it (render, extract, present, Bevy's own).
 static MARKS: std::sync::Mutex<[Option<Instant>; 6]> = std::sync::Mutex::new([None; 6]);
 static LAST_END: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
+/// S5.2: frames the load test leaves out because the cuts' harness spent them (a screenshot's read-back, the row's
+/// nvidia-smi call when the cuts finish): not the scene's.
+static HARNESS_SKIP: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// S5.2: the previous frame's split line: a frame's delta is mostly the frame before it.
+static LAST_SPLIT: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 
 fn mark<const N: usize>() {
     MARKS.lock().unwrap()[N] = Some(Instant::now());
@@ -1250,7 +1268,7 @@ fn mark<const N: usize>() {
 fn frame_split(time: Res<Time>) {
     let end = Instant::now();
     let prev_end = LAST_END.lock().unwrap().replace(end);
-    if std::env::var("FRAME_LOG").is_err() || time.delta_secs() <= 0.0166 {
+    if std::env::var("FRAME_LOG").is_err() {
         return;
     }
     let m = *MARKS.lock().unwrap();
@@ -1258,11 +1276,16 @@ fn frame_split(time: Res<Time>) {
         (Some(a), Some(b)) => (b - a).as_secs_f64() * 1000.0,
         _ => -1.0,
     };
-    eprintln!(
-        "divisione: frame {:.1} ms; colpi e prove {:.2}, crolli {:.2}, fisica (tutta) {:.2}, pose {:.2}, elementi e commit {:.2}, resto dell'Update {:.2}; fuori dall'Update (dalla fine del precedente) {:.2} ms",
-        time.delta_secs() * 1000.0, ms(m[0], m[1]), ms(m[1], m[2]), ms(m[2], m[3]), ms(m[3], m[4]), ms(m[4], m[5]), ms(m[5], Some(end)),
-        ms(prev_end, m[0])
+    let line = format!(
+        "t {:.2} s, frame {:.1} ms; colpi e prove {:.2}, crolli {:.2}, fisica (tutta) {:.2}, pose {:.2}, elementi e commit {:.2}, resto dell'Update {:.2}; fuori dall'Update (dalla fine del precedente) {:.2} ms",
+        time.elapsed_secs(), time.delta_secs() * 1000.0, ms(m[0], m[1]), ms(m[1], m[2]), ms(m[2], m[3]), ms(m[3], m[4]), ms(m[4], m[5]),
+        ms(m[5], Some(end)), ms(prev_end, m[0])
     );
+    let prev = std::mem::replace(&mut *LAST_SPLIT.lock().unwrap(), line.clone());
+    if time.delta_secs() > 0.0166 {
+        eprintln!("divisione: {line}
+  il frame prima: {prev}");
+    }
 }
 
 fn setup(
@@ -1934,7 +1957,7 @@ fn load_test(
     mut log: ResMut<ShotLog>,
     mut el: ResMut<Elements>,
     mut run: ResMut<LoadRun>,
-    cut: Res<CutRun>,
+    (cut, unit_log): (Res<CutRun>, Option<Res<units::Units>>),
     mut exit: MessageWriter<AppExit>,
 ) {
     let Some(l) = cfg.load.as_ref().filter(|l| l.enabled) else { return };
@@ -2023,7 +2046,15 @@ fn load_test(
     let fired = (log.shots.len() - before) as u32;
     let gpu = opaque_gpu_ms(&diagnostics).unwrap_or(-1.0);
     let dt = time.delta().as_secs_f64() * 1000.0;
-    run.frames.push((dt, change, gpu, fired));
+    // S5.2: the frames of a screenshot the cuts take (the fall of the tower; a 1080p read-back, 18-40 ms) are not the
+    // scene's: the cuts' row leaves out the 10 after it, and so does this one now.
+    let _ = &cut;
+    if HARNESS_SKIP.load(std::sync::atomic::Ordering::Relaxed) > 0 {
+        HARNESS_SKIP.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+        run.shot_skipped += 1;
+    } else {
+        run.frames.push((dt, change, gpu, fired));
+    }
     let live = vox.world.bricks_in_use();
     run.bricks_peak = run.bricks_peak.max(live);
     if t < l.duration_s {
@@ -2116,6 +2147,12 @@ fn load_test(
             run.events, l.event.len(), run.fires_peak, el.burnt, run.smoke_peak, su.len()
         )
     };
+    // S5.1: what the units did and cost.
+    let note = match unit_log.as_ref() {
+        Some(u) => format!("{note}; {}", u.summary()),
+        None => note,
+    };
+    let note = if run.shot_skipped > 0 { format!("{note}; {} frame tolti per gli screenshot e la chiusura della riga dei tagli (nvidia-smi)", run.shot_skipped) } else { note };
     info!("{} {}: fps {:.1}, worst {worst:.2} ms, p99 {p99:.2} ms; {note}", cfg.measure.phase, cfg.measure.scenario, 1000.0 / avg);
     let row = format!(
         "{}\t{}\t{}\t{:.1}\t{worst:.2}\t{p99:.2}\t{vram}\t{ram}\t{note}\n",
@@ -3160,7 +3197,9 @@ fn scripted_cuts(
     run.frame += 1;
     if let Some(at) = run.exit_at {
         let load_on = cfg.load.as_ref().is_some_and(|l| l.enabled);
-        if run.frame >= at && cfg.measure.exit_when_done && (!load_on || load.done) {
+        // S5.2: after the load test's own exit frame, so its last screenshot is saved first.
+        let load_out = load.exit_at.is_some_and(|a| load.frame >= a);
+        if run.frame >= at && cfg.measure.exit_when_done && (!load_on || load_out) {
             exit.write(AppExit::Success);
         }
         return;
@@ -3278,11 +3317,13 @@ fn scripted_cuts(
     if !run.fall_shot && !c.fall_screenshot.is_empty() && run.first_birth.is_some_and(|t| time.elapsed_secs() - t >= c.fall_after_s) {
         run.fall_shot = true;
         run.skip = 10;
+        HARNESS_SKIP.store(10, std::sync::atomic::Ordering::Relaxed);
         commands.spawn(Screenshot::primary_window()).observe(save_to_disk(c.fall_screenshot.clone()));
     }
     if !run.creak_shot && !c.creak_screenshot.is_empty() && col.zones.list.iter().any(|z| z.creak_until.is_some()) {
         run.creak_shot = true;
         run.skip = 10;
+        HARNESS_SKIP.store(10, std::sync::atomic::Ordering::Relaxed);
         commands.spawn(Screenshot::primary_window()).observe(save_to_disk(c.creak_screenshot.clone()));
     }
     let last = c.cut.iter().map(|k| k.frame).chain(c.shell.iter().map(|s| s.frame)).max().unwrap_or(0);
@@ -3308,6 +3349,8 @@ fn scripted_cuts(
         return;
     }
     run.done = true;
+    let t_fin = Instant::now();
+    HARNESS_SKIP.store(10, std::sync::atomic::Ordering::Relaxed);
     if !c.view.screenshot.is_empty() {
         commands.spawn(Screenshot::primary_window()).observe(save_to_disk(c.view.screenshot.clone()));
     }
@@ -3484,6 +3527,9 @@ fn scripted_cuts(
         today(), cfg.measure.phase, cfg.measure.scenario, 1000.0 / avg.max(1e-6)
     );
     append_perf_row(&cfg.measure.perf_tsv, &row);
+    if std::env::var("FRAME_LOG").is_ok() {
+        eprintln!("chiusura della riga dei tagli: {:.1} ms (statistiche, nvidia-smi, riga)", t_fin.elapsed().as_secs_f64() * 1000.0);
+    }
 }
 
 /// S4.1-S4.2, mode "collapse": builds the map, then for every zone times the copy and the analysis (median and worst of

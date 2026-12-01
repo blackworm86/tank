@@ -1,0 +1,21 @@
+# PROTOTYPE - NOT FOR PRODUCTION
+# S5.1 (PLAN.md S5): the fifty units alone, walking for 20 s with the camera orbiting close, no shells: their main-thread
+# cost a frame (budget 0.5 ms, DESIGN.md section 7) and a screenshot of them on the ground with their shadows.
+#   cargo run --release -- spike.toml s5/units.toml
+
+[measure]
+phase = "S5.1"
+scenario = "50 unità (10 carri, 40 soldati) che camminano sulla mappa delle altezze per 20 s, camera in orbita vicina, nessun colpo"
+exit_when_done = true
+
+[load]
+enabled = true
+duration_s = 20.0
+rate_hz = 0.0
+focus_m = [130.0, 175.0]
+dist_m = 45.0
+frames_tsv = "evidence/s5-1-frames.tsv"
+screenshot = "evidence/s5-1-units.png"
+
+[units]
+enabled = true
