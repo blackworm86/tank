@@ -73,7 +73,7 @@ function updateUnits(dt) {
       if (e.team && e.q >= 5) foeGrenade(e); // the elite throw grenades
       const co = !e.team && e.veh && UT[e.kind] && UT[e.kind].coax && !t.veh && !t.garrison; // iteration 128: a man in the open gets the coax, never the gun
       const fw = co ? weapon(UT[e.kind].coax) : e.kind === 'at' && !e.team && !t.veh ? weapon('pistol') : w, ck = co ? 'cool2' : 'cool'; // the anti-tank keeps his rockets for hulls: a pistol on men
-      if (e[ck] <= 0 && aligned && (!e.moving || e.veh || fw.kind === 'bullet' || fw.move)) { fire(e, t, fw); e.revealed = true; e[ck] = fw.rate * (0.85 + rng() * 0.3) * (e.team ? 1 : (1 - (e.rank || 0) * tune.rank_rate) * modOf(e).rate * (e.nest ? tune.nest_rate : 1)); }
+      if (e[ck] <= 0 && aligned && (!e.moving || e.veh || fw.kind === 'bullet' || fw.move) && blastClear(e, t, fw)) { fire(e, t, fw); e.revealed = true; e[ck] = fw.rate * (0.85 + rng() * 0.3) * (e.team ? 1 : (1 - (e.rank || 0) * tune.rank_rate) * modOf(e).rate * (e.nest ? tune.nest_rate : 1)); }
     } else {
       if (!e.moving && e.face != null) e.heading = turnToward(e.heading, e.face, (e.veh ? hullTurn(e) * Math.PI / 180 : w && w.turn ? w.turn * Math.PI / 180 : 6) * dt);
       if (e.veh && UT[e.kind].w && e.kind !== 'td') e.turretYaw = turnToward(e.turretYaw, watchYaw(e), Math.min(turretRate(e), tune.turret_return * 2) * dt);
@@ -607,7 +607,46 @@ function heightK(e, t) { const dh = (e.y + eyeH(e)) - (t.y + chestH(t)); return 
  * to t and short of it: he holds his fire. strayHit: a round that missed flies on to where it struck; the first unit of
  * either side within ff_lane of its way (past ff_safe, not the shooter, not the target) is hit with ff_stray.
  */
+/**
+ * Iteration 170 (the director: "il soldato anticarro ha tentato di sparare a un carro nemico dal piano alto senza tenere
+ * conto dell'ostacolo che rappresentava l'edificio in cui erano [...] il razzo impattava subito contro l'edificio"): where
+ * a man's rocket leaves when he fires at t (fire() launches it from here): he rises over his cover to fire, a standing muzzle.
+ */
+function blastMuzzle(e, t) {
+  const a = angTo(e, t);
+  return { x: e.x + Math.sin(a) * 0.6, y: e.y + Math.max(eyeH(e), 1.5) - 0.2, z: e.z + Math.cos(a) * 0.6 };
+}
+/**
+ * True when a rocket's straight path from (x, y, z) to the point (tx, ty, tz) strikes nothing before the last
+ * rocket_clear_end of it. A man inside a building sees through its walls (lineClearPast, the windows), his rocket does not.
+ */
+function blastLineClear(x, y, z, tx, ty, tz) {
+  const dx = tx - x, dy = ty - y, dz = tz - z, L = Math.hypot(dx, dy, dz);
+  const stop = L - tune.rocket_clear_end, n = Math.ceil(stop / 0.1); // 10 cm steps: a structure's walls are 25 cm thick (the round itself steps 20 cm)
+  for (let i = 1; i <= n; i++) { const k = Math.min(stop, i * 0.1) / L; if (solidF(x + dx * k, y + dy * k, z + dz * k)) return false; }
+  return true;
+}
+/**
+ * Whether e may launch weapon w at t: a man's rocket that would strike a wall on its way (his own building's) is held.
+ * The point it flies to (its spread drawn here) is kept for fire() in e.rkAim, so the path looked at is the one it takes;
+ * inside a building he fires from his window, not on his way to it.
+ */
+function blastClear(e, t, w) {
+  e.rkAim = null;
+  if (w.kind !== 'rpg' || e.veh) return true;
+  if (e.garrison && e.slotGo) return false;
+  const M = blastMuzzle(e, t), A = { x: t.x + (rng() - 0.5) * 1.5, y: t.y + chestH(t), z: t.z + (rng() - 0.5) * 1.5 };
+  if (blastLineClear(M.x, M.y, M.z, A.x, A.y, A.z)) { e.rkAim = A; return true; }
+  e.blockT = state.t;
+  if (!e.team && e.squad && state.t - (e.squad.blockSayT || -99) > tune.rocket_block_say) { // ours tell the radio, once in a while
+    e.squad.blockSayT = state.t;
+    const who = UT[e.kind] ? UT[e.kind].name : 'Anticarro';
+    say(e.squad.name, who + (e.garrison ? ': da qui il razzo prende il muro, non tiro. Spostateci.' : ": niente tiro, c'è un ostacolo davanti."), '#ffb070');
+  }
+  return false;
+}
 function friendInLine(e, t) {
+  if (!tune.friendly_fire) return false; // iteration 170: no friendly fire, nothing to hold fire for
   const vx = t.x - e.x, vz = t.z - e.z, L2 = vx * vx + vz * vz; if (L2 < 1) return false;
   for (const o of state.ents) {
     if (o === e || o === t || !o.alive || o.team !== e.team || o.inside || o.surr != null) continue;
@@ -621,7 +660,7 @@ function strayHit(e, t, ax, ay, az, bx, by, bz, w) {
   const vx = bx - ax, vy = by - ay, vz = bz - az, L2 = vx * vx + vy * vy + vz * vz; if (L2 < 1) return null;
   let best = null, bs = 2;
   for (const o of state.ents) {
-    if (o === e || o === t || !o.alive || o.inside || o.surr != null) continue;
+    if (o === e || o === t || !o.alive || o.inside || o.surr != null || (!tune.friendly_fire && o.team === e.team)) continue; // iteration 170: a stray round passes his own side
     const cy = o.y + chestH(o), s = ((o.x - ax) * vx + (cy - ay) * vy + (o.z - az) * vz) / L2; if (s <= 0 || s > 1 || s >= bs) continue;
     if (s * s * L2 < tune.ff_safe ** 2) continue;
     const px = ax + vx * s - o.x, py = ay + vy * s - cy, pz = az + vz * s - o.z, r = o.veh ? o.rad : tune.ff_lane;
@@ -672,8 +711,10 @@ function fire(e, t, w) {
     if ((w.chip || (suppressing(e) && t === e.pref)) && !t.veh && t.alive) { if (!suppressed(t) && t.team === 1) floatText(t.x, t.y + 2.4, t.z, 'soppresso', '#9fd8ff'); t.supT = state.t + tune.suppress_time * modOf(e).sup * (e.nest ? tune.nest_sup : 1); }
     sfx(w.snd || 'small', e.x, e.z);
   } else if (w.kind === 'rpg') {
-    launch({ kind: 'rpg', team: e.team, owner: e, dmg: w.dmg, blast: w.blast }, mx, my, mz, t.x + (rng() - 0.5) * 1.5, t.y + chestH(t), t.z + (rng() - 0.5) * 1.5, tune.rpg_speed, 3);
-    muzzle(mx, my, mz, 0.6); sfx('rpg', e.x, e.z);
+    const M = blastMuzzle(e, t); // iteration 170: from where blastClear looked
+    const A = e.rkAim || { x: t.x + (rng() - 0.5) * 1.5, y: t.y + chestH(t), z: t.z + (rng() - 0.5) * 1.5 }; e.rkAim = null; // the point blastClear looked along
+    launch({ kind: 'rpg', team: e.team, owner: e, dmg: w.dmg, blast: w.blast }, M.x, M.y, M.z, A.x, A.y, A.z, tune.rpg_speed, 3);
+    muzzle(M.x, M.y, M.z, 0.6); sfx('rpg', e.x, e.z);
   } else if (w.kind === 'mortar') {
     const sc = tune.mortar_scatter * modOf(e).scatter, tx = t.x + (rng() - 0.5) * 2 * sc, tz = t.z + (rng() - 0.5) * 2 * sc;
     const D = Math.hypot(tx - e.x, tz - e.z);

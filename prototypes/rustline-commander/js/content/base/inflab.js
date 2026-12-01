@@ -82,7 +82,7 @@ function labFigure(id) {
   }
   const add = n => { const c = THREE.AnimationUtils.makeClipAdditive(ASSETS.anims[id].find(c => c.name === n).clone(), 0); const a = mixer.clipAction(c); a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = false; return a; };
   Object.assign(L, { id, name: (ASSETS.cat[id] || {}).name || id, fig, meta, mixer, clips, fire: add('fire'), hit: add('hit'),
-    spine: fig.getObjectByName('spine'), chest: fig.getObjectByName('chest'), muzzle: fig.getObjectByName('FXmuzzle'),
+    spine: fig.getObjectByName('spine'), chest: fig.getObjectByName('chest'), q0: null, muzzle: fig.getObjectByName('FXmuzzle'),
     height: bb.max.y - bb.min.y, tris: (root && root.userData.tris) || 0, budget: (root && root.userData.budget) || 0,
     lods, lodTris: JSON.parse((root && root.userData.lods) || '[]'), lod: 0, lo: null, up: null, loName: '', upName: '' });
   mixer.addEventListener('finished', e => labFinished(e.action));
@@ -241,7 +241,9 @@ function labUpdate(dt) {
     const Hy = n => (L.meta[n] && L.meta[n].hips_yaw || 0) * Math.PI / 180;
     L.tw = aimKey && L.stance !== 'prone' ? Math.max(-1.75, Math.min(1.75, labAngle(aimYaw - L.yaw) + Hy(L.upName) - Hy(L.loName))) : 0;
   } else L.tw = 0;
+  if (L.q0) { L.spine.quaternion.copy(L.q0[0]); L.chest.quaternion.copy(L.q0[1]); } // iteration 170: the clean pose back first (soldiers.js soldierAnimate)
   L.mixer.update(d);
+  if (L.spine && L.chest) { L.q0 = L.q0 || [new THREE.Quaternion(), new THREE.Quaternion()]; L.q0[0].copy(L.spine.quaternion); L.q0[1].copy(L.chest.quaternion); }
   if (L.tw) { const q = new THREE.Quaternion(); q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), L.tw * 0.4); L.spine.quaternion.multiply(q); q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), L.tw * 0.6); L.chest.quaternion.multiply(q); }
   L.fig.position.set(L.x, 0, L.z); L.fig.rotation.y = L.yaw; L.shadow.position.set(L.x, 0.02, L.z);
   L.flashT -= d; L.flash.visible = L.tracer.visible = L.flashT > 0;

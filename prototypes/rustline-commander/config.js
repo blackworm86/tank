@@ -96,6 +96,9 @@ window.CONFIG = {
   soldier_models: { value: 1, min: 0, max: 1, step: 1 },          // iteration 165: the soldiers built in Blender (js/soldiers.js) in play; 0 the code-built figures
   soldier_lod1: { value: 55, min: 10, max: 200, step: 5 },        // iteration 165: metres from the camera past which a soldier is drawn with his LOD1 (about 40% of the triangles)
   soldier_lod2: { value: 115, min: 20, max: 300, step: 5 },       // ... and with his LOD2 (about 14%), his animation stepped every other frame
+  soldier_twist_rate: { value: 5, min: 1, max: 20, step: 0.5 },   // iteration 170: radians a second the torso turns (and tilts) toward its target: eased, no jumps
+  soldier_tilt_sign: { value: 1, min: -1, max: 1, step: 2 },     // which way the chest's X axis tilts up (the rig's frame)
+  soldier_tilt_lean: { value: 1, min: -1, max: 1, step: 0.1 },  // how much of the legs' clip's pelvis lean (its hips_pitch against the aim's) the chest takes back
   veh_rust: { value: 0.75, min: 0, max: 1, step: 0.05 },        // V6: rust patches and runs on the vehicles' paint
   veh_chip: { value: 0.6, min: 0, max: 1, step: 0.05 },         // V6: paint chipped to the bare steel
   veh_grime: { value: 0.55, min: 0, max: 1, step: 0.05 },       // V6: mud on the running gear and the lower hull, dust on top
@@ -889,6 +892,10 @@ window.CONFIG = {
   q5_band: { value: 0.6, min: 0.3, max: 1, step: 0.05 },          // the elite's fighting distance, times the others': close enough to throw grenades
   foe_nade_cd: { value: 9, min: 3, max: 30, step: 1 },            // seconds between an elite rifleman's grenades
   ai_foe_rocket_men: { value: 2.5, min: 1, max: 6, step: 0.5 },   // iteration 125: a raider rocket man keeps his rockets for hulls: men this x later
+  friendly_fire: { value: 0, min: 0, max: 1, step: 1 },           // iteration 170 (the director: "togli il fuoco amico, è fin troppo punitivo"): 0 = nobody is hurt by his own side (rounds, blasts, fire, the salvo's back-blast) and nobody holds fire for a friend in the line; 1 = iteration 125's friendly fire
+  rocket_clear_end: { value: 2, min: 0, max: 6, step: 0.5 },     // iteration 170: a man's rocket is launched only when its path is clear to within this of the target
+  rocket_window: { value: 6, min: 0, max: 20, step: 1 },           // iteration 170: in a building, the score of a window the rocket goes out of (against the height he likes, 1 a metre off)
+  rocket_block_say: { value: 15, min: 3, max: 60, step: 1 },       // iteration 170: seconds between two radio calls of a rocket man with no shot
   ff_safe: { value: 2.5, min: 0, max: 6, step: 0.5 },              // friendly fire: nobody within this of the shooter is hit by his round or blocks him
   ff_lane: { value: 0.6, min: 0.2, max: 1.5, step: 0.05 },         // half-width of a man in a round's way
   ff_stray: { value: 0.35, min: 0, max: 1, step: 0.05 },           // chance a missed round hits the first man in its way

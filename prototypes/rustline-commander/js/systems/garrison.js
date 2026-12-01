@@ -84,7 +84,14 @@ function bldSlotFor(b, m, t, used) {
   cand.sort((a, b2) => b2.sc - a.sc);
   if (t) { // a window with a line of fire, looked for among the best half-dozen of each height only (an attic with no window loses to a floor with one)
     const seen = {};
-    for (const c of cand) { if ((seen[c.y] = (seen[c.y] || 0) + 1) > 6) continue; if (lineClearPast(c.s.x, b.g + c.y + 1.5, c.s.z, t.x, (t.y ?? b.g) + chestH(t), t.z, b, null)) c.sc += 4; }
+    // iteration 170: a rocket man wants a window his rocket goes out of, not one he only sees from (blastLineClear)
+    const rk = m.kind === 'at' || m.kind === 'r_rpg';
+    for (const c of cand) {
+      if ((seen[c.y] = (seen[c.y] || 0) + 1) > (rk ? 12 : 6)) continue;
+      if (!lineClearPast(c.s.x, b.g + c.y + 1.5, c.s.z, t.x, (t.y ?? b.g) + chestH(t), t.z, b, null)) continue;
+      c.sc += 4;
+      if (rk) { const a = Math.atan2(t.x - c.s.x, t.z - c.s.z); if (blastLineClear(c.s.x + Math.sin(a) * 0.6, b.g + c.y + 1.3, c.s.z + Math.cos(a) * 0.6, t.x, (t.y ?? b.g) + chestH(t), t.z)) c.sc += tune.rocket_window; }
+    }
     cand.sort((a, b2) => b2.sc - a.sc);
   }
   return cand[0];
