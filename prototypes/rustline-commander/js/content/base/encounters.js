@@ -179,3 +179,32 @@ registerScheda('ins_ratti', { dove: { insediamento: 'ratti' },
     { testo: 'Cacciali via (i relitti tornano liberi)', effetti: [['rep', 'fazione', -35], ['attacco', 'fazione', 3], ['flag', 'rats', false]], esito: 'I Ratti montano in sella e aprono il fuoco!' },
     { testo: 'Lasciali in pace', uscita: true, esito: '"Saggio, comandante."' },
   ] });
+
+// ---- What the region's turn leaves behind (iteration 159: js/systems/territory.js) ---------------------------------
+// A settlement in crisis (any faction's), the people driven out of an occupied sector, the survivors in the ruins.
+registerScheda('ins_crisi', { dove: { insediamento: '*' }, priorita: 20, richiede: [['stato_insediamento', 'crisi']],
+  testo: 'Fumo dalle case, feriti sulla soglia. "I predoni sono passati due notti fa. Torneranno, e non abbiamo più niente."',
+  scelte: [
+    { testo: 'Lascia viveri e medicine ({costo} rottami)', costo: 40, ripeti: 'insediamento', chiave: 'aiuto_crisi',
+      effetti: [['rep', 'fazione', 15], ['stato_insediamento', 'tranquillo'], ['forza', 'fazione', 1]], esito: 'Il posto si rimette in piedi. Non lo dimenticheranno.' },
+    { testo: 'Resta a difenderli dalla prossima razzia', ripeti: 'insediamento', chiave: 'def_crisi',
+      effetti: [['incarico', { kind: 'defend', site: 'qui', at: '+raid_delay', scrap: 'tune.job_scrap', giver: 'fazione', text: 'Difendi l\'insediamento in crisi' }]],
+      esito: 'Torneranno presto. Prepara le difese: se li respingi, il posto rifiorisce.' },
+    { testo: 'Non possiamo fermarci', uscita: true, esito: 'Ti guardano andare via. Al prossimo turno, forse, non ci saranno più.' },
+  ] });
+registerScheda('profughi', { dove: 'strada', fazione: null, priorita: 10, richiede: [['stato_settore', 'occupato']], figura: 'recruit', figure: 3, titolo: 'Profughi',
+  testo: 'Carretti, bambini, un vecchio con un fucile. "Eravamo dei {orig}. I nuovi padroni ci hanno cacciati dalle nostre case."',
+  scelte: [
+    { testo: 'Prendi con te chi sa combattere', effetti: [['arruola', ['recruit', 'recruit'], 'Profughi armati', { d: 3 }]], esito: 'Due di loro salgono sul carro. Gli altri riprendono la strada.' },
+    { testo: 'Dai loro dei viveri (20 rottami)', costo: 20, effetti: [['rep', 'orig', 12]], esito: '"Lo racconteremo a chi è rimasto dei nostri."' },
+    { testo: 'Non possiamo aiutarvi', uscita: true, esito: 'Si fanno da parte per lasciar passare il carro.' },
+  ] });
+registerScheda('superstiti_rovine', { dove: 'strada', fazione: null, priorita: 10, richiede: [['stato_settore', 'distrutto']], figura: 'recruit', figure: 2, titolo: 'Tra le rovine',
+  testo: '"Era il nostro borgo. Dei {orig} di qui siamo rimasti noi." Tra le macerie, qualcosa si può ancora recuperare.',
+  scelte: [
+    { testo: 'Portali via con te', effetti: [['arruola', ['recruit', 'recruit'], 'Superstiti', { d: 3 }]], esito: 'Raccolgono quel poco che hanno e salgono dietro al carro.' },
+    { testo: 'Scava tra le macerie', esiti: [
+      { p: 0.6, testo: 'Casse intatte sotto un tetto crollato: 35 rottami.', effetti: [['rottami', 35]] },
+      { p: 0.4, testo: 'I predoni aspettavano chi sarebbe venuto a scavare!', effetti: [['imboscata', 4]] }] },
+    { testo: 'Lasciali alle loro rovine', uscita: true, esito: 'Il fumo resta dietro di te.' },
+  ] });

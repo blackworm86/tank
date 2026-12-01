@@ -421,6 +421,25 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Le fazioni sul territorio (iterazione 159; il direttore: "Approvo, procedi"). È la seconda iterazione del passo 4,
+  in `js/systems/territory.js`. Zone: all'inizio ogni fazione mette radici in un settore che le somiglia (Coloni ai
+  pozzi, Mercanti sulla strada grande, Culto nel deserto o nelle terre bruciate, Ratti in città, Disertori su un
+  passo) e cresce lungo le strade fino a 3-4 settori (`zone_min`), prima quelli simili; un quarto della regione resta
+  di nessuno. Sulla mappa ogni settore ha l'anello del colore di chi lo tiene e il segno dello stato. Stati
+  dell'insediamento: fiorente (prezzi -15%, `thrive_discount`; due volontari all'arrivo; regge il fronte un turno),
+  tranquillo, in crisi (la scheda `ins_crisi`, per tutte le fazioni: viveri per 40 rottami o la difesa dalla
+  razzia), occupato (lo tiene un'altra fazione; sulla strada i profughi della vecchia) e distrutto (rovine al posto
+  dell'insediamento, superstiti sulla strada). Rapinare un insediamento lo mette in crisi; difenderlo lo fa fiorire.
+  Forza 1-5 per fazione (parte da 2-4): più uomini e di grado più alto quando attaccano, un mezzo armato a 5; sale
+  con gli aiuti e le difese, scende con le razzie subite, gli uomini caduti, gli insediamenti persi e ogni 2 settori
+  presi dal fronte (`front_loss_str`); a 0 la fazione sparisce e i suoi settori diventano rovine. Il turno del mondo, a
+  ogni mossa: il fronte rade i settori che raggiunge; una crisi che dura 2 turni (`crisis_turns`) diventa
+  un'occupazione del vicino forte o un rogo; una fazione a forza 4-5 si allarga o razzia un vicino più debole
+  (`expand_chance`), una a forza 1 abbandona un settore di confine (`retreat_chance`). Il settore verso cui va il
+  carro resta com'era nel SITREP. Le notizie del turno stanno nel riquadro della mappa e nel SITREP d'ingresso. Su
+  200 campagne simulate: nessun errore, ogni fazione nasce nel suo carattere quando quel terreno c'è, zone sempre
+  contigue; a metà run, per campagna, circa 1,5 razzie, 1 occupazione e 1 espansione. Orologi, regola del terzo,
+  guerre e gesta sono l'iterazione 160.
 - La regione aperta e il fronte dell'Orda (iterazione 158; il direttore: "Regione aperta, ma l'avanzamento
   dell'Orda elimina opzioni; il giocatore non può tornare nei settori overrun dall'orda"). È la prima delle tre
   iterazioni del passo 4 (fazioni sul territorio). La mappa della campagna non è più a 8 colonne: è una regione con
