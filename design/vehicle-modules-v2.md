@@ -421,6 +421,20 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Il Fuciliere rifatto sul concept, con tre LOD (iterazione 164; il direttore: "Approvo, procedi. per le texture
+  proviamo con colori piatti, approvo il budget 1200/1500 se non impatta le prestazioni", dopo aver scartato il primo
+  modello e chiesto una strada senza servizi image-to-3D). Lo script `tools/asset-pipeline/concept_measure.py` misura le
+  sagome delle viste di `fuciliere-v02.png`. Il corpo è ora una pelle continua: sezioni unite lungo le ossa, con i pesi
+  sfumati alle articolazioni. L'equipaggiamento è un kit a parte: cinturone, giberne, tasche sui fianchi, bretelle,
+  cinghia, taschini, zaino. Colori piatti della palette, l'usura la fa il gioco. Il modello viene reso nella posa del
+  concept e confrontato pixel per pixel: sovrapposizione 0,84 (fronte 0,86, lato 0,89, dietro 0,79). Pesa 1487
+  triangoli (budget 1500), più due LOD dalla stessa specifica (574 e 208) sullo stesso scheletro; nel banco il tasto L
+  li alterna. Le 13 animazioni sono le stesse, sul braccio un po' più lungo del concept.
+  Il benchmark (prove `production/qa/evidence/i164_*`) è girato solo nel pannello del browser dell'app, che limita a
+  10 fps, quindi CPU e fps non si confrontano con l'iterazione 163. Il tempo GPU sì: con C, a 250 soldati e 372.000
+  triangoli, 0,17 ms (prima 0,10); la CPU di C resta sotto 0,3 ms. Il costo resta nei disegni, non nei triangoli. La
+  stessa prova in Chrome in primo piano non è partita perché la finestra non era visibile: va ripetuta con il
+  direttore al computer.
 - Il benchmark della fanteria (iterazione 163; il direttore: "Prima il benchmark", dopo la ricerca
   `reports/Fanteria RTS e pipeline Blender.md`). Dal banco fanteria, B apre una scena che disegna il Fuciliere da 24 a
   250 volte allo zoom di gioco, che camminano, corrono, mirano e si accovacciano, in quattro modi: A come oggi (uno

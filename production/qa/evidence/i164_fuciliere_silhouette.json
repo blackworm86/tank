@@ -1,0 +1,20 @@
+{
+ "front": {
+  "iou": 0.86,
+  "concept_only": 3165,
+  "model_only": 1171
+ },
+ "side": {
+  "iou": 0.885,
+  "concept_only": 1492,
+  "model_only": 841
+ },
+ "back": {
+  "iou": 0.793,
+  "concept_only": 4220,
+  "model_only": 1596
+ },
+ "all": {
+  "iou": 0.843
+ }
+}

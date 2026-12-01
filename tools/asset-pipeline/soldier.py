@@ -1,12 +1,14 @@
 # PROTOTYPE - NOT FOR PRODUCTION
 # Rustline Commander asset pipeline (design/asset-pipeline.md, Contratti: Soldati), phase 4 for the soldiers.
 #   blender -b --factory-startup -P tools/asset-pipeline/soldier.py -- <spec.json> [...]
-# The shared skeleton with the contract's bone names, the spec's rigid parts bound whole to their bones (one skinned
-# mesh, no weight painting), the weapon in the right hand, and the animations computed here, frame by frame: a small
+# The shared skeleton with the contract's bone names, the spec's parts in one skinned mesh (lofted sections with their
+# weights blended across the joints, rigid kit bound to a bone or a blend), its LODs (BODY_LOD1, BODY_LOD2) from the
+# same parts, the weapon in the right hand, and the animations computed here, frame by frame: a small
 # rig in code (a two-bone IK puts the hands on the gun and the feet on the ground, the torso and the head turn by
 # angles) gives each bone's pose, and that pose is keyed. The animations are one glTF animation each, by the contract's
 # names; their loop flag and ground speed go in the SOLDIER node's extras (anims). Exports <game>/assets/models/<id>.glb,
-# and keeps the .blend, a preview and a frame sheet of every animation in tools/asset-pipeline/out/.
+# and keeps the .blend, a preview, each LOD, a frame sheet of every animation in tools/asset-pipeline/out/, and the
+# silhouettes and flat-colour views in the concept's stance for concept_measure.py --compare (out/concept/).
 #
 # Frames: the spec and the rig work in the game's frame (metres, y up, the figure facing +z, his left on +x); Blender's
 # is x, -z, y (C below); the glTF exporter brings it back.
@@ -25,8 +27,8 @@ FPS = 24
 FWD, UP = (0, 0, 1), (0, 1, 0)
 LEFT_BONES = [
     ('upperarm.L', (0.2, 1.42, 0), (0.225, 1.13, 0), 'chest', FWD),
-    ('forearm.L', (0.225, 1.13, 0), (0.245, 0.855, 0), 'upperarm.L', FWD),
-    ('hand.L', (0.245, 0.855, 0), (0.25, 0.77, 0), 'forearm.L', FWD),
+    ('forearm.L', (0.225, 1.13, 0), (0.245, 0.84, 0), 'upperarm.L', FWD),
+    ('hand.L', (0.245, 0.84, 0), (0.25, 0.73, 0), 'forearm.L', FWD),
     ('thigh.L', (0.1, 0.92, 0), (0.1, 0.5, 0.01), 'hips', FWD),
     ('shin.L', (0.1, 0.5, 0.01), (0.1, 0.1, -0.01), 'thigh.L', FWD),
     ('foot.L', (0.1, 0.1, -0.01), (0.1, 0.03, 0.17), 'shin.L', UP),
@@ -109,29 +111,67 @@ def axis_frame(a, b):
     return frame(Y, hint, a), frame(Y, hint, b)
 
 
+def superring(M, w, d, n, e):
+    """A ring of n points round the section w x d (along the frame's X and Z), a superellipse: e 1 an ellipse, below
+    1 squarer (fuller corners)."""
+    pts = []
+    for i in range(n):
+        a = 2 * math.pi * (i + 0.5) / n; c, s = math.cos(a), math.sin(a)
+        pts.append(M @ Vector((math.copysign(abs(c) ** e, c) * w / 2, 0, math.copysign(abs(s) ** e, s) * d / 2)))
+    return pts
+
+
+def weights_of(w): return {w: 1.0} if isinstance(w, str) else dict(w)
+
+
+def loft_geo(p):
+    """A loft: rings (centre, w, d, weights) joined in order; each ring square to the path there. The weights blend
+    the bones across a joint, so the skin bends instead of breaking. mats[k] dresses the segment after ring k."""
+    R = p['rings']; n = p.get('n', 8); e = p.get('sq', 0.6)
+    cs = [Vector(r[0]) for r in R]; rings = []; W = []
+    for i, r in enumerate(R):
+        t = cs[min(i + 1, len(cs) - 1)] - cs[max(i - 1, 0)]
+        hint = FWD if abs(t.normalized().z) < 0.9 else UP
+        rings.append(superring(frame(t, hint, cs[i]), r[1], r[2], n, e)); W += [weights_of(r[3])] * n
+    c0, c1 = p.get('caps', (True, True))
+    V, F = solid(rings, c0, c1)
+    mats = p.get('mats') or [p['mat']] * (len(R) - 1)
+    M = [mats[k] for k in range(len(R) - 1) for _ in range(n)]
+    if c0: M.append(mats[0])
+    if c1: M.append(mats[-1])
+    return V, F, W, M
+
+
 def part_geo(p):
+    """(vertices, faces, per-vertex weights, per-face material) of a spec part, in the game's frame."""
     k = p['kind']
+    if k == 'loft': return loft_geo(p)
     if k == 'box':
         M = T(p['at']) @ rotw(p.get('rot', (0, 0, 0)))
         w, h, d = p['size']
-        return solid([section(M @ T((0, -h / 2, 0)), w, d), section(M @ T((0, h / 2, 0)), w, d)])
-    if k == 'fbox':
+        V, F = solid([section(M @ T((0, -h / 2, 0)), w, d), section(M @ T((0, h / 2, 0)), w, d)])
+    elif k == 'fbox':
         Ma, Mb = axis_frame(p['a'], p['b'])
-        return solid([section(Ma, p['wa'], p['da']), section(Mb, p['wb'], p['db'])])
-    if k == 'cyl':
+        V, F = solid([section(Ma, p['wa'], p['da']), section(Mb, p['wb'], p['db'])])
+    elif k == 'cyl':
         Ma, Mb = axis_frame(p['a'], p['b'])
-        return solid([ring(Ma, p['r'], p['n']), ring(Mb, p['r2'], p['n'])])
-    if k == 'dome':
+        V, F = solid([ring(Ma, p['r'], p['n']), ring(Mb, p['r2'], p['n'])])
+    elif k == 'dome':
         at = Vector(p['at']); n = p['n']
-        return solid([ring(T(at), p['r'], n), ring(T(at + Vector((0, p['h'], 0))), p['r'] * 0.72, n)])
-    raise KeyError(k)
+        V, F = solid([ring(T(at), p['r'], n), ring(T(at + Vector((0, p['h'], 0))), p['r'] * 0.72, n)])
+    else: raise KeyError(k)
+    return V, F, [weights_of(p.get('wt') or p['bone'])] * len(V), [p['mat']] * len(F)
 
 
 def mirrored(p):
-    q = json.loads(json.dumps(p)); q['bone'] = other(p['bone'])
+    q = json.loads(json.dumps(p))
+    if 'bone' in q: q['bone'] = other(p['bone'])
+    if isinstance(q.get('wt'), dict): q['wt'] = {other(b): w for b, w in q['wt'].items()}
     for key in ('at', 'a', 'b'):
         if key in q: q[key][0] = -q[key][0]
     if 'rot' in q: q['rot'][1] = -q['rot'][1]; q['rot'][2] = -q['rot'][2]
+    for r in q.get('rings', []):
+        r[0][0] = -r[0][0]; r[3] = other(r[3]) if isinstance(r[3], str) else {other(b): w for b, w in r[3].items()}
     return q
 
 
@@ -370,6 +410,53 @@ ANIMS = {  # name: (frames, loop, ground speed m/s, pose(t))
 
 
 # ---- Build ----------------------------------------------------------------------------------------------------------
+def lod_parts(parts, level):
+    """The parts for LOD level 1 (about a third of the triangles) or 2 (about a tenth): a part whose 'lod' is at or
+    below the level is left out (the small kit first); a loft keeps fewer rings (level 1: every other one where it has
+    six or more; level 2: the ends, and the middle where it has five or more) and fewer sides (level 1: 5 for 8 or
+    more, else 4; level 2: 4); 'cap2' closes a loft's end at level 2, where what it ran into is gone."""
+    out = []
+    for p in parts:
+        if p.get('lod', 9) <= level: continue
+        if p['kind'] != 'loft': out.append(p); continue
+        q = json.loads(json.dumps(p)); R = q['rings']; mats = q.get('mats') or [q['mat']] * (len(R) - 1)
+        if level == 1: keep = sorted({0, len(R) - 1, *range(0, len(R), 2)}) if len(R) >= 6 else list(range(len(R)))
+        else: keep = sorted({0, len(R) // 2, len(R) - 1}) if len(R) >= 5 else [0, len(R) - 1]
+        q['rings'] = [R[i] for i in keep]; q['mats'] = [mats[i] for i in keep[:-1]]
+        n = q.get('n', 8)
+        q['n'] = (5 if n >= 8 else 4) if level == 1 else 4
+        if level == 2 and p.get('cap2'): q['caps'] = [q['caps'][0], True]
+        out.append(q)
+    return out
+
+
+def make_body(sc, arm, name, parts, keys, gun_rest, mesh_name):
+    """One skinned mesh of the parts: each vertex in its bones' groups by the part's weights (a rigid part: one bone,
+    whole; a loft: blended across its joints); the gun's parts go from the grip into the right hand. Returns the object,
+    its triangles and the gun's vertex indices."""
+    bm = bmesh.new(); vw = []; gun_v = []; mat_index = {k: i for i, k in enumerate(keys)}
+    for p in parts:
+        V, F, Wt, Mt = part_geo(p)
+        if p.get('bone') == 'gun': V = [gun_rest @ v for v in V]; Wt = [{'hand.R': 1.0}] * len(V)
+        vs = [bm.verts.new(g2b(v)) for v in V]
+        fs = [bm.faces.new([vs[i] for i in f]) for f in F]
+        for f, m in zip(fs, Mt): f.material_index = mat_index[m]
+        bmesh.ops.recalc_face_normals(bm, faces=fs)
+        vw.extend(Wt)
+        if p.get('bone') == 'gun': gun_v.extend(range(len(vw) - len(V), len(vw)))
+    me = bpy.data.meshes.new(mesh_name); bm.to_mesh(me); bm.free()
+    for k in keys: me.materials.append(bpy.data.materials['VC.' + k])
+    body = bpy.data.objects.new(name, me); sc.collection.objects.link(body); body.parent = arm
+    vg = {}
+    for i, w in enumerate(vw):
+        tot = sum(w.values())
+        for b, x in w.items():
+            if b not in vg: vg[b] = body.vertex_groups.new(name=b)
+            vg[b].add([i], x / tot, 'REPLACE')
+    body.modifiers.new('rig', 'ARMATURE').object = arm
+    return body, sum(len(p.vertices) - 2 for p in me.polygons), gun_v
+
+
 def build(spec_path):
     spec = json.load(open(spec_path, encoding='utf-8')); sid = spec['id']
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -378,7 +465,7 @@ def build(spec_path):
     for p in spec['parts']:
         parts.append(p)
         if p.get('mirror'): parts.append(mirrored(p))
-    keys = sorted({p['mat'] for p in parts})
+    keys = sorted({m for p in parts for m in [p['mat']] + (p.get('mats') or [])})
     palette(os.path.join(os.path.dirname(spec_path), 'palette.json'), keys)
 
     # the skeleton
@@ -391,25 +478,13 @@ def build(spec_path):
     bpy.ops.object.mode_set(mode='OBJECT')
     rig = Rig(arm)
 
-    # the body: one mesh, each part's vertices in its bone's group; the gun's parts go from the grip into the right hand
-    bm = bmesh.new(); groups = {}; mat_index = {k: i for i, k in enumerate(keys)}
+    # the body, and its LODs (BODY_LOD1, BODY_LOD2: the same parts simplified, lod_parts) on the same skeleton
     gun_rest = rig.R['hand.R'] @ GRIP_R.inverted()
-    for p in parts:
-        V, F = part_geo(p); bone = p['bone']
-        if bone == 'gun': V = [gun_rest @ v for v in V]; bone = 'hand.R'
-        vs = [bm.verts.new(g2b(v)) for v in V]
-        fs = [bm.faces.new([vs[i] for i in f]) for f in F]
-        for f in fs: f.material_index = mat_index[p['mat']]
-        bmesh.ops.recalc_face_normals(bm, faces=fs)
-        groups.setdefault(bone, []).extend(vs)
-    bm.verts.index_update()
-    gidx = {b: [v.index for v in vs] for b, vs in groups.items()}
-    me = bpy.data.meshes.new(sid); bm.to_mesh(me); bm.free()
-    for k in keys: me.materials.append(bpy.data.materials['VC.' + k])
-    body = bpy.data.objects.new('BODY', me); sc.collection.objects.link(body); body.parent = arm
-    for b, idx in gidx.items(): body.vertex_groups.new(name=b).add(idx, 1.0, 'REPLACE')
-    body.modifiers.new('rig', 'ARMATURE').object = arm
-    tris = sum(len(p.vertices) - 2 for p in me.polygons)
+    body, tris, gun_v = make_body(sc, arm, 'BODY', parts, keys, gun_rest, sid)
+    lods = [tris]
+    for level in (1, 2):
+        _, t, _ = make_body(sc, arm, f'BODY_LOD{level}', lod_parts(parts, level), keys, gun_rest, f'{sid}_lod{level}')
+        lods.append(t)
     # FX.muzzle: the muzzle's point, on the right hand's bone (the game puts the flash and the tracer there)
     fx = bpy.data.objects.new('FX.muzzle', None); sc.collection.objects.link(fx); fx.empty_display_size = 0.05
     fx.parent = arm; fx.parent_type = 'BONE'; fx.parent_bone = 'hand.R'
@@ -437,7 +512,7 @@ def build(spec_path):
         arm.animation_data.action = None
         info[name] = {'loop': looped, 'speed': round(speed, 3), 'frames': frames, 'fps': FPS, 'hips_yaw': round(fn(0.0)['hips'][1][0], 2)}  # the game turns the torso by the difference when it plays one clip's legs under another's torso
     for pb in arm.pose.bones: pb.location = (0, 0, 0); pb.rotation_quaternion = (1, 0, 0, 0)
-    arm['anims'] = json.dumps(info); arm['height'] = spec.get('height', 1.8); arm['budget'] = spec['budget']; arm['tris'] = tris
+    arm['anims'] = json.dumps(info); arm['height'] = spec.get('height', 1.8); arm['budget'] = spec['budget']; arm['tris'] = tris; arm['lods'] = json.dumps(lods)
 
     os.makedirs(OUT, exist_ok=True); os.makedirs(os.path.join(GAME, 'assets', 'models'), exist_ok=True)
     glb = os.path.join(GAME, 'assets', 'models', sid + '.glb')
@@ -446,7 +521,8 @@ def build(spec_path):
                               export_animation_mode='NLA_TRACKS', export_force_sampling=True)
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, sid + '.blend'))
     sheet(sid, arm, info)
-    rep = {'id': sid, 'tris': tris, 'anims': info, 'warnings': [], 'spec': os.path.relpath(spec_path, ROOT).replace('\\', '/')}
+    if spec.get('concept_views'): silhouettes(sid, arm, body, rig, gun_v)
+    rep = {'id': sid, 'tris': tris, 'lods': lods, 'anims': info, 'warnings': [], 'spec': os.path.relpath(spec_path, ROOT).replace('\\', '/')}
     json.dump(rep, open(os.path.join(OUT, sid + '.report.json'), 'w'), indent=1)
     print('BUILD', json.dumps(rep))
 
@@ -472,13 +548,69 @@ def sheet(sid, arm, info):
         sl = bpy.data.actions[name].slots
         if len(sl): arm.animation_data.action_slot = sl[0]
         sc.frame_set(frame)
-    play('idle', 1); shoot(os.path.join(OUT, sid + '.png'), d=6.0, h=0.2, look=0.9)
-    fd = os.path.join(OUT, sid + '.frames'); os.makedirs(fd, exist_ok=True)
+    meshes = [o for o in sc.objects if o.type == 'MESH' and o.name.startswith('BODY')]
+    def only(name):
+        for o in meshes: o.hide_render = o.name != name
+    play('idle', 1)
+    for o in meshes:  # each LOD alone, closer: <id>_lod1.png, <id>_lod2.png (BODY is the preview itself)
+        if o.name != 'BODY': only(o.name); shoot(os.path.join(OUT, f"{sid}_{o.name[5:].lower()}.png"), d=3.6, h=0.6, look=0.9, res=(480, 540))
+    only('BODY'); shoot(os.path.join(OUT, sid + '_lod0.png'), d=3.6, h=0.6, look=0.9, res=(480, 540))
+    shoot(os.path.join(OUT, sid + '.png'), d=6.0, h=0.2, look=0.9)
+    fd =os.path.join(OUT, sid + '.frames'); os.makedirs(fd, exist_ok=True)
     for name, I in info.items():
         n = I['frames']
         for k in range(4):
             play(name, 1 + round(k * (n - 1) / 3)); shoot(os.path.join(fd, f'{name}_{k}.png'), d=4.6, h=0.9, look=0.7, res=(300, 340))
     arm.animation_data.action = None
+
+
+def silhouettes(sid, arm, body, rig, gun_v):
+    """The model's silhouettes for concept_measure.py --compare: the concept's stance (the arms out as in its A pose,
+    the feet apart), the gun left out, orthographic and flat white on black, in the comparison frame (x -0.7 to 0.7 m,
+    y 0 to 1.9 m, 200 px per metre): from the front (+z), his right side (-x) and the back (-z)."""
+    sc = bpy.context.scene
+    G = dict(rig.R)
+    def swing(chain, axis, deg):
+        P = G[chain[0]].translation.copy()
+        Rm = T(P) @ Matrix.Rotation(math.radians(deg), 4, axis) @ T(-P)
+        for b in chain: G[b] = Rm @ G[b]
+    for s, sx in (('L', 1), ('R', -1)):                          # the concept's A pose, the elbows a little bent
+        swing([f'upperarm.{s}', f'forearm.{s}', f'hand.{s}'], 'Z', 18 * sx)
+        swing([f'forearm.{s}', f'hand.{s}'], 'Z', 12 * sx)
+        swing([f'thigh.{s}', f'shin.{s}', f'foot.{s}'], 'Z', 5 * sx)
+        swing([f'foot.{s}'], 'Z', -5 * sx)
+    arm.animation_data.action = None
+    for tr in arm.animation_data.nla_tracks: tr.mute = True       # the clips would pose him over the stance
+    for bn, (loc, q) in rig.basis(G).items():
+        pb = arm.pose.bones[bn]; pb.location = loc; pb.rotation_quaternion = q
+    me = body.data.copy(); bm = bmesh.new(); bm.from_mesh(me); bm.verts.ensure_lookup_table()
+    bmesh.ops.delete(bm, geom=[bm.verts[i] for i in gun_v], context='VERTS'); bm.to_mesh(me); bm.free()
+    sil = body.copy(); sil.data = me; sc.collection.objects.link(sil)
+    for o in sc.objects:
+        if o.type == 'MESH': o.hide_render = o is not sil
+    sc.render.engine = 'BLENDER_WORKBENCH'; sc.display.shading.light = 'FLAT'
+    sc.display.shading.color_type = 'SINGLE'; sc.display.shading.single_color = (1, 1, 1)
+    sc.view_settings.view_transform = 'Standard'; sc.world.color = (0, 0, 0)
+    sc.render.resolution_x, sc.render.resolution_y = 280, 380; sc.render.resolution_percentage = 100
+    cam = sc.camera; cam.data.type = 'ORTHO'; cam.data.ortho_scale = 1.9
+    d = os.path.join(OUT, 'concept'); os.makedirs(d, exist_ok=True)
+    for view, at in (('front', (0, 0.95, 6)), ('side', (-6, 0.95, 0)), ('back', (0, 0.95, -6))):
+        cam.location = g2b(at); tgt = g2b((0, 0.95, 0))
+        cam.rotation_euler = (tgt - cam.location).to_track_quat('-Z', 'Y').to_euler()
+        sc.render.filepath = os.path.join(d, f'{sid}_{view}_model.png'); bpy.ops.render.render(write_still=True)
+    # the same views in the flat colours, twice the size, and three quarters from the front left: for the eye, beside
+    # the concept (concept_measure.py --compare puts them together)
+    sc.display.shading.light = 'STUDIO'; sc.display.shading.color_type = 'MATERIAL'; sc.world.color = (0.8, 0.8, 0.78)
+    sc.view_settings.view_transform = 'Standard'
+    sc.render.resolution_x, sc.render.resolution_y = 560, 760
+    for view, at in (('front', (0, 0.95, 6)), ('side', (-6, 0.95, 0)), ('back', (0, 0.95, -6)), ('threeq', (4.2, 2.2, 4.2))):
+        cam.location = g2b(at); tgt = g2b((0, 0.95, 0))
+        cam.rotation_euler = (tgt - cam.location).to_track_quat('-Z', 'Y').to_euler()
+        sc.render.filepath = os.path.join(d, f'{sid}_{view}_look.png'); bpy.ops.render.render(write_still=True)
+    for pb in arm.pose.bones: pb.location = (0, 0, 0); pb.rotation_quaternion = (1, 0, 0, 0)
+    bpy.data.objects.remove(sil)
+    for o in sc.objects: o.hide_render = False
+    for tr in arm.animation_data.nla_tracks: tr.mute = False
 
 
 if __name__ == '__main__':

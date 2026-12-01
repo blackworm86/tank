@@ -19,6 +19,8 @@ VEH=(); MEN=()
 for f in "${LIST[@]}"; do if grep -q '"family": "soldier' "$f"; then MEN+=("$f"); else VEH+=("$f"); fi; done
 if [ ${#VEH[@]} -gt 0 ]; then "$B" -b --factory-startup -P "$HERE/build.py" -- "${VEH[@]}" 2>&1 | grep -E '^BUILD|Error|Traceback|File "' || true; fi
 if [ ${#MEN[@]} -gt 0 ]; then "$B" -b --factory-startup -P "$HERE/soldier.py" -- "${MEN[@]}" 2>&1 | grep -E '^BUILD|Error|Traceback|File "' || true; fi
+# the soldiers' silhouettes against their concept (the overlap; out/concept/)
+for s in "${MEN[@]}"; do python "$HERE/concept_measure.py" "$s" --compare | grep -E "^COMPARE" || true; done
 python "$HERE/pack.py"
 rc=0; python "$HERE/check.py" || rc=$?
 python "$HERE/board.py"   # the board: tools/asset-pipeline/out/board.html

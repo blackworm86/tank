@@ -47,6 +47,8 @@ function labBuild() {
   // the rifleman: the model cloned with its skeleton, flat shaded like the rest
   const fig = THREE_ADDONS.SkeletonUtils.clone(ASSETS.scene[id]);
   fig.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.material = o.material.clone(); o.material.flatShading = true; o.material.needsUpdate = true; } });
+  // the LODs (BODY, BODY_LOD1, BODY_LOD2): one shown at a time, L cycles them
+  const lods = [0, 1, 2].map(k => fig.getObjectByName(k ? 'BODY_LOD' + k : 'BODY')).filter(Boolean);
   s.add(fig);
   const root = fig.getObjectByName('SOLDIER'), meta = JSON.parse((root && root.userData.anims) || '{}');
   fig.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(fig, true); // the rest pose, skinned: standing, the helmet's top
@@ -64,10 +66,18 @@ function labBuild() {
   const cam = new THREE.PerspectiveCamera(tune.cam_fov, W / H, 0.05, 800);
   LAB = { s, fig, meta, mixer, clips, fire: add('fire'), hit: add('hit'), flash, tracer, shadow, cam, apc, old,
     spine: fig.getObjectByName('spine'), chest: fig.getObjectByName('chest'), muzzle: fig.getObjectByName('FXmuzzle'),
-    height: bb.max.y - bb.min.y, tris: (root && root.userData.tris) || 0, ray: new THREE.Raycaster(), plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), 0) };
+    height: bb.max.y - bb.min.y, tris: (root && root.userData.tris) || 0, budget: (root && root.userData.budget) || 0,
+    lods, lodTris: JSON.parse((root && root.userData.lods) || '[]'), lod: 0, ray: new THREE.Raycaster(), plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), 0) };
   mixer.addEventListener('finished', e => labFinished(e.action));
+  labLod(0);
   labReset();
   return true;
+}
+
+/** Shows the model's LOD k (0 the full one) and hides the others. The box measured at build is BODY's. */
+function labLod(k) {
+  const L = LAB; if (!L.lods.length) return;
+  L.lod = k % L.lods.length; L.lods.forEach((o, i) => { o.visible = i === L.lod; });
 }
 
 /** Back on his feet at the start, the camera close. */
@@ -114,6 +124,7 @@ function labUpdate(dt) {
   const overUI = UI.buttons.some(b => MS.x >= b.x && MS.x <= b.x + b.w && MS.y >= b.y && MS.y <= b.y + b.h);
   if (pressed('KeyB')) { goInfantryBench(); return; } // the benchmark: four ways to draw many soldiers (inflab_bench.js)
   if (pressed('KeyT')) L.slow = L.slow === 1 ? 0.25 : 1;
+  if (pressed('KeyL')) labLod(L.lod + 1);
   if (pressed('KeyV')) { L.camMode = (L.camMode + 1) % LAB_CAMS.length; L.camDist = null; }
   if (down.has('KeyQ')) L.camYaw += dt * 1.6;
   if (down.has('KeyE')) L.camYaw -= dt * 1.6;
@@ -206,13 +217,13 @@ function labDraw() {
   text('Banco fanteria · Fuciliere', 28, 34, 18, HC.gold, 'left');
   const st = { stand: 'in piedi', crouch: 'accovacciato', prone: 'a terra' }[L.stance];
   const lines = [
-    `Modello: ${L.height.toFixed(2).replace('.', ',')} m con l'elmetto · ${L.tris} triangoli (budget 600)`,
+    `Modello: ${L.height.toFixed(2).replace('.', ',')} m con l'elmetto · LOD${L.lod} ${L.lodTris[L.lod] || L.tris} triangoli (budget ${L.budget}; LOD ${L.lodTris.join(' / ')})`,
     `Postura: ${L.dead ? 'a terra, colpito' : st}${L.demo ? ' · prova: ' + L.demo : ''}`,
     `Gambe: ${L.loName}${L.back ? ' (all\'indietro)' : ''} · busto: ${L.upName}${L.tw ? ' · busto girato ' + Math.round(L.tw * 180 / Math.PI) + '°' : ''}`,
     `Velocità: ${L.speed.toFixed(2).replace('.', ',')} m/s${L.slow < 1 ? ' · rallentatore 1/4' : ''} · camera: ${LAB_CAMS[L.camMode]}`,
     'W A S D muovono · Maiusc corre · C accovacciato · Z a terra',
     'tasto destro mira · clic spara · R ricarica · H colpito · K muore',
-    'Spazio si rialza · T rallentatore · V camera · Q E ruotano · rotella zoom',
+    'Spazio si rialza · T rallentatore · V camera · L dettaglio (LOD) · Q E ruotano · rotella zoom',
     'B benchmark (molti soldati) · Esc torna al titolo',
   ];
   lines.forEach((s, i) => text(s, 28, 62 + i * 27, i < 4 ? 14 : 13, i < 4 ? HC.text : HC.dim, 'left'));

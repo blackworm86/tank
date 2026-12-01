@@ -201,6 +201,6 @@
   ships: false
 - path: assets/models/soldier_rifle.glb
   origin: code
-  tool: "tools/asset-pipeline/soldier.py (Blender: the contract's skeleton, rigid parts, animations computed by a rig in code) from assets/specs/soldier_rifle.json"
+  tool: "tools/asset-pipeline/soldier.py (Blender: the contract's skeleton, a skin lofted from sections measured on the concept with blended weights, rigid kit, three LODs, animations computed by a rig in code) from assets/specs/soldier_rifle.json"
   date: 2026-12-01
   ships: false

@@ -72,13 +72,14 @@ def main():
         byname = {n: i for i, n in enumerate(names)}
         # the upgrade levels (UPG.*) and the swap shapes (KIT.*) are counted apart, each level against its own budget
         def sub(i): return tris(j, nodes[i]) + sum(sub(c) for c in nodes[i].get('children', []))
-        extra = {n: sub(i) for i, n in enumerate(names) if re.match(r'^(KIT\.\w+|UPG\.\w+\.\d)$', n)}
+        # a soldier's LODs (BODY_LOD1, BODY_LOD2) likewise, each against its share of the budget
+        extra = {n: sub(i) for i, n in enumerate(names) if re.match(r'^(KIT\.\w+|UPG\.\w+\.\d|BODY_LOD\d)$', n)}
         total = sum(tris(j, n) for n in nodes) - sum(extra.values())
         if total > s.get('budget', 1e9): fails.append(f'{sid}: {total} triangles, over its budget of {s["budget"]}')
         ub = s.get('upgrade_budget', 400)
         for n, t in sorted(extra.items()):
             if n.startswith('UPG.') and t > ub: fails.append(f'{sid}: {n} {t} triangles, over the level budget of {ub}')
-        if extra: notes.append(f'{sid}: upgrade levels ' + ', '.join(f'{n} {t}' for n, t in sorted(extra.items())))
+        if extra: notes.append(f'{sid}: counted apart, ' + ', '.join(f'{n} {t}' for n, t in sorted(extra.items())))
         socks = {}
         for i, n in enumerate(names):
             if n.startswith('SOCK.'):
@@ -126,7 +127,10 @@ def main():
             for a in SOLDIER_ANIMS:
                 if a not in got: fails.append(f'{sid}: no animation {a}')
             if not j.get('skins'): fails.append(f'{sid}: not skinned')
-            notes.append(f'{sid}: animations ' + ', '.join(sorted(got)))
+            for k, share in (('BODY_LOD1', 0.45), ('BODY_LOD2', 0.15)):  # about 500 and 150 of a 1500 budget
+                if k not in extra: fails.append(f'{sid}: no {k}')
+                elif extra[k] > s['budget'] * share: fails.append(f'{sid}: {k} {extra[k]} triangles, over {round(s["budget"] * share)}')
+            notes.append(f'{sid}: animations ' + ', '.join(sorted(got)) + '; LODs ' + ', '.join(f'{k} {extra.get(k)}' for k in ('BODY_LOD1', 'BODY_LOD2')))
         else:
             modules[sid] = s
         notes.append(f'{sid}: {total} triangles (budget {s.get("budget", "-")}), {len(nodes)} nodes, sockets: {", ".join(sorted(socks)) or "none"}')
