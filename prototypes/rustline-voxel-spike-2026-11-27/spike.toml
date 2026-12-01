@@ -163,6 +163,15 @@ max_copies = 2              # spike: zone copies a frame on the main thread (S4-
 rubble_tile_m = 8.0         # spike: side of a rubble zone (S4-SOLVER.md section 3)
 dust_puffs = 48             # spike: smoke puffs at most for a component turned to dust (S4.1 only)
 dust_amount = 0.7           # spike: density of each puff
+# S4.2: the statics (S4-SOLVER.md section 5; tables per material in [[material]] weight, load, moment, span_m).
+statics_span = 1.0          # da config.js statics_span @fc9b0d0
+statics_load = 1.0          # da config.js statics_load @fc9b0d0
+statics_moment = 1.0        # da config.js statics_moment @fc9b0d0
+statics_tip = 1.2           # da config.js statics_tip 0.3 m @fc9b0d0, x 4 voxels a metre (DESIGN.md section 9)
+statics_iter = 3            # da config.js statics_iter @fc9b0d0
+struct_weak = 0.8           # da config.js struct_weak @fc9b0d0
+collapse_delay = 0.7        # da config.js collapse_delay @fc9b0d0 (times 0.5-1.5 at random, structs.js structCheck)
+creak_seed = 1955           # spike: seed of that random factor
 
 # Scripted shots from the close view of S2.3.
 # (S3.1 was: six "he" shots at the brick house, the tower, the plaster building and the ground; s3-1-craters.png.)
@@ -439,6 +448,9 @@ window_sill_m = 1.0
 window_step_m = 3.0
 door_w_m = 1.5
 door_h_m = 2.25
+# S4.2 (S4-SOLVER.md section 14, point 1, decided 2026-12-01): a ground-floor window that would leave less wall than
+# this beside the door is left out (a one-voxel sliver there was crushed at rest by the door's lintel).
+door_clear_m = 1.0
 flat_tol_m = 1.5
 building_gap_m = 3.0
 edge_margin_m = 6.0
@@ -449,8 +461,14 @@ test_z = 0.72
 tower_x = 0.33
 tower_size_m = 10.0
 tower_floors = 12
-pillar_m = 1.0        # concrete pillars a metre square every 4 m (structs.js structHouse, 'frame')
+# (S4.1 was: 1.0.) S4.2: 2 m, so the 12-storey tower stands at rest under the JS statics (S4-SOLVER.md section 14,
+# point 1, decided 2026-12-01: the generator's geometry changes, the rules stay the JS ones).
+pillar_m = 2.0        # concrete pillars every 4 m (structs.js structHouse, 'frame', had 1 m on 2-4 storeys)
 pillar_step_m = 4.0
+# S4.2 (same decision): box buildings with a side over 12 m get a row of 1 m concrete pillars down the middle of the
+# long side, every pillar_step_m, so no slab reaches past the concrete's 6 m.
+inner_pillar_over_m = 12.0
+inner_pillar_m = 1.0
 infill_m = 0.25
 house_x = 0.39
 house_w_m = 10.0

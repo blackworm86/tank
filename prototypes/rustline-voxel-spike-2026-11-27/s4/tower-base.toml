@@ -1,0 +1,91 @@
+# PROTOTYPE - NOT FOR PRODUCTION
+# S4.2 (S4-SOLVER.md section 12): the 12-storey tower hit at its base: HE shells straight into the three 2 m pillars of
+# its south face, three a pillar, 1.5 m over the ground floor. The statics should find the upper part failing; it
+# creaks, then gives way (to dust, still, in S4.2). Screenshots before, at the first creak and after; a row in perf.tsv.
+#   cargo run --release -- spike.toml s4/tower-base.toml
+
+[measure]
+phase = "S4.2"
+scenario = "torre di 12 piani colpita alla base: 9 colpi HE nei tre pilastri del lato sud"
+exit_when_done = true
+
+[load]
+enabled = false
+
+[cuts]
+enabled = true
+before_screenshot = "evidence/s4-2-before.png"
+creak_screenshot = "evidence/s4-2-creak.png"
+settle_frames = 120
+settle_s = 10.0
+
+[cuts.view]
+name = "torre"
+focus_m = [84.5, 184.0]
+yaw_deg = 20.0
+dist_m = 75.0
+screenshot = "evidence/s4-2-after.png"
+
+# The pillars of the south face (z = 0 from the zone's corner) are 0-2, 4-6 and 8-10 m along x.
+[[cuts.shell]]
+zone = "S4 torre 12 piani"
+at_m = [1.0, 1.5, 0.0]
+dir = [0.0, 0.0, 1.0]
+round = "he"
+frame = 60
+
+[[cuts.shell]]
+zone = "S4 torre 12 piani"
+at_m = [5.0, 1.5, 0.0]
+dir = [0.0, 0.0, 1.0]
+round = "he"
+frame = 80
+
+[[cuts.shell]]
+zone = "S4 torre 12 piani"
+at_m = [9.0, 1.5, 0.0]
+dir = [0.0, 0.0, 1.0]
+round = "he"
+frame = 100
+
+[[cuts.shell]]
+zone = "S4 torre 12 piani"
+at_m = [1.0, 1.5, 0.0]
+dir = [0.0, 0.0, 1.0]
+round = "he"
+frame = 120
+
+[[cuts.shell]]
+zone = "S4 torre 12 piani"
+at_m = [5.0, 1.5, 0.0]
+dir = [0.0, 0.0, 1.0]
+round = "he"
+frame = 140
+
+[[cuts.shell]]
+zone = "S4 torre 12 piani"
+at_m = [9.0, 1.5, 0.0]
+dir = [0.0, 0.0, 1.0]
+round = "he"
+frame = 160
+
+[[cuts.shell]]
+zone = "S4 torre 12 piani"
+at_m = [1.0, 1.5, 0.0]
+dir = [0.0, 0.0, 1.0]
+round = "he"
+frame = 180
+
+[[cuts.shell]]
+zone = "S4 torre 12 piani"
+at_m = [5.0, 1.5, 0.0]
+dir = [0.0, 0.0, 1.0]
+round = "he"
+frame = 200
+
+[[cuts.shell]]
+zone = "S4 torre 12 piani"
+at_m = [9.0, 1.5, 0.0]
+dir = [0.0, 0.0, 1.0]
+round = "he"
+frame = 220
