@@ -297,6 +297,15 @@ sospeso e rinasceva all'infinito); la rete di sicurezza usa i voxel naturali (la
 torre e cancellava un pezzo di 48.896 voxel); le velocità fuori controllo. Le zone-macerie si appoggiano a qualunque voxel
 costruito accanto (§14, punto 6). Le scelte: §14, punto 8. README.md, S4.7 in dettaglio.
 
+**Esito di S4.8 (2026-12-01).** Le leve del §13: un componente di più di 8.192 voxel nasce sulla griglia di 32 (la
+torre dell'acqua e l'angolo della casa restano interi), la posa a 40 mila campioni a frame, il ricalcolo delle distanze
+di salto rimandato (al più una scatola a commit, nessuna dopo 1 ms), il regolatore sulla media degli ultimi 10 passi (su
+30 frame non scattava mai). Più due difetti: la posa scrive sulla prima superficie sotto il pezzo (uno addormentato su un
+altro pezzo restava appeso e rinasceva), e una scrittura in una zona-macerie ne abbassa il pavimento. Rientrano: 257-258
+pezzi svegli al picco, 0 frame sopra 16,6 ms nelle righe dei colpi, modifiche al peggio 3,56 ms nel carico, crollo da
+fuoco in 6,6 s, controlli tutti sì. Resta fuori di poco la fisica peggiore di un passo: 3,55 ms nel carico (p99 2,34),
+6,30 ms nella torre a macchina carica (p99 3,01), tempo di Rapier fuori da collisione e risolutore. §14, punto 8.
+
 ## 10. Budget: come si resta nel frame
 
 **Il punto di partenza misurato.** Con fuoco, fumo e acqua accesi il budget di S3 è al limite: 1,98 e 2,33 ms su
@@ -434,7 +443,8 @@ Le regole del JS non si toccano da qui (RULES-REF.md). Questi punti vanno anche 
    retto a 4 m. Né un HE né sette, né i muri del piano terra tolti su 8 × 6,5 m lo fanno cadere. Le strade: tenere il JS,
    oppure appendere solo a un voxel retto (l'angolo cederebbe uno strato a giro). La prova S4.6 stacca l'angolo con un
    taglio. README.md, S4.6 in dettaglio.
-8. **Da decidere: il sì/no di S4** (S4.7). Tre criteri fuori: 120 pezzi svegli al picco (non 200), fisica 5,28 ms al
+8. **Da decidere: il sì/no di S4** (S4.7; dopo S4.8 resta solo la fisica peggiore di un passo, 3,55 ms sotto carico
+   con p99 2,34: si rimisura a macchina scarica, poi sì, o sì con la nota, o una leva nuova sulle piastrelle). In S4.7: Tre criteri fuori: 120 pezzi svegli al picco (non 200), fisica 5,28 ms al
    peggio (un passo, p99 2,40), modifiche del frame fino a 12,8 ms sotto carico. Le strade: S4.8 con le leve del §13
    (pezzi grandi spezzati in più parti alla nascita, meno scatole, regolatore più basso, posa e commit dei pezzi grandi
    su più frame) e S4.7 rimisurata a macchina scarica; oppure un sì con le note, rimandando le leve al gioco. README.md,
@@ -449,3 +459,5 @@ Le regole del JS non si toccano da qui (RULES-REF.md). Questi punti vanno anche 
 - Dello spike: tetto delle modifiche 4,0 ms; soglia del regolatore 2,5 ms; pezzi svegli 256; lato massimo 64;
   piastrella 8 m, 128 vive, 4 per frame; analisi insieme 2; sonno 0,5 s; vita massima 8 s; velocità di rottura
   3 m/s; raggio di rottura 0,5 s × v; blocchi per urto 32; massa 37,5 kg per unità di peso.
+- Di S4.8: lato 32 (`big_side`) per i componenti di più di 8.192 voxel (`big_voxels`); posa a 40 mila campioni a frame
+  (`set_down_samples`, era 100 mila); soglia del regolatore sulla media degli ultimi 10 passi (era 30 frame).

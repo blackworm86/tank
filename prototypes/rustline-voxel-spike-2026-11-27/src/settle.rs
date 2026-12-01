@@ -256,6 +256,7 @@ pub fn pour(world: &mut VoxelWorld, zones: &mut Zones, tile: i32, x: i32, y: i32
         if zones.at(cx, cz).is_none() {
             zones.rubble_zone(cx, cz, tile, (t - 8).max(0));
         }
+        lower_floor(zones, cx, t, cz);
         world.set(cx, t, cz, m, 0);
         top[k] = Some(t);
         placed += 1;
@@ -287,7 +288,7 @@ pub struct SetDown {
     /// Once written whole: the tile copy serial then (the second hand-over rule) and the app seconds.
     pub mark: Option<(u64, f32)>,
     /// S4.7: the box is scanned once before writing, for the lowest voxel of each column; then the whole piece is
-    /// written `drop` voxels lower (0 to 2) when every column hangs over air by at least that much. The piece's
+    /// written `drop` voxels lower when every column hangs over air by at least that much (S4.8: up to DROP_MAX). The piece's
     /// colliders are boxes over 2 voxels and its tiles' too, so a piece asleep can stop a voxel over what holds it: written
     /// there it hung, the flood cut it off, it was born again where it was and set down again, without end.
     pub drop: i32,
@@ -334,6 +335,21 @@ impl SetDown {
     }
 }
 
+/// S4.8: a rubble zone's copy starts a voxel under its `lo.y`, fixed when the zone was made for a set-down higher up; a
+/// piece written lower in its columns had nothing under it in the copy, was cut off and born again, without end. A
+/// voxel written in a rubble zone lowers the zone's floor to a voxel under it.
+fn lower_floor(zones: &mut Zones, x: i32, y: i32, z: i32) {
+    if let Some(i) = zones.at(x, z) {
+        let zs = &mut zones.list[i];
+        if zs.rubble && y - 1 < zs.zone.lo[1] {
+            zs.zone.lo[1] = (y - 1).max(0);
+        }
+    }
+}
+
+/// The most voxels a set-down is moved down onto what is under it (16 m).
+pub const DROP_MAX: i32 = 64;
+
 /// Samples up to `budget` world voxels of the set-down's box from where it stopped. A column written outside every
 /// zone gets a rubble zone (`tile` voxels a side) first, so the solver sees the addition. Returns the samples done.
 pub fn set_down_slice(world: &mut VoxelWorld, s: &mut SetDown, vm: f32, budget: u64, zones: &mut Zones, tile: i32) -> u64 {
@@ -355,14 +371,17 @@ pub fn set_down_slice(world: &mut VoxelWorld, s: &mut SetDown, vm: f32, budget: 
         if end < total {
             return end - start;
         }
-        // The drop: the least air under the columns' lowest voxels, if it is at most 2.
+        // The drop: the least air under the columns' lowest voxels (up to DROP_MAX). S4.8: not only the 1-2 voxels the
+        // boxes leave; a piece asleep on another piece (a body, not voxels) was written with air under it, cut off,
+        // born again and set down again on the same body, without end. Written on the first voxels under it, a
+        // set-down never hangs; where the piece under it is set down later, what overlaps is crushed and poured.
         let gap = s
             .low
             .iter()
-            .map(|(&(x, z), &y)| (1..=3).take_while(|&g| world.in_bounds(x, y - g, z) && !solid(world.get(x, y - g, z).0)).count() as i32)
+            .map(|(&(x, z), &y)| (1..=DROP_MAX).take_while(|&g| world.in_bounds(x, y - g, z) && !solid(world.get(x, y - g, z).0)).count() as i32)
             .min()
             .unwrap_or(0);
-        s.drop = if gap <= 2 { gap } else { 0 };
+        s.drop = if gap < DROP_MAX { gap } else { 0 };
         s.scanned = true;
         s.low = Default::default();
         return end - start;
@@ -380,6 +399,7 @@ pub fn set_down_slice(world: &mut VoxelWorld, s: &mut SetDown, vm: f32, budget: 
         if zones.at(w.x, w.z).is_none() {
             zones.rubble_zone(w.x, w.z, tile, (w.y - 8).max(0));
         }
+        lower_floor(zones, w.x, w.y, w.z);
         world.set(w.x, w.y, w.z, m, dmg);
         s.written += 1;
     }
@@ -553,7 +573,7 @@ mod tests {
     }
 
     #[test]
-    fn a_piece_asleep_a_voxel_over_the_ground_is_written_on_it() {
+    fn a_piece_asleep_over_air_is_written_on_what_is_under_it() {
         let mut w = floor();
         let mut zones = Zones::new(64, 64);
         let size = IVec3::new(4, 4, 4);
@@ -567,14 +587,15 @@ mod tests {
         assert_eq!((s.drop, s.written), (1, 64));
         assert_eq!(w.get(11, 4, 11).0, CONC, "written on the ground");
         assert_eq!(w.get(11, 8, 11).0, 0, "not where it hung");
-        // Three voxels over it it is resting on something else: written where it is.
-        let pos = (IVec3::new(30, 7, 30).as_vec3() + size.as_vec3() * 0.5) * vm;
+        // S4.8: twelve voxels over it (asleep on another piece, a body): written on the ground all the same.
+        let pos = (IVec3::new(30, 16, 30).as_vec3() + size.as_vec3() * 0.5) * vm;
         let mut s = SetDown::new(RigidBodyHandle::invalid(), pos, Quat::IDENTITY, size, slab(size), vm, 0.0, false);
         while !s.written_whole() {
             set_down_slice(&mut w, &mut s, vm, 10, &mut zones, 32);
         }
-        assert_eq!(s.drop, 0);
-        assert_eq!(w.get(31, 7, 31).0, CONC);
+        assert_eq!(s.drop, 12);
+        assert_eq!(w.get(31, 4, 31).0, CONC);
+        assert_eq!(w.get(31, 16, 31).0, 0);
     }
 
     #[test]
