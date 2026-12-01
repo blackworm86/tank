@@ -421,6 +421,13 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- La camminata furtiva col passo lungo (iterazione 167; il direttore: "fai un'animazione col passo più lungo"). In
+  andatura furtiva i soldati vanno da 2,8 a 4,3 m/s, e la clip accovacciata copriva 0,64 m/s: le gambe dovevano girare
+  da 4 a 7 volte più veloci, e anche a 2,5 i piedi scivolavano. Ora `crouch_walk` (`soldier.py`) è una corsetta
+  accovacciata: 2 m per ciclo in 16 fotogrammi, 3 m/s, il piede a terra il 42% del ciclo, il busto chino di 22°. In
+  partita le gambe vanno a 0,83 (mitragliere), 0,98 (fuciliere) e 1,22 (esploratore) volte la clip. Ricostruiti gli otto
+  soldati, `check.py` passa. Prove: `i167_passo_furtivo.jpg` (di lato, sopra la furtiva e sotto la corsa),
+  `i167_furtivo_in_gioco.jpg`.
 - Il cacciacarri punta con lo scafo (iterazione 166; il direttore: "la canna del cannone del cacciacarri si muove in
   tutte le direzioni in modo innaturale; dovrebbe invece ruotare verso l'alto e il basso, non a destra/sinistra; il
   cacciacarri non brandeggia orizontalmente, ma ruota su se stesso per acquisire i bersagli"). Il cannone sta fisso
