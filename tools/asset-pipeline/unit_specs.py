@@ -617,46 +617,53 @@ ALL.append(spec('raider_truck', 'raider:truck', 'Camion predoni', 'references/co
     'doors, crates, jerrycans, sandbags and the spare. Two axles, the front wheels steer; a machine gun on the cab roof.',
     fx=[{'name': 'FX.exhaust', 'at': [1.25, 3.35, 0.95]}], view=13))
 
-# ---- Tecnica predoni (raider:technical), tavola v01 (iteration 145: remade on the sheet) -----------------------
-# A rusted civilian pickup turned gun truck, 5.2 x 1.9 m on lifted springs: blue paint over rust with red daubs,
-# a sloped bonnet, flared wheel arches, the cab armoured with riveted plates and slit windows, a hatch on its roof,
-# a bull bar with square caged lamps and a spiked ram blade, side steps; in the bed the heavy machine gun behind
-# two tall shield plates, jerrycans on the sides, sandbags, crates and the spare tyre.
+# ---- Tecnica predoni (raider:technical), tavola v01 (iteration 172: measured on the sheet) ----------------------
+# A rusted civilian pickup turned gun truck, 6 m with the ram, 2.5 m wide over the flared arches, lifted on big
+# tyres: blue paint over rust with red daubs, a long bonnet, the cab armoured with riveted plates and slit windows,
+# a bull bar with square caged lamps and a spiked ram blade, side steps; in the bed the heavy machine gun on a tall
+# post behind two shield plates, jerrycans, sandbags, crates and the spare tyres.
 P = []
-P += [slab([0.45, 0.58, 0], [0.12, 4.8, 0.16], 'dark', 0.015, mirror=True)]  # chassis
-P.append(shell([(1.05, 0.72, 0.86), (2.4, 0.72, 0.82), (2.48, 1.02, 0.8), (2.35, 1.12, 0.74), (1.1, 1.3, 0.8)], 'rblue', bevel=0.03))  # bonnet
-P += [plate([0.3, 1.22, 1.75], 0.45, 0.5, 'rust', rot=[8, 0, 0], t=0.015, bolts=0.4), plate([-0.25, 1.2, 1.55], 0.4, 0.45, 'plate', rot=[8, 0, -6], t=0.015, bolts=0.4), box([0.2, 1.24, 1.3], [0.3, 0.04, 0.02], 'rred', rot=[0, 30, 0])]
-P += [prof([(0.75, 0.75), (0.95, 1.05), (1.25, 1.12), (1.95, 1.12), (2.25, 1.0), (2.42, 0.75), (2.36, 0.72), (2.15, 0.95), (1.9, 1.06), (1.3, 1.06), (1.0, 0.98), (0.82, 0.7)], 0.12, 'rblue', [0.86, 0, 0], 0.012, mirror=True)]
-P += [prof([(-0.95, 0.85), (-1.15, 1.08), (-1.85, 1.08), (-2.1, 0.85), (-2.04, 0.8), (-1.82, 1.02), (-1.2, 1.02), (-1.0, 0.8)], 0.1, 'rust', [0.92, 0, 0], 0.012, mirror=True)]  # rear arches
-P += [slab([0, 0.88, 2.5], [1.5, 0.05, 0.3], 'dark', 0.01)] + bars([0, 0.88, 2.53], 1.4, 0.26, 4, 'steel', 0.03)
-P += [beam([0.7, 0.62, 2.68], [0.7, 1.15, 2.62], 0.07, 'rust', mirror=True), beam([0.7, 1.15, 2.62], [-0.7, 1.15, 2.62], 0.07, 'rust'), beam([0.7, 0.9, 2.7], [-0.7, 0.9, 2.7], 0.06, 'rust')]  # bull bar
-P += [slab([0.7, 1.0, 2.72], [0.22, 0.12, 0.2], 'dark', 0.01, mirror=True), slab([0.7, 1.0, 2.79], [0.18, 0.02, 0.16], 'lens', 0.004, mirror=True)] + bars([0.7, 1.0, 2.81], 0.18, 0.16, 3, 'dark', 0.015, ax='y')[:1]
-P += [prof([(0, -0.24), (0.14, -0.2), (0.16, 0.24), (0, 0.24)], 0.95, 'rust', [0, 0.55, 2.78], 0.015)]  # the ram blade
+P += [slab([0.45, 0.66, -0.1], [0.12, 5.0, 0.16], 'dark', 0.015, mirror=True)]  # chassis
+P.append(shell([(1.0, 0.84, 0.9), (2.5, 0.84, 0.88), (2.62, 1.1, 0.86), (2.56, 1.58, 0.82), (1.0, 1.84, 0.88)], 'rblue', bevel=0.03))  # bonnet
+P += [plate([0.32, 1.8, 1.85], 0.5, 0.55, 'rust', rot=[5, 0, 0], t=0.015, bolts=0.4), plate([-0.28, 1.8, 1.6], 0.42, 0.5, 'plate', rot=[5, 0, -6], t=0.015, bolts=0.4), box([0.2, 1.84, 1.3], [0.34, 0.04, 0.02], 'rred', rot=[0, 30, 0])]
+P += [prof([(2.62, 0.84), (2.58, 1.56), (1.0, 1.6), (0.98, 0.84), (1.196, 0.84), (1.297, 0.973), (1.43, 1.074), (1.584, 1.138), (1.75, 1.16), (1.916, 1.138), (2.07, 1.074), (2.203, 0.973), (2.304, 0.84)], 0.22, 'rblue', [1.06, 0, 0], 0.014, mirror=True)]  # front wings over the arches
+P += [prof([(-0.38, 0.86), (-0.38, 1.62), (-2.8, 1.62), (-2.8, 0.86), (-2.002, 0.86), (-1.9, 0.985), (-1.77, 1.08), (-1.62, 1.14), (-1.46, 1.16), (-1.3, 1.14), (-1.15, 1.08), (-1.02, 0.985), (-0.918, 0.86)], 0.2, 'rust', [1.1, 0, 0], 0.014, mirror=True)]  # bed sides with the rear arches
+P += [slab([0, 1.02, 2.62], [1.6, 0.06, 0.62], 'dark', 0.01)] + bars([0, 1.05, 2.66], 1.5, 0.56, 5, 'steel', 0.03)  # grille
+P += [beam([0.88, 0.62, 2.74], [0.88, 1.5, 2.68], 0.08, 'rust', mirror=True), beam([0.88, 1.5, 2.68], [-0.88, 1.5, 2.68], 0.08, 'rust'), beam([0.88, 1.0, 2.76], [-0.88, 1.0, 2.76], 0.07, 'rust')]  # bull bar
+P += [slab([0.8, 1.27, 2.74], [0.3, 0.2, 0.3], 'dark', 0.01, mirror=True), slab([0.8, 1.27, 2.82], [0.24, 0.24, 0.02], 'lens', 0.004, mirror=True)] + bars([0.8, 1.27, 2.85], 0.26, 0.26, 3, 'dark', 0.015, ax='y')
+P += [prof([(0, -0.36), (0.2, -0.3), (0.24, 0.34), (0, 0.34)], 1.22, 'rust', [0, 0.64, 2.74], 0.015)]  # the ram blade
 for i in range(7):  # its spikes
-    x = -0.8 + i * 0.267
-    P.append(cyl([x, 0.45 + (i % 2) * 0.12, 3.05], 0.05, 0.36, 'rust', ax='z', sides=4))
+    x = -1.02 + i * 0.34
+    P.append(cyl([x, 0.5 + (i % 2) * 0.26, 3.0], 0.06, 0.44, 'rust', ax='z', sides=4))
 # the cab: armoured, slit windows, roof hatch, doors with plates
-P.append(shell([(-0.3, 0.72, 0.9), (1.12, 0.72, 0.9), (1.12, 1.3, 0.86), (0.72, 1.86, 0.78), (-0.25, 1.9, 0.78), (-0.32, 1.3, 0.88)], 'rblue', bevel=0.03))
-P += [plate([0.3, 1.6, 0.98], 0.68, 0.44, 'rust', rot=[52, 0, 0], t=0.025, mirror=True, bolts=0.8), box([0.3, 1.62, 0.95], [0.4, 0.06, 0.04], 'dark', rot=[52, 0, 0], mirror=True)]
-P += [plate([0.84, 1.5, 0.35], 0.7, 0.42, 'rust', rot=[0, 0, -82], t=0.02, mirror=True, bolts=0.8), box([0.86, 1.55, 0.35], [0.02, 0.4, 0.04], 'dark', mirror=True)]
-P += [plate([0.9, 1.0, 0.35], 1.1, 0.45, 'plate', rot=[0, 0, -90], t=0.02, mirror=True, bolts=0.8), box([0.94, 1.1, 0.35], [0.02, 0.3, 0.08], 'ryel'), box([0.95, 0.68, 0.4], [0.1, 1.2, 0.04], 'dark', mirror=True)]
-P += [slab([0.1, 1.92, 0.3], [0.5, 0.5, 0.06], 'rust', 0.01), box([0.84, 1.45, 0.92], [0.04, 0.12, 0.1], 'dark', mirror=True)]
+P.append(shell([(-0.36, 0.8, 1.1), (1.02, 0.8, 1.1), (1.02, 1.84, 1.02), (0.6, 2.27, 0.88), (-0.3, 2.29, 0.88), (-0.38, 1.84, 1.02)], 'rblue', bevel=0.03))
+P += [plate([0.38, 2.0, 0.84], 0.72, 0.6, 'rust', rot=[38, 0, 0], t=0.025, mirror=True, bolts=0.8), box([0.38, 2.02, 0.82], [0.46, 0.06, 0.04], 'dark', rot=[38, 0, 0], mirror=True)]
+P += [plate([0.9, 1.92, 0.15], 0.8, 0.48, 'rust', rot=[0, 0, -84], t=0.02, mirror=True, bolts=0.8), box([0.92, 1.98, 0.15], [0.02, 0.5, 0.05], 'dark', mirror=True)]
+P += [plate([0.95, 1.25, 0.3], 1.2, 0.6, 'plate', rot=[0, 0, -90], t=0.02, mirror=True, bolts=0.8), box([0.98, 1.3, 0.3], [0.02, 0.34, 0.1], 'ryel')]
+P += [box([1.02, 0.7, -0.05], [0.26, 1.9, 0.2], 'dark', mirror=True), slab([0.1, 2.3, -0.05], [0.56, 0.56, 0.08], 'rust', 0.01), box([0.94, 1.85, 0.98], [0.05, 0.14, 0.12], 'dark', mirror=True)]
 # the bed
-P += [side([(-2.55, 0.82), (-0.3, 0.82), (-0.3, 1.35), (-2.55, 1.35)], 0.9, 0.04, 'rblue', 0.012), slab([0, 0.84, -1.42], [1.74, 2.26, 0.06], 'rust', 0.01), slab([0, 1.08, -2.55], [1.8, 0.05, 0.52], 'rblue', 0.012)]
-P += [box([0.9, 1.08, -1.2], [0.02, 1.0, 0.36], 'rust', mirror=True), box([0.55, 1.15, -2.58], [0.3, 0.02, 0.2], 'rred'), box([0.8, 1.0, -2.58], [0.1, 0.02, 0.16], 'red', mirror=True)]
-P += [jerry([0.95, 1.12, z], rot=(0, 0, 0), mat=m) for z, m in ((-0.85, 'red'), (-1.25, 'red'))] + [jerry([-0.95, 1.12, -1.9], rot=(0, 0, 0))]
-P += [spare([0.45, 1.05, -2.1], 0.4, 0.24, rot=[0, 0, 90], debris=1), sandbag([-0.4, 0.98, -2.2], 0.6, 0.32), sandbag([-0.4, 1.12, -2.2], 0.6, 0.32, mat='canvas2'), sandbag([0.45, 1.05, -1.55], 0.5, 0.3)]
-P += crate([-0.45, 1.02, -1.55], [0.4, 0.4, 0.32]) + rope([(0.9, 1.35, -1.9), (0.2, 1.55, -1.9), (-0.9, 1.35, -1.9)])
-P += [slab([0, 0.6, -2.66], [1.7, 0.12, 0.14], 'rust', 0.015), cyl([0, 0.55, -2.75], 0.05, 0.05, 'rust', ax='x', sides=8)]
-ALL.append(spec('raider_technical', 'raider:technical', 'Tecnica predoni', 'references/concepts/tecnica-predoni/tecnica-predoni-v01.png', 'unit.wheeled', 8500, 2.8,
-    {'travel': 0.15, 'tyres': [{'x': 0.84, 'y': 0.42, 'z': 1.65, 'r': 0.42, 'w': 0.3, 'steer': True, 'disc': 'rust', 'sides': 14}, {'x': 0.84, 'y': 0.42, 'z': -1.5, 'r': 0.42, 'w': 0.3, 'disc': 'rust', 'sides': 14}]},
-    P, {'at': [0, 0.87, -1.1], 'parts': [cyl([0, 0.55, 0], 0.06, 1.1, 'dark', sides=8), cyl([0, 0.04, 0], 0.2, 0.08, 'dark', sides=8), cyl([0, 1.08, 0], 0.08, 0.1, 'dark', sides=8)],
-        'gun': {'at': [0, 1.2, 0.05], 'parts': mg([0, 0, 0], 0.95, can='rust') + [plate([0.3, 0.25, 0.42], 0.34, 0.72, 'rust', rot=[90, 0, 6], t=0.03, bolts=0.8), plate([-0.3, 0.25, 0.42], 0.34, 0.72, 'rgrey', rot=[90, 0, -6], t=0.03, bolts=0.8)],
-                'fx': [{'name': 'FX.muzzle', 'at': [0, 0.02, 1.67]}]}},
-    'Tavola v01, rifatta (iterazione 145): a rusted civilian pickup turned gun truck, 5.2 m on lifted springs; blue paint over rust, flared arches, the cab armoured with '
-    'riveted plates and slit windows, a bull bar with caged lamps and a spiked ram blade; the heavy machine gun on a tall post behind two shield plates, '
-    'jerrycans, sandbags, crates and the spare in the bed. Front wheels steer.',
-    fx=[{'name': 'FX.exhaust', 'at': [-0.6, 0.45, -2.6]}], view=10))
+P += [slab([0, 0.9, -1.55], [1.9, 2.3, 0.08], 'rust', 0.01), slab([0, 1.25, -2.74], [2.0, 0.06, 0.72], 'rblue', 0.012), slab([0, 1.6, -0.4], [2.0, 0.06, 0.06], 'rust', 0.01)]
+P += [box([0.55, 1.4, -2.78], [0.36, 0.02, 0.24], 'rred'), box([0.92, 1.25, -2.78], [0.12, 0.02, 0.22], 'red', mirror=True)]
+P += crate([0, 1.3, -0.68], [1.7, 0.6, 0.5], mat='rust')
+P += [jerry([x, 1.8, -0.55], rot=(0, 90, 0), mat=m) for x, m in ((0.75, 'red'), (0.45, 'red'), (-0.65, 'duffel'))]
+P += [sandbag([0.4, 1.0, -1.3], 0.7, 0.36), sandbag([0.4, 1.16, -1.3], 0.7, 0.36, mat='canvas2'), sandbag([-0.45, 1.0, -1.45], 0.7, 0.36), sandbag([-0.45, 1.16, -1.45], 0.6, 0.34, mat='canvas2'),
+      sandbag([0.45, 1.75, -1.5], 0.6, 0.34), sandbag([-0.35, 1.72, -1.4], 0.6, 0.34, mat='canvas2'), sandbag([-0.4, 1.7, -2.3], 0.7, 0.36), sandbag([-0.4, 1.88, -2.25], 0.6, 0.34, mat='canvas2'), sandbag([0.0, 1.86, -1.5], 0.6, 0.34)]
+P += [spare([0.5, 1.58, -2.15], 0.46, 0.26), spare([-0.45, 1.05, -2.2], 0.42, 0.24, rot=[0, 0, 90])]
+P += crate([-0.5, 1.35, -1.9], [0.5, 0.45, 0.5]) + crate([0.6, 1.66, -0.95], [0.5, 0.4, 0.4]) + rope([(1.04, 1.62, -1.7), (0.2, 1.95, -1.7), (-1.04, 1.62, -1.7)])
+P += [slab([0, 0.74, -2.84], [2.0, 0.14, 0.28], 'rust', 0.015), cyl([0, 0.66, -2.94], 0.05, 0.06, 'rust', ax='x', sides=8)]
+ALL.append(spec('raider_technical', 'raider:technical', 'Tecnica predoni', 'references/concepts/tecnica-predoni/tecnica-predoni-v01.png', 'unit.wheeled', 9000, 3.1,
+    {'travel': 0.15, 'tyres': [{'x': 1.12, 'y': 0.52, 'z': 1.75, 'r': 0.52, 'w': 0.55, 'steer': True, 'disc': 'rust', 'sides': 16}, {'x': 1.12, 'y': 0.52, 'z': -1.46, 'r': 0.52, 'w': 0.55, 'disc': 'rust', 'sides': 16}]},
+    P, {'at': [0, 0.94, -1.15], 'parts': [cyl([0, 0.7, 0], 0.07, 1.4, 'dark', sides=8), cyl([0, 0.04, 0], 0.24, 0.08, 'dark', sides=8), cyl([0, 1.4, 0], 0.09, 0.12, 'dark', sides=8)],
+        'gun': {'at': [0, 1.62, 0.0], 'parts': mg([0, 0, 0], 0.7, can='rust') + [slab([0, -0.05, -0.55], [0.3, 0.5, 0.35], 'rgrey', 0.01), plate([0.32, -0.08, 0.05], 0.56, 0.8, 'rust', rot=[62, 0, 6], t=0.03, bolts=0.8), plate([-0.32, -0.08, 0.05], 0.56, 0.8, 'rgrey', rot=[62, 0, -6], t=0.03, bolts=0.8)],
+                'fx': [{'name': 'FX.muzzle', 'at': [0, 0.02, 1.37]}]}},
+    'Tavola v01, misurata sulla tavola (iterazione 172): a rusted civilian pickup turned gun truck, 6 m with the ram and 2.5 m over the flared arches, lifted on '
+    'big tyres; blue paint over rust, the cab armoured with riveted plates and slit windows, a bull bar with caged lamps and a spiked ram blade; the heavy '
+    'machine gun on a tall post behind two shield plates, jerrycans, sandbags, crates and the spares in the bed. Front wheels steer.',
+    fx=[{'name': 'FX.exhaust', 'at': [-0.7, 0.55, -2.8]}], view=10,
+    views={'side': {'box': [407, 15, 925, 281], 'ground': 271, 'ignore': [[[407, 256], [492, 256], [492, 282], [407, 282]], [[570, 256], [760, 256], [760, 282], [570, 282]], [[840, 256], [925, 256], [925, 282], [840, 282]], [[588, 15], [655, 15], [655, 44], [588, 44]]]},
+           'front': {'box': [88, 34, 361, 280], 'ground': 272, 'ignore': [[[163, 246], [274, 246], [274, 282], [163, 282]], [[88, 258], [108, 258], [108, 282], [88, 282]], [[334, 258], [361, 258], [361, 282], [334, 282]]]},
+           'back': {'box': [1019, 34, 1309, 280], 'ground': 271, 'ignore': [[[1099, 246], [1209, 246], [1209, 282], [1099, 282]], [[1019, 258], [1043, 258], [1043, 282], [1019, 282]], [[1265, 258], [1309, 258], [1309, 282], [1265, 282]]]},
+           'top': {'box': [406, 328, 885, 588]}}))
 
 # ---- Moto predoni (raider:bike), tavola v01 (iteration 145: remade on the sheet) ------------------------------
 # A stripped motorcycle, 2.2 m: telescopic fork with a scrap-plate front mudguard, a round caged headlight, high bars,
