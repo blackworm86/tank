@@ -674,7 +674,8 @@ window.CONFIG = {
   td_range: { value: 55, min: 10, max: 90, step: 1 },
   td_damage: { value: 170, min: 10, max: 600, step: 10 },
   td_reload: { value: 6, min: 1, max: 20, step: 0.5 },
-  td_traverse: { value: 18, min: 5, max: 120, step: 1 },          // degrees a second its casemate gun turns
+  td_elev_speed: { value: 12, min: 2, max: 60, step: 1 },         // iteration 166: degrees a second its gun rises or dips; it never turns sideways in the casemate, the hull turns (hull_turn_td)
+  td_aim_tol: { value: 3, min: 0.5, max: 15, step: 0.5 },         // iteration 166: degrees off the target its hull may point and still fire
 
   // ---- Damage types and armour thickness (js/damage.js, js/systems/combat.js) ----
   pen_ac25: { value: 30, min: 0, max: 300, step: 5 },             // mm a piercing round of the 25mm gets through at point blank

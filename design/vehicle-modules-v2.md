@@ -421,6 +421,16 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Il cacciacarri punta con lo scafo (iterazione 166; il direttore: "la canna del cannone del cacciacarri si muove in
+  tutte le direzioni in modo innaturale; dovrebbe invece ruotare verso l'alto e il basso, non a destra/sinistra; il
+  cacciacarri non brandeggia orizontalmente, ma ruota su se stesso per acquisire i bersagli"). Il cannone sta fisso
+  nella casamatta: la casamatta segue sempre lo scafo (`tdLay` in `js/systems/unitstep.js`) e la canna si muove solo
+  in alzo, verso l'altezza del bersaglio, alla velocità `td_elev_speed` (12°/s). Per mirare ruota lo scafo, anche se
+  ha un ordine di fronte, e spara quando lo scafo è entro `td_aim_tol` (3°) dal bersaglio. `td_traverse` (il
+  brandeggio, che lasciava la casamatta girare) è tolto. Provato in partita: con il bersaglio a 90° di lato lo scafo
+  ruota da 0° a 90° e la casamatta resta a 0,0° dallo scafo per tutta la rotazione; con un bersaglio 12° più in alto,
+  a 33 m, la canna si alza di 12,0°. L'alzo massimo resta quello comune (`gun_elev_max`, 35°): un cacciacarri vero
+  alza meno, si può dargli un limite suo. Prove: `i166_td_prima.jpg`, `i166_td_dopo.jpg`, `i166_td_alzo.jpg`.
 - Gli altri sette soldati da Blender, in partita (iterazione 165; il direttore: "il modello è accettabile per ora.
   salva la procedura che hai seguito per creare questo modello, poi procedi coi prossimi; [...] Modellali tutti e
   inseriscili nel prototipo"). La procedura del Fuciliere è in `design/soldier-procedure.md`. La pipeline ora è
