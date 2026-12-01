@@ -110,7 +110,7 @@ Uscita di S1: `DESIGN.md` nella cartella dello spike, con le scelte, le alternat
 | # | Domanda / lavoro | Modello · sforzo | Uscita e sì/no |
 |---|---|---|---|
 | **S0** | Impianto: installare rustup (stable, MSVC), `cargo new`, Bevy con versione fissata, finestra, contatore fps e frame time, profiler (Tracy), `spike.toml` per i parametri. | Opus 5.5 · medium | La finestra si apre e mostra i ms per frame. **Fatto il 2026-12-01**: vedi `evidence/`. |
-| **S1** | Progetto tecnico: le scelte sopra. | **Fable 5.2 · high**, sessione nuova | `DESIGN.md` approvato da te. |
+| **S1** | Progetto tecnico: le scelte sopra. | **Fable 5.2 · high**, sessione nuova | `DESIGN.md` approvato da te. **Fatto il 2026-12-01**: vedi [DESIGN.md](DESIGN.md), che divide S2 in 5 passi e S3 in 3-4. |
 | **S2** | Mondo statico: rilievo procedurale come la mappa di test (cresta con gola, mesa, scarpata, colline, fiume con guado) + una ventina di edifici a scatola. Renderer voxel. Camera RTS con pitch da 33° a 56° legato allo zoom. | Opus 5.5 · high | ≥ 60 fps con tutta la mappa e VRAM a budget. Altrimenti sessione Fable di debug. |
 | **S3** | Distruzione: sfera HE con decadimento, tunnel AP per penetrazione, scheggiatura, integrità per voxel, upload solo dei brick toccati. Prova: 20 esplosioni al secondo per 30 s. | Opus 5.5 · high | Modifica + upload ≤ 2 ms per frame. |
 | **S4** | Crolli: rilevamento dei pezzi staccati, pezzi come corpi rigidi voxel, caduta, urto, rottura in blocchi, assestamento. Prova: torre di 12 piani colpita alla base, casa di mattoni, torre dell'acqua in legno. | **Fable 5.2 · high** per il solutore, poi Opus 5.5 per il resto | ≥ 60 fps durante il crollo e ≥ 200 pezzi in caduta. |

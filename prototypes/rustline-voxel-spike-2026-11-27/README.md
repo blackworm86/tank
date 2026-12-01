@@ -5,9 +5,9 @@
 per voxel e con crolli fisici a blocchi rigidi, a **≥ 60 fps a 1080p** su GTX 1080 Ti / Ryzen 7 5800X / 32 GB, con 50 unità
 in campo e la camera RTS. Stack: Rust, Bevy (app ed ECS), renderer voxel wgpu fatto in casa, fisica voxel propria.
 
-**Stato.** In corso, dal 2026-12-01 in parallelo alle meccaniche del gioco JS. Fase attuale: **S0 fatto**, prossima S1
-(progetto tecnico, sessione Fable). Il piano completo, i budget e le fasi sono in [PLAN.md](PLAN.md). Le regole di gioco
-di riferimento sono in [RULES-REF.md](RULES-REF.md).
+**Stato.** In corso, dal 2026-12-01 in parallelo alle meccaniche del gioco JS. Fase attuale: **S0 e S1 fatti**, prossima S2.1
+(mondo in memoria, sessione Opus). Il piano completo, i budget e le fasi sono in [PLAN.md](PLAN.md). Le scelte tecniche
+e i passi di S2 e S3 sono in [DESIGN.md](DESIGN.md). Le regole di gioco di riferimento sono in [RULES-REF.md](RULES-REF.md).
 
 ## Come si lancia
 
