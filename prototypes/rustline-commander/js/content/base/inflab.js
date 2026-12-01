@@ -112,6 +112,7 @@ function labUpdate(dt) {
   if (pressed('Escape')) { scene = 'title'; return; }
   clickButtons();
   const overUI = UI.buttons.some(b => MS.x >= b.x && MS.x <= b.x + b.w && MS.y >= b.y && MS.y <= b.y + b.h);
+  if (pressed('KeyB')) { goInfantryBench(); return; } // the benchmark: four ways to draw many soldiers (inflab_bench.js)
   if (pressed('KeyT')) L.slow = L.slow === 1 ? 0.25 : 1;
   if (pressed('KeyV')) { L.camMode = (L.camMode + 1) % LAB_CAMS.length; L.camDist = null; }
   if (down.has('KeyQ')) L.camYaw += dt * 1.6;
@@ -212,7 +213,7 @@ function labDraw() {
     'W A S D muovono · Maiusc corre · C accovacciato · Z a terra',
     'tasto destro mira · clic spara · R ricarica · H colpito · K muore',
     'Spazio si rialza · T rallentatore · V camera · Q E ruotano · rotella zoom',
-    'Esc torna al titolo',
+    'B benchmark (molti soldati) · Esc torna al titolo',
   ];
   lines.forEach((s, i) => text(s, 28, 62 + i * 27, i < 4 ? 14 : 13, i < 4 ? HC.text : HC.dim, 'left'));
   // the animations, one by one, looped where he stands
