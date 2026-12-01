@@ -84,7 +84,46 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   - smoke, due corse: 180 frame misurati, media 3,0-3,1 ms (323-329 fps), p99 6,3-6,9 ms, peggiore 8,4 ms, 0 frame
     sopra 16,6 ms;
   - screenshot `production/qa/evidence/porting-p1-map.png`: 295 fps, peggiore 5,5 ms.
-- **Prossima: P2**, il carro.
+- **P2 fatto** (2026-12-02): il carro, alle regole di `js/systems/tank.js`, `combat.js` e `loadout.js` al commit
+  **2d9cd4d**. I numeri sono in `config/game.toml` (`[tank]`, `[gun]`, `[[shell]]`, `[damage]`), ognuno con la sua chiave
+  di config.js.
+  - Lo scafo è quello leggero col 75 mm (8,75 m/s, 75 gradi/s). Si guida con WASD; Bloc Maiusc libera la velocità
+    piena, altrimenti va al passo della fanteria (3,8 m/s), come nel JS.
+  - Viaggia sul terreno sotto l'acqua. I guadi lo rallentano; l'acqua da 1,3 m e i gradini oltre 1,5 m lo fermano;
+    le rampe no.
+  - Valgono le lezioni del JS sul carro che si blocca: impronta fitta 5 x 7, scivolata lungo l'ostacolo, sterzata
+    sull'angolo, e dopo 0,8 s di spinta senza moto la posa libera più vicina (`src/systems/tank.rs`).
+  - La torretta segue il mouse a 50 gradi/s. Il punto di mira sta lungo la torretta, alla distanza del mouse, fino a
+    55 m.
+  - La linea di tiro è lo stesso arco del proietto: chiara fino al primo ostacolo, poi rossa, con la X sull'ostacolo.
+    Un blocco sull'ultimo punto è l'arrivo, non un ostacolo, come in `view.js`. L'ellisse di mira cambia colore:
+    ricarica, bloccata, in punteria, in rotazione.
+  - Dispersione, rosa ellittica, ricarica 2,2 s, Tab per HE o AP, rastrelliera 60/40.
+  - I colpi usano il danno di S3 dello spike (`src/world/damage.rs`): HE scava una sfera; AP fa un tunnel coi suoi
+    110 mm, che calano con la distanza. Il brickmap ora si modifica (`set`, `commit`, mattoni liberati e riusati,
+    distanze di salto rifatte a scatola) e le celle cambiate salgono sulla GPU a pezzi (`upload_voxels`).
+  - La camera segue il carro con lo sguardo verso il mouse; Q/E girano la vista di un quarto (iterazione 122 del JS).
+  - Le corse automatiche hanno uno script che mira 30 m avanti e tiene premuto il grilletto, così misurano anche i
+    colpi.
+
+  Non ancora portati: il danno alle unità (non ce ne sono fino a P4-P5), gli ostacoli costruiti che il carro schiaccia o
+  che lo fermano (con gli edifici, P3), la mitragliatrice coassiale, il rinculo della camera, gli altri scafi e cannoni.
+  Il modello è fatto di scatole fino al modello Blender. L'acqua sopra un cratere resta sospesa: l'acqua che scorre
+  arriva con le geografie (P6+).
+
+  La prova:
+  - `cargo test --release`: 135 test verdi (100 unitari, 3 di avvio, 2 sul carro su mappe vere in
+    `tests/tank_drive.rs`, 30 di documentazione). Su tre semi un guidatore
+    semplice fa 119-256 m in 30 s senza sblocchi, e il colpo cade a 0,3 m da dove dice la linea di tiro.
+  - smoke (1380 frame, due colpi a segno): media 2,4 ms (424 fps), p99 3,2 ms, peggiore 5,1 ms, 0 frame sopra
+    16,6 ms. Modifica dei voxel al massimo 0,21 ms per colpo, scrittura sulla GPU al massimo 0,16 ms.
+  - screenshot `production/qa/evidence/porting-p2-crater.png`: il carro, la linea e il cratere, 411 fps.
+  - screenshot `porting-p2-line-of-fire.png`: seme 73, mira a 48 m. Linea chiara fino al rilievo, rossa oltre, con la
+    X; due crateri.
+
+  Nota: il carro nasce nel punto asciutto più vicino al centro, rivolto a sud. Su qualche seme guarda subito una riva
+  e va fatto girare in retromarcia, come nel JS.
+- **Prossima: P3**, distruzione e crolli.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

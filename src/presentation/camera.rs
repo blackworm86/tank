@@ -1,14 +1,12 @@
-//! The RTS camera: a rig round a focus point on the ground. The wheel sets the distance and the distance sets the
-//! pitch (close and low, far and steep, as the JS game's camera); WASD or the arrows pan, Q/E or the right mouse button
-//! turn it. Rewritten from the voxel spike's camera.rs; the limits are config.js's (`[camera]` in config/game.toml).
+//! The RTS camera: a rig round a focus point. The wheel sets the distance and the distance sets the pitch (close and
+//! low, far and steep, as the JS game's camera); Q and E turn it a quarter. In P2 the focus follows the tank with a
+//! look toward the mouse (js/systems/play.js @2d9cd4d): WASD drive the tank, not the camera. Rewritten from the voxel
+//! spike's camera.rs; the limits are config.js's (`[camera]` in config/game.toml).
 
-use bevy::{
-    input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
-    prelude::*,
-};
+use bevy::{input::mouse::AccumulatedMouseScroll, prelude::*};
 use serde::Deserialize;
 
-use crate::world::VoxelMap;
+use crate::systems::{PlayerControls, TankPrev, tank::Tank};
 
 /// The rig's limits and speeds, from `[camera]` in config/game.toml.
 #[derive(Deserialize, Clone, Debug, PartialEq)]
@@ -34,10 +32,14 @@ pub struct CameraCfg {
     pub pan_k: f32,
     /// Share of the distance one wheel notch zooms.
     pub zoom_step: f32,
-    /// Turn speed with Q/E, degrees a second.
-    pub turn_deg_s: f32,
-    /// Turn speed with the right mouse button, degrees a pixel.
-    pub turn_deg_px: f32,
+    /// Following the tank: the rate the focus closes on it (1/s), and the look toward the mouse, a share of the way
+    /// there, at most `look_max_m`.
+    pub follow_rate: f32,
+    pub look_k: f32,
+    pub look_max_m: f32,
+    /// Q and E turn the view by this many degrees; the view eases there at this rate (1/s).
+    pub turn_step_deg: f32,
+    pub turn_ease: f32,
 }
 
 /// The rig on the camera entity.
@@ -45,8 +47,11 @@ pub struct CameraCfg {
 pub struct RtsCamera {
     /// Focus on the ground: x, z in metres (its height follows the ground).
     pub focus: Vec2,
-    /// Yaw, radians (0 looks north).
+    /// Height of the focus, metres.
+    pub focus_y: f32,
+    /// Yaw, radians (0 looks north), and the yaw it eases toward.
     pub yaw: f32,
+    pub yaw_target: f32,
     /// Distance to the focus, metres.
     pub dist: f32,
 }
@@ -54,11 +59,34 @@ pub struct RtsCamera {
 impl RtsCamera {
     /// The starting rig for a map `side_m` metres square.
     pub fn start(cfg: &CameraCfg, side_m: f32) -> Self {
+        let yaw = cfg.start_yaw_deg.to_radians();
         Self {
             focus: Vec2::from(cfg.start_focus) * side_m,
-            yaw: cfg.start_yaw_deg.to_radians(),
+            focus_y: 0.0,
+            yaw,
+            yaw_target: yaw,
             dist: cfg.start_dist_m.clamp(cfg.dist_min_m, cfg.dist_max_m),
         }
+    }
+
+    /// One step of following a target at `at` (x, z) standing `y` high: the focus closes on it at `follow_rate`.
+    ///
+    /// ```
+    /// use bevy::math::Vec2;
+    /// use rustline::presentation::camera::RtsCamera;
+    /// let mut rig = RtsCamera { focus: Vec2::ZERO, focus_y: 0.0, yaw: 0.0, yaw_target: 0.0, dist: 80.0 };
+    /// rig.follow(Vec2::new(10.0, 0.0), 2.0, 4.0, 0.25);
+    /// assert_eq!(rig.focus, Vec2::new(10.0, 0.0)); // min(1, 4 x 0.25): all the way
+    /// ```
+    pub fn follow(&mut self, at: Vec2, y: f32, rate: f32, dt: f32) {
+        let k = (rate * dt).min(1.0);
+        self.focus += (at - self.focus) * k;
+        self.focus_y += (y - self.focus_y) * k;
+    }
+
+    /// Eases the yaw toward its target.
+    pub fn ease_yaw(&mut self, rate: f32, dt: f32) {
+        self.yaw += (self.yaw_target - self.yaw) * (1.0 - (-rate * dt).exp());
     }
 
     /// Moves the focus by a screen direction (x right, y down the screen) for `dt` seconds, kept on the map.
@@ -66,7 +94,7 @@ impl RtsCamera {
     /// ```
     /// use bevy::math::Vec2;
     /// use rustline::presentation::camera::RtsCamera;
-    /// let mut rig = RtsCamera { focus: Vec2::new(50.0, 50.0), yaw: 0.0, dist: 100.0 };
+    /// let mut rig = RtsCamera { focus: Vec2::new(50.0, 50.0), focus_y: 0.0, yaw: 0.0, yaw_target: 0.0, dist: 100.0 };
     /// rig.pan(Vec2::new(0.0, -1.0), 0.9, 1.0, 192.0); // "up" with yaw 0 is north, -z
     /// assert_eq!(rig.focus, Vec2::new(50.0, 0.0));
     /// ```
@@ -93,50 +121,57 @@ pub fn pitch_for(cfg: &CameraCfg, dist: f32) -> f32 {
     (cfg.pitch_near_deg + (cfg.pitch_far_deg - cfg.pitch_near_deg) * t).to_radians()
 }
 
-/// The camera transform of a rig whose focus stands `ground_y` metres high.
-pub fn rig_transform(cfg: &CameraCfg, rig: &RtsCamera, ground_y: f32) -> Transform {
+/// The camera transform of a rig.
+pub fn rig_transform(cfg: &CameraCfg, rig: &RtsCamera) -> Transform {
     let pitch = pitch_for(cfg, rig.dist);
-    let focus = Vec3::new(rig.focus.x, ground_y, rig.focus.y);
+    let focus = Vec3::new(rig.focus.x, rig.focus_y, rig.focus.y);
     // yaw 0 looks north (-z): the camera sits south of the focus
     let back = Vec3::new(rig.yaw.sin() * pitch.cos(), pitch.sin(), rig.yaw.cos() * pitch.cos());
     Transform::from_translation(focus + back * rig.dist).looking_at(focus, Vec3::Y)
 }
 
-/// Keyboard and mouse move the rig.
+/// The wheel zooms; Q and E turn the view a quarter, eased.
 pub fn rts_control(
     cfg: Res<crate::config::GameConfig>,
-    map: Res<VoxelMap>,
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
-    buttons: Res<ButtonInput<MouseButton>>,
-    motion: Res<AccumulatedMouseMotion>,
     scroll: Res<AccumulatedMouseScroll>,
     mut q: Query<&mut RtsCamera>,
 ) {
     let c = &cfg.camera;
-    let dt = time.delta_secs();
-    let axis = |neg: [KeyCode; 2], pos: [KeyCode; 2]| {
-        f32::from(u8::from(keys.any_pressed(pos))) - f32::from(u8::from(keys.any_pressed(neg)))
-    };
-    let dir = Vec2::new(
-        axis([KeyCode::KeyA, KeyCode::ArrowLeft], [KeyCode::KeyD, KeyCode::ArrowRight]),
-        axis([KeyCode::KeyW, KeyCode::ArrowUp], [KeyCode::KeyS, KeyCode::ArrowDown]),
-    );
-    let mut turn = axis([KeyCode::KeyQ, KeyCode::KeyQ], [KeyCode::KeyE, KeyCode::KeyE]) * c.turn_deg_s * dt;
-    if buttons.pressed(MouseButton::Right) {
-        turn += motion.delta.x * c.turn_deg_px;
-    }
+    let step = c.turn_step_deg.to_radians();
+    let turn = f32::from(u8::from(keys.just_pressed(KeyCode::KeyE))) - f32::from(u8::from(keys.just_pressed(KeyCode::KeyQ)));
     for mut rig in &mut q {
-        rig.pan(dir, c.pan_k, dt, map.side_m());
         rig.zoom(scroll.delta.y, c);
-        rig.yaw += turn.to_radians();
+        rig.yaw_target += turn * step;
+        rig.ease_yaw(c.turn_ease, time.delta_secs());
+    }
+}
+
+/// The focus follows the tank (drawn between its fixed steps) plus a look toward the mouse.
+pub fn follow_tank(
+    cfg: Res<crate::config::GameConfig>,
+    time: Res<Time>,
+    fixed: Res<Time<Fixed>>,
+    controls: Res<PlayerControls>,
+    tanks: Query<(&Tank, &TankPrev)>,
+    mut q: Query<&mut RtsCamera>,
+) {
+    let c = &cfg.camera;
+    let Ok((tank, prev)) = tanks.single() else { return };
+    let a = fixed.overstep_fraction();
+    let at = prev.0.pos.lerp(tank.pos, a);
+    let y = prev.0.vy + (tank.vy - prev.0.vy) * a;
+    let look = controls.mouse.map_or(Vec2::ZERO, |m| ((m.xz() - at) * c.look_k).clamp_length_max(c.look_max_m));
+    for mut rig in &mut q {
+        rig.follow(at + look, y, c.follow_rate, time.delta_secs());
     }
 }
 
 /// The rig sets the camera transform every frame.
-pub fn rts_apply(cfg: Res<crate::config::GameConfig>, map: Res<VoxelMap>, mut q: Query<(&RtsCamera, &mut Transform)>) {
+pub fn rts_apply(cfg: Res<crate::config::GameConfig>, mut q: Query<(&RtsCamera, &mut Transform)>) {
     for (rig, mut t) in &mut q {
-        *t = rig_transform(&cfg.camera, rig, map.height_at(rig.focus.x, rig.focus.y));
+        *t = rig_transform(&cfg.camera, rig);
     }
 }
 
@@ -160,7 +195,7 @@ mod tests {
     #[test]
     fn zoom_stays_within_its_limits() {
         let c = cfg();
-        let mut rig = RtsCamera { focus: Vec2::ZERO, yaw: 0.0, dist: c.dist_min_m };
+        let mut rig = RtsCamera { focus: Vec2::ZERO, focus_y: 0.0, yaw: 0.0, yaw_target: 0.0, dist: c.dist_min_m };
         rig.zoom(1.0, &c);
         assert_eq!(rig.dist, c.dist_min_m);
         for _ in 0..100 {
@@ -171,7 +206,7 @@ mod tests {
 
     #[test]
     fn panning_keeps_the_focus_on_the_map() {
-        let mut rig = RtsCamera { focus: Vec2::new(5.0, 5.0), yaw: 0.0, dist: 100.0 };
+        let mut rig = RtsCamera { focus: Vec2::new(5.0, 5.0), focus_y: 0.0, yaw: 0.0, yaw_target: 0.0, dist: 100.0 };
         rig.pan(Vec2::new(-1.0, -1.0), 1.0, 10.0, 192.0);
         assert_eq!(rig.focus, Vec2::ZERO);
     }
@@ -179,7 +214,7 @@ mod tests {
     #[test]
     fn panning_follows_the_yaw() {
         // Yaw 90 degrees: the camera sits east of the focus and looks west (-x), so "up" moves the focus to -x.
-        let mut rig = RtsCamera { focus: Vec2::new(100.0, 100.0), yaw: std::f32::consts::FRAC_PI_2, dist: 10.0 };
+        let mut rig = RtsCamera { focus: Vec2::new(100.0, 100.0), focus_y: 0.0, yaw: std::f32::consts::FRAC_PI_2, yaw_target: 0.0, dist: 10.0 };
         rig.pan(Vec2::new(0.0, -1.0), 1.0, 1.0, 192.0);
         assert!((rig.focus - Vec2::new(90.0, 100.0)).length() < 1e-4, "{:?}", rig.focus);
     }
@@ -187,8 +222,8 @@ mod tests {
     #[test]
     fn the_camera_looks_at_its_focus_from_its_distance() {
         let c = cfg();
-        let rig = RtsCamera { focus: Vec2::new(40.0, 60.0), yaw: 0.3, dist: 80.0 };
-        let t = rig_transform(&c, &rig, 7.0);
+        let rig = RtsCamera { focus: Vec2::new(40.0, 60.0), focus_y: 7.0, yaw: 0.3, yaw_target: 0.3, dist: 80.0 };
+        let t = rig_transform(&c, &rig);
         let focus = Vec3::new(40.0, 7.0, 60.0);
         assert!((t.translation.distance(focus) - 80.0).abs() < 1e-3);
         assert!(t.forward().dot((focus - t.translation).normalize()) > 0.9999);

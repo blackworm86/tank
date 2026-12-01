@@ -6,6 +6,7 @@
 
 pub mod brickmap;
 pub mod columns;
+pub mod damage;
 pub mod materials;
 pub mod noise;
 pub mod relief;
@@ -17,6 +18,7 @@ use serde::Deserialize;
 
 use crate::{config::GameConfig, core::GameSeed};
 use brickmap::{BrickmapStats, VoxelWorld};
+use damage::DamageProps;
 use materials::{GroundIds, MaterialTable};
 
 /// The world's size and budget, from `[world]` in config/game.toml (the map's side is `[relief] map_size_m`).
@@ -29,6 +31,8 @@ pub struct WorldCfg {
     pub height_m: f32,
     /// The most bricks the store and the GPU atlas hold.
     pub brick_capacity: u32,
+    /// Queued boxes of skip distances recomputed per simulation step after the shots (the spike's S4.5).
+    pub skip_boxes_per_commit: usize,
 }
 
 impl WorldCfg {
@@ -36,13 +40,22 @@ impl WorldCfg {
     ///
     /// ```
     /// use rustline::world::WorldCfg;
-    /// let w = WorldCfg { voxel_m: 0.25, height_m: 48.0, brick_capacity: 1 };
+    /// let w = WorldCfg { voxel_m: 0.25, height_m: 48.0, brick_capacity: 1, skip_boxes_per_commit: 1 };
     /// assert_eq!(w.dims(192), [768, 192, 768]);
     /// ```
     pub fn dims(&self, side_m: u32) -> [usize; 3] {
         let side = (side_m as f32 / self.voxel_m).round() as usize;
         [side, (self.height_m / self.voxel_m).round() as usize, side]
     }
+}
+
+/// The ground at a point: its height under any water and the water's depth, metres.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GroundSample {
+    /// Height of the ground (under the water), metres.
+    pub ground_m: f32,
+    /// Depth of the water over it, metres (0 on dry ground).
+    pub water_m: f32,
 }
 
 /// The generated world and what it is made of: the resource every layer reads.
@@ -56,6 +69,8 @@ pub struct VoxelMap {
     pub materials: MaterialTable,
     /// The generator's materials.
     pub ids: GroundIds,
+    /// Integrity and armour of the materials, for the shots.
+    pub props: DamageProps,
     /// The seed the map was made from.
     pub seed: u32,
     /// Milliseconds the generation took.
@@ -63,14 +78,51 @@ pub struct VoxelMap {
 }
 
 impl VoxelMap {
-    /// Ground height in metres under (x, z) metres: the top of the voxel column there, clamped to the map.
-    ///
-    /// Water counts as ground here (the camera rides over it); the systems that care tell them apart in P2.
+    /// Surface height in metres under (x, z) metres: the top of the voxel column there, water included, clamped to
+    /// the map (js/world.js hAt with waterLevelAt: where a round lands, where the camera rides).
     pub fn height_at(&self, x: f32, z: f32) -> f32 {
         let [nx, _, nz] = self.world.dims();
         let ix = ((x / self.voxel_m) as isize).clamp(0, nx as isize - 1) as usize;
         let iz = ((z / self.voxel_m) as isize).clamp(0, nz as isize - 1) as usize;
         f32::from(self.world.heights()[ix + nx * iz]) * self.voxel_m
+    }
+
+    /// Column (ix, iz) in voxels: the top of its ground under any water, and the top of the column (both voxel
+    /// counts, top + 1). The two differ by the water's depth.
+    pub fn column(&self, ix: usize, iz: usize) -> (u16, u16) {
+        let [nx, _, _] = self.world.dims();
+        let top = self.world.heights()[ix + nx * iz];
+        let mut ground = top;
+        while ground > 0 && self.world.get(ix as i32, i32::from(ground) - 1, iz as i32).0 == self.ids.water {
+            ground -= 1;
+        }
+        (ground, top)
+    }
+
+    /// The ground under (x, z) metres, bilinear between the columns' centres: the height of the ground under any
+    /// water and the water's depth, in metres. `None` off the map.
+    ///
+    /// The JS rides a 1 m height map smoothed at its corners (js/world.js smoothH); at 25 cm the columns already
+    /// follow the land, and the blend between their centres turns their steps into the slope a hull rides.
+    pub fn ground_at(&self, x: f32, z: f32) -> Option<GroundSample> {
+        let side = self.side_m();
+        if !(0.0..=side).contains(&x) || !(0.0..=side).contains(&z) {
+            return None;
+        }
+        let [nx, _, nz] = self.world.dims();
+        let fx = (x / self.voxel_m - 0.5).clamp(0.0, (nx - 1) as f32);
+        let fz = (z / self.voxel_m - 0.5).clamp(0.0, (nz - 1) as f32);
+        let (x0, z0) = (fx.floor() as usize, fz.floor() as usize);
+        let (x1, z1) = ((x0 + 1).min(nx - 1), (z0 + 1).min(nz - 1));
+        let (tx, tz) = (fx - x0 as f32, fz - z0 as f32);
+        let mut ground = 0.0;
+        let mut water = 0.0;
+        for (ix, iz, w) in [(x0, z0, (1.0 - tx) * (1.0 - tz)), (x1, z0, tx * (1.0 - tz)), (x0, z1, (1.0 - tx) * tz), (x1, z1, tx * tz)] {
+            let (g, top) = self.column(ix, iz);
+            ground += w * f32::from(g);
+            water += w * f32::from(top - g);
+        }
+        Some(GroundSample { ground_m: ground * self.voxel_m, water_m: water * self.voxel_m })
     }
 
     /// The map's side in metres.
@@ -110,7 +162,8 @@ pub fn generate_map(cfg: &GameConfig, seed: u32) -> Result<VoxelMap, String> {
     let dims = cfg.world.dims(cfg.relief.map_size_m);
     let world = columns::build(&land, &cfg.columns, ids, dims, cfg.world.voxel_m, cfg.world.brick_capacity)
         .map_err(|e| e.to_string())?;
-    Ok(VoxelMap { world, voxel_m: cfg.world.voxel_m, materials, ids, seed, gen_ms: t0.elapsed().as_secs_f64() * 1000.0 })
+    let props = DamageProps::new(&materials);
+    Ok(VoxelMap { world, voxel_m: cfg.world.voxel_m, materials, ids, props, seed, gen_ms: t0.elapsed().as_secs_f64() * 1000.0 })
 }
 
 /// The map's seed from the run's seed (the generator draws from 32 bits, as the JS does).
@@ -127,9 +180,12 @@ pub fn map_seed(run_seed: u64) -> u32 {
 pub enum WorldSet {
     /// The map is generated (Startup).
     Generate,
+    /// The voxel edits of the step are committed (FixedUpdate, after the systems that dig).
+    Commit,
 }
 
-/// The world layer: generates the map at startup and inserts [`VoxelMap`].
+/// The world layer: generates the map at startup and inserts [`VoxelMap`]; each fixed step it commits the voxel edits
+/// and heals the queued skip distances.
 ///
 /// ```
 /// let mut app = bevy::prelude::App::new();
@@ -139,7 +195,8 @@ pub struct WorldPlugin;
 
 impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, generate_at_startup.in_set(WorldSet::Generate));
+        app.add_systems(Startup, generate_at_startup.in_set(WorldSet::Generate))
+            .add_systems(FixedUpdate, commit_edits.in_set(WorldSet::Commit).run_if(resource_exists::<VoxelMap>));
     }
 }
 
@@ -160,5 +217,12 @@ fn generate_at_startup(
             eprintln!("Rustline Commander non genera la mappa: {e}");
             exit.write(AppExit::error());
         }
+    }
+}
+
+/// Each fixed step: the edits not yet committed, and `skip_boxes_per_commit` queued boxes of skip distances.
+fn commit_edits(cfg: Res<GameConfig>, mut map: ResMut<VoxelMap>) {
+    if map.world.skip_pending() > 0 {
+        map.world.commit(cfg.world.skip_boxes_per_commit);
     }
 }

@@ -1,11 +1,13 @@
 //! The content layer (contenuti): data entries with their behaviours. "A content is an entry" and "the core does not
 //! know the contents" hold here as in the JS prototype (docs/architecture/rustline-modular-plan.md).
 //!
-//! Empty in P0; the first entries come with the tank's rounds in P2.
+//! P2: the tank's rounds ([`shells`]), read from `[[shell]]` of config/game.toml.
+
+pub mod shells;
 
 use bevy::prelude::*;
 
-/// The content layer. Holds nothing yet; it is in the app so every layer has its place from the start.
+/// The content layer. Its entries are read with the values file; it adds no systems yet.
 ///
 /// ```
 /// let mut app = bevy::prelude::App::new();

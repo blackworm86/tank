@@ -83,7 +83,7 @@ mod tests {
     }
 
     fn run_cfg() -> RunCfg {
-        RunCfg { smoke_frames: 7, shot_after_frames: 11, shot_exit_frames: 3 }
+        RunCfg { smoke_frames: 7, shot_after_frames: 11, shot_exit_frames: 3, script_aim_m: 30.0, script_aim_deg: 0.0, script_fire_after_s: 1.0 }
     }
 
     #[test]

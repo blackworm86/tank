@@ -1,0 +1,361 @@
+//! The tank on screen: the keys and the mouse into [`PlayerControls`], the model (boxes and cylinders until the Blender
+//! model, P6+), the shells, the blasts' flashes, and the gunner's sight: the line of fire, pale where it is clear and
+//! red past the first obstacle with an X there, and the aim ellipse whose colour says reloading, blocked, on target or
+//! still turning (js/view.js @2d9cd4d). The numbers are `[tank_model]` of config/game.toml.
+//!
+//! The automatic runs (`--smoke`, `--shot`) have no player: [`script_controls`] aims ahead of the tank and holds the
+//! trigger, so they draw and measure the shots too.
+
+use bevy::{
+    gizmos::config::{GizmoConfigGroup, GizmoConfigStore},
+    prelude::*,
+    window::PrimaryWindow,
+};
+use serde::Deserialize;
+
+use crate::{
+    config::GameConfig,
+    core::RunMode,
+    systems::{
+        Blast, PlayerControls, TankPrev,
+        gunnery::{Gun, Shell, Sight},
+        tank::Tank,
+    },
+    world::{VoxelMap, damage::ray_hit},
+};
+
+/// `[tank_model]` of config/game.toml: the drawn tank and the sight's colours.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct TankModelCfg {
+    /// The hull's box: width, height, length (m), its bottom above the ground (m), its colour.
+    pub hull_size_m: [f32; 3],
+    pub hull_y_m: f32,
+    pub hull_color: u32,
+    /// The tracks: a box each side (width, height, length), its centre this far off the middle, its colour.
+    pub track_size_m: [f32; 3],
+    pub track_x_m: f32,
+    pub track_color: u32,
+    /// The turret: radius, height, sides, its centre this far forward of the hull's, its colour.
+    pub turret_radius_m: f32,
+    pub turret_height_m: f32,
+    pub turret_sides: u32,
+    pub turret_z_m: f32,
+    pub turret_color: u32,
+    /// The gun's mount this far forward of the turret's centre; the barrel's radius. The barrel reaches the gun's
+    /// muzzle (`[gun]`), so the line of fire starts at its tip.
+    pub mount_z_m: f32,
+    pub barrel_radius_m: f32,
+    /// The drawn gun's limits relative to the hull, degrees up and down (js/view.js; the shot ignores them).
+    pub elev_max_deg: f32,
+    pub depress_deg: f32,
+    /// A shell in flight: radius and colour (emissive).
+    pub shell_radius_m: f32,
+    pub shell_color: u32,
+    /// A blast's flash: seconds it lasts, its colour, and its size as a share of the crater's radius.
+    pub flash_s: f32,
+    pub flash_color: u32,
+    pub flash_k: f32,
+    /// The line of fire: clear and blocked colours; the X's half size (m); how far over the ground the ellipse sits.
+    pub line_color: u32,
+    pub blocked_color: u32,
+    pub cross_m: f32,
+    pub ring_lift_m: f32,
+    /// The aim ellipse: its smallest radius (m) and its colours (reloading or out of range, blocked, on target,
+    /// turning); the centre dot's radius.
+    pub ring_min_m: f32,
+    pub ring_wait_color: u32,
+    pub ring_blocked_color: u32,
+    pub ring_ready_color: u32,
+    pub ring_turning_color: u32,
+    pub dot_m: f32,
+    /// Farthest the mouse's ray looks for the ground, metres.
+    pub pick_max_m: f32,
+}
+
+/// sRGB 0xRRGGBB as a colour.
+fn rgb(hex: u32) -> Color {
+    Color::srgb_u8((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
+}
+
+/// Gizmos drawn over everything: the line of fire past its block and the X (js/view.js gunRed, depthTest off).
+#[derive(Default, Reflect, GizmoConfigGroup)]
+pub struct SightOnTop;
+
+/// Startup: the on-top gizmos draw in front of the voxels.
+pub fn configure_gizmos(mut store: ResMut<GizmoConfigStore>) {
+    let (cfg, _) = store.config_mut::<SightOnTop>();
+    cfg.depth_bias = -1.0;
+}
+
+/// Keys and mouse into the controls: W/S, A/D, Caps Lock the pace, the left button the trigger, Tab the round, and
+/// the point under the mouse, found by marching the camera's ray through the voxels (js/view.js pickWorld).
+pub fn read_controls(
+    cfg: Res<GameConfig>,
+    mode: Res<RunMode>,
+    keys: Res<ButtonInput<KeyCode>>,
+    buttons: Res<ButtonInput<MouseButton>>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+    cams: Query<(&Camera, &GlobalTransform)>,
+    map: Res<VoxelMap>,
+    mut c: ResMut<PlayerControls>,
+) {
+    if !matches!(*mode, RunMode::Play) {
+        return;
+    }
+    let axis = |pos: [KeyCode; 2], neg: [KeyCode; 2]| f32::from(u8::from(keys.any_pressed(pos))) - f32::from(u8::from(keys.any_pressed(neg)));
+    c.drive.fwd = axis([KeyCode::KeyW, KeyCode::ArrowUp], [KeyCode::KeyS, KeyCode::ArrowDown]);
+    c.drive.turn = axis([KeyCode::KeyA, KeyCode::ArrowLeft], [KeyCode::KeyD, KeyCode::ArrowRight]);
+    if keys.just_pressed(KeyCode::CapsLock) {
+        c.drive.fast = !c.drive.fast;
+    }
+    if keys.just_pressed(KeyCode::Tab) {
+        c.cycles += 1;
+    }
+    c.trigger = buttons.pressed(MouseButton::Left);
+    let (Ok(window), Ok((camera, at))) = (windows.single(), cams.single()) else { return };
+    let Some(cursor) = window.cursor_position() else { return };
+    let Ok(ray) = camera.viewport_to_world(at, cursor) else { return };
+    let vm = map.voxel_m;
+    let hit = ray_hit(&map.world, ray.origin / vm, *ray.direction, cfg.tank_model.pick_max_m / vm, |_| true);
+    if let Some((_, p)) = hit {
+        c.mouse = Some(p * vm);
+    }
+}
+
+/// The automatic runs: the mouse `script_aim_m` ahead of the tank, `script_aim_deg` off its heading, on the ground;
+/// the trigger held from `script_fire_after_s`.
+pub fn script_controls(
+    cfg: Res<GameConfig>,
+    mode: Res<RunMode>,
+    time: Res<Time>,
+    map: Res<VoxelMap>,
+    tanks: Query<&Tank>,
+    mut c: ResMut<PlayerControls>,
+) {
+    if matches!(*mode, RunMode::Play) {
+        return;
+    }
+    let Ok(tank) = tanks.single() else { return };
+    let r = &cfg.run;
+    let a = tank.heading + r.script_aim_deg.to_radians();
+    let p = tank.pos + Vec2::new(a.sin(), a.cos()) * r.script_aim_m;
+    c.mouse = Some(Vec3::new(p.x, map.height_at(p.x, p.y), p.y));
+    c.trigger = time.elapsed_secs() > r.script_fire_after_s;
+}
+
+/// Marks the drawn tank's parts.
+#[derive(Component)]
+pub struct TankModel;
+#[derive(Component)]
+pub struct TurretModel;
+#[derive(Component)]
+pub struct GunModel;
+#[derive(Component)]
+pub struct BarrelModel;
+
+/// A new tank gets its model: hull and tracks, the turret on the roof, the gun in the turret, the barrel on the gun.
+pub fn spawn_tank_model(
+    mut commands: Commands,
+    cfg: Res<GameConfig>,
+    added: Query<Entity, Added<Tank>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let m = &cfg.tank_model;
+    for _ in &added {
+        let paint = |c: u32, materials: &mut Assets<StandardMaterial>| {
+            materials.add(StandardMaterial { base_color: rgb(c), perceptual_roughness: 0.85, ..default() })
+        };
+        let [hw, hh, hl] = m.hull_size_m;
+        let [tw, th, tl] = m.track_size_m;
+        let roof = m.hull_y_m + hh;
+        let barrel_len = (cfg.gun.muzzle_ahead_m + cfg.gun.barrel_m - m.turret_z_m - m.mount_z_m).max(0.1);
+        let hull_mat = paint(m.hull_color, &mut materials);
+        let track_mat = paint(m.track_color, &mut materials);
+        let turret_mat = paint(m.turret_color, &mut materials);
+        let barrel = commands
+            .spawn((
+                BarrelModel,
+                Mesh3d(meshes.add(Cylinder::new(m.barrel_radius_m, barrel_len))),
+                MeshMaterial3d(turret_mat.clone()),
+                Transform::from_xyz(0.0, 0.0, barrel_len * 0.5).with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
+            ))
+            .id();
+        let gun = commands
+            .spawn((GunModel, Transform::from_xyz(0.0, cfg.gun.muzzle_y_m - roof, m.mount_z_m), Visibility::default()))
+            .add_child(barrel)
+            .id();
+        let turret_mesh = meshes.add(Cylinder::new(m.turret_radius_m, m.turret_height_m).mesh().resolution(m.turret_sides));
+        let turret = commands
+            .spawn((TurretModel, Transform::from_xyz(0.0, roof, m.turret_z_m), Visibility::default()))
+            .with_children(|t| {
+                t.spawn((Mesh3d(turret_mesh), MeshMaterial3d(turret_mat.clone()), Transform::from_xyz(0.0, m.turret_height_m * 0.5, 0.0)));
+            })
+            .add_child(gun)
+            .id();
+        commands
+            .spawn((TankModel, Transform::default(), Visibility::default()))
+            .with_children(|root| {
+                root.spawn((Mesh3d(meshes.add(Cuboid::new(hw, hh, hl))), MeshMaterial3d(hull_mat), Transform::from_xyz(0.0, m.hull_y_m + hh * 0.5, 0.0)));
+                for side in [-1.0, 1.0] {
+                    root.spawn((
+                        Mesh3d(meshes.add(Cuboid::new(tw, th, tl))),
+                        MeshMaterial3d(track_mat.clone()),
+                        Transform::from_xyz(side * m.track_x_m, th * 0.5, 0.0),
+                    ));
+                }
+            })
+            .add_child(turret);
+    }
+}
+
+/// The model follows the tank, placed between its last two fixed steps.
+#[allow(clippy::type_complexity)]
+pub fn pose_tank_model(
+    cfg: Res<GameConfig>,
+    fixed: Res<Time<Fixed>>,
+    tanks: Query<(&Tank, &TankPrev, &Gun)>,
+    mut root: Query<&mut Transform, (With<TankModel>, Without<TurretModel>, Without<GunModel>, Without<BarrelModel>)>,
+    mut turret: Query<&mut Transform, (With<TurretModel>, Without<GunModel>, Without<BarrelModel>)>,
+    mut gun: Query<&mut Transform, (With<GunModel>, Without<BarrelModel>)>,
+    mut barrel: Query<&mut Transform, With<BarrelModel>>,
+) {
+    let Ok((t, prev, g)) = tanks.single() else { return };
+    let a = fixed.overstep_fraction();
+    let p = &prev.0;
+    let lerp = |x: f32, y: f32| x + (y - x) * a;
+    let ang = |x: f32, y: f32| x + crate::systems::tank::ang_diff(x, y) * a;
+    let pos = p.pos.lerp(t.pos, a);
+    let heading = ang(p.heading, t.heading);
+    for mut tr in &mut root {
+        tr.translation = Vec3::new(pos.x, lerp(p.vy, t.vy), pos.y);
+        tr.rotation = Quat::from_rotation_y(heading) * Quat::from_rotation_x(lerp(p.pitch, t.pitch)) * Quat::from_rotation_z(lerp(p.roll, t.roll));
+    }
+    let yaw = ang(p.turret_yaw, t.turret_yaw);
+    for mut tr in &mut turret {
+        tr.rotation = Quat::from_rotation_y(crate::systems::tank::ang_diff(heading, yaw));
+    }
+    // The drawn elevation within its limits, the hull's own tilt along the turret taken off.
+    let m = &cfg.tank_model;
+    let tilt = -t.pitch * (yaw - heading).cos() + t.roll * (yaw - heading).sin();
+    let el = (g.elev - tilt).clamp(-m.depress_deg.to_radians(), m.elev_max_deg.to_radians());
+    for mut tr in &mut gun {
+        tr.rotation = Quat::from_rotation_x(-el);
+    }
+    let barrel_len = (cfg.gun.muzzle_ahead_m + cfg.gun.barrel_m - m.turret_z_m - m.mount_z_m).max(0.1);
+    for mut tr in &mut barrel {
+        tr.translation.z = barrel_len * 0.5 - g.recoil * cfg.gun.recoil_m;
+    }
+}
+
+/// The line of fire and the aim ellipse.
+pub fn draw_sight(
+    cfg: Res<GameConfig>,
+    tanks: Query<(&Tank, &Gun, &Sight)>,
+    mut gizmos: Gizmos,
+    mut on_top: Gizmos<SightOnTop>,
+) {
+    let Ok((tank, gun, sight)) = tanks.single() else { return };
+    let Some(aim) = sight.aim else { return };
+    let m = &cfg.tank_model;
+    let pts = &sight.line.pts;
+    let end = pts.len() - 1;
+    let block = sight.line.obstructed();
+    let b = block.unwrap_or(end);
+    gizmos.linestrip(pts[..=b].iter().copied(), rgb(m.line_color));
+    if block.is_some() {
+        on_top.linestrip(pts[b..].iter().copied(), rgb(m.blocked_color));
+        let c = pts[b];
+        let d = m.cross_m;
+        on_top.line(c + Vec3::new(-d, 0.0, -d), c + Vec3::new(d, 0.0, d), rgb(m.blocked_color));
+        on_top.line(c + Vec3::new(-d, 0.0, d), c + Vec3::new(d, 0.0, -d), rgb(m.blocked_color));
+    }
+    let color = if gun.reload > 0.0 || aim.out_of_range {
+        m.ring_wait_color
+    } else if block.is_some() {
+        m.ring_blocked_color
+    } else if tank.aligned {
+        m.ring_ready_color
+    } else {
+        m.ring_turning_color
+    };
+    let r = (gun.spread * aim.dist).max(m.ring_min_m);
+    let k = cfg.gun.spread_long.sqrt();
+    let flat = Quat::from_rotation_y(tank.turret_yaw) * Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
+    let at = aim.p + Vec3::Y * m.ring_lift_m;
+    gizmos.ellipse(Isometry3d::new(at, flat), Vec2::new(r / k, r * k), rgb(color)).resolution(48);
+    gizmos.circle(Isometry3d::new(at, flat), m.dot_m, rgb(color));
+}
+
+/// Marks a shell's drawn ball.
+#[derive(Component)]
+pub struct ShellModel;
+
+/// Shells get a glowing ball and follow their flight.
+pub fn show_shells(
+    mut commands: Commands,
+    cfg: Res<GameConfig>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    added: Query<Entity, (Added<Shell>, Without<ShellModel>)>,
+    mut shells: Query<(&Shell, &mut Transform), With<ShellModel>>,
+) {
+    let m = &cfg.tank_model;
+    for e in &added {
+        let glow = rgb(m.shell_color).to_linear();
+        commands.entity(e).insert((
+            ShellModel,
+            Mesh3d(meshes.add(Sphere::new(m.shell_radius_m))),
+            MeshMaterial3d(materials.add(StandardMaterial { base_color: rgb(m.shell_color), emissive: glow * 4.0, unlit: true, ..default() })),
+            Transform::default(),
+            Visibility::default(),
+        ));
+    }
+    for (s, mut t) in &mut shells {
+        t.translation = s.pos;
+    }
+}
+
+/// A blast's flash: it swells to its size and shrinks away in `flash_s`.
+#[derive(Component)]
+pub struct Flash {
+    age: f32,
+    size: f32,
+}
+
+/// Each blast gets a flash.
+pub fn spawn_flashes(
+    mut commands: Commands,
+    cfg: Res<GameConfig>,
+    mut blasts: MessageReader<Blast>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let m = &cfg.tank_model;
+    for b in blasts.read() {
+        let glow = rgb(m.flash_color).to_linear();
+        commands.spawn((
+            Flash { age: 0.0, size: b.radius_m * m.flash_k },
+            Mesh3d(meshes.add(Sphere::new(1.0))),
+            MeshMaterial3d(materials.add(StandardMaterial { base_color: rgb(m.flash_color), emissive: glow * 8.0, unlit: true, ..default() })),
+            Transform::from_translation(b.at).with_scale(Vec3::ZERO),
+        ));
+    }
+}
+
+/// Flashes swell, shrink and go.
+pub fn fade_flashes(mut commands: Commands, cfg: Res<GameConfig>, time: Res<Time>, mut q: Query<(Entity, &mut Flash, &mut Transform)>) {
+    let life = cfg.tank_model.flash_s;
+    for (e, mut f, mut t) in &mut q {
+        f.age += time.delta_secs();
+        let x = f.age / life;
+        if x >= 1.0 {
+            commands.entity(e).despawn();
+            continue;
+        }
+        // Up fast in the first quarter, then down.
+        let s = if x < 0.25 { x / 0.25 } else { 1.0 - (x - 0.25) / 0.75 };
+        t.scale = Vec3::splat(f.size * s);
+    }
+}

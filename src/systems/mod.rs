@@ -1,10 +1,75 @@
-//! The systems layer (sistemi): units, the tank, squads, combat, collapses.
+//! The systems layer (sistemi): the tank (P2), then destruction and collapses (P3), the infantry (P4).
 //!
-//! Empty in P0. P2 brings the tank, P3 destruction and collapses, P4 the infantry (production/porting-plan.md).
+//! P2 (production/porting-plan.md): the player's tank is spawned on the map; every fixed step it drives with the
+//! player's keys ([`PlayerControls`]), its turret follows the mouse, its gun aims, fires, and its shells fly and dig
+//! the voxels. The presentation layer writes the controls and draws the results; it never changes the rules.
+
+pub mod gunnery;
+pub mod tank;
+
+use std::time::Instant;
 
 use bevy::prelude::*;
 
-/// The systems layer. Holds nothing yet; it is in the app so every layer has its place from the start.
+use crate::{
+    config::GameConfig,
+    core::GameSeed,
+    world::{VoxelMap, WorldSet, map_seed},
+};
+use gunnery::{Flight, Gun, Shell, Sight, explode};
+use tank::{DriveInput, Tank};
+
+/// What the player asks for, written by the presentation layer from the keys and the mouse, read each fixed step.
+#[derive(Resource, Clone, Debug, Default, PartialEq)]
+pub struct PlayerControls {
+    /// W/S, A/D and the pace (Caps Lock).
+    pub drive: DriveInput,
+    /// The point under the mouse on the ground or water, metres; `None` before the mouse is over the map.
+    pub mouse: Option<Vec3>,
+    /// The left mouse button is held.
+    pub trigger: bool,
+    /// Tab presses not yet handled.
+    pub cycles: u32,
+}
+
+/// The pose of the tank at the start of the last fixed step, so the drawn model can be placed between steps.
+#[derive(Component, Clone, Debug, PartialEq)]
+pub struct TankPrev(pub Tank);
+
+/// A shell's blast this frame, for the presentation's flash.
+#[derive(Message, Clone, Copy, Debug, PartialEq)]
+pub struct Blast {
+    /// Where, metres.
+    pub at: Vec3,
+    /// How big the flash is, metres (the round's crater radius).
+    pub radius_m: f32,
+    /// An AP round.
+    pub pierce: bool,
+}
+
+/// The shots' numbers for the overlay and the automatic runs.
+#[derive(Resource, Clone, Debug, Default, PartialEq)]
+pub struct ShotStats {
+    /// Rounds that burst.
+    pub blasts: u32,
+    /// Voxels the rounds removed.
+    pub voxels_gone: usize,
+    /// Voxels left alone because the brick store was full (should stay 0).
+    pub refused: usize,
+    /// The slowest blast and commit, ms (voxel edits, heights, skip distances).
+    pub worst_edit_ms: f64,
+}
+
+/// Ordering of the systems layer's fixed step.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub enum PlaySet {
+    /// Hull, turret and gun.
+    Tank,
+    /// Shells in flight and their blasts.
+    Shells,
+}
+
+/// The systems layer. Needs [`crate::core::CorePlugin`] and [`crate::world::WorldPlugin`].
 ///
 /// ```
 /// let mut app = bevy::prelude::App::new();
@@ -13,5 +78,85 @@ use bevy::prelude::*;
 pub struct SystemsPlugin;
 
 impl Plugin for SystemsPlugin {
-    fn build(&self, _app: &mut App) {}
+    fn build(&self, app: &mut App) {
+        app.init_resource::<PlayerControls>()
+            .init_resource::<ShotStats>()
+            .add_message::<Blast>()
+            .add_systems(Startup, spawn_tank.after(WorldSet::Generate))
+            .configure_sets(FixedUpdate, (PlaySet::Tank, PlaySet::Shells).chain().before(WorldSet::Commit))
+            .add_systems(FixedUpdate, drive_tank.in_set(PlaySet::Tank).run_if(resource_exists::<VoxelMap>))
+            .add_systems(FixedUpdate, fly_shells.in_set(PlaySet::Shells).run_if(resource_exists::<VoxelMap>));
+    }
+}
+
+/// Startup, after the map: the tank on the first pose that fits near its spawn point.
+fn spawn_tank(mut commands: Commands, cfg: Res<GameConfig>, seed: Res<GameSeed>, map: Option<Res<VoxelMap>>) {
+    let Some(map) = map else { return };
+    let Some(tank) = Tank::spawn(&cfg.tank, &*map, map.side_m()) else {
+        eprintln!("rustline carro: nessun punto asciutto e piano entro {} m dal centro", cfg.tank.spawn_search_m);
+        return;
+    };
+    // The gun's scatter draws from the run's seed, apart from the map's.
+    let gun = Gun::new(&cfg.gun, &cfg.shell, map_seed(seed.0).rotate_left(16) ^ 0x5eed);
+    commands.spawn((TankPrev(tank.clone()), tank, gun, Sight::default()));
+}
+
+/// One fixed step of the tank: drive, turret, gun (aim, line of fire, Tab, trigger).
+fn drive_tank(
+    mut commands: Commands,
+    cfg: Res<GameConfig>,
+    map: Res<VoxelMap>,
+    time: Res<Time>,
+    mut controls: ResMut<PlayerControls>,
+    mut q: Query<(&mut Tank, &mut TankPrev, &mut Gun, &mut Sight)>,
+) {
+    let dt = time.delta_secs();
+    let Ok((mut tank, mut prev, mut gun, mut sight)) = q.single_mut() else { return };
+    prev.0.clone_from(&tank);
+    tank.drive(&cfg.tank, &*map, controls.drive, dt);
+    tank.aim_turret(&cfg.tank, controls.mouse, dt);
+    gun.tick(&cfg.gun, &cfg.tank, &tank, dt);
+    gun.sight(&cfg.gun, &map, &tank, controls.mouse, dt, &mut sight);
+    for _ in 0..std::mem::take(&mut controls.cycles) {
+        gun.cycle(&cfg.gun);
+    }
+    if controls.trigger
+        && let Some(aim) = sight.aim
+        && let Some(shell) = gun.try_fire(&cfg.gun, &map, &tank, &aim)
+    {
+        commands.spawn(shell);
+    }
+}
+
+/// One fixed step of every shell; a shell that meets the ground bursts there and the voxels are dug.
+fn fly_shells(
+    mut commands: Commands,
+    cfg: Res<GameConfig>,
+    mut map: ResMut<VoxelMap>,
+    time: Res<Time>,
+    mut stats: ResMut<ShotStats>,
+    mut blasts: MessageWriter<Blast>,
+    mut q: Query<(Entity, &mut Shell)>,
+) {
+    let dt = time.delta_secs();
+    for (e, mut shell) in &mut q {
+        match shell.fly(&cfg.gun, &map, dt) {
+            Flight::Flying => {}
+            Flight::Gone => commands.entity(e).despawn(),
+            Flight::Hit(at) => {
+                commands.entity(e).despawn();
+                let Some(def) = cfg.shell.get(shell.kind) else { continue };
+                let t0 = Instant::now();
+                let range = (at.xz() - shell.origin).length();
+                let out = explode(&mut map, &cfg.damage, &cfg.gun, def, at, shell.vel, range);
+                map.world.commit(cfg.world.skip_boxes_per_commit);
+                let ms = t0.elapsed().as_secs_f64() * 1000.0;
+                stats.blasts += 1;
+                stats.voxels_gone += out.gone;
+                stats.refused += out.refused;
+                stats.worst_edit_ms = stats.worst_edit_ms.max(ms);
+                blasts.write(Blast { at, radius_m: cfg.gun.blast_m * def.ground_k, pierce: def.pierce });
+            }
+        }
+    }
 }

@@ -13,10 +13,13 @@ use bevy::prelude::Resource;
 use serde::Deserialize;
 
 pub use crate::{
-    presentation::{camera::CameraCfg, voxel_render::RenderCfg},
+    content::shells::ShellDef,
+    presentation::{camera::CameraCfg, tank_view::TankModelCfg, voxel_render::RenderCfg},
+    systems::{gunnery::GunCfg, tank::TankCfg},
     world::{
         WorldCfg,
         columns::ColumnsCfg,
+        damage::DamageCfg,
         materials::{MaterialDef, MaterialTable, GroundIds},
         relief::ReliefCfg,
     },
@@ -80,6 +83,16 @@ pub struct GameConfig {
     pub render: RenderCfg,
     /// The RTS camera.
     pub camera: CameraCfg,
+    /// The damage the shots do to the voxels.
+    pub damage: DamageCfg,
+    /// The player's tank.
+    pub tank: TankCfg,
+    /// Its gun.
+    pub gun: GunCfg,
+    /// The drawn tank and the sight.
+    pub tank_model: TankModelCfg,
+    /// The gun's rounds, `[[shell]]`, in the order Tab cycles them.
+    pub shell: Vec<ShellDef>,
     /// The voxel materials, `[[material]]`.
     pub material: Vec<MaterialDef>,
 }
@@ -130,6 +143,11 @@ pub struct RunCfg {
     pub shot_after_frames: u32,
     /// `--shot`: frames waited after the screenshot before exiting.
     pub shot_exit_frames: u32,
+    /// The automatic runs aim this far ahead of the tank (m), this many degrees off its heading, and hold the trigger
+    /// from this many seconds in (src/presentation/tank_view.rs script_controls).
+    pub script_aim_m: f32,
+    pub script_aim_deg: f32,
+    pub script_fire_after_s: f32,
 }
 
 /// The measurement overlay.
@@ -225,7 +243,8 @@ impl GameConfig {
         positive_f32("overlay.font_size", self.overlay.font_size)?;
         unit_rgb("overlay.color", self.overlay.color)?;
         self.validate_world()?;
-        self.validate_view()
+        self.validate_view()?;
+        self.validate_tank()
     }
 
     /// The world, the generator and the materials.
@@ -233,6 +252,9 @@ impl GameConfig {
         positive_f32("world.voxel_m", self.world.voxel_m)?;
         positive_f32("world.height_m", self.world.height_m)?;
         positive_u32("world.brick_capacity", self.world.brick_capacity)?;
+        if self.world.skip_boxes_per_commit == 0 {
+            return Err(invalid("world.skip_boxes_per_commit", "must be 1 or more, or the skip distances never heal".into()));
+        }
         if self.relief.map_size_m < 32 {
             return Err(invalid("relief.map_size_m", format!("{} m is smaller than 32", self.relief.map_size_m)));
         }
@@ -285,6 +307,67 @@ impl GameConfig {
         }
         if c.start_focus.iter().any(|v| !(0.0..=1.0).contains(v)) {
             return Err(invalid("camera.start_focus", "is a share of the map: both in 0..=1".into()));
+        }
+        positive_f32("camera.follow_rate", c.follow_rate)?;
+        positive_f32("camera.turn_ease", c.turn_ease)?;
+        Ok(())
+    }
+
+    /// The tank, its gun and its rounds.
+    fn validate_tank(&self) -> Result<(), ConfigError> {
+        let t = &self.tank;
+        for (field, v) in [
+            ("tank.speed_m_s", t.speed_m_s),
+            ("tank.march_m_s", t.march_m_s),
+            ("tank.reverse_m_s", t.reverse_m_s),
+            ("tank.accel_m_s2", t.accel_m_s2),
+            ("tank.turn_deg_s", t.turn_deg_s),
+            ("tank.half_width_m", t.half_width_m),
+            ("tank.half_length_m", t.half_length_m),
+            ("tank.step_max_m", t.step_max_m),
+            ("tank.slope_span_m", t.slope_span_m),
+            ("tank.deep_water_m", t.deep_water_m),
+            ("tank.turret_deg_s", t.turret_deg_s),
+            ("tank.spawn_ring_m", t.spawn_ring_m),
+        ] {
+            positive_f32(field, v)?;
+        }
+        let most = crate::systems::tank::MAX_FOOT_POINTS;
+        if t.points_across < 2 || t.points_along < 2 || t.points_across * t.points_along > most {
+            return Err(invalid("tank.points_across", format!("the footprint needs 2 points or more each way, {most} at most in all")));
+        }
+        if t.ford_depth_m >= t.deep_water_m {
+            return Err(invalid("tank.ford_depth_m", "must be shallower than tank.deep_water_m".into()));
+        }
+        if t.spawn_at.iter().any(|v| !(0.0..=1.0).contains(v)) {
+            return Err(invalid("tank.spawn_at", "is a share of the map: both in 0..=1".into()));
+        }
+        let g = &self.gun;
+        for (field, v) in [
+            ("gun.reload_s", g.reload_s),
+            ("gun.damage", g.damage),
+            ("gun.blast_m", g.blast_m),
+            ("gun.range_m", g.range_m),
+            ("gun.shell_speed", g.shell_speed),
+            ("gun.substep_m", g.substep_m),
+            ("gun.aim_time_s", g.aim_time_s),
+            ("gun.spread_long", g.spread_long),
+            ("gun.ap_falloff_m", g.ap_falloff_m),
+        ] {
+            positive_f32(field, v)?;
+        }
+        if !(g.min_range_m >= 0.0 && g.min_range_m < g.range_m) {
+            return Err(invalid("gun.min_range_m", "must be 0 or more and short of gun.range_m".into()));
+        }
+        if g.line_points < 2 {
+            return Err(invalid("gun.line_points", "the line of fire needs at least 2 points".into()));
+        }
+        if self.shell.is_empty() {
+            return Err(invalid("shell", "the gun needs at least one kind of round".into()));
+        }
+        let share: f32 = self.shell.iter().map(|s| s.rack_share).sum();
+        if self.shell.iter().any(|s| s.rack_share < 0.0) || share > 1.0 + 1e-4 {
+            return Err(invalid("shell", format!("the rack shares add up to {share}, more than 1 or one under 0")));
         }
         Ok(())
     }

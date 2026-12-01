@@ -5,7 +5,7 @@
 use serde::Deserialize;
 
 /// One material as written in config/game.toml.
-#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[derive(Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(deny_unknown_fields)]
 pub struct MaterialDef {
     /// Voxel id, 1-255 (0 is air).
@@ -14,6 +14,15 @@ pub struct MaterialDef {
     pub name: String,
     /// Colour, sRGB 0xRRGGBB.
     pub color: u32,
+    /// Integrity: the strength of hit that takes one voxel out (0: never damaged). See [`crate::world::damage`].
+    #[serde(default)]
+    pub hp: f32,
+    /// Millimetres of penetration one voxel stops.
+    #[serde(default)]
+    pub armor_mm: f32,
+    /// How hard bullets bite it, 0-1 (the machine gun comes later; kept so the table matches the spike's).
+    #[serde(default)]
+    pub soft: f32,
 }
 
 /// The materials by id.
@@ -27,7 +36,8 @@ impl MaterialTable {
     ///
     /// ```
     /// use rustline::world::materials::{MaterialDef, MaterialTable};
-    /// let t = MaterialTable::new(&[MaterialDef { id: 3, name: "DIRT".into(), color: 0x9e6c47 }]).unwrap();
+    /// let dirt = MaterialDef { id: 3, name: "DIRT".into(), color: 0x9e6c47, ..Default::default() };
+    /// let t = MaterialTable::new(&[dirt]).unwrap();
     /// assert_eq!(t.id_of("DIRT"), Some(3));
     /// ```
     pub fn new(defs: &[MaterialDef]) -> Result<Self, String> {
@@ -107,7 +117,7 @@ mod tests {
     use super::*;
 
     fn def(id: u8, name: &str) -> MaterialDef {
-        MaterialDef { id, name: name.into(), color: 0x123456 }
+        MaterialDef { id, name: name.into(), color: 0x123456, ..Default::default() }
     }
 
     #[test]
