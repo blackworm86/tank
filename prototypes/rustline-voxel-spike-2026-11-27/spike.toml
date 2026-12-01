@@ -173,6 +173,29 @@ struct_weak = 0.8           # da config.js struct_weak @fc9b0d0
 collapse_delay = 0.7        # da config.js collapse_delay @fc9b0d0 (times 0.5-1.5 at random, structs.js structCheck)
 creak_seed = 1955           # spike: seed of that random factor
 
+# S4.3: the physics world of the collapses (S4-SOLVER.md sections 7, 8, 10 and 15; src/physics.rs).
+[physics]
+enabled = true
+gravity = 12.0              # da config.js collapse_g @fc9b0d0
+hz = 60.0                   # spike: fixed step (S4-SOLVER.md section 8)
+max_steps = 2               # spike: steps a frame at most; a slow frame slows the pieces down
+tile_vox = 32               # spike: tile side, 8 m (section 7)
+tile_max_live = 256         # spike: tiles with a surface alive at most (S4.3: 128 in the design; the rain wants up to 156 at once)
+tile_per_frame = 4          # spike: tile copies started a frame
+tile_idle_s = 2.0           # spike: a tile with no awake piece near is dropped after this
+tile_lead_s = 0.25          # spike: a piece wants the tiles under its box grown by this much of its speed
+tile_margin_m = 1.0         # spike: ... and by this
+tile_combine = true         # spike: merge voxel states across tile faces (S4.3: without it a block catches the seam)
+tile_boxes = true           # S4.3: tiles are greedy boxes with a ghost-contact filter (5x cheaper than Voxels shapes)
+sleep_lin = 0.4             # spike: sleep under 0.4 m/s ...
+sleep_ang = 0.5             # ... and 0.5 rad/s ...
+sleep_s = 0.5               # ... for 0.5 s (section 9)
+kg_per_weight = 37.5        # spike: a 25 cm voxel of weight 1 (concrete) is 37.5 kg (section 6)
+friction = 0.7              # spike: Rapier friction of pieces and tiles
+restitution = 0.0           # spike: nothing bounces
+soft_ccd_m = 0.5            # spike: soft CCD distance (section 8: at 30 m/s a block moves 0.5 m a step)
+jump_vy = 1.5               # spike: evidence only, a piece touching only tiles that rises faster counts as a jump
+
 # Scripted shots from the close view of S2.3.
 # (S3.1 was: six "he" shots at the brick house, the tower, the plaster building and the ground; s3-1-craters.png.)
 # S3.2: AP into the brick house and the tower, machine-gun bursts on the water tower's wood, the plaster and the

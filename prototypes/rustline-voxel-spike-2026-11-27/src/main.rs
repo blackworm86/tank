@@ -11,6 +11,8 @@
 // From S4.1 ([collapse], src/collapse.rs) every change marks its zone; detached components are found on a worker
 // thread and turn to dust. Mode "collapse" times the copy and the analysis of every zone, no window; [cuts] cuts a
 // band out of a zone in the window and records what the solver did.
+// From S4.3 ([physics], src/physics.rs) the pieces are Rapier bodies over tiles of the world; [rain] drops blocks on
+// the map and records what the physics cost.
 
 mod camera;
 mod collapse;
@@ -18,6 +20,7 @@ mod damage;
 mod fire;
 mod materials;
 mod mesher;
+mod physics;
 mod render;
 mod smoke;
 mod statics;
@@ -91,6 +94,11 @@ struct SpikeConfig {
     /// The scripted cuts of S4.1.
     #[serde(default)]
     cuts: Option<CutsCfg>,
+    /// S4.3: the physics world and the rain of blocks.
+    #[serde(default)]
+    physics: Option<physics::PhysCfg>,
+    #[serde(default)]
+    rain: Option<RainCfg>,
     material: Vec<materials::MaterialDef>,
 }
 
@@ -122,6 +130,53 @@ struct ShellShot {
     round: String,
     frame: u32,
 }
+
+/// S4.3, the rain of blocks (S4-SOLVER.md section 11): `count` box blocks (sides drawn in `size_vox`, materials from
+/// `mats`) dropped over `spawn_s` seconds at random points of `area_m` (x0, z0, x1, z1), `drop_m` over the top there,
+/// with up to `speed_m_s` across; no collapse. Measured from the first block until every block sleeps or `settle_s`
+/// after the last; one row in perf.tsv, a screenshot when the last block is dropped and one at the end.
+#[derive(Deserialize, Clone, Debug)]
+struct RainCfg {
+    enabled: bool,
+    count: usize,
+    spawn_s: f32,
+    seed: u64,
+    size_vox: [u32; 2],
+    drop_m: [f32; 2],
+    speed_m_s: f32,
+    area_m: [f32; 4],
+    mats: Vec<u8>,
+    settle_s: f32,
+    view: camera::ViewCfg,
+    peak_screenshot: String,
+}
+
+#[derive(Resource, Default)]
+struct RainRun {
+    frame: u32,
+    spawned: usize,
+    t0: Option<f32>,
+    rng: u64,
+    samples: Vec<f64>,
+    recs: Vec<physics::FrameRec>,
+    peak_shot: bool,
+    done: bool,
+    exit_at: Option<u32>,
+}
+
+/// The physics of this frame, for the rain's measurement.
+#[derive(Resource, Default)]
+struct PhysFrame(physics::FrameRec);
+
+/// What the pieces are drawn with in S4.3: one unit cube, scaled, and one plain material per voxel material.
+#[derive(Resource)]
+struct PieceAssets {
+    mesh: Handle<Mesh>,
+    mats: Vec<Option<Handle<StandardMaterial>>>,
+}
+
+#[derive(Component)]
+struct PieceMesh;
 
 /// Where the scripted cuts are.
 #[derive(Resource, Default)]
@@ -459,6 +514,7 @@ fn main() {
         "worldgen" => run_worldgen(&cfg),
         "mesh" => run_mesh(&cfg),
         "collapse" => run_collapse(&cfg),
+        "rain" => run_rain(&cfg),
         "window" | "voxel" => run_window(cfg),
         other => panic!("unknown [run] mode {other:?}: use \"window\", \"worldgen\", \"voxel\", \"mesh\" or \"collapse\""),
     }
@@ -577,6 +633,20 @@ fn setup_voxel(
         let mats = materials::MaterialTable::from_list(&cfg.material).unwrap_or_else(|e| panic!("materials: {e}"));
         let params = collapse::statics_params(cc, &mats, cfg.world.voxel_m);
         commands.insert_resource(collapse::Collapse::new(cc.clone(), zones, params));
+    }
+    // S4.3: the physics world, and what its pieces are drawn with.
+    if let Some(pc) = cfg.physics.as_ref().filter(|p| p.enabled) {
+        commands.insert_resource(physics::Phys::new(pc.clone(), cfg.world.voxel_m));
+        let table = materials::MaterialTable::from_list(&cfg.material).unwrap_or_else(|e| panic!("materials: {e}"));
+        let pm = (0..=255u8)
+            .map(|i| {
+                table.get(i).map(|_| {
+                    let [r, g, b] = table.rgb(i);
+                    smats.add(StandardMaterial { base_color: Color::srgb_u8(r, g, b), perceptual_roughness: 0.95, ..default() })
+                })
+            })
+            .collect();
+        commands.insert_resource(PieceAssets { mesh: meshes.add(Cuboid::new(1.0, 1.0, 1.0)), mats: pm });
     }
     commands.insert_resource(Voxels { world, props: init.props.clone(), atlas: init.atlas_dims });
     let mut params = init.params.take().expect("voxel params");
@@ -957,6 +1027,8 @@ fn run_window(cfg: SpikeConfig) {
             .init_resource::<Round>()
             .init_resource::<LoadRun>()
             .init_resource::<CutRun>()
+            .init_resource::<RainRun>()
+            .init_resource::<PhysFrame>()
             .add_systems(Startup, setup_voxel)
             .add_systems(
                 Update,
@@ -967,6 +1039,8 @@ fn run_window(cfg: SpikeConfig) {
                     choose_round,
                     fire_on_click,
                     elements_update,
+                    physics_update,
+                    rain_test,
                     collapse_update,
                     draw_flames,
                     camera::rts_control.run_if(free_camera),
@@ -1974,6 +2048,264 @@ fn collapse_update(
         sync_heights(&vox.world, &mut hm, lo, hi);
     }
     col.dispatch(&mut vox.world, time.delta_secs().min(0.1));
+}
+
+/// S4.3: every frame, before the collapse solver takes the frame's edits: queues again the live tiles they touch, steps
+/// the physics (with its tiles), and moves the pieces' cubes (spawning the new ones, despawning those taken out).
+#[allow(clippy::too_many_arguments)]
+fn physics_update(
+    mut commands: Commands,
+    cfg: Res<SpikeConfig>,
+    time: Res<Time>,
+    vox: Option<Res<Voxels>>,
+    phys: Option<ResMut<physics::Phys>>,
+    assets: Option<Res<PieceAssets>>,
+    mut cubes: Query<&mut Transform, With<PieceMesh>>,
+    mut frame: ResMut<PhysFrame>,
+) {
+    let (Some(vox), Some(mut phys), Some(assets)) = (vox, phys, assets) else { return };
+    let phys = &mut *phys;
+    let w = &vox.world;
+    let vm = cfg.world.voxel_m;
+    phys.note_edits(w, 0);
+    // The safety net's ground: the height-map top; off the map, everything is under it.
+    let ground = |x: f32, z: f32| {
+        let (ix, iz) = ((x / vm).floor() as i64, (z / vm).floor() as i64);
+        if ix < 0 || iz < 0 || ix >= w.dims[0] as i64 || iz >= w.dims[2] as i64 {
+            return f32::MAX;
+        }
+        w.heights[ix as usize + w.dims[0] * iz as usize] as f32 * vm
+    };
+    frame.0 = phys.update(w, time.delta_secs().min(0.1), time.elapsed_secs(), &ground);
+    for e in phys.gone.drain(..).flatten() {
+        commands.entity(e).despawn();
+    }
+    for i in 0..phys.pieces.len() {
+        let (pos, rot) = phys.pose(i);
+        let p = &mut phys.pieces[i];
+        match p.entity {
+            Some(e) => {
+                if let Ok(mut t) = cubes.get_mut(e) {
+                    t.translation = pos;
+                    t.rotation = rot;
+                }
+            }
+            None => {
+                let mat = assets.mats[p.mat as usize].clone().unwrap_or_else(|| assets.mats[17].clone().expect("CONC"));
+                p.entity = Some(
+                    commands
+                        .spawn((
+                            Mesh3d(assets.mesh.clone()),
+                            MeshMaterial3d(mat),
+                            Transform { translation: pos, rotation: rot, scale: p.half * 2.0 },
+                            NotShadowCaster,
+                            PieceMesh,
+                        ))
+                        .id(),
+                );
+            }
+        }
+    }
+}
+
+/// splitmix64, for the rain's draws: a number in [0, 1).
+fn rain_rand(s: &mut u64) -> f32 {
+    *s = s.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    let mut z = *s;
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    ((z ^ (z >> 31)) >> 40) as f32 / (1u64 << 24) as f32
+}
+
+/// Drops one block of the rain.
+fn rain_spawn(rc: &RainCfg, cfg: &SpikeConfig, w: &voxel::VoxelWorld, phys: &mut physics::Phys, r: &mut u64) {
+    let vm = cfg.world.voxel_m;
+    let side = |r: &mut u64| (rc.size_vox[0] + (rain_rand(r) * (rc.size_vox[1] - rc.size_vox[0] + 1) as f32) as u32).min(rc.size_vox[1]);
+    let half = Vec3::new(side(r) as f32, side(r) as f32, side(r) as f32) * vm * 0.5;
+    let x = rc.area_m[0] + rain_rand(r) * (rc.area_m[2] - rc.area_m[0]);
+    let z = rc.area_m[1] + rain_rand(r) * (rc.area_m[3] - rc.area_m[1]);
+    // The highest top under the block's whole footprint (a block beside a tower must not be born in its wall).
+    let r_m = half.x.max(half.z) * std::f32::consts::SQRT_2;
+    let (x0, x1) = (((x - r_m) / vm).max(0.0) as usize, (((x + r_m) / vm) as usize).min(w.dims[0] - 1));
+    let (z0, z1) = (((z - r_m) / vm).max(0.0) as usize, (((z + r_m) / vm) as usize).min(w.dims[2] - 1));
+    let top = (z0..=z1).flat_map(|zz| (x0..=x1).map(move |xx| (xx, zz))).map(|(xx, zz)| w.heights[xx + w.dims[0] * zz]).max().unwrap_or(0) as f32 * vm;
+    let y = top + rc.drop_m[0] + rain_rand(r) * (rc.drop_m[1] - rc.drop_m[0]) + half.length();
+    let a = rain_rand(r) * std::f32::consts::TAU;
+    let vel = Vec3::new(a.cos(), 0.0, a.sin()) * rc.speed_m_s * rain_rand(r);
+    let rot = Quat::from_euler(EulerRot::XYZ, rain_rand(r) * 6.3, rain_rand(r) * 6.3, rain_rand(r) * 6.3);
+    let mat = rc.mats[((rain_rand(r) * rc.mats.len() as f32) as usize).min(rc.mats.len() - 1)];
+    let weight = cfg.material.iter().find(|m| m.id == mat).map(|m| m.weight).unwrap_or(1.0);
+    phys.spawn_box(Vec3::new(x, y, z), rot, half, mat, weight, vel, false);
+}
+
+/// The physics part of a rain's row (both the window and the bench write it).
+fn rain_note(rc: &RainCfg, phys: &physics::Phys, recs: &[physics::FrameRec]) -> String {
+    let ph: Vec<f64> = recs.iter().filter(|r| r.steps > 0).map(|r| r.step_ms).collect();
+    let (ph_avg, ph_p99, ph_max) = stats3(&ph);
+    let busy: Vec<&physics::FrameRec> = recs.iter().filter(|r| r.awake >= 200 && r.steps > 0).collect();
+    let (b_avg, b_p99, b_max) = stats3(&busy.iter().map(|r| r.step_ms).collect::<Vec<_>>());
+    let split = |f: fn(&physics::FrameRec) -> f64| stats3(&busy.iter().map(|r| f(r)).collect::<Vec<_>>()).0;
+    let (cd, sv, ccd) = (split(|r| r.cd_ms), split(|r| r.solver_ms), split(|r| r.ccd_ms));
+    let (pairs, contacts) = (split(|r| r.pairs as f64), split(|r| r.contacts as f64));
+    let (rap, user, isl, after) = (split(|r| r.rapier_ms), split(|r| r.user_ms), split(|r| r.island_ms), split(|r| r.after_ms));
+    let peak = recs.iter().map(|r| r.awake).max().unwrap_or(0);
+    let tiles: usize = recs.iter().map(|r| r.tiles_in).sum();
+    let live = recs.iter().map(|r| r.live_tiles).max().unwrap_or(0);
+    let wanted = recs.iter().map(|r| r.wanted).max().unwrap_or(0);
+    let over_cap: usize = recs.iter().map(|r| r.over_cap).sum();
+    let evicted: usize = recs.iter().map(|r| r.evicted).sum();
+    let (_, _, copy_max) = stats3(&recs.iter().filter(|r| r.tiles_started > 0).map(|r| r.copy_ms).collect::<Vec<_>>());
+    let (ins_avg, _, ins_max) = stats3(&recs.iter().filter(|r| r.tiles_in > 0).map(|r| r.insert_ms).collect::<Vec<_>>());
+    let (tw_avg, _, tw_max) = stats3(&phys.tile_ms.iter().map(|t| t.0).collect::<Vec<_>>());
+    let surf = phys.tile_ms.iter().map(|t| t.1).sum::<usize>() / phys.tile_ms.len().max(1);
+    let asleep = phys.pieces.len() - phys.awake();
+    let two_steps = recs.iter().filter(|r| r.steps >= 2).count();
+    format!(
+        "{} blocchi da {}-{} voxel per lato in {:.1} s, nessun crollo; picco di svegli {peak}; fisica per frame con passi media \
+         {ph_avg:.2} ms, p99 {ph_p99:.2}, peggiore {ph_max:.2}; con almeno 200 svegli ({} frame) media {b_avg:.2} ms, p99 {b_p99:.2}, \
+         peggiore {b_max:.2}, di cui Rapier {rap:.2} (collisioni {cd:.2}, risolutore {sv:.2}, CCD {ccd:.2}, modifiche {user:.2}, isole {isl:.2}) e controlli dello spike {after:.2} ms, {pairs:.0} coppie e {contacts:.0} \
+         contatti in media; frame con 2 passi {two_steps}; piastrelle con superficie fatte {tiles} (thread di lavoro media {tw_avg:.2} \
+         ms peggiore {tw_max:.2}, {surf} voxel di superficie o scatole in media), vive al massimo {live}, volute insieme al massimo {wanted}, \
+         buttate per fare posto {evicted}, richieste oltre il tetto {over_cap}; copia sul thread principale peggiore {copy_max:.3} \
+         ms per frame, inserimento delle piastrelle (con l'unione delle giunture per le forme Voxels) media {ins_avg:.3} peggiore {ins_max:.3} ms; salti sulle piastrelle \
+         {}; caduti sotto la mappa {}; addormentati alla fine {asleep} su {}",
+        rc.count, rc.size_vox[0], rc.size_vox[1], rc.spawn_s, busy.len(), phys.jumps, phys.fell_through, phys.pieces.len()
+    )
+}
+
+/// S4.3, mode "rain": the rain of blocks without a window, on simulated time (one 60 Hz step a frame), with the
+/// tiles built on the worker threads as in the window. One row in perf.tsv.
+fn run_rain(cfg: &SpikeConfig) {
+    let rc = cfg.rain.clone().expect("mode \"rain\" needs a [rain] section");
+    let pc = cfg.physics.clone().expect("mode \"rain\" needs a [physics] section");
+    let mats = materials::MaterialTable::from_list(&cfg.material).unwrap_or_else(|e| panic!("materials: {e}"));
+    let vm = cfg.world.voxel_m;
+    bevy::tasks::AsyncComputeTaskPool::get_or_init(bevy::tasks::TaskPool::new);
+    let mut world = voxel::VoxelWorld::from_cfg(&cfg.world);
+    worldgen::generate(&mut world, &cfg.map, vm, &mats);
+    world.rebuild();
+    let mut phys = physics::Phys::new(pc.clone(), vm);
+    let mut rng = rc.seed;
+    let mut recs = Vec::new();
+    let h = 1.0 / pc.hz;
+    let (mut spawned, mut t) = (0usize, 0.0f32);
+    let w = &world;
+    let ground = |x: f32, z: f32| {
+        let (ix, iz) = ((x / vm).floor() as i64, (z / vm).floor() as i64);
+        if ix < 0 || iz < 0 || ix >= w.dims[0] as i64 || iz >= w.dims[2] as i64 {
+            return f32::MAX;
+        }
+        w.heights[ix as usize + w.dims[0] * iz as usize] as f32 * vm
+    };
+    loop {
+        t += h;
+        let due = ((t / rc.spawn_s.max(1e-6)) * rc.count as f32).ceil() as usize;
+        while spawned < due.min(rc.count) {
+            spawned += 1;
+            rain_spawn(&rc, cfg, w, &mut phys, &mut rng);
+        }
+        let rec = phys.update(w, h, t, &ground);
+        // The worker threads get the time a frame would give them.
+        std::thread::sleep(Duration::from_micros(500));
+        let awake = rec.awake;
+        recs.push(rec);
+        if spawned == rc.count && (awake == 0 || t - rc.spawn_s > rc.settle_s) {
+            break;
+        }
+    }
+    let note = format!("senza finestra, tempo simulato a {} Hz, {:.1} s; {}", pc.hz, t, rain_note(&rc, &phys, &recs));
+    println!("{} {}: {note}", cfg.measure.phase, cfg.measure.scenario);
+    let ph: Vec<f64> = recs.iter().map(|r| r.step_ms).collect();
+    let (avg, p99, worst) = stats3(&ph);
+    let row = format!(
+        "{}\t{}\t{}\t-\t{worst:.2}\t{p99:.2}\t-\t{:.0}\tms = fisica per passo (media {avg:.2}), non frame; {note}\n",
+        today(), cfg.measure.phase, cfg.measure.scenario, peak_ram_bytes() as f64 / 1048576.0
+    );
+    append_perf_row(&cfg.measure.perf_tsv, &row);
+}
+
+/// S4.3 evidence: the rain of blocks (`RainCfg`).
+#[allow(clippy::too_many_arguments)]
+fn rain_test(
+    mut commands: Commands,
+    cfg: Res<SpikeConfig>,
+    time: Res<Time>,
+    vram_base: Res<VramBase>,
+    mut rigs: Query<&mut camera::RtsCamera>,
+    vox: Option<Res<Voxels>>,
+    phys: Option<ResMut<physics::Phys>>,
+    frame: Res<PhysFrame>,
+    mut run: ResMut<RainRun>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    let Some(rc) = cfg.rain.as_ref().filter(|r| r.enabled) else { return };
+    let (Some(vox), Some(mut phys)) = (vox, phys) else { return };
+    run.frame += 1;
+    if let Some(at) = run.exit_at {
+        if run.frame >= at && cfg.measure.exit_when_done {
+            exit.write(AppExit::Success);
+        }
+        return;
+    }
+    if run.done {
+        return;
+    }
+    if run.frame == 1 {
+        for mut rig in &mut rigs {
+            *rig = camera::RtsCamera::from_view(&rc.view);
+        }
+        run.rng = rc.seed;
+    }
+    if run.frame <= cfg.measure.warmup_frames {
+        return;
+    }
+    let now = time.elapsed_secs();
+    let t0 = *run.t0.get_or_insert(now);
+    if run.spawned > 0 {
+        run.samples.push(time.delta().as_secs_f64() * 1000.0);
+        run.recs.push(frame.0);
+    }
+    // The blocks due by now.
+    let due = if rc.spawn_s <= 0.0 { rc.count } else { ((now - t0) / rc.spawn_s * rc.count as f32).ceil() as usize }.min(rc.count);
+    let w = &vox.world;
+    while run.spawned < due {
+        run.spawned += 1;
+        rain_spawn(rc, &cfg, w, &mut phys, &mut run.rng);
+    }
+    if run.spawned == rc.count && !run.peak_shot {
+        run.peak_shot = true;
+        if !rc.peak_screenshot.is_empty() {
+            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(rc.peak_screenshot.clone()));
+        }
+    }
+    let t_last = t0 + rc.spawn_s;
+    if run.spawned < rc.count || (frame.0.awake > 0 && now - t_last < rc.settle_s) || run.recs.len() < 10 {
+        return;
+    }
+    run.done = true;
+    if !rc.view.screenshot.is_empty() {
+        commands.spawn(Screenshot::primary_window()).observe(save_to_disk(rc.view.screenshot.clone()));
+    }
+    run.exit_at = Some(run.frame + 30);
+
+    let (avg, p99, worst) = stats3(&run.samples);
+    let over = run.samples.iter().filter(|&&v| v > 16.6).count();
+    let vram = match (vram_base.0, vram_used_mb()) {
+        (Some(a), Some(b)) => format!("{}", b.saturating_sub(a)),
+        _ => "-".into(),
+    };
+    let ram = format!("{:.0}", peak_ram_bytes() as f64 / 1048576.0);
+    let note = format!(
+        "{}x{} vsync={}; {}; frame sopra 16,6 ms: {over}; fps e ms sui {} frame dal primo blocco alla fine; vram = delta GPU \
+         totale (nvidia-smi), ram = working set di picco",
+        cfg.window.width, cfg.window.height, cfg.window.vsync, rain_note(rc, &phys, &run.recs), run.samples.len()
+    );
+    info!("{} {}: {note}", cfg.measure.phase, cfg.measure.scenario);
+    let row = format!(
+        "{}\t{}\t{}\t{:.1}\t{worst:.2}\t{p99:.2}\t{vram}\t{ram}\t{note}\n",
+        today(), cfg.measure.phase, cfg.measure.scenario, 1000.0 / avg.max(1e-6)
+    );
+    append_perf_row(&cfg.measure.perf_tsv, &row);
 }
 
 /// S4.1 evidence: from a fixed view, a screenshot, then the scripted cuts; after settle_frames the second screenshot

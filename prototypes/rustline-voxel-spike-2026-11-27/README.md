@@ -6,7 +6,7 @@ per voxel e con crolli fisici a blocchi rigidi, a **≥ 60 fps a 1080p** su GTX 
 in campo e la camera RTS. Stack: Rust, Bevy (app ed ECS), renderer voxel wgpu fatto in casa, fisica Rapier con collider voxel (DESIGN.md §5).
 
 **Stato.** In corso, dal 2026-12-01 in parallelo alle meccaniche del gioco JS. Fase attuale: **S0, S1, S2 e S3 fatti (S3.4 non è servita), S2 e S3 sono SÌ, S3.6 (fuoco, fumo e
-acqua semplice) fatta**, S4 (crolli) in corso: **S4.1 e S4.2 fatti**, prossimo S4.3 (Rapier e piastrelle fisiche). Il piano completo, i budget e le fasi sono in [PLAN.md](PLAN.md). Le scelte tecniche
+acqua semplice) fatta**, S4 (crolli) in corso: **S4.1, S4.2 e S4.3 fatti**, prossimo S4.4 (disegno dei pezzi). Il piano completo, i budget e le fasi sono in [PLAN.md](PLAN.md). Le scelte tecniche
 e i passi di S2 e S3 sono in [DESIGN.md](DESIGN.md); il risolutore dei crolli e i passi di S4 sono in [S4-SOLVER.md](S4-SOLVER.md). Le regole di gioco di riferimento sono in [RULES-REF.md](RULES-REF.md).
 
 ## Come si lancia
@@ -22,6 +22,9 @@ cargo run --release -- spike.toml s4/cut-wall.toml       # S4.1: la casa di matt
 cargo run --release -- spike.toml s4/cut-wall.toml s4/bench.toml # S4.1-S4.2: copia, analisi e statica di ogni zona, senza finestra
 cargo run --release -- spike.toml s4/bench.toml s4/old-geometry.toml # S4.2: la statica con la geometria di prima
 cargo run --release -- spike.toml s4/tower-base.toml     # S4.2: la torre colpita alla base, in finestra
+cargo run --release -- spike.toml s4/rain.toml           # S4.3: la pioggia di 256 blocchi, in finestra
+cargo run --release -- spike.toml s4/rain.toml s4/rain-bench.toml # S4.3: la stessa senza finestra, la sola fisica
+cargo run --release -- spike.toml s4/rain.toml s4/rain-bench.toml s4/rain-voxels.toml # S4.3: con le forme Voxels
 cargo run --release --features tracy     # con il profiler Tracy (collegare la GUI di Tracy)
 cargo test --release                     # i test (brickmap, materiali, stesso seme = stesso mondo)
 ```
@@ -79,6 +82,38 @@ e salva l'immagine indicata. Le misure valgono solo in `--release`.
 | S3.6 fuoco, fumo e acqua | **SÌ, dentro tutti i budget.** Fuoco, acqua e fumo insieme: peggiore 1,12 ms di CPU (budget 1,5). Fumo che riempie lo schermo: +0,27 ms di GPU in media, +0,44 al p99 (budget 1,5). 402,8 fps, 0 frame sopra 16,6 ms. Il budget di S3 resta al limite con gli elementi accesi (1,98 e 2,33 ms in due giri, contro 2). Dettagli e limiti sotto la tabella (2026-12-01) | `evidence/s3-6-after.png`, `evidence/s3-6-close.png`, `evidence/s3-6-close-no-smoke.png`, `evidence/s3-6-no-smoke.png`, `evidence/s3-6-*frames.tsv`, `evidence/perf.tsv` |
 | S4.1 zone e pezzi staccati | **SÌ.** Zone degli edifici (23, una colonna in una zona sola) e zone-macerie a piastrelle da 8 m (per ora solo nei test); segni di rimozione, danno e aggiunta registrati da `VoxelWorld::set`; copia densa con bordo; riempimento dagli ancoraggi sul pool asincrono, al più 2 analisi insieme e 2 copie per frame; il risultato si butta solo se nel frattempo c'è stata un'aggiunta. **Senza finestra, un thread, mediana di 7:** torre 266 mila celle, 70.400 pieni, copia 0,12 ms (peggiore 0,19), analisi 1,08 ms (peggiore 1,14); casa 62.832 celle, 16.762 pieni, copia 0,06, analisi 0,28; torre dell'acqua 0,03 e 0,09; edificio più grande (n. 10, 58.580 pieni) copia 0,13, analisi 0,88. Budget del §3-§4: copia ≤ 0,5 ms per 2 copie, analisi ≤ 4 ms: rispettati. Niente staccato a riposo in nessuna delle 23 strutture. **In finestra:** i muri del piano terra della casa tagliati da una fascia a 1,0-1,5 m (520 voxel): il piano di sopra e il tetto, 11.882 voxel, trovati staccati e messi in polvere 3 ms dopo il taglio (un'analisi, copia 0,03 ms, analisi 0,27 ms, applicazione + commit 1,56 ms); 405 fps, p99 3,67 ms, peggiore 8,92 ms, 0 frame sopra 16,6 ms. 13 test nuovi, 56 in tutto (2026-12-01) | `evidence/s4-1-before.png`, `evidence/s4-1-after.png`, `evidence/perf.tsv` |
 | S4.2 statica | **SÌ, con la geometria del generatore corretta.** L'idea di `staticsFail` (retto, carichi, sezioni, piastre, ribaltamento, voxel incrinati, voxel appesi) sulla copia di S4.1, fino a 3 giri per analisi con un nuovo riempimento dopo ogni giro, scricchiolio di 0,7 s × (0,5-1,5) con la polvere prima di cedere (`src/statics.rs`). **Utilizzo a riposo** (sopra 1 cede): con la geometria di prima stavano in piedi 16 strutture su 23 (torre 1,10 di carico, 10.640 voxel che cedono; edifici 1, 10 e 18 con i solai oltre lo sbalzo, momento 1,10-1,17, crollo quasi intero; edifici 11, 15 e 16 con pilastrini accanto alla porta schiacciati); dopo la correzione **23 su 23**: torre 0,68, casa 0,88 (sbalzo del tetto), torre dell'acqua 0,71, il peggiore degli edifici 0,80. **Tempi senza finestra, un thread:** giro di statica sulla torre 3,48 ms (peggiore 3,52; budget 8), analisi completa 5,0 ms; peggiore di tutte le zone 3,5 ms per giro. **Torre colpita alla base** (9 colpi HE nei tre pilastri del lato sud): scricchiola dopo il primo colpo (104 voxel stanno per cedere), cede dopo 1,03 s (951 voxel per la statica, poi tutta la parte alta rimasta senza appoggio: 106.182 voxel in polvere); giro di statica in finestra medio 3,26 ms, peggiore 4,22; 315 fps, p99 3,78 ms, **peggiore 26,5 ms, 2 frame sopra 16,6** (vedi sotto). Casa tagliata come in S4.1, con la statica: 11.892 voxel. 9 test nuovi, 65 in tutto (2026-12-01) | `evidence/s4-2-before.png`, `evidence/s4-2-creak.png`, `evidence/s4-2-after.png`, `evidence/perf.tsv` |
+| S4.3 Rapier e piastrelle | **SÌ per Rapier, con le piastrelle a scatole.** `bevy_rapier3d =0.37.0` (rapier3d 0.36.1, `parallel` acceso), passo fisso a 60 Hz fatto dallo spike, al più 2 per frame, CCD morbido, sonno a 0,4 m/s e 0,5 rad/s per 0,5 s (`src/physics.rs`). Il mondo diventa fisica solo dove passa un pezzo sveglio: piastrelle da 8 m copiate sul thread principale (≤ 0,17 ms per frame) e fatte sul thread di lavoro (0,16-0,20 ms l'una), le più urgenti prima, buttate dopo 2 s senza pezzi vicini; una piastrella tutta d'aria non costa niente. **Pioggia di 256 blocchi** da 2-16 voxel per lato su 48 × 48 m di città intorno alla torre: 254 svegli al picco, **fisica 0,74 ms per frame con almeno 200 svegli (p99 1,04, peggiore 1,06)** in finestra, 0,51 ms senza finestra; nessun blocco sotto la mappa, tutti addormentati; 434 fps, p99 2,77 ms, peggiore 18,1 ms (1 frame sopra 16,6). **Con le forme `Voxels` di parry, la scelta del progetto, la stessa pioggia costa 2,95 ms (p99 7,2, peggiore 12,5)**: per questo le piastrelle sono composti di scatole greedy (20 in media), con un filtro dei contatti fantasma sulle giunture. Tetto delle piastrelle vive portato da 128 a 256 (ne servono fino a 163 insieme). 5 test nuovi, 70 in tutto (2026-12-01) | `evidence/s4-3-rain.png`, `evidence/s4-3-after.png`, `evidence/perf.tsv` |
+
+### S4.3 in dettaglio
+
+- **Le API di Rapier controllate nelle sorgenti** (S4-SOLVER.md §12): `bevy_rapier3d` 0.37.0 è per Bevy 0.20 e porta
+  rapier3d 0.36.1 e parry3d 0.31.1, che usano i tipi di glam. Lo spike non usa i sistemi del plugin: tiene un
+  `PhysicsWorld` di rapier in una risorsa e lo fa avanzare lui, per contare i passi e misurarli.
+- **Forme `Voxels` contro scatole, misurate.** La forma `Voxels` con i soli voxel di superficie (1.360 in media per
+  piastrella) regge bene e, unendo gli stati dei voxel fra piastrelle vicine (`combine_voxel_states`), un blocco scivola
+  sulla giuntura senza intoppi: senza unione s'impunta (da 5,75 a 0,85 m/s e un salto di 1,5 m/s, test
+  `sliding_over_a_seam_does_not_jump`). Il suo costo però è nei contatti con i voxel: 2,95 ms per passo con 200 svegli,
+  p99 7,2; il `parallel` di Rapier porta le collisioni da 3,3 a 0,7 ms ma il passo resta sopra i 3 ms, e circa 2 ms non
+  compaiono in nessun contatore di Rapier. Le stesse piastrelle fatte di scatole greedy sui voxel pieni costano 0,51 ms.
+  Le scatole hanno giunture interne su cui un blocco s'impunta (contatto "fantasma"); il filtro dei contatti toglie ogni
+  contatto la cui normale esce da una faccia con un voxel pieno dietro, letto nella copia della piastrella (test
+  `box_tiles_hold_a_block_and_let_it_slide_over_their_seams`: un pozzetto da un voxel spezza le scatole lungo la
+  strada, il blocco ci passa sopra e sopra la giuntura fra piastrelle a 6 m/s senza mai salire).
+- **I "salti" della riga** (un pezzo fermo o che scivola sulle sole piastrelle che prende più di 1,5 m/s verso l'alto in
+  un passo) sono 38-40 con le scatole e 24-33 con le forme `Voxels`: sono blocchi che cadono di spigolo sui cornicioni
+  e sui gradini del terreno e si ribaltano. Per le giunture fanno fede i due test.
+- **Le piastrelle.** Si chiedono per l'ingombro del pezzo allargato di 0,25 s della sua velocità più 1 m (§7); quelle
+  sotto l'ingombro di adesso passano davanti in coda. Una piastrella con le 64 celle vuote è subito viva e non conta nel
+  tetto. Col tetto di 128 del progetto e senza precedenze, 26-244 blocchi passavano attraverso un tetto o il terreno
+  prima che la piastrella arrivasse; con la coda a precedenze e il tetto a 256 nessuno.
+- **Le due regole di passaggio** (§7) ci sono: un pezzo nato dal mondo ignora le piastrelle costruite prima della sua
+  nascita (test `a_piece_born_from_the_world_ignores_the_older_tile`); la seconda (il pezzo posato resta fisso finché
+  la piastrella nuova non lo contiene) serve alla posa di S4.6. Una modifica al mondo in una piastrella viva la rimette
+  in coda; le modifiche fatte dal risolutore stesso (applicazione dei crolli) non sono ancora registrate: arrivano con
+  la nascita dei pezzi in S4.5.
+- **I blocchi sono cubi di Bevy** con il colore del materiale, come dice il passo; i pezzi voxel veri sono S4.4.
+- **La pioggia** parte dal punto più alto sotto tutto l'ingombro del blocco (un blocco di 4 m nato accanto alla torre
+  nasceva nel suo muro).
 
 ### S4.2 in dettaglio
 

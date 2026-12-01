@@ -12,6 +12,9 @@ publish = false
 bevy = { version = "=0.20.1", features = ["bevy_dev_tools"] }
 serde = { version = "1", features = ["derive"] }
 toml = "0.9"
+# S4.3 (S4-SOLVER.md section 12): Rapier through its Bevy crate, pinned. The spike steps the rapier3d pipeline itself
+# (re-exported as bevy_rapier3d::rapier) to cap the steps per frame and time them; the plugin's systems are not used.
+bevy_rapier3d = { version = "=0.37.0", default-features = false, features = ["dim3", "profiler", "parallel"] }
 
 [features]
 # Tracy profiler: cargo run --release --features tracy, then connect the Tracy GUI.
