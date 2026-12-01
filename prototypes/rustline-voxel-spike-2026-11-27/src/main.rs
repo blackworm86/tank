@@ -2341,6 +2341,13 @@ fn commit_world(
         }
         let ms = |a: Instant, b: Instant| (b - a).as_secs_f64() * 1000.0;
         let (c_ms, q_ms) = (ms(t0, t1), ms(t1, t2));
+        // S4.8: EDIT_LOG=1 prints every commit over 2 ms with what the frame did.
+        if c_ms + q_ms > 2.0 && std::env::var("EDIT_LOG").is_ok() {
+            eprintln!(
+                "commit lento: commit {c_ms:.2} ms ({cells} celle), coda {q_ms:.2} ms, modifiche prima {:.2} ms, nascite {}, scatole {}",
+                vox.edit_ms, blog.this_frame, vox.boxes.len()
+            );
+        }
         if let Some(i) = vox.last_shot {
             let r = &mut log.shots[i];
             (r.commit_ms, r.queue_ms, r.cells) = (c_ms, q_ms, cells);
@@ -2537,7 +2544,7 @@ struct Settler {
     rubble: Vec<u8>,
     family: u32,
     seed: u64,
-    /// The rubble threshold now (collapse_block, doubled by the regulator), the physics ms of the last 30 frames, when
+    /// The rubble threshold now (collapse_block, doubled by the regulator), the ms of the last 10 physics steps, when
     /// the regulator last moved, how many times it doubled, how many pieces it set down.
     min_block: u32,
     step_ms: std::collections::VecDeque<f64>,
@@ -2613,14 +2620,19 @@ fn settle_update(
     let room = (cc.edit_cap_ms - cc.commit_reserve_ms) as f64;
     let t_sys = Instant::now();
     let tile = (cc.rubble_tile_m / vm).round().max(1.0) as i32;
-    // The regulator (section 10): the mean physics ms of the last 30 frames.
-    st.step_ms.push_back(pf.0.step_ms);
-    if st.step_ms.len() > 30 {
-        st.step_ms.pop_front();
+    // The regulator (section 10): the mean ms of the last 10 physics steps. S4.8: it was the mean of the last 30 frames,
+    // and at 280 fps four frames in five run no step: the mean stayed under a third of a step and the regulator never
+    // moved, with steps of 3-4.6 ms at 250 pieces awake. It acts on the frames that step.
+    let stepped = pf.0.steps > 0;
+    if stepped {
+        st.step_ms.push_back(pf.0.step_ms / pf.0.steps as f64);
+        if st.step_ms.len() > 10 {
+            st.step_ms.pop_front();
+        }
     }
-    let mean = st.step_ms.iter().sum::<f64>() / st.step_ms.len() as f64;
+    let mean = st.step_ms.iter().sum::<f64>() / st.step_ms.len().max(1) as f64;
     let mut force = 0;
-    if mean > cc.regulator_ms {
+    if mean > cc.regulator_ms && stepped {
         force = cc.regulator_set_downs;
         if now - st.last_reg > 1.0 {
             st.min_block = (st.min_block * 2).min(cc.collapse_block * 16);
@@ -3208,6 +3220,10 @@ fn scripted_cuts(
                 time.elapsed_secs(), time.delta_secs() * 1000.0, opaque_gpu_ms(&diag), pf.0.step_ms, pf.0.steps, pf.0.awake,
                 phys.as_ref().map(|p| p.pieces.len()).unwrap_or(0), vox.edit_ms, settler.as_ref().and_then(|s| s.frame_ms.last().copied()).unwrap_or(0.0)
             );
+        }
+        // S4.8: PHYS_LOG=1 prints every frame whose physics went over 3 ms, with Rapier's split.
+        if pf.0.step_ms > 3.0 && std::env::var("PHYS_LOG").is_ok() {
+            eprintln!("fisica lenta: t {:.2} s, frame {:.1} ms, {:?}", time.elapsed_secs(), time.delta_secs() * 1000.0, pf.0);
         }
         run.phys_ms.push(pf.0.step_ms);
         run.awake_peak = run.awake_peak.max(pf.0.awake);

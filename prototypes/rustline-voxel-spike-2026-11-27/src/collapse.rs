@@ -61,6 +61,13 @@ pub struct CollapseCfg {
     /// this many boxes (S4-SOLVER.md section 6).
     pub max_side: u32,
     pub max_boxes: usize,
+    /// S4.8 (S4-SOLVER.md section 13): a component of more than `big_voxels` voxels is cut on a grid of `big_side`
+    /// instead (the 12-storey tower's top was born as two pieces of 48,000 voxels: 120 pieces awake at the peak, steps
+    /// of 5 ms, set-downs of 40,000 voxels). The water tower (2,500) and the house's corner (2,200) stay whole.
+    #[serde(default = "big_side")]
+    pub big_side: u32,
+    #[serde(default = "big_voxels")]
+    pub big_voxels: u32,
     /// S4.5: the one cap of the world's edits on the main thread a frame, ms (S4-SOLVER.md section 10); births stop
     /// `commit_reserve_ms` short of it (the frame's one commit comes after), except one that waited `birth_late_s`.
     pub edit_cap_ms: f32,
@@ -113,13 +120,30 @@ pub struct CollapseCfg {
 pub struct RecipeCfg {
     pub min: u32,
     pub side: u32,
+    pub big_side: u32,
+    pub big_voxels: u32,
     pub boxes: usize,
     pub seed: u64,
 }
 
+fn big_side() -> u32 {
+    32
+}
+
+fn big_voxels() -> u32 {
+    8192
+}
+
 impl CollapseCfg {
     pub fn recipe(&self) -> RecipeCfg {
-        RecipeCfg { min: self.collapse_min, side: self.max_side.max(1), boxes: self.max_boxes.max(1), seed: self.creak_seed }
+        RecipeCfg {
+            min: self.collapse_min,
+            side: self.max_side.max(1),
+            big_side: self.big_side.max(1),
+            big_voxels: self.big_voxels,
+            boxes: self.max_boxes.max(1),
+            seed: self.creak_seed,
+        }
     }
 }
 
@@ -667,7 +691,7 @@ pub fn recipes(a: &mut Analysis, c: &ZoneCopy, p: &StaticsParams, rc: &RecipeCfg
         seq += 1;
         let lo = IVec3::from(comp.lo);
         let ext = IVec3::from(comp.hi) - lo;
-        let side = rc.side as i32;
+        let side = if comp.count > rc.big_voxels { rc.big_side } else { rc.side } as i32;
         // The grid's origin: random in [0, side) on each axis that needs cutting (splitmix of seed, zone, box).
         let mut h = rc.seed ^ (zone as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ (seq << 32) ^ (comp.lo[0] as u64) << 40 ^ (comp.lo[2] as u64) << 20 ^ comp.lo[1] as u64;
         let mut next = || {
@@ -1192,6 +1216,8 @@ mod tests {
             creak_seed: 7,
             max_side: 64,
             max_boxes: 12,
+            big_side: 32,
+            big_voxels: 8192,
             edit_cap_ms: 4.0,
             commit_reserve_ms: 1.0,
             birth_late_s: 0.25,
@@ -1568,6 +1594,28 @@ mod tests {
             }
         }
         assert!(comp.parts.windows(2).all(|p| p[0].lo.y <= p[1].lo.y), "from the bottom up");
+    }
+
+    /// S4.8: a slab of 10,240 voxels (over big_voxels) cut off its pillar is cut on the grid of big_side, 32; a beam of
+    /// 900 is not (the test above: 64).
+    #[test]
+    fn a_big_component_is_cut_into_parts_of_32_at_most() {
+        let mut w = VoxelWorld::new([96, 64, 64], 8192, 64);
+        w.fill_box([0, 0, 0], [96, 8, 64], id::DIRT);
+        w.fill_box([30, 8, 20], [32, 30, 22], id::CONC);
+        w.fill_box([4, 30, 4], [68, 34, 44], id::CONC);
+        let zones = Zones::from_gen(96, 64, &[zone("solaio", [4, 7, 4], [68, 34, 44])]);
+        w.fill_box([30, 12, 20], [32, 13, 22], id::AIR);
+        w.commit();
+        let c = copy_zone(&w, &zones, 0);
+        let mut a = analyse(&c, &StaticsParams::off());
+        recipes(&mut a, &c, &StaticsParams::off(), &cfg().recipe());
+        let comp = a.components.iter().max_by_key(|k| k.count).unwrap();
+        assert!(comp.count > 8192, "{} voxels", comp.count);
+        assert!(comp.parts.len() >= 4, "64 x 40 on a 32 grid: {} parts", comp.parts.len());
+        for r in &comp.parts {
+            assert!(r.size.max_element() <= 32, "part of {} on the 32 grid", r.size);
+        }
     }
 
     /// S4.5: a shape with more than 12 boxes goes to half resolution; the boxes still cover it.

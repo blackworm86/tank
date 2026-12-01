@@ -160,7 +160,7 @@ impl VoxelWorld {
             changed: Vec::new(),
             skip_rebuild_cells: skip_rebuild_cells as usize,
             skip_queue: std::collections::VecDeque::new(),
-            skip_boxes_per_commit: 2,
+            skip_boxes_per_commit: 1,
             track: false,
             edits: Vec::new(),
         }
@@ -389,6 +389,7 @@ impl VoxelWorld {
     /// safe) and the box round it is queued for the real recompute, `skip_boxes_per_commit` boxes a commit. Every
     /// empty cell whose distance drops goes to the GPU too; one that rises does not (the GPU's lower value is safe).
     pub fn commit(&mut self) -> usize {
+        let t0 = std::time::Instant::now();
         let list = std::mem::take(&mut self.dirty);
         let mut emptied: Vec<usize> = Vec::new();
         let mut filled: Vec<usize> = Vec::new();
@@ -453,7 +454,13 @@ impl VoxelWorld {
                 self.skip_queue.push_back((p.map(|v| v - r), p.map(|v| v + r)));
             }
         }
+        // S4.8: a queued box costs about 1.5 ms (29^3 cells, two passes); two a commit put the tower's commits at 3-4.7 ms
+        // with one cell touched. One a commit, and none when the commit has already taken 1 ms: the emptied cells are
+        // safe at 1 meanwhile, only the rays step shorter there.
         for _ in 0..self.skip_boxes_per_commit {
+            if t0.elapsed().as_secs_f64() > 1e-3 {
+                break;
+            }
             let Some((a, b)) = self.skip_queue.pop_front() else { break };
             self.rebuild_skip_box(a, b);
         }
