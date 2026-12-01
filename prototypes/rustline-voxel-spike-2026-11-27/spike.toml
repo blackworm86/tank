@@ -20,13 +20,16 @@ font_size = 22.0
 
 [measure]
 warmup_frames = 300
+view_warmup_frames = 120
+# 0 = no measurement: the camera is free (WASD/arrows, wheel, Q/E or right mouse button).
 measure_frames = 1200
-# worldgen writes the top view here; window and voxel write their screenshot here.
+# worldgen writes the top view here; window writes its screenshot here; voxel uses each [[view]]'s screenshot.
 # (S2.1 was: screenshot "evidence/s2-1-map.png", phase "S2.1", scenario "mappa di test, solo generazione".)
-screenshot = "evidence/s2-2-first-pass.png"
+# (S2.2 was: screenshot "evidence/s2-2-first-pass.png", phase "S2.2", fixed view, shadows off.)
+screenshot = "evidence/s2-3-view.png"
 perf_tsv = "evidence/perf.tsv"
-phase = "S2.2"
-scenario = "vista fissa, solo raggi primari, cubo Bevy mezzo interrato"
+phase = "S2.3"
+scenario = "camera RTS, raggi primari e ombre, acqua"
 exit_when_done = true
 
 # ---- The voxel pass (DESIGN.md section 3; S2.2: primary rays only) -------------------------------------------------
@@ -39,17 +42,50 @@ max_cell_steps = 320
 sun_dir = [-0.45, 0.8, -0.4]
 ambient = 0.35
 voxel_variation = 0.06
+# Sun shadows by a second ray (S2.3, DESIGN.md section 3: budget 2.5 ms).
+shadows = true
 fog_start_m = 160.0
 fog_end_m = 420.0
 fog_color = 0xa9c2d6
 sky_color = 0xa9c2d6
 
-# ---- The fixed view of S2.2 (the RTS camera comes in S2.3) ----------------------------------------------------------
+# ---- The RTS camera (S2.3) --------------------------------------------------------------------------------------------
 [camera]
-# From the south-east, about 95 m from the S4 test row, looking down at about 38 degrees.
-pos_m = [130.0, 70.0, 250.0]
-look_at_m = [100.0, 14.0, 184.0]
-fov_deg = 32.0   # da config.js cam_fov @fc9b0d0
+fov_deg = 32.0          # da config.js cam_fov @fc9b0d0
+dist_min_m = 35.0       # da config.js cam_dist_min @fc9b0d0
+dist_max_m = 160.0      # da config.js cam_dist_max @fc9b0d0
+# Pitch tied to zoom: 33 degrees close, 56 far (PLAN.md S2).
+pitch_near_deg = 33.0
+pitch_far_deg = 56.0
+start_focus_m = [100.0, 186.0]
+start_yaw_deg = 20.0
+start_dist_m = 90.0
+pan_k = 0.9
+zoom_step = 0.12
+turn_deg_s = 90.0
+turn_deg_px = 0.25
+
+# The views measured in turn (DESIGN.md S2.3): close, middle and far. Remove them for a free camera.
+[[view]]
+name = "vicina"
+focus_m = [100.0, 186.0]
+yaw_deg = 20.0
+dist_m = 35.0
+screenshot = "evidence/s2-3-near.png"
+
+[[view]]
+name = "media"
+focus_m = [128.0, 160.0]
+yaw_deg = 30.0
+dist_m = 90.0
+screenshot = "evidence/s2-3-mid.png"
+
+[[view]]
+name = "lontana"
+focus_m = [128.0, 128.0]
+yaw_deg = 45.0
+dist_m = 160.0
+screenshot = "evidence/s2-3-far.png"
 
 # ---- The Bevy mesh that checks voxels and meshes hide each other right ----------------------------------------------
 [scene]
@@ -58,6 +94,7 @@ cube_xz_m = [94.0, 197.0]
 cube_size_m = 4.0
 cube_color = 0x2f6fd8
 sun_lux = 3000.0
+water_alpha = 0.7
 
 # ---- The voxel world (DESIGN.md section 2) ----------------------------------------------------------------------
 [world]

@@ -1,5 +1,5 @@
 // PROTOTYPE - NOT FOR PRODUCTION
-// S2.2 voxel pass (DESIGN.md section 3): primary rays only. Drawn on the back faces of the world's box by
+// S2.2-S2.3 voxel pass (DESIGN.md section 3): primary rays, and from S2.3 a shadow ray towards the sun. Drawn on the back faces of the world's box by
 // VoxelMaterial (src/render.rs). For each pixel: a ray from the camera, a DDA over the grid of 8^3 cells that leaps
 // empty space by the skip distance stored in each empty cell, then a DDA over the voxels of each brick it meets.
 // Writes the colour and the depth of the hit, so Bevy meshes in the same pass are hidden and hide correctly.
@@ -27,7 +27,7 @@ struct VoxelParams {
     dims: vec4<u32>,     // world size in voxels, brick side
     cdims: vec4<u32>,    // grid size in cells, most cell steps
     atlas: vec4<u32>,    // atlas size in bricks
-    scale: vec4<f32>,    // voxel side (m), ambient, per-voxel variation
+    scale: vec4<f32>,    // voxel side (m), ambient, per-voxel variation, shadows on (1) / off (0)
     sun: vec4<f32>,      // direction towards the sun
     fog: vec4<f32>,      // fog colour (linear), fog start (voxels)
     fog_end: vec4<f32>,  // fog end (voxels)
@@ -51,6 +51,8 @@ const LOW: u32 = 0x3fffffffu;
 const BRICK: f32 = 8.0;
 const BRICK_STEPS: i32 = 24;
 const EPS: f32 = 1e-4;
+// How far (in voxels) the shadow ray starts off the face it leaves, so it does not hit its own voxel.
+const SHADOW_LIFT: f32 = 0.01;
 
 struct Hit {
     hit: bool,
@@ -178,7 +180,16 @@ fn fragment(in: FragIn) -> FragOut {
     );
     let base = p.palette[h.mat].rgb;
     let ambient = p.scale.y;
-    let lambert = max(dot(n, p.sun.xyz), 0.0);
+    var lambert = max(dot(n, p.sun.xyz), 0.0);
+    // Shadow (S2.3): a second ray from just off the lit face towards the sun; anything solid on the way blocks it.
+    // scale.w = 1 turns it on. Faces turned away from the sun skip it (they are dark anyway).
+    if (p.scale.w > 0.5 && lambert > 0.0) {
+        let shadow_origin = ro + rd * h.t + n * SHADOW_LIFT;
+        let s = trace(shadow_origin,select(p.sun.xyz, vec3<f32>(1e-7), abs(p.sun.xyz) < vec3<f32>(1e-7)));
+        if (s.hit) {
+            lambert = 0.0;
+        }
+    }
     let shade = ambient + (1.0 - ambient) * lambert;
     let vary = 1.0 + (hash3(h.vox) - 0.5) * 2.0 * p.scale.z;
     let crack = 1.0 - 0.5 * f32(h.dmg) / 255.0;
