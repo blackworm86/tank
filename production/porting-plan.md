@@ -544,6 +544,23 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     - `fast`: 5,4 s e 5,3 s;
     - la suite intera in `fast`, compilazione compresa: 115 s, 284 verdi (in release era circa 8 minuti).
   - **Il gioco gira** in entrambi: `--smoke` in sviluppo con `dev` 3,1 ms per frame (322 fps), in `fast` 3,0 ms (339 fps).
+- **D3, prima parte: il Rust legge `data/`** (2026-12-02, ADR-0002 §3-§5; i dati sono quelli di `0eff613`).
+  - **`src/content/data.rs`**: i pacchetti di `data/` (`base` prima, poi ciascuno dopo quelli da cui dipende), sommati
+    in una risorsa `Content` (voci per tipo e nome, regole per area, testi per chiave). Un nome che ritorna si fonde
+    campo per campo; `removed = true` toglie la voce. Le regole di `tools/balance/validate.py`, le stesse dell'editor:
+    campi sconosciuti, tipi, limiti, richiami a voci che non esistono, stato; senza stato o senza nome nella lingua è
+    un avviso. Ogni errore dice file, voce e campo (`base/units.toml [unit.rifle] hp: 0 è sotto il minimo 1`).
+  - **All'avvio** il gioco carica `data/` accanto a `config/` (`[data] dir`); con dati sbagliati non parte e dice perché.
+    Stampa una riga: 32 unità, 39 armi, 978 regole, 237 testi, 0 avvisi, come il controllo Python.
+  - **Ricaricamento a gioco aperto** con `--features dev`: ogni `[data] reload_s` (1 s) guarda se un file è cambiato;
+    dati buoni sostituiscono `Content`, dati sbagliati lasciano la versione buona e stampano l'errore (risorsa
+    `DataProblem`). Provato a gioco aperto: `volume = 7.5` in `rules/core.toml` → "resta la versione buona",
+    `rules/core.toml volume: 7.5 è sopra il massimo 1`; il file rimesso → "ricaricati".
+  - **Nessun sistema legge ancora `Content`**: i numeri del gioco vengono ancora da `config/game.toml`. Lo spostamento
+    di `[[role]]`, `[[shell]]` e delle sezioni di regole è la seconda parte.
+  - **Prova**: 6 unitari in `data.rs` (fusione, `removed`, ordine dei pacchetti, errori con file/voce/campo,
+    pacchetto mancante e cerchio, avvisi), `tests/content.rs` carica tutta la base senza avvisi e segue un richiamo
+    (`unit.r_rifle` → la sua arma). Suite in `fast`: 293 verdi, 1 ignorato.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre
