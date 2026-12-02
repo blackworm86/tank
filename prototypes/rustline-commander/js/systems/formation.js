@@ -54,7 +54,7 @@ function cycleForm(sq) { setForm(sq, nextOf(FORMS, formOf(sq).k).k); }
 /** Sets the formation of the squads that follow the tank. */
 /** The tank's next formation (iteration 121: the button over the squad cards). */
 function cycleTankForm() { setTankForm(nextOf(FORMS, tankForm().k).k); }
-function setTankForm(k) { state.tankForm = k; const f = tankForm(); say('Radio', 'Seguendo il carro: ' + f.name.toLowerCase() + '.', f.col); }
+function setTankForm(k) { state.tankForm = k; const f = tankForm(); say('Radio', 'Seguendo il carro: ' + tankFormName(f).toLowerCase() + '.', f.col); }
 
 /**
  * Where squad sq puts its units arriving at (x,z), facing h, in its formation: soldiers form_gap apart and vehicles
@@ -137,24 +137,69 @@ const ESCORT_POSTS = [
   { r: 0.85, f: 0.8, name: 'avanti sinistra' }, { r: -0.85, f: 0.8, name: 'avanti destra' }, { r: 0, f: -1.25, name: 'dietro' },
   { r: 1.2, f: -0.35, name: 'fianco sinistro' }, { r: -1.2, f: -0.35, name: 'fianco destro' }, // formPoint's r is to the hull's left on screen
 ];
-/** Post j round the tank in the world (beyond the fifth, further back), with its name. */
-function escortPoint(j, tk) {
-  const P = ESCORT_POSTS[j % ESCORT_POSTS.length], far = 1 + Math.floor(j / ESCORT_POSTS.length) * 0.8, R = (tk.rad + tune.escort_off) * far;
-  const h = tk.heading, s = Math.sin(h), c = Math.cos(h);
-  return { x: tk.x + s * P.f * R + c * P.r * R, z: tk.z + c * P.f * R - s * P.r * R, name: P.name, h };
+/**
+ * Post j of the tank's formation in the world, with its name; k: the k-th squad on that post (iteration 184), further
+ * out by escort_stack metres each. Protezione: the five posts round the hull (ESCORT_POSTS). The other formations
+ * (iteration 184, the director: "le altre formazioni non funzionano più"): slot j+1 of that formation with the tank in
+ * slot 0, spaced so the farthest stays well inside the radio's reach, as followInForm spaced them.
+ */
+function escortPoint(j, tk, k = 0) {
+  const h = tk.heading, s = Math.sin(h), c = Math.cos(h), tf = tankForm();
+  if (tf.k === 'free') {
+    const P = ESCORT_POSTS[j % ESCORT_POSTS.length], L = Math.hypot(P.r, P.f) || 1, R = (tk.rad + tune.escort_off) + k * tune.escort_stack / L;
+    return { x: tk.x + s * P.f * R + c * P.r * R, z: tk.z + c * P.f * R - s * P.r * R, name: P.name, h };
+  }
+  const n = escortPostCount(), far = formOffset(tf.k, n, 1), gap = Math.max(tune.form_gap * 3, tune.form_sq_gap * Math.min(1, tankStats().radio * tune.form_radio_k / (Math.hypot(far.r, far.f) * tune.form_sq_gap || 1)));
+  const o = formOffset(tf.k, j + 1, gap), L = Math.hypot(o.r, o.f) || 1, kk = 1 + k * tune.escort_stack / L;
+  let f = o.f * kk, r = o.r * kk; if (tf.k === 'line') f -= 3; // abreast, a little back from the hull
+  return { x: tk.x + s * f + c * r, z: tk.z + c * f - s * r, name: tf.name.toLowerCase() + ' ' + (j + 1), h };
 }
-/** The posts in use: the following squads in order, each with its post. */
+/** How many posts the tank's formation has: five round the hull; in the others one per squad there can be, five at least. */
+function escortPostCount() { return tankForm().k === 'free' ? ESCORT_POSTS.length : Math.max(ESCORT_POSTS.length, maxSquads()); }
+/** The squads following the tank, in order. */
 function escortSquads() { return state.squads.filter(s => s.order.t === 'follow' && alive(s).length); }
+/**
+ * Iteration 184: who is on which post. A squad given a post (dragged there, or ordered onto it) keeps it; the others
+ * take the posts nobody holds, in order, then share from the first. Map squad -> {j, k}: post j, k-th squad on it.
+ */
+function escortAssign() {
+  const fl = escortSquads(), out = new Map(), n = escortPostCount(), count = new Array(n).fill(0);
+  for (const sq of fl) if (sq.post != null) { const j = sq.post % n; out.set(sq, { j, k: count[j]++ }); }
+  let free = 0;
+  for (const sq of fl) if (sq.post == null) {
+    let j = -1; for (let t = 0; t < n; t++) if (!count[(free + t) % n]) { j = (free + t) % n; break; }
+    if (j < 0) j = free % n; free = j + 1;
+    out.set(sq, { j, k: count[j]++ });
+  }
+  return out;
+}
+/** Iteration 184: the post whose ring is under screen point (mx,my), within 30 px, or -1. */
+function escortPostAt(mx, my) {
+  const tk = state.tank; if (!tk || !tk.alive || !tune.escort_posts) return -1;
+  let best = -1, bd = 30 * 30;
+  for (let j = 0; j < escortPostCount(); j++) { const P = escortPoint(j, tk), p = toScreen(P.x, hAt(P.x, P.z) + 0.3, P.z); if (!p.on) continue; const d = (p.x - mx) ** 2 + (p.y - my) ** 2; if (d < bd) { bd = d; best = j; } }
+  return best;
+}
+/** Iteration 184: squad sq takes post j round the tank (and follows it, if it was not). */
+function assignPost(sq, j) {
+  if (!inRadio(sq)) { say(sq.name, 'Fuori portata radio: non vi sentiamo.', '#e0a070'); return false; }
+  for (const [o, a] of escortAssign()) if (o !== sq && o.post == null) o.post = a.j; // the others keep the posts they hold
+  sq.post = j; if (sq.order.t !== 'follow') orderFollow(sq); else sq.esc = null;
+  say(sq.name, 'Ricevuto, scorta ' + escortPoint(j, state.tank).name + '.'); sfx('radio'); return true;
+}
+/** The tank formation's name: Libera, round the hull on the escort posts, is called Protezione (iteration 184). */
+function tankFormName(f) { return f.k === 'free' && tune.escort_posts ? 'Protezione' : f.name; }
 /**
  * Seguimi as an escort (iteration 183): on the march each squad keeps a small wedge on its post, turned with the hull;
  * once the tank has stood escort_settle seconds they take the cover nearest their post, facing the nearest enemy seen
  * or, with none, where the gun points. True when it placed the squad (false: posts off, or a tank formation chosen).
  */
 function escortPosts(sq, ms) {
-  if (!tune.escort_posts || tankForm().k !== 'free') return false;
-  const tk = state.tank, j = escortSquads().indexOf(sq); if (j < 0) return false;
-  const P = escortPoint(j, tk), e = sq.esc || (sq.esc = { x: tk.x, z: tk.z, h: tk.heading, movedT: state.t, cover: false, post: -1 });
-  if (Math.hypot(tk.x - e.x, tk.z - e.z) > 0.6 || Math.abs(angDiff(e.h, tk.heading)) > 0.12 || e.post !== j) { e.x = tk.x; e.z = tk.z; e.h = tk.heading; e.movedT = state.t; e.cover = false; e.post = j; }
+  if (!tune.escort_posts) return false;
+  const tk = state.tank, A = escortAssign().get(sq); if (!A) return false;
+  const tfk = tankForm().k, mk = tfk === 'free' ? 'wedge' : tfk; // on the march the squad keeps the tank's formation's shape
+  const j = A.j * 16 + A.k, P = escortPoint(A.j, tk, A.k), e = sq.esc || (sq.esc = { x: tk.x, z: tk.z, h: tk.heading, movedT: state.t, cover: false, post: -1 });
+  if (Math.hypot(tk.x - e.x, tk.z - e.z) > 0.6 || Math.abs(angDiff(e.h, tk.heading)) > 0.12 || e.post !== j || e.tf !== tfk) { e.x = tk.x; e.z = tk.z; e.h = tk.heading; e.movedT = state.t; e.cover = false; e.post = j; e.tf = tfk; } // a new post or formation: to it again
   const settled = state.t - e.movedT > tune.escort_settle;
   const inf = ms.filter(m => !m.veh), veh = ms.filter(m => m.veh);
   const busy = m => (state.t - (m.combatT || -99) < 6 && !m.veh && !settled) || m.task || m.morS === 'broken' || (m.kind === 'sniper' && !m.veh);
@@ -165,7 +210,7 @@ function escortPosts(sq, ms) {
       if (d2 > 1.2 && (!m.path || m.pi >= m.path.length || state.t - m.pathT > 1 || Math.hypot(m.dest.x - p.x, m.dest.z - p.z) > 1.5)) setDest(m, p.x, p.z);
       m.face = null;
     };
-    inf.forEach((m, i) => put(m, formPoint('wedge', i, tune.escort_gap, P.x, P.z, P.h)));
+    inf.forEach((m, i) => put(m, formPoint(mk, i, tune.escort_gap, P.x, P.z, P.h)));
     veh.forEach((v, i) => put(v, formPoint('line', i, tune.form_veh_gap, P.x - Math.sin(P.h) * 4, P.z - Math.cos(P.h) * 4, P.h)));
     sq.formFace = P.h; sq.tick = Math.min(sq.tick, 0.4);
     return true;

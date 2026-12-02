@@ -261,13 +261,20 @@ function drawHUD() {
   }
   if (tp) { ctx.fillStyle = 'rgba(10,22,34,0.22)'; ctx.fillRect(0, 0, W, H); ctx.strokeStyle = 'rgba(255,210,122,0.55)'; ctx.lineWidth = 4; ctx.strokeRect(2, 2, W - 4, H - 4); }
   if (state.radio) { ctx.strokeStyle = 'rgba(79,227,224,0.5)'; ctx.lineWidth = 3; ctx.strokeRect(2, 2, W - 4, H - 4); } // iteration 182: the radio held
-  // iteration 182: the squads waiting for the go, a tag over each and a line to where they will go
+  // iteration 182: the squads waiting for the go; iteration 184 (the director: "la visualizzazione dei comandi dovrebbe
+  // essere diversa, magari mutata finché i comandi vengono attivati da V"): their stops greyed and dashed, numbered
   for (const sq of state.squads) {
-    const w = sq.goWait, ms = w && alive(sq); if (!ms || !ms.length) continue;
-    const lead = ms[0], p = toScreen(lead.x, surfaceY(lead.x, lead.z) + 6.2, lead.z), q = toScreen(w.pt.x, w.pt.y + 0.3, w.pt.z);
-    if (p.on && q.on) { ctx.save(); ctx.setLineDash([3, 5]); ctx.strokeStyle = 'rgba(255,210,122,0.7)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(p.x, p.y + 8); ctx.lineTo(q.x, q.y); ctx.stroke(); ctx.restore(); }
-    if (p.on) { rrect(p.x - 34, p.y - 9, 68, 18, 5, 'rgba(70,52,16,0.92)', '#ffd27a'); text('ASPETTA V', p.x, p.y, 11, '#ffd27a'); }
+    const W2 = sq.goWait, ms = W2 && W2.length && alive(sq); if (!ms || !ms.length) continue;
+    const lead = ms[0], p = toScreen(lead.x, surfaceY(lead.x, lead.z) + 6.2, lead.z), pts = [toScreen(lead.x, surfaceY(lead.x, lead.z) + 0.3, lead.z)];
+    for (const w of W2) pts.push(toScreen(w.pt.x, w.pt.y + 0.3, w.pt.z));
+    ctx.save(); ctx.globalAlpha = 0.75; ctx.setLineDash([4, 6]); ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(10,10,10,0.6)'; ctx.lineWidth = 4; ctx.beginPath(); pts.forEach((q, k) => q.on && (k ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y))); ctx.stroke();
+    ctx.strokeStyle = '#b8b2a6'; ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]);
+    pts.slice(1).forEach((q, k) => { if (!q.on) return; ctx.fillStyle = 'rgba(40,38,34,0.9)'; ctx.strokeStyle = '#c8c2b4'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(q.x, q.y - 9); ctx.lineTo(q.x + 9, q.y); ctx.lineTo(q.x, q.y + 9); ctx.lineTo(q.x - 9, q.y); ctx.closePath(); ctx.fill(); ctx.stroke(); text(String(k + 1), q.x, q.y + 1, 10, '#e0dace'); });
+    ctx.restore();
+    if (p.on) { rrect(p.x - 38, p.y - 9, 76, 18, 5, 'rgba(46,44,40,0.92)', '#c8c2b4'); text('ASPETTA V', p.x, p.y, 11, '#e0dace'); }
   }
+
   // drawn paths: each selected squad's remaining stops (every squad's in the tactical pause)
   for (const sq of state.squads) {
     const ms = alive(sq), o = sq.order; if (!ms.length || !(sq.selected || tp) || !(cmd || state.gest || state.menu)) continue; // iteration 128: the orders show in command mode only
@@ -303,7 +310,7 @@ function drawHUD() {
     ctx.setLineDash([]); ctx.globalAlpha = 1;
   }
   if (cmd && !state.gest && !state.menu) drawSectors(); // iteration 121: the chosen squads' sectors (sectors.js)
-  if ((cmd || state.gest) && !state.menu) drawOrderAids();
+  if ((cmd || state.gest) && !state.menu) { const pl = !!state.goHeld; if (pl) { ctx.save(); ctx.filter = 'grayscale(1)'; ctx.globalAlpha = 0.6; } drawOrderAids(); if (pl) ctx.restore(); } // iteration 184: V held, the order being laid is a plan: greyed
   // bars over units
   for (const e of state.ents) {
     if (!e.alive || e.kind === 'tank' || e.inside || hiddenFoe(e)) continue;
@@ -399,7 +406,7 @@ function drawHUD() {
   let y = (nsys ? 134 : 112) + 18; UI.cards = []; // below the tank panel and its pace row
   const dragging = state.dragSoldier && state.dragSoldier.moved ? state.dragSoldier : null;
   if (state.squads.length) { // iteration 121: the formation of the squads following the tank (click: the next one)
-    const tf = tankForm(), lab = 'Col carro: ' + tf.name; ctx.font = `bold 11px ${FONT}`; const fw = ctx.measureText(lab).width + 20;
+    const tf = tankForm(), lab = 'Col carro: ' + tankFormName(tf); ctx.font = `bold 11px ${FONT}`; const fw = ctx.measureText(lab).width + 20;
     UI.formBtn = { x: 14, y, w: fw, h: 18 }; rrect(14, y, fw, 18, 4, 'rgba(24,18,14,0.8)', tf.col); text(lab + ' ▸', 24, y + 9, 11, tf.col, 'left'); y += 24;
   } else UI.formBtn = null;
   state.squads.forEach((sq, i) => {
@@ -681,8 +688,11 @@ function drawCursor() {
   const cmd = ordersOn() || !!state.menu;
   if (cmd) {
     if (MS.drag) { ctx.strokeStyle = HC.cyan; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]); ctx.strokeRect(MS.drag.x, MS.drag.y, MS.x - MS.drag.x, MS.y - MS.drag.y); ctx.setLineDash([]); ctx.fillStyle = 'rgba(79,227,224,0.08)'; ctx.fillRect(MS.drag.x, MS.drag.y, MS.x - MS.drag.x, MS.y - MS.drag.y); }
-    ctx.fillStyle = HC.cyan; ctx.strokeStyle = '#0c1a1a'; ctx.lineWidth = 1.5;
+    const plan = !!state.goHeld; // iteration 184: V held, the orders are planned: the pointer greys and says so
+    ctx.fillStyle = plan ? '#c8c2b4' : HC.cyan; ctx.strokeStyle = '#0c1a1a'; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(MS.x, MS.y); ctx.lineTo(MS.x + 13, MS.y + 5); ctx.lineTo(MS.x + 6, MS.y + 7); ctx.lineTo(MS.x + 4, MS.y + 14); ctx.closePath(); ctx.fill(); ctx.stroke();
+    if (plan) { rrect(MS.x + 14, MS.y + 12, 96, 20, 4, 'rgba(46,44,40,0.94)', '#c8c2b4'); text('PIANIFICA · V', MS.x + 62, MS.y + 22, 11, '#e0dace'); }
+    if (state.cardDrag && state.cardDrag.moved) { const sq = state.cardDrag.sq; rrect(MS.x + 14, MS.y - 26, 110, 20, 4, 'rgba(10,14,12,0.9)', sqColor(sq)); text((state.squads.indexOf(sq) + 1) + ' ' + sq.name.slice(0, 12) + ' → posto', MS.x + 69, MS.y - 16, 11, sqColor(sq)); }
   } else if (tune.reticle_style >= 1) drawReticle(); // iteration 181: the convergence sight
   else {
     ctx.strokeStyle = '#ffe6a0'; ctx.lineWidth = 2;
@@ -895,15 +905,26 @@ function ghostMan(x, z, col) {
   ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
   ctx.fillStyle = col; ctx.beginPath(); ctx.arc(c.x, c.y, Math.max(2.5, (a.y - c.y) * 0.16), 0, 6.3); ctx.fill(); ctx.restore();
 }
-/** Seguimi's posts round the tank (formation.js escortPoint): each following squad's, in its colour, with its number. */
+/**
+ * Seguimi's posts round the tank (formation.js escortPoint): iteration 184, every post shows while orders are given, an
+ * empty one grey with a plus; each squad on a post in its colour with its number, a second one further out. The post
+ * under the mouse lights up while a card is dragged.
+ */
 function drawEscortPosts() {
-  if (!tune.escort_posts || tankForm().k !== 'free') return;
+  if (!tune.escort_posts) return;
   const tk = state.tank; if (!tk || !tk.alive) return;
-  escortSquads().forEach((sq, j) => {
-    const P = escortPoint(j, tk), col = sqColor(sq), ring = retGroundArc(P.x, P.z, 1.3, 0, Math.PI * 2, 24, 0.25);
-    ctx.save(); ctx.globalAlpha = 0.85; retStroke(ring, col, 2, [4, 4], true); ctx.restore();
+  const A = escortAssign(), used = new Set([...A.values()].map(a => a.j)), drag = state.cardDrag && state.cardDrag.moved, hot = drag ? escortPostAt(MS.x, MS.y) : -1;
+  for (let j = 0; j < escortPostCount(); j++) {
+    if (used.has(j) && j !== hot) continue;
+    const P = escortPoint(j, tk), ring = retGroundArc(P.x, P.z, 1.3, 0, Math.PI * 2, 24, 0.25);
+    ctx.save(); ctx.globalAlpha = j === hot ? 1 : 0.55; retStroke(ring, j === hot ? '#ffffff' : '#b8b2a6', j === hot ? 3 : 1.6, [3, 4], true); ctx.restore();
+    const p = toScreen(P.x, hAt(P.x, P.z) + 0.4, P.z); if (p.on && !used.has(j)) text('+', p.x, p.y, 15, j === hot ? '#ffffff' : 'rgba(200,194,180,0.75)');
+  }
+  for (const [sq, a] of A) {
+    const P = escortPoint(a.j, tk, a.k), col = sqColor(sq), ring = retGroundArc(P.x, P.z, 1.3, 0, Math.PI * 2, 24, 0.25);
+    ctx.save(); ctx.globalAlpha = 0.85; retStroke(ring, col, a.j === hot ? 3 : 2, [4, 4], true); ctx.restore();
     const p = toScreen(P.x, hAt(P.x, P.z) + 0.4, P.z); if (p.on) { rrect(p.x - 9, p.y - 9, 18, 18, 4, 'rgba(10,14,12,0.85)', col); text(String(state.squads.indexOf(sq) + 1), p.x, p.y, 12, col); }
-  });
+  }
 }
 /** The cover the selected infantry would take where the mouse is (or where the order arrow starts), and the arrow itself. */
 function drawOrderAids() {

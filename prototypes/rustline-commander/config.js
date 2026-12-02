@@ -966,6 +966,7 @@ window.CONFIG = {
   escort_posts: { value: 1, min: 0, max: 1, step: 1 },          // 0: the old loose ring behind the tank
   escort_off: { value: 2.4, min: 1, max: 6, step: 0.2 },        // metres from the hull's edge to a post
   escort_gap: { value: 1.5, min: 0.8, max: 3, step: 0.1 },      // metres between the men at a post
+  escort_stack: { value: 3.4, min: 2, max: 8, step: 0.2 },     // iteration 184: a second squad on the same post stands this much further out
   escort_cover_r: { value: 6, min: 2, max: 12, step: 0.5 },     // the cover looked for this far from the post
   escort_settle: { value: 1.2, min: 0.3, max: 4, step: 0.1 },   // seconds the tank stands before they go to cover
   // iteration 183: cover read from afar. A shield over each squad (the cover most of its men have against the nearest

@@ -605,7 +605,7 @@ function squadUpkeep(sq, dt) {
   else if (sq.order.t === 'follow') {
     if (!heard) { sq.order = { t: 'hold' }; say(sq.name, 'Segnale perso, teniamo la posizione.', '#e0a070'); return; }
     sq.formFace = tk.heading;
-    if (!followInForm(sq, ms) && !escortPosts(sq, ms)) ms.forEach((m, i) => { // iteration 183: the escort's posts (formation.js), else the old ring
+    if (!escortPosts(sq, ms) && !followInForm(sq, ms)) ms.forEach((m, i) => { // iteration 184: the posts serve every tank formation; followInForm only with escort_posts 0 // iteration 183: the escort's posts (formation.js), else the old ring
       if (m.task || m.morS === 'broken') return; // on a task (iteration 71), or broken and running (morale.js)
       if (m.kind === 'sniper' && !m.veh) return; // its own post (roleUpkeep)
       if (state.t - (m.combatT || -99) < 6 && !m.veh) return; // fighting: stays in its cover till it is over
@@ -822,14 +822,14 @@ function quickFollow() { const ts = quickSquads(); for (const sq of ts) orderFol
 function quickStop() { const ts = quickSquads(); for (const sq of ts) { sq.goWait = null; orderHold(sq); } if (ts.length) sfx('radio'); }
 /** V tapped (iteration 182): every squad waiting for the go gets its order now, together. False: none was waiting. */
 function releaseGo() {
-  const ws = state.squads.filter(sq => sq.goWait && alive(sq).length);
+  const ws = state.squads.filter(sq => sq.goWait && sq.goWait.length && alive(sq).length);
   if (!ws.length) return false;
   const keep = state.squads.map(s => s.selected);
   state.goNow = true;
   for (const sq of ws) {
-    const w = sq.goWait; sq.goWait = null;
+    const ws2 = sq.goWait; sq.goWait = null;
     for (const s of state.squads) s.selected = s === sq;
-    issueOrder(w.kind, w.append, w.pt, w.face, w.tgt && w.tgt.alive ? w.tgt : null);
+    ws2.forEach((w, i) => issueOrder(w.kind, i > 0 || w.append, w.pt, w.face, w.tgt && w.tgt.alive ? w.tgt : null)); // the first, then the stops after it
   }
   state.goNow = false;
   state.squads.forEach((s, i) => { s.selected = keep[i]; });
@@ -873,8 +873,13 @@ function issueOrder(kind, append, pt, face, tgt) {
   if (kind === 'suppress' && !(tgt && tgt.alive)) return false;
   if (state.goHeld && !state.goNow) { // iteration 182: V held, the order waits for the go (play.js goKey)
     let n = 0;
-    for (const sq of sel) { if (!inRadio(sq)) { say(sq.name, 'Fuori portata radio: non vi sentiamo.', '#e0a070'); continue; } sq.goWait = { kind, append, pt: { x: pt.x, y: pt.y, z: pt.z }, face, tgt }; n++; }
-    if (n) { state.goHeld.n += n; sfx('radio'); mark(pt.x, pt.z, 0xffd27a); say(n > 1 ? 'Radio' : sel.find(sq => sq.goWait).name, n > 1 ? n + ' squadre pronte: partono al via (V).' : 'Pronti, aspettiamo il via (V).', '#ffd27a'); }
+    for (const sq of sel) { // iteration 184: a list, so Shift lays more stops to wait for the go; a plain order starts it again
+      if (!inRadio(sq)) { say(sq.name, 'Fuori portata radio: non vi sentiamo.', '#e0a070'); continue; }
+      const o = { kind, append, pt: { x: pt.x, y: pt.y, z: pt.z }, face, tgt };
+      sq.goWait = append && sq.goWait && sq.goWait.length ? sq.goWait.concat([o]) : [o]; n++;
+    }
+    if (n) { state.goHeld.n += n; sfx('radio'); mark(pt.x, pt.z, 0x9a968e); // grey: only a plan till the go (iteration 184)
+      say(n > 1 ? 'Radio' : sel.find(sq => sq.goWait).name, n > 1 ? n + ' squadre pronte: partono al via (V).' : 'Pronti, aspettiamo il via (V).', '#ffd27a'); }
     return n > 0;
   }
   let any = false;
@@ -1017,6 +1022,18 @@ function cardInput() {
     }
     return true;
   }
+  // iteration 184: a card dragged onto an escort post round the tank gives the squad that post; a click selects it
+  const cd = state.cardDrag;
+  if (cd) {
+    if (Math.hypot(MS.x - cd.x0, MS.y - cd.y0) > 8) cd.moved = true;
+    state.menuBlock = true; MS.lp = false; MS.drag = null;
+    if (!MS.l) {
+      state.cardDrag = null; MS.lr = false;
+      if (cd.moved) { const j = escortPostAt(MS.x, MS.y); if (j >= 0) assignPost(cd.sq, j); }
+      else { selectSquad(cd.sq, cd.add); state.picked = null; }
+    }
+    return true;
+  }
   if (!MS.lp) return false;
   const c = cardAt(MS.x, MS.y); if (!c) return false;
   MS.lp = false; MS.drag = null; state.menuBlock = true; state.menu = null;
@@ -1024,6 +1041,6 @@ function cardInput() {
   if (inRect(c.edit, MS.x, MS.y)) { state.rename = { sq: c.sq, text: c.sq.name }; return true; }
   const ic = c.icons.find(i => i.m && i.m.alive && Math.abs(MS.x - i.x) < 10 && Math.abs(MS.y - i.y) < 11);
   if (ic && !ic.m.veh) { state.dragSoldier = { m: ic.m, x0: MS.x, y0: MS.y, moved: false, add }; return true; }
-  selectSquad(c.sq, add); state.picked = null;
+  state.cardDrag = { sq: c.sq, x0: MS.x, y0: MS.y, moved: false, add }; // selected on release, unless dragged to a post
   return true;
 }
