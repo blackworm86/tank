@@ -1,0 +1,748 @@
+//! Fire, damage and the raiders' minds (P5, production/porting-plan.md).
+//!
+//! The rules are the JS's at commit 2d9cd4d (the values in `[combat]` and `[enemy]` of config/game.toml cite their
+//! config.js keys):
+//!
+//! - every soldier fires at the nearest foe he sees within his weapon's range, every `rate_s` (×0.85-1.15). The hit
+//!   chance is `acc × clamp(1.25 − 0.6·d/range, 0.35, 1)`, ×0.5 if he walks, ×0.8 if the target walks, ×0.35 behind
+//!   heavy cover and ×0.65 behind light cover, ×1.7 against a vehicle (unitstep.js:681-698);
+//! - a rifle round that hits the command tank does 0.12 of its damage, times the face it strikes: front 0.5, side 1,
+//!   rear 1.7, the front and rear faces 45° either side of the hull's axis (combat.js:26-32, `armorSide`);
+//! - the tank's coax (the right button while driving) fires at the raider nearest the line to the mouse
+//!   (loadout.js:175-176);
+//! - a shell's blast hurts raiders within the round's blast radius × 1.8, linearly less to its edge; the player's own
+//!   men are spared (no friendly fire since the JS's iteration 170);
+//! - the tank above `crush_speed` runs over the raiders under its hull's box (unitstep.js:129-141);
+//! - a raider band patrols its waypoints until one of its men sees a foe or is hit. Then the band is alert: each man
+//!   keeps to 0.75 of his range from where the foe was last seen, closing in beyond it and backing off under 0.6 of
+//!   it, and looks for cover near there every few seconds. It calms down 14 s after the last sighting, dives aside
+//!   from a hull driving at it, and runs off once it has lost 0.6 of its men.
+//!
+//! Not ported yet: morale (shaken, broken), suppression, chipped cover, stray rounds, the rounds that strike walls,
+//! the raiders' other weapons.
+
+use bevy::prelude::*;
+use serde::Deserialize;
+
+use super::{
+    infantry::{Infantry, InfantryCfg, RoleDef, Side, claim_spot},
+    pathing::{NavGrid, PathCfg},
+    tank::{Tank, TankCfg, ang_diff},
+};
+
+/// Fire and damage, `[combat]` in config/game.toml.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct CombatCfg {
+    /// The hit chance's range factor: `clamp(near_k − range_k·d/range, min_k, 1)`.
+    pub near_k: f32,
+    /// See `near_k`.
+    pub range_k: f32,
+    /// See `near_k`.
+    pub min_k: f32,
+    /// Hit chance factors: the shooter walks, the target walks.
+    pub shooter_moving_k: f32,
+    /// See `shooter_moving_k`.
+    pub target_moving_k: f32,
+    /// Hit chance factors behind heavy and light cover (config.js `cover_factor`, `cover_light`).
+    pub cover_heavy_k: f32,
+    /// See `cover_heavy_k`.
+    pub cover_light_k: f32,
+    /// Hit chance factor against a vehicle (at most 1).
+    pub vs_vehicle_k: f32,
+    /// A weapon's time between rounds varies by up to this share either way.
+    pub rate_jitter: f32,
+    /// A soldier's eyes and muzzle above his feet, metres.
+    pub eye_m: f32,
+    /// The tank: its integrity (config.js `tank_hp`), the height of its hull's middle and coax, metres.
+    pub tank_hp: f32,
+    /// See `tank_hp`.
+    pub tank_mid_m: f32,
+    /// Share of a rifle round's damage that gets through the tank's armour (config.js `small_arms_vs_tank`).
+    pub small_arms_vs_tank: f32,
+    /// The tank's faces: damage factors and the half-angles of the front and rear faces, degrees.
+    pub armor_front: f32,
+    /// See `armor_front`.
+    pub armor_side: f32,
+    /// See `armor_front`.
+    pub armor_rear: f32,
+    /// See `armor_front`.
+    pub armor_front_arc_deg: f32,
+    /// See `armor_front`.
+    pub armor_rear_arc_deg: f32,
+    /// Above this speed (m/s) the tank runs over the raiders under its hull's box, widened by `crush_pad_m`.
+    pub crush_speed: f32,
+    /// See `crush_speed`.
+    pub crush_pad_m: f32,
+    /// The coax: damage a round, seconds between rounds, range, base hit chance, and how far off the line to the mouse
+    /// a raider may be to be its target (metres).
+    pub coax_damage: f32,
+    /// See `coax_damage`.
+    pub coax_rate_s: f32,
+    /// See `coax_damage`.
+    pub coax_range_m: f32,
+    /// See `coax_damage`.
+    pub coax_acc: f32,
+    /// See `coax_damage`.
+    pub coax_pick_m: f32,
+    /// A shell's blast on infantry: its radius is the round's blast × `blast_k` (× `ap_blast_k` for AP), its damage the
+    /// gun's × `he_inf_k` at the middle, less to nothing at the edge.
+    pub blast_k: f32,
+    /// See `blast_k`.
+    pub he_inf_k: f32,
+    /// See `blast_k`.
+    pub ap_blast_k: f32,
+    /// A tracer stays on screen this long, seconds.
+    pub tracer_s: f32,
+}
+
+/// The raiders, `[enemy]` in config/game.toml.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct EnemyCfg {
+    /// The raider's role in `[[role]]` (his speed and rifle) and his integrity (config.js `raider_hp`).
+    pub role: String,
+    /// See `role`.
+    pub hp: f32,
+    /// How far a raider sees, metres (config.js `raider_sight`).
+    pub sight_m: f32,
+    /// A raider thinks again every `think_s[0]` to `think_s[1]` seconds.
+    pub think_s: [f32; 2],
+    /// An alert band calms down this long after it last saw a foe, seconds.
+    pub calm_s: f32,
+    /// The distance an alert raider keeps from the foe, as a share of his range; he closes in beyond it plus
+    /// `close_extra_m` and backs off under it × `back_k`.
+    pub band_k: f32,
+    /// See `band_k`.
+    pub close_extra_m: f32,
+    /// See `band_k`.
+    pub back_k: f32,
+    /// An alert raider at rest without cover looks for it within this many cells, every `rethink_s`, and takes a spot
+    /// at most his range less `cover_margin_m` from the foe.
+    pub cover_cells: i32,
+    /// See `cover_cells`.
+    pub rethink_s: f32,
+    /// See `cover_cells`.
+    pub cover_margin_m: f32,
+    /// A hull driving at a raider within `flee_m` + its speed × `flee_v_k`, its nose within `acos(flee_cos)` of him,
+    /// makes him dive `flee_side_m` aside (config.js `raider_flee`).
+    pub flee_m: f32,
+    /// See `flee_m`.
+    pub flee_v_k: f32,
+    /// See `flee_m`.
+    pub flee_cos: f32,
+    /// See `flee_m`.
+    pub flee_side_m: f32,
+    /// A band that has lost this share of its men runs `retreat_m` away from the tank.
+    pub retreat_losses: f32,
+    /// See `retreat_losses`.
+    pub retreat_m: f32,
+}
+
+/// The values the combat rules read.
+#[derive(Clone, Copy, Debug)]
+pub struct Rules<'a> {
+    /// `[combat]`.
+    pub combat: &'a CombatCfg,
+    /// `[enemy]`.
+    pub enemy: &'a EnemyCfg,
+    /// `[infantry]`.
+    pub inf: &'a InfantryCfg,
+    /// `[[role]]`.
+    pub roles: &'a [RoleDef],
+    /// `[pathing]`.
+    pub pc: &'a PathCfg,
+    /// `[tank]`.
+    pub tank: &'a TankCfg,
+}
+
+/// What a round is fired at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Target {
+    /// Squad, man.
+    Man(usize, usize),
+    /// The command tank.
+    Tank,
+}
+
+/// A round's track for the screen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tracer {
+    /// From the muzzle to where it ended, metres.
+    pub from: Vec3,
+    /// See `from`.
+    pub to: Vec3,
+    /// Who fired.
+    pub side: Side,
+    /// Seconds since it was fired.
+    pub age: f32,
+}
+
+/// A raider band's mind.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Band {
+    /// Its squad in [`Infantry::squads`].
+    pub squad: usize,
+    /// It knows there are foes about, and when and where it last saw one.
+    pub alert: bool,
+    /// See `alert`.
+    pub seen_t: f32,
+    /// See `alert`.
+    pub last: Option<Vec2>,
+    /// Its patrol's waypoints and the one it walks to.
+    pub wps: Vec<Vec2>,
+    /// See `wps`.
+    pub wp: usize,
+    /// It runs away.
+    pub retreating: bool,
+    think: Vec<f32>,
+    rethink: Vec<f32>,
+}
+
+/// The fight: the tank's integrity, the raider bands' minds, the rounds in the air, the score.
+#[derive(Resource, Clone, Debug)]
+pub struct Battle {
+    /// The command tank's integrity left and at the start.
+    pub tank_hp: f32,
+    /// See `tank_hp`.
+    pub tank_max: f32,
+    /// The raider bands.
+    pub bands: Vec<Band>,
+    /// The rounds of the last `tracer_s`.
+    pub tracers: Vec<Tracer>,
+    /// Game seconds since the fight began.
+    pub t: f32,
+    /// Raiders killed, the player's men lost.
+    pub kills: u32,
+    /// See `kills`.
+    pub losses: u32,
+    /// Rounds fired and rounds that hit, all sides.
+    pub shots: u32,
+    /// See `shots`.
+    pub hits: u32,
+    coax_cool: f32,
+    rng: u64,
+}
+
+/// One round a step decided: who fired, at whom, the damage if it hit.
+struct Round {
+    side: Side,
+    from: Vec3,
+    target: Target,
+    to: Vec3,
+    hit: bool,
+    damage: f32,
+}
+
+/// The chance a rifle round hits: `acc` the weapon's, `d` metres to the target of a weapon of `range` metres; whether
+/// the shooter and the target walk; the target's cover (0, 1 light, 2 heavy); whether the target is a vehicle.
+#[allow(clippy::too_many_arguments)]
+pub fn hit_chance(c: &CombatCfg, acc: f32, d: f32, range: f32, shooter_moving: bool, target_moving: bool, cover: u8, vehicle: bool) -> f32 {
+    let mut a = acc * (c.near_k - d / range.max(1e-3) * c.range_k).clamp(c.min_k, 1.0);
+    if shooter_moving {
+        a *= c.shooter_moving_k;
+    }
+    if target_moving {
+        a *= c.target_moving_k;
+    }
+    a *= match cover {
+        2 => c.cover_heavy_k,
+        1 => c.cover_light_k,
+        _ => 1.0,
+    };
+    if vehicle {
+        a = (a * c.vs_vehicle_k).min(1.0);
+    }
+    a
+}
+
+/// The damage factor of the tank's face a round from `from` (metres) strikes: front, side or rear of a hull at `pos`
+/// heading `heading`.
+pub fn armour_k(c: &CombatCfg, pos: Vec2, heading: f32, from: Vec2) -> f32 {
+    let to = from - pos;
+    let rel = ang_diff(heading, to.x.atan2(to.y)).abs();
+    if rel < c.armor_front_arc_deg.to_radians() {
+        c.armor_front
+    } else if rel > std::f32::consts::PI - c.armor_rear_arc_deg.to_radians() {
+        c.armor_rear
+    } else {
+        c.armor_side
+    }
+}
+
+/// Whether the line from `a` to `b` (metres) clears the walkable surface's tops: every cell between them, theirs
+/// apart, lower than the line where it crosses.
+pub fn sees(nav: &NavGrid, a: Vec3, b: Vec3) -> bool {
+    let (ca, cb) = (nav.cell_at(a.xz()), nav.cell_at(b.xz()));
+    let n = ((b - a).xz().length() / (nav.cell_m * 0.5)).ceil() as i32;
+    for k in 1..n {
+        let p = a.lerp(b, k as f32 / n as f32);
+        let Some(c) = nav.cell_at(p.xz()) else { return false };
+        if Some(c) == ca || Some(c) == cb {
+            continue;
+        }
+        if nav.top[c.x as usize + nav.n[0] * c.y as usize] > p.y {
+            return false;
+        }
+    }
+    true
+}
+
+impl Battle {
+    /// A fight with the tank whole, no bands yet, its dice seeded with `seed`.
+    pub fn new(c: &CombatCfg, seed: u64) -> Self {
+        Self {
+            tank_hp: c.tank_hp,
+            tank_max: c.tank_hp,
+            bands: Vec::new(),
+            tracers: Vec::new(),
+            t: 0.0,
+            kills: 0,
+            losses: 0,
+            shots: 0,
+            hits: 0,
+            coax_cool: 0.0,
+            rng: seed | 1,
+        }
+    }
+
+    /// The mind of the raider squad `squad` of `men` men, patrolling `wps`.
+    pub fn add_band(&mut self, squad: usize, men: usize, wps: Vec<Vec2>) {
+        let think = (0..men).map(|i| i as f32 * 0.1).collect();
+        self.bands.push(Band { squad, alert: false, seen_t: 0.0, last: None, wps, wp: 0, retreating: false, think, rethink: vec![0.0; men] });
+    }
+
+    /// A number in [0, 1) from the fight's dice (xorshift64*).
+    fn roll(&mut self) -> f32 {
+        let mut x = self.rng;
+        x ^= x >> 12;
+        x ^= x << 25;
+        x ^= x >> 27;
+        self.rng = x;
+        (x.wrapping_mul(0x2545_f491_4f6c_dd1d) >> 40) as f32 / (1u64 << 24) as f32
+    }
+
+    /// The band of raider squad `s`, alerted by a foe at `at`.
+    fn alert(&mut self, s: usize, at: Vec2) {
+        let t = self.t;
+        if let Some(b) = self.bands.iter_mut().find(|b| b.squad == s) {
+            b.alert = true;
+            b.seen_t = t;
+            b.last = Some(at);
+        }
+    }
+
+    /// One fixed step: the raiders think, everyone fires, the coax fires at `coax_at` (the mouse, while the right
+    /// button is held), the tank runs over who is under it.
+    pub fn step(&mut self, r: &Rules, inf: &mut Infantry, tank: &Tank, coax_at: Option<Vec3>, dt: f32) {
+        self.t += dt;
+        self.tracers.retain_mut(|t| {
+            t.age += dt;
+            t.age < r.combat.tracer_s
+        });
+        let tank_alive = self.tank_hp > 0.0;
+        self.think(r, inf, tank, tank_alive, dt);
+        let mut rounds = self.aim(r, inf, tank, tank_alive, dt);
+        if tank_alive {
+            self.coax(r, inf, tank, coax_at, dt, &mut rounds);
+        }
+        for round in rounds {
+            self.land(r, inf, tank, round);
+        }
+        if tank_alive {
+            self.crush(r, inf, tank);
+        }
+    }
+
+    /// A shell's blast at `at` (metres) of radius `radius_m`, `damage` at its middle: the raiders within it are hurt,
+    /// and their band alerted.
+    pub fn blast(&mut self, inf: &mut Infantry, at: Vec3, radius_m: f32, damage: f32, tank_pos: Vec2) {
+        for s in 0..inf.squads.len() {
+            if inf.squads[s].side != Side::Raider {
+                continue;
+            }
+            let mut hurt = false;
+            for m in inf.squads[s].soldiers.iter_mut().filter(|m| m.alive()) {
+                let d = Vec3::new(m.pos.x, m.y + 0.9, m.pos.y).distance(at);
+                if d < radius_m {
+                    m.hp -= damage * (1.0 - d / radius_m);
+                    hurt = true;
+                    if !m.alive() {
+                        m.path.clear();
+                        self.kills += 1;
+                    }
+                }
+            }
+            if hurt {
+                self.alert(s, tank_pos);
+            }
+        }
+    }
+
+    /// The raiders' minds, each man every `think_s`.
+    fn think(&mut self, r: &Rules, inf: &mut Infantry, tank: &Tank, tank_alive: bool, dt: f32) {
+        let e = r.enemy;
+        // The foes they can look for: the player's men and the tank.
+        let mut foes: Vec<Vec3> = Vec::new();
+        for s in inf.squads.iter().filter(|s| s.side == Side::Player) {
+            for m in s.soldiers.iter().filter(|m| m.alive()) {
+                foes.push(Vec3::new(m.pos.x, m.y + r.combat.eye_m, m.pos.y));
+            }
+        }
+        if tank_alive {
+            foes.push(Vec3::new(tank.pos.x, tank.y + r.combat.tank_mid_m, tank.pos.y));
+        }
+        for b in 0..self.bands.len() {
+            let s = self.bands[b].squad;
+            let Some(squad) = inf.squads.get(s) else { continue };
+            let n = squad.soldiers.len();
+            let alive = squad.soldiers.iter().filter(|m| m.alive()).count();
+            // A band that has lost enough men runs off, once.
+            if !self.bands[b].retreating && alive > 0 && (n - alive) as f32 >= e.retreat_losses * n as f32 {
+                self.bands[b].retreating = true;
+                for i in 0..n {
+                    let m = &inf.squads[s].soldiers[i];
+                    if !m.alive() {
+                        continue;
+                    }
+                    let away = (m.pos - tank.pos).normalize_or(Vec2::X);
+                    let want = m.pos + away * e.retreat_m;
+                    if let Some(p) = claim_spot(&inf.nav, r.pc, want, &[], r.inf) {
+                        let Infantry { squads, nav, .. } = &mut *inf;
+                        squads[s].soldiers[i].go_to(nav, r.pc, p);
+                    }
+                }
+            }
+            // A quiet band walks on once every man stands at its waypoint.
+            let band = &mut self.bands[b];
+            if band.alert && self.t - band.seen_t > e.calm_s {
+                band.alert = false;
+            }
+            if !band.alert && !band.wps.is_empty() {
+                let wp = band.wps[band.wp];
+                let all_there = inf.squads[s].soldiers.iter().filter(|m| m.alive()).all(|m| !m.moving() && m.pos.distance(wp) < r.inf.ring_m + 2.0);
+                if all_there {
+                    band.wp = (band.wp + 1) % band.wps.len();
+                }
+            }
+            for i in 0..n {
+                if i >= self.bands[b].think.len() || !inf.squads[s].soldiers[i].alive() {
+                    continue;
+                }
+                self.bands[b].rethink[i] -= dt;
+                self.bands[b].think[i] -= dt;
+                if self.bands[b].think[i] > 0.0 {
+                    continue;
+                }
+                let k = self.roll();
+                self.bands[b].think[i] = e.think_s[0] + (e.think_s[1] - e.think_s[0]) * k;
+                self.think_one(r, inf, tank, tank_alive, &foes, b, i);
+            }
+        }
+    }
+
+    /// One raider's thought: what he sees, then where he goes.
+    #[allow(clippy::too_many_arguments)]
+    fn think_one(&mut self, r: &Rules, inf: &mut Infantry, tank: &Tank, tank_alive: bool, foes: &[Vec3], b: usize, i: usize) {
+        let e = r.enemy;
+        let s = self.bands[b].squad;
+        let man = &inf.squads[s].soldiers[i];
+        let (pos, moving, dest) = (man.pos, man.moving(), man.dest);
+        let eye = Vec3::new(pos.x, man.y + r.combat.eye_m, pos.y);
+        let range = r.roles.get(man.role).map_or(20.0, |d| d.range_m);
+        let seen = foes
+            .iter()
+            .filter(|f| f.xz().distance(pos) <= e.sight_m && sees(&inf.nav, eye, **f))
+            .min_by(|a, b| a.xz().distance(pos).total_cmp(&b.xz().distance(pos)));
+        if let Some(f) = seen {
+            self.alert(s, f.xz());
+        }
+        let nav = &inf.nav;
+        let go = |p: Vec2| claim_spot(nav, r.pc, p, &[], r.inf);
+        let mut to: Option<Vec2> = None;
+        // A hull driving at him: a dive aside.
+        let fwd = Vec2::new(tank.heading.sin(), tank.heading.cos()) * tank.speed.signum();
+        let off = pos - tank.pos;
+        let near = e.flee_m + tank.speed.abs() * e.flee_v_k;
+        if tank_alive && tank.speed.abs() > 0.5 && off.length() < near && off.normalize_or_zero().dot(fwd) > e.flee_cos {
+            let side = if fwd.perp_dot(off) > 0.0 { fwd.perp() } else { -fwd.perp() };
+            to = go(pos + side * e.flee_side_m);
+        } else if self.bands[b].retreating {
+            // Running away: on he goes.
+        } else if !self.bands[b].alert {
+            let band = &self.bands[b];
+            if let Some(&wp) = band.wps.get(band.wp) {
+                let a = i as f32 / inf.squads[s].soldiers.len().max(1) as f32 * std::f32::consts::TAU;
+                let want = wp + Vec2::new(a.sin(), a.cos()) * r.inf.ring_m;
+                if !moving && dest.is_none_or(|d| d.distance(want) > 1.5) {
+                    to = go(want);
+                }
+            }
+        } else if let Some(tp) = self.bands[b].last {
+            let keep = range * e.band_k;
+            let d = pos.distance(tp);
+            let dir = (pos - tp).normalize_or(Vec2::X);
+            if d > keep + e.close_extra_m || d < keep * e.back_k {
+                let want = tp + dir * keep;
+                if !moving || dest.is_none_or(|p| p.distance(want) > e.close_extra_m) {
+                    to = go(want);
+                    self.bands[b].rethink[i] = e.rethink_s;
+                }
+            } else if !moving && inf.squads[s].soldiers[i].cover == 0 && self.bands[b].rethink[i] <= 0.0 {
+                self.bands[b].rethink[i] = e.rethink_s;
+                let spots = nav.cover_spots(pos, Some(-dir), e.cover_cells, r.inf.cover_gap_m, 1, r.pc);
+                to = spots.first().map(|s| s.0).filter(|p| p.distance(tp) <= range - e.cover_margin_m);
+            }
+        }
+        if let Some(p) = to {
+            let Infantry { squads, nav, .. } = &mut *inf;
+            squads[s].soldiers[i].go_to(nav, r.pc, p);
+        }
+    }
+
+    /// Every living soldier whose weapon is ready fires at the nearest foe he sees within its range.
+    fn aim(&mut self, r: &Rules, inf: &mut Infantry, tank: &Tank, tank_alive: bool, dt: f32) -> Vec<Round> {
+        let c = r.combat;
+        let mut rounds = Vec::new();
+        for s in 0..inf.squads.len() {
+            let side = inf.squads[s].side;
+            for i in 0..inf.squads[s].soldiers.len() {
+                let m = &mut inf.squads[s].soldiers[i];
+                if !m.alive() {
+                    continue;
+                }
+                m.cool -= dt;
+                if m.cool > 0.0 {
+                    continue;
+                }
+                let Some(w) = r.roles.get(m.role) else { continue };
+                let (pos, moving) = (m.pos, m.moving());
+                let eye = Vec3::new(pos.x, m.y + c.eye_m, pos.y);
+                // The nearest foe in range and in sight.
+                let mut best: Option<(f32, Target, Vec3, bool, u8, bool)> = None;
+                for (fs, q) in inf.squads.iter().enumerate().filter(|(_, q)| q.side != side) {
+                    for (fi, f) in q.soldiers.iter().enumerate().filter(|(_, f)| f.alive()) {
+                        let at = Vec3::new(f.pos.x, f.y + c.eye_m, f.pos.y);
+                        let d = f.pos.distance(pos);
+                        if d <= w.range_m && best.is_none_or(|b| d < b.0) && sees(&inf.nav, eye, at) {
+                            let cover = inf.nav.cell_at(f.pos).map_or(0, |cell| inf.nav.cover_at(cell, Some((pos - f.pos).normalize_or_zero()), r.pc));
+                            best = Some((d, Target::Man(fs, fi), at, f.moving(), cover, false));
+                        }
+                    }
+                }
+                if side == Side::Raider && tank_alive {
+                    let at = Vec3::new(tank.pos.x, tank.y + c.tank_mid_m, tank.pos.y);
+                    let d = tank.pos.distance(pos);
+                    if d <= w.range_m && best.is_none_or(|b| d < b.0) && sees(&inf.nav, eye, at) {
+                        best = Some((d, Target::Tank, at, tank.speed.abs() > 0.5, 0, true));
+                    }
+                }
+                let Some((d, target, at, t_moving, cover, vehicle)) = best else { continue };
+                let p = hit_chance(c, w.acc, d, w.range_m, moving, t_moving, cover, vehicle);
+                let (k, j) = (self.roll(), self.roll());
+                inf.squads[s].soldiers[i].cool = w.rate_s * (1.0 + c.rate_jitter * (2.0 * j - 1.0));
+                rounds.push(Round { side, from: eye, target, to: at, hit: k < p, damage: w.damage });
+            }
+        }
+        rounds
+    }
+
+    /// The coax: a round every `coax_rate_s` at the raider nearest the line from the tank to `at`.
+    fn coax(&mut self, r: &Rules, inf: &Infantry, tank: &Tank, at: Option<Vec3>, dt: f32, rounds: &mut Vec<Round>) {
+        let c = r.combat;
+        self.coax_cool -= dt;
+        let Some(at) = at else { return };
+        if self.coax_cool > 0.0 {
+            return;
+        }
+        self.coax_cool = c.coax_rate_s;
+        let from = Vec3::new(tank.pos.x, tank.y + c.tank_mid_m, tank.pos.y);
+        let dir = (at - from).xz().normalize_or_zero();
+        let mut best: Option<(f32, Target, Vec3, bool, u8)> = None;
+        for (s, q) in inf.squads.iter().enumerate().filter(|(_, q)| q.side == Side::Raider) {
+            for (i, m) in q.soldiers.iter().enumerate().filter(|(_, m)| m.alive()) {
+                let off = m.pos - tank.pos;
+                let along = off.dot(dir);
+                let across = off.perp_dot(dir).abs();
+                let to = Vec3::new(m.pos.x, m.y + c.eye_m, m.pos.y);
+                if along > 0.0 && along <= c.coax_range_m && across <= c.coax_pick_m && best.is_none_or(|b| across < b.0) && sees(&inf.nav, from, to) {
+                    let cover = inf.nav.cell_at(m.pos).map_or(0, |cell| inf.nav.cover_at(cell, Some(-off.normalize_or_zero()), r.pc));
+                    best = Some((across, Target::Man(s, i), to, m.moving(), cover));
+                }
+            }
+        }
+        match best {
+            Some((_, target, to, t_moving, cover)) => {
+                let d = to.xz().distance(tank.pos);
+                let p = hit_chance(c, c.coax_acc, d, c.coax_range_m, tank.speed.abs() > 0.5, t_moving, cover, false);
+                let hit = self.roll() < p;
+                rounds.push(Round { side: Side::Player, from, target, to, hit, damage: c.coax_damage });
+            }
+            None => {
+                // Nobody there: the round flies at the mouse, up to its range.
+                let d = (at - from).length().min(c.coax_range_m);
+                let to = from + (at - from).normalize_or_zero() * d;
+                self.shots += 1;
+                self.tracers.push(Tracer { from, to, side: Side::Player, age: 0.0 });
+            }
+        }
+    }
+
+    /// A round lands: the tracer, and the damage if it hit.
+    fn land(&mut self, r: &Rules, inf: &mut Infantry, tank: &Tank, round: Round) {
+        let c = r.combat;
+        self.shots += 1;
+        let miss = |k: f32| Vec3::new((k - 0.5) * 3.0, (k - 0.5) * 1.2, (0.5 - k) * 3.0);
+        let k = self.roll();
+        let end = if round.hit { round.to } else { round.to + miss(k) };
+        self.tracers.push(Tracer { from: round.from, to: end, side: round.side, age: 0.0 });
+        if !round.hit {
+            return;
+        }
+        self.hits += 1;
+        match round.target {
+            Target::Tank => {
+                if self.tank_hp > 0.0 {
+                    let k = armour_k(c, tank.pos, tank.heading, round.from.xz());
+                    self.tank_hp = (self.tank_hp - round.damage * c.small_arms_vs_tank * k).max(0.0);
+                }
+            }
+            Target::Man(s, i) => {
+                let Some(m) = inf.squads.get_mut(s).and_then(|q| q.soldiers.get_mut(i)) else { return };
+                if !m.alive() {
+                    return;
+                }
+                m.hp -= round.damage;
+                let dead = !m.alive();
+                if dead {
+                    m.path.clear();
+                    m.crouch = false;
+                }
+                let side = inf.squads[s].side;
+                match side {
+                    Side::Raider => {
+                        if dead {
+                            self.kills += 1;
+                        }
+                        self.alert(s, round.from.xz());
+                    }
+                    Side::Player => {
+                        if dead {
+                            self.losses += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// The tank above `crush_speed` runs over the raiders under its hull's box.
+    fn crush(&mut self, r: &Rules, inf: &mut Infantry, tank: &Tank) {
+        let c = r.combat;
+        if tank.speed.abs() <= c.crush_speed {
+            return;
+        }
+        let (sn, cs) = tank.heading.sin_cos();
+        let hw = r.tank.half_width_m + c.crush_pad_m;
+        let hl = r.tank.half_length_m + c.crush_pad_m;
+        for q in inf.squads.iter_mut().filter(|q| q.side == Side::Raider) {
+            for m in q.soldiers.iter_mut().filter(|m| m.alive()) {
+                let d = m.pos - tank.pos;
+                // Across and along the hull (along +heading).
+                let across = d.x * cs - d.y * sn;
+                let along = d.x * sn + d.y * cs;
+                if across.abs() < hw && along.abs() < hl {
+                    m.hp = 0.0;
+                    m.path.clear();
+                    self.kills += 1;
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cc() -> CombatCfg {
+        CombatCfg {
+            near_k: 1.25,
+            range_k: 0.6,
+            min_k: 0.35,
+            shooter_moving_k: 0.5,
+            target_moving_k: 0.8,
+            cover_heavy_k: 0.35,
+            cover_light_k: 0.65,
+            vs_vehicle_k: 1.7,
+            rate_jitter: 0.15,
+            eye_m: 1.5,
+            tank_hp: 300.0,
+            tank_mid_m: 1.6,
+            small_arms_vs_tank: 0.12,
+            armor_front: 0.5,
+            armor_side: 1.0,
+            armor_rear: 1.7,
+            armor_front_arc_deg: 45.0,
+            armor_rear_arc_deg: 45.0,
+            crush_speed: 2.0,
+            crush_pad_m: 0.35,
+            coax_damage: 5.0,
+            coax_rate_s: 0.09,
+            coax_range_m: 46.0,
+            coax_acc: 0.3,
+            coax_pick_m: 2.5,
+            blast_k: 1.8,
+            he_inf_k: 1.1,
+            ap_blast_k: 0.4,
+            tracer_s: 0.12,
+        }
+    }
+
+    #[test]
+    fn the_hit_chance_falls_with_distance_motion_and_cover() {
+        let c = cc();
+        // Close: the range factor is capped at 1.
+        assert!((hit_chance(&c, 0.5, 2.0, 22.0, false, false, 0, false) - 0.5).abs() < 1e-6);
+        // At full range: 1.25 - 0.6 = 0.65.
+        assert!((hit_chance(&c, 0.5, 22.0, 22.0, false, false, 0, false) - 0.325).abs() < 1e-6);
+        // Far beyond: the floor of 0.35.
+        assert!((hit_chance(&c, 0.5, 80.0, 22.0, false, false, 0, false) - 0.175).abs() < 1e-6);
+        // Walking shooter, walking target, heavy cover.
+        let p = hit_chance(&c, 0.5, 2.0, 22.0, true, true, 2, false);
+        assert!((p - 0.5 * 0.5 * 0.8 * 0.35).abs() < 1e-6, "{p}");
+        // A vehicle is a big target, never above 1.
+        assert!((hit_chance(&c, 0.9, 2.0, 22.0, false, false, 0, true) - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn the_tank_takes_least_on_its_front_and_most_on_its_rear() {
+        let c = cc();
+        let pos = Vec2::new(10.0, 10.0);
+        // Heading 0 looks toward +z.
+        assert_eq!(armour_k(&c, pos, 0.0, pos + Vec2::new(0.0, 20.0)), 0.5);
+        assert_eq!(armour_k(&c, pos, 0.0, pos + Vec2::new(20.0, 0.0)), 1.0);
+        assert_eq!(armour_k(&c, pos, 0.0, pos + Vec2::new(-3.0, -20.0)), 1.7);
+    }
+
+    #[test]
+    fn a_wall_between_two_men_hides_them_from_each_other() {
+        let mut nav = NavGrid::flat(20, 1.0);
+        let (a, b) = (Vec3::new(2.5, 1.5, 10.5), Vec3::new(17.5, 1.5, 10.5));
+        assert!(sees(&nav, a, b), "open ground");
+        for z in 0..20 {
+            nav.top[10 + 20 * z] = 3.0;
+        }
+        assert!(!sees(&nav, a, b), "a 3 m wall in between");
+    }
+
+    #[test]
+    fn the_dice_are_the_same_for_the_same_seed_and_stay_in_range() {
+        let (mut a, mut b) = (Battle::new(&cc(), 7), Battle::new(&cc(), 7));
+        for _ in 0..1000 {
+            let (x, y) = (a.roll(), b.roll());
+            assert_eq!(x, y);
+            assert!((0.0..1.0).contains(&x));
+        }
+    }
+}

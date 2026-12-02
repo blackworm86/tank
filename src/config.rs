@@ -16,14 +16,17 @@ pub use crate::{
     content::shells::ShellDef,
     presentation::{
         camera::CameraCfg,
+        hud::{HudCfg, MissionRunCfg},
         squad_view::{CommandCfg, SquadRunCfg},
         tank_view::TankModelCfg,
         voxel_render::RenderCfg,
     },
     systems::{
+        combat::{CombatCfg, EnemyCfg},
         destruction::CollapseRunCfg,
         gunnery::GunCfg,
         infantry::{InfantryCfg, RoleDef},
+        mission::MissionCfg,
         pathing::PathCfg,
         physics::PhysCfg,
         tank::TankCfg,
@@ -125,6 +128,16 @@ pub struct GameConfig {
     pub command: CommandCfg,
     /// The automatic squad run, `--squad` (P4).
     pub squad_run: SquadRunCfg,
+    /// Fire and damage (P5).
+    pub combat: CombatCfg,
+    /// The raiders (P5).
+    pub enemy: EnemyCfg,
+    /// The mission: the exit and the patrol (P5).
+    pub mission: MissionCfg,
+    /// The automatic mission run, `--mission` (P5).
+    pub mission_run: MissionRunCfg,
+    /// The HUD of the fight and the mission (P5).
+    pub hud: HudCfg,
     /// The voxel materials, `[[material]]`.
     pub material: Vec<MaterialDef>,
 }
@@ -278,7 +291,42 @@ impl GameConfig {
         self.validate_view()?;
         self.validate_tank()?;
         self.validate_collapse()?;
-        self.validate_infantry()
+        self.validate_infantry()?;
+        self.validate_mission()
+    }
+
+    /// The fight, the raiders and the mission.
+    fn validate_mission(&self) -> Result<(), ConfigError> {
+        let c = &self.combat;
+        for (field, v) in [
+            ("combat.range_k", c.range_k),
+            ("combat.tank_hp", c.tank_hp),
+            ("combat.coax_rate_s", c.coax_rate_s),
+            ("combat.coax_range_m", c.coax_range_m),
+            ("combat.blast_k", c.blast_k),
+            ("combat.tracer_s", c.tracer_s),
+        ] {
+            positive_f32(field, v)?;
+        }
+        let e = &self.enemy;
+        if !self.role.iter().any(|r| r.id == e.role) {
+            return Err(invalid("enemy.role", format!("the role {} is not among the [[role]]", e.role)));
+        }
+        for (field, v) in [("enemy.hp", e.hp), ("enemy.sight_m", e.sight_m), ("enemy.think_s", e.think_s[0])] {
+            positive_f32(field, v)?;
+        }
+        if e.think_s[1] < e.think_s[0] {
+            return Err(invalid("enemy.think_s", "the second must not be less than the first".into()));
+        }
+        let m = &self.mission;
+        positive_f32("mission.exit_radius_m", m.exit_radius_m)?;
+        if m.exit_at.iter().any(|v| !(0.0..=1.0).contains(v)) {
+            return Err(invalid("mission.exit_at", "shares of the map's side, 0 to 1".into()));
+        }
+        if m.patrol_n == 0 || m.patrol_wps == 0 {
+            return Err(invalid("mission.patrol_n", "a patrol needs men and waypoints".into()));
+        }
+        Ok(())
     }
 
     /// The paths, the infantry and the roles.

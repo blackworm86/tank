@@ -89,8 +89,10 @@ pub fn configure_gizmos(mut store: ResMut<GizmoConfigStore>) {
     cfg.depth_bias = -1.0;
 }
 
-/// Keys and mouse into the controls: W/S, A/D, Caps Lock the pace, the left button the trigger, Tab the round, and
-/// the point under the mouse, found by marching the camera's ray through the voxels (js/view.js pickWorld).
+/// Keys and mouse into the controls: W/S, A/D, Caps Lock the pace, the left button the trigger, Tab the round, the
+/// right button the coax and Enter to leave by the exit (outside the tactical pause, where the right button gives
+/// orders), and the point under the mouse, found by marching the camera's ray through the voxels (js/view.js
+/// pickWorld).
 pub fn read_controls(
     cfg: Res<GameConfig>,
     mode: Res<RunMode>,
@@ -99,10 +101,15 @@ pub fn read_controls(
     windows: Query<&Window, With<PrimaryWindow>>,
     cams: Query<(&Camera, &GlobalTransform)>,
     map: Res<VoxelMap>,
+    vt: Res<Time<Virtual>>,
     mut c: ResMut<PlayerControls>,
 ) {
     if !matches!(*mode, RunMode::Play) {
         return;
+    }
+    c.coax = !vt.is_paused() && buttons.pressed(MouseButton::Right);
+    if !vt.is_paused() && keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]) {
+        c.leaves += 1;
     }
     let axis = |pos: [KeyCode; 2], neg: [KeyCode; 2]| f32::from(u8::from(keys.any_pressed(pos))) - f32::from(u8::from(keys.any_pressed(neg)));
     c.drive.fwd = axis([KeyCode::KeyW, KeyCode::ArrowUp], [KeyCode::KeyS, KeyCode::ArrowDown]);

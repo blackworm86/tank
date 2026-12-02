@@ -1,12 +1,15 @@
-//! The systems layer (sistemi): the tank (P2), then destruction and collapses (P3), the infantry (P4).
+//! The systems layer (sistemi): the tank (P2), then destruction and collapses (P3), the infantry (P4), the fight and
+//! the mission (P5).
 //!
 //! P2 (production/porting-plan.md): the player's tank is spawned on the map; every fixed step it drives with the
 //! player's keys ([`PlayerControls`]), its turret follows the mouse, its gun aims, fires, and its shells fly and dig
 //! the voxels. The presentation layer writes the controls and draws the results; it never changes the rules.
 
+pub mod combat;
 pub mod destruction;
 pub mod gunnery;
 pub mod infantry;
+pub mod mission;
 pub mod pathing;
 pub mod physics;
 pub mod tank;
@@ -20,8 +23,10 @@ use crate::{
     core::GameSeed,
     world::{VoxelMap, WorldSet, map_seed},
 };
+use combat::{Battle, Rules};
 use destruction::Destruction;
 use infantry::{Infantry, SquadOrders};
+use mission::{Mission, Outcome};
 use gunnery::{Flight, Gun, Shell, Sight, explode};
 use tank::{DriveInput, Tank};
 
@@ -36,6 +41,10 @@ pub struct PlayerControls {
     pub trigger: bool,
     /// Tab presses not yet handled.
     pub cycles: u32,
+    /// The right button is held while driving: the coax fires at the mouse (P5).
+    pub coax: bool,
+    /// Enter presses not yet handled: leave by the exit (P5).
+    pub leaves: u32,
 }
 
 /// The pose of the tank at the start of the last fixed step, so the drawn model can be placed between steps.
@@ -73,6 +82,8 @@ pub enum PlaySet {
     Tank,
     /// The infantry's march (P4).
     Infantry,
+    /// The fight and the mission (P5).
+    Combat,
     /// Shells in flight and their blasts.
     Shells,
     /// Collapses, pieces, breaks and set-downs (P3), before the world's commit.
@@ -94,10 +105,12 @@ impl Plugin for SystemsPlugin {
             .init_resource::<SquadOrders>()
             .add_message::<Blast>()
             .add_systems(Startup, (spawn_tank, start_destruction).after(WorldSet::Generate))
-            .configure_sets(FixedUpdate, (PlaySet::Tank, PlaySet::Infantry, PlaySet::Shells, PlaySet::Destruction).chain().before(WorldSet::Commit))
+            .configure_sets(FixedUpdate, (PlaySet::Tank, PlaySet::Infantry, PlaySet::Combat, PlaySet::Shells, PlaySet::Destruction).chain().before(WorldSet::Commit))
             .add_systems(Update, spawn_squad.run_if(resource_exists::<VoxelMap>).run_if(not(resource_exists::<Infantry>)))
             .add_systems(Update, apply_orders.run_if(resource_exists::<Infantry>))
             .add_systems(FixedUpdate, march.in_set(PlaySet::Infantry).run_if(resource_exists::<Infantry>))
+            .add_systems(Update, start_mission.run_if(resource_exists::<Infantry>).run_if(not(resource_exists::<Mission>)))
+            .add_systems(FixedUpdate, fight.in_set(PlaySet::Combat).run_if(resource_exists::<Battle>).run_if(resource_exists::<Mission>))
             .add_systems(FixedUpdate, destruction_pre.in_set(PlaySet::Destruction).run_if(resource_exists::<Destruction>))
             .add_systems(FixedUpdate, destruction_post.after(WorldSet::Commit).run_if(resource_exists::<Destruction>))
             .add_systems(FixedUpdate, drive_tank.in_set(PlaySet::Tank).run_if(resource_exists::<VoxelMap>))
@@ -129,6 +142,63 @@ fn spawn_squad(mut commands: Commands, cfg: Res<GameConfig>, map: Res<VoxelMap>,
         }
         Err(_) => {}
     }
+}
+
+/// Once the squad stands on the map: the mission, its exit and its raider patrol (P5). A mission that cannot be
+/// placed leaves the game without raiders, said once.
+#[allow(clippy::too_many_arguments)]
+fn start_mission(
+    mut commands: Commands,
+    cfg: Res<GameConfig>,
+    seed: Res<GameSeed>,
+    map: Res<VoxelMap>,
+    tanks: Query<&tank::Tank>,
+    mut inf: ResMut<Infantry>,
+    mut said: Local<bool>,
+) {
+    let Ok(t) = tanks.single() else { return };
+    let setup = mission::Setup {
+        mission: &cfg.mission,
+        enemy: &cfg.enemy,
+        combat: &cfg.combat,
+        inf: &cfg.infantry,
+        roles: &cfg.role,
+        pc: &cfg.pathing,
+    };
+    // The fight's dice draw from the run's seed, apart from the map's and the gun's.
+    match mission::start(&map, &mut inf, t.pos, &setup, u64::from(map_seed(seed.0)) ^ 0x00ba_771e) {
+        Ok((m, b)) => {
+            commands.insert_resource(m);
+            commands.insert_resource(b);
+        }
+        Err(e) if !*said => {
+            *said = true;
+            eprintln!("rustline missione: nessuna, {e}");
+        }
+        Err(_) => {}
+    }
+}
+
+/// One fixed step of the fight: the raiders think, everyone fires, the coax, the tank's weight; then the mission.
+fn fight(
+    cfg: Res<GameConfig>,
+    time: Res<Time>,
+    mut controls: ResMut<PlayerControls>,
+    tanks: Query<&tank::Tank>,
+    mut inf: ResMut<Infantry>,
+    mut battle: ResMut<Battle>,
+    mut mission: ResMut<Mission>,
+) {
+    let Ok(tank) = tanks.single() else { return };
+    let dt = time.delta_secs();
+    let leave = std::mem::take(&mut controls.leaves) > 0;
+    if mission.outcome != Outcome::Playing {
+        return;
+    }
+    let rules = Rules { combat: &cfg.combat, enemy: &cfg.enemy, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, tank: &cfg.tank };
+    let coax = if controls.coax { controls.mouse } else { None };
+    battle.step(&rules, &mut inf, tank, coax, dt);
+    mission.update(&battle, tank.pos, leave, dt);
 }
 
 /// Every frame, paused or not: the orders the player gave are turned into spots and paths (in the tactical pause the
@@ -180,11 +250,17 @@ fn drive_tank(
     map: Res<VoxelMap>,
     time: Res<Time>,
     mut controls: ResMut<PlayerControls>,
+    mission: Option<Res<Mission>>,
     mut q: Query<(&mut Tank, &mut TankPrev, &mut Gun, &mut Sight)>,
 ) {
     let dt = time.delta_secs();
     let Ok((mut tank, mut prev, mut gun, mut sight)) = q.single_mut() else { return };
     prev.0.clone_from(&tank);
+    // A mission that has ended leaves the tank where it stands.
+    if mission.is_some_and(|m| m.outcome != Outcome::Playing) {
+        tank.drive(&cfg.tank, &*map, DriveInput::default(), dt);
+        return;
+    }
     tank.drive(&cfg.tank, &*map, controls.drive, dt);
     tank.aim_turret(&cfg.tank, controls.mouse, dt);
     gun.tick(&cfg.gun, &cfg.tank, &tank, dt);
@@ -208,6 +284,9 @@ fn fly_shells(
     time: Res<Time>,
     mut stats: ResMut<ShotStats>,
     mut blasts: MessageWriter<Blast>,
+    mut battle: Option<ResMut<Battle>>,
+    mut inf: Option<ResMut<Infantry>>,
+    tanks: Query<&Tank>,
     mut q: Query<(Entity, &mut Shell)>,
 ) {
     let dt = time.delta_secs();
@@ -228,6 +307,12 @@ fn fly_shells(
                 stats.refused += out.refused;
                 stats.worst_edit_ms = stats.worst_edit_ms.max(ms);
                 blasts.write(Blast { at, radius_m: cfg.gun.blast_m * def.ground_k, pierce: def.pierce });
+                // The blast on the raiders (P5): the round's blast x blast_k, smaller for AP.
+                if let (Some(b), Some(i), Ok(t)) = (battle.as_deref_mut(), inf.as_deref_mut(), tanks.single()) {
+                    let c = &cfg.combat;
+                    let r = cfg.gun.blast_m * c.blast_k * if def.pierce { c.ap_blast_k } else { 1.0 };
+                    b.blast(i, at, r, cfg.gun.damage * c.he_inf_k, t.pos);
+                }
             }
         }
     }

@@ -2,6 +2,7 @@
 //! the gunner's sight, the measurement overlay and the screenshot run.
 
 pub mod camera;
+pub mod hud;
 pub mod pieces_view;
 pub mod squad_view;
 pub mod tank_view;
@@ -106,6 +107,9 @@ impl Plugin for PresentationPlugin {
                     .run_if(resource_exists::<crate::systems::infantry::Infantry>),
             )
             .add_systems(Last, squad_view::drive_squad_run)
+            .add_systems(Startup, hud::spawn_hud)
+            .add_systems(Update, (hud::update_hud, hud::draw_battle, hud::end_of_mission))
+            .add_systems(Last, hud::drive_mission_run)
             .add_systems(Update, update_overlay)
             .add_systems(Last, (drive_shot_run, report_shots, drive_collapse_run));
         if let Some(render) = app.get_sub_app_mut(RenderApp) {
@@ -148,7 +152,7 @@ fn update_overlay(
     let ms = smoothed(&diagnostics, &FrameTimeDiagnosticsPlugin::FRAME_TIME);
     let t = &mut text.0;
     t.clear();
-    let _ = writeln!(t, "Rustline Commander, P4 fanteria");
+    let _ = writeln!(t, "Rustline Commander, P5 fetta verticale");
     let _ = writeln!(t, "{fps:.0} fps   {ms:.2} ms per frame");
     if stats.warming_up() {
         let _ = writeln!(t, "riscaldamento...");
@@ -222,7 +226,7 @@ fn report_shots(
         RunMode::Play => return,
         RunMode::Smoke { frames } => *frames,
         RunMode::Shot { at, .. } => *at,
-        RunMode::Collapse { .. } | RunMode::Squad { .. } => return,
+        RunMode::Collapse { .. } | RunMode::Squad { .. } | RunMode::Mission { .. } => return,
     };
     // Once, on the run's last frame (the frame counter may tick before or after this system in Last).
     if frames.0 >= last && !*done {
