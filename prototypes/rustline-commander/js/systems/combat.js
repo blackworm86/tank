@@ -177,7 +177,7 @@ const ROUND_COL = { he: 0xffa040, ap: 0xcfe8ff, frag: 0xffe060, fire: 0xff4a20, 
 /** What a round leaves behind it in flight, each step: smoke, a thread, sparks. */
 function projTrail(p) {
   const f = projFamily(p), puff = (ch, s, life, rise, col) => { if (rng() < ch) state.fx.push({ kind: 'smoke', x: p.x, y: p.y, z: p.z, t: 0, life, s, rise, col }); };
-  if (f === 'rocket') puff(0.6, 0.35, 0.9, 0.6, 0xbdb3a6);
+  if (f === 'rocket') { puff(1, 0.38, tune.fx_rocket_smoke, 0.5, 0xbdb3a6); if (rng() < 0.4) state.fx.push({ kind: 'ember', x: p.x, y: p.y, z: p.z, t: 0, life: 0.2, s: 0.08, rise: 0.1, col: 0xffb050 }); } // iteration 192: a thick lasting trail and sparks off the motor
   else if (f === 'salvo') puff(0.8, 0.42, 1.6, 0.3, 0xeeece6);
   else if (f === 'canister') puff(0.6, 0.32, 1.2, 0.5, 0xe8e6e0);
   else if (f === 'gren' || f === 'nade') puff(0.3, 0.16, 0.6, 0.2, 0x8a8478);
@@ -198,6 +198,14 @@ function impactFx(p, x, y, z) {
   } else if (p.dtype === 'heat') { // a shaped charge: a narrow jet of fire forward
     for (let k = 0; k < 4; k++) state.fx.push({ kind: 'flash', x: x + dx * k * 0.6, y: y + 0.2, z: z + dz * k * 0.6, t: k * 0.01, life: 0.1, s: 0.55 - k * 0.1, col: ROUND_COL.heat });
     spark(6, 3, 6, 0.2, 0.8, 0xffd080, 6);
+  }
+  const he = !p.dtype || p.dtype === 'he', R = p.blast || 0;
+  if (he && R >= 0.8 && tune.fx_he_ring > 0) { // iteration 192: high explosive throws a ring of dust off the ground, in the ground's own colour
+    let gc = 0x8a7b6c; const ix = Math.floor(x), iz = Math.floor(z);
+    if (ix >= 0 && iz >= 0 && ix < world.N && iz < world.N) for (let iy = Math.min(VH - 1, Math.floor(y + 0.5)); iy >= Math.max(0, Math.floor(y) - 3); iy--) { const t = world.vox[vi(ix, iy, iz)]; if (t) { gc = VCOL[t]; break; } }
+    const n = Math.round(10 * tune.fx_he_ring);
+    for (let i = 0; i < n; i++) { const a = i / n * 6.28 + rng() * 0.4, r = R * (0.9 + rng() * 0.6) * tune.fx_he_ring; state.fx.push({ kind: 'smoke', x: x + Math.cos(a) * r, y: y + 0.2, z: z + Math.sin(a) * r, t: -rng() * 0.08, life: 1.4 + rng() * 0.8, s: 0.45 + R * 0.2, rise: 0.5 + rng() * 0.5, col: gc }); }
+    state.fx.push({ kind: 'flash', x, y: y + 0.4, z, t: 0, life: 0.1, s: R * 1.1, col: ROUND_COL.he }); // and a hotter, wider flash in its colour
   }
   if (p.howitzer || (p.kind === 'mortar' && !p.grenade && !p.smoke && (p.blast || 0) >= 2)) // from above: a tall column of dust
     for (let i = 0; i < 8; i++) state.fx.push({ kind: 'smoke', x: x + (rng() - 0.5) * 2, y: y + 0.5, z: z + (rng() - 0.5) * 2, t: -i * 0.05, life: 3.5 + rng(), s: 1.3 + rng() * 0.6, rise: 6 + rng() * 4, col: 0x7a6a58 });
@@ -231,7 +239,25 @@ function blastFx(x, y, z, r) {
   for (let i = 0; i < ne; i++) { const a = rng() * 6.28, v = 2 + rng() * 4 * Math.min(2, r); state.fx.push({ kind: 'ember', x, y: y + 0.3, z, t: 0, life: 0.5 + rng() * 0.7, s: 0.1 + rng() * 0.07, rise: 1.5 + rng() * 3, vx: Math.cos(a) * v, vz: Math.sin(a) * v }); }
 }
 function muzzle(x, y, z, s) { state.fx.push({ kind: 'flash', x, y, z, t: 0, life: 0.09, s: s * 0.6 }); state.fx.push({ kind: 'smoke', x, y, z, t: 0, life: 0.9, s: s * 0.7, rise: 1.2, col: 0xb8ab9c }); }
-function tracer(ax, ay, az, bx, by, bz, col) { state.tracers.push({ ax, ay, az, bx, by, bz, t: 0, life: 0.14, col }); if (state.tracers.length > 600) state.tracers.shift(); if (inWater(bx, by, bz) && rng() < 0.6) waterSplash(bx, bz, 0.1); } // a bullet in the water: a small splash (js/fxplus.js)
+function tracer(ax, ay, az, bx, by, bz, col) {
+  state.tracers.push({ ax, ay, az, bx, by, bz, t: 0, life: tune.fx_tracer_life, col }); if (state.tracers.length > 600) state.tracers.shift(); // iteration 192: a glowing streak that flies, not a 1-pixel line
+  if (inWater(bx, by, bz)) { if (rng() < 0.6) waterSplash(bx, bz, 0.1); } // a bullet in the water: a small splash (js/fxplus.js)
+  else if (rng() < tune.fx_bullet_puff) bulletPuff(bx, by, bz);
+}
+/** A small-arms tracer's colour by side (iteration 192): ours amber, the Horde red, anyone else green. */
+function sideCol(team) { return team === 0 ? [1, 0.75, 0.3] : team === 1 ? [1, 0.25, 0.15] : [0.45, 1, 0.4]; }
+/** Where a bullet strikes (iteration 192): stone and metal throw sparks and grey dust, earth and sand a puff of their own colour, wood splinters. Nothing on a man or in the air. */
+function bulletPuff(x, y, z) {
+  const N = world.N; let t = 0;
+  for (const dy of [0, -0.5, 0.5]) { const ix = Math.floor(x), iy = Math.floor(y + dy), iz = Math.floor(z); if (ix < 0 || iz < 0 || ix >= N || iz >= N || iy < 0 || iy >= VH) continue; t = world.vox[vi(ix, iy, iz)]; if (t) break; }
+  if (!t) return;
+  const hard = t === V.ROCK || t === V.CONC || t === V.RUST || t === V.JUNK || t === V.RED || t === V.RAID || t === V.YEL || t === V.BED;
+  const soft = t === V.WOOD || t === V.TREE || t === V.GREEN || t === V.BAG;
+  if (hard) { // a spark or two and a grey puff of grit
+    for (let i = 0; i < 2; i++) { const a = rng() * 6.28, v = 2 + rng() * 3; state.fx.push({ kind: 'ember', x, y: y + 0.05, z, t: 0, life: 0.18 + rng() * 0.15, s: 0.05, rise: 0.4 + rng() * 0.6, vx: Math.cos(a) * v, vz: Math.sin(a) * v, col: 0xffe8b0 }); }
+    state.fx.push({ kind: 'smoke', x, y, z, t: 0, life: 0.6, s: 0.16, rise: 0.4, col: 0x9a948a });
+  } else state.fx.push({ kind: 'smoke', x, y, z, t: 0, life: soft ? 0.45 : 0.8, s: soft ? 0.13 : 0.2, rise: soft ? 0.3 : 0.5, col: VCOL[t] }); // earth and sand kick up their own colour
+}
 /** An order's ring at (x,z) (iteration 129: in the colour of the one squad given it; rt: it fades on the real clock, so in the tactical pause too). */
 function mark(x, z, col) {
   const s = typeof selectedSquads === 'function' ? selectedSquads() : []; if (s.length === 1 && !state.goHeld) col = parseInt(sqColor(s[0]).slice(1), 16); // iteration 184: a planned order (V held) keeps its grey

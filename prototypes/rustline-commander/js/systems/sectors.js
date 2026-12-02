@@ -89,7 +89,7 @@ function blindShot(m, A, w) {
   const mx = m.x + Math.sin(yaw) * off, mz = m.z + Math.cos(yaw) * off, my = m.y + eyeH(m) - 0.2;
   const sp = tune.supp_area_r, tx = A.x + (rng() - 0.5) * sp * 1.2, tz = A.z + (rng() - 0.5) * sp * 1.2, ty = hAt(tx, tz) + 0.3 + rng() * 1.2;
   const sh = structShot(mx, my, mz, tx, ty, tz, w.heavy, 2, m.garrison);
-  tracer(mx, my, mz, sh.x, sh.y, sh.z, [1, 0.88, 0.45]);
+  tracer(mx, my, mz, sh.x, sh.y, sh.z, sideCol(m.team)); // iteration 192: the side's colour
   for (const t of state.ents) {
     if (!t.alive || t.team !== 1 || t.veh || (t.x - A.x) ** 2 + (t.z - A.z) ** 2 > tune.supp_area_r ** 2) continue;
     if (!suppressed(t)) floatText(t.x, t.y + 2.4, t.z, 'soppresso', '#9fd8ff');

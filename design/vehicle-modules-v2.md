@@ -421,6 +421,39 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- I colpi si vedono: traccianti luminosi, colori per tipo e per lato, impatti per materiale (iterazione 192). Dal
+  regista: "al momento è difficile vedere i colpi propri e dei nemici", con tre richieste: i traccianti alla
+  mitragliatrice, un codice di colore per tipo di proiettile (HE, AP, frag...), e modelli ed effetti dei colpi
+  "non abbastanza sexy". La sua scelta: "Eccezione nel JS". Il congelamento del JS ha un'eccezione: cambia solo
+  l'aspetto, nessuna regola.
+  - I traccianti sono strisce luminose oltre il bianco, quindi fanno bloom. Prima erano linee da 1 pixel che duravano
+    0,14 s.
+    - La striscia vola dalla bocca al bersaglio e ha un nucleo chiaro dentro un alone colorato.
+    - Non scende mai sotto `fx_tracer_px` pixel (3,5), a qualunque distanza.
+    - Dura `fx_tracer_life` (0,24 s), è lunga `fx_tracer_len` (0,22 della tratta, almeno `fx_tracer_min_m`, 1,4 m) e
+      brilla `fx_tracer_hdr` (2,6).
+    - I colori sono elevati al quadrato, così il bloom non li sbianca.
+  - Colore per lato: i nostri ambra, l'Orda rosso, chiunque altro verde (`sideCol`). Vale per fanteria, settori e
+    fuoco alla cieca.
+    - La coassiale mostra un tracciante più spesso: ogni 3 colpi al livello 0 (prima 4), ogni 2 al livello 1 (prima 3).
+  - Colore per tipo di proietto, sul corpo e sulla striscia: HE rosso-arancio, AP azzurro (e più lungo), frag giallo.
+    - Il proietto non scende sotto `fx_round_px` pixel (5) e brilla `fx_round_glow` (2,4).
+  - Razzi:
+    - una scia densa e lunga (`fx_rocket_smoke`, 1,8 s) con scintille dal motore;
+    - la fiamma brilla;
+    - quelli dell'Orda ondeggiano un poco in volo.
+  - Gli anelli di arrivo del mortaio e della salva sono rossi per i colpi dell'Orda, arancio per i nostri.
+  - Dove colpisce un proiettile, con probabilità `fx_bullet_puff` (0,75):
+    - pietra, cemento e metallo: due scintille e polvere grigia;
+    - terra e sabbia: uno sbuffo del loro colore;
+    - legno e sacchi: uno sbuffo piccolo.
+  - L'HE apre un anello di polvere del colore del terreno (`fx_he_ring`, 1) e dà un lampo arancio.
+  - Prove: `i192_mg_a` e `i192_mg_zoom` (traccianti nostri e dell'Orda), `i192_rounds_a` (HE, AP, frag e razzi in volo),
+    `i192_he_strip` (impatto HE in tre tempi).
+  - Nessun errore in console in due partite da 900 passi. Gli errori di `raiderThink` visti durante la prova venivano
+    dai predoni creati a mano.
+  - Il Rust non lo ha ancora. Lì i traccianti sono linee gizmo, i proietti sfere luminose e non c'è bloom: va nel
+    porting della presentazione.
 - Il calo a 10 fps: le ricerche di percorso verso una meta irraggiungibile (iterazione 191). Dal regista: "ecco uno
   screen di un calo del framerate pazzesco; analizza e trova il problema" (F2: "soldati, nemici e mezzi" 94.8 ms per
   frame, 4 passi per frame, il passo più caro 30 ms; fiume, nebbia, cani e predoni sulla riva).

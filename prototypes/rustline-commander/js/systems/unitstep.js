@@ -697,7 +697,7 @@ function fire(e, t, w) {
     if (cover === 2) acc *= tune.cover_factor; else if (cover === 1) acc *= tune.cover_light;
     if (cover) acc *= modOf(t).coverK;
     if (t.veh) acc = Math.min(1, acc * 1.7);
-    const col = e.team ? [1, 0.45, 0.25] : [1, 0.88, 0.45];
+    const col = sideCol(e.team); // iteration 192: ours amber, the Horde red (js/systems/combat.js)
     if (rng() < acc) {
       tracer(mx, my, mz, t.x, t.y + chestH(t) - 0.2, t.z, col);
       dmgTo(t, w.dmg, w.heavy ? 'heavy' : 'bullet', e);
