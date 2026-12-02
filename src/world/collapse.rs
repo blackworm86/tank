@@ -194,6 +194,10 @@ pub struct Zone {
     pub hi: [i32; 3],
     /// The top of its foundation, voxels.
     pub base: i32,
+    /// Its slabs, bottom to top, as `[lo, hi)` bands of voxel heights (the roof slab last); empty for a zone without
+    /// storeys (the water tower, rubble). Storey k runs from the bottom of slab k to the bottom of slab k + 1, the last
+    /// one up to the roof (design/collapse-progressive.md section 3.1).
+    pub slabs: Vec<[i32; 2]>,
 }
 
 /// When a zone is due for analysis.
@@ -302,6 +306,7 @@ impl Zones {
             lo: [tx, lo_y, tz],
             hi: [(tx + tile).min(self.nx as i32), lo_y + 1, (tz + tile).min(self.nz as i32)],
             base: lo_y,
+            slabs: Vec::new(),
         };
         let i = self.add(zone)?.0;
         self.list[i].rubble = true;
@@ -320,7 +325,7 @@ impl Zones {
         }
         let y = (lo.y - 8).max(0);
         let name = format!("macerie {}", self.list.len());
-        let i = self.add(Zone { name, lo: [x0, y, z0], hi: [x1, y + 1, z1], base: y })?.0;
+        let i = self.add(Zone { name, lo: [x0, y, z0], hi: [x1, y + 1, z1], base: y, slabs: Vec::new() })?.0;
         self.list[i].rubble = true;
         Some(i)
     }
@@ -1332,7 +1337,7 @@ mod tests {
     }
 
     fn zone(name: &str, lo: [i32; 3], hi: [i32; 3]) -> Zone {
-        Zone { name: name.into(), lo, hi, base: lo[1] }
+        Zone { name: name.into(), lo, hi, base: lo[1], slabs: Vec::new() }
     }
 
     fn rc(min: u32) -> RecipeCfg {

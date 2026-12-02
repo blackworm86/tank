@@ -259,9 +259,11 @@ impl Builder<'_> {
         let (dw, clear, dh) = (v(c.door_w_m, vm), v(c.door_clear_m, vm), v(c.door_h_m, vm));
         let (mx, mz) = ((x0 + x1) / 2, (z0 + z1) / 2);
         self.fill([x0, lo, z0], [x1, g, z1], conc)?;
+        let mut slabs = Vec::with_capacity(floors as usize + 1);
         for f in 0..floors as i32 {
             let y = g + f * st;
             self.fill([x0, y, z0], [x1, y + sl, z1], slab_mat)?;
+            slabs.push([y, y + sl]);
             let (ya, yb) = (y + sl, y + st);
             self.fill([x0, ya, z0], [x1, yb, z0 + wl], wall_mat)?;
             self.fill([x0, ya, z1 - wl], [x1, yb, z1], wall_mat)?;
@@ -318,7 +320,8 @@ impl Builder<'_> {
         }
         let top = g + floors as i32 * st;
         self.fill([x0, top, z0], [x1, top + sl, z1], slab_mat)?;
-        Ok(Zone { name, lo: [x0, lo, z0], hi: [x1, top + sl, z1], base: g })
+        slabs.push([top, top + sl]);
+        Ok(Zone { name, lo: [x0, lo, z0], hi: [x1, top + sl, z1], base: g, slabs })
     }
 
     /// The 12-storey tower of S4: a concrete frame (pillars and slabs) with brick infill and ribbon windows.
@@ -330,9 +333,11 @@ impl Builder<'_> {
         let n = ((c.tower_size_m - c.pillar_m) / c.pillar_step_m).round().max(1.0) as i32;
         let pos: Vec<i32> = (0..=n).map(|k| (s - p) * k / n).collect();
         self.fill([x0, lo, z0], [x1, g, z1], id.conc)?;
+        let mut slabs = Vec::with_capacity(c.tower_floors as usize + 1);
         for f in 0..c.tower_floors as i32 {
             let y = g + f * st;
             self.fill([x0, y, z0], [x1, y + sl, z1], id.conc)?;
+            slabs.push([y, y + sl]);
             let (ya, yb) = (y + sl, y + st);
             for (lo_y, hi_y) in [(ya, ya + sill), (ya + sill + wh, yb)] {
                 self.fill([x0, lo_y, z0], [x1, hi_y, z0 + inf], id.brick)?;
@@ -348,7 +353,8 @@ impl Builder<'_> {
         }
         let top = g + c.tower_floors as i32 * st;
         self.fill([x0, top, z0], [x1, top + sl, z1], id.conc)?;
-        Ok(Zone { name: "torre 12 piani".into(), lo: [x0, lo, z0], hi: [x1, top + sl, z1], base: g })
+        slabs.push([top, top + sl]);
+        Ok(Zone { name: "torre 12 piani".into(), lo: [x0, lo, z0], hi: [x1, top + sl, z1], base: g, slabs })
     }
 
     /// The brick house of S4: two storeys, wooden floors, a stepped tiled gable roof on brick gable ends.
@@ -425,7 +431,7 @@ impl Builder<'_> {
             }
         }
         let e = ri.max(dk / 2);
-        Ok(Zone { name: "torre dell'acqua".into(), lo: [cx - e, lo, cz - e], hi: [cx + e + 1, top + 1 + th, cz + e + 1], base: g })
+        Ok(Zone { name: "torre dell'acqua".into(), lo: [cx - e, lo, cz - e], hi: [cx + e + 1, top + 1 + th, cz + e + 1], base: g, slabs: Vec::new() })
     }
 }
 

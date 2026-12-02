@@ -13,6 +13,7 @@ pub mod noise;
 pub mod relief;
 pub mod settle;
 pub mod statics;
+pub mod storeys;
 pub mod structures;
 
 use std::time::Instant;
