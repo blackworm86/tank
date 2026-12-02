@@ -70,6 +70,23 @@ pub struct StoreysCfg {
     pub block_heap_r: i32,
     /// Rubble voxels the block pours at most a step (section 9.1).
     pub pour_per_step: usize,
+    /// How long an impact's contact lasts, seconds, for its load `F = m (g + Δv / t_c)` (section 5).
+    pub impact_tc_s: f32,
+    /// How long an impact load stays in its zone's analysis, seconds (section 5).
+    pub impact_load_s: f32,
+}
+
+/// The load of an impact (section 5), in weight units: a body of `kg` whose speed jumped by `dv` m/s in a contact of
+/// `tc` s, under gravity `g`, `kg` a weight unit being `kg_unit`: `m (g + Δv / t_c) / (kg_unit g)`.
+///
+/// ```
+/// use rustline::world::storeys::impact_weight;
+/// // A slab of 3 200 voxels (120 t) falling 2 m (7 m/s) in 0.05 s: about 12.7 times its weight (section 5).
+/// let w = impact_weight(3200.0 * 37.5, 7.0, 0.05, 12.0, 37.5);
+/// assert!((w / 3200.0 - 12.67).abs() < 0.01);
+/// ```
+pub fn impact_weight(kg: f32, dv: f32, tc: f32, g: f32, kg_unit: f32) -> f32 {
+    kg * (g + dv / tc.max(1e-3)) / (kg_unit * g).max(1e-6)
 }
 
 /// How a storey gives way (section 3.2).
@@ -215,11 +232,12 @@ pub fn lever(sections: &[Section], w: f32, gx: f32, gz: f32, out: &mut Vec<f32>)
 /// The storeys of `zone` read from `world` with the statics tables `p`: for each, its weakest column layer, its
 /// sections and C0, and the weight on that layer. Empty for a zone without storeys.
 pub fn read(world: &VoxelWorld, zone: &Zone, p: &StaticsParams) -> Vec<Storey> {
-    read_with(zone, p, |x, y, z| world.get(x, y, z))
+    read_with(zone, p, |x, y, z| world.get(x, y, z), &[])
 }
 
-/// [`read`] over any voxels: `get(x, y, z)` gives (material, damage) at a world voxel (a zone copy on the workers).
-pub fn read_with(zone: &Zone, p: &StaticsParams, get: impl Fn(i32, i32, i32) -> (u8, u8)) -> Vec<Storey> {
+/// [`read`] over any voxels: `get(x, y, z)` gives (material, damage) at a world voxel (a zone copy on the workers);
+/// `extra` are point loads (a voxel, weight units) on top of the voxels' own weight: the impact loads (section 5).
+pub fn read_with(zone: &Zone, p: &StaticsParams, get: impl Fn(i32, i32, i32) -> (u8, u8), extra: &[(IVec3, f32)]) -> Vec<Storey> {
     let bands = bands(zone);
     if bands.is_empty() {
         return Vec::new();
@@ -246,6 +264,16 @@ pub fn read_with(zone: &Zone, p: &StaticsParams, get: impl Fn(i32, i32, i32) -> 
                     slot.2 += w * (f64::from(z) + 0.5);
                 }
             }
+        }
+    }
+    for &(at, w) in extra {
+        let j = at.y - base;
+        if j >= 0 && (j as usize) < ny {
+            let s = &mut lw[j as usize];
+            let w = f64::from(w);
+            s.0 += w;
+            s.1 += w * (f64::from(at.x) + 0.5);
+            s.2 += w * (f64::from(at.z) + 0.5);
         }
     }
     let mut above = vec![(0f64, 0f64, 0f64); ny + 1];
@@ -922,6 +950,28 @@ mod tests {
         // Assert
         assert_eq!(f.kind, StoreyKind::Full);
         assert!(f.dir[0] > 0.99, "towards the lost side: {f:?}");
+    }
+
+    #[test]
+    fn a_slab_dropped_on_a_storey_makes_it_give_way_one_laid_on_it_does_not() {
+        // Arrange: a frame of 2 storeys whose posts bear it at about a fifth (load 200: C0 3 200), and a slab of 400
+        // (20 x 20) on its roof, laid (its weight) or dropped at 7 m/s in 0.05 s (about 12.7 times it; section 5).
+        let (w, z) = frame(2);
+        let mut p = params();
+        p.load[CONC as usize] = 200.0;
+        let get = |x, y, zz| w.get(x, y, zz);
+        let roof = IVec3::new(12, z.hi[1] - 1, 12);
+        let slab = 400.0;
+        let c0 = read(&w, &z, &p)[1].c0;
+        let check_top = |load: f32| {
+            let st = &read_with(&z, &p, get, &[(roof, load)])[1];
+            check(st, c0, half(&z), &p)
+        };
+        // Act, assert
+        assert_eq!(check_top(slab), None, "a slab laid on the roof: the top storey holds");
+        let dropped = impact_weight(slab * 37.5, 7.0, 0.05, 12.0, 37.5);
+        let f = check_top(dropped).expect("a slab dropped on the roof: the top storey gives way");
+        assert_eq!(f.kind, StoreyKind::Full);
     }
 
     #[test]

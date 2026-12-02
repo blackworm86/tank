@@ -347,6 +347,14 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     - Gli strati non si ribaltano nella statica: lo decide il controllo del piano.
     - Prova: la casa del caso «lato» perde l'angolo e resta in piedi al 95 % (≥ 40 %); test della piastra (con la
       regola cede solo la radice, senza cede la sezione) e del taglio sui solai (4 pezzi, uno a piano).
+  - **Passo 7**: il carico d'impatto (§5). Un pezzo che urta il mondo sopra una zona con piani le lascia per
+    `impact_load_s` (0,5 s) il carico `m (g + Δv / t_c)` con `t_c = impact_tc_s` (0,05 s), nel punto dell'urto, e la
+    zona si analizza subito. Il controllo del piano somma i carichi d'impatto ai pesi dello strato. Un cedimento sotto
+    un carico d'impatto non scricchiola (`impact_creak = false`).
+    - Test: un solaio di 400 voxel appoggiato sul tetto di un telaio a 2 piani non lo fa cedere; lo stesso solaio
+      lasciato cadere a 7 m/s (12,7 volte il suo peso) fa cedere tutto il piano di sopra.
+    - **Scarto dal progetto**: i carichi d'impatto entrano solo nel controllo del piano, non nei giri di
+      `statics::fail`; un urto non spezza da solo una trave o una piastra. Suite: 243 test verdi.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

@@ -337,7 +337,7 @@ impl GameConfig {
             return Err(invalid("storeys.dif_sudden", "a sudden loss never lightens the load: 1 or more".into()));
         }
         let st = &self.storeys;
-        for (field, v) in [("storeys.crush_energy_k", st.crush_energy_k), ("storeys.tilt_max_deg", st.tilt_max_deg)] {
+        for (field, v) in [("storeys.crush_energy_k", st.crush_energy_k), ("storeys.tilt_max_deg", st.tilt_max_deg), ("storeys.impact_tc_s", st.impact_tc_s), ("storeys.impact_load_s", st.impact_load_s)] {
             positive_f32(field, v)?;
         }
         if !(st.bulking >= 1.0) || !(st.eject_frac >= 0.0 && st.dust_frac >= 0.0 && st.eject_frac + st.dust_frac <= 1.0) {

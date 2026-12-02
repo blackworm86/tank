@@ -109,8 +109,10 @@ pub struct DestructionStats {
     pub last_impact_t: Option<f32>,
     /// See `last_impact_t`.
     pub last_down_t: Option<f32>,
-    /// Falling blocks started, storeys crushed.
+    /// Falling blocks started, storeys crushed, impact loads left on zones with storeys.
     pub blocks: u32,
+    /// See `blocks`.
+    pub impact_loads: u32,
     /// See `blocks`.
     pub storeys_crushed: u32,
     /// The slowest step's edits, ms (births, breaks, craters, set-downs, rubble), and the slowest physics step, ms.
@@ -253,8 +255,12 @@ impl Destruction {
     }
 
     /// Step 5, after the commit: the physics re-reads the tiles the step's edits touched, then the solver takes the
-    /// edits, marks the zones and starts the analyses due.
+    /// edits, marks the zones and starts the analyses due. The impact loads past their time go.
     pub fn post_commit(&mut self, map: &mut VoxelMap, dt: f32) {
+        let t = self.col.t;
+        for s in &mut self.col.zones.list {
+            s.impact.retain(|l| l.2 > t);
+        }
         let nx = map.world.dims()[0];
         self.phys.note_edits(map.world.edits(), nx);
         self.col.dispatch(&mut map.world, dt.min(0.1));
@@ -357,7 +363,9 @@ impl Destruction {
             s.creak_until = None;
             s.pending = None;
         }
-        if f.cap > 0.0 && self.col.cfg.collapse_delay > 0.0 {
+        // Overloaded columns creak first; gone ones, or a give-way under an impact load (section 5), do not.
+        let creak = f.cap > 0.0 && self.col.cfg.collapse_delay > 0.0 && (!a.impact || self.col.cfg.impact_creak);
+        if creak {
             self.block_wait.push((self.now + self.col.cfg.collapse_delay, zi, f));
             self.stats.creaks += 1;
             let z = self.col.zones.list[zi].zone.clone();
@@ -760,6 +768,9 @@ impl Destruction {
             self.stats.impacts += 1;
             self.stats.last_impact_t = Some(self.now);
             let Some(i) = self.phys.index_of(imp.id) else { continue };
+            if imp.on_tile {
+                self.impact_load(&imp, i);
+            }
             if self.phys.pieces[i].fixed {
                 continue;
             }
@@ -792,6 +803,30 @@ impl Destruction {
             }
             self.edit_ms += t0.elapsed().as_secs_f64() * 1000.0;
         }
+    }
+
+    /// An impact of piece i on the world over a zone with storeys leaves a load on it for `impact_load_s`, and the zone
+    /// is analysed at once (design/collapse-progressive.md section 5).
+    fn impact_load(&mut self, imp: &super::physics::Impact, i: usize) {
+        let vm = self.vm;
+        let at = (imp.at / vm).floor().as_ivec3();
+        let Some(zi) = self.col.zones.at(at.x, at.z) else { return };
+        let t = self.col.t;
+        let s = &self.col.zones.list[zi];
+        if !self.col.cfg.storey_cut || s.held || s.rubble || s.zone.slabs.len() < 3 {
+            return;
+        }
+        let Some(vol) = self.phys.pieces[i].vol.as_ref() else { return };
+        let wt: f32 = vol.chunks_exact(2).map(|q| self.col.params.weight[q[0] as usize]).sum();
+        let pc = &self.phys.cfg;
+        let w = crate::world::storeys::impact_weight(wt * pc.kg_per_weight, imp.v, self.storeys.impact_tc_s, pc.gravity, pc.kg_per_weight);
+        let until = t + self.storeys.impact_load_s;
+        let s = &mut self.col.zones.list[zi];
+        s.impact.retain(|l| l.2 > t);
+        s.impact.push((at, w, until));
+        s.due = Due::Now;
+        s.marked_at = t;
+        self.stats.impact_loads += 1;
     }
 
     /// Breaks piece i, hit at `at_m` (metres) at `v` m/s, into blocks of `side` voxels near the point, the rest whole,
