@@ -11,7 +11,7 @@ BACK_IGNORE = [[[1030, 52], [1062, 46], [1272, 348], [1250, 372]],              
 
 
 def raider_parts(**kw):
-    return (baggy(body(sleeves='down', head='bare', shirt='uniform', trousers='uniform2', **kw)) + mohawk() + scarf()
+    return (baggy(body(sleeves='down', head='bare', shirt='hshirt', trousers='hpants', **kw)) + mohawk() + scarf()
             + pauldrons() + bracers() + chest_plate() + crossed_bandoliers() + raider_belt() + patches() + scrap_pack())
 
 

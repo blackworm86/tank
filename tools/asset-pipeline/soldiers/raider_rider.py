@@ -53,7 +53,7 @@ SPEC = spec('soldier_raider_rider', 'Predone motociclista', 'soldier:raider_ride
     'back': {'cx': 867, 'top': 36, 'sole': 358, 'x0': 764, 'x1': 973,
              'ignore': [[[833, 242], [904, 242], [904, 362], [833, 362]],
                         [[764, 318], [973, 318], [973, 362], [764, 362]]]},
-}, 'r_none', baggy(body(sleeves='down', head='bare', shirt='leather', trousers='rbrown')) + mohawk() + goggles() + scarf()
+}, 'r_none', baggy(body(sleeves='down', head='bare', shirt='hleather', trousers='hpants')) + mohawk() + goggles() + scarf()
    + pauldrons() + spikes() + bracers(mat='leather') + bottle_bandolier() + raider_belt() + holster(),
    height=1.84, stance={'arm': 28, 'elbow': 6, 'leg': 6, 'foot': -5})
 

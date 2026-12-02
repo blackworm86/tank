@@ -28,6 +28,6 @@ SPEC = spec('soldier_raider_flame', 'Predone lanciafiamme', 'soldier:raider_flam
     'back': {'cx': 1148, 'top': 32, 'sole': 623, 'x0': 975, 'x1': 1290,
              'ignore': [[[870, 330], [1170, 330], [1170, 470], [1260, 470], [1260, 590], [1120, 590], [1120, 768], [870, 768]],  # the action pose
                         [[975, 240], [1030, 240], [1030, 300], [975, 300]]]},                       # the nozzle off his right
-}, 'r_flamer', baggy(body(sleeves='down', head='bare', shirt='uniform', trousers='uniform2')) + mohawk(braid=False) + gas_mask() + scarf()
+}, 'r_flamer', baggy(body(sleeves='down', head='bare', shirt='hshirt', trousers='hpants')) + mohawk(braid=False) + gas_mask() + scarf()
    + pauldrons() + bracers() + charges(wires=False, far=False) + raider_belt() + patches() + tanks(),
    height=1.84, stance={'arm': 8, 'elbow': 0, 'leg': 6, 'foot': -5})

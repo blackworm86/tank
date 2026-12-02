@@ -20,6 +20,6 @@ registerEnemy('r_rpg', { name: 'Razziere', short: 'Razzi', w: 'rpg', hpOf: (e, k
 registerEnemy('technical', { name: 'Tecnica', short: 'Tecnica', veh: true, rad: 2.0, w: 'r_mount', hpOf: (e, k) => tune.technical_hp * k, speed: () => tune.technical_speed, circleSmart: true, tally: 'techKills', model: () => makeTechnicalModel() });
 registerEnemy('boss', {
   name: 'Carro del Capo', short: 'Capo', veh: true, heavy: true, rad: 2.8, w: 'boss', hpOf: () => tune.boss_hp, speed: () => 2.6,
-  eye: 2.9, turret: () => tune.boss_turret_speed, alignTol: 0.05, hullTurnMove: 45, muzzle: [6.2, 2.4], blastK: 0.8, loot: () => 1,
+  eye: 2.9, turret: () => tune.boss_turret_speed, alignTol: 0.05, hullTurnMove: 45, muzzle: [5.4, 2.38], // iteration 187: the muzzle of the model from its sheet (raider_boss) blastK: 0.8, loot: () => 1,
   deathSay: 'Il Carro del Capo è in fiamme!', bigBar: true, model: () => makeBossModel(),
 });
