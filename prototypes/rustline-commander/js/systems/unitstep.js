@@ -30,6 +30,7 @@ function updateUnits(dt) {
       if (e.team === 1 && e.morS !== 'broken') raiderThink(e, w); // a broken raider only runs (morale.js)
       if (!e.veh && !e.fixed && !e.garrison && !e.moving && raised(e) && state.t - (e.strandT || -99) > 2) unstrand(e);
     }
+    if (tune.ai_band && !e.veh) pinnedHold(e); // iteration 194: pinned, he stays down (or crawls to cover) (bandai.js)
     if (e.garrison) { e.path = null; e.moving = false; garrisonSlide(e, dt); e.y = e.vy = e.garrison.g + (e.floorY || 0); } // inside a building, at a window (a sniper on the top floor)
     else if (e.rideOn) { seatPos(e); e.path = null; e.moving = false; } // on a jeep's seat: it goes where the jeep goes
     else {
@@ -68,6 +69,7 @@ function updateUnits(dt) {
         const lg = legNow(e); if (lg && lg.fire === 'none') aligned = false; // a leg of the plan told not to fire
       }
       if ((e.stunT || 0) > state.t) aligned = false; // a flashbang: blind and deaf (garrison.js)
+      if (pinned(e) && dist2(e, t) > tune.sup_pin_fire ** 2) aligned = false; // iteration 194: pinned, he fires only on who is close
       if (aligned && !w.indirect && friendInLine(e, t)) aligned = false; // iteration 125: a friend in the line of fire
       if (aligned && e.team && e.kind === 'r_rpg' && rocketWaits(e, t)) aligned = false; // iteration 127: the militia's rocket waits for the machine gun
       if (e.team && e.q >= 5) foeGrenade(e); // the elite throw grenades
@@ -437,12 +439,14 @@ function foeTargetK(e, w, o) {
   if (!o.veh && FOE_THREATS.has(o.kind)) k *= tune.ai_threat_k * ((e.q || 2) >= 4 ? tune.ai_threat_k : 1); // the veterans and the elite more so (127)
   if (w.kind === 'flame' && o.veh) k *= 4;
   if (w.kind === 'rpg' && !o.veh) k *= tune.ai_foe_rocket_men;
+  if (tune.ai_band) { if (o.veh && w.kind === 'bullet') k *= tune.ai_tgt_hull_k; if (!o.veh && o.moving && !o.inCover) k *= tune.ai_tgt_open_k; } // iteration 194: the threat it can beat, the man exposed (design/enemy-ai.md 4.3)
   return k;
 }
 function pickTarget(e, w) {
-  const sight = (e.team ? tune.raider_sight * (w.sight || 1) : e.kind === 'sniper' ? tune.sniper_sight * modOf(e).sight : tune.sight_range) + (e.rank || 0) * 2;
+  const band = e.team === 1 && !!tune.ai_band; // iteration 194: the band's sight, not capped by the weapon; it opens fire within ai_engage_k of its range (bandai.js)
+  const sight = band ? bandSight(e) : (e.team ? tune.raider_sight * (w.sight || 1) : e.kind === 'sniper' ? tune.sniper_sight * modOf(e).sight : tune.sight_range) + (e.rank || 0) * 2;
   const spot = e.kind === 'sniper' && !e.team; // the sniper fires on what his side sees, as far as his rifle reaches (iteration 63)
-  const R = w.indirect || spot ? w.range : Math.min(w.range, sight + (e.veh ? 6 : 0));
+  const R = w.indirect || spot ? w.range : band ? Math.min(w.range * tune.ai_engage_k, sight) : Math.min(w.range, sight + (e.veh ? 6 : 0));
   if (e.pref && e.pref.surr != null) e.pref = null;
   const up = o => Math.max(0, Math.min(tune.high_max, e.y - o.y)) * tune.high_sight; // iteration 65: from above he sees farther (never past his weapon)
   const Rp = e.kind === 'at' && !e.team && e.pref && !e.pref.veh ? weapon('pistol').range : R; // iteration 125: on a man the anti-tank fires his pistol
@@ -455,7 +459,8 @@ function pickTarget(e, w) {
     // iteration 150 (approved: "movimento cauto: basta il passo di fanteria"): a raider notices the tank at infantry pace,
     // or a scout standing still, later (quiet_k, scout_hide_k); once his group is alerted, at his full sight
     // (iteration 151: an ambush is watching, quiet or not, it sees)
-    const qk = e.team !== 1 || (e.group && (e.group.alert || e.group.kind === 'ambush')) ? 1 : o.kind === 'tank' && !tankFast() ? tune.quiet_k : o.kind === 'scout' && !o.moving ? tune.scout_hide_k : 1;
+    const qk = e.team !== 1 || (e.group && (e.group.alert || e.group.kind === 'ambush')) ? 1 : band ? bandQuietK(o) : o.kind === 'tank' && !tankFast() ? tune.quiet_k : o.kind === 'scout' && !o.moving ? tune.scout_hide_k : 1;
+    if (band && !bandInView(e, o)) continue; // iteration 194: a calm band watches a cone
     const d = dist2(e, o); if (d > Math.min(w.range, R * qk + up(o)) ** 2) continue;
     if (e.group && e.group.kind === 'ambush' && !e.group.alert && d > tune.foe_ambush_kill ** 2) continue; // iteration 151: a hidden ambush holds its fire until the target is close, then all fire
     if (e.team === 1 && (lurking(o) || stealthy(o)) && d > tune.ambush_reveal ** 2) continue; // an ambush, or a stealthy soldier, still unseen
@@ -482,14 +487,15 @@ function seenByTeam(o, team) {
   return false;
 }
 function raiderThink(e, w) {
-  const g = e.group;
-  if (g.kind === 'hunt') { // sent after the tank, or at the army's camp in the last stand
+  const g = e.group, band = !!tune.ai_band;
+  if (g.kind === 'hunt' && (!band || g.base)) { // sent after the tank, or at the army's camp in the last stand (iteration 194: under the band rules only the last stand knows where to go)
     const tk = state.tank, t = g.base && !(tk.alive && dist2(e, tk) < 40 * 40) ? g.base : tk;
     g.alert = true; g.seenT = state.t; g.known = { x: t.x, z: t.z };
   }
   if (e.target) alertGroup(g, e.target);
   const D = ENEMY[e.kind];
   if (!g.alert && D && D.spot) D.spot(e, g); // short reach: it raises the alarm on sight
+  if (band && bandMan(e, w, g)) return; // iteration 194: suspicious, searching, a hunt by report (bandai.js)
   if (!g.alert) {
     if (g.kind === 'patrol' && !e.fixed) {
       const wp = g.wps[g.wpi];
@@ -498,7 +504,7 @@ function raiderThink(e, w) {
     }
     return;
   }
-  if (state.t - g.seenT > 14) {
+  if (!band && state.t - g.seenT > 14) { // (iteration 194: the band rules lose and search in bandai.js)
     g.alert = false; g.known = null;
     if (e.homeSpot && !e.fixed) setDest(e, e.homeSpot.x, e.homeSpot.z);
     return;
@@ -514,10 +520,10 @@ function raiderThink(e, w) {
   if (e.target && !e.veh) { e.path = null; return; }
   if (e.target && e.veh && dist2(e, e.target) < (w.range * tune.foe_veh_band) ** 2 && canSee(e, e.target)) { if (!seekHullDown(e, e.target)) e.path = null; return; } // a hull holds at its gun's range (iteration 67), behind a crest when one is near (iteration 152)
   if (g.known && (!e.path || e.pi >= e.path.length || state.t - e.pathT > 3)) {
-    const lim = g.kind === 'camp' ? tune.leash : g.kind === 'fort' ? 11 : g.kind === 'hunt' ? 999 : g.kind === 'ambush' ? tune.ambush_leash : 36;
-    let dx = g.known.x - g.home.x, dz = g.known.z - g.home.z; const L = Math.hypot(dx, dz);
+    const lim = band ? bandLeash(g) : g.kind === 'camp' ? tune.leash : g.kind === 'fort' ? 11 : g.kind === 'hunt' ? 999 : g.kind === 'ambush' ? tune.ambush_leash : 36, H = band ? bandAnchor(g) : g.home; // iteration 194: one leash table
+    let dx = g.known.x - H.x, dz = g.known.z - H.z; const L = Math.hypot(dx, dz);
     if (L > lim) { dx *= lim / L; dz *= lim / L; }
-    const tx = g.home.x + dx + (e.id % 5 - 2) * 1.4, tz = g.home.z + dz + (e.id % 3 - 1) * 1.4;
+    const tx = H.x + dx + (e.id % 5 - 2) * 1.4, tz = H.z + dz + (e.id % 3 - 1) * 1.4;
     if (Math.hypot(tx - e.x, tz - e.z) > 2) setDest(e, tx, tz);
   }
 }
@@ -581,6 +587,8 @@ function raiderTactics(e, w) {
 }
 function alertGroup(g, src) {
   if (!g || !src) return;
+  let x = src.x, z = src.z;
+  if (tune.ai_band && src.team === 0 && !bandSees(g, src)) { const er = tune.ai_hit_err; x += (rng() * 2 - 1) * er; z += (rng() * 2 - 1) * er; } // iteration 194: hit by a foe nobody sees: they guess where
   if (!g.alert) {
     g.alert = true;
     for (const m of g.members) if (m.alive) m.think = Math.min(m.think, 0.1 + rng() * 0.3);
@@ -588,12 +596,13 @@ function alertGroup(g, src) {
     if (d < 80) {
       const rel = angDiff(tk.heading, Math.atan2(g.home.x - tk.x, g.home.z - tk.z));
       const clock = ((Math.round(-rel / (Math.PI / 6)) % 12) + 12) % 12 || 12;
-      say('Radio', 'Contatto! Predoni a ore ' + clock + '.', '#ff9a7a');
+      say('Radio', tune.ai_band && g.kind === 'hunt' ? 'L\'Orda ci ha trovati! A ore ' + clock + '.' : 'Contatto! Predoni a ore ' + clock + '.', '#ff9a7a');
       groupSitrep(g); // iteration 127: who they are (doctrine.js)
       if (g.first) say('Radio', 'Fermati: da fermo il cerchio di tiro si stringe.', '#9fe3a0');
     }
   }
-  g.known = { x: src.x, z: src.z }; g.seenT = state.t;
+  g.known = { x, z }; g.seenT = state.t;
+  if (tune.ai_band) bandContact(g, src, x, z); // iteration 194: the band engages, the report goes on the board (bandai.js)
 }
 /** One shot from a unit at a target. */
 /**
@@ -709,7 +718,8 @@ function fire(e, t, w) {
       if (!sh.hit && cover && rng() < tune.cover_chip * (w.chip || 1)) chipCover(t, e);
     }
     // machine guns pin infantry down: slower, worse aim for a while; so does every round of a suppression order
-    if ((w.chip || (suppressing(e) && t === e.pref)) && !t.veh && t.alive) { if (!suppressed(t) && t.team === 1) floatText(t.x, t.y + 2.4, t.z, 'soppresso', '#9fd8ff'); t.supT = state.t + tune.suppress_time * modOf(e).sup * (e.nest ? tune.nest_sup : 1); }
+    if (tune.ai_band) { if (!t.veh) supNear(t.x, t.z, w.chip ? 'mg' : 'rifle', e); if (!e.team && w.chip) bandNoise(e.x, e.z, 'mg'); } // iteration 194: every round passing near fills the meter, both sides (bandai.js)
+    else if ((w.chip || (suppressing(e) && t === e.pref)) && !t.veh && t.alive) { if (!suppressed(t) && t.team === 1) floatText(t.x, t.y + 2.4, t.z, 'soppresso', '#9fd8ff'); t.supT = state.t + tune.suppress_time * modOf(e).sup * (e.nest ? tune.nest_sup : 1); }
     sfx(w.snd || 'small', e.x, e.z);
   } else if (w.kind === 'rpg') {
     const M = blastMuzzle(e, t); // iteration 170: from where blastClear looked
@@ -729,6 +739,7 @@ function fire(e, t, w) {
   } else if (w.kind === 'shell') {
     const d = Math.sqrt(dist2(e, t)), sp = 0.035 * d, a = rng() * 6.28, r = Math.sqrt(rng()) * sp;
     const mz = (ENEMY[e.kind] && ENEMY[e.kind].muzzle) || [3.4, 1.75], go = mz[0], gx = e.x + Math.sin(e.turretYaw) * go, gz = e.z + Math.cos(e.turretYaw) * go, gy = e.y + mz[1];
+    if (!e.team) bandNoise(e.x, e.z, 'gun'); // iteration 194: heard
     launch({ kind: 'shell', team: e.team, owner: e, dmg: w.dmg, blast: w.blast, dtype: t.veh ? 'ap' : undefined, pen: t.veh ? tune.pen_r_gun : undefined }, gx, gy, gz, /* iteration 193: a piercing round at a vehicle */ t.x + Math.cos(a) * r, t.y + 1, t.z + Math.sin(a) * r, 60, 10);
     muzzle(gx, gy, gz, 1.5); sfx('cannon', e.x, e.z);
   }

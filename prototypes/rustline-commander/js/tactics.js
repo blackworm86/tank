@@ -158,7 +158,7 @@ function groupPlan(g) {
   // iteration 134 (the audit: a flanker that got round once pinned for the rest of the fight): a former flanker who finds
   // himself on the pinners' side of the target (within reflank_ang of them, the target having moved) goes round again,
   // at most every reflank_cd seconds, while the group is led and not falling back
-  if (gq > 1 && !g.retreat && g.known && led(g)) {
+  if (gq > 1 && !g.retreat && g.known && led(g) && !(tune.ai_band && g.bplan)) { // (iteration 194: under the band doctrine the leader places the manoeuvre, bandai.js)
     const pins = ms.filter(m => m.role === 'pin' && m.flankN == null);
     if (pins.length) {
       const T = g.known, c = pins.reduce((a, m) => ({ x: a.x + m.x / pins.length, z: a.z + m.z / pins.length }), { x: 0, z: 0 }), front = Math.atan2(c.x - T.x, c.z - T.z);
@@ -222,7 +222,8 @@ function raiderRole(e, w) {
   if (!g.known || e.role === 'fixed' || (e.role === 'rocket' && nearestFriendVeh(e, 45))) return false; // iteration 125: with no hull near, a rocket man takes cover like the rest
   // iteration 67: the nearest foe it knows of is its mark (a squad as well as the tank), the group's last sighting otherwise
   const threats = threatsFor(e, 50), t = threats[0] || null, T = t && !t.veh && Math.hypot(t.x - e.x, t.z - e.z) < Math.hypot(g.known.x - e.x, g.known.z - e.z) ? t : g.known;
-  const leash = g.kind === 'camp' ? { x: g.home.x, z: g.home.z, r: tune.leash + 6 } : g.kind === 'fort' ? { x: g.home.x, z: g.home.z, r: 14 } : g.kind === 'ambush' ? { x: g.home.x, z: g.home.z, r: tune.ambush_leash } : null;
+  const BL = tune.ai_band ? bandLeash(g) : 0, BA = BL ? bandAnchor(g) : null; // iteration 194: one leash table (bandai.js)
+  const leash = tune.ai_band ? (BL < 999 ? { x: BA.x, z: BA.z, r: BL } : null) : g.kind === 'camp' ? { x: g.home.x, z: g.home.z, r: tune.leash + 6 } : g.kind === 'fort' ? { x: g.home.x, z: g.home.z, r: 14 } : g.kind === 'ambush' ? { x: g.home.x, z: g.home.z, r: tune.ambush_leash } : null;
   if ((e.q || 2) >= 3 && led(g) && e.role === 'pin' && t && !boundsNow(e) && !suppressed(e) && Math.hypot(T.x - e.x, T.z - e.z) > w.range * tune.foe_band + 3) { if (e.moving) { e.path = null; e.moving = false; } return true; } // iteration 127, fire and movement: this half holds and fires while the other moves
   if (e.moving && e.path && e.pi < e.path.length && state.t - (e.roleT || -99) < tune.cover_rethink) return true;
   if (state.t - (e.roleT || -99) < tune.cover_rethink) return !!t; // holding a chosen spot
@@ -251,15 +252,17 @@ function raiderRole(e, w) {
   // enemy stays outside guard_counter of the camp; the flankers are the reserve that goes out. Inside it: everyone fights.
   const guard = g.kind === 'camp' && e.role === 'pin' && !g.retreat && Math.hypot(T.x - g.home.x, T.z - g.home.z) > tune.guard_counter;
   if (guard) { const hs = e.homeSpot || g.home; cx = hs.x; cz = hs.z; R = tune.guard_r; Object.assign(o, { minD: 0, toward: null, leash: { x: g.home.x, z: g.home.z, r: tune.guard_r + 6 } }); }
-  else if (e.role === 'assault' && g.ca) { // iteration 136: the elite's counterattack, at the weak squad cover to cover (doctrine.js eliteCounter)
-    const P = g.ca.pt, ax = P.x - e.x, az = P.z - e.z, al = Math.hypot(ax, az) || 1;
+  else if (e.role === 'wait') { R = 4; Object.assign(o, { minD: 0, toward: null, progK: 0, walkK: 0.4 }); } // iteration 194: the manoeuvre waits in cover near where it is (bandai.js)
+  else if ((e.role === 'assault' && g.ca) || e.role === 'charge') { // iteration 136: the elite's counterattack, at the weak squad cover to cover (doctrine.js eliteCounter); iteration 194: the rabble's charge on the last known point
+    const P = e.role === 'charge' ? T : g.ca.pt, ax = P.x - e.x, az = P.z - e.z, al = Math.hypot(ax, az) || 1;
     if (al > 3) { const st = Math.min(8, al); cx = e.x + ax / al * st; cz = e.z + az / al * st; Object.assign(o, { toward: { x: P.x, z: P.z }, progK: 1.4, walkK: 0.05, minD: 0 }); }
   } else if (e.role === 'flank') { // round to the side of the target, cover to cover
     const px = -dz / L * g.flankSide, pz = dx / L * g.flankSide;
-    const side = (e.flankN || 0) % 2 ? -1 : 1, fx = T.x + px * side * tune.flank_dist - dx / L * 6, fz = T.z + pz * side * tune.flank_dist - dz / L * 6; // flankers split to both sides
+    const side = (e.flankN || 0) % 2 ? -1 : 1, FP = tune.ai_band && g.bplan && g.bplan.pt; // iteration 194: the leader's scored flank point (bandai.js)
+    const fx = FP ? FP.x : T.x + px * side * tune.flank_dist - dx / L * 6, fz = FP ? FP.z : T.z + pz * side * tune.flank_dist - dz / L * 6; // flankers split to both sides
     const fl = Math.hypot(fx - e.x, fz - e.z);
     if (fl > 5) { const st = Math.min(8, fl); cx = e.x + (fx - e.x) / fl * st; cz = e.z + (fz - e.z) / fl * st; Object.assign(o, { toward: { x: fx, z: fz }, progK: 1, walkK: 0.1 }); }
-    else { e.role = 'pin'; e.flankT = state.t; } // round: he pins from the side (iteration 134: until the target moves off it)
+    else { e.role = 'pin'; e.flankT = state.t; e.docArr = true; } // round: he pins from the side (iteration 134: until the target moves off it)
   } else if (L > band + 3) { const st = Math.min(9, L - band); cx += dx / L * st; cz += dz / L * st; Object.assign(o, { toward: { x: T.x - dx / L * band, z: T.z - dz / L * band }, progK: 0.5 }); } // closing to the band, cover to cover
   else if (L < band * 0.6) { const st = Math.min(6, band - L); cx -= dx / L * st; cz -= dz / L * st; } // too close: back to the band
   if (suppressed(e)) Object.assign(o, { progK: 0, walkK: 0.6, toward: null }); // pinned down: the nearest cover will do

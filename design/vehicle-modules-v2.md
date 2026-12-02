@@ -421,6 +421,58 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- L'IA dell'Orda di `design/enemy-ai.md` nel JS (iterazione 194). Dal regista: "voglio testare sul JS anche le
+  logiche dell'AI nemica che abbiamo discusso prima, puoi aggiungerle?". È la terza eccezione al congelamento: il
+  JS fa da banco di prova e Rust la porta da qui. Tutto in `js/systems/bandai.js`; con `ai_band` a 0 tornano le
+  regole vecchie.
+  - **Vedere e sentire** (§4):
+    - la banda vede `ai_sight` 32 m qualunque sia la gittata (cecchino 55, mezzi 38, +2 m per grado, fino a +12 m
+      dall'alto);
+    - tranquilla guarda un cono di 140°, in combattimento tutto intorno;
+    - un nemico quieto (carro a passo lento, esploratore fermo, uomo strisciante) lo nota solo entro 0,65 della vista;
+      oltre, la banda è solo sospettosa;
+    - sente il cannone a 90 m, la mitragliatrice a 55 e il motore veloce a 35, in un punto sbagliato di 12, 8 o 6 m:
+      un sospetto, mai un contatto;
+    - un uomo colpito da chi nessuno vede fa combattere la banda, ma il punto è sbagliato di 12 m.
+  - **Gli stati**: tranquilla, sospettosa (`?` giallo: si ferma e manda 1-2 uomini a guardare), ingaggio (`!` rosso),
+    ricerca (`?` rosso: dopo 8 s senza vederlo, all'ultimo punto, per 20 s, poi torna tutta la banda), ripiegamento
+    (freccia). Un solo guinzaglio per tipo: campo 30, forte 15, imboscata 18, pattuglia 40 dal punto più vicino
+    della rotta, caccia e rinforzi nessuno. La caccia non sa più dov'è il carro: va all'ultimo rapporto della
+    lavagna dell'Orda o a una voce (±25 m ogni 15 s).
+  - **Trova, inchioda, aggira, finisci** (§6), per qualità 3+ con almeno 4 uomini:
+    - base di fuoco (mitragliatrice, cecchino, mortaio, metà dei fucili) e manovra (gli altri, razzo, fiamme, cani);
+    - la base spara alla cieca sull'ultimo punto noto (per `ai_suppress_s`, 14 s); la manovra aspetta al coperto;
+    - parte quando il bersaglio è soppresso o dopo 6 s, verso il miglior punto su un arco a 70-130° (copertura,
+      strada, angolo dal fronte, distanza da altri aggiramenti);
+    - arrivata, spara dal fianco; se il bersaglio si sposta di 15 m si ricomincia;
+    - la qualità 1-2 inchioda e poi carica ("Caricano!").
+  - **La soppressione** (§7), uguale per i due lati: un contatore 0-100 per uomo. Fucile 4, mitragliatrice 7,
+    scheggia 25 e cannone 40 per vicinanza; la copertura pesante dimezza, la leggera toglie un quarto, il grado il 10 %;
+    cala di 12 al secondo dopo 1,5 s. Soppresso a 35 (mira e passo peggiori, cerca riparo), inchiodato a 75 (a terra,
+    striscia al riparo se è allo scoperto, spara solo entro 10 m, morale −5/s). Sulle nostre squadre: "soppresso" e
+    "inchiodato" sopra la squadra, la casella rossa sulla scheda, una barra sotto l'uomo, e alla radio "Mitragliatrice
+    nemica ci inchioda!". Il vecchio timer resta per le fonti non ancora convertite (fuoco, crolli, fumogeni).
+  - **Il morale di banda** (§8): la media dei vivi, il capo conta doppio. Sotto 50 niente aggiramenti, sotto 30 al
+    punto di raccolta, sotto 15 in rotta. Al punto di raccolta, 15 s senza colpi e si riorganizza e difende lì. Una
+    rotta toglie 10 alle bande entro 25 m, al massimo ogni 10 s.
+  - **Ciò che si vede** (§9): il simbolo sopra il capo; la freccia tratteggiata della manovra e il ventaglio arancione
+    della base solo quando li si vede; "Ci aggirano a destra/sinistra!", "L'Orda ci ha trovati!", "Ripiegano!".
+    **F3** mostra, per le tre bande più vicine al centro della vista: vista, notare, cono, guinzaglio, contatto,
+    suono sentito, punto d'aggiramento, morale, compito e la soppressione di ogni uomo; attorno al carro i tre
+    cerchi dell'udito.
+  - Prova:
+    - una pattuglia sente il cannone a 58 m: sospettosa, torna tranquilla dopo 10 s; la squadra vicina la fa entrare
+      in ingaggio; tolta la squadra, cerca dopo 8 s e torna tranquilla dopo altri 20;
+    - una banda di qualità 3-4: la manovra aspetta, parte dopo 6 s, "Ci aggirano a destra!" (il lato è giusto dal
+      punto di vista della squadra);
+    - una banda di qualità 1: inchioda, poi carica; la nostra squadra arriva a 79-100 di soppressione e perde un uomo;
+    - nessun errore in due partite da 1200 passi, 0,5 ms per passo di simulazione;
+    - prove: `i194_sospetto_f3`, `i194_aggira`, `i194_aggira_f3`, `i194_inchiodati`. Nell'ultima i colpi sulla
+      squadra sono dati a mano con la funzione della soppressione, per mostrare le scritte.
+  - Non ancora: la mappa d'esposizione per i percorsi (§6.2), il Capo dell'Orda per settore (§5.1), il fumo e il
+    mortaio a richiesta della banda inchiodata (§7.3).
+  - Da regolare giocando: i raider partono con morale 55-63, vicino alla soglia di 50, quindi le bande "raider" si
+    scuotono presto e aggirano di rado.
 - Le corazze nuove e il poligono di tiro (iterazione 193). Il modello è in `design/armour-model.md`, approvato con le
   armi leggere secondo la (b). Dal regista: "Approvo, (b), ma voglio provare il nuovo sistema di danni in JS, prima
   di girarlo su rust!" e "voglio una "shooting gallery" per testare tutte le armi contro tutti i nemici".

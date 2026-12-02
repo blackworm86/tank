@@ -100,6 +100,7 @@ function explode(p, x, y, z, direct) {
   sfx(p.kind === 'rpg' ? 'boomS' : 'boom', x, z);
   const tk = state.tank, d = Math.hypot(x - tk.x, z - tk.z);
   cam.shake = Math.max(cam.shake, tune.shake * Math.max(0, 1 - d / 60) * (p.kind === 'shell' ? 1 : 0.6));
+  supBlast(p, x, z); // iteration 194: the blast fills the meters near it (bandai.js)
   for (const e of state.ents) {
     if (!e.alive || e.inside) continue;
     if (e === direct) { dmgTo(e, p.dmg, p.kind === 'rpg' ? 'rocket' : 'shell', p.owner, { vx: p.vx, vy: p.vy, vz: p.vz, px: x, py: y, pz: z, cal: calOf(p), top: p.kind === 'mortar', dtype: p.dtype, pen: p.pen, range: Math.hypot(x - (p.ox ?? x), z - (p.oz ?? z)) }); continue; }

@@ -78,6 +78,7 @@
 <script src="js/systems/dev.js"></script>
 <script src="js/systems/horde.js"></script>
 <script src="js/tactics.js"></script>
+<script src="js/systems/bandai.js"></script>
 <script src="js/hud.js"></script>
 <script src="js/campaign.js"></script>
 <script src="js/systems/runsave.js"></script>
@@ -177,7 +178,7 @@ addEventListener('keydown', e => {
     return;
   }
   if (!e.repeat) { down.add(e.code); hit.add(e.code); }
-  if (e.code === 'Space' || e.code === 'Tab' || e.code === 'F2' || e.code === 'F1' || e.code.startsWith('Arrow') || e.altKey) e.preventDefault(); // Alt+1-6 is the game's
+  if (e.code === 'Space' || e.code === 'Tab' || e.code === 'F2' || e.code === 'F1' || e.code === 'F3' || e.code.startsWith('Arrow') || e.altKey) e.preventDefault(); // Alt+1-6 is the game's
 });
 addEventListener('keyup', e => down.delete(e.code));
 addEventListener('pointerdown', () => startAudio());

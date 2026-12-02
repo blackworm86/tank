@@ -851,6 +851,65 @@ window.CONFIG = {
   arm_era_heat: { value: 200, min: 0, max: 400, step: 10 },        // a reactive block against a shaped charge
   arm_era_ke: { value: 20, min: 0, max: 100, step: 5 },            // and against a piercing round
   pen_r_gun: { value: 75, min: 0, max: 300, step: 5 },             // the raiders' tank gun fires a piercing round at vehicles
+  // ---- The Horde's band AI (iteration 194, js/systems/bandai.js, design/enemy-ai.md sections 4-9) ----
+  ai_band: { value: 1, min: 0, max: 1, step: 1 },                  // 1 = the bands see, hear, remember, fix and flank (design/enemy-ai.md); 0 = the old rules
+  ai_sight: { value: 32, min: 10, max: 80, step: 1 },              // a raider on foot sees this far, whatever his weapon reaches (+2 m a rank)
+  ai_sniper_sight: { value: 55, min: 20, max: 100, step: 1 },      // a sniper
+  ai_veh_sight: { value: 38, min: 10, max: 100, step: 1 },         // a vehicle's crew
+  ai_high_max: { value: 12, min: 0, max: 30, step: 1 },            // at most this many metres more from above
+  ai_fov_deg: { value: 140, min: 60, max: 360, step: 10 },         // the cone a calm or suspicious band watches (all round once it fights)
+  ai_notice_k: { value: 0.65, min: 0.3, max: 1, step: 0.05 },      // a quiet foe (slow tank, still scout, crawling man) is noticed within this share of the sight; beyond, only a suspicion
+  ai_hear_gun: { value: 90, min: 0, max: 200, step: 5 },           // a cannon shot is heard this far
+  ai_hear_gun_err: { value: 12, min: 0, max: 40, step: 1 },        // at a point off by up to this
+  ai_hear_mg: { value: 55, min: 0, max: 150, step: 5 },            // a machine gun
+  ai_hear_mg_err: { value: 8, min: 0, max: 40, step: 1 },
+  ai_hear_engine: { value: 35, min: 0, max: 100, step: 5 },        // the tank's engine at a fast pace
+  ai_hear_engine_err: { value: 6, min: 0, max: 40, step: 1 },
+  ai_hit_err: { value: 12, min: 0, max: 40, step: 1 },             // a man hit by a foe nobody in the band sees: they fight, but guess where from by this much
+  ai_engage_k: { value: 0.9, min: 0.5, max: 1, step: 0.05 },       // a band opens fire within this share of its weapon's range
+  ai_sus_s: { value: 10, min: 2, max: 40, step: 1 },               // seconds a suspicious band looks before it calms down
+  ai_lose_s: { value: 8, min: 2, max: 30, step: 1 },               // seconds unseen before the band starts searching
+  ai_search_s: { value: 20, min: 5, max: 60, step: 1 },            // seconds it searches before the whole band goes back
+  ai_leash_camp: { value: 30, min: 5, max: 80, step: 1 },          // how far each kind of band follows from its anchor (one table)
+  ai_leash_fort: { value: 15, min: 5, max: 60, step: 1 },
+  ai_leash_ambush: { value: 18, min: 5, max: 60, step: 1 },
+  ai_leash_patrol: { value: 40, min: 5, max: 100, step: 1 },       // from the nearest point of its round (hunts and reinforcements: none)
+  ai_hunt_rumor_s: { value: 15, min: 5, max: 60, step: 1 },        // a hunt with no report gets a rumour of the tank every this many seconds
+  ai_hunt_err: { value: 25, min: 0, max: 80, step: 1 },            // off by up to this
+  ai_report_s: { value: 30, min: 5, max: 120, step: 5 },           // a report on the Horde's board is good this long
+  ai_fix_wait_s: { value: 6, min: 1, max: 20, step: 0.5 },         // the manoeuvre leaves when the target is suppressed, or after this
+  ai_suppress_s: { value: 14, min: 3, max: 40, step: 1 },          // the fire base fires blind on the last known point at most this long
+  ai_flank_tries: { value: 4, min: 2, max: 8, step: 1 },           // flank points tried each side, on the arc 70-130 degrees from the front
+  ai_flank_w_cov: { value: 1.5, min: 0, max: 5, step: 0.1 },       // a flank point's score: its cover,
+  ai_flank_w_len: { value: 0.5, min: 0, max: 5, step: 0.1 },       // the walk (per 20 m),
+  ai_flank_w_ang: { value: 1.2, min: 0, max: 5, step: 0.1 },       // the angle off the target's front,
+  ai_flank_w_ally: { value: 2, min: 0, max: 5, step: 0.1 },        // and another band's flank point near it
+  ai_flank_min: { value: -0.3, min: -2, max: 3, step: 0.1 },       // no point scores this: no flanking, the band pins
+  ai_tgt_hull_k: { value: 4, min: 1, max: 10, step: 0.5 },         // a band's rifle or machine gun picks a hull it cannot hurt this x later (section 4.3)
+  ai_tgt_open_k: { value: 0.7, min: 0.3, max: 1, step: 0.05 },     // and a man moving in the open this x sooner
+  ai_flank_go_s: { value: 25, min: 5, max: 60, step: 1 },          // the manoeuvre's walk, at most; then it fires from where it is
+  ai_mor_shaken: { value: 50, min: 0, max: 100, step: 1 },         // band morale (the living, the leader counting twice) under this: no flanking
+  ai_mor_retreat: { value: 30, min: 0, max: 100, step: 1 },        // under this: back to the rally point
+  ai_mor_rout: { value: 15, min: 0, max: 100, step: 1 },           // under this: it breaks and runs
+  ai_regroup_s: { value: 15, min: 3, max: 60, step: 1 },           // at the rally point this long without a hit: it regroups and defends there
+  ai_chain_r: { value: 25, min: 0, max: 60, step: 1 },             // a routed band within this takes heart from the bands near it
+  ai_chain_mor: { value: 10, min: 0, max: 40, step: 1 },           // this much
+  ai_chain_cd: { value: 10, min: 1, max: 60, step: 1 },            // at most every this many seconds a band
+  sup_near: { value: 1.5, min: 0.5, max: 4, step: 0.1 },           // the suppression meter (0-100, both sides): a round passing within this of a man, or hitting him, adds
+  sup_rifle: { value: 4, min: 0, max: 30, step: 1 },               // a rifle round
+  sup_mg: { value: 7, min: 0, max: 30, step: 1 },                  // a machine-gun round
+  sup_frag: { value: 25, min: 0, max: 100, step: 1 },              // a grenade, rocket or mortar, x how near
+  sup_cannon: { value: 40, min: 0, max: 100, step: 1 },            // a cannon shell, x how near
+  sup_fire: { value: 10, min: 0, max: 40, step: 1 },               // each second beside a fire
+  sup_cover_heavy: { value: 0.5, min: 0, max: 1, step: 0.05 },     // heavy cover keeps this share
+  sup_cover_light: { value: 0.75, min: 0, max: 1, step: 0.05 },    // light cover
+  sup_rank_k: { value: 0.1, min: 0, max: 0.3, step: 0.01 },        // less a rank
+  sup_recover: { value: 12, min: 1, max: 50, step: 1 },            // points a second back down,
+  sup_recover_after: { value: 1.5, min: 0, max: 5, step: 0.1 },    // after this long without a round
+  sup_soppresso: { value: 35, min: 5, max: 95, step: 1 },          // suppressed: worse aim and pace, he seeks cover
+  sup_inchiodato: { value: 75, min: 10, max: 100, step: 1 },       // pinned: down, he does not move (but crawls to cover), fires only close
+  sup_pin_fire: { value: 10, min: 0, max: 30, step: 1 },           // the metres within which a pinned man still fires
+  sup_pin_mor: { value: 5, min: 0, max: 20, step: 0.5 },           // morale lost each second pinned
   hull_turn_boss: { value: 22, min: 5, max: 120, step: 1 },     // deg/s a still hull turns to face its enemy
   hull_turn_technical: { value: 80, min: 5, max: 200, step: 5 },
   hull_turn_enemy: { value: 90, min: 5, max: 300, step: 5 },      // the Horde's other vehicles (bikes and buggies turn on the spot, tanks slowly: see enemies.js)

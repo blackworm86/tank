@@ -52,7 +52,7 @@ function giveXp(e, n) {
   }
 }
 function rankK(e, key) { return 1 + (e.kind === 'recruit' ? 0 : (e.rank || 0)) * tune[key]; } // a Recruit's levels give no bonus
-function suppressed(e) { return state.t < (e.supT || 0) && !(e.team && ENEMY[e.kind] && ENEMY[e.kind].beast); } // iteration 134: a dog is never pinned down: it charges or it runs
+function suppressed(e) { return (state.t < (e.supT || 0) || (tune.ai_band && (e.sup || 0) >= tune.sup_soppresso)) && !(e.team && ENEMY[e.kind] && ENEMY[e.kind].beast); } // iteration 134: a dog is never pinned down: it charges or it runs
 function unitHp(e) {
   const tier = e.tier || 1, k = 1 + (tier - 1) * tune.tier_scale;
   switch (e.kind) {
