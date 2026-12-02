@@ -1,5 +1,5 @@
 //! P5 on a real map (production/porting-plan.md): the mission's exit and patrol, the fight between the squad and the
-//! raiders, the shells' blasts, the tank's weight and armour, the raiders diving from a hull. Fixed seed, fixed step.
+//! raiders (a regular band; the rabble patrol falls back at its first wound, A3), the shells' blasts, the tank's weight and armour, the raiders diving from a hull. Fixed seed, fixed step.
 
 use std::path::PathBuf;
 
@@ -86,13 +86,47 @@ fn the_exit_is_across_the_map_and_the_patrol_on_the_way_on_dry_ground() {
 fn the_squad_sent_at_the_patrol_trades_fire_and_kills_raiders() {
     let cfg = shipped_config();
     let (map, tank, mut inf, m, mut b) = setup(&cfg);
+    // A regular band (quality 3, morale 65) holds its ground; the shipped rabble patrol breaks at its first wound (the
+    // next test).
+    b.bands[0].quality = 3;
     let toward = (tank.pos - m.patrol).normalize();
     inf.order(&map, 0, OrderKind::Cover, m.patrol + toward * cfg.mission_run.order_short_m, None, &cfg.infantry, &cfg.pathing);
-    play(&cfg, &map, &tank, &mut inf, &mut b, 90.0);
+    let mut knew = false;
+    for _ in 0..90 {
+        play(&cfg, &map, &tank, &mut inf, &mut b, 1.0);
+        knew |= b.bands[0].state != BandState::Calm;
+    }
     assert!(b.shots > 10, "rounds fired: {}", b.shots);
     assert!(b.hits > 0, "rounds hit: {}", b.hits);
     assert!(b.kills >= 1, "at least a raider dead: {} kills, {} losses", b.kills, b.losses);
-    assert!(b.bands[0].state != BandState::Calm, "the band knows");
+    // It may have fallen back and regrouped by the end (A3): what counts is that it knew it was under attack.
+    assert!(knew, "the band knew");
+}
+
+#[test]
+fn the_rabble_patrol_falls_back_at_its_first_wound_and_regroups_out_of_reach() {
+    let cfg = shipped_config();
+    let (map, tank, mut inf, m, mut b) = setup(&cfg);
+    assert_eq!(b.bands[0].quality, cfg.mission.patrol_quality);
+    let toward = (tank.pos - m.patrol).normalize();
+    inf.order(&map, 0, OrderKind::Cover, m.patrol + toward * cfg.mission_run.order_short_m, None, &cfg.infantry, &cfg.pathing);
+    let (mut fell_back, mut t) = (None, 0.0);
+    while t < 90.0 {
+        play(&cfg, &map, &tank, &mut inf, &mut b, 0.5);
+        t += 0.5;
+        if fell_back.is_none() && b.bands[0].state == BandState::Retreating {
+            fell_back = Some((t, b.hits));
+            assert!(!b.bands[0].routed, "it falls back, it does not rout");
+        }
+        if fell_back.is_some() && b.bands[0].state == BandState::Calm {
+            break;
+        }
+    }
+    let (at, hits) = fell_back.expect("the patrol fell back");
+    assert!(hits >= 1, "after a wound: {hits} hits at {at} s");
+    assert_eq!(b.bands[0].state, BandState::Calm, "and regrouped within 90 s");
+    assert_eq!(b.bands[0].post, rustline::systems::ai::Post::Camp, "holding its rally point");
+    assert!(t - at >= cfg.ai.morale.regroup_s, "not before regroup_s: {:.1} s", t - at);
 }
 
 #[test]

@@ -28,7 +28,7 @@ use bevy::prelude::*;
 use serde::Deserialize;
 
 use super::{
-    ai::{AiCfg, BandState, Contact, Noise, NoiseKind, Post, cores, in_view, lead_wait, leashed, noticed, timed, to_world, wedge_slot},
+    ai::{AiCfg, BandState, Contact, Noise, NoiseKind, Post, SupLevel, band_morale, cores, in_view, lead_wait, leashed, noticed, timed, to_world, wedge_slot},
     infantry::{Infantry, InfantryCfg, RoleDef, Side, claim_spot},
     pathing::{NavGrid, PathCfg},
     tank::{Tank, TankCfg, ang_diff},
@@ -212,6 +212,17 @@ pub struct Band {
     pub spots: Vec<Option<Vec2>>,
     /// Where the band was last sent as a whole.
     pub target: Option<Vec2>,
+    /// Its morale (§8), the point it falls back to, whether it is in rout, when a round last fell on it, when a rout
+    /// near it last took its heart.
+    pub morale: f32,
+    /// See `morale`.
+    pub rally: Option<Vec2>,
+    /// See `morale`.
+    pub routed: bool,
+    /// See `morale`.
+    pub hit_t: f32,
+    /// See `morale`.
+    pub chain_t: f32,
     think: Vec<f32>,
     rethink: Vec<f32>,
 }
@@ -253,6 +264,7 @@ struct Round {
     to: Vec3,
     hit: bool,
     damage: f32,
+    sup: f32,
 }
 
 /// The chance a rifle round hits: `acc` the weapon's, `d` metres to the target of a weapon of `range` metres; whether
@@ -347,6 +359,11 @@ impl Battle {
             cores: cores(men, ai.core_min),
             spots: vec![None; men],
             target: None,
+            morale: 0.0,
+            rally: None,
+            routed: false,
+            hit_t: 0.0,
+            chain_t: f32::NEG_INFINITY,
             think,
             rethink: vec![0.0; men],
         });
@@ -400,6 +417,114 @@ impl Battle {
         match self.board.iter_mut().find(|o| o.at.distance(c.at) <= o.err_m + c.err_m + ai.board_merge_m) {
             Some(o) => *o = c,
             None => self.board.push(c),
+        }
+    }
+
+    /// What a round, a shell or a fire adds to the meters of `side`'s men within `r_m` of `at`: `base`, times how near
+    /// if `falloff`, less behind cover (§7.1). The bands it falls on note the time.
+    #[allow(clippy::too_many_arguments)]
+    fn suppress(&mut self, ai: &AiCfg, inf: &mut Infantry, side: Side, at: Vec2, base: f32, r_m: f32, falloff: bool) {
+        for s in 0..inf.squads.len() {
+            if inf.squads[s].side != side {
+                continue;
+            }
+            let mut any = false;
+            for m in inf.squads[s].soldiers.iter_mut().filter(|m| m.alive()) {
+                let d = m.pos.distance(at);
+                if d > r_m {
+                    continue;
+                }
+                let k = if falloff { 1.0 - d / r_m.max(1e-3) } else { 1.0 };
+                m.sup = (m.sup + ai.sup.gain(base * k, m.cover)).min(100.0);
+                m.sup_quiet = 0.0;
+                any = true;
+            }
+            if any && let Some(b) = self.band_of(s) {
+                self.bands[b].hit_t = self.t;
+            }
+        }
+    }
+
+    /// Man `i` of squad `s` fell: his comrades near lose heart, the foes near take it; his band's men lose more if he
+    /// led it (§8, config.js `mor_death`, `mor_kill`, `lead_mor`).
+    fn fallen(&mut self, ai: &AiCfg, inf: &mut Infantry, s: usize, i: usize) {
+        let mc = &ai.morale;
+        let (at, side) = (inf.squads[s].soldiers[i].pos, inf.squads[s].side);
+        let lead = self.band_of(s).filter(|&b| self.bands[b].leader == i).map(|b| mc.lead * mc.lead_k[usize::from(self.bands[b].quality.clamp(1, 5)) - 1]);
+        for (qs, q) in inf.squads.iter_mut().enumerate() {
+            for m in q.soldiers.iter_mut().filter(|m| m.alive() && m.morale_max > 0.0) {
+                if q.side == side {
+                    if m.pos.distance(at) <= mc.near_r_m {
+                        m.morale -= mc.death;
+                        m.calm = 0.0;
+                    }
+                    if qs == s && let Some(l) = lead {
+                        m.morale -= l;
+                        m.calm = 0.0;
+                    }
+                } else if m.pos.distance(at) <= mc.near_r_m {
+                    m.morale = (m.morale + mc.kill).min(m.morale_max);
+                }
+            }
+        }
+    }
+
+    /// Each step, every living man's nerves (§7-§8): his meter recovers after a pause, his pace follows it; pinned he
+    /// is down and loses heart; calm he regains it, faster in cover. A man's morale starts at his side's or his band's.
+    fn nerves(&mut self, ai: &AiCfg, inf: &mut Infantry, dt: f32) {
+        let (sc, mc) = (&ai.sup, &ai.morale);
+        for s in 0..inf.squads.len() {
+            let start = match self.band_of(s) {
+                Some(b) => mc.start[usize::from(self.bands[b].quality.clamp(1, 5)) - 1],
+                None => mc.ours,
+            };
+            for m in inf.squads[s].soldiers.iter_mut().filter(|m| m.alive()) {
+                if m.morale_max <= 0.0 {
+                    (m.morale, m.morale_max) = (start, start);
+                }
+                m.sup_quiet += dt;
+                m.sup = sc.recover(m.sup, m.sup_quiet, dt);
+                let lvl = sc.level(m.sup);
+                m.pace = match lvl {
+                    SupLevel::Normal => 1.0,
+                    SupLevel::Suppressed => sc.pace_k,
+                    SupLevel::Pinned if m.cover == 0 => sc.crawl_k,
+                    SupLevel::Pinned => 0.0,
+                };
+                m.calm += dt;
+                if lvl == SupLevel::Pinned {
+                    m.crouch = true;
+                    m.morale -= sc.pin_morale * dt;
+                    m.calm = 0.0;
+                } else if m.calm > mc.calm_s && lvl == SupLevel::Normal {
+                    let k = if m.cover > 0 { mc.cover_k } else { 1.0 };
+                    m.morale = (m.morale + mc.regen * k * dt).min(m.morale_max);
+                }
+                m.morale = m.morale.max(0.0);
+            }
+        }
+        // A band in rout takes heart from the bands near it, at most every `chain_cd_s` a band.
+        let routs: Vec<Vec2> = self
+            .bands
+            .iter()
+            .filter(|b| b.routed)
+            .filter_map(|b| inf.squads.get(b.squad).and_then(|q| q.soldiers.iter().find(|m| m.alive())).map(|m| m.pos))
+            .collect();
+        let t = self.t;
+        for b in 0..self.bands.len() {
+            let band = &mut self.bands[b];
+            if band.routed || t - band.chain_t < mc.chain_cd_s {
+                continue;
+            }
+            let Some(q) = inf.squads.get_mut(band.squad) else { continue };
+            let near = q.soldiers.iter().filter(|m| m.alive()).any(|m| routs.iter().any(|p| p.distance(m.pos) <= mc.chain_r_m));
+            if near {
+                band.chain_t = t;
+                for m in q.soldiers.iter_mut().filter(|m| m.alive()) {
+                    m.morale -= mc.chain;
+                    m.calm = 0.0;
+                }
+            }
         }
     }
 
@@ -503,6 +628,7 @@ impl Battle {
         if tank_alive && tank.speed.abs() > r.tank.march_m_s {
             self.hear(NoiseKind::Engine, tank.pos);
         }
+        self.nerves(r.ai, inf, dt);
         self.think(r, inf, tank, tank_alive, dt);
         let mut rounds = self.aim(r, inf, tank, tank_alive, dt);
         if tank_alive {
@@ -520,19 +646,28 @@ impl Battle {
     /// and their band engaged — toward where it heard the gun, `tank_pos` give or take `hear_gun_err_m`, not the
     /// tank's own spot (design/enemy-ai.md §1.2).
     pub fn blast(&mut self, ai: &AiCfg, inf: &mut Infantry, at: Vec3, radius_m: f32, damage: f32, tank_pos: Vec2) {
+        self.suppress(ai, inf, Side::Raider, at.xz(), ai.sup.cannon, radius_m * ai.sup.cannon_r_k, true);
         for s in 0..inf.squads.len() {
             if inf.squads[s].side != Side::Raider {
                 continue;
             }
             let mut hurt = false;
-            for m in inf.squads[s].soldiers.iter_mut().filter(|m| m.alive()) {
+            for i in 0..inf.squads[s].soldiers.len() {
+                let m = &mut inf.squads[s].soldiers[i];
+                if !m.alive() {
+                    continue;
+                }
                 let d = Vec3::new(m.pos.x, m.y + 0.9, m.pos.y).distance(at);
                 if d < radius_m {
-                    m.hp -= damage * (1.0 - d / radius_m);
+                    let lost = damage * (1.0 - d / radius_m);
+                    m.hp -= lost;
+                    m.morale -= ai.morale.hit * (lost / m.max_hp.max(1.0));
+                    m.calm = 0.0;
                     hurt = true;
                     if !m.alive() {
                         m.path.clear();
                         self.kills += 1;
+                        self.fallen(ai, inf, s, i);
                     }
                 }
             }
@@ -579,26 +714,29 @@ impl Battle {
             let Some(squad) = inf.squads.get(s) else { continue };
             let n = squad.soldiers.len();
             let alive = squad.soldiers.iter().filter(|m| m.alive()).count();
-            // A band that has lost enough men runs off, once.
-            if self.bands[b].state != BandState::Retreating && alive > 0 && (n - alive) as f32 >= e.retreat_losses * n as f32 {
-                self.bands[b].state = BandState::Retreating;
-                self.bands[b].since = self.t;
-                for i in 0..n {
-                    let m = &inf.squads[s].soldiers[i];
-                    if !m.alive() {
-                        continue;
-                    }
-                    let away = (m.pos - tank.pos).normalize_or(Vec2::X);
-                    let want = m.pos + away * e.retreat_m;
-                    let taken = self.taken(inf, b, i);
-                    if let Some(p) = claim_spot(&inf.nav, r.pc, want, &taken, r.inf) {
-                        self.bands[b].spots[i] = Some(p);
-                        inf.squads[s].soldiers[i].hold = false;
-                        let Infantry { squads, nav, .. } = &mut *inf;
-                        squads[s].soldiers[i].go_to(nav, r.pc, p);
-                    }
-                }
+            // Morale (§8): the band's, the leader counting twice. Under `band_retreat`, or with `retreat_losses` of its
+            // men lost, it falls back to its rally point (the waypoint farthest from the threat); under `band_rout` it
+            // runs and does not fire.
+            let mc = &r.ai.morale;
+            let band = &mut self.bands[b];
+            let bm = band_morale(squad.soldiers.iter().enumerate().filter(|(_, m)| m.alive()).map(|(k, m)| (m.morale, k == band.leader))).unwrap_or(0.0);
+            band.morale = bm;
+            let lost = alive > 0 && (n - alive) as f32 >= e.retreat_losses * n as f32;
+            if band.state != BandState::Retreating && alive > 0 && (bm < mc.band_retreat || lost) && squad.soldiers.iter().any(|m| m.morale_max > 0.0) {
+                band.state = BandState::Retreating;
+                band.since = self.t;
+                band.routed = bm < mc.band_rout;
+                band.target = None;
+                let threat = band.contact.map_or(tank.pos, |c| c.at);
+                let centre = squad.soldiers.iter().filter(|m| m.alive()).map(|m| m.pos).sum::<Vec2>() / alive as f32;
+                band.rally = band
+                    .wps
+                    .iter()
+                    .copied()
+                    .max_by(|x, y| x.distance(threat).total_cmp(&y.distance(threat)))
+                    .or(Some(centre + (centre - threat).normalize_or(Vec2::X) * e.retreat_m));
             }
+            band.routed &= band.state == BandState::Retreating;
             // The clock: a foe lost is searched for, a search or a suspicion ends; a band at ease walks on once every
             // man stands at its waypoint.
             let band = &mut self.bands[b];
@@ -609,7 +747,7 @@ impl Battle {
                     band.contact = None;
                 }
             }
-            if !matches!(band.state, BandState::Calm | BandState::Searching) {
+            if !matches!(band.state, BandState::Calm | BandState::Searching | BandState::Retreating) {
                 band.target = None;
             }
             // The leader: dead, the band holds for its quality's wait, then the first living man takes over.
@@ -642,8 +780,27 @@ impl Battle {
             } else if band.state == BandState::Searching {
                 let leash = band.post.leash(r.ai);
                 goal = band.contact.map(|c| leashed(&band.wps, leash, c.at));
+            } else if band.state == BandState::Retreating {
+                // The retreat ends (§8): at the rally point, `regroup_s` without a round, the band regroups and holds it.
+                goal = band.rally;
+                let men = || inf.squads[s].soldiers.iter().filter(|m| m.alive());
+                if let Some(rp) = band.rally
+                    && men().all(|m| !m.moving() && m.pos.distance(rp) < reach)
+                    && self.t - band.hit_t >= r.ai.morale.regroup_s
+                    && self.t - band.since >= r.ai.morale.regroup_s
+                {
+                    band.state = BandState::Calm;
+                    band.since = self.t;
+                    band.contact = None;
+                    band.routed = false;
+                    band.post = Post::Camp;
+                    band.wps = vec![rp];
+                    band.wp = 0;
+                    band.target = None;
+                    goal = None;
+                }
             }
-            if let Some(g) = goal.filter(|_| !holding)
+            if let Some(g) = goal.filter(|_| !holding || self.bands[b].state == BandState::Retreating)
                 && self.bands[b].target.is_none_or(|t| t.distance(g) > 1.5)
             {
                 self.move_band(r, inf, b, g);
@@ -730,13 +887,15 @@ impl Battle {
             let keep = range * e.band_k;
             let d = pos.distance(tp);
             let dir = (pos - tp).normalize_or(Vec2::X);
-            if d > keep + e.close_extra_m || d < keep * e.back_k {
+            let sup = r.ai.sup.level(inf.squads[s].soldiers[i].sup);
+            if sup == SupLevel::Normal && (d > keep + e.close_extra_m || d < keep * e.back_k) {
                 let want = leashed(&self.bands[b].wps, leash, tp + dir * keep);
                 if !moving || dest.is_none_or(|p| p.distance(want) > e.close_extra_m) {
                     to = go(want);
                     self.bands[b].rethink[i] = e.rethink_s;
                 }
-            } else if !moving && inf.squads[s].soldiers[i].cover == 0 && self.bands[b].rethink[i] <= 0.0 {
+            } else if (!moving || sup > SupLevel::Normal) && inf.squads[s].soldiers[i].cover == 0 && self.bands[b].rethink[i] <= 0.0 {
+                // At rest in the open, or suppressed: the nearest free cover (a pinned man crawls there).
                 self.bands[b].rethink[i] = e.rethink_s;
                 let spots = nav.cover_spots(pos, Some(-dir), e.cover_cells, r.inf.cover_gap_m, 4, r.pc);
                 to = spots.iter().map(|s| s.0).filter(|p| p.distance(tp) <= range - e.cover_margin_m).find(free);
@@ -756,6 +915,8 @@ impl Battle {
     /// Every living soldier whose weapon is ready fires at the nearest foe he sees within its range.
     fn aim(&mut self, r: &Rules, inf: &mut Infantry, tank: &Tank, tank_alive: bool, dt: f32) -> Vec<Round> {
         let c = r.combat;
+        let sc = &r.ai.sup;
+        let routed: Vec<usize> = self.bands.iter().filter(|b| b.routed).map(|b| b.squad).collect();
         let mut rounds = Vec::new();
         for s in 0..inf.squads.len() {
             let side = inf.squads[s].side;
@@ -791,10 +952,22 @@ impl Battle {
                     }
                 }
                 let Some((d, target, at, t_moving, cover, vehicle)) = best else { continue };
-                let p = hit_chance(c, w.acc, d, w.range_m, moving, t_moving, cover, vehicle);
+                // Suppressed he aims worse, shaken worse still; pinned he fires only close; in rout not at all.
+                let (lvl, shaken) = (sc.level(inf.squads[s].soldiers[i].sup), inf.squads[s].soldiers[i].morale < r.ai.morale.shaken && inf.squads[s].soldiers[i].morale_max > 0.0);
+                if (lvl == SupLevel::Pinned && d > sc.pin_fire_m) || routed.contains(&s) {
+                    continue;
+                }
+                let mut p = hit_chance(c, w.acc, d, w.range_m, moving, t_moving, cover, vehicle);
+                if lvl > SupLevel::Normal {
+                    p *= sc.aim_k;
+                }
+                if shaken {
+                    p *= r.ai.morale.shaken_aim;
+                }
                 let (k, j) = (self.roll(), self.roll());
                 inf.squads[s].soldiers[i].cool = w.rate_s * (1.0 + c.rate_jitter * (2.0 * j - 1.0));
-                rounds.push(Round { side, from: eye, target, to: at, hit: k < p, damage: w.damage });
+                let sup = if sc.mg_roles.iter().any(|id| *id == w.id) { sc.mg } else { sc.rifle };
+                rounds.push(Round { side, from: eye, target, to: at, hit: k < p, damage: w.damage, sup });
             }
         }
         rounds
@@ -830,7 +1003,7 @@ impl Battle {
                 let d = to.xz().distance(tank.pos);
                 let p = hit_chance(c, c.coax_acc, d, c.coax_range_m, tank.speed.abs() > 0.5, t_moving, cover, false);
                 let hit = self.roll() < p;
-                rounds.push(Round { side: Side::Player, from, target, to, hit, damage: c.coax_damage });
+                rounds.push(Round { side: Side::Player, from, target, to, hit, damage: c.coax_damage, sup: r.ai.sup.mg });
             }
             None => {
                 // Nobody there: the round flies at the mouse, up to its range.
@@ -850,6 +1023,11 @@ impl Battle {
         let k = self.roll();
         let end = if round.hit { round.to } else { round.to + miss(k) };
         self.tracers.push(Tracer { from: round.from, to: end, side: round.side, age: 0.0 });
+        // Hit or not, it suppresses whoever it passes near (§7.1).
+        if let Target::Man(s, _) = round.target {
+            let side = inf.squads[s].side;
+            self.suppress(r.ai, inf, side, end.xz(), round.sup, r.ai.sup.near_m, false);
+        }
         if !round.hit {
             return;
         }
@@ -867,10 +1045,13 @@ impl Battle {
                     return;
                 }
                 m.hp -= round.damage;
+                m.morale -= r.ai.morale.hit * (round.damage / m.max_hp.max(1.0));
+                m.calm = 0.0;
                 let dead = !m.alive();
                 if dead {
                     m.path.clear();
                     m.crouch = false;
+                    self.fallen(r.ai, inf, s, i);
                 }
                 let side = inf.squads[s].side;
                 match side {

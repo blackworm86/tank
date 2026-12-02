@@ -312,6 +312,7 @@ pub struct SquadLine;
 
 /// Shows the frame while paused; writes the squad's line.
 pub fn show_pause_frame(
+    cfg: Res<crate::config::GameConfig>,
     vt: Res<Time<Virtual>>,
     view: Res<CommandView>,
     inf: Option<Res<Infantry>>,
@@ -339,7 +340,14 @@ pub fn show_pause_frame(
                 Some((OrderKind::Move, _)) => "in marcia",
             };
             let pick = if inf.selected == Some(i) { " (selezionata)" } else { "" };
-            t.push_str(&format!("Squadra {}{pick}: {alive}/{} vivi, {order}, {covered} al coperto\n", i + 1, s.soldiers.len()));
+            // Its suppression (design/enemy-ai.md §7.4): the mean of the living, and the word when it counts.
+            let sup = s.soldiers.iter().filter(|m| m.alive()).map(|m| m.sup).sum::<f32>() / alive.max(1) as f32;
+            let word = match cfg.ai.sup.level(sup) {
+                crate::systems::ai::SupLevel::Pinned => ", INCHIODATA",
+                crate::systems::ai::SupLevel::Suppressed => ", soppressa",
+                crate::systems::ai::SupLevel::Normal => "",
+            };
+            t.push_str(&format!("Squadra {}{pick}: {alive}/{} vivi, {order}, {covered} al coperto, soppressione {sup:.0}{word}\n", i + 1, s.soldiers.len()));
         }
     }
     if let Some((s, _)) = &view.status {
