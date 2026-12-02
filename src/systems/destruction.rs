@@ -25,16 +25,52 @@ use std::{
 use bevy::prelude::*;
 use serde::Deserialize;
 
-use super::physics::{Phys, PhysCfg, StepRec};
+use super::{
+    falling::{self, Falling},
+    physics::{Phys, PhysCfg, StepRec},
+};
 use crate::world::{
     VoxelMap,
     brickmap::{VoxelKind, VoxelWorld},
-    collapse::{self, Analysis, Collapse, CollapseCfg, Exec, Next, Part, Queued, Zones},
+    collapse::{self, Analysis, Collapse, CollapseCfg, Due, Exec, Next, Part, Queued, Zones},
     damage::{DamageCfg, he_sphere, strength},
     settle::{self, BreakCfg, SetDown},
     statics::StaticsParams,
-    storeys::StoreysCfg,
+    storeys::{BlockEnd, BlockRules, Crush, StoreyFail, StoreysCfg},
 };
+
+/// A falling block's record, for the run's checks (design/collapse-progressive.md section 8.2).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct BlockRec {
+    /// The zone, the storey that gave way, how the fall ended.
+    pub zone: usize,
+    /// See `zone`.
+    pub fail: usize,
+    /// See `zone`.
+    pub end: Option<BlockEnd>,
+    /// When it started to move and when it stopped (the destruction's clock).
+    pub t0: f32,
+    /// See `t0`.
+    pub t1: f32,
+    /// The top's height before and after, metres.
+    pub top0: f32,
+    /// See `top0`.
+    pub top1: f32,
+    /// The storeys crushed: seconds after the start, the storey, which way.
+    pub crushed: Vec<(f32, usize, Crush)>,
+    /// The most lean, degrees, and the farthest the top went sideways, metres.
+    pub theta_deg: f32,
+    /// See `theta_deg`.
+    pub drift_m: f32,
+    /// Chips thrown, skirt and heap voxels poured.
+    pub spalls: u32,
+    /// See `spalls`.
+    pub skirt: usize,
+    /// See `spalls`.
+    pub heap: usize,
+    /// Rapier pieces born from the zone taller than a storey while it fell (the "no pivot" check): 0.
+    pub tall_pieces: u32,
+}
 
 /// What destruction did since the start: the overlay's line and the automatic checks read it.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -73,6 +109,10 @@ pub struct DestructionStats {
     pub last_impact_t: Option<f32>,
     /// See `last_impact_t`.
     pub last_down_t: Option<f32>,
+    /// Falling blocks started, storeys crushed.
+    pub blocks: u32,
+    /// See `blocks`.
+    pub storeys_crushed: u32,
     /// The slowest step's edits, ms (births, breaks, craters, set-downs, rubble), and the slowest physics step, ms.
     pub worst_edit_ms: f64,
     /// See `worst_edit_ms`.
@@ -94,6 +134,16 @@ pub struct Destruction {
     pub puffs: Vec<Vec3>,
     /// The last physics step's numbers.
     pub last_step: StepRec,
+    /// The falling blocks (design/collapse-progressive.md section 4).
+    pub falling: Vec<Falling>,
+    /// The blocks' records, oldest first.
+    pub block_log: Vec<BlockRec>,
+    /// Blocks creaking before they start: when, the analysis's zone and the storey that gives way.
+    block_wait: Vec<(f32, usize, StoreyFail)>,
+    /// Rubble the blocks pour, oldest first: where (voxels), what, how wide, the block's zone.
+    pours: VecDeque<(IVec3, Vec<u8>, i32, usize)>,
+    storeys: StoreysCfg,
+    next_view: u64,
     vm: f32,
     solid: [bool; 256],
     bend: [bool; 256],
@@ -130,7 +180,8 @@ impl Destruction {
             zones.add(z.clone()).ok_or_else(|| format!("la zona {} non entra nella mappa", z.name))?;
         }
         let vm = map.voxel_m;
-        let params = StaticsParams::new(&map.materials, &cc.statics_rules(), vm).with_storeys(sc);
+        let mut params = StaticsParams::new(&map.materials, &cc.statics_rules(), vm).with_storeys(sc);
+        params.storey_mode = cc.storey_cut;
         zones.record_c0(&map.world, &params);
         let solid: [bool; 256] = std::array::from_fn(|m| map.world.is_solid(m as u8));
         let mut phys = Phys::new(pc.clone(), vm, hz, solid, exec);
@@ -143,6 +194,12 @@ impl Destruction {
             stats: DestructionStats::default(),
             puffs: Vec::new(),
             last_step: StepRec::default(),
+            falling: Vec::new(),
+            block_log: Vec::new(),
+            block_wait: Vec::new(),
+            pours: VecDeque::new(),
+            storeys: sc.clone(),
+            next_view: 1 << 62,
             vm,
             solid,
             bend: map.materials.bends(),
@@ -167,7 +224,7 @@ impl Destruction {
 
     /// Pieces alive, births waiting and set-downs under way: 0 when everything came to rest.
     pub fn live(&self) -> usize {
-        self.phys.pieces.len() + self.col.births.len() + self.downs.len()
+        self.phys.pieces.len() + self.col.births.len() + self.downs.len() + self.falling.len() + self.block_wait.len() + self.pours.len()
     }
 
     /// Whether anything still moves: pieces, births, set-downs, or the solver's analyses and creaks.
@@ -187,6 +244,7 @@ impl Destruction {
         self.now += dt;
         self.edit_ms = 0.0;
         self.update_collapses(map);
+        self.step_falling(map, dt);
         self.give_births(map);
         let rec = self.step_physics(&map.world, dt);
         self.settle(map, &rec);
@@ -215,6 +273,11 @@ impl Destruction {
     /// Pours `mats` as a heap from column (x, z) at height y, claiming a rubble zone where none is.
     fn pour(&mut self, world: &mut VoxelWorld, c: IVec3, mats: &[u8]) {
         let r = self.col.cfg.heap_r;
+        self.pour_r(world, c, mats, r);
+    }
+
+    /// [`Self::pour`] spreading at most `r` columns.
+    fn pour_r(&mut self, world: &mut VoxelWorld, c: IVec3, mats: &[u8], r: i32) {
         let tile = self.tile();
         let rr = IVec3::new(r, 0, r);
         self.col.zones.claim(c - rr - IVec3::Y * 64, c + rr + IVec3::ONE);
@@ -244,13 +307,20 @@ impl Destruction {
         self.edit_ms += t0.elapsed().as_secs_f64() * 1000.0;
     }
 
-    /// Step 1: the creaks that are over fall, the analyses that finished are applied.
+    /// Step 1: the creaks that are over fall, the analyses that finished are applied; a storey that gives way starts
+    /// a falling block instead (design/collapse-progressive.md section 3.4).
     fn update_collapses(&mut self, map: &mut VoxelMap) {
         for a in self.col.ripe() {
+            if self.col.zones.list[a.zone].held || self.block_start(map, &a) {
+                continue;
+            }
             self.stats.falls += 1;
             self.take(map, &a, Part::Statics);
         }
         for a in self.col.collect() {
+            if self.col.zones.list[a.zone].held || self.block_start(map, &a) {
+                continue;
+            }
             self.take(map, &a, Part::Loose);
             match self.col.statics_step(a) {
                 Next::Stands | Next::Wait => {}
@@ -263,6 +333,328 @@ impl Destruction {
                     self.take(map, &a, Part::Statics);
                 }
             }
+        }
+    }
+
+    /// The lowest storey of the analysis's zone that gives way with storeys above it, if storeys are on.
+    fn block_fail(&self, a: &Analysis) -> Option<StoreyFail> {
+        let zs = &self.col.zones.list[a.zone];
+        if !self.col.cfg.storey_cut || zs.rubble || zs.held {
+            return None;
+        }
+        let n = zs.zone.slabs.len().saturating_sub(1);
+        a.storeys.iter().find(|f| f.k + 1 < n).copied()
+    }
+
+    /// Starts a falling block for the analysis if a storey gives way: at once when its columns are gone, after a creak
+    /// of `collapse_delay` when they are only overloaded (section 3.4). The zone is held meanwhile. Whether it did.
+    fn block_start(&mut self, map: &mut VoxelMap, a: &Analysis) -> bool {
+        let Some(f) = self.block_fail(a) else { return false };
+        let zi = a.zone;
+        {
+            let s = &mut self.col.zones.list[zi];
+            s.held = true;
+            s.creak_until = None;
+            s.pending = None;
+        }
+        if f.cap > 0.0 && self.col.cfg.collapse_delay > 0.0 {
+            self.block_wait.push((self.now + self.col.cfg.collapse_delay, zi, f));
+            self.stats.creaks += 1;
+            let z = self.col.zones.list[zi].zone.clone();
+            let c = Vec3::new((z.lo[0] + z.hi[0]) as f32, z.base as f32 * 2.0 + 2.0, (z.lo[2] + z.hi[2]) as f32) * 0.5 * self.vm;
+            self.puffs.push(c);
+            return true;
+        }
+        self.block_go(map, zi, &f);
+        true
+    }
+
+    /// The block of zone `zi` starts: read from the world as it stands now.
+    fn block_go(&mut self, map: &mut VoxelMap, zi: usize, f: &StoreyFail) {
+        let zone = self.col.zones.list[zi].zone.clone();
+        let rules = BlockRules::new(&self.storeys, self.phys.cfg.gravity, self.phys.cfg.kg_per_weight);
+        let kg = self.phys.cfg.kg_per_weight;
+        let falling = Falling::new(&map.world, zi, &zone, f, &self.col.params, &self.storeys, rules, kg, self.vm, &mut self.next_view);
+        match falling {
+            Some(b) => {
+                self.stats.falls += 1;
+                self.stats.blocks += 1;
+                self.block_log.push(BlockRec { zone: zi, fail: f.k, top0: b.top0, ..Default::default() });
+                self.falling.push(b);
+            }
+            None => self.release(zi),
+        }
+    }
+
+    /// Zone `zi` is no longer held: it is analysed again at once.
+    fn release(&mut self, zi: usize) {
+        let t = self.col.t;
+        let s = &mut self.col.zones.list[zi];
+        s.held = false;
+        s.due = Due::Now;
+        s.marked_at = t;
+    }
+
+    /// The falling blocks' step (sections 4.2-4.5): the creaks that are over start, the storeys are born, the blocks
+    /// fall and crush, the skirts and the heaps are poured, the blocks that ended hand over.
+    fn step_falling(&mut self, map: &mut VoxelMap, dt: f32) {
+        let now = self.now;
+        let mut k = 0;
+        while k < self.block_wait.len() {
+            if self.block_wait[k].0 <= now {
+                let (_, zi, f) = self.block_wait.swap_remove(k);
+                self.block_go(map, zi, &f);
+            } else {
+                k += 1;
+            }
+        }
+        let births = self.storeys.block_births;
+        for bi in 0..self.falling.len() {
+            let work = self.falling[bi].step(dt, births, now);
+            for k in work.births {
+                let t0 = Instant::now();
+                let zi = self.falling[bi].zone;
+                let p = &mut self.falling[bi].parts[k];
+                falling::take_out(&mut map.world, &mut self.col.zones, zi, p, self.col.t);
+                let (lo, hi) = (p.lo, p.lo + p.size);
+                self.phys.note_box(lo, hi);
+                self.edit_ms += t0.elapsed().as_secs_f64() * 1000.0;
+            }
+            for (k, way) in work.crushed {
+                self.crushed_storey(map, bi, k);
+                let f = &self.falling[bi];
+                let t = f.t0.map_or(0.0, |t0| now - t0);
+                if let Some(r) = self.block_log.iter_mut().rev().find(|r| r.zone == f.zone) {
+                    r.crushed.push((t, k, way));
+                }
+                self.stats.storeys_crushed += 1;
+            }
+            let vm = self.vm;
+            self.falling[bi].pose(vm);
+        }
+        // The blocks that ended.
+        let mut bi = 0;
+        while bi < self.falling.len() {
+            if self.falling[bi].ended().is_some() && !self.falling[bi].closing {
+                self.block_close(map, bi);
+            }
+            let zi = self.falling[bi].zone;
+            if self.falling[bi].closing && !self.pours.iter().any(|p| p.3 == zi) {
+                self.block_hand_over(map, bi);
+                continue;
+            }
+            bi += 1;
+        }
+        self.pour_some(map);
+    }
+
+    /// A storey crushed (section 4.3): its skirt on the ground round the footprint, its dust, its chips.
+    fn crushed_storey(&mut self, map: &mut VoxelMap, bi: usize, k: usize) {
+        let c = self.storeys.clone();
+        let vm = self.vm;
+        let (cols, at_y, zi, (centre, half)) = {
+            let f = &self.falling[bi];
+            (f.parts[k].mats(&self.solid, true), f.parts[k].pos.y, f.zone, f.footprint())
+        };
+        let n = cols.len();
+        let eject = ((n as f32 * c.eject_frac).round() as usize).min(n);
+        let dust = ((n as f32 * c.dust_frac).round() as usize).min(n - eject);
+        self.stats.dust += dust;
+        let room = self.col.cfg.awake_cap.saturating_sub(self.phys.awake());
+        let chips = (((eject as f32 * c.spall_frac) / 8.0).round() as usize).min(c.spall_max as usize).min(room);
+        let sides = [Vec2::X, Vec2::NEG_X, Vec2::Y, Vec2::NEG_Y];
+        // The chips: 2 x 2 x 2 voxels from the edges, outwards at spall_v.
+        for i in 0..chips {
+            let s = sides[i % 4];
+            let along = ((i / 4) as f32 * 0.37).fract() * 2.0 - 1.0;
+            let e = centre + s * (half + Vec2::splat(0.5)) + Vec2::new(-s.y, s.x) * along * half * 0.8;
+            let m = cols[(i * 97) % n.max(1)];
+            let pos = Vec3::new(e.x, at_y, e.y);
+            let vel = Vec3::new(s.x, 0.4, s.y) * c.spall_v;
+            let vol: Vec<u8> = (0..8).flat_map(|_| [m, 0]).collect();
+            let half_m = Vec3::splat(vm);
+            let kg = 8.0 * self.col.params.weight[m as usize].max(0.05) * self.phys.cfg.kg_per_weight;
+            let j = self.phys.spawn_piece(pos, Quat::IDENTITY, &[(Vec3::ZERO, half_m)], half_m, kg, m, vel, None);
+            let p = &mut self.phys.pieces[j];
+            p.vol = Some(vol);
+            p.world = true;
+        }
+        if let Some(r) = self.block_log.iter_mut().rev().find(|r| r.zone == zi) {
+            r.spalls += chips as u32;
+        }
+        // The skirt: what is left of the eject, on the ground beside each side.
+        let skirt: Vec<u8> = cols.iter().take(eject.saturating_sub(chips * 8)).map(|&m| self.rubble_of(m)).collect();
+        let [nx, _, _] = map.world.dims();
+        let q = skirt.len().div_ceil(4).max(1);
+        for (i, part) in skirt.chunks(q).enumerate() {
+            let s = sides[i % 4];
+            let e = (centre + s * (half + Vec2::splat(vm))) / vm;
+            let (x, z) = (e.x.floor() as i32, e.y.floor() as i32);
+            let y = if x >= 0 && z >= 0 && (x as usize) < nx { i32::from(map.world.heights()[x as usize + nx * z as usize]) + 1 } else { 0 };
+            self.pours.push_back((IVec3::new(x, y, z), part.to_vec(), self.col.cfg.heap_r, zi));
+            if let Some(r) = self.block_log.iter_mut().rev().find(|r| r.zone == zi) {
+                r.skirt += part.len();
+            }
+            self.puffs.push(Vec3::new(e.x * vm, at_y, e.y * vm));
+        }
+    }
+
+    /// A block ended (section 4.5): the packed storeys' slabs and the rubble kept under them are queued as one heap on
+    /// the footprint; a storey born and never crushed below goes back; past the lean limit the storeys above go to
+    /// Rapier as one body now.
+    fn block_close(&mut self, map: &mut VoxelMap, bi: usize) {
+        let keep = (1.0 - self.storeys.eject_frac - self.storeys.dust_frac).max(0.0);
+        let vm = self.vm;
+        let now = self.now;
+        let end = self.falling[bi].ended();
+        let zi = self.falling[bi].zone;
+        let mut heap = Vec::new();
+        for k in self.falling[bi].packed() {
+            let p = &self.falling[bi].parts[k];
+            heap.extend(p.mats(&self.solid, false));
+            let cols = p.mats(&self.solid, true);
+            heap.extend(cols.iter().take((cols.len() as f32 * keep).round() as usize));
+            self.falling[bi].parts[k].gone = true;
+        }
+        for k in self.falling[bi].untouched() {
+            let p = &mut self.falling[bi].parts[k];
+            falling::put_back(&mut map.world, p);
+            let (lo, hi) = (p.lo, p.lo + p.size);
+            self.phys.note_box(lo, hi);
+        }
+        let (centre, _) = self.falling[bi].footprint();
+        let top = (self.falling[bi].top / vm).ceil() as i32;
+        let heap: Vec<u8> = heap.iter().map(|&m| self.rubble_of(m)).collect();
+        let r = self.storeys.block_heap_r;
+        let c = IVec3::new((centre.x / vm).floor() as i32, top, (centre.y / vm).floor() as i32);
+        let f = &self.falling[bi];
+        if let Some(rec) = self.block_log.iter_mut().rev().find(|r| r.zone == zi) {
+            rec.end = end;
+            rec.t0 = f.t0.unwrap_or(now);
+            rec.t1 = now;
+            rec.theta_deg = f.block.theta_max.to_degrees();
+            rec.drift_m = f.drift;
+            rec.top1 = f.top;
+            rec.heap = heap.len();
+        }
+        // Poured in slices of at most half a step's budget, so the skirt keeps pace.
+        let slice = (self.storeys.pour_per_step / 2).max(1);
+        for part in heap.chunks(slice) {
+            self.pours.push_back((c, part.to_vec(), r, zi));
+        }
+        if end == Some(BlockEnd::Topple) {
+            self.topple(bi);
+        }
+        self.falling[bi].closing = true;
+    }
+
+    /// The storeys above the front of block `bi` go to Rapier as one body, with the block's speed and spin.
+    fn topple(&mut self, bi: usize) {
+        let vm = self.vm;
+        let ks = self.falling[bi].intact_above();
+        if ks.is_empty() {
+            return;
+        }
+        let f = &self.falling[bi];
+        let first = &f.parts[ks[0]];
+        let (sx, sz) = (first.size.x, first.size.z);
+        let sy: i32 = ks.iter().map(|&k| f.parts[k].size.y).sum();
+        let mut vol = vec![0u8; 2 * (sx * sy * sz) as usize];
+        let mut y0 = 0;
+        for &k in &ks {
+            let p = &f.parts[k];
+            for z in 0..sz {
+                for y in 0..p.size.y {
+                    for x in 0..sx {
+                        let i = 2 * (x + sx * (y + p.size.y * z)) as usize;
+                        let o = 2 * (x + sx * (y0 + y + sy * z)) as usize;
+                        vol[o] = p.vol[i];
+                        vol[o + 1] = p.vol[i + 1];
+                    }
+                }
+            }
+            y0 += p.size.y;
+        }
+        // The body's centre: the lowest storey's centre moved up by half the stack less half its own height, turned.
+        let (pos, rot) = (first.pos, first.rot);
+        let up = rot * Vec3::Y * ((sy - first.size.y) as f32 * 0.5 * vm);
+        let at = pos + up;
+        let (vel, ang) = f.velocity_at(at);
+        self.spawn_vol(vol, IVec3::new(sx, sy, sz), at, rot, vel, ang);
+        for &k in &ks {
+            self.falling[bi].parts[k].gone = true;
+        }
+    }
+
+    /// A volume of `size` voxels as a Rapier piece set down and broken by the rules of P3.
+    fn spawn_vol(&mut self, vol: Vec<u8>, size: IVec3, pos: Vec3, rot: Quat, vel: Vec3, ang: Vec3) -> Option<usize> {
+        let vm = self.vm;
+        let occ: Vec<bool> = vol.chunks_exact(2).map(|q| self.solid[q[0] as usize]).collect();
+        if !occ.iter().any(|&o| o) {
+            return None;
+        }
+        let (boxes, _) = collapse::part_boxes(&occ, size, self.col.cfg.max_boxes);
+        let sv = size.as_vec3();
+        let boxes: Vec<(Vec3, Vec3)> = boxes.iter().map(|&(a, c)| (((a + c).as_vec3() * 0.5 - sv * 0.5) * vm, (c - a).as_vec3() * 0.5 * vm)).collect();
+        let mut seen = [0u32; 256];
+        let mut wt = 0.0;
+        for q in vol.chunks_exact(2) {
+            if self.solid[q[0] as usize] {
+                seen[q[0] as usize] += 1;
+                wt += self.col.params.weight[q[0] as usize];
+            }
+        }
+        let mat = (0..256).max_by_key(|&m| seen[m]).unwrap_or(0) as u8;
+        let kg = wt * self.phys.cfg.kg_per_weight;
+        let i = self.phys.spawn_piece(pos, rot, &boxes, sv * 0.5 * vm, kg, mat, vel, None);
+        self.phys.set_angvel(i, ang);
+        let p = &mut self.phys.pieces[i];
+        p.vol = Some(vol);
+        p.world = true;
+        self.stats.births += 1;
+        Some(i)
+    }
+
+    /// The heap of block `bi` is in: the intact storeys on top go to Rapier as pieces, the block goes, its zone is
+    /// analysed again.
+    fn block_hand_over(&mut self, _map: &mut VoxelMap, bi: usize) {
+        for k in self.falling[bi].intact_above() {
+            let f = &self.falling[bi];
+            let p = &f.parts[k];
+            let (vel, ang) = f.velocity_at(p.pos);
+            let (vol, size, pos, rot) = (p.vol.clone(), p.size, p.pos, p.rot);
+            self.spawn_vol(vol, size, pos, rot, vel, ang);
+            self.falling[bi].parts[k].gone = true;
+        }
+        let f = self.falling.swap_remove(bi);
+        // The zone keeps the storeys still standing; the rest of it is rubble now, with no storeys of its own.
+        let m = f.standing();
+        let s = &mut self.col.zones.list[f.zone];
+        if m >= 1 {
+            s.zone.slabs.truncate(m + 1);
+            s.c0.truncate(m);
+        } else {
+            // Nothing of it stands: what is there is rubble, its analysis is the flood alone (as the heaps of P3).
+            s.zone.slabs.clear();
+            s.c0.clear();
+            s.rubble = true;
+        }
+        self.release(f.zone);
+    }
+
+    /// Pours the blocks' rubble, oldest first, at most `pour_per_step` voxels a step.
+    fn pour_some(&mut self, map: &mut VoxelMap) {
+        let mut budget = self.storeys.pour_per_step;
+        while budget > 0 {
+            let Some((c, mut mats, r, zi)) = self.pours.pop_front() else { break };
+            if mats.len() > budget {
+                let rest = mats.split_off(budget);
+                self.pours.push_front((c, rest, r, zi));
+            }
+            budget -= mats.len();
+            let t0 = Instant::now();
+            self.pour_r(&mut map.world, c, &mats, r);
+            self.edit_ms += t0.elapsed().as_secs_f64() * 1000.0;
         }
     }
 
