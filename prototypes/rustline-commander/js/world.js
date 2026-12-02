@@ -1352,7 +1352,7 @@ function reachSpotNear(x, z, veh) {
 function findPath(sx, sz, tx, tz, maxStep = 1, maxNodes = 7000, maxDrop = maxStep, natStep = maxStep) {
   const N = world.N;
   if (PF.N !== N) { PF.N = N; PF.g = new Float32Array(N * N); PF.from = new Int32Array(N * N); PF.stamp = new Uint32Array(N * N); PF.closed = new Uint32Array(N * N); PF.cur = 0; }
-  PF.cur++;
+  PF.cur++; PF.found = true; // no search at all (off the map, no ground near the goal) costs nothing to try again
   const ax = Math.floor(sx), az = Math.floor(sz);
   // a goal off the map: the nearest point on its edge (not no way at all, which leaves a unit standing there)
   let bx = Math.max(1, Math.min(N - 2, Math.floor(tx))), bz = Math.max(1, Math.min(N - 2, Math.floor(tz)));
@@ -1363,6 +1363,7 @@ function findPath(sx, sz, tx, tz, maxStep = 1, maxNodes = 7000, maxDrop = maxSte
     if (!best) return []; bx = best[0]; bz = best[1];
   }
   const H = PF.heap; H.size = 0;
+  const pt = PERF.on ? performance.now() : 0; // iteration 191: timed for the F2 panel
   const s = ax + N * az, goal = bx + N * bz, hm = world.hmap;
   const tight = natStep > maxStep && hardNear(ax, az); // a hull already beside a wall may leave it by the cells next to it
   PF.stamp[s] = PF.cur; PF.g[s] = 0; PF.from[s] = -1; H.push(s, 0);
@@ -1405,6 +1406,8 @@ function findPath(sx, sz, tx, tz, maxStep = 1, maxNodes = 7000, maxDrop = maxSte
       }
     }
   }
+  PF.found = found; // iteration 191: false when the search ran out (a goal it could not reach): setDest remembers it
+  if (pt) { const d = performance.now() - pt; perfAdd('↳ di cui ricerche di percorso', d); if (!found) perfAdd('↳ di cui ricerche senza meta', d); }
   const end = found ? goal : bestNode, out = [];
   let c = end;
   while (c !== -1 && c !== s) { out.push({ x: (c % N) + 0.5, z: ((c / N) | 0) + 0.5 }); c = PF.from[c]; }

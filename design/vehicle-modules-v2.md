@@ -421,6 +421,25 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Il calo a 10 fps: le ricerche di percorso verso una meta irraggiungibile (iterazione 191). Dal regista: "ecco uno
+  screen di un calo del framerate pazzesco; analizza e trova il problema" (F2: "soldati, nemici e mezzi" 94.8 ms per
+  frame, 4 passi per frame, il passo più caro 30 ms; fiume, nebbia, cani e predoni sulla riva).
+  - Il meccanismo: una meta che non si raggiunge (un'isola, la riva opposta, il carro in acqua) fa girare l'A* fino al
+    suo tetto di nodi (12000 per un soldato, 9000 e poi 40000 per un mezzo): 7-25 ms a ricerca. La via che torna
+    finisce alla cella raggiungibile più vicina, quindi l'unità arriva subito "in fondo" e al pensiero dopo (0,4-0,9 s)
+    chiede un'altra ricerca. Chi vede il bersaglio smette (si ferma e spara); con la nebbia nessuno lo vede, e ognuno
+    ricomincia. Una dozzina di unità così fa circa 24 ms a passo.
+  - La correzione: `findPath` dice se ha raggiunto la meta (`PF.found`). `setDest` ricorda una meta mancata
+    (`m.noWay`) e per `path_fail_wait` secondi (4) non la cerca di nuovo, se la nuova meta sta entro `path_fail_r`
+    metri (8, o 0,3 della distanza) da quella mancata. Una ricerca riuscita cancella il ricordo. Una meta che si
+    sposta davvero (il carro esce dall'acqua) si cerca subito.
+  - Il pannello F2 ha due righe nuove: "↳ di cui ricerche di percorso" e "↳ di cui ricerche senza meta". Sono già
+    contate dentro le voci sopra di loro.
+  - Non riprodotto alla lettera. Nelle mie scene di prova (un anello d'acqua intorno a un'isola, 12-16 predoni in caccia)
+    le ricerche fallite c'erano, ma i predoni vedevano il bersaglio e smettevano. Il costo restava 1,5-4 ms a passo,
+    con e senza la correzione. La correzione toglie la ripetizione (una ricerca fallita ogni 4 s per unità al posto
+    di una a ogni pensiero), ma non è misurata sulla scena dello screenshot.
+  - Prova: `i191_f2_ricerche_percorso`.
 - Il cecchino, il mortaista e lo straccione dell'Orda dai loro concept; il deposito è un edificio (iterazione 190).
   Dal regista: "ho caricato straccione, cecchino e mortarista; lavoraci. il deposito è un edificio, dovremo generarlo
   in voxel come qualunque altro edificio!"
