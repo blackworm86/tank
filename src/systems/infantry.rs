@@ -349,7 +349,8 @@ impl Infantry {
 }
 
 impl Soldier {
-    fn new(role: usize, pos: Vec2, y: f32, heading: f32, hp: f32) -> Self {
+    /// A man of role `role` (an index in `[[role]]`) standing at `pos`, feet at `y`, facing `heading`, with `hp`.
+    pub fn new(role: usize, pos: Vec2, y: f32, heading: f32, hp: f32) -> Self {
         Self {
             role,
             pos,

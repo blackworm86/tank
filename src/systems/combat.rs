@@ -13,10 +13,13 @@
 //! - a shell's blast hurts raiders within the round's blast radius × 1.8, linearly less to its edge; the player's own
 //!   men are spared (no friendly fire since the JS's iteration 170);
 //! - the tank above `crush_speed` runs over the raiders under its hull's box (unitstep.js:129-141);
-//! - a raider band patrols its waypoints until one of its men sees a foe or is hit. Then the band is alert: each man
-//!   keeps to 0.75 of his range from where the foe was last seen, closing in beyond it and backing off under 0.6 of
-//!   it, and looks for cover near there every few seconds. It calms down 14 s after the last sighting, dives aside
-//!   from a hull driving at it, and runs off once it has lost 0.6 of its men.
+//! - a raider band patrols its waypoints. What its men see and hear moves it between the states of design/enemy-ai.md
+//!   §4.1 (A1, the rules in `ai.rs`): a noise or a quiet foe glimpsed far makes it suspicious (it stops, takes cover
+//!   and sends two men to look); a foe noticed, or a man hit, engages it. Engaged, each man keeps to 0.75 of his
+//!   range from where the foe was last known, held on the band's leash, closing in beyond it and backing off under
+//!   0.6 of it, and looks for cover near there every few seconds. Nobody seen for `lose_s`: it searches the last
+//!   point it knew, then goes back to its round. It dives aside from a hull driving at it and runs off once it has
+//!   lost 0.6 of its men.
 //!
 //! Not ported yet: morale (shaken, broken), suppression, chipped cover, stray rounds, the rounds that strike walls,
 //! the raiders' other weapons.
@@ -25,6 +28,7 @@ use bevy::prelude::*;
 use serde::Deserialize;
 
 use super::{
+    ai::{AiCfg, BandState, Contact, Noise, NoiseKind, Post, in_view, leashed, noticed, timed},
     infantry::{Infantry, InfantryCfg, RoleDef, Side, claim_spot},
     pathing::{NavGrid, PathCfg},
     tank::{Tank, TankCfg, ang_diff},
@@ -104,12 +108,8 @@ pub struct EnemyCfg {
     pub role: String,
     /// See `role`.
     pub hp: f32,
-    /// How far a raider sees, metres (config.js `raider_sight`).
-    pub sight_m: f32,
     /// A raider thinks again every `think_s[0]` to `think_s[1]` seconds.
     pub think_s: [f32; 2],
-    /// An alert band calms down this long after it last saw a foe, seconds.
-    pub calm_s: f32,
     /// The distance an alert raider keeps from the foe, as a share of his range; he closes in beyond it plus
     /// `close_extra_m` and backs off under it × `back_k`.
     pub band_k: f32,
@@ -146,6 +146,8 @@ pub struct Rules<'a> {
     pub combat: &'a CombatCfg,
     /// `[enemy]`.
     pub enemy: &'a EnemyCfg,
+    /// `[ai]`: what the raiders see and hear.
+    pub ai: &'a AiCfg,
     /// `[infantry]`.
     pub inf: &'a InfantryCfg,
     /// `[[role]]`.
@@ -183,18 +185,20 @@ pub struct Tracer {
 pub struct Band {
     /// Its squad in [`Infantry::squads`].
     pub squad: usize,
-    /// It knows there are foes about, and when and where it last saw one.
-    pub alert: bool,
-    /// See `alert`.
+    /// What it is doing (design/enemy-ai.md §4.1) and since when, game seconds.
+    pub state: BandState,
+    /// See `state`.
+    pub since: f32,
+    /// When one of its men last saw a foe.
     pub seen_t: f32,
-    /// See `alert`.
-    pub last: Option<Vec2>,
-    /// Its patrol's waypoints and the one it walks to.
+    /// The foe it knows of: where, give or take how much, since when.
+    pub contact: Option<Contact>,
+    /// Where it belongs, which sets its leash.
+    pub post: Post,
+    /// Its patrol's waypoints (its route, for the leash) and the one it walks to.
     pub wps: Vec<Vec2>,
     /// See `wps`.
     pub wp: usize,
-    /// It runs away.
-    pub retreating: bool,
     think: Vec<f32>,
     rethink: Vec<f32>,
 }
@@ -220,6 +224,10 @@ pub struct Battle {
     pub shots: u32,
     /// See `shots`.
     pub hits: u32,
+    /// The Horde's board of contacts: what its bands have seen or heard, with how sure and how old (D1: no band knows
+    /// more than the board).
+    pub board: Vec<Contact>,
+    noises: Vec<Noise>,
     coax_cool: f32,
     rng: u64,
 }
@@ -301,6 +309,8 @@ impl Battle {
             losses: 0,
             shots: 0,
             hits: 0,
+            board: Vec::new(),
+            noises: Vec::new(),
             coax_cool: 0.0,
             rng: seed | 1,
         }
@@ -309,7 +319,18 @@ impl Battle {
     /// The mind of the raider squad `squad` of `men` men, patrolling `wps`.
     pub fn add_band(&mut self, squad: usize, men: usize, wps: Vec<Vec2>) {
         let think = (0..men).map(|i| i as f32 * 0.1).collect();
-        self.bands.push(Band { squad, alert: false, seen_t: 0.0, last: None, wps, wp: 0, retreating: false, think, rethink: vec![0.0; men] });
+        self.bands.push(Band {
+            squad,
+            state: BandState::Calm,
+            since: 0.0,
+            seen_t: 0.0,
+            contact: None,
+            post: Post::Patrol,
+            wps,
+            wp: 0,
+            think,
+            rethink: vec![0.0; men],
+        });
     }
 
     /// A number in [0, 1) from the fight's dice (xorshift64*).
@@ -322,14 +343,50 @@ impl Battle {
         (x.wrapping_mul(0x2545_f491_4f6c_dd1d) >> 40) as f32 / (1u64 << 24) as f32
     }
 
-    /// The band of raider squad `s`, alerted by a foe at `at`.
-    fn alert(&mut self, s: usize, at: Vec2) {
+    /// A noise made at `at`: the bands that hear it learn of it at their next step.
+    pub fn hear(&mut self, kind: NoiseKind, at: Vec2) {
+        self.noises.push(Noise { at, kind });
+    }
+
+    /// A point up to `err_m` from the true one, uniform on the disc (the dice).
+    fn scatter(&mut self, err_m: f32) -> Vec2 {
+        let (a, k) = (self.roll() * std::f32::consts::TAU, self.roll().sqrt());
+        Vec2::new(a.sin(), a.cos()) * err_m * k
+    }
+
+    /// Band `b` learns of a foe: a contact seen engages it; a noise or a glimpse makes a band at ease suspicious (and
+    /// moves a search). A retreating band does not turn back. Every contact goes on the board.
+    fn sense(&mut self, ai: &AiCfg, b: usize, c: Contact) {
         let t = self.t;
-        if let Some(b) = self.bands.iter_mut().find(|b| b.squad == s) {
-            b.alert = true;
-            b.seen_t = t;
-            b.last = Some(at);
+        let band = &mut self.bands[b];
+        match (band.state, c.seen) {
+            (BandState::Retreating, _) | (BandState::Engaged, false) => {}
+            (state, true) => {
+                if state != BandState::Engaged {
+                    band.state = BandState::Engaged;
+                    band.since = t;
+                }
+                band.seen_t = t;
+                band.contact = Some(c);
+            }
+            (BandState::Calm | BandState::Suspicious | BandState::Searching, false) => {
+                if band.state == BandState::Calm {
+                    band.state = BandState::Suspicious;
+                    band.rethink.iter_mut().for_each(|r| *r = 0.0);
+                }
+                band.since = t;
+                band.contact = Some(c);
+            }
         }
+        match self.board.iter_mut().find(|o| o.at.distance(c.at) <= o.err_m + c.err_m + ai.board_merge_m) {
+            Some(o) => *o = c,
+            None => self.board.push(c),
+        }
+    }
+
+    /// The band of raider squad `s`, if it has one.
+    fn band_of(&self, s: usize) -> Option<usize> {
+        self.bands.iter().position(|b| b.squad == s)
     }
 
     /// One fixed step: the raiders think, everyone fires, the coax fires at `coax_at` (the mouse, while the right
@@ -341,6 +398,9 @@ impl Battle {
             t.age < r.combat.tracer_s
         });
         let tank_alive = self.tank_hp > 0.0;
+        if tank_alive && tank.speed.abs() > r.tank.march_m_s {
+            self.hear(NoiseKind::Engine, tank.pos);
+        }
         self.think(r, inf, tank, tank_alive, dt);
         let mut rounds = self.aim(r, inf, tank, tank_alive, dt);
         if tank_alive {
@@ -355,8 +415,9 @@ impl Battle {
     }
 
     /// A shell's blast at `at` (metres) of radius `radius_m`, `damage` at its middle: the raiders within it are hurt,
-    /// and their band alerted.
-    pub fn blast(&mut self, inf: &mut Infantry, at: Vec3, radius_m: f32, damage: f32, tank_pos: Vec2) {
+    /// and their band engaged — toward where it heard the gun, `tank_pos` give or take `hear_gun_err_m`, not the
+    /// tank's own spot (design/enemy-ai.md §1.2).
+    pub fn blast(&mut self, ai: &AiCfg, inf: &mut Infantry, at: Vec3, radius_m: f32, damage: f32, tank_pos: Vec2) {
         for s in 0..inf.squads.len() {
             if inf.squads[s].side != Side::Raider {
                 continue;
@@ -373,8 +434,10 @@ impl Battle {
                     }
                 }
             }
-            if hurt {
-                self.alert(s, tank_pos);
+            if hurt && let Some(b) = self.band_of(s) {
+                let at = tank_pos + self.scatter(ai.hear_gun_err_m);
+                let t = self.t;
+                self.sense(ai, b, Contact { at, err_m: ai.hear_gun_err_m, t, seen: true });
             }
         }
     }
@@ -383,23 +446,41 @@ impl Battle {
     fn think(&mut self, r: &Rules, inf: &mut Infantry, tank: &Tank, tank_alive: bool, dt: f32) {
         let e = r.enemy;
         // The foes they can look for: the player's men and the tank.
-        let mut foes: Vec<Vec3> = Vec::new();
+        // The foes they can look for: the player's men and the tank, each with whether he is quiet (a man crouched
+        // and still, the tank at the infantry's pace).
+        let mut foes: Vec<(Vec3, bool)> = Vec::new();
         for s in inf.squads.iter().filter(|s| s.side == Side::Player) {
             for m in s.soldiers.iter().filter(|m| m.alive()) {
-                foes.push(Vec3::new(m.pos.x, m.y + r.combat.eye_m, m.pos.y));
+                foes.push((Vec3::new(m.pos.x, m.y + r.combat.eye_m, m.pos.y), m.crouch && !m.moving()));
             }
         }
         if tank_alive {
-            foes.push(Vec3::new(tank.pos.x, tank.y + r.combat.tank_mid_m, tank.pos.y));
+            foes.push((Vec3::new(tank.pos.x, tank.y + r.combat.tank_mid_m, tank.pos.y), tank.speed.abs() <= r.tank.march_m_s));
         }
+        // What was heard since the last step: a point off by the noise's error, for each band with a man in earshot.
+        for noise in std::mem::take(&mut self.noises) {
+            let (reach, err) = r.ai.hearing(noise.kind);
+            for b in 0..self.bands.len() {
+                let near = inf.squads.get(self.bands[b].squad).is_some_and(|q| q.soldiers.iter().any(|m| m.alive() && m.pos.distance(noise.at) <= reach));
+                if near {
+                    let at = noise.at + self.scatter(err);
+                    let t = self.t;
+                    self.sense(r.ai, b, Contact { at, err_m: err, t, seen: false });
+                }
+            }
+        }
+        let keep = r.ai.lose_s + r.ai.search_s;
+        let now = self.t;
+        self.board.retain(|c| now - c.t <= keep);
         for b in 0..self.bands.len() {
             let s = self.bands[b].squad;
             let Some(squad) = inf.squads.get(s) else { continue };
             let n = squad.soldiers.len();
             let alive = squad.soldiers.iter().filter(|m| m.alive()).count();
             // A band that has lost enough men runs off, once.
-            if !self.bands[b].retreating && alive > 0 && (n - alive) as f32 >= e.retreat_losses * n as f32 {
-                self.bands[b].retreating = true;
+            if self.bands[b].state != BandState::Retreating && alive > 0 && (n - alive) as f32 >= e.retreat_losses * n as f32 {
+                self.bands[b].state = BandState::Retreating;
+                self.bands[b].since = self.t;
                 for i in 0..n {
                     let m = &inf.squads[s].soldiers[i];
                     if !m.alive() {
@@ -413,12 +494,17 @@ impl Battle {
                     }
                 }
             }
-            // A quiet band walks on once every man stands at its waypoint.
+            // The clock: a foe lost is searched for, a search or a suspicion ends; a band at ease walks on once every
+            // man stands at its waypoint.
             let band = &mut self.bands[b];
-            if band.alert && self.t - band.seen_t > e.calm_s {
-                band.alert = false;
+            if let Some(next) = timed(r.ai, band.state, band.since, band.seen_t, self.t) {
+                band.state = next;
+                band.since = self.t;
+                if next == BandState::Calm {
+                    band.contact = None;
+                }
             }
-            if !band.alert && !band.wps.is_empty() {
+            if band.state == BandState::Calm && !band.wps.is_empty() {
                 let wp = band.wps[band.wp];
                 let all_there = inf.squads[s].soldiers.iter().filter(|m| m.alive()).all(|m| !m.moving() && m.pos.distance(wp) < r.inf.ring_m + 2.0);
                 if all_there {
@@ -443,23 +529,34 @@ impl Battle {
 
     /// One raider's thought: what he sees, then where he goes.
     #[allow(clippy::too_many_arguments)]
-    fn think_one(&mut self, r: &Rules, inf: &mut Infantry, tank: &Tank, tank_alive: bool, foes: &[Vec3], b: usize, i: usize) {
+    fn think_one(&mut self, r: &Rules, inf: &mut Infantry, tank: &Tank, tank_alive: bool, foes: &[(Vec3, bool)], b: usize, i: usize) {
         let e = r.enemy;
         let s = self.bands[b].squad;
         let man = &inf.squads[s].soldiers[i];
-        let (pos, moving, dest) = (man.pos, man.moving(), man.dest);
+        let (pos, moving, dest, heading) = (man.pos, man.moving(), man.dest, man.heading);
         let eye = Vec3::new(pos.x, man.y + r.combat.eye_m, pos.y);
         let range = r.roles.get(man.role).map_or(20.0, |d| d.range_m);
+        // The nearest foe in view (his sight, his cone at ease) and in line: noticed it engages, glimpsed it is a
+        // suspicion.
+        let state = self.bands[b].state;
         let seen = foes
             .iter()
-            .filter(|f| f.xz().distance(pos) <= e.sight_m && sees(&inf.nav, eye, **f))
-            .min_by(|a, b| a.xz().distance(pos).total_cmp(&b.xz().distance(pos)));
-        if let Some(f) = seen {
-            self.alert(s, f.xz());
+            .filter(|(f, _)| in_view(r.ai, state, heading, f.xz() - pos) && sees(&inf.nav, eye, *f))
+            .min_by(|a, b| a.0.xz().distance(pos).total_cmp(&b.0.xz().distance(pos)));
+        if let Some(&(f, quiet)) = seen {
+            let t = self.t;
+            let at = f.xz();
+            self.sense(r.ai, b, Contact { at, err_m: 0.0, t, seen: noticed(r.ai, at.distance(pos), quiet) });
         }
+        let band = &self.bands[b];
+        let leash = band.post.leash(r.ai);
+        let known = band.contact.map(|c| leashed(&band.wps, leash, c.at));
+        // His rank among the living men: the first `scouts` go to look.
+        let rank = inf.squads[s].soldiers[..i].iter().filter(|m| m.alive()).count();
         let nav = &inf.nav;
         let go = |p: Vec2| claim_spot(nav, r.pc, p, &[], r.inf);
         let mut to: Option<Vec2> = None;
+        let mut stop = false;
         // A hull driving at him: a dive aside.
         let fwd = Vec2::new(tank.heading.sin(), tank.heading.cos()) * tank.speed.signum();
         let off = pos - tank.pos;
@@ -467,23 +564,49 @@ impl Battle {
         if tank_alive && tank.speed.abs() > 0.5 && off.length() < near && off.normalize_or_zero().dot(fwd) > e.flee_cos {
             let side = if fwd.perp_dot(off) > 0.0 { fwd.perp() } else { -fwd.perp() };
             to = go(pos + side * e.flee_side_m);
-        } else if self.bands[b].retreating {
+        } else if self.bands[b].state == BandState::Retreating {
             // Running away: on he goes.
-        } else if !self.bands[b].alert {
+        } else if self.bands[b].state == BandState::Suspicious {
+            if let Some(k) = known {
+                if rank < r.ai.scouts {
+                    // A scout walks to look at the point.
+                    if dest.is_none_or(|d| d.distance(k) > r.inf.ring_m + 1.0) {
+                        to = go(k);
+                    }
+                } else if moving && self.bands[b].rethink[i] <= 0.0 {
+                    // The others stop where they are, and take cover facing the point.
+                    stop = true;
+                } else if !moving && inf.squads[s].soldiers[i].cover == 0 && self.bands[b].rethink[i] <= 0.0 {
+                    self.bands[b].rethink[i] = e.rethink_s;
+                    let dir = (k - pos).normalize_or(Vec2::X);
+                    let spots = nav.cover_spots(pos, Some(dir), e.cover_cells, r.inf.cover_gap_m, 1, r.pc);
+                    to = spots.first().map(|s| s.0);
+                }
+            }
+        } else if self.bands[b].state == BandState::Searching {
+            // All go to the last point known, a ring round it.
+            if let Some(k) = known {
+                let a = i as f32 / inf.squads[s].soldiers.len().max(1) as f32 * std::f32::consts::TAU;
+                let want = k + Vec2::new(a.sin(), a.cos()) * r.inf.ring_m;
+                if dest.is_none_or(|d| d.distance(want) > 1.5) {
+                    to = go(want);
+                }
+            }
+        } else if self.bands[b].state == BandState::Calm {
             let band = &self.bands[b];
             if let Some(&wp) = band.wps.get(band.wp) {
                 let a = i as f32 / inf.squads[s].soldiers.len().max(1) as f32 * std::f32::consts::TAU;
                 let want = wp + Vec2::new(a.sin(), a.cos()) * r.inf.ring_m;
-                if !moving && dest.is_none_or(|d| d.distance(want) > 1.5) {
+                if dest.is_none_or(|d| d.distance(want) > 1.5) {
                     to = go(want);
                 }
             }
-        } else if let Some(tp) = self.bands[b].last {
+        } else if let Some(tp) = known {
             let keep = range * e.band_k;
             let d = pos.distance(tp);
             let dir = (pos - tp).normalize_or(Vec2::X);
             if d > keep + e.close_extra_m || d < keep * e.back_k {
-                let want = tp + dir * keep;
+                let want = leashed(&self.bands[b].wps, leash, tp + dir * keep);
                 if !moving || dest.is_none_or(|p| p.distance(want) > e.close_extra_m) {
                     to = go(want);
                     self.bands[b].rethink[i] = e.rethink_s;
@@ -493,6 +616,9 @@ impl Battle {
                 let spots = nav.cover_spots(pos, Some(-dir), e.cover_cells, r.inf.cover_gap_m, 1, r.pc);
                 to = spots.first().map(|s| s.0).filter(|p| p.distance(tp) <= range - e.cover_margin_m);
             }
+        }
+        if stop {
+            inf.squads[s].soldiers[i].path.clear();
         }
         if let Some(p) = to {
             let Infantry { squads, nav, .. } = &mut *inf;
@@ -556,6 +682,7 @@ impl Battle {
             return;
         }
         self.coax_cool = c.coax_rate_s;
+        self.hear(NoiseKind::Mg, tank.pos);
         let from = Vec3::new(tank.pos.x, tank.y + c.tank_mid_m, tank.pos.y);
         let dir = (at - from).xz().normalize_or_zero();
         let mut best: Option<(f32, Target, Vec3, bool, u8)> = None;
@@ -624,7 +751,10 @@ impl Battle {
                         if dead {
                             self.kills += 1;
                         }
-                        self.alert(s, round.from.xz());
+                        if let Some(b) = self.band_of(s) {
+                            let t = self.t;
+                            self.sense(r.ai, b, Contact { at: round.from.xz(), err_m: 0.0, t, seen: true });
+                        }
                     }
                     Side::Player => {
                         if dead {

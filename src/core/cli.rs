@@ -30,15 +30,18 @@ pub struct Cli {
     /// `--fx <dir>`: start, burst a shell on a river's bank and two incendiaries on the water tower's legs; four
     /// screenshots into the folder (the burst, the crater flooded, the fire, what it burnt), exit (P6).
     pub fx: Option<PathBuf>,
+    /// `--ai <dir>`: start, walk the patrol band through its states (a gun heard, the squad sent at it, the squad gone);
+    /// a screenshot of each with the F3 spheres, exit (design/enemy-ai.md A1).
+    pub ai: Option<PathBuf>,
 }
 
 impl Cli {
     /// How to call the game.
-    pub const USAGE: &'static str = "usage: rustline [--config <file>] [--smoke | --shot <file.png> | --collapse <folder> [--case <name>] | --squad <folder> | --mission <folder> | --fx <folder>]";
+    pub const USAGE: &'static str = "usage: rustline [--config <file>] [--smoke | --shot <file.png> | --collapse <folder> [--case <name>] | --squad <folder> | --mission <folder> | --fx <folder> | --ai <folder>]";
 
     /// Reads the arguments after the program name.
     pub fn parse(args: &[String]) -> Result<Self, String> {
-        let mut cli = Cli { config_path: None, smoke: false, shot: None, collapse: None, case: None, squad: None, mission: None, fx: None };
+        let mut cli = Cli { config_path: None, smoke: false, shot: None, collapse: None, case: None, squad: None, mission: None, fx: None, ai: None };
         let mut it = args.iter();
         while let Some(a) = it.next() {
             match a.as_str() {
@@ -50,11 +53,12 @@ impl Cli {
                 "--squad" => cli.squad = Some(it.next().ok_or("--squad needs a folder")?.into()),
                 "--mission" => cli.mission = Some(it.next().ok_or("--mission needs a folder")?.into()),
                 "--fx" => cli.fx = Some(it.next().ok_or("--fx needs a folder")?.into()),
+                "--ai" => cli.ai = Some(it.next().ok_or("--ai needs a folder")?.into()),
                 other => return Err(format!("unknown argument '{other}'")),
             }
         }
-        if u8::from(cli.smoke) + u8::from(cli.shot.is_some()) + u8::from(cli.collapse.is_some()) + u8::from(cli.squad.is_some()) + u8::from(cli.mission.is_some()) + u8::from(cli.fx.is_some()) > 1 {
-            return Err("--smoke, --shot, --collapse, --squad, --mission and --fx are different runs: pick one".into());
+        if u8::from(cli.smoke) + u8::from(cli.shot.is_some()) + u8::from(cli.collapse.is_some()) + u8::from(cli.squad.is_some()) + u8::from(cli.mission.is_some()) + u8::from(cli.fx.is_some()) + u8::from(cli.ai.is_some()) > 1 {
+            return Err("--smoke, --shot, --collapse, --squad, --mission, --fx and --ai are different runs: pick one".into());
         }
         if cli.case.is_some() && cli.collapse.is_none() {
             return Err("--case goes with --collapse".into());
@@ -118,6 +122,14 @@ pub enum RunMode {
         /// Frames waited after the last screenshot so the file is written.
         exit_after: u32,
     },
+    /// Walks the patrol band through its states (`[ai_run]`), a screenshot of each into `dir` with the F3 spheres,
+    /// prints how long each took and exits `exit_after` frames later (design/enemy-ai.md A1).
+    Ai {
+        /// The folder of the screenshots.
+        dir: PathBuf,
+        /// Frames waited after the last screenshot so the file is written.
+        exit_after: u32,
+    },
 }
 
 impl RunMode {
@@ -134,6 +146,9 @@ impl RunMode {
         }
         if let Some(dir) = &cli.fx {
             return RunMode::Fx { dir: dir.clone(), exit_after: run.shot_exit_frames };
+        }
+        if let Some(dir) = &cli.ai {
+            return RunMode::Ai { dir: dir.clone(), exit_after: run.shot_exit_frames };
         }
         match (&cli.shot, cli.smoke) {
             (Some(path), _) => {
