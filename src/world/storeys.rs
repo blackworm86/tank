@@ -19,8 +19,15 @@
 //!   The storey **holds**, gives way **in full** (nothing left bears it, or what is left crushes under it), or turns on
 //!   a **hinge** (what is left bears it, but the load's centre lies outside its outline by more than `statics_tip`).
 //!
+//! - The **falling block** (step 3, section 4): the storeys above the one that gave way fall as one body. At every
+//!   contact the storey with the lesser capacity crushes, the one below on a tie: downwards a crushed storey joins the
+//!   block, upwards it stops. A crush runs over its stroke `s = h − t` (the free height less the rubble left under the
+//!   slab) and takes the energy `crush_energy_k × F × s`; the block stops when that is more than it has. It leans by
+//!   `ω_0 = tip_spin × a` and every crushed storey keeps `tilt_keep` of ω; a hinge turns it over its edge first; past
+//!   `tilt_max_deg` it topples.
+//!
 //! Pure functions over the voxels and the statics tables: the tests call them directly, the worker threads through
-//! `collapse::analyse`.
+//! `collapse::analyse`, the game (step 4) through [`Block::step`].
 
 use bevy::math::IVec3;
 use serde::Deserialize;
@@ -36,6 +43,20 @@ pub struct StoreysCfg {
     /// Dynamic factor of a column's sudden loss, on the share of the load that passes to the others (GSA 2003, UFC
     /// 4-023-03; section 3.3).
     pub dif_sudden: f32,
+    /// Mean resistance of crushing columns over their peak (Bažant and Verdure 2007; section 4.3).
+    pub crush_energy_k: f32,
+    /// How much crushed concrete swells (section 4.3).
+    pub bulking: f32,
+    /// Shares of the crushed columns thrown out as the heap's skirt and left as dust; the rest stays under the slab.
+    pub eject_frac: f32,
+    /// See `eject_frac`.
+    pub dust_frac: f32,
+    /// Angular push at the start towards the lost side, rad/s per unit of asymmetry (S4-SOLVER.md section 8; 4.4).
+    pub tip_spin: f32,
+    /// Share of ω left after each crushed storey (section 4.4).
+    pub tilt_keep: f32,
+    /// Past this lean, degrees, the building topples as one body (section 4.4).
+    pub tilt_max_deg: f32,
 }
 
 /// How a storey gives way (section 3.2).
@@ -67,6 +88,10 @@ pub struct StoreyFail {
     pub dir: [f32; 2],
     /// The load with the dynamic factor over the capacity there was: how hard the loss hit it.
     pub util: f32,
+    /// The capacity the storey had left (C), the load's weight units.
+    pub cap: f32,
+    /// For a hinge, how far the load's centre lies outside the outline left, voxels; 0 otherwise.
+    pub off: f32,
 }
 
 /// Bearing voxels of a layer joined side by side.
@@ -108,6 +133,11 @@ pub struct Storey {
     pub gx: f32,
     /// See `w`.
     pub gz: f32,
+    /// The weight of the storey's own voxels (its slab, its columns and walls), and the built voxels of its columns
+    /// (from the top of its slab to the bottom of the next).
+    pub own: f32,
+    /// See `own`.
+    pub col_vox: f32,
 }
 
 impl Storey {
@@ -189,11 +219,13 @@ pub fn read_with(zone: &Zone, p: &StaticsParams, get: impl Fn(i32, i32, i32) -> 
     // The weight of each layer from the foundation up, and its moments, for the weight on a layer.
     let ny = (y_top - base).max(0) as usize;
     let mut lw = vec![(0f64, 0f64, 0f64); ny];
+    let mut lc = vec![0u32; ny];
     for (j, slot) in lw.iter_mut().enumerate() {
         let y = base + j as i32;
         for z in z0..z1 {
             for x in x0..x1 {
                 let m = get(x, y, z).0;
+                lc[j] += u32::from(built(m));
                 let w = f64::from(p.weight[m as usize]);
                 if w > 0.0 {
                     slot.0 += w;
@@ -288,7 +320,10 @@ pub fn read_with(zone: &Zone, p: &StaticsParams, get: impl Fn(i32, i32, i32) -> 
         }
         let a = above[(wy - base).clamp(0, ny as i32) as usize];
         let (w, gx, gz) = if a.0 > 0.0 { (a.0 as f32, (a.1 / a.0) as f32, (a.2 / a.0) as f32) } else { (0.0, 0.0, 0.0) };
-        out.push(Storey { k, y0, y1, weak_y: wy, c0: weak.1, sections, w, gx, gz });
+        let at = |y: i32| above[(y - base).clamp(0, ny as i32) as usize].0;
+        let own = (at(y0) - at(y1)) as f32;
+        let col_vox = (c0..c1).map(|y| lc.get((y - base) as usize).copied().unwrap_or(0) as f32).sum();
+        out.push(Storey { k, y0, y1, weak_y: wy, c0: weak.1, sections, w, gx, gz, own, col_vox });
     }
     out
 }
@@ -345,7 +380,7 @@ pub fn check(st: &Storey, c0: f32, half: [f32; 2], p: &StaticsParams) -> Option<
         let sz = st.sections.iter().map(|s| s.area * s.cz).sum::<f32>() / sa;
         asymmetry([st.gx - sx, st.gz - sz], half)
     };
-    let fail = |kind| Some(StoreyFail { k: st.k, kind, a, dir, util });
+    let fail = |kind, off| Some(StoreyFail { k: st.k, kind, a, dir, util, cap: c, off });
     let mut live: Vec<Section> = st.sections.iter().copied().filter(|s| s.cap > 0.0).collect();
     let mut share = Vec::with_capacity(live.len());
     let mut rounds = 0;
@@ -363,14 +398,14 @@ pub fn check(st: &Storey, c0: f32, half: [f32; 2], p: &StaticsParams) -> Option<
             });
         }
         if live.is_empty() {
-            return fail(StoreyKind::Full);
+            return fail(StoreyKind::Full, 0.0);
         }
         if live.iter().zip(&share).all(|(s, &v)| v <= s.cap) {
             break;
         }
         rounds += 1;
         if rounds > p.storey_iter {
-            return fail(StoreyKind::Full);
+            return fail(StoreyKind::Full, 0.0);
         }
         let mut i = 0;
         live.retain(|s| {
@@ -378,7 +413,7 @@ pub fn check(st: &Storey, c0: f32, half: [f32; 2], p: &StaticsParams) -> Option<
             share[i - 1] <= s.cap
         });
         if live.is_empty() {
-            return fail(StoreyKind::Full);
+            return fail(StoreyKind::Full, 0.0);
         }
     }
     // What is left bears it: does the load's centre lie inside their outline?
@@ -395,7 +430,320 @@ pub fn check(st: &Storey, c0: f32, half: [f32; 2], p: &StaticsParams) -> Option<
     };
     let (ox, oz) = (out(st.gx, lo[0], hi[0]), out(st.gz, lo[1], hi[1]));
     let (d, axis, sign) = if ox.0 >= oz.0 { (ox.0, 0, ox.1) } else { (oz.0, 2, oz.1) };
-    if d > p.tip { fail(StoreyKind::Hinge { axis, sign }) } else { None }
+    if d > p.tip { fail(StoreyKind::Hinge { axis, sign }, d) } else { None }
+}
+
+// ---- The falling block (section 4) -------------------------------------------------------------------------------------
+
+/// A storey as the falling block sees it (section 4.3).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BlockStorey {
+    /// The storey, 0 at the bottom.
+    pub k: usize,
+    /// Its mass, kg.
+    pub m: f32,
+    /// Its columns' capacity, weight units (C0, or what is left for the storey that gave way).
+    pub cap: f32,
+    /// Its height and the free height of its columns, metres.
+    pub hs: f32,
+    /// See `hs`.
+    pub h: f32,
+    /// The rubble left under the slab once its columns are crushed, metres (section 4.3: `t_j`).
+    pub t: f32,
+}
+
+/// The storeys of a zone as the block sees them, from its intact storeys `st` (bottom first): masses from `kg` a weight
+/// unit, rubble from the shares of `c` (section 4.3).
+pub fn block_storeys(st: &[Storey], zone: &Zone, voxel_m: f32, kg: f32, c: &StoreysCfg) -> Vec<BlockStorey> {
+    let area = ((zone.hi[0] - zone.lo[0]) * (zone.hi[2] - zone.lo[2])).max(1) as f32 * voxel_m * voxel_m;
+    let keep = (1.0 - c.eject_frac - c.dust_frac).max(0.0);
+    st.iter()
+        .map(|s| {
+            let h = zone.slabs.get(s.k + 1).map_or(s.y1, |n| n[0]) - zone.slabs[s.k][1];
+            let h = h.max(0) as f32 * voxel_m;
+            let t = (s.col_vox * voxel_m.powi(3) * keep * c.bulking / area).min(h);
+            BlockStorey { k: s.k, m: s.own * kg, cap: s.c0, hs: (s.y1 - s.y0) as f32 * voxel_m, h, t }
+        })
+        .collect()
+}
+
+/// The rules of the block: `[storeys]` and the physics' gravity and mass of a weight unit.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BlockRules {
+    /// Gravity, m/s², and kg a weight unit.
+    pub g: f32,
+    /// See `g`.
+    pub kg: f32,
+    /// See [`StoreysCfg`].
+    pub crush_energy_k: f32,
+    /// See [`StoreysCfg`].
+    pub tip_spin: f32,
+    /// See [`StoreysCfg`].
+    pub tilt_keep: f32,
+    /// `tilt_max_deg` in radians.
+    pub tilt_max: f32,
+}
+
+impl BlockRules {
+    /// The rules of `c` with gravity `g` and `kg` a weight unit.
+    pub fn new(c: &StoreysCfg, g: f32, kg: f32) -> Self {
+        Self { g, kg, crush_energy_k: c.crush_energy_k, tip_spin: c.tip_spin, tilt_keep: c.tilt_keep, tilt_max: c.tilt_max_deg.to_radians() }
+    }
+}
+
+/// Which way a storey crushed: the one under the front (it joins the block) or the block's lowest (it stops).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Crush {
+    /// See `Crush`.
+    Down,
+    /// See `Crush`.
+    Up,
+}
+
+/// How the block's fall ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BlockEnd {
+    /// It ran out of energy on a storey it could not crush.
+    Rest,
+    /// Nothing was left to crush.
+    Ground,
+    /// It leant past `tilt_max_deg`: it topples as one body.
+    Topple,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Stroke {
+    k: usize,
+    way: Crush,
+    s: f32,
+    a: f32,
+    done: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Hinge {
+    d0: f32,
+    hc: f32,
+    k: f32,
+    strike: f32,
+}
+
+/// The falling block (section 4.2): its descent, speed, lean, the storeys it holds, those under it and those it left.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Block {
+    /// Intact storeys under the front, bottom first (the last is at the front).
+    pub below: Vec<BlockStorey>,
+    /// The block's own storeys, bottom first (the first is at the front).
+    pub above: Vec<BlockStorey>,
+    /// Storeys crushed downwards, packed under the block and moving with it.
+    pub joined: Vec<BlockStorey>,
+    /// Storeys crushed upwards and the packed ones the ground stopped: left behind.
+    pub stopped: Vec<BlockStorey>,
+    /// The moving mass, kg.
+    pub m: f32,
+    /// Descent, metres, and its speed downwards, m/s.
+    pub y: f32,
+    /// See `y`.
+    pub v: f32,
+    /// The lean, radians, its rate, rad/s, its most, and the horizontal unit direction it leans to (x, z).
+    pub theta: f32,
+    /// See `theta`.
+    pub omega: f32,
+    /// See `theta`.
+    pub theta_max: f32,
+    /// See `theta`.
+    pub dir: [f32; 2],
+    /// Seconds since it started.
+    pub t: f32,
+    /// The crushed storeys in order: when each stroke ended, the storey, which way.
+    pub crushed: Vec<(f32, usize, Crush)>,
+    /// How it ended; `None` while it falls.
+    pub end: Option<BlockEnd>,
+    stroke: Option<Stroke>,
+    hinge: Option<Hinge>,
+    rules: BlockRules,
+}
+
+impl Block {
+    /// The block of a zone whose storey `fail.k` gave way: `storeys` all of the zone's (bottom first, intact), `foot`
+    /// the footprint's sides (x, z metres), `voxel_m` the voxel side (for a hinge's offset).
+    pub fn new(storeys: &[BlockStorey], fail: &StoreyFail, foot: [f32; 2], voxel_m: f32, rules: BlockRules) -> Self {
+        let k = fail.k.min(storeys.len().saturating_sub(1));
+        let mut below = storeys[..=k].to_vec();
+        below[k].cap = fail.cap;
+        let above = storeys[k + 1..].to_vec();
+        let mut b = Self {
+            m: above.iter().map(|s| s.m).sum(),
+            below,
+            above,
+            joined: Vec::new(),
+            stopped: Vec::new(),
+            y: 0.0,
+            v: 0.0,
+            theta: 0.0,
+            omega: 0.0,
+            theta_max: 0.0,
+            dir: fail.dir,
+            t: 0.0,
+            crushed: Vec::new(),
+            end: None,
+            stroke: None,
+            hinge: None,
+            rules,
+        };
+        match fail.kind {
+            StoreyKind::Full => b.omega = rules.tip_spin * fail.a,
+            StoreyKind::Hinge { axis, sign } => {
+                let s = f32::from(sign);
+                b.dir = if axis == 0 { [s, 0.0] } else { [0.0, s] };
+                let w = if axis == 0 { foot[0] } else { foot[1] };
+                let hh: f32 = b.above.iter().map(|s| s.hs).sum();
+                let h_free = b.below[k].h;
+                b.hinge = Some(Hinge {
+                    d0: fail.off * voxel_m,
+                    hc: hh / 2.0,
+                    k: 3.0 * rules.g / (w * w + hh * hh).max(1e-6),
+                    strike: (h_free / w.max(1e-6)).atan(),
+                });
+            }
+        }
+        if b.hinge.is_none() {
+            b.next();
+        }
+        b
+    }
+
+    /// Every storey's mass, moving or not: it does not change.
+    pub fn mass(&self) -> f32 {
+        [&self.below, &self.above, &self.joined, &self.stopped].iter().flat_map(|v| v.iter()).map(|s| s.m).sum()
+    }
+
+    /// The storey being crushed and how far its stroke has gone (0 to 1), if one is.
+    pub fn front(&self) -> Option<(usize, Crush, f32)> {
+        self.stroke.map(|s| (s.k, s.way, if s.s > 0.0 { s.done / s.s } else { 1.0 }))
+    }
+
+    /// Picks the next storey to crush and starts its stroke, or ends the fall (section 4.3).
+    fn next(&mut self) {
+        let r = self.rules;
+        let way = match (self.below.last(), self.above.first()) {
+            (_, None) => return self.end = Some(BlockEnd::Ground),
+            (Some(d), Some(u)) => {
+                if d.cap <= u.cap {
+                    Crush::Down
+                } else {
+                    Crush::Up
+                }
+            }
+            (None, Some(_)) => {
+                // On the ground: what was packed under the block stops there.
+                for s in self.joined.drain(..) {
+                    self.m -= s.m;
+                    self.stopped.push(s);
+                }
+                Crush::Up
+            }
+        };
+        if way == Crush::Up && self.above.len() < 2 {
+            return self.end = Some(BlockEnd::Ground);
+        }
+        let j = if way == Crush::Down { *self.below.last().expect("a storey below") } else { self.above[0] };
+        let s = (j.h - j.t).max(0.0);
+        let (m1, v0) = match way {
+            Crush::Down => {
+                let m1 = self.m + j.m;
+                (m1, self.v * self.m / m1.max(1e-6))
+            }
+            Crush::Up => (self.m - j.m, self.v),
+        };
+        let e = r.crush_energy_k * j.cap * r.kg * r.g * s;
+        let rhs = 0.5 * m1 * v0 * v0 + m1 * r.g * s - e;
+        if rhs <= 0.0 || m1 <= 0.0 {
+            self.v = 0.0;
+            return self.end = Some(BlockEnd::Rest);
+        }
+        let v1 = (2.0 * rhs / m1).sqrt();
+        match way {
+            Crush::Down => {
+                self.below.pop();
+                self.joined.push(j);
+            }
+            Crush::Up => {
+                self.stopped.push(self.above.remove(0));
+            }
+        }
+        self.m = m1;
+        self.v = v0;
+        let a = if s > 1e-6 { (v1 * v1 - v0 * v0) / (2.0 * s) } else { 0.0 };
+        self.stroke = Some(Stroke { k: j.k, way, s, a, done: 0.0 });
+    }
+
+    /// One step of `dt` seconds (section 4.2): the hinge turns, the stroke runs, the block leans.
+    pub fn step(&mut self, dt: f32) {
+        let mut left = dt;
+        while left > 0.0 && self.end.is_none() {
+            if let Some(h) = self.hinge {
+                let d = h.d0 * self.theta.cos() + h.hc * self.theta.sin();
+                self.omega += h.k * d * left;
+                self.lean(left);
+                if self.theta >= h.strike {
+                    // The far edge strikes the storey below: the turn stops there, and the hinge crushes.
+                    self.theta = h.strike;
+                    self.omega = 0.0;
+                    self.hinge = None;
+                    self.next();
+                }
+                return;
+            }
+            let Some(mut st) = self.stroke else {
+                return;
+            };
+            let r = st.s - st.done;
+            let ds = self.v * left + 0.5 * st.a * left * left;
+            if ds < r {
+                st.done += ds;
+                self.y += ds;
+                self.v += st.a * left;
+                self.stroke = Some(st);
+                self.lean(left);
+                return;
+            }
+            // The stroke ends within the step.
+            let v1 = (self.v * self.v + 2.0 * st.a * r).max(0.0).sqrt();
+            let tf = if st.a.abs() > 1e-6 { (v1 - self.v) / st.a } else if self.v > 1e-6 { r / self.v } else { 0.0 };
+            let tf = tf.clamp(0.0, left);
+            self.y += r;
+            self.v = v1;
+            self.lean(tf);
+            self.omega *= self.rules.tilt_keep;
+            self.crushed.push((self.t, st.k, st.way));
+            self.stroke = None;
+            left -= tf;
+            if self.end.is_none() {
+                self.next();
+            }
+        }
+    }
+
+    fn lean(&mut self, dt: f32) {
+        self.t += dt;
+        self.theta += self.omega * dt;
+        self.theta_max = self.theta_max.max(self.theta);
+        if self.theta > self.rules.tilt_max {
+            self.end = Some(BlockEnd::Topple);
+        }
+    }
+
+    /// Steps of `dt` until the fall ends or `max_s` seconds go by.
+    pub fn run(&mut self, dt: f32, max_s: f32) {
+        while self.end.is_none() && self.t < max_s {
+            let t0 = self.t;
+            self.step(dt);
+            if self.t <= t0 && self.end.is_none() {
+                self.t += dt;
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -575,4 +923,109 @@ mod tests {
         let f = check(st, c0, half(&z), &p).expect("it gives way");
         assert_eq!((f.kind, f.a), (StoreyKind::Full, 0.0));
     }
+
+    // ---- The block ----
+
+    fn rules() -> BlockRules {
+        BlockRules { g: 12.0, kg: 37.5, crush_energy_k: 0.2, tip_spin: 0.15, tilt_keep: 0.5, tilt_max: 20f32.to_radians() }
+    }
+
+    /// `n` storeys like the tower's (section 4.5): 346.8 t, C0 230 400, 3 m with 2.5 m of columns, 0.53 m of rubble.
+    fn tower_like(n: usize) -> Vec<BlockStorey> {
+        (0..n).map(|k| BlockStorey { k, m: 346_800.0, cap: 230_400.0, hs: 3.0, h: 2.5, t: 0.53 }).collect()
+    }
+
+    fn full(k: usize, cap: f32, a: f32) -> StoreyFail {
+        StoreyFail { k, kind: StoreyKind::Full, a, dir: [0.0, -1.0], util: 1.0, cap, off: 0.0 }
+    }
+
+    #[test]
+    fn a_block_cut_at_mid_height_crushes_down_to_the_ground_then_up_and_keeps_its_mass() {
+        // Arrange: the 6th storey of 12 cut (section 8.1, "mezzo").
+        let s = tower_like(12);
+        let mut b = Block::new(&s, &full(6, 0.0, 0.0), [10.0, 10.0], 0.25, rules());
+        let m0 = b.mass();
+        // Act
+        b.run(1.0 / 60.0, 30.0);
+        // Assert: down from 6 to 0 in order, then up from 7, none skipped.
+        let ks: Vec<(usize, Crush)> = b.crushed.iter().map(|c| (c.1, c.2)).collect();
+        for (i, k) in (0..=6).rev().enumerate() {
+            assert_eq!(ks[i], (k, Crush::Down), "{ks:?}");
+        }
+        for (i, c) in ks[7..].iter().enumerate() {
+            assert_eq!(*c, (7 + i, Crush::Up), "{ks:?}");
+        }
+        assert!((b.mass() - m0).abs() < 1e-3 * m0, "every storey somewhere: {} vs {m0}", b.mass());
+        assert!(b.end.is_some() && b.t > 0.0 && b.y > 0.0);
+        assert!(b.crushed.windows(2).all(|w| w[0].0 <= w[1].0), "in time order");
+    }
+
+    #[test]
+    fn a_storey_crushed_downwards_joins_the_block_and_slows_it() {
+        // Arrange: 8 storeys, the 3rd cut; the block is the 5 above it, the cut storey joins it at once.
+        let s = tower_like(8);
+        let mut b = Block::new(&s, &full(2, 0.0, 0.0), [10.0, 10.0], 0.25, rules());
+        assert_eq!(b.joined.len(), 1);
+        assert!((b.m - 6.0 * 346_800.0).abs() < 1.0, "{}", b.m);
+        // Act: run the first stroke out.
+        let mut v_end = 0.0;
+        while b.crushed.is_empty() {
+            v_end = b.v;
+            b.step(1.0 / 6000.0);
+        }
+        // Assert: storey 1 joins, the speed drops by m / m' (6 / 7) in the inelastic hit.
+        assert_eq!(b.front().map(|f| (f.0, f.1)), Some((1, Crush::Down)));
+        assert!((b.m - 7.0 * 346_800.0).abs() < 1.0, "{}", b.m);
+        assert!((b.v - v_end * 6.0 / 7.0).abs() < 0.02 * v_end, "{} vs {v_end}", b.v);
+    }
+
+    #[test]
+    fn a_block_stops_on_a_storey_whose_crushing_takes_more_than_it_has() {
+        // Columns ten times as strong: the cut storey (no capacity left) is crushed, the next one is not.
+        let mut s = tower_like(4);
+        for st in &mut s {
+            st.cap *= 10.0;
+        }
+        let mut b = Block::new(&s, &full(1, 0.0, 0.0), [10.0, 10.0], 0.25, rules());
+        b.run(1.0 / 60.0, 30.0);
+        assert_eq!(b.end, Some(BlockEnd::Rest));
+        assert_eq!(b.crushed.iter().map(|c| c.1).collect::<Vec<_>>(), vec![1]);
+        assert_eq!(b.v, 0.0);
+    }
+
+    #[test]
+    fn a_hinge_turns_the_block_to_its_strike_angle_then_it_comes_down() {
+        // A box house of 8 m with one wall gone (section 4.4): it turns till the far edge strikes, atan(2.5 / 8).
+        let s: Vec<BlockStorey> = (0..2).map(|k| BlockStorey { k, m: 100_000.0, cap: 5_000.0, hs: 3.0, h: 2.5, t: 0.2 }).collect();
+        let f = StoreyFail { k: 0, kind: StoreyKind::Hinge { axis: 2, sign: 1 }, a: 0.4, dir: [0.0, 1.0], util: 0.5, cap: 2_500.0, off: 12.0 };
+        let mut b = Block::new(&s, &f, [10.0, 8.0], 0.25, rules());
+        b.run(1.0 / 60.0, 30.0);
+        let strike = (2.5f32 / 8.0).atan();
+        assert!(b.theta_max >= strike && b.theta_max < 20f32.to_radians(), "{} vs {strike}", b.theta_max.to_degrees());
+        assert_eq!(b.dir, [0.0, 1.0]);
+        assert_eq!(b.crushed.first().map(|c| c.1), Some(0), "the hinge storey crushes after the strike");
+        assert_ne!(b.end, Some(BlockEnd::Topple));
+    }
+
+    #[test]
+    fn a_narrow_block_on_a_hinge_topples() {
+        // 2 m deep: the far edge strikes at atan(2.5 / 2) = 51 degrees, past tilt_max_deg.
+        let s: Vec<BlockStorey> = (0..4).map(|k| BlockStorey { k, m: 50_000.0, cap: 5_000.0, hs: 3.0, h: 2.5, t: 0.2 }).collect();
+        let f = StoreyFail { k: 0, kind: StoreyKind::Hinge { axis: 0, sign: -1 }, a: 0.5, dir: [-1.0, 0.0], util: 0.5, cap: 2_500.0, off: 4.0 };
+        let mut b = Block::new(&s, &f, [2.0, 10.0], 0.25, rules());
+        b.run(1.0 / 60.0, 30.0);
+        assert_eq!(b.end, Some(BlockEnd::Topple));
+        assert!(b.crushed.is_empty());
+    }
+
+    #[test]
+    fn the_lean_fades_by_tilt_keep_with_every_crushed_storey() {
+        let s = tower_like(6);
+        let mut b = Block::new(&s, &full(0, 0.0, 0.4), [10.0, 10.0], 0.25, rules());
+        assert!((b.omega - 0.06).abs() < 1e-6, "tip_spin x a");
+        b.run(1.0 / 60.0, 30.0);
+        let n = b.crushed.len() as i32;
+        assert!((b.omega - 0.06 * 0.5f32.powi(n)).abs() < 1e-6, "{} after {n}", b.omega);
+    }
 }
+

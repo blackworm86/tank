@@ -300,7 +300,26 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
       controlli di P3 passano e la riga «rustline piani» elenca gli esiti (dopo il primo, quelli dei resti della torre
       che crolla come oggi); media 2,1 ms (471 fps), p99 2,95 ms, 1 frame sopra 16,6 ms (quello del taglio, come al
       passo 1). Suite: 231 test verdi.
-  - Poi: passo 3 (l'integratore del blocco), con il via del direttore. Dopo i crolli: fumo e fuoco, acqua, modelli.
+  - **Passo 3**: l'integratore del blocco, puro (`storeys::Block`), con sette valori nuovi in `[storeys]`
+    (`crush_energy_k`, `bulking`, `eject_frac`, `dust_frac`, `tip_spin`, `tilt_keep`, `tilt_max_deg`, come in §7).
+    - Il blocco è la lista dei piani sopra quello ceduto. A ogni contatto si schiaccia il piano con la capacità minore,
+      quello sotto a parità. Verso il basso il piano entra nel blocco (urto anelastico), verso l'alto si ferma.
+    - Una corsa `s = h − t` costa l'energia `crush_energy_k × F × s`; il blocco si ferma quando non gli basta. Al
+      suolo, i piani impaccati sotto il blocco si fermano lì.
+    - Inclinazione: `ω_0 = tip_spin × a`, poi `tilt_keep` a ogni piano schiacciato. La cerniera gira fino a
+      θ_strike, lì il bordo lontano urta e la rotazione si ferma (§4.4: la casa arriva a circa 17°). Oltre
+      `tilt_max_deg` il blocco si ribalta.
+    - Prova sulla torre tagliata a sud (seme 1955): 9 piani su 11 schiacciati verso l'alto, i 2 in cima intatti, come
+      §4.5; inclinazione 3,1° (§4.4: circa 3°); il primo piano in 0,673 s, come il conto a mano.
+    - **Scarto da §4.5 sul tempo**: il modello, con le formule di §4.3, ci mette 2,55 s (1,4 volte la caduta libera)
+      invece dei 2,3 s (1,2 volte) stimati. Le corse durano 0,29 s nei primi piani e 0,17-0,19 s in quelli di mezzo,
+      non 0,18 s ciascuna. Sta nei limiti di §8 (1,0-2,5 volte); la taratura di `crush_energy_k` è del passo 8.
+    - Test: l'ordine «mezzo» (giù fino al suolo, poi su, nessun piano saltato) e la conservazione della massa;
+      l'urto anelastico (velocità × m / m'); l'arresto su un piano troppo forte; la cerniera fino a θ_strike; il
+      ribaltamento di un blocco stretto; ω che cala di `tilt_keep` a piano. Il test della cerniera falliva prima della
+      correzione (20,6° invece di 17°). Suite: 239 test verdi.
+  - Poi: passo 4 (il blocco nel gioco, il primo che si vede), con il via del direttore. Dopo i crolli: fumo e fuoco,
+    acqua, modelli.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre
