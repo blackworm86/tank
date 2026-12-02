@@ -95,7 +95,7 @@ fn a_shell_lands_on_a_generated_map_and_digs_it() {
     let step = (cfg.gun.line_points as f32).recip() * (aim.p - sight.line.pts[0]).length();
     assert!(at.distance(expected) < step + 0.5, "it lands where the line of fire says: {at:?} against {expected:?}");
     let before = m.world.bricks_in_use();
-    let out = explode(&mut m, &cfg.damage, &cfg.gun, &cfg.shell[shell.kind], at, shell.vel, 25.0);
+    let out = explode(&mut m, &cfg.damage, &cfg.gun, &cfg.shell[shell.kind], at, shell.vel, 25.0, &mut Vec::new());
     m.world.commit(cfg.world.skip_boxes_per_commit);
     m.world.flush_skip();
     assert!(out.gone > 0, "it dug something");

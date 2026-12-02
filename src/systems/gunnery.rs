@@ -368,8 +368,19 @@ impl Shell {
     }
 }
 
-/// The blast of a round of kind `def` at `at` (metres), flying along `dir`, fired `range` metres away.
-pub fn explode(map: &mut VoxelMap, dmg_cfg: &DamageCfg, gun: &GunCfg, def: &ShellDef, at: Vec3, dir: Vec3, range: f32) -> BlastOut {
+/// The blast of a round of kind `def` at `at` (metres), flying along `dir`, fired `range` metres away. The voxels it
+/// removes are added to `gone` (voxel coordinates and material), for the debris.
+#[allow(clippy::too_many_arguments)]
+pub fn explode(
+    map: &mut VoxelMap,
+    dmg_cfg: &DamageCfg,
+    gun: &GunCfg,
+    def: &ShellDef,
+    at: Vec3,
+    dir: Vec3,
+    range: f32,
+    gone: &mut Vec<(IVec3, u8)>,
+) -> BlastOut {
     let vm = map.voxel_m;
     let k = strength(dmg_cfg, gun.damage * def.bld_k);
     let rad = gun.blast_m * def.ground_k / vm;
@@ -379,9 +390,9 @@ pub fn explode(map: &mut VoxelMap, dmg_cfg: &DamageCfg, gun: &GunCfg, def: &Shel
         let u = dir.normalize_or_zero();
         // From a voxel before the hit, so the voxel it entered is the first it crosses.
         let round = ApRound { pen_mm: pen, rad, k };
-        ap_tunnel(&mut map.world, &map.props, dmg_cfg, c - u, u, round, vm).hit
+        ap_tunnel(&mut map.world, &map.props, dmg_cfg, c - u, u, round, vm, gone).hit
     } else {
-        he_sphere(&mut map.world, &map.props, dmg_cfg, c, rad * dmg_cfg.struct_he_r, k)
+        he_sphere(&mut map.world, &map.props, dmg_cfg, c, rad * dmg_cfg.struct_he_r, k, gone)
     }
 }
 
@@ -515,8 +526,8 @@ mod tests {
         let ap = cfg.shell.iter().find(|s| s.pierce).unwrap();
         let at = Vec3::new(20.0, 4.0, 20.0);
         let down = Vec3::new(0.0, -1.0, 0.5);
-        let a = explode(&mut m, &cfg.damage, &cfg.gun, he, at, down, 20.0);
-        let b = explode(&mut m, &cfg.damage, &cfg.gun, ap, at + Vec3::X * 20.0, down, 20.0);
+        let a = explode(&mut m, &cfg.damage, &cfg.gun, he, at, down, 20.0, &mut Vec::new());
+        let b = explode(&mut m, &cfg.damage, &cfg.gun, ap, at + Vec3::X * 20.0, down, 20.0, &mut Vec::new());
         assert!(a.gone > b.gone, "HE {} voxels, AP {}", a.gone, b.gone);
         m.world.commit(1);
         let depth = |x: f32| 4.0 - m.height_at(x, 20.0);

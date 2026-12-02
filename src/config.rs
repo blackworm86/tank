@@ -23,6 +23,7 @@ pub use crate::{
     },
     systems::{
         combat::{CombatCfg, EnemyCfg},
+        debris::DebrisCfg,
         destruction::CollapseRunCfg,
         gunnery::GunCfg,
         infantry::{InfantryCfg, RoleDef},
@@ -138,6 +139,8 @@ pub struct GameConfig {
     pub mission_run: MissionRunCfg,
     /// The HUD of the fight and the mission (P5).
     pub hud: HudCfg,
+    /// The chips a blast throws (P6).
+    pub debris: DebrisCfg,
     /// The voxel materials, `[[material]]`.
     pub material: Vec<MaterialDef>,
 }
@@ -325,6 +328,13 @@ impl GameConfig {
         }
         if m.patrol_n == 0 || m.patrol_wps == 0 {
             return Err(invalid("mission.patrol_n", "a patrol needs men and waypoints".into()));
+        }
+        let d = &self.debris;
+        for (field, v) in [("debris.life_s", d.life_s), ("debris.gravity", d.gravity), ("debris.size_m", d.size_m[0])] {
+            positive_f32(field, v)?;
+        }
+        if d.size_m[1] < d.size_m[0] || d.out_v[1] < d.out_v[0] || d.up_v[1] < d.up_v[0] {
+            return Err(invalid("debris", "each [least, most] pair must not shrink".into()));
         }
         Ok(())
     }
