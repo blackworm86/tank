@@ -225,6 +225,7 @@ fn start_destruction(mut commands: Commands, cfg: Res<GameConfig>, map: Option<R
     let hz = cfg.sim.fixed_hz as f32;
     match Destruction::new(&map, &cfg.collapse, &cfg.storeys, &cfg.physics, &cfg.damage, cfg.gun.damage, hz, crate::world::collapse::Exec::Pool) {
         Ok(d) => {
+            let d = d.with_water(&map, &cfg.water);
             if !map.missing.is_empty() {
                 eprintln!("rustline crolli: nessun posto per {:?}", map.missing);
             }

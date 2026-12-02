@@ -552,6 +552,10 @@ wild_v = 150.0               # spike physics.rs S4.7: a piece faster than 150 m/
 lead_v_max = 30.0            # spike physics.rs S4.7: the tiles' lead is capped at 30 m/s
 
 # ---- Il crollo per piani (src/world/storeys.rs; design/collapse-progressive.md) --------------------------------------
+# The water that runs into a crater joined to a river or a lake (src/world/flood.rs; P6, the director's playtest).
+[water]
+flow_m3_s = 12.0             # Torricelli through the breach: v = √(2 g h) ≈ 4,4 m/s with 1 m of head, through a crater's breach of about 3 m² (js/water.js moves it with the same g)
+
 [storeys]
 storey_iter = 4              # §3.2: giri della regola della leva (ogni giro toglie le sezioni schiacciate); 4 bastano per 3 file di pilastri
 dif_sudden = 2.0             # GSA 2003 (2 × (DL + 0,25 LL)) e UFC 4-023-03: fattore dinamico della perdita improvvisa di una colonna, solo sulla parte di carico che passa (§3.3)

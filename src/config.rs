@@ -41,6 +41,7 @@ pub use crate::{
         materials::{MaterialDef, MaterialTable, GroundIds},
         relief::ReliefCfg,
         storeys::StoreysCfg,
+        flood::WaterCfg,
     },
 };
 
@@ -144,6 +145,8 @@ pub struct GameConfig {
     pub debris: DebrisCfg,
     /// The storey check of the progressive collapse (design/collapse-progressive.md).
     pub storeys: StoreysCfg,
+    /// The water that runs into holes (P6).
+    pub water: WaterCfg,
     /// The voxel materials, `[[material]]`.
     pub material: Vec<MaterialDef>,
 }
@@ -337,6 +340,7 @@ impl GameConfig {
             return Err(invalid("storeys.dif_sudden", "a sudden loss never lightens the load: 1 or more".into()));
         }
         let st = &self.storeys;
+        positive_f32("water.flow_m3_s", self.water.flow_m3_s)?;
         for (field, v) in [("storeys.crush_energy_k", st.crush_energy_k), ("storeys.tilt_max_deg", st.tilt_max_deg), ("storeys.impact_tc_s", st.impact_tc_s), ("storeys.impact_load_s", st.impact_load_s)] {
             positive_f32(field, v)?;
         }
