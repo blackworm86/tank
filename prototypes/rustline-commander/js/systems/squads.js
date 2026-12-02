@@ -122,6 +122,15 @@ function pruneFallen() {
 function inRadio(sq) { return state.tank.alive && alive(sq).some(heardAt); }
 function setDest(m, x, z) {
   if (m.fixed || m.rideOn) return; // a rider goes where its jeep goes
+  // iteration 191: a goal that could not be reached (an island, a tank in the river) is not searched for again from
+  // the same place for path_fail_wait seconds: each failed search runs the A* to its node cap, and units whose way
+  // ended short asked for a new one at every think (10 fps with a dozen raiders across a river)
+  const nw = m.noWay;
+  // (the way it got then ends at the reachable cell nearest the goal: walking it, or standing at its end, a new
+  // search would find the same; a goal that moved a little is the same island, the same far bank)
+  if (nw && state.t - nw.t < tune.path_fail_wait && Math.hypot(x - nw.x, z - nw.z) < Math.max(tune.path_fail_r, 0.3 * Math.hypot(m.x - x, m.z - z))) {
+    m.dest = { x, z }; m.pathT = state.t; return;
+  }
   // paths go around the vehicles standing still (the command tank above all)
   // (a vehicle keeps its own hull's width more: the lane it gives way in, driveAlong)
   const mr = m.veh ? m.rad + 0.6 : 0.7;
@@ -136,7 +145,8 @@ function setDest(m, x, z) {
     ? state.ents.filter(o => o.alive && o.team === 1 && !hiddenFoe(o) && dist2(o, m) < 60 * 60 && dist2(o, m) > er2 && (o.x - x) ** 2 + (o.z - z) ** 2 > er2 * 1.5).map(o => ({ x: o.x, z: o.z })) : null;
   PF.avoid = (px, pz) => { for (const v of vs) if ((px - v.x) ** 2 + (pz - v.z) ** 2 < v.r * v.r) return true; if (bad) for (const b of bad) if ((px - b.x) ** 2 + (pz - b.z) ** 2 < br2) return true; if (flee) for (const o of flee) if ((px - o.x) ** 2 + (pz - o.z) ** 2 < er2) return true; return false; };
   PF.climb = climber(m) ? tune.climb_max : 0;
-  const run = n => findPath(m.x, m.z, x, z, 1, n, m.veh ? 1 : 3, m.veh ? tune.tank_ground_climb : 1);
+  let reached = false;
+  const run = n => { const p = findPath(m.x, m.z, x, z, 1, n, m.veh ? 1 : 3, m.veh ? tune.tank_ground_climb : 1); if (PF.found) reached = true; return p; };
   const short = p => { const q = p && p[p.length - 1]; return q ? Math.hypot(q.x - x, q.z - z) : 1e9; };
   m.path = run(m.veh ? 9000 : 12000);
   // a way that stops short (iteration 81), when it is not there already: searched again, first through the
@@ -147,6 +157,8 @@ function setDest(m, x, z) {
     if (m.veh && short(m.path) > 6) { const p = run(tune.path_nodes_far); if (short(p) < short(m.path)) m.path = p; }
   }
   PF.avoid = null; PF.climb = 0;
+  m.noWay = reached ? null : { x, z, t: state.t }; // every search ran to its node cap
+
   if ((!m.path || m.path.length < 2) && !m.veh && raised(m)) { // stranded on a roof with no way down: he climbs down beside it
     const p = spotNear(m.x, m.z, m.id % 6); m.x = p.x; m.z = p.z; m.y = m.vy = hAt(p.x, p.z);
     m.path = findPath(m.x, m.z, x, z, 1, 6000, 3, 1);

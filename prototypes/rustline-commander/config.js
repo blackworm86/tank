@@ -677,6 +677,8 @@ window.CONFIG = {
   veh_accel: { value: 4, min: 1, max: 20, step: 0.5 },          // every vehicle but the command tank: speed gained or lost a second (m/s2)
   veh_lookahead: { value: 3.5, min: 1, max: 8, step: 0.5 },     // how far ahead along its path a driver steers (m): wider curves, no zigzag
   path_nodes_far: { value: 40000, min: 9000, max: 80000, step: 1000 }, // the wider search when a way stops short of where it was sent (cells searched)
+  path_fail_wait: { value: 4, min: 0, max: 10, step: 0.5 },     // iteration 191: seconds a unit does not search again for a goal it could not reach (0: always searches)
+  path_fail_r: { value: 8, min: 1, max: 20, step: 1 },          // iteration 191: metres the goal may move and still count as the one not reached (at least 0.3 of the way to it)
   veh_exact_time: { value: 4, min: 0, max: 10, step: 0.5 }, // after backing out of a wedge, seconds a vehicle follows its new way cell by cell (no shortcuts)
   veh_wheel_turn: { value: 0.35, min: 0, max: 1, step: 0.05 },  // a wheeled vehicle's turning at a standstill, of its full turn rate (tracks pivot: 1)
   turret_scan: { value: 0.6, min: 0, max: 1.5, step: 0.05 },    // how far a vehicle's turret sweeps either side of its watch bearing with no target (rad)
