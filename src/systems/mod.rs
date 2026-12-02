@@ -200,6 +200,7 @@ fn start_mission(
         inf: &cfg.infantry,
         roles: &cfg.role,
         pc: &cfg.pathing,
+        ai: &cfg.ai,
     };
     // The fight's dice draw from the run's seed, apart from the map's and the gun's.
     match mission::start(&map, &mut inf, t.pos, &setup, u64::from(map_seed(seed.0)) ^ 0x00ba_771e) {

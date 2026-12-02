@@ -40,6 +40,25 @@ pub struct MissionCfg {
     pub patrol_wps: usize,
     /// See `patrol_n`.
     pub patrol_r_m: f32,
+    /// The patrol's quality, 1-5 (design/enemy-ai.md §5.2).
+    pub patrol_quality: u8,
+    /// More bands on the map (A2), each with its own round.
+    #[serde(default)]
+    pub band: Vec<BandCfg>,
+}
+
+/// Another band of the mission, `[[mission.band]]`.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct BandCfg {
+    /// Its middle: this share of the way from the tank to the exit, then `side_m` to the right of that way.
+    pub along: f32,
+    /// See `along`.
+    pub side_m: f32,
+    /// How many men, and their quality (1-5).
+    pub men: usize,
+    /// See `men`.
+    pub quality: u8,
 }
 
 /// How the mission stands.
@@ -83,6 +102,8 @@ pub struct Setup<'a> {
     pub roles: &'a [RoleDef],
     /// `[pathing]`.
     pub pc: &'a PathCfg,
+    /// `[ai]`.
+    pub ai: &'a crate::systems::ai::AiCfg,
 }
 
 /// The nearest dry cell a man stands in to `p` (metres), within `r` cells; its centre. Dry: no more water than a ford's
@@ -113,15 +134,27 @@ pub fn start(map: &VoxelMap, inf: &mut Infantry, tank_pos: Vec2, s: &Setup, seed
     let side = map.side_m();
     let exit = standable_near(&inf.nav, s.pc, Vec2::from(m.exit_at) * side, m.search_cells).ok_or("nessun posto per l'uscita")?;
     let patrol = standable_near(&inf.nav, s.pc, tank_pos.lerp(exit, m.patrol_along), m.search_cells).ok_or("nessun posto per la pattuglia")?;
-    let wps: Vec<Vec2> = (0..m.patrol_wps)
-        .filter_map(|k| {
-            let a = k as f32 / m.patrol_wps.max(1) as f32 * std::f32::consts::TAU;
-            standable_near(&inf.nav, s.pc, patrol + Vec2::new(a.sin(), a.cos()) * m.patrol_r_m, m.search_cells)
-        })
-        .collect();
+    let round = |inf: &Infantry, at: Vec2| -> Vec<Vec2> {
+        (0..m.patrol_wps)
+            .filter_map(|k| {
+                let a = k as f32 / m.patrol_wps.max(1) as f32 * std::f32::consts::TAU;
+                standable_near(&inf.nav, s.pc, at + Vec2::new(a.sin(), a.cos()) * m.patrol_r_m, m.search_cells)
+            })
+            .collect()
+    };
+    let wps = round(inf, patrol);
     let squad = inf.spawn_band(map, s.inf, s.roles, s.pc, patrol, &s.enemy.role, m.patrol_n, s.enemy.hp, Side::Raider)?;
     let mut battle = Battle::new(s.combat, seed);
-    battle.add_band(squad, m.patrol_n, wps);
+    battle.add_band(s.ai, squad, m.patrol_n, m.patrol_quality, wps);
+    // The other bands, each on its round beside the way to the exit.
+    let way = (exit - tank_pos).normalize_or(Vec2::Y);
+    for bc in &m.band {
+        let want = tank_pos.lerp(exit, bc.along) + Vec2::new(-way.y, way.x) * bc.side_m;
+        let Some(at) = standable_near(&inf.nav, s.pc, want, m.search_cells) else { continue };
+        let wps = round(inf, at);
+        let squad = inf.spawn_band(map, s.inf, s.roles, s.pc, at, &s.enemy.role, bc.men, s.enemy.hp, Side::Raider)?;
+        battle.add_band(s.ai, squad, bc.men, bc.quality, wps);
+    }
     Ok((Mission { exit, exit_r: m.exit_radius_m, patrol, outcome: Outcome::Playing, t: 0.0 }, battle))
 }
 

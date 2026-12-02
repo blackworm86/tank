@@ -28,7 +28,7 @@ fn setup(cfg: &GameConfig) -> (VoxelMap, Tank, Infantry, Mission, Battle) {
     let map = generate_map(cfg, SEED).expect("the map generates");
     let tank = Tank::spawn(&cfg.tank, &map, map.side_m()).expect("the tank spawns");
     let mut inf = Infantry::spawn(&map, &cfg.infantry, &cfg.role, &cfg.pathing, tank.pos, tank.heading).expect("the squad");
-    let s = Setup { mission: &cfg.mission, enemy: &cfg.enemy, combat: &cfg.combat, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing };
+    let s = Setup { mission: &cfg.mission, enemy: &cfg.enemy, combat: &cfg.combat, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, ai: &cfg.ai };
     let (m, b) = start(&map, &mut inf, tank.pos, &s, 77).expect("the mission starts");
     (map, tank, inf, m, b)
 }
@@ -76,7 +76,7 @@ fn the_exit_is_across_the_map_and_the_patrol_on_the_way_on_dry_ground() {
     for m in &inf.squads[s].soldiers {
         assert!(m.alive() && (m.hp - cfg.enemy.hp).abs() < 1e-6);
     }
-    assert_eq!(b.bands.len(), 1);
+    assert_eq!(b.bands.len(), 1 + cfg.mission.band.len(), "the patrol and the other bands");
     assert!(!b.bands[0].wps.is_empty(), "waypoints to walk");
     assert!(!m.at_exit(tank.pos), "the tank does not start at the exit");
     let _ = map;

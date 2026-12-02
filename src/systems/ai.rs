@@ -60,6 +60,15 @@ pub struct AiCfg {
     pub scouts: usize,
     /// Two contacts closer than their errors plus this are one on the board, metres.
     pub board_merge_m: f32,
+    /// A band of at least `core_min` men moves as two cores, a fire base and a manoeuvre (§5.2, A2); fewer, as one.
+    pub core_min: usize,
+    /// The spacing of a core's wedge, metres: each row `slot_m` behind the one before and `slot_m` wider each side.
+    pub slot_m: f32,
+    /// A core's head waits while one of his men is more than this behind his slot, metres: the band arrives together.
+    pub compact_m: f32,
+    /// After its leader dies a band holds where it is for `lead_wait_s[0]` seconds at quality 1 down to
+    /// `lead_wait_s[1]` at quality 5, then another takes command (§5.2, as the JS).
+    pub lead_wait_s: [f32; 2],
     /// The leashes.
     pub leash_m: LeashCfg,
 }
@@ -166,7 +175,8 @@ impl AiCfg {
 /// use rustline::systems::ai::{AiCfg, BandState, LeashCfg, in_view};
 /// let cfg = AiCfg { sight_m: 32.0, fov_deg: 140.0, notice_k: 0.65, hear_gun_m: 90.0, hear_gun_err_m: 12.0,
 ///     hear_mg_m: 55.0, hear_mg_err_m: 8.0, hear_engine_m: 35.0, hear_engine_err_m: 6.0, lose_s: 8.0, search_s: 20.0,
-///     suspect_s: 12.0, scouts: 2, board_merge_m: 5.0, leash_m: LeashCfg { camp: 30.0, fort: 15.0, ambush: 18.0, patrol: 40.0 } };
+///     suspect_s: 12.0, scouts: 2, board_merge_m: 5.0, core_min: 4, slot_m: 2.5, compact_m: 6.0,
+///     lead_wait_s: [12.0, 3.0], leash_m: LeashCfg { camp: 30.0, fort: 15.0, ambush: 18.0, patrol: 40.0 } };
 /// assert!(in_view(&cfg, BandState::Calm, 0.0, Vec2::new(0.0, 32.0)));
 /// assert!(!in_view(&cfg, BandState::Calm, 0.0, Vec2::new(0.0, 33.0)), "beyond the sight");
 /// assert!(!in_view(&cfg, BandState::Calm, 0.0, Vec2::new(0.0, -10.0)), "behind him, at ease");
@@ -234,9 +244,75 @@ pub fn leashed(route: &[Vec2], leash: Option<f32>, want: Vec2) -> Vec2 {
     }
 }
 
+/// A band of `n` men in its cores, as man indices: at least `core_min` men make a fire base (the first half, rounded
+/// up) and a manoeuvre (the rest); fewer, one core of all. (Every raider is a rifleman for now; A6 sorts the machine
+/// gun into the base and the rocket into the manoeuvre.)
+///
+/// ```
+/// use rustline::systems::ai::cores;
+/// assert_eq!(cores(3, 4), vec![vec![0, 1, 2]]);
+/// assert_eq!(cores(5, 4), vec![vec![0, 1, 2], vec![3, 4]]);
+/// ```
+pub fn cores(n: usize, core_min: usize) -> Vec<Vec<usize>> {
+    if n < core_min {
+        return vec![(0..n).collect()];
+    }
+    let base = n.div_ceil(2);
+    vec![(0..base).collect(), (base..n).collect()]
+}
+
+/// Slot `k` of a wedge in the core head's frame (x to his right, y ahead), metres: the head at 0, then the men in rows
+/// behind him, one each side, `slot_m` apart.
+pub fn wedge_slot(k: usize, slot_m: f32) -> Vec2 {
+    if k == 0 {
+        return Vec2::ZERO;
+    }
+    let row = k.div_ceil(2) as f32;
+    let side = if k % 2 == 1 { -1.0 } else { 1.0 };
+    Vec2::new(side * row * slot_m, -row * slot_m)
+}
+
+/// A point of a head's frame (x right, y ahead) in the world, the head going `dir` (a unit vector).
+pub fn to_world(local: Vec2, dir: Vec2) -> Vec2 {
+    Vec2::new(dir.y, -dir.x) * local.x + dir * local.y
+}
+
+/// How long a band of `quality` (1-5) holds after its leader dies.
+pub fn lead_wait(cfg: &AiCfg, quality: u8) -> f32 {
+    let k = (f32::from(quality.clamp(1, 5)) - 1.0) / 4.0;
+    cfg.lead_wait_s[0] + (cfg.lead_wait_s[1] - cfg.lead_wait_s[0]) * k
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_band_of_four_or_more_splits_into_a_fire_base_and_a_manoeuvre() {
+        let c = cfg();
+        assert_eq!(cores(c.core_min - 1, c.core_min).len(), 1);
+        let two = cores(6, c.core_min);
+        assert_eq!(two, vec![vec![0, 1, 2], vec![3, 4, 5]]);
+    }
+
+    #[test]
+    fn the_wedge_opens_behind_the_head_one_man_each_side_a_row() {
+        assert_eq!(wedge_slot(0, 2.5), Vec2::ZERO);
+        assert_eq!(wedge_slot(1, 2.5), Vec2::new(-2.5, -2.5));
+        assert_eq!(wedge_slot(2, 2.5), Vec2::new(2.5, -2.5));
+        assert_eq!(wedge_slot(3, 2.5), Vec2::new(-5.0, -5.0));
+        // Going +x, "behind" is -x.
+        let w = to_world(wedge_slot(1, 2.5), Vec2::X);
+        assert!(w.x < 0.0, "{w}");
+    }
+
+    #[test]
+    fn a_better_band_finds_a_new_leader_sooner() {
+        let c = cfg();
+        assert_eq!(lead_wait(&c, 1), c.lead_wait_s[0]);
+        assert_eq!(lead_wait(&c, 5), c.lead_wait_s[1]);
+        assert!(lead_wait(&c, 3) < lead_wait(&c, 2));
+    }
 
     fn cfg() -> AiCfg {
         let all: toml::Table = toml::from_str(include_str!("../../config/game.toml")).unwrap();
