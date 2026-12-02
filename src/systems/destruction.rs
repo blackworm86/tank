@@ -34,6 +34,7 @@ use crate::world::{
     brickmap::{VoxelKind, VoxelWorld},
     collapse::{self, Analysis, Collapse, CollapseCfg, Due, Exec, Next, Part, Queued, Zones},
     damage::{DamageCfg, he_sphere, strength},
+    flood::{Flood, WaterCfg},
     settle::{self, BreakCfg, SetDown},
     statics::StaticsParams,
     storeys::{BlockEnd, BlockRules, Crush, StoreyFail, StoreysCfg},
@@ -145,6 +146,9 @@ pub struct Destruction {
     /// Rubble the blocks pour, oldest first: where (voxels), what, how wide, the block's zone.
     pours: VecDeque<(IVec3, Vec<u8>, i32, usize)>,
     storeys: StoreysCfg,
+    /// The water running into the holes (P6); inert until [`Destruction::with_water`].
+    pub flood: Flood,
+    water: Option<WaterCfg>,
     next_view: u64,
     vm: f32,
     solid: [bool; 256],
@@ -201,6 +205,8 @@ impl Destruction {
             block_wait: Vec::new(),
             pours: VecDeque::new(),
             storeys: sc.clone(),
+            flood: Flood::default(),
+            water: None,
             next_view: 1 << 62,
             vm,
             solid,
@@ -217,6 +223,13 @@ impl Destruction {
             now: 0.0,
             edit_ms: 0.0,
         })
+    }
+
+    /// Lets the water run into the holes joined to it, at `wc`'s pace (src/world/flood.rs).
+    pub fn with_water(mut self, map: &VoxelMap, wc: &WaterCfg) -> Self {
+        self.flood = Flood::new(&map.world, map.ids.water);
+        self.water = Some(wc.clone());
+        self
     }
 
     /// The destruction's clock, seconds.
@@ -246,6 +259,11 @@ impl Destruction {
         self.now += dt;
         self.edit_ms = 0.0;
         self.update_collapses(map);
+        if let Some(wc) = &self.water {
+            let t0 = Instant::now();
+            self.flood.step(&mut map.world, Flood::budget(wc, self.vm, dt));
+            self.edit_ms += t0.elapsed().as_secs_f64() * 1000.0;
+        }
         self.step_falling(map, dt);
         self.give_births(map);
         let rec = self.step_physics(&map.world, dt);
@@ -262,6 +280,9 @@ impl Destruction {
             s.impact.retain(|l| l.2 > t);
         }
         let nx = map.world.dims()[0];
+        if self.water.is_some() {
+            self.flood.wake(&map.world, map.world.edits());
+        }
         self.phys.note_edits(map.world.edits(), nx);
         self.col.dispatch(&mut map.world, dt.min(0.1));
     }

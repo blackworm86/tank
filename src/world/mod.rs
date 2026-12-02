@@ -8,6 +8,7 @@ pub mod brickmap;
 pub mod collapse;
 pub mod columns;
 pub mod damage;
+pub mod flood;
 pub mod materials;
 pub mod noise;
 pub mod relief;
