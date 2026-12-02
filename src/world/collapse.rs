@@ -246,6 +246,8 @@ pub struct ZoneState {
     pub c0: Vec<f32>,
     /// A falling block owns the zone (design/collapse-progressive.md section 4): no analysis starts for it.
     pub held: bool,
+    /// Impact loads on it (section 5): the voxel hit, the load in weight units, until when (the solver's clock).
+    pub impact: Vec<(IVec3, f32, f32)>,
 }
 
 /// A column that belongs to no zone.
@@ -300,6 +302,7 @@ impl Zones {
             rubble: false,
             c0: Vec::new(),
             held: false,
+            impact: Vec::new(),
         });
         Some((i, got))
     }
@@ -465,6 +468,8 @@ pub struct ZoneCopy {
     pub shape: Zone,
     /// See `shape`.
     pub c0: Vec<f32>,
+    /// The impact loads on the zone when copied (section 5): the voxel hit, the load in weight units.
+    pub impact: Vec<(IVec3, f32)>,
     /// ms the copy took.
     pub copy_ms: f64,
 }
@@ -550,6 +555,7 @@ pub fn copy_zone(world: &VoxelWorld, zones: &Zones, zi: usize) -> ZoneCopy {
         rubble: zs.rubble,
         shape: z.clone(),
         c0: zs.c0.clone(),
+        impact: zs.impact.iter().map(|&(at, w, _)| (at, w)).collect(),
         copy_ms: t0.elapsed().as_secs_f64() * 1000.0,
     }
 }
@@ -618,8 +624,10 @@ pub struct Analysis {
     /// The ratios of the first round: how hard the zone works as it stands.
     pub util: Util,
     /// The storeys that give way, bottom first (design/collapse-progressive.md section 3.4): the storey check over the
-    /// zone as the damage left it, before the statics' rounds. Nothing acts on it yet (step 4 of section 10).
+    /// zone as the damage left it, before the statics' rounds; the falling block starts from it (section 4).
     pub storeys: Vec<StoreyFail>,
+    /// Impact loads were on the zone (section 5): a storey that gives way under them does not creak.
+    pub impact: bool,
     /// ms of each round of statics, of the copy, and of the whole analysis.
     pub round_ms: Vec<f64>,
     /// See `round_ms`.
@@ -696,6 +704,7 @@ pub fn analyse(c: &ZoneCopy, p: &StaticsParams, rc: &RecipeCfg) -> Analysis {
         fallen,
         util,
         storeys,
+        impact: !c.impact.is_empty(),
         round_ms,
         copy_ms: c.copy_ms,
         analysis_ms: 0.0,
@@ -722,7 +731,7 @@ fn storey_check(c: &ZoneCopy, p: &StaticsParams) -> Vec<StoreyFail> {
         (c.vox[v], c.vox[v + 1])
     };
     let half = [(z.hi[0] - z.lo[0]) as f32 / 2.0, (z.hi[2] - z.lo[2]) as f32 / 2.0];
-    storeys::read_with(z, p, get)
+    storeys::read_with(z, p, get, &c.impact)
         .iter()
         .filter_map(|st| storeys::check(st, c.c0.get(st.k).copied().unwrap_or(st.c0), half, p))
         .collect()

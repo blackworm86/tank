@@ -568,6 +568,8 @@ spall_v = 3.0                # proposta: m/s delle schegge verso l'esterno; si t
 block_births = 2             # proposta: piani del blocco nati al più per passo, dentro edit_cap_ms (§9.1: un piano ≤ 0,5 ms più il commit)
 block_heap_r = 40            # proposta: colonne di cui si allarga il cumulo del blocco (10 m; torre: 7,4 m dal tronco di piramide di §4.5)
 pour_per_step = 4000         # proposta: voxel di macerie versati al più per passo dal blocco (gonna e cumulo), poi si aspetta il passo dopo
+impact_tc_s = 0.05           # proposta: durata del contatto di un urto per il carico d'impatto F = m (g + Δv / t_c) (§5); gli urti fra calcestruzzi durano centesimi di secondo
+impact_load_s = 0.5          # proposta: per quanto un carico d'impatto resta nella statica della zona (§5)
 
 # ---- P3: the automatic collapse run (--collapse <folder>; src/presentation/mod.rs) -------------------------------------
 # The proof of P3 on screen: the spike's tower and house scenarios (s4/tower-fall.toml, s4/brick-house.toml) as cuts.
