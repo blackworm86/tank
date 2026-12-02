@@ -721,6 +721,8 @@ cliff_m = 3.0                # config.js map_cliff @2d9cd4d: ... bare ground onl
 soft_min = 0.5               # P4: a built material this soft (wood, rubble) is light cover, as the JS's sandbags and junk
 cover_face = 0.3             # world.js:1442 findCoverSpots: the cover faces the threat (dot > 0.3)
 cover_score_k = 0.8          # world.js:1442: score d - q x 0.8
+fail_wait_s = 4.0            # config.js path_fail_wait @3061b22 (iteration 191): a goal not reached is not searched again for 4 s ...
+fail_r_m = 8.0               # config.js path_fail_r: ... while the goal stays within 8 m of it (or 0.3 of the way)
 
 # ---- P4: the infantry (src/systems/infantry.rs) ------------------------------------------------------------------------
 # js/systems/squads.js, entities.js, unitstep.js @2d9cd4d. The JS tank bringing a squad is the APC (vehicle.js:15, kit

@@ -155,6 +155,10 @@ pub struct Soldier {
     stuck_s: f32,
     near_s: f32,
     repaths: u32,
+    /// The goal his last search could not reach and the seconds before he searches for it again (`fail_wait_s`).
+    no_way: Option<(Vec2, f32)>,
+    /// How many path searches he has run.
+    pub searches: u32,
 }
 
 impl Soldier {
@@ -363,18 +367,37 @@ impl Soldier {
             stuck_s: 0.0,
             near_s: 0.0,
             repaths: 0,
+            no_way: None,
+            searches: 0,
         }
     }
 
     /// A new spot: the path to it.
     pub fn go_to(&mut self, nav: &NavGrid, pc: &PathCfg, spot: Vec2) {
         self.dest = Some(spot);
-        self.path = nav.find_path(self.pos, spot, pc).map(VecDeque::from).unwrap_or_default();
+        // A goal he could not reach a moment ago (or one a little from it) is not searched for again: the way he got
+        // ends at the cell nearest it, and walking it or standing at its end a new search would find the same.
+        if let Some((goal, left)) = self.no_way
+            && left > 0.0
+            && spot.distance(goal) < pc.fail_r_m.max(0.3 * self.pos.distance(spot))
+        {
+            return;
+        }
+        self.searches += 1;
+        let found = nav.search(self.pos, spot, pc);
+        self.no_way = match &found {
+            Some((_, false)) => Some((spot, pc.fail_wait_s)),
+            _ => None,
+        };
+        self.path = found.map(|(p, _)| VecDeque::from(p)).unwrap_or_default();
         (self.best_d, self.stuck_s, self.near_s) = (f32::INFINITY, 0.0, 0.0);
     }
 
     /// One step along the path at `speed` m/s.
     fn walk(&mut self, nav: &NavGrid, pc: &PathCfg, cfg: &InfantryCfg, speed: f32, dt: f32) {
+        if let Some((_, left)) = &mut self.no_way {
+            *left -= dt;
+        }
         let Some(&next) = self.path.front() else { return };
         let ford = nav.cell_at(self.pos).is_some_and(|c| nav.water[c.x as usize + nav.n[0] * c.y as usize] > pc.ford_m);
         let v = if ford { speed * cfg.ford_k } else { speed };
@@ -501,6 +524,8 @@ mod tests {
             soft_min: 0.5,
             cover_face: 0.3,
             cover_score_k: 0.8,
+            fail_wait_s: 4.0,
+            fail_r_m: 8.0,
         }
     }
 
@@ -546,6 +571,40 @@ mod tests {
         assert!(s.pos.distance(Vec2::new(20.5, 2.5)) < 2.5, "at his spot: {}", s.pos);
         assert!(t < 18.0 / 5.25 + 0.2, "at run speed: {t} s");
         assert!((s.heading - std::f32::consts::FRAC_PI_2).abs() < 0.05, "facing +x: {}", s.heading);
+    }
+
+    #[test]
+    fn a_goal_he_could_not_reach_is_not_searched_for_again_for_a_while() {
+        // Iteration 191: a closed wall at x = 10; the goal beyond it is out of reach.
+        let mut nav = NavGrid::flat(20, 1.0);
+        for z in 0..20 {
+            nav.top[10 + 20 * z] = 4.0;
+        }
+        let (pc, cfg) = (pc(), cfg());
+        let mut s = Soldier::new(0, Vec2::new(5.5, 5.5), 1.0, 0.0, 30.0);
+        s.go_to(&nav, &pc, Vec2::new(15.5, 5.5));
+        assert_eq!(s.searches, 1);
+        assert!(s.path.back().is_some_and(|p| p.x < 10.0), "his way ends on this side of the wall: {:?}", s.path);
+        // Asked again at every think, for the same goal or one moved a little: no search, the new spot kept.
+        for k in 0..30 {
+            s.walk(&nav, &pc, &cfg, 5.25, 0.1);
+            s.go_to(&nav, &pc, Vec2::new(15.5, 5.5 + (k % 3) as f32));
+        }
+        assert_eq!(s.searches, 1, "3 s of thinks, no search again");
+        assert_eq!(s.dest, Some(Vec2::new(15.5, 7.5)));
+        // A goal far from it is searched for at once.
+        s.go_to(&nav, &pc, Vec2::new(2.5, 15.5));
+        assert_eq!(s.searches, 2, "another goal");
+        // That one is reached: the next ask searches again, and so does the first goal once the wait is over.
+        s.go_to(&nav, &pc, Vec2::new(15.5, 5.5));
+        assert_eq!(s.searches, 3);
+        s.go_to(&nav, &pc, Vec2::new(15.5, 5.5));
+        assert_eq!(s.searches, 3, "out of reach again: waits");
+        for _ in 0..41 {
+            s.walk(&nav, &pc, &cfg, 5.25, 0.1);
+        }
+        s.go_to(&nav, &pc, Vec2::new(15.5, 5.5));
+        assert_eq!(s.searches, 4, "after fail_wait_s it tries again");
     }
 
     #[test]
