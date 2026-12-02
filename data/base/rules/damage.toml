@@ -83,6 +83,12 @@ arm_burn_dps = 6  # damage a second while it burns
 arm_ammo_boom = 0.2  # chance a hit on the ammunition blows the vehicle up
 arm_ammo_boom_own = 0.05  # the same on our tank (its racks are wet stowed)
 arm_crew_k = 0.6  # a wounded crewman does his job this well
+# iteration 195 (the director, road B): our tank's components are gentler and always on show; the Horde's vehicles keep the full rule
+arm_own_ext = 0  # 1: a round that does not get through can still break our tracks or gun (0: only one that does)
+arm_own_track_k = 0.4  # our speed share with a broken track (the Horde's vehicles stop: 0)
+arm_own_track_fix_s = 8  # seconds our crew takes to put a track back on
+arm_own_gun_jam_s = 5  # seconds our gun stays jammed after a hit
+arm_own_wreck = 0  # 1: our engine and gun can be wrecked for good (0: a hit only damages or jams them)
 arm_std_mm = 8  # mm each standard armour level adds to our tank's faces (rear half)
 arm_blade_mm = 25  # the dozer blade on the hull's front
 arm_skirt_heat = 60  # the skirts against a shaped charge (it goes off early)

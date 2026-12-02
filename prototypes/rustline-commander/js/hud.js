@@ -338,8 +338,8 @@ function drawHUD() {
   const hurt = Math.max(0, 1 - (state.t - state.hurtT) * 2.5);
   if (hurt > 0) { const g = ctx.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, H * 0.8); g.addColorStop(0, 'rgba(160,20,10,0)'); g.addColorStop(1, `rgba(160,20,10,${0.45 * hurt})`); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
 
-  // tank panel: integrity, the gun, the scrap (the armour shows for a few seconds after a hit)
-  if (tk.lastHit && state.t - tk.lastHit.t < 4) drawArmor(252, 14, tk);
+  // tank panel: integrity, the gun, the scrap; beside it the tank's state, always on show (iteration 195)
+  drawArmor(252, 14, tk);
   const nsys = state.systems.length, pb = nsys ? 110 : 88; // pb: the panel's height before the pace row
   panel(14, 14, 230, pb + 18);
   { // the pace (iteration 58): infantry or full speed; Caps Lock switches (iteration 108: Shift is the multiple-target aim)
@@ -1016,30 +1016,60 @@ function drawMenu() {
   });
 }
 
-// ---- The tank's armour, seen from above: which face is thick, which face was just hit ----------------
+// ---- The tank's state, seen from above (iteration 195, road B) ------------------------------------------------
+/**
+ * Our tank's state, always on show: the hull from above with its tracks, engine and gun coloured by their state (green
+ * whole, yellow damaged or jammed, red broken), the face just hit flashing, the front and rear plates in mm; beside it
+ * one line a part with what is wrong and the seconds to the repair (js/armour.js keeps the state).
+ */
 function drawArmor(x, y, tk) {
-  panel(x, y, 82, 128);
-  text('CORAZZA', x + 41, y + 14, 11, HC.dim);
-  const cx = x + 41, cy = y + 60, hw = 14, hh = 22;
-  const flash = tk.lastHit && state.t - tk.lastHit.t < 0.9 ? tk.lastHit.side : null;
-  const col = side => {
-    if (flash === side && Math.floor(state.t * 10) % 2 === 0) return '#ff4a2a';
-    const m = tune['armor_' + side]; return m <= 0.7 ? '#8fd86a' : m <= 1.1 ? '#f2d04a' : '#e07a3a';
-  };
+  const C = tk.cmp || {}, now = state.t, W = 196, Hh = 128;
+  panel(x, y, W, Hh);
+  text('STATO CARRO', x + W / 2, y + 14, 11, HC.dim);
+  const OK = '#8fd86a', DMG = '#f2d04a', BAD = '#e0503a';
+  const trackBad = C.tracks && now < C.tracksT, gunJam = C.gun === 1 && now < C.gunT;
+  const colTrack = trackBad ? BAD : OK, colEngine = C.engine >= 2 ? BAD : C.engine === 1 ? DMG : OK, colGun = C.gun >= 2 ? BAD : gunJam ? DMG : OK;
+  const recent = C.hitT !== undefined && now - C.hitT < 1.2 && Math.floor(now * 8) % 2 === 0 ? C.hitC : null; // the part just hit blinks
+  const blink = (part, col) => recent === part ? '#ffffff' : col;
+  const cx = x + 40, cy = y + 66, hw = 13, hh = 24;
+  const flash = tk.lastHit && now - tk.lastHit.t < 0.9 && Math.floor(now * 10) % 2 === 0 ? tk.lastHit.side : null;
+  // the hull, its faces red while a hit on them is fresh
   ctx.fillStyle = '#2a2420'; ctx.fillRect(cx - hw, cy - hh, hw * 2, hh * 2);
-  ctx.fillStyle = col('top'); ctx.globalAlpha = 0.35; ctx.fillRect(cx - hw + 4, cy - hh + 6, hw * 2 - 8, hh * 2 - 12); ctx.globalAlpha = 1;
-  ctx.fillStyle = col('front'); ctx.fillRect(cx - hw, cy - hh - 5, hw * 2, 6);
-  ctx.fillStyle = col('rear'); ctx.fillRect(cx - hw, cy + hh - 1, hw * 2, 6);
-  ctx.fillStyle = col('side'); ctx.fillRect(cx - hw - 5, cy - hh, 6, hh * 2); ctx.fillRect(cx + hw - 1, cy - hh, 6, hh * 2);
-  // the turret, turned as it is on the hull
+  ctx.fillStyle = flash === 'front' ? '#ff4a2a' : '#6b6152'; ctx.fillRect(cx - hw, cy - hh - 3, hw * 2, 4);
+  ctx.fillStyle = flash === 'rear' ? '#ff4a2a' : '#6b6152'; ctx.fillRect(cx - hw, cy + hh - 1, hw * 2, 4);
+  if (flash === 'side' || flash === 'top') { ctx.strokeStyle = '#ff4a2a'; ctx.lineWidth = 2; ctx.strokeRect(cx - hw - 7, cy - hh - 3, hw * 2 + 14, hh * 2 + 6); }
+  // the tracks either side, the engine at the back
+  ctx.fillStyle = blink('tracks', colTrack); ctx.fillRect(cx - hw - 6, cy - hh, 5, hh * 2); ctx.fillRect(cx + hw + 1, cy - hh, 5, hh * 2);
+  ctx.fillStyle = blink('engine', colEngine); ctx.fillRect(cx - hw + 4, cy + hh - 13, hw * 2 - 8, 9);
+  // the turret and gun, turned as they are on the hull
   const a = angDiff(tk.heading, tk.turretYaw);
-  ctx.save(); ctx.translate(cx, cy + 2); ctx.rotate(-a);
-  ctx.fillStyle = '#6f7f47'; ctx.fillRect(-7, -7, 14, 14); ctx.fillStyle = '#c8c2b2'; ctx.fillRect(-1.5, -24, 3, 18);
+  ctx.save(); ctx.translate(cx, cy - 3); ctx.rotate(-a);
+  ctx.fillStyle = '#6f7f47'; ctx.fillRect(-7, -7, 14, 14); ctx.fillStyle = blink('gun', colGun); ctx.fillRect(-1.5, -25, 3, 19);
   ctx.restore();
-  text('x' + tune.armor_front.toFixed(1), cx, cy - hh - 14, 11, '#b9f59a');
-  text('x' + tune.armor_rear.toFixed(1), cx, cy + hh + 14, 11, '#f0a070');
+  // the plates: front and rear mm, our levels and systems in (js/armour.js ownPlate)
+  const A = typeof armourOf === 'function' ? armourOf(tk) : null;
+  if (A && A.h) {
+    const mm = f => Math.round(ownPlate(tk, { box: 'h', face: f, mm: A.h[f][0] * tune.arm_scale }, 'ap'));
+    text(mm('f') + ' mm', cx, y + 30, 10, '#b9f59a'); text(mm('r') + ' mm', cx, y + Hh - 12, 10, '#f0a070');
+  }
+  // one line a part: what is wrong, and the seconds left
+  const left = t => Math.max(0, Math.ceil(t - now)) + ' s';
+  const crew = lv => lv >= 2 ? ['GRAVE', BAD] : lv === 1 ? ['FERITO', DMG] : ['ok', OK];
+  const rows = [
+    ['Cingoli', trackBad ? 'ROTTO, piano ' + left(C.tracksT) : 'ok', trackBad ? BAD : OK, 'tracks'],
+    ['Motore', C.engine >= 2 ? 'DISTRUTTO' : C.engine === 1 ? 'COLPITO, -' + Math.round((1 - tune.arm_engine_k) * 100) + '%' : 'ok', colEngine, 'engine'],
+    ['Cannone', C.gun >= 2 ? 'DISTRUTTO' : gunJam ? 'INCEPPATO ' + left(C.gunT) : 'ok', colGun, 'gun'],
+    ['Pilota', ...crew(C.driver || 0), 'driver'], ['Cannoniere', ...crew(C.gunner || 0), 'gunner'], ['Capocarro', ...crew(C.commander || 0), 'commander'],
+  ];
+  if (tk.burnT && now < tk.burnT) rows.push(['Fuoco', 'IN FIAMME ' + left(tk.burnT), BAD, 'fuel']);
+  let ry = y + 32;
+  for (const [name, st, col, part] of rows) {
+    text(name, x + 78, ry, 10, recent === part ? '#ffffff' : HC.dim, 'left');
+    text(st, x + W - 8, ry, 10, col, 'right');
+    ry += 14;
+  }
   const S = tankStats();
-  if (S.seats) { const n = passengers().length; text('Posti ' + n + '/' + S.seats, cx, y + 118, 11, n ? '#9fe3a0' : HC.dim); }
+  if (S.seats) { const n = passengers().length; text('Posti ' + n + '/' + S.seats, x + 78, ry, 10, n ? '#9fe3a0' : HC.dim, 'left'); }
 }
 
 // ---- The development panel (F2) --------------------------------------------------------------------------
