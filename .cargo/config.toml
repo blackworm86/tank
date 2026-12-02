@@ -1,0 +1,4 @@
+# Faster links on Windows: rust-lld, shipped with the Rust toolchain (lib/rustlib/<host>/bin), instead of link.exe.
+# See production/porting-plan.md, "Compilazione veloce".
+[target.x86_64-pc-windows-msvc]
+linker = "rust-lld.exe"

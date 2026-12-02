@@ -50,7 +50,7 @@ già fatti:
 | 2 | Visual Studio 2022 Build Tools, carico «Sviluppo di applicazioni desktop con C++» | `winget install Microsoft.VisualStudio.2022.BuildTools` |
 | 3 | Rust, toolchain stable per MSVC | `winget install Rustlang.Rustup`, poi `rustup default stable` |
 | 4 | il gioco, nella cartella `tank` della tua cartella utente | `git clone --depth 1` (o `git pull` se c'è già) |
-| 5 | compila e avvia | `cargo run --release` |
+| 5 | compila e avvia | `cargo run --profile fast` |
 
 Rilanciato più tardi, aggiorna il gioco all'ultima versione e lo riavvia. Opzioni:
 - `-SoloControllo` dice cosa c'è e cosa manca, senza installare niente;
@@ -108,14 +108,15 @@ cd tank
 ```
 
 ```powershell
-cargo run --release
+cargo run --profile fast
 ```
 
 La prima compilazione scarica le librerie e dura 10-20 minuti; le volte dopo bastano pochi secondi. Per aggiornare
-alla versione più recente: `git pull`, poi di nuovo `cargo run --release`.
+alla versione più recente: `git pull`, poi di nuovo `cargo run --profile fast`.
 
-Altre prove automatiche: `cargo run --release -- --collapse <cartella>` (il crollo della torre, con screenshot nella
-cartella data) e `cargo test --release` (i test).
+Altre prove automatiche: `cargo run --profile fast -- --collapse <cartella>` (il crollo della torre, con screenshot
+nella cartella data) e `cargo test --profile fast` (i test). `--release` serve solo per le misure finali: è più lento
+da compilare (3-4 minuti a ogni modifica).
 
 ---
 

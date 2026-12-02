@@ -30,6 +30,11 @@ bevy_rapier3d = { version = "=0.37.0", default-features = false, features = ["di
 serde = { version = "1", features = ["derive"] }
 toml = "0.9"
 
+[features]
+# Daily work only: Bevy as a shared library, so a change relinks our crate and not the engine
+# (`cargo run --features dev`). Release builds stay static.
+dev = ["bevy/dynamic_linking"]
+
 # Fast iteration: our code lightly optimised, dependencies fully optimised.
 [profile.dev]
 opt-level = 1
@@ -41,3 +46,12 @@ opt-level = 3
 [profile.release]
 codegen-units = 1
 lto = "thin"
+
+# Quick measurements and the test suite: release optimisation without the whole-program pass, so a change rebuilds in
+# parallel and incrementally (`cargo test --profile fast`, `cargo run --profile fast`). The step's final measurements and
+# screenshots stay in --release.
+[profile.fast]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true

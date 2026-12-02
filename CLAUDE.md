@@ -9,7 +9,8 @@ Each agent owns a specific domain, enforcing separation of concerns and quality.
   ([ADR-0001](docs/architecture/adr-0001-engine-rust-bevy.md))
 - **Language**: Rust stable 1.100.1, edition 2024
 - **Version Control**: Git with trunk-based development
-- **Build System**: Cargo, at the repo root (`cargo run --release`, `cargo test --release`);
+- **Build System**: Cargo, at the repo root: daily work `cargo run --features dev` (Bevy linked dynamically,
+  `rust-lld`), tests and quick checks `cargo test --profile fast`, final measurements and deliveries `--release`;
   code in `src/`, integration tests in `tests/`, unit tests beside the code
 - **Asset Pipeline**: game values in `config/*.toml`; models from `tools/asset-pipeline/` (Blender)
 - **Port plan**: [production/porting-plan.md](production/porting-plan.md); the JS prototype in
