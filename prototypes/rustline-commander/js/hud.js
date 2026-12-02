@@ -241,6 +241,7 @@ function drawHUD() {
     else if (e.morS === 'shaken') text('!', p.x + 10, p.y - 2, 11, '#f0a040');
     ctx.globalAlpha = 1;
   }
+  bandHud(); // iteration 194: the bands' symbols, their arrows when seen, F3 (bandai.js)
   drawCoverShields(); // iteration 183: the cover each squad (each man, giving orders) has, read from afar
   if (ordersOn()) drawEscortPosts(); // iteration 183: Seguimi's posts round the tank
   // iteration 117: an enemy with his hands up carries a small white flag
@@ -440,7 +441,7 @@ function drawHUD() {
       if (pk) rrect(ix - 10, iy - 11, 20, 22, 3, 'rgba(255,255,255,0.22)', '#ffffff');
       const lifted = dragging && m && (dragging.m === m || (pk && state.picked.has(dragging.m)));
       unitIcon(k, ix, iy, 20, lifted ? 'rgba(168,216,112,0.25)' : m && m.alive ? '#a8d870' : '#5a3a32', col);
-      if (m && m.alive && suppressed(m)) { ctx.fillStyle = 'rgba(240,192,64,0.3)'; ctx.fillRect(ix - 10, iy - 10, 20, 20); } // iteration 114: pinned down
+      if (m && m.alive && suppressed(m)) { ctx.fillStyle = pinned(m) ? 'rgba(255,90,60,0.4)' : 'rgba(240,192,64,0.3)'; ctx.fillRect(ix - 10, iy - 10, 20, 20); } // iteration 114: pinned down
       if (m && m.alive) { const f = Math.max(0, m.hp / m.maxhp); ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(ix - 13.5, iy - 10, 3, 20); ctx.fillStyle = f > 0.6 ? '#7bd36a' : f > 0.3 ? '#f0c040' : '#e0503a'; ctx.fillRect(ix - 13.5, iy + 10 - 20 * f, 3, 20 * f); } // health
       if (m && m.alive && m.rank && m.kind !== 'recruit') rankPips(ix, iy - 11.5, m.rank, 0.9);
       if (m && m.alive && m.mor != null && !m.veh) { // iteration 117: morale, a thin bar at the right, blue, amber when shaken, red broken

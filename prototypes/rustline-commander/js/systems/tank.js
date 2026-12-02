@@ -260,6 +260,7 @@ function fireCannon(tk, S) {
   const own = S.dtype ? null : state.shell; // the round's reach on men, its crater and its strength on walls (iteration 74)
   launch({ kind: 'shell', wpn: state.weapon, team: 0, owner: tk, dmg: S.dmg, blast: S.blast * (own ? shellK(own, 'unit') : 1), groundR: own ? S.blast * shellK(own, 'ground') : undefined, bldK: own ? shellK(own, 'bld') : undefined, shell: state.shell, dtype: dt, pen: dt === 'ap' || dt === 'heat' ? S.pen : undefined, endD: Math.hypot(tx - mx, tz - mz) + tune.shell_overfly }, mx, my, mz, tx, ty, tz, S.shotSpeed || tune.shell_speed, S.shotG || tune.shell_gravity);
   tk.reload = S.reload; tk.recoil = state.weapon === 'c75' || state.weapon === 'c105' ? 1 : 0.35; tk.spread += S.fireSpread;
+  bandNoise(tk.x, tk.z, 'gun'); // iteration 194: every band within ai_hear_gun hears it, at a point off by its error (bandai.js)
   state.lastShot = state.t;
   muzzle(mx, my, mz, 1.3); sfx('cannon', tk.x, tk.z); cam.shake = Math.max(cam.shake, tune.shake * 0.6);
   if (state.tut === 1) { state.tut = 2; say('Radio', 'Bel colpo. Spazio: modo comando, in pausa. Lì scegli una squadra (click o 1-4) e click destro: il menu degli ordini, che partono alla ripresa.', '#9fe3a0'); }
@@ -337,6 +338,7 @@ function fireTankMG(tk, S, sec) {
   }
   const sh = structShot(mx, my, mz, hx, hy, hz, W.heavy, best ? 0 : 1, null); // js/structs.js: a miss strikes the wall where it lands and chips it
   if (sec) coaxFx(tk, mx, my, mz, sh, best); else tracer(mx, my, mz, sh.x, sh.y, sh.z, [1, 0.9, 0.5]);
+  supNear(sh.x, sh.z, 'mg', tk); bandNoise(tk.x, tk.z, 'mg'); // iteration 194: the burst pins whoever it passes near, and is heard
   if (sec) tk.spread += tune.spread_fire * 0.03; else { tk.reload = S.reload; tk.recoil = 0.25; tk.spread += S.fireSpread; }
   state.lastShot = state.t;
   sfx('mg', tk.x, tk.z);
