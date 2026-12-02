@@ -276,9 +276,10 @@ BRIDGES = [
     ('steel', 'Ponte di ferro (oltre 40 m)', 'a riveted steel through-truss road bridge about 7 m wide over a wide river, the road deck between two trusses about 5 m tall. Pieces: (1) the abutment, a stone or concrete pier head with the bearing shoes; (2) one 6 m truss panel - top chord, bottom chord, verticals and diagonals built from riveted plates and angles, the cross beams under the deck and the top bracing between the two trusses; (3) one 6 m bay of deck - a concrete slab or timber planks on steel stringers; (4) one masonry river pier under a span joint; (5) a panel with a bent, shot-through diagonal mended with a welded rail and chains.'),
 ]
 
-# iteration 189: the Horde's fuel depot (HORDE_SPECIAL.depot, the Sabotaggio mission's target), a structure built as a kit
+# iteration 189: the Horde's fuel depot (HORDE_SPECIAL.depot, the Sabotaggio mission's target). Iteration 190, the
+# director: it is a building, generated in voxels like every other building (no Blender model); the kit sheet gives its pieces
 DEPOTS = [
-    ('depot', 'Deposito di carburante', "a raider fuel depot about 8 by 6 m that blows up when destroyed. Pieces: (1) a rusty horizontal fuel tank on a welded stand, hand-painted red warning marks; (2) a stack of oil drums, some on their side; (3) a hand pump on a post with a hose; (4) one 3 m section of scrap-metal fence on posts; (5) a lean-to shelter of corrugated sheets"),
+    ('depot', 'Deposito di carburante', "a raider fuel depot about 8 by 6 m, a building of the voxel world that blows up when destroyed. Pieces: (1) a rusty horizontal fuel tank on a welded stand, hand-painted red warning marks; (2) a stack of oil drums, some on their side; (3) a hand pump on a post with a hose; (4) one 3 m section of scrap-metal fence on posts; (5) a lean-to shelter of corrugated sheets"),
 ]
 
 
@@ -308,7 +309,7 @@ def main():
     for i, n, s in BRIDGES: docs['cards/bridge:' + i] = card('Ponti', 'bridge:' + i, n, 'kit', s, ['bridge:' + i], None, None)  # spec in assets/voxspecs, off while bridges_on is 0
     for i, n, s in SOLDIERS: docs['cards/soldier:' + i] = card(SOLDIER_GROUP.get(i, 'Soldati'), 'soldier:' + i, n, S, s, ['soldier:' + i], None, 600)
     for i, n, s in RIDERS: docs['cards/soldier:' + i] = card(SOLDIER_GROUP.get(i, 'Soldati'), 'soldier:' + i, n, 'rider', s, ['soldier:' + i], None, 1500)
-    for i, n, s in DEPOTS: docs['cards/raider:' + i] = card('Predoni · mezzi', 'raider:' + i, n, 'kit', s, ['raider:' + i], None, 3000)
+    for i, n, s in DEPOTS: docs['cards/raider:' + i] = dict(card('Edifici', 'raider:' + i, n, 'kit', s, ['raider:' + i], None, None), status='voxel')
     for path, d in docs.items():
         with open(os.path.join(OUT, path.replace(':', '_') + '.json'), 'w', encoding='utf-8') as f: json.dump(d, f, ensure_ascii=False, indent=1)
     print('studio seed:', len(docs), 'documents ->', os.path.relpath(OUT))

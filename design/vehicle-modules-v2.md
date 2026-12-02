@@ -421,6 +421,42 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Il cecchino, il mortaista e lo straccione dell'Orda dai loro concept; il deposito è un edificio (iterazione 190).
+  Dal regista: "ho caricato straccione, cecchino e mortarista; lavoraci. il deposito è un edificio, dovremo generarlo
+  in voxel come qualunque altro edificio!"
+  - La procedura è quella dei soldati (`design/soldier-procedure.md`). Per ciascuno: concept scelto, specifica,
+    Blender, confronto, LOD. Sono vestiti nei rossi dell'Orda (iterazione 187).
+  - Predone cecchino, concept v02.
+    - Cappuccio e mantello laceri sopra camicia e pantaloni rossi.
+    - Il mantello copre dietro e i fianchi e resta aperto davanti, come nel concept: si vedono sciarpa, cinghia e
+      cinturone.
+    - In mano il fucile a otturatore con l'ottica e il bipiede (`r_scoped`).
+    - 1466 / 645 / 224 triangoli; sagome 0,77 davanti, 0,71 di lato, 0,78 dietro.
+  - Predone mortaista, concept v03.
+    - Elmo saldato a secchio con la feritoia, sciarpa rossa, grembiule di cuoio fino alle ginocchia con le
+      bandoliere incrociate sopra, sacco di bombe sulla schiena.
+    - Il mortaio, che nel concept sta sulla schiena, è in mano (`r_mortar`): il mortaista del gioco spara.
+    - Lo porta in spalla come il lanciarazzi, e mira e spara allo stesso modo. Un'animazione da mortaio vero (piazzare
+      la piastra, calare la bomba) è ancora da fare: la fase Animazione della scheda resta aperta.
+    - 1313 / 575 / 222 triangoli; sagome 0,76 / 0,76 / 0,72.
+  - Predone straccione, concept v01.
+    - Magro (corpo 0,94), capelli arruffati, braccia nude.
+    - Le maniche diventano pelle (`bare_arms`): la tunica non ne ha.
+    - Tunica di sacco lacera sotto l'inguine, due cinghie incrociate, fascia rossa al braccio sinistro, fondina.
+    - In mano un vecchio revolver (`r_revolver`).
+    - 1371 / 590 / 224 triangoli; sagome 0,75 / 0,69 / 0,76.
+  - Le sagome stanno sotto 0,8 per le ragioni già viste: armi a tracolla e posa d'azione accanto alla vista dietro.
+    Il giudizio è sulla tavola.
+  - Nel gioco `SOLDIER_ROLE` lega `r_sniper`, `r_mortar` e `r_rabble` ai nuovi modelli; le figure a cubi restano per
+    `soldier_models: 0`. `pack.py` impacchetta 34 modelli e `check.py` passa.
+  - Provato in partita: i tre accanto a un fuciliere vicino al carro, ognuno con il suo modello. Il cecchino il gioco
+    lo teneva nascosto (non ancora avvistato): per la foto l'ho reso visibile a mano.
+  - Il deposito di carburante è un edificio: si genera in voxel come gli altri, non con un modello Blender.
+    - Nello Studio passa nel gruppo nuovo "Edifici", stato "voxel".
+    - La sua tavola kit dà i pezzi da cui ricavare la specifica voxel, come per i ponti.
+    - Nel gioco è ancora il bersaglio fatto in codice del Sabotaggio: farlo edificio voxel è un lavoro a sé.
+  - Prove: `i190_raider_sniper_board`, `i190_raider_mortar_board`, `i190_raider_rabble_board`,
+    `i190_predoni_in_gioco`.
 - Lo Studio ripulito: gruppi che si chiudono, filtri che funzionano, le schede mancanti (iterazione 189). Dal regista:
   "voglio che ripulisci l'artefatto Studio, e aggiungi la possibilità di collassare i gruppi; il sistema di filtri non
   funziona; mancano diversi modelli - per esempio il mortarista dei predoni, il profugo ecc."
