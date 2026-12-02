@@ -1111,6 +1111,32 @@ pub struct CollapseRunCfg {
     pub case: Vec<RunCase>,
 }
 
+/// The effects run, `[fx_run]` (`--fx <folder>`, P6): when it starts, the camera, the shells, the screenshots.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct FxRunCfg {
+    /// Seconds after the start it looks for the bank (the map drawn, the camera settled).
+    pub start_s: f32,
+    /// The camera's distance (metres) and yaw (degrees).
+    pub cam_dist_m: f32,
+    /// See `cam_dist_m`.
+    pub cam_yaw_deg: f32,
+    /// The zone whose first leg takes the incendiaries, and how far apart (metres) the two land.
+    pub tower_zone: String,
+    /// See `tower_zone`.
+    pub second_m: f32,
+    /// The shells' speed, m/s.
+    pub shell_speed: f32,
+    /// Seconds after the shell of the screenshot of its blast, and of the crater flooded.
+    pub blast_shot_s: f32,
+    /// See `blast_shot_s`.
+    pub water_shot_s: f32,
+    /// Seconds after the incendiaries of the screenshot of the fire, and of what it burnt.
+    pub fire_shot_s: f32,
+    /// See `fire_shot_s`.
+    pub burnt_shot_s: f32,
+}
+
 /// A case of the collapse run (design/collapse-progressive.md section 8.1): its cuts, all at once, and whether the focus
 /// zone is cut on one side only (its rubble then lies toward the cut).
 #[derive(Deserialize, Clone, Debug, PartialEq)]

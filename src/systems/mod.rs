@@ -8,6 +8,8 @@
 pub mod combat;
 pub mod debris;
 pub mod destruction;
+pub mod fire;
+pub mod fx;
 pub mod falling;
 pub mod gunnery;
 pub mod infantry;
@@ -105,6 +107,8 @@ impl Plugin for SystemsPlugin {
         app.init_resource::<PlayerControls>()
             .init_resource::<ShotStats>()
             .insert_resource(debris::Debris::new(0xdeb7_15))
+            .insert_resource(fire::Fires::new(0xf12e))
+            .insert_resource(fx::Fx::new(0xf00d))
             .init_resource::<SquadOrders>()
             .add_message::<Blast>()
             .add_systems(Startup, (spawn_tank, start_destruction).after(WorldSet::Generate))
@@ -118,7 +122,34 @@ impl Plugin for SystemsPlugin {
             .add_systems(FixedUpdate, destruction_post.after(WorldSet::Commit).run_if(resource_exists::<Destruction>))
             .add_systems(FixedUpdate, drive_tank.in_set(PlaySet::Tank).run_if(resource_exists::<VoxelMap>))
             .add_systems(FixedUpdate, fly_shells.in_set(PlaySet::Shells).run_if(resource_exists::<VoxelMap>))
-            .add_systems(FixedUpdate, fly_debris.after(fly_shells).in_set(PlaySet::Shells).run_if(resource_exists::<VoxelMap>));
+            .add_systems(FixedUpdate, fly_debris.after(fly_shells).in_set(PlaySet::Shells).run_if(resource_exists::<VoxelMap>))
+            .add_systems(FixedUpdate, burn.after(fly_shells).in_set(PlaySet::Shells).run_if(resource_exists::<VoxelMap>))
+            .add_systems(FixedUpdate, age_fx.after(WorldSet::Commit));
+    }
+}
+
+/// One fixed step of the fires (P6): they burn the world before its commit, and whoever stands by them.
+fn burn(
+    cfg: Res<GameConfig>,
+    mut map: ResMut<VoxelMap>,
+    time: Res<Time>,
+    mut fires: ResMut<fire::Fires>,
+    mut fx: ResMut<fx::Fx>,
+    battle: Option<ResMut<Battle>>,
+    inf: Option<ResMut<Infantry>>,
+    tanks: Query<&tank::Tank>,
+) {
+    if fires.list.is_empty() {
+        return;
+    }
+    let (burn, fuel) = fire::burn_tables(&map);
+    let ticked = fires.step(&mut map, &burn, &fuel, &cfg.fire, time.delta_secs());
+    let n = fires.list.len();
+    for &at in &ticked {
+        fx.fire_tick(&cfg.fx, at, n);
+    }
+    if let (Some(mut b), Some(mut i), Ok(t)) = (battle, inf, tanks.single()) {
+        fires.burn_units(&cfg.fire, &cfg.pathing, &ticked, &mut i, &mut b, (t.pos, t.y));
     }
 }
 
@@ -252,8 +283,17 @@ fn destruction_pre(mut map: ResMut<VoxelMap>, time: Res<Time>, mut d: ResMut<Des
 }
 
 /// Each fixed step after the commit: the physics' tiles and the solver see the step's edits.
-fn destruction_post(mut map: ResMut<VoxelMap>, time: Res<Time>, mut d: ResMut<Destruction>) {
+fn destruction_post(cfg: Res<GameConfig>, mut map: ResMut<VoxelMap>, time: Res<Time>, mut d: ResMut<Destruction>, mut fx: ResMut<fx::Fx>) {
     d.post_commit(&mut map, time.delta_secs());
+    // The dust of the step's falls rises as smoke (P6); the list is drained each step.
+    for at in std::mem::take(&mut d.puffs) {
+        fx.dust(&cfg.fx, at);
+    }
+}
+
+/// Each fixed step: the smoke, flames and sparks age (P6).
+fn age_fx(time: Res<Time>, mut fx: ResMut<fx::Fx>) {
+    fx.step(time.delta_secs());
 }
 
 /// One fixed step of the tank: drive, turret, gun (aim, line of fire, Tab, trigger).
@@ -300,6 +340,8 @@ fn fly_shells(
     mut battle: Option<ResMut<Battle>>,
     mut inf: Option<ResMut<Infantry>>,
     mut debris: ResMut<debris::Debris>,
+    mut fires: ResMut<fire::Fires>,
+    mut fx: ResMut<fx::Fx>,
     mut gone: Local<Vec<(IVec3, u8)>>,
     tanks: Query<&Tank>,
     mut q: Query<(Entity, &mut Shell)>,
@@ -318,6 +360,13 @@ fn fly_shells(
                 let out = explode(&mut map, &cfg.damage, &cfg.gun, def, at, shell.vel, range, &mut gone);
                 // The surface it struck flies out of the crater as chips (P6).
                 debris.spawn(&cfg.debris, &gone, at, map.voxel_m);
+                // Its fireball, smoke and sparks (P6, js/systems/combat.js blastFx).
+                fx.blast(&cfg.fx, at, cfg.gun.blast_m * def.ground_k.max(cfg.fx.blast_min_k));
+                // An incendiary sets what burns round it alight (P6, js/fire.js igniteArea).
+                if def.fire_k > 0.0 {
+                    let (burn, _) = fire::burn_tables(&map);
+                    fires.ignite(&map, &burn, &cfg.fire, at, cfg.gun.blast_m * def.fire_k);
+                }
                 map.world.commit(cfg.world.skip_boxes_per_commit);
                 let ms = t0.elapsed().as_secs_f64() * 1000.0;
                 stats.blasts += 1;

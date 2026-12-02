@@ -3,6 +3,7 @@
 
 pub mod camera;
 pub mod debris_view;
+pub mod fx_view;
 pub mod hud;
 pub mod pieces_view;
 pub mod squad_view;
@@ -109,11 +110,11 @@ impl Plugin for PresentationPlugin {
             )
             .add_systems(Last, squad_view::drive_squad_run)
             .add_systems(Startup, hud::spawn_hud)
-            .add_systems(Update, debris_view::draw_debris)
+            .add_systems(Update, (debris_view::draw_debris, fx_view::draw_fx))
             .add_systems(Update, (hud::update_hud, hud::draw_battle, hud::end_of_mission))
             .add_systems(Last, hud::drive_mission_run)
             .add_systems(Update, update_overlay)
-            .add_systems(Last, (drive_shot_run, report_shots, drive_collapse_run));
+            .add_systems(Last, (drive_shot_run, report_shots, drive_collapse_run, drive_fx_run));
         if let Some(render) = app.get_sub_app_mut(RenderApp) {
             render
                 .insert_resource(uploads)
@@ -228,7 +229,7 @@ fn report_shots(
         RunMode::Play => return,
         RunMode::Smoke { frames } => *frames,
         RunMode::Shot { at, .. } => *at,
-        RunMode::Collapse { .. } | RunMode::Squad { .. } | RunMode::Mission { .. } => return,
+        RunMode::Collapse { .. } | RunMode::Squad { .. } | RunMode::Mission { .. } | RunMode::Fx { .. } => return,
     };
     // Once, on the run's last frame (the frame counter may tick before or after this system in Last).
     if frames.0 >= last && !*done {
@@ -381,6 +382,166 @@ fn drive_collapse_run(
             }
         }
         4 if frames.0 >= st.exit_at => {
+            exit.write(if st.pass { AppExit::Success } else { AppExit::error() });
+        }
+        _ => {}
+    }
+}
+
+/// Where the effects run is.
+#[derive(Default)]
+struct FxRun {
+    /// The phase (see [`drive_fx_run`]), when the shells went, where the camera looks, the frame to exit on.
+    phase: u8,
+    t0: f32,
+    bank: Vec3,
+    tower: Vec3,
+    exit_at: u32,
+    pass: bool,
+}
+
+/// The effects run (`--fx <folder>`, P6): a shell bursts on a river's bank (its blast, then the crater filled with
+/// water), then two incendiaries on the water tower's legs (the fire, then what it burnt); a screenshot of each, a
+/// line of what happened; it exits with an error when no water ran in, nothing burnt or no smoke rose.
+#[allow(clippy::too_many_arguments)]
+fn drive_fx_run(
+    mode: Res<RunMode>,
+    cfg: Res<GameConfig>,
+    time: Res<Time>,
+    frames: Res<FrameCount>,
+    stats: Res<FrameStats>,
+    map: Option<Res<VoxelMap>>,
+    d: Option<Res<Destruction>>,
+    fires: Res<crate::systems::fire::Fires>,
+    fx: Res<crate::systems::fx::Fx>,
+    mut rigs: Query<&mut camera::RtsCamera>,
+    mut commands: Commands,
+    mut exit: MessageWriter<AppExit>,
+    mut st: Local<FxRun>,
+    mut most_puffs: Local<usize>,
+) {
+    let RunMode::Fx { dir, exit_after } = &*mode else { return };
+    let (Some(map), Some(d)) = (map, d) else { return };
+    let r = &cfg.fx_run;
+    *most_puffs = (*most_puffs).max(fx.puffs.len());
+    let shot = |commands: &mut Commands, name: &str| {
+        let _ = fs::create_dir_all(dir);
+        commands.spawn(Screenshot::primary_window()).observe(save_to_disk(dir.join(name)));
+    };
+    // The camera on a point, from the side `yaw` (radians) names.
+    let mut look = |at: Vec3, yaw: f32| {
+        for mut rig in &mut rigs {
+            rig.focus = at.xz();
+            rig.focus_y = at.y;
+            rig.dist = r.cam_dist_m;
+            rig.yaw = yaw;
+            rig.yaw_target = rig.yaw;
+        }
+    };
+    let kind = |fire: bool| cfg.shell.iter().position(|s| (s.fire_k > 0.0) == fire && !s.pierce);
+    // A round fired from a metre away, so no ground on the way stops it.
+    let shell = |at: Vec3, vel: Vec3, kind: usize| crate::systems::gunnery::Shell {
+        pos: at - vel.normalize_or_zero(),
+        vel,
+        origin: (at - vel.normalize_or_zero()).xz(),
+        end_d: 1.0e6,
+        overflown: false,
+        life: 5.0,
+        kind,
+    };
+    let t = time.elapsed_secs();
+    match st.phase {
+        0 if t >= r.start_s => {
+            // The bank: a dry column beside water, nearest the map's middle; the tower's first leg.
+            let vm = map.voxel_m;
+            let [nx, _, nz] = map.world.dims();
+            let mid = Vec2::splat(map.side_m() * 0.5);
+            let mut best: Option<(f32, Vec3, f32)> = None;
+            for z in 8..nz - 8 {
+                for x in 8..nx - 8 {
+                    let (g, top) = map.column(x, z);
+                    if g != top {
+                        continue;
+                    }
+                    for (dx, dz) in [(1i32, 0i32), (-1, 0), (0, 1), (0, -1)] {
+                        let (gw, topw) = map.column((x as i32 + dx) as usize, (z as i32 + dz) as usize);
+                        if topw >= gw + 2 && top <= topw + 8 {
+                            // The burst a metre back from the water, on the bank.
+                            let p = (Vec2::new(x as f32 + 0.5, z as f32 + 0.5) - Vec2::new(dx as f32, dz as f32) * 4.0) * vm;
+                            if best.is_none_or(|(dd, _, _)| p.distance(mid) < dd) {
+                                // The ground where it bursts, and the camera over the water looking at the bank.
+                                best = Some((p.distance(mid), Vec3::new(p.x, map.height_at(p.x, p.y), p.y), (dx as f32).atan2(dz as f32)));
+                            }
+                        }
+                    }
+                }
+            }
+            let Some((_, bank, yaw)) = best else {
+                println!("rustline effetti: nessuna riva sulla mappa");
+                st.phase = 7;
+                return;
+            };
+            st.bank = bank;
+            if let Some(z) = map.zones.iter().find(|z| z.name == r.tower_zone) {
+                // 1.5 m over the ground just outside the leg (the tower may stand on a slope).
+                let (x, zz) = (z.lo[0] as f32 * vm + 0.25, z.lo[2] as f32 * vm + 0.25);
+                st.tower = Vec3::new(x, map.height_at(x - 0.5, zz) + 1.5, zz);
+            }
+            look(bank, yaw);
+            st.phase = 1;
+        }
+        1 if t >= r.start_s + 1.0 => {
+            if let Some(k) = kind(false) {
+                commands.spawn(shell(st.bank, Vec3::new(0.0, -r.shell_speed, 0.0), k));
+            }
+            st.t0 = t;
+            st.phase = 2;
+        }
+        2 if t >= st.t0 + r.blast_shot_s => {
+            shot(&mut commands, "porting-p6-fx-blast.png");
+            st.phase = 3;
+        }
+        3 if t >= st.t0 + r.water_shot_s => {
+            shot(&mut commands, "porting-p6-fx-water.png");
+            look(st.tower + Vec3::new(0.0, 2.0, 0.0), r.cam_yaw_deg.to_radians());
+            st.phase = 4;
+        }
+        4 if t >= st.t0 + r.water_shot_s + 1.0 => {
+            if let Some(k) = kind(true) {
+                for dz in [0.0, r.second_m] {
+                    let at = st.tower + Vec3::new(0.0, 0.0, dz);
+                    commands.spawn(shell(at, Vec3::new(r.shell_speed, 0.0, 0.0), k));
+                }
+            }
+            st.t0 = t;
+            st.phase = 5;
+        }
+        5 if t >= st.t0 + r.fire_shot_s => {
+            shot(&mut commands, "porting-p6-fx-fire.png");
+            let lit = fires.list.iter().filter(|f| f.voxel.is_some()).count();
+            println!("rustline effetti: dopo {:.1} s, {} fuochi ({lit} su voxel) presso {:?}", r.fire_shot_s, fires.list.len(), fires.list.first().map(|f| f.at));
+            st.phase = 6;
+        }
+        6 if t >= st.t0 + r.burnt_shot_s => {
+            shot(&mut commands, "porting-p6-fx-burnt.png");
+            println!(
+                "rustline effetti: {} voxel d'acqua entrati nel cratere, {} fuochi accesi ora, {} voxel bruciati, sbuffi al massimo {}, modifiche peggiori {:.2} ms",
+                d.flood.filled,
+                fires.list.len(),
+                fires.burnt_out,
+                *most_puffs,
+                d.stats.worst_edit_ms
+            );
+            st.pass = d.flood.filled > 0 && fires.burnt_out > 0 && *most_puffs > 0;
+            println!("{}", summary_line("fx", &stats.summary(), cfg.measure.budget_ms));
+            st.exit_at = frames.0 + exit_after;
+            st.phase = 8;
+        }
+        7 => {
+            st.exit_at = frames.0 + exit_after;
+            st.phase = 8;
+        }
+        8 if frames.0 >= st.exit_at => {
             exit.write(if st.pass { AppExit::Success } else { AppExit::error() });
         }
         _ => {}
