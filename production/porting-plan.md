@@ -10,6 +10,20 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   porting copia le regole da un commit fissato e lo scrive qui; si riallinea all'inizio della fase, non durante.
 - **Prima una fetta verticale:** presto qualcosa di giocabile, poi si allarga.
 - **Il codice nella `src/` della radice:** workspace Cargo alla radice, test in `tests/`, dati in `config/`.
+- **Il JS si congela a scaglioni** (2026-12-02, "Sì, scrivila"). Lo scopo: il JS non deve allungare il porting, ma
+  resta il banco di prova per ciò che Rust non ha ancora.
+  1. **Congelati nel JS da subito**, perché già portati o in porting: mondo, carro, distruzione e crolli, fanteria e
+     percorsi, predoni e combattimento, acqua, fuoco e fumo. Si cambiano solo in Rust. Un difetto trovato giocando
+     il JS su uno di questi sistemi si corregge in Rust, non nel JS.
+  2. **Ancora vivi nel JS:** i sistemi che Rust non ha (campagna, officina e moduli, fazioni e morale, reclutamento,
+     formazioni, HUD e minimappa, mappe grandi). Ognuno si congela quando comincia la sua fase di porting, al commit
+     fissato che la fase cita qui.
+  3. **Fuori dalla regola:** i modelli Blender, lo Studio e la pipeline degli asset non dipendono dal motore.
+  4. **Alla fine del porting** si sviluppa solo in Rust e `prototypes/rustline-commander/` diventa sola lettura.
+  - Da portare dal JS già congelato: l'iterazione 191 (commit `3061b22`). Una meta irraggiungibile fa girare l'A*
+    fino al tetto di nodi, e l'unità, arrivata al nodo più vicino, ne chiede un'altra a ogni pensiero: 10 fps con
+    una dozzina di predoni sulla riva di un fiume. La correzione JS ricorda la meta mancata per `path_fail_wait`
+    secondi (4) entro `path_fail_r` metri (8). `src/systems/pathing.rs` ha lo stesso ripiego sul nodo più vicino.
 
 ## Le regole del porting
 
@@ -384,6 +398,28 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     - Non provato: la GTX 1080 Ti di §8.3 (le misure sono di questa macchina).
   - **Il crollo progressivo è finito** (passi 1-8). Report sullo stato del progetto e stima del porting completo:
     `production/stato-progetto-2026-12-02.md`.
+- **P6, acqua, fuoco e fumo** (2026-12-02, "Acqua, fuoco, fumo"; regole di js/water.js, js/fire.js e
+  js/particles.js @1f3bb8a):
+  - **Acqua** (commit `c711cc0`, `src/world/flood.rs`, `[water]`): un cratere unito a un fiume o a un lago si riempie
+    fino alla superficie, versato dalla breccia a 12 m³/s; una buca che l'acqua non tocca resta asciutta. Test
+    `tests/water.rs`.
+  - **Fuoco** (`src/systems/fire.rs`, `[fire]`): fuochi sui voxel che bruciano (legno, travi: `burn` dei materiali)
+    e fuochi a terra a chiazze di 1,25 m (erba e terra: `fuel`). Un fuoco ogni 0,5 s consuma il suo voxel col byte di
+    danno, si allarga in su il doppio e in giù la metà, brucia fanti e mezzi vicini (14 al secondo, i mezzi 0,15); i
+    fanti scappano di 6 m. Il proiettile incendiario INC accende dove scoppia (`fire_k` 0,9 del raggio).
+  - **Fumo e fiamme** (`src/systems/fx.rs`, `src/presentation/fx_view.rs`, `[fx]`): lampo e palla di fuoco dello
+    scoppio, polvere dei crolli, fumo nero e fiamme dei fuochi, scintille; sbuffi che salgono e vanno col vento, disegnati
+    come quadrati verso la camera in due strati (il fumo sopra, le fiamme sommate). Al massimo 3 000 sbuffi.
+  - **Scarti dal JS**: l'acqua non conserva il volume (un livello solo, il lago non si abbassa); l'INC è nella
+    rastrelliera del carro (HE 0,5, AP 0,3, INC 0,2; nel JS le rastrelliere nuove non lo hanno); il fumo si vede ma non
+    toglie la vista ai tiri; i predoni non lanciano ancora molotov; lo scoppio dell'INC sui fanti è quello dell'HE.
+  - **Prova**: `--fx production/qa/evidence` fa scoppiare un HE sulla riva più vicina al centro e due INC su una gamba
+    della torre dell'acqua. 201-363 voxel d'acqua nel cratere, 36-41 fuochi sui voxel, 38-44 voxel bruciati, fino a 511
+    sbuffi; media 2,7-3,0 ms (337-377 fps), p99 5,8-6,0 ms. Screenshot
+    `production/qa/evidence/porting-p6-fx-{blast,water,fire,burnt}.png`. Test `tests/fire.rs` (la gamba della torre
+    brucia, un fuoco a terra si spegne, stesso seme stesso fuoco) e unitari di fuoco e sbuffi. Suite: 258 test verdi.
+  - Da fare dopo: fiamme più vive (ora un bagliore chiaro dentro il fumo nero), il fumo che copre la vista, le molotov dei predoni, il fuoco che fa crollare una struttura bruciata
+    (la statica vede già i voxel tolti, va provato), l'iterazione 191 dei percorsi.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

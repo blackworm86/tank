@@ -48,6 +48,12 @@ pub struct MaterialDef {
     /// P3: it bends rather than shatters; its blocks in a break are twice the side (js/structs.js FMBEND).
     #[serde(default)]
     pub bend: bool,
+    /// P6 fire (js/fire.js FMFIRE): how readily a voxel of it catches and passes fire, 0-1 (0: never).
+    #[serde(default)]
+    pub burn: f32,
+    /// P6 fire (js/fire.js groundFuel): how readily ground topped with it carries a creeping fire (0: never).
+    #[serde(default)]
+    pub fuel: f32,
 }
 
 /// The materials by id.

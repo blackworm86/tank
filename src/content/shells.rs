@@ -20,13 +20,17 @@ pub struct ShellDef {
     pub pierce: bool,
     /// Its share of a full rack (js/loadout.js: 60 % HE, 40 % AP).
     pub rack_share: f32,
+    /// An incendiary (P6): its flames reach this share of the gun's blast radius (config.js fire_inc_r); 0 for a
+    /// round that lights nothing.
+    #[serde(default)]
+    pub fire_k: f32,
 }
 
 /// How many of each kind a full rack of `ammo` rounds holds: each kind its share, rounded down, the rest to the first.
 ///
 /// ```
 /// use rustline::content::shells::{rack, ShellDef};
-/// let k = |s: f32| ShellDef { id: "x".into(), name: "x".into(), ground_k: 1.0, bld_k: 1.0, pierce: false, rack_share: s };
+/// let k = |s: f32| ShellDef { id: "x".into(), name: "x".into(), ground_k: 1.0, bld_k: 1.0, pierce: false, rack_share: s, fire_k: 0.0 };
 /// assert_eq!(rack(&[k(0.6), k(0.4)], 30), vec![18, 12]);
 /// assert_eq!(rack(&[k(0.6), k(0.4)], 31), vec![19, 12]);
 /// ```

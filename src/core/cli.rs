@@ -27,15 +27,18 @@ pub struct Cli {
     /// `--mission <dir>`: start, send the squad at the raiders with the coax firing, then the tank at the exit; four
     /// screenshots into the folder (start, fight, victory, defeat), the fight's numbers, exit (P5).
     pub mission: Option<PathBuf>,
+    /// `--fx <dir>`: start, burst a shell on a river's bank and two incendiaries on the water tower's legs; four
+    /// screenshots into the folder (the burst, the crater flooded, the fire, what it burnt), exit (P6).
+    pub fx: Option<PathBuf>,
 }
 
 impl Cli {
     /// How to call the game.
-    pub const USAGE: &'static str = "usage: rustline [--config <file>] [--smoke | --shot <file.png> | --collapse <folder> [--case <name>] | --squad <folder> | --mission <folder>]";
+    pub const USAGE: &'static str = "usage: rustline [--config <file>] [--smoke | --shot <file.png> | --collapse <folder> [--case <name>] | --squad <folder> | --mission <folder> | --fx <folder>]";
 
     /// Reads the arguments after the program name.
     pub fn parse(args: &[String]) -> Result<Self, String> {
-        let mut cli = Cli { config_path: None, smoke: false, shot: None, collapse: None, case: None, squad: None, mission: None };
+        let mut cli = Cli { config_path: None, smoke: false, shot: None, collapse: None, case: None, squad: None, mission: None, fx: None };
         let mut it = args.iter();
         while let Some(a) = it.next() {
             match a.as_str() {
@@ -46,11 +49,12 @@ impl Cli {
                 "--case" => cli.case = Some(it.next().ok_or("--case needs a name")?.clone()),
                 "--squad" => cli.squad = Some(it.next().ok_or("--squad needs a folder")?.into()),
                 "--mission" => cli.mission = Some(it.next().ok_or("--mission needs a folder")?.into()),
+                "--fx" => cli.fx = Some(it.next().ok_or("--fx needs a folder")?.into()),
                 other => return Err(format!("unknown argument '{other}'")),
             }
         }
-        if u8::from(cli.smoke) + u8::from(cli.shot.is_some()) + u8::from(cli.collapse.is_some()) + u8::from(cli.squad.is_some()) + u8::from(cli.mission.is_some()) > 1 {
-            return Err("--smoke, --shot, --collapse, --squad and --mission are different runs: pick one".into());
+        if u8::from(cli.smoke) + u8::from(cli.shot.is_some()) + u8::from(cli.collapse.is_some()) + u8::from(cli.squad.is_some()) + u8::from(cli.mission.is_some()) + u8::from(cli.fx.is_some()) > 1 {
+            return Err("--smoke, --shot, --collapse, --squad, --mission and --fx are different runs: pick one".into());
         }
         if cli.case.is_some() && cli.collapse.is_none() {
             return Err("--case goes with --collapse".into());
@@ -105,6 +109,15 @@ pub enum RunMode {
         /// Frames waited after the last screenshot so the file is written.
         exit_after: u32,
     },
+    /// Bursts a shell on a river's bank and two incendiaries on the water tower's legs (`[fx_run]`), takes screenshots
+    /// of the burst, the flooded crater, the fire and what it burnt into `dir`, prints what happened and exits
+    /// `exit_after` frames later (P6).
+    Fx {
+        /// The folder of the screenshots.
+        dir: PathBuf,
+        /// Frames waited after the last screenshot so the file is written.
+        exit_after: u32,
+    },
 }
 
 impl RunMode {
@@ -118,6 +131,9 @@ impl RunMode {
         }
         if let Some(dir) = &cli.mission {
             return RunMode::Mission { dir: dir.clone(), exit_after: run.shot_exit_frames };
+        }
+        if let Some(dir) = &cli.fx {
+            return RunMode::Fx { dir: dir.clone(), exit_after: run.shot_exit_frames };
         }
         match (&cli.shot, cli.smoke) {
             (Some(path), _) => {

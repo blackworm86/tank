@@ -247,7 +247,7 @@ name = "esplosivo"
 ground_k = 1.0               # config.js shell_he_ground
 bld_k = 1.0                  # config.js shell_he_bld
 pierce = false
-rack_share = 0.6
+rack_share = 0.5             # js/loadout.js freshAmmo: 60 %; 10 % to the incendiary until the garage sells it (P6)
 
 [[shell]]
 id = "AP"
@@ -255,7 +255,18 @@ name = "perforante"
 ground_k = 0.35              # config.js shell_ap_ground
 bld_k = 0.7                  # config.js shell_ap_bld
 pierce = true
-rack_share = 0.4
+rack_share = 0.3             # js/loadout.js freshAmmo: 40 %; 10 % to the incendiary until the garage sells it (P6)
+
+# js/loadout.js SHELLS.inc: "appicca il fuoco a legno, fieno, teli e sacchi; non scava". The JS's fresh racks carry
+# none (the garage sells them); with no garage yet the slice carries a fifth of the rack.
+[[shell]]
+id = "INC"
+name = "incendiario"
+ground_k = 0.25              # config.js shell_inc_ground @1f3bb8a
+bld_k = 0.2                  # config.js shell_inc_bld @1f3bb8a
+pierce = false
+rack_share = 0.2
+fire_k = 0.9                 # config.js fire_inc_r @1f3bb8a: its flames reach 0.9 of its blast
 
 # ---- The voxel materials ----------------------------------------------------------------------------------------------
 # Ids and colours of the natural ground: spike.toml [[material]] (DESIGN.md section 9, the JS's V kinds of
@@ -274,6 +285,7 @@ name = "SAND"
 color = 0xd8a560
 hp = 6.0
 armor_mm = 6.0
+fuel = 0.12                  # config.js fuel_sand @1f3bb8a: bare sand, a few dry tufts
 
 [[material]]
 id = 3
@@ -281,6 +293,7 @@ name = "DIRT"
 color = 0x9e6c47
 hp = 6.0
 armor_mm = 8.0
+fuel = 0.35                  # config.js fuel_dirt @1f3bb8a: bare dirt carries little
 
 [[material]]
 id = 4
@@ -362,6 +375,8 @@ armor_mm = 12.0
 soft = 0.8
 rubble = "BEAM"
 bend = true
+burn = 0.8                   # js/fire.js FMFIRE[WOOD] @1f3bb8a
+fuel = 1.0                   # js/fire.js groundFuel: wood under a fire
 
 [[material]]
 id = 24
@@ -402,6 +417,7 @@ hp = 35.0
 armor_mm = 15.0
 soft = 0.6
 bend = true
+burn = 0.7                   # js/fire.js FMFIRE[BEAM] @1f3bb8a
 
 [[material]]
 id = 27
@@ -552,6 +568,55 @@ wild_v = 150.0               # spike physics.rs S4.7: a piece faster than 150 m/
 lead_v_max = 30.0            # spike physics.rs S4.7: the tiles' lead is capped at 30 m/s
 
 # ---- Il crollo per piani (src/world/storeys.rs; design/collapse-progressive.md) --------------------------------------
+# Fire (src/systems/fire.rs; P6, the director's playtest): the rules of js/fire.js, its numbers config.js @1f3bb8a.
+[fire]
+tick_s = 0.5                 # js/fire.js updateFires: every half second
+burn_rate = 0.12             # config.js fire_burn: a plank lasts about 8 s
+spread = 0.08                # config.js fire_spread
+up_k = 2.0                   # js/fire.js: upward twice ...
+down_k = 0.5                 # ... downward half
+max = 400                    # config.js fire_max
+dps = 14.0                   # config.js fire_dps
+r_m = 1.3                    # config.js fire_r
+veh_k = 0.15                 # config.js dk_fire_veh (dk_fire_inf is 1)
+tank_r_m = 1.8               # js/fire.js: fire_r plus the vehicle's radius (e.rad): about half the light hull
+flee_m = 6.0                 # js/fire.js: a soldier runs 6 m from the fire
+ground_patch_m = 1.25        # js/fire.js groundFire: one fire a patch of 1.25 m, the next lit 1.3 m away
+ground_s = 6.0               # config.js fire_ground_s
+ground_spread = 0.16         # config.js fire_ground_spread
+ground_tries = 1             # config.js fire_ground_tries
+ground_hops = 3              # config.js fire_ground_gens
+ground_max = 40              # config.js fire_ground_max
+ground_wait_s = 0.8          # js/fire.js: a new patch creeps after 0.8 s
+ignite = 0.35                # config.js fire_ignite
+ignite_max = 24              # config.js fire_ignite_max
+
+# Smoke, flames and sparks (src/systems/fx.rs; P6): js/particles.js and blastFx, numbers config.js fx_* @1f3bb8a.
+[fx]
+max = 3000                   # js/particles.js: 3 000 smoke sprites (and 4 000 fire)
+wind = [0.7, 0.35]           # config.js fx_wind_x, fx_wind_z
+smoke_alpha = 0.62           # config.js fx_smoke_alpha
+black_smoke = 0.85           # config.js fx_black_smoke
+embers = 1.0                 # config.js fx_embers
+flame_size = 1.0             # config.js fx_flame_size
+glow = 1.0                   # config.js fx_glow
+fire_cluster_m = 3.0         # config.js fx_fire_cluster
+fire_puffs = 40.0            # js/fire.js updateFires: fxP = min(1, 40 / fires)
+blast_min_k = 0.35           # the AP round's ground_k: the smallest burst still flares (js blastFx uses the round's own blast)
+
+# The effects run (`--fx <folder>`, P6): a shell on a river's bank, two incendiaries on the water tower's legs.
+[fx_run]
+start_s = 3.0                # the map is drawn and the camera has settled
+cam_dist_m = 22.0            # near enough to see a crater of 2 m
+cam_yaw_deg = 30.0
+tower_zone = "torre dell'acqua"
+second_m = 1.5               # the second incendiary a little along the leg's face
+shell_speed = 40.0           # a slow round: it meets what it was aimed at within a step or two
+blast_shot_s = 0.15          # the fireball at its brightest (js blastFx: a flash of 0.28 s)
+water_shot_s = 4.0           # the crater full: about 1 m³ at 12 m³/s, with time to settle
+fire_shot_s = 3.0            # the beams caught and the black smoke risen
+burnt_shot_s = 14.0          # a plank lasts about 8 s: the first beams burnt out
+
 # The water that runs into a crater joined to a river or a lake (src/world/flood.rs; P6, the director's playtest).
 [water]
 flow_m3_s = 12.0             # Torricelli through the breach: v = √(2 g h) ≈ 4,4 m/s with 1 m of head, through a crater's breach of about 3 m² (js/water.js moves it with the same g)
