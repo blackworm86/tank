@@ -159,6 +159,8 @@ pub struct Soldier {
     no_way: Option<(Vec2, f32)>,
     /// How many path searches he has run.
     pub searches: u32,
+    /// He waits where he is (a core's head waiting for his men to close up).
+    pub hold: bool,
 }
 
 impl Soldier {
@@ -304,6 +306,12 @@ impl Infantry {
     /// the cover where he stands.
     pub fn step(&mut self, map: &VoxelMap, cfg: &InfantryCfg, roles: &[RoleDef], pc: &PathCfg, dt: f32) {
         self.nav.refresh(map, pc);
+        self.walk_all(cfg, roles, pc, |p| ground_y(map, p), dt);
+    }
+
+    /// [`step`](Self::step) on the grid as it is, `ground` the height of the ground at a point: every living man walks,
+    /// the men keep apart, each one at rest takes the cover where he stands.
+    pub fn walk_all(&mut self, cfg: &InfantryCfg, roles: &[RoleDef], pc: &PathCfg, ground: impl Fn(Vec2) -> f32, dt: f32) {
         let nav = &self.nav;
         for squad in &mut self.squads {
             for man in squad.soldiers.iter_mut().filter(|m| m.alive()) {
@@ -336,7 +344,7 @@ impl Infantry {
                 }
             }
             for man in squad.soldiers.iter_mut().filter(|m| m.alive()) {
-                man.y = ground_y(map, man.pos);
+                man.y = ground(man.pos);
                 if man.path.is_empty() {
                     man.cover = nav.cell_at(man.pos).map_or(0, |c| nav.cover_at(c, None, pc));
                     man.crouch = man.cover > 0;
@@ -370,7 +378,17 @@ impl Soldier {
             repaths: 0,
             no_way: None,
             searches: 0,
+            hold: false,
         }
+    }
+
+    /// A new spot reached along `path`, another man's way (his core's head's), with no search of his own: the way's
+    /// corners, then his spot instead of its end (design/enemy-ai.md §5.2, one path per core).
+    pub fn follow(&mut self, path: &VecDeque<Vec2>, spot: Vec2) {
+        self.dest = Some(spot);
+        self.path = path.iter().take(path.len().saturating_sub(1)).copied().collect();
+        self.path.push_back(spot);
+        (self.best_d, self.stuck_s, self.near_s) = (f32::INFINITY, 0.0, 0.0);
     }
 
     /// A new spot: the path to it.
@@ -398,6 +416,9 @@ impl Soldier {
     fn walk(&mut self, nav: &NavGrid, pc: &PathCfg, cfg: &InfantryCfg, speed: f32, dt: f32) {
         if let Some((_, left)) = &mut self.no_way {
             *left -= dt;
+        }
+        if self.hold {
+            return;
         }
         let Some(&next) = self.path.front() else { return };
         let ford = nav.cell_at(self.pos).is_some_and(|c| nav.water[c.x as usize + nav.n[0] * c.y as usize] > pc.ford_m);

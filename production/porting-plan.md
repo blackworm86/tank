@@ -465,6 +465,30 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     production/qa/evidence` porta la pattuglia per i quattro stati: sospetto subito, ingaggio quando arriva la squadra,
     ricerca 7,7-8,0 s dopo che la squadra sparisce, di nuovo tranquilla dopo 20 s. Media 2,2 ms (450 fps), p99 3,2 ms.
     Screenshot `production/qa/evidence/porting-a1-{calm,suspicious,engaged,search}.png`. Suite: 271 test verdi.
+- **IA dell'Orda, passo A2: la banda** (2026-12-02, "Sì, A1 e poi A2"; design/enemy-ai.md §5.2, §10, §12).
+  - **Capo e cambio del capo**: ogni banda ha un capo (`Band::leader`). Se muore, la banda tiene la posizione per il
+    tempo della sua qualità (`lead_wait_s`: 12 s a qualità 1, 3 s a qualità 5, come nel JS), poi comanda il primo uomo
+    vivo. Il simbolo dello stato sta sopra il capo.
+  - **Due nuclei** da 4 uomini in su: la base di fuoco (la prima metà) e la manovra (il resto). Per ora sono tutti
+    fucilieri; A6 metterà la mitragliatrice nella base e il razzo nella manovra.
+  - **Un percorso per nucleo**: quando la banda si muove (il giro della pattuglia, la ricerca) solo la testa di ogni
+    nucleo cerca la strada; gli altri la seguono (`Soldier::follow`) fino al loro posto nel cuneo (`slot_m` 2,5 m), la
+    manovra a fianco della base. Un posto che non si raggiunge in linea retta dal posto della testa (il tetto di una
+    casa accanto) non vale: si prende il più vicino che si raggiunge, o l'uomo cerca la sua strada.
+  - **Compatta**: in viaggio la testa aspetta un uomo più di `compact_m` (6 m) dietro il suo posto.
+  - **Posti esclusivi**: la banda tiene i posti dati ai suoi uomini, e `claim_spot` e le coperture scartano quelli
+    presi. È il difetto di §1.2 (`claim_spot` con la lista vuota), corretto.
+  - **Più bande sulla mappa**: `[[mission.band]]`. La missione ora ha la pattuglia (3 uomini, qualità 1) e una seconda
+    banda di 5 (qualità 3) a destra della strada per l'uscita, al 72 %.
+  - **Scarti e proposte**: `compact_m` 6 m e il cuneo a 2,5 m sono proposte; la formazione è sempre il cuneo (la
+    colonna nasce da sola dove il passaggio è stretto). In combattimento ogni uomo sceglie ancora il suo posto con una
+    ricerca sua: lo "spazio" dato dal capo arriva con A4.
+  - **Prova**: `tests/ai.rs` su una griglia piatta: 6 uomini che vanno a 110 m fanno 2 ricerche (una per nucleo) e
+    arrivano insieme (entro 4 s l'uno dall'altro, tutti attorno alla meta); 6 uomini ammassati in ingaggio prendono 6
+    posti distinti (visto fallire con la lista vuota: due posti a 0,12 m); il capo morto è sostituito dopo 12 s a
+    qualità 1 e 3 s a qualità 5. Unitari di nuclei, cuneo e attesa in `ai.rs`. `--ai` scatta prima
+    `porting-a2-wedge.png` (la seconda banda sul suo giro, F3 acceso), poi gli stati di A1. `--mission` con le due
+    bande: vittoria, 2-3 predoni uccisi, media 1,4-1,8 ms (562-703 fps), p99 2,2-2,3 ms. Suite: 278 test verdi.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

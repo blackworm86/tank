@@ -880,6 +880,10 @@ search_s = 20.0              # ... for 20 s, then all of it goes back (the 14 s 
 suspect_s = 12.0             # A1: a suspicion with nothing more fades after 12 s (the design gives no time; a proposal)
 scouts = 2                   # §4.1: a suspicious band sends 1-2 men to look
 board_merge_m = 5.0          # A1: two contacts closer than their errors + 5 m are one on the board (a proposal)
+core_min = 4                 # §5.2 (A2): two cores, fire base and manoeuvre, from 4 men
+slot_m = 2.5                 # A2: the wedge's spacing (the infantry's 1.6 m ring and 0.65 m claim gap, with room to shoot past)
+compact_m = 6.0              # A2: a core's head waits for a man 6 m behind his slot (a proposal)
+lead_wait_s = [12.0, 3.0]    # §5.2: a new leader after 12 s (quality 1) to 3 s (quality 5), as the JS
 
 [ai.leash_m]                 # §4.2: one table of leashes, metres from the post (a patrol's from its route)
 camp = 30.0
@@ -910,6 +914,14 @@ patrol_along = 0.5           # P5: the patrol halfway from the tank to the exit
 patrol_n = 3                 # raiders.js: the first patrol, 3 riflemen
 patrol_wps = 4               # P5: 4 waypoints ...
 patrol_r_m = 12.0            # ... on a 12 m circle (raiders.js patrol radius)
+patrol_quality = 1           # design/enemy-ai.md §5.2: the first patrol is rabble
+
+# A2: a second band on the map, a fire base and a manoeuvre, off to the right of the way to the exit.
+[[mission.band]]
+along = 0.72
+side_m = 22.0
+men = 5
+quality = 3
 
 # ---- P5: the HUD (src/presentation/hud.rs) ---------------------------------------------------------------------------
 [hud]

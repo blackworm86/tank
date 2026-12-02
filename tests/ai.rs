@@ -1,7 +1,9 @@
 //! Step A1 of design/enemy-ai.md (§12): a band notices a man at its sight and not a metre beyond, hears the gun at its
 //! range at a point off by its error, searches the last point known after `lose_s` and goes back, all of it, after
-//! `search_s`; a shell's blast no longer tells it where the tank is. On a flat grid with the men set by hand, so each
-//! test sees only what it sets up; the shipped `[ai]` values.
+//! `search_s`; a shell's blast no longer tells it where the tank is. Step A2: a band on the move runs one path search
+//! per core and arrives together, no two men take the same spot, a dead leader is replaced after the wait of the
+//! band's quality. On a flat grid with the men set by hand, so each test sees only what it sets up; the shipped `[ai]`
+//! values.
 
 use std::path::PathBuf;
 
@@ -53,7 +55,7 @@ fn setup(cfg: &GameConfig, ours: Vec2) -> (Infantry, Battle, Tank) {
         selected: None,
     };
     let mut b = Battle::new(&cfg.combat, 7);
-    b.add_band(1, BAND.len(), vec![BAND[0]]);
+    b.add_band(&cfg.ai, 1, BAND.len(), 2, vec![BAND[0]]);
     let mut tank = Tank::spawn(&cfg.tank, &Flat, 200.0).expect("the tank on flat ground");
     tank.pos = AWAY;
     (inf, b, tank)
@@ -146,7 +148,7 @@ fn a_foe_lost_is_searched_for_lose_s_then_the_whole_band_goes_back_after_search_
     run(&cfg, &mut inf, &mut b, &tank, 0.6);
     for m in &inf.squads[1].soldiers {
         let d = m.dest.expect("each man sent to search");
-        assert!(d.distance(at) < cfg.infantry.ring_m + 1.5, "to the last point known: {d} vs {at}");
+        assert!(d.distance(at) < cfg.ai.slot_m * 2.5 + cfg.infantry.ring_m, "to the last point known: {d} vs {at}");
     }
     run(&cfg, &mut inf, &mut b, &tank, search - 1.6);
     assert_eq!(b.bands[0].state, BandState::Searching);
@@ -156,7 +158,7 @@ fn a_foe_lost_is_searched_for_lose_s_then_the_whole_band_goes_back_after_search_
     run(&cfg, &mut inf, &mut b, &tank, 0.6);
     for m in &inf.squads[1].soldiers {
         let d = m.dest.expect("each man sent back");
-        assert!(d.distance(BAND[0]) < cfg.infantry.ring_m + 1.5, "all the band back to its round: {d}");
+        assert!(d.distance(BAND[0]) < cfg.ai.slot_m * 2.5 + cfg.infantry.ring_m, "all the band back to its round: {d}");
     }
 }
 
@@ -174,4 +176,112 @@ fn a_blast_engages_the_band_toward_the_gun_heard_not_the_tank_itself() {
         offs.push(c.at.distance(tank_at));
     }
     assert!(offs.iter().any(|&d| d > 0.5), "not the tank's own spot: {offs:?}");
+}
+
+/// A band of `n` men packed round `at` (a fifth of a metre apart, facing +z), patrolling `wps`, of `quality`; our one
+/// man at `ours`; nobody fires.
+fn band(cfg: &GameConfig, n: usize, at: Vec2, wps: Vec<Vec2>, quality: u8, ours: Vec2) -> (Infantry, Battle, Tank) {
+    let (mut inf, _, tank) = setup(cfg, ours);
+    let hp = cfg.infantry.hp;
+    inf.squads[1].soldiers = (0..n)
+        .map(|i| {
+            let mut m = Soldier::new(0, at + Vec2::new(i as f32 * 0.2, 0.0), 1.0, 0.0, hp);
+            m.cool = 1e9;
+            m
+        })
+        .collect();
+    let mut b = Battle::new(&cfg.combat, 7);
+    b.add_band(&cfg.ai, 1, n, quality, wps);
+    (inf, b, tank)
+}
+
+/// `secs` seconds of the fight with the men walking.
+fn walk(cfg: &GameConfig, inf: &mut Infantry, b: &mut Battle, tank: &Tank, secs: f32) {
+    let r = rules(cfg);
+    let mut t = 0.0;
+    while t < secs {
+        inf.walk_all(&cfg.infantry, &cfg.role, &cfg.pathing, |_| 1.0, DT);
+        b.step(&r, inf, tank, None, DT);
+        t += DT;
+    }
+}
+
+fn searches(inf: &Infantry) -> u32 {
+    inf.squads[1].soldiers.iter().map(|m| m.searches).sum()
+}
+
+#[test]
+fn a_band_on_the_move_runs_one_search_per_core_and_arrives_together() {
+    let cfg = shipped_config();
+    let goal = Vec2::new(150.0, 100.0);
+    let (mut inf, mut b, tank) = band(&cfg, 6, Vec2::new(40.0, 100.0), vec![goal], 2, AWAY);
+    assert_eq!(b.bands[0].cores.len(), 2, "6 men: a fire base and a manoeuvre");
+    walk(&cfg, &mut inf, &mut b, &tank, 1.0);
+    assert_eq!(searches(&inf), 2, "one path search per core, not one per man");
+    // On the way the men keep near their heads; at the end all stand round the goal within the wedge.
+    let mut worst_gap = 0.0f32;
+    let mut arrived: Vec<Option<f32>> = vec![None; 6];
+    let mut t = 1.0;
+    while t < 60.0 && inf.squads[1].soldiers.iter().any(|m| m.moving()) {
+        walk(&cfg, &mut inf, &mut b, &tank, 0.25);
+        t += 0.25;
+        let men = &inf.squads[1].soldiers;
+        for core in &b.bands[0].cores {
+            let head = men[core[0]].pos;
+            for &i in &core[1..] {
+                worst_gap = worst_gap.max(men[i].pos.distance(head));
+            }
+        }
+        for (i, m) in men.iter().enumerate() {
+            if arrived[i].is_none() && !m.moving() {
+                arrived[i] = Some(t);
+            }
+        }
+    }
+    assert!(inf.squads[1].soldiers.iter().all(|m| !m.moving()), "all arrived within 60 s");
+    let reach = cfg.ai.slot_m * 5.0 + cfg.infantry.ring_m;
+    for m in &inf.squads[1].soldiers {
+        assert!(m.pos.distance(goal) < reach, "together at the goal: {} from it", m.pos.distance(goal));
+    }
+    let times: Vec<f32> = arrived.iter().map(|a| a.expect("each arrived")).collect();
+    let spread = times.iter().cloned().fold(0.0f32, f32::max) - times.iter().cloned().fold(f32::INFINITY, f32::min);
+    assert!(spread < 4.0, "they arrive within 4 s of each other: {times:?}");
+    assert!(worst_gap < cfg.ai.compact_m + cfg.ai.slot_m * 3.0, "nobody strays from his head on the way: {worst_gap} m");
+    assert_eq!(searches(&inf), 2, "no more searches on the way");
+}
+
+#[test]
+fn no_two_men_take_the_same_spot() {
+    let cfg = shipped_config();
+    let at = Vec2::new(100.0, 100.0);
+    // Six men packed on one point, a foe standing 25 m ahead: each picks where to fight from.
+    let (mut inf, mut b, tank) = band(&cfg, 6, at, vec![at], 2, at + Vec2::new(0.0, 25.0));
+    walk(&cfg, &mut inf, &mut b, &tank, 0.1);
+    run(&cfg, &mut inf, &mut b, &tank, 3.0);
+    assert_eq!(b.bands[0].state, BandState::Engaged);
+    let dests: Vec<Vec2> = inf.squads[1].soldiers.iter().filter_map(|m| m.dest).collect();
+    assert_eq!(dests.len(), 6, "each man has a spot");
+    for (i, a) in dests.iter().enumerate() {
+        for c in &dests[i + 1..] {
+            assert!(a.distance(*c) >= cfg.infantry.claim_gap_m - 1e-3, "two spots {} m apart: {a} {c}", a.distance(*c));
+        }
+    }
+}
+
+#[test]
+fn a_dead_leader_is_replaced_after_the_wait_of_the_bands_quality() {
+    let cfg = shipped_config();
+    for quality in [1u8, 5] {
+        let wait = rustline::systems::ai::lead_wait(&cfg.ai, quality);
+        let at = Vec2::new(100.0, 100.0);
+        let (mut inf, mut b, tank) = band(&cfg, 4, at, vec![at], quality, AWAY);
+        walk(&cfg, &mut inf, &mut b, &tank, 0.5);
+        assert_eq!(b.bands[0].leader, 0);
+        inf.squads[1].soldiers[0].hp = 0.0;
+        walk(&cfg, &mut inf, &mut b, &tank, wait - 0.3);
+        assert!(b.bands[0].leaderless.is_some() && b.bands[0].leader == 0, "quality {quality}: still waiting at {} s", wait - 0.3);
+        walk(&cfg, &mut inf, &mut b, &tank, 0.6);
+        assert!(b.bands[0].leaderless.is_none(), "quality {quality}: a new leader after {wait} s");
+        assert!(b.bands[0].leader != 0 && inf.squads[1].soldiers[b.bands[0].leader].alive());
+    }
 }

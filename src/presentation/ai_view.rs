@@ -116,7 +116,7 @@ pub fn draw_ai(
     };
     for band in &b.bands {
         let Some(squad) = inf.squads.get(band.squad) else { continue };
-        let Some(lead) = squad.soldiers.iter().find(|m| m.alive()) else { continue };
+        let Some(lead) = squad.soldiers.get(band.leader).filter(|m| m.alive()).or_else(|| squad.soldiers.iter().find(|m| m.alive())) else { continue };
         let top = Vec3::new(lead.pos.x, lead.y + v.symbol_y_m, lead.pos.y);
         symbol(&mut gizmos, band.state, top, right, up, v.symbol_m);
         if !debug.0 {
@@ -183,6 +183,7 @@ pub struct AiRun {
     exit_at: u32,
     pass: bool,
     times: Vec<f32>,
+    wedge_done: bool,
 }
 
 /// `--ai <folder>`: the patrol band at ease (a screenshot with F3 on), then the gun fired `noise_m` from it (it is
@@ -213,7 +214,16 @@ pub fn drive_ai_run(
     };
     let Some(band) = battle.bands.first().cloned() else { return };
     let lead = inf.squads.get(band.squad).and_then(|s| s.soldiers.iter().find(|m| m.alive())).map(|m| m.pos);
-    let focus = lead.unwrap_or(mission.patrol);
+    let mut focus = lead.unwrap_or(mission.patrol);
+    // A2 first: the second band on its round, its two cores in their wedges (when the mission has one).
+    let wedge = battle.bands.get(1).filter(|_| !st.wedge_done).and_then(|b| inf.squads.get(b.squad)).map(|q| {
+        let alive: Vec<_> = q.soldiers.iter().filter(|m| m.alive()).collect();
+        let c = alive.iter().map(|m| m.pos).sum::<Vec2>() / alive.len().max(1) as f32;
+        (c, alive.iter().all(|m| m.moving()))
+    });
+    if let Some((c, _)) = wedge {
+        focus = c;
+    }
     for mut rig in &mut rigs {
         rig.focus = focus;
         rig.focus_y = crate::systems::infantry::ground_y(&map, focus);
@@ -246,6 +256,16 @@ pub fn drive_ai_run(
         }
         false
     };
+    if let Some((_, all_moving)) = wedge {
+        debug.0 = true;
+        if real.elapsed_secs() >= r.start_s && all_moving {
+            shot(&mut commands, "porting-a2-wedge.png");
+            st.wedge_done = true;
+        } else if real.elapsed_secs() >= r.start_s + r.timeout_s {
+            st.wedge_done = true;
+        }
+        return;
+    }
     match st.phase {
         0 if real.elapsed_secs() >= r.start_s => {
             debug.0 = true;

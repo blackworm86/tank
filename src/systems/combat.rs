@@ -28,7 +28,7 @@ use bevy::prelude::*;
 use serde::Deserialize;
 
 use super::{
-    ai::{AiCfg, BandState, Contact, Noise, NoiseKind, Post, in_view, leashed, noticed, timed},
+    ai::{AiCfg, BandState, Contact, Noise, NoiseKind, Post, cores, in_view, lead_wait, leashed, noticed, timed, to_world, wedge_slot},
     infantry::{Infantry, InfantryCfg, RoleDef, Side, claim_spot},
     pathing::{NavGrid, PathCfg},
     tank::{Tank, TankCfg, ang_diff},
@@ -199,6 +199,19 @@ pub struct Band {
     pub wps: Vec<Vec2>,
     /// See `wps`.
     pub wp: usize,
+    /// Its leader (a man's index), and since when it has had none (he died; another takes over after
+    /// [`lead_wait`]).
+    pub leader: usize,
+    /// See `leader`.
+    pub leaderless: Option<f32>,
+    /// Its quality, 1 (rabble) to 5 (élite): what it knows how to do (§5.2).
+    pub quality: u8,
+    /// Its cores, as man indices: the fire base first, then the manoeuvre (§5.2).
+    pub cores: Vec<Vec<usize>>,
+    /// The spot each man was given: no two men take the same (§5.2).
+    pub spots: Vec<Option<Vec2>>,
+    /// Where the band was last sent as a whole.
+    pub target: Option<Vec2>,
     think: Vec<f32>,
     rethink: Vec<f32>,
 }
@@ -316,8 +329,8 @@ impl Battle {
         }
     }
 
-    /// The mind of the raider squad `squad` of `men` men, patrolling `wps`.
-    pub fn add_band(&mut self, squad: usize, men: usize, wps: Vec<Vec2>) {
+    /// The mind of the raider squad `squad` of `men` men of `quality` (1-5), patrolling `wps`.
+    pub fn add_band(&mut self, ai: &AiCfg, squad: usize, men: usize, quality: u8, wps: Vec<Vec2>) {
         let think = (0..men).map(|i| i as f32 * 0.1).collect();
         self.bands.push(Band {
             squad,
@@ -328,6 +341,12 @@ impl Battle {
             post: Post::Patrol,
             wps,
             wp: 0,
+            leader: 0,
+            leaderless: None,
+            quality,
+            cores: cores(men, ai.core_min),
+            spots: vec![None; men],
+            target: None,
             think,
             rethink: vec![0.0; men],
         });
@@ -387,6 +406,89 @@ impl Battle {
     /// The band of raider squad `s`, if it has one.
     fn band_of(&self, s: usize) -> Option<usize> {
         self.bands.iter().position(|b| b.squad == s)
+    }
+
+    /// The spots band `b`'s living men other than `except` hold.
+    fn taken(&self, inf: &Infantry, b: usize, except: usize) -> Vec<Vec2> {
+        let band = &self.bands[b];
+        let men = &inf.squads[band.squad].soldiers;
+        band.spots.iter().enumerate().filter(|&(i, p)| i != except && p.is_some() && men.get(i).is_some_and(|m| m.alive())).filter_map(|(_, p)| *p).collect()
+    }
+
+    /// Band `b` sent as a whole to `target` (§5.2): each core's head searches a way to his spot (the manoeuvre's
+    /// beside the fire base's), and his men follow that way to their slots of his wedge. One search per core; no two
+    /// spots the same.
+    fn move_band(&mut self, r: &Rules, inf: &mut Infantry, b: usize, target: Vec2) {
+        let s = self.bands[b].squad;
+        let leader = self.bands[b].leader;
+        let alive = |inf: &Infantry, i: usize| inf.squads[s].soldiers.get(i).is_some_and(|m| m.alive());
+        let Some(first) = (0..inf.squads[s].soldiers.len()).find(|&i| alive(inf, i)) else { return };
+        let from = inf.squads[s].soldiers[if alive(inf, leader) { leader } else { first }].pos;
+        let dir = (target - from).normalize_or(Vec2::Y);
+        self.bands[b].spots.iter_mut().for_each(|p| *p = None);
+        let cores = self.bands[b].cores.clone();
+        for (ci, core) in cores.iter().enumerate() {
+            let mut men: Vec<usize> = core.iter().copied().filter(|&i| alive(inf, i)).collect();
+            if men.is_empty() {
+                continue;
+            }
+            if let Some(k) = men.iter().position(|&i| i == leader) {
+                men.swap(0, k);
+            }
+            let head = men[0];
+            // The manoeuvre walks beside the fire base, to its right.
+            let off = if ci == 0 { Vec2::ZERO } else { to_world(Vec2::new(r.ai.slot_m * 3.0, 0.0), dir) };
+            let taken = self.taken(inf, b, usize::MAX);
+            let Some(spot) = claim_spot(&inf.nav, r.pc, target + off, &taken, r.inf) else { continue };
+            self.bands[b].spots[head] = Some(spot);
+            let Infantry { squads, nav, .. } = &mut *inf;
+            squads[s].soldiers[head].go_to(nav, r.pc, spot);
+            let way = squads[s].soldiers[head].path.clone();
+            for (k, &f) in men.iter().enumerate().skip(1) {
+                let taken = self.taken(inf, b, usize::MAX);
+                let want = spot + to_world(wedge_slot(k, r.ai.slot_m), dir);
+                // His slot must be walkable straight from the head's spot (not a roof beside it); else the nearest spot
+                // that is, else a way of his own.
+                let nav = &inf.nav;
+                let straight = |p: &Vec2| nav.cell_at(spot).zip(nav.cell_at(*p)).is_some_and(|(a, c)| nav.line_ok(a, c, r.pc));
+                let p = claim_spot(nav, r.pc, want, &taken, r.inf).filter(straight).or_else(|| claim_spot(nav, r.pc, spot, &taken, r.inf).filter(straight));
+                match p {
+                    Some(p) => {
+                        self.bands[b].spots[f] = Some(p);
+                        inf.squads[s].soldiers[f].follow(&way, p);
+                    }
+                    None => {
+                        let Some(p) = claim_spot(nav, r.pc, want, &taken, r.inf) else { continue };
+                        self.bands[b].spots[f] = Some(p);
+                        let Infantry { squads, nav, .. } = &mut *inf;
+                        squads[s].soldiers[f].go_to(nav, r.pc, p);
+                    }
+                }
+            }
+        }
+        self.bands[b].target = Some(target);
+    }
+
+    /// While band `b` travels, each core's head waits for a man more than `compact_m` behind his slot.
+    fn keep_compact(&mut self, r: &Rules, inf: &mut Infantry, b: usize) {
+        let band = &self.bands[b];
+        let s = band.squad;
+        let travel = matches!(band.state, BandState::Calm | BandState::Searching) && band.leaderless.is_none();
+        for core in &band.cores {
+            let men: Vec<usize> = core.iter().copied().filter(|&i| inf.squads[s].soldiers[i].alive()).collect();
+            let Some(&head) = men.iter().find(|&&i| i == band.leader).or(men.first()) else { continue };
+            let hp = inf.squads[s].soldiers[head].pos;
+            let behind = men.iter().filter(|&&i| i != head).map(|&i| {
+                let m = &inf.squads[s].soldiers[i];
+                let slot = m.dest.zip(band.spots[head]).map_or(0.0, |(d, h)| d.distance(h));
+                if m.moving() { m.pos.distance(hp) - slot } else { 0.0 }
+            });
+            let wait = travel && inf.squads[s].soldiers[head].moving() && behind.fold(0.0f32, f32::max) > r.ai.compact_m;
+            inf.squads[s].soldiers[head].hold = wait;
+            for &i in men.iter().filter(|&&i| i != head) {
+                inf.squads[s].soldiers[i].hold = false;
+            }
+        }
     }
 
     /// One fixed step: the raiders think, everyone fires, the coax fires at `coax_at` (the mouse, while the right
@@ -488,7 +590,10 @@ impl Battle {
                     }
                     let away = (m.pos - tank.pos).normalize_or(Vec2::X);
                     let want = m.pos + away * e.retreat_m;
-                    if let Some(p) = claim_spot(&inf.nav, r.pc, want, &[], r.inf) {
+                    let taken = self.taken(inf, b, i);
+                    if let Some(p) = claim_spot(&inf.nav, r.pc, want, &taken, r.inf) {
+                        self.bands[b].spots[i] = Some(p);
+                        inf.squads[s].soldiers[i].hold = false;
                         let Infantry { squads, nav, .. } = &mut *inf;
                         squads[s].soldiers[i].go_to(nav, r.pc, p);
                     }
@@ -504,13 +609,46 @@ impl Battle {
                     band.contact = None;
                 }
             }
-            if band.state == BandState::Calm && !band.wps.is_empty() {
-                let wp = band.wps[band.wp];
-                let all_there = inf.squads[s].soldiers.iter().filter(|m| m.alive()).all(|m| !m.moving() && m.pos.distance(wp) < r.inf.ring_m + 2.0);
-                if all_there {
-                    band.wp = (band.wp + 1) % band.wps.len();
+            if !matches!(band.state, BandState::Calm | BandState::Searching) {
+                band.target = None;
+            }
+            // The leader: dead, the band holds for its quality's wait, then the first living man takes over.
+            let leader_alive = inf.squads[s].soldiers.get(band.leader).is_some_and(|m| m.alive());
+            if !leader_alive {
+                let since = *band.leaderless.get_or_insert(self.t);
+                if self.t - since >= lead_wait(r.ai, band.quality) {
+                    if let Some(i) = inf.squads[s].soldiers.iter().position(|m| m.alive()) {
+                        band.leader = i;
+                    }
+                    band.leaderless = None;
+                    band.target = None;
                 }
             }
+            let holding = band.leaderless.is_some();
+            // At ease it walks its round, a waypoint at a time once all stand there; searching, to the point last known.
+            let reach = r.ai.slot_m * (n.div_ceil(2) as f32 + 3.0) + r.inf.ring_m;
+            let mut goal = None;
+            if band.state == BandState::Calm && !band.wps.is_empty() {
+                let wp = band.wps[band.wp];
+                let men = || inf.squads[s].soldiers.iter().filter(|m| m.alive());
+                let still = men().all(|m| !m.moving());
+                if still && men().all(|m| m.pos.distance(wp) < reach) && band.target.is_some() {
+                    band.wp = (band.wp + 1) % band.wps.len();
+                } else if still && band.target.is_some_and(|t| t.distance(wp) < 1.0) {
+                    // Someone left his place (a dive): the band is sent again.
+                    band.target = None;
+                }
+                goal = Some(band.wps[band.wp]);
+            } else if band.state == BandState::Searching {
+                let leash = band.post.leash(r.ai);
+                goal = band.contact.map(|c| leashed(&band.wps, leash, c.at));
+            }
+            if let Some(g) = goal.filter(|_| !holding)
+                && self.bands[b].target.is_none_or(|t| t.distance(g) > 1.5)
+            {
+                self.move_band(r, inf, b, g);
+            }
+            self.keep_compact(r, inf, b);
             for i in 0..n {
                 if i >= self.bands[b].think.len() || !inf.squads[s].soldiers[i].alive() {
                     continue;
@@ -551,10 +689,13 @@ impl Battle {
         let band = &self.bands[b];
         let leash = band.post.leash(r.ai);
         let known = band.contact.map(|c| leashed(&band.wps, leash, c.at));
-        // His rank among the living men: the first `scouts` go to look.
+        // His rank among the living men: the first `scouts` go to look. A band without a leader holds.
         let rank = inf.squads[s].soldiers[..i].iter().filter(|m| m.alive()).count();
+        let holding = band.leaderless.is_some();
+        let taken = self.taken(inf, b, i);
         let nav = &inf.nav;
-        let go = |p: Vec2| claim_spot(nav, r.pc, p, &[], r.inf);
+        let go = |p: Vec2| claim_spot(nav, r.pc, p, &taken, r.inf);
+        let free = |p: &Vec2| taken.iter().all(|t| t.distance(*p) >= r.inf.claim_gap_m);
         let mut to: Option<Vec2> = None;
         let mut stop = false;
         // A hull driving at him: a dive aside.
@@ -564,8 +705,8 @@ impl Battle {
         if tank_alive && tank.speed.abs() > 0.5 && off.length() < near && off.normalize_or_zero().dot(fwd) > e.flee_cos {
             let side = if fwd.perp_dot(off) > 0.0 { fwd.perp() } else { -fwd.perp() };
             to = go(pos + side * e.flee_side_m);
-        } else if self.bands[b].state == BandState::Retreating {
-            // Running away: on he goes.
+        } else if self.bands[b].state == BandState::Retreating || holding {
+            // Running away, or waiting for a new leader: on he goes, or he stays.
         } else if self.bands[b].state == BandState::Suspicious {
             if let Some(k) = known {
                 if rank < r.ai.scouts {
@@ -579,28 +720,12 @@ impl Battle {
                 } else if !moving && inf.squads[s].soldiers[i].cover == 0 && self.bands[b].rethink[i] <= 0.0 {
                     self.bands[b].rethink[i] = e.rethink_s;
                     let dir = (k - pos).normalize_or(Vec2::X);
-                    let spots = nav.cover_spots(pos, Some(dir), e.cover_cells, r.inf.cover_gap_m, 1, r.pc);
-                    to = spots.first().map(|s| s.0);
+                    let spots = nav.cover_spots(pos, Some(dir), e.cover_cells, r.inf.cover_gap_m, 4, r.pc);
+                    to = spots.iter().map(|s| s.0).find(free);
                 }
             }
-        } else if self.bands[b].state == BandState::Searching {
-            // All go to the last point known, a ring round it.
-            if let Some(k) = known {
-                let a = i as f32 / inf.squads[s].soldiers.len().max(1) as f32 * std::f32::consts::TAU;
-                let want = k + Vec2::new(a.sin(), a.cos()) * r.inf.ring_m;
-                if dest.is_none_or(|d| d.distance(want) > 1.5) {
-                    to = go(want);
-                }
-            }
-        } else if self.bands[b].state == BandState::Calm {
-            let band = &self.bands[b];
-            if let Some(&wp) = band.wps.get(band.wp) {
-                let a = i as f32 / inf.squads[s].soldiers.len().max(1) as f32 * std::f32::consts::TAU;
-                let want = wp + Vec2::new(a.sin(), a.cos()) * r.inf.ring_m;
-                if dest.is_none_or(|d| d.distance(want) > 1.5) {
-                    to = go(want);
-                }
-            }
+        } else if matches!(self.bands[b].state, BandState::Searching | BandState::Calm) {
+            // The band moves as a whole (`move_band`).
         } else if let Some(tp) = known {
             let keep = range * e.band_k;
             let d = pos.distance(tp);
@@ -613,14 +738,16 @@ impl Battle {
                 }
             } else if !moving && inf.squads[s].soldiers[i].cover == 0 && self.bands[b].rethink[i] <= 0.0 {
                 self.bands[b].rethink[i] = e.rethink_s;
-                let spots = nav.cover_spots(pos, Some(-dir), e.cover_cells, r.inf.cover_gap_m, 1, r.pc);
-                to = spots.first().map(|s| s.0).filter(|p| p.distance(tp) <= range - e.cover_margin_m);
+                let spots = nav.cover_spots(pos, Some(-dir), e.cover_cells, r.inf.cover_gap_m, 4, r.pc);
+                to = spots.iter().map(|s| s.0).filter(|p| p.distance(tp) <= range - e.cover_margin_m).find(free);
             }
         }
         if stop {
             inf.squads[s].soldiers[i].path.clear();
         }
         if let Some(p) = to {
+            self.bands[b].spots[i] = Some(p);
+            inf.squads[s].soldiers[i].hold = false;
             let Infantry { squads, nav, .. } = &mut *inf;
             squads[s].soldiers[i].go_to(nav, r.pc, p);
         }
