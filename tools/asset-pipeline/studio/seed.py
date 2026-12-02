@@ -105,13 +105,13 @@ CARDS = [
     ('Alleati', 'unit:ltank', 'Carro leggero alleato', V, "a light tank about 5 m long, four road wheels a side, a small turret with a short gun, olive drab and grey", ['unit:ltank'], None, 1500),
     ('Alleati', 'unit:htrack', 'Semicingolato', V, "a half-track: wheels in front, tracks behind, an open armoured troop bed with six seats, a heavy machine gun on a ring mount", ['unit:htrack'], None, 1500),
     ('Alleati', 'unit:td', 'Cacciacarri', V, "a tank destroyer with a low sloped casemate hull and a very long gun in a limited-traverse mount, no turret", ['unit:td'], None, 1500),
-    ('Predoni', 'raider:technical', 'Tecnica predoni', V, "a rusted civilian pickup truck turned into a gun truck: welded plates on the doors, a heavy machine gun with a shield in the bed, spikes on the bumper, red and yellow paint", ['raider:technical'], None, 1500),
-    ('Predoni', 'raider:buggy', 'Buggy predoni', V, "a light open dune buggy with a roll cage made of pipes, a machine gun on the cage, oversized tyres", ['raider:buggy'], None, 1500),
-    ('Predoni', 'raider:bike', 'Moto predoni', V, "a stripped motorcycle with scrap armour and a sidebag, a rider in leather", ['raider:bike'], None, 1000),
-    ('Predoni', 'raider:truck', 'Camion predoni', V, "a big old cargo truck armoured with scrap plates and grilles on the windows, a troop bed with sheet-metal walls", ['raider:truck'], None, 2000),
-    ('Predoni', 'raider:tank', 'Carro predoni', V, "an old tank rebuilt by raiders: mismatched plates, a scrap-metal skirt, chains, red and yellow hand paint", ['raider:tank'], None, 2500),
-    ('Predoni', 'raider:spg', 'Semovente predoni', V, "a self-propelled howitzer on an old tracked chassis, an open-topped scrap gun shield, a big short barrel", ['raider:spg'], None, 2500),
-    ('Predoni', 'raider:boss', 'Carro del boss', V, "a huge warlord's heavy tank, seven road wheels a side, a dozer blade, exhaust stacks, a wide turret with a long gun, painted dark red with yellow and black stripes and a crude painted face", ['raider:boss'], None, 3500),
+    ('Predoni · mezzi', 'raider:technical', 'Tecnica predoni', V, "a rusted civilian pickup truck turned into a gun truck: welded plates on the doors, a heavy machine gun with a shield in the bed, spikes on the bumper, red and yellow paint", ['raider:technical'], None, 1500),
+    ('Predoni · mezzi', 'raider:buggy', 'Buggy predoni', V, "a light open dune buggy with a roll cage made of pipes, a machine gun on the cage, oversized tyres", ['raider:buggy'], None, 1500),
+    ('Predoni · mezzi', 'raider:bike', 'Moto predoni', V, "a stripped motorcycle with scrap armour and a sidebag, a rider in leather", ['raider:bike'], None, 1000),
+    ('Predoni · mezzi', 'raider:truck', 'Camion predoni', V, "a big old cargo truck armoured with scrap plates and grilles on the windows, a troop bed with sheet-metal walls", ['raider:truck'], None, 2000),
+    ('Predoni · mezzi', 'raider:tank', 'Carro predoni', V, "an old tank rebuilt by raiders: mismatched plates, a scrap-metal skirt, chains, red and yellow hand paint", ['raider:tank'], None, 2500),
+    ('Predoni · mezzi', 'raider:spg', 'Semovente predoni', V, "a self-propelled howitzer on an old tracked chassis, an open-topped scrap gun shield, a big short barrel", ['raider:spg'], None, 2500),
+    ('Predoni · mezzi', 'raider:boss', 'Carro del boss', V, "a huge warlord's heavy tank, seven road wheels a side, a dozer blade, exhaust stacks, a wide turret with a long gun, painted dark red with yellow and black stripes and a crude painted face", ['raider:boss'], None, 3500),
 ]
 MODS = [
     ('f_plates', 'Lamiere frontali', "six rectangular steel plates welded on two rails across the sloped front (glacis), one plate rusted orange, one plain grey replacement"),
@@ -244,9 +244,16 @@ SOLDIERS = [
     ('raider_rpg', 'Predone lanciarazzi', "a raider in a leather cap with goggles, a rocket launcher with a red warhead"),
     ('raider_bomb', 'Predone kamikaze', "a raider strapped with explosive charges and wires, running pose"),
     ('raider_flame', 'Predone lanciafiamme', "a raider with a gas mask, fuel tanks on the back, a flamethrower"),
-    ('dog', 'Cane', "a lean feral dog with a spiked collar; front, side and top views instead of the A-pose"),
-    ('civilian', 'Civile', "a ragged civilian survivor in layered patched clothes, a bundle on the back"),
+    ('dog', "Cane dell'Orda", "a lean feral dog with a spiked collar; front, side and top views instead of the A-pose"),
+    ('civilian', 'Profugo', "a ragged civilian survivor in layered patched clothes, a bundle on the back"),
+    # iteration 189: the Horde's foot soldiers that were only built in code (js/content/base/enemies.js HORDE_SPECIAL)
+    ('raider_sniper', 'Predone cecchino', "a wiry raider sniper in a hooded ragged cloak of stitched sacking over leather, a red scarf over the face, a long old bolt-action rifle with a scrap scope and a bipod, a pouch belt"),
+    ('raider_mortar', 'Predone mortaista', "a stocky raider mortarman in a grey welded helmet and a leather apron, a red scarf over the face, a light mortar tube with its square base plate carried on the shoulder, a sack of mortar bombs on the back"),
+    ('raider_rabble', 'Predone straccione', "a thin ragged raider in torn sackcloth and scraps of leather, a red rag tied round the arm, bare-headed with matted hair, an old pistol"),
 ]
+# The Studio's groups (studio.html GROUPS): ours, the Horde's men and beasts, the civilians.
+SOLDIER_GROUP = {'dog': 'Predoni · fanteria', 'civilian': 'Civili'}
+SOLDIER_GROUP.update({i: 'Predoni · fanteria' for i in ('raider', 'raider_mg', 'raider_rpg', 'raider_bomb', 'raider_flame', 'raider_rider', 'raider_sniper', 'raider_mortar', 'raider_rabble')})
 
 
 # RIDER: a rider on his vehicle (iteration 185, the director: the raider bikes' rider, fitted to the bike, throwing the
@@ -267,6 +274,11 @@ BRIDGES = [
     ('wood', 'Ponte di legno (fino a 12 m)', "a timber trestle road bridge about 6 m wide for one lane of traffic. Pieces: (1) the abutment, a stone or log crib wall that holds the bank and carries the deck's end; (2) one 4 m bay of deck - planks laid across on longitudinal stringers, a kerb log on each edge; (3) one trestle bent - four or five round piles driven into the river bed, a cap beam on top, diagonal cross braces, iron bands; (4) one 2 m stretch of railing - square posts and two horizontal rails, lashed; (5) a damaged bay mended with logs laid across."),
     ('conc', 'Ponte di cemento (12-40 m)', 'a reinforced concrete girder road bridge about 7 m wide carrying a two-lane road over a river. Pieces: (1) the abutment, a concrete wall with wing walls that hold the bank; (2) one 10 m span - a deck slab on three or four precast concrete beams; (3) one pier - two round columns on a footing in the river bed under a cap beam; (4) one 2 m stretch of parapet - a low concrete wall with drain holes; (5) a fallen span replaced by steel girders under riveted steel plates with a pipe railing.'),
     ('steel', 'Ponte di ferro (oltre 40 m)', 'a riveted steel through-truss road bridge about 7 m wide over a wide river, the road deck between two trusses about 5 m tall. Pieces: (1) the abutment, a stone or concrete pier head with the bearing shoes; (2) one 6 m truss panel - top chord, bottom chord, verticals and diagonals built from riveted plates and angles, the cross beams under the deck and the top bracing between the two trusses; (3) one 6 m bay of deck - a concrete slab or timber planks on steel stringers; (4) one masonry river pier under a span joint; (5) a panel with a bent, shot-through diagonal mended with a welded rail and chains.'),
+]
+
+# iteration 189: the Horde's fuel depot (HORDE_SPECIAL.depot, the Sabotaggio mission's target), a structure built as a kit
+DEPOTS = [
+    ('depot', 'Deposito di carburante', "a raider fuel depot about 8 by 6 m that blows up when destroyed. Pieces: (1) a rusty horizontal fuel tank on a welded stand, hand-painted red warning marks; (2) a stack of oil drums, some on their side; (3) a hand pump on a post with a hose; (4) one 3 m section of scrap-metal fence on posts; (5) a lean-to shelter of corrugated sheets"),
 ]
 
 
@@ -294,8 +306,9 @@ def main():
                                    ref="I tre mezzi del giocatore come sono nel gioco, alla stessa scala: da sinistra APC, carro leggero, carro principale. Si allega alle tavole dei Sistemi e dei Sistemi avanzati, così Gemini monta il pezzo sui nostri mezzi veri. Va rifatta quando cambia un modello.")
     for i, n, s in WEAPONS: docs['cards/weapon:' + i] = card('Armi', 'weapon:' + i, n, W, s, ['weapon:' + i] + ['weapon:%s:%d' % (i, l) for l in (1, 2, 3)], None, 800)
     for i, n, s in BRIDGES: docs['cards/bridge:' + i] = card('Ponti', 'bridge:' + i, n, 'kit', s, ['bridge:' + i], None, None)  # spec in assets/voxspecs, off while bridges_on is 0
-    for i, n, s in SOLDIERS: docs['cards/soldier:' + i] = card('Soldati', 'soldier:' + i, n, S, s, ['soldier:' + i], None, 600)
-    for i, n, s in RIDERS: docs['cards/soldier:' + i] = card('Soldati', 'soldier:' + i, n, 'rider', s, ['soldier:' + i], None, 1500)
+    for i, n, s in SOLDIERS: docs['cards/soldier:' + i] = card(SOLDIER_GROUP.get(i, 'Soldati'), 'soldier:' + i, n, S, s, ['soldier:' + i], None, 600)
+    for i, n, s in RIDERS: docs['cards/soldier:' + i] = card(SOLDIER_GROUP.get(i, 'Soldati'), 'soldier:' + i, n, 'rider', s, ['soldier:' + i], None, 1500)
+    for i, n, s in DEPOTS: docs['cards/raider:' + i] = card('Predoni · mezzi', 'raider:' + i, n, 'kit', s, ['raider:' + i], None, 3000)
     for path, d in docs.items():
         with open(os.path.join(OUT, path.replace(':', '_') + '.json'), 'w', encoding='utf-8') as f: json.dump(d, f, ensure_ascii=False, indent=1)
     print('studio seed:', len(docs), 'documents ->', os.path.relpath(OUT))
