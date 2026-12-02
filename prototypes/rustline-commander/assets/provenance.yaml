@@ -281,3 +281,58 @@
   tool: "tools/asset-pipeline/soldier.py (Blender: the contract's skeleton, a skin lofted from sections measured on the concept with blended weights, rigid kit, three LODs, animations computed by a rig in code) from assets/specs/soldier_recruit.json"
   date: 2026-12-01
   ships: false
+- path: assets/specs/soldier_raider.json
+  origin: ai
+  tool: "written by tools/asset-pipeline/soldier_specs.py from tools/asset-pipeline/soldiers/raider.py and raider_kit.py, measured off the concept references/concepts/predone/predone-v01.webp (Predone fuciliere, Studio asset card soldier:raider) for the asset pipeline"
+  model: "claude-opus-5-5"
+  date: 2026-12-02
+  ships: false
+- path: assets/models/soldier_raider.glb
+  origin: code
+  tool: "tools/asset-pipeline/soldier.py (Blender: the contract's skeleton, a skin lofted from sections measured on the concept with blended weights, rigid kit, three LODs, animations computed by a rig in code) from assets/specs/soldier_raider.json"
+  date: 2026-12-02
+  ships: false
+- path: assets/specs/soldier_raider_bomb.json
+  origin: ai
+  tool: "written by tools/asset-pipeline/soldier_specs.py from tools/asset-pipeline/soldiers/raider_bomb.py and raider_kit.py, measured off the concept references/concepts/predone-kamikaze/predone-kamikaze-v01.webp (Predone kamikaze, Studio asset card soldier:raider_bomb) for the asset pipeline"
+  model: "claude-opus-5-5"
+  date: 2026-12-02
+  ships: false
+- path: assets/models/soldier_raider_bomb.glb
+  origin: code
+  tool: "tools/asset-pipeline/soldier.py (Blender: the contract's skeleton, a skin lofted from sections measured on the concept with blended weights, rigid kit, three LODs, animations computed by a rig in code) from assets/specs/soldier_raider_bomb.json"
+  date: 2026-12-02
+  ships: false
+- path: assets/specs/soldier_raider_flame.json
+  origin: ai
+  tool: "written by tools/asset-pipeline/soldier_specs.py from tools/asset-pipeline/soldiers/raider_flame.py and raider_kit.py, measured off the concept references/concepts/predone-lanciafiamme/predone-lanciafiamme-v01.webp (Predone lanciafiamme, Studio asset card soldier:raider_flame) for the asset pipeline"
+  model: "claude-opus-5-5"
+  date: 2026-12-02
+  ships: false
+- path: assets/models/soldier_raider_flame.glb
+  origin: code
+  tool: "tools/asset-pipeline/soldier.py (Blender: the contract's skeleton, a skin lofted from sections measured on the concept with blended weights, rigid kit, three LODs, animations computed by a rig in code) from assets/specs/soldier_raider_flame.json"
+  date: 2026-12-02
+  ships: false
+- path: assets/specs/soldier_raider_mg.json
+  origin: ai
+  tool: "written by tools/asset-pipeline/soldier_specs.py from tools/asset-pipeline/soldiers/raider_mg.py and raider_kit.py, measured off the concept references/concepts/predone-mitragliere/predone-mitragliere-v01.webp (Predone mitragliere, Studio asset card soldier:raider_mg) for the asset pipeline"
+  model: "claude-opus-5-5"
+  date: 2026-12-02
+  ships: false
+- path: assets/models/soldier_raider_mg.glb
+  origin: code
+  tool: "tools/asset-pipeline/soldier.py (Blender: the contract's skeleton, a skin lofted from sections measured on the concept with blended weights, rigid kit, three LODs, animations computed by a rig in code) from assets/specs/soldier_raider_mg.json"
+  date: 2026-12-02
+  ships: false
+- path: assets/specs/soldier_raider_rpg.json
+  origin: ai
+  tool: "written by tools/asset-pipeline/soldier_specs.py from tools/asset-pipeline/soldiers/raider_rpg.py and raider_kit.py, measured off the concept references/concepts/predone-lanciarazzi/predone-lanciarazzi-v01.webp (Predone lanciarazzi, Studio asset card soldier:raider_rpg) for the asset pipeline"
+  model: "claude-opus-5-5"
+  date: 2026-12-02
+  ships: false
+- path: assets/models/soldier_raider_rpg.glb
+  origin: code
+  tool: "tools/asset-pipeline/soldier.py (Blender: the contract's skeleton, a skin lofted from sections measured on the concept with blended weights, rigid kit, three LODs, animations computed by a rig in code) from assets/specs/soldier_raider_rpg.json"
+  date: 2026-12-02
+  ships: false
