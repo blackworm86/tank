@@ -344,7 +344,7 @@ function modelsGameScene() {
   return { scene: s, views: [{ rect: [0, 60, W, H - 60], cam: c, name: '' }], tris: modelTris(row[0]), title: 'In gioco: mezzi in scala ' + tune.model_veh_scale + ', soldati ' + tune.model_man_scale + '; nudo, moduli liv. 1, moduli liv. 3; ' + row[0].userData.src };
 }
 /** Page 'units' (?page=units, key 3): the allied and raider vehicles from their concepts at the game's scale, each with its name, by two soldiers. */
-const MODEL_UNITS = ['unit_td', 'unit_ltank', 'unit_htrack', 'unit_jeep', 'raider_tank', 'raider_spg', 'raider_truck', 'raider_technical', 'raider_buggy', 'raider_bike'];
+const MODEL_UNITS = ['unit_td', 'unit_ltank', 'unit_htrack', 'unit_jeep', 'raider_boss', 'raider_tank', 'raider_spg', 'raider_truck', 'raider_technical', 'raider_buggy', 'raider_bike'];
 function modelsUnitsScene() {
   const s = new THREE.Scene(); modelsLights(s, 0xb9a27c);
   const gnd = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), new THREE.MeshLambertMaterial({ color: 0x9a8a62 })); gnd.rotation.x = -Math.PI / 2; s.add(gnd);

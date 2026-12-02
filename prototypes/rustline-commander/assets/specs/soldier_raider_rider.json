@@ -301,19 +301,19 @@
      }
     ]
    ],
-   "mat": "leather",
+   "mat": "hleather",
    "n": 9,
    "sq": 0.8,
    "mats": [
-    "rbrown",
-    "rbrown",
-    "leather",
-    "leather",
-    "leather",
-    "leather",
-    "leather",
-    "leather",
-    "leather"
+    "hpants",
+    "hpants",
+    "hleather",
+    "hleather",
+    "hleather",
+    "hleather",
+    "hleather",
+    "hleather",
+    "hleather"
    ],
    "caps": [
     true,
@@ -559,16 +559,16 @@
      }
     ]
    ],
-   "mat": "leather",
+   "mat": "hleather",
    "n": 6,
    "sq": 0.85,
    "mats": [
-    "leather",
-    "leather",
-    "leather",
-    "leather",
-    "leather",
-    "leather",
+    "hleather",
+    "hleather",
+    "hleather",
+    "hleather",
+    "hleather",
+    "hleather",
     "skin",
     "skin"
    ],
@@ -750,14 +750,14 @@
      "shin.L"
     ]
    ],
-   "mat": "rbrown",
+   "mat": "hpants",
    "n": 8,
    "sq": 0.8,
    "mats": [
-    "rbrown",
-    "rbrown",
-    "rbrown",
-    "rbrown",
+    "hpants",
+    "hpants",
+    "hpants",
+    "hpants",
     "mud",
     "mud",
     "mud"
@@ -782,7 +782,7 @@
     0.15,
     0.12
    ],
-   "mat": "rbrown",
+   "mat": "hpants",
    "rot": [
     0,
     0,

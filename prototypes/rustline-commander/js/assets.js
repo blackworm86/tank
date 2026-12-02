@@ -11,7 +11,7 @@ const ASSETS = { cat: {}, scene: {}, anims: {}, parts: {}, gen: 0, pending: 0 };
 const GUN_REF = 2.6; // the 75 mm's barrel in js/loadout.js: the gun every hull concept is drawn with (a model's gun is scaled by barrel / GUN_REF)
 const WEAPON_TAG = { ac25: 'WAC25', c105: 'W105', c75: 'WC75', flamer: 'WFLAM', gl: 'WGL', rl: 'WRL', railgun: 'WRAIL', laser: 'WLAS', howitzer: 'WHOW', mlrs: 'WMLRS' }; // the main weapons drawn in Blender: their level groups' tag (tools/asset-pipeline/build.py, weapon_upgrades)
 /** The raider vehicles' roles in the catalog, by enemy kind (iteration 140, tools/asset-pipeline/unit_specs.py); view.js modelFor asks for them. */
-const RAIDER_ROLE = { bike: 'raider:bike', buggy: 'raider:buggy', truck: 'raider:truck', r_tank: 'raider:tank', r_spg: 'raider:spg', technical: 'raider:technical' };
+const RAIDER_ROLE = { boss: 'raider:boss', bike: 'raider:bike', buggy: 'raider:buggy', truck: 'raider:truck', r_tank: 'raider:tank', r_spg: 'raider:spg', technical: 'raider:technical' };
 const CONTRACT_RE =/^(HULL|TURRET|GUN|WHEEL\.[LR]\.\d\d|TYRE\.[LRC]\.\d\d|SPROCKET\.[LR]|IDLER\.[LR]|TRACK\.SHOE|KIT\.\w+|UPG\.\w+\.\d|ANT\.\d+|DEBRIS\.\w+|MODULE)$/;
 
 /** Reads every packed model (window.RL_ASSETS) with three's glTF loader; ASSETS.gen counts the ones ready. */
@@ -325,10 +325,10 @@ function rigUpdate(e, m, u) {
   const rig = u.rig, now = performance.now() / 1000, dt = rig.t ? Math.min(0.05, Math.max(0, now - rig.t)) : 0; rig.t = now;
   if (rig.rider) riderUpdate(e, m, rig.rider);
   if (!e.alive) { rigBlast(e, m, u, dt); return; }
-  const S = tune.model_veh_scale, R = rig.R;
+  const S = tune.model_veh_scale, SW = S * (m.scale.x || 1), R = rig.R; // SW: hull units to world, with the figure scale a bike takes (figScale, js/view.js)
   let dF = 0, dH = 0;
   if (rig.px !== undefined) {
-    dF = ((e.x - rig.px) * Math.sin(e.heading) + (e.z - rig.pz) * Math.cos(e.heading)) / S;
+    dF = ((e.x - rig.px) * Math.sin(e.heading) + (e.z - rig.pz) * Math.cos(e.heading)) / SW;
     dH = Math.atan2(Math.sin(e.heading - rig.ph), Math.cos(e.heading - rig.ph));
     if (Math.abs(dF) > 3) dF = dH = 0; // a jump (a new map), not driving
   }
@@ -337,7 +337,7 @@ function rigUpdate(e, m, u) {
   // the hull settles on its wheels: what each wheel needs to touch the ground (hull units), a plane through those needs
   // (lift, pitch, roll on top of the simulation's), and anything the travel cannot take lifts the whole hull
   u.hull.position.y = 0; m.updateMatrixWorld(true);
-  const W = rig.susp, need = W.map(w => { _rv.copy(w.rest); u.hull.localToWorld(_rv); return (surfaceY(_rv.x, _rv.z) + (w.r + (w.track ? 2 * rig.th : 0)) * S - _rv.y) / S; }); // the track runs under a road wheel: its thickness too; a tyre sits on the ground
+  const W = rig.susp, need = W.map(w => { _rv.copy(w.rest); u.hull.localToWorld(_rv); return (surfaceY(_rv.x, _rv.z) + (w.r + (w.track ? 2 * rig.th : 0)) * SW - _rv.y) / SW; }); // the track runs under a road wheel: its thickness too; a tyre sits on the ground
   const zm = W.reduce((a, w) => a + w.rest.z, 0) / W.length, nm = need.reduce((a, v) => a + v, 0) / W.length;
   let sb = 0, sbz = 0, sc = 0, scx = 0;
   W.forEach((w, i) => { const dz = w.rest.z - zm; sb += need[i] * dz; sbz += dz * dz; sc += need[i] * w.rest.x; scx += w.rest.x * w.rest.x; });

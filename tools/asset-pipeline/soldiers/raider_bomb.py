@@ -11,6 +11,6 @@ SPEC = spec('soldier_raider_bomb', 'Predone kamikaze', 'soldier:raider_bomb', 'r
     'back': {'cx': 1150, 'top': 32, 'sole': 623, 'x0': 940, 'x1': 1367,
              'ignore': [[[1035, 62], [1062, 62], [1270, 352], [1240, 372]],                       # the slung rifle
                         [[870, 330], [1180, 330], [1180, 420], [1100, 430], [1100, 768], [870, 768]]]},  # the action pose
-}, 'r_switch', baggy(body(sleeves='down', head='bare', shirt='uniform', trousers='uniform2')) + mohawk() + scarf() + pauldrons()
+}, 'r_switch', baggy(body(sleeves='down', head='bare', shirt='hshirt', trousers='hpants')) + mohawk() + scarf() + pauldrons()
    + bracers() + chest_plate(y=1.33, h=0.14) + charges() + raider_belt() + patches() + scrap_pack(),
    height=1.84, stance={'arm': 28, 'elbow': 6, 'leg': 6, 'foot': -5})

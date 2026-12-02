@@ -30,7 +30,7 @@ SPEC = spec('soldier_raider_mg', 'Predone mitragliere', 'soldier:raider_mg', 're
              'ignore': [[[720, 262], [925, 262], [925, 392], [720, 392]]]},
     'back': {'cx': 1142, 'top': 41, 'sole': 623, 'x0': 935, 'x1': 1290,
              'ignore': [[[935, 252], [1050, 252], [1050, 306], [935, 306]], [[915, 322], [1100, 322], [1100, 420], [1250, 420], [1250, 500], [1100, 500], [1100, 768], [915, 768]]]},  # the action pose
-}, 'r_mg', fit_broad(body(k=1.1, sleeves='down', head='bare', face=False, shirt='uniform', trousers='uniform2')) + welded_helmet()
+}, 'r_mg', fit_broad(body(k=1.1, sleeves='down', head='bare', face=False, shirt='hshirt', trousers='hpants')) + welded_helmet()
    + pauldrons('rred', band='ryel', armx=1.06) + bracers('rred', armx=1.06) + chest_plate('ryel', w=0.4, h=0.4, y=1.2, z=0.17, far=True)
    + bandolier([-0.22, 1.44, 0.2], [0.2, 1.02, 0.2]) + raider_belt('rbrown') + patches('rred', 'ryel') + mg_pack(),
    height=1.8, stance={'arm': 10, 'elbow': 0, 'leg': 8, 'foot': -5})

@@ -215,19 +215,19 @@
      }
     ]
    ],
-   "mat": "uniform",
+   "mat": "hshirt",
    "n": 9,
    "sq": 0.8,
    "mats": [
-    "uniform2",
-    "uniform2",
-    "uniform",
-    "uniform",
-    "uniform",
-    "uniform",
-    "uniform",
-    "uniform",
-    "uniform"
+    "hpants",
+    "hpants",
+    "hshirt",
+    "hshirt",
+    "hshirt",
+    "hshirt",
+    "hshirt",
+    "hshirt",
+    "hshirt"
    ],
    "caps": [
     true,
@@ -473,16 +473,16 @@
      }
     ]
    ],
-   "mat": "uniform",
+   "mat": "hshirt",
    "n": 6,
    "sq": 0.85,
    "mats": [
-    "uniform",
-    "uniform",
-    "uniform",
-    "uniform",
-    "uniform",
-    "uniform",
+    "hshirt",
+    "hshirt",
+    "hshirt",
+    "hshirt",
+    "hshirt",
+    "hshirt",
     "skin",
     "skin"
    ],
@@ -664,14 +664,14 @@
      "shin.L"
     ]
    ],
-   "mat": "uniform2",
+   "mat": "hpants",
    "n": 8,
    "sq": 0.8,
    "mats": [
-    "uniform2",
-    "uniform2",
-    "uniform2",
-    "uniform2",
+    "hpants",
+    "hpants",
+    "hpants",
+    "hpants",
     "mud",
     "mud",
     "mud"
@@ -696,7 +696,7 @@
     0.15,
     0.12
    ],
-   "mat": "uniform2",
+   "mat": "hpants",
    "rot": [
     0,
     0,

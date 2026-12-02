@@ -421,6 +421,45 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Il carro del capo dal concept, l'Orda in rosso, figure più grandi (iterazione 187). Dal regista: "ho caricato i
+  concept per il carro del capo predoni. lavoraci"; "i modelli dell'Orda non sono sufficientemente distinguibili;
+  sarebe meglio dare loro una palette di texture virata al rosso per i vestiti"; "le figure umane sono molto piccole;
+  vorrei provassi ad aumentare la dimensione a 1,3/1,5 - inclusa la motocicletta intera [...] oppure possiamo optare
+  per uno "zoom intelligente" come nel videogioco Homeworld [...] Potremmo anche aggiungere delle icone".
+  - Il carro del capo (`raider_boss`, `unit_specs.py`), dalla tavola v01 (`references/concepts/carro-boss/`):
+    - le quote sono lette su una griglia di mezzo metro sulle viste;
+    - è lungo 7,6 m dalla lama al retro: la misura del gioco, perché l'uomo della tavola lo farebbe di 9,3 m;
+    - scafo a sponson largo 4 m, cingoli larghi 0,8 m su cinque grandi ruote, la ruota dentata davanti e il tendicingolo
+      dietro;
+    - lama da ruspa curva larga 4,25 m (`blade_strip`: una lamiera piegata in strisce), teschio dipinto sul glacis;
+    - torretta ottagonale con le strisce gialle e nere, cupola con la mitragliatrice, cesto dietro con casse,
+      taniche e gomma; il cannone lungo col freno di bocca, la bocca a 5,35 m davanti e 2,38 m d'altezza;
+    - due scarichi con le griglie forate; casse, sacchetti e lamiere sui fianchi;
+    - il cannone e le ruote nei colori della tavola: il kit li dava verdi e arancioni;
+    - 9234 triangoli, budget 12000 come gli altri carri; la scheda dello Studio diceva 3500.
+    - Sovrapposizione 0,91: lato 0,88, fronte 0,92, retro 0,84, alto 0,95. Nella vista da dietro non si conta la lama
+      fra i cingoli, che la tavola non disegna.
+    - In gioco `RAIDER_ROLE` porta `boss` sul modello, al posto di quello disegnato in codice. La bocca del cannone del
+      simulatore passa da [6,2, 2,4] a [5,4, 2,38], cioè quella del modello. Il carro compare anche nella pagina dei
+      mezzi.
+  - L'Orda in rosso: i predoni vestivano `uniform` e `uniform2`, lo stesso verde dei nostri.
+    - Nuove chiavi in `palette.json`: `hshirt` #8f3b2c, `hpants` #6b2c24 e, per la giacca del pilota, `hleather`
+      #5a2a20.
+    - I sei predoni sono ricostruiti con questi colori: stessi triangoli, stessa sovrapposizione.
+    - I predoni disegnati in codice (stracci, cecchino, mortaio) avevano già la camicia rossa.
+  - Le figure: `fig_scale` (1,3) disegna più grandi gli uomini a piedi, i cani e la moto col suo pilota.
+    - `fig_scale_far` (1 = spento) le fa crescere ancora allontanando la camera: è lo "zoom intelligente".
+    - Cambia solo il disegno: simulazione, raggi e coperture restano in metri veri.
+    - Le molle della moto tengono conto della scala (`SW` in `rigUpdate`).
+    - Provate a 1,0, 1,3 e 1,5 alla camera di gioco (84 m) e a 150 m, fisse e con lo zoom.
+    - La ricerca su Homeworld ha trovato poco di verificabile: lo zoom con la camera che segue un'unità, il Sensors
+      Manager (la mappa con le navi come punti), nessun numero sui LOD.
+    - Altri giochi:
+      - Steel Division ha un'opzione "Unit Scaling" che ingrandisce le unità;
+      - Supreme Commander passa alle icone con lo zoom strategico.
+    - A 150 m anche a 1,95x gli uomini sono puntini: lontano servono le icone, come per le unità del giocatore. Restano
+      da fare.
+  - Prove: `i187_capo_concept_board`, `i187_capo_confronto`, `i187_scala_figure`, `i187_capo_orda_zoom`.
 - Il pilota della moto dei predoni, seduto e col lancio con la sinistra (iterazione 186). Dal regista: "manca un
   modello, ovvero il "pilota" delle moto dei predoni [...] che si adatti perfettamente alla guida della moto, e che
   abbia un'animazione per cui lancia la granata incendiaria con la mano sinistra"; "concept caricati, procedi".

@@ -23,7 +23,7 @@ SPEC = spec('soldier_raider_rpg', 'Predone lanciarazzi', 'soldier:raider_rpg', '
              'ignore': [[[645, 258], [830, 258], [830, 376], [645, 376]]]},
     'back': {'cx': 1142, 'top': 37, 'sole': 623, 'x0': 940, 'x1': 1327,
              'ignore': [[[940, 238], [1320, 238], [1320, 312], [940, 312]], [[905, 318], [1100, 318], [1100, 378], [1290, 378], [1290, 455], [1100, 455], [1100, 768], [905, 768]]]},  # the action pose
-}, 'r_rpg', baggy(body(sleeves='down', head='bare', shirt='uniform', trousers='uniform2')) + aviator_cap()
+}, 'r_rpg', baggy(body(sleeves='down', head='bare', shirt='hshirt', trousers='hpants')) + aviator_cap()
    + pauldrons('ryel', band='rred') + bracers('rred') + chest_plate('rred', w=0.34, h=0.3, y=1.22, z=0.15)
    + bandolier([0.2, 1.43, 0.17], [-0.18, 1.0, 0.17]) + raider_belt() + patches('rred', 'ryel') + scrap_pack(mat='rbrown', can='rolive'),
    height=1.8, stance={'arm': 8, 'elbow': 0, 'leg': 8, 'foot': -5})

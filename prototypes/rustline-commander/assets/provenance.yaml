@@ -347,3 +347,14 @@
   tool: "tools/asset-pipeline/soldier.py (Blender: the contract's skeleton, a skin lofted from sections measured on the concept with blended weights, rigid kit, three LODs, the rider's animations computed by a rig in code: ride, throw_l, hit, death_1) from assets/specs/soldier_raider_rider.json"
   date: 2026-12-02
   ships: false
+- path: assets/specs/raider_boss.json
+  origin: ai
+  tool: "written by tools/asset-pipeline/unit_specs.py, measured off the concept references/concepts/carro-boss/carro-boss-v01.webp (Gemini, Studio asset card raider:boss) for the asset pipeline"
+  model: "claude-opus-5-5"
+  date: 2026-12-02
+  ships: false
+- path: assets/models/raider_boss.glb
+  origin: code
+  tool: "tools/asset-pipeline/build.py (Blender geometry nodes kit, build_unit) from assets/specs/raider_boss.json"
+  date: 2026-12-02
+  ships: false

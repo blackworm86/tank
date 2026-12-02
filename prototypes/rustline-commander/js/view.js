@@ -872,6 +872,16 @@ function makeCommandModel(all) {
   if (id && !assetReady(id)) g.userData.fallback = true;
   dressTank(g, L.hull, all); return g;
 }
+/**
+ * Iteration 187 (the director: "le figure umane sono molto piccole; vorrei provassi ad aumentare la dimensione a
+ * 1,3/1,5 - inclusa la motocicletta intera"): the drawn size of a man on foot, a dog and a bike with its rider, over
+ * their true metres: fig_scale close in, growing toward fig_scale * fig_scale_far as the camera pulls back (the
+ * zoom-dependent size; 1 keeps it fixed). Only the drawing: the simulation, the radii and the cover keep true metres.
+ */
+function figScale(e) {
+  if (e.veh ? e.kind !== 'bike' : e.kind === 'tank') return 1;
+  return tune.fig_scale * (1 + (tune.fig_scale_far - 1) * camZoomT());
+}
 function syncModel(e) {
   if (e.model && e.model.userData.fallback && ASSETS.gen && e.alive) { dropFigure(e.model); e.model = null; } // its model has been read: the stand-in goes
   if (!e.model) {
@@ -886,6 +896,7 @@ function syncModel(e) {
   const m = e.model, u = m.userData;
   m.position.set(e.x, e.vy + (e.kind === 'tank' ? 0 : surfaceY(e.x, e.z) - hAt(e.x, e.z)), e.z);
   m.rotation.set(0, e.heading, 0);
+  const fs = figScale(e); if (fs !== m.scale.x) m.scale.setScalar(fs); // iteration 187: men and bikes drawn larger, to read at the game's camera
   if (u.hull) { u.hull.rotation.x = e.pitch || 0; u.hull.rotation.z = e.roll || 0; }
   if (u.turret && !u.tossed) u.turret.rotation.y = (e.turretYaw ?? e.heading) - e.heading;
   if (u.gun) u.gun.position.z = u.gunZ - (e.recoil || 0) * 0.7;
