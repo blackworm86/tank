@@ -222,7 +222,7 @@ fn march(cfg: Res<GameConfig>, map: Res<VoxelMap>, time: Res<Time>, mut inf: Res
 fn start_destruction(mut commands: Commands, cfg: Res<GameConfig>, map: Option<ResMut<VoxelMap>>) {
     let Some(mut map) = map else { return };
     let hz = cfg.sim.fixed_hz as f32;
-    match Destruction::new(&map, &cfg.collapse, &cfg.physics, &cfg.damage, cfg.gun.damage, hz, crate::world::collapse::Exec::Pool) {
+    match Destruction::new(&map, &cfg.collapse, &cfg.storeys, &cfg.physics, &cfg.damage, cfg.gun.damage, hz, crate::world::collapse::Exec::Pool) {
         Ok(d) => {
             if !map.missing.is_empty() {
                 eprintln!("rustline crolli: nessun posto per {:?}", map.missing);

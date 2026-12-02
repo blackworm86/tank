@@ -33,6 +33,7 @@ use crate::world::{
     damage::{DamageCfg, he_sphere, strength},
     settle::{self, BreakCfg, SetDown},
     statics::StaticsParams,
+    storeys::StoreysCfg,
 };
 
 /// What destruction did since the start: the overlay's line and the automatic checks read it.
@@ -113,14 +114,24 @@ impl Destruction {
     /// The destruction of `map`'s buildings. `crater_dmg` is the damage an impact's crater digs with (the gun's HE),
     /// `hz` the fixed steps a second; `exec` runs the analyses and the tile builds on the workers or inline.
     #[allow(clippy::too_many_arguments)]
-    pub fn new(map: &VoxelMap, cc: &CollapseCfg, pc: &PhysCfg, damage: &DamageCfg, crater_dmg: f32, hz: f32, exec: Exec) -> Result<Self, String> {
+    pub fn new(
+        map: &VoxelMap,
+        cc: &CollapseCfg,
+        sc: &StoreysCfg,
+        pc: &PhysCfg,
+        damage: &DamageCfg,
+        crater_dmg: f32,
+        hz: f32,
+        exec: Exec,
+    ) -> Result<Self, String> {
         let [nx, _, nz] = map.world.dims();
         let mut zones = Zones::new(nx, nz);
         for z in &map.zones {
             zones.add(z.clone()).ok_or_else(|| format!("la zona {} non entra nella mappa", z.name))?;
         }
         let vm = map.voxel_m;
-        let params = StaticsParams::new(&map.materials, &cc.statics_rules(), vm);
+        let params = StaticsParams::new(&map.materials, &cc.statics_rules(), vm).with_storeys(sc);
+        zones.record_c0(&map.world, &params);
         let solid: [bool; 256] = std::array::from_fn(|m| map.world.is_solid(m as u8));
         let mut phys = Phys::new(pc.clone(), vm, hz, solid, exec);
         phys.impact_v = cc.break_v;

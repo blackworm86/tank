@@ -40,6 +40,7 @@ pub use crate::{
         structures::{BuiltIds, StructuresCfg},
         materials::{MaterialDef, MaterialTable, GroundIds},
         relief::ReliefCfg,
+        storeys::StoreysCfg,
     },
 };
 
@@ -141,6 +142,8 @@ pub struct GameConfig {
     pub hud: HudCfg,
     /// The chips a blast throws (P6).
     pub debris: DebrisCfg,
+    /// The storey check of the progressive collapse (design/collapse-progressive.md).
+    pub storeys: StoreysCfg,
     /// The voxel materials, `[[material]]`.
     pub material: Vec<MaterialDef>,
 }
@@ -328,6 +331,10 @@ impl GameConfig {
         }
         if m.patrol_n == 0 || m.patrol_wps == 0 {
             return Err(invalid("mission.patrol_n", "a patrol needs men and waypoints".into()));
+        }
+        positive_u32("storeys.storey_iter", self.storeys.storey_iter)?;
+        if !(self.storeys.dif_sudden >= 1.0) {
+            return Err(invalid("storeys.dif_sudden", "a sudden loss never lightens the load: 1 or more".into()));
         }
         let d = &self.debris;
         for (field, v) in [("debris.life_s", d.life_s), ("debris.gravity", d.gravity), ("debris.size_m", d.size_m[0])] {

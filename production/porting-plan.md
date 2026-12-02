@@ -283,8 +283,24 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   Prova: 214 test verdi, di cui 4 unitari e 1 di documentazione nuovi (lancio verso fuori e verso l'alto, riposo a terra e scomparsa, il
   tetto dei 600, rimbalzo sul muro); il test del cratere controlla che ogni voxel tolto sia nella lista. Lo screenshot
   è `production/qa/evidence/porting-p6-debris.png`. Con `--shot`: media 2,6 ms (382 fps), 0 frame sopra 16,6 ms.
-- **Prossima: i crolli progressivi**, quando `design/collapse-progressive.md` è approvato; poi fumo e fuoco, acqua,
-  modelli.
+- **Crolli progressivi** (`design/collapse-progressive.md`, approvato il 2026-12-02 con le decisioni di §11 come
+  scritte). Si fa per i passi di §10, uno a seduta, con il via del direttore prima di ogni commit.
+  - **Passo 1** (`6c03a7b`): le zone conoscono i loro solai; `src/world/storeys.rs` legge i piani, lo strato più
+    debole delle colonne, la capacità di partenza C0 e la regola della leva. La torre: 12 piani, 9 pilastri,
+    C0 230.400, utilizzo intatto 0,47 (§3.2: 0,48). Ogni piano di ogni edificio sta in piedi su tre semi.
+  - **Passo 2**: il controllo del piano nell'analisi. Il carico con il fattore dinamico (`dif_sudden` 2,0) si
+    ripartisce con la leva; le sezioni in trazione escono, quelle schiacciate pure, al più `storey_iter` 4 giri.
+    Esiti: regge, cede tutto, cerniera; con l'asimmetria `a`. `Analysis::storeys` li porta; per ora nessuno li usa
+    (passo 4). C0 si registra sulle zone intatte in `Destruction::new`. Nuova sezione `[storeys]`.
+    - Scarto da §3.2: le sezioni non escono da `statics::fail` con un parametro in più. Le legge `storeys::read_with`
+      sulla copia della zona, prima dei giri della statica; il costo è un passaggio sui voxel della zona.
+    - Prova: la torre con la fila sud tagliata cede tutta, asimmetria 0,39 verso il taglio (§4.4: 0,4), utilizzo
+      dinamico 0,62; con tutti i pilastri tagliati cede tutta, asimmetria 0, solo il piano terra; un blocco sintetico
+      con un muro tolto fa cerniera sul muro rimasto; ogni edificio intatto regge su tre semi. `--collapse`: i
+      controlli di P3 passano e la riga «rustline piani» elenca gli esiti (dopo il primo, quelli dei resti della torre
+      che crolla come oggi); media 2,1 ms (471 fps), p99 2,95 ms, 1 frame sopra 16,6 ms (quello del taglio, come al
+      passo 1). Suite: 231 test verdi.
+  - Poi: passo 3 (l'integratore del blocco), con il via del direttore. Dopo i crolli: fumo e fuoco, acqua, modelli.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

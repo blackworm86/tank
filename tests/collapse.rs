@@ -46,7 +46,7 @@ fn busy_zones(d: &Destruction) -> String {
 
 /// Cuts, then steps until nothing moves (at most `max_s`); returns the destruction and the voxels cut.
 fn run(cfg: &GameConfig, map: &mut VoxelMap, cuts: &[Cut], max_s: f32) -> (Destruction, usize) {
-    let mut d = Destruction::new(map, &cfg.collapse, &cfg.physics, &cfg.damage, cfg.gun.damage, 60.0, Exec::Inline).expect("destruction");
+    let mut d = Destruction::new(map, &cfg.collapse, &cfg.storeys, &cfg.physics, &cfg.damage, cfg.gun.damage, 60.0, Exec::Inline).expect("destruction");
     let mut n = 0;
     for c in cuts {
         n += cut(map, c).unwrap_or_else(|| panic!("zone {} on the map", c.zone));
