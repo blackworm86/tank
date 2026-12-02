@@ -54,6 +54,13 @@ pub struct PathCfg {
     pub cover_face: f32,
     /// A spot's score is its distance from where it was asked for less this many metres per point of cover.
     pub cover_score_k: f32,
+    /// A goal a search could not reach (an island, a tank in the river) is not searched for again for `fail_wait_s`
+    /// seconds while the goal asked for stays within `fail_r_m` metres of it, or 0.3 of the way to it if farther
+    /// (iteration 191, js/systems/squads.js setDest @3061b22): each failed search opens `max_nodes` cells, and a
+    /// soldier stopped at the end of his short way asked again at every think.
+    pub fail_wait_s: f32,
+    /// See `fail_wait_s`.
+    pub fail_r_m: f32,
 }
 
 /// What a cell's top is made of, for cover.
@@ -292,11 +299,17 @@ impl NavGrid {
     /// stand in) last; a goal never reached gives the path to the closest cell found. `None` when the start or the goal
     /// is off the grid, or no cell round the goal can be stood in.
     pub fn find_path(&self, from: Vec2, to: Vec2, cfg: &PathCfg) -> Option<Vec<Vec2>> {
+        self.search(from, to, cfg).map(|(p, _)| p)
+    }
+
+    /// [`find_path`](Self::find_path), and whether the search reached the goal: false when it ran out of cells and
+    /// the path ends at the cell nearest the goal. No search at all (`None`) costs nothing to try again.
+    pub fn search(&self, from: Vec2, to: Vec2, cfg: &PathCfg) -> Option<(Vec<Vec2>, bool)> {
         let start = self.cell_at(from)?;
         let goal = self.nearest_standable(self.cell_at(to)?, cfg.goal_search, cfg)?;
         let goal_p = if self.cell_at(to) == Some(goal) { to } else { self.centre(goal) };
         if start == goal {
-            return Some(vec![goal_p]);
+            return Some((vec![goal_p], true));
         }
         let len = self.n[0] * self.n[1];
         let mut g = vec![f32::INFINITY; len];
@@ -337,7 +350,7 @@ impl NavGrid {
         }
         let (end, end_p) = if found { (goal, goal_p) } else { (closest.1, self.centre(closest.1)) };
         if end == start {
-            return Some(vec![end_p]);
+            return Some((vec![end_p], found));
         }
         let mut cells = vec![end];
         let mut i = self.idx(end);
@@ -350,7 +363,7 @@ impl NavGrid {
         if let Some(last) = out.last_mut() {
             *last = end_p;
         }
-        Some(out)
+        Some((out, found))
     }
 
     /// The string pull: from each corner kept, the farthest later cell whose straight line is all allowed steps.
@@ -441,6 +454,8 @@ mod tests {
             soft_min: 0.5,
             cover_face: 0.3,
             cover_score_k: 0.8,
+            fail_wait_s: 4.0,
+            fail_r_m: 8.0,
         }
     }
 

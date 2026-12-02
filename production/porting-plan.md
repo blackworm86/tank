@@ -24,6 +24,7 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     fino al tetto di nodi, e l'unità, arrivata al nodo più vicino, ne chiede un'altra a ogni pensiero: 10 fps con
     una dozzina di predoni sulla riva di un fiume. La correzione JS ricorda la meta mancata per `path_fail_wait`
     secondi (4) entro `path_fail_r` metri (8). `src/systems/pathing.rs` ha lo stesso ripiego sul nodo più vicino.
+    Portata il 2026-12-02 (Stato, «Percorsi verso mete irraggiungibili»).
 
 ## Le regole del porting
 
@@ -420,6 +421,19 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     brucia, un fuoco a terra si spegne, stesso seme stesso fuoco) e unitari di fuoco e sbuffi. Suite: 258 test verdi.
   - Da fare dopo: fiamme più vive (ora un bagliore chiaro dentro il fumo nero), il fumo che copre la vista, le molotov dei predoni, il fuoco che fa crollare una struttura bruciata
     (la statica vede già i voxel tolti, va provato), l'iterazione 191 dei percorsi.
+- **Percorsi verso mete irraggiungibili** (2026-12-02, "Correzione percorsi"; iterazione 191 del JS, squads.js
+  `setDest` e world.js `findPath` @3061b22): `NavGrid::search` dice se la ricerca ha raggiunto la meta. Un soldato
+  che non l'ha raggiunta la ricorda per `fail_wait_s` secondi (4); se nel frattempo gli chiedono una meta entro
+  `fail_r_m` metri (8, o 0,3 della strada se più lontana) tiene la nuova meta e non cerca. Una meta raggiunta cancella
+  il ricordo. Senza, un predone fermo in fondo a una strada corta rifaceva a ogni pensiero una ricerca fino al tetto di
+  12 000 celle.
+  - **Scarto dal JS**: il pannello F2 dei tempi delle ricerche non c'è (Rust non ha ancora il pannello); il soldato
+    conta le sue ricerche (`Soldier::searches`).
+  - **Prova**: test `a_goal_he_could_not_reach_is_not_searched_for_again_for_a_while` (un muro chiuso: 3 s di
+    richieste, una ricerca sola; un'altra meta cerca subito; dopo 4 s riprova), visto fallire senza il ricordo.
+    `--mission` su quattro mappe: con il ricordo 2 predoni uccisi, 0 perdite, 73-101 colpi; senza (`fail_wait_s = 0`)
+    lo stesso esito. Una quinta corsa, su un'altra mappa, ha fatto 927 colpi con 8 a segno e nessun ucciso: la mappa
+    era diversa e il caso non si è ripetuto. Media 1,9 ms (535 fps). Suite: 259 test verdi.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre
