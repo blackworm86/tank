@@ -224,6 +224,7 @@ function leaderMark(x, y) {
 function drawHUD() {
   sightFrame(); // iteration 132: the painted sights show only while drawn (sectors.js)
   const tk = state.tank, S = tankStats(), cmd = ordersOn(), tp = state.tpause; // iteration 182: the radio held counts as giving orders
+  try { // iteration 196: the marks over the world; if one of them fails, the panels below still draw (index.html reportError)
   drawCampCapture(); // iteration 119: the ring and bar of a camp being taken (camps.js)
   // iteration 114: every soldier of ours wears his icon over his head, framed in the squad's colour, with his rank
   for (const e of state.ents) { // iteration 123: an enemy's level over his head, when he is seen (morale.js foeRank)
@@ -335,6 +336,7 @@ function drawHUD() {
   }
   drawBlips3D();
   for (const f of state.floats) { const p = toScreen(f.x, f.y + f.t * 1.5, f.z); if (p.on) { ctx.globalAlpha = Math.max(0, 1 - f.t / 1.6); text(f.s, p.x, p.y, f.size || 16, f.col); ctx.globalAlpha = 1; } }
+  } catch (err) { reportError(err); ctxReset(); }
   const hurt = Math.max(0, 1 - (state.t - state.hurtT) * 2.5);
   if (hurt > 0) { const g = ctx.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, H * 0.8); g.addColorStop(0, 'rgba(160,20,10,0)'); g.addColorStop(1, `rgba(160,20,10,${0.45 * hurt})`); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
 

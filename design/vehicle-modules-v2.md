@@ -421,6 +421,18 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- L'interfaccia che sparisce con F o Spazio (iterazione 196). Dal regista: "capita molto spesso che premendo F o barra
+  spaziatrice, l'interfaccia scompaia (rimangono le icone delle unità e gli spazi della formazione del carro)". Un
+  errore a metà di `drawHUD` fermava tutto il disegno che veniva dopo (i pannelli, la minimappa, le carte delle
+  squadre) e finiva solo nella console. La causa non l'ho riprodotta: radio e pausa, ogni formazione del carro, il
+  mouse su tutto lo schermo, squadre al seguito, ferme o scelte, e una partita di 2.400 passi non danno errori. Quindi:
+  - i segni sopra il mondo (in `drawHUD`) e le quattro parti del disegno (`drawHUD`, `drawMapHUD`, `drawMenu`,
+    `drawCursor`) sono protetti uno per uno: se uno fallisce, gli altri si disegnano; dopo l'errore la tela torna allo
+    stato di base (`ctxReset` in index.html);
+  - l'errore si vede **sullo schermo**, in basso a sinistra, per 20 s: messaggio, file e riga, e quante volte è
+    successo; nella console una volta sola per messaggio;
+  - prova: un errore forzato nel disegno dei posti attorno al carro, in pausa: i pannelli restano e la riga rossa
+    dice dove (`i196_errore_a_schermo`). La causa vera si corregge quando il regista legge la riga rossa.
 - I danni a componenti del nostro carro, più gentili e sempre in vista (iterazione 195). Dal regista, provando il JS:
   "il sistema di danni a zone separate per il carro del giocatore è punitivo e non divertente [...] non si capisce
   che danno abbia subito"; tra tre strade ha scelto la **B**. I mezzi dell'Orda restano alla regola intera
