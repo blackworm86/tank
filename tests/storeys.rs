@@ -13,7 +13,7 @@ use rustline::{
         collapse::{Analysis, Zones, analyse, copy_zone},
         generate_map,
         statics::StaticsParams,
-        storeys::{self, StoreyKind},
+        storeys::{self, Block, BlockEnd, BlockRules, Crush, StoreyKind},
         structures::BuiltIds,
     },
 };
@@ -143,4 +143,58 @@ fn the_tower_with_every_ground_pillar_cut_gives_way_in_full_straight_down() {
     let f = a.storeys.first().expect("a storey gives way");
     assert_eq!((f.k, f.kind, f.a), (0, StoreyKind::Full, 0.0), "{:?}", a.storeys);
     assert_eq!(a.storeys.len(), 1, "only the ground storey: {:?}", a.storeys);
+}
+
+/// The tower's block after `band` / `xz` is cut, run to its end at the fixed step (section 4.5 by the model).
+fn tower_block(band: [f32; 2], xz: Option<[f32; 4]>) -> (GameConfig, Block) {
+    let cfg = shipped_config();
+    let map = generate_map(&cfg, SEEDS[0]).expect("the map generates");
+    let p = params(&cfg, &map);
+    let tower = map.zones.iter().find(|z| z.name == TOWER).expect("the tower").clone();
+    let st = storeys::read(&map.world, &tower, &p);
+    let bs = storeys::block_storeys(&st, &tower, map.voxel_m, cfg.physics.kg_per_weight, &cfg.storeys);
+    let (_, a) = tower_cut(band, xz);
+    let f = a.storeys.first().copied().expect("a storey gives way");
+    let foot = [(tower.hi[0] - tower.lo[0]) as f32 * map.voxel_m, (tower.hi[2] - tower.lo[2]) as f32 * map.voxel_m];
+    let rules = BlockRules::new(&cfg.storeys, cfg.physics.gravity, cfg.physics.kg_per_weight);
+    let mut b = Block::new(&bs, &f, foot, map.voxel_m, rules);
+    b.run(1.0 / 60.0, 30.0);
+    (cfg, b)
+}
+
+#[test]
+fn the_tower_cut_at_the_south_row_crushes_storey_by_storey_as_section_4_5_says() {
+    // Arrange, act
+    let (cfg, b) = tower_block([0.5, 3.0], Some([0.0, 0.0, 10.0, 2.5]));
+    let total = (cfg.structures.tower_floors - 1) as usize;
+    let ups = b.crushed.iter().filter(|c| c.2 == Crush::Up).count();
+    let free = (2.0 * b.y / cfg.physics.gravity).sqrt();
+    eprintln!(
+        "torre: fine {:?} a {:.2} s, discesa {:.1} m ({:.2} volte la caduta libera), {ups} piani su {total} schiacciati verso l'alto, theta {:.2} gradi, {:?}",
+        b.end, b.t, b.y, b.t / free, b.theta_max.to_degrees(), b.crushed
+    );
+    // Assert: the cut storey first, downwards; then the block's storeys upwards from the bottom, none skipped.
+    assert_eq!(b.crushed[0].1, 0, "the cut storey first: {:?}", b.crushed);
+    for (i, c) in b.crushed.iter().skip(1).enumerate() {
+        assert_eq!((c.1, c.2), (i + 1, Crush::Up), "in order: {:?}", b.crushed);
+    }
+    assert_eq!(b.end, Some(BlockEnd::Rest));
+    assert_eq!(ups, 9, "9 storeys of 11 crushed, the 2 on top intact");
+    // The first stroke by hand (section 4.3): 12 storeys of 346.8 t over s = 2.5 - 0.53 m against the cut storey's
+    // 2/3 of C0: v^2 = 2 (g s - E / m') = 34.2, so 2 s / v = 0.673 s.
+    assert!((b.crushed[0].0 - 0.673).abs() < 0.01, "the first stroke: {}", b.crushed[0].0);
+    // Section 4.5 estimates 2.3 s and 1.2 times free fall at 0.18 s a storey; its own formulas give 0.29 s down to
+    // 0.17 s: 2.55 s and 1.4. Within the run's bounds of section 8 (1.0 to 2.5 times); the tuning is step 8's.
+    assert!((2.0..2.8).contains(&b.t), "about 2.3-2.6 s: {}", b.t);
+    assert!((1.0..2.5).contains(&(b.t / free)), "slower than free fall, within section 8: {}", b.t / free);
+    let deg = b.theta_max.to_degrees();
+    assert!((2.0..=4.0).contains(&deg), "leans about 3 degrees: {deg}");
+}
+
+#[test]
+fn the_tower_with_every_ground_pillar_cut_falls_straight() {
+    let (_, b) = tower_block([0.5, 3.0], None);
+    assert_eq!(b.theta_max, 0.0, "no asymmetry, no lean");
+    assert!(b.crushed.len() >= 2 && b.crushed[0].1 == 0, "{:?}", b.crushed);
+    assert!(matches!(b.end, Some(BlockEnd::Rest | BlockEnd::Ground)));
 }

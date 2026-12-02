@@ -336,6 +336,16 @@ impl GameConfig {
         if !(self.storeys.dif_sudden >= 1.0) {
             return Err(invalid("storeys.dif_sudden", "a sudden loss never lightens the load: 1 or more".into()));
         }
+        let st = &self.storeys;
+        for (field, v) in [("storeys.crush_energy_k", st.crush_energy_k), ("storeys.tilt_max_deg", st.tilt_max_deg)] {
+            positive_f32(field, v)?;
+        }
+        if !(st.bulking >= 1.0) || !(st.eject_frac >= 0.0 && st.dust_frac >= 0.0 && st.eject_frac + st.dust_frac <= 1.0) {
+            return Err(invalid("storeys.bulking", "rubble swells (1 or more) and the skirt and the dust are shares of it".into()));
+        }
+        if !(0.0..=1.0).contains(&st.tilt_keep) || !(st.tip_spin >= 0.0) || st.tilt_max_deg >= 90.0 {
+            return Err(invalid("storeys.tilt_keep", "tilt_keep 0 to 1, tip_spin 0 or more, tilt_max_deg under 90".into()));
+        }
         let d = &self.debris;
         for (field, v) in [("debris.life_s", d.life_s), ("debris.gravity", d.gravity), ("debris.size_m", d.size_m[0])] {
             positive_f32(field, v)?;
