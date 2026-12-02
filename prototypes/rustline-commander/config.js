@@ -832,6 +832,7 @@ window.CONFIG = {
   flame_damage: { value: 11, min: 1, max: 60, step: 1 },         // a flamethrower's burst (each 0.3 s)
   bike_hp: { value: 50, min: 10, max: 300, step: 10 },
   bike_speed: { value: 11, min: 2, max: 20, step: 0.5 },
+  rider_throw_delay: { value: 0.55, min: 0, max: 1.5, step: 0.05 }, // iteration 186: from the rider's throw starting (throw_l) to the bottle leaving his left hand
   buggy_hp: { value: 80, min: 10, max: 400, step: 10 },
   buggy_speed: { value: 10, min: 2, max: 20, step: 0.5 },
   truck_hp: { value: 240, min: 50, max: 900, step: 10 },

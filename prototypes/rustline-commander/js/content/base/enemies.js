@@ -65,10 +65,21 @@ function flameFire(e, t, w) {
   for (let i = 1; i <= 6; i++) { const r = i * w.range / 6; state.fx.push({ kind: i % 2 ? 'flash' : 'smoke', x: e.x + Math.sin(yaw) * r + (rng() - 0.5) * r * 0.3, y: e.y + 1, z: e.z + Math.cos(yaw) * r + (rng() - 0.5) * r * 0.3, t: 0, life: 0.35, s: 0.4 + r * 0.08, rise: 1.5, col: 0xff7a20 }); }
   sfx('small', e.x, e.z);
 }
-/** A bottle of fuel lobbed from a bike: a small blast and a patch of fire. */
+/**
+ * A bottle of fuel lobbed from a bike: a small blast and a patch of fire. Iteration 186: the rider throws it with his
+ * left hand (soldier_raider_rider, clip throw_l): the throw starts now (e.throwT, which the view plays) and the bottle
+ * leaves his hand rider_throw_delay later, from where the hand is then (throwRelease, js/systems/combat.js).
+ */
 function molotovFire(e, t, w) {
-  const tx = t.x + (rng() - 0.5) * 3, tz = t.z + (rng() - 0.5) * 3, D = Math.hypot(tx - e.x, tz - e.z);
-  launch({ kind: 'mortar', team: e.team, owner: e, dmg: w.dmg, blast: w.blast, fire: true, dtype: 'fire' }, e.x, e.y + 1.6, e.z, tx, hAt(tx, tz), tz, D / (1.2 + D / 22), 14);
+  const tx = t.x + (rng() - 0.5) * 3, tz = t.z + (rng() - 0.5) * 3;
+  e.throwT = state.t;
+  (state.throws || (state.throws = [])).push({ e, at: state.t + tune.rider_throw_delay, tx, tz, dmg: w.dmg, blast: w.blast });
+}
+/** The bottle leaves the rider's left hand, over his left shoulder and ahead (the bike's frame: 0.24 m left, 1.62 m up, 0.55 m ahead). */
+function throwRelease(T) {
+  const e = T.e, h = e.heading || 0, x = e.x + Math.cos(h) * 0.24 + Math.sin(h) * 0.55, z = e.z - Math.sin(h) * 0.24 + Math.cos(h) * 0.55;
+  const D = Math.hypot(T.tx - x, T.tz - z);
+  launch({ kind: 'mortar', team: e.team, owner: e, dmg: T.dmg, blast: T.blast, fire: true, dtype: 'fire' }, x, e.y + 1.62, z, T.tx, hAt(T.tx, T.tz), T.tz, D / (1.2 + D / 22), 14);
 }
 /** The self-propelled gun: a heavy round from far off; its landing spot is marked so it can be dodged. */
 function howitzerFire(e, t, w) {

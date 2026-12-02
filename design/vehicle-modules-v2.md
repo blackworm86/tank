@@ -421,6 +421,50 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Il pilota della moto dei predoni, seduto e col lancio con la sinistra (iterazione 186). Dal regista: "manca un
+  modello, ovvero il "pilota" delle moto dei predoni [...] che si adatti perfettamente alla guida della moto, e che
+  abbia un'animazione per cui lancia la granata incendiaria con la mano sinistra"; "concept caricati, procedi".
+  - La tavola: Gemini ridisegnava la moto (cross, chopper) e lanciava all'indietro. La tavola `rider` v3 non ha moto
+    né allegato: il pilota sta su un cavalletto grigio alle misure della nostra moto, in una chat nuova. Delle due
+    caricate è scelta la v04 (`references/concepts/predone-motociclista/`).
+  - Il modello (`tools/asset-pipeline/soldiers/raider_rider.py`):
+    - giacca di pelle, pantaloni ruggine, cresta, occhiali sulla fronte, sciarpa;
+    - spallacci con le punte, bracciali di pelle;
+    - cartucciera dalla spalla destra al fianco sinistro con tre bottiglie e gli stracci, fondina sulla coscia
+      destra;
+    - mani vuote: l'arma `r_none`.
+    - 1343 triangoli, LOD 574 e 180; `check.py` passato.
+  - Seduto sulla moto costruita: la specifica porta `rider`, cioè sella, manopole e pedane di `raider_bike` nel suo
+    riferimento. `soldier.py` (`rider_anims`) lo anima in quel riferimento:
+    - il bacino sulla sella;
+    - i polsi alle manopole (`handW`, una mano su un punto fisso);
+    - i piedi sulle pedane.
+  - Le animazioni: `ride`, `throw_l`, `hit`, `death_1`.
+    - `ride` (anche `idle`): un piccolo dondolio.
+    - `throw_l`, 30 fotogrammi: la sinistra prende la bottiglia dalla cartucciera, carica dietro la testa, lancia in
+      avanti al 45% (`release`) e torna al manubrio; la destra resta sull'acceleratore.
+    - `hit`.
+    - `death_1`: cade dalla moto.
+    - `check.py` chiede al pilota queste e non quelle del fante.
+  - Sul cavalletto di Gemini la sella è più indietro e il manubrio più vicino che sulla nostra moto. Per questo il
+    confronto di lato dà 0,23 (davanti 0,69, dietro 0,67) e il pilota è più chino in avanti del concept: per arrivare
+    alle manopole a 0,86 m davanti alla sella deve piegarsi.
+  - In gioco:
+    - `makeAssetVehicle` monta il pilota sul telaio di ogni moto (`riderMount`), così piega con lei in curva;
+    - `rigUpdate` lo anima (`riderUpdate`).
+    - Quando la moto tira, `molotovFire` segna l'inizio del lancio (`e.throwT`, che la vista recita) e mette la
+      bottiglia in `state.throws`.
+    - Dopo `rider_throw_delay` (nuovo in `config.js`, 0,55 s) `throwRelease` la lancia dalla mano sinistra: 0,24 m a
+      sinistra, 1,62 m d'altezza, 0,55 m avanti. Se la moto muore prima, la bottiglia non parte.
+    - Il clip è accelerato o rallentato perché il rilascio cada proprio lì.
+    - La bottiglia con lo straccio acceso è in mano dal 30% del ritardo al rilascio.
+    - Provato in partita: la bottiglia parte 0,57 s dopo l'inizio, dalla mano sinistra, ed è un proiettile incendiario.
+  - Lo Studio:
+    - la scheda `soldier:raider_rider` ha la tavola scelta, la specifica, i triangoli, le fasi e le regole aggiornate;
+    - tre immagini: il concept col modello, le pose sulla moto, la pagina dei mezzi.
+  - `soldier.py` è cambiato, quindi gli altri 13 soldati sono stati ricostruiti: modelli identici, stessa
+    sovrapposizione.
+  - Prove: `i186_pilota_concept_board`, `i186_pilota_confronto`, `i186_pilota_pose`, `i186_mezzi_scala`.
 - I cinque predoni dai concept, e la scheda del pilota della moto (iterazione 185). Dal regista: "ho caricato i
   concept per i soldati dei predoni; lavoraci con il solito processo"; "manca un modello, ovvero il "pilota" delle moto
   dei predoni [...] che si adatti perfettamente alla guida della moto, e che abbia un'animazione per cui lancia la

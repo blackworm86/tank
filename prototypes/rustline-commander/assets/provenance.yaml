@@ -336,3 +336,14 @@
   tool: "tools/asset-pipeline/soldier.py (Blender: the contract's skeleton, a skin lofted from sections measured on the concept with blended weights, rigid kit, three LODs, animations computed by a rig in code) from assets/specs/soldier_raider_rpg.json"
   date: 2026-12-02
   ships: false
+- path: assets/specs/soldier_raider_rider.json
+  origin: ai
+  tool: "written by tools/asset-pipeline/soldier_specs.py from tools/asset-pipeline/soldiers/raider_rider.py and raider_kit.py, measured off the concept references/concepts/predone-motociclista/predone-motociclista-v04.webp (Predone motociclista, Studio asset card soldier:raider_rider), seated on the raider bike's seat, grips and pegs, for the asset pipeline"
+  model: "claude-opus-5-5"
+  date: 2026-12-02
+  ships: false
+- path: assets/models/soldier_raider_rider.glb
+  origin: code
+  tool: "tools/asset-pipeline/soldier.py (Blender: the contract's skeleton, a skin lofted from sections measured on the concept with blended weights, rigid kit, three LODs, the rider's animations computed by a rig in code: ride, throw_l, hit, death_1) from assets/specs/soldier_raider_rider.json"
+  date: 2026-12-02
+  ships: false

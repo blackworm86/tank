@@ -147,6 +147,7 @@ function makeAssetVehicle(id, L, o = {}) {
   const st = rig.susp.filter(w => w.steer), rest = rig.susp.filter(w => !w.steer);
   if (st.length && rest.length) rig.wb = st.reduce((a, w) => a + w.rest.z, 0) / st.length - rest.reduce((a, w) => a + w.rest.z, 0) / rest.length;
   const C = ASSETS.cat[id] || {}; rig.bike = C.family === 'unit.bike';
+  if (rig.bike && !o.noRider) rig.rider = riderMount(hull);
   g.userData = { turret: tur, gun, hull, gunZ: gun.position.z, muzzleZ, rig, sockets, asset: id, wtag };
   selRing(g, /^unit\./.test(C.family || '') && C.collision ? C.collision.radius * S * 1.1 : 3.4); // a unit's ring fits its size; the command vehicles keep theirs
   return g;
@@ -285,10 +286,44 @@ function rigLayTracks(rig) {
     im.count = N; im.instanceMatrix.needsUpdate = true;
   }
 }
+/**
+ * Iteration 186 (the director: a rider "che si adatti perfettamente alla guida della moto" and throws the incendiary
+ * bottle with his LEFT hand): the raider bike's rider, soldier_raider_rider, built and animated in the bike's own frame
+ * (seat, grips, pegs), so he hangs on the hull as he is and leans with it. Riding by default; a bottle shows in his
+ * left hand from when he pulls it off the bandolier until it leaves (the sim throws it then: molotovFire).
+ */
+function riderMount(hull) {
+  const id = assetFor('soldier:raider_rider'); if (!assetReady(id)) return null;
+  const g = makeAssetSoldier(id), u = g.userData; if (u.ring) { g.remove(u.ring); u.ring = null; }
+  hull.add(g);
+  const S = u.skin, hand = g.getObjectByName('hand.L'), bottle = new THREE.Group();
+  const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.2, 6), new THREE.MeshLambertMaterial({ color: 0xb48a33 }));
+  const rag = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.07, 0.04), new THREE.MeshBasicMaterial({ color: 0xff7a20 })); rag.position.y = 0.13;
+  bottle.add(glass, rag); bottle.position.y = 0.06; bottle.visible = false; if (hand) hand.add(bottle);
+  soldierLayers(S, 'ride', 'ride', 0); S.mixer.update(0); // seated at once: a bike shown still (the units page) has him riding too
+  return { g, S, bottle, throwT: null, end: 0, dead: false };
+}
+/** The rider each frame (rigUpdate): his LOD, the throw when the bike's throwT changes (timed so the bottle leaves the hand when the sim throws it), the fall when the bike dies. */
+function riderUpdate(e, m, R) {
+  const S = R.S, now = state.t || 0; let dt = S.t == null ? 0 : now - S.t; S.t = now; dt = Math.max(0, Math.min(0.25, dt));
+  const cd = R3.camera.position.distanceTo(m.position), lod = Math.min(S.lods.length - 1, cd > tune.soldier_lod2 ? 2 : cd > tune.soldier_lod1 ? 1 : 0);
+  if (lod !== S.lod) { S.lods[S.lod].visible = false; S.lods[lod].visible = true; S.lod = lod; }
+  const D = tune.rider_throw_delay;
+  if (!e.alive) { if (!R.dead) { R.dead = true; R.end = 0; soldierLayers(S, 'death_1', 'death_1', 0.1); } }
+  else if (e.throwT != null && e.throwT !== R.throwT && S.K.clips.throw_l) {
+    R.throwT = e.throwT; S.loName = S.upName = ''; soldierLayers(S, 'throw_l', 'throw_l', 0.1);
+    const dur = S.K.clips.throw_l.lo.duration, rel = ((S.K.meta.throw_l || {}).release || 0.45) * dur, ts = D > 0.05 ? rel / D : 1;
+    S.lo.timeScale = S.up.timeScale = ts; R.end = now + dur / ts;
+  } else if (R.end && now > R.end) { R.end = 0; soldierLayers(S, 'ride', 'ride', 0.15); S.lo.timeScale = S.up.timeScale = 1; }
+  const k = e.alive && R.throwT != null ? now - R.throwT : -1;
+  R.bottle.visible = k > D * 0.3 && k < D;
+  S.mixer.update(dt);
+}
 const _rv = new THREE.Vector3();
 /** Each frame, after the model is placed (view.js syncModel): springs, spinning wheels, the track, the aerials. */
 function rigUpdate(e, m, u) {
   const rig = u.rig, now = performance.now() / 1000, dt = rig.t ? Math.min(0.05, Math.max(0, now - rig.t)) : 0; rig.t = now;
+  if (rig.rider) riderUpdate(e, m, rig.rider);
   if (!e.alive) { rigBlast(e, m, u, dt); return; }
   const S = tune.model_veh_scale, R = rig.R;
   let dF = 0, dH = 0;

@@ -124,6 +124,10 @@ function explode(p, x, y, z, direct) {
 }
 function updateProjectiles(dt) {
   const N = world.N;
+  if (state.throws) for (let i = state.throws.length - 1; i >= 0; i--) { // the riders' bottles still in the hand (molotovFire): thrown when the arm comes over, or dropped with him
+    const T = state.throws[i]; if (state.t < T.at && T.e.alive) continue;
+    state.throws.splice(i, 1); if (T.e.alive) throwRelease(T);
+  }
   for (let i = state.proj.length - 1; i >= 0; i--) {
     const p = state.proj[i];
     if (p.home && p.home.alive) { // a guided rocket of the salvo (iteration 105) steers to the vehicle it was marked on

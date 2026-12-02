@@ -226,6 +226,8 @@ class Rig:
             fpos, fypr = P['handL']
             free = space @ T(fpos) @ rotw(fypr) @ rot_only(self.R['hand.L'])
             hand['L'] = blend(hand['L'], free, w)
+        for s, hw in (P.get('handW') or {}).items():  # a hand on a fixed point (the rider's grips, iteration 186): world frame
+            if hw: hpos, hypr = hw; hand[s] = T(hpos) @ rotw(hypr) @ rot_only(self.R['hand.' + s])
         Xc, Yc, Zc = (rot_only(G['chest']) @ Vector(v) for v in ((1, 0, 0), (0, 1, 0), (0, 0, 1)))
         for s, sx in (('L', 1), ('R', -1)):
             ua, fa, hd = f'upperarm.{s}', f'forearm.{s}', f'hand.{s}'
@@ -418,6 +420,50 @@ ANIMS = {  # name: (frames, loop, ground speed m/s, pose(t))
 }
 
 
+
+def rider_anims(R):
+    """The rider's animations (iteration 186, the director: a rider that fits the bike and throws the incendiary bottle
+    with his LEFT hand). R is the spec's 'rider': the bike's seat, grips and pegs in the bike's frame (metres, y up,
+    +z forward; the rider's model sits in that frame, so the game hangs him on the bike with no offset), and 'release',
+    the share of the throw at which the bottle leaves the left hand. Every pose holds the hips on the seat, the hands
+    on the grips (handW) and the feet on the pegs; the throw frees the left hand along its arc while the right stays
+    on the throttle."""
+    sx, sy, sz = R['seat']; gl, gr = Vector(R['grip_l']), Vector(R['grip_r']); pl, pr = R['peg_l'], R['peg_r']
+    wrist = lambda g: (g.x - math.copysign(0.02, g.x), g.y + 0.02, g.z - 0.06)  # the wrist just behind the grip
+    GRIPS = {'L': (wrist(gl), (0, -75, 0)), 'R': (wrist(gr), (0, -75, 0))}
+    ankle = lambda p: ((p[0] - math.copysign(0.02, p[0]), p[1] + 0.09, p[2] - 0.06), math.copysign(6, p[0]), 0)
+    RIDE = pose(BASE, hips=((sx, sy + 0.11, sz + 0.15), (0, 18, 0)), spine=(4, 0, 0), chest=(2, 0, 0), neck=(-10, 0, 0), head=(-10, 0, 0),
+                handW=GRIPS, footL=ankle(pl), footR=ankle(pr), kneeL=(0.5, 0.1, 1.0), kneeR=(-0.5, 0.1, 1.0),
+                elbowL=(0.9, -0.3, -0.3), elbowR=(-0.9, -0.3, -0.3))
+    free = lambda pos, ypr: {'L': (pos, ypr), 'R': GRIPS['R']}
+    rel = R.get('release', 0.45)
+    THROW = keyed([
+        (0.0, RIDE),
+        (rel * 0.3, pose(RIDE, handW=free((0.1, 1.26, 0.1), (0, 10, 60)), chest=(6, 8, 0), head=(-12, 10, 0))),      # the bottle from the bandolier
+        (rel * 0.72, pose(RIDE, handW=free((0.34, 1.78, -0.3), (0, 150, 0)), hips=((sx, sy + 0.12, sz + 0.06), (6, 14, 0)),
+                          spine=(2, 10, 0), chest=(-2, 24, 0), neck=(-10, -12, 0), head=(-10, -14, 0), elbowL=(0.6, -0.6, -0.8))),  # wound up
+        (rel, pose(RIDE, handW=free((0.24, 1.62, 0.55), (0, -40, 0)), hips=((sx, sy + 0.11, sz + 0.12), (-4, 28, 0)),
+                   spine=(8, -6, 0), chest=(10, -18, 0), head=(-18, 6, 0), elbowL=(0.6, 0.4, -0.4))),                       # thrown: it leaves the hand
+        (rel + 0.18, pose(RIDE, handW=free((0.14, 1.3, 0.55), (0, -80, 0)), chest=(8, -10, 0))),                               # following through
+        (0.86, RIDE), (1.0, RIDE)])
+    HITR = keyed([(0.0, RIDE), (0.22, off(RIDE, hz=-0.06, hy=0.02, hr=(6, -10, 4), spine=(-8, 0, 4), chest=(-12, -6, 6), head=(-18, 8, 10))), (1.0, RIDE)])
+    sw = lambda pos, ypr: {'L': (pos, ypr), 'R': ((-pos[0],) + tuple(pos[1:]), ypr)}
+    FALL = keyed([
+        (0.0, RIDE),
+        (0.18, pose(RIDE, hips=((sx + 0.05, sy + 0.25, sz - 0.15), (12, -10, 18)), spine=(-14, 0, 6), chest=(-16, 6, 8), head=(-24, 10, 0),
+                    handW=sw((0.4, 1.7, 0.1), (0, 160, 0)))),
+        (0.5, pose(RIDE, hips=((sx + 0.5, 0.75, sz - 0.9), (30, -50, 50)), spine=(-10, 0, 8), chest=(-10, 6, 8), head=(-20, 14, 0),
+                   handW=sw((0.9, 1.0, -0.6), (0, 120, 60)), footL=((0.5, 1.0, sz - 0.2), 20, 40), footR=((0.1, 0.9, sz - 0.1), -10, 40))),
+        (0.8, pose(RIDE, hips=((sx + 0.9, 0.16, sz - 1.5), (40, -86, 10)), spine=(-4, 0, 0), chest=(-6, -4, 6), neck=(10, 20, 0), head=(14, 30, 0),
+                   handW=sw((1.5, 0.12, -1.3), (0, 90, 90)), footL=((1.1, 0.12, sz - 0.6), 30, -70), footR=((0.7, 0.12, sz - 0.7), -40, -70))),
+        (1.0, pose(RIDE, hips=((sx + 0.9, 0.14, sz - 1.5), (40, -86, 10)), spine=(-4, 0, 0), chest=(-6, -4, 6), neck=(10, 20, 0), head=(14, 30, 0),
+                   handW=sw((1.5, 0.12, -1.3), (0, 90, 90)), footL=((1.1, 0.12, sz - 0.6), 30, -70), footR=((0.7, 0.12, sz - 0.7), -40, -70)))])
+    ride = lambda t: off(RIDE, chest=(1.5 * math.sin(2 * math.pi * t), 0, 0), hy=0.008 * math.sin(4 * math.pi * t))
+    return RIDE, {  # 'idle' is the ride too: whatever asks a soldier's idle gets him seated
+        'ride': (24, True, 0.0, ride), 'idle': (24, True, 0.0, ride),
+        'throw_l': (30, False, 0.0, THROW), 'hit': (12, False, 0.0, HITR), 'death_1': (40, False, 0.0, FALL)}
+
+
 # ---- Build ----------------------------------------------------------------------------------------------------------
 def lod_parts(parts, level):
     """The parts for LOD level 1 (about a third of the triangles) or 2 (about a tenth): a part whose 'lod' is at or
@@ -506,7 +552,8 @@ def build(spec_path):
     arm.animation_data_create()
     for pb in arm.pose.bones: pb.rotation_mode = 'QUATERNION'
     info = {}
-    for name, (frames, looped, speed, fn) in ANIMS.items():
+    rider_pose, anims = rider_anims(spec['rider']) if spec.get('rider') else (None, ANIMS)
+    for name, (frames, looped, speed, fn) in anims.items():
         act = bpy.data.actions.new(name); arm.animation_data.action = act
         prev = {}
         n_keys = frames + 1 if looped else frames
@@ -523,6 +570,7 @@ def build(spec_path):
         st = tr.strips.new(name, 1, act); st.name = name
         arm.animation_data.action = None
         info[name] = {'loop': looped, 'speed': round(speed, 3), 'frames': frames, 'fps': FPS, 'hips_yaw': round(fn(0.0)['hips'][1][0], 2), 'hips_pitch': round(sum(fn(k / 8)['hips'][1][1] for k in range(8)) / 8, 2)}  # the game turns the torso by the difference when it plays one clip's legs under another's torso
+        if name == 'throw_l': info[name]['release'] = spec['rider'].get('release', 0.45)  # the bottle leaves the left hand here
     for pb in arm.pose.bones: pb.location = (0, 0, 0); pb.rotation_quaternion = (1, 0, 0, 0)
     arm['anims'] = json.dumps(info); arm['height'] = spec.get('height', 1.8); arm['budget'] = spec['budget']; arm['tris'] = tris; arm['lods'] = json.dumps(lods)
 
@@ -533,7 +581,7 @@ def build(spec_path):
                               export_animation_mode='NLA_TRACKS', export_force_sampling=True)
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, sid + '.blend'))
     sheet(sid, arm, info)
-    if spec.get('concept_views'): silhouettes(sid, arm, body, rig, gun_v, spec.get('stance', {}))
+    if spec.get('concept_views'): silhouettes(sid, arm, body, rig, gun_v, spec.get('stance', {}), rider_pose)
     rep = {'id': sid, 'tris': tris, 'lods': lods, 'anims': info, 'warnings': [], 'spec': os.path.relpath(spec_path, ROOT).replace('\\', '/')}
     json.dump(rep, open(os.path.join(OUT, sid + '.report.json'), 'w'), indent=1)
     print('BUILD', json.dumps(rep))
@@ -576,7 +624,7 @@ def sheet(sid, arm, info):
     arm.animation_data.action = None
 
 
-def silhouettes(sid, arm, body, rig, gun_v, stance):
+def silhouettes(sid, arm, body, rig, gun_v, stance, rider_pose=None):
     """The model's silhouettes for concept_measure.py --compare: the concept's stance (the arms out as in its A pose,
     the feet apart), the gun left out, orthographic and flat white on black, in the comparison frame (x -0.7 to 0.7 m,
     y 0 to 1.9 m, 200 px per metre): from the front (+z), his right side (-x) and the back (-z). stance: the spec's
@@ -594,6 +642,7 @@ def silhouettes(sid, arm, body, rig, gun_v, stance):
         swing([f'forearm.{s}', f'hand.{s}'], 'Z', st['elbow'] * sx)
         swing([f'thigh.{s}', f'shin.{s}', f'foot.{s}'], 'Z', st['leg'] * sx)
         swing([f'foot.{s}'], 'Z', st['foot'] * sx)
+    if rider_pose: G, _ = rig.solve(rider_pose)  # the rider is drawn seated, as he rides: compared in that pose
     arm.animation_data.action = None
     for tr in arm.animation_data.nla_tracks: tr.mute = True       # the clips would pose him over the stance
     for bn, (loc, q) in rig.basis(G).items():
