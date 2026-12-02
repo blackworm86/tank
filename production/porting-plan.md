@@ -529,6 +529,21 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     test nuovo prova che la pattuglia di qualità 1 ripiega dopo una ferita, non in rotta, e si riorganizza dopo
     almeno 15 s. `--mission` (pattuglia di qualità 1, il carro che spara): vittoria, 3 predoni uccisi, 0 perdite.
     Tempi per frame non misurati in questa seduta (la macchina era carica di altro). Suite: 284 test verdi, 1 ignorato.
+- **Compilazione veloce** (2026-12-02, piano D0-D5 del direttore: "ogni volta che viene fatta una modifica su Rust
+  bisogna ricompilare da capo tutto l'eseguibile, giusto? Questa cosa non va per nulla bene"; ADR-0002 §8).
+  - **Tre modi di compilare**:
+    - lavoro di ogni giorno: `cargo run --features dev` (profilo di sviluppo, Bevy come libreria condivisa con la
+      feature `dev` = `bevy/dynamic_linking`; il nostro codice a opt-level 1, le dipendenze a 3);
+    - prove e misure rapide: `cargo test --profile fast`, `cargo run --profile fast -- --ai <cartella>` (`[profile.fast]`:
+      come release ma senza LTO, 16 unità, incrementale; collegamento statico);
+    - misure finali e consegne: `--release` (LTO thin, una unità), come prima.
+  - **Il linker** `rust-lld` (della toolchain) in `.cargo/config.toml`, al posto di `link.exe`.
+  - **Misure** (ricompilazione dopo aver toccato `src/systems/combat.rs`, con la macchina in uso):
+    - `--release` prima: 197 s; con `rust-lld`: 223 s (l'LTO domina, il linker non conta);
+    - sviluppo con `dev`: 6,3 s e 5,4 s;
+    - `fast`: 5,4 s e 5,3 s;
+    - la suite intera in `fast`, compilazione compresa: 115 s, 284 verdi (in release era circa 8 minuti).
+  - **Il gioco gira** in entrambi: `--smoke` in sviluppo con `dev` 3,1 ms per frame (322 fps), in `fast` 3,0 ms (339 fps).
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

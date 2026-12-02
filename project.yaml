@@ -45,10 +45,10 @@ specialists:
   ui: ui-programmer
 
 commands:
-  build: "cargo build --release"
-  test: "cargo test --release"
-  run: "cargo run --release"
-  smoke: "cargo run --release -- --smoke"
+  build: "cargo build --features dev"        # daily work; --release only for final measurements and deliveries
+  test: "cargo test --profile fast"
+  run: "cargo run --features dev"
+  smoke: "cargo run --profile fast -- --smoke"
 
 platform:
   targets: [Windows]
