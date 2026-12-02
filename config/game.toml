@@ -679,3 +679,95 @@ focus_zone = "casa di mattoni"
 off_wall_m = 2.0             # the order: 2 m off the middle of the house's north wall
 cam_dist_m = 30.0
 cam_yaw_deg = 180.0          # the camera north of the house, looking south at the wall the men crouch behind
+
+# ---- P5: the raider's rifle (js/content/base/raiders.js r_rifle "Predone") ------------------------------------------
+[[role]]
+id = "r_rifle"
+name = "Predone"
+speed_k = 0.92               # raiders.js r_rifle: the unit speed x 0.92
+range_m = 20.9               # raiders.js r_rifle: config.js rifle_range 22 x 0.95
+damage = 6.0                 # config.js rifle_damage
+rate_s = 1.4                 # raiders.js r_rifle (config.js rifle_rate 1.2 for the player's riflemen)
+acc = 0.4                    # config.js raider_acc
+color = 0x7a4a32             # P5: rust brown, apart from the squad's greens
+
+# ---- P5: fire and damage (src/systems/combat.rs) ---------------------------------------------------------------------
+[combat]
+near_k = 1.25                # unitstep.js:683: acc x clamp(1.25 - d/range x 0.6, 0.35, 1)
+range_k = 0.6
+min_k = 0.35
+shooter_moving_k = 0.5       # unitstep.js:684
+target_moving_k = 0.8        # unitstep.js:685
+cover_heavy_k = 0.35         # config.js cover_factor
+cover_light_k = 0.65         # config.js cover_light
+vs_vehicle_k = 1.7           # unitstep.js:699: a vehicle is a big target
+rate_jitter = 0.15           # a weapon's time between rounds x 0.85-1.15
+eye_m = 1.5                  # entities.js:84: the eye height standing
+tank_hp = 300.0              # config.js tank_hp
+tank_mid_m = 1.6             # P5: the hull's middle and its coax, over the tracks
+small_arms_vs_tank = 0.12    # config.js small_arms_vs_tank
+armor_front = 0.5            # config.js armor_front
+armor_side = 1.0             # config.js armor_side
+armor_rear = 1.7             # config.js armor_rear
+armor_front_arc_deg = 45.0   # config.js armor_front_arc
+armor_rear_arc_deg = 45.0    # config.js armor_rear_arc
+crush_speed = 2.0            # config.js crush_speed
+crush_pad_m = 0.35           # unitstep.js:134: the hull's box + 0.35
+coax_damage = 5.0            # config.js tank_mg_damage
+coax_rate_s = 0.09           # config.js tank_mg_rate
+coax_range_m = 46.0          # config.js tank_mg_range
+coax_acc = 0.3               # config.js mg_acc
+coax_pick_m = 2.5            # P5: a raider within 2.5 m of the line to the mouse is the coax's target
+blast_k = 1.8                # combat.js: blast radius = cannon_blast x 1.8
+he_inf_k = 1.1               # config.js dk_he_inf
+ap_blast_k = 0.4             # an AP round's small burst
+tracer_s = 0.12              # P5: a round's streak on screen
+
+# ---- P5: the raiders (js/tactics.js, js/systems/unitstep.js, js/content/base/raiders.js) -----------------------------
+[enemy]
+role = "r_rifle"
+hp = 26.0                    # config.js raider_hp
+sight_m = 30.0               # config.js raider_sight
+think_s = [0.35, 0.5]        # a raider thinks every 0.35-0.5 s
+calm_s = 14.0                # an alert group calms down 14 s after the last sighting
+band_k = 0.75                # tactics.js:78, squads.js:622: keeps to range x 0.75 from the foe
+close_extra_m = 3.0          # closes in beyond that + 3 m
+back_k = 0.6                 # backs off under that x 0.6
+cover_cells = 9              # tactics.js:78: cover within 9 m (R: 9)
+rethink_s = 3.0              # ... looked for again every 3 s
+cover_margin_m = 4.0         # ... at most range - 4 m from the foe
+flee_m = 10.0                # config.js raider_flee
+flee_v_k = 1.2               # + the hull's speed x 1.2
+flee_cos = 0.6               # its nose within acos(0.6) of him
+flee_side_m = 7.0            # a 7 m dive aside
+retreat_losses = 0.6         # a group that has lost 0.6 of its men runs
+retreat_m = 30.0             # P5: how far it runs from the tank
+
+# ---- P5: the mission (src/systems/mission.rs) ------------------------------------------------------------------------
+[mission]
+exit_at = [0.88, 0.88]       # campaign.js: the exit across the map from the start (the tank starts in the middle)
+exit_radius_m = 10.0         # config.js exit_radius
+search_cells = 12            # P5: the exit and the patrol on the nearest ground a man stands on, within 12 m
+patrol_along = 0.5           # P5: the patrol halfway from the tank to the exit
+patrol_n = 3                 # raiders.js: the first patrol, 3 riflemen
+patrol_wps = 4               # P5: 4 waypoints ...
+patrol_r_m = 12.0            # ... on a 12 m circle (raiders.js patrol radius)
+
+# ---- P5: the HUD (src/presentation/hud.rs) ---------------------------------------------------------------------------
+[hud]
+bar_w_px = 220.0
+bar_h_px = 14.0
+low_k = 0.35                 # hud.js: the bar turns red at 35 %
+unit_bar_m = 0.8
+unit_bar_y_m = 2.0
+exit_pole_m = 6.0
+
+# ---- P5: the automatic mission run (--mission <folder>) --------------------------------------------------------------
+[mission_run]
+start_after_s = 3.0          # real seconds: the map is drawn, the camera has settled
+order_short_m = 14.0         # the squad to cover 14 m short of the patrol: in rifle range of it
+fight_shot_hits = 6          # the fight's screenshot once 6 rounds have hit
+fight_s = 90.0               # game seconds the fight may last
+end_shot_s = 0.8             # real seconds before an end screen's screenshot
+cam_dist_m = 34.0
+cam_yaw_deg = 0.0

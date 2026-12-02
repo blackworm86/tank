@@ -201,7 +201,65 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     0 frame sopra 16,6 ms;
   - screenshot `production/qa/evidence/porting-p4-orders.png` (la pausa, la squadra scelta, i percorsi e i posti) e
     `porting-p4-cover.png` (i tre al coperto contro il muro nord della casa).
-- **Prossima: P5**, i nemici e la missione.
+- **P5 fatto** (2026-12-02): i predoni, il fuoco e la missione, riscritti dal JS (unitstep.js, combat.js, tactics.js,
+  raiders.js, campaign.js, hud.js). I numeri sono in `config/game.toml`, sezioni `[[role]]` r_rifle, `[combat]`,
+  `[enemy]`, `[mission]`, `[hud]` e `[mission_run]`, ognuno con la sua fonte. **Con P5 la fetta verticale è finita.**
+  - Il fuoco (`src/systems/combat.rs`): ognuno spara al nemico più vicino che vede entro la gittata della sua arma. La
+    probabilità di colpire è quella del JS: distanza, chi cammina, copertura pesante o leggera, ×1,7 contro un veicolo.
+    La vista è una linea che passa sopra le cime della griglia del percorso.
+  - Il carro ha 300 punti. I proiettili di fucile passano per lo 0,12 e per la faccia colpita: fronte 0,5, fianco 1,
+    retro 1,7.
+  - La coassiale spara col tasto destro fuori dalla pausa, al predone più vicino alla linea del mouse.
+  - L'esplosione di un colpo ferisce i predoni entro il raggio del colpo × 1,8, l'AP meno. La squadra non viene
+    colpita (nel JS non c'è fuoco amico).
+  - Sopra 2 m/s il carro schiaccia i predoni sotto lo scafo.
+  - L'IA dei predoni: una pattuglia di tre gira per quattro punti. Appena uno vede un nemico o viene colpito, tutto il
+    gruppo è in allerta. Allora si tiene a 0,75 della gittata, si avvicina o arretra, cerca copertura ogni 3 s e si
+    calma dopo 14 s senza vedere nessuno. Si butta di lato davanti al carro che gli viene addosso e scappa quando ha
+    perso il 60 % degli uomini.
+  - La missione (`src/systems/mission.rs`): l'uscita in diagonale dal centro, all'asciutto, con raggio 10 m; la
+    pattuglia a metà strada. Con Invio all'uscita la missione è vinta; col carro distrutto è persa. La squadra
+    distrutta non è una sconfitta.
+  - Lo schermo (`src/presentation/hud.rs`): in alto a destra la barra del carro (rossa sotto il 35 %), la distanza
+    dall'uscita o "USCITA - Invio", i predoni e la squadra. Poi i traccianti, l'anello e il palo dell'uscita, le barre
+    dei feriti.
+  - La schermata di fine ferma il tempo e mostra tempo, uccisi, perdite, carro e colpi. R o Invio ricominciano,
+    rilanciando il gioco con gli stessi argomenti.
+  - Il comando `--mission <cartella>` gioca da solo:
+    - manda la squadra contro la pattuglia e la coassiale spara al predone più vicino;
+    - poi posa il carro all'uscita e preme Invio;
+    - poi mostra a mano la sconfitta;
+    - scatta quattro screenshot ed esce con errore se non c'è vittoria o se nessun colpo va a segno.
+
+  Decisioni prese dove il JS non bastava:
+  - la vittoria è il carro nella zona d'uscita più Invio;
+  - la sconfitta è solo il carro distrutto;
+  - la pattuglia sta a metà strada tra il carro e l'uscita;
+  - ricominciare rilancia il processo: la mappa nuova non si rigenera dentro la stessa app;
+  - le parole a schermo sono senza accenti, perché il font non li ha.
+
+  Non ancora portati: il morale (scosso, rotto), la soppressione, i colpi che scheggiano la copertura o finiscono su
+  chi sta dietro, le altre armi dei predoni, la nebbia di guerra (la riga "Predoni" conta anche quelli non visti), i
+  numeri del danno a schermo, i suoni, gli altri tipi di missione.
+
+  La prova:
+  - `cargo test --release`: 209 test verdi. 157 unitari (hit chance, facce dell'armatura, vista dietro un muro, dadi
+    ripetibili, uscita e sconfitta). Più 5 sulla missione in `tests/mission.rs`, sulla mappa vera del seme 1955:
+    - uscita e pattuglia all'asciutto e sulla strada;
+    - la squadra mandata contro la pattuglia spara, colpisce e uccide;
+    - un'esplosione uccide il predone e risparmia l'uomo della squadra accanto;
+    - lo schiacciamento avviene solo sopra 2 m/s;
+    - i predoni si buttano di lato davanti al muso e logorano il carro attraverso l'armatura, senza poterlo distruggere
+      in 40 s;
+  - `--mission`, tre corse su tre mappe:
+    - 2 predoni uccisi su 3 (il terzo scappa), 0-1 perdite, 44-176 colpi (11-24 a segno), il carro a 299-300;
+    - vittoria e sconfitta mostrate;
+    - media 1,4-2,3 ms (443-708 fps), 0 frame sopra 16,6 ms;
+  - smoke: media 2,9 ms (342 fps), 0 frame sopra 16,6 ms;
+  - screenshot `production/qa/evidence/porting-p5-start.png`, `porting-p5-fight.png` (traccianti e barre dei
+    feriti), `porting-p5-won.png` (il carro nell'anello dell'uscita, "MISSIONE COMPIUTA") e `porting-p5-lost.png`
+    ("CARRO COMANDO PERDUTO").
+- **Prossima: la prova del direttore** sulla fetta verticale (`cargo run --release`), poi l'ordine delle fasi P6+.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

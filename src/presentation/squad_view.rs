@@ -6,8 +6,9 @@
 //!   camera meanwhile; Space again lets time run and the men set off;
 //! - a squad is picked only in the pause, with a left click on one of its men or the key 1, and only if it hears the
 //!   radio (a man within `radio_range_m` of the tank);
-//! - a right click sends the picked squad to cover there (the JS's quick right click, "Vai qui, al riparo"); with Shift
-//!   it just goes there (the JS's path stop "vai");
+//! - in the pause a right click sends the picked squad to cover there (the JS's quick right click, "Vai qui, al
+//!   riparo"); with Shift it just goes there (the JS's path stop "vai"). Outside the pause the right button is the
+//!   tank's coax (P5);
 //! - the picked squad has yellow rings, its paths are drawn as lines with a diamond at each man's spot, an order
 //!   leaves a marker that fades in 0.9 s.
 //!
@@ -74,8 +75,19 @@ pub struct SoldierModel(pub usize, pub usize);
 pub struct PauseFrame;
 
 /// Space: the tactical pause on and off (in play only; the automatic runs drive it themselves).
-pub fn toggle_pause(keys: Res<ButtonInput<KeyCode>>, mode: Res<RunMode>, mut vt: ResMut<Time<Virtual>>, mut view: ResMut<CommandView>, inf: Option<Res<Infantry>>) {
+pub fn toggle_pause(
+    keys: Res<ButtonInput<KeyCode>>,
+    mode: Res<RunMode>,
+    mut vt: ResMut<Time<Virtual>>,
+    mut view: ResMut<CommandView>,
+    inf: Option<Res<Infantry>>,
+    mission: Option<Res<crate::systems::mission::Mission>>,
+) {
     if !matches!(*mode, RunMode::Play) || !keys.just_pressed(KeyCode::Space) {
+        return;
+    }
+    // The end screen keeps time stopped.
+    if mission.is_some_and(|m| m.outcome != crate::systems::mission::Outcome::Playing) {
         return;
     }
     if vt.is_paused() {
@@ -147,7 +159,8 @@ pub fn squad_input(
             None => inf.selected = None,
         }
     }
-    if buttons.just_pressed(MouseButton::Right)
+    if paused
+        && buttons.just_pressed(MouseButton::Right)
         && let Some(s) = inf.selected
     {
         let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
@@ -302,11 +315,13 @@ pub fn show_pause_frame(
     vt: Res<Time<Virtual>>,
     view: Res<CommandView>,
     inf: Option<Res<Infantry>>,
+    mission: Option<Res<crate::systems::mission::Mission>>,
     mut frames: Query<&mut Visibility, With<PauseFrame>>,
     mut lines: Query<&mut Text, With<SquadLine>>,
 ) {
+    let ended = mission.is_some_and(|m| m.outcome != crate::systems::mission::Outcome::Playing);
     for mut v in &mut frames {
-        *v = if vt.is_paused() { Visibility::Inherited } else { Visibility::Hidden };
+        *v = if vt.is_paused() && !ended { Visibility::Inherited } else { Visibility::Hidden };
     }
     let Ok(mut text) = lines.single_mut() else { return };
     let t = &mut text.0;
@@ -315,6 +330,9 @@ pub fn show_pause_frame(
         for (i, s) in inf.squads.iter().enumerate() {
             let alive = s.soldiers.iter().filter(|m| m.alive()).count();
             let covered = s.soldiers.iter().filter(|m| m.alive() && m.crouch).count();
+            if s.side != crate::systems::infantry::Side::Player {
+                continue;
+            }
             let order = match s.order {
                 None => "in attesa",
                 Some((OrderKind::Cover, _)) => "al riparo",
@@ -328,7 +346,7 @@ pub fn show_pause_frame(
         t.push_str(s);
         t.push('\n');
     }
-    t.push_str("Spazio pausa tattica; in pausa 1 o clic sinistro sceglie la squadra; clic destro al riparo, Maiusc+clic destro vai");
+    t.push_str("Spazio pausa tattica; in pausa 1 o clic sinistro sceglie la squadra, clic destro al riparo, Maiusc+clic destro vai; fuori pausa clic destro coassiale, Invio all'uscita");
 }
 
 /// The automatic squad run, `[squad_run]` in config/game.toml (`--squad <folder>`).

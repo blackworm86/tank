@@ -21,15 +21,18 @@ pub struct Cli {
     /// `--squad <dir>`: start, give the squad an order to cover in the tactical pause, take two screenshots into the
     /// folder, print where the men ended, exit (P4).
     pub squad: Option<PathBuf>,
+    /// `--mission <dir>`: start, send the squad at the raiders with the coax firing, then the tank at the exit; four
+    /// screenshots into the folder (start, fight, victory, defeat), the fight's numbers, exit (P5).
+    pub mission: Option<PathBuf>,
 }
 
 impl Cli {
     /// How to call the game.
-    pub const USAGE: &'static str = "usage: rustline [--config <file>] [--smoke | --shot <file.png> | --collapse <folder> | --squad <folder>]";
+    pub const USAGE: &'static str = "usage: rustline [--config <file>] [--smoke | --shot <file.png> | --collapse <folder> | --squad <folder> | --mission <folder>]";
 
     /// Reads the arguments after the program name.
     pub fn parse(args: &[String]) -> Result<Self, String> {
-        let mut cli = Cli { config_path: None, smoke: false, shot: None, collapse: None, squad: None };
+        let mut cli = Cli { config_path: None, smoke: false, shot: None, collapse: None, squad: None, mission: None };
         let mut it = args.iter();
         while let Some(a) = it.next() {
             match a.as_str() {
@@ -38,11 +41,12 @@ impl Cli {
                 "--shot" => cli.shot = Some(it.next().ok_or("--shot needs a file")?.into()),
                 "--collapse" => cli.collapse = Some(it.next().ok_or("--collapse needs a folder")?.into()),
                 "--squad" => cli.squad = Some(it.next().ok_or("--squad needs a folder")?.into()),
+                "--mission" => cli.mission = Some(it.next().ok_or("--mission needs a folder")?.into()),
                 other => return Err(format!("unknown argument '{other}'")),
             }
         }
-        if u8::from(cli.smoke) + u8::from(cli.shot.is_some()) + u8::from(cli.collapse.is_some()) + u8::from(cli.squad.is_some()) > 1 {
-            return Err("--smoke, --shot, --collapse and --squad are different runs: pick one".into());
+        if u8::from(cli.smoke) + u8::from(cli.shot.is_some()) + u8::from(cli.collapse.is_some()) + u8::from(cli.squad.is_some()) + u8::from(cli.mission.is_some()) > 1 {
+            return Err("--smoke, --shot, --collapse, --squad and --mission are different runs: pick one".into());
         }
         Ok(cli)
     }
@@ -83,6 +87,15 @@ pub enum RunMode {
         /// Frames waited after the last screenshot so the file is written.
         exit_after: u32,
     },
+    /// Plays the mission by itself (`[mission_run]`): the squad at the raiders with the coax firing, then the tank at
+    /// the exit and Enter; screenshots of the start, the fight, the victory and the defeat screens into `dir`; prints
+    /// the fight's numbers and exits `exit_after` frames later.
+    Mission {
+        /// The folder of the screenshots.
+        dir: PathBuf,
+        /// Frames waited after the last screenshot so the file is written.
+        exit_after: u32,
+    },
 }
 
 impl RunMode {
@@ -93,6 +106,9 @@ impl RunMode {
         }
         if let Some(dir) = &cli.squad {
             return RunMode::Squad { dir: dir.clone(), exit_after: run.shot_exit_frames };
+        }
+        if let Some(dir) = &cli.mission {
+            return RunMode::Mission { dir: dir.clone(), exit_after: run.shot_exit_frames };
         }
         match (&cli.shot, cli.smoke) {
             (Some(path), _) => {
@@ -151,6 +167,13 @@ mod tests {
         let cli = Cli::parse(&args(&["--squad", "out"])).unwrap();
         assert_eq!(RunMode::from_cli(&cli, &run_cfg()), RunMode::Squad { dir: "out".into(), exit_after: 3 });
         assert!(Cli::parse(&args(&["--squad", "out", "--collapse", "x"])).is_err());
+    }
+
+    #[test]
+    fn mission_takes_its_folder_and_is_one_run_only() {
+        let cli = Cli::parse(&args(&["--mission", "out"])).unwrap();
+        assert_eq!(RunMode::from_cli(&cli, &run_cfg()), RunMode::Mission { dir: "out".into(), exit_after: 3 });
+        assert!(Cli::parse(&args(&["--mission", "out", "--squad", "x"])).is_err());
     }
 
     #[test]
