@@ -14,6 +14,7 @@ GAME = os.path.abspath(os.path.join(HERE, '..', '..', 'prototypes', 'rustline-co
 SOCKET_TYPES = {'glacis', 'side.L', 'side.R', 'rear', 'roof', 'turret.roof', 'mantlet', 'muzzle', 'cupola', 'antenna', 'tracks.L', 'tracks.R'}
 SOLDIER_BONES = ['hips', 'spine', 'chest', 'neck', 'head'] + [f'{b}.{s}' for b in ('upperarm', 'forearm', 'hand', 'thigh', 'shin', 'foot') for s in 'LR']
 SOLDIER_ANIMS = ['idle', 'walk', 'run', 'crouch', 'crouch_walk', 'prone', 'crawl', 'aim', 'crouch_aim', 'fire', 'reload', 'hit', 'death_1', 'death_2']  # the first round (throw, cover leans, climb, death_3 later)
+RIDER_ANIMS = ['ride', 'idle', 'throw_l', 'hit', 'death_1']  # the raider bike's rider (soldier.py rider_anims)
 CONTRACT = re.compile(r'^(HULL|TURRET|GUN|WHEEL\.[LR]\.\d\d|TYRE\.[LRC]\.\d\d|SPROCKET\.[LR]|IDLER\.[LR]|TRACK\.SHOE|KIT\.\w+|UPG\.\w+\.\d|ANT\.\d+|SOCK\..+\.\d+|FX\.[\w.]+|DEBRIS\.\w+|MODULE)$')
 
 
@@ -124,7 +125,7 @@ def main():
             for b in SOLDIER_BONES:
                 if b not in byname: fails.append(f'{sid}: no bone {b}')
             got = {a.get('name') for a in j.get('animations', [])}
-            for a in SOLDIER_ANIMS:
+            for a in (RIDER_ANIMS if s.get('rider') else SOLDIER_ANIMS):  # a rider (iteration 186) only rides, throws, is hit and falls
                 if a not in got: fails.append(f'{sid}: no animation {a}')
             if not j.get('skins'): fails.append(f'{sid}: not skinned')
             for k, share in (('BODY_LOD1', 0.45), ('BODY_LOD2', 0.15)):  # about 500 and 150 of a 1500 budget
