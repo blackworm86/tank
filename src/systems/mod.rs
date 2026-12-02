@@ -5,6 +5,7 @@
 //! player's keys ([`PlayerControls`]), its turret follows the mouse, its gun aims, fires, and its shells fly and dig
 //! the voxels. The presentation layer writes the controls and draws the results; it never changes the rules.
 
+pub mod ai;
 pub mod combat;
 pub mod debris;
 pub mod destruction;
@@ -219,18 +220,24 @@ fn fight(
     cfg: Res<GameConfig>,
     time: Res<Time>,
     mut controls: ResMut<PlayerControls>,
-    tanks: Query<&tank::Tank>,
+    tanks: Query<(&tank::Tank, &Gun)>,
     mut inf: ResMut<Infantry>,
     mut battle: ResMut<Battle>,
     mut mission: ResMut<Mission>,
+    mut gun_heard: Local<u32>,
 ) {
-    let Ok(tank) = tanks.single() else { return };
+    let Ok((tank, gun)) = tanks.single() else { return };
     let dt = time.delta_secs();
     let leave = std::mem::take(&mut controls.leaves) > 0;
     if mission.outcome != Outcome::Playing {
         return;
     }
-    let rules = Rules { combat: &cfg.combat, enemy: &cfg.enemy, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, tank: &cfg.tank };
+    let rules = Rules { combat: &cfg.combat, enemy: &cfg.enemy, ai: &cfg.ai, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, tank: &cfg.tank };
+    // The gun fired since the last step: the bands within earshot hear it (A1).
+    if gun.shots > *gun_heard {
+        battle.hear(crate::systems::ai::NoiseKind::Gun, tank.pos);
+    }
+    *gun_heard = gun.shots;
     let coax = if controls.coax { controls.mouse } else { None };
     battle.step(&rules, &mut inf, tank, coax, dt);
     mission.update(&battle, tank.pos, leave, dt);
@@ -378,7 +385,7 @@ fn fly_shells(
                 if let (Some(b), Some(i), Ok(t)) = (battle.as_deref_mut(), inf.as_deref_mut(), tanks.single()) {
                     let c = &cfg.combat;
                     let r = cfg.gun.blast_m * c.blast_k * if def.pierce { c.ap_blast_k } else { 1.0 };
-                    b.blast(i, at, r, cfg.gun.damage * c.he_inf_k, t.pos);
+                    b.blast(&cfg.ai, i, at, r, cfg.gun.damage * c.he_inf_k, t.pos);
                 }
             }
         }

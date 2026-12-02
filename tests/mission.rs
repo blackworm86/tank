@@ -7,6 +7,7 @@ use bevy::prelude::*;
 use rustline::{
     config::GameConfig,
     systems::{
+        ai::BandState,
         combat::{Battle, Rules},
         infantry::{Infantry, OrderKind, Side},
         mission::{Mission, Setup, start},
@@ -33,7 +34,7 @@ fn setup(cfg: &GameConfig) -> (VoxelMap, Tank, Infantry, Mission, Battle) {
 }
 
 fn rules(cfg: &GameConfig) -> Rules<'_> {
-    Rules { combat: &cfg.combat, enemy: &cfg.enemy, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, tank: &cfg.tank }
+    Rules { combat: &cfg.combat, enemy: &cfg.enemy, ai: &cfg.ai, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, tank: &cfg.tank }
 }
 
 /// The raider squad's index.
@@ -91,7 +92,7 @@ fn the_squad_sent_at_the_patrol_trades_fire_and_kills_raiders() {
     assert!(b.shots > 10, "rounds fired: {}", b.shots);
     assert!(b.hits > 0, "rounds hit: {}", b.hits);
     assert!(b.kills >= 1, "at least a raider dead: {} kills, {} losses", b.kills, b.losses);
-    assert!(b.bands[0].alert || b.bands[0].retreating, "the band knows");
+    assert!(b.bands[0].state != BandState::Calm, "the band knows");
 }
 
 #[test]
@@ -106,11 +107,11 @@ fn a_shell_blast_kills_the_raider_beside_it_and_spares_the_squad() {
     inf.squads[0].soldiers[0].y = ry;
     let c = &cfg.combat;
     let at = Vec3::new(rp.x, ry + 0.5, rp.y);
-    b.blast(&mut inf, at, cfg.gun.blast_m * c.blast_k, cfg.gun.damage * c.he_inf_k, tank.pos);
+    b.blast(&cfg.ai, &mut inf, at, cfg.gun.blast_m * c.blast_k, cfg.gun.damage * c.he_inf_k, tank.pos);
     assert!(!inf.squads[s].soldiers[0].alive(), "the raider at the blast");
     assert_eq!(inf.squads[0].soldiers[0].hp, cfg.infantry.hp, "no friendly fire");
     assert_eq!(b.kills, 1);
-    assert!(b.bands[0].alert, "the band is alerted");
+    assert_eq!(b.bands[0].state, BandState::Engaged, "the band is engaged");
 }
 
 #[test]

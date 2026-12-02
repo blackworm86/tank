@@ -1,6 +1,7 @@
 //! The presentation layer (presentazione): the window, the voxel world's view, the RTS camera, the tank on screen with
 //! the gunner's sight, the measurement overlay and the screenshot run.
 
+pub mod ai_view;
 pub mod camera;
 pub mod debris_view;
 pub mod fx_view;
@@ -113,6 +114,9 @@ impl Plugin for PresentationPlugin {
             .add_systems(Update, (debris_view::draw_debris, fx_view::draw_fx))
             .add_systems(Update, (hud::update_hud, hud::draw_battle, hud::end_of_mission))
             .add_systems(Last, hud::drive_mission_run)
+            .init_resource::<ai_view::AiDebug>()
+            .add_systems(Update, (ai_view::toggle_ai_debug, ai_view::draw_ai))
+            .add_systems(Last, ai_view::drive_ai_run)
             .add_systems(Update, update_overlay)
             .add_systems(Last, (drive_shot_run, report_shots, drive_collapse_run, drive_fx_run));
         if let Some(render) = app.get_sub_app_mut(RenderApp) {
@@ -229,7 +233,7 @@ fn report_shots(
         RunMode::Play => return,
         RunMode::Smoke { frames } => *frames,
         RunMode::Shot { at, .. } => *at,
-        RunMode::Collapse { .. } | RunMode::Squad { .. } | RunMode::Mission { .. } | RunMode::Fx { .. } => return,
+        RunMode::Collapse { .. } | RunMode::Squad { .. } | RunMode::Mission { .. } | RunMode::Fx { .. } | RunMode::Ai { .. } => return,
     };
     // Once, on the run's last frame (the frame counter may tick before or after this system in Last).
     if frames.0 >= last && !*done {

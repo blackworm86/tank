@@ -850,9 +850,7 @@ tracer_s = 0.12              # P5: a round's streak on screen
 [enemy]
 role = "r_rifle"
 hp = 26.0                    # config.js raider_hp
-sight_m = 30.0               # config.js raider_sight
 think_s = [0.35, 0.5]        # a raider thinks every 0.35-0.5 s
-calm_s = 14.0                # an alert group calms down 14 s after the last sighting
 band_k = 0.75                # tactics.js:78, squads.js:622: keeps to range x 0.75 from the foe
 close_extra_m = 3.0          # closes in beyond that + 3 m
 back_k = 0.6                 # backs off under that x 0.6
@@ -865,6 +863,43 @@ flee_cos = 0.6               # its nose within acos(0.6) of him
 flee_side_m = 7.0            # a 7 m dive aside
 retreat_losses = 0.6         # a group that has lost 0.6 of its men runs
 retreat_m = 30.0             # P5: how far it runs from the tank
+
+# ---- The Horde's perception (src/systems/ai.rs; design/enemy-ai.md A1, §4.2 and §11) ----------------------------------
+[ai]
+sight_m = 32.0               # §4.2: infantry sees 32 m, not cut by its rifle's range (config.js raider_sight 30 + 2)
+fov_deg = 140.0              # §4.2, D2: a band at ease looks 140 degrees ahead; fighting or searching, all round
+notice_k = 0.65              # config.js quiet_k: the tank at the infantry's pace (or a man crouched and still) is noticed at 0.65 of the sight
+hear_gun_m = 90.0            # §4.2: the gun heard at 90 m ...
+hear_gun_err_m = 12.0        # ... at a point off by up to 12 m
+hear_mg_m = 55.0             # §4.2: the coax at 55 m ...
+hear_mg_err_m = 8.0          # ... off by up to 8 m
+hear_engine_m = 35.0         # §4.2: a tank driving faster than the infantry's pace ([tank] march_m_s) at 35 m ...
+hear_engine_err_m = 6.0      # ... off by up to 6 m
+lose_s = 8.0                 # §4.2: nobody seen for 8 s, the band searches ...
+search_s = 20.0              # ... for 20 s, then all of it goes back (the 14 s calm_s of P5 split in two)
+suspect_s = 12.0             # A1: a suspicion with nothing more fades after 12 s (the design gives no time; a proposal)
+scouts = 2                   # §4.1: a suspicious band sends 1-2 men to look
+board_merge_m = 5.0          # A1: two contacts closer than their errors + 5 m are one on the board (a proposal)
+
+[ai.leash_m]                 # §4.2: one table of leashes, metres from the post (a patrol's from its route)
+camp = 30.0
+fort = 15.0
+ambush = 18.0
+patrol = 40.0
+
+# The band's symbol over its leader (§9) and the F3 spheres (src/presentation/ai_view.rs).
+[ai_view]
+symbol_y_m = 2.6             # over a standing man's head
+symbol_m = 1.8               # readable from the play camera and from the --ai run's 80 m
+
+# The automatic run of A1 (`--ai <folder>`): a gun heard, the squad sent, the squad gone.
+[ai_run]
+start_s = 3.0                # real seconds: the map drawn, the camera settled
+noise_m = 60.0               # the gun 60 m from the band: inside its 90 m of hearing, outside its 32 m of sight
+cam_dist_m = 80.0            # far enough to see the 32 m sight and most of the 40 m leash
+cam_yaw_deg = 0.0
+shot_s = 1.5                 # the screenshot 1.5 game seconds into each state (the scouts set off, the men in cover)
+timeout_s = 60.0             # a state that has not come in 60 s fails the run
 
 # ---- P5: the mission (src/systems/mission.rs) ------------------------------------------------------------------------
 [mission]

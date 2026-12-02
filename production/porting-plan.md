@@ -434,6 +434,37 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     `--mission` su quattro mappe: con il ricordo 2 predoni uccisi, 0 perdite, 73-101 colpi; senza (`fail_wait_s = 0`)
     lo stesso esito. Una quinta corsa, su un'altra mappa, ha fatto 927 colpi con 8 a segno e nessun ucciso: la mappa
     era diversa e il caso non si è ripetuto. Media 1,9 ms (535 fps). Suite: 259 test verdi.
+- **IA dell'Orda, passo A1: percezione** (2026-12-02, "Approvo, A1-A3 subito"; design/enemy-ai.md §4-§5, §9, §12,
+  D1-D2). Le regole sono in `src/systems/ai.rs` e `[ai]`; `combat.rs` le fa girare per ogni banda.
+  - **Stati di banda** (§4.1): tranquilla, sospettosa (`?` giallo), ingaggio (`!` rosso), ricerca (`?` rosso),
+    ripiegamento (freccia bianca). Il simbolo sta sopra il capo, per ora il primo uomo vivo (il capo vero arriva con A2).
+  - **Vista** 32 m, non tagliata dalla gittata. Una banda tranquilla o sospettosa guarda in un cono di 140° davanti a
+    ogni uomo; in ingaggio, ricerca e ripiegamento guarda tutt'intorno (D2). Un nemico quieto (il carro al passo della
+    fanteria, un uomo accucciato e fermo) si nota solo entro 0,65 della vista (`quiet_k` del JS); oltre rende la banda
+    sospettosa.
+  - **Udito con errore**: il cannone a 90 m ±12, la coassiale a 55 ±8, il motore del carro più veloce del passo a
+    35 ±6. Si sente un punto sbagliato: è un sospetto, mai un contatto.
+  - **Lavagna dei contatti** (`Battle::board`, D1): ciò che le bande hanno visto o sentito, con l'errore e l'età. Nessuna
+    banda sa più della lavagna; i contatti più vecchi di `lose_s + search_s` escono.
+  - **Memoria**: nessuno visto per 8 s, la banda cerca l'ultimo punto noto; dopo 20 s di ricerca torna tutta al giro.
+    Un sospetto senza altro svanisce dopo 12 s.
+  - **Guinzagli** in una tabella (`[ai.leash_m]`: campo 30, forte 15, imboscata 18, pattuglia 40 dalla rotta): una
+    banda in ingaggio o in ricerca non va oltre.
+  - **Sospettosa**: si ferma, si mette al coperto verso il punto e manda 2 uomini a guardare.
+  - **Difetto corretto** (§1.2): un'esplosione che ferisce un predone non gli rivela più la posizione esatta del carro.
+    La banda va in ingaggio verso dove ha sentito il cannone, ±12 m.
+  - **Correzione strada facendo**: finita la ricerca, gli uomini che camminavano verso il punto continuavano. Ora la
+    pattuglia li richiama subito (il test della ricerca l'ha trovato).
+  - **F3**: per ogni banda la vista, il raggio del notare, i tre raggi d'udito, il cono di ogni uomo, la rotta col
+    guinzaglio, il contatto con il suo errore; la lavagna; dove sta davvero il carro (`src/presentation/ai_view.rs`).
+  - **Scarti e proposte**: `suspect_s` 12 s e `board_merge_m` 5 m non sono nel progetto (proposte, tarabili). Gli altri
+    due difetti di §1.2: la ritirata che non finisce va con A3, `claim_spot` con la lista vuota va con A2.
+  - **Prova**: `tests/ai.rs` su una griglia piatta (la banda nota a 32 m e non a 33; non vede alle spalle; un uomo quieto
+    lontano è solo un sospetto; sente il cannone a 89,5 m con un punto sbagliato fino a 12 m e non a 90,5; dopo 8 s
+    cerca, dopo 20 s torna tutta; l'esplosione non rivela il carro) e 5 unitari in `ai.rs`. `--ai
+    production/qa/evidence` porta la pattuglia per i quattro stati: sospetto subito, ingaggio quando arriva la squadra,
+    ricerca 7,7-8,0 s dopo che la squadra sparisce, di nuovo tranquilla dopo 20 s. Media 2,2 ms (450 fps), p99 3,2 ms.
+    Screenshot `production/qa/evidence/porting-a1-{calm,suspicious,engaged,search}.png`. Suite: 271 test verdi.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

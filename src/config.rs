@@ -135,6 +135,8 @@ pub struct GameConfig {
     pub combat: CombatCfg,
     /// The raiders (P5).
     pub enemy: EnemyCfg,
+    /// What the raiders see and hear, their states and leashes (design/enemy-ai.md A1).
+    pub ai: crate::systems::ai::AiCfg,
     /// The mission: the exit and the patrol (P5).
     pub mission: MissionCfg,
     /// The automatic mission run, `--mission` (P5).
@@ -153,6 +155,10 @@ pub struct GameConfig {
     pub fx: crate::systems::fx::FxCfg,
     /// The automatic effects run (`--fx`, P6).
     pub fx_run: crate::systems::destruction::FxRunCfg,
+    /// The Horde's symbols and the F3 spheres (design/enemy-ai.md A1).
+    pub ai_view: crate::presentation::ai_view::AiViewCfg,
+    /// The automatic run of A1 (`--ai`).
+    pub ai_run: crate::presentation::ai_view::AiRunCfg,
     /// The voxel materials, `[[material]]`.
     pub material: Vec<MaterialDef>,
 }
@@ -327,7 +333,7 @@ impl GameConfig {
         if !self.role.iter().any(|r| r.id == e.role) {
             return Err(invalid("enemy.role", format!("the role {} is not among the [[role]]", e.role)));
         }
-        for (field, v) in [("enemy.hp", e.hp), ("enemy.sight_m", e.sight_m), ("enemy.think_s", e.think_s[0])] {
+        for (field, v) in [("enemy.hp", e.hp), ("enemy.think_s", e.think_s[0])] {
             positive_f32(field, v)?;
         }
         if e.think_s[1] < e.think_s[0] {

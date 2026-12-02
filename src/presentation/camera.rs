@@ -160,7 +160,7 @@ pub fn follow_tank(
     mut q: Query<&mut RtsCamera>,
 ) {
     // The collapse and squad runs frame what they show themselves; in the tactical pause the player pans.
-    if matches!(*mode, crate::core::RunMode::Collapse { .. } | crate::core::RunMode::Squad { .. } | crate::core::RunMode::Mission { .. } | crate::core::RunMode::Fx { .. }) || vt.is_paused() {
+    if matches!(*mode, crate::core::RunMode::Collapse { .. } | crate::core::RunMode::Squad { .. } | crate::core::RunMode::Mission { .. } | crate::core::RunMode::Fx { .. } | crate::core::RunMode::Ai { .. }) || vt.is_paused() {
         return;
     }
     let c = &cfg.camera;
