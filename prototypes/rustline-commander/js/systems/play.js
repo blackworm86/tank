@@ -51,7 +51,7 @@ function ordersOn() { return state.mode === 'cmd' || !!state.tpause || !!state.r
 function radioUpkeep() {
   const tk = state.tank, on = !!tune.radio_hold && tk.alive && state.mode === 'tank' && !state.tpause && !state.rename && down.has('KeyF');
   if (on && !state.radio) { MS.drag = null; state.menuBlock = true; sfx('radio'); }
-  if (!on && state.radio) { state.menu = null; state.gest = null; MS.drag = null; state.menuBlock = MS.l; } // let go: the gun again; a held left button is not a shot
+  if (!on && state.radio) { state.menu = null; state.gest = null; MS.drag = null; state.cardDrag = null; state.menuBlock = MS.l; } // let go: the gun again; a held left button is not a shot
   state.radio = on;
 }
 /**

@@ -230,7 +230,7 @@ function muzzle(x, y, z, s) { state.fx.push({ kind: 'flash', x, y, z, t: 0, life
 function tracer(ax, ay, az, bx, by, bz, col) { state.tracers.push({ ax, ay, az, bx, by, bz, t: 0, life: 0.14, col }); if (state.tracers.length > 600) state.tracers.shift(); if (inWater(bx, by, bz) && rng() < 0.6) waterSplash(bx, bz, 0.1); } // a bullet in the water: a small splash (js/fxplus.js)
 /** An order's ring at (x,z) (iteration 129: in the colour of the one squad given it; rt: it fades on the real clock, so in the tactical pause too). */
 function mark(x, z, col) {
-  const s = typeof selectedSquads === 'function' ? selectedSquads() : []; if (s.length === 1) col = parseInt(sqColor(s[0]).slice(1), 16);
+  const s = typeof selectedSquads === 'function' ? selectedSquads() : []; if (s.length === 1 && !state.goHeld) col = parseInt(sqColor(s[0]).slice(1), 16); // iteration 184: a planned order (V held) keeps its grey
   state.marks.push({ x, y: hAt(x, z), z, t: 0, life: 0.9, col, rt: performance.now() });
 }
 function floatText(x, y, z, s, col) { state.floats.push({ x, y, z, s, col, t: 0 }); }

@@ -421,6 +421,34 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Pianificazione chiara, posti assegnabili, formazioni del carro riparate (iterazione 184). Dalla prova a mano del
+  regista: "tenendo premuto il V, il cursore dovrebbe cambiare [...] la visualizzazione dei comandi dovrebbe essere
+  diversa, magari mutata"; "non si capisce come assegnare le squadre alle posizioni attorno al carro [...] più di una
+  squadra" per posizione; "le altre formazioni (colonna, riga, cuneo ecc.) [...] non funzionano più".
+  - Con V tenuto il puntatore diventa grigio con "PIANIFICA · V".
+    - Gli aiuti dell'ordine (coperture, sagome, settore) si disegnano in grigio e trasparenti.
+    - Anche il lampo a terra del clic è grigio.
+  - Gli ordini pianificati sono una lista per squadra: con Maiusc si aggiungono tappe (dal menu della tappa).
+    - Fino al via si vedono come percorso grigio tratteggiato con rombi numerati, e "ASPETTA V" sopra la squadra.
+    - Al via la squadra parte con la prima tappa e accoda le altre.
+  - Assegnare i posti attorno al carro:
+    - trascinando la scheda della squadra su un posto (il posto sotto il mouse si accende, la scheda trascinata dice
+      "→ posto"), oppure col clic destro sull'anello del posto;
+    - la squadra assegnata passa a Seguimi; le altre restano sui posti che tenevano;
+    - più squadre sullo stesso posto: la seconda sta più fuori di `escort_stack` metri (3,4).
+    - Con gli ordini aperti si vedono tutti i posti, i vuoti in grigio con un "+".
+  - Le formazioni del carro usano lo stesso sistema dei posti.
+    - Libera si chiama Protezione: i cinque posti attorno allo scafo.
+    - Colonna, Riga, Cuneo e Scaglioni danno i loro posti, uno per squadra possibile: la squadra j sta nel posto
+      j+1 della formazione, distanziato entro la radio come prima.
+    - In marcia ogni squadra tiene la forma della formazione del carro (in fila nella colonna); col carro fermo si
+      ripara vicino al suo posto.
+    - Prima quelle formazioni usavano il vecchio `followInForm`, che ricalcolava i posti ogni 2 s: le squadre
+      restavano 10-15 m indietro e non si riparavano mai.
+  - Non fatto: le formazioni proprie di ogni squadra (Colonna, Riga...) restano senza comando, perché la postura le
+    rimette su Libera dall'iterazione 115.
+  - Prove: `i184_pianifica_v`, `i184_pianifica_via`, `i184_trascina_scheda`, `i184_due_su_un_posto`,
+    `i184_colonna_marcia`.
 - Squadre come un corpo solo, scorta al carro, coperture leggibili (iterazione 183). Il regista: "Il Port rust mi
   sembra ancora acerbo. Introduci nel prototipo [...] SUBITO". Sono i punti B, D e F dell'artifact "Mirino e comando".
   - Il corpo solo (`squad_body`).

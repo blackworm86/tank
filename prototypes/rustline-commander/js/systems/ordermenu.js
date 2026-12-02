@@ -38,6 +38,9 @@ function primaryOrder(g, sel) {
   const tk = state.tank, p = g.p, ms = sel.flatMap(sq => alive(sq)), inf = ms.some(m => !m.veh), riders = ms.some(m => canRide(m) && !m.inside);
   const onTank = Math.hypot(p.x - tk.x, p.z - tk.z) < tk.rad + 0.9 || (g.fu === tk && !g.tgt); // iteration 120: the tank under the cursor too, not only under the ground point
   const all = f => () => { let any = false; for (const sq of sel) { if (inRadio(sq)) { f(sq); any = true; } else say(sq.name, 'Fuori portata radio: non vi sentiamo.', '#e0a070'); } if (any) sfx('radio'); };
+  // iteration 184: a right click on an escort post round the tank (its ring, shown while giving orders) puts the squads there
+  const jp = !g.tgt && g.sx != null ? escortPostAt(g.sx, g.sy) : -1;
+  if (jp >= 0) return { key: 'Z', label: 'Scorta: ' + escortPoint(jp, tk).name, col: '#4fe3e0', desc: DESC.follow, act: () => { for (const sq of sel) assignPost(sq, jp); } };
   const rv = !g.tgt && !onTank ? rideAt(p) || (g.fu && g.fu !== tk && seatsOf(g.fu) > 0 ? g.fu : null) : null; // the vehicle under the cursor too
   // iteration 144 (the director: "non c'è modo di far scendere i soldati da jeep e half track"): a right click on the
   // vehicle the squad rides, or on its own transport carrying men, gets them down
@@ -200,7 +203,7 @@ function panCamera(dt) {
  */
 function setTacticalPause(on) {
   state.tpause = on; state.mode = on ? 'cmd' : 'tank'; MS.drag = null; state.gest = null;
-  if (!on) { state.menu = null; state.dragSoldier = null; }
+  if (!on) { state.menu = null; state.dragSoldier = null; } state.cardDrag = null;
   const before = state.pauseOrders || new Map(), n = on ? 0 : state.squads.filter(sq => before.has(sq) && before.get(sq) !== sq.order).length;
   state.pauseOrders = on ? new Map(state.squads.map(sq => [sq, sq.order])) : null; // to tell at the resume who got new orders
   say('Radio', on ? 'Pausa tattica: scegli le squadre e dai gli ordini; partono quando riprendi (Spazio).' : n ? 'Ordini ricevuti, si parte!' : 'Si riprende.', '#ffd27a');
