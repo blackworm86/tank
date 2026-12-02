@@ -241,6 +241,8 @@ function drawHUD() {
     else if (e.morS === 'shaken') text('!', p.x + 10, p.y - 2, 11, '#f0a040');
     ctx.globalAlpha = 1;
   }
+  drawCoverShields(); // iteration 183: the cover each squad (each man, giving orders) has, read from afar
+  if (ordersOn()) drawEscortPosts(); // iteration 183: Seguimi's posts round the tank
   // iteration 117: an enemy with his hands up carries a small white flag
   for (const e of state.ents) {
     if (!e.alive || e.surr == null) continue;
@@ -821,6 +823,88 @@ function shieldIcon(x, y, q) {
   if (q === 2) { ctx.fillRect(x - 1, y - 6, 2, 11); ctx.fillRect(x - 5, y - 2, 10, 2); } else if (q === 1) ctx.fillRect(x - 5, y - 2, 10, 2); else { ctx.strokeStyle = '#10140c'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - 5, y - 6); ctx.lineTo(x + 5, y + 5); ctx.stroke(); }
   ctx.restore();
 }
+// ---- Cover read from afar (iteration 183) --------------------------------------------------------------------------
+/**
+ * Each soldier's cover against the nearest enemy he can see (from every side when none), and each squad's: the cover
+ * most of its men have at least. A cover that drops while the man stands still has crumbled: covDropT, for the blink.
+ * Refreshed every 12 steps.
+ */
+function coverUpkeepUI() {
+  if (UI.covStep != null && state.stepN >= UI.covStep && state.stepN - UI.covStep < 12) return;
+  UI.covStep = state.stepN;
+  for (const sq of state.squads) {
+    const ms = alive(sq).filter(m => !m.veh && !m.inside && !m.rideOn), qs = [];
+    let tx = 0, tz = 0, nt = 0, drop = false;
+    for (const m of ms) {
+      const foe = nearestSeenFoe(m, 60), q = m.garrison ? 2 : foe ? coverFrom(m, foe.x, foe.z) : coverAround(m);
+      // crumbled: the wall or rock in front of him (not a vehicle that drove off) is less than it was, he on the same spot
+      let vq = 0; if (foe) vq = voxCover(m, foe.x, foe.z); else for (let k = 0; k < 4 && vq < 2; k++) vq = Math.max(vq, voxCover(m, m.x + Math.sin(k * 1.57) * 10, m.z + Math.cos(k * 1.57) * 10));
+      const still = m.covX != null && Math.hypot(m.x - m.covX, m.z - m.covZ) < 0.3;
+      if (still && m.covV != null && vq < m.covV) { m.covDropT = state.t; drop = true; }
+      m.covV = vq; m.covX = m.x; m.covZ = m.z; m.covQ = q; m.covTh = foe ? Math.atan2(foe.x - m.x, foe.z - m.z) : null; qs.push(q);
+      if (foe) { tx += Math.sin(m.covTh); tz += Math.cos(m.covTh); nt++; }
+    }
+    qs.sort((a, b) => a - b);
+    const q = qs.length ? qs[Math.floor((qs.length - 1) / 2)] : null;
+    if (drop && sq.covQ != null && q != null && q < sq.covQ) sq.covDropT = state.t;
+    sq.covQ = q; sq.covTh = nt ? Math.atan2(tx, tz) : null;
+  }
+}
+/** The voxel cover alone (walls, rocks, houses; no vehicles) of e against fire from (fx,fz), as coverFrom reckons it. */
+function voxCover(e, fx, fz) {
+  const h = hAt(e.x, e.z), dx = fx - e.x, dz = fz - e.z, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
+  let q = 0;
+  for (const a of [0, 0.7, -0.7]) { const c = Math.cos(a), sn = Math.sin(a), rx = ux * c - uz * sn, rz = ux * sn + uz * c; q = Math.max(q, coverQuality(Math.floor(e.x + rx * 1.1), Math.floor(e.z + rz * 1.1), h)); }
+  return q;
+}
+/** A shield of cover q at (x,y), s times its size, a tick toward bearing th (world, from wx,wz), blinking after dropT. */
+function coverShield(x, y, q, s, th, wx, wz, dropT) {
+  const blink = state.t - (dropT ?? -99) < tune.cover_blink;
+  ctx.save(); ctx.globalAlpha = blink && Math.floor(state.t * 6) % 2 ? 0.25 : 1;
+  if (th != null) { // the tick: which way the cover is reckoned against
+    const a = toScreen(wx, surfaceY(wx, wz) + 1, wz), b = toScreen(wx + Math.sin(th) * 3, surfaceY(wx, wz) + 1, wz + Math.cos(th) * 3);
+    if (a.on && b.on) { const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, r0 = 9 * s, r1 = 16 * s;
+      ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(10,14,8,0.85)'; ctx.lineWidth = 4.5 * s; ctx.beginPath(); ctx.moveTo(x + ux * r0, y + uy * r0); ctx.lineTo(x + ux * r1, y + uy * r1); ctx.stroke();
+      ctx.strokeStyle = q === 2 ? '#7fe35a' : q === 1 ? '#f2d04a' : '#ff5a4a'; ctx.lineWidth = 2.2 * s; ctx.stroke(); }
+  }
+  ctx.translate(x, y); ctx.scale(s, s); shieldIcon(0, 0, q);
+  if (blink) { ctx.globalAlpha = 1; ctx.strokeStyle = '#ff5a4a'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(0, 0, 14 + 4 * ((state.t * 3) % 1), 0, 6.3); ctx.stroke(); }
+  ctx.restore();
+}
+/** The shields: one per squad over its men while driving; giving orders, one per man beside his icon. */
+function drawCoverShields() {
+  if (!tune.cover_shields) return;
+  coverUpkeepUI();
+  if (ordersOn()) {
+    for (const e of state.ents) {
+      if (!e.alive || e.team !== 0 || e.veh || e.inside || e.rideOn || e.garrison || !e.squad || e.covQ == null) continue;
+      const p = toScreen(e.x, surfaceY(e.x, e.z) + 2.5, e.z); if (p.on) coverShield(p.x + 17, p.y + 1, e.covQ, 0.8, e.covTh, e.x, e.z, e.covDropT);
+    }
+    return;
+  }
+  for (const sq of state.squads) {
+    const ms = alive(sq).filter(m => !m.veh && !m.inside && !m.rideOn && !m.garrison); if (!ms.length || sq.covQ == null) continue;
+    let cx = 0, cz = 0, hy = -99; for (const m of ms) { cx += m.x / ms.length; cz += m.z / ms.length; hy = Math.max(hy, surfaceY(m.x, m.z)); }
+    const p = toScreen(cx, hy + 3.4, cz); if (p.on) coverShield(p.x, p.y, sq.covQ, 1.1, sq.covTh, cx, cz, sq.covDropT);
+  }
+}
+/** A man's ghost standing at (x,z): where a soldier will stand on the order being given (iteration 183). */
+function ghostMan(x, z, col) {
+  const y = hAt(x, z), a = toScreen(x, y + 0.15, z), b = toScreen(x, y + 1.45, z), c = toScreen(x, y + 1.75, z); if (!a.on || !c.on) return;
+  ctx.save(); ctx.globalAlpha = 0.5; ctx.lineCap = 'round'; ctx.strokeStyle = col; ctx.lineWidth = Math.max(3, (a.y - c.y) * 0.28);
+  ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  ctx.fillStyle = col; ctx.beginPath(); ctx.arc(c.x, c.y, Math.max(2.5, (a.y - c.y) * 0.16), 0, 6.3); ctx.fill(); ctx.restore();
+}
+/** Seguimi's posts round the tank (formation.js escortPoint): each following squad's, in its colour, with its number. */
+function drawEscortPosts() {
+  if (!tune.escort_posts || tankForm().k !== 'free') return;
+  const tk = state.tank; if (!tk || !tk.alive) return;
+  escortSquads().forEach((sq, j) => {
+    const P = escortPoint(j, tk), col = sqColor(sq), ring = retGroundArc(P.x, P.z, 1.3, 0, Math.PI * 2, 24, 0.25);
+    ctx.save(); ctx.globalAlpha = 0.85; retStroke(ring, col, 2, [4, 4], true); ctx.restore();
+    const p = toScreen(P.x, hAt(P.x, P.z) + 0.4, P.z); if (p.on) { rrect(p.x - 9, p.y - 9, 18, 18, 4, 'rgba(10,14,12,0.85)', col); text(String(state.squads.indexOf(sq) + 1), p.x, p.y, 12, col); }
+  });
+}
 /** The cover the selected infantry would take where the mouse is (or where the order arrow starts), and the arrow itself. */
 function drawOrderAids() {
   const g = state.gest, at = g ? g.p : state.mouse3;
@@ -843,12 +927,12 @@ function drawOrderAids() {
       // the cover map around the mouse (Company of Heroes style): refreshed when the mouse changes cell, or twice a second
       const mkey = cell + ',' + Math.floor(state.t * 2);
       if (UI.coverMapKey !== mkey) { UI.coverMapKey = mkey; const th = threatAt(); UI.coverMap = coverMapAt(at.x, at.z, th); UI.coverHere = coverOfPoint(at.x, at.z, th); UI.coverTh = !!th; }
-      drawCoverMap(UI.coverMap || []);
+      if (g) drawCoverMap(UI.coverMap || []); // iteration 183: the coloured map only while an order is given
       // where the soldiers would go on a cover order
       const key = cell + ',' + nInf + ',' + state.stepN;
       if (kind !== 'move' && kind !== 'attack') {
         if (UI.coverKey !== key) { UI.coverKey = key; UI.coverSpots = coverSpotsAt(at.x, at.z, nInf, threatAt(), face != null); }
-        for (const c of UI.coverSpots || []) coverPip(c.x, c.z, c.q, 0.95);
+        { const gc = sqColor(sel[0]); for (const c of UI.coverSpots || []) { ghostMan(c.x, c.z, gc); coverPip(c.x, c.z, c.q, 0.95); } } // iteration 183: each man where he will stand
       }
       if (!g) { // the badge by the mouse: the cover of the very point under it
         const q = UI.coverHere || 0, veh = q === 2 && (UI.coverSpots || []).some(c => c.veh && Math.hypot(c.x - at.x, c.z - at.z) < 1.5);

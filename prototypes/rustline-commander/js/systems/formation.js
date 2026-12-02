@@ -81,7 +81,9 @@ function headingTo(ms, x, z) {
  * end the formation breaks and each goes to the place goTo gave him (m.fDest).
  */
 function formMarch(sq, ms) {
-  const f = formOf(sq); if (f.k === 'free') { for (const m of ms) m.formLead = false; return; }
+  const f = formOf(sq), body = f.k === 'free' && !!tune.squad_body; // iteration 183: a squad on Libera marches as one body
+  if (f.k === 'free' && !body) { for (const m of ms) m.formLead = false; return; }
+  const fk = body ? 'wedge' : f.k;
   const inf = ms.filter(m => !m.veh && !m.inside && !m.rideOn && !m.garrison); if (inf.length < 2) return;
   const L = inf[0]; L.formLead = true; for (let i = 1; i < inf.length; i++) inf[i].formLead = false;
   const end = L.fDest || L.dest; if (!end) return;
@@ -91,9 +93,13 @@ function formMarch(sq, ms) {
   }
   const nx = L.path && L.pi < L.path.length ? L.path[Math.min(L.pi + 1, L.path.length - 1)] : end;
   const h = Math.atan2(nx.x - L.x, nx.z - L.z);
-  let lag = 0;
+  let lag = 0, filed = 0;
   for (let i = 1; i < inf.length; i++) {
-    const m = inf[i], p = formPoint(f.k, i, tune.form_gap, L.x + Math.sin(h) * tune.form_lead, L.z + Math.cos(h) * tune.form_lead, h); // a step ahead of him: they walk into their slots, not behind them
+    const m = inf[i];
+    let p = formPoint(fk, i, tune.form_gap, L.x + Math.sin(h) * tune.form_lead, L.z + Math.cos(h) * tune.form_lead, h); // a step ahead of him: they walk into their slots, not behind them
+    // the body (iteration 183): a slot the leader cannot walk straight to (a wall, a drop, the far side of a gap) is
+    // no slot; that man files along the leader's own steps instead, so the squad squeezes through and opens again
+    if (body && !bodyOpen(L, p)) { p = trailPoint(L, (++filed) * tune.body_file_gap); m.filed = true; } else m.filed = false;
     const cx = Math.floor(p.x), cz = Math.floor(p.z);
     if (!inMap(cx, cz) || !walkable(cx, cz) || deepWater(p.x, p.z)) continue; // no ground for the slot: he keeps walking
     m.formDone = false; lag = Math.max(lag, Math.hypot(p.x - m.x, p.z - m.z) - tune.form_lead);
@@ -101,6 +107,86 @@ function formMarch(sq, ms) {
   }
   L.formLeadK = lag > tune.form_wait_lag ? tune.form_wait_speed : tune.form_lead_speed; // a man far off his slot: the leader all but waits
   sq.tick = Math.min(sq.tick, 0.5); // the slots move with him: look again soon
+}
+/** Iteration 183: a man can walk straight from leader L to slot p: ground all the way, no rise over body_step_h. */
+function bodyOpen(L, p) {
+  const d = Math.hypot(p.x - L.x, p.z - L.z), n = Math.max(1, Math.ceil(d / 0.5));
+  let h0 = hAt(L.x, L.z);
+  for (let k = 1; k <= n; k++) {
+    const x = L.x + (p.x - L.x) * k / n, z = L.z + (p.z - L.z) * k / n, cx = Math.floor(x), cz = Math.floor(z);
+    if (!inMap(cx, cz) || !walkable(cx, cz) || deepWater(x, z)) return false;
+    const hh = hAt(x, z); if (Math.abs(hh - h0) > tune.body_step_h) return false; h0 = hh;
+  }
+  return true;
+}
+/** Iteration 183: the point s metres back along the way leader L has walked (his path behind him), or its start. */
+function trailPoint(L, s) {
+  let px = L.x, pz = L.z;
+  const P = L.path || [], i0 = Math.min(L.pi || 0, P.length) - 1;
+  for (let i = i0; i >= 0; i--) {
+    const q = P[i], d = Math.hypot(q.x - px, q.z - pz);
+    if (d >= s) { const k = s / (d || 1); return { x: px + (q.x - px) * k, z: pz + (q.z - pz) * k }; }
+    s -= d; px = q.x; pz = q.z;
+  }
+  return { x: px, z: pz };
+}
+
+// ---- The escort (iteration 183): Seguimi as posts round the tank ------------------------------------------------
+/** The posts, in the tank's frame: r to its right, f ahead, as shares of (hull + escort_off); with their names. */
+const ESCORT_POSTS = [
+  { r: 0.85, f: 0.8, name: 'avanti sinistra' }, { r: -0.85, f: 0.8, name: 'avanti destra' }, { r: 0, f: -1.25, name: 'dietro' },
+  { r: 1.2, f: -0.35, name: 'fianco sinistro' }, { r: -1.2, f: -0.35, name: 'fianco destro' }, // formPoint's r is to the hull's left on screen
+];
+/** Post j round the tank in the world (beyond the fifth, further back), with its name. */
+function escortPoint(j, tk) {
+  const P = ESCORT_POSTS[j % ESCORT_POSTS.length], far = 1 + Math.floor(j / ESCORT_POSTS.length) * 0.8, R = (tk.rad + tune.escort_off) * far;
+  const h = tk.heading, s = Math.sin(h), c = Math.cos(h);
+  return { x: tk.x + s * P.f * R + c * P.r * R, z: tk.z + c * P.f * R - s * P.r * R, name: P.name, h };
+}
+/** The posts in use: the following squads in order, each with its post. */
+function escortSquads() { return state.squads.filter(s => s.order.t === 'follow' && alive(s).length); }
+/**
+ * Seguimi as an escort (iteration 183): on the march each squad keeps a small wedge on its post, turned with the hull;
+ * once the tank has stood escort_settle seconds they take the cover nearest their post, facing the nearest enemy seen
+ * or, with none, where the gun points. True when it placed the squad (false: posts off, or a tank formation chosen).
+ */
+function escortPosts(sq, ms) {
+  if (!tune.escort_posts || tankForm().k !== 'free') return false;
+  const tk = state.tank, j = escortSquads().indexOf(sq); if (j < 0) return false;
+  const P = escortPoint(j, tk), e = sq.esc || (sq.esc = { x: tk.x, z: tk.z, h: tk.heading, movedT: state.t, cover: false, post: -1 });
+  if (Math.hypot(tk.x - e.x, tk.z - e.z) > 0.6 || Math.abs(angDiff(e.h, tk.heading)) > 0.12 || e.post !== j) { e.x = tk.x; e.z = tk.z; e.h = tk.heading; e.movedT = state.t; e.cover = false; e.post = j; }
+  const settled = state.t - e.movedT > tune.escort_settle;
+  const inf = ms.filter(m => !m.veh), veh = ms.filter(m => m.veh);
+  const busy = m => (state.t - (m.combatT || -99) < 6 && !m.veh && !settled) || m.task || m.morS === 'broken' || (m.kind === 'sniper' && !m.veh);
+  if (!settled) {
+    const put = (m, p) => {
+      if (busy(m)) return;
+      const d2 = (m.x - p.x) ** 2 + (m.z - p.z) ** 2; m.formCatch = d2 > tune.form_catch_d ** 2;
+      if (d2 > 1.2 && (!m.path || m.pi >= m.path.length || state.t - m.pathT > 1 || Math.hypot(m.dest.x - p.x, m.dest.z - p.z) > 1.5)) setDest(m, p.x, p.z);
+      m.face = null;
+    };
+    inf.forEach((m, i) => put(m, formPoint('wedge', i, tune.escort_gap, P.x, P.z, P.h)));
+    veh.forEach((v, i) => put(v, formPoint('line', i, tune.form_veh_gap, P.x - Math.sin(P.h) * 4, P.z - Math.cos(P.h) * 4, P.h)));
+    sq.formFace = P.h; sq.tick = Math.min(sq.tick, 0.4);
+    return true;
+  }
+  if (!e.cover) { // the tank stands: the cover nearest the post, against the threat or the gun's way
+    e.cover = true;
+    const foe = nearestSeenFoe(tk, 60), ax = foe ? foe.x - P.x : Math.sin(tk.turretYaw), az = foe ? foe.z - P.z : Math.cos(tk.turretYaw), L = Math.hypot(ax, az) || 1;
+    const th = { x: ax / L, z: az / L }, fh = Math.atan2(th.x, th.z);
+    const spots = coverSpotsAt(P.x, P.z, inf.length, th, false).filter(c => Math.hypot(c.x - P.x, c.z - P.z) <= tune.escort_cover_r);
+    const taken = takenSpots(new Set(ms)); for (const c of spots) taken.push({ x: c.x, z: c.z, gap: 0.65 });
+    let k = 0, n = 0;
+    inf.forEach((m, i) => {
+      if (m.task || m.morS === 'broken' || (m.kind === 'sniper' && !m.veh)) return;
+      let d = spots[k] ? spots[k++] : null;
+      if (d) n++; else { const p = formPoint('line', i, tune.escort_gap, P.x, P.z, fh); d = claimSpot(m, p.x, p.z, taken); }
+      setDest(m, d.x, d.z); m.face = fh; m.formCatch = false;
+    });
+    sq.formFace = fh; e.n = n;
+  }
+  sq.tick = Math.min(sq.tick, 0.4);
+  return true;
 }
 
 /**

@@ -954,6 +954,25 @@ window.CONFIG = {
   form_line_acc: { value: 1.1, min: 1, max: 1.5, step: 0.05 },  // a line's aim at targets ahead of it
   form_line_flank: { value: 1.15, min: 1, max: 1.6, step: 0.05 }, // damage a line takes from the flank or back
   form_wedge_acc: { value: 1.05, min: 1, max: 1.3, step: 0.05 }, // a wedge's or an echelon's aim
+  // iteration 183: the squad as one body. On a move order the leader walks the one path; the others keep a wedge round
+  // him where the ground is open and file along his steps where it is not (a gap, a door, a ledge), then each takes
+  // his own cover at the end. Only for a squad with no formation of its own (Libera).
+  squad_body: { value: 1, min: 0, max: 1, step: 1 },            // 0: each man his own path, as before
+  body_file_gap: { value: 1.4, min: 0.8, max: 3, step: 0.1 },   // metres between men filing along the leader's steps
+  body_step_h: { value: 1.1, min: 0.5, max: 2, step: 0.1 },     // a rise this high between the leader and a slot: not open, file instead
+  // iteration 183: Seguimi as an escort. Each following squad has its post round the tank (front left, front right,
+  // rear, left flank, right flank), turned with the hull; once the tank has stood escort_settle seconds they take the
+  // cover nearest their post, facing the threat or the gun. Only with the tank's formation on Libera.
+  escort_posts: { value: 1, min: 0, max: 1, step: 1 },          // 0: the old loose ring behind the tank
+  escort_off: { value: 2.4, min: 1, max: 6, step: 0.2 },        // metres from the hull's edge to a post
+  escort_gap: { value: 1.5, min: 0.8, max: 3, step: 0.1 },      // metres between the men at a post
+  escort_cover_r: { value: 6, min: 2, max: 12, step: 0.5 },     // the cover looked for this far from the post
+  escort_settle: { value: 1.2, min: 0.3, max: 4, step: 0.1 },   // seconds the tank stands before they go to cover
+  // iteration 183: cover read from afar. A shield over each squad (the cover most of its men have against the nearest
+  // enemy seen, a tick toward him); in orders mode one per man, by his icon. A shield whose cover just crumbled blinks.
+  cover_shields: { value: 1, min: 0, max: 1, step: 1 },
+  veh_cover_reach: { value: 2.2, min: 1, max: 4, step: 0.1 },  // a man this far past a vehicle's radius, with it between him and the shooter, is in heavy cover (was 1.5)
+  cover_blink: { value: 2.5, min: 0.5, max: 6, step: 0.5 },     // seconds a shield blinks after its cover crumbles
   foe_band: { value: 0.75, min: 0.3, max: 1, step: 0.05 },      // raiders on foot hold at this share of their weapon's range (iteration 67)
   foe_cover_r: { value: 9, min: 3, max: 14, step: 1 },          // how far round a raider looks for cover
   foe_high_k: { value: 0.8, min: 0, max: 3, step: 0.1 },        // score a raider gives each metre of height
