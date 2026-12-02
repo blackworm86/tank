@@ -1,0 +1,10 @@
+# Rustline Commander - game data (ADR-0002). Edit by hand or with tools/balance/ (python tools/balance/server.py).
+# Units are in the field names: _m metres, _s seconds, _deg degrees, _mm millimetres, _mps metres a second, _k a multiplier.
+
+# Rules: core. From config.js (JS @d96207a); the keys an entry took are listed in data/EXTRACTION.md.
+[core]
+seed = 0  # every random call reads it; 0 = a new seed each campaign
+
+# ---- Core: seed and sound (index.html, js/systems/sound.js) ----
+volume = 0.5
+max_steps_frame = 4  # iteration 146: most simulation steps (1/60 s) a frame catches up; past it a heavy moment slows the game instead of making it crawl

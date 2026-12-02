@@ -1,0 +1,26 @@
+# Rustline Commander - game data (ADR-0002). Edit by hand or with tools/balance/ (python tools/balance/server.py).
+# Units are in the field names: _m metres, _s seconds, _deg degrees, _mm millimetres, _mps metres a second, _k a multiplier.
+
+# Rules: progression. From config.js (JS @d96207a); the keys an entry took are listed in data/EXTRACTION.md.
+[progression]
+
+# ---- Experience and ranks (js/systems/combat.js, js/systems/entities.js, js/systems/unitstep.js) ----
+xp_kill = 10  # xp for a kill (x3 for a vehicle)
+xp_hit = 1  # xp for each hit on an enemy
+xp_camp = 8  # xp to every soldier alive when a camp falls
+xp_ref_hp = 26  # an enemy with this much health (a raider) is worth xp_kill; vehicles count twice
+xp_falloff = 0.25  # XP lost for each level a soldier stands above the enemy (0-9 ladder)
+spec_level = 2  # the Job level that unlocks its specialisation
+# iteration 147 (the director: "l'esperienza dei soldati dovrebbe salire anche se sopravvivono alla fine di una mappa"; a
+# soldier alive at the end of the 8 sectors Elite, specialists by the 3rd-4th): XP for more than killing
+xp_sector = 15  # to every soldier who leaves a sector with the tank (8 sectors: 120, with the camps past Elite)
+xp_heal = 0.1  # a medic's XP per hp he heals (his bag, 100 hp a sector: 10)
+xp_save = 4  # a medic who saves a man from dying
+xp_repair = 0.05  # an engineer's XP per hp of a vehicle he repairs
+xp_build = 2  # an engineer's sandbags laid
+xp_spot = 2  # the soldier who first sights an enemy (a scout or a sniper twice)
+xp_keep = 1  # 1 = XP past the threshold carries into the new Job or specialisation (0: it starts from nothing)
+rank_speed = 0.06  # speed per rank
+rank_acc = 0.1  # aim per rank
+rank_hp = 0.1  # health per rank
+rank_rate = 0.07  # shorter time between shots per rank

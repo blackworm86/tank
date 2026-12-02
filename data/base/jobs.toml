@@ -1,0 +1,66 @@
+# Rustline Commander - game data (ADR-0002). Edit by hand or with tools/balance/ (python tools/balance/server.py).
+# Units are in the field names: _m metres, _s seconds, _deg degrees, _mm millimetres, _mps metres a second, _k a multiplier.
+# Soldier jobs and the tree between them. XP gates: rank.*.xp and rules.progression.spec_level.
+
+[job.recruit]
+unit = "recruit"
+stage = 0
+next = ["rifle", "scout", "medic", "eng"]
+status = "tested"
+source = "JS @d96207a"
+
+[job.rifle]
+unit = "rifle"
+stage = 1
+next = ["mg"]
+status = "tested"
+source = "JS @d96207a"
+
+[job.scout]
+unit = "scout"
+stage = 1
+next = ["sniper"]
+status = "tested"
+source = "JS @d96207a"
+
+[job.medic]
+unit = "medic"
+stage = 1
+next = ["radio"]
+status = "tested"
+source = "JS @d96207a"
+
+[job.eng]
+unit = "eng"
+stage = 1
+next = ["at"]
+status = "tested"
+source = "JS @d96207a"
+
+[job.mg]
+unit = "mg"
+stage = 2
+next = []
+status = "tested"
+source = "JS @d96207a"
+
+[job.sniper]
+unit = "sniper"
+stage = 2
+next = []
+status = "tested"
+source = "JS @d96207a"
+
+[job.radio]
+unit = "radio"
+stage = 2
+next = []
+status = "tested"
+source = "JS @d96207a"
+
+[job.at]
+unit = "at"
+stage = 2
+next = []
+status = "tested"
+source = "JS @d96207a"

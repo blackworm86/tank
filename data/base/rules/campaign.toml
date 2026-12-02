@@ -1,0 +1,41 @@
+# Rustline Commander - game data (ADR-0002). Edit by hand or with tools/balance/ (python tools/balance/server.py).
+# Units are in the field names: _m metres, _s seconds, _deg degrees, _mm millimetres, _mps metres a second, _k a multiplier.
+
+# Rules: campaign. From config.js (JS @d96207a); the keys an entry took are listed in data/EXTRACTION.md.
+[campaign]
+
+# ---- Campaign, waves and missions (js/campaign.js, js/content/base/missions.js) ----
+horde_time = 420  # seconds on a sector before the Horde's hunters come
+region_sectors = 22  # iteration 158: sectors in the campaign's region, besides the start and the army's camp
+front_spare = 3  # iteration 158: moves the Horde's front leaves to spare on the shortest way to the army
+front_caught_k = 0.5  # iteration 158: the hunters' clock when the front reached the sector first
+zone_min = 3  # iteration 159: sectors a faction's zone grows to at least (one more at random)
+crisis_turns = 2  # iteration 159: turns a settlement stays in crisis before it is taken or burnt
+expand_chance = 0.35  # iteration 159: each turn, a faction of strength 4-5 spreads or raids with this chance
+retreat_chance = 0.3  # iteration 159: each turn, a faction of strength 1 gives up a border sector with this chance
+thrive_discount = 0.15  # iteration 159: a thriving settlement's prices are this much lower
+front_loss_str = 2  # iteration 159: a faction is weaker by one for every this many sectors the front takes from it
+clock_base = 0.25  # iteration 160: each turn an ambition's clock moves one slice with this chance...
+clock_per_str = 0.08  # ...plus this much for each point of the faction's strength
+toll_k = 0.15  # iteration 160: on the great road held by the merchants, prices this much higher (lower for their friends)
+war_battle = 0.5  # iteration 160: chance to find the battle already on, in a sector at war next to its foe
+war_hold = 150  # iteration 160: seconds to drive the assault off before the settlement falls into crisis
+wave_every = 45  # seconds between hunter waves
+wave_size = 4  # raiders in the first wave
+wave_grow = 1  # more raiders each wave
+exit_radius = 10  # how close to the exit the tank must be to leave
+hold_time = 120  # seconds to hold the spot for the engineers
+hold_radius = 16  # the ring the tank must stay in
+hold_wave = 28  # seconds between attacks on the held spot
+escort_count = 5  # refugees to bring to the exit
+escort_pay = 10  # scrap per refugee saved
+warlord_hp = 1.6  # a warlord vehicle is this much tougher
+npc_radius = 7  # how close the tank must come to talk to people
+mission_scrap = 25  # scrap for a sector's mission
+final_waves = 6  # waves in the last stand (the last brings the Chief)
+final_prep = 60  # seconds to set up before the first wave of the last stand
+final_gap = 70  # seconds between last-stand waves (sooner once a wave is beaten)
+max_squads = 4
+vet_squad_chance = 0.3  # chance a checkpoint of the 4th offers its squad of veterans (iteration 76: whole squads are rare)
+geo_combo = 0.4  # chance a sector has a second geography
+cache_bonus = 15  # extra scrap in a mission's cache

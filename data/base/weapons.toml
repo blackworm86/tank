@@ -1,0 +1,488 @@
+# Rustline Commander - game data (ADR-0002). Edit by hand or with tools/balance/ (python tools/balance/server.py).
+# Units are in the field names: _m metres, _s seconds, _deg degrees, _mm millimetres, _mps metres a second, _k a multiplier.
+# Every weapon: our soldiers', our vehicles', the command tank's main guns and the Horde's.
+
+[weapon.rifle]
+mount = "infantry"
+kind = "bullet"
+range_m = 22  # rifle_range
+damage = 6  # rifle_damage
+interval_s = 1.2  # rifle_rate
+accuracy = 0.5  # rifle_acc
+status = "tested"
+source = "JS @d96207a"
+
+[weapon.sniper]
+mount = "infantry"
+kind = "bullet"
+range_m = 80  # sniper_range
+damage = 28  # sniper_damage
+interval_s = 3.4  # sniper_rate
+accuracy = 0.85  # sniper_acc
+sound = "sniper"
+status = "tested"
+source = "JS @d96207a"
+
+[weapon.mg]
+mount = "infantry"
+kind = "bullet"
+range_m = 25  # mg_range
+damage = 4  # mg_damage
+interval_s = 0.16  # mg_rate
+accuracy = 0.3  # mg_acc
+sound = "mg"
+chip_k = 0.5
+arc_deg = 40  # mg_arc
+turn_dps = 70  # mg_turn
+status = "tested"
+source = "JS @d96207a"
+
+[weapon.bazooka]
+mount = "infantry"
+kind = "rpg"
+range_m = 34  # at_range
+damage = 95  # at_damage
+interval_s = 8  # at_rate
+blast_m = 1.2
+status = "tested"
+source = "JS @d96207a"
+
+[weapon.ltgun]
+mount = "vehicle"
+kind = "shell"
+range_m = 38  # ltank_range
+damage = 60  # ltank_damage
+interval_s = 4  # ltank_reload
+blast_m = 1.4
+status = "tested"
+source = "JS @d96207a"
+
+[weapon.ltcoax]
+mount = "vehicle"
+kind = "bullet"
+range_m = 46  # tank_mg_range
+damage = 5  # tank_mg_damage
+interval_s = 0.09  # tank_mg_rate
+accuracy = 0.3  # mg_acc
+sound = "mg"
+chip_k = 0.5
+status = "tested"
+source = "JS @d96207a"
+
+[weapon.recruit]
+mount = "infantry"
+kind = "bullet"
+range_m = 19.8
+damage = 4.5
+interval_s = 1.32
+accuracy = 0.375
+status = "tested"
+source = "JS @d96207a"
+
+[weapon.carbine]
+mount = "infantry"
+kind = "bullet"
+range_m = 18.7
+damage = 4.8
+interval_s = 1.08
+accuracy = 0.475
+status = "tested"
+source = "JS @d96207a"
+
+[weapon.scout]
+mount = "infantry"
+kind = "bullet"
+range_m = 20.9
+damage = 5.1
+interval_s = 1.2  # rifle_rate
+accuracy = 0.5  # rifle_acc
+status = "tested"
+source = "JS @d96207a"
+
+[weapon.pistol]
+mount = "infantry"
+kind = "bullet"
+range_m = 14
+damage = 4
+interval_s = 1.4
+accuracy = 0.45
+status = "tested"
+source = "JS @d96207a"
+
+[weapon.hmg]
+mount = "vehicle"
+kind = "bullet"
+heavy = true
+range_m = 27.5
+damage = 6.4
+interval_s = 0.16  # mg_rate
+accuracy = 0.55  # jeep_acc
+sound = "mg"
+chip_k = 0.5
+status = "tested"
+source = "JS @d96207a"
+
+[weapon.tdgun]
+mount = "vehicle"
+kind = "ap"
+range_m = 55  # td_range
+damage = 170  # td_damage
+interval_s = 6  # td_reload
+blast_m = 0.6
+status = "tested"
+source = "JS @d96207a"
+
+[weapon.jeepmg]
+mount = "vehicle"
+kind = "bullet"
+range_m = 25  # mg_range
+damage = 4  # mg_damage
+interval_s = 0.16  # mg_rate
+accuracy = 0.55  # jeep_acc
+sound = "mg"
+chip_k = 0.5
+status = "tested"
+source = "JS @d96207a"
+
+[weapon.horde_r_rifle]
+mount = "horde"
+kind = "bullet"
+range_m = 20.9
+damage = 6  # rifle_damage
+interval_s = 1.4
+accuracy = 0.4
+status = "tested"
+source = "JS @d96207a"
+
+[weapon.horde_r_mg]
+mount = "horde"
+kind = "bullet"
+range_m = 25  # mg_range
+damage = 4  # mg_damage
+interval_s = 0.176
+accuracy = 0.28
+sound = "mg"
+chip_k = 0.5
+arc_deg = 40  # mg_arc
+turn_dps = 70  # mg_turn
+status = "tested"
+source = "JS @d96207a"
+
+[weapon.horde_rpg]
+mount = "horde"
+kind = "rpg"
+range_m = 24  # rpg_range
+damage = 70  # rpg_damage
+interval_s = 6  # rpg_rate
+blast_m = 1.5
+status = "tested"
+source = "JS @d96207a"
+
+[weapon.horde_r_mount]
+mount = "horde"
+kind = "bullet"
+range_m = 27
+damage = 4  # mg_damage
+interval_s = 0.192
+accuracy = 0.3
+sound = "mg"
+chip_k = 0.5
+status = "tested"
+source = "JS @d96207a"
+
+[weapon.horde_boss]
+mount = "horde"
+kind = "shell"
+range_m = 48
+damage = 85  # boss_damage
+interval_s = 4.5  # boss_reload
+blast_m = 2.3
+status = "tested"
+source = "JS @d96207a"
+
+[weapon.horde_bomb]
+mount = "horde"
+kind = "bomb"
+range_m = 2.4
+damage = 120  # bomb_damage
+interval_s = 0.4
+blast_m = 2.3
+fires_moving = true
+status = "tested"
+source = "JS @d96207a"
+
+[weapon.horde_r_sniper]
+mount = "horde"
+kind = "bullet"
+range_m = 72
+damage = 22.4
+interval_s = 4.25
+accuracy = 0.72
+sound = "sniper"
+sight = 1.7
+status = "tested"
+source = "JS @d96207a"
+
+[weapon.horde_r_mortar]
+mount = "horde"
+kind = "mortar"
+range_m = 44  # mortar_range
+min_range_m = 8  # mortar_min
+damage = 36
+interval_s = 7.8
+blast_m = 1.9  # mortar_blast
+indirect = true
+status = "tested"
+source = "JS @d96207a"
+
+[weapon.horde_flame]
+mount = "horde"
+kind = "flame"
+range_m = 7.5
+damage = 11  # flame_damage
+interval_s = 0.3
+fires_moving = true
+status = "tested"
+source = "JS @d96207a"
+
+[weapon.horde_r_pistol]
+mount = "horde"
+kind = "bullet"
+range_m = 16
+damage = 3.6
+interval_s = 1.6
+accuracy = 0.32
+status = "tested"
+source = "JS @d96207a"
+
+[weapon.horde_bite]
+mount = "horde"
+kind = "bite"
+range_m = 1.8
+damage = 9  # dog_damage
+interval_s = 0.9
+fires_moving = true
+no_vehicles = true
+status = "tested"
+source = "JS @d96207a"
+
+[weapon.horde_molotov]
+mount = "horde"
+kind = "molotov"
+range_m = 15
+damage = 26
+interval_s = 3.2
+blast_m = 1.7
+status = "tested"
+source = "JS @d96207a"
+
+[weapon.horde_r_gun]
+mount = "horde"
+kind = "shell"
+range_m = 40
+damage = 51
+interval_s = 5.2
+blast_m = 1.5
+status = "tested"
+source = "JS @d96207a"
+
+[weapon.horde_howitzer]
+mount = "horde"
+kind = "howitzer"
+range_m = 95  # spg_range
+min_range_m = 22
+damage = 70  # spg_damage
+interval_s = 9  # spg_reload
+blast_m = 2.6
+indirect = true
+status = "tested"
+source = "JS @d96207a"
+
+[weapon.horde_none]
+mount = "horde"
+kind = "none"
+range_m = 0
+interval_s = 99
+status = "tested"
+source = "JS @d96207a"
+
+[weapon.ac25]
+mount = "tank"
+cost = 0
+kind = "shell"
+damage = 22  # tank_ac_damage
+reload_s = 0.45  # tank_ac_reload
+range_m = 48  # range_ac25
+blast_m = 0.75  # tank_ac_blast
+spread_k = 0.25
+barrel_m = 1.6
+ammo = 60  # ammo_ac
+pen_mm = 30  # pen_ac25
+weight_k = 0
+move_k = 0.6  # ac25_move
+status = "tested"
+source = "JS @d96207a"
+
+[weapon.gl]
+mount = "tank"
+cost = 180
+kind = "shell"
+damage = 55
+reload_s = 1.1  # gl_reload
+range_m = 40  # range_gl
+min_range_m = 8  # gl_min
+blast_m = 2.205
+spread_k = 1.3
+barrel_m = 1.1
+ammo = 36  # ammo_gl
+pen_mm = 20  # pen_gl
+weight_k = 0.2  # gl_weight
+move_k = 1  # gl_move
+speed_k = 0.45  # gl_speed_k
+g_k = 3
+status = "tested"
+source = "JS @d96207a"
+
+[weapon.c75]
+mount = "tank"
+cost = 280
+kind = "shell"
+damage = 110  # cannon_damage
+reload_s = 2.2  # c75_reload
+range_m = 55  # range_c75
+blast_m = 2.1  # cannon_blast
+spread_k = 1
+barrel_m = 2.6
+ammo = 30  # ammo_c75
+pen_mm = 110  # pen_c75
+weight_k = 0.7  # c75_weight
+move_k = 0.85  # c75_move
+status = "tested"
+source = "JS @d96207a"
+
+[weapon.c105]
+mount = "tank"
+cost = 460
+kind = "shell"
+damage = 187
+reload_s = 3.6
+range_m = 60  # range_c105
+blast_m = 3.591
+spread_k = 1.15
+barrel_m = 3.8
+ammo = 20  # ammo_c105
+pen_mm = 140  # pen_c105
+weight_k = 1  # c105_weight
+move_k = 1.6  # c105_move
+status = "tested"
+source = "JS @d96207a"
+
+[weapon.rl]
+mount = "tank"
+cost = 380
+kind = "shell"
+damage_type = "heat"
+damage = 130  # rl_damage
+reload_s = 2.6  # rl_reload
+range_m = 55  # range_rl
+blast_m = 0.9  # rl_blast
+spread_k = 0.8
+barrel_m = 1.4
+ammo = 14  # ammo_rl
+pen_mm = 180  # pen_rl
+weight_k = 0.4  # rl_weight
+move_k = 1.1  # rl_move
+status = "tested"
+source = "JS @d96207a"
+
+[weapon.flamer]
+mount = "tank"
+cost = 200
+kind = "flame"
+damage = 75  # flamer_dps
+reload_s = 0.08
+range_m = 20  # flamer_range
+barrel_m = 1.2
+ammo = 0
+weight_k = 0.3  # flamer_weight
+move_k = 1  # flamer_move
+status = "tested"
+source = "JS @d96207a"
+
+[weapon.railgun]
+mount = "tank"
+cost = 650
+kind = "rail"
+damage = 270  # rail_damage
+reload_s = 4.5  # rail_reload
+range_m = 68  # rail_range
+pen_mm = 320  # rail_pen
+spread_k = 0.3
+barrel_m = 3.6
+ammo = 0
+weight_k = 1.2  # rail_weight
+move_k = 1
+status = "tested"
+source = "JS @d96207a"
+
+[weapon.laser]
+mount = "tank"
+cost = 520
+kind = "laser"
+damage = 26  # laser_dps
+reload_s = 0
+range_m = 45  # laser_range
+pen_mm = 45  # laser_pen
+spread_k = 0
+barrel_m = 2.2
+ammo = 0
+weight_k = 0.6  # laser_weight
+move_k = 1
+status = "tested"
+source = "JS @d96207a"
+
+[weapon.howitzer]
+mount = "tank"
+cost = 500
+kind = "howitzer"
+damage = 170  # how_damage
+reload_s = 5.5  # how_reload
+blast_m = 4.2  # how_blast
+range_m = 70  # how_range
+min_range_m = 22  # how_min
+spread_k = 0
+barrel_m = 2.4
+ammo = 0
+weight_k = 1.4  # how_weight
+move_k = 1
+status = "tested"
+source = "JS @d96207a"
+
+[weapon.mlrs]
+mount = "tank"
+cost = 420
+kind = "salvo"
+damage = 55  # salvo_damage
+reload_s = 0.16  # salvo_ripple
+blast_m = 2.3  # salvo_blast
+range_m = 65  # salvo_range
+min_range_m = 10  # salvo_min
+spread_k = 0
+barrel_m = 1
+ammo = 0
+weight_k = 0.8  # salvo_weight
+move_k = 1
+speed_k = 0.685714
+g_k = 0.5
+status = "tested"
+source = "JS @d96207a"
+
+[weapon.tank_coax]
+mount = "tank"
+kind = "bullet"
+damage = 5  # tank_mg_damage
+interval_s = 0.09  # tank_mg_rate
+range_m = 46  # tank_mg_range
+heavy = false
+status = "tested"
+source = "JS @d96207a"

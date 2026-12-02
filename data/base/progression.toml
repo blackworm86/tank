@@ -1,0 +1,43 @@
+# Rustline Commander - game data (ADR-0002). Edit by hand or with tools/balance/ (python tools/balance/server.py).
+# Units are in the field names: _m metres, _s seconds, _deg degrees, _mm millimetres, _mps metres a second, _k a multiplier.
+# Our soldiers' ranks and the Horde bands' qualities. Bonuses per rank: rules/progression.toml (rank_*).
+
+[rank.1]
+xp = 15  # rank_xp_1
+status = "tested"
+source = "JS @d96207a"
+
+[rank.2]
+xp = 40  # rank_xp_2
+status = "tested"
+source = "JS @d96207a"
+
+[rank.3]
+xp = 80  # rank_xp_3
+status = "tested"
+source = "JS @d96207a"
+
+[quality.1]
+training = "rabble"
+status = "tested"
+source = "JS @d96207a"
+
+[quality.2]
+training = "raider"
+status = "tested"
+source = "JS @d96207a"
+
+[quality.3]
+training = "regular"
+status = "tested"
+source = "JS @d96207a"
+
+[quality.4]
+training = "regular"
+status = "tested"
+source = "JS @d96207a"
+
+[quality.5]
+training = "elite"
+status = "tested"
+source = "JS @d96207a"

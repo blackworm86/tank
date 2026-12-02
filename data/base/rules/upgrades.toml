@@ -1,0 +1,40 @@
+# Rustline Commander - game data (ADR-0002). Edit by hand or with tools/balance/ (python tools/balance/server.py).
+# Units are in the field names: _m metres, _s seconds, _deg degrees, _mm millimetres, _mps metres a second, _k a multiplier.
+
+# Rules: upgrades. From config.js (JS @d96207a); the keys an entry took are listed in data/EXTRACTION.md.
+[upgrades]
+
+# ---- Advanced systems (js/loadout.js, js/content/base/arsenal.js) ----
+sys_cost = 170  # an advanced system at a garage (active ones x1.35)
+mod_medbay = 2  # hp/s the field hospital gives soldiers near the hull
+smoke_radius = 13  # the tank's smoke launcher: the cloud's radius
+smoke_time = 25  # seconds its cloud lasts
+smoke_launch_range = 40  # metres it throws its grenade (aimed with Shift, iteration 108)
+sys_rocket_range = 60  # the rocket salvo system: how far it reaches
+sys_rocket_scatter = 1.2  # metres each rocket may miss its point by
+mod_rocket_damage = 70  # rocket pod (second weapon)
+mod_cage = 0.45  # rocket damage the cage stops
+mod_skirts = 0.3  # side and rear damage the skirts stop
+mod_blade = 0.25  # front damage the dozer blade stops
+mod_blade_climb = 0.5  # metres more the blade lets the hull climb
+mod_radar_map = 95  # the search radar: map revealed this far
+mod_radar_blip = 85  # enemies shown as blips this far
+mod_radar_every = 5  # seconds between sweeps
+mod_thermal = 1.4  # tank sight multiplier
+mod_autorep = 1.5  # hp/s once out of fire
+mod_autorep_wait = 6
+mod_rack_ammo = 1.5  # rounds carried multiplier
+
+# ---- The 9 standard systems (js/modules.js; iteration 61): each level costs std_cost x the level ----
+std_max_level = 3  # levels each standard system has
+std_cost = 50  # scrap for level 1 (level n: n times this)
+std_turret_k = 0.35  # turret traverse per level
+std_stab_k = 0.2  # spread on the move cut per level (aim half of it)
+std_gun_k = 0.06  # reload cut per level (damage and spread 0.8 of it) // iteration 112 balance (design/vehicle-modules-v2.md, "Bilanciamento"): was 0.1
+std_coax_k = 0.6  # coax heat it bears per level (cooling half, rate 0.12)
+std_armor_k = 0.12  # damage the armour stops per level (rear half)
+std_armor_hp = 40  # integrity per armour level
+std_engine_k = 0.1  # speed per level (acceleration 4x)
+std_tracks_k = 0.1  # turn per level (climb: 1.5 m times it; at the top it stays under map_cliff)
+std_bay_k = 2  # seats per level
+std_radio_k = 0.35  # radio range per level

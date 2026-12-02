@@ -1,0 +1,90 @@
+# Rustline Commander - game data (ADR-0002). Edit by hand or with tools/balance/ (python tools/balance/server.py).
+# Units are in the field names: _m metres, _s seconds, _deg degrees, _mm millimetres, _mps metres a second, _k a multiplier.
+
+# Rules: jobs. From config.js (JS @d96207a); the keys an entry took are listed in data/EXTRACTION.md.
+[jobs]
+
+# ---- Soldier trades: medic, engineer, scout (js/loadout.js) ----
+medic_heal = 6  # hp/s to hurt allies nearby
+medic_radius = 6
+post_leash = 3  # iteration 133: metres round the spot the player sent a soldier to within which he may look for better cover
+dodge_back = 1.2  # seconds after a dodged shell bursts before the soldier goes back to his post
+ca_range = 45  # iteration 136: metres within which an elite group looks for a weak squad of ours to counterattack
+ca_loss = 0.33  # a squad that has lost this share of its men is weak
+ca_down = 0.5  # or one with this share pinned, shaken or broken
+ca_time = 30  # seconds a counterattack lasts at most
+ca_cost = 0.3  # it stops when it has cost the group this share of its men
+ca_cd = 40  # seconds between two counterattacks of a group
+reflank_ang = 50  # iteration 134: a former flanker this near the pinners' bearing from the target goes round again
+reflank_cd = 12  # and at most this often (seconds)
+foe_bld_give = 20  # seconds a raider tries to reach a building's door before he gives it up
+dog_hunt = 60  # metres a dog hunts a man its side sees
+dog_nose = 25  # metres a dog smells a man it does not see
+dog_keep = 8  # with no man to hunt, a dog keeps this far off a hull
+medic_seek = 16  # a medic walks to wounded friends this near
+medic_save = 0.5  # chance a soldier falling near a medic is saved
+medic_save_radius = 10
+eng_radius = 4  # engineers repair our vehicles this close
+eng_repair = 4  # hp/s
+eng_build_time = 7  # seconds between sandbag rows
+medic_power = 100  # a medic's healing each sector, hp for hp (iteration 63)
+medic_save_cost = 25  # power a save from death costs him
+eng_calm = 5  # seconds out of the fight before an engineer repairs
+eng_scrap_hp = 0.3  # scrap each hp his repairs cost
+grenade_cd = 9  # seconds between an engineer's grenades
+grenade_range = 16
+grenade_damage = 40
+grenade_blast = 1.6
+nest_time = 4  # seconds a machine gunner stands before his nest is up
+nest_arc = 75  # iteration 116: the nest's sandbags, a crescent from -arc to +arc degrees
+nest_radius = 2  # and how far in front of the gunner
+sniper_team = 2  # iteration 116: a sniper's squad holds him and at most one other
+spec_max = 1  # medics, engineers, radiomen, anti-tank: at most this many of each per squad
+mg_max = 2  # machine gunners per squad
+spotter_k = 1.2  # a scout beside a sniper: his range and sight, x
+eng_nest_k = 0.5  # an engineer in the squad: nest and sandbag time, x
+# iteration 117: morale (js/systems/morale.js, design/vehicle-modules-v2.md "Squadre, fase 3")
+mor_train_rabble = 40  # iteration 123: the morale of each training, at level 0 (both sides): rabble, dogs
+mor_train_raider = 55  # raiders, our recruits
+mor_train_regular = 65  # our soldiers, the deserters
+mor_train_elite = 75  # a faction's picked troops
+mor_train_fanatic = 90  # kamikaze, the cult
+mor_rank_up = 8  # and how much more a level of experience
+mor_rank_k = 0.1  # veterans lose this much less a level (both sides)
+mor_rally_rank = 5  # a broken man rallies this much sooner a level
+mor_fall_d = 10  # an expert or a veteran falls back to cover this far from the enemy
+foe_rank_up = 0.25  # an enemy's level is his camp's tier less 1, one more with this chance
+foe_rank_down = 0.25  # and one less with this one
+mor_sup_drain = 6  # lost each second pinned down
+mor_hit = 40  # lost for a wound, x the share of health it took
+mor_death = 15  # lost when a comrade falls within mor_death_r
+mor_death_r = 12
+mor_kill = 4  # gained when a foe falls within mor_death_r
+mor_tank = 5  # the enemy loses each second our tank is within mor_tank_r
+mor_tank_r = 14
+mor_calm = 4  # seconds without a loss before it comes back
+mor_regen = 4  # regained each second, calm
+mor_cover_k = 1.25  # x in cover
+mor_tank_aura = 15  # ours within this of the command tank
+mor_aura_k = 1.5  # regain x near the tank, and x with a radioman in the squad
+mor_safe_k = 3  # a broken man behind the hull: x
+mor_shaken = 50  # below: shaken
+mor_shaken_acc = 0.75  # a shaken soldier's aim, x
+mor_break = 25  # below: broken, he runs and does not fire
+mor_rally = 45  # a broken man is himself again over this
+mor_flee_cd = 2  # seconds between a broken man's new escape points
+mor_msg_cd = 8  # seconds between a squad's morale lines on the radio
+surr_r = 7  # a broken enemy with one of ours this close gives up
+surr_time = 6  # seconds before a prisoner is taken away
+dodge_min = 0.5  # our soldiers dodge a shell landing more than this many seconds away
+dodge_margin = 1.5  # within its blast and this much more
+nest_rate = 0.75  # his time between bursts in the nest
+nest_sup = 1.6  # and how much longer it pins them down
+radio_op_range = 18  # a radio operator's own ring
+high_acc = 0.05  # aim per metre above the target (iteration 65), less per metre below
+high_max = 10  # metres of height that count
+high_sight = 1.2  # metres more he spots per metre above
+bld_acc = 1.2  # aim from a window
+bld_cover = 0.55  # aim at a man behind a window
+bld_taken = 0.7  # what gets through to a man inside (walls)
+scout_sight = 54

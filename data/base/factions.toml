@@ -1,0 +1,98 @@
+# Rustline Commander - game data (ADR-0002). Edit by hand or with tools/balance/ (python tools/balance/server.py).
+# Units are in the field names: _m metres, _s seconds, _deg degrees, _mm millimetres, _mps metres a second, _k a multiplier.
+# Factions met on the road, the Horde's doctrines (band quality) and our squads' formations.
+
+[faction.mercanti]
+colour = "#ffd36a"
+figure = "rifle"
+status = "tested"
+source = "JS @d96207a"
+
+[faction.coloni]
+colour = "#b9f59a"
+figure = "medic"
+status = "tested"
+source = "JS @d96207a"
+
+[faction.disertori]
+colour = "#9fd8ff"
+figure = "mg"
+status = "tested"
+source = "JS @d96207a"
+
+[faction.culto]
+colour = "#e8905a"
+figure = "r_rpg"
+status = "tested"
+source = "JS @d96207a"
+
+[faction.ratti]
+colour = "#d0c0b0"
+figure = "r_rifle"
+status = "tested"
+source = "JS @d96207a"
+
+[doctrine.orda]
+quality_min = 1
+quality_max = 5
+k = 0
+status = "tested"
+source = "JS @d96207a"
+
+[doctrine.ratti]
+quality_min = 1
+quality_max = 3
+k = -1
+status = "tested"
+source = "JS @d96207a"
+
+[doctrine.culto]
+quality_min = 2
+quality_max = 5
+k = 0
+status = "tested"
+source = "JS @d96207a"
+
+[doctrine.disertori]
+quality_min = 3
+quality_max = 5
+k = 1
+status = "tested"
+source = "JS @d96207a"
+
+[doctrine.milizia]
+quality_min = 2
+quality_max = 3
+k = 0
+status = "tested"
+source = "JS @d96207a"
+
+[formation.free]
+colour = "#d8ccb4"
+status = "tested"
+source = "JS @d96207a"
+
+[formation.column]
+colour = "#9fd8ff"
+status = "tested"
+source = "JS @d96207a"
+
+[formation.line]
+colour = "#ffb070"
+status = "tested"
+source = "JS @d96207a"
+
+[formation.wedge]
+colour = "#b9f59a"
+status = "tested"
+source = "JS @d96207a"
+
+[formation.echR]
+colour = "#ffd36a"
+status = "tested"
+source = "JS @d96207a"
+
+[formation.echL]
+colour = "#ffd36a"
+status = "tested"
+source = "JS @d96207a"

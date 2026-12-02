@@ -1,0 +1,18 @@
+# Rustline Commander - game data (ADR-0002). Edit by hand or with tools/balance/ (python tools/balance/server.py).
+# Units are in the field names: _m metres, _s seconds, _deg degrees, _mm millimetres, _mps metres a second, _k a multiplier.
+
+# Rules: economy. From config.js (JS @d96207a); the keys an entry took are listed in data/EXTRACTION.md.
+[economy]
+
+# ---- Economy and barracks (js/systems/economy.js, js/systems/barracks.js, js/systems/units.js) ----
+loot_camp = 0.12  # chance a cleared camp leaves a hull module
+loot_technical = 0.06  # chance a destroyed technical leaves one
+loot_wreck = 0.02  # chance a wreck hides one
+start_scrap = 40
+scrap_infantry = 1  # per raider killed
+scrap_vehicle = 8
+scrap_camp = 15  # bonus per camp cleared (x tier)
+scrap_wreck = 6  # per wreck picked up
+repair_cost = 0.5  # scrap per integrity point
+cost_recruit = 20  # every new soldier is a Recruit (iteration 62)
+squad_max_size = 6  # iteration 146 (the brief: "6 soldati per squadra"): most soldiers in one squad, recruited, rescued or moved with Alt+N (squad_size 8 is gone)

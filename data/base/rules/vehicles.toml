@@ -1,0 +1,28 @@
+# Rustline Commander - game data (ADR-0002). Edit by hand or with tools/balance/ (python tools/balance/server.py).
+# Units are in the field names: _m metres, _s seconds, _deg degrees, _mm millimetres, _mps metres a second, _k a multiplier.
+
+# Rules: vehicles. From config.js (JS @d96207a); the keys an entry took are listed in data/EXTRACTION.md.
+[vehicles]
+
+# ---- Friendly vehicles: armoured car, anti-tank gun, support tank (js/systems/units.js, js/systems/entities.js) ----
+veh_gap = 1.2  # metres two vehicles keep between their hulls: arrival spots, giving way
+veh_convoy_gap = 0.9  # iteration 144: seconds between the departures of vehicles sent together (the nearest to its spot first)
+veh_yield_max = 5  # iteration 144: seconds a vehicle waits for another before it takes a way round it (or stops, if within 6 m of its spot)
+veh_accel = 4  # every vehicle but the command tank: speed gained or lost a second (m/s2)
+veh_lookahead = 3.5  # how far ahead along its path a driver steers (m): wider curves, no zigzag
+path_nodes_far = 40000  # the wider search when a way stops short of where it was sent (cells searched)
+path_fail_wait = 4  # iteration 191: seconds a unit does not search again for a goal it could not reach (0: always searches)
+path_fail_r = 8  # iteration 191: metres the goal may move and still count as the one not reached (at least 0.3 of the way to it)
+veh_exact_time = 4  # after backing out of a wedge, seconds a vehicle follows its new way cell by cell (no shortcuts)
+veh_wheel_turn = 0.35  # a wheeled vehicle's turning at a standstill, of its full turn rate (tracks pivot: 1)
+turret_scan = 0.6  # how far a vehicle's turret sweeps either side of its watch bearing with no target (rad)
+jeep_turret = 160  # its pintle machine gun, degrees a second
+jeep_seats = 4  # soldiers it carries in the open: they fire their own weapons from it
+at_damage = 95
+at_speed = 70  # round speed, units/s
+ltank_damage = 60
+htrack_seats = 6
+hmg_k = 1.6  # its heavy machine gun's damage against a machine gun's
+td_damage = 170
+td_elev_speed = 12  # iteration 166: degrees a second its gun rises or dips; it never turns sideways in the casemate, the hull turns (hull_turn_td)
+td_aim_tol = 3  # iteration 166: degrees off the target its hull may point and still fire

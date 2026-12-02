@@ -1,0 +1,27 @@
+# Rustline Commander - game data (ADR-0002). Edit by hand or with tools/balance/ (python tools/balance/server.py).
+# Units are in the field names: _m metres, _s seconds, _deg degrees, _mm millimetres, _mps metres a second, _k a multiplier.
+
+# Rules: squads. From config.js (JS @d96207a); the keys an entry took are listed in data/EXTRACTION.md.
+[squads]
+
+# ---- Squads, orders and garrisons (js/systems/squads.js, js/systems/ordermenu.js) ----
+smart_soldiers = 1  # 1 = soldiers score cover against every threat and take positions by role
+bld_tick = 1  # iteration 118: seconds between checks of every held building
+bld_look = 60  # how far the soldiers inside look for the enemy to face
+bld_repos = 3  # seconds between the soldiers' moves to better places inside
+bld_leave = 0.7  # share of the walls below which, under fire, they leave (above garrison_ruin)
+bld_fire_leave = 2  # fires in the building that make them leave
+bld_fire_mor = 10  # morale they lose leaving a burning building
+cqb_hit = 0.45  # close quarters: chance a soldier inside hits an enemy inside, each tick
+cqb_stun_k = 1.8  # x against a stunned man
+cqb_dmg = 30  # damage of a hit inside
+squad_flashes = 2  # flashbangs each squad has per sector
+flash_throw = 4  # from how near the door it is thrown
+flash_fuse = 1.2  # seconds before it goes off
+flash_time = 4  # seconds the enemies inside are stunned (no fire)
+flash_r = 4  # and those outside within this many metres
+flash_mor = 25  # morale it takes from them
+storm_time = 40  # seconds an assault may take before it is called off
+garrison_cap = 6  # most soldiers one building takes
+garrison_ruin = 0.45  # share of its walls left below which a building throws its soldiers out
+garrison_hurt = 12  # damage to each soldier thrown out by a collapse   // steepest smoothed rise between cells the tank takes (map report)

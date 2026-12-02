@@ -1,0 +1,106 @@
+# Rustline Commander - game data (ADR-0002). Edit by hand or with tools/balance/ (python tools/balance/server.py).
+# Units are in the field names: _m metres, _s seconds, _deg degrees, _mm millimetres, _mps metres a second, _k a multiplier.
+
+# Rules: tank_weapons. From config.js (JS @d96207a); the keys an entry took are listed in data/EXTRACTION.md.
+[tank_weapons]
+
+# ---- Main weapons, coax and rounds (js/loadout.js) ----
+tank_mg_damage = 5  # light hull's machine gun // iteration 112 balance (design/vehicle-modules-v2.md, "Bilanciamento"): was 7
+tank_hmg_damage = 11  # APC heavy machine gun
+tank_hmg_rate = 0.13
+mg_heat_time = 3.2  # seconds of steady coax fire from cold to locked (base barrel)
+mg_cool = 0.28  # heat shed per second once it stops firing
+mg_cool_wait = 0.35  # seconds after the last round before it cools
+mg_unjam = 0.3  # a locked coax fires again when cooled to this
+mg_heat_spread = 0.7  # extra scatter at full heat
+# iteration 181: the gunner fires the coax on his own at men in the open close to the gun's line, in command mode
+# and, from coax_auto_level of the Coassiale up, while driving when the right button is not held
+coax_auto_cmd = 1
+coax_auto_level = 2  # 4: never while driving
+coax_auto_deg = 15  # how far off the gun's line, degrees
+# iteration 75: each main weapon its own way of fighting. *_move: its scatter while moving (times the hull's);
+# the grenade launcher lobs (speed and gravity of its grenades, times a shell's): over walls and cover
+gl_g_k = 3
+flamer_range = 20  # metres the stream reaches // iteration 112 balance (design/vehicle-modules-v2.md, "Bilanciamento"): was 16
+flamer_cone = 12  # half the stream's width, degrees
+flamer_fuel = 7  # seconds of stream in the tank
+flamer_regen = 0.7  # seconds of fuel back each second it is not firing
+flamer_wait = 0.8  # seconds after a stream before the fuel comes back
+flamer_ignite = 0.25  # seconds between the fires the stream lights where it ends
+# iteration 106: each gun's own range (metres; aiming past it the shot falls at the range, the ring greys);
+# iteration 109: every range fits in the widest view (about 72 m ahead at cam_dist_max, so at most 70), set by the weapon's role
+# iteration 105: the four new main weapons (design/vehicle-modules-v2.md, section F)
+rail_damage = 270  # railgun: damage of a full charge on each unit along the line // iteration 112 balance (design/vehicle-modules-v2.md, "Bilanciamento"): was 240
+rail_pen = 320  # mm it gets through: any armour
+rail_charge = 1.5  # seconds to a full charge standing still // iteration 112 balance (design/vehicle-modules-v2.md, "Bilanciamento"): was 2
+rail_charge_move = 2.3  # the charge takes this many times longer on the move
+rail_min = 0.25  # the least charge a release fires
+rail_hold = 2.5  # seconds a full charge can be held before it overheats and is lost
+rail_pierce = 7  # metres of solid a full charge bores through
+rail_veh_cost = 2  # metres of that each vehicle it goes through costs
+rail_bore = 0.75  # radius of the tunnel it leaves
+rail_reveal = 70  # metres: raiders this near are alerted by the flash
+rail_l1 = 0.75  # Arma principale level 1 (cooling fins): charge time x
+rail_l2 = 1.4  # level 2 (long rails): solid bored x (iteration 109: not the range)
+laser_dps = 26  # laser: damage a second on first touch
+laser_build = 1.6  # the damage factor grows this much a second on the same target
+laser_build_max = 3  # up to this many times the first touch
+laser_pen = 45  # mm it burns through at the first touch (x the factor)
+laser_heat = 4  # seconds of beam from cold to locked
+laser_cool = 0.35  # heat shed a second when it rests
+laser_unlock = 0.35  # a locked laser fires again when cooled to this
+laser_cut = 0.3  # seconds on one spot to cut a cell of wall, tree or cloth
+laser_ignite = 0.5  # seconds between the fires it lights where it touches
+laser_smoke = 0.3  # share left through smoke, dust or a fire
+laser_l1 = 1.4  # level 1 (bigger radiators): heat time x
+laser_l2 = 1.6  # level 2 (second lens): build-up x, and the smoke lets this much more through
+aim_fill = 0  # opacity of the painted aim circles (orange: the gun, yellow: the coax); 0 since iteration 126: only their edges, the target stays in view
+aim_dot = 0.18  # iteration 141: radius in metres of the solid dot where the round goes, at the centre of its scatter (on the surface it meets)
+cursor_gap = 13  # iteration 126: the clear centre of the gun cross, px
+cursor_bracket_r = 30  # the reload (left) and coax heat (right) brackets: their radius, px
+cursor_bracket_deg = 110  # and how far round each bracket runs, degrees
+# iteration 181, the convergence sight (design/vehicle-modules-v2.md): a small cross for where you want to fire, one
+# ring on the surface for where the gun would hit now, drawn on the HUD from the 3D points so lines keep their width
+reticle_style = 1  # 1 the convergence sight, 0 the old rings and brackets
+ret_ring_w = 2  # the ring's line, px (ready: +0.6 and a glow)
+ret_reload_pad = 0.45  # metres between the ring and the reload arc round it
+ret_snap = 0.18  # how much the ring swells when the gun comes on line, then settles in 0.25 s
+ret_tether = 1  # the thin line from the cross to the ring while the turret turns
+ret_traverse_deg = 30  # past this many degrees to go, an arc round the turret shows the swing
+ret_traverse_r = 7.5  # its radius, metres
+ret_cross_gap = 3  # the cross's clear centre, px
+ret_cross_len = 6  # the length of each of its arms, px
+ret_coax_dim = 0.3  # the gun's ring while the coax is held (one sight at a time)
+ret_faces = 1  # a vehicle under the ring shows its four faces and what this round would do to the one it hits
+shell_overfly = 1.5  # metres a shell may fly past its aim point before it drops (it falls in its circle)
+laser_beam_w = 0.16  # radius of the beam's red glow, metres
+laser_core_w = 0.06  # radius of its white-hot core
+laser_sparks = 3  # sparks a frame thrown where it touches a unit (half on walls)
+laser_twin = 0.7  # level 3 (twin emitters): metres between the two beams
+how_bld = 1.8  # strength on walls
+how_flight = 2.6  # seconds in the air
+how_g = 30  # the shell's gravity: how high the arc
+how_scatter = 4  # landing error, metres (any distance)
+how_lock = 1.5  # seconds the hull stays in battery after a shot
+how_l1 = 0.8  # level 1 (rammer): reload x // iteration 112 balance (design/vehicle-modules-v2.md, "Bilanciamento"): was 0.7
+how_l2 = 0.6  # level 2 (long barrel): its least distance x (iteration 109: the range stays inside the view)
+how_l3 = 0.5  # level 3 (ballistic computer): scatter x, and the fall drawn
+salvo_pod = 12  # rockets in one pod (one salvo at most)
+salvo_pod2 = 6  # level 2 (second pod): rockets it adds (iteration 112 balance: was a whole pod, 12)
+salvo_ripple = 0.16  # seconds between rockets
+salvo_gap = 2.5  # metres between two marks the cursor lays
+salvo_scatter = 2.5  # each rocket's landing error, metres
+salvo_hspeed = 24  # iteration 113: a salvo rocket's speed over the ground, on its high arc (salvoArc)
+salvo_loft = 0.4  # the arc's top over the pod, a share of the distance
+salvo_apex_min = 10  # the arc's top at least this many metres up
+salvo_reload = 12  # seconds standing still to reload an empty pod
+salvo_back = 7  # metres behind the pod the blast reaches
+salvo_back_dmg = 10  # damage it does to your own soldiers there
+salvo_reveal = 60
+salvo_l1 = 0.65  # level 1 (reload rack): reload x
+salvo_turn = 2.2  # level 3 (guided): how hard a rocket marked on a vehicle steers to it
+ammo_crates = 1  # crates of rounds lying by the road of each map
+ammo_crate_size = 6
+ammo_drop_wreck = 0.08  # chance a wreck hides a few rounds
+ammo_drop_veh = 0.15  # chance a destroyed raider vehicle leaves rounds
+ammo_drop_camp = 0.35  # chance a cleared camp leaves rounds

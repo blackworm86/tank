@@ -1,0 +1,157 @@
+# Rustline Commander - game data (ADR-0002). Edit by hand or with tools/balance/ (python tools/balance/server.py).
+# Units are in the field names: _m metres, _s seconds, _deg degrees, _mm millimetres, _mps metres a second, _k a multiplier.
+
+# Rules: tactics. From config.js (JS @d96207a); the keys an entry took are listed in data/EXTRACTION.md.
+[tactics]
+
+# ---- Tactics: how squads and raiders move under fire (js/tactics.js, js/systems/unitstep.js) ----
+smart_raiders = 1  # 1 = raider groups pin, flank, use buildings, call help and fall back
+bounding = 1  # 1 = squads ordered to move under fire advance in bounds, half covering
+cover_rethink = 3  # seconds between a unit's looks for a better position
+cover_margin = 4  # how much better a spot must score before a unit moves to it
+ai_exp_k = 0.1  # per level (0-9): how much sooner and readier a soldier repositions (iteration 66)
+ai_high_k = 0.25  # per level: how much he wants height
+ai_sense_cd = 20  # seconds between a squad's own decisions (a building, a retreat)
+ai_retreat_alive = 0.5  # share of the squad left, hurt, that makes it fall back
+ai_retreat_odds = 2.5  # or enemies near it (vehicles x3) per soldier
+ai_bld_level = 4  # squad level that takes buildings on its own
+ai_bld_range = 14  # how far it looks for one
+flank_share = 0.5  # share of a raider group's riflemen sent round the flank
+flank_dist = 16  # how far to the side of the target the flankers go
+task_time = 40  # seconds a soldier keeps at a task the player gave before giving up (iteration 71)
+smoke_throw = 22  # how far a soldier throws a smoke grenade
+smoke_nade_r = 4.5  # the smoke cloud's radius
+smoke_nade_time = 25  # seconds the smoke lasts
+squad_smokes = 2  # smoke grenades each squad has per sector
+retreat_speed = 1.25  # falling back on the tank, the soldiers run this much faster (iteration 70)
+watch_arc = 90  # degrees of the sector a watching squad covers
+drag_px = 22  # iteration 131: pixels the mouse must go with the right button down before it is a drag (a hurried click stays a click)
+rel_grace = 0.12  # iteration 135: seconds a released right button must stay up before the order goes (a bouncing button pressed again within it carries on the drag)
+bld_snap = 0.75  # metres before a building's box along the mouse ray that still count as the building
+bld_roof = 4  # metres over a building's walls its roof may rise (the silhouette a click on it hits)
+bld_fire_h = 1.5  # height over a building's floor its men fire from: where a building's order arrow and cone sit
+bld_facade_out = 0.6  # how far outside the wall a building's sector starts (clear of its own walls)
+sight_step = 0.5  # iteration 132: metres between the steps along each ray of a painted sight
+sight_cell = 0.5  # the side of a painted square of ground or roof
+sight_rays = 160  # at most this many rays from each eye over the arc
+sight_redraw = 0.12  # seconds between two workings-out of a sight while it changes
+sight_alpha = 0.55  # how strong the paint is near the eye (it fades to a third at the reach)
+eye_h = 1.5  # a man's eye over what he stands on
+hpref_sniper = 30  # iteration 132: the height (m) each trade wants in a building: the sniper as high as he can
+hpref_at = 4.5  # the anti-tank a storey or two up, over a hull's thin roof
+hpref_mg = 1.5  # the machine gunner low, for grazing fire
+hpref_rifle = 3  # the rest (rifles, scouts, recruits, the radio)
+hpref_medic = 0  # the medic and the engineer on the ground floor, by the door
+hpref_eng = 0
+h_off = 0.5  # score lost for each metre away from that height
+h_steep = 0.5  # never higher than this times the distance to the enemy (he would be under the sill)
+turn_r = 4  # iteration 128: a bearing dragged within this of the squad turns it in place
+at_flank_ang = 120  # where our anti-tank soldier goes round a hull: degrees off its front (180: dead astern)
+foe_q_up = 0.25  # iteration 127: chance a group is one quality above its tier (doctrine.js)
+foe_q_down = 0.25  # and one below
+lead_hp = 1.3  # a squad leader's health, times a man's
+lead_mor = 40  # morale his men lose when he falls (x1.6 rabble, x1 raiders, x0.7 militia, x0.4 veterans, x0.25 elite)
+lead_repl_3 = 12  # seconds before the militia name a new leader
+lead_repl_4 = 6  # the veterans
+lead_repl_5 = 3  # the elite
+bound_time = 5  # fire and movement: seconds each half moves while the other fires
+q1_scatter = 0.3  # the share of a rabble band lost before it scatters
+q5_band = 0.6  # the elite's fighting distance, times the others': close enough to throw grenades
+foe_nade_cd = 9  # seconds between an elite rifleman's grenades
+ai_foe_rocket_men = 2.5  # iteration 125: a raider rocket man keeps his rockets for hulls: men this x later
+friendly_fire = 0  # iteration 170 (the director: "togli il fuoco amico, è fin troppo punitivo"): 0 = nobody is hurt by his own side (rounds, blasts, fire, the salvo's back-blast) and nobody holds fire for a friend in the line; 1 = iteration 125's friendly fire
+rocket_clear_end = 2  # iteration 170: a man's rocket is launched only when its path is clear to within this of the target
+rocket_window = 6  # iteration 170: in a building, the score of a window the rocket goes out of (against the height he likes, 1 a metre off)
+rocket_block_say = 15  # iteration 170: seconds between two radio calls of a rocket man with no shot
+ff_safe = 2.5  # friendly fire: nobody within this of the shooter is hit by his round or blocks him
+ff_lane = 0.6  # half-width of a man in a round's way
+ff_stray = 0.35  # chance a missed round hits the first man in its way
+order_walk_max = 40  # seconds a squad may take to board or go into a building before it gives up
+ai_min_hurt = 0.05  # iteration 124: our soldiers ignore a hull their rounds hurt less than this share
+ai_threat_k = 0.5  # a machine gunner, rocketeer, sniper, mortar, flamer or bomber: this x his distance², sooner
+ai_sniper_inf_k = 0.5  # a sniper's pick of men over hulls
+ai_light_veh_k = 2  # a light hull rifles only dent: later (more the thicker)
+ai_broken_k = 2.5  # a man running away: later
+sector_arc_sniper = 50  # iteration 121: degrees of a sniper squad's sector (sectors.js)
+veh_reverse_d = 0  # iteration 122: a vehicle told to face the other way backs up only this last stretch (0: never, it turns once there)
+veh_unwedge = 1.5  # iteration 122: how far a hull wedged both ways may ease off the wall
+veh_corner_r = 2  # iteration 122: how wide a berth the new way gives a corner the hull could not turn at
+veh_pivot_wait = 1.2  # seconds a pivot blocked by a wall waits before backing out for a new way
+cover_tight_r = 3  # iteration 122: a dragged order looks for cover only this near the point
+cover_tight_ahead = 1  # and never more than this past it along the arrow
+sector_close = 10  # an enemy this close is answered even outside the sector
+supp_area_r = 5  # metres round the arrow's tip a suppressed sector pins down
+watch_acc = 1.15  # aim of a squad set in its sector
+watch_draw = 20  # metres of the sector's fan drawn on the ground
+form_gap = 1.8  # metres between soldiers in a formation (iteration 68)
+form_veh_gap = 5  # metres between a squad's vehicles in a formation
+form_sq_gap = 9  # metres between the squads following the tank in its formation
+form_lead = 1.8  # the march slots are set this far ahead of the leader, so the men keep pace with him
+form_radio_k = 0.55  # the tank's formation fits within this share of the radio's reach
+form_catch_d = 8  # a following unit this far from its slot in the tank's formation hurries
+form_catch_speed = 1.3  # how much it hurries
+form_join = 7  # the leader this close to the end: the formation breaks and each goes to his place
+form_lead_speed = 0.85  # the leader of a formation walks this much slower, so his men keep up
+form_wait_lag = 3  # a man this far behind his slot makes the leader wait
+form_wait_speed = 0.4  # the leader's pace while he waits
+form_col_speed = 1.1  # a column on the march moves this much faster
+form_line_acc = 1.1  # a line's aim at targets ahead of it
+form_line_flank = 1.15  # damage a line takes from the flank or back
+form_wedge_acc = 1.05  # a wedge's or an echelon's aim
+# iteration 183: the squad as one body. On a move order the leader walks the one path; the others keep a wedge round
+# him where the ground is open and file along his steps where it is not (a gap, a door, a ledge), then each takes
+# his own cover at the end. Only for a squad with no formation of its own (Libera).
+squad_body = 1  # 0: each man his own path, as before
+body_file_gap = 1.4  # metres between men filing along the leader's steps
+body_step_h = 1.1  # a rise this high between the leader and a slot: not open, file instead
+# iteration 183: Seguimi as an escort. Each following squad has its post round the tank (front left, front right,
+# rear, left flank, right flank), turned with the hull; once the tank has stood escort_settle seconds they take the
+# cover nearest their post, facing the threat or the gun. Only with the tank's formation on Libera.
+escort_posts = 1  # 0: the old loose ring behind the tank
+escort_off = 2.4  # metres from the hull's edge to a post
+escort_gap = 1.5  # metres between the men at a post
+escort_stack = 3.4  # iteration 184: a second squad on the same post stands this much further out
+escort_cover_r = 6  # the cover looked for this far from the post
+escort_settle = 1.2  # seconds the tank stands before they go to cover
+# iteration 183: cover read from afar. A shield over each squad (the cover most of its men have against the nearest
+# enemy seen, a tick toward him); in orders mode one per man, by his icon. A shield whose cover just crumbled blinks.
+cover_shields = 1
+veh_cover_reach = 2.2  # a man this far past a vehicle's radius, with it between him and the shooter, is in heavy cover (was 1.5)
+cover_blink = 2.5  # seconds a shield blinks after its cover crumbles
+foe_band = 0.75  # raiders on foot hold at this share of their weapon's range (iteration 67)
+foe_cover_r = 9  # how far round a raider looks for cover
+foe_high_k = 0.8  # score a raider gives each metre of height
+foe_bld_range = 18  # a raider takes a free building with its door this close
+foe_veh_band = 0.7  # an enemy vehicle stops at this share of its gun's range once it sees its target
+reinforce_loss = 0.3  # losses at which a raider group calls the nearest calm group
+reinforce_range = 90  # how far that call reaches
+retreat_loss = 0.6  # losses at which a raider group falls back
+retreat_time = 20  # seconds a beaten group stays back before fighting on
+circle_radius = 18  # the distance technicals circle their target at
+leash = 22  # how far camp raiders chase from home
+# iteration 151 (approved: "posture (guardia preparata, imboscata, pattuglia), ritirata ordinata, rinforzi via radio")
+reinforce_delay = 8  # seconds their radioman needs on the radio before help is sent (kill him first and none comes)
+guard_counter = 26  # a camp's riflemen leave their posts only when the enemy is this close to the camp's centre
+guard_r = 6  # how far round his post a guard looks for cover
+ambush_groups = 2  # most ambush groups at the chokepoints in a sector (none in the first sector)
+ambush_leash = 16  # how far an ambush group follows from its post
+foe_ambush_kill = 26  # a hidden ambush holds its fire until a target is this close
+foe_ambush_seen = 14  # until it opens fire an ambush shows only this close (a scout 1.6 times as far)
+# iteration 153 (approved: "ricognizione alleata, carro e fanteria che si proteggono a vicenda, vie di fuga"): js/systems/recon.js
+recon_ahead = 30  # metres ahead of the tank a squad on recon goes
+recon_step = 8  # the tank moves this far before the recon squad moves on to a new point
+recon_resume = 12  # seconds without a contact before the recon squad goes on
+callfire_cd = 15  # seconds between one squad's calls for fire
+callfire_keep = 20  # seconds the called enemy stays marked
+callfire_k = 0.4  # our others weigh the called enemy as this much nearer
+guard_tank_r = 30  # a rocket man this close to the tank...
+guard_rocket_k = 0.25  # ...weighs this much nearer to our infantry: they take him first
+escape_r = 10  # a soldier falling back keeps this far round each enemy he sees
+# iteration 152 (approved: "mezzi in scafo coperto, nemici e alleati"): js/systems/hulldown.js
+hd_on = 1  # vehicles look for hull-down spots (0: never)
+hd_taken = 0.5  # share of each hit a hull-down vehicle takes from the side it is covered on
+hd_min = 0.8  # the crest in front rises at least this much above the hull's ground...
+hd_max = 2.2  # ...and no more than this, so the gun clears it
+hd_gun_h = 2.6  # the gun's height for the check that it still sees its target
+hd_seek = 14  # how far a vehicle looks for a hull-down spot (14: half the places have one in reach)
+hd_rethink = 4  # seconds between its looks

@@ -1,0 +1,207 @@
+# Rustline Commander - game data (ADR-0002). Edit by hand or with tools/balance/ (python tools/balance/server.py).
+# Units are in the field names: _m metres, _s seconds, _deg degrees, _mm millimetres, _mps metres a second, _k a multiplier.
+
+# Rules: world. From config.js (JS @d96207a); the keys an entry took are listed in data/EXTRACTION.md.
+[world]
+
+# ---- World: map generation (js/world.js, js/biomes.js, js/terrain.js, js/content/base/lands.js) ----
+map_simple = 0  # 1: the simple test map (128, gentle ground, one river, 3 camps); 0: the full map below
+map_size = 192  # voxels per side
+water_level = 4  # water surface height, voxels
+mountain_amount = 1  # how tall the ridges grow
+land_relief = 11  # iteration 148: the rolling of the low ground (m; was fixed at 11)
+road_camp_gap = 18  # iteration 148: the road passes this far off a camp's pad, under its eyes, never through it
+# iteration 149: the tactical map (js/systems/tacmap.js)
+tac_high_q = 0.75  # the dry land above this share of heights, standing over its round, is high ground
+tac_overlook_prom = 2.5  # how far an overlook stands over the land 24 m round it (m)
+tac_overlooks = 5  # overlooks a map has at most
+tac_overlook_gap = 40  # metres between two overlooks at least
+tac_choke_w = 12  # a road point where the way across is narrower than this (m) is a chokepoint
+tac_cache_road = 26  # a hidden cache lies at least this far from any road
+tac_caches = 2  # hidden caches a map has
+# iterations 148, 150, 152: signs before contact, overlooks, caches, the quiet tank, mines (js/systems/intel.js)
+camp_smoke_t = 0.8  # seconds between two puffs of a camp's smoke column (seen over the trees)
+intel_hear = 75  # a camp is heard this far from the tank or our men (a patrol 0.75 of it, an ambush 0.45 and by a scout only)
+intel_scout_k = 1.35  # a scout hears this much farther
+overlook_r = 4  # metres from an overlook's top that count as standing on it
+overlook_time = 1.5  # seconds up there before the land round is surveyed
+overlook_reveal = 85  # metres an overlook's survey explores (camps marked to 1.3 times it)
+overlook_hint = 110  # an overlook shows on the minimap within this of the tank, or once explored
+cache_scrap = 45  # scrap in a hidden cache (with ammo and a chance of loot)
+cache_hint = 70  # a cache shows as "?" on the minimap within this of the tank
+quiet_k = 0.65  # at infantry pace the tank is noticed at this share of the raiders' sight
+scout_hide_k = 0.6  # a scout standing still is noticed at this share of it
+mine_spot_scout = 12  # a scout sees a mine this far (with a line to it)
+mine_spot_eng = 10  # an engineer the same
+mine_eng_go = 25  # an engineer this near a seen mine, with no fight about, goes to make it safe
+mine_disarm = 3  # seconds to make a mine safe
+mine_dmg = 140  # an anti-tank mine on a hull
+ied_dmg = 70  # a roadside bomb
+terrain_look = 0  # 0 = voxel ground with sloped ramps (the test look), 1 = the smooth detailed ground (grass, mud, rock, asphalt)
+terrain_detail = 3  # ground mesh subdivisions per voxel: more = finer relief
+terrain_grain = 0.16  # small bumps in the ground, metres
+mud_patches = 0.4  # how much mud lies in hollows away from water
+forest_amount = 0.45  # share of the map under woods and forests
+forest_density = 0.26  # trees per cell inside a forest
+tree_scatter = 0.003  # lone trees per cell elsewhere
+# trees (iteration 91, js/trees.js): a standing trunk stops vehicles and is heavy cover; HE fells it, fire burns it
+tree_thin = 0.27  # share of the living trees young and thin enough for the MBT to push over (dead ones always are)
+tree_hide_dist = 18  # a soldier under a green crown is not seen from a vehicle farther than this (metres)
+tree_hits = 3  # AP or FRAG hits that bring a tree down (one HE does)
+tree_burn_s = 16  # seconds a crown burns before it stands charred
+tree_fire_r = 3.2  # metres a burning crown reaches the crowns round it
+tree_fire_spread = 0.06  # chance a half second each crown in reach catches (a thick wood burns through, a thin one dies out)
+tree_ignite = 0.8  # chance each crown in an incendiary's reach catches
+tree_catch = 0.25  # chance a half second a burning patch of ground lights the tree over it
+tree_smoke_r = 4  # a burning wood's smoke: a screen this wide nobody sees through (0: none)
+grass_tufts = 1.4  # dry grass tufts per grassy cell (looks only)
+stone_density = 0.04  # loose stones and boulders (looks only)
+terrain_smooth = 3  # blur passes over the hills: more = gentler ramps (cliffs stay)
+road_half_width = 3  # road is 2*this+1 voxels wide (map rule M4: 7 wide)
+road_shoulder = 6  # how far the 1-per-voxel ramp beside a road reaches
+camp_count = 5  # raider camps per run
+patrol_count = 8  # roaming raider patrols
+ruin_count = 10  # ruined buildings and walls
+struct_res = 4  # fine cells a metre in houses and blocks of flats (4 = 25 cm), read when a map is built (js/structs.js)
+struct_fill = 0.375  # share of a 1 m cell's fine cells that makes it solid for paths, cover and garrisons
+struct_ruin = 0.55  # how ruined the buildings stand at the start (0 whole, 1 stumps)
+struct_rubble = 1  # how high the rubble heaps under the ruins' holes
+struct_chip = 0.2  # metres a round chips off a wall where it strikes (heavy rounds 1.8 times)
+struct_settle = 0.3  # seconds between the chipped walls' updates (what falls, cover, paths, the drawn walls)
+industry_p = 0.6  # the chance a map holds an industrial zone (hangar, containers, steel water tower, walls, hedgehogs)
+pylon_gap = 30  # metres between the pylons of the power line across the map (0: none)
+trap_clusters = 2  # clusters of hedgehogs beside the roads a map
+city_tower = 0.2  # the chance a wide city lot holds a tower of 8 to 15 storeys (40% of them shot to a skeleton)
+statics_span = 1  # how far each material may reach out from what bears it (concrete 6 m, metal 4, wood 3, brick 1.5), times
+statics_load = 1  # the load a post or a wall carries before it is crushed, times
+statics_moment = 1  # the overhang (weight times metres) a post or a wall holds before it snaps, times
+statics_tip = 0.3  # metres the centre of what stands on a floor may lie outside what bears it before it tips over
+struct_dmg = 8  # a hit's strength on structures: this times its damage to struct_dmg_exp (cell integrity FMHP: concrete 60, brick 40, plaster 30, wood 30)
+struct_dmg_exp = 0.7  # how a bigger gun's damage counts on walls (1: in proportion)
+struct_he_r = 1.2  # a blast's reach on structures, times its radius (the damage falls off with the square of the distance)
+struct_ap_k = 1.6  # a piercing round's or a shaped charge's strength on each cell it crosses, times
+struct_ap_hole = 0.6  # the rim of a piercing round's hole, times its blast radius (a 105 makes a wider hole than a 25)
+struct_bullet = 6  # a bullet's damage on a wall cell, times its softness (heavy machine gun: 3 times)
+struct_weak = 0.8  # share of its load and moment a cell about to give way no longer bears
+model_veh_scale = 1  # V1 (models plan): vehicles are built in real metres and drawn at this scale; iteration 145: 1 unit = 1 m (was 0.8, a man stood 2.97 m against the vehicles)
+model_man_scale = 1.1  # iteration 145: the soldier's figure (1.64 tall) at this scale: 1.8 m, the same metres as the vehicles (was 1.45, 2.38 m)
+fig_scale = 1.3  # iteration 187: men on foot, dogs and bikes (rider and all) drawn this much larger than their metres, to read at the game's camera; only the drawing
+fig_scale_far = 1  # ... and this much more again with the camera pulled all the way back (cam_dist_max), in between with the zoom; 1 = the same size at every zoom
+fig_scale_far_steps = 4  # iteration 188: how many steps the selector under the minimap goes through, from 1 (off) to fig_scale_far's max in equal steps
+soldier_models = 1  # iteration 165: the soldiers built in Blender (js/soldiers.js) in play; 0 the code-built figures
+soldier_lod1 = 55  # iteration 165: metres from the camera past which a soldier is drawn with his LOD1 (about 40% of the triangles)
+soldier_lod2 = 115  # ... and with his LOD2 (about 14%), his animation stepped every other frame
+soldier_twist_rate = 5  # iteration 170: radians a second the torso turns (and tilts) toward its target: eased, no jumps
+soldier_tilt_sign = 1  # which way the chest's X axis tilts up (the rig's frame)
+soldier_tilt_lean = 1  # how much of the legs' clip's pelvis lean (its hips_pitch against the aim's) the chest takes back
+veh_rust = 0.75  # V6: rust patches and runs on the vehicles' paint
+veh_chip = 0.6  # V6: paint chipped to the bare steel
+veh_grime = 0.55  # V6: mud on the running gear and the lower hull, dust on top
+veh_dull = 0.3  # V6: how faded the vehicles' paint is
+veh_turret_toss = 0.75  # design/asset-pipeline.md: how often a vehicle blowing up throws its turret
+struct_wear = 0.7  # A4 (iteration 82): how worn everything built looks: stains, dust on top, wood gone grey
+struct_rust = 0.75  # A7: how much of the metal is rust, and its orange runs
+struct_streak = 0.35  # A4: dark streaks running down the walls
+struct_grime = 0.3  # A4: damp and dirt at the foot of the walls (the first 1.8 m)
+struct_cellvar = 0.22  # A4: how much each 25 cm cell differs from the next
+struct_peel = 0.8  # A4: plaster flaking off to the brick under it
+struct_dull = 0.35  # A4: how faded and grey the colours are
+struct_soot = 0.55  # A4: how black a wall over scorched ground goes
+win_frame = 0.35  # A5 (iteration 83): the share of windows that keep the wreck of their wooden frame
+roof_holes = 0.32  # A3: how much of a pitched roof has lost its tiles or sheets (more on a ruined house)
+rebar = 0.16  # A5 (iteration 84): the chance a broken concrete edge shows its bars (half that on a broken wall top)
+lived_ruin = 0.3  # A6 (iteration 85): the most a house people live in is ruined (its roof still on)
+lived_board = 0.7  # A6: the share of a lived-in house's windows boarded up (sandbagged by raiders)
+village_lived = 0.5  # A6: the chance a village still has people (its houses patched up)
+struct_crack_dark = 0.5  # how much darker the most cracked cells are drawn
+collapse_impact = 0.5  # how hard a falling piece strikes a roof or a wall it lands on: crater radius a cube root of m3, times its speed
+collapse_tip = 3  # metres a second (and a turn) a piece that tips over goes that way as it falls
+statics_iter = 3  # rounds of a collapse worked out a settle (the rest at the next one)
+struct_mesh_ms = 6  # milliseconds a frame may spend redrawing changed structures (at least one a frame)
+collapse_dmg = 80  # damage a falling piece does a cubic metre to whoever is under it (soldiers have inf_hp 30)
+collapse_cap = 3  # cubic metres of a piece that count for its damage at most
+collapse_veh = 0.35  # a light vehicle takes this share (then its roof armour, armor_top)
+collapse_heavy = 0.1  # a tank takes this share (then its roof armour)
+collapse_min = 0.06  # cubic metres below which a loose bit crumbles to dust instead of falling
+collapse_delay = 0.7  # seconds a failing structure creaks (dust, a groan) before it gives way, give or take half
+collapse_hinge = 1.6  # how fast a tall piece going over turns on its edge
+collapse_chunk = 2.6  # metres the blocks a piece breaks into when it lands at 7 m/s (harder: smaller; wood and metal: twice)
+collapse_frac = 0.15  # share of the cells along the cracks between blocks that break off as rubble
+collapse_block = 0.08  # cubic metres below which a block goes to rubble
+collapse_spread = 0.8  # metres the blocks scatter from where the piece lands, at 10 m/s
+collapse_g = 12  # how fast the pieces fall, m/s2
+rock_count = 12  # rounded rock outcrops (map rule M3: no pillars or arches)
+map_max_grade = 1.1
+map_cliff = 3  # a ground step at least this high is a cliff wall: never a slope, never driven (M1)
+rock_min_width = 7  # iteration 141: ground standing a cliff above the land round it must be at least this many metres wide; narrower pillars and slabs come down (0 = off)
+ramp_run = 2  # cells a ramp takes to climb 1 voxel: 2 = 1 m every 2 m, about 27 degrees (M1)
+biome_force = 0  # 0 = the campaign's biome; 1 desert, 2 forest, 3 ice, 4 burnt lands (testing)
+layout_force = 0  # 0 = the campaign's layout; 1 open lands, 2 farmland, 3 villages, 4 ruined city (testing)
+site_markers = 1  # 1 = floating labels over the garage, the camps and the exit once explored
+shape_force = 0  # 0 = the campaign's map shape; 1 open, 2 valley, 3 basin (testing)
+valley_width = 0.24  # a valley map's half width (share of the map side)
+wall_height = 14  # the rock walls round a valley or a basin
+# the natural land (iteration 80, js/land.js) and the water (js/water.js)
+land_warp = 18  # how far the rolling ground is pushed about (m): no straight lines, no grid
+land_erosion = 1  # rain wearing the land: gullies down the slopes, the valleys filled in
+land_erode_max = 2.5  # the most the rain cuts any place down (m)
+river_drop = 2.5  # how much a river's surface falls from where it enters the map to where it leaves (m)
+camp_high_k = 1  # how much raiders want the high ground for a camp (js/settle.js)
+pond_max = 3  # ponds a map keeps in its widest hollows (the lakes besides)
+pond_max_cells = 500  # a hollow wider than this (m2) stays dry: a pond is no inland sea
+pond_depth = 1.6  # the deepest a pond gets (m)
+land_pond_depth = 3  # the deepest a hollow fills with water (m); a hollow shallower than 1 m fills with earth
+water_deep = 1.3  # water this deep (m) is no way through, and drowns
+water_damp = 0.985  # how long a flow keeps going (each step of the water): lower settles a flood sooner
+water_pin = 3  # how fast a river comes back to its level (a second): it is fed from upstream
+water_hz = 20  # steps of the water a second
+water_current = 0.6  # a river's drawn current before the water has run (m/s)
+ground_warp = 0.45  # how far a cliff's edge wanders on the 25 cm grid (m)
+ground_rough = 0.5  # the little relief of open ground on the 25 cm grid (m; rock twice)
+river_chance = 0.65  # chance a sector without the river geography still has a river
+river_fords = 1  # fords on a river that is not the wide one (the wide river always has 2)
+bridges_on = 0  # iteration 137: 0 = a road crosses water by a ford (the bridges' look is on hold), 1 = by a bridge (js/bridges.js)
+ford_depth = 0.6  # metres of water over a ford's bed (under water_deep: a tank and a man wade it)
+bridge_rubble = 1  # a blown bridge deck lies this many metres under the water: a ford of wreckage, never a gap
+bridge_high = 8  # a bridge's deck stands at the higher bank, at most this many metres over its least height
+bridge_clear = 1.3  # metres a bridge's deck stands over the water at least (js/bridges.js)
+bridge_min_cells = 12  # a crossing over fewer road cells than this is a causeway of earth, not a bridge
+bridge_conc = 0.3  # chance a bridge out of the city is concrete rather than wood (js/bridges.js)
+bridge_wear = 0.7  # A8 (iteration 87): how much of a bridge is missing, broken or patched (planks, railings, parapets, plates)
+bridge_rebuilt = 0.35  # A8: chance a bridge of two spans or more has one rebuilt (logs on wood, steel girders on concrete)
+bridge_wood_len = 12  # B8 (iteration 137): a bridge longer than this (m) is not wooden; the bays and piers are the kit's (assets/voxspecs)
+bridge_steel_len = 40  # a bridge longer than this is a steel truss
+bridge_steel = 0.3  # chance a bridge longer than bridge_wood_len is a steel truss anyway
+terrace_on = 1  # iteration 136: the land settles on levels (1) or keeps its free relief (0)
+terrace_step = 4  # metres between two levels (iteration 148: 4, was 3: fewer, clearer tiers)
+terrace_levels = 2  # levels over the low ground at most (iteration 148: 2, was 3; approved 2-3 levels, at most 15 m) (a valley's or basin's rock wall one more)
+terrace_low_k = 0.2  # iteration 148: how much of its rolling the low ground keeps (1 = all, as before)
+terrace_share = 0.4  # the share of the dry land on the first level or above (half of it on the second, and so on)
+tower_max = 2  # iteration 136: towers on a city map at most (landmarks)
+tower_floors_min = 6  # a tower's storeys, least
+tower_floors_max = 8  # and most
+
+# ---- Iteration 138, the director's building rules (B1-B7, B9: design/vehicle-modules-v2.md) ----
+building_tint = 1  # B6: each building's wall material in its own shade (1) or all alike (0)
+infill_loss = 0.35  # B4: how much of a ruined frame's infill is gone, in patches (times its ruin)
+core_floors = 3  # B4: a frame block of this many storeys or more has a concrete stair core
+sag_chance = 0.8  # B4: the chance (times its ruin) a frame block lost a pillar and its slabs sag
+shell_bias = 0.7  # B5: the share of a building's breaches and shell holes on the side that faced the guns
+shell_stray = 0.25  # B5: the share of buildings hit from any side (the street fighting)
+street_w = 5  # B1: a city street's carriageway, metres between the sidewalks (a metre each)
+city_rows = 0.45  # B1: the share of city lots built as terraces of row houses (then flats 30%, frame blocks 17%, the rest empty)
+shop_share = 0.4  # B2: the share of row houses (and masonry flats) with a shop on the ground floor
+asph_broken = 0.2  # B7: how much of a city street's asphalt is broken to the gravel (a noise threshold)
+pave_broken = 0.06  # B1: the share of a sidewalk's slabs gone
+lamp_share = 0.6  # B7: the share of a city's street lamps still standing
+dumpster_share = 0.45  # B7: the chance of each of a city lot's two dumpsters
+plot_margin = 2  # B1: metres of yard between a village house and its plot's wall or fence (0: no plots)
+bell_h = 13  # B2: a village bell tower's height to its cornice (the roof and cross over it)
+pole_h = 7.5  # B7: a wooden power pole's height
+pole_gap = 18  # B7: road cells between two power poles along the main road (0: none)
+pylon_h = 22  # B9: a power-line pylon's height (was 13 m)
+wtower_h = 9  # B9: a water tower's legs, to its deck (was 6.5 m)
+geo_force = 0  # 0 = the campaign's geography; 1 ridges, 2 wide river, 3 plateaus, 4 hills (testing)
+ridge_height = 9  # how tall the ridges stand over the land (passes cut through)
+plateau_height = 6  # the plateaus' cliff height
+hills_k = 1.3  # the hills geography: how much taller the mountains grow

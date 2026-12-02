@@ -1,0 +1,26 @@
+# Rustline Commander - game data (ADR-0002). Edit by hand or with tools/balance/ (python tools/balance/server.py).
+# Units are in the field names: _m metres, _s seconds, _deg degrees, _mm millimetres, _mps metres a second, _k a multiplier.
+
+# Rules: ui. The interface layout (ADR-0002 §7): sizes and colours the presentation reads; it never changes the
+# game's rules. Texts are in locale/<language>.toml by key. Grows as the HUD and the menus are ported.
+[ui]
+
+# ---- Whole interface ----
+scale = 1.0  # every panel and text, x (the player sets it in the options)
+text_px = 13  # body text size
+label_px = 12  # labels over units and panel titles
+small_px = 10  # small print: counters, hints
+
+# ---- Colours by side and state (one place, so a colour-blind palette is one file) ----
+colour_ours = "#9fe3a0"  # our units, our tracers
+colour_horde = "#ff4a3a"  # the Horde
+colour_warn = "#ffd36a"  # warnings, the cage, a band that suspects
+colour_pinned = "#ff9a7a"  # a pinned man on his squad card
+
+# ---- Band symbols over the leader (F3 shows more) ----
+band_symbol_px = 26  # size of ? and ! over a band leader
+band_symbol_lift_px = 26  # how far over a leader's head (a man who is not the leader: 16)
+colour_band_suspicious = "#ffd84a"  # ? of a band that heard something
+colour_band_engaged = "#ff4a3a"  # ! of a band in a fight
+colour_band_search = "#ff4a3a"  # ? of a band that lost us
+colour_band_retreat = "#ffffff"  # arrow of a band that falls back

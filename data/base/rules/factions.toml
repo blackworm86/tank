@@ -1,0 +1,13 @@
+# Rustline Commander - game data (ADR-0002). Edit by hand or with tools/balance/ (python tools/balance/server.py).
+# Units are in the field names: _m metres, _s seconds, _deg degrees, _mm millimetres, _mps metres a second, _k a multiplier.
+
+# Rules: factions. From config.js (JS @d96207a); the keys an entry took are listed in data/EXTRACTION.md.
+[factions]
+
+# ---- Factions (js/factions.js) ----
+rep_friend = 30  # reputation at which a faction is a friend (and minus it, an enemy)
+rep_discount = 0.35  # price change at full reputation (friends pay less, enemies more)
+job_scrap = 45  # pay for a faction job (delivery, defence)
+raid_delay = 30  # seconds before the raid on the settlers' hamlet
+toll = 40  # the deserters' toll at their checkpoint
+scout_reveal = 60  # radius the rats' scouts reveal
