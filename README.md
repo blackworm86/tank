@@ -1,3 +1,101 @@
+# Rustline Commander: come provarlo su un altro computer
+
+Il gioco (Rust + Bevy) è in questo repository: `Cargo.toml`, `src/`, `config/game.toml`, `assets/`. La cartella
+`prototypes/rustline-commander/` è il vecchio prototipo in JavaScript. Più sotto c'è il README del modello dello
+studio, da cui il progetto è partito.
+
+**Serve:** Windows 10 (21H1 o successivo) o 11 a 64 bit, una scheda video con DirectX 12 o Vulkan, circa 10 GB liberi
+e internet. La prima volta ci vogliono 30-60 minuti in tutto, quasi tutti di download e compilazione.
+
+## Il modo automatico: uno script
+
+1. Apri il menu Start, scrivi `PowerShell` e apri **Windows PowerShell** (non serve come amministratore).
+2. Incolla questa riga e premi Invio:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -Command "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/blackworm86/tank/main/tools/installa-windows.ps1)))"
+   ```
+
+3. Quando Windows chiede il permesso di installare Visual Studio Build Tools, rispondi **Sì**.
+
+Lo script ([tools/installa-windows.ps1](tools/installa-windows.ps1)) fa da solo i cinque passi qui sotto e salta quelli
+già fatti:
+
+| Passo | Cosa installa | Con che cosa |
+|---|---|---|
+| 1 | Git | `winget install Git.Git` |
+| 2 | Visual Studio 2022 Build Tools, carico «Sviluppo di applicazioni desktop con C++» | `winget install Microsoft.VisualStudio.2022.BuildTools` |
+| 3 | Rust, toolchain stable per MSVC | `winget install Rustlang.Rustup`, poi `rustup default stable` |
+| 4 | il gioco, nella cartella `tank` della tua cartella utente | `git clone --depth 1` (o `git pull` se c'è già) |
+| 5 | compila e avvia | `cargo run --release` |
+
+Rilanciato più tardi, aggiorna il gioco all'ultima versione e lo riavvia. Opzioni:
+- `-SoloControllo` dice cosa c'è e cosa manca, senza installare niente;
+- `-NonAvviare` installa e compila senza avviare;
+- `-Cartella D:\giochi\tank` sceglie un'altra cartella.
+
+Per passarle, lancia lo script dalla cartella del gioco: `powershell -ExecutionPolicy Bypass -File .\tools\installa-windows.ps1 -SoloControllo`.
+
+Se manca `winget` (Windows 10 vecchio), installa **Programma di installazione app** dal Microsoft Store
+(https://apps.microsoft.com/detail/9NBLGGH4NNS1), riapri PowerShell e rilancia.
+
+## Il modo a mano, passo per passo
+
+### 1. Visual Studio Build Tools (il compilatore C++ che Rust usa su Windows)
+
+Rust su Windows usa il linker e le librerie di Microsoft. Senza, la compilazione si ferma con l'errore
+`linker 'link.exe' not found`. Non serve Visual Studio intero, bastano i Build Tools (gratuiti).
+
+1. Apri https://visualstudio.microsoft.com/it/visual-cpp-build-tools/ e premi **Scarica Build Tools**.
+2. Apri il file scaricato (`vs_BuildTools.exe`) e rispondi **Sì** al permesso di amministratore.
+3. Nella scheda **Carichi di lavoro** spunta **Sviluppo di applicazioni desktop con C++**. A destra, fra i dettagli,
+   devono essere spuntati almeno **MSVC v143 - VS 2022 C++ x64/x86 build tools** e **Windows 11 SDK** (o Windows 10
+   SDK). Lasciali come sono.
+4. Premi **Installa** (circa 2-3 GB, 10-20 minuti). Alla fine puoi chiudere il programma di installazione; non serve
+   riavviare.
+
+### 2. Rust
+
+1. Apri https://rustup.rs e scarica **rustup-init.exe** (64 bit).
+2. Avvialo. Si apre una finestra nera: se dice di aver trovato gli strumenti di Visual Studio, scrivi `1` e premi
+   Invio (installazione predefinita). Se dice che mancano, torna al passo 1.
+3. Alla fine chiudi la finestra. **Apri una PowerShell nuova** (quella vecchia non vede ancora Rust) e controlla:
+
+   ```powershell
+   cargo --version
+   ```
+
+   Deve rispondere `cargo 1.97.1` o più recente. Se è più vecchio, aggiorna con `rustup update`.
+
+### 3. Git
+
+Scarica e installa Git da https://git-scm.com/download/win; le opzioni predefinite vanno bene. Poi apri una
+PowerShell nuova.
+
+### 4. Scaricare il gioco e avviarlo
+
+In PowerShell, un comando alla volta:
+
+```powershell
+git clone --depth 1 https://github.com/blackworm86/tank.git
+```
+
+```powershell
+cd tank
+```
+
+```powershell
+cargo run --release
+```
+
+La prima compilazione scarica le librerie e dura 10-20 minuti; le volte dopo bastano pochi secondi. Per aggiornare
+alla versione più recente: `git pull`, poi di nuovo `cargo run --release`.
+
+Altre prove automatiche: `cargo run --release -- --collapse <cartella>` (il crollo della torre, con screenshot nella
+cartella data) e `cargo test --release` (i test).
+
+---
+
 <p align="center">
   <h1 align="center">Claude Code Game Studios</h1>
   <p align="center">
