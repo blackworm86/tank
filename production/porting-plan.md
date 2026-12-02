@@ -259,7 +259,32 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   - screenshot `production/qa/evidence/porting-p5-start.png`, `porting-p5-fight.png` (traccianti e barre dei
     feriti), `porting-p5-won.png` (il carro nell'anello dell'uscita, "MISSIONE COMPIUTA") e `porting-p5-lost.png`
     ("CARRO COMANDO PERDUTO").
-- **Prossima: la prova del direttore** sulla fetta verticale (`cargo run --release`), poi l'ordine delle fasi P6+.
+- **Prova del direttore** (2026-12-02). Mancano:
+  - l'acqua che riempie i crateri;
+  - i crolli realistici: oggi i palazzi alti si aprono "a banana" in blocchi rigidi da 8 m, invece di crollare
+    piano su piano come nelle demolizioni controllate;
+  - fumo e fuoco;
+  - i modelli veri di edifici e mezzi;
+  - i detriti lanciati dai colpi.
+
+  Ordine scelto: prima i crolli, poi il resto. Il progetto del crollo progressivo lo scrive una sessione Fable in
+  `design/collapse-progressive.md`; nel frattempo vanno avanti i detriti.
+- **P6, detriti dei colpi** (2026-12-02): ogni colpo che toglie voxel ne lancia fino a 48 come cubetti del colore del
+  loro materiale. Le regole sono quelle di `spawnDebris` del JS (combat.js:209-260), in `src/systems/debris.rs` con
+  la sezione `[debris]`:
+  - i cubetti volano via dal centro del cratere a 3-9 m/s e salgono a 3-10 m/s;
+  - rimbalzano sul terreno, tornano indietro contro i muri, si fermano e spariscono dopo circa 5 s;
+  - al massimo 600 in giro.
+
+  Le funzioni di danno (`hurt`, `he_sphere`, `ap_tunnel`) ora dicono quali voxel hanno tolto. Il disegno usa un
+  insieme di cubi che cresce e si riusa (`src/presentation/debris_view.rs`). I detriti non fanno danno e non tornano
+  voxel.
+
+  Prova: 214 test verdi, di cui 4 unitari e 1 di documentazione nuovi (lancio verso fuori e verso l'alto, riposo a terra e scomparsa, il
+  tetto dei 600, rimbalzo sul muro); il test del cratere controlla che ogni voxel tolto sia nella lista. Lo screenshot
+  è `production/qa/evidence/porting-p6-debris.png`. Con `--shot`: media 2,6 ms (382 fps), 0 frame sopra 16,6 ms.
+- **Prossima: i crolli progressivi**, quando `design/collapse-progressive.md` è approvato; poi fumo e fuoco, acqua,
+  modelli.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

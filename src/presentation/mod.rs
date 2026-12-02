@@ -2,6 +2,7 @@
 //! the gunner's sight, the measurement overlay and the screenshot run.
 
 pub mod camera;
+pub mod debris_view;
 pub mod hud;
 pub mod pieces_view;
 pub mod squad_view;
@@ -108,6 +109,7 @@ impl Plugin for PresentationPlugin {
             )
             .add_systems(Last, squad_view::drive_squad_run)
             .add_systems(Startup, hud::spawn_hud)
+            .add_systems(Update, debris_view::draw_debris)
             .add_systems(Update, (hud::update_hud, hud::draw_battle, hud::end_of_mission))
             .add_systems(Last, hud::drive_mission_run)
             .add_systems(Update, update_overlay)

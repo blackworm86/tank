@@ -117,26 +117,33 @@ fn hash01(x: i32, y: i32, z: i32) -> f32 {
     (h & 0xffff) as f32 / 65536.0
 }
 
-/// One voxel hurt by `amt` (structs.js cellHurt).
-pub fn hurt(world: &mut VoxelWorld, p: &DamageProps, v: IVec3, amt: f32) -> BlastOut {
+/// One voxel hurt by `amt` (structs.js cellHurt). A voxel removed is added to `gone` with its material, for the
+/// debris it throws.
+pub fn hurt(world: &mut VoxelWorld, p: &DamageProps, v: IVec3, amt: f32, gone: &mut Vec<(IVec3, u8)>) -> BlastOut {
     let (m, dmg) = world.get(v.x, v.y, v.z);
     let h = p.hp(m);
     if m == 0 || h <= 0.0 || amt <= 0.0 {
         return BlastOut::default();
     }
     let val = f32::from(dmg) + 255.0 * amt / h;
-    let (gone, write) = if val >= 255.0 { (1, (0, 0)) } else { (0, (m, val as u8)) };
+    let (gone_n, write) = if val >= 255.0 { (1, (0, 0)) } else { (0, (m, val as u8)) };
     if write == (m, dmg) {
         return BlastOut { touched: 1, ..Default::default() };
     }
     match world.set(v.x, v.y, v.z, write.0, write.1) {
-        Ok(()) => BlastOut { touched: 1, gone, refused: 0 },
+        Ok(()) => {
+            if gone_n == 1 {
+                gone.push((v, m));
+            }
+            BlastOut { touched: 1, gone: gone_n, refused: 0 }
+        }
         Err(_) => BlastOut { refused: 1, ..Default::default() },
     }
 }
 
-/// The HE sphere: centre and radius in voxels, strength `k`.
-pub fn he_sphere(world: &mut VoxelWorld, p: &DamageProps, cfg: &DamageCfg, c: Vec3, rad: f32, k: f32) -> BlastOut {
+/// The HE sphere: centre and radius in voxels, strength `k`; the voxels removed are added to `gone`.
+#[allow(clippy::too_many_arguments)]
+pub fn he_sphere(world: &mut VoxelWorld, p: &DamageProps, cfg: &DamageCfg, c: Vec3, rad: f32, k: f32, gone: &mut Vec<(IVec3, u8)>) -> BlastOut {
     let mut out = BlastOut::default();
     if rad <= 0.0 || k <= 0.0 {
         return out;
@@ -151,7 +158,7 @@ pub fn he_sphere(world: &mut VoxelWorld, p: &DamageProps, cfg: &DamageCfg, c: Ve
                     continue;
                 }
                 let f = (1.0 - d) * (1.0 - d) * (cfg.edge_min + hash01(x, y, z) * cfg.edge_span);
-                out += hurt(world, p, IVec3::new(x, y, z), k * f);
+                out += hurt(world, p, IVec3::new(x, y, z), k * f, gone);
             }
         }
     }
@@ -184,8 +191,19 @@ pub struct ApRound {
     pub k: f32,
 }
 
-/// An AP round from `start` along `dir` (voxels); `voxel_m` is the voxel side in metres.
-pub fn ap_tunnel(world: &mut VoxelWorld, p: &DamageProps, cfg: &DamageCfg, start: Vec3, dir: Vec3, round: ApRound, voxel_m: f32) -> ApOut {
+/// An AP round from `start` along `dir` (voxels); `voxel_m` is the voxel side in metres. The voxels removed are added
+/// to `gone`.
+#[allow(clippy::too_many_arguments)]
+pub fn ap_tunnel(
+    world: &mut VoxelWorld,
+    p: &DamageProps,
+    cfg: &DamageCfg,
+    start: Vec3,
+    dir: Vec3,
+    round: ApRound,
+    voxel_m: f32,
+    gone: &mut Vec<(IVec3, u8)>,
+) -> ApOut {
     let mut out = ApOut::default();
     let u = dir.normalize_or_zero();
     if u == Vec3::ZERO {
@@ -229,11 +247,11 @@ pub fn ap_tunnel(world: &mut VoxelWorld, p: &DamageProps, cfg: &DamageCfg, start
     let rim = (round.rad * cfg.struct_ap_hole).max(cfg.ap_rim_min);
     for &(v, left) in &path {
         let a = round.k * cfg.struct_ap_k * left;
-        out.hit += hurt(world, p, v, a);
-        out.hit += he_sphere(world, p, cfg, v.as_vec3() + Vec3::splat(0.5), rim, a * cfg.ap_rim_k);
+        out.hit += hurt(world, p, v, a, gone);
+        out.hit += he_sphere(world, p, cfg, v.as_vec3() + Vec3::splat(0.5), rim, a * cfg.ap_rim_k, gone);
     }
     let burst = (round.rad * cfg.struct_he_r).max(cfg.ap_burst_min_m / voxel_m);
-    out.hit += he_sphere(world, p, cfg, pos, burst, round.k * cfg.ap_burst_k);
+    out.hit += he_sphere(world, p, cfg, pos, burst, round.k * cfg.ap_burst_k, gone);
     out
 }
 
@@ -316,7 +334,9 @@ mod tests {
         let s = setup();
         let mut w = block(s.mats.id_of(name).unwrap());
         let rad = 2.1 * s.dc.struct_he_r / s.vm;
-        let out = he_sphere(&mut w, &s.p, &s.dc, Vec3::splat(32.0), rad, strength(&s.dc, 110.0));
+        let mut gone = Vec::new();
+        let out = he_sphere(&mut w, &s.p, &s.dc, Vec3::splat(32.0), rad, strength(&s.dc, 110.0), &mut gone);
+        assert_eq!(gone.len(), out.gone, "every voxel removed is listed");
         (equivalent_radius(out.gone), out)
     }
 
@@ -353,7 +373,7 @@ mod tests {
             }
         }
         let round = ApRound { pen_mm: 110.0, rad: 2.1 / s.vm, k: strength(&s.dc, 110.0) };
-        let o = ap_tunnel(&mut w, &s.p, &s.dc, Vec3::new(10.25, 30.5, 30.5), Vec3::X, round, s.vm);
+        let o = ap_tunnel(&mut w, &s.p, &s.dc, Vec3::new(10.25, 30.5, 30.5), Vec3::X, round, s.vm, &mut Vec::new());
         let arm = s.p.armor_mm(rock);
         assert!((o.depth - 110.0 / arm).abs() < 1e-3, "depth {} voxels", o.depth);
         assert_eq!(o.pen_left, 0.0, "it stops in the rock");

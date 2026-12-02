@@ -6,6 +6,7 @@
 //! the voxels. The presentation layer writes the controls and draws the results; it never changes the rules.
 
 pub mod combat;
+pub mod debris;
 pub mod destruction;
 pub mod gunnery;
 pub mod infantry;
@@ -102,6 +103,7 @@ impl Plugin for SystemsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<PlayerControls>()
             .init_resource::<ShotStats>()
+            .insert_resource(debris::Debris::new(0xdeb7_15))
             .init_resource::<SquadOrders>()
             .add_message::<Blast>()
             .add_systems(Startup, (spawn_tank, start_destruction).after(WorldSet::Generate))
@@ -114,7 +116,8 @@ impl Plugin for SystemsPlugin {
             .add_systems(FixedUpdate, destruction_pre.in_set(PlaySet::Destruction).run_if(resource_exists::<Destruction>))
             .add_systems(FixedUpdate, destruction_post.after(WorldSet::Commit).run_if(resource_exists::<Destruction>))
             .add_systems(FixedUpdate, drive_tank.in_set(PlaySet::Tank).run_if(resource_exists::<VoxelMap>))
-            .add_systems(FixedUpdate, fly_shells.in_set(PlaySet::Shells).run_if(resource_exists::<VoxelMap>));
+            .add_systems(FixedUpdate, fly_shells.in_set(PlaySet::Shells).run_if(resource_exists::<VoxelMap>))
+            .add_systems(FixedUpdate, fly_debris.after(fly_shells).in_set(PlaySet::Shells).run_if(resource_exists::<VoxelMap>));
     }
 }
 
@@ -233,6 +236,14 @@ fn start_destruction(mut commands: Commands, cfg: Res<GameConfig>, map: Option<R
     }
 }
 
+/// Each fixed step after the shells: the chips fly, bounce and come to rest on the tops of the world (P6).
+fn fly_debris(cfg: Res<GameConfig>, map: Res<VoxelMap>, time: Res<Time>, mut debris: ResMut<debris::Debris>) {
+    if debris.chips.is_empty() {
+        return;
+    }
+    debris.step(&cfg.debris, |x, z| map.height_at(x, z), time.delta_secs());
+}
+
 /// Each fixed step after the shells, before the commit: falls, births, physics, impacts and set-downs.
 fn destruction_pre(mut map: ResMut<VoxelMap>, time: Res<Time>, mut d: ResMut<Destruction>) {
     d.pre_commit(&mut map, time.delta_secs());
@@ -286,6 +297,8 @@ fn fly_shells(
     mut blasts: MessageWriter<Blast>,
     mut battle: Option<ResMut<Battle>>,
     mut inf: Option<ResMut<Infantry>>,
+    mut debris: ResMut<debris::Debris>,
+    mut gone: Local<Vec<(IVec3, u8)>>,
     tanks: Query<&Tank>,
     mut q: Query<(Entity, &mut Shell)>,
 ) {
@@ -299,7 +312,10 @@ fn fly_shells(
                 let Some(def) = cfg.shell.get(shell.kind) else { continue };
                 let t0 = Instant::now();
                 let range = (at.xz() - shell.origin).length();
-                let out = explode(&mut map, &cfg.damage, &cfg.gun, def, at, shell.vel, range);
+                gone.clear();
+                let out = explode(&mut map, &cfg.damage, &cfg.gun, def, at, shell.vel, range, &mut gone);
+                // The surface it struck flies out of the crater as chips (P6).
+                debris.spawn(&cfg.debris, &gone, at, map.voxel_m);
                 map.world.commit(cfg.world.skip_boxes_per_commit);
                 let ms = t0.elapsed().as_secs_f64() * 1000.0;
                 stats.blasts += 1;

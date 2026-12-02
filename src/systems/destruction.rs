@@ -99,6 +99,7 @@ pub struct Destruction {
     rubble: [u8; 256],
     damage: DamageCfg,
     crater_k: f32,
+    crater_gone: Vec<(IVec3, u8)>,
     family: u32,
     seed: u64,
     min_block: u32,
@@ -137,6 +138,7 @@ impl Destruction {
             rubble: map.materials.rubble_ids()?,
             damage: damage.clone(),
             crater_k: strength(damage, crater_dmg),
+            crater_gone: Vec::new(),
             family: 0,
             seed: 0,
             min_block: cc.collapse_block,
@@ -368,7 +370,8 @@ impl Destruction {
             if imp.on_tile && n >= cc.crater_min && imp.v > cc.crater_v {
                 let r_m = (cc.collapse_impact * (n as f32 * vm.powi(3)).cbrt() * imp.v / 7.0).min(cc.crater_max_m);
                 let c = imp.at / vm;
-                he_sphere(&mut map.world, &map.props, &self.damage, c, r_m / vm, self.crater_k);
+                he_sphere(&mut map.world, &map.props, &self.damage, c, r_m / vm, self.crater_k, &mut self.crater_gone);
+                self.crater_gone.clear();
                 let r = Vec3::splat(r_m / vm + 1.0);
                 self.phys.note_box((c - r).floor().as_ivec3(), (c + r).ceil().as_ivec3());
                 self.puffs.push(imp.at);
