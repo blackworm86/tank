@@ -123,7 +123,55 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
 
   Nota: il carro nasce nel punto asciutto più vicino al centro, rivolto a sud. Su qualche seme guarda subito una riva
   e va fatto girare in retromarcia, come nel JS.
-- **Prossima: P3**, distruzione e crolli.
+- **P3 fatto** (2026-12-02): gli edifici, la statica e i crolli, riscritti dall'S4 dello spike (S4-SOLVER.md, con le
+  correzioni S4.7-S4.8). I numeri sono in `config/game.toml`: i materiali costruiti, poi `[structures]`, `[collapse]`,
+  `[physics]` e `[collapse_run]`, ognuno con la sua fonte.
+  - La mappa ha i suoi edifici (`src/world/structures.rs`): la fila di prova (torre di 12 piani, casa di mattoni,
+    torre dell'acqua) a ovest del centro e 20 edifici a scatola lontani dal centro, dove nasce il carro. Ogni edificio
+    è una zona.
+  - Il solutore (`src/world/collapse.rs`, `statics.rs`) copia la zona toccata, cerca i pezzi staccati e fa i giri di
+    statica del JS (`structCheck`) su un thread di lavoro. Lo scricchiolio dura 0,35-1,05 s, poi la caduta piano per
+    piano.
+  - I pezzi sono corpi Rapier (`src/systems/physics.rs`) su piastrelle di 8 m fatte di scatole. Gli urti spezzano
+    vicino al punto e scavano crateri; i pezzi fermi si posano nel mondo a fette e le macerie si versano a cumulo
+    (`src/world/settle.rs`). Il regolatore tiene la fisica sotto i 2,5 ms.
+  - `src/systems/destruction.rs` tiene insieme tutto in un passo fisso, nell'ordine dello spike. I pezzi si vedono come
+    mesh dei loro voxel, illuminate come il mondo (`src/presentation/pieces_view.rs`).
+  - Due correzioni rispetto allo spike, ognuna con il suo test di regressione visto fallire prima:
+    - una caduta riversa come macerie la metà dei voxel schiacciati arrotondata per difetto. Prima un voxel che cedeva
+      da solo tornava dov'era e cedeva di nuovo senza fine (la casa scricchiolava per sempre);
+    - ciò che il solutore toglie col registro spento segna le zone accanto. Prima le macerie appoggiate a un pezzo che
+      partiva restavano sospese.
+  - Il comando `--collapse <cartella>` fa la prova da solo: inquadra la fila, taglia i pilastri sud della torre e
+    l'angolo della casa, scatta tre screenshot, stampa i controlli ed esce con errore se uno fallisce.
+
+  Non ancora portati: i ponti (B8, in attesa), il fuoco che fa crollare (P6+ con fuoco e fumo), la polvere visibile (i
+  punti ci sono in `Destruction::puffs`, il fumo arriva in P6+). I colpi del carro scavano già gli edifici, e la statica
+  li fa crollare.
+
+  §14 punto 7 dello spike (l'angolo della casa che non cade per un solo HE) resta com'è: la regola del JS tiene appeso
+  ciò che ha un voxel qualunque sopra. Il taglio a L lo fa cadere. È da rivedere col direttore quando arrivano i colpi
+  sulle case in partita.
+
+  Comportamento noto: le rovine che cadono nell'impronta del loro edificio restano sotto la statica dell'edificio
+  (§14 punto 6). Si assestano di solito in 20-40 s; di rado scricchiolano fino a un minuto. I test aspettano fino a
+  150 s, la corsa automatica fino a 120 s.
+
+  La prova:
+  - `cargo test --release`: 183 test verdi (139 unitari, 3 di avvio, 2 sul carro, 3 sui crolli in `tests/collapse.rs`,
+    36 di documentazione). I crolli girano in linea, con la mappa vera del seme 1955 e con quella del seme
+    3610694171, dove la casa scricchiolava per sempre;
+  - i controlli automatici di S4-SOLVER.md §11 su torre, casa ed entrambe: 0 voxel sospesi, conservazione 91,7-99,8 %,
+    0 pezzi vivi alla fine, ultima posa 1,5-8,5 s dopo l'ultimo urto;
+  - `--collapse`, tre corse su tre mappe: tutti i controlli superati. Fine 21-25 s dopo i tagli, 44-66 pezzi nati,
+    203-235 pose, media 2,0-2,4 ms (420-509 fps), p99 2,6-3,1 ms. Modifiche del passo al massimo 1,6-1,8 ms (tetto
+    4 ms), passo di fisica al massimo 3,6-4,2 ms. Un frame per corsa supera 16,6 ms (40-55 ms): è il frame del taglio,
+    dove la corsa conta i voxel di partenza (33 milioni di letture) per la conservazione. È il costo della misura, non
+    del gioco;
+  - smoke con i crolli attivi: media 2,5 ms (393 fps), p99 3,5 ms, peggiore 5,5 ms, 0 frame sopra 16,6 ms;
+  - screenshot `production/qa/evidence/porting-p3-before.png`, `porting-p3-fall.png` (la torre si stacca in pezzi) e
+    `porting-p3-after.png` (la torre a terra verso sud, macerie e pezzi posati, l'angolo della casa caduto).
+- **Prossima: P4**, la squadra di fanteria.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

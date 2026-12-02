@@ -133,7 +133,7 @@ pub fn script_controls(
     tanks: Query<&Tank>,
     mut c: ResMut<PlayerControls>,
 ) {
-    if matches!(*mode, RunMode::Play) {
+    if !matches!(*mode, RunMode::Smoke { .. } | RunMode::Shot { .. }) {
         return;
     }
     let Ok(tank) = tanks.single() else { return };

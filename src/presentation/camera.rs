@@ -154,9 +154,14 @@ pub fn follow_tank(
     time: Res<Time>,
     fixed: Res<Time<Fixed>>,
     controls: Res<PlayerControls>,
+    mode: Res<crate::core::RunMode>,
     tanks: Query<(&Tank, &TankPrev)>,
     mut q: Query<&mut RtsCamera>,
 ) {
+    // The collapse run frames the test row itself.
+    if matches!(*mode, crate::core::RunMode::Collapse { .. }) {
+        return;
+    }
     let c = &cfg.camera;
     let Ok((tank, prev)) = tanks.single() else { return };
     let a = fixed.overstep_fraction();

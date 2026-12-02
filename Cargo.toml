@@ -23,6 +23,10 @@ path = "src/main.rs"
 [dependencies]
 # Pinned with `=`: they change only with a new ADR (ADR-0001, Decision 1).
 bevy = { version = "=0.20.1" }
+# P3: the collapses' physics (ADR-0001, Decision 1). Rapier through its Bevy crate; the game steps the rapier3d pipeline
+# itself (re-exported as bevy_rapier3d::rapier) to cap and time its steps, as the voxel spike did (S4-SOLVER.md
+# section 12). The plugin's systems are not used.
+bevy_rapier3d = { version = "=0.37.0", default-features = false, features = ["dim3", "profiler", "parallel"] }
 serde = { version = "1", features = ["derive"] }
 toml = "0.9"
 

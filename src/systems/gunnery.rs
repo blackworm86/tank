@@ -417,7 +417,7 @@ mod tests {
         world.flush_skip();
         world.take_changed();
         let props = DamageProps::new(&materials);
-        VoxelMap { world, voxel_m: vm, materials, ids, props, seed: 0, gen_ms: 0.0 }
+        VoxelMap { world, voxel_m: vm, materials, ids, props, zones: Vec::new(), missing: Vec::new(), seed: 0, gen_ms: 0.0 }
     }
 
     fn setup() -> (GameConfig, VoxelMap, Tank) {

@@ -9,6 +9,10 @@
 //! then compacts those cells, frees the bricks they no longer need, updates the heights and the skip distances, and
 //! lists the cells the GPU must receive ([`VoxelWorld::take_changed`]). This is the voxel spike's S3.1 and S4.5 code
 //! (`voxel.rs`), rewritten.
+//!
+//! P3, the collapses: every material has a [`VoxelKind`] (air-like, natural ground, built). While tracking is on,
+//! [`VoxelWorld::set`] logs what each change did to its column ([`Edit`]): the collapse solver reads the log to mark
+//! the zones a change touches (the spike's S4.1, S4-SOLVER.md section 4).
 
 use std::{collections::VecDeque, fmt};
 
@@ -69,6 +73,68 @@ impl Cell {
     }
 }
 
+/// What a material is to the collapses (S4-SOLVER.md section 3).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum VoxelKind {
+    /// Air, and water: nothing rests on it and it holds nothing up.
+    #[default]
+    Empty,
+    /// Natural ground: it never falls and it anchors what is built on it or beside it.
+    Natural,
+    /// Built: it stands only while the statics hold it.
+    Built,
+}
+
+/// What a logged change did to a voxel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EditKind {
+    /// A solid voxel was taken out (or became water).
+    Removed,
+    /// A solid voxel only took damage.
+    Damaged,
+    /// A built voxel appeared where there was none, or a voxel changed material.
+    Added,
+}
+
+/// One logged change: the column (`x + X * z`) and what happened there, packed in 32 bits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Edit(u32);
+
+const EDIT_SHIFT: u32 = 30;
+const EDIT_COL: u32 = (1 << EDIT_SHIFT) - 1;
+
+impl Edit {
+    /// A change of `kind` in column `col`.
+    ///
+    /// ```
+    /// use rustline::world::brickmap::{Edit, EditKind};
+    /// let e = Edit::new(12_345, EditKind::Damaged);
+    /// assert_eq!((e.column(), e.kind()), (12_345, EditKind::Damaged));
+    /// ```
+    pub fn new(col: usize, kind: EditKind) -> Self {
+        let k = match kind {
+            EditKind::Removed => 1,
+            EditKind::Damaged => 2,
+            EditKind::Added => 3,
+        };
+        Self((col as u32 & EDIT_COL) | (k << EDIT_SHIFT))
+    }
+
+    /// The column, `x + X * z`.
+    pub fn column(self) -> usize {
+        (self.0 & EDIT_COL) as usize
+    }
+
+    /// What happened.
+    pub fn kind(self) -> EditKind {
+        match self.0 >> EDIT_SHIFT {
+            1 => EditKind::Removed,
+            2 => EditKind::Damaged,
+            _ => EditKind::Added,
+        }
+    }
+}
+
 /// Why the world could not be built.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BrickmapError {
@@ -122,6 +188,11 @@ pub struct VoxelWorld {
     changed: Vec<u32>,
     /// Inclusive cell boxes whose skip distances wait for their exact recompute, oldest first.
     skip_queue: VecDeque<([i32; 3], [i32; 3])>,
+    /// What each material id is to the collapses.
+    kinds: [VoxelKind; 256],
+    /// Whether [`VoxelWorld::set`] logs its changes, and the log.
+    track: bool,
+    edits: Vec<Edit>,
 }
 
 /// `dirty_flag`: the cell is clean, was solid, or was air when first touched.
@@ -156,7 +227,91 @@ impl VoxelWorld {
             dirty: Vec::new(),
             changed: Vec::new(),
             skip_queue: VecDeque::new(),
+            kinds: std::array::from_fn(|i| if i == 0 { VoxelKind::Empty } else { VoxelKind::Natural }),
+            track: false,
+            edits: Vec::new(),
         })
+    }
+
+    /// Sets what each material id is to the collapses (id 0 stays air). Until called, every id but 0 is natural.
+    pub fn set_kinds(&mut self, kinds: [VoxelKind; 256]) {
+        self.kinds = kinds;
+        self.kinds[0] = VoxelKind::Empty;
+    }
+
+    /// What material `m` is to the collapses.
+    pub fn kind(&self, m: u8) -> VoxelKind {
+        self.kinds[m as usize]
+    }
+
+    /// Solid for the collapses: neither air nor water.
+    pub fn is_solid(&self, m: u8) -> bool {
+        self.kinds[m as usize] != VoxelKind::Empty
+    }
+
+    /// Built for the collapses.
+    pub fn is_built(&self, m: u8) -> bool {
+        self.kinds[m as usize] == VoxelKind::Built
+    }
+
+    /// Turns the log of changes on or off; returns whether it was on.
+    pub fn set_tracking(&mut self, on: bool) -> bool {
+        std::mem::replace(&mut self.track, on)
+    }
+
+    /// The changes logged since the last [`VoxelWorld::take_edits`].
+    pub fn edits(&self) -> &[Edit] {
+        &self.edits
+    }
+
+    /// Moves the logged changes into `out` (cleared first) and empties the log; the two vectors swap, so neither
+    /// allocates once warm.
+    pub fn take_edits(&mut self, out: &mut Vec<Edit>) {
+        out.clear();
+        std::mem::swap(out, &mut self.edits);
+    }
+
+    /// What changing voxel `old` into `new` did, for the log (`None`: nothing the collapses care about).
+    fn edit_kind(&self, old: (u8, u8), new: (u8, u8)) -> Option<EditKind> {
+        match (self.is_solid(old.0), self.is_solid(new.0)) {
+            (true, false) => Some(EditKind::Removed),
+            (false, true) => self.is_built(new.0).then_some(EditKind::Added),
+            (true, true) if old.0 != new.0 => Some(EditKind::Added),
+            (true, true) if old.1 != new.1 => Some(EditKind::Damaged),
+            _ => None,
+        }
+    }
+
+    /// Fills the box [lo, hi) with material `m`, undamaged (air with 0), through [`VoxelWorld::set`].
+    ///
+    /// ```
+    /// use rustline::world::brickmap::VoxelWorld;
+    /// let mut w = VoxelWorld::new([16, 16, 16], 8).unwrap();
+    /// w.fill_box([1, 2, 3], [4, 5, 6], 9).unwrap();
+    /// assert_eq!((w.get(1, 2, 3), w.get(3, 4, 5), w.get(4, 4, 5)), ((9, 0), (9, 0), (0, 0)));
+    /// ```
+    pub fn fill_box(&mut self, lo: [i32; 3], hi: [i32; 3], m: u8) -> Result<(), BrickmapError> {
+        for z in lo[2]..hi[2] {
+            for y in lo[1]..hi[1] {
+                for x in lo[0]..hi[0] {
+                    self.set(x, y, z, m, 0)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The materials of the box of `n` voxels from `lo` (air outside the world), laid out `x + nx * (y + ny * z)`.
+    pub fn copy_mats(&self, lo: [i32; 3], n: [usize; 3]) -> Vec<u8> {
+        let mut out = Vec::with_capacity(n[0] * n[1] * n[2]);
+        for z in 0..n[2] as i32 {
+            for y in 0..n[1] as i32 {
+                for x in 0..n[0] as i32 {
+                    out.push(self.get(lo[0] + x, lo[1] + y, lo[2] + z).0);
+                }
+            }
+        }
+        out
     }
 
     /// Size in voxels.
@@ -297,6 +452,17 @@ impl VoxelWorld {
         let c = self.cell_index(x / B, y / B, z / B);
         let dmg = if m == 0 { 0 } else { dmg };
         let cell = self.cell(c);
+        let li = 2 * ((x % B) + B * ((y % B) + B * (z % B)));
+        if self.track {
+            let old = match cell {
+                Cell::Empty(_) => (0, 0),
+                Cell::Uniform(u) => (u, 0),
+                Cell::Brick(b) => (self.bricks[b as usize * BRICK_BYTES + li], self.bricks[b as usize * BRICK_BYTES + li + 1]),
+            };
+            if let Some(k) = self.edit_kind(old, (m, dmg)) {
+                self.edits.push(Edit::new(x + self.dims[0] * z, k));
+            }
+        }
         let b = match cell {
             Cell::Empty(_) if m == 0 => return Ok(()),
             Cell::Uniform(u) if u == m && dmg == 0 => return Ok(()),
@@ -309,7 +475,7 @@ impl VoxelWorld {
             self.dirty.push(c as u32);
         }
         self.grid[c] = Cell::Brick(b).encode();
-        let o = b as usize * BRICK_BYTES + 2 * ((x % B) + B * ((y % B) + B * (z % B)));
+        let o = b as usize * BRICK_BYTES + li;
         self.bricks[o] = m;
         self.bricks[o + 1] = dmg;
         Ok(())
@@ -394,6 +560,11 @@ impl VoxelWorld {
             self.rebuild_skip_box(a, b);
         }
         list.len()
+    }
+
+    /// Whether edits wait for [`Self::commit`].
+    pub fn has_dirty(&self) -> bool {
+        !self.dirty.is_empty()
     }
 
     /// Boxes of skip distances still waiting for their exact recompute.
@@ -730,5 +901,38 @@ mod tests {
         w.put_cell(0, 0, 0, &cell_of(1)).unwrap();
         let s = w.stats();
         assert_eq!((s.cells, s.uniform, s.empty, s.bricks), (2, 1, 1, 0));
+    }
+
+    #[test]
+    fn tracking_logs_what_each_change_did_to_its_column() {
+        let mut w = ground();
+        let mut kinds = [VoxelKind::Natural; 256];
+        let (water, conc) = (7usize, 17usize);
+        kinds[water] = VoxelKind::Empty;
+        kinds[conc] = VoxelKind::Built;
+        w.set_kinds(kinds);
+        w.set(1, 1, 1, conc as u8, 0).unwrap();
+        assert!(w.edits().is_empty(), "nothing is logged while tracking is off");
+        w.set_tracking(true);
+        w.set(1, 1, 1, conc as u8, 90).unwrap();
+        w.set(2, 1, 2, 0, 0).unwrap();
+        w.set(3, 10, 3, conc as u8, 0).unwrap();
+        w.set(4, 10, 4, 3, 0).unwrap();
+        w.set(5, 1, 5, water as u8, 0).unwrap();
+        let mut log = Vec::new();
+        w.take_edits(&mut log);
+        let got: Vec<(usize, EditKind)> = log.iter().map(|e| (e.column(), e.kind())).collect();
+        let nx = w.dims()[0];
+        assert_eq!(
+            got,
+            vec![
+                (1 + nx, EditKind::Damaged),
+                (2 + 2 * nx, EditKind::Removed),
+                (3 + 3 * nx, EditKind::Added),
+                (5 + 5 * nx, EditKind::Removed),
+            ],
+            "natural ground appearing is not an addition; water counts as air"
+        );
+        assert!(w.edits().is_empty(), "the log starts again");
     }
 }

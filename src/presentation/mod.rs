@@ -2,6 +2,7 @@
 //! the gunner's sight, the measurement overlay and the screenshot run.
 
 pub mod camera;
+pub mod pieces_view;
 pub mod tank_view;
 pub mod voxel_render;
 
@@ -20,7 +21,12 @@ use bevy::{
 use crate::{
     config::{GameConfig, WindowCfg},
     core::{FrameStats, GameSeed, RunMode, summary_line},
-    systems::{ShotStats, gunnery::Gun, tank::Tank},
+    systems::{
+        ShotStats,
+        destruction::{self, Before, Destruction},
+        gunnery::Gun,
+        tank::Tank,
+    },
     world::{VoxelMap, WorldSet},
 };
 use tank_view::SightOnTop;
@@ -84,13 +90,14 @@ impl Plugin for PresentationPlugin {
                     tank_view::spawn_flashes,
                     tank_view::fade_flashes,
                     tank_view::draw_sight,
+                    pieces_view::draw_pieces,
                     voxel_render::queue_voxel_uploads,
                     (camera::rts_control, camera::follow_tank, camera::rts_apply).chain(),
                 )
                     .run_if(resource_exists::<VoxelMap>),
             )
             .add_systems(Update, update_overlay)
-            .add_systems(Last, (drive_shot_run, report_shots));
+            .add_systems(Last, (drive_shot_run, report_shots, drive_collapse_run));
         if let Some(render) = app.get_sub_app_mut(RenderApp) {
             render
                 .insert_resource(uploads)
@@ -122,6 +129,7 @@ fn update_overlay(
     seed: Res<GameSeed>,
     map: Option<Res<VoxelMap>>,
     shots: Res<ShotStats>,
+    destruction: Option<Res<Destruction>>,
     tanks: Query<(&Tank, &Gun)>,
     mut q: Query<&mut Text, With<OverlayText>>,
 ) {
@@ -130,7 +138,7 @@ fn update_overlay(
     let ms = smoothed(&diagnostics, &FrameTimeDiagnosticsPlugin::FRAME_TIME);
     let t = &mut text.0;
     t.clear();
-    let _ = writeln!(t, "Rustline Commander, P2 carro");
+    let _ = writeln!(t, "Rustline Commander, P3 crolli");
     let _ = writeln!(t, "{fps:.0} fps   {ms:.2} ms per frame");
     if stats.warming_up() {
         let _ = writeln!(t, "riscaldamento...");
@@ -167,6 +175,22 @@ fn update_overlay(
             );
         }
     }
+    if let Some(d) = destruction.as_deref()
+        && d.stats.creaks + d.stats.births > 0
+    {
+        let s = &d.stats;
+        let _ = write!(
+            t,
+            "\ncrolli: {} pezzi vivi ({} svegli), {} nati, {} rotture, {} pose, {} voxel di macerie; fisica {:.2} ms",
+            d.phys.pieces.len(),
+            d.last_step.awake,
+            s.births,
+            s.breaks,
+            s.set_downs,
+            s.poured,
+            d.last_step.step_ms
+        );
+    }
     let _ = write!(t, "\nWASD guida, Bloc Maiusc passo/veloce, mouse mira, clic spara, Tab colpo, Q/E ruota, rotella zoom");
 }
 
@@ -188,6 +212,7 @@ fn report_shots(
         RunMode::Play => return,
         RunMode::Smoke { frames } => *frames,
         RunMode::Shot { at, .. } => *at,
+        RunMode::Collapse { .. } => return,
     };
     // Once, on the run's last frame (the frame counter may tick before or after this system in Last).
     if frames.0 >= last && !*done {
@@ -219,5 +244,98 @@ fn drive_shot_run(
     }
     if frames.0 >= at.saturating_add(*exit_after) {
         exit.write(AppExit::Success);
+    }
+}
+
+/// Where the collapse run is.
+#[derive(Default)]
+struct CollapseRun {
+    /// 0 waiting, 1 shot before taken, 2 cut, 3 fall shot taken, 4 over (waiting to exit).
+    phase: u8,
+    cut_t: f32,
+    quiet: f32,
+    before: Option<(Before, usize)>,
+    exit_at: u32,
+    pass: bool,
+}
+
+/// The collapse run (`--collapse <folder>`, P3): the camera on the test row, a screenshot, the cuts, a screenshot of the
+/// fall, and once nothing moves (or at the timeout) a last screenshot, the checks of S4-SOLVER.md section 11 and the
+/// frame numbers; it exits with an error when a check fails.
+#[allow(clippy::too_many_arguments)]
+fn drive_collapse_run(
+    mode: Res<RunMode>,
+    cfg: Res<GameConfig>,
+    time: Res<Time>,
+    frames: Res<FrameCount>,
+    stats: Res<FrameStats>,
+    map: Option<ResMut<VoxelMap>>,
+    d: Option<Res<Destruction>>,
+    mut rigs: Query<&mut camera::RtsCamera>,
+    mut commands: Commands,
+    mut exit: MessageWriter<AppExit>,
+    mut st: Local<CollapseRun>,
+) {
+    let RunMode::Collapse { dir, exit_after } = &*mode else { return };
+    let (Some(mut map), Some(d)) = (map, d) else { return };
+    let r = &cfg.collapse_run;
+    if let Some(z) = map.zones.iter().find(|z| z.name == r.focus_zone) {
+        let vm = map.voxel_m;
+        let c = Vec2::new((z.lo[0] + z.hi[0]) as f32, (z.lo[2] + z.hi[2]) as f32) * 0.5 * vm;
+        for mut rig in &mut rigs {
+            rig.focus = c;
+            rig.focus_y = z.base as f32 * vm;
+            rig.dist = r.cam_dist_m;
+            rig.yaw = r.cam_yaw_deg.to_radians();
+            rig.yaw_target = rig.yaw;
+        }
+    }
+    let shot = |commands: &mut Commands, name: &str| {
+        let _ = fs::create_dir_all(dir);
+        commands.spawn(Screenshot::primary_window()).observe(save_to_disk(dir.join(name)));
+    };
+    let t = time.elapsed_secs();
+    match st.phase {
+        0 if t >= r.cut_after_s - 0.5 => {
+            shot(&mut commands, "porting-p3-before.png");
+            st.phase = 1;
+        }
+        1 if t >= r.cut_after_s => {
+            let names: Vec<&str> = r.cut.iter().map(|c| c.zone.as_str()).collect();
+            let b = destruction::before(&map, &names, 40.0);
+            let n: usize = r.cut.iter().filter_map(|c| destruction::cut(&mut map, c)).sum();
+            println!("rustline crolli: {} tagli, {n} voxel tolti", r.cut.len());
+            st.before = Some((b, n));
+            st.cut_t = t;
+            st.phase = 2;
+        }
+        2 if t >= st.cut_t + r.fall_shot_s => {
+            shot(&mut commands, "porting-p3-fall.png");
+            st.phase = 3;
+        }
+        3 => {
+            st.quiet = if d.busy() { 0.0 } else { st.quiet + time.delta_secs() };
+            if st.quiet >= r.quiet_s || t - st.cut_t > r.timeout_s {
+                shot(&mut commands, "porting-p3-after.png");
+                if let Some((b, n)) = &st.before {
+                    let c = destruction::checks(&map, &d, b, *n);
+                    let s = &d.stats;
+                    println!(
+                        "rustline crolli: finito {:.1} s dopo i tagli; {} scricchiolii, {} cadute, {} pezzi nati, {} urti ({} lasciati), {} rotture, {} crateri, {} pose ({} forzate, {} prima delle piastrelle), {} minuscoli, {} voxel di macerie, regolatore {} volte; modifiche peggiori {:.2} ms, passo di fisica peggiore {:.2} ms",
+                        t - st.cut_t, s.creaks, s.falls, s.births, s.impacts, s.dropped, s.breaks, s.craters, s.set_downs, s.forced, s.held_late,
+                        s.tiny, s.poured, s.regulated, s.worst_edit_ms, s.worst_phys_ms
+                    );
+                    println!("rustline controlli: {}", c.line());
+                    st.pass = c.pass();
+                }
+                println!("{}", summary_line("collapse", &stats.summary(), cfg.measure.budget_ms));
+                st.exit_at = frames.0 + exit_after;
+                st.phase = 4;
+            }
+        }
+        4 if frames.0 >= st.exit_at => {
+            exit.write(if st.pass { AppExit::Success } else { AppExit::error() });
+        }
+        _ => {}
     }
 }
