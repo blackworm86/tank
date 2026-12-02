@@ -4,6 +4,8 @@
 
 use serde::Deserialize;
 
+use super::brickmap::VoxelKind;
+
 /// One material as written in config/game.toml.
 #[derive(Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(deny_unknown_fields)]
@@ -23,6 +25,29 @@ pub struct MaterialDef {
     /// How hard bullets bite it, 0-1 (the machine gun comes later; kept so the table matches the spike's).
     #[serde(default)]
     pub soft: f32,
+    /// P3: built (it stands only while the statics hold it) rather than natural ground. Water is neither: the
+    /// collapses treat it as air.
+    #[serde(default)]
+    pub built: bool,
+    /// P3 statics (js/structs.js FMW, FMC, FMM, FMS @fc9b0d0): the weight of one voxel, the load and moment it bears,
+    /// and how far it reaches past its support, metres. See [`crate::world::statics`].
+    #[serde(default)]
+    pub weight: f32,
+    /// See `weight`.
+    #[serde(default)]
+    pub load: f32,
+    /// See `weight`.
+    #[serde(default)]
+    pub moment: f32,
+    /// See `weight`.
+    #[serde(default)]
+    pub span_m: f32,
+    /// P3: the material it turns into as rubble, by name (js/structs.js rubbleOf; empty: itself).
+    #[serde(default)]
+    pub rubble: String,
+    /// P3: it bends rather than shatters; its blocks in a break are twice the side (js/structs.js FMBEND).
+    #[serde(default)]
+    pub bend: bool,
 }
 
 /// The materials by id.
@@ -65,6 +90,41 @@ impl MaterialTable {
     /// The id of the material with this name.
     pub fn id_of(&self, name: &str) -> Option<u8> {
         self.slots.iter().flatten().find(|d| d.name == name).map(|d| d.id)
+    }
+
+    /// What every id is to the collapses: built, natural ground, or air-like (`water` and the ids not defined).
+    pub fn kinds(&self, water: u8) -> [VoxelKind; 256] {
+        std::array::from_fn(|i| match self.slots[i].as_ref() {
+            None => VoxelKind::Empty,
+            Some(_) if i == water as usize => VoxelKind::Empty,
+            Some(d) if d.built => VoxelKind::Built,
+            Some(_) => VoxelKind::Natural,
+        })
+    }
+
+    /// The rubble id of every id (itself when it names none). Errors name a rubble that is not in the table.
+    ///
+    /// ```
+    /// use rustline::world::materials::{MaterialDef, MaterialTable};
+    /// let conc = MaterialDef { id: 17, name: "CONC".into(), rubble: "RUBC".into(), ..Default::default() };
+    /// let rubc = MaterialDef { id: 24, name: "RUBC".into(), ..Default::default() };
+    /// let r = MaterialTable::new(&[conc, rubc]).unwrap().rubble_ids().unwrap();
+    /// assert_eq!((r[17], r[24]), (24, 24));
+    /// ```
+    pub fn rubble_ids(&self) -> Result<[u8; 256], String> {
+        let mut out: [u8; 256] = std::array::from_fn(|i| i as u8);
+        for d in self.slots.iter().flatten() {
+            if !d.rubble.is_empty() {
+                out[d.id as usize] =
+                    self.id_of(&d.rubble).ok_or_else(|| format!("{} turns into rubble {}, which is not a material", d.name, d.rubble))?;
+            }
+        }
+        Ok(out)
+    }
+
+    /// The materials that bend rather than shatter, by id.
+    pub fn bends(&self) -> [bool; 256] {
+        std::array::from_fn(|i| self.slots[i].as_ref().is_some_and(|d| d.bend))
     }
 
     /// The sRGB colour of every id (magenta where no material is defined, so a missing one shows).

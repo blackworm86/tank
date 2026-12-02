@@ -15,26 +15,30 @@ pub struct Cli {
     pub smoke: bool,
     /// `--shot <file>`: start, take one screenshot, exit.
     pub shot: Option<PathBuf>,
+    /// `--collapse <dir>`: start, cut the test row's buildings, take three screenshots into the folder, print the
+    /// collapse checks, exit (P3).
+    pub collapse: Option<PathBuf>,
 }
 
 impl Cli {
     /// How to call the game.
-    pub const USAGE: &'static str = "usage: rustline [--config <file>] [--smoke | --shot <file.png>]";
+    pub const USAGE: &'static str = "usage: rustline [--config <file>] [--smoke | --shot <file.png> | --collapse <folder>]";
 
     /// Reads the arguments after the program name.
     pub fn parse(args: &[String]) -> Result<Self, String> {
-        let mut cli = Cli { config_path: None, smoke: false, shot: None };
+        let mut cli = Cli { config_path: None, smoke: false, shot: None, collapse: None };
         let mut it = args.iter();
         while let Some(a) = it.next() {
             match a.as_str() {
                 "--config" => cli.config_path = Some(it.next().ok_or("--config needs a file")?.into()),
                 "--smoke" => cli.smoke = true,
                 "--shot" => cli.shot = Some(it.next().ok_or("--shot needs a file")?.into()),
+                "--collapse" => cli.collapse = Some(it.next().ok_or("--collapse needs a folder")?.into()),
                 other => return Err(format!("unknown argument '{other}'")),
             }
         }
-        if cli.smoke && cli.shot.is_some() {
-            return Err("--smoke and --shot are two different runs: pick one".into());
+        if u8::from(cli.smoke) + u8::from(cli.shot.is_some()) + u8::from(cli.collapse.is_some()) > 1 {
+            return Err("--smoke, --shot and --collapse are different runs: pick one".into());
         }
         Ok(cli)
     }
@@ -59,11 +63,22 @@ pub enum RunMode {
         /// Frames waited after it so the file is written.
         exit_after: u32,
     },
+    /// Cuts the test row's buildings (`[collapse_run]`), takes screenshots before, during and after into `dir`, prints
+    /// the collapse checks and exits `exit_after` frames after the last screenshot.
+    Collapse {
+        /// The folder of the screenshots.
+        dir: PathBuf,
+        /// Frames waited after the last screenshot so the file is written.
+        exit_after: u32,
+    },
 }
 
 impl RunMode {
     /// The run the command line asked for, with its frame counts from the values file.
     pub fn from_cli(cli: &Cli, run: &RunCfg) -> Self {
+        if let Some(dir) = &cli.collapse {
+            return RunMode::Collapse { dir: dir.clone(), exit_after: run.shot_exit_frames };
+        }
         match (&cli.shot, cli.smoke) {
             (Some(path), _) => {
                 RunMode::Shot { path: path.clone(), at: run.shot_after_frames, exit_after: run.shot_exit_frames }
@@ -107,6 +122,13 @@ mod tests {
             RunMode::from_cli(&cli, &run_cfg()),
             RunMode::Shot { path: "a.png".into(), at: 11, exit_after: 3 }
         );
+    }
+
+    #[test]
+    fn collapse_takes_its_folder_and_is_one_run_only() {
+        let cli = Cli::parse(&args(&["--collapse", "out"])).unwrap();
+        assert_eq!(RunMode::from_cli(&cli, &run_cfg()), RunMode::Collapse { dir: "out".into(), exit_after: 3 });
+        assert!(Cli::parse(&args(&["--collapse", "out", "--smoke"])).is_err());
     }
 
     #[test]

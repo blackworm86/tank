@@ -32,7 +32,7 @@ color = [0.95, 0.95, 0.85]
 # ---- The world (P1) ---------------------------------------------------------------------------------------------------
 [world]
 voxel_m = 0.25               # 25 cm voxels: the director's choice of option A (ADR-0001)
-height_m = 48.0              # the land tops out near 30 m with the JS's terraces; room above for the towers to come
+height_m = 64.0              # P3: the land tops out near 30 m; the 12-storey tower (36.5 m) needs room over its ground
 brick_capacity = 65536       # 64 MiB of bricks in RAM and in the GPU atlas; the test map uses about half
 skip_boxes_per_commit = 1    # spike.toml (S4.8): one queued box a step, about 0.3 ms for a cannon's crater
 
@@ -260,7 +260,7 @@ rack_share = 0.4
 # ---- The voxel materials ----------------------------------------------------------------------------------------------
 # Ids and colours of the natural ground: spike.toml [[material]] (DESIGN.md section 9, the JS's V kinds of
 # js/world.js @2d9cd4d). hp (integrity) and armor_mm are the spike's proposal for natural ground (DESIGN.md section 9):
-# I = 215 x (1 - VHARD / 1.2)^2, so the cannon's crater keeps the JS's size; 0 never breaks. The code finds them by name (src/world/materials.rs). Built materials come with the buildings.
+# I = 215 x (1 - VHARD / 1.2)^2, so the cannon's crater keeps the JS's size; 0 never breaks. The code finds them by name (src/world/materials.rs). The built materials follow, after the rounds.
 [[material]]
 id = 1
 name = "BED"
@@ -302,3 +302,282 @@ name = "WATER"
 color = 0x3d6e8c
 hp = 0.0
 armor_mm = 50.0
+
+# P3: the built materials (built = true: they stand only while the statics hold them). spike.toml [[material]], id =
+# 16 + FM index: da structs.js FMCOL, FMW (weight), FMC (load), FMM (moment), FMS (span_m), FMHP (hp), FMARM (armor_mm),
+# FMSOFT (soft), rubbleOf (rubble), FMBEND (bend) @fc9b0d0, values per cell copied 1:1 (the JS fine cell is 25 cm).
+[[material]]
+id = 17
+name = "CONC"
+color = 0x9e968b
+built = true
+weight = 1.0
+load = 400.0
+moment = 150.0
+span_m = 6.0
+hp = 60.0
+armor_mm = 60.0
+soft = 0.05
+rubble = "RUBC"
+
+[[material]]
+id = 18
+name = "BRICK"
+color = 0x9c5038
+built = true
+weight = 0.9
+load = 250.0
+moment = 60.0
+span_m = 1.5
+hp = 40.0
+armor_mm = 40.0
+soft = 0.1
+rubble = "RUBB"
+
+[[material]]
+id = 19
+name = "PLAST"
+color = 0xd2c3a2
+built = true
+weight = 0.85
+load = 200.0
+moment = 50.0
+span_m = 1.5
+hp = 30.0
+armor_mm = 25.0
+soft = 0.35
+rubble = "RUBC"
+
+[[material]]
+id = 21
+name = "WOOD"
+color = 0x7c5535
+built = true
+weight = 0.35
+load = 80.0
+moment = 130.0
+span_m = 3.0
+hp = 30.0
+armor_mm = 12.0
+soft = 0.8
+rubble = "BEAM"
+bend = true
+
+[[material]]
+id = 24
+name = "RUBC"
+color = 0x8a8279
+built = true
+weight = 0.8
+load = 20.0
+moment = 5.0
+span_m = 0.5
+hp = 15.0
+armor_mm = 20.0
+soft = 0.5
+
+[[material]]
+id = 25
+name = "RUBB"
+color = 0x86513c
+built = true
+weight = 0.75
+load = 20.0
+moment = 5.0
+span_m = 0.5
+hp = 15.0
+armor_mm = 20.0
+soft = 0.5
+
+[[material]]
+id = 26
+name = "BEAM"
+color = 0x5c4a3a
+built = true
+weight = 0.4
+load = 120.0
+moment = 150.0
+span_m = 4.0
+hp = 35.0
+armor_mm = 15.0
+soft = 0.6
+bend = true
+
+[[material]]
+id = 27
+name = "TILE"
+color = 0xa04428
+built = true
+weight = 0.7
+load = 60.0
+moment = 10.0
+span_m = 1.0
+hp = 15.0
+armor_mm = 10.0
+soft = 0.6
+rubble = "RUBB"
+
+[[material]]
+id = 36
+name = "DECK"
+color = 0x8d6e4b
+built = true
+weight = 0.4
+load = 300.0
+moment = 150.0
+span_m = 4.0
+hp = 35.0
+armor_mm = 15.0
+soft = 0.6
+rubble = "BEAM"
+bend = true
+
+# ---- P3: the buildings (src/world/structures.rs) ----------------------------------------------------------------------
+# spike.toml [map] (S4.2, decided 2026-12-01: the generator's geometry changes, the JS rules stay; S4-SOLVER.md section 14,
+# point 1). The test row and the middle's clearing are new: the JS map has no test row and the tank starts in the middle.
+[structures]
+buildings = 20               # spike.toml buildings
+place_tries = 5000           # spike.toml place_tries
+building_min_m = 8.0         # spike.toml building_min_m
+building_max_m = 16.0        # spike.toml building_max_m
+floors_min = 1               # spike.toml floors_min
+floors_max = 4               # spike.toml floors_max
+storey_m = 3.0               # spike.toml storey_m
+wall_m = 0.5                 # spike.toml wall_m: load-bearing walls half a metre thick (structs.js structHouse, masonry)
+slab_m = 0.5                 # spike.toml slab_m
+window_w_m = 1.0             # spike.toml window_w_m
+window_h_m = 1.25            # spike.toml window_h_m
+window_sill_m = 1.0          # spike.toml window_sill_m
+window_step_m = 3.0          # spike.toml window_step_m
+door_w_m = 1.5               # spike.toml door_w_m
+door_h_m = 2.25              # spike.toml door_h_m
+door_clear_m = 1.0           # spike.toml door_clear_m (S4.2: no sliver of wall beside the door)
+flat_tol_m = 1.5             # spike.toml flat_tol_m
+building_gap_m = 3.0         # spike.toml building_gap_m
+edge_margin_m = 6.0          # spike.toml edge_margin_m
+shore_m = 0.6                # spike.toml shore_m
+clear_middle_m = 14.0        # P3: no box building within 14 m of the middle, where the tank starts
+test_row = [0.40, 0.62]      # P3: the test row west of the middle and 23 m south of it, in front of the tank (it faces south)
+test_gap_m = 6.0             # P3: gap between the structures of the test row
+search_m = 30.0              # P3: how far each looks for flat, dry ground
+tower_size_m = 10.0          # spike.toml tower_size_m
+tower_floors = 12            # spike.toml tower_floors
+pillar_m = 2.0               # spike.toml pillar_m (S4.2: 2 m, so the tower stands at rest under the JS statics)
+pillar_step_m = 4.0          # spike.toml pillar_step_m
+infill_m = 0.25              # spike.toml infill_m
+inner_pillar_over_m = 12.0   # spike.toml inner_pillar_over_m (S4.2: no slab past the concrete's 6 m)
+inner_pillar_m = 1.0         # spike.toml inner_pillar_m
+house_w_m = 10.0             # spike.toml house_w_m
+house_d_m = 8.0              # spike.toml house_d_m
+house_floors = 2             # spike.toml house_floors
+wt_leg_m = 0.5               # spike.toml wt_leg_m
+wt_span_m = 4.0              # spike.toml wt_span_m
+wt_height_m = 12.0           # spike.toml wt_height_m
+wt_ring_m = 4.0              # spike.toml wt_ring_m
+wt_deck_m = 5.0              # spike.toml wt_deck_m
+wt_tank_r_m = 2.5            # spike.toml wt_tank_r_m
+wt_tank_h_m = 4.0            # spike.toml wt_tank_h_m
+
+# ---- P3: the collapse solver (src/world/collapse.rs, statics.rs, settle.rs; S4-SOLVER.md section 15) -----------------
+[collapse]
+collapse_min = 4             # da config.js collapse_min 0.06 m^3 @fc9b0d0 (DESIGN.md section 9: 4 voxels)
+struct_settle = 0.3          # da config.js struct_settle @fc9b0d0
+min_gap_s = 0.1              # spike.toml: least time between two analyses of a zone after a removal
+max_jobs = 2                 # spike.toml: zones in analysis at once (DESIGN.md section 6)
+max_copies = 2               # spike.toml: zone copies a step on the main thread (S4-SOLVER.md section 3)
+rubble_tile_m = 8.0          # spike.toml: side of a rubble zone
+dust_puffs = 48              # spike.toml: dust puffs at most for a fall
+statics_span = 1.0           # da config.js statics_span @fc9b0d0
+statics_load = 1.0           # da config.js statics_load @fc9b0d0
+statics_moment = 1.0         # da config.js statics_moment @fc9b0d0
+statics_tip = 1.2            # da config.js statics_tip 0.3 m @fc9b0d0, x 4 voxels a metre
+statics_iter = 3             # da config.js statics_iter @fc9b0d0
+struct_weak = 0.8            # da config.js struct_weak @fc9b0d0
+collapse_delay = 0.7         # da config.js collapse_delay @fc9b0d0 (times 0.5-1.5 at random, structs.js structCheck)
+creak_seed = 1955            # spike.toml: seed of the solver's draws
+max_side = 64                # spike.toml: a piece longer than this (voxels) is cut on a grid with a random origin
+big_side = 32                # spike.toml S4.8: ... on a grid of 32 when it has more than big_voxels ...
+big_voxels = 8192            # spike.toml S4.8: ... voxels (the tower's top is born in about 30 pieces)
+max_boxes = 12               # spike.toml: boxes of a piece at most; beyond, half and quarter resolution
+edit_cap_ms = 4.0            # spike.toml: the one cap of the world's edits a step on the main thread
+commit_reserve_ms = 1.0      # spike.toml: births stop this short of the cap, for the step's commit
+birth_late_s = 0.25          # spike.toml: a birth waiting longer than this goes even over the cap
+birth_wait_steps = 6         # spike.toml birth_wait_frames: steps a birth waits at most for its physics tiles
+break_v = 3.0                # spike.toml: an impact is a jump of the contact point's velocity of at least 3 m/s in a step
+collapse_chunk = 10.0        # da config.js collapse_chunk @fc9b0d0: block side 10 voxels x sqrt(7 / v)
+break_side_min = 2           # spike.toml: ... between 2 ...
+break_side_max = 16          # spike.toml: ... and 16 voxels
+break_r_s = 0.5              # spike.toml: blocks come off within 0.5 s x v of the point ...
+break_r_min_m = 2.0          # spike.toml: ... at least 2 m
+break_blocks = 32            # spike.toml: blocks an impact at most
+collapse_frac = 0.15         # da config.js collapse_frac @fc9b0d0: share of the crack voxels turned to rubble
+collapse_block = 5           # da config.js collapse_block @fc9b0d0: a block under 5 voxels is rubble
+impact_cooldown = 15         # spike.toml: steps between two impacts of a piece, and after its birth (0.25 s)
+kin_steps = 20               # spike.toml: steps the blocks of one break ignore each other
+crater_min = 32              # spike.toml: a piece of at least 32 voxels ...
+crater_v = 4.0               # spike.toml: ... faster than 4 m/s digs a crater
+collapse_impact = 0.5        # da config.js collapse_impact @fc9b0d0: crater radius 0.5 x cbrt(volume m^3) x v / 7 ...
+crater_max_m = 2.5           # spike.toml: ... at most 2.5 m
+max_life_s = 8.0             # spike.toml: a piece awake 8 s is set down anyway
+set_down_samples = 40000     # spike.toml S4.8: samples of the set-down a step
+hold_wait_s = 2.0            # spike.toml: a set-down piece waits at most 2 s for the new tiles under it
+heap_r = 16                  # spike.toml: columns a rubble heap spreads at most from where it is poured (4 m)
+regulator_ms = 2.5           # spike.toml S4.8: over 2.5 ms a physics step on average (the last 10) ...
+regulator_set_downs = 4      # spike.toml: ... the 4 oldest awake pieces are set down a step, and the rubble threshold doubles
+awake_cap = 256              # spike.toml: awake pieces at most; beyond, new blocks are rubble
+pour_below = 32              # spike.toml: a piece under 32 voxels that comes to rest is poured as rubble
+
+# ---- P3: the collapses' physics (src/systems/physics.rs; S4-SOLVER.md sections 7, 8, 10 and 15) ----------------------
+[physics]
+gravity = 12.0               # da config.js collapse_g @fc9b0d0
+max_steps = 2                # spike.toml: physics steps a fixed step at most
+tile_vox = 32                # spike.toml: tile side, 8 m
+tile_max_live = 256          # spike.toml: tiles with a surface alive at most
+tile_per_frame = 4           # spike.toml: tile copies started a step
+tile_idle_s = 2.0            # spike.toml: a tile with no awake piece near is dropped after this
+tile_lead_s = 0.25           # spike.toml: a piece wants the tiles under its box grown by this much of its speed ...
+tile_margin_m = 1.0          # spike.toml: ... and by this
+tile_combine = true          # spike.toml: merge voxel states across Voxels tile faces
+tile_boxes = true            # spike.toml S4.3: tiles are greedy boxes with a ghost-contact filter (5x cheaper)
+sleep_lin = 0.4              # spike.toml: sleep under 0.4 m/s ...
+sleep_ang = 0.5              # spike.toml: ... and 0.5 rad/s ...
+sleep_s = 0.5                # spike.toml: ... for 0.5 s
+kg_per_weight = 37.5         # spike.toml: a 25 cm voxel of weight 1 (concrete) is 37.5 kg
+friction = 0.7               # spike.toml: Rapier friction of pieces and tiles
+restitution = 0.0            # spike.toml: nothing bounces
+soft_ccd_m = 0.5             # spike.toml: soft CCD distance (at 30 m/s a block moves 0.5 m a step)
+wild_v = 150.0               # spike physics.rs S4.7: a piece faster than 150 m/s is out of control and taken out
+lead_v_max = 30.0            # spike physics.rs S4.7: the tiles' lead is capped at 30 m/s
+
+# ---- P3: the automatic collapse run (--collapse <folder>; src/presentation/mod.rs) -------------------------------------
+# The proof of P3 on screen: the spike's tower and house scenarios (s4/tower-fall.toml, s4/brick-house.toml) as cuts.
+[collapse_run]
+cut_after_s = 4.0            # the map is drawn and the camera has settled
+fall_shot_s = 2.0            # spike s4/tower-fall.toml fall_after_s
+quiet_s = 2.0                # nothing moving for 2 s: over
+timeout_s = 120.0            # ruins in a building's own footprint keep its statics (S4-SOLVER.md section 14, point 6) and may slump for a minute
+focus_zone = "torre 12 piani"
+cam_dist_m = 50.0            # lower and nearer than the spike's 75 m (its pitch was flatter)
+cam_yaw_deg = 0.0            # looking north from the south: the row side by side, the tower falling toward the camera
+
+# The ground floor of the tower's south row of pillars, the whole width (the spike's nine HE rounds at the base).
+[[collapse_run.cut]]
+zone = "torre 12 piani"
+band_m = [0.5, 3.0]
+xz_m = [0.0, 0.0, 10.0, 2.5]
+
+# The house's south-west corner: its ground-floor walls and a slit from the ground floor to the ridge.
+[[collapse_run.cut]]
+zone = "casa di mattoni"
+band_m = [0.5, 3.0]
+xz_m = [0.0, 0.0, 4.0, 4.0]
+
+[[collapse_run.cut]]
+zone = "casa di mattoni"
+band_m = [0.5, 12.0]
+xz_m = [4.0, 0.0, 4.5, 4.5]
+
+[[collapse_run.cut]]
+zone = "casa di mattoni"
+band_m = [0.5, 12.0]
+xz_m = [0.0, 4.0, 4.5, 4.5]

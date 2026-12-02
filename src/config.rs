@@ -15,11 +15,13 @@ use serde::Deserialize;
 pub use crate::{
     content::shells::ShellDef,
     presentation::{camera::CameraCfg, tank_view::TankModelCfg, voxel_render::RenderCfg},
-    systems::{gunnery::GunCfg, tank::TankCfg},
+    systems::{destruction::CollapseRunCfg, gunnery::GunCfg, physics::PhysCfg, tank::TankCfg},
     world::{
         WorldCfg,
+        collapse::CollapseCfg,
         columns::ColumnsCfg,
         damage::DamageCfg,
+        structures::{BuiltIds, StructuresCfg},
         materials::{MaterialDef, MaterialTable, GroundIds},
         relief::ReliefCfg,
     },
@@ -93,6 +95,14 @@ pub struct GameConfig {
     pub tank_model: TankModelCfg,
     /// The gun's rounds, `[[shell]]`, in the order Tab cycles them.
     pub shell: Vec<ShellDef>,
+    /// The buildings the map generator writes (P3).
+    pub structures: StructuresCfg,
+    /// The collapse solver: statics, pieces, breaks, set-downs (P3).
+    pub collapse: CollapseCfg,
+    /// The collapses' physics (P3).
+    pub physics: PhysCfg,
+    /// The automatic collapse run, `--collapse` (P3).
+    pub collapse_run: CollapseRunCfg,
     /// The voxel materials, `[[material]]`.
     pub material: Vec<MaterialDef>,
 }
@@ -244,7 +254,64 @@ impl GameConfig {
         unit_rgb("overlay.color", self.overlay.color)?;
         self.validate_world()?;
         self.validate_view()?;
-        self.validate_tank()
+        self.validate_tank()?;
+        self.validate_collapse()
+    }
+
+    /// The buildings, the collapse solver and its physics.
+    fn validate_collapse(&self) -> Result<(), ConfigError> {
+        let table = MaterialTable::new(&self.material).map_err(|e| invalid("material", e))?;
+        BuiltIds::resolve(&table).map_err(|e| invalid("material", e))?;
+        table.rubble_ids().map_err(|e| invalid("material", e))?;
+        let s = &self.structures;
+        for (field, v) in [
+            ("structures.storey_m", s.storey_m),
+            ("structures.wall_m", s.wall_m),
+            ("structures.slab_m", s.slab_m),
+            ("structures.building_min_m", s.building_min_m),
+            ("structures.tower_size_m", s.tower_size_m),
+            ("structures.pillar_step_m", s.pillar_step_m),
+            ("structures.house_w_m", s.house_w_m),
+            ("structures.wt_span_m", s.wt_span_m),
+        ] {
+            positive_f32(field, v)?;
+        }
+        if s.floors_max < s.floors_min || s.building_max_m < s.building_min_m {
+            return Err(invalid("structures.floors_max", "the maximum storeys and side must not be under the minimum".into()));
+        }
+        if s.test_row.iter().any(|v| !(0.0..=1.0).contains(v)) {
+            return Err(invalid("structures.test_row", "is a share of the map: both in 0..=1".into()));
+        }
+        let c = &self.collapse;
+        for (field, v) in [
+            ("collapse.struct_settle", c.struct_settle),
+            ("collapse.rubble_tile_m", c.rubble_tile_m),
+            ("collapse.statics_tip", c.statics_tip),
+            ("collapse.edit_cap_ms", c.edit_cap_ms),
+            ("collapse.break_v", c.break_v),
+            ("collapse.collapse_chunk", c.collapse_chunk),
+            ("collapse.max_life_s", c.max_life_s),
+            ("collapse.hold_wait_s", c.hold_wait_s),
+        ] {
+            positive_f32(field, v)?;
+        }
+        if c.max_jobs == 0 || c.max_copies == 0 || c.max_boxes == 0 || c.set_down_samples == 0 {
+            return Err(invalid("collapse.max_jobs", "max_jobs, max_copies, max_boxes and set_down_samples must be 1 or more".into()));
+        }
+        if !(1..=c.break_side_max).contains(&c.break_side_min) {
+            return Err(invalid("collapse.break_side_min", "must be 1 or more and not over break_side_max".into()));
+        }
+        let p = &self.physics;
+        for (field, v) in [("physics.gravity", p.gravity), ("physics.kg_per_weight", p.kg_per_weight), ("physics.wild_v", p.wild_v)] {
+            positive_f32(field, v)?;
+        }
+        if p.tile_vox <= 0 || p.tile_vox % BRICK as i32 != 0 {
+            return Err(invalid("physics.tile_vox", format!("must be a positive multiple of {BRICK} (whole cells)")));
+        }
+        if p.max_steps == 0 || p.tile_per_frame == 0 || p.tile_max_live == 0 {
+            return Err(invalid("physics.max_steps", "max_steps, tile_per_frame and tile_max_live must be 1 or more".into()));
+        }
+        Ok(())
     }
 
     /// The world, the generator and the materials.

@@ -4,7 +4,9 @@
 //! player's keys ([`PlayerControls`]), its turret follows the mouse, its gun aims, fires, and its shells fly and dig
 //! the voxels. The presentation layer writes the controls and draws the results; it never changes the rules.
 
+pub mod destruction;
 pub mod gunnery;
+pub mod physics;
 pub mod tank;
 
 use std::time::Instant;
@@ -16,6 +18,7 @@ use crate::{
     core::GameSeed,
     world::{VoxelMap, WorldSet, map_seed},
 };
+use destruction::Destruction;
 use gunnery::{Flight, Gun, Shell, Sight, explode};
 use tank::{DriveInput, Tank};
 
@@ -67,6 +70,8 @@ pub enum PlaySet {
     Tank,
     /// Shells in flight and their blasts.
     Shells,
+    /// Collapses, pieces, breaks and set-downs (P3), before the world's commit.
+    Destruction,
 }
 
 /// The systems layer. Needs [`crate::core::CorePlugin`] and [`crate::world::WorldPlugin`].
@@ -82,8 +87,10 @@ impl Plugin for SystemsPlugin {
         app.init_resource::<PlayerControls>()
             .init_resource::<ShotStats>()
             .add_message::<Blast>()
-            .add_systems(Startup, spawn_tank.after(WorldSet::Generate))
-            .configure_sets(FixedUpdate, (PlaySet::Tank, PlaySet::Shells).chain().before(WorldSet::Commit))
+            .add_systems(Startup, (spawn_tank, start_destruction).after(WorldSet::Generate))
+            .configure_sets(FixedUpdate, (PlaySet::Tank, PlaySet::Shells, PlaySet::Destruction).chain().before(WorldSet::Commit))
+            .add_systems(FixedUpdate, destruction_pre.in_set(PlaySet::Destruction).run_if(resource_exists::<Destruction>))
+            .add_systems(FixedUpdate, destruction_post.after(WorldSet::Commit).run_if(resource_exists::<Destruction>))
             .add_systems(FixedUpdate, drive_tank.in_set(PlaySet::Tank).run_if(resource_exists::<VoxelMap>))
             .add_systems(FixedUpdate, fly_shells.in_set(PlaySet::Shells).run_if(resource_exists::<VoxelMap>));
     }
@@ -99,6 +106,35 @@ fn spawn_tank(mut commands: Commands, cfg: Res<GameConfig>, seed: Res<GameSeed>,
     // The gun's scatter draws from the run's seed, apart from the map's.
     let gun = Gun::new(&cfg.gun, &cfg.shell, map_seed(seed.0).rotate_left(16) ^ 0x5eed);
     commands.spawn((TankPrev(tank.clone()), tank, gun, Sight::default()));
+}
+
+/// Startup, after the map: the destruction of its buildings. Without it nothing reads the world's change log, so a
+/// failure turns the log off.
+fn start_destruction(mut commands: Commands, cfg: Res<GameConfig>, map: Option<ResMut<VoxelMap>>) {
+    let Some(mut map) = map else { return };
+    let hz = cfg.sim.fixed_hz as f32;
+    match Destruction::new(&map, &cfg.collapse, &cfg.physics, &cfg.damage, cfg.gun.damage, hz, crate::world::collapse::Exec::Pool) {
+        Ok(d) => {
+            if !map.missing.is_empty() {
+                eprintln!("rustline crolli: nessun posto per {:?}", map.missing);
+            }
+            commands.insert_resource(d);
+        }
+        Err(e) => {
+            eprintln!("rustline crolli: spenti, {e}");
+            map.world.set_tracking(false);
+        }
+    }
+}
+
+/// Each fixed step after the shells, before the commit: falls, births, physics, impacts and set-downs.
+fn destruction_pre(mut map: ResMut<VoxelMap>, time: Res<Time>, mut d: ResMut<Destruction>) {
+    d.pre_commit(&mut map, time.delta_secs());
+}
+
+/// Each fixed step after the commit: the physics' tiles and the solver see the step's edits.
+fn destruction_post(mut map: ResMut<VoxelMap>, time: Res<Time>, mut d: ResMut<Destruction>) {
+    d.post_commit(&mut map, time.delta_secs());
 }
 
 /// One fixed step of the tank: drive, turret, gun (aim, line of fire, Tab, trigger).

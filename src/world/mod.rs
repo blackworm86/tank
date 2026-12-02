@@ -5,11 +5,15 @@
 //! spike's design (ADR-0001, Decision 4). The presentation layer draws it; the systems of later phases read it.
 
 pub mod brickmap;
+pub mod collapse;
 pub mod columns;
 pub mod damage;
 pub mod materials;
 pub mod noise;
 pub mod relief;
+pub mod settle;
+pub mod statics;
+pub mod structures;
 
 use std::time::Instant;
 
@@ -18,6 +22,7 @@ use serde::Deserialize;
 
 use crate::{config::GameConfig, core::GameSeed};
 use brickmap::{BrickmapStats, VoxelWorld};
+use collapse::Zone;
 use damage::DamageProps;
 use materials::{GroundIds, MaterialTable};
 
@@ -71,6 +76,10 @@ pub struct VoxelMap {
     pub ids: GroundIds,
     /// Integrity and armour of the materials, for the shots.
     pub props: DamageProps,
+    /// The buildings' zones, test row first (P3): the collapse solver's areas.
+    pub zones: Vec<Zone>,
+    /// The test structures that found no place (should stay empty).
+    pub missing: Vec<&'static str>,
     /// The seed the map was made from.
     pub seed: u32,
     /// Milliseconds the generation took.
@@ -134,9 +143,10 @@ impl VoxelMap {
     pub fn summary_line(&self) -> String {
         let s: BrickmapStats = self.world.stats();
         format!(
-            "rustline mondo: seme {}, {:?} voxel, {} celle ({} vuote, {} uniformi, {} mattoni), {:.1} MiB, generato in {:.0} ms",
+            "rustline mondo: seme {}, {:?} voxel, {} edifici, {} celle ({} vuote, {} uniformi, {} mattoni), {:.1} MiB, generato in {:.0} ms",
             self.seed,
             self.world.dims(),
+            self.zones.len(),
             s.cells,
             s.empty,
             s.uniform,
@@ -160,10 +170,28 @@ pub fn generate_map(cfg: &GameConfig, seed: u32) -> Result<VoxelMap, String> {
     let ids = GroundIds::resolve(&materials)?;
     let land = relief::generate(&cfg.relief, seed);
     let dims = cfg.world.dims(cfg.relief.map_size_m);
-    let world = columns::build(&land, &cfg.columns, ids, dims, cfg.world.voxel_m, cfg.world.brick_capacity)
+    let mut world = columns::build(&land, &cfg.columns, ids, dims, cfg.world.voxel_m, cfg.world.brick_capacity)
         .map_err(|e| e.to_string())?;
+    // P3: the buildings, then the world is committed whole and every change after is logged for the collapses.
+    world.set_kinds(materials.kinds(ids.water));
+    let built_ids = structures::BuiltIds::resolve(&materials)?;
+    let built = structures::build(&mut world, ids, built_ids, &cfg.structures, cfg.world.voxel_m, cfg.relief.water_level_m as f32, seed)
+        .map_err(|e| e.to_string())?;
+    world.commit(0);
+    world.rebuild();
+    world.set_tracking(true);
     let props = DamageProps::new(&materials);
-    Ok(VoxelMap { world, voxel_m: cfg.world.voxel_m, materials, ids, props, seed, gen_ms: t0.elapsed().as_secs_f64() * 1000.0 })
+    Ok(VoxelMap {
+        world,
+        voxel_m: cfg.world.voxel_m,
+        materials,
+        ids,
+        props,
+        zones: built.zones,
+        missing: built.missing,
+        seed,
+        gen_ms: t0.elapsed().as_secs_f64() * 1000.0,
+    })
 }
 
 /// The map's seed from the run's seed (the generator draws from 32 bits, as the JS does).
@@ -220,9 +248,10 @@ fn generate_at_startup(
     }
 }
 
-/// Each fixed step: the edits not yet committed, and `skip_boxes_per_commit` queued boxes of skip distances.
+/// Each fixed step: the edits not yet committed (the collapses', P3) and `skip_boxes_per_commit` queued boxes of skip
+/// distances. A step with neither touches nothing, so the map is not flagged as changed.
 fn commit_edits(cfg: Res<GameConfig>, mut map: ResMut<VoxelMap>) {
-    if map.world.skip_pending() > 0 {
+    if map.world.skip_pending() > 0 || map.world.has_dirty() {
         map.world.commit(cfg.world.skip_boxes_per_commit);
     }
 }
