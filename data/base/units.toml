@@ -20,6 +20,7 @@ status = "tested"
 source = "JS @d96207a"
 
 [unit.rifle]
+color = 0x5b6b3a  # porting: the soldier's colour in the Rust port
 team = "ours"
 vehicle = false
 weapon = "rifle"
@@ -40,6 +41,7 @@ status = "tested"
 source = "JS @d96207a"
 
 [unit.mg]
+color = 0x4b5732  # porting: the soldier's colour in the Rust port
 team = "ours"
 vehicle = false
 weapon = "mg"
@@ -80,6 +82,7 @@ status = "tested"
 source = "JS @d96207a"
 
 [unit.scout]
+color = 0x6f7d4a  # porting: the soldier's colour in the Rust port
 team = "ours"
 vehicle = false
 weapon = "scout"
@@ -149,6 +152,7 @@ status = "tested"
 source = "JS @d96207a"
 
 [unit.r_rifle]
+color = 0x7a4a32  # porting: the soldier's colour in the Rust port
 team = "horde"
 vehicle = false
 weapon = "horde_r_rifle"

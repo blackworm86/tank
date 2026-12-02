@@ -468,9 +468,10 @@ mod tests {
         assert!(lead_wait(&c, 3) < lead_wait(&c, 2));
     }
 
+    /// The shipped `[ai]`: config/game.toml with the rules of data/ filled in (D3).
     fn cfg() -> AiCfg {
-        let all: toml::Table = toml::from_str(include_str!("../../config/game.toml")).unwrap();
-        all["ai"].clone().try_into().unwrap()
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("config/game.toml");
+        crate::config::GameConfig::load(&path).expect("the shipped config").ai
     }
 
     #[test]

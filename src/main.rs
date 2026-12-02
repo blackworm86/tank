@@ -64,7 +64,7 @@ fn main() -> ExitCode {
     app.insert_resource(content);
     // In development the data reload with the game open (ADR-0002 §5); a release build reads them once.
     if cfg!(feature = "dev") {
-        app.insert_resource(rustline::content::DataWatch::new(&data_dir, reload_s));
+        app.insert_resource(rustline::content::DataWatch::new(&data_dir, Some(&config_path), reload_s));
     }
     match app.run() {
         AppExit::Success => ExitCode::SUCCESS,

@@ -32,3 +32,52 @@ fn the_entries_name_each_other_and_the_raiders_rifle_is_one() {
     assert!(weapon.num("range_m").is_some_and(|m| m > 0.0), "a range");
     assert!(c.text("unit.rifle.name").is_some(), "names in the locale");
 }
+
+/// The shipped config/game.toml, read with data/.
+fn shipped() -> (String, rustline::content::data::Content) {
+    let text = std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("config/game.toml")).unwrap();
+    (text, load(&data_dir()).expect("data/ loads").0)
+}
+
+#[test]
+fn the_roles_and_rounds_built_from_data_are_the_ones_the_port_played_with() {
+    let (text, c) = shipped();
+    let cfg = rustline::config::GameConfig::from_toml_str(&text, "game.toml", &c).expect("the config with data/");
+    // The [[role]] and [[shell]] config/game.toml held until D3 (2026-12-02).
+    let roles: Vec<(&str, f32, f32, f32, f32, f32, u32)> = cfg
+        .role
+        .iter()
+        .map(|r| (r.id.as_str(), r.speed_k, r.range_m, r.damage, r.rate_s, r.acc, r.color))
+        .collect();
+    let was = [
+        ("rifle", 1.0, 22.0, 6.0, 1.2, 0.5, 0x5b6b3a),
+        ("mg", 0.85, 25.0, 4.0, 0.16, 0.3, 0x4b5732),
+        ("scout", 1.25, 20.9, 5.1, 1.2, 0.5, 0x6f7d4a),
+        ("r_rifle", 0.92, 20.9, 6.0, 1.4, 0.4, 0x7a4a32),
+    ];
+    assert_eq!(roles.len(), was.len());
+    for (got, want) in roles.iter().zip(was) {
+        assert_eq!((got.0, got.6), (want.0, want.6));
+        for (a, b) in [(got.1, want.1), (got.2, want.2), (got.3, want.3), (got.4, want.4), (got.5, want.5)] {
+            assert!((a - b).abs() < 1e-5, "{}: {a} vs {b}", got.0);
+        }
+    }
+    let shells: Vec<(&str, &str, f32, f32, bool, f32, f32)> =
+        cfg.shell.iter().map(|s| (s.short.as_str(), s.id.as_str(), s.ground_k, s.bld_k, s.pierce, s.rack_share, s.fire_k)).collect();
+    assert_eq!(
+        shells,
+        [("HE", "he", 1.0, 1.0, false, 0.5, 0.0), ("AP", "ap", 0.35, 0.7, true, 0.3, 0.0), ("INC", "inc", 0.25, 0.2, false, 0.2, 0.9)]
+    );
+    assert_eq!(cfg.ai.suspect_s, 12.0, "the port's value, written in data/ over the JS's 10");
+}
+
+#[test]
+fn a_rule_in_both_places_or_missing_from_data_is_an_error_that_names_it() {
+    let (text, mut c) = shipped();
+    let both = text.replace("[combat]\n", "[combat]\nnear_k = 1.0\n");
+    let e = rustline::config::GameConfig::from_toml_str(&both, "game.toml", &c).unwrap_err().to_string();
+    assert!(e.contains("combat.near_k è sia in config/game.toml sia in data/ (rules.combat.hit_near_k)"), "{e}");
+    c.rules.get_mut("ai").unwrap().remove("sup_near");
+    let e = rustline::config::GameConfig::from_toml_str(&text, "game.toml", &c).unwrap_err().to_string();
+    assert!(e.contains("manca rules.ai.sup_near in data/ (serve a ai.sup.near_m)"), "{e}");
+}

@@ -178,9 +178,9 @@ fn update_overlay(
     if let Ok((tank, gun)) = tanks.single() {
         let _ = write!(t, "\ncarro {:.0} km/h", tank.speed.abs() * 3.6);
         let def = &cfg.shell[gun.loaded];
-        let _ = write!(t, "   colpo {} ({})", def.id, def.name);
+        let _ = write!(t, "   colpo {} ({})", def.short, def.name.to_lowercase());
         for (s, n) in cfg.shell.iter().zip(&gun.ammo) {
-            let _ = write!(t, "  {} {n}", s.id);
+            let _ = write!(t, "  {} {n}", s.short);
         }
         if gun.reload > 0.0 {
             let _ = write!(t, "   ricarica {:.1} s", gun.reload);

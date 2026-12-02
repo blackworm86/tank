@@ -1,0 +1,15 @@
+# Rustline Commander - game data (ADR-0002). Edit by hand or with tools/balance/ (python tools/balance/server.py).
+# Units are in the field names: _m metres, _s seconds, _deg degrees, _mm millimetres, _mps metres a second, _k a multiplier.
+
+# Rules: enemy. Values only the Rust port has (D3, 2026-12-02); the config path each feeds is in src/content/rules_map.rs.
+[enemy]
+think_s = [0.35, 0.5]  # porting: enemy.think_s; a raider thinks every 0.35-0.5 s
+band_k = 0.75  # porting: enemy.band_k; tactics.js:78, squads.js:622: keeps to range x 0.75 from the foe
+close_extra_m = 3.0  # porting: enemy.close_extra_m; closes in beyond that + 3 m
+back_k = 0.6  # porting: enemy.back_k; backs off under that x 0.6
+cover_cells = 9  # porting: enemy.cover_cells; tactics.js:78: cover within 9 m (R: 9)
+cover_margin_m = 4.0  # porting: enemy.cover_margin_m; ... at most range - 4 m from the foe
+flee_v_k = 1.2  # porting: enemy.flee_v_k; + the hull's speed x 1.2
+flee_cos = 0.6  # porting: enemy.flee_cos; its nose within acos(0.6) of him
+flee_side_m = 7.0  # porting: enemy.flee_side_m; a 7 m dive aside
+retreat_m = 30.0  # porting: enemy.retreat_m; P5: how far it runs from the tank

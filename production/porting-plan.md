@@ -561,6 +561,31 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   - **Prova**: 6 unitari in `data.rs` (fusione, `removed`, ordine dei pacchetti, errori con file/voce/campo,
     pacchetto mancante e cerchio, avvisi), `tests/content.rs` carica tutta la base senza avvisi e segue un richiamo
     (`unit.r_rifle` → la sua arma). Suite in `fast`: 293 verdi, 1 ignorato.
+- **D3, seconda parte: le regole del porting passano in `data/`** (2026-12-02, "A: nomi del JS").
+  - **Cosa si sposta**: `[combat]`, `[enemy]`, `[ai]` (con `sup`, `morale`, `leash_m`), `[[role]]` e `[[shell]]`.
+    `config/game.toml` tiene di loro solo ciò che disegna (`combat.tracer_s`) e la scelta delle voci (`enemy.role`,
+    `[content] roles` e `shells`). Le altre sezioni (carro, cannone, fanteria, fuoco, acqua…) passano quando il
+    porting le tocca (ADR-0002 §5).
+  - **I nomi sono quelli del JS**, anche quando il JS li tiene in un'altra area: `ai.sup.near_m` ← `ai.sup_near`,
+    `ai.morale.hit` ← `jobs.mor_hit`, `combat.cover_heavy_k` ← `soldiers.cover_factor`, la mitragliatrice coassiale
+    dalla voce `weapon.ltcoax`. `src/content/rules_map.rs` elenca i 100 collegamenti.
+  - **Il confronto**: 64 valori coincidevano; 35 chiavi che il JS non ha (A1-A3 e le costanti di P5) sono nuove in
+    `data/`, con la loro riga di schema (`rules/combat.toml`, `rules/enemy.toml` nuovi, il resto in `rules/ai.toml`);
+    1 valore diverso, `ai_sus_s`: il JS 10, il porting 12, vince il porting. L'elenco è in `data/EXTRACTION.md`.
+  - **Ruoli e colpi sono voci**: un ruolo è `unit.<id>` con la sua arma (passo = `speed_mps` / passo della fanteria);
+    un colpo è `round.<id>` con le sue regole `damage.shell_<id>_*` e `fire.fire_<id>_r`. Campi nuovi del porting:
+    `unit.color`, `round.pierce`, `round.rack_share`. Nome ed etichetta vengono dalla lingua (`round.he.short` = "HE").
+  - **Un posto solo**: un valore in `game.toml` e in `data/` insieme è un errore che lo nomina; uno che manca in
+    `data/` anche.
+  - **A gioco aperto** (`--features dev`) il ricaricamento rifà anche la configurazione: una regola cambiata a mano
+    gioca subito. Provato: `tank_hp` 300 → 310 → "le regole in gioco cambiano".
+  - **Prova**: `tests/content.rs`: i ruoli e i colpi costruiti da `data/` hanno gli stessi numeri che erano in
+    `game.toml`; un valore nei due posti e uno mancante danno l'errore giusto. `--mission`: vittoria; `--ai`: tutti gli
+    stati, soppressione, ripiegamento e riorganizzazione. L'HUD dice "colpo HE (esplosivo)" come prima. Suite in
+    `fast`: 295 verdi, 1 ignorato; `tools/balance/validate.py`: 0 errori, 0 avvisi.
+  - **Tempi**: oggi `--mission` misura circa 60 fps anche ad A2 (`82239c9` ricompilato a parte: 15,7 ms; ora 14,4 ms,
+    entrambi in release, uno dopo l'altro), mentre `--ai` gira a 480-530 fps. Il limite viene dalla macchina in questa
+    seduta, non da A3 né da D3; la misura vera della missione va rifatta a macchina libera.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

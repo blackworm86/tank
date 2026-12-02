@@ -3,12 +3,16 @@
 # The command tank's rounds. Their effect by damage type: rules/damage.toml.
 
 [round.he]
+pierce = false  # porting: it goes through what it hits
+rack_share = 0.5  # porting: its share of a fresh rack
 damage_type = "he"
 cost = 5  # ammo_cost
 status = "tested"
 source = "JS @d96207a"
 
 [round.ap]
+pierce = true  # porting: it goes through what it hits
+rack_share = 0.3  # porting: its share of a fresh rack
 damage_type = "ap"
 cost = 7
 status = "tested"
@@ -21,6 +25,8 @@ status = "tested"
 source = "JS @d96207a"
 
 [round.inc]
+pierce = false  # porting: it goes through what it hits
+rack_share = 0.2  # porting: its share of a fresh rack
 damage_type = "fire"
 cost = 7
 status = "tested"
