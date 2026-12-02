@@ -421,6 +421,18 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Il selettore della crescita con lo zoom (iterazione 188). Dal regista: "voglio testare la crescita con lo zoom,
+  aggiungi un selettore in gioco".
+  - Sotto la minimappa c'è un pulsante "Figure con lo zoom".
+    - A ogni clic `fig_scale_far` fa un passo: fisse 1,3x, poi fino a 1,65x, 1,99x, 2,34x, poi di nuovo fisse. I
+      passi sono `fig_scale_far_steps` (4, nuovo in `config.js`), uguali fra 1 e il massimo di `fig_scale_far`
+      (1,8).
+    - La riga radio dice la scelta ("Grafica: ...").
+    - Il clic lo legge `cardInput` (`cycleFigFar` in `squads.js`), come il pulsante della formazione col carro.
+  - Le icone sopra le teste, le nostre e i gradi dei nemici, salgono con la grandezza della figura (0,7 o 0,5 m più
+    1,8 m per `figScale`): con le figure grandi non finiscono più addosso.
+  - Provato in partita: i quattro passi e il ritorno; a 140 m le figure crescono e il pulsante si accende.
+  - Prove: `i188_selettore_zoom`.
 - Il carro del capo dal concept, l'Orda in rosso, figure più grandi (iterazione 187). Dal regista: "ho caricato i
   concept per il carro del capo predoni. lavoraci"; "i modelli dell'Orda non sono sufficientemente distinguibili;
   sarebe meglio dare loro una palette di texture virata al rosso per i vestiti"; "le figure umane sono molto piccole;

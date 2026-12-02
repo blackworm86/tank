@@ -981,6 +981,13 @@ function moveUnits(us, to) {
 }
 /** The squad card (drawn by the HUD) under (x,y). */
 function cardAt(x, y) { for (const c of UI.cards || []) if (x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h) return c; return null; }
+/** The next step of the figures' growth with the zoom (fig_scale_far_steps equal steps from 1 to fig_scale_far's max, config.js), said on the radio line. */
+function cycleFigFar() {
+  const n = Math.max(2, Math.round(tune.fig_scale_far_steps)), top = CONFIG.fig_scale_far.max, S = Array.from({ length: n }, (_, k) => +(1 + (top - 1) * k / (n - 1)).toFixed(3));
+  const i = S.findIndex(v => Math.abs(v - tune.fig_scale_far) < 0.01), v = S[(i + 1) % S.length];
+  CONFIG.fig_scale_far.value = v;
+  say('Grafica', v > 1 ? 'Le figure crescono allontanando la camera, fino a ' + (tune.fig_scale * v).toFixed(2).replace('.', ',') + 'x.' : 'Figure fisse a ' + tune.fig_scale.toFixed(1).replace('.', ',') + 'x a ogni zoom.', '#9fd0e8');
+}
 function inRect(r, x, y) { return !!r && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h; }
 /**
  * The squad cards take the mouse: a click on a card selects the squad, on its posture tag changes the
@@ -991,6 +998,7 @@ function inRect(r, x, y) { return !!r && x >= r.x && x <= r.x + r.w && y >= r.y 
 function cardInput() {
   if (jobPickInput()) return true; // jobs.js: a soldier's choice of Job is open
   if (MS.lp && UI.formBtn && inRect(UI.formBtn, MS.x, MS.y)) { MS.lp = false; MS.drag = null; state.menuBlock = true; cycleTankForm(); return true; } // iteration 121
+  if (MS.lp && UI.figBtn && inRect(UI.figBtn, MS.x, MS.y)) { MS.lp = false; MS.drag = null; state.menuBlock = true; cycleFigFar(); return true; } // iteration 188: the figures' growth with the zoom (hud.js)
   // the gold corner (hud.js draws it inside the icon's top right since iteration 114): his choices. Iteration 142 (the
   // director: "hai rimosso la possibilità di far avanzare i soldati quando hanno abbastanza XP"): the click zone stayed
   // above the icon, where the old arrow was, and missed most of the corner; it is now the icon's top-right half

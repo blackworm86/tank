@@ -95,6 +95,7 @@ window.CONFIG = {
   model_man_scale: { value: 1.1, min: 0.8, max: 1.6, step: 0.05 }, // iteration 145: the soldier's figure (1.64 tall) at this scale: 1.8 m, the same metres as the vehicles (was 1.45, 2.38 m)
   fig_scale: { value: 1.3, min: 1, max: 1.8, step: 0.05 },        // iteration 187: men on foot, dogs and bikes (rider and all) drawn this much larger than their metres, to read at the game's camera; only the drawing
   fig_scale_far: { value: 1.0, min: 1, max: 1.8, step: 0.05 },    // ... and this much more again with the camera pulled all the way back (cam_dist_max), in between with the zoom; 1 = the same size at every zoom
+  fig_scale_far_steps: { value: 4, min: 2, max: 5, step: 1 },     // iteration 188: how many steps the selector under the minimap goes through, from 1 (off) to fig_scale_far's max in equal steps
   soldier_models: { value: 1, min: 0, max: 1, step: 1 },          // iteration 165: the soldiers built in Blender (js/soldiers.js) in play; 0 the code-built figures
   soldier_lod1: { value: 55, min: 10, max: 200, step: 5 },        // iteration 165: metres from the camera past which a soldier is drawn with his LOD1 (about 40% of the triangles)
   soldier_lod2: { value: 115, min: 20, max: 300, step: 5 },       // ... and with his LOD2 (about 14%), his animation stepped every other frame

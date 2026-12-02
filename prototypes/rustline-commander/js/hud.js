@@ -228,13 +228,13 @@ function drawHUD() {
   // iteration 114: every soldier of ours wears his icon over his head, framed in the squad's colour, with his rank
   for (const e of state.ents) { // iteration 123: an enemy's level over his head, when he is seen (morale.js foeRank)
     if (!e.alive || e.team !== 1 || (!e.rank && !e.leader) || e.veh || e.surr != null || hiddenFoe(e)) continue;
-    const p = toScreen(e.x, surfaceY(e.x, e.z) + 2.3, e.z); if (!p.on) continue;
+    const p = toScreen(e.x, surfaceY(e.x, e.z) + 0.5 + 1.8 * figScale(e), e.z); if (!p.on) continue; // over his head at the size he is drawn (iteration 188)
     if (e.rank) rankPips(p.x, p.y, e.rank, 0.85);
     if (e.leader) leaderMark(p.x, p.y - 10); // iteration 127: the squad leader (doctrine.js)
   }
   for (const e of state.ents) {
     if (!e.alive || e.team !== 0 || e.veh || e.inside || e.kind === 'tank' || !e.squad) continue;
-    const p = toScreen(e.x, surfaceY(e.x, e.z) + 2.5, e.z); if (!p.on) continue;
+    const p = toScreen(e.x, surfaceY(e.x, e.z) + 0.7 + 1.8 * figScale(e), e.z); if (!p.on) continue; // over his head at the size he is drawn (iteration 188)
     ctx.globalAlpha = 0.9; unitIcon(e.kind, p.x, p.y, 13, '#a8d870', sqColor(e.squad));
     if (e.rank && e.kind !== 'recruit') rankPips(p.x, p.y - 8.5, e.rank, 0.85);
     if (e.morS === 'broken') text('!', p.x + 10, p.y - 2, 13, '#ff5a4a'); // iteration 117: broken, running to the tank
@@ -401,6 +401,11 @@ function drawHUD() {
   const MSZ = 180; drawMinimap(W - MSZ - 20, 20, MSZ);
   const ob = objective();
   text(state.mission ? missionLine() : ob.site.name + ' · ' + Math.round(ob.d) + ' m', W - MSZ / 2 - 20, MSZ + 40, 12, HC.dim);
+  // iteration 188 (the director: "voglio testare la crescita con lo zoom, aggiungi un selettore in gioco"): under the
+  // minimap, a click steps the figures' growth with the zoom (fig_scale_far) (squads.js cycleFigFar); its click is read in cardInput
+  { const fz = tune.fig_scale_far, on = fz > 1.001, lab = 'Figure con lo zoom: ' + (on ? 'fino a ' + (tune.fig_scale * fz).toFixed(2).replace('.', ',') + 'x' : 'fisse ' + tune.fig_scale.toFixed(1).replace('.', ',') + 'x');
+    UI.figBtn = { x: W - MSZ - 20, y: MSZ + 52, w: MSZ, h: 20 }; rrect(UI.figBtn.x, UI.figBtn.y, MSZ, 20, 4, 'rgba(24,18,14,0.8)', on ? '#b6d77a' : HC.edge);
+    text(lab + ' ▸', UI.figBtn.x + MSZ / 2, UI.figBtn.y + 10, 11, on ? '#b6d77a' : HC.text); }
 
   // squad cards
   let y = (nsys ? 134 : 112) + 18; UI.cards = []; // below the tank panel and its pace row
