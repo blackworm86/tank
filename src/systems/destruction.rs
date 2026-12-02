@@ -530,11 +530,22 @@ impl Destruction {
             let (lo, hi) = (p.lo, p.lo + p.size);
             self.phys.note_box(lo, hi);
         }
-        let (centre, _) = self.falling[bi].footprint();
+        let (centre, half) = self.falling[bi].footprint();
         let top = (self.falling[bi].top / vm).ceil() as i32;
         let heap: Vec<u8> = heap.iter().map(|&m| self.rubble_of(m)).collect();
         let r = self.storeys.block_heap_r;
-        let c = IVec3::new((centre.x / vm).floor() as i32, top, (centre.y / vm).floor() as i32);
+        // The heap is poured over the whole footprint, a point every `heap_r` columns (the reach of one ordinary pour),
+        // so it rises as the frustum of section 4.5, flat on the footprint and at 45 degrees round it; from the centre
+        // alone it would be a cone of the same slope, near twice as high.
+        let step = self.col.cfg.heap_r.max(1) as f32 * vm;
+        let (nx, nz) = ((2.0 * half.x / step).ceil().max(1.0) as i32, (2.0 * half.y / step).ceil().max(1.0) as i32);
+        let mut points = Vec::with_capacity((nx * nz) as usize);
+        for j in 0..nz {
+            for i in 0..nx {
+                let p = centre - half + 2.0 * half * Vec2::new((i as f32 + 0.5) / nx as f32, (j as f32 + 0.5) / nz as f32);
+                points.push(IVec3::new((p.x / vm).floor() as i32, top, (p.y / vm).floor() as i32));
+            }
+        }
         let f = &self.falling[bi];
         if let Some(rec) = self.block_log.iter_mut().rev().find(|r| r.zone == zi) {
             rec.end = end;
@@ -545,10 +556,12 @@ impl Destruction {
             rec.top1 = f.top;
             rec.heap = heap.len();
         }
-        // Poured in slices of at most half a step's budget, so the skirt keeps pace.
-        let slice = (self.storeys.pour_per_step / 2).max(1);
-        for part in heap.chunks(slice) {
-            self.pours.push_back((c, part.to_vec(), r, zi));
+        // Poured in slices of at most half a step's budget, so the skirt keeps pace, a few rounds over the points so the
+        // heap rises evenly.
+        let rounds = 4;
+        let slice = (heap.len() / (points.len() * rounds)).clamp(1, (self.storeys.pour_per_step / 2).max(1));
+        for (i, part) in heap.chunks(slice).enumerate() {
+            self.pours.push_back((points[i % points.len()], part.to_vec(), r, zi));
         }
         if end == Some(BlockEnd::Topple) {
             self.topple(bi);
@@ -1040,8 +1053,11 @@ pub fn natural_top(world: &VoxelWorld, x: usize, z: usize) -> i32 {
 pub struct CollapseRunCfg {
     /// Seconds after the start the cuts are made (the screenshot before is half a second earlier).
     pub cut_after_s: f32,
-    /// Seconds after the cuts of the screenshot of the fall.
+    /// Seconds after the falling block starts of the screenshot of the fall (the block halfway), and the most it waits
+    /// for a block after the cuts before taking it anyway.
     pub fall_shot_s: f32,
+    /// See `fall_shot_s`.
+    pub fall_wait_s: f32,
     /// Seconds with nothing moving before the run counts as over, and the most it waits after the cuts.
     pub quiet_s: f32,
     /// See `quiet_s`.
@@ -1052,7 +1068,39 @@ pub struct CollapseRunCfg {
     pub cam_dist_m: f32,
     /// See `focus_zone`.
     pub cam_yaw_deg: f32,
-    /// The cuts, all at once.
+    /// The fall checks' bounds (design/collapse-progressive.md section 8.2), in heights H of the focus zone: the
+    /// rubble within `spread_k` H of its footprint, at least `spread_share` of it ...
+    pub spread_k: f32,
+    /// See `spread_k`.
+    pub spread_share: f32,
+    /// ... the rubble's centroid within `offset_k` H of the footprint's centre (`offset_side_k` H and toward the cut for
+    /// a case cut on one side), and the top's drift within the same ...
+    pub offset_k: f32,
+    /// See `offset_k`.
+    pub offset_side_k: f32,
+    /// ... the heap on the footprint between `heap_min_k` and `heap_max_k` H high ...
+    pub heap_min_k: f32,
+    /// See `heap_min_k`.
+    pub heap_max_k: f32,
+    /// ... and the fall's time between `fall_t_min` and `fall_t_max` times the free fall of its top through its drop.
+    pub fall_t_min: f32,
+    /// See `fall_t_min`.
+    pub fall_t_max: f32,
+    /// The cases (section 8.1), each on a fresh map: `--collapse` runs them one after the other, `--case` one.
+    pub case: Vec<RunCase>,
+}
+
+/// A case of the collapse run (design/collapse-progressive.md section 8.1): its cuts, all at once, and whether the focus
+/// zone is cut on one side only (its rubble then lies toward the cut).
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct RunCase {
+    /// Its name (`--case <name>`, the screenshots' names).
+    pub name: String,
+    /// See the struct.
+    #[serde(default)]
+    pub side: bool,
+    /// The cuts.
     pub cut: Vec<Cut>,
 }
 
@@ -1104,6 +1152,8 @@ pub struct Before {
     pub all: usize,
     /// Built voxels of the hit zones (in their own columns).
     pub zones: usize,
+    /// Built voxels in each column of the box, x first: the fall checks tell the rubble from what was there.
+    pub cols: Vec<u16>,
 }
 
 /// Counts the built voxels of the zones named in `hit` before a run; the box round them is grown by `margin_m`.
@@ -1119,7 +1169,16 @@ pub fn before(map: &VoxelMap, hit: &[&str], margin_m: f32) -> Before {
         zones += built_in(w, IVec3::from(z.lo), IVec3::from(z.hi));
     }
     let (lo, hi) = (lo.max(IVec3::ZERO), hi.min(IVec3::new(nx, ny, nz)));
-    Before { lo, hi, all: built_in(w, lo, hi), zones }
+    let sx = (hi.x - lo.x).max(0) as usize;
+    let mut cols = vec![0u16; sx * (hi.z - lo.z).max(0) as usize];
+    for z in lo.z..hi.z {
+        for x in lo.x..hi.x {
+            let n = (lo.y..hi.y).filter(|&y| w.is_built(w.get(x, y, z).0)).count();
+            cols[(x - lo.x) as usize + sx * (z - lo.z) as usize] = n as u16;
+        }
+    }
+    let all = cols.iter().map(|&n| usize::from(n)).sum();
+    Before { lo, hi, all, zones, cols }
 }
 
 /// Built voxels in [lo, hi).
@@ -1176,6 +1235,214 @@ impl Checks {
             ok(self.after_s <= 20.0)
         )
     }
+}
+
+/// The fall checks of design/collapse-progressive.md section 8.2 on one zone at the end of a case of the run.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FallChecks {
+    /// The zone's height before its cut, metres: the checks' bounds are shares of it.
+    pub h_m: f32,
+    /// Share of the zone's built voxels still in the world that lie within `spread_k` H of its footprint, and the
+    /// least it may be.
+    pub spread: f32,
+    /// See `spread`.
+    pub spread_min: f32,
+    /// The horizontal distance of their centroid from the footprint's centre, metres, and the most it may be.
+    pub offset_m: f32,
+    /// See `offset_m`.
+    pub offset_max_m: f32,
+    /// The centroid lies toward the cut (a case cut on one side; within the straight bound any way will do).
+    pub toward_cut: bool,
+    /// The highest built column on the footprint above the zone's base, metres, and its bounds.
+    pub heap_m: f32,
+    /// See `heap_m`.
+    pub heap_lim_m: [f32; 2],
+    /// The zone's falling blocks; the most lean, degrees, and its bound; one toppled.
+    pub blocks: usize,
+    /// See `blocks`.
+    pub theta_deg: f32,
+    /// See `blocks`.
+    pub theta_max_deg: f32,
+    /// See `blocks`.
+    pub toppled: bool,
+    /// The farthest the top went sideways, metres (its bound is `offset_max_m`).
+    pub drift_m: f32,
+    /// The first block's storeys crushed in time order (`3v 2v 1^`), and whether they went down from the top then up
+    /// from the bottom with none skipped ([`crush_order_ok`]).
+    pub order: String,
+    /// See `order`.
+    pub order_ok: bool,
+    /// The first block's time over the free fall of its top through its drop, and its bounds.
+    pub time_k: f32,
+    /// See `time_k`.
+    pub time_lim: [f32; 2],
+    /// Rapier pieces taller than a storey born from the zone while it fell.
+    pub tall_pieces: u32,
+}
+
+impl FallChecks {
+    /// Every check passes, and a block fell.
+    pub fn pass(&self) -> bool {
+        let within = |v: f32, l: [f32; 2]| v >= l[0] && v <= l[1];
+        self.blocks > 0
+            && self.spread >= self.spread_min
+            && self.offset_m <= self.offset_max_m
+            && self.toward_cut
+            && within(self.heap_m, self.heap_lim_m)
+            && self.theta_deg <= self.theta_max_deg
+            && !self.toppled
+            && self.drift_m <= self.offset_max_m
+            && self.order_ok
+            && within(self.time_k, self.time_lim)
+            && self.tall_pieces == 0
+    }
+
+    /// One line in Italian for the console and the plan's Stato.
+    pub fn line(&self) -> String {
+        let ok = |b: bool| if b { "sì" } else { "NO" };
+        let within = |v: f32, l: [f32; 2]| v >= l[0] && v <= l[1];
+        format!(
+            "H {:.1} m, blocchi {}; dispersione {:.0} % (min {:.0} %) -> {}; baricentro a {:.1} m (max {:.1}){} -> {}; cumulo {:.1} m ({:.1}-{:.1}) -> {}; inclinazione {:.1} gradi (max {:.0}){} -> {}; cima spostata {:.1} m -> {}; ordine [{}] -> {}; tempo {:.2} volte la caduta libera ({:.1}-{:.1}) -> {}; pezzi alti {} -> {}",
+            self.h_m,
+            self.blocks,
+            self.spread * 100.0,
+            self.spread_min * 100.0,
+            ok(self.spread >= self.spread_min),
+            self.offset_m,
+            self.offset_max_m,
+            if self.toward_cut { "" } else { ", non verso il taglio" },
+            ok(self.offset_m <= self.offset_max_m && self.toward_cut),
+            self.heap_m,
+            self.heap_lim_m[0],
+            self.heap_lim_m[1],
+            ok(within(self.heap_m, self.heap_lim_m)),
+            self.theta_deg,
+            self.theta_max_deg,
+            if self.toppled { ", ribaltato" } else { "" },
+            ok(self.theta_deg <= self.theta_max_deg && !self.toppled),
+            self.drift_m,
+            ok(self.drift_m <= self.offset_max_m),
+            self.order,
+            ok(self.order_ok),
+            self.time_k,
+            self.time_lim[0],
+            self.time_lim[1],
+            ok(within(self.time_k, self.time_lim)),
+            self.tall_pieces,
+            ok(self.tall_pieces == 0)
+        )
+    }
+}
+
+/// The storeys a block crushed, in time order, went down from the top then up from the bottom, none skipped
+/// (design/collapse-progressive.md section 8.2, «ordine»).
+///
+/// ```
+/// use rustline::{systems::destruction::crush_order_ok, world::storeys::Crush::{Down, Up}};
+/// assert!(crush_order_ok(&[(0.1, 5, Down), (0.3, 4, Down), (0.6, 7, Up), (0.8, 8, Up)]));
+/// assert!(!crush_order_ok(&[(0.1, 5, Down), (0.3, 3, Down)]), "storey 4 skipped");
+/// assert!(!crush_order_ok(&[(0.1, 7, Up), (0.3, 4, Down)]), "down after up");
+/// ```
+pub fn crush_order_ok(crushed: &[(f32, usize, Crush)]) -> bool {
+    let downs = crushed.iter().position(|c| c.2 == Crush::Up).unwrap_or(crushed.len());
+    let (d, u) = crushed.split_at(downs);
+    !u.iter().any(|c| c.2 == Crush::Down) && d.windows(2).all(|p| p[1].1 + 1 == p[0].1) && u.windows(2).all(|p| p[0].1 + 1 == p[1].1)
+}
+
+/// The fall checks of the zone named `zone` after the case `case` of the run, against `b` taken before its cuts. The
+/// zone's rubble is what its own columns hold, plus what the columns round it gained, in the columns nearer to it
+/// than to any other zone (a neighbour's own fall is not counted).
+pub fn fall_checks(map: &VoxelMap, d: &Destruction, b: &Before, case: &RunCase, r: &CollapseRunCfg, zone: &str) -> Option<FallChecks> {
+    let (w, vm) = (&map.world, map.voxel_m);
+    let z = map.zones.iter().find(|z| z.name == zone)?;
+    let h = (z.hi[1] - z.base) as f32 * vm;
+    let dist = |lo: [i32; 3], hi: [i32; 3], x: i32, y: i32| {
+        let dx = (lo[0] - x).max(x - (hi[0] - 1)).max(0);
+        let dz = (lo[2] - y).max(y - (hi[2] - 1)).max(0);
+        dx.max(dz)
+    };
+    let others: Vec<([i32; 3], [i32; 3])> = map.zones.iter().filter(|o| o.name != zone).map(|o| (o.lo, o.hi)).collect();
+    let sp = (r.spread_k * h / vm).round() as i32;
+    let sx = (b.hi.x - b.lo.x) as usize;
+    let (mut total, mut inside, mut cx, mut cz) = (0f64, 0f64, 0f64, 0f64);
+    let mut top = z.base;
+    for zz in b.lo.z..b.hi.z {
+        for x in b.lo.x..b.hi.x {
+            let own = dist(z.lo, z.hi, x, zz);
+            if others.iter().any(|&(lo, hi)| dist(lo, hi, x, zz) < own) {
+                continue;
+            }
+            let (mut n, mut ytop) = (0u32, None);
+            for y in b.lo.y..b.hi.y {
+                if w.is_built(w.get(x, y, zz).0) {
+                    n += 1;
+                    ytop = Some(y);
+                }
+            }
+            let was = u32::from(b.cols[(x - b.lo.x) as usize + sx * (zz - b.lo.z) as usize]);
+            let m = if own == 0 {
+                top = top.max(ytop.map_or(z.base, |y| y + 1));
+                n
+            } else {
+                n.saturating_sub(was)
+            };
+            let m = f64::from(m);
+            total += m;
+            cx += m * (f64::from(x) + 0.5);
+            cz += m * (f64::from(zz) + 0.5);
+            if own <= sp {
+                inside += m;
+            }
+        }
+    }
+    let total = total.max(1.0);
+    let c = Vec2::new((z.lo[0] + z.hi[0]) as f32, (z.lo[2] + z.hi[2]) as f32) * 0.5;
+    let o = (Vec2::new((cx / total) as f32, (cz / total) as f32) - c) * vm;
+    let straight = r.offset_k * h;
+    let offset_max_m = if case.side { r.offset_side_k * h } else { straight };
+    let cuts: Vec<Vec2> = case
+        .cut
+        .iter()
+        .filter(|k| k.zone == zone)
+        .map(|k| match k.xz_m {
+            Some([x0, z0, x1, z1]) => Vec2::new(z.lo[0] as f32 * vm + (x0 + x1) * 0.5, z.lo[2] as f32 * vm + (z0 + z1) * 0.5),
+            None => c * vm,
+        })
+        .collect();
+    let toward = if case.side && !cuts.is_empty() {
+        let at = cuts.iter().copied().sum::<Vec2>() / cuts.len() as f32;
+        o.length() <= straight || o.dot(at - c * vm) > 0.0
+    } else {
+        true
+    };
+    let recs: Vec<&BlockRec> = d.block_log.iter().filter(|b| d.col.zones.list[b.zone].zone.name == zone).collect();
+    let first = recs.first();
+    let order = first.map_or(String::new(), |b| {
+        let v: Vec<String> = b.crushed.iter().map(|c| format!("{}{}", c.1, if c.2 == Crush::Down { "v" } else { "^" })).collect();
+        v.join(" ")
+    });
+    let g = d.phys.cfg.gravity;
+    let time_k = first.map_or(0.0, |b| (b.t1 - b.t0) / (2.0 * (b.top0 - b.top1).max(vm) / g).sqrt());
+    Some(FallChecks {
+        h_m: h,
+        spread: (inside / total) as f32,
+        spread_min: r.spread_share,
+        offset_m: o.length(),
+        offset_max_m,
+        toward_cut: toward,
+        heap_m: (top - z.base) as f32 * vm,
+        heap_lim_m: [r.heap_min_k * h, r.heap_max_k * h],
+        blocks: recs.len(),
+        theta_deg: recs.iter().map(|b| b.theta_deg).fold(0.0, f32::max),
+        theta_max_deg: d.storeys.tilt_max_deg,
+        toppled: recs.iter().any(|b| b.end == Some(BlockEnd::Topple)),
+        drift_m: recs.iter().map(|b| b.drift_m).fold(0.0, f32::max),
+        order_ok: first.is_some_and(|b| crush_order_ok(&b.crushed)),
+        order,
+        time_k,
+        time_lim: [r.fall_t_min, r.fall_t_max],
+        tall_pieces: recs.iter().map(|b| b.tall_pieces).sum(),
+    })
 }
 
 /// The checks after a run that cut `cut` voxels, against `b` taken before it.

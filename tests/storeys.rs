@@ -178,13 +178,14 @@ fn the_tower_cut_at_the_south_row_crushes_storey_by_storey_as_section_4_5_says()
     for (i, c) in b.crushed.iter().skip(1).enumerate() {
         assert_eq!((c.1, c.2), (i + 1, Crush::Up), "in order: {:?}", b.crushed);
     }
-    assert_eq!(b.end, Some(BlockEnd::Rest));
-    assert_eq!(ups, 9, "9 storeys of 11 crushed, the 2 on top intact");
+    // With crush_energy_k tuned at step 8 (0.15): every storey but the top one crushed, and the block reaches the
+    // ground with the top intact (section 4.5 point 3); with the proposed 0.2 it stopped with 2 storeys intact.
+    assert_eq!(b.end, Some(BlockEnd::Ground));
+    assert_eq!(ups, 10, "10 storeys of 11 crushed, the top one intact");
     // The first stroke by hand (section 4.3): 12 storeys of 346.8 t over s = 2.5 - 0.53 m against the cut storey's
-    // 2/3 of C0: v^2 = 2 (g s - E / m') = 34.2, so 2 s / v = 0.673 s.
-    assert!((b.crushed[0].0 - 0.673).abs() < 0.01, "the first stroke: {}", b.crushed[0].0);
-    // Section 4.5 estimates 2.3 s and 1.2 times free fall at 0.18 s a storey; its own formulas give 0.29 s down to
-    // 0.17 s: 2.55 s and 1.4. Within the run's bounds of section 8 (1.0 to 2.5 times); the tuning is step 8's.
+    // 2/3 of C0: v^2 = 2 g s - 2 E / m' = 47.3 - 9.8 = 37.5 (crush_energy_k 0.15), so 2 s / v = 0.644 s.
+    assert!((b.crushed[0].0 - 0.644).abs() < 0.01, "the first stroke: {}", b.crushed[0].0);
+    // Section 4.5 estimates 2.3 s and 1.2 times free fall; tuned, 2.43 s and 1.28 times (real demolitions 1.2-1.6).
     assert!((2.0..2.8).contains(&b.t), "about 2.3-2.6 s: {}", b.t);
     assert!((1.0..2.5).contains(&(b.t / free)), "slower than free fall, within section 8: {}", b.t / free);
     let deg = b.theta_max.to_degrees();

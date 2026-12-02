@@ -355,6 +355,35 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
       lasciato cadere a 7 m/s (12,7 volte il suo peso) fa cedere tutto il piano di sopra.
     - **Scarto dal progetto**: i carichi d'impatto entrano solo nel controllo del piano, non nei giri di
       `statics::fail`; un urto non spezza da solo una trave o una piastra. Suite: 243 test verdi.
+  - **Passo 8**: `--collapse` con i tre casi di §8.1 («lato», «pieno», «mezzo», `[[collapse_run.case]]`), ognuno in un
+    processo suo su una mappa nuova (`--case <nome>` per uno solo), e i controlli della caduta di §8.2
+    (`destruction::fall_checks`): dispersione, baricentro delle macerie (verso il taglio in «lato»), quota del cumulo,
+    inclinazione, spostamento della cima, ordine dei piani, tempo sulla caduta libera, nessun pezzo alto.
+    - **Correzione**: il cumulo del blocco si versava da un punto solo al centro e veniva un cono a 45° (12,5 m). Ora si
+      versa da una griglia di punti sull'impronta, uno ogni `heap_r` colonne, a giri: il tronco di piramide di §4.5.
+    - **Taratura**: `crush_energy_k` da 0,2 a 0,15. Con 0,2 la torre ci metteva 1,25-1,58 volte la caduta libera e
+      restavano 2 piani intatti. Con 0,15 ci mette 1,19-1,48 volte, come le demolizioni vere (1,2-1,6), e resta la sola
+      cima. `heap_max_k` da 0,35 a 0,5: il cumulo di macerie è circa 0,26 H, ma la cima intatta (3,5 m, §4.5 punto 3)
+      ci sta sopra, e insieme fanno 0,27-0,45 H. Gli altri valori di §7 passano come proposti.
+    - **Scarto da §8.2**: le macerie della zona sono quello che hanno le sue colonne, più quanto hanno guadagnato le
+      colonne intorno più vicine a lei che a un'altra zona. Così il crollo della casa nel caso «lato» non conta nella
+      torre.
+    - Prova su tre mappe (semi 1955, 3610694171, 7; test `the_three_cases_pass_the_fall_checks_on_three_maps`): i 9 casi
+      passano i controlli di P3 e quelli della caduta. Dispersione 95-100 %, baricentro 0,2-2,0 m, cumulo 9,8-16,5 m,
+      inclinazione 3,0° in «lato» e 0 negli altri, cima spostata 1,4 m in «lato», ordine giusto, nessun pezzo alto,
+      conservazione 94,5-95,9 %. Modifiche del passo peggiori 1,8-2,1 ms (tetto 4,0), passo di fisica peggiore
+      0,8-2,1 ms (P3: 3,6-4,2 ms), 80-88 schegge per crollo, 0 interventi del regolatore.
+    - Nel gioco (`--collapse production/qa/evidence`, tre mappe nuove) passano tutti e tre i casi:
+      - «lato»: 11 piani in 2,45 s (1,28 volte la caduta libera), 3,0°, la casa perde l'angolo;
+      - «pieno»: 2,28 s (1,19 volte);
+      - «mezzo»: i piani 6-0 giù, poi 7-10 su, in 2,85 s (1,48 volte).
+      Media 1,9-2,7 ms (369-534 fps), p99 2,3-3,6 ms, un solo frame sopra 16,6 ms per caso (quello del taglio, che
+      conta i voxel per la conservazione). Screenshot `production/qa/evidence/porting-p3-pancake-{lato,pieno,mezzo}-{before,during,after}.png`.
+    - Test: il test di §4.5 (`tests/storeys.rs`) segue la taratura: 10 piani su 11, fine al suolo, il primo colpo
+      0,644 s rifatto a mano. Suite: 245 test verdi.
+    - Non provato: la GTX 1080 Ti di §8.3 (le misure sono di questa macchina).
+  - **Il crollo progressivo è finito** (passi 1-8). Report sullo stato del progetto e stima del porting completo:
+    `production/stato-progetto-2026-12-02.md`.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

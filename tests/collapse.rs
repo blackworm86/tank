@@ -11,7 +11,7 @@ use bevy::math::IVec3;
 
 use rustline::{
     config::GameConfig,
-    systems::destruction::{Cut, Destruction, before, built_in, checks, cut},
+    systems::destruction::{Cut, Destruction, before, built_in, checks, cut, fall_checks},
     world::{VoxelMap, collapse::Exec, generate_map},
 };
 
@@ -116,14 +116,41 @@ fn the_house_corner_comes_off_after_an_l_cut_and_comes_to_rest() {
 fn the_automatic_runs_cuts_come_to_rest_with_the_solver_quiet() {
     let cfg = shipped_config();
     let mut map = generate_map(&cfg, 3_610_694_171).expect("the map generates");
-    let names: Vec<&str> = cfg.collapse_run.cut.iter().map(|c| c.zone.as_str()).collect();
+    let cuts = &cfg.collapse_run.case[0].cut;
+    let names: Vec<&str> = cuts.iter().map(|c| c.zone.as_str()).collect();
     let b = before(&map, &names, 40.0);
-    let (d, n) = run(&cfg, &mut map, &cfg.collapse_run.cut, 150.0);
+    let (d, n) = run(&cfg, &mut map, cuts, 150.0);
     let c = checks(&map, &d, &b, n);
     println!("corsa: {:?}", d.stats);
     println!("{}", c.line());
     assert!(!d.busy(), "the solver came to rest within 40 s ({} creaks)", d.stats.creaks);
     assert!(c.pass(), "{}", c.line());
+}
+
+/// The three cases of `[collapse_run]` (design/collapse-progressive.md section 8.1) on three maps: each passes the
+/// checks of P3 and the fall checks of section 8.2 on the tower.
+#[test]
+fn the_three_cases_pass_the_fall_checks_on_three_maps() {
+    let cfg = shipped_config();
+    let r = &cfg.collapse_run;
+    let mut failed = Vec::new();
+    for seed in [SEED, 3_610_694_171, 7] {
+        for case in &r.case {
+            let mut map = generate_map(&cfg, seed).expect("the map generates");
+            let names: Vec<&str> = case.cut.iter().map(|c| c.zone.as_str()).collect();
+            let b = before(&map, &names, 40.0);
+            let (d, n) = run(&cfg, &mut map, &case.cut, 150.0);
+            let c = checks(&map, &d, &b, n);
+            let f = fall_checks(&map, &d, &b, case, r, &r.focus_zone).expect("the tower is on the map");
+            println!("seme {seed}, caso {}: {}
+  {}
+  edit {:.2} ms, fisica {:.2} ms, schegge {:?}", case.name, c.line(), f.line(), d.stats.worst_edit_ms, d.stats.worst_phys_ms, d.block_log.iter().map(|b| b.spalls).collect::<Vec<_>>());
+            if !(c.pass() && f.pass()) {
+                failed.push(format!("{seed} {}", case.name));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "cases failed: {failed:?}");
 }
 
 /// Diagnosis (run by hand): `COLLAPSE_SEED=<seed> cargo test --release --test collapse -- --ignored --nocapture`.
@@ -134,7 +161,7 @@ fn diagnose_a_seed_by_hand() {
     let cfg = shipped_config();
     let seed = std::env::var("COLLAPSE_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(SEED);
     let mut map = generate_map(&cfg, seed).expect("the map generates");
-    let (d, _) = run(&cfg, &mut map, &cfg.collapse_run.cut, 40.0);
+    let (d, _) = run(&cfg, &mut map, &cfg.collapse_run.case[0].cut, 40.0);
     println!("{:?}", d.stats);
     for z in &d.col.zones.list {
         if z.busy || z.pending.is_some() || z.due != rustline::world::collapse::Due::No || z.creak_until.is_some() {

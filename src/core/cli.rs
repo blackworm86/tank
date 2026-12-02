@@ -18,6 +18,9 @@ pub struct Cli {
     /// `--collapse <dir>`: start, cut the test row's buildings, take three screenshots into the folder, print the
     /// collapse checks, exit (P3).
     pub collapse: Option<PathBuf>,
+    /// `--case <name>` with `--collapse`: that case of `[collapse_run]` only; without it each case runs in a process
+    /// of its own, one after the other (design/collapse-progressive.md section 8.1).
+    pub case: Option<String>,
     /// `--squad <dir>`: start, give the squad an order to cover in the tactical pause, take two screenshots into the
     /// folder, print where the men ended, exit (P4).
     pub squad: Option<PathBuf>,
@@ -28,11 +31,11 @@ pub struct Cli {
 
 impl Cli {
     /// How to call the game.
-    pub const USAGE: &'static str = "usage: rustline [--config <file>] [--smoke | --shot <file.png> | --collapse <folder> | --squad <folder> | --mission <folder>]";
+    pub const USAGE: &'static str = "usage: rustline [--config <file>] [--smoke | --shot <file.png> | --collapse <folder> [--case <name>] | --squad <folder> | --mission <folder>]";
 
     /// Reads the arguments after the program name.
     pub fn parse(args: &[String]) -> Result<Self, String> {
-        let mut cli = Cli { config_path: None, smoke: false, shot: None, collapse: None, squad: None, mission: None };
+        let mut cli = Cli { config_path: None, smoke: false, shot: None, collapse: None, case: None, squad: None, mission: None };
         let mut it = args.iter();
         while let Some(a) = it.next() {
             match a.as_str() {
@@ -40,6 +43,7 @@ impl Cli {
                 "--smoke" => cli.smoke = true,
                 "--shot" => cli.shot = Some(it.next().ok_or("--shot needs a file")?.into()),
                 "--collapse" => cli.collapse = Some(it.next().ok_or("--collapse needs a folder")?.into()),
+                "--case" => cli.case = Some(it.next().ok_or("--case needs a name")?.clone()),
                 "--squad" => cli.squad = Some(it.next().ok_or("--squad needs a folder")?.into()),
                 "--mission" => cli.mission = Some(it.next().ok_or("--mission needs a folder")?.into()),
                 other => return Err(format!("unknown argument '{other}'")),
@@ -47,6 +51,9 @@ impl Cli {
         }
         if u8::from(cli.smoke) + u8::from(cli.shot.is_some()) + u8::from(cli.collapse.is_some()) + u8::from(cli.squad.is_some()) + u8::from(cli.mission.is_some()) > 1 {
             return Err("--smoke, --shot, --collapse, --squad and --mission are different runs: pick one".into());
+        }
+        if cli.case.is_some() && cli.collapse.is_none() {
+            return Err("--case goes with --collapse".into());
         }
         Ok(cli)
     }
@@ -78,6 +85,8 @@ pub enum RunMode {
         dir: PathBuf,
         /// Frames waited after the last screenshot so the file is written.
         exit_after: u32,
+        /// The case of `[collapse_run]` (its name); `None` for the first.
+        case: Option<String>,
     },
     /// Gives the squad an order to cover by the brick house in the tactical pause (`[squad_run]`), takes screenshots
     /// of the orders and of the men in cover into `dir`, prints where they ended and exits `exit_after` frames later.
@@ -102,7 +111,7 @@ impl RunMode {
     /// The run the command line asked for, with its frame counts from the values file.
     pub fn from_cli(cli: &Cli, run: &RunCfg) -> Self {
         if let Some(dir) = &cli.collapse {
-            return RunMode::Collapse { dir: dir.clone(), exit_after: run.shot_exit_frames };
+            return RunMode::Collapse { dir: dir.clone(), exit_after: run.shot_exit_frames, case: cli.case.clone() };
         }
         if let Some(dir) = &cli.squad {
             return RunMode::Squad { dir: dir.clone(), exit_after: run.shot_exit_frames };
@@ -158,8 +167,11 @@ mod tests {
     #[test]
     fn collapse_takes_its_folder_and_is_one_run_only() {
         let cli = Cli::parse(&args(&["--collapse", "out"])).unwrap();
-        assert_eq!(RunMode::from_cli(&cli, &run_cfg()), RunMode::Collapse { dir: "out".into(), exit_after: 3 });
+        assert_eq!(RunMode::from_cli(&cli, &run_cfg()), RunMode::Collapse { dir: "out".into(), exit_after: 3, case: None });
         assert!(Cli::parse(&args(&["--collapse", "out", "--smoke"])).is_err());
+        let cli = Cli::parse(&args(&["--collapse", "out", "--case", "mezzo"])).unwrap();
+        assert_eq!(RunMode::from_cli(&cli, &run_cfg()), RunMode::Collapse { dir: "out".into(), exit_after: 3, case: Some("mezzo".into()) });
+        assert!(Cli::parse(&args(&["--case", "mezzo"])).is_err(), "--case alone");
     }
 
     #[test]

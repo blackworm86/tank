@@ -292,9 +292,10 @@ fn drive_collapse_run(
     mut exit: MessageWriter<AppExit>,
     mut st: Local<CollapseRun>,
 ) {
-    let RunMode::Collapse { dir, exit_after } = &*mode else { return };
+    let RunMode::Collapse { dir, exit_after, case } = &*mode else { return };
     let (Some(mut map), Some(d)) = (map, d) else { return };
     let r = &cfg.collapse_run;
+    let Some(rc) = r.case.iter().find(|c| case.as_ref().is_none_or(|n| &c.name == n)) else { return };
     if let Some(z) = map.zones.iter().find(|z| z.name == r.focus_zone) {
         let vm = map.voxel_m;
         let c = Vec2::new((z.lo[0] + z.hi[0]) as f32, (z.lo[2] + z.hi[2]) as f32) * 0.5 * vm;
@@ -313,26 +314,26 @@ fn drive_collapse_run(
     let t = time.elapsed_secs();
     match st.phase {
         0 if t >= r.cut_after_s - 0.5 => {
-            shot(&mut commands, "porting-p3-before.png");
+            shot(&mut commands, &format!("porting-p3-pancake-{}-before.png", rc.name));
             st.phase = 1;
         }
         1 if t >= r.cut_after_s => {
-            let names: Vec<&str> = r.cut.iter().map(|c| c.zone.as_str()).collect();
+            let names: Vec<&str> = rc.cut.iter().map(|c| c.zone.as_str()).collect();
             let b = destruction::before(&map, &names, 40.0);
-            let n: usize = r.cut.iter().filter_map(|c| destruction::cut(&mut map, c)).sum();
-            println!("rustline crolli: {} tagli, {n} voxel tolti", r.cut.len());
+            let n: usize = rc.cut.iter().filter_map(|c| destruction::cut(&mut map, c)).sum();
+            println!("rustline crolli: caso «{}», {} tagli, {n} voxel tolti", rc.name, rc.cut.len());
             st.before = Some((b, n));
             st.cut_t = t;
             st.phase = 2;
         }
-        2 if t >= st.cut_t + r.fall_shot_s => {
-            shot(&mut commands, "porting-p3-fall.png");
+        2 if d.falling.first().and_then(|f| f.t0).is_some_and(|t0| d.now() - t0 >= r.fall_shot_s) || t >= st.cut_t + r.fall_wait_s => {
+            shot(&mut commands, &format!("porting-p3-pancake-{}-during.png", rc.name));
             st.phase = 3;
         }
         3 => {
             st.quiet = if d.busy() { 0.0 } else { st.quiet + time.delta_secs() };
             if st.quiet >= r.quiet_s || t - st.cut_t > r.timeout_s {
-                shot(&mut commands, "porting-p3-after.png");
+                shot(&mut commands, &format!("porting-p3-pancake-{}-after.png", rc.name));
                 if let Some((b, n)) = &st.before {
                     let c = destruction::checks(&map, &d, b, *n);
                     let s = &d.stats;
@@ -367,7 +368,12 @@ fn drive_collapse_run(
                         })
                         .collect();
                     println!("rustline piani: {}", if blocks.is_empty() { "nessun blocco".into() } else { blocks.join("; ") });
-                    st.pass = c.pass();
+                    let f = destruction::fall_checks(&map, &d, b, rc, r, &r.focus_zone);
+                    match &f {
+                        Some(f) => println!("rustline caduta («{}»): {}", rc.name, f.line()),
+                        None => println!("rustline caduta («{}»): la zona {} non c'è", rc.name, r.focus_zone),
+                    }
+                    st.pass = c.pass() && f.is_some_and(|f| f.pass());
                 }
                 println!("{}", summary_line("collapse", &stats.summary(), cfg.measure.budget_ms));
                 st.exit_at = frames.0 + exit_after;
