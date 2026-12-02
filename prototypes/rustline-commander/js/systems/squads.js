@@ -168,7 +168,7 @@ function coverFrom(e, fx, fz) {
   if (q < 2) for (const v of state.ents) {
     if (!v.veh || v.gone || v === e) continue;
     const vx = v.x - e.x, vz = v.z - e.z, d = Math.hypot(vx, vz);
-    if (d < v.rad + 1.5 && d > 0.01 && (vx * ux + vz * uz) / d > 0.45) return 2;
+    if (d < v.rad + tune.veh_cover_reach && d > 0.01 && (vx * ux + vz * uz) / d > 0.45) return 2; // iteration 183: reach a value (was 1.5)
   }
   return q;
 }
@@ -302,6 +302,7 @@ function goTo(sq, x, z, how, face) {
     m.avoidPts = null; setDest(m, d.x, d.z); m.pref = null; m.fDest = { x: d.x, z: d.z }; m.formDone = false;
     m.face = face != null ? face : fpts ? fh : null; m.moveFace = face;
   });
+  sq.tick = Math.min(sq.tick, 0.1); // iteration 183: the march as one body (formation.js formMarch) starts at once
   return spots.length;
 }
 /** A move order; with append it becomes the next stop of the squad's drawn path. how 'assault': straight there, all guns going. */
@@ -492,7 +493,7 @@ function overwatchSpot(ax, az, R, en) {
   }
   return best;
 }
-function orderFollow(sq) { leaveBuilding(sq); sq.order = { t: 'follow' }; sq.tick = 0; say(sq.name, 'Ricevuto, vi seguiamo.'); }
+function orderFollow(sq) { leaveBuilding(sq); sq.order = { t: 'follow' }; sq.tick = 0; sq.esc = null; say(sq.name, 'Ricevuto, vi seguiamo.'); }
 /** Sends the squad's infantry into a building: they walk to its door and take the places inside. */
 /**
  * A bearing dragged where the squad already is (iteration 128, the director: "la squadra esce o si sposta prima di
@@ -604,7 +605,7 @@ function squadUpkeep(sq, dt) {
   else if (sq.order.t === 'follow') {
     if (!heard) { sq.order = { t: 'hold' }; say(sq.name, 'Segnale perso, teniamo la posizione.', '#e0a070'); return; }
     sq.formFace = tk.heading;
-    if (!followInForm(sq, ms)) ms.forEach((m, i) => {
+    if (!followInForm(sq, ms) && !escortPosts(sq, ms)) ms.forEach((m, i) => { // iteration 183: the escort's posts (formation.js), else the old ring
       if (m.task || m.morS === 'broken') return; // on a task (iteration 71), or broken and running (morale.js)
       if (m.kind === 'sniper' && !m.veh) return; // its own post (roleUpkeep)
       if (state.t - (m.combatT || -99) < 6 && !m.veh) return; // fighting: stays in its cover till it is over

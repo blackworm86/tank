@@ -421,6 +421,40 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Squadre come un corpo solo, scorta al carro, coperture leggibili (iterazione 183). Il regista: "Il Port rust mi
+  sembra ancora acerbo. Introduci nel prototipo [...] SUBITO". Sono i punti B, D e F dell'artifact "Mirino e comando".
+  - Il corpo solo (`squad_body`).
+    - Su un ordine di movimento, una squadra su Libera cammina sul percorso del capo. Gli altri tengono un cuneo
+      attorno a lui dove il terreno è aperto.
+    - Un posto che il capo non raggiunge dritto non vale (un muro, un salto oltre `body_step_h`, l'altro lato di un
+      varco). Quel soldato si mette in fila sui passi del capo, a `body_file_gap` metri l'uno dall'altro.
+    - Il capo rallenta se qualcuno resta indietro. Vicino alla meta il cuneo si scioglie e ognuno va alla sua
+      copertura.
+    - Prima ogni soldato aveva il suo percorso, e gli arrivi erano sparsi.
+  - La scorta (`escort_posts`). Con la formazione del carro su Libera, Seguimi dà a ogni squadra un posto attorno
+    al carro, ruotato con lo scafo:
+    - 1 avanti sinistra, 2 avanti destra, 3 dietro, 4 fianco sinistro, 5 fianco destro;
+    - distanza dallo scafo `escort_off` (2,4 m).
+    - In marcia la squadra tiene un piccolo cuneo sul suo posto.
+    - Con il carro fermo da `escort_settle` secondi (1,2) prendono la copertura più vicina al posto, entro
+      `escort_cover_r` (6 m), rivolti al nemico più vicino visto o, se non ce n'è, dove punta il cannone.
+    - Senza coperture si mettono in riga davanti a quella direzione.
+    - In modalità ordini e con la radio, i posti si vedono come anelli tratteggiati col numero, nel colore della
+      squadra.
+  - Coperture leggibili (`cover_shields`).
+    - Guidando, uno scudo sopra ogni squadra mostra la copertura che ha almeno la maggioranza dei suoi uomini
+      contro il nemico più vicino visto. Un'asta indica da che parte.
+    - In modalità ordini e con la radio, uno scudo per soldato accanto alla sua icona.
+    - Se il muro, la roccia o l'albero davanti a un soldato fermo cede, lo scudo lampeggia con un anello rosso per
+      `cover_blink` secondi. Un mezzo che si sposta non conta.
+    - La mappa colorata delle coperture si accende solo mentre si dà un ordine.
+    - Nei posti di copertura che prenderanno compaiono le sagome dei soldati, ognuna col suo scudo.
+  - Un mezzo amico fa da copertura pesante fino a `veh_cover_reach` (2,2 m) oltre il suo raggio; prima era 1,5,
+    fisso nel codice. Chi si accosta al carro da dietro ora risulta coperto.
+  - Non fatti: il fronte dato dalla lunghezza del trascinamento (oggi il trascinamento dà la direzione), il posto
+    scelto trascinando la scheda, il campo di flusso (va nel motore nuovo).
+  - Prove: `i183_corpo_marcia`, `i183_scorta_marcia`, `i183_scorta_sosta`, `i183_scudi_squadra`,
+    `i183_copertura_prima`, `i183_copertura_crollata`.
 - Ordini senza fermarsi: la radio (iterazione 182). Dallo studio su Company of Heroes, Iron Harvest e Ground Control
   (artifact "Mirino e comando").
   - F tenuto mentre si guida è la radio. Il mouse dà gli ordini come nella pausa: click destro, trascina per il
