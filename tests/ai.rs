@@ -2,7 +2,8 @@
 //! range at a point off by its error, searches the last point known after `lose_s` and goes back, all of it, after
 //! `search_s`; a shell's blast no longer tells it where the tank is. Step A2: a band on the move runs one path search
 //! per core and arrives together, no two men take the same spot, a dead leader is replaced after the wait of the
-//! band's quality. On a flat grid with the men set by hand, so each test sees only what it sets up; the shipped `[ai]`
+//! band's quality. Step A3: a machine gun pins a squad in the open in under 4 s, heavy cover halves what a round adds,
+//! a band that loses heart falls back to its rally point and regroups there. On a flat grid with the men set by hand, so each test sees only what it sets up; the shipped `[ai]`
 //! values.
 
 use std::path::PathBuf;
@@ -283,5 +284,96 @@ fn a_dead_leader_is_replaced_after_the_wait_of_the_bands_quality() {
         walk(&cfg, &mut inf, &mut b, &tank, 0.6);
         assert!(b.bands[0].leaderless.is_none(), "quality {quality}: a new leader after {wait} s");
         assert!(b.bands[0].leader != 0 && inf.squads[1].soldiers[b.bands[0].leader].alive());
+    }
+}
+
+/// The index of a role in `[[role]]`.
+fn role(cfg: &GameConfig, id: &str) -> usize {
+    cfg.role.iter().position(|r| r.id == id).expect("the role")
+}
+
+/// Our three men standing in the open 18 m ahead of one raider with a machine gun; only he fires.
+fn under_the_gun(cfg: &GameConfig) -> (Infantry, Battle, Tank) {
+    let gun = Vec2::new(100.0, 100.0);
+    let (mut inf, mut b, tank) = band(cfg, 1, gun, vec![gun], 2, AWAY);
+    inf.squads[1].soldiers[0].role = role(cfg, "mg");
+    inf.squads[1].soldiers[0].cool = 0.0;
+    let hp = cfg.infantry.hp;
+    inf.squads[0].soldiers = (0..3)
+        .map(|k| {
+            let mut m = Soldier::new(0, gun + Vec2::new(k as f32 * 0.8 - 0.8, 18.0), 1.0, std::f32::consts::PI, hp * 100.0);
+            m.cool = 1e9;
+            m
+        })
+        .collect();
+    b.bands[0].leader = 0;
+    (inf, b, tank)
+}
+
+#[test]
+fn a_machine_gun_pins_a_squad_in_the_open_in_under_4_s() {
+    let cfg = shipped_config();
+    let (mut inf, mut b, tank) = under_the_gun(&cfg);
+    let r = rules(&cfg);
+    let mut t = 0.0;
+    let mean = |inf: &Infantry| inf.squads[0].soldiers.iter().map(|m| m.sup).sum::<f32>() / 3.0;
+    while t < 6.0 && mean(&inf) < cfg.ai.sup.pinned {
+        b.step(&r, &mut inf, &tank, None, DT);
+        t += DT;
+    }
+    assert!(mean(&inf) >= cfg.ai.sup.pinned, "the squad pinned: mean {:.0} after {t:.1} s", mean(&inf));
+    assert!(t < 4.0, "pinned in {t:.2} s (design §12: under 4 s)");
+    // The nerves of each man follow his meter at the start of the next step.
+    b.step(&r, &mut inf, &tank, None, DT);
+    for m in &inf.squads[0].soldiers {
+        assert!(m.sup >= cfg.ai.sup.suppressed && m.pace < 1.0, "each man at least suppressed and slowed: sup {:.0} pace {}", m.sup, m.pace);
+        if m.sup >= cfg.ai.sup.pinned {
+            assert!(m.crouch && m.pace <= cfg.ai.sup.crawl_k, "a pinned man is down and crawls: pace {}", m.pace);
+        }
+    }
+}
+
+#[test]
+fn heavy_cover_halves_what_the_gun_adds() {
+    let cfg = shipped_config();
+    let mut got = Vec::new();
+    for cover in [0u8, 2] {
+        let (mut inf, mut b, tank) = under_the_gun(&cfg);
+        for m in &mut inf.squads[0].soldiers {
+            m.cover = cover;
+        }
+        run(&cfg, &mut inf, &mut b, &tank, 0.5);
+        got.push(inf.squads[0].soldiers.iter().map(|m| m.sup).sum::<f32>());
+    }
+    assert!(got[0] > 0.0);
+    assert!((got[1] / got[0] - cfg.ai.sup.heavy_k).abs() < 1e-3, "heavy cover keeps {} of it: {got:?}", cfg.ai.sup.heavy_k);
+}
+
+#[test]
+fn a_band_that_loses_heart_falls_back_to_its_rally_point_and_regroups_there() {
+    let cfg = shipped_config();
+    let (here, rally) = (Vec2::new(130.0, 100.0), Vec2::new(100.0, 100.0));
+    let (mut inf, mut b, mut tank) = band(&cfg, 4, here, vec![here, rally], 2, AWAY);
+    // The tank close on the far side: the rally point is the waypoint away from it.
+    tank.pos = Vec2::new(165.0, 100.0);
+    walk(&cfg, &mut inf, &mut b, &tank, 0.2);
+    for m in &mut inf.squads[1].soldiers {
+        m.morale = cfg.ai.morale.band_retreat - 5.0;
+    }
+    walk(&cfg, &mut inf, &mut b, &tank, 0.5);
+    assert_eq!(b.bands[0].state, BandState::Retreating, "band morale {:.0}", b.bands[0].morale);
+    assert_eq!(b.bands[0].rally, Some(rally), "back to the waypoint away from the threat");
+    assert!(!b.bands[0].routed, "{} is over the rout's {}", cfg.ai.morale.band_retreat - 5.0, cfg.ai.morale.band_rout);
+    let mut t = 0.7;
+    while t < 60.0 && b.bands[0].state == BandState::Retreating {
+        walk(&cfg, &mut inf, &mut b, &tank, 0.25);
+        t += 0.25;
+    }
+    assert_eq!(b.bands[0].state, BandState::Calm, "the retreat ends");
+    assert!(t >= cfg.ai.morale.regroup_s, "not before regroup_s: {t:.1} s");
+    assert_eq!(b.bands[0].post, rustline::systems::ai::Post::Camp, "it holds the rally point");
+    assert_eq!(b.bands[0].wps, vec![rally]);
+    for m in &inf.squads[1].soldiers {
+        assert!(m.pos.distance(rally) < cfg.ai.slot_m * 5.0 + cfg.infantry.ring_m, "at the rally point: {}", m.pos);
     }
 }

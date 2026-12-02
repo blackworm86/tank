@@ -29,6 +29,10 @@ pub struct AiViewCfg {
     pub symbol_y_m: f32,
     /// See `symbol_y_m`.
     pub symbol_m: f32,
+    /// A man's suppression bar: its height over his feet and its length at 100, metres.
+    pub bar_y_m: f32,
+    /// See `bar_y_m`.
+    pub bar_m: f32,
 }
 
 /// The automatic run of A1 (`--ai <folder>`), `[ai_run]` in config/game.toml.
@@ -47,6 +51,16 @@ pub struct AiRunCfg {
     pub shot_s: f32,
     /// Game seconds a state may take to come before the run fails.
     pub timeout_s: f32,
+    /// A3: the camera's distance for the suppression, the retreat and the regroup, metres (close, to read the bars).
+    pub a3_cam_dist_m: f32,
+    /// A3: how many shells the tank fires at the band, `sup_shot_s` apart ...
+    pub blasts: u32,
+    /// ... each landing this far from the band's centre, toward the tank, metres ...
+    pub blast_m: f32,
+    /// ... with this radius, metres, and no damage.
+    pub blast_r_m: f32,
+    /// A3: game seconds between the shells, and from the last one to the screenshot (before the meters recover).
+    pub sup_shot_s: f32,
 }
 
 /// The F3 panel is on.
@@ -108,6 +122,18 @@ pub fn draw_ai(
     let (Some(b), Some(inf)) = (battle, inf) else { return };
     let Ok(cam) = cams.single() else { return };
     let (right, up) = (cam.right().as_vec3(), cam.up().as_vec3());
+    // Over every man under fire, ours and theirs (§9): his meter, yellow suppressed, red pinned.
+    let sc = &cfg.ai.sup;
+    for m in inf.squads.iter().flat_map(|q| q.soldiers.iter()).filter(|m| m.alive() && m.sup > 1.0) {
+        let a = Vec3::new(m.pos.x, m.y + cfg.ai_view.bar_y_m, m.pos.y) - right * cfg.ai_view.bar_m * 0.5;
+        let col = match sc.level(m.sup) {
+            crate::systems::ai::SupLevel::Pinned => Color::srgb(1.0, 0.2, 0.15),
+            crate::systems::ai::SupLevel::Suppressed => Color::srgb(1.0, 0.8, 0.1),
+            crate::systems::ai::SupLevel::Normal => Color::srgba(0.9, 0.9, 0.9, 0.6),
+        };
+        gizmos.line(a, a + right * cfg.ai_view.bar_m * (m.sup / 100.0), col);
+        gizmos.line(a + up * 0.03, a + up * 0.03 + right * cfg.ai_view.bar_m * (m.sup / 100.0), col);
+    }
     let (v, ai) = (&cfg.ai_view, &cfg.ai);
     let flat = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
     let ground = |p: Vec2| crate::systems::infantry::ground_y(&map, p) + 0.12;
@@ -184,11 +210,14 @@ pub struct AiRun {
     pass: bool,
     times: Vec<f32>,
     wedge_done: bool,
+    shells: u32,
 }
 
 /// `--ai <folder>`: the patrol band at ease (a screenshot with F3 on), then the gun fired `noise_m` from it (it is
 /// suspicious), then the squad sent at it (engaged), then the squad taken away out of sight (it searches, then goes
-/// back); a screenshot of each state; it exits with an error if a state does not come within `timeout_s`.
+/// back); a screenshot of each state. Then A3: a shell beside the band (its men suppressed, their bars up), the band's
+/// morale set under `band_retreat` (it falls back to its rally point), and the regroup there (calm, holding it). It
+/// exits with an error if a state does not come within `timeout_s`.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn drive_ai_run(
     (mode, cfg, vt, frames, stats): (Res<RunMode>, Res<GameConfig>, Res<Time<Virtual>>, Res<bevy::diagnostic::FrameCount>, Res<crate::core::FrameStats>),
@@ -224,10 +253,19 @@ pub fn drive_ai_run(
     if let Some((c, _)) = wedge {
         focus = c;
     }
+    // A3: close on the band's centre for the shells and the retreat, so each man's bar reads (the regroup, wide).
+    let a3 = (5..8).contains(&st.phase);
+    let mut look = focus;
+    if a3 && let Some(q) = inf.squads.get(band.squad) {
+        let alive: Vec<Vec2> = q.soldiers.iter().filter(|m| m.alive()).map(|m| m.pos).collect();
+        if !alive.is_empty() {
+            look = alive.iter().sum::<Vec2>() / alive.len() as f32;
+        }
+    }
     for mut rig in &mut rigs {
-        rig.focus = focus;
-        rig.focus_y = crate::systems::infantry::ground_y(&map, focus);
-        rig.dist = r.cam_dist_m;
+        rig.focus = look;
+        rig.focus_y = crate::systems::infantry::ground_y(&map, look);
+        rig.dist = if a3 { r.a3_cam_dist_m } else { r.cam_dist_m };
         rig.yaw = r.cam_yaw_deg.to_radians();
         rig.yaw_target = rig.yaw;
     }
@@ -303,7 +341,7 @@ pub fn drive_ai_run(
             }
         }
         4 if band.state == BandState::Calm || g - st.t0 > r.timeout_s => {
-            st.pass = band.state == BandState::Calm;
+            let calm = band.state == BandState::Calm;
             let dt = g - st.t0;
             st.times.push(dt);
             println!(
@@ -313,7 +351,56 @@ pub fn drive_ai_run(
                 st.times.get(2).copied().unwrap_or(0.0),
                 st.times.get(3).copied().unwrap_or(0.0) + r.shot_s,
                 battle.board.len(),
-                if st.pass { "tutti gli stati" } else { "non è tornata tranquilla" }
+                if calm { "tutti gli stati" } else { "non è tornata tranquilla" }
+            );
+            st.t0 = g;
+            if calm {
+                st.phase = 5;
+            } else {
+                st.exit_at = frames.0 + exit_after;
+                st.phase = 9;
+            }
+        }
+        5 if st.shells == 0 || g - st.t0 >= r.sup_shot_s => {
+            // A3: shells beside the band, toward the tank, that hurt nobody: its men are suppressed.
+            let alive: Vec<Vec2> = inf.squads[band.squad].soldiers.iter().filter(|m| m.alive()).map(|m| m.pos).collect();
+            let c = alive.iter().sum::<Vec2>() / alive.len().max(1) as f32;
+            let at = c + (tank.pos - c).normalize_or(Vec2::Y) * r.blast_m;
+            let y = crate::systems::infantry::ground_y(&map, at);
+            battle.blast(&cfg.ai, &mut inf, Vec3::new(at.x, y, at.y), r.blast_r_m, 0.0, tank.pos);
+            st.shells += 1;
+            st.t0 = g;
+            if st.shells >= r.blasts {
+                st.phase = 6;
+            }
+        }
+        6 if g - st.t0 >= r.sup_shot_s => {
+            shot(&mut commands, "porting-a3-suppressed.png");
+            let sups: Vec<String> = inf.squads[band.squad].soldiers.iter().filter(|m| m.alive()).map(|m| format!("{:.0}", m.sup)).collect();
+            println!("rustline ia: dopo {} colpi la soppressione nella banda è [{}]", st.shells, sups.join(", "));
+            // The band's heart broken by hand, under `band_retreat` and over `band_rout`: it falls back.
+            let low = (cfg.ai.morale.band_retreat + cfg.ai.morale.band_rout) * 0.5;
+            for m in inf.squads[band.squad].soldiers.iter_mut().filter(|m| m.alive()) {
+                m.morale = m.morale.min(low);
+            }
+            st.t0 = g;
+            st.phase = 7;
+        }
+        7 => {
+            if reach(&mut st, &mut commands, BandState::Retreating, "porting-a3-retreat.png") {
+                st.phase = 8;
+            }
+        }
+        8 if (band.state == BandState::Calm && band.post == crate::systems::ai::Post::Camp) || g - st.t0 > r.timeout_s => {
+            st.pass = band.state == BandState::Calm;
+            if st.pass {
+                shot(&mut commands, "porting-a3-regroup.png");
+            }
+            println!(
+                "rustline ia: ripiegata, {} dopo {:.1} s al punto di raccolta {:?}",
+                if st.pass { "riorganizzata" } else { "NON riorganizzata" },
+                g - st.t0,
+                band.rally
             );
             println!("{}", crate::core::summary_line("ai", &stats.summary(), cfg.measure.budget_ms));
             st.exit_at = frames.0 + exit_after;

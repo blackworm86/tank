@@ -71,6 +71,143 @@ pub struct AiCfg {
     pub lead_wait_s: [f32; 2],
     /// The leashes.
     pub leash_m: LeashCfg,
+    /// The suppression meter (A3, §7).
+    pub sup: SupCfg,
+    /// Morale, a man's and a band's (A3, §8).
+    pub morale: MoraleCfg,
+}
+
+/// The suppression meter, `[ai.sup]` (design/enemy-ai.md §7.1; config.js `sup_*`, the same for both sides, D4).
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct SupCfg {
+    /// A round passing within this of a man, or hitting him, adds to his meter, metres.
+    pub near_m: f32,
+    /// What a rifle round adds, and a machine-gun round (the roles in `mg_roles`, and the coax).
+    pub rifle: f32,
+    /// See `rifle`.
+    pub mg: f32,
+    /// The roles whose rounds count as a machine gun's.
+    pub mg_roles: Vec<String>,
+    /// A shell adds this times how near (1 at its burst, 0 at `cannon_r_k` times its blast radius).
+    pub cannon: f32,
+    /// See `cannon`.
+    pub cannon_r_k: f32,
+    /// Heavy cover keeps this share of what a round adds, light cover this one.
+    pub heavy_k: f32,
+    /// See `heavy_k`.
+    pub light_k: f32,
+    /// The meter falls `recover` points a second once `recover_after_s` have passed without a round.
+    pub recover: f32,
+    /// See `recover`.
+    pub recover_after_s: f32,
+    /// At `suppressed` a man aims `aim_k` as well and walks `pace_k` as fast, and seeks cover; at `pinned` he is down,
+    /// still (crawling at `crawl_k` if in the open), fires only within `pin_fire_m` and loses `pin_morale` a second.
+    pub suppressed: f32,
+    /// See `suppressed`.
+    pub pinned: f32,
+    /// See `suppressed`.
+    pub aim_k: f32,
+    /// See `suppressed`.
+    pub pace_k: f32,
+    /// See `suppressed`.
+    pub crawl_k: f32,
+    /// See `suppressed`.
+    pub pin_fire_m: f32,
+    /// See `suppressed`.
+    pub pin_morale: f32,
+}
+
+/// Morale, `[ai.morale]` (design/enemy-ai.md §8; config.js `mor_*` and `ai_mor_*`).
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct MoraleCfg {
+    /// A raider's morale by his band's quality, 1 to 5; the player's men's.
+    pub start: [f32; 5],
+    /// See `start`.
+    pub ours: f32,
+    /// Lost for a wound, times the share of health it took.
+    pub hit: f32,
+    /// Lost when a comrade falls within `near_r_m`; gained when a foe does.
+    pub death: f32,
+    /// See `death`.
+    pub kill: f32,
+    /// See `death`.
+    pub near_r_m: f32,
+    /// Lost by a band's men when its leader falls, times `lead_k` of its quality (1 to 5).
+    pub lead: f32,
+    /// See `lead`.
+    pub lead_k: [f32; 5],
+    /// After `calm_s` without a loss, regained `regen` a second (times `cover_k` in cover).
+    pub calm_s: f32,
+    /// See `calm_s`.
+    pub regen: f32,
+    /// See `calm_s`.
+    pub cover_k: f32,
+    /// Under `shaken` a man aims `shaken_aim` as well.
+    pub shaken: f32,
+    /// See `shaken`.
+    pub shaken_aim: f32,
+    /// A band's morale (its living men, the leader counting twice): under `band_retreat` it falls back to its rally
+    /// point, under `band_rout` it runs and does not fire; it regroups there after `regroup_s` without a round.
+    pub band_retreat: f32,
+    /// See `band_retreat`.
+    pub band_rout: f32,
+    /// See `band_retreat`.
+    pub regroup_s: f32,
+    /// A band in rout within `chain_r_m` takes `chain` from a band near it, at most every `chain_cd_s` a band.
+    pub chain_r_m: f32,
+    /// See `chain_r_m`.
+    pub chain: f32,
+    /// See `chain_r_m`.
+    pub chain_cd_s: f32,
+}
+
+/// How suppressed a man is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum SupLevel {
+    /// Under `suppressed`.
+    Normal,
+    /// From `suppressed`.
+    Suppressed,
+    /// From `pinned`.
+    Pinned,
+}
+
+impl SupCfg {
+    /// The level of a meter at `s`.
+    pub fn level(&self, s: f32) -> SupLevel {
+        if s >= self.pinned {
+            SupLevel::Pinned
+        } else if s >= self.suppressed {
+            SupLevel::Suppressed
+        } else {
+            SupLevel::Normal
+        }
+    }
+
+    /// What `base` adds to a man behind `cover` (0 none, 1 light, 2 heavy).
+    pub fn gain(&self, base: f32, cover: u8) -> f32 {
+        base * match cover {
+            2 => self.heavy_k,
+            1 => self.light_k,
+            _ => 1.0,
+        }
+    }
+
+    /// The meter after `dt` seconds, `quiet_s` of them since the last round.
+    pub fn recover(&self, s: f32, quiet_s: f32, dt: f32) -> f32 {
+        if quiet_s > self.recover_after_s { (s - self.recover * dt).max(0.0) } else { s }
+    }
+}
+
+/// A band's morale: the mean of its living men's, the leader's counting twice (`None` when all are dead).
+pub fn band_morale(men: impl Iterator<Item = (f32, bool)>) -> Option<f32> {
+    let (sum, w) = men.fold((0.0, 0.0), |(s, w), (m, lead)| {
+        let k = if lead { 2.0 } else { 1.0 };
+        (s + m * k, w + k)
+    });
+    (w > 0.0).then(|| sum / w)
 }
 
 /// What a band is doing (§4.1). The symbol over its leader says which.
@@ -172,11 +309,9 @@ impl AiCfg {
 ///
 /// ```
 /// use bevy::math::Vec2;
-/// use rustline::systems::ai::{AiCfg, BandState, LeashCfg, in_view};
-/// let cfg = AiCfg { sight_m: 32.0, fov_deg: 140.0, notice_k: 0.65, hear_gun_m: 90.0, hear_gun_err_m: 12.0,
-///     hear_mg_m: 55.0, hear_mg_err_m: 8.0, hear_engine_m: 35.0, hear_engine_err_m: 6.0, lose_s: 8.0, search_s: 20.0,
-///     suspect_s: 12.0, scouts: 2, board_merge_m: 5.0, core_min: 4, slot_m: 2.5, compact_m: 6.0,
-///     lead_wait_s: [12.0, 3.0], leash_m: LeashCfg { camp: 30.0, fort: 15.0, ambush: 18.0, patrol: 40.0 } };
+/// use rustline::systems::ai::{BandState, in_view};
+/// let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("config/game.toml");
+/// let cfg = rustline::config::GameConfig::load(&path).unwrap().ai; // sight 32 m, a cone of 140 degrees
 /// assert!(in_view(&cfg, BandState::Calm, 0.0, Vec2::new(0.0, 32.0)));
 /// assert!(!in_view(&cfg, BandState::Calm, 0.0, Vec2::new(0.0, 33.0)), "beyond the sight");
 /// assert!(!in_view(&cfg, BandState::Calm, 0.0, Vec2::new(0.0, -10.0)), "behind him, at ease");
@@ -286,6 +421,25 @@ pub fn lead_wait(cfg: &AiCfg, quality: u8) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn heavy_cover_halves_what_a_round_adds_and_the_meter_recovers_after_a_pause() {
+        let c = cfg().sup;
+        assert_eq!(c.gain(10.0, 2), 5.0, "heavy cover halves (§7.1)");
+        assert_eq!(c.gain(10.0, 1), 7.5);
+        assert_eq!(c.gain(10.0, 0), 10.0);
+        assert_eq!(c.recover(50.0, c.recover_after_s - 0.1, 1.0), 50.0, "no recovery under fire");
+        assert_eq!(c.recover(50.0, c.recover_after_s + 0.1, 1.0), 50.0 - c.recover);
+        assert_eq!(c.level(c.suppressed - 0.1), SupLevel::Normal);
+        assert_eq!(c.level(c.suppressed), SupLevel::Suppressed);
+        assert_eq!(c.level(c.pinned), SupLevel::Pinned);
+    }
+
+    #[test]
+    fn the_leader_counts_twice_in_a_bands_morale() {
+        assert_eq!(band_morale([(60.0, true), (30.0, false)].into_iter()), Some(50.0));
+        assert_eq!(band_morale(std::iter::empty()), None);
+    }
 
     #[test]
     fn a_band_of_four_or_more_splits_into_a_fire_base_and_a_manoeuvre() {

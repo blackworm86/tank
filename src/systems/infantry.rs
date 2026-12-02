@@ -161,6 +161,18 @@ pub struct Soldier {
     pub searches: u32,
     /// He waits where he is (a core's head waiting for his men to close up).
     pub hold: bool,
+    /// His suppression meter, 0-100, and seconds since a round last added to it (design/enemy-ai.md §7).
+    pub sup: f32,
+    /// See `sup`.
+    pub sup_quiet: f32,
+    /// His morale and the most it comes back to (0 until the fight sets it), and seconds since his last loss.
+    pub morale: f32,
+    /// See `morale`.
+    pub morale_max: f32,
+    /// See `morale`.
+    pub calm: f32,
+    /// The share of his speed he walks at (suppressed, pinned).
+    pub pace: f32,
 }
 
 impl Soldier {
@@ -316,7 +328,7 @@ impl Infantry {
         for squad in &mut self.squads {
             for man in squad.soldiers.iter_mut().filter(|m| m.alive()) {
                 man.prev = man.pos;
-                let speed = cfg.speed * cfg.run_k * roles.get(man.role).map_or(1.0, |r| r.speed_k);
+                let speed = cfg.speed * cfg.run_k * roles.get(man.role).map_or(1.0, |r| r.speed_k) * man.pace;
                 man.walk(nav, pc, cfg, speed, dt);
             }
             // Keep apart: a pair too close each step half the overlap away, onto ground a step from where they stand.
@@ -379,6 +391,12 @@ impl Soldier {
             no_way: None,
             searches: 0,
             hold: false,
+            sup: 0.0,
+            sup_quiet: 0.0,
+            morale: 0.0,
+            morale_max: 0.0,
+            calm: 0.0,
+            pace: 1.0,
         }
     }
 
@@ -417,7 +435,7 @@ impl Soldier {
         if let Some((_, left)) = &mut self.no_way {
             *left -= dt;
         }
-        if self.hold {
+        if self.hold || self.pace <= 0.0 {
             return;
         }
         let Some(&next) = self.path.front() else { return };

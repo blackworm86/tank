@@ -489,6 +489,46 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     qualità 1 e 3 s a qualità 5. Unitari di nuclei, cuneo e attesa in `ai.rs`. `--ai` scatta prima
     `porting-a2-wedge.png` (la seconda banda sul suo giro, F3 acceso), poi gli stati di A1. `--mission` con le due
     bande: vittoria, 2-3 predoni uccisi, media 1,4-1,8 ms (562-703 fps), p99 2,2-2,3 ms. Suite: 278 test verdi.
+- **IA dell'Orda, passo A3: soppressione, morale, ripiegamento che finisce** (2026-12-02, "Vai avanti"; design/enemy-ai.md §7,
+  §8, §12; valori da `config.js` `sup_*`, `mor_*`, `ai_mor_*` @82239c9).
+  - **Soppressione a contatore per i due lati** (`[ai.sup]`): ogni uomo, nostro o predone, ha un contatore 0-100. Un colpo
+    che passa entro 1,5 m o lo colpisce aggiunge 4 (fucile) o 7 (mitragliatrice e coassiale); una granata aggiunge 40 ×
+    la vicinanza entro il doppio del suo raggio. La copertura pesante dimezza, la leggera × 0,75. Dopo 1,5 s senza colpi
+    scende di 12 al secondo. Da 35 è **soppresso** (mira × 0,6, passo × 0,7, non avanza e cerca riparo anche in marcia);
+    da 75 è **inchiodato** (a terra; allo scoperto striscia a 0,3 del passo verso un riparo, al riparo resta fermo;
+    spara solo entro 10 m e perde 5 di morale al secondo).
+  - **Stati visibili**: una barra sopra ogni uomo sotto il fuoco (grigia, gialla soppresso, rossa inchiodato), anche
+    sui nostri; la riga della squadra nel HUD dice "soppressione N, soppressa / INCHIODATA".
+  - **Morale** (`[ai.morale]`): ogni uomo parte dal morale della qualità della sua banda (40-90), i nostri da 65. Perde
+    per le ferite, per un compagno caduto vicino, e tutta la banda se cade il capo (× 1,6 a qualità 1, × 0,25 a
+    qualità 5); guadagna per un nemico ucciso vicino e torna su dopo 4 s di calma (× 1,25 al riparo). Sotto 50 un uomo
+    è scosso (mira × 0,75).
+  - **Morale di banda**: la media degli uomini con il capo che conta doppio. Sotto 30 (o con le perdite di
+    `retreat_losses`) la banda **ripiega** al suo punto di raccolta, il punto del suo giro più lontano dalla minaccia
+    (o `retreat_m` più in là); sotto 15 è in **rotta**: corre e non spara, e una banda in rotta entro 25 m toglie 10
+    di morale alle vicine (al più ogni 10 s).
+  - **Il ripiegamento finisce** (difetto di §1.2 corretto): al punto di raccolta, dopo `regroup_s` (15 s) senza
+    colpi, la banda si riorganizza: torna tranquilla e tiene quel punto (`Post::Camp`).
+  - **Il colpo del carro** ora sopprime e scuote i predoni vicini, oltre a far sentire il cannone (A1).
+  - **Scarti e proposte**: il morale "rotto" del singolo uomo, la resa e la soppressione da incendio non sono portati;
+    le bande non si fondono. Il doppio raggio della granata (`cannon_r_k`) e il passo strisciando (`crawl_k` 0,3)
+    sono proposte: il design non li fissa.
+  - **Prova**: `tests/ai.rs`: una mitragliatrice inchioda in meno di 4 s una squadra di 3 allo scoperto a 18 m (ogni
+    uomo almeno soppresso e rallentato, gli inchiodati a terra); la copertura pesante tiene metà di quello che la
+    stessa raffica dà allo scoperto; una banda di 4 col morale sotto 30 ripiega al punto del giro lontano dal carro,
+    non in rotta, e dopo almeno 15 s vi si riorganizza (tranquilla, `Post::Camp`, tutti attorno al punto): visto
+    fallire con la riorganizzazione tolta ("the retreat ends"). Unitari della copertura, del recupero e del capo che
+    conta doppio in `ai.rs`. `--ai`, dopo gli stati di A1: tre granate senza danno accanto alla pattuglia
+    (`porting-a3-suppressed.png`: barre gialle e una rossa, soppressione [100, 48, 50]), poi il morale della banda
+    portato a mano sotto 30 (`porting-a3-retreat.png`, la freccia del ripiegamento sopra il capo), poi la
+    riorganizzazione al punto di raccolta dopo 15 s (`porting-a3-regroup.png`, il simbolo verde).
+  - **Il test della missione cambia** (scelta A del direttore, 2026-12-02): la pattuglia di qualità 1 parte da morale 40
+    e alla prima ferita del capo ripiega, si riorganizza fuori vista e la squadra non la insegue; in 90 s non c'è più
+    un morto. Ora `the_squad_sent_at_the_patrol_trades_fire_and_kills_raiders` usa una banda regolare (qualità 3) e
+    chiede che la banda abbia saputo dell'attacco in qualche momento (alla fine può essersi già riorganizzata), e un
+    test nuovo prova che la pattuglia di qualità 1 ripiega dopo una ferita, non in rotta, e si riorganizza dopo
+    almeno 15 s. `--mission` (pattuglia di qualità 1, il carro che spara): vittoria, 3 predoni uccisi, 0 perdite.
+    Tempi per frame non misurati in questa seduta (la macchina era carica di altro). Suite: 284 test verdi, 1 ignorato.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

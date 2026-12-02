@@ -885,6 +885,48 @@ slot_m = 2.5                 # A2: the wedge's spacing (the infantry's 1.6 m rin
 compact_m = 6.0              # A2: a core's head waits for a man 6 m behind his slot (a proposal)
 lead_wait_s = [12.0, 3.0]    # §5.2: a new leader after 12 s (quality 1) to 3 s (quality 5), as the JS
 
+# §7 (A3): the suppression meter, 0-100, the same for both sides (D4); config.js sup_* @82239c9.
+[ai.sup]
+near_m = 1.5                 # sup_near: a round within 1.5 m of a man, or hitting him, adds ...
+rifle = 4.0                  # sup_rifle
+mg = 7.0                     # sup_mg (the machine gun and the coax)
+mg_roles = ["mg"]
+cannon = 40.0                # sup_cannon: a shell, x how near ...
+cannon_r_k = 2.0             # ... over twice its blast radius (A3: the design gives no distance; a proposal)
+heavy_k = 0.5                # sup_cover_heavy: heavy cover halves it
+light_k = 0.75               # sup_cover_light
+recover = 12.0               # sup_recover: 12 points a second back down ...
+recover_after_s = 1.5        # sup_recover_after: ... after 1.5 s without a round
+suppressed = 35.0            # sup_soppresso
+pinned = 75.0                # sup_inchiodato
+aim_k = 0.6                  # §7.1: suppressed, aim x 0.6 ...
+pace_k = 0.7                 # ... and pace x 0.7
+crawl_k = 0.3                # A3: pinned in the open he crawls to cover at 0.3 of his pace (a proposal)
+pin_fire_m = 10.0            # sup_pin_fire: pinned, he fires only within 10 m
+pin_morale = 5.0             # sup_pin_mor: and loses 5 morale a second
+
+# §8 (A3): morale; config.js mor_* and ai_mor_* @82239c9.
+[ai.morale]
+start = [40.0, 55.0, 65.0, 75.0, 90.0]   # mor_train_rabble, _raider, _regular, _elite, _fanatic: a band's men by its quality 1-5
+ours = 65.0                  # mor_train_regular: the tank's squad
+hit = 40.0                   # mor_hit: lost for a wound, x the share of health it took
+death = 15.0                 # mor_death: a comrade falls within near_r_m
+kill = 4.0                   # mor_kill: a foe falls within near_r_m
+near_r_m = 12.0              # mor_death_r
+lead = 40.0                  # lead_mor: the band's men when its leader falls ...
+lead_k = [1.6, 1.0, 0.7, 0.4, 0.25]      # ... x 1.6 rabble, 1 raiders, 0.7 militia, 0.4 veterans, 0.25 elite
+calm_s = 4.0                 # mor_calm: seconds without a loss ...
+regen = 4.0                  # mor_regen: ... then 4 a second back ...
+cover_k = 1.25               # mor_cover_k: ... x 1.25 in cover
+shaken = 50.0                # mor_shaken: under 50 a man is shaken ...
+shaken_aim = 0.75            # mor_shaken_acc: ... and aims x 0.75
+band_retreat = 30.0          # ai_mor_retreat: a band under 30 falls back to its rally point ...
+band_rout = 15.0             # ai_mor_rout: ... under 15 it runs and does not fire
+regroup_s = 15.0             # ai_regroup_s: 15 s at the rally point without a round, it regroups and holds there
+chain_r_m = 25.0             # ai_chain_r: a band in rout within 25 m ...
+chain = 10.0                 # ai_chain_mor: ... takes 10 from a band near it ...
+chain_cd_s = 10.0            # ai_chain_cd: ... at most every 10 s
+
 [ai.leash_m]                 # §4.2: one table of leashes, metres from the post (a patrol's from its route)
 camp = 30.0
 fort = 15.0
@@ -895,6 +937,8 @@ patrol = 40.0
 [ai_view]
 symbol_y_m = 2.6             # over a standing man's head
 symbol_m = 1.8               # readable from the play camera and from the --ai run's 80 m
+bar_y_m = 2.1                # a man's suppression bar, over his head ...
+bar_m = 1.2                  # ... 1.2 m long at 100
 
 # The automatic run of A1 (`--ai <folder>`): a gun heard, the squad sent, the squad gone.
 [ai_run]
@@ -904,6 +948,11 @@ cam_dist_m = 80.0            # far enough to see the 32 m sight and most of the 
 cam_yaw_deg = 0.0
 shot_s = 1.5                 # the screenshot 1.5 game seconds into each state (the scouts set off, the men in cover)
 timeout_s = 60.0             # a state that has not come in 60 s fails the run
+a3_cam_dist_m = 30.0         # A3: the camera close on the band, to read each man's bar
+blasts = 3                   # A3: three shells at the band ...
+blast_m = 2.0                # ... each 2 m from its centre, toward the tank ...
+blast_r_m = 3.0              # ... a 3 m blast that hurts nobody (damage 0): the band suppressed
+sup_shot_s = 0.4             # A3: 0.4 s apart, and the shot 0.4 s after the last (recover_after_s 1.5)
 
 # ---- P5: the mission (src/systems/mission.rs) ------------------------------------------------------------------------
 [mission]
