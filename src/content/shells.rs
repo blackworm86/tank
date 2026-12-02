@@ -8,9 +8,11 @@ use serde::Deserialize;
 #[derive(Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct ShellDef {
-    /// Short id (the HUD's label).
+    /// Its id in `data/` (`round.<id>`).
     pub id: String,
-    /// The name the HUD shows.
+    /// The HUD's label (locale `round.<id>.short`).
+    pub short: String,
+    /// The name the HUD shows (locale `round.<id>.name`).
     pub name: String,
     /// The crater's radius as a share of the gun's blast (config.js shell_<kind>_ground).
     pub ground_k: f32,
@@ -30,7 +32,7 @@ pub struct ShellDef {
 ///
 /// ```
 /// use rustline::content::shells::{rack, ShellDef};
-/// let k = |s: f32| ShellDef { id: "x".into(), name: "x".into(), ground_k: 1.0, bld_k: 1.0, pierce: false, rack_share: s, fire_k: 0.0 };
+/// let k = |s: f32| ShellDef { id: "x".into(), short: "X".into(), name: "x".into(), ground_k: 1.0, bld_k: 1.0, pierce: false, rack_share: s, fire_k: 0.0 };
 /// assert_eq!(rack(&[k(0.6), k(0.4)], 30), vec![18, 12]);
 /// assert_eq!(rack(&[k(0.6), k(0.4)], 31), vec![19, 12]);
 /// ```

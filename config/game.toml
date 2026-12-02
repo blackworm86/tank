@@ -30,6 +30,12 @@ script_fire_after_s = 1.0    # ... and the trigger held from 1 s in
 dir = "data"                 # from the game's folder
 reload_s = 1.0               # in development (--features dev) the data are looked at every second and reload when changed
 
+# Which entries of data/ the port uses (D3): the soldiers' roles (unit.<id> and its weapon) and the gun's rounds
+# (round.<id>), in the order Tab cycles them. Their numbers are in data/; src/content/rules_map.rs says where.
+[content]
+roles = ["rifle", "mg", "scout", "r_rifle"]
+shells = ["he", "ap", "inc"]
+
 [overlay]
 font_size = 18.0
 color = [0.95, 0.95, 0.85]
@@ -246,32 +252,8 @@ dot_m = 0.18                     # config.js aim_dot
 pick_max_m = 1200.0              # view.js pickWorld: the mouse's ray looks 1200 m
 
 # The rounds (js/loadout.js SHELLS @2d9cd4d), in the order Tab cycles them; a full rack is 60 % HE and 40 % AP.
-[[shell]]
-id = "HE"
-name = "esplosivo"
-ground_k = 1.0               # config.js shell_he_ground
-bld_k = 1.0                  # config.js shell_he_bld
-pierce = false
-rack_share = 0.5             # js/loadout.js freshAmmo: 60 %; 10 % to the incendiary until the garage sells it (P6)
 
-[[shell]]
-id = "AP"
-name = "perforante"
-ground_k = 0.35              # config.js shell_ap_ground
-bld_k = 0.7                  # config.js shell_ap_bld
-pierce = true
-rack_share = 0.3             # js/loadout.js freshAmmo: 40 %; 10 % to the incendiary until the garage sells it (P6)
 
-# js/loadout.js SHELLS.inc: "appicca il fuoco a legno, fieno, teli e sacchi; non scava". The JS's fresh racks carry
-# none (the garage sells them); with no garage yet the slice carries a fifth of the rack.
-[[shell]]
-id = "INC"
-name = "incendiario"
-ground_k = 0.25              # config.js shell_inc_ground @1f3bb8a
-bld_k = 0.2                  # config.js shell_inc_bld @1f3bb8a
-pierce = false
-rack_share = 0.2
-fire_k = 0.9                 # config.js fire_inc_r @1f3bb8a: its flames reach 0.9 of its blast
 
 # ---- The voxel materials ----------------------------------------------------------------------------------------------
 # Ids and colours of the natural ground: spike.toml [[material]] (DESIGN.md section 9, the JS's V kinds of
@@ -758,35 +740,8 @@ cover_gap_m = 1.4            # ... spots at least 1.4 m apart
 radio_range_m = 28.0         # config.js radio_range: a squad answers within 28 m of the tank
 
 # The roles (js/systems/units.js:32-48 @2d9cd4d). The weapons fire from P5.
-[[role]]
-id = "rifle"
-name = "Fuciliere"
-speed_k = 1.0
-range_m = 22.0               # config.js rifle_range
-damage = 6.0                 # config.js rifle_damage
-rate_s = 1.2                 # config.js rifle_rate
-acc = 0.5                    # config.js rifle_acc
-color = 0x5b6b3a
 
-[[role]]
-id = "mg"
-name = "Mitragliere"
-speed_k = 0.85               # entities.js:68-82: mg x 0.85
-range_m = 25.0               # config.js mg_range
-damage = 4.0                 # config.js mg_damage
-rate_s = 0.16                # config.js mg_rate
-acc = 0.3                    # config.js mg_acc
-color = 0x4b5732
 
-[[role]]
-id = "scout"
-name = "Esploratore"
-speed_k = 1.25               # config.js scout_speed
-range_m = 20.9               # units.js: rifle range x 0.95
-damage = 5.1                 # units.js: rifle damage x 0.85
-rate_s = 1.2
-acc = 0.5
-color = 0x6f7d4a
 
 # ---- P4: the command mode on screen (src/presentation/squad_view.rs) ---------------------------------------------------
 [command]
@@ -809,134 +764,19 @@ cam_dist_m = 30.0
 cam_yaw_deg = 180.0          # the camera north of the house, looking south at the wall the men crouch behind
 
 # ---- P5: the raider's rifle (js/content/base/raiders.js r_rifle "Predone") ------------------------------------------
-[[role]]
-id = "r_rifle"
-name = "Predone"
-speed_k = 0.92               # raiders.js r_rifle: the unit speed x 0.92
-range_m = 20.9               # raiders.js r_rifle: config.js rifle_range 22 x 0.95
-damage = 6.0                 # config.js rifle_damage
-rate_s = 1.4                 # raiders.js r_rifle (config.js rifle_rate 1.2 for the player's riflemen)
-acc = 0.4                    # config.js raider_acc
-color = 0x7a4a32             # P5: rust brown, apart from the squad's greens
 
 # ---- P5: fire and damage (src/systems/combat.rs) ---------------------------------------------------------------------
+# The rest of [combat] is read from data/ (D3, src/content/rules_map.rs); here what only draws.
 [combat]
-near_k = 1.25                # unitstep.js:683: acc x clamp(1.25 - d/range x 0.6, 0.35, 1)
-range_k = 0.6
-min_k = 0.35
-shooter_moving_k = 0.5       # unitstep.js:684
-target_moving_k = 0.8        # unitstep.js:685
-cover_heavy_k = 0.35         # config.js cover_factor
-cover_light_k = 0.65         # config.js cover_light
-vs_vehicle_k = 1.7           # unitstep.js:699: a vehicle is a big target
-rate_jitter = 0.15           # a weapon's time between rounds x 0.85-1.15
-eye_m = 1.5                  # entities.js:84: the eye height standing
-tank_hp = 300.0              # config.js tank_hp
-tank_mid_m = 1.6             # P5: the hull's middle and its coax, over the tracks
-small_arms_vs_tank = 0.12    # config.js small_arms_vs_tank
-armor_front = 0.5            # config.js armor_front
-armor_side = 1.0             # config.js armor_side
-armor_rear = 1.7             # config.js armor_rear
-armor_front_arc_deg = 45.0   # config.js armor_front_arc
-armor_rear_arc_deg = 45.0    # config.js armor_rear_arc
-crush_speed = 2.0            # config.js crush_speed
-crush_pad_m = 0.35           # unitstep.js:134: the hull's box + 0.35
-coax_damage = 5.0            # config.js tank_mg_damage
-coax_rate_s = 0.09           # config.js tank_mg_rate
-coax_range_m = 46.0          # config.js tank_mg_range
-coax_acc = 0.3               # config.js mg_acc
-coax_pick_m = 2.5            # P5: a raider within 2.5 m of the line to the mouse is the coax's target
-blast_k = 1.8                # combat.js: blast radius = cannon_blast x 1.8
-he_inf_k = 1.1               # config.js dk_he_inf
-ap_blast_k = 0.4             # an AP round's small burst
 tracer_s = 0.12              # P5: a round's streak on screen
 
 # ---- P5: the raiders (js/tactics.js, js/systems/unitstep.js, js/content/base/raiders.js) -----------------------------
+# The rest of [enemy] is read from data/ (D3, src/content/rules_map.rs).
 [enemy]
 role = "r_rifle"
-hp = 26.0                    # config.js raider_hp
-think_s = [0.35, 0.5]        # a raider thinks every 0.35-0.5 s
-band_k = 0.75                # tactics.js:78, squads.js:622: keeps to range x 0.75 from the foe
-close_extra_m = 3.0          # closes in beyond that + 3 m
-back_k = 0.6                 # backs off under that x 0.6
-cover_cells = 9              # tactics.js:78: cover within 9 m (R: 9)
-rethink_s = 3.0              # ... looked for again every 3 s
-cover_margin_m = 4.0         # ... at most range - 4 m from the foe
-flee_m = 10.0                # config.js raider_flee
-flee_v_k = 1.2               # + the hull's speed x 1.2
-flee_cos = 0.6               # its nose within acos(0.6) of him
-flee_side_m = 7.0            # a 7 m dive aside
-retreat_losses = 0.6         # a group that has lost 0.6 of its men runs
-retreat_m = 30.0             # P5: how far it runs from the tank
 
-# ---- The Horde's perception (src/systems/ai.rs; design/enemy-ai.md A1, §4.2 and §11) ----------------------------------
-[ai]
-sight_m = 32.0               # §4.2: infantry sees 32 m, not cut by its rifle's range (config.js raider_sight 30 + 2)
-fov_deg = 140.0              # §4.2, D2: a band at ease looks 140 degrees ahead; fighting or searching, all round
-notice_k = 0.65              # config.js quiet_k: the tank at the infantry's pace (or a man crouched and still) is noticed at 0.65 of the sight
-hear_gun_m = 90.0            # §4.2: the gun heard at 90 m ...
-hear_gun_err_m = 12.0        # ... at a point off by up to 12 m
-hear_mg_m = 55.0             # §4.2: the coax at 55 m ...
-hear_mg_err_m = 8.0          # ... off by up to 8 m
-hear_engine_m = 35.0         # §4.2: a tank driving faster than the infantry's pace ([tank] march_m_s) at 35 m ...
-hear_engine_err_m = 6.0      # ... off by up to 6 m
-lose_s = 8.0                 # §4.2: nobody seen for 8 s, the band searches ...
-search_s = 20.0              # ... for 20 s, then all of it goes back (the 14 s calm_s of P5 split in two)
-suspect_s = 12.0             # A1: a suspicion with nothing more fades after 12 s (the design gives no time; a proposal)
-scouts = 2                   # §4.1: a suspicious band sends 1-2 men to look
-board_merge_m = 5.0          # A1: two contacts closer than their errors + 5 m are one on the board (a proposal)
-core_min = 4                 # §5.2 (A2): two cores, fire base and manoeuvre, from 4 men
-slot_m = 2.5                 # A2: the wedge's spacing (the infantry's 1.6 m ring and 0.65 m claim gap, with room to shoot past)
-compact_m = 6.0              # A2: a core's head waits for a man 6 m behind his slot (a proposal)
-lead_wait_s = [12.0, 3.0]    # §5.2: a new leader after 12 s (quality 1) to 3 s (quality 5), as the JS
-
-# §7 (A3): the suppression meter, 0-100, the same for both sides (D4); config.js sup_* @82239c9.
-[ai.sup]
-near_m = 1.5                 # sup_near: a round within 1.5 m of a man, or hitting him, adds ...
-rifle = 4.0                  # sup_rifle
-mg = 7.0                     # sup_mg (the machine gun and the coax)
-mg_roles = ["mg"]
-cannon = 40.0                # sup_cannon: a shell, x how near ...
-cannon_r_k = 2.0             # ... over twice its blast radius (A3: the design gives no distance; a proposal)
-heavy_k = 0.5                # sup_cover_heavy: heavy cover halves it
-light_k = 0.75               # sup_cover_light
-recover = 12.0               # sup_recover: 12 points a second back down ...
-recover_after_s = 1.5        # sup_recover_after: ... after 1.5 s without a round
-suppressed = 35.0            # sup_soppresso
-pinned = 75.0                # sup_inchiodato
-aim_k = 0.6                  # §7.1: suppressed, aim x 0.6 ...
-pace_k = 0.7                 # ... and pace x 0.7
-crawl_k = 0.3                # A3: pinned in the open he crawls to cover at 0.3 of his pace (a proposal)
-pin_fire_m = 10.0            # sup_pin_fire: pinned, he fires only within 10 m
-pin_morale = 5.0             # sup_pin_mor: and loses 5 morale a second
-
-# §8 (A3): morale; config.js mor_* and ai_mor_* @82239c9.
-[ai.morale]
-start = [40.0, 55.0, 65.0, 75.0, 90.0]   # mor_train_rabble, _raider, _regular, _elite, _fanatic: a band's men by its quality 1-5
-ours = 65.0                  # mor_train_regular: the tank's squad
-hit = 40.0                   # mor_hit: lost for a wound, x the share of health it took
-death = 15.0                 # mor_death: a comrade falls within near_r_m
-kill = 4.0                   # mor_kill: a foe falls within near_r_m
-near_r_m = 12.0              # mor_death_r
-lead = 40.0                  # lead_mor: the band's men when its leader falls ...
-lead_k = [1.6, 1.0, 0.7, 0.4, 0.25]      # ... x 1.6 rabble, 1 raiders, 0.7 militia, 0.4 veterans, 0.25 elite
-calm_s = 4.0                 # mor_calm: seconds without a loss ...
-regen = 4.0                  # mor_regen: ... then 4 a second back ...
-cover_k = 1.25               # mor_cover_k: ... x 1.25 in cover
-shaken = 50.0                # mor_shaken: under 50 a man is shaken ...
-shaken_aim = 0.75            # mor_shaken_acc: ... and aims x 0.75
-band_retreat = 30.0          # ai_mor_retreat: a band under 30 falls back to its rally point ...
-band_rout = 15.0             # ai_mor_rout: ... under 15 it runs and does not fire
-regroup_s = 15.0             # ai_regroup_s: 15 s at the rally point without a round, it regroups and holds there
-chain_r_m = 25.0             # ai_chain_r: a band in rout within 25 m ...
-chain = 10.0                 # ai_chain_mor: ... takes 10 from a band near it ...
-chain_cd_s = 10.0            # ai_chain_cd: ... at most every 10 s
-
-[ai.leash_m]                 # §4.2: one table of leashes, metres from the post (a patrol's from its route)
-camp = 30.0
-fort = 15.0
-ambush = 18.0
-patrol = 40.0
+# ---- The Horde (design/enemy-ai.md A1-A3): [ai] is read from data/ (rules/ai.toml, jobs.toml, tactics.toml; D3,
+# src/content/rules_map.rs). Here only what draws it and its automatic run.
 
 # The band's symbol over its leader (§9) and the F3 spheres (src/presentation/ai_view.rs).
 [ai_view]

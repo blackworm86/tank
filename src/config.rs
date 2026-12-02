@@ -1,7 +1,10 @@
-//! The game values, read from `config/game.toml` at startup (ADR-0001, Decision 2).
+//! The game values, read from `config/game.toml` and `data/` at startup (ADR-0001, Decision 2; ADR-0002).
 //!
-//! Nothing tunable is written in the code: every number the game plays with comes from this file, and
-//! [`GameConfig::load`] refuses a file with a missing, unknown or out-of-range value, naming the field.
+//! Nothing tunable is written in the code. `config/game.toml` holds the engine, the graphics, the measurements and
+//! the automatic runs, and the sections not moved yet; the rules the port moved to `data/` (`[combat]`, `[enemy]`,
+//! `[ai]`, `[[role]]`, `[[shell]]`) are filled in from there before the sections are read
+//! ([`crate::content::rules_map`]). [`GameConfig::load`] refuses a missing, unknown or out-of-range value, naming the
+//! field.
 
 use std::{
     error::Error,
@@ -93,6 +96,8 @@ pub struct GameConfig {
     pub run: RunCfg,
     /// The measurement overlay.
     pub overlay: OverlayCfg,
+    /// Which entries of `data/` the port uses.
+    pub content: ContentCfg,
     /// Where the game's data are (ADR-0002) and how often they are looked at in development.
     pub data: DataCfg,
     /// The world's size and budget.
@@ -218,6 +223,16 @@ pub struct RunCfg {
     pub script_fire_after_s: f32,
 }
 
+/// Which entries of `data/` the port uses (D3): their numbers are in `data/`.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct ContentCfg {
+    /// The soldiers' roles: `unit.<id>` with its weapon, `[[role]]` in this order.
+    pub roles: Vec<String>,
+    /// The gun's rounds: `round.<id>`, `[[shell]]` in the order Tab cycles them.
+    pub shells: Vec<String>,
+}
+
 /// The game's data (ADR-0002, src/content/data.rs).
 #[derive(Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -255,6 +270,11 @@ pub enum ConfigError {
         /// The parser's message, which names the field.
         message: String,
     },
+    /// The data in `data/` are wrong or lack a value the config needs; each line names file, entry and field.
+    Data {
+        /// The errors, one a line.
+        message: String,
+    },
     /// A field holds a value the game cannot use.
     Invalid {
         /// The field, as `table.key`.
@@ -269,6 +289,8 @@ impl fmt::Display for ConfigError {
         match self {
             Self::Read { path, source } => write!(f, "cannot read {}: {source}", path.display()),
             Self::Parse { origin, message } => write!(f, "bad values in {origin}: {message}"),
+            Self::Data { message } => write!(f, "bad data:
+{message}"),
             Self::Invalid { field, reason } => write!(f, "bad value of {field}: {reason}"),
         }
     }
@@ -284,16 +306,30 @@ impl Error for ConfigError {
 }
 
 impl GameConfig {
-    /// Reads, parses and checks the file at `path`.
+    /// Reads, parses and checks the file at `path`, with the rules of the `data/` beside it (`[data] dir`, from the
+    /// game's folder).
     pub fn load(path: &Path) -> Result<Self, ConfigError> {
         let text = fs::read_to_string(path).map_err(|source| ConfigError::Read { path: path.to_path_buf(), source })?;
-        Self::from_toml_str(&text, &path.display().to_string())
+        let dir = Self::data_dir(&text, path)?;
+        let content = crate::content::data::load(&dir).map_err(|r| ConfigError::Data { message: r.to_string() })?.0;
+        Self::from_toml_str(&text, &path.display().to_string(), &content)
     }
 
-    /// Parses and checks TOML text; `origin` names it in the errors.
-    pub fn from_toml_str(text: &str, origin: &str) -> Result<Self, ConfigError> {
-        let cfg: Self =
-            toml::from_str(text).map_err(|e| ConfigError::Parse { origin: origin.to_owned(), message: e.to_string() })?;
+    /// The data folder the values file at `path` names (`[data] dir`, from the game's folder).
+    pub fn data_dir(text: &str, path: &Path) -> Result<PathBuf, ConfigError> {
+        let parse = |message: String| ConfigError::Parse { origin: path.display().to_string(), message };
+        let t: toml::Table = toml::from_str(text).map_err(|e| parse(e.to_string()))?;
+        let dir = t.get("data").and_then(|d| d.get("dir")).and_then(toml::Value::as_str).ok_or_else(|| parse("missing data.dir".into()))?;
+        Ok(game_root(path).join(dir))
+    }
+
+    /// Parses and checks TOML text with the rules of `content` filled in; `origin` names it in the errors.
+    pub fn from_toml_str(text: &str, origin: &str, content: &crate::content::data::Content) -> Result<Self, ConfigError> {
+        let parse = |message: String| ConfigError::Parse { origin: origin.to_owned(), message };
+        let mut table: toml::Table = toml::from_str(text).map_err(|e| parse(e.to_string()))?;
+        crate::content::rules_map::fill(&mut table, content).map_err(|e| ConfigError::Data { message: e.join("
+") })?;
+        let cfg: Self = toml::Value::Table(table).try_into().map_err(|e: toml::de::Error| parse(e.to_string()))?;
         cfg.validate()?;
         Ok(cfg)
     }
@@ -637,8 +673,13 @@ mod tests {
     /// The shipped file is the fixture: every test starts from the values the game really reads.
     const SHIPPED: &str = include_str!("../config/game.toml");
 
+    /// The shipped data/, the rules the config fills in.
+    fn data() -> crate::content::data::Content {
+        crate::content::data::load(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data")).expect("data/ loads").0
+    }
+
     fn shipped() -> GameConfig {
-        GameConfig::from_toml_str(SHIPPED, "config/game.toml").expect("the shipped config is valid")
+        GameConfig::from_toml_str(SHIPPED, "config/game.toml", &data()).expect("the shipped config is valid")
     }
 
     fn field_of(err: ConfigError) -> &'static str {
@@ -724,7 +765,7 @@ mod tests {
     #[test]
     fn an_unknown_key_is_a_parse_error_that_names_it() {
         let text = SHIPPED.replace("vsync = false", "vsync = false\nvsinc = true");
-        match GameConfig::from_toml_str(&text, "test").unwrap_err() {
+        match GameConfig::from_toml_str(&text, "test", &data()).unwrap_err() {
             ConfigError::Parse { message, .. } => assert!(message.contains("vsinc"), "{message}"),
             other => panic!("expected a parse error, got {other}"),
         }
@@ -733,7 +774,7 @@ mod tests {
     #[test]
     fn a_missing_key_is_a_parse_error_that_names_it() {
         let text = SHIPPED.replace("fixed_hz", "# fixed_hz");
-        match GameConfig::from_toml_str(&text, "test").unwrap_err() {
+        match GameConfig::from_toml_str(&text, "test", &data()).unwrap_err() {
             ConfigError::Parse { message, .. } => assert!(message.contains("fixed_hz"), "{message}"),
             other => panic!("expected a parse error, got {other}"),
         }

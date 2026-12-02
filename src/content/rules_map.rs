@@ -1,0 +1,305 @@
+//! Where each moved value of the game's config comes from in `data/` (ADR-0002 §5, D3).
+//!
+//! The rule sections the port already has (`[combat]`, `[enemy]`, `[ai]`) are read from `data/` with the names the
+//! prototype gave them (the director's choice, 2026-12-02: "A: nomi del JS"), even when the prototype keeps them in
+//! another area (`ai.morale.hit` ← `jobs.mor_hit`). A value only the port has took a name of the same style in
+//! `data/`. [`fill`] puts them into the config's table before it is read, so the systems keep their typed sections;
+//! a value set both in `config/game.toml` and here is an error: one number, one place.
+//!
+//! The soldiers' roles and the gun's rounds are entries: [`roles`] builds `[[role]]` from `unit.<id>` and the weapon it
+//! names, [`shells`] builds `[[shell]]` from `round.<id>`; `config/game.toml` `[content]` says which entries the port
+//! uses.
+
+use toml::{Table, Value};
+
+use super::data::Content;
+
+/// Where a value comes from.
+#[derive(Clone, Copy, Debug)]
+pub enum Src {
+    /// A rule, `area.key`.
+    Rule(&'static str),
+    /// An entry's field, `kind.id.field`.
+    Entry(&'static str),
+    /// Several rules, read into one list in this order.
+    Rules(&'static [&'static str]),
+}
+
+use Src::{Entry, Rule, Rules};
+
+/// Each moved value: its path in the config (`section.key`, `section.table.key`) and where it is in `data/`.
+pub const LINKS: &[(&str, Src)] = &[
+    // [combat]: hit chance, cover, the tank's hull and its coax, the shells' bursts (P5).
+    ("combat.near_k", Rule("combat.hit_near_k")),
+    ("combat.range_k", Rule("combat.hit_range_k")),
+    ("combat.min_k", Rule("combat.hit_min_k")),
+    ("combat.shooter_moving_k", Rule("combat.hit_shooter_moving_k")),
+    ("combat.target_moving_k", Rule("combat.hit_target_moving_k")),
+    ("combat.cover_heavy_k", Rule("soldiers.cover_factor")),
+    ("combat.cover_light_k", Rule("soldiers.cover_light")),
+    ("combat.vs_vehicle_k", Rule("combat.hit_vs_vehicle_k")),
+    ("combat.rate_jitter", Rule("combat.rate_jitter")),
+    ("combat.eye_m", Rule("combat.eye_m")),
+    ("combat.tank_hp", Rule("tank.tank_hp")),
+    ("combat.tank_mid_m", Rule("combat.tank_mid_m")),
+    ("combat.small_arms_vs_tank", Rule("tank.small_arms_vs_tank")),
+    ("combat.armor_front", Rule("damage.armor_front")),
+    ("combat.armor_side", Rule("damage.armor_side")),
+    ("combat.armor_rear", Rule("damage.armor_rear")),
+    ("combat.armor_front_arc_deg", Rule("damage.armor_front_arc")),
+    ("combat.armor_rear_arc_deg", Rule("damage.armor_rear_arc")),
+    ("combat.crush_speed", Rule("tank.crush_speed")),
+    ("combat.crush_pad_m", Rule("combat.crush_pad_m")),
+    ("combat.coax_damage", Entry("weapon.ltcoax.damage")),
+    ("combat.coax_rate_s", Entry("weapon.ltcoax.interval_s")),
+    ("combat.coax_range_m", Entry("weapon.ltcoax.range_m")),
+    ("combat.coax_acc", Entry("weapon.ltcoax.accuracy")),
+    ("combat.coax_pick_m", Rule("combat.coax_pick_m")),
+    ("combat.blast_k", Rule("combat.blast_k")),
+    ("combat.he_inf_k", Rule("damage.dk_he_inf")),
+    ("combat.ap_blast_k", Rule("combat.ap_blast_k")),
+    // [enemy]: the raiders on foot (P5).
+    ("enemy.hp", Entry("unit.r_rifle.hp")),
+    ("enemy.think_s", Rule("enemy.think_s")),
+    ("enemy.band_k", Rule("enemy.band_k")),
+    ("enemy.close_extra_m", Rule("enemy.close_extra_m")),
+    ("enemy.back_k", Rule("enemy.back_k")),
+    ("enemy.cover_cells", Rule("enemy.cover_cells")),
+    ("enemy.rethink_s", Rule("tactics.cover_rethink")),
+    ("enemy.cover_margin_m", Rule("enemy.cover_margin_m")),
+    ("enemy.flee_m", Rule("tank.raider_flee")),
+    ("enemy.flee_v_k", Rule("enemy.flee_v_k")),
+    ("enemy.flee_cos", Rule("enemy.flee_cos")),
+    ("enemy.flee_side_m", Rule("enemy.flee_side_m")),
+    ("enemy.retreat_losses", Rule("tactics.retreat_loss")),
+    ("enemy.retreat_m", Rule("enemy.retreat_m")),
+    // [ai]: what the Horde sees and hears, its bands (design/enemy-ai.md A1-A2).
+    ("ai.sight_m", Rule("ai.ai_sight")),
+    ("ai.fov_deg", Rule("ai.ai_fov_deg")),
+    ("ai.notice_k", Rule("ai.ai_notice_k")),
+    ("ai.hear_gun_m", Rule("ai.ai_hear_gun")),
+    ("ai.hear_gun_err_m", Rule("ai.ai_hear_gun_err")),
+    ("ai.hear_mg_m", Rule("ai.ai_hear_mg")),
+    ("ai.hear_mg_err_m", Rule("ai.ai_hear_mg_err")),
+    ("ai.hear_engine_m", Rule("ai.ai_hear_engine")),
+    ("ai.hear_engine_err_m", Rule("ai.ai_hear_engine_err")),
+    ("ai.lose_s", Rule("ai.ai_lose_s")),
+    ("ai.search_s", Rule("ai.ai_search_s")),
+    ("ai.suspect_s", Rule("ai.ai_sus_s")),
+    ("ai.scouts", Rule("ai.ai_scouts")),
+    ("ai.board_merge_m", Rule("ai.ai_board_merge_m")),
+    ("ai.core_min", Rule("ai.ai_core_min")),
+    ("ai.slot_m", Rule("ai.ai_slot_m")),
+    ("ai.compact_m", Rule("ai.ai_compact_m")),
+    ("ai.lead_wait_s", Rule("ai.ai_lead_wait_s")),
+    ("ai.leash_m.camp", Rule("ai.ai_leash_camp")),
+    ("ai.leash_m.fort", Rule("ai.ai_leash_fort")),
+    ("ai.leash_m.ambush", Rule("ai.ai_leash_ambush")),
+    ("ai.leash_m.patrol", Rule("ai.ai_leash_patrol")),
+    // [ai.sup]: suppression (A3).
+    ("ai.sup.near_m", Rule("ai.sup_near")),
+    ("ai.sup.rifle", Rule("ai.sup_rifle")),
+    ("ai.sup.mg", Rule("ai.sup_mg")),
+    ("ai.sup.mg_roles", Rule("ai.sup_mg_roles")),
+    ("ai.sup.cannon", Rule("ai.sup_cannon")),
+    ("ai.sup.cannon_r_k", Rule("ai.sup_cannon_r_k")),
+    ("ai.sup.heavy_k", Rule("ai.sup_cover_heavy")),
+    ("ai.sup.light_k", Rule("ai.sup_cover_light")),
+    ("ai.sup.recover", Rule("ai.sup_recover")),
+    ("ai.sup.recover_after_s", Rule("ai.sup_recover_after")),
+    ("ai.sup.suppressed", Rule("ai.sup_soppresso")),
+    ("ai.sup.pinned", Rule("ai.sup_inchiodato")),
+    ("ai.sup.aim_k", Rule("ai.sup_aim_k")),
+    ("ai.sup.pace_k", Rule("ai.sup_pace_k")),
+    ("ai.sup.crawl_k", Rule("ai.sup_crawl_k")),
+    ("ai.sup.pin_fire_m", Rule("ai.sup_pin_fire")),
+    ("ai.sup.pin_morale", Rule("ai.sup_pin_mor")),
+    // [ai.morale]: morale (A3).
+    (
+        "ai.morale.start",
+        Rules(&["jobs.mor_train_rabble", "jobs.mor_train_raider", "jobs.mor_train_regular", "jobs.mor_train_elite", "jobs.mor_train_fanatic"]),
+    ),
+    ("ai.morale.ours", Rule("jobs.mor_train_regular")),
+    ("ai.morale.hit", Rule("jobs.mor_hit")),
+    ("ai.morale.death", Rule("jobs.mor_death")),
+    ("ai.morale.kill", Rule("jobs.mor_kill")),
+    ("ai.morale.near_r_m", Rule("jobs.mor_death_r")),
+    ("ai.morale.lead", Rule("tactics.lead_mor")),
+    ("ai.morale.lead_k", Rule("ai.mor_lead_k")),
+    ("ai.morale.calm_s", Rule("jobs.mor_calm")),
+    ("ai.morale.regen", Rule("jobs.mor_regen")),
+    ("ai.morale.cover_k", Rule("jobs.mor_cover_k")),
+    ("ai.morale.shaken", Rule("jobs.mor_shaken")),
+    ("ai.morale.shaken_aim", Rule("jobs.mor_shaken_acc")),
+    ("ai.morale.band_retreat", Rule("ai.ai_mor_retreat")),
+    ("ai.morale.band_rout", Rule("ai.ai_mor_rout")),
+    ("ai.morale.regroup_s", Rule("ai.ai_regroup_s")),
+    ("ai.morale.chain_r_m", Rule("ai.ai_chain_r")),
+    ("ai.morale.chain", Rule("ai.ai_chain_mor")),
+    ("ai.morale.chain_cd_s", Rule("ai.ai_chain_cd")),
+];
+
+/// The value a [`Src`] names, if `data/` has it.
+pub fn resolve(c: &Content, src: Src) -> Option<Value> {
+    let rule = |p: &str| p.split_once('.').and_then(|(area, key)| c.rule(area, key)).cloned();
+    match src {
+        Rule(p) => rule(p),
+        Entry(p) => {
+            let mut it = p.splitn(3, '.');
+            let (kind, id, field) = (it.next()?, it.next()?, it.next()?);
+            c.entry(kind, id)?.fields.get(field).cloned()
+        }
+        Rules(ps) => ps.iter().map(|p| rule(p)).collect::<Option<Vec<_>>>().map(Value::Array),
+    }
+}
+
+/// Puts `v` at the dotted `path` of `t`, making the tables on the way; false when something is already there.
+fn put(t: &mut Table, path: &str, v: Value) -> bool {
+    let mut parts: Vec<&str> = path.split('.').collect();
+    let last = parts.pop().unwrap_or_default();
+    let mut at = t;
+    for p in parts {
+        let next = at.entry(p).or_insert_with(|| Value::Table(Table::new()));
+        let Value::Table(n) = next else { return false };
+        at = n;
+    }
+    if at.contains_key(last) {
+        return false;
+    }
+    at.insert(last.to_owned(), v);
+    true
+}
+
+/// The config's table with every moved value filled from `data/` ([`LINKS`]), and `[[role]]` and `[[shell]]` built
+/// from the entries `[content]` names. An error for each value `data/` lacks and each value set in both places.
+pub fn fill(cfg: &mut Table, c: &Content) -> Result<(), Vec<String>> {
+    let mut errors = Vec::new();
+    for &(path, src) in LINKS {
+        let what = match src {
+            Rule(p) => format!("rules.{p}"),
+            Entry(p) => p.to_owned(),
+            Rules(ps) => ps.join(", "),
+        };
+        match resolve(c, src) {
+            None => errors.push(format!("manca {what} in data/ (serve a {path})")),
+            Some(v) => {
+                if !put(cfg, path, v) {
+                    errors.push(format!("{path} è sia in config/game.toml sia in data/ ({what}): tienilo in un posto solo"));
+                }
+            }
+        }
+    }
+    let list = |cfg: &Table, key: &str| -> Vec<String> {
+        cfg.get("content")
+            .and_then(|t| t.get(key))
+            .and_then(Value::as_array)
+            .map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+            .unwrap_or_default()
+    };
+    let speed = cfg.get("infantry").and_then(|t| t.get("speed")).and_then(num).unwrap_or(0.0);
+    match roles(c, &list(cfg, "roles"), speed) {
+        Ok(v) => {
+            if !put(cfg, "role", Value::Array(v)) {
+                errors.push("[[role]] è sia in config/game.toml sia in data/: tienilo in un posto solo".to_owned());
+            }
+        }
+        Err(mut e) => errors.append(&mut e),
+    }
+    match shells(c, &list(cfg, "shells")) {
+        Ok(v) => {
+            if !put(cfg, "shell", Value::Array(v)) {
+                errors.push("[[shell]] è sia in config/game.toml sia in data/: tienilo in un posto solo".to_owned());
+            }
+        }
+        Err(mut e) => errors.append(&mut e),
+    }
+    if errors.is_empty() { Ok(()) } else { Err(errors) }
+}
+
+fn num(v: &Value) -> Option<f64> {
+    match v {
+        Value::Float(f) => Some(*f),
+        Value::Integer(i) => Some(*i as f64),
+        _ => None,
+    }
+}
+
+/// `[[role]]` from the units `ids`: the unit's name (locale `unit.<id>.name`), pace (`speed_mps` over the infantry's
+/// `speed`) and colour, its weapon's range, damage, interval and accuracy.
+pub fn roles(c: &Content, ids: &[String], infantry_speed: f64) -> Result<Vec<Value>, Vec<String>> {
+    let mut out = Vec::new();
+    let mut errors = Vec::new();
+    for id in ids {
+        let Some(u) = c.entry("unit", id) else {
+            errors.push(format!("[content] roles: manca [unit.{id}] in data/"));
+            continue;
+        };
+        let Some(w) = u.text("weapon").and_then(|w| c.entry("weapon", w)) else {
+            errors.push(format!("{} [unit.{id}]: senza un'arma che esista", u.file));
+            continue;
+        };
+        let mut need = |e: &super::data::Entry, kind: &str, field: &str| {
+            e.num(field).unwrap_or_else(|| {
+                errors.push(format!("{} [{kind}] {field}: manca, serve al ruolo {id}", e.file));
+                0.0
+            })
+        };
+        let speed_mps = need(u, &format!("unit.{id}"), "speed_mps");
+        let color = need(u, &format!("unit.{id}"), "color");
+        let wk = format!("weapon.{}", u.text("weapon").unwrap_or_default());
+        let (range_m, damage, rate_s, acc) =
+            (need(w, &wk, "range_m"), need(w, &wk, "damage"), need(w, &wk, "interval_s"), need(w, &wk, "accuracy"));
+        let name = c.text(&format!("unit.{id}.name")).unwrap_or(id).to_owned();
+        let mut t = Table::new();
+        t.insert("id".into(), Value::String(id.clone()));
+        t.insert("name".into(), Value::String(name));
+        t.insert("speed_k".into(), Value::Float(if infantry_speed > 0.0 { speed_mps / infantry_speed } else { 1.0 }));
+        t.insert("range_m".into(), Value::Float(range_m));
+        t.insert("damage".into(), Value::Float(damage));
+        t.insert("rate_s".into(), Value::Float(rate_s));
+        t.insert("acc".into(), Value::Float(acc));
+        t.insert("color".into(), Value::Integer(color as i64));
+        out.push(Value::Table(t));
+    }
+    if errors.is_empty() { Ok(out) } else { Err(errors) }
+}
+
+/// `[[shell]]` from the rounds `ids`, in that order: the label and the name (locale `round.<id>.short`, `.name`), what it digs out of ground
+/// and buildings (`rules.damage.shell_<id>_ground`, `_bld`), whether it pierces, its share of the rack and, for one that
+/// sets fires, how far its flames reach (`rules.fire.fire_<id>_r`).
+pub fn shells(c: &Content, ids: &[String]) -> Result<Vec<Value>, Vec<String>> {
+    let mut out = Vec::new();
+    let mut errors = Vec::new();
+    for id in ids {
+        let Some(r) = c.entry("round", id) else {
+            errors.push(format!("[content] shells: manca [round.{id}] in data/"));
+            continue;
+        };
+        let mut rule = |key: String| {
+            c.rule("damage", &key).and_then(num).unwrap_or_else(|| {
+                errors.push(format!("manca rules.damage.{key} in data/ (serve al colpo {id})"));
+                0.0
+            })
+        };
+        let (ground_k, bld_k) = (rule(format!("shell_{id}_ground")), rule(format!("shell_{id}_bld")));
+        let pierce = r.fields.get("pierce").and_then(Value::as_bool);
+        let share = r.num("rack_share");
+        if pierce.is_none() || share.is_none() {
+            errors.push(format!("{} [round.{id}]: servono pierce e rack_share", r.file));
+            continue;
+        }
+        let mut t = Table::new();
+        t.insert("id".into(), Value::String(id.clone()));
+        t.insert("short".into(), Value::String(c.text(&format!("round.{id}.short")).map_or_else(|| id.to_uppercase(), str::to_owned)));
+        t.insert("name".into(), Value::String(c.text(&format!("round.{id}.name")).unwrap_or(id).to_owned()));
+        t.insert("ground_k".into(), Value::Float(ground_k));
+        t.insert("bld_k".into(), Value::Float(bld_k));
+        t.insert("pierce".into(), Value::Boolean(pierce.unwrap_or(false)));
+        t.insert("rack_share".into(), Value::Float(share.unwrap_or(0.0)));
+        if let Some(f) = c.rule("fire", &format!("fire_{id}_r")).and_then(num) {
+            t.insert("fire_k".into(), Value::Float(f));
+        }
+        out.push(Value::Table(t));
+    }
+    if errors.is_empty() { Ok(out) } else { Err(errors) }
+}

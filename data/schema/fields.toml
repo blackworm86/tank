@@ -7270,6 +7270,195 @@ max = 3
 step = 0.1
 desc = "weight on the hull: slows it"
 
+# ---- D3 (2026-12-02): the values only the Rust port has ----
+
+["rules.combat.hit_near_k"]
+type = "float"
+min = 0
+desc = "unitstep.js:683: acc x clamp(1.25 - d/range x 0.6, 0.35, 1)"
+
+["rules.combat.hit_range_k"]
+type = "float"
+min = 0
+desc = "combat.range_k"
+
+["rules.combat.hit_min_k"]
+type = "float"
+min = 0
+desc = "combat.min_k"
+
+["rules.combat.hit_shooter_moving_k"]
+type = "float"
+min = 0
+desc = "unitstep.js:684"
+
+["rules.combat.hit_target_moving_k"]
+type = "float"
+min = 0
+desc = "unitstep.js:685"
+
+["rules.combat.hit_vs_vehicle_k"]
+type = "float"
+min = 0
+desc = "unitstep.js:699: a vehicle is a big target"
+
+["rules.combat.rate_jitter"]
+type = "float"
+min = 0
+desc = "a weapon's time between rounds x 0.85-1.15"
+
+["rules.combat.eye_m"]
+type = "float"
+min = 0
+desc = "entities.js:84: the eye height standing"
+
+["rules.combat.tank_mid_m"]
+type = "float"
+min = 0
+desc = "P5: the hull's middle and its coax, over the tracks"
+
+["rules.combat.crush_pad_m"]
+type = "float"
+min = 0
+desc = "unitstep.js:134: the hull's box + 0.35"
+
+["rules.combat.coax_pick_m"]
+type = "float"
+min = 0
+desc = "P5: a raider within 2.5 m of the line to the mouse is the coax's target"
+
+["rules.combat.blast_k"]
+type = "float"
+min = 0
+desc = "combat.js: blast radius = cannon_blast x 1.8"
+
+["rules.combat.ap_blast_k"]
+type = "float"
+min = 0
+desc = "an AP round's small burst"
+
+["rules.enemy.think_s"]
+type = "list"
+desc = "a raider thinks every 0.35-0.5 s"
+
+["rules.enemy.band_k"]
+type = "float"
+min = 0
+desc = "tactics.js:78, squads.js:622: keeps to range x 0.75 from the foe"
+
+["rules.enemy.close_extra_m"]
+type = "float"
+min = 0
+desc = "closes in beyond that + 3 m"
+
+["rules.enemy.back_k"]
+type = "float"
+min = 0
+desc = "backs off under that x 0.6"
+
+["rules.enemy.cover_cells"]
+type = "int"
+min = 0
+desc = "tactics.js:78: cover within 9 m (R: 9)"
+
+["rules.enemy.cover_margin_m"]
+type = "float"
+min = 0
+desc = "... at most range - 4 m from the foe"
+
+["rules.enemy.flee_v_k"]
+type = "float"
+min = 0
+desc = "+ the hull's speed x 1.2"
+
+["rules.enemy.flee_cos"]
+type = "float"
+min = 0
+desc = "its nose within acos(0.6) of him"
+
+["rules.enemy.flee_side_m"]
+type = "float"
+min = 0
+desc = "a 7 m dive aside"
+
+["rules.enemy.retreat_m"]
+type = "float"
+min = 0
+desc = "P5: how far it runs from the tank"
+
+["rules.ai.ai_scouts"]
+type = "int"
+min = 0
+desc = "§4.1: a suspicious band sends 1-2 men to look"
+
+["rules.ai.ai_board_merge_m"]
+type = "float"
+min = 0
+desc = "A1: two contacts closer than their errors + 5 m are one on the board (a proposal)"
+
+["rules.ai.ai_core_min"]
+type = "int"
+min = 0
+desc = "§5.2 (A2): two cores, fire base and manoeuvre, from 4 men"
+
+["rules.ai.ai_slot_m"]
+type = "float"
+min = 0
+desc = "A2: the wedge's spacing (the infantry's 1.6 m ring and 0.65 m claim gap, with room to shoot past)"
+
+["rules.ai.ai_compact_m"]
+type = "float"
+min = 0
+desc = "A2: a core's head waits for a man 6 m behind his slot (a proposal)"
+
+["rules.ai.ai_lead_wait_s"]
+type = "list"
+desc = "§5.2: a new leader after 12 s (quality 1) to 3 s (quality 5), as the JS"
+
+["rules.ai.sup_mg_roles"]
+type = "list"
+desc = "ai.sup.mg_roles"
+
+["rules.ai.sup_cannon_r_k"]
+type = "float"
+min = 0
+desc = "... over twice its blast radius (A3: the design gives no distance; a proposal)"
+
+["rules.ai.sup_aim_k"]
+type = "float"
+min = 0
+desc = "§7.1: suppressed, aim x 0.6 ..."
+
+["rules.ai.sup_pace_k"]
+type = "float"
+min = 0
+desc = "... and pace x 0.7"
+
+["rules.ai.sup_crawl_k"]
+type = "float"
+min = 0
+desc = "A3: pinned in the open he crawls to cover at 0.3 of his pace (a proposal)"
+
+["rules.ai.mor_lead_k"]
+type = "list"
+desc = "... x 1.6 rabble, 1 raiders, 0.7 militia, 0.4 veterans, 0.25 elite"
+
+["unit.color"]
+type = "int"
+min = 0
+max = 16777215
+desc = "the soldier's colour, 0xRRGGBB (Rust port)"
+
+["round.pierce"]
+type = "bool"
+desc = "the round goes through what it hits (AP)"
+
+["round.rack_share"]
+type = "float"
+min = 0
+max = 1
+desc = "its share of a fresh rack of rounds"
+
 ["rules.damage.arm_own_ext"]
 type = "int"
 min = 0

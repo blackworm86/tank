@@ -298,3 +298,53 @@ Valori che il JS ricava da più chiavi o con moltiplicatori scritti nel codice (
 - `[[shell]]` nel Rust: HE, AP, INC; in `data/`: `round.*` (he, ap, frag, inc).
 - Dove i numeri del Rust e del JS non coincidono vince quello deciso nel porting: il caricatore (D3) li confronta e
   li elenca. Finché il Rust non legge `data/`, `config/game.toml` resta la fonte per i sistemi già portati.
+
+## Porting D3: i valori del Rust (2026-12-02)
+
+Il Rust legge `[combat]`, `[enemy]`, `[ai]`, `[[role]]` e `[[shell]]` da `data/` con i nomi del JS (scelta A del
+direttore); `src/content/rules_map.rs` dice da quale chiave viene ogni valore.
+
+- 64 valori coincidevano.
+- 35 chiavi nuove, che il JS non ha:
+
+  - `rules.combat.hit_near_k` ← `combat.near_k` = 1.25
+  - `rules.combat.hit_range_k` ← `combat.range_k` = 0.6
+  - `rules.combat.hit_min_k` ← `combat.min_k` = 0.35
+  - `rules.combat.hit_shooter_moving_k` ← `combat.shooter_moving_k` = 0.5
+  - `rules.combat.hit_target_moving_k` ← `combat.target_moving_k` = 0.8
+  - `rules.combat.hit_vs_vehicle_k` ← `combat.vs_vehicle_k` = 1.7
+  - `rules.combat.rate_jitter` ← `combat.rate_jitter` = 0.15
+  - `rules.combat.eye_m` ← `combat.eye_m` = 1.5
+  - `rules.combat.tank_mid_m` ← `combat.tank_mid_m` = 1.6
+  - `rules.combat.crush_pad_m` ← `combat.crush_pad_m` = 0.35
+  - `rules.combat.coax_pick_m` ← `combat.coax_pick_m` = 2.5
+  - `rules.combat.blast_k` ← `combat.blast_k` = 1.8
+  - `rules.combat.ap_blast_k` ← `combat.ap_blast_k` = 0.4
+  - `rules.enemy.think_s` ← `enemy.think_s` = [0.35, 0.5]
+  - `rules.enemy.band_k` ← `enemy.band_k` = 0.75
+  - `rules.enemy.close_extra_m` ← `enemy.close_extra_m` = 3.0
+  - `rules.enemy.back_k` ← `enemy.back_k` = 0.6
+  - `rules.enemy.cover_cells` ← `enemy.cover_cells` = 9
+  - `rules.enemy.cover_margin_m` ← `enemy.cover_margin_m` = 4.0
+  - `rules.enemy.flee_v_k` ← `enemy.flee_v_k` = 1.2
+  - `rules.enemy.flee_cos` ← `enemy.flee_cos` = 0.6
+  - `rules.enemy.flee_side_m` ← `enemy.flee_side_m` = 7.0
+  - `rules.enemy.retreat_m` ← `enemy.retreat_m` = 30.0
+  - `rules.ai.ai_scouts` ← `ai.scouts` = 2
+  - `rules.ai.ai_board_merge_m` ← `ai.board_merge_m` = 5.0
+  - `rules.ai.ai_core_min` ← `ai.core_min` = 4
+  - `rules.ai.ai_slot_m` ← `ai.slot_m` = 2.5
+  - `rules.ai.ai_compact_m` ← `ai.compact_m` = 6.0
+  - `rules.ai.ai_lead_wait_s` ← `ai.lead_wait_s` = [12.0, 3.0]
+  - `rules.ai.sup_mg_roles` ← `ai.sup.mg_roles` = ["mg"]
+  - `rules.ai.sup_cannon_r_k` ← `ai.sup.cannon_r_k` = 2.0
+  - `rules.ai.sup_aim_k` ← `ai.sup.aim_k` = 0.6
+  - `rules.ai.sup_pace_k` ← `ai.sup.pace_k` = 0.7
+  - `rules.ai.sup_crawl_k` ← `ai.sup.crawl_k` = 0.3
+  - `rules.ai.mor_lead_k` ← `ai.morale.lead_k` = [1.6, 1.0, 0.7, 0.4, 0.25]
+
+- 1 valori diversi: vince quello del porting, scritto in `data/`:
+
+  - `rules.ai.ai_sus_s` (`ai.suspect_s`): JS 10, Rust 12
+
+- `unit.<id>.color` (rifle, mg, scout, r_rifle), `round.<id>.pierce` e `rack_share` (he, ap, inc): campi nuovi del porting.

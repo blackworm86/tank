@@ -46,7 +46,7 @@ pub fn build_app(config: GameConfig, mode: RunMode, seed: GameSeed, root: &Path)
 ///
 /// ```
 /// use rustline::{headless_app, config::GameConfig, core::{GameSeed, RunMode}};
-/// let cfg = GameConfig::from_toml_str(include_str!("../config/game.toml"), "game.toml").unwrap();
+/// let cfg = GameConfig::load("config/game.toml".as_ref()).unwrap();
 /// let mut app = headless_app(cfg, RunMode::Play, GameSeed(1955));
 /// app.update();
 /// ```
