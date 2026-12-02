@@ -74,7 +74,8 @@ pub struct TankModelCfg {
 }
 
 /// sRGB 0xRRGGBB as a colour.
-fn rgb(hex: u32) -> Color {
+/// A colour from `0xRRGGBB` (sRGB).
+pub fn rgb(hex: u32) -> Color {
     Color::srgb_u8((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
 }
 

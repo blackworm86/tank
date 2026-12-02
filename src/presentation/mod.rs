@@ -3,6 +3,7 @@
 
 pub mod camera;
 pub mod pieces_view;
+pub mod squad_view;
 pub mod tank_view;
 pub mod voxel_render;
 
@@ -96,6 +97,15 @@ impl Plugin for PresentationPlugin {
                 )
                     .run_if(resource_exists::<VoxelMap>),
             )
+            .init_resource::<squad_view::CommandView>()
+            .add_systems(Startup, squad_view::spawn_pause_frame)
+            .add_systems(Update, (squad_view::toggle_pause, squad_view::pause_pan, squad_view::show_pause_frame))
+            .add_systems(
+                Update,
+                (squad_view::squad_input, squad_view::draw_soldiers, squad_view::draw_squad_gizmos)
+                    .run_if(resource_exists::<crate::systems::infantry::Infantry>),
+            )
+            .add_systems(Last, squad_view::drive_squad_run)
             .add_systems(Update, update_overlay)
             .add_systems(Last, (drive_shot_run, report_shots, drive_collapse_run));
         if let Some(render) = app.get_sub_app_mut(RenderApp) {
@@ -138,7 +148,7 @@ fn update_overlay(
     let ms = smoothed(&diagnostics, &FrameTimeDiagnosticsPlugin::FRAME_TIME);
     let t = &mut text.0;
     t.clear();
-    let _ = writeln!(t, "Rustline Commander, P3 crolli");
+    let _ = writeln!(t, "Rustline Commander, P4 fanteria");
     let _ = writeln!(t, "{fps:.0} fps   {ms:.2} ms per frame");
     if stats.warming_up() {
         let _ = writeln!(t, "riscaldamento...");
@@ -212,7 +222,7 @@ fn report_shots(
         RunMode::Play => return,
         RunMode::Smoke { frames } => *frames,
         RunMode::Shot { at, .. } => *at,
-        RunMode::Collapse { .. } => return,
+        RunMode::Collapse { .. } | RunMode::Squad { .. } => return,
     };
     // Once, on the run's last frame (the frame counter may tick before or after this system in Last).
     if frames.0 >= last && !*done {

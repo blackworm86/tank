@@ -6,6 +6,8 @@
 
 pub mod destruction;
 pub mod gunnery;
+pub mod infantry;
+pub mod pathing;
 pub mod physics;
 pub mod tank;
 
@@ -19,6 +21,7 @@ use crate::{
     world::{VoxelMap, WorldSet, map_seed},
 };
 use destruction::Destruction;
+use infantry::{Infantry, SquadOrders};
 use gunnery::{Flight, Gun, Shell, Sight, explode};
 use tank::{DriveInput, Tank};
 
@@ -68,6 +71,8 @@ pub struct ShotStats {
 pub enum PlaySet {
     /// Hull, turret and gun.
     Tank,
+    /// The infantry's march (P4).
+    Infantry,
     /// Shells in flight and their blasts.
     Shells,
     /// Collapses, pieces, breaks and set-downs (P3), before the world's commit.
@@ -86,9 +91,13 @@ impl Plugin for SystemsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<PlayerControls>()
             .init_resource::<ShotStats>()
+            .init_resource::<SquadOrders>()
             .add_message::<Blast>()
             .add_systems(Startup, (spawn_tank, start_destruction).after(WorldSet::Generate))
-            .configure_sets(FixedUpdate, (PlaySet::Tank, PlaySet::Shells, PlaySet::Destruction).chain().before(WorldSet::Commit))
+            .configure_sets(FixedUpdate, (PlaySet::Tank, PlaySet::Infantry, PlaySet::Shells, PlaySet::Destruction).chain().before(WorldSet::Commit))
+            .add_systems(Update, spawn_squad.run_if(resource_exists::<VoxelMap>).run_if(not(resource_exists::<Infantry>)))
+            .add_systems(Update, apply_orders.run_if(resource_exists::<Infantry>))
+            .add_systems(FixedUpdate, march.in_set(PlaySet::Infantry).run_if(resource_exists::<Infantry>))
             .add_systems(FixedUpdate, destruction_pre.in_set(PlaySet::Destruction).run_if(resource_exists::<Destruction>))
             .add_systems(FixedUpdate, destruction_post.after(WorldSet::Commit).run_if(resource_exists::<Destruction>))
             .add_systems(FixedUpdate, drive_tank.in_set(PlaySet::Tank).run_if(resource_exists::<VoxelMap>))
@@ -106,6 +115,33 @@ fn spawn_tank(mut commands: Commands, cfg: Res<GameConfig>, seed: Res<GameSeed>,
     // The gun's scatter draws from the run's seed, apart from the map's.
     let gun = Gun::new(&cfg.gun, &cfg.shell, map_seed(seed.0).rotate_left(16) ^ 0x5eed);
     commands.spawn((TankPrev(tank.clone()), tank, gun, Sight::default()));
+}
+
+/// Once the tank stands on the map: its squad behind it (P4). A squad that cannot be made (a role missing, which the
+/// values file's check refuses first) leaves the game without infantry, said once.
+fn spawn_squad(mut commands: Commands, cfg: Res<GameConfig>, map: Res<VoxelMap>, tanks: Query<&tank::Tank>, mut said: Local<bool>) {
+    let Ok(t) = tanks.single() else { return };
+    match Infantry::spawn(&map, &cfg.infantry, &cfg.role, &cfg.pathing, t.pos, t.heading) {
+        Ok(inf) => commands.insert_resource(inf),
+        Err(e) if !*said => {
+            *said = true;
+            eprintln!("rustline fanteria: nessuna squadra, {e}");
+        }
+        Err(_) => {}
+    }
+}
+
+/// Every frame, paused or not: the orders the player gave are turned into spots and paths (in the tactical pause the
+/// men set off when time runs again).
+fn apply_orders(cfg: Res<GameConfig>, map: Res<VoxelMap>, mut orders: ResMut<SquadOrders>, mut inf: ResMut<Infantry>) {
+    for o in std::mem::take(&mut orders.0) {
+        inf.order(&map, o.squad, o.kind, o.at, None, &cfg.infantry, &cfg.pathing);
+    }
+}
+
+/// One fixed step of the infantry's march.
+fn march(cfg: Res<GameConfig>, map: Res<VoxelMap>, time: Res<Time>, mut inf: ResMut<Infantry>) {
+    inf.step(&map, &cfg.infantry, &cfg.role, &cfg.pathing, time.delta_secs());
 }
 
 /// Startup, after the map: the destruction of its buildings. Without it nothing reads the world's change log, so a

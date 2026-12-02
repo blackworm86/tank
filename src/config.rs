@@ -14,8 +14,20 @@ use serde::Deserialize;
 
 pub use crate::{
     content::shells::ShellDef,
-    presentation::{camera::CameraCfg, tank_view::TankModelCfg, voxel_render::RenderCfg},
-    systems::{destruction::CollapseRunCfg, gunnery::GunCfg, physics::PhysCfg, tank::TankCfg},
+    presentation::{
+        camera::CameraCfg,
+        squad_view::{CommandCfg, SquadRunCfg},
+        tank_view::TankModelCfg,
+        voxel_render::RenderCfg,
+    },
+    systems::{
+        destruction::CollapseRunCfg,
+        gunnery::GunCfg,
+        infantry::{InfantryCfg, RoleDef},
+        pathing::PathCfg,
+        physics::PhysCfg,
+        tank::TankCfg,
+    },
     world::{
         WorldCfg,
         collapse::CollapseCfg,
@@ -103,6 +115,16 @@ pub struct GameConfig {
     pub physics: PhysCfg,
     /// The automatic collapse run, `--collapse` (P3).
     pub collapse_run: CollapseRunCfg,
+    /// The infantry's paths and cover (P4).
+    pub pathing: PathCfg,
+    /// The infantry (P4).
+    pub infantry: InfantryCfg,
+    /// The soldiers' roles, `[[role]]` (P4).
+    pub role: Vec<RoleDef>,
+    /// The command mode on screen (P4).
+    pub command: CommandCfg,
+    /// The automatic squad run, `--squad` (P4).
+    pub squad_run: SquadRunCfg,
     /// The voxel materials, `[[material]]`.
     pub material: Vec<MaterialDef>,
 }
@@ -255,7 +277,47 @@ impl GameConfig {
         self.validate_world()?;
         self.validate_view()?;
         self.validate_tank()?;
-        self.validate_collapse()
+        self.validate_collapse()?;
+        self.validate_infantry()
+    }
+
+    /// The paths, the infantry and the roles.
+    fn validate_infantry(&self) -> Result<(), ConfigError> {
+        let p = &self.pathing;
+        for (field, v) in [
+            ("pathing.cell_m", p.cell_m),
+            ("pathing.max_step_m", p.max_step_m),
+            ("pathing.deep_water_m", p.deep_water_m),
+            ("pathing.cover_max_m", p.cover_max_m),
+        ] {
+            positive_f32(field, v)?;
+        }
+        if p.max_nodes == 0 {
+            return Err(invalid("pathing.max_nodes", "must be 1 or more".into()));
+        }
+        let c = &self.infantry;
+        for (field, v) in [
+            ("infantry.hp", c.hp),
+            ("infantry.speed", c.speed),
+            ("infantry.run_k", c.run_k),
+            ("infantry.arrive_m", c.arrive_m),
+            ("infantry.turn_rate", c.turn_rate),
+            ("infantry.claim_step_m", c.claim_step_m),
+            ("infantry.radio_range_m", c.radio_range_m),
+        ] {
+            positive_f32(field, v)?;
+        }
+        for id in &c.squad {
+            if !self.role.iter().any(|r| &r.id == id) {
+                return Err(invalid("infantry.squad", format!("the role {id} is not among the [[role]]")));
+            }
+        }
+        for r in &self.role {
+            for (field, v) in [("role.speed_k", r.speed_k), ("role.range_m", r.range_m), ("role.rate_s", r.rate_s)] {
+                positive_f32(field, v)?;
+            }
+        }
+        Ok(())
     }
 
     /// The buildings, the collapse solver and its physics.

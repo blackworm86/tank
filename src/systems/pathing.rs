@@ -1,0 +1,570 @@
+//! Paths on the height map (P4): A* over a grid of cells read from the voxel columns, for the infantry's orders.
+//!
+//! The JS `findPath` (js/world.js:1352-1424 @2d9cd4d, called for soldiers at js/systems/squads.js:139-141): 1 m
+//! cells, 8 neighbours without cutting corners, a step up of more than `max_step_m` or down of more than
+//! `max_drop_m` is a wall; a ford costs `ford_cost` more, a jump down (more than a step) `jump_cost` more; deep
+//! water cannot be walked. A goal nobody can stand in moves to the nearest cell within `goal_search` cells; a goal
+//! never reached gives the path to the closest cell found. A cell's height is the highest column top inside it (a
+//! wall, a building, rubble), its water the deepest over the ground there.
+//!
+//! The path found is pulled straight wherever the straight line between two of its points crosses only allowed steps,
+//! so soldiers do not walk the grid's zigzag (the JS skips a middle node within 0.6 m instead).
+
+use std::{cmp::Ordering, collections::BinaryHeap};
+
+use bevy::prelude::*;
+use serde::Deserialize;
+
+use crate::world::VoxelMap;
+
+/// The pather's rules, `[pathing]` in config/game.toml.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct PathCfg {
+    /// Side of a cell, metres (a whole number of voxels).
+    pub cell_m: f32,
+    /// The most a soldier climbs from one cell to the next, and the most he drops, metres.
+    pub max_step_m: f32,
+    /// See `max_step_m`.
+    pub max_drop_m: f32,
+    /// Water deeper than this is a ford, metres.
+    pub ford_m: f32,
+    /// Water this deep or deeper cannot be walked, metres.
+    pub deep_water_m: f32,
+    /// Extra cost of a step into a ford and of a jump down, metres of walking.
+    pub ford_cost: f32,
+    /// See `ford_cost`.
+    pub jump_cost: f32,
+    /// The most cells a search opens.
+    pub max_nodes: usize,
+    /// How many cells round a goal nobody can stand in the search looks for one.
+    pub goal_search: i32,
+    /// Cover (`coverQuality`, js/world.js:1430 @2d9cd4d): a neighbouring cell from `cover_min_m` to `cover_max_m`
+    /// higher than the soldier's covers him; bare ground only when it rises `cliff_m` or more (config.js
+    /// `map_cliff`).
+    pub cover_min_m: f32,
+    /// See `cover_min_m`.
+    pub cover_max_m: f32,
+    /// See `cover_min_m`.
+    pub cliff_m: f32,
+    /// A built material at least this soft (`soft` of its `[[material]]`) is light cover, not heavy.
+    pub soft_min: f32,
+    /// Against a known threat the cover must face it: the cosine between the cover's side and the threat's direction
+    /// above this (`findCoverSpots`, js/world.js:1442).
+    pub cover_face: f32,
+    /// A spot's score is its distance from where it was asked for less this many metres per point of cover.
+    pub cover_score_k: f32,
+}
+
+/// What a cell's top is made of, for cover.
+pub const TOP_GROUND: u8 = 0;
+/// See [`TOP_GROUND`]: a soft built material (wood, rubble).
+pub const TOP_SOFT: u8 = 1;
+/// See [`TOP_GROUND`]: a hard built material (concrete, brick).
+pub const TOP_HARD: u8 = 2;
+
+/// The walkable surface of the map: per cell the height of its top, the water over its ground and what its top is.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NavGrid {
+    /// Cells along x and z.
+    pub n: [usize; 2],
+    /// Side of a cell, metres.
+    pub cell_m: f32,
+    /// Height of each cell's top, metres, `x + n[0] * z`.
+    pub top: Vec<f32>,
+    /// Water over each cell's ground, metres.
+    pub water: Vec<f32>,
+    /// What each cell's top is made of: [`TOP_GROUND`], [`TOP_SOFT`] or [`TOP_HARD`].
+    pub made: Vec<u8>,
+    /// Voxels a cell, and the world's column counts the grid was read at (see [`crate::world::brickmap::VoxelWorld::col_gen`]).
+    k: usize,
+    gens: Vec<u32>,
+}
+
+impl NavGrid {
+    /// The grid of `map` at `cfg.cell_m` metres a cell.
+    pub fn from_map(map: &VoxelMap, cfg: &PathCfg) -> Self {
+        let [nx, _, nz] = map.world.dims();
+        let k = (cfg.cell_m / map.voxel_m).round().max(1.0) as usize;
+        let n = [nx.div_ceil(k), nz.div_ceil(k)];
+        let len = n[0] * n[1];
+        let mut g = Self {
+            n,
+            cell_m: k as f32 * map.voxel_m,
+            top: vec![0.0; len],
+            water: vec![0.0; len],
+            made: vec![TOP_GROUND; len],
+            k,
+            gens: map.world.col_gen().to_vec(),
+        };
+        g.read(map, cfg, [0, 0], n);
+        g
+    }
+
+    /// A flat, dry grid of `n` x `n` cells of `cell_m` metres, 1 m high, bare ground: for tests and tools. It follows
+    /// no map ([`Self::refresh`] does nothing).
+    pub fn flat(n: usize, cell_m: f32) -> Self {
+        Self { n: [n, n], cell_m, top: vec![1.0; n * n], water: vec![0.0; n * n], made: vec![TOP_GROUND; n * n], k: 1, gens: Vec::new() }
+    }
+
+    /// Reads the cells [lo, hi) from the map.
+    fn read(&mut self, map: &VoxelMap, cfg: &PathCfg, lo: [usize; 2], hi: [usize; 2]) {
+        let [nx, _, nz] = map.world.dims();
+        let k = self.k;
+        for cz in lo[1]..hi[1].min(self.n[1]) {
+            for cx in lo[0]..hi[0].min(self.n[0]) {
+                let (mut t, mut w, mut at) = (0u16, 0u16, (0, 0));
+                for z in cz * k..((cz + 1) * k).min(nz) {
+                    for x in cx * k..((cx + 1) * k).min(nx) {
+                        let (ground, col_top) = map.column(x, z);
+                        if col_top > t {
+                            (t, at) = (col_top, (x, z));
+                        }
+                        w = w.max(col_top - ground);
+                    }
+                }
+                let i = cx + self.n[0] * cz;
+                self.top[i] = f32::from(t) * map.voxel_m;
+                self.water[i] = f32::from(w) * map.voxel_m;
+                let m = map.world.get(at.0 as i32, i32::from(t) - 1, at.1 as i32).0;
+                self.made[i] = if !map.world.is_built(m) {
+                    TOP_GROUND
+                } else if map.materials.get(m).is_some_and(|d| d.soft >= cfg.soft_min) {
+                    TOP_SOFT
+                } else {
+                    TOP_HARD
+                };
+            }
+        }
+    }
+
+    /// Reads again the cells over every column of the world's cells a commit changed since the grid last looked;
+    /// returns how many columns of cells that was.
+    pub fn refresh(&mut self, map: &VoxelMap, cfg: &PathCfg) -> usize {
+        let b = crate::world::brickmap::B;
+        let cdx = map.world.dims()[0].div_ceil(b);
+        let mut redone = 0;
+        if self.gens.len() != map.world.col_gen().len() {
+            return 0;
+        }
+        for (i, &now) in map.world.col_gen().iter().enumerate() {
+            if self.gens[i] == now {
+                continue;
+            }
+            self.gens[i] = now;
+            redone += 1;
+            let (bx, bz) = (i % cdx, i / cdx);
+            let lo = [bx * b / self.k, bz * b / self.k];
+            let hi = [(bx * b + b).div_ceil(self.k), (bz * b + b).div_ceil(self.k)];
+            self.read(map, cfg, lo, hi);
+        }
+        redone
+    }
+
+    /// The cover a soldier standing in cell `c` has, 0 none, 1 light, 2 heavy: the best of its eight neighbours that
+    /// rises `cover_min_m` to `cover_max_m` over it (bare ground only from `cliff_m`), facing `threat` (a direction)
+    /// when there is one.
+    pub fn cover_at(&self, c: IVec2, threat: Option<Vec2>, cfg: &PathCfg) -> u8 {
+        if !self.inside(c) {
+            return 0;
+        }
+        let h = self.top[self.idx(c)];
+        let mut best = 0;
+        for d in NEIGHBOURS {
+            let q = c + d;
+            if !self.inside(q) {
+                continue;
+            }
+            if let Some(t) = threat
+                && d.as_vec2().normalize().dot(t.normalize_or_zero()) <= cfg.cover_face
+            {
+                continue;
+            }
+            let iq = self.idx(q);
+            let dh = self.top[iq] - h;
+            if dh < cfg.cover_min_m || dh > cfg.cover_max_m {
+                continue;
+            }
+            let q = match self.made[iq] {
+                TOP_HARD => 2,
+                TOP_SOFT => 1,
+                _ if dh >= cfg.cliff_m => 2,
+                _ => 0,
+            };
+            best = best.max(q);
+        }
+        best
+    }
+
+    /// Up to `count` spots with cover within `radius` cells of `at` (metres), best first by distance less
+    /// `cover_score_k` a point of cover, at least `gap_m` apart: the cell's centre and its cover.
+    pub fn cover_spots(&self, at: Vec2, threat: Option<Vec2>, radius: i32, gap_m: f32, count: usize, cfg: &PathCfg) -> Vec<(Vec2, u8)> {
+        let Some(c) = self.cell_at(at) else { return Vec::new() };
+        let mut all: Vec<(f32, Vec2, u8)> = Vec::new();
+        for dz in -radius..=radius {
+            for dx in -radius..=radius {
+                let q = c + IVec2::new(dx, dz);
+                if !self.standable(q, cfg) {
+                    continue;
+                }
+                let cover = self.cover_at(q, threat, cfg);
+                if cover == 0 {
+                    continue;
+                }
+                let p = self.centre(q);
+                all.push((p.distance(at) - f32::from(cover) * cfg.cover_score_k, p, cover));
+            }
+        }
+        all.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut out: Vec<(Vec2, u8)> = Vec::new();
+        for (_, p, q) in all {
+            if out.len() >= count {
+                break;
+            }
+            if out.iter().all(|(o, _)| o.distance(p) >= gap_m) {
+                out.push((p, q));
+            }
+        }
+        out
+    }
+
+    /// The cell under (x, z) metres, `None` off the grid.
+    pub fn cell_at(&self, p: Vec2) -> Option<IVec2> {
+        let c = (p / self.cell_m).floor().as_ivec2();
+        self.inside(c).then_some(c)
+    }
+
+    /// The centre of cell `c`, metres.
+    pub fn centre(&self, c: IVec2) -> Vec2 {
+        (c.as_vec2() + Vec2::splat(0.5)) * self.cell_m
+    }
+
+    fn inside(&self, c: IVec2) -> bool {
+        c.x >= 0 && c.y >= 0 && (c.x as usize) < self.n[0] && (c.y as usize) < self.n[1]
+    }
+
+    fn idx(&self, c: IVec2) -> usize {
+        c.x as usize + self.n[0] * c.y as usize
+    }
+
+    /// Whether a soldier stands in cell `c` (dry enough).
+    pub fn standable(&self, c: IVec2, cfg: &PathCfg) -> bool {
+        self.inside(c) && self.water[self.idx(c)] < cfg.deep_water_m
+    }
+
+    /// The cost of stepping from `a` to its neighbour `b`, `None` when the step is not allowed.
+    fn step(&self, a: IVec2, b: IVec2, cfg: &PathCfg) -> Option<f32> {
+        if !self.standable(b, cfg) {
+            return None;
+        }
+        let (ia, ib) = (self.idx(a), self.idx(b));
+        let dh = self.top[ib] - self.top[ia];
+        if dh > cfg.max_step_m || -dh > cfg.max_drop_m {
+            return None;
+        }
+        let len = (b - a).as_vec2().length() * self.cell_m;
+        let ford = if self.water[ib] > cfg.ford_m { cfg.ford_cost } else { 0.0 };
+        let jump = if -dh > cfg.max_step_m { cfg.jump_cost } else { 0.0 };
+        Some(len + ford + jump)
+    }
+
+    /// A diagonal step must not cut a corner: both cells beside it must be steps too.
+    fn diagonal_ok(&self, a: IVec2, d: IVec2, cfg: &PathCfg) -> bool {
+        d.x == 0 || d.y == 0 || (self.step(a, a + IVec2::new(d.x, 0), cfg).is_some() && self.step(a, a + IVec2::new(0, d.y), cfg).is_some())
+    }
+
+    /// The nearest standable cell to `c` within `r` cells (a target on a wall or in a river moves to its edge).
+    pub fn nearest_standable(&self, c: IVec2, r: i32, cfg: &PathCfg) -> Option<IVec2> {
+        let mut best: Option<(i32, IVec2)> = None;
+        for dz in -r..=r {
+            for dx in -r..=r {
+                let q = c + IVec2::new(dx, dz);
+                let d = dx * dx + dz * dz;
+                if self.standable(q, cfg) && best.is_none_or(|(bd, _)| d < bd) {
+                    best = Some((d, q));
+                }
+            }
+        }
+        best.map(|(_, q)| q)
+    }
+
+    /// A path from `from` to `to` (metres): the corners to walk through, `to` (or the cell nearest it a soldier can
+    /// stand in) last; a goal never reached gives the path to the closest cell found. `None` when the start or the goal
+    /// is off the grid, or no cell round the goal can be stood in.
+    pub fn find_path(&self, from: Vec2, to: Vec2, cfg: &PathCfg) -> Option<Vec<Vec2>> {
+        let start = self.cell_at(from)?;
+        let goal = self.nearest_standable(self.cell_at(to)?, cfg.goal_search, cfg)?;
+        let goal_p = if self.cell_at(to) == Some(goal) { to } else { self.centre(goal) };
+        if start == goal {
+            return Some(vec![goal_p]);
+        }
+        let len = self.n[0] * self.n[1];
+        let mut g = vec![f32::INFINITY; len];
+        let mut from_of = vec![u32::MAX; len];
+        let mut heap = BinaryHeap::new();
+        let h = |c: IVec2| (c - goal).as_vec2().length() * self.cell_m;
+        g[self.idx(start)] = 0.0;
+        heap.push(Open { f: h(start), c: start });
+        let mut opened = 0;
+        let mut found = false;
+        let mut closest = (h(start), start);
+        while let Some(Open { c, .. }) = heap.pop() {
+            if c == goal {
+                found = true;
+                break;
+            }
+            if h(c) < closest.0 {
+                closest = (h(c), c);
+            }
+            opened += 1;
+            if opened > cfg.max_nodes {
+                break;
+            }
+            let gc = g[self.idx(c)];
+            for d in NEIGHBOURS {
+                let q = c + d;
+                if !self.inside(q) || !self.diagonal_ok(c, d, cfg) {
+                    continue;
+                }
+                let Some(cost) = self.step(c, q, cfg) else { continue };
+                let iq = self.idx(q);
+                if gc + cost < g[iq] {
+                    g[iq] = gc + cost;
+                    from_of[iq] = self.idx(c) as u32;
+                    heap.push(Open { f: g[iq] + h(q), c: q });
+                }
+            }
+        }
+        let (end, end_p) = if found { (goal, goal_p) } else { (closest.1, self.centre(closest.1)) };
+        if end == start {
+            return Some(vec![end_p]);
+        }
+        let mut cells = vec![end];
+        let mut i = self.idx(end);
+        while from_of[i] != u32::MAX {
+            i = from_of[i] as usize;
+            cells.push(IVec2::new((i % self.n[0]) as i32, (i / self.n[0]) as i32));
+        }
+        cells.reverse();
+        let mut out = self.pull(&cells, cfg);
+        if let Some(last) = out.last_mut() {
+            *last = end_p;
+        }
+        Some(out)
+    }
+
+    /// The string pull: from each corner kept, the farthest later cell whose straight line is all allowed steps.
+    fn pull(&self, cells: &[IVec2], cfg: &PathCfg) -> Vec<Vec2> {
+        let mut out = Vec::new();
+        let mut i = 0;
+        while i + 1 < cells.len() {
+            let mut j = cells.len() - 1;
+            while j > i + 1 && !self.line_ok(cells[i], cells[j], cfg) {
+                j -= 1;
+            }
+            out.push(self.centre(cells[j]));
+            i = j;
+        }
+        out
+    }
+
+    /// Whether the straight line between two cells' centres crosses only allowed steps (sampled at a third of a cell).
+    pub fn line_ok(&self, a: IVec2, b: IVec2, cfg: &PathCfg) -> bool {
+        let (pa, pb) = (self.centre(a), self.centre(b));
+        let n = ((pb - pa).length() / (self.cell_m / 3.0)).ceil().max(1.0) as i32;
+        let mut prev = a;
+        for k in 1..=n {
+            let p = pa.lerp(pb, k as f32 / n as f32);
+            let Some(c) = self.cell_at(p) else { return false };
+            if c != prev {
+                let d = c - prev;
+                if d.x.abs() > 1 || d.y.abs() > 1 || !self.diagonal_ok(prev, d, cfg) || self.step(prev, c, cfg).is_none() {
+                    return false;
+                }
+                prev = c;
+            }
+        }
+        true
+    }
+}
+
+const NEIGHBOURS: [IVec2; 8] = [
+    IVec2::new(1, 0),
+    IVec2::new(-1, 0),
+    IVec2::new(0, 1),
+    IVec2::new(0, -1),
+    IVec2::new(1, 1),
+    IVec2::new(1, -1),
+    IVec2::new(-1, 1),
+    IVec2::new(-1, -1),
+];
+
+/// A cell in the open list, cheapest first.
+#[derive(Clone, Copy, PartialEq)]
+struct Open {
+    f: f32,
+    c: IVec2,
+}
+
+impl Eq for Open {}
+
+impl Ord for Open {
+    fn cmp(&self, o: &Self) -> Ordering {
+        o.f.total_cmp(&self.f).then_with(|| (self.c.x, self.c.y).cmp(&(o.c.x, o.c.y)))
+    }
+}
+
+impl PartialOrd for Open {
+    fn partial_cmp(&self, o: &Self) -> Option<Ordering> {
+        Some(self.cmp(o))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cfg() -> PathCfg {
+        PathCfg {
+            cell_m: 1.0,
+            max_step_m: 1.0,
+            max_drop_m: 3.0,
+            ford_m: 0.12,
+            deep_water_m: 1.3,
+            ford_cost: 1.5,
+            jump_cost: 2.0,
+            max_nodes: 12_000,
+            goal_search: 4,
+            cover_min_m: 1.0,
+            cover_max_m: 8.0,
+            cliff_m: 3.0,
+            soft_min: 0.5,
+            cover_face: 0.3,
+            cover_score_k: 0.8,
+        }
+    }
+
+    /// A flat 20 x 20 grid of 1 m cells.
+    fn flat() -> NavGrid {
+        NavGrid::flat(20, 1.0)
+    }
+
+    #[test]
+    fn a_wall_covers_the_cells_beside_it_a_low_bank_does_not() {
+        let mut g = flat();
+        wall(&mut g, 10, 5, 8, 2.5);
+        for z in 5..8 {
+            g.made[(10 + 20 * z) as usize] = TOP_HARD;
+        }
+        assert_eq!(g.cover_at(IVec2::new(9, 6), None, &cfg()), 2, "beside a concrete wall: heavy");
+        assert_eq!(g.cover_at(IVec2::new(5, 6), None, &cfg()), 0, "in the open: none");
+        assert_eq!(g.cover_at(IVec2::new(9, 6), Some(Vec2::new(1.0, 0.0)), &cfg()), 2, "the wall faces a threat east");
+        assert_eq!(g.cover_at(IVec2::new(9, 6), Some(Vec2::new(-1.0, 0.0)), &cfg()), 0, "not one west");
+        // A natural bank 2 m high is not cover; 3 m is.
+        let mut b = flat();
+        wall(&mut b, 4, 0, 20, 3.0);
+        assert_eq!(b.cover_at(IVec2::new(3, 6), None, &cfg()), 0, "2 m of ground");
+        wall(&mut b, 4, 0, 20, 4.0);
+        assert_eq!(b.cover_at(IVec2::new(3, 6), None, &cfg()), 2, "3 m of ground");
+    }
+
+    #[test]
+    fn cover_spots_are_the_nearest_covered_cells_apart() {
+        let mut g = flat();
+        wall(&mut g, 10, 2, 12, 2.5);
+        for z in 2..12 {
+            g.made[(10 + 20 * z) as usize] = TOP_SOFT;
+        }
+        let spots = g.cover_spots(Vec2::new(8.0, 7.0), None, 5, 1.4, 3, &cfg());
+        assert_eq!(spots.len(), 3);
+        for (p, q) in &spots {
+            assert_eq!(*q, 1, "wood is light cover");
+            assert!((p.x - 9.5).abs() < 0.01 || (p.x - 11.5).abs() < 0.01, "beside the wall: {p}");
+        }
+        for (i, (a, _)) in spots.iter().enumerate() {
+            for (b, _) in &spots[i + 1..] {
+                assert!(a.distance(*b) >= 1.4, "apart");
+            }
+        }
+    }
+
+    fn wall(g: &mut NavGrid, x: i32, z0: i32, z1: i32, h: f32) {
+        for z in z0..z1 {
+            g.top[(x + 20 * z) as usize] = h;
+        }
+    }
+
+    #[test]
+    fn on_flat_ground_the_path_is_the_straight_line() {
+        let g = flat();
+        let p = g.find_path(Vec2::new(1.5, 1.5), Vec2::new(17.2, 12.4), &cfg()).unwrap();
+        assert_eq!(p, vec![Vec2::new(17.2, 12.4)], "one leg, straight to the target");
+    }
+
+    #[test]
+    fn a_wall_is_walked_round_through_its_gap() {
+        let mut g = flat();
+        // A wall 3 m high across x = 10, with a gap at z 15-16.
+        wall(&mut g, 10, 0, 15, 4.0);
+        wall(&mut g, 10, 17, 20, 4.0);
+        let p = g.find_path(Vec2::new(5.5, 5.5), Vec2::new(15.5, 5.5), &cfg()).unwrap();
+        assert!(p.len() >= 2, "it turns: {p:?}");
+        assert!(p.iter().any(|q| q.y > 14.0), "it goes through the gap: {p:?}");
+        for w in p.windows(2) {
+            let (a, b) = (g.cell_at(w[0]).unwrap(), g.cell_at(w[1]).unwrap());
+            assert!(g.line_ok(a, b, &cfg()), "each leg is walkable");
+        }
+    }
+
+    #[test]
+    fn a_closed_wall_and_deep_water_stop_it_at_the_nearest_cell() {
+        let mut g = flat();
+        wall(&mut g, 10, 0, 20, 4.0);
+        let p = g.find_path(Vec2::new(5.5, 5.5), Vec2::new(15.5, 5.5), &cfg()).unwrap();
+        assert_eq!(*p.last().unwrap(), Vec2::new(9.5, 5.5), "it stops at the wall");
+        let mut r = flat();
+        for z in 0..20 {
+            r.water[(10 + 20 * z) as usize] = 1.5;
+        }
+        let p = r.find_path(Vec2::new(5.5, 5.5), Vec2::new(15.5, 5.5), &cfg()).unwrap();
+        assert_eq!(*p.last().unwrap(), Vec2::new(9.5, 5.5), "the river is too deep: it stops on the bank");
+        for z in 0..20 {
+            r.water[(10 + 20 * z) as usize] = 0.5;
+        }
+        let p = r.find_path(Vec2::new(5.5, 5.5), Vec2::new(15.5, 5.5), &cfg()).unwrap();
+        assert_eq!(*p.last().unwrap(), Vec2::new(15.5, 5.5), "a ford is waded");
+    }
+
+    #[test]
+    fn a_ramp_is_climbed_a_cliff_is_not() {
+        let mut g = flat();
+        // Terraces: x >= 10 is 3 m higher; a ramp of 0.5 m steps at z 0-2.
+        for z in 0..20 {
+            for x in 10..20 {
+                g.top[(x + 20 * z) as usize] = 4.0;
+            }
+        }
+        let p = g.find_path(Vec2::new(5.5, 10.5), Vec2::new(15.5, 10.5), &cfg()).unwrap();
+        assert!(p.last().unwrap().x < 10.0, "the cliff stops it: {p:?}");
+        let down = g.find_path(Vec2::new(15.5, 10.5), Vec2::new(5.5, 10.5), &cfg()).unwrap();
+        assert_eq!(*down.last().unwrap(), Vec2::new(5.5, 10.5), "a 3 m drop is jumped");
+        for (k, x) in (4..10).enumerate() {
+            for z in 0..3 {
+                g.top[(x + 20 * z) as usize] = 1.0 + 0.5 * (k + 1) as f32;
+            }
+        }
+        let p = g.find_path(Vec2::new(5.5, 10.5), Vec2::new(15.5, 10.5), &cfg()).expect("the ramp");
+        assert!(p.iter().any(|q| q.y < 3.0), "it goes by the ramp: {p:?}");
+    }
+
+    #[test]
+    fn a_target_in_deep_water_moves_to_the_nearest_bank() {
+        let mut g = flat();
+        for z in 0..20 {
+            g.water[(12 + 20 * z) as usize] = 3.0;
+        }
+        let p = g.find_path(Vec2::new(2.5, 2.5), Vec2::new(12.5, 2.5), &cfg()).unwrap();
+        let end = *p.last().unwrap();
+        assert!((end.x - 11.5).abs() < 0.01 || (end.x - 13.5).abs() < 0.01, "the bank: {end}");
+    }
+}
