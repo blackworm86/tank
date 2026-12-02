@@ -1,0 +1,18 @@
+# Rustline Commander - game data (ADR-0002). Edit by hand or with tools/balance/ (python tools/balance/server.py).
+# Units are in the field names: _m metres, _s seconds, _deg degrees, _mm millimetres, _mps metres a second, _k a multiplier.
+
+# Rules: sight. From config.js (JS @d96207a); the keys an entry took are listed in data/EXTRACTION.md.
+[sight]
+
+# ---- Fog, sight and stealth (js/systems/fog.js, js/view.js, js/systems/unitstep.js) ----
+fog = 1  # 1: fog of war, raiders shown only while seen by the tank or a friend in radio reach
+tank_sight = 50  # how far the command tank's crew spots enemies
+fog_shot_reveal = 1.5  # seconds a raider's shot gives its place away (near the radio ring)
+fog_unknown = 1  # how black the ground nobody has explored yet (1: solid, as in a classic RTS)
+fog_lid = 4  # how high the unexplored black sits over the highest tree trunk or roof near it (iteration 154: over a smoothed top, not the ground; 4 m clears the crowns)
+fog_dark = 0.72  # how thick the grey veil over ground seen before but watched by nobody now
+posture_memory = 8  # seconds a squad counts as 'shot at' (the Rispondi al fuoco rule of engagement)
+stealth_speed = 0.7  # a soldier's speed in the Furtiva gait
+run_speed = 1.25  # a soldier's speed in the Di corsa gait, the usual one (iteration 114: was 1.4 and held fire on the move; now it fires, worse: run_acc)
+run_acc = 0.7  # a running soldier's aim, x
+sight_range = 34  # how far any soldier spots enemies

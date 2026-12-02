@@ -4,6 +4,29 @@ Il gioco (Rust + Bevy) è in questo repository: `Cargo.toml`, `src/`, `config/ga
 `prototypes/rustline-commander/` è il vecchio prototipo in JavaScript. Più sotto c'è il README del modello dello
 studio, da cui il progetto è partito.
 
+## Dove sta cosa
+
+| Cartella | Cosa contiene | Chi la cambia |
+|---|---|---|
+| `src/`, `tests/`, `Cargo.toml` | il gioco in Rust + Bevy (ADR-0001), a strati: `core` → `world` → `systems` → `content` → `presentation` | la sessione del porting |
+| `data/` | **tutti i numeri del gioco** (ADR-0002): unità, armi, colpi, corazze, mestieri, potenziamenti, fazioni, regole, testi. `data/base/` è il gioco di base; un'espansione è un'altra cartella accanto | a mano o con l'editor `tools/balance/` |
+| `data/schema/fields.toml` | per ogni campo: tipo, limiti, passo, significato | insieme ai dati |
+| `config/game.toml` | motore, finestra, grafica, prove automatiche; per ora anche i numeri dei sistemi già portati, finché il Rust non legge `data/` | la sessione del porting |
+| `assets/` | modelli e texture del gioco Rust | `tools/asset-pipeline/` |
+| `design/` | come deve funzionare il gioco: brief, IA nemica, corazze, moduli dei mezzi, procedure per soldati e mezzi | il direttore e i designer |
+| `docs/architecture/` | le decisioni tecniche (ADR) | su approvazione |
+| `production/` | piano del porting, stato, prove (`qa/evidence/`: le schermate) | ogni iterazione |
+| `tools/balance/` | l'editor web dei dati: `python tools/balance/server.py`, poi http://127.0.0.1:8790; `validate.py` controlla i dati | |
+| `tools/asset-pipeline/` | Blender: dai concept ai modelli | |
+| `tools/status-board/` | la pagina dello stato dei lavori | |
+| `prototypes/rustline-commander/` | il prototipo JavaScript: **congelato** (regole di riferimento; si cambia solo per provare un sistema che il Rust non ha ancora) | solo per prove |
+| `prototypes/rustline-voxel-spike-*` | la prova del terreno a voxel che ha scelto il Rust | nessuno |
+| `references/` | concept e immagini di riferimento | il direttore |
+| `.claude/`, `studio-tests/`, `docs/` (il resto) | il modello dello studio (agenti, skill, regole): non è il gioco | raramente |
+
+Fuori da git (in `.gitignore`): `target/` (la compilazione), `dist/` (le copie da condividere), `reports/`,
+`research_notes/` (le ricerche), `waveletNoiseTile.bin` (un file che Blender scrive dove viene lanciato).
+
 **Serve:** Windows 10 (21H1 o successivo) o 11 a 64 bit, una scheda video con DirectX 12 o Vulkan, circa 10 GB liberi
 e internet. La prima volta ci vogliono 30-60 minuti in tutto, quasi tutti di download e compilazione.
 

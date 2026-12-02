@@ -1,0 +1,34 @@
+# Rustline Commander - game data (ADR-0002). Edit by hand or with tools/balance/ (python tools/balance/server.py).
+# Units are in the field names: _m metres, _s seconds, _deg degrees, _mm millimetres, _mps metres a second, _k a multiplier.
+
+# Rules: soldiers. From config.js (JS @d96207a); the keys an entry took are listed in data/EXTRACTION.md.
+[soldiers]
+
+# ---- Friendly soldiers (js/systems/units.js, js/systems/entities.js, js/systems/unitstep.js) ----
+turret_return = 2  # rad/s an idle vehicle turret swings back to the front
+inf_speed = 4.2  # units/s
+fallen_show = 4  # seconds a fallen soldier stays crossed out on his squad's card before he leaves it
+rifle_damage = 6
+sniper_range = 80
+sniper_sight = 54  # how far a sniper spots enemies
+sniper_standoff = 24  # a sniper keeps this far from the enemy
+climb_max = 12  # the tallest natural rock face a sniper or a scout scales (m)
+climb_anim = 2.6  # radians of the climbing stroke per metre climbed (the hands' pace on a rock face)
+climb_rate = 1.1  # metres a second up or down a rock face
+climb_cost = 1.2  # path cost per metre climbed (higher: they look longer for a way round)
+ambush_trigger = 0.6  # an ambush opens fire when the enemy is within this share of its range
+ambush_reveal = 8  # raiders see an unsprung ambush only this close
+ambush_bonus = 1.6  # aim multiplier for 4 s after an ambush springs
+suppress_time = 2.5  # seconds a machine-gun burst pins infantry down
+suppress_acc = 0.5  # aim while pinned down
+suppress_speed = 0.6  # speed while pinned down
+sniper_damage = 28
+mg_damage = 4
+mortar_scatter = 3  # landing error, units
+cover_factor = 0.35  # hit chance multiplier when in cover
+cover_chip = 0.15  # chance a miss chips a soft cover voxel
+cover_light = 0.65  # hit chance multiplier behind light cover (sandbags, junk, a 1-voxel ledge)
+cover_blast_light = 0.8  # blast damage multiplier behind light cover (sandbags, junk)
+cover_show = 6  # metres around the mouse the cover map shows (command mode, infantry selected)
+cover_blast = 0.55  # blast damage multiplier for infantry in heavy cover from the blast side
+unstick_time = 1.6  # seconds without headway before a unit looks for another way

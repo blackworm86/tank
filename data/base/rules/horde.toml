@@ -1,0 +1,27 @@
+# Rustline Commander - game data (ADR-0002). Edit by hand or with tools/balance/ (python tools/balance/server.py).
+# Units are in the field names: _m metres, _s seconds, _deg degrees, _mm millimetres, _mps metres a second, _k a multiplier.
+
+# Rules: horde. From config.js (JS @d96207a); the keys an entry took are listed in data/EXTRACTION.md.
+[horde]
+
+# ---- The Horde: enemies (js/systems/horde.js, js/content/base/raiders.js, js/content/base/enemies.js) ----
+cap_r = 9  # iteration 119: the ring round a camp's centre our infantry must hold to take it
+cap_time = 20  # seconds one soldier takes to capture a camp nobody contests
+cap_per_man = 0.25  # each soldier more: this much faster
+cap_max_k = 2  # but at most this many times
+cap_decay = 0.5  # the bar going back with nobody of ours in the ring, x the capture speed
+cap_tick = 0.25  # seconds between capture checks
+camp_destroy_frac = 0.45  # share of the bunker's walls below which the camp is destroyed
+camp_cap_k = 1.5  # the camp's bonus when captured, x (and a crate more likely)
+camp_destroy_k = 0.6  # when destroyed, x (no crate: the stores burn)
+camp_men_k = 1.3  # raiders in a camp, times the old count
+rider_throw_delay = 0.55  # iteration 186: from the rider's throw starting (throw_l) to the bottle leaving his left hand
+truck_unload = 26  # how near the fight an armoured truck drops its men
+spg_scatter = 5
+raider_sight = 30
+raider_acc = 0.4
+rpg_range = 24
+rpg_damage = 70
+rpg_speed = 26
+boss_damage = 85
+tier_scale = 0.25  # extra hp and numbers per camp tier

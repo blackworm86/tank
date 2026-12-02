@@ -1,0 +1,326 @@
+# Rustline Commander - game data (ADR-0002). Edit by hand or with tools/balance/ (python tools/balance/server.py).
+# Units are in the field names: _m metres, _s seconds, _deg degrees, _mm millimetres, _mps metres a second, _k a multiplier.
+# Hulls, systems (standard by level, advanced in a slot) and the visible modules.
+# Level numbers of the standard systems: rules/upgrades.toml.
+
+# the command vehicle's hulls; their multipliers on the tank: rules/tank.toml
+[hull.apc]
+weapon = "ac25"
+slots = 4
+weight_k = 1
+radius_m = 2.5
+kit = ["rifle", "mg", "scout"]
+armour = "apc"
+status = "tested"
+source = "JS @d96207a"
+
+# the command vehicle's hulls; their multipliers on the tank: rules/tank.toml
+[hull.light]
+weapon = "c75"
+slots = 3
+weight_k = 0.5
+radius_m = 2.4
+armour = "light"
+status = "tested"
+source = "JS @d96207a"
+
+# the command vehicle's hulls; their multipliers on the tank: rules/tank.toml
+[hull.mbt]
+weapon = "c105"
+slots = 2
+weight_k = 0.15
+radius_m = 2.75
+armour = "mbt"
+status = "tested"
+source = "JS @d96207a"
+
+[system.turret]
+kind = "standard"
+icon = "turret"
+look = [[], ["t_ring"], ["t_servo"], ["t_ring", "t_servo"]]
+status = "tested"
+source = "JS @d96207a"
+
+[system.stab]
+kind = "standard"
+icon = "stab"
+look = [[], ["t_gyro"], ["t_gyro"], ["t_stab"]]
+status = "tested"
+source = "JS @d96207a"
+
+[system.gun]
+kind = "standard"
+icon = "cannon"
+look = [[], ["g_brake"], ["g_long"], ["g_long", "g_brake"]]
+status = "tested"
+source = "JS @d96207a"
+
+[system.coax]
+kind = "standard"
+icon = "coax"
+look = [[], ["c_heavy"], ["c_water"], ["c_twin"]]
+status = "tested"
+source = "JS @d96207a"
+
+[system.armor]
+kind = "standard"
+icon = "armor"
+look = [[], ["f_plates"], ["f_plates", "s_plates"], ["f_comp", "s_comp"]]
+status = "tested"
+source = "JS @d96207a"
+
+[system.engine]
+kind = "standard"
+icon = "engine"
+look = [[], ["d_diesel"], ["d_turbo"], ["d_v12"]]
+status = "tested"
+source = "JS @d96207a"
+
+[system.tracks]
+kind = "standard"
+icon = "tracks"
+look = [[], ["d_wide"], ["d_wide"], ["d_race"]]
+status = "tested"
+source = "JS @d96207a"
+
+[system.bay]
+kind = "standard"
+icon = "seats"
+look = [[], ["b_handles"], ["b_bay"], ["b_bay", "b_handles"]]
+status = "tested"
+source = "JS @d96207a"
+
+[system.radio]
+kind = "standard"
+icon = "radio"
+look = [[], ["r_radio"], ["r_mast"], ["r_long"]]
+status = "tested"
+source = "JS @d96207a"
+
+[system.cage]
+kind = "advanced"
+cost = 170  # sys_cost
+status = "tested"
+source = "JS @d96207a"
+
+[system.skirts]
+kind = "advanced"
+cost = 170  # sys_cost
+status = "tested"
+source = "JS @d96207a"
+
+[system.era]
+kind = "advanced"
+cost = 170  # sys_cost
+status = "tested"
+source = "JS @d96207a"
+
+[system.thermal]
+kind = "advanced"
+cost = 170  # sys_cost
+status = "tested"
+source = "JS @d96207a"
+
+[system.autorep]
+kind = "advanced"
+cost = 170  # sys_cost
+status = "tested"
+source = "JS @d96207a"
+
+[system.rack]
+kind = "advanced"
+cost = 170  # sys_cost
+status = "tested"
+source = "JS @d96207a"
+
+[system.blade]
+kind = "advanced"
+module = "f_blade"
+cost = 170  # sys_cost
+status = "tested"
+source = "JS @d96207a"
+
+[system.radar]
+kind = "advanced"
+module = "r_radar"
+cost = 170  # sys_cost
+status = "tested"
+source = "JS @d96207a"
+
+[system.medbay]
+kind = "advanced"
+cost = 170  # sys_cost
+status = "tested"
+source = "JS @d96207a"
+
+[system.smoke]
+kind = "advanced"
+active = true
+cooldown_s = 30
+aim = { n = 1, hit = 1.2, col = 13617341 }
+cost = 230
+status = "tested"
+source = "JS @d96207a"
+
+[system.turbo]
+kind = "advanced"
+active = true
+cooldown_s = 25
+cost = 230
+status = "tested"
+source = "JS @d96207a"
+
+[system.repair]
+kind = "advanced"
+active = true
+cooldown_s = 60
+cost = 230
+status = "tested"
+source = "JS @d96207a"
+
+[system.ping]
+kind = "advanced"
+active = true
+cooldown_s = 40
+cost = 230
+status = "tested"
+source = "JS @d96207a"
+
+[system.salvo]
+kind = "advanced"
+active = true
+cooldown_s = 20
+aim = { n = 4, col = 16756800 }
+cost = 230
+status = "tested"
+source = "JS @d96207a"
+
+[module.f_plates]
+slot = "front"
+status = "tested"
+source = "JS @d96207a"
+
+[module.f_blade]
+slot = "front"
+status = "tested"
+source = "JS @d96207a"
+
+[module.f_comp]
+slot = "front"
+status = "tested"
+source = "JS @d96207a"
+
+[module.s_plates]
+slot = "side"
+status = "tested"
+source = "JS @d96207a"
+
+[module.s_skirts]
+slot = "side"
+status = "tested"
+source = "JS @d96207a"
+
+[module.s_comp]
+slot = "side"
+status = "tested"
+source = "JS @d96207a"
+
+[module.d_diesel]
+slot = "drive"
+status = "tested"
+source = "JS @d96207a"
+
+[module.d_wide]
+slot = "drive"
+status = "tested"
+source = "JS @d96207a"
+
+[module.d_race]
+slot = "drive"
+status = "tested"
+source = "JS @d96207a"
+
+[module.d_turbo]
+slot = "drive"
+status = "tested"
+source = "JS @d96207a"
+
+[module.d_v12]
+slot = "drive"
+status = "tested"
+source = "JS @d96207a"
+
+[module.t_ring]
+slot = "turret"
+status = "tested"
+source = "JS @d96207a"
+
+[module.t_gyro]
+slot = "turret"
+status = "tested"
+source = "JS @d96207a"
+
+[module.t_servo]
+slot = "turret"
+status = "tested"
+source = "JS @d96207a"
+
+[module.t_stab]
+slot = "turret"
+status = "tested"
+source = "JS @d96207a"
+
+[module.c_heavy]
+slot = "cannon"
+status = "tested"
+source = "JS @d96207a"
+
+[module.c_water]
+slot = "cannon"
+status = "tested"
+source = "JS @d96207a"
+
+[module.c_twin]
+slot = "cannon"
+status = "tested"
+source = "JS @d96207a"
+
+[module.g_brake]
+slot = "gun"
+status = "tested"
+source = "JS @d96207a"
+
+[module.g_long]
+slot = "gun"
+status = "tested"
+source = "JS @d96207a"
+
+[module.r_radio]
+slot = "radio"
+status = "tested"
+source = "JS @d96207a"
+
+[module.r_mast]
+slot = "radio"
+status = "tested"
+source = "JS @d96207a"
+
+[module.r_radar]
+slot = "radio"
+status = "tested"
+source = "JS @d96207a"
+
+[module.r_long]
+slot = "radio"
+status = "tested"
+source = "JS @d96207a"
+
+[module.b_handles]
+slot = "bay"
+status = "tested"
+source = "JS @d96207a"
+
+[module.b_bay]
+slot = "bay"
+status = "tested"
+source = "JS @d96207a"

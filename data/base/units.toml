@@ -1,0 +1,365 @@
+# Rustline Commander - game data (ADR-0002). Edit by hand or with tools/balance/ (python tools/balance/server.py).
+# Units are in the field names: _m metres, _s seconds, _deg degrees, _mm millimetres, _mps metres a second, _k a multiplier.
+# Every unit: our soldiers and vehicles, the Horde's men, beasts and vehicles, the depot, civilians.
+
+[unit.tank]
+team = "ours"
+vehicle = true
+radius_m = 2.75
+status = "tested"
+source = "JS @d96207a"
+
+[unit.recruit]
+team = "ours"
+vehicle = false
+weapon = "recruit"
+cost = 20  # cost_recruit
+hp = 30  # inf_hp
+speed_mps = 4.2  # inf_speed
+status = "tested"
+source = "JS @d96207a"
+
+[unit.rifle]
+team = "ours"
+vehicle = false
+weapon = "rifle"
+cost = 30  # cost_rifle
+hp = 30  # inf_hp
+speed_mps = 4.2  # inf_speed
+status = "tested"
+source = "JS @d96207a"
+
+[unit.sniper]
+team = "ours"
+vehicle = false
+weapon = "sniper"
+cost = 60  # cost_sniper
+hp = 30  # inf_hp
+speed_mps = 4.2  # inf_speed
+status = "tested"
+source = "JS @d96207a"
+
+[unit.mg]
+team = "ours"
+vehicle = false
+weapon = "mg"
+cost = 55  # cost_mg
+hp = 30  # inf_hp
+speed_mps = 3.57
+status = "tested"
+source = "JS @d96207a"
+
+[unit.medic]
+team = "ours"
+vehicle = false
+weapon = "pistol"
+cost = 50  # cost_medic
+hp = 30  # inf_hp
+speed_mps = 4.2  # inf_speed
+status = "tested"
+source = "JS @d96207a"
+
+[unit.eng]
+team = "ours"
+vehicle = false
+weapon = "carbine"
+cost = 50  # cost_eng
+hp = 30  # inf_hp
+speed_mps = 4.2  # inf_speed
+status = "tested"
+source = "JS @d96207a"
+
+[unit.radio]
+team = "ours"
+vehicle = false
+weapon = "carbine"
+cost = 45  # cost_radio
+hp = 30  # inf_hp
+speed_mps = 4.2  # inf_speed
+status = "tested"
+source = "JS @d96207a"
+
+[unit.scout]
+team = "ours"
+vehicle = false
+weapon = "scout"
+cost = 40  # cost_scout
+hp = 30  # inf_hp
+speed_mps = 5.25
+status = "tested"
+source = "JS @d96207a"
+
+[unit.at]
+team = "ours"
+vehicle = false
+weapon = "bazooka"
+cost = 110  # cost_at
+hp = 30  # inf_hp
+speed_mps = 4.2  # inf_speed
+status = "tested"
+source = "JS @d96207a"
+
+[unit.ltank]
+team = "ours"
+vehicle = true
+radius_m = 2.4
+weapon = "ltgun"
+coax = "ltcoax"
+armour = "ltank"
+cost = 340  # cost_ltank
+hp = 260  # ltank_hp
+speed_mps = 5.5  # ltank_speed
+status = "tested"
+source = "JS @d96207a"
+
+[unit.td]
+team = "ours"
+vehicle = true
+radius_m = 2.5
+weapon = "tdgun"
+armour = "td"
+cost = 360  # cost_td
+hp = 300  # td_hp
+speed_mps = 5  # td_speed
+status = "tested"
+source = "JS @d96207a"
+
+[unit.jeep]
+team = "ours"
+vehicle = true
+radius_m = 1.75
+weapon = "jeepmg"
+armour = "jeep"
+cost = 140  # cost_jeep
+hp = 90  # jeep_hp
+speed_mps = 10.5  # jeep_speed
+status = "tested"
+source = "JS @d96207a"
+
+[unit.htrack]
+team = "ours"
+vehicle = true
+radius_m = 2.4
+weapon = "hmg"
+armour = "htrack"
+cost = 220  # cost_htrack
+hp = 200  # htrack_hp
+speed_mps = 8  # htrack_speed
+status = "tested"
+source = "JS @d96207a"
+
+[unit.r_rifle]
+team = "horde"
+vehicle = false
+weapon = "horde_r_rifle"
+hp = 26  # raider_hp
+speed_mps = 3.864
+status = "tested"
+source = "JS @d96207a"
+
+[unit.r_mg]
+team = "horde"
+vehicle = false
+weapon = "horde_r_mg"
+hp = 32.5
+speed_mps = 3.57
+traits = ["no_flank"]
+status = "tested"
+source = "JS @d96207a"
+
+[unit.r_rpg]
+team = "horde"
+vehicle = false
+weapon = "horde_rpg"
+hp = 26  # raider_hp
+speed_mps = 3.864
+traits = ["rocket"]
+status = "tested"
+source = "JS @d96207a"
+
+[unit.technical]
+team = "horde"
+vehicle = true
+radius_m = 2
+weapon = "horde_r_mount"
+armour = "technical"
+hp = 120  # technical_hp
+speed_mps = 8.5  # technical_speed
+traits = ["circle_smart"]
+tally = "techKills"
+status = "tested"
+source = "JS @d96207a"
+
+[unit.boss]
+team = "horde"
+vehicle = true
+radius_m = 2.8
+weapon = "horde_boss"
+armour = "boss"
+hp = 900  # boss_hp
+speed_mps = 2.6
+traits = ["heavy", "big_bar"]
+eye_m = 2.9
+turret_dps = 24  # boss_turret_speed
+align_tol = 0.05
+hull_turn_move_deg = 45
+muzzle_m = [5.4, 2.38]
+status = "tested"
+source = "JS @d96207a"
+
+[unit.r_bomber]
+team = "horde"
+vehicle = false
+weapon = "horde_bomb"
+hp = 15.6
+speed_mps = 6.3
+traits = ["charge"]
+code_hooks = ["think", "spot", "onKill"]
+status = "tested"
+source = "JS @d96207a"
+
+[unit.r_sniper]
+team = "horde"
+vehicle = false
+weapon = "horde_r_sniper"
+hp = 23.4
+speed_mps = 3.57
+traits = ["perch", "climb"]
+code_hooks = ["think", "spot", "onKill"]
+status = "tested"
+source = "JS @d96207a"
+
+[unit.r_mortar]
+team = "horde"
+vehicle = false
+weapon = "horde_r_mortar"
+hp = 23.4
+speed_mps = 3.36
+traits = ["stay"]
+code_hooks = ["think", "spot", "onKill"]
+status = "tested"
+source = "JS @d96207a"
+
+[unit.r_flame]
+team = "horde"
+vehicle = false
+weapon = "horde_flame"
+hp = 36.4
+speed_mps = 3.99
+close_m = 6.5
+code_hooks = ["think", "spot", "onKill"]
+status = "tested"
+source = "JS @d96207a"
+
+[unit.r_rabble]
+team = "horde"
+vehicle = false
+weapon = "horde_r_pistol"
+hp = 14.3
+speed_mps = 4.41
+code_hooks = ["think", "spot", "onKill"]
+status = "tested"
+source = "JS @d96207a"
+
+[unit.dog]
+team = "horde"
+vehicle = false
+weapon = "horde_bite"
+hp = 13
+speed_mps = 8.4
+traits = ["charge", "beast"]
+code_hooks = ["think", "spot", "onKill"]
+status = "tested"
+source = "JS @d96207a"
+
+[unit.bike]
+team = "horde"
+vehicle = true
+radius_m = 1.25
+weapon = "horde_molotov"
+armour = "bike"
+hp = 50  # bike_hp
+speed_mps = 11  # bike_speed
+traits = ["circle"]
+turret_dps = 400
+code_hooks = ["think", "spot", "onKill"]
+status = "tested"
+source = "JS @d96207a"
+
+[unit.buggy]
+team = "horde"
+vehicle = true
+radius_m = 1.6
+weapon = "horde_r_mount"
+armour = "buggy"
+hp = 80  # buggy_hp
+speed_mps = 10  # buggy_speed
+traits = ["circle"]
+turret_dps = 240
+code_hooks = ["think", "spot", "onKill"]
+status = "tested"
+source = "JS @d96207a"
+
+[unit.truck]
+team = "horde"
+vehicle = true
+radius_m = 2.5
+weapon = "horde_r_mount"
+armour = "truck"
+hp = 240  # truck_hp
+speed_mps = 6.5  # truck_speed
+traits = ["carry"]
+turret_dps = 160
+code_hooks = ["think", "spot", "onKill"]
+status = "tested"
+source = "JS @d96207a"
+
+[unit.r_tank]
+team = "horde"
+vehicle = true
+radius_m = 2.5
+weapon = "horde_r_gun"
+armour = "r_tank"
+hp = 340  # rtank_hp
+speed_mps = 4  # rtank_speed
+traits = ["heavy"]
+standoff_m = 26
+turret_dps = 50
+code_hooks = ["think", "spot", "onKill"]
+status = "tested"
+source = "JS @d96207a"
+
+[unit.r_spg]
+team = "horde"
+vehicle = true
+radius_m = 2.75
+weapon = "horde_howitzer"
+armour = "r_spg"
+hp = 220  # spg_hp
+speed_mps = 3.2
+standoff_m = 60
+turret_dps = 35
+code_hooks = ["think", "spot", "onKill"]
+status = "tested"
+source = "JS @d96207a"
+
+[unit.depot]
+team = "horde"
+vehicle = true
+radius_m = 3.2
+armour = "depot"
+hp = 400  # depot_hp
+speed_mps = 0
+traits = ["inert"]
+code_hooks = ["think", "spot", "onKill"]
+status = "tested"
+source = "JS @d96207a"
+
+[unit.civ]
+team = "ours"
+vehicle = false
+weapon = "horde_none"
+hp = 30  # inf_hp
+speed_mps = 4.2  # inf_speed
+status = "tested"
+source = "JS @d96207a"

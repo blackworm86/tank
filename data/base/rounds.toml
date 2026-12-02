@@ -1,0 +1,27 @@
+# Rustline Commander - game data (ADR-0002). Edit by hand or with tools/balance/ (python tools/balance/server.py).
+# Units are in the field names: _m metres, _s seconds, _deg degrees, _mm millimetres, _mps metres a second, _k a multiplier.
+# The command tank's rounds. Their effect by damage type: rules/damage.toml.
+
+[round.he]
+damage_type = "he"
+cost = 5  # ammo_cost
+status = "tested"
+source = "JS @d96207a"
+
+[round.ap]
+damage_type = "ap"
+cost = 7
+status = "tested"
+source = "JS @d96207a"
+
+[round.frag]
+damage_type = "frag"
+cost = 7
+status = "tested"
+source = "JS @d96207a"
+
+[round.inc]
+damage_type = "fire"
+cost = 7
+status = "tested"
+source = "JS @d96207a"

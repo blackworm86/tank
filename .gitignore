@@ -182,3 +182,8 @@ __pycache__/
 # === Rust (ADR-0001) ===
 # Cargo build output, several GB, never committed.
 /target/
+
+# === Stray local files (ADR-0002, D4) ===
+# Research notes behind reports/ (both local), and the noise tile Blender writes in the folder it starts from.
+/research_notes/
+waveletNoiseTile.bin

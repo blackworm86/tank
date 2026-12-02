@@ -1,0 +1,72 @@
+# Rustline Commander - game data (ADR-0002). Edit by hand or with tools/balance/ (python tools/balance/server.py).
+# Units are in the field names: _m metres, _s seconds, _deg degrees, _mm millimetres, _mps metres a second, _k a multiplier.
+
+# Rules: ai. From config.js (JS @d96207a); the keys an entry took are listed in data/EXTRACTION.md.
+[ai]
+
+# ---- The Horde's band AI (iteration 194, js/systems/bandai.js, design/enemy-ai.md sections 4-9) ----
+ai_band = 1  # 1 = the bands see, hear, remember, fix and flank (design/enemy-ai.md); 0 = the old rules
+ai_sight = 32  # a raider on foot sees this far, whatever his weapon reaches (+2 m a rank)
+ai_sniper_sight = 55  # a sniper
+ai_veh_sight = 38  # a vehicle's crew
+ai_high_max = 12  # at most this many metres more from above
+ai_fov_deg = 140  # the cone a calm or suspicious band watches (all round once it fights)
+ai_notice_k = 0.65  # a quiet foe (slow tank, still scout, crawling man) is noticed within this share of the sight; beyond, only a suspicion
+ai_hear_gun = 90  # a cannon shot is heard this far
+ai_hear_gun_err = 12  # at a point off by up to this
+ai_hear_mg = 55  # a machine gun
+ai_hear_mg_err = 8
+ai_hear_engine = 35  # the tank's engine at a fast pace
+ai_hear_engine_err = 6
+ai_hit_err = 12  # a man hit by a foe nobody in the band sees: they fight, but guess where from by this much
+ai_engage_k = 0.9  # a band opens fire within this share of its weapon's range
+ai_sus_s = 10  # seconds a suspicious band looks before it calms down
+ai_lose_s = 8  # seconds unseen before the band starts searching
+ai_search_s = 20  # seconds it searches before the whole band goes back
+ai_leash_camp = 30  # how far each kind of band follows from its anchor (one table)
+ai_leash_fort = 15
+ai_leash_ambush = 18
+ai_leash_patrol = 40  # from the nearest point of its round (hunts and reinforcements: none)
+ai_hunt_rumor_s = 15  # a hunt with no report gets a rumour of the tank every this many seconds
+ai_hunt_err = 25  # off by up to this
+ai_report_s = 30  # a report on the Horde's board is good this long
+ai_fix_wait_s = 6  # the manoeuvre leaves when the target is suppressed, or after this
+ai_suppress_s = 14  # the fire base fires blind on the last known point at most this long
+ai_flank_tries = 4  # flank points tried each side, on the arc 70-130 degrees from the front
+ai_flank_w_cov = 1.5  # a flank point's score: its cover,
+ai_flank_w_len = 0.5  # the walk (per 20 m),
+ai_flank_w_ang = 1.2  # the angle off the target's front,
+ai_flank_w_ally = 2  # and another band's flank point near it
+ai_flank_min = -0.3  # no point scores this: no flanking, the band pins
+ai_tgt_hull_k = 4  # a band's rifle or machine gun picks a hull it cannot hurt this x later (section 4.3)
+ai_tgt_open_k = 0.7  # and a man moving in the open this x sooner
+ai_flank_go_s = 25  # the manoeuvre's walk, at most; then it fires from where it is
+ai_mor_shaken = 50  # band morale (the living, the leader counting twice) under this: no flanking
+ai_mor_retreat = 30  # under this: back to the rally point
+ai_mor_rout = 15  # under this: it breaks and runs
+ai_regroup_s = 15  # at the rally point this long without a hit: it regroups and defends there
+ai_chain_r = 25  # a routed band within this takes heart from the bands near it
+ai_chain_mor = 10  # this much
+ai_chain_cd = 10  # at most every this many seconds a band
+sup_near = 1.5  # the suppression meter (0-100, both sides): a round passing within this of a man, or hitting him, adds
+sup_rifle = 4  # a rifle round
+sup_mg = 7  # a machine-gun round
+sup_frag = 25  # a grenade, rocket or mortar, x how near
+sup_cannon = 40  # a cannon shell, x how near
+sup_fire = 10  # each second beside a fire
+sup_cover_heavy = 0.5  # heavy cover keeps this share
+sup_cover_light = 0.75  # light cover
+sup_rank_k = 0.1  # less a rank
+sup_recover = 12  # points a second back down,
+sup_recover_after = 1.5  # after this long without a round
+sup_soppresso = 35  # suppressed: worse aim and pace, he seeks cover
+sup_inchiodato = 75  # pinned: down, he does not move (but crawls to cover), fires only close
+sup_pin_fire = 10  # the metres within which a pinned man still fires
+sup_pin_mor = 5  # morale lost each second pinned
+hull_turn_boss = 22  # deg/s a still hull turns to face its enemy
+hull_turn_technical = 80
+hull_turn_enemy = 90  # the Horde's other vehicles (bikes and buggies turn on the spot, tanks slowly: see enemies.js)
+hull_turn_jeep = 130
+hull_turn_ltank = 45
+hull_turn_td = 40
+hull_turn_htrack = 80

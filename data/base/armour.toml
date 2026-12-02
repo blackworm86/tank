@@ -1,0 +1,178 @@
+# Rustline Commander - game data (ADR-0002). Edit by hand or with tools/balance/ (python tools/balance/server.py).
+# Units are in the field names: _m metres, _s seconds, _deg degrees, _mm millimetres, _mps metres a second, _k a multiplier.
+# Plates per vehicle, [mm, slope deg]; no turret_* lines: no turret. Scaled by rules.damage.arm_scale.
+# Rule: design/armour-model.md. Our hulls by id (apc, light, mbt), the rest by unit id.
+
+[armour.bike]
+hull_front = [4, 0]
+hull_side = [4, 0]
+hull_rear = [4, 0]
+hull_top = [2, 0]
+hull_bottom = [2, 0]
+hull_height_m = 0.9
+status = "tested"
+source = "JS @d96207a"
+
+[armour.buggy]
+hull_front = [4, 20]
+hull_side = [4, 0]
+hull_rear = [4, 0]
+hull_top = [2, 0]
+hull_bottom = [2, 0]
+hull_height_m = 1
+status = "tested"
+source = "JS @d96207a"
+
+[armour.technical]
+hull_front = [8, 30]
+hull_side = [6, 0]
+hull_rear = [6, 0]
+hull_top = [3, 0]
+hull_bottom = [3, 0]
+hull_height_m = 1.3
+status = "tested"
+source = "JS @d96207a"
+
+[armour.jeep]
+hull_front = [8, 30]
+hull_side = [6, 0]
+hull_rear = [6, 0]
+hull_top = [3, 0]
+hull_bottom = [3, 0]
+hull_height_m = 1.3
+status = "tested"
+source = "JS @d96207a"
+
+[armour.truck]
+hull_front = [20, 40]
+hull_side = [15, 0]
+hull_rear = [10, 0]
+hull_top = [6, 0]
+hull_bottom = [8, 0]
+hull_height_m = 2
+status = "tested"
+source = "JS @d96207a"
+
+[armour.htrack]
+hull_front = [30, 50]
+hull_side = [18, 10]
+hull_rear = [12, 0]
+hull_top = [8, 0]
+hull_bottom = [10, 0]
+hull_height_m = 1.6
+status = "tested"
+source = "JS @d96207a"
+
+[armour.ltank]
+hull_front = [30, 50]
+hull_side = [18, 0]
+hull_rear = [12, 0]
+hull_top = [8, 0]
+hull_bottom = [10, 0]
+turret_front = [30, 20]
+turret_side = [18, 0]
+turret_rear = [18, 0]
+turret_top = [8, 0]
+hull_height_m = 1.3
+status = "tested"
+source = "JS @d96207a"
+
+[armour.td]
+hull_front = [60, 45]
+hull_side = [25, 0]
+hull_rear = [15, 0]
+hull_top = [10, 0]
+hull_bottom = [12, 0]
+hull_height_m = 1.7
+status = "tested"
+source = "JS @d96207a"
+
+[armour.r_spg]
+hull_front = [60, 45]
+hull_side = [25, 0]
+hull_rear = [15, 0]
+hull_top = [10, 0]
+hull_bottom = [12, 0]
+hull_height_m = 1.7
+status = "tested"
+source = "JS @d96207a"
+
+[armour.r_tank]
+hull_front = [70, 55]
+hull_side = [35, 0]
+hull_rear = [20, 0]
+hull_top = [12, 0]
+hull_bottom = [12, 0]
+turret_front = [80, 30]
+turret_side = [35, 0]
+turret_rear = [35, 0]
+turret_top = [12, 0]
+hull_height_m = 1.4
+status = "tested"
+source = "JS @d96207a"
+
+[armour.boss]
+hull_front = [100, 55]
+hull_side = [50, 0]
+hull_rear = [30, 0]
+hull_top = [15, 0]
+hull_bottom = [15, 0]
+turret_front = [120, 30]
+turret_side = [50, 0]
+turret_rear = [50, 0]
+turret_top = [15, 0]
+hull_height_m = 1.5
+status = "tested"
+source = "JS @d96207a"
+
+[armour.depot]
+hull_front = [12, 0]
+hull_side = [12, 0]
+hull_rear = [12, 0]
+hull_top = [8, 0]
+hull_bottom = [12, 0]
+hull_height_m = 2.6
+status = "tested"
+source = "JS @d96207a"
+
+[armour.apc]
+hull_front = [35, 60]
+hull_side = [25, 0]
+hull_rear = [15, 0]
+hull_top = [10, 0]
+hull_bottom = [10, 0]
+turret_front = [40, 30]
+turret_side = [20, 0]
+turret_rear = [20, 0]
+turret_top = [10, 0]
+hull_height_m = 1.6
+status = "tested"
+source = "JS @d96207a"
+
+[armour.light]
+hull_front = [25, 55]
+hull_side = [15, 0]
+hull_rear = [10, 0]
+hull_top = [8, 0]
+hull_bottom = [8, 0]
+turret_front = [30, 25]
+turret_side = [15, 0]
+turret_rear = [15, 0]
+turret_top = [8, 0]
+hull_height_m = 1.3
+status = "tested"
+source = "JS @d96207a"
+
+[armour.mbt]
+hull_front = [90, 60]
+hull_side = [45, 0]
+hull_rear = [25, 0]
+hull_top = [15, 0]
+hull_bottom = [15, 0]
+turret_front = [110, 30]
+turret_side = [50, 0]
+turret_rear = [40, 0]
+turret_top = [15, 0]
+hull_height_m = 1.5
+status = "tested"
+source = "JS @d96207a"

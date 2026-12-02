@@ -1,0 +1,10 @@
+# Rustline Commander - game data (ADR-0002). Edit by hand or with tools/balance/ (python tools/balance/server.py).
+# Units are in the field names: _m metres, _s seconds, _deg degrees, _mm millimetres, _mps metres a second, _k a multiplier.
+
+# Rules: effects. From config.js (JS @d96207a); the keys an entry took are listed in data/EXTRACTION.md.
+[effects]
+
+# ---- Effects (js/systems/combat.js, js/systems/tank.js) ----
+debris_max = 500
+debris_life = 5  # seconds a debris cube stays
+shake = 0.6

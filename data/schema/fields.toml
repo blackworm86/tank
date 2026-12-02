@@ -1,0 +1,7271 @@
+# Schema of every field in data/ (ADR-0002 §4): type, unit (in the name), min, max, step, meaning.
+# The game rejects a value outside it; tools/balance/ uses the same limits. Entry fields: ["<kind>.<field>"];
+# rules: ["rules.<area>.<key>"]. A pack may add fields only with a schema line of its own.
+# Every entry also has: status (draft, tested, balanced), source (where the number comes from), removed, replaces.
+
+["armour.hull_bottom"]
+type = "list"
+desc = "hull bottom plate: [mm, slope in degrees from the vertical]"
+
+["armour.hull_front"]
+type = "list"
+desc = "hull front plate: [mm, slope in degrees from the vertical]"
+
+["armour.hull_height_m"]
+type = "float"
+min = 0
+max = 5.2
+desc = "hull height (where a hit strikes the turret)"
+
+["armour.hull_rear"]
+type = "list"
+desc = "hull rear plate: [mm, slope in degrees from the vertical]"
+
+["armour.hull_side"]
+type = "list"
+desc = "hull side plate: [mm, slope in degrees from the vertical]"
+
+["armour.hull_top"]
+type = "list"
+desc = "hull top plate: [mm, slope in degrees from the vertical]"
+
+["armour.turret_front"]
+type = "list"
+desc = "turret front plate: [mm, slope in degrees from the vertical]"
+
+["armour.turret_rear"]
+type = "list"
+desc = "turret rear plate: [mm, slope in degrees from the vertical]"
+
+["armour.turret_side"]
+type = "list"
+desc = "turret side plate: [mm, slope in degrees from the vertical]"
+
+["armour.turret_top"]
+type = "list"
+desc = "turret top plate: [mm, slope in degrees from the vertical]"
+
+["doctrine.k"]
+type = "float"
+min = -1
+max = 2
+desc = "TODO: describe"
+
+["doctrine.quality_max"]
+type = "float"
+min = 0
+max = 10
+desc = "highest band quality (1-5)"
+
+["doctrine.quality_min"]
+type = "float"
+min = 0
+max = 6
+desc = "lowest band quality (1-5)"
+
+["faction.colour"]
+type = "string"
+desc = "colour on the map"
+
+["faction.figure"]
+type = "string"
+desc = "unit id that stands for it"
+
+["formation.colour"]
+type = "string"
+desc = "colour of its badge"
+
+["hull.armour"]
+type = "string"
+desc = "armour id"
+
+["hull.kit"]
+type = "list"
+desc = "soldiers it starts with (unit ids)"
+
+["hull.radius_m"]
+type = "float"
+min = 0
+max = 5.5
+desc = "collision radius"
+
+["hull.slots"]
+type = "float"
+min = 0
+max = 8
+desc = "advanced system slots"
+
+["hull.weapon"]
+type = "string"
+desc = "main weapon id at the start"
+
+["hull.weight_k"]
+type = "float"
+min = 0
+max = 2
+desc = "how much a weapon's weight slows it"
+
+["job.next"]
+type = "list"
+desc = "jobs it can train into"
+
+["job.stage"]
+type = "float"
+min = 0
+max = 4
+desc = "0 recruit, 1 job, 2 specialisation"
+
+["job.unit"]
+type = "string"
+desc = "the unit a soldier of this job becomes"
+
+["module.slot"]
+type = "string"
+desc = "where it sits on the hull"
+
+["quality.training"]
+type = "string"
+desc = "training of the band's men: rabble, raider, regular, elite"
+
+["rank.xp"]
+type = "float"
+min = 1
+max = 800
+step = 1
+desc = "XP to reach this rank"
+
+["round.cost"]
+type = "float"
+min = 0
+max = 50
+step = 1
+desc = "price of one round"
+
+["round.damage_type"]
+type = "string"
+desc = "damage type (js/damage.js)"
+
+["rules.ai.ai_band"]
+type = "int"
+min = 0
+max = 1
+step = 1
+desc = "1 = the bands see, hear, remember, fix and flank (design/enemy-ai.md); 0 = the old rules"
+
+["rules.ai.ai_chain_cd"]
+type = "int"
+min = 1
+max = 60
+step = 1
+desc = "at most every this many seconds a band"
+
+["rules.ai.ai_chain_mor"]
+type = "int"
+min = 0
+max = 40
+step = 1
+desc = "this much"
+
+["rules.ai.ai_chain_r"]
+type = "int"
+min = 0
+max = 60
+step = 1
+desc = "a routed band within this takes heart from the bands near it"
+
+["rules.ai.ai_engage_k"]
+type = "float"
+min = 0.5
+max = 1
+step = 0.05
+desc = "a band opens fire within this share of its weapon's range"
+
+["rules.ai.ai_fix_wait_s"]
+type = "float"
+min = 1
+max = 20
+step = 0.5
+desc = "the manoeuvre leaves when the target is suppressed, or after this"
+
+["rules.ai.ai_flank_go_s"]
+type = "int"
+min = 5
+max = 60
+step = 1
+desc = "the manoeuvre's walk, at most; then it fires from where it is"
+
+["rules.ai.ai_flank_min"]
+type = "float"
+min = -2
+max = 3
+step = 0.1
+desc = "no point scores this: no flanking, the band pins"
+
+["rules.ai.ai_flank_tries"]
+type = "int"
+min = 2
+max = 8
+step = 1
+desc = "flank points tried each side, on the arc 70-130 degrees from the front"
+
+["rules.ai.ai_flank_w_ally"]
+type = "float"
+min = 0
+max = 5
+step = 0.1
+desc = "and another band's flank point near it"
+
+["rules.ai.ai_flank_w_ang"]
+type = "float"
+min = 0
+max = 5
+step = 0.1
+desc = "the angle off the target's front,"
+
+["rules.ai.ai_flank_w_cov"]
+type = "float"
+min = 0
+max = 5
+step = 0.1
+desc = "a flank point's score: its cover,"
+
+["rules.ai.ai_flank_w_len"]
+type = "float"
+min = 0
+max = 5
+step = 0.1
+desc = "the walk (per 20 m),"
+
+["rules.ai.ai_fov_deg"]
+type = "int"
+min = 60
+max = 360
+step = 10
+desc = "the cone a calm or suspicious band watches (all round once it fights)"
+
+["rules.ai.ai_hear_engine"]
+type = "int"
+min = 0
+max = 100
+step = 5
+desc = "the tank's engine at a fast pace"
+
+["rules.ai.ai_hear_engine_err"]
+type = "int"
+min = 0
+max = 40
+step = 1
+desc = "TODO: describe"
+
+["rules.ai.ai_hear_gun"]
+type = "int"
+min = 0
+max = 200
+step = 5
+desc = "a cannon shot is heard this far"
+
+["rules.ai.ai_hear_gun_err"]
+type = "int"
+min = 0
+max = 40
+step = 1
+desc = "at a point off by up to this"
+
+["rules.ai.ai_hear_mg"]
+type = "int"
+min = 0
+max = 150
+step = 5
+desc = "a machine gun"
+
+["rules.ai.ai_hear_mg_err"]
+type = "int"
+min = 0
+max = 40
+step = 1
+desc = "TODO: describe"
+
+["rules.ai.ai_high_max"]
+type = "int"
+min = 0
+max = 30
+step = 1
+desc = "at most this many metres more from above"
+
+["rules.ai.ai_hit_err"]
+type = "int"
+min = 0
+max = 40
+step = 1
+desc = "a man hit by a foe nobody in the band sees: they fight, but guess where from by this much"
+
+["rules.ai.ai_hunt_err"]
+type = "int"
+min = 0
+max = 80
+step = 1
+desc = "off by up to this"
+
+["rules.ai.ai_hunt_rumor_s"]
+type = "int"
+min = 5
+max = 60
+step = 1
+desc = "a hunt with no report gets a rumour of the tank every this many seconds"
+
+["rules.ai.ai_leash_ambush"]
+type = "int"
+min = 5
+max = 60
+step = 1
+desc = "TODO: describe"
+
+["rules.ai.ai_leash_camp"]
+type = "int"
+min = 5
+max = 80
+step = 1
+desc = "how far each kind of band follows from its anchor (one table)"
+
+["rules.ai.ai_leash_fort"]
+type = "int"
+min = 5
+max = 60
+step = 1
+desc = "TODO: describe"
+
+["rules.ai.ai_leash_patrol"]
+type = "int"
+min = 5
+max = 100
+step = 1
+desc = "from the nearest point of its round (hunts and reinforcements: none)"
+
+["rules.ai.ai_lose_s"]
+type = "int"
+min = 2
+max = 30
+step = 1
+desc = "seconds unseen before the band starts searching"
+
+["rules.ai.ai_mor_retreat"]
+type = "int"
+min = 0
+max = 100
+step = 1
+desc = "under this: back to the rally point"
+
+["rules.ai.ai_mor_rout"]
+type = "int"
+min = 0
+max = 100
+step = 1
+desc = "under this: it breaks and runs"
+
+["rules.ai.ai_mor_shaken"]
+type = "int"
+min = 0
+max = 100
+step = 1
+desc = "band morale (the living, the leader counting twice) under this: no flanking"
+
+["rules.ai.ai_notice_k"]
+type = "float"
+min = 0.3
+max = 1
+step = 0.05
+desc = "a quiet foe (slow tank, still scout, crawling man) is noticed within this share of the sight; beyond, only a suspicion"
+
+["rules.ai.ai_regroup_s"]
+type = "int"
+min = 3
+max = 60
+step = 1
+desc = "at the rally point this long without a hit: it regroups and defends there"
+
+["rules.ai.ai_report_s"]
+type = "int"
+min = 5
+max = 120
+step = 5
+desc = "a report on the Horde's board is good this long"
+
+["rules.ai.ai_search_s"]
+type = "int"
+min = 5
+max = 60
+step = 1
+desc = "seconds it searches before the whole band goes back"
+
+["rules.ai.ai_sight"]
+type = "int"
+min = 10
+max = 80
+step = 1
+desc = "a raider on foot sees this far, whatever his weapon reaches (+2 m a rank)"
+
+["rules.ai.ai_sniper_sight"]
+type = "int"
+min = 20
+max = 100
+step = 1
+desc = "a sniper"
+
+["rules.ai.ai_suppress_s"]
+type = "int"
+min = 3
+max = 40
+step = 1
+desc = "the fire base fires blind on the last known point at most this long"
+
+["rules.ai.ai_sus_s"]
+type = "int"
+min = 2
+max = 40
+step = 1
+desc = "seconds a suspicious band looks before it calms down"
+
+["rules.ai.ai_tgt_hull_k"]
+type = "float"
+min = 1
+max = 10
+step = 0.5
+desc = "a band's rifle or machine gun picks a hull it cannot hurt this x later (section 4.3)"
+
+["rules.ai.ai_tgt_open_k"]
+type = "float"
+min = 0.3
+max = 1
+step = 0.05
+desc = "and a man moving in the open this x sooner"
+
+["rules.ai.ai_veh_sight"]
+type = "int"
+min = 10
+max = 100
+step = 1
+desc = "a vehicle's crew"
+
+["rules.ai.hull_turn_boss"]
+type = "int"
+min = 5
+max = 120
+step = 1
+desc = "deg/s a still hull turns to face its enemy"
+
+["rules.ai.hull_turn_enemy"]
+type = "int"
+min = 5
+max = 300
+step = 5
+desc = "the Horde's other vehicles (bikes and buggies turn on the spot, tanks slowly: see enemies.js)"
+
+["rules.ai.hull_turn_htrack"]
+type = "int"
+min = 5
+max = 300
+step = 5
+desc = "TODO: describe"
+
+["rules.ai.hull_turn_jeep"]
+type = "int"
+min = 5
+max = 300
+step = 5
+desc = "TODO: describe"
+
+["rules.ai.hull_turn_ltank"]
+type = "int"
+min = 5
+max = 200
+step = 5
+desc = "TODO: describe"
+
+["rules.ai.hull_turn_td"]
+type = "int"
+min = 5
+max = 200
+step = 5
+desc = "TODO: describe"
+
+["rules.ai.hull_turn_technical"]
+type = "int"
+min = 5
+max = 200
+step = 5
+desc = "TODO: describe"
+
+["rules.ai.sup_cannon"]
+type = "int"
+min = 0
+max = 100
+step = 1
+desc = "a cannon shell, x how near"
+
+["rules.ai.sup_cover_heavy"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "heavy cover keeps this share"
+
+["rules.ai.sup_cover_light"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "light cover"
+
+["rules.ai.sup_fire"]
+type = "int"
+min = 0
+max = 40
+step = 1
+desc = "each second beside a fire"
+
+["rules.ai.sup_frag"]
+type = "int"
+min = 0
+max = 100
+step = 1
+desc = "a grenade, rocket or mortar, x how near"
+
+["rules.ai.sup_inchiodato"]
+type = "int"
+min = 10
+max = 100
+step = 1
+desc = "pinned: down, he does not move (but crawls to cover), fires only close"
+
+["rules.ai.sup_mg"]
+type = "int"
+min = 0
+max = 30
+step = 1
+desc = "a machine-gun round"
+
+["rules.ai.sup_near"]
+type = "float"
+min = 0.5
+max = 4
+step = 0.1
+desc = "the suppression meter (0-100, both sides): a round passing within this of a man, or hitting him, adds"
+
+["rules.ai.sup_pin_fire"]
+type = "int"
+min = 0
+max = 30
+step = 1
+desc = "the metres within which a pinned man still fires"
+
+["rules.ai.sup_pin_mor"]
+type = "float"
+min = 0
+max = 20
+step = 0.5
+desc = "morale lost each second pinned"
+
+["rules.ai.sup_rank_k"]
+type = "float"
+min = 0
+max = 0.3
+step = 0.01
+desc = "less a rank"
+
+["rules.ai.sup_recover"]
+type = "int"
+min = 1
+max = 50
+step = 1
+desc = "points a second back down,"
+
+["rules.ai.sup_recover_after"]
+type = "float"
+min = 0
+max = 5
+step = 0.1
+desc = "after this long without a round"
+
+["rules.ai.sup_rifle"]
+type = "int"
+min = 0
+max = 30
+step = 1
+desc = "a rifle round"
+
+["rules.ai.sup_soppresso"]
+type = "int"
+min = 5
+max = 95
+step = 1
+desc = "suppressed: worse aim and pace, he seeks cover"
+
+["rules.camera.cam_ahead"]
+type = "int"
+min = 0
+max = 30
+step = 1
+desc = "metres the camera looks ahead of the tank, zoomed in (none zoomed out)"
+
+["rules.camera.cam_dist"]
+type = "int"
+min = 30
+max = 140
+step = 1
+desc = "starting zoom distance"
+
+["rules.camera.cam_dist_max"]
+type = "int"
+min = 80
+max = 220
+step = 1
+desc = "TODO: describe"
+
+["rules.camera.cam_dist_min"]
+type = "int"
+min = 20
+max = 80
+step = 1
+desc = "TODO: describe"
+
+["rules.camera.cam_fov"]
+type = "int"
+min = 20
+max = 60
+step = 1
+desc = "degrees"
+
+["rules.camera.cam_pitch"]
+type = "int"
+min = 35
+max = 75
+step = 1
+desc = "degrees down from horizon, zoomed out (bird's eye)"
+
+["rules.camera.cam_pitch_near"]
+type = "int"
+min = 15
+max = 60
+step = 1
+desc = "degrees down from horizon, zoomed in (over the tank's shoulders, RTS-style)"
+
+["rules.camera.cliff_foot"]
+type = "float"
+min = 0.4
+max = 1
+step = 0.02
+desc = "the ground at a cliff's foot"
+
+["rules.camera.cliff_rim"]
+type = "float"
+min = 1
+max = 1.6
+step = 0.02
+desc = "the top of a cliff's edge"
+
+["rules.camera.context_menu"]
+type = "int"
+min = 0
+max = 1
+step = 1
+desc = "1: right-click opens the menu of orders; 0: right-click orders at once (move/attack/enter)"
+
+["rules.camera.height_tint"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "brightness change over 16 m of height"
+
+["rules.camera.menu_hold"]
+type = "float"
+min = 0.1
+max = 1.5
+step = 0.05
+desc = "iteration 115: seconds the right button is held still to open the menu; a quicker click gives the obvious order"
+
+["rules.camera.pause_pan"]
+type = "int"
+min = 10
+max = 120
+step = 5
+desc = "camera pan speed with WASD during the tactical pause (m/s at default zoom)"
+
+["rules.camera.radio_hold"]
+type = "int"
+min = 0
+max = 1
+step = 1
+desc = "0: no radio key, orders only in the pause"
+
+["rules.camera.radio_slow"]
+type = "float"
+min = 0.1
+max = 1
+step = 0.05
+desc = "how fast time runs while F is held (1: not slowed)"
+
+["rules.camera.side_dark"]
+type = "float"
+min = 0.3
+max = 1
+step = 0.02
+desc = "the rock faces of the steps and cliffs"
+
+["rules.camera.vox_jitter"]
+type = "float"
+min = 0
+max = 0.2
+step = 0.01
+desc = "per-voxel brightness variation (the larger, the more the surface looks gridded)"
+
+["rules.campaign.cache_bonus"]
+type = "int"
+min = 0
+max = 200
+step = 5
+desc = "extra scrap in a mission's cache"
+
+["rules.campaign.clock_base"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "iteration 160: each turn an ambition's clock moves one slice with this chance..."
+
+["rules.campaign.clock_per_str"]
+type = "float"
+min = 0
+max = 0.3
+step = 0.01
+desc = "...plus this much for each point of the faction's strength"
+
+["rules.campaign.crisis_turns"]
+type = "int"
+min = 1
+max = 6
+step = 1
+desc = "iteration 159: turns a settlement stays in crisis before it is taken or burnt"
+
+["rules.campaign.escort_count"]
+type = "int"
+min = 1
+max = 12
+step = 1
+desc = "refugees to bring to the exit"
+
+["rules.campaign.escort_pay"]
+type = "int"
+min = 0
+max = 100
+step = 1
+desc = "scrap per refugee saved"
+
+["rules.campaign.exit_radius"]
+type = "int"
+min = 4
+max = 20
+step = 1
+desc = "how close to the exit the tank must be to leave"
+
+["rules.campaign.expand_chance"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "iteration 159: each turn, a faction of strength 4-5 spreads or raids with this chance"
+
+["rules.campaign.final_gap"]
+type = "int"
+min = 20
+max = 200
+step = 5
+desc = "seconds between last-stand waves (sooner once a wave is beaten)"
+
+["rules.campaign.final_prep"]
+type = "int"
+min = 10
+max = 300
+step = 5
+desc = "seconds to set up before the first wave of the last stand"
+
+["rules.campaign.final_waves"]
+type = "int"
+min = 1
+max = 15
+step = 1
+desc = "waves in the last stand (the last brings the Chief)"
+
+["rules.campaign.front_caught_k"]
+type = "float"
+min = 0.1
+max = 1
+step = 0.05
+desc = "iteration 158: the hunters' clock when the front reached the sector first"
+
+["rules.campaign.front_loss_str"]
+type = "int"
+min = 1
+max = 5
+step = 1
+desc = "iteration 159: a faction is weaker by one for every this many sectors the front takes from it"
+
+["rules.campaign.front_spare"]
+type = "int"
+min = 0
+max = 8
+step = 1
+desc = "iteration 158: moves the Horde's front leaves to spare on the shortest way to the army"
+
+["rules.campaign.geo_combo"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "chance a sector has a second geography"
+
+["rules.campaign.hold_radius"]
+type = "int"
+min = 6
+max = 40
+step = 1
+desc = "the ring the tank must stay in"
+
+["rules.campaign.hold_time"]
+type = "int"
+min = 20
+max = 600
+step = 10
+desc = "seconds to hold the spot for the engineers"
+
+["rules.campaign.hold_wave"]
+type = "int"
+min = 8
+max = 120
+step = 2
+desc = "seconds between attacks on the held spot"
+
+["rules.campaign.horde_time"]
+type = "int"
+min = 30
+max = 900
+step = 10
+desc = "seconds on a sector before the Horde's hunters come"
+
+["rules.campaign.max_squads"]
+type = "int"
+min = 1
+max = 9
+step = 1
+desc = "TODO: describe"
+
+["rules.campaign.mission_scrap"]
+type = "int"
+min = 0
+max = 400
+step = 10
+desc = "scrap for a sector's mission"
+
+["rules.campaign.npc_radius"]
+type = "int"
+min = 3
+max = 15
+step = 1
+desc = "how close the tank must come to talk to people"
+
+["rules.campaign.region_sectors"]
+type = "int"
+min = 12
+max = 36
+step = 1
+desc = "iteration 158: sectors in the campaign's region, besides the start and the army's camp"
+
+["rules.campaign.retreat_chance"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "iteration 159: each turn, a faction of strength 1 gives up a border sector with this chance"
+
+["rules.campaign.thrive_discount"]
+type = "float"
+min = 0
+max = 0.5
+step = 0.05
+desc = "iteration 159: a thriving settlement's prices are this much lower"
+
+["rules.campaign.toll_k"]
+type = "float"
+min = 0
+max = 0.5
+step = 0.05
+desc = "iteration 160: on the great road held by the merchants, prices this much higher (lower for their friends)"
+
+["rules.campaign.vet_squad_chance"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "chance a checkpoint of the 4th offers its squad of veterans (iteration 76: whole squads are rare)"
+
+["rules.campaign.war_battle"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "iteration 160: chance to find the battle already on, in a sector at war next to its foe"
+
+["rules.campaign.war_hold"]
+type = "int"
+min = 30
+max = 600
+step = 10
+desc = "iteration 160: seconds to drive the assault off before the settlement falls into crisis"
+
+["rules.campaign.warlord_hp"]
+type = "float"
+min = 1
+max = 5
+step = 0.1
+desc = "a warlord vehicle is this much tougher"
+
+["rules.campaign.wave_every"]
+type = "int"
+min = 10
+max = 180
+step = 5
+desc = "seconds between hunter waves"
+
+["rules.campaign.wave_grow"]
+type = "float"
+min = 0
+max = 5
+step = 0.5
+desc = "more raiders each wave"
+
+["rules.campaign.wave_size"]
+type = "int"
+min = 1
+max = 12
+step = 1
+desc = "raiders in the first wave"
+
+["rules.campaign.zone_min"]
+type = "int"
+min = 1
+max = 6
+step = 1
+desc = "iteration 159: sectors a faction's zone grows to at least (one more at random)"
+
+["rules.core.max_steps_frame"]
+type = "int"
+min = 1
+max = 15
+step = 1
+desc = "iteration 146: most simulation steps (1/60 s) a frame catches up; past it a heavy moment slows the game instead of making it crawl"
+
+["rules.core.seed"]
+type = "int"
+min = 0
+max = 2147483647
+step = 1
+desc = "campaign seed; 0 = a new one each campaign"
+
+["rules.core.volume"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "TODO: describe"
+
+["rules.damage.ap_falloff"]
+type = "int"
+min = 50
+max = 2000
+step = 25
+desc = "metres over which a piercing round loses all its bite (never under 40%)"
+
+["rules.damage.arm_ammo_boom"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "chance a hit on the ammunition blows the vehicle up"
+
+["rules.damage.arm_ammo_boom_own"]
+type = "float"
+min = 0
+max = 1
+step = 0.01
+desc = "the same on our tank (its racks are wet stowed)"
+
+["rules.damage.arm_blade_mm"]
+type = "int"
+min = 0
+max = 100
+step = 5
+desc = "the dozer blade on the hull's front"
+
+["rules.damage.arm_burn_dps"]
+type = "int"
+min = 0
+max = 40
+step = 1
+desc = "damage a second while it burns"
+
+["rules.damage.arm_burn_s"]
+type = "int"
+min = 1
+max = 30
+step = 1
+desc = "seconds a vehicle burns"
+
+["rules.damage.arm_crew_k"]
+type = "float"
+min = 0.1
+max = 1
+step = 0.05
+desc = "a wounded crewman does his job this well"
+
+["rules.damage.arm_crit"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "chance a round that got through breaks a component (times how cleanly)"
+
+["rules.damage.arm_engine_fire"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "chance a hit engine catches fire"
+
+["rules.damage.arm_engine_k"]
+type = "float"
+min = 0.1
+max = 1
+step = 0.05
+desc = "speed share with a damaged engine"
+
+["rules.damage.arm_era_heat"]
+type = "int"
+min = 0
+max = 400
+step = 10
+desc = "a reactive block against a shaped charge"
+
+["rules.damage.arm_era_ke"]
+type = "int"
+min = 0
+max = 100
+step = 5
+desc = "and against a piercing round"
+
+["rules.damage.arm_ext_ap"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "chance a piercing round that did not get through breaks a track or the gun"
+
+["rules.damage.arm_ext_he"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "the same for a blast on the plate"
+
+["rules.damage.arm_fuel_fire"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "the same for the fuel tank"
+
+["rules.damage.arm_graze"]
+type = "float"
+min = 0
+max = 0.3
+step = 0.01
+desc = "the least share any hit does, bullets on our tank too (the director chose \"(b)\")"
+
+["rules.damage.arm_gun_jam_s"]
+type = "int"
+min = 2
+max = 60
+step = 1
+desc = "seconds a hit gun stays jammed"
+
+["rules.damage.arm_he_k"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "blast on a plate it cannot break: this share times its bite over the plate"
+
+["rules.damage.arm_nopen_ap"]
+type = "float"
+min = 0
+max = 0.5
+step = 0.01
+desc = "damage share of a piercing round that did not get through"
+
+["rules.damage.arm_nopen_heat"]
+type = "float"
+min = 0
+max = 0.5
+step = 0.01
+desc = "TODO: describe"
+
+["rules.damage.arm_norm_ap"]
+type = "int"
+min = 0
+max = 15
+step = 1
+desc = "degrees a piercing round straightens as it bites the plate"
+
+["rules.damage.arm_pen_var"]
+type = "float"
+min = 0
+max = 0.3
+step = 0.01
+desc = "a round's penetration varies this much shot to shot, ±"
+
+["rules.damage.arm_ric_ap"]
+type = "int"
+min = 40
+max = 89
+step = 1
+desc = "impact angle (from the plate's normal) a piercing round glances off at"
+
+["rules.damage.arm_ric_heat"]
+type = "int"
+min = 40
+max = 89
+step = 1
+desc = "the same for a shaped charge (its fuze fails)"
+
+["rules.damage.arm_scale"]
+type = "float"
+min = 0.3
+max = 3
+step = 0.05
+desc = "every plate's thickness, x"
+
+["rules.damage.arm_skirt_heat"]
+type = "int"
+min = 0
+max = 200
+step = 5
+desc = "the skirts against a shaped charge (it goes off early)"
+
+["rules.damage.arm_skirt_ke"]
+type = "int"
+min = 0
+max = 50
+step = 1
+desc = "the skirts against everything else"
+
+["rules.damage.arm_std_mm"]
+type = "int"
+min = 0
+max = 40
+step = 1
+desc = "mm each standard armour level adds to our tank's faces (rear half)"
+
+["rules.damage.arm_track_fix_s"]
+type = "int"
+min = 3
+max = 90
+step = 1
+desc = "seconds to put a broken track back on"
+
+["rules.damage.armor_front"]
+type = "float"
+min = 0.1
+max = 2
+step = 0.05
+desc = "TODO: describe"
+
+["rules.damage.armor_front_arc"]
+type = "int"
+min = 10
+max = 80
+step = 5
+desc = "half-angle of the front face, degrees"
+
+["rules.damage.armor_mm_heavy"]
+type = "int"
+min = 0
+max = 300
+step = 5
+desc = "tanks"
+
+["rules.damage.armor_mm_light"]
+type = "int"
+min = 0
+max = 100
+step = 1
+desc = "front plate of jeeps, buggies, technicals, armoured cars"
+
+["rules.damage.armor_mm_medium"]
+type = "int"
+min = 0
+max = 200
+step = 5
+desc = "support tank, armoured lorry, guns"
+
+["rules.damage.armor_mm_rear"]
+type = "float"
+min = 0.1
+max = 1
+step = 0.05
+desc = "TODO: describe"
+
+["rules.damage.armor_mm_side"]
+type = "float"
+min = 0.1
+max = 1
+step = 0.05
+desc = "the sides' thickness, a share of the front's"
+
+["rules.damage.armor_mm_top"]
+type = "float"
+min = 0.05
+max = 1
+step = 0.05
+desc = "TODO: describe"
+
+["rules.damage.armor_rear"]
+type = "float"
+min = 0.1
+max = 4
+step = 0.05
+desc = "TODO: describe"
+
+["rules.damage.armor_rear_arc"]
+type = "int"
+min = 10
+max = 80
+step = 5
+desc = "half-angle of the rear face, degrees"
+
+["rules.damage.armor_side"]
+type = "float"
+min = 0.1
+max = 3
+step = 0.05
+desc = "TODO: describe"
+
+["rules.damage.armor_top"]
+type = "float"
+min = 0.1
+max = 4
+step = 0.05
+desc = "mortar rounds and plunging hits"
+
+["rules.damage.dk_ap_inf"]
+type = "float"
+min = 0
+max = 3
+step = 0.05
+desc = "TODO: describe"
+
+["rules.damage.dk_ap_veh"]
+type = "float"
+min = 0
+max = 3
+step = 0.05
+desc = "TODO: describe"
+
+["rules.damage.dk_bullet_inf"]
+type = "float"
+min = 0
+max = 3
+step = 0.05
+desc = "damage types: share that counts on soldiers (inf) and vehicles (veh)"
+
+["rules.damage.dk_bullet_veh"]
+type = "float"
+min = 0
+max = 3
+step = 0.05
+desc = "TODO: describe"
+
+["rules.damage.dk_fire_inf"]
+type = "float"
+min = 0
+max = 3
+step = 0.05
+desc = "TODO: describe"
+
+["rules.damage.dk_fire_veh"]
+type = "float"
+min = 0
+max = 3
+step = 0.05
+desc = "TODO: describe"
+
+["rules.damage.dk_frag_inf"]
+type = "float"
+min = 0
+max = 3
+step = 0.05
+desc = "TODO: describe"
+
+["rules.damage.dk_frag_veh"]
+type = "float"
+min = 0
+max = 3
+step = 0.05
+desc = "TODO: describe"
+
+["rules.damage.dk_he_inf"]
+type = "float"
+min = 0
+max = 3
+step = 0.05
+desc = "TODO: describe"
+
+["rules.damage.dk_he_veh"]
+type = "float"
+min = 0
+max = 3
+step = 0.05
+desc = "TODO: describe"
+
+["rules.damage.dk_heat_inf"]
+type = "float"
+min = 0
+max = 3
+step = 0.05
+desc = "TODO: describe"
+
+["rules.damage.dk_heat_veh"]
+type = "float"
+min = 0
+max = 3
+step = 0.05
+desc = "TODO: describe"
+
+["rules.damage.dmg_merge"]
+type = "float"
+min = 0
+max = 2
+step = 0.05
+desc = "seconds within which hits on a unit add up into one number"
+
+["rules.damage.dmg_numbers"]
+type = "int"
+min = 0
+max = 1
+step = 1
+desc = "1: damage numbers over the units hit"
+
+["rules.damage.pen_ap"]
+type = "int"
+min = 0
+max = 300
+step = 5
+desc = "a piercing round with none of its own (the anti-tank gun)"
+
+["rules.damage.pen_bullet"]
+type = "int"
+min = 0
+max = 50
+step = 1
+desc = "TODO: describe"
+
+["rules.damage.pen_frag"]
+type = "int"
+min = 0
+max = 50
+step = 1
+desc = "TODO: describe"
+
+["rules.damage.pen_he"]
+type = "int"
+min = 0
+max = 100
+step = 1
+desc = "blast: only thin plate"
+
+["rules.damage.pen_heat"]
+type = "int"
+min = 0
+max = 400
+step = 5
+desc = "a rocket with none of its own (RPG)"
+
+["rules.damage.pen_heavy"]
+type = "int"
+min = 0
+max = 80
+step = 1
+desc = "heavy machine gun"
+
+["rules.damage.pen_r_gun"]
+type = "int"
+min = 0
+max = 300
+step = 5
+desc = "the raiders' tank gun fires a piercing round at vehicles"
+
+["rules.damage.ricochet_k"]
+type = "float"
+min = 0
+max = 0.5
+step = 0.01
+desc = "the share of damage a ricochet still does"
+
+["rules.damage.ricochet_r"]
+type = "float"
+min = 0.1
+max = 1
+step = 0.05
+desc = "a piercing round under this share of the plate glances off"
+
+["rules.damage.shell_ap_bld"]
+type = "float"
+min = 0
+max = 3
+step = 0.05
+desc = "TODO: describe"
+
+["rules.damage.shell_ap_ground"]
+type = "float"
+min = 0
+max = 3
+step = 0.05
+desc = "TODO: describe"
+
+["rules.damage.shell_ap_unit"]
+type = "float"
+min = 0.1
+max = 3
+step = 0.05
+desc = "piercing: armour; a narrow hole through a wall, next to no blast"
+
+["rules.damage.shell_frag_bld"]
+type = "float"
+min = 0
+max = 3
+step = 0.05
+desc = "TODO: describe"
+
+["rules.damage.shell_frag_cover"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "splinters over cover: how much of the cover's protection still counts (light cover none)"
+
+["rules.damage.shell_frag_ground"]
+type = "float"
+min = 0
+max = 3
+step = 0.05
+desc = "TODO: describe"
+
+["rules.damage.shell_frag_unit"]
+type = "float"
+min = 0.1
+max = 3
+step = 0.05
+desc = "fragmentation: a wide hail on men, scarcely a scratch on walls and ground"
+
+["rules.damage.shell_he_bld"]
+type = "float"
+min = 0
+max = 3
+step = 0.05
+desc = "TODO: describe"
+
+["rules.damage.shell_he_ground"]
+type = "float"
+min = 0
+max = 3
+step = 0.05
+desc = "TODO: describe"
+
+["rules.damage.shell_he_unit"]
+type = "float"
+min = 0.1
+max = 3
+step = 0.05
+desc = "explosive: the all-rounder, breaches walls and cover"
+
+["rules.damage.shell_inc_bld"]
+type = "float"
+min = 0
+max = 3
+step = 0.05
+desc = "TODO: describe"
+
+["rules.damage.shell_inc_ground"]
+type = "float"
+min = 0
+max = 3
+step = 0.05
+desc = "TODO: describe"
+
+["rules.damage.shell_inc_unit"]
+type = "float"
+min = 0.1
+max = 3
+step = 0.05
+desc = "incendiary: fire on what burns, no crater"
+
+["rules.damage.splash_pierce"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "a piercing or shaped-charge round's splash, a share of a blast's"
+
+["rules.damage.splash_veh"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "share of a blast's splash a vehicle takes (then its armour)"
+
+["rules.economy.cost_recruit"]
+type = "int"
+min = 0
+max = 300
+step = 5
+desc = "every new soldier is a Recruit (iteration 62)"
+
+["rules.economy.loot_camp"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "chance a cleared camp leaves a hull module"
+
+["rules.economy.loot_technical"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "chance a destroyed technical leaves one"
+
+["rules.economy.loot_wreck"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "chance a wreck hides one"
+
+["rules.economy.repair_cost"]
+type = "float"
+min = 0
+max = 5
+step = 0.1
+desc = "scrap per integrity point"
+
+["rules.economy.scrap_camp"]
+type = "int"
+min = 0
+max = 600
+step = 10
+desc = "bonus per camp cleared (x tier)"
+
+["rules.economy.scrap_infantry"]
+type = "int"
+min = 0
+max = 100
+step = 1
+desc = "per raider killed"
+
+["rules.economy.scrap_vehicle"]
+type = "int"
+min = 0
+max = 300
+step = 5
+desc = "TODO: describe"
+
+["rules.economy.scrap_wreck"]
+type = "int"
+min = 0
+max = 200
+step = 5
+desc = "per wreck picked up"
+
+["rules.economy.squad_max_size"]
+type = "int"
+min = 1
+max = 8
+step = 1
+desc = "iteration 146 (the brief: \"6 soldati per squadra\"): most soldiers in one squad, recruited, rescued or moved with Alt+N (squad_size 8 is gone)"
+
+["rules.economy.start_scrap"]
+type = "int"
+min = 0
+max = 2000
+step = 10
+desc = "TODO: describe"
+
+["rules.effects.debris_life"]
+type = "float"
+min = 0.5
+max = 20
+step = 0.5
+desc = "seconds a debris cube stays"
+
+["rules.effects.debris_max"]
+type = "int"
+min = 0
+max = 2000
+step = 50
+desc = "TODO: describe"
+
+["rules.effects.shake"]
+type = "float"
+min = 0
+max = 3
+step = 0.1
+desc = "TODO: describe"
+
+["rules.factions.job_scrap"]
+type = "int"
+min = 20
+max = 300
+step = 10
+desc = "pay for a faction job (delivery, defence)"
+
+["rules.factions.raid_delay"]
+type = "int"
+min = 5
+max = 120
+step = 5
+desc = "seconds before the raid on the settlers' hamlet"
+
+["rules.factions.rep_discount"]
+type = "float"
+min = 0
+max = 0.8
+step = 0.05
+desc = "price change at full reputation (friends pay less, enemies more)"
+
+["rules.factions.rep_friend"]
+type = "int"
+min = 10
+max = 80
+step = 5
+desc = "reputation at which a faction is a friend (and minus it, an enemy)"
+
+["rules.factions.scout_reveal"]
+type = "int"
+min = 20
+max = 160
+step = 5
+desc = "radius the rats' scouts reveal"
+
+["rules.factions.toll"]
+type = "int"
+min = 0
+max = 200
+step = 5
+desc = "the deserters' toll at their checkpoint"
+
+["rules.fire.fire_burn"]
+type = "float"
+min = 0.01
+max = 1
+step = 0.01
+desc = "share of a burning cell's integrity gone a second (a plank lasts about 8 s)"
+
+["rules.fire.fire_dps"]
+type = "int"
+min = 0
+max = 100
+step = 1
+desc = "damage a second to whoever stands within fire_r of a fire (fire type: dk_fire_*)"
+
+["rules.fire.fire_ground_gens"]
+type = "int"
+min = 0
+max = 30
+step = 1
+desc = "how far a ground fire creeps: spreads from where it was lit, at most"
+
+["rules.fire.fire_ground_max"]
+type = "int"
+min = 0
+max = 400
+step = 5
+desc = "iteration 141: burning patches of ground at most from a creeping fire (what an incendiary lights itself always burns)"
+
+["rules.fire.fire_ground_s"]
+type = "float"
+min = 0
+max = 30
+step = 0.5
+desc = "seconds a burning patch on the ground lasts"
+
+["rules.fire.fire_ground_spread"]
+type = "float"
+min = 0
+max = 1
+step = 0.01
+desc = "chance (fire_ground_tries times a half second) a burning patch catches the ground next to it, times how readily it burns (iteration 79)"
+
+["rules.fire.fire_ground_tries"]
+type = "int"
+min = 0
+max = 4
+step = 1
+desc = "iteration 141: neighbours a burning patch tries to light each half second (was 2)"
+
+["rules.fire.fire_ignite"]
+type = "float"
+min = 0.01
+max = 1
+step = 0.01
+desc = "chance a burnable cell in an incendiary's reach catches, times how readily it burns"
+
+["rules.fire.fire_ignite_max"]
+type = "int"
+min = 1
+max = 200
+step = 1
+desc = "cells an incendiary sets alight at most (the fire spreads from them)"
+
+["rules.fire.fire_inc_r"]
+type = "float"
+min = 0.5
+max = 4
+step = 0.1
+desc = "reach of an incendiary's flames, times its blast radius"
+
+["rules.fire.fire_light"]
+type = "float"
+min = 0
+max = 120
+step = 0.5
+desc = "the flickering light a fire or a blast throws on the ground"
+
+["rules.fire.fire_max"]
+type = "int"
+min = 0
+max = 2000
+step = 50
+desc = "fires burning at once at most"
+
+["rules.fire.fire_r"]
+type = "float"
+min = 0.3
+max = 4
+step = 0.1
+desc = "TODO: describe"
+
+["rules.fire.fire_spread"]
+type = "float"
+min = 0
+max = 1
+step = 0.01
+desc = "chance a half second a fire catches a burnable neighbour, times how readily it burns (upward twice)"
+
+["rules.fire.fuel_dirt"]
+type = "float"
+min = 0
+max = 2
+step = 0.05
+desc = "iteration 141: how readily bare dirt carries a ground fire (grass 1.2, a wood 1.6); was 0.7"
+
+["rules.fire.fuel_sand"]
+type = "float"
+min = 0
+max = 2
+step = 0.05
+desc = "iteration 141: bare sand; was 0.45"
+
+["rules.fire.fx_black_smoke"]
+type = "float"
+min = 0.1
+max = 1
+step = 0.02
+desc = "how thick a fire's black smoke is"
+
+["rules.fire.fx_bloom"]
+type = "float"
+min = 0
+max = 3
+step = 0.05
+desc = "the glow of what is brighter than white: fire, blasts, muzzle flashes (iteration 94, js/post.js; 0: off)"
+
+["rules.fire.fx_bloom_threshold"]
+type = "float"
+min = 0.5
+max = 4
+step = 0.05
+desc = "how bright a pixel must be to glow"
+
+["rules.fire.fx_bullet_puff"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "chance a bullet that strikes the ground or a wall throws a puff of that material (stone sparks)"
+
+["rules.fire.fx_embers"]
+type = "float"
+min = 0
+max = 4
+step = 0.1
+desc = "sparks from fires and blasts"
+
+["rules.fire.fx_fire_cluster"]
+type = "float"
+min = 1
+max = 8
+step = 0.5
+desc = "fires closer than this (metres) are drawn as one blaze"
+
+["rules.fire.fx_fire_hdr"]
+type = "float"
+min = 0.5
+max = 12
+step = 0.1
+desc = "how much brighter than white the fire's core burns (it blooms)"
+
+["rules.fire.fx_fire_occlude"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "how much a flame dims what is behind it (0: pure glow, washes out on pale ground)"
+
+["rules.fire.fx_flame_size"]
+type = "float"
+min = 0.3
+max = 3
+step = 0.05
+desc = "flames' size"
+
+["rules.fire.fx_flip"]
+type = "int"
+min = 0
+max = 1
+step = 1
+desc = "fire, smoke and the napalm stream from fluid simulations baked in Blender (iteration 94, js/fxfire.js); 0: the sprites"
+
+["rules.fire.fx_flip_fps"]
+type = "int"
+min = 8
+max = 48
+step = 1
+desc = "frames a second the baked fire plays at"
+
+["rules.fire.fx_glow"]
+type = "float"
+min = 0
+max = 3
+step = 0.05
+desc = "the soft glow around flames and blasts"
+
+["rules.fire.fx_he_ring"]
+type = "float"
+min = 0
+max = 2
+step = 0.1
+desc = "the dust ring a high-explosive burst throws along the ground, times its blast radius (0: none)"
+
+["rules.fire.fx_napalm_drops"]
+type = "int"
+min = 1
+max = 30
+step = 1
+desc = "drops of burning liquid the flamethrower throws each pulse"
+
+["rules.fire.fx_napalm_g"]
+type = "float"
+min = 1
+max = 20
+step = 0.2
+desc = "the gravity that bends the stream down"
+
+["rules.fire.fx_napalm_pool_s"]
+type = "float"
+min = 0.5
+max = 20
+step = 0.5
+desc = "seconds a pool burns (on water it floats and drifts with the wind)"
+
+["rules.fire.fx_napalm_pools"]
+type = "int"
+min = 0
+max = 600
+step = 10
+desc = "burning pools on the ground at most"
+
+["rules.fire.fx_napalm_speed"]
+type = "int"
+min = 6
+max = 50
+step = 1
+desc = "their speed out of the nozzle, metres a second (the arc follows)"
+
+["rules.fire.fx_pilot_flicker"]
+type = "float"
+min = 0
+max = 0.8
+step = 0.05
+desc = "how much the pilot flame's size flickers"
+
+["rules.fire.fx_pilot_size"]
+type = "float"
+min = 0.05
+max = 1.5
+step = 0.05
+desc = "the flamethrower's pilot flame at the nozzle, always lit while it is mounted (metres tall / 2)"
+
+["rules.fire.fx_rocket_smoke"]
+type = "float"
+min = 0.3
+max = 5
+step = 0.1
+desc = "seconds a rocket's smoke trail lingers"
+
+["rules.fire.fx_round_glow"]
+type = "float"
+min = 1
+max = 6
+step = 0.1
+desc = "the same for a shell's body and its streak"
+
+["rules.fire.fx_round_px"]
+type = "float"
+min = 1
+max = 14
+step = 0.5
+desc = "a shell's streak never thinner than this, pixels"
+
+["rules.fire.fx_smoke_alpha"]
+type = "float"
+min = 0.1
+max = 1
+step = 0.02
+desc = "how thick a puff of smoke is"
+
+["rules.fire.fx_tracer_hdr"]
+type = "float"
+min = 1
+max = 6
+step = 0.1
+desc = "how much brighter than white a tracer burns (it blooms)"
+
+["rules.fire.fx_tracer_len"]
+type = "float"
+min = 0.05
+max = 0.7
+step = 0.01
+desc = "the glowing streak's length, share of the path (at least fx_tracer_min_m)"
+
+["rules.fire.fx_tracer_life"]
+type = "float"
+min = 0.08
+max = 0.8
+step = 0.02
+desc = "seconds a tracer is on screen (its head flies the path in the first half)"
+
+["rules.fire.fx_tracer_min_m"]
+type = "float"
+min = 0.2
+max = 6
+step = 0.1
+desc = "the streak's shortest length, metres"
+
+["rules.fire.fx_tracer_px"]
+type = "float"
+min = 1
+max = 10
+step = 0.5
+desc = "the glow's width in pixels at any zoom (the white-hot core is 35 % of it)"
+
+["rules.fire.fx_water"]
+type = "float"
+min = 0
+max = 3
+step = 0.1
+desc = "spray and foam (iteration 92): shells and bullets in the water, hulls in a river (0: none)"
+
+["rules.fire.fx_wind_x"]
+type = "float"
+min = -4
+max = 4
+step = 0.1
+desc = "the wind that carries smoke and flames, metres a second"
+
+["rules.fire.fx_wind_z"]
+type = "float"
+min = -4
+max = 4
+step = 0.1
+desc = "TODO: describe"
+
+["rules.horde.boss_damage"]
+type = "int"
+min = 10
+max = 400
+step = 5
+desc = "TODO: describe"
+
+["rules.horde.camp_cap_k"]
+type = "float"
+min = 0.5
+max = 3
+step = 0.05
+desc = "the camp's bonus when captured, x (and a crate more likely)"
+
+["rules.horde.camp_destroy_frac"]
+type = "float"
+min = 0.1
+max = 0.9
+step = 0.05
+desc = "share of the bunker's walls below which the camp is destroyed"
+
+["rules.horde.camp_destroy_k"]
+type = "float"
+min = 0
+max = 2
+step = 0.05
+desc = "when destroyed, x (no crate: the stores burn)"
+
+["rules.horde.camp_men_k"]
+type = "float"
+min = 0.5
+max = 3
+step = 0.1
+desc = "raiders in a camp, times the old count"
+
+["rules.horde.cap_decay"]
+type = "float"
+min = 0
+max = 2
+step = 0.05
+desc = "the bar going back with nobody of ours in the ring, x the capture speed"
+
+["rules.horde.cap_max_k"]
+type = "float"
+min = 1
+max = 4
+step = 0.1
+desc = "but at most this many times"
+
+["rules.horde.cap_per_man"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "each soldier more: this much faster"
+
+["rules.horde.cap_r"]
+type = "float"
+min = 4
+max = 20
+step = 0.5
+desc = "iteration 119: the ring round a camp's centre our infantry must hold to take it"
+
+["rules.horde.cap_tick"]
+type = "float"
+min = 0.05
+max = 1
+step = 0.05
+desc = "seconds between capture checks"
+
+["rules.horde.cap_time"]
+type = "int"
+min = 3
+max = 90
+step = 1
+desc = "seconds one soldier takes to capture a camp nobody contests"
+
+["rules.horde.raider_acc"]
+type = "float"
+min = 0.05
+max = 1
+step = 0.05
+desc = "TODO: describe"
+
+["rules.horde.raider_sight"]
+type = "int"
+min = 10
+max = 80
+step = 1
+desc = "TODO: describe"
+
+["rules.horde.rider_throw_delay"]
+type = "float"
+min = 0
+max = 1.5
+step = 0.05
+desc = "iteration 186: from the rider's throw starting (throw_l) to the bottle leaving his left hand"
+
+["rules.horde.rpg_damage"]
+type = "int"
+min = 5
+max = 300
+step = 5
+desc = "TODO: describe"
+
+["rules.horde.rpg_range"]
+type = "int"
+min = 5
+max = 60
+step = 1
+desc = "TODO: describe"
+
+["rules.horde.rpg_speed"]
+type = "int"
+min = 5
+max = 80
+step = 1
+desc = "TODO: describe"
+
+["rules.horde.spg_scatter"]
+type = "float"
+min = 0
+max = 15
+step = 0.5
+desc = "TODO: describe"
+
+["rules.horde.tier_scale"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "extra hp and numbers per camp tier"
+
+["rules.horde.truck_unload"]
+type = "int"
+min = 6
+max = 60
+step = 1
+desc = "how near the fight an armoured truck drops its men"
+
+["rules.jobs.bld_acc"]
+type = "float"
+min = 1
+max = 2
+step = 0.05
+desc = "aim from a window"
+
+["rules.jobs.bld_cover"]
+type = "float"
+min = 0.1
+max = 1
+step = 0.05
+desc = "aim at a man behind a window"
+
+["rules.jobs.bld_taken"]
+type = "float"
+min = 0.1
+max = 1
+step = 0.05
+desc = "what gets through to a man inside (walls)"
+
+["rules.jobs.ca_cd"]
+type = "int"
+min = 5
+max = 180
+step = 5
+desc = "seconds between two counterattacks of a group"
+
+["rules.jobs.ca_cost"]
+type = "float"
+min = 0.1
+max = 1
+step = 0.05
+desc = "it stops when it has cost the group this share of its men"
+
+["rules.jobs.ca_down"]
+type = "float"
+min = 0.1
+max = 1
+step = 0.05
+desc = "or one with this share pinned, shaken or broken"
+
+["rules.jobs.ca_loss"]
+type = "float"
+min = 0.1
+max = 0.9
+step = 0.01
+desc = "a squad that has lost this share of its men is weak"
+
+["rules.jobs.ca_range"]
+type = "int"
+min = 10
+max = 90
+step = 5
+desc = "iteration 136: metres within which an elite group looks for a weak squad of ours to counterattack"
+
+["rules.jobs.ca_time"]
+type = "int"
+min = 5
+max = 90
+step = 5
+desc = "seconds a counterattack lasts at most"
+
+["rules.jobs.dodge_back"]
+type = "float"
+min = 0
+max = 6
+step = 0.2
+desc = "seconds after a dodged shell bursts before the soldier goes back to his post"
+
+["rules.jobs.dodge_margin"]
+type = "float"
+min = 0
+max = 5
+step = 0.1
+desc = "within its blast and this much more"
+
+["rules.jobs.dodge_min"]
+type = "float"
+min = 0
+max = 3
+step = 0.1
+desc = "our soldiers dodge a shell landing more than this many seconds away"
+
+["rules.jobs.dog_hunt"]
+type = "int"
+min = 10
+max = 150
+step = 5
+desc = "metres a dog hunts a man its side sees"
+
+["rules.jobs.dog_keep"]
+type = "int"
+min = 3
+max = 25
+step = 1
+desc = "with no man to hunt, a dog keeps this far off a hull"
+
+["rules.jobs.dog_nose"]
+type = "int"
+min = 0
+max = 80
+step = 5
+desc = "metres a dog smells a man it does not see"
+
+["rules.jobs.eng_build_time"]
+type = "int"
+min = 1
+max = 60
+step = 1
+desc = "seconds between sandbag rows"
+
+["rules.jobs.eng_calm"]
+type = "float"
+min = 0
+max = 30
+step = 0.5
+desc = "seconds out of the fight before an engineer repairs"
+
+["rules.jobs.eng_nest_k"]
+type = "float"
+min = 0.1
+max = 1
+step = 0.05
+desc = "an engineer in the squad: nest and sandbag time, x"
+
+["rules.jobs.eng_radius"]
+type = "float"
+min = 1
+max = 15
+step = 0.5
+desc = "engineers repair our vehicles this close"
+
+["rules.jobs.eng_repair"]
+type = "float"
+min = 0
+max = 30
+step = 0.5
+desc = "hp/s"
+
+["rules.jobs.eng_scrap_hp"]
+type = "float"
+min = 0
+max = 3
+step = 0.05
+desc = "scrap each hp his repairs cost"
+
+["rules.jobs.foe_bld_give"]
+type = "int"
+min = 5
+max = 90
+step = 5
+desc = "seconds a raider tries to reach a building's door before he gives it up"
+
+["rules.jobs.foe_rank_down"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "and one less with this one"
+
+["rules.jobs.foe_rank_up"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "an enemy's level is his camp's tier less 1, one more with this chance"
+
+["rules.jobs.grenade_blast"]
+type = "float"
+min = 0.5
+max = 4
+step = 0.1
+desc = "TODO: describe"
+
+["rules.jobs.grenade_cd"]
+type = "float"
+min = 1
+max = 60
+step = 0.5
+desc = "seconds between an engineer's grenades"
+
+["rules.jobs.grenade_damage"]
+type = "int"
+min = 5
+max = 200
+step = 5
+desc = "TODO: describe"
+
+["rules.jobs.grenade_range"]
+type = "int"
+min = 4
+max = 40
+step = 1
+desc = "TODO: describe"
+
+["rules.jobs.high_acc"]
+type = "float"
+min = 0
+max = 0.2
+step = 0.01
+desc = "aim per metre above the target (iteration 65), less per metre below"
+
+["rules.jobs.high_max"]
+type = "int"
+min = 0
+max = 30
+step = 1
+desc = "metres of height that count"
+
+["rules.jobs.high_sight"]
+type = "float"
+min = 0
+max = 4
+step = 0.1
+desc = "metres more he spots per metre above"
+
+["rules.jobs.medic_heal"]
+type = "float"
+min = 0
+max = 30
+step = 0.5
+desc = "hp/s to hurt allies nearby"
+
+["rules.jobs.medic_power"]
+type = "int"
+min = 0
+max = 500
+step = 10
+desc = "a medic's healing each sector, hp for hp (iteration 63)"
+
+["rules.jobs.medic_radius"]
+type = "float"
+min = 1
+max = 20
+step = 0.5
+desc = "TODO: describe"
+
+["rules.jobs.medic_save"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "chance a soldier falling near a medic is saved"
+
+["rules.jobs.medic_save_cost"]
+type = "int"
+min = 0
+max = 100
+step = 5
+desc = "power a save from death costs him"
+
+["rules.jobs.medic_save_radius"]
+type = "int"
+min = 0
+max = 40
+step = 1
+desc = "TODO: describe"
+
+["rules.jobs.medic_seek"]
+type = "int"
+min = 0
+max = 50
+step = 1
+desc = "a medic walks to wounded friends this near"
+
+["rules.jobs.mg_max"]
+type = "int"
+min = 1
+max = 4
+step = 1
+desc = "machine gunners per squad"
+
+["rules.jobs.mor_aura_k"]
+type = "float"
+min = 1
+max = 4
+step = 0.1
+desc = "regain x near the tank, and x with a radioman in the squad"
+
+["rules.jobs.mor_break"]
+type = "int"
+min = 0
+max = 100
+step = 5
+desc = "below: broken, he runs and does not fire"
+
+["rules.jobs.mor_calm"]
+type = "float"
+min = 0
+max = 20
+step = 0.5
+desc = "seconds without a loss before it comes back"
+
+["rules.jobs.mor_cover_k"]
+type = "float"
+min = 1
+max = 3
+step = 0.05
+desc = "x in cover"
+
+["rules.jobs.mor_death"]
+type = "int"
+min = 0
+max = 60
+step = 1
+desc = "lost when a comrade falls within mor_death_r"
+
+["rules.jobs.mor_death_r"]
+type = "int"
+min = 2
+max = 40
+step = 1
+desc = "TODO: describe"
+
+["rules.jobs.mor_fall_d"]
+type = "int"
+min = 3
+max = 25
+step = 1
+desc = "an expert or a veteran falls back to cover this far from the enemy"
+
+["rules.jobs.mor_flee_cd"]
+type = "float"
+min = 0.5
+max = 10
+step = 0.5
+desc = "seconds between a broken man's new escape points"
+
+["rules.jobs.mor_hit"]
+type = "int"
+min = 0
+max = 150
+step = 5
+desc = "lost for a wound, x the share of health it took"
+
+["rules.jobs.mor_kill"]
+type = "int"
+min = 0
+max = 30
+step = 1
+desc = "gained when a foe falls within mor_death_r"
+
+["rules.jobs.mor_msg_cd"]
+type = "int"
+min = 0
+max = 60
+step = 1
+desc = "seconds between a squad's morale lines on the radio"
+
+["rules.jobs.mor_rally"]
+type = "int"
+min = 0
+max = 100
+step = 5
+desc = "a broken man is himself again over this"
+
+["rules.jobs.mor_rally_rank"]
+type = "int"
+min = 0
+max = 15
+step = 1
+desc = "a broken man rallies this much sooner a level"
+
+["rules.jobs.mor_rank_k"]
+type = "float"
+min = 0
+max = 0.3
+step = 0.02
+desc = "veterans lose this much less a level (both sides)"
+
+["rules.jobs.mor_rank_up"]
+type = "int"
+min = 0
+max = 20
+step = 1
+desc = "and how much more a level of experience"
+
+["rules.jobs.mor_regen"]
+type = "float"
+min = 0
+max = 30
+step = 0.5
+desc = "regained each second, calm"
+
+["rules.jobs.mor_safe_k"]
+type = "float"
+min = 1
+max = 6
+step = 0.5
+desc = "a broken man behind the hull: x"
+
+["rules.jobs.mor_shaken"]
+type = "int"
+min = 0
+max = 100
+step = 5
+desc = "below: shaken"
+
+["rules.jobs.mor_shaken_acc"]
+type = "float"
+min = 0.2
+max = 1
+step = 0.05
+desc = "a shaken soldier's aim, x"
+
+["rules.jobs.mor_sup_drain"]
+type = "float"
+min = 0
+max = 30
+step = 0.5
+desc = "lost each second pinned down"
+
+["rules.jobs.mor_tank"]
+type = "float"
+min = 0
+max = 30
+step = 0.5
+desc = "the enemy loses each second our tank is within mor_tank_r"
+
+["rules.jobs.mor_tank_aura"]
+type = "int"
+min = 0
+max = 40
+step = 1
+desc = "ours within this of the command tank"
+
+["rules.jobs.mor_tank_r"]
+type = "int"
+min = 4
+max = 40
+step = 1
+desc = "TODO: describe"
+
+["rules.jobs.mor_train_elite"]
+type = "int"
+min = 10
+max = 100
+step = 5
+desc = "a faction's picked troops"
+
+["rules.jobs.mor_train_fanatic"]
+type = "int"
+min = 10
+max = 100
+step = 5
+desc = "kamikaze, the cult"
+
+["rules.jobs.mor_train_rabble"]
+type = "int"
+min = 10
+max = 100
+step = 5
+desc = "iteration 123: the morale of each training, at level 0 (both sides): rabble, dogs"
+
+["rules.jobs.mor_train_raider"]
+type = "int"
+min = 10
+max = 100
+step = 5
+desc = "raiders, our recruits"
+
+["rules.jobs.mor_train_regular"]
+type = "int"
+min = 10
+max = 100
+step = 5
+desc = "our soldiers, the deserters"
+
+["rules.jobs.nest_arc"]
+type = "int"
+min = 0
+max = 90
+step = 5
+desc = "iteration 116: the nest's sandbags, a crescent from -arc to +arc degrees"
+
+["rules.jobs.nest_radius"]
+type = "float"
+min = 1
+max = 3
+step = 0.1
+desc = "and how far in front of the gunner"
+
+["rules.jobs.nest_rate"]
+type = "float"
+min = 0.3
+max = 1
+step = 0.05
+desc = "his time between bursts in the nest"
+
+["rules.jobs.nest_sup"]
+type = "float"
+min = 1
+max = 4
+step = 0.1
+desc = "and how much longer it pins them down"
+
+["rules.jobs.nest_time"]
+type = "float"
+min = 0
+max = 30
+step = 0.5
+desc = "seconds a machine gunner stands before his nest is up"
+
+["rules.jobs.post_leash"]
+type = "float"
+min = 0
+max = 15
+step = 0.5
+desc = "iteration 133: metres round the spot the player sent a soldier to within which he may look for better cover"
+
+["rules.jobs.radio_op_range"]
+type = "int"
+min = 4
+max = 60
+step = 1
+desc = "a radio operator's own ring"
+
+["rules.jobs.reflank_ang"]
+type = "int"
+min = 10
+max = 120
+step = 5
+desc = "iteration 134: a former flanker this near the pinners' bearing from the target goes round again"
+
+["rules.jobs.reflank_cd"]
+type = "int"
+min = 3
+max = 60
+step = 1
+desc = "and at most this often (seconds)"
+
+["rules.jobs.scout_sight"]
+type = "int"
+min = 10
+max = 120
+step = 1
+desc = "TODO: describe"
+
+["rules.jobs.sniper_team"]
+type = "int"
+min = 1
+max = 4
+step = 1
+desc = "iteration 116: a sniper's squad holds him and at most one other"
+
+["rules.jobs.spec_max"]
+type = "int"
+min = 1
+max = 4
+step = 1
+desc = "medics, engineers, radiomen, anti-tank: at most this many of each per squad"
+
+["rules.jobs.spotter_k"]
+type = "float"
+min = 1
+max = 2
+step = 0.05
+desc = "a scout beside a sniper: his range and sight, x"
+
+["rules.jobs.surr_r"]
+type = "float"
+min = 2
+max = 20
+step = 0.5
+desc = "a broken enemy with one of ours this close gives up"
+
+["rules.jobs.surr_time"]
+type = "float"
+min = 1
+max = 30
+step = 0.5
+desc = "seconds before a prisoner is taken away"
+
+["rules.progression.rank_acc"]
+type = "float"
+min = 0
+max = 0.5
+step = 0.01
+desc = "aim per rank"
+
+["rules.progression.rank_hp"]
+type = "float"
+min = 0
+max = 0.5
+step = 0.01
+desc = "health per rank"
+
+["rules.progression.rank_rate"]
+type = "float"
+min = 0
+max = 0.2
+step = 0.01
+desc = "shorter time between shots per rank"
+
+["rules.progression.rank_speed"]
+type = "float"
+min = 0
+max = 0.3
+step = 0.01
+desc = "speed per rank"
+
+["rules.progression.spec_level"]
+type = "int"
+min = 1
+max = 3
+step = 1
+desc = "the Job level that unlocks its specialisation"
+
+["rules.progression.xp_build"]
+type = "float"
+min = 0
+max = 10
+step = 0.5
+desc = "an engineer's sandbags laid"
+
+["rules.progression.xp_camp"]
+type = "int"
+min = 0
+max = 50
+step = 1
+desc = "xp to every soldier alive when a camp falls"
+
+["rules.progression.xp_falloff"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "XP lost for each level a soldier stands above the enemy (0-9 ladder)"
+
+["rules.progression.xp_heal"]
+type = "float"
+min = 0
+max = 1
+step = 0.01
+desc = "a medic's XP per hp he heals (his bag, 100 hp a sector: 10)"
+
+["rules.progression.xp_hit"]
+type = "int"
+min = 0
+max = 10
+step = 1
+desc = "xp for each hit on an enemy"
+
+["rules.progression.xp_keep"]
+type = "int"
+min = 0
+max = 1
+step = 1
+desc = "1 = XP past the threshold carries into the new Job or specialisation (0: it starts from nothing)"
+
+["rules.progression.xp_kill"]
+type = "int"
+min = 0
+max = 50
+step = 1
+desc = "xp for a kill (x3 for a vehicle)"
+
+["rules.progression.xp_ref_hp"]
+type = "int"
+min = 1
+max = 300
+step = 1
+desc = "an enemy with this much health (a raider) is worth xp_kill; vehicles count twice"
+
+["rules.progression.xp_repair"]
+type = "float"
+min = 0
+max = 1
+step = 0.01
+desc = "an engineer's XP per hp of a vehicle he repairs"
+
+["rules.progression.xp_save"]
+type = "int"
+min = 0
+max = 20
+step = 1
+desc = "a medic who saves a man from dying"
+
+["rules.progression.xp_sector"]
+type = "int"
+min = 0
+max = 60
+step = 1
+desc = "to every soldier who leaves a sector with the tank (8 sectors: 120, with the camps past Elite)"
+
+["rules.progression.xp_spot"]
+type = "float"
+min = 0
+max = 10
+step = 0.5
+desc = "the soldier who first sights an enemy (a scout or a sniper twice)"
+
+["rules.sight.fog"]
+type = "int"
+min = 0
+max = 1
+step = 1
+desc = "1: fog of war, raiders shown only while seen by the tank or a friend in radio reach"
+
+["rules.sight.fog_dark"]
+type = "float"
+min = 0
+max = 0.9
+step = 0.02
+desc = "how thick the grey veil over ground seen before but watched by nobody now"
+
+["rules.sight.fog_lid"]
+type = "int"
+min = 0
+max = 30
+step = 1
+desc = "how high the unexplored black sits over the highest tree trunk or roof near it (iteration 154: over a smoothed top, not the ground; 4 m clears the crowns)"
+
+["rules.sight.fog_shot_reveal"]
+type = "float"
+min = 0
+max = 6
+step = 0.5
+desc = "seconds a raider's shot gives its place away (near the radio ring)"
+
+["rules.sight.fog_unknown"]
+type = "float"
+min = 0
+max = 1
+step = 0.01
+desc = "how black the ground nobody has explored yet (1: solid, as in a classic RTS)"
+
+["rules.sight.posture_memory"]
+type = "int"
+min = 1
+max = 30
+step = 1
+desc = "seconds a squad counts as 'shot at' (the Rispondi al fuoco rule of engagement)"
+
+["rules.sight.run_acc"]
+type = "float"
+min = 0.2
+max = 1
+step = 0.05
+desc = "a running soldier's aim, x"
+
+["rules.sight.run_speed"]
+type = "float"
+min = 1
+max = 2.5
+step = 0.05
+desc = "a soldier's speed in the Di corsa gait, the usual one (iteration 114: was 1.4 and held fire on the move; now it fires, worse: run_acc)"
+
+["rules.sight.sight_range"]
+type = "int"
+min = 10
+max = 80
+step = 1
+desc = "how far any soldier spots enemies"
+
+["rules.sight.stealth_speed"]
+type = "float"
+min = 0.3
+max = 1
+step = 0.05
+desc = "a soldier's speed in the Furtiva gait"
+
+["rules.sight.tank_sight"]
+type = "int"
+min = 10
+max = 120
+step = 1
+desc = "how far the command tank's crew spots enemies"
+
+["rules.soldiers.ambush_bonus"]
+type = "float"
+min = 1
+max = 3
+step = 0.1
+desc = "aim multiplier for 4 s after an ambush springs"
+
+["rules.soldiers.ambush_reveal"]
+type = "int"
+min = 2
+max = 30
+step = 1
+desc = "raiders see an unsprung ambush only this close"
+
+["rules.soldiers.ambush_trigger"]
+type = "float"
+min = 0.2
+max = 1
+step = 0.05
+desc = "an ambush opens fire when the enemy is within this share of its range"
+
+["rules.soldiers.climb_anim"]
+type = "float"
+min = 0.5
+max = 8
+step = 0.1
+desc = "radians of the climbing stroke per metre climbed (the hands' pace on a rock face)"
+
+["rules.soldiers.climb_cost"]
+type = "float"
+min = 0.2
+max = 6
+step = 0.1
+desc = "path cost per metre climbed (higher: they look longer for a way round)"
+
+["rules.soldiers.climb_max"]
+type = "int"
+min = 2
+max = 30
+step = 1
+desc = "the tallest natural rock face a sniper or a scout scales (m)"
+
+["rules.soldiers.climb_rate"]
+type = "float"
+min = 0.2
+max = 4
+step = 0.1
+desc = "metres a second up or down a rock face"
+
+["rules.soldiers.cover_blast"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "blast damage multiplier for infantry in heavy cover from the blast side"
+
+["rules.soldiers.cover_blast_light"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "blast damage multiplier behind light cover (sandbags, junk)"
+
+["rules.soldiers.cover_chip"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "chance a miss chips a soft cover voxel"
+
+["rules.soldiers.cover_factor"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "hit chance multiplier when in cover"
+
+["rules.soldiers.cover_light"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "hit chance multiplier behind light cover (sandbags, junk, a 1-voxel ledge)"
+
+["rules.soldiers.cover_show"]
+type = "int"
+min = 2
+max = 12
+step = 1
+desc = "metres around the mouse the cover map shows (command mode, infantry selected)"
+
+["rules.soldiers.fallen_show"]
+type = "float"
+min = 0
+max = 15
+step = 0.5
+desc = "seconds a fallen soldier stays crossed out on his squad's card before he leaves it"
+
+["rules.soldiers.inf_speed"]
+type = "float"
+min = 1
+max = 10
+step = 0.1
+desc = "units/s"
+
+["rules.soldiers.mg_damage"]
+type = "int"
+min = 1
+max = 30
+step = 1
+desc = "TODO: describe"
+
+["rules.soldiers.mortar_scatter"]
+type = "float"
+min = 0
+max = 10
+step = 0.25
+desc = "landing error, units"
+
+["rules.soldiers.rifle_damage"]
+type = "int"
+min = 1
+max = 50
+step = 1
+desc = "TODO: describe"
+
+["rules.soldiers.sniper_damage"]
+type = "int"
+min = 5
+max = 100
+step = 1
+desc = "TODO: describe"
+
+["rules.soldiers.sniper_range"]
+type = "int"
+min = 10
+max = 90
+step = 1
+desc = "TODO: describe"
+
+["rules.soldiers.sniper_sight"]
+type = "int"
+min = 20
+max = 100
+step = 1
+desc = "how far a sniper spots enemies"
+
+["rules.soldiers.sniper_standoff"]
+type = "int"
+min = 8
+max = 50
+step = 1
+desc = "a sniper keeps this far from the enemy"
+
+["rules.soldiers.suppress_acc"]
+type = "float"
+min = 0.1
+max = 1
+step = 0.05
+desc = "aim while pinned down"
+
+["rules.soldiers.suppress_speed"]
+type = "float"
+min = 0.2
+max = 1
+step = 0.05
+desc = "speed while pinned down"
+
+["rules.soldiers.suppress_time"]
+type = "float"
+min = 0.5
+max = 8
+step = 0.5
+desc = "seconds a machine-gun burst pins infantry down"
+
+["rules.soldiers.turret_return"]
+type = "float"
+min = 0.2
+max = 6
+step = 0.1
+desc = "rad/s an idle vehicle turret swings back to the front"
+
+["rules.soldiers.unstick_time"]
+type = "float"
+min = 0.5
+max = 6
+step = 0.1
+desc = "seconds without headway before a unit looks for another way"
+
+["rules.squads.bld_fire_leave"]
+type = "int"
+min = 1
+max = 20
+step = 1
+desc = "fires in the building that make them leave"
+
+["rules.squads.bld_fire_mor"]
+type = "int"
+min = 0
+max = 50
+step = 1
+desc = "morale they lose leaving a burning building"
+
+["rules.squads.bld_leave"]
+type = "float"
+min = 0.3
+max = 1
+step = 0.05
+desc = "share of the walls below which, under fire, they leave (above garrison_ruin)"
+
+["rules.squads.bld_look"]
+type = "int"
+min = 10
+max = 120
+step = 5
+desc = "how far the soldiers inside look for the enemy to face"
+
+["rules.squads.bld_repos"]
+type = "float"
+min = 1
+max = 20
+step = 0.5
+desc = "seconds between the soldiers' moves to better places inside"
+
+["rules.squads.bld_tick"]
+type = "float"
+min = 0.2
+max = 5
+step = 0.1
+desc = "iteration 118: seconds between checks of every held building"
+
+["rules.squads.cqb_dmg"]
+type = "int"
+min = 5
+max = 100
+step = 1
+desc = "damage of a hit inside"
+
+["rules.squads.cqb_hit"]
+type = "float"
+min = 0.05
+max = 1
+step = 0.05
+desc = "close quarters: chance a soldier inside hits an enemy inside, each tick"
+
+["rules.squads.cqb_stun_k"]
+type = "float"
+min = 1
+max = 3
+step = 0.1
+desc = "x against a stunned man"
+
+["rules.squads.flash_fuse"]
+type = "float"
+min = 0.3
+max = 4
+step = 0.1
+desc = "seconds before it goes off"
+
+["rules.squads.flash_mor"]
+type = "int"
+min = 0
+max = 60
+step = 1
+desc = "morale it takes from them"
+
+["rules.squads.flash_r"]
+type = "float"
+min = 1
+max = 10
+step = 0.5
+desc = "and those outside within this many metres"
+
+["rules.squads.flash_throw"]
+type = "float"
+min = 1
+max = 12
+step = 0.5
+desc = "from how near the door it is thrown"
+
+["rules.squads.flash_time"]
+type = "float"
+min = 1
+max = 12
+step = 0.5
+desc = "seconds the enemies inside are stunned (no fire)"
+
+["rules.squads.garrison_cap"]
+type = "int"
+min = 1
+max = 12
+step = 1
+desc = "most soldiers one building takes"
+
+["rules.squads.garrison_hurt"]
+type = "int"
+min = 0
+max = 50
+step = 1
+desc = "damage to each soldier thrown out by a collapse   // steepest smoothed rise between cells the tank takes (map report)"
+
+["rules.squads.garrison_ruin"]
+type = "float"
+min = 0.1
+max = 0.9
+step = 0.05
+desc = "share of its walls left below which a building throws its soldiers out"
+
+["rules.squads.smart_soldiers"]
+type = "int"
+min = 0
+max = 1
+step = 1
+desc = "1 = soldiers score cover against every threat and take positions by role"
+
+["rules.squads.squad_flashes"]
+type = "int"
+min = 0
+max = 6
+step = 1
+desc = "flashbangs each squad has per sector"
+
+["rules.squads.storm_time"]
+type = "int"
+min = 10
+max = 120
+step = 5
+desc = "seconds an assault may take before it is called off"
+
+["rules.tactics.ai_bld_level"]
+type = "int"
+min = 0
+max = 9
+step = 1
+desc = "squad level that takes buildings on its own"
+
+["rules.tactics.ai_bld_range"]
+type = "int"
+min = 4
+max = 40
+step = 1
+desc = "how far it looks for one"
+
+["rules.tactics.ai_broken_k"]
+type = "float"
+min = 1
+max = 6
+step = 0.5
+desc = "a man running away: later"
+
+["rules.tactics.ai_exp_k"]
+type = "float"
+min = 0
+max = 0.2
+step = 0.01
+desc = "per level (0-9): how much sooner and readier a soldier repositions (iteration 66)"
+
+["rules.tactics.ai_foe_rocket_men"]
+type = "float"
+min = 1
+max = 6
+step = 0.5
+desc = "iteration 125: a raider rocket man keeps his rockets for hulls: men this x later"
+
+["rules.tactics.ai_high_k"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "per level: how much he wants height"
+
+["rules.tactics.ai_light_veh_k"]
+type = "float"
+min = 1
+max = 6
+step = 0.5
+desc = "a light hull rifles only dent: later (more the thicker)"
+
+["rules.tactics.ai_min_hurt"]
+type = "float"
+min = 0
+max = 0.5
+step = 0.01
+desc = "iteration 124: our soldiers ignore a hull their rounds hurt less than this share"
+
+["rules.tactics.ai_retreat_alive"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "share of the squad left, hurt, that makes it fall back"
+
+["rules.tactics.ai_retreat_odds"]
+type = "float"
+min = 1
+max = 6
+step = 0.5
+desc = "or enemies near it (vehicles x3) per soldier"
+
+["rules.tactics.ai_sense_cd"]
+type = "int"
+min = 2
+max = 120
+step = 1
+desc = "seconds between a squad's own decisions (a building, a retreat)"
+
+["rules.tactics.ai_sniper_inf_k"]
+type = "float"
+min = 0.1
+max = 1
+step = 0.05
+desc = "a sniper's pick of men over hulls"
+
+["rules.tactics.ai_threat_k"]
+type = "float"
+min = 0.1
+max = 1
+step = 0.05
+desc = "a machine gunner, rocketeer, sniper, mortar, flamer or bomber: this x his distance², sooner"
+
+["rules.tactics.ambush_groups"]
+type = "int"
+min = 0
+max = 4
+step = 1
+desc = "most ambush groups at the chokepoints in a sector (none in the first sector)"
+
+["rules.tactics.ambush_leash"]
+type = "int"
+min = 6
+max = 40
+step = 1
+desc = "how far an ambush group follows from its post"
+
+["rules.tactics.at_flank_ang"]
+type = "int"
+min = 60
+max = 180
+step = 5
+desc = "where our anti-tank soldier goes round a hull: degrees off its front (180: dead astern)"
+
+["rules.tactics.bld_facade_out"]
+type = "float"
+min = 0
+max = 2
+step = 0.1
+desc = "how far outside the wall a building's sector starts (clear of its own walls)"
+
+["rules.tactics.bld_fire_h"]
+type = "float"
+min = 0.5
+max = 4
+step = 0.25
+desc = "height over a building's floor its men fire from: where a building's order arrow and cone sit"
+
+["rules.tactics.bld_roof"]
+type = "float"
+min = 0
+max = 8
+step = 0.5
+desc = "metres over a building's walls its roof may rise (the silhouette a click on it hits)"
+
+["rules.tactics.bld_snap"]
+type = "float"
+min = 0
+max = 3
+step = 0.25
+desc = "metres before a building's box along the mouse ray that still count as the building"
+
+["rules.tactics.body_file_gap"]
+type = "float"
+min = 0.8
+max = 3
+step = 0.1
+desc = "metres between men filing along the leader's steps"
+
+["rules.tactics.body_step_h"]
+type = "float"
+min = 0.5
+max = 2
+step = 0.1
+desc = "a rise this high between the leader and a slot: not open, file instead"
+
+["rules.tactics.bound_time"]
+type = "float"
+min = 2
+max = 15
+step = 0.5
+desc = "fire and movement: seconds each half moves while the other fires"
+
+["rules.tactics.bounding"]
+type = "int"
+min = 0
+max = 1
+step = 1
+desc = "1 = squads ordered to move under fire advance in bounds, half covering"
+
+["rules.tactics.callfire_cd"]
+type = "int"
+min = 5
+max = 60
+step = 1
+desc = "seconds between one squad's calls for fire"
+
+["rules.tactics.callfire_k"]
+type = "float"
+min = 0.1
+max = 1
+step = 0.05
+desc = "our others weigh the called enemy as this much nearer"
+
+["rules.tactics.callfire_keep"]
+type = "int"
+min = 5
+max = 60
+step = 1
+desc = "seconds the called enemy stays marked"
+
+["rules.tactics.circle_radius"]
+type = "int"
+min = 8
+max = 35
+step = 1
+desc = "the distance technicals circle their target at"
+
+["rules.tactics.cover_blink"]
+type = "float"
+min = 0.5
+max = 6
+step = 0.5
+desc = "seconds a shield blinks after its cover crumbles"
+
+["rules.tactics.cover_margin"]
+type = "int"
+min = 0
+max = 15
+step = 1
+desc = "how much better a spot must score before a unit moves to it"
+
+["rules.tactics.cover_rethink"]
+type = "float"
+min = 1
+max = 8
+step = 0.5
+desc = "seconds between a unit's looks for a better position"
+
+["rules.tactics.cover_shields"]
+type = "int"
+min = 0
+max = 1
+step = 1
+desc = "TODO: describe"
+
+["rules.tactics.cover_tight_ahead"]
+type = "float"
+min = 0
+max = 4
+step = 0.5
+desc = "and never more than this past it along the arrow"
+
+["rules.tactics.cover_tight_r"]
+type = "float"
+min = 1
+max = 6
+step = 0.5
+desc = "iteration 122: a dragged order looks for cover only this near the point"
+
+["rules.tactics.drag_px"]
+type = "int"
+min = 8
+max = 60
+step = 2
+desc = "iteration 131: pixels the mouse must go with the right button down before it is a drag (a hurried click stays a click)"
+
+["rules.tactics.escape_r"]
+type = "int"
+min = 3
+max = 25
+step = 1
+desc = "a soldier falling back keeps this far round each enemy he sees"
+
+["rules.tactics.escort_cover_r"]
+type = "float"
+min = 2
+max = 12
+step = 0.5
+desc = "the cover looked for this far from the post"
+
+["rules.tactics.escort_gap"]
+type = "float"
+min = 0.8
+max = 3
+step = 0.1
+desc = "metres between the men at a post"
+
+["rules.tactics.escort_off"]
+type = "float"
+min = 1
+max = 6
+step = 0.2
+desc = "metres from the hull's edge to a post"
+
+["rules.tactics.escort_posts"]
+type = "int"
+min = 0
+max = 1
+step = 1
+desc = "0: the old loose ring behind the tank"
+
+["rules.tactics.escort_settle"]
+type = "float"
+min = 0.3
+max = 4
+step = 0.1
+desc = "seconds the tank stands before they go to cover"
+
+["rules.tactics.escort_stack"]
+type = "float"
+min = 2
+max = 8
+step = 0.2
+desc = "iteration 184: a second squad on the same post stands this much further out"
+
+["rules.tactics.eye_h"]
+type = "float"
+min = 0.5
+max = 2.5
+step = 0.1
+desc = "a man's eye over what he stands on"
+
+["rules.tactics.ff_lane"]
+type = "float"
+min = 0.2
+max = 1.5
+step = 0.05
+desc = "half-width of a man in a round's way"
+
+["rules.tactics.ff_safe"]
+type = "float"
+min = 0
+max = 6
+step = 0.5
+desc = "friendly fire: nobody within this of the shooter is hit by his round or blocks him"
+
+["rules.tactics.ff_stray"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "chance a missed round hits the first man in its way"
+
+["rules.tactics.flank_dist"]
+type = "int"
+min = 8
+max = 30
+step = 1
+desc = "how far to the side of the target the flankers go"
+
+["rules.tactics.flank_share"]
+type = "float"
+min = 0
+max = 0.6
+step = 0.02
+desc = "share of a raider group's riflemen sent round the flank"
+
+["rules.tactics.foe_ambush_kill"]
+type = "int"
+min = 8
+max = 60
+step = 1
+desc = "a hidden ambush holds its fire until a target is this close"
+
+["rules.tactics.foe_ambush_seen"]
+type = "int"
+min = 4
+max = 40
+step = 1
+desc = "until it opens fire an ambush shows only this close (a scout 1.6 times as far)"
+
+["rules.tactics.foe_band"]
+type = "float"
+min = 0.3
+max = 1
+step = 0.05
+desc = "raiders on foot hold at this share of their weapon's range (iteration 67)"
+
+["rules.tactics.foe_bld_range"]
+type = "int"
+min = 0
+max = 30
+step = 1
+desc = "a raider takes a free building with its door this close"
+
+["rules.tactics.foe_cover_r"]
+type = "int"
+min = 3
+max = 14
+step = 1
+desc = "how far round a raider looks for cover"
+
+["rules.tactics.foe_high_k"]
+type = "float"
+min = 0
+max = 3
+step = 0.1
+desc = "score a raider gives each metre of height"
+
+["rules.tactics.foe_nade_cd"]
+type = "int"
+min = 3
+max = 30
+step = 1
+desc = "seconds between an elite rifleman's grenades"
+
+["rules.tactics.foe_q_down"]
+type = "float"
+min = 0
+max = 0.6
+step = 0.05
+desc = "and one below"
+
+["rules.tactics.foe_q_up"]
+type = "float"
+min = 0
+max = 0.6
+step = 0.05
+desc = "iteration 127: chance a group is one quality above its tier (doctrine.js)"
+
+["rules.tactics.foe_veh_band"]
+type = "float"
+min = 0.3
+max = 1
+step = 0.05
+desc = "an enemy vehicle stops at this share of its gun's range once it sees its target"
+
+["rules.tactics.form_catch_d"]
+type = "int"
+min = 3
+max = 20
+step = 1
+desc = "a following unit this far from its slot in the tank's formation hurries"
+
+["rules.tactics.form_catch_speed"]
+type = "float"
+min = 1
+max = 1.8
+step = 0.05
+desc = "how much it hurries"
+
+["rules.tactics.form_col_speed"]
+type = "float"
+min = 1
+max = 1.4
+step = 0.05
+desc = "a column on the march moves this much faster"
+
+["rules.tactics.form_gap"]
+type = "float"
+min = 1
+max = 4
+step = 0.1
+desc = "metres between soldiers in a formation (iteration 68)"
+
+["rules.tactics.form_join"]
+type = "int"
+min = 2
+max = 15
+step = 1
+desc = "the leader this close to the end: the formation breaks and each goes to his place"
+
+["rules.tactics.form_lead"]
+type = "float"
+min = 0
+max = 4
+step = 0.2
+desc = "the march slots are set this far ahead of the leader, so the men keep pace with him"
+
+["rules.tactics.form_lead_speed"]
+type = "float"
+min = 0.5
+max = 1
+step = 0.05
+desc = "the leader of a formation walks this much slower, so his men keep up"
+
+["rules.tactics.form_line_acc"]
+type = "float"
+min = 1
+max = 1.5
+step = 0.05
+desc = "a line's aim at targets ahead of it"
+
+["rules.tactics.form_line_flank"]
+type = "float"
+min = 1
+max = 1.6
+step = 0.05
+desc = "damage a line takes from the flank or back"
+
+["rules.tactics.form_radio_k"]
+type = "float"
+min = 0.3
+max = 0.9
+step = 0.05
+desc = "the tank's formation fits within this share of the radio's reach"
+
+["rules.tactics.form_sq_gap"]
+type = "int"
+min = 5
+max = 18
+step = 1
+desc = "metres between the squads following the tank in its formation"
+
+["rules.tactics.form_veh_gap"]
+type = "float"
+min = 3
+max = 10
+step = 0.5
+desc = "metres between a squad's vehicles in a formation"
+
+["rules.tactics.form_wait_lag"]
+type = "float"
+min = 1
+max = 8
+step = 0.5
+desc = "a man this far behind his slot makes the leader wait"
+
+["rules.tactics.form_wait_speed"]
+type = "float"
+min = 0.1
+max = 1
+step = 0.05
+desc = "the leader's pace while he waits"
+
+["rules.tactics.form_wedge_acc"]
+type = "float"
+min = 1
+max = 1.3
+step = 0.05
+desc = "a wedge's or an echelon's aim"
+
+["rules.tactics.friendly_fire"]
+type = "int"
+min = 0
+max = 1
+step = 1
+desc = "iteration 170 (the director: \"togli il fuoco amico, è fin troppo punitivo\"): 0 = nobody is hurt by his own side (rounds, blasts, fire, the salvo's back-blast) and nobody holds fire for a friend in the line; 1 = iteration 125's friendly fire"
+
+["rules.tactics.guard_counter"]
+type = "int"
+min = 5
+max = 60
+step = 1
+desc = "a camp's riflemen leave their posts only when the enemy is this close to the camp's centre"
+
+["rules.tactics.guard_r"]
+type = "int"
+min = 2
+max = 15
+step = 1
+desc = "how far round his post a guard looks for cover"
+
+["rules.tactics.guard_rocket_k"]
+type = "float"
+min = 0.05
+max = 1
+step = 0.05
+desc = "...weighs this much nearer to our infantry: they take him first"
+
+["rules.tactics.guard_tank_r"]
+type = "int"
+min = 5
+max = 60
+step = 1
+desc = "a rocket man this close to the tank..."
+
+["rules.tactics.h_off"]
+type = "float"
+min = 0
+max = 3
+step = 0.05
+desc = "score lost for each metre away from that height"
+
+["rules.tactics.h_steep"]
+type = "float"
+min = 0.1
+max = 2
+step = 0.05
+desc = "never higher than this times the distance to the enemy (he would be under the sill)"
+
+["rules.tactics.hd_gun_h"]
+type = "float"
+min = 1.5
+max = 4
+step = 0.1
+desc = "the gun's height for the check that it still sees its target"
+
+["rules.tactics.hd_max"]
+type = "float"
+min = 1
+max = 4
+step = 0.1
+desc = "...and no more than this, so the gun clears it"
+
+["rules.tactics.hd_min"]
+type = "float"
+min = 0.3
+max = 2
+step = 0.1
+desc = "the crest in front rises at least this much above the hull's ground..."
+
+["rules.tactics.hd_on"]
+type = "int"
+min = 0
+max = 1
+step = 1
+desc = "vehicles look for hull-down spots (0: never)"
+
+["rules.tactics.hd_rethink"]
+type = "float"
+min = 1
+max = 15
+step = 0.5
+desc = "seconds between its looks"
+
+["rules.tactics.hd_seek"]
+type = "int"
+min = 3
+max = 25
+step = 1
+desc = "how far a vehicle looks for a hull-down spot (14: half the places have one in reach)"
+
+["rules.tactics.hd_taken"]
+type = "float"
+min = 0.1
+max = 1
+step = 0.05
+desc = "share of each hit a hull-down vehicle takes from the side it is covered on"
+
+["rules.tactics.hpref_at"]
+type = "float"
+min = 0
+max = 20
+step = 0.5
+desc = "the anti-tank a storey or two up, over a hull's thin roof"
+
+["rules.tactics.hpref_eng"]
+type = "float"
+min = 0
+max = 20
+step = 0.5
+desc = "TODO: describe"
+
+["rules.tactics.hpref_medic"]
+type = "float"
+min = 0
+max = 20
+step = 0.5
+desc = "the medic and the engineer on the ground floor, by the door"
+
+["rules.tactics.hpref_mg"]
+type = "float"
+min = 0
+max = 20
+step = 0.5
+desc = "the machine gunner low, for grazing fire"
+
+["rules.tactics.hpref_rifle"]
+type = "float"
+min = 0
+max = 20
+step = 0.5
+desc = "the rest (rifles, scouts, recruits, the radio)"
+
+["rules.tactics.hpref_sniper"]
+type = "int"
+min = 0
+max = 60
+step = 1
+desc = "iteration 132: the height (m) each trade wants in a building: the sniper as high as he can"
+
+["rules.tactics.lead_hp"]
+type = "float"
+min = 1
+max = 2.5
+step = 0.1
+desc = "a squad leader's health, times a man's"
+
+["rules.tactics.lead_mor"]
+type = "int"
+min = 0
+max = 100
+step = 5
+desc = "morale his men lose when he falls (x1.6 rabble, x1 raiders, x0.7 militia, x0.4 veterans, x0.25 elite)"
+
+["rules.tactics.lead_repl_3"]
+type = "int"
+min = 2
+max = 60
+step = 1
+desc = "seconds before the militia name a new leader"
+
+["rules.tactics.lead_repl_4"]
+type = "int"
+min = 2
+max = 60
+step = 1
+desc = "the veterans"
+
+["rules.tactics.lead_repl_5"]
+type = "int"
+min = 1
+max = 60
+step = 1
+desc = "the elite"
+
+["rules.tactics.leash"]
+type = "int"
+min = 5
+max = 80
+step = 1
+desc = "how far camp raiders chase from home"
+
+["rules.tactics.order_walk_max"]
+type = "int"
+min = 10
+max = 120
+step = 5
+desc = "seconds a squad may take to board or go into a building before it gives up"
+
+["rules.tactics.q1_scatter"]
+type = "float"
+min = 0.1
+max = 0.8
+step = 0.05
+desc = "the share of a rabble band lost before it scatters"
+
+["rules.tactics.q5_band"]
+type = "float"
+min = 0.3
+max = 1
+step = 0.05
+desc = "the elite's fighting distance, times the others': close enough to throw grenades"
+
+["rules.tactics.recon_ahead"]
+type = "int"
+min = 10
+max = 60
+step = 1
+desc = "metres ahead of the tank a squad on recon goes"
+
+["rules.tactics.recon_resume"]
+type = "int"
+min = 3
+max = 40
+step = 1
+desc = "seconds without a contact before the recon squad goes on"
+
+["rules.tactics.recon_step"]
+type = "int"
+min = 3
+max = 20
+step = 1
+desc = "the tank moves this far before the recon squad moves on to a new point"
+
+["rules.tactics.reinforce_delay"]
+type = "int"
+min = 0
+max = 30
+step = 1
+desc = "seconds their radioman needs on the radio before help is sent (kill him first and none comes)"
+
+["rules.tactics.reinforce_loss"]
+type = "float"
+min = 0.1
+max = 0.9
+step = 0.05
+desc = "losses at which a raider group calls the nearest calm group"
+
+["rules.tactics.reinforce_range"]
+type = "int"
+min = 20
+max = 200
+step = 5
+desc = "how far that call reaches"
+
+["rules.tactics.rel_grace"]
+type = "float"
+min = 0
+max = 0.5
+step = 0.01
+desc = "iteration 135: seconds a released right button must stay up before the order goes (a bouncing button pressed again within it carries on the drag)"
+
+["rules.tactics.retreat_loss"]
+type = "float"
+min = 0.3
+max = 1
+step = 0.05
+desc = "losses at which a raider group falls back"
+
+["rules.tactics.retreat_speed"]
+type = "float"
+min = 1
+max = 1.8
+step = 0.05
+desc = "falling back on the tank, the soldiers run this much faster (iteration 70)"
+
+["rules.tactics.retreat_time"]
+type = "int"
+min = 5
+max = 60
+step = 1
+desc = "seconds a beaten group stays back before fighting on"
+
+["rules.tactics.rocket_block_say"]
+type = "int"
+min = 3
+max = 60
+step = 1
+desc = "iteration 170: seconds between two radio calls of a rocket man with no shot"
+
+["rules.tactics.rocket_clear_end"]
+type = "float"
+min = 0
+max = 6
+step = 0.5
+desc = "iteration 170: a man's rocket is launched only when its path is clear to within this of the target"
+
+["rules.tactics.rocket_window"]
+type = "int"
+min = 0
+max = 20
+step = 1
+desc = "iteration 170: in a building, the score of a window the rocket goes out of (against the height he likes, 1 a metre off)"
+
+["rules.tactics.sector_arc_sniper"]
+type = "int"
+min = 15
+max = 120
+step = 5
+desc = "iteration 121: degrees of a sniper squad's sector (sectors.js)"
+
+["rules.tactics.sector_close"]
+type = "int"
+min = 0
+max = 30
+step = 1
+desc = "an enemy this close is answered even outside the sector"
+
+["rules.tactics.sight_alpha"]
+type = "float"
+min = 0.05
+max = 1
+step = 0.01
+desc = "how strong the paint is near the eye (it fades to a third at the reach)"
+
+["rules.tactics.sight_cell"]
+type = "float"
+min = 0.25
+max = 2
+step = 0.25
+desc = "the side of a painted square of ground or roof"
+
+["rules.tactics.sight_rays"]
+type = "int"
+min = 16
+max = 400
+step = 8
+desc = "at most this many rays from each eye over the arc"
+
+["rules.tactics.sight_redraw"]
+type = "float"
+min = 0.03
+max = 1
+step = 0.01
+desc = "seconds between two workings-out of a sight while it changes"
+
+["rules.tactics.sight_step"]
+type = "float"
+min = 0.25
+max = 2
+step = 0.25
+desc = "iteration 132: metres between the steps along each ray of a painted sight"
+
+["rules.tactics.smart_raiders"]
+type = "int"
+min = 0
+max = 1
+step = 1
+desc = "1 = raider groups pin, flank, use buildings, call help and fall back"
+
+["rules.tactics.smoke_nade_r"]
+type = "float"
+min = 2
+max = 10
+step = 0.5
+desc = "the smoke cloud's radius"
+
+["rules.tactics.smoke_nade_time"]
+type = "int"
+min = 4
+max = 60
+step = 1
+desc = "seconds the smoke lasts"
+
+["rules.tactics.smoke_throw"]
+type = "int"
+min = 8
+max = 40
+step = 1
+desc = "how far a soldier throws a smoke grenade"
+
+["rules.tactics.squad_body"]
+type = "int"
+min = 0
+max = 1
+step = 1
+desc = "0: each man his own path, as before"
+
+["rules.tactics.squad_smokes"]
+type = "int"
+min = 0
+max = 6
+step = 1
+desc = "smoke grenades each squad has per sector"
+
+["rules.tactics.supp_area_r"]
+type = "float"
+min = 2
+max = 12
+step = 0.5
+desc = "metres round the arrow's tip a suppressed sector pins down"
+
+["rules.tactics.task_time"]
+type = "int"
+min = 10
+max = 120
+step = 5
+desc = "seconds a soldier keeps at a task the player gave before giving up (iteration 71)"
+
+["rules.tactics.turn_r"]
+type = "float"
+min = 1
+max = 10
+step = 0.5
+desc = "iteration 128: a bearing dragged within this of the squad turns it in place"
+
+["rules.tactics.veh_corner_r"]
+type = "float"
+min = 0.5
+max = 5
+step = 0.5
+desc = "iteration 122: how wide a berth the new way gives a corner the hull could not turn at"
+
+["rules.tactics.veh_cover_reach"]
+type = "float"
+min = 1
+max = 4
+step = 0.1
+desc = "a man this far past a vehicle's radius, with it between him and the shooter, is in heavy cover (was 1.5)"
+
+["rules.tactics.veh_pivot_wait"]
+type = "float"
+min = 0.3
+max = 5
+step = 0.1
+desc = "seconds a pivot blocked by a wall waits before backing out for a new way"
+
+["rules.tactics.veh_reverse_d"]
+type = "int"
+min = 0
+max = 40
+step = 1
+desc = "iteration 122: a vehicle told to face the other way backs up only this last stretch (0: never, it turns once there)"
+
+["rules.tactics.veh_unwedge"]
+type = "float"
+min = 0.3
+max = 4
+step = 0.1
+desc = "iteration 122: how far a hull wedged both ways may ease off the wall"
+
+["rules.tactics.watch_acc"]
+type = "float"
+min = 1
+max = 1.6
+step = 0.05
+desc = "aim of a squad set in its sector"
+
+["rules.tactics.watch_arc"]
+type = "int"
+min = 30
+max = 180
+step = 5
+desc = "degrees of the sector a watching squad covers"
+
+["rules.tactics.watch_draw"]
+type = "int"
+min = 8
+max = 40
+step = 1
+desc = "metres of the sector's fan drawn on the ground"
+
+["rules.tank.aim_time"]
+type = "float"
+min = 0.1
+max = 4
+step = 0.05
+desc = "seconds for the circle to close by ~63%"
+
+["rules.tank.aligned_deg"]
+type = "float"
+min = 0.2
+max = 10
+step = 0.2
+desc = "turret counts as \"on target\" under this"
+
+["rules.tank.board_radius"]
+type = "float"
+min = 1
+max = 8
+step = 0.5
+desc = "how close to the hull infantry climb in"
+
+["rules.tank.cannon_blast"]
+type = "float"
+min = 0.5
+max = 5
+step = 0.1
+desc = "explosion radius, voxels"
+
+["rules.tank.cannon_damage"]
+type = "int"
+min = 20
+max = 400
+step = 5
+desc = "direct hit damage"
+
+["rules.tank.cannon_reload"]
+type = "float"
+min = 0.3
+max = 8
+step = 0.1
+desc = "seconds"
+
+["rules.tank.crush_speed"]
+type = "float"
+min = 0
+max = 10
+step = 0.5
+desc = "speed above which the tank crushes infantry"
+
+["rules.tank.gun_depress"]
+type = "int"
+min = 0
+max = 20
+step = 1
+desc = "deg the gun can dip under the hull"
+
+["rules.tank.gun_elev_max"]
+type = "int"
+min = 5
+max = 70
+step = 1
+desc = "deg the gun can rise over the hull"
+
+["rules.tank.gun_elev_speed"]
+type = "int"
+min = 5
+max = 120
+step = 5
+desc = "deg/s the main gun rises or dips toward the shot's angle"
+
+["rules.tank.hull_apc_armor"]
+type = "float"
+min = 0.5
+max = 3
+step = 0.05
+desc = "TODO: describe"
+
+["rules.tank.hull_apc_hp"]
+type = "float"
+min = 0.2
+max = 2
+step = 0.05
+desc = "TODO: describe"
+
+["rules.tank.hull_apc_seats"]
+type = "int"
+min = 0
+max = 12
+step = 1
+desc = "TODO: describe"
+
+["rules.tank.hull_apc_speed"]
+type = "float"
+min = 0.5
+max = 2.5
+step = 0.05
+desc = "TODO: describe"
+
+["rules.tank.hull_apc_turn"]
+type = "float"
+min = 0.5
+max = 2.5
+step = 0.05
+desc = "TODO: describe"
+
+["rules.tank.hull_light_armor"]
+type = "float"
+min = 0.5
+max = 3
+step = 0.05
+desc = "damage taken, x"
+
+["rules.tank.hull_light_hp"]
+type = "float"
+min = 0.2
+max = 2
+step = 0.05
+desc = "TODO: describe"
+
+["rules.tank.hull_light_seats"]
+type = "int"
+min = 0
+max = 12
+step = 1
+desc = "TODO: describe"
+
+["rules.tank.hull_light_speed"]
+type = "float"
+min = 0.5
+max = 2.5
+step = 0.05
+desc = "TODO: describe"
+
+["rules.tank.hull_light_turn"]
+type = "float"
+min = 0.5
+max = 2.5
+step = 0.05
+desc = "TODO: describe"
+
+["rules.tank.hull_mbt_seats"]
+type = "int"
+min = 0
+max = 12
+step = 1
+desc = "infantry it carries before parts"
+
+["rules.tank.march_speed"]
+type = "float"
+min = 2
+max = 8
+step = 0.1
+desc = "the tank's infantry pace (the default; Caps Lock: full speed, Shift held: the other one)"
+
+["rules.tank.radio_range"]
+type = "int"
+min = 8
+max = 120
+step = 1
+desc = "base radio radius, units"
+
+["rules.tank.raider_flee"]
+type = "int"
+min = 0
+max = 30
+step = 1
+desc = "raiders on foot dive aside from a hull driving at them within this"
+
+["rules.tank.rpg_flank_angle"]
+type = "int"
+min = 0
+max = 180
+step = 5
+desc = "a rocket man fires once this far off a vehicle's nose (degrees): its flank or rear"
+
+["rules.tank.shell_gravity"]
+type = "int"
+min = 0
+max = 40
+step = 1
+desc = "units/s^2 (arc of the shell)"
+
+["rules.tank.shell_speed"]
+type = "int"
+min = 20
+max = 150
+step = 5
+desc = "units/s"
+
+["rules.tank.small_arms_vs_tank"]
+type = "float"
+min = 0
+max = 1
+step = 0.01
+desc = "share of rifle/MG damage that gets through"
+
+["rules.tank.spread_fire"]
+type = "float"
+min = 0
+max = 0.3
+step = 0.005
+desc = "radians added by each shot"
+
+["rules.tank.spread_long"]
+type = "float"
+min = 1
+max = 3
+step = 0.1
+desc = "the cannon's scatter is an ellipse this many times longer (along the shot) than wide, same area as the circle"
+
+["rules.tank.spread_min"]
+type = "float"
+min = 0
+max = 0.1
+step = 0.002
+desc = "radians, standing still and settled"
+
+["rules.tank.spread_move"]
+type = "float"
+min = 0
+max = 0.3
+step = 0.005
+desc = "radians added at full speed"
+
+["rules.tank.spread_turn"]
+type = "float"
+min = 0
+max = 0.3
+step = 0.005
+desc = "radians added while hull or turret turns"
+
+["rules.tank.tank_accel"]
+type = "float"
+min = 1
+max = 20
+step = 0.5
+desc = "units/s^2"
+
+["rules.tank.tank_armor"]
+type = "float"
+min = 0
+max = 0.9
+step = 0.05
+desc = "fraction of heavy damage blocked"
+
+["rules.tank.tank_climb"]
+type = "float"
+min = 0.5
+max = 3
+step = 0.05
+desc = "max step one point of the hull can climb at once (voxels)"
+
+["rules.tank.tank_glance"]
+type = "int"
+min = 0
+max = 180
+step = 5
+desc = "deg/s the hull steers itself off a corner it is caught on"
+
+["rules.tank.tank_ground_climb"]
+type = "float"
+min = 1
+max = 4
+step = 0.1
+desc = "max step on natural ground (a slope, not a wall) for the tank and vehicle paths (voxels)"
+
+["rules.tank.tank_hp"]
+type = "int"
+min = 50
+max = 1500
+step = 10
+desc = "base integrity"
+
+["rules.tank.tank_reverse"]
+type = "float"
+min = 1
+max = 10
+step = 0.5
+desc = "reverse units/s"
+
+["rules.tank.tank_slope_span"]
+type = "float"
+min = 2
+max = 10
+step = 0.5
+desc = "max height difference across the hull footprint: steeper is impassable (iteration 81: 3.5 stopped the tank on the 1-a-cell ramps the paths take where roads meet)"
+
+["rules.tank.tank_speed"]
+type = "float"
+min = 2
+max = 16
+step = 0.5
+desc = "forward units/s"
+
+["rules.tank.tank_step_max"]
+type = "float"
+min = 0.5
+max = 3
+step = 0.1
+desc = "max rise between two neighbouring points of the hull on the ground: a cliff edge is more"
+
+["rules.tank.tank_turn"]
+type = "int"
+min = 20
+max = 140
+step = 5
+desc = "hull degrees/s"
+
+["rules.tank.tank_unstick_time"]
+type = "float"
+min = 0.2
+max = 3
+step = 0.1
+desc = "seconds pushing without moving before the hull slides free"
+
+["rules.tank.turret_speed"]
+type = "int"
+min = 10
+max = 200
+step = 5
+desc = "turret degrees/s"
+
+["rules.tank_weapons.aim_dot"]
+type = "float"
+min = 0
+max = 1
+step = 0.02
+desc = "iteration 141: radius in metres of the solid dot where the round goes, at the centre of its scatter (on the surface it meets)"
+
+["rules.tank_weapons.aim_fill"]
+type = "float"
+min = 0
+max = 1
+step = 0.02
+desc = "opacity of the painted aim circles (orange: the gun, yellow: the coax); 0 since iteration 126: only their edges, the target stays in view"
+
+["rules.tank_weapons.ammo_crate_size"]
+type = "int"
+min = 1
+max = 30
+step = 1
+desc = "TODO: describe"
+
+["rules.tank_weapons.ammo_crates"]
+type = "int"
+min = 0
+max = 10
+step = 1
+desc = "crates of rounds lying by the road of each map"
+
+["rules.tank_weapons.ammo_drop_camp"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "chance a cleared camp leaves rounds"
+
+["rules.tank_weapons.ammo_drop_veh"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "chance a destroyed raider vehicle leaves rounds"
+
+["rules.tank_weapons.ammo_drop_wreck"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "chance a wreck hides a few rounds"
+
+["rules.tank_weapons.coax_auto_cmd"]
+type = "int"
+min = 0
+max = 1
+step = 1
+desc = "TODO: describe"
+
+["rules.tank_weapons.coax_auto_deg"]
+type = "int"
+min = 2
+max = 45
+step = 1
+desc = "how far off the gun's line, degrees"
+
+["rules.tank_weapons.coax_auto_level"]
+type = "int"
+min = 1
+max = 4
+step = 1
+desc = "4: never while driving"
+
+["rules.tank_weapons.cursor_bracket_deg"]
+type = "int"
+min = 40
+max = 170
+step = 5
+desc = "and how far round each bracket runs, degrees"
+
+["rules.tank_weapons.cursor_bracket_r"]
+type = "int"
+min = 16
+max = 60
+step = 1
+desc = "the reload (left) and coax heat (right) brackets: their radius, px"
+
+["rules.tank_weapons.cursor_gap"]
+type = "int"
+min = 4
+max = 30
+step = 1
+desc = "iteration 126: the clear centre of the gun cross, px"
+
+["rules.tank_weapons.flamer_cone"]
+type = "int"
+min = 2
+max = 45
+step = 1
+desc = "half the stream's width, degrees"
+
+["rules.tank_weapons.flamer_fuel"]
+type = "float"
+min = 1
+max = 30
+step = 0.5
+desc = "seconds of stream in the tank"
+
+["rules.tank_weapons.flamer_ignite"]
+type = "float"
+min = 0.05
+max = 2
+step = 0.05
+desc = "seconds between the fires the stream lights where it ends"
+
+["rules.tank_weapons.flamer_range"]
+type = "int"
+min = 4
+max = 40
+step = 1
+desc = "metres the stream reaches // iteration 112 balance (design/vehicle-modules-v2.md, \"Bilanciamento\"): was 16"
+
+["rules.tank_weapons.flamer_regen"]
+type = "float"
+min = 0
+max = 5
+step = 0.05
+desc = "seconds of fuel back each second it is not firing"
+
+["rules.tank_weapons.flamer_wait"]
+type = "float"
+min = 0
+max = 5
+step = 0.1
+desc = "seconds after a stream before the fuel comes back"
+
+["rules.tank_weapons.gl_g_k"]
+type = "float"
+min = 1
+max = 6
+step = 0.1
+desc = "TODO: describe"
+
+["rules.tank_weapons.how_bld"]
+type = "float"
+min = 0.5
+max = 5
+step = 0.1
+desc = "strength on walls"
+
+["rules.tank_weapons.how_flight"]
+type = "float"
+min = 0.5
+max = 6
+step = 0.1
+desc = "seconds in the air"
+
+["rules.tank_weapons.how_g"]
+type = "int"
+min = 5
+max = 80
+step = 1
+desc = "the shell's gravity: how high the arc"
+
+["rules.tank_weapons.how_l1"]
+type = "float"
+min = 0.3
+max = 1
+step = 0.05
+desc = "level 1 (rammer): reload x // iteration 112 balance (design/vehicle-modules-v2.md, \"Bilanciamento\"): was 0.7"
+
+["rules.tank_weapons.how_l2"]
+type = "float"
+min = 0.1
+max = 1
+step = 0.05
+desc = "level 2 (long barrel): its least distance x (iteration 109: the range stays inside the view)"
+
+["rules.tank_weapons.how_l3"]
+type = "float"
+min = 0.1
+max = 1
+step = 0.05
+desc = "level 3 (ballistic computer): scatter x, and the fall drawn"
+
+["rules.tank_weapons.how_lock"]
+type = "float"
+min = 0
+max = 5
+step = 0.1
+desc = "seconds the hull stays in battery after a shot"
+
+["rules.tank_weapons.how_scatter"]
+type = "float"
+min = 0
+max = 15
+step = 0.25
+desc = "landing error, metres (any distance)"
+
+["rules.tank_weapons.laser_beam_w"]
+type = "float"
+min = 0.02
+max = 1
+step = 0.01
+desc = "radius of the beam's red glow, metres"
+
+["rules.tank_weapons.laser_build"]
+type = "float"
+min = 0
+max = 10
+step = 0.1
+desc = "the damage factor grows this much a second on the same target"
+
+["rules.tank_weapons.laser_build_max"]
+type = "float"
+min = 1
+max = 10
+step = 0.5
+desc = "up to this many times the first touch"
+
+["rules.tank_weapons.laser_cool"]
+type = "float"
+min = 0.05
+max = 2
+step = 0.05
+desc = "heat shed a second when it rests"
+
+["rules.tank_weapons.laser_core_w"]
+type = "float"
+min = 0.01
+max = 0.5
+step = 0.01
+desc = "radius of its white-hot core"
+
+["rules.tank_weapons.laser_cut"]
+type = "float"
+min = 0.05
+max = 3
+step = 0.05
+desc = "seconds on one spot to cut a cell of wall, tree or cloth"
+
+["rules.tank_weapons.laser_dps"]
+type = "int"
+min = 2
+max = 200
+step = 1
+desc = "laser: damage a second on first touch"
+
+["rules.tank_weapons.laser_heat"]
+type = "float"
+min = 0.5
+max = 20
+step = 0.5
+desc = "seconds of beam from cold to locked"
+
+["rules.tank_weapons.laser_ignite"]
+type = "float"
+min = 0.05
+max = 3
+step = 0.05
+desc = "seconds between the fires it lights where it touches"
+
+["rules.tank_weapons.laser_l1"]
+type = "float"
+min = 1
+max = 3
+step = 0.05
+desc = "level 1 (bigger radiators): heat time x"
+
+["rules.tank_weapons.laser_l2"]
+type = "float"
+min = 1
+max = 3
+step = 0.05
+desc = "level 2 (second lens): build-up x, and the smoke lets this much more through"
+
+["rules.tank_weapons.laser_pen"]
+type = "int"
+min = 0
+max = 300
+step = 5
+desc = "mm it burns through at the first touch (x the factor)"
+
+["rules.tank_weapons.laser_smoke"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "share left through smoke, dust or a fire"
+
+["rules.tank_weapons.laser_sparks"]
+type = "int"
+min = 0
+max = 12
+step = 1
+desc = "sparks a frame thrown where it touches a unit (half on walls)"
+
+["rules.tank_weapons.laser_twin"]
+type = "float"
+min = 0.2
+max = 2
+step = 0.05
+desc = "level 3 (twin emitters): metres between the two beams"
+
+["rules.tank_weapons.laser_unlock"]
+type = "float"
+min = 0
+max = 0.9
+step = 0.05
+desc = "a locked laser fires again when cooled to this"
+
+["rules.tank_weapons.mg_cool"]
+type = "float"
+min = 0.05
+max = 2
+step = 0.01
+desc = "heat shed per second once it stops firing"
+
+["rules.tank_weapons.mg_cool_wait"]
+type = "float"
+min = 0
+max = 3
+step = 0.05
+desc = "seconds after the last round before it cools"
+
+["rules.tank_weapons.mg_heat_spread"]
+type = "float"
+min = 0
+max = 3
+step = 0.1
+desc = "extra scatter at full heat"
+
+["rules.tank_weapons.mg_heat_time"]
+type = "float"
+min = 0.5
+max = 30
+step = 0.1
+desc = "seconds of steady coax fire from cold to locked (base barrel)"
+
+["rules.tank_weapons.mg_unjam"]
+type = "float"
+min = 0
+max = 0.9
+step = 0.05
+desc = "a locked coax fires again when cooled to this"
+
+["rules.tank_weapons.rail_bore"]
+type = "float"
+min = 0.2
+max = 2
+step = 0.05
+desc = "radius of the tunnel it leaves"
+
+["rules.tank_weapons.rail_charge"]
+type = "float"
+min = 0.3
+max = 6
+step = 0.1
+desc = "seconds to a full charge standing still // iteration 112 balance (design/vehicle-modules-v2.md, \"Bilanciamento\"): was 2"
+
+["rules.tank_weapons.rail_charge_move"]
+type = "float"
+min = 1
+max = 5
+step = 0.1
+desc = "the charge takes this many times longer on the move"
+
+["rules.tank_weapons.rail_damage"]
+type = "int"
+min = 20
+max = 800
+step = 10
+desc = "railgun: damage of a full charge on each unit along the line // iteration 112 balance (design/vehicle-modules-v2.md, \"Bilanciamento\"): was 240"
+
+["rules.tank_weapons.rail_hold"]
+type = "float"
+min = 0.5
+max = 10
+step = 0.5
+desc = "seconds a full charge can be held before it overheats and is lost"
+
+["rules.tank_weapons.rail_l1"]
+type = "float"
+min = 0.3
+max = 1
+step = 0.05
+desc = "Arma principale level 1 (cooling fins): charge time x"
+
+["rules.tank_weapons.rail_l2"]
+type = "float"
+min = 1
+max = 3
+step = 0.05
+desc = "level 2 (long rails): solid bored x (iteration 109: not the range)"
+
+["rules.tank_weapons.rail_min"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "the least charge a release fires"
+
+["rules.tank_weapons.rail_pen"]
+type = "int"
+min = 0
+max = 600
+step = 10
+desc = "mm it gets through: any armour"
+
+["rules.tank_weapons.rail_pierce"]
+type = "float"
+min = 0
+max = 30
+step = 0.5
+desc = "metres of solid a full charge bores through"
+
+["rules.tank_weapons.rail_reveal"]
+type = "int"
+min = 0
+max = 200
+step = 5
+desc = "metres: raiders this near are alerted by the flash"
+
+["rules.tank_weapons.rail_veh_cost"]
+type = "float"
+min = 0
+max = 10
+step = 0.5
+desc = "metres of that each vehicle it goes through costs"
+
+["rules.tank_weapons.ret_coax_dim"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "the gun's ring while the coax is held (one sight at a time)"
+
+["rules.tank_weapons.ret_cross_gap"]
+type = "int"
+min = 0
+max = 20
+step = 1
+desc = "the cross's clear centre, px"
+
+["rules.tank_weapons.ret_cross_len"]
+type = "int"
+min = 2
+max = 20
+step = 1
+desc = "the length of each of its arms, px"
+
+["rules.tank_weapons.ret_faces"]
+type = "int"
+min = 0
+max = 1
+step = 1
+desc = "a vehicle under the ring shows its four faces and what this round would do to the one it hits"
+
+["rules.tank_weapons.ret_reload_pad"]
+type = "float"
+min = 0.1
+max = 2
+step = 0.05
+desc = "metres between the ring and the reload arc round it"
+
+["rules.tank_weapons.ret_ring_w"]
+type = "float"
+min = 1
+max = 5
+step = 0.5
+desc = "the ring's line, px (ready: +0.6 and a glow)"
+
+["rules.tank_weapons.ret_snap"]
+type = "float"
+min = 0
+max = 0.6
+step = 0.02
+desc = "how much the ring swells when the gun comes on line, then settles in 0.25 s"
+
+["rules.tank_weapons.ret_tether"]
+type = "int"
+min = 0
+max = 1
+step = 1
+desc = "the thin line from the cross to the ring while the turret turns"
+
+["rules.tank_weapons.ret_traverse_deg"]
+type = "int"
+min = 0
+max = 180
+step = 5
+desc = "past this many degrees to go, an arc round the turret shows the swing"
+
+["rules.tank_weapons.ret_traverse_r"]
+type = "float"
+min = 3
+max = 20
+step = 0.5
+desc = "its radius, metres"
+
+["rules.tank_weapons.reticle_style"]
+type = "int"
+min = 0
+max = 1
+step = 1
+desc = "1 the convergence sight, 0 the old rings and brackets"
+
+["rules.tank_weapons.salvo_apex_min"]
+type = "int"
+min = 2
+max = 40
+step = 1
+desc = "the arc's top at least this many metres up"
+
+["rules.tank_weapons.salvo_back"]
+type = "float"
+min = 0
+max = 20
+step = 0.5
+desc = "metres behind the pod the blast reaches"
+
+["rules.tank_weapons.salvo_back_dmg"]
+type = "int"
+min = 0
+max = 100
+step = 1
+desc = "damage it does to your own soldiers there"
+
+["rules.tank_weapons.salvo_gap"]
+type = "float"
+min = 0.5
+max = 10
+step = 0.25
+desc = "metres between two marks the cursor lays"
+
+["rules.tank_weapons.salvo_hspeed"]
+type = "int"
+min = 5
+max = 80
+step = 1
+desc = "iteration 113: a salvo rocket's speed over the ground, on its high arc (salvoArc)"
+
+["rules.tank_weapons.salvo_l1"]
+type = "float"
+min = 0.2
+max = 1
+step = 0.05
+desc = "level 1 (reload rack): reload x"
+
+["rules.tank_weapons.salvo_loft"]
+type = "float"
+min = 0.05
+max = 1.5
+step = 0.05
+desc = "the arc's top over the pod, a share of the distance"
+
+["rules.tank_weapons.salvo_pod"]
+type = "int"
+min = 1
+max = 40
+step = 1
+desc = "rockets in one pod (one salvo at most)"
+
+["rules.tank_weapons.salvo_pod2"]
+type = "int"
+min = 0
+max = 40
+step = 1
+desc = "level 2 (second pod): rockets it adds (iteration 112 balance: was a whole pod, 12)"
+
+["rules.tank_weapons.salvo_reload"]
+type = "float"
+min = 1
+max = 40
+step = 0.5
+desc = "seconds standing still to reload an empty pod"
+
+["rules.tank_weapons.salvo_reveal"]
+type = "int"
+min = 0
+max = 200
+step = 5
+desc = "TODO: describe"
+
+["rules.tank_weapons.salvo_ripple"]
+type = "float"
+min = 0.03
+max = 1
+step = 0.01
+desc = "seconds between rockets"
+
+["rules.tank_weapons.salvo_scatter"]
+type = "float"
+min = 0
+max = 10
+step = 0.25
+desc = "each rocket's landing error, metres"
+
+["rules.tank_weapons.salvo_turn"]
+type = "float"
+min = 0
+max = 10
+step = 0.1
+desc = "level 3 (guided): how hard a rocket marked on a vehicle steers to it"
+
+["rules.tank_weapons.shell_overfly"]
+type = "float"
+min = 0
+max = 20
+step = 0.5
+desc = "metres a shell may fly past its aim point before it drops (it falls in its circle)"
+
+["rules.tank_weapons.tank_hmg_damage"]
+type = "int"
+min = 1
+max = 80
+step = 1
+desc = "APC heavy machine gun"
+
+["rules.tank_weapons.tank_hmg_rate"]
+type = "float"
+min = 0.03
+max = 1
+step = 0.01
+desc = "TODO: describe"
+
+["rules.tank_weapons.tank_mg_damage"]
+type = "int"
+min = 1
+max = 60
+step = 1
+desc = "light hull's machine gun // iteration 112 balance (design/vehicle-modules-v2.md, \"Bilanciamento\"): was 7"
+
+["rules.ui.band_symbol_lift_px"]
+type = "int"
+min = 0
+max = 80
+step = 1
+desc = "how far over a leader's head (a man who is not the leader: 16)"
+
+["rules.ui.band_symbol_px"]
+type = "int"
+min = 12
+max = 48
+step = 1
+desc = "size of ? and ! over a band leader"
+
+["rules.ui.colour_band_engaged"]
+type = "string"
+desc = "! of a band in a fight"
+
+["rules.ui.colour_band_retreat"]
+type = "string"
+desc = "arrow of a band that falls back"
+
+["rules.ui.colour_band_search"]
+type = "string"
+desc = "? of a band that lost us"
+
+["rules.ui.colour_band_suspicious"]
+type = "string"
+desc = "? of a band that heard something"
+
+["rules.ui.colour_horde"]
+type = "string"
+desc = "the Horde"
+
+["rules.ui.colour_ours"]
+type = "string"
+desc = "our units, our tracers"
+
+["rules.ui.colour_pinned"]
+type = "string"
+desc = "a pinned man on his squad card"
+
+["rules.ui.colour_warn"]
+type = "string"
+desc = "warnings, the cage, a band that suspects"
+
+["rules.ui.label_px"]
+type = "int"
+min = 8
+max = 20
+step = 1
+desc = "labels over units and panel titles"
+
+["rules.ui.scale"]
+type = "float"
+min = 0.5
+max = 2.5
+step = 0.05
+desc = "every panel and text, x (the player sets it in the options)"
+
+["rules.ui.small_px"]
+type = "int"
+min = 7
+max = 16
+step = 1
+desc = "small print: counters, hints"
+
+["rules.ui.text_px"]
+type = "int"
+min = 9
+max = 24
+step = 1
+desc = "body text size"
+
+["rules.upgrades.mod_autorep"]
+type = "float"
+min = 0
+max = 20
+step = 0.5
+desc = "hp/s once out of fire"
+
+["rules.upgrades.mod_autorep_wait"]
+type = "int"
+min = 0
+max = 30
+step = 1
+desc = "TODO: describe"
+
+["rules.upgrades.mod_blade"]
+type = "float"
+min = 0
+max = 0.9
+step = 0.05
+desc = "front damage the dozer blade stops"
+
+["rules.upgrades.mod_blade_climb"]
+type = "float"
+min = 0
+max = 4
+step = 0.1
+desc = "metres more the blade lets the hull climb"
+
+["rules.upgrades.mod_cage"]
+type = "float"
+min = 0
+max = 0.9
+step = 0.05
+desc = "rocket damage the cage stops"
+
+["rules.upgrades.mod_medbay"]
+type = "float"
+min = 0
+max = 20
+step = 0.5
+desc = "hp/s the field hospital gives soldiers near the hull"
+
+["rules.upgrades.mod_rack_ammo"]
+type = "float"
+min = 1
+max = 3
+step = 0.1
+desc = "rounds carried multiplier"
+
+["rules.upgrades.mod_radar_blip"]
+type = "int"
+min = 0
+max = 300
+step = 5
+desc = "enemies shown as blips this far"
+
+["rules.upgrades.mod_radar_every"]
+type = "float"
+min = 0.5
+max = 20
+step = 0.5
+desc = "seconds between sweeps"
+
+["rules.upgrades.mod_radar_map"]
+type = "int"
+min = 0
+max = 300
+step = 5
+desc = "the search radar: map revealed this far"
+
+["rules.upgrades.mod_rocket_damage"]
+type = "int"
+min = 5
+max = 300
+step = 5
+desc = "rocket pod (second weapon)"
+
+["rules.upgrades.mod_skirts"]
+type = "float"
+min = 0
+max = 0.9
+step = 0.05
+desc = "side and rear damage the skirts stop"
+
+["rules.upgrades.mod_thermal"]
+type = "float"
+min = 1
+max = 3
+step = 0.05
+desc = "tank sight multiplier"
+
+["rules.upgrades.smoke_launch_range"]
+type = "int"
+min = 10
+max = 120
+step = 5
+desc = "metres it throws its grenade (aimed with Shift, iteration 108)"
+
+["rules.upgrades.smoke_radius"]
+type = "int"
+min = 2
+max = 20
+step = 1
+desc = "the tank's smoke launcher: the cloud's radius"
+
+["rules.upgrades.smoke_time"]
+type = "int"
+min = 2
+max = 60
+step = 1
+desc = "seconds its cloud lasts"
+
+["rules.upgrades.std_armor_hp"]
+type = "int"
+min = 0
+max = 200
+step = 5
+desc = "integrity per armour level"
+
+["rules.upgrades.std_armor_k"]
+type = "float"
+min = 0
+max = 0.3
+step = 0.01
+desc = "damage the armour stops per level (rear half)"
+
+["rules.upgrades.std_bay_k"]
+type = "int"
+min = 0
+max = 6
+step = 1
+desc = "seats per level"
+
+["rules.upgrades.std_coax_k"]
+type = "float"
+min = 0
+max = 2
+step = 0.05
+desc = "coax heat it bears per level (cooling half, rate 0.12)"
+
+["rules.upgrades.std_cost"]
+type = "int"
+min = 0
+max = 500
+step = 5
+desc = "scrap for level 1 (level n: n times this)"
+
+["rules.upgrades.std_engine_k"]
+type = "float"
+min = 0
+max = 0.4
+step = 0.02
+desc = "speed per level (acceleration 4x)"
+
+["rules.upgrades.std_gun_k"]
+type = "float"
+min = 0
+max = 0.25
+step = 0.01
+desc = "reload cut per level (damage and spread 0.8 of it) // iteration 112 balance (design/vehicle-modules-v2.md, \"Bilanciamento\"): was 0.1"
+
+["rules.upgrades.std_max_level"]
+type = "int"
+min = 1
+max = 6
+step = 1
+desc = "levels each standard system has"
+
+["rules.upgrades.std_radio_k"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "radio range per level"
+
+["rules.upgrades.std_stab_k"]
+type = "float"
+min = 0
+max = 0.4
+step = 0.02
+desc = "spread on the move cut per level (aim half of it)"
+
+["rules.upgrades.std_tracks_k"]
+type = "float"
+min = 0
+max = 0.4
+step = 0.02
+desc = "turn per level (climb: 1.5 m times it; at the top it stays under map_cliff)"
+
+["rules.upgrades.std_turret_k"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "turret traverse per level"
+
+["rules.upgrades.sys_cost"]
+type = "int"
+min = 0
+max = 1000
+step = 10
+desc = "an advanced system at a garage (active ones x1.35)"
+
+["rules.upgrades.sys_rocket_range"]
+type = "int"
+min = 10
+max = 200
+step = 5
+desc = "the rocket salvo system: how far it reaches"
+
+["rules.upgrades.sys_rocket_scatter"]
+type = "float"
+min = 0
+max = 8
+step = 0.1
+desc = "metres each rocket may miss its point by"
+
+["rules.vehicles.at_damage"]
+type = "int"
+min = 10
+max = 400
+step = 5
+desc = "TODO: describe"
+
+["rules.vehicles.at_speed"]
+type = "int"
+min = 20
+max = 160
+step = 5
+desc = "round speed, units/s"
+
+["rules.vehicles.hmg_k"]
+type = "float"
+min = 0.5
+max = 4
+step = 0.1
+desc = "its heavy machine gun's damage against a machine gun's"
+
+["rules.vehicles.htrack_seats"]
+type = "int"
+min = 0
+max = 6
+step = 1
+desc = "TODO: describe"
+
+["rules.vehicles.jeep_seats"]
+type = "int"
+min = 0
+max = 4
+step = 1
+desc = "soldiers it carries in the open: they fire their own weapons from it"
+
+["rules.vehicles.jeep_turret"]
+type = "int"
+min = 20
+max = 400
+step = 5
+desc = "its pintle machine gun, degrees a second"
+
+["rules.vehicles.ltank_damage"]
+type = "int"
+min = 5
+max = 300
+step = 5
+desc = "TODO: describe"
+
+["rules.vehicles.path_fail_r"]
+type = "int"
+min = 1
+max = 20
+step = 1
+desc = "iteration 191: metres the goal may move and still count as the one not reached (at least 0.3 of the way to it)"
+
+["rules.vehicles.path_fail_wait"]
+type = "float"
+min = 0
+max = 10
+step = 0.5
+desc = "iteration 191: seconds a unit does not search again for a goal it could not reach (0: always searches)"
+
+["rules.vehicles.path_nodes_far"]
+type = "int"
+min = 9000
+max = 80000
+step = 1000
+desc = "the wider search when a way stops short of where it was sent (cells searched)"
+
+["rules.vehicles.td_aim_tol"]
+type = "float"
+min = 0.5
+max = 15
+step = 0.5
+desc = "iteration 166: degrees off the target its hull may point and still fire"
+
+["rules.vehicles.td_damage"]
+type = "int"
+min = 10
+max = 600
+step = 10
+desc = "TODO: describe"
+
+["rules.vehicles.td_elev_speed"]
+type = "int"
+min = 2
+max = 60
+step = 1
+desc = "iteration 166: degrees a second its gun rises or dips; it never turns sideways in the casemate, the hull turns (hull_turn_td)"
+
+["rules.vehicles.turret_scan"]
+type = "float"
+min = 0
+max = 1.5
+step = 0.05
+desc = "how far a vehicle's turret sweeps either side of its watch bearing with no target (rad)"
+
+["rules.vehicles.veh_accel"]
+type = "float"
+min = 1
+max = 20
+step = 0.5
+desc = "every vehicle but the command tank: speed gained or lost a second (m/s2)"
+
+["rules.vehicles.veh_convoy_gap"]
+type = "float"
+min = 0
+max = 4
+step = 0.1
+desc = "iteration 144: seconds between the departures of vehicles sent together (the nearest to its spot first)"
+
+["rules.vehicles.veh_exact_time"]
+type = "float"
+min = 0
+max = 10
+step = 0.5
+desc = "after backing out of a wedge, seconds a vehicle follows its new way cell by cell (no shortcuts)"
+
+["rules.vehicles.veh_gap"]
+type = "float"
+min = 0.2
+max = 4
+step = 0.1
+desc = "metres two vehicles keep between their hulls: arrival spots, giving way"
+
+["rules.vehicles.veh_lookahead"]
+type = "float"
+min = 1
+max = 8
+step = 0.5
+desc = "how far ahead along its path a driver steers (m): wider curves, no zigzag"
+
+["rules.vehicles.veh_wheel_turn"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "a wheeled vehicle's turning at a standstill, of its full turn rate (tracks pivot: 1)"
+
+["rules.vehicles.veh_yield_max"]
+type = "float"
+min = 1
+max = 20
+step = 0.5
+desc = "iteration 144: seconds a vehicle waits for another before it takes a way round it (or stops, if within 6 m of its spot)"
+
+["rules.world.asph_broken"]
+type = "float"
+min = 0
+max = 0.6
+step = 0.02
+desc = "B7: how much of a city street's asphalt is broken to the gravel (a noise threshold)"
+
+["rules.world.bell_h"]
+type = "float"
+min = 8
+max = 20
+step = 0.5
+desc = "B2: a village bell tower's height to its cornice (the roof and cross over it)"
+
+["rules.world.biome_force"]
+type = "int"
+min = 0
+max = 4
+step = 1
+desc = "0 = the campaign's biome; 1 desert, 2 forest, 3 ice, 4 burnt lands (testing)"
+
+["rules.world.bridge_clear"]
+type = "float"
+min = 0.1
+max = 3
+step = 0.1
+desc = "metres a bridge's deck stands over the water at least (js/bridges.js)"
+
+["rules.world.bridge_conc"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "chance a bridge out of the city is concrete rather than wood (js/bridges.js)"
+
+["rules.world.bridge_high"]
+type = "int"
+min = 0
+max = 20
+step = 1
+desc = "a bridge's deck stands at the higher bank, at most this many metres over its least height"
+
+["rules.world.bridge_min_cells"]
+type = "int"
+min = 1
+max = 40
+step = 1
+desc = "a crossing over fewer road cells than this is a causeway of earth, not a bridge"
+
+["rules.world.bridge_rebuilt"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "A8: chance a bridge of two spans or more has one rebuilt (logs on wood, steel girders on concrete)"
+
+["rules.world.bridge_rubble"]
+type = "int"
+min = 1
+max = 1
+step = 1
+desc = "a blown bridge deck lies this many metres under the water: a ford of wreckage, never a gap"
+
+["rules.world.bridge_steel"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "chance a bridge longer than bridge_wood_len is a steel truss anyway"
+
+["rules.world.bridge_steel_len"]
+type = "int"
+min = 12
+max = 120
+step = 1
+desc = "a bridge longer than this is a steel truss"
+
+["rules.world.bridge_wear"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "A8 (iteration 87): how much of a bridge is missing, broken or patched (planks, railings, parapets, plates)"
+
+["rules.world.bridge_wood_len"]
+type = "int"
+min = 4
+max = 40
+step = 1
+desc = "B8 (iteration 137): a bridge longer than this (m) is not wooden; the bays and piers are the kit's (assets/voxspecs)"
+
+["rules.world.bridges_on"]
+type = "int"
+min = 0
+max = 1
+step = 1
+desc = "iteration 137: 0 = a road crosses water by a ford (the bridges' look is on hold), 1 = by a bridge (js/bridges.js)"
+
+["rules.world.building_tint"]
+type = "int"
+min = 0
+max = 1
+step = 1
+desc = "B6: each building's wall material in its own shade (1) or all alike (0)"
+
+["rules.world.cache_hint"]
+type = "int"
+min = 0
+max = 200
+step = 5
+desc = "a cache shows as \"?\" on the minimap within this of the tank"
+
+["rules.world.cache_scrap"]
+type = "int"
+min = 0
+max = 200
+step = 5
+desc = "scrap in a hidden cache (with ammo and a chance of loot)"
+
+["rules.world.camp_count"]
+type = "int"
+min = 2
+max = 8
+step = 1
+desc = "raider camps per run"
+
+["rules.world.camp_high_k"]
+type = "float"
+min = 0
+max = 3
+step = 0.1
+desc = "how much raiders want the high ground for a camp (js/settle.js)"
+
+["rules.world.camp_smoke_t"]
+type = "float"
+min = 0.2
+max = 5
+step = 0.1
+desc = "seconds between two puffs of a camp's smoke column (seen over the trees)"
+
+["rules.world.city_rows"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "B1: the share of city lots built as terraces of row houses (then flats 30%, frame blocks 17%, the rest empty)"
+
+["rules.world.city_tower"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "the chance a wide city lot holds a tower of 8 to 15 storeys (40% of them shot to a skeleton)"
+
+["rules.world.collapse_block"]
+type = "float"
+min = 0.01
+max = 1
+step = 0.01
+desc = "cubic metres below which a block goes to rubble"
+
+["rules.world.collapse_cap"]
+type = "float"
+min = 0.5
+max = 10
+step = 0.5
+desc = "cubic metres of a piece that count for its damage at most"
+
+["rules.world.collapse_chunk"]
+type = "float"
+min = 0.3
+max = 5
+step = 0.1
+desc = "metres the blocks a piece breaks into when it lands at 7 m/s (harder: smaller; wood and metal: twice)"
+
+["rules.world.collapse_delay"]
+type = "float"
+min = 0
+max = 3
+step = 0.05
+desc = "seconds a failing structure creaks (dust, a groan) before it gives way, give or take half"
+
+["rules.world.collapse_dmg"]
+type = "int"
+min = 0
+max = 300
+step = 5
+desc = "damage a falling piece does a cubic metre to whoever is under it (soldiers have inf_hp 30)"
+
+["rules.world.collapse_frac"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "share of the cells along the cracks between blocks that break off as rubble"
+
+["rules.world.collapse_g"]
+type = "int"
+min = 4
+max = 30
+step = 1
+desc = "how fast the pieces fall, m/s2"
+
+["rules.world.collapse_heavy"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "a tank takes this share (then its roof armour)"
+
+["rules.world.collapse_hinge"]
+type = "float"
+min = 0.3
+max = 5
+step = 0.1
+desc = "how fast a tall piece going over turns on its edge"
+
+["rules.world.collapse_impact"]
+type = "float"
+min = 0
+max = 2
+step = 0.05
+desc = "how hard a falling piece strikes a roof or a wall it lands on: crater radius a cube root of m3, times its speed"
+
+["rules.world.collapse_min"]
+type = "float"
+min = 0.01
+max = 0.5
+step = 0.01
+desc = "cubic metres below which a loose bit crumbles to dust instead of falling"
+
+["rules.world.collapse_spread"]
+type = "float"
+min = 0
+max = 3
+step = 0.1
+desc = "metres the blocks scatter from where the piece lands, at 10 m/s"
+
+["rules.world.collapse_tip"]
+type = "float"
+min = 0
+max = 8
+step = 0.5
+desc = "metres a second (and a turn) a piece that tips over goes that way as it falls"
+
+["rules.world.collapse_veh"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "a light vehicle takes this share (then its roof armour, armor_top)"
+
+["rules.world.core_floors"]
+type = "int"
+min = 2
+max = 15
+step = 1
+desc = "B4: a frame block of this many storeys or more has a concrete stair core"
+
+["rules.world.dumpster_share"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "B7: the chance of each of a city lot's two dumpsters"
+
+["rules.world.fig_scale"]
+type = "float"
+min = 1
+max = 1.8
+step = 0.05
+desc = "iteration 187: men on foot, dogs and bikes (rider and all) drawn this much larger than their metres, to read at the game's camera; only the drawing"
+
+["rules.world.fig_scale_far"]
+type = "float"
+min = 1
+max = 1.8
+step = 0.05
+desc = "... and this much more again with the camera pulled all the way back (cam_dist_max), in between with the zoom; 1 = the same size at every zoom"
+
+["rules.world.fig_scale_far_steps"]
+type = "int"
+min = 2
+max = 5
+step = 1
+desc = "iteration 188: how many steps the selector under the minimap goes through, from 1 (off) to fig_scale_far's max in equal steps"
+
+["rules.world.ford_depth"]
+type = "float"
+min = 0.2
+max = 1.2
+step = 0.05
+desc = "metres of water over a ford's bed (under water_deep: a tank and a man wade it)"
+
+["rules.world.forest_amount"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "share of the map under woods and forests"
+
+["rules.world.forest_density"]
+type = "float"
+min = 0.05
+max = 0.5
+step = 0.01
+desc = "trees per cell inside a forest"
+
+["rules.world.geo_force"]
+type = "int"
+min = 0
+max = 4
+step = 1
+desc = "0 = the campaign's geography; 1 ridges, 2 wide river, 3 plateaus, 4 hills (testing)"
+
+["rules.world.grass_tufts"]
+type = "float"
+min = 0
+max = 3
+step = 0.1
+desc = "dry grass tufts per grassy cell (looks only)"
+
+["rules.world.ground_rough"]
+type = "float"
+min = 0
+max = 1.5
+step = 0.05
+desc = "the little relief of open ground on the 25 cm grid (m; rock twice)"
+
+["rules.world.ground_warp"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "how far a cliff's edge wanders on the 25 cm grid (m)"
+
+["rules.world.hills_k"]
+type = "float"
+min = 1
+max = 3
+step = 0.1
+desc = "the hills geography: how much taller the mountains grow"
+
+["rules.world.ied_dmg"]
+type = "int"
+min = 0
+max = 300
+step = 5
+desc = "a roadside bomb"
+
+["rules.world.industry_p"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "the chance a map holds an industrial zone (hangar, containers, steel water tower, walls, hedgehogs)"
+
+["rules.world.infill_loss"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "B4: how much of a ruined frame's infill is gone, in patches (times its ruin)"
+
+["rules.world.intel_hear"]
+type = "int"
+min = 20
+max = 150
+step = 5
+desc = "a camp is heard this far from the tank or our men (a patrol 0.75 of it, an ambush 0.45 and by a scout only)"
+
+["rules.world.intel_scout_k"]
+type = "float"
+min = 1
+max = 2
+step = 0.05
+desc = "a scout hears this much farther"
+
+["rules.world.lamp_share"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "B7: the share of a city's street lamps still standing"
+
+["rules.world.land_erode_max"]
+type = "float"
+min = 0
+max = 6
+step = 0.1
+desc = "the most the rain cuts any place down (m)"
+
+["rules.world.land_erosion"]
+type = "float"
+min = 0
+max = 3
+step = 0.1
+desc = "rain wearing the land: gullies down the slopes, the valleys filled in"
+
+["rules.world.land_pond_depth"]
+type = "float"
+min = 1
+max = 6
+step = 0.5
+desc = "the deepest a hollow fills with water (m); a hollow shallower than 1 m fills with earth"
+
+["rules.world.land_relief"]
+type = "float"
+min = 0
+max = 20
+step = 0.5
+desc = "iteration 148: the rolling of the low ground (m; was fixed at 11)"
+
+["rules.world.land_warp"]
+type = "int"
+min = 0
+max = 40
+step = 1
+desc = "how far the rolling ground is pushed about (m): no straight lines, no grid"
+
+["rules.world.layout_force"]
+type = "int"
+min = 0
+max = 4
+step = 1
+desc = "0 = the campaign's layout; 1 open lands, 2 farmland, 3 villages, 4 ruined city (testing)"
+
+["rules.world.lived_board"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "A6: the share of a lived-in house's windows boarded up (sandbagged by raiders)"
+
+["rules.world.lived_ruin"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "A6 (iteration 85): the most a house people live in is ruined (its roof still on)"
+
+["rules.world.map_cliff"]
+type = "int"
+min = 2
+max = 6
+step = 1
+desc = "a ground step at least this high is a cliff wall: never a slope, never driven (M1)"
+
+["rules.world.map_max_grade"]
+type = "float"
+min = 0.3
+max = 3
+step = 0.1
+desc = "TODO: describe"
+
+["rules.world.map_simple"]
+type = "int"
+min = 0
+max = 1
+step = 1
+desc = "1: the simple test map (128, gentle ground, one river, 3 camps); 0: the full map below"
+
+["rules.world.map_size"]
+type = "int"
+min = 96
+max = 256
+step = 16
+desc = "voxels per side"
+
+["rules.world.mine_disarm"]
+type = "float"
+min = 0.5
+max = 10
+step = 0.5
+desc = "seconds to make a mine safe"
+
+["rules.world.mine_dmg"]
+type = "int"
+min = 0
+max = 400
+step = 10
+desc = "an anti-tank mine on a hull"
+
+["rules.world.mine_eng_go"]
+type = "int"
+min = 0
+max = 60
+step = 1
+desc = "an engineer this near a seen mine, with no fight about, goes to make it safe"
+
+["rules.world.mine_spot_eng"]
+type = "int"
+min = 3
+max = 30
+step = 1
+desc = "an engineer the same"
+
+["rules.world.mine_spot_scout"]
+type = "int"
+min = 3
+max = 30
+step = 1
+desc = "a scout sees a mine this far (with a line to it)"
+
+["rules.world.model_man_scale"]
+type = "float"
+min = 0.8
+max = 1.6
+step = 0.05
+desc = "iteration 145: the soldier's figure (1.64 tall) at this scale: 1.8 m, the same metres as the vehicles (was 1.45, 2.38 m)"
+
+["rules.world.model_veh_scale"]
+type = "float"
+min = 0.5
+max = 1.2
+step = 0.05
+desc = "V1 (models plan): vehicles are built in real metres and drawn at this scale; iteration 145: 1 unit = 1 m (was 0.8, a man stood 2.97 m against the vehicles)"
+
+["rules.world.mountain_amount"]
+type = "float"
+min = 0
+max = 2
+step = 0.1
+desc = "how tall the ridges grow"
+
+["rules.world.mud_patches"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "how much mud lies in hollows away from water"
+
+["rules.world.overlook_hint"]
+type = "int"
+min = 30
+max = 200
+step = 10
+desc = "an overlook shows on the minimap within this of the tank, or once explored"
+
+["rules.world.overlook_r"]
+type = "float"
+min = 2
+max = 10
+step = 0.5
+desc = "metres from an overlook's top that count as standing on it"
+
+["rules.world.overlook_reveal"]
+type = "int"
+min = 30
+max = 160
+step = 5
+desc = "metres an overlook's survey explores (camps marked to 1.3 times it)"
+
+["rules.world.overlook_time"]
+type = "float"
+min = 0
+max = 6
+step = 0.5
+desc = "seconds up there before the land round is surveyed"
+
+["rules.world.patrol_count"]
+type = "int"
+min = 0
+max = 14
+step = 1
+desc = "roaming raider patrols"
+
+["rules.world.pave_broken"]
+type = "float"
+min = 0
+max = 0.5
+step = 0.02
+desc = "B1: the share of a sidewalk's slabs gone"
+
+["rules.world.plateau_height"]
+type = "int"
+min = 3
+max = 16
+step = 1
+desc = "the plateaus' cliff height"
+
+["rules.world.plot_margin"]
+type = "int"
+min = 0
+max = 4
+step = 1
+desc = "B1: metres of yard between a village house and its plot's wall or fence (0: no plots)"
+
+["rules.world.pole_gap"]
+type = "int"
+min = 0
+max = 40
+step = 1
+desc = "B7: road cells between two power poles along the main road (0: none)"
+
+["rules.world.pole_h"]
+type = "float"
+min = 5
+max = 11
+step = 0.5
+desc = "B7: a wooden power pole's height"
+
+["rules.world.pond_depth"]
+type = "float"
+min = 0.5
+max = 4
+step = 0.1
+desc = "the deepest a pond gets (m)"
+
+["rules.world.pond_max"]
+type = "int"
+min = 0
+max = 12
+step = 1
+desc = "ponds a map keeps in its widest hollows (the lakes besides)"
+
+["rules.world.pond_max_cells"]
+type = "int"
+min = 50
+max = 3000
+step = 50
+desc = "a hollow wider than this (m2) stays dry: a pond is no inland sea"
+
+["rules.world.pylon_gap"]
+type = "int"
+min = 0
+max = 80
+step = 5
+desc = "metres between the pylons of the power line across the map (0: none)"
+
+["rules.world.pylon_h"]
+type = "int"
+min = 12
+max = 34
+step = 1
+desc = "B9: a power-line pylon's height (was 13 m)"
+
+["rules.world.quiet_k"]
+type = "float"
+min = 0.3
+max = 1
+step = 0.05
+desc = "at infantry pace the tank is noticed at this share of the raiders' sight"
+
+["rules.world.ramp_run"]
+type = "int"
+min = 1
+max = 4
+step = 1
+desc = "cells a ramp takes to climb 1 voxel: 2 = 1 m every 2 m, about 27 degrees (M1)"
+
+["rules.world.rebar"]
+type = "float"
+min = 0
+max = 0.6
+step = 0.02
+desc = "A5 (iteration 84): the chance a broken concrete edge shows its bars (half that on a broken wall top)"
+
+["rules.world.ridge_height"]
+type = "int"
+min = 4
+max = 20
+step = 1
+desc = "how tall the ridges stand over the land (passes cut through)"
+
+["rules.world.river_chance"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "chance a sector without the river geography still has a river"
+
+["rules.world.river_drop"]
+type = "float"
+min = 0
+max = 5
+step = 0.1
+desc = "how much a river's surface falls from where it enters the map to where it leaves (m)"
+
+["rules.world.river_fords"]
+type = "int"
+min = 0
+max = 3
+step = 1
+desc = "fords on a river that is not the wide one (the wide river always has 2)"
+
+["rules.world.road_camp_gap"]
+type = "int"
+min = 6
+max = 40
+step = 1
+desc = "iteration 148: the road passes this far off a camp's pad, under its eyes, never through it"
+
+["rules.world.road_half_width"]
+type = "int"
+min = 1
+max = 4
+step = 1
+desc = "road is 2*this+1 voxels wide (map rule M4: 7 wide)"
+
+["rules.world.road_shoulder"]
+type = "int"
+min = 2
+max = 10
+step = 1
+desc = "how far the 1-per-voxel ramp beside a road reaches"
+
+["rules.world.rock_count"]
+type = "int"
+min = 0
+max = 60
+step = 1
+desc = "rounded rock outcrops (map rule M3: no pillars or arches)"
+
+["rules.world.rock_min_width"]
+type = "int"
+min = 0
+max = 15
+step = 2
+desc = "iteration 141: ground standing a cliff above the land round it must be at least this many metres wide; narrower pillars and slabs come down (0 = off)"
+
+["rules.world.roof_holes"]
+type = "float"
+min = 0
+max = 0.8
+step = 0.02
+desc = "A3: how much of a pitched roof has lost its tiles or sheets (more on a ruined house)"
+
+["rules.world.ruin_count"]
+type = "int"
+min = 0
+max = 50
+step = 1
+desc = "ruined buildings and walls"
+
+["rules.world.sag_chance"]
+type = "float"
+min = 0
+max = 1.5
+step = 0.05
+desc = "B4: the chance (times its ruin) a frame block lost a pillar and its slabs sag"
+
+["rules.world.scout_hide_k"]
+type = "float"
+min = 0.3
+max = 1
+step = 0.05
+desc = "a scout standing still is noticed at this share of it"
+
+["rules.world.shape_force"]
+type = "int"
+min = 0
+max = 3
+step = 1
+desc = "0 = the campaign's map shape; 1 open, 2 valley, 3 basin (testing)"
+
+["rules.world.shell_bias"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "B5: the share of a building's breaches and shell holes on the side that faced the guns"
+
+["rules.world.shell_stray"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "B5: the share of buildings hit from any side (the street fighting)"
+
+["rules.world.shop_share"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "B2: the share of row houses (and masonry flats) with a shop on the ground floor"
+
+["rules.world.site_markers"]
+type = "int"
+min = 0
+max = 1
+step = 1
+desc = "1 = floating labels over the garage, the camps and the exit once explored"
+
+["rules.world.soldier_lod1"]
+type = "int"
+min = 10
+max = 200
+step = 5
+desc = "iteration 165: metres from the camera past which a soldier is drawn with his LOD1 (about 40% of the triangles)"
+
+["rules.world.soldier_lod2"]
+type = "int"
+min = 20
+max = 300
+step = 5
+desc = "... and with his LOD2 (about 14%), his animation stepped every other frame"
+
+["rules.world.soldier_models"]
+type = "int"
+min = 0
+max = 1
+step = 1
+desc = "iteration 165: the soldiers built in Blender (js/soldiers.js) in play; 0 the code-built figures"
+
+["rules.world.soldier_tilt_lean"]
+type = "float"
+min = -1
+max = 1
+step = 0.1
+desc = "how much of the legs' clip's pelvis lean (its hips_pitch against the aim's) the chest takes back"
+
+["rules.world.soldier_tilt_sign"]
+type = "int"
+min = -1
+max = 1
+step = 2
+desc = "which way the chest's X axis tilts up (the rig's frame)"
+
+["rules.world.soldier_twist_rate"]
+type = "float"
+min = 1
+max = 20
+step = 0.5
+desc = "iteration 170: radians a second the torso turns (and tilts) toward its target: eased, no jumps"
+
+["rules.world.statics_iter"]
+type = "int"
+min = 1
+max = 10
+step = 1
+desc = "rounds of a collapse worked out a settle (the rest at the next one)"
+
+["rules.world.statics_load"]
+type = "float"
+min = 0.2
+max = 5
+step = 0.1
+desc = "the load a post or a wall carries before it is crushed, times"
+
+["rules.world.statics_moment"]
+type = "float"
+min = 0.2
+max = 5
+step = 0.1
+desc = "the overhang (weight times metres) a post or a wall holds before it snaps, times"
+
+["rules.world.statics_span"]
+type = "float"
+min = 0.3
+max = 3
+step = 0.1
+desc = "how far each material may reach out from what bears it (concrete 6 m, metal 4, wood 3, brick 1.5), times"
+
+["rules.world.statics_tip"]
+type = "float"
+min = 0
+max = 2
+step = 0.05
+desc = "metres the centre of what stands on a floor may lie outside what bears it before it tips over"
+
+["rules.world.stone_density"]
+type = "float"
+min = 0
+max = 0.4
+step = 0.01
+desc = "loose stones and boulders (looks only)"
+
+["rules.world.street_w"]
+type = "int"
+min = 3
+max = 9
+step = 1
+desc = "B1: a city street's carriageway, metres between the sidewalks (a metre each)"
+
+["rules.world.struct_ap_hole"]
+type = "float"
+min = 0.1
+max = 2
+step = 0.05
+desc = "the rim of a piercing round's hole, times its blast radius (a 105 makes a wider hole than a 25)"
+
+["rules.world.struct_ap_k"]
+type = "float"
+min = 0.2
+max = 5
+step = 0.1
+desc = "a piercing round's or a shaped charge's strength on each cell it crosses, times"
+
+["rules.world.struct_bullet"]
+type = "float"
+min = 0
+max = 40
+step = 0.5
+desc = "a bullet's damage on a wall cell, times its softness (heavy machine gun: 3 times)"
+
+["rules.world.struct_cellvar"]
+type = "float"
+min = 0
+max = 0.6
+step = 0.02
+desc = "A4: how much each 25 cm cell differs from the next"
+
+["rules.world.struct_chip"]
+type = "float"
+min = 0.05
+max = 0.6
+step = 0.05
+desc = "metres a round chips off a wall where it strikes (heavy rounds 1.8 times)"
+
+["rules.world.struct_crack_dark"]
+type = "float"
+min = 0
+max = 0.8
+step = 0.05
+desc = "how much darker the most cracked cells are drawn"
+
+["rules.world.struct_dmg"]
+type = "float"
+min = 0.5
+max = 40
+step = 0.5
+desc = "a hit's strength on structures: this times its damage to struct_dmg_exp (cell integrity FMHP: concrete 60, brick 40, plaster 30, wood 30)"
+
+["rules.world.struct_dmg_exp"]
+type = "float"
+min = 0.3
+max = 1
+step = 0.05
+desc = "how a bigger gun's damage counts on walls (1: in proportion)"
+
+["rules.world.struct_dull"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "A4: how faded and grey the colours are"
+
+["rules.world.struct_fill"]
+type = "float"
+min = 0.1
+max = 0.9
+step = 0.025
+desc = "share of a 1 m cell's fine cells that makes it solid for paths, cover and garrisons"
+
+["rules.world.struct_grime"]
+type = "float"
+min = 0
+max = 0.8
+step = 0.05
+desc = "A4: damp and dirt at the foot of the walls (the first 1.8 m)"
+
+["rules.world.struct_he_r"]
+type = "float"
+min = 0.5
+max = 3
+step = 0.05
+desc = "a blast's reach on structures, times its radius (the damage falls off with the square of the distance)"
+
+["rules.world.struct_mesh_ms"]
+type = "int"
+min = 1
+max = 30
+step = 1
+desc = "milliseconds a frame may spend redrawing changed structures (at least one a frame)"
+
+["rules.world.struct_peel"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "A4: plaster flaking off to the brick under it"
+
+["rules.world.struct_res"]
+type = "int"
+min = 2
+max = 4
+step = 2
+desc = "fine cells a metre in houses and blocks of flats (4 = 25 cm), read when a map is built (js/structs.js)"
+
+["rules.world.struct_rubble"]
+type = "float"
+min = 0
+max = 2
+step = 0.1
+desc = "how high the rubble heaps under the ruins' holes"
+
+["rules.world.struct_ruin"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "how ruined the buildings stand at the start (0 whole, 1 stumps)"
+
+["rules.world.struct_rust"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "A7: how much of the metal is rust, and its orange runs"
+
+["rules.world.struct_settle"]
+type = "float"
+min = 0.1
+max = 2
+step = 0.1
+desc = "seconds between the chipped walls' updates (what falls, cover, paths, the drawn walls)"
+
+["rules.world.struct_soot"]
+type = "float"
+min = 0
+max = 0.9
+step = 0.05
+desc = "A4: how black a wall over scorched ground goes"
+
+["rules.world.struct_streak"]
+type = "float"
+min = 0
+max = 0.8
+step = 0.05
+desc = "A4: dark streaks running down the walls"
+
+["rules.world.struct_weak"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "share of its load and moment a cell about to give way no longer bears"
+
+["rules.world.struct_wear"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "A4 (iteration 82): how worn everything built looks: stains, dust on top, wood gone grey"
+
+["rules.world.tac_cache_road"]
+type = "int"
+min = 6
+max = 40
+step = 2
+desc = "a hidden cache lies at least this far from any road"
+
+["rules.world.tac_caches"]
+type = "int"
+min = 0
+max = 5
+step = 1
+desc = "hidden caches a map has"
+
+["rules.world.tac_choke_w"]
+type = "int"
+min = 4
+max = 30
+step = 1
+desc = "a road point where the way across is narrower than this (m) is a chokepoint"
+
+["rules.world.tac_high_q"]
+type = "float"
+min = 0.5
+max = 0.95
+step = 0.05
+desc = "the dry land above this share of heights, standing over its round, is high ground"
+
+["rules.world.tac_overlook_gap"]
+type = "int"
+min = 15
+max = 80
+step = 5
+desc = "metres between two overlooks at least"
+
+["rules.world.tac_overlook_prom"]
+type = "float"
+min = 1
+max = 8
+step = 0.5
+desc = "how far an overlook stands over the land 24 m round it (m)"
+
+["rules.world.tac_overlooks"]
+type = "int"
+min = 0
+max = 10
+step = 1
+desc = "overlooks a map has at most"
+
+["rules.world.terrace_levels"]
+type = "int"
+min = 1
+max = 6
+step = 1
+desc = "levels over the low ground at most (iteration 148: 2, was 3; approved 2-3 levels, at most 15 m) (a valley's or basin's rock wall one more)"
+
+["rules.world.terrace_low_k"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "iteration 148: how much of its rolling the low ground keeps (1 = all, as before)"
+
+["rules.world.terrace_on"]
+type = "int"
+min = 0
+max = 1
+step = 1
+desc = "iteration 136: the land settles on levels (1) or keeps its free relief (0)"
+
+["rules.world.terrace_share"]
+type = "float"
+min = 0.1
+max = 0.8
+step = 0.05
+desc = "the share of the dry land on the first level or above (half of it on the second, and so on)"
+
+["rules.world.terrace_step"]
+type = "float"
+min = 1
+max = 6
+step = 0.5
+desc = "metres between two levels (iteration 148: 4, was 3: fewer, clearer tiers)"
+
+["rules.world.terrain_detail"]
+type = "int"
+min = 1
+max = 4
+step = 1
+desc = "ground mesh subdivisions per voxel: more = finer relief"
+
+["rules.world.terrain_grain"]
+type = "float"
+min = 0
+max = 0.6
+step = 0.02
+desc = "small bumps in the ground, metres"
+
+["rules.world.terrain_look"]
+type = "int"
+min = 0
+max = 1
+step = 1
+desc = "0 = voxel ground with sloped ramps (the test look), 1 = the smooth detailed ground (grass, mud, rock, asphalt)"
+
+["rules.world.terrain_smooth"]
+type = "int"
+min = 0
+max = 5
+step = 1
+desc = "blur passes over the hills: more = gentler ramps (cliffs stay)"
+
+["rules.world.tower_floors_max"]
+type = "int"
+min = 3
+max = 15
+step = 1
+desc = "and most"
+
+["rules.world.tower_floors_min"]
+type = "int"
+min = 3
+max = 15
+step = 1
+desc = "a tower's storeys, least"
+
+["rules.world.tower_max"]
+type = "int"
+min = 0
+max = 8
+step = 1
+desc = "iteration 136: towers on a city map at most (landmarks)"
+
+["rules.world.trap_clusters"]
+type = "int"
+min = 0
+max = 10
+step = 1
+desc = "clusters of hedgehogs beside the roads a map"
+
+["rules.world.tree_burn_s"]
+type = "int"
+min = 2
+max = 60
+step = 1
+desc = "seconds a crown burns before it stands charred"
+
+["rules.world.tree_catch"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "chance a half second a burning patch of ground lights the tree over it"
+
+["rules.world.tree_fire_r"]
+type = "float"
+min = 1
+max = 8
+step = 0.1
+desc = "metres a burning crown reaches the crowns round it"
+
+["rules.world.tree_fire_spread"]
+type = "float"
+min = 0
+max = 1
+step = 0.01
+desc = "chance a half second each crown in reach catches (a thick wood burns through, a thin one dies out)"
+
+["rules.world.tree_hide_dist"]
+type = "int"
+min = 0
+max = 80
+step = 1
+desc = "a soldier under a green crown is not seen from a vehicle farther than this (metres)"
+
+["rules.world.tree_hits"]
+type = "int"
+min = 1
+max = 10
+step = 1
+desc = "AP or FRAG hits that bring a tree down (one HE does)"
+
+["rules.world.tree_ignite"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "chance each crown in an incendiary's reach catches"
+
+["rules.world.tree_scatter"]
+type = "float"
+min = 0
+max = 0.05
+step = 0.002
+desc = "lone trees per cell elsewhere"
+
+["rules.world.tree_smoke_r"]
+type = "float"
+min = 0
+max = 12
+step = 0.5
+desc = "a burning wood's smoke: a screen this wide nobody sees through (0: none)"
+
+["rules.world.tree_thin"]
+type = "float"
+min = 0
+max = 1
+step = 0.01
+desc = "share of the living trees young and thin enough for the MBT to push over (dead ones always are)"
+
+["rules.world.valley_width"]
+type = "float"
+min = 0.12
+max = 0.45
+step = 0.01
+desc = "a valley map's half width (share of the map side)"
+
+["rules.world.veh_chip"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "V6: paint chipped to the bare steel"
+
+["rules.world.veh_dull"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "V6: how faded the vehicles' paint is"
+
+["rules.world.veh_grime"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "V6: mud on the running gear and the lower hull, dust on top"
+
+["rules.world.veh_rust"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "V6: rust patches and runs on the vehicles' paint"
+
+["rules.world.veh_turret_toss"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "design/asset-pipeline.md: how often a vehicle blowing up throws its turret"
+
+["rules.world.village_lived"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "A6: the chance a village still has people (its houses patched up)"
+
+["rules.world.wall_height"]
+type = "int"
+min = 14
+max = 28
+step = 1
+desc = "the rock walls round a valley or a basin"
+
+["rules.world.water_current"]
+type = "float"
+min = 0
+max = 2
+step = 0.05
+desc = "a river's drawn current before the water has run (m/s)"
+
+["rules.world.water_damp"]
+type = "float"
+min = 0.9
+max = 1
+step = 0.001
+desc = "how long a flow keeps going (each step of the water): lower settles a flood sooner"
+
+["rules.world.water_deep"]
+type = "float"
+min = 0.6
+max = 2
+step = 0.05
+desc = "water this deep (m) is no way through, and drowns"
+
+["rules.world.water_hz"]
+type = "int"
+min = 5
+max = 40
+step = 1
+desc = "steps of the water a second"
+
+["rules.world.water_level"]
+type = "int"
+min = 2
+max = 8
+step = 1
+desc = "water surface height, voxels"
+
+["rules.world.water_pin"]
+type = "float"
+min = 0.5
+max = 10
+step = 0.5
+desc = "how fast a river comes back to its level (a second): it is fed from upstream"
+
+["rules.world.win_frame"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "A5 (iteration 83): the share of windows that keep the wreck of their wooden frame"
+
+["rules.world.wtower_h"]
+type = "float"
+min = 5
+max = 14
+step = 0.5
+desc = "B9: a water tower's legs, to its deck (was 6.5 m)"
+
+["system.active"]
+type = "bool"
+desc = "used with a key, with a cooldown"
+
+["system.aim"]
+type = "table"
+desc = "TODO: describe"
+
+["system.cooldown_s"]
+type = "float"
+min = 0
+max = 120
+desc = "seconds before it can be used again"
+
+["system.cost"]
+type = "float"
+min = 0
+max = 1000
+step = 10
+desc = "price in scrap"
+
+["system.icon"]
+type = "string"
+desc = "icon id"
+
+["system.kind"]
+type = "string"
+desc = "standard (levels 1-3, the workshop) or advanced (a slot)"
+
+["system.look"]
+type = "list"
+desc = "module ids shown at each level"
+
+["system.module"]
+type = "string"
+desc = "module id shown on the hull"
+
+["unit.align_tol"]
+type = "float"
+min = 0
+max = 1
+desc = "how close the turret must be to the target to fire (radians)"
+
+["unit.armour"]
+type = "string"
+desc = "armour id (armour.toml)"
+
+["unit.close_m"]
+type = "float"
+min = 0
+max = 13.0
+desc = "it closes to this distance"
+
+["unit.coax"]
+type = "string"
+desc = "second weapon id"
+
+["unit.code_hooks"]
+type = "list"
+desc = "JS behaviour functions to port as code keyed to traits"
+
+["unit.cost"]
+type = "float"
+min = 0
+max = 1500
+step = 5
+desc = "price in scrap at the barracks"
+
+["unit.eye_m"]
+type = "float"
+min = 0
+max = 5.8
+desc = "height it sees from"
+
+["unit.hp"]
+type = "float"
+min = 5
+max = 4000
+step = 1
+desc = "health at tier 1, rank 0"
+
+["unit.hull_turn_move_deg"]
+type = "float"
+min = 0
+max = 90
+desc = "it drives on while the hull is off its course by less than this"
+
+["unit.muzzle_m"]
+type = "list"
+desc = "the gun muzzle: [forward, up]"
+
+["unit.radius_m"]
+type = "float"
+min = 0
+max = 6.4
+desc = "collision radius"
+
+["unit.speed_mps"]
+type = "float"
+min = 0
+max = 20
+step = 0.1
+desc = "top speed"
+
+["unit.standoff_m"]
+type = "float"
+min = 0
+max = 120
+desc = "it keeps this far from its target"
+
+["unit.tally"]
+type = "string"
+desc = "campaign counter its kills add to"
+
+["unit.team"]
+type = "string"
+desc = "ours, horde or neutral"
+
+["unit.traits"]
+type = "list"
+desc = "capabilities the rules read (charge, beast, ...)"
+
+["unit.turret_dps"]
+type = "float"
+min = 5
+max = 400
+step = 1
+desc = "turret turn speed, degrees a second"
+
+["unit.vehicle"]
+type = "bool"
+desc = "a vehicle (armour, no cover)"
+
+["unit.weapon"]
+type = "string"
+desc = "weapon id (weapons.toml)"
+
+["weapon.accuracy"]
+type = "float"
+min = 0.05
+max = 1
+step = 0.05
+desc = "chance to hit at mid range, 0-1"
+
+["weapon.ammo"]
+type = "float"
+min = 0
+max = 400
+step = 5
+desc = "rounds carried (0: unlimited)"
+
+["weapon.arc_deg"]
+type = "float"
+min = 10
+max = 180
+step = 5
+desc = "arc of fire on a tripod"
+
+["weapon.barrel_m"]
+type = "float"
+min = 0
+max = 7.6
+desc = "barrel length (the model and the muzzle)"
+
+["weapon.blast_m"]
+type = "float"
+min = 0.2
+max = 8
+step = 0.1
+desc = "blast radius"
+
+["weapon.chip_k"]
+type = "float"
+min = 0
+max = 1.0
+desc = "damage to cover and walls"
+
+["weapon.cost"]
+type = "float"
+min = 0
+max = 1300
+desc = "price in scrap"
+
+["weapon.damage"]
+type = "float"
+min = 1
+max = 800
+step = 1
+desc = "damage a hit (a flamer or a laser: a second)"
+
+["weapon.damage_type"]
+type = "string"
+desc = "damage type (js/damage.js): he, ap, heat, frag, inc"
+
+["weapon.fires_moving"]
+type = "bool"
+desc = "fires while it moves"
+
+["weapon.g_k"]
+type = "float"
+min = 0
+max = 6
+desc = "TODO: describe"
+
+["weapon.heavy"]
+type = "bool"
+desc = "a heavy round: hurts light vehicles"
+
+["weapon.indirect"]
+type = "bool"
+desc = "TODO: describe"
+
+["weapon.interval_s"]
+type = "float"
+min = 0.03
+max = 99
+step = 0.05
+desc = "seconds between shots"
+
+["weapon.kind"]
+type = "string"
+desc = "what it fires: bullet, rpg, shell, ap, bite, flame, rail, laser, howitzer, salvo..."
+
+["weapon.min_range_m"]
+type = "float"
+min = 0
+max = 80
+step = 1
+desc = "shortest range (indirect fire)"
+
+["weapon.mount"]
+type = "string"
+desc = "who carries it: infantry, vehicle, tank, horde"
+
+["weapon.move_k"]
+type = "float"
+min = 0.2
+max = 3
+step = 0.05
+desc = "accuracy kept on the move"
+
+["weapon.no_vehicles"]
+type = "bool"
+desc = "cannot hurt vehicles"
+
+["weapon.pen_mm"]
+type = "float"
+min = 0
+max = 600
+step = 5
+desc = "armour it goes through at range 0"
+
+["weapon.range_m"]
+type = "float"
+min = 0
+max = 400
+step = 1
+desc = "longest range"
+
+["weapon.reload_s"]
+type = "float"
+min = 0
+max = 20
+step = 0.05
+desc = "seconds to reload"
+
+["weapon.sight"]
+type = "float"
+min = 0
+max = 3.4
+desc = "TODO: describe"
+
+["weapon.sound"]
+type = "string"
+desc = "sound id"
+
+["weapon.speed_k"]
+type = "float"
+min = 0.2
+max = 1
+step = 0.05
+desc = "hull speed with it mounted"
+
+["weapon.spread_k"]
+type = "float"
+min = 0
+max = 2.6
+desc = "shot spread against the base gun"
+
+["weapon.turn_dps"]
+type = "float"
+min = 10
+max = 360
+step = 5
+desc = "how fast the gunner swings it"
+
+["weapon.weight_k"]
+type = "float"
+min = 0
+max = 3
+step = 0.1
+desc = "weight on the hull: slows it"

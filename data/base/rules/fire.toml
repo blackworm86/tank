@@ -1,0 +1,57 @@
+# Rustline Commander - game data (ADR-0002). Edit by hand or with tools/balance/ (python tools/balance/server.py).
+# Units are in the field names: _m metres, _s seconds, _deg degrees, _mm millimetres, _mps metres a second, _k a multiplier.
+
+# Rules: fire. From config.js (JS @d96207a); the keys an entry took are listed in data/EXTRACTION.md.
+[fire]
+
+# ---- Fire (js/fire.js) ----
+fire_burn = 0.12  # share of a burning cell's integrity gone a second (a plank lasts about 8 s)
+fire_spread = 0.08  # chance a half second a fire catches a burnable neighbour, times how readily it burns (upward twice)
+fire_max = 400  # fires burning at once at most
+fire_dps = 14  # damage a second to whoever stands within fire_r of a fire (fire type: dk_fire_*)
+fire_r = 1.3
+fire_ground_spread = 0.16  # chance (fire_ground_tries times a half second) a burning patch catches the ground next to it, times how readily it burns (iteration 79)
+fire_ground_gens = 3  # how far a ground fire creeps: spreads from where it was lit, at most
+fire_ground_s = 6  # seconds a burning patch on the ground lasts
+fire_ground_tries = 1  # iteration 141: neighbours a burning patch tries to light each half second (was 2)
+fire_ground_max = 40  # iteration 141: burning patches of ground at most from a creeping fire (what an incendiary lights itself always burns)
+fuel_dirt = 0.35  # iteration 141: how readily bare dirt carries a ground fire (grass 1.2, a wood 1.6); was 0.7
+fuel_sand = 0.12  # iteration 141: bare sand; was 0.45
+fire_ignite = 0.35  # chance a burnable cell in an incendiary's reach catches, times how readily it burns
+fire_ignite_max = 24  # cells an incendiary sets alight at most (the fire spreads from them)
+# how fire and smoke look (iteration 78, js/particles.js)
+fx_flame_size = 1  # flames' size
+fx_pilot_size = 0.45  # the flamethrower's pilot flame at the nozzle, always lit while it is mounted (metres tall / 2)
+fx_pilot_flicker = 0.25  # how much the pilot flame's size flickers
+fx_glow = 1  # the soft glow around flames and blasts
+fx_smoke_alpha = 0.62  # how thick a puff of smoke is
+fx_wind_x = 0.7  # the wind that carries smoke and flames, metres a second
+fx_wind_z = 0.35
+fx_fire_occlude = 0.35  # how much a flame dims what is behind it (0: pure glow, washes out on pale ground)
+fx_black_smoke = 0.85  # how thick a fire's black smoke is
+fx_embers = 1  # sparks from fires and blasts
+fx_bloom = 1  # the glow of what is brighter than white: fire, blasts, muzzle flashes (iteration 94, js/post.js; 0: off)
+fx_bloom_threshold = 1  # how bright a pixel must be to glow
+# iteration 192 (the director: "è difficile vedere i colpi propri e dei nemici"): tracers as glowing rods, rounds that glow
+fx_tracer_life = 0.24  # seconds a tracer is on screen (its head flies the path in the first half)
+fx_tracer_len = 0.22  # the glowing streak's length, share of the path (at least fx_tracer_min_m)
+fx_tracer_min_m = 1.4  # the streak's shortest length, metres
+fx_tracer_px = 3.5  # the glow's width in pixels at any zoom (the white-hot core is 35 % of it)
+fx_tracer_hdr = 2.6  # how much brighter than white a tracer burns (it blooms)
+fx_round_glow = 2.4  # the same for a shell's body and its streak
+fx_round_px = 5  # a shell's streak never thinner than this, pixels
+fx_bullet_puff = 0.75  # chance a bullet that strikes the ground or a wall throws a puff of that material (stone sparks)
+fx_he_ring = 1  # the dust ring a high-explosive burst throws along the ground, times its blast radius (0: none)
+fx_rocket_smoke = 1.8  # seconds a rocket's smoke trail lingers
+fx_flip = 1  # fire, smoke and the napalm stream from fluid simulations baked in Blender (iteration 94, js/fxfire.js); 0: the sprites
+fx_fire_hdr = 6  # how much brighter than white the fire's core burns (it blooms)
+fx_flip_fps = 24  # frames a second the baked fire plays at
+fx_fire_cluster = 3  # fires closer than this (metres) are drawn as one blaze
+fx_water = 1  # spray and foam (iteration 92): shells and bullets in the water, hulls in a river (0: none)
+fx_napalm_drops = 12  # drops of burning liquid the flamethrower throws each pulse
+fx_napalm_speed = 20  # their speed out of the nozzle, metres a second (the arc follows)
+fx_napalm_g = 9.8  # the gravity that bends the stream down
+fx_napalm_pools = 160  # burning pools on the ground at most
+fx_napalm_pool_s = 5  # seconds a pool burns (on water it floats and drifts with the wind)
+fire_light = 30  # the flickering light a fire or a blast throws on the ground
+fire_inc_r = 0.9  # reach of an incendiary's flames, times its blast radius

@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dati di gioco</title>
+<!-- The balance editor (ADR-0002 §6), served by tools/balance/server.py. One page, no libraries. -->
+<style>
+:root { --bg:#f6f5f1; --panel:#fff; --ink:#1f2328; --mute:#6b6f76; --line:#e2e0da; --accent:#b4531a; --edit:#fff1c2; --bad:#fde0dc; --badink:#a1260f; --ok:#dff3e3; --okink:#1d6b34; --head:#efede7; }
+@media (prefers-color-scheme: dark) { :root { --bg:#16181b; --panel:#1e2125; --ink:#e6e6e3; --mute:#9aa0a6; --line:#33373d; --accent:#f0954f; --edit:#4a3f14; --bad:#4b1f1a; --badink:#ff9d8c; --ok:#173a22; --okink:#8fdca3; --head:#25292e; } }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header { position:sticky; top:0; z-index:5; display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:8px 12px; background:var(--panel); border-bottom:1px solid var(--line); }
+header h1 { font-size:15px; margin:0 12px 0 0; }
+input, select, button { font:inherit; color:inherit; }
+select { background:var(--panel); border:1px solid var(--line); border-radius:5px; padding:2px 4px; }
+#q { flex:1; min-width:160px; max-width:360px; padding:5px 8px; border:1px solid var(--line); border-radius:6px; background:var(--bg); }
+button { padding:5px 10px; border:1px solid var(--line); border-radius:6px; background:var(--panel); cursor:pointer; }
+button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+button:disabled { opacity:.45; cursor:default; }
+#wrap { display:flex; min-height:calc(100vh - 50px); }
+nav { width:200px; flex:none; padding:8px; border-right:1px solid var(--line); background:var(--panel); overflow:auto; max-height:calc(100vh - 50px); position:sticky; top:50px; }
+nav h2 { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--mute); margin:12px 6px 4px; }
+nav a { display:block; padding:4px 8px; border-radius:5px; color:inherit; text-decoration:none; cursor:pointer; }
+nav a.on { background:var(--head); font-weight:600; }
+nav a .n { color:var(--mute); font-size:11px; float:right; }
+main { flex:1; min-width:0; padding:12px; overflow:auto; }
+h3 { margin:16px 0 6px; font-size:14px; }
+.hint { color:var(--mute); margin:2px 0 10px; }
+table { border-collapse:collapse; background:var(--panel); border:1px solid var(--line); }
+th, td { border:1px solid var(--line); padding:2px 4px; text-align:left; vertical-align:middle; white-space:nowrap; }
+th { background:var(--head); font-weight:600; position:sticky; top:0; z-index:1; cursor:help; }
+td.id { font-family:ui-monospace, Consolas, monospace; font-size:12px; }
+td.num { text-align:right; font-variant-numeric:tabular-nums; }
+td input { width:100%; min-width:58px; border:1px solid transparent; background:transparent; padding:2px 3px; border-radius:3px; }
+td input:hover, td input:focus { border-color:var(--line); background:var(--bg); }
+td input[type=number] { text-align:right; }
+td input.txt { min-width:180px; }
+td.edited, td.edited input { background:var(--edit); }
+td.bad, td.bad input { background:var(--bad); color:var(--badink); }
+td.mute, span.mute { color:var(--mute); font-size:11px; }
+.scroll { overflow:auto; max-height:calc(100vh - 160px); }
+#msg { position:fixed; right:12px; bottom:12px; max-width:520px; max-height:50vh; overflow:auto; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 12px; box-shadow:0 4px 18px rgba(0,0,0,.15); display:none; z-index:9; }
+#msg.ok { border-color:var(--okink); } #msg.err { border-color:var(--badink); }
+#msg .x { float:right; cursor:pointer; color:var(--mute); }
+#msg li { margin:2px 0; }
+.pill { display:inline-block; padding:0 6px; border-radius:9px; font-size:11px; background:var(--head); }
+.p-hi { background:var(--ok); color:var(--okink); } .p-lo { background:var(--bad); color:var(--badink); } .p-mid { background:var(--edit); }
+.controls { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:6px 0 10px; }
+@media (max-width:700px) { nav { display:none; } #navsel { display:block !important; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Dati di gioco</h1>
+  <select id="navsel" style="display:none"></select>
+  <input id="q" type="search" placeholder="Cerca un'unità, un'arma, una chiave…">
+  <button id="bChanges">Modifiche (0)</button>
+  <button id="bUndo" disabled>Annulla tutto</button>
+  <button id="bSave" class="primary" disabled>Salva</button>
+  <button id="bCheck">Prova</button>
+</header>
+<div id="wrap"><nav id="nav"></nav><main id="main">Carico i dati…</main></div>
+<div id="msg"></div>
+<script>
+'use strict';
+let DATA = null, SCHEMA = {}, sheet = null;
+const EDITS = new Map(); // "file|table|key" -> {file, table, key, value, old}
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const store = { get(k, d) { try { return localStorage.getItem(k) || d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+const FILE_LABEL = { units: 'Unità', weapons: 'Armi', rounds: 'Colpi del carro', armour: 'Corazze', progression: 'Progressione',
+  jobs: 'Mestieri', upgrades: 'Potenziamenti', factions: 'Fazioni e formazioni' };
+const KIND_LABEL = { unit: 'Unità', weapon: 'Armi', round: 'Colpi', armour: 'Corazze', rank: 'Gradi dei soldati', quality: "Qualità delle bande dell'Orda",
+  job: 'Mestieri', hull: 'Scafi', system: 'Sistemi', module: 'Moduli visibili', faction: 'Fazioni', doctrine: "Dottrine dell'Orda", formation: 'Formazioni' };
+const SKIP = new Set(['status', 'source']);
+const key3 = (file, table, key) => file + '|' + (table === null ? '' : table) + '|' + key;
+
+async function load() {
+  DATA = await (await fetch('/api/data')).json();
+  SCHEMA = DATA.schema;
+  buildNav();
+  show(sheet || 'calc:dps');
+}
+const fileOf = p => DATA.files.find(f => f.path === p);
+const localeFile = () => DATA.files.find(f => f.kind === 'locale');
+function get(file, table, key) {
+  const e = EDITS.get(key3(file, table, key)); if (e) return e.value;
+  const f = fileOf(file); if (!f) return undefined;
+  if (table === null) return f.doc[key];
+  const i = table.indexOf('.');
+  return i < 0 ? (f.doc[table] || {})[key] : ((f.doc[table.slice(0, i)] || {})[table.slice(i + 1)] || {})[key];
+}
+const text = (kind, id, field = 'name') => { const L = localeFile(); return L ? get(L.path, null, `${kind}.${id}.${field}`) : undefined; };
+function schemaOf(file, table, key) {
+  if (table === null) return { type: 'string', desc: 'testo' };
+  if (key === 'status') return { type: 'status', desc: 'draft: abbozzato; tested: provato in partita; balanced: bilanciato' };
+  return file.includes('/rules/') ? SCHEMA[`rules.${table}.${key}`] : SCHEMA[`${table.split('.')[0]}.${key}`];
+}
+function problem(s, v) {
+  if (!s) return 'campo non nello schema';
+  if (s.type === 'int' || s.type === 'float') {
+    if (typeof v !== 'number' || !isFinite(v)) return 'non è un numero';
+    if (s.type === 'int' && !Number.isInteger(v)) return 'deve essere intero';
+    if (s.min !== undefined && v < s.min) return `sotto il minimo ${s.min}`;
+    if (s.max !== undefined && v > s.max) return `sopra il massimo ${s.max}`;
+  }
+  if (s.type === 'list' && !Array.isArray(v)) return 'non è una lista (scrivila come ["a", "b"])';
+  return null;
+}
+function setEdit(file, table, key, value) {
+  const id = key3(file, table, key), prev = EDITS.get(id), old = prev ? prev.old : get(file, table, key);
+  if (JSON.stringify(value) === JSON.stringify(old)) EDITS.delete(id); else EDITS.set(id, { file, table, key, value, old });
+  refreshBar();
+}
+function refreshBar() {
+  const bad = [...EDITS.values()].filter(e => e.table !== null && problem(schemaOf(e.file, e.table, e.key), e.value)).length;
+  $('#bChanges').textContent = `Modifiche (${EDITS.size})` + (bad ? ` · ${bad} da correggere` : '');
+  $('#bSave').disabled = !EDITS.size || bad > 0; $('#bUndo').disabled = !EDITS.size;
+}
+
+// ---- navigation --------------------------------------------------------------------------------------------
+function buildNav() {
+  const groups = [['Contenuti', DATA.files.filter(f => f.kind === 'entries')], ['Regole', DATA.files.filter(f => f.kind === 'rules')]];
+  let h = '<h2>Tabelle calcolate</h2>' + [['calc:dps', 'Danno al secondo'], ['calc:kill', 'Colpi per abbattere'], ['calc:pen', 'Perforazione delle corazze']]
+    .map(([id, l]) => `<a data-s="${id}">${l}</a>`).join('');
+  for (const [g, fs] of groups) {
+    h += `<h2>${g}</h2>`;
+    for (const f of fs) {
+      const base = f.path.split('/').pop().replace('.toml', ''), pack = f.path.split('/')[0];
+      const n = Object.values(f.doc).reduce((a, t) => a + Object.keys(t).length, 0);
+      h += `<a data-s="${esc(f.path)}">${esc(FILE_LABEL[base] || base)}${pack !== 'base' ? ' · ' + esc(pack) : ''}<span class="n">${n}</span></a>`;
+    }
+  }
+  h += '<h2>Altro</h2><a data-s="texts">Testi</a><a data-s="changes">Modifiche</a>';
+  $('#nav').innerHTML = h;
+  $('#navsel').innerHTML = [...$('#nav').querySelectorAll('a')].map(a => `<option value="${esc(a.dataset.s)}">${esc(a.textContent)}</option>`).join('');
+}
+$('#nav').addEventListener('click', e => { const a = e.target.closest('a'); if (a) show(a.dataset.s); });
+$('#navsel').addEventListener('change', e => show(e.target.value));
+$('#q').addEventListener('input', () => show(sheet));
+function show(s) {
+  sheet = s;
+  for (const a of $('#nav').querySelectorAll('a')) a.classList.toggle('on', a.dataset.s === s);
+  $('#navsel').value = s;
+  const q = $('#q').value.trim().toLowerCase(), m = $('#main');
+  if (s.startsWith('calc:')) m.innerHTML = CALC[s.slice(5)](q);
+  else if (s === 'texts') m.innerHTML = textsSheet(q);
+  else if (s === 'changes') m.innerHTML = changesSheet();
+  else { const f = fileOf(s); m.innerHTML = !f ? 'File non trovato.' : f.kind === 'rules' ? rulesSheet(f, q) : entriesSheet(f, q); }
+}
+
+// ---- cells ---------------------------------------------------------------------------------------------------
+function cell(file, table, key) {
+  const v = get(file, table, key), s = schemaOf(file, table, key) || {}, id = key3(file, table, key), ed = EDITS.has(id);
+  if (v === undefined) return '<td class="mute"></td>';
+  const bad = table !== null ? problem(s, v) : null;
+  const tip = esc([s.desc, s.min !== undefined ? `da ${s.min} a ${s.max}` + (s.step ? `, passo ${s.step}` : '') : '', bad].filter(Boolean).join(' · '));
+  const cls = (ed ? 'edited ' : '') + (bad ? 'bad' : ''), c = esc(id);
+  if (s.type === 'status') return `<td class="${cls}"><select data-c="${c}">${['draft', 'tested', 'balanced'].map(o => `<option${o === v ? ' selected' : ''}>${o}</option>`).join('')}</select></td>`;
+  if (typeof v === 'boolean') return `<td class="${cls}" title="${tip}"><input type="checkbox" data-c="${c}"${v ? ' checked' : ''}></td>`;
+  if (typeof v === 'number') return `<td class="num ${cls}" title="${tip}"><input type="number" data-c="${c}" value="${v}" step="${s.step || 'any'}"></td>`;
+  if (Array.isArray(v)) return `<td class="${cls}" title="${tip}"><input class="txt" data-c="${c}" data-list="1" value="${esc(JSON.stringify(v))}"></td>`;
+  return `<td class="${cls}" title="${tip}"><input class="${String(v).length > 8 ? "txt" : ""}" data-c="${c}" value="${esc(v)}"></td>`;
+}
+$('#main').addEventListener('change', e => {
+  const el = e.target; if (!el.dataset.c) return;
+  const [file, t, key] = el.dataset.c.split('|'), table = t === '' ? null : t;
+  let v;
+  if (el.type === 'checkbox') v = el.checked;
+  else if (el.type === 'number') v = el.value === '' ? NaN : Number(el.value);
+  else if (el.dataset.list) { try { v = JSON.parse(el.value); } catch { v = el.value; } }
+  else v = el.value;
+  setEdit(file, table, key, v);
+  const td = el.closest('td'), bad = table !== null ? problem(schemaOf(file, table, key), v) : null;
+  td.classList.toggle('edited', EDITS.has(key3(file, table, key)));
+  td.classList.toggle('bad', !!bad); if (bad) td.title = bad;
+});
+const match = (q, ...xs) => !q || xs.some(x => x !== undefined && String(x).toLowerCase().includes(q));
+
+// ---- sheets --------------------------------------------------------------------------------------------------
+function entriesSheet(f, q) {
+  const base = f.path.split('/').pop().replace('.toml', ''), L = localeFile();
+  let h = `<h3>${esc(FILE_LABEL[base] || base)}</h3><p class="hint">${esc(f.path)} · passa sopra un'intestazione per il significato e i limiti. I nomi sono testi (locale/it.toml).</p>`;
+  for (const kind of Object.keys(f.doc)) {
+    const ids = Object.keys(f.doc[kind]).filter(id => match(q, id, text(kind, id), ...Object.values(f.doc[kind][id])));
+    if (!ids.length) continue;
+    const cols = []; for (const id of Object.keys(f.doc[kind])) for (const k of Object.keys(f.doc[kind][id])) if (!SKIP.has(k) && !cols.includes(k)) cols.push(k);
+    const th = k => { const s = SCHEMA[`${kind}.${k}`] || {}; return `<th title="${esc((s.desc || '') + (s.min !== undefined ? ` (da ${s.min} a ${s.max})` : ''))}">${esc(k)}</th>`; };
+    h += `<h3>${esc(KIND_LABEL[kind] || kind)} <span class="pill">${ids.length}</span></h3><div class="scroll"><table><tr><th>id</th><th>nome</th>${cols.map(th).join('')}<th>stato</th><th>fonte</th></tr>`;
+    for (const id of ids) {
+      const t = `${kind}.${id}`;
+      h += `<tr><td class="id">${esc(id)}</td>${L && text(kind, id) !== undefined ? cell(L.path, null, `${kind}.${id}.name`) : '<td class="mute">–</td>'}`
+        + cols.map(k => cell(f.path, t, k)).join('') + cell(f.path, t, 'status') + `<td class="mute">${esc(f.doc[kind][id].source || '')}</td></tr>`;
+    }
+    h += '</table></div>';
+  }
+  return h;
+}
+function rulesSheet(f, q) {
+  let h = `<h3>Regole: ${esc(Object.keys(f.doc).join(', '))}</h3><p class="hint">${esc(f.path)} · valori generali; i numeri di una singola unità o arma stanno nella sua voce.</p>`;
+  for (const area of Object.keys(f.doc)) {
+    const keys = Object.keys(f.doc[area]).filter(k => match(q, k, (SCHEMA[`rules.${area}.${k}`] || {}).desc));
+    h += '<div class="scroll"><table><tr><th>chiave</th><th>valore</th><th>min</th><th>max</th><th>significato</th></tr>';
+    for (const k of keys) {
+      const s = SCHEMA[`rules.${area}.${k}`] || {};
+      h += `<tr><td class="id">${esc(k)}</td>${cell(f.path, area, k)}<td class="num mute">${s.min ?? ''}</td><td class="num mute">${s.max ?? ''}</td><td>${esc(s.desc || '')}</td></tr>`;
+    }
+    h += '</table></div>';
+  }
+  return h;
+}
+function textsSheet(q) {
+  const L = localeFile(); if (!L) return 'Nessun file di testi.';
+  const keys = Object.keys(L.doc).filter(k => match(q, k, get(L.path, null, k)));
+  return `<h3>Testi</h3><p class="hint">${esc(L.path)} · chiave = testo; il gioco usa la chiave.</p><div class="scroll"><table><tr><th>chiave</th><th>testo</th></tr>`
+    + keys.map(k => `<tr><td class="id">${esc(k)}</td>${cell(L.path, null, k)}</tr>`).join('') + '</table></div>';
+}
+function changesSheet() {
+  if (!EDITS.size) return '<h3>Modifiche</h3><p class="hint">Nessuna modifica da salvare.</p>';
+  let h = '<h3>Modifiche da salvare</h3><p class="hint">Salva scrive solo queste righe nei file; i commenti restano.</p><table><tr><th>file</th><th>voce</th><th>campo</th><th>prima</th><th>dopo</th><th></th></tr>';
+  for (const [id, e] of EDITS) {
+    const bad = e.table !== null ? problem(schemaOf(e.file, e.table, e.key), e.value) : null;
+    h += `<tr><td class="mute">${esc(e.file)}</td><td class="id">${esc(e.table ?? '')}</td><td class="id">${esc(e.key)}</td><td>${esc(JSON.stringify(e.old))}</td>`
+      + `<td class="${bad ? 'bad' : 'edited'}" title="${esc(bad || '')}">${esc(JSON.stringify(e.value))}</td><td><button data-undo="${esc(id)}">annulla</button></td></tr>`;
+  }
+  return h + '</table>';
+}
+$('#main').addEventListener('click', e => { const b = e.target.closest('[data-undo]'); if (b) { EDITS.delete(b.dataset.undo); refreshBar(); show(sheet); } });
+
+// ---- computed tables ---------------------------------------------------------------------------------------------
+function all(kind) { const out = {}; for (const f of DATA.files) if (f.kind === 'entries' && f.doc[kind]) for (const id of Object.keys(f.doc[kind])) out[id] = f.path; return out; }
+const val = (kind, id, key) => { const p = all(kind)[id]; return p ? get(p, `${kind}.${id}`, key) : undefined; };
+const rule = (area, key) => { const f = DATA.files.find(x => x.kind === 'rules' && x.doc[area] && key in x.doc[area]); return f ? get(f.path, area, key) : undefined; };
+const fmt = (x, d = 1) => x === undefined || x === null || !isFinite(x) ? '–' : (Math.round(x * 10 ** d) / 10 ** d).toString();
+const wname = id => text('weapon', id) || id;
+const uname = id => text('unit', id) || text('hull', id) || id;
+function wstats(id) {
+  const g = k => val('weapon', id, k), dmg = g('damage') || 0, iv = g('interval_s') ?? g('reload_s') ?? 0;
+  const kind0 = g('kind');
+  let dps = iv > 0 ? dmg / iv : dmg;
+  if (kind0 === 'flame' || kind0 === 'laser') dps = dmg; // their damage is already a second; the interval is the tick
+  if (kind0 === 'bomb') dps = NaN; // it goes off once
+  if (kind0 === 'salvo') { const pod = rule('tank_weapons', 'salvo_pod') || 1, rl = rule('tank_weapons', 'salvo_reload') || 0; dps = pod * dmg / (pod * iv + rl); } // a pod, then its reload
+  const kind = kind0, dt = g('damage_type') || { ap: 'ap', rpg: 'heat', shell: 'he', howitzer: 'he', salvo: 'he', bullet: 'bullet', rail: 'ap', laser: 'laser' }[kind] || kind;
+  const pen = g('pen_mm') ?? (dt === 'ap' ? rule('damage', 'pen_ap') : dt === 'heat' ? rule('damage', 'pen_heat') : dt === 'he' ? rule('damage', 'pen_he')
+    : g('heavy') ? rule('damage', 'pen_heavy') : rule('damage', 'pen_bullet'));
+  return { dmg, iv, dps, acc: g('accuracy'), range: g('range_m'), mount: g('mount'), pen, dt, kind };
+}
+const mountSel = () => { const v = store.get('bal.mount', 'ours');
+  return `<label>Armi: <select id="selMount">${[['ours', 'nostre (fanteria, mezzi, carro)'], ['horde', "dell'Orda"], ['all', 'tutte']].map(([k, l]) => `<option value="${k}"${k === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`; };
+const mountOk = m => { const v = store.get('bal.mount', 'ours'); return v === 'all' || (v === 'horde' ? m === 'horde' : m !== 'horde'); };
+$('#main').addEventListener('change', e => {
+  if (e.target.id === 'selMount') { store.set('bal.mount', e.target.value); show(sheet); }
+  if (e.target.id === 'selFace') { store.set('bal.face', e.target.value); show(sheet); }
+});
+const CALC = {
+  dps(q) {
+    const ids = Object.keys(all('weapon')).filter(id => match(q, id, wname(id)));
+    let h = '<h3>Danno al secondo</h3><p class="hint">danno ÷ intervallo tra i colpi (lanciafiamme e laser: il danno è già al secondo; lanciamissili: un pod di salvo_pod razzi più la ricarica salvo_reload; il kamikaze scoppia una volta). "Atteso" moltiplica per la precisione. Si aggiorna con le modifiche non salvate.</p><div class="scroll"><table><tr><th>arma</th><th>chi</th><th>danno</th><th>intervallo s</th><th>DPS</th><th>precisione</th><th>DPS atteso</th><th>gittata m</th><th>perfora mm</th></tr>';
+    const rows = ids.map(id => [id, wstats(id)]).sort((a, b) => (isFinite(b[1].dps) ? b[1].dps : -1) - (isFinite(a[1].dps) ? a[1].dps : -1));
+    for (const [id, s] of rows) h += `<tr><td>${esc(wname(id))} <span class="mute">${esc(id)}</span></td><td>${esc(s.mount || '')}</td><td class="num">${fmt(s.dmg)}</td><td class="num">${fmt(s.iv, 2)}</td><td class="num"><b>${fmt(s.dps)}</b></td><td class="num">${fmt(s.acc, 2)}</td><td class="num">${s.acc !== undefined ? fmt(s.dps * s.acc) : '–'}</td><td class="num">${fmt(s.range)}</td><td class="num">${fmt(s.pen, 0)}</td></tr>`;
+    return h + '</table></div>';
+  },
+  kill(q) {
+    const units = all('unit'), ws = Object.keys(all('weapon')).filter(id => mountOk(val('weapon', id, 'mount')) && match(q, id, wname(id)));
+    const ours = store.get('bal.mount', 'ours') !== 'horde';
+    const tg = Object.keys(units).filter(u => !val('unit', u, 'vehicle') && val('unit', u, 'hp') && val('unit', u, 'team') !== 'neutral' && (val('unit', u, 'team') === 'horde') === ours);
+    let h = `<h3>Colpi per abbattere (fanteria)</h3><div class="controls">${mountSel()}</div><p class="hint">Colpi a segno per abbattere un uomo a grado 0 e tier 1; tra parentesi i secondi di fuoco, contando anche i colpi a vuoto (precisione). I mezzi: vedi Perforazione.</p><div class="scroll"><table><tr><th>arma</th>`
+      + tg.map(u => `<th title="${esc(u)}">${esc(uname(u))}<br><span class="mute">${fmt(val('unit', u, 'hp'))} pv</span></th>`).join('') + '</tr>';
+    for (const id of ws) {
+      const s = wstats(id); if (!s.dmg) continue;
+      h += `<tr><td>${esc(wname(id))} <span class="mute">${esc(id)}</span></td>` + tg.map(u => {
+        const n = Math.ceil(val('unit', u, 'hp') / s.dmg), t = s.iv > 0 ? (n / (s.acc || 1) - 1) * s.iv : n;
+        return `<td class="num"><span class="pill ${n <= 1 ? 'p-hi' : n >= 8 ? 'p-lo' : ''}">${n}</span> <span class="mute">(${fmt(Math.max(0, t))} s)</span></td>`;
+      }).join('') + '</tr>';
+    }
+    return h + '</table></div>';
+  },
+  pen(q) {
+    const face = store.get('bal.face', 'front');
+    const arm = Object.keys(all('armour')), ws = Object.keys(all('weapon')).filter(id => mountOk(val('weapon', id, 'mount')) && match(q, id, wname(id)));
+    const scale = rule('damage', 'arm_scale') ?? 1, varr = rule('damage', 'arm_pen_var') ?? 0.08, norm = rule('damage', 'arm_norm_ap') ?? 5;
+    const ricAp = rule('damage', 'arm_ric_ap') ?? 70, ricHeat = rule('damage', 'arm_ric_heat') ?? 80;
+    let h = `<h3>Perforazione delle corazze</h3><div class="controls">${mountSel()}<label>Piastra: <select id="selFace">${[['front', 'frontale'], ['side', 'laterale'], ['rear', 'posteriore'], ['top', 'superiore']].map(([k, l]) => `<option value="${k}"${k === face ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div>`
+      + `<p class="hint">Probabilità di perforare lo scafo con un colpo dritto sulla piastra (design/armour-model.md): spessore efficace = mm × arm_scale ÷ cos(inclinazione − raddrizzamento AP); la perforazione varia di ±arm_pen_var. "rimb." = la piastra è più inclinata dell'angolo di rimbalzo. Passa sopra una cella per lo spessore efficace e i colpi perforanti che servono.</p><div class="scroll"><table><tr><th>arma</th><th>mm</th>`
+      + arm.map(a => { const p = val('armour', a, 'hull_' + face); return `<th title="${esc(a)}">${esc(uname(a))}<br><span class="mute">${p ? p[0] + ' mm ' + p[1] + '°' : '–'}</span></th>`; }).join('') + '</tr>';
+    for (const id of ws) {
+      const s = wstats(id); if (!s.pen || ['flame', 'bomb', 'bite', 'none', 'molotov'].includes(s.kind)) continue; // fire and blasts do not pierce plates
+      h += `<tr><td>${esc(wname(id))} <span class="mute">${esc(id)}</span></td><td class="num">${fmt(s.pen, 0)}</td>` + arm.map(a => {
+        const p = val('armour', a, 'hull_' + face); if (!p) return '<td class="mute">–</td>';
+        const [mm, slope] = p, n = s.dt === 'ap' ? norm : 0, eff = mm * scale / Math.max(0.1, Math.cos(Math.max(0, slope - n) * Math.PI / 180));
+        const ric = (s.dt === 'ap' && slope >= ricAp) || (s.dt === 'heat' && slope >= ricHeat);
+        const lo = s.pen * (1 - varr), hi = s.pen * (1 + varr), P = ric ? 0 : Math.min(1, Math.max(0, (hi - eff) / Math.max(1e-6, hi - lo)));
+        const hp = val('unit', a, 'hp'), shots = hp && s.dmg ? Math.ceil(hp / s.dmg) : null;
+        return `<td class="num" title="${esc(`efficace ${fmt(eff)} mm` + (shots ? ` · ${shots} colpi perforanti per abbatterlo` : ''))}"><span class="pill ${P >= 0.9 ? 'p-hi' : P <= 0.1 ? 'p-lo' : 'p-mid'}">${ric ? 'rimb.' : Math.round(P * 100) + '%'}</span></td>`;
+      }).join('') + '</tr>';
+    }
+    return h + '</table></div>';
+  },
+};
+
+// ---- save, undo, check ---------------------------------------------------------------------------------------
+function note(html, cls) { const m = $('#msg'); m.className = cls || ''; m.innerHTML = '<span class="x" id="msgX">✕</span>' + html; m.style.display = 'block'; $('#msgX').onclick = () => { m.style.display = 'none'; }; }
+$('#bChanges').onclick = () => show('changes');
+$('#bUndo').onclick = () => { if (confirm(`Annullare ${EDITS.size} modifiche non salvate?`)) { EDITS.clear(); refreshBar(); show(sheet); } };
+async function save() {
+  if (!EDITS.size) return;
+  const changes = [...EDITS.values()].map(({ file, table, key, value }) => ({ file, table, key, value }));
+  const r = await (await fetch('/api/save', { method: 'POST', body: JSON.stringify({ changes }) })).json();
+  for (const [id, e] of [...EDITS]) if (r.saved.includes(e.file)) EDITS.delete(id);
+  await load(); refreshBar();
+  note(`<b>Salvati ${r.saved.length} file</b>${r.saved.length ? ': ' + r.saved.map(esc).join(', ') : ''}` + (r.errors.length ? `<ul>${r.errors.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''), r.errors.length ? 'err' : 'ok');
+}
+$('#bSave').onclick = save;
+document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); if (!$('#bSave').disabled) save(); } });
+$('#bCheck').onclick = async () => {
+  const r = await (await fetch('/api/check')).json();
+  const list = (xs, n = 40) => xs.length ? `<ul>${xs.slice(0, n).map(x => `<li>${esc(x)}</li>`).join('')}${xs.length > n ? `<li>… e altri ${xs.length - n}</li>` : ''}</ul>` : '';
+  note(`<b>Prova dei dati: ${r.errors.length} errori, ${r.warnings.length} avvisi</b>` + (EDITS.size ? `<br><span class="mute">La prova legge i file salvati: ${EDITS.size} modifiche non sono ancora salvate.</span>` : '')
+    + `<br><span class="mute">${Object.entries(r.counts).map(([k, v]) => `${esc(k)} ${v}`).join(' · ')}</span>` + list(r.errors) + list(r.warnings, 15), r.errors.length ? 'err' : 'ok');
+};
+window.addEventListener('beforeunload', e => { if (EDITS.size) { e.preventDefault(); e.returnValue = ''; } });
+load().catch(e => { $('#main').textContent = 'Non riesco a leggere i dati: ' + e; });
+</script>
+</body>
+</html>
