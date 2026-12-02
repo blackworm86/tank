@@ -68,6 +68,9 @@ function dmgNumber(e, amt, D, res, side, src) {
   let col = '#ffffff', label = null;
   if (mine) col = '#ff6a5a';
   else if (res === 'ricochet') { col = '#bdbdbd'; label = 'RIMBALZO'; }
+  else if (res === 'nopen' && D && (D.dtype === 'ap' || D.dtype === 'heat' || (D.dtype === 'he' && !D.splash))) { col = '#bdbdbd'; label = 'NON PERFORA ' + Math.max(1, Math.round(amt)); } // iteration 193 (js/armour.js)
+  else if (res === 'cage') { col = '#ffd36a'; label = 'GABBIA'; }
+  else if (res === 'pen' && e.veh && D && (D.dtype === 'ap' || D.dtype === 'heat')) col = side === 'front' ? '#ffffff' : '#ffd36a';
   else if (D && D.dtype === 'fire') col = '#ff8a2a';
   else if (res === 'partial') col = '#a9a9a9';
   else if (e.veh && (side === 'side' || side === 'rear' || side === 'top')) col = '#ffd36a';

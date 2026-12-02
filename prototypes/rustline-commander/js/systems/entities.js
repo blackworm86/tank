@@ -67,7 +67,7 @@ function unitHp(e) {
 }
 function unitSpeed(e) {
   const k = formSpeedK(e) * (e.team ? 1 : rankK(e, 'rank_speed')) * (suppressed(e) ? tune.suppress_speed : 1) * (!e.team && !e.veh ? (gait(e) === 'stealth' ? tune.stealth_speed : gait(e) === 'run' ? tune.run_speed : 1) : 1);
-  return k * baseSpeed(e) * modOf(e).speed;
+  return k * baseSpeed(e) * modOf(e).speed * (e.veh ? cmpSpeedK(e) : 1); // iteration 193: a broken track, a hit engine (js/armour.js)
 }
 function baseSpeed(e) {
   if (ENEMY[e.kind]) return ENEMY[e.kind].speed(); // the enemy registry

@@ -673,6 +673,7 @@ function strayHit(e, t, ax, ay, az, bx, by, bz, w) {
   return best;
 }
 function fire(e, t, w) {
+  if (e.veh && gunDown(e)) return; // iteration 193: its gun jammed or wrecked (js/armour.js)
   e.firedT = state.t;
   const yaw = e.veh ? e.turretYaw : e.heading, off = e.veh ? 1.6 : 0.6;
   const mx = e.x + Math.sin(yaw) * off, mz = e.z + Math.cos(yaw) * off, my = e.y + eyeH(e) - 0.2;
@@ -728,7 +729,7 @@ function fire(e, t, w) {
   } else if (w.kind === 'shell') {
     const d = Math.sqrt(dist2(e, t)), sp = 0.035 * d, a = rng() * 6.28, r = Math.sqrt(rng()) * sp;
     const mz = (ENEMY[e.kind] && ENEMY[e.kind].muzzle) || [3.4, 1.75], go = mz[0], gx = e.x + Math.sin(e.turretYaw) * go, gz = e.z + Math.cos(e.turretYaw) * go, gy = e.y + mz[1];
-    launch({ kind: 'shell', team: e.team, owner: e, dmg: w.dmg, blast: w.blast }, gx, gy, gz, t.x + Math.cos(a) * r, t.y + 1, t.z + Math.sin(a) * r, 60, 10);
+    launch({ kind: 'shell', team: e.team, owner: e, dmg: w.dmg, blast: w.blast, dtype: t.veh ? 'ap' : undefined, pen: t.veh ? tune.pen_r_gun : undefined }, gx, gy, gz, /* iteration 193: a piercing round at a vehicle */ t.x + Math.cos(a) * r, t.y + 1, t.z + Math.sin(a) * r, 60, 10);
     muzzle(gx, gy, gz, 1.5); sfx('cannon', e.x, e.z);
   }
 }

@@ -68,6 +68,7 @@
 <script src="js/systems/sectors.js"></script>
 <script src="js/systems/camps.js"></script>
 <script src="js/damage.js"></script>
+<script src="js/armour.js"></script>
 <script src="js/fire.js"></script>
 <script src="js/trees.js"></script>
 <script src="js/systems/economy.js"></script>
@@ -100,6 +101,7 @@
 <script src="js/content/base/testmap.js"></script>
 <script src="js/content/base/leveltest.js"></script>
 <script src="js/content/base/drivetest.js"></script>
+<script src="js/content/base/gallery.js"></script>
 <script src="js/content/base/inflab.js"></script>
 <script src="js/content/base/inflab_bench.js"></script>
 <script>
@@ -222,7 +224,7 @@ function reset(edit) {
   newCampaign(); const n0 = campNode(0); startNode(edit ? edit(n0) : n0, null); state.goScene = null;
 }
 /** A new run with the same hull, straight into its first sector. */
-function restartRun() { if (state.driveTest) goDriveTest(); else if (state.levelTest) goLevelTest(); else newRealRun(); }
+function restartRun() { if (state.gallery) goGallery(); else if (state.driveTest) goDriveTest(); else if (state.levelTest) goLevelTest(); else newRealRun(); }
 /** Iteration 155: a new run that saves itself (js/systems/runsave.js); the run saved before is overwritten. */
 function newRealRun() { reset(); startSaving(); scene = 'play'; }
 /** The test map (js/content/base/testmap.js): no enemies, every kind of ground, a few squads. */
@@ -231,6 +233,8 @@ function goTest() { startTestMap(); scene = 'play'; }
 function goLevelTest() { startLevelTest(); scene = 'play'; }
 /** The vehicle test (js/content/base/drivetest.js): the test map at the wheel of any vehicle, the raiders' too. */
 function goDriveTest() { startDriveTest(); scene = 'play'; }
+/** The shooting gallery (js/content/base/gallery.js, iteration 193): every weapon against every Horde target. */
+function goGallery() { startGallery(); scene = 'play'; }
 /** Back to the title screen (a fresh map behind it), where the hull is picked. */
 function goTitle() { reset(); scene = 'title'; }
 /** The end screens: R or Enter for a new run, Esc for the title, or their buttons. */
@@ -268,6 +272,7 @@ const scenes = {
       else if (pressed('KeyT')) goTest();
       else if (pressed('KeyL')) goLevelTest();
       else if (pressed('KeyV')) goDriveTest();
+      else if (pressed('KeyG')) goGallery(); // iteration 193: the shooting gallery
       else if (params.get('bench') === 'auto' && assetReady(assetFor('soldier:rifle'))) goInfantryBench(); // the benchmark run on its own (inflab_bench.js)
       else if (pressed('KeyF')) goInfantryLab(); // the infantry bench (js/content/base/inflab.js): the Blender rifleman, out of the game
       MS.lp = MS.rp = MS.lr = MS.rr = false;

@@ -165,7 +165,7 @@ function updateTank(dt) {
     tk.gunElev = turnToward(tk.gunElev || 0, el, tune.gun_elev_speed * Math.PI / 180 * dt);
   }
   if (HEAVY_KINDS.has(S.wkind)) updateHeavy(tk, S, dt); // iteration 105: railgun, laser, howitzer, rocket salvo (js/systems/heavyweapons.js)
-  else if (state.mode === 'tank' && !state.radio && MS.l && !shiftHeld() && !state.menu && !state.menuBlock && tk.reload <= 0 && state.aimP) { if (S.wkind === 'bullet') fireTankMG(tk, S); else if (S.wkind === 'flame') fireFlame(tk, S); else if (useRound()) fireCannon(tk, S); else tk.reload = 0.4; }
+  else if (state.mode === 'tank' && !state.radio && MS.l && !shiftHeld() && !state.menu && !state.menuBlock && tk.reload <= 0 && state.aimP && !gunJamSay(tk)) { if (S.wkind === 'bullet') fireTankMG(tk, S); else if (S.wkind === 'flame') fireFlame(tk, S); else if (useRound()) fireCannon(tk, S); else tk.reload = 0.4; }
   if (S.wkind === 'flame' && state.t - (tk.flameT ?? -9) > tune.flamer_wait) state.fuel = Math.min(tune.flamer_fuel, (state.fuel ?? tune.flamer_fuel) + tune.flamer_regen * dt); // the flamethrower's fuel comes back
   tankSystems(tk, dt);
   // tutorial: the first moves

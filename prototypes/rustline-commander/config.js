@@ -820,6 +820,37 @@ window.CONFIG = {
   armor_top: { value: 1.4, min: 0.1, max: 4, step: 0.05 },      // mortar rounds and plunging hits
   armor_front_arc: { value: 45, min: 10, max: 80, step: 5 },    // half-angle of the front face, degrees
   armor_rear_arc: { value: 45, min: 10, max: 80, step: 5 },     // half-angle of the rear face, degrees
+  // iteration 193 (design/armour-model.md; the director: "Approvo, (b), ma voglio provare il nuovo sistema di danni in JS"):
+  // one armour rule for every vehicle, ours too (js/armour.js): plates with a slope, the angle, ricochets, components
+  arm_scale: { value: 1, min: 0.3, max: 3, step: 0.05 },           // every plate's thickness, x
+  arm_pen_var: { value: 0.08, min: 0, max: 0.3, step: 0.01 },      // a round's penetration varies this much shot to shot, ±
+  arm_norm_ap: { value: 5, min: 0, max: 15, step: 1 },             // degrees a piercing round straightens as it bites the plate
+  arm_ric_ap: { value: 70, min: 40, max: 89, step: 1 },            // impact angle (from the plate's normal) a piercing round glances off at
+  arm_ric_heat: { value: 80, min: 40, max: 89, step: 1 },          // the same for a shaped charge (its fuze fails)
+  arm_nopen_ap: { value: 0.05, min: 0, max: 0.5, step: 0.01 },     // damage share of a piercing round that did not get through
+  arm_nopen_heat: { value: 0.08, min: 0, max: 0.5, step: 0.01 },
+  arm_he_k: { value: 0.3, min: 0, max: 1, step: 0.05 },            // blast on a plate it cannot break: this share times its bite over the plate
+  arm_graze: { value: 0.05, min: 0, max: 0.3, step: 0.01 },        // the least share any hit does, bullets on our tank too (the director chose "(b)")
+  arm_crit: { value: 0.4, min: 0, max: 1, step: 0.05 },            // chance a round that got through breaks a component (times how cleanly)
+  arm_ext_ap: { value: 0.15, min: 0, max: 1, step: 0.05 },         // chance a piercing round that did not get through breaks a track or the gun
+  arm_ext_he: { value: 0.3, min: 0, max: 1, step: 0.05 },          // the same for a blast on the plate
+  arm_track_fix_s: { value: 20, min: 3, max: 90, step: 1 },        // seconds to put a broken track back on
+  arm_gun_jam_s: { value: 10, min: 2, max: 60, step: 1 },          // seconds a hit gun stays jammed
+  arm_engine_k: { value: 0.4, min: 0.1, max: 1, step: 0.05 },      // speed share with a damaged engine
+  arm_engine_fire: { value: 0.25, min: 0, max: 1, step: 0.05 },    // chance a hit engine catches fire
+  arm_fuel_fire: { value: 0.6, min: 0, max: 1, step: 0.05 },       // the same for the fuel tank
+  arm_burn_s: { value: 8, min: 1, max: 30, step: 1 },              // seconds a vehicle burns
+  arm_burn_dps: { value: 6, min: 0, max: 40, step: 1 },            // damage a second while it burns
+  arm_ammo_boom: { value: 0.2, min: 0, max: 1, step: 0.05 },       // chance a hit on the ammunition blows the vehicle up
+  arm_ammo_boom_own: { value: 0.05, min: 0, max: 1, step: 0.01 },  // the same on our tank (its racks are wet stowed)
+  arm_crew_k: { value: 0.6, min: 0.1, max: 1, step: 0.05 },        // a wounded crewman does his job this well
+  arm_std_mm: { value: 8, min: 0, max: 40, step: 1 },              // mm each standard armour level adds to our tank's faces (rear half)
+  arm_blade_mm: { value: 25, min: 0, max: 100, step: 5 },          // the dozer blade on the hull's front
+  arm_skirt_heat: { value: 60, min: 0, max: 200, step: 5 },        // the skirts against a shaped charge (it goes off early)
+  arm_skirt_ke: { value: 8, min: 0, max: 50, step: 1 },            // the skirts against everything else
+  arm_era_heat: { value: 200, min: 0, max: 400, step: 10 },        // a reactive block against a shaped charge
+  arm_era_ke: { value: 20, min: 0, max: 100, step: 5 },            // and against a piercing round
+  pen_r_gun: { value: 75, min: 0, max: 300, step: 5 },             // the raiders' tank gun fires a piercing round at vehicles
   hull_turn_boss: { value: 22, min: 5, max: 120, step: 1 },     // deg/s a still hull turns to face its enemy
   hull_turn_technical: { value: 80, min: 5, max: 200, step: 5 },
   hull_turn_enemy: { value: 90, min: 5, max: 300, step: 5 },      // the Horde's other vehicles (bikes and buggies turn on the spot, tanks slowly: see enemies.js)
