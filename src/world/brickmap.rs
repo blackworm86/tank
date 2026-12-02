@@ -181,6 +181,8 @@ pub struct VoxelWorld {
     free: Vec<u32>,
     capacity: u32,
     heights: Vec<u16>,
+    /// Per column of cells (x + cdims[0] * z): how many commits touched it, for readers that cache what is under it.
+    col_gen: Vec<u32>,
     /// Cells touched since the last commit and what each was then (`DIRTY_*`), with their list.
     dirty_flag: Vec<u8>,
     dirty: Vec<u32>,
@@ -223,6 +225,7 @@ impl VoxelWorld {
             free: Vec::new(),
             capacity: capacity.min(LOW),
             heights: vec![0; dims[0] * dims[2]],
+            col_gen: vec![0; dims[0].div_ceil(B) * dims[2].div_ceil(B)],
             dirty_flag: vec![DIRTY_NONE; cells],
             dirty: Vec::new(),
             changed: Vec::new(),
@@ -536,6 +539,7 @@ impl VoxelWorld {
         cols.sort_unstable();
         cols.dedup();
         for (cx, cz) in cols {
+            self.col_gen[cx + self.cdims[0] * cz] = self.col_gen[cx + self.cdims[0] * cz].wrapping_add(1);
             for z in cz * B..(cz + 1) * B {
                 for x in cx * B..(cx + 1) * B {
                     self.heights[x + self.dims[0] * z] = self.column_top(x, z);
@@ -624,6 +628,12 @@ impl VoxelWorld {
         }
         self.skip_queue.clear();
         self.changed.clear();
+    }
+
+    /// For each column of cells (`x + cdims[0] * z`, cells of [`B`] voxels): how many commits changed it. A reader
+    /// that caches what stands on the map (the infantry's grid) redoes only the columns whose count moved.
+    pub fn col_gen(&self) -> &[u32] {
+        &self.col_gen
     }
 
     /// The top solid voxel + 1 of every column (0: none), index `x + X * z`. Valid after [`VoxelWorld::rebuild`] and

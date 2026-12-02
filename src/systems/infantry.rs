@@ -1,0 +1,578 @@
+//! The infantry (P4): a squad on foot, its orders (go, go to cover), its march on the height map.
+//!
+//! The rules are the JS's at commit 2d9cd4d (js/systems/squads.js, entities.js, unitstep.js; the values in
+//! `[infantry]` and `[[role]]` of config/game.toml cite their config.js keys):
+//!
+//! - the squad starts `spawn_behind_m` behind the tank, each soldier on the first spot of a widening spiral that he can
+//!   stand in at about the same height (`spotNear`, entities.js:123-132);
+//! - "go to cover" (the order a quick right click gives) puts each soldier on a spot with cover round the click
+//!   (`findCoverSpots`); the others, and every soldier of a plain "go", take the nearest free spot of a ring round it
+//!   (`goTo` and `claimSpot`, squads.js:245-305);
+//! - a soldier walks his path at his role's speed (slower in a ford), turns toward where he walks, finds a new path when
+//!   he stops making headway, stops when he has hung about near the end, and keeps a little apart from the others
+//!   (`moveAlong`, unitstep.js:362-387);
+//! - at rest he crouches if the cell he stands in has cover.
+//!
+//! The rules run in the fixed step; the orders are given from the tactical pause too, when the fixed step is still.
+
+use std::collections::VecDeque;
+
+use bevy::prelude::*;
+use serde::Deserialize;
+
+use super::pathing::{NavGrid, PathCfg};
+use crate::world::VoxelMap;
+
+/// A soldier's role: his speed and his weapon (the weapon fires from P5), `[[role]]` in config/game.toml.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct RoleDef {
+    /// Short id (`rifle`, `mg`, `scout`).
+    pub id: String,
+    /// The name the HUD shows.
+    pub name: String,
+    /// His speed as a share of `[infantry] speed`.
+    pub speed_k: f32,
+    /// Weapon range, metres; damage a hit; seconds between shots; base hit chance.
+    pub range_m: f32,
+    /// See `range_m`.
+    pub damage: f32,
+    /// See `range_m`.
+    pub rate_s: f32,
+    /// See `range_m`.
+    pub acc: f32,
+    /// Colour of his uniform on screen.
+    pub color: u32,
+}
+
+/// The infantry's rules, `[infantry]` in config/game.toml.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct InfantryCfg {
+    /// The roles of the squad the tank brings, by id.
+    pub squad: Vec<String>,
+    /// A soldier's integrity.
+    pub hp: f32,
+    /// Walking speed (m/s) and the share of it a soldier runs at.
+    pub speed: f32,
+    /// See `speed`.
+    pub run_k: f32,
+    /// Speed share in a ford.
+    pub ford_k: f32,
+    /// Where the squad starts: metres behind the tank; the spiral's first radius and its growth a soldier; the most
+    /// the spot may differ in height from the point behind the tank.
+    pub spawn_behind_m: f32,
+    /// See `spawn_behind_m`.
+    pub spawn_ring_m: f32,
+    /// See `spawn_behind_m`.
+    pub spawn_ring_step_m: f32,
+    /// See `spawn_behind_m`.
+    pub spawn_max_dh_m: f32,
+    /// The last point of a path is reached within this; a middle point within a step of the soldier.
+    pub arrive_m: f32,
+    /// Turning rate, radians a second.
+    pub turn_rate: f32,
+    /// A soldier who has not got closer to where he walks for this long looks for a new path to his spot moved by up
+    /// to `unstick_jitter_m`.
+    pub unstick_s: f32,
+    /// See `unstick_s`.
+    pub unstick_jitter_m: f32,
+    /// A soldier within `near_end_m` of his last point for `near_end_s` stops there.
+    pub near_end_m: f32,
+    /// See `near_end_m`.
+    pub near_end_s: f32,
+    /// Soldiers closer than this push apart.
+    pub separation_m: f32,
+    /// A plain "go": the ring round the click, then the free spot search (rings of `claim_step_m` out to
+    /// `claim_max_m`, at least `claim_gap_m` from another soldier's spot).
+    pub ring_m: f32,
+    /// See `ring_m`.
+    pub claim_step_m: f32,
+    /// See `ring_m`.
+    pub claim_max_m: f32,
+    /// See `ring_m`.
+    pub claim_gap_m: f32,
+    /// "Go to cover": cells round the click searched, and the least distance between two spots.
+    pub cover_radius: i32,
+    /// See `cover_radius`.
+    pub cover_gap_m: f32,
+    /// A squad answers the radio when one of its men is this close to the tank.
+    pub radio_range_m: f32,
+}
+
+/// What an order asks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OrderKind {
+    /// Go there.
+    Move,
+    /// Go there, each man to a spot with cover.
+    Cover,
+}
+
+/// An order the presentation layer asks for: squad, kind, where (metres), and the threat's direction if known.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OrderRequest {
+    /// Index of the squad.
+    pub squad: usize,
+    /// What.
+    pub kind: OrderKind,
+    /// Where, metres.
+    pub at: Vec2,
+}
+
+/// The orders waiting to be applied (written by the presentation layer, applied by the systems layer, paused or not).
+#[derive(Resource, Clone, Debug, Default, PartialEq)]
+pub struct SquadOrders(pub Vec<OrderRequest>);
+
+/// One soldier.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Soldier {
+    /// Index of his role in `[[role]]`.
+    pub role: usize,
+    /// Where he stands (x, z metres), where he stood at the start of the last fixed step, and the height of his feet.
+    pub pos: Vec2,
+    /// See `pos`.
+    pub prev: Vec2,
+    /// See `pos`.
+    pub y: f32,
+    /// Heading, radians (0 looks toward +z, as the tank).
+    pub heading: f32,
+    /// Integrity left (0 is dead) and at the start.
+    pub hp: f32,
+    /// See `hp`.
+    pub max_hp: f32,
+    /// Seconds until his weapon fires again (P5).
+    pub cool: f32,
+    /// The points still to walk, the last his spot.
+    pub path: VecDeque<Vec2>,
+    /// The spot his order gave him.
+    pub dest: Option<Vec2>,
+    /// The cover where he stands (0 none, 1 light, 2 heavy) and whether he crouches.
+    pub cover: u8,
+    /// See `cover`.
+    pub crouch: bool,
+    best_d: f32,
+    stuck_s: f32,
+    near_s: f32,
+    repaths: u32,
+}
+
+impl Soldier {
+    /// Whether he is alive.
+    pub fn alive(&self) -> bool {
+        self.hp > 0.0
+    }
+
+    /// Whether he is walking (a path still to walk).
+    pub fn moving(&self) -> bool {
+        !self.path.is_empty()
+    }
+}
+
+/// Whose a squad is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Side {
+    /// The player's: the tank's squad.
+    Player,
+    /// The raiders (P5).
+    Raider,
+}
+
+/// A squad and its last order.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Squad {
+    /// Whose it is.
+    pub side: Side,
+    /// Its men.
+    pub soldiers: Vec<Soldier>,
+    /// The last order and where.
+    pub order: Option<(OrderKind, Vec2)>,
+}
+
+/// The infantry on the map: the squads, the grid they walk on, the squad the player has selected.
+#[derive(Resource, Clone, Debug)]
+pub struct Infantry {
+    /// The squads.
+    pub squads: Vec<Squad>,
+    /// The walkable surface, read again where the world changes.
+    pub nav: NavGrid,
+    /// The squad the player commands, chosen in the tactical pause.
+    pub selected: Option<usize>,
+}
+
+impl Infantry {
+    /// The tank's squad, `cfg.squad`, spawned behind a tank at `tank_pos` heading `heading`. Errors name a role that
+    /// is not in `roles`.
+    pub fn spawn(map: &VoxelMap, cfg: &InfantryCfg, roles: &[RoleDef], pc: &PathCfg, tank_pos: Vec2, heading: f32) -> Result<Self, String> {
+        let nav = NavGrid::from_map(map, pc);
+        let back = tank_pos - Vec2::new(heading.sin(), heading.cos()) * cfg.spawn_behind_m;
+        let ref_y = ground_y(map, back);
+        let mut soldiers: Vec<Soldier> = Vec::new();
+        for (i, id) in cfg.squad.iter().enumerate() {
+            let role = roles.iter().position(|r| &r.id == id).ok_or_else(|| format!("il ruolo {id} non c'è tra i [[role]]"))?;
+            let pos = spot_near(&nav, pc, map, back, ref_y, i, cfg, &soldiers).unwrap_or(back);
+            soldiers.push(Soldier::new(role, pos, ground_y(map, pos), heading, cfg.hp));
+        }
+        Ok(Self { squads: vec![Squad { side: Side::Player, soldiers, order: None }], nav, selected: None })
+    }
+
+    /// A band of `n` men of role `role` with `hp` each round `centre` (metres), on the side `side`, spread as the tank's
+    /// squad is behind the tank; returns its index. Errors name a role that is not in `roles`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn spawn_band(
+        &mut self,
+        map: &VoxelMap,
+        cfg: &InfantryCfg,
+        roles: &[RoleDef],
+        pc: &PathCfg,
+        centre: Vec2,
+        role: &str,
+        n: usize,
+        hp: f32,
+        side: Side,
+    ) -> Result<usize, String> {
+        let r = roles.iter().position(|d| d.id == role).ok_or_else(|| format!("il ruolo {role} non c'è tra i [[role]]"))?;
+        let ref_y = ground_y(map, centre);
+        let mut soldiers: Vec<Soldier> = Vec::new();
+        for i in 0..n {
+            let pos = spot_near(&self.nav, pc, map, centre, ref_y, i, cfg, &soldiers).unwrap_or(centre);
+            soldiers.push(Soldier::new(r, pos, ground_y(map, pos), 0.0, hp));
+        }
+        self.squads.push(Squad { side, soldiers, order: None });
+        Ok(self.squads.len() - 1)
+    }
+
+    /// Whether squad `s` hears the radio from the tank at `tank_pos`: a squad of the player with one of its living men
+    /// within `radio_range_m`.
+    pub fn in_radio(&self, s: usize, tank_pos: Vec2, cfg: &InfantryCfg) -> bool {
+        self.squads.get(s).is_some_and(|q| {
+            q.side == Side::Player && q.soldiers.iter().any(|m| m.alive() && m.pos.distance(tank_pos) <= cfg.radio_range_m)
+        })
+    }
+
+    /// Gives squad `s` an order at `at` (metres): the spots, then each man's path. `threat` is the direction of the
+    /// enemy to take cover from, when there is one (P5). Returns how many men got a spot with cover.
+    #[allow(clippy::too_many_arguments)]
+    pub fn order(&mut self, map: &VoxelMap, s: usize, kind: OrderKind, at: Vec2, threat: Option<Vec2>, cfg: &InfantryCfg, pc: &PathCfg) -> usize {
+        self.nav.refresh(map, pc);
+        let Some(squad) = self.squads.get_mut(s) else { return 0 };
+        squad.order = Some((kind, at));
+        let alive: Vec<usize> = (0..squad.soldiers.len()).filter(|&i| squad.soldiers[i].alive()).collect();
+        let mut spots: Vec<Vec2> = Vec::new();
+        let mut covered = 0;
+        if kind == OrderKind::Cover {
+            for (p, _) in self.nav.cover_spots(at, threat, cfg.cover_radius, cfg.cover_gap_m, alive.len(), pc) {
+                spots.push(p);
+                covered += 1;
+            }
+        }
+        // The rest: a ring round the click, each point moved to the nearest free spot.
+        let n = alive.len();
+        for k in spots.len()..n {
+            let a = k as f32 / n.max(1) as f32 * std::f32::consts::TAU;
+            let want = if n == 1 { at } else { at + Vec2::new(a.sin(), a.cos()) * cfg.ring_m };
+            let p = claim_spot(&self.nav, pc, want, &spots, cfg).unwrap_or(want);
+            spots.push(p);
+        }
+        // Each spot to the man nearest it, nearest pairs first.
+        let mut free: Vec<usize> = alive.clone();
+        let mut pairs: Vec<(f32, usize, usize)> = Vec::new();
+        for (si, sp) in spots.iter().enumerate() {
+            for &m in &alive {
+                pairs.push((squad.soldiers[m].pos.distance(*sp), si, m));
+            }
+        }
+        pairs.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut taken = vec![false; spots.len()];
+        for (_, si, m) in pairs {
+            if taken[si] || !free.contains(&m) {
+                continue;
+            }
+            taken[si] = true;
+            free.retain(|&f| f != m);
+            let man = &mut squad.soldiers[m];
+            man.go_to(&self.nav, pc, spots[si]);
+        }
+        covered
+    }
+
+    /// One fixed step: the grid follows the world, every living man walks, the men keep apart, each one at rest takes
+    /// the cover where he stands.
+    pub fn step(&mut self, map: &VoxelMap, cfg: &InfantryCfg, roles: &[RoleDef], pc: &PathCfg, dt: f32) {
+        self.nav.refresh(map, pc);
+        let nav = &self.nav;
+        for squad in &mut self.squads {
+            for man in squad.soldiers.iter_mut().filter(|m| m.alive()) {
+                man.prev = man.pos;
+                let speed = cfg.speed * cfg.run_k * roles.get(man.role).map_or(1.0, |r| r.speed_k);
+                man.walk(nav, pc, cfg, speed, dt);
+            }
+            // Keep apart: a pair too close each step half the overlap away, onto ground a step from where they stand.
+            let n = squad.soldiers.len();
+            for i in 0..n {
+                for j in i + 1..n {
+                    let (a, b) = (&squad.soldiers[i], &squad.soldiers[j]);
+                    if !a.alive() || !b.alive() {
+                        continue;
+                    }
+                    let d = b.pos - a.pos;
+                    let len = d.length();
+                    if len >= cfg.separation_m {
+                        continue;
+                    }
+                    let dir = if len > 1e-4 { d / len } else { Vec2::new((i as f32).cos(), (i as f32).sin()) };
+                    let push = dir * (cfg.separation_m - len) * 0.5;
+                    let (pa, pb) = (a.pos - push, b.pos + push);
+                    if nav_ok(nav, pc, a.pos, pa) {
+                        squad.soldiers[i].pos = pa;
+                    }
+                    if nav_ok(nav, pc, squad.soldiers[j].pos, pb) {
+                        squad.soldiers[j].pos = pb;
+                    }
+                }
+            }
+            for man in squad.soldiers.iter_mut().filter(|m| m.alive()) {
+                man.y = ground_y(map, man.pos);
+                if man.path.is_empty() {
+                    man.cover = nav.cell_at(man.pos).map_or(0, |c| nav.cover_at(c, None, pc));
+                    man.crouch = man.cover > 0;
+                } else {
+                    man.crouch = false;
+                }
+            }
+        }
+    }
+}
+
+impl Soldier {
+    fn new(role: usize, pos: Vec2, y: f32, heading: f32, hp: f32) -> Self {
+        Self {
+            role,
+            pos,
+            prev: pos,
+            y,
+            heading,
+            hp,
+            max_hp: hp,
+            cool: 0.0,
+            path: VecDeque::new(),
+            dest: None,
+            cover: 0,
+            crouch: false,
+            best_d: f32::INFINITY,
+            stuck_s: 0.0,
+            near_s: 0.0,
+            repaths: 0,
+        }
+    }
+
+    /// A new spot: the path to it.
+    pub fn go_to(&mut self, nav: &NavGrid, pc: &PathCfg, spot: Vec2) {
+        self.dest = Some(spot);
+        self.path = nav.find_path(self.pos, spot, pc).map(VecDeque::from).unwrap_or_default();
+        (self.best_d, self.stuck_s, self.near_s) = (f32::INFINITY, 0.0, 0.0);
+    }
+
+    /// One step along the path at `speed` m/s.
+    fn walk(&mut self, nav: &NavGrid, pc: &PathCfg, cfg: &InfantryCfg, speed: f32, dt: f32) {
+        let Some(&next) = self.path.front() else { return };
+        let ford = nav.cell_at(self.pos).is_some_and(|c| nav.water[c.x as usize + nav.n[0] * c.y as usize] > pc.ford_m);
+        let v = if ford { speed * cfg.ford_k } else { speed };
+        let to = next - self.pos;
+        let d = to.length();
+        let last = self.path.len() == 1;
+        if (last && d < cfg.arrive_m) || (!last && d <= v * dt) {
+            if !last {
+                self.pos = next;
+            }
+            self.path.pop_front();
+            self.best_d = f32::INFINITY;
+            return;
+        }
+        // Turn toward it, and walk.
+        let want = to.x.atan2(to.y);
+        let mut dh = (want - self.heading + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+        dh = dh.clamp(-cfg.turn_rate * dt, cfg.turn_rate * dt);
+        self.heading += dh;
+        self.pos += to / d * (v * dt).min(d);
+        // Headway, and the end that will not come.
+        let end = *self.path.back().unwrap_or(&next);
+        if self.pos.distance(end) < cfg.near_end_m {
+            self.near_s += dt;
+            if self.near_s > cfg.near_end_s {
+                self.path.clear();
+                return;
+            }
+        }
+        if d < self.best_d - 0.05 {
+            self.best_d = d;
+            self.stuck_s = 0.0;
+        } else {
+            self.stuck_s += dt;
+            if self.stuck_s > cfg.unstick_s {
+                self.repaths += 1;
+                let a = self.repaths as f32 * 2.4;
+                let spot = self.dest.unwrap_or(end) + Vec2::new(a.cos(), a.sin()) * cfg.unstick_jitter_m;
+                let dest = self.dest;
+                self.go_to(nav, pc, spot);
+                self.dest = dest;
+            }
+        }
+    }
+}
+
+/// The height of the ground (under any water) at (x, z) metres: the top of the voxel column there.
+pub fn ground_y(map: &VoxelMap, p: Vec2) -> f32 {
+    let [nx, _, nz] = map.world.dims();
+    let ix = ((p.x / map.voxel_m) as isize).clamp(0, nx as isize - 1) as usize;
+    let iz = ((p.y / map.voxel_m) as isize).clamp(0, nz as isize - 1) as usize;
+    f32::from(map.column(ix, iz).0) * map.voxel_m
+}
+
+/// Whether a soldier at `a` may stand at `b` (a push apart must not take him into a wall or deep water).
+fn nav_ok(nav: &NavGrid, pc: &PathCfg, a: Vec2, b: Vec2) -> bool {
+    match (nav.cell_at(a), nav.cell_at(b)) {
+        (Some(ca), Some(cb)) => ca == cb || nav.line_ok(ca, cb, pc),
+        _ => false,
+    }
+}
+
+/// The spawn spot of soldier `i` round `at`: the first point of the spiral that he can stand in, a step from `at` and
+/// at most `spawn_max_dh_m` from its height, not on another soldier.
+#[allow(clippy::too_many_arguments)]
+fn spot_near(nav: &NavGrid, pc: &PathCfg, map: &VoxelMap, at: Vec2, ref_y: f32, i: usize, cfg: &InfantryCfg, others: &[Soldier]) -> Option<Vec2> {
+    let r = cfg.spawn_ring_m + i as f32 * cfg.spawn_ring_step_m;
+    for k in 0..48 {
+        let a = i as f32 * 2.4 + k as f32 * 0.52;
+        let rr = r + (k / 12) as f32 * cfg.spawn_ring_m;
+        let p = at + Vec2::new(a.cos(), a.sin()) * rr;
+        let Some(c) = nav.cell_at(p) else { continue };
+        if !nav.standable(c, pc) || nav.water[c.x as usize + nav.n[0] * c.y as usize] > pc.ford_m {
+            continue;
+        }
+        if (ground_y(map, p) - ref_y).abs() > cfg.spawn_max_dh_m || others.iter().any(|o| o.pos.distance(p) < cfg.separation_m) {
+            continue;
+        }
+        return Some(p);
+    }
+    None
+}
+
+/// The nearest free spot to `want`: rings of `claim_step_m` out to `claim_max_m`, a cell a soldier stands in, at least
+/// `claim_gap_m` from the spots already taken (`claimSpot`, squads.js:245-274).
+pub fn claim_spot(nav: &NavGrid, pc: &PathCfg, want: Vec2, taken: &[Vec2], cfg: &InfantryCfg) -> Option<Vec2> {
+    let free = |p: Vec2| nav.cell_at(p).is_some_and(|c| nav.standable(c, pc)) && taken.iter().all(|t| t.distance(p) >= cfg.claim_gap_m);
+    if free(want) {
+        return Some(want);
+    }
+    let rings = (cfg.claim_max_m / cfg.claim_step_m).ceil() as i32;
+    for ring in 1..=rings {
+        let r = ring as f32 * cfg.claim_step_m;
+        let steps = ((std::f32::consts::TAU * r) / cfg.claim_step_m).ceil().max(6.0) as i32;
+        for s in 0..steps {
+            let a = s as f32 / steps as f32 * std::f32::consts::TAU;
+            let p = want + Vec2::new(a.cos(), a.sin()) * r;
+            if free(p) {
+                return Some(p);
+            }
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pc() -> PathCfg {
+        PathCfg {
+            cell_m: 1.0,
+            max_step_m: 1.0,
+            max_drop_m: 3.0,
+            ford_m: 0.12,
+            deep_water_m: 1.3,
+            ford_cost: 1.5,
+            jump_cost: 2.0,
+            max_nodes: 12_000,
+            goal_search: 4,
+            cover_min_m: 1.0,
+            cover_max_m: 8.0,
+            cliff_m: 3.0,
+            soft_min: 0.5,
+            cover_face: 0.3,
+            cover_score_k: 0.8,
+        }
+    }
+
+    fn cfg() -> InfantryCfg {
+        InfantryCfg {
+            squad: vec!["rifle".into()],
+            hp: 30.0,
+            speed: 4.2,
+            run_k: 1.25,
+            ford_k: 0.55,
+            spawn_behind_m: 6.0,
+            spawn_ring_m: 1.5,
+            spawn_ring_step_m: 0.3,
+            spawn_max_dh_m: 1.0,
+            arrive_m: 0.35,
+            turn_rate: 10.0,
+            unstick_s: 1.6,
+            unstick_jitter_m: 0.75,
+            near_end_m: 2.5,
+            near_end_s: 1.2,
+            separation_m: 0.8,
+            ring_m: 1.6,
+            claim_step_m: 0.7,
+            claim_max_m: 14.0,
+            claim_gap_m: 0.65,
+            cover_radius: 5,
+            cover_gap_m: 1.4,
+            radio_range_m: 28.0,
+        }
+    }
+
+    #[test]
+    fn a_soldier_walks_his_path_turns_toward_it_and_stops_at_its_end() {
+        let nav = NavGrid::flat(30, 1.0);
+        let mut s = Soldier::new(0, Vec2::new(2.5, 2.5), 1.0, 0.0, 30.0);
+        s.go_to(&nav, &pc(), Vec2::new(20.5, 2.5));
+        let mut t = 0.0;
+        while !s.path.is_empty() && t < 10.0 {
+            s.walk(&nav, &pc(), &cfg(), 5.25, 1.0 / 60.0);
+            t += 1.0 / 60.0;
+        }
+        assert!(s.path.is_empty(), "arrived");
+        assert!(s.pos.distance(Vec2::new(20.5, 2.5)) < 2.5, "at his spot: {}", s.pos);
+        assert!(t < 18.0 / 5.25 + 0.2, "at run speed: {t} s");
+        assert!((s.heading - std::f32::consts::FRAC_PI_2).abs() < 0.05, "facing +x: {}", s.heading);
+    }
+
+    #[test]
+    fn a_plain_go_rings_the_click_and_spots_are_apart() {
+        let nav = NavGrid::flat(30, 1.0);
+        let mut spots = Vec::new();
+        for _ in 0..4 {
+            let p = claim_spot(&nav, &pc(), Vec2::new(15.0, 15.0), &spots, &cfg()).unwrap();
+            spots.push(p);
+        }
+        for (i, a) in spots.iter().enumerate() {
+            for b in &spots[i + 1..] {
+                assert!(a.distance(*b) >= 0.65, "{a} {b}");
+            }
+            assert!(a.distance(Vec2::new(15.0, 15.0)) < 2.0, "near the click: {a}");
+        }
+    }
+
+    #[test]
+    fn a_free_spot_avoids_deep_water() {
+        let mut nav = NavGrid::flat(30, 1.0);
+        for z in 0..30 {
+            for x in 10..20 {
+                nav.water[x + 30 * z] = 2.0;
+            }
+        }
+        let p = claim_spot(&nav, &pc(), Vec2::new(15.0, 15.0), &[], &cfg()).unwrap();
+        assert!(p.x < 10.0 || p.x >= 20.0, "on a bank: {p}");
+    }
+}

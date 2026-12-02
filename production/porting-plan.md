@@ -171,7 +171,37 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   - smoke con i crolli attivi: media 2,5 ms (393 fps), p99 3,5 ms, peggiore 5,5 ms, 0 frame sopra 16,6 ms;
   - screenshot `production/qa/evidence/porting-p3-before.png`, `porting-p3-fall.png` (la torre si stacca in pezzi) e
     `porting-p3-after.png` (la torre a terra verso sud, macerie e pezzi posati, l'angolo della casa caduto).
-- **Prossima: P4**, la squadra di fanteria.
+- **P4 fatto** (2026-12-02): la squadra di fanteria, i suoi ordini e la pausa tattica, riscritti dal JS (squads.js,
+  entities.js, unitstep.js, play.js, ordermenu.js). I numeri sono in `config/game.toml`, sezioni `[pathing]`,
+  `[infantry]`, `[[role]]`, `[command]` e `[squad_run]`, ognuno con la sua chiave di config.js.
+  - Il percorso (`src/systems/pathing.rs`): una griglia di celle da 1 m letta dalle colonne di voxel (cima, acqua,
+    materiale), riletta solo dove il mondo cambia (un contatore per colonna in `brickmap.rs`). A* con gradino di 1 m in
+    salita e 3 m in discesa, guadi più cari e più lenti, acqua profonda vietata, ripiego sul nodo più vicino.
+  - La squadra (`src/systems/infantry.rs`): fuciliere, mitragliere ed esploratore nascono 6 m dietro il carro. "Vai"
+    li mette in cerchio attorno al clic, ognuno sul posto libero più vicino; "al riparo" cerca i posti con copertura
+    attorno al clic (un vicino più alto da 1 a 8 m, la nuda terra solo da 3 m). Ognuno cammina al passo del suo ruolo,
+    gira verso dove va, ricalcola se non avanza, si tiene a distanza dagli altri; fermo, si accovaccia se ha
+    copertura.
+  - La modalità comando (`src/presentation/squad_view.rs`): Spazio ferma il tempo (cornice gialla, "PAUSA TATTICA"),
+    WASD sposta la vista; in pausa 1 o il clic sinistro su un uomo sceglie la squadra se sente la radio (28 m dal
+    carro); il clic destro la manda al riparo, Maiusc+clic destro la manda e basta. Anelli, percorsi, rombi sui posti,
+    il segno dell'ordine, la riga della squadra in basso.
+  - Il comando `--squad <cartella>` fa la prova da solo: pausa, sceglie la squadra, ordina il riparo 2 m a nord della
+    casa di mattoni, due screenshot, stampa dove sono finiti gli uomini ed esce con errore se meno di due sono al
+    coperto.
+
+  Non ancora portati: il menu tenendo premuto il tasto, l'orientamento trascinato, le tappe in coda, le formazioni,
+  la radio senza pausa (arriva con P6+); i modelli Blender dei soldati (per ora scatole del colore del ruolo).
+
+  La prova:
+  - `cargo test --release`: 197 test verdi (150 unitari, 3 sulla fanteria in `tests/infantry.rs`, gli altri come in
+    P3). I test della fanteria girano sulla mappa vera del seme 1955: la squadra nasce dietro il carro e sente la radio,
+    va a 20 m in meno di 15 s, si ripara dietro la casa con tre posti coperti e almeno due uomini accovacciati;
+  - `--squad`: i tre uomini arrivano in 1,5-3,7 s, tutti e tre accovacciati al coperto. Media 1,4-1,8 ms (546-732 fps),
+    0 frame sopra 16,6 ms;
+  - screenshot `production/qa/evidence/porting-p4-orders.png` (la pausa, la squadra scelta, i percorsi e i posti) e
+    `porting-p4-cover.png` (i tre al coperto contro il muro nord della casa).
+- **Prossima: P5**, i nemici e la missione.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

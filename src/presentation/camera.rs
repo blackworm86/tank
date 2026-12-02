@@ -155,11 +155,12 @@ pub fn follow_tank(
     fixed: Res<Time<Fixed>>,
     controls: Res<PlayerControls>,
     mode: Res<crate::core::RunMode>,
+    vt: Res<Time<Virtual>>,
     tanks: Query<(&Tank, &TankPrev)>,
     mut q: Query<&mut RtsCamera>,
 ) {
-    // The collapse run frames the test row itself.
-    if matches!(*mode, crate::core::RunMode::Collapse { .. }) {
+    // The collapse and squad runs frame what they show themselves; in the tactical pause the player pans.
+    if matches!(*mode, crate::core::RunMode::Collapse { .. } | crate::core::RunMode::Squad { .. }) || vt.is_paused() {
         return;
     }
     let c = &cfg.camera;
