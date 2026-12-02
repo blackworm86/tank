@@ -421,6 +421,39 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Lo Studio ripulito: gruppi che si chiudono, filtri che funzionano, le schede mancanti (iterazione 189). Dal regista:
+  "voglio che ripulisci l'artefatto Studio, e aggiungi la possibilità di collassare i gruppi; il sistema di filtri non
+  funziona; mancano diversi modelli - per esempio il mortarista dei predoni, il profugo ecc."
+  - Il guasto dei filtri. Toccando una fase in alto la lista teneva solo le schede *ferme* a quella fase (la prima
+    non fatta), quasi sempre nessuna: "Kit a nodi" dava una lista vuota. Il filtro restava acceso senza dirlo e si
+    sommava ai gruppi, quindi anche i gruppi sembravano rotti.
+  - Ora una fase toccata tiene chi deve *ancora farla*; si tocca di nuovo per toglierla.
+    - Sopra la lista una riga dice quante schede si vedono e quali filtri sono accesi, con "Togli i filtri".
+    - I gruppi non sono più pulsanti-filtro. Al loro posto ci sono cinque filtri: Tutti, Da fare, In gioco,
+      Problemi aperti, Proposte. Ognuno conta le schede che tiene.
+    - La ricerca guarda anche il nome del gruppo.
+  - I gruppi si chiudono: si tocca l'intestazione, e c'è "Chiudi tutti / Apri tutti". Ogni intestazione mostra
+    quante schede ha, quante sono finite in tutte le fasi, e una barra.
+    - La scelta resta sul dispositivo. La prima volta "Moduli superati" e "Riferimenti" sono già chiusi.
+    - Con un filtro acceso i gruppi si riaprono, così quello che si cerca è in vista.
+  - Sul telefono le otto fasi stanno su una riga che scorre, invece di due righe di nomi tagliati.
+  - I gruppi nuovi:
+    - "Soldati" sono solo i nostri.
+    - "Predoni · fanteria": i sei predoni, il motociclista e il cane, ora "Cane dell'Orda".
+    - "Predoni · mezzi": i sette mezzi più il deposito.
+    - "Civili": il Profugo, che c'era già come "Civile".
+  - Le schede mancanti, prese dai nemici costruiti solo in codice (`HORDE_SPECIAL` in `enemies.js`):
+    - Predone mortaista, Predone cecchino, Predone straccione (tavola `soldier`, 600 triangoli);
+    - il Deposito di carburante, bersaglio del Sabotaggio (tavola `kit`, 3000 triangoli).
+    - Tutte sono in fase Catalogo, con il soggetto pronto per Gemini.
+  - Le schede stanno anche in `seed.py`: `SOLDIER_GROUP` e `DEPOTS`.
+  - Nel database dello Studio:
+    - 15 schede hanno cambiato gruppo o nome;
+    - 4 schede sono nuove;
+    - nessun concept, modello o problema è stato toccato.
+  - Provato su una copia della pagina con i dati veri: filtri, ricerca "mort", chiudi e apri, la fase "Concept" da
+    fare, il telefono a 375 px.
+  - Prove: `i189_studio_gruppi`, `i189_studio_filtro_fase`, `i189_studio_telefono`.
 - Il selettore della crescita con lo zoom (iterazione 188). Dal regista: "voglio testare la crescita con lo zoom,
   aggiungi un selettore in gioco".
   - Sotto la minimappa c'è un pulsante "Figure con lo zoom".

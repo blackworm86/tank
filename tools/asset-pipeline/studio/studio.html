@@ -41,8 +41,19 @@ h1 span { color: var(--accent) }
 .chipbtn { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 3px 10px; font-size: 12.5px }
 .chipbtn.on { background: var(--ink); color: var(--bg); border-color: var(--ink) }
 input[type=search], textarea { width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px }
-.list { overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); min-height: 120px }
-.grp { font: 700 13px var(--f-head); text-transform: uppercase; letter-spacing: .06em; color: var(--accent); padding: 8px 10px 4px; position: sticky; top: 0; background: var(--panel); z-index: 1 }
+.list { overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); min-height: 120px; flex: 1 1 auto }
+.fline { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 10px; font-size: 12.5px; color: var(--dim) }
+.fline .act { display: inline-flex; gap: 10px }
+.lnk { background: none; border: 0; padding: 0; color: var(--accent); font-weight: 600; font-size: 12.5px }
+.grp { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 2px 8px; align-items: center; width: 100%; text-align: left; border: 0; border-top: 1px solid var(--line); padding: 8px 10px 7px; position: sticky; top: 0; background: var(--panel); z-index: 1 }
+.grp:first-child { border-top: 0 }
+.grp:hover { background: var(--panel2) }
+.grp .car { color: var(--accent); font-size: 11px; transition: transform .15s; display: inline-block }
+.grp.shut .car { transform: rotate(-90deg) }
+.grp .gn { font: 700 14px var(--f-head); text-transform: uppercase; letter-spacing: .06em; color: var(--accent); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.grp .gc { font: 500 11px var(--f-mono); color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap }
+.grp .gbar { grid-column: 2 / 4; height: 3px; background: var(--todo); border-radius: 2px; overflow: hidden }
+.grp .gbar i { display: block; height: 100%; background: var(--ok) }
 .item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--line); padding: 7px 10px }
 .item:hover { background: var(--panel2) }
 .item.sel { background: var(--panel2); box-shadow: inset 3px 0 0 var(--accent) }
@@ -130,6 +141,11 @@ details summary { cursor: pointer; font-weight: 600 }
   .back { display: inline }
   .cmp { grid-template-columns: 1fr }
 }
+@media (max-width: 600px) {
+  .rail { display: flex; overflow-x: auto; padding-bottom: 8px; scroll-snap-type: x proximity }
+  .ph { flex: 0 0 118px; scroll-snap-align: start }
+  .ph .c { white-space: nowrap }
+}
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important } }
 </style>
 
@@ -142,6 +158,7 @@ details summary { cursor: pointer; font-weight: 600 }
   <aside class="side">
     <div class="filters" id="filters"></div>
     <input type="search" id="q" placeholder="Cerca un asset, un ruolo, una parola del soggetto" aria-label="Cerca">
+    <div class="fline" id="fline"></div>
     <div class="list" id="list"><p class="empty" style="padding:12px">Il catalogo compare qui appena il database risponde.</p></div>
   </aside>
   <section class="sheet" id="sheet" aria-live="polite"><div class="body"><p class="empty">Scegli un asset dal catalogo.</p></div></section>
@@ -152,11 +169,16 @@ details summary { cursor: pointer; font-weight: 600 }
 <script>
 'use strict';
 const PHASES = [['Catalogo', 'scheda e ruolo nel gioco'], ['Concept', 'tavola Gemini scelta'], ['Specifica', 'misure e agganci in metri'], ['Kit a nodi', 'gruppi Geometry Nodes'], ['Build', '.glb e anteprima'], ['Controllo', 'contratto, budget, matrice'], ['In gioco', 'montato per ruolo'], ['Animazione', 'cingoli, scheletro, esplosione']];
-const GROUPS = ['Mezzi del giocatore', 'Sistemi', 'Sistemi avanzati', 'Armi', 'Alleati', 'Predoni', 'Soldati', 'Riferimenti', 'Moduli superati'];
+const GROUPS = ['Mezzi del giocatore', 'Alleati', 'Soldati', 'Predoni · fanteria', 'Predoni · mezzi', 'Civili', 'Sistemi', 'Sistemi avanzati', 'Armi', 'Ponti', 'Interfaccia', 'Riferimenti', 'Moduli superati'];
+/** Groups closed the first time the Studio opens on a device (old or reference material); then the viewer's choice is kept. */
+const SHUT_FIRST = ['Moduli superati', 'Riferimenti'];
+/** The list's filters: which cards each chip keeps. A phase picked on the rail adds "still to do in that phase". */
+const SHOW = [['tutti', 'Tutti', () => true], ['todo', 'Da fare', c => firstOpen(c) >= 0], ['game', 'In gioco', c => (c.phases || [])[6] === 'ok'],
+  ['issues', 'Problemi aperti', c => ((c.counts || {}).open || 0) > 0], ['prop', 'Proposte', c => c.status === 'proposto']];
 /** The groups in order, then any group a card names that the list above does not know (so no card is ever hidden). */
 function groupsAll() { const g = [...GROUPS]; for (const c of S.cards.values()) if (c.group && !g.includes(c.group)) g.push(c.group); return g; }
 const WORD = { ok: 'fatto', warn: 'da rifare', fail: 'fallito', todo: 'da fare', na: 'non serve' };
-const S = { db: null, assets: null, uid: null, canWrite: true, style: null, tpl: null, summary: null, cards: new Map(), sel: null, tab: 'prompt', group: 'Tutti', phase: -1,
+const S = { db: null, assets: null, uid: null, canWrite: true, style: null, tpl: null, summary: null, cards: new Map(), sel: null, tab: 'prompt', show: 'tutti', phase: -1, shut: new Set(), shutF: new Set(),
   sub: { concepts: [], models: [], issues: [] }, unsub: [], revImg: null, pending: null, loaded: false };
 const $ = id => document.getElementById(id);
 function h(tag, attrs, ...kids) {
@@ -187,33 +209,71 @@ function renderRail() {
   const all = cardsList(), R = $('rail'); R.replaceChildren();
   PHASES.forEach(([t, d], i) => {
     const done = all.filter(c => ['ok', 'na'].includes((c.phases || [])[i])).length;
-    R.append(h('button', { class: 'ph' + (S.phase === i ? ' on' : ''), title: d + ' - tocca per vedere chi è fermo qui', onclick: () => { S.phase = S.phase === i ? -1 : i; renderRail(); renderList(); } },
+    R.append(h('button', { class: 'ph' + (S.phase === i ? ' on' : ''), 'aria-pressed': S.phase === i ? 'true' : 'false', title: d + ' - tocca per vedere chi deve ancora farla; tocca di nuovo per togliere il filtro', onclick: () => { S.phase = S.phase === i ? -1 : i; refilter(); } },
       h('div', { class: 'n', text: 'Fase ' + i }), h('div', { class: 't', text: t }), h('div', { class: 'c' }, h('b', { text: done }), ' / ' + all.length),
       h('div', { class: 'bar' }, h('i', { style: 'width:' + (all.length ? done / all.length * 100 : 0) + '%' }))));
   });
 }
+const showOf = k => SHOW.find(s => s[0] === k) || SHOW[0];
+const searchOf = () => $('q').value.trim().toLowerCase();
+/** Does a card pass the search and the phase picked on the rail (the chips are applied on top of this)? */
+function passBase(c) {
+  const q = searchOf();
+  return (S.phase < 0 || !['ok', 'na'].includes((c.phases || [])[S.phase] || 'todo'))
+    && (!q || [c.name, c.id, (c.roles || []).join(' '), c.subject, c.group].join(' ').toLowerCase().includes(q));
+}
+const filtering = () => S.show !== 'tutti' || S.phase >= 0 || !!searchOf();
+/** A filter changed: the groups open again so what matches is in sight, then everything redraws. */
+function refilter() { S.shutF = new Set(); renderRail(); renderFilters(); renderList(); }
 function renderFilters() {
   const F = $('filters'); F.replaceChildren();
-  for (const g of ['Tutti', ...groupsAll()]) {
-    const n = g === 'Tutti' ? S.cards.size : cardsList().filter(c => c.group === g).length;
-    F.append(h('button', { class: 'chipbtn' + (S.group === g ? ' on' : ''), onclick: () => { S.group = g; renderFilters(); renderList(); } }, g + ' ', h('span', { class: 'mono', text: n })));
+  const base = cardsList().filter(passBase);
+  for (const [k, label, keep] of SHOW) {
+    F.append(h('button', { class: 'chipbtn' + (S.show === k ? ' on' : ''), 'aria-pressed': S.show === k ? 'true' : 'false', onclick: () => { S.show = k; store.set('studio.show', k); refilter(); } },
+      label + ' ', h('span', { class: 'mono', text: base.filter(keep).length })));
   }
 }
+const isShut = g => (filtering() ? S.shutF : S.shut).has(g);
+function toggleGroup(g) {
+  const set = filtering() ? S.shutF : S.shut;
+  if (set.has(g)) set.delete(g); else set.add(g);
+  if (!filtering()) store.set('studio.shut', JSON.stringify([...S.shut]));
+  renderList();
+}
+function setAllGroups(shut, groups) {
+  const set = filtering() ? S.shutF : S.shut; set.clear(); if (shut) groups.forEach(g => set.add(g));
+  if (!filtering()) store.set('studio.shut', JSON.stringify([...S.shut]));
+  renderList();
+}
 function renderList() {
-  const q = $('q').value.trim().toLowerCase(), L = $('list');
-  const list = cardsList().filter(c => (S.group === 'Tutti' || c.group === S.group) && (S.phase < 0 || firstOpen(c) === S.phase)
-    && (!q || [c.name, c.id, (c.roles || []).join(' '), c.subject].join(' ').toLowerCase().includes(q)));
-  L.replaceChildren();
+  const L = $('list'), FL = $('fline'), keep = showOf(S.show)[2];
+  const list = cardsList().filter(c => passBase(c) && keep(c));
+  const groups = groupsAll().filter(g => list.some(c => c.group === g));
+  L.replaceChildren(); FL.replaceChildren();
   if (!S.loaded) { L.append(h('p', { class: 'empty', style: 'padding:12px', text: 'Il catalogo compare qui appena il database risponde.' })); return; }
+  // the line above the list: what is shown, the filters in force (with a way out), open or close every group
+  const why = [];
+  if (S.show !== 'tutti') why.push(showOf(S.show)[1].toLowerCase());
+  if (S.phase >= 0) why.push('fase ' + S.phase + ' ' + PHASES[S.phase][0] + ' da fare');
+  if (searchOf()) why.push('"' + $('q').value.trim() + '"');
+  FL.append(h('span', {}, list.length + ' di ' + S.cards.size + ' asset' + (why.length ? ' · ' + why.join(' · ') : '')),
+    h('span', { class: 'act' },
+      why.length ? h('button', { class: 'lnk', onclick: () => { S.show = 'tutti'; S.phase = -1; $('q').value = ''; store.set('studio.show', 'tutti'); refilter(); } }, 'Togli i filtri') : null,
+      groups.length > 1 ? h('button', { class: 'lnk', onclick: () => setAllGroups(!groups.every(isShut), groups) }, groups.every(isShut) ? 'Apri tutti' : 'Chiudi tutti') : null));
   if (!list.length) { L.append(h('p', { class: 'empty', style: 'padding:12px', text: S.cards.size ? 'Nessun asset con questi filtri.' : 'Il catalogo è vuoto: chiedi a Claude di caricarlo.' })); return; }
-  for (const g of groupsAll()) {
-    const G = list.filter(c => c.group === g); if (!G.length) continue;
-    L.append(h('div', { class: 'grp', text: g + ' · ' + G.length }));
+  for (const g of groups) {
+    const G = list.filter(c => c.group === g), all = cardsList().filter(c => c.group === g), shut = isShut(g);
+    const done = all.filter(c => (c.phases || []).every(p => p === 'ok' || p === 'na')).length;
+    L.append(h('button', { class: 'grp' + (shut ? ' shut' : ''), 'aria-expanded': shut ? 'false' : 'true', title: shut ? 'Apri il gruppo' : 'Chiudi il gruppo', onclick: () => toggleGroup(g) },
+      h('span', { class: 'car', 'aria-hidden': 'true', text: '▼' }), h('span', { class: 'gn', text: g }),
+      h('span', { class: 'gc', title: 'Asset mostrati · finiti in tutte le fasi', text: (G.length === all.length ? G.length : G.length + ' di ' + all.length) + ' · ' + done + ' finiti' }),
+      h('span', { class: 'gbar' }, h('i', { style: 'width:' + (all.length ? done / all.length * 100 : 0) + '%' }))));
+    if (shut) continue;
     for (const c of G) {
       const k = c.counts || {};
       L.append(h('button', { class: 'item' + (c.id === S.sel ? ' sel' : ''), onclick: () => select(c.id) },
         h('span', { class: 'nm', text: c.name }),
-        h('span', { class: 'badges' }, k.open ? h('span', { class: 'bd hot', title: 'Problemi aperti', text: k.open + ' !' }) : null, k.concepts ? h('span', { class: 'bd', title: 'Concept caricati', text: k.concepts + ' img' }) : null, c.rules ? h('span', { class: 'bd', title: 'Tipo di sistema avanzato', text: c.rules.kind }) : null, h('span', { class: 'st ' + c.status, text: c.status })),
+        h('span', { class: 'badges' }, k.open ? h('span', { class: 'bd hot', title: 'Problemi aperti', text: k.open + ' !' }) : null, k.concepts ? h('span', { class: 'bd', title: 'Concept caricati', text: k.concepts + ' img' }) : null, h('span', { class: 'st ' + c.status, text: c.status })),
         h('span', { class: 'rl', text: (c.roles || []).join(' · ') }),
         h('span', { class: 'dots' }, (c.phases || []).map((p, i) => h('i', { class: 'dot ' + p, title: i + ' ' + PHASES[i][0] + ': ' + WORD[p] })))));
     }
@@ -426,8 +486,10 @@ document.addEventListener('paste', e => {
   const c = S.cards.get(S.sel); if (!c || S.tab !== 'concept') return;
   const files = [...((e.clipboardData && e.clipboardData.files) || [])]; if (files.length) { e.preventDefault(); uploadFiles(c, files); }
 });
-$('q').addEventListener('input', renderList);
+$('q').addEventListener('input', refilter);
 S.tab = store.get('studio.tab') || 'prompt';
+S.show = SHOW.some(x => x[0] === store.get('studio.show')) ? store.get('studio.show') : 'tutti';
+try { const v = JSON.parse(store.get('studio.shut') || 'null'); S.shut = new Set(Array.isArray(v) ? v : SHUT_FIRST); } catch (e) { S.shut = new Set(SHUT_FIRST); }
 renderRail(); renderFilters(); renderList();
 (async () => {
   const use = n => (window.claude && claude.use ? claude.use(n) : Promise.resolve(null));
