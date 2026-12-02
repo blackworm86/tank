@@ -57,6 +57,19 @@ pub struct StoreysCfg {
     pub tilt_keep: f32,
     /// Past this lean, degrees, the building topples as one body (section 4.4).
     pub tilt_max_deg: f32,
+    /// Share of the skirt that flies off as Rapier chips, the most chips a crushed storey throws, and their speed
+    /// outwards, m/s (section 4.3).
+    pub spall_frac: f32,
+    /// See `spall_frac`.
+    pub spall_max: u32,
+    /// See `spall_frac`.
+    pub spall_v: f32,
+    /// Storeys of the block born at most a step (section 9.1).
+    pub block_births: u32,
+    /// Columns the block's heap spreads at most (section 4.5).
+    pub block_heap_r: i32,
+    /// Rubble voxels the block pours at most a step (section 9.1).
+    pub pour_per_step: usize,
 }
 
 /// How a storey gives way (section 3.2).

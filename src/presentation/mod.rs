@@ -30,7 +30,7 @@ use crate::{
         gunnery::Gun,
         tank::Tank,
     },
-    world::{VoxelMap, WorldSet, storeys::StoreyKind},
+    world::{VoxelMap, WorldSet, storeys::Crush},
 };
 use tank_view::SightOnTop;
 use voxel_render::UploadQueue;
@@ -342,21 +342,31 @@ fn drive_collapse_run(
                         s.tiny, s.poured, s.regulated, s.worst_edit_ms, s.worst_phys_ms
                     );
                     println!("rustline controlli: {}", c.line());
-                    let fails: Vec<String> = d
-                        .col
-                        .storey_fails
+                    let blocks: Vec<String> = d
+                        .block_log
                         .iter()
-                        .map(|(_, zi, f)| {
-                            let how = match f.kind {
-                                StoreyKind::Full => "cede tutto".to_string(),
-                                StoreyKind::Hinge { axis, sign } => {
-                                    format!("cerniera {}{}", if sign > 0 { "+" } else { "-" }, if axis == 0 { "x" } else { "z" })
-                                }
-                            };
-                            format!("{} piano {} {how} (asimmetria {:.2}, utilizzo {:.2})", d.col.zones.list[*zi].zone.name, f.k, f.a, f.util)
+                        .map(|r| {
+                            let order: Vec<String> =
+                                r.crushed.iter().map(|c| format!("{}{}", c.1, if c.2 == Crush::Down { "v" } else { "^" })).collect();
+                            format!(
+                                "{} cede al piano {}, {} piani schiacciati [{}] in {:.2} s, fine {:?}, inclinazione {:.1} gradi, cima spostata {:.1} m, cima da {:.1} a {:.1} m, gonna {} e cumulo {} voxel, {} schegge",
+                                d.col.zones.list[r.zone].zone.name,
+                                r.fail,
+                                r.crushed.len(),
+                                order.join(" "),
+                                r.t1 - r.t0,
+                                r.end,
+                                r.theta_deg,
+                                r.drift_m,
+                                r.top0,
+                                r.top1,
+                                r.skirt,
+                                r.heap,
+                                r.spalls
+                            )
                         })
                         .collect();
-                    println!("rustline piani: {}", if fails.is_empty() { "nessun piano cede".into() } else { fails.join("; ") });
+                    println!("rustline piani: {}", if blocks.is_empty() { "nessun blocco".into() } else { blocks.join("; ") });
                     st.pass = c.pass();
                 }
                 println!("{}", summary_line("collapse", &stats.summary(), cfg.measure.budget_ms));

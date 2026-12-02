@@ -318,8 +318,35 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
       l'urto anelastico (velocità × m / m'); l'arresto su un piano troppo forte; la cerniera fino a θ_strike; il
       ribaltamento di un blocco stretto; ω che cala di `tilt_keep` a piano. Il test della cerniera falliva prima della
       correzione (20,6° invece di 17°). Suite: 239 test verdi.
-  - Poi: passo 4 (il blocco nel gioco, il primo che si vede), con il via del direttore. Dopo i crolli: fumo e fuoco,
-    acqua, modelli.
+  - Il direttore ha chiesto di fare i passi 4-8 di fila, fermandosi solo per una decisione sua (2026-12-02).
+  - **Passi 4 e 5**: il blocco nel gioco e la sua fine (`src/systems/falling.rs`, `Destruction::step_falling`).
+    - Un'analisi con un piano che cede (e piani sopra) non fa più pezzi a griglia: la zona resta ferma (`held`), e se
+      le colonne sono solo sovraccariche scricchiola `collapse_delay` prima. I piani escono dal mondo dal basso,
+      `block_births` a passo; un piano sotto il fronte esce quando il fronte lo raggiunge.
+    - A ogni passo l'integratore del passo 3 pone i piani sulla pila: il piano che si schiaccia è la sua mesh scalata
+      in altezza, quelli sopra il fronte girano di θ sul bordo dal lato del taglio.
+    - Ogni piano schiacciato: la gonna (`eject_frac` delle colonne) versata a terra sui quattro lati, la polvere
+      (`dust_frac`), le schegge Rapier (al più `spall_max`, a `spall_v`). Le versate stanno in `pour_per_step` a
+      passo.
+    - La fine: i solai impaccati e le macerie sotto di loro versati come un cumulo largo al più `block_heap_r`; i piani
+      intatti in cima tornano a Rapier come pezzi (con v e ω del blocco) quando il cumulo è dentro; un piano nato sotto
+      e mai schiacciato torna al suo posto; oltre `tilt_max_deg` i piani sopra il fronte vanno a Rapier come un corpo
+      solo. La zona tiene i soli piani rimasti in piedi; se non ne resta nessuno diventa una zona di macerie (solo il
+      riempimento, come i cumuli di P3): senza, il cumulo faceva partire altri 16 blocchi.
+    - **Scarti dal progetto**: il blocco non ha collider (si disegna soltanto: non spinge i pezzi dinamici); i solai
+      impaccati vanno nel cumulo invece che a Rapier; nessun attraversamento dei vicini (§4.4, ultimo punto).
+    - Prova (`--collapse`, caso dei tagli di oggi): la torre cede al piano 0, 10 piani schiacciati (0 giù, 1-9 su),
+      2,55 s, inclinazione 3,2°, cima spostata 1,4 m verso il taglio, cima da 47,8 a 27,9 m, gonna 28.750 e cumulo
+      55.512 voxel, 80 schegge. Controlli di P3: nessun voxel sospeso, conservazione 95 %, nessun pezzo vivo. Modifiche
+      peggiori 1,9 ms, passo di fisica peggiore 1,35 ms (P3: 3,6-4,2 ms), 424 fps, 1 frame sopra 16,6 ms (il taglio).
+      Screenshot `production/qa/evidence/crollo-passo4-durante.png` e `crollo-passo4-dopo.png`.
+  - **Passo 6**: i crolli parziali per piano, nelle zone con piani (`storey_cut`).
+    - I pezzi si tagliano sui solai (un pezzo è un piano, i lati sulla griglia di `max_side`, niente `big_side`).
+    - La piastra spezzata cede alla radice (`root_snap`): cedono i voxel a sbalzo entro 1,5 dalla sezione con il
+      rapporto più alto; le sezioni restano, lo sbalzo cade intero al riempimento dopo.
+    - Gli strati non si ribaltano nella statica: lo decide il controllo del piano.
+    - Prova: la casa del caso «lato» perde l'angolo e resta in piedi al 95 % (≥ 40 %); test della piastra (con la
+      regola cede solo la radice, senza cede la sezione) e del taglio sui solai (4 pezzi, uno a piano).
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

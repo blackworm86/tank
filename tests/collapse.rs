@@ -7,9 +7,11 @@
 
 use std::path::PathBuf;
 
+use bevy::math::IVec3;
+
 use rustline::{
     config::GameConfig,
-    systems::destruction::{Cut, Destruction, before, checks, cut},
+    systems::destruction::{Cut, Destruction, before, built_in, checks, cut},
     world::{VoxelMap, collapse::Exec, generate_map},
 };
 
@@ -71,6 +73,9 @@ fn the_tower_falls_when_its_south_pillars_are_cut_and_comes_to_rest() {
     let (d, n) = run(&cfg, &mut map, &cuts, 150.0);
     let c = checks(&map, &d, &b, n);
     println!("torre: {:?}\n{}", d.stats, c.line());
+    for r in &d.block_log {
+        println!("blocco: {r:?}");
+    }
     assert!(d.stats.births > 0, "the tower came down in pieces");
     assert!(!d.busy(), "the solver came to rest: {}", busy_zones(&d));
     assert!(d.stats.set_downs + d.stats.tiny > 0, "the pieces were set down");
@@ -89,10 +94,17 @@ fn the_house_corner_comes_off_after_an_l_cut_and_comes_to_rest() {
         Cut { zone: z.into(), band_m: [0.5, 12.0], xz_m: Some([4.0, 0.0, 4.5, 4.5]) },
         Cut { zone: z.into(), band_m: [0.5, 12.0], xz_m: Some([0.0, 4.0, 4.5, 4.5]) },
     ];
+    let house = map.zones.iter().find(|zz| zz.name == z).expect("the house").clone();
+    let (lo, hi) = (IVec3::from(house.lo), IVec3::from(house.hi));
+    let whole = built_in(&map.world, lo, hi);
     let (d, n) = run(&cfg, &mut map, &cuts, 150.0);
     let c = checks(&map, &d, &b, n);
-    println!("casa: {:?}\n{}", d.stats, c.line());
+    let left = built_in(&map.world, lo, hi) as f32 / whole.max(1) as f32;
+    println!("casa: {:?}\n{}\nin piedi {:.0} %, blocchi {:?}", d.stats, c.line(), left * 100.0, d.block_log);
     assert!(d.stats.falls + d.stats.births > 0, "the corner gave way");
+    // design/collapse-progressive.md section 6 (S4-SOLVER.md section 11): the corner comes off, the rest stands.
+    assert!(left >= 0.4, "at least 40 % of the house stands where it was: {:.0} %", left * 100.0);
+    assert!(left < 1.0, "the corner came off");
     assert!(!d.busy(), "the solver came to rest: {}", busy_zones(&d));
     assert!(c.pass(), "{}", c.line());
 }

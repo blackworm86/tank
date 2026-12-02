@@ -8,6 +8,7 @@
 pub mod combat;
 pub mod debris;
 pub mod destruction;
+pub mod falling;
 pub mod gunnery;
 pub mod infantry;
 pub mod mission;

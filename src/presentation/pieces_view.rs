@@ -138,6 +138,33 @@ pub fn draw_pieces(
             .id();
         drawn.insert(p.id, e);
     }
+    // The falling blocks' storeys (design/collapse-progressive.md section 4): posed and squashed by the block.
+    for f in &d.falling {
+        for p in f.parts.iter().filter(|p| p.born && !p.gone) {
+            alive.insert(p.view);
+            let scale = Vec3::new(1.0, p.scale_y, 1.0);
+            if let Some(&e) = drawn.get(&p.view) {
+                if let Ok(mut t) = q.get_mut(e) {
+                    t.translation = p.pos;
+                    t.rotation = p.rot;
+                    t.scale = scale;
+                }
+                continue;
+            }
+            let Some(mesh) = piece_mesh(&p.vol, p.size, vm, &map.materials, &solid, sun, cfg.render.ambient) else { continue };
+            let e = commands
+                .spawn((
+                    Mesh3d(meshes.add(mesh)),
+                    MeshMaterial3d(mat.clone()),
+                    Transform { translation: p.pos, rotation: p.rot, scale },
+                    NotShadowCaster,
+                    NotShadowReceiver,
+                    PieceView(p.view),
+                ))
+                .id();
+            drawn.insert(p.view, e);
+        }
+    }
     drawn.retain(|id, e| {
         let keep = alive.contains(id);
         if !keep {

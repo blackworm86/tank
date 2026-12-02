@@ -525,6 +525,8 @@ heap_r = 16                  # spike.toml: columns a rubble heap spreads at most
 regulator_ms = 2.5           # spike.toml S4.8: over 2.5 ms a physics step on average (the last 10) ...
 regulator_set_downs = 4      # spike.toml: ... the 4 oldest awake pieces are set down a step, and the rubble threshold doubles
 awake_cap = 256              # spike.toml: awake pieces at most; beyond, new blocks are rubble
+storey_cut = true            # design/collapse-progressive.md §6: le zone con piani crollano per piani (il blocco, §4) e tagliano i pezzi sui solai
+impact_creak = false         # §5: un cedimento per carico d'impatto non scricchiola (collapse_delay solo per il sovraccarico statico)
 pour_below = 32              # spike.toml: a piece under 32 voxels that comes to rest is poured as rubble
 
 # ---- P3: the collapses' physics (src/systems/physics.rs; S4-SOLVER.md sections 7, 8, 10 and 15) ----------------------
@@ -560,6 +562,12 @@ dust_frac = 0.1              # proposta: parte delle colonne schiacciate che res
 tip_spin = 0.15              # S4-SOLVER.md §8: spinta angolare alla nascita nel verso del ribaltamento (la cerniera del JS), qui per l'asimmetria a (§4.4)
 tilt_keep = 0.5              # proposta: parte di ω che resta dopo ogni piano schiacciato; torre tagliata a sud circa 3° (§4.4); si tara con «inclinazione» di §8
 tilt_max_deg = 20.0          # proposta: oltre, l'edificio si ribalta come un corpo Rapier solo (§4.4); sopra il θ_strike di 17° di una casa di 8 m, sotto i 35° dello scivolamento con attrito 0,7
+spall_frac = 0.1             # proposta: parte della gonna che vola via come schegge Rapier invece di versarsi
+spall_max = 8                # proposta: schegge al più per piano schiacciato (torre: ≤ 88 in 2 s, sotto awake_cap 256 e il regolatore)
+spall_v = 3.0                # proposta: m/s delle schegge verso l'esterno; si tara con «dispersione» di §8
+block_births = 2             # proposta: piani del blocco nati al più per passo, dentro edit_cap_ms (§9.1: un piano ≤ 0,5 ms più il commit)
+block_heap_r = 40            # proposta: colonne di cui si allarga il cumulo del blocco (10 m; torre: 7,4 m dal tronco di piramide di §4.5)
+pour_per_step = 4000         # proposta: voxel di macerie versati al più per passo dal blocco (gonna e cumulo), poi si aspetta il passo dopo
 
 # ---- P3: the automatic collapse run (--collapse <folder>; src/presentation/mod.rs) -------------------------------------
 # The proof of P3 on screen: the spike's tower and house scenarios (s4/tower-fall.toml, s4/brick-house.toml) as cuts.

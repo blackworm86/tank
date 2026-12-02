@@ -53,6 +53,12 @@ pub struct StaticsParams {
     pub storey_iter: u32,
     /// See `storey_iter`.
     pub dif_sudden: f32,
+    /// Zones with storeys fall storey by storey (`storey_cut`, design/collapse-progressive.md section 6): their layers
+    /// do not tip here (the storey check decides), their plates snap at the root.
+    pub storey_mode: bool,
+    /// A snapped plate gives way at its root only (section 6): the voxels reaching out within 1.5 of the section with
+    /// the highest moment ratio fail, the sections stand. Set for a zone with storeys by the analysis.
+    pub root_snap: bool,
 }
 
 impl StaticsParams {
@@ -95,6 +101,8 @@ impl StaticsParams {
             voxel_m,
             storey_iter: 0,
             dif_sudden: 1.0,
+            storey_mode: false,
+            root_snap: false,
         }
     }
 
@@ -465,6 +473,33 @@ pub fn fail(n: [usize; 3], st: &[u8], vox: &[u8], p: &StaticsParams, u: &mut Uti
                 p_mc[pl] += sections.mcap[c];
             }
         }
+        // A snapped plate at its root (section 6): the voxels reaching out next to its worst section fail, it stands.
+        if moments && p.root_snap {
+            let mut snapped_at = vec![-1i32; p_mom.len()];
+            let mut best = vec![0f32; p_mom.len()];
+            for c in 0..sections.load.len() {
+                let pl = lc[sections.at[c]] as usize;
+                if p_mom[pl] <= p_mc[pl] * p.moment_k {
+                    continue;
+                }
+                let r = sections.mom[c] / (sections.mcap[c] * p.moment_k).max(1e-6);
+                if sections.mom[c] > 0.0 && r > best[pl] {
+                    best[pl] = r;
+                    snapped_at[pl] = c as i32;
+                }
+            }
+            for li in 0..a {
+                let d = dist[li];
+                if d <= 0.0 || d > 1.5 {
+                    continue;
+                }
+                let c = comp[root[li] as usize];
+                if c >= 0 && lc[li] >= 0 && snapped_at[lc[li] as usize] == c {
+                    let (x, z) = (li % nx, li / nx);
+                    bad.push(gi(x, y, z) as u32);
+                }
+            }
+        }
         // Each section holds or fails; what holds passes its load down, shared evenly.
         for c in 0..sections.load.len() {
             let crush = if sections.cap[c] > 0.0 { sections.load[c] / (sections.cap[c] * p.load_k) } else { INF };
@@ -476,7 +511,7 @@ pub fn fail(n: [usize; 3], st: &[u8], vox: &[u8], p: &StaticsParams, u: &mut Uti
             };
             u.crush = u.crush.max(crush);
             u.moment = u.moment.max(mom);
-            let fails = tip || crush > 1.0 || mom > 1.0;
+            let fails = tip || crush > 1.0 || (mom > 1.0 && !p.root_snap);
             sections.load[c] = if fails { -1.0 } else { sections.load[c] / sections.n[c] };
         }
         for li in 0..a {
@@ -652,6 +687,32 @@ mod tests {
         b.vox[2 * i + 1] = 200;
         let (bad, u) = b.run(&params());
         assert!(u.crush > 1.0 && bad.contains(&(i as u32)), "cracked, {u:?}");
+    }
+
+    #[test]
+    fn a_snapped_plate_gives_way_at_its_root_with_root_snap_and_whole_without() {
+        // Arrange: a post 2 x 2 and a concrete deck 20 wide reaching 20 voxels out on one side, within the reach:
+        // the moment, 20 x 0.25 x (1 + ... + 20) = 1050, passes the post's 4 x 150 = 600.
+        let mut b = Box3::new([26, 10, 22]);
+        b.fill([1, 1, 1], [3, 6, 3], CONC);
+        b.fill([1, 6, 1], [23, 7, 21], CONC);
+        let mut p = params();
+        p.tip = f32::INFINITY;
+        // Act, assert: without the root rule the post's top section fails with the plate.
+        let (bad, u) = b.run(&p);
+        assert!(u.moment > 1.0, "{u:?}");
+        assert!(bad.contains(&(b.i(1, 6, 1) as u32)), "the section over the post fails with the plate");
+        // With it the post stands and the deck breaks off next to it (design/collapse-progressive.md section 6).
+        p.root_snap = true;
+        let (bad, _) = b.run(&p);
+        assert!(!bad.is_empty(), "the deck snaps");
+        assert!(!bad.contains(&(b.i(1, 6, 1) as u32)), "the section over the post stands");
+        assert!(bad.contains(&(b.i(3, 6, 1) as u32)), "the deck next to the post snaps");
+        // The rest of the deck within its reach does not fail: it is cut off, and falls whole at the next flood. (The
+        // far corner, past the reach of 24, fails by the overhang rule as before.)
+        for (x, z) in [(12, 1), (12, 10), (20, 5)] {
+            assert!(!bad.contains(&(b.i(x, 6, z) as u32)), "({x}, 6, {z}) is cut off, not failed");
+        }
     }
 
     #[test]

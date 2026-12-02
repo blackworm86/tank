@@ -138,6 +138,11 @@ pub struct CollapseCfg {
     pub awake_cap: usize,
     /// A piece of fewer voxels than this is poured as rubble when it comes to rest.
     pub pour_below: u32,
+    /// Zones with storeys fall storey by storey (design/collapse-progressive.md sections 4 and 6): a storey that gives
+    /// way starts a falling block, and the pieces are cut on the slabs.
+    pub storey_cut: bool,
+    /// A give-way under an impact load creaks first (section 5: false, it gives way at once).
+    pub impact_creak: bool,
 }
 
 impl CollapseCfg {
@@ -239,6 +244,8 @@ pub struct ZoneState {
     /// The capacity of each storey's weakest column layer on the intact building, C0 (design/collapse-progressive.md
     /// section 3.1): set by [`Zones::record_c0`], empty before (the check then takes the capacity it finds).
     pub c0: Vec<f32>,
+    /// A falling block owns the zone (design/collapse-progressive.md section 4): no analysis starts for it.
+    pub held: bool,
 }
 
 /// A column that belongs to no zone.
@@ -292,6 +299,7 @@ impl Zones {
             pending: None,
             rubble: false,
             c0: Vec::new(),
+            held: false,
         });
         Some((i, got))
     }
@@ -650,11 +658,15 @@ pub fn analyse(c: &ZoneCopy, p: &StaticsParams, rc: &RecipeCfg) -> Analysis {
     let (mut st, members) = states(c);
     let components = flood(&mut st, c.n, c.org);
     let storeys = if c.rubble || p.storey_iter == 0 { Vec::new() } else { storey_check(c, p) };
+    // A zone with storeys (section 6): no tipping layer here, the storey check decides; plates snap at the root.
+    let storeyed = p.storey_mode && !c.rubble && c.shape.slabs.len() >= 3;
+    let ps = storeyed.then(|| StaticsParams { tip: f32::INFINITY, root_snap: true, ..p.clone() });
+    let pf = ps.as_ref().unwrap_or(p);
     let (mut failed, mut fallen, mut util, mut round_ms) = (Vec::new(), Vec::new(), Util::default(), Vec::new());
     for r in 0..if c.rubble { 0 } else { p.rounds } {
         let t = Instant::now();
         let mut u = Util::default();
-        let bad = statics::fail(c.n, &st, &c.vox, p, &mut u);
+        let bad = statics::fail(c.n, &st, &c.vox, pf, &mut u);
         round_ms.push(t.elapsed().as_secs_f64() * 1000.0);
         if r == 0 {
             util = u;
@@ -868,7 +880,11 @@ fn recipes(a: &mut Analysis, c: &ZoneCopy, p: &StaticsParams, rc: &RecipeCfg) {
         seq += 1;
         let lo = IVec3::from(comp.lo);
         let ext = IVec3::from(comp.hi) - lo;
-        let side = if comp.count > rc.big_voxels { rc.big_side } else { rc.side } as i32;
+        // A zone with storeys is cut on its slabs (section 6): a piece is a storey, the sides on the grid of max_side.
+        let slabs = &c.shape.slabs;
+        let storeyed = p.storey_mode && !c.rubble && slabs.len() >= 3;
+        let side = if comp.count > rc.big_voxels && !storeyed { rc.big_side } else { rc.side } as i32;
+        let storey_of = |y: i32| slabs.iter().rposition(|s| y >= s[0]).map_or(-1, |k| k as i32);
         // The grid's origin: random in [0, side) on each axis that needs cutting (seed, zone, sequence, box).
         let mut h = rc.seed
             ^ (zone as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
@@ -881,7 +897,8 @@ fn recipes(a: &mut Analysis, c: &ZoneCopy, p: &StaticsParams, rc: &RecipeCfg) {
         let key = |w: IVec3| -> (i32, i32, i32) {
             let d = w - lo;
             let k = |d: i32, e: i32, o: i32| if e > side { (d + side - o).div_euclid(side) } else { 0 };
-            (k(d.y, ext.y, off.y), k(d.z, ext.z, off.z), k(d.x, ext.x, off.x))
+            let ky = if storeyed { storey_of(w.y) } else { k(d.y, ext.y, off.y) };
+            (ky, k(d.z, ext.z, off.z), k(d.x, ext.x, off.x))
         };
         let mut groups: BTreeMap<(i32, i32, i32), Vec<(IVec3, u32)>> = BTreeMap::new();
         for &i in &comp.voxels {
@@ -1345,7 +1362,7 @@ impl Collapse {
         let mut ready: Vec<usize> = (0..self.zones.list.len())
             .filter(|&i| {
                 let s = &self.zones.list[i];
-                s.due == Due::Now && !s.busy && self.t - s.last_start >= self.cfg.min_gap_s
+                s.due == Due::Now && !s.busy && !s.held && self.t - s.last_start >= self.cfg.min_gap_s
             })
             .collect();
         ready.sort_by(|&a, &b| self.zones.list[a].marked_at.total_cmp(&self.zones.list[b].marked_at));
@@ -1415,6 +1432,43 @@ mod tests {
         let mut z = Zones::new(64, 64);
         z.add(zone("arco", [8, 8, 8], [24, 20, 14])).unwrap();
         z
+    }
+
+    #[test]
+    fn a_falling_part_of_a_zone_with_storeys_is_cut_on_its_slabs() {
+        // Arrange: a frame of 3 storeys (slab 1 voxel, posts 2 x 2 at the corners, 6 high) and a roof slab, one voxel
+        // over the ground (it floats: one component); with storey_mode its pieces are storeys
+        // (design/collapse-progressive.md section 6).
+        let mut w = ground();
+        let mut slabs = Vec::new();
+        for k in 0..3 {
+            let y = 9 + 7 * k;
+            w.fill_box([10, y, 10], [30, y + 1, 30], CONC).unwrap();
+            slabs.push([y, y + 1]);
+            for (px, pz) in [(10, 10), (28, 10), (10, 28), (28, 28)] {
+                w.fill_box([px, y + 1, pz], [px + 2, y + 7, pz + 2], CONC).unwrap();
+            }
+        }
+        w.fill_box([10, 30, 10], [30, 31, 30], CONC).unwrap();
+        slabs.push([30, 31]);
+        let mut zs = Zones::new(64, 64);
+        zs.add(Zone { name: "telaio".into(), lo: [10, 8, 10], hi: [30, 31, 30], base: 9, slabs: slabs.clone() }).unwrap();
+        w.commit(1);
+        let mut p = StaticsParams::off(0.25);
+        p.storey_mode = true;
+        // Act
+        let a = analyse(&copy_zone(&w, &zs, 0), &p, &rc(4));
+        // Assert: a piece a storey, each within the band from its slab to the next one's bottom.
+        let pieces: Vec<&Recipe> = a.components.iter().flat_map(|c| c.parts.iter()).collect();
+        assert_eq!(pieces.len(), 4, "three storeys and the roof: {}", pieces.len());
+        for r in &pieces {
+            let (y0, y1) = (r.lo.y, r.lo.y + r.size.y);
+            let fits = slabs.iter().enumerate().any(|(k, s)| y0 >= s[0] && y1 <= slabs.get(k + 1).map_or(31, |n| n[0]));
+            assert!(fits, "a piece within one storey: {y0}..{y1}");
+        }
+        // Without storey_mode the frame (20 x 22 x 20, under the grid of 64) is one piece.
+        let a = analyse(&copy_zone(&w, &zs, 0), &StaticsParams::off(0.25), &rc(4));
+        assert_eq!(a.components.iter().map(|c| c.parts.len()).sum::<usize>(), 1);
     }
 
     #[test]
@@ -1691,6 +1745,8 @@ mod tests {
             regulator_set_downs: 4,
             awake_cap: 256,
             pour_below: 32,
+            storey_cut: false,
+            impact_creak: false,
         }
     }
 }
