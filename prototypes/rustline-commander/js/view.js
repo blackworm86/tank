@@ -72,6 +72,15 @@ function initView() {
   R3.tracerGeo.setAttribute('color', new THREE.BufferAttribute(R3.tracerCol, 3).setUsage(THREE.DynamicDrawUsage));
   R3.tracers = new THREE.LineSegments(R3.tracerGeo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.95, fog: false }));
   R3.tracers.frustumCulled = false; sc.add(R3.tracers);
+  // iteration 192: a bullet's tracer is a glowing rod, never thinner than fx_tracer_px on screen: a coloured glow and a
+  // white-hot core, both brighter than white so they bloom (js/post.js); the thin lines above are left for the beams
+  {
+    const rod = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true), mk = op => {
+      const m = new THREE.InstancedMesh(rod, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), 900);
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.setColorAt(0, new THREE.Color(1, 1, 1)); m.count = 0; m.frustumCulled = false; sc.add(m); return m;
+    };
+    R3.trGlow = mk(0.55); R3.trCore = mk(1);
+  }
   // pools for flashes, smoke, shells, order marks, scrap pickups
   R3.pools = {};
   makePool('shell', () => new THREE.Mesh(R3.box, new THREE.MeshBasicMaterial({ color: 0xffd27a, fog: false })));
@@ -151,17 +160,22 @@ function ellipsePoints(line, cx, cz, ra, rb, ang, lift, y, dashed) {
  * One round in flight (iteration 110): its family's body, nose along its path, and for a gun's round a glowing tracer
  * streak in its type's colour, as long as it is fast. Far out the rounds grow a little so they still read.
  */
+/** A glowing colour above white that keeps its hue under the bloom (iteration 192): each channel squared, then times k. */
+function hotCol(c, hex, k) { c.setHex(hex); return c.setRGB(c.r * c.r * k, c.g * c.g * k, c.b * c.b * k); }
 const ROUND_SIZE = { small: [0.07, 0.45], shell: [0.11, 0.75], big: [0.15, 1.0], how: [0.2, 1.2], salvo: [0.08, 0.8], rocket: [0.1, 1.1] };
 function drawRound(p) {
   const f = projFamily(p), sc = Math.max(1, cam.dist / 55), t = state.t || 0, sp = Math.hypot(p.vx, p.vy, p.vz) || 1;
   const aim = (m) => { m.position.set(p.x, p.y, p.z); m.lookAt(p.x + p.vx, p.y + p.vy, p.z + p.vz); };
-  const col = ROUND_COL[p.dtype] ?? ROUND_COL.he;
+  const col = ROUND_COL[p.dtype] ?? ROUND_COL.he, gl = tune.fx_round_glow;
+  // iteration 192: never thinner than fx_round_px on screen, and brighter than white in its type's colour (it blooms)
+  const cp = R3.camera.position, minR = Math.hypot(p.x - cp.x, p.y - cp.y, p.z - cp.z) * 2 * Math.tan(R3.camera.fov * Math.PI / 360) / Math.max(200, canvas.clientHeight || 800) * tune.fx_round_px / 2;
   if (f === 'small' || f === 'shell' || f === 'big' || f === 'how') {
     const [r0, l0] = ROUND_SIZE[f], thin = p.dtype === 'ap' ? 0.75 : 1, m = poolGet('pSlug'); aim(m);
-    m.scale.set(r0 * thin * sc, r0 * thin * sc, l0 * sc); m.userData.mat.color.setHex(f === 'how' ? 0x3a3630 : col);
+    const r = Math.max(r0 * thin * sc, f === 'how' ? minR * 0.6 : minR * 0.45);
+    m.scale.set(r, r, l0 * sc); if (f === 'how') m.userData.mat.color.setHex(0x3a3630); else hotCol(m.userData.mat.color, col, gl * 0.8);
     if (f !== 'how') { // the tracer: longer the faster, longer still for a piercing round
-      const s = poolGet('pStreak'), L = Math.min(4, Math.max(0.6, sp * 0.045)) * (p.dtype === 'ap' ? 1.6 : 1);
-      aim(s); s.scale.set(r0 * 1.7 * sc, r0 * 1.7 * sc, L * sc); s.material.color.setHex(col); s.material.opacity = 0.85;
+      const s = poolGet('pStreak'), L = Math.min(5, Math.max(0.8, sp * 0.06)) * (p.dtype === 'ap' ? 1.6 : 1), rs = Math.max(r0 * 1.7 * sc, minR);
+      aim(s); s.scale.set(rs, rs, L * sc); hotCol(s.material.color, col, gl); s.material.opacity = 0.9;
     }
   } else if (f === 'gren' || f === 'nade' || f === 'bottle') {
     const m = poolGet('pBall'), r = (f === 'gren' ? 0.16 : f === 'bottle' ? 0.13 : 0.12) * sc; aim(m); m.scale.setScalar(r);
@@ -171,8 +185,12 @@ function drawRound(p) {
   } else if (f === 'canister') {
     const m = poolGet('pCan'); m.position.set(p.x, p.y, p.z); m.rotation.set(t * 7, t * 5, 0); m.scale.set(0.1 * sc, 0.1 * sc, 0.32 * sc);
   } else { // a rocket: body, fins, a flickering motor flame; a guided one blinks green at the nose
-    const [r0, l0] = ROUND_SIZE[f], m = poolGet('pRocket'); aim(m); m.scale.set(r0 * sc, r0 * sc, l0 * sc);
-    const fl = m.userData.flame; fl.scale.set(1, 1, 0.8 + 0.4 * Math.sin(t * 50 + p.x)); fl.material.opacity = 0.9;
+    const [r0, l0] = ROUND_SIZE[f], m = poolGet('pRocket'); aim(m); const rr = Math.max(r0 * sc, minR * 0.5); m.scale.set(rr, rr, l0 * sc * Math.max(1, rr / (r0 * sc)));
+    if (p.team === 1 && !p.home) { // iteration 192: the Horde's home-made rockets wobble as they fly (the body only: the round keeps its path)
+      const ph = t * 14 + (p.ox || 0) * 3.1, wa = 0.22 * Math.min(1, (p.ox != null ? Math.hypot(p.x - p.ox, p.z - p.oz) : 4) / 4);
+      m.position.x += -p.vz / sp * Math.sin(ph) * wa; m.position.z += p.vx / sp * Math.sin(ph) * wa; m.position.y += Math.cos(ph * 1.3) * wa * 0.6;
+    }
+    const fl = m.userData.flame; fl.scale.set(1.2, 1.2, 1 + 0.6 * Math.sin(t * 50 + p.x)); fl.material.opacity = 1; fl.material.color.setHex(0xffb050).multiplyScalar(gl * 1.4);
     if (p.home && p.home.alive && Math.sin(t * 18) > 0) { const b = poolGet('pBlink'); b.position.set(p.x + p.vx / sp * l0 * 0.6, p.y + p.vy / sp * l0 * 0.6, p.z + p.vz / sp * l0 * 0.6); b.scale.setScalar(0.12 * sc); b.material.color.setHex(0x60ff80); b.material.opacity = 1; }
   }
 }
@@ -1066,6 +1084,11 @@ function renderWorld() {
   poolsEnd();
   // tracers
   let tn = 0; const tp = R3.tracerPos, tcl = R3.tracerCol;
+  // iteration 192: a bullet's tracer is a glowing rod (R3.trGlow, R3.trCore): its head flies the path in the first 45 %
+  // of its life, the streak behind it fx_tracer_len of the path long (at least fx_tracer_min_m), as wide as
+  // fx_tracer_px pixels wherever the camera is, then it fades where it struck
+  let rn = 0; const G = R3.trGlow, C = R3.trCore, cp = R3.camera.position, ppx = 2 * Math.tan(R3.camera.fov * Math.PI / 360) / Math.max(200, canvas.clientHeight || 800);
+  const hdr = tune.fx_tracer_hdr, up = R3.up || (R3.up = new THREE.Vector3(0, 1, 0)), cc = R3.tcTmp || (R3.tcTmp = new THREE.Color());
   for (const t of state.tracers) {
     if (tn >= 600) break;
     const k = 1 - t.t / t.life, c = t.col, i = tn * 6, h = Math.min(1, t.t / t.life * 2.2);
@@ -1074,12 +1097,20 @@ function renderWorld() {
       for (let j = 0; j < 6; j += 3) { tcl[i + j] = c[0] * k; tcl[i + j + 1] = c[1] * k; tcl[i + j + 2] = c[2] * k; }
       tn++; continue;
     }
-    const hx = t.ax + (t.bx - t.ax) * h, hy = t.ay + (t.by - t.ay) * h, hz = t.az + (t.bz - t.az) * h;
-    tp[i] = hx - (t.bx - t.ax) * 0.18; tp[i + 1] = hy - (t.by - t.ay) * 0.18; tp[i + 2] = hz - (t.bz - t.az) * 0.18;
-    tp[i + 3] = hx; tp[i + 4] = hy; tp[i + 5] = hz;
-    for (let j = 0; j < 6; j += 3) { tcl[i + j] = c[0] * k + 0.1; tcl[i + j + 1] = c[1] * k + 0.05; tcl[i + j + 2] = c[2] * k; }
-    tn++;
+    if (rn >= 900) continue;
+    const dx = t.bx - t.ax, dy = t.by - t.ay, dz = t.bz - t.az, L = Math.hypot(dx, dy, dz); if (L < 0.05) continue;
+    const len = Math.min(h * L, Math.max(tune.fx_tracer_min_m, tune.fx_tracer_len * L)), fade = h < 1 ? 1 : Math.max(0, (1 - t.t / t.life) / (1 - 1 / 2.2));
+    if (len < 0.02 || fade <= 0) continue;
+    const ux = dx / L, uy = dy / L, uz = dz / L, hx = t.ax + dx * h, hy = t.ay + dy * h, hz = t.az + dz * h;
+    const mx = hx - ux * len / 2, my = hy - uy * len / 2, mz = hz - uz * len / 2, w = Math.hypot(mx - cp.x, my - cp.y, mz - cp.z) * ppx * tune.fx_tracer_px / 2;
+    T.p.set(ux, uy, uz); T.q.setFromUnitVectors(up, T.p); T.p.set(mx, my, mz);
+    T.s.set(w, len, w); T.m.compose(T.p, T.q, T.s); G.setMatrixAt(rn, T.m);
+    G.setColorAt(rn, cc.setRGB(c[0] * c[0] * hdr * fade, c[1] * c[1] * hdr * fade, c[2] * c[2] * hdr * fade)); // squared: the bloom keeps the side's hue instead of washing it to white
+    T.s.set(w * 0.35, len * 0.9, w * 0.35); T.m.compose(T.p, T.q, T.s); C.setMatrixAt(rn, T.m);
+    C.setColorAt(rn, cc.setRGB((0.3 + c[0] * 0.7) * hdr * fade, (0.25 + c[1] * 0.7) * hdr * fade, (0.2 + c[2] * 0.7) * hdr * fade));
+    rn++;
   }
+  for (const m of [G, C]) { m.count = rn; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
   R3.tracerGeo.setDrawRange(0, tn * 2);
   R3.tracerGeo.attributes.position.needsUpdate = true; R3.tracerGeo.attributes.color.needsUpdate = true;
   // rings: radio, dispersion circle, gun line

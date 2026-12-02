@@ -789,6 +789,17 @@ window.CONFIG = {
   fx_embers: { value: 1, min: 0, max: 4, step: 0.1 },             // sparks from fires and blasts
   fx_bloom: { value: 1, min: 0, max: 3, step: 0.05 },             // the glow of what is brighter than white: fire, blasts, muzzle flashes (iteration 94, js/post.js; 0: off)
   fx_bloom_threshold: { value: 1, min: 0.5, max: 4, step: 0.05 }, // how bright a pixel must be to glow
+  // iteration 192 (the director: "è difficile vedere i colpi propri e dei nemici"): tracers as glowing rods, rounds that glow
+  fx_tracer_life: { value: 0.24, min: 0.08, max: 0.8, step: 0.02 }, // seconds a tracer is on screen (its head flies the path in the first half)
+  fx_tracer_len: { value: 0.22, min: 0.05, max: 0.7, step: 0.01 },  // the glowing streak's length, share of the path (at least fx_tracer_min_m)
+  fx_tracer_min_m: { value: 1.4, min: 0.2, max: 6, step: 0.1 },     // the streak's shortest length, metres
+  fx_tracer_px: { value: 3.5, min: 1, max: 10, step: 0.5 },         // the glow's width in pixels at any zoom (the white-hot core is 35 % of it)
+  fx_tracer_hdr: { value: 2.6, min: 1, max: 6, step: 0.1 },         // how much brighter than white a tracer burns (it blooms)
+  fx_round_glow: { value: 2.4, min: 1, max: 6, step: 0.1 },         // the same for a shell's body and its streak
+  fx_round_px: { value: 5, min: 1, max: 14, step: 0.5 },            // a shell's streak never thinner than this, pixels
+  fx_bullet_puff: { value: 0.75, min: 0, max: 1, step: 0.05 },      // chance a bullet that strikes the ground or a wall throws a puff of that material (stone sparks)
+  fx_he_ring: { value: 1, min: 0, max: 2, step: 0.1 },              // the dust ring a high-explosive burst throws along the ground, times its blast radius (0: none)
+  fx_rocket_smoke: { value: 1.8, min: 0.3, max: 5, step: 0.1 },     // seconds a rocket's smoke trail lingers
   fx_flip: { value: 1, min: 0, max: 1, step: 1 },                 // fire, smoke and the napalm stream from fluid simulations baked in Blender (iteration 94, js/fxfire.js); 0: the sprites
   fx_fire_hdr: { value: 6, min: 0.5, max: 12, step: 0.1 },       // how much brighter than white the fire's core burns (it blooms)
   fx_flip_fps: { value: 24, min: 8, max: 48, step: 1 },          // frames a second the baked fire plays at

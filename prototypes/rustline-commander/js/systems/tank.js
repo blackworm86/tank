@@ -273,8 +273,8 @@ function fireCannon(tk, S) {
  * a tracer (n), its colour, the glowing head's width (g, 0: a thin line only), the muzzle flash, spent cases thrown out.
  */
 const COAX_LOOK = [
-  { n: 4, col: [1, 0.55, 0.2], g: 0, fl: 0.2, brass: false },
-  { n: 3, col: [1, 0.68, 0.28], g: 0, fl: 0.26, brass: false },
+  { n: 3, col: [1, 0.55, 0.2], g: 0, fl: 0.2, brass: false }, // iteration 192: a tracer more often, so the coax's stream reads at a glance
+  { n: 2, col: [1, 0.68, 0.28], g: 0, fl: 0.26, brass: false },
   { n: 2, col: [1, 0.8, 0.4], g: 0.05, fl: 0.32, brass: true },
   { n: 1, col: [1, 0.92, 0.55], g: 0.075, fl: 0.4, brass: true },
 ];
@@ -285,7 +285,7 @@ function coaxFx(tk, mx, my, mz, sh, hitE) {
   state.fx.push({ kind: 'flash', x: mx, y: my, z: mz, t: 0, life: 0.05, s: Lk.fl * (0.8 + rng() * 0.4) });
   if (tk.mgN % Lk.n === 0) {
     const hk = Math.max(0, heat - 0.5) * 2, col = [Lk.col[0], Lk.col[1] * (1 - hk * 0.45), Lk.col[2] * (1 - hk * 0.7)];
-    state.tracers.push({ ax: mx, ay: my, az: mz, bx: sh.x, by: sh.y, bz: sh.z, t: 0, life: 0.14, col, g: Lk.g });
+    state.tracers.push({ ax: mx, ay: my, az: mz, bx: sh.x, by: sh.y, bz: sh.z, t: 0, life: tune.fx_tracer_life, col, g: Lk.g });
     if (state.tracers.length > 600) state.tracers.shift();
   }
   if (Lk.brass) { // a spent case thrown out of the turret's side, falling to the hull
@@ -347,7 +347,7 @@ function launch(p, x, y, z, tx, ty, tz, speed, g) {
   const dx = tx - x, dz = tz - z, D = Math.max(0.5, Math.hypot(dx, dz)), t = D / speed;
   Object.assign(p, { x, y, z, ox: x, oz: z, vx: dx / t, vz: dz / t, vy: (ty - y + 0.5 * g * t * t) / t, g, life: t + 2 });
   // iteration 110: a shell from above (the howitzer, a mortar, a molotov) shows where it falls, a ring shrinking until it lands
-  if ((p.kind === 'mortar' && !p.grenade && !p.smoke) || p.salvo) state.marks.push({ x: tx, y: ty, z: tz, t: 0, life: t, col: 0xff7a10, r: Math.max(1, (p.blast || 1) * 0.8) });
+  if ((p.kind === 'mortar' && !p.grenade && !p.smoke) || p.salvo) state.marks.push({ x: tx, y: ty, z: tz, t: 0, life: t, col: (p.team ?? p.owner?.team) === 1 ? 0xff2818 : 0xff7a10, r: /* iteration 192: the Horde's rounds ring red */ Math.max(1, (p.blast || 1) * 0.8) });
   if (!p.dtype) p.dtype = DTYPE_OF_KIND[p.kind] || 'he'; // js/damage.js
   state.proj.push(p);
 }
