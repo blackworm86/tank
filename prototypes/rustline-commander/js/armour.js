@@ -185,7 +185,7 @@ function armourStrike(e, D, kind, hit, src) {
     const pe = D.pen * (1 + (rng() - 0.5) * 2 * tune.arm_pen_var);
     if (pe >= eff) { out.k = 0.6 + 0.4 * Math.min(1, (pe - eff) / eff); out.comp = rollComp(e, G, out.k); return out; }
     out.res = 'nopen'; out.k = dt === 'ap' ? tune.arm_nopen_ap : tune.arm_nopen_heat;
-    if (rng() < tune.arm_ext_ap) out.comp = extComp(G);
+    if ((!own || tune.arm_own_ext) && rng() < tune.arm_ext_ap) out.comp = extComp(G); // iteration 195: not on our tank
     return out;
   }
   // blast, splinters, bullets: they get through thin plate only; else a scratch, and the outside parts take some
@@ -193,7 +193,7 @@ function armourStrike(e, D, kind, hit, src) {
   if (r >= 1) { out.k = 0.6 + 0.4 * Math.min(1, r - 1); out.comp = rollComp(e, G, out.k * (dt === 'he' ? 1 : 0.4)); return out; }
   out.res = 'nopen';
   out.k = dt === 'he' ? Math.max(tune.arm_graze, tune.arm_he_k * r) : Math.max(tune.arm_graze, r * r);
-  if (dt === 'he' && rng() < tune.arm_ext_he) out.comp = extComp(G);
+  if (dt === 'he' && (!own || tune.arm_own_ext) && rng() < tune.arm_ext_he) out.comp = extComp(G);
   return out;
 }
 /** A component behind the plate hit, with chance crit_ch × k (k: how cleanly it got through), or null. */
@@ -213,7 +213,8 @@ function extComp(G) { return G.box === 't' ? 'gun' : (G.face === 's' || G.face =
 function cmpOf(e) { return e.cmp || (e.cmp = { tracks: 0, engine: 0, gun: 0, driver: 0, gunner: 0, commander: 0, tracksT: 0, gunT: 0 }); }
 /** Component c of e hit by a round from src: its effect, its label, the crew's word on our tank. */
 function armourComp(e, c, src) {
-  const C = cmpOf(e), own = e.kind === 'tank';
+  const C = cmpOf(e), own = e.kind === 'tank', top = own && !tune.arm_own_wreck ? 1 : 2; // iteration 195: our engine and gun only damaged
+  C.hitT = state.t; C.hitC = c;
   if (c === 'ammo') {
     const p = own ? tune.arm_ammo_boom_own : tune.arm_ammo_boom;
     if (rng() < p) { floatText(e.x, e.y + 4, e.z, 'SANTABARBARA!', '#ff5a3a'); blastFx(e.x, e.y + 1.5, e.z, 4); for (let i = 0; i < 6; i++) state.fx.push({ kind: 'smoke', x: e.x, y: e.y + 2, z: e.z, t: -i * 0.1, life: 3, s: 2, rise: 8, col: 0xff8030 }); return 'boom'; }
@@ -221,15 +222,17 @@ function armourComp(e, c, src) {
     floatText(e.x, e.y + 3.6, e.z, COMP_NAME.ammo, '#ffd36a'); return 'hurt';
   }
   if (c === 'fuel' || c === 'engine') {
-    if (c === 'engine') C.engine = Math.min(2, C.engine + 1);
+    if (c === 'engine') C.engine = Math.min(top, C.engine + 1);
     if (rng() < (c === 'fuel' ? tune.arm_fuel_fire : tune.arm_engine_fire)) { e.burnT = state.t + tune.arm_burn_s; e.burnSrc = src; }
     if (own) say('Equipaggio', c === 'fuel' ? 'Serbatoio colpito!' : C.engine >= 2 ? 'Motore distrutto, siamo fermi!' : 'Motore colpito, perdiamo potenza!', '#ff9a7a');
   } else if (c === 'tracks') {
-    C.tracks = 1; C.tracksT = state.t + tune.arm_track_fix_s;
-    if (own) say('Equipaggio', 'Cingolo rotto! Lo rimettiamo in ' + Math.round(tune.arm_track_fix_s) + ' s.', '#ff9a7a');
+    const fix = own ? tune.arm_own_track_fix_s : tune.arm_track_fix_s;
+    C.tracks = 1; C.tracksT = state.t + fix;
+    if (own) say('Equipaggio', 'Cingolo rotto! Andiamo piano, lo rimettiamo in ' + Math.round(fix) + ' s.', '#ff9a7a');
   } else if (c === 'gun') {
-    C.gun = Math.min(2, C.gun + 1); C.gunT = state.t + tune.arm_gun_jam_s;
-    if (own) say('Equipaggio', C.gun >= 2 ? 'Cannone distrutto! Resta la coassiale.' : 'Cannone colpito, inceppato per ' + Math.round(tune.arm_gun_jam_s) + ' s.', '#ff9a7a');
+    const jam = own ? tune.arm_own_gun_jam_s : tune.arm_gun_jam_s;
+    C.gun = Math.min(top, C.gun + 1); C.gunT = state.t + jam;
+    if (own) say('Equipaggio', C.gun >= 2 ? 'Cannone distrutto! Resta la coassiale.' : 'Cannone colpito, inceppato per ' + Math.round(jam) + ' s.', '#ff9a7a');
   } else if (c === 'driver' || c === 'gunner' || c === 'commander') {
     C[c] = Math.min(2, C[c] + 1);
     if (own) say('Equipaggio', { driver: 'Pilota ferito: sterziamo piano.', gunner: 'Cannoniere ferito: la torretta è lenta.', commander: 'Capocarro ferito: la radio arriva meno lontano.' }[c], '#ff9a7a');
@@ -240,11 +243,12 @@ function armourComp(e, c, src) {
 }
 /** A crewman's share of his job left: 1 whole, arm_crew_k wounded, its square at worst. */
 function crewK(lv) { return lv <= 0 ? 1 : lv === 1 ? tune.arm_crew_k : tune.arm_crew_k * tune.arm_crew_k; }
-/** The speed share of vehicle e its components leave: 0 with a broken track or a wrecked engine. */
+/** The speed share of vehicle e its components leave: 0 with a broken track or a wrecked engine (our tank: arm_own_track_k on a broken track). */
 function cmpSpeedK(e) {
   const C = e.cmp; if (!C) return 1;
-  if (C.tracks && state.t < C.tracksT) return 0;
-  return (C.engine >= 2 ? 0 : C.engine === 1 ? tune.arm_engine_k : 1) * (C.driver ? 0.5 + 0.5 * crewK(C.driver) : 1);
+  let trk = 1;
+  if (C.tracks && state.t < C.tracksT) { if (e.kind !== 'tank') return 0; trk = tune.arm_own_track_k; }
+  return trk * (C.engine >= 2 ? 0 : C.engine === 1 ? tune.arm_engine_k : 1) * (C.driver ? 0.5 + 0.5 * crewK(C.driver) : 1);
 }
 /** True while e's gun cannot fire: jammed for a while after a hit, or wrecked. */
 function gunDown(e) { const C = e.cmp; return !!C && (C.gun >= 2 || (C.gun === 1 && state.t < C.gunT)); }

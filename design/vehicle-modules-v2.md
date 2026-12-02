@@ -421,6 +421,25 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- I danni a componenti del nostro carro, più gentili e sempre in vista (iterazione 195). Dal regista, provando il JS:
+  "il sistema di danni a zone separate per il carro del giocatore è punitivo e non divertente [...] non si capisce
+  che danno abbia subito"; tra tre strade ha scelto la **B**. I mezzi dell'Orda restano alla regola intera
+  dell'iterazione 193 (`design/armour-model.md`); cambia solo il nostro carro, con le chiavi `arm_own_*` in config.js:
+  - un colpo che **non perfora** non rompe più cingoli né cannone (`arm_own_ext` 0; prima AP 15%, HE 30%);
+  - il **cingolo rotto rallenta** al 40% (`arm_own_track_k`) invece di fermare, e torna a posto in 8 s
+    (`arm_own_track_fix_s`; i mezzi dell'Orda: fermi per 20 s);
+  - il **cannone** si inceppa per 5 s (`arm_own_gun_jam_s`, prima 10); motore e cannone non si distruggono più
+    (`arm_own_wreck` 0): un secondo colpo li lascia danneggiati;
+  - il pannello **STATO CARRO**, sempre in vista accanto all'integrità, prende il posto della vecchia CORAZZA (che si
+    vedeva 4 s dopo un colpo e mostrava ancora i moltiplicatori di prima del 193): la sagoma dall'alto con cingoli,
+    motore e cannone colorati (verde intatto, giallo danneggiato o inceppato, rosso rotto), il lato colpito che
+    lampeggia, i mm della piastra davanti e dietro, e una riga per parte con il guasto e i secondi alla riparazione;
+    pilota, cannoniere e capocarro ok, feriti o gravi; il fuoco con i suoi secondi; il pezzo appena colpito lampeggia
+    in bianco;
+  - prove: 400 colpi AP e 400 HE che non perforano sul nostro carro, 0 componenti rotti (sul buggy dell'Orda, 71);
+    cingolo rotto: velocità al 40%, con il motore colpito al 16%; due colpi al cannone e due al motore restano a
+    livello 1; una corsa di 1.500 passi senza errori. `i195_stato_carro`, `i195_stato_carro_zoom` (i danni dati a mano
+    per la foto).
 - L'IA dell'Orda di `design/enemy-ai.md` nel JS (iterazione 194). Dal regista: "voglio testare sul JS anche le
   logiche dell'AI nemica che abbiamo discusso prima, puoi aggiungerle?". È la terza eccezione al congelamento: il
   JS fa da banco di prova e Rust la porta da qui. Tutto in `js/systems/bandai.js`; con `ai_band` a 0 tornano le

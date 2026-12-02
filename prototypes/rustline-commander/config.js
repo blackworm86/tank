@@ -844,6 +844,13 @@ window.CONFIG = {
   arm_ammo_boom: { value: 0.2, min: 0, max: 1, step: 0.05 },       // chance a hit on the ammunition blows the vehicle up
   arm_ammo_boom_own: { value: 0.05, min: 0, max: 1, step: 0.01 },  // the same on our tank (its racks are wet stowed)
   arm_crew_k: { value: 0.6, min: 0.1, max: 1, step: 0.05 },        // a wounded crewman does his job this well
+  // iteration 195 (the director: "il sistema di danni a zone separate per il carro del giocatore è punitivo e non divertente",
+  // road B): our tank's components are gentler and always on show (the STATO CARRO panel); the Horde's vehicles keep the full rule
+  arm_own_ext: { value: 0, min: 0, max: 1, step: 1 },              // 1: a round that does not get through can still break our tracks or gun (0: only one that does)
+  arm_own_track_k: { value: 0.4, min: 0, max: 1, step: 0.05 },     // our speed share with a broken track (the Horde's vehicles stop: 0)
+  arm_own_track_fix_s: { value: 8, min: 2, max: 60, step: 1 },      // seconds our crew takes to put a track back on
+  arm_own_gun_jam_s: { value: 5, min: 1, max: 30, step: 1 },        // seconds our gun stays jammed after a hit
+  arm_own_wreck: { value: 0, min: 0, max: 1, step: 1 },             // 1: our engine and gun can be wrecked for good (0: a hit only damages or jams them)
   arm_std_mm: { value: 8, min: 0, max: 40, step: 1 },              // mm each standard armour level adds to our tank's faces (rear half)
   arm_blade_mm: { value: 25, min: 0, max: 100, step: 5 },          // the dozer blade on the hull's front
   arm_skirt_heat: { value: 60, min: 0, max: 200, step: 5 },        // the skirts against a shaped charge (it goes off early)
