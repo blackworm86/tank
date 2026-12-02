@@ -147,6 +147,9 @@ const events = []; // window.game.events: anything the game wants a run to see
 // ---- Screen ---------------------------------------------------------------------------
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
+let CTX_R = 1; // the 2D canvas's base scale, set by fit(); ctxReset() goes back to it after a drawing error
+/** Iteration 196: after an error in the middle of a drawing, unwind its save()s and go back to the base transform. */
+function ctxReset() { for (let i = 0; i < 32; i++) ctx.restore(); ctx.setTransform(CTX_R, 0, 0, CTX_R, 0, 0); ctx.globalAlpha = 1; ctx.setLineDash([]); ctx.filter = 'none'; }
 function fit() { // fills the window at any size and pixel ratio
   const s = Math.min(innerWidth / W, innerHeight / H);
   const r = s * (devicePixelRatio || 1);
@@ -154,7 +157,7 @@ function fit() { // fills the window at any size and pixel ratio
   canvas.style.width = Math.round(W * s) + 'px'; canvas.style.height = Math.round(H * s) + 'px';
   canvas.style.left = Math.max(0, Math.floor((innerWidth - W * s) / 2)) + 'px';
   canvas.style.top = Math.max(0, Math.floor((innerHeight - H * s) / 2)) + 'px';
-  ctx.setTransform(r, 0, 0, r, 0, 0); ctx.imageSmoothingEnabled = true;
+  ctx.setTransform(r, 0, 0, r, 0, 0); ctx.imageSmoothingEnabled = true; CTX_R = r;
   if (typeof fitGL === 'function') fitGL();
 }
 addEventListener('resize', fit); fit();
@@ -291,7 +294,7 @@ const scenes = {
       state.score = state.kills;
       follow();
     },
-    draw() { ctx.clearRect(0, 0, W, H); renderWorld(); drawHUD(); drawMapHUD(); drawMenu(); drawCursor(); },
+    draw() { ctx.clearRect(0, 0, W, H); renderWorld(); for (const f of [drawHUD, drawMapHUD, drawMenu, drawCursor]) { try { f(); } catch (err) { reportError(err); ctxReset(); } } }, // iteration 196: one part failing does not take the others with it
   },
   // iteration 161: the sector from above, then the region (G cycles, Esc goes back); the game waits
   bigmap: {
@@ -349,7 +352,25 @@ const scenes = {
 
 // ---- Loop: fixed step, frame time clamped ---------------------------------------------
 /** An error in one step or frame is logged and the game goes on: the loop never stops. */
-function reportError(err) { console.error(err); }
+/**
+ * An error in a step or a drawing: to the console once per message, and (iteration 196: the director saw the HUD vanish
+ * with nothing said) on screen for 20 s, with the file and line, so it can be read and reported.
+ */
+let LAST_ERR = null; const ERR_SEEN = new Set();
+function reportError(err) {
+  const msg = String((err && err.message) || err), at = ((err && err.stack) || '').split(/\r?\n/).find(l => /\.js|index\.html/.test(l)) || '';
+  const where = (at.match(/([\w.]+\.(?:js|html))(?:\?[^:]*)?:(\d+)/) || []).slice(1, 3).join(':');
+  const key = msg + '@' + where;
+  if (!ERR_SEEN.has(key)) { ERR_SEEN.add(key); console.error(err); }
+  LAST_ERR = { s: msg + (where ? ' (' + where + ')' : ''), t: performance.now(), n: LAST_ERR && LAST_ERR.key === key ? LAST_ERR.n + 1 : 1, key };
+}
+/** The last error, in a red line at the bottom left, for 20 s. */
+function drawLastError() {
+  if (!LAST_ERR || performance.now() - LAST_ERR.t > 20000) return;
+  const s = 'Errore: ' + LAST_ERR.s + (LAST_ERR.n > 1 ? ' x' + LAST_ERR.n : '');
+  ctx.save(); ctx.font = 'bold 12px ' + (typeof FONT !== 'undefined' ? FONT : 'sans-serif'); const w = ctx.measureText(s).width;
+  ctx.fillStyle = 'rgba(60,8,4,0.88)'; ctx.fillRect(8, H - 30, w + 16, 22); ctx.fillStyle = '#ffb0a0'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(s, 16, H - 19); ctx.restore();
+}
 function step() {
   try {
     if (pressed('KeyM')) { setMuted(!muted); hit.delete('KeyM'); }
@@ -381,7 +402,7 @@ function drawPointer() {
   ctx.fillStyle = '#ffe6a0'; ctx.strokeStyle = '#1a120c'; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.moveTo(MS.x, MS.y); ctx.lineTo(MS.x + 13, MS.y + 5); ctx.lineTo(MS.x + 6, MS.y + 7); ctx.lineTo(MS.x + 4, MS.y + 14); ctx.closePath(); ctx.fill(); ctx.stroke();
 }
-function drawFrame() { try { scenes[scene].draw(); if (scene !== 'play') drawPointer(); } catch (err) { reportError(err); } }
+function drawFrame() { try { scenes[scene].draw(); if (scene !== 'play') drawPointer(); } catch (err) { reportError(err); ctxReset(); } drawLastError(); }
 function frame() { tick(); requestAnimationFrame(frame); }
 // A headless browser on a time budget runs timers but almost no animation frames: a timer
 // ticks when no frame has come for 100 ms on a visible page; a hidden tab stays paused.
