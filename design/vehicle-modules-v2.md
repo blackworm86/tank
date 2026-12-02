@@ -421,6 +421,40 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- Le corazze nuove e il poligono di tiro (iterazione 193). Il modello è in `design/armour-model.md`, approvato con le
+  armi leggere secondo la (b). Dal regista: "Approvo, (b), ma voglio provare il nuovo sistema di danni in JS, prima
+  di girarlo su rust!" e "voglio una "shooting gallery" per testare tutte le armi contro tutti i nemici".
+  - **Una regola sola** per tutti i mezzi, il nostro compreso (`js/armour.js`). Uno scafo e una torretta, ciascuno
+    con le sue piastre (mm e inclinazione). Il punto dove il colpo entra sceglie la piastra, e l'angolo d'impatto
+    dà lo spessore effettivo.
+    - Rimbalzo per angolo: AP dai 70°, HEAT dagli 80°; mai se il calibro è almeno 3 volte la piastra.
+    - La penetrazione varia di ±8 % (`arm_pen_var`).
+    - Se perfora, fa tra il 60 e il 100 % del danno, secondo il margine.
+    - Se non perfora: AP 5 %, HEAT 8 %, HE il 30 % della sua penetrazione sullo spessore.
+    - Ogni colpo fa almeno il graffio `arm_graze` (5 %): sono la (b), le armi leggere sul nostro carro.
+  - **I componenti** dietro la piastra perforata: cingoli (immobile per 20 s), motore (lento, può bruciare), cannone
+    (inceppato 10 s, poi distrutto), munizioni (esplosione: 20 % per l'Orda, 5 % per noi), pilota, cannoniere e
+    capocarro. Sul nostro carro il capocarro ferito accorcia il raggio radio.
+  - **I moduli del nostro carro** diventano millimetri: livelli di corazza, lama, minigonne, corazza reattiva a
+    blocchetti; la gabbia ferma il 45 % dei razzi.
+    - Lo scafo coperto manda il colpo sulla torretta. Il vecchio dimezzamento resta solo per i mezzi senza torretta.
+    - I moltiplicatori per faccia (`armor_front` e gli altri) e `small_arms_vs_tank` non si usano più.
+  - Il cannone del carro rottame (e del carro leggero alleato) spara perforante contro i mezzi (`pen_r_gun`, 75).
+  - **Il mirino** sul mezzo puntato dice faccia, mm, mm effettivi e la probabilità di perforare (verde, giallo,
+    rosso), tenendo conto dello scafo coperto. Le scritte nuove sono "NON PERFORA", "GABBIA" e il componente colpito.
+  - **Il poligono** (G dal titolo):
+    - tutti i mezzi e gli uomini dell'Orda in fila, fermi; abbattuti, tornano in piedi dopo 3 s;
+    - I li gira (di fronte, a 45°, di fianco, di spalle), O cambia la distanza (15-200 m);
+    - sopra ogni bersaglio: colpi, perforati, non perforati, rimbalzi, danno medio, colpi per abbatterlo;
+    - U apre la tabella di 27 armi (carro, alleati, Orda) contro i 16 bersagli: probabilità di perforare e colpi per
+      abbattere.
+  - Prova:
+    - Di fronte a 50 m il carro rottame lo bucano solo il 105 AP, il lanciarazzi, il bazooka (29 %) e il railgun. Di
+      fianco lo buca anche il 75 AP, in 3 colpi.
+    - Sul nostro APC l'RPG passa dal fronte (70 mm effettivi) e rompe pilota o cingoli; dal retro motore e serbatoio.
+    - Nessun errore in console in due partite da 900 passi e nel poligono.
+    - Prove: `i193_gallery_table`, `i193_reticle`, `i193_hits`.
+  - Da regolare giocando: il nostro carro prende più danni di prima dai razzi (prima il fronte valeva 0,5).
 - I colpi si vedono: traccianti luminosi, colori per tipo e per lato, impatti per materiale (iterazione 192). Dal
   regista: "al momento è difficile vedere i colpi propri e dei nemici", con tre richieste: i traccianti alla
   mitragliatrice, un codice di colore per tipo di proiettile (HE, AP, frag...), e modelli ed effetti dei colpi

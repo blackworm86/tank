@@ -395,6 +395,7 @@ function drawHUD() {
     rrect(W / 2 - 140, 10, 280, 26, 6, cmd ? 'rgba(18,56,58,0.88)' : 'rgba(60,40,22,0.88)', cmd ? HC.cyan : '#d9a35a');
     text(tune.radio_hold ? 'CARRO · F tenuto: radio · Spazio: pausa' : 'CARRO · Spazio: comando e ordini', W / 2, 23, 13, '#ffd9a0');
   }
+  drawGallery(); // iteration 193: the shooting gallery (js/content/base/gallery.js)
   drawDriveTag(); // iteration 143: the vehicle test's vehicle and keys (js/content/base/drivetest.js)
 
   // minimap and objective
@@ -515,7 +516,7 @@ function drawHUD() {
     panel(W - pw - 14, H - ph - 14, pw, ph);
     lines.forEach((l, i) => text(l, W - pw - 4, H - ph + 3 + i * 18, 13, HC.dim, 'left'));
   }
-
+  if (state.gallery && GAL.table) drawGalTable(); // iteration 193: the gallery's table over everything (js/content/base/gallery.js)
 }
 /**
  * Around the gun cross: the main weapon's reload (inner arc, white when ready), the coax's heat (outer arc,
@@ -580,13 +581,19 @@ function retCross() {
     ctx.strokeStyle = RET.dark; ctx.lineWidth = 4; ctx.stroke(); ctx.strokeStyle = RET.cream; ctx.lineWidth = 1.6; ctx.stroke();
   }
 }
-/** What the loaded round would do to a vehicle's face: armourHit's result (js/damage.js) for the gun as it is now. */
-function retRoundOn(e, side, S) {
+/**
+ * What the loaded round would do to vehicle e from the gun as it is now (iteration 193, js/armour.js armourOdds): the
+ * plate it meets, its effective thickness, the chance it glances off and the chance it gets through. Null for the flamer.
+ */
+function retRoundOn(e, S, P, tk) {
   if (S.wkind === 'flame') return null;
-  let D;
-  if (S.wkind === 'bullet') D = dmgProfile(S.heavy ? 'heavy' : 'bullet');
-  else { const dt = S.dtype || (SHELLS[state.shell] && SHELLS[state.shell].dtype) || state.shell; D = dmgProfile('shell', { dtype: dt, pen: dt === 'ap' || dt === 'heat' ? S.pen : undefined }); }
-  return armourHit(e, D, side).res;
+  let D, cal;
+  const range = Math.hypot(e.x - P.x, e.z - P.z);
+  if (S.wkind === 'bullet') { D = dmgProfile(S.heavy ? 'heavy' : 'bullet'); cal = S.heavy ? 13 : 8; }
+  else { const dt = S.dtype || (SHELLS[state.shell] && SHELLS[state.shell].dtype) || state.shell; D = dmgProfile('shell', { dtype: dt, pen: dt === 'ap' || dt === 'heat' ? S.pen : undefined, range }); cal = calOf({ wpn: state.weapon, kind: 'shell' }); }
+  const O = armourOdds(e, D, { x: P.x, y: (tk.y || 0) + 2.4, z: P.z }, cal, null, tk);
+  if (O) O.dtype = D.dtype;
+  return O;
 }
 /** A vehicle under the ring: its four faces round it, the one this shot meets lit, and what the round would do there. */
 function retFaces(tk, S, c) {
@@ -603,7 +610,7 @@ function retFaces(tk, S, c) {
     if (Math.hypot(P0.x + lx * t - e.x, P0.z + lz * t - e.z) < e.rad + 0.2 && t < bd) { bd = t; best = e; }
   }
   if (!best) return;
-  const e = best, P = tankPivot(tk), side = armorSide(e, null, P), res = retRoundOn(e, side, S);
+  const e = best, P = tankPivot(tk), O = retRoundOn(e, S, P, tk), side = O ? O.side : armorSide(e, null, P), res = !O ? null : O.pPen >= 0.8 ? 'full' : O.pPen >= 0.2 ? 'partial' : 'bad';
   const fa = tune.armor_front_arc * Math.PI / 180, ra = tune.armor_rear_arc * Math.PI / 180, r = e.rad + 1.1, h = e.heading, gap = 0.07;
   const faces = [['front', -fa, fa], ['side', fa, Math.PI - ra], ['rear', Math.PI - ra, Math.PI + ra], ['side', Math.PI + ra, Math.PI * 2 - fa]];
   const col = res === 'full' ? RET.full : res === 'partial' ? RET.part : RET.bad;
@@ -614,7 +621,12 @@ function retFaces(tk, S, c) {
     if (lit) retStroke(pts, col, 4); else { ctx.globalAlpha = 0.45; retStroke(pts, 'rgba(230,225,214,0.7)', 1.6); ctx.globalAlpha = 1; }
   }
   const p = toScreen(e.x, e.y + 3.4, e.z);
-  if (p.on && res) text(SIDE_NAME[side] + ' · ' + (res === 'full' ? 'penetra' : res === 'partial' ? 'danno parziale' : 'rimbalza'), p.x, p.y, 13, col, 'center');
+  if (p.on && O) { // iteration 193: the plate, its thickness as the round meets it, and the odds
+    const pierce = O.dtype === 'ap' || O.dtype === 'heat', pct = v => Math.round(v * 100) + '%';
+    const odds = pierce ? 'perfora ' + pct(O.pPen) + (O.pRic > 0.05 ? ' · rimbalza ' + pct(O.pRic) : '') : O.pPen ? 'perfora' : 'non perfora, graffia';
+    text((O.box === 't' ? 'torretta, ' : '') + FACE_NAME[O.face] + ' ' + Math.round(O.mm) + ' mm (' + Math.round(O.eff) + ' effettivi)', p.x, p.y - 16, 13, col, 'center');
+    text(odds, p.x, p.y, 14, col, 'center');
+  }
 }
 function drawReticle() {
   const tk = state.tank, r = state.ret;
@@ -740,7 +752,8 @@ function drawTitle() {
   rrect(W / 2 - 200, H - 100, 400, 50, 8, 'rgba(60,40,22,0.92)', '#d9a35a');
   text(R ? 'Invio: nuova run (sovrascrive quella salvata)' : 'Invio per iniziare', W / 2, H - 75, R ? 17 : 26, '#fff2d8');
   button(W / 2 + 220, H - 96, 200, 42, 'Mappa di test  (T)', goTest, { size: 15 }); // no enemies: driving, orders, cover
-  button(W / 2 - 420, H - 96, 200, 42, 'Prova mezzi  (V)', goDriveTest, { size: 15 }); // iteration 143: drive any vehicle, the raiders' too
+  button(W / 2 - 420, H - 96, 200, 42, 'Prova mezzi  (V)', goDriveTest, { size: 15 });
+  button(W / 2 - 630, H - 96, 200, 42, 'Poligono  (G)', goGallery, { size: 15 }); // iteration 193: every weapon against every Horde target // iteration 143: drive any vehicle, the raiders' too
   button(W / 2 + 430, H - 96, 190, 42, 'Banco modelli  (F)', goInfantryLab, { size: 15 }); // the Blender soldiers on a test ground, and every model of the game on show (js/content/base/inflab.js)
   text(state.titleMsg || 'Fuggi per 8 settori fino all\'esercito e resisti all\'ultimo assalto dell\'Orda. Nuovi mezzi solo con gli achievement.', W / 2, H - 28, 15, state.titleMsg ? HC.gold : HC.text);
   // development only: wipes achievements and unlocked hulls

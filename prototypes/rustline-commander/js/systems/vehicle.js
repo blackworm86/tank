@@ -70,6 +70,7 @@ function tankStats() {
   const wk = W.weight * HULLS[h].weightK; s.speed = Math.max(2, s.speed - wk); s.reverse = Math.max(1, s.reverse - wk * 0.5);
   applyMods(s);
   driveStats(s); // iteration 143: in the vehicle test, the handling of the kind driven (drivetest.js)
+  applyTankCmp(s); // iteration 193: the components a round broke (js/armour.js)
   state.stats = s; state.statsStep = state.stepN;
   return s;
 }

@@ -27,25 +27,17 @@ function dmgTo(e, amt, kind, src, hit) {
   if (!tune.friendly_fire && src && src.team === e.team) return; // iteration 170: no friendly fire (his own side, himself included)
   if (e.kind === 'tank' && state.god) return;
   const D = dmgProfile(kind, hit); // js/damage.js: its type and penetration
-  let res = 'full', side = null;
-  if (e.kind === 'tank') { // the command tank keeps its own armour: sides, the standard armour, advanced systems
-    if (kind === 'bullet' || kind === 'heavy') amt *= kind === 'heavy' ? 0.3 : tune.small_arms_vs_tank;
-    if (kind !== 'crush' && kind !== 'drown') {
-      side = armorSide(e, hit, src);
-      amt *= tune['armor_' + side] * tankModDmg(side, kind, src) * armorTake(side); // modules.js: the standard armour's level
-      if (kind !== 'bullet' && kind !== 'heavy') { e.lastHit = { side, t: state.t }; floatText(e.x, e.y + 4.2, e.z, SIDE_NAME[side] + ' x' + tune['armor_' + side].toFixed(1), side === 'front' ? '#c8c8c8' : side === 'side' ? '#ffd36a' : '#ff8a4a'); }
-    }
-  } else if (e.veh && D.dtype) { // any other vehicle: the round's penetration against the face's thickness
-    side = armorSide(e, hit, src);
-    const A = armourHit(e, D, side); res = A.res;
+  let res = 'full', side = null, A = null;
+  if (e.veh && D.dtype) { // iteration 193: every vehicle, ours too, by its plates (js/armour.js, design/armour-model.md)
+    A = armourStrike(e, D, kind, hit, src); res = A.res; side = A.side;
     amt *= dtypeK(D.dtype, true) * A.k;
+    if (A.hd) { amt *= tune.hd_taken; if (state.t - (e.hdShownT || -99) > 2) { e.hdShownT = state.t; floatText(e.x, e.y + 5.2, e.z, 'scafo coperto', '#9fd0ff'); } } // hull-down with no turret to take it (hulldown.js)
+    else if (A.box === 't' && e.veh && src && typeof hullDown === 'function' && hullDown(e, src) && state.t - (e.hdShownT || -99) > 2) { e.hdShownT = state.t; floatText(e.x, e.y + 5.2, e.z, 'scafo coperto: colpita la torretta', '#9fd0ff'); }
     if (!D.splash && D.dtype !== 'bullet') e.lastHit = { side, t: state.t };
+    if (e.kind === 'tank' && kind !== 'bullet' && kind !== 'heavy' && !D.splash) floatText(e.x, e.y + 4.2, e.z, (A.box === 't' ? 'torretta ' : '') + FACE_NAME[A.face] + ' ' + Math.round(A.eff) + ' mm', A.res === 'pen' ? '#ff8a4a' : '#c8c8c8');
   } else if (D.dtype) amt *= dtypeK(D.dtype, false); // a soldier: how much of that type counts
-  if (e.veh && src && !D.splash && kind !== 'blast' && kind !== 'crush' && kind !== 'drown' && typeof hullDown === 'function' && hullDown(e, src)) { // iteration 152: only the turret shows over the crest (hulldown.js)
-    amt *= tune.hd_taken; if (state.t - (e.hdShownT || -99) > 2) { e.hdShownT = state.t; floatText(e.x, e.y + 5.2, e.z, 'scafo coperto', '#9fd0ff'); }
-  }
   if (e.kind === 'tank' && kind !== 'bullet' && kind !== 'heavy') amt *= 1 - Math.min(0.9, tankStats().armor);
-  if (e.kind === 'tank') amt *= tankStats().hullArmor;
+  if (e.gal) galHit(e, amt, res); // iteration 193: the shooting gallery counts it (js/content/base/gallery.js)
   if (kind === 'blast' && ENEMY[e.kind] && ENEMY[e.kind].blastK) amt *= ENEMY[e.kind].blastK;
   if (e.team === 0 && !e.veh) amt *= modOf(e).taken;
   amt *= formTakenK(e, src); // iteration 68: a line hit on its flank
@@ -55,6 +47,7 @@ function dmgTo(e, amt, kind, src, hit) {
   if (!e.veh && e.maxhp) moraleHit(e, amt / e.maxhp * tune.mor_hit); // morale.js (iteration 117)
   dmgNumber(e, amt, D, res, side, src); // js/damage.js
   if (res === 'ricochet' && e.veh) ricochetFx(e); // iteration 110: a spark that glances off
+  if (A && A.comp && e.hp > 0 && armourComp(e, A.comp, src) === 'boom') e.hp = 0; // iteration 193: a component behind the plate (js/armour.js)
   if (src && src.team !== e.team) { e.shotBy = src; e.shotT = state.t; e.revealed = true; if (!e.team && e.squad) e.squad.attackedT = state.t; } // (a friend's round is no enemy to answer, iteration 125)
   if (lurking(e)) springAmbush(e.squad);
   if (e.team === 1 && src && src.team === 0) { alertGroup(e.group, src); giveXp(src, tune.xp_hit * xpFactor(src, e)); }
@@ -109,7 +102,7 @@ function explode(p, x, y, z, direct) {
   cam.shake = Math.max(cam.shake, tune.shake * Math.max(0, 1 - d / 60) * (p.kind === 'shell' ? 1 : 0.6));
   for (const e of state.ents) {
     if (!e.alive || e.inside) continue;
-    if (e === direct) { dmgTo(e, p.dmg, p.kind === 'rpg' ? 'rocket' : 'shell', p.owner, { vx: p.vx, vy: p.vy, vz: p.vz, top: p.kind === 'mortar', dtype: p.dtype, pen: p.pen, range: Math.hypot(x - (p.ox ?? x), z - (p.oz ?? z)) }); continue; }
+    if (e === direct) { dmgTo(e, p.dmg, p.kind === 'rpg' ? 'rocket' : 'shell', p.owner, { vx: p.vx, vy: p.vy, vz: p.vz, px: x, py: y, pz: z, cal: calOf(p), top: p.kind === 'mortar', dtype: p.dtype, pen: p.pen, range: Math.hypot(x - (p.ox ?? x), z - (p.oz ?? z)) }); continue; }
     const dx = e.x - x, dy = e.y + 0.9 - y, dz = e.z - z, R = p.blast * 1.8 + (e.veh ? e.rad * 0.6 : 0), dd = Math.hypot(dx, dy, dz);
     if (dd < R) {
       let a = p.dmg * (1 - dd / R) * (e.veh ? tune.splash_veh : 1) * (p.dtype === 'ap' || p.dtype === 'heat' ? tune.splash_pierce : 1); // a piercing round's splash is a small one
