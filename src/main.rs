@@ -16,6 +16,7 @@ use bevy::app::AppExit;
 use rustline::{
     build_app,
     config::{DEFAULT_CONFIG_PATH, GameConfig, find_config, game_root},
+    content::data,
     core::{Cli, GameSeed, RunMode},
 };
 
@@ -45,9 +46,27 @@ fn main() -> ExitCode {
     {
         return fail(&format!("in [collapse_run] non c'è il caso «{c}»"), interactive);
     }
+    // The game's data (ADR-0002): wrong data do not start the game, and the reason names file, entry and field.
+    let root = game_root(&config_path);
+    let data_dir = root.join(&config.data.dir);
+    let content = match data::load(&data_dir) {
+        Ok((c, r)) => {
+            println!("rustline dati: {} ({} avvisi)", c.counts(), r.warnings.len());
+            c
+        }
+        Err(r) => return fail(&format!("i dati in {} sono sbagliati:
+{r}", data_dir.display()), interactive),
+    };
+    let reload_s = config.data.reload_s;
     let mode = RunMode::from_cli(&cli, &config.run);
     let seed = GameSeed::resolve(config.sim.seed, clock_seed());
-    match build_app(config, mode, seed, &game_root(&config_path)).run() {
+    let mut app = build_app(config, mode, seed, &root);
+    app.insert_resource(content);
+    // In development the data reload with the game open (ADR-0002 §5); a release build reads them once.
+    if cfg!(feature = "dev") {
+        app.insert_resource(rustline::content::DataWatch::new(&data_dir, reload_s));
+    }
+    match app.run() {
         AppExit::Success => ExitCode::SUCCESS,
         AppExit::Error(code) => ExitCode::from(code.get()),
     }

@@ -25,6 +25,11 @@ script_aim_m = 30.0          # the runs' script: the mouse 30 m ahead of the tan
 script_aim_deg = 35.0        # ... 35 degrees to its left, so the turret turns before it fires
 script_fire_after_s = 1.0    # ... and the trigger held from 1 s in
 
+# The game's data: units, weapons, rules, texts, in packs (ADR-0002, src/content/data.rs).
+[data]
+dir = "data"                 # from the game's folder
+reload_s = 1.0               # in development (--features dev) the data are looked at every second and reload when changed
+
 [overlay]
 font_size = 18.0
 color = [0.95, 0.95, 0.85]

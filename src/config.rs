@@ -93,6 +93,8 @@ pub struct GameConfig {
     pub run: RunCfg,
     /// The measurement overlay.
     pub overlay: OverlayCfg,
+    /// Where the game's data are (ADR-0002) and how often they are looked at in development.
+    pub data: DataCfg,
     /// The world's size and budget.
     pub world: WorldCfg,
     /// The map generator's land (the JS's tuning values).
@@ -216,6 +218,16 @@ pub struct RunCfg {
     pub script_fire_after_s: f32,
 }
 
+/// The game's data (ADR-0002, src/content/data.rs).
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct DataCfg {
+    /// The data folder, from the game's folder (the one holding `config/`).
+    pub dir: String,
+    /// In development (the `dev` feature): real seconds between two looks for changed files.
+    pub reload_s: f32,
+}
+
 /// The measurement overlay.
 #[derive(Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -298,6 +310,7 @@ impl GameConfig {
         positive_u32("run.smoke_frames", self.run.smoke_frames)?;
         positive_u32("run.shot_after_frames", self.run.shot_after_frames)?;
         positive_u32("run.shot_exit_frames", self.run.shot_exit_frames)?;
+        positive_f32("data.reload_s", self.data.reload_s)?;
         // An automatic run that ends inside the warm-up prints a line with no frame measured.
         let warmup = self.measure.warmup_frames;
         if self.run.smoke_frames <= warmup {
