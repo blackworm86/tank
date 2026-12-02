@@ -549,6 +549,11 @@ soft_ccd_m = 0.5             # spike.toml: soft CCD distance (at 30 m/s a block 
 wild_v = 150.0               # spike physics.rs S4.7: a piece faster than 150 m/s is out of control and taken out
 lead_v_max = 30.0            # spike physics.rs S4.7: the tiles' lead is capped at 30 m/s
 
+# ---- Il crollo per piani (src/world/storeys.rs; design/collapse-progressive.md) --------------------------------------
+[storeys]
+storey_iter = 4              # §3.2: giri della regola della leva (ogni giro toglie le sezioni schiacciate); 4 bastano per 3 file di pilastri
+dif_sudden = 2.0             # GSA 2003 (2 × (DL + 0,25 LL)) e UFC 4-023-03: fattore dinamico della perdita improvvisa di una colonna, solo sulla parte di carico che passa (§3.3)
+
 # ---- P3: the automatic collapse run (--collapse <folder>; src/presentation/mod.rs) -------------------------------------
 # The proof of P3 on screen: the spike's tower and house scenarios (s4/tower-fall.toml, s4/brick-house.toml) as cuts.
 [collapse_run]

@@ -30,7 +30,7 @@ use crate::{
         gunnery::Gun,
         tank::Tank,
     },
-    world::{VoxelMap, WorldSet},
+    world::{VoxelMap, WorldSet, storeys::StoreyKind},
 };
 use tank_view::SightOnTop;
 use voxel_render::UploadQueue;
@@ -342,6 +342,21 @@ fn drive_collapse_run(
                         s.tiny, s.poured, s.regulated, s.worst_edit_ms, s.worst_phys_ms
                     );
                     println!("rustline controlli: {}", c.line());
+                    let fails: Vec<String> = d
+                        .col
+                        .storey_fails
+                        .iter()
+                        .map(|(_, zi, f)| {
+                            let how = match f.kind {
+                                StoreyKind::Full => "cede tutto".to_string(),
+                                StoreyKind::Hinge { axis, sign } => {
+                                    format!("cerniera {}{}", if sign > 0 { "+" } else { "-" }, if axis == 0 { "x" } else { "z" })
+                                }
+                            };
+                            format!("{} piano {} {how} (asimmetria {:.2}, utilizzo {:.2})", d.col.zones.list[*zi].zone.name, f.k, f.a, f.util)
+                        })
+                        .collect();
+                    println!("rustline piani: {}", if fails.is_empty() { "nessun piano cede".into() } else { fails.join("; ") });
                     st.pass = c.pass();
                 }
                 println!("{}", summary_line("collapse", &stats.summary(), cfg.measure.budget_ms));

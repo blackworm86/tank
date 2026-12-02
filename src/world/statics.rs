@@ -48,6 +48,11 @@ pub struct StaticsParams {
     pub rounds: u32,
     /// Voxel side in metres (moments are load × metres).
     pub voxel_m: f32,
+    /// The storey check's rounds of the lever rule (`storey_iter`; 0: no storey check) and the dynamic factor of a
+    /// sudden loss (`dif_sudden`), from `[storeys]` (design/collapse-progressive.md section 3).
+    pub storey_iter: u32,
+    /// See `storey_iter`.
+    pub dif_sudden: f32,
 }
 
 impl StaticsParams {
@@ -88,7 +93,14 @@ impl StaticsParams {
             weak: 0.0,
             rounds: 0,
             voxel_m,
+            storey_iter: 0,
+            dif_sudden: 1.0,
         }
+    }
+
+    /// These tables with the storey check of `[storeys]`.
+    pub fn with_storeys(self, c: &super::storeys::StoreysCfg) -> Self {
+        Self { storey_iter: c.storey_iter, dif_sudden: c.dif_sudden, ..self }
     }
 }
 

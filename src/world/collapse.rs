@@ -35,6 +35,7 @@ use serde::Deserialize;
 use super::{
     brickmap::{B, Cell, Edit, EditKind, VoxelWorld},
     statics::{self, StaticsParams, StaticsRules, Util},
+    storeys::{self, StoreyFail},
 };
 
 /// `[collapse]` of config/game.toml (S4-SOLVER.md section 15). Every key names its source there.
@@ -235,6 +236,9 @@ pub struct ZoneState {
     /// A rubble zone: its analysis is the flood alone, no statics (a piece set down came to rest under the physics
     /// already; the JS statics never saw a landed piece).
     pub rubble: bool,
+    /// The capacity of each storey's weakest column layer on the intact building, C0 (design/collapse-progressive.md
+    /// section 3.1): set by [`Zones::record_c0`], empty before (the check then takes the capacity it finds).
+    pub c0: Vec<f32>,
 }
 
 /// A column that belongs to no zone.
@@ -287,8 +291,16 @@ impl Zones {
             creak_until: None,
             pending: None,
             rubble: false,
+            c0: Vec::new(),
         });
         Some((i, got))
+    }
+
+    /// Records C0 of every zone with storeys from `world` as it stands (the intact map; section 3.1).
+    pub fn record_c0(&mut self, world: &VoxelWorld, p: &StaticsParams) {
+        for s in &mut self.list {
+            s.c0 = storeys::read(world, &s.zone, p).iter().map(|st| st.c0).collect();
+        }
     }
 
     /// The zone of the rubble tile holding column (x, z): the column's zone if it has one, else a new tile zone
@@ -441,6 +453,10 @@ pub struct ZoneCopy {
     pub added: u32,
     /// A rubble zone: the flood alone, no statics.
     pub rubble: bool,
+    /// The zone itself (its footprint and slabs) and C0 of its storeys, for the storey check.
+    pub shape: Zone,
+    /// See `shape`.
+    pub c0: Vec<f32>,
     /// ms the copy took.
     pub copy_ms: f64,
 }
@@ -524,6 +540,8 @@ pub fn copy_zone(world: &VoxelWorld, zones: &Zones, zi: usize) -> ZoneCopy {
         col_class,
         added: zs.added,
         rubble: zs.rubble,
+        shape: z.clone(),
+        c0: zs.c0.clone(),
         copy_ms: t0.elapsed().as_secs_f64() * 1000.0,
     }
 }
@@ -591,6 +609,9 @@ pub struct Analysis {
     pub fallen: Vec<Component>,
     /// The ratios of the first round: how hard the zone works as it stands.
     pub util: Util,
+    /// The storeys that give way, bottom first (design/collapse-progressive.md section 3.4): the storey check over the
+    /// zone as the damage left it, before the statics' rounds. Nothing acts on it yet (step 4 of section 10).
+    pub storeys: Vec<StoreyFail>,
     /// ms of each round of statics, of the copy, and of the whole analysis.
     pub round_ms: Vec<f64>,
     /// See `round_ms`.
@@ -628,6 +649,7 @@ pub fn analyse(c: &ZoneCopy, p: &StaticsParams, rc: &RecipeCfg) -> Analysis {
     let t0 = Instant::now();
     let (mut st, members) = states(c);
     let components = flood(&mut st, c.n, c.org);
+    let storeys = if c.rubble || p.storey_iter == 0 { Vec::new() } else { storey_check(c, p) };
     let (mut failed, mut fallen, mut util, mut round_ms) = (Vec::new(), Vec::new(), Util::default(), Vec::new());
     for r in 0..if c.rubble { 0 } else { p.rounds } {
         let t = Instant::now();
@@ -661,6 +683,7 @@ pub fn analyse(c: &ZoneCopy, p: &StaticsParams, rc: &RecipeCfg) -> Analysis {
         failed,
         fallen,
         util,
+        storeys,
         round_ms,
         copy_ms: c.copy_ms,
         analysis_ms: 0.0,
@@ -668,6 +691,29 @@ pub fn analyse(c: &ZoneCopy, p: &StaticsParams, rc: &RecipeCfg) -> Analysis {
     recipes(&mut a, c, p, rc);
     a.analysis_ms = t0.elapsed().as_secs_f64() * 1000.0;
     a
+}
+
+/// The storey check of every storey of the copy's zone (design/collapse-progressive.md sections 3.2-3.3), over the
+/// copy's voxels as the damage left them: the storeys that give way, bottom first.
+fn storey_check(c: &ZoneCopy, p: &StaticsParams) -> Vec<StoreyFail> {
+    let z = &c.shape;
+    if z.slabs.len() < 2 {
+        return Vec::new();
+    }
+    let [nx, ny, nz] = c.n.map(|v| v as i32);
+    let get = |x: i32, y: i32, zz: i32| {
+        let (i, j, k) = (x - c.org[0], y - c.org[1], zz - c.org[2]);
+        if i < 0 || j < 0 || k < 0 || i >= nx || j >= ny || k >= nz {
+            return (0, 0);
+        }
+        let v = 2 * (i + nx * (j + ny * k)) as usize;
+        (c.vox[v], c.vox[v + 1])
+    };
+    let half = [(z.hi[0] - z.lo[0]) as f32 / 2.0, (z.hi[2] - z.lo[2]) as f32 / 2.0];
+    storeys::read_with(z, p, get)
+        .iter()
+        .filter_map(|st| storeys::check(st, c.c0.get(st.k).copied().unwrap_or(st.c0), half, p))
+        .collect()
 }
 
 /// The voxels of zone `zi` that a flood from its anchors does not reach (floating), over a fresh copy of the world:
@@ -1146,6 +1192,9 @@ pub struct Collapse {
     /// The parts waiting to be born, oldest first.
     pub births: VecDeque<Queued>,
     edits: Vec<Edit>,
+    /// The storeys found giving way since the start, once each (zone, storey, how): the solver's clock, the zone, the
+    /// result. For the `--collapse` report until the block acts on them (design/collapse-progressive.md step 4).
+    pub storey_fails: Vec<(f32, usize, StoreyFail)>,
     /// Analyses finished and results thrown away for an addition, since the start.
     pub analyses: u32,
     /// See `analyses`.
@@ -1168,6 +1217,7 @@ impl Collapse {
             rng,
             births: VecDeque::new(),
             edits: Vec::new(),
+            storey_fails: Vec::new(),
             analyses: 0,
             thrown: 0,
         }
@@ -1195,6 +1245,11 @@ impl Collapse {
     /// fails it creaks for `collapse_delay × (0.5-1.5)` and the result waits; once the creak is over the next result
     /// falls.
     pub fn statics_step(&mut self, a: Analysis) -> Next {
+        for f in &a.storeys {
+            if !self.storey_fails.iter().any(|(_, z, g)| *z == a.zone && g.k == f.k && g.kind == f.kind) {
+                self.storey_fails.push((self.t, a.zone, *f));
+            }
+        }
         if !a.gives_way() {
             let s = &mut self.zones.list[a.zone];
             s.creak_until = None;
