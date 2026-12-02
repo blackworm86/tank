@@ -12,9 +12,12 @@
 // over it when his weapon's cooldown restarts.
 'use strict';
 
-/** The game's soldier kinds and their models' roles. The radio man has no model yet: his code-built figure stays. */
+/** The game's soldier kinds and their models' roles. The radio man has no model yet: his code-built figure stays.
+ *  Iteration 185: the raiders from their concepts (tools/asset-pipeline/soldiers/raider*.py); the rabble, the raider
+ *  sniper and the mortar man keep their code-built figures until they have concepts. */
 const SOLDIER_ROLE = { rifle: 'soldier:rifle', mg: 'soldier:mg', sniper: 'soldier:sniper', at: 'soldier:at', medic: 'soldier:medic',
-  eng: 'soldier:engineer', scout: 'soldier:scout', recruit: 'soldier:recruit' };
+  eng: 'soldier:engineer', scout: 'soldier:scout', recruit: 'soldier:recruit',
+  r_rifle: 'soldier:raider', r_bomber: 'soldier:raider_bomb', r_flame: 'soldier:raider_flame', r_mg: 'soldier:raider_mg', r_rpg: 'soldier:raider_rpg' };
 /** The torso's bones (three's names: glTF node names lose their dots): the upper layer. */
 const SOLDIER_UPPER = new Set(['spine', 'chest', 'neck', 'head', 'upperarmL', 'upperarmR', 'forearmL', 'forearmR', 'handL', 'handR']);
 /** Each model's shared pieces, by asset id (soldierKit). */

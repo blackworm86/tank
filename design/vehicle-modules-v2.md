@@ -421,6 +421,39 @@ Nuovi (proposti, solo concept: nel gioco vanno aggiunti con effetti, costi e tes
   coassiale: sugli uomini allo scoperto spara solo con quella (fino alla sua portata), il cannone resta per i mezzi e
   per chi è in un edificio. L'anticarro cerca una posizione sul fianco o dietro il mezzo (`at_flank_ang`, 120° dal
   fronte), preferisce l'altezza, e la posizione dietro vale più di quella di lato.
+- I cinque predoni dai concept, e la scheda del pilota della moto (iterazione 185). Dal regista: "ho caricato i
+  concept per i soldati dei predoni; lavoraci con il solito processo"; "manca un modello, ovvero il "pilota" delle moto
+  dei predoni [...] che si adatti perfettamente alla guida della moto, e che abbia un'animazione per cui lancia la
+  granata incendiaria con la mano sinistra. aggiungi il prompt e la gestione del modello all'artefatto Studio".
+  - Procedura dei soldati (`design/soldier-procedure.md`), un concept per predone:
+    - fuciliere (`soldiers/raider.py`), kamikaze (`raider_bomb`), lanciafiamme (`raider_flame`), mitragliere
+      (`raider_mg`), lanciarazzi (`raider_rpg`);
+    - i pezzi comuni in `tools/asset-pipeline/raider_kit.py`: cresta, sciarpa, spallacci, bracciali, piastra, cartucciere,
+      cinturone, toppe, pantaloni larghi, zaino con tanica, cariche; le armi `r_bolt`, `r_switch`, `r_flamer`, `r_mg`,
+      `r_rpg`;
+    - solo colori della palette (le chiavi `r*` dei predoni, `plate`, `leather`, `rubber`).
+  - Misure: tutti i concept alla stessa scala, circa 354 px per metro. Con la cresta il fuciliere, il kamikaze e il
+    lanciafiamme sono alti 1,84 m in punta; il mitragliere (elmo saldato) e il lanciarazzi (berretto) 1,80 m.
+  - Il confronto lascia fuori l'arma e piega le braccia solo di lato: per chi impugna l'arma davanti al corpo le
+    braccia stanno quasi lungo i fianchi e arma e mani del concept sono mascherate.
+  - Risultato:
+    - sovrapposizione 0,77-0,81;
+    - LOD0 1373-1495 triangoli, LOD1 594-674, LOD2 212-224 (budget 1500, 675, 225);
+    - `check.py` passato.
+  - In gioco: `SOLDIER_ROLE` porta `r_rifle`, `r_bomber`, `r_flame`, `r_mg`, `r_rpg` sui modelli. Stracci, cecchino e
+    mortaio predoni restano disegnati in codice finché non hanno un concept. Il banco modelli li elenca tra i Soldati.
+  - Studio:
+    - le cinque schede hanno concept scelto, specifica, triangoli, fasi e le immagini Blender e in gioco;
+    - nuova tavola "Pilota sul suo mezzo" (`rider`): si allega la tavola della moto. In alto il pilota sulla moto, mani
+      alle manopole e piedi alle pedane; al centro lo stesso da solo nella stessa posa, da misurare; in basso le quattro
+      pose del lancio della bottiglia incendiaria con la SINISTRA, la destra sempre sull'acceleratore;
+    - nuova scheda `soldier:raider_rider` (Predone motociclista), con le regole: animazioni (guida, piega, lancio con
+      la sinistra di circa 1,2 s, colpito, caduta) e come si aggancia alla moto (la posa di guida è il riposo dello
+      scheletro, mani e piedi legati a manopole e pedane);
+    - alla moto `raider:bike` mancava la tavola scelta: è stata impostata sull'unica caricata, così la nuova tavola la
+      mostra da allegare.
+  - Prossimo passo: il concept del pilota dal regista, poi il modello col suo scheletro seduto e il clip `throw_l`.
+  - Prove: `i185_predoni_concept_modello`, `i185_board_raider*`, `i185_banco_raider*`, `i185_predoni_in_gioco`.
 - Pianificazione chiara, posti assegnabili, formazioni del carro riparate (iterazione 184). Dalla prova a mano del
   regista: "tenendo premuto il V, il cursore dovrebbe cambiare [...] la visualizzazione dei comandi dovrebbe essere
   diversa, magari mutata"; "non si capisce come assegnare le squadre alle posizioni attorno al carro [...] più di una
