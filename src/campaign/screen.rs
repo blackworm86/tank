@@ -851,7 +851,8 @@ pub fn auto_run(
             st.phase = 3;
             st.t0 = now;
         }
-        3 if now - st.t0 > 1.5 => {
+        // the interface's tests in the field (heavy_view: RUSTLINE_AUTO_DAMAGE, _ACTIVE, _PASSIVE) need the field a while
+        3 if now - st.t0 > if ["RUSTLINE_AUTO_DAMAGE", "RUSTLINE_AUTO_ACTIVE", "RUSTLINE_AUTO_PASSIVE"].iter().any(|k| std::env::var_os(k).is_some()) { 12.0 } else { 1.5 } => {
             exit.write(AppExit::Success);
             st.phase = 4;
         }
