@@ -29,6 +29,8 @@ bevy = { version = "=0.20.1" }
 bevy_rapier3d = { version = "=0.37.0", default-features = false, features = ["dim3", "profiler", "parallel"] }
 serde = { version = "1", features = ["derive"] }
 toml = "0.9"
+# Visual parity V3: a Blender model's extras (the running gear) are JSON (src/presentation/vehicle_model.rs).
+serde_json = "1"
 
 [features]
 # Daily work only: Bevy as a shared library, so a change relinks our crate and not the engine

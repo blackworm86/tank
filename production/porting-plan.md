@@ -784,6 +784,25 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   l'orologio dell'Orda, un'ondata di cacciatori ogni `wave_every`. Anelli a terra, riga dell'obiettivo. Senza
   edifici del campo nel mondo, il campo non si distrugge col bunker. Prova: `--campaign <dir>` due volte, l'Orda a
   8 s: 2 campi, ondata 1, `porting-campagna-d1-settore.png`.
+- **Parità visiva, V3a: il carro dal modello Blender** (2026-12-04, "Tutti, pusha" e "Move on to V3"; dal JS
+  @`35266ce`: js/assets.js assetParts, assetMerge, makeAssetVehicle, rigTrackPath, rigLayTracks).
+  - **Il carro leggero di comando è `light_cmd.glb`** (copiato in `assets/models/`: è lo stesso file del prototipo,
+    in git non pesa). Ogni nodo del contratto (HULL, TURRET, GUN, ruote, ruota motrice e di rinvio, antenna, pezzi
+    che volano via, livelli UPG) diventa una mesh sola con i colori nei vertici e le facce piatte, come la Lambert
+    del JS. Su un materiale solo; le parti stanno sui telai che il gioco già muove: scafo, torretta, cannone e canna
+    col rinculo.
+  - **Sul cannone il 75 mm disegnato in Blender** (`UPG.WC75.0`, `[tank_model] weapon_tag`) al posto della canna
+    semplice; dei livelli si vedono solo i base (`.0`). I cingoli: la linea di ogni lato intorno alle ruote come
+    rigTrackPath, i pattini a un passo l'uno dall'altro come rigLayTracks.
+  - **Le scatole di `[tank_model]` restano come controfigura** finché il modello non è letto, o se non si può
+    leggere (come il JS). Scala da `data/` (`world.model_veh_scale`).
+  - **Non ancora**:
+    - V3a: le molle, le ruote che girano e i cingoli che scorrono, l'antenna che oscilla, lo scoppio con la torretta
+      che vola (rigUpdate, rigBlast); la patina del materiale dei mezzi (vehMat); gli altri scafi.
+    - V3b: i soldati animati con i LOD.
+    - V3c: i mezzi dei predoni e le unità.
+  - **Prova**: 5 test unitari (i nomi del contratto, i livelli che si vedono, l'unione di un pezzo nel telaio del
+    padrone, la linea del cingolo, i pattini). Schermata `porting-v3-carro.png` (deserto, seme 1955): 137 fps.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre
