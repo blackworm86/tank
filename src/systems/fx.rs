@@ -54,6 +54,45 @@ pub struct FxCfg {
     pub tracer_hdr: f32,
     /// The flickering light a fire or a blast throws on the ground and the models (fire_light).
     pub fire_light: f32,
+    /// Fire and smoke from the flipbooks baked in Blender, 1; 0 the sprites alone (fx_flip, js/fxfire.js).
+    pub flip: f32,
+    /// How much brighter than white the flipbooks' fire burns, so it blooms (fx_fire_hdr).
+    pub fire_hdr: f32,
+    /// Frames a second the flipbooks play at (fx_flip_fps).
+    pub flip_fps: f32,
+    /// How much a flame dims what is behind it, so it still reads on pale sand (fx_fire_occlude; 0: pure glow).
+    pub fire_occlude: f32,
+}
+
+/// Which baked fire a flipbook flame plays (js/fxfire.js: the atlases of assets/fx/fx.js).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Flip {
+    /// A big fire's blaze.
+    Blaze,
+    /// A tongue of flame.
+    Flame,
+}
+
+/// A flipbook flame this frame (js/fxfire.js fxfFlame): standing at `at`, `w` wide and `h` tall, leaning `lean` on
+/// screen, at `phase` of its loop, its fire and its smoke this strong (0-1).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FlipFlame {
+    /// Which baked fire.
+    pub kind: Flip,
+    /// Its foot, metres.
+    pub at: Vec3,
+    /// Its width and height, metres.
+    pub w: f32,
+    /// See `w`.
+    pub h: f32,
+    /// Its lean on screen (sideways per unit up).
+    pub lean: f32,
+    /// Where in its loop it starts, 0-1.
+    pub phase: f32,
+    /// Its fire's and its smoke's strength, 0-1.
+    pub fire: f32,
+    /// See `fire`.
+    pub smoke: f32,
 }
 
 /// The lights the blasts and fires throw at most (js/particles.js: four pooled point lights).
@@ -117,6 +156,10 @@ pub struct Sprite {
     pub rgba: [f32; 4],
     /// Added to what is behind (flames, sparks) rather than laid over it (smoke).
     pub add: bool,
+    /// Its spin, radians (a puff of smoke turns slowly as it rises).
+    pub rot: f32,
+    /// The glow of a fire under a puff of smoke, lighting its belly, 0-1 (drawn by the smoke's shader).
+    pub heat: f32,
 }
 
 /// js/particles.js FLAME_RAMP: white-yellow, orange, deep red, gone.
@@ -134,15 +177,6 @@ pub fn flame_col(k: f32) -> [f32; 3] {
     let (i, f) = (x as usize, x.fract());
     let (a, b) = (FLAME_RAMP[i], FLAME_RAMP[i + 1]);
     [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]
-}
-
-/// An sRGB colour as linear rgb.
-fn rgb(c: u32) -> [f32; 3] {
-    let l = |v: u32| {
-        let s = (v & 255) as f32 / 255.0;
-        if s <= 0.04045 { s / 12.92 } else { ((s + 0.055) / 1.055).powf(2.4) }
-    };
-    [l(c >> 16), l(c >> 8), l(c)]
 }
 
 /// A hash of a place, 0-1 (js/particles.js pfxHash): each puff and fire its own phase.
@@ -292,9 +326,9 @@ impl Fx {
                     let sz = f.s * (0.9 + k * 1.1) * 1.6;
                     let at = f.at + Vec3::Y * k * f.s * 0.3;
                     let g = cfg.glow;
-                    out.push(Sprite { at, size: sz * 2.2, rgba: [c[0] * 0.55 * g, c[1] * 0.4 * g, c[2] * 0.3 * g, e * 0.6], add: true });
-                    out.push(Sprite { at, size: sz, rgba: [c[0], c[1], c[2], e], add: true });
-                    out.push(Sprite { at: f.at, size: sz * 0.45, rgba: [1.0, 0.98, 0.9, e * e], add: true });
+                    out.push(Sprite { at, size: sz * 2.2, rgba: [c[0] * 0.55 * g, c[1] * 0.4 * g, c[2] * 0.3 * g, e * 0.6], add: true, rot: 0.0, heat: 0.0 });
+                    out.push(Sprite { at, size: sz, rgba: [c[0], c[1], c[2], e], add: true, rot: 0.0, heat: 0.0 });
+                    out.push(Sprite { at: f.at, size: sz * 0.45, rgba: [1.0, 0.98, 0.9, e * e], add: true, rot: 0.0, heat: 0.0 });
                 }
                 Kind::Ember => {
                     let c = flame_col(0.2 + k * 0.7);
@@ -303,17 +337,18 @@ impl Fx {
                     let y = f.rise * (1.0 - (1.0 - k) * (1.0 - k));
                     let at = f.at + Vec3::new(f.v.x, 0.0, f.v.y) * t + wob + w * t * 0.6 + Vec3::Y * y;
                     let tw = 0.7 + 0.3 * (t * 30.0 + h * 31.4).sin();
-                    out.push(Sprite { at, size: f.s * (1.0 - k * 0.5), rgba: [c[0] * 1.2, c[1] * 1.1, c[2], (1.0 - k) * tw], add: true });
+                    out.push(Sprite { at, size: f.s * (1.0 - k * 0.5), rgba: [c[0] * 1.2, c[1] * 1.1, c[2], (1.0 - k) * tw], add: true, rot: 0.0, heat: 0.0 });
                 }
                 Kind::Flame => {
                     let up = f.rise * (k * 0.6 + k * k * 0.2);
                     let wd = f.s * cfg.flame_size * 1.7 * (1.1 - k * 0.5);
                     let c = flame_col(k * 0.8);
                     let at = f.at + w * f.t * 0.3 + Vec3::Y * (up + wd * 0.3);
-                    out.push(Sprite { at, size: wd * 1.4, rgba: [c[0], c[1], c[2], (k * 8.0).min(1.0) * (1.0 - k * k)], add: true });
+                    out.push(Sprite { at, size: wd * 1.4, rgba: [c[0], c[1], c[2], (k * 8.0).min(1.0) * (1.0 - k * k)], add: true, rot: 0.0, heat: 0.0 });
                 }
                 Kind::Smoke => {
-                    let c = rgb(f.col);
+                    // The colour as the JS gives it to its shader: the sRGB numbers taken as they are.
+                    let c = [(f.col >> 16 & 255) as f32 / 255.0, (f.col >> 8 & 255) as f32 / 255.0, (f.col & 255) as f32 / 255.0];
                     let ease = 1.0 - (1.0 - k) * (1.0 - k);
                     let sz = f.s * (0.8 + ease * 1.6) * 1.5;
                     let thick = if f.heat > 0.0 { cfg.black_smoke } else { cfg.smoke_alpha };
@@ -321,9 +356,9 @@ impl Fx {
                     let dr = f.t * (0.4 + k * 1.6);
                     let churn = Vec3::new((f.t * 0.9 + h * 18.8).sin(), 0.0, (f.t * 0.8 + h * 12.6).cos()) * 0.3 * k;
                     let at = f.at + w * dr + churn + Vec3::Y * f.rise * ease;
-                    let lit = f.heat * (1.0 - k * 2.2).max(0.0).powi(2);
-                    let rgba = [c[0] + lit * 0.6, c[1] + lit * 0.27, c[2] + lit * 0.06, a];
-                    out.push(Sprite { at, size: sz, rgba, add: false });
+                    let heat = f.heat * (1.0 - k * 2.2).max(0.0).powi(2);
+                    let rot = h * std::f32::consts::TAU + f.t * (h - 0.5) * 0.6;
+                    out.push(Sprite { at, size: sz, rgba: [c[0], c[1], c[2], a], add: false, rot, heat });
                 }
             }
         }
@@ -365,6 +400,60 @@ impl Fx {
         out
     }
 
+    /// Where each fire burns and how strongly at `now`, 0-1: a patch of ground grows in its first seconds and dies down
+    /// in its last; a burning voxel burns whole (js/fxfire.js fxfDraw).
+    pub fn fire_lives(fires: &[Fire], now: f32) -> Vec<(Vec3, f32)> {
+        fires
+            .iter()
+            .map(|f| {
+                let life = if f.voxel.is_none() { ((f.until - now) / 2.0).min(1.0).min(0.25 + (now - f.t0).max(0.0) / 1.8).clamp(0.0, 1.0) } else { 1.0 };
+                (f.at, life)
+            })
+            .collect()
+    }
+
+    /// The flipbook flames of the fires (where and how strongly, [`Fx::fire_lives`]; js/fxfire.js fxfDraw): fires closer than `fire_cluster_m`
+    /// gather; a big gathering (its weight's root over 1.3) burns with a blaze, and each gathers up to four flames of
+    /// their own phase and size round its foot, all leaning with the wind.
+    pub fn flip_flames(cfg: &FxCfg, fires: &[(Vec3, f32)]) -> Vec<FlipFlame> {
+        let cs = cfg.fire_cluster_m.max(0.5);
+        let mut clusters: Vec<(i64, Vec3, f32, Vec<(Vec3, f32)>)> = Vec::new();
+        for &(at, life) in fires {
+            if life <= 0.05 {
+                continue;
+            }
+            let key = ((at.x / cs).floor() as i64) << 32 | (((at.z / cs).floor() as i64) & 0xFFFF_FFFF);
+            match clusters.iter_mut().find(|c| c.0 == key) {
+                Some(c) => {
+                    c.1 += at * life;
+                    c.2 += life;
+                    if c.3.len() < 4 {
+                        c.3.push((at, life));
+                    }
+                }
+                None => clusters.push((key, at * life, life, vec![(at, life)])),
+            }
+        }
+        let (fs, lean) = (cfg.flame_size, -cfg.wind[0] * 0.12);
+        let mut out = Vec::new();
+        for (_, sum, w, pts) in clusters {
+            let c = sum / w;
+            let s = w.sqrt();
+            let h0 = (c.x * 0.137 + c.z * 0.311).rem_euclid(1.0);
+            if s > 1.3 {
+                let k = (0.7 + s * 0.25).min(1.6) * fs;
+                out.push(FlipFlame { kind: Flip::Blaze, at: c - Vec3::Y * 0.15, w: 3.0 * k, h: 4.5 * k, lean, phase: h0, fire: w.min(1.0), smoke: (0.6 + s * 0.2).min(1.0) });
+            }
+            for (j, (p, pw)) in pts.iter().enumerate() {
+                let hj = (h0 + j as f32 * 0.37).rem_euclid(1.0);
+                let k = (1.0 + hj * 0.6) * fs;
+                let at = *p + Vec3::new((hj - 0.5) * 0.4, -0.1, (hj - 0.5) * 0.3);
+                out.push(FlipFlame { kind: Flip::Flame, at, w: 1.6 * k, h: 3.2 * k, lean: lean * 0.7, phase: hj, fire: (pw * 1.3).min(1.0), smoke: 0.8 * pw });
+            }
+        }
+        out
+    }
+
     /// The flames of the fires burning at time `now` (js/fxfire.js fxfDraw): fires closer than `fire_cluster_m` burn
     /// as one blaze, a few flickering tongues of different phases and sizes round their middle; a patch of ground
     /// grows in its first seconds and dies down in its last.
@@ -391,7 +480,7 @@ impl Fx {
             let h = hash(at.x, at.z);
             let big = (0.75 + 0.6 * h) * cfg.flame_size * w.sqrt().min(2.0);
             let wob = 0.85 + 0.15 * (now * 11.0 + h * 40.0).sin();
-            out.push(Sprite { at: at + Vec3::Y * 0.6 * big, size: 3.0 * big * cfg.glow, rgba: [0.55 * wob, 0.2 * wob, 0.04, 0.5], add: true });
+            out.push(Sprite { at: at + Vec3::Y * 0.6 * big, size: 3.0 * big * cfg.glow, rgba: [0.55 * wob, 0.2 * wob, 0.04, 0.5], add: true, rot: 0.0, heat: 0.0 });
             for j in 0..n.clamp(2, 4) {
                 let ph = (h + j as f32 * 0.37).fract();
                 let lick = (now * (2.3 + ph) + ph * 6.28).fract();
@@ -400,7 +489,7 @@ impl Fx {
                 let side = Vec3::new((ph * 6.28).cos() * r, 0.0, (ph * 6.28).sin() * r);
                 let at = at + side + Vec3::new(cfg.wind[0], 0.0, cfg.wind[1]) * lick * 0.3 + Vec3::Y * (0.3 + lick * 1.6) * big;
                 let a = (lick * 6.0).min(1.0) * (1.0 - lick * lick);
-                out.push(Sprite { at, size: (1.2 - lick * 0.5) * big, rgba: [c[0], c[1], c[2], a], add: true });
+                out.push(Sprite { at, size: (1.2 - lick * 0.5) * big, rgba: [c[0], c[1], c[2], a], add: true, rot: 0.0, heat: 0.0 });
             }
         }
     }
@@ -411,7 +500,23 @@ mod tests {
     use super::*;
 
     fn cfg() -> FxCfg {
-        FxCfg { max: 100, wind: [0.7, 0.35], smoke_alpha: 0.62, black_smoke: 0.85, embers: 1.0, flame_size: 1.0, glow: 1.0, fire_cluster_m: 3.0, fire_puffs: 40.0, blast_min_k: 0.35, bloom: 1.0, bloom_threshold: 1.0, tracer_life: 0.24, tracer_len: 0.22, tracer_min_m: 1.4, tracer_px: 3.5, tracer_hdr: 2.6, fire_light: 30.0 }
+        FxCfg { max: 100, wind: [0.7, 0.35], smoke_alpha: 0.62, black_smoke: 0.85, embers: 1.0, flame_size: 1.0, glow: 1.0, fire_cluster_m: 3.0, fire_puffs: 40.0, blast_min_k: 0.35, bloom: 1.0, bloom_threshold: 1.0, tracer_life: 0.24, tracer_len: 0.22, tracer_min_m: 1.4, tracer_px: 3.5, tracer_hdr: 2.6, fire_light: 30.0, flip: 1.0, fire_hdr: 6.0, flip_fps: 24.0, fire_occlude: 0.35 }
+    }
+
+    #[test]
+    fn a_patch_of_fires_burns_with_its_flames_and_a_big_one_with_a_blaze() {
+        let c = cfg();
+        // One fire: one flame, no blaze. Four fires on voxels within a cluster: four flames and a blaze (weight 4, root 2).
+        let one = Fx::flip_flames(&c, &[(Vec3::new(10.0, 2.0, 10.0), 1.0)]);
+        assert_eq!(one.len(), 1);
+        assert_eq!(one[0].kind, Flip::Flame);
+        let four: Vec<(Vec3, f32)> = (0..4).map(|i| (Vec3::new(10.0 + i as f32 * 0.3, 2.0, 10.0), 1.0)).collect();
+        let fl = Fx::flip_flames(&c, &four);
+        assert_eq!(fl.iter().filter(|f| f.kind == Flip::Blaze).count(), 1);
+        assert_eq!(fl.iter().filter(|f| f.kind == Flip::Flame).count(), 4);
+        let b = fl.iter().find(|f| f.kind == Flip::Blaze).expect("blaze");
+        assert!((b.w - 3.0 * 1.2).abs() < 1e-4 && (b.h - 4.5 * 1.2).abs() < 1e-4, "k = 0.7 + 2 x 0.25: {b:?}");
+        assert!(b.lean < 0.0, "leans away from the wind");
     }
 
     #[test]
