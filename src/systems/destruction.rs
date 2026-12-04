@@ -1150,6 +1150,8 @@ pub struct FxRunCfg {
     pub fire_shot_s: f32,
     /// See `fire_shot_s`.
     pub burnt_shot_s: f32,
+    /// The world it plays on, so its checks never depend on chance (0: the usual one, a new one each run).
+    pub seed: u64,
 }
 
 /// A case of the collapse run (design/collapse-progressive.md section 8.1): its cuts, all at once, and whether the focus
