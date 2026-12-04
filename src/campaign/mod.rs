@@ -10,6 +10,7 @@
 //! - [`field`]: the field barracks on the campaign map: men, vehicles, the tank's repair.
 //! - [`sector`]: the Horde's camps and their capture, the sector's mission, the hunter waves.
 //! - [`squads`]: the squads carried, put back on the next sector's map.
+//! - [`storylets`] and [`encounters`]: the schede, the people met on the road and in the settlements, the side jobs.
 //!
 //! **How a run goes** (as the JS: "a sector is rebuilt from its seed"). `--run` reads the save: none, a new campaign
 //! starts in its first sector; at a sector's entry, that sector is played again from its entry; on the campaign map,
@@ -23,6 +24,7 @@ pub mod catalog;
 pub mod dice;
 pub mod doctrine;
 pub mod economy;
+pub mod encounters;
 pub mod factions;
 pub mod field;
 pub mod region;
@@ -31,6 +33,7 @@ pub mod runsave;
 pub mod screen;
 pub mod sector;
 pub mod squads;
+pub mod storylets;
 pub mod territory;
 
 use std::path::{Path, PathBuf};
@@ -279,10 +282,18 @@ pub struct CampaignPlugin;
 
 impl Plugin for CampaignPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<screen::Hover>().init_resource::<economy::Scrap>().init_resource::<squads::SquadLink>().init_resource::<field::Hits>().init_resource::<Welcome>().init_resource::<sector::SectorPlay>().add_systems(
+        app.init_resource::<screen::Hover>().init_resource::<economy::Scrap>().init_resource::<squads::SquadLink>().init_resource::<field::Hits>().init_resource::<Welcome>().init_resource::<sector::SectorPlay>().init_resource::<encounters::Encounters>().add_systems(
             Update,
             (apply_carry, squads::place_squads, sector_welcome, sector::setup, sector::step, sector::draw, pay_kills, horde_clock, watch_mission, screen::screen_input, field::shop_input, enter_sector, screen::draw_screen, screen::sector_line, screen::auto_run)
                 .chain()
+                .run_if(resource_exists::<CampaignRun>),
+        )
+        .add_systems(
+            Update,
+            (encounters::setup, encounters::step, encounters::window_input, encounters::auto_scheda, encounters::draw_window, encounters::draw)
+                .chain()
+                .after(sector::step)
+                .before(watch_mission)
                 .run_if(resource_exists::<CampaignRun>),
         );
     }
@@ -373,43 +384,16 @@ fn sector_welcome(
         && b.t >= at
     {
         w.raid_at = None;
-        let cat = run.cat.clone();
-        let (men, tier) = factions::attack_size(run.camp(), &node, f, 5);
-        let fdoc = doctrine::sector_doctrine(Some(f), None);
         let mut d = dice::Dice::new(run.save.sector_seed() as u32 ^ 0x0fac_7104);
-        let q = doctrine::foe_quality(&cat, tier, fdoc, node.col, d.next());
         let centre = t.pos + (m.exit - t.pos).normalize_or_zero() * 35.0;
-        match inf.spawn_band(&map, &cfg.infantry, &cfg.role, &cfg.pathing, centre, &cfg.enemy.role, men, cfg.enemy.hp, Side::Raider) {
-            Ok(s) => {
-                // a faction's own training (`FACTION_TRAIN`): the deserters were soldiers, the cult are zealots
-                let own = match f.as_str() {
-                    "disertori" => Some("regular"),
-                    "culto" => Some("fanatic"),
-                    _ => None,
-                };
-                if let Some(tr) = own {
-                    let cap = doctrine::morale_cap(&cat, tr, u32::from(tier.saturating_sub(1)));
-                    for x in &mut inf.squads[s].soldiers {
-                        (x.morale, x.morale_max) = (cap, cap);
-                    }
-                }
-                b.add_band(&cfg.ai, s, men, q, vec![centre, t.pos]);
-                let bi = b.bands.len() - 1;
-                let now = b.t;
-                let band = &mut b.bands[bi];
-                band.state = crate::systems::ai::BandState::Engaged;
-                band.contact = Some(crate::systems::ai::Contact { at: t.pos, err_m: 0.0, t: now, seen: true });
-                w.docs.resize(bi + 1, String::new());
-                w.docs[bi] = fdoc.to_owned();
-                w.said.resize(bi + 1, false);
-                w.said[bi] = true;
-                b.say(&cat.t(&format!("faction.{f}.short")), "Aprite il fuoco!");
-                // said in the same step: the HUD's radio takes the lines of one moment together
-                b.say("Radio", &doctrine::group_sitrep(&cat, q, fdoc));
-                println!("rustline campagna: {} ostili all'attacco, {men} uomini, qualità {q} ({fdoc})", cat.t(&format!("faction.{f}.short")));
-                w.raid = Some((bi, f.clone(), false));
-            }
-            Err(e) => eprintln!("rustline campagna: gli uomini dei {f} non scendono, {e}"),
+        if let Some((bi, q, fdoc)) = encounters::faction_attack(&cfg, &run, inf, &map, &mut b, f, centre, 5, t.pos, &mut d) {
+            w.docs.resize(bi + 1, String::new());
+            w.docs[bi] = fdoc.to_owned();
+            w.said.resize(bi + 1, false);
+            w.said[bi] = true;
+            // said in the same step: the HUD's radio takes the lines of one moment together
+            b.say("Radio", &doctrine::group_sitrep(&run.cat, q, fdoc));
+            w.raid = Some((bi, f.clone(), false));
         }
         return;
     }
@@ -505,8 +489,12 @@ fn watch_mission(
                     if let Some((_, n, kinds)) = link.joined.iter().find(|j| j.0 == s) {
                         name = Some(n.clone());
                         slots = kinds.clone();
+                        // and the level it joined at (a scheda's veterans)
+                        let rank = link.ranks.iter().find(|r| r.0 == s).map_or(0, |r| r.1);
                         for (m, k) in men.iter_mut().zip(kinds) {
                             m.2.kind = k.clone();
+                            m.2.rank = rank;
+                            m.2.xp = run.cat.rank_xp.get(&rank).copied().unwrap_or(0.0);
                         }
                     }
                     squads.push((name.unwrap_or_else(|| barracks::squad_name(&run.cat, &slots)), false, men));

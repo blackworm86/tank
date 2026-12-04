@@ -61,6 +61,8 @@ pub struct SquadLink {
     pub links: Vec<(usize, usize, Vec<Option<usize>>)>,
     /// Squads that joined in the sector (freed prisoners): the map's squad, its name, its men's kinds.
     pub joined: Vec<(usize, String, Vec<String>)>,
+    /// The level of a squad that joined (the map's squad, its level), when it came with one.
+    pub ranks: Vec<(usize, u32)>,
     /// Deeds done in the sector, for the commander's title (`addDeed`).
     pub deeds: Vec<String>,
 }
