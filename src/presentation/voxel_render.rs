@@ -59,11 +59,43 @@ pub struct RenderCfg {
     pub sun_dir: [f32; 3],
     /// Share of the light that reaches faces turned away from the sun.
     pub ambient: f32,
-    /// How much each voxel's shade differs from its neighbour's (0 = flat).
-    pub voxel_variation: f32,
+    /// The sun's colour, sRGB 0xRRGGBB, and its strength (three.js units: a Lambert face square to it reflects
+    /// albedo × colour × `sun_k` / π). A biome map sets its own.
+    pub sun_color: u32,
+    /// See `sun_color`.
+    pub sun_k: f32,
+    /// The hemisphere light (three.js HemisphereLight): the sky's colour from above, the ground's from below, sRGB, and
+    /// its strength. A biome map sets its own.
+    pub hemi_sky: u32,
+    /// See `hemi_sky`.
+    pub hemi_ground: u32,
+    /// See `hemi_sky`.
+    pub hemi_k: f32,
+    /// The fog that follows the camera (`fog_start_m` and `fog_end_m` both 0): it starts at the camera's distance ×
+    /// `fog_near_k` and is full at × `fog_far_k` + `fog_far_add_m`.
+    pub fog_near_k: f32,
+    /// See `fog_near_k`.
+    pub fog_far_k: f32,
+    /// See `fog_near_k`.
+    pub fog_far_add_m: f32,
+    /// Subpixel morphological antialiasing on the frame.
+    pub smaa: bool,
+    /// Each voxel's faint shade: × (0.96 + hash × this) (data/ camera.vox_jitter).
+    pub vox_jitter: f32,
+    /// Ground tops lighter high up, darker low: × (1 + this × clamp((height − water) / 16 m − 0.25, −0.5, 0.7))
+    /// (data/ camera.height_tint).
+    pub height_tint: f32,
+    /// A ground top at the edge of a drop of `cliff_m` or more: × this (data/ camera.cliff_rim) ...
+    pub cliff_rim: f32,
+    /// ... at the foot of a rise of `cliff_m` or more: × this (data/ camera.cliff_foot).
+    pub cliff_foot: f32,
+    /// The ground's side faces: × this × (0.85 + 0.15 × min(1, height / 14 m)) (data/ camera.side_dark).
+    pub side_dark: f32,
+    /// The height of a step that counts as a cliff, metres (data/ world.map_cliff).
+    pub cliff_m: f32,
     /// Sun shadows by a second ray.
     pub shadows: bool,
-    /// Fog: where it starts, metres from the camera.
+    /// Fog: where it starts, metres from the camera (0 with `fog_end_m` 0: it follows the camera, `fog_near_k`).
     pub fog_start_m: f32,
     /// Fog: where it is full.
     pub fog_end_m: f32,
@@ -88,18 +120,72 @@ pub struct VoxelParams {
     pub cdims: UVec4,
     /// Atlas size in bricks (xyz).
     pub atlas: UVec4,
-    /// Voxel side in metres (x), ambient (y), per-voxel variation (z), shadows on 1 / off 0 (w).
+    /// Voxel side in metres (x), per-voxel jitter (y), height tint (z), shadows on 1 / off 0 (w).
     pub scale: Vec4,
-    /// Direction towards the sun (xyz).
+    /// Direction towards the sun (xyz), the water level in voxels (w).
     pub sun: Vec4,
+    /// The sun's light, linear, × strength / π (rgb).
+    pub sun_light: Vec4,
+    /// The hemisphere light from above and from below, linear, × strength / π (rgb).
+    pub hemi_sky: Vec4,
+    /// See `hemi_sky`.
+    pub hemi_ground: Vec4,
+    /// The faces: ground sides (x), cliff rim (y), cliff foot (z), cliff height in voxels (w).
+    pub face: Vec4,
     /// Fog colour, linear (rgb); fog start in voxels (w).
     pub fog: Vec4,
     /// Fog end in voxels (x).
     pub fog_end: Vec4,
     /// Water material id (x, 0 = none), clearest share (y), absorption a voxel of depth (z).
     pub water: Vec4,
-    /// Linear colour per material id.
+    /// Linear colour per material id (rgb); 1 for natural ground, 0 for the rest (w).
     pub palette: [Vec4; 256],
+}
+
+/// The light of the scene (js/view.js:31-36, js/biomes.js applyBiomeView): the `[render]` values, or a biome map's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Lights {
+    /// The sun's colour, sRGB, and strength.
+    pub sun_color: u32,
+    /// See `sun_color`.
+    pub sun_k: f32,
+    /// The hemisphere light's sky and ground colours, sRGB, and strength.
+    pub hemi_sky: u32,
+    /// See `hemi_sky`.
+    pub hemi_ground: u32,
+    /// See `hemi_sky`.
+    pub hemi_k: f32,
+}
+
+impl Lights {
+    /// The `[render]` values, with the biome's when the map has one.
+    pub fn of(cfg: &RenderCfg, biome: Option<&crate::world::geography::BiomeDef>) -> Self {
+        match biome {
+            Some(b) => Self { sun_color: b.sun_color, sun_k: b.sun_k as f32, hemi_sky: b.hemi_sky, hemi_ground: b.hemi_ground, hemi_k: b.hemi_k as f32 },
+            None => Self { sun_color: cfg.sun_color, sun_k: cfg.sun_k, hemi_sky: cfg.hemi_sky, hemi_ground: cfg.hemi_ground, hemi_k: cfg.hemi_k },
+        }
+    }
+}
+
+/// The fog's start and end, metres from the camera: fixed when `[render]` sets them, else following the camera's
+/// distance from what it looks at (js/view.js:799).
+///
+/// ```
+/// # let cfg = rustline::config::GameConfig::load(std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("config/game.toml").as_path()).unwrap();
+/// let (near, far) = rustline::presentation::voxel_render::fog_range(&cfg.render, 84.0);
+/// assert!((near - 84.0 * 1.3).abs() < 1e-3 && (far - (84.0 * 3.4 + 60.0)).abs() < 1e-3);
+/// ```
+pub fn fog_range(cfg: &RenderCfg, cam_dist_m: f32) -> (f32, f32) {
+    if cfg.fog_start_m == 0.0 && cfg.fog_end_m == 0.0 {
+        (cam_dist_m * cfg.fog_near_k, cam_dist_m * cfg.fog_far_k + cfg.fog_far_add_m)
+    } else {
+        (cfg.fog_start_m, cfg.fog_end_m)
+    }
+}
+
+/// A light's colour as three.js lights a Lambert face: linear × strength / π.
+fn lambert_light(color: u32, k: f32) -> Vec4 {
+    (linear_rgb(color) * k / std::f32::consts::PI).extend(0.0)
 }
 
 /// The material drawn on the world's box.
@@ -189,23 +275,28 @@ pub fn atlas_bytes(world: &VoxelWorld, ad: UVec3) -> Vec<u8> {
 }
 
 /// The shader's values for a map.
-pub fn voxel_params(map: &VoxelMap, cfg: &RenderCfg, ad: UVec3) -> VoxelParams {
+pub fn voxel_params(map: &VoxelMap, cfg: &RenderCfg, ad: UVec3, lights: &Lights, water_level_m: f32, fog_m: (f32, f32)) -> VoxelParams {
     let [x, y, z] = map.world.dims().map(|d| d as u32);
     let [cx, cy, cz] = map.world.cdims().map(|d| d as u32);
     let vm = map.voxel_m;
     let colors = map.materials.colors();
+    let kinds = map.materials.kinds(map.ids.water);
     let mut palette = [Vec4::ZERO; 256];
-    for (p, &c) in palette.iter_mut().zip(&colors) {
-        *p = linear_rgb(c).extend(1.0);
+    for ((p, &c), kind) in palette.iter_mut().zip(&colors).zip(kinds) {
+        *p = linear_rgb(c).extend(if kind == crate::world::brickmap::VoxelKind::Natural { 1.0 } else { 0.0 });
     }
     VoxelParams {
         dims: UVec4::new(x, y, z, B as u32),
         cdims: UVec4::new(cx, cy, cz, cfg.max_cell_steps),
         atlas: ad.extend(0),
-        scale: Vec4::new(vm, cfg.ambient, cfg.voxel_variation, if cfg.shadows { 1.0 } else { 0.0 }),
-        sun: Vec3::from(cfg.sun_dir).normalize().extend(0.0),
-        fog: linear_rgb(cfg.fog_color).extend(cfg.fog_start_m / vm),
-        fog_end: Vec4::new(cfg.fog_end_m / vm, 0.0, 0.0, 0.0),
+        scale: Vec4::new(vm, cfg.vox_jitter, cfg.height_tint, if cfg.shadows { 1.0 } else { 0.0 }),
+        sun: Vec3::from(cfg.sun_dir).normalize().extend(water_level_m / vm),
+        sun_light: lambert_light(lights.sun_color, lights.sun_k),
+        hemi_sky: lambert_light(lights.hemi_sky, lights.hemi_k),
+        hemi_ground: lambert_light(lights.hemi_ground, lights.hemi_k),
+        face: Vec4::new(cfg.side_dark, cfg.cliff_rim, cfg.cliff_foot, cfg.cliff_m / vm),
+        fog: linear_rgb(cfg.fog_color).extend(fog_m.0 / vm),
+        fog_end: Vec4::new(fog_m.1 / vm, 0.0, 0.0, 0.0),
         water: Vec4::new(f32::from(map.ids.water), cfg.water_clear, cfg.water_absorb_m * vm, 0.0),
         palette,
     }
@@ -222,16 +313,26 @@ fn texture_3d(size: UVec3, data: Vec<u8>, format: TextureFormat) -> Image {
 }
 
 /// Startup, after the map: the textures, the world's box, the camera on its rig and the sun for Bevy's meshes.
+///
+/// The frame is the JS's (js/view.js:22-36): no tonemapping (three.js r186's default), the scene's light a hemisphere
+/// and a sun (the biome's on a biome map), antialiasing (SMAA here, the JS's 4× MSAA: the voxel pass writes one depth a
+/// pixel), and the fog that follows the camera ([`follow_fog`]). Bevy's meshes take the same light: the sun as a
+/// directional light of illuminance `sun_k` under an exposure of 1 (so a face square to it reflects albedo × `sun_k`
+/// / π, as in three.js), the hemisphere as an ambient light of its sky and ground colours' mean (Bevy has no hemisphere
+/// light: tops get a little less sky, undersides a little more).
+#[allow(clippy::too_many_arguments)]
 pub fn spawn_world_view(
     mut commands: Commands,
     cfg: Res<GameConfig>,
     map: Res<VoxelMap>,
+    land: Option<Res<crate::world::MapLand>>,
     mut images: ResMut<Assets<Image>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<VoxelMaterial>>,
     uploads: Res<UploadQueue>,
 ) {
     let r = &cfg.render;
+    let lights = Lights::of(r, land.as_ref().and_then(|l| l.land.spec.biome.as_ref()));
     let ad = atlas_dims(r.atlas_bricks_xy, map.world.capacity());
     let cd = UVec3::from_array(map.world.cdims().map(|d| d as u32));
     let grid = images.add(texture_3d(cd, grid_bytes(&map.world), TextureFormat::R32Uint));
@@ -241,7 +342,8 @@ pub fn spawn_world_view(
         u.textures = Some(VoxelTextures { grid: grid.id(), atlas: atlas.id(), atlas_bricks: ad });
         u.max_bricks_per_frame = r.max_bricks_per_frame;
     }
-    let material = materials.add(VoxelMaterial { grid, atlas, params: voxel_params(&map, r, ad) });
+    let fog = fog_range(r, cfg.camera.start_dist_m);
+    let material = materials.add(VoxelMaterial { grid, atlas, params: voxel_params(&map, r, ad, &lights, cfg.relief.water_level_m as f32, fog) });
     let size = Vec3::from_array(map.world.dims().map(|d| d as f32)) * map.voxel_m;
     commands.spawn((
         Mesh3d(meshes.add(Cuboid::from_size(size))),
@@ -254,16 +356,71 @@ pub fn spawn_world_view(
     let mut rig = RtsCamera::start(&cfg.camera, map.side_m());
     rig.focus_y = map.height_at(rig.focus.x, rig.focus.y);
     let at = rig_transform(&cfg.camera, &rig);
-    commands.spawn((
+    let fog_color = Color::LinearRgba(LinearRgba::from_vec3(linear_rgb(r.fog_color)));
+    let hemi = linear_rgb(lights.hemi_sky).lerp(linear_rgb(lights.hemi_ground), 0.5);
+    let mut cam = commands.spawn((
         Camera3d::default(),
         Projection::Perspective(PerspectiveProjection { fov: cfg.camera.fov_deg.to_radians(), ..default() }),
         // The voxel pass writes depth per pixel: one sample a pixel.
         Msaa::Off,
+        bevy::core_pipeline::tonemapping::Tonemapping::None,
+        // No tonemapping, so no dithering either (Bevy dithers in its tonemapping pass).
+        bevy::core_pipeline::tonemapping::DebandDither::Disabled,
+        // Exposure 1 (Bevy divides by 1.2 × 2^ev100): light values are three.js's.
+        bevy::camera::Exposure { ev100: -(1.2f32.log2()) },
+        bevy::light::AmbientLight {
+            color: Color::LinearRgba(LinearRgba::from_vec3(hemi)),
+            brightness: lights.hemi_k / std::f32::consts::PI,
+            affects_lightmapped_meshes: true,
+        },
+        bevy::pbr::DistanceFog {
+            color: fog_color,
+            directional_light_color: Color::NONE,
+            directional_light_exponent: 8.0,
+            falloff: bevy::pbr::FogFalloff::Linear { start: fog.0, end: fog.1 },
+        },
         at,
         rig,
     ));
+    if r.smaa {
+        cam.insert(bevy::anti_alias::smaa::Smaa::default());
+    }
     let sun = Vec3::from(r.sun_dir).normalize();
-    commands.spawn((DirectionalLight::default(), Transform::default().looking_to(-sun, Vec3::Y)));
+    commands.spawn((
+        DirectionalLight {
+            color: Color::LinearRgba(LinearRgba::from_vec3(linear_rgb(lights.sun_color))),
+            illuminance: lights.sun_k,
+            ..default()
+        },
+        Transform::default().looking_to(-sun, Vec3::Y),
+    ));
+}
+
+/// Every frame: the fog where the camera's distance puts it (js/view.js:799), on the voxels and on Bevy's meshes. The
+/// voxels' material is rewritten only when the fog moved by more than a few centimetres.
+pub fn follow_fog(
+    cfg: Res<GameConfig>,
+    mut cams: Query<(&RtsCamera, &mut bevy::pbr::DistanceFog)>,
+    boxes: Query<&MeshMaterial3d<VoxelMaterial>>,
+    mut materials: ResMut<Assets<VoxelMaterial>>,
+) {
+    /// Below this change, in voxels, the material is left as it is.
+    const FOG_EPS_VOX: f32 = 0.2;
+    let Ok((rig, mut fog)) = cams.single_mut() else { return };
+    let (near, far) = fog_range(&cfg.render, rig.dist);
+    if let bevy::pbr::FogFalloff::Linear { start, end } = &mut fog.falloff
+        && ((*start - near).abs() > 1e-3 || (*end - far).abs() > 1e-3)
+    {
+        *start = near;
+        *end = far;
+    }
+    let Ok(handle) = boxes.single() else { return };
+    let vm = cfg.world.voxel_m;
+    let changed = materials.get(&handle.0).is_some_and(|m| (m.params.fog.w - near / vm).abs() > FOG_EPS_VOX || (m.params.fog_end.x - far / vm).abs() > FOG_EPS_VOX);
+    if changed && let Some(mut m) = materials.get_mut(&handle.0) {
+        m.params.fog.w = near / vm;
+        m.params.fog_end.x = far / vm;
+    }
 }
 
 // ---- P2: changed cells to the GPU (the spike's S3.1) -------------------------------------------------------------------
@@ -391,6 +548,28 @@ pub fn upload_voxels(uploads: Res<UploadQueue>, images: Res<RenderAssets<GpuImag
 mod tests {
     use super::*;
     use crate::world::brickmap::VoxelWorld;
+
+    fn shipped() -> GameConfig {
+        GameConfig::load(std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("config/game.toml").as_path()).expect("config/game.toml loads")
+    }
+
+    #[test]
+    fn a_biome_map_takes_its_sun_and_sky_light_and_the_others_the_renders() {
+        let cfg = shipped();
+        let base = Lights::of(&cfg.render, None);
+        assert_eq!((base.sun_color, base.sun_k, base.hemi_k), (cfg.render.sun_color, cfg.render.sun_k, cfg.render.hemi_k));
+        let ice = cfg.map.biome.iter().find(|b| b.id == "ice").expect("the ice biome in data/");
+        let l = Lights::of(&cfg.render, Some(ice));
+        assert_eq!((l.sun_color, l.hemi_sky, l.hemi_ground), (ice.sun_color, ice.hemi_sky, ice.hemi_ground));
+        assert!((l.sun_k - ice.sun_k as f32).abs() < 1e-6 && (l.hemi_k - ice.hemi_k as f32).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_light_reflects_off_a_lambert_face_over_pi_as_in_three_js() {
+        // White at strength pi: a white face square to it reflects exactly white.
+        let w = lambert_light(0xffffff, std::f32::consts::PI);
+        assert!((w - Vec4::new(1.0, 1.0, 1.0, 0.0)).abs().max_element() < 1e-5, "{w}");
+    }
 
     #[test]
     fn changed_cells_go_up_with_their_bricks() {

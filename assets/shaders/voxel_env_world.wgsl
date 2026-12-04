@@ -4,8 +4,9 @@
 // (prototypes/rustline-voxel-spike-2026-11-27, DESIGN.md section 3).
 // Purpose: for each pixel of the world's box (drawn from its back faces by VoxelMaterial, src/presentation/
 // voxel_render.rs), a ray from the camera crosses the grid of 8^3-voxel cells, leaping empty space by the skip distance
-// each empty cell stores, then the voxels of each brick it meets. The hit is shaded by the sun with a shadow ray, the
-// ambient and a per-voxel variation; under water the bottom shows through; fog by distance. Colour and depth are
+// each empty cell stores, then the voxels of each brick it meets. The hit is lit as three.js lights the JS's Lambert
+// voxels (a hemisphere and a sun, with a shadow ray here) and shaded per face as js/view.js buildChunkGeo bakes its
+// vertex colours (visual parity V1); under water the bottom shows through; fog by distance. Colour and depth are
 // written, so Bevy meshes in the same pass hide the voxels and are hidden by them.
 // Pipeline: Bevy 0.20 forward, main opaque pass; Vulkan or DX12. Plain WGSL: Bevy passes it through untouched, so the
 // bindings are declared here by hand and must match VoxelParams in voxel_render.rs.
@@ -36,12 +37,16 @@ struct VoxelParams {
     dims: vec4<u32>,     // world size in voxels (xyz), brick side (w)
     cdims: vec4<u32>,    // grid size in cells (xyz), the most cell steps of a ray (w)
     atlas: vec4<u32>,    // atlas size in bricks (xyz)
-    scale: vec4<f32>,    // voxel side in metres (x), ambient (y), per-voxel variation (z), shadows on 1 / off 0 (w)
-    sun: vec4<f32>,      // direction towards the sun (xyz)
+    scale: vec4<f32>,    // voxel side in metres (x), per-voxel jitter (y), height tint (z), shadows on 1 / off 0 (w)
+    sun: vec4<f32>,      // direction towards the sun (xyz), water level in voxels (w)
+    sun_light: vec4<f32>,   // the sun's light, linear, x strength / pi (rgb): three.js Lambert
+    hemi_sky: vec4<f32>,    // the hemisphere light from above, linear, x strength / pi (rgb)
+    hemi_ground: vec4<f32>, // ... and from below
+    face: vec4<f32>,     // ground sides (x), cliff rim (y), cliff foot (z), cliff height in voxels (w)
     fog: vec4<f32>,      // fog colour, linear (rgb); fog start in voxels (w)
     fog_end: vec4<f32>,  // fog end in voxels (x)
     water: vec4<f32>,    // water material id (x, 0 = none), clearest share (y), absorption a voxel of depth (z)
-    palette: array<vec4<f32>, 256>, // linear colour per material id
+    palette: array<vec4<f32>, 256>, // linear colour per material id (rgb), 1 natural ground / 0 the rest (w)
 };
 @group(3) @binding(0) var grid: texture_3d<u32>;   // one encoded cell a texel: tag in the top 2 bits
 @group(3) @binding(1) var atlas: texture_3d<u32>;  // bricks: material (r), damage (g)
@@ -75,11 +80,30 @@ const SHADOW_LIFT: f32 = 0.01;
 const MIN_DIR: f32 = 1e-7;
 // Damage darkens a voxel by up to this share at 255.
 const CRACK_DARKEN: f32 = 0.5;
-// The hash of a voxel position: three large primes, then two rounds of mixing.
-const HASH_PX: u32 = 73856093u;
-const HASH_PY: u32 = 19349663u;
-const HASH_PZ: u32 = 83492791u;
+// js/world.js hash2: three primes, a seed, then one round of mixing (Math.imul wraps as u32 multiplication does).
+const HASH_PX: u32 = 374761393u;
+const HASH_PZ: u32 = 668265263u;
+const HASH_PS: u32 = 1442695041u;
 const HASH_MIX: u32 = 1274126177u;
+// js/view.js buildChunkGeo: a voxel's shade is 0.96 + hash x jitter; its hash takes (x*7 + y*3, z*13 - y, 77).
+const JITTER_BASE: f32 = 0.96;
+const JITTER_SEED: i32 = 77;
+// Natural tops: x (0.92 + value noise x 0.16) over 6 m patches, seed 5.
+const PATCH_BASE: f32 = 0.92;
+const PATCH_SPAN: f32 = 0.16;
+const PATCH_M: f32 = 6.0;
+const PATCH_SEED: i32 = 5;
+// Ground tops: the height tint's curve, (height - water) / 16 m - 0.25, held within -0.5 .. 0.7.
+const TINT_M: f32 = 16.0;
+const TINT_OFF: f32 = 0.25;
+const TINT_LO: f32 = -0.5;
+const TINT_HI: f32 = 0.7;
+// Side faces: darker low down, full above 14 m; natural sides x (0.85 + 0.15 f), built ones x (0.8 + 0.2 f).
+const SIDE_FULL_M: f32 = 14.0;
+const SIDE_NAT_BASE: f32 = 0.85;
+const SIDE_BUILT_BASE: f32 = 0.8;
+// The JS's columns are 1 m: a cliff is looked for one metre away.
+const COLUMN_M: f32 = 1.0;
 // Distance given to a ray that leaves the world under the water: the bottom is out of sight.
 const NO_BOTTOM: f32 = 1.0e4;
 
@@ -96,12 +120,53 @@ fn no_hit() -> Hit {
     return Hit(false, 0.0, 0u, 0u, 0u, vec3<i32>(0));
 }
 
-// A stable pseudo-random value in [0, 1] for a voxel position.
-fn hash3(v: vec3<i32>) -> f32 {
-    var h = (u32(v.x) * HASH_PX) ^ (u32(v.y) * HASH_PY) ^ (u32(v.z) * HASH_PZ);
+// js/world.js hash2: a stable value in [0, 1) for an integer point and a seed.
+fn hash2(x: i32, z: i32, s: i32) -> f32 {
+    var h = u32(x) * HASH_PX + u32(z) * HASH_PZ + u32(s) * HASH_PS;
     h = (h ^ (h >> 13u)) * HASH_MIX;
     h = h ^ (h >> 16u);
-    return f32(h & 0xffffu) / 65535.0;
+    return f32(h) / 4294967296.0;
+}
+
+// js/world.js vnoise: value noise, smoothstepped between the hashes of the four corners.
+fn vnoise(x: f32, z: f32, s: i32) -> f32 {
+    let ix = i32(floor(x));
+    let iz = i32(floor(z));
+    let fx = x - floor(x);
+    let fz = z - floor(z);
+    let u = fx * fx * (3.0 - 2.0 * fx);
+    let v = fz * fz * (3.0 - 2.0 * fz);
+    let a = hash2(ix, iz, s);
+    let b = hash2(ix + 1, iz, s);
+    let c = hash2(ix, iz + 1, s);
+    let d = hash2(ix + 1, iz + 1, s);
+    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+
+// Whether a voxel is solid (water counts as air); under the world solid, beside or above it air.
+fn solid_at(v: vec3<i32>) -> bool {
+    let dims = vec3<i32>(p.dims.xyz);
+    if (v.y < 0) {
+        return true;
+    }
+    if (any(v < vec3<i32>(0)) || any(v >= dims)) {
+        return false;
+    }
+    let water = u32(p.water.x);
+    let cell = v / BRICK_I;
+    let g = textureLoad(grid, cell, 0).r;
+    let tag = g >> TAG_SHIFT;
+    if (tag == TAG_EMPTY) {
+        return false;
+    }
+    if (tag == TAG_UNIFORM) {
+        return (g & LOW) != water;
+    }
+    let b = g & LOW;
+    let ad = p.atlas.xyz;
+    let slot = vec3<i32>(vec3<u32>(b % ad.x, (b / ad.x) % ad.y, b / (ad.x * ad.y))) * BRICK_I;
+    let m = textureLoad(atlas, slot + (v - cell * BRICK_I), 0).r;
+    return m != 0u && m != water;
 }
 
 // Index of the smallest component.
@@ -200,8 +265,42 @@ fn trace(ro: vec3<f32>, rd: vec3<f32>, skip: u32) -> Hit {
     return no_hit();
 }
 
-// The colour of a hit: the material's, lit by the sun (with its shadow ray) and the ambient, varied per voxel and
-// darkened by damage.
+// The face's shade, js/view.js buildChunkGeo (the JS bakes it in the vertex colours): a faint per-voxel jitter; natural
+// tops patched by value noise, ground tops lighter high and darker low, lit at the rim of a cliff and dark at its foot;
+// sides darker low down, natural ones by side_dark too.
+fn face_shade(h: Hit, n: vec3<f32>, natural: bool) -> f32 {
+    let vm = p.scale.x;
+    let v = h.vox;
+    var k = JITTER_BASE + hash2(v.x * 7 + v.y * 3, v.z * 13 - v.y, JITTER_SEED) * p.scale.y;
+    if (n.y > 0.5) {
+        if (natural) {
+            k *= PATCH_BASE + vnoise(f32(v.x) * vm / PATCH_M, f32(v.z) * vm / PATCH_M, PATCH_SEED) * PATCH_SPAN;
+            // Height reads as light: the top of this voxel against the water level, per 16 m.
+            let top = f32(v.y + 1);
+            k *= 1.0 + p.scale.z * clamp((top - p.sun.w) * vm / TINT_M - TINT_OFF, TINT_LO, TINT_HI);
+            // A drop the tank cannot drive: a neighbour column a metre away whose ground is `cliff` lower (air there
+            // at this height less the cliff) lights the rim; one `cliff` higher (solid at this height plus the
+            // cliff) darkens the foot.
+            let step = max(i32(round(COLUMN_M / vm)), 1);
+            let c = i32(round(p.face.w));
+            var low = false;
+            var high = false;
+            for (var i = 0; i < 4; i++) {
+                let d = select(select(vec3<i32>(0, 0, step), vec3<i32>(0, 0, -step), i == 3), select(vec3<i32>(step, 0, 0), vec3<i32>(-step, 0, 0), i == 1), i < 2);
+                low = low || !solid_at(v + d - vec3<i32>(0, c, 0));
+                high = high || solid_at(v + d + vec3<i32>(0, c, 0));
+            }
+            k *= select(select(1.0, p.face.z, high), p.face.y, low);
+        }
+    } else {
+        let f = min(1.0, f32(v.y) * vm / SIDE_FULL_M);
+        k *= select(SIDE_BUILT_BASE + (1.0 - SIDE_BUILT_BASE) * f, p.face.x * (SIDE_NAT_BASE + (1.0 - SIDE_NAT_BASE) * f), natural && n.y > -0.5);
+    }
+    return k;
+}
+
+// The colour of a hit as three.js lights a Lambert face: the material's colour times the face's shade, times the
+// hemisphere light (sky from above, ground from below) and the sun (with its shadow ray), darkened by damage.
 fn shade(ro: vec3<f32>, rd: vec3<f32>, h: Hit) -> vec3<f32> {
     let sgn = -sign(rd);
     let n = vec3<f32>(
@@ -209,7 +308,6 @@ fn shade(ro: vec3<f32>, rd: vec3<f32>, h: Hit) -> vec3<f32> {
         select(0.0, sgn.y, h.axis == 1u),
         select(0.0, sgn.z, h.axis == 2u),
     );
-    let ambient = p.scale.y;
     var lambert = max(dot(n, p.sun.xyz), 0.0);
     // Shadow: a second ray from just off the lit face towards the sun; anything solid blocks it, water lets the light
     // through. Faces turned away from the sun skip it.
@@ -217,10 +315,11 @@ fn shade(ro: vec3<f32>, rd: vec3<f32>, h: Hit) -> vec3<f32> {
         let s = trace(ro + rd * h.t + n * SHADOW_LIFT, safe_dir(p.sun.xyz), u32(p.water.x));
         lambert = select(lambert, 0.0, s.hit);
     }
-    let lit = ambient + (1.0 - ambient) * lambert;
-    let vary = 1.0 + (hash3(h.vox) - 0.5) * 2.0 * p.scale.z;
+    let hemi = mix(p.hemi_ground.rgb, p.hemi_sky.rgb, 0.5 * n.y + 0.5);
+    let light = hemi + p.sun_light.rgb * lambert;
+    let col = p.palette[h.mat];
     let crack = 1.0 - CRACK_DARKEN * f32(h.dmg) / 255.0;
-    return p.palette[h.mat].rgb * lit * vary * crack;
+    return col.rgb * face_shade(h, n, col.w > 0.5) * crack * light;
 }
 
 @fragment

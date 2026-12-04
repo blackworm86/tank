@@ -570,8 +570,12 @@ impl GameConfig {
                 return Err(invalid(field, format!("{v} is not a share in 0..=1")));
             }
         }
-        if !(r.fog_start_m >= 0.0 && r.fog_end_m > r.fog_start_m) {
-            return Err(invalid("render.fog_end_m", "must be beyond render.fog_start_m".into()));
+        let follow = r.fog_start_m == 0.0 && r.fog_end_m == 0.0;
+        if !(follow || (r.fog_start_m >= 0.0 && r.fog_end_m > r.fog_start_m)) {
+            return Err(invalid("render.fog_end_m", "must be beyond render.fog_start_m (or both 0: the fog follows the camera)".into()));
+        }
+        if !(r.fog_near_k > 0.0 && r.fog_far_k > r.fog_near_k) {
+            return Err(invalid("render.fog_far_k", "must be beyond render.fog_near_k, both above 0".into()));
         }
         let c = &self.camera;
         if !(c.fov_deg > 0.0 && c.fov_deg < 180.0) {
