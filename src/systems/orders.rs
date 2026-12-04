@@ -560,6 +560,86 @@ fn keep_orders(cfg: Res<GameConfig>, time: Res<Time>, mut inf: ResMut<Infantry>,
     formation::escort_upkeep(&mut inf, form.form, tank, now, time.delta_secs(), |s| battle.as_ref().is_some_and(|b| b.fighting(s, busy)), &cfg.infantry, &cfg.pathing);
 }
 
+/// Raiders within this of a squad count against it when it weighs falling back (js squadSense: 30 m).
+const SENSE_FOES_M: f32 = 30.0;
+/// A squad fired or was hit within this many seconds: it is in a fight (js squadSense: `combatT`, `shotT` 6 s).
+const FIGHT_S: f32 = 6.0;
+/// It falls back only when farther than this beyond the tank's half length (js squadSense: `tk.rad + 8`).
+const RETREAT_BEYOND_M: f32 = 8.0;
+
+/// The squads of ours on their own (holding, arrived, or following the tank) that cannot hold any more fall back on
+/// the tank by themselves (js tactics.js `squadSense`, its first half; the second, a building, is
+/// crate::systems::garrison::sense): in a fight (`fighting`), when no more than `retreat_alive` of the squad is left
+/// and hurt (under 0.6 of its life on average), or when the raiders within 30 m (a vehicle in `hulls` three) are
+/// `retreat_odds` to each of its men afoot; not when already within 8 m of the tank's hull; each at most every
+/// `sense_s` seconds (`sensed`, shared with the building's sense). `tank`: its position, heading and half length.
+/// Returns the squads sent back.
+#[allow(clippy::too_many_arguments)]
+pub fn retreat_sense(
+    inf: &mut Infantry,
+    r: &Rules,
+    hulls: &[crate::systems::combat::HullMark],
+    tank: (Vec2, f32, f32),
+    now: f32,
+    sense_s: f32,
+    sensed: &mut std::collections::HashMap<usize, f32>,
+    fighting: impl Fn(usize) -> bool,
+) -> Vec<usize> {
+    let mut sent = Vec::new();
+    for s in 0..inf.squads.len() {
+        let q = &inf.squads[s];
+        let own = q.follows || (q.task == Task::Free && q.stops.is_empty() && arrived(q));
+        if q.side != Side::Player || q.ward || !own || sensed.get(&s).is_some_and(|&t| now - t < sense_s) || !fighting(s) {
+            continue;
+        }
+        let men: Vec<_> = q.soldiers.iter().filter(|m| m.afoot() && m.held.is_none()).collect();
+        if men.is_empty() {
+            continue;
+        }
+        let n = men.len() as f32;
+        let c = men.iter().map(|m| m.pos).sum::<Vec2>() / n;
+        let raiders = inf.squads.iter().filter(|o| o.side == Side::Raider).flat_map(|o| o.soldiers.iter()).filter(|f| f.on_field() && f.pos.distance(c) < SENSE_FOES_M).count();
+        let vehicles = hulls.iter().filter(|h| h.at.xz().distance(c) < SENSE_FOES_M).count();
+        let foes = (raiders + 3 * vehicles) as f32;
+        let hp = men.iter().map(|m| m.hp / m.max_hp.max(1e-3)).sum::<f32>() / n;
+        let left = n / q.soldiers.len().max(1) as f32;
+        let lost = (left <= r.inf.retreat_alive && hp < 0.6) || foes >= n * r.inf.retreat_odds;
+        if lost && c.distance(tank.0) > tank.2 + RETREAT_BEYOND_M {
+            sensed.insert(s, now);
+            give(inf, s, Command::Retreat, r, Some(tank));
+            sent.push(s);
+        }
+    }
+    sent
+}
+
+/// Each fixed step: [`retreat_sense`] for our squads; a squad sent back says so on the radio.
+fn sense_retreat(
+    cfg: Res<GameConfig>,
+    inf: Option<ResMut<Infantry>>,
+    battle: Option<ResMut<Battle>>,
+    bl: Option<ResMut<Buildings>>,
+    tanks: Query<&Tank>,
+    mut own: Local<std::collections::HashMap<usize, f32>>,
+) {
+    let (Some(mut inf), Some(mut battle), Ok(t)) = (inf, battle, tanks.single()) else { return };
+    if battle.tank_hp <= 0.0 {
+        return;
+    }
+    let r = Rules { combat: &cfg.combat, enemy: &cfg.enemy, ai: &cfg.ai, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, tank: &cfg.tank };
+    let mut bl = bl;
+    let sensed = match bl.as_deref_mut() {
+        Some(b) => &mut b.sensed,
+        None => &mut *own,
+    };
+    let b = &*battle;
+    let sent = retreat_sense(&mut inf, &r, &b.hulls, (t.pos, t.heading, cfg.tank.half_length_m), b.t, cfg.infantry.garrison.ai_sense_s, sensed, |s| b.fighting(s, FIGHT_S));
+    for s in sent {
+        let name = inf.squads[s].name.clone();
+        battle.say(&name, "Non reggiamo! Ripieghiamo sul carro!");
+    }
+}
+
 /// The squads' orders: [`SquadTasks`] given in `Update`, looked after in the infantry's fixed step.
 pub struct OrdersPlugin;
 
@@ -568,7 +648,8 @@ impl Plugin for OrdersPlugin {
         app.init_resource::<SquadTasks>()
             .init_resource::<TankFormation>()
             .add_systems(Update, apply_tasks.run_if(resource_exists::<Infantry>))
-            .add_systems(FixedUpdate, keep_orders.in_set(PlaySet::Infantry).run_if(resource_exists::<Infantry>));
+            .add_systems(FixedUpdate, keep_orders.in_set(PlaySet::Infantry).run_if(resource_exists::<Infantry>))
+            .add_systems(FixedUpdate, sense_retreat.after(keep_orders).in_set(PlaySet::Infantry).run_if(resource_exists::<Infantry>));
     }
 }
 

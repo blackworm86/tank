@@ -348,6 +348,9 @@ pub const LINKS: &[(&str, Src)] = &[
     ("infantry.garrison.ai_level", Rule("tactics.ai_bld_level")),
     ("infantry.garrison.ai_range_m", Rule("tactics.ai_bld_range")),
     ("infantry.garrison.ai_sense_s", Rule("tactics.ai_sense_cd")),
+    // [infantry]: a squad that cannot hold falls back on the tank by itself (js tactics.js squadSense).
+    ("infantry.retreat_alive", Rule("tactics.ai_retreat_alive")),
+    ("infantry.retreat_odds", Rule("tactics.ai_retreat_odds")),
     ("infantry.garrison.hpref.sniper", Rule("tactics.hpref_sniper")),
     ("infantry.garrison.hpref.at", Rule("tactics.hpref_at")),
     ("infantry.garrison.hpref.mg", Rule("tactics.hpref_mg")),

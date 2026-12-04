@@ -1656,6 +1656,7 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
       lato.").
     - Test: 4 nuovi in tests/garrison.rs, 1 in tests/horde_trades.rs, 1 unitario in garrison.rs, visti fallire
       togliendo ognuno la sua regola.
+  - Poi (2026-12-05): la metà "ritirata" è fatta, vedi «La ritirata da sola».
   - **Non ancora**: la metà "ritirata" di `squadSense` (una squadra che perde male ripiega dietro il carro: "Non
     reggiamo! Ripieghiamo sul carro!", `ai_retreat_alive`, `ai_retreat_odds`); il bazooka del nostro anticarro
     (systems/jobs.rs `at_fire`, b6367fe) non guarda ancora `blastClear` (`garrison::rocket_clear`), né dice alla radio
@@ -1712,6 +1713,16 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     - gli anelli sull'acqua (`ripple`) e le scie di chi guada (`wadeStep`).
   - **Di altre sessioni**: il clic sul tag della carta che cambia postura (HUD, interfaccia); i suoni dei loro colpi
     (righe `Sfx` mandate a campagna, interfaccia e mappe).
+- **La ritirata da sola** (2026-12-05; il coordinatore, dalla nota di porting-mappe qui sotto; js tactics.js
+  `squadSense` @`35266ce`, la prima metà; src/systems/orders.rs `retreat_sense`). Una squadra nostra per conto suo
+  (ferma, arrivata, o che segue il carro), in combattimento (ha sparato o è stata colpita negli ultimi 6 s), ripiega
+  da sola sul carro ("Non reggiamo! Ripieghiamo sul carro!", l'ordine Ripiega della fetta 2) quando ne resta al
+  massimo `ai_retreat_alive` (0,5) e i rimasti hanno in media meno di 0,6 della vita, o quando i predoni entro 30 m
+  (un mezzo conta tre) sono almeno `ai_retreat_odds` (2,5) per ogni suo uomo a piedi. Non se è già entro 8 m dallo
+  scafo; al massimo una decisione ogni `ai_sense_cd` (20 s), la stessa attesa dell'edificio (`Buildings.sensed`).
+  - **Prova**: tests/retreat_sense.rs, 4 test (dieci contro quattro sì, nove no; metà rimasti e feriti sì, interi
+    no; fuori dal combattimento, accanto al carro, entro i 20 s no; predoni a 35 m non contano), viste fallire sei
+    mutazioni.
 - **La salita del cecchino** (porting campagna, 2026-12-05; js entities.js `climber`, world.js findPath `PF.climb`,
   unitstep.js `climbStep` @35266ce). Il tratto `climb` del JS è la parete di roccia naturale, non il tetto: il cecchino
   predone (`r_sniper`, l'unico col tratto) cerca la strada anche su per una parete di sola roccia sopra e sotto, alta
