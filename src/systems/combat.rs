@@ -344,6 +344,10 @@ pub struct Battle {
     /// Our men's hits on raiders since [`crate::systems::jobs`] last took them: who fired, the raider's health at the
     /// full, whether he fell (js combat.js:53 and :77, `giveXp` for a hit and a kill).
     pub xp: Vec<XpHit>,
+    /// The medics' save from death ([`crate::systems::jobs`] sets it each step; js loadout.js `medicSave`).
+    pub medic: Option<crate::systems::jobs::MedicRule>,
+    /// Our men a medic saved since the trades last looked: the medic, the man.
+    pub saves: Vec<((usize, usize), (usize, usize))>,
     /// Rounds fired and rounds that hit, all sides.
     pub shots: u32,
     /// See `shots`.
@@ -501,6 +505,8 @@ impl Battle {
             kills: 0,
             losses: 0,
             xp: Vec::new(),
+            medic: None,
+            saves: Vec::new(),
             shots: 0,
             hits: 0,
             board: Vec::new(),
@@ -1505,7 +1511,7 @@ impl Battle {
                         told = true;
                     } else if matches!(task, Task::Suppress { .. }) {
                         let j = self.roll();
-                        inf.squads[s].soldiers[i].cool = w.rate_s * (1.0 + c.rate_jitter * (2.0 * j - 1.0));
+                        inf.squads[s].soldiers[i].cool = w.rate_s * (1.0 + c.rate_jitter * (2.0 * j - 1.0)) * (1.0 - inf.squads[s].soldiers[i].job.rate_b);
                         let sup = if sc.mg_roles.contains(&w.id) { sc.mg } else { sc.rifle };
                         rounds.push(Round { side, by: (s, i), from: eye, target: Target::Area, to: Vec3::new(fp.x, fy + 0.3, fp.y), hit: false, damage: 0.0, sup });
                         self.fired.insert((s, i), self.t);
@@ -1520,7 +1526,7 @@ impl Battle {
                         let spread = d.area_r_m * 1.2;
                         let at = to + Vec2::new((k1 - 0.5) * spread, (k2 - 0.5) * spread);
                         let y = inf.nav.cell_at(at).map_or(eye.y - c.eye_m, |q| inf.nav.top[q.x as usize + inf.nav.n[0] * q.y as usize]) + 0.3;
-                        inf.squads[s].soldiers[i].cool = w.rate_s * (d.blind_k[0] + (d.blind_k[1] - d.blind_k[0]) * j);
+                        inf.squads[s].soldiers[i].cool = w.rate_s * (d.blind_k[0] + (d.blind_k[1] - d.blind_k[0]) * j) * (1.0 - inf.squads[s].soldiers[i].job.rate_b);
                         let sup = if sc.mg_roles.iter().any(|id| *id == w.id) { sc.mg } else { sc.rifle };
                         self.blind_shots += 1;
                         if let Some(b) = self.band_of(s) {
@@ -1558,7 +1564,10 @@ impl Battle {
                         self.say(&who, "Fuoco! Imboscata!");
                     }
                 }
-                let mut p = hit_chance(c, w.acc, d, w.range_m, moving, t_moving, cover, vehicle);
+                // a level's better aim (js unitstep.js:701, `rankK(e, 'rank_acc')`, at most 0.97)
+                let acc_b = inf.squads[s].soldiers[i].job.acc_b;
+                let acc = if acc_b > 0.0 { (w.acc * (1.0 + acc_b)).min(0.97) } else { w.acc };
+                let mut p = hit_chance(c, acc, d, w.range_m, moving, t_moving, cover, vehicle);
                 // at a window, braced; a man behind a window is a small target (js unitstep.js:697, 700)
                 if inf.squads[s].soldiers[i].held.is_some() {
                     p *= r.inf.garrison.acc;
@@ -1587,7 +1596,7 @@ impl Battle {
                     p *= r.ai.morale.shaken_aim;
                 }
                 let (k, j) = (self.roll(), self.roll());
-                inf.squads[s].soldiers[i].cool = w.rate_s * (1.0 + c.rate_jitter * (2.0 * j - 1.0));
+                inf.squads[s].soldiers[i].cool = w.rate_s * (1.0 + c.rate_jitter * (2.0 * j - 1.0)) * (1.0 - inf.squads[s].soldiers[i].job.rate_b);
                 let sup = if sc.mg_roles.iter().any(|id| *id == w.id) { sc.mg } else { sc.rifle };
                 rounds.push(Round { side, by: (s, i), from: eye, target, to: at, hit: k < p, damage: w.damage, sup });
                 if side == Side::Player {
@@ -1722,7 +1731,19 @@ impl Battle {
                 let max_hp = m.max_hp;
                 m.morale -= r.ai.morale.hit * (round.damage / m.max_hp.max(1.0));
                 m.calm = 0.0;
-                let dead = !m.alive();
+                let mut dead = !m.alive();
+                // one of ours who would fall with a medic close by may be saved (js `medicSave`)
+                if dead
+                    && inf.squads[s].side == Side::Player
+                    && let Some(rule) = self.medic
+                {
+                    let roll = self.roll();
+                    if let Some(by) = crate::systems::jobs::medic_save(inf, (s, i), &rule, roll) {
+                        self.saves.push((by, (s, i)));
+                        dead = false;
+                    }
+                }
+                let Some(m) = inf.squads.get_mut(s).and_then(|q| q.soldiers.get_mut(i)) else { return };
                 if dead {
                     m.path.clear();
                     m.crouch = false;

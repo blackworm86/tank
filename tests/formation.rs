@@ -34,7 +34,7 @@ fn setup(at: &[Vec2]) -> Infantry {
     let four = |c: Vec2| -> Vec<Soldier> {
         [Vec2::ZERO, Vec2::new(1.0, 0.0), Vec2::new(-1.0, 0.0), Vec2::new(0.0, -1.0)].iter().map(|&o| Soldier::new(0, c + o, 1.0, 0.0, 30.0)).collect()
     };
-    Infantry { squads: at.iter().map(|&c| Squad::new(Side::Player, four(c))).collect(), nav: NavGrid::flat(200, 1.0), selected: None }
+    Infantry { squads: at.iter().map(|&c| Squad::new(Side::Player, four(c))).collect(), nav: NavGrid::flat(200, 1.0), selected: None, links: Default::default() }
 }
 
 fn tank_at(cfg: &GameConfig) -> TankAt {

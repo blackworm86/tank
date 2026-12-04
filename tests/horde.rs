@@ -57,6 +57,7 @@ fn field(cfg: &GameConfig, tank_at: Vec2, hull: Vec2) -> (Infantry, Battle, Tank
         ],
         nav: NavGrid::flat(200, 1.0),
         selected: None,
+        links: Default::default(),
     };
     let mut b = Battle::new(&cfg.combat, 7);
     b.hulls = vec![HullMark { id: 4, at: Vec3::new(hull.x, 2.0, hull.y), moving: false }];

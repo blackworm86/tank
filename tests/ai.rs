@@ -56,6 +56,7 @@ fn setup(cfg: &GameConfig, ours: Vec2) -> (Infantry, Battle, Tank) {
         ],
         nav: NavGrid::flat(200, 1.0),
         selected: None,
+        links: Default::default(),
     };
     let mut b = Battle::new(&cfg.combat, 7);
     b.add_band(&cfg.ai, 1, BAND.len(), 2, vec![BAND[0]]);
