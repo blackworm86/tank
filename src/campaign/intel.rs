@@ -6,7 +6,7 @@
 //!   `intel_scout_k` farther). The radio says what and at what hour, and a "?" is kept for the minimap ([`Intel::hints`]).
 //!
 //! - **The tactical map** ([`TacMap`], js/systems/tacmap.js `world.tac`) is read once the sector is laid out
-//!   ([`build_tac`]). The roads and trees come with porting-mappe's 9d: until then it has no chokepoints and no mines.
+//!   ([`build_tac`]), with the roads and trees of porting-mappe's 9d: the chokepoints and the mines lie on the roads.
 //! - **Overlooks**: the tank or one of our men in radio on an overlook's top for `overlook_time` explores the land
 //!   `overlook_reveal` round it and marks the camps (to 1.3 times it), the calm groups and the caches in it.
 //! - **Caches**: off the roads, `cache_scrap` and six rounds to whoever of ours walks over one (the JS's pickup).
@@ -245,6 +245,17 @@ pub fn building_mask(n: usize, bld: &[Building]) -> Vec<u8> {
     m
 }
 
+/// Cells on the 1 m grid of a map `n` metres a side (the trees' trunks): 1 on each, the ones off the map left out.
+pub fn cell_mask(n: usize, cells: &[[i32; 2]]) -> Vec<u8> {
+    let mut m = vec![0u8; n * n];
+    for &[x, z] in cells {
+        if (0..n as i32).contains(&x) && (0..n as i32).contains(&z) {
+            m[x as usize + n * z as usize] = 1;
+        }
+    }
+    m
+}
+
 /// The tactical map's rules from `[world] tac_*`, `map_cliff` and the paths' ford and deep water.
 pub fn tac_rules(cat: &Catalog, cfg: &GameConfig) -> TacRules {
     TacRules {
@@ -311,7 +322,8 @@ pub fn build_tac(
     let bld = building_mask(l.n, &land.buildings);
     let camps: Vec<([f32; 2], f32)> = play.camps.iter().map(|c| ([c.at.x, c.at.y], 10.0)).collect();
     let tier = run.save.camp.nodes.get(run.save.node).map_or(1, |n| sector_tier(n.col));
-    let inp = TacInput { n: l.n, hf: &l.hf, wt: &l.wt, bld: &bld, trees: &[], road: &[], road_paths: &[], start: [t.pos.x, t.pos.y], exit: [m.exit.x, m.exit.y], camps: &camps, tier };
+    let trees = cell_mask(l.n, &land.trees);
+    let inp = TacInput { n: l.n, hf: &l.hf, wt: &l.wt, bld: &bld, trees: &trees, road: &land.roads.mask, road_paths: &land.roads.paths, start: [t.pos.x, t.pos.y], exit: [m.exit.x, m.exit.y], camps: &camps, tier };
     let tac = tacmap::build(&inp, &tac_rules(&run.cat, &cfg), run.save.sector_seed() as u32);
     intel.over_t = vec![0.0; tac.overlooks.len()];
     intel.used = vec![false; tac.overlooks.len()];
@@ -441,7 +453,7 @@ pub fn field_step(
         }
         let many = |k: usize, one: &str, more: &str| (k > 0).then(|| format!("{k} {}", if k > 1 { more } else { one }));
         let parts: Vec<String> = [many(camps, "campo", "campi"), many(groups, "gruppo in movimento", "gruppi in movimento"), many(caches, "deposito nascosto", "depositi nascosti")].into_iter().flatten().collect();
-        let l = if parts.is_empty() { "nessuno in vista, la zona è tranquilla.".to_owned() } else { format!("{} segnati sulla mappa.", parts.join(", ")) };
+        let l = if parts.is_empty() { "nessuno in vista, la zona è tranquilla.".to_owned() } else { format!("{} {} sulla mappa.", parts.join(", "), if camps + groups + caches == 1 { "segnato" } else { "segnati" }) };
         lines.push((who, format!("Ricognizione dall'altura: {l}")));
     }
     // ---- the caches: whoever of ours walks over one takes it
@@ -545,7 +557,7 @@ pub fn field_step(
 }
 
 /// On the ground: the overlooks near or explored (a blue triangle), the caches near or found (a gold diamond), the
-/// mines seen (a red cross).
+/// mines seen (a red cross in a ring).
 pub fn field_draw(intel: Res<Intel>, run: Res<CampaignRun>, tac: Option<Res<TacMap>>, map: Option<Res<VoxelMap>>, fog: Option<Res<Fog>>, tanks: Query<&Tank>, mut gizmos: Gizmos) {
     let (Some(tac), Some(map), Ok(t)) = (tac, map, tanks.single()) else { return };
     let flat = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
@@ -566,6 +578,7 @@ pub fn field_draw(intel: Res<Intel>, run: Res<CampaignRun>, tac: Option<Res<TacM
         let g = Vec3::new(mn.at.x, ground_y(&map, mn.at) + 0.3, mn.at.y);
         gizmos.line(g + Vec3::new(-1.0, 0.0, -1.0), g + Vec3::new(1.0, 0.0, 1.0), red);
         gizmos.line(g + Vec3::new(-1.0, 0.0, 1.0), g + Vec3::new(1.0, 0.0, -1.0), red);
+        gizmos.circle(Isometry3d::new(g, flat), 1.8, red);
     }
 }
 
@@ -599,6 +612,9 @@ mod tests {
         assert_eq!(m.iter().filter(|&&c| c == 1).count(), 2 * 3, "x 8..10, z 2..5");
         assert_eq!(m[8 + 10 * 2], 1);
         assert_eq!(m[7 + 10 * 2], 0);
+        let t = cell_mask(4, &[[1, 2], [-1, 0], [3, 4]]);
+        assert_eq!(t.iter().filter(|&&c| c == 1).count(), 1, "only the cell on the map");
+        assert_eq!(t[1 + 4 * 2], 1);
     }
 
     #[test]

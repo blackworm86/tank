@@ -282,7 +282,8 @@ pub fn draw(recon: Res<Recon>, map: Option<Res<VoxelMap>>, inf: Option<Res<Infan
 
 /// The automatic run (`--campaign`): squad 1 walks to the overlook nearest the tank, one man staying by the tank for the
 /// radio (the survey on the console), then
-/// goes on recon ahead of the tank; a screenshot, `porting-campagna-d4-ricognizione.png`.
+/// goes on recon ahead of the tank; a screenshot, `porting-campagna-d4-ricognizione.png`; then the road's mines within
+/// 70 m of the tank are marked (the test only) and shot with the camera pulled back, `porting-campagna-d4-mine.png`.
 #[allow(clippy::too_many_arguments)]
 pub fn auto_recon(
     mut commands: Commands,
@@ -290,11 +291,12 @@ pub fn auto_recon(
     cfg: Res<GameConfig>,
     run: Res<CampaignRun>,
     play: Res<SectorPlay>,
-    intel: Res<super::intel::Intel>,
+    mut intel: ResMut<super::intel::Intel>,
     tac: Option<Res<crate::world::tacmap::TacMap>>,
     (map, inf): (Option<Res<VoxelMap>>, Option<ResMut<Infantry>>),
     mut recon: ResMut<Recon>,
     tanks: Query<&Tank>,
+    mut cams: Query<&mut crate::presentation::camera::RtsCamera>,
     mut st: Local<(u8, f32, usize)>,
 ) {
     use bevy::render::view::screenshot::{Screenshot, save_to_disk};
@@ -339,6 +341,27 @@ pub fn auto_recon(
             commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path.clone()));
             println!("rustline campagna: screenshot {}", path.display());
             println!("rustline campagna: prova, in ricognizione: {:?}", recon.on.get(s).cloned().flatten().map(|o| (o.halt, o.ahead)));
+            (st.0, st.1) = (3, now);
+        }
+        3 if now - st.1 > 1.0 => {
+            // the road's mines near the tank marked, as a scout would (the test only): their crosses on the ground
+            println!("rustline campagna: prova, {} strettoie, mine sulle strade a {:?} m dal carro", tac.chokes.len(), intel.mines.iter().map(|m| m.at.distance(t.pos).round()).collect::<Vec<_>>());
+            let mut k = 0;
+            for mn in intel.mines.iter_mut().filter(|mn| !mn.dead && mn.at.distance(t.pos) < 70.0) {
+                mn.seen = true;
+                k += 1;
+            }
+            println!("rustline campagna: prova, {k} mine segnate entro 70 m");
+            // the camera pulled back (as the wheel would) to take them in with the tank
+            for mut c in &mut cams {
+                c.dist = cfg.camera.dist_max_m.min(130.0);
+            }
+            (st.0, st.1) = (4, now);
+        }
+        4 if now - st.1 > 1.5 => {
+            let path = dir.join("porting-campagna-d4-mine.png");
+            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path.clone()));
+            println!("rustline campagna: screenshot {}", path.display());
             st.0 = 9;
             recon.auto_done = true;
         }
