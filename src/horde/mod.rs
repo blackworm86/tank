@@ -12,12 +12,11 @@
 //! Sub-phase (a): they exist and drive. They patrol their band's waypoints and, once their band knows of the enemy (or
 //! one on its own sees the tank, `enemySpot`), drive toward it and stop at their standoff.
 //!
-//! Sub-phase (b): they are hit ([`hit`]) through their plates ([`armour`]): the tank's rounds directly and by their
+//! Sub-phase (b): they are hit ([`hit`]) through their plates ([`crate::systems::armour`]): the tank's rounds directly and by their
 //! splash, our men's rifles and the coax; a broken track stops them, a damaged engine slows them, they burn, and a
 //! destroyed one is a burning wreck for `wreck_s`. They do not shoot yet and have no ways of their own (circling,
 //! unloading, the hull-down post): (c) and (d).
 
-pub mod armour;
 pub mod drive;
 pub mod hit;
 pub mod path;
@@ -38,6 +37,7 @@ use crate::{
     },
     world::VoxelMap,
 };
+use crate::systems::hittable::{HitSet, Hittable, HittablePlugin};
 use drive::{Ask, Drive, DriveRules, Hull, Other};
 
 /// The Horde's vehicle kinds, in the JS's order (`GAL_VEH`).
@@ -189,10 +189,8 @@ pub struct Veh {
     pub roll: f32,
     /// The turret's bearing in the world, radians.
     pub turret_yaw: f32,
-    /// Hit points.
-    pub hp: f32,
-    /// Its most hit points.
-    pub max_hp: f32,
+    /// Its hit points, plates' entry, components and death (the shared "hit and destroyed"; its id is `d.id`).
+    pub hit: Hittable,
     /// Its tier.
     pub tier: u8,
     /// Its band.
@@ -209,17 +207,6 @@ pub struct Veh {
     pub path_t: f32,
     /// Seconds to its next thought.
     pub think: f32,
-    /// Its components (tracks, engine, gun, crew) and its fire.
-    pub comps: armour::Comps,
-    /// When it was destroyed (fight seconds): a wreck since.
-    pub dead_t: Option<f32>,
-}
-
-impl Veh {
-    /// Whether it is a wreck on the field at `now`: destroyed less than `wreck_s` ago.
-    pub fn wreck(&self, now: f32, wreck_s: f32) -> bool {
-        self.dead_t.is_some_and(|t| now - t < wreck_s)
-    }
 }
 
 /// The Horde's vehicles in the fight.
@@ -234,9 +221,9 @@ pub struct Fleet {
     /// The drive's rules.
     pub rules: Option<DriveRules>,
     /// The armour's rules and each kind's plates, read at the first hit's step.
-    pub arm: Option<armour::ArmRules>,
+    pub arm: Option<crate::systems::armour::ArmRules>,
     /// See `arm`.
-    pub plates: Vec<armour::Plates>,
+    pub plates: Vec<crate::systems::armour::Plates>,
     /// Seconds a wreck stays (`horde.wreck_s`).
     pub wreck_s: f32,
     /// The fight's clock at the last step, seconds.
@@ -362,7 +349,7 @@ fn ways(c: &Content, all: &[Other]) -> Ways {
 fn others(vehs: &[Veh], tank: Option<(&Tank, f32)>, now: f32, wreck_s: f32) -> Vec<Other> {
     let mut out: Vec<Other> = vehs
         .iter()
-        .filter(|v| v.hp > 0.0 || v.dead_t.is_some_and(|t| now - t < wreck_s))
+        .filter(|v| v.hit.alive() || v.hit.wreck(now, wreck_s))
         .map(|v| Other { id: v.d.id, pos: v.d.pos, rad: v.d.rad, going: v.d.moving && v.d.vs.abs() > 0.2, underway: v.d.pi < v.d.path.len(), tank: false })
         .collect();
     if let Some((t, rad)) = tank {
@@ -432,8 +419,7 @@ pub fn spawn_asked(content: Option<Res<Content>>, map: Option<Res<VoxelMap>>, mu
             pitch: 0.0,
             roll: 0.0,
             turret_yaw: face,
-            hp,
-            max_hp: hp,
+            hit: Hittable::new(id, &def.id, def.tracked(), hp, def.rad, 2.8),
             tier: s.tier,
             band: s.band,
             wps: if s.wps.is_empty() { vec![p] } else { s.wps },
@@ -442,8 +428,6 @@ pub fn spawn_asked(content: Option<Res<Content>>, map: Option<Res<VoxelMap>>, mu
             dest: None,
             path_t: now - 9.0,
             think,
-            comps: armour::Comps::default(),
-            dead_t: None,
         });
     }
 }
@@ -464,7 +448,7 @@ pub fn think(time: Res<Time>, cfg: Res<GameConfig>, mut fleet: ResMut<Fleet>, ba
     let defs = fleet.defs.clone();
     let rolls: Vec<f32> = (0..fleet.vehs.len() * 2).map(|_| fleet.roll()).collect();
     for (i, v) in fleet.vehs.iter_mut().enumerate() {
-        if v.hp <= 0.0 {
+        if !v.hit.alive() {
             continue;
         }
         v.think -= dt;
@@ -532,12 +516,12 @@ pub fn drive_all(time: Res<Time>, cfg: Res<GameConfig>, mut fleet: ResMut<Fleet>
     let n = fleet.vehs.len();
     let mut backs = Vec::new();
     for i in 0..n {
-        if fleet.vehs[i].hp <= 0.0 {
+        if !fleet.vehs[i].hit.alive() {
             continue;
         }
         let all = others(&fleet.vehs, tank.map(|t| (t, tank_rad)), now, fleet.wreck_s);
         let def = &defs[fleet.vehs[i].kind];
-        let slow = fleet.arm.as_ref().map_or(1.0, |a| fleet.vehs[i].comps.speed_k(a, now));
+        let slow = fleet.arm.as_ref().map_or(1.0, |a| fleet.vehs[i].hit.comps.speed_k(a, now));
         let hull = Hull { top: def.speed * slow, turn: def.hull_turn_move.unwrap_or((hull_turn * 1.4).max(60.0)).to_radians(), tracked: def.tracked() };
         let v = &mut fleet.vehs[i];
         let (ask, back) = drive::drive_along(&*map, &r, &mut v.d, hull, &all, dt);
@@ -576,7 +560,7 @@ pub fn drive_all(time: Res<Time>, cfg: Res<GameConfig>, mut fleet: ResMut<Fleet>
     }
     // hulls never sit inside one another: overlapping ones push apart (the command tank stands firm)
     for i in 0..n {
-        if fleet.vehs[i].hp <= 0.0 {
+        if !fleet.vehs[i].hit.alive() {
             continue;
         }
         let all = others(&fleet.vehs, tank.map(|t| (t, tank_rad)), now, fleet.wreck_s);
@@ -599,7 +583,7 @@ pub fn drive_all(time: Res<Time>, cfg: Res<GameConfig>, mut fleet: ResMut<Fleet>
     // and the men out from under the hulls (a man walking to a point clear of it is passing by)
     for q in inf.squads.iter_mut() {
         for x in q.soldiers.iter_mut().filter(|x| x.alive()) {
-            for v in fleet.vehs.iter().filter(|v| v.hp > 0.0 || v.wreck(now, fleet.wreck_s)) {
+            for v in fleet.vehs.iter().filter(|v| v.hit.alive() || v.hit.wreck(now, fleet.wreck_s)) {
                 let dv = x.pos - v.d.pos;
                 let rr = v.d.rad + 0.4;
                 let d2 = dv.length_squared();
@@ -618,7 +602,12 @@ pub struct HordePlugin;
 
 impl Plugin for HordePlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Fleet>().init_resource::<hit::Hulls>().add_systems(Update, (spawn_asked, think, drive_all, hit::take_hits, view::sync).chain());
+        if !app.is_plugin_added::<HittablePlugin>() {
+            app.add_plugins(HittablePlugin);
+        }
+        app.init_resource::<Fleet>()
+            .add_systems(Update, (spawn_asked, think, drive_all).chain().before(HitSet::Relay))
+            .add_systems(Update, (hit::take_hits.in_set(HitSet::Take), view::sync).chain());
     }
 }
 

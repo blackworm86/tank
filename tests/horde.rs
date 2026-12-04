@@ -1,21 +1,26 @@
 //! P15 (b), the Horde's vehicles hit: the player's men fire at a vehicle they see and their hits come back for its
 //! plates; the coax picks a vehicle on its line; a shell bursting on a vehicle goes through its plates (a bike's 4 mm
 //! side does not stop the tank's HE), a destroyed vehicle is a wreck and a kill, and the Chief's tank's end is on the
-//! radio. On flat ground with the men and the vehicles set by hand; the shipped values.
+//! radio. P15 (b2): an obstacle of the map (an entity with a `Hittable`) is hit the same way and its end sent as
+//! `Destroyed`. On flat ground with the men and the vehicles set by hand; the shipped values.
 
 use std::path::PathBuf;
 
-use bevy::{ecs::system::RunSystemOnce, prelude::*};
+use bevy::{
+    ecs::{message::Messages, system::RunSystemOnce},
+    prelude::*,
+};
 use rustline::{
     config::GameConfig,
     content::data::{Content, load},
     horde::{
         Fleet, Veh, VehDef,
         drive::Drive,
-        hit::{Burst, Hulls, take_hits},
+        hit::take_hits,
     },
     systems::{
         combat::{Battle, HullMark, Rules},
+        hittable::{Burst, Destroyed, Hittable, Hulls, PROP_BASE, SmallHit, props_take_hits, relay},
         infantry::{Infantry, Side, Soldier, Squad},
         pathing::NavGrid,
         tank::{Ground, Tank},
@@ -95,8 +100,7 @@ fn world_with(cfg: &GameConfig, c: &Content, kind: &str) -> World {
         pitch: 0.0,
         roll: 0.0,
         turret_yaw: 0.0,
-        hp: def.hp,
-        max_hp: def.hp,
+        hit: Hittable::new(4, &def.id, def.tracked(), def.hp, def.rad, 2.8),
         tier: 1,
         band: None,
         wps: vec![Vec2::new(100.0, 100.0)],
@@ -105,8 +109,6 @@ fn world_with(cfg: &GameConfig, c: &Content, kind: &str) -> World {
         dest: None,
         path_t: 0.0,
         think: 1.0,
-        comps: Default::default(),
-        dead_t: None,
     };
     let mut w = World::new();
     let mut fleet = Fleet::default();
@@ -117,7 +119,22 @@ fn world_with(cfg: &GameConfig, c: &Content, kind: &str) -> World {
     w.insert_resource(cfg.clone());
     w.insert_resource(c.clone());
     w.insert_resource(Time::<()>::default());
+    w.init_resource::<Messages<Burst>>();
+    w.init_resource::<Messages<SmallHit>>();
+    w.init_resource::<Messages<Destroyed>>();
     w
+}
+
+/// A burst queued by the gun's flight, passed on and taken by the vehicles.
+fn burst(w: &mut World, b: Burst) {
+    w.resource_mut::<Hulls>().bursts.push(b);
+    w.run_system_once(relay).unwrap();
+    w.run_system_once(take_hits).unwrap();
+}
+
+fn destroyed(w: &World) -> Vec<Destroyed> {
+    let m = w.resource::<Messages<Destroyed>>();
+    m.get_cursor().read(m).cloned().collect()
 }
 
 #[test]
@@ -125,24 +142,52 @@ fn a_shell_on_a_bike_destroys_it_a_wreck_and_a_kill_and_the_chiefs_tank_is_on_th
     let (cfg, c) = shipped();
     let mut w = world_with(&cfg, &c, "bike");
     // a HE round flying +x into the bike's side
-    w.resource_mut::<Hulls>().bursts.push(Burst { at: Vec3::new(99.0, 0.9, 100.0), on: Some(4), vel: Vec3::new(300.0, -5.0, 0.0), range: 60.0, pierce: false });
-    w.run_system_once(take_hits).unwrap();
+    burst(&mut w, Burst { at: Vec3::new(99.0, 0.9, 100.0), on: Some(4), vel: Vec3::new(300.0, -5.0, 0.0), range: 60.0, pierce: false });
     let f = w.resource::<Fleet>();
-    assert!(f.vehs[0].hp <= 0.0 && f.vehs[0].dead_t.is_some(), "{} hp left", f.vehs[0].hp);
-    assert!(f.vehs[0].wreck(1.0, f.wreck_s) && !f.vehs[0].wreck(f.wreck_s + 1.0, f.wreck_s), "a wreck for wreck_s");
+    let h = &f.vehs[0].hit;
+    assert!(!h.alive() && h.dead_t.is_some(), "{} hp left", h.hp);
+    assert!(h.wreck(1.0, f.wreck_s) && !h.wreck(f.wreck_s + 1.0, f.wreck_s), "a wreck for wreck_s");
     assert_eq!(w.resource::<Battle>().kills, 1);
-    assert!(w.resource::<Hulls>().marks.is_empty() && w.resource::<Battle>().hulls.is_empty(), "no longer a target");
+    assert_eq!(destroyed(&w).iter().map(|d| (d.id, d.kind.as_str())).collect::<Vec<_>>(), vec![(4, "bike")]);
+    assert!(w.resource::<Hulls>().marks.is_empty(), "no longer a target");
 
     // the Chief's tank: its front shrugs a HE round off
     let mut w = world_with(&cfg, &c, "boss");
-    let hp0 = w.resource::<Fleet>().vehs[0].hp;
-    w.resource_mut::<Hulls>().bursts.push(Burst { at: Vec3::new(100.0, 1.0, 104.0), on: Some(4), vel: Vec3::new(0.0, -2.0, -300.0), range: 60.0, pierce: false });
-    w.run_system_once(take_hits).unwrap();
-    let left = w.resource::<Fleet>().vehs[0].hp;
+    let hp0 = w.resource::<Fleet>().vehs[0].hit.hp;
+    burst(&mut w, Burst { at: Vec3::new(100.0, 1.0, 104.0), on: Some(4), vel: Vec3::new(0.0, -2.0, -300.0), range: 60.0, pierce: false });
+    let left = w.resource::<Fleet>().vehs[0].hit.hp;
     assert!(left > hp0 * 0.9, "a HE round on 100 mm sloped: a scratch ({hp0} -> {left})");
+    w.run_system_once(relay).unwrap();
     assert_eq!(w.resource::<Battle>().hulls.len(), 1, "marked for the men's fire");
     // and when it dies the radio says so
-    w.resource_mut::<Fleet>().vehs[0].hp = 0.0;
+    w.resource_mut::<Fleet>().vehs[0].hit.hp = 0.0;
     w.run_system_once(take_hits).unwrap();
     assert!(w.resource::<Battle>().radio.iter().any(|r| r.text == "Il Carro del Capo è in fiamme!"));
+}
+
+#[test]
+fn an_obstacle_of_the_map_is_hit_the_same_way_and_its_end_is_sent() {
+    let (cfg, c) = shipped();
+    let mut w = world_with(&cfg, &c, "bike");
+    // a barrel (no armour entry: the light class) 30 m off the bike, and a car wreck behind it
+    let barrel = w.spawn((Hittable::new(PROP_BASE, "barrel", false, 30.0, 0.5, 1.0), Transform::from_xyz(130.0, 0.0, 100.0))).id();
+    let car = w.spawn((Hittable::new(PROP_BASE + 1, "car_wreck", false, 400.0, 2.0, 1.5), Transform::from_xyz(160.0, 0.0, 100.0))).id();
+    w.run_system_once(props_take_hits).unwrap();
+    let ids: Vec<u32> = w.resource::<Hulls>().marks.iter().map(|m| m.id).collect();
+    assert!(ids.contains(&PROP_BASE) && ids.contains(&(PROP_BASE + 1)), "both marked for the gun: {ids:?}");
+    // a HE round on the barrel
+    w.resource_mut::<Hulls>().bursts.push(Burst { at: Vec3::new(129.6, 0.5, 100.0), on: Some(PROP_BASE), vel: Vec3::new(300.0, 0.0, 0.0), range: 50.0, pierce: false });
+    w.run_system_once(relay).unwrap();
+    w.run_system_once(props_take_hits).unwrap();
+    assert!(!w.get::<Hittable>(barrel).unwrap().alive(), "the barrel is gone");
+    assert!(w.get::<Hittable>(car).unwrap().alive() && w.get::<Hittable>(car).unwrap().hp == 400.0, "the car 30 m off: out of the splash");
+    assert_eq!(destroyed(&w).iter().map(|d| d.id).collect::<Vec<_>>(), vec![PROP_BASE]);
+    assert!(!w.resource::<Hulls>().marks.iter().any(|m| m.id == PROP_BASE), "no longer marked");
+    // the men's rounds on the car come back to it, not to the vehicles
+    w.resource_mut::<Battle>().hull_hits.push(rustline::systems::combat::HullHit { id: PROP_BASE + 1, from: Vec3::new(150.0, 1.5, 100.0), to: Vec3::new(160.0, 1.0, 100.0), damage: 20.0 });
+    w.run_system_once(relay).unwrap();
+    w.run_system_once(props_take_hits).unwrap();
+    w.run_system_once(take_hits).unwrap();
+    assert!(w.get::<Hittable>(car).unwrap().hp < 400.0, "a rifle round scratches the wreck");
+    assert_eq!(w.resource::<Fleet>().vehs[0].hit.hp, w.resource::<Fleet>().vehs[0].hit.max_hp, "the bike untouched");
 }
