@@ -508,7 +508,7 @@ pub fn spawn_asked(content: Option<Res<Content>>, map: Option<Res<VoxelMap>>, mu
 fn foe_at(f: &fire::Foe, tank: Option<&Tank>, inf: &Infantry) -> Option<Vec2> {
     match *f {
         fire::Foe::Tank => tank.map(|t| t.pos),
-        fire::Foe::Man(s, i) => inf.squads.get(s).and_then(|q| q.soldiers.get(i)).filter(|m| m.alive()).map(|m| m.pos),
+        fire::Foe::Man(s, i) => inf.squads.get(s).and_then(|q| q.soldiers.get(i)).filter(|m| m.on_field()).map(|m| m.pos),
         fire::Foe::Point(p) => Some(p),
     }
 }
@@ -892,7 +892,7 @@ pub fn drive_all(
     }
     // and the men out from under the hulls (a man walking to a point clear of it is passing by)
     for q in inf.squads.iter_mut() {
-        for x in q.soldiers.iter_mut().filter(|x| x.alive()) {
+        for x in q.soldiers.iter_mut().filter(|x| x.afoot()) {
             for v in fleet.vehs.iter().filter(|v| v.hit.alive() || v.hit.wreck(now, fleet.wreck_s)) {
                 let dv = x.pos - v.d.pos;
                 let rr = v.d.rad + 0.4;

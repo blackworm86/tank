@@ -371,7 +371,7 @@ pub fn step(tr: &mut Trades, r: &Ctx, b: &mut Battle, inf: &mut Infantry, tank: 
     // our own: the men alive, the tank while it lives
     let mut foes: Vec<Foe> = Vec::new();
     for q in inf.squads.iter().filter(|q| q.side == Side::Player) {
-        for m in q.soldiers.iter().filter(|m| m.alive()) {
+        for m in q.soldiers.iter().filter(|m| m.on_field()) {
             foes.push(Foe { at: m.pos, chest: Vec3::new(m.pos.x, m.y + 1.1, m.pos.y), hull: false });
         }
     }

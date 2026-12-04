@@ -253,7 +253,7 @@ pub fn aim_fire(
                 }
             }
             for (s, q) in inf.squads.iter().enumerate().filter(|(_, q)| q.side == Side::Player) {
-                for (i, m) in q.soldiers.iter().enumerate().filter(|(_, m)| m.alive()) {
+                for (i, m) in q.soldiers.iter().enumerate().filter(|(_, m)| m.on_field()) {
                     let at = Vec3::new(m.pos.x, m.y + cc.eye_m, m.pos.y);
                     let d = m.pos.distance(v.d.pos);
                     if d <= w.range && sees(&inf.nav, eye, at) {
@@ -384,7 +384,7 @@ pub fn fly_rounds(
                 bursts.push((p, *r, None, true));
                 return false;
             }
-            let man = inf.squads.iter().filter(|q| q.side == Side::Player).flat_map(|q| q.soldiers.iter()).any(|m| m.alive() && Vec3::new(m.pos.x, m.y + 0.9, m.pos.y).distance_squared(p) < 0.55);
+            let man = inf.squads.iter().filter(|q| q.side == Side::Player).flat_map(|q| q.soldiers.iter()).any(|m| m.on_field() && Vec3::new(m.pos.x, m.y + 0.9, m.pos.y).distance_squared(p) < 0.55);
             if man {
                 bursts.push((p, *r, None, false));
                 return false;

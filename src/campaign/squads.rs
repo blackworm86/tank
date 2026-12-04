@@ -77,6 +77,7 @@ pub fn place_squads(
     battle: Option<Res<Battle>>,
     tanks: Query<&Tank>,
     mut link: ResMut<SquadLink>,
+    trs: Option<ResMut<crate::systems::transport::Transports>>,
 ) {
     let (Some(map), Some(mut inf), Some(_)) = (map, inf, battle) else { return };
     if link.placed {
@@ -91,6 +92,7 @@ pub fn place_squads(
     }
     let back = Vec2::new(t.heading.sin(), t.heading.cos());
     let side = Vec2::new(back.y, -back.x);
+    let mut trs = trs;
     for s in 0..carry.squads.len() {
         let want = squad_roles(&run.cat, &carry, s, &roles);
         let n = want.iter().flatten().count();
@@ -127,6 +129,12 @@ pub fn place_squads(
                     k += 1;
                 }
                 _ => idx.push(None),
+            }
+        }
+        // its jeep or half-track comes down beside it (crate::systems::transport)
+        if let (Some(i), Some(trs)) = (at, trs.as_deref_mut()) {
+            for m in carry.squads[s].mem.iter().filter(|m| super::barracks::TRANSPORTS.contains(&m.kind.as_str())) {
+                trs.ask(i, &m.kind);
             }
         }
         link.links.push((at.unwrap_or(usize::MAX), s, idx));
