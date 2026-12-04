@@ -40,10 +40,11 @@ pub struct Plan {
     pub wires: Vec<Wire>,
 }
 
-/// Places the sites and flattens their pads (js `wgSites`): before the hollows fill.
-pub fn place_sites(land: &mut Relief, b: &BuildCfg, seed: u32, water_level_m: f64) -> Vec<Site> {
+/// Places the sites and flattens their pads (js `wgSites`): before the hollows fill. `camps` the campaign sector's
+/// camps (`world.camp_count` when `None`).
+pub fn place_sites(land: &mut Relief, b: &BuildCfg, seed: u32, water_level_m: f64, camps: Option<u32>) -> Vec<Site> {
     let mut rng = LandRng::new(seed ^ 0x0051_73e5);
-    let counts = SiteCounts { outposts: 2, camps: b.camp_count.max(0.0).round() as u32, exit: false, camp_high_k: b.camp_high_k };
+    let counts = SiteCounts { outposts: 2, camps: camps.unwrap_or(b.camp_count.max(0.0).round() as u32), exit: false, camp_high_k: b.camp_high_k };
     sites::place(land, &counts, &mut rng, water_level_m)
 }
 

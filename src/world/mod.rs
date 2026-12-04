@@ -289,7 +289,7 @@ pub fn generate_map_staged(cfg: &GameConfig, seed: u32, pick: &MapPick, stage: &
     // phase 9c: the sites and their pads before the hollows fill, the buildings' plan after (it levels their ground)
     let wl = cfg.relief.water_level_m;
     stage(1);
-    let sites = if pick.is_test() { Vec::new() } else { layout::place_sites(&mut land, &cfg.build, seed, wl) };
+    let sites = if pick.is_test() { Vec::new() } else { layout::place_sites(&mut land, &cfg.build, seed, wl, pick.camps) };
     let dims = cfg.world.dims(land.n as u32);
     let fine_f = (1.0 / cfg.world.voxel_m).round() as i32;
     // phase 9d: the roads and their fords after the sites, before the hollows (which leave roads and pads dry)

@@ -1543,6 +1543,16 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   - **Prova**: un test deterministico (dieci bande allertate insieme: al massimo `ai_thinks` + 2 ricerche per passo
     nei primi 3 s; senza la regola sono 10), visto fallire togliendo la regola; i test dei percorsi cadono se il
     riuso dei buffer non azzera; la corsa di carico passa (media e p99 sotto 2 ms).
+- **Il bunker dei campi** (porting campagna, 2026-12-04; il coordinatore: "il bunker che distrugge il campo"). Dal JS
+  @`35266ce`: world.js `wgSites` (`P.camps`), biomes.js `buildCamp`, camps.js `campHouse` e `campStep`. La mappa di
+  un settore mette tanti siti "campo" quanti ne dice il suo SITREP (`MapPick::camps`, fino a quattro, nessuno nel
+  settore finale; fuori dalla campagna resta `world.camp_count`), ognuno con la sua casa di cemento in rovina. La
+  campagna mette le bande su quei siti, il più vicino alla partenza per primo; senza siti le mette lungo la via, come
+  prima. La casa è il bunker (`Bunker`): i voxel pieni della sua scatola, da mezzo metro sopra il piano fino a 6 m,
+  contati all'inizio. Quando ne resta in piedi meno di `camp_destroy_frac` (0,45), il campo è "distrutto!" e paga
+  `camp_destroy_k`. Ai file di porting-mappe: il campo `camps` di `MapPick` e il suo uso in `place_sites`. Prova:
+  `tests/camp_bunker.rs`, 2 test (i campi del SITREP con la loro casa, che cade sotto la soglia; senza settore resta
+  il numero di prima); la corsa `RUSTLINE_AUTO_BUNKER=1` (`porting-campagna-bunker.png`, `-bunker-distrutto.png`).
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

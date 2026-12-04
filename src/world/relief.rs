@@ -756,7 +756,7 @@ mod tests {
     use crate::world::geography::{Geo, MapPick, Shape, tests::map_cfg};
 
     fn pick(geo: Geo, shape: Shape) -> MapPick {
-        MapPick { biome: Some("desert".into()), layout: None, geos: Some(vec![geo]), shape, size_m: Some(96) }
+        MapPick { biome: Some("desert".into()), layout: None, geos: Some(vec![geo]), shape, size_m: Some(96), camps: None }
     }
 
     #[test]
@@ -827,7 +827,7 @@ mod tests {
     fn a_valley_stands_between_its_rock_walls() {
         let mut c = cfg();
         c.map_size_m = 224;
-        let p = MapPick { biome: Some("desert".into()), layout: None, geos: Some(vec![Geo::Ridges]), shape: Shape::Valley, size_m: Some(224) };
+        let p = MapPick { biome: Some("desert".into()), layout: None, geos: Some(vec![Geo::Ridges]), shape: Shape::Valley, size_m: Some(224), camps: None };
         let land = generate_with(&c, 1955, &p, &map_cfg());
         let n = land.n;
         let mean = |f: &dyn Fn(usize) -> bool| {

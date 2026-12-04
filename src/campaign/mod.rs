@@ -271,7 +271,10 @@ pub fn prepare_run(cli: &Cli, root: &Path, content: &Content, config: &mut GameC
 /// size to `newMap`).
 pub fn sector_pick(camp: &Camp, n: usize) -> Result<MapPick, String> {
     let s = camp.node_spec(n);
-    MapPick::from_ids(Some(&s.biome), Some(&s.layout), Some(&s.geos.join(",")), Some(&s.shape), Some(s.size))
+    let mut p = MapPick::from_ids(Some(&s.biome), Some(&s.layout), Some(&s.geos.join(",")), Some(&s.shape), Some(s.size))?;
+    // the sector's camps, each with its bunker (js world.js wgSites `P.camps`); the campaign mans up to four
+    p.camps = Some(if s.fin { 0 } else { s.camps.min(4) });
+    Ok(p)
 }
 
 /// What the automatic run carries out of its first sector, to try the barracks on: the APC's kit with its machine
@@ -316,6 +319,7 @@ impl Plugin for CampaignPlugin {
         app.add_plugins(crate::horde::HordePlugin);
         app.add_systems(Update, sector::auto_boss.after(sector::step).run_if(resource_exists::<CampaignRun>));
         app.add_systems(Update, sector::auto_sabotage.after(sector::step).run_if(resource_exists::<CampaignRun>));
+        app.add_systems(Update, sector::auto_bunker.after(sector::step).run_if(resource_exists::<CampaignRun>));
         app.init_resource::<screen::Hover>().init_resource::<economy::Scrap>().init_resource::<squads::SquadLink>().init_resource::<field::Hits>().init_resource::<Welcome>().init_resource::<sector::SectorPlay>().init_resource::<encounters::Encounters>().init_resource::<trails::SideTrail>().init_resource::<intel::Intel>().init_resource::<recon::Recon>().add_systems(
             Update,
             (apply_carry, restore_tank, squads::place_squads, sector_welcome, sector::setup, sector::step, sector::draw, pay_kills, horde_clock, watch_mission, screen::screen_input, field::shop_input, enter_sector, screen::draw_screen, screen::sector_line, screen::auto_run)

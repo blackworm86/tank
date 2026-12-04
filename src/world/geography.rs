@@ -378,6 +378,9 @@ pub struct MapPick {
     pub shape: Shape,
     /// The map's side, metres (`[relief] map_size_m` when `None`); rounded to 16 as the JS does.
     pub size_m: Option<u32>,
+    /// How many raider camps (a campaign sector's SITREP, js world.js `wgSites` `P.camps`); `world.camp_count` when
+    /// `None`.
+    pub camps: Option<u32>,
 }
 
 impl MapPick {
@@ -410,7 +413,7 @@ impl MapPick {
         };
         // a valley sector is 224 m across (js/campaign.js, js/content/base/leveltest.js)
         let size_m = size_m.or(if shape == Shape::Valley { Some(224) } else { None });
-        Ok(MapPick { biome: Some(biome.unwrap_or("desert").to_owned()), layout: layout.map(str::to_owned), geos, shape, size_m })
+        Ok(MapPick { biome: Some(biome.unwrap_or("desert").to_owned()), layout: layout.map(str::to_owned), geos, shape, size_m, camps: None })
     }
 
     /// True for the P1 test map.
@@ -625,7 +628,7 @@ pub(crate) mod tests {
         let m = map_cfg();
         let base = base();
         let mut rng = LandRng::new(1);
-        let pick = MapPick { biome: Some("forest".into()), layout: Some("city".into()), geos: Some(vec![Geo::River, Geo::Hills]), shape: Shape::Open, size_m: Some(210) };
+        let pick = MapPick { biome: Some("forest".into()), layout: Some("city".into()), geos: Some(vec![Geo::River, Geo::Hills]), shape: Shape::Open, size_m: Some(210), camps: None };
         let (p, spec) = preset(&base, &pick, &m, &mut rng);
         assert_eq!(spec.geos, vec![Geo::River, Geo::Hills]);
         assert_eq!(p.map_size_m, 208, "rounded to 16");
