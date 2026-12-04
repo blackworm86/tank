@@ -261,14 +261,19 @@ pub fn sector_pick(camp: &Camp, n: usize) -> Result<MapPick, String> {
 }
 
 /// What the automatic run carries out of its first sector, to try the barracks on: the APC's kit with its machine
-/// gunner fallen, the tank at 55 %, 600 scrap. Said on the console: it is a test's carry, not the game's.
+/// gunner fallen, the tank at 55 % with its armour a level up, the smoke and half its racks, 600 scrap. Said on the console: it is a test's carry, not the game's.
 fn auto_carry(cat: &Catalog, config: &GameConfig) -> Carry {
     let mut kit = config.infantry.squad.clone();
     let fallen = kit.iter().position(|k| k == "mg").map(|i| kit.remove(i));
     let mem = kit.iter().map(|k| CarryMan { kind: k.clone(), rank: 1, xp: 12.0, hp: 1.0, name: String::new() }).collect();
     let squad = run::CarrySquad { name: barracks::squad_name(cat, &kit), named: false, slots: kit, mem, fallen: fallen.into_iter().collect() };
-    println!("rustline campagna: corsa automatica, il carico di prova: 600 rottami, carro al 55%, una squadra con un caduto");
-    Carry { hp: 0.55, scrap: 600, squads: vec![squad], ..Carry::fresh(cat) }
+    // the tank as a sector left it: the armour a level up, the smoke mounted, the racks half empty
+    let mut lo = crate::systems::loadout::Loadout::new("c75");
+    lo.lv[4] = 1;
+    lo.owned.push("smoke".into());
+    lo.systems.push("smoke".into());
+    println!("rustline campagna: corsa automatica, il carico di prova: 600 rottami, carro al 55% (corazza +1, fumogeni, colpi 6/4), una squadra con un caduto");
+    Carry { hp: 0.55, scrap: 600, squads: vec![squad], loadout: Some(lo), ammo: vec![6, 4], ..Carry::fresh(cat) }
 }
 
 /// A save of `camp` at `at`, in (or just out of) sector `node`, carrying `carry`.
@@ -296,7 +301,7 @@ impl Plugin for CampaignPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<screen::Hover>().init_resource::<economy::Scrap>().init_resource::<squads::SquadLink>().init_resource::<field::Hits>().init_resource::<Welcome>().init_resource::<sector::SectorPlay>().init_resource::<encounters::Encounters>().init_resource::<trails::SideTrail>().add_systems(
             Update,
-            (apply_carry, squads::place_squads, sector_welcome, sector::setup, sector::step, sector::draw, pay_kills, horde_clock, watch_mission, screen::screen_input, field::shop_input, enter_sector, screen::draw_screen, screen::sector_line, screen::auto_run)
+            (apply_carry, restore_tank, squads::place_squads, sector_welcome, sector::setup, sector::step, sector::draw, pay_kills, horde_clock, watch_mission, screen::screen_input, field::shop_input, enter_sector, screen::draw_screen, screen::sector_line, screen::auto_run)
                 .chain()
                 .run_if(resource_exists::<CampaignRun>),
         )
@@ -309,6 +314,52 @@ impl Plugin for CampaignPlugin {
                 .run_if(resource_exists::<CampaignRun>),
         );
     }
+}
+
+/// The tank as it was carried (`state.carry`'s tank): once the interface has made the loadout, the carried one takes
+/// its place; once that is on the tank (`LoadoutLink::applied`), its racks and its share of integrity. Nothing carried
+/// (a run's first sector): the factory vehicle.
+#[allow(clippy::type_complexity)]
+fn restore_tank(
+    mut run: ResMut<CampaignRun>,
+    mut done: Local<u8>,
+    (lo, link): (Option<ResMut<crate::systems::loadout::Loadout>>, Option<Res<crate::presentation::interface::LoadoutLink>>),
+    mut guns: Query<&mut crate::systems::gunnery::Gun>,
+    cfg: Res<GameConfig>,
+    battle: Option<ResMut<Battle>>,
+) {
+    if *done == 2 || run.screen == ScreenMode::Travel {
+        return;
+    }
+    let Some(c) = run.save.carry.clone() else {
+        *done = 2;
+        return;
+    };
+    let Some(saved) = c.loadout.clone() else {
+        *done = 2;
+        return;
+    };
+    let Some(mut lo) = lo else { return };
+    if *done == 0 {
+        *lo = saved;
+        *done = 1;
+        return;
+    }
+    // the interface has put it on the tank: the racks and the integrity as they were
+    let (Some(link), Some(mut b)) = (link, battle) else { return };
+    if link.applied.as_ref().is_none_or(|a| a.1 != *lo) {
+        return;
+    }
+    if let Some(mut g) = guns.iter_mut().next() {
+        for (k, a) in g.ammo.iter_mut().enumerate() {
+            *a = c.ammo.get(k).copied().unwrap_or(0);
+        }
+        crate::systems::loadout::trim_ammo(&mut g.ammo, cfg.gun.ammo);
+    }
+    b.tank_hp = run::tank_hp_in(&c, f64::from(b.tank_max)) as f32;
+    run.tank_max = f64::from(b.tank_max);
+    println!("rustline campagna: il carro come era: {}, sistemi {:?}, colpi {:?}, {}/{} integrita'", lo.weapon, lo.systems, guns.iter().next().map(|g| g.ammo.clone()).unwrap_or_default(), b.tank_hp, b.tank_max);
+    *done = 2;
 }
 
 /// Once the fight is set: the tank's integrity is what it carried in, the run's scrap what it carried in.
@@ -447,6 +498,7 @@ fn watch_mission(
     link: Res<squads::SquadLink>,
     play: Res<sector::SectorPlay>,
     trail: Res<trails::SideTrail>,
+    (lo, guns): (Option<Res<crate::systems::loadout::Loadout>>, Query<&crate::systems::gunnery::Gun>),
     mission: Option<Res<Mission>>,
     battle: Option<Res<Battle>>,
     inf: Option<Res<Infantry>>,
@@ -531,6 +583,9 @@ fn watch_mission(
                 camps: play.camps_taken,
                 t: f64::from(m.t),
                 squads,
+                // the tank as it leaves: its loadout and racks go along
+                loadout: lo.as_deref().cloned(),
+                ammo: guns.iter().next().map(|g| g.ammo.clone()).unwrap_or_default(),
             };
             let carry = run::carry_out(&run.cat, &before, &r);
             for d in &link.deeds {

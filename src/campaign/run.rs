@@ -7,6 +7,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::catalog::Catalog;
+use crate::systems::loadout::Loadout;
 
 /// A soldier carried over: his kind, level, experience, the share of health a vehicle had, his name.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
@@ -56,11 +57,18 @@ pub struct Carry {
     pub lost: u32,
     /// Game seconds of the run so far.
     pub time: f64,
+    /// The tank's loadout (levels, weapons, systems) and the rounds in its racks (`state.carry`'s tank part): `None`
+    /// for a run's first sector, the factory vehicle.
+    #[serde(default)]
+    pub loadout: Option<Loadout>,
+    /// See `loadout`: each kind of round, in `[[shell]]` order.
+    #[serde(default)]
+    pub ammo: Vec<u32>,
 }
 
 impl Default for Carry {
     fn default() -> Self {
-        Self { hp: 1.0, scrap: 0, kills: 0, camps: 0, squads: Vec::new(), lost: 0, time: 0.0 }
+        Self { hp: 1.0, scrap: 0, kills: 0, camps: 0, squads: Vec::new(), lost: 0, time: 0.0, loadout: None, ammo: Vec::new() }
     }
 }
 
@@ -94,6 +102,10 @@ pub struct SectorResult {
     /// Each squad: its name, whether it was named, and each man: alive, within radio reach (or on board), and what he
     /// carries.
     pub squads: Vec<SquadOut>,
+    /// The tank's loadout and racks as it leaves (`None`: as it came in).
+    pub loadout: Option<Loadout>,
+    /// See `loadout`.
+    pub ammo: Vec<u32>,
 }
 
 /// A squad leaving a sector: its name, whether it was named, and each man: alive, within radio reach (or on board),
@@ -137,6 +149,8 @@ pub fn carry_out(cat: &Catalog, before: &Carry, r: &SectorResult) -> Carry {
         squads,
         lost,
         time: before.time + r.t,
+        loadout: r.loadout.clone().or_else(|| before.loadout.clone()),
+        ammo: if r.loadout.is_some() { r.ammo.clone() } else { before.ammo.clone() },
     }
 }
 
@@ -160,6 +174,29 @@ mod tests {
     }
 
     #[test]
+    fn the_tanks_loadout_and_racks_go_along_and_stay_when_nothing_is_said() {
+        let cat = base();
+        let mut lo = Loadout::new("c75");
+        lo.systems.push("smoke".into());
+        let before = Carry { loadout: Some(Loadout::new("c50")), ammo: vec![9], ..Carry::fresh(&cat) };
+        let r = SectorResult { tank_max: 300.0, tank_hp: 300.0, loadout: Some(lo.clone()), ammo: vec![3, 2], ..SectorResult::default() };
+        let c = carry_out(&cat, &before, &r);
+        assert_eq!((c.loadout, c.ammo), (Some(lo), vec![3, 2]));
+        let c = carry_out(&cat, &before, &SectorResult { tank_max: 300.0, ..SectorResult::default() });
+        assert_eq!((c.loadout, c.ammo), (Some(Loadout::new("c50")), vec![9]), "no loadout read: as it came in");
+        // an older save has neither: the factory vehicle
+        let old: Carry = toml::from_str("hp = 1.0
+scrap = 5
+kills = 0
+camps = 0
+squads = []
+lost = 0
+time = 0.0
+").unwrap();
+        assert_eq!((old.loadout, old.ammo.len()), (None, 0));
+    }
+
+    #[test]
     fn the_fallen_are_gone_and_those_out_of_reach_stay_behind() {
         let mut cat = base();
         cat.rules.insert("progression.xp_sector".into(), 5.0);
@@ -175,6 +212,7 @@ mod tests {
                 ("Alfa".into(), false, vec![(true, true, man("rifle")), (false, true, man("mg")), (true, false, man("medic"))]),
                 ("Bravo".into(), true, vec![(true, false, man("rifle"))]),
             ],
+            ..SectorResult::default()
         };
         let c = carry_out(&cat, &before, &r);
         assert_eq!(c.hp, 0.5);
