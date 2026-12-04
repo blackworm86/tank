@@ -302,6 +302,7 @@ pub struct CampaignPlugin;
 
 impl Plugin for CampaignPlugin {
     fn build(&self, app: &mut App) {
+        app.add_plugins(crate::horde::HordePlugin);
         app.init_resource::<screen::Hover>().init_resource::<economy::Scrap>().init_resource::<squads::SquadLink>().init_resource::<field::Hits>().init_resource::<Welcome>().init_resource::<sector::SectorPlay>().init_resource::<encounters::Encounters>().init_resource::<trails::SideTrail>().init_resource::<intel::Intel>().init_resource::<recon::Recon>().add_systems(
             Update,
             (apply_carry, restore_tank, squads::place_squads, sector_welcome, sector::setup, sector::step, sector::draw, pay_kills, horde_clock, watch_mission, screen::screen_input, field::shop_input, enter_sector, screen::draw_screen, screen::sector_line, screen::auto_run)
@@ -310,7 +311,7 @@ impl Plugin for CampaignPlugin {
         )
         .add_systems(
             Update,
-            (encounters::setup, trails::setup, encounters::step, trails::step, encounters::window_input, encounters::auto_scheda, encounters::draw_window, encounters::draw, trails::draw, intel::build_tac, intel::step, intel::field_step, intel::draw, intel::field_draw, recon::recon_key, recon::step, recon::draw, recon::auto_recon)
+            (encounters::setup, trails::setup, encounters::step, trails::step, encounters::window_input, encounters::auto_scheda, encounters::draw_window, encounters::draw, trails::draw, intel::build_tac, intel::step, intel::field_step, intel::draw, intel::field_draw, recon::recon_key, recon::step, recon::draw, recon::auto_recon, sector::auto_fleet)
                 .chain()
                 .after(sector::step)
                 .before(watch_mission)

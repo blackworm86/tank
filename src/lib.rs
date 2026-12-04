@@ -9,6 +9,7 @@ pub mod campaign;
 pub mod config;
 pub mod content;
 pub mod core;
+pub mod horde;
 pub mod presentation;
 pub mod systems;
 pub mod world;
