@@ -181,7 +181,7 @@ pub fn draw_soldiers(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut made: Local<HashMap<SoldierModel, Entity>>,
-    mut q: Query<(&mut Transform, &mut Visibility), With<SoldierModel>>,
+    mut q: Query<(&mut Transform, &mut Visibility, Option<&super::soldier_model::SoldierFitted>), With<SoldierModel>>,
 ) {
     let c = &cfg.command;
     let a = fixed.overstep_fraction();
@@ -196,8 +196,9 @@ pub fn draw_soldiers(
                 commands
                     .spawn((Transform::default(), Visibility::default(), key))
                     .with_children(|p| {
-                        p.spawn((Mesh3d(meshes.add(Cuboid::new(w, h, d))), MeshMaterial3d(mat), Transform::from_xyz(0.0, h * 0.5, 0.0)));
+                        p.spawn((super::tank_view::StandIn, Mesh3d(meshes.add(Cuboid::new(w, h, d))), MeshMaterial3d(mat), Transform::from_xyz(0.0, h * 0.5, 0.0)));
                         p.spawn((
+                            super::tank_view::StandIn,
                             Mesh3d(meshes.add(Cuboid::new(c.head_m, c.head_m, c.head_m))),
                             MeshMaterial3d(skin),
                             Transform::from_xyz(0.0, h + c.head_m * 0.5, 0.0),
@@ -205,12 +206,14 @@ pub fn draw_soldiers(
                     })
                     .id()
             });
-            let Ok((mut t, mut vis)) = q.get_mut(e) else { continue };
-            *vis = if m.alive() { Visibility::Inherited } else { Visibility::Hidden };
+            let Ok((mut t, mut vis, fitted)) = q.get_mut(e) else { continue };
+            // A man drawn from his model lies where he fell, his death played (src/presentation/soldier_model.rs);
+            // the boxes vanish.
+            *vis = if m.alive() || fitted.is_some() { Visibility::Inherited } else { Visibility::Hidden };
             let p = m.prev.lerp(m.pos, a);
             t.translation = Vec3::new(p.x, m.y, p.y);
             t.rotation = Quat::from_rotation_y(m.heading);
-            t.scale = Vec3::new(1.0, if m.crouch { c.crouch_k } else { 1.0 }, 1.0);
+            t.scale = Vec3::new(1.0, if m.crouch && fitted.is_none() { c.crouch_k } else { 1.0 }, 1.0);
         }
     }
 }

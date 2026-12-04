@@ -803,6 +803,30 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     - V3c: i mezzi dei predoni e le unità.
   - **Prova**: 5 test unitari (i nomi del contratto, i livelli che si vedono, l'unione di un pezzo nel telaio del
     padrone, la linea del cingolo, i pattini). Schermata `porting-v3-carro.png` (deserto, seme 1955): 137 fps.
+  - **Dove va il tempo** (misura chiesta dal direttore, in release, deserto seme 1955, due corse): tutto acceso
+    5,6-5,8 ms (≈ 175 fps); senza ombre 4,5-5,1; senza modello 4,7-5,0; senza SMAA 4,6-5,0; tutto spento 4,4. Ognuna
+    costa 0,5-1 ms, dentro il rumore della macchina (±1 ms): nessun colpevole solo. I 137-148 fps erano in sviluppo
+    (`--features dev`); i 220-270 della V1 erano un'altra mappa.
+- **Il raggio dei voxel attraversa tutta la mappa** (2026-12-04, accordo con porting-mappe per le mappe da 1 km):
+  i passi tra le celle sono almeno cx + cy + cz + 1 (`voxel_render::cell_steps`), `[render] max_cell_steps` resta il
+  minimo. Prova: un doctest; a 1 km non ancora vista, perché il magazzino dei mattoni si riempie prima (fase mappe).
+- **Parità visiva, V3b: i soldati animati** (2026-12-04, "Then the small ray-step commit, then V3b"; dal JS
+  @`35266ce`: js/soldiers.js soldierKit, makeAssetSoldier, soldierLayers, soldierAnimate).
+  - **Fuciliere, mitragliere, esploratore e predone sono i modelli Blender** (`[soldier_model] models`, i glb del
+    prototipo copiati in `assets/models/`): la scena col suo scheletro al posto delle scatole, a model_man_scale ×
+    fig_scale (1,1 × 1,3 da `data/`).
+  - **Due strati d'animazione come nel JS**: ogni clip due volte nel grafo, una per le gambe e una per il busto
+    (maschere sulle ossa di SOLDIER_UPPER), dissolte in 0,22 s. Dallo stato dell'uomo: morto, la morte (una delle due);
+    in moto, la camminata, la corsa oltre metà tra le due velocità, o la camminata accovacciata, col passo dalla
+    velocità; fermo, accovacciato o in piedi; dopo un colpo mira per 1,5 s, anche col busto mentre le gambe camminano.
+  - **I tre corpi per distanza** (BODY, BODY_LOD1 oltre 55 m, BODY_LOD2 oltre 115 m, `data/`). Un uomo col modello
+    resta dove cade, con la sua morte; le scatole restano per i ruoli senza modello.
+  - **Non ancora**: il colpo sopra la posa (la clip additiva `fire`), il busto girato e inclinato verso il bersaglio
+    (soldier_twist_rate), le facce piatte (flatShading del JS), l'animazione a frame alterni da lontano; gli altri
+    ruoli (radio, medico, i predoni speciali) quando il porting li ha.
+  - **Prova**: 3 test unitari (le clip dallo stato, la morte, i corpi per distanza). Schermate
+    `porting-v3-soldati.png` (deserto, seme 1955: la squadra e un predone, 196-204 fps) e
+    `porting-v3-soldati-riparo.png` (la corsa `--squad`: i tre al riparo, accovacciati contro il muro).
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre
