@@ -256,6 +256,11 @@ pub const LINKS: &[(&str, Src)] = &[
     ("build.tint_conc", Rule("world.tint_conc")),
     ("build.tint_adobe", Rule("world.tint_adobe")),
     ("build.tint_bin", Rule("world.tint_bin")),
+    // [fx]: the fire flipbooks baked in Blender (visual parity V4b, js/fxfire.js).
+    ("fx.flip", Rule("fire.fx_flip")),
+    ("fx.fire_hdr", Rule("fire.fx_fire_hdr")),
+    ("fx.flip_fps", Rule("fire.fx_flip_fps")),
+    ("fx.fire_occlude", Rule("fire.fx_fire_occlude")),
 ];
 
 /// The value a [`Src`] names, if `data/` has it.

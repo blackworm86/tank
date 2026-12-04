@@ -31,6 +31,9 @@ serde = { version = "1", features = ["derive"] }
 toml = "0.9"
 # Visual parity V3: a Blender model's extras (the running gear) are JSON (src/presentation/vehicle_model.rs).
 serde_json = "1"
+# Visual parity V4b: the fire flipbooks baked in Blender are WebP atlases (assets/fx/, from the JS's assets/fx/fx.js);
+# Bevy's image crate reads them with its webp feature, unified with the engine's (src/presentation/flipbook.rs).
+bevy_image = { version = "=0.20.1", default-features = false, features = ["webp"] }
 
 [features]
 # Daily work only: Bevy as a shared library, so a change relinks our crate and not the engine

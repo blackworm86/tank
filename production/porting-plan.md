@@ -999,6 +999,35 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   dello scafo. In più del JS: lo scafo non nasce su un tetto. I campi (`campExtras`), una banda di moto
   sulla strada (`patrolKinds`) e le ondate (`waveKinds`) li portano; seguono la banda, si fermano alla loro distanza.
   Scatole al posto dei modelli. Prova: `RUSTLINE_AUTO_FLEET=1`, `porting-orda-a-mezzi.png`.
+- **Parità visiva, V4b: fuoco dai flipbook, fumo come un volume** (2026-12-04; dal JS @`35266ce`: js/fxfire.js FXF_FS e
+  fxfDraw, js/particles.js pfxTexture e pfxLayer).
+  - **Il fuoco**: le fiamme sono i flipbook delle simulazioni di fluido fatte in Blender, gli stessi atlanti del JS
+    (`assets/fx/blaze_*` e `flame_*`, WebP, 64 fotogrammi). Ogni fiamma è un quadrato dritto sullo schermo che si
+    piega col vento e suona il suo atlante dalla sua fase a `fx_flip_fps`. Due fotogrammi sono fusi lungo il moto fra
+    loro, così 24 al secondo sembrano fluidi. Il fumo dell'atlante prende il sole da sei lati. La luce del fuoco passa
+    da rosso cupo ad arancio a bianco-giallo, più chiara del bianco (`fx_fire_hdr` 6): la prende il bloom della V4a.
+    Shader `spatial_fx_flipbook.wesl`, riga per riga dal JS.
+  - **Le fiamme di un fuoco**: i fuochi vicini (`fire_cluster_m`) fanno un gruppo. Un gruppo grande ha una vampa
+    (l'atlante `blaze`); poi fino a quattro lingue (l'atlante `flame`), ognuna con la sua fase e altezza.
+  - **Il fumo come un volume**: ogni sbuffo è una palla bitorzoluta. La normale viene dalla forma tonda e dai bozzi
+    dell'immagine (le 26 macchie del JS, stesso seme). La luce viene dall'alto e di lato: lo sbuffo è scuro nella sua
+    ombra, e il fumo nero resta grigio dove la luce lo prende. Sopra un fuoco la pancia si accende d'arancio, è più
+    denso al centro e sfuma nel colore della nebbia. Ogni sbuffo gira lento sul suo asse. I colori sono quelli del JS,
+    presi grezzi.
+  - **Le fiamme-sprite** (lampi, scintille, bagliore a terra): premoltiplicate come nel JS. Aggiungono luce e
+    scuriscono un poco quel che sta dietro (`fx_fire_occlude` 0,35), così si leggono anche sulla sabbia chiara.
+    Shader `spatial_fx_sprite.wesl`, uno per i due strati.
+  - **Scarti dal JS**: la nebbia si misura con la distanza dall'occhio, non con la profondità nella vista; i pixel
+    quasi trasparenti non sono scartati (non cambia il risultato); le WebP aggiungono la funzione `webp` di
+    `bevy_image`.
+  - **Non ancora**: le scie dei proiettili, gli sbuffi dei colpi a terra, l'anello di polvere dell'HE. Il direttore li
+    mette in coda come una piccola V4c, dopo la V5.
+  - **Prova**: 4 test unitari (le fiamme di un gruppo e la vampa, la fiamma in piedi che pende col vento, lo sbuffo
+    denso al centro e vuoto ai bordi, il quadrato girato che porta giro e calore). Schermate:
+    - `porting-v4b-fuoco.png`: la corsa `--fx`, la gamba della torre brucia con le fiamme dei flipbook e il fumo
+      grigio, chiaro in alto e scuro sotto;
+    - `porting-v4b-fumo.png`: la stessa, più tardi: la vampa bianco-calda e la colonna di fumo che il vento porta;
+    - `porting-v4b-scoppio.png`: lo scoppio sulla riva, il lampo e il fumo che sale.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

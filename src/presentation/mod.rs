@@ -23,6 +23,7 @@ pub mod trees_view;
 pub mod glow;
 pub mod tracer_view;
 pub mod props_view;
+pub mod flipbook;
 
 use std::{fmt::Write as _, fs};
 
@@ -142,6 +143,9 @@ impl Plugin for PresentationPlugin {
             .add_systems(FixedUpdate, tracer_view::catch_rounds.after(crate::systems::PlaySet::Combat).before(crate::systems::PlaySet::Shells))
             .add_systems(Update, (tracer_view::age_streaks, tracer_view::draw_tracers).chain())
             .add_systems(Last, tracer_view::tracer_shot);
+        // Visual parity V4b: fire and smoke from the flipbooks baked in Blender.
+        app.add_plugins(flipbook::FlipbookPlugin);
+        app.add_plugins(fx_view::FxViewPlugin);
         app.add_systems(Last, map_view::drive_map_run)
             .add_systems(PostUpdate, map_view::place_map_camera.before(bevy::transform::TransformSystems::Propagate));
         if let Some(render) = app.get_sub_app_mut(RenderApp) {
