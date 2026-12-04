@@ -23,7 +23,7 @@ use serde::Deserialize;
 use super::{
     formation::{Escort, FormationCfg},
     orders::{Sector, Stop, Task},
-    pathing::{NavGrid, PathCfg},
+    pathing::{NavGrid, PathCfg, TOP_GROUND},
 };
 use crate::world::VoxelMap;
 
@@ -414,7 +414,7 @@ impl Infantry {
     pub fn spawn(map: &VoxelMap, cfg: &InfantryCfg, roles: &[RoleDef], pc: &PathCfg, tank_pos: Vec2, heading: f32) -> Result<Self, String> {
         let nav = NavGrid::from_map(map, pc);
         let back = tank_pos - Vec2::new(heading.sin(), heading.cos()) * cfg.spawn_behind_m;
-        let ref_y = ground_y(map, back);
+        let ref_y = ground_ref(&nav, map, back);
         let mut soldiers: Vec<Soldier> = Vec::new();
         for (i, id) in cfg.squad.iter().enumerate() {
             let role = roles.iter().position(|r| &r.id == id).ok_or_else(|| format!("il ruolo {id} non c'è tra i [[role]]"))?;
@@ -442,7 +442,7 @@ impl Infantry {
         side: Side,
     ) -> Result<usize, String> {
         let r = roles.iter().position(|d| d.id == role).ok_or_else(|| format!("il ruolo {role} non c'è tra i [[role]]"))?;
-        let ref_y = ground_y(map, centre);
+        let ref_y = ground_ref(&self.nav, map, centre);
         let mut soldiers: Vec<Soldier> = Vec::new();
         for i in 0..n {
             let pos = spot_near(&self.nav, pc, map, centre, ref_y, i, cfg, &soldiers).unwrap_or(centre);
@@ -761,7 +761,8 @@ fn nav_ok(nav: &NavGrid, pc: &PathCfg, a: Vec2, b: Vec2) -> bool {
 #[allow(clippy::too_many_arguments)]
 fn spot_near(nav: &NavGrid, pc: &PathCfg, map: &VoxelMap, at: Vec2, ref_y: f32, i: usize, cfg: &InfantryCfg, others: &[Soldier]) -> Option<Vec2> {
     let r = cfg.spawn_ring_m + i as f32 * cfg.spawn_ring_step_m;
-    for k in 0..48 {
+    // Four rings, then four more for a centre on a building, whose ground lies past its walls (js spotNear: 8 rings).
+    for k in 0..96 {
         let a = i as f32 * 2.4 + k as f32 * 0.52;
         let rr = r + (k / 12) as f32 * cfg.spawn_ring_m;
         let p = at + Vec2::new(a.cos(), a.sin()) * rr;
@@ -775,6 +776,31 @@ fn spot_near(nav: &NavGrid, pc: &PathCfg, map: &VoxelMap, at: Vec2, ref_y: f32, 
         return Some(p);
     }
     None
+}
+
+/// The height men called up round `at` stand at (js spotNear): the ground there, or for a centre on something built
+/// (a roof, a wall's top) the top of the nearest bare ground within 12 cells, so that no man is put on the roof.
+fn ground_ref(nav: &NavGrid, map: &VoxelMap, at: Vec2) -> f32 {
+    let here = ground_y(map, at);
+    let Some(c) = nav.cell_at(at) else { return here };
+    let idx = |q: IVec2| q.x as usize + nav.n[0] * q.y as usize;
+    if nav.made[idx(c)] == TOP_GROUND {
+        return here;
+    }
+    let mut best: Option<(i32, f32)> = None;
+    for dz in -12..=12 {
+        for dx in -12..=12 {
+            let q = c + IVec2::new(dx, dz);
+            let d = dx * dx + dz * dz;
+            if q.x < 0 || q.y < 0 || q.x as usize >= nav.n[0] || q.y as usize >= nav.n[1] || nav.made[idx(q)] != TOP_GROUND {
+                continue;
+            }
+            if best.is_none_or(|(bd, _)| d < bd) {
+                best = Some((d, nav.top[idx(q)]));
+            }
+        }
+    }
+    best.map_or(here, |(_, y)| y)
 }
 
 /// The nearest free spot to `want`: rings of `claim_step_m` out to `claim_max_m`, a cell a soldier stands in, at least
