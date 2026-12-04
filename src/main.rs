@@ -100,6 +100,8 @@ fn main() -> ExitCode {
         app.insert_resource(c);
     }
     app.insert_resource(content);
+    // P14: `--quality` fixes the graphics quality; without it the game picks it by itself.
+    app.insert_resource(rustline::presentation::quality::QualityFixed(cli.quality.as_deref().and_then(rustline::presentation::quality::parse_level)));
     // In development the data reload with the game open (ADR-0002 §5); a release build reads them once.
     if cfg!(feature = "dev") {
         app.insert_resource(rustline::content::DataWatch::new(&data_dir, Some(&config_path), reload_s));
