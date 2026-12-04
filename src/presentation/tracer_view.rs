@@ -21,7 +21,7 @@ use crate::{
     presentation::camera::RtsCamera,
     systems::{
         combat::Battle,
-        fx::{Fx, FxCfg},
+        fx::{Fx, FxCfg, struck_at},
         gunnery::{Gun, muzzle},
         infantry::Side,
         tank::Tank,
@@ -94,7 +94,7 @@ pub fn rod(cfg: &FxCfg, s: &Streak) -> Option<(Vec3, Vec3, f32, f32)> {
 }
 
 /// Each fixed step, right after the fight: the rounds fired this step become streaks, the coax and the gun flash.
-pub fn catch_rounds(cfg: Res<GameConfig>, battle: Option<Res<Battle>>, tanks: Query<(&Tank, &Gun)>, mut streaks: ResMut<Streaks>, mut fx: ResMut<Fx>) {
+pub fn catch_rounds(cfg: Res<GameConfig>, battle: Option<Res<Battle>>, tanks: Query<(&Tank, &Gun)>, mut streaks: ResMut<Streaks>, mut fx: ResMut<Fx>, map: Option<Res<crate::world::VoxelMap>>) {
     let tank = tanks.iter().next();
     if let Some((t, gun)) = tank {
         if streaks.shots.is_some_and(|n| gun.shots > n) {
@@ -115,6 +115,11 @@ pub fn catch_rounds(cfg: Res<GameConfig>, battle: Option<Res<Battle>>, tanks: Qu
             }
             COAX_COL
         } else {
+            // where it struck the ground or a wall, a puff of what it struck (V4c, js tracer: bulletPuff; the coax
+            // throws none, as in coaxFx)
+            if let Some(s) = map.as_deref().and_then(|m| struck_at(m, &cfg.fx, tr.to, (tr.to - tr.from).normalize_or_zero())) {
+                fx.bullet_puff(&cfg.fx, tr.to, s);
+            }
             SIDE_COL[match tr.side {
                 Side::Player => 0,
                 Side::Raider => 1,
@@ -279,7 +284,12 @@ mod tests {
 
     fn cfg() -> FxCfg {
         toml::from_str(
-            "max = 1\nwind = [0.0, 0.0]\nsmoke_alpha = 1.0\nblack_smoke = 1.0\nembers = 1.0\nflame_size = 1.0\nglow = 1.0\nfire_cluster_m = 3.0\nfire_puffs = 40.0\nblast_min_k = 0.35\nbloom = 1.0\nbloom_threshold = 1.0\ntracer_life = 0.24\ntracer_len = 0.22\ntracer_min_m = 1.4\ntracer_px = 3.5\ntracer_hdr = 2.6\nfire_light = 30.0\nflip = 1.0\nfire_hdr = 6.0\nflip_fps = 24.0\nfire_occlude = 0.35",
+            "max = 1\nwind = [0.0, 0.0]\nsmoke_alpha = 1.0\nblack_smoke = 1.0\nembers = 1.0\nflame_size = 1.0\nglow = 1.0\nfire_cluster_m = 3.0\nfire_puffs = 40.0\nblast_min_k = 0.35\nbloom = 1.0\nbloom_threshold = 1.0\ntracer_life = 0.24\ntracer_len = 0.22\ntracer_min_m = 1.4\ntracer_px = 3.5\ntracer_hdr = 2.6\nfire_light = 30.0\nflip = 1.0\nfire_hdr = 6.0\nflip_fps = 24.0\nfire_occlude = 0.35
+bullet_puff = 0.75
+he_ring = 1.0
+rocket_smoke = 1.8
+puff_hard = []
+puff_soft = []",
         )
         .expect("fx config")
     }

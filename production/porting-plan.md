@@ -1478,6 +1478,28 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   carburante - N m". Per vederlo, la corsa automatica sceglie la missione con `RUSTLINE_AUTO_MISSION=<id>`. Prova: un
   test (fermo; distrutto, quattro scoppi una volta sola, la radio), `porting-campagna-sabotaggio.png` e
   `-scoppio.png` (il deposito accanto al campo; distrutto, brucia e "+25 rottami").
+- **Parità visiva, V4c: sbuffi dei proiettili, anello dell'HE, scie** (2026-12-04; il direttore: "una piccola V4c,
+  dopo la V5"; dal JS @`35266ce`: js/systems/combat.js `impactFx`, `bulletPuff`, `projTrail`, iterazioni 110 e 192).
+  Tutto in `src/systems/fx.rs`; i numeri sono `fx_bullet_puff`, `fx_he_ring`, `fx_rocket_smoke` di data/.
+  - **Dove colpisce un proiettile** (`Fx::bullet_puff`, `struck_at`): tre volte su quattro uno sbuffo di quel che ha
+    colpito. Pietra e metallo (`puff_hard` in `[fx]`) fanno due scintille chiare e un grigio di graniglia; legno, sacchi
+    ed erba (`puff_soft`) un piccolo sbuffo del loro colore; terra e sabbia uno sbuffo del loro colore. Niente in aria,
+    su un uomo o in acqua. Lo fanno i colpi dei soldati, non la coassiale (come `coaxFx` del JS).
+  - **Lo scoppio per tipo di colpo** (`Fx::impact`, sopra il lampo e il fumo di prima): l'HE da 0,8 m in su getta un
+    anello di dieci sbuffi del colore del terreno sotto lo scoppio (`ground_col`, letto prima del cratere) fra 0,9 e 1,5
+    raggi, e un lampo più caldo e largo del suo colore; l'AP un lampo bianco e nove scintille bianco-azzurre che
+    restano di quel colore (prima ogni scintilla prendeva i colori della fiamma); pronti per chi li spara anche le
+    schegge (anello di scintille e polvere grigia) e la carica cava (getto in avanti).
+  - **Le scie** (`Fx::trail`): l'incendiario da 75 mm lascia scintille in volo; per razzi, salva, fumogeni, granate,
+    obice e mortai le scie del JS e la colonna di polvere dall'alto (`Fx::column`) sono pronte: le chiamano le sessioni
+    che hanno quei colpi (righe proposte a interfaccia e campagna).
+  - **Prova**: 5 test in tests/fx_impacts.rs (lo sbuffo sulla roccia, sul legno, sulla terra, niente in aria e in
+    acqua; grigio e scintille o colore proprio, niente con probabilità 0; l'anello di dieci sbuffi del colore della
+    terra e niente per AP, incendiario e scoppi piccoli; le scintille dell'AP che restano bianco-azzurre; la scia del
+    razzo e le sole scintille dell'incendiario), ognuno visto fallire rompendo la sua regola. La corsa `--fx` ha due
+    scatti nuovi: `porting-v4c-anello.png` (l'anello color sabbia attorno al cratere sulla riva, 0,6 s dopo) e
+    `porting-v4c-sbuffi.png` (sedici colpi di fucile sulla riva: gli sbuffi chiari dove battono, niente in acqua).
+  - **Non ancora**: gli spruzzi dei colpi in acqua (js/fxplus.js `waterSplash`, con l'acqua del JS).
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

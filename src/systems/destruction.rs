@@ -1146,6 +1146,8 @@ pub struct FxRunCfg {
     pub blast_shot_s: f32,
     /// See `blast_shot_s`.
     pub water_shot_s: f32,
+    /// Seconds after the shell of the screenshot of the high explosive's dust ring (V4c).
+    pub ring_shot_s: f32,
     /// Seconds after the incendiaries of the screenshot of the fire, and of what it burnt.
     pub fire_shot_s: f32,
     /// See `fire_shot_s`.

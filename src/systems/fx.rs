@@ -10,6 +10,7 @@ use bevy::math::{Vec2, Vec3};
 use serde::Deserialize;
 
 use super::fire::Fire;
+use crate::world::VoxelMap;
 
 /// The effects' numbers, `[fx]` in config/game.toml (config.js fx_* @1f3bb8a).
 #[derive(Deserialize, Clone, Debug, PartialEq)]
@@ -62,7 +63,69 @@ pub struct FxCfg {
     pub flip_fps: f32,
     /// How much a flame dims what is behind it, so it still reads on pale sand (fx_fire_occlude; 0: pure glow).
     pub fire_occlude: f32,
+    /// The chance a bullet that strikes the ground or a wall throws a puff of what it struck (fx_bullet_puff).
+    pub bullet_puff: f32,
+    /// The dust ring a high-explosive burst throws along the ground, times its blast radius; 0 none (fx_he_ring).
+    pub he_ring: f32,
+    /// Seconds a rocket's smoke trail lingers (fx_rocket_smoke).
+    pub rocket_smoke: f32,
+    /// The materials a bullet strikes sparks and grey grit from (js bulletPuff `hard`: stone and metal), by name.
+    pub puff_hard: Vec<String>,
+    /// The ones it splinters with a small puff of their colour (js bulletPuff `soft`: wood, sandbags, grass).
+    pub puff_soft: Vec<String>,
 }
+
+/// What a bullet struck, for its puff (js/systems/combat.js bulletPuff).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Struck {
+    /// Stone or metal: a spark or two and a grey puff of grit.
+    Hard,
+    /// Wood, sandbags, grass: a small puff of its colour, sRGB 0xRRGGBB.
+    Soft(u32),
+    /// Earth, sand and the rest: a puff of its own colour.
+    Ground(u32),
+}
+
+/// What a round is, for its burst (js/systems/combat.js impactFx; the colours of `ROUND_COL`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Round {
+    /// High explosive: a dust ring off the ground and a hotter, wider flash.
+    He,
+    /// Armour piercing: a white flash and metal sparks, almost no fire.
+    Ap,
+    /// Splinters: a wide flat ring of sparks and grey dust.
+    Frag,
+    /// A shaped charge: a narrow jet of fire forward.
+    Heat,
+    /// An incendiary: nothing more than the blast's own fire (it lights what burns).
+    Fire,
+}
+
+/// What a round leaves behind it in flight (js/systems/combat.js projFamily, projTrail).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Trail {
+    /// A shell or a small round: nothing of its own.
+    Shell,
+    /// A rocket: a thick lasting trail and sparks off the motor.
+    Rocket,
+    /// A rocket of the salvo: a pale trail.
+    Salvo,
+    /// A smoke canister.
+    Canister,
+    /// A launched or thrown grenade.
+    Grenade,
+    /// A howitzer's or a mortar's shell.
+    Howitzer,
+}
+
+/// ROUND_COL of js/systems/combat.js: each type's burst.
+const COL_HE: u32 = 0xffa040;
+/// See [`COL_HE`].
+const COL_AP: u32 = 0xcfe8ff;
+/// See [`COL_HE`].
+const COL_HEAT: u32 = 0xffc070;
+/// js impactFx: the ground's colour when the burst finds none under it.
+pub const GROUND_COL: u32 = 0x8a7b6c;
 
 /// Which baked fire a flipbook flame plays (js/fxfire.js: the atlases of assets/fx/fx.js).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -292,6 +355,120 @@ impl Fx {
         }
     }
 
+    /// `n` sparks thrown from `at` (js impactFx `spark`): each a random way at `v.0`-`v.1` m/s, plus `fwd` m/s along
+    /// `dir`, rising `rise.0`-`rise.1` m, in `col`.
+    #[allow(clippy::too_many_arguments)]
+    fn sparks(&mut self, cfg: &FxCfg, at: Vec3, n: usize, v: (f32, f32), rise: (f32, f32), col: u32, dir: Vec2, fwd: f32) {
+        for _ in 0..n {
+            let a = self.roll() * std::f32::consts::TAU;
+            let sp = v.0 + self.roll() * (v.1 - v.0);
+            let (life, s, r) = (0.25 + self.roll() * 0.35, 0.07 + self.roll() * 0.05, rise.0 + self.roll() * (rise.1 - rise.0));
+            let vel = Vec2::new(a.cos(), a.sin()) * sp + dir * fwd;
+            self.push(cfg, Puff { kind: Kind::Ember, at: at + Vec3::Y * 0.2, t: 0.0, life, s, rise: r, col, heat: 0.0, v: vel });
+        }
+    }
+
+    /// A round of type `round` bursts at `at` flying along `dir` (flat, unit), with a blast of `r` metres, over
+    /// ground of colour `ground` (js/systems/combat.js impactFx, on top of [`Self::blast`]): an AP round's white flash
+    /// and sparks, the splinters' ring, a shaped charge's jet; high explosive of 0.8 m or more throws a ring of dust
+    /// of the ground's colour (`he_ring`) and a hotter, wider flash.
+    pub fn impact(&mut self, cfg: &FxCfg, at: Vec3, dir: Vec2, round: Round, r: f32, ground: u32) {
+        match round {
+            Round::Ap => {
+                self.flash(cfg, at, 0.08, 0.55, COL_AP);
+                self.sparks(cfg, at, 9, (4.0, 9.0), (0.3, 1.2), 0xe8f4ff, dir, 2.0);
+            }
+            Round::Frag => {
+                self.sparks(cfg, at, 16, (6.0, 12.0), (0.1, 0.5), 0xffe070, dir, 0.0);
+                let rr = if r > 0.0 { r } else { 1.0 } * 0.9;
+                for i in 0..7 {
+                    let a = i as f32 / 7.0 * std::f32::consts::TAU;
+                    self.smoke(cfg, at + Vec3::new(a.cos() * rr, 0.3, a.sin() * rr), 0.0, 1.1, 0.5, 0.8, 0x8f8a80, 0.0);
+                }
+            }
+            Round::Heat => {
+                for k in 0..4 {
+                    let p = at + Vec3::new(dir.x * k as f32 * 0.6, 0.2, dir.y * k as f32 * 0.6);
+                    self.push(cfg, Puff { kind: Kind::Flash, at: p, t: -(k as f32) * 0.01, life: 0.1, s: 0.55 - k as f32 * 0.1, rise: 0.0, col: COL_HEAT, heat: 0.0, v: Vec2::ZERO });
+                }
+                self.sparks(cfg, at, 6, (3.0, 6.0), (0.2, 0.8), 0xffd080, dir, 6.0);
+            }
+            Round::He | Round::Fire => {}
+        }
+        if round == Round::He && r >= 0.8 && cfg.he_ring > 0.0 {
+            let n = (10.0 * cfg.he_ring).round() as usize;
+            for i in 0..n {
+                let a = i as f32 / n as f32 * std::f32::consts::TAU + self.roll() * 0.4;
+                let d = r * (0.9 + self.roll() * 0.6) * cfg.he_ring;
+                let (t, life, rise) = (-self.roll() * 0.08, 1.4 + self.roll() * 0.8, 0.5 + self.roll() * 0.5);
+                self.smoke(cfg, at + Vec3::new(a.cos() * d, 0.2, a.sin() * d), t, life, 0.45 + r * 0.2, rise, ground, 0.0);
+            }
+            self.flash(cfg, at + Vec3::Y * 0.4, 0.1, r * 1.1, COL_HE);
+        }
+    }
+
+    /// A shell from above bursts at `at` (js impactFx: the howitzer's, a mortar's of 2 m or more): a tall column of
+    /// dust.
+    pub fn column(&mut self, cfg: &FxCfg, at: Vec3) {
+        for i in 0..8 {
+            let p = at + Vec3::new(self.half() * 2.0, 0.5, self.half() * 2.0);
+            let (life, s, rise) = (3.5 + self.roll(), 1.3 + self.roll() * 0.6, 6.0 + self.roll() * 4.0);
+            self.smoke(cfg, p, -(i as f32) * 0.05, life, s, rise, 0x7a6a58, 0.0);
+        }
+    }
+
+    /// A bullet strikes `at` (js bulletPuff), `cfg.bullet_puff` of the times: stone and metal throw a spark or two and
+    /// grey grit, wood and grass a small puff, earth and sand a puff of their own colour.
+    pub fn bullet_puff(&mut self, cfg: &FxCfg, at: Vec3, struck: Struck) {
+        if self.roll() >= cfg.bullet_puff {
+            return;
+        }
+        match struck {
+            Struck::Hard => {
+                for _ in 0..2 {
+                    let a = self.roll() * std::f32::consts::TAU;
+                    let v = 2.0 + self.roll() * 3.0;
+                    let (life, rise) = (0.18 + self.roll() * 0.15, 0.4 + self.roll() * 0.6);
+                    self.push(cfg, Puff { kind: Kind::Ember, at: at + Vec3::Y * 0.05, t: 0.0, life, s: 0.05, rise, col: 0xffe8b0, heat: 0.0, v: Vec2::new(a.cos(), a.sin()) * v });
+                }
+                self.smoke(cfg, at, 0.0, 0.6, 0.16, 0.4, 0x9a948a, 0.0);
+            }
+            Struck::Soft(col) => self.smoke(cfg, at, 0.0, 0.45, 0.13, 0.3, col, 0.0),
+            Struck::Ground(col) => self.smoke(cfg, at, 0.0, 0.8, 0.2, 0.5, col, 0.0),
+        }
+    }
+
+    /// What a round of `trail` leaves at `at` this step (js projTrail): a rocket's thick trail and motor sparks, the
+    /// salvo's and the canister's pale ones, a grenade's and a mortar's thin grey wisps; splinters (`frag`) a grey
+    /// wisp, an incendiary (`fire`) sparks.
+    pub fn trail(&mut self, cfg: &FxCfg, at: Vec3, trail: Trail, frag: bool, fire: bool) {
+        let puff = |fx: &mut Self, ch: f32, s: f32, life: f32, rise: f32, col: u32| {
+            if fx.roll() < ch {
+                fx.smoke(cfg, at, 0.0, life, s, rise, col, 0.0);
+            }
+        };
+        match trail {
+            Trail::Rocket => {
+                puff(self, 1.0, 0.38, cfg.rocket_smoke, 0.5, 0xbdb3a6);
+                if self.roll() < 0.4 {
+                    self.push(cfg, Puff { kind: Kind::Ember, at, t: 0.0, life: 0.2, s: 0.08, rise: 0.1, col: 0xffb050, heat: 0.0, v: Vec2::ZERO });
+                }
+            }
+            Trail::Salvo => puff(self, 0.8, 0.42, 1.6, 0.3, 0xeeece6),
+            Trail::Canister => puff(self, 0.6, 0.32, 1.2, 0.5, 0xe8e6e0),
+            Trail::Grenade => puff(self, 0.3, 0.16, 0.6, 0.2, 0x8a8478),
+            Trail::Howitzer => puff(self, 0.12, 0.22, 0.5, 0.2, 0x9a948a),
+            Trail::Shell => {}
+        }
+        if frag && trail != Trail::Grenade {
+            puff(self, 0.25, 0.2, 0.6, 0.3, 0x8f8a80);
+        }
+        if fire && self.roll() < 0.5 {
+            let life = 0.4 + self.roll() * 0.3;
+            self.push(cfg, Puff { kind: Kind::Ember, at, t: 0.0, life, s: 0.09, rise: 0.4, col: 0, heat: 0.0, v: Vec2::ZERO });
+        }
+    }
+
     /// Dust rises where a building gives way (js/structs.js: a grey-brown billow that swells and settles).
     pub fn dust(&mut self, cfg: &FxCfg, at: Vec3) {
         let (life, s) = (1.4 + self.roll(), 0.9 + self.roll() * 0.8);
@@ -331,7 +508,8 @@ impl Fx {
                     out.push(Sprite { at: f.at, size: sz * 0.45, rgba: [1.0, 0.98, 0.9, e * e], add: true, rot: 0.0, heat: 0.0 });
                 }
                 Kind::Ember => {
-                    let c = flame_col(0.2 + k * 0.7);
+                    // a coloured spark (metal, splinters, js particles.js iteration 110) keeps its colour
+                    let c = if f.col != 0 { [(f.col >> 16 & 255) as f32 / 255.0, (f.col >> 8 & 255) as f32 / 255.0, (f.col & 255) as f32 / 255.0] } else { flame_col(0.2 + k * 0.7) };
                     let t = f.t;
                     #[allow(clippy::approx_constant)] // the JS's own 6.28, not TAU: the flames' phases stay the JS's
                     let wob = Vec3::new((t * 7.0 + h * 6.28).sin(), 0.0, (t * 6.0 + h * 6.28).cos()) * 0.25;
@@ -498,12 +676,77 @@ impl Fx {
     }
 }
 
+/// What a bullet ending at `to` along `dir` struck (js bulletPuff: the voxel there, else half a metre below, else
+/// above; here first a step further along its way, since the fine voxels' faces lie between): `None` in the air, on a
+/// man or in the water. Stone and metal are `puff_hard`, wood and grass `puff_soft`, by name.
+pub fn struck_at(map: &VoxelMap, cfg: &FxCfg, to: Vec3, dir: Vec3) -> Option<Struck> {
+    let vm = map.voxel_m;
+    let id = [dir * vm, Vec3::ZERO, -Vec3::Y * 0.5, Vec3::Y * 0.5].into_iter().find_map(|d| {
+        let p = (to + d) / vm;
+        let m = map.world.get(p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32).0;
+        (m != 0).then_some(m)
+    })?;
+    if id == map.ids.water {
+        return None;
+    }
+    let def = map.materials.get(id)?;
+    Some(if cfg.puff_hard.contains(&def.name) {
+        Struck::Hard
+    } else if cfg.puff_soft.contains(&def.name) {
+        Struck::Soft(def.color)
+    } else {
+        Struck::Ground(def.color)
+    })
+}
+
+/// The ground's colour under a burst at `at` (js impactFx: the first voxel from half a metre over it down to three
+/// metres under, water left out), [`GROUND_COL`] when there is none.
+pub fn ground_col(map: &VoxelMap, at: Vec3) -> u32 {
+    let vm = map.voxel_m;
+    let (x, z) = ((at.x / vm).floor() as i32, (at.z / vm).floor() as i32);
+    let (top, bottom) = (((at.y + 0.5) / vm).floor() as i32, ((at.y - 3.0) / vm).floor() as i32);
+    (bottom..=top)
+        .rev()
+        .map(|y| map.world.get(x, y, z).0)
+        .find(|&m| m != 0 && m != map.ids.water)
+        .and_then(|m| map.materials.get(m))
+        .map_or(GROUND_COL, |d| d.color)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn cfg() -> FxCfg {
-        FxCfg { max: 100, wind: [0.7, 0.35], smoke_alpha: 0.62, black_smoke: 0.85, embers: 1.0, flame_size: 1.0, glow: 1.0, fire_cluster_m: 3.0, fire_puffs: 40.0, blast_min_k: 0.35, bloom: 1.0, bloom_threshold: 1.0, tracer_life: 0.24, tracer_len: 0.22, tracer_min_m: 1.4, tracer_px: 3.5, tracer_hdr: 2.6, fire_light: 30.0, flip: 1.0, fire_hdr: 6.0, flip_fps: 24.0, fire_occlude: 0.35 }
+        FxCfg {
+            max: 100,
+            wind: [0.7, 0.35],
+            smoke_alpha: 0.62,
+            black_smoke: 0.85,
+            embers: 1.0,
+            flame_size: 1.0,
+            glow: 1.0,
+            fire_cluster_m: 3.0,
+            fire_puffs: 40.0,
+            blast_min_k: 0.35,
+            bloom: 1.0,
+            bloom_threshold: 1.0,
+            tracer_life: 0.24,
+            tracer_len: 0.22,
+            tracer_min_m: 1.4,
+            tracer_px: 3.5,
+            tracer_hdr: 2.6,
+            fire_light: 30.0,
+            flip: 1.0,
+            fire_hdr: 6.0,
+            flip_fps: 24.0,
+            fire_occlude: 0.35,
+            bullet_puff: 1.0,
+            he_ring: 1.0,
+            rocket_smoke: 1.8,
+            puff_hard: vec!["ROCK".into()],
+            puff_soft: vec!["WOOD".into()],
+        }
     }
 
     #[test]
