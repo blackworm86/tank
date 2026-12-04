@@ -1,0 +1,75 @@
+//! The Horde's vehicles drawn as boxes until their Blender models come (P15 (e), the V3c): a hull the length and width
+//! of the vehicle's body, a turret box on the armed ones, in a colour by kind (the JS's raider palette: rust red, sand,
+//! scrap grey). Only the look: the boxes' sizes and colours are no rule of the game.
+
+use bevy::prelude::*;
+
+use super::Fleet;
+
+/// The box drawn for vehicle `id` (its [`super::drive::Drive::id`]).
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct VehBox(pub u32);
+
+/// The turret of a [`VehBox`].
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct VehTurret(pub u32);
+
+/// A kind's stand-in look: hull height (m), width as a share of its radius, colour, and a turret (its size, m).
+fn look(kind: &str) -> (f32, f32, Color, Option<f32>) {
+    match kind {
+        "bike" => (1.1, 0.55, Color::srgb(0.55, 0.16, 0.13), None),
+        "buggy" => (1.2, 1.1, Color::srgb(0.72, 0.55, 0.32), Some(0.6)),
+        "technical" => (1.6, 1.0, Color::srgb(0.62, 0.5, 0.36), Some(0.7)),
+        "truck" => (2.4, 1.0, Color::srgb(0.4, 0.38, 0.34), Some(0.8)),
+        "r_tank" => (1.6, 1.15, Color::srgb(0.45, 0.3, 0.22), Some(1.3)),
+        "r_spg" => (1.8, 1.1, Color::srgb(0.5, 0.42, 0.3), Some(1.4)),
+        _ => (2.2, 1.2, Color::srgb(0.3, 0.12, 0.1), Some(1.8)),
+    }
+}
+
+/// Each frame: a box for each new vehicle, the boxes set where the vehicles stand, tilted with the ground, the turret
+/// on its bearing; a box whose vehicle is gone hidden.
+#[allow(clippy::type_complexity)]
+pub fn sync(
+    mut commands: Commands,
+    fleet: Res<Fleet>,
+    meshes: Option<ResMut<Assets<Mesh>>>,
+    mats: Option<ResMut<Assets<StandardMaterial>>>,
+    mut boxes: Query<(&VehBox, &mut Transform, &mut Visibility), Without<VehTurret>>,
+    mut turrets: Query<(&VehTurret, &mut Transform), Without<VehBox>>,
+) {
+    let (Some(mut meshes), Some(mut mats)) = (meshes, mats) else { return };
+    let drawn: Vec<u32> = boxes.iter().map(|b| b.0.0).collect();
+    for v in fleet.vehs.iter().filter(|v| !drawn.contains(&v.d.id)) {
+        let Some(def) = fleet.defs.get(v.kind) else { continue };
+        let (h, wk, col, turret) = look(&def.id);
+        let (len, wid) = (def.rad * 1.9, def.rad * wk);
+        let mat = mats.add(StandardMaterial { base_color: col, perceptual_roughness: 0.9, ..default() });
+        let id = v.d.id;
+        commands.spawn((VehBox(id), Transform::from_xyz(v.d.pos.x, v.vy, v.d.pos.y), Visibility::default())).with_children(|p| {
+            p.spawn((Mesh3d(meshes.add(Cuboid::new(wid, h * 0.6, len))), MeshMaterial3d(mat.clone()), Transform::from_xyz(0.0, h * 0.3 + 0.25, 0.0)));
+            if let Some(s) = turret {
+                let tmat = mats.add(StandardMaterial { base_color: col.darker(0.12), perceptual_roughness: 0.9, ..default() });
+                p.spawn((VehTurret(id), Transform::from_xyz(0.0, h * 0.6 + 0.25, 0.0), Visibility::default())).with_children(|t| {
+                    t.spawn((Mesh3d(meshes.add(Cuboid::new(s, s * 0.45, s))), MeshMaterial3d(tmat.clone()), Transform::from_xyz(0.0, s * 0.22, 0.0)));
+                    t.spawn((Mesh3d(meshes.add(Cuboid::new(0.14, 0.14, s * 1.4))), MeshMaterial3d(tmat), Transform::from_xyz(0.0, s * 0.25, s * 0.9)));
+                });
+            }
+        });
+    }
+    for (b, mut tr, mut vis) in &mut boxes {
+        match fleet.vehs.iter().find(|v| v.d.id == b.0) {
+            Some(v) if v.hp > 0.0 => {
+                tr.translation = Vec3::new(v.d.pos.x, v.vy, v.d.pos.y);
+                tr.rotation = Quat::from_rotation_y(v.d.heading) * Quat::from_rotation_x(v.pitch) * Quat::from_rotation_z(v.roll);
+                *vis = Visibility::Inherited;
+            }
+            _ => *vis = Visibility::Hidden,
+        }
+    }
+    for (t, mut tr) in &mut turrets {
+        if let Some(v) = fleet.vehs.iter().find(|v| v.d.id == t.0) {
+            tr.rotation = Quat::from_rotation_y(v.turret_yaw - v.d.heading);
+        }
+    }
+}

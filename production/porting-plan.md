@@ -991,6 +991,14 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     `porting-mappe-e-patina-props.png` (città: casa a schiera azzurra e lampione; villaggio: casa di mattoni con
     ciuffi e sassi; campagna: palo coi fili; palazzina coi lampioni). Lo strumento delle inquadrature da vicino è
     `RUSTLINE_CLOSEUPS="nome,..."` con `--map`.
+- **P15 (a): i mezzi dell'Orda esistono e guidano** (porting campagna, 2026-12-04; il direttore: "Sì, parti da (a)").
+  `src/horde/`: moto, buggy, tecnica, camion, carro rottame, semovente e Capo dai loro `unit.*` in data/ (punti vita
+  per la radice del tier). Guidano come `driveAlong`: punto guida a `veh_lookahead`, accelerazione, curve, scafo che
+  non entra nei muri, scivolata, retromarcia e nuova via, precedenza, spinta tra scafi, fanti spostati da sotto. La via
+  è una ricerca per scafi (`horde/path.rs`): celle una per una, gradino di 1 m, niente tetti né varchi più stretti
+  dello scafo. In più del JS: lo scafo non nasce su un tetto. I campi (`campExtras`), una banda di moto
+  sulla strada (`patrolKinds`) e le ondate (`waveKinds`) li portano; seguono la banda, si fermano alla loro distanza.
+  Scatole al posto dei modelli. Prova: `RUSTLINE_AUTO_FLEET=1`, `porting-orda-a-mezzi.png`.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

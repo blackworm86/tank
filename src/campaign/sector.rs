@@ -220,6 +220,7 @@ pub fn setup(
     mission: Option<ResMut<Mission>>,
     tanks: Query<&Tank>,
     link: Res<SquadLink>,
+    mut fleet: ResMut<crate::horde::Fleet>,
 ) {
     let (Some(map), Some(mut inf), Some(mut b), Some(mut m)) = (map, inf, battle, mission) else { return };
     if play.ready || !link.placed {
@@ -247,6 +248,21 @@ pub fn setup(
         let at = alive.iter().sum::<Vec2>() / alive.len().max(1) as f32;
         let name = format!("il campo {}", ["Teschio", "Ruggine", "Corvo", "Lamiera"][i % 4]);
         play.camps.push(CampSite { at, tier, band, cap: 0.0, st: Cap::Idle, how: None, name, said_t: -99.0 });
+        // its vehicles (`campExtras`): bikes or a buggy from tier 2, a scrap tank or a truck and a gun from tier 3
+        for (kind, spread) in crate::horde::camp_vehicles(tier, || d.next()) {
+            fleet.ask(crate::horde::Spawn { kind: kind.into(), at: centre, spread, tier, band: Some(band), wps: vec![centre], alert: None });
+        }
+    }
+    // a bike gang roaming the way, without men (`patrolKinds`)
+    if !node.fin {
+        let (gang, _) = crate::horde::patrol_vehicles(tier, d.next(), false);
+        if !gang.is_empty() {
+            let wps: Vec<Vec2> = [0.3, 0.55, 0.8].iter().enumerate().map(|(k, &f)| along(t.pos, m.exit, f, if k % 2 == 0 { 18.0 } else { -18.0 }, side_m)).collect();
+            for kind in gang {
+                fleet.ask(crate::horde::Spawn { kind: kind.into(), at: wps[1], spread: 10.0, tier, band: None, wps: wps.clone(), alert: None });
+            }
+            println!("rustline campagna: una banda di moto sulla strada");
+        }
     }
     // the mission
     let def = cat.mission(&node.mission).cloned();
@@ -315,6 +331,7 @@ pub fn step(
     mission: Option<ResMut<Mission>>,
     tanks: Query<&Tank>,
     mut link: ResMut<SquadLink>,
+    mut fleet: ResMut<crate::horde::Fleet>,
 ) {
     let (Some(map), Some(mut inf), Some(mut b), Some(mut m)) = (map, inf, battle, mission) else { return };
     if !play.ready || m.outcome != Outcome::Playing || run.screen != ScreenMode::Shut {
@@ -343,7 +360,11 @@ pub fn step(
             let a = d.next() as f32 * std::f32::consts::TAU;
             let at = (t.pos + Vec2::from_angle(a) * (58.0 + 14.0 * d.next() as f32)).clamp(Vec2::splat(6.0), Vec2::splat(map.side_m() - 6.0));
             let q = foe_quality(&cat, tier, &run.doc, node.col, d.next());
-            horde_band(&cfg, &cat, &map, &mut inf, &mut b, at, n, q, tier, vec![at, t.pos], Some(t.pos));
+            let band = horde_band(&cfg, &cat, &map, &mut inf, &mut b, at, n, q, tier, vec![at, t.pos], Some(t.pos)).map(|x| x.0);
+            // and its vehicles (`waveKinds`): bikes, a truck, a buggy or a scrap tank by the wave's flavour
+            for kind in crate::horde::wave_vehicles(play.wave_n, tier, d.next()) {
+                fleet.ask(crate::horde::Spawn { kind: kind.into(), at, spread: 12.0, tier, band, wps: vec![at, t.pos], alert: Some(t.pos) });
+            }
             let line = if play.wave_n == 1 { "L'Orda ci ha trovati! Cacciatori in arrivo: muoviti verso l'uscita.".to_owned() } else { format!("Altri cacciatori dell'Orda (ondata {}).", play.wave_n) };
             b.say("Radio", &line);
             println!("rustline campagna: ondata {} di {n} cacciatori, qualità {q}", play.wave_n);
@@ -623,6 +644,66 @@ pub fn draw(play: Res<SectorPlay>, run: Res<CampaignRun>, map: Option<Res<VoxelM
     {
         let (rr, col) = if o.kind == "hold" { (run.cat.r("campaign.hold_radius") as f32, if o.started { Color::srgb(1.0, 0.83, 0.42) } else { Color::srgb(1.0, 0.54, 0.42) }) } else { (4.5, Color::srgb(1.0, 0.83, 0.42)) };
         ring(&mut gizmos, p, rr, col);
+    }
+}
+
+/// The automatic run (`--campaign` with `RUSTLINE_AUTO_FLEET=1`): the Horde's seven vehicles set down in a row 30 m
+/// ahead of the tank and sent 40 m further on (a gang on its own, the tank not seen); after 10 s how far each drove on
+/// the console and a screenshot, `porting-orda-a-mezzi.png`.
+#[allow(clippy::too_many_arguments)]
+pub fn auto_fleet(mut commands: Commands, real: Res<Time<Real>>, run: Res<CampaignRun>, play: Res<SectorPlay>, mut fleet: ResMut<crate::horde::Fleet>, tanks: Query<&Tank>, mut cams: Query<&mut crate::presentation::camera::RtsCamera>, mut st: Local<(u8, f32, Vec<Vec2>)>) {
+    use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+    let Some(dir) = run.auto.clone() else { return };
+    if std::env::var_os("RUSTLINE_AUTO_FLEET").is_none() || !play.ready || run.screen != ScreenMode::Shut {
+        return;
+    }
+    let Ok(t) = tanks.single() else { return };
+    let now = real.elapsed_secs();
+    let fwd = Vec2::new(t.heading.sin(), t.heading.cos());
+    let side = Vec2::new(fwd.y, -fwd.x);
+    match st.0 {
+        0 if now > 3.0 => {
+            for (i, kind) in crate::horde::KINDS.iter().enumerate() {
+                let at = t.pos + fwd * 30.0 + side * ((i as f32 - 3.0) * 7.0);
+                fleet.ask(crate::horde::Spawn { kind: (*kind).into(), at, spread: 2.0, tier: 2, band: None, wps: vec![at, at + fwd * 40.0], alert: None });
+            }
+            println!("rustline orda: prova, i sette mezzi a 30 m davanti al carro");
+            (st.0, st.1) = (1, now);
+        }
+        1 if now - st.1 > 1.0 => {
+            st.2 = fleet.vehs.iter().map(|v| v.d.pos).collect();
+            (st.0, st.1) = (2, now);
+        }
+        2 if now - st.1 > 9.0 => {
+            for (v, p0) in fleet.vehs.iter().zip(st.2.iter()) {
+                let def = &fleet.defs[v.kind];
+                println!(
+                    "rustline orda: prova, {} ha guidato {:.1} m (velocita' {:.1}, massima {:.1}), a {:.0} m dal carro, allerta {}, via {}/{} punti, indietro {:.1}, fermo {:.1}",
+                    def.id,
+                    v.d.pos.distance(*p0),
+                    v.d.vs,
+                    def.speed,
+                    v.d.pos.distance(t.pos),
+                    v.alert.is_some(),
+                    v.d.pi,
+                    v.d.path.len(),
+                    v.d.back_t,
+                    v.d.stuck_t
+                );
+            }
+            for mut c in &mut cams {
+                c.dist = 120.0;
+            }
+            (st.0, st.1) = (3, now);
+        }
+        3 if now - st.1 > 1.0 => {
+            let _ = std::fs::create_dir_all(&dir);
+            let path = dir.join("porting-orda-a-mezzi.png");
+            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path.clone()));
+            println!("rustline campagna: screenshot {}", path.display());
+            st.0 = 9;
+        }
+        _ => {}
     }
 }
 
