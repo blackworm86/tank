@@ -979,7 +979,6 @@ fail_r_m = 8.0               # config.js path_fail_r: ... while the goal stays w
 squad = ["rifle", "mg", "scout"]   # vehicle.js:15 the APC's kit
 hp = 30.0                    # config.js inf_hp
 speed = 4.2                  # config.js inf_speed
-run_k = 1.25                 # config.js run_speed: the default gait is run
 ford_k = 0.55                # unitstep.js:373: x 0.55 in a ford
 spawn_behind_m = 6.0         # run.js:34: 6 m behind the tank
 spawn_ring_m = 1.5           # entities.js:123 spotNear: radius 1.5 + i x 0.3 ...

@@ -271,6 +271,11 @@ pub const LINKS: &[(&str, Src)] = &[
     ("render.struct_dull", Rule("world.struct_dull")),
     // [combat]: our men weigh the raider a pinned squad called fire on nearer (js/systems/unitstep.js targetK).
     ("combat.callfire_k", Rule("tactics.callfire_k")),
+    // [infantry]: a squad's gait and its rules of engagement (js/systems/squads.js POSTURES, entities.js:69).
+    ("infantry.run_k", Rule("sight.run_speed")),
+    ("infantry.stealth_k", Rule("sight.stealth_speed")),
+    ("infantry.run_acc", Rule("sight.run_acc")),
+    ("infantry.posture_memory_s", Rule("sight.posture_memory")),
 ];
 
 /// The value a [`Src`] names, if `data/` has it.

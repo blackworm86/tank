@@ -31,7 +31,7 @@ use serde::Deserialize;
 
 use super::{
     ai::{AiCfg, BandState, Contact, FlankPoint, Noise, NoiseKind, Part, Phase, Post, SupLevel, band_morale, flank_bearings, flank_score, cores, in_view, lead_wait, leashed, noticed, timed, to_world, wedge_slot},
-    infantry::{Infantry, InfantryCfg, RoleDef, Side, claim_spot},
+    infantry::{Gait, Infantry, InfantryCfg, RoleDef, Roe, Side, claim_spot},
     pathing::{NavGrid, PathCfg},
     tank::{Tank, TankCfg, ang_diff},
 };
@@ -300,6 +300,9 @@ pub struct Battle {
     pub called: Vec<(usize, usize)>,
     /// Fight seconds each of our men last fired (squad, man): firing, he is seen (`fired_seen_s`).
     fired: HashMap<(usize, usize), f32>,
+    /// Fight seconds a man of each squad of ours was last hit by the foe: a squad Prudente answers the fire for
+    /// `posture_memory_s` after it (js combat.js `attackedT`).
+    attacked: HashMap<usize, f32>,
     /// The rounds of the last `tracer_s`.
     pub tracers: Vec<Tracer>,
     /// Game seconds since the fight began.
@@ -427,6 +430,7 @@ impl Battle {
             quiet_squads: Vec::new(),
             called: Vec::new(),
             fired: HashMap::new(),
+            attacked: HashMap::new(),
             tracers: Vec::new(),
             t: 0.0,
             kills: 0,
@@ -818,11 +822,11 @@ impl Battle {
     fn think(&mut self, r: &Rules, inf: &mut Infantry, tank: &Tank, tank_alive: bool, dt: f32) {
         let e = r.enemy;
         // The foes they can look for: the player's men and the tank, each with whether he is quiet (a man crouched
-        // and still, or of a squad on recon, js squads.js `stealthy`; the tank at the infantry's pace). A man who
+        // and still, or of a squad on recon or stealthy, js squads.js `stealthy`; the tank at the infantry's pace). A man who
         // fired within `fired_seen_s` is not quiet (js bandai.js bandQuietK).
         let mut foes: Vec<(Vec3, bool)> = Vec::new();
         for (si, s) in inf.squads.iter().enumerate().filter(|(_, s)| s.side == Side::Player) {
-            let recon = self.quiet_squads.get(si).copied().unwrap_or(false);
+            let recon = self.quiet_squads.get(si).copied().unwrap_or(false) || s.posture.gait() == Gait::Stealth;
             for (mi, m) in s.soldiers.iter().enumerate().filter(|(_, m)| m.alive()) {
                 let firing = self.fired.get(&(si, mi)).is_some_and(|&ft| self.t - ft < r.combat.fired_seen_s);
                 let quiet = !firing && (recon || (m.crouch && !m.moving()));
@@ -1359,7 +1363,21 @@ impl Battle {
                 if (lvl == SupLevel::Pinned && d > sc.pin_fire_m) || routed.contains(&s) {
                     continue;
                 }
+                // Ours open fire as their posture's rules say (js unitstep.js:66-68, squads.js ROES): Non sparare
+                // never on its own, Prudente only within posture_memory of a hit taken.
+                let posture = inf.squads[s].posture;
+                if side == Side::Player {
+                    let hit = self.attacked.get(&s).is_some_and(|&t| self.t - t < r.inf.posture_memory_s);
+                    match posture.roe() {
+                        Roe::Hold => continue,
+                        Roe::Return if !hit => continue,
+                        _ => {}
+                    }
+                }
                 let mut p = hit_chance(c, w.acc, d, w.range_m, moving, t_moving, cover, vehicle);
+                if side == Side::Player && moving && posture.gait() == Gait::Run {
+                    p *= r.inf.run_acc; // running, a worse aim (js unitstep.js:704)
+                }
                 if lvl > SupLevel::Normal {
                     p *= sc.aim_k;
                 }
@@ -1488,6 +1506,9 @@ impl Battle {
                     Side::Player => {
                         if dead {
                             self.losses += 1;
+                        }
+                        if round.side == Side::Raider {
+                            self.attacked.insert(s, self.t);
                         }
                     }
                 }
@@ -1620,6 +1641,7 @@ impl Battle {
                     m.hp -= lost;
                     m.morale -= ai.morale.hit * (lost / m.max_hp.max(1.0));
                     m.calm = 0.0;
+                    self.attacked.insert(s, self.t); // hit: a squad Prudente answers the fire (js combat.js attackedT)
                     if !m.alive() {
                         m.path.clear();
                         m.crouch = false;

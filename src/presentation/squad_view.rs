@@ -27,11 +27,13 @@ use serde::Deserialize;
 
 use super::camera::RtsCamera;
 use crate::{
+    campaign::{encounters::Encounters, recon::Recon},
     config::GameConfig,
     core::RunMode,
     systems::{
         PlayerControls,
-        infantry::{Infantry, OrderKind, OrderRequest, SquadOrders},
+        combat::Battle,
+        infantry::{Infantry, OrderKind, OrderRequest, Posture, Side, SquadOrders},
         tank::Tank,
     },
     world::VoxelMap,
@@ -75,6 +77,36 @@ pub struct CommandView {
     pub marker: Option<(Vec3, OrderKind, f32)>,
     /// A line for the player and the real seconds it has been shown.
     pub status: Option<(String, f32)>,
+}
+
+/// The number keys that pick the squads, card by card.
+const DIGITS: [KeyCode; 9] = [
+    KeyCode::Digit1,
+    KeyCode::Digit2,
+    KeyCode::Digit3,
+    KeyCode::Digit4,
+    KeyCode::Digit5,
+    KeyCode::Digit6,
+    KeyCode::Digit7,
+    KeyCode::Digit8,
+    KeyCode::Digit9,
+];
+
+/// Who a quick order (Z, X) goes to (js squads.js `quickSquads`): in the pause the squads picked, else every squad of
+/// ours with men alive; of those, the ones `heard` on the radio. `None` when there were some and none hears.
+pub fn quick_squads(inf: &Infantry, paused: bool, heard: impl Fn(usize) -> bool) -> Option<Vec<usize>> {
+    let mut ts = if paused { inf.picked() } else { Vec::new() };
+    if ts.is_empty() {
+        ts = inf.ours().into_iter().filter(|&s| inf.squads[s].soldiers.iter().any(|m| m.alive())).collect();
+    }
+    let on: Vec<usize> = ts.iter().copied().filter(|&s| heard(s)).collect();
+    (ts.is_empty() || !on.is_empty()).then_some(on)
+}
+
+/// The radio's line for X (js `quickPosture`): "Tutte le squadre: prudente." or "Squadra 1: prudente.".
+pub fn posture_line(first: &str, n: usize, p: Posture) -> String {
+    let who = if n > 1 { "Tutte le squadre".to_string() } else { first.to_string() };
+    format!("{who}: {}.", p.names().0.to_lowercase())
 }
 
 /// Marks a soldier's model: squad, man.
@@ -148,8 +180,13 @@ pub fn squad_input(
     mut orders: ResMut<SquadOrders>,
     mut view: ResMut<CommandView>,
     (real, mut menu, mut follow): (Res<Time<Real>>, ResMut<super::ordermenu::OrderMenu>, ResMut<super::ordermenu::Following>),
+    (mut battle, mut recon, enc): (Option<ResMut<Battle>>, Option<ResMut<Recon>>, Option<Res<Encounters>>),
 ) {
     if !matches!(*mode, RunMode::Play) {
+        return;
+    }
+    // A people's window has the number keys.
+    if enc.is_some_and(|e| e.open.is_some()) {
         return;
     }
     // The order menu has the mouse and the keys while open, and until the buttons that worked it are up.
@@ -161,34 +198,91 @@ pub fn squad_input(
     }
     let tank_pos = tanks.single().map(|t| t.pos).ok();
     let paused = vt.is_paused();
-    let pick = |inf: &mut Infantry, view: &mut CommandView, s: usize| {
-        if tank_pos.is_some_and(|p| inf.in_radio(s, p, &cfg.infantry)) {
-            inf.selected = Some(s);
-            view.status = Some((format!("Squadra {} ai tuoi ordini", s + 1), 0.0));
+    let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    let heard = |inf: &Infantry, s: usize| tank_pos.is_some_and(|p| inf.in_radio(s, p, &cfg.infantry));
+    // A squad picked, alone or with Shift beside the others (js ordermenu.js `selectSquad`).
+    let pick = |inf: &mut Infantry, view: &mut CommandView, s: usize, add: bool| {
+        let name = inf.squads[s].name.clone();
+        if !inf.squads[s].soldiers.iter().any(|m| m.alive()) {
+            view.status = Some((format!("{name}: nessuno risponde"), 0.0));
+        } else if heard(inf, s) {
+            inf.pick(Some(s), add);
+            view.status = Some((format!("{name} ai tuoi ordini"), 0.0));
         } else {
-            view.status = Some((format!("Squadra {} fuori portata radio", s + 1), 0.0));
+            inf.squads[s].picked = false;
+            view.status = Some((format!("{name} fuori portata radio"), 0.0));
         }
     };
-    if paused && keys.just_pressed(KeyCode::Digit1) && !inf.squads.is_empty() {
-        pick(&mut inf, &mut view, 0);
+    // In the pause, 1-9 pick the squad of that card (Shift adds), the key left of 1 picks them all (js play.js:89-90).
+    if paused {
+        let ours = inf.ours();
+        for (k, &s) in ours.iter().enumerate().take(DIGITS.len()) {
+            if keys.just_pressed(DIGITS[k]) {
+                pick(&mut inf, &mut view, s, shift);
+            }
+        }
+        if keys.any_just_pressed([KeyCode::Backquote, KeyCode::IntlBackslash]) {
+            inf.pick(None, false);
+            for &s in &ours {
+                if heard(&inf, s) && inf.squads[s].soldiers.iter().any(|m| m.alive()) {
+                    inf.pick(Some(s), true);
+                }
+            }
+        }
+    }
+    // Z and X in both modes, to the picked squads in the pause and to every squad else, those in radio reach (js
+    // squads.js `quickSquads`, `quickFollow`, `quickPosture`, iteration 120).
+    let tank_alive = tank_pos.is_some() && battle.as_ref().is_none_or(|b| b.tank_hp > 0.0);
+    let (z, x) = (keys.just_pressed(KeyCode::KeyZ), keys.just_pressed(KeyCode::KeyX));
+    if tank_alive && (z || x) {
+        match quick_squads(&inf, paused, |s| heard(&inf, s)) {
+            None => view.status = Some(("Nessuna squadra in portata radio".into(), 0.0)),
+            Some(ts) if z => {
+                for &s in &ts {
+                    follow.set(s, true);
+                    if let Some(o) = recon.as_mut().and_then(|r| r.on.get_mut(s)) {
+                        *o = None;
+                    }
+                    if let Some(b) = battle.as_mut() {
+                        b.say(&inf.squads[s].name, "Ricevuto, vi seguiamo.");
+                    }
+                }
+            }
+            Some(ts) => {
+                if let Some(&first) = ts.first() {
+                    let next = inf.squads[first].posture.next();
+                    for &s in &ts {
+                        inf.squads[s].posture = next;
+                    }
+                    let line = posture_line(&inf.squads[first].name, ts.len(), next);
+                    if let Some(b) = battle.as_mut() {
+                        b.say("Radio", &line);
+                    }
+                    view.status = Some((line, 0.0));
+                }
+            }
+        }
     }
     let Some(mouse) = controls.mouse else { return };
     let at = mouse.xz();
     if paused && buttons.just_pressed(MouseButton::Left) {
         let hit = inf.squads.iter().enumerate().find_map(|(si, s)| {
-            s.soldiers.iter().any(|m| m.alive() && m.pos.distance(at) <= cfg.command.select_m).then_some(si)
+            (s.side == Side::Player && s.soldiers.iter().any(|m| m.alive() && m.pos.distance(at) <= cfg.command.select_m)).then_some(si)
         });
         match hit {
-            Some(s) => pick(&mut inf, &mut view, s),
-            None => inf.selected = None,
+            Some(s) => pick(&mut inf, &mut view, s, shift),
+            None if !shift => inf.pick(None, false),
+            None => {}
         }
     }
-    let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
-    let mut quick = |at: Vec2, ground: Vec3, s: usize, orders: &mut SquadOrders, view: &mut CommandView| {
+    // The quick order goes to every squad picked (js `issueOrder` to `selectedSquads`).
+    let mut quick = |at: Vec2, ground: Vec3, inf: &Infantry, orders: &mut SquadOrders, view: &mut CommandView| {
         let kind = if shift { OrderKind::Move } else { OrderKind::Cover };
-        orders.0.push(OrderRequest { squad: s, kind, at });
+        for s in inf.picked() {
+            orders.0.push(OrderRequest { squad: s, kind, at });
+            follow.set(s, false);
+        }
         view.marker = Some((ground, kind, 0.0));
-        follow.set(s, false);
     };
     let Some(s) = inf.selected.filter(|_| paused) else {
         menu.hold = None;
@@ -201,14 +295,14 @@ pub fn squad_input(
         if on_tank && !shift {
             menu.hold = Some((real.elapsed_secs(), at));
         } else {
-            quick(at, mouse, s, &mut orders, &mut view);
+            quick(at, mouse, &inf, &mut orders, &mut view);
         }
     }
     if let Some((t0, p)) = menu.hold {
         if !buttons.pressed(MouseButton::Right) {
             menu.hold = None;
             let ground = Vec3::new(p.x, mouse.y, p.y);
-            quick(p, ground, s, &mut orders, &mut view);
+            quick(p, ground, &inf, &mut orders, &mut view);
         } else if real.elapsed_secs() - t0 >= cfg.command.menu_hold_s {
             menu.hold = None;
             menu.want = Some(s);
@@ -438,7 +532,8 @@ pub struct SquadRun {
 }
 
 /// `--squad`: pause, pick the squad, order it to cover by the house, screenshot the orders, let time run, screenshot
-/// the men at rest, print where they ended, exit (an error if fewer than two crouch in cover).
+/// the men at rest, print where they ended; then two more squads beside it, Prudente and Non sparare, the first and
+/// the third picked (Shift), and a screenshot of the cards (phase 6); exit (an error if fewer than two crouch in cover).
 #[allow(clippy::too_many_arguments)]
 pub fn drive_squad_run(
     mode: Res<RunMode>,
@@ -520,13 +615,85 @@ pub fn drive_squad_run(
                 println!("rustline squadra: arrivati in {g:.1} s, {crouched} al coperto");
                 println!("{}", crate::core::summary_line("squad", &stats.summary(), cfg.measure.budget_ms));
                 st.pass = crouched >= 2;
-                st.exit_at = frames.0 + exit_after;
-                st.phase = 4;
+                st.phase = 5;
             }
+        }
+        5 => {
+            // Phase 6 of the port: more squads, each with its posture, two of them picked.
+            let near = inf.squads[0].soldiers.iter().find(|m| m.alive()).map_or(st.at, |m| m.pos);
+            for (k, (role, n, posture)) in [("rifle", 3, Posture::Cautious), ("mg", 2, Posture::Silent)].into_iter().enumerate() {
+                let at = near + Vec2::new(-4.0 - 4.0 * k as f32, 0.0);
+                match inf.spawn_band(&map, &cfg.infantry, &cfg.role, &cfg.pathing, at, role, n, cfg.infantry.hp, crate::systems::infantry::Side::Player) {
+                    Ok(s) => inf.squads[s].posture = posture,
+                    Err(e) => eprintln!("rustline squadra: {e}"),
+                }
+            }
+            let ours = inf.ours();
+            inf.pick(ours.first().copied(), false);
+            inf.pick(ours.get(2).copied(), true);
+            vt.pause();
+            st.t0 = t;
+            st.phase = 6;
+        }
+        6 if t >= st.t0 + 1.0 => {
+            shot(&mut commands, "porting-fase6-squadre.png");
+            for s in inf.ours() {
+                let q = &inf.squads[s];
+                println!("rustline squadra: {} · {} · {}{}", q.name, q.posture.names().0, q.posture.gait().tag().0, if q.picked { " · scelta" } else { "" });
+            }
+            st.exit_at = frames.0 + exit_after;
+            st.phase = 4;
         }
         4 if frames.0 >= st.exit_at => {
             exit.write(if st.pass { AppExit::Success } else { AppExit::error() });
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::systems::{
+        infantry::{Soldier, Squad},
+        pathing::NavGrid,
+    };
+
+    /// Squads of ours at x = 1.5, 3.5, 5.5 and a raider band at 9.5.
+    fn three() -> Infantry {
+        let man = |x: f32| Soldier::new(0, Vec2::new(x, 2.5), 1.0, 0.0, 30.0);
+        Infantry {
+            squads: vec![
+                Squad::new(Side::Player, vec![man(1.5)]),
+                Squad::new(Side::Player, vec![man(3.5)]),
+                Squad::new(Side::Raider, vec![man(9.5)]),
+                Squad::new(Side::Player, vec![man(5.5)]),
+            ],
+            nav: NavGrid::flat(12, 1.0),
+            selected: None,
+        }
+    }
+
+    #[test]
+    fn z_and_x_go_to_the_picked_squads_in_the_pause_and_to_all_in_radio_else() {
+        // Arrange: squad 1 picked; squad 3 out of radio reach.
+        let mut inf = three();
+        inf.pick(Some(1), false);
+        let heard = |s: usize| s != 3;
+        // Act, assert: the pause, the picked one; driving, every living squad of ours that hears.
+        assert_eq!(quick_squads(&inf, true, heard), Some(vec![1]));
+        assert_eq!(quick_squads(&inf, false, heard), Some(vec![0, 1]));
+        // The pause with none picked: all of them.
+        inf.pick(None, false);
+        assert_eq!(quick_squads(&inf, true, heard), Some(vec![0, 1]));
+        // Only the deaf one picked: nobody hears it (js "Nessuna squadra in portata radio").
+        inf.pick(Some(3), false);
+        assert_eq!(quick_squads(&inf, true, heard), None);
+    }
+
+    #[test]
+    fn x_says_the_new_posture_for_one_squad_or_for_all() {
+        assert_eq!(posture_line("Fucilieri", 1, Posture::Silent), "Fucilieri: non sparare.");
+        assert_eq!(posture_line("Fucilieri", 3, Posture::Cautious), "Tutte le squadre: prudente.");
     }
 }
