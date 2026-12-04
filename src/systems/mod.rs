@@ -6,6 +6,7 @@
 //! the voxels. The presentation layer writes the controls and draws the results; it never changes the rules.
 
 pub mod ai;
+pub mod armour;
 pub mod combat;
 pub mod debris;
 pub mod destruction;
@@ -13,6 +14,7 @@ pub mod fire;
 pub mod fx;
 pub mod falling;
 pub mod gunnery;
+pub mod hittable;
 pub mod infantry;
 pub mod mission;
 pub mod pathing;
@@ -353,7 +355,7 @@ fn fly_shells(
     mut fires: ResMut<fire::Fires>,
     mut fx: ResMut<fx::Fx>,
     mut gone: Local<Vec<(IVec3, u8)>>,
-    mut hulls: Option<ResMut<crate::horde::hit::Hulls>>,
+    mut hulls: Option<ResMut<crate::systems::hittable::Hulls>>,
     tanks: Query<&Tank>,
     mut q: Query<(Entity, &mut Shell)>,
 ) {
@@ -361,8 +363,8 @@ fn fly_shells(
     for (e, mut shell) in &mut q {
         let from = shell.pos;
         let flight = shell.fly(&cfg.gun, &map, dt);
-        // P15: a round passing through one of the Horde's vehicles bursts on it (crate::horde::hit)
-        match crate::horde::hit::shell_meets(hulls.as_deref_mut(), &cfg, from, &shell, flight) {
+        // P15: a round passing through a vehicle or an obstacle bursts on it (crate::systems::hittable)
+        match crate::systems::hittable::shell_meets(hulls.as_deref_mut(), &cfg, from, &shell, flight) {
             Flight::Flying => {}
             Flight::Gone => commands.entity(e).despawn(),
             Flight::Hit(at) => {

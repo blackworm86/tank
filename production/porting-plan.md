@@ -1104,6 +1104,15 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   - Prova: suite `fast` verde (458 test; nuovi: `fit_capacity`, l'atlante che si allarga, e
     `a_kilometre_city_fits_under_the_cap_and_its_atlas_is_the_maps_size`, `--ignored` in release). Schermata
     `porting-mappe-km1-citta.png`: la città da 1 km dall'angolo.
+- **P15 (b2): colpito e distrutto, condiviso** (porting campagna, 2026-12-04; il direttore: "Sì, tutto"). Per la
+  regola nuova (voxel solo per terreno, edifici e ripari; carcasse, barili, balle, cavalli di frisia sono oggetti
+  poligonali distrutti interi), il danno della (b) passa in `src/systems/hittable.rs` e `src/systems/armour.rs`:
+  `Hittable` (id, punti vita, corazza `armour.<id>`, raggio e altezza, componenti, morte), i segni per il tiro
+  (`Hulls::set_marks`, ognuno i suoi), i messaggi `Burst`, `SmallHit`, `Destroyed`, la funzione pura `hit_body`.
+  I mezzi dell'Orda ne tengono uno ciascuno; un ostacolo è un'entità con `Hittable` e `Transform` (il piede a terra,
+  girato per il suo verso), id da `PROP_BASE` (1 << 20), e `props_take_hits` gli fa prendere colpi diretti, schegge,
+  fucili e coassiale, il fuoco, e manda `Destroyed`: cosa diventa lo decide chi lo possiede (porting-mappe). Prova:
+  `tests/horde.rs`, un barile distrutto da un HE, la carcassa a 30 m intatta, un colpo di fucile sulla carcassa.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

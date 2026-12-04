@@ -1,4 +1,4 @@
-//! The plates of the Horde's vehicles and what a hit does at them (js/armour.js @35266ce, design/armour-model.md).
+//! The plates of a vehicle or an obstacle and what a hit does at them (js/armour.js @35266ce, design/armour-model.md).
 //!
 //! - A vehicle is two boxes: the hull (turned by its heading) and, on the armed tanks, the turret (by its turret's
 //!   bearing), sized from the body's radius and `hull_height_m` of its `armour.<id>` entry.
@@ -14,7 +14,10 @@ use bevy::prelude::*;
 
 use crate::content::data::Content;
 
-use super::rule;
+/// A number rule of `rules.<area>`, 0 when missing.
+fn rule(c: &Content, area: &str, key: &str) -> f32 {
+    c.rule(area, key).and_then(|v| v.as_float().or_else(|| v.as_integer().map(|i| i as f64))).unwrap_or(0.0) as f32
+}
 
 /// A plate: thickness (mm) and slope (degrees from upright).
 pub type Plate = [f32; 2];

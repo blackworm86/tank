@@ -749,10 +749,10 @@ pub fn auto_fleet_b(
                     Some(_) => "ondata o pattuglia",
                     None => "banda di moto",
                 };
-                println!("rustline orda: prova b, {} ({whose}, tier {}, {:.0} pv) a {:.0} m dal carro", fleet.defs[v.kind].id, v.tier, v.hp, v.d.pos.distance(t.pos));
+                println!("rustline orda: prova b, {} ({whose}, tier {}, {:.0} pv) a {:.0} m dal carro", fleet.defs[v.kind].id, v.tier, v.hit.hp, v.d.pos.distance(t.pos));
             }
-            let pick = fleet.vehs.iter().filter(|v| v.hp > 0.0 && v.band.is_some_and(|b| camp_bands.contains(&b))).min_by(|a, b| a.d.pos.distance(t.pos).total_cmp(&b.d.pos.distance(t.pos)));
-            let Some(v) = pick.or_else(|| fleet.vehs.iter().find(|v| v.hp > 0.0)) else {
+            let pick = fleet.vehs.iter().filter(|v| v.hit.alive() && v.band.is_some_and(|b| camp_bands.contains(&b))).min_by(|a, b| a.d.pos.distance(t.pos).total_cmp(&b.d.pos.distance(t.pos)));
+            let Some(v) = pick.or_else(|| fleet.vehs.iter().find(|v| v.hit.alive())) else {
                 println!("rustline orda: prova b, nessun mezzo nel settore");
                 st.0 = 9;
                 return;
@@ -789,7 +789,7 @@ pub fn auto_fleet_b(
             }
             if st.0 == 3 && now - st.1 > 3.0 {
                 for v in &fleet.vehs {
-                    println!("rustline orda: prova b, {}: {:.0}/{:.0} pv, {}, componenti {:?}", fleet.defs[v.kind].id, v.hp, v.max_hp, if v.dead_t.is_some() { "relitto" } else { "vivo" }, v.comps);
+                    println!("rustline orda: prova b, {}: {:.0}/{:.0} pv, {}, componenti {:?}", fleet.defs[v.kind].id, v.hit.hp, v.hit.max_hp, if v.hit.dead_t.is_some() { "relitto" } else { "vivo" }, v.hit.comps);
                 }
                 shot(&mut commands, "porting-orda-b-relitti.png");
                 st.0 = 9;
@@ -797,7 +797,7 @@ pub fn auto_fleet_b(
         }
         2 if now - st.1 > 2.2 => {
             st.1 = now;
-            let target = fleet.vehs.iter().filter(|v| v.hp > 0.0 && v.d.pos.distance(t.pos) < 90.0).min_by(|a, b| a.d.pos.distance(t.pos).total_cmp(&b.d.pos.distance(t.pos)));
+            let target = fleet.vehs.iter().filter(|v| v.hit.alive() && v.d.pos.distance(t.pos) < 90.0).min_by(|a, b| a.d.pos.distance(t.pos).total_cmp(&b.d.pos.distance(t.pos)));
             let Some(v) = target.filter(|_| st.2 < 12) else {
                 println!("rustline orda: prova b, {} colpi sparati, nessun bersaglio rimasto", st.2);
                 st.0 = 3;

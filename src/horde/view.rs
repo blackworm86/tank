@@ -64,12 +64,12 @@ pub fn sync(
     }
     for (b, mut tr, mut vis) in &mut boxes {
         match fleet.vehs.iter().find(|v| v.d.id == b.0) {
-            Some(v) if v.hp > 0.0 => {
+            Some(v) if v.hit.alive() => {
                 tr.translation = Vec3::new(v.d.pos.x, v.vy, v.d.pos.y);
                 tr.rotation = Quat::from_rotation_y(v.d.heading) * Quat::from_rotation_x(v.pitch) * Quat::from_rotation_z(v.roll);
                 *vis = Visibility::Inherited;
             }
-            Some(v) if v.wreck(fleet.now, fleet.wreck_s) => {
+            Some(v) if v.hit.wreck(fleet.now, fleet.wreck_s) => {
                 let list = if v.d.id % 2 == 0 { 0.12 } else { -0.12 };
                 tr.translation = Vec3::new(v.d.pos.x, v.vy - 0.15, v.d.pos.y);
                 tr.rotation = Quat::from_rotation_y(v.d.heading) * Quat::from_rotation_x(v.pitch) * Quat::from_rotation_z(v.roll + list);
@@ -80,7 +80,7 @@ pub fn sync(
     }
     let charred = Color::srgb(0.09, 0.08, 0.07);
     for (p, m) in &paints {
-        if fleet.vehs.iter().any(|v| v.d.id == p.0 && v.dead_t.is_some())
+        if fleet.vehs.iter().any(|v| v.d.id == p.0 && v.hit.dead_t.is_some())
             && let Some(mat) = mats.get(&m.0)
             && mat.base_color != charred
             && let Some(mut mat) = mats.get_mut(&m.0)
