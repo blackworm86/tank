@@ -98,6 +98,7 @@ pub fn configure_gizmos(mut store: ResMut<GizmoConfigStore>) {
 /// right button the coax and Enter to leave by the exit (outside the tactical pause, where the right button gives
 /// orders), and the point under the mouse, found by marching the camera's ray through the voxels (js/view.js
 /// pickWorld).
+#[allow(clippy::too_many_arguments)]
 pub fn read_controls(
     cfg: Res<GameConfig>,
     mode: Res<RunMode>,
@@ -108,6 +109,7 @@ pub fn read_controls(
     map: Res<VoxelMap>,
     vt: Res<Time<Virtual>>,
     mut c: ResMut<PlayerControls>,
+    (form, mut block): (Option<Res<crate::systems::formation::TankFormation>>, Local<bool>),
 ) {
     if !matches!(*mode, RunMode::Play) {
         return;
@@ -125,8 +127,20 @@ pub fn read_controls(
     if keys.just_pressed(KeyCode::Tab) {
         c.cycles += 1;
     }
-    c.trigger = buttons.pressed(MouseButton::Left);
-    let (Ok(window), Ok((camera, at))) = (windows.single(), cams.single()) else { return };
+    let (Ok(window), Ok((camera, at))) = (windows.single(), cams.single()) else {
+        c.trigger = buttons.pressed(MouseButton::Left);
+        return;
+    };
+    // A left click on the tank formation's button over the cards (hud.rs) is the button's, not the gun's, till the
+    // button is up (js `state.menuBlock`).
+    let on_button = form.as_ref().and_then(|f| f.button).zip(window.cursor_position()).is_some_and(|(r, p)| r.contains(p));
+    if buttons.just_pressed(MouseButton::Left) && on_button {
+        *block = true;
+    }
+    if !buttons.pressed(MouseButton::Left) {
+        *block = false;
+    }
+    c.trigger = buttons.pressed(MouseButton::Left) && !*block;
     let Some(cursor) = window.cursor_position() else { return };
     let Ok(ray) = camera.viewport_to_world(at, cursor) else { return };
     let vm = map.voxel_m;

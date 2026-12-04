@@ -37,6 +37,7 @@ use crate::{
     systems::{
         PlayerControls,
         combat::Battle,
+        formation::{self, Formation, TankAt, TankFormation},
         infantry::{Infantry, OrderKind, OrderRequest, Posture, Side, SquadOrders},
         orders::{Command, SquadTasks, TaskRequest},
         tank::Tank,
@@ -68,16 +69,14 @@ pub struct CommandCfg {
     pub menu_hold_s: f32,
     /// See `menu_hold_s`.
     pub menu_on_tank_m: f32,
-    /// "Seguimi": the squad takes cover this many metres behind the tank's tail, sent again when the tank has gone
-    /// `follow_repath_m` from that point.
-    pub follow_behind_m: f32,
-    /// See `follow_behind_m`.
-    pub follow_repath_m: f32,
     /// The right button held and moved this many metres from where it went down drags a bearing (js `drag_px`).
     pub drag_m: f32,
     /// A raider within this many metres of the point under the mouse is the one an order is about (js
     /// `enemyUnderMouse`).
     pub pick_foe_m: f32,
+    /// A post round the tank within this many metres of the point under the mouse is the one an order is about (js
+    /// `escortPostAt`, 30 px; the ring is 1.3 m).
+    pub post_pick_m: f32,
 }
 
 /// What the command mode shows: an order's marker, a status line.
@@ -97,6 +96,15 @@ const ORDERS_SHOT_ZOOM: f32 = 1.8;
 /// The stops, sectors and the dragged arrow are drawn this far above the ground, metres (over the voxels' bumps).
 const ORDER_LIFT_M: f32 = 0.35;
 
+/// The squad run's game seconds on "Seguimi" before each formation's shot, the march's length ahead of the tank and
+/// its seconds before the march's shot (phase 6, slice 3).
+const FORM_RUN_S: f32 = 8.0;
+/// See `FORM_RUN_S`.
+const FORM_MARCH_M: f32 = 30.0;
+/// See `FORM_RUN_S`.
+const FORM_MARCH_S: f32 = 2.5;
+/// The ring of a post round the tank, metres (js drawEscortPosts 1.3).
+const POST_RING_M: f32 = 1.3;
 /// How far a held sector's edges are drawn, metres.
 const SECTOR_DRAW_M: f32 = 12.0;
 
@@ -139,13 +147,23 @@ pub enum Under {
     Friend(usize),
     /// The tank.
     Tank,
+    /// Post `j` of the tank's formation `form`, which has `n` posts (phase 6, slice 3).
+    Post {
+        /// The post.
+        j: usize,
+        /// How many posts.
+        n: usize,
+        /// The tank's formation.
+        form: Formation,
+    },
     /// The ground.
     Ground,
 }
 
-/// What is under `at` (metres): the nearest living raider within `pick_foe_m`, the tank, a man of ours not in
-/// `picked` within `select_m`, or the ground (js `enemyUnderMouse`, `friendlyUnderMouse`, `onTank`).
-pub fn under(inf: &Infantry, at: Vec2, tank: Option<Vec2>, c: &CommandCfg, tank_r: f32, picked: &[usize]) -> Under {
+/// What is under `at` (metres): the nearest living raider within `pick_foe_m`, a post of the tank's formation within
+/// `post_pick_m` (`posts`: where each is, and the formation), the tank, a man of ours not in `picked` within
+/// `select_m`, or the ground (js `enemyUnderMouse`, `escortPostAt`, `friendlyUnderMouse`, `onTank`).
+pub fn under(inf: &Infantry, at: Vec2, tank: Option<Vec2>, c: &CommandCfg, tank_r: f32, picked: &[usize], posts: (&[Vec2], Formation)) -> Under {
     let mut best: Option<(f32, (usize, usize))> = None;
     for (s, q) in inf.squads.iter().enumerate().filter(|(_, q)| q.side == Side::Raider) {
         for (i, m) in q.soldiers.iter().enumerate().filter(|(_, m)| m.alive()) {
@@ -158,6 +176,10 @@ pub fn under(inf: &Infantry, at: Vec2, tank: Option<Vec2>, c: &CommandCfg, tank_
     if let Some((_, foe)) = best {
         return Under::Foe(foe);
     }
+    let (spots, form) = posts;
+    if let Some(j) = (0..spots.len()).filter(|&j| spots[j].distance(at) <= c.post_pick_m).min_by(|&a, &b| spots[a].distance(at).total_cmp(&spots[b].distance(at))) {
+        return Under::Post { j, n: spots.len(), form };
+    }
     if tank.is_some_and(|t| t.distance(at) <= tank_r + c.menu_on_tank_m) {
         return Under::Tank;
     }
@@ -168,12 +190,13 @@ pub fn under(inf: &Infantry, at: Vec2, tank: Option<Vec2>, c: &CommandCfg, tank_
         .map_or(Under::Ground, Under::Friend)
 }
 
-/// The obvious order for what is under the gesture (js `primaryOrder`): a raider, attack him; else go there into
-/// cover, or an assault there when a picked squad is Aggressiva; with a dragged bearing, hold that sector there. The
-/// tank's (follow) is the caller's.
+/// The obvious order for what is under the gesture (js `primaryOrder`): a raider, attack him; a post round the tank,
+/// follow it there; else go there into cover, or an assault there when a picked squad is Aggressiva; with a dragged
+/// bearing, hold that sector there. The tank's (follow) is the caller's.
 pub fn primary(inf: &Infantry, what: Under, at: Vec2, face: Option<f32>, picked: &[usize]) -> Option<Command> {
     match what {
         Under::Foe(foe) => Some(Command::Attack(foe)),
+        Under::Post { j, n, form } => Some(Command::Post { j, n, form }),
         Under::Tank => None,
         Under::Friend(_) | Under::Ground => {
             let aggr = picked.iter().any(|&s| inf.squads[s].posture == Posture::Aggressive);
@@ -199,6 +222,7 @@ mod desc {
     pub const AMBUSH: &str = "Si appostano al coperto e restano nascosti (il nemico li vede solo da vicino). Aprono il fuoco tutti insieme quando il nemico arriva a tiro, con mira migliore per qualche secondo.";
     pub const ESCORT: &str = "Restano alle spalle di quell'unità e la seguono dove va.";
     pub const MOVE: &str = "Ci vanno per la via più rapida, senza cercare riparo; in marcia sparano secondo le regole d'ingaggio.";
+    pub const FOLLOW: &str = "Seguono il carro comando restandogli dietro; se ingaggiati si fermano a combattere al riparo.";
     pub const NOFIRE: &str = "Ci vanno senza sparare un colpo, qualunque siano le regole d'ingaggio: per passare senza farsi notare. Arrivati, tornano alle regole d'ingaggio.";
 }
 
@@ -208,6 +232,9 @@ mod desc {
 pub fn menu_rows(inf: &Infantry, what: Under, at: Vec2, face: Option<f32>, picked: &[usize], name: impl Fn((usize, usize)) -> String) -> Vec<OrderItem> {
     let mut rows = Vec::new();
     match (what, primary(inf, what, at, face, picked)) {
+        (_, Some(cmd @ Command::Post { j, form, .. })) => {
+            rows.push(row(1, format!("Scorta: {}", formation::post_name(j, form)), "#4fe3e0", desc::FOLLOW, cmd));
+        }
         (Under::Foe(foe), _) => {
             let nm = name(foe);
             rows.push(row(1, format!("Attacca: {nm}"), "#ff8a6a", desc::ATTACK, Command::Attack(foe)));
@@ -301,6 +328,15 @@ pub fn pause_pan(cfg: Res<GameConfig>, keys: Res<ButtonInput<KeyCode>>, vt: Res<
     }
 }
 
+/// Where each post of the tank's formation is (phase 6, slice 3; js `escortPoint` for the first squad on each): none
+/// when the posts are off or there is no tank.
+pub fn post_spots(cfg: &GameConfig, form: Formation, inf: &Infantry, tank: Option<&Tank>) -> Vec<Vec2> {
+    let (Some(t), true) = (tank, cfg.infantry.form.posts > 0) else { return Vec::new() };
+    let at = TankAt { pos: t.pos, heading: t.heading, half: cfg.tank.half_length_m, gun: t.turret_yaw };
+    let n = formation::post_count(form, inf.ours().len());
+    (0..n).map(|j| formation::escort_point(j, 0, at, form, n, cfg.infantry.radio_range_m, &cfg.infantry.form).at).collect()
+}
+
 /// Selection and orders from the mouse and the keys, in play.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn squad_input(
@@ -315,7 +351,7 @@ pub fn squad_input(
     mut view: ResMut<CommandView>,
     (real, mut menu, mut follow): (Res<Time<Real>>, ResMut<super::ordermenu::OrderMenu>, ResMut<super::ordermenu::Following>),
     (mut battle, mut recon, enc): (Option<ResMut<Battle>>, Option<ResMut<Recon>>, Option<Res<Encounters>>),
-    mut tasks: ResMut<SquadTasks>,
+    (mut tasks, form, paint): (ResMut<SquadTasks>, Res<TankFormation>, Res<super::paint::Paint>),
 ) {
     if !matches!(*mode, RunMode::Play) {
         return;
@@ -349,7 +385,8 @@ pub fn squad_input(
                 continue;
             }
             tasks.0.push(TaskRequest { squad: q, cmd });
-            follow.set(q, false);
+            // A post round the tank is "Seguimi" on that post; any other order ends it.
+            follow.set(q, matches!(cmd, Command::Post { .. }));
             if let Some(o) = recon.as_mut().and_then(|r| r.on.get_mut(q)) {
                 *o = None;
             }
@@ -420,7 +457,9 @@ pub fn squad_input(
     }
     let Some(mouse) = controls.mouse else { return };
     let at = mouse.xz();
-    if paused && buttons.just_pressed(MouseButton::Left) {
+    // A click on the tank formation's button over the cards is the button's (hud.rs).
+    let on_button = form.button.is_some_and(|r| r.contains(paint.mouse));
+    if paused && buttons.just_pressed(MouseButton::Left) && !on_button {
         let hit = inf.squads.iter().enumerate().find_map(|(si, s)| {
             (s.side == Side::Player && s.soldiers.iter().any(|m| m.alive() && m.pos.distance(at) <= cfg.command.select_m)).then_some(si)
         });
@@ -448,7 +487,8 @@ pub fn squad_input(
     let face = view.arrow.map(|(a, b)| (b - a).x.atan2((b - a).y));
     let picked = inf.picked();
     let tank_r = cfg.tank.half_length_m;
-    let what = under(&inf, p, tank_pos, &cfg.command, tank_r, &picked);
+    let spots = post_spots(&cfg, form.form, &inf, tanks.single().ok());
+    let what = under(&inf, p, tank_pos, &cfg.command, tank_r, &picked, (&spots, form.form));
     let held = buttons.pressed(MouseButton::Right);
     let ground = Vec3::new(p.x, mouse.y, p.y);
     if held && face.is_none() && real.elapsed_secs() - t0 >= cfg.command.menu_hold_s {
@@ -480,7 +520,7 @@ pub fn squad_input(
         Some(cmd) => {
             for &q in picked.iter().filter(|&&q| heard(&inf, q)) {
                 tasks.0.push(TaskRequest { squad: q, cmd });
-                follow.set(q, false);
+                follow.set(q, matches!(cmd, Command::Post { .. }));
             }
             let kind = match cmd {
                 Command::Ground { kind, .. } => kind,
@@ -548,7 +588,8 @@ pub fn draw_soldiers(
     }
 }
 
-/// The picked squad's rings, paths and spots; the last order's marker.
+/// The picked squad's rings, paths and spots; the last order's marker; in the pause, Seguimi's posts round the tank.
+#[allow(clippy::too_many_arguments)]
 pub fn draw_squad_gizmos(
     cfg: Res<GameConfig>,
     inf: Res<Infantry>,
@@ -556,6 +597,7 @@ pub fn draw_squad_gizmos(
     real: Res<Time<Real>>,
     mut view: ResMut<CommandView>,
     mut gizmos: Gizmos,
+    (vt, tanks, form): (Res<Time<Virtual>>, Query<&Tank>, Option<Res<TankFormation>>),
 ) {
     let flat = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
     let lift = Vec3::Y * 0.08;
@@ -603,6 +645,25 @@ pub fn draw_squad_gizmos(
                 let a0 = sec.face - sec.arc / 2.0 + sec.arc * k as f32 / n as f32;
                 gizmos.line(ray(a0), ray(a0 + sec.arc / n as f32), green);
             }
+        }
+    }
+    // Phase 6, slice 3 (js hud.js drawEscortPosts): while orders are given every post of the tank's formation shows, an
+    // empty one grey, each squad on a post in its colour, a second one further out.
+    if let (true, Some(form), Ok(t)) = (vt.is_paused(), form.as_deref(), tanks.single()) {
+        let spots = post_spots(&cfg, form.form, &inf, Some(t));
+        let at = TankAt { pos: t.pos, heading: t.heading, half: cfg.tank.half_length_m, gun: t.turret_yaw };
+        let assign = formation::escort_assign(&inf, spots.len());
+        for (j, p) in spots.iter().enumerate() {
+            if !assign.iter().any(|a| a.1 == j) {
+                gizmos.circle(Isometry3d::new(at3(*p), flat), POST_RING_M, Color::srgba(0.72, 0.7, 0.65, 0.55));
+            }
+        }
+        let ours = inf.ours();
+        for (s, j, k) in assign {
+            let p = formation::escort_point(j, k, at, form.form, spots.len(), cfg.infantry.radio_range_m, &cfg.infantry.form).at;
+            let col = super::hud::sq_color(ours.iter().position(|&o| o == s).unwrap_or(0));
+            gizmos.circle(Isometry3d::new(at3(p), flat), POST_RING_M, col);
+            gizmos.circle(Isometry3d::new(at3(p), flat), POST_RING_M * 0.8, col);
         }
     }
     if let Some((a, b)) = view.arrow {
@@ -749,12 +810,16 @@ pub struct SquadRun {
     at: Vec2,
     exit_at: u32,
     pass: bool,
+    /// The camera's point from phase 6, slice 3 (the tank, then the marching squad).
+    focus: Option<Vec2>,
 }
 
 /// `--squad`: pause, pick the squad, order it to cover by the house, screenshot the orders, let time run, screenshot
 /// the men at rest, print where they ended; then two more squads beside it, Prudente and Non sparare, the first and
-/// the third picked (Shift), and a screenshot of the cards (phase 6); exit (an error if fewer than two crouch in cover).
-#[allow(clippy::too_many_arguments)]
+/// the third picked (Shift), and a screenshot of the cards (phase 6); the order menu, a sector and a path of stops
+/// (slice 2); every squad on "Seguimi" round the tank, Protezione then Colonna, and a squad marching as one body (slice
+/// 3); exit (an error if fewer than two crouch in cover).
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn drive_squad_run(
     mode: Res<RunMode>,
     cfg: Res<GameConfig>,
@@ -770,7 +835,13 @@ pub fn drive_squad_run(
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
     mut st: Local<SquadRun>,
-    (mut menu, mut tasks): (ResMut<super::ordermenu::OrderMenu>, ResMut<SquadTasks>),
+    (mut menu, mut tasks, mut follow, mut form, tanks): (
+        ResMut<super::ordermenu::OrderMenu>,
+        ResMut<SquadTasks>,
+        ResMut<super::ordermenu::Following>,
+        ResMut<TankFormation>,
+        Query<&Tank>,
+    ),
 ) {
     use bevy::render::view::screenshot::{Screenshot, save_to_disk};
     let RunMode::Squad { dir, exit_after } = &*mode else { return };
@@ -784,7 +855,7 @@ pub fn drive_squad_run(
     let vm = map.voxel_m;
     let mid = Vec2::new((z.lo[0] + z.hi[0]) as f32, (z.lo[2] + z.hi[2]) as f32) * 0.5 * vm;
     for mut rig in &mut rigs {
-        rig.focus = mid;
+        rig.focus = st.focus.unwrap_or(mid);
         rig.focus_y = z.base as f32 * vm;
         // The orders' shot (phase 6, slice 2) from higher up, so the sector and the stops read on the ground.
         rig.dist = r.cam_dist_m * if st.phase >= 9 { ORDERS_SHOT_ZOOM } else { 1.0 };
@@ -916,6 +987,74 @@ pub fn drive_squad_run(
                 let q = &inf.squads[s];
                 println!("rustline squadra: {} · {:?} · {} tappe · settore {}", q.name, q.task, q.stops.len(), q.sector.is_some());
             }
+            st.t0 = t;
+            st.phase = 11;
+        }
+        // Phase 6, slice 3: every squad on "Seguimi", the tank's formation Protezione: 8 s of play, then the posts in
+        // the pause; then Colonna; then squad 1 sent 30 m off, caught on the way.
+        11 if t >= st.t0 + 0.5 => {
+            let tank = tanks.single().ok().map(|t| t.pos);
+            st.focus = tank;
+            for s in inf.ours() {
+                follow.set(s, true);
+                crate::systems::formation::set_follow(&mut inf, s, true);
+            }
+            vt.unpause();
+            st.g0 = vt.elapsed_secs();
+            st.phase = 12;
+        }
+        12 | 15 if vt.elapsed_secs() - st.g0 >= FORM_RUN_S => {
+            vt.pause();
+            st.t0 = t;
+            st.phase += 1;
+        }
+        13 | 16 if t >= st.t0 + 0.5 => {
+            let name = if st.phase == 13 { "porting-fase6-formazioni-protezione.png" } else { "porting-fase6-formazioni-colonna.png" };
+            shot(&mut commands, name);
+            if let Ok(tk) = tanks.single() {
+                let spots = post_spots(&cfg, form.form, &inf, Some(tk));
+                for (s, j, k) in crate::systems::formation::escort_assign(&inf, spots.len()) {
+                    let q = &inf.squads[s];
+                    let d = q.soldiers.iter().filter(|m| m.alive()).map(|m| m.pos.distance(spots[j])).fold(0.0f32, f32::max);
+                    println!("rustline squadra: {} · {} · posto {} ({}) · uomini entro {d:.1} m", q.name, form.name(cfg.infantry.form.posts > 0), crate::systems::formation::post_name(j, form.form), k);
+                }
+            }
+            st.t0 = t;
+            st.phase += 1;
+        }
+        14 if t >= st.t0 + 0.5 => {
+            form.cycle();
+            vt.unpause();
+            st.g0 = vt.elapsed_secs();
+            st.phase = 15;
+        }
+        17 if t >= st.t0 + 0.5 => {
+            if let (Some(&a), Ok(tk)) = (inf.ours().first(), tanks.single()) {
+                follow.set(a, false);
+                let ahead = Vec2::new(tk.heading.sin(), tk.heading.cos());
+                tasks.0.push(TaskRequest { squad: a, cmd: Command::Ground { kind: OrderKind::Move, at: tk.pos + ahead * FORM_MARCH_M, face: None, quiet: false, append: false } });
+                inf.pick(Some(a), false);
+            }
+            vt.unpause();
+            st.g0 = vt.elapsed_secs();
+            st.phase = 18;
+        }
+        18 => {
+            if let Some(p) = inf.ours().first().and_then(|&a| inf.squads[a].soldiers.iter().find(|m| m.alive())).map(|m| m.pos) {
+                st.focus = Some(p);
+            }
+            if vt.elapsed_secs() - st.g0 >= FORM_MARCH_S {
+                vt.pause();
+                st.t0 = t;
+                st.phase = 19;
+            }
+        }
+        19 if t >= st.t0 + 0.5 => {
+            shot(&mut commands, "porting-fase6-formazioni-marcia.png");
+            if let Some(&a) = inf.ours().first() {
+                let men: Vec<String> = inf.squads[a].soldiers.iter().filter(|m| m.alive()).map(|m| format!("({:.1}, {:.1}) ×{:.2}", m.pos.x, m.pos.y, m.march_k)).collect();
+                println!("rustline squadra: in marcia {}", men.join(" "));
+            }
             st.exit_at = frames.0 + exit_after;
             st.phase = 4;
         }
@@ -983,10 +1122,9 @@ mod tests {
             crouch_k: 0.6,
             menu_hold_s: 0.35,
             menu_on_tank_m: 0.9,
-            follow_behind_m: 14.0,
-            follow_repath_m: 6.0,
             drag_m: 1.5,
             pick_foe_m: 2.0,
+            post_pick_m: 1.6,
         }
     }
 
@@ -997,7 +1135,7 @@ mod tests {
         inf.pick(Some(1), false);
         let picked = inf.picked();
         // Act
-        let what = under(&inf, Vec2::new(9.0, 3.0), None, &cmd_cfg(), 2.0, &picked);
+        let what = under(&inf, Vec2::new(9.0, 3.0), None, &cmd_cfg(), 2.0, &picked, (&[], Formation::Free));
         let rows = menu_rows(&inf, what, Vec2::new(9.0, 3.0), None, &picked, |_| "predone".into());
         // Assert (js quickMenuItems on an enemy): attack first, the quick click's order too.
         assert_eq!(what, Under::Foe((2, 0)));
@@ -1017,7 +1155,7 @@ mod tests {
         let c = cmd_cfg();
         // Act, assert: open ground, an assault (js primaryOrder for 'aggr').
         let ground = Vec2::new(4.0, 9.0);
-        let what = under(&inf, ground, Some(Vec2::new(11.0, 11.0)), &c, 2.0, &picked);
+        let what = under(&inf, ground, Some(Vec2::new(11.0, 11.0)), &c, 2.0, &picked, (&[], Formation::Free));
         assert_eq!(what, Under::Ground);
         let rows = menu_rows(&inf, what, ground, None, &picked, |_| String::new());
         assert_eq!(rows[0].label, "Assalto fin qui");
@@ -1026,10 +1164,10 @@ mod tests {
         let face = Some(1.0);
         assert_eq!(primary(&inf, what, ground, face, &picked), Some(Command::Ground { kind: OrderKind::Cover, at: ground, face, quiet: false, append: false }));
         // On squad 3's man: the escort row; on the tank: the tank's own menu.
-        let what = under(&inf, Vec2::new(5.5, 2.7), None, &c, 2.0, &picked);
+        let what = under(&inf, Vec2::new(5.5, 2.7), None, &c, 2.0, &picked, (&[], Formation::Free));
         assert_eq!(what, Under::Friend(3));
         assert!(menu_rows(&inf, what, Vec2::new(5.5, 2.7), None, &picked, |_| String::new()).iter().any(|r| r.act == OrderAct::Task(Command::Escort(3))));
-        assert_eq!(under(&inf, Vec2::new(11.0, 10.0), Some(Vec2::new(11.0, 11.0)), &c, 2.0, &picked), Under::Tank);
+        assert_eq!(under(&inf, Vec2::new(11.0, 10.0), Some(Vec2::new(11.0, 11.0)), &c, 2.0, &picked, (&[], Formation::Free)), Under::Tank);
     }
 
     #[test]

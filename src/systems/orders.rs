@@ -13,6 +13,7 @@ use bevy::prelude::*;
 use super::{
     PlaySet,
     combat::{Battle, Rules, sees},
+    formation::{self, Formation, TankAt, TankFormation},
     infantry::{Infantry, InfantryCfg, OrderKind, RoleDef, Side, Squad},
     tank::Tank,
 };
@@ -125,6 +126,15 @@ pub enum Command {
     },
     /// Stop where they are.
     Hold,
+    /// Follow the tank on post `j` of its formation `form`, which has `n` posts (js `assignPost`, phase 6, slice 3).
+    Post {
+        /// The post.
+        j: usize,
+        /// How many posts the formation has.
+        n: usize,
+        /// The tank's formation.
+        form: Formation,
+    },
 }
 
 /// An order for a squad.
@@ -182,6 +192,20 @@ pub fn give(inf: &mut Infantry, s: usize, cmd: Command, r: &Rules, tank: Option<
     if !inf.squads.get(s).is_some_and(|q| q.side == Side::Player && q.soldiers.iter().any(|m| m.alive())) {
         return None;
     }
+    // Seguimi on a post: the others following keep the posts they hold (js assignPost).
+    if let Command::Post { j, n, form } = cmd {
+        for (o, oj, _) in formation::escort_assign(inf, n) {
+            if o != s && inf.squads[o].post.is_none() {
+                inf.squads[o].post = Some(oj);
+            }
+        }
+        formation::set_follow(inf, s, true);
+        let q = &mut inf.squads[s];
+        (q.post, q.esc) = (Some(j % n.max(1)), None);
+        return Some(format!("Ricevuto, scorta {}.", formation::post_name(j, form)));
+    }
+    // Any other order ends "Seguimi".
+    formation::set_follow(inf, s, false);
     // Appended to a path under way: a stop, and nothing else changes.
     if let Command::Ground { kind, at, quiet, append: true, .. } = cmd {
         let q = &mut inf.squads[s];
@@ -243,6 +267,7 @@ pub fn give(inf: &mut Infantry, s: usize, cmd: Command, r: &Rules, tank: Option<
             }
             "Teniamo la posizione.".into()
         }
+        Command::Post { .. } => return None,
     };
     Some(line)
 }
@@ -255,7 +280,8 @@ pub fn upkeep(inf: &mut Infantry, r: &Rules, dt: f32) -> Vec<(String, String)> {
     let mut lines = Vec::new();
     for s in 0..inf.squads.len() {
         let q = &mut inf.squads[s];
-        if q.side != Side::Player || !q.soldiers.iter().any(|m| m.alive()) {
+        // On "Seguimi" the posts look after it (formation.rs).
+        if q.side != Side::Player || q.follows || !q.soldiers.iter().any(|m| m.alive()) {
             continue;
         }
         q.tick -= dt;
@@ -272,6 +298,15 @@ pub fn upkeep(inf: &mut Infantry, r: &Rules, dt: f32) -> Vec<(String, String)> {
                 continue;
             }
             inf.squads[s].quiet_leg = false;
+        }
+        // On the way somewhere the squad marches as one body (formation.rs); otherwise every man at his own pace.
+        let q = &mut inf.squads[s];
+        if !arrived(q) && matches!(q.task, Task::Free | Task::Retreat | Task::Ambush { set: false, .. }) {
+            formation::march(inf, s, cfg, pc);
+        } else {
+            for m in &mut q.soldiers {
+                m.march_k = 1.0;
+            }
         }
         match inf.squads[s].task {
             Task::Free | Task::Ambush { set: true, .. } => {}
@@ -351,14 +386,26 @@ fn apply_tasks(cfg: Res<GameConfig>, map: Option<Res<VoxelMap>>, mut asks: ResMu
     }
 }
 
-/// The orders' upkeep, each fixed step.
-fn keep_orders(cfg: Res<GameConfig>, time: Res<Time>, mut inf: ResMut<Infantry>, mut battle: Option<ResMut<Battle>>) {
+/// The orders' upkeep, each fixed step: the orders, then the squads on "Seguimi" on their posts round the tank; a new
+/// formation of the tank's said on the radio (js `setTankForm`).
+fn keep_orders(cfg: Res<GameConfig>, time: Res<Time>, mut inf: ResMut<Infantry>, mut battle: Option<ResMut<Battle>>, mut form: ResMut<TankFormation>, tanks: Query<&Tank>) {
     let r = Rules { combat: &cfg.combat, enemy: &cfg.enemy, ai: &cfg.ai, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, tank: &cfg.tank };
     for (who, line) in upkeep(&mut inf, &r, time.delta_secs()) {
         if let Some(b) = battle.as_mut() {
             b.say(&who, &line);
         }
     }
+    if form.changed {
+        form.changed = false;
+        if let Some(b) = battle.as_mut() {
+            b.say("Radio", &format!("Seguendo il carro: {}.", form.name(cfg.infantry.form.posts > 0).to_lowercase()));
+        }
+    }
+    let Ok(t) = tanks.single() else { return };
+    let tank = TankAt { pos: t.pos, heading: t.heading, half: cfg.tank.half_length_m, gun: t.turret_yaw };
+    let now = battle.as_ref().map_or(time.elapsed_secs(), |b| b.t);
+    let busy = cfg.infantry.form.busy_s;
+    formation::escort_upkeep(&mut inf, form.form, tank, now, time.delta_secs(), |s| battle.as_ref().is_some_and(|b| b.fighting(s, busy)), &cfg.infantry, &cfg.pathing);
 }
 
 /// The squads' orders: [`SquadTasks`] given in `Update`, looked after in the infantry's fixed step.
@@ -367,6 +414,7 @@ pub struct OrdersPlugin;
 impl Plugin for OrdersPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<SquadTasks>()
+            .init_resource::<TankFormation>()
             .add_systems(Update, apply_tasks.run_if(resource_exists::<Infantry>))
             .add_systems(FixedUpdate, keep_orders.in_set(PlaySet::Infantry).run_if(resource_exists::<Infantry>));
     }

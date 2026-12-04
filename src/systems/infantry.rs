@@ -21,6 +21,7 @@ use bevy::prelude::*;
 use serde::Deserialize;
 
 use super::{
+    formation::{Escort, FormationCfg},
     orders::{Sector, Stop, Task},
     pathing::{NavGrid, PathCfg},
 };
@@ -141,6 +142,8 @@ pub struct InfantryCfg {
     pub cover_gap_m: f32,
     /// A squad answers the radio when one of its men is this close to the tank.
     pub radio_range_m: f32,
+    /// The formations: the march as one body, Seguimi's posts (`[infantry.form]`, phase 6, slice 3).
+    pub form: FormationCfg,
 }
 
 /// What an order asks.
@@ -220,6 +223,10 @@ pub struct Soldier {
     pub pace: f32,
     /// Seconds since he was last given a spot.
     since_go: f32,
+    /// The place his squad's last order gave him, while the march sends him to slots on the way (js `m.fDest`).
+    pub fdest: Option<Vec2>,
+    /// The share of his speed the formation sets: a leader holding back, a man hurrying to his post (js `formSpeedK`).
+    pub march_k: f32,
 }
 
 impl Soldier {
@@ -357,6 +364,14 @@ pub struct Squad {
     pub quiet_leg: bool,
     /// Seconds to its next upkeep.
     pub tick: f32,
+    /// It follows the tank ("Seguimi", phase 6, slice 3), on a post of the tank's formation.
+    pub follows: bool,
+    /// The post it was given round the tank (dragged or ordered there), if any (js `sq.post`).
+    pub post: Option<usize>,
+    /// Its escort as last set (js `sq.esc`).
+    pub esc: Option<Escort>,
+    /// The leader's last steps on the march, newest last, for the men filing behind him.
+    pub trail: VecDeque<Vec2>,
 }
 
 impl Squad {
@@ -374,6 +389,10 @@ impl Squad {
             sector: None,
             quiet_leg: false,
             tick: 0.0,
+            follows: false,
+            post: None,
+            esc: None,
+            trail: VecDeque::new(),
         }
     }
 }
@@ -492,6 +511,7 @@ impl Infantry {
     pub fn order_on_grid(&mut self, s: usize, kind: OrderKind, at: Vec2, threat: Option<Vec2>, cfg: &InfantryCfg, pc: &PathCfg) -> usize {
         let Some(squad) = self.squads.get_mut(s) else { return 0 };
         squad.order = Some((kind, at));
+        squad.trail.clear();
         let alive: Vec<usize> = (0..squad.soldiers.len()).filter(|&i| squad.soldiers[i].alive()).collect();
         let mut spots: Vec<Vec2> = Vec::new();
         let mut covered = 0;
@@ -527,6 +547,7 @@ impl Infantry {
             free.retain(|&f| f != m);
             let man = &mut squad.soldiers[m];
             man.go_to(&self.nav, pc, spots[si]);
+            (man.fdest, man.march_k) = (Some(spots[si]), 1.0);
         }
         covered
     }
@@ -549,7 +570,7 @@ impl Infantry {
             let gait_k = gait_k * if squad.task == Task::Retreat { cfg.retreat_k } else { 1.0 };
             for man in squad.soldiers.iter_mut().filter(|m| m.alive()) {
                 man.prev = man.pos;
-                let speed = cfg.speed * gait_k * roles.get(man.role).map_or(1.0, |r| r.speed_k) * man.pace;
+                let speed = cfg.speed * gait_k * roles.get(man.role).map_or(1.0, |r| r.speed_k) * man.pace * man.march_k;
                 man.walk(nav, pc, cfg, speed, dt);
             }
             // Keep apart: a pair too close each step half the overlap away, onto ground a step from where they stand.
@@ -619,6 +640,8 @@ impl Soldier {
             calm: 0.0,
             pace: 1.0,
             since_go: 0.0,
+            fdest: None,
+            march_k: 1.0,
         }
     }
 
@@ -652,6 +675,14 @@ impl Soldier {
         };
         self.path = found.map(|(p, _)| VecDeque::from(p)).unwrap_or_default();
         (self.best_d, self.stuck_s, self.near_s) = (f32::INFINITY, 0.0, 0.0);
+    }
+
+    /// A new spot chosen afresh (his own place at the end of a march, his cover at a post): the path to it, searched
+    /// even if a goal near it was out of reach a moment ago (a march slot against a wall must not keep him from his
+    /// cover).
+    pub fn go_to_anew(&mut self, nav: &NavGrid, pc: &PathCfg, spot: Vec2) {
+        self.no_way = None;
+        self.go_to(nav, pc, spot);
     }
 
     /// One step along the path at `speed` m/s.
@@ -775,10 +806,16 @@ pub(crate) fn tests_cfg() -> InfantryCfg {
 }
 
 #[cfg(test)]
+/// A path config for the unit tests.
+pub(crate) fn tests_pc() -> PathCfg {
+    tests::pc()
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
-    fn pc() -> PathCfg {
+    pub(super) fn pc() -> PathCfg {
         PathCfg {
             cell_m: 1.0,
             max_step_m: 1.0,
@@ -847,6 +884,39 @@ mod tests {
             cover_radius: 5,
             cover_gap_m: 1.4,
             radio_range_m: 28.0,
+            form: FormationCfg {
+                gap_m: 1.8,
+                sq_gap_m: 9.0,
+                lead_m: 1.8,
+                radio_k: 0.55,
+                catch_m: 8.0,
+                catch_k: 1.3,
+                join_m: 7.0,
+                lead_k: 0.85,
+                wait_lag_m: 3.0,
+                wait_k: 0.4,
+                body: 1,
+                file_gap_m: 1.4,
+                body_step_m: 1.1,
+                posts: 1,
+                escort_off_m: 2.4,
+                escort_gap_m: 1.5,
+                escort_stack_m: 3.4,
+                escort_cover_m: 6.0,
+                escort_settle_s: 1.2,
+                march_tick_s: 0.5,
+                escort_tick_s: 0.4,
+                slot_m: 0.8,
+                trail_step_m: 0.5,
+                busy_s: 6.0,
+                foe_m: 60.0,
+                moved_m: 0.6,
+                turned_rad: 0.12,
+                redest_m: 1.1,
+                redest_s: 1.0,
+                dest_off_m: 1.5,
+                line_back_m: 3.0,
+            },
         }
     }
 

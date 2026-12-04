@@ -27,6 +27,7 @@ use crate::{
         PlayerControls, TankPrev,
         combat::Battle,
         fog::Fog,
+        formation::TankFormation,
         gunnery::{Gun, Sight},
         infantry::{Infantry, OrderKind, OrderRequest, Side, SquadOrders},
         loadout::{Base, Catalog, Loadout, Scrap},
@@ -614,6 +615,7 @@ pub fn draw_cards_and_log(
     (inf, mission, battle, scrap): (Option<Res<Infantry>>, Option<Res<Mission>>, Option<Res<Battle>>, Option<Res<Scrap>>),
     log: Res<RadioLog>,
     tanks: Query<&Tank>,
+    mut form: Option<ResMut<TankFormation>>,
 ) -> Result<(), String> {
     if *screen != Screen::Play {
         return Ok(());
@@ -626,6 +628,23 @@ pub fn draw_cards_and_log(
     if let Some(inf) = &inf {
         let nsys = lo.as_ref().map_or(0, |l| l.systems.len());
         let mut y = if nsys > 0 { 134.0 } else { 112.0 } + 18.0;
+        // Phase 6, slice 3 (js hud.js:417-420): the formation of the squads following the tank; a click, the next.
+        if let Some(f) = form.as_mut() {
+            f.button = None;
+        }
+        if let Some(f) = form.as_mut().filter(|_| !inf.ours().is_empty()) {
+            let col = hex(f.form.names().1);
+            let lab = format!("Col carro: {} ›", f.name(cfg.infantry.form.posts > 0));
+            let fw = Paint::measure(&lab, 11.0, true) + 20.0;
+            p.rrect(14.0, y, fw, 18.0, 4.0, Some(rgba(24, 18, 14, 0.8)), Some(col));
+            p.text_b(lab, 24.0, y + 9.0, 11.0, col, Align::Left);
+            if p.hover(14.0, y, fw, 18.0) && p.click {
+                p.click = false;
+                f.cycle();
+            }
+            f.button = Some(Rect::new(14.0, y, 14.0 + fw, y + 18.0));
+            y += 24.0;
+        }
         let mut k = 0;
         for (si, sq) in inf.squads.iter().enumerate() {
             if sq.side != Side::Player {

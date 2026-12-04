@@ -26,6 +26,7 @@ pub mod tank;
 pub mod fog;
 pub mod loadout;
 pub mod heavy;
+pub mod formation;
 
 use std::time::Instant;
 

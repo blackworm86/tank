@@ -1237,6 +1237,42 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     `RUSTLINE_AUTO_COL=6 RUSTLINE_AUTO_FLEET=d`: `porting-orda-d-giro.png` (10 s, le moto girano),
     `porting-orda-d-scarico.png` (22 s, il camion fermo e i suoi uomini), `porting-orda-d-dopo.png` (40 s). Lo scafo
     coperto non è comparso nella corsa (i carri rottame lontani): solo nei test.
+- **Fase 6, fetta 3: formazioni** (2026-12-04; il direttore: "A: push, poi formazioni"; dal JS a 35266ce,
+  js/systems/formation.js, iterazioni 68, 183, 184). Tutto in `src/systems/formation.rs`.
+  - **La squadra in marcia come un corpo solo** (`formMarch`, `squad_body`): su un ordine di movimento il primo uomo
+    vivo guida e cammina un po' più piano (`form_lead_speed`); gli altri tengono un cuneo attorno a lui, un passo più
+    avanti (`form_lead`), e se il loro posto non si raggiunge dritto (un muro, un gradino oltre `body_step_h`) si
+    mettono in fila sui suoi passi (`body_file_gap`). Se un uomo resta indietro più di `form_wait_lag`, il capo quasi
+    si ferma (`form_wait_speed`); a `form_join` dalla meta ognuno va al suo posto.
+  - **La formazione del carro e i posti di Seguimi** (`escortPoint`, `escortAssign`, `escortPosts`): Protezione mette
+    le squadre su cinque posti attorno allo scafo (avanti sinistra, avanti destra, dietro, i due fianchi), una seconda
+    squadra sullo stesso posto più fuori (`escort_stack`); Colonna, Riga, Cuneo e gli Scaglioni le mettono sugli slot
+    di quella forma col carro in testa, abbastanza stretti da restare in portata radio (`form_radio_k`). In marcia
+    ogni squadra tiene un piccolo cuneo sul suo posto e chi è lontano accelera (`form_catch_*`); col carro fermo da
+    `escort_settle` vanno al riparo più vicino al posto, rivolte al nemico più vicino o al cannone. Una squadra che
+    ha combattuto da poco resta al riparo finché il carro non si ferma.
+  - **I comandi**: il bottone "Col carro: Protezione ▸" sopra le carte passa alla formazione seguente (la radio
+    "Seguendo il carro: …"); nella pausa i posti si vedono a terra (vuoti grigi, occupati nel colore della squadra);
+    il destro su un posto è "Scorta: <posto>" (ordine rapido e prima riga del menu): la squadra lo prende e le altre
+    tengono i loro. Qualunque altro ordine toglie il Seguimi. `follow_tank` in ordermenu.rs ora dice solo chi segue
+    (righe mostrate alla sessione interfaccia, come il bottone in hud.rs); `follow_behind_m`/`follow_repath_m` escono
+    da config/game.toml.
+  - **Non portato**: la formazione propria della squadra. A 35266ce è sempre Libera (`setPosture` mette
+    `sq.form = 'free'` e nulla la cambia), quindi la colonna più veloce, la mira della riga e del cuneo e il fianco
+    della riga non si raggiungono nel JS. Il trascinamento di una carta su un posto (le carte non hanno ancora i
+    clic) e i mezzi nella formazione (con la fetta 4).
+  - **Corretto per strada**: un uomo mandato a un posto di marcia irraggiungibile (contro un muro) non cercava più la
+    via verso il suo riparo a fine marcia (`fail_wait_s`): ora a fine marcia e al riparo dei posti la ricerca riparte
+    (`go_to_anew`). Il bottone in modalità carro non fa più sparare (come `menuBlock` del JS); `want_items` si svuota
+    quando il menu non si apre (segnalato dall'interfaccia); "Siamo inchiodati!" usa il nome della squadra
+    (segnalato dalla campagna).
+  - **Prova**: 12 test nuovi (4 in formation.rs, 8 in tests/formation.rs), ognuno visto fallire togliendo la sua
+    regola: il cuneo in marcia, il capo che rallenta e aspetta, la fila dietro al muro, il ritorno al proprio posto
+    dopo un posto irraggiungibile, due squadre su due posti, il posto ordinato che lascia agli altri i loro, un altro
+    ordine che toglie il Seguimi, i posti della colonna. Schermate `porting-fase6-formazioni-protezione.png`,
+    `-colonna.png` e `-marcia.png` dalla corsa `--squad`. Restano in lista: gli uomini in piedi sul gradino della
+    fondazione con riparo 0 (in una disposizione della casa fa fallire la corsa `--squad`, anche senza formazioni) e
+    un uomo della squadra Prudente nata sul tetto della casa vicina.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre
