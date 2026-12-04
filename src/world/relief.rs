@@ -269,8 +269,9 @@ fn build(base: &ReliefCfg, seed: u32, pick: Option<(&MapPick, &MapCfg)>) -> Reli
 
     // 1. the bones: warped rolling ground, mountains, the mesa band cut by its canyon.
     let mut hf = vec![0f32; n * n];
-    for z in 0..n {
-        for x in 0..n {
+    let geo = &spec.geo;
+    super::par_rows(&mut hf, n, |z, row| {
+        for (x, out) in row.iter_mut().enumerate() {
             let [cx, cz] = frame.canon(x, z);
             let wx = cx + (fbm(cx / 45.0, cz / 45.0, ns + 71, 3) - 0.5) * cfg.land_warp;
             let wz = cz + (fbm(cx / 45.0, cz / 45.0, ns + 72, 3) - 0.5) * cfg.land_warp;
@@ -281,10 +282,10 @@ fn build(base: &ReliefCfg, seed: u32, pick: Option<(&MapPick, &MapCfg)>) -> Reli
             if cfg.mesa {
                 h += 9.0 * smooth(13.0, 9.0, dist_to(&mesa, cx, cz)) * (1.0 - smooth(5.5, 3.0, dist_to(&canyon, cx, cz)));
             }
-            h += spec.geo.raise(cx, cz); // ridges and passes, plateaus
-            hf[x + n * z] = h as f32;
+            h += geo.raise(cx, cz); // ridges and passes, plateaus
+            *out = h as f32;
         }
-    }
+    });
 
     // 2. the rain.
     erode(&mut hf, n, (ns + 77) as u32, cfg.land_erosion, cfg.land_erode_max);
@@ -344,15 +345,15 @@ fn build(base: &ReliefCfg, seed: u32, pick: Option<(&MapPick, &MapCfg)>) -> Reli
     }
 
     // 4. the water's beds, then the shape's walls.
-    let mut wt = vec![-1f32; n * n];
-    let mut wriv = vec![0u8; n * n];
-    let mut wlake = vec![0u8; n * n];
-    let mut wall = vec![0f32; n * n];
-    for z in 0..n {
-        for x in 0..n {
+    // each cell's height, water top, river, lake and wall, row by row on every core
+    let mut cells = vec![(0f32, -1f32, 0u8, 0u8, 0f32); n * n];
+    let hf_in = &hf;
+    super::par_rows(&mut cells, n, |z, row| {
+        for (x, out) in row.iter_mut().enumerate() {
             let [cx, cz] = frame.canon(x, z);
             let i = x + n * z;
-            let mut h = f64::from(hf[i]);
+            let (mut wt_i, mut wriv_i, mut wlake_i) = (-1f32, 0u8, 0u8);
+            let mut h = f64::from(hf_in[i]);
             if !river.is_empty() {
                 let (dr, t) = dist_t(&river, cx, cz);
                 // the width breathes along the course
@@ -364,11 +365,11 @@ fn build(base: &ReliefCfg, seed: u32, pick: Option<(&MapPick, &MapCfg)>) -> Reli
                     if dr >= 7.0 + wd {
                         h = h.max(l + 0.6);
                     }
-                    wt[i] = l as f32;
+                    wt_i = l as f32;
                 }
                 if dr < 4.2 + wd {
                     h = h.min(l - 1.2);
-                    wriv[i] = 1;
+                    wriv_i = 1;
                 }
                 if dr < 2.6 + wd {
                     h = h.min(l - 2.4 - smooth(2.6 + wd, 0.0, dr) * 0.8); // the deep channel
@@ -396,8 +397,8 @@ fn build(base: &ReliefCfg, seed: u32, pick: Option<(&MapPick, &MapCfg)>) -> Reli
                 }
                 if dl < r + 5.0 {
                     h = h.min(lk.hb - 0.4 + (dl - r) * 0.5);
-                    wt[i] = wt[i].max((lk.hb - 0.6) as f32);
-                    wlake[i] = 1;
+                    wt_i = wt_i.max((lk.hb - 0.6) as f32);
+                    wlake_i = 1;
                 }
                 if dl < r {
                     h = h.min(lk.hb - 1.6 - (r - dl) * 0.22);
@@ -408,10 +409,17 @@ fn build(base: &ReliefCfg, seed: u32, pick: Option<(&MapPick, &MapCfg)>) -> Reli
                 // the rock walls of a valley or a basin
                 h = h * (1.0 - wk) + (wall_height + fbm(cx / 9.0, cz / 9.0, ns + 52, 2) * 4.0) * wk;
             }
-            wall[i] = wk as f32;
-            hf[i] = h as f32;
+            *out = (h as f32, wt_i, wriv_i, wlake_i, wk as f32);
         }
+    });
+    let mut wt = vec![-1f32; n * n];
+    let mut wriv = vec![0u8; n * n];
+    let mut wlake = vec![0u8; n * n];
+    let mut wall = vec![0f32; n * n];
+    for (i, &(h, t, r, l, k)) in cells.iter().enumerate() {
+        (hf[i], wt[i], wriv[i], wlake[i], wall[i]) = (h, t, r, l, k);
     }
+    drop(cells);
 
     // 5. soft blurs: hills become ramps a tank can climb, while mesas and ridges stay cliffs; a river bed stays a bed.
     for _ in 0..cfg.terrain_smooth {

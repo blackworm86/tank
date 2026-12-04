@@ -1143,6 +1143,20 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     impiegato 20,5 s; km-2 la porterà sotto 5 s.
   - Prova: `the_atlas_layers_in_order_are_the_whole_atlas` (gli strati in fila sono l'atlante intero) e la suite
     `fast` verde. Schermate `porting-mappe-atlante-fette-1km.png` e `-192m.png`: le stesse viste di prima.
+- **km-2, la generazione più rapida** (2026-12-04, sessione "porting-mappe"), prima parte. Le mappe sono identiche
+  byte per byte (verificato con l'hash del contenuto di città, campagna e deserto a 192 m):
+  - Il `commit` dopo gli edifici è diventato `settle`: compatta e basta, perché altezze e distanze di salto le rifà
+    il `rebuild` finale. Da 3,9 s a 0,1 s.
+  - `rebuild`: altezze su tutti i core e distanze di salto per assi separati, in parallelo. Da 2,1 s a 0,17 s.
+    `columns::build` calcola solo le altezze.
+  - Le colonne: le righe di celle calcolate su tutti i core e scritte nell'ordine di sempre.
+  - Il rilievo: lo scheletro e i letti dell'acqua riga per riga su tutti i core (`par_rows`).
+  - Misure (release, città da 1 km, seme 1955, macchina condivisa con altre sessioni che compilano): da 19,4 s a
+    10,4-18,5 s a seconda del carico.
+  - Resta sequenziale, ed è il grosso: la pianta degli edifici (2,3-3,6 s, una sola sequenza casuale come nel JS),
+    l'erosione (450.000 gocce in fila) e lo stampo degli edifici (54 milioni di voxel, 3,4 s, ognuno si appoggia ai
+    precedenti). Scendere sotto 5 s chiede di cambiare queste sequenze, e quindi le mappe rispetto al JS: domanda
+    per il direttore.
 - **P15 (c): i mezzi dell'Orda sparano** (porting campagna, 2026-12-04; il direttore: "Sì, tutto"). `src/horde/fire.rs`
   da unitstep.js `fire`, enemies.js `molotovFire`/`howitzerFire`, tank.js `launch`, combat.js `updateProjectiles`:
   ogni mezzo armato (`weapon.horde_*` in data/) sceglie il nemico più vicino che vede nella portata (il carro, i nostri
