@@ -1147,6 +1147,8 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   gira la mitragliatrice sul nostro uomo e lo ferisce e inchioda, il carro rottame tira al carro, lo scoppio uccide
   due dei nostri: due perdite); `--campaign` due volte con `RUSTLINE_AUTO_COL=6 RUSTLINE_AUTO_FLEET=c`:
   `porting-orda-c-fuoco.png`, `porting-orda-c-dopo.png` (carro da 244 a 209 in 30 s, 4 perdite).
+  Con gli ostacoli delle mappe (b4ead31): i mezzi guidano su `obstacles::Over` (si fermano a quelli che bloccano)
+  e schiacciano quelli che si schiacciano (`hit::crush_props`).
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

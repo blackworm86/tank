@@ -18,7 +18,7 @@ use crate::{
         armour::{Body, DType, Res as Got, comp_name},
         combat::Battle,
         fx::Fx,
-        hittable::{Burst, Destroyed, HitCtx, HitIn, Hulls, Mark, PROP_BASE, SmallHit, hit_body},
+        hittable::{Burst, Destroyed, HitCtx, HitIn, Hittable, Hulls, Mark, PROP_BASE, SmallHit, hit_body},
         mission::{Mission, Outcome},
     },
 };
@@ -116,4 +116,29 @@ pub fn take_hits(
         .map(|v| Mark { id: v.hit.id, pos: v.d.pos, y: v.y, rad: v.d.rad, top: v.hit.top, aim: plates.get(v.kind).map_or(1.0, |p| p.height * 0.6), moving: v.d.moving && v.d.vs.abs() > 0.5 })
         .collect();
     hulls.set_marks(|id| id < PROP_BASE, marks);
+}
+
+/// Each frame: a live vehicle drives over the obstacles a hull crushes (a hay bale, a sign) and they are gone, as
+/// under our tank (`obstacles::crush_obstacles`); the ones that block it stop it (`obstacles::Over` in its drive).
+pub fn crush_props(
+    fleet: Res<Fleet>,
+    time: Res<Time>,
+    battle: Option<Res<Battle>>,
+    mut dead: MessageWriter<Destroyed>,
+    mut q: Query<(&mut Hittable, &crate::systems::obstacles::Obstacle)>,
+) {
+    if fleet.vehs.is_empty() || q.is_empty() {
+        return;
+    }
+    let now = battle.map_or(time.elapsed_secs(), |b| b.t);
+    for v in fleet.vehs.iter().filter(|v| v.hit.alive()) {
+        let fwd = Vec2::new(v.d.heading.sin(), v.d.heading.cos());
+        // its body: the middle and points along it, out to 0.9 of its radius
+        let pts: Vec<Vec2> = (-2..=2).flat_map(|k| [-0.5f32, 0.0, 0.5].map(move |s| (k, s))).map(|(k, s)| v.d.pos + fwd * (k as f32 * 0.45 * v.d.rad) + fwd.perp() * (s * v.d.rad)).collect();
+        for (mut h, o) in &mut q {
+            if h.alive() && o.def.crush && o.at.xz().distance(v.d.pos) < v.d.rad + o.size.length() * 0.5 && pts.iter().any(|p| o.covers(*p)) {
+                crate::systems::obstacles::end_now(&mut h, o.at, now, &mut dead);
+            }
+        }
+    }
 }

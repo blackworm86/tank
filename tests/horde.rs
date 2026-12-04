@@ -256,3 +256,39 @@ fn a_scrap_tank_fires_a_round_at_our_tank_and_a_burst_of_the_horde_hurts_our_men
     assert!(inf.squads[0].soldiers.iter().all(|m| !m.alive()), "both killed");
     assert_eq!((b.losses, b.kills), (2, 0), "two of ours lost, no kill");
 }
+
+/// An obstacle of kind `id` lying across (x, 100), 4 m by 2 m, `height` high.
+fn obstacle(c: &Content, id: &str, kind: rustline::world::plot::PropKind, x: f32, height: f32) -> rustline::systems::obstacles::Obstacle {
+    let def = rustline::systems::obstacles::ObstacleDef::of(c, id).expect("the obstacle in data/");
+    rustline::systems::obstacles::Obstacle { kind, def, at: Vec3::new(x, 1.0, 100.0), size: Vec2::new(2.0, 4.0), height, yaw: 0.0, fm: 0, stamp: None }
+}
+
+#[test]
+fn a_raider_vehicle_stops_at_a_car_wreck_and_crushes_a_hay_bale() {
+    use rustline::{
+        horde::{drive::{Hull, drive_along}, drive_rules, hit::crush_props},
+        systems::obstacles::{Blockers, Over},
+        world::plot::PropKind,
+    };
+    let (cfg, c) = shipped();
+    // a buggy driving east along z = 100 into a wreck at x = 112 (2 m high: over the hull's step, tank_step_max)
+    let wreck = obstacle(&c, "wreck", PropKind::Wreck, 112.0, 2.0);
+    assert!(wreck.def.blocks && !wreck.def.crush, "a wreck blocks");
+    let bl = Blockers { list: vec![wreck] };
+    let r = drive_rules(&c);
+    let mut d = Drive { id: 4, pos: Vec2::new(100.0, 100.0), heading: std::f32::consts::FRAC_PI_2, rad: 1.6, path: vec![Vec2::new(125.0, 100.0)], moving: true, ..Default::default() };
+    let hull = Hull { top: 8.0, turn: 1.5, tracked: false };
+    for _ in 0..(6.0 / DT) as usize {
+        drive_along(&Over(&Flat, Some(&bl)), &r, &mut d, hull, &[], DT);
+        assert!(!bl.list[0].covers(d.pos), "never on the wreck: {}", d.pos);
+    }
+    assert!(d.pos.x < 112.0, "it stopped short of the wreck or went round it, not through: {}", d.pos);
+    // a bike sitting on a hay bale crushes it
+    let mut w = world_with(&cfg, &c, "bike");
+    let hay = obstacle(&c, "hay", PropKind::Hay, 100.0, 1.5);
+    assert!(hay.def.crush, "a vehicle crushes a bale");
+    let e = w.spawn((Hittable::new(PROP_BASE + 7, "hay", false, 30.0, 1.5, 1.5), hay)).id();
+    w.run_system_once(crush_props).unwrap();
+    assert!(!w.get::<Hittable>(e).unwrap().alive(), "crushed");
+    assert_eq!(destroyed(&w).iter().map(|d| d.id).collect::<Vec<_>>(), vec![PROP_BASE + 7]);
+}
