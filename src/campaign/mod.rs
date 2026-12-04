@@ -11,6 +11,7 @@
 //! - [`sector`]: the Horde's camps and their capture, the sector's mission, the hunter waves.
 //! - [`squads`]: the squads carried, put back on the next sector's map.
 //! - [`storylets`] and [`encounters`]: the schede, the people met on the road and in the settlements, the side jobs.
+//! - [`intel`]: the camps' smoke and the bands heard before contact.
 //! - [`trails`]: the trails over several sectors and their rewards. [`sector`] also holds the last stand.
 //!
 //! **How a run goes** (as the JS: "a sector is rebuilt from its seed"). `--run` reads the save: none, a new campaign
@@ -28,6 +29,7 @@ pub mod economy;
 pub mod encounters;
 pub mod factions;
 pub mod field;
+pub mod intel;
 pub mod region;
 pub mod run;
 pub mod runsave;
@@ -299,7 +301,7 @@ pub struct CampaignPlugin;
 
 impl Plugin for CampaignPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<screen::Hover>().init_resource::<economy::Scrap>().init_resource::<squads::SquadLink>().init_resource::<field::Hits>().init_resource::<Welcome>().init_resource::<sector::SectorPlay>().init_resource::<encounters::Encounters>().init_resource::<trails::SideTrail>().add_systems(
+        app.init_resource::<screen::Hover>().init_resource::<economy::Scrap>().init_resource::<squads::SquadLink>().init_resource::<field::Hits>().init_resource::<Welcome>().init_resource::<sector::SectorPlay>().init_resource::<encounters::Encounters>().init_resource::<trails::SideTrail>().init_resource::<intel::Intel>().add_systems(
             Update,
             (apply_carry, restore_tank, squads::place_squads, sector_welcome, sector::setup, sector::step, sector::draw, pay_kills, horde_clock, watch_mission, screen::screen_input, field::shop_input, enter_sector, screen::draw_screen, screen::sector_line, screen::auto_run)
                 .chain()
@@ -307,7 +309,7 @@ impl Plugin for CampaignPlugin {
         )
         .add_systems(
             Update,
-            (encounters::setup, trails::setup, encounters::step, trails::step, encounters::window_input, encounters::auto_scheda, encounters::draw_window, encounters::draw, trails::draw)
+            (encounters::setup, trails::setup, encounters::step, trails::step, encounters::window_input, encounters::auto_scheda, encounters::draw_window, encounters::draw, trails::draw, intel::step, intel::draw)
                 .chain()
                 .after(sector::step)
                 .before(watch_mission)

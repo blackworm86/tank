@@ -367,7 +367,7 @@ impl<'s> Ctx<'s> {
 
 /// A rule by its bare key (`tune.<key>`), in whichever area of the catalog holds it.
 pub fn tune(cat: &Catalog, key: &str) -> f64 {
-    const AREAS: [&str; 9] = ["campaign", "factions", "economy", "upgrades", "progression", "horde", "jobs", "tactics", "campaign_screen"];
+    const AREAS: [&str; 10] = ["campaign", "factions", "economy", "upgrades", "progression", "horde", "jobs", "tactics", "campaign_screen", "world"];
     AREAS.iter().find_map(|a| cat.rules.get(&format!("{a}.{key}")).copied()).unwrap_or(0.0)
 }
 
