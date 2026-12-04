@@ -202,6 +202,16 @@ pub fn setup(cfg: Res<GameConfig>, run: Res<CampaignRun>, play: Res<SectorPlay>,
             side.camp = Some(i);
             side.target = Some(play.camps[i].at);
         }
+        "sabotage" => {
+            // the Butcher's fuel (`chainStep` sabotage): a depot by the first camp, in its band, else far off on its own
+            let (p, band) = match play.camps.first() {
+                Some(c) => (c.at + Vec2::new(-6.0, 6.0), Some(c.band)),
+                None => (far(&mut d), None),
+            };
+            fleet.ask(crate::horde::Spawn { kind: "depot".into(), at: p, spread: 4.0, tier, band, wps: vec![p], alert: None, hp_k: 1.0, title: Some(super::sector::DEPOT.into()) });
+            side.boss = Some(super::sector::DEPOT.into());
+            side.target = Some(p);
+        }
         "warlord" => {
             let p = far(&mut d);
             let tier = tier.max(2);
@@ -270,7 +280,7 @@ pub fn step(mut run: ResMut<CampaignRun>, play: Res<SectorPlay>, mut st: ResMut<
         "find" => side.target.is_some_and(|p| p.distance(t.pos) < 5.0),
         "scouts" => side.band.is_none_or(wiped),
         "camp" => side.camp.and_then(|i| play.camps.get(i)).is_some_and(|c| c.how.is_some()),
-        "warlord" => side.boss.as_deref().is_none_or(|n| fleet.fallen(n)),
+        "warlord" | "sabotage" => side.boss.as_deref().is_none_or(|n| fleet.fallen(n)),
         _ => false,
     };
     if !done {

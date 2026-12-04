@@ -9,8 +9,8 @@
 //!   and experience to our men, and its last men run. The world has no camp buildings yet: no bunker to destroy.
 //! - **Missions**: camp (a camp falls), rescue (and two freed prisoners join), cache (the tank on the spot), hold (the
 //!   tank in the ring for `hold_time` while the Horde attacks; the exit stays shut), hunt (the warlord falls), exit.
-//!   Done, they pay `mission_scrap` and Enter leaves the sector at once. Escort and sabotage wait for the refugees and
-//!   the fuel depot to be ported.
+//!   Done, they pay `mission_scrap` and Enter leaves the sector at once. Sabotage: the Horde's fuel depot by the last
+//!   camp (or guarded by four by the way) goes up ([`DEPOT`]). Escort waits for the refugees to be ported.
 //! - **Hunters**: past the Horde's clock, a wave every `wave_every` seconds, `wave_size` + `wave_grow` a wave, from
 //!   58-72 m off, alerted on the tank.
 
@@ -97,7 +97,7 @@ pub struct Objective {
     pub waves: u32,
     /// The exit's radius, kept while the hold shuts it.
     pub exit_r: f32,
-    /// Not in the port yet (escort, sabotage).
+    /// Not in the port yet (escort).
     pub missing: bool,
     out_say: f32,
     exit_say: f32,
@@ -211,6 +211,9 @@ pub(super) fn horde_band(cfg: &GameConfig, cat: &super::catalog::Catalog, map: &
     Some((bi, s))
 }
 
+/// The fuel depot's name, the Horde's vehicle the sabotage blows up (js missions.js `sabotage`).
+pub const DEPOT: &str = "Deposito di carburante";
+
 /// A warlord's escort on foot (js missions.js `warlord`: two rifles, a rocket, a kamikaze; two bikes ride with him).
 pub const ESCORT: [&str; 4] = ["r_rifle", "r_rifle", "r_rpg", "r_bomber"];
 
@@ -287,9 +290,11 @@ pub fn setup(
         }
     }
     // the mission
-    let def = cat.mission(&node.mission).cloned();
-    let mut o = Objective { kind: node.mission.clone(), done: def.as_ref().is_some_and(|x| x.starts_done), ..Objective::default() };
-    match node.mission.as_str() {
+    // an automatic run may ask for a mission (`RUSTLINE_AUTO_MISSION=<id>`, to look at it)
+    let kind = run.auto.as_ref().and_then(|_| std::env::var("RUSTLINE_AUTO_MISSION").ok()).filter(|k| cat.mission(k).is_some()).unwrap_or_else(|| node.mission.clone());
+    let def = cat.mission(&kind).cloned();
+    let mut o = Objective { kind: kind.clone(), done: def.as_ref().is_some_and(|x| x.starts_done), ..Objective::default() };
+    match kind.as_str() {
         "camp" | "rescue" => {
             if play.camps.is_empty() {
                 o.kind = "exit".into();
@@ -315,7 +320,21 @@ pub fn setup(
                 o.boss = Some("Il Rasoio".into());
             }
         }
-        "escort" | "sabotage" => o.missing = true,
+        "sabotage" => {
+            // the Horde's fuel depot (`sabotage`): by the last camp in its band, else by the way with four to guard it
+            let (at, band) = match play.camps.last() {
+                Some(c) => (c.at + Vec2::new(6.0, 6.0), Some(c.band)),
+                None => {
+                    let p = along(t.pos, m.exit, 0.6, 8.0, side_m);
+                    let q = foe_quality(cat, tier, &run.doc, node.col, d.next());
+                    (p, horde_band(&cfg, cat, &map, &mut inf, &mut b, p + Vec2::new(4.0, 0.0), &["r_rifle", "r_rifle", "r_mg", "r_rifle"], q, tier, vec![p], None).map(|x| x.0))
+                }
+            };
+            fleet.ask(crate::horde::Spawn { kind: "depot".into(), at, spread: 4.0, tier, band, wps: vec![at], alert: None, hp_k: 1.0, title: Some(DEPOT.into()) });
+            o.target = Some(at);
+            o.boss = Some(DEPOT.into());
+        }
+        "escort" => o.missing = true,
         // the last stand (`setupFinal`): the exit is the Horde's gate, nobody leaves
         "defend" => {
             o.exit_r = m.exit_r;
@@ -529,6 +548,11 @@ pub fn step(
                     }
                 }
             }
+            "sabotage" if o.boss.as_deref().is_some_and(|n| fleet.fallen(n)) => {
+                o.done = true;
+                scrap.0 += pay;
+                b.say("Radio", &format!("Il deposito di carburante dell'Orda è saltato: +{pay} rottami. Invio per lasciare il settore."));
+            }
             "hunt" if o.boss.as_deref().is_some_and(|n| fleet.fallen(n)) => {
                 o.done = true;
                 scrap.0 += pay;
@@ -637,6 +661,7 @@ pub fn objective_line(play: &SectorPlay, cat: &super::catalog::Catalog, tank: Ve
     match o.kind.as_str() {
         "camp" | "rescue" => o.camp.and_then(|i| play.camps.get(i)).map(|c| format!("{} - {} m - presa {}%", capital(&c.name), m(c.at), (c.cap * 100.0).round())),
         "cache" => o.target.map(|p| format!("Deposito - {} m", m(p))),
+        "sabotage" => o.target.map(|p| format!("Deposito di carburante - {} m", m(p))),
         "hold" => o.target.map(|p| {
             if o.started {
                 format!("Resisti - {}{}", super::screen::fmt_t(f64::from(o.need - o.prog)), if m(p) < cat.r("campaign.hold_radius") as f32 { "" } else { " - torna al punto!" })
@@ -699,7 +724,7 @@ pub fn auto_fleet(mut commands: Commands, real: Res<Time<Real>>, run: Res<Campai
     let side = Vec2::new(fwd.y, -fwd.x);
     match st.0 {
         0 if now > 3.0 => {
-            for (i, kind) in crate::horde::KINDS.iter().enumerate() {
+            for (i, kind) in crate::horde::KINDS.iter().take(7).enumerate() {
                 let at = t.pos + fwd * 30.0 + side * ((i as f32 - 3.0) * 7.0);
                 fleet.ask(crate::horde::Spawn { kind: (*kind).into(), at, spread: 2.0, tier: 2, band: None, wps: vec![at, at + fwd * 40.0], alert: None, hp_k: 1.0, title: None });
             }
@@ -930,12 +955,17 @@ pub fn auto_boss(
     fleet: Res<crate::horde::Fleet>,
     mut tanks: Query<&mut Tank>,
     mut cams: Query<&mut crate::presentation::camera::RtsCamera>,
+    battle: Option<ResMut<Battle>>,
     mut st: Local<(u8, f32, u32)>,
 ) {
     use bevy::render::view::screenshot::{Screenshot, save_to_disk};
     let Some(dir) = run.auto.clone() else { return };
     if std::env::var("RUSTLINE_AUTO_FLEET").as_deref() != Ok("e") || !play.ready || run.screen != ScreenMode::Shut {
         return;
+    }
+    // a look at the Chief, not a fight to win: the six waves at once would end it before he comes; the tank holds
+    if let Some(mut b) = battle {
+        b.tank_hp = b.tank_hp.max(b.tank_max * 0.5);
     }
     let Some(last) = play.last.as_ref() else { return };
     let waves = run.cat.r("campaign.final_waves").round() as usize;
@@ -962,7 +992,7 @@ pub fn auto_boss(
         st.1 = now;
         st.2 += 1;
         let others: Vec<String> = fleet.vehs.iter().filter(|v| v.hit.alive() && v.band.is_some_and(|b| last.bands.contains(&b))).map(|v| fleet.defs[v.kind].id.clone()).collect();
-        println!("rustline orda: prova e, {} s: Capo {:.0}/{:.0} a {:.0} m, {}, verso {:?}, mira {:?}, mezzi delle ondate {:?}", st.2, boss.hit.hp, boss.hit.max_hp, boss.d.pos.distance(t.pos), if boss.d.moving { "in moto" } else { "fermo" }, boss.dest.map(|d| (d.x as i32, d.y as i32)), boss.foe, others);
+        println!("rustline orda: prova e, {} s: Capo {:.0}/{:.0} a {:.0} m, {}, verso {:?}, mira {:?}, mezzi delle ondate {:?}; a {:.1} {:.1}, via {}/{}, vel {:.1}", st.2, boss.hit.hp, boss.hit.max_hp, boss.d.pos.distance(t.pos), if boss.d.moving { "in moto" } else { "fermo" }, boss.dest.map(|d| (d.x as i32, d.y as i32)), boss.foe, others, boss.d.pos.x, boss.d.pos.y, boss.d.pi, boss.d.path.len(), boss.d.vs);
         for (k, name) in [(6, "porting-orda-e-capo.png"), (16, "porting-orda-e-capo-dopo.png")] {
             if st.2 == k {
                 let _ = std::fs::create_dir_all(&dir);
@@ -972,6 +1002,62 @@ pub fn auto_boss(
             }
         }
         if st.2 >= 16 {
+            st.0 = 9;
+        }
+    }
+}
+
+/// The automatic look at the sabotage (`--campaign` with `RUSTLINE_AUTO_MISSION=sabotage`): once the fuel depot
+/// stands, the tank is set 24 m off facing it, a photo (`porting-campagna-sabotaggio.png`) at 3 s; at 4 s the depot
+/// is destroyed as by the tank's gun, and a photo of it going up (`porting-campagna-sabotaggio-scoppio.png`) at 5 s.
+#[allow(clippy::too_many_arguments)]
+pub fn auto_sabotage(
+    mut commands: Commands,
+    real: Res<Time<Real>>,
+    run: Res<CampaignRun>,
+    play: Res<SectorPlay>,
+    mut fleet: ResMut<crate::horde::Fleet>,
+    mut tanks: Query<&mut Tank>,
+    mut cams: Query<&mut crate::presentation::camera::RtsCamera>,
+    mut st: Local<(u8, f32, u32)>,
+) {
+    use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+    let Some(dir) = run.auto.clone() else { return };
+    if std::env::var("RUSTLINE_AUTO_MISSION").as_deref() != Ok("sabotage") || !play.ready || run.screen != ScreenMode::Shut || st.0 == 9 {
+        return;
+    }
+    let Ok(mut t) = tanks.single_mut() else { return };
+    let Some(i) = fleet.vehs.iter().position(|v| v.title.as_deref() == Some(DEPOT)) else { return };
+    let now = real.elapsed_secs();
+    if st.0 == 0 {
+        let p = fleet.vehs[i].d.pos;
+        let off = (t.pos - p).normalize_or(Vec2::Y);
+        t.pos = p + off * 24.0;
+        t.heading = (-off.x).atan2(-off.y);
+        t.turret_yaw = t.heading;
+        t.speed = 0.0;
+        for mut c in &mut cams {
+            c.dist = 55.0;
+        }
+        println!("rustline campagna: prova sabotaggio, il deposito a {:.0} {:.0}, il carro a 24 m", p.x, p.y);
+        (st.0, st.1) = (1, now);
+        return;
+    }
+    if now - st.1 > 1.0 {
+        st.1 = now;
+        st.2 += 1;
+        if st.2 == 4 {
+            fleet.vehs[i].hit.hp = 0.0;
+        }
+        for (k, name) in [(3, "porting-campagna-sabotaggio.png"), (5, "porting-campagna-sabotaggio-scoppio.png")] {
+            if st.2 == k {
+                let path = dir.join(name);
+                commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path.clone()));
+                println!("rustline campagna: screenshot {}", path.display());
+            }
+        }
+        println!("rustline campagna: prova sabotaggio, {} s: deposito {:.0} pv, missione {}", st.2, fleet.vehs[i].hit.hp, if play.obj.done { "compiuta" } else { "in corso" });
+        if st.2 >= 7 {
             st.0 = 9;
         }
     }

@@ -2179,6 +2179,16 @@ type = "int"
 min = 0
 max = 40
 
+["rules.horde.depot_burst_damage"]
+type = "int"
+min = 0
+max = 400
+
+["rules.horde.depot_burst_blast"]
+type = "int"
+min = 0
+max = 8
+
 ["rules.horde.truck_men"]
 type = "int"
 min = 1

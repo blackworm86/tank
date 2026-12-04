@@ -146,6 +146,8 @@ pub struct Volley {
     pub now: f32,
     /// When the radio last warned of the artillery.
     pub art_said: f32,
+    /// The fuel depots that went up, by their vehicle's id ([`burst_inert`]).
+    pub gone_up: Vec<u32>,
     next: u32,
 }
 
@@ -455,6 +457,34 @@ pub fn fly_rounds(
         if let Some(hl) = hulls.as_deref_mut() {
             hl.bursts.push(Burst { at, on, vel: r.vel, range: (at - r.origin).xz().length(), pierce: false, dmg: Some(r.damage), blast: Some(r.blast), horde: true, own: None });
         }
+    }
+}
+
+/// A fuel depot burst (js enemies.js `enemyOnKill`, `depot`): once a vehicle with the trait `inert` is destroyed, four
+/// blasts of `depot_burst_damage` and `depot_burst_blast` go off 2.5 m round it, our men and our tank hurt as by any of
+/// the Horde's bursts.
+pub fn burst_inert(fleet: Res<Fleet>, content: Option<Res<Content>>, mut volley: ResMut<Volley>, battle: Option<ResMut<Battle>>) {
+    let Some(c) = content else { return };
+    if fleet.vehs.is_empty() {
+        volley.gone_up.clear();
+        return;
+    }
+    let (dmg, blast) = (rule(&c, "horde", "depot_burst_damage"), rule(&c, "horde", "depot_burst_blast"));
+    let mut b = battle;
+    for v in fleet.vehs.iter().filter(|v| !v.hit.alive() && fleet.defs.get(v.kind).is_some_and(|d| d.has("inert"))) {
+        if volley.gone_up.contains(&v.d.id) {
+            continue;
+        }
+        volley.gone_up.push(v.d.id);
+        for k in 0..4 {
+            let a = k as f32 * 1.57 + 0.4;
+            let at = Vec3::new(v.d.pos.x + a.sin() * 2.5, v.y + 1.0, v.d.pos.y + a.cos() * 2.5);
+            volley.shoot(Round { id: 0, pos: at, vel: Vec3::new(0.0, -30.0, 0.0), g: 0.0, kind: WKind::Shell, damage: dmg, blast, origin: at, life: 0.5 });
+        }
+        if let Some(b) = b.as_deref_mut() {
+            b.say("Radio", "Il deposito di carburante salta in aria!");
+        }
+        println!("rustline orda: un deposito salta in aria a {:.0} {:.0}", v.d.pos.x, v.d.pos.y);
     }
 }
 

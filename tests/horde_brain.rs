@@ -15,7 +15,7 @@ use rustline::{
     content::data::{Content, load},
     horde::{
         Fleet, Veh, VehDef, drive::Drive, drive_rules,
-        fire::{Round, Volley, WKind, fly_rounds},
+        fire::{Round, Volley, WKind, burst_inert, fly_rounds},
         spawn_asked, tank_crest, think, tier_hp, unload_trucks,
     },
     campaign::{catalog::Catalog, sector::warlord},
@@ -273,4 +273,45 @@ fn a_warlord_rides_his_scrap_tank_with_warlord_hp_times_its_life_and_two_bikes_b
     assert!((boss.hit.max_hp - want).abs() < 0.01 && cat.r("campaign.warlord_hp") > 1.0, "{} of {want}", boss.hit.max_hp);
     assert!(f.vehs.iter().all(|v| v.band == Some(0) && v.d.pos.distance(at) < 8.0), "his escort's band, by him");
     assert!(!f.fallen("Il Rasoio"));
+}
+
+#[test]
+fn a_hull_near_the_point_its_band_knows_whose_gunner_sees_nobody_drives_on_to_it() {
+    // the Chief 14 m from our tank, its gunner holding nobody yet: it does not stop at 16 m and wait (P15, the Chief
+    // stuck among the trees), it drives on to the tank's spot
+    let (cfg, c) = shipped();
+    let (at, tank) = (Vec2::new(48.0, 20.0), Vec2::new(48.0, 34.0));
+    let mut w = world(&cfg, &c, "boss", at, tank);
+    let v = thought(&mut w);
+    assert!(v.foe.is_none());
+    assert_eq!(v.dest, Some(tank), "on to the point: {:?}", v.dest);
+    assert!(!v.d.path.is_empty());
+    // with the foe held at that distance it holds instead (its gun's range)
+    let mut w = world(&cfg, &c, "boss", at, tank);
+    w.resource_mut::<Fleet>().vehs[0].foe = Some(rustline::horde::fire::Foe::Tank);
+    let v = thought(&mut w);
+    assert!(v.dest.is_none_or(|d| d != tank), "it holds: {:?}", v.dest);
+}
+
+#[test]
+fn a_fuel_depot_stands_still_and_destroyed_goes_up_in_four_blasts_once() {
+    // the sabotage's target (js enemies.js enemyOnKill `depot`): it does not drive, and when it falls four blasts of
+    // depot_burst_damage go off 2.5 m round it, and the radio says so, once
+    let (cfg, c) = shipped();
+    let at = Vec2::new(48.0, 20.0);
+    let mut w = world(&cfg, &c, "depot", at, Vec2::new(48.0, 40.0));
+    for _ in 0..30 {
+        thought(&mut w);
+    }
+    assert!(w.resource::<Fleet>().vehs[0].d.pos.distance(at) < 0.01, "it never moves");
+    w.run_system_once(burst_inert).unwrap();
+    assert!(w.resource::<Volley>().rounds.is_empty(), "standing, nothing");
+    w.resource_mut::<Fleet>().vehs[0].hit.hp = 0.0;
+    w.run_system_once(burst_inert).unwrap();
+    w.run_system_once(burst_inert).unwrap();
+    let v = w.resource::<Volley>();
+    assert_eq!(v.rounds.len(), 4, "four blasts, once");
+    let dmg = c.rule("horde", "depot_burst_damage").and_then(|x| x.as_integer()).unwrap() as f32;
+    assert!(v.rounds.iter().all(|r| r.damage == dmg && (r.pos.xz().distance(at) - 2.5).abs() < 0.01));
+    assert!(w.resource::<Battle>().radio.iter().any(|r| r.text.contains("deposito di carburante")));
 }
