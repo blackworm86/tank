@@ -331,6 +331,7 @@ pub fn draw_minimap_hud(
     tanks: Query<&Tank>,
     cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
     mut seen: Local<Vec<Vec<bool>>>,
+    play: Option<Res<crate::campaign::sector::SectorPlay>>,
 ) -> Result<(), String> {
     let Some(map) = map else { return Ok(()) };
     refresh_images(&map, map.is_changed(), fog.as_deref(), &mut mi, &mut images, real.delta_secs());
@@ -345,10 +346,23 @@ pub fn draw_minimap_hud(
     draw_minimap(&mut paint, &v, w - msz - 20.0, 20.0, msz);
     // The objective: the exit and how far.
     if let (Some(m), Some(t)) = (mission.as_deref(), tank) {
-        let line = if m.at_exit(t.pos) { "USCITA · Invio: lascia il settore".to_string() } else { format!("Uscita · {:.0} m", t.pos.distance(m.exit)) };
+        let last_stand = play.as_ref().is_some_and(|p| p.last.is_some());
+        let line = objective_line(m.at_exit(t.pos), t.pos.distance(m.exit), last_stand);
         paint.text(line, w - msz / 2.0 - 20.0, msz + 40.0, 12.0, hc::DIM, Align::Center);
     }
     Ok(())
+}
+
+/// The line under the minimap: how far the exit is, or, in the last stand (`SectorPlay.last`), how far the Horde's
+/// gate the waves come from (nobody leaves by it).
+pub fn objective_line(at_exit: bool, dist: f32, last_stand: bool) -> String {
+    if last_stand {
+        format!("Cancello dell'Orda · {dist:.0} m")
+    } else if at_exit {
+        "USCITA · Invio: lascia il settore".to_string()
+    } else {
+        format!("Uscita · {dist:.0} m")
+    }
 }
 
 /// Iteration 161: the sector seen from above, full size (G); the game waits.
@@ -384,6 +398,13 @@ pub fn draw_sector_map(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_last_stand_names_the_horde_gate() {
+        assert_eq!(objective_line(false, 93.2, false), "Uscita · 93 m");
+        assert_eq!(objective_line(true, 2.0, false), "USCITA · Invio: lascia il settore");
+        assert_eq!(objective_line(false, 93.2, true), "Cancello dell'Orda · 93 m");
+    }
 
     #[test]
     fn the_ground_axes_put_where_the_camera_looks_at_the_top() {
