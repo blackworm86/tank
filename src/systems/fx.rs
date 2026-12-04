@@ -333,6 +333,7 @@ impl Fx {
                 Kind::Ember => {
                     let c = flame_col(0.2 + k * 0.7);
                     let t = f.t;
+                    #[allow(clippy::approx_constant)] // the JS's own 6.28, not TAU: the flames' phases stay the JS's
                     let wob = Vec3::new((t * 7.0 + h * 6.28).sin(), 0.0, (t * 6.0 + h * 6.28).cos()) * 0.25;
                     let y = f.rise * (1.0 - (1.0 - k) * (1.0 - k));
                     let at = f.at + Vec3::new(f.v.x, 0.0, f.v.y) * t + wob + w * t * 0.6 + Vec3::Y * y;
@@ -483,9 +484,11 @@ impl Fx {
             out.push(Sprite { at: at + Vec3::Y * 0.6 * big, size: 3.0 * big * cfg.glow, rgba: [0.55 * wob, 0.2 * wob, 0.04, 0.5], add: true, rot: 0.0, heat: 0.0 });
             for j in 0..n.clamp(2, 4) {
                 let ph = (h + j as f32 * 0.37).fract();
+                #[allow(clippy::approx_constant)] // the JS's own 6.28, not TAU: the flames' phases stay the JS's
                 let lick = (now * (2.3 + ph) + ph * 6.28).fract();
                 let c = flame_col(lick * 0.7);
                 let r = 0.35 * big;
+                #[allow(clippy::approx_constant)] // the JS's own 6.28, not TAU: the flames' phases stay the JS's
                 let side = Vec3::new((ph * 6.28).cos() * r, 0.0, (ph * 6.28).sin() * r);
                 let at = at + side + Vec3::new(cfg.wind[0], 0.0, cfg.wind[1]) * lick * 0.3 + Vec3::Y * (0.3 + lick * 1.6) * big;
                 let a = (lick * 6.0).min(1.0) * (1.0 - lick * lick);
