@@ -313,14 +313,13 @@ impl Plugin for WorldPlugin {
 pub struct MapChoice(pub MapPick);
 
 /// Startup: the map of this run's seed (and of its pick, [`MapChoice`]); a biome map sets the sky's colour in
-/// `[render]` before the view is spawned. A failure ends the app with its reason (the values file was checked at load,
+/// `[render]` before the view is spawned. A failure ends the process at once with its reason (the values file was checked at load,
 /// so this is a full brick store or a bug).
 fn generate_at_startup(
     mut commands: Commands,
     mut cfg: ResMut<GameConfig>,
     seed: Res<GameSeed>,
     choice: Option<Res<MapChoice>>,
-    mut exit: MessageWriter<AppExit>,
 ) {
     let pick = choice.map(|c| c.0.clone()).unwrap_or_default();
     match generate_map_with(&cfg, map_seed(seed.0), &pick) {
@@ -337,8 +336,10 @@ fn generate_at_startup(
             commands.insert_resource(land);
         }
         Err(e) => {
+            // The process ends here, not at the frame's end: every layer's systems read the map, and in the same
+            // frame they would panic on its absence and hide the reason.
             eprintln!("Rustline Commander non genera la mappa: {e}");
-            exit.write(AppExit::error());
+            std::process::exit(2);
         }
     }
 }
