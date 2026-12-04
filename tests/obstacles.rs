@@ -70,7 +70,7 @@ fn a_wreck_stops_the_tank_and_the_men_until_a_shell_burns_it_out() {
     let (cfg, c) = shipped();
     let mut w = world(&cfg, &c);
     let mut p = Prop::new(PropKind::Wreck, 30.0, 1.0, 30.0);
-    p.size = [4.0, 1.75, 2.0];
+    p.size = [4.0, 1.5, 2.0]; // no taller than the step a hull climbs
     let car = spawn(&mut w, &c, &p, 0);
     frame(&mut w);
     // on the men's grid: raised and hard
@@ -81,10 +81,18 @@ fn a_wreck_stops_the_tank_and_the_men_until_a_shell_burns_it_out() {
     // a second frame stamps nothing twice
     frame(&mut w);
     let raised: f32 = w.resource::<Infantry>().nav.top.iter().zip(&flat.top).map(|(a, b)| a - b).sum();
-    assert!((raised - 8.0 * 1.75).abs() < 1e-3, "8 cells raised 1.75 m once: {raised}");
-    // the tank's ground: a wall where the wreck stands
+    assert!((raised - 8.0 * 1.5).abs() < 1e-3, "8 cells raised 1.5 m once: {raised}");
+    // the tank's ground: a wall where the wreck stands, a metre over the step a hull climbs
     let b = w.resource::<Blockers>();
-    assert_eq!(Over(&Flat, Some(b)).sample(30.0, 30.0), Some((2.75, 0.0)));
+    let wall = 1.0 + cfg.tank.step_max_m + 1.0;
+    assert_eq!(Over(&Flat, Some(b)).sample(30.0, 30.0), Some((wall, 0.0)));
+    // the tank cannot drive onto it from beside it
+    let t = Tank::new(&cfg.tank, &Flat, Vec2::new(30.0, 24.0), 0.0);
+    let mut moved = t.clone();
+    for _ in 0..240 {
+        moved.drive(&cfg.tank, &Over(&Flat, Some(b)), rustline::systems::tank::DriveInput { fwd: 1.0, turn: 0.0, fast: true }, 1.0 / 60.0);
+    }
+    assert!(moved.pos.y < 30.0 - 1.0, "stopped short of the wreck: {}", moved.pos);
     assert_eq!(Over(&Flat, Some(b)).sample(34.0, 30.0), Some((1.0, 0.0)));
     // HE rounds on it, as the gun's flight queues them
     for _ in 0..8 {
