@@ -99,11 +99,16 @@ pub fn lid(top: &[f32], n: usize, g: usize) -> Vec<f32> {
     l
 }
 
+/// How much of a corner is the unexplored black, 0-1, from how explored it is (js `FOG_FS` `unk`).
+pub fn unknown_share(e: f32) -> f32 {
+    let s = ((e - 0.1) / 0.8).clamp(0.0, 1.0);
+    1.0 - s * s * (3.0 - 2.0 * s)
+}
+
 /// A corner's colour (js `FOG_FS`): `e` how explored, `v` how seen, both 0-1 averaged over its four cells; `unknown`
 /// the black's alpha, `dark` the veil's.
 pub fn corner_colour(e: f32, v: f32, unknown: f32, dark: f32) -> [f32; 4] {
-    let s = ((e - 0.1) / 0.8).clamp(0.0, 1.0);
-    let unk = 1.0 - s * s * (3.0 - 2.0 * s);
+    let unk = unknown_share(e);
     let veil = (1.0 - v) * dark;
     [GREY[0] * (1.0 - unk), GREY[1] * (1.0 - unk), GREY[2] * (1.0 - unk), veil + (unknown - veil) * unk]
 }
@@ -187,9 +192,10 @@ fn fog_lid(
             let e = (cell(&fog.exp, x - 1, z - 1) + cell(&fog.exp, x, z - 1) + cell(&fog.exp, x - 1, z) + cell(&fog.exp, x, z)) / 4.0;
             let (wx, wz) = (x * 2, z * 2);
             let h = top(wx - 1, wz - 1).max(top(wx, wz - 1)).max(top(wx - 1, wz)).max(top(wx, wz));
-            // known land: the veil lies on it; anything short of fully known: the sheet stays up on its lid, so the
-            // black's soft edge never slices through a roof or a tree
-            let y = if e > 0.995 { h + VEIL_LIFT_M } else { lidr.lid[x as usize + cn * z as usize] + lift };
+            // known land: the veil lies on it; unknown land: the sheet stands on its lid, so the black never slices
+            // through a roof or a tree; between, it comes down as the black thins (the JS keeps the edge up on the lid
+            // until the land is fully known, and from the slanted camera that floats a dark band over land already seen)
+            let y = h + VEIL_LIFT_M + (lidr.lid[x as usize + cn * z as usize] + lift - h - VEIL_LIFT_M).max(0.0) * unknown_share(e);
             pos.push([wx as f32, y, wz as f32]);
             col.push(corner_colour(e, v, unknown, dark));
         }
