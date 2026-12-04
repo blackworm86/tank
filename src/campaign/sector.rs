@@ -1,0 +1,593 @@
+//! What a campaign sector holds beyond the exit (js/campaign.js `spawnWave` and the Horde's clock, js/systems/camps.js,
+//! js/systems/run.js's camps, js/content/base/missions.js @35266ce): the Horde's camps and their capture, the sector's
+//! mission, the hunters when the clock runs out.
+//!
+//! - **Camps**: `camps` of them (the sector's SITREP), each a band of `(4 + 2 tier) camp_men_k` raiders and a man on
+//!   its tower, of the sector's doctrine and tier, along the way to the exit, off to a side. Our soldiers in its ring
+//!   (`cap_r`) with none of its men left there fill its bar (`cap_time`, faster with more men, back down with nobody);
+//!   full, the camp is captured; every man down, cleared. Either pays `scrap_camp` x tier (x `camp_cap_k` captured)
+//!   and experience to our men, and its last men run. The world has no camp buildings yet: no bunker to destroy.
+//! - **Missions**: camp (a camp falls), rescue (and two freed prisoners join), cache (the tank on the spot), hold (the
+//!   tank in the ring for `hold_time` while the Horde attacks; the exit stays shut), hunt (the warlord falls), exit.
+//!   Done, they pay `mission_scrap` and Enter leaves the sector at once. Escort and sabotage wait for the refugees and
+//!   the fuel depot to be ported.
+//! - **Hunters**: past the Horde's clock, a wave every `wave_every` seconds, `wave_size` + `wave_grow` a wave, from
+//!   58-72 m off, alerted on the tank.
+
+use bevy::prelude::*;
+
+use super::{
+    CampaignRun, ScreenMode,
+    dice::Dice,
+    doctrine::{foe_quality, morale_cap},
+    economy::{Scrap, camp_bonus},
+    squads::SquadLink,
+};
+use crate::{
+    config::GameConfig,
+    systems::{
+        ai::{BandState, Contact},
+        combat::Battle,
+        infantry::{Infantry, Side, ground_y},
+        mission::{Mission, Outcome},
+        tank::Tank,
+    },
+    world::VoxelMap,
+};
+
+/// How a camp's capture stands (`capState`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Cap {
+    /// Nobody of ours in the ring.
+    #[default]
+    Idle,
+    /// Ours in the ring, none of theirs: the bar fills.
+    Taking,
+    /// Both: it stays.
+    Contested,
+    /// Ours gone: it empties.
+    Losing,
+}
+
+/// A camp of the Horde on the sector's map.
+#[derive(Clone, Debug)]
+pub struct CampSite {
+    /// Its centre, metres.
+    pub at: Vec2,
+    /// Its tier, 1-3.
+    pub tier: u8,
+    /// Its band in [`Battle::bands`].
+    pub band: usize,
+    /// The capture bar, 0-1, and how it stands.
+    pub cap: f32,
+    /// See `cap`.
+    pub st: Cap,
+    /// How it fell: "captured" or "cleared".
+    pub how: Option<&'static str>,
+    /// Its name on the radio.
+    pub name: String,
+    said_t: f32,
+}
+
+/// The sector's mission as it is played.
+#[derive(Clone, Debug, Default)]
+pub struct Objective {
+    /// The mission's id (`mission.<id>`).
+    pub kind: String,
+    /// Its spot (the cache, the spot to hold), metres.
+    pub target: Option<Vec2>,
+    /// The camp it is about.
+    pub camp: Option<usize>,
+    /// The warlord: his squad and his index in it.
+    pub boss: Option<(usize, usize)>,
+    /// Done, failed, the hold started.
+    pub done: bool,
+    /// See `done`.
+    pub failed: bool,
+    /// See `done`.
+    pub started: bool,
+    /// The hold: seconds held and needed, the next attack, attacks so far.
+    pub prog: f32,
+    /// See `prog`.
+    pub need: f32,
+    /// See `prog`.
+    pub wave_t: f32,
+    /// See `prog`.
+    pub waves: u32,
+    /// The exit's radius, kept while the hold shuts it.
+    pub exit_r: f32,
+    /// Not in the port yet (escort, sabotage).
+    pub missing: bool,
+    out_say: f32,
+    exit_say: f32,
+}
+
+/// What the sector holds and how it goes.
+#[derive(Resource, Default, Clone, Debug)]
+pub struct SectorPlay {
+    /// The camps, the mission, the waves are set down.
+    pub ready: bool,
+    /// See the type.
+    pub camps: Vec<CampSite>,
+    /// See the type.
+    pub obj: Objective,
+    /// The next hunter wave, seconds, and waves so far.
+    pub wave_t: f32,
+    /// See `wave_t`.
+    pub wave_n: u32,
+    /// Experience for every man of ours who leaves the sector with the tank, and camps taken.
+    pub xp: f64,
+    /// See `xp`.
+    pub camps_taken: u32,
+    cap_t: f32,
+    dice: Option<Dice>,
+}
+
+/// A sector's tier by its column (`sectorTier`).
+pub fn sector_tier(col: u8) -> u8 {
+    (1 + col / 3).min(3)
+}
+
+/// Men in hunter wave `n` (1 the first): `wave_size` and `wave_grow` a wave.
+pub fn wave_men(cat: &super::catalog::Catalog, n: u32) -> usize {
+    (cat.r("campaign.wave_size") + f64::from(n) * cat.r("campaign.wave_grow")).round().max(1.0) as usize
+}
+
+/// The tier of hunter wave `n` in column `col`: one more past the fourth wave.
+pub fn wave_tier(col: u8, n: u32) -> u8 {
+    ((col >> 1) + 1 + u8::from(n > 3)).min(3)
+}
+
+/// A camp's raiders for its tier: `(4 + 2 tier) camp_men_k`, and the man on its tower.
+pub fn camp_men(cat: &super::catalog::Catalog, tier: u8) -> usize {
+    (f64::from(4 + 2 * tier) * cat.r("horde.camp_men_k")).round() as usize + 1
+}
+
+/// One `step` of a camp's bar with `us` of ours and `them` of its men in the ring (`campStep`).
+pub fn cap_step(cat: &super::catalog::Catalog, cap: f32, us: usize, them: usize, step: f32) -> (f32, Cap) {
+    let t = cat.r("horde.cap_time").max(0.1) as f32;
+    if us > 0 && them == 0 {
+        let k = (1.0 + (us as f32 - 1.0) * cat.r("horde.cap_per_man") as f32).min(cat.r("horde.cap_max_k") as f32);
+        ((cap + step / t * k).min(1.0), Cap::Taking)
+    } else if us > 0 {
+        (cap, Cap::Contested)
+    } else if cap > 0.0 {
+        ((cap - step / t * cat.r("horde.cap_decay") as f32).max(0.0), Cap::Losing)
+    } else {
+        (cap, Cap::Idle)
+    }
+}
+
+/// A point `k` along the way from `a` to `b`, `side` metres to its right, within the map.
+fn along(a: Vec2, b: Vec2, k: f32, side: f32, map_m: f32) -> Vec2 {
+    let d = (b - a).normalize_or_zero();
+    (a + (b - a) * k + Vec2::new(d.y, -d.x) * side).clamp(Vec2::splat(8.0), Vec2::splat(map_m - 8.0))
+}
+
+/// A band of the Horde set down round `centre`: `men` raiders of quality `q` and tier `tier`, waypoints `wps`; alerted
+/// on `alert` when given. Returns its band and squad.
+#[allow(clippy::too_many_arguments)]
+fn horde_band(cfg: &GameConfig, cat: &super::catalog::Catalog, map: &VoxelMap, inf: &mut Infantry, b: &mut Battle, centre: Vec2, men: usize, q: u8, tier: u8, wps: Vec<Vec2>, alert: Option<Vec2>) -> Option<(usize, usize)> {
+    let hp = cfg.enemy.hp * (1.0 + cat.r("horde.tier_scale") as f32 * f32::from(tier.saturating_sub(1)));
+    let s = match inf.spawn_band(map, &cfg.infantry, &cfg.role, &cfg.pathing, centre, &cfg.enemy.role, men, hp, Side::Raider) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("rustline campagna: una banda dell'Orda non scende, {e}");
+            return None;
+        }
+    };
+    b.add_band(&cfg.ai, s, men, q, wps);
+    let bi = b.bands.len() - 1;
+    if let Some(at) = alert {
+        let now = b.t;
+        let band = &mut b.bands[bi];
+        band.state = BandState::Engaged;
+        band.contact = Some(Contact { at, err_m: 0.0, t: now, seen: true });
+    }
+    Some((bi, s))
+}
+
+/// Once the mission stands: the camps, the mission's objective, the Horde's clock for the waves.
+#[allow(clippy::too_many_arguments)]
+pub fn setup(
+    cfg: Res<GameConfig>,
+    run: Res<CampaignRun>,
+    mut play: ResMut<SectorPlay>,
+    map: Option<Res<VoxelMap>>,
+    inf: Option<ResMut<Infantry>>,
+    battle: Option<ResMut<Battle>>,
+    mission: Option<ResMut<Mission>>,
+    tanks: Query<&Tank>,
+    link: Res<SquadLink>,
+) {
+    let (Some(map), Some(mut inf), Some(mut b), Some(mut m)) = (map, inf, battle, mission) else { return };
+    if play.ready || !link.placed {
+        return;
+    }
+    let Ok(t) = tanks.single() else { return };
+    play.ready = true;
+    let cat = &run.cat;
+    let camp = run.camp();
+    let node = &camp.nodes[run.save.node];
+    let spec = camp.node_spec(run.save.node);
+    let mut d = Dice::new(run.save.sector_seed() as u32 ^ 0x5ec7_0c1e);
+    let side_m = map.side_m();
+    let tier = sector_tier(node.col);
+    // the camps, along the way to the exit, off to alternate sides
+    let n = spec.camps.min(4) as usize;
+    for i in 0..n {
+        let k = 0.35 + 0.5 * (i as f32 + 0.5) / n as f32;
+        let side = if i % 2 == 0 { 22.0 } else { -22.0 } + (d.next() as f32 - 0.5) * 8.0;
+        let centre = along(t.pos, m.exit, k, side, side_m);
+        let q = foe_quality(cat, tier, &run.doc, node.col, d.next());
+        let men = camp_men(cat, tier);
+        let Some((band, s)) = horde_band(&cfg, cat, &map, &mut inf, &mut b, centre, men, q, tier, vec![centre], None) else { continue };
+        let alive: Vec<Vec2> = inf.squads[s].soldiers.iter().map(|x| x.pos).collect();
+        let at = alive.iter().sum::<Vec2>() / alive.len().max(1) as f32;
+        let name = format!("il campo {}", ["Teschio", "Ruggine", "Corvo", "Lamiera"][i % 4]);
+        play.camps.push(CampSite { at, tier, band, cap: 0.0, st: Cap::Idle, how: None, name, said_t: -99.0 });
+    }
+    // the mission
+    let def = cat.mission(&node.mission).cloned();
+    let mut o = Objective { kind: node.mission.clone(), done: def.as_ref().is_some_and(|x| x.starts_done), ..Objective::default() };
+    match node.mission.as_str() {
+        "camp" | "rescue" => {
+            if play.camps.is_empty() {
+                o.kind = "exit".into();
+                o.done = true;
+            } else {
+                o.camp = Some(d.below(play.camps.len()));
+            }
+        }
+        "cache" => o.target = Some(along(t.pos, m.exit, 0.45 + 0.25 * d.next() as f32, 6.0, side_m)),
+        "hold" => {
+            o.target = Some(along(t.pos, m.exit, 0.45 + 0.15 * d.next() as f32, 0.0, side_m));
+            o.need = cat.r("campaign.hold_time") as f32;
+            o.wave_t = 6.0;
+            o.exit_r = m.exit_r;
+            m.exit_r = 0.0; // the exit stays shut until the spot is held (`exitShut`)
+        }
+        "hunt" => {
+            let at = along(t.pos, m.exit, 0.55 + 0.2 * d.next() as f32, 10.0, side_m);
+            let wps = (0..3).map(|k| at + Vec2::from_angle(k as f32 * 2.1) * 14.0).collect();
+            let q = foe_quality(cat, tier + 1, &run.doc, node.col, d.next());
+            if let Some((_, s)) = horde_band(&cfg, cat, &map, &mut inf, &mut b, at, 7, q, tier, wps, None) {
+                let boss = &mut inf.squads[s].soldiers[0];
+                boss.hp *= cat.r("campaign.warlord_hp") as f32;
+                boss.max_hp = boss.hp;
+                o.boss = Some((s, 0));
+            }
+        }
+        "escort" | "sabotage" => o.missing = true,
+        _ => {}
+    }
+    play.obj = o;
+    play.wave_t = 0.0;
+    play.dice = Some(d);
+    println!(
+        "rustline campagna: settore con {} campi, missione {}{}",
+        play.camps.len(),
+        play.obj.kind,
+        if play.obj.missing { " (non ancora nel porting)" } else { "" }
+    );
+}
+
+/// Each frame of play: the hunter waves, the camps' bars, the mission; Enter leaves once the mission is done.
+#[allow(clippy::too_many_arguments)]
+pub fn step(
+    time: Res<Time>,
+    keys: Res<ButtonInput<KeyCode>>,
+    cfg: Res<GameConfig>,
+    run: Res<CampaignRun>,
+    mut play: ResMut<SectorPlay>,
+    mut scrap: ResMut<Scrap>,
+    map: Option<Res<VoxelMap>>,
+    inf: Option<ResMut<Infantry>>,
+    battle: Option<ResMut<Battle>>,
+    mission: Option<ResMut<Mission>>,
+    tanks: Query<&Tank>,
+    mut link: ResMut<SquadLink>,
+) {
+    let (Some(map), Some(mut inf), Some(mut b), Some(mut m)) = (map, inf, battle, mission) else { return };
+    if !play.ready || m.outcome != Outcome::Playing || run.screen != ScreenMode::Shut {
+        return;
+    }
+    let Ok(t) = tanks.single() else { return };
+    let dt = time.delta_secs();
+    let cat = run.cat.clone();
+    let node = run.camp().nodes[run.save.node].clone();
+    let mut d = play.dice.take().unwrap_or_else(|| Dice::new(7));
+    // the hunters, once the Horde has found the tank
+    if run.horde_t <= 0.0 {
+        play.wave_t -= dt;
+        if play.wave_t <= 0.0 {
+            play.wave_n += 1;
+            play.wave_t = cat.r("campaign.wave_every") as f32;
+            let n = wave_men(&cat, play.wave_n);
+            let tier = wave_tier(node.col, play.wave_n);
+            let a = d.next() as f32 * std::f32::consts::TAU;
+            let at = (t.pos + Vec2::from_angle(a) * (58.0 + 14.0 * d.next() as f32)).clamp(Vec2::splat(6.0), Vec2::splat(map.side_m() - 6.0));
+            let q = foe_quality(&cat, tier, &run.doc, node.col, d.next());
+            horde_band(&cfg, &cat, &map, &mut inf, &mut b, at, n, q, tier, vec![at, t.pos], Some(t.pos));
+            let line = if play.wave_n == 1 { "L'Orda ci ha trovati! Cacciatori in arrivo: muoviti verso l'uscita.".to_owned() } else { format!("Altri cacciatori dell'Orda (ondata {}).", play.wave_n) };
+            b.say("Radio", &line);
+            println!("rustline campagna: ondata {} di {n} cacciatori, qualità {q}", play.wave_n);
+        }
+    }
+    // the camps' bars, each cap_tick
+    play.cap_t -= dt;
+    if play.cap_t <= 0.0 {
+        let step = cat.r("horde.cap_tick").max(0.05) as f32;
+        play.cap_t = step;
+        let r = cat.r("horde.cap_r") as f32;
+        for i in 0..play.camps.len() {
+            let c = play.camps[i].clone();
+            if c.how.is_some() {
+                continue;
+            }
+            let Some(band) = b.bands.get(c.band) else { continue };
+            let theirs = &inf.squads[band.squad].soldiers;
+            let how = if theirs.iter().all(|x| !x.alive()) {
+                Some("cleared")
+            } else {
+                let them = theirs.iter().filter(|x| x.alive() && x.morale > 0.0 && x.pos.distance(c.at) < r + 2.0).count();
+                let us = inf.squads.iter().filter(|q| q.side == Side::Player).flat_map(|q| q.soldiers.iter()).filter(|x| x.alive() && x.morale > 0.0 && x.pos.distance(c.at) < r).count();
+                let (cap, st) = cap_step(&cat, c.cap, us, them, step);
+                let now = b.t;
+                if st != c.st && now - c.said_t > 10.0 {
+                    match st {
+                        Cap::Taking => b.say("Radio", &format!("Stiamo prendendo {}: tenete la posizione!", c.name)),
+                        Cap::Contested => b.say("Radio", &format!("{}: campo conteso, ci sono ancora difensori.", capital(&c.name))),
+                        _ => {}
+                    }
+                    if matches!(st, Cap::Taking | Cap::Contested) {
+                        play.camps[i].said_t = now;
+                    }
+                }
+                play.camps[i].cap = cap;
+                play.camps[i].st = st;
+                (cap >= 1.0).then_some("captured")
+            };
+            if let Some(how) = how {
+                // the camp falls (`campNeutralize`)
+                play.camps[i].how = Some(how);
+                play.camps_taken += 1;
+                let bonus = camp_bonus(&cat, c.tier, how);
+                scrap.0 += bonus;
+                play.xp += cat.r("progression.xp_camp") * if how == "captured" { 1.5 } else { 1.0 };
+                let what = if how == "captured" { "catturato!" } else { "ripulito!" };
+                b.say("Radio", &format!("{} {what} +{bonus} rottami. Spendili all'officina, all'uscita dal settore.", capital(&c.name)));
+                let squad = b.bands[c.band].squad;
+                if inf.squads[squad].soldiers.iter().any(|x| x.alive()) {
+                    for x in inf.squads[squad].soldiers.iter_mut().filter(|x| x.alive()) {
+                        x.morale = 0.0;
+                    }
+                    b.bands[c.band].state = BandState::Retreating;
+                    b.say("Radio", "I predoni rimasti scappano!");
+                }
+                println!("rustline campagna: {} {what} +{bonus} rottami", c.name);
+            }
+        }
+    }
+    // the mission
+    let pay = cat.r("campaign.mission_scrap").round() as i32;
+    let mut o = play.obj.clone();
+    if !o.done && !o.missing {
+        match o.kind.as_str() {
+            "camp" | "rescue" => {
+                if let Some(c) = o.camp.and_then(|i| play.camps.get(i))
+                    && c.how.is_some()
+                {
+                    o.done = true;
+                    if o.kind == "camp" {
+                        scrap.0 += pay;
+                        b.say("Radio", &format!("Campo distrutto: +{pay} rottami."));
+                    } else {
+                        // two prisoners join as a squad of recruits (`joinSquad`)
+                        let at = c.at;
+                        if let Ok(s) = inf.spawn_band(&map, &cfg.infantry, &cfg.role, &cfg.pathing, at, "rifle", 2, cfg.infantry.hp, Side::Player) {
+                            let cap = morale_cap(&cat, "raider", 0);
+                            for x in &mut inf.squads[s].soldiers {
+                                (x.morale, x.morale_max) = (cap, cap);
+                            }
+                            link.joined.push((s, "Ex prigionieri".into(), vec!["recruit".into(), "recruit".into()]));
+                        }
+                        b.say("Ex prigionieri", "Grazie, comandante! Siamo con te.");
+                        link.deeds.push("liberati".into());
+                    }
+                    b.say("Radio", "Missione compiuta! Invio per lasciare il settore subito, o prosegui verso l'uscita.");
+                }
+            }
+            "cache" => {
+                if let Some(p) = o.target
+                    && p.distance(t.pos) < 4.5
+                {
+                    o.done = true;
+                    let v = pay + cat.r("campaign.cache_bonus").round() as i32;
+                    scrap.0 += v;
+                    b.tank_hp = (b.tank_hp + b.tank_max * 0.3).min(b.tank_max);
+                    b.say("Radio", &format!("Deposito aperto: {v} rottami e materiale per le riparazioni."));
+                    b.say("Radio", "Missione compiuta! Invio per lasciare il settore subito, o prosegui verso l'uscita.");
+                }
+            }
+            "hold" => {
+                if let Some(p) = o.target {
+                    let in_zone = p.distance(t.pos) < cat.r("campaign.hold_radius") as f32;
+                    if in_zone && !o.started {
+                        o.started = true;
+                        b.say("Genieri", &format!("Siamo al lavoro! Tienili lontani per {}.", super::screen::fmt_t(f64::from(o.need))));
+                    }
+                    if o.started {
+                        if in_zone {
+                            o.prog += dt;
+                        } else if b.t - o.out_say > 12.0 {
+                            o.out_say = b.t;
+                            b.say("Genieri", "Comandante, senza di te qui non lavoriamo! Torna al punto.");
+                        }
+                        o.wave_t -= dt;
+                        if o.wave_t <= 0.0 {
+                            o.wave_t = cat.r("campaign.hold_wave") as f32;
+                            o.waves += 1;
+                            let n = (cat.r("campaign.wave_size") + f64::from(o.waves)).round() as usize;
+                            let tier = sector_tier(node.col);
+                            let a = d.next() as f32 * std::f32::consts::TAU;
+                            let at = (p + Vec2::from_angle(a) * 60.0).clamp(Vec2::splat(6.0), Vec2::splat(map.side_m() - 6.0));
+                            let q = foe_quality(&cat, tier, &run.doc, node.col, d.next());
+                            horde_band(&cfg, &cat, &map, &mut inf, &mut b, at, n, q, tier, vec![at, p], Some(p));
+                            b.say("Radio", &format!("Nemici in arrivo sul punto (attacco {})!", o.waves));
+                        }
+                        if o.prog >= o.need {
+                            o.done = true;
+                            m.exit_r = o.exit_r;
+                            scrap.0 += pay;
+                            b.say("Radio", &format!("Il varco è aperto! +{pay} rottami. Invio per lasciare il settore, o prosegui verso l'uscita."));
+                        }
+                    }
+                    if !o.done && t.pos.distance(m.exit) < o.exit_r && b.t - o.exit_say > 10.0 {
+                        o.exit_say = b.t;
+                        b.say("Radio", "L'uscita è bloccata: prima tieni il punto segnato per i genieri.");
+                    }
+                }
+            }
+            "hunt" => {
+                if let Some((s, k)) = o.boss
+                    && inf.squads.get(s).and_then(|q| q.soldiers.get(k)).is_some_and(|x| !x.alive())
+                {
+                    o.done = true;
+                    scrap.0 += pay;
+                    b.say("Radio", &format!("Il Rasoio è morto! +{pay} rottami. Invio per lasciare il settore, o prosegui verso l'uscita."));
+                }
+            }
+            _ => {}
+        }
+    }
+    let exit_only = run.cat.mission(&o.kind).is_some_and(|x| x.exit_only);
+    if o.done && !exit_only && !o.missing && keys.just_pressed(KeyCode::Enter) && !m.at_exit(t.pos) {
+        m.outcome = Outcome::Won; // a mission done: Enter leaves the sector from anywhere (`leaveOK`)
+    }
+    play.obj = o;
+    play.dice = Some(d);
+}
+
+/// The first letter in capitals.
+fn capital(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+}
+
+/// The line of the mission's progress under the sector's SITREP (the mission's `line`).
+pub fn objective_line(play: &SectorPlay, cat: &super::catalog::Catalog, tank: Vec2) -> Option<String> {
+    let o = &play.obj;
+    if o.missing {
+        return Some(format!("{}: non ancora nel porting, raggiungi l'uscita.", cat.t(&format!("mission.{}.name", o.kind))));
+    }
+    if o.done {
+        return (o.kind != "exit").then(|| "Missione compiuta: Invio per lasciare il settore.".to_owned());
+    }
+    let m = |p: Vec2| tank.distance(p).round();
+    match o.kind.as_str() {
+        "camp" | "rescue" => o.camp.and_then(|i| play.camps.get(i)).map(|c| format!("{} - {} m - presa {}%", capital(&c.name), m(c.at), (c.cap * 100.0).round())),
+        "cache" => o.target.map(|p| format!("Deposito - {} m", m(p))),
+        "hold" => o.target.map(|p| {
+            if o.started {
+                format!("Resisti - {}{}", super::screen::fmt_t(f64::from(o.need - o.prog)), if m(p) < cat.r("campaign.hold_radius") as f32 { "" } else { " - torna al punto!" })
+            } else {
+                format!("Raggiungi il punto da tenere - {} m", m(p))
+            }
+        }),
+        "hunt" => Some("Il Rasoio e la sua scorta: abbattilo".to_owned()),
+        _ => None,
+    }
+}
+
+/// The rings on the ground: each camp (its capture, gold taking, red contested, grey fallen), the spot to hold, the
+/// cache.
+pub fn draw(play: Res<SectorPlay>, run: Res<CampaignRun>, map: Option<Res<VoxelMap>>, mut gizmos: Gizmos) {
+    let Some(map) = map else { return };
+    if !play.ready || run.screen != ScreenMode::Shut {
+        return;
+    }
+    let flat = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
+    let ring = |g: &mut Gizmos, c: Vec2, r: f32, col: Color| {
+        g.circle(Isometry3d::new(Vec3::new(c.x, ground_y(&map, c) + 0.15, c.y), flat), r, col);
+    };
+    let r = run.cat.r("horde.cap_r") as f32;
+    for c in &play.camps {
+        let col = match (c.how, c.st) {
+            (Some(_), _) => Color::srgba(0.6, 0.6, 0.6, 0.5),
+            (None, Cap::Taking) => Color::srgb(1.0, 0.83, 0.42),
+            (None, Cap::Contested) => Color::srgb(1.0, 0.45, 0.35),
+            _ => Color::srgb(1.0, 0.55, 0.42),
+        };
+        ring(&mut gizmos, c.at, r, col);
+        if c.cap > 0.0 && c.how.is_none() {
+            ring(&mut gizmos, c.at, r * c.cap, Color::srgb(1.0, 0.83, 0.42));
+        }
+    }
+    let o = &play.obj;
+    if !o.done
+        && let Some(p) = o.target
+    {
+        let (rr, col) = if o.kind == "hold" { (run.cat.r("campaign.hold_radius") as f32, if o.started { Color::srgb(1.0, 0.83, 0.42) } else { Color::srgb(1.0, 0.54, 0.42) }) } else { (4.5, Color::srgb(1.0, 0.83, 0.42)) };
+        ring(&mut gizmos, p, rr, col);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::campaign::catalog::tests::base;
+
+    fn cat() -> super::super::catalog::Catalog {
+        let mut c = base();
+        for (k, v) in [
+            ("campaign.wave_size", 4.0),
+            ("campaign.wave_grow", 1.0),
+            ("horde.camp_men_k", 1.3),
+            ("horde.cap_time", 20.0),
+            ("horde.cap_per_man", 0.25),
+            ("horde.cap_max_k", 2.0),
+            ("horde.cap_decay", 0.5),
+        ] {
+            c.rules.insert(k.into(), v);
+        }
+        c
+    }
+
+    #[test]
+    fn waves_grow_and_harden_and_camps_hold_more_men_by_tier() {
+        let c = cat();
+        assert_eq!((wave_men(&c, 1), wave_men(&c, 3)), (5, 7));
+        assert_eq!((wave_tier(0, 1), wave_tier(0, 4), wave_tier(5, 1), wave_tier(7, 9)), (1, 2, 3, 3));
+        assert_eq!((camp_men(&c, 1), camp_men(&c, 3)), (9, 14), "(4 + 2 tier) x 1.3, and the tower");
+        assert_eq!((sector_tier(0), sector_tier(3), sector_tier(7)), (1, 2, 3));
+    }
+
+    #[test]
+    fn a_camps_bar_fills_with_our_men_alone_stays_contested_and_ebbs_when_left() {
+        let c = cat();
+        let (cap, st) = cap_step(&c, 0.0, 1, 0, 1.0);
+        assert_eq!(st, Cap::Taking);
+        assert!((cap - 0.05).abs() < 1e-6, "one man: 20 s");
+        let (cap5, _) = cap_step(&c, 0.0, 5, 0, 1.0);
+        assert!((cap5 - 0.1).abs() < 1e-6, "five men: at most twice as fast");
+        assert_eq!(cap_step(&c, 0.4, 2, 1, 1.0), (0.4, Cap::Contested));
+        let (back, st) = cap_step(&c, 0.4, 0, 0, 1.0);
+        assert_eq!(st, Cap::Losing);
+        assert!((back - 0.375).abs() < 1e-6);
+        assert_eq!(cap_step(&c, 0.0, 0, 3, 1.0), (0.0, Cap::Idle));
+        let mut cap = 0.0;
+        for _ in 0..40 {
+            cap = cap_step(&c, cap, 1, 0, 0.5).0;
+        }
+        assert!(cap > 0.9999, "full in cap_time: {cap}");
+        assert_eq!(cap_step(&c, cap, 1, 0, 0.5).0, 1.0, "and never over");
+    }
+
+    #[test]
+    fn points_along_the_way_stay_on_the_map() {
+        let p = along(Vec2::new(10.0, 10.0), Vec2::new(150.0, 10.0), 0.5, 22.0, 160.0);
+        assert_eq!(p, Vec2::new(80.0, 8.0), "to the right of the way, kept 8 m in");
+        assert_eq!(capital("il campo Corvo"), "Il campo Corvo");
+    }
+}

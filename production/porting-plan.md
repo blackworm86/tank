@@ -775,6 +775,15 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     generazione e 46.500-49.700 mattoni su 65.536. A 224 m (forma valle): 63.600-71.700 mattoni, oltre la capacità
     in `city`. Screenshot `production/qa/evidence/porting-mappe-c-strutture.png` (i quattro layout, seme 1955) e
     `porting-mappe-c-confronto-js.png` (foresta e villaggi, JS accanto a Rust).
+- **Campagna (d1): campi, missioni, cacciatori** (porting campagna, 2026-12-04). I campi dell'Orda (`camps.js`, i campi di
+  `run.js`): quanti ne dice il SITREP, (4 + 2 livello) x `camp_men_k` predoni e la torretta, lungo la via; la presa
+  di `campStep` (anello `cap_r`, barra che sale solo senza difensori, scende se lasciata) o la pulizia pagano
+  `scrap_camp` x livello e esperienza, e chi resta scappa. Le missioni di `missions.js`: campo, prigionieri (due
+  reclute si uniscono), deposito, resistere (uscita chiusa, attacchi ogni `hold_wave`), caccia al capo, uscita;
+  compiute pagano `mission_scrap` e Invio lascia il settore. Scorta e sabotaggio aspettano profughi e deposito. Dopo
+  l'orologio dell'Orda, un'ondata di cacciatori ogni `wave_every`. Anelli a terra, riga dell'obiettivo. Senza
+  edifici del campo nel mondo, il campo non si distrugge col bunker. Prova: `--campaign <dir>` due volte, l'Orda a
+  8 s: 2 campi, ondata 1, `porting-campagna-d1-settore.png`.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre
