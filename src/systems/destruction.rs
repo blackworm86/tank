@@ -122,9 +122,15 @@ pub struct DestructionStats {
     pub worst_phys_ms: f64,
 }
 
+/// The falls' places kept for the sound when nothing drains them (a run without the presentation).
+pub const THUDS_KEPT: usize = 64;
+
 /// The destruction of the world: the solver, the physics, the set-downs under way, and the regulator.
 #[derive(Resource)]
 pub struct Destruction {
+    /// Where the falls of the last steps struck, metres (the step's dust puffs), for the sound (the presentation
+    /// drains them; at most [`THUDS_KEPT`]).
+    pub thuds: Vec<Vec3>,
     /// The collapse solver.
     pub col: Collapse,
     /// The pieces' physics.
@@ -200,6 +206,7 @@ impl Destruction {
             downs: Vec::new(),
             stats: DestructionStats::default(),
             puffs: Vec::new(),
+            thuds: Vec::new(),
             last_step: StepRec::default(),
             falling: Vec::new(),
             block_log: Vec::new(),
@@ -1158,6 +1165,8 @@ pub struct FxRunCfg {
     pub water_shot_s: f32,
     /// Seconds after the shell of the screenshot of the high explosive's dust ring (V4c).
     pub ring_shot_s: f32,
+    /// Seconds after the shell into the river: its column of spray up (js waterSplash).
+    pub splash_shot_s: f32,
     /// Seconds after the incendiaries of the screenshot of the fire, and of what it burnt.
     pub fire_shot_s: f32,
     /// See `fire_shot_s`.

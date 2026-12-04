@@ -272,8 +272,11 @@ pub const LINKS: &[(&str, Src)] = &[
     ("fx.bullet_puff", Rule("fire.fx_bullet_puff")),
     // [sound]: the master volume (js tune.volume).
     ("sound.volume", Rule("core.volume")),
+    // [camera_shake]: the full shake (js tune.shake).
+    ("camera_shake.shake_m", Rule("effects.shake")),
     ("fx.he_ring", Rule("fire.fx_he_ring")),
     ("fx.rocket_smoke", Rule("fire.fx_rocket_smoke")),
+    ("fx.water", Rule("fire.fx_water")),
     // [render]: everything built is old, architecture rules A4/A7 (visual parity V5, js/structs.js structWeatherShader).
     ("render.struct_wear", Rule("world.struct_wear")),
     ("render.struct_rust", Rule("world.struct_rust")),

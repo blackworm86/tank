@@ -156,6 +156,7 @@ impl Plugin for PresentationPlugin {
         app.add_plugins(fx_view::FxViewPlugin);
         app.add_plugins(transport_view::TransportViewPlugin);
         app.add_plugins(sound::SoundPlugin);
+        app.add_plugins(camera::ShakePlugin);
         app.add_systems(Last, map_view::drive_map_run)
             .add_systems(Update, (map_view::destroy_for_closeup, map_view::scorch_for_closeup, map_view::fire_for_closeup, map_view::garrison_for_closeup, map_view::shoot_loading))
             .add_systems(PostUpdate, map_view::place_map_camera.before(bevy::transform::TransformSystems::Propagate));
@@ -444,6 +445,8 @@ struct FxRun {
     bank: Vec3,
     tower: Vec3,
     exit_at: u32,
+    /// The river beside the bank, where a shell splashes (js waterSplash).
+    wet: Option<Vec3>,
     pass: bool,
 }
 
@@ -579,7 +582,33 @@ fn drive_fx_run(
         }
         3 if t >= st.t0 + r.water_shot_s => {
             shot(&mut commands, "porting-p6-fx-water.png");
+            // The river: the nearest column of deep water to the bank, a shell straight down into it.
+            let vm = map.voxel_m;
+            let (bx, bz) = ((st.bank.x / vm) as i32, (st.bank.z / vm) as i32);
+            let reach = (8.0 / vm) as i32;
+            let mut best: Option<(i32, Vec3)> = None;
+            for z in bz - reach..=bz + reach {
+                for x in bx - reach..=bx + reach {
+                    let (g, top) = map.column(x.max(0) as usize, z.max(0) as usize);
+                    let d = (x - bx).pow(2) + (z - bz).pow(2);
+                    if top >= g + 4 && best.is_none_or(|(bd, _)| d < bd) {
+                        best = Some((d, Vec3::new((x as f32 + 0.5) * vm, top as f32 * vm + 6.0, (z as f32 + 0.5) * vm)));
+                    }
+                }
+            }
+            st.wet = best.map(|b| b.1);
+            if let (Some(at), Some(k)) = (st.wet, kind(false)) {
+                commands.spawn(shell(at, Vec3::new(0.0, -r.shell_speed, 0.0), k));
+            }
+            st.t0 = t;
+            st.phase = 12;
+        }
+        12 if t >= st.t0 + r.splash_shot_s => {
+            shot(&mut commands, "porting-spruzzi.png");
+            let drops = fx.puffs.iter().filter(|p| p.kind == crate::systems::fx::Kind::Spray).count();
+            println!("rustline effetti: il colpo nel fiume presso {:?}, {drops} gocce", st.wet);
             look(st.tower + Vec3::new(0.0, 2.0, 0.0), r.cam_yaw_deg.to_radians());
+            st.t0 = t - r.water_shot_s;
             st.phase = 4;
         }
         4 if t >= st.t0 + r.water_shot_s + 1.0 => {

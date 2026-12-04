@@ -20,11 +20,13 @@ use serde::Deserialize;
 
 use crate::{
     config::GameConfig,
-    presentation::camera::RtsCamera,
+    presentation::camera::{CamShake, RtsCamera},
     systems::{
         Blast,
         combat::{Battle, Tracer},
-        gunnery::Gun,
+        destruction::Destruction,
+        gunnery::{Gun, fires_rockets},
+        loadout::Loadout,
         infantry::{Infantry, RoleDef, Side},
         tank::Tank,
     },
@@ -48,6 +50,9 @@ pub struct SoundCfg {
     pub mg_roles: Vec<String>,
     /// The roles whose rounds sound as a sniper's rifle (js `snd: 'sniper'`).
     pub sniper_roles: Vec<String>,
+    /// Seconds at least between two sounds of falls: a collapse is a crunch now and then, not one a frame (the JS
+    /// sounds one a collapse and one a big piece landed).
+    pub fall_gap_s: f32,
 }
 
 /// The kinds of sound, as js `sfx` names them.
@@ -517,13 +522,16 @@ fn hear_flashbangs(bl: Option<ResMut<crate::systems::garrison::Buildings>>, mut 
 fn hear_gun_and_blasts(
     cfg: Res<GameConfig>,
     tanks: Query<(&Tank, &Gun)>,
+    lo: Option<Res<Loadout>>,
     mut blasts: MessageReader<Blast>,
     mut heard: ResMut<Heard>,
     mut out: MessageWriter<Sfx>,
 ) {
     if let Some((t, gun)) = tanks.iter().next() {
         if heard.shots.is_some_and(|n| gun.shots > n) {
-            out.write(Sfx::at(SfxKind::Cannon, t.pos));
+            // the rocket launcher whooshes (js loadout.js:185), a gun booms
+            let rocket = lo.as_ref().is_some_and(|l| fires_rockets(&l.weapon));
+            out.write(Sfx::at(if rocket { SfxKind::Rpg } else { SfxKind::Cannon }, t.pos));
         }
         let ready = gun.reload <= 0.0;
         if t.aligned && !heard.aligned {
@@ -542,6 +550,65 @@ fn hear_gun_and_blasts(
         if let Some(k) = blast_sound(&cfg.sound, b) {
             out.write(Sfx::at(k, b.at.xz()));
         }
+    }
+}
+
+/// The sounds of the falls since the last frame (`thuds`, where they struck): one crunch where the first struck (js
+/// structs.js:407 and :1459), and a small boom when a storey came down on the one under it (structs.js:771).
+pub fn fall_sounds(thuds: &[Vec3], storey: bool) -> Vec<Sfx> {
+    let Some(at) = thuds.first().map(|p| p.xz()) else { return Vec::new() };
+    let mut out = vec![Sfx::at(SfxKind::Crunch, at)];
+    if storey {
+        out.push(Sfx::at(SfxKind::BoomS, at));
+    }
+    out
+}
+
+/// What the fall listener saw last: storeys crushed, raiders run over.
+#[derive(Resource, Default)]
+struct FallsHeard {
+    storeys: u32,
+    crushed: u32,
+    last_t: Option<f32>,
+}
+
+/// Each frame: the falls of the destruction (a crunch, a storey's boom and its jolt) and the raiders the tank ran
+/// over (js unitstep.js:141).
+fn hear_falls(
+    cfg: Res<GameConfig>,
+    time: Res<Time>,
+    d: Option<ResMut<Destruction>>,
+    battle: Option<Res<Battle>>,
+    tanks: Query<&Tank>,
+    mut seen: ResMut<FallsHeard>,
+    mut shake: ResMut<CamShake>,
+    mut out: MessageWriter<Sfx>,
+) {
+    let tank = tanks.iter().next().map(|t| t.pos);
+    if let Some(mut d) = d {
+        let storeys = d.stats.storeys_crushed;
+        let storey = storeys > seen.storeys;
+        seen.storeys = storeys;
+        if let (true, Some(at), Some(tank)) = (storey, d.thuds.first(), tank) {
+            // js structs.js:772: a storey's fall jolts the camera near the tank
+            let c = &cfg.camera_shake;
+            shake.kick(c.shake_m * c.storey_k * (1.0 - at.xz().distance(tank) / c.storey_near_m).max(0.0));
+        }
+        let now = time.elapsed_secs();
+        let sounds = fall_sounds(&d.thuds, storey);
+        if !sounds.is_empty() && seen.last_t.is_none_or(|t| now - t >= cfg.sound.fall_gap_s) {
+            seen.last_t = Some(now);
+            for s in sounds {
+                out.write(s);
+            }
+        }
+        d.thuds.clear();
+    }
+    if let (Some(b), Some(tank)) = (battle, tank) {
+        if b.crushed > seen.crushed {
+            out.write(Sfx::at(SfxKind::Crunch, tank));
+        }
+        seen.crushed = b.crushed;
     }
 }
 
@@ -599,6 +666,7 @@ impl Plugin for SoundPlugin {
                     .after(crate::systems::PlaySet::Combat)
                     .before(crate::systems::PlaySet::Shells),
             )
-            .add_systems(Update, (toggle_mute, hear_gun_and_blasts, play).chain());
+            .init_resource::<FallsHeard>()
+            .add_systems(Update, (toggle_mute, hear_gun_and_blasts, hear_falls, play).chain());
     }
 }

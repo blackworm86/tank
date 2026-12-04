@@ -174,6 +174,8 @@ pub struct GameConfig {
     pub soldier_model: crate::presentation::soldier_model::SoldierModelCfg,
     /// The sound (js/systems/sound.js, src/presentation/sound.rs).
     pub sound: crate::presentation::sound::SoundCfg,
+    /// The camera's shake (js play.js `cam.shake`).
+    pub camera_shake: crate::presentation::camera::ShakeCfg,
     /// The voxel materials, `[[material]]`.
     pub material: Vec<MaterialDef>,
 }
