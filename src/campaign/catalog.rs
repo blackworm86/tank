@@ -63,6 +63,12 @@ pub struct Catalog {
     pub vehicles: std::collections::BTreeSet<String>,
     /// The doctrines (`doctrine.<id>`: the qualities a faction fields and its shift on the roll), js/systems/doctrine.js.
     pub doctrines: BTreeMap<String, Doctrine>,
+    /// The schede (`scheda.<id>`), in the JS's order ([`super::storylets::SCHEDA_ORDER`]), js/systems/storylets.js.
+    pub schede: Vec<super::storylets::Scheda>,
+    /// A main weapon's price (`weapon.<id>.cost`).
+    pub weapon_costs: BTreeMap<String, f64>,
+    /// The experience of each level (`rank.<n>.xp`, `rank_xp_<n>`).
+    pub rank_xp: BTreeMap<u32, f64>,
 }
 
 /// A doctrine (`DOCTRINE` in js/systems/doctrine.js): the qualities its groups take, `min`-`max`, and `k` added to
@@ -96,7 +102,7 @@ impl Catalog {
     /// The catalog of `c`. A rule area the campaign reads is taken whole.
     pub fn from_content(c: &Content) -> Self {
         let mut rules = BTreeMap::new();
-        for area in ["campaign", "economy", "factions", "progression", "horde", "campaign_screen", "jobs", "tactics"] {
+        for area in ["campaign", "economy", "factions", "progression", "horde", "campaign_screen", "jobs", "tactics", "upgrades"] {
             for (k, v) in c.rules.get(area).into_iter().flatten() {
                 let n = match v {
                     toml::Value::Float(f) => *f,
@@ -154,7 +160,17 @@ impl Catalog {
             })
             .collect();
         let vehicles = c.of_kind("unit").filter(|(_, e)| e.fields.get("vehicle").and_then(toml::Value::as_bool) == Some(true)).map(|(id, _)| id.clone()).collect();
+        let mut schede: Vec<super::storylets::Scheda> = c
+            .of_kind("scheda")
+            .filter_map(|(id, e)| super::storylets::Scheda::from_fields(id, &e.fields).map_err(|err| eprintln!("rustline campagna: {err}")).ok())
+            .collect();
+        schede.sort_by_key(|s| super::storylets::SCHEDA_ORDER.iter().position(|o| *o == s.id).unwrap_or(usize::MAX));
+        let weapon_costs = c.of_kind("weapon").filter_map(|(id, e)| e.num("cost").map(|v| (id.clone(), v))).collect();
+        let rank_xp = c.of_kind("rank").filter_map(|(id, e)| Some((id.parse().ok()?, e.num("xp")?))).collect();
         Self {
+            schede,
+            weapon_costs,
+            rank_xp,
             doctrines,
             vehicles,
             rules,

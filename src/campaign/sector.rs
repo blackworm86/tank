@@ -159,7 +159,7 @@ pub fn cap_step(cat: &super::catalog::Catalog, cap: f32, us: usize, them: usize,
 }
 
 /// A point `k` along the way from `a` to `b`, `side` metres to its right, within the map.
-fn along(a: Vec2, b: Vec2, k: f32, side: f32, map_m: f32) -> Vec2 {
+pub(super) fn along(a: Vec2, b: Vec2, k: f32, side: f32, map_m: f32) -> Vec2 {
     let d = (b - a).normalize_or_zero();
     (a + (b - a) * k + Vec2::new(d.y, -d.x) * side).clamp(Vec2::splat(8.0), Vec2::splat(map_m - 8.0))
 }
@@ -167,7 +167,7 @@ fn along(a: Vec2, b: Vec2, k: f32, side: f32, map_m: f32) -> Vec2 {
 /// A band of the Horde set down round `centre`: `men` raiders of quality `q` and tier `tier`, waypoints `wps`; alerted
 /// on `alert` when given. Returns its band and squad.
 #[allow(clippy::too_many_arguments)]
-fn horde_band(cfg: &GameConfig, cat: &super::catalog::Catalog, map: &VoxelMap, inf: &mut Infantry, b: &mut Battle, centre: Vec2, men: usize, q: u8, tier: u8, wps: Vec<Vec2>, alert: Option<Vec2>) -> Option<(usize, usize)> {
+pub(super) fn horde_band(cfg: &GameConfig, cat: &super::catalog::Catalog, map: &VoxelMap, inf: &mut Infantry, b: &mut Battle, centre: Vec2, men: usize, q: u8, tier: u8, wps: Vec<Vec2>, alert: Option<Vec2>) -> Option<(usize, usize)> {
     let hp = cfg.enemy.hp * (1.0 + cat.r("horde.tier_scale") as f32 * f32::from(tier.saturating_sub(1)));
     let s = match inf.spawn_band(map, &cfg.infantry, &cfg.role, &cfg.pathing, centre, &cfg.enemy.role, men, hp, Side::Raider) {
         Ok(s) => s,

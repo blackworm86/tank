@@ -1,0 +1,759 @@
+//! The people met in a sector and the side jobs (js/campaign.js `setupSector`'s npcs, the event window `drawEvent`,
+//! `joinSquad`, `ambush`, the side jobs in `campaignUpdate`; js/factions.js `setupFactions`, `factionUpdate`,
+//! `factionAttack`, `raidOn` @35266ce). The rules of what they say and do are the schede ([`super::storylets`]).
+//!
+//! - **On the road**: one or two people by the way to the exit, each a road scheda (`pickRoadScheda`), away from the
+//!   start, the camps and each other. Seen from 46 m, the radio says so; driving within `npc_radius`, the tank stops
+//!   and their window opens, the game paused.
+//! - **The settlement**: in a faction's zone, its people by the road (the world has no settlement site to stand them
+//!   on yet); a hostile faction's window stays shut. Driving off and back opens it again while something is left to
+//!   do there. A thriving one sends two volunteers.
+//! - **The window**: the scheda's text and choices (1-9 or a click); the outcome, then Enter or a click goes on.
+//! - **Side jobs**: destroy a camp, kill raiders, carry a crate to the exit, defend the place from a raid
+//!   (`raid_delay` seconds on). Done, they pay; a defence also repairs, sends men, and the place thrives.
+//!
+//! What the port has no world for yet is said on the console: the deserters' barrier (no prop), the rats' scouts
+//! (the fog of the minimap is the interface's), the rats on the wrecks (no wrecks to strip). The people stand as a
+//! marker on the ground: the port has no neutral figures yet. Men who join make a squad of their own (the JS first
+//! fills a squad with room).
+
+use bevy::{prelude::*, window::PrimaryWindow};
+
+use super::{
+    CampaignRun,
+    barracks::max_squads,
+    dice::Dice,
+    doctrine::{exp_of, foe_quality, morale_cap, sector_doctrine, train_of},
+    economy::Scrap,
+    factions::{add_rep, attack_size, rep_label},
+    screen::{DIM, GOLD, HEAD, TEXT, hex, plain},
+    sector::{SectorPlay, along, horde_band},
+    squads::{SquadLink, role_for},
+    storylets::{self, Job, Npc, Order, Sv, Window},
+    territory::{add_deed, add_str, fac_of, place_name, set_settle},
+};
+use crate::{
+    config::GameConfig,
+    systems::{
+        ai::{BandState, Contact},
+        combat::Battle,
+        gunnery::Gun,
+        infantry::{Infantry, Side, ground_y},
+        loadout::{Catalog as LCatalog, Loadout, STD_IDS},
+        mission::{Mission, Outcome},
+        tank::Tank,
+    },
+    world::VoxelMap,
+};
+
+type Win = bevy::window::Window;
+
+/// The map, the mission, the fight and the men, when the sector stands.
+type MapParts<'w> = (Option<Res<'w, VoxelMap>>, Option<Res<'w, Mission>>, Option<ResMut<'w, Battle>>, Option<ResMut<'w, Infantry>>);
+
+/// An open window: whose, the window, the outcome once a choice is made.
+#[derive(Clone, Debug, Default)]
+pub struct Open {
+    /// The people's index in [`Encounters::npcs`].
+    pub npc: usize,
+    /// The window.
+    pub win: Window,
+    /// The outcome's text.
+    pub res: Option<String>,
+}
+
+/// The people of the sector, the side jobs, the window.
+#[derive(Resource, Default, Clone, Debug)]
+pub struct Encounters {
+    /// The people are placed.
+    pub ready: bool,
+    /// See the type.
+    pub npcs: Vec<Npc>,
+    /// See the type.
+    pub jobs: Vec<Job>,
+    /// See [`Open`].
+    pub open: Option<Open>,
+    /// A faction's armed men on the map: their band, the faction, their fall counted.
+    pub groups: Vec<(usize, String, bool)>,
+    /// The Horde's camps are known (`campsKnown`).
+    pub camps_known: bool,
+    /// The window must be drawn again; its buttons (a choice's place in the window, `usize::MAX` to go on).
+    pub dirty: bool,
+    /// See `dirty`.
+    pub hits: Vec<(Rect, usize)>,
+    dice: Option<Dice>,
+}
+
+/// The window on screen.
+#[derive(Component)]
+pub struct EventScreen;
+
+/// A faction's armed men sent at the tank from `from` (`factionAttack`): `men` and the faction's strength, its tier,
+/// its doctrine's quality, its own training. Returns the band, its quality and doctrine.
+#[allow(clippy::too_many_arguments)]
+pub fn faction_attack(cfg: &GameConfig, run: &CampaignRun, inf: &mut Infantry, map: &VoxelMap, b: &mut Battle, f: &str, from: Vec2, men: i32, tank: Vec2, dice: &mut Dice) -> Option<(usize, u8, &'static str)> {
+    let cat = &run.cat;
+    let node = &run.save.camp.nodes[run.save.node];
+    let (men, tier) = attack_size(run.camp(), node, f, men);
+    let fdoc = sector_doctrine(Some(f), None);
+    let q = foe_quality(cat, tier, fdoc, node.col, dice.next());
+    let s = match inf.spawn_band(map, &cfg.infantry, &cfg.role, &cfg.pathing, from, &cfg.enemy.role, men, cfg.enemy.hp, Side::Raider) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("rustline campagna: gli uomini dei {f} non scendono, {e}");
+            return None;
+        }
+    };
+    // a faction's own training (`FACTION_TRAIN`): the deserters were soldiers, the cult are zealots
+    let own = match f {
+        "disertori" => Some("regular"),
+        "culto" => Some("fanatic"),
+        _ => None,
+    };
+    if let Some(tr) = own {
+        let cap = morale_cap(cat, tr, u32::from(tier.saturating_sub(1)));
+        for x in &mut inf.squads[s].soldiers {
+            (x.morale, x.morale_max) = (cap, cap);
+        }
+    }
+    b.add_band(&cfg.ai, s, men, q, vec![from, tank]);
+    let bi = b.bands.len() - 1;
+    let now = b.t;
+    let band = &mut b.bands[bi];
+    band.state = BandState::Engaged;
+    band.contact = Some(Contact { at: tank, err_m: 0.0, t: now, seen: true });
+    b.say(&cat.t(&format!("faction.{f}.short")), "Aprite il fuoco!");
+    println!("rustline campagna: {} all'attacco, {men} uomini, qualita' {q} ({fdoc})", cat.t(&format!("faction.{f}.short")));
+    Some((bi, q, fdoc))
+}
+
+/// What the schede see of the sector, without the map: the campaign, the catalog, the dice. The caller fills in the
+/// tank, the racks, the loadout and the men.
+fn sector_view<'a>(run: &'a CampaignRun, camp: &'a mut super::region::Camp, dice: Dice) -> Sv<'a> {
+    Sv {
+        cat: &run.cat,
+        camp,
+        node: run.save.node,
+        scrap: 0,
+        hp: 1.0,
+        max_hp: 1.0,
+        ammo: Vec::new(),
+        ammo_max: 0,
+        weapons: Vec::new(),
+        systems: Vec::new(),
+        slot_free: false,
+        std: Vec::new(),
+        std_max: 0,
+        men: Vec::new(),
+        camp_near: None,
+        kills: 0,
+        t: 0.0,
+        dice,
+        out: Vec::new(),
+        radio: Vec::new(),
+    }
+}
+
+/// Once the camps and the mission stand: the people on the road, the settlement's, a thriving settlement's
+/// volunteers (`setupSector`, `setupFactions`).
+#[allow(clippy::too_many_arguments)]
+pub fn setup(
+    cfg: Res<GameConfig>,
+    mut run: ResMut<CampaignRun>,
+    play: Res<SectorPlay>,
+    mut enc: ResMut<Encounters>,
+    (map, mission, battle, inf): MapParts,
+    mut link: ResMut<SquadLink>,
+    tanks: Query<&Tank>,
+) {
+    let (Some(map), Some(m), Some(mut b), Some(mut inf)) = (map, mission, battle, inf) else { return };
+    if enc.ready || !play.ready {
+        return;
+    }
+    let Ok(t) = tanks.single() else { return };
+    enc.ready = true;
+    let mut dice = Dice::new(run.save.sector_seed() as u32 ^ 0x5c4e_da17);
+    let node = run.save.camp.nodes[run.save.node].clone();
+    let side_m = map.side_m();
+    let (start, exit) = (t.pos, m.exit);
+    let cat = run.cat.clone();
+    // the people met on the way: by the road, away from the camps
+    let want = if node.fin { 0 } else { 1 + usize::from(dice.next() < 0.5) };
+    let mut used = std::collections::BTreeSet::new();
+    for k in 0..want {
+        for _ in 0..30 {
+            let side = if dice.next() < 0.5 { 7.0 } else { -7.0 };
+            let q = along(start, exit, 0.18 + dice.next() as f32 * 0.6, side, side_m);
+            if q.distance(start) < 18.0 || play.camps.iter().any(|c| c.at.distance(q) < 26.0) || enc.npcs.iter().any(|o| o.at.distance(q) < 24.0) {
+                continue;
+            }
+            let mut camp = run.save.camp.clone();
+            let mut sv = sector_view(&run, &mut camp, dice);
+            let picked = storylets::pick_road(&cat, &mut sv, node.faction.as_deref(), &used, node.col == 0 && k == 0).cloned();
+            dice = sv.dice;
+            let Some(s) = picked else { break };
+            used.insert(s.id.clone());
+            enc.npcs.push(Npc { at: q, scheda: Some(s.id.clone()), kind: s.figura.clone().unwrap_or_else(|| "rifle".into()), n: s.figure.unwrap_or(2), ..Npc::default() });
+            break;
+        }
+    }
+    // the settlement's people (`setupFactions`)
+    if let Some(f) = node.faction.clone().filter(|_| !node.fin) {
+        let pos = along(start, exit, 0.45, 9.0, side_m);
+        let host = rep_label(&cat, run.camp(), &f) == "ostili";
+        enc.npcs.push(Npc { at: pos, fac: Some(f.clone()), settle: true, done: host, hostile: host, stato: node.st.clone(), kind: "rifle".into(), n: if f == "disertori" { 3 } else { 2 }, ..Npc::default() });
+        if node.st.as_deref() == Some("fiorente") && !host && !node.volunteers {
+            let ni = run.save.node;
+            run.save.camp.nodes[ni].volunteers = true;
+            let short = cat.t(&format!("faction.{f}.short"));
+            join(&cfg, &run, &mut inf, &map, &mut link, &mut b, &["recruit".into(), "recruit".into()], &format!("Volontari ({short})"), pos, 0, 0);
+            b.say(&short, "Le cose vanno bene, grazie a voi: due dei nostri vengono con voi.");
+        }
+    }
+    enc.dice = Some(dice);
+    println!(
+        "rustline campagna: gente sulla strada: {}",
+        enc.npcs.iter().map(|p| p.scheda.clone().unwrap_or_else(|| format!("insediamento {}", p.fac.clone().unwrap_or_default()))).collect::<Vec<_>>().join(", ")
+    );
+}
+
+/// Men join near `at` (`joinSquad`): a squad of their own, each in his kind's role, at level `rank` (or `promote` for
+/// the whole squad). With no room for another squad they leave scrap instead: returned.
+#[allow(clippy::too_many_arguments)]
+fn join(cfg: &GameConfig, run: &CampaignRun, inf: &mut Infantry, map: &VoxelMap, link: &mut SquadLink, b: &mut Battle, kinds: &[String], name: &str, at: Vec2, rank: u32, promote: u32) -> i64 {
+    let roles: Vec<&str> = cfg.role.iter().map(|r| r.id.as_str()).collect();
+    let ours = inf.squads.iter().filter(|q| q.side == Side::Player).count();
+    if ours >= max_squads(&run.cat, false) {
+        let v = 10 * kinds.len() as i64;
+        b.say("Radio", &format!("Non abbiamo posto per altre squadre: ci lasciano {v} rottami."));
+        return v;
+    }
+    let want: Vec<(String, String)> = kinds.iter().filter_map(|k| role_for(&run.cat, k, &roles).map(|r| (r, k.clone()))).collect();
+    let Some(first) = want.first().map(|w| w.0.clone()) else { return 0 };
+    match inf.spawn_band(map, &cfg.infantry, &cfg.role, &cfg.pathing, at, &first, want.len(), cfg.infantry.hp, Side::Player) {
+        Ok(s) => {
+            let lvl = if promote > 0 { promote } else { rank };
+            for (x, (role, kind)) in inf.squads[s].soldiers.iter_mut().zip(&want) {
+                if let Some(r) = cfg.role.iter().position(|d| &d.id == role) {
+                    x.role = r;
+                }
+                let cap = morale_cap(&run.cat, train_of(kind, false, None), exp_of(kind, lvl));
+                (x.morale, x.morale_max) = (cap, cap);
+            }
+            link.joined.push((s, name.to_owned(), want.iter().map(|w| w.1.clone()).collect()));
+            link.ranks.push((s, lvl));
+            b.say("Radio", &format!("{name}: {} con il carro.", if want.len() > 1 { format!("{} uomini", want.len()) } else { "un uomo".into() }));
+        }
+        Err(e) => eprintln!("rustline campagna: {name} non scendono, {e}"),
+    }
+    0
+}
+
+/// The window of people `p` as it stands now (`factionEvent`, `schedaWindow`, `withLeave`): `None` for a settlement
+/// with no scheda that holds. A settlement's rolls are kept (`vetOk`).
+fn open_window(run: &CampaignRun, enc: &mut Encounters, i: usize, scrap: i64) -> Option<Window> {
+    let mut camp = run.save.camp.clone();
+    let mut p = enc.npcs[i].clone();
+    let dice = enc.dice.unwrap_or_else(|| Dice::new(3));
+    let mut sv = sector_view(run, &mut camp, dice);
+    sv.scrap = scrap;
+    let s = match &p.scheda {
+        Some(id) => run.cat.schede.iter().find(|s| &s.id == id)?,
+        None => storylets::settlement_scheda(&run.cat, &mut sv, &mut p)?,
+    };
+    let mut w = storylets::window(s, &mut sv, &mut p);
+    if !w.choices.iter().any(|c| c.leave) {
+        w.choices.push(storylets::ChoiceView { i: usize::MAX, label: "Declini e te ne vai".into(), leave: true, can: true });
+    }
+    enc.dice = Some(sv.dice);
+    enc.npcs[i].rolls = p.rolls;
+    Some(w)
+}
+
+/// Each step: the people seen and talked to (the window opens, the game paused), the settlement open again, the side
+/// jobs and the factions' fallen men.
+#[allow(clippy::too_many_arguments)]
+pub fn step(
+    cfg: Res<GameConfig>,
+    mut run: ResMut<CampaignRun>,
+    mut enc: ResMut<Encounters>,
+    play: Res<SectorPlay>,
+    mut scrap: ResMut<Scrap>,
+    mut vt: ResMut<Time<Virtual>>,
+    (map, mission, battle, inf): MapParts,
+    mut link: ResMut<SquadLink>,
+    mut tanks: Query<&mut Tank>,
+) {
+    let (Some(map), Some(m), Some(mut b), Some(mut inf)) = (map, mission, battle, inf) else { return };
+    if !enc.ready || enc.open.is_some() || m.outcome != Outcome::Playing || run.screen != super::ScreenMode::Shut {
+        return;
+    }
+    let Ok(mut tk) = tanks.single_mut() else { return };
+    let cat = run.cat.clone();
+    let r0 = cat.r("campaign.npc_radius") as f32;
+    // a settlement to talk to again, while something is left to do there (iteration 156)
+    for i in 0..enc.npcs.len() {
+        let p = &enc.npcs[i];
+        if p.settle && p.done && !p.hostile && !p.spent && p.at.distance(tk.pos) > p.r.unwrap_or(r0) + 8.0 {
+            let left = open_window(&run, &mut enc, i, i64::from(scrap.0)).is_some_and(|w| w.choices.iter().any(|c| !c.leave && c.i != usize::MAX));
+            if left {
+                enc.npcs[i].done = false;
+            } else {
+                enc.npcs[i].spent = true;
+            }
+        }
+    }
+    // people on the way: spotted from afar, talked to up close
+    for i in 0..enc.npcs.len() {
+        if enc.npcs[i].done {
+            continue;
+        }
+        let d = enc.npcs[i].at.distance(tk.pos);
+        if !enc.npcs[i].seen && d < 46.0 {
+            let line = match &enc.npcs[i].fac {
+                Some(f) => format!("{} in vista. Avvicinati col carro per parlarci.", cat.t(&format!("faction.{f}.sign"))),
+                None => "Gente in vista, sembrano neutrali. Avvicinati col carro per parlarci.".into(),
+            };
+            b.say("Radio", &line);
+            enc.npcs[i].seen = true;
+        }
+        if d < enc.npcs[i].r.unwrap_or(r0) {
+            enc.npcs[i].done = true;
+            tk.speed = 0.0;
+            if let Some(win) = open_window(&run, &mut enc, i, i64::from(scrap.0)) {
+                println!("rustline campagna: si parla con {}", win.title);
+                enc.open = Some(Open { npc: i, win, res: None });
+                enc.dirty = true;
+                vt.pause();
+                return;
+            }
+        }
+    }
+    // the side jobs
+    let (kills, now) = (b.kills, b.t);
+    let mut pay = Vec::new();
+    for j in 0..enc.jobs.len() {
+        let job = enc.jobs[j].clone();
+        if job.done {
+            continue;
+        }
+        let done = match job.kind.as_str() {
+            "camp" => job.camp.as_ref().is_some_and(|n| play.camps.iter().any(|c| &c.name == n && c.how.is_some())),
+            "kills" => kills.saturating_sub(job.k0) >= job.n,
+            "deliver" => tk.pos.distance(m.exit) <= m.exit_r.max(8.0),
+            "defend" => {
+                if job.band.is_none() && now >= job.at {
+                    // the raid (`raidOn`): from 40 m off, for the place
+                    let site = job.site.unwrap_or(tk.pos);
+                    let col = run.save.camp.nodes[run.save.node].col;
+                    let men = (4.0 + f32::from(col) * 0.8).round() as usize;
+                    let tier = (1 + (col >> 1)).min(3);
+                    let dice = enc.dice.get_or_insert_with(|| Dice::new(7));
+                    let a = dice.next() as f32 * std::f32::consts::TAU;
+                    let from = (site + Vec2::new(a.sin(), a.cos()) * 40.0).clamp(Vec2::splat(8.0), Vec2::splat(map.side_m() - 8.0));
+                    let q = foe_quality(&cat, tier, &run.doc, col, dice.next());
+                    enc.jobs[j].band = horde_band(&cfg, &cat, &map, &mut inf, &mut b, from, men, q, tier, vec![from, site], Some(site)).map(|x| x.0);
+                    b.say(&job.giver, "Arrivano! I predoni sono qui!");
+                }
+                enc.jobs[j].band.is_some_and(|bi| b.bands.get(bi).and_then(|band| inf.squads.get(band.squad)).is_some_and(|q| q.soldiers.iter().all(|x| !x.alive())))
+            }
+            _ => false,
+        };
+        if done {
+            enc.jobs[j].done = true;
+            pay.push(job);
+        }
+    }
+    for job in pay {
+        scrap.0 += job.scrap as i32;
+        let mut lines = Vec::new();
+        match job.kind.as_str() {
+            "deliver" => {
+                b.say(&job.giver, &format!("La cassa e' arrivata. Eccovi {} rottami.", job.scrap));
+                if let Some(f) = &job.fac {
+                    add_rep(&cat, &mut run.save.camp, f, 20, true, &mut lines);
+                }
+            }
+            "defend" => {
+                let n = run.save.node;
+                let hf = run.save.camp.nodes[n].faction.clone().unwrap_or_else(|| "coloni".into());
+                let site = job.site.unwrap_or(tk.pos);
+                let short = cat.t(&format!("faction.{hf}.short"));
+                scrap.0 += join(&cfg, &run, &mut inf, &map, &mut link, &mut b, &["recruit".into(), "recruit".into()], &format!("Milizia ({short})"), site, 0, 0) as i32;
+                b.tank_hp = (b.tank_hp + b.tank_max * 0.3).min(b.tank_max);
+                b.say(&job.giver, &format!("Siamo salvi! {} rottami, riparazioni e due dei nostri con voi.", job.scrap));
+                add_rep(&cat, &mut run.save.camp, &hf, 25, true, &mut lines);
+                let why = format!("Hai difeso {} {}: ora e' fiorente.", place_name(&run.save.camp.nodes[n]), fac_of(&cat, &hf));
+                set_settle(&mut run.save.camp, n, "fiorente", Some(why));
+                add_str(&mut run.save.camp, &cat, &hf, 1, "difesi dal carro");
+                add_deed(&mut run.save.camp, "difesi", 1);
+            }
+            _ => {
+                let more = if job.recruits.is_empty() { ".".to_owned() } else { format!(" e {} volontari.", job.recruits.len()) };
+                b.say(&job.giver, &format!("Lavoro fatto. Eccovi {} rottami{more}", job.scrap));
+                if !job.recruits.is_empty() {
+                    let at = tk.pos - Vec2::splat(4.0);
+                    scrap.0 += join(&cfg, &run, &mut inf, &map, &mut link, &mut b, &job.recruits, "Volontari", at, 0, 0) as i32;
+                }
+            }
+        }
+        for (w, l) in lines {
+            b.say(&w, &l);
+        }
+        println!("rustline campagna: incarico compiuto, {} (+{} rottami)", job.text, job.scrap);
+    }
+    // a faction's men wiped out: it is weaker (`facGroups`, iteration 159)
+    let mut fell = Vec::new();
+    for g in &mut enc.groups {
+        if !g.2 && b.bands.get(g.0).and_then(|band| inf.squads.get(band.squad)).is_some_and(|q| q.soldiers.iter().all(|x| !x.alive())) {
+            g.2 = true;
+            fell.push(g.1.clone());
+        }
+    }
+    for f in fell {
+        add_str(&mut run.save.camp, &cat, &f, -1, "i loro uomini caduti");
+        b.say("Radio", &format!("Gli uomini dei {} sono a terra: la loro forza cala.", cat.t(&format!("faction.{f}.short"))));
+    }
+}
+
+/// What a choice reaches on the map.
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct ChooseCtx<'w, 's> {
+    cfg: Res<'w, GameConfig>,
+    run: ResMut<'w, CampaignRun>,
+    scrap: ResMut<'w, Scrap>,
+    play: Res<'w, SectorPlay>,
+    link: ResMut<'w, SquadLink>,
+    map: Option<Res<'w, VoxelMap>>,
+    battle: Option<ResMut<'w, Battle>>,
+    inf: Option<ResMut<'w, Infantry>>,
+    lo: Option<ResMut<'w, Loadout>>,
+    lcat: Option<Res<'w, LCatalog>>,
+    guns: Query<'w, 's, &'static mut Gun>,
+    tanks: Query<'w, 's, &'static Tank>,
+}
+
+/// The window's input (`chooseEvent`): 1-9 or a click picks a choice; after the outcome Enter or a click goes on.
+pub fn window_input(keys: Res<ButtonInput<KeyCode>>, mouse: Res<ButtonInput<MouseButton>>, windows: Query<&Win, With<PrimaryWindow>>, mut enc: ResMut<Encounters>, mut vt: ResMut<Time<Virtual>>, mut ctx: ChooseCtx) {
+    let Some(open) = enc.open.clone() else { return };
+    // the window holds the game paused (Space, the interface's tactical pause, would let it go on under it)
+    if !vt.is_paused() {
+        vt.pause();
+    }
+    let click = if mouse.just_pressed(MouseButton::Left) { windows.single().ok().and_then(Win::cursor_position) } else { None };
+    let hit = click.and_then(|m| enc.hits.iter().find(|(r, _)| r.contains(m)).map(|h| h.1));
+    if open.res.is_some() {
+        if keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]) || hit == Some(usize::MAX) {
+            close(&mut enc, &mut vt);
+        }
+        return;
+    }
+    let digits = [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3, KeyCode::Digit4, KeyCode::Digit5, KeyCode::Digit6, KeyCode::Digit7, KeyCode::Digit8, KeyCode::Digit9];
+    if let Some(k) = digits.iter().position(|k| keys.just_pressed(*k)).or(hit) {
+        pick(&mut enc, &mut ctx, k);
+    }
+}
+
+/// The window shut, the game going on.
+pub fn close(enc: &mut Encounters, vt: &mut Time<Virtual>) {
+    enc.open = None;
+    enc.dirty = true;
+    vt.unpause();
+}
+
+/// Choice `k` of the window (as shown) made, when it can be: its outcome in the window.
+pub fn pick(enc: &mut Encounters, ctx: &mut ChooseCtx, k: usize) {
+    let Some(open) = enc.open.clone() else { return };
+    let Some(c) = open.win.choices.get(k).filter(|c| c.can) else { return };
+    let res = choose(enc, ctx, open.npc, c.i);
+    if let Some(o) = enc.open.as_mut() {
+        o.res = Some(res);
+    }
+    enc.dirty = true;
+}
+
+/// Choice `i` of the people `npc` made (`sAct`): the schede's view of the sector filled from the map, the choice's
+/// rules, what changed written back, the orders carried out. Returns the outcome's text.
+pub fn choose(enc: &mut Encounters, c: &mut ChooseCtx, npc: usize, i: usize) -> String {
+    if i == usize::MAX {
+        return "Un cenno di saluto, e riparti.".into();
+    }
+    let (Some(map), Some(b), Some(inf)) = (c.map.as_deref(), c.battle.as_deref_mut(), c.inf.as_deref_mut()) else { return String::new() };
+    let Ok(tank) = c.tanks.single() else { return String::new() };
+    let tank_pos = tank.pos;
+    let run = &mut *c.run;
+    let cat = run.cat.clone();
+    let mut p = enc.npcs[npc].clone();
+    let s = match &p.scheda {
+        Some(id) => cat.schede.iter().find(|s| &s.id == id).cloned(),
+        None => {
+            let mut camp = run.save.camp.clone();
+            let mut sv = sector_view(run, &mut camp, Dice::new(1));
+            storylets::settlement_scheda(&cat, &mut sv, &mut p.clone()).cloned()
+        }
+    };
+    let Some(s) = s else { return String::new() };
+    // the sector as the schede see it
+    let mut camp = run.save.camp.clone();
+    let mut gun = c.guns.iter_mut().next();
+    let (res, scrap, hp, ammo, out, radio, dice) = {
+        let mut sv = sector_view(run, &mut camp, enc.dice.unwrap_or_else(|| Dice::new(9)));
+        sv.scrap = i64::from(c.scrap.0);
+        (sv.hp, sv.max_hp) = (f64::from(b.tank_hp), f64::from(b.tank_max));
+        if let Some(g) = &gun {
+            sv.ammo = c.cfg.shell.iter().map(|d| d.id.clone()).zip(g.ammo.iter().copied()).collect();
+        }
+        sv.ammo_max = c.cfg.gun.ammo;
+        if let (Some(lo), Some(lc)) = (c.lo.as_deref(), c.lcat.as_deref()) {
+            sv.weapons = lo.weapons_owned.clone();
+            sv.systems = lc.systems.iter().filter(|d| !lo.owned.contains(&d.id)).map(|d| (d.id.clone(), d.active, d.name.clone())).collect();
+            sv.slot_free = (lo.systems.len() as u32) < lc.slots;
+            sv.std = STD_IDS.iter().map(|id| ((*id).to_owned(), lo.lvl(id), lc.std_def(id).map_or_else(|| (*id).to_owned(), |d| d.name.clone()))).collect();
+            sv.std_max = lc.max_level;
+        }
+        sv.men = inf
+            .squads
+            .iter()
+            .filter(|q| q.side == Side::Player)
+            .flat_map(|q| q.soldiers.iter().filter(|x| x.alive()).map(|x| (c.cfg.role.get(x.role).map(|r| r.id.clone()).unwrap_or_default(), String::new())))
+            .collect();
+        sv.camp_near = c.play.camps.iter().filter(|k| k.how.is_none()).min_by(|a, z| a.at.distance(tank_pos).total_cmp(&z.at.distance(tank_pos))).map(|k| (k.name.clone(), k.at));
+        (sv.kills, sv.t) = (b.kills, b.t);
+        let res = storylets::act(&s, i, &mut sv, &mut p);
+        (res, sv.scrap, sv.hp, sv.ammo, sv.out, sv.radio, sv.dice)
+    };
+    // what changed, written back
+    run.save.camp = camp;
+    enc.dice = Some(dice);
+    c.scrap.0 = scrap as i32;
+    b.tank_hp = hp as f32;
+    if let Some(g) = gun.as_mut() {
+        for (k, (_, n)) in ammo.iter().enumerate() {
+            if let Some(a) = g.ammo.get_mut(k) {
+                *a = *n;
+            }
+        }
+    }
+    enc.npcs[npc] = p;
+    for (w, l) in radio {
+        b.say(&w, &l);
+    }
+    let col = run.save.camp.nodes[run.save.node].col;
+    for o in out {
+        match o {
+            Order::Join { kinds, name, d, own: _, rank, promote } => {
+                let at = tank_pos - Vec2::splat(d);
+                c.scrap.0 += join(&c.cfg, run, inf, map, &mut c.link, b, &kinds, &name, at, rank, promote) as i32;
+            }
+            Order::Attack { fac, men, at } => {
+                let mut dice = enc.dice.unwrap_or_else(|| Dice::new(4));
+                if let Some((bi, _, _)) = faction_attack(&c.cfg, run, inf, map, b, &fac, at, men, tank_pos, &mut dice) {
+                    enc.groups.push((bi, fac.clone(), false));
+                }
+                enc.dice = Some(dice);
+                for q in enc.npcs.iter_mut().filter(|q| q.fac.as_deref() == Some(fac.as_str())) {
+                    (q.done, q.hostile) = (true, true);
+                }
+            }
+            Order::Ambush(n) => {
+                let tier = (1 + (col >> 1)).min(3);
+                let mut dice = enc.dice.unwrap_or_else(|| Dice::new(5));
+                let q = foe_quality(&cat, tier, &run.doc, col, dice.next());
+                enc.dice = Some(dice);
+                let from = (tank_pos + Vec2::new(14.0, 10.0)).clamp(Vec2::splat(8.0), Vec2::splat(map.side_m() - 8.0));
+                horde_band(&c.cfg, &cat, map, inf, b, from, n, q, tier, vec![from, tank_pos], Some(tank_pos));
+            }
+            Order::CampsKnown => enc.camps_known = true,
+            Order::Job(j) => {
+                println!("rustline campagna: incarico, {}", j.text);
+                enc.jobs.push(j);
+            }
+            Order::Ammo(k, n) => println!("rustline campagna: +{n} colpi {k}"),
+            Order::System(id) => {
+                if let (Some(lo), Some(lc)) = (c.lo.as_deref_mut(), c.lcat.as_deref()) {
+                    lo.owned.push(id.clone());
+                    if (lo.systems.len() as u32) < lc.slots {
+                        let _ = lo.mount(lc, &id);
+                    }
+                }
+            }
+            Order::Module(id) => {
+                if let (Some(lo), Some(k)) = (c.lo.as_deref_mut(), STD_IDS.iter().position(|s| *s == id)) {
+                    lo.lv[k] += 1;
+                }
+            }
+            Order::Weapon(w) => {
+                if let Some(lo) = c.lo.as_deref_mut() {
+                    lo.weapons_owned.push(w);
+                }
+            }
+            Order::Barrier => println!("rustline campagna: la sbarra dei Disertori si alza (il porting non ha ancora la sbarra sulla mappa)"),
+            Order::Reveal(r, _) => println!("rustline campagna: gli esploratori rivelano {r} m attorno (la nebbia della minimappa e' dell'interfaccia)"),
+            Order::Flag(k, v) => println!("rustline campagna: {k} = {v} (i relitti da spogliare non sono ancora nel porting)"),
+        }
+    }
+    println!("rustline campagna: scheda {}, scelta {}: {res}", s.id, i + 1);
+    res
+}
+
+/// The window over the sector (`drawEvent`), drawn again when it changed.
+pub fn draw_window(mut commands: Commands, mut enc: ResMut<Encounters>, roots: Query<Entity, With<EventScreen>>, windows: Query<&Win, With<PrimaryWindow>>) {
+    if !enc.dirty {
+        return;
+    }
+    let Ok(win) = windows.single() else { return };
+    enc.dirty = false;
+    for e in &roots {
+        commands.entity(e).despawn();
+    }
+    enc.hits.clear();
+    let Some(open) = enc.open.clone() else { return };
+    let (w, h) = (win.width(), win.height());
+    let pw = 640.0_f32;
+    let est = |s: &str| (plain(s).len() as f32 / 64.0).ceil().max(1.0);
+    let tl = est(&open.win.text);
+    let rl = open.res.as_deref().map_or(0.0, est);
+    let ph = 110.0 + tl * 22.0 + if open.res.is_some() { rl * 22.0 + 70.0 } else { open.win.choices.len() as f32 * 46.0 };
+    let (x0, y0) = ((w - pw) * 0.5, ((h - ph) * 0.5).max(10.0));
+    let mut hits = Vec::new();
+    commands
+        .spawn((
+            Node { position_type: PositionType::Absolute, left: Val::Px(0.0), top: Val::Px(0.0), width: Val::Percent(100.0), height: Val::Percent(100.0), ..default() },
+            BackgroundColor(Color::srgba(0.055, 0.04, 0.03, 0.55)),
+            GlobalZIndex(90),
+            EventScreen,
+        ))
+        .with_children(|p| {
+            super::screen::panel(p, x0, y0, pw, ph);
+            super::screen::text(p, x0 + 24.0, y0 + 16.0, &open.win.title, 24.0, hex(HEAD, 1.0));
+            super::screen::text_w(p, x0 + 24.0, y0 + 56.0, pw - 48.0, &open.win.text, 16.0, hex(TEXT, 1.0));
+            let mut y = y0 + 70.0 + tl * 22.0;
+            match &open.res {
+                None => {
+                    for (k, c) in open.win.choices.iter().enumerate() {
+                        choice(p, &mut hits, x0 + 24.0, y, pw - 48.0, &format!("{}.  {}", k + 1, c.label), k, c.can);
+                        y += 46.0;
+                    }
+                }
+                Some(r) => {
+                    super::screen::text_w(p, x0 + 24.0, y + 4.0, pw - 48.0, r, 16.0, hex(GOLD, 1.0));
+                    choice(p, &mut hits, w * 0.5 - 100.0, y0 + ph - 52.0, 200.0, "Continua (Invio)", usize::MAX, true);
+                }
+            }
+        });
+    enc.hits = hits;
+}
+
+/// A choice's button.
+#[allow(clippy::too_many_arguments)]
+fn choice(p: &mut ChildSpawnerCommands, hits: &mut Vec<(Rect, usize)>, x: f32, y: f32, w: f32, label: &str, k: usize, ok: bool) {
+    p.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            left: Val::Px(x),
+            top: Val::Px(y),
+            width: Val::Px(w),
+            height: Val::Px(38.0),
+            border: UiRect::all(Val::Px(1.0)),
+            border_radius: BorderRadius::all(Val::Px(5.0)),
+            align_items: AlignItems::Center,
+            padding: UiRect::left(Val::Px(16.0)),
+            ..default()
+        },
+        BackgroundColor(if ok { hex("#4a3020", 1.0) } else { Color::srgba(0.2, 0.17, 0.14, 0.8) }),
+        BorderColor::all(if ok { hex("#c08040", 1.0) } else { hex("#4a3a2a", 1.0) }),
+    ))
+    .with_children(|q| {
+        q.spawn((Text::new(plain(label)), TextFont { font_size: bevy::text::FontSize::Px(15.0), ..default() }, TextColor(hex(if ok { TEXT } else { DIM }, 1.0))));
+    });
+    if ok {
+        hits.push((Rect::new(x, y, x + w, y + 38.0), k));
+    }
+}
+
+/// The people and the jobs' places on the ground: a ring and a post where people stand (the settlement's in its
+/// faction's colour, red when hostile), a gold ring on a job's place, the camps in red once they are known.
+pub fn draw(run: Res<CampaignRun>, enc: Res<Encounters>, play: Res<SectorPlay>, map: Option<Res<VoxelMap>>, mut gizmos: Gizmos) {
+    let Some(map) = map else { return };
+    let flat = |p: Vec2| Isometry3d::new(Vec3::new(p.x, ground_y(&map, p) + 0.3, p.y), Quat::from_rotation_x(std::f32::consts::FRAC_PI_2));
+    for p in enc.npcs.iter().filter(|p| !p.spent) {
+        let col = match &p.fac {
+            Some(_) if p.hostile => hex("#ff7a6a", 1.0),
+            Some(f) => run.cat.colours.get(&format!("faction.{f}")).map_or(hex("#cfd8e0", 1.0), |c| hex(c, 1.0)),
+            None => hex("#cfd8e0", 1.0),
+        };
+        let col = if p.done { col.with_alpha(0.35) } else { col };
+        gizmos.circle(flat(p.at), 2.5, col);
+        let g = ground_y(&map, p.at);
+        for k in 0..p.n.min(4) {
+            let o = p.at + Vec2::new(k as f32 * 0.9 - 1.2, 0.0);
+            gizmos.line(Vec3::new(o.x, g, o.y), Vec3::new(o.x, g + 1.8, o.y), col);
+        }
+    }
+    for j in enc.jobs.iter().filter(|j| !j.done) {
+        if let Some(s) = j.site {
+            gizmos.circle(flat(s), 9.0, hex(GOLD, 1.0));
+        }
+    }
+    if enc.camps_known {
+        for c in play.camps.iter().filter(|c| c.how.is_none()) {
+            gizmos.circle(flat(c.at), 11.0, hex("#ff5a40", 1.0));
+        }
+    }
+}
+
+/// The side jobs still open, for the sector's line ("Incarico: ...").
+pub fn job_lines(enc: &Encounters, kills: u32) -> Vec<String> {
+    enc.jobs
+        .iter()
+        .filter(|j| !j.done)
+        .map(|j| format!("Incarico: {}{}", j.text, if j.kind == "kills" { format!(" ({}/{})", kills.saturating_sub(j.k0).min(j.n), j.n) } else { String::new() }))
+        .collect()
+}
+
+/// The automatic run (`--campaign`, the sector resumed): the window of the first people on the road opened where they
+/// stand (a screenshot, `porting-campagna-d2-scheda.png`), its first choice that can be made, the outcome said on the
+/// console, the window shut.
+pub fn auto_scheda(mut commands: Commands, real: Res<Time<Real>>, mut enc: ResMut<Encounters>, mut vt: ResMut<Time<Virtual>>, mut ctx: ChooseCtx, mut st: Local<(u8, f32)>) {
+    use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+    let Some(dir) = ctx.run.auto.clone() else { return };
+    if ctx.run.screen != super::ScreenMode::Shut || !enc.ready {
+        return;
+    }
+    let now = real.elapsed_secs();
+    match st.0 {
+        0 if now > 4.0 => {
+            st.0 = 9;
+            let Some(i) = enc.npcs.iter().position(|p| !p.done && p.scheda.is_some()).or_else(|| enc.npcs.iter().position(|p| !p.done)) else { return };
+            let scrap = i64::from(ctx.scrap.0);
+            if let Some(win) = open_window(&ctx.run, &mut enc, i, scrap) {
+                println!("rustline campagna: prova, la finestra di {} ({} scelte)", win.title, win.choices.len());
+                enc.npcs[i].done = true;
+                enc.open = Some(Open { npc: i, win, res: None });
+                enc.dirty = true;
+                vt.pause();
+                (st.0, st.1) = (1, now);
+            }
+        }
+        1 if now - st.1 > 1.0 => {
+            let _ = std::fs::create_dir_all(&dir);
+            let path = dir.join("porting-campagna-d2-scheda.png");
+            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path.clone()));
+            println!("rustline campagna: screenshot {}", path.display());
+            (st.0, st.1) = (2, now);
+        }
+        2 if now - st.1 > 1.0 => {
+            let k = enc.open.as_ref().and_then(|o| o.win.choices.iter().position(|c| c.can && !c.leave));
+            if let Some(k) = k {
+                pick(&mut enc, &mut ctx, k);
+                println!("rustline campagna: prova, esito: {}", enc.open.as_ref().and_then(|o| o.res.clone()).unwrap_or_default());
+            }
+            (st.0, st.1) = (3, now);
+        }
+        3 if now - st.1 > 1.0 => {
+            close(&mut enc, &mut vt);
+            st.0 = 9;
+        }
+        _ => {}
+    }
+}

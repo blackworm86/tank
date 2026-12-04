@@ -827,6 +827,15 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   - **Prova**: 3 test unitari (le clip dallo stato, la morte, i corpi per distanza). Schermate
     `porting-v3-soldati.png` (deserto, seme 1955: la squadra e un predone, 196-204 fps) e
     `porting-v3-soldati-riparo.png` (la corsa `--squad`: i tre al riparo, accovacciati contro il muro).
+- **Campagna (d2): schede, incontri, incarichi** (porting campagna, 2026-12-04). Le 21 schede di `encounters.js` in
+  `data/base/encounters.toml` (`[scheda.<id>]`), il motore di `storylets.js` in `src/campaign/storylets.rs`: condizioni,
+  effetti, testi, prezzi delle fazioni, probabilità con la parola e l'aiuto, una volta per insediamento o per
+  campagna, le qualità della campagna (`Camp.q`, nel salvataggio). Sulla mappa (`encounters.rs`): una o due persone
+  lungo la strada, la gente dell'insediamento della fazione (chiusa se ostile, riapre finché c'è da fare), la finestra
+  a gioco fermo (1-9 o clic, poi Invio). Gli incarichi: distruggi un campo, abbatti predoni, porta la cassa
+  all'uscita, difendi il borgo dalla razzia. Chi si unisce fa una squadra sua; sbarra, esploratori e relitti dei
+  Ratti aspettano il loro mondo (detto in console). Prova: `--campaign <dir>` due volte, "Coloni affamati",
+  `porting-campagna-d2-scheda.png`. Ultima difesa, piste, intel e ricognizione: (d3).
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

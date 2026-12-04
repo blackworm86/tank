@@ -7842,3 +7842,57 @@ desc = "snow on the roofs"
 ["biome.adobe_hut"]
 type = "bool"
 desc = "its huts are adobe (hut: adobeHut), else a tin shack"
+
+# Porting phase 8, sub-phase d2: the schede, encounters on the road and settlements' windows
+# (js/content/base/encounters.js, js/systems/storylets.js @35266ce)
+["scheda.dove"]
+type = "string"
+desc = "\"strada\": met on the road (a scheda with insediamento is a settlement's window instead)"
+
+["scheda.insediamento"]
+type = "string"
+desc = "the window of this faction's settlement; \"*\" any faction's"
+
+["scheda.fazione"]
+type = "string"
+desc = "a road scheda met mostly in this faction's zone"
+
+["scheda.figura"]
+type = "string"
+desc = "the kind of soldier standing at the encounter"
+
+["scheda.figure"]
+type = "int"
+min = 1
+max = 6
+desc = "how many stand there (2 when missing)"
+
+["scheda.titolo"]
+type = "string"
+desc = "the window's title (a settlement's: the faction and its standing)"
+
+["scheda.testo"]
+type = "string"
+desc = "the window's text: {costo}, {colpi}, {sistema}, {modulo}, {campo}, {orig}, {tune:key}, {nome:kind}"
+
+["scheda.testi"]
+type = "list"
+desc = "a text that changes with the state: [{ se = [conditions], testo }], the first that holds"
+
+["scheda.aggiunte"]
+type = "list"
+desc = "texts added when their conditions hold: [{ se, testo }]"
+
+["scheda.richiede"]
+type = "list"
+desc = "conditions for the scheda to be met (sCond: rottami, amici, ostili, rep, qualita, settore, gesta, stato_settore, stato_insediamento, non, ...)"
+
+["scheda.priorita"]
+type = "int"
+min = 0
+max = 100
+desc = "met before the others when it holds (the highest first)"
+
+["scheda.scelte"]
+type = "list"
+desc = "the choices: { testo, costo, richiede, mostra, effetti, esito | esiti [{ se, p, testo, effetti, se_fallisce }], uscita, ripeti, chiave, aiuto, nascondi_rischio }"

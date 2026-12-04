@@ -667,10 +667,12 @@ fn draw_politics(p: &mut ChildSpawnerCommands, run: &CampaignRun, b: Rect, w: f3
 
 /// The sector's own lines at the top (`drawMapHUD`, the first `say('SITREP', ...)`): the stage and the Horde's clock,
 /// then the land and the mission.
+#[allow(clippy::too_many_arguments)]
 pub fn sector_line(
     mut commands: Commands,
     run: Res<CampaignRun>,
     play: Res<super::sector::SectorPlay>,
+    (enc, battle): (Res<super::encounters::Encounters>, Option<Res<crate::systems::combat::Battle>>),
     tanks: Query<&crate::systems::tank::Tank>,
     mut lines: Query<&mut Text, With<SectorLine>>,
     mut bars: Query<&mut Visibility, With<SectorBar>>,
@@ -719,6 +721,11 @@ pub fn sector_line(
     ));
     // the mission's progress (its `line`), a third line
     if let Some(l) = tanks.single().ok().and_then(|tk| super::sector::objective_line(&play, cat, tk.pos)) {
+        t.0.push('\n');
+        t.0.push_str(&plain(&l));
+    }
+    // the side jobs taken (`Incarico: ...`)
+    for l in super::encounters::job_lines(&enc, battle.map_or(0, |b| b.kills)) {
         t.0.push('\n');
         t.0.push_str(&plain(&l));
     }

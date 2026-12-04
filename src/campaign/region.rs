@@ -193,6 +193,9 @@ pub struct Camp {
     pub toll: bool,
     /// The trails.
     pub chains: BTreeMap<String, ChainState>,
+    /// The campaign's qualities (`state.camp.q`): numbers with a name the schede keep (js/systems/storylets.js).
+    #[serde(default)]
+    pub q: BTreeMap<String, i32>,
 }
 
 /// The distance between two places on the region, the width counting `REGION_AX` times.
@@ -472,6 +475,7 @@ impl Camp {
             deeds: BTreeMap::new(),
             toll: false,
             chains: BTreeMap::new(),
+            q: BTreeMap::new(),
         };
         super::territory::init_clocks(&mut camp, cat);
         camp
