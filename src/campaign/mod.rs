@@ -518,7 +518,7 @@ fn watch_mission(
     (lo, guns): (Option<Res<crate::systems::loadout::Loadout>>, Query<&crate::systems::gunnery::Gun>),
     mission: Option<Res<Mission>>,
     battle: Option<Res<Battle>>,
-    inf: Option<Res<Infantry>>,
+    (inf, trs): (Option<Res<Infantry>>, Option<Res<crate::systems::transport::Transports>>),
     tanks: Query<&Tank>,
 ) {
     let (Some(m), Some(b)) = (mission, battle) else { return };
@@ -544,10 +544,13 @@ fn watch_mission(
                     let Some(c) = before.squads.get(*cs) else { continue };
                     let q = inf.squads.get(*at);
                     let heard = inf.in_radio(*at, tank_pos, &cfg.infantry);
+                    // a transport destroyed in the sector is lost with it (`transportOf` finds none alive)
+                    let wrecked = trs.as_ref().is_some_and(|t| t.list.iter().any(|t| t.squad == *at && !t.hit.alive()));
                     let men = c
                         .mem
                         .iter()
                         .zip(idx)
+                        .filter(|(m, _)| !(wrecked && barracks::TRANSPORTS.contains(&m.kind.as_str())))
                         .map(|(m, k)| match (q, k) {
                             (Some(q), Some(k)) => {
                                 let x = &q.soldiers[*k];
