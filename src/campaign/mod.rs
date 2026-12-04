@@ -8,6 +8,7 @@
 //! - [`factions`] and [`doctrine`]: the factions' standing, prices and armed welcome; the enemy's quality by the
 //!   sector's doctrine; the soldiers' morale by training and rank.
 //! - [`field`]: the field barracks on the campaign map: men, vehicles, the tank's repair.
+//! - [`sector`]: the Horde's camps and their capture, the sector's mission, the hunter waves.
 //! - [`squads`]: the squads carried, put back on the next sector's map.
 //!
 //! **How a run goes** (as the JS: "a sector is rebuilt from its seed"). `--run` reads the save: none, a new campaign
@@ -28,6 +29,7 @@ pub mod region;
 pub mod run;
 pub mod runsave;
 pub mod screen;
+pub mod sector;
 pub mod squads;
 pub mod territory;
 
@@ -191,7 +193,11 @@ pub fn prepare_run(cli: &Cli, root: &Path, content: &Content, config: &mut GameC
     *seed = GameSeed(save.sector_seed());
     config.sim.seed = seed.0;
     let node = &save.camp.nodes[save.node];
-    let horde_t = cat.r("campaign.horde_time") * if node.caught { cat.r("campaign.front_caught_k") } else { 1.0 };
+    let mut horde_t = cat.r("campaign.horde_time") * if node.caught { cat.r("campaign.front_caught_k") } else { 1.0 };
+    if auto.is_some() && resumed {
+        horde_t = 8.0;
+        println!("rustline campagna: prova, l'Orda ci trova tra 8 s");
+    }
     let scrap = save.carry.as_ref().map_or_else(|| Carry::fresh(&cat).scrap, |c| c.scrap);
     if save.at == SaveAt::Sector
         && auto.is_none()
@@ -273,9 +279,9 @@ pub struct CampaignPlugin;
 
 impl Plugin for CampaignPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<screen::Hover>().init_resource::<economy::Scrap>().init_resource::<squads::SquadLink>().init_resource::<field::Hits>().init_resource::<Welcome>().add_systems(
+        app.init_resource::<screen::Hover>().init_resource::<economy::Scrap>().init_resource::<squads::SquadLink>().init_resource::<field::Hits>().init_resource::<Welcome>().init_resource::<sector::SectorPlay>().add_systems(
             Update,
-            (apply_carry, squads::place_squads, sector_welcome, pay_kills, horde_clock, watch_mission, screen::screen_input, field::shop_input, enter_sector, screen::draw_screen, screen::sector_line, screen::auto_run)
+            (apply_carry, squads::place_squads, sector_welcome, sector::setup, sector::step, sector::draw, pay_kills, horde_clock, watch_mission, screen::screen_input, field::shop_input, enter_sector, screen::draw_screen, screen::sector_line, screen::auto_run)
                 .chain()
                 .run_if(resource_exists::<CampaignRun>),
         );
@@ -443,6 +449,7 @@ fn watch_mission(
     mut run: ResMut<CampaignRun>,
     scrap: Res<economy::Scrap>,
     link: Res<squads::SquadLink>,
+    play: Res<sector::SectorPlay>,
     mission: Option<Res<Mission>>,
     battle: Option<Res<Battle>>,
     inf: Option<Res<Infantry>>,
@@ -468,7 +475,10 @@ fn watch_mission(
                         .map(|(m, k)| match (q, k) {
                             (Some(q), Some(k)) => {
                                 let x = &q.soldiers[*k];
-                                (x.alive(), heard && x.pos.distance(tank_pos) <= cfg.infantry.radio_range_m, m.clone())
+                                // the camps' experience to every man who comes along (`giveXp`)
+                                let mut m = m.clone();
+                                m.xp += play.xp;
+                                (x.alive(), heard && x.pos.distance(tank_pos) <= cfg.infantry.radio_range_m, m)
                             }
                             _ => (true, true, m.clone()), // with the tank
                         })
@@ -488,8 +498,18 @@ fn watch_mission(
                             (x.alive(), heard && near, CarryMan { kind, rank: 0, xp: 0.0, hp: 1.0, name: String::new() })
                         })
                         .collect();
-                    let slots: Vec<String> = q.soldiers.iter().filter_map(|x| cfg.role.get(x.role).map(|r| r.id.clone())).collect();
-                    squads.push((barracks::squad_name(&run.cat, &slots), false, men));
+                    let mut slots: Vec<String> = q.soldiers.iter().filter_map(|x| cfg.role.get(x.role).map(|r| r.id.clone())).collect();
+                    let mut men: Vec<(bool, bool, CarryMan)> = men;
+                    let mut name = None;
+                    // a squad that joined in the sector keeps its own name and kinds (the freed prisoners are recruits)
+                    if let Some((_, n, kinds)) = link.joined.iter().find(|j| j.0 == s) {
+                        name = Some(n.clone());
+                        slots = kinds.clone();
+                        for (m, k) in men.iter_mut().zip(kinds) {
+                            m.2.kind = k.clone();
+                        }
+                    }
+                    squads.push((name.unwrap_or_else(|| barracks::squad_name(&run.cat, &slots)), false, men));
                 }
             }
             let r = SectorResult {
@@ -497,11 +517,14 @@ fn watch_mission(
                 tank_max: f64::from(b.tank_max),
                 scrap: i64::from(scrap.0),
                 kills: b.kills,
-                camps: 0,
+                camps: play.camps_taken,
                 t: f64::from(m.t),
                 squads,
             };
             let carry = run::carry_out(&run.cat, &before, &r);
+            for d in &link.deeds {
+                territory::add_deed(&mut run.save.camp, d, 1);
+            }
             run.save.camp.lost = carry.lost;
             let node = run.save.camp.cur;
             let camp = run.save.camp.clone();

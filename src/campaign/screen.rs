@@ -670,6 +670,8 @@ fn draw_politics(p: &mut ChildSpawnerCommands, run: &CampaignRun, b: Rect, w: f3
 pub fn sector_line(
     mut commands: Commands,
     run: Res<CampaignRun>,
+    play: Res<super::sector::SectorPlay>,
+    tanks: Query<&crate::systems::tank::Tank>,
     mut lines: Query<&mut Text, With<SectorLine>>,
     mut bars: Query<&mut Visibility, With<SectorBar>>,
     mut made: Local<bool>,
@@ -715,6 +717,11 @@ pub fn sector_line(
         cat.t(&format!("layout.{}.name", n.layout)),
         cat.t(&format!("mission.{}.brief", n.mission)),
     ));
+    // the mission's progress (its `line`), a third line
+    if let Some(l) = tanks.single().ok().and_then(|tk| super::sector::objective_line(&play, cat, tk.pos)) {
+        t.0.push('\n');
+        t.0.push_str(&plain(&l));
+    }
 }
 
 /// Where the automatic run is.
@@ -739,6 +746,7 @@ pub fn auto_run(
     link: Res<super::squads::SquadLink>,
     mut scrap: ResMut<super::economy::Scrap>,
     welcome: Res<super::Welcome>,
+    play: Res<super::sector::SectorPlay>,
 ) {
     use bevy::render::view::screenshot::{Screenshot, save_to_disk};
     let Some(dir) = run.auto.clone() else { return };
@@ -750,15 +758,24 @@ pub fn auto_run(
     };
     if run.screen == ScreenMode::Shut && st.phase == 0 {
         // the second run: the sector entered, its squads on the ground
-        if welcome.raid.is_some() && st.t0 == 0.0 {
-            st.t0 = now; // the hostile men are down: the fight in a few seconds
+        if play.wave_n > 0 && st.t0 == 0.0 {
+            st.t0 = now; // the first hunters are down: the fight in a few seconds
         }
-        let ready = if welcome.raid.is_some() { now - st.t0 > 7.0 } else { now > 25.0 };
+        let ready = if play.wave_n > 0 { now - st.t0 > 7.0 } else { now > 40.0 };
         if now > 5.0 && link.placed && ready {
             let inf = inf.as_deref();
             let player: Vec<usize> = inf.map(|i| i.squads.iter().filter(|q| q.side == crate::systems::infantry::Side::Player).map(|q| q.soldiers.len()).collect()).unwrap_or_default();
             println!("rustline campagna: settore {} ripreso dal salvataggio, squadre a terra {:?}, {} rottami", run.save.node, player, scrap.0);
-            shot(&mut commands, if welcome.raid.is_some() { "porting-campagna-c-ostili.png" } else { "porting-campagna-b-squadre.png" });
+            println!(
+                "rustline campagna: {} campi {:?}, missione {} ({}), ondate {}",
+                play.camps.len(),
+                play.camps.iter().map(|c| c.tier).collect::<Vec<_>>(),
+                play.obj.kind,
+                if play.obj.done { "compiuta" } else { "in corso" },
+                play.wave_n
+            );
+            let _ = &welcome;
+            shot(&mut commands, "porting-campagna-d1-settore.png");
             st.phase = 3;
             st.t0 = now;
         }

@@ -59,6 +59,10 @@ pub struct SquadLink {
     pub placed: bool,
     /// See the type.
     pub links: Vec<(usize, usize, Vec<Option<usize>>)>,
+    /// Squads that joined in the sector (freed prisoners): the map's squad, its name, its men's kinds.
+    pub joined: Vec<(usize, String, Vec<String>)>,
+    /// Deeds done in the sector, for the commander's title (`addDeed`).
+    pub deeds: Vec<String>,
 }
 
 /// Once the mission stands: the carried squads after the first placed behind the tank, each man in his role, and the
