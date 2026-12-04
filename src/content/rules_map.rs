@@ -276,6 +276,14 @@ pub const LINKS: &[(&str, Src)] = &[
     ("infantry.stealth_k", Rule("sight.stealth_speed")),
     ("infantry.run_acc", Rule("sight.run_acc")),
     ("infantry.posture_memory_s", Rule("sight.posture_memory")),
+    // [infantry]: the squads' orders (js/systems/squads.js orderRetreat, orderWatch, orderAmbush; sectors.js).
+    ("infantry.retreat_k", Rule("tactics.retreat_speed")),
+    ("infantry.watch_arc_deg", Rule("tactics.watch_arc")),
+    ("infantry.watch_acc", Rule("tactics.watch_acc")),
+    ("infantry.sector_close_m", Rule("tactics.sector_close")),
+    ("infantry.ambush_trigger", Rule("soldiers.ambush_trigger")),
+    ("infantry.ambush_reveal_m", Rule("soldiers.ambush_reveal")),
+    ("infantry.ambush_bonus", Rule("soldiers.ambush_bonus")),
 ];
 
 /// The value a [`Src`] names, if `data/` has it.

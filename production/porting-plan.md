@@ -1183,6 +1183,32 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     spara, Prudente risponde solo dopo un colpo, anche lo scoppio di un mezzo dell'Orda, e per `posture_memory`, la furtiva solo intravista oltre `notice_k`, il passo per
     andatura, la scelta con Shift, Z/X alle squadre giuste). Schermata `porting-fase6-squadre.png` dalla corsa
     `--squad`: tre squadre, Normale, Prudente, Non sparare, la prima e la terza scelte.
+- **Fase 6, fetta 2: menu ordini completo e ordini** (2026-12-04; il direttore: "Sì, tutti e tre", fetta 1 spinta,
+  poi la 2; dal JS a 35266ce). Il compito della squadra vive in `src/systems/orders.rs` (`Task`, le tappe, il settore):
+  il menu e i tasti mandano `SquadTasks`, `orders::give` lo applica, `orders::upkeep` lo tiene ogni `order_tick_s`.
+  - **Il gesto**, nella pausa con una squadra scelta: destro e rilascio è l'ordine rapido (Attacca su un predone,
+    Assalto se una scelta è Aggressiva, altrimenti al riparo; Segui sul carro); destro tenuto `menu_hold_s` apre il
+    menu; destro trascinato oltre `drag_m` dà la direzione in cui guardare; Shift al rilascio aggiunge una tappa.
+  - **Gli ordini**: Attacca (il bersaglio scelto vince la postura, anche Non sparare, e la squadra si avvicina fino a
+    `attack_reach_k` della portata); Soppressione (spara anche a chi non vede, alla cieca nella sua zona); Ripiega sul
+    carro (al lato lontano dai nemici, a `retreat_speed`, senza sparare); Scorta (resta `escort_back_m` dietro
+    l'altra squadra); Imboscata qui (ferma e nascosta, i predoni la vedono solo entro `ambush_reveal_m`, apre il fuoco
+    quando entrano in `ambush_trigger` della portata o se la colpiscono, con la mira × `ambush_bonus` per
+    `ambush_bonus_s`); Presidia il settore (dopo il trascinamento: spara solo a chi entra nell'arco di `watch_arc` o
+    entro `sector_close`, mira × `watch_acc`); Assalto fin qui; percorsi a tappe con Shift (vai, vai senza sparare,
+    vai al riparo, assalto). Le frasi della radio sono quelle del JS.
+  - **Il menu**: le righe vengono dal JS (`DESC`), in ordermenu.rs due campi e un'azione nuovi (righe mostrate alla
+    sessione interfaccia). "Imboscata qui" è una riga aggiunta: nel JS c'erano l'ordine e la descrizione ma non la
+    riga. I valori nuovi stanno in config/game.toml `[infantry]` e `[command]`, quelli col nome JS legati in
+    rules_map.rs.
+  - **Disegno**: le tappe in blu, il settore in verde, la freccia trascinata in oro.
+  - **Non ancora**: le formazioni (fetta 3), i trasporti (fetta 4); gli uomini invisibili sotto il gradino delle
+    fondamenta restano in lista.
+  - **Prova**: 12 test nuovi (7 in tests/orders.rs, ognuno visto fallire togliendo la regola: l'attacco vince Non
+    sparare, la soppressione spara dietro il muro, la ritirata non spara, la tappa silenziosa, il settore,
+    l'imboscata nascosta che scatta, la scorta dietro; 2 su settore e punto di ritirata, 3 sulle righe del menu).
+    Schermate `porting-fase6-ordini-menu.png` (il menu su un predone) e `porting-fase6-ordini-percorso.png` (una
+    squadra al riparo col settore, l'altra in marcia sulle tappe) dalla corsa `--squad`.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

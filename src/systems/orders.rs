@@ -1,0 +1,411 @@
+//! The squads' orders beyond going somewhere (phase 6, slice 2): attack a raider, suppress him, fall back on the tank,
+//! escort another squad, lie in ambush, a path of stops (Shift), a sector held where a bearing was dragged, a leg walked
+//! without firing, an assault.
+//!
+//! The rules are the JS's at commit 35266ce (js/systems/squads.js `orderMove`, `orderAttack`, `orderSuppress`,
+//! `orderAmbush`, `springAmbush`, `orderRetreat`, `retreatSpot`, `orderWatch`, `orderEscort`, `escortUpkeep`,
+//! `squadUpkeep`, `issueOrder`; sectors.js `setSector`, `inSector`; unitstep.js the fire gates). The presentation layer
+//! asks for an order with a [`TaskRequest`]; [`give`] sets it and walks the men; [`upkeep`] looks after it every
+//! `order_tick_s`; the fight (combat.rs `aim`) reads the task to choose whom to fire on and whether to fire at all.
+
+use bevy::prelude::*;
+
+use super::{
+    PlaySet,
+    combat::{Battle, Rules, sees},
+    infantry::{Infantry, InfantryCfg, OrderKind, RoleDef, Side, Squad},
+    tank::Tank,
+};
+use crate::{config::GameConfig, world::VoxelMap};
+
+/// What a squad is about beyond its last move.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Task {
+    /// A plain move, or nothing.
+    #[default]
+    Free,
+    /// Close in on raider (squad, man) and fire on him whatever the posture says (js `orderAttack`).
+    Attack {
+        /// The raider.
+        foe: (usize, usize),
+    },
+    /// Keep him under fire, seen or not, from just within reach (js `orderSuppress`).
+    Suppress {
+        /// The raider.
+        foe: (usize, usize),
+    },
+    /// At a run to the tank's far side, no firing on the way (js `orderRetreat`).
+    Retreat,
+    /// Keep behind squad `squad`'s first man (js `orderEscort`).
+    Escort {
+        /// The squad escorted.
+        squad: usize,
+    },
+    /// In cover at the spot, unseen until a foe comes within `ambush_trigger` of its reach (js `orderAmbush`).
+    Ambush {
+        /// It has reached its spot (said once).
+        set: bool,
+        /// The fight second it sprang.
+        sprung: Option<f32>,
+    },
+}
+
+impl Task {
+    /// The raider it fires on whatever the posture says: the one attacked or suppressed.
+    pub fn foe(self) -> Option<(usize, usize)> {
+        match self {
+            Task::Attack { foe } | Task::Suppress { foe } => Some(foe),
+            _ => None,
+        }
+    }
+}
+
+/// A stop of a squad's path, after the move under way (Shift + right click).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stop {
+    /// How to get there.
+    pub kind: OrderKind,
+    /// Where, metres.
+    pub at: Vec2,
+    /// Without firing on the way.
+    pub quiet: bool,
+}
+
+/// A sector a squad holds once there (js sectors.js `setSector`): from `at`, `arc` radians wide round `face`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sector {
+    /// Its apex, metres.
+    pub at: Vec2,
+    /// Its bearing (0 toward +z, as the tank).
+    pub face: f32,
+    /// Its width, radians.
+    pub arc: f32,
+}
+
+impl Sector {
+    /// Whether `p` lies in it (js `inSector`).
+    pub fn holds(&self, p: Vec2) -> bool {
+        let d = p - self.at;
+        let diff = (d.x.atan2(d.y) - self.face + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+        diff.abs() <= self.arc / 2.0
+    }
+}
+
+/// An order the presentation layer asks for.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Command {
+    /// Go to `at` as `kind`; with `face` the sector to hold there; `quiet` without firing on the way; `append` as the
+    /// next stop of the path under way.
+    Ground {
+        /// How.
+        kind: OrderKind,
+        /// Where, metres.
+        at: Vec2,
+        /// The dragged bearing.
+        face: Option<f32>,
+        /// Without firing on the way.
+        quiet: bool,
+        /// A stop after the move under way.
+        append: bool,
+    },
+    /// Attack raider (squad, man).
+    Attack((usize, usize)),
+    /// Suppress raider (squad, man).
+    Suppress((usize, usize)),
+    /// Fall back on the tank.
+    Retreat,
+    /// Escort that squad.
+    Escort(usize),
+    /// Lie in ambush at `at`, facing `face` if dragged.
+    Ambush {
+        /// Where, metres.
+        at: Vec2,
+        /// The dragged bearing.
+        face: Option<f32>,
+    },
+    /// Stop where they are.
+    Hold,
+}
+
+/// An order for a squad.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TaskRequest {
+    /// Index of the squad.
+    pub squad: usize,
+    /// What.
+    pub cmd: Command,
+}
+
+/// The orders waiting to be given (written by the presentation layer, given in `Update`).
+#[derive(Resource, Clone, Debug, Default, PartialEq)]
+pub struct SquadTasks(pub Vec<TaskRequest>);
+
+/// Whether every living man of the squad is at his spot.
+pub fn arrived(sq: &Squad) -> bool {
+    sq.soldiers.iter().filter(|m| m.alive()).all(|m| !m.moving())
+}
+
+/// Whether the squad lies in ambush, set and not sprung (js `lurking`): the raiders see it only within
+/// `ambush_reveal_m`, and it holds its fire.
+pub fn lurking(sq: &Squad) -> bool {
+    matches!(sq.task, Task::Ambush { set: true, sprung: None })
+}
+
+/// The radio name of raider `foe`'s role, lower case.
+fn foe_name(inf: &Infantry, roles: &[RoleDef], foe: (usize, usize)) -> String {
+    let role = inf.squads.get(foe.0).and_then(|q| q.soldiers.get(foe.1)).map_or(0, |m| m.role);
+    roles.get(role).map_or_else(|| "il nemico".to_string(), |r| r.name.to_lowercase())
+}
+
+/// Where squad `s` falls back to (js `retreatSpot`): `retreat_off_m` off the tank's hull, `tank` being its position,
+/// heading and half length, on the side away from the raiders within `retreat_foes_m` of the squad, or behind it.
+pub fn retreat_spot(inf: &Infantry, s: usize, cfg: &InfantryCfg, tank: (Vec2, f32, f32)) -> Vec2 {
+    let (tp, heading, half) = tank;
+    let men: Vec<Vec2> = inf.squads[s].soldiers.iter().filter(|m| m.alive()).map(|m| m.pos).collect();
+    let c = men.iter().copied().sum::<Vec2>() / men.len().max(1) as f32;
+    let foes: Vec<Vec2> = inf
+        .squads
+        .iter()
+        .filter(|q| q.side == Side::Raider)
+        .flat_map(|q| q.soldiers.iter().filter(|m| m.alive()).map(|m| m.pos))
+        .filter(|p| p.distance(c) < cfg.retreat_foes_m)
+        .collect();
+    let ahead = Vec2::new(heading.sin(), heading.cos());
+    let f = if foes.is_empty() { tp + ahead } else { foes.iter().copied().sum::<Vec2>() / foes.len() as f32 };
+    tp + (tp - f).normalize_or(-ahead) * (half + cfg.retreat_off_m)
+}
+
+/// Gives order `cmd` to squad `s` (js `issueOrder` for one squad): the task, the men's ways, the stops, the sector.
+/// `tank` is the tank's position, heading and half length. Returns the squad's answer on the radio.
+pub fn give(inf: &mut Infantry, s: usize, cmd: Command, r: &Rules, tank: Option<(Vec2, f32, f32)>) -> Option<String> {
+    let (cfg, pc) = (r.inf, r.pc);
+    if !inf.squads.get(s).is_some_and(|q| q.side == Side::Player && q.soldiers.iter().any(|m| m.alive())) {
+        return None;
+    }
+    // Appended to a path under way: a stop, and nothing else changes.
+    if let Command::Ground { kind, at, quiet, append: true, .. } = cmd {
+        let q = &mut inf.squads[s];
+        if !arrived(q) || !q.stops.is_empty() {
+            q.stops.push_back(Stop { kind, at, quiet });
+            return Some(format!("Tappa {} aggiunta al percorso.", q.stops.len() + 1));
+        }
+    }
+    let q = &mut inf.squads[s];
+    (q.task, q.sector, q.quiet_leg, q.tick) = (Task::Free, None, false, 0.0);
+    q.stops.clear();
+    let ground = |inf: &mut Infantry, kind: OrderKind, at: Vec2, face: Option<f32>| {
+        let n = inf.order_on_grid(s, kind, at, face.map(|f| Vec2::new(f.sin(), f.cos())), cfg, pc);
+        inf.squads[s].sector = face.map(|face| Sector { at, face, arc: cfg.watch_arc_deg.to_radians() });
+        n
+    };
+    let line = match cmd {
+        Command::Ground { kind, at, face, quiet, .. } => {
+            let n = ground(inf, kind, at, face);
+            inf.squads[s].quiet_leg = quiet;
+            match kind {
+                OrderKind::Assault => "Avanziamo all'attacco!".to_string(),
+                OrderKind::Cover if n > 0 => "Ricevuto, prendiamo copertura.".into(),
+                OrderKind::Cover => "Nessuna copertura lì, ci andiamo comunque.".into(),
+                OrderKind::Move if face.is_some() => "Sorvegliamo il settore: spariamo a chi ci entra.".into(),
+                OrderKind::Move => "Ricevuto, in movimento.".into(),
+            }
+        }
+        Command::Attack(foe) => {
+            inf.squads[s].task = Task::Attack { foe };
+            format!("Bersaglio ricevuto: {}.", foe_name(inf, r.roles, foe))
+        }
+        Command::Suppress(foe) => {
+            inf.squads[s].task = Task::Suppress { foe };
+            format!("Fuoco di soppressione su {}!", foe_name(inf, r.roles, foe))
+        }
+        Command::Retreat => {
+            let at = retreat_spot(inf, s, cfg, tank?);
+            inf.order_on_grid(s, OrderKind::Move, at, None, cfg, pc);
+            inf.squads[s].task = Task::Retreat;
+            inf.squads[s].quiet_leg = true;
+            "Ripieghiamo sul carro!".into()
+        }
+        Command::Escort(other) => {
+            if other == s || !inf.squads.get(other).is_some_and(|q| q.side == Side::Player) {
+                return None;
+            }
+            inf.squads[s].task = Task::Escort { squad: other };
+            format!("Ricevuto, scortiamo {}.", inf.squads[other].name)
+        }
+        Command::Ambush { at, face } => {
+            ground(inf, OrderKind::Cover, at, face);
+            inf.squads[s].task = Task::Ambush { set: false, sprung: None };
+            "Ricevuto: ci appostiamo e aspettiamo.".into()
+        }
+        Command::Hold => {
+            for m in &mut inf.squads[s].soldiers {
+                m.path.clear();
+            }
+            "Teniamo la posizione.".into()
+        }
+    };
+    Some(line)
+}
+
+/// One upkeep of the orders, `dt` seconds on (js `squadUpkeep`, every `order_tick_s` a squad): the next stop once the
+/// men are there, the attackers closer till they see their raider, the suppressors just within reach, the escort
+/// behind its squad, an ambush set, a retreat over. Returns the radio's lines (who, what).
+pub fn upkeep(inf: &mut Infantry, r: &Rules, dt: f32) -> Vec<(String, String)> {
+    let (cfg, pc) = (r.inf, r.pc);
+    let mut lines = Vec::new();
+    for s in 0..inf.squads.len() {
+        let q = &mut inf.squads[s];
+        if q.side != Side::Player || !q.soldiers.iter().any(|m| m.alive()) {
+            continue;
+        }
+        q.tick -= dt;
+        if q.tick > 0.0 {
+            continue;
+        }
+        q.tick = cfg.order_tick_s;
+        let name = q.name.clone();
+        // The path: the next stop once every man is there.
+        if arrived(&inf.squads[s]) {
+            if let Some(stop) = inf.squads[s].stops.pop_front() {
+                inf.order_on_grid(s, stop.kind, stop.at, None, cfg, pc);
+                inf.squads[s].quiet_leg = stop.quiet;
+                continue;
+            }
+            inf.squads[s].quiet_leg = false;
+        }
+        match inf.squads[s].task {
+            Task::Free | Task::Ambush { set: true, .. } => {}
+            Task::Retreat => {
+                if arrived(&inf.squads[s]) {
+                    inf.squads[s].task = Task::Free;
+                }
+            }
+            Task::Ambush { set: false, sprung } => {
+                if arrived(&inf.squads[s]) {
+                    inf.squads[s].task = Task::Ambush { set: true, sprung };
+                    lines.push((name, "In posizione. Aspettiamo che si avvicinino.".into()));
+                }
+            }
+            Task::Attack { foe } | Task::Suppress { foe } => {
+                let suppress = matches!(inf.squads[s].task, Task::Suppress { .. });
+                let Some((fp, fy)) = inf.squads.get(foe.0).and_then(|q| q.soldiers.get(foe.1)).filter(|m| m.alive()).map(|m| (m.pos, m.y)) else {
+                    inf.squads[s].task = Task::Free;
+                    lines.push((name, if suppress { "Bersaglio abbattuto, cessiamo il fuoco." } else { "Bersaglio eliminato." }.into()));
+                    continue;
+                };
+                let Infantry { squads, nav, .. } = inf;
+                for m in squads[s].soldiers.iter_mut().filter(|m| m.alive()) {
+                    let range = r.roles.get(m.role).map_or(0.0, |d| d.range_m);
+                    let d = m.pos.distance(fp);
+                    let reach = d <= range * cfg.attack_reach_k;
+                    let eye = Vec3::new(m.pos.x, m.y + r.combat.eye_m, m.pos.y);
+                    if reach && (suppress || sees(nav, eye, Vec3::new(fp.x, fy + r.combat.eye_m, fp.y))) {
+                        m.path.clear();
+                        let to = fp - m.pos;
+                        m.heading = to.x.atan2(to.y);
+                    } else if !m.moving() || m.walked_s() > cfg.repath_s {
+                        let to = if suppress { m.pos + (fp - m.pos) * ((d - range * cfg.suppress_stand_k) / d.max(0.1)).max(0.0) } else { fp };
+                        m.go_to(nav, pc, to);
+                    }
+                }
+            }
+            Task::Escort { squad } => {
+                let Some((lp, lh)) = inf.squads.get(squad).and_then(|q| q.soldiers.iter().find(|m| m.alive())).map(|m| (m.pos, m.heading)) else {
+                    inf.squads[s].task = Task::Free;
+                    lines.push((name, "Non c'è più nessuno da scortare: teniamo la posizione.".into()));
+                    continue;
+                };
+                let back = lp - Vec2::new(lh.sin(), lh.cos()) * cfg.escort_back_m;
+                let across = Vec2::new(lh.cos(), -lh.sin());
+                let Infantry { squads, nav, .. } = inf;
+                let n = squads[s].soldiers.iter().filter(|m| m.alive()).count() as f32;
+                for (i, m) in squads[s].soldiers.iter_mut().filter(|m| m.alive()).enumerate() {
+                    let at = back + across * (i as f32 - (n - 1.0) / 2.0) * cfg.ring_m;
+                    if m.pos.distance(at) > cfg.ring_m && (!m.moving() || m.walked_s() > cfg.repath_s) {
+                        m.go_to(nav, pc, at);
+                    }
+                }
+            }
+        }
+    }
+    lines
+}
+
+/// Gives the orders asked for this frame, the grid read again first; the answers on the radio.
+fn apply_tasks(cfg: Res<GameConfig>, map: Option<Res<VoxelMap>>, mut asks: ResMut<SquadTasks>, mut inf: ResMut<Infantry>, mut battle: Option<ResMut<Battle>>, tanks: Query<&Tank>) {
+    if asks.0.is_empty() {
+        return;
+    }
+    if let Some(map) = &map {
+        inf.nav.refresh(map, &cfg.pathing);
+    }
+    let r = Rules { combat: &cfg.combat, enemy: &cfg.enemy, ai: &cfg.ai, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, tank: &cfg.tank };
+    let tank = tanks.single().ok().map(|t| (t.pos, t.heading, cfg.tank.half_length_m));
+    for ask in std::mem::take(&mut asks.0) {
+        if let Some(line) = give(&mut inf, ask.squad, ask.cmd, &r, tank) {
+            let who = inf.squads[ask.squad].name.clone();
+            if let Some(b) = battle.as_mut() {
+                b.say(&who, &line);
+            }
+        }
+    }
+}
+
+/// The orders' upkeep, each fixed step.
+fn keep_orders(cfg: Res<GameConfig>, time: Res<Time>, mut inf: ResMut<Infantry>, mut battle: Option<ResMut<Battle>>) {
+    let r = Rules { combat: &cfg.combat, enemy: &cfg.enemy, ai: &cfg.ai, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, tank: &cfg.tank };
+    for (who, line) in upkeep(&mut inf, &r, time.delta_secs()) {
+        if let Some(b) = battle.as_mut() {
+            b.say(&who, &line);
+        }
+    }
+}
+
+/// The squads' orders: [`SquadTasks`] given in `Update`, looked after in the infantry's fixed step.
+pub struct OrdersPlugin;
+
+impl Plugin for OrdersPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<SquadTasks>()
+            .add_systems(Update, apply_tasks.run_if(resource_exists::<Infantry>))
+            .add_systems(FixedUpdate, keep_orders.in_set(PlaySet::Infantry).run_if(resource_exists::<Infantry>));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::systems::{
+        infantry::{Soldier, Squad},
+        pathing::NavGrid,
+    };
+
+    #[test]
+    fn a_sector_holds_what_lies_within_half_its_arc_of_its_bearing() {
+        // A sector facing +z, 90° wide, from the origin (js inSector).
+        let sec = Sector { at: Vec2::ZERO, face: 0.0, arc: 90f32.to_radians() };
+        assert!(sec.holds(Vec2::new(0.0, 10.0)), "straight ahead");
+        assert!(sec.holds(Vec2::new(9.9, 10.0)), "just inside 45°");
+        assert!(!sec.holds(Vec2::new(10.1, 10.0)), "just outside");
+        assert!(!sec.holds(Vec2::new(0.0, -10.0)), "behind");
+        // Across the ±180° seam.
+        let back = Sector { at: Vec2::ZERO, face: std::f32::consts::PI, arc: 90f32.to_radians() };
+        assert!(back.holds(Vec2::new(-1.0, -10.0)) && back.holds(Vec2::new(1.0, -10.0)));
+    }
+
+    #[test]
+    fn the_retreat_spot_is_on_the_tanks_side_away_from_the_raiders_near_the_squad() {
+        // Arrange: our man at (50, 40), raiders at (50, 30), the tank at (50, 60) heading +x.
+        let cfg = crate::systems::infantry::tests_cfg();
+        let man = |p: Vec2| Soldier::new(0, p, 1.0, 0.0, 30.0);
+        let inf = Infantry {
+            squads: vec![Squad::new(Side::Player, vec![man(Vec2::new(50.0, 40.0))]), Squad::new(Side::Raider, vec![man(Vec2::new(50.0, 30.0))])],
+            nav: NavGrid::flat(100, 1.0),
+            selected: None,
+        };
+        // Act
+        let p = retreat_spot(&inf, 0, &cfg, (Vec2::new(50.0, 60.0), std::f32::consts::FRAC_PI_2, 3.0));
+        // Assert: behind the hull from the raiders, half length + retreat_off_m off (js retreatSpot).
+        assert!((p - Vec2::new(50.0, 60.0 + 3.0 + cfg.retreat_off_m)).length() < 1e-3, "{p}");
+    }
+}
