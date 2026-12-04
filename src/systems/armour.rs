@@ -380,6 +380,8 @@ pub struct ArmRules {
     pub splash_veh: f32,
     /// See `splash_veh`.
     pub splash_pierce: f32,
+    /// `tactics.hd_taken`: the share a hull-down hull with no turret takes from the covered side.
+    pub hd_taken: f32,
 }
 
 impl ArmRules {
@@ -415,6 +417,7 @@ impl ArmRules {
             dk: ["bullet", "he", "ap", "heat", "fire"].map(|t| d(&format!("dk_{t}_veh"))),
             splash_veh: d("splash_veh"),
             splash_pierce: d("splash_pierce"),
+            hd_taken: rule(c, "tactics", "hd_taken"),
         }
     }
 

@@ -733,7 +733,7 @@ pub fn auto_fleet_b(
     use bevy::render::view::screenshot::{Screenshot, save_to_disk};
     let Some(dir) = run.auto.clone() else { return };
     let mode = std::env::var("RUSTLINE_AUTO_FLEET").unwrap_or_default();
-    if !(mode == "b" || mode == "c") || !play.ready || run.screen != ScreenMode::Shut {
+    if !(mode == "b" || mode == "c" || mode == "d") || !play.ready || run.screen != ScreenMode::Shut {
         return;
     }
     let fire_back = mode == "b";
@@ -814,6 +814,32 @@ pub fn auto_fleet_b(
             st.2 += 1;
             let foes: Vec<String> = fleet.vehs.iter().filter(|v| v.hit.alive() && v.foe.is_some()).map(|v| format!("{} -> {:?}", fleet.defs[v.kind].id, v.foe.unwrap())).collect();
             println!("rustline orda: prova c, {} s: carro {:.0}/{:.0}, perdite {}, colpi in aria {}, cerchi {}, mirano: {}", st.2, battle.tank_hp, battle.tank_max, battle.losses, volley.rounds.len(), volley.rings.len(), foes.join(", "));
+            // P15 (d): what each one does, and the photos of the circling, the unloading, the crest
+            if mode == "d" {
+                for v in fleet.vehs.iter().filter(|v| v.hit.alive()) {
+                    println!(
+                        "rustline orda: prova d, {} a {:.0} m dal carro, verso {:?}, {}{}{}",
+                        fleet.defs[v.kind].id,
+                        v.d.pos.distance(t.pos),
+                        v.dest.map(|d| (d.distance(t.pos) as i32, d.x as i32, d.y as i32)),
+                        if v.d.moving { "in moto" } else { "fermo" },
+                        if v.unloaded { ", scaricato" } else { "" },
+                        if v.hit.crest.0 != 0 && v.hit.crest.covers(t.pos - v.d.pos) { ", scafo coperto verso il carro" } else if v.hd_go { ", va a una cresta" } else { "" }
+                    );
+                }
+                for r in battle.radio.iter().filter(|r| battle.t - r.t < 1.0) {
+                    println!("rustline orda: prova d, radio {}: {}", r.who, r.text);
+                }
+                for (k, name) in [(10, "porting-orda-d-giro.png"), (22, "porting-orda-d-scarico.png"), (40, "porting-orda-d-dopo.png")] {
+                    if st.2 == k {
+                        shot(&mut commands, name);
+                    }
+                }
+                if st.2 == 40 {
+                    st.0 = 9;
+                }
+                return;
+            }
             if st.2 == 14 {
                 shot(&mut commands, "porting-orda-c-fuoco.png");
             }

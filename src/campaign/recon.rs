@@ -127,7 +127,7 @@ pub fn step(
     for s in std::mem::take(&mut recon.asked) {
         if inf.squads.get(s).is_some_and(|q| q.side == Side::Player && q.soldiers.iter().any(|x| x.alive())) {
             recon.on[s] = Some(OnRecon { halt: false, seen_t: -99.0, ahead: None, given: None });
-            lines.push((format!("Squadra {}", s + 1), "Ricevuto, andiamo avanti in ricognizione. Vi diciamo cosa troviamo.".into()));
+            lines.push((inf.squads[s].name.clone(), "Ricevuto, andiamo avanti in ricognizione. Vi diciamo cosa troviamo.".into()));
         }
     }
     recon.tick -= time.delta_secs();
@@ -158,7 +158,7 @@ pub fn step(
             recon.on[s] = None; // gone, or another order
             continue;
         }
-        let name = format!("Squadra {}", s + 1);
+        let name = q.name.clone();
         // the nearest enemy one of them sees
         let mut foe: Option<(((usize, usize), Vec2, f32), f32)> = None;
         for f in &foes {
@@ -235,7 +235,7 @@ pub fn step(
         recon.call_t[s] = now;
         recon.marks.retain(|k| k.foe != f.0);
         recon.marks.push(Mark { foe: f.0, t: now, fire: true, by: s });
-        lines.push((format!("Squadra {}", s + 1), format!("Siamo inchiodati! Chiediamo fuoco su un nemico, ore {}, {} m.", clock_to(t.pos, t.heading, f.1), to5(f.1.distance(t.pos)))));
+        lines.push((inf.squads[s].name.clone(), format!("Siamo inchiodati! Chiediamo fuoco su un nemico, ore {}, {} m.", clock_to(t.pos, t.heading, f.1), to5(f.1.distance(t.pos)))));
     }
     // a called enemy down: the fire asked for, answered
     let mut answered = Vec::new();
@@ -247,7 +247,7 @@ pub fn step(
         alive && now - k.t <= keep
     });
     for s in answered {
-        lines.push((format!("Squadra {}", s + 1), "Colpito! Grazie, carro.".into()));
+        lines.push((inf.squads.get(s).map_or_else(|| format!("Squadra {}", s + 1), |q| q.name.clone()), "Colpito! Grazie, carro.".into()));
     }
     // for the fight (systems::combat): a squad on recon, not halted, moves quietly (js onRecon, squads.js stealthy);
     // the raiders called for fire are weighed nearer by our men (callfire_k)

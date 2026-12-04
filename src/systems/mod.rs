@@ -15,6 +15,7 @@ pub mod fx;
 pub mod falling;
 pub mod gunnery;
 pub mod hittable;
+pub mod hulldown;
 pub mod infantry;
 pub mod mission;
 pub mod obstacles;
