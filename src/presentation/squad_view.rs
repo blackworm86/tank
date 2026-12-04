@@ -586,7 +586,7 @@ pub fn squad_input(
     let Some(mouse) = controls.mouse else { return };
     let at = mouse.xz();
     // A click on the tank formation's button over the cards is the button's (hud.rs).
-    let on_button = form.button.is_some_and(|r| r.contains(paint.mouse));
+    let on_button = form.button.is_some_and(|r| r.contains(paint.mouse)) || paint.cards.iter().any(|r| r.contains(paint.mouse));
     if paused && buttons.just_pressed(MouseButton::Left) && !on_button {
         let hit = inf.squads.iter().enumerate().find_map(|(si, s)| {
             (s.side == Side::Player && s.soldiers.iter().any(|m| m.alive() && m.pos.distance(at) <= cfg.command.select_m)).then_some(si)
