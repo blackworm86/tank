@@ -154,6 +154,7 @@ fn puff_picture(n: u32) -> Image {
     };
     let blobs: Vec<(f32, f32, f32)> = (0..PUFF_BLOBS)
         .map(|_| {
+            #[allow(clippy::approx_constant)] // the JS's own 6.28, not TAU: the flames' phases stay the JS's
             let a = rnd() * 6.28;
             let d = rnd().sqrt() * nf * 0.24;
             let rr = nf * (0.1 + rnd() * 0.15);
