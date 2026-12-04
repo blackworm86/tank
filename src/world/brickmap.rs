@@ -642,17 +642,126 @@ impl VoxelWorld {
     /// Heights and skip distances from scratch, after the world is written with [`VoxelWorld::put_cell`]. The GPU
     /// takes the whole world after this, so nothing is listed as changed.
     pub fn rebuild(&mut self) {
-        for z in 0..self.dims[2] {
-            for x in 0..self.dims[0] {
-                self.heights[x + self.dims[0] * z] = self.column_top(x, z);
-            }
-        }
-        let last = self.cdims.map(|v| v as i32 - 1);
-        self.rebuild_skip_box([0, 0, 0], last);
+        self.rebuild_heights();
+        self.rebuild_skip_all();
         for c in std::mem::take(&mut self.dirty) {
             self.dirty_flag[c as usize] = DIRTY_NONE;
         }
         self.skip_queue.clear();
+        self.changed.clear();
+    }
+
+    /// The heights of every column from scratch ([`Self::heights`]), rows of columns shared out among the cores (each
+    /// row read alone: the same result on any machine). The skip distances are left as they are.
+    pub fn rebuild_heights(&mut self) {
+        let nx = self.dims[0];
+        let mut heights = std::mem::take(&mut self.heights);
+        let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+        let rows = self.dims[2].div_ceil(threads).max(1);
+        let me = &*self;
+        std::thread::scope(|sc| {
+            for (k, chunk) in heights.chunks_mut(nx * rows).enumerate() {
+                sc.spawn(move || {
+                    for (i, h) in chunk.iter_mut().enumerate() {
+                        let (x, z) = (i % nx, k * rows + i / nx);
+                        *h = me.column_top(x, z);
+                    }
+                });
+            }
+        });
+        self.heights = heights;
+    }
+
+    /// The skip distance of every air cell from scratch: what [`Self::rebuild_skip_box`] gives over the whole grid,
+    /// worked out as the chessboard distance is, one axis at a time (x, then y, then z: each value the least over the
+    /// line of max(offset, value)), the slabs of each pass shared out among the cores.
+    fn rebuild_skip_all(&mut self) {
+        let [nx, ny, nz] = self.cdims;
+        let r = SKIP_MAX as usize;
+        let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+        let plane = nx * ny;
+        let mut d: Vec<u8> = self.grid.iter().map(|&v| if Cell::decode(v).is_empty() { SKIP_MAX } else { 0 }).collect();
+        let mut t = vec![SKIP_MAX; d.len()];
+        // one line: out[i] = min over |k| <= r of max(|k|, inp[i + k]) (outside the world: air, which changes nothing)
+        let line = |inp: &dyn Fn(usize) -> u8, n: usize, out: &mut dyn FnMut(usize, u8)| {
+            for i in 0..n {
+                let mut v = inp(i);
+                for k in 1..=r.min(n) {
+                    if v as usize <= k {
+                        break;
+                    }
+                    if i >= k {
+                        v = v.min(inp(i - k).max(k as u8));
+                    }
+                    if i + k < n {
+                        v = v.min(inp(i + k).max(k as u8));
+                    }
+                }
+                out(i, v);
+            }
+        };
+        let zs = nz.div_ceil(threads).max(1);
+        // x and y: within each z plane
+        for axis in [0, 1] {
+            std::thread::scope(|sc| {
+                for (src, dst) in d.chunks(plane * zs).zip(t.chunks_mut(plane * zs)) {
+                    sc.spawn(move || {
+                        for (sp, dp) in src.chunks(plane).zip(dst.chunks_mut(plane)) {
+                            if axis == 0 {
+                                for y in 0..ny {
+                                    let o = nx * y;
+                                    line(&|i| sp[o + i], nx, &mut |i, v| dp[o + i] = v);
+                                }
+                            } else {
+                                for x in 0..nx {
+                                    line(&|i| sp[x + nx * i], ny, &mut |i, v| dp[x + nx * i] = v);
+                                }
+                            }
+                        }
+                    });
+                }
+            });
+            std::mem::swap(&mut d, &mut t);
+        }
+        // z: each output plane from the planes within r of it
+        std::thread::scope(|sc| {
+            let src = &d;
+            for (k, dst) in t.chunks_mut(plane * zs).enumerate() {
+                sc.spawn(move || {
+                    for (pi, dp) in dst.chunks_mut(plane).enumerate() {
+                        let z = k * zs + pi;
+                        dp.copy_from_slice(&src[plane * z..plane * (z + 1)]);
+                        for o in 1..=r {
+                            let o8 = o as u8;
+                            for zz in [z.checked_sub(o), (z + o < nz).then_some(z + o)].into_iter().flatten() {
+                                let sp = &src[plane * zz..plane * (zz + 1)];
+                                for (v, &s) in dp.iter_mut().zip(sp) {
+                                    *v = (*v).min(s.max(o8));
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+        });
+        for (c, &v) in t.iter().enumerate() {
+            if Cell::decode(self.grid[c]).is_empty() {
+                self.grid[c] = Cell::Empty(v.clamp(1, SKIP_MAX)).encode();
+            }
+        }
+    }
+
+    /// After a whole world is written ([`Self::set`] and [`Self::fill_box`] at generation): the touched cells
+    /// compacted (a brick of one material becomes a uniform cell), the edits forgotten. Nothing else: the heights and
+    /// the skip distances come from [`Self::rebuild`], which must follow.
+    pub fn settle(&mut self) {
+        for c in std::mem::take(&mut self.dirty) {
+            let c = c as usize;
+            self.dirty_flag[c] = DIRTY_NONE;
+            if self.compact(c).is_empty() {
+                self.grid[c] = Cell::Empty(1).encode();
+            }
+        }
         self.changed.clear();
     }
 
@@ -891,6 +1000,25 @@ mod tests {
         w.set(B as i32, 0, 0, 0, 0).unwrap();
         w.commit(1);
         assert_eq!(w.brick_slots(), 1, "the freed slot was used again");
+    }
+
+    #[test]
+    fn the_whole_worlds_skip_distances_are_the_box_chamfers() {
+        // solid cells scattered by a hash over a world 20 × 6 × 17 cells, its edges included
+        let mut w = VoxelWorld::new([20 * B, 6 * B, 17 * B], 1 << 12).unwrap();
+        let cd = w.cdims();
+        for c in 0..cd[0] * cd[1] * cd[2] {
+            if (c as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 58 == 0 {
+                let p = w.cell_coords(c);
+                w.put_cell(p[0] as usize, p[1] as usize, p[2] as usize, &cell_of(3)).unwrap();
+            }
+        }
+        let mut a = w.clone();
+        a.rebuild_skip_all();
+        let last = w.cdims.map(|v| v as i32 - 1);
+        w.rebuild_skip_box([0, 0, 0], last);
+        assert_eq!(a.grid, w.grid);
+        assert!(w.grid.iter().any(|&v| matches!(Cell::decode(v), Cell::Empty(s) if s > 3)), "some distances past 3");
     }
 
     #[test]

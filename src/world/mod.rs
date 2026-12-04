@@ -289,7 +289,8 @@ pub fn generate_map_with(cfg: &GameConfig, seed: u32, pick: &MapPick) -> Result<
         let zones = layout::stamp(&mut world, &plan, ids, road, &fine_ids, &shades, fine_f).map_err(|e| e.to_string())?;
         structures::Built { zones, ..Default::default() }
     };
-    world.commit(0);
+    // the cells written compacted; heights and skip distances from scratch below
+    world.settle();
     world.rebuild();
     // km-1: the store and the atlas as large as the map, with room for what the fight breaks open
     world.fit_capacity(cfg.world.brick_margin, cfg.world.brick_margin_min);
@@ -307,6 +308,25 @@ pub fn generate_map_with(cfg: &GameConfig, seed: u32, pick: &MapPick) -> Result<
         gen_ms: t0.elapsed().as_secs_f64() * 1000.0,
     };
     Ok((map, MapLand { land, basins, sites: plan.sites, buildings: plan.buildings, made: plan.made, roads, trees: plan.trees, props: plan.props, wires: plan.wires }))
+}
+
+/// Fills `out`, `width` cells a row, the rows shared out among the cores (km-2): `f(z, row)` writes row `z`. Each row
+/// is worked out alone, so the result is the same on any machine.
+pub(crate) fn par_rows<T: Send>(out: &mut [T], width: usize, f: impl Fn(usize, &mut [T]) + Sync) {
+    let rows = out.len() / width.max(1);
+    let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+    // a few chunks a core, so the costly rows (a river's) do not hold one core up
+    let per = rows.div_ceil(threads * 4).max(1);
+    let f = &f;
+    std::thread::scope(|sc| {
+        for (k, chunk) in out.chunks_mut(per * width).enumerate() {
+            sc.spawn(move || {
+                for (j, row) in chunk.chunks_mut(width).enumerate() {
+                    f(k * per + j, row);
+                }
+            });
+        }
+    });
 }
 
 /// The map's seed from the run's seed (the generator draws from 32 bits, as the JS does).

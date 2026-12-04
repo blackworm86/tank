@@ -73,7 +73,9 @@ fn ground_at(r: &Relief, x: f32, z: f32) -> f32 {
 /// 0.6) and GRASS_THIN on the patch's edge (over 0.2), and the soil under the water is MUD. `None` keeps the P1 test map's columns.
 ///
 /// Cells are written whole: a cell under every one of its columns' soil holds only bedrock and strata, the same in
-/// every column, so it is filled by rows; the others are filled voxel by voxel.
+/// every column, so it is filled by rows; the others are filled voxel by voxel. The rows of cells are worked out on
+/// every core and written in order. Leaves the heights set ([`VoxelWorld::rebuild_heights`]), not the skip
+/// distances: the generator's last [`VoxelWorld::rebuild`] does those.
 pub fn build(
     r: &Relief,
     cfg: &ColumnsCfg,
@@ -88,9 +90,10 @@ pub fn build(
     let top = dims[1];
     let to_vox = |m: f32| ((m / voxel_m).round().max(0.0) as usize).min(top);
     let strata = |ym: f32| if (ym.floor() as i32).rem_euclid(cfg.strata_band_m) < cfg.strata_red_m { ids.red } else { ids.rock };
-    let mut cols = [Column { ground: 0, water: 0, slope_m: 0.0, sandy: false, grass: 0, wt: -1.0 }; B * B];
-    let mut mats = [0u8; B * B * B];
-    for cz in 0..cd[2] {
+    // One row of cells (all cx at one cz): the cells that hold anything, each (cx, cy) and its B³ materials.
+    let row = |cz: usize| -> Vec<(usize, usize, Box<[u8; B * B * B]>)> {
+        let mut out = Vec::new();
+        let mut cols = [Column { ground: 0, water: 0, slope_m: 0.0, sandy: false, grass: 0, wt: -1.0 }; B * B];
         for cx in 0..cd[0] {
             // The 64 columns of this cell column.
             let (mut lowest, mut highest) = (usize::MAX, 0);
@@ -122,6 +125,7 @@ pub fn build(
                 if y0 >= highest {
                     break; // air above every column: the cell stays empty
                 }
+                let mut mats = Box::new([0u8; B * B * B]);
                 if (y1 as f32) * voxel_m <= deep_below {
                     // Under every column's soil: one material per row.
                     for ly in 0..B {
@@ -142,11 +146,29 @@ pub fn build(
                         }
                     }
                 }
-                w.put_cell(cx, cy, cz, &mats)?;
+                out.push((cx, cy, mats));
             }
         }
+        out
+    };
+    // km-2: the rows worked out on every core, a batch at a time, then written in order (the same world as one by one)
+    let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+    let mut cz = 0;
+    while cz < cd[2] {
+        let batch: Vec<usize> = (cz..(cz + threads).min(cd[2])).collect();
+        let rows: Vec<_> = std::thread::scope(|sc| {
+            let hs: Vec<_> = batch.iter().map(|&z| sc.spawn(move || row(z))).collect();
+            hs.into_iter().map(|h| h.join().expect("a row of columns")).collect()
+        });
+        for (&z, cells) in batch.iter().zip(rows) {
+            for (cx, cy, mats) in cells {
+                w.put_cell(cx, cy, z, &mats)?;
+            }
+        }
+        cz += batch.len();
     }
-    w.rebuild();
+    // the heights for what stands on the ground; the skip distances wait for the generator's last rebuild
+    w.rebuild_heights();
     Ok(w)
 }
 
