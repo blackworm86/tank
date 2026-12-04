@@ -320,6 +320,7 @@ impl Plugin for CampaignPlugin {
         app.add_systems(Update, sector::auto_boss.after(sector::step).run_if(resource_exists::<CampaignRun>));
         app.add_systems(Update, sector::auto_sabotage.after(sector::step).run_if(resource_exists::<CampaignRun>));
         app.add_systems(Update, sector::auto_bunker.after(sector::step).run_if(resource_exists::<CampaignRun>));
+        app.add_systems(Update, sector::auto_escort.after(sector::step).run_if(resource_exists::<CampaignRun>));
         app.init_resource::<screen::Hover>().init_resource::<economy::Scrap>().init_resource::<squads::SquadLink>().init_resource::<field::Hits>().init_resource::<Welcome>().init_resource::<sector::SectorPlay>().init_resource::<encounters::Encounters>().init_resource::<trails::SideTrail>().init_resource::<intel::Intel>().init_resource::<recon::Recon>().add_systems(
             Update,
             (apply_carry, restore_tank, squads::place_squads, sector_welcome, sector::setup, sector::step, sector::draw, pay_kills, horde_clock, watch_mission, screen::screen_input, field::shop_input, enter_sector, screen::draw_screen, screen::sector_line, screen::auto_run)
@@ -574,7 +575,8 @@ fn watch_mission(
                 }
                 // The squads that came with no carry (the APC's kit of a new run).
                 let linked: Vec<usize> = link.links.iter().map(|l| l.0).collect();
-                for (s, q) in inf.squads.iter().enumerate().filter(|(s, q)| q.side == Side::Player && !linked.contains(s)) {
+                // (not the refugees: they go their way, js missions.js escort `leave`)
+                for (s, q) in inf.squads.iter().enumerate().filter(|(s, q)| q.side == Side::Player && !q.ward && !linked.contains(s)) {
                     let heard = inf.in_radio(s, tank_pos, &cfg.infantry);
                     let men = q
                         .soldiers

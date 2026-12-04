@@ -469,7 +469,9 @@ impl GameConfig {
             }
         }
         for r in &self.role {
-            for (field, v) in [("role.speed_k", r.speed_k), ("role.range_m", r.range_m), ("role.rate_s", r.rate_s)] {
+            // a trade's own weapon may reach nothing: the refugee carries none (unit.civ, weapon horde_none)
+            let range = if r.special { 1.0 } else { r.range_m };
+            for (field, v) in [("role.speed_k", r.speed_k), ("role.range_m", range), ("role.rate_s", r.rate_s)] {
                 positive_f32(field, v)?;
             }
         }

@@ -424,6 +424,15 @@ pub fn draw_world_marks(
             if sq.side != Side::Player {
                 continue;
             }
+            // the refugees we escort: a green dot over each (js missions.js escort `tags`)
+            if sq.ward {
+                for m in sq.soldiers.iter().filter(|m| m.alive()) {
+                    if let Some(p) = to_screen(cam, gt, Vec3::new(m.pos.x, m.y + 2.6, m.pos.y), s) {
+                        paint.circle(p.x, p.y, 3.0, Some(hex("#c8f07a")), None);
+                    }
+                }
+                continue;
+            }
             let col = sq_color(ours);
             ours += 1;
             for (j, m) in sq.soldiers.iter().enumerate().filter(|(_, m)| m.alive()) {
@@ -473,7 +482,7 @@ pub fn draw_world_marks(
         if cmd {
             let mut k = 0;
             for (si, sq) in inf.squads.iter().enumerate() {
-                if sq.side != Side::Player {
+                if sq.side != Side::Player || sq.ward {
                     continue;
                 }
                 let col0 = sq_color(k);
@@ -775,7 +784,7 @@ pub fn draw_cards_and_log(
         }
         let mut k = 0;
         for (si, sq) in inf.squads.iter().enumerate() {
-            if sq.side != Side::Player {
+            if sq.side != Side::Player || sq.ward {
                 continue;
             }
             let col = sq_color(k);

@@ -276,3 +276,24 @@ fn an_escort_keeps_behind_the_squad_it_escorts() {
     assert!((me.distance(lp) - cfg.infantry.escort_back_m).abs() < 3.0, "about escort_back_m behind: {}", me.distance(lp));
 }
 
+
+#[test]
+fn a_squad_we_escort_has_no_card_no_pick_and_takes_no_orders() {
+    // Arrange: our squad, and the refugees beside it marked as a ward (js missions.js escort: civs nobody commands).
+    let cfg = shipped_config();
+    let (mut inf, _b, tank) = setup(&cfg, &[Vec2::new(50.0, 40.0)], Vec2::new(60.0, 40.0));
+    let mut civs = Squad::new(Side::Player, vec![Soldier::new(0, Vec2::new(52.0, 40.0), 1.0, 0.0, cfg.infantry.hp)]);
+    civs.ward = true;
+    inf.squads.push(civs);
+    let ward = inf.squads.len() - 1;
+    // Act + Assert: not among the cards and number keys.
+    assert_eq!(inf.ours(), vec![0], "the cards and keys: our squad only");
+    // Act + Assert: a click on them picks nobody.
+    inf.pick(Some(ward), false);
+    assert!(inf.picked().is_empty(), "the refugees cannot be picked");
+    // Act + Assert: an order to them is not taken.
+    let r = rules(&cfg);
+    let said = orders::give(&mut inf, ward, Command::Ground { kind: OrderKind::Move, at: Vec2::new(80.0, 80.0), face: None, quiet: false, append: false }, &r, Some((tank.pos, tank.heading, cfg.tank.half_length_m)));
+    assert_eq!(said, None, "no answer: no order");
+    assert!(inf.squads[ward].order.is_none(), "no order set");
+}

@@ -226,7 +226,7 @@ pub fn setup(
 #[allow(clippy::too_many_arguments)]
 pub(super) fn join(cfg: &GameConfig, run: &CampaignRun, inf: &mut Infantry, map: &VoxelMap, link: &mut SquadLink, b: &mut Battle, kinds: &[String], name: &str, at: Vec2, rank: u32, promote: u32) -> i64 {
     let roles: Vec<&str> = cfg.role.iter().map(|r| r.id.as_str()).collect();
-    let ours = inf.squads.iter().filter(|q| q.side == Side::Player).count();
+    let ours = inf.ours().len();
     if ours >= max_squads(&run.cat, false) {
         let v = 10 * kinds.len() as i64;
         b.say("Radio", &format!("Non abbiamo posto per altre squadre: ci lasciano {v} rottami."));
@@ -519,7 +519,7 @@ pub fn choose(enc: &mut Encounters, c: &mut ChooseCtx, npc: usize, i: usize) -> 
         sv.men = inf
             .squads
             .iter()
-            .filter(|q| q.side == Side::Player)
+            .filter(|q| q.side == Side::Player && !q.ward)
             .flat_map(|q| q.soldiers.iter().filter(|x| x.alive()).map(|x| (c.cfg.role.get(x.role).map(|r| r.id.clone()).unwrap_or_default(), String::new())))
             .collect();
         sv.camp_near = c.play.camps.iter().filter(|k| k.how.is_none()).min_by(|a, z| a.at.distance(tank_pos).total_cmp(&z.at.distance(tank_pos))).map(|k| (k.name.clone(), k.at));

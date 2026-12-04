@@ -456,6 +456,9 @@ pub struct Squad {
     pub trail: VecDeque<Vec2>,
     /// Its own transport's id, a jeep or a half-track (phase 6, slice 4; transport.rs).
     pub transport: Option<u32>,
+    /// A squad we escort, not ours to command (the refugees, js missions.js `escort` civs): no card, no number, no
+    /// orders; the campaign moves it.
+    pub ward: bool,
 }
 
 impl Squad {
@@ -478,6 +481,7 @@ impl Squad {
             esc: None,
             trail: VecDeque::new(),
             transport: None,
+            ward: false,
         }
     }
 }
@@ -544,7 +548,7 @@ impl Infantry {
 
     /// The player's squads in the order of their cards and number keys.
     pub fn ours(&self) -> Vec<usize> {
-        (0..self.squads.len()).filter(|&s| self.squads[s].side == Side::Player).collect()
+        (0..self.squads.len()).filter(|&s| self.squads[s].side == Side::Player && !self.squads[s].ward).collect()
     }
 
     /// The squads picked, first [`selected`](Self::selected) (js `selectedSquads`: the living ones).
@@ -564,7 +568,7 @@ impl Infantry {
             }
             self.selected = None;
         }
-        let Some(s) = s.filter(|&s| s < self.squads.len()) else { return };
+        let Some(s) = s.filter(|&s| s < self.squads.len() && !self.squads[s].ward) else { return };
         self.squads[s].picked = true;
         if self.selected.is_none_or(|f| !self.squads.get(f).is_some_and(|q| q.picked)) {
             self.selected = Some(s);
