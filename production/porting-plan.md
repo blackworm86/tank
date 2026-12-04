@@ -1021,7 +1021,7 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   - Poi (2026-12-04): l'invecchiamento è nella V5, il relitto bruciato (A7) e la fuliggine (A4) qui sotto. Gli
     ostacoli schiacciati dal carro sono in «Ostacoli fuori dai voxel». **Rimandati**:
     - i props dei siti (campi, officina, uscita) sono della sessione campagna, che fa i siti;
-    - i props nella nebbia sono del renderer (sessione principale);
+    - i props nella nebbia: verificati, vedi «Ostacoli fuori dai voxel»;
     - il terreno liscio con texture è un'opzione del JS (`smoothLook`); il Rust disegna il terreno nei voxel
       (ADR-0001), e una superficie liscia è un renderer a parte, da decidere dopo il porting.
   - Prova: suite `fast` verde (447 test; nuovi in `tests/map_layout.rs`: le tinte per edificio e le loro proprietà,
@@ -1148,8 +1148,19 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     che si schiaccia sparisce sotto i cingoli.
   - Distrutto, toglie la sua impronta. Una carcassa resta annerita e bassa; gli altri lanciano detriti nel loro
     materiale e spariscono. Uno il cui voxel d'appoggio salta cade come distrutto.
-  - **Rimandati**: l'Orda contro gli ostacoli e il fuoco su una carcassa distrutta. La guida dei mezzi dell'Orda
-    usa il suo terreno e il fuoco è della sessione principale: `Over` è pronto per loro.
+  - **L'Orda contro gli ostacoli**: chiusa con 11665bd della sessione campagna, verificata col JS il 2026-12-04.
+    Nel JS carcasse e cassonetti erano voxel alti che i mezzi incontravano come terreno; qui `Over` li alza a muro,
+    e i mezzi si fermano o girano. Le balle di fieno erano voxel alti 1 m su cui i mezzi passavano; qui le
+    schiacciano, con lo stesso effetto sulla guida.
+  - **Il fuoco sugli ostacoli** (2026-12-04, js/fire.js `igniteArea`, `FMFIRE`): un fuoco acceso accanto a un
+    ostacolo che brucia lo prende (`obstacles_catch_fire`). Il fuoco conta se l'ha acceso un incendiario, il
+    lanciafiamme o il laser, non se è strisciato fin lì. Bruciano la carcassa (le gomme), il fieno e le insegne e i
+    pozzi di legno, in piedi o già carcassa. Preso, una volta, arde una chiazza su ciascuno dei quattro lati; se è in
+    piedi brucia (`burn_t`) e perde punti vita come uno scafo. Nel JS una carcassa ha decine di celle che bruciano e
+    una ne prende quasi sempre, quindi qui prende sempre. Test in `tests/obstacles.rs`; nella corsa `--map` c'è il
+    primo piano `ostacolo:<id>~`; schermata `porting-mappe-carcassa-in-fiamme.png`.
+  - **Gli ostacoli nella nebbia**: verificati (2026-12-04). Il JS non ha una regola sua: il coperchio nero sta 4 m
+    sopra la cima più alta entro 8 m e copre ciò che c'è sotto. Il coperchio del Rust (5b44c8e) fa lo stesso.
   - Prova: `tests/obstacles.rs` (una carcassa ferma carro e soldati finché un HE la brucia; il carro schiaccia una
     balla; un barile crivellato sparisce), test di `obstacles.rs` e di `stamp_holds`. Schermate
     `porting-mappe-ostacoli-*.png`; nella mappa i primi in vista con `RUSTLINE_CLOSEUPS=ostacolo:<id>[!]`.
