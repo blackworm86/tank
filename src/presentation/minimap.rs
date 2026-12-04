@@ -1,0 +1,396 @@
+//! The minimap and the sector map (porting phase 4, sub-phase b): js/hud.js `minimapImage`, `drawMinimap`,
+//! `drawSectorMap`, `objective` at commit 35266ce.
+//!
+//! The map's image is made from the voxel columns, one pixel a metre: the top material's colour lit by its height,
+//! fords and deep water in their own colours; it is made again a second after the map changed (`world.mapDirty`).
+//! Over it the fog of war ([`Fog`]): the unknown solid black, the known but unseen under a grey veil (iteration 154).
+//! The map turns with the view, its top where the camera looks.
+
+use bevy::{
+    asset::RenderAssetUsages,
+    image::ImageSampler,
+    prelude::*,
+    render::render_resource::{Extent3d, TextureDimension, TextureFormat},
+};
+
+use super::{
+    hud::sq_color,
+    interface::{Screen, seen_men},
+    paint::{self, Align, Paint, hc, hex, rgba},
+};
+use crate::{
+    config::GameConfig,
+    content::data::Content,
+    systems::{
+        fog::Fog,
+        infantry::{Infantry, Side},
+        loadout::{Catalog, Loadout},
+        mission::Mission,
+        tank::Tank,
+    },
+    world::VoxelMap,
+};
+
+/// The minimap's images: the map and the fog, and when each was last made.
+#[derive(Resource, Default)]
+pub struct MinimapImages {
+    /// The map, a pixel a metre.
+    pub map: Option<Handle<Image>>,
+    /// The fog, a pixel a fog cell.
+    pub fog: Option<Handle<Image>>,
+    /// The fog's look the image shows.
+    pub fog_looks: u32,
+    /// Real seconds since the map's image was made.
+    pub map_age_s: f32,
+}
+
+/// The map's colour at a metre: the top voxel's material lit by the height, water by its depth (`minimapImage`).
+pub fn map_pixel(map: &VoxelMap, colors: &[u32; 256], x: f32, z: f32) -> [u8; 4] {
+    let [nx, _, nz] = map.world.dims();
+    let ix = ((x / map.voxel_m) as usize).min(nx - 1);
+    let iz = ((z / map.voxel_m) as usize).min(nz - 1);
+    let (ground, top) = map.column(ix, iz);
+    let depth = f32::from(top - ground) * map.voxel_m;
+    let (col, k) = if depth > 0.05 {
+        (if depth >= 1.3 { 0x3e6470 } else { 0x6c8f86 }, 1.0)
+    } else {
+        let id = if top > 0 { map.world.get(ix as i32, i32::from(top) - 1, iz as i32).0 } else { 0 };
+        let h = f32::from(top) * map.voxel_m;
+        (colors[id as usize], 0.72 + (h / 22.0).min(1.0) * 0.45)
+    };
+    let ch = |s: u32| ((((col >> s) & 255) as f32) * k).min(255.0) as u8;
+    [ch(16), ch(8), ch(0), 255]
+}
+
+fn new_image(n: u32, nearest: bool) -> Image {
+    let mut img = Image::new_fill(Extent3d { width: n, height: n, depth_or_array_layers: 1 }, TextureDimension::D2, &[0, 0, 0, 255], TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::default());
+    img.sampler = if nearest { ImageSampler::nearest() } else { ImageSampler::linear() };
+    img
+}
+
+/// Makes the map's image again when the map changed (at most once a second) and the fog's on each new look.
+pub fn refresh_images(map: &VoxelMap, map_changed: bool, fog: Option<&Fog>, mi: &mut MinimapImages, images: &mut Assets<Image>, dt: f32) {
+    mi.map_age_s += dt;
+    let n = map.side_m().round() as u32;
+    if mi.map.is_none() || (map_changed && mi.map_age_s > 1.0) {
+        mi.map_age_s = 0.0;
+        let colors = map.materials.colors();
+        let mut img = new_image(n, true);
+        if let Some(d) = img.data.as_mut() {
+            for z in 0..n {
+                for x in 0..n {
+                    let i = (x + n * z) as usize * 4;
+                    d[i..i + 4].copy_from_slice(&map_pixel(map, &colors, x as f32 + 0.5, z as f32 + 0.5));
+                }
+            }
+        }
+        match &mi.map {
+            Some(h) => {
+                if let Some(mut old) = images.get_mut(h) {
+                    *old = img;
+                }
+            }
+            None => mi.map = Some(images.add(img)),
+        }
+    }
+    let Some(fog) = fog else { return };
+    if mi.fog.is_some() && mi.fog_looks == fog.looks {
+        return;
+    }
+    mi.fog_looks = fog.looks;
+    let g = fog.g as u32;
+    let mut img = new_image(g, false);
+    if let Some(d) = img.data.as_mut() {
+        for i in 0..(g * g) as usize {
+            let (e, vis) = (fog.exp[i], fog.vis[i]);
+            let u = 1.0 - e;
+            d[i * 4] = (e * 70.0).round() as u8;
+            d[i * 4 + 1] = (e * 70.0).round() as u8;
+            d[i * 4 + 2] = (e * 76.0).round() as u8;
+            d[i * 4 + 3] = (u * 255.0 + e * (1.0 - vis) * 150.0).round().min(255.0) as u8;
+        }
+    }
+    match &mi.fog {
+        Some(h) => {
+            if let Some(mut old) = images.get_mut(h) {
+                *old = img;
+            }
+        }
+        None => mi.fog = Some(images.add(img)),
+    }
+}
+
+/// The ground plane's mapping: camera right and forward on the ground (the view's real bearing).
+fn ground_axes(gt: &GlobalTransform) -> (Vec2, Vec2) {
+    let f = gt.forward().as_vec3().xz().normalize_or(Vec2::new(0.0, -1.0));
+    (Vec2::new(-f.y, f.x), f)
+}
+
+/// Everything the minimap draws, gathered by the systems.
+pub struct MiniView<'a> {
+    /// The map, its images, the fog.
+    pub map: &'a VoxelMap,
+    /// See `map`.
+    pub mi: &'a MinimapImages,
+    /// See `map`.
+    pub fog: Option<&'a Fog>,
+    /// The men and who of them is seen.
+    pub inf: Option<&'a Infantry>,
+    /// See `inf`.
+    pub seen: &'a [Vec<bool>],
+    /// The tank, the mission, the radio's reach.
+    pub tank: Option<&'a Tank>,
+    /// See `tank`.
+    pub mission: Option<&'a Mission>,
+    /// See `tank`.
+    pub radio: f32,
+    /// Where the run started (the tank's spawn), metres.
+    pub start: Vec2,
+    /// The camera.
+    pub cam: (&'a Camera, &'a GlobalTransform),
+}
+
+/// js/hud.js `drawMinimap`: the map at (x0, y0), S pixels a side, turned with the view.
+pub fn draw_minimap(p: &mut Paint, v: &MiniView, x0: f32, y0: f32, sz: f32) {
+    let n = v.map.side_m();
+    p.panel(x0 - 6.0, y0 - 6.0, sz + 12.0, sz + 12.0);
+    p.clip(x0, y0, sz, sz);
+    p.fill_rect(x0, y0, sz, sz, hex("#2a1e18"));
+    let (r, f) = ground_axes(v.cam.1);
+    let k = sz / (n * 1.05);
+    let c = Vec2::new(x0 + sz / 2.0, y0 + sz / 2.0);
+    let to_mini = |w: Vec2| -> Vec2 {
+        let d = w - Vec2::splat(n / 2.0);
+        c + Vec2::new(r.dot(d), -f.dot(d)) * k
+    };
+    let rot = (-f.x).atan2(-f.y);
+    let side = n * k;
+    if let Some(h) = &v.mi.map {
+        p.image(h, c.x - side / 2.0, c.y - side / 2.0, side, side, Color::WHITE, rot);
+    }
+    if let (Some(h), Some(fog)) = (&v.mi.fog, v.fog) {
+        let fs = fog.g as f32 * 2.0 * k;
+        let off = (fs - side) / 2.0;
+        // The fog's image covers g * 2 m from the corner: its centre is off the map's by half the extra.
+        let fc = to_mini(Vec2::splat(fog.g as f32)) - Vec2::splat(0.0);
+        let _ = off;
+        p.image(h, fc.x - fs / 2.0, fc.y - fs / 2.0, fs, fs, Color::WHITE, rot);
+    }
+    // The start: a green flag with a cross.
+    let flag = |p: &mut Paint, at: Vec2, col: Color, s2: f32| {
+        let q = to_mini(at);
+        let s2 = s2 * k;
+        p.fill_rect(q.x - s2 - 1.0, q.y - s2 - 1.0, s2 * 2.0 + 2.0, s2 * 2.0 + 2.0, hex("#1d1b1a"));
+        p.fill_rect(q.x - s2, q.y - s2, s2 * 2.0, s2 * 2.0, col);
+        q
+    };
+    let q = flag(p, v.start, hex("#7fc85a"), 4.0);
+    p.fill_rect(q.x - k, q.y - 2.5 * k, 2.0 * k, 5.0 * k, hex("#1d1b1a"));
+    p.fill_rect(q.x - 2.5 * k, q.y - k, 5.0 * k, 2.0 * k, hex("#1d1b1a"));
+    // The exit (the fortress' kind 'exit'): a gold square in a gold frame.
+    if let Some(m) = v.mission {
+        let q = to_mini(m.exit);
+        p.stroke_rect(q.x - 7.0 * k, q.y - 7.0 * k, 14.0 * k, 14.0 * k, hc::GOLD, 2.4);
+        p.fill_rect(q.x - 3.0 * k, q.y - 3.0 * k, 6.0 * k, 6.0 * k, hc::GOLD);
+    }
+    // The radio ring, dashed.
+    if let Some(t) = v.tank {
+        let steps = 64;
+        for i in (0..steps).step_by(2) {
+            let a0 = i as f32 / steps as f32 * std::f32::consts::TAU;
+            let a1 = (i + 1) as f32 / steps as f32 * std::f32::consts::TAU;
+            let p0 = to_mini(t.pos + Vec2::new(a0.cos(), a0.sin()) * v.radio);
+            let p1 = to_mini(t.pos + Vec2::new(a1.cos(), a1.sin()) * v.radio);
+            p.line(p0.x, p0.y, p1.x, p1.y, rgba(79, 227, 224, 0.85), 1.2);
+        }
+    }
+    // The player's view: the screen's corners carried down to the ground.
+    let (cam, gt) = v.cam;
+    if let Some(vp) = cam.logical_viewport_size() {
+        let ground_y = v.tank.map_or(0.0, |t| t.y);
+        let pts: Vec<Vec2> = [Vec2::ZERO, Vec2::new(vp.x, 0.0), vp, Vec2::new(0.0, vp.y)]
+            .iter()
+            .filter_map(|&s| {
+                let ray = cam.viewport_to_world(gt, s).ok()?;
+                let d = ray.direction.as_vec3();
+                let t = if d.y < -0.02 { ((ground_y - ray.origin.y) / d.y).min(600.0) } else { 600.0 };
+                let w = ray.origin + d * t;
+                Some(to_mini(w.xz()))
+            })
+            .collect();
+        if pts.len() == 4 {
+            let mut closed = pts.clone();
+            closed.push(pts[0]);
+            p.polyline(&closed, rgba(255, 240, 200, 0.9), 1.3);
+        }
+    }
+    // The men: ours in their squad's colour, the raiders red while seen.
+    if let Some(inf) = v.inf {
+        let mut ours = 0;
+        for (si, sq) in inf.squads.iter().enumerate() {
+            let col = if sq.side == Side::Player {
+                ours += 1;
+                sq_color(ours - 1)
+            } else {
+                hex("#ff5a40")
+            };
+            for (mi, m) in sq.soldiers.iter().enumerate() {
+                if !m.alive() || !v.seen.get(si).and_then(|s| s.get(mi)).copied().unwrap_or(true) {
+                    continue;
+                }
+                let q = to_mini(m.pos);
+                let s = (1.6 * k).max(2.0);
+                p.fill_rect(q.x - s / 2.0, q.y - s / 2.0, s, s, col);
+            }
+        }
+    }
+    // The tank: a cyan arrow along its heading.
+    if let Some(t) = v.tank {
+        let q = to_mini(t.pos);
+        let fwd = Vec2::new(t.heading.sin(), t.heading.cos());
+        let side = Vec2::new(fwd.y, -fwd.x);
+        let m = |a: f32, b: f32| -> Vec2 {
+            let w = t.pos + side * a + fwd * b;
+            let d = to_mini(w) - q;
+            q + d / k * (sz / 180.0).max(0.6)
+        };
+        let (tip, l, r2, back) = (m(0.0, 6.0), m(4.0, -4.0), m(-4.0, -4.0), m(0.0, -2.0));
+        p.triangle(tip, l, back, hc::CYAN);
+        p.triangle(tip, r2, back, hc::CYAN);
+    }
+    p.unclip();
+    // Each squad's number where it stands, upright.
+    if let Some(inf) = v.inf {
+        let mut ours = 0;
+        for (si, sq) in inf.squads.iter().enumerate() {
+            if sq.side != Side::Player {
+                continue;
+            }
+            ours += 1;
+            let alive: Vec<Vec2> = sq.soldiers.iter().filter(|m| m.alive()).map(|m| m.pos).collect();
+            if alive.is_empty() {
+                continue;
+            }
+            let q = to_mini(alive.iter().copied().sum::<Vec2>() / alive.len() as f32);
+            if q.x < x0 || q.y < y0 || q.x > x0 + sz || q.y > y0 + sz {
+                continue;
+            }
+            let col = sq_color(ours - 1);
+            let sel = inf.selected == Some(si);
+            p.rrect(q.x - 7.0, q.y - 16.0, 14.0, 13.0, 3.0, Some(if sel { col } else { rgba(20, 24, 20, 0.85) }), Some(col));
+            p.text(ours.to_string(), q.x, q.y - 9.0, 10.0, if sel { hex("#101010") } else { col }, Align::Center);
+        }
+    }
+}
+
+/// The data both maps need, read from the world.
+#[allow(clippy::too_many_arguments)]
+fn gather<'a>(
+    cfg: &GameConfig,
+    content: Option<&Content>,
+    cat: Option<&Catalog>,
+    lo: Option<&Loadout>,
+    map: &'a VoxelMap,
+    mi: &'a MinimapImages,
+    fog: Option<&'a Fog>,
+    inf: Option<&'a Infantry>,
+    tank: Option<&'a Tank>,
+    mission: Option<&'a Mission>,
+    cam: (&'a Camera, &'a GlobalTransform),
+    seen: &'a mut Vec<Vec<bool>>,
+) -> MiniView<'a> {
+    if let Some(inf) = inf {
+        seen_men(cfg, content, cat, lo, inf, fog, tank, seen);
+    }
+    let side = map.side_m();
+    MiniView {
+        map,
+        mi,
+        fog,
+        inf,
+        seen,
+        tank,
+        mission,
+        radio: cfg.infantry.radio_range_m,
+        start: Vec2::new(cfg.tank.spawn_at[0], cfg.tank.spawn_at[1]) * side,
+        cam,
+    }
+}
+
+/// The minimap at the top right and the objective under it (js/hud.js `drawHUD`, "minimap and objective").
+#[allow(clippy::too_many_arguments)]
+pub fn draw_minimap_hud(
+    mut paint: ResMut<Paint>,
+    screen: Res<Screen>,
+    cfg: Res<GameConfig>,
+    real: Res<Time<Real>>,
+    (content, cat, lo): (Option<Res<Content>>, Option<Res<Catalog>>, Option<Res<Loadout>>),
+    (map, fog, inf, mission): (Option<Res<VoxelMap>>, Option<Res<Fog>>, Option<Res<Infantry>>, Option<Res<Mission>>),
+    mut mi: ResMut<MinimapImages>,
+    mut images: ResMut<Assets<Image>>,
+    tanks: Query<&Tank>,
+    cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
+    mut seen: Local<Vec<Vec<bool>>>,
+) -> Result<(), String> {
+    let Some(map) = map else { return Ok(()) };
+    refresh_images(&map, map.is_changed(), fog.as_deref(), &mut mi, &mut images, real.delta_secs());
+    if *screen != Screen::Play {
+        return Ok(());
+    }
+    let Some(cam) = cams.iter().next() else { return Ok(()) };
+    let tank = tanks.single().ok();
+    let v = gather(&cfg, content.as_deref(), cat.as_deref(), lo.as_deref(), &map, &mi, fog.as_deref(), inf.as_deref(), tank, mission.as_deref(), cam, &mut seen);
+    let msz = 180.0;
+    let w = paint.w;
+    draw_minimap(&mut paint, &v, w - msz - 20.0, 20.0, msz);
+    // The objective: the exit and how far.
+    if let (Some(m), Some(t)) = (mission.as_deref(), tank) {
+        let line = if m.at_exit(t.pos) { "USCITA · Invio: lascia il settore".to_string() } else { format!("Uscita · {:.0} m", t.pos.distance(m.exit)) };
+        paint.text(line, w - msz / 2.0 - 20.0, msz + 40.0, 12.0, hc::DIM, Align::Center);
+    }
+    Ok(())
+}
+
+/// Iteration 161: the sector seen from above, full size (G); the game waits.
+#[allow(clippy::too_many_arguments)]
+pub fn draw_sector_map(
+    mut paint: ResMut<Paint>,
+    screen: Res<Screen>,
+    cfg: Res<GameConfig>,
+    (content, cat, lo): (Option<Res<Content>>, Option<Res<Catalog>>, Option<Res<Loadout>>),
+    (map, fog, inf, mission): (Option<Res<VoxelMap>>, Option<Res<Fog>>, Option<Res<Infantry>>, Option<Res<Mission>>),
+    mi: Res<MinimapImages>,
+    tanks: Query<&Tank>,
+    cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
+    mut seen: Local<Vec<Vec<bool>>>,
+) -> Result<(), String> {
+    if *screen != Screen::SectorMap {
+        return Ok(());
+    }
+    let Some(map) = map else { return Ok(()) };
+    let Some(cam) = cams.iter().next() else { return Err(crate::hud_err!("nessuna camera per la mappa del settore")) };
+    let (w, h) = (paint.w, paint.h);
+    paint.fill_rect(0.0, 0.0, w, h, rgba(12, 9, 7, 0.88));
+    let sz = (h - 110.0).min(w - 80.0);
+    let (x0, y0) = ((w - sz) / 2.0, 74.0);
+    paint.text("MAPPA DEL SETTORE", w / 2.0, 28.0, 26.0, hex("#ffcf8a"), Align::Center);
+    paint.text("Esc: torna al gioco   ·   il gioco è in pausa", w / 2.0, 54.0, 13.0, hc::DIM, Align::Center);
+    let v = gather(&cfg, content.as_deref(), cat.as_deref(), lo.as_deref(), &map, &mi, fog.as_deref(), inf.as_deref(), tanks.single().ok(), mission.as_deref(), cam, &mut seen);
+    draw_minimap(&mut paint, &v, x0, y0, sz);
+    let _ = paint::Align::Left;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_ground_axes_put_where_the_camera_looks_at_the_top() {
+        // A camera looking north (-z): right is +x, forward -z.
+        let gt = GlobalTransform::from(Transform::from_xyz(0.0, 10.0, 0.0).looking_at(Vec3::new(0.0, 0.0, -10.0), Vec3::Y));
+        let (r, f) = ground_axes(&gt);
+        assert!((r - Vec2::X).length() < 1e-4, "right {r}");
+        assert!((f - Vec2::new(0.0, -1.0)).length() < 1e-4, "forward {f}");
+    }
+}

@@ -18,6 +18,8 @@ pub mod mission;
 pub mod pathing;
 pub mod physics;
 pub mod tank;
+pub mod fog;
+pub mod loadout;
 
 use std::time::Instant;
 

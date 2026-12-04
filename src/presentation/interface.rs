@@ -1,0 +1,585 @@
+//! The interface (porting phases 4 and 5): the HUD in the mission, the minimap and the fog, the tank screen and the
+//! workshop, drawn on the [`paint`](super::paint) layer like the JS canvas.
+//!
+//! The JS at commit 35266ce: js/hud.js, js/systems/fog.js, js/systems/tankscreen.js, js/systems/workshop.js,
+//! index.html (the scenes, the draw loop and the i196 error line). One plugin holds the screens, the resources the HUD
+//! reads (the radio log, the floating texts, the last error) and the link from the loadout to the tank's numbers.
+
+use bevy::prelude::*;
+
+use super::paint::{self, Paint};
+use crate::{
+    config::GameConfig,
+    content::data::Content,
+    core::RunMode,
+    systems::{
+        combat::Battle,
+        fog::{Eye, Fog, FogCfg},
+        gunnery::Gun,
+        infantry::{Infantry, Side},
+        loadout::{self, Base, Catalog, Loadout, Scrap},
+        mission::{Mission, Outcome},
+        tank::Tank,
+    },
+    world::VoxelMap,
+};
+
+/// The screen on show (index.html `scene`): the field, the tank screen (K), the workshop, the sector map (G).
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Screen {
+    /// The field: the HUD.
+    #[default]
+    Play,
+    /// The tank screen in the field: it only shows; the game waits.
+    Tank,
+    /// The workshop between missions: buys and mounts; the game waits.
+    Workshop,
+    /// The sector from above (iteration 161); the game waits.
+    SectorMap,
+}
+
+/// What the screens remember between frames (the JS's `state.shopTab`, `state.tsPick`, `state.shopMsg`,
+/// `state.confirm`, `state.help`, `state.dev`).
+#[derive(Resource, Clone, Debug, Default)]
+pub struct UiState {
+    /// The workshop's tab (0: Mezzo, 1: Riparazioni).
+    pub tab: usize,
+    /// The tank screen's choice open in the workshop: the main weapon or the systems' store.
+    pub pick: Option<Pick>,
+    /// The workshop's last line.
+    pub msg: String,
+    /// The sandbox (the test map's workshop): everything free, levels go down too (iteration 73).
+    pub sandbox: bool,
+    /// F1: the keys' panel.
+    pub help: bool,
+    /// F2: the development overlay.
+    pub dev: bool,
+    /// Time was running when a screen opened: it runs again when the screen closes.
+    pub paused_by_us: bool,
+    /// The detail card's hover target, the frame before (js/systems/tankscreen.js `TSZ.last`).
+    pub hot: Option<String>,
+}
+
+/// The tank screen's choice (js/systems/tankscreen.js `state.tsPick`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pick {
+    /// The main weapons.
+    Weapon,
+    /// The store and this garage's stock.
+    System,
+}
+
+/// One line of the radio log (js/systems/combat.js `say`): who, what, when (real seconds), its colour.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RadioMsg {
+    /// Who speaks.
+    pub who: String,
+    /// What.
+    pub text: String,
+    /// When, real seconds.
+    pub t: f32,
+    /// The speaker's colour.
+    pub col: Color,
+}
+
+/// The radio log: the last lines (at most 7, js `say`).
+#[derive(Resource, Clone, Debug, Default)]
+pub struct RadioLog(pub Vec<RadioMsg>);
+
+impl RadioLog {
+    /// Adds a line (js `say`).
+    pub fn say(&mut self, who: &str, text: &str, col: Color, t: f32) {
+        self.0.push(RadioMsg { who: who.into(), text: text.into(), t, col });
+        if self.0.len() > 7 {
+            self.0.remove(0);
+        }
+    }
+}
+
+/// A text rising over the world (js/systems/combat.js `floatText`): where, what, colour, its age in seconds.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Float {
+    /// Where, metres.
+    pub at: Vec3,
+    /// What.
+    pub s: String,
+    /// Its colour.
+    pub col: Color,
+    /// Seconds since it appeared (it rises 1.5 m a second and fades in 1.6 s).
+    pub t: f32,
+}
+
+/// The floating texts.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct Floats(pub Vec<Float>);
+
+impl Floats {
+    /// Adds a text over `at` (js `floatText`).
+    pub fn add(&mut self, at: Vec3, s: impl Into<String>, col: Color) {
+        self.0.push(Float { at, s: s.into(), col, t: 0.0 });
+    }
+}
+
+/// The last error of a part of the interface (index.html `reportError`, iteration 196): its text with the file and
+/// line, when (real seconds) and how many times in a row. One part failing does not take the others with it.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct HudError {
+    /// The message and where.
+    pub s: String,
+    /// When, real seconds.
+    pub t: f32,
+    /// How many times in a row.
+    pub n: u32,
+}
+
+/// An interface error with the file and line it came from.
+#[macro_export]
+macro_rules! hud_err {
+    ($($arg:tt)*) => { format!("{} ({}:{})", format!($($arg)*), file!(), line!()) };
+}
+
+/// Records a part's error (index.html `reportError`): the same error again counts up, a new one replaces it.
+pub fn report(In(r): In<Result<(), String>>, real: Res<Time<Real>>, mut err: ResMut<HudError>) {
+    if let Err(s) = r {
+        if err.s == s {
+            err.n += 1;
+        } else {
+            eprintln!("rustline interfaccia: {s}");
+            err.s = s;
+            err.n = 1;
+        }
+        err.t = real.elapsed_secs();
+    }
+}
+
+/// index.html `drawLastError`: the last error in a red line at the bottom left, for 20 s; a data reload that failed
+/// shows there too (ADR-0002 §5).
+pub fn draw_error_line(mut paint: ResMut<Paint>, err: Res<HudError>, real: Res<Time<Real>>, problem: Option<Res<crate::content::DataProblem>>) {
+    let mut s = None;
+    if !err.s.is_empty() && real.elapsed_secs() - err.t < 20.0 {
+        s = Some(format!("Errore: {}{}", err.s, if err.n > 1 { format!(" x{}", err.n) } else { String::new() }));
+    }
+    if s.is_none() {
+        if let Some(p) = problem.as_ref().and_then(|p| p.0.as_ref()) {
+            s = Some(format!("Errore: {}", p.lines().next().unwrap_or("")));
+        }
+    }
+    let Some(s) = s else { return };
+    let w = Paint::measure(&s, 12.0, true);
+    let h = paint.h;
+    paint.fill_rect(8.0, h - 30.0, w + 16.0, 22.0, paint::rgba(60, 8, 4, 0.88));
+    paint.text_b(s, 16.0, h - 19.0, 12.0, paint::hex("#ffb0a0"), paint::Align::Left);
+}
+
+/// The factory vehicle and what was last written on the values file, to tell a data reload from our own write.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct LoadoutLink {
+    /// The factory vehicle.
+    pub base: Base,
+    /// The numbers last written and the loadout they came from.
+    pub applied: Option<(Base, Loadout)>,
+}
+
+/// The interface's plugin.
+///
+/// ```no_run
+/// let mut app = bevy::prelude::App::new();
+/// app.add_plugins(rustline::presentation::interface::InterfacePlugin);
+/// ```
+pub struct InterfacePlugin;
+
+impl Plugin for InterfacePlugin {
+    fn build(&self, app: &mut App) {
+        use super::{hud, minimap, squad_view, tankscreen, workshop};
+        app.init_resource::<Paint>()
+            .init_resource::<paint::PaintPool>()
+            .init_resource::<Screen>()
+            .init_resource::<UiState>()
+            .init_resource::<RadioLog>()
+            .init_resource::<Floats>()
+            .init_resource::<HudError>()
+            .init_resource::<minimap::MinimapImages>()
+            .init_resource::<hud::HudWatch>()
+            .add_systems(Startup, (paint::load_fonts, paint::spawn_paint_root))
+            .add_systems(Update, (setup_loadout, apply_loadout).chain())
+            .add_systems(Update, (update_fog, hide_unseen_raiders.after(squad_view::draw_soldiers)).run_if(resource_exists::<Infantry>))
+            .add_systems(Update, (screen_keys, hud::watch_events))
+            .add_systems(Last, drive_hud_run)
+            .add_systems(Update, hud::quiet_old_hud.after(squad_view::show_pause_frame))
+            .add_systems(
+                Update,
+                (
+                    paint::begin_paint,
+                    hud::draw_world_marks.pipe(report),
+                    hud::draw_panels.pipe(report),
+                    minimap::draw_minimap_hud.pipe(report),
+                    hud::draw_cards_and_log.pipe(report),
+                    minimap::draw_sector_map.pipe(report),
+                    tankscreen::draw_tank_screen.pipe(report),
+                    workshop::draw_workshop.pipe(report),
+                    draw_error_line,
+                    paint::flush_paint,
+                )
+                    .chain(),
+            );
+    }
+}
+
+/// Once the data are in: the catalogue, the loadout (the factory vehicle with the port's gun), the scrap the run
+/// starts with (`start_scrap`), and the link to the values file. A data reload reads the catalogue again.
+pub fn setup_loadout(mut commands: Commands, content: Option<Res<Content>>, cat: Option<Res<Catalog>>, cfg: Res<GameConfig>, mut err: ResMut<HudError>, real: Res<Time<Real>>) {
+    let Some(content) = content else { return };
+    if cat.is_some() && !content.is_changed() {
+        return;
+    }
+    match Catalog::from_content(&content, "light", "c75") {
+        Ok(c) => {
+            if cat.is_none() {
+                let start = content.rule("economy", "start_scrap").and_then(|v| v.as_integer()).unwrap_or(0) as i32;
+                commands.insert_resource(Scrap(start));
+                commands.insert_resource(Loadout::new(&c.base_weapon));
+                commands.insert_resource(LoadoutLink { base: Base::from_config(&cfg), applied: None });
+            }
+            commands.insert_resource(c);
+        }
+        Err(e) => {
+            err.s = crate::hud_err!("{e}");
+            err.t = real.elapsed_secs();
+            err.n = 1;
+        }
+    }
+}
+
+/// The loadout on the tank (js `state.stats = null`): when the loadout or the values file changed, the numbers go
+/// into `[tank]`, `[gun]`, `[combat]` and `[infantry]`; the integrity a level adds comes whole (`raiseStd`); the racks
+/// follow the weapon (`equipWeapon`, `unmountSystem`).
+pub fn apply_loadout(cat: Option<Res<Catalog>>, lo: Option<Res<Loadout>>, link: Option<ResMut<LoadoutLink>>, mut cfg: ResMut<GameConfig>, battle: Option<ResMut<Battle>>, mut guns: Query<&mut Gun>) {
+    let (Some(cat), Some(lo), Some(mut link)) = (cat, lo, link) else { return };
+    let now = Base::from_config(cfg.bypass_change_detection());
+    if let Some((applied, prev)) = &link.applied {
+        if *applied == now && *prev == *lo && !cat.is_changed() {
+            return;
+        }
+        if *applied != now {
+            // The values file was read again (a data reload): its numbers are the new factory vehicle.
+            link.base = now;
+        }
+    }
+    let st = lo.stats(&link.base, &cat);
+    let (old_hp, old_ammo, old_weapon) = link.applied.as_ref().map_or((link.base.hp, link.base.ammo, cat.base_weapon.clone()), |(b, l)| (b.hp, b.ammo, l.weapon.clone()));
+    st.live.write(&mut cfg);
+    if let Some(mut b) = battle {
+        if st.live.hp > old_hp {
+            b.tank_hp += st.live.hp - old_hp;
+        }
+        b.tank_max = st.live.hp;
+        b.tank_hp = b.tank_hp.min(b.tank_max);
+    }
+    for mut g in &mut guns {
+        if lo.weapon != old_weapon {
+            loadout::scale_ammo(&mut g.ammo, old_ammo, st.live.ammo);
+        } else {
+            loadout::trim_ammo(&mut g.ammo, st.live.ammo);
+        }
+    }
+    link.applied = Some((st.live, lo.clone()));
+}
+
+/// The fog's rules from the data; the crew's sight from the loadout (the thermal sight).
+pub fn fog_cfg(content: &Content, cat: Option<&Catalog>, lo: Option<&Loadout>) -> FogCfg {
+    let n = |a: &str, k: &str, d: f32| content.rule(a, k).and_then(|v| v.as_float().or_else(|| v.as_integer().map(|i| i as f64))).map_or(d, |v| v as f32);
+    let tank_sight = match (cat, lo) {
+        (Some(c), Some(l)) => l.stats(&Base::default(), c).sight,
+        _ => n("sight", "tank_sight", 50.0),
+    };
+    FogCfg {
+        on: n("sight", "fog", 1.0) > 0.5,
+        tank_sight,
+        sight: n("sight", "sight_range", 34.0),
+        scout_sight: n("jobs", "scout_sight", 54.0),
+        eye_h: n("tactics", "eye_h", 1.5),
+        tank_eye_h: 2.4,
+        every_s: 0.2,
+    }
+}
+
+/// The eyes: the tank's, and those of our men the tank hears (`heardAt`: scouts and snipers always, the others inside
+/// the radio ring), each as far as it sees (`sightOf`).
+pub fn fog_eyes(cfg: &GameConfig, fc: &FogCfg, inf: &Infantry, tank: Option<&Tank>) -> Vec<Eye> {
+    let mut eyes = Vec::new();
+    if let Some(t) = tank {
+        eyes.push(Eye { pos: t.pos, y: t.y + fc.tank_eye_h, r: fc.tank_sight });
+    }
+    for s in inf.squads.iter().filter(|s| s.side == Side::Player) {
+        for m in s.soldiers.iter().filter(|m| m.alive()) {
+            let role = cfg.role.get(m.role).map_or("", |r| r.id.as_str());
+            let heard = role == "scout" || role == "sniper" || tank.is_none_or(|t| t.pos.distance(m.pos) <= cfg.infantry.radio_range_m);
+            if heard {
+                eyes.push(Eye { pos: m.pos, y: m.y + fc.eye_h, r: if role == "scout" { fc.scout_sight } else { fc.sight } });
+            }
+        }
+    }
+    eyes
+}
+
+/// Keeps the fog: made with the map, a look every 0.2 game seconds (js/systems/unitstep.js), the heights read again
+/// every second (the ground changes under the shells).
+#[allow(clippy::too_many_arguments)]
+pub fn update_fog(
+    mut commands: Commands,
+    cfg: Res<GameConfig>,
+    content: Option<Res<Content>>,
+    cat: Option<Res<Catalog>>,
+    lo: Option<Res<Loadout>>,
+    map: Option<Res<VoxelMap>>,
+    inf: Res<Infantry>,
+    fog: Option<ResMut<Fog>>,
+    tanks: Query<&Tank>,
+    time: Res<Time>,
+) {
+    let (Some(map), Some(content)) = (map, content) else { return };
+    let Some(mut fog) = fog else {
+        let mut f = Fog::new(map.side_m());
+        f.set_heights(|x, z| map.height_at(x, z));
+        commands.insert_resource(f);
+        return;
+    };
+    fog.heights_wait_s -= time.delta_secs();
+    if fog.heights_wait_s <= 0.0 {
+        fog.heights_wait_s = 1.0;
+        fog.set_heights(|x, z| map.height_at(x, z));
+    }
+    fog.wait_s -= time.delta_secs();
+    if fog.wait_s > 0.0 && fog.looks > 0 {
+        return;
+    }
+    let fc = fog_cfg(&content, cat.as_deref(), lo.as_deref());
+    fog.wait_s = fc.every_s;
+    let eyes = fog_eyes(&cfg, &fc, &inf, tanks.single().ok());
+    fog.look(&eyes, fc.on);
+}
+
+/// The raiders an eye sees now, by squad and man (our men always true). With the fog off, all true.
+#[allow(clippy::too_many_arguments)]
+pub fn seen_men(cfg: &GameConfig, content: Option<&Content>, cat: Option<&Catalog>, lo: Option<&Loadout>, inf: &Infantry, fog: Option<&Fog>, tank: Option<&Tank>, out: &mut Vec<Vec<bool>>) {
+    let fc = content.map(|c| fog_cfg(c, cat, lo));
+    let on = fc.is_some_and(|f| f.on) && fog.is_some();
+    let eyes = match (fc, on) {
+        (Some(fc), true) => fog_eyes(cfg, &fc, inf, tank),
+        _ => Vec::new(),
+    };
+    out.resize(inf.squads.len(), Vec::new());
+    for (si, s) in inf.squads.iter().enumerate() {
+        out[si].clear();
+        for m in &s.soldiers {
+            out[si].push(!on || s.side == Side::Player || fog.is_some_and(|f| f.sees(&eyes, m.pos, m.y + 1.8)));
+        }
+    }
+}
+
+/// js `hiddenFoe`: the raiders no eye sees are not drawn (their models hidden after the squad view placed them).
+#[allow(clippy::too_many_arguments)]
+pub fn hide_unseen_raiders(
+    cfg: Res<GameConfig>,
+    content: Option<Res<Content>>,
+    cat: Option<Res<Catalog>>,
+    lo: Option<Res<Loadout>>,
+    inf: Res<Infantry>,
+    fog: Option<Res<Fog>>,
+    tanks: Query<&Tank>,
+    mut models: Query<(&super::squad_view::SoldierModel, &mut Visibility)>,
+    mut seen: Local<Vec<Vec<bool>>>,
+) {
+    seen_men(&cfg, content.as_deref(), cat.as_deref(), lo.as_deref(), &inf, fog.as_deref(), tanks.single().ok(), &mut seen);
+    for (key, mut v) in &mut models {
+        let shown = seen.get(key.0).and_then(|s| s.get(key.1)).copied().unwrap_or(true);
+        if !shown && *v != Visibility::Hidden {
+            *v = Visibility::Hidden;
+        }
+    }
+}
+
+/// The screens' keys (index.html scenes): K the tank screen, G the sector map, O the field workshop, Esc back, 1-2
+/// the workshop's tabs, F1 the keys' panel, F2 the development overlay. A screen stops the game's time and gives it
+/// back on closing.
+#[allow(clippy::too_many_arguments)]
+pub fn screen_keys(
+    keys: Res<ButtonInput<KeyCode>>,
+    mode: Res<RunMode>,
+    mut screen: ResMut<Screen>,
+    mut ui: ResMut<UiState>,
+    mut vt: ResMut<Time<Virtual>>,
+    mission: Option<Res<Mission>>,
+    mut overlay: Query<(&mut Node, &mut Visibility), With<super::OverlayText>>,
+) {
+    // The development overlay sits at the bottom left, over the error line; F2 shows or hides it in play.
+    if keys.just_pressed(KeyCode::F2) {
+        ui.dev = !ui.dev;
+    }
+    for (mut n, mut v) in &mut overlay {
+        if n.top != Val::Auto {
+            n.top = Val::Auto;
+            n.bottom = Val::Px(48.0);
+        }
+        let want = if ui.dev || !matches!(*mode, RunMode::Play | RunMode::Hud { .. }) { Visibility::Inherited } else { Visibility::Hidden };
+        if *v != want {
+            *v = want;
+        }
+    }
+    if keys.just_pressed(KeyCode::F1) {
+        ui.help = !ui.help;
+    }
+    if !matches!(*mode, RunMode::Play) {
+        return;
+    }
+    let ended = mission.as_ref().is_some_and(|m| m.outcome != Outcome::Playing);
+    let won = mission.as_ref().is_some_and(|m| m.outcome == Outcome::Won);
+    match *screen {
+        Screen::Play if !ended || won => {
+            if keys.just_pressed(KeyCode::KeyK) && !ended {
+                open(Screen::Tank, &mut screen, &mut ui, &mut vt);
+            } else if keys.just_pressed(KeyCode::KeyG) && !ended {
+                open(Screen::SectorMap, &mut screen, &mut ui, &mut vt);
+            } else if keys.just_pressed(KeyCode::KeyO) {
+                open(Screen::Workshop, &mut screen, &mut ui, &mut vt);
+            }
+        }
+        Screen::Play => {}
+        Screen::Tank | Screen::SectorMap => {
+            let again = match *screen {
+                Screen::Tank => KeyCode::KeyK,
+                _ => KeyCode::KeyG,
+            };
+            if keys.just_pressed(KeyCode::Escape) || keys.just_pressed(again) {
+                close(&mut screen, &mut ui, &mut vt, ended);
+            } else if !vt.is_paused() {
+                vt.pause();
+            }
+        }
+        Screen::Workshop => {
+            if keys.just_pressed(KeyCode::Escape) {
+                close(&mut screen, &mut ui, &mut vt, ended);
+            } else {
+                for (i, k) in [KeyCode::Digit1, KeyCode::Digit2].into_iter().enumerate() {
+                    if keys.just_pressed(k) {
+                        ui.tab = i;
+                        ui.msg.clear();
+                    }
+                }
+                if !vt.is_paused() {
+                    vt.pause();
+                }
+            }
+        }
+    }
+}
+
+/// Opens a screen over the field: the game's time stops (and runs again on closing if it was running).
+pub fn open(s: Screen, screen: &mut Screen, ui: &mut UiState, vt: &mut Time<Virtual>) {
+    if *screen == Screen::Play {
+        ui.paused_by_us = !vt.is_paused();
+        vt.pause();
+    }
+    *screen = s;
+    ui.msg.clear();
+    ui.pick = None;
+}
+
+fn close(screen: &mut Screen, ui: &mut UiState, vt: &mut Time<Virtual>, ended: bool) {
+    *screen = Screen::Play;
+    if ui.paused_by_us && !ended {
+        vt.unpause();
+    }
+    ui.paused_by_us = false;
+}
+
+/// Where a world point falls on the canvas (logical pixels), `None` behind the camera.
+pub fn to_screen(cam: &Camera, gt: &GlobalTransform, p: Vec3, scale: f32) -> Option<Vec2> {
+    cam.world_to_viewport(gt, p).ok().map(|v| v / scale)
+}
+
+/// Where the interface run is.
+#[derive(Default)]
+pub struct HudRun {
+    phase: u8,
+    t0: f32,
+    exit_at: u32,
+}
+
+/// `--hud`: the squad sent toward the patrol, then a screenshot of the HUD, the sector map (G), the tank screen (K),
+/// the workshop's Mezzo tab with the store open and its Riparazioni tab with the tank hurt; prints the frame times and
+/// exits. The waits are `[mission_run]`'s (`start_after_s` before the order, `end_shot_s` per screen).
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn drive_hud_run(
+    (mode, cfg, real, frames, stats): (Res<RunMode>, Res<GameConfig>, Res<Time<Real>>, Res<bevy::diagnostic::FrameCount>, Res<crate::core::FrameStats>),
+    (mut screen, mut ui, mut vt): (ResMut<Screen>, ResMut<UiState>, ResMut<Time<Virtual>>),
+    mission: Option<Res<Mission>>,
+    battle: Option<ResMut<Battle>>,
+    mut orders: ResMut<crate::systems::infantry::SquadOrders>,
+    tanks: Query<&Tank>,
+    mut commands: Commands,
+    mut exit: MessageWriter<AppExit>,
+    mut st: Local<HudRun>,
+) {
+    use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+    let RunMode::Hud { dir, exit_after } = &*mode else { return };
+    let (Some(mission), Some(mut battle)) = (mission, battle) else { return };
+    let Ok(tank) = tanks.single() else { return };
+    let r = &cfg.mission_run;
+    let shot = |commands: &mut Commands, name: &str| {
+        let _ = std::fs::create_dir_all(dir);
+        commands.spawn(Screenshot::primary_window()).observe(save_to_disk(dir.join(name)));
+    };
+    let t = real.elapsed_secs();
+    let wait = r.end_shot_s.max(1.0);
+    match st.phase {
+        0 if t >= r.start_after_s => {
+            let toward = (mission.patrol - tank.pos).normalize_or(Vec2::Y);
+            orders.0.push(crate::systems::infantry::OrderRequest { squad: 0, kind: crate::systems::infantry::OrderKind::Move, at: tank.pos + toward * r.order_short_m });
+            st.t0 = t;
+            st.phase = 1;
+        }
+        1 if t - st.t0 >= 3.0 => {
+            shot(&mut commands, "porting-interfaccia-a-hud.png");
+            st.t0 = t;
+            st.phase = 2;
+        }
+        2 if t - st.t0 >= wait => {
+            open(Screen::SectorMap, &mut screen, &mut ui, &mut vt);
+            st.t0 = t;
+            st.phase = 3;
+        }
+        3 if t - st.t0 >= wait => {
+            shot(&mut commands, "porting-interfaccia-b-minimap.png");
+            open(Screen::Tank, &mut screen, &mut ui, &mut vt);
+            st.t0 = t;
+            st.phase = 4;
+        }
+        4 if t - st.t0 >= wait => {
+            shot(&mut commands, "porting-interfaccia-c-tank.png");
+            open(Screen::Workshop, &mut screen, &mut ui, &mut vt);
+            ui.tab = 0;
+            ui.pick = Some(Pick::System);
+            st.t0 = t;
+            st.phase = 5;
+        }
+        5 if t - st.t0 >= wait => {
+            shot(&mut commands, "porting-interfaccia-d-workshop.png");
+            ui.tab = 1;
+            ui.pick = None;
+            battle.tank_hp = (battle.tank_max * 0.55).round();
+            st.t0 = t;
+            st.phase = 6;
+        }
+        6 if t - st.t0 >= wait => {
+            shot(&mut commands, "porting-interfaccia-d-repairs.png");
+            println!("{}", crate::core::summary_line("hud", &stats.summary(), cfg.measure.budget_ms));
+            st.exit_at = frames.0 + exit_after;
+            st.phase = 7;
+        }
+        7 if frames.0 >= st.exit_at => {
+            exit.write(AppExit::Success);
+        }
+        _ => {}
+    }
+}

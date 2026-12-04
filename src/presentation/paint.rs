@@ -1,0 +1,702 @@
+//! The 2D layer over the 3D view, drawn like the JS prototype's canvas (index.html `text`, js/hud.js `rrect`, `panel`,
+//! `bar`, `button`): every frame the interface systems call [`Paint`]'s shapes in the JS's logical pixels (1280 x 720,
+//! scaled to the window's height as the JS scales its canvas), and [`flush_paint`] lays them out on a pool of Bevy UI
+//! nodes kept from frame to frame.
+//!
+//! Why Bevy UI and not a 2D camera with sprites: the JS HUD is panels with rounded corners and borders, text, bars and
+//! buttons, which Bevy UI draws natively (border radius, borders, text with its font, clipping, z order, click
+//! testing in the same pixels); the few drawn shapes that are not boxes (lines, arcs, the minimap's marks) are thin
+//! rotated boxes and images. A shape list rebuilt each frame keeps the JS's draw order and lets the port follow the JS
+//! function by function (production/porting-plan.md, "Interfaccia").
+//!
+//! The font is Fira Sans (SIL OFL, copied from Bevy's own `bevy_feathers` assets into `assets/fonts/`): the JS asks for
+//! Trebuchet MS, a system font that cannot ship, and Bevy's built-in font has no accented letters.
+
+use bevy::{prelude::*, text::FontSize, ui::Overflow};
+
+/// The JS canvas' logical height (index.html `H`); the width follows the window.
+pub const LOGICAL_H: f32 = 720.0;
+
+/// The fonts, loaded at start.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct HudFonts {
+    /// Fira Sans Regular.
+    pub regular: Handle<Font>,
+    /// Fira Sans Bold.
+    pub bold: Handle<Font>,
+}
+
+/// Loads [`HudFonts`].
+pub fn load_fonts(mut commands: Commands, assets: Res<AssetServer>) {
+    commands.insert_resource(HudFonts {
+        regular: assets.load("fonts/FiraSans-Regular.ttf"),
+        bold: assets.load("fonts/FiraSans-Bold.ttf"),
+    });
+}
+
+/// Where a text sits on its x (the canvas' `textAlign`); its y is always its middle (`textBaseline = 'middle'`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Align {
+    /// x is the text's left end.
+    Left,
+    /// x is its middle.
+    #[default]
+    Center,
+    /// x is its right end.
+    Right,
+}
+
+/// One shape.
+#[derive(Clone, Debug, PartialEq)]
+enum Shape {
+    /// A box: fill, border colour and width, corner radius, turned by `rot` radians clockwise round its centre.
+    Rect { x: f32, y: f32, w: f32, h: f32, fill: Color, stroke: Color, lw: f32, r: f32, rot: f32 },
+    /// A line of text.
+    Text { x: f32, y: f32, s: String, size: f32, col: Color, align: Align, bold: bool },
+    /// An image stretched over a box, turned by `rot` radians clockwise round its centre.
+    Image { x: f32, y: f32, w: f32, h: f32, img: Handle<Image>, tint: Color, rot: f32 },
+}
+
+/// A group of shapes clipped to a box (the canvas' `clip()`), drawn after the groups before it.
+#[derive(Clone, Debug, Default)]
+struct Layer {
+    clip: Option<Rect>,
+    shapes: Vec<Shape>,
+}
+
+/// The shapes of this frame, in the JS's logical pixels, and the mouse.
+///
+/// ```
+/// use rustline::presentation::paint::{Align, Paint};
+/// let mut p = Paint::default();
+/// p.begin(1920.0, 1080.0, None, false);
+/// assert_eq!(p.w, 1280.0);
+/// p.panel(14.0, 14.0, 230.0, 106.0);
+/// p.text("APC", 24.0, 29.0, 12.0, bevy::color::Color::WHITE, Align::Left);
+/// assert_eq!(p.shape_count(), 3);
+/// ```
+#[derive(Resource, Clone, Debug, Default)]
+pub struct Paint {
+    layers: Vec<Layer>,
+    cur: usize,
+    /// The canvas' logical width (the window's width over [`Paint::scale`]) and height ([`LOGICAL_H`]).
+    pub w: f32,
+    /// See [`Paint::w`].
+    pub h: f32,
+    /// Window pixels per logical pixel.
+    pub scale: f32,
+    /// The mouse in logical pixels (off screen: far away).
+    pub mouse: Vec2,
+    /// The left button went down this frame and no button took it yet.
+    pub click: bool,
+    /// A modal question is open: only the buttons drawn after [`Paint::modal`] answer.
+    modal: bool,
+}
+
+impl Paint {
+    /// Starts a frame: the window's size in logical window pixels, the cursor there, and whether the left button went
+    /// down this frame. The shapes of the frame before are dropped.
+    pub fn begin(&mut self, win_w: f32, win_h: f32, cursor: Option<Vec2>, click: bool) {
+        self.scale = (win_h / LOGICAL_H).max(0.1);
+        self.w = win_w / self.scale;
+        self.h = LOGICAL_H;
+        self.mouse = cursor.map_or(Vec2::splat(-1e6), |c| c / self.scale);
+        self.click = click;
+        self.modal = false;
+        for l in &mut self.layers {
+            l.shapes.clear();
+            l.clip = None;
+        }
+        if self.layers.is_empty() {
+            self.layers.push(Layer::default());
+        }
+        self.layers.truncate(1);
+        self.cur = 0;
+    }
+
+    /// How many shapes this frame holds (all layers).
+    pub fn shape_count(&self) -> usize {
+        self.layers.iter().map(|l| l.shapes.len()).sum()
+    }
+
+    /// The texts drawn this frame, in order (for tests and the automatic runs).
+    pub fn texts(&self) -> impl Iterator<Item = &str> {
+        self.layers.iter().flat_map(|l| l.shapes.iter()).filter_map(|s| match s {
+            Shape::Text { s, .. } => Some(s.as_str()),
+            _ => None,
+        })
+    }
+
+    /// From here on the shapes are clipped to the box (the canvas' `save(); rect(); clip()`), until [`Paint::unclip`].
+    pub fn clip(&mut self, x: f32, y: f32, w: f32, h: f32) {
+        self.layers.push(Layer { clip: Some(Rect::new(x, y, x + w, y + h)), shapes: Vec::new() });
+        self.cur = self.layers.len() - 1;
+    }
+
+    /// Ends a [`Paint::clip`]: the next shapes go over everything drawn so far, unclipped.
+    pub fn unclip(&mut self) {
+        self.layers.push(Layer::default());
+        self.cur = self.layers.len() - 1;
+    }
+
+    fn push(&mut self, s: Shape) {
+        self.layers[self.cur].shapes.push(s);
+    }
+
+    /// A filled box (`fillRect`).
+    pub fn fill_rect(&mut self, x: f32, y: f32, w: f32, h: f32, col: Color) {
+        if w <= 0.0 || h <= 0.0 {
+            return;
+        }
+        self.push(Shape::Rect { x, y, w, h, fill: col, stroke: Color::NONE, lw: 0.0, r: 0.0, rot: 0.0 });
+    }
+
+    /// A box's edge only (`strokeRect`).
+    pub fn stroke_rect(&mut self, x: f32, y: f32, w: f32, h: f32, col: Color, lw: f32) {
+        self.push(Shape::Rect { x: x - lw / 2.0, y: y - lw / 2.0, w: w + lw, h: h + lw, fill: Color::NONE, stroke: col, lw, r: 0.0, rot: 0.0 });
+    }
+
+    /// A box with rounded corners, filled and edged (js/hud.js `rrect`: the edge 1.5 px).
+    pub fn rrect(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, fill: Option<Color>, stroke: Option<Color>) {
+        self.push(Shape::Rect {
+            x,
+            y,
+            w,
+            h,
+            fill: fill.unwrap_or(Color::NONE),
+            stroke: stroke.unwrap_or(Color::NONE),
+            lw: if stroke.is_some() { 1.5 } else { 0.0 },
+            r,
+            rot: 0.0,
+        });
+    }
+
+    /// A box turned by `rot` radians clockwise round its centre (cx, cy).
+    pub fn rot_rect(&mut self, cx: f32, cy: f32, w: f32, h: f32, rot: f32, fill: Color) {
+        self.push(Shape::Rect { x: cx - w / 2.0, y: cy - h / 2.0, w, h, fill, stroke: Color::NONE, lw: 0.0, r: 0.0, rot });
+    }
+
+    /// A disc and/or a ring (`arc(0, 2π)`).
+    pub fn circle(&mut self, x: f32, y: f32, r: f32, fill: Option<Color>, stroke: Option<(Color, f32)>) {
+        let (sc, lw) = stroke.unwrap_or((Color::NONE, 0.0));
+        let rr = r + lw / 2.0;
+        self.push(Shape::Rect { x: x - rr, y: y - rr, w: rr * 2.0, h: rr * 2.0, fill: fill.unwrap_or(Color::NONE), stroke: sc, lw, r: rr, rot: 0.0 });
+    }
+
+    /// A straight line `lw` wide (a thin turned box).
+    pub fn line(&mut self, x0: f32, y0: f32, x1: f32, y1: f32, col: Color, lw: f32) {
+        let d = Vec2::new(x1 - x0, y1 - y0);
+        let len = d.length();
+        if len < 0.01 {
+            return;
+        }
+        self.rot_rect((x0 + x1) / 2.0, (y0 + y1) / 2.0, len, lw, d.y.atan2(d.x), col);
+    }
+
+    /// A dashed line (`setLineDash([on, off])`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn dashed(&mut self, x0: f32, y0: f32, x1: f32, y1: f32, col: Color, lw: f32, on: f32, off: f32) {
+        let a = Vec2::new(x0, y0);
+        let d = Vec2::new(x1, y1) - a;
+        let len = d.length();
+        if len < 0.01 {
+            return;
+        }
+        let u = d / len;
+        let mut t = 0.0;
+        while t < len {
+            let e = (t + on).min(len);
+            self.line(a.x + u.x * t, a.y + u.y * t, a.x + u.x * e, a.y + u.y * e, col, lw);
+            t += on + off;
+        }
+    }
+
+    /// A polyline through the points.
+    pub fn polyline(&mut self, pts: &[Vec2], col: Color, lw: f32) {
+        for p in pts.windows(2) {
+            self.line(p[0].x, p[0].y, p[1].x, p[1].y, col, lw);
+        }
+    }
+
+    /// An arc of a circle round (x, y) from angle a0 to a1 (radians, canvas convention: 0 to the right, clockwise),
+    /// in straight pieces.
+    #[allow(clippy::too_many_arguments)]
+    pub fn arc(&mut self, x: f32, y: f32, r: f32, a0: f32, a1: f32, col: Color, lw: f32) {
+        let n = (((a1 - a0).abs() * r / 4.0).ceil() as usize).clamp(4, 48);
+        let mut prev = Vec2::new(x + r * a0.cos(), y + r * a0.sin());
+        for i in 1..=n {
+            let a = a0 + (a1 - a0) * i as f32 / n as f32;
+            let p = Vec2::new(x + r * a.cos(), y + r * a.sin());
+            self.line(prev.x, prev.y, p.x, p.y, col, lw);
+            prev = p;
+        }
+    }
+
+    /// A small diamond, filled (the order stops).
+    pub fn diamond(&mut self, x: f32, y: f32, r: f32, fill: Color) {
+        let s = r * std::f32::consts::SQRT_2;
+        self.rot_rect(x, y, s, s, std::f32::consts::FRAC_PI_4, fill);
+    }
+
+    /// A filled triangle, drawn as a fan of thin lines (enough for marks a few pixels big).
+    pub fn triangle(&mut self, a: Vec2, b: Vec2, c: Vec2, fill: Color) {
+        let n = ((b - a).length().max((c - a).length()) / 1.2).ceil().clamp(2.0, 40.0) as usize;
+        for i in 0..=n {
+            let t = i as f32 / n as f32;
+            let p = b.lerp(c, t);
+            self.line(a.x, a.y, p.x, p.y, fill, 1.6);
+        }
+    }
+
+    /// A line of text, its middle at y (index.html `text`).
+    pub fn text(&mut self, s: impl Into<String>, x: f32, y: f32, size: f32, col: Color, align: Align) {
+        self.push(Shape::Text { x, y, s: s.into(), size, col, align, bold: false });
+    }
+
+    /// A line of bold text (`ctx.font = 'bold ...'`).
+    pub fn text_b(&mut self, s: impl Into<String>, x: f32, y: f32, size: f32, col: Color, align: Align) {
+        self.push(Shape::Text { x, y, s: s.into(), size, col, align, bold: true });
+    }
+
+    /// An image over a box, turned by `rot` radians clockwise round its centre.
+    #[allow(clippy::too_many_arguments)]
+    pub fn image(&mut self, img: &Handle<Image>, x: f32, y: f32, w: f32, h: f32, tint: Color, rot: f32) {
+        self.push(Shape::Image { x, y, w, h, img: img.clone(), tint, rot });
+    }
+
+    /// js/hud.js `panel`: the dark box with the rust edge and its thin top stripe.
+    pub fn panel(&mut self, x: f32, y: f32, w: f32, h: f32) {
+        self.rrect(x, y, w, h, 6.0, Some(hc::PANEL), Some(hc::EDGE));
+        self.fill_rect(x + 6.0, y + 3.0, w - 12.0, 2.0, Color::srgba(142.0 / 255.0, 75.0 / 255.0, 39.0 / 255.0, 0.55));
+    }
+
+    /// js/hud.js `bar`: the back, the fill to k (0-1) and a faint edge.
+    #[allow(clippy::too_many_arguments)]
+    pub fn bar(&mut self, x: f32, y: f32, w: f32, h: f32, k: f32, col: Color, back: Option<Color>) {
+        self.fill_rect(x, y, w, h, back.unwrap_or(Color::srgba(0.0, 0.0, 0.0, 0.5)));
+        self.fill_rect(x, y, w * k.clamp(0.0, 1.0), h, col);
+        self.stroke_rect(x + 0.5, y + 0.5, w - 1.0, h - 1.0, Color::srgba(1.0, 1.0, 1.0, 0.25), 1.0);
+    }
+
+    /// True while the mouse is over the box.
+    pub fn hover(&self, x: f32, y: f32, w: f32, h: f32) -> bool {
+        self.mouse.x >= x && self.mouse.x <= x + w && self.mouse.y >= y && self.mouse.y <= y + h
+    }
+
+    /// js/hud.js `button`: draws it (active, off, hovered) and returns true when the left button went down on it this
+    /// frame. A click is taken once; behind a [`Paint::modal`] question only the buttons drawn after it answer.
+    #[allow(clippy::too_many_arguments)]
+    pub fn button(&mut self, x: f32, y: f32, w: f32, h: f32, label: &str, opts: ButtonOpts) -> bool {
+        let hover = self.hover(x, y, w, h);
+        let fill = if opts.active {
+            Color::srgba(86.0 / 255.0, 105.0 / 255.0, 58.0 / 255.0, 0.9)
+        } else if opts.off {
+            Color::srgba(50.0 / 255.0, 40.0 / 255.0, 34.0 / 255.0, 0.8)
+        } else if hover {
+            Color::srgba(120.0 / 255.0, 70.0 / 255.0, 40.0 / 255.0, 0.95)
+        } else {
+            Color::srgba(70.0 / 255.0, 46.0 / 255.0, 32.0 / 255.0, 0.92)
+        };
+        self.rrect(x, y, w, h, 5.0, Some(fill), Some(if opts.active { hex("#b6d77a") } else { hc::EDGE }));
+        if !label.is_empty() {
+            self.text(label, x + w / 2.0, y + h / 2.0, opts.size, if opts.off { hex("#9a8a78") } else { hc::TEXT }, Align::Center);
+        }
+        if hover && self.click {
+            self.click = false;
+            return true;
+        }
+        false
+    }
+
+    /// Dims everything drawn so far and keeps the click for the buttons drawn after it (the workshop's question): the
+    /// caller draws the question's buttons next, so any click they do not take is dropped.
+    pub fn modal(&mut self) {
+        self.modal = true;
+        self.fill_rect(0.0, 0.0, self.w, self.h, Color::srgba(10.0 / 255.0, 8.0 / 255.0, 6.0 / 255.0, 0.6));
+    }
+
+    /// True after [`Paint::modal`] this frame.
+    pub fn is_modal(&self) -> bool {
+        self.modal
+    }
+
+    /// The width of a text in logical pixels, from Fira Sans' widths by kind of letter (the canvas' `measureText`;
+    /// within a few percent, enough to lay out a row of labels).
+    pub fn measure(s: &str, size: f32, bold: bool) -> f32 {
+        let em: f32 = s
+            .chars()
+            .map(|c| match c {
+                'i' | 'l' | 'j' | 'I' | '.' | ',' | ':' | ';' | '\'' | '|' | '!' => 0.25,
+                ' ' => 0.24,
+                'f' | 't' | 'r' | '(' | ')' | '-' | '/' => 0.34,
+                'm' | 'M' | 'W' => 0.82,
+                'w' => 0.72,
+                '0'..='9' => 0.55,
+                'A'..='Z' => 0.6,
+                _ => 0.5,
+            })
+            .sum();
+        em * size * if bold { 1.06 } else { 1.0 }
+    }
+
+    /// js/hud.js `wrap`: the words of `s` in lines no wider than `max_w`.
+    pub fn wrap(s: &str, max_w: f32, size: f32) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut line = String::new();
+        for w in s.split(' ') {
+            let t = if line.is_empty() { w.to_string() } else { format!("{line} {w}") };
+            if Paint::measure(&t, size, false) > max_w && !line.is_empty() {
+                out.push(std::mem::replace(&mut line, w.to_string()));
+            } else {
+                line = t;
+            }
+        }
+        if !line.is_empty() {
+            out.push(line);
+        }
+        out
+    }
+}
+
+/// A button's look (js/hud.js `button` opts).
+#[derive(Clone, Copy, Debug)]
+pub struct ButtonOpts {
+    /// Chosen: green.
+    pub active: bool,
+    /// Not available: dim (it still answers a click, as in the JS, which then says why not).
+    pub off: bool,
+    /// Its label's size.
+    pub size: f32,
+}
+
+impl Default for ButtonOpts {
+    fn default() -> Self {
+        Self { active: false, off: false, size: 16.0 }
+    }
+}
+
+impl ButtonOpts {
+    /// A button with its label at `size`.
+    pub fn size(size: f32) -> Self {
+        Self { size, ..Self::default() }
+    }
+
+    /// The same, chosen or not.
+    pub fn active(self, active: bool) -> Self {
+        Self { active, ..self }
+    }
+
+    /// The same, available or not.
+    pub fn off(self, off: bool) -> Self {
+        Self { off, ..self }
+    }
+}
+
+/// js/hud.js `HC`: the HUD's colours.
+pub mod hc {
+    use bevy::color::Color;
+    /// `rgba(28,20,16,0.82)`.
+    pub const PANEL: Color = Color::srgba(28.0 / 255.0, 20.0 / 255.0, 16.0 / 255.0, 0.82);
+    /// `#8e4b27`.
+    pub const EDGE: Color = Color::srgb(142.0 / 255.0, 75.0 / 255.0, 39.0 / 255.0);
+    /// `#f1e4cc`.
+    pub const TEXT: Color = Color::srgb(241.0 / 255.0, 228.0 / 255.0, 204.0 / 255.0);
+    /// `#c9b79a`.
+    pub const DIM: Color = Color::srgb(201.0 / 255.0, 183.0 / 255.0, 154.0 / 255.0);
+    /// `#9fe3a0`.
+    pub const OK: Color = Color::srgb(159.0 / 255.0, 227.0 / 255.0, 160.0 / 255.0);
+    /// `#ffb070`.
+    pub const WARN: Color = Color::srgb(1.0, 176.0 / 255.0, 112.0 / 255.0);
+    /// `#ff7a6a`.
+    pub const BAD: Color = Color::srgb(1.0, 122.0 / 255.0, 106.0 / 255.0);
+    /// `#4fe3e0`.
+    pub const CYAN: Color = Color::srgb(79.0 / 255.0, 227.0 / 255.0, 224.0 / 255.0);
+    /// `#ffd36a`.
+    pub const GOLD: Color = Color::srgb(1.0, 211.0 / 255.0, 106.0 / 255.0);
+}
+
+/// A colour from a CSS hex (`#rgb`, `#rrggbb`); anything else is magenta, so a typo shows.
+///
+/// ```
+/// use rustline::presentation::paint::hex;
+/// assert_eq!(hex("#ff0000"), bevy::color::Color::srgb(1.0, 0.0, 0.0));
+/// ```
+pub fn hex(s: &str) -> Color {
+    Srgba::hex(s.trim_start_matches('#')).map_or(Color::srgb(1.0, 0.0, 1.0), Color::from)
+}
+
+/// A colour from 0-255 channels and an alpha (the canvas' `rgba(...)`).
+pub fn rgba(r: u8, g: u8, b: u8, a: f32) -> Color {
+    Color::srgba(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, a)
+}
+
+/// A colour with its alpha scaled (the canvas' `globalAlpha` on one shape).
+pub fn alpha(c: Color, a: f32) -> Color {
+    c.with_alpha(c.alpha() * a)
+}
+
+/// Marks the paint's root node (a full-window box over everything but the end screen).
+#[derive(Component)]
+pub struct PaintRoot;
+
+/// Marks a layer's box: its index.
+#[derive(Component)]
+pub struct PaintLayer(pub usize);
+
+/// What a pooled node draws.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PaintNode {
+    /// Boxes.
+    Rect,
+    /// Texts.
+    Text,
+    /// Images.
+    Image,
+}
+
+/// The pooled nodes of each layer, by kind, in their order.
+#[derive(Resource, Default)]
+pub struct PaintPool {
+    root: Option<Entity>,
+    layers: Vec<LayerPool>,
+}
+
+struct LayerPool {
+    node: Entity,
+    rects: Vec<Entity>,
+    texts: Vec<Entity>,
+    images: Vec<Entity>,
+}
+
+/// Spawns the paint's root: absolute over the window, under the end screen (its `GlobalZIndex` 10).
+pub fn spawn_paint_root(mut commands: Commands, mut pool: ResMut<PaintPool>) {
+    let root = commands
+        .spawn((
+            Node { position_type: PositionType::Absolute, left: Val::Px(0.0), top: Val::Px(0.0), width: Val::Percent(100.0), height: Val::Percent(100.0), ..default() },
+            GlobalZIndex(5),
+            PaintRoot,
+        ))
+        .id();
+    pool.root = Some(root);
+}
+
+/// Starts the frame's paint: the window's size, the mouse and the click.
+pub fn begin_paint(windows: Query<&Window, With<bevy::window::PrimaryWindow>>, buttons: Res<ButtonInput<MouseButton>>, mut paint: ResMut<Paint>) {
+    let Ok(win) = windows.single() else { return };
+    paint.begin(win.width(), win.height(), win.cursor_position(), buttons.just_pressed(MouseButton::Left));
+}
+
+fn set<T: PartialEq + Component<Mutability = bevy::ecs::component::Mutable>>(c: &mut Mut<T>, v: T) {
+    if **c != v {
+        **c = v;
+    }
+}
+
+/// Lays the frame's shapes on the pooled nodes: a node per shape, more spawned when needed, the rest hidden. A node
+/// keeps its kind; only what changed is written, so an unchanged HUD costs no layout.
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
+pub fn flush_paint(
+    paint: Res<Paint>,
+    fonts: Option<Res<HudFonts>>,
+    mut pool: ResMut<PaintPool>,
+    mut commands: Commands,
+    mut nodes: Query<(&mut Node, &mut UiTransform, &mut ZIndex), With<PaintNode>>,
+    mut rects: Query<(&mut BackgroundColor, &mut BorderColor), With<PaintNode>>,
+    mut texts: Query<(&mut Text, &mut TextFont, &mut TextColor, &mut TextLayout), With<PaintNode>>,
+    mut images: Query<&mut ImageNode, With<PaintNode>>,
+    mut layer_nodes: Query<&mut Node, (With<PaintLayer>, Without<PaintNode>)>,
+) {
+    let Some(root) = pool.root else { return };
+    let Some(fonts) = fonts else { return };
+    let s = paint.scale;
+    let px = |v: f32| Val::Px(v * s);
+    while pool.layers.len() < paint.layers.len() {
+        let i = pool.layers.len();
+        let node = commands.spawn((Node { position_type: PositionType::Absolute, ..default() }, ZIndex(i as i32), PaintLayer(i), ChildOf(root))).id();
+        pool.layers.push(LayerPool { node, rects: Vec::new(), texts: Vec::new(), images: Vec::new() });
+    }
+    for (li, lp) in pool.layers.iter_mut().enumerate() {
+        let layer = paint.layers.get(li);
+        let clip = layer.and_then(|l| l.clip);
+        // The layer's box: the clip, or the whole window.
+        if let Ok(mut n) = layer_nodes.get_mut(lp.node) {
+            let want = match clip {
+                Some(c) => Node { position_type: PositionType::Absolute, left: px(c.min.x), top: px(c.min.y), width: px(c.width()), height: px(c.height()), overflow: Overflow::clip(), ..default() },
+                None => Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Px(0.0),
+                    top: Val::Px(0.0),
+                    width: Val::Percent(100.0),
+                    height: Val::Percent(100.0),
+                    display: if layer.is_some() { Display::Flex } else { Display::None },
+                    ..default()
+                },
+            };
+            if *n != want {
+                *n = want;
+            }
+        }
+        let (ox, oy) = clip.map_or((0.0, 0.0), |c| (c.min.x, c.min.y));
+        let (mut nr, mut nt, mut ni) = (0usize, 0usize, 0usize);
+        let shapes: &[Shape] = layer.map_or(&[], |l| &l.shapes);
+        for (z, shape) in shapes.iter().enumerate() {
+            let (pool_v, idx, kind) = match shape {
+                Shape::Rect { .. } => (&mut lp.rects, &mut nr, PaintNode::Rect),
+                Shape::Text { .. } => (&mut lp.texts, &mut nt, PaintNode::Text),
+                Shape::Image { .. } => (&mut lp.images, &mut ni, PaintNode::Image),
+            };
+            let (node, rot, shift) = match shape {
+                Shape::Rect { x, y, w, h, lw, r, rot, .. } => (
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: px(x - ox),
+                        top: px(y - oy),
+                        width: px(*w),
+                        height: px(*h),
+                        border: UiRect::all(px(*lw)),
+                        border_radius: BorderRadius::all(px(*r)),
+                        ..default()
+                    },
+                    *rot,
+                    0.0,
+                ),
+                Shape::Text { x, y, size, align, .. } => {
+                    // The box as wide as its line, from x, then moved back by half or all its own width (Bevy's
+                    // `Justify` aligns the lines within the block, not within the box); the line's middle on y.
+                    let shift = match align {
+                        Align::Left => 0.0,
+                        Align::Center => -50.0,
+                        Align::Right => -100.0,
+                    };
+                    (Node { position_type: PositionType::Absolute, left: px(x - ox), top: px(y - oy - size * 0.62), ..default() }, 0.0, shift)
+                }
+                Shape::Image { x, y, w, h, rot, .. } => {
+                    (Node { position_type: PositionType::Absolute, left: px(x - ox), top: px(y - oy), width: px(*w), height: px(*h), ..default() }, *rot, 0.0)
+                }
+            };
+            let e = if let Some(&e) = pool_v.get(*idx) {
+                e
+            } else {
+                let mut ec = commands.spawn((node.clone(), UiTransform::IDENTITY, ZIndex(z as i32), kind, ChildOf(lp.node)));
+                match shape {
+                    Shape::Rect { .. } => {
+                        ec.insert((BackgroundColor(Color::NONE), BorderColor::all(Color::NONE)));
+                    }
+                    Shape::Text { .. } => {
+                        ec.insert((Text::new(""), TextFont::default(), TextColor(Color::WHITE), TextLayout::default()));
+                    }
+                    Shape::Image { .. } => {
+                        ec.insert(ImageNode::default());
+                    }
+                }
+                let e = ec.id();
+                pool_v.push(e);
+                *idx += 1;
+                // Its content is written next frame, when the node exists.
+                continue;
+            };
+            *idx += 1;
+            let Ok((mut n, mut t, mut zi)) = nodes.get_mut(e) else { continue };
+            set(&mut n, node);
+            set(&mut t, UiTransform { translation: Val2::new(Val::Percent(shift), Val::ZERO), rotation: Rot2::radians(rot), ..UiTransform::IDENTITY });
+            set(&mut zi, ZIndex(z as i32));
+            match shape {
+                Shape::Rect { fill, stroke, .. } => {
+                    if let Ok((mut bg, mut bc)) = rects.get_mut(e) {
+                        set(&mut bg, BackgroundColor(*fill));
+                        set(&mut bc, BorderColor::all(*stroke));
+                    }
+                }
+                Shape::Text { s: st, size, col, align, bold, .. } => {
+                    if let Ok((mut tx, mut tf, mut tc, mut tl)) = texts.get_mut(e) {
+                        if tx.0 != *st {
+                            tx.0.clone_from(st);
+                        }
+                        let font = TextFont { font: if *bold { fonts.bold.clone() } else { fonts.regular.clone() }.into(), font_size: FontSize::Px(size * s), ..default() };
+                        set(&mut tf, font);
+                        set(&mut tc, TextColor(*col));
+                        let j = match align {
+                            Align::Left => Justify::Left,
+                            Align::Center => Justify::Center,
+                            Align::Right => Justify::Right,
+                        };
+                        if tl.justify != j || tl.linebreak != bevy::text::LineBreak::NoWrap {
+                            *tl = TextLayout::new(j, bevy::text::LineBreak::NoWrap);
+                        }
+                    }
+                }
+                Shape::Image { img, tint, .. } => {
+                    if let Ok(mut im) = images.get_mut(e) {
+                        if im.image != *img || im.color != *tint {
+                            im.image = img.clone();
+                            im.color = *tint;
+                        }
+                    }
+                }
+            }
+        }
+        // Hide the nodes this frame did not use.
+        for (v, used) in [(&lp.rects, nr), (&lp.texts, nt), (&lp.images, ni)] {
+            for &e in &v[used.min(v.len())..] {
+                if let Ok((mut n, _, _)) = nodes.get_mut(e) {
+                    if n.display != Display::None {
+                        n.display = Display::None;
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_canvas_is_720_high_and_as_wide_as_the_window_allows() {
+        let mut p = Paint::default();
+        p.begin(1920.0, 1080.0, Some(Vec2::new(150.0, 30.0)), true);
+        assert_eq!((p.w, p.h, p.scale), (1280.0, 720.0, 1.5));
+        assert_eq!(p.mouse, Vec2::new(100.0, 20.0));
+        p.begin(2560.0, 1080.0, None, false);
+        assert!((p.w - 1706.67).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_click_is_taken_by_one_button_only() {
+        let mut p = Paint::default();
+        p.begin(1280.0, 720.0, Some(Vec2::new(20.0, 20.0)), true);
+        assert!(p.button(10.0, 10.0, 40.0, 20.0, "a", ButtonOpts::default()));
+        assert!(!p.button(10.0, 10.0, 40.0, 20.0, "b", ButtonOpts::default()), "the click was taken");
+        p.begin(1280.0, 720.0, Some(Vec2::new(100.0, 100.0)), true);
+        assert!(!p.button(10.0, 10.0, 40.0, 20.0, "a", ButtonOpts::default()), "not over it");
+    }
+
+    #[test]
+    fn wrap_breaks_on_words_within_the_width() {
+        let lines = Paint::wrap("Questa arma non usa colpi contati e altro ancora", 120.0, 13.0);
+        assert!(lines.len() >= 2);
+        assert!(lines.iter().all(|l| Paint::measure(l, 13.0, false) <= 120.0 || !l.contains(' ')));
+        assert_eq!(lines.join(" "), "Questa arma non usa colpi contati e altro ancora");
+    }
+
+    #[test]
+    fn hex_reads_css_colours() {
+        assert_eq!(hex("#8e4b27"), hc::EDGE);
+        assert_eq!(hex("nope"), Color::srgb(1.0, 0.0, 1.0));
+    }
+
+    #[test]
+    fn clipped_shapes_go_in_their_own_layer() {
+        let mut p = Paint::default();
+        p.begin(1280.0, 720.0, None, false);
+        p.fill_rect(0.0, 0.0, 10.0, 10.0, Color::WHITE);
+        p.clip(100.0, 20.0, 180.0, 180.0);
+        p.fill_rect(90.0, 10.0, 400.0, 400.0, Color::WHITE);
+        p.unclip();
+        p.text("x", 1.0, 1.0, 12.0, Color::WHITE, Align::Left);
+        assert_eq!(p.layers.len(), 3);
+        assert_eq!(p.layers[1].clip, Some(Rect::new(100.0, 20.0, 280.0, 200.0)));
+        assert_eq!(p.shape_count(), 3);
+    }
+}
