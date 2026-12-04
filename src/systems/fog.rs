@@ -79,6 +79,9 @@ pub struct Fog {
     pub pinged: Vec<(Vec2, f32)>,
     /// The radar's bubble, centre and reach: explored without a line of view (js loadout.js `exploreUpdate`).
     pub sensor: Option<(Vec2, f32)>,
+    /// The smoke screens standing, centre and reach, metres: nobody sees a man through one (js entities.js `canSee`,
+    /// loadout.js `smokeBlocks`).
+    pub smokes: Vec<(Vec2, f32)>,
 }
 
 /// The fog's cell, metres.
@@ -103,6 +106,7 @@ impl Fog {
             heights_wait_s: 0.0,
             pinged: Vec::new(),
             sensor: None,
+            smokes: Vec::new(),
         }
     }
 
@@ -211,7 +215,7 @@ impl Fog {
         }
         eyes.iter().any(|f| {
             let d = f.pos.distance(p);
-            if d > f.r {
+            if d > f.r || self.smokes.iter().any(|&(c, r)| seg_dist(f.pos, p, c) < r) {
                 return false;
             }
             let n = d.ceil() as i32;
@@ -223,6 +227,13 @@ impl Fog {
             })
         })
     }
+}
+
+/// The distance from `p` to the segment from `a` to `b`, metres.
+fn seg_dist(a: Vec2, b: Vec2, p: Vec2) -> f32 {
+    let d = b - a;
+    let t = ((p - a).dot(d) / d.length_squared().max(1e-6)).clamp(0.0, 1.0);
+    (a + d * t).distance(p)
 }
 
 #[cfg(test)]
@@ -243,6 +254,17 @@ mod tests {
         assert!(f.seen_at(Vec2::new(69.0, 50.0)) && f.seen_at(Vec2::new(50.0, 31.5)));
         assert!(!f.seen_at(Vec2::new(73.0, 50.0)) && !f.seen_at(Vec2::new(50.0, 90.0)));
         assert!(f.explored(Vec2::new(69.0, 50.0)) && !f.explored(Vec2::new(90.0, 90.0)));
+    }
+
+    #[test]
+    fn a_smoke_screen_hides_a_man_behind_it_but_not_one_beside_it() {
+        let mut f = flat(100.0);
+        let e = Eye { pos: Vec2::new(50.0, 50.0), y: 1.5, r: 40.0 };
+        f.smokes = vec![(Vec2::new(60.0, 50.0), 4.0)];
+        assert!(!f.sees(&[e], Vec2::new(70.0, 50.0), 1.8), "behind the cloud");
+        assert!(f.sees(&[e], Vec2::new(50.0, 70.0), 1.8), "off to the side");
+        f.smokes.clear();
+        assert!(f.sees(&[e], Vec2::new(70.0, 50.0), 1.8), "the cloud gone");
     }
 
     #[test]

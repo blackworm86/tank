@@ -552,13 +552,14 @@ pub fn auto_active(
                 usize::from(!crate::systems::combat::sees(&i.nav, eye, far))
             });
             eprintln!(
-                "rustline sistemi: turbo {}, riparazione {}, impulso {} (nebbia: {} cerchi), nuvole {} (griglia di vista: {}), razzi in coda {}, attese [{}], la linea a 60 m davanti attraverso la cortina: {}; screenshot {}",
+                "rustline sistemi: turbo {}, riparazione {}, impulso {} (nebbia: {} cerchi), nuvole {} (griglia di vista: {}, nebbia: {}), razzi in coda {}, attese [{}], la linea a 60 m davanti attraverso la cortina: {}; screenshot {}",
                 a.turbo(),
                 a.t < a.repair_until,
                 a.t < a.ping_until,
                 fog.as_deref().map_or(0, |f| f.pinged.len()),
                 a.clouds.len(),
                 inf.as_deref().map_or(0, |i| i.nav.smokes.len()),
+                fog.as_deref().map_or(0, |f| f.smokes.len()),
                 a.salvo.as_ref().map_or(0, |s| s.1),
                 waits.join(", "),
                 if behind == 1 { "bloccata" } else { "libera" },

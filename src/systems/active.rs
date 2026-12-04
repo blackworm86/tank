@@ -314,6 +314,10 @@ fn active_step(
         }
     }
     if let Some(mut f) = fog {
+        let smokes: Vec<(Vec2, f32)> = a.clouds.iter().map(|c| (c.at, c.r)).collect();
+        if f.smokes != smokes {
+            f.smokes = smokes;
+        }
         let want = if now < a.ping_until { vec![(a.ping_at, PING.0)] } else { Vec::new() };
         if f.pinged != want {
             f.pinged = want;
