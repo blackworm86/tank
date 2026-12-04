@@ -305,6 +305,11 @@ pub struct Battle {
     pub flank_hits: u32,
     /// See `flank_hits`.
     pub flank_hit_t: Option<f32>,
+    /// Lines said on the radio since the battle began (the HUD passes on the ones it has not: `radio` keeps the last
+    /// 32 only).
+    pub radio_said: u64,
+    /// This battle's number in the run, from 1: a new battle is told from the old one by it.
+    pub serial: u64,
     pinned_said: Vec<bool>,
     noises: Vec<Noise>,
     coax_cool: f32,
@@ -406,6 +411,11 @@ impl Battle {
             blind_shots: 0,
             flank_hits: 0,
             flank_hit_t: None,
+            radio_said: 0,
+            serial: {
+                static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+                NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            },
             pinned_said: Vec::new(),
             noises: Vec::new(),
             coax_cool: 0.0,
@@ -1062,6 +1072,7 @@ impl Battle {
     /// A line on the radio (§9); the last `radio_keep` stay.
     pub fn say(&mut self, who: &str, text: &str) {
         self.radio.push(Radio { t: self.t, who: who.to_owned(), text: text.to_owned() });
+        self.radio_said += 1;
         if self.radio.len() > 32 {
             self.radio.remove(0);
         }
