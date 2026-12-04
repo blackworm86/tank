@@ -1724,6 +1724,18 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   visti fallire senza il controllo sugli ostacoli); screenshot `porting-campagna-cecchino-parete.png` e
   `-cima.png` con `RUSTLINE_AUTO_CLIMB` (`--biome desert --layout wild --geo plateau,ridges --seed 1955`). Non ancora:
   la salita più lenta sotto il fuoco (`suppressed`).
+- **Il cecchino battitore libero** (porting campagna, 2026-12-05; js jobs.js `setJob`:38 e `jobBlock`, squads.js
+  `moveUnits` @35266ce; note di porting interfaccia). Un uomo che prende l'incarico di cecchino in una squadra di più
+  di `sniper_team` uomini la lascia per una squadra sua in coda ("Squadra N", ferma dov'è): la radio dice "Squadra N:
+  1 soldato." e "Il cecchino ora è un battitore libero: affiancagli un esploratore.". Nel menu dell'incarico il
+  cecchino è fermato solo se le squadre sono già `campaign.max_squads` (`jobs::job_block`; prima `compo_block` lo
+  fermava sempre), e la riga dice "Lascia la squadra: battitore libero, con al più un compagno.". Lo spostamento
+  (`src/systems/solo.rs`): esce dall'edificio, gli uomini dopo di lui scalano di un posto anche nei registri degli
+  edifici (`Buildings::shift_out`); nella campagna `SquadLink::left` segna l'uomo trasportato come uscito (`gone`) e
+  scala gli indici, così a fine settore non esce con la vecchia squadra ma con la nuova, col suo incarico e livello; il
+  modello di un posto rimasto vuoto non si vede più. Chi è a bordo resta. Prova: `tests/solo.rs` (2 test; quello del
+  trasporto visto fallire senza lo scalare degli indici) e un unitario di `job_block`; screenshot
+  `porting-campagna-cecchino-solo.png` con `RUSTLINE_AUTO_SOLO`.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

@@ -730,7 +730,13 @@ pub fn draw_panels(
 /// The fight the cards show and change: the men (a new Job), the mission, the radio, the scrap.
 type CardsFight<'w> = (Option<ResMut<'w, Infantry>>, Option<Res<'w, Mission>>, Option<ResMut<'w, Battle>>, Option<Res<'w, Scrap>>);
 /// The Jobs' rules, the descriptions, the floating texts.
-type CardsJobs<'w> = (Option<Res<'w, Jobs>>, Option<Res<'w, Content>>, Option<ResMut<'w, JobFloats>>, Option<ResMut<'w, Messages<super::sound::Sfx>>>);
+type CardsJobs<'w> = (
+    Option<Res<'w, Jobs>>,
+    Option<Res<'w, Content>>,
+    Option<ResMut<'w, JobFloats>>,
+    Option<ResMut<'w, Messages<super::sound::Sfx>>>,
+    Option<ResMut<'w, crate::systems::solo::GoSolo>>,
+);
 
 /// The squads' cards, the radio log, the keys and the end screen (js/hud.js `drawHUD`, second part, and `drawEnd`).
 #[allow(clippy::too_many_arguments)]
@@ -745,7 +751,7 @@ pub fn draw_cards_and_log(
     (mut inf, mission, mut battle, scrap): CardsFight,
     log: Res<RadioLog>,
     (run, link): RankSrc,
-    (jobs, content, mut jfloats, mut sfx): CardsJobs,
+    (jobs, content, mut jfloats, mut sfx, mut solo): CardsJobs,
     tanks: Query<&Tank>,
     mut form: Option<ResMut<TankFormation>>,
     mut pick: Option<ResMut<crate::systems::jobs::JobPick>>,
@@ -898,18 +904,25 @@ pub fn draw_cards_and_log(
                 let (px, py) = (252.0, (py - 20.0).min(h - ph - 8.0).max(8.0));
                 p.rrect(px, py, pw, ph, 6.0, Some(rgba(24, 18, 14, 0.96)), Some(hex("#ffd36a")));
                 p.text(format!("{} {}: scegli il nuovo incarico", name_of(kind), crate::systems::jobs::JOB_LEVELS[m.job.rank.min(3) as usize]), px + 12.0, py + 15.0, 12.0, hex("#ffd9a0"), Align::Left);
-                let mut kinds: Vec<String> = inf.squads[si].soldiers.iter().enumerate().filter(|(i, o)| *i != j && o.alive()).map(|(_, o)| cfg.role.get(o.role).map_or(String::new(), |r| r.id.clone())).collect();
+                let kinds: Vec<String> = inf.squads[si].soldiers.iter().enumerate().filter(|(i, o)| *i != j && o.alive()).map(|(_, o)| cfg.role.get(o.role).map_or(String::new(), |r| r.id.clone())).collect();
+                let ours = inf.squads.iter().filter(|q| q.side == Side::Player && !q.ward).count();
                 let mut chosen = None;
                 for (i, k) in opts.iter().enumerate() {
-                    kinds.push(k.clone());
-                    let why = crate::systems::jobs::compo_block(&jb.trade, &kinds, name_of);
-                    kinds.pop();
+                    // a new sniper in a big squad leaves it for one of his own (js `jobBlock`; crate::systems::solo)
+                    let why = crate::systems::jobs::job_block(&jb.trade, &kinds, k, ours, name_of);
+                    let leaves = k == "sniper" && kinds.len() + 1 > jb.trade.sniper_team;
                     let (rx, ry, rw, rhh) = (px + 6.0, py + 26.0 + i as f32 * rh, pw - 12.0, rh - 4.0);
                     let on = p.hover(rx, ry, rw, rhh);
                     p.rrect(rx, ry, rw, rhh, 4.0, Some(if on && why.is_none() { rgba(255, 211, 106, 0.18) } else { rgba(0, 0, 0, 0.3) }), Some(if on && why.is_none() { hex("#ffd36a") } else { hex("#5a4030") }));
                     unit_icon(p, k, rx + 18.0, ry + rhh / 2.0, 20.0, if why.is_some() { hex("#6a5a50") } else { hex("#a8d870") }, hex("#5a4030"), false);
                     p.text(name_of(k), rx + 36.0, ry + 11.0, 13.0, if why.is_some() { hc::DIM } else { hc::TEXT }, Align::Left);
-                    let desc = why.clone().unwrap_or_else(|| content.as_deref().and_then(|c| c.text(&format!("unit.{k}.desc"))).unwrap_or_default().to_owned());
+                    let desc = why.clone().unwrap_or_else(|| {
+                        if leaves {
+                            "Lascia la squadra: battitore libero, con al più un compagno.".to_owned()
+                        } else {
+                            content.as_deref().and_then(|c| c.text(&format!("unit.{k}.desc"))).unwrap_or_default().to_owned()
+                        }
+                    });
                     let line = Paint::wrap(&desc, rw - 44.0, 11.0).into_iter().next().unwrap_or_default();
                     p.text(line, rx + 36.0, ry + 26.0, 11.0, if why.is_some() { hex("#e0a070") } else { hc::DIM }, Align::Left);
                     if on && p.click {
@@ -968,6 +981,7 @@ pub fn draw_cards_and_log(
         && let Some(r) = cfg.role.iter().position(|d| d.id == k)
     {
         let squad = inf.squads[si].name.clone();
+        let foot = inf.squads[si].soldiers.iter().filter(|o| o.alive()).count();
         let m = &mut inf.squads[si].soldiers[j];
         let mut kind = cfg.role.get(m.role).map_or(String::new(), |d| d.id.clone());
         if jb.rules.set_job(&mut kind, &mut m.job, &k) {
@@ -981,6 +995,12 @@ pub fn draw_cards_and_log(
             }
             if let Some(b) = battle.as_deref_mut() {
                 b.say(&squad, &format!("Nuovo incarico: {name}."));
+            }
+            // a sniper in a squad too big for him leaves it for one of his own (js jobs.js:38; crate::systems::solo)
+            if k == "sniper" && foot > jb.trade.sniper_team
+                && let Some(g) = solo.as_deref_mut()
+            {
+                g.0.push((si, j));
             }
             // js jobs.js:39
             if let Some(o) = sfx.as_deref_mut() {
