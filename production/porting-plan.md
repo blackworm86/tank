@@ -895,6 +895,27 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   - il cratere delle mine (`explode` come i colpi);
   - strettoie e mine sulle strade, quando le strade del 9d (mappe grandi) passano a `TacInput` (`road`, `trees`);
   - la voce "Avanti in ricognizione" nel menu ordini (interfaccia), che chiama `Recon::start`.
+- **Fase 9d, strade, guadi e alberi** (2026-12-04, sessione "porting-mappe"; regole di js/world.js `wgRoads`,
+  `roadAStar`, `straightCrossings`, `carveRoad`, `relaxRoads`, `plantTrees`, js/biomes.js e js/terrain.js
+  `rebuildDecor` al commit **35266ce**; il direttore: "2 GB, 9d prima", "Modelli come nel JS"):
+  - **le strade** (`src/world/roads.rs`) partono dalla base, passano a `road_camp_gap` metri dai campi e arrivano alla
+    fortezza. Sono scavate nel terreno con le rampe (M1) e i bordi raccordati, senza gradini sopra 1 m (M4b). Sul
+    fiume corrono dritte e lo passano a guado, col fondo `ford_depth` sotto l'acqua (i ponti B8 restano sospesi).
+    Le piazzole restano piane. Le conche con una strada dentro restano asciutte, laghi compresi, come nel JS;
+  - lungo le strade (`src/world/kit.rs`): il distributore (raro come nel JS), i gruppi di cavalli di frisia, i pali
+    della luce nelle mappe rurali e di villaggio;
+  - **gli alberi**: i posti con la regola del JS (`src/world/trees.rs`, in `MapLand.trees`), disegnati come modelli
+    leggeri (`src/presentation/trees_view.rs`): conifere, latifoglie e alberi secchi con i colori del bioma, con gli
+    stessi hash del JS per specie, taglia e rotazione. Ogni pezzo porta `TreePart` con la sua cella, per le regole
+    degli alberi (bloccano i veicoli, coprono, bruciano, cadono), che restano alla sessione principale.
+  - Non ancora portati: le regole delle pendenze `wgSlopes` (terrazze, pinnacoli, gradini: il rilievo del Rust resta
+    in metri decimali), i fili dei pali e le insegne (props), il bordo M10 che sgombera le porte, i ciuffi d'erba e
+    i sassi.
+  - Prova: suite `fast` verde (test nuovi in `tests/map_layout.rs`: la strada è continua dalla base alla fortezza,
+    non sale più di 1 m per cella, i guadi si passano a piedi), clippy pulito sui file nuovi. Confronto col JS:
+    distributori 3 su 40 mappe (JS 1 su 16), alberi 750-1.300 per mappa da 192 m (JS 950-2.900). Smoke su
+    foresta/rural: media 6,2 ms, p99 12,9 ms. Screenshot `production/qa/evidence/porting-mappe-d-strade-alberi.png`
+    (i quattro layout, seme 1955) e `porting-mappe-d-confronto-js.png` (foresta, JS accanto a Rust).
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

@@ -18,6 +18,7 @@ pub mod tankscreen;
 pub mod workshop;
 pub mod vehicle_model;
 pub mod soldier_model;
+pub mod trees_view;
 
 use std::{fmt::Write as _, fs};
 
@@ -124,6 +125,7 @@ impl Plugin for PresentationPlugin {
             .add_systems(Update, (hud::update_hud, hud::draw_battle, hud::end_of_mission))
             .add_systems(Last, hud::drive_mission_run)
             .add_plugins(interface::InterfacePlugin)
+            .add_plugins(trees_view::TreesViewPlugin)
             .init_resource::<ai_view::AiDebug>()
             .add_systems(Update, (ai_view::toggle_ai_debug, ai_view::draw_ai, ai_view::relay_radio))
             .add_systems(Last, ai_view::drive_ai_run)
