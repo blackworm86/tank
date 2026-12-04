@@ -1553,6 +1553,27 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   `camp_destroy_k`. Ai file di porting-mappe: il campo `camps` di `MapPick` e il suo uso in `place_sites`. Prova:
   `tests/camp_bunker.rs`, 2 test (i campi del SITREP con la loro casa, che cade sotto la soglia; senza settore resta
   il numero di prima); la corsa `RUSTLINE_AUTO_BUNKER=1` (`porting-campagna-bunker.png`, `-bunker-distrutto.png`).
+- **Il suono** (2026-12-04; giro dei "Non ancora": il Rust era muto). Dal JS @`35266ce` js/systems/sound.js e
+  index.html (`tone`, il muto su M), in src/presentation/sound.rs.
+  - **Come nel JS**: nessuna registrazione. Ogni suono è rumore (`hash2(i, 7, 9)`, un secondo) in un passa-basso
+    (il biquad di Web Audio, Q 1 dB) il cui taglio scende in modo esponenziale fino a 50 Hz, e/o un oscillatore
+    (sinusoide, quadra, triangolo); entrambi si spengono in modo esponenziale fino a un millesimo. I tredici tipi
+    del JS (cannon, boom, boomS, small, sniper, mg, rpg, mortar, crunch, radio, coin, lock, ready) sono resi una
+    volta all'avvio in clip mono a 44,1 kHz e suonati come `AudioPlayer` che si toglie da solo.
+  - **Volume**: `1 - distanza / 110 m` dal punto guardato dalla camera, niente sotto 0,02; il volume generale è
+    `core.volume` dei dati (0,5, il `tune.volume` del JS); al massimo 8 suoni avviati in un fotogramma. M toglie e
+    rimette il suono.
+  - **Chi suona**: si scrive un messaggio `Sfx { kind, at }`. La presentazione sente già da sola il colpo del
+    cannone (`Gun.shots`), il cannone in linea (`lock`) e il colpo caricato (`ready`), ogni proiettile delle
+    squadre e dei predoni (il tracciante ora sa chi ha sparato: la mitragliatrice `mg`, il cecchino `sniper`, gli
+    altri `small`; il coassiale e chi spara da un mezzo `mg`), ogni esplosione (`Blast`: proiettile o colpo AP
+    `boom`, razzo o granata `boomS`, il taglio del laser niente). I ruoli che suonano da mitragliatrice o da
+    cecchino sono in `[sound]`.
+  - **Agli altri**: i razzi e i mortai lanciati, la radio degli ordini, i rottami (`coin`), lo schiacciato e il
+    costruito (`crunch`) si scrivono dove succedono, nei file delle altre sessioni; mandata a ciascuna la riga.
+  - **Prova**: tests/sound.rs (il rumore è l'`hash2` del JS, valori da node; ogni suono dura la sua voce più
+    lunga e si spegne; il cannone più basso della mitragliatrice; la radio alla sua nota; la distanza, il tetto di
+    8, il muto; le esplosioni; il suono di ogni arma), viste fallire nove mutazioni.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

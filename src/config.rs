@@ -172,6 +172,8 @@ pub struct GameConfig {
     pub ai_run: crate::presentation::ai_view::AiRunCfg,
     /// The soldiers from their Blender models (visual parity V3b, src/presentation/soldier_model.rs).
     pub soldier_model: crate::presentation::soldier_model::SoldierModelCfg,
+    /// The sound (js/systems/sound.js, src/presentation/sound.rs).
+    pub sound: crate::presentation::sound::SoundCfg,
     /// The voxel materials, `[[material]]`.
     pub material: Vec<MaterialDef>,
 }

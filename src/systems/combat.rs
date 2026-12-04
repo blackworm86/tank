@@ -204,6 +204,9 @@ pub struct Tracer {
     pub to: Vec3,
     /// Who fired.
     pub side: Side,
+    /// Who fired it: (squad, man) in [`Infantry::squads`]; `usize::MAX` for the tank's coax, a vehicle's gunner or
+    /// the men aboard a transport. Its sound is his weapon's (src/presentation/sound.rs).
+    pub by: (usize, usize),
     /// Seconds since it was fired.
     pub age: f32,
 }
@@ -1635,7 +1638,7 @@ impl Battle {
                 let d = (at - from).length().min(c.coax_range_m);
                 let to = from + (at - from).normalize_or_zero() * d;
                 self.shots += 1;
-                self.tracers.push(Tracer { from, to, side: Side::Player, age: 0.0 });
+                self.tracers.push(Tracer { from, to, side: Side::Player, by: (usize::MAX, 0), age: 0.0 });
             }
         }
     }
@@ -1647,7 +1650,7 @@ impl Battle {
         let miss = |k: f32| Vec3::new((k - 0.5) * 3.0, (k - 0.5) * 1.2, (0.5 - k) * 3.0);
         let k = self.roll();
         let end = if round.hit { round.to } else { round.to + miss(k) };
-        self.tracers.push(Tracer { from: round.from, to: end, side: round.side, age: 0.0 });
+        self.tracers.push(Tracer { from: round.from, to: end, side: round.side, by: round.by, age: 0.0 });
         // Hit or not, it suppresses whoever it passes near (§7.1).
         if let Target::Man(s, _) = round.target {
             let side = inf.squads[s].side;

@@ -270,6 +270,8 @@ pub const LINKS: &[(&str, Src)] = &[
     ("fx.fire_occlude", Rule("fire.fx_fire_occlude")),
     // [fx]: the bullets' puffs, the high explosive's dust ring, the rockets' trails (visual parity V4c, js/systems/combat.js).
     ("fx.bullet_puff", Rule("fire.fx_bullet_puff")),
+    // [sound]: the master volume (js tune.volume).
+    ("sound.volume", Rule("core.volume")),
     ("fx.he_ring", Rule("fire.fx_he_ring")),
     ("fx.rocket_smoke", Rule("fire.fx_rocket_smoke")),
     // [render]: everything built is old, architecture rules A4/A7 (visual parity V5, js/structs.js structWeatherShader).
