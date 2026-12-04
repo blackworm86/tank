@@ -64,6 +64,8 @@ pub struct AiCfg {
     pub core_min: usize,
     /// The spacing of a core's wedge, metres: each row `slot_m` behind the one before and `slot_m` wider each side.
     pub slot_m: f32,
+    /// Raiders thinking in one step at most (§10, A7: the men in turn, 3-4 Hz); the others think a step later.
+    pub thinks: usize,
     /// A core's head waits while one of his men is more than this behind his slot, metres: the band arrives together.
     pub compact_m: f32,
     /// After its leader dies a band holds where it is for `lead_wait_s[0]` seconds at quality 1 down to

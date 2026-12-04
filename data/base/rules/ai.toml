@@ -86,6 +86,7 @@ ai_scouts = 2  # porting: ai.scouts; §4.1: a suspicious band sends 1-2 men to l
 ai_board_merge_m = 5.0  # porting: ai.board_merge_m; A1: two contacts closer than their errors + 5 m are one on the board (a proposal)
 ai_core_min = 4  # porting: ai.core_min; §5.2 (A2): two cores, fire base and manoeuvre, from 4 men
 ai_slot_m = 2.5  # porting: ai.slot_m; A2: the wedge's spacing (the infantry's 1.6 m ring and 0.65 m claim gap, with room to shoot past)
+ai_thinks = 3  # porting: ai.thinks; A7 (§10): raiders thinking in one step at most, the rest a step later (60 raiders at think_s 0.35-0.5 s need 2.4 a step at 60 Hz; the first turns of ten bands fell in the same steps)
 ai_compact_m = 6.0  # porting: ai.compact_m; A2: a core's head waits for a man 6 m behind his slot (a proposal)
 ai_lead_wait_s = [12.0, 3.0]  # porting: ai.lead_wait_s; §5.2: a new leader after 12 s (quality 1) to 3 s (quality 5), as the JS
 sup_mg_roles = ["mg", "r_mg"]  # porting: ai.sup.mg_roles
