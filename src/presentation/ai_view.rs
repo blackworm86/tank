@@ -601,17 +601,57 @@ fn set_ours(inf: &mut Infantry, map: &VoxelMap, battle: &Battle, b: usize, tank:
 
 /// The Horde's radio lines (design/enemy-ai.md §9, A4) into the HUD's radio log, each once, in the prototype's
 /// colours (bandai.js `say`): warnings of the enemy's moves in salmon, our men pinned in amber.
-pub fn relay_radio(battle: Option<Res<Battle>>, real: Res<Time<Real>>, mut log: ResMut<crate::presentation::interface::RadioLog>, mut last: Local<Option<f32>>) {
+pub fn relay_radio(battle: Option<Res<Battle>>, real: Res<Time<Real>>, mut log: ResMut<crate::presentation::interface::RadioLog>, mut heard: Local<(u64, u64)>) {
     let Some(b) = battle else { return };
-    // A new battle starts its clock again.
-    if last.is_some_and(|t| t > b.t) {
-        *last = None;
-    }
-    for l in b.radio.iter().filter(|l| last.is_none_or(|t| l.t > t)) {
+    for l in unheard(&b, &mut heard) {
         let col = if l.text.starts_with("Siamo") { Color::srgb_u8(0xe0, 0xa0, 0x70) } else { Color::srgb_u8(0xff, 0x9a, 0x7a) };
         log.say(&l.who, &l.text, col, real.elapsed_secs());
     }
-    if let Some(l) = b.radio.last() {
-        *last = Some(l.t.max(last.unwrap_or(f32::NEG_INFINITY)));
+}
+
+/// The battle's radio lines not yet passed on, oldest first. `heard` is (the battle's serial, the lines passed on so
+/// far): counted, not timed, since two frames can share a battle second; a new battle starts the count again.
+pub fn unheard<'a>(b: &'a Battle, heard: &mut (u64, u64)) -> Vec<&'a crate::systems::combat::Radio> {
+    if heard.0 != b.serial {
+        *heard = (b.serial, 0);
+    }
+    let new = b.radio_said.saturating_sub(heard.1).min(b.radio.len() as u64) as usize;
+    heard.1 = b.radio_said;
+    b.radio[b.radio.len() - new..].iter().collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn battle() -> Battle {
+        let cfg = GameConfig::load(std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("config/game.toml").as_path()).expect("config/game.toml loads");
+        Battle::new(&cfg.combat, 7)
+    }
+
+    #[test]
+    fn a_line_said_in_a_later_frame_at_the_same_battle_second_still_reaches_the_hud() {
+        let mut b = battle();
+        let mut heard = Default::default();
+        b.say("Radio", "Caricano!");
+        assert_eq!(unheard(&b, &mut heard).len(), 1);
+        // The next frame, no fixed step between: the battle's clock has not moved.
+        b.say("Squadra 1", "Siamo inchiodati!");
+        let next: Vec<&str> = unheard(&b, &mut heard).iter().map(|l| l.text.as_str()).collect();
+        assert_eq!(next, ["Siamo inchiodati!"]);
+        assert!(unheard(&b, &mut heard).is_empty(), "each line once");
+    }
+
+    #[test]
+    fn a_new_battle_is_heard_from_its_first_line() {
+        let mut b = battle();
+        let mut heard = Default::default();
+        for _ in 0..3 {
+            b.say("Radio", "Ripiegano!");
+        }
+        assert_eq!(unheard(&b, &mut heard).len(), 3);
+        let mut fresh = battle();
+        fresh.say("Radio", "Caricano!");
+        assert_eq!(unheard(&fresh, &mut heard).len(), 1, "a new battle's line is not taken for an old one");
     }
 }
