@@ -873,7 +873,12 @@ pub fn take_trigger(cat: Option<Res<Catalog>>, lo: Option<Res<Loadout>>, keys: O
 /// The world's parts a heavy weapon's shot touches.
 type Strike<'w> = (ResMut<'w, VoxelMap>, ResMut<'w, Debris>, ResMut<'w, Fx>, MessageWriter<'w, super::Blast>);
 /// The rest a heavy weapon's shot touches: the fires, the fog, new rounds, the sounds.
-type Aside<'w, 's> = (ResMut<'w, super::fire::Fires>, Option<Res<'w, super::fog::Fog>>, Commands<'w, 's>, Option<ResMut<'w, Messages<Sfx>>>);
+type Aside<'w, 's> = (
+    ResMut<'w, super::fire::Fires>,
+    Option<Res<'w, super::fog::Fog>>,
+    Commands<'w, 's>,
+    (Option<ResMut<'w, Messages<Sfx>>>, Option<ResMut<'w, crate::presentation::camera::CamShake>>),
+);
 /// The fight's parts a heavy weapon's shot touches.
 type Foes<'w> = (Option<ResMut<'w, Battle>>, Option<ResMut<'w, Infantry>>, Option<ResMut<'w, Hulls>>, Option<Res<'w, Mission>>);
 
@@ -887,7 +892,7 @@ pub fn fire_heavy(
     mut h: ResMut<Heavy>,
     (mut map, mut debris, mut fx, mut blasts): Strike,
     (mut battle, mut inf, mut hulls, mission): Foes,
-    (mut fires, fog, mut commands, mut sfx): Aside,
+    (mut fires, fog, mut commands, (mut sfx, mut shake)): Aside,
     mut gone: Local<Vec<(IVec3, u8)>>,
     mut q: Query<(&Tank, &mut Gun, &Sight)>,
 ) {
@@ -1055,6 +1060,10 @@ pub fn fire_heavy(
         h.lock_t = h.t + hc.how_lock;
         fx.muzzle(&cfg.fx, m, HOW_MUZZLE);
         hear(SfxKind::Cannon, tank.pos);
+        // js heavyweapons.js:239: the howitzer shakes the camera a full `shake`
+        if let Some(s) = shake.as_deref_mut() {
+            s.kick(cfg.camera_shake.shake_m);
+        }
         if let Some(b) = battle.as_deref_mut() {
             b.hear(NoiseKind::Gun, tank.pos);
         }
@@ -1154,6 +1163,10 @@ pub fn fire_heavy(
         RailStep::Fire(c) => {
             let Some(aim) = sight.aim else { return };
             hear(SfxKind::Cannon, tank.pos);
+            // js heavyweapons.js:150: the rail gun, 0.8 of it
+            if let Some(s) = shake.as_deref_mut() {
+                s.kick(cfg.camera_shake.shake_m * 0.8);
+            }
             let off = cfg.gun.muzzle_ahead_m + barrel;
             let m = Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + cfg.gun.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off);
             let r = gun.spread * aim.dist * 0.5;
