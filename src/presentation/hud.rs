@@ -731,17 +731,8 @@ pub fn draw_cards_and_log(
     Ok(())
 }
 
-/// The rounds, the exit (world gizmos, P5).
-pub fn draw_battle(cfg: Res<GameConfig>, battle: Option<Res<Battle>>, mission: Option<Res<Mission>>, map: Res<VoxelMap>, tanks: Query<&Tank>, mut gizmos: Gizmos) {
-    if let Some(b) = &battle {
-        for tr in &b.tracers {
-            let col = match tr.side {
-                Side::Player => Color::srgb(1.0, 0.88, 0.45),
-                Side::Raider => Color::srgb(1.0, 0.45, 0.25),
-            };
-            gizmos.line(tr.from, tr.to, col);
-        }
-    }
+/// The exit (a world gizmo, P5); the rounds are glowing rods since the visual parity V4 (tracer_view.rs).
+pub fn draw_battle(cfg: Res<GameConfig>, mission: Option<Res<Mission>>, map: Res<VoxelMap>, tanks: Query<&Tank>, mut gizmos: Gizmos) {
     if let Some(m) = &mission {
         let y = crate::systems::infantry::ground_y(&map, m.exit) + 0.15;
         let at = tanks.single().is_ok_and(|t| m.at_exit(t.pos));

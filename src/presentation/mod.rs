@@ -20,6 +20,8 @@ pub mod ordermenu;
 pub mod vehicle_model;
 pub mod soldier_model;
 pub mod trees_view;
+pub mod glow;
+pub mod tracer_view;
 
 use std::{fmt::Write as _, fs};
 
@@ -102,8 +104,6 @@ impl Plugin for PresentationPlugin {
                     tank_view::spawn_tank_model,
                     tank_view::pose_tank_model,
                     tank_view::show_shells,
-                    tank_view::spawn_flashes,
-                    tank_view::fade_flashes,
                     tank_view::draw_sight,
                     pieces_view::draw_pieces,
                     voxel_render::queue_voxel_uploads,
@@ -134,6 +134,12 @@ impl Plugin for PresentationPlugin {
             .add_systems(Last, (drive_shot_run, report_shots, drive_collapse_run, drive_fx_run));
         app.add_plugins(vehicle_model::VehicleModelPlugin);
         app.add_plugins(soldier_model::SoldierModelPlugin);
+        // Visual parity V4: the bloom, the shoulder, the lights of blasts and fires, the tracers and the muzzle flashes.
+        app.add_plugins(glow::GlowPlugin)
+            .init_resource::<tracer_view::Streaks>()
+            .add_systems(FixedUpdate, tracer_view::catch_rounds.after(crate::systems::PlaySet::Combat).before(crate::systems::PlaySet::Shells))
+            .add_systems(Update, (tracer_view::age_streaks, tracer_view::draw_tracers).chain())
+            .add_systems(Last, tracer_view::tracer_shot);
         app.add_systems(Last, map_view::drive_map_run)
             .add_systems(PostUpdate, map_view::place_map_camera.before(bevy::transform::TransformSystems::Propagate));
         if let Some(render) = app.get_sub_app_mut(RenderApp) {
