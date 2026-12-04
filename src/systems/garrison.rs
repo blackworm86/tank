@@ -20,9 +20,13 @@
 //!   gives up a door he cannot reach after `foe_bld_give` s, and leaves when the target goes past 1.4 × his reach
 //!   (a camp's and a fort's stay).
 //!
-//! Not yet: a squad of ours taking a building on its own (`ai_bld_level`), the rocket man's window (`rocket_window`),
-//! the attack from the windows on a target clicked (`fireFromBuilding`), a building's sector dragged from its side
-//! (`bldFacade`).
+//! - **Their own sense** ([`sense`]): a squad of ours fighting on its own (holding, or arrived), trained enough
+//!   (`ai_bld_level`), with raiders within 30 m, takes a free building within `ai_bld_range` by itself, at most every
+//!   `ai_sense_cd` s.
+//! - **An attack clicked** on a raider while inside ([`fire_from_building`]): they stay in and hit him from the
+//!   windows when one of them can; dragged onto a building, its sector starts from that side of it ([`facade`]).
+//! - **A rocket man** inside wants a window his rocket goes out of (`rocket_window`), and holds a rocket that would
+//!   strike a wall on its way ([`rocket_clear`]; the raiders' in crate::horde::trades).
 
 use std::collections::HashMap;
 
@@ -35,7 +39,8 @@ use super::{
     combat::{Battle, sees},
     fire::Fires,
     infantry::{Held, Infantry, InfantryCfg, OrderKind, Side, Soldier},
-    orders::{StormPhase, Task},
+    jobs::{JobRules, Jobs},
+    orders::{self, Sector, StormPhase, Task},
     pathing::{NavGrid, PathCfg},
 };
 use crate::{
@@ -105,6 +110,19 @@ pub struct GarrisonCfg {
     pub h_steep: f32,
     /// Seconds a squad walks to the door before it gives up (`order_walk_max`).
     pub walk_max_s: f32,
+    /// A rocket is launched only when its path is clear to within this of the target, metres (`rocket_clear_end`).
+    pub rocket_clear_end: f32,
+    /// Inside, the score of a window a rocket goes out of (`rocket_window`).
+    pub rocket_window: f32,
+    /// How far outside its wall a building's sector starts, metres (`bld_facade_out`).
+    pub facade_out_m: f32,
+    /// A squad of ours this trained (its men's average level, 0-9) takes a building on its own (`ai_bld_level`),
+    /// one this near (`ai_bld_range`), at most every `ai_sense_cd` seconds.
+    pub ai_level: f32,
+    /// See `ai_level`.
+    pub ai_range_m: f32,
+    /// See `ai_level`.
+    pub ai_sense_s: f32,
 }
 
 impl GarrisonCfg {
@@ -139,6 +157,12 @@ impl GarrisonCfg {
             h_off: 0.5,
             h_steep: 0.5,
             walk_max_s: 40.0,
+            rocket_clear_end: 2.0,
+            rocket_window: 6.0,
+            facade_out_m: 0.6,
+            ai_level: 4.0,
+            ai_range_m: 14.0,
+            ai_sense_s: 20.0,
         }
     }
 
@@ -160,6 +184,8 @@ const IN_OUT_M: f32 = 1.8;
 const IN_DOOR_M: f32 = 1.4;
 /// Seconds after his last shot a man counts as under fire (js garrisonStep: 6 s).
 const SHOT_S: f32 = 6.0;
+/// How near the raiders a squad of ours takes a building on its own (js `squadSense`: 30 m).
+const SENSE_FOES_M: f32 = 30.0;
 
 /// A building soldiers can enter (js world.js `registerBuilding`).
 #[derive(Clone, Debug, PartialEq)]
@@ -268,6 +294,26 @@ fn solid(map: &VoxelMap, x: f32, y: f32, z: f32) -> bool {
     matches!(map.world.get((x / v).floor() as i32, (y / v).floor() as i32, (z / v).floor() as i32).0, id if id != 0 && id != map.ids.water)
 }
 
+/// Where a man at `pos`, feet at `y`, launches a rocket at `t` (js unitstep.js `blastMuzzle`): 0.6 m toward it, risen
+/// over his cover, a standing muzzle.
+pub fn rocket_muzzle(pos: Vec2, y: f32, eye_m: f32, t: Vec2) -> Vec3 {
+    let d = (t - pos).normalize_or(Vec2::Y) * 0.6;
+    Vec3::new(pos.x + d.x, y + eye_m.max(1.5) - 0.2, pos.y + d.y)
+}
+
+/// Whether a rocket's straight path from `a` to `b` strikes nothing before the last `end_m` of it (js
+/// `blastLineClear`, 10 cm steps: a wall is 25 cm thick). A man inside sees through his building's walls (the windows,
+/// [`crate::systems::combat::sees`]), his rocket does not.
+pub fn rocket_clear(map: &VoxelMap, a: Vec3, b: Vec3, end_m: f32) -> bool {
+    let l = a.distance(b);
+    let stop = l - end_m;
+    let n = (stop / 0.1).ceil() as i32;
+    (1..=n).all(|i| {
+        let p = a.lerp(b, (i as f32 * 0.1).min(stop) / l);
+        !solid(map, p.x, p.y, p.z)
+    })
+}
+
 /// Whether a man can stand at spot `s` of `b`, `y` over its ground floor: a slab under his feet, room over it (js
 /// `bldStand`).
 pub fn stand(map: &VoxelMap, b: &Bld, s: Vec2, y: f32) -> bool {
@@ -301,6 +347,8 @@ pub struct Buildings {
     pub thrown: HashMap<usize, u32>,
     /// Flashbangs thrown (false) and gone off (true) since the sound last heard them, where.
     pub bangs: Vec<(Vec2, bool)>,
+    /// When each squad of ours last took a building on its own (js `senseT`).
+    pub sensed: HashMap<usize, f32>,
     /// A door a raider gave up, and when (js `bldNo`, `bldNoT`).
     refused: HashMap<(usize, usize), (usize, f32)>,
     tick: f32,
@@ -394,15 +442,21 @@ pub fn slot_for(bl: &mut Buildings, map: &VoxelMap, nav: &NavGrid, c: &GarrisonC
     }
     cand.sort_by(|a, b| b.2.total_cmp(&a.2));
     if let Some(t) = t {
+        // a rocket man wants a window his rocket goes out of, not one he only sees from (js iteration 170)
+        let rk = matches!(role, "at" | "r_rpg");
         let mut seen: HashMap<i32, u32> = HashMap::new();
         for cnd in &mut cand {
             let k = seen.entry((cnd.1 * 10.0) as i32).or_default();
             *k += 1;
-            if *k > 6 {
+            if *k > if rk { 12 } else { 6 } {
                 continue;
             }
-            if sees(nav, Vec3::new(cnd.0.x, bb.g + cnd.1 + 1.5, cnd.0.y), t) {
-                cnd.2 += 4.0;
+            if !sees(nav, Vec3::new(cnd.0.x, bb.g + cnd.1 + 1.5, cnd.0.y), t) {
+                continue;
+            }
+            cnd.2 += 4.0;
+            if rk && rocket_clear(map, rocket_muzzle(cnd.0, bb.g + cnd.1, 1.5, t.xz()), t, c.rocket_clear_end) {
+                cnd.2 += c.rocket_window;
             }
         }
         cand.sort_by(|a, b| b.2.total_cmp(&a.2));
@@ -438,6 +492,12 @@ pub fn threat(bl: &Buildings, inf: &Infantry, battle: &Battle, c: &GarrisonCfg, 
 /// Where a man of squad `s` in building `b` should face (js sectors.js `bldAim`): the threat, unless his squad holds
 /// a sector the threat is not in; then a point `look_m` / 2 along the sector.
 fn aim(inf: &Infantry, bl: &Buildings, c: &GarrisonCfg, b: usize, s: usize, t: Option<Vec3>) -> Option<Vec3> {
+    // an attack from the windows: the raider clicked (js iteration 124)
+    if let Task::Garrison { focus: Some((fs, fi)), .. } | Task::Garrisoned { focus: Some((fs, fi)), .. } = inf.squads[s].task
+        && let Some(f) = inf.squads.get(fs).and_then(|q| q.soldiers.get(fi)).filter(|f| f.on_field())
+    {
+        return Some(Vec3::new(f.pos.x, f.y + 1.15, f.pos.y));
+    }
     let Some(w) = inf.squads[s].sector.filter(|_| matches!(inf.squads[s].task, Task::Garrison { .. } | Task::Garrisoned { .. })) else { return t };
     if t.is_some_and(|t| w.holds(t.xz())) {
         return t;
@@ -528,9 +588,118 @@ pub fn order_garrison(inf: &mut Infantry, bl: &mut Buildings, map: &VoxelMap, cf
             m.go_to(nav, pc, out);
         }
     }
-    inf.squads[s].task = Task::Garrison { b, walked_s: 0.0 };
+    inf.squads[s].task = Task::Garrison { b, walked_s: 0.0, focus: None };
     inf.squads[s].tick = 0.0;
     Some("Entriamo nell'edificio!".into())
+}
+
+/// The middle of building `b`'s side that faces along `face`, `out` m outside its wall (js sectors.js `bldFacade`):
+/// where its men fire from on that side. One of four points, so the sector's apex moves only when the bearing swings
+/// round to another side.
+pub fn facade(b: &Bld, face: f32, out: f32) -> Vec2 {
+    let (s, c) = face.sin_cos();
+    let (hx, hz) = (b.w as f32 / 2.0, b.d as f32 / 2.0);
+    let m = b.centre();
+    if s.abs() * hz > c.abs() * hx { Vec2::new(m.x + s.signum() * (hx + out), m.y) } else { Vec2::new(m.x, m.y + c.signum() * (hz + out)) }
+}
+
+/// Squad `s` sent into building `b` from the order menu or a right click (js issueOrder `bAt`, `holdInPlace`): with a
+/// dragged bearing `face`, the sector to hold from that side of it ([`facade`]); dragged onto the building it already
+/// holds, those inside stay at their windows and take that side, the rest go in. Returns the radio's line.
+#[allow(clippy::too_many_arguments)]
+pub fn order_garrison_facing(inf: &mut Infantry, bl: &mut Buildings, map: &VoxelMap, cfg: &GameConfig, s: usize, b: usize, face: Option<f32>) -> Option<String> {
+    let c = &cfg.infantry.garrison;
+    let men = inf.squads[s].soldiers.iter().filter(|m| m.afoot()).count();
+    let inside = inf.squads[s].soldiers.iter().filter(|m| m.afoot() && m.held.is_some_and(|h| h.b == b)).count();
+    let line = match face {
+        Some(_) if inside > 0 && !bl.list.get(b)?.ruined => {
+            if inside == men {
+                inf.squads[s].task = Task::Garrisoned { b, focus: None };
+            } else {
+                order_garrison(inf, bl, map, cfg, s, b);
+            }
+            Some("Ricevuto, teniamo quel lato.".into())
+        }
+        _ => order_garrison(inf, bl, map, cfg, s, b),
+    };
+    if matches!(inf.squads[s].task, Task::Garrison { b: tb, .. } | Task::Garrisoned { b: tb, .. } if tb == b) {
+        inf.squads[s].sector = face.map(|f| Sector { at: facade(&bl.list[b], f, c.facade_out_m), face: f, arc: cfg.infantry.watch_arc_deg.to_radians() });
+        if face.is_some() {
+            bl.list[b].repos_t = f32::NEG_INFINITY;
+        }
+    }
+    line
+}
+
+/// An attack on raider `foe` given to squad `s` inside a building (js squads.js `fireFromBuilding`): when one of them
+/// can hit him from a window of it (within his weapon's reach, a clear line from where he is or from a place of his
+/// floor) they stay in and turn to him. The radio's line when so; none: out they go.
+pub fn fire_from_building(inf: &mut Infantry, bl: &mut Buildings, cfg: &GameConfig, s: usize, foe: (usize, usize)) -> Option<String> {
+    let held: Vec<(Vec2, f32, f32, usize)> = inf.squads[s]
+        .soldiers
+        .iter()
+        .filter(|m| m.alive())
+        .filter_map(|m| m.held.map(|h| (m.pos, h.y, cfg.role.get(m.role).map_or(0.0, |r| r.range_m), h.b)))
+        .collect();
+    let b = held.first()?.3;
+    let f = inf.squads.get(foe.0)?.soldiers.get(foe.1).filter(|f| f.on_field())?;
+    let t = Vec3::new(f.pos.x, f.y + cfg.combat.eye_m, f.pos.y);
+    let bb = bl.list.get(b)?;
+    let can = held.iter().any(|&(p, y, range, _)| {
+        p.distance(f.pos) <= range && (sees(&inf.nav, Vec3::new(p.x, y + cfg.combat.eye_m, p.y), t) || bb.slots.iter().any(|sl| sees(&inf.nav, Vec3::new(sl.x, y + 1.5, sl.y), t)))
+    });
+    if !can {
+        return None;
+    }
+    inf.squads[s].task = match inf.squads[s].task {
+        Task::Garrison { b, walked_s, .. } => Task::Garrison { b, walked_s, focus: Some(foe) },
+        _ => Task::Garrisoned { b, focus: Some(foe) },
+    };
+    bl.list[b].repos_t = f32::NEG_INFINITY;
+    Some("Bersaglio ricevuto: lo colpiamo da qui.".into())
+}
+
+/// A squad of ours fighting on its own (holding, or arrived; not following the tank, no sector), trained enough
+/// (`ai_level`), with raiders within 30 m, takes the nearest free building with room for all its men whose door is
+/// within `ai_range_m` (js tactics.js `squadSense`), at most every `ai_sense_s` seconds. `jobs`: the soldiers' ladder.
+pub fn sense(inf: &mut Infantry, bl: &mut Buildings, map: &VoxelMap, cfg: &GameConfig, battle: &mut Battle, jobs: &JobRules) {
+    let c = &cfg.infantry.garrison;
+    let now = battle.t;
+    if battle.tank_hp <= 0.0 {
+        return;
+    }
+    for s in 0..inf.squads.len() {
+        let q = &inf.squads[s];
+        if q.side != Side::Player || q.ward || q.follows || q.sector.is_some() || q.task != Task::Free || !q.stops.is_empty() || !orders::arrived(q) {
+            continue;
+        }
+        if bl.sensed.get(&s).is_some_and(|&t| now - t < c.ai_sense_s) || !battle.fighting(s, SHOT_S) {
+            continue;
+        }
+        let men: Vec<&Soldier> = q.soldiers.iter().filter(|m| m.afoot()).collect();
+        if men.is_empty() {
+            continue;
+        }
+        let level = men.iter().map(|m| jobs.soldier_level(cfg.role.get(m.role).map_or("rifle", |r| r.id.as_str()), m.job.rank) as f32).sum::<f32>() / men.len() as f32;
+        if level < c.ai_level {
+            continue;
+        }
+        let mid = men.iter().map(|m| m.pos).sum::<Vec2>() / men.len() as f32;
+        let foes = inf.squads.iter().filter(|o| o.side == Side::Raider).flat_map(|o| o.soldiers.iter()).any(|f| f.on_field() && f.pos.distance(mid) < SENSE_FOES_M);
+        if !foes {
+            continue;
+        }
+        let n = men.len();
+        let best = (0..bl.list.len())
+            .filter(|&b| !bl.list[b].ruined && bl.list[b].cap.saturating_sub(bl.list[b].occ.len()) >= n && bl.list[b].out.distance(mid) < c.ai_range_m)
+            .min_by(|&a, &b| bl.list[a].out.distance(mid).total_cmp(&bl.list[b].out.distance(mid)));
+        if let Some(b) = best {
+            bl.sensed.insert(s, now);
+            order_garrison(inf, bl, map, cfg, s, b);
+            let name = inf.squads[s].name.clone();
+            battle.say(&name, "Prendiamo quell'edificio!");
+        }
+    }
 }
 
 /// Squad `s` storms building `b` (js `orderStorm`): to the door, a flashbang in, then in. Returns the radio's line.
@@ -563,8 +732,8 @@ fn squads_upkeep(inf: &mut Infantry, bl: &mut Buildings, map: &VoxelMap, cfg: &G
         if inf.squads[s].side != Side::Player || !matches!(inf.squads[s].task, Task::Garrison { .. } | Task::Storm { .. }) {
             continue;
         }
-        if let Task::Garrison { b, walked_s } = inf.squads[s].task {
-            inf.squads[s].task = Task::Garrison { b, walked_s: walked_s + dt };
+        if let Task::Garrison { b, walked_s, focus } = inf.squads[s].task {
+            inf.squads[s].task = Task::Garrison { b, walked_s: walked_s + dt, focus };
         }
         inf.squads[s].tick -= dt;
         if inf.squads[s].tick > 0.0 {
@@ -578,7 +747,7 @@ fn squads_upkeep(inf: &mut Infantry, bl: &mut Buildings, map: &VoxelMap, cfg: &G
             continue;
         }
         match inf.squads[s].task {
-            Task::Garrison { b, walked_s } => {
+            Task::Garrison { b, walked_s, focus } => {
                 if walked_s > c.walk_max_s {
                     inf.squads[s].task = Task::Free;
                     battle.say(&name, "Non riusciamo a entrare: ci fermiamo qui.");
@@ -610,7 +779,7 @@ fn squads_upkeep(inf: &mut Infantry, bl: &mut Buildings, map: &VoxelMap, cfg: &G
                     inf.squads[s].task = Task::Free;
                     battle.say(&name, "Dentro non c'è più posto.");
                 } else if left == 0 {
-                    inf.squads[s].task = Task::Garrisoned { b };
+                    inf.squads[s].task = Task::Garrisoned { b, focus };
                     battle.say(&name, "Dentro! Teniamo l'edificio.");
                 }
             }
@@ -633,7 +802,7 @@ fn squads_upkeep(inf: &mut Infantry, bl: &mut Buildings, map: &VoxelMap, cfg: &G
                             enter(inf, bl, map, cfg, battle, b, (s, i));
                         }
                     }
-                    inf.squads[s].task = if inf.squads[s].soldiers.iter().any(|m| m.alive() && m.held.is_some_and(|h| h.b == b)) { Task::Garrisoned { b } } else { Task::Free };
+                    inf.squads[s].task = if inf.squads[s].soldiers.iter().any(|m| m.alive() && m.held.is_some_and(|h| h.b == b)) { Task::Garrisoned { b, focus: None } } else { Task::Free };
                     battle.say(&name, "Edificio preso!");
                     continue;
                 }
@@ -948,9 +1117,24 @@ fn setup(cfg: Res<GameConfig>, map: Option<Res<VoxelMap>>, land: Option<Res<MapL
 
 /// Each fixed step: the flashbangs, our squads going in or storming, and every `tick_s` the raiders taking buildings
 /// and the buildings held.
-fn step(cfg: Res<GameConfig>, time: Res<Time>, map: Option<Res<VoxelMap>>, fires: Option<Res<Fires>>, mut bl: ResMut<Buildings>, inf: Option<ResMut<Infantry>>, battle: Option<ResMut<Battle>>) {
+#[allow(clippy::too_many_arguments)]
+fn step(
+    cfg: Res<GameConfig>,
+    time: Res<Time>,
+    map: Option<Res<VoxelMap>>,
+    fires: Option<Res<Fires>>,
+    mut bl: ResMut<Buildings>,
+    inf: Option<ResMut<Infantry>>,
+    battle: Option<ResMut<Battle>>,
+    jobs: Option<Res<Jobs>>,
+) {
     let (Some(map), Some(mut inf), Some(mut battle)) = (map, inf, battle) else { return };
     tick(&mut inf, &mut bl, &map, fires.as_deref(), &cfg, &mut battle, time.delta_secs());
+    if let Some(j) = jobs.filter(|j| j.ready)
+        && !bl.list.is_empty()
+    {
+        sense(&mut inf, &mut bl, &map, &cfg, &mut battle, &j.rules);
+    }
 }
 
 /// One step of `dt` seconds of the buildings (the fixed step's [`GarrisonPlugin`] system, callable alone): the
@@ -987,6 +1171,17 @@ mod tests {
 
     fn rec(w: i32, d: i32, door: [i32; 2]) -> plot::Building {
         plot::Building { x0: 10, z0: 20, w, d, g: 2, floors: 2, door }
+    }
+
+    #[test]
+    fn a_sector_dragged_on_a_building_starts_from_the_side_its_bearing_crosses() {
+        // Arrange: a house 6 m along x, 4 m along z, its corner at (10, 20): its centre (13, 22)
+        let b = Bld::new(&rec(6, 4, [0, 1]), 6).expect("a building");
+        // Act / Assert: north (+z), east (+x), a bearing nearer the long side's corner, south-west (js bldFacade)
+        assert_eq!(facade(&b, 0.0, 0.6), Vec2::new(13.0, 24.6));
+        assert_eq!(facade(&b, std::f32::consts::FRAC_PI_2, 0.6), Vec2::new(16.6, 22.0));
+        assert_eq!(facade(&b, 0.9, 0.6), Vec2::new(13.0, 24.6), "past 3 : 2 the long side faces it");
+        assert_eq!(facade(&b, -2.5, 0.6), Vec2::new(13.0, 19.4));
     }
 
     #[test]

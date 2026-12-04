@@ -145,7 +145,7 @@ pub fn garrison_for_closeup(
             garrison::enter(&mut inf, &mut bl, &map, &cfg, battle, b, (0, i));
         }
     }
-    inf.squads[0].task = Task::Garrisoned { b };
+    inf.squads[0].task = Task::Garrisoned { b, focus: None };
     inf.pick(Some(0), false);
     println!("rustline presidio: integrità prima {hp:?}");
     let h = &bl.list[b];

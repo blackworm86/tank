@@ -10,10 +10,12 @@ use std::path::PathBuf;
 use bevy::math::{Vec2, Vec3};
 use rustline::{
     config::GameConfig,
+    content::data::load,
     systems::{
         combat::{Battle, sees},
         garrison::{self, Buildings},
         infantry::{Infantry, Side, Soldier, Squad, ground_y},
+        jobs::JobRules,
         orders::Task,
         pathing::NavGrid,
     },
@@ -76,7 +78,7 @@ fn a_squad_sent_in_takes_places_inside_sees_from_the_windows_and_comes_out_by_th
     run(&cfg, &map, &mut inf, &mut bl, &mut battle, 30.0, |inf| matches!(inf.squads[0].task, Task::Garrisoned { .. }));
     // Assert: all in, each at his own place in the footprint, standing on a floor of the house
     assert_eq!(line.as_deref(), Some("Entriamo nell'edificio!"));
-    assert_eq!(inf.squads[0].task, Task::Garrisoned { b }, "the squad holds the house");
+    assert_eq!(inf.squads[0].task, Task::Garrisoned { b, focus: None }, "the squad holds the house");
     assert!(said(&battle, "Dentro! Teniamo l'edificio."));
     let h = &bl.list[b];
     assert_eq!(h.occ.len(), n);
@@ -121,7 +123,7 @@ fn a_house_that_loses_its_walls_throws_its_men_out_hurt_and_takes_nobody_again()
     for i in 0..inf.squads[0].soldiers.len() {
         garrison::enter(&mut inf, &mut bl, &map, &cfg, &battle, b, (0, i));
     }
-    inf.squads[0].task = Task::Garrisoned { b };
+    inf.squads[0].task = Task::Garrisoned { b, focus: None };
     let hp0: Vec<f32> = inf.squads[0].soldiers.iter().map(|m| m.hp).collect();
     // Act: its walls blown away (the whole footprint, from its ground floor up), then a check
     let (h, v) = (&bl.list[b], map.voxel_m);
@@ -201,4 +203,152 @@ fn a_trained_raider_pinning_takes_a_free_house_near_him_and_leaves_it_when_his_t
     run(&cfg, &map, &mut inf, &mut bl, &mut battle, 1.5, |_| false);
     // Assert: he came out
     assert!(inf.squads[s].soldiers[0].held.is_none() && bl.list[b].occ.is_empty(), "out of the house");
+}
+
+/// A raider rifleman put at `at` as squad `inf.squads.len()`.
+fn raider_at(cfg: &GameConfig, map: &VoxelMap, inf: &mut Infantry, at: Vec2) -> usize {
+    let role = cfg.role.iter().position(|r| r.id == "r_rifle").expect("r_rifle");
+    inf.squads.push(Squad::new(Side::Raider, vec![Soldier::new(role, at, ground_y(map, at), 0.0, cfg.enemy.hp)]));
+    inf.squads.len() - 1
+}
+
+/// The squad inside house `b`, holding it.
+fn inside(cfg: &GameConfig, map: &VoxelMap, inf: &mut Infantry, bl: &mut Buildings, battle: &Battle, b: usize) {
+    for i in 0..inf.squads[0].soldiers.len() {
+        garrison::enter(inf, bl, map, cfg, battle, b, (0, i));
+    }
+    inf.squads[0].task = Task::Garrisoned { b, focus: None };
+}
+
+#[test]
+fn an_attack_clicked_on_a_raider_one_of_them_can_hit_from_a_window_keeps_them_in_and_turned_to_him() {
+    // Arrange: the squad inside, a raider 12 m out of the door one of them sees
+    let (cfg, map, land) = setup();
+    let mut bl = Buildings::new(&map, &land.buildings, &cfg.infantry.garrison);
+    let b = house(&cfg, &map, &bl);
+    let mut inf = squad_by(&cfg, &map, &bl, b);
+    let battle = Battle::new(&cfg.combat, 7);
+    inside(&cfg, &map, &mut inf, &mut bl, &battle, b);
+    let away = (bl.list[b].out - bl.list[b].centre()).normalize_or(Vec2::Y);
+    let at = bl.list[b].out + away * 12.0;
+    let r = raider_at(&cfg, &map, &mut inf, at);
+    // Act
+    let line = garrison::fire_from_building(&mut inf, &mut bl, &cfg, 0, (r, 0));
+    // Assert: they stay in, the raider their focus (the fight fires on him first: Task::foe)
+    assert_eq!(line.as_deref(), Some("Bersaglio ricevuto: lo colpiamo da qui."));
+    assert_eq!(inf.squads[0].task, Task::Garrisoned { b, focus: Some((r, 0)) });
+    assert_eq!(inf.squads[0].task.foe(), Some((r, 0)));
+    assert!(inf.squads[0].soldiers.iter().all(|m| m.held.is_some()), "nobody came out");
+    // Act: the same raider far out of every weapon's reach
+    let far = bl.list[b].out + away * 400.0;
+    inf.squads[r].soldiers[0].pos = far;
+    inf.squads[0].task = Task::Garrisoned { b, focus: None };
+    // Assert: none can, so the order goes on as an attack (out they go, orders.rs)
+    assert_eq!(garrison::fire_from_building(&mut inf, &mut bl, &cfg, 0, (r, 0)), None);
+    assert_eq!(inf.squads[0].task, Task::Garrisoned { b, focus: None });
+}
+
+#[test]
+fn a_bearing_dragged_onto_a_house_holds_the_side_it_points_to_from_outside_that_wall() {
+    // Arrange: the squad out of the house
+    let (cfg, map, land) = setup();
+    let mut bl = Buildings::new(&map, &land.buildings, &cfg.infantry.garrison);
+    let b = house(&cfg, &map, &bl);
+    let mut inf = squad_by(&cfg, &map, &bl, b);
+    let battle = Battle::new(&cfg.combat, 7);
+    let h = bl.list[b].clone();
+    let c = h.centre();
+    let out = cfg.infantry.garrison.facade_out_m;
+    // Act: sent in with a bearing toward +x
+    let line = garrison::order_garrison_facing(&mut inf, &mut bl, &map, &cfg, 0, b, Some(std::f32::consts::FRAC_PI_2));
+    // Assert: in they go, the sector from the middle of the east wall, just outside it
+    assert_eq!(line.as_deref(), Some("Entriamo nell'edificio!"));
+    assert!(matches!(inf.squads[0].task, Task::Garrison { b: tb, .. } if tb == b));
+    let w = inf.squads[0].sector.expect("a sector");
+    assert!(w.at.distance(Vec2::new(c.x + h.w as f32 / 2.0 + out, c.y)) < 1e-4, "from the east wall: {}", w.at);
+    // Act: inside, a bearing toward -z dragged onto the same house
+    inside(&cfg, &map, &mut inf, &mut bl, &battle, b);
+    let line = garrison::order_garrison_facing(&mut inf, &mut bl, &map, &cfg, 0, b, Some(std::f32::consts::PI));
+    // Assert: they stay at their windows and take the south side
+    assert_eq!(line.as_deref(), Some("Ricevuto, teniamo quel lato."));
+    assert_eq!(inf.squads[0].task, Task::Garrisoned { b, focus: None });
+    let w = inf.squads[0].sector.expect("a sector");
+    assert!(w.at.distance(Vec2::new(c.x, c.y - h.d as f32 / 2.0 - out)) < 1e-4, "from the south wall: {}", w.at);
+    assert!(inf.squads[0].soldiers.iter().all(|m| m.held.is_some_and(|x| x.b == b)), "nobody came out");
+    // Act: sent in without a bearing: no sector
+    garrison::order_garrison_facing(&mut inf, &mut bl, &map, &cfg, 0, b, None);
+    assert_eq!(inf.squads[0].sector, None);
+}
+
+#[test]
+fn a_trained_squad_fighting_on_its_own_takes_a_free_house_near_it_and_a_green_one_does_not() {
+    // Arrange: the squad of riflemen 6 m out of a house's door, a raider 20 m past it, the squad under fire
+    let (cfg, map, land) = setup();
+    let jobs = JobRules::from_content(&load(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data")).expect("data/ loads").0);
+    let rifle = cfg.role.iter().position(|r| r.id == "rifle").expect("rifle");
+    for rank in [0, 1] {
+        let mut bl = Buildings::new(&map, &land.buildings, &cfg.infantry.garrison);
+        let b = house(&cfg, &map, &bl);
+        let mut inf = squad_by(&cfg, &map, &bl, b);
+        let mut battle = Battle::new(&cfg.combat, 7);
+        let away = (bl.list[b].out - bl.list[b].centre()).normalize_or(Vec2::Y);
+        raider_at(&cfg, &map, &mut inf, bl.list[b].out + away * 26.0);
+        let q = &mut inf.squads[0];
+        (q.follows, q.sector, q.task) = (false, None, Task::Free);
+        for m in &mut q.soldiers {
+            (m.role, m.job.rank) = (rifle, rank);
+            m.path.clear();
+        }
+        let (p0, y0) = (inf.squads[0].soldiers[0].pos, inf.squads[0].soldiers[0].y);
+        battle.blast_side(&cfg.ai, &mut inf, Side::Player, Vec3::new(p0.x, y0 + 0.9, p0.y), 0.5, 0.0, p0);
+        // Act
+        garrison::sense(&mut inf, &mut bl, &map, &cfg, &mut battle, &jobs);
+        // Assert: a rifleman of rank 1 is at level 4 (ai_bld_level): in; of rank 0, level 3: not
+        let took = matches!(inf.squads[0].task, Task::Garrison { .. });
+        assert_eq!(took, rank == 1, "rank {rank}: {:?}", inf.squads[0].task);
+        assert_eq!(said(&battle, "Prendiamo quell'edificio!"), rank == 1);
+        if took {
+            // Act: again at once: nothing new before ai_sense_cd
+            inf.squads[0].task = Task::Free;
+            garrison::sense(&mut inf, &mut bl, &map, &cfg, &mut battle, &jobs);
+            assert_eq!(inf.squads[0].task, Task::Free, "not again within {} s", cfg.infantry.garrison.ai_sense_s);
+        }
+    }
+}
+
+#[test]
+fn a_rocket_man_inside_takes_a_window_his_rocket_goes_out_of() {
+    // Arrange: the first house and threat 12 m off it (one of 8 bearings) where the place a rocket man would take for
+    // the height and the line of sight alone has a wall in his rocket's way, while another of its places has none
+    let (cfg, map, land) = setup();
+    let mut bl = Buildings::new(&map, &land.buildings, &cfg.infantry.garrison);
+    let b0 = house(&cfg, &map, &bl);
+    let inf = squad_by(&cfg, &map, &bl, b0);
+    let c = &cfg.infantry.garrison;
+    let mut no_bonus = c.clone();
+    no_bonus.rocket_window = 0.0;
+    let m = &inf.squads[0].soldiers[0];
+    let clear = |b: &garrison::Bld, (s, y): (Vec2, f32), t: Vec3| garrison::rocket_clear(&map, garrison::rocket_muzzle(s, b.g + y, 1.5, Vec2::new(t.x, t.z)), t, c.rocket_clear_end);
+    let mut case = None;
+    let houses: Vec<usize> = (0..bl.list.len()).filter(|&b| bl.list[b].cap >= 3 && !bl.list[b].ruined).collect();
+    'find: for b in houses {
+        for k in 0..8 {
+            let h = bl.list[b].clone();
+            let a = k as f32 * std::f32::consts::TAU / 8.0;
+            let tp = h.centre() + Vec2::new(a.sin(), a.cos()) * (h.w.max(h.d) as f32 / 2.0 + 12.0);
+            let t = Vec3::new(tp.x, ground_y(&map, tp) + 1.15, tp.y);
+            let without = garrison::slot_for(&mut bl, &map, &inf.nav, &no_bonus, b, m, "at", 0, Some(t), &[], 0.0);
+            let levels = bl.levels(&map, b, 0.0);
+            let some = h.slots.iter().any(|&sl| levels.iter().any(|&y| garrison::stand(&map, &h, sl, y) && clear(&h, (sl, y), t)));
+            if !clear(&h, without, t) && some {
+                case = Some((b, t, without));
+                break 'find;
+            }
+        }
+    }
+    let (b, t, without) = case.expect("a house and a bearing where the rocket's window matters");
+    // Act
+    let with = garrison::slot_for(&mut bl, &map, &inf.nav, c, b, m, "at", 0, Some(t), &[], 0.0);
+    // Assert: with rocket_window he takes a place his rocket goes out of
+    assert!(clear(&bl.list[b], with, t), "his rocket goes out of his window: {with:?} (without the bonus {without:?})");
 }
