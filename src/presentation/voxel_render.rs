@@ -40,7 +40,8 @@ use crate::{
     config::GameConfig,
     world::{
         VoxelMap,
-        brickmap::{B, Cell, VoxelWorld},
+        brickmap::{B, Cell, VoxelKind, VoxelWorld},
+        fine::FM_NAMES,
     },
 };
 
@@ -118,7 +119,35 @@ pub struct RenderCfg {
     pub water_absorb_m: f32,
     /// Most changed bricks written to the GPU a frame; the rest wait for the next (DESIGN.md section 7 of the spike).
     pub max_bricks_per_frame: usize,
+    /// Architecture rules A4/A7, everything built is old (visual parity V5, js/structs.js structWeatherShader): how
+    /// worn it looks, stains, dust on top, wood gone grey (data/ world.struct_wear).
+    pub struct_wear: f32,
+    /// How much of the metal is rust, and its orange runs (data/ world.struct_rust).
+    pub struct_rust: f32,
+    /// Dark streaks running down the walls (data/ world.struct_streak).
+    pub struct_streak: f32,
+    /// Damp and dirt at the foot of the walls, the first 1.8 m (data/ world.struct_grime).
+    pub struct_grime: f32,
+    /// How much each 25 cm cell differs from the next (data/ world.struct_cellvar).
+    pub struct_cellvar: f32,
+    /// Plaster flaking off to the brick under it (data/ world.struct_peel).
+    pub struct_peel: f32,
+    /// How faded and grey the colours are (data/ world.struct_dull).
+    pub struct_dull: f32,
 }
+
+/// js/structs.js structWeatherShader `uBrick`: the brick that shows where the plaster has flaked off, sRGB.
+pub const BRICK_UNDER: u32 = 0x6e4a3c;
+/// js/structs.js structWeatherShader `uDust`: the dust on what faces up, sRGB.
+pub const DUST: u32 = 0x857560;
+/// The palette's tag (w) of natural ground; built materials carry `TAG_BUILT` + their fine material's index.
+pub const TAG_NATURAL: f32 = 1.0;
+/// See `TAG_NATURAL`. Water and the ids not defined carry 0.
+pub const TAG_BUILT: f32 = 2.0;
+/// The foot texture's value where no ground is known: so low that no wall is near it (no damp, no dirt).
+pub const NO_FOOT: f32 = -1.0e4;
+/// The foot texture's texel, metres.
+pub const FOOT_M: f32 = 1.0;
 
 /// The shader's uniform block. Field order and types match `VoxelParams` in voxel_env_world.wesl.
 #[derive(ShaderType, Clone, Debug)]
@@ -152,6 +181,69 @@ pub struct VoxelParams {
     /// The lights blasts and fires throw (visual parity V4, js/particles.js PFX.lights), two rows a light: where it is,
     /// metres, and how far it reaches (xyz, w); its light, linear, × strength / π (rgb). Strength 0: off.
     pub lamps: [Vec4; 8],
+    /// The weathering of what is built (visual parity V5): wear (x), rust (y), streaks (z), grime at the foot (w).
+    pub weather: Vec4,
+    /// ... each cell's variation (x), plaster flaking (y), dullness (z), the foot texture's texel in metres (w).
+    pub weather_b: Vec4,
+    /// The brick under flaked plaster, linear (rgb).
+    pub brick_under: Vec4,
+    /// The dust on what faces up, linear (rgb).
+    pub dust: Vec4,
+}
+
+/// The palette's tag (w) of a material (visual parity V5): `TAG_NATURAL` for natural ground; for what is built,
+/// `TAG_BUILT` + the JS fine material index of its base (js/structs.js `FM`: the weathering knows plaster, metal, wood
+/// and tiles by it; a building's own shade, `PLAST~d9a55a`, is its base's; 0 for a base the JS does not have); 0 for
+/// water and the ids not defined.
+///
+/// ```
+/// use rustline::presentation::voxel_render::{TAG_BUILT, palette_tag};
+/// use rustline::world::brickmap::VoxelKind;
+/// assert_eq!(palette_tag(VoxelKind::Built, "PLAST~d9a55a"), TAG_BUILT + 3.0);
+/// assert_eq!(palette_tag(VoxelKind::Built, "STEEL"), TAG_BUILT + 22.0);
+/// assert_eq!(palette_tag(VoxelKind::Natural, "SAND"), 1.0);
+/// assert_eq!(palette_tag(VoxelKind::Empty, "WATER"), 0.0);
+/// ```
+pub fn palette_tag(kind: VoxelKind, name: &str) -> f32 {
+    match kind {
+        VoxelKind::Natural => TAG_NATURAL,
+        VoxelKind::Built => {
+            let base = name.split('~').next().unwrap_or_default();
+            TAG_BUILT + FM_NAMES.iter().position(|n| !n.is_empty() && *n == base).unwrap_or(0) as f32
+        }
+        VoxelKind::Empty => 0.0,
+    }
+}
+
+/// Where the foot of what is built stands, per `FOOT_M` of the map (visual parity V5: the damp and the dirt rise from
+/// it, js/structs.js `aSt.y`, a structure's ground `S.g`): the top of the foundation of the zone over it, else the
+/// relief's ground (`ground`: its cells a side and its heights, metres, [`crate::world::relief::Relief`] `n` and
+/// `hf`), metres; `NO_FOOT`
+/// where neither is known. Size in texels (x, z), then the values row by row.
+pub fn foot_heights(map: &VoxelMap, ground: Option<(usize, &[f32])>) -> (UVec2, Vec<f32>) {
+    let [nx, _, nz] = map.world.dims();
+    let vm = map.voxel_m;
+    let (w, d) = (((nx as f32 * vm) / FOOT_M).ceil() as u32, ((nz as f32 * vm) / FOOT_M).ceil() as u32);
+    let size_m = nx as f32 * vm;
+    let mut out = Vec::with_capacity((w * d) as usize);
+    for j in 0..d {
+        for i in 0..w {
+            let (x, z) = ((i as f32 + 0.5) * FOOT_M, (j as f32 + 0.5) * FOOT_M);
+            let (vx, vz) = ((x / vm).floor() as i32, (z / vm).floor() as i32);
+            let zone = map.zones.iter().find(|zn| (zn.lo[0]..zn.hi[0]).contains(&vx) && (zn.lo[2]..zn.hi[2]).contains(&vz));
+            let below = ground.filter(|(n, hf)| *n > 0 && hf.len() == n * n).map(|(n, hf)| {
+                let cell = size_m / n as f32;
+                let (ri, rj) = (((x / cell) as usize).min(n - 1), ((z / cell) as usize).min(n - 1));
+                hf[ri + n * rj]
+            });
+            out.push(match (zone, below) {
+                (Some(zn), _) => zn.base as f32 * vm,
+                (None, Some(g)) => g,
+                (None, None) => NO_FOOT,
+            });
+        }
+    }
+    (UVec2::new(w, d), out)
 }
 
 /// The light of the scene (js/view.js:31-36, js/biomes.js applyBiomeView): the `[render]` values, or a biome map's.
@@ -212,6 +304,9 @@ pub struct VoxelMaterial {
     /// The values.
     #[uniform(2)]
     pub params: VoxelParams,
+    /// Where the foot of what is built stands, metres, a texel each `FOOT_M` ([`foot_heights`], visual parity V5).
+    #[texture(3, sample_type = "float", filterable = false)]
+    pub foot: Handle<Image>,
 }
 
 impl Material for VoxelMaterial {
@@ -308,8 +403,9 @@ pub fn voxel_params(map: &VoxelMap, cfg: &RenderCfg, ad: UVec3, lights: &Lights,
     let colors = map.materials.colors();
     let kinds = map.materials.kinds(map.ids.water);
     let mut palette = [Vec4::ZERO; 256];
-    for ((p, &c), kind) in palette.iter_mut().zip(&colors).zip(kinds) {
-        *p = linear_rgb(c).extend(if kind == crate::world::brickmap::VoxelKind::Natural { 1.0 } else { 0.0 });
+    for (id, ((p, &c), kind)) in palette.iter_mut().zip(&colors).zip(kinds).enumerate() {
+        let name = map.materials.get(id as u8).map(|d| d.name.as_str()).unwrap_or_default();
+        *p = linear_rgb(c).extend(palette_tag(kind, name));
     }
     VoxelParams {
         dims: UVec4::new(x, y, z, B as u32),
@@ -326,6 +422,10 @@ pub fn voxel_params(map: &VoxelMap, cfg: &RenderCfg, ad: UVec3, lights: &Lights,
         water: Vec4::new(f32::from(map.ids.water), cfg.water_clear, cfg.water_absorb_m * vm, 0.0),
         palette,
         lamps: [Vec4::ZERO; 8],
+        weather: Vec4::new(cfg.struct_wear, cfg.struct_rust, cfg.struct_streak, cfg.struct_grime),
+        weather_b: Vec4::new(cfg.struct_cellvar, cfg.struct_peel, cfg.struct_dull, FOOT_M),
+        brick_under: linear_rgb(BRICK_UNDER).extend(0.0),
+        dust: linear_rgb(DUST).extend(0.0),
     }
 }
 
@@ -370,7 +470,16 @@ pub fn spawn_world_view(
         u.max_bricks_per_frame = r.max_bricks_per_frame;
     }
     let fog = fog_range(r, cfg.camera.start_dist_m);
-    let material = materials.add(VoxelMaterial { grid, atlas, params: voxel_params(&map, r, ad, &lights, cfg.relief.water_level_m as f32, fog) });
+    let (fd, feet) = foot_heights(&map, land.as_ref().map(|l| (l.land.n, &l.land.hf[..])));
+    let foot = images.add(Image::new(
+        Extent3d { width: fd.x, height: fd.y, depth_or_array_layers: 1 },
+        TextureDimension::D2,
+        feet.iter().flat_map(|f| f.to_le_bytes()).collect(),
+        TextureFormat::R32Float,
+        RenderAssetUsages::RENDER_WORLD,
+    ));
+    let params = voxel_params(&map, r, ad, &lights, cfg.relief.water_level_m as f32, fog);
+    let material = materials.add(VoxelMaterial { grid, atlas, params, foot });
     let size = Vec3::from_array(map.world.dims().map(|d| d as f32)) * map.voxel_m;
     commands.spawn((
         Mesh3d(meshes.add(Cuboid::from_size(size))),
@@ -598,6 +707,39 @@ mod tests {
         let l = Lights::of(&cfg.render, Some(ice));
         assert_eq!((l.sun_color, l.hemi_sky, l.hemi_ground), (ice.sun_color, ice.hemi_sky, ice.hemi_ground));
         assert!((l.sun_k - ice.sun_k as f32).abs() < 1e-6 && (l.hemi_k - ice.hemi_k as f32).abs() < 1e-6);
+    }
+
+    /// A map 8 m square of air, with a building's zone over x and z 2-4 m whose foundation tops out at 1.5 m.
+    fn zoned_map(cfg: &GameConfig) -> VoxelMap {
+        use crate::world::{
+            collapse::Zone,
+            damage::DamageProps,
+            materials::{GroundIds, MaterialTable},
+        };
+        let materials = MaterialTable::new(&cfg.material).unwrap();
+        let ids = GroundIds::resolve(&materials).unwrap();
+        let vm = cfg.world.voxel_m;
+        let n = (8.0 / vm) as usize;
+        let world = VoxelWorld::new([n, 8, n], 64).unwrap();
+        let v = |m: f32| (m / vm) as i32;
+        let zone = Zone { name: "house".into(), lo: [v(2.0), 0, v(2.0)], hi: [v(4.0), 8, v(4.0)], base: v(1.5), slabs: Vec::new() };
+        let props = DamageProps::new(&materials);
+        VoxelMap { world, voxel_m: vm, materials, ids, props, zones: vec![zone], missing: Vec::new(), seed: 0, gen_ms: 0.0 }
+    }
+
+    #[test]
+    fn a_wall_stands_on_its_foundation_inside_its_zone_and_on_the_ground_outside() {
+        let cfg = shipped();
+        let map = zoned_map(&cfg);
+        let hf: Vec<f32> = (0..64).map(|i| i as f32 * 0.1).collect();
+        let (size, feet) = foot_heights(&map, Some((8, &hf)));
+        assert_eq!(size, UVec2::new(8, 8), "a texel a metre");
+        let at = |i: usize, j: usize| feet[i + 8 * j];
+        assert!((at(2, 3) - 1.5).abs() < 1e-6, "inside the zone, the top of its foundation: {}", at(2, 3));
+        assert!((at(5, 6) - hf[5 + 8 * 6]).abs() < 1e-6, "outside, the relief's ground");
+        let (_, bare) = foot_heights(&map, None);
+        assert_eq!(bare[0], NO_FOOT, "no relief: no ground known outside the zones");
+        assert!((bare[2 + 8 * 2] - 1.5).abs() < 1e-6, "the zone still knows its foot");
     }
 
     #[test]

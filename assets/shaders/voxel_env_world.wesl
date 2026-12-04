@@ -6,8 +6,11 @@
 // voxel_render.rs), a ray from the camera crosses the grid of 8^3-voxel cells, leaping empty space by the skip distance
 // each empty cell stores, then the voxels of each brick it meets. The hit is lit as three.js lights the JS's Lambert
 // voxels (a hemisphere and a sun, with a shadow ray here) and shaded per face as js/view.js buildChunkGeo bakes its
-// vertex colours (visual parity V1); under water the bottom shows through; fog by distance. Colour and depth are
-// written, so Bevy meshes in the same pass hide the voxels and are hidden by them.
+// vertex colours (visual parity V1); what is built weathers as js/structs.js structWeatherShader weathers it (visual
+// parity V5, rules A4/A7: plaster flaking, rust, grey wood, streaks, dust, dirt at the foot, from where the point is and
+// what it is made of); under water the bottom shows through; fog by distance. Colour and depth are written, so Bevy
+// meshes in the same pass hide the voxels and are hidden by them. The weathering costs about 110 hashes a pixel of
+// something built, once per hit (not per step of the ray).
 // Pipeline: Bevy 0.20 forward, main opaque pass; Vulkan or DX12. WESL: the view, the lights and the directional shadow
 // come from Bevy's own modules (visual parity V2: Bevy's meshes cast their shadow on the voxels); the material's
 // bindings are declared here by hand and must match VoxelParams in voxel_render.rs.
@@ -37,12 +40,18 @@ struct VoxelParams {
     fog: vec4<f32>,      // fog colour, linear (rgb); fog start in voxels (w)
     fog_end: vec4<f32>,  // fog end in voxels (x)
     water: vec4<f32>,    // water material id (x, 0 = none), clearest share (y), absorption a voxel of depth (z)
-    palette: array<vec4<f32>, 256>, // linear colour per material id (rgb), 1 natural ground / 0 the rest (w)
+    palette: array<vec4<f32>, 256>, // linear colour per material id (rgb); its tag (w): 1 natural ground, 2 + the JS
+                                    // fine material index for what is built, 0 water and the ids not defined
     lamps: array<vec4<f32>, 8>,     // blasts' and fires' lights, two rows each: where (xyz, metres), reach (w); light (rgb)
+    weather: vec4<f32>,     // V5: wear (x), rust (y), streaks (z), grime at the foot (w)
+    weather_b: vec4<f32>,   // ... each cell's variation (x), plaster flaking (y), dullness (z), foot texel in metres (w)
+    brick_under: vec4<f32>, // the brick under flaked plaster, linear (rgb)
+    dust: vec4<f32>,        // the dust on what faces up, linear (rgb)
 };
 @group(3) @binding(0) var grid: texture_3d<u32>;   // one encoded cell a texel: tag in the top 2 bits
 @group(3) @binding(1) var atlas: texture_3d<u32>;  // bricks: material (r), damage (g)
 @group(3) @binding(2) var<uniform> p: VoxelParams;
+@group(3) @binding(3) var foot: texture_2d<f32>;   // where the foot of what is built stands, metres (V5)
 
 struct FragIn {
     @builtin(position) frag_coord: vec4<f32>,
@@ -260,6 +269,170 @@ fn trace(ro: vec3<f32>, rd: vec3<f32>, skip: u32) -> Hit {
     return no_hit();
 }
 
+// ---- Weathering, visual parity V5 (architecture rules A4/A7, js/structs.js structWeatherShader @35266ce) ----------
+// The palette's tags (voxel_render.rs TAG_NATURAL, TAG_BUILT).
+const TAG_NATURAL: f32 = 1.0;
+const TAG_BUILT: f32 = 2.0;
+// The JS fine materials (js/structs.js FM) the weathering tells apart.
+const FM_PLAST: f32 = 3.0;
+const FM_WOOD: f32 = 5.0;
+const FM_METAL: f32 = 6.0;
+const FM_RUST: f32 = 7.0;
+const FM_BEAM: f32 = 10.0;
+const FM_TILE: f32 = 11.0;
+const FM_STRIPE: f32 = 15.0;
+const FM_RAID: f32 = 16.0;
+const FM_JUNK: f32 = 17.0;
+const FM_TYRE: f32 = 19.0;
+const FM_DECK: f32 = 20.0;
+const FM_STEEL: f32 = 22.0;
+// The JS's sine hash and its value noise.
+const WH_DOT: vec3<f32> = vec3<f32>(12.9898, 78.233, 37.719);
+const WH_AMP: f32 = 43758.5453;
+// A point just inside the face, metres; the cells of the variation, a side of 25 cm.
+const INSET_M: f32 = 0.02;
+const CELLS_PER_M: f32 = 4.0;
+const CELL_SEED_M: f32 = 17.0;
+// Faded and grey: towards the colour's own grey, a little warm.
+const LUMA: vec3<f32> = vec3<f32>(0.299, 0.587, 0.114);
+const FADED_TINT: vec3<f32> = vec3<f32>(1.03, 0.98, 0.9);
+// The broad stains' and the middle noise's scales and offset.
+const BIG_K: f32 = 0.45;
+const MID_K: f32 = 1.6;
+const MID_OFF: f32 = 3.1;
+// Plaster flaking to the brick, more where the damp rises (the first DAMP_M above the foot): the flakes' noise, their
+// edge darkened, the brick's shade under them.
+const PEEL_K: f32 = 1.1;
+const PEEL_OFF: f32 = 7.0;
+const DAMP_PEEL: f32 = 0.1;
+const DAMP_M: f32 = 2.5;
+const PEEL_EDGE: f32 = 0.6;
+const PEEL_LO: f32 = 0.66;
+const PEEL_HI: f32 = 0.7;
+const PEEL_EDGE_DARK: f32 = 0.35;
+const BRICK_BASE: f32 = 0.75;
+const BRICK_SPAN: f32 = 0.35;
+// Rust in patches, a rusty part rusting all over; its colours; the orange runs down a metal wall.
+const RUST_K: f32 = 1.3;
+const RUST_OFF: f32 = 11.0;
+const RUST_LO: f32 = 0.42;
+const RUST_HI: f32 = 0.72;
+const RUSTY_EXTRA: f32 = 0.45;
+const RUST_DARK: vec3<f32> = vec3<f32>(0.2, 0.07, 0.025);
+const RUST_LIGHT: vec3<f32> = vec3<f32>(0.42, 0.16, 0.05);
+const RUST_RUN: vec3<f32> = vec3<f32>(0.38, 0.13, 0.04);
+const RUN_K: f32 = 0.7;
+// Wood gone silver-grey.
+const WOOD_GREY: f32 = 0.9;
+const WOOD_TINT: vec3<f32> = vec3<f32>(1.0, 0.96, 0.88);
+const WOOD_WEAR: f32 = 0.5;
+// Tiles: some new, some burnt, some gone dark.
+const TILE_BASE: f32 = 0.7;
+const TILE_SPAN: f32 = 0.55;
+// Streaks down the walls: across the wall (x) and down it (y), two noises.
+const STREAK_X: f32 = 3.0;
+const STREAK_Y: f32 = 0.22;
+const STREAK_LO: f32 = 0.58;
+const STREAK_HI: f32 = 0.9;
+const BAND_X: f32 = 0.7;
+const BAND_Y: f32 = 0.8;
+const BAND_SEED: f32 = 4.0;
+const BAND_LO: f32 = 0.2;
+const BAND_HI: f32 = 0.8;
+// Dust on what faces up.
+const DUST_BASE: f32 = 0.8;
+const DUST_SPAN: f32 = 0.3;
+const DUST_K: f32 = 0.45;
+const DUST_LO: f32 = 0.3;
+const DUST_HI: f32 = 0.75;
+// Damp and dirt at the foot, the first GRIME_M.
+const GRIME_M: f32 = 1.8;
+const GRIME_BASE: f32 = 0.55;
+// Broad stains.
+const STAIN_K: f32 = 0.3;
+const STAIN_LO: f32 = 0.45;
+const STAIN_HI: f32 = 0.8;
+
+fn wh(q: vec3<f32>) -> f32 {
+    return fract(sin(dot(q, WH_DOT)) * WH_AMP);
+}
+
+fn wn(q: vec3<f32>) -> f32 {
+    let i = floor(q);
+    var f = fract(q);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(
+        mix(mix(wh(i), wh(i + vec3<f32>(1.0, 0.0, 0.0)), f.x), mix(wh(i + vec3<f32>(0.0, 1.0, 0.0)), wh(i + vec3<f32>(1.0, 1.0, 0.0)), f.x), f.y),
+        mix(mix(wh(i + vec3<f32>(0.0, 0.0, 1.0)), wh(i + vec3<f32>(1.0, 0.0, 1.0)), f.x), mix(wh(i + vec3<f32>(0.0, 1.0, 1.0)), wh(i + vec3<f32>(1.0, 1.0, 1.0)), f.x), f.y),
+        f.z,
+    );
+}
+
+// Three octaves of the noise, as the JS's wf.
+fn wf(q: vec3<f32>) -> f32 {
+    return wn(q) * 0.55 + wn(q * 2.03) * 0.3 + wn(q * 4.1) * 0.15;
+}
+
+// 1 when the fine material m is x, else 0.
+fn is_fm(m: f32, x: f32) -> f32 {
+    return select(0.0, 1.0, abs(m - x) < 0.5);
+}
+
+// The foot of what is built under a point, metres (the foot texture, a texel each weather_b.w metres).
+fn foot_at(xz: vec2<f32>) -> f32 {
+    let size = vec2<i32>(textureDimensions(foot));
+    let t = clamp(vec2<i32>(floor(xz / p.weather_b.w)), vec2<i32>(0), size - vec2<i32>(1));
+    return textureLoad(foot, t, 0).r;
+}
+
+// Everything built is old: from where the point is in the world and what it is made of (m, the JS fine material),
+// each 25 cm cell a little lighter or darker, a dull dirty palette, plaster flaking off to the brick, metal rusting in
+// patches with orange runs, wood gone silver-grey, tiles mismatched, dark streaks down the walls, dust on what faces
+// up, damp and dirt at the foot, broad stains. The JS's branches by material are masks here (select), so the work is
+// the same for every built voxel.
+fn weather(c_in: vec3<f32>, at: vec3<f32>, n: vec3<f32>, m: f32) -> vec3<f32> {
+    let q = at - n * INSET_M;
+    let cid = floor(q * CELLS_PER_M);
+    let above = q.y - foot_at(q.xz);
+    let wear = p.weather.x;
+    let rust = p.weather.y;
+    var col = c_in;
+    let lum = dot(col, LUMA);
+    col = mix(col, vec3<f32>(lum) * FADED_TINT, p.weather_b.z);
+    col *= 1.0 + (wh(cid + m * CELL_SEED_M) - 0.5) * p.weather_b.x;
+    let big = wf(q * BIG_K);
+    let mid = wf(q * MID_K + MID_OFF);
+    let plaster = is_fm(m, FM_PLAST);
+    let metal = max(max(max(is_fm(m, FM_METAL), is_fm(m, FM_RUST)), max(is_fm(m, FM_STRIPE), is_fm(m, FM_RAID))),
+        max(max(is_fm(m, FM_JUNK), is_fm(m, FM_TYRE)), is_fm(m, FM_STEEL)));
+    let wood = max(max(is_fm(m, FM_WOOD), is_fm(m, FM_BEAM)), is_fm(m, FM_DECK));
+    let tile = is_fm(m, FM_TILE);
+    // Plaster flaking to the brick, more where the damp rises.
+    let fp = wf(q * PEEL_K + PEEL_OFF) + DAMP_PEEL * (1.0 - smoothstep(0.0, DAMP_M, above));
+    let pe = smoothstep(PEEL_LO, PEEL_HI, fp) * p.weather_b.y;
+    let edged = col * (1.0 - PEEL_EDGE_DARK * smoothstep(PEEL_EDGE, PEEL_LO, fp) * p.weather_b.y);
+    col = mix(col, mix(edged, p.brick_under.rgb * (BRICK_BASE + BRICK_SPAN * wh(cid + 5.0)), pe), plaster);
+    // Rust in patches; a rusty part rusting all over.
+    let rk = clamp(smoothstep(RUST_LO, RUST_HI, wf(q * RUST_K + RUST_OFF)) * rust + is_fm(m, FM_RUST) * RUSTY_EXTRA, 0.0, 1.0);
+    col = mix(col, mix(RUST_DARK, RUST_LIGHT, wh(cid + 9.0)), rk * metal);
+    // Wood gone grey; tiles mismatched.
+    col = mix(col, vec3<f32>(lum * WOOD_GREY) * WOOD_TINT, WOOD_WEAR * wear * wood);
+    col *= mix(1.0, TILE_BASE + TILE_SPAN * wh(cid + 2.0), tile);
+    // Streaks running down the walls (and orange runs on metal); dust on what faces up.
+    let wall = select(0.0, 1.0, abs(n.y) < 0.5);
+    let top = select(0.0, 1.0, n.y > 0.5);
+    let al = dot(q.xz, vec2<f32>(-n.z, n.x));
+    let st = smoothstep(STREAK_LO, STREAK_HI, wn(vec3<f32>(al * STREAK_X, q.y * STREAK_Y, m)))
+        * smoothstep(BAND_LO, BAND_HI, wn(vec3<f32>(al * BAND_X, q.y * BAND_Y, BAND_SEED))) * wall;
+    col *= 1.0 - p.weather.z * st;
+    col = mix(col, RUST_RUN, rust * RUN_K * st * metal);
+    col = mix(col, p.dust.rgb * (DUST_BASE + DUST_SPAN * mid), wear * DUST_K * smoothstep(DUST_LO, DUST_HI, mid) * top);
+    // Damp and dirt at the foot; broad stains.
+    col *= 1.0 - p.weather.w * (1.0 - smoothstep(0.0, GRIME_M, above)) * (GRIME_BASE + (1.0 - GRIME_BASE) * mid);
+    col *= 1.0 - wear * STAIN_K * smoothstep(STAIN_LO, STAIN_HI, big);
+    return col;
+}
+
 // The face's shade, js/view.js buildChunkGeo (the JS bakes it in the vertex colours): a faint per-voxel jitter; natural
 // tops patched by value noise, ground tops lighter high and darker low, lit at the rim of a cliff and dark at its foot;
 // sides darker low down, natural ones by side_dark too.
@@ -344,7 +517,12 @@ fn shade(ro: vec3<f32>, rd: vec3<f32>, h: Hit, frag_xy: vec2<f32>) -> vec3<f32> 
     }
     let col = p.palette[h.mat];
     let crack = 1.0 - CRACK_DARKEN * f32(h.dmg) / 255.0;
-    return col.rgb * face_shade(h, n, col.w > 0.5) * crack * light;
+    var c = col.rgb * face_shade(h, n, abs(col.w - TAG_NATURAL) < 0.5) * crack;
+    // What is built weathers (V5); the branch follows the material the ray met.
+    if (col.w > TAG_BUILT - 0.5) {
+        c = weather(c, at_m, n, col.w - TAG_BUILT);
+    }
+    return c * light;
 }
 
 @fragment

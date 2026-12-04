@@ -261,6 +261,14 @@ pub const LINKS: &[(&str, Src)] = &[
     ("fx.fire_hdr", Rule("fire.fx_fire_hdr")),
     ("fx.flip_fps", Rule("fire.fx_flip_fps")),
     ("fx.fire_occlude", Rule("fire.fx_fire_occlude")),
+    // [render]: everything built is old, architecture rules A4/A7 (visual parity V5, js/structs.js structWeatherShader).
+    ("render.struct_wear", Rule("world.struct_wear")),
+    ("render.struct_rust", Rule("world.struct_rust")),
+    ("render.struct_streak", Rule("world.struct_streak")),
+    ("render.struct_grime", Rule("world.struct_grime")),
+    ("render.struct_cellvar", Rule("world.struct_cellvar")),
+    ("render.struct_peel", Rule("world.struct_peel")),
+    ("render.struct_dull", Rule("world.struct_dull")),
 ];
 
 /// The value a [`Src`] names, if `data/` has it.

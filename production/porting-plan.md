@@ -1028,6 +1028,33 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
       grigio, chiaro in alto e scuro sotto;
     - `porting-v4b-fumo.png`: la stessa, più tardi: la vampa bianco-calda e la colonna di fumo che il vento porta;
     - `porting-v4b-scoppio.png`: lo scoppio sulla riva, il lampo e il fumo che sale.
+- **Parità visiva, V5: tutto quel che è costruito è vecchio** (2026-12-04; regole A4/A7, dal JS @`35266ce`: js/structs.js
+  `structWeatherShader`; il direttore: "Subito dopo la V4").
+  - Lo shader dei voxel invecchia ogni punto costruito in base al punto del mondo in cui sta e al materiale. È la
+    stessa matematica del JS, con le stesse quantità di data/ (`struct_wear`, `struct_rust`, `struct_streak`,
+    `struct_grime`, `struct_cellvar`, `struct_peel`, `struct_dull`):
+    - ogni cella da 25 cm un poco più chiara o più scura, i colori sbiaditi e ingrigiti;
+    - l'intonaco che si stacca fino al mattone, di più dove sale l'umido;
+    - il metallo arrugginito a chiazze (la lamiera già ruggine tutta), con le colature arancio sui muri;
+    - il legno grigio argento e le tegole spaiate;
+    - le colature scure lungo i muri, la polvere su ciò che guarda in alto, lo sporco al piede, le macchie larghe.
+  - **Il materiale**: il JS distingue intonaco, metallo, legno e tegole dall'indice del materiale fine. Qui la tavolozza
+    dello shader porta lo stesso indice per ogni materiale costruito (`palette_tag`); la tinta propria di un edificio
+    (B6, `PLAST~d9a55a`) prende quello della sua base.
+  - **Il piede**: il JS sa dove sta il suolo di ogni struttura (`S.g`). Qui una piccola texture, un valore a metro,
+    dà la cima della fondazione della zona sopra quel metro, altrove il suolo del rilievo (`foot_heights`).
+  - **Scarti dal JS**: i rami per materiale del JS qui sono maschere, quindi ogni voxel costruito fa lo stesso lavoro
+    (circa 110 hash a pixel, una volta per colpo del raggio). Il JS non scurisce i pezzi in caduta; qui un pezzo fuori
+    da ogni zona prende il suolo del rilievo sotto di lui.
+  - **Non ancora**: l'edificio bruciato (A7, `S.burnt`) e la fuliggine sopra il terreno bruciacchiato (A4,
+    `struct_soot`). Il porting non ha ancora la mappa delle bruciature.
+  - **Prova**: 1 test unitario (il piede sulla fondazione nella zona e sul rilievo fuori, visto fallire su una
+    versione rotta) e un doctest sui tag della tavolozza. Schermate dalla corsa `--map`, seme 1955:
+    - `porting-v5-casa.png` (foresta, villaggi): l'intonaco staccato fino al mattone, le colature;
+    - `porting-v5-chiesa.png`: il campanile di mattoni, ogni cella la sua tinta, gli spigoli di cemento sporchi;
+    - `porting-v5-fattoria.png`: i tetti di lamiera arrugginiti a chiazze, le tegole spaiate;
+    - `porting-v5-relitto.png` (deserto): il relitto tutto ruggine;
+    - `porting-v5-rovina.png`: la rovina di cemento e travi, il legno ingrigito.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre
