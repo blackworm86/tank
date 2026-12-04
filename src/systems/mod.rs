@@ -122,7 +122,7 @@ impl Plugin for SystemsPlugin {
             .insert_resource(fx::Fx::new(0xf00d))
             .init_resource::<SquadOrders>()
             .add_message::<Blast>()
-            .add_systems(Startup, (spawn_tank, start_destruction).after(WorldSet::Generate))
+            .add_systems(crate::world::MapReady, (spawn_tank, start_destruction))
             .configure_sets(FixedUpdate, (PlaySet::Tank, PlaySet::Infantry, PlaySet::Combat, PlaySet::Shells, PlaySet::Destruction).chain().before(WorldSet::Commit))
             .add_systems(Update, spawn_squad.run_if(resource_exists::<VoxelMap>).run_if(not(resource_exists::<Infantry>)))
             .add_systems(Update, apply_orders.run_if(resource_exists::<Infantry>))

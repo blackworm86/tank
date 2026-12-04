@@ -41,6 +41,8 @@ pub struct MapRun {
     /// 0 waiting for the map to upload, 1 high shot taken, 2 corner shot taken.
     phase: u8,
     exit_at: f32,
+    /// When the map came in (km-2: a big one after its loading screen), seconds since the start.
+    t0: f32,
 }
 
 /// The seconds the run waits for the map to reach the GPU before the first shot, then between the shots.
@@ -50,6 +52,24 @@ const BETWEEN_S: f32 = 1.5;
 /// The zone names to frame close up, from `RUSTLINE_CLOSEUPS` (comma-separated; none when unset).
 fn closeup_names() -> Vec<String> {
     std::env::var("RUSTLINE_CLOSEUPS").map_or(Vec::new(), |v| v.split(',').map(|s| s.trim().to_owned()).filter(|s| !s.is_empty()).collect())
+}
+
+/// The map run's shot of the loading screen (km-2): once, two seconds into a big map's background generation.
+pub fn shoot_loading(
+    mode: Res<RunMode>,
+    time: Res<Time>,
+    gen_: Option<Res<crate::world::Generating>>,
+    mut commands: Commands,
+    mut shot: Local<bool>,
+) {
+    let RunMode::Map { dir, .. } = &*mode else { return };
+    let Some(g) = gen_ else { return };
+    if *shot || g.now().started.elapsed().as_secs_f32() < 2.0 || time.elapsed_secs() < 1.0 {
+        return;
+    }
+    *shot = true;
+    let _ = fs::create_dir_all(dir);
+    commands.spawn(Screenshot::primary_window()).observe(save_to_disk(dir.join("porting-mappe-caricamento.png")));
 }
 
 /// A close-up name's obstacle: its kind's data id, and whether to destroy those round it first.
@@ -170,10 +190,11 @@ pub fn drive_map_run(
     let RunMode::Map { dir, .. } = &*mode else { return };
     let (Some(map), Some(land)) = (map, land) else { return };
     let Some(mut st) = st else {
-        commands.insert_resource(MapRun::default());
+        commands.insert_resource(MapRun { t0: time.elapsed_secs(), ..default() });
         return;
     };
-    let t = time.elapsed_secs();
+    // the times count from the map's coming in, so a big map's atlas has its seconds to go up after the loading
+    let t = time.elapsed_secs() - st.t0;
     let spec = &land.land.spec;
     let tag = format!(
         "{}-{}-{}-{}",

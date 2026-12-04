@@ -22,7 +22,7 @@ use bevy::{
 use super::tank_view::rgb;
 use crate::{
     config::GameConfig,
-    world::{MapLand, VoxelMap, WorldSet, decor, noise::hash2},
+    world::{MapLand, MapReady, VoxelMap, decor, noise::hash2},
 };
 
 /// The trunks' colours (js/terrain.js `PAL.trunk`).
@@ -46,7 +46,7 @@ pub struct TreesViewPlugin;
 
 impl Plugin for TreesViewPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, (spawn_trees, spawn_decor).after(WorldSet::Generate));
+        app.add_systems(MapReady, (spawn_trees, spawn_decor));
     }
 }
 

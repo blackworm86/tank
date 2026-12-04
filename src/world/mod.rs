@@ -30,9 +30,18 @@ pub mod structures;
 pub mod tacmap;
 pub mod trees;
 
-use std::time::Instant;
+use std::{
+    sync::{Arc, Mutex, mpsc},
+    time::Instant,
+};
 
-use bevy::prelude::*;
+use bevy::{
+    ecs::{
+        error::{FallbackErrorHandler, ignore},
+        schedule::ScheduleLabel,
+    },
+    prelude::*,
+};
 use serde::Deserialize;
 
 use crate::{config::GameConfig, core::GameSeed};
@@ -59,6 +68,9 @@ pub struct WorldCfg {
     pub brick_margin_min: u32,
     /// Queued boxes of skip distances recomputed per simulation step after the shots (the spike's S4.5).
     pub skip_boxes_per_commit: usize,
+    /// km-2: a map at least this many metres a side is made in the background, with the loading screen, while the
+    /// window keeps drawing (the director: "c"); a smaller one in the first frame, as before.
+    pub background_from_m: u32,
 }
 
 impl WorldCfg {
@@ -66,7 +78,7 @@ impl WorldCfg {
     ///
     /// ```
     /// use rustline::world::WorldCfg;
-    /// let w = WorldCfg { voxel_m: 0.25, height_m: 48.0, brick_capacity: 1, brick_margin: 0.25, brick_margin_min: 1, skip_boxes_per_commit: 1 };
+    /// let w = WorldCfg { voxel_m: 0.25, height_m: 48.0, brick_capacity: 1, brick_margin: 0.25, brick_margin_min: 1, skip_boxes_per_commit: 1, background_from_m: 400 };
     /// assert_eq!(w.dims(192), [768, 192, 768]);
     /// ```
     pub fn dims(&self, side_m: u32) -> [usize; 3] {
@@ -244,7 +256,26 @@ impl MapLand {
 /// Generates the map of a seed and a pick ([`geography::MapPick`]): the P1 test map as [`generate_map`] makes it, or
 /// a map by the JS's rules with its biome, geographies and shape (porting phase 9). Errors name what failed.
 pub fn generate_map_with(cfg: &GameConfig, seed: u32, pick: &MapPick) -> Result<(VoxelMap, MapLand), String> {
+    generate_map_staged(cfg, seed, pick, &mut |_| {})
+}
+
+/// The stages of making a map, in order, as the loading screen names them, and each one's share of the time (a
+/// 1 km city's, km-2's measures). The last one is [`MapReady`]: what stands on the map spawned, in the main thread.
+pub const GEN_STAGES: [(&str, f32); 8] = [
+    ("Rilievo ed erosione", 0.08),
+    ("Siti e strade", 0.005),
+    ("Conche e laghi", 0.015),
+    ("Pianta degli edifici", 0.13),
+    ("Colonne di terreno", 0.12),
+    ("Edifici", 0.18),
+    ("Rifinitura", 0.03),
+    ("Preparazione del campo", 0.44),
+];
+
+/// [`generate_map_with`], telling `stage(k)` as stage `k` of [`GEN_STAGES`] begins.
+pub fn generate_map_staged(cfg: &GameConfig, seed: u32, pick: &MapPick, stage: &mut dyn FnMut(usize)) -> Result<(VoxelMap, MapLand), String> {
     let t0 = Instant::now();
+    stage(0);
     let mut materials = MaterialTable::new(&cfg.material)?;
     let ids = GroundIds::resolve(&materials)?;
     pick.check(&cfg.map)?;
@@ -256,17 +287,20 @@ pub fn generate_map_with(cfg: &GameConfig, seed: u32, pick: &MapPick) -> Result<
     };
     // phase 9c: the sites and their pads before the hollows fill, the buildings' plan after (it levels their ground)
     let wl = cfg.relief.water_level_m;
+    stage(1);
     let sites = if pick.is_test() { Vec::new() } else { layout::place_sites(&mut land, &cfg.build, seed, wl) };
     let dims = cfg.world.dims(land.n as u32);
     let fine_f = (1.0 / cfg.world.voxel_m).round() as i32;
     // phase 9d: the roads and their fords after the sites, before the hollows (which leave roads and pads dry)
     let roads = if pick.is_test() { roads::Roads::default() } else { roads::lay(&mut land, &sites, &cfg.build, dims[1] as f32 / fine_f as f32) };
+    stage(2);
     let basins = if pick.is_test() {
         basins::BasinStats::default()
     } else {
         let dry = roads::keep_dry(land.n, &roads, &sites);
         basins::fill(&mut land, &cfg.map, &dry)
     };
+    stage(3);
     let plan = if pick.is_test() {
         layout::Plan::default()
     } else {
@@ -275,11 +309,13 @@ pub fn generate_map_with(cfg: &GameConfig, seed: u32, pick: &MapPick) -> Result<
     // phase 9e (B6): each building's shade of its material, a material of its own before the kinds are read
     let fine_ids = fine::FineIds::resolve(&materials)?;
     let shades = layout::shades(&mut materials, &plan, &fine_ids)?;
+    stage(4);
     let mut world = columns::build(&land, &cfg.columns, ids, dims, cfg.world.voxel_m, cfg.world.brick_capacity, bground)
         .map_err(|e| e.to_string())?;
     // P3: the buildings, then the world is committed whole and every change after is logged for the collapses.
     world.set_kinds(materials.kinds(ids.water));
     let built_ids = structures::BuiltIds::resolve(&materials)?;
+    stage(5);
     // The P3 test row and box buildings stand on the test map; the big maps' buildings are their layouts' (phase 9c).
     let built = if pick.is_test() {
         structures::build(&mut world, ids, built_ids, &cfg.structures, cfg.world.voxel_m, cfg.relief.water_level_m as f32, seed)
@@ -289,6 +325,7 @@ pub fn generate_map_with(cfg: &GameConfig, seed: u32, pick: &MapPick) -> Result<
         let zones = layout::stamp(&mut world, &plan, ids, road, &fine_ids, &shades, fine_f).map_err(|e| e.to_string())?;
         structures::Built { zones, ..Default::default() }
     };
+    stage(6);
     // the cells written compacted; heights and skip distances from scratch below
     world.settle();
     world.rebuild();
@@ -358,7 +395,9 @@ pub struct WorldPlugin;
 
 impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, generate_at_startup.in_set(WorldSet::Generate))
+        app.init_schedule(MapReady)
+            .add_systems(Startup, generate_at_startup.in_set(WorldSet::Generate))
+            .add_systems(First, poll_generation.run_if(resource_exists::<Generating>))
             .add_systems(FixedUpdate, commit_edits.in_set(WorldSet::Commit).run_if(resource_exists::<VoxelMap>))
             .add_systems(Update, warn_full_store.run_if(resource_exists::<VoxelMap>));
     }
@@ -381,28 +420,119 @@ fn warn_full_store(map: Res<VoxelMap>, mut told: Local<bool>) {
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct MapChoice(pub MapPick);
 
-/// Startup: the map of this run's seed (and of its pick, [`MapChoice`]); a biome map sets the sky's colour in
-/// `[render]` before the view is spawned. A failure ends the process at once with its reason (the values file was checked at load,
-/// so this is a full brick store or a bug).
-fn generate_at_startup(
-    mut commands: Commands,
-    mut cfg: ResMut<GameConfig>,
-    seed: Res<GameSeed>,
-    choice: Option<Res<MapChoice>>,
-) {
-    let pick = choice.map(|c| c.0.clone()).unwrap_or_default();
-    match generate_map_with(&cfg, map_seed(seed.0), &pick) {
+/// What runs once the map is made (km-2): the systems that spawn what stands on it (its view, its props, the tank).
+/// In the first frame for a small map; for a big one in the frame its background generation ends.
+#[derive(ScheduleLabel, Clone, Debug, PartialEq, Eq, Hash)]
+pub struct MapReady;
+
+/// How far a background generation is: the stage under way ([`GEN_STAGES`]) and when it began.
+#[derive(Clone, Debug)]
+pub struct GenProgress {
+    /// The stage under way.
+    pub stage: usize,
+    /// When the generation began.
+    pub started: Instant,
+}
+
+impl GenProgress {
+    /// The share done, 0-1: the stages before this one, by their share of the time.
+    pub fn done(&self) -> f32 {
+        GEN_STAGES[..self.stage.min(GEN_STAGES.len())].iter().map(|s| s.1).sum::<f32>().min(1.0)
+    }
+}
+
+/// A map being made in the background (km-2): its progress, and where the map comes when it is done. While it
+/// lasts the systems that need the map skip their frames ([`FallbackErrorHandler`] set to ignore), and the loading
+/// screen shows the stages.
+#[derive(Resource)]
+pub struct Generating {
+    /// The progress, written by the generating thread.
+    pub progress: Arc<Mutex<GenProgress>>,
+    done: Mutex<mpsc::Receiver<Result<(VoxelMap, MapLand), String>>>,
+    handler: Option<FallbackErrorHandler>,
+    /// The map made, held one frame so the screen shows the last stage before [`MapReady`] takes the main thread.
+    made: Option<Result<(VoxelMap, MapLand), String>>,
+}
+
+impl Generating {
+    /// The progress as it is now.
+    pub fn now(&self) -> GenProgress {
+        self.progress.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
+    }
+}
+
+/// Startup: the map of this run's seed (and of its pick, [`MapChoice`]). A map smaller than `[world]
+/// background_from_m` is made here and [`MapReady`] runs at once; a bigger one is made on a thread of its own while
+/// the window draws the loading screen ([`poll_generation`] takes it when done).
+fn generate_at_startup(world: &mut World) {
+    let cfg = world.resource::<GameConfig>().clone();
+    let seed = map_seed(world.resource::<GameSeed>().0);
+    let pick = world.get_resource::<MapChoice>().map(|c| c.0.clone()).unwrap_or_default();
+    let side = pick.size_m.unwrap_or(cfg.relief.map_size_m);
+    if side < cfg.world.background_from_m {
+        let made = generate_map_with(&cfg, seed, &pick);
+        map_made(world, made);
+        return;
+    }
+    let progress = Arc::new(Mutex::new(GenProgress { stage: 0, started: Instant::now() }));
+    let (tx, rx) = mpsc::channel();
+    let p = progress.clone();
+    std::thread::spawn(move || {
+        let made = generate_map_staged(&cfg, seed, &pick, &mut |k| {
+            p.lock().unwrap_or_else(std::sync::PoisonError::into_inner).stage = k;
+        });
+        let _ = tx.send(made);
+    });
+    let handler = world.remove_resource::<FallbackErrorHandler>();
+    world.insert_resource(FallbackErrorHandler(ignore));
+    world.insert_resource(Generating { progress, done: Mutex::new(rx), handler, made: None });
+}
+
+/// Each frame while a map is made in the background: when it is done, it goes in as at startup and the systems
+/// that need it run again as usual.
+fn poll_generation(world: &mut World) {
+    let mut g = world.resource_mut::<Generating>();
+    if g.made.is_none() {
+        let got = {
+            let rx = g.done.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            match rx.try_recv() {
+                Ok(made) => made,
+                Err(mpsc::TryRecvError::Empty) => return,
+                Err(mpsc::TryRecvError::Disconnected) => Err("the generating thread stopped".to_owned()),
+            }
+        };
+        // the last stage on the screen this frame; the next one spawns what stands on the map
+        g.progress.lock().unwrap_or_else(std::sync::PoisonError::into_inner).stage = GEN_STAGES.len() - 1;
+        g.made = Some(got);
+        return;
+    }
+    let mut g = world.remove_resource::<Generating>().expect("polled while generating");
+    let made = g.made.take().expect("held a frame");
+    world.remove_resource::<FallbackErrorHandler>();
+    if let Some(h) = g.handler {
+        world.insert_resource(h);
+    }
+    map_made(world, made);
+}
+
+/// The map is made: it goes in (a biome map sets the sky's colour in `[render]` first), then [`MapReady`] runs. A
+/// failure ends the process at once with its reason (the values file was checked at load, so this is a full brick
+/// store or a bug).
+fn map_made(world: &mut World, made: Result<(VoxelMap, MapLand), String>) {
+    match made {
         Ok((map, land)) => {
             println!("{}", map.summary_line());
             println!("{}", land.summary_line());
             // phase 9b: the biome's sky is the clear colour and the fog (js/biomes.js applyBiomeView), read when the
             // world's view is spawned right after
             if let Some(b) = &land.land.spec.biome {
+                let mut cfg = world.resource_mut::<GameConfig>();
                 cfg.render.sky_color = b.sky;
                 cfg.render.fog_color = b.sky;
             }
-            commands.insert_resource(map);
-            commands.insert_resource(land);
+            world.insert_resource(map);
+            world.insert_resource(land);
+            world.run_schedule(MapReady);
         }
         Err(e) => {
             // The process ends here, not at the frame's end: every layer's systems read the map, and in the same

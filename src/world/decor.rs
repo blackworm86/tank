@@ -82,8 +82,11 @@ pub fn weights(map: &VoxelMap, land: &MapLand, cfg: &BuildCfg) -> Vec<[f32; 4]> 
     let soft: Vec<u8> = ["GRASS", "GRASS_THIN"].iter().filter_map(|m| map.materials.id_of(m)).chain([ids.sand, ids.dirt]).collect();
     let mud_k = land.land.spec.biome.as_ref().map_or(1.0, |b| b.mud_k);
     let mut out = vec![[0.0f32; 4]; (n * n) as usize];
-    for z in 0..n {
-        for x in 0..n {
+    // km-2: the rows on every core, each cell from its own neighbourhood alone
+    super::par_rows(&mut out, n as usize, |z, row| {
+        let z = z as i32;
+        for (x, cell) in row.iter_mut().enumerate() {
+            let x = x as i32;
             let (g, water) = ground(x, z);
             let (vx, vz) = (x * f + f / 2, z * f + f / 2);
             let gy = (g / map.voxel_m).round() as i32 - 1;
@@ -132,9 +135,9 @@ pub fn weights(map: &VoxelMap, land: &MapLand, cfg: &BuildCfg) -> Vec<[f32; 4]> 
                 mud *= 1.0 - rock * 0.7;
             }
             let d = f64::max(1.0, asph + rock + mud + grass);
-            out[(x + n * z) as usize] = [(grass / d) as f32, (mud / d) as f32, (rock / d) as f32, (asph / d) as f32];
+            *cell = [(grass / d) as f32, (mud / d) as f32, (rock / d) as f32, (asph / d) as f32];
         }
-    }
+    });
     out
 }
 

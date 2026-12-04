@@ -48,6 +48,7 @@ brick_capacity = 2097152     # km-1: 2 GiB at most (the director: "2 GB"); a 1 k
 brick_margin = 0.25          # km-1: once made, the store and the GPU atlas hold the bricks used + 25 % for the fight
 brick_margin_min = 16384     # km-1: ... and at least 16 MiB of room
 skip_boxes_per_commit = 1    # spike.toml (S4.8): one queued box a step, about 0.3 ms for a cannon's crater
+background_from_m = 400      # km-2: a map this wide or wider is made in the background behind the loading screen (the director: "c")
 
 # The land: the JS's map generator, js/land.js @2d9cd4d (src/world/relief.rs).
 [relief]

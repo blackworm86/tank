@@ -25,6 +25,7 @@ pub mod glow;
 pub mod tracer_view;
 pub mod props_view;
 pub mod flipbook;
+pub mod loading_view;
 
 use std::{fmt::Write as _, fs};
 
@@ -47,7 +48,7 @@ use crate::{
         gunnery::Gun,
         tank::Tank,
     },
-    world::{VoxelMap, WorldSet, storeys::Crush},
+    world::{VoxelMap, storeys::Crush},
 };
 use tank_view::SightOnTop;
 use voxel_render::UploadQueue;
@@ -90,10 +91,8 @@ impl Plugin for PresentationPlugin {
         app.add_plugins(MaterialPlugin::<voxel_render::VoxelMaterial>::default())
             .init_gizmo_group::<SightOnTop>()
             .insert_resource(uploads.clone())
-            .add_systems(
-                Startup,
-                (voxel_render::spawn_world_view.after(WorldSet::Generate), spawn_overlay, tank_view::configure_gizmos),
-            )
+            .add_systems(Startup, (spawn_overlay, tank_view::configure_gizmos))
+            .add_systems(crate::world::MapReady, voxel_render::spawn_world_view)
             // The controls go in before the fixed steps that read them.
             .add_systems(
                 RunFixedMainLoop,
@@ -131,6 +130,7 @@ impl Plugin for PresentationPlugin {
             .add_plugins(interface::InterfacePlugin)
             .add_plugins(trees_view::TreesViewPlugin)
             .add_plugins(props_view::PropsViewPlugin)
+            .add_plugins(loading_view::LoadingViewPlugin)
             .init_resource::<ai_view::AiDebug>()
             .add_systems(Update, (ai_view::toggle_ai_debug, ai_view::draw_ai, ai_view::relay_radio))
             .add_systems(Last, ai_view::drive_ai_run)
@@ -148,7 +148,7 @@ impl Plugin for PresentationPlugin {
         app.add_plugins(flipbook::FlipbookPlugin);
         app.add_plugins(fx_view::FxViewPlugin);
         app.add_systems(Last, map_view::drive_map_run)
-            .add_systems(Update, map_view::destroy_for_closeup)
+            .add_systems(Update, (map_view::destroy_for_closeup, map_view::shoot_loading))
             .add_systems(PostUpdate, map_view::place_map_camera.before(bevy::transform::TransformSystems::Propagate));
         if let Some(render) = app.get_sub_app_mut(RenderApp) {
             render
