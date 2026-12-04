@@ -5,6 +5,7 @@
 //! spike's design (ADR-0001, Decision 4). The presentation layer draws it; the systems of later phases read it.
 
 pub mod basins;
+pub mod biome;
 pub mod brickmap;
 pub mod collapse;
 pub mod columns;
@@ -202,13 +203,18 @@ impl MapLand {
 /// a map by the JS's rules with its biome, geographies and shape (porting phase 9). Errors name what failed.
 pub fn generate_map_with(cfg: &GameConfig, seed: u32, pick: &MapPick) -> Result<(VoxelMap, MapLand), String> {
     let t0 = Instant::now();
-    let materials = MaterialTable::new(&cfg.material)?;
+    let mut materials = MaterialTable::new(&cfg.material)?;
     let ids = GroundIds::resolve(&materials)?;
     pick.check(&cfg.map)?;
     let mut land = relief::generate_with(&cfg.relief, seed, pick, &cfg.map);
+    // phase 9b: the biome tints the ground and the water, and adds its grass patches and muddy beds
+    let bground = match &land.spec.biome {
+        Some(b) => Some(biome::tint(&mut materials, ids, b)?),
+        None => None,
+    };
     let basins = if pick.is_test() { basins::BasinStats::default() } else { basins::fill(&mut land, &cfg.map, &[]) };
     let dims = cfg.world.dims(land.n as u32);
-    let mut world = columns::build(&land, &cfg.columns, ids, dims, cfg.world.voxel_m, cfg.world.brick_capacity)
+    let mut world = columns::build(&land, &cfg.columns, ids, dims, cfg.world.voxel_m, cfg.world.brick_capacity, bground)
         .map_err(|e| e.to_string())?;
     // P3: the buildings, then the world is committed whole and every change after is logged for the collapses.
     world.set_kinds(materials.kinds(ids.water));
@@ -276,11 +282,12 @@ impl Plugin for WorldPlugin {
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct MapChoice(pub MapPick);
 
-/// Startup: the map of this run's seed. A failure ends the app with its reason (the values file was checked at load,
+/// Startup: the map of this run's seed (and of its pick, [`MapChoice`]); a biome map sets the sky's colour in
+/// `[render]` before the view is spawned. A failure ends the app with its reason (the values file was checked at load,
 /// so this is a full brick store or a bug).
 fn generate_at_startup(
     mut commands: Commands,
-    cfg: Res<GameConfig>,
+    mut cfg: ResMut<GameConfig>,
     seed: Res<GameSeed>,
     choice: Option<Res<MapChoice>>,
     mut exit: MessageWriter<AppExit>,
@@ -290,6 +297,12 @@ fn generate_at_startup(
         Ok((map, land)) => {
             println!("{}", map.summary_line());
             println!("{}", land.summary_line());
+            // phase 9b: the biome's sky is the clear colour and the fog (js/biomes.js applyBiomeView), read when the
+            // world's view is spawned right after
+            if let Some(b) = &land.land.spec.biome {
+                cfg.render.sky_color = b.sky;
+                cfg.render.fog_color = b.sky;
+            }
             commands.insert_resource(map);
             commands.insert_resource(land);
         }
