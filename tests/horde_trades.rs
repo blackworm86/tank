@@ -7,6 +7,7 @@ use std::path::PathBuf;
 
 use bevy::prelude::*;
 use rustline::{
+    presentation::sound::SfxKind,
     config::GameConfig,
     content::data::{Content, load},
     horde::{
@@ -212,6 +213,8 @@ fn a_rocket_man_standing_fires_at_our_tank_before_a_nearer_man_and_not_on_the_mo
     let to = r.vel.xz().normalize();
     let tank_dir = (f.tank.pos - f.raider(0).pos).normalize();
     assert!(to.dot(tank_dir) > 0.97, "at the tank (18 m) before the man (8 m): {to} vs {tank_dir}");
+    // heard where he stands (js unitstep.js:728)
+    assert!(f.tr.sounds.iter().any(|(k, at)| *k == SfxKind::Rpg && at.distance(f.raider(0).pos) < 0.5), "the rocket heard: {:?}", f.tr.sounds);
     f.run(60);
     assert_eq!(f.tr.fired[1], 1, "rpg_rate between rockets");
 }
@@ -223,6 +226,7 @@ fn a_mortar_stays_home_and_lobs_on_a_foe_its_band_sees_never_within_its_least_ra
     let r = f.volley.rounds.first().expect("a bomb");
     assert_eq!((r.kind, r.g, r.damage), (WKind::Mortar, 14.0, 36.0));
     assert!(r.vel.y > 0.0, "lobbed");
+    assert!(f.tr.sounds.iter().any(|(k, _)| *k == SfxKind::Mortar), "the mortar heard (js unitstep.js:733)");
     assert!(!f.raider(0).moving(), "he stays");
     // our man within 8 m: none
     let mut f = Fight::new(&[Vec2::new(48.0, 36.0)], &[(Vec2::new(48.0, 30.0), "r_mortar")], Vec2::new(10.0, 90.0));

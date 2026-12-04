@@ -49,6 +49,7 @@ use crate::{
     config::GameConfig,
     content::data::Content,
     core::{Cli, GameSeed},
+    presentation::sound::{Sfx, SfxKind},
     systems::{
         combat::Battle,
         infantry::{Infantry, Side},
@@ -321,7 +322,8 @@ impl Plugin for CampaignPlugin {
         app.add_systems(Update, sector::auto_sabotage.after(sector::step).run_if(resource_exists::<CampaignRun>));
         app.add_systems(Update, sector::auto_bunker.after(sector::step).run_if(resource_exists::<CampaignRun>));
         app.add_systems(Update, sector::auto_escort.after(sector::step).run_if(resource_exists::<CampaignRun>));
-        app.init_resource::<screen::Hover>().init_resource::<economy::Scrap>().init_resource::<squads::SquadLink>().init_resource::<field::Hits>().init_resource::<Welcome>().init_resource::<sector::SectorPlay>().init_resource::<encounters::Encounters>().init_resource::<trails::SideTrail>().init_resource::<intel::Intel>().init_resource::<recon::Recon>().add_systems(
+        app.add_systems(Update, play_sounds.after(watch_mission).run_if(resource_exists::<CampaignRun>));
+        app.init_resource::<screen::Hover>().init_resource::<economy::Scrap>().init_resource::<squads::SquadLink>().init_resource::<field::Hits>().init_resource::<Welcome>().init_resource::<sector::SectorPlay>().init_resource::<encounters::Encounters>().init_resource::<trails::SideTrail>().init_resource::<intel::Intel>().init_resource::<recon::Recon>().init_resource::<CampaignSfx>().add_systems(
             Update,
             (apply_carry, restore_tank, squads::place_squads, sector_welcome, sector::setup, sector::step, sector::draw, pay_kills, horde_clock, watch_mission, screen::screen_input, field::shop_input, enter_sector, screen::draw_screen, screen::sector_line, screen::auto_run)
                 .chain()
@@ -394,6 +396,25 @@ fn apply_carry(mut run: ResMut<CampaignRun>, battle: Option<ResMut<Battle>>, mut
     scrap.0 = run.scrap as i32;
     if let Some(c) = &run.save.carry {
         b.tank_hp = run::tank_hp_in(c, f64::from(b.tank_max)) as f32;
+    }
+}
+
+/// The campaign's own sounds of this frame, heard at full volume (js `sfx('coin')`, `sfx('radio')`): scrap gained or
+/// spent, a scene of the campaign opening, an event chosen, a report on the radio. [`play_sounds`] plays them.
+#[derive(Resource, Default, Clone, Debug)]
+pub struct CampaignSfx(pub Vec<SfxKind>);
+
+/// Plays the campaign's sounds, and the radio when its screen changes (js campaign.js: the map, `sfx('radio')`).
+pub fn play_sounds(run: Res<CampaignRun>, mut q: ResMut<CampaignSfx>, out: Option<ResMut<Messages<Sfx>>>, mut was: Local<Option<ScreenMode>>) {
+    if was.is_some_and(|w| w != run.screen) {
+        q.0.push(SfxKind::Radio);
+    }
+    *was = Some(run.screen);
+    let sounds = std::mem::take(&mut q.0);
+    if let Some(mut out) = out {
+        for k in sounds {
+            out.write(Sfx::ui(k));
+        }
     }
 }
 

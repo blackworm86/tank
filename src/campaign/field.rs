@@ -193,7 +193,7 @@ pub fn shop_input(
     windows: Query<&Window, With<PrimaryWindow>>,
     hits: Res<Hits>,
     mut run: ResMut<CampaignRun>,
-    mut scrap: ResMut<Scrap>,
+    (mut scrap, mut sfx): (ResMut<Scrap>, ResMut<super::CampaignSfx>),
 ) {
     if run.screen != ScreenMode::Travel || run.enter.is_some() {
         return;
@@ -208,8 +208,13 @@ pub fn shop_input(
     if keys.just_pressed(KeyCode::KeyC) || (run.shop && keys.just_pressed(KeyCode::Escape)) {
         acts.push(Act::Toggle);
     }
+    let before = run.carry().scrap;
     for act in acts {
         do_act(&mut run, act);
+    }
+    // a purchase at the barracks: the coin (js barracks.js:28-64)
+    if run.carry().scrap != before {
+        sfx.0.push(crate::presentation::sound::SfxKind::Coin);
     }
     let now = run.carry().scrap as i32;
     if scrap.0 != now {

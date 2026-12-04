@@ -1642,6 +1642,14 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   - **Non ancora**: una squadra nostra che prende una casa da sola (`ai_bld_level`), la finestra da cui esce il razzo
     (`rocket_window`), l'attacco dalle finestre su un bersaglio cliccato (`fireFromBuilding`), il settore trascinato dal
     lato della casa (`bldFacade`), la salita del cecchino sui tetti (`climb`, della campagna: ora può partire).
+- **I suoni dell'Orda e della campagna** (porting campagna, 2026-12-04; il main session, dopo il suono, 092372e).
+  Nell'Orda: il razzo lanciato (`Rpg`, unitstep.js:728) e il colpo di mortaio (`Mortar`, :733) dove stanno il razziere
+  e il mortaio; il cannone e l'obice dei mezzi (`Cannon`, enemies.js:89). Nella campagna, a volume pieno, con
+  `CampaignSfx` e `play_sounds`: la moneta quando paga un campo caduto o una missione, un lavoro di una fazione, un
+  passo di una pista, un deposito nascosto preso, un acquisto in caserma; la radio quando cambia la schermata della
+  campagna (la mappa), quando si sceglie un evento, per il rapporto dall'altura e per un contatto della ricognizione.
+  Le uccisioni non suonano la moneta, come nel JS. Prova: in `tests/horde_trades.rs` il razzo e il mortaio si
+  sentono dove stanno; la corsa della campagna e quella dei mestieri senza errori.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

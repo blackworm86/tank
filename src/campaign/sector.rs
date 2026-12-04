@@ -449,12 +449,14 @@ pub fn step(
     mission: Option<ResMut<Mission>>,
     tanks: Query<&Tank>,
     mut link: ResMut<SquadLink>,
-    mut fleet: ResMut<crate::horde::Fleet>,
+    (mut fleet, mut sfx): (ResMut<crate::horde::Fleet>, ResMut<super::CampaignSfx>),
 ) {
     let (Some(map), Some(mut inf), Some(mut b), Some(mut m)) = (map, inf, battle, mission) else { return };
     if !play.ready || m.outcome != Outcome::Playing || run.screen != ScreenMode::Shut {
         return;
     }
+    // a camp fallen or a mission done pays: the coin (js camps.js:38, missions.js:21, :77, :130)
+    let scrap0 = scrap.0;
     let Ok(t) = tanks.single() else { return };
     let dt = time.delta_secs();
     let cat = run.cat.clone();
@@ -701,6 +703,9 @@ pub fn step(
     }
     play.obj = o;
     play.dice = Some(d);
+    if scrap.0 > scrap0 {
+        sfx.0.push(crate::presentation::sound::SfxKind::Coin);
+    }
 }
 
 /// The vehicles wave `k` of `waves` brings from the gate (`finalUpdate`): a technical from the third, 6 m aside; the
