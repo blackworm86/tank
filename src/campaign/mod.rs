@@ -5,6 +5,8 @@
 //! - [`territory`]: the factions' zones, settlements, strength, ambitions, wars and deeds (js/systems/territory.js).
 //! - [`run`] and [`runsave`]: what crosses between sectors, and the saved run (js/systems/run.js, runsave.js).
 //! - [`screen`]: the campaign screen, the SITREP line in a sector.
+//! - [`field`]: the field barracks on the campaign map: men, vehicles, the tank's repair.
+//! - [`squads`]: the squads carried, put back on the next sector's map.
 //!
 //! **How a run goes** (as the JS: "a sector is rebuilt from its seed"). `--run` reads the save: none, a new campaign
 //! starts in its first sector; at a sector's entry, that sector is played again from its entry; on the campaign map,
@@ -17,10 +19,12 @@ pub mod barracks;
 pub mod catalog;
 pub mod dice;
 pub mod economy;
+pub mod field;
 pub mod region;
 pub mod run;
 pub mod runsave;
 pub mod screen;
+pub mod squads;
 pub mod territory;
 
 use std::path::{Path, PathBuf};
@@ -37,6 +41,7 @@ use crate::{
         mission::{Mission, Outcome},
         tank::Tank,
     },
+    world::geography::MapPick,
 };
 use catalog::{Catalog, REGION_RULES};
 use region::{Camp, Travel};
@@ -85,6 +90,16 @@ pub struct CampaignRun {
     pub ended: bool,
     /// A sector to enter in a new process (play) or here (the automatic run).
     pub enter: Option<usize>,
+    /// The sector's land for the world (`MapChoice`, porting: mappe grandi), checked against `[map]`.
+    pub pick: MapPick,
+    /// The field barracks is open on the map; its last line; the recruits of the next new squad.
+    pub shop: bool,
+    /// See `shop`.
+    pub shop_msg: String,
+    /// See `shop`.
+    pub recruit_n: usize,
+    /// The tank's whole integrity (`[combat] tank_hp`), for the repair.
+    pub tank_max: f64,
 }
 
 impl CampaignRun {
@@ -116,7 +131,12 @@ pub fn prepare_run(cli: &Cli, root: &Path, content: &Content, config: &mut GameC
     if cat.biomes.is_empty() || cat.layouts.is_empty() || cat.geos.is_empty() || cat.shapes.is_empty() {
         return Err("la campagna non parte: in data/ mancano le terre (biome.*, layout.*, geo.*, shape.*)".into());
     }
-    let saved = if auto.is_some() { None } else { runsave::load_save(&path) };
+    // The automatic run starts a new campaign; a second one in the same folder plays the sector the first one entered.
+    let saved = match &auto {
+        Some(_) => runsave::load_save(&path).filter(|s| s.at == SaveAt::Sector),
+        None => runsave::load_save(&path),
+    };
+    let resumed = saved.is_some();
     if auto.is_none() && saved.is_none() && runsave::old_save(&path) {
         println!("rustline campagna: il salvataggio in {} è di una versione vecchia, non si riprende: nuova campagna", path.display());
     }
@@ -128,14 +148,23 @@ pub fn prepare_run(cli: &Cli, root: &Path, content: &Content, config: &mut GameC
             let camp_seed = (seed.0 ^ (seed.0 >> 32)) as u32 | 1;
             let mut camp = Camp::new(&cat, camp_seed);
             camp.enter(camp.cur);
-            let carry = Carry::fresh(&cat);
+            let carry = if auto.is_some() { auto_carry(&cat, config) } else { Carry::fresh(&cat) };
             new_save(&cat, camp, Some(carry), SaveAt::Sector, 0)
         }
     };
-    if auto.is_some() {
+    if auto.is_some() && !resumed {
         // The automatic run starts on the campaign map, as after its first sector.
         save.at = SaveAt::Map;
     }
+    let pick = sector_pick(&save.camp, save.node)?;
+    // The tank's own squad is the first one carried (`restoreSquads`); the others come down once the mission stands.
+    let roles: Vec<String> = config.role.iter().map(|r| r.id.clone()).collect();
+    let roles: Vec<&str> = roles.iter().map(String::as_str).collect();
+    let carry = save.carry.clone().unwrap_or_else(|| Carry::fresh(&cat));
+    if let Some(sq) = squads::first_squad(&cat, &carry, save.camp.played <= 1, &roles) {
+        config.infantry.squad = sq;
+    }
+    pick.check(&config.map)?;
     *seed = GameSeed(save.sector_seed());
     config.sim.seed = seed.0;
     let node = &save.camp.nodes[save.node];
@@ -147,6 +176,7 @@ pub fn prepare_run(cli: &Cli, root: &Path, content: &Content, config: &mut GameC
     {
         eprintln!("rustline campagna: {e}");
     }
+    let cat_max_squad = cat.r("economy.squad_max_size").round().max(1.0) as usize;
     let screen = if save.at == SaveAt::Map { ScreenMode::Travel } else { ScreenMode::Shut };
     println!(
         "rustline campagna: {} · tappa {} · {}",
@@ -169,7 +199,30 @@ pub fn prepare_run(cli: &Cli, root: &Path, content: &Content, config: &mut GameC
         departed: screen == ScreenMode::Travel,
         ended: false,
         enter: None,
+        pick,
+        shop: false,
+        shop_msg: String::new(),
+        recruit_n: 4.min(cat_max_squad),
+        tank_max: f64::from(config.combat.tank_hp),
     }))
+}
+
+/// The land of sector `n` as the world builds it (`startNode` hands the sector's biome, layout, geographies, shape and
+/// size to `newMap`).
+pub fn sector_pick(camp: &Camp, n: usize) -> Result<MapPick, String> {
+    let s = camp.node_spec(n);
+    MapPick::from_ids(Some(&s.biome), Some(&s.layout), Some(&s.geos.join(",")), Some(&s.shape), Some(s.size))
+}
+
+/// What the automatic run carries out of its first sector, to try the barracks on: the APC's kit with its machine
+/// gunner fallen, the tank at 55 %, 600 scrap. Said on the console: it is a test's carry, not the game's.
+fn auto_carry(cat: &Catalog, config: &GameConfig) -> Carry {
+    let mut kit = config.infantry.squad.clone();
+    let fallen = kit.iter().position(|k| k == "mg").map(|i| kit.remove(i));
+    let mem = kit.iter().map(|k| CarryMan { kind: k.clone(), rank: 1, xp: 12.0, hp: 1.0, name: String::new() }).collect();
+    let squad = run::CarrySquad { name: barracks::squad_name(cat, &kit), named: false, slots: kit, mem, fallen: fallen.into_iter().collect() };
+    println!("rustline campagna: corsa automatica, il carico di prova: 600 rottami, carro al 55%, una squadra con un caduto");
+    Carry { hp: 0.55, scrap: 600, squads: vec![squad], ..Carry::fresh(cat) }
 }
 
 /// A save of `camp` at `at`, in (or just out of) sector `node`, carrying `carry`.
@@ -195,9 +248,9 @@ pub struct CampaignPlugin;
 
 impl Plugin for CampaignPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<screen::Hover>().init_resource::<economy::Scrap>().add_systems(
+        app.init_resource::<screen::Hover>().init_resource::<economy::Scrap>().init_resource::<squads::SquadLink>().init_resource::<field::Hits>().add_systems(
             Update,
-            (apply_carry, pay_kills, horde_clock, watch_mission, screen::screen_input, enter_sector, screen::draw_screen, screen::sector_line, screen::auto_run)
+            (apply_carry, squads::place_squads, pay_kills, horde_clock, watch_mission, screen::screen_input, field::shop_input, enter_sector, screen::draw_screen, screen::sector_line, screen::auto_run)
                 .chain()
                 .run_if(resource_exists::<CampaignRun>),
         );
@@ -235,15 +288,47 @@ fn horde_clock(time: Res<Time>, mut run: ResMut<CampaignRun>, mission: Option<Re
 
 /// The sector won (out by the exit): what comes along is carried to the campaign map, saved there (`departSector`).
 /// The tank lost: the run is over and its save wiped (`endRun`).
-fn watch_mission(cfg: Res<GameConfig>, mut run: ResMut<CampaignRun>, scrap: Res<economy::Scrap>, mission: Option<Res<Mission>>, battle: Option<Res<Battle>>, inf: Option<Res<Infantry>>, tanks: Query<&Tank>) {
+#[allow(clippy::too_many_arguments)]
+fn watch_mission(
+    cfg: Res<GameConfig>,
+    mut run: ResMut<CampaignRun>,
+    scrap: Res<economy::Scrap>,
+    link: Res<squads::SquadLink>,
+    mission: Option<Res<Mission>>,
+    battle: Option<Res<Battle>>,
+    inf: Option<Res<Infantry>>,
+    tanks: Query<&Tank>,
+) {
     let (Some(m), Some(b)) = (mission, battle) else { return };
     match m.outcome {
         Outcome::Won if !run.departed => {
             run.departed = true;
             let tank_pos = tanks.single().map(|t| t.pos).unwrap_or_default();
             let mut squads = Vec::new();
+            let before = run.carry();
             if let Some(inf) = &inf {
-                for (s, q) in inf.squads.iter().enumerate().filter(|(_, q)| q.side == Side::Player) {
+                // The carried squads: each man as he was carried, alive or fallen, heard or left behind on the map.
+                for (at, cs, idx) in &link.links {
+                    let Some(c) = before.squads.get(*cs) else { continue };
+                    let q = inf.squads.get(*at);
+                    let heard = inf.in_radio(*at, tank_pos, &cfg.infantry);
+                    let men = c
+                        .mem
+                        .iter()
+                        .zip(idx)
+                        .map(|(m, k)| match (q, k) {
+                            (Some(q), Some(k)) => {
+                                let x = &q.soldiers[*k];
+                                (x.alive(), heard && x.pos.distance(tank_pos) <= cfg.infantry.radio_range_m, m.clone())
+                            }
+                            _ => (true, true, m.clone()), // with the tank
+                        })
+                        .collect();
+                    squads.push((c.name.clone(), c.named, men));
+                }
+                // The squads that came with no carry (the APC's kit of a new run).
+                let linked: Vec<usize> = link.links.iter().map(|l| l.0).collect();
+                for (s, q) in inf.squads.iter().enumerate().filter(|(s, q)| q.side == Side::Player && !linked.contains(s)) {
                     let heard = inf.in_radio(s, tank_pos, &cfg.infantry);
                     let men = q
                         .soldiers
@@ -254,10 +339,10 @@ fn watch_mission(cfg: Res<GameConfig>, mut run: ResMut<CampaignRun>, scrap: Res<
                             (x.alive(), heard && near, CarryMan { kind, rank: 0, xp: 0.0, hp: 1.0, name: String::new() })
                         })
                         .collect();
-                    squads.push((format!("Squadra {}", s + 1), false, men));
+                    let slots: Vec<String> = q.soldiers.iter().filter_map(|x| cfg.role.get(x.role).map(|r| r.id.clone())).collect();
+                    squads.push((barracks::squad_name(&run.cat, &slots), false, men));
                 }
             }
-            let before = run.carry();
             let r = SectorResult {
                 tank_hp: f64::from(b.tank_hp),
                 tank_max: f64::from(b.tank_max),
@@ -361,7 +446,29 @@ mod tests {
         assert_eq!(run.save.camp.played, 1);
         assert_eq!(seed.0, run.save.sector_seed());
         assert_eq!(cfg.sim.seed, seed.0);
-        assert_eq!(run.scrap, 40);
+        assert_eq!(run.scrap, 600, "the automatic run's test carry");
+        assert_eq!(run.carry().squads[0].fallen, vec!["mg".to_owned()]);
+        assert!(!cfg.infantry.squad.contains(&"mg".to_owned()), "the tank's squad is the one carried");
         assert!(!dir.join("run.toml").exists(), "the automatic run writes only when it enters a sector");
+        // the world is built on the sector's own land
+        let spec = run.save.camp.node_spec(run.save.node);
+        assert_eq!(run.pick.biome.as_deref(), Some(spec.biome.as_str()));
+        assert_eq!(run.pick.layout.as_deref(), Some(spec.layout.as_str()));
+        assert_eq!(run.pick.size_m, Some(spec.size));
+        assert_eq!(run.pick.geos.as_ref().map(Vec::len), Some(spec.geos.len()));
+    }
+
+    #[test]
+    fn every_sector_of_a_region_is_a_land_the_world_can_build() {
+        let (content, _) = crate::content::data::load(Path::new("data")).unwrap();
+        let cfg = GameConfig::load(Path::new("config/game.toml")).unwrap();
+        let cat = Catalog::from_content(&content);
+        for seed in [1_u32, 77, 4242] {
+            let camp = Camp::new(&cat, seed);
+            for n in 0..camp.nodes.len() {
+                let p = sector_pick(&camp, n).unwrap_or_else(|e| panic!("seed {seed}, sector {n}: {e}"));
+                p.check(&cfg.map).unwrap_or_else(|e| panic!("seed {seed}, sector {n}: {e}"));
+            }
+        }
     }
 }

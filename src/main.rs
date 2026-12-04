@@ -88,6 +88,8 @@ fn main() -> ExitCode {
         Ok(c) => c,
         Err(e) => return fail(&e, interactive),
     };
+    // A campaign's sector is built on its own land unless the command line picked one.
+    let pick = pick.or_else(|| campaign.as_ref().map(|c| c.pick.clone()));
     let mut app = build_app(config, mode, seed, &root);
     if let Some(p) = pick {
         app.insert_resource(rustline::world::MapChoice(p));

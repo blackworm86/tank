@@ -703,6 +703,13 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     `porting-a4-charge.png`. Per ripetersi, `--ai` gira sul mondo di `[ai_run] seed` (1). Sul seme 1 colpisce dal
     fianco dopo 11,2 s; su mondi a caso l'A4 è passata sui semi 1, 2, 3 e 5 (11-33 s), mentre il seme 4 si ferma
     già nell'A3 (la banda non ripiega). Suite in `fast`: 300 verdi, 1 ignorato; `validate.py`: 0 errori.
+- **Campagna (b): caserma e squadre** (porting campagna, 2026-12-04). Ogni settore si genera sulla sua terra
+  (`MapChoice` dalla regione: bioma, zona, geografie, forma, lato). Le squadre portate scendono nel settore dopo:
+  la prima è quella del carro, le altre dietro di lui; ognuno tiene tipo, grado e nome, e gioca il suo ruolo (o il
+  fuciliere, se il porting non lo ha ancora; i mezzi restano con il carro). Sulla mappa della campagna, C apre
+  l'officina da campo di `barracks.js`: rimpiazzi, jeep e half track, reclute, carro leggero e cacciacarri,
+  riparazione del carro; ogni acquisto è salvato. Prova: `--campaign <dir>` due volte: compra e scatta
+  `porting-campagna-b-caserma.png`, poi riprende il settore e scatta `-b-squadre.png` (squadre a terra [3, 4]).
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

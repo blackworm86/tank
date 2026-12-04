@@ -1,0 +1,167 @@
+//! The squads the tank carries, put back on the map of the next sector (js/campaign.js `restoreSquads` @35266ce).
+//!
+//! The first squad carried is the tank's own (`[infantry] squad`, set before the world is built); the others are
+//! placed behind it as more of the player's squads. Each man keeps his kind, rank, experience and name in the carry:
+//! on the map he plays the role of his kind, or the rifleman's when the port has no role for that kind yet. Vehicles
+//! and transports stay with the tank (the port has no vehicles of ours on the map yet) and come along whole.
+
+use bevy::prelude::*;
+
+use super::{
+    CampaignRun,
+    barracks::{TRANSPORTS, is_vehicle},
+    catalog::Catalog,
+    run::Carry,
+};
+use crate::{
+    config::GameConfig,
+    systems::{
+        combat::Battle,
+        infantry::{Infantry, Side},
+        tank::Tank,
+    },
+    world::VoxelMap,
+};
+
+/// The role played on the map by a man of kind `kind`, among the port's `roles`: his own, else the rifleman's (the
+/// first role when there is no rifleman). `None` for a vehicle or a transport: it stays with the tank.
+pub fn role_for(cat: &Catalog, kind: &str, roles: &[&str]) -> Option<String> {
+    if is_vehicle(cat, kind) || TRANSPORTS.contains(&kind) {
+        return None;
+    }
+    if roles.contains(&kind) {
+        return Some(kind.to_owned());
+    }
+    roles.iter().find(|r| **r == "rifle").or_else(|| roles.first()).map(|r| (*r).to_owned())
+}
+
+/// Each man of squad `s` of `carry`: the role he plays, `None` if he stays with the tank.
+pub fn squad_roles(cat: &Catalog, carry: &Carry, s: usize, roles: &[&str]) -> Vec<Option<String>> {
+    carry.squads.get(s).map(|q| q.mem.iter().map(|m| role_for(cat, &m.kind, roles)).collect()).unwrap_or_default()
+}
+
+/// The tank's own squad for `[infantry] squad`: the first squad carried. `None` keeps the values file's squad: a run
+/// that has played no sector yet (`fresh`) starts with the APC's kit, as the JS's first sector.
+pub fn first_squad(cat: &Catalog, carry: &Carry, fresh: bool, roles: &[&str]) -> Option<Vec<String>> {
+    if fresh && carry.squads.is_empty() {
+        return None;
+    }
+    Some(squad_roles(cat, carry, 0, roles).into_iter().flatten().collect())
+}
+
+/// Which of the map's squads is which carried squad: (the map's squad, the carried squad, for each carried man the
+/// index of his soldier in the map's squad, `None` if he stayed with the tank).
+#[derive(Resource, Default, Clone, Debug)]
+pub struct SquadLink {
+    /// The carried squads are on the map.
+    pub placed: bool,
+    /// See the type.
+    pub links: Vec<(usize, usize, Vec<Option<usize>>)>,
+}
+
+/// Once the mission stands: the carried squads after the first placed behind the tank, each man in his role, and the
+/// links kept for the sector's end.
+pub fn place_squads(
+    run: Res<CampaignRun>,
+    cfg: Res<GameConfig>,
+    map: Option<Res<VoxelMap>>,
+    inf: Option<ResMut<Infantry>>,
+    battle: Option<Res<Battle>>,
+    tanks: Query<&Tank>,
+    mut link: ResMut<SquadLink>,
+) {
+    let (Some(map), Some(mut inf), Some(_)) = (map, inf, battle) else { return };
+    if link.placed {
+        return;
+    }
+    let Ok(t) = tanks.single() else { return };
+    link.placed = true;
+    let carry = run.carry();
+    let roles: Vec<&str> = cfg.role.iter().map(|r| r.id.as_str()).collect();
+    if run.save.camp.played <= 1 && carry.squads.is_empty() {
+        return; // the APC's kit: a new squad, made at the sector's end
+    }
+    let back = Vec2::new(t.heading.sin(), t.heading.cos());
+    let side = Vec2::new(back.y, -back.x);
+    for s in 0..carry.squads.len() {
+        let want = squad_roles(&run.cat, &carry, s, &roles);
+        let n = want.iter().flatten().count();
+        let at = if s == 0 {
+            inf.squads.iter().position(|q| q.side == Side::Player)
+        } else if n == 0 {
+            None
+        } else {
+            let k = s as f32;
+            let centre = t.pos - back * (cfg.infantry.spawn_behind_m + 2.0 * k) + side * (if s % 2 == 0 { 3.0 } else { -3.0 }) * k.min(2.0);
+            let first = want.iter().flatten().next().cloned().unwrap_or_default();
+            match inf.spawn_band(&map, &cfg.infantry, &cfg.role, &cfg.pathing, centre, &first, n, cfg.infantry.hp, Side::Player) {
+                Ok(i) => Some(i),
+                Err(e) => {
+                    eprintln!("rustline campagna: la squadra {} non scende, {e}", s + 1);
+                    None
+                }
+            }
+        };
+        let mut idx = Vec::new();
+        let mut k = 0;
+        for w in &want {
+            match (w, at) {
+                (Some(role), Some(i)) if k < inf.squads[i].soldiers.len() => {
+                    if let Some(r) = cfg.role.iter().position(|d| &d.id == role) {
+                        inf.squads[i].soldiers[k].role = r;
+                    }
+                    idx.push(Some(k));
+                    k += 1;
+                }
+                _ => idx.push(None),
+            }
+        }
+        link.links.push((at.unwrap_or(usize::MAX), s, idx));
+    }
+    let on_foot: usize = link.links.iter().map(|l| l.2.iter().flatten().count()).sum();
+    println!("rustline campagna: {} squadre con il carro, {on_foot} uomini a terra", carry.squads.len());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::campaign::{
+        catalog::tests::base,
+        run::{CarryMan, CarrySquad},
+    };
+
+    fn squad(kinds: &[&str]) -> CarrySquad {
+        CarrySquad {
+            name: "Alfa".into(),
+            slots: kinds.iter().map(|k| (*k).to_owned()).collect(),
+            mem: kinds.iter().map(|k| CarryMan { kind: (*k).to_owned(), rank: 1, xp: 5.0, hp: 1.0, name: "Rossi".into() }).collect(),
+            ..CarrySquad::default()
+        }
+    }
+
+    const ROLES: [&str; 4] = ["rifle", "mg", "scout", "r_rifle"];
+
+    #[test]
+    fn a_kind_plays_its_role_or_the_riflemans_and_vehicles_stay_with_the_tank() {
+        let mut cat = base();
+        cat.vehicles.insert("ltank".into());
+        assert_eq!(role_for(&cat, "mg", &ROLES).as_deref(), Some("mg"));
+        assert_eq!(role_for(&cat, "medic", &ROLES).as_deref(), Some("rifle"), "no medic in the port yet");
+        assert_eq!(role_for(&cat, "ltank", &ROLES), None);
+        assert_eq!(role_for(&cat, TRANSPORTS[0], &ROLES), None);
+        assert_eq!(role_for(&cat, "medic", &["mg"]).as_deref(), Some("mg"), "no rifleman: the first role");
+    }
+
+    #[test]
+    fn the_first_carried_squad_is_the_tanks_own_and_a_new_run_keeps_the_kit() {
+        let mut cat = base();
+        cat.vehicles.insert("ltank".into());
+        let mut c = Carry::fresh(&cat);
+        assert_eq!(first_squad(&cat, &c, true, &ROLES), None, "the first sector: the APC's kit");
+        assert_eq!(first_squad(&cat, &c, false, &ROLES), Some(vec![]), "all fell: no one on foot");
+        c.squads = vec![squad(&["mg", "medic", "ltank", "scout"]), squad(&["rifle"])];
+        assert_eq!(first_squad(&cat, &c, false, &ROLES), Some(vec!["mg".to_owned(), "rifle".into(), "scout".into()]));
+        assert_eq!(squad_roles(&cat, &c, 0, &ROLES)[2], None);
+        assert!(squad_roles(&cat, &c, 5, &ROLES).is_empty());
+    }
+}

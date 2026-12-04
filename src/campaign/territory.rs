@@ -556,7 +556,7 @@ pub fn politics_turn(c: &mut Camp, cat: &Catalog) {
             let line = format!("{} attaccano {} {}.", fac_the(cat, &att, true), place_name(&c.nodes[m]), fac_of(cat, &def));
             c.say_news(line, "#ffb060");
         }
-        if t % 2 == 0 {
+        if t.is_multiple_of(2) {
             add_str(c, cat, &w.a, -1, "la guerra");
             add_str(c, cat, &w.b, -1, "la guerra");
         }
