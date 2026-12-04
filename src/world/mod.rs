@@ -25,6 +25,7 @@ pub mod sites;
 pub mod statics;
 pub mod storeys;
 pub mod structures;
+pub mod tacmap;
 
 use std::time::Instant;
 
