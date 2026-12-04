@@ -176,3 +176,34 @@ turret_top = [15, 0]
 hull_height_m = 1.5
 status = "tested"
 source = "JS @d96207a"
+
+# Obstacles (data/base/obstacles.toml): one plate all round, a proposal (the JS's obstacles were voxels).
+[armour.obstacle_soft]
+hull_front = [0, 0]
+hull_side = [0, 0]
+hull_rear = [0, 0]
+hull_top = [0, 0]
+hull_bottom = [0, 0]
+hull_height_m = 1
+status = "draft"
+source = "proposta porting-mappe 2026-12-04"
+
+[armour.obstacle_steel_thin]
+hull_front = [3, 0]
+hull_side = [3, 0]
+hull_rear = [3, 0]
+hull_top = [2, 0]
+hull_bottom = [2, 0]
+hull_height_m = 1.5
+status = "draft"
+source = "proposta porting-mappe 2026-12-04"
+
+[armour.obstacle_steel_thick]
+hull_front = [20, 0]
+hull_side = [20, 0]
+hull_rear = [20, 0]
+hull_top = [20, 0]
+hull_bottom = [20, 0]
+hull_height_m = 1.6
+status = "draft"
+source = "proposta porting-mappe 2026-12-04"

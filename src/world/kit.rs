@@ -76,38 +76,19 @@ pub fn fine_cylinder(p: &mut Plot, cx: f64, cz: f64, r: f64, g: f64, h: f64, m: 
     s
 }
 
-/// A wrecked car on the fine grid, 4 × 2 m from (x, z) (along x when `ax`): a body rusted through in places, the
-/// wheels' hubs, a cab of pillars and a roof with the glass gone (js/structs.js `fineCar`).
+/// A wrecked car, 4 × 2 m from (x, z) (along x when `ax`), its body of fine material `body` (js/structs.js `fineCar`):
+/// a model, not voxels ([`PropKind::Wreck`]).
 pub fn fine_car(p: &mut Plot, x: i32, z: i32, g: i32, ax: bool, body: u8) {
-    let f = p.f;
+    // its columns kept as the JS's structure keeps them, and its draw, so the rest of the map is the JS's; the wreck
+    // itself is a model now (the director, 2026-12-04: only the ground, the buildings and cover are voxels)
     p.obj_struct("relitto", x, z, if ax { 4 } else { 2 }, if ax { 2 } else { 4 }, g, 3);
-    let (l_f, w_f) = (4 * f, 2 * f);
-    let ns = (p.r() * 9999.0).floor() as i32;
-    let (c0, c1) = (jround(f64::from(l_f) * 0.3), jround(f64::from(l_f) * 0.72));
-    let cab_h = jround(f64::from(f) * 0.75);
-    let wb = [jround(f64::from(l_f) * 0.12), jround(f64::from(l_f) * 0.25)];
-    let wf = [jround(f64::from(l_f) * 0.72), jround(f64::from(l_f) * 0.85)];
-    let ff = f64::from(f);
-    for l in 0..l_f {
-        for w in 0..w_f {
-            for y in 0..=f + cab_h {
-                let mut m = 0;
-                if y == 0 && ((l >= wb[0] && l <= wb[1]) || (l >= wf[0] && l <= wf[1])) && (w == 0 || w == w_f - 1) {
-                    m = if hash2(l, w, ns + 5) < 0.5 { fm::RUST } else { 0 };
-                } else if y >= 1 && y <= f {
-                    let surf = w == 0 || w == w_f - 1 || y == f || l == 0 || l == l_f - 1;
-                    let gone = ((l == 0 || l == l_f - 1) && y == f) || (surf && hash2(l * 3 + y, w * 7 + y, ns) < 0.14);
-                    m = if gone { 0 } else { body };
-                } else if y > f && l >= c0 && l < c1 && w >= 1 && w < w_f - 1 && (y == f + cab_h || l == c0 || l == c1 - 1 || l == (c0 + c1) >> 1) {
-                    m = body;
-                }
-                if m != 0 {
-                    let (a, b) = if ax { (l, w) } else { (w, l) };
-                    p.fput(f64::from(x) + (f64::from(a) + 0.5) / ff, f64::from(g) + (f64::from(y) + 0.5) / ff, f64::from(z) + (f64::from(b) + 0.5) / ff, m);
-                }
-            }
-        }
-    }
+    let _ns = (p.r() * 9999.0).floor() as i32;
+    let (xf, zf) = (f64::from(x), f64::from(z));
+    let mut w = Prop::new(PropKind::Wreck, if ax { xf + 2.0 } else { xf + 1.0 }, f64::from(g), if ax { zf + 1.0 } else { zf + 2.0 });
+    w.yaw = if ax { 0.0 } else { PI / 2.0 };
+    w.size = [4.0, 1.75, 2.0];
+    w.fm = body;
+    p.props.push(w);
 }
 
 /// A farmhouse: plastered walls, a tiled pitched roof with a chimney.
@@ -135,11 +116,21 @@ pub fn barn(p: &mut Plot, x: i32, z: i32, g: i32, face: [f64; 2]) {
     };
     house::build(p, x, z, 7, 9, g, &o);
     for k in 0..3 {
-        p.put(x - 2, g, z + 2 + k * 2, fm::HAY);
+        hay_bale(p, x - 2, g, z + 2 + k * 2);
         if k != 1 {
-            p.put(x - 2, g + 1, z + 2 + k * 2, fm::HAY);
+            hay_bale(p, x - 2, g + 1, z + 2 + k * 2);
         }
     }
+}
+
+/// A bale of hay a metre each way at (x, y, z) metres, where the JS puts a 1 m HAY voxel: a model, its column held.
+fn hay_bale(p: &mut Plot, x: i32, y: i32, z: i32) {
+    p.claim(x, z);
+    let mut b = Prop::new(PropKind::Hay, f64::from(x) + 0.5, f64::from(y), f64::from(z) + 0.5);
+    b.crush = true;
+    b.size = [1.0, 1.0, 1.0];
+    b.fm = fm::HAY;
+    p.props.push(b);
 }
 
 /// A grain silo: a tall ribbed cylinder with a cone cap, its ladder, a hole or two.
@@ -466,13 +457,12 @@ pub fn perim_wall(p: &mut Plot, x0: i32, z0: i32, len: i32, ax: bool, g: i32, m:
 
 /// A Czech hedgehog: three rusty steel beams crossed at the middle, 1.6 m tall (js/biomes.js `hedgehog`).
 pub fn hedgehog(p: &mut Plot, x: i32, z: i32, g: i32) {
-    let s = p.obj_struct_sunk("riccio", x - 1, z - 1, 3, 3, g, 3, 1);
-    let (cx, cz, g) = (f64::from(x) + 0.5, f64::from(z) + 0.5, f64::from(g));
-    let st = &mut p.structs[s];
-    st.fbeam(cx - 0.9, g + 0.25, cz - 0.9, cx + 0.9, g + 1.6, cz + 0.9, 0.5, fm::RUST);
-    st.fbeam(cx + 0.9, g + 0.25, cz - 0.9, cx - 0.9, g + 1.6, cz + 0.9, 0.5, fm::RUST);
-    st.fbeam(cx, g + 0.25, cz + 1.1, cx, g + 1.6, cz - 1.1, 0.5, fm::RUST);
-    st.fbox(cx - 0.5, g - 1.0, cz - 0.5, cx + 0.5, g + 1.0, cz + 0.5, fm::RUST); // (its foot a metre into the ground)
+    // its columns kept as the JS's structure keeps them; the hedgehog itself is a model ([`PropKind::Hedgehog`])
+    p.obj_struct("riccio", x - 1, z - 1, 3, 3, g, 3);
+    let mut h = Prop::new(PropKind::Hedgehog, f64::from(x) + 0.5, f64::from(g), f64::from(z) + 0.5);
+    h.size = [1.8, 1.6, 1.8];
+    h.fm = fm::RUST;
+    p.props.push(h);
 }
 
 /// B1: a plot's wall or fence, `len` metres from (x0, z0) along x (`ax`) or z, following the ground, a gap from
@@ -786,23 +776,25 @@ pub fn empty_lot(p: &mut Plot, x: i32, z: i32, g: i32, bx: i32, bz: i32) {
 
 /// B7: a dumpster, 1.75 × 1 m and 1.25 m tall (along x when `ax`): a steel bin, hollow, its lid half open or gone.
 pub fn dumpster(p: &mut Plot, x: i32, z: i32, g: i32, ax: bool) {
-    let s = p.obj_struct("cassonetto", x, z, if ax { 2 } else { 1 }, if ax { 1 } else { 2 }, g, 2);
+    // its columns kept as the JS's structure keeps them, and its draws; the bin itself is a model
+    p.obj_struct("cassonetto", x, z, if ax { 2 } else { 1 }, if ax { 1 } else { 2 }, g, 2);
     // its paint (js: always drawn, four colours)
     let k = p.cfg.tint_bin.len();
     let pick = (p.r() * k as f64).floor() as usize;
-    p.structs[s].tint = p.cfg.tint_bin.get(pick).map(|&hex| (fm::METAL, hex));
-    let (xf, zf, gf) = (f64::from(x), f64::from(z), f64::from(g));
     let v = p.r();
-    let st = &mut p.structs[s];
-    frame_box(st, ax, xf, zf, 0.125, gf, 0.0, 1.875, gf + 1.25, 1.0, fm::METAL);
-    frame_box(st, ax, xf, zf, 0.375, gf + 0.25, 0.25, 1.625, gf + 1.25, 0.75, 0);
-    if v < 0.5 {
-        frame_box(st, ax, xf, zf, 0.125, gf + 1.25, 0.0, 1.0, gf + 1.5, 1.0, fm::METAL);
+    let (xf, zf) = (f64::from(x), f64::from(z));
+    let mut d = Prop::new(PropKind::Dumpster, if ax { xf + 1.0 } else { xf + 0.5 }, f64::from(g), if ax { zf + 0.5 } else { zf + 1.0 });
+    d.yaw = if ax { 0.0 } else { PI / 2.0 };
+    d.col = p.cfg.tint_bin.get(pick).copied();
+    d.variant = if v < 0.5 {
+        0
     } else if v < 0.8 {
-        frame_box(st, ax, xf, zf, 0.125, gf + 1.25, 0.75, 1.875, gf + 2.0, 1.0, fm::METAL);
-    }
-    frame_box(st, ax, xf, zf, 0.0, gf + 0.75, 0.25, 0.125, gf + 1.0, 0.75, fm::RUST);
-    frame_box(st, ax, xf, zf, 1.875, gf + 0.75, 0.25, 2.0, gf + 1.0, 0.75, fm::RUST);
+        1
+    } else {
+        2
+    };
+    d.size = [1.75, 1.25, 1.0];
+    p.props.push(d);
 }
 
 /// B7: a lot's street furniture: lamps at the sidewalk's corners and along its long sides (some gone), a dumpster or
@@ -957,10 +949,10 @@ pub fn farmstead(p: &mut Plot) -> bool {
     }
     for k in 0..4 {
         let (hx, hz) = (a.x + 9 + k * 2, a.z + 13);
-        p.put(hx, g, hz, fm::HAY);
-        p.put(hx + 1, g, hz, fm::HAY);
+        hay_bale(p, hx, g, hz);
+        hay_bale(p, hx + 1, g, hz);
         if k % 2 == 1 {
-            p.put(hx, g + 1, hz, fm::HAY);
+            hay_bale(p, hx, g + 1, hz);
         }
     }
     plot_fence(p, a.x, a.z + 15, 18, true, false, (7, 9));

@@ -7936,3 +7936,32 @@ desc = "its steps in order: { kind = find | scouts | camp | sabotage | warlord, 
 ["trail.reward"]
 type = "string"
 desc = "what the last step pays: colonel, depot or butcher"
+
+["obstacle.hp"]
+type = "float"
+min = 1
+max = 2000
+desc = "what a hit takes off before the obstacle goes"
+
+["obstacle.armour"]
+type = "string"
+desc = "armour id (armour.toml)"
+
+["obstacle.cover"]
+type = "int"
+min = 0
+max = 2
+step = 1
+desc = "cover for a soldier behind it: 2 heavy, 1 light, 0 none"
+
+["obstacle.blocks"]
+type = "bool"
+desc = "it stops a vehicle"
+
+["obstacle.crush"]
+type = "bool"
+desc = "a vehicle drives it flat"
+
+["obstacle.dies"]
+type = "string"
+desc = "what it leaves: wreck, debris or none"

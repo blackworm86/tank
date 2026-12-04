@@ -263,6 +263,14 @@ pub enum PropKind {
     Well,
     /// A painted board ([`Prop::sign`]).
     Sign,
+    /// A wrecked car, 4 × 2 m, its body of [`Prop::fm`] (out of the voxels by the director's rule, 2026-12-04).
+    Wreck,
+    /// A Czech hedgehog: three steel beams crossed, 1.6 m tall.
+    Hedgehog,
+    /// A bale of hay, a metre each way.
+    Hay,
+    /// A dumpster, 1.75 × 1 m, in its paint ([`Prop::col`]), its lid as [`Prop::variant`] says.
+    Dumpster,
 }
 
 /// A painted board (js/biomes.js `signTex`): what it says, and its size, metres.
@@ -294,6 +302,13 @@ pub struct Prop {
     pub crush: bool,
     /// A sign's board.
     pub sign: Option<Sign>,
+    /// Its footprint along its own x and z and its height, metres (what blocks and what covers; 0 for the props that
+    /// block nothing).
+    pub size: [f64; 3],
+    /// The fine material it is made of where its colour is a material's (a wreck's body), 0 for none.
+    pub fm: u8,
+    /// A kind's variant (a dumpster's lid: 0 down, 1 up, 2 gone).
+    pub variant: u8,
 }
 
 impl Prop {
@@ -307,6 +322,9 @@ impl Prop {
             col: None,
             crush: false,
             sign: None,
+            size: [0.0; 3],
+            fm: 0,
+            variant: 0,
         }
     }
 }
@@ -798,6 +816,15 @@ impl<'a> Plot<'a> {
         let i = self.idx(x, z);
         self.stand[i] = true;
         self.marks.push(Mark::Cube([x, y, z], m));
+    }
+
+    /// Marks the column of (x, z) as holding something (js `put`'s `stand`), with nothing written in the voxels: an
+    /// obstacle drawn as a model (a hay bale) keeps the same place in the plan as the voxel it replaces.
+    pub fn claim(&mut self, x: i32, z: i32) {
+        if self.in_map(x, z) {
+            let i = self.idx(x, z);
+            self.stand[i] = true;
+        }
     }
 
     /// A 1 m cube of natural rock at (x, y, z) metres (a rock outcrop's, js/world.js `rockOutcrop`).

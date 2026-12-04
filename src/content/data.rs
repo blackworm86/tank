@@ -27,7 +27,7 @@ pub const STATUS: [&str; 3] = ["draft", "tested", "balanced"];
 pub const COMMON: [&str; 4] = ["status", "source", "removed", "replaces"];
 
 /// `(kind, field)` → the kind of entry it names. A list names one per item, a list of lists too.
-pub const REFS: [(&str, &str, &str); 11] = [
+pub const REFS: [(&str, &str, &str); 12] = [
     ("unit", "weapon", "weapon"),
     ("unit", "coax", "weapon"),
     ("unit", "armour", "armour"),
@@ -39,6 +39,7 @@ pub const REFS: [(&str, &str, &str); 11] = [
     ("faction", "figure", "unit"),
     ("system", "look", "module"),
     ("system", "module", "module"),
+    ("obstacle", "armour", "armour"),
 ];
 
 /// The kinds whose entries need a name in the locale (`<kind>.<id>.name`), the Horde's own weapons aside.
