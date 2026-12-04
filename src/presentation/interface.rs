@@ -178,6 +178,9 @@ pub struct LoadoutLink {
     pub base: Base,
     /// The numbers last written and the loadout they came from.
     pub applied: Option<(Base, Loadout)>,
+    /// The share of the radio's reach the commander's wound left in the numbers last written (js armour.js
+    /// `applyTankCmp`: `s.radio *= 0.5 + 0.5 * crewK(commander)`).
+    pub radio_k: Option<f32>,
 }
 
 /// The interface's plugin.
@@ -258,7 +261,7 @@ pub fn setup_loadout(
                     None => commands.insert_resource(Scrap(start)),
                 }
                 commands.insert_resource(Loadout::new(&c.base_weapon));
-                commands.insert_resource(LoadoutLink { base: Base::from_config(&cfg), applied: None });
+                commands.insert_resource(LoadoutLink { base: Base::from_config(&cfg), applied: None, radio_k: None });
             }
             commands.insert_resource(c);
         }
@@ -273,19 +276,35 @@ pub fn setup_loadout(
 /// The loadout on the tank (js `state.stats = null`): when the loadout or the values file changed, the numbers go
 /// into `[tank]`, `[gun]`, `[combat]` and `[infantry]`; the integrity a level adds comes whole (`raiseStd`); the racks
 /// follow the weapon (`equipWeapon`, `unmountSystem`).
-pub fn apply_loadout(cat: Option<Res<Catalog>>, lo: Option<Res<Loadout>>, link: Option<ResMut<LoadoutLink>>, mut cfg: ResMut<GameConfig>, battle: Option<ResMut<Battle>>, mut guns: Query<&mut Gun>) {
+#[allow(clippy::too_many_arguments)]
+pub fn apply_loadout(
+    cat: Option<Res<Catalog>>,
+    lo: Option<Res<Loadout>>,
+    link: Option<ResMut<LoadoutLink>>,
+    mut cfg: ResMut<GameConfig>,
+    battle: Option<ResMut<Battle>>,
+    own: Option<Res<crate::systems::own_damage::OwnDamage>>,
+    mut guns: Query<&mut Gun>,
+) {
     let (Some(cat), Some(lo), Some(mut link)) = (cat, lo, link) else { return };
     let now = Base::from_config(cfg.bypass_change_detection());
+    // the commander hurt: the radio reaches less far (js armour.js `applyTankCmp`)
+    let radio_k = own.as_deref().map_or(1.0, |o| o.radio_k());
     if let Some((applied, prev)) = &link.applied {
-        if *applied == now && *prev == *lo && !cat.is_changed() {
+        if *applied == now && *prev == *lo && !cat.is_changed() && link.radio_k == Some(radio_k) {
             return;
         }
         if *applied != now {
-            // The values file was read again (a data reload): its numbers are the new factory vehicle.
-            link.base = now;
+            // The values file was read again (a data reload): its numbers are the new factory vehicle, the radio
+            // without the wound in it.
+            let mut b = now;
+            b.radio /= link.radio_k.unwrap_or(1.0).max(1e-3);
+            link.base = b;
         }
     }
-    let st = lo.stats(&link.base, &cat);
+    let mut st = lo.stats(&link.base, &cat);
+    st.live.radio *= radio_k;
+    link.radio_k = Some(radio_k);
     let (old_hp, old_ammo, old_weapon) = link.applied.as_ref().map_or((link.base.hp, link.base.ammo, cat.base_weapon.clone()), |(b, l)| (b.hp, b.ammo, l.weapon.clone()));
     st.live.write(&mut cfg);
     if let Some(mut b) = battle {
@@ -628,5 +647,40 @@ pub fn drive_hud_run(
             exit.write(AppExit::Success);
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{config::GameConfig, systems::own_damage::OwnDamage};
+    use std::path::Path;
+
+    #[test]
+    fn a_wounded_commander_shortens_the_radio_and_healed_it_comes_back() {
+        let (content, _) = crate::content::data::load(Path::new("data")).unwrap();
+        let cfg = GameConfig::load(Path::new("config/game.toml")).unwrap();
+        let cat = Catalog::from_content(&content, "light", "c75").unwrap();
+        let mut app = App::new();
+        app.insert_resource(LoadoutLink { base: Base::from_config(&cfg), applied: None, radio_k: None })
+            .insert_resource(cfg)
+            .insert_resource(cat)
+            .insert_resource(Loadout::default())
+            .insert_resource({
+                let mut o = OwnDamage::default();
+                o.arm = crate::systems::armour::ArmRules::from_content(&content);
+                o
+            })
+            .add_systems(Update, apply_loadout);
+        app.update();
+        let whole = app.world().resource::<GameConfig>().infantry.radio_range_m;
+        app.world_mut().resource_mut::<OwnDamage>().comps.commander = 1;
+        app.update();
+        let hurt = app.world().resource::<GameConfig>().infantry.radio_range_m;
+        let k = app.world().resource::<OwnDamage>().radio_k();
+        assert!(k < 1.0 && (hurt - whole * k).abs() < 1e-3, "whole {whole}, hurt {hurt}, k {k}");
+        app.world_mut().resource_mut::<OwnDamage>().comps.commander = 0;
+        app.update();
+        assert!((app.world().resource::<GameConfig>().infantry.radio_range_m - whole).abs() < 1e-3);
     }
 }
