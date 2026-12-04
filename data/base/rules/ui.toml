@@ -24,3 +24,9 @@ colour_band_suspicious = "#ffd84a"  # ? of a band that heard something
 colour_band_engaged = "#ff4a3a"  # ! of a band in a fight
 colour_band_search = "#ff4a3a"  # ? of a band that lost us
 colour_band_retreat = "#ffffff"  # arrow of a band that falls back
+
+# ---- Minimap and sector map (js/hud.js minimapImage, drawMinimap, drawSectorMap) ----
+minimap_span_m = 200.0  # the minimap shows this many metres round the tank on a bigger map (a whole small one)
+minimap_rows = 16  # map rows the minimap's image makes again a frame (1 m each): a 1 km map in about a second
+minimap_full_s = 10.0  # seconds between whole sweeps while the map changes (blasts sweep their own rows at once)
+sector_zoom_min_m = 120.0  # the sector map (G): the closest the wheel zooms in, metres across

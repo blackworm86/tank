@@ -284,6 +284,11 @@ pub const LINKS: &[(&str, Src)] = &[
     ("infantry.ambush_trigger", Rule("soldiers.ambush_trigger")),
     ("infantry.ambush_reveal_m", Rule("soldiers.ambush_reveal")),
     ("infantry.ambush_bonus", Rule("soldiers.ambush_bonus")),
+    // [hud]: the minimap and the sector map on a big map (js/hud.js minimapImage, drawMinimap, drawSectorMap).
+    ("hud.minimap_span_m", Rule("ui.minimap_span_m")),
+    ("hud.minimap_rows", Rule("ui.minimap_rows")),
+    ("hud.minimap_full_s", Rule("ui.minimap_full_s")),
+    ("hud.sector_zoom_min_m", Rule("ui.sector_zoom_min_m")),
 ];
 
 /// The value a [`Src`] names, if `data/` has it.
