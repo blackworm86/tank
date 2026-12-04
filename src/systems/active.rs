@@ -1,0 +1,417 @@
+//! The tank's active systems on keys 1-6 (js/loadout.js `activateSystem`, `sysAiming`, `tankSystems`;
+//! js/content/base/arsenal.js), in the order they sit in their slots (passive ones take no key):
+//! - smoke (Lanciafumogeni): armed with its key, then Shift held and a click lays its point (a new click moves it, the
+//!   right button takes it back) and letting Shift go throws a grenade there, within `smoke_launch_range`: a cloud
+//!   `smoke_radius` wide for `smoke_time` s that nobody sees through ([`crate::systems::combat::sees`]);
+//! - turbo (Iniezione d'azoto): speed x1.6 and acceleration x2 for 5 s;
+//! - repair (Saldatrice automatica): 35 % of the hull back over 4 s;
+//! - ping (Impulso radar): every raider within 140 m shows through the fog for 6 s;
+//! - salvo (Lanciarazzi a salve): armed like the smoke, up to 4 points; its 4 rockets (`mod_rocket_damage`) fly a
+//!   quarter second apart, shared among the points, each within `sys_rocket_scatter` of it, up to `sys_rocket_range`.
+//!
+//! A system waits its `cooldown_s` after use; pressed while it waits the crew says how long. Armed again, it is
+//! called off; let go with no point laid, it is called off and does not wait.
+
+use bevy::prelude::*;
+
+use super::{
+    GameConfig, PlaySet,
+    combat::Battle,
+    fog::Fog,
+    fx::{Fx, Kind, Puff},
+    heavy::{HeavyRound, lob},
+    infantry::Infantry,
+    loadout::{Catalog, Loadout},
+    tank::{Tank, TankCfg},
+};
+use crate::{content::data::Content, world::VoxelMap};
+
+/// The numbers the systems read (`rules.upgrades`, `rules.horde.rpg_speed`); the fixed ones are the prototype's.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ActiveRules {
+    /// The smoke launcher's cloud: radius, seconds, how far it throws.
+    pub smoke_r: f32,
+    /// See `smoke_r`.
+    pub smoke_s: f32,
+    /// See `smoke_r`.
+    pub smoke_range: f32,
+    /// The rocket salvo: reach, scatter, damage; a rocket's speed (`rpg_speed` x 1.2).
+    pub rocket_range: f32,
+    /// See `rocket_range`.
+    pub rocket_scatter: f32,
+    /// See `rocket_range`.
+    pub rocket_dmg: f32,
+    /// See `rocket_range`.
+    pub rocket_speed: f32,
+}
+
+impl ActiveRules {
+    /// Read from the data.
+    pub fn from_content(c: &Content) -> Self {
+        let n = |a: &str, k: &str| c.rule(a, k).and_then(|v| v.as_float().or_else(|| v.as_integer().map(|i| i as f64))).unwrap_or(0.0) as f32;
+        Self {
+            smoke_r: n("upgrades", "smoke_radius"),
+            smoke_s: n("upgrades", "smoke_time"),
+            smoke_range: n("upgrades", "smoke_launch_range"),
+            rocket_range: n("upgrades", "sys_rocket_range"),
+            rocket_scatter: n("upgrades", "sys_rocket_scatter"),
+            rocket_dmg: n("upgrades", "mod_rocket_damage"),
+            rocket_speed: n("horde", "rpg_speed") * 1.2,
+        }
+    }
+
+    /// How far the system `id` reaches with its points.
+    pub fn reach(&self, id: &str) -> f32 {
+        if id == "smoke" { self.smoke_range } else { self.rocket_range }
+    }
+}
+
+/// Turbo: speed and acceleration factors, seconds (arsenal.js `turbo`, loadout.js `tankStats`).
+pub const TURBO: (f32, f32, f32) = (1.6, 2.0, 5.0);
+/// Repair: the hull's share and the seconds it takes.
+pub const REPAIR: (f32, f32) = (0.35, 4.0);
+/// Ping: reach and seconds.
+pub const PING: (f32, f32) = (140.0, 6.0);
+/// The salvo: rockets, seconds between two, its blast.
+pub const SALVO: (u32, f32, f32) = (4, 0.25, 1.5);
+
+/// A smoke cloud: where, how wide, until when (fight seconds).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cloud {
+    /// See the type.
+    pub at: Vec2,
+    /// See the type.
+    pub r: f32,
+    /// See the type.
+    pub until: f32,
+}
+
+/// The salvo's rockets still to go: the points, how many left, the next one's time, which point.
+pub type SalvoQueue = (Vec<Vec3>, u32, f32, usize);
+
+/// The systems' state: the fight clock, when each is ready, the armed one and its points, what is running.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct Actives {
+    /// Fight seconds.
+    pub t: f32,
+    /// When each system is ready again, by id.
+    pub ready: Vec<(String, f32)>,
+    /// The system armed for aiming and its most points.
+    pub armed: Option<(String, usize)>,
+    /// The points laid for it.
+    pub pts: Vec<Vec3>,
+    /// Keys pressed (the system's id), for the next step.
+    pub press: Vec<String>,
+    /// Aimed systems let go (id, points), for the next step.
+    pub fire: Vec<(String, Vec<Vec3>)>,
+    /// Until when the turbo, the repair, the ping last.
+    pub turbo_until: f32,
+    /// See `turbo_until`.
+    pub repair_until: f32,
+    /// See `turbo_until`.
+    pub ping_until: f32,
+    /// Where the ping was sent from.
+    pub ping_at: Vec2,
+    /// The salvo's rockets still to go.
+    pub salvo: Option<SalvoQueue>,
+    /// The smoke clouds.
+    pub clouds: Vec<Cloud>,
+    /// Whether Shift is held for the armed system (the gun and the coax keep still meanwhile).
+    pub shift: bool,
+    /// The rules, read when the data are.
+    pub rules: ActiveRules,
+    /// See `rules`.
+    pub ready_rules: bool,
+    dice: u32,
+}
+
+/// A smoke grenade in flight; where it lands the cloud rises.
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct SmokeNade {
+    /// Position, velocity, gravity.
+    pub pos: Vec3,
+    /// See `pos`.
+    pub vel: Vec3,
+    /// See `pos`.
+    pub g: f32,
+    /// Seconds left before it bursts wherever it is.
+    pub life: f32,
+}
+
+impl Actives {
+    /// Seconds until `id` is ready again (`sysWait`; 0: ready).
+    pub fn wait(&self, id: &str) -> f32 {
+        self.ready.iter().find(|r| r.0 == id).map_or(0.0, |r| (r.1 - self.t).max(0.0))
+    }
+
+    /// `id` used now: it waits `cd` s.
+    pub fn used(&mut self, id: &str, cd: f32) {
+        let at = self.t + cd;
+        match self.ready.iter_mut().find(|r| r.0 == id) {
+            Some(r) => r.1 = at,
+            None => self.ready.push((id.to_owned(), at)),
+        }
+    }
+
+    /// Whether the turbo runs.
+    pub fn turbo(&self) -> bool {
+        self.t < self.turbo_until
+    }
+
+    /// The tank's numbers with the turbo in (`tankStats`).
+    pub fn boost(&self, tc: &TankCfg) -> TankCfg {
+        let mut out = tc.clone();
+        out.speed_m_s *= TURBO.0;
+        out.accel_m_s2 *= TURBO.1;
+        out
+    }
+
+    /// A point laid for the armed system while Shift is held (`sysAiming`): with one point to lay it moves it; past
+    /// the most, false.
+    pub fn lay(&mut self, p: Vec3) -> bool {
+        let Some((_, n)) = self.armed.clone() else { return false };
+        if n == 1 {
+            self.pts.clear();
+        }
+        if self.pts.len() >= n {
+            return false;
+        }
+        self.pts.push(p);
+        true
+    }
+
+    /// Whether a live smoke cloud covers `p`.
+    pub fn smoke_at(&self, p: Vec2) -> bool {
+        self.clouds.iter().any(|c| self.t < c.until && c.at.distance_squared(p) < c.r * c.r)
+    }
+}
+
+/// The point `p` brought within `r` metres of `from` (`sysPoint`).
+pub fn within(from: Vec2, p: Vec2, r: f32) -> Vec2 {
+    let d = p - from;
+    if d.length() > r { from + d.normalize_or_zero() * r } else { p }
+}
+
+/// The resources [`active_step`] changes besides [`Actives`].
+type Touched<'w> = (Option<ResMut<'w, Battle>>, Option<ResMut<'w, Infantry>>, Option<ResMut<'w, Fog>>, Option<ResMut<'w, Fx>>);
+
+/// Each fixed step before the tank drives: keys pressed, aimed systems let go, the turbo, the repair, the ping, the
+/// salvo's rockets, the clouds into the grid of sight.
+#[allow(clippy::too_many_arguments)]
+fn active_step(
+    mut commands: Commands,
+    time: Res<Time>,
+    cfg: Res<GameConfig>,
+    content: Option<Res<Content>>,
+    (cat, lo): (Option<Res<Catalog>>, Option<Res<Loadout>>),
+    mut a: ResMut<Actives>,
+    (battle, inf, fog, mut fx): Touched,
+    map: Option<Res<VoxelMap>>,
+    fresh: Query<(), Added<Tank>>,
+    tank: Query<&Tank>,
+) {
+    if !a.ready_rules
+        && let Some(c) = content.as_deref()
+    {
+        (a.rules, a.ready_rules) = (ActiveRules::from_content(c), true);
+    }
+    if !fresh.is_empty() {
+        // a new sector: every system ready, nothing running
+        let (rules, ready_rules, dice) = (std::mem::take(&mut a.rules), a.ready_rules, a.dice);
+        *a = Actives { rules, ready_rules, dice, ..Default::default() };
+    }
+    let dt = time.delta_secs();
+    a.t += dt;
+    let (Some(cat), Some(lo), Ok(tk), Some(mut b)) = (cat, lo, tank.single(), battle) else {
+        a.press.clear();
+        a.fire.clear();
+        return;
+    };
+    let alive = b.tank_hp > 0.0;
+    for id in std::mem::take(&mut a.press) {
+        let Some(sd) = cat.system(&id).filter(|s| s.active && alive && lo.systems.contains(&id)) else { continue };
+        let w = a.wait(&id);
+        if w > 0.0 {
+            b.say("Equipaggio", &format!("{}: pronto tra {} s.", sd.name, w.ceil()));
+            continue;
+        }
+        if sd.aim_n > 0 {
+            if a.armed.as_ref().is_some_and(|x| x.0 == id) {
+                (a.armed, a.pts) = (None, Vec::new());
+                b.say("Equipaggio", &format!("{}: annullato.", sd.name));
+                continue;
+            }
+            (a.armed, a.pts) = (Some((id.clone(), sd.aim_n)), Vec::new());
+            let how = if sd.aim_n > 1 { format!("clicca fino a {} punti", sd.aim_n) } else { "clicca il punto".into() };
+            b.say("Equipaggio", &format!("{} pronto: tieni Maiusc, {how} (destro: togli l'ultimo) e rilascia.", sd.name));
+            continue;
+        }
+        a.used(&id, sd.cd);
+        match id.as_str() {
+            "turbo" => a.turbo_until = a.t + TURBO.2,
+            "repair" => a.repair_until = a.t + REPAIR.1,
+            "ping" => (a.ping_until, a.ping_at) = (a.t + PING.1, tk.pos),
+            _ => {}
+        }
+        b.say("Equipaggio", &format!("{}!", sd.name));
+    }
+    let r = a.rules.clone();
+    for (id, pts) in std::mem::take(&mut a.fire) {
+        let Some(sd) = cat.system(&id).filter(|s| s.active && alive) else { continue };
+        if pts.is_empty() {
+            b.say("Equipaggio", &format!("{}: nessun punto scelto, annullato.", sd.name));
+            continue;
+        }
+        a.used(&id, sd.cd);
+        b.say("Equipaggio", &format!("{}!", sd.name));
+        match id.as_str() {
+            "smoke" => {
+                // the grenade from over the turret (arsenal.js smoke `useAt`)
+                let m = Vec3::new(tk.pos.x, tk.y + 2.2, tk.pos.y);
+                let p = pts[0];
+                let d = (p - m).xz().length();
+                // js `launch` takes a speed: d / (1 + d/30) m/s, so the flight is 1 + d/30 s
+                let flight = 1.0 + d / 30.0;
+                commands.spawn(SmokeNade { pos: m, vel: lob(m, p + Vec3::Y * 0.3, flight, 14.0), g: 14.0, life: flight + 1.0 });
+            }
+            "salvo" => a.salvo = Some((pts, SALVO.0, a.t, 0)),
+            _ => {}
+        }
+    }
+    // the salvo's rockets, a quarter second apart, the points in turn (`tankSystems`, `fireRocket`)
+    if let Some((pts, left, next, i)) = a.salvo.clone()
+        && a.t >= next
+    {
+        let mut dice = a.dice.max(0x5a1f0);
+        let mut roll = || super::hittable::next(&mut dice);
+        let p = pts[i % pts.len()];
+        let (an, rr) = (roll() * std::f32::consts::TAU, roll().sqrt() * r.rocket_scatter);
+        let (tx, tz) = (p.x + an.cos() * rr, p.z + an.sin() * rr);
+        let ty = map.as_deref().map_or(p.y, |m| m.height_at(tx, tz)) + 0.8;
+        let to = Vec3::new(tx, ty, tz);
+        let side = Vec2::new(tk.turret_yaw.cos(), -tk.turret_yaw.sin()) * 0.9;
+        let ahead = Vec2::new(tk.turret_yaw.sin(), tk.turret_yaw.cos()) * 1.4;
+        let mz = Vec3::new(tk.pos.x + ahead.x + side.x, tk.y + 2.3, tk.pos.y + ahead.y + side.y);
+        let flight = (to - mz).length() / r.rocket_speed.max(1.0);
+        commands.spawn(HeavyRound { pos: mz, vel: lob(mz, to, flight, 3.0), g: 3.0, dmg: r.rocket_dmg, blast: SALVO.2, bld_k: 1.0, from: mz, to, life: flight + 2.0, ground_k: 1.0, column: false, home: None, turn: 0.0 });
+        if let Some(f) = fx.as_deref_mut() {
+            f.muzzle(&cfg.fx, mz, 0.6);
+        }
+        b.hear(super::ai::NoiseKind::Gun, tk.pos);
+        a.dice = dice;
+        a.salvo = (left > 1).then(|| (pts, left - 1, a.t + SALVO.1, i + 1));
+    }
+    if a.t < a.repair_until && alive {
+        b.tank_hp = (b.tank_hp + b.tank_max * REPAIR.0 / REPAIR.1 * dt).min(b.tank_max);
+    }
+    // the clouds into the grid of sight; the ping into the fog
+    let now = a.t;
+    a.clouds.retain(|c| now < c.until);
+    if let Some(mut i) = inf {
+        let want: Vec<(Vec2, f32)> = a.clouds.iter().map(|c| (c.at, c.r)).collect();
+        if i.nav.smokes != want {
+            i.nav.smokes = want;
+        }
+    }
+    if let Some(mut f) = fog {
+        let want = if now < a.ping_until { vec![(a.ping_at, PING.0)] } else { Vec::new() };
+        if f.pinged != want {
+            f.pinged = want;
+        }
+    }
+}
+
+/// Each fixed step: the smoke grenades fly; one that meets the ground, or runs out of time, rises as a cloud
+/// (`smokeAt`: puffs at several heights, born in waves so the cloud stays thick to its end).
+fn fly_nades(mut commands: Commands, time: Res<Time>, map: Option<Res<VoxelMap>>, mut a: ResMut<Actives>, mut fx: Option<ResMut<Fx>>, mut q: Query<(Entity, &mut SmokeNade)>) {
+    let dt = time.delta_secs();
+    for (e, mut n) in &mut q {
+        n.vel.y -= n.g * dt;
+        let step = n.vel * dt;
+        n.pos += step;
+        n.life -= dt;
+        let ground = map.as_deref().map_or(f32::MIN, |m| m.height_at(n.pos.x, n.pos.z));
+        if n.pos.y > ground && n.life > 0.0 {
+            continue;
+        }
+        commands.entity(e).despawn();
+        let (r, life) = (a.rules.smoke_r, a.rules.smoke_s);
+        let at = n.pos.xz();
+        let until = a.t + life;
+        a.clouds.push(Cloud { at, r, until });
+        println!("rustline sistemi: cortina di fumo a {:.0} {:.0}, raggio {r:.0} m, {life:.0} s", at.x, at.y);
+        if let Some(f) = fx.as_deref_mut() {
+            let mut dice = a.dice.max(0x5e0c);
+            let mut roll = || super::hittable::next(&mut dice);
+            let k = (22.0 * (r / 4.5).powf(1.4)).round() as usize;
+            let g = ground.max(0.0);
+            for _ in 0..k {
+                let (an, q2, hh) = (roll() * std::f32::consts::TAU, roll().sqrt() * r * 0.9, roll() * r * 0.35);
+                let p = Vec3::new(at.x + an.cos() * q2, g + 0.6 + hh, at.y + an.sin() * q2);
+                f.puffs.push(Puff { kind: Kind::Smoke, at: p, t: -roll() * life * 0.4, life: life * 0.6, s: 1.9 + r * 0.17, rise: 0.4 + r * 0.08, col: 0xcfc8bd, heat: 0.0, v: Vec2::ZERO });
+            }
+            a.dice = dice;
+        }
+    }
+}
+
+/// The active systems: keys, aim, effects (keys and aim read in `presentation::heavy_view::active_input`).
+pub struct ActivePlugin;
+
+impl Plugin for ActivePlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<Actives>().add_systems(FixedUpdate, (active_step, fly_nades).chain().before(PlaySet::Tank));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_system_waits_its_cooldown_after_use() {
+        let mut a = Actives::default();
+        assert_eq!(a.wait("turbo"), 0.0);
+        a.used("turbo", 25.0);
+        a.t += 10.0;
+        assert!((a.wait("turbo") - 15.0).abs() < 1e-4);
+        a.t += 20.0;
+        assert_eq!(a.wait("turbo"), 0.0);
+    }
+
+    #[test]
+    fn one_point_moves_with_each_click_and_four_stop_at_four() {
+        let mut a = Actives { armed: Some(("smoke".into(), 1)), ..Default::default() };
+        assert!(a.lay(Vec3::X) && a.lay(Vec3::Z));
+        assert_eq!(a.pts, vec![Vec3::Z]);
+        let mut b = Actives { armed: Some(("salvo".into(), 4)), ..Default::default() };
+        for i in 0..4 {
+            assert!(b.lay(Vec3::splat(i as f32)));
+        }
+        assert!(!b.lay(Vec3::ONE), "a fifth is refused");
+        assert_eq!(b.pts.len(), 4);
+    }
+
+    #[test]
+    fn a_point_past_the_reach_is_brought_back_to_it() {
+        let p = within(Vec2::ZERO, Vec2::new(100.0, 0.0), 40.0);
+        assert!((p - Vec2::new(40.0, 0.0)).length() < 1e-4);
+        assert_eq!(within(Vec2::ZERO, Vec2::new(10.0, 0.0), 40.0), Vec2::new(10.0, 0.0));
+    }
+
+    #[test]
+    fn the_turbo_speeds_the_tank_up() {
+        let tc = crate::config::GameConfig::load("config/game.toml".as_ref()).unwrap().tank;
+        let a = Actives { turbo_until: 5.0, ..Default::default() };
+        assert!(a.turbo());
+        let s = a.boost(&tc);
+        assert!((s.speed_m_s - tc.speed_m_s * 1.6).abs() < 1e-4 && (s.accel_m_s2 - tc.accel_m_s2 * 2.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn the_systems_read_their_numbers_from_the_data() {
+        let c = crate::content::data::load("data".as_ref()).unwrap().0;
+        let r = ActiveRules::from_content(&c);
+        assert!(r.smoke_r > 0.0 && r.smoke_s > 0.0 && r.smoke_range > 0.0 && r.rocket_range > 0.0 && r.rocket_dmg > 0.0 && r.rocket_speed > 0.0, "{r:?}");
+    }
+}

@@ -428,9 +428,20 @@ pub fn armour_k(c: &CombatCfg, pos: Vec2, heading: f32, from: Vec2) -> f32 {
     }
 }
 
+/// The distance from `p` to the segment `a`-`b`, metres.
+pub fn seg_dist(a: Vec2, b: Vec2, p: Vec2) -> f32 {
+    let d = b - a;
+    let t = ((p - a).dot(d) / d.length_squared().max(1e-6)).clamp(0.0, 1.0);
+    (a + d * t).distance(p)
+}
+
 /// Whether the line from `a` to `b` (metres) clears the walkable surface's tops: every cell between them, theirs
 /// apart, lower than the line where it crosses.
 pub fn sees(nav: &NavGrid, a: Vec3, b: Vec3) -> bool {
+    // nobody sees through a smoke screen (js entities.js `canSee`, `smokeBlocks`)
+    if nav.smokes.iter().any(|&(c, r)| seg_dist(a.xz(), b.xz(), c) < r) {
+        return false;
+    }
     let (ca, cb) = (nav.cell_at(a.xz()), nav.cell_at(b.xz()));
     let n = ((b - a).xz().length() / (nav.cell_m * 0.5)).ceil() as i32;
     for k in 1..n {

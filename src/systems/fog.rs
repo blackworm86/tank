@@ -75,6 +75,8 @@ pub struct Fog {
     pub wait_s: f32,
     /// See `wait_s`.
     pub heights_wait_s: f32,
+    /// Where a radar ping shows every raider for a while, centre and reach, metres ([`crate::systems::active`]).
+    pub pinged: Vec<(Vec2, f32)>,
 }
 
 /// The fog's cell, metres.
@@ -97,6 +99,7 @@ impl Fog {
             n,
             wait_s: 0.0,
             heights_wait_s: 0.0,
+            pinged: Vec::new(),
         }
     }
 
@@ -186,6 +189,9 @@ impl Fog {
     /// Whether an eye sees a man standing at `p` whose head is at `y` (`updateFog`: within its reach and with the
     /// line to his head over the ground; js `canSee`).
     pub fn sees(&self, eyes: &[Eye], p: Vec2, y: f32) -> bool {
+        if self.pinged.iter().any(|&(c, r)| c.distance_squared(p) < r * r) {
+            return true;
+        }
         eyes.iter().any(|f| {
             let d = f.pos.distance(p);
             if d > f.r {

@@ -28,6 +28,7 @@ pub mod loadout;
 pub mod heavy;
 pub mod formation;
 pub mod own_damage;
+pub mod active;
 
 use std::time::Instant;
 
@@ -138,6 +139,7 @@ impl Plugin for SystemsPlugin {
             .add_systems(FixedUpdate, age_fx.after(WorldSet::Commit))
             .add_plugins(heavy::HeavyPlugin)
             .add_plugins(own_damage::OwnDamagePlugin)
+            .add_plugins(active::ActivePlugin)
             .add_plugins(orders::OrdersPlugin);
     }
 }
@@ -317,7 +319,11 @@ fn age_fx(time: Res<Time>, mut fx: ResMut<fx::Fx>) {
     fx.step(time.delta_secs());
 }
 
+/// What the tank's step reads besides the tank: its damage, the battle (the gunner's word), the turbo.
+type DriveExtras<'w> = (Option<ResMut<'w, own_damage::OwnDamage>>, Option<ResMut<'w, combat::Battle>>, Option<Res<'w, active::Actives>>);
+
 /// One fixed step of the tank: drive, turret, gun (aim, line of fire, Tab, trigger).
+#[allow(clippy::too_many_arguments)]
 fn drive_tank(
     mut commands: Commands,
     cfg: Res<GameConfig>,
@@ -327,7 +333,7 @@ fn drive_tank(
     mission: Option<Res<Mission>>,
     blockers: Option<Res<obstacles::Blockers>>,
     mut q: Query<(&mut Tank, &mut TankPrev, &mut Gun, &mut Sight)>,
-    (mut own, mut battle): (Option<ResMut<own_damage::OwnDamage>>, Option<ResMut<combat::Battle>>),
+    (mut own, mut battle, actives): DriveExtras,
 ) {
     let dt = time.delta_secs();
     let ground = obstacles::Over(&*map, blockers.as_deref());
@@ -339,8 +345,11 @@ fn drive_tank(
         return;
     }
     // our tank's damaged parts and wounded crew slow it, its steering and its turret (own_damage.rs)
-    let hurt = own.as_deref().filter(|o| o.any()).map(|o| o.scale(&cfg.tank));
-    let tc = hurt.as_ref().unwrap_or(&cfg.tank);
+    // and the turbo speeds it up (active.rs)
+    let turbo = actives.as_deref().filter(|a| a.turbo()).map(|a| a.boost(&cfg.tank));
+    let base = turbo.as_ref().unwrap_or(&cfg.tank);
+    let hurt = own.as_deref().filter(|o| o.any()).map(|o| o.scale(base));
+    let tc = hurt.as_ref().unwrap_or(base);
     tank.drive(tc, &ground, controls.drive, dt);
     tank.aim_turret(tc, controls.mouse, dt);
     gun.tick(&cfg.gun, &cfg.tank, &tank, dt);
