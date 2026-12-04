@@ -1134,6 +1134,15 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   - Prova: `tests/obstacles.rs` (una carcassa ferma carro e soldati finché un HE la brucia; il carro schiaccia una
     balla; un barile crivellato sparisce), test di `obstacles.rs` e di `stamp_holds`. Schermate
     `porting-mappe-ostacoli-*.png`; nella mappa i primi in vista con `RUSTLINE_CLOSEUPS=ostacolo:<id>[!]`.
+- **km-1b, l'atlante caricato a fette** (2026-12-04, sessione "porting-mappe"; passato dalla sessione principale):
+  - L'atlante della GPU nasce vuoto (`Image::new_uninit`). `queue_voxel_uploads` lo riempie a strati di mattoni,
+    fino a 64 MiB per frame, presi dal magazzino così com'è in quel momento. `upload_voxels` li scrive prima delle
+    celle cambiate. Così l'atlante non sta mai intero in RAM.
+  - Misure (release, città da 1 km, seme 1955): il picco di memoria all'avvio scende da 6,3 a 2,84 GiB. La vista
+    d'insieme resta uguale (circa 50 ms nella vista larga dall'angolo, come in km-1). La generazione in quella prova ha
+    impiegato 20,5 s; km-2 la porterà sotto 5 s.
+  - Prova: `the_atlas_layers_in_order_are_the_whole_atlas` (gli strati in fila sono l'atlante intero) e la suite
+    `fast` verde. Schermate `porting-mappe-atlante-fette-1km.png` e `-192m.png`: le stesse viste di prima.
 - **P15 (c): i mezzi dell'Orda sparano** (porting campagna, 2026-12-04; il direttore: "Sì, tutto"). `src/horde/fire.rs`
   da unitstep.js `fire`, enemies.js `molotovFire`/`howitzerFire`, tank.js `launch`, combat.js `updateProjectiles`:
   ogni mezzo armato (`weapon.horde_*` in data/) sceglie il nemico più vicino che vede nella portata (il carro, i nostri

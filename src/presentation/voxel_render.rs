@@ -403,6 +403,32 @@ pub fn cell_steps(config_steps: u32, cdims: UVec3) -> u32 {
     config_steps.max(cdims.x + cdims.y + cdims.z + 1)
 }
 
+/// The bytes of one z layer of the atlas, `layer` (in bricks): the bricks whose slots lie in it, in place, the rest
+/// zero. The layers in order are [`atlas_bytes`]; a layer holds the bricks `layer × ad.x × ad.y` onward.
+pub fn atlas_layer_bytes(world: &VoxelWorld, ad: UVec3, layer: u32) -> Vec<u8> {
+    let (tw, th) = (ad.x as usize * B, ad.y as usize * B);
+    let mut out = vec![0u8; tw * th * B * 2];
+    let per = ad.x * ad.y;
+    let end = ((layer + 1) * per).min(world.brick_slots() as u32);
+    for b in layer * per..end {
+        let slot = atlas_slot(b, ad);
+        let src = world.brick(b);
+        for lz in 0..B {
+            for ly in 0..B {
+                let y = slot.y as usize * B + ly;
+                let dst = 2 * (slot.x as usize * B + tw * (y + th * lz));
+                let s = 2 * B * (ly + B * lz);
+                out[dst..dst + 2 * B].copy_from_slice(&src[s..s + 2 * B]);
+            }
+        }
+    }
+    out
+}
+
+/// The most atlas bytes the first fill sends a frame: the atlas goes up a few layers at a time (64 MiB, a 1 km map's in
+/// about thirty frames), never whole in memory.
+pub const ATLAS_FILL_BYTES_PER_FRAME: usize = 64 << 20;
+
 /// The shader's values for a map.
 pub fn voxel_params(map: &VoxelMap, cfg: &RenderCfg, ad: UVec3, lights: &Lights, water_level_m: f32, fog_m: (f32, f32)) -> VoxelParams {
     let [x, y, z] = map.world.dims().map(|d| d as u32);
@@ -471,10 +497,18 @@ pub fn spawn_world_view(
     let ad = atlas_dims(r.atlas_bricks_xy, map.world.capacity());
     let cd = UVec3::from_array(map.world.cdims().map(|d| d as u32));
     let grid = images.add(texture_3d(cd, grid_bytes(&map.world), TextureFormat::R32Uint));
-    let atlas = images.add(texture_3d(ad * B as u32, atlas_bytes(&map.world, ad), TextureFormat::Rg8Uint));
+    // the atlas is made empty on the GPU and filled a few layers a frame (queue_voxel_uploads): never whole in memory
+    let ts = ad * B as u32;
+    let atlas = images.add(Image::new_uninit(
+        Extent3d { width: ts.x, height: ts.y, depth_or_array_layers: ts.z },
+        TextureDimension::D3,
+        TextureFormat::Rg8Uint,
+        RenderAssetUsages::RENDER_WORLD,
+    ));
     {
         let mut u = uploads.lock();
         u.textures = Some(VoxelTextures { grid: grid.id(), atlas: atlas.id(), atlas_bricks: ad });
+        u.fill = 0..(map.world.brick_slots() as u32).div_ceil(ad.x * ad.y);
         u.max_bricks_per_frame = r.max_bricks_per_frame;
     }
     let fog = fog_range(r, cfg.camera.start_dist_m);
@@ -599,6 +633,10 @@ pub struct CellUpload {
 pub struct Uploads {
     /// Cells waiting, oldest first.
     pub items: VecDeque<CellUpload>,
+    /// The atlas's first fill: the z layers (bricks) still to send, and those sent and not yet written (their first
+    /// texel's z, their bytes).
+    pub fill: std::ops::Range<u32>,
+    pub layers: VecDeque<(u32, Vec<u8>)>,
     /// The textures, once the world's view is spawned.
     pub textures: Option<VoxelTextures>,
     /// Most bricks written a frame (`[render] max_bricks_per_frame`).
@@ -637,8 +675,26 @@ pub fn cell_uploads(world: &VoxelWorld, changed: &[u32], ad: UVec3) -> Vec<CellU
         .collect()
 }
 
-/// Main world, every frame: the cells the world changed go to the queue.
+/// Main world, every frame: the atlas's next layers while its first fill lasts (up to
+/// [`ATLAS_FILL_BYTES_PER_FRAME`], each from the bricks as they are now), then the cells the world changed go to the
+/// queue.
 pub fn queue_voxel_uploads(mut map: ResMut<VoxelMap>, uploads: Res<UploadQueue>) {
+    {
+        let mut u = uploads.lock();
+        if let Some(t) = u.textures
+            && !u.fill.is_empty()
+        {
+            let ad = t.atlas_bricks;
+            let per_layer = (ad.x * ad.y) as usize * B * B * B * 2;
+            let n = (ATLAS_FILL_BYTES_PER_FRAME / per_layer).max(1) as u32;
+            let (lo, hi) = (u.fill.start, (u.fill.start + n).min(u.fill.end));
+            for layer in lo..hi {
+                let bytes = atlas_layer_bytes(&map.world, ad, layer);
+                u.layers.push_back((layer * B as u32, bytes));
+            }
+            u.fill.start = hi;
+        }
+    }
     let changed = map.world.take_changed();
     if changed.is_empty() {
         return;
@@ -653,12 +709,22 @@ pub fn queue_voxel_uploads(mut map: ResMut<VoxelMap>, uploads: Res<UploadQueue>)
 /// its grid texel, so the grid never points at a brick the atlas does not hold yet.
 pub fn upload_voxels(uploads: Res<UploadQueue>, images: Res<RenderAssets<GpuImage>>, queue: Res<RenderQueue>) {
     let mut u = uploads.lock();
-    if u.items.is_empty() {
+    if u.items.is_empty() && u.layers.is_empty() {
         return;
     }
     let Some(t) = u.textures else { return };
     let (Some(grid), Some(atlas)) = (images.get(t.grid), images.get(t.atlas)) else { return };
     let t0 = std::time::Instant::now();
+    // the first fill's layers before the cells: a cell's brick is never older than its layer
+    let (tw, th) = (t.atlas_bricks.x * B as u32, t.atlas_bricks.y * B as u32);
+    while let Some((z, bytes)) = u.layers.pop_front() {
+        queue.write_texture(
+            TexelCopyTextureInfo { texture: &atlas.texture, mip_level: 0, origin: Origin3d { x: 0, y: 0, z }, aspect: TextureAspect::All },
+            &bytes,
+            TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(2 * tw), rows_per_image: Some(th) },
+            Extent3d { width: tw, height: th, depth_or_array_layers: B as u32 },
+        );
+    }
     let mut bricks = 0;
     while let Some(item) = u.items.front() {
         if item.brick.is_some() && bricks >= u.max_bricks_per_frame {
@@ -799,6 +865,22 @@ mod tests {
         // brick 0 sits in slot (0, 0, 0): voxel (3, 4, 5) at texel (3, 4, 5)
         assert_eq!(bytes[2 * (3 + tw * (4 + th * 5))], 9);
         assert_eq!(bytes.iter().filter(|&&v| v != 0).count(), 1);
+    }
+
+    #[test]
+    fn the_atlas_layers_in_order_are_the_whole_atlas() {
+        // some 33 bricks in an atlas of 4 × 4 bricks a layer: three layers or so, the last part empty
+        let mut w = VoxelWorld::new([64, 32, 64], 1 << 14).unwrap();
+        w.fill_box([0, 0, 0], [32, 9, 64], 3).unwrap();
+        w.set(5, 20, 7, 9, 0).unwrap();
+        w.rebuild();
+        let ad = UVec3::new(4, 4, (w.brick_slots() as u32).div_ceil(16));
+        let layers = (w.brick_slots() as u32).div_ceil(ad.x * ad.y);
+        assert!(layers > 1, "more than one layer: {layers}");
+        let mut all: Vec<u8> = (0..layers).flat_map(|l| atlas_layer_bytes(&w, ad, l)).collect();
+        let whole = atlas_bytes(&w, ad);
+        all.resize(whole.len(), 0);
+        assert_eq!(all, whole);
     }
 
     #[test]
