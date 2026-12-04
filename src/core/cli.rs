@@ -44,6 +44,8 @@ pub struct Cli {
     /// `--hud <dir>`: start, give the squad an order, then the HUD, the sector map, the tank screen and the workshop
     /// on screen, a screenshot of each into the folder, exit (porting phases 4 and 5).
     pub hud: Option<PathBuf>,
+    /// `--quality <0-3 | minima | bassa | media | alta>`: the graphics quality fixed, the automatic choice off (P14).
+    pub quality: Option<String>,
 }
 
 /// `--map <dir>` and the picks of the map: `--biome <id>`, `--layout <id>`, `--geo <id>[,<id>]`, `--shape <id>`,
@@ -75,11 +77,11 @@ impl MapArgs {
 
 impl Cli {
     /// How to call the game.
-    pub const USAGE: &'static str = "usage: rustline [--config <file>] [--smoke | --shot <file.png> | --collapse <folder> [--case <name>] | --squad <folder> | --mission <folder> | --fx <folder> | --ai <folder> | --map <folder> | --run | --campaign <folder> | --hud <folder>] [--biome <id>] [--layout <id>] [--geo <id>[,<id>]] [--shape <id>] [--size <m>] [--seed <n>]";
+    pub const USAGE: &'static str = "usage: rustline [--config <file>] [--smoke | --shot <file.png> | --collapse <folder> [--case <name>] | --squad <folder> | --mission <folder> | --fx <folder> | --ai <folder> | --map <folder> | --run | --campaign <folder> | --hud <folder>] [--biome <id>] [--layout <id>] [--geo <id>[,<id>]] [--shape <id>] [--size <m>] [--seed <n>] [--quality <0-3>]";
 
     /// Reads the arguments after the program name.
     pub fn parse(args: &[String]) -> Result<Self, String> {
-        let mut cli = Cli { config_path: None, smoke: false, shot: None, collapse: None, case: None, squad: None, mission: None, fx: None, ai: None, map: MapArgs::default(), run: false, campaign: None, hud: None };
+        let mut cli = Cli { config_path: None, smoke: false, shot: None, collapse: None, case: None, squad: None, mission: None, fx: None, ai: None, map: MapArgs::default(), run: false, campaign: None, hud: None, quality: None };
         let mut it = args.iter();
         while let Some(a) = it.next() {
             match a.as_str() {
@@ -102,6 +104,13 @@ impl Cli {
                 "--run" => cli.run = true,
                 "--campaign" => cli.campaign = Some(it.next().ok_or("--campaign needs a folder")?.into()),
                 "--hud" => cli.hud = Some(it.next().ok_or("--hud needs a folder")?.into()),
+                "--quality" => {
+                    let q = it.next().ok_or("--quality needs a level")?;
+                    if crate::presentation::quality::parse_level(q).is_none() {
+                        return Err(format!("--quality takes 0-3 or minima, bassa, media, alta, not '{q}'"));
+                    }
+                    cli.quality = Some(q.clone());
+                }
                 other => return Err(format!("unknown argument '{other}'")),
             }
         }
@@ -320,6 +329,8 @@ mod tests {
         assert_eq!(RunMode::from_cli(&cli, &run_cfg()), RunMode::Map { dir: "out".into(), exit_after: run_cfg().shot_exit_frames });
         assert!(Cli::parse(&args(&["--map", "out", "--ai", "x"])).is_err());
         assert!(Cli::parse(&args(&["--size", "big"])).is_err());
+        assert_eq!(Cli::parse(&args(&["--quality", "bassa"])).unwrap().quality.as_deref(), Some("bassa"));
+        assert!(Cli::parse(&args(&["--quality", "9"])).is_err());
         assert!(Cli::parse(&args(&["--biome", "ash"])).unwrap().map.any());
     }
 

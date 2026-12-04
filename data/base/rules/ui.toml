@@ -30,3 +30,13 @@ minimap_span_m = 200.0  # the minimap shows this many metres round the tank on a
 minimap_rows = 16  # map rows the minimap's image makes again a frame (1 m each): a 1 km map in about a second
 minimap_full_s = 10.0  # seconds between whole sweeps while the map changes (blasts sweep their own rows at once)
 sector_zoom_min_m = 120.0  # the sector map (G): the closest the wheel zooms in, metres across
+
+# ---- Graphics quality (js/quality.js, P14): four levels, minima bassa media alta; --quality 0-3 fixes one ----
+quality_shadow_px = [0, 0, 1024, 2048]  # the sun's shadow map by level, pixels (0: no shadows)
+quality_bloom = [0, 0, 1, 1]  # the bloom by level (0 off)
+quality_down_fps = 40  # under this many frames a second for quality_down_s it steps down
+quality_up_fps = 57  # over this for quality_up_s it steps up (never over a level it had to leave)
+quality_down_s = 3  # the window the frames are averaged on, seconds
+quality_up_s = 10  # seconds over quality_up_fps before it steps up
+quality_warm_s = 4  # seconds ignored after a start or a change
+quality_gain = 1.15  # a step down that lifts the frames less than this (x), and not over the floor, is followed by the next

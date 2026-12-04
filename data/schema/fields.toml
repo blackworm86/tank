@@ -5284,6 +5284,56 @@ max = 1000
 step = 10
 desc = "the minimap shows this many metres round the tank on a bigger map (a whole small one)"
 
+["rules.ui.quality_bloom"]
+type = "list"
+desc = "the bloom by quality level, minima to alta (0 off, 1 on)"
+
+["rules.ui.quality_down_fps"]
+type = "float"
+min = 10
+max = 120
+step = 1
+desc = "under this many frames a second for quality_down_s the quality steps down"
+
+["rules.ui.quality_down_s"]
+type = "float"
+min = 1
+max = 30
+step = 0.5
+desc = "the window the frames are averaged on, seconds"
+
+["rules.ui.quality_gain"]
+type = "float"
+min = 1
+max = 2
+step = 0.05
+desc = "a step down must lift the frames this much (x) to count"
+
+["rules.ui.quality_shadow_px"]
+type = "list"
+desc = "the sun's shadow map by quality level, minima to alta, pixels (0: no shadows)"
+
+["rules.ui.quality_up_fps"]
+type = "float"
+min = 20
+max = 240
+step = 1
+desc = "over this many frames a second for quality_up_s the quality steps up"
+
+["rules.ui.quality_up_s"]
+type = "float"
+min = 1
+max = 60
+step = 1
+desc = "seconds over quality_up_fps before the quality steps up"
+
+["rules.ui.quality_warm_s"]
+type = "float"
+min = 0
+max = 30
+step = 0.5
+desc = "seconds ignored after a start or a quality change"
+
 ["rules.ui.scale"]
 type = "float"
 min = 0.5
