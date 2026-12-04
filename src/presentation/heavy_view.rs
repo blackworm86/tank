@@ -117,6 +117,45 @@ pub fn draw_beams(
     }
 }
 
+/// Each frame, after the controls: with the rocket salvo mounted and the game running, Shift held is the marking
+/// (js `updateHeavy`: each left click lays a mark at the point under the mouse, a right click takes the last back),
+/// and the right button does not fire the coax while Shift is held.
+pub fn salvo_input(
+    keys: Res<ButtonInput<KeyCode>>,
+    buttons: Res<ButtonInput<MouseButton>>,
+    vt: Res<Time<Virtual>>,
+    mut controls: ResMut<crate::systems::PlayerControls>,
+    mut heavy: ResMut<Heavy>,
+) {
+    let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    if heavy.kind != Some("salvo") || vt.is_paused() {
+        heavy.shift = heavy.auto_shift;
+        return;
+    }
+    heavy.shift = shift || heavy.auto_shift;
+    if !shift {
+        return;
+    }
+    controls.coax = false;
+    if buttons.just_pressed(MouseButton::Left)
+        && let Some(m) = controls.mouse
+    {
+        heavy.clicks.push(m);
+    }
+    if buttons.just_pressed(MouseButton::Right) {
+        heavy.unclicks += 1;
+    }
+}
+
+/// Each frame: the salvo's marks laid and queued (rings on the ground, js `state.marks`).
+pub fn draw_marks(heavy: Res<Heavy>, mut gizmos: Gizmos) {
+    let flat = |p: Vec3| Isometry3d::new(p + Vec3::Y * 0.15, Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2));
+    for &p in heavy.marks.iter().chain(heavy.queue.iter()) {
+        gizmos.circle(flat(p), 1.0, Color::srgb(1.0, 0.69, 0.25)).resolution(32);
+        gizmos.circle(flat(p), 0.25, Color::srgb(1.0, 0.69, 0.25)).resolution(12);
+    }
+}
+
 /// Each frame: a ring where each heavy round will land (js tank.js `launch`: the mortar's mark), shrinking as it
 /// falls.
 pub fn draw_landings(rounds: Query<&HeavyRound>, mut gizmos: Gizmos) {
@@ -236,6 +275,26 @@ pub fn auto_heavy(
         2 if now - st.1 > 4.0 && st.2 == 0 => {
             println!("rustline armi pesanti: in attesa, torretta in linea {}, ricarica {:.1}, mira {:?}", tank.aligned, gun.reload, heavy.auto_aim);
             st.2 = 1;
+        }
+        // the salvo: four marks round the target, Shift let go, a look once the first rocket bursts
+        2 if heavy.kind == Some("salvo") && now - st.1 > 1.5 => {
+            let at = heavy.auto_aim.unwrap_or(Vec3::new(tank.pos.x, tank.y, tank.pos.y));
+            heavy.auto_shift = true;
+            heavy.clicks = [Vec3::ZERO, Vec3::X * 4.0, Vec3::Z * 4.0, Vec3::new(-3.0, 0.0, -3.0)].iter().map(|o| at + *o).collect();
+            *st = (50, now, 0);
+        }
+        50 if now - st.1 > 0.3 => {
+            println!("rustline armi pesanti: {} segni, razzi {:?}", heavy.marks.len(), heavy.pod);
+            heavy.auto_shift = false;
+            *st = (51, now, 0);
+        }
+        51 => {
+            let n = rounds.iter().count() as u32;
+            if n < st.2 {
+                *st = (41, now, battle.as_ref().map_or(0, |b| b.kills));
+            } else {
+                st.2 = n;
+            }
         }
         2 if tank.aligned && gun.reload <= 0.0 && now - st.1 > 1.5 => {
             heavy.auto_hold = true;

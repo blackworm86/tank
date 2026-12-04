@@ -22,6 +22,11 @@
 //! friend in radio reach sees now (the fog). After a shot the hull stays in battery `how_lock` seconds. The crew says
 //! why it cannot fire.
 //!
+//! H4, the rocket salvo: with Shift held each left click lays a mark (a right click takes the last back); letting
+//! Shift go ripples one rocket at each, `salvo_ripple` apart, on a high arc, each within `salvo_scatter` (at level 3 a
+//! mark on a raider's vehicle makes a guided rocket that steers to it). An empty pod reloads whole, standing still.
+//! The launch alerts the raiders round the tank; the back-blast hurts our men behind only with friendly fire on.
+//!
 //! The gun's own systems are untouched: [`take_trigger`] runs before them and keeps the left button for itself while
 //! a heavy weapon is mounted, [`fire_heavy`] runs after them with the gun's aim point. A hit on a vehicle or an
 //! obstacle goes through [`crate::systems::hittable`] as a [`Burst`] with its own numbers ([`OwnHit`]); a raider takes
@@ -55,7 +60,7 @@ use crate::{
 /// The weapon kinds this file fires (js `HEAVY_KINDS`).
 pub const HEAVY_KINDS: [&str; 4] = ["rail", "laser", "howitzer", "salvo"];
 /// The heavy kinds ported so far: the others still cannot be mounted.
-pub const PORTED: [&str; 3] = ["rail", "laser", "howitzer"];
+pub const PORTED: [&str; 4] = ["rail", "laser", "howitzer", "salvo"];
 /// js `hullStill`: the hull is (nearly) standing still under this speed, m/s.
 const STILL_M_S: f32 = 0.3;
 /// js `fireRail`: the line is followed in steps of this many metres, from the first metre.
@@ -145,6 +150,18 @@ const TRAIL_COL: [f32; 3] = [1.0, 0.7, 0.35];
 /// js combat.js `blastFx`: a howitzer's shell throws up a tall column of dust, 8 puffs.
 const COLUMN_N: usize = 8;
 
+/// js `fireSalvoRocket`: a mark within this of a raider's vehicle guides its rocket (level 3); the launch's flash, its
+/// smoke 2 m behind the pod, the back-blast's half-angle (radians).
+const SALVO_HOME_M: f32 = 3.5;
+/// See [`SALVO_HOME_M`].
+const SALVO_MUZZLE: f32 = 0.9;
+/// See [`SALVO_HOME_M`].
+const SALVO_SMOKE_BACK_M: f32 = 2.0;
+/// See [`SALVO_HOME_M`].
+const SALVO_BACK_ANG: f32 = 0.9;
+/// js `fireSalvoRocket`: a rocket's strength on walls.
+const SALVO_BLD: f32 = 1.2;
+
 /// The heavy weapons' numbers (`rules/tank_weapons.toml`).
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct HeavyCfg {
@@ -213,6 +230,37 @@ pub struct HeavyCfg {
     pub how_l2: f32,
     /// See `how_bld`.
     pub how_l3: f32,
+    /// The rocket salvo: rockets in a pod, more at level 2; seconds between rockets; each one's landing error (m);
+    /// speed over the ground on its arc, the arc's top as a share of the distance and at least; seconds to reload an
+    /// empty pod standing still, times level 1's; how far behind the back-blast reaches and what it does; raiders
+    /// this near are alerted; how hard a guided rocket steers.
+    pub salvo_pod: f32,
+    /// See `salvo_pod`.
+    pub salvo_pod2: f32,
+    /// See `salvo_pod`.
+    pub salvo_ripple: f32,
+    /// See `salvo_pod`.
+    pub salvo_scatter: f32,
+    /// See `salvo_pod`.
+    pub salvo_hspeed: f32,
+    /// See `salvo_pod`.
+    pub salvo_loft: f32,
+    /// See `salvo_pod`.
+    pub salvo_apex_min: f32,
+    /// See `salvo_pod`.
+    pub salvo_reload: f32,
+    /// See `salvo_pod`.
+    pub salvo_l1: f32,
+    /// See `salvo_pod`.
+    pub salvo_back: f32,
+    /// See `salvo_pod`.
+    pub salvo_back_dmg: f32,
+    /// See `salvo_pod`.
+    pub salvo_reveal: f32,
+    /// See `salvo_pod`.
+    pub salvo_turn: f32,
+    /// `rules.tactics.friendly_fire`: our own blasts hurt our men (the salvo's back-blast).
+    pub friendly_fire: bool,
     /// A beam's glow and core radius, metres (the rods: `laser_beam_w`, `laser_core_w`).
     pub beam_w: f32,
     /// See `beam_w`.
@@ -259,9 +307,41 @@ impl HeavyCfg {
             how_l1: n("how_l1")?,
             how_l2: n("how_l2")?,
             how_l3: n("how_l3")?,
+            salvo_pod: n("salvo_pod")?,
+            salvo_pod2: n("salvo_pod2")?,
+            salvo_ripple: n("salvo_ripple")?,
+            salvo_scatter: n("salvo_scatter")?,
+            salvo_hspeed: n("salvo_hspeed")?,
+            salvo_loft: n("salvo_loft")?,
+            salvo_apex_min: n("salvo_apex_min")?,
+            salvo_reload: n("salvo_reload")?,
+            salvo_l1: n("salvo_l1")?,
+            salvo_back: n("salvo_back")?,
+            salvo_back_dmg: n("salvo_back_dmg")?,
+            salvo_reveal: n("salvo_reveal")?,
+            salvo_turn: n("salvo_turn")?,
+            friendly_fire: c.rule("tactics", "friendly_fire").and_then(|v| v.as_integer().or_else(|| v.as_float().map(|f| f as i64))).unwrap_or(0) != 0,
             beam_w: n("laser_beam_w")?,
             core_w: n("laser_core_w")?,
         })
+    }
+
+    /// Rockets in a full pod (js `updateHeavy`): level 2's second pod adds `salvo_pod2`.
+    pub fn pod_max(&self, gun_lvl: u32) -> u32 {
+        (self.salvo_pod + if gun_lvl >= 2 { self.salvo_pod2 } else { 0.0 }) as u32
+    }
+
+    /// Seconds to reload an empty pod (js `salvoReload`): level 1's rack makes it quicker.
+    pub fn salvo_reload_s(&self, gun_lvl: u32) -> f32 {
+        self.salvo_reload * if gun_lvl >= 1 { self.salvo_l1 } else { 1.0 }
+    }
+
+    /// A salvo rocket's high arc to a point `d` metres away (js `salvoArc`): its top is `salvo_loft` of the distance
+    /// (at least `salvo_apex_min`) and it comes down almost straight. Returns the seconds in flight and the gravity.
+    pub fn salvo_arc(&self, d: f32) -> (f32, f32) {
+        let h = self.salvo_apex_min.max(d * self.salvo_loft);
+        let t = (d / self.salvo_hspeed).max(0.6);
+        (t, 8.0 * h / (t * t))
     }
 
     /// The howitzer's landing error, metres (js `fireHowitzer`): level 3's ballistic computer narrows it.
@@ -420,6 +500,59 @@ pub struct HeavyRound {
     pub to: Vec3,
     /// Seconds it has left.
     pub life: f32,
+    /// Its crater on the ground, times its blast; a tall column of dust (the howitzer's).
+    pub ground_k: f32,
+    /// See `ground_k`.
+    pub column: bool,
+    /// A guided rocket: the body it steers to (js `p.home`).
+    pub home: Option<u32>,
+    /// How hard it steers, 1/s.
+    pub turn: f32,
+}
+
+/// Why a salvo's mark is refused (js `updateHeavy`, salvo).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MarkNo {
+    /// The pod is empty.
+    Empty,
+    /// Every rocket left has a mark.
+    Full,
+    /// Nearer than the least distance.
+    Near,
+}
+
+impl MarkNo {
+    /// What the crew says.
+    pub fn say(self, min: f32) -> String {
+        match self {
+            MarkNo::Empty => "Cassone vuoto: fermati per ricaricarlo.".into(),
+            MarkNo::Full => "Tutti i razzi hanno un bersaglio.".into(),
+            MarkNo::Near => format!("Troppo vicino: i razzi non scendono sotto i {} m.", min.round()),
+        }
+    }
+}
+
+/// A salvo's mark at the point `m` under the mouse, from the tank at `at` (js `updateHeavy`): refused with the pod
+/// empty, every rocket left marked, or nearer than `min`; past `range` it is laid at the range's edge, on the ground
+/// there (`ground(x, z)`).
+#[allow(clippy::too_many_arguments)]
+pub fn salvo_mark(at: Vec2, m: Vec3, pod: u32, pod_max: u32, laid: usize, min: f32, range: f32, ground: impl Fn(f32, f32) -> f32) -> Result<Vec3, MarkNo> {
+    if pod == 0 {
+        return Err(MarkNo::Empty);
+    }
+    if laid >= pod.min(pod_max) as usize {
+        return Err(MarkNo::Full);
+    }
+    let d = m.xz().distance(at);
+    if d < min {
+        return Err(MarkNo::Near);
+    }
+    let k = (range / d.max(1e-3)).min(1.0);
+    if k >= 1.0 {
+        return Ok(m);
+    }
+    let p = at + (m.xz() - at) * k;
+    Ok(Vec3::new(p.x, ground(p.x, p.y), p.y))
 }
 
 /// What the laser did this step.
@@ -460,12 +593,36 @@ pub struct Heavy {
     pub why: Option<Why>,
     /// See `lock_t`.
     pub why_t: f32,
+    /// The rocket salvo: Shift held (read each frame), the left clicks laid with it (points under the mouse) and the
+    /// right clicks, not yet taken; the rockets in the pod (`None` until first seen); the marks laid; the marks
+    /// queued to fire and the seconds to the next; the seconds an empty pod has been reloading.
+    pub shift: bool,
+    /// See `shift`.
+    pub clicks: Vec<Vec3>,
+    /// See `shift`.
+    pub unclicks: u32,
+    /// See `shift`.
+    pub pod: Option<u32>,
+    /// See `shift`.
+    pub marks: Vec<Vec3>,
+    /// See `shift`.
+    pub queue: Vec<Vec3>,
+    /// See `shift`.
+    pub q_t: f32,
+    /// See `shift`.
+    pub pod_t: f32,
+    /// The hull stands still, and the Arma principale's level, this step (for the HUD).
+    pub still: bool,
+    /// See `still`.
+    pub lvl: u32,
     /// The beams on screen.
     pub beams: Vec<Beam>,
     /// The automatic run's aim (`RUSTLINE_AUTO_HEAVY`): the mouse is put here and the trigger held.
     pub auto_aim: Option<Vec3>,
     /// See `auto_aim`.
     pub auto_hold: bool,
+    /// See `auto_aim`: Shift held for the salvo's marks.
+    pub auto_shift: bool,
     dice: u32,
 }
 
@@ -654,6 +811,18 @@ pub fn hud_line(h: &Heavy, cfg: &HeavyCfg, reload: f32) -> Option<(String, &'sta
         )),
         "howitzer" if h.t < h.lock_t => Some(("In batteria".into(), "#ffe08a", None, "#ffe08a")),
         "howitzer" => Some((h.why.map_or("Pronto: punto visto", Why::tag).into(), if h.why.is_some() { "#e0a070" } else { "#b6d77a" }, None, "#b6d77a")),
+        "salvo" if h.pod == Some(0) => Some((
+            if h.still { "Ricarica cassone" } else { "Fermati per ricaricare" }.into(),
+            "#e0a070",
+            Some((h.pod_t / cfg.salvo_reload_s(h.lvl)).clamp(0.0, 1.0)),
+            "#c9a35a",
+        )),
+        "salvo" => Some((
+            format!("Razzi {}{}", h.pod.unwrap_or(0), if h.marks.is_empty() { String::new() } else { format!(" · segnati {}", h.marks.len()) }),
+            "#ffe08a",
+            None,
+            "#ffe08a",
+        )),
         "laser" => Some((
             if h.lock { "LASER BLOCCATO" } else { "Calore" }.into(),
             if h.lock { "#ff7a5a" } else { "#ffb070" },
@@ -737,9 +906,117 @@ pub fn fire_heavy(
     }
     let lvl = lo.lvl("gun");
     let still = tank.speed.abs() < STILL_M_S;
+    h.still = still;
+    h.lvl = lvl;
     let barrel = cat.weapon(&lo.weapon).map_or(cfg.gun.barrel_m, |w| w.barrel_m);
     let vm = map.voxel_m;
     let water = map.ids.water;
+    if kind == "salvo" {
+        let pod_max = hc.pod_max(lvl);
+        let pod = *h.pod.get_or_insert(pod_max);
+        if pod > pod_max {
+            h.pod = Some(pod_max);
+        }
+        let min = cat.weapon(&lo.weapon).map_or(0.0, |w| w.min_m);
+        let range = cfg.gun.range_m;
+        // Shift held: each left click lays a mark, a right click takes the last back
+        if h.shift && h.queue.is_empty() {
+            for m in std::mem::take(&mut h.clicks) {
+                let pod = h.pod.unwrap_or(0);
+                match salvo_mark(tank.pos, m, pod, pod_max, h.marks.len(), min, range, |x, z| map.height_at(x, z)) {
+                    Ok(p) => h.marks.push(p),
+                    Err(no) => {
+                        if let Some(b) = battle.as_deref_mut() {
+                            b.say("Equipaggio", &no.say(min));
+                        }
+                    }
+                }
+            }
+            for _ in 0..std::mem::take(&mut h.unclicks) {
+                h.marks.pop();
+            }
+        } else if !h.shift && !h.marks.is_empty() {
+            // Shift let go: the salvo goes
+            h.queue = std::mem::take(&mut h.marks);
+            h.q_t = 0.0;
+            if let Some(b) = battle.as_deref_mut() {
+                b.hear(NoiseKind::Gun, tank.pos);
+            }
+        }
+        h.clicks.clear();
+        h.unclicks = 0;
+        if !h.queue.is_empty() {
+            h.q_t -= dt;
+            let off = cfg.gun.muzzle_ahead_m + barrel;
+            let m = Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + cfg.gun.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off);
+            while h.q_t <= 0.0 && !h.queue.is_empty() && h.pod.unwrap_or(0) > 0 {
+                let mk = h.queue.remove(0);
+                // level 3: a mark on a raider's vehicle guides its rocket
+                let home = (lvl >= 3)
+                    .then(|| hulls.as_deref().and_then(|hl| hl.marks.iter().find(|v| v.id < super::hittable::PROP_BASE && v.pos.distance(mk.xz()) < SALVO_HOME_M)).map(|v| (v.id, v.pos, v.y)))
+                    .flatten();
+                let sc = if home.is_some() { 0.0 } else { hc.salvo_scatter };
+                let (ang, rr) = (h.roll() * std::f32::consts::TAU, h.roll().sqrt() * sc);
+                let base = home.map_or(mk.xz(), |(_, p, _)| p);
+                let (tx, tz) = (base.x + ang.cos() * rr, base.y + ang.sin() * rr);
+                let to = Vec3::new(tx, map.height_at(tx, tz), tz);
+                let (t, g) = hc.salvo_arc((to - m).xz().length());
+                let vel = lob(m, to, t, g);
+                commands.spawn(HeavyRound { pos: m, vel, g, dmg: cfg.gun.damage, blast: cfg.gun.blast_m, bld_k: SALVO_BLD, from: m, to, life: t + ROUND_EXTRA_S, ground_k: 1.0, column: false, home: home.map(|(id, _, _)| id), turn: hc.salvo_turn });
+                // the back-blast: our men behind the pod, only with friendly fire on (iteration 170)
+                if hc.friendly_fire
+                    && let Some(i) = inf.as_deref_mut()
+                {
+                    let back = tank.turret_yaw + std::f32::consts::PI;
+                    for q in i.squads.iter_mut().filter(|q| q.side == Side::Player) {
+                        for man in q.soldiers.iter_mut().filter(|m| m.alive()) {
+                            let d = man.pos - tank.pos;
+                            if d.length() < hc.salvo_back && super::tank::ang_diff(back, d.x.atan2(d.y)).abs() < SALVO_BACK_ANG {
+                                man.hp -= hc.salvo_back_dmg;
+                            }
+                        }
+                    }
+                }
+                let smoke = super::fx::Puff {
+                    kind: super::fx::Kind::Smoke,
+                    at: Vec3::new(m.x - tank.turret_yaw.sin() * SALVO_SMOKE_BACK_M, m.y, m.z - tank.turret_yaw.cos() * SALVO_SMOKE_BACK_M),
+                    t: 0.0,
+                    life: 1.6,
+                    s: 1.4,
+                    rise: 1.5,
+                    col: 0xbdb3a6,
+                    heat: 0.0,
+                    v: Vec2::ZERO,
+                };
+                if fx.puffs.len() < cfg.fx.max {
+                    fx.puffs.push(smoke);
+                }
+                fx.muzzle(&cfg.fx, m, SALVO_MUZZLE);
+                gun.recoil = 0.3;
+                h.pod = Some(h.pod.unwrap_or(1) - 1);
+                h.q_t += hc.salvo_ripple;
+            }
+            if h.pod == Some(0) {
+                h.queue.clear();
+            }
+        }
+        // an empty pod reloads whole, standing still
+        if h.pod == Some(0) && h.queue.is_empty() {
+            if still {
+                h.pod_t += dt;
+                if h.pod_t >= hc.salvo_reload_s(lvl) {
+                    h.pod = Some(pod_max);
+                    h.pod_t = 0.0;
+                    if let Some(b) = battle.as_deref_mut() {
+                        b.say("Equipaggio", "Cassone ricaricato.");
+                    }
+                }
+            }
+        } else {
+            h.pod_t = 0.0;
+        }
+        return;
+    }
     if kind == "howitzer" {
         let min = cat.weapon(&lo.weapon).map_or(0.0, |w| w.min_m) * if lvl >= 2 { hc.how_l2 } else { 1.0 };
         let range = cfg.gun.range_m;
@@ -764,7 +1041,7 @@ pub fn fire_heavy(
         let (tx, tz) = (aim.p.x + ang.cos() * rr, aim.p.z + ang.sin() * rr);
         let to = Vec3::new(tx, map.height_at(tx, tz), tz);
         let vel = lob(m, to, hc.how_flight, hc.how_g);
-        commands.spawn(HeavyRound { pos: m, vel, g: hc.how_g, dmg: cfg.gun.damage, blast: cfg.gun.blast_m, bld_k: hc.how_bld, from: m, to, life: hc.how_flight + ROUND_EXTRA_S });
+        commands.spawn(HeavyRound { pos: m, vel, g: hc.how_g, dmg: cfg.gun.damage, blast: cfg.gun.blast_m, bld_k: hc.how_bld, from: m, to, life: hc.how_flight + ROUND_EXTRA_S, ground_k: HOW_GROUND_K, column: true, home: None, turn: 0.0 });
         gun.reload = cfg.gun.reload_s * if lvl >= 1 { hc.how_l1 } else { 1.0 };
         gun.recoil = 1.0;
         h.lock_t = h.t + hc.how_lock;
@@ -939,6 +1216,15 @@ pub fn fly_heavy(
     let mut burst_any = false;
     for (e, mut r) in &mut q {
         r.life -= dt;
+        // a guided rocket steers to the vehicle it was marked on (js combat.js, iteration 105)
+        if let Some(t) = r.home.and_then(|id| hulls.as_deref().and_then(|hl| hl.marks.iter().find(|m| m.id == id)).map(|m| m.pos)) {
+            let to = (t - r.pos.xz()).normalize_or_zero();
+            let hs = r.vel.xz().length();
+            let k = (r.turn * dt).min(1.0);
+            let v = r.vel.xz() + (to * hs - r.vel.xz()) * k;
+            r.vel.x = v.x;
+            r.vel.z = v.y;
+        }
         let n = ((r.vel.length() * dt) / ROUND_STEP_M).ceil().max(1.0) as usize;
         let sdt = dt / n as f32;
         let from = r.pos;
@@ -978,11 +1264,11 @@ pub fn fly_heavy(
         gone.clear();
         {
             let map = &mut *map;
-            super::gunnery::blast_crater(map, &cfg.damage, at, r.blast * HOW_GROUND_K, r.dmg * r.bld_k, &mut gone);
+            super::gunnery::blast_crater(map, &cfg.damage, at, r.blast * r.ground_k, r.dmg * r.bld_k, &mut gone);
         }
         debris.spawn(&cfg.debris, &gone, at, vm);
         fx.blast(&cfg.fx, at, r.blast);
-        for i in 0..COLUMN_N {
+        for i in 0..if r.column { COLUMN_N } else { 0 } {
             let k = h.roll();
             let (x, z) = (h.roll() - 0.5, h.roll() - 0.5);
             let p = super::fx::Puff { kind: super::fx::Kind::Smoke, at: at + Vec3::new(x * 2.0, 0.5, z * 2.0), t: -(i as f32) * 0.05, life: 3.5 + k, s: 1.3 + h.roll() * 0.6, rise: 6.0 + h.roll() * 4.0, col: 0x7a6a58, heat: 0.0, v: Vec2::ZERO };
@@ -990,7 +1276,7 @@ pub fn fly_heavy(
                 fx.puffs.push(p);
             }
         }
-        blasts.write(super::Blast { at, radius_m: r.blast * HOW_GROUND_K, pierce: false });
+        blasts.write(super::Blast { at, radius_m: r.blast * r.ground_k, pierce: false });
         burst_any = true;
         if let Some(hl) = hulls.as_deref_mut() {
             hl.bursts.push(Burst { at, on, vel: r.vel, range: (at - r.from).xz().length(), pierce: false, dmg: Some(r.dmg), blast: Some(r.blast), horde: false, own: None });
@@ -1257,6 +1543,38 @@ mod tests {
     }
 
     #[test]
+    fn a_salvo_mark_is_laid_refused_or_brought_to_the_range() {
+        let flat = |_: f32, _: f32| 2.0;
+        let at = Vec2::ZERO;
+        assert_eq!(salvo_mark(at, Vec3::new(30.0, 1.0, 0.0), 12, 12, 0, 10.0, 65.0, flat), Ok(Vec3::new(30.0, 1.0, 0.0)));
+        assert_eq!(salvo_mark(at, Vec3::new(5.0, 1.0, 0.0), 12, 12, 0, 10.0, 65.0, flat), Err(MarkNo::Near));
+        assert_eq!(salvo_mark(at, Vec3::new(30.0, 1.0, 0.0), 0, 12, 0, 10.0, 65.0, flat), Err(MarkNo::Empty));
+        assert_eq!(salvo_mark(at, Vec3::new(30.0, 1.0, 0.0), 3, 12, 3, 10.0, 65.0, flat), Err(MarkNo::Full), "three rockets left, three marks");
+        let far = salvo_mark(at, Vec3::new(100.0, 1.0, 0.0), 12, 12, 0, 10.0, 65.0, flat).unwrap();
+        assert!((far.x - 65.0).abs() < 1e-3 && far.y == 2.0, "at the range's edge, on its ground: {far}");
+    }
+
+    #[test]
+    fn a_salvo_rocket_climbs_high_and_comes_down_on_its_mark() {
+        let c = hc();
+        let (m, t) = (Vec3::new(0.0, 2.0, 0.0), Vec3::new(50.0, 1.0, 0.0));
+        let (ft, g) = c.salvo_arc(50.0);
+        let mut v = lob(m, t, ft, g);
+        let (mut p, dt) = (m, 0.0005);
+        let mut top: f32 = 0.0;
+        for _ in 0..(ft / dt).round() as usize {
+            v.y -= g * dt;
+            p += v * dt;
+            top = top.max(p.y);
+        }
+        assert!(p.distance(t) < 0.2, "{p}");
+        assert!(top - 2.0 > 50.0 * c.salvo_loft * 0.9, "top {top}");
+        assert!(v.y < -1.5 * v.x.abs(), "it comes down steeply, past 55 degrees: {v}");
+        assert_eq!(c.pod_max(0), c.salvo_pod as u32);
+        assert_eq!(c.pod_max(2), (c.salvo_pod + c.salvo_pod2) as u32);
+    }
+
+    #[test]
     fn the_hud_says_charge_or_recharge() {
         let c = hc();
         let mut h = Heavy { kind: Some("rail"), charge: 0.5, ..Default::default() };
@@ -1269,6 +1587,10 @@ mod tests {
         assert_eq!(hud_line(&o, &c, 0.0).unwrap().0, "In batteria");
         let o = Heavy { kind: Some("howitzer"), why: Some(Why::Blind), ..Default::default() };
         assert_eq!(hud_line(&o, &c, 0.0).unwrap().0, "Punto non visto");
+        let r = Heavy { kind: Some("salvo"), pod: Some(9), marks: vec![Vec3::ZERO; 2], ..Default::default() };
+        assert_eq!(hud_line(&r, &c, 0.0).unwrap().0, "Razzi 9 · segnati 2");
+        let r = Heavy { kind: Some("salvo"), pod: Some(0), still: false, ..Default::default() };
+        assert_eq!(hud_line(&r, &c, 0.0).unwrap().0, "Fermati per ricaricare");
         h.kind = None;
         assert!(hud_line(&h, &c, 0.0).is_none());
     }

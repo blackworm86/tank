@@ -203,7 +203,7 @@ impl Plugin for InterfacePlugin {
             .init_resource::<super::ordermenu::OrderMenu>()
             .init_resource::<super::ordermenu::Following>()
             .add_systems(Update, (super::ordermenu::follow_tank, super::ordermenu::auto_menu))
-            .add_systems(Update, (super::heavy_view::draw_beams, super::heavy_view::draw_landings, super::heavy_view::auto_heavy))
+            .add_systems(Update, (super::heavy_view::draw_beams, super::heavy_view::draw_landings, super::heavy_view::draw_marks, super::heavy_view::auto_heavy, super::heavy_view::salvo_input.after(super::tank_view::read_controls)))
             .add_systems(Startup, (paint::load_fonts, paint::spawn_paint_root))
             .add_systems(Update, (setup_loadout, apply_loadout).chain())
             .add_systems(Update, (update_fog, hide_unseen_raiders.after(squad_view::draw_soldiers)).run_if(resource_exists::<Infantry>))
