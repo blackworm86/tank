@@ -191,7 +191,8 @@ pub struct VoxelParams {
     pub brick_under: Vec4,
     /// The dust on what faces up, linear (rgb).
     pub dust: Vec4,
-    /// A4, scorched ground: how black a wall over it goes (x, `struct_soot`), the scorch texture's texel in metres (y).
+    /// A4, scorched ground: how black a wall over it goes (x, `struct_soot`), the scorch texture's texel in metres (y);
+    /// snow on what is built, 1 in the lands that have it (z, js/view.js snowTop).
     pub soot: Vec4,
 }
 
@@ -538,7 +539,9 @@ pub fn spawn_world_view(
     ));
     uploads.lock().scorch = Some(scorch.id());
     commands.insert_resource(burnt);
-    let params = voxel_params(&map, r, ad, &lights, cfg.relief.water_level_m as f32, fog);
+    let mut params = voxel_params(&map, r, ad, &lights, cfg.relief.water_level_m as f32, fog);
+    // snow on what is built in the lands that have it (js/view.js snowTop)
+    params.soot.z = if land.as_ref().and_then(|l| l.land.spec.biome.as_ref()).is_some_and(|b| b.snow) { 1.0 } else { 0.0 };
     let material = materials.add(VoxelMaterial { grid, atlas, params, foot, scorch });
     let size = Vec3::from_array(map.world.dims().map(|d| d as f32)) * map.voxel_m;
     commands.spawn((
