@@ -266,12 +266,28 @@ fn tick_quality(real: Res<Time<Real>>, vt: Res<Time<Virtual>>, cfg: Res<GameConf
     q.applied = Some(l);
 }
 
+/// The voxels' own shadow (a second ray in their shader, `[render] shadows`, the costlier of the two) follows the sun's
+/// shadow maps: at minima and bassa no shadow at all, as in the JS. Written only when it changes (a write reloads the
+/// material's bind group).
+fn voxel_shadow(cfg: Res<GameConfig>, q: Res<Quality>, boxes: Query<&MeshMaterial3d<super::voxel_render::VoxelMaterial>>, mut materials: ResMut<Assets<super::voxel_render::VoxelMaterial>>) {
+    let (Some(r), Some(l)) = (q.rules.as_ref(), q.applied) else { return };
+    let on = cfg.render.shadows && r.shadow_px.get(l).copied().unwrap_or(0) > 0;
+    let want = if on { 1.0 } else { 0.0 };
+    for h in &boxes {
+        if materials.get(&h.0).is_some_and(|m| m.params.scale.w != want)
+            && let Some(mut m) = materials.get_mut(&h.0)
+        {
+            m.params.scale.w = want;
+        }
+    }
+}
+
 /// The graphics quality.
 pub struct QualityPlugin;
 
 impl Plugin for QualityPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Quality>().add_systems(Update, (start_quality, tick_quality).chain());
+        app.init_resource::<Quality>().add_systems(Update, (start_quality, tick_quality, voxel_shadow).chain());
     }
 }
 
