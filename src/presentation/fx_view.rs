@@ -48,8 +48,11 @@ fn puff_image(n: u32) -> Image {
     Image::new(Extent3d { width: n, height: n, depth_or_array_layers: 1 }, TextureDimension::D2, data, TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::RENDER_WORLD)
 }
 
-/// A mesh of squares, one a sprite, facing the camera (its right and up).
+/// A mesh of squares, one a sprite, facing the camera (its right and up); with none, one square of no size and no
+/// colour (Bevy warns every frame about a mesh without vertices).
 fn quads(sprites: &[Sprite], right: Vec3, up: Vec3) -> Mesh {
+    let none = [Sprite { at: Vec3::ZERO, size: 0.0, rgba: [0.0; 4], add: false }];
+    let sprites = if sprites.is_empty() { &none[..] } else { sprites };
     let n = sprites.len();
     let (mut pos, mut uv, mut col, mut idx) = (Vec::with_capacity(4 * n), Vec::with_capacity(4 * n), Vec::with_capacity(4 * n), Vec::with_capacity(6 * n));
     for (i, s) in sprites.iter().enumerate() {

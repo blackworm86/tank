@@ -149,6 +149,9 @@ pub struct VoxelParams {
     pub water: Vec4,
     /// Linear colour per material id (rgb); 1 for natural ground, 0 for the rest (w).
     pub palette: [Vec4; 256],
+    /// The lights blasts and fires throw (visual parity V4, js/particles.js PFX.lights), two rows a light: where it is,
+    /// metres, and how far it reaches (xyz, w); its light, linear, × strength / π (rgb). Strength 0: off.
+    pub lamps: [Vec4; 8],
 }
 
 /// The light of the scene (js/view.js:31-36, js/biomes.js applyBiomeView): the `[render]` values, or a biome map's.
@@ -322,6 +325,7 @@ pub fn voxel_params(map: &VoxelMap, cfg: &RenderCfg, ad: UVec3, lights: &Lights,
         fog_end: Vec4::new(fog_m.1 / vm, 0.0, 0.0, 0.0),
         water: Vec4::new(f32::from(map.ids.water), cfg.water_clear, cfg.water_absorb_m * vm, 0.0),
         palette,
+        lamps: [Vec4::ZERO; 8],
     }
 }
 

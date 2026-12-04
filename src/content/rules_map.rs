@@ -236,6 +236,16 @@ pub const LINKS: &[(&str, Src)] = &[
     ("build.trap_clusters", Rule("world.trap_clusters")),
     ("build.pole_h", Rule("world.pole_h")),
     ("build.pole_gap", Rule("world.pole_gap")),
+    // [fx]: the bloom, the tracers and the lights of blasts and fires (visual parity V4, js/post.js, js/view.js,
+    // js/particles.js).
+    ("fx.bloom", Rule("fire.fx_bloom")),
+    ("fx.bloom_threshold", Rule("fire.fx_bloom_threshold")),
+    ("fx.tracer_life", Rule("fire.fx_tracer_life")),
+    ("fx.tracer_len", Rule("fire.fx_tracer_len")),
+    ("fx.tracer_min_m", Rule("fire.fx_tracer_min_m")),
+    ("fx.tracer_px", Rule("fire.fx_tracer_px")),
+    ("fx.tracer_hdr", Rule("fire.fx_tracer_hdr")),
+    ("fx.fire_light", Rule("fire.fire_light")),
 ];
 
 /// The value a [`Src`] names, if `data/` has it.

@@ -38,6 +38,7 @@ struct VoxelParams {
     fog_end: vec4<f32>,  // fog end in voxels (x)
     water: vec4<f32>,    // water material id (x, 0 = none), clearest share (y), absorption a voxel of depth (z)
     palette: array<vec4<f32>, 256>, // linear colour per material id (rgb), 1 natural ground / 0 the rest (w)
+    lamps: array<vec4<f32>, 8>,     // blasts' and fires' lights, two rows each: where (xyz, metres), reach (w); light (rgb)
 };
 @group(3) @binding(0) var grid: texture_3d<u32>;   // one encoded cell a texel: tag in the top 2 bits
 @group(3) @binding(1) var atlas: texture_3d<u32>;  // bricks: material (r), damage (g)
@@ -67,6 +68,9 @@ const BRICK_STEPS: i32 = 24;
 const EPS: f32 = 1e-4;
 // How far off its face a shadow ray starts, in voxels, so it does not hit its own voxel.
 const SHADOW_LIFT: f32 = 0.01;
+// The lights of blasts and fires (VoxelParams.lamps) and three.js's decay for them (js/particles.js: 1.6).
+const LAMPS: u32 = 4u;
+const LAMP_DECAY: f32 = 1.6;
 // The smallest ray component the DDA divides by.
 const MIN_DIR: f32 = 1e-7;
 // Damage darkens a voxel by up to this share at 255.
@@ -324,7 +328,20 @@ fn shade(ro: vec3<f32>, rd: vec3<f32>, h: Hit, frag_xy: vec2<f32>) -> vec3<f32> 
         lambert *= mesh_shadow((ro + rd * h.t) * p.scale.x, n, frag_xy);
     }
     let hemi = mix(p.hemi_ground.rgb, p.hemi_sky.rgb, 0.5 * n.y + 0.5);
-    let light = hemi + p.sun_light.rgb * lambert;
+    var light = hemi + p.sun_light.rgb * lambert;
+    // The lights of blasts and fires (visual parity V4): three.js point lights with decay 1.6 and a cut-off at their
+    // reach, no shadow (js/particles.js PFX.lights, three.js getDistanceAttenuation).
+    let at_m = (ro + rd * h.t) * p.scale.x;
+    for (var i = 0u; i < LAMPS; i++) {
+        let c = p.lamps[i * 2u + 1u].rgb;
+        if (dot(c, c) <= 0.0) {
+            continue;
+        }
+        let to = p.lamps[i * 2u].xyz - at_m;
+        let d = length(to);
+        let cut = clamp(1.0 - pow(d / p.lamps[i * 2u].w, 4.0), 0.0, 1.0);
+        light += c * max(dot(n, to / max(d, 1e-3)), 0.0) * cut * cut / max(pow(d, LAMP_DECAY), 0.01);
+    }
     let col = p.palette[h.mat];
     let crack = 1.0 - CRACK_DARKEN * f32(h.dmg) / 255.0;
     return col.rgb * face_shade(h, n, col.w > 0.5) * crack * light;

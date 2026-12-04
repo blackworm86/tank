@@ -1,0 +1,308 @@
+//! The tracers as glowing rods and the guns' muzzle flashes (visual parity V4; js/view.js iteration 192, the tracer
+//! rods; js/systems/combat.js muzzle, tracer and sideCol; js/systems/tank.js coaxFx and COAX_LOOK @35266ce).
+//!
+//! A round the battle fires this step is caught once, right after the fight: its streak gets its side's colour (the
+//! coax's own, one round in three), and the tank's gun and its coax flash at the muzzle. On screen each streak is a rod
+//! whose head flies the path in the first 1/2.2 of `fx_tracer_life`, `fx_tracer_len` of the path long (at least
+//! `fx_tracer_min_m`), as wide as `fx_tracer_px` pixels at any distance, then it fades where it struck: a coloured glow
+//! and a white-hot core, both brighter than white so they bloom. The battle's own list (`Battle::tracers`, the rules'
+//! `tracer_s`) is not touched: its readers keep it as it was.
+
+use bevy::{
+    asset::RenderAssetUsages,
+    camera::visibility::NoFrustumCulling,
+    light::{NotShadowCaster, NotShadowReceiver},
+    mesh::{Indices, PrimitiveTopology},
+    prelude::*,
+};
+
+use crate::{
+    config::GameConfig,
+    presentation::camera::RtsCamera,
+    systems::{
+        combat::Battle,
+        fx::{Fx, FxCfg},
+        gunnery::{Gun, muzzle},
+        infantry::Side,
+        tank::Tank,
+    },
+};
+
+/// js/systems/combat.js sideCol: ours amber, the Horde red.
+pub const SIDE_COL: [[f32; 3]; 2] = [[1.0, 0.75, 0.3], [1.0, 0.25, 0.15]];
+/// js/systems/tank.js COAX_LOOK, level 0 (the port has no coax upgrades yet): a tracer every third round, its colour,
+/// the muzzle flash's size.
+const COAX_EVERY: u32 = 3;
+/// See [`COAX_EVERY`].
+const COAX_COL: [f32; 3] = [1.0, 0.55, 0.2];
+/// See [`COAX_EVERY`].
+const COAX_FLASH: f32 = 0.2;
+/// js/systems/tank.js: the coax's flash lives 0.05 s.
+const COAX_FLASH_S: f32 = 0.05;
+/// js/systems/tank.js fire: the 75 mm's muzzle is size 1.3.
+const GUN_MUZZLE: f32 = 1.3;
+/// js/systems/combat.js: tracers kept at most; js/view.js: rods drawn at most.
+const MAX_STREAKS: usize = 600;
+/// js/view.js: the head flies the path in the first 1/2.2 of the life.
+const HEAD_SHARE: f32 = 2.2;
+/// js/view.js: the core is 0.35 of the glow's width and 0.9 of its length; the glow's opacity.
+const CORE_W: f32 = 0.35;
+/// See [`CORE_W`].
+const CORE_L: f32 = 0.9;
+/// See [`CORE_W`].
+const GLOW_A: f32 = 0.55;
+
+/// One round's streak on screen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Streak {
+    /// From the muzzle to where it struck, metres.
+    pub from: Vec3,
+    /// See `from`.
+    pub to: Vec3,
+    /// Its colour, 0-1 (squared for the glow so the bloom keeps its hue).
+    pub col: [f32; 3],
+    /// Seconds since it was fired.
+    pub t: f32,
+}
+
+/// The streaks on screen and what the catch remembers between steps.
+#[derive(Resource, Default, Debug)]
+pub struct Streaks {
+    /// The streaks, oldest first.
+    pub list: Vec<Streak>,
+    coax_n: u32,
+    shots: Option<u32>,
+}
+
+/// A rod this frame: its middle, its direction, its length and its fade (js/view.js), or `None` when there is
+/// nothing to draw (too short, or faded out).
+pub fn rod(cfg: &FxCfg, s: &Streak) -> Option<(Vec3, Vec3, f32, f32)> {
+    let d = s.to - s.from;
+    let l = d.length();
+    if l < 0.05 {
+        return None;
+    }
+    let life = cfg.tracer_life.max(1e-3);
+    let h = (s.t / life * HEAD_SHARE).min(1.0);
+    let len = (h * l).min(cfg.tracer_min_m.max(cfg.tracer_len * l));
+    let fade = if h < 1.0 { 1.0 } else { ((1.0 - s.t / life) / (1.0 - 1.0 / HEAD_SHARE)).max(0.0) };
+    if len < 0.02 || fade <= 0.0 {
+        return None;
+    }
+    let u = d / l;
+    Some((s.from + d * h - u * len * 0.5, u, len, fade))
+}
+
+/// Each fixed step, right after the fight: the rounds fired this step become streaks, the coax and the gun flash.
+pub fn catch_rounds(cfg: Res<GameConfig>, battle: Option<Res<Battle>>, tanks: Query<(&Tank, &Gun)>, mut streaks: ResMut<Streaks>, mut fx: ResMut<Fx>) {
+    let tank = tanks.iter().next();
+    if let Some((t, gun)) = tank {
+        if streaks.shots.is_some_and(|n| gun.shots > n) {
+            fx.muzzle(&cfg.fx, muzzle(&cfg.gun, t), GUN_MUZZLE);
+        }
+        streaks.shots = Some(gun.shots);
+    }
+    let Some(b) = battle else { return };
+    let coax_at = tank.map(|(t, _)| Vec3::new(t.pos.x, t.y + cfg.combat.tank_mid_m, t.pos.y));
+    for tr in b.tracers.iter().filter(|t| t.age == 0.0) {
+        let coax = tr.side == Side::Player && coax_at.is_some_and(|c| c.distance(tr.from) < 0.01);
+        let col = if coax {
+            streaks.coax_n += 1;
+            let n = streaks.coax_n;
+            fx.flash(&cfg.fx, tr.from, COAX_FLASH_S, COAX_FLASH * (0.8 + 0.4 * (n as f32 * 0.618_034).fract()), 0);
+            if n % COAX_EVERY != 0 {
+                continue;
+            }
+            COAX_COL
+        } else {
+            SIDE_COL[match tr.side {
+                Side::Player => 0,
+                Side::Raider => 1,
+            }]
+        };
+        if streaks.list.len() >= MAX_STREAKS {
+            streaks.list.remove(0);
+        }
+        streaks.list.push(Streak { from: tr.from, to: tr.to, col, t: 0.0 });
+    }
+}
+
+/// Each frame: the streaks age and the spent ones go.
+pub fn age_streaks(cfg: Res<GameConfig>, time: Res<Time>, mut streaks: ResMut<Streaks>) {
+    let (dt, life) = (time.delta_secs(), cfg.fx.tracer_life);
+    for s in &mut streaks.list {
+        s.t += dt;
+    }
+    streaks.list.retain(|s| s.t < life);
+}
+
+/// Marks the two meshes of the rods.
+#[derive(Component)]
+pub struct TracerLayer;
+
+/// The glow's and the core's meshes, replaced each frame.
+#[derive(Default)]
+pub struct RodMeshes {
+    glow: Option<Handle<Mesh>>,
+    core: Option<Handle<Mesh>>,
+}
+
+/// A flat rod facing the camera: four corners round `mid`, `len` long along `u`, `half` wide each side.
+fn ribbon(pos: &mut Vec<[f32; 3]>, mid: Vec3, u: Vec3, len: f32, half: f32, eye: Vec3, right: Vec3) {
+    let side = u.cross(eye - mid).try_normalize().unwrap_or(right) * half;
+    let a = u * len * 0.5;
+    for p in [mid - a - side, mid - a + side, mid + a + side, mid + a - side] {
+        pos.push(p.to_array());
+    }
+}
+
+/// A mesh of quads from corners and one colour per quad; with none, one quad of no size and no light (Bevy warns
+/// every frame about a mesh without vertices).
+fn quads(mut pos: Vec<[f32; 3]>, cols: &[[f32; 4]]) -> Mesh {
+    let none = [[0.0; 4]];
+    let cols = if cols.is_empty() {
+        pos = vec![[0.0; 3]; 4];
+        &none[..]
+    } else {
+        cols
+    };
+    let mut col = Vec::with_capacity(pos.len());
+    let mut idx = Vec::with_capacity(cols.len() * 6);
+    for (i, c) in cols.iter().enumerate() {
+        col.extend_from_slice(&[*c; 4]);
+        let b = (4 * i) as u32;
+        idx.extend_from_slice(&[b, b + 1, b + 2, b, b + 2, b + 3]);
+    }
+    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, col)
+        .with_inserted_indices(Indices::U32(idx))
+}
+
+/// Each frame: the rods into the glow's and the core's meshes, added to what is behind them.
+#[allow(clippy::too_many_arguments)]
+pub fn draw_tracers(
+    mut commands: Commands,
+    cfg: Res<GameConfig>,
+    streaks: Res<Streaks>,
+    cams: Query<(&GlobalTransform, &Projection, &Camera), With<RtsCamera>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut layers: Local<RodMeshes>,
+) {
+    let Ok((cam, proj, camera)) = cams.single() else { return };
+    if layers.glow.is_none() {
+        for core in [false, true] {
+            let mesh = meshes.add(quads(Vec::new(), &[]));
+            let mat = materials.add(StandardMaterial { unlit: true, alpha_mode: AlphaMode::Add, double_sided: true, cull_mode: None, fog_enabled: false, ..default() });
+            commands.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(mat), Transform::default(), NoFrustumCulling, NotShadowCaster, NotShadowReceiver, TracerLayer));
+            if core {
+                layers.core = Some(mesh);
+            } else {
+                layers.glow = Some(mesh);
+            }
+        }
+    }
+    let fov = match proj {
+        Projection::Perspective(p) => p.fov,
+        _ => 1.0,
+    };
+    let height = camera.logical_viewport_size().map_or(800.0, |s| s.y).max(200.0);
+    let ppx = 2.0 * (fov * 0.5).tan() / height;
+    let (eye, right) = (cam.translation(), cam.right().as_vec3());
+    let f = &cfg.fx;
+    let hdr = f.tracer_hdr;
+    let (mut gp, mut gc, mut cp, mut cc) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    for s in &streaks.list {
+        let Some((mid, u, len, fade)) = rod(f, s) else { continue };
+        let w = mid.distance(eye) * ppx * f.tracer_px * 0.5;
+        let c = s.col;
+        ribbon(&mut gp, mid, u, len, w, eye, right);
+        gc.push([c[0] * c[0] * hdr * fade, c[1] * c[1] * hdr * fade, c[2] * c[2] * hdr * fade, GLOW_A]);
+        ribbon(&mut cp, mid, u, len * CORE_L, w * CORE_W, eye, right);
+        cc.push([(0.3 + c[0] * 0.7) * hdr * fade, (0.25 + c[1] * 0.7) * hdr * fade, (0.2 + c[2] * 0.7) * hdr * fade, 1.0]);
+    }
+    if let Some(h) = &layers.glow {
+        let _ = meshes.insert(h, quads(gp, &gc));
+    }
+    if let Some(h) = &layers.core {
+        let _ = meshes.insert(h, quads(cp, &cc));
+    }
+}
+
+/// The effects run's look at the tracers (`--fx`, visual parity V4): half a second after the camera reaches the bank,
+/// before the first round, a burst of streaks of both sides and the coax's crosses the view at a man's height, the
+/// tank's gun flashes beside it, and two frames later the picture is saved as `porting-v4-tracers.png`.
+pub fn tracer_shot(
+    mode: Res<crate::core::RunMode>,
+    cfg: Res<GameConfig>,
+    time: Res<Time>,
+    cams: Query<&GlobalTransform, With<RtsCamera>>,
+    mut streaks: ResMut<Streaks>,
+    mut fx: ResMut<Fx>,
+    mut commands: Commands,
+    mut step: Local<u32>,
+) {
+    use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+    let crate::core::RunMode::Fx { dir, .. } = &*mode else { return };
+    let Ok(cam) = cams.single() else { return };
+    match *step {
+        0 if time.elapsed_secs() >= cfg.fx_run.start_s + 0.5 => {
+            // Halfway between the eye and what it looks at, in the open air where no slope hides them.
+            let eye = cam.translation();
+            let at = eye + cam.forward().as_vec3() * cfg.fx_run.cam_dist_m * 0.5;
+            let (right, up) = (cam.right().as_vec3(), cam.up().as_vec3());
+            let life = cfg.fx.tracer_life;
+            for i in 0..9 {
+                let k = i as f32;
+                let from = at - right * 9.0 + up * (k - 4.0) * 0.55;
+                let to = at + right * 9.0 + up * (k - 4.0) * 0.35;
+                let col = [SIDE_COL[0], SIDE_COL[1], COAX_COL][i % 3];
+                streaks.list.push(Streak { from, to, col, t: life * (0.12 + 0.05 * k) });
+            }
+            fx.muzzle(&cfg.fx, at - right * 5.0 - up * 2.5, GUN_MUZZLE);
+            *step = 1;
+        }
+        1 | 2 => *step += 1,
+        3 => {
+            let _ = std::fs::create_dir_all(dir);
+            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(dir.join("porting-v4-tracers.png")));
+            *step = 4;
+        }
+        _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cfg() -> FxCfg {
+        toml::from_str(
+            "max = 1\nwind = [0.0, 0.0]\nsmoke_alpha = 1.0\nblack_smoke = 1.0\nembers = 1.0\nflame_size = 1.0\nglow = 1.0\nfire_cluster_m = 3.0\nfire_puffs = 40.0\nblast_min_k = 0.35\nbloom = 1.0\nbloom_threshold = 1.0\ntracer_life = 0.24\ntracer_len = 0.22\ntracer_min_m = 1.4\ntracer_px = 3.5\ntracer_hdr = 2.6\nfire_light = 30.0",
+        )
+        .expect("fx config")
+    }
+
+    #[test]
+    fn a_tracer_flies_its_path_then_fades_where_it_struck() {
+        let c = cfg();
+        let at = |t: f32| rod(&c, &Streak { from: Vec3::ZERO, to: Vec3::Z * 50.0, col: [1.0; 3], t });
+        // Born: nothing yet. A quarter into the flight: the head at 12.5 m, 11 m of streak behind it, full bright.
+        assert!(at(0.0).is_none());
+        let (mid, _, len, fade) = at(0.24 / 2.2 * 0.25).expect("flying");
+        assert!((len - 11.0).abs() < 1e-3 && fade == 1.0, "{len} {fade}");
+        assert!((mid.z - (12.5 - len / 2.0)).abs() < 1e-3);
+        // Struck: the head at the end, fading over the rest of the life, gone at its end.
+        let (_, _, _, f1) = at(0.18).expect("fading");
+        assert!(f1 > 0.0 && f1 < 1.0);
+        assert!(at(0.24).is_none());
+    }
+
+    #[test]
+    fn a_short_shot_keeps_the_shortest_streak() {
+        let c = cfg();
+        let (_, _, len, _) = rod(&c, &Streak { from: Vec3::ZERO, to: Vec3::X * 3.0, col: [1.0; 3], t: 0.2 }).expect("drawn");
+        assert!((len - 1.4).abs() < 1e-3, "0.22 x 3 m is under the 1.4 m floor: {len}");
+    }
+}

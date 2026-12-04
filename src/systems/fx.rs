@@ -36,6 +36,38 @@ pub struct FxCfg {
     /// A round's burst is drawn at least this share of the gun's blast (an AP or incendiary round digs little but
     /// still flares).
     pub blast_min_k: f32,
+    /// The glow of what is brighter than white (fx_bloom, js/post.js): the bloom's gain; 0 draws straight to the
+    /// screen, without the bloom and its soft shoulder.
+    pub bloom: f32,
+    /// How bright a pixel must be to glow (fx_bloom_threshold).
+    pub bloom_threshold: f32,
+    /// Seconds a tracer is on screen; its head flies the path in the first 1/2.2 of them, then it fades
+    /// (fx_tracer_life).
+    pub tracer_life: f32,
+    /// The streak's length, share of the path (fx_tracer_len), and its shortest, metres (fx_tracer_min_m).
+    pub tracer_len: f32,
+    /// See `tracer_len`.
+    pub tracer_min_m: f32,
+    /// The glow's width in pixels at any zoom; the white-hot core is 35 % of it (fx_tracer_px).
+    pub tracer_px: f32,
+    /// How much brighter than white a tracer burns, so it blooms (fx_tracer_hdr).
+    pub tracer_hdr: f32,
+    /// The flickering light a fire or a blast throws on the ground and the models (fire_light).
+    pub fire_light: f32,
+}
+
+/// The lights the blasts and fires throw at most (js/particles.js: four pooled point lights).
+pub const LAMPS: usize = 4;
+
+/// A light a blast or a fire throws this frame (js/particles.js PFX.lights).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Lamp {
+    /// Where it is, metres.
+    pub at: Vec3,
+    /// Its strength, times `fire_light`.
+    pub k: f32,
+    /// How far it reaches, metres.
+    pub range: f32,
 }
 
 /// What a puff is.
@@ -163,6 +195,18 @@ impl Fx {
         self.push(cfg, Puff { kind: Kind::Smoke, at, t, life, s, rise, col, heat, v: Vec2::ZERO });
     }
 
+    /// A flash of `s` metres living `life` seconds, tinted by `col` when not 0 (js state.fx kind 'flash').
+    pub fn flash(&mut self, cfg: &FxCfg, at: Vec3, life: f32, s: f32, col: u32) {
+        self.push(cfg, Puff { kind: Kind::Flash, at, t: 0.0, life, s, rise: 0.0, col, heat: 0.0, v: Vec2::ZERO });
+    }
+
+    /// A gun fires at `at`, a muzzle of size `s` (js/systems/combat.js muzzle: the tank's gun 1.3): a short flash and
+    /// a pale puff of smoke.
+    pub fn muzzle(&mut self, cfg: &FxCfg, at: Vec3, s: f32) {
+        self.flash(cfg, at, 0.09, s * 0.6, 0);
+        self.smoke(cfg, at, 0.0, 0.9, s * 0.7, 1.2, 0xb8ab9c, 0.0);
+    }
+
     /// A shell bursts at `at` with a blast of `r` metres (js/systems/combat.js blastFx): a fireball, a brown billow,
     /// a dark column that lingers, a hot core of flame and a spray of sparks.
     pub fn blast(&mut self, cfg: &FxCfg, at: Vec3, r: f32) {
@@ -238,7 +282,12 @@ impl Fx {
             let h = hash(f.at.x, f.at.z);
             match f.kind {
                 Kind::Flash => {
-                    let c = flame_col(k * 0.9);
+                    let mut c = flame_col(k * 0.9);
+                    if f.col != 0 {
+                        // Tinted by its own colour, half and half (js/particles.js: an AP spark is blue-white).
+                        let t = [(f.col >> 16 & 255) as f32 / 255.0, (f.col >> 8 & 255) as f32 / 255.0, (f.col & 255) as f32 / 255.0];
+                        c = [(c[0] + t[0]) / 2.0, (c[1] + t[1]) / 2.0, (c[2] + t[2]) / 2.0];
+                    }
                     let e = (1.0 - k).powf(1.4);
                     let sz = f.s * (0.9 + k * 1.1) * 1.6;
                     let at = f.at + Vec3::Y * k * f.s * 0.3;
@@ -278,6 +327,42 @@ impl Fx {
                 }
             }
         }
+    }
+
+    /// The lights of this frame (js/particles.js drawParticles): the two biggest flashes still in their first half
+    /// (bigger than 0.6 m), then one light a fire, none within 8 m of another, at most [`LAMPS`] in all. A flash
+    /// throws three times its weight and reaches 10 m and 4 m a unit of it; a fire flickers and reaches 12 m.
+    pub fn lamps(&self, fires: &[Fire], now: f32) -> Vec<Lamp> {
+        let mut flashes: Vec<(Vec3, f32)> = self
+            .puffs
+            .iter()
+            .filter(|f| f.kind == Kind::Flash && f.t >= 0.0 && f.s > 0.6 && f.t / f.life < 0.5)
+            .map(|f| (f.at, f.s * (1.0 - f.t / f.life * 2.0)))
+            .collect();
+        flashes.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let mut out: Vec<Lamp> = flashes.iter().take(2).map(|&(at, w)| {
+            let w = w.min(3.0);
+            Lamp { at: at + Vec3::Y, k: w * 3.0, range: 10.0 + w * 4.0 }
+        }).collect();
+        let mut lit: Vec<Vec3> = Vec::new();
+        for f in fires {
+            if lit.len() >= LAMPS {
+                break;
+            }
+            let ground = f.voxel.is_none();
+            let life = if ground { ((f.until - now) / 2.0).min(1.0).min(0.25 + (now - f.t0).max(0.0) / 1.8) } else { 1.0 };
+            if life <= 0.0 || lit.iter().any(|q| (q.x - f.at.x).powi(2) + (q.z - f.at.z).powi(2) < 64.0) {
+                continue;
+            }
+            let h = hash(f.at.x, f.at.z);
+            let wob = 0.8 + 0.2 * (now * 11.0 + h * 40.0).sin() * (now * 7.3 + h * 13.0).sin();
+            let base = if ground { f.at.y + 0.15 } else { f.at.y - 0.05 };
+            let at = Vec3::new(f.at.x, base + 1.2, f.at.z);
+            lit.push(at);
+            out.push(Lamp { at, k: wob * life, range: 12.0 });
+        }
+        out.truncate(LAMPS);
+        out
     }
 
     /// The flames of the fires burning at time `now` (js/fxfire.js fxfDraw): fires closer than `fire_cluster_m` burn
@@ -326,7 +411,36 @@ mod tests {
     use super::*;
 
     fn cfg() -> FxCfg {
-        FxCfg { max: 100, wind: [0.7, 0.35], smoke_alpha: 0.62, black_smoke: 0.85, embers: 1.0, flame_size: 1.0, glow: 1.0, fire_cluster_m: 3.0, fire_puffs: 40.0, blast_min_k: 0.35 }
+        FxCfg { max: 100, wind: [0.7, 0.35], smoke_alpha: 0.62, black_smoke: 0.85, embers: 1.0, flame_size: 1.0, glow: 1.0, fire_cluster_m: 3.0, fire_puffs: 40.0, blast_min_k: 0.35, bloom: 1.0, bloom_threshold: 1.0, tracer_life: 0.24, tracer_len: 0.22, tracer_min_m: 1.4, tracer_px: 3.5, tracer_hdr: 2.6, fire_light: 30.0 }
+    }
+
+    #[test]
+    fn a_muzzle_flashes_briefly_and_leaves_a_pale_puff() {
+        let c = cfg();
+        let mut fx = Fx::new(3);
+        fx.muzzle(&c, Vec3::new(1.0, 2.0, 3.0), 1.3);
+        assert_eq!(fx.puffs.len(), 2);
+        assert_eq!((fx.puffs[0].kind, fx.puffs[0].life), (Kind::Flash, 0.09));
+        assert!((fx.puffs[0].s - 0.78).abs() < 1e-6);
+        assert_eq!((fx.puffs[1].kind, fx.puffs[1].col), (Kind::Smoke, 0xb8ab9c));
+    }
+
+    #[test]
+    fn the_two_biggest_young_flashes_light_the_ground_before_the_fires() {
+        let c = cfg();
+        let mut fx = Fx::new(3);
+        fx.flash(&c, Vec3::ZERO, 0.28, 2.0, 0);
+        fx.flash(&c, Vec3::X * 20.0, 0.28, 4.0, 0);
+        fx.flash(&c, Vec3::X * 40.0, 0.28, 1.0, 0);
+        fx.flash(&c, Vec3::X * 60.0, 0.28, 0.5, 0);
+        let lamps = fx.lamps(&[], 0.0);
+        assert_eq!(lamps.len(), 2, "two flashes at most, none under 0.6 m");
+        assert_eq!(lamps[0], Lamp { at: Vec3::new(20.0, 1.0, 0.0), k: 9.0, range: 22.0 }, "weight 4 capped at 3");
+        assert_eq!(lamps[1].k, 6.0);
+        for _ in 0..10 {
+            fx.step(1.0 / 60.0);
+        }
+        assert!(fx.lamps(&[], 0.0).is_empty(), "past half its life a flash throws no light");
     }
 
     #[test]

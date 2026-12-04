@@ -47,8 +47,14 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   1. Le rifiniture della V3 su ciò che esiste: sul carro ruote, cingoli, molle, antenna e la torretta che vola
      nello scoppio; sui soldati il colpo sopra la posa, il busto verso il bersaglio, le facce piatte.
   2. La V4: bloom, fumo, fuoco, lampi, traccianti.
-  3. Le squadre complete (fase 6), con i trasporti e i loro modelli.
-  4. La fase **P15, i mezzi dei predoni** (tabella qui sotto).
+  3. La **V5, l'invecchiamento degli edifici** (il direttore, 2026-12-04: "Subito dopo la V4"): lo shader di
+     js/structs.js structWeatherShader (regole A4/A7) nello shader dei voxel: variazione per cella di 25 cm e colori
+     spenti, intonaco che si stacca fino al mattone, ruggine a chiazze con colature sul metallo, legno ingrigito e
+     tegole spaiate, colature sui muri, polvere in alto, sporco al piede, macchie larghe.
+  4. I tre lavori piccoli lasciati dalla campagna (qui sotto, "In coda dopo la V4").
+  5. Le squadre complete (fase 6), con i trasporti e i loro modelli.
+  - La fase **P15, i mezzi dei predoni** (tabella qui sotto) è passata alla sessione della campagna (il direttore,
+    2026-12-04: "Sì, alla campagna"), nel suo modulo, con piccoli agganci concordati nei file della battaglia.
 
 ## Le regole del porting
 
@@ -920,6 +926,43 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   `TacInput` (`intel::build_tac`): un settore ha ora 2-3 strettoie e le mine sulle strade (una mina segnata è una croce
   rossa in un anello). Prova: `porting-campagna-d4-mine.png`, la corsa automatica segna le mine entro 70 m e allarga
   la camera.
+- **Parità visiva, V4a: bloom, lampi, traccianti, luci** (2026-12-04; dal JS @`35266ce`: js/post.js, js/view.js
+  iterazione 192, js/systems/combat.js muzzle e sideCol, js/systems/tank.js coaxFx, js/particles.js PFX.lights).
+  - **Il bloom**: con `fx_bloom` sopra 0 la camera disegna in HDR. Quel che passa `fx_bloom_threshold` si sparge
+    (il bloom di Bevy, sommato sulla scena), poi una spalla morbida (`post_fx_shoulder.wesl`, i numeri di post.js)
+    porta verso il bianco quel che è più chiaro del bianco invece di tagliarlo.
+  - **I traccianti**: ogni colpo è un'asta luminosa. La testa percorre la traiettoria nel primo 1/2,2 di
+    `fx_tracer_life`, la scia è `fx_tracer_len` della traiettoria (almeno `fx_tracer_min_m`), larga `fx_tracer_px`
+    pixel a ogni distanza, poi sfuma dove ha colpito. Alone del colore del lato, nucleo bianco-caldo, entrambi più
+    chiari del bianco (`fx_tracer_hdr`). Noi ambra, l'Orda rossa, la coassiale arancio e un colpo su tre. La lista
+    della battaglia (`Battle::tracers`, `tracer_s`) resta com'era per chi la legge.
+  - **I lampi**: il 75 mm lampeggia alla bocca (misura 1,3) con lo sbuffo chiaro; la coassiale ha il suo lampo
+    piccolo. I lampi colorati prendono la loro tinta (prima era ignorata). La vecchia sfera della P2 sugli scoppi è
+    tolta: resta il lampo del JS.
+  - **Le luci**: fino a quattro luci arancio, i due lampi più grossi nella loro prima metà e poi un fuoco ogni 8 m
+    (`fire_light`). Sui voxel le calcola lo shader come una luce puntiforme di three.js (decadimento 1,6, taglio alla
+    portata); sui modelli sono luci di Bevy.
+  - **Scarti dal JS**:
+    - il bloom di Bevy ha otto livelli dove il JS ne ha cinque; gli ultimi si spengono (`high_pass_frequency` 0,4);
+      non c'è il freno del JS sul singolo pixel molto chiaro;
+    - sui modelli la luce cala col quadrato della distanza, non con la potenza 1,6;
+    - la coassiale non si arrossa col calore della canna (il porting non ha ancora il calore) e parte dal centro del
+      carro, come nella simulazione.
+  - **Non ancora (V4b)**: il fuoco e il fumo dai flipbook di Blender (js/fxfire.js, `fx_flip`, `fx_fire_hdr` 6): oggi
+    i fuochi sono gli sprite della P6, più spenti; il fumo illuminato come un volume (particles.js: la luce da sei
+    lati, la pancia arancio sopra il fuoco); le scie dei proiettili, gli sbuffi dei colpi a terra, l'anello di polvere
+    dell'HE.
+  - **Prova**: 5 test unitari (il lampo di bocca, le luci dei lampi, l'asta che vola e sfuma, la scia più corta, il
+    bloom). Schermate:
+    - `porting-v4-traccianti.png`: la corsa `--fx`, una raffica dei tre colori attraverso la vista e il lampo del 75 mm
+      che illumina il terreno;
+    - `porting-v4-scoppio.png`: lo scoppio sulla riva, nucleo bianco e alone, il pendio illuminato;
+    - `porting-v4-fuoco.png`: la gamba della torre che brucia;
+    - `porting-v4-scontro.png`: la corsa `--ai`, i traccianti veri della battaglia (rossi i predoni, ambra i nostri).
+- **In coda dopo la V4, prima delle squadre complete** (2026-12-04, lasciati dalla campagna a `f1a2fa2`; JS @`35266ce`
+  squads.js, recon.js, intel.js): il passo silenzioso in ricognizione (`quiet_k`: chi va piano si nota meno); il peso
+  in più del nemico su cui la squadra ha chiamato il fuoco (`callfire_k`); il cratere della mina che salta (`explode`
+  come un colpo).
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

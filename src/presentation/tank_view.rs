@@ -17,7 +17,7 @@ use crate::{
     config::GameConfig,
     core::RunMode,
     systems::{
-        Blast, PlayerControls, TankPrev,
+        PlayerControls, TankPrev,
         gunnery::{Gun, Shell, Sight},
         tank::Tank,
     },
@@ -61,10 +61,6 @@ pub struct TankModelCfg {
     /// A shell in flight: radius and colour (emissive).
     pub shell_radius_m: f32,
     pub shell_color: u32,
-    /// A blast's flash: seconds it lasts, its colour, and its size as a share of the crater's radius.
-    pub flash_s: f32,
-    pub flash_color: u32,
-    pub flash_k: f32,
     /// The line of fire: clear and blocked colours; the X's half size (m); how far over the ground the ellipse sits.
     pub line_color: u32,
     pub blocked_color: u32,
@@ -343,45 +339,3 @@ pub fn show_shells(
     }
 }
 
-/// A blast's flash: it swells to its size and shrinks away in `flash_s`.
-#[derive(Component)]
-pub struct Flash {
-    age: f32,
-    size: f32,
-}
-
-/// Each blast gets a flash.
-pub fn spawn_flashes(
-    mut commands: Commands,
-    cfg: Res<GameConfig>,
-    mut blasts: MessageReader<Blast>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-) {
-    let m = &cfg.tank_model;
-    for b in blasts.read() {
-        let glow = rgb(m.flash_color).to_linear();
-        commands.spawn((
-            Flash { age: 0.0, size: b.radius_m * m.flash_k },
-            Mesh3d(meshes.add(Sphere::new(1.0))),
-            MeshMaterial3d(materials.add(StandardMaterial { base_color: rgb(m.flash_color), emissive: glow * 8.0, unlit: true, ..default() })),
-            Transform::from_translation(b.at).with_scale(Vec3::ZERO),
-        ));
-    }
-}
-
-/// Flashes swell, shrink and go.
-pub fn fade_flashes(mut commands: Commands, cfg: Res<GameConfig>, time: Res<Time>, mut q: Query<(Entity, &mut Flash, &mut Transform)>) {
-    let life = cfg.tank_model.flash_s;
-    for (e, mut f, mut t) in &mut q {
-        f.age += time.delta_secs();
-        let x = f.age / life;
-        if x >= 1.0 {
-            commands.entity(e).despawn();
-            continue;
-        }
-        // Up fast in the first quarter, then down.
-        let s = if x < 0.25 { x / 0.25 } else { 1.0 - (x - 0.25) / 0.75 };
-        t.scale = Vec3::splat(f.size * s);
-    }
-}
