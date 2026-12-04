@@ -128,6 +128,20 @@ pub struct Burst {
     pub blast: Option<f32>,
     /// Fired by the Horde: its own vehicles take none of it (no friendly fire, `friendly_fire` 0).
     pub horde: bool,
+    /// A heavy weapon's direct hit (js/systems/heavyweapons.js): its own damage, penetration and type in place of the
+    /// gun's, and no splash on the others. `None` for the gun's rounds.
+    pub own: Option<OwnHit>,
+}
+
+/// A heavy weapon's own numbers on a body it strikes (the railgun's line, the laser's beam).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OwnHit {
+    /// Damage before the plates.
+    pub damage: f32,
+    /// Penetration, mm.
+    pub pen: f32,
+    /// The type of the hit.
+    pub dtype: DType,
 }
 
 /// A rifle or coax round of the player's side that hit body `id`.
@@ -212,12 +226,12 @@ pub fn shell_meets(hulls: Option<&mut Hulls>, cfg: &GameConfig, from: Vec3, shel
     for i in 1..=n {
         let p = from.lerp(end, i as f32 / n as f32);
         if let Some(m) = h.marks.iter().find(|m| m.pos.distance_squared(p.xz()) < m.rad * m.rad && p.y > m.y - 0.2 && p.y < m.y + m.top) {
-            h.bursts.push(Burst { at: p, on: Some(m.id), vel: shell.vel, range: range(p), pierce, dmg: None, blast: None, horde: false });
+            h.bursts.push(Burst { at: p, on: Some(m.id), vel: shell.vel, range: range(p), pierce, dmg: None, blast: None, horde: false, own: None });
             return Flight::Hit(p);
         }
     }
     if let Flight::Hit(p) = flight {
-        h.bursts.push(Burst { at: p, on: None, vel: shell.vel, range: range(p), pierce, dmg: None, blast: None, horde: false });
+        h.bursts.push(Burst { at: p, on: None, vel: shell.vel, range: range(p), pierce, dmg: None, blast: None, horde: false, own: None });
     }
     flight
 }
@@ -282,6 +296,13 @@ pub fn hit_body(cx: &HitCtx, h: &mut Hittable, body: &Body, hit: &HitIn, now: f3
     }
     let (r, gun) = (cx.r, cx.gun);
     let (aim, d, dt, pen, cal, dmg, from) = match *hit {
+        // A heavy weapon's hit: its own numbers on the body it struck, nothing on the others.
+        HitIn::Burst(Burst { own: Some(o), on, at, vel, range, .. }) => {
+            if on != Some(h.id) {
+                return None;
+            }
+            (at, vel, o.dtype, o.pen, 75.0, o.damage, Some(at.xz() - vel.xz().normalize_or_zero() * range.max(1.0)))
+        }
         HitIn::Burst(b) if b.on == Some(h.id) => {
             let (dt, pen) = if b.pierce { (DType::Ap, gun.pen_mm * (1.0 - b.range / gun.ap_falloff_m.max(1.0)).max(gun.ap_falloff_min)) } else { (DType::He, r.pen_he) };
             (b.at, b.vel, dt, pen, 75.0, b.dmg.unwrap_or(gun.damage), Some(b.at.xz() - b.vel.xz().normalize_or_zero() * b.range))
@@ -406,6 +427,25 @@ impl Plugin for HittablePlugin {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_heavy_hit_takes_its_own_numbers_on_its_body_and_splashes_nobody() {
+        use crate::systems::armour::{ArmRules, Body, Plates};
+        let cfg = GameConfig::load("config/game.toml".as_ref()).unwrap();
+        let c = crate::content::data::load("data".as_ref()).unwrap().0;
+        let r = ArmRules::from_content(&c);
+        let cx = HitCtx { r: &r, gun: &cfg.gun, combat: &cfg.combat };
+        let plates = Plates::of(&c, "r_tank", true);
+        let body = Body { at: Vec3::ZERO, heading: 0.0, turret_yaw: 0.0, rad: 2.0, plates: &plates };
+        let own = OwnHit { damage: 270.0, pen: 320.0, dtype: DType::Ap };
+        let hit = HitIn::Burst(Burst { at: Vec3::new(0.0, 1.0, -1.5), on: Some(3), vel: Vec3::Z * 600.0, range: 20.0, pierce: true, dmg: None, blast: None, horde: false, own: Some(own) });
+        let mut roll = || 0.5;
+        let mut a = Hittable::new(3, "x", false, 500.0, 2.0, 2.8);
+        let o = hit_body(&cx, &mut a, &body, &hit, 0.0, &mut roll).expect("struck");
+        assert_eq!(o.dtype, DType::Ap);
+        let mut b = Hittable::new(4, "x", false, 500.0, 2.0, 2.8);
+        assert!(hit_body(&cx, &mut b, &body, &hit, 0.0, &mut roll).is_none(), "the one beside it takes no splash");
+    }
 
     #[test]
     fn a_round_flying_through_a_body_bursts_on_it_and_one_on_the_ground_only_splashes() {

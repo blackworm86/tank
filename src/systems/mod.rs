@@ -23,6 +23,7 @@ pub mod physics;
 pub mod tank;
 pub mod fog;
 pub mod loadout;
+pub mod heavy;
 
 use std::time::Instant;
 
@@ -130,7 +131,8 @@ impl Plugin for SystemsPlugin {
             .add_systems(FixedUpdate, fly_shells.in_set(PlaySet::Shells).run_if(resource_exists::<VoxelMap>))
             .add_systems(FixedUpdate, fly_debris.after(fly_shells).in_set(PlaySet::Shells).run_if(resource_exists::<VoxelMap>))
             .add_systems(FixedUpdate, burn.after(fly_shells).in_set(PlaySet::Shells).run_if(resource_exists::<VoxelMap>))
-            .add_systems(FixedUpdate, age_fx.after(WorldSet::Commit));
+            .add_systems(FixedUpdate, age_fx.after(WorldSet::Commit))
+            .add_plugins(heavy::HeavyPlugin);
     }
 }
 

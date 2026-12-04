@@ -1,0 +1,263 @@
+//! The heavy weapons on screen (porting, "armi pesanti"; js/view.js @35266ce, the beams): a railgun's or a laser's
+//! beam drawn whole from end to end while it fades, as a thick glowing rod (a halo, a glow and a white-hot core, each
+//! of its own colour, `laser_beam_w` and `laser_core_w` wide times the rod's factor) or a thin line (the rail's
+//! crackling arcs), both brighter than white so they bloom; and the automatic run's look at them
+//! (`RUSTLINE_AUTO_HEAVY=<weapon id>`).
+
+use bevy::{
+    asset::RenderAssetUsages,
+    camera::visibility::NoFrustumCulling,
+    light::{NotShadowCaster, NotShadowReceiver},
+    mesh::{Indices, PrimitiveTopology},
+    prelude::*,
+};
+
+use crate::{
+    campaign::CampaignRun,
+    config::GameConfig,
+    presentation::camera::RtsCamera,
+    systems::{
+        combat::Battle,
+        gunnery::Gun,
+        heavy::{Beam, Heavy, HeavyCfg},
+        hittable::Hulls,
+        infantry::{Infantry, Side},
+        loadout::{Catalog, Loadout},
+        tank::Tank,
+    },
+};
+
+/// js/view.js: the halo is 2.2 times the glow's width; the halo's, the glow's and the core's opacities.
+const HALO_K: f32 = 2.2;
+/// See [`HALO_K`].
+const OPACITY: [f32; 3] = [0.22, 0.6, 0.95];
+/// A thin line's width on screen, pixels.
+const LINE_PX: f32 = 1.6;
+
+/// Marks the beams' mesh.
+#[derive(Component)]
+pub struct BeamLayer;
+
+/// A 0xRRGGBB colour as 0-1.
+fn rgb(c: u32) -> [f32; 3] {
+    [((c >> 16) & 0xff) as f32 / 255.0, ((c >> 8) & 0xff) as f32 / 255.0, (c & 0xff) as f32 / 255.0]
+}
+
+/// The quads of one beam this frame (js/view.js): (middle, direction, length, half width, colour with its strength),
+/// none before it starts.
+pub fn beam_quads(b: &Beam, hc: &HeavyCfg, now: f32, px_m: f32, hdr: f32) -> Vec<(Vec3, Vec3, f32, f32, [f32; 3])> {
+    if b.t < 0.0 {
+        return Vec::new();
+    }
+    let d = b.b - b.a;
+    let l = d.length();
+    if l < 0.02 {
+        return Vec::new();
+    }
+    let (mid, u, k) = ((b.a + b.b) * 0.5, d / l, (1.0 - b.t / b.life).max(0.0));
+    match b.rod {
+        None => vec![(mid, u, l, px_m * LINE_PX * 0.5, b.col.map(|c| c * k * hdr))],
+        Some(r) => {
+            let fl = 0.85 + 0.15 * (now * 70.0 + b.a.x).sin();
+            let w = [hc.beam_w * HALO_K * fl * r.rw, hc.beam_w * fl * r.rw, hc.core_w * r.rw];
+            [r.hc, r.gc, r.cc]
+                .iter()
+                .enumerate()
+                .map(|(i, &c)| {
+                    let a = OPACITY[i] * k * (0.35 + 0.65 * r.w) * hdr;
+                    (mid, u, l, w[i].max(px_m * 0.5), rgb(c).map(|v| v * a))
+                })
+                .collect()
+        }
+    }
+}
+
+/// Each frame: the beams into one mesh, added to what is behind them.
+#[allow(clippy::too_many_arguments)]
+pub fn draw_beams(
+    mut commands: Commands,
+    cfg: Res<GameConfig>,
+    time: Res<Time>,
+    heavy: Res<Heavy>,
+    hc: Option<Res<HeavyCfg>>,
+    cams: Query<(&GlobalTransform, &Projection, &Camera), With<RtsCamera>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut layer: Local<Option<Handle<Mesh>>>,
+) {
+    let (Some(hc), Ok((cam, proj, camera))) = (hc, cams.single()) else { return };
+    if layer.is_none() {
+        let mesh = meshes.add(quads(Vec::new(), &[]));
+        let mat = materials.add(StandardMaterial { unlit: true, alpha_mode: AlphaMode::Add, double_sided: true, cull_mode: None, fog_enabled: false, ..default() });
+        commands.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(mat), Transform::default(), NoFrustumCulling, NotShadowCaster, NotShadowReceiver, BeamLayer));
+        *layer = Some(mesh);
+    }
+    let fov = match proj {
+        Projection::Perspective(p) => p.fov,
+        _ => 1.0,
+    };
+    let height = camera.logical_viewport_size().map_or(800.0, |s| s.y).max(200.0);
+    let ppx = 2.0 * (fov * 0.5).tan() / height;
+    let (eye, right) = (cam.translation(), cam.right().as_vec3());
+    let (mut pos, mut col) = (Vec::new(), Vec::new());
+    let now = time.elapsed_secs();
+    for b in &heavy.beams {
+        let px_m = ((b.a + b.b) * 0.5).distance(eye) * ppx;
+        for (mid, u, len, half, c) in beam_quads(b, &hc, now, px_m, cfg.fx.tracer_hdr) {
+            let side = u.cross(eye - mid).try_normalize().unwrap_or(right) * half;
+            let a = u * len * 0.5;
+            for p in [mid - a - side, mid - a + side, mid + a + side, mid + a - side] {
+                pos.push(p.to_array());
+            }
+            col.push([c[0], c[1], c[2], 1.0]);
+        }
+    }
+    if let Some(h) = &*layer {
+        let _ = meshes.insert(h, quads(pos, &col));
+    }
+}
+
+/// A mesh of quads from corners and one colour per quad; with none, one quad of no size (Bevy warns about a mesh
+/// without vertices).
+fn quads(mut pos: Vec<[f32; 3]>, cols: &[[f32; 4]]) -> Mesh {
+    let none = [[0.0; 4]];
+    let cols = if cols.is_empty() {
+        pos = vec![[0.0; 3]; 4];
+        &none[..]
+    } else {
+        cols
+    };
+    let mut col = Vec::with_capacity(pos.len());
+    let mut idx = Vec::with_capacity(cols.len() * 6);
+    for (i, c) in cols.iter().enumerate() {
+        col.extend_from_slice(&[*c; 4]);
+        let b = (4 * i) as u32;
+        idx.extend_from_slice(&[b, b + 1, b + 2, b, b + 2, b + 3]);
+    }
+    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, col)
+        .with_inserted_indices(Indices::U32(idx))
+}
+
+/// What the automatic run looks at for a target and a count.
+type Seen<'w> = (Option<Res<'w, Infantry>>, Option<Res<'w, Hulls>>, Option<Res<'w, Battle>>);
+
+/// The automatic run's look at a heavy weapon (`RUSTLINE_AUTO_HEAVY=<weapon id>`, with `--campaign`): 2 s into the
+/// sector the weapon is mounted; the turret is laid on the nearest raider or vehicle in range (else straight ahead),
+/// and once on line the trigger is held to a full charge and let go; with the shot on screen the game is paused, the
+/// picture saved as `porting-armi-<id>.png`, the game resumed, and the run says what the shot struck.
+#[allow(clippy::too_many_arguments)]
+pub fn auto_heavy(
+    mut commands: Commands,
+    real: Res<Time<Real>>,
+    cfg: Res<GameConfig>,
+    run: Option<Res<CampaignRun>>,
+    play: Option<Res<crate::campaign::sector::SectorPlay>>,
+    (cat, lo): (Option<Res<Catalog>>, Option<ResMut<Loadout>>),
+    mut heavy: ResMut<Heavy>,
+    mut vt: ResMut<Time<Virtual>>,
+    (inf, hulls, battle): Seen,
+    tanks: Query<(&Tank, &Gun)>,
+    mut st: Local<(u8, f32, u32)>,
+) {
+    use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+    let Some(dir) = run.as_ref().and_then(|r| r.auto.clone()) else { return };
+    let Some(id) = std::env::var_os("RUSTLINE_AUTO_HEAVY").and_then(|v| v.into_string().ok()) else { return };
+    // only in the sector, the campaign's screen shut (the first launch shows the region only)
+    if !play.is_some_and(|p| p.ready) || run.as_ref().is_some_and(|r| r.screen != crate::campaign::ScreenMode::Shut) {
+        return;
+    }
+    let (Some(cat), Some(mut lo)) = (cat, lo) else { return };
+    let Ok((tank, gun)) = tanks.single() else { return };
+    let now = real.elapsed_secs();
+    match st.0 {
+        0 => *st = (1, now, 0),
+        1 if now - st.1 > 2.0 => {
+            if cat.weapon(&id).is_none() {
+                eprintln!("rustline armi pesanti: {id}: arma sconosciuta");
+                *st = (9, now, 0);
+                return;
+            }
+            lo.weapon = id.clone();
+            if !lo.weapons_owned.contains(&id) {
+                lo.weapons_owned.push(id.clone());
+            }
+            // the target: the nearest raider or vehicle within the weapon's range, else 30 m ahead
+            let range = cat.weapon(&id).map_or(60.0, |w| w.range_m);
+            let mut best: Option<(f32, Vec3)> = None;
+            let mut take = |p: Vec3| {
+                let d = p.xz().distance(tank.pos);
+                if d > 8.0 && d < range * 0.9 && best.is_none_or(|(b, _)| d < b) {
+                    best = Some((d, p));
+                }
+            };
+            for s in inf.iter().flat_map(|i| i.squads.iter()).filter(|s| s.side == Side::Raider) {
+                for m in s.soldiers.iter().filter(|m| m.alive()) {
+                    take(Vec3::new(m.pos.x, m.y, m.pos.y));
+                }
+            }
+            for m in hulls.iter().flat_map(|h| h.marks.iter()) {
+                take(Vec3::new(m.pos.x, m.y, m.pos.y));
+            }
+            let ahead = Vec3::new(tank.pos.x + tank.heading.sin() * 30.0, tank.y, tank.pos.y + tank.heading.cos() * 30.0);
+            let at = best.map_or(ahead, |(_, p)| p);
+            println!("rustline armi pesanti: {id} montata, bersaglio a {:.0} m", at.xz().distance(tank.pos));
+            heavy.auto_aim = Some(at);
+            *st = (2, now, 0);
+        }
+        2 if tank.aligned && gun.reload <= 0.0 && now - st.1 > 1.5 => {
+            heavy.auto_hold = true;
+            *st = (3, now, 0);
+        }
+        3 if heavy.charge >= 1.0 => {
+            heavy.auto_hold = false;
+            *st = (4, now, battle.as_ref().map_or(0, |b| b.kills));
+        }
+        4 if heavy.beams.iter().any(|b| b.rod.is_some() && b.t > 0.05) => {
+            // the shot is on screen: hold the world still for the picture
+            vt.pause();
+            *st = (5, now, st.2);
+        }
+        5 if now - st.1 > 0.4 => {
+            let _ = std::fs::create_dir_all(&dir);
+            let path = dir.join(format!("porting-armi-{id}.png"));
+            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path.clone()));
+            let rods = heavy.beams.iter().filter(|b| b.rod.is_some()).count();
+            println!("rustline armi pesanti: sparato, {} raggi e {} archi a schermo, screenshot {}", rods, heavy.beams.len() - rods, path.display());
+            *st = (6, now, st.2);
+        }
+        6 if now - st.1 > 0.6 => {
+            vt.unpause();
+            let kills = battle.as_ref().map_or(0, |b| b.kills);
+            println!("rustline armi pesanti: predoni uccisi dal colpo {}, ricarica {:.1} s su {:.1}", kills.saturating_sub(st.2), gun.reload, cfg.gun.reload_s);
+            heavy.auto_aim = None;
+            *st = (7, now, 0);
+        }
+        _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::systems::heavy::Rod;
+
+    fn hc() -> HeavyCfg {
+        HeavyCfg { beam_w: 0.16, core_w: 0.06, ..Default::default() }
+    }
+
+    #[test]
+    fn a_rod_has_three_layers_and_fades_and_a_late_arc_waits() {
+        let rod = Rod { w: 1.0, gc: 0x2a8cff, hc: 0x4fb8ff, cc: 0xeef8ff, rw: 0.8 };
+        let mut b = Beam { a: Vec3::ZERO, b: Vec3::new(10.0, 0.0, 0.0), col: [0.5, 0.8, 1.0], t: 0.0, life: 1.0, rod: Some(rod) };
+        let q = beam_quads(&b, &hc(), 0.0, 0.001, 1.0);
+        assert_eq!(q.len(), 3);
+        assert!(q[0].3 > q[1].3 && q[1].3 > q[2].3, "halo wider than glow wider than core");
+        b.t = 0.5;
+        let half = beam_quads(&b, &hc(), 0.0, 0.001, 1.0);
+        assert!(half[2].4[2] < q[2].4[2], "it fades");
+        let arc = Beam { t: -0.1, rod: None, ..b };
+        assert!(beam_quads(&arc, &hc(), 0.0, 0.001, 1.0).is_empty());
+    }
+}

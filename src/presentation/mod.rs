@@ -17,6 +17,7 @@ pub mod minimap;
 pub mod tankscreen;
 pub mod workshop;
 pub mod ordermenu;
+pub mod heavy_view;
 pub mod vehicle_model;
 pub mod soldier_model;
 pub mod trees_view;

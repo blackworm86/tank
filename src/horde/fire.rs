@@ -416,7 +416,7 @@ pub fn fly_rounds(
             b.tank_hp = (b.tank_hp - lost).max(0.0);
         }
         if let Some(hl) = hulls.as_deref_mut() {
-            hl.bursts.push(Burst { at, on, vel: r.vel, range: (at - r.origin).xz().length(), pierce: false, dmg: Some(r.damage), blast: Some(r.blast), horde: true });
+            hl.bursts.push(Burst { at, on, vel: r.vel, range: (at - r.origin).xz().length(), pierce: false, dmg: Some(r.damage), blast: Some(r.blast), horde: true, own: None });
         }
     }
 }
