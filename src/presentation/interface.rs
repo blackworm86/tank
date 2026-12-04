@@ -428,14 +428,16 @@ pub fn screen_keys(
     mut overlay: Query<(&mut Node, &mut Visibility), With<super::OverlayText>>,
     campaign: Option<Res<crate::campaign::CampaignRun>>,
 ) {
-    // The development overlay sits at the bottom left, over the error line; F2 shows or hides it in play.
+    // The development overlay sits on the right under the minimap and its exit line, clear of the squads' cards and
+    // of the radio log at the bottom; F2 shows or hides it in play.
     if keys.just_pressed(KeyCode::F2) {
         ui.dev = !ui.dev;
     }
     for (mut n, mut v) in &mut overlay {
-        if n.top != Val::Auto {
-            n.top = Val::Auto;
-            n.bottom = Val::Px(48.0);
+        if n.left != Val::Auto {
+            n.left = Val::Auto;
+            n.right = Val::Px(12.0);
+            n.top = Val::Px(360.0);
         }
         let want = if ui.dev || !matches!(*mode, RunMode::Play | RunMode::Hud { .. }) { Visibility::Inherited } else { Visibility::Hidden };
         if *v != want {
