@@ -282,6 +282,10 @@ pub struct TradeRules {
     pub at_blast: f32,
     /// See `at_blast`.
     pub at_speed: f32,
+    /// Seconds between two radio calls of a squad's rocket man with no clear shot (`tactics.rocket_block_say`).
+    pub at_block_say: f32,
+    /// A rocket goes only when its path is clear to within this of the target, metres (`rocket_clear_end`).
+    pub at_clear_end: f32,
     /// An engineer: seconds between sandbag rows; his grenade's wait, reach, damage and blast.
     pub eng_build_time: f32,
     /// See `eng_build_time`.
@@ -332,6 +336,8 @@ impl TradeRules {
             mg_max: j("mg_max").max(1.0) as usize,
             at_blast: c.entry("weapon", "bazooka").and_then(|e| e.num("blast_m")).unwrap_or(1.2) as f32,
             at_speed: num(c, "horde", "rpg_speed").max(5.0),
+            at_block_say: num(c, "tactics", "rocket_block_say"),
+            at_clear_end: num(c, "tactics", "rocket_clear_end"),
             eng_build_time: j("eng_build_time"),
             grenade_cd: j("grenade_cd"),
             grenade_range: j("grenade_range"),
@@ -469,6 +475,8 @@ pub struct Jobs {
     pub look_wait: f32,
     /// Scrap spent on repairs not yet taken (whole pieces are taken).
     pub scrap_acc: f32,
+    /// By squad: when its rocket man last told the radio he has no clear shot.
+    pub block_say: Vec<f32>,
 }
 
 /// The squad card's open choice of a new Job: the squad, the man, the icon's height on screen (js `state.jobPick`).
@@ -652,7 +660,12 @@ fn jobs_step(
     // the anti-tank men: a rocket at the nearest raiders' vehicle in reach they see (js unitstep.js `fire`, the
     // bazooka; it flies as the heavy weapons' rounds do and bursts on the hull)
     if let Some(hl) = hulls.as_deref() {
-        at_fire(&mut commands, &cfg, &jobs.trade, &mut inf, hl);
+        let mut said = std::mem::take(&mut jobs.block_say);
+        let lines = at_fire(&mut commands, &cfg, &jobs.trade, &mut inf, hl, (map.as_deref(), now, &mut said));
+        jobs.block_say = said;
+        for (who, line) in lines {
+            b.say(&who, &line);
+        }
     }
     // the engineers' sandbags and grenades, the machine gunners' nests (loadout.js `engSkill`, `engGrenade`, `mgNest`)
     if let Some(mut map) = map {
@@ -787,11 +800,15 @@ fn jobs_step(
 }
 
 /// Each of our anti-tank men ready to fire, standing: a rocket at the nearest raiders' vehicle within his weapon's
-/// reach that he sees (the bazooka: `range_m`, `damage`, `interval_s` of his role, `blast_m`).
-fn at_fire(commands: &mut Commands, cfg: &GameConfig, tr: &TradeRules, inf: &mut Infantry, hl: &super::hittable::Hulls) {
-    let Some((role, w)) = cfg.role.iter().enumerate().find(|(_, r)| r.id == "at") else { return };
+/// reach that he sees (the bazooka: `range_m`, `damage`, `interval_s` of his role, `blast_m`), launched from over his
+/// cover only when its path is clear of walls (js unitstep.js `blastClear`); else he holds it and, once every
+/// `at_block_say` s a squad, tells the radio why. `(map, now, said)`: the map (none: no check), the fight clock, by
+/// squad the last such call. The radio's lines, (who, what).
+fn at_fire(commands: &mut Commands, cfg: &GameConfig, tr: &TradeRules, inf: &mut Infantry, hl: &super::hittable::Hulls, (map, now, said): (Option<&crate::world::VoxelMap>, f32, &mut Vec<f32>)) -> Vec<(String, String)> {
+    let mut lines = Vec::new();
+    let Some((role, w)) = cfg.role.iter().enumerate().find(|(_, r)| r.id == "at") else { return lines };
     let Infantry { squads, nav, .. } = inf;
-    for q in squads.iter_mut().filter(|q| q.side == Side::Player) {
+    for (s, q) in squads.iter_mut().enumerate().filter(|(_, q)| q.side == Side::Player) {
         for m in q.soldiers.iter_mut().filter(|m| m.role == role && m.alive() && m.on_field() && m.cool <= 0.0 && !m.moving()) {
             let eye = Vec3::new(m.pos.x, m.y + 1.5, m.pos.y);
             let Some(t) = hl
@@ -804,8 +821,21 @@ fn at_fire(commands: &mut Commands, cfg: &GameConfig, tr: &TradeRules, inf: &mut
             else {
                 continue;
             };
-            let flight = (t.distance(eye) / tr.at_speed).max(0.1);
-            let from = eye + Vec3::Y * 0.1;
+            let from = super::garrison::rocket_muzzle(m.pos, m.y, 1.5, t.xz());
+            if let Some(map) = map
+                && !super::garrison::rocket_clear(map, from, t, tr.at_clear_end)
+            {
+                if said.len() <= s {
+                    said.resize(s + 1, f32::NEG_INFINITY);
+                }
+                if now - said[s] > tr.at_block_say {
+                    said[s] = now;
+                    let why = if m.held.is_some() { ": da qui il razzo prende il muro, non tiro. Spostateci." } else { ": niente tiro, c'è un ostacolo davanti." };
+                    lines.push((q.name.clone(), format!("{}{why}", w.name)));
+                }
+                continue;
+            }
+            let flight = (t.distance(from) / tr.at_speed).max(0.1);
             commands.spawn(super::heavy::HeavyRound {
                 pos: from,
                 vel: super::heavy::lob(from, t, flight, 3.0),
@@ -824,6 +854,7 @@ fn at_fire(commands: &mut Commands, cfg: &GameConfig, tr: &TradeRules, inf: &mut
             m.cool = w.rate_s * (1.0 - m.job.rate_b);
         }
     }
+    lines
 }
 
 /// Sandbags in front of a man at `at` toward bearing `a` (`placeBags`): a row of three 1 m cells 1.4 m ahead (an
@@ -1118,7 +1149,9 @@ mod tests {
         let mut w = World::new();
         w.insert_resource(inf);
         w.insert_resource(hl);
-        let f = move |mut c: Commands, mut inf: ResMut<Infantry>, hl: Res<Hulls>| at_fire(&mut c, &cfg, &tr, &mut inf, &hl);
+        let f = move |mut c: Commands, mut inf: ResMut<Infantry>, hl: Res<Hulls>| {
+            at_fire(&mut c, &cfg, &tr, &mut inf, &hl, (None, 0.0, &mut Vec::new()));
+        };
         w.run_system_once(f.clone()).unwrap();
         let rounds: Vec<HeavyRound> = w.query::<&HeavyRound>().iter(&w).cloned().collect();
         assert_eq!(rounds.len(), 1, "one rocket, at the vehicle within reach, not the barrel");
@@ -1126,6 +1159,62 @@ mod tests {
         assert!(w.resource::<Infantry>().squads[0].soldiers[0].cool > 5.0, "then he reloads");
         w.run_system_once(f).unwrap();
         assert_eq!(w.query::<&HeavyRound>().iter(&w).count(), 1, "not again while he reloads");
+    }
+
+    #[test]
+    fn a_wall_in_the_rockets_way_holds_it_and_the_squad_says_so_once_in_a_while() {
+        use super::super::hittable::{Hulls, Mark};
+        use crate::systems::{
+            heavy::HeavyRound,
+            infantry::{Soldier, Squad},
+        };
+        use bevy::ecs::system::RunSystemOnce;
+        let cfg = crate::config::GameConfig::load(std::path::Path::new("config/game.toml")).unwrap();
+        let mut map = crate::world::generate_map(&cfg, 1955).unwrap();
+        let bag = map.materials.id_of("BAG").unwrap();
+        let side = map.side_m();
+        let flat = |map: &crate::world::VoxelMap, p: Vec2| {
+            let g = map.height_at(p.x, p.y);
+            (-2..=14).all(|dx| (-2..=2).all(|dz| (map.height_at(p.x + dx as f32, p.y + dz as f32) - g).abs() < 0.5))
+        };
+        let at = (8..side as i32 - 20)
+            .flat_map(|z| (8..side as i32 - 20).map(move |x| Vec2::new(x as f32 + 0.5, z as f32 + 0.5)))
+            .find(|&p| flat(&map, p))
+            .expect("a flat strip");
+        let g = map.height_at(at.x, at.y);
+        let ai = cfg.role.iter().position(|r| r.id == "at").unwrap();
+        let tr = TradeRules { at_blast: 1.2, at_speed: 26.0, at_block_say: 15.0, at_clear_end: 2.0, ..Default::default() };
+        let mut hl = Hulls::default();
+        hl.marks = vec![Mark { id: 3, pos: at + Vec2::new(12.0, 0.0), y: g, rad: 1.5, top: 2.0, aim: 1.0, moving: false }];
+        // a wall 3 m high across the line, 5 m ahead
+        let vm = map.voxel_m;
+        let (x0, gy) = (((at.x + 5.0) / vm) as i32, (g / vm).round() as i32);
+        for z in ((at.y - 3.0) / vm) as i32..((at.y + 3.0) / vm) as i32 {
+            for y in gy..gy + (3.0 / vm) as i32 {
+                for x in x0..x0 + 2 {
+                    let _ = map.world.set(x, y, z, bag, 0);
+                }
+            }
+        }
+        map.world.commit(1);
+        let inf = Infantry { squads: vec![Squad::new(Side::Player, vec![Soldier::new(ai, at, g, 0.0, 30.0)])], nav: crate::systems::pathing::NavGrid::flat(400, 1.0), selected: None, links: Default::default() };
+        let mut w = World::new();
+        w.insert_resource(inf);
+        w.insert_resource(hl);
+        w.insert_resource(map);
+        let shoot = move |now: f32, said: Vec<f32>| {
+            let (cfg, tr) = (cfg.clone(), tr.clone());
+            move |mut c: Commands, mut inf: ResMut<Infantry>, hl: Res<Hulls>, map: Res<crate::world::VoxelMap>| {
+                let mut said = said.clone();
+                (at_fire(&mut c, &cfg, &tr, &mut inf, &hl, (Some(&map), now, &mut said)), said)
+            }
+        };
+        let (lines, said) = w.run_system_once(shoot(1.0, Vec::new())).unwrap();
+        assert_eq!(w.query::<&HeavyRound>().iter(&w).count(), 0, "no rocket into the wall");
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(lines[0].1.contains("ostacolo"), "{lines:?}");
+        let (again, _) = w.run_system_once(shoot(5.0, said)).unwrap();
+        assert!(again.is_empty(), "not again before rocket_block_say");
     }
 
     #[test]
