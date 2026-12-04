@@ -54,3 +54,43 @@ source = "JS @35266ce"
 [mission.defend]
 status = "tested"
 source = "JS @35266ce"
+
+# The trails over several sectors (js/content/base/missions.js CHAINS @35266ce): two start in the early sectors of a
+# new campaign; each step is a side objective in a sector (find: reach the spot, guarded; scouts: wipe out a band;
+# camp: a camp falls; sabotage: blow the fuel, a spot to reach until the depot is ported; warlord: kill him). Done, the
+# next step waits in the sectors ahead; left undone, it follows the tank. The last pays the reward: colonel (his
+# escort joins, promoted, +60 scrap), depot (repairs, full racks, a system, +80), butcher (+140, every faction +10,
+# a system).
+
+[trail.colonnello]
+name = "Il colonnello scomparso"
+steps = [
+  { kind = "find", tag = "JEEP", text = "Trova la jeep del colonnello Brandi" },
+  { kind = "scouts", tag = "RAPITORI", text = "Abbatti la banda che l'ha preso" },
+  { kind = "camp", tag = "COLONNELLO", text = "Libera il colonnello dal campo" },
+]
+reward = "colonel"
+status = "tested"
+source = "JS @35266ce"
+
+[trail.mappa]
+name = "La mappa del deposito"
+steps = [
+  { kind = "find", tag = "PEZZO 1", text = "Recupera il primo pezzo della mappa" },
+  { kind = "find", tag = "PEZZO 2", text = "Recupera il secondo pezzo della mappa" },
+  { kind = "find", tag = "PEZZO 3", text = "Recupera l'ultimo pezzo della mappa" },
+]
+reward = "depot"
+status = "tested"
+source = "JS @35266ce"
+
+[trail.macellaio]
+name = "Il Macellaio"
+steps = [
+  { kind = "scouts", tag = "ESPLORATORI", text = "Sbaraglia gli esploratori del Macellaio" },
+  { kind = "sabotage", tag = "CARBURANTE", text = "Fai saltare il carburante del Macellaio" },
+  { kind = "warlord", tag = "MACELLAIO", text = "Uccidi il Macellaio" },
+]
+reward = "butcher"
+status = "tested"
+source = "JS @35266ce"

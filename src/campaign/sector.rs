@@ -119,8 +119,29 @@ pub struct SectorPlay {
     pub xp: f64,
     /// See `xp`.
     pub camps_taken: u32,
+    /// The last stand (`state.final`): the Horde's gate the waves come from, the army's camp they go for, each wave's
+    /// band, the stand won.
+    pub last: Option<LastStand>,
     cap_t: f32,
     dice: Option<Dice>,
+}
+
+/// The last stand at the army's camp (js/campaign.js `finalUpdate`).
+#[derive(Clone, Debug, Default)]
+pub struct LastStand {
+    /// The Horde's gate (the map's exit), metres.
+    pub gate: Vec2,
+    /// The army's camp (where the tank starts), metres.
+    pub base: Vec2,
+    /// Each wave's band in [`Battle::bands`].
+    pub bands: Vec<usize>,
+    /// The last wave is beaten.
+    pub won: bool,
+}
+
+/// Men in last-stand wave `n` (1 the first): `wave_size` + 2 + 2 a wave.
+pub fn final_men(cat: &super::catalog::Catalog, n: u32) -> usize {
+    (cat.r("campaign.wave_size") + 2.0 + f64::from(n) * 2.0).round() as usize
 }
 
 /// A sector's tier by its column (`sectorTier`).
@@ -214,7 +235,7 @@ pub fn setup(
     let side_m = map.side_m();
     let tier = sector_tier(node.col);
     // the camps, along the way to the exit, off to alternate sides
-    let n = spec.camps.min(4) as usize;
+    let n = if node.fin { 0 } else { spec.camps.min(4) as usize };
     for i in 0..n {
         let k = 0.35 + 0.5 * (i as f32 + 0.5) / n as f32;
         let side = if i % 2 == 0 { 22.0 } else { -22.0 } + (d.next() as f32 - 0.5) * 8.0;
@@ -259,6 +280,13 @@ pub fn setup(
             }
         }
         "escort" | "sabotage" => o.missing = true,
+        // the last stand (`setupFinal`): the exit is the Horde's gate, nobody leaves
+        "defend" => {
+            o.exit_r = m.exit_r;
+            m.exit_r = 0.0;
+            play.last = Some(LastStand { gate: m.exit, base: t.pos, ..LastStand::default() });
+            b.say("Comando", &format!("Il campo dell'esercito. L'Orda arriva dal suo cancello: {} ondate, l'ultima con il Capo. Prepara le difese.", cat.r("campaign.final_waves")));
+        }
         _ => {}
     }
     play.obj = o;
@@ -278,7 +306,7 @@ pub fn step(
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
     cfg: Res<GameConfig>,
-    run: Res<CampaignRun>,
+    mut run: ResMut<CampaignRun>,
     mut play: ResMut<SectorPlay>,
     mut scrap: ResMut<Scrap>,
     map: Option<Res<VoxelMap>>,
@@ -297,6 +325,13 @@ pub fn step(
     let cat = run.cat.clone();
     let node = run.camp().nodes[run.save.node].clone();
     let mut d = play.dice.take().unwrap_or_else(|| Dice::new(7));
+    // the last stand: its waves instead of the hunters
+    if let Some(mut last) = play.last.take() {
+        final_update(&cfg, &cat, &mut run, &mut last, &map, &mut inf, &mut b, &mut m, &mut d, t.pos);
+        play.last = Some(last);
+        play.dice = Some(d);
+        return;
+    }
     // the hunters, once the Horde has found the tank
     if run.horde_t <= 0.0 {
         play.wave_t -= dt;
@@ -469,6 +504,63 @@ pub fn step(
     play.dice = Some(d);
 }
 
+/// The last stand each frame (`finalUpdate`): a wave from the Horde's gate every `final_gap` seconds after
+/// `final_prep`, `final_men` of tier 1 + the wave's number (two more from the third wave, where the JS sends a
+/// technical: the port has no raider vehicles yet); the last brings the Chief (`warlord_hp` times a man's). A wave
+/// beaten with more than 12 s left brings the next in 12 s. The last beaten, the stand is won.
+#[allow(clippy::too_many_arguments)]
+fn final_update(cfg: &GameConfig, cat: &super::catalog::Catalog, run: &mut CampaignRun, last: &mut LastStand, map: &VoxelMap, inf: &mut Infantry, b: &mut Battle, m: &mut Mission, d: &mut Dice, tank: Vec2) {
+    let waves = cat.r("campaign.final_waves").round() as u32;
+    let n = last.bands.len() as u32;
+    let left: usize = last.bands.iter().filter_map(|&bi| b.bands.get(bi)).map(|band| inf.squads[band.squad].soldiers.iter().filter(|x| x.alive()).count()).sum();
+    if n > 0 && n < waves && left == 0 && run.horde_t > 12.0 {
+        run.horde_t = 12.0;
+        b.say("Comando", "Ondata respinta! La prossima tra pochi secondi.");
+    }
+    if n < waves && run.horde_t <= 0.0 {
+        let k = n + 1;
+        run.horde_t = cat.r("campaign.final_gap");
+        let lastw = k == waves;
+        let men = final_men(cat, k) + if k >= 3 { 2 } else { 0 };
+        let tier = (1 + k).min(3) as u8;
+        let q = foe_quality(cat, tier, &run.doc, run.save.camp.nodes[run.save.node].col, d.next());
+        if let Some((bi, s)) = horde_band(cfg, cat, map, inf, b, last.gate, men, q, tier, vec![last.gate, last.base], Some(tank)) {
+            last.bands.push(bi);
+            if lastw {
+                let boss = &mut inf.squads[s].soldiers[0];
+                boss.hp *= cat.r("campaign.warlord_hp") as f32;
+                boss.max_hp = boss.hp;
+                b.say("Radio", "Il Carro del Capo guida l'ultimo assalto!");
+            }
+        } else {
+            last.bands.push(usize::MAX);
+        }
+        b.say("Comando", &format!("Ondata {k} di {waves} in arrivo dal cancello dell'Orda!"));
+        println!("rustline campagna: ultima difesa, ondata {k} di {waves}: {men} uomini, qualita' {q}");
+    }
+    if n >= waves && left == 0 && !last.won {
+        last.won = true;
+        b.say("Comando", "L'Orda si ritira! Abbiamo tenuto la linea, comandante.");
+        m.outcome = Outcome::Won;
+    }
+}
+
+/// The last stand's line (`drawMapHUD`): the wave and the next, or the Horde's arrival.
+pub fn final_line(play: &SectorPlay, cat: &super::catalog::Catalog, horde_t: f64) -> Option<String> {
+    let last = play.last.as_ref()?;
+    let waves = cat.r("campaign.final_waves").round() as usize;
+    let n = last.bands.len();
+    Some(if last.won {
+        "ULTIMA DIFESA - L'ORDA E' RESPINTA!".to_owned()
+    } else if n == 0 {
+        format!("ULTIMA DIFESA - l'Orda arriva tra {}", super::screen::fmt_t(horde_t))
+    } else if n < waves {
+        format!("ULTIMA DIFESA - ondata {n}/{waves} - prossima tra {}", super::screen::fmt_t(horde_t))
+    } else {
+        format!("ULTIMA DIFESA - ondata {n}/{waves}")
+    })
+}
+
 /// The first letter in capitals.
 fn capital(s: &str) -> String {
     let mut c = s.chars();
@@ -496,6 +588,7 @@ pub fn objective_line(play: &SectorPlay, cat: &super::catalog::Catalog, tank: Ve
             }
         }),
         "hunt" => Some("Il Rasoio e la sua scorta: abbattilo".to_owned()),
+        "defend" => Some("Difendi il campo dell'esercito".to_owned()),
         _ => None,
     }
 }

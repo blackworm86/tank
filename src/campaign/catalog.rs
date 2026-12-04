@@ -69,6 +69,8 @@ pub struct Catalog {
     pub weapon_costs: BTreeMap<String, f64>,
     /// The experience of each level (`rank.<n>.xp`, `rank_xp_<n>`).
     pub rank_xp: BTreeMap<u32, f64>,
+    /// The trails over several sectors (`trail.<id>`), in the JS's order ([`super::trails::TRAIL_ORDER`]).
+    pub trails: Vec<super::trails::TrailDef>,
 }
 
 /// A doctrine (`DOCTRINE` in js/systems/doctrine.js): the qualities its groups take, `min`-`max`, and `k` added to
@@ -167,7 +169,13 @@ impl Catalog {
         schede.sort_by_key(|s| super::storylets::SCHEDA_ORDER.iter().position(|o| *o == s.id).unwrap_or(usize::MAX));
         let weapon_costs = c.of_kind("weapon").filter_map(|(id, e)| e.num("cost").map(|v| (id.clone(), v))).collect();
         let rank_xp = c.of_kind("rank").filter_map(|(id, e)| Some((id.parse().ok()?, e.num("xp")?))).collect();
+        let mut trails: Vec<super::trails::TrailDef> = c
+            .of_kind("trail")
+            .filter_map(|(id, e)| super::trails::TrailDef::from_fields(id, &e.fields).map_err(|err| eprintln!("rustline campagna: {err}")).ok())
+            .collect();
+        trails.sort_by_key(|t| super::trails::TRAIL_ORDER.iter().position(|o| *o == t.id).unwrap_or(usize::MAX));
         Self {
+            trails,
             schede,
             weapon_costs,
             rank_xp,

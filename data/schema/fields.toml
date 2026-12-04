@@ -7896,3 +7896,16 @@ desc = "met before the others when it holds (the highest first)"
 ["scheda.scelte"]
 type = "list"
 desc = "the choices: { testo, costo, richiede, mostra, effetti, esito | esiti [{ se, p, testo, effetti, se_fallisce }], uscita, ripeti, chiave, aiuto, nascondi_rischio }"
+
+# Porting phase 8, sub-phase d3: the trails over several sectors (js/content/base/missions.js CHAINS @35266ce)
+["trail.name"]
+type = "string"
+desc = "the trail's name on the radio and the campaign map"
+
+["trail.steps"]
+type = "list"
+desc = "its steps in order: { kind = find | scouts | camp | sabotage | warlord, tag, text }"
+
+["trail.reward"]
+type = "string"
+desc = "what the last step pays: colonel, depot or butcher"
