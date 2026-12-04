@@ -65,6 +65,18 @@ pub struct Catalog {
 
 /// The JS's order of the factions (js/factions.js): the region's panels list them so.
 const FACTION_ORDER: [&str; 5] = ["mercanti", "coloni", "disertori", "culto", "ratti"];
+/// The JS's registry order of the lands (js/content/base/lands.js @35266ce): the dice pick by index, so the same seed
+/// rolls the same region as the prototype. Ids the JS lacks come after, alphabetically.
+const BIOME_ORDER: [&str; 4] = ["desert", "forest", "ice", "ash"];
+const LAYOUT_ORDER: [&str; 4] = ["wild", "rural", "villages", "city"];
+const GEO_ORDER: [&str; 4] = ["ridges", "river", "plateau", "hills"];
+const SHAPE_ORDER: [&str; 3] = ["open", "valley", "basin"];
+
+/// `ids` in `order`, the unknown ones after.
+fn js_order(mut ids: Vec<String>, order: &[&str]) -> Vec<String> {
+    ids.sort_by_key(|f| order.iter().position(|o| o == f).unwrap_or(usize::MAX));
+    ids
+}
 
 impl Catalog {
     /// The catalog of `c`. A rule area the campaign reads is taken whole.
@@ -81,7 +93,7 @@ impl Catalog {
             }
         }
         let ids = |kind: &str| c.of_kind(kind).map(|(id, _)| id.clone()).collect::<Vec<_>>();
-        let geos = c
+        let geos: Vec<Geo> = c
             .of_kind("geo")
             .map(|(id, e)| Geo {
                 id: id.clone(),
@@ -116,14 +128,10 @@ impl Catalog {
             }
         }
         let costs = c.of_kind("unit").filter_map(|(id, e)| e.num("cost").map(|v| (id.clone(), v))).collect();
-        let mut texts = c.texts.clone();
-        let (mut biomes, mut layouts, mut geos, mut shapes) = (ids("biome"), ids("layout"), geos, ids("shape"));
-        if biomes.is_empty() {
-            // The lands are the map session's entries (data/base/lands.toml, porting: mappe grandi). Until they reach
-            // this branch the campaign rolls the JS's own registries (js/content/base/lands.js @35266ce).
-            println!("rustline campagna: in data/ non ci sono ancora le terre (biome.*): uso quelle del JS");
-            (biomes, layouts, geos, shapes) = land_fallback(&mut texts);
-        }
+        let texts = c.texts.clone();
+        // The lands are the map session's entries (data/base/lands.toml), rolled in the JS's registry order.
+        let (biomes, layouts, mut geos, shapes) = (js_order(ids("biome"), &BIOME_ORDER), js_order(ids("layout"), &LAYOUT_ORDER), geos, js_order(ids("shape"), &SHAPE_ORDER));
+        geos.sort_by_key(|g| GEO_ORDER.iter().position(|o| *o == g.id).unwrap_or(usize::MAX));
         let vehicles = c.of_kind("unit").filter(|(_, e)| e.fields.get("vehicle").and_then(toml::Value::as_bool) == Some(true)).map(|(id, _)| id.clone()).collect();
         Self {
             vehicles,
@@ -166,43 +174,6 @@ impl Catalog {
         let (Some(ga), Some(gb)) = (find(a), find(b)) else { return false };
         (ga.pairs_only.is_empty() || ga.pairs_only.iter().any(|x| x == b)) && (gb.pairs_only.is_empty() || gb.pairs_only.iter().any(|x| x == a))
     }
-}
-
-/// The JS's lands (js/content/base/lands.js @35266ce: ids, names, the hills' pairs), with their names put in `texts`:
-/// the campaign's region until the map session's `lands.toml` is in `data/`.
-#[allow(clippy::type_complexity)]
-fn land_fallback(texts: &mut BTreeMap<String, String>) -> (Vec<String>, Vec<String>, Vec<Geo>, Vec<String>) {
-    let mut name = |key: String, v: &str| {
-        texts.entry(key).or_insert_with(|| v.to_owned());
-    };
-    let biomes = [("desert", "Deserto"), ("forest", "Foresta"), ("ice", "Ghiaccio"), ("ash", "Terre bruciate")];
-    let layouts = [("wild", "lande aperte"), ("rural", "campagna"), ("villages", "villaggi"), ("city", "città distrutta")];
-    let geos = [
-        ("ridges", "creste e passi", "Creste di roccia tagliano il settore: si passa solo dai passi."),
-        ("river", "fiume largo", "Un fiume largo e profondo: ponti e un guado, nient'altro."),
-        ("plateau", "altipiani", "Altipiani a strapiombo: chi sta sopra vede e spara per primo."),
-        ("hills", "colline", "Colline alte e valli strette."),
-    ];
-    let shapes = [("open", "aperta"), ("valley", "valle tra pareti di roccia"), ("basin", "conca tra le montagne")];
-    for (id, n) in biomes {
-        name(format!("biome.{id}.name"), n);
-    }
-    for (id, n) in layouts {
-        name(format!("layout.{id}.name"), n);
-    }
-    for (id, n, b) in geos {
-        name(format!("geo.{id}.name"), n);
-        name(format!("geo.{id}.brief"), b);
-    }
-    for (id, n) in shapes {
-        name(format!("shape.{id}.name"), n);
-    }
-    (
-        biomes.map(|b| b.0.to_owned()).to_vec(),
-        layouts.map(|b| b.0.to_owned()).to_vec(),
-        geos.map(|g| Geo { id: g.0.to_owned(), pairs_only: if g.0 == "hills" { vec!["river".into()] } else { Vec::new() } }).to_vec(),
-        shapes.map(|b| b.0.to_owned()).to_vec(),
-    )
 }
 
 /// The rules a new campaign needs (checked when a run starts).
@@ -272,6 +243,13 @@ pub(crate) mod tests {
         let c = Catalog::from_content(&content);
         assert!(c.missing(&REGION_RULES).is_empty(), "{:?}", c.missing(&REGION_RULES));
         assert_eq!(c.factions, FACTION_ORDER.map(str::to_owned).to_vec());
+        // the lands come from data/base/lands.toml in the JS's order, with their names and the hills' pair
+        assert_eq!(c.biomes, BIOME_ORDER.map(str::to_owned).to_vec());
+        assert_eq!(c.layouts, LAYOUT_ORDER.map(str::to_owned).to_vec());
+        assert_eq!(c.geos.iter().map(|g| g.id.as_str()).collect::<Vec<_>>(), GEO_ORDER.to_vec());
+        assert_eq!(c.shapes, SHAPE_ORDER.map(str::to_owned).to_vec());
+        assert!(c.geo_pairs("hills", "river") && !c.geo_pairs("hills", "ridges"));
+        assert_eq!(c.t("biome.ash.name"), "Terre bruciate");
         assert_eq!((c.biomes.len(), c.layouts.len(), c.geos.len(), c.shapes.len()), (4, 4, 4, 3));
         assert!(c.mission("exit").is_some_and(|m| m.fallback && m.starts_done));
         assert_eq!(c.t("biome.ice.name"), "Ghiaccio");
