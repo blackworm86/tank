@@ -2,6 +2,9 @@
 //! screenshot of each, the map's line and the frame numbers, then a clean exit. The views are set on the camera's
 //! transform after the rig has set it (PostUpdate, before the transforms propagate), so the rig and the tank's follow
 //! are left as they are.
+//!
+//! With `RUSTLINE_CLOSEUPS="fattoria,chiesa,..."` the run then frames, one shot each, the first building zone of each
+//! name close up (porting phase 9e: the building-by-building comparison with the JS).
 
 use std::fs;
 
@@ -38,6 +41,25 @@ pub struct MapRun {
 const SETTLE_S: f32 = 4.0;
 const BETWEEN_S: f32 = 1.5;
 
+/// The zone names to frame close up, from `RUSTLINE_CLOSEUPS` (comma-separated; none when unset).
+fn closeup_names() -> Vec<String> {
+    std::env::var("RUSTLINE_CLOSEUPS").map_or(Vec::new(), |v| v.split(',').map(|s| s.trim().to_owned()).filter(|s| !s.is_empty()).collect())
+}
+
+/// A close view of the first zone named `name`: from the south-east, 40 degrees down, the whole zone in the frame.
+fn closeup_view(map: &VoxelMap, name: &str, fov: f32) -> Option<Transform> {
+    let z = map.zones.iter().find(|z| z.name == name)?;
+    let vm = map.voxel_m;
+    let lo = Vec3::new(z.lo[0] as f32, z.lo[1] as f32, z.lo[2] as f32) * vm;
+    let hi = Vec3::new(z.hi[0] as f32, z.hi[1] as f32, z.hi[2] as f32) * vm;
+    let c = (lo + hi) * 0.5;
+    let r = (hi - lo).length() * 0.5;
+    let d = r / (fov / 2.0).tan() + 4.0;
+    let pitch = 40f32.to_radians();
+    let dir = Vec3::new(pitch.cos() * std::f32::consts::FRAC_1_SQRT_2, pitch.sin(), pitch.cos() * std::f32::consts::FRAC_1_SQRT_2);
+    Some(Transform::from_translation(c + dir * d).looking_at(c, Vec3::Y))
+}
+
 /// The map run's view on the camera (PostUpdate, before the transforms propagate).
 pub fn place_map_camera(
     mode: Res<RunMode>,
@@ -54,6 +76,13 @@ pub fn place_map_camera(
     // The view: from high up over the middle in the first phase, from the start's corner after.
     let fov = cfg.camera.fov_deg.to_radians();
     let mid = Vec3::new(side / 2.0, 0.0, side / 2.0);
+    let names = closeup_names();
+    if phase >= 2 && let Some(v) = names.get(phase as usize - 2).and_then(|n| closeup_view(&map, n, cfg.camera.fov_deg.to_radians())) {
+        for mut c in &mut cams {
+            *c = v;
+        }
+        return;
+    }
     let view = if phase == 0 {
         // 55 degrees down, far enough that the whole side fits the frame's height
         let d = side * 0.7 / (fov / 2.0).tan();
@@ -116,8 +145,20 @@ pub fn drive_map_run(
             st.phase = 2;
             st.exit_at = t + BETWEEN_S;
         }
-        2 if t >= st.exit_at => {
-            exit.write(AppExit::Success);
+        p if p >= 2 && t >= st.exit_at => {
+            let names = closeup_names();
+            let k = p as usize - 2;
+            if k < names.len() {
+                if map.zones.iter().any(|z| z.name == names[k]) {
+                    shot(&mut commands, &format!("porting-mappe-{tag}-{}.png", names[k].replace(' ', "_")));
+                } else {
+                    println!("rustline mappa: nessuna zona «{}»", names[k]);
+                }
+                st.phase += 1;
+                st.exit_at = t + BETWEEN_S;
+            } else {
+                exit.write(AppExit::Success);
+            }
         }
         _ => {}
     }

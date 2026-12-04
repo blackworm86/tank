@@ -6,16 +6,24 @@
 //!
 //! The trees' cells are the world's ([`crate::world::MapLand::trees`]); each part is tagged [`TreePart`] with its cell,
 //! so the systems that later fell, burn or crush a tree can find what to change.
+//!
+//! Phase 9e adds the grass tufts and the loose stones of the same JS pass ([`crate::world::decor`]): a tuft is seven
+//! blades lit like the ground under them, pale at the tip; a stone a rough flat-faced ball. All the tufts are one
+//! mesh, and all the stones another, as the JS draws them in one go.
 
 use std::collections::HashMap;
 
 use bevy::{
-    mesh::{ConeMeshBuilder, ConicalFrustumMeshBuilder, MeshBuilder, VertexAttributeValues},
+    asset::RenderAssetUsages,
+    mesh::{ConeMeshBuilder, ConicalFrustumMeshBuilder, Indices, MeshBuilder, PrimitiveTopology, VertexAttributeValues},
     prelude::*,
 };
 
 use super::tank_view::rgb;
-use crate::world::{MapLand, VoxelMap, WorldSet, noise::hash2};
+use crate::{
+    config::GameConfig,
+    world::{MapLand, VoxelMap, WorldSet, decor, noise::hash2},
+};
 
 /// The trunks' colours (js/terrain.js `PAL.trunk`).
 const TRUNK: [u32; 3] = [0x4b3a2a, 0x56422f, 0x5e4a38];
@@ -38,7 +46,7 @@ pub struct TreesViewPlugin;
 
 impl Plugin for TreesViewPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, spawn_trees.after(WorldSet::Generate));
+        app.add_systems(Startup, (spawn_trees, spawn_decor).after(WorldSet::Generate));
     }
 }
 
@@ -154,5 +162,97 @@ pub fn spawn_trees(
                 );
             }
         }
+    }
+}
+
+/// One tuft's blades (js/terrain.js `tuftGeo`): seven thin triangles leaning out of a ring, both faces, each corner
+/// with its position and its shade (dark at the foot, pale at the tip).
+#[allow(clippy::approx_constant)] // the JS's own 6.28
+pub fn tuft_blades() -> Vec<([f32; 3], f32)> {
+    let mut out = Vec::new();
+    for b in 0..7 {
+        let h = |s: i32| hash2(b, s, 1);
+        let a = f64::from(b) / 7.0 * 6.28 + h(5) * 0.6;
+        let (r, ht, lean) = (0.05 + h(6) * 0.12, 0.32 + h(7) * 0.34, 0.12 + h(8) * 0.2);
+        let (cx, cz) = (a.cos() * r, a.sin() * r);
+        let (tx, tz) = (a.cos() * (r + lean), a.sin() * (r + lean));
+        let (px, pz) = (-a.sin() * 0.035, a.cos() * 0.035);
+        let foot0 = [(cx - px) as f32, 0.0, (cz - pz) as f32];
+        let foot1 = [(cx + px) as f32, 0.0, (cz + pz) as f32];
+        let tip = [tx as f32, ht as f32, tz as f32];
+        for tri in [[foot0, foot1, tip], [foot1, foot0, tip]] {
+            out.push((tri[0], 0.0));
+            out.push((tri[1], 0.0));
+            out.push((tri[2], 1.0));
+        }
+    }
+    out
+}
+
+/// A mesh of separate triangles from corners, normals and linear colours.
+fn tri_mesh(pos: Vec<[f32; 3]>, nor: Vec<[f32; 3]>, col: Vec<[f32; 4]>) -> Mesh {
+    let n = pos.len() as u32;
+    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, nor)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, col)
+        .with_inserted_indices(Indices::U32((0..n).collect()))
+}
+
+/// Startup, after the map: the map's tufts in one mesh and its stones in another.
+pub fn spawn_decor(
+    mut commands: Commands,
+    land: Option<Res<MapLand>>,
+    map: Option<Res<VoxelMap>>,
+    cfg: Option<Res<GameConfig>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let (Some(land), Some(map), Some(cfg)) = (land, map, cfg) else { return };
+    if land.land.spec.layout.is_none() {
+        return; // the P1 test map: no decor
+    }
+    let (tufts, stones) = decor::scatter(&map, &land, &cfg.build);
+    let lin = |hex: u32, k: f32| {
+        let c = rgb(hex).to_linear();
+        [c.red * k, c.green * k, c.blue * k, 1.0]
+    };
+    let white = materials.add(StandardMaterial { base_color: Color::WHITE, perceptual_roughness: 0.95, ..default() });
+    if !tufts.is_empty() {
+        let blades = tuft_blades();
+        let (mut pos, mut col) = (Vec::with_capacity(tufts.len() * blades.len()), Vec::with_capacity(tufts.len() * blades.len()));
+        for t in &tufts {
+            let tf = Transform::from_xyz(t.at[0], t.at[1], t.at[2]).with_rotation(Quat::from_rotation_y(t.yaw)).with_scale(Vec3::from(t.s));
+            for &(p, tip) in &blades {
+                pos.push(tf.transform_point(Vec3::from(p)).to_array());
+                // the JS's vertex shades: 0.62, 0.58, 0.46 at the foot, 1.1, 1.08, 1.0 at the tip
+                let k = if tip > 0.5 { [1.1, 1.08, 1.0] } else { [0.62, 0.58, 0.46] };
+                let c = lin(t.col, 1.0);
+                col.push([c[0] * k[0], c[1] * k[1], c[2] * k[2], 1.0]);
+            }
+        }
+        let nor = vec![[0.0, 1.0, 0.0]; pos.len()]; // lit like the ground under it
+        commands.spawn((Mesh3d(meshes.add(tri_mesh(pos, nor, col))), MeshMaterial3d(white.clone()), Transform::default()));
+    }
+    if !stones.is_empty() {
+        let rock = jitter(Sphere::new(1.0).mesh().ico(0).unwrap_or_else(|_| Sphere::new(1.0).mesh().build()), 0.45, 5).with_duplicated_vertices().with_computed_flat_normals();
+        let (Some(VertexAttributeValues::Float32x3(rp)), Some(VertexAttributeValues::Float32x3(rn))) =
+            (rock.attribute(Mesh::ATTRIBUTE_POSITION), rock.attribute(Mesh::ATTRIBUTE_NORMAL))
+        else {
+            return;
+        };
+        let (mut pos, mut nor, mut col) = (Vec::new(), Vec::new(), Vec::new());
+        for s in &stones {
+            let tf = Transform::from_xyz(s.at[0], s.at[1], s.at[2])
+                .with_rotation(Quat::from_euler(EulerRot::YXZ, s.yaw, s.tilt, 0.0))
+                .with_scale(Vec3::from(s.s));
+            let c = lin(s.col, 1.0);
+            for (p, n) in rp.iter().zip(rn) {
+                pos.push(tf.transform_point(Vec3::from(*p)).to_array());
+                nor.push((tf.rotation * (Vec3::from(*n) / Vec3::from(s.s))).normalize_or_zero().to_array());
+                col.push(c);
+            }
+        }
+        commands.spawn((Mesh3d(meshes.add(tri_mesh(pos, nor, col))), MeshMaterial3d(white), Transform::default()));
     }
 }

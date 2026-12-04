@@ -199,6 +199,11 @@ plot_margin = 2  # B1: metres of yard between a village house and its plot's wal
 bell_h = 13  # B2: a village bell tower's height to its cornice (the roof and cross over it)
 pole_h = 7.5  # B7: a wooden power pole's height
 pole_gap = 18  # B7: road cells between two power poles along the main road (0: none)
+tint_plast = [0xe3cf9e, 0xd9a55a, 0xd88f6e, 0xc8714f, 0xe6cf84, 0xb8c48e, 0x9fb7c4, 0xd9a0a0, 0xe8e2d2, 0xb06a4a, 0xcbb27a, 0x8fb0a0]  # B6: plaster's faded paints (js/structs.js TINTS)
+tint_brick = [0x9c5038, 0x8b4632, 0xa8603f, 0x7f4a3a, 0xa45a46, 0x93553a]  # B6: a building's brick
+tint_conc = [0x9e968b, 0xa8a196, 0x8f8981, 0xb0a898, 0x97928a]  # B6: a building's concrete
+tint_adobe = [0xbba57c, 0xc7a77a, 0xad9470, 0xc2aa86]  # B6: a building's mud
+tint_bin = [0x3f5a3a, 0x5e6466, 0x7a6232, 0x41536a]  # B7: a dumpster's paint (js/biomes.js dumpster)
 pylon_h = 22  # B9: a power-line pylon's height (was 13 m)
 wtower_h = 9  # B9: a water tower's legs, to its deck (was 6.5 m)
 geo_force = 0  # 0 = the campaign's geography; 1 ridges, 2 wide river, 3 plateaus, 4 hills (testing)

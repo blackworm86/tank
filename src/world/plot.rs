@@ -10,7 +10,7 @@
 use serde::Deserialize;
 
 use super::{
-    fine::{Fine, jround},
+    fine::{Fine, fm, jround},
     noise::LandRng,
     relief::Relief,
 };
@@ -110,6 +110,27 @@ pub struct BuildCfg {
     pub pole_h: f64,
     /// See `pole_h`.
     pub pole_gap: f64,
+    /// 9e: how much mud lies in hollows away from water (js/terrain.js `terrainCells`).
+    pub mud_patches: f64,
+    /// 9e: dry grass tufts per grassy cell, and loose stones and boulders a cell (looks only, js `rebuildDecor`).
+    pub grass_tufts: f64,
+    /// See `grass_tufts`.
+    pub stone_density: f64,
+    /// 9e (B7): the share of a city's street lamps still standing.
+    pub lamp_share: f64,
+    /// 9e (B6): each building's wall material in its own shade (1) or all alike (0).
+    pub building_tint: f64,
+    /// 9e (B6): the shades of plaster, brick, concrete and mud a building is drawn from (js/structs.js `TINTS`),
+    /// 0xRRGGBB each.
+    pub tint_plast: Vec<u32>,
+    /// See `tint_plast`.
+    pub tint_brick: Vec<u32>,
+    /// See `tint_plast`.
+    pub tint_conc: Vec<u32>,
+    /// See `tint_plast`.
+    pub tint_adobe: Vec<u32>,
+    /// 9e (B7): a dumpster's paints.
+    pub tint_bin: Vec<u32>,
 }
 
 /// What a built area is for, to score it (js/settle.js).
@@ -225,6 +246,92 @@ impl Site {
     }
 }
 
+/// What a prop is (js/biomes.js `propModels`): a light model drawn over the voxels, never voxels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PropKind {
+    /// An oil drum, in its colour.
+    Barrel,
+    /// A wooden crate.
+    Crate,
+    /// A stack of three tyres.
+    Tyres,
+    /// A petrol pump.
+    Pump,
+    /// A street lamp, its arm toward its bearing.
+    Lamp,
+    /// A well's beam, its roof and its bucket's rope.
+    Well,
+    /// A painted board ([`Prop::sign`]).
+    Sign,
+}
+
+/// A painted board (js/biomes.js `signTex`): what it says, and its size, metres.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sign {
+    /// The JS's name of its painting (`fuel`, `farmacia`, `bar`...).
+    pub tex: &'static str,
+    /// Width, metres.
+    pub w: f64,
+    /// Height, metres.
+    pub h: f64,
+}
+
+/// A prop (js/biomes.js `addProp`): where it stands, its bearing, and the 1 m voxel it stands on or hangs from; it
+/// goes when that voxel does.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Prop {
+    /// What it is.
+    pub kind: PropKind,
+    /// Its foot (a sign: its middle), metres.
+    pub at: [f64; 3],
+    /// Bearing, radians (the JS's rotation about y).
+    pub yaw: f64,
+    /// The 1 m voxel it stands on, metres.
+    pub anchor: [i32; 3],
+    /// Its colour (a barrel's), 0xRRGGBB; None for the model's own.
+    pub col: Option<u32>,
+    /// A vehicle crushes it.
+    pub crush: bool,
+    /// A sign's board.
+    pub sign: Option<Sign>,
+}
+
+impl Prop {
+    /// A prop at (x, y, z) on the voxel under its foot (the JS's defaults: no bearing, `ay` one under `y`).
+    pub fn new(kind: PropKind, x: f64, y: f64, z: f64) -> Self {
+        Self {
+            kind,
+            at: [x, y, z],
+            yaw: 0.0,
+            anchor: [x.floor() as i32, y.floor() as i32 - 1, z.floor() as i32],
+            col: None,
+            crush: false,
+            sign: None,
+        }
+    }
+}
+
+/// Where a wire hangs from a support (js/biomes.js `powerPole`'s and `pylon`'s ends): the point, and the point of the
+/// support's cell that holds it, metres.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WireEnd {
+    /// Where the wire hangs, metres.
+    pub p: [f64; 3],
+    /// The support's cell that holds it, metres: the wire goes when it does.
+    pub at: [f64; 3],
+}
+
+/// A wire between two supports (js `world.wires`), sagging `sag` × its span in the middle.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Wire {
+    /// One end.
+    pub a: WireEnd,
+    /// The other end.
+    pub b: WireEnd,
+    /// The sag, a share of the span.
+    pub sag: f64,
+}
+
 /// A 1 m thing written after the columns.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mark {
@@ -276,6 +383,10 @@ pub struct Plot<'a> {
     pub cfg: BuildCfg,
     /// B5: the side the map's guns stood on (js `world.shellA`), drawn with the first house.
     pub shell_a: Option<f64>,
+    /// 9e: the props (js `world.props`).
+    pub props: Vec<Prop>,
+    /// 9e: the wires (js `world.wires`).
+    pub wires: Vec<Wire>,
     /// Towers raised on this map.
     pub tower_n: u32,
 }
@@ -305,6 +416,8 @@ impl<'a> Plot<'a> {
             rng: LandRng::new(seed),
             cfg,
             shell_a: None,
+            props: Vec::new(),
+            wires: Vec::new(),
             tower_n: 0,
         };
         p.settle_maps();
@@ -591,8 +704,46 @@ impl<'a> Plot<'a> {
             own,
             obj: false,
             slabs: Vec::new(),
+            tint: None,
         });
         id
+    }
+
+    /// B7: wires from the ends of one line of supports to the next, each end to the nearer of the next support's (the
+    /// arms may face either way) (js `stringWires`).
+    pub fn string_wires(&mut self, a: Option<&[WireEnd]>, b: &[WireEnd], sag: f64) {
+        let Some(a) = a else { return };
+        if b.is_empty() {
+            return;
+        }
+        let d = |e: &WireEnd, f: &WireEnd| (e.p[0] - f.p[0]).hypot(e.p[2] - f.p[2]);
+        for ea in a.iter().take(b.len()) {
+            let eb = b.iter().fold(b[0], |m, e| if d(e, ea) < d(&m, ea) { *e } else { m });
+            self.wires.push(Wire { a: *ea, b: eb, sag });
+        }
+    }
+
+    /// B6: one colour a building, the shade its main material `m` is drawn in (js/structs.js `buildingTint`, its
+    /// `paint` left out: nothing passes one): a draw from the material's shades, None for a material without any or
+    /// with `building_tint` off (no draw then, as the JS).
+    pub fn building_tint(&mut self, m: u8) -> Option<(u8, u32)> {
+        let k = self.shades(m).len();
+        if k == 0 || self.cfg.building_tint < 0.5 {
+            return None;
+        }
+        let pick = ((self.r() * k as f64).floor() as usize).min(k - 1);
+        Some((m, self.shades(m)[pick]))
+    }
+
+    /// B6: the shades of a fine material (empty: none).
+    fn shades(&self, m: u8) -> &[u32] {
+        match m {
+            fm::PLAST => &self.cfg.tint_plast,
+            fm::BRICK => &self.cfg.tint_brick,
+            fm::CONC => &self.cfg.tint_conc,
+            fm::ADOBE => &self.cfg.tint_adobe,
+            _ => &[],
+        }
     }
 
     /// A structure for one built object, `w` × `d` columns from (x0, z0), from height `g`, `h` metres tall
@@ -601,6 +752,18 @@ impl<'a> Plot<'a> {
     pub fn obj_struct(&mut self, name: &str, x0: i32, z0: i32, w: i32, d: i32, g: i32, h: i32) -> usize {
         let h = h.min(self.vh - g).max(1);
         let s = self.new_struct(name, x0, z0, w, d, g, h, 0, None);
+        self.structs[s].obj = true;
+        s
+    }
+
+    /// An object's structure with `below` metres of foundation under `g`: the JS's 1 m columns stand at whole metres,
+    /// so what it raises on `groundOf` stands on the ground; the relief here is finer (bilinear between the cells),
+    /// and a thing on no levelled ground (a pole, a hedgehog) would float by up to half a metre and be dropped as loose.
+    /// Its foot reaches into the ground instead.
+    #[allow(clippy::too_many_arguments)]
+    pub fn obj_struct_sunk(&mut self, name: &str, x0: i32, z0: i32, w: i32, d: i32, g: i32, h: i32, below: i32) -> usize {
+        let h = h.min(self.vh - g).max(1);
+        let s = self.new_struct(name, x0, z0, w, d, g, h, below, None);
         self.structs[s].obj = true;
         s
     }

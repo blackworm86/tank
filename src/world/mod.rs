@@ -10,6 +10,7 @@ pub mod brickmap;
 pub mod collapse;
 pub mod columns;
 pub mod damage;
+pub mod decor;
 pub mod fine;
 pub mod flood;
 pub mod geography;
@@ -201,6 +202,10 @@ pub struct MapLand {
     pub roads: roads::Roads,
     /// The trees' cells (phase 9d).
     pub trees: Vec<[i32; 2]>,
+    /// The props (phase 9e): barrels, pumps, lamps, signs, wells.
+    pub props: Vec<plot::Prop>,
+    /// The wires between the power poles and the pylons (phase 9e).
+    pub wires: Vec<plot::Wire>,
 }
 
 impl MapLand {
@@ -262,6 +267,9 @@ pub fn generate_map_with(cfg: &GameConfig, seed: u32, pick: &MapPick) -> Result<
     } else {
         layout::plan(&mut land, &cfg.build, seed, sites, &roads, dims[1] as i32 / fine_f, fine_f, wl)
     };
+    // phase 9e (B6): each building's shade of its material, a material of its own before the kinds are read
+    let fine_ids = fine::FineIds::resolve(&materials)?;
+    let shades = layout::shades(&mut materials, &plan, &fine_ids)?;
     let mut world = columns::build(&land, &cfg.columns, ids, dims, cfg.world.voxel_m, cfg.world.brick_capacity, bground)
         .map_err(|e| e.to_string())?;
     // P3: the buildings, then the world is committed whole and every change after is logged for the collapses.
@@ -272,9 +280,8 @@ pub fn generate_map_with(cfg: &GameConfig, seed: u32, pick: &MapPick) -> Result<
         structures::build(&mut world, ids, built_ids, &cfg.structures, cfg.world.voxel_m, cfg.relief.water_level_m as f32, seed)
             .map_err(|e| e.to_string())?
     } else {
-        let fine_ids = fine::FineIds::resolve(&materials)?;
         let road = materials.id_of("ROAD").ok_or("no material named ROAD")?;
-        let zones = layout::stamp(&mut world, &plan, ids, road, &fine_ids, fine_f).map_err(|e| e.to_string())?;
+        let zones = layout::stamp(&mut world, &plan, ids, road, &fine_ids, &shades, fine_f).map_err(|e| e.to_string())?;
         structures::Built { zones, ..Default::default() }
     };
     world.commit(0);
@@ -292,7 +299,7 @@ pub fn generate_map_with(cfg: &GameConfig, seed: u32, pick: &MapPick) -> Result<
         seed,
         gen_ms: t0.elapsed().as_secs_f64() * 1000.0,
     };
-    Ok((map, MapLand { land, basins, sites: plan.sites, buildings: plan.buildings, made: plan.made, roads, trees: plan.trees }))
+    Ok((map, MapLand { land, basins, sites: plan.sites, buildings: plan.buildings, made: plan.made, roads, trees: plan.trees, props: plan.props, wires: plan.wires }))
 }
 
 /// The map's seed from the run's seed (the generator draws from 32 bits, as the JS does).

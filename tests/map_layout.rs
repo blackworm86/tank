@@ -167,3 +167,84 @@ fn a_road_climbs_no_more_than_a_metre_a_cell_and_its_fords_can_be_waded() {
     // (a lake the road runs through stays dry, as in the JS: the fords are the river's)
     assert!(fords > 0, "the roads cross the river by fords");
 }
+
+#[test]
+fn each_building_has_its_own_shade_of_its_walls_and_it_is_built_like_its_material() {
+    let cfg = cfg();
+    let (m, _) = map(&cfg, "forest", "villages", 1955);
+    let mut plaster = std::collections::HashSet::new();
+    for id in 1..=255u8 {
+        let Some(d) = m.materials.get(id) else { continue };
+        let Some((base, hex)) = d.name.split_once('~') else { continue };
+        let b = m.materials.get(m.materials.id_of(base).expect("the shade's material")).expect("defined");
+        assert_eq!((d.hp, d.built, d.rubble.as_str()), (b.hp, b.built, b.rubble.as_str()), "{} is built like {base}", d.name);
+        assert_eq!(format!("{:06x}", d.color), hex, "{}: its colour is its shade", d.name);
+        if base == "PLAST" {
+            plaster.insert(d.color);
+        }
+    }
+    assert!(plaster.len() >= 3, "the village's plastered houses in several paints: {plaster:?}");
+    // and the shades are in the world: a voxel of one under a zone
+    let shaded = |id: u8| m.materials.get(id).is_some_and(|d| d.name.contains('~'));
+    let z = &m.zones;
+    let found = z.iter().any(|z| {
+        (z.lo[1]..z.hi[1]).any(|y| (z.lo[2]..z.hi[2]).step_by(2).any(|zz| (z.lo[0]..z.hi[0]).step_by(2).any(|x| shaded(m.world.get(x, y, zz).0))))
+    });
+    assert!(found, "a shaded voxel in a building");
+}
+
+#[test]
+fn the_city_has_its_lamps_and_shop_signs_and_every_prop_stands_on_something() {
+    use rustline::{presentation::props_view::{anchor_stands, sign_pixels}, world::plot::PropKind};
+    let cfg = cfg();
+    let (m, land) = map(&cfg, "ash", "city", 1955);
+    let count = |k: PropKind| land.props.iter().filter(|p| p.kind == k).count();
+    assert!(count(PropKind::Lamp) > 4, "the streets' lamps: {}", count(PropKind::Lamp));
+    let shops = land.props.iter().filter(|p| p.sign.is_some_and(|s| s.h < 1.0)).count();
+    assert!(shops > 0, "the shops' signs");
+    let lost = land.props.iter().filter(|p| !anchor_stands(&m, p.anchor)).count();
+    assert!(lost * 10 <= land.props.len(), "{lost} of {} props stand on nothing", land.props.len());
+    // a board carries its word in its ink
+    let (w, h, px) = sign_pixels("fuel");
+    let ink = px.chunks_exact(4).filter(|c| c[..3] == [0xa6, 0x2f, 0x28]).count();
+    assert!(ink > w * h / 20, "the word and the border in red: {ink}");
+}
+
+#[test]
+fn the_poles_and_pylons_carry_their_wires_held_at_both_ends() {
+    use rustline::presentation::props_view::{solid_at, wire_points};
+    let cfg = cfg();
+    let mut total = 0;
+    for (biome, layout, seed) in [("forest", "rural", 1955), ("forest", "villages", 7), ("desert", "rural", 3)] {
+        let (m, land) = map(&cfg, biome, layout, seed);
+        for w in &land.wires {
+            assert!(solid_at(&m, w.a.at) && solid_at(&m, w.b.at), "{layout}: a wire held at both ends {w:?}");
+            let span = (w.b.p[0] - w.a.p[0]).hypot(w.b.p[2] - w.a.p[2]);
+            assert!(span > 5.0 && span < 60.0, "{layout}: a wire from one support to the next, {span} m");
+            let pts = wire_points(w);
+            let mid = pts[pts.len() / 2][1] as f64;
+            assert!(mid < (w.a.p[1] + w.b.p[1]) / 2.0, "it sags");
+        }
+        total += land.wires.len();
+    }
+    assert!(total > 0, "wires on the maps");
+}
+
+#[test]
+fn the_open_ground_has_its_grass_tufts_and_stones_more_where_the_biome_is_green() {
+    use rustline::world::decor::{MAX_STONES, MAX_TUFTS, scatter};
+    let cfg = cfg();
+    let (fm, fl) = map(&cfg, "forest", "rural", 1955);
+    let (dm, dl) = map(&cfg, "desert", "rural", 1955);
+    let (ft, fs) = scatter(&fm, &fl, &cfg.build);
+    let (dt, ds) = scatter(&dm, &dl, &cfg.build);
+    assert!(!ft.is_empty() && !fs.is_empty() && !ds.is_empty(), "tufts {} stones {} / {}", ft.len(), fs.len(), ds.len());
+    assert!(ft.len() > dt.len(), "the forest's grass is thicker than the desert's: {} vs {}", ft.len(), dt.len());
+    assert!(ft.len() <= MAX_TUFTS && fs.len() <= MAX_STONES);
+    for t in ft.iter().step_by(50) {
+        let g = fm.ground_at(t.at[0], t.at[2]).expect("on the map");
+        assert!(g.water_m == 0.0 && (t.at[1] - g.ground_m).abs() < 0.1, "a tuft on dry ground: {t:?} {g:?}");
+    }
+    // the same map, the same tufts
+    assert_eq!(scatter(&fm, &fl, &cfg.build).0[..20], ft[..20]);
+}
