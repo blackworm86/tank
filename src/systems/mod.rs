@@ -27,6 +27,7 @@ pub mod fog;
 pub mod loadout;
 pub mod heavy;
 pub mod formation;
+pub mod garrison;
 pub mod own_damage;
 pub mod jobs;
 pub mod active;
@@ -144,7 +145,8 @@ impl Plugin for SystemsPlugin {
             .add_plugins(jobs::JobsPlugin)
             .add_plugins(active::ActivePlugin)
             .add_plugins(orders::OrdersPlugin)
-            .add_plugins(transport::TransportPlugin);
+            .add_plugins(transport::TransportPlugin)
+            .add_plugins(garrison::GarrisonPlugin);
     }
 }
 

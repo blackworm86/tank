@@ -329,7 +329,7 @@ pub struct Battle {
     /// nearer (`callfire_k`).
     pub called: Vec<(usize, usize)>,
     /// Fight seconds each of our men last fired (squad, man): firing, he is seen (`fired_seen_s`).
-    fired: HashMap<(usize, usize), f32>,
+    pub(crate) fired: HashMap<(usize, usize), f32>,
     /// Fight seconds a man of each squad of ours was last hit by the foe: a squad Prudente answers the fire for
     /// `posture_memory_s` after it (js combat.js `attackedT`).
     attacked: HashMap<usize, f32>,
@@ -458,18 +458,24 @@ pub fn seg_dist(a: Vec2, b: Vec2, p: Vec2) -> f32 {
 }
 
 /// Whether the line from `a` to `b` (metres) clears the walkable surface's tops: every cell between them, theirs
-/// apart, lower than the line where it crosses.
+/// apart, lower than the line where it crosses. The cells of a building either end stands in do not block it: a man
+/// inside sees and fires from its windows (js entities.js `canSee`, `lineClearPast`).
 pub fn sees(nav: &NavGrid, a: Vec3, b: Vec3) -> bool {
     // nobody sees through a smoke screen (js entities.js `canSee`, `smokeBlocks`)
     if nav.smokes.iter().any(|&(c, r)| seg_dist(a.xz(), b.xz(), c) < r) {
         return false;
     }
     let (ca, cb) = (nav.cell_at(a.xz()), nav.cell_at(b.xz()));
+    let (ba, bb) = (ca.map_or(0, |c| nav.bld_at(c)), cb.map_or(0, |c| nav.bld_at(c)));
     let n = ((b - a).xz().length() / (nav.cell_m * 0.5)).ceil() as i32;
     for k in 1..n {
         let p = a.lerp(b, k as f32 / n as f32);
         let Some(c) = nav.cell_at(p.xz()) else { return false };
         if Some(c) == ca || Some(c) == cb {
+            continue;
+        }
+        let bc = nav.bld_at(c);
+        if bc != 0 && (bc == ba || bc == bb) {
             continue;
         }
         if nav.top[c.x as usize + nav.n[0] * c.y as usize] > p.y {
@@ -560,7 +566,7 @@ impl Battle {
     }
 
     /// A number in [0, 1) from the fight's dice (xorshift64*).
-    fn roll(&mut self) -> f32 {
+    pub(crate) fn roll(&mut self) -> f32 {
         let mut x = self.rng;
         x ^= x >> 12;
         x ^= x << 25;
@@ -637,7 +643,7 @@ impl Battle {
 
     /// Man `i` of squad `s` fell: his comrades near lose heart, the foes near take it; his band's men lose more if he
     /// led it (§8, config.js `mor_death`, `mor_kill`, `lead_mor`).
-    fn fallen(&mut self, ai: &AiCfg, inf: &mut Infantry, s: usize, i: usize) {
+    pub(crate) fn fallen(&mut self, ai: &AiCfg, inf: &mut Infantry, s: usize, i: usize) {
         let mc = &ai.morale;
         let (at, side) = (inf.squads[s].soldiers[i].pos, inf.squads[s].side);
         let lead = self.band_of(s).filter(|&b| self.bands[b].leader == i).map(|b| mc.lead * mc.lead_k[usize::from(self.bands[b].quality.clamp(1, 5)) - 1]);
@@ -1092,6 +1098,10 @@ impl Battle {
             let at = f.xz();
             self.sense(r.ai, b, Contact { at, err_m: 0.0, t, seen: noticed(r.ai, at.distance(pos), quiet) });
         }
+        // In a building, or on his way to its door, garrison.rs moves him (js tactics.js `raiderRole`).
+        if inf.squads[s].soldiers[i].held.is_some() || inf.squads[s].soldiers[i].to_bld.is_some() {
+            return;
+        }
         let band = &self.bands[b];
         let leash = band.post.leash(r.ai);
         let known = band.contact.map(|c| leashed(&band.wps, leash, c.at));
@@ -1425,7 +1435,8 @@ impl Battle {
                     continue;
                 }
                 m.cool -= dt;
-                if m.cool > 0.0 {
+                // stunned by a flashbang he does not fire (js unitstep.js:71)
+                if m.cool > 0.0 || m.stun_t > self.t {
                     continue;
                 }
                 let Some(w) = r.roles.get(m.role).filter(|w| !w.special) else { continue }; // a trade's weapon: crate::horde::trades
@@ -1452,8 +1463,8 @@ impl Battle {
                         let hid = side == Side::Raider && d > r.inf.ambush_reveal_m && (orders::lurking(q) || self.stealthy(r, q, fs, fi));
                         if d <= w.range_m && !hid && d * d * k < key && !out && sees(&inf.nav, eye, at) {
                             key = d * d * k;
-                            // a rider sits in the open (js unitstep.js:706)
-                            let cover = if f.afoot() { inf.nav.cell_at(f.pos).map_or(0, |cell| inf.nav.cover_at(cell, Some((pos - f.pos).normalize_or_zero()), r.pc)) } else { 0 };
+                            // a rider sits in the open (js unitstep.js:706); a man behind a window is `bld_cover`
+                            let cover = if f.afoot() && f.held.is_none() { inf.nav.cell_at(f.pos).map_or(0, |cell| inf.nav.cover_at(cell, Some((pos - f.pos).normalize_or_zero()), r.pc)) } else { 0 };
                             best = Some((d, Target::Man(fs, fi), at, f.moving() || f.rolling, cover, false));
                         }
                     }
@@ -1488,7 +1499,8 @@ impl Battle {
                 {
                     let at = Vec3::new(fp.x, fy + c.eye_m, fp.y);
                     if sees(&inf.nav, eye, at) {
-                        let cover = inf.nav.cell_at(fp).map_or(0, |cell| inf.nav.cover_at(cell, Some((pos - fp).normalize_or_zero()), r.pc));
+                        let held = inf.squads[fs].soldiers[fi].held.is_some();
+                        let cover = if held { 0 } else { inf.nav.cell_at(fp).map_or(0, |cell| inf.nav.cover_at(cell, Some((pos - fp).normalize_or_zero()), r.pc)) };
                         best = Some((fp.distance(pos), Target::Man(fs, fi), at, fmoving, cover, false));
                         told = true;
                     } else if matches!(task, Task::Suppress { .. }) {
@@ -1547,6 +1559,15 @@ impl Battle {
                     }
                 }
                 let mut p = hit_chance(c, w.acc, d, w.range_m, moving, t_moving, cover, vehicle);
+                // at a window, braced; a man behind a window is a small target (js unitstep.js:697, 700)
+                if inf.squads[s].soldiers[i].held.is_some() {
+                    p *= r.inf.garrison.acc;
+                }
+                if let Target::Man(fs, fi) = target
+                    && inf.squads[fs].soldiers[fi].held.is_some()
+                {
+                    p *= r.inf.garrison.cover;
+                }
                 if side == Side::Player && moving && posture.gait() == Gait::Run {
                     p *= r.inf.run_acc; // running, a worse aim (js unitstep.js:704)
                 }
@@ -1696,7 +1717,8 @@ impl Battle {
                 if !m.on_field() {
                     return;
                 }
-                m.hp -= round.damage;
+                // the walls round a man inside take part of a bullet (js combat.js dmgTo, `bld_taken`)
+                m.hp -= round.damage * if m.held.is_some() { r.inf.garrison.taken } else { 1.0 };
                 let max_hp = m.max_hp;
                 m.morale -= r.ai.morale.hit * (round.damage / m.max_hp.max(1.0));
                 m.calm = 0.0;

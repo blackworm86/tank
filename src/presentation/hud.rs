@@ -856,6 +856,8 @@ pub fn draw_cards_and_log(
                 match (sq.task, sq.order) {
                     (crate::systems::orders::Task::Board { .. }, _) => "Sale a bordo",
                     (crate::systems::orders::Task::Ride { done: false, .. }, _) => "Sale sul mezzo",
+                    (crate::systems::orders::Task::Garrison { .. }, _) => "Entra",
+                    (crate::systems::orders::Task::Garrisoned { .. }, _) => "Nell'edificio",
                     _ if riding => "Sul mezzo",
                     (_, None) => "Ferma",
                     (_, Some((OrderKind::Move | OrderKind::Cover, _))) if moving => "In marcia",

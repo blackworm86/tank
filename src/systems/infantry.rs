@@ -22,6 +22,7 @@ use serde::Deserialize;
 
 use super::{
     formation::{Escort, FormationCfg},
+    garrison::GarrisonCfg,
     orders::{Sector, Stop, Task},
     pathing::{NavGrid, PathCfg, TOP_GROUND},
     transport::RideCfg,
@@ -179,6 +180,8 @@ pub struct InfantryCfg {
     pub form: FormationCfg,
     /// The riders and the tank's bay (`[infantry.ride]`, phase 6, slice 4).
     pub ride: RideCfg,
+    /// The buildings held and stormed (`[infantry.garrison]`, js/systems/garrison.js).
+    pub garrison: GarrisonCfg,
 }
 
 /// What an order asks.
@@ -268,6 +271,25 @@ pub struct Soldier {
     pub rolling: bool,
     /// Ours: his level and experience in his Job, and his trade's state ([`crate::systems::jobs`]).
     pub job: crate::systems::jobs::JobState,
+    /// The building he holds, and his place in it (js `m.garrison`, `slotP`, `floorY`; [`super::garrison`]).
+    pub held: Option<Held>,
+    /// The building a raider makes for, and the fight second he set off (js `e.wantB`, `wantBT`).
+    pub to_bld: Option<(usize, f32)>,
+    /// Until when (fight seconds) a flashbang leaves him stunned: he does not fire (js `stunT`).
+    pub stun_t: f32,
+}
+
+/// A man inside a building (js garrison.js): which, where he stands, and where he is walking to across the floor.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Held {
+    /// The building's index in [`super::garrison::Buildings`].
+    pub b: usize,
+    /// His place's spot (x, z metres) and the height of the floor under it (metres).
+    pub spot: Vec2,
+    /// See `spot`.
+    pub y: f32,
+    /// A new place he walks to across the floor (js `slotGo`).
+    pub go: Option<Vec2>,
 }
 
 /// Where a man is carried (phase 6, slice 4; js `m.inside`, `m.rideOn` at 35266ce).
@@ -658,8 +680,25 @@ impl Infantry {
             let gait_k = if squad.side == Side::Player && squad.posture.gait() == Gait::Stealth { cfg.stealth_k } else { cfg.run_k };
             // Falling back on the tank they run faster still (js `retreat_speed`).
             let gait_k = gait_k * if squad.task == Task::Retreat { cfg.retreat_k } else { 1.0 };
-            // The men aboard are put where their vehicle is by transport.rs.
+            // The men aboard are put where their vehicle is by transport.rs; a man in a building walks across its floor
+            // to his place (js unitstep.js:34, `garrisonSlide`).
             for man in squad.soldiers.iter_mut().filter(|m| m.afoot()) {
+                let Some(h) = man.held.as_mut() else { continue };
+                man.prev = man.pos;
+                man.path.clear();
+                if let Some(g) = h.go {
+                    let (d, st) = (g - man.pos, cfg.speed * 0.8 * dt);
+                    if d.length() <= st {
+                        (man.pos, h.go) = (g, None);
+                    } else {
+                        man.pos += d / d.length() * st;
+                        man.heading = d.x.atan2(d.y);
+                    }
+                }
+                man.y = h.y;
+                (man.cover, man.crouch) = (2, false);
+            }
+            for man in squad.soldiers.iter_mut().filter(|m| m.afoot() && m.held.is_none()) {
                 man.prev = man.pos;
                 let speed = cfg.speed * gait_k * roles.get(man.role).map_or(1.0, |r| r.speed_k) * man.pace * man.march_k;
                 man.walk(nav, pc, cfg, speed, dt);
@@ -669,7 +708,7 @@ impl Infantry {
             for i in 0..n {
                 for j in i + 1..n {
                     let (a, b) = (&squad.soldiers[i], &squad.soldiers[j]);
-                    if !a.afoot() || !b.afoot() {
+                    if !a.afoot() || !b.afoot() || a.held.is_some() || b.held.is_some() {
                         continue;
                     }
                     let d = b.pos - a.pos;
@@ -688,7 +727,7 @@ impl Infantry {
                     }
                 }
             }
-            for man in squad.soldiers.iter_mut().filter(|m| m.afoot()) {
+            for man in squad.soldiers.iter_mut().filter(|m| m.afoot() && m.held.is_none()) {
                 man.y = ground(man.pos);
                 if man.path.is_empty() {
                     man.cover = nav.cell_at(man.pos).map_or(0, |c| nav.cover_at(c, None, pc));
@@ -736,6 +775,9 @@ impl Soldier {
             aboard: Aboard::Foot,
             rolling: false,
             job: Default::default(),
+            held: None,
+            to_bld: None,
+            stun_t: f32::NEG_INFINITY,
         }
     }
 
@@ -1060,6 +1102,7 @@ mod tests {
                 aim_tol_deg: 10.0,
                 thrown_hurt: 0.0,
             },
+            garrison: GarrisonCfg::js(),
         }
     }
 
