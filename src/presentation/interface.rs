@@ -535,7 +535,7 @@ pub fn screen_keys(
             if keys.just_pressed(KeyCode::Escape) {
                 close(&mut screen, &mut ui, &mut vt, ended);
             } else {
-                for (i, k) in [KeyCode::Digit1, KeyCode::Digit2].into_iter().enumerate() {
+                for (i, k) in [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3].into_iter().enumerate() {
                     if keys.just_pressed(k) {
                         ui.tab = i;
                         ui.msg.clear();
@@ -648,6 +648,12 @@ pub fn drive_hud_run(
         }
         6 if t - st.t0 >= wait => {
             shot(&mut commands, "porting-interfaccia-d-repairs.png");
+            ui.tab = 2;
+            st.t0 = t;
+            st.phase = 8;
+        }
+        8 if t - st.t0 >= wait => {
+            shot(&mut commands, "porting-interfaccia-d-caserma.png");
             println!("{}", crate::core::summary_line("hud", &stats.summary(), cfg.measure.budget_ms));
             st.exit_at = frames.0 + exit_after;
             st.phase = 7;
