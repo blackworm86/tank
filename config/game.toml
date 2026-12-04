@@ -83,7 +83,7 @@ sandy_scale_m = 9.0          # wgColumns: fbm(x / 9, z / 9, ns + 11, 2) < 0.52
 sandy_below = 0.52
 
 # ---- The view (P1) ----------------------------------------------------------------------------------------------------
-# The voxel renderer (src/presentation/voxel_render.rs, assets/shaders/voxel_env_world.wgsl): spike.toml [render].
+# The voxel renderer (src/presentation/voxel_render.rs, assets/shaders/voxel_env_world.wesl): spike.toml [render].
 [render]
 atlas_bricks_xy = [64, 64]   # spike.toml: 64 x 64 bricks a layer; the layers follow from world.brick_capacity
 max_cell_steps = 320         # spike.toml: a ray across the whole map meets fewer cells than this
@@ -103,6 +103,10 @@ fog_far_add_m = 60.0
 fog_color = 0xd9c9a8         # js/view.js:27-28: the background and the fog (a biome map sets its sky)
 sky_color = 0xd9c9a8
 smaa = true                  # the JS's 4x MSAA (js/post.js:47); the voxel pass writes one depth a pixel, so SMAA
+mesh_shadows = true          # V2: the tank and the men cast their shadow on the ground (js/view.js:33 castShadow)
+shadow_map_px = 2048         # js/quality.js 'alta': a 2048 map (js/view.js:34)
+shadow_first_m = 80.0        # two cascades: the near one to 80 m (the JS's box is +-80 m round the view) ...
+shadow_max_m = 300.0         # ... the far one to 300 m (js/view.js fitSunShadow: 1.85 x the farthest zoom, 160 m)
 water_clear = 0.35           # spike.toml (S3.6)
 water_absorb_m = 0.6         # spike.toml (S3.6)
 max_bricks_per_frame = 256   # spike render.rs MAX_BRICKS_PER_FRAME: a cannon's crater touches at most 64

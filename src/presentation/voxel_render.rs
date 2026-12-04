@@ -1,7 +1,7 @@
 //! The voxel renderer (the voxel spike's DESIGN.md section 3, ADR-0001 Decision 4): the brickmap goes to the GPU as
 //! two 3D textures with the same bytes as in memory, the grid (R32Uint, one texel a cell) and the brick atlas (Rg8Uint,
 //! a brick = an 8³ region), and the world is drawn as one box with [`VoxelMaterial`]. Its fragment shader
-//! (assets/shaders/voxel_env_world.wgsl) marches a ray from the camera through the grid and the bricks, shades the hit
+//! (assets/shaders/voxel_env_world.wesl) marches a ray from the camera through the grid and the bricks, shades the hit
 //! with the sun and its shadow ray, shows the bottom through the water, and writes colour and depth, so Bevy meshes in
 //! the same opaque pass hide the voxels and are hidden by them.
 //!
@@ -45,7 +45,7 @@ use crate::{
 };
 
 /// The shader, under assets/. A file of the code, not a tuning value.
-pub const VOXEL_SHADER: &str = "shaders/voxel_env_world.wgsl";
+pub const VOXEL_SHADER: &str = "shaders/voxel_env_world.wesl";
 
 /// The renderer's values, from `[render]` in config/game.toml.
 #[derive(Deserialize, Clone, Debug, PartialEq)]
@@ -80,6 +80,15 @@ pub struct RenderCfg {
     pub fog_far_add_m: f32,
     /// Subpixel morphological antialiasing on the frame.
     pub smaa: bool,
+    /// Bevy's meshes (the tank, the men) cast their shadow from the sun, on each other and on the voxels (visual
+    /// parity V2; the voxels' own shadow is the shader's ray).
+    pub mesh_shadows: bool,
+    /// The sun's shadow map: its side in pixels, a cascade to `shadow_first_m` metres and another to `shadow_max_m`.
+    pub shadow_map_px: usize,
+    /// See `shadow_map_px`.
+    pub shadow_first_m: f32,
+    /// See `shadow_map_px`.
+    pub shadow_max_m: f32,
     /// Each voxel's faint shade: × (0.96 + hash × this) (data/ camera.vox_jitter).
     pub vox_jitter: f32,
     /// Ground tops lighter high up, darker low: × (1 + this × clamp((height − water) / 16 m − 0.25, −0.5, 0.7))
@@ -111,7 +120,7 @@ pub struct RenderCfg {
     pub max_bricks_per_frame: usize,
 }
 
-/// The shader's uniform block. Field order and types match `VoxelParams` in voxel_env_world.wgsl.
+/// The shader's uniform block. Field order and types match `VoxelParams` in voxel_env_world.wesl.
 #[derive(ShaderType, Clone, Debug)]
 pub struct VoxelParams {
     /// World size in voxels (xyz), brick side (w).
@@ -390,10 +399,19 @@ pub fn spawn_world_view(
         DirectionalLight {
             color: Color::LinearRgba(LinearRgba::from_vec3(linear_rgb(lights.sun_color))),
             illuminance: lights.sun_k,
+            shadow_maps_enabled: r.mesh_shadows,
             ..default()
         },
+        bevy::light::CascadeShadowConfigBuilder {
+            num_cascades: 2,
+            first_cascade_far_bound: r.shadow_first_m,
+            maximum_distance: r.shadow_max_m,
+            ..default()
+        }
+        .build(),
         Transform::default().looking_to(-sun, Vec3::Y),
     ));
+    commands.insert_resource(bevy::light::DirectionalLightShadowMap { size: r.shadow_map_px });
 }
 
 /// Every frame: the fog where the camera's distance puts it (js/view.js:799), on the voxels and on Bevy's meshes. The
