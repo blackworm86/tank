@@ -141,6 +141,7 @@ impl Plugin for SystemsPlugin {
             .add_systems(FixedUpdate, age_fx.after(WorldSet::Commit))
             .add_plugins(heavy::HeavyPlugin)
             .add_plugins(own_damage::OwnDamagePlugin)
+            .add_plugins(jobs::JobsPlugin)
             .add_plugins(active::ActivePlugin)
             .add_plugins(orders::OrdersPlugin)
             .add_plugins(transport::TransportPlugin);

@@ -125,6 +125,12 @@ pub fn place_squads(
                     // his morale by his training and experience (`moraleCap`): a recruit 55, a regular 65, +8 a level
                     let cap = morale_cap(&run.cat, train_of(&man.kind, false, None), exp_of(&man.kind, man.rank));
                     (x.morale, x.morale_max) = (cap, cap);
+                    // his level and experience in his Job, and the health a level gives (crate::systems::jobs, `rankK`)
+                    (x.job.rank, x.job.xp) = (man.rank.min(3), man.xp as f32);
+                    if man.kind != "recruit" {
+                        let k = 1.0 + man.rank.min(3) as f32 * run.cat.r("progression.rank_hp") as f32;
+                        (x.max_hp, x.hp) = (x.max_hp * k, x.hp * k);
+                    }
                     idx.push(Some(k));
                     k += 1;
                 }

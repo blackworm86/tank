@@ -29,6 +29,7 @@ use crate::{
         formation::TankFormation,
         gunnery::{Gun, Sight},
         infantry::{Infantry, OrderKind, OrderRequest, Side, SquadOrders},
+        jobs::{JobFloats, Jobs},
         loadout::{Base, Catalog, Loadout, Scrap},
         mission::{Mission, Outcome},
         tank::{Tank, ang_diff},
@@ -119,8 +120,14 @@ pub fn spawn_hud(mut commands: Commands) {
 }
 
 /// The floating texts age (js: they rise 1.5 m a second and fade in 1.6 s) and go.
-pub fn update_hud(time: Res<Time>, mut floats: ResMut<Floats>) {
+pub fn update_hud(time: Res<Time>, mut floats: ResMut<Floats>, jobs: Option<ResMut<crate::systems::jobs::JobFloats>>) {
     let dt = time.delta_secs();
+    // the trades' texts (crate::systems::jobs): a level, "+N", "+N riparato"
+    if let Some(mut j) = jobs {
+        for (at, s, col) in j.0.drain(..) {
+            floats.add(at, s, Color::srgb_u8((col >> 16) as u8, (col >> 8) as u8, col as u8));
+        }
+    }
     for f in &mut floats.0 {
         f.t += dt;
     }
@@ -711,6 +718,11 @@ pub fn draw_panels(
     Ok(())
 }
 
+/// The fight the cards show and change: the men (a new Job), the mission, the radio, the scrap.
+type CardsFight<'w> = (Option<ResMut<'w, Infantry>>, Option<Res<'w, Mission>>, Option<ResMut<'w, Battle>>, Option<Res<'w, Scrap>>);
+/// The Jobs' rules, the descriptions, the floating texts.
+type CardsJobs<'w> = (Option<Res<'w, Jobs>>, Option<Res<'w, Content>>, Option<ResMut<'w, JobFloats>>);
+
 /// The squads' cards, the radio log, the keys and the end screen (js/hud.js `drawHUD`, second part, and `drawEnd`).
 #[allow(clippy::too_many_arguments)]
 pub fn draw_cards_and_log(
@@ -721,11 +733,13 @@ pub fn draw_cards_and_log(
     real: Res<Time<Real>>,
     ui: Res<UiState>,
     lo: Option<Res<Loadout>>,
-    (inf, mission, battle, scrap): (Option<Res<Infantry>>, Option<Res<Mission>>, Option<Res<Battle>>, Option<Res<Scrap>>),
+    (mut inf, mission, mut battle, scrap): CardsFight,
     log: Res<RadioLog>,
     (run, link): RankSrc,
+    (jobs, content, mut jfloats): CardsJobs,
     tanks: Query<&Tank>,
     mut form: Option<ResMut<TankFormation>>,
+    mut pick: Option<ResMut<crate::systems::jobs::JobPick>>,
 ) -> Result<(), String> {
     if *screen != Screen::Play {
         return Ok(());
@@ -734,8 +748,12 @@ pub fn draw_cards_and_log(
     let (w, h) = (p.w, p.h);
     let cmd = command_mode(&vt, *screen, mission.as_deref());
     let tank = tanks.single().ok();
+    // a soldier's line under the mouse (js `drawXpTip`) and a Job taken on the choice (js `jobPickInput`)
+    let mut tip: Option<(String, bool, f32)> = None;
+    let mut take: Option<(usize, usize, String)> = None;
+    let pulse = 0.6 + 0.4 * (real.elapsed_secs() * 1000.0 / 180.0).sin();
     // The squads' cards, under the tank's panel and its pace row.
-    if let Some(inf) = &inf {
+    if let Some(inf) = inf.as_deref() {
         let nsys = lo.as_ref().map_or(0, |l| l.systems.len());
         let mut y = if nsys > 0 { 134.0 } else { 112.0 } + 18.0;
         // Phase 6, slice 3 (js hud.js:417-420): the formation of the squads following the tank; a click, the next.
@@ -776,7 +794,29 @@ pub fn draw_cards_and_log(
                 let role = cfg.role.get(m.role).map_or("rifle", |r| r.id.as_str());
                 unit_icon(p, role, ix, iy, 20.0, if m.alive() { hex("#a8d870") } else { hex("#5a3a32") }, col, !m.alive());
                 if m.alive() {
-                    rank_pips(p, ix, iy - 11.5, soldier_rank(run.as_deref(), link.as_deref(), si, j), 0.9);
+                    rank_pips(p, ix, iy - 11.5, m.job.rank.max(soldier_rank(run.as_deref(), link.as_deref(), si, j)).min(3) * u32::from(role != "recruit"), 0.9);
+                }
+                // experience toward the next level, gold when a new Job waits; the gold corner opens the choice
+                if m.alive()
+                    && !m.inside()
+                    && let Some(jb) = jobs.as_deref()
+                    && let Some((f, ready, line)) = jb.rules.progress(role, cfg.role.get(m.role).map_or("", |r| r.name.as_str()), &m.job)
+                {
+                    p.fill_rect(ix - 8.0, iy + 14.0, 16.0, 2.0, rgba(0, 0, 0, 0.5));
+                    p.fill_rect(ix - 8.0, iy + 14.0, 16.0 * f, 2.0, if ready { hex("#ffd36a") } else { hex("#e0b860") });
+                    if ready {
+                        p.triangle(Vec2::new(ix + 10.0, iy - 10.0), Vec2::new(ix + 10.0, iy - 1.0), Vec2::new(ix + 1.0, iy - 10.0), rgba(255, 211, 106, pulse));
+                    }
+                    if p.hover(ix - 10.0, iy - 11.0, 20.0, 22.0) {
+                        tip = Some((line, ready, iy));
+                        if ready
+                            && p.click
+                            && let Some(pk) = pick.as_deref_mut()
+                        {
+                            p.click = false;
+                            pk.0 = Some((si, j, iy));
+                        }
+                    }
                 }
                 if m.alive() && m.sup >= cfg.ai.sup.suppressed {
                     p.fill_rect(ix - 10.0, iy - 10.0, 20.0, 20.0, if m.sup >= cfg.ai.sup.pinned { rgba(255, 90, 60, 0.4) } else { rgba(240, 192, 64, 0.3) });
@@ -815,6 +855,84 @@ pub fn draw_cards_and_log(
             };
             p.text(if heard { ord } else { "Fuori portata" }, 238.0, y + 39.0, 11.0, if heard { hc::DIM } else { hc::WARN }, Align::Right);
             y += ch + 5.0;
+        }
+        // the open choice: a row per Job it offers, with what it does or why not (js `drawJobPick`)
+        if let Some((si, j, py)) = pick.as_deref().and_then(|k| k.0)
+            && let Some(jb) = jobs.as_deref()
+        {
+            let m = inf.squads.get(si).and_then(|q| q.soldiers.get(j));
+            let kind = m.and_then(|m| cfg.role.get(m.role)).map_or("", |r| r.id.as_str());
+            let opts: Vec<String> = m.filter(|m| m.alive()).map_or(Vec::new(), |m| jb.rules.options(kind, m.job.rank).to_vec());
+            if opts.is_empty() {
+                if let Some(k) = pick.as_deref_mut() {
+                    k.0 = None;
+                }
+            } else if let Some(m) = m {
+                let name_of = |k: &str| cfg.role.iter().find(|r| r.id == k).map_or(k.to_owned(), |r| r.name.clone());
+                let (pw, rh) = (330.0, 40.0);
+                let ph = 30.0 + opts.len() as f32 * rh;
+                let (px, py) = (252.0, (py - 20.0).min(h - ph - 8.0).max(8.0));
+                p.rrect(px, py, pw, ph, 6.0, Some(rgba(24, 18, 14, 0.96)), Some(hex("#ffd36a")));
+                p.text(format!("{} {}: scegli il nuovo incarico", name_of(kind), crate::systems::jobs::JOB_LEVELS[m.job.rank.min(3) as usize]), px + 12.0, py + 15.0, 12.0, hex("#ffd9a0"), Align::Left);
+                let mut kinds: Vec<String> = inf.squads[si].soldiers.iter().enumerate().filter(|(i, o)| *i != j && o.alive()).map(|(_, o)| cfg.role.get(o.role).map_or(String::new(), |r| r.id.clone())).collect();
+                let mut chosen = None;
+                for (i, k) in opts.iter().enumerate() {
+                    kinds.push(k.clone());
+                    let why = crate::systems::jobs::compo_block(&jb.trade, &kinds, name_of);
+                    kinds.pop();
+                    let (rx, ry, rw, rhh) = (px + 6.0, py + 26.0 + i as f32 * rh, pw - 12.0, rh - 4.0);
+                    let on = p.hover(rx, ry, rw, rhh);
+                    p.rrect(rx, ry, rw, rhh, 4.0, Some(if on && why.is_none() { rgba(255, 211, 106, 0.18) } else { rgba(0, 0, 0, 0.3) }), Some(if on && why.is_none() { hex("#ffd36a") } else { hex("#5a4030") }));
+                    unit_icon(p, k, rx + 18.0, ry + rhh / 2.0, 20.0, if why.is_some() { hex("#6a5a50") } else { hex("#a8d870") }, hex("#5a4030"), false);
+                    p.text(name_of(k), rx + 36.0, ry + 11.0, 13.0, if why.is_some() { hc::DIM } else { hc::TEXT }, Align::Left);
+                    let desc = why.clone().unwrap_or_else(|| content.as_deref().and_then(|c| c.text(&format!("unit.{k}.desc"))).unwrap_or_default().to_owned());
+                    let line = Paint::wrap(&desc, rw - 44.0, 11.0).into_iter().next().unwrap_or_default();
+                    p.text(line, rx + 36.0, ry + 26.0, 11.0, if why.is_some() { hex("#e0a070") } else { hc::DIM }, Align::Left);
+                    if on && p.click {
+                        chosen = Some((k.clone(), why));
+                    }
+                }
+                if p.click {
+                    p.click = false;
+                    match chosen {
+                        Some((k, None)) => take = Some((si, j, k)),
+                        Some((_, Some(why))) => {
+                            if let Some(b) = battle.as_deref_mut() {
+                                b.say("Radio", &why);
+                            }
+                        }
+                        None => {}
+                    }
+                    if let Some(k) = pick.as_deref_mut() {
+                        k.0 = None;
+                    }
+                }
+            }
+        } else if let Some((line, ready, iy)) = tip {
+            let tw = Paint::measure(&line, 12.0, false) + 20.0;
+            p.rrect(252.0, iy - 12.0, tw, 24.0, 5.0, Some(rgba(24, 18, 14, 0.94)), Some(if ready { hex("#ffd36a") } else { hex("#8a7050") }));
+            p.text(line, 262.0, iy, 12.0, hc::TEXT, Align::Left);
+        }
+    }
+    // the Job taken (js `setJob`): the new Job's weapon and look at level 0, the share of health he had
+    if let (Some((si, j, k)), Some(inf), Some(jb)) = (take, inf.as_deref_mut(), jobs.as_deref())
+        && let Some(r) = cfg.role.iter().position(|d| d.id == k)
+    {
+        let squad = inf.squads[si].name.clone();
+        let m = &mut inf.squads[si].soldiers[j];
+        let mut kind = cfg.role.get(m.role).map_or(String::new(), |d| d.id.clone());
+        if jb.rules.set_job(&mut kind, &mut m.job, &k) {
+            let f = m.hp / m.max_hp.max(1.0);
+            m.role = r;
+            m.max_hp = cfg.infantry.hp * jb.rules.rank_k(&kind, m.job.rank, jb.rules.rank_hp);
+            m.hp = (m.max_hp * f).max(1.0);
+            let name = cfg.role[r].name.clone();
+            if let Some(fl) = jfloats.as_deref_mut() {
+                fl.0.push((Vec3::new(m.pos.x, m.y + 2.6, m.pos.y), format!("{name}!"), 0xffd36a));
+            }
+            if let Some(b) = battle.as_deref_mut() {
+                b.say(&squad, &format!("Nuovo incarico: {name}."));
+            }
         }
     }
     // The radio log: the last three lines of the last 8 s.

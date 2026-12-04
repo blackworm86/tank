@@ -7,7 +7,17 @@
 
 use std::collections::BTreeMap;
 
-use crate::content::data::Content;
+use bevy::prelude::*;
+
+use super::{
+    PlaySet,
+    combat::Battle,
+    fog::{Eye, Fog},
+    infantry::{Infantry, Side},
+    loadout::Scrap,
+    tank::Tank,
+};
+use crate::{config::GameConfig, content::data::Content};
 
 /// The level names inside each Job (rank 0-3, js `JOB_LEVELS`).
 pub const JOB_LEVELS: [&str; 4] = ["Base", "Esperto", "Veterano", "Élite"];
@@ -213,6 +223,399 @@ impl JobRules {
     }
 }
 
+/// The trades' numbers (`rules.jobs`, `rules.soldiers`, `rules.sight`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TradeRules {
+    /// A medic: hp a second he heals, how near, how far he walks to the wounded, his bag a sector.
+    pub medic_heal: f32,
+    /// See `medic_heal`.
+    pub medic_radius: f32,
+    /// See `medic_heal`.
+    pub medic_seek: f32,
+    /// See `medic_heal`.
+    pub medic_power: f32,
+    /// An engineer: how near our vehicles he repairs, hp a second, seconds out of the fight first, scrap a hp.
+    pub eng_radius: f32,
+    /// See `eng_radius`.
+    pub eng_repair: f32,
+    /// See `eng_radius`.
+    pub eng_calm: f32,
+    /// See `eng_radius`.
+    pub eng_scrap_hp: f32,
+    /// A radio operator's own ring, metres.
+    pub radio_op_range: f32,
+    /// How far a soldier, a scout and a sniper spot enemies, and the eye's height.
+    pub sight: f32,
+    /// See `sight`.
+    pub scout_sight: f32,
+    /// See `sight`.
+    pub sniper_sight: f32,
+    /// See `sight`.
+    pub eye_h: f32,
+    /// The fog of war is on (`sight.fog`): sightings count only with it.
+    pub fog: bool,
+    /// A squad's make-up: a sniper's squad holds at most this many, medics, engineers, radiomen and anti-tank at most
+    /// `spec_max` each, machine gunners at most `mg_max`.
+    pub sniper_team: usize,
+    /// See `sniper_team`.
+    pub spec_max: usize,
+    /// See `sniper_team`.
+    pub mg_max: usize,
+}
+
+impl TradeRules {
+    /// Read from data/.
+    pub fn from_content(c: &Content) -> Self {
+        let j = |k: &str| num(c, "jobs", k);
+        Self {
+            medic_heal: j("medic_heal"),
+            medic_radius: j("medic_radius"),
+            medic_seek: j("medic_seek"),
+            medic_power: j("medic_power"),
+            eng_radius: j("eng_radius"),
+            eng_repair: j("eng_repair"),
+            eng_calm: j("eng_calm"),
+            eng_scrap_hp: j("eng_scrap_hp"),
+            radio_op_range: j("radio_op_range"),
+            sight: num(c, "sight", "sight_range").max(num(c, "soldiers", "sight_range")),
+            scout_sight: j("scout_sight"),
+            sniper_sight: num(c, "soldiers", "sniper_sight"),
+            eye_h: num(c, "tactics", "eye_h").max(0.5),
+            fog: num(c, "sight", "fog") > 0.5,
+            sniper_team: j("sniper_team").max(1.0) as usize,
+            spec_max: j("spec_max").max(1.0) as usize,
+            mg_max: j("mg_max").max(1.0) as usize,
+        }
+    }
+
+    /// How far a soldier of `kind` spots enemies (js `sightOf`).
+    pub fn sight_of(&self, kind: &str) -> f32 {
+        match kind {
+            "sniper" => self.sniper_sight,
+            "scout" => self.scout_sight,
+            _ => self.sight,
+        }
+    }
+}
+
+/// Why a squad of `kinds` may not stand as it is (js `compoBlock`), or `None`; `name` gives a kind's name. A new
+/// sniper in a squad too big for him is held back here (the JS sends him off to a squad of his own).
+pub fn compo_block(t: &TradeRules, kinds: &[String], name: impl Fn(&str) -> String) -> Option<String> {
+    let n = |k: &str| kinds.iter().filter(|x| *x == k).count();
+    if n("sniper") > 0 && kinds.len() > t.sniper_team {
+        return Some(format!("Il cecchino lavora da solo o con un compagno: al massimo {} nella sua squadra.", t.sniper_team));
+    }
+    if n("sniper") > 1 {
+        return Some("Un solo cecchino per squadra.".into());
+    }
+    for k in ["medic", "eng", "radio", "at"] {
+        if n(k) > t.spec_max {
+            return Some(format!("Al massimo {} {} per squadra.", t.spec_max, name(k).to_lowercase()));
+        }
+    }
+    if n("mg") > t.mg_max {
+        return Some(format!("Al massimo {} mitraglieri per squadra.", t.mg_max));
+    }
+    None
+}
+
+/// The radio operators linked to the tank (js `relays`): one whose ring touches the tank's, then one whose ring touches
+/// a linked operator's. Their places, metres.
+pub fn relays(ops: &[Vec2], tank: Vec2, radio: f32, op_range: f32) -> Vec<Vec2> {
+    let mut out: Vec<Vec2> = ops.iter().copied().filter(|o| o.distance(tank) <= radio + op_range).collect();
+    let mut k = 0;
+    while k < out.len() {
+        let at = out[k];
+        for o in ops {
+            if !out.contains(o) && o.distance(at) <= 2.0 * op_range {
+                out.push(*o);
+            }
+        }
+        k += 1;
+    }
+    out
+}
+
+/// Whether a man of `kind` at `pos` gets the tank's orders (js `heardAt`): scouts and snipers always; else inside the
+/// tank's ring or a linked operator's.
+pub fn heard_at(kind: &str, pos: Vec2, tank: Vec2, radio: f32, relays: &[Vec2], op_range: f32) -> bool {
+    kind == "scout" || kind == "sniper" || pos.distance(tank) <= radio || relays.iter().any(|r| r.distance(pos) <= op_range)
+}
+
+/// The radio operators of ours on their feet, metres.
+pub fn radio_ops(cfg: &GameConfig, inf: &Infantry) -> Vec<Vec2> {
+    inf.squads
+        .iter()
+        .filter(|q| q.side == Side::Player)
+        .flat_map(|q| q.soldiers.iter())
+        .filter(|m| m.alive() && !m.inside() && cfg.role.get(m.role).is_some_and(|r| r.id == "radio"))
+        .map(|m| m.pos)
+        .collect()
+}
+
+/// The rules read, the fight clock, which raiders have been sighted (their XP given), the next look for sightings.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct Jobs {
+    /// The progression's rules.
+    pub rules: JobRules,
+    /// The trades' rules.
+    pub trade: TradeRules,
+    /// Read from data/.
+    pub ready: bool,
+    /// Fight seconds.
+    pub t: f32,
+    /// By squad and man: a raider already sighted.
+    pub spotted: Vec<Vec<bool>>,
+    /// Seconds to the next look for sightings.
+    pub look_wait: f32,
+    /// Scrap spent on repairs not yet taken (whole pieces are taken).
+    pub scrap_acc: f32,
+}
+
+/// The squad card's open choice of a new Job: the squad, the man, the icon's height on screen (js `state.jobPick`).
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
+pub struct JobPick(pub Option<(usize, usize, f32)>);
+
+/// The floating texts the trades raise (where, what, colour 0xRRGGBB): the HUD shows them (js `floatText`).
+#[derive(Resource, Clone, Debug, Default)]
+pub struct JobFloats(pub Vec<(Vec3, String, u32)>);
+
+/// A soldier's kind (his role's unit id).
+fn kind_of(cfg: &GameConfig, role: usize) -> &str {
+    cfg.role.get(role).map_or("", |r| r.id.as_str())
+}
+
+/// His kind's name (`UT[k].name`).
+pub fn kind_name(cfg: &GameConfig, role: usize) -> &str {
+    cfg.role.get(role).map_or("", |r| r.name.as_str())
+}
+
+/// `n` XP to our man `(s, i)`: his level, his health (`rank_hp`), a floating text and a radio line when he rises.
+pub fn give(jobs: &Jobs, cfg: &GameConfig, inf: &mut Infantry, b: Option<&mut Battle>, floats: &mut JobFloats, (s, i): (usize, usize), n: f32) {
+    let Some(q) = inf.squads.get_mut(s) else { return };
+    if q.side != Side::Player || n <= 0.0 {
+        return;
+    }
+    let squad = q.name.clone();
+    let Some(m) = q.soldiers.get_mut(i).filter(|m| m.alive()) else { return };
+    let kind = kind_of(cfg, m.role).to_owned();
+    let r = &jobs.rules;
+    let Some(rank) = r.give_xp(&kind, &mut m.job, n) else { return };
+    let hp0 = m.max_hp;
+    m.max_hp = cfg.infantry.hp * r.rank_k(&kind, rank, r.rank_hp);
+    m.hp += m.max_hp - hp0;
+    let name = kind_name(cfg, m.role).to_owned();
+    floats.0.push((Vec3::new(m.pos.x, m.y + 2.6, m.pos.y), format!("{name} {}", JOB_LEVELS[rank as usize]), 0xffd36a));
+    if let Some(b) = b {
+        let line = if r.options(&kind, rank).is_empty() {
+            format!("{name} ora {}.", JOB_LEVELS[rank as usize])
+        } else {
+            format!("{name} pronto per un nuovo incarico: freccia dorata sulla scheda.")
+        };
+        b.say(&squad, &line);
+    }
+}
+
+/// What a step of the trades reads and changes.
+type StepRes<'w> = (Option<ResMut<'w, Battle>>, Option<ResMut<'w, Infantry>>, Option<Res<'w, Fog>>, Option<ResMut<'w, Scrap>>);
+
+/// Each fight step, after the fire: our men's hits and kills, the first sightings, the medics' healing and the
+/// engineers' repairs, as XP (js combat.js, fog.js, loadout.js `roleSkill`).
+#[allow(clippy::too_many_arguments)]
+fn jobs_step(
+    time: Res<Time>,
+    cfg: Res<GameConfig>,
+    content: Option<Res<Content>>,
+    mut jobs: ResMut<Jobs>,
+    mut floats: ResMut<JobFloats>,
+    (battle, inf, fog, scrap): StepRes,
+    tank: Query<&Tank>,
+) {
+    if let Some(c) = content.as_deref()
+        && (!jobs.ready || content.as_ref().is_some_and(|c| c.is_changed()))
+    {
+        jobs.rules = JobRules::from_content(c);
+        jobs.trade = TradeRules::from_content(c);
+        jobs.ready = true;
+    }
+    let (Some(mut b), Some(mut inf)) = (battle, inf) else { return };
+    if !jobs.ready {
+        b.xp.clear();
+        return;
+    }
+    let dt = time.delta_secs();
+    jobs.t += dt;
+    let now = jobs.t;
+    // hits and kills (combat.js:53, :77)
+    for h in std::mem::take(&mut b.xp) {
+        let Some(m) = inf.squads.get_mut(h.by.0).and_then(|q| q.soldiers.get_mut(h.by.1)) else { continue };
+        m.job.combat_t = now;
+        let kind = kind_of(&cfg, m.role).to_owned();
+        let r = &jobs.rules;
+        let mut n = r.xp_hit * r.xp_factor(&kind, m.job.rank, h.foe_hp, false);
+        if h.kill {
+            n += r.kill_xp(&kind, m.job.rank, h.foe_hp, false);
+        }
+        give(&jobs, &cfg, &mut inf, Some(&mut b), &mut floats, h.by, n);
+    }
+    let tk = tank.single().ok().filter(|_| b.tank_hp > 0.0);
+    let ops = radio_ops(&cfg, &inf);
+    let links = tk.map(|t| relays(&ops, t.pos, cfg.infantry.radio_range_m, jobs.trade.radio_op_range)).unwrap_or_default();
+    // the first of our soldiers to sight a raider learns from it, a scout or a sniper twice (fog.js:21-28)
+    jobs.look_wait -= dt;
+    if jobs.look_wait <= 0.0
+        && let (Some(fog), Some(t)) = (fog.as_deref(), tk)
+        && jobs.trade.fog
+    {
+        jobs.look_wait = 0.2;
+        let mut sp = std::mem::take(&mut jobs.spotted);
+        sp.resize(inf.squads.len(), Vec::new());
+        let mut give_to = Vec::new();
+        for (si, q) in inf.squads.iter().enumerate() {
+            sp[si].resize(q.soldiers.len(), false);
+            if q.side != Side::Raider {
+                continue;
+            }
+            for (mi, e) in q.soldiers.iter().enumerate() {
+                if !e.alive() || sp[si][mi] {
+                    continue;
+                }
+                let mut best: Option<((usize, usize), bool)> = None;
+                for (fs, f) in inf.squads.iter().enumerate().filter(|(_, f)| f.side == Side::Player) {
+                    for (fi, o) in f.soldiers.iter().enumerate().filter(|(_, o)| o.alive() && !o.inside()) {
+                        let kind = kind_of(&cfg, o.role);
+                        if !heard_at(kind, o.pos, t.pos, cfg.infantry.radio_range_m, &links, jobs.trade.radio_op_range) {
+                            continue;
+                        }
+                        let eye = Eye { pos: o.pos, y: o.y + jobs.trade.eye_h, r: jobs.trade.sight_of(kind) };
+                        if fog.sees(&[eye], e.pos, e.y + 1.8) {
+                            let sharp = kind == "scout" || kind == "sniper";
+                            if best.is_none_or(|(_, s)| sharp && !s) {
+                                best = Some(((fs, fi), sharp));
+                            }
+                        }
+                    }
+                }
+                // the tank's eyes earn nothing, but what it sees counts as sighted
+                let tank_sees = fog.sees(&[Eye { pos: t.pos, y: t.y + 2.7, r: jobs.trade.sight }], e.pos, e.y + 1.8);
+                if best.is_some() || tank_sees {
+                    sp[si][mi] = true;
+                }
+                if let Some((by, sharp)) = best {
+                    give_to.push((by, jobs.rules.xp_spot * if sharp { 2.0 } else { 1.0 }));
+                }
+            }
+        }
+        jobs.spotted = sp;
+        for (by, n) in give_to {
+            give(&jobs, &cfg, &mut inf, Some(&mut b), &mut floats, by, n);
+        }
+    }
+    // the medics: heal the hurt round them out of their bag, and learn by it (loadout.js `medicSkill`)
+    let tr = jobs.trade.clone();
+    let mut heals = Vec::new();
+    for (s, q) in inf.squads.iter().enumerate().filter(|(_, q)| q.side == Side::Player) {
+        for (i, m) in q.soldiers.iter().enumerate() {
+            if m.alive() && !m.inside() && kind_of(&cfg, m.role) == "medic" && m.job.med.unwrap_or(tr.medic_power) > 0.0 {
+                heals.push((s, i, m.pos));
+            }
+        }
+    }
+    for (s, i, at) in heals {
+        let mut bag = inf.squads[s].soldiers[i].job.med.unwrap_or(tr.medic_power);
+        let mut healed = 0.0;
+        for q in inf.squads.iter_mut().filter(|q| q.side == Side::Player) {
+            for o in q.soldiers.iter_mut().filter(|o| o.alive() && !o.inside() && o.hp < o.max_hp && o.pos.distance(at) <= tr.medic_radius) {
+                let h = (o.max_hp - o.hp).min(tr.medic_heal * dt).min(bag);
+                o.hp += h;
+                bag -= h;
+                healed += h;
+                o.job.acc += h;
+                if o.job.acc >= 5.0 {
+                    floats.0.push((Vec3::new(o.pos.x, o.y + 2.2, o.pos.y), format!("+{}", o.job.acc.round() as i32), 0x7fe07a));
+                    o.job.acc = 0.0;
+                }
+                if bag <= 0.0 {
+                    break;
+                }
+            }
+        }
+        inf.squads[s].soldiers[i].job.med = Some(bag);
+        if healed > 0.0 {
+            give(&jobs, &cfg, &mut inf, None, &mut floats, (s, i), healed * jobs.rules.xp_heal);
+            if bag <= 0.0 {
+                let name = inf.squads[s].name.clone();
+                b.say(&name, "Il medico ha finito le bende.");
+            }
+        } else if bag > 0.0 {
+            // nobody to tend here: to the worst hurt friend not too far, unless he walks or his squad marches
+            let m = &inf.squads[s].soldiers[i];
+            if m.moving() || now - m.job.seek_t < 1.5 {
+                continue;
+            }
+            inf.squads[s].soldiers[i].job.seek_t = now;
+            let mut best: Option<(Vec2, f32)> = None;
+            for q in inf.squads.iter().filter(|q| q.side == Side::Player) {
+                for o in q.soldiers.iter().filter(|o| o.alive() && !o.inside() && o.hp < o.max_hp * 0.85) {
+                    let d = o.pos.distance(at);
+                    let sc = (1.0 - o.hp / o.max_hp) * 20.0 - d;
+                    if d > 0.1 && d <= tr.medic_seek && best.is_none_or(|(_, b)| sc > b) {
+                        best = Some((o.pos, sc));
+                    }
+                }
+            }
+            if let Some((to, _)) = best.filter(|(to, _)| to.distance(at) > tr.medic_radius * 0.6) {
+                let inf = &mut *inf;
+                inf.squads[s].soldiers[i].go_to(&inf.nav, &cfg.pathing, to);
+            }
+        }
+    }
+    // the engineers: out of the fight they repair the command tank beside them, paid in scrap (loadout.js `engSkill`)
+    if let (Some(t), Some(mut scrap)) = (tk, scrap) {
+        let mut fix = Vec::new();
+        for (s, q) in inf.squads.iter().enumerate().filter(|(_, q)| q.side == Side::Player) {
+            for (i, m) in q.soldiers.iter().enumerate() {
+                let calm = m.calm >= tr.eng_calm && now - m.job.combat_t > tr.eng_calm && m.sup <= 0.0;
+                if m.alive() && !m.inside() && calm && kind_of(&cfg, m.role) == "eng" && m.pos.distance(t.pos) <= tr.eng_radius + TANK_REACH_M {
+                    fix.push((s, i));
+                }
+            }
+        }
+        for (s, i) in fix {
+            if b.tank_hp >= b.tank_max || scrap.0 <= 0 {
+                break;
+            }
+            let h = (b.tank_max - b.tank_hp).min(tr.eng_repair * dt).min(scrap.0 as f32 / tr.eng_scrap_hp.max(0.01));
+            b.tank_hp += h;
+            jobs.scrap_acc += h * tr.eng_scrap_hp;
+            if jobs.scrap_acc >= 1.0 {
+                let n = jobs.scrap_acc.floor();
+                scrap.0 = (scrap.0 - n as i32).max(0);
+                jobs.scrap_acc -= n;
+            }
+            let m = &mut inf.squads[s].soldiers[i];
+            m.job.acc += h;
+            if m.job.acc >= 8.0 {
+                floats.0.push((Vec3::new(t.pos.x, t.y + 3.0, t.pos.y), format!("+{} riparato", m.job.acc.round() as i32), 0x9fd8ff));
+                m.job.acc = 0.0;
+            }
+            give(&jobs, &cfg, &mut inf, None, &mut floats, (s, i), h * jobs.rules.xp_repair);
+        }
+    }
+}
+
+/// How far past the engineer's reach the command tank's hull stands from its middle, metres (js `v.rad`).
+const TANK_REACH_M: f32 = 3.0;
+
+/// Our soldiers' Jobs and experience in the field.
+pub struct JobsPlugin;
+
+impl Plugin for JobsPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<Jobs>().init_resource::<JobFloats>().init_resource::<JobPick>().add_systems(FixedUpdate, jobs_step.after(PlaySet::Combat).before(PlaySet::Shells));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -273,6 +676,27 @@ mod tests {
         assert!(r.progress("recruit", "Recluta", &st).unwrap().2.ends_with("pronto per un incarico"));
         assert!(r.progress("tank", "Carro", &st).is_none());
         assert!((r.rank_k("rifle", 2, r.rank_hp) - 1.2).abs() < 1e-6 && r.rank_k("recruit", 1, r.rank_hp) == 1.0);
+    }
+
+    #[test]
+    fn a_squad_takes_one_medic_and_a_sniper_only_in_a_pair() {
+        let t = TradeRules { sniper_team: 2, spec_max: 1, mg_max: 2, ..Default::default() };
+        let k = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        let name = |k: &str| if k == "medic" { "Medico".to_owned() } else { k.to_owned() };
+        assert_eq!(compo_block(&t, &k(&["rifle", "medic", "medic"]), name).as_deref(), Some("Al massimo 1 medico per squadra."));
+        assert!(compo_block(&t, &k(&["rifle", "sniper", "scout"]), name).is_some());
+        assert!(compo_block(&t, &k(&["scout", "sniper"]), name).is_none());
+        assert!(compo_block(&t, &k(&["rifle", "mg", "mg", "medic"]), name).is_none());
+    }
+
+    #[test]
+    fn a_radio_operator_touching_the_tanks_ring_links_the_next_one() {
+        let ops = [Vec2::new(40.0, 0.0), Vec2::new(70.0, 0.0), Vec2::new(200.0, 0.0)];
+        let l = relays(&ops, Vec2::ZERO, 28.0, 18.0);
+        assert_eq!(l, vec![Vec2::new(40.0, 0.0), Vec2::new(70.0, 0.0)]);
+        assert!(heard_at("rifle", Vec2::new(85.0, 0.0), Vec2::ZERO, 28.0, &l, 18.0));
+        assert!(!heard_at("rifle", Vec2::new(150.0, 0.0), Vec2::ZERO, 28.0, &l, 18.0));
+        assert!(heard_at("scout", Vec2::new(150.0, 0.0), Vec2::ZERO, 28.0, &l, 18.0));
     }
 
     #[test]

@@ -33,7 +33,7 @@ reload_s = 1.0               # in development (--features dev) the data are look
 # Which entries of data/ the port uses (D3): the soldiers' roles (unit.<id> and its weapon) and the gun's rounds
 # (round.<id>), in the order Tab cycles them. Their numbers are in data/; src/content/rules_map.rs says where.
 [content]
-roles = ["rifle", "mg", "scout", "r_rifle", "r_mg", "r_rpg", "r_bomber", "r_sniper", "r_mortar", "r_flame", "r_rabble", "dog"]
+roles = ["rifle", "mg", "scout", "r_rifle", "r_mg", "r_rpg", "r_bomber", "r_sniper", "r_mortar", "r_flame", "r_rabble", "dog", "recruit", "medic", "eng", "radio", "sniper", "at"]
 shells = ["he", "ap", "inc"]
 
 [overlay]

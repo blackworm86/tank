@@ -299,6 +299,17 @@ pub struct Radio {
     pub text: String,
 }
 
+/// One of our men's hits on a raider, for his experience.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct XpHit {
+    /// Who fired: his squad and his place in it.
+    pub by: (usize, usize),
+    /// The raider's health at the full.
+    pub foe_hp: f32,
+    /// He fell.
+    pub kill: bool,
+}
+
 /// The fight: the tank's integrity, the raider bands' minds, the rounds in the air, the score.
 #[derive(Resource, Clone, Debug)]
 pub struct Battle {
@@ -327,6 +338,9 @@ pub struct Battle {
     pub kills: u32,
     /// See `kills`.
     pub losses: u32,
+    /// Our men's hits on raiders since [`crate::systems::jobs`] last took them: who fired, the raider's health at the
+    /// full, whether he fell (js combat.js:53 and :77, `giveXp` for a hit and a kill).
+    pub xp: Vec<XpHit>,
     /// Rounds fired and rounds that hit, all sides.
     pub shots: u32,
     /// See `shots`.
@@ -477,6 +491,7 @@ impl Battle {
             t: 0.0,
             kills: 0,
             losses: 0,
+            xp: Vec::new(),
             shots: 0,
             hits: 0,
             board: Vec::new(),
@@ -1668,6 +1683,7 @@ impl Battle {
                     return;
                 }
                 m.hp -= round.damage;
+                let max_hp = m.max_hp;
                 m.morale -= r.ai.morale.hit * (round.damage / m.max_hp.max(1.0));
                 m.calm = 0.0;
                 let dead = !m.alive();
@@ -1677,6 +1693,9 @@ impl Battle {
                     self.fallen(r.ai, inf, s, i);
                 }
                 let side = inf.squads[s].side;
+                if side == Side::Raider && round.side == Side::Player {
+                    self.xp.push(XpHit { by: round.by, foe_hp: max_hp, kill: dead });
+                }
                 match side {
                     Side::Raider => {
                         if dead {

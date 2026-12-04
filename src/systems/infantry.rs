@@ -248,6 +248,8 @@ pub struct Soldier {
     pub aboard: Aboard,
     /// The transport he rides is under way: he aims worse (js unitstep.js:694, `rideOn.moving`).
     pub rolling: bool,
+    /// Ours: his level and experience in his Job, and his trade's state ([`crate::systems::jobs`]).
+    pub job: crate::systems::jobs::JobState,
 }
 
 /// Where a man is carried (phase 6, slice 4; js `m.inside`, `m.rideOn` at 35266ce).
@@ -711,6 +713,7 @@ impl Soldier {
             march_k: 1.0,
             aboard: Aboard::Foot,
             rolling: false,
+            job: Default::default(),
         }
     }
 
