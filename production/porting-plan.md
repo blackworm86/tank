@@ -608,6 +608,12 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     da 224 m si genera in 354 ms, 61.650 mattoni, 63,3 MiB; la conca da 192 m in 295 ms, 44.890 mattoni, 46,1 MiB.
     Frame medio 3,4-4,1 ms. Attenzione: 61.650 mattoni sono il 94 % di `brick_capacity` (65.536): con gli edifici e
     gli alberi (9c, 9d) una mappa da 224 m non ci starà; servirà alzarla (128 MiB) o il direttore sceglierà.
+- **Campagna (a): la regione** (porting campagna, 2026-12-04). `src/campaign/`: la regione di `campaign.js` e
+  `territory.js` (settori, strade, fronte dell'Orda, fazioni con zone, ambizioni, orologi, guerre, gesta),
+  la schermata "LA RITIRATA" (G la apre in gioco, 1-9 o un clic per partire), il viaggio, la corsa salvata in
+  `saves/run.toml` (`--run`; ogni settore riparte con il suo seme). Missioni in `data/base/missions.toml`. Prova:
+  `--campaign <dir>` gira da sola, viaggia, rilegge il salvataggio uguale e scatta
+  `porting-campagna-a-regione.png` e `-a-settore.png`.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

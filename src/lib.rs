@@ -5,6 +5,7 @@
 //! [`core`] (nucleo), [`world`] (mondo), [`systems`] (sistemi), [`content`] (contenuti) and [`presentation`]
 //! (presentazione). The game values live in config/game.toml ([`config`]).
 
+pub mod campaign;
 pub mod config;
 pub mod content;
 pub mod core;
@@ -39,6 +40,7 @@ pub fn build_app(config: GameConfig, mode: RunMode, seed: GameSeed, root: &Path)
     );
     add_simulation(&mut app, config, mode, seed);
     app.add_plugins(presentation::PresentationPlugin);
+    app.add_plugins(campaign::CampaignPlugin);
     app
 }
 

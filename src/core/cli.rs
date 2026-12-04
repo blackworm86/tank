@@ -36,6 +36,11 @@ pub struct Cli {
     /// `--map <dir>` with its picks (porting phase 9): generate a big map by the JS's rules, two screenshots of it into
     /// the folder (from high up and from the start's corner), exit. The picks work in play too.
     pub map: MapArgs,
+    /// `--run`: play the campaign (porting P7-P8): the saved run picked up where it was saved, or a new one.
+    pub run: bool,
+    /// `--campaign <dir>`: start a new campaign in that folder (its save there), take screenshots of the region and of
+    /// the first sector entered, print the save checked back, exit (porting P7-P8).
+    pub campaign: Option<PathBuf>,
 }
 
 /// `--map <dir>` and the picks of the map: `--biome <id>`, `--layout <id>`, `--geo <id>[,<id>]`, `--shape <id>`,
@@ -67,11 +72,11 @@ impl MapArgs {
 
 impl Cli {
     /// How to call the game.
-    pub const USAGE: &'static str = "usage: rustline [--config <file>] [--smoke | --shot <file.png> | --collapse <folder> [--case <name>] | --squad <folder> | --mission <folder> | --fx <folder> | --ai <folder> | --map <folder>] [--biome <id>] [--layout <id>] [--geo <id>[,<id>]] [--shape <id>] [--size <m>] [--seed <n>]";
+    pub const USAGE: &'static str = "usage: rustline [--config <file>] [--smoke | --shot <file.png> | --collapse <folder> [--case <name>] | --squad <folder> | --mission <folder> | --fx <folder> | --ai <folder> | --map <folder> | --run | --campaign <folder>] [--biome <id>] [--layout <id>] [--geo <id>[,<id>]] [--shape <id>] [--size <m>] [--seed <n>]";
 
     /// Reads the arguments after the program name.
     pub fn parse(args: &[String]) -> Result<Self, String> {
-        let mut cli = Cli { config_path: None, smoke: false, shot: None, collapse: None, case: None, squad: None, mission: None, fx: None, ai: None, map: MapArgs::default() };
+        let mut cli = Cli { config_path: None, smoke: false, shot: None, collapse: None, case: None, squad: None, mission: None, fx: None, ai: None, map: MapArgs::default(), run: false, campaign: None };
         let mut it = args.iter();
         while let Some(a) = it.next() {
             match a.as_str() {
@@ -91,10 +96,12 @@ impl Cli {
                 "--shape" => cli.map.shape = Some(it.next().ok_or("--shape needs a name")?.clone()),
                 "--size" => cli.map.size = Some(it.next().ok_or("--size needs metres")?.parse().map_err(|_| "--size needs whole metres")?),
                 "--seed" => cli.map.seed = Some(it.next().ok_or("--seed needs a number")?.parse().map_err(|_| "--seed needs a whole number")?),
+                "--run" => cli.run = true,
+                "--campaign" => cli.campaign = Some(it.next().ok_or("--campaign needs a folder")?.into()),
                 other => return Err(format!("unknown argument '{other}'")),
             }
         }
-        if u8::from(cli.smoke) + u8::from(cli.shot.is_some()) + u8::from(cli.collapse.is_some()) + u8::from(cli.squad.is_some()) + u8::from(cli.mission.is_some()) + u8::from(cli.fx.is_some()) + u8::from(cli.ai.is_some()) + u8::from(cli.map.dir.is_some()) > 1 {
+        if u8::from(cli.smoke) + u8::from(cli.shot.is_some()) + u8::from(cli.collapse.is_some()) + u8::from(cli.squad.is_some()) + u8::from(cli.mission.is_some()) + u8::from(cli.fx.is_some()) + u8::from(cli.ai.is_some()) + u8::from(cli.map.dir.is_some()) + u8::from(cli.run) + u8::from(cli.campaign.is_some()) > 1 {
             return Err("--smoke, --shot, --collapse, --squad, --mission, --fx and --ai are different runs: pick one".into());
         }
         if cli.case.is_some() && cli.collapse.is_none() {
@@ -292,5 +299,16 @@ mod tests {
         assert!(Cli::parse(&args(&["--map", "out", "--ai", "x"])).is_err());
         assert!(Cli::parse(&args(&["--size", "big"])).is_err());
         assert!(Cli::parse(&args(&["--biome", "ash"])).unwrap().map.any());
+    }
+
+    #[test]
+    fn the_campaign_flags_are_play_and_one_run_only() {
+        let cli = Cli::parse(&args(&["--run"])).unwrap();
+        assert!(cli.run);
+        assert_eq!(RunMode::from_cli(&cli, &run_cfg()), RunMode::Play);
+        let cli = Cli::parse(&args(&["--campaign", "out"])).unwrap();
+        assert_eq!(cli.campaign, Some(PathBuf::from("out")));
+        assert!(Cli::parse(&args(&["--run", "--mission", "x"])).is_err());
+        assert!(Cli::parse(&args(&["--campaign"])).is_err());
     }
 }
