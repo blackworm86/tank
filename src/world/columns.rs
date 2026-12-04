@@ -9,8 +9,9 @@ use serde::Deserialize;
 
 use super::{
     brickmap::{B, BrickmapError, VoxelWorld},
+    biome::BiomeGround,
     materials::GroundIds,
-    noise::fbm,
+    noise::{fbm, smooth},
     relief::Relief,
 };
 
@@ -47,6 +48,8 @@ struct Column {
     water: usize,
     slope_m: f32,
     sandy: bool,
+    /// Under a patch of dry grass (a biome map only): 0 none, 1 its edge, 2 its heart.
+    grass: u8,
     /// The water level here, metres (negative: none).
     wt: f32,
 }
@@ -65,6 +68,10 @@ fn ground_at(r: &Relief, x: f32, z: f32) -> f32 {
 
 /// Writes the voxel world of a relief: `dims` voxels of `voxel_m` metres, at most `capacity` bricks.
 ///
+/// `biome` (phase 9b, a biome map): the top voxel of open soil and sand under a patch of dry grass is GRASS where
+/// js/ground.js `groundPaint` mixes most of its grass tint in (`smooth(0.42, 0.62, fbm(x / 9, z / 9, 502, 3))` over
+/// 0.6) and GRASS_THIN on the patch's edge (over 0.2), and the soil under the water is MUD. `None` keeps the P1 test map's columns.
+///
 /// Cells are written whole: a cell under every one of its columns' soil holds only bedrock and strata, the same in
 /// every column, so it is filled by rows; the others are filled voxel by voxel.
 pub fn build(
@@ -74,13 +81,14 @@ pub fn build(
     dims: [usize; 3],
     voxel_m: f32,
     capacity: u32,
+    biome: Option<BiomeGround>,
 ) -> Result<VoxelWorld, BrickmapError> {
     let mut w = VoxelWorld::new(dims, capacity)?;
     let cd = w.cdims();
     let top = dims[1];
     let to_vox = |m: f32| ((m / voxel_m).round().max(0.0) as usize).min(top);
     let strata = |ym: f32| if (ym.floor() as i32).rem_euclid(cfg.strata_band_m) < cfg.strata_red_m { ids.red } else { ids.rock };
-    let mut cols = [Column { ground: 0, water: 0, slope_m: 0.0, sandy: false, wt: -1.0 }; B * B];
+    let mut cols = [Column { ground: 0, water: 0, slope_m: 0.0, sandy: false, grass: 0, wt: -1.0 }; B * B];
     let mut mats = [0u8; B * B * B];
     for cz in 0..cd[2] {
         for cx in 0..cd[0] {
@@ -101,7 +109,9 @@ pub fn build(
                     let water = if wt >= 0.0 { to_vox(wt) } else { 0 };
                     let sandy = fbm(f64::from(xm) / cfg.sandy_scale_m, f64::from(zm) / cfg.sandy_scale_m, r.ns + 11, 2)
                         < cfg.sandy_below;
-                    cols[lx + B * lz] = Column { ground, water, slope_m, sandy, wt };
+                    let patch = if biome.is_some() { smooth(0.42, 0.62, fbm(f64::from(xm) / 9.0, f64::from(zm) / 9.0, 502, 3)) } else { 0.0 };
+                    let grass = if patch > 0.6 { 2 } else { u8::from(patch > 0.2) };
+                    cols[lx + B * lz] = Column { ground, water, slope_m, sandy, grass, wt };
                     lowest = lowest.min(ground);
                     highest = highest.max(ground.max(water));
                 }
@@ -127,7 +137,7 @@ pub fn build(
                         for ly in 0..B {
                             for lx in 0..B {
                                 let c = cols[lx + B * lz];
-                                mats[lx + B * (ly + B * lz)] = voxel(c, y0 + ly, voxel_m, cfg, ids, &strata);
+                                mats[lx + B * (ly + B * lz)] = voxel(c, y0 + ly, voxel_m, cfg, ids, biome, &strata);
                             }
                         }
                     }
@@ -141,7 +151,7 @@ pub fn build(
 }
 
 /// The material of voxel `y` of a column (js/world.js `wgColumns`, in metres).
-fn voxel(c: Column, y: usize, voxel_m: f32, cfg: &ColumnsCfg, ids: GroundIds, strata: &impl Fn(f32) -> u8) -> u8 {
+fn voxel(c: Column, y: usize, voxel_m: f32, cfg: &ColumnsCfg, ids: GroundIds, biome: Option<BiomeGround>, strata: &impl Fn(f32) -> u8) -> u8 {
     if y >= c.ground {
         return if y < c.water { ids.water } else { 0 };
     }
@@ -152,10 +162,13 @@ fn voxel(c: Column, y: usize, voxel_m: f32, cfg: &ColumnsCfg, ids: GroundIds, st
     if ym < cfg.bed_m {
         ids.bed
     } else if ym >= h - cfg.top_m {
+        let top = y + 1 == c.ground;
         if wet && h < c.wt {
-            ids.dirt // under the water
+            biome.map_or(ids.dirt, |b| b.mud) // under the water
         } else if rocky {
             strata(ym)
+        } else if let (true, 1.., Some(b)) = (top, c.grass, biome) {
+            if c.grass == 2 { b.grass } else { b.grass_thin }
         } else if wet && h <= c.wt + cfg.beach_m {
             ids.sand // a beach
         } else if c.sandy {
@@ -205,7 +218,7 @@ mod tests {
 
     /// 16 m square, 24 m tall.
     fn world(r: &Relief) -> VoxelWorld {
-        build(r, &cfg(), IDS, [64, 96, 64], 0.25, 4096).unwrap()
+        build(r, &cfg(), IDS, [64, 96, 64], 0.25, 4096, None).unwrap()
     }
 
     #[test]

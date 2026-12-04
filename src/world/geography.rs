@@ -32,6 +32,58 @@ pub struct BiomeDef {
     pub mountains: f64,
     /// How readily its bare ground carries a fire (js/fire.js groundFuel).
     pub fuel: f64,
+    /// The sky and the fog, 0xRRGGBB.
+    pub sky: u32,
+    /// The light from the sky, 0xRRGGBB.
+    pub hemi_sky: u32,
+    /// The light from the ground, 0xRRGGBB.
+    pub hemi_ground: u32,
+    /// The sky light's strength.
+    pub hemi_k: f64,
+    /// The sun's colour, 0xRRGGBB.
+    pub sun_color: u32,
+    /// The sun's strength.
+    pub sun_k: f64,
+    /// The water's colour, 0xRRGGBB.
+    pub water_color: u32,
+    /// How opaque the water is.
+    pub water_alpha: f64,
+    /// The ground's grass tint (js/ground.js groundPaint), 0xRRGGBB.
+    pub tint_grass: u32,
+    /// How much of the grass tint.
+    pub tint_grass_k: f64,
+    /// The ground's mud tint (js/ground.js groundPaint), 0xRRGGBB.
+    pub tint_mud: u32,
+    /// How much of the mud tint.
+    pub tint_mud_k: f64,
+    /// The ground's rock tint (js/ground.js groundPaint), 0xRRGGBB.
+    pub tint_rock: u32,
+    /// How much of the rock tint.
+    pub tint_rock_k: f64,
+    /// The ground's road tint (js/ground.js groundPaint), 0xRRGGBB.
+    pub tint_road: u32,
+    /// How much of the road tint.
+    pub tint_road_k: f64,
+    /// The ground's dirt tint (js/ground.js groundPaint), 0xRRGGBB.
+    pub tint_dirt: u32,
+    /// How much of the dirt tint.
+    pub tint_dirt_k: f64,
+    /// The trees: below the first share conifers, below the second broadleaves, the rest dead (js/terrain.js).
+    pub trees: [f64; 2],
+    /// The conifers' colours.
+    pub conifer: Vec<u32>,
+    /// The broadleaves' colours.
+    pub leaf: Vec<u32>,
+    /// The dead trees' colours.
+    pub dead: Vec<u32>,
+    /// The grass tufts' colours.
+    pub tuft: Vec<u32>,
+    /// Grass tufts, times config.js `grass_tufts`.
+    pub tufts: f64,
+    /// Mud patches, times config.js `mud_patches`.
+    pub mud_k: f64,
+    /// Snow on the roofs (js/view.js).
+    pub snow: bool,
 }
 
 /// A zone layout's map preset (js/content/base/lands.js `registerLayout`): entry `layout.<id>`.
@@ -469,7 +521,40 @@ pub(crate) mod tests {
 
     /// The `[map]` the shipped data give (data/base/rules/world.toml, data/base/lands.toml).
     pub(crate) fn map_cfg() -> MapCfg {
-        let b = |id: &str, mesa, lakes, forest, mountains, fuel| BiomeDef { id: id.into(), mesa, lakes, forest, mountains, fuel };
+        let b = |id: &str, mesa, lakes, forest, mountains, fuel| BiomeDef {
+            id: id.into(),
+            mesa,
+            lakes,
+            forest,
+            mountains,
+            fuel,
+            sky: 0xdcc6a0,
+            hemi_sky: 0xffeedd,
+            hemi_ground: 0x5e5238,
+            hemi_k: 1.35,
+            sun_color: 0xfff0d8,
+            sun_k: 2.5,
+            water_color: 0x4a6a5a,
+            water_alpha: 0.84,
+            tint_grass: 0xd8b47a,
+            tint_grass_k: 0.78,
+            tint_mud: 0x8a6a4a,
+            tint_mud_k: 0.45,
+            tint_rock: 0xb27a58,
+            tint_rock_k: 0.3,
+            tint_road: 0xb8a080,
+            tint_road_k: 0.12,
+            tint_dirt: 0xcfa26a,
+            tint_dirt_k: 0.55,
+            trees: [0.04, 0.42],
+            conifer: vec![0x4a5232],
+            leaf: vec![0x7d7440],
+            dead: vec![0x7a6a58],
+            tuft: vec![0xc8b070],
+            tufts: 0.45,
+            mud_k: 0.3,
+            snow: false,
+        };
         let l = |id: &str, forest_k, ruins_k, rocks_k| LayoutDef { id: id.into(), forest_k, ruins_k, rocks_k };
         MapCfg {
             wall_height_m: 14.0,

@@ -639,6 +639,19 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   - **Non ancora**: danni ai componenti ed equipaggio, calore della coassiale, posture, gradi, mestieri, formazione,
     presidio, coperchio 3D della nebbia, radar, effetti dei sistemi attivi, armi pesanti, scheda Caserma, showcase 3D.
   - **Da sistemare a parte**: `tests/content.rs` `a_rule_in_both_places…` fallisce già su 35266ce.
+- **Fase 9b, i biomi** (2026-12-04, sessione "porting-mappe"; regole di js/ground.js `groundPaint` e
+  js/content/base/lands.js al commit **35266ce**). Deserto, bosco, ghiaccio e cenere colorano il terreno:
+  - i colori di ogni bioma (`biome.*` in `data/base/lands.toml`: cielo, luce, acqua, tinte di erba, fango, roccia,
+    strada e terra) e il calcolo delle tinte in luce lineare come il JS (`src/world/biome.rs`);
+  - tre materiali nuovi in `config/game.toml`: GRASS (cuore delle chiazze d'erba), GRASS_THIN (il loro bordo, metà
+    della tinta), MUD (il fondo sotto l'acqua); le chiazze vengono dallo stesso rumore del JS (`src/world/columns.rs`);
+  - il colore dell'acqua e il cielo (anche la nebbia) del bioma.
+  - Non ancora portati: il colore e la forza del sole e della luce del cielo (serve il renderer della sessione
+    principale), la tinta per quota e l'ombra al piede e al bordo delle rupi (renderer), la neve sui tetti (con gli
+    edifici di 9c), i ciuffi d'erba e le macchie di fango. La terra prende la media delle sue chiazze, quindi la sabbia
+    resta un po' più arancio che nel JS.
+  - Prova: suite `fast` verde, `validate.py` 0 errori; screenshot `production/qa/evidence/porting-mappe-b-biomi.png`
+    (i quattro biomi, fiume largo, seme 1955) e `porting-mappe-b-confronto-js.png` (ghiaccio, JS accanto a Rust).
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

@@ -303,6 +303,31 @@ color = 0x3d6e8c
 hp = 0.0
 armor_mm = 50.0
 
+# Porting phase 9b: the biomes' grass patches and the muddy bed under water (src/world/biome.rs tints them per biome;
+# the colours here are the desert's). They are soil: the DIRT's integrity, armour and fuel.
+[[material]]
+id = 8
+name = "GRASS"
+color = 0xb98c58
+hp = 6.0
+armor_mm = 8.0
+fuel = 0.35
+
+[[material]]
+id = 9
+name = "MUD"
+color = 0x5c4330
+hp = 6.0
+armor_mm = 8.0
+
+[[material]]
+id = 10
+name = "GRASS_THIN"
+color = 0xab7c4f
+hp = 6.0
+armor_mm = 8.0
+fuel = 0.35
+
 # P3: the built materials (built = true: they stand only while the statics hold them). spike.toml [[material]], id =
 # 16 + FM index: da structs.js FMCOL, FMW (weight), FMC (load), FMM (moment), FMS (span_m), FMHP (hp), FMARM (armor_mm),
 # FMSOFT (soft), rubbleOf (rubble), FMBEND (bend) @fc9b0d0, values per cell copied 1:1 (the JS fine cell is 25 cm).

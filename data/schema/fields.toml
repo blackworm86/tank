@@ -7597,3 +7597,168 @@ desc = "done from the start (reach the exit)"
 ["mission.exit_only"]
 type = "bool"
 desc = "only the exit lets the tank leave"
+
+# Porting phase 9b: the biomes' look (js/content/base/lands.js @35266ce)
+["biome.sky"]
+type = "int"
+min = 0
+max = 16777215
+step = 1
+desc = "the sky and the fog, 0xRRGGBB"
+
+["biome.hemi_sky"]
+type = "int"
+min = 0
+max = 16777215
+step = 1
+desc = "the light from the sky, 0xRRGGBB"
+
+["biome.hemi_ground"]
+type = "int"
+min = 0
+max = 16777215
+step = 1
+desc = "the light from the ground, 0xRRGGBB"
+
+["biome.hemi_k"]
+type = "float"
+min = 0
+max = 4
+step = 0.05
+desc = "the sky light's strength"
+
+["biome.sun_color"]
+type = "int"
+min = 0
+max = 16777215
+step = 1
+desc = "the sun's colour, 0xRRGGBB"
+
+["biome.sun_k"]
+type = "float"
+min = 0
+max = 5
+step = 0.05
+desc = "the sun's strength"
+
+["biome.water_color"]
+type = "int"
+min = 0
+max = 16777215
+step = 1
+desc = "the water's colour, 0xRRGGBB"
+
+["biome.water_alpha"]
+type = "float"
+min = 0
+max = 1
+step = 0.01
+desc = "how opaque the water is"
+
+["biome.tint_grass"]
+type = "int"
+min = 0
+max = 16777215
+step = 1
+desc = "the ground's grass tint, 0xRRGGBB"
+
+["biome.tint_grass_k"]
+type = "float"
+min = 0
+max = 1
+step = 0.01
+desc = "how much of the grass tint"
+
+["biome.tint_mud"]
+type = "int"
+min = 0
+max = 16777215
+step = 1
+desc = "the ground's mud tint, 0xRRGGBB"
+
+["biome.tint_mud_k"]
+type = "float"
+min = 0
+max = 1
+step = 0.01
+desc = "how much of the mud tint"
+
+["biome.tint_rock"]
+type = "int"
+min = 0
+max = 16777215
+step = 1
+desc = "the ground's rock tint, 0xRRGGBB"
+
+["biome.tint_rock_k"]
+type = "float"
+min = 0
+max = 1
+step = 0.01
+desc = "how much of the rock tint"
+
+["biome.tint_road"]
+type = "int"
+min = 0
+max = 16777215
+step = 1
+desc = "the ground's road tint, 0xRRGGBB"
+
+["biome.tint_road_k"]
+type = "float"
+min = 0
+max = 1
+step = 0.01
+desc = "how much of the road tint"
+
+["biome.tint_dirt"]
+type = "int"
+min = 0
+max = 16777215
+step = 1
+desc = "the ground's dirt tint, 0xRRGGBB"
+
+["biome.tint_dirt_k"]
+type = "float"
+min = 0
+max = 1
+step = 0.01
+desc = "how much of the dirt tint"
+
+["biome.trees"]
+type = "list"
+desc = "[share of conifers, share of living trees] (js/trees.js)"
+
+["biome.conifer"]
+type = "list"
+desc = "the conifer colours, 0xRRGGBB each"
+
+["biome.leaf"]
+type = "list"
+desc = "the leaf colours, 0xRRGGBB each"
+
+["biome.dead"]
+type = "list"
+desc = "the dead colours, 0xRRGGBB each"
+
+["biome.tuft"]
+type = "list"
+desc = "the tuft colours, 0xRRGGBB each"
+
+["biome.tufts"]
+type = "float"
+min = 0
+max = 3
+step = 0.05
+desc = "grass tufts, times grass_tufts"
+
+["biome.mud_k"]
+type = "float"
+min = 0
+max = 2
+step = 0.05
+desc = "mud patches, times mud_patches"
+
+["biome.snow"]
+type = "bool"
+desc = "snow on the roofs"

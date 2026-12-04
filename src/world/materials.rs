@@ -133,6 +133,13 @@ impl MaterialTable {
         std::array::from_fn(|i| self.slots[i].as_ref().is_some_and(|d| d.bend))
     }
 
+    /// Sets the sRGB colour of material `id` (a biome's tint, phase 9b); an id with no material is left as it is.
+    pub fn set_color(&mut self, id: u8, color: u32) {
+        if let Some(d) = self.slots[id as usize].as_mut() {
+            d.color = color;
+        }
+    }
+
     /// The sRGB colour of every id (magenta where no material is defined, so a missing one shows).
     pub fn colors(&self) -> [u32; 256] {
         let mut out = [0xff00ff; 256];
