@@ -52,8 +52,8 @@ fn rules(cfg: &GameConfig) -> Rules<'_> {
 fn field(cfg: &GameConfig, tank_at: Vec2, hull: Vec2) -> (Infantry, Battle, Tank) {
     let inf = Infantry {
         squads: vec![
-            Squad { side: Side::Player, soldiers: vec![Soldier::new(0, Vec2::new(50.0, 50.0), 1.0, 0.0, cfg.infantry.hp)], order: None },
-            Squad { side: Side::Raider, soldiers: Vec::new(), order: None },
+            Squad::new(Side::Player, vec![Soldier::new(0, Vec2::new(50.0, 50.0), 1.0, 0.0, cfg.infantry.hp)]),
+            Squad::new(Side::Raider, Vec::new()),
         ],
         nav: NavGrid::flat(200, 1.0),
         selected: None,

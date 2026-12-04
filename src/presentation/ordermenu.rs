@@ -250,7 +250,7 @@ pub fn draw_order_menu(
     if let Some(k) = pick {
         menu.swallow = true;
         let s = m.squad;
-        let name = format!("Squadra {}", s + 1);
+        let name = inf.as_ref().and_then(|i| i.squads.get(s)).map_or_else(|| format!("Squadra {}", s + 1), |q| q.name.clone());
         match m.items[k].act {
             OrderAct::Follow => {
                 follow.set(s, true);
@@ -294,7 +294,8 @@ pub fn draw_order_menu(
     // The drawing (js `drawMenu`).
     let mc = sq_color(m.squad);
     p.rrect(m.x, m.y, W, h, 7.0, Some(rgba(18, 14, 11, 0.94)), Some(hc::EDGE));
-    p.text(format!("Squadra {}", m.squad + 1), m.x + 12.0, m.y + 14.0, 13.0, hc::GOLD, Align::Left);
+    let title = inf.as_ref().and_then(|i| i.squads.get(m.squad)).map_or_else(|| format!("Squadra {}", m.squad + 1), |q| q.name.clone());
+    p.text(title, m.x + 12.0, m.y + 14.0, 13.0, hc::GOLD, Align::Left);
     p.text("Tab · Invio · Esc", m.x + W - 10.0, m.y + 14.0, 11.0, hc::DIM, Align::Right);
     p.fill_rect(m.x, m.y + 4.0, 3.0, HEAD - 8.0, mc);
     let fy = m.y + h - (FOOT + lines.saturating_sub(2) as f32 * 13.0);

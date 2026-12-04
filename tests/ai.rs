@@ -16,7 +16,7 @@ use rustline::{
     systems::{
         ai::{BandState, Contact, NoiseKind, Part, Phase},
         combat::{Battle, Rules},
-        infantry::{Infantry, Side, Soldier, Squad},
+        infantry::{Infantry, Posture, Side, Soldier, Squad},
         pathing::NavGrid,
         tank::{Ground, Tank},
     },
@@ -51,8 +51,8 @@ fn setup(cfg: &GameConfig, ours: Vec2) -> (Infantry, Battle, Tank) {
     };
     let inf = Infantry {
         squads: vec![
-            Squad { side: Side::Player, soldiers: vec![man(ours)], order: None },
-            Squad { side: Side::Raider, soldiers: BAND.iter().map(|&p| man(p)).collect(), order: None },
+            Squad::new(Side::Player, vec![man(ours)]),
+            Squad::new(Side::Raider, BAND.iter().map(|&p| man(p)).collect()),
         ],
         nav: NavGrid::flat(200, 1.0),
         selected: None,
@@ -560,4 +560,116 @@ fn our_men_fire_on_the_raider_called_for_fire_before_a_nearer_one() {
         "the shipped callfire_k makes him the nearer"
     );
     assert!(to.distance(called) < 3.0, "the called raider first: {to}");
+}
+
+/// Seconds into the fight of our side's first round, stepping up to `secs` (a tracer lives tracer_s: caught as fired).
+fn our_first_shot(cfg: &GameConfig, inf: &mut Infantry, b: &mut Battle, tank: &Tank, secs: f32) -> Option<f32> {
+    let r = rules(cfg);
+    (1..=(secs / DT) as usize).find_map(|k| {
+        b.step(&r, inf, tank, None, DT);
+        b.tracers.iter().any(|t| t.side == Side::Player).then_some(k as f32 * DT)
+    })
+}
+
+#[test]
+fn a_squad_told_not_to_fire_never_fires_and_a_normal_one_does() {
+    // Arrange: our man 15 m from the band, his weapon ready; the band does not fire.
+    let cfg = shipped_config();
+    let ours = BAND[0] + Vec2::new(0.0, 15.0);
+    assert!(cfg.role[0].range_m > 15.0, "his rifle reaches the band");
+    for (posture, fires) in [(Posture::Silent, false), (Posture::Normal, true), (Posture::Aggressive, true)] {
+        let (mut inf, mut b, tank) = setup(&cfg, ours);
+        inf.squads[0].posture = posture;
+        inf.squads[0].soldiers[0].cool = 0.0;
+        // Act
+        let shot = our_first_shot(&cfg, &mut inf, &mut b, &tank, 3.0);
+        // Assert: Non sparare holds its fire (js squads.js ROES hold), the others fire at will.
+        assert_eq!(shot.is_some(), fires, "{posture:?}: {shot:?}");
+    }
+}
+
+#[test]
+fn a_cautious_squad_answers_only_for_posture_memory_after_it_is_hit() {
+    // Arrange: our man 15 m from the band, Prudente, his weapon ready, tough enough to live through a few hits.
+    let cfg = shipped_config();
+    let ours = BAND[0] + Vec2::new(0.0, 15.0);
+    let (mut inf, mut b, tank) = setup(&cfg, ours);
+    inf.squads[0].posture = Posture::Cautious;
+    let me = &mut inf.squads[0].soldiers[0];
+    (me.cool, me.hp, me.max_hp) = (0.0, 1e6, 1e6);
+    // Act: 3 s with nobody firing at him.
+    let unprovoked = our_first_shot(&cfg, &mut inf, &mut b, &tank, 3.0);
+    // Assert: not shot at, he holds (js ROES return).
+    assert_eq!(unprovoked, None, "Prudente, not shot at");
+
+    // Arrange: one raider fires on him till a round hits; then the band falls silent again.
+    let r = rules(&cfg);
+    inf.squads[1].soldiers[0].cool = 0.0;
+    let mut hit = false;
+    for _ in 0..(20.0 / DT) as usize {
+        b.step(&r, &mut inf, &tank, None, DT);
+        assert!(!b.tracers.iter().any(|t| t.side == Side::Player) || hit, "he fires only once he is hit");
+        hit |= inf.squads[0].soldiers[0].hp < 1e6;
+        if hit {
+            break;
+        }
+    }
+    assert!(hit, "a raider's round hits him within 20 s");
+    for m in &mut inf.squads[1].soldiers {
+        m.cool = 1e9;
+    }
+    inf.squads[0].soldiers[0].sup = 0.0;
+    // Act
+    let answer = our_first_shot(&cfg, &mut inf, &mut b, &tank, cfg.infantry.posture_memory_s * 0.5);
+    // Assert: hit, he answers.
+    assert!(answer.is_some(), "Prudente answers the fire within posture_memory");
+
+    // Arrange: his weapon kept from firing past posture_memory with no new hit.
+    inf.squads[0].soldiers[0].cool = 1e9;
+    run(&cfg, &mut inf, &mut b, &tank, cfg.infantry.posture_memory_s);
+    inf.squads[0].soldiers[0].cool = 0.0;
+    inf.squads[0].soldiers[0].sup = 0.0;
+    // Act
+    let later = our_first_shot(&cfg, &mut inf, &mut b, &tank, 2.0);
+    // Assert: the memory over, he holds again.
+    assert_eq!(later, None, "posture_memory past: Prudente holds again");
+}
+
+#[test]
+fn a_squad_moving_stealthily_is_only_suspected_beyond_notice_k_as_one_on_recon() {
+    // Arrange: our man standing a metre beyond notice_k of the band's sight, his squad Prudente (Furtiva).
+    let cfg = shipped_config();
+    let far = cfg.ai.notice_k * cfg.ai.sight_m + 1.0;
+    let (mut inf, mut b, tank) = setup(&cfg, BAND[0] + Vec2::new(0.0, far));
+    inf.squads[0].posture = Posture::Cautious;
+    // Act
+    run(&cfg, &mut inf, &mut b, &tank, 1.0);
+    // Assert: a stealthy man (js squads.js stealthy) is a glimpse, not a contact.
+    assert_eq!(b.bands[0].state, BandState::Suspicious, "a stealthy man at {far} m");
+
+    // Arrange: the same, Normale (Di corsa).
+    let (mut inf, mut b, tank) = setup(&cfg, BAND[0] + Vec2::new(0.0, far));
+    inf.squads[0].posture = Posture::Normal;
+    // Act
+    run(&cfg, &mut inf, &mut b, &tank, 1.0);
+    // Assert: standing and running about, he is seen.
+    assert_eq!(b.bands[0].state, BandState::Engaged, "a running man at {far} m");
+}
+
+#[test]
+fn a_cautious_squad_answers_after_a_vehicles_blast_hurts_one_of_its_men() {
+    // Arrange: our man 15 m from the band, Prudente, his weapon ready; nobody has hurt him.
+    let cfg = shipped_config();
+    let ours = BAND[0] + Vec2::new(0.0, 15.0);
+    let (mut inf, mut b, tank) = setup(&cfg, ours);
+    inf.squads[0].posture = Posture::Cautious;
+    let me = &mut inf.squads[0].soldiers[0];
+    (me.cool, me.hp, me.max_hp) = (0.0, 1e6, 1e6);
+    // Act: a shell of the Horde's bursts beside him (P15 (c), Battle::blast_side).
+    b.blast_side(&cfg.ai, &mut inf, Side::Player, Vec3::new(ours.x + 1.0, 1.5, ours.y), 4.0, 50.0, BAND[0]);
+    inf.squads[0].soldiers[0].sup = 0.0;
+    let answer = our_first_shot(&cfg, &mut inf, &mut b, &tank, 2.0);
+    // Assert: hurt, he answers (js combat.js attackedT).
+    assert!(inf.squads[0].soldiers[0].hp < 1e6, "the blast hurt him");
+    assert!(answer.is_some(), "Prudente answers a blast as a round");
 }

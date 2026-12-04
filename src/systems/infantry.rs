@@ -57,6 +57,12 @@ pub struct InfantryCfg {
     pub speed: f32,
     /// See `speed`.
     pub run_k: f32,
+    /// The share of the walking speed a stealthy squad moves at (js `stealth_speed`).
+    pub stealth_k: f32,
+    /// A running man's aim on the move, × (js `run_acc`).
+    pub run_acc: f32,
+    /// Seconds a squad Prudente answers the fire after one of its men was hit (js `posture_memory`).
+    pub posture_memory_s: f32,
     /// Speed share in a ford.
     pub ford_k: f32,
     /// Where the squad starts: metres behind the tank; the spiral's first radius and its growth a soldier; the most
@@ -196,6 +202,89 @@ pub enum Side {
     Raider,
 }
 
+/// When a squad of ours opens fire (js squads.js `ROES`). An ordered target is always fired on (the attack order).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Roe {
+    /// At every foe in reach ("Fuoco libero").
+    Free,
+    /// Only within `posture_memory_s` of a hit taken ("Rispondi al fuoco").
+    Return,
+    /// Never on its own ("Fuoco trattenuto").
+    Hold,
+}
+
+/// How a squad's men move (js squads.js `GAITS`, iteration 114: run or stealth).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gait {
+    /// Faster by `run_k`, a worse aim on the move (`run_acc`).
+    Run,
+    /// Slower by `stealth_k`; the raiders only glimpse them beyond `notice_k` of their sight until they fire.
+    Stealth,
+}
+
+impl Gait {
+    /// The card's tag and its colour (js `GAITS` short, col).
+    pub fn tag(self) -> (&'static str, &'static str) {
+        match self {
+            Gait::Run => ("CORSA", "#9fe3a0"),
+            Gait::Stealth => ("FURTIVA", "#9fd8ff"),
+        }
+    }
+}
+
+/// A squad's posture (js squads.js `POSTURES`, iterations 115 and 120): one setting in place of the rules of
+/// engagement and the gait.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Posture {
+    /// "Prudente": stealthy, fires only when fired on.
+    Cautious,
+    /// "Normale": runs, fires at will.
+    #[default]
+    Normal,
+    /// "Aggressiva": runs, fires at will (an order on the ground is an assault, with the full order menu).
+    Aggressive,
+    /// "Non sparare": stealthy, fires only at a target it is ordered to attack.
+    Silent,
+}
+
+impl Posture {
+    /// The postures in the order X and the card cycle them.
+    pub const ALL: [Posture; 4] = [Posture::Cautious, Posture::Normal, Posture::Aggressive, Posture::Silent];
+
+    /// The next posture (js `nextOf(POSTURES, ...)`).
+    pub fn next(self) -> Self {
+        let i = Self::ALL.iter().position(|&p| p == self).unwrap_or(1);
+        Self::ALL[(i + 1) % Self::ALL.len()]
+    }
+
+    /// Its rules of engagement.
+    pub fn roe(self) -> Roe {
+        match self {
+            Posture::Cautious => Roe::Return,
+            Posture::Normal | Posture::Aggressive => Roe::Free,
+            Posture::Silent => Roe::Hold,
+        }
+    }
+
+    /// Its gait.
+    pub fn gait(self) -> Gait {
+        match self {
+            Posture::Cautious | Posture::Silent => Gait::Stealth,
+            Posture::Normal | Posture::Aggressive => Gait::Run,
+        }
+    }
+
+    /// Its name, the card's tag and the colour of both (js `POSTURES` name, short, col).
+    pub fn names(self) -> (&'static str, &'static str, &'static str) {
+        match self {
+            Posture::Cautious => ("Prudente", "PRUDENTE", "#9fd8ff"),
+            Posture::Normal => ("Normale", "NORMALE", "#9fe3a0"),
+            Posture::Aggressive => ("Aggressiva", "AGGRESSIVA", "#ff8a6a"),
+            Posture::Silent => ("Non sparare", "NON SPARA", "#b0a8a0"),
+        }
+    }
+}
+
 /// A squad and its last order.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Squad {
@@ -205,6 +294,20 @@ pub struct Squad {
     pub soldiers: Vec<Soldier>,
     /// The last order and where.
     pub order: Option<(OrderKind, Vec2)>,
+    /// Its name on the card and on the radio.
+    pub name: String,
+    /// Its posture (ours; the raiders' is never read).
+    pub posture: Posture,
+    /// Picked by the player, with the others picked with Shift (js `sq.selected`); [`Infantry::selected`] is the
+    /// first of them.
+    pub picked: bool,
+}
+
+impl Squad {
+    /// A squad of `side` with `soldiers`, no order, named "Squadra", posture Normale, not picked.
+    pub fn new(side: Side, soldiers: Vec<Soldier>) -> Self {
+        Self { side, soldiers, order: None, name: "Squadra".into(), posture: Posture::default(), picked: false }
+    }
 }
 
 /// The infantry on the map: the squads, the grid they walk on, the squad the player has selected.
@@ -231,7 +334,9 @@ impl Infantry {
             let pos = spot_near(&nav, pc, map, back, ref_y, i, cfg, &soldiers).unwrap_or(back);
             soldiers.push(Soldier::new(role, pos, ground_y(map, pos), heading, cfg.hp));
         }
-        Ok(Self { squads: vec![Squad { side: Side::Player, soldiers, order: None }], nav, selected: None })
+        let mut squad = Squad::new(Side::Player, soldiers);
+        squad.name = "Squadra 1".into();
+        Ok(Self { squads: vec![squad], nav, selected: None })
     }
 
     /// A band of `n` men of role `role` with `hp` each round `centre` (metres), on the side `side`, spread as the tank's
@@ -256,8 +361,42 @@ impl Infantry {
             let pos = spot_near(&self.nav, pc, map, centre, ref_y, i, cfg, &soldiers).unwrap_or(centre);
             soldiers.push(Soldier::new(r, pos, ground_y(map, pos), 0.0, hp));
         }
-        self.squads.push(Squad { side, soldiers, order: None });
+        let mut squad = Squad::new(side, soldiers);
+        squad.name = match side {
+            Side::Player => format!("Squadra {}", self.squads.iter().filter(|q| q.side == Side::Player).count() + 1),
+            Side::Raider => "Predoni".into(),
+        };
+        self.squads.push(squad);
         Ok(self.squads.len() - 1)
+    }
+
+    /// The player's squads in the order of their cards and number keys.
+    pub fn ours(&self) -> Vec<usize> {
+        (0..self.squads.len()).filter(|&s| self.squads[s].side == Side::Player).collect()
+    }
+
+    /// The squads picked, first [`selected`](Self::selected) (js `selectedSquads`: the living ones).
+    pub fn picked(&self) -> Vec<usize> {
+        let mut out: Vec<usize> = self.selected.into_iter().collect();
+        out.extend((0..self.squads.len()).filter(|&s| self.squads[s].picked && Some(s) != self.selected));
+        out.retain(|&s| self.squads[s].soldiers.iter().any(Soldier::alive));
+        out
+    }
+
+    /// Picks squad `s`, alone or with `add` (Shift) beside those picked (js ordermenu.js `selectSquad`); `None` with no
+    /// `add` drops every pick. The caller has checked the radio.
+    pub fn pick(&mut self, s: Option<usize>, add: bool) {
+        if !add {
+            for q in &mut self.squads {
+                q.picked = false;
+            }
+            self.selected = None;
+        }
+        let Some(s) = s.filter(|&s| s < self.squads.len()) else { return };
+        self.squads[s].picked = true;
+        if self.selected.is_none_or(|f| !self.squads.get(f).is_some_and(|q| q.picked)) {
+            self.selected = Some(s);
+        }
     }
 
     /// Whether squad `s` hears the radio from the tank at `tank_pos`: a squad of the player with one of its living men
@@ -326,9 +465,11 @@ impl Infantry {
     pub fn walk_all(&mut self, cfg: &InfantryCfg, roles: &[RoleDef], pc: &PathCfg, ground: impl Fn(Vec2) -> f32, dt: f32) {
         let nav = &self.nav;
         for squad in &mut self.squads {
+            // The gait (js entities.js:69): run_k, or stealth_k for a stealthy squad of ours.
+            let gait_k = if squad.side == Side::Player && squad.posture.gait() == Gait::Stealth { cfg.stealth_k } else { cfg.run_k };
             for man in squad.soldiers.iter_mut().filter(|m| m.alive()) {
                 man.prev = man.pos;
-                let speed = cfg.speed * cfg.run_k * roles.get(man.role).map_or(1.0, |r| r.speed_k) * man.pace;
+                let speed = cfg.speed * gait_k * roles.get(man.role).map_or(1.0, |r| r.speed_k) * man.pace;
                 man.walk(nav, pc, cfg, speed, dt);
             }
             // Keep apart: a pair too close each step half the overlap away, onto ground a step from where they stand.
@@ -575,6 +716,9 @@ mod tests {
             hp: 30.0,
             speed: 4.2,
             run_k: 1.25,
+            stealth_k: 0.7,
+            run_acc: 0.7,
+            posture_memory_s: 8.0,
             ford_k: 0.55,
             spawn_behind_m: 6.0,
             spawn_ring_m: 1.5,
@@ -673,5 +817,87 @@ mod tests {
         }
         let p = claim_spot(&nav, &pc(), Vec2::new(15.0, 15.0), &[], &cfg()).unwrap();
         assert!(p.x < 10.0 || p.x >= 20.0, "on a bank: {p}");
+    }
+
+    #[test]
+    fn x_cycles_the_four_postures_and_each_sets_its_fire_rule_and_gait() {
+        // Arrange, act: from Prudente round the four (js squads.js POSTURES, nextOf).
+        let mut p = Posture::Cautious;
+        let mut seen = Vec::new();
+        for _ in 0..4 {
+            seen.push((p, p.roe(), p.gait()));
+            p = p.next();
+        }
+        // Assert
+        assert_eq!(p, Posture::Cautious, "round again");
+        assert_eq!(
+            seen,
+            vec![
+                (Posture::Cautious, Roe::Return, Gait::Stealth),
+                (Posture::Normal, Roe::Free, Gait::Run),
+                (Posture::Aggressive, Roe::Free, Gait::Run),
+                (Posture::Silent, Roe::Hold, Gait::Stealth),
+            ]
+        );
+        assert_eq!(Posture::default(), Posture::Normal, "a new squad is Normale");
+    }
+
+    #[test]
+    fn a_key_picks_one_squad_and_shift_adds_the_others() {
+        // Arrange: three squads of ours, a raider band between them.
+        let man = |x: f32| Soldier::new(0, Vec2::new(x, 2.5), 1.0, 0.0, 30.0);
+        let mut inf = Infantry {
+            squads: vec![
+                Squad::new(Side::Player, vec![man(1.5)]),
+                Squad::new(Side::Raider, vec![man(9.5)]),
+                Squad::new(Side::Player, vec![man(3.5)]),
+                Squad::new(Side::Player, vec![man(5.5)]),
+            ],
+            nav: NavGrid::flat(12, 1.0),
+            selected: None,
+        };
+        assert_eq!(inf.ours(), vec![0, 2, 3], "the cards' order");
+        // Act, assert: one, then two more with Shift, then one alone again.
+        inf.pick(Some(2), false);
+        assert_eq!((inf.selected, inf.picked()), (Some(2), vec![2]));
+        inf.pick(Some(0), true);
+        inf.pick(Some(3), true);
+        assert_eq!((inf.selected, inf.picked()), (Some(2), vec![2, 0, 3]), "the first stays first");
+        inf.pick(Some(3), false);
+        assert_eq!((inf.selected, inf.picked()), (Some(3), vec![3]));
+        // A fallen squad is not among the picked; nothing picked drops them all.
+        inf.squads[3].soldiers[0].hp = 0.0;
+        assert!(inf.picked().is_empty(), "nobody answers");
+        inf.pick(None, false);
+        assert_eq!(inf.selected, None);
+        assert!(inf.squads.iter().all(|q| !q.picked));
+    }
+
+    #[test]
+    fn a_stealthy_squad_walks_at_stealth_k_where_a_running_one_walks_at_run_k() {
+        // Arrange: two men side by side, each in his own squad, sent 20 m along x.
+        let (pc, cfg) = (pc(), cfg());
+        let roles = [RoleDef { id: "rifle".into(), name: "Fuciliere".into(), speed_k: 1.0, range_m: 22.0, damage: 10.0, rate_s: 1.0, acc: 0.5, color: 0 }];
+        let mut inf = Infantry {
+            squads: vec![
+                Squad::new(Side::Player, vec![Soldier::new(0, Vec2::new(2.5, 2.5), 1.0, 0.0, 30.0)]),
+                Squad::new(Side::Player, vec![Soldier::new(0, Vec2::new(2.5, 12.5), 1.0, 0.0, 30.0)]),
+            ],
+            nav: NavGrid::flat(30, 1.0),
+            selected: None,
+        };
+        inf.squads[1].posture = Posture::Cautious;
+        for (s, z) in [(0, 2.5), (1, 12.5)] {
+            let Infantry { squads, nav, .. } = &mut inf;
+            squads[s].soldiers[0].go_to(nav, &pc, Vec2::new(25.5, z));
+        }
+        // Act: one second.
+        for _ in 0..60 {
+            inf.walk_all(&cfg, &roles, &pc, |_| 1.0, 1.0 / 60.0);
+        }
+        // Assert: each went his gait's share of the walking speed (js entities.js:69).
+        let went = |s: usize| inf.squads[s].soldiers[0].pos.x - 2.5;
+        assert!((went(0) - cfg.speed * cfg.run_k).abs() < 0.2, "running: {} m", went(0));
+        assert!((went(1) - cfg.speed * cfg.stealth_k).abs() < 0.2, "stealthy: {} m", went(1));
     }
 }

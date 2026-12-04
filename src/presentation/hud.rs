@@ -6,7 +6,7 @@
 //! state, the rounds by kind, the coax, the advanced systems, the pace), the STATO CARRO panel, the mode tag, the
 //! squad's card with its men, the marks over the men (icon, bar, number), the floating texts, the radio log, the keys
 //! and the end screen. What the port does not have yet stays out until its phase: the tank's components and crew are
-//! always whole (no component damage in Rust yet), the coax has no heat, there are no postures, gaits, ranks, jobs,
+//! always whole (no component damage in Rust yet), the coax has no heat, there are no ranks, jobs,
 //! XP, garrisons, recruits or radio operators.
 //!
 //! The tracers and the exit are still world gizmos (P5), and the mission's automatic run is here (`--mission`).
@@ -625,12 +625,13 @@ pub fn draw_cards_and_log(
             k += 1;
             let heard = tank.is_none_or(|t| inf.in_radio(si, t.pos, &cfg.infantry));
             let alive = sq.soldiers.iter().filter(|m| m.alive()).count();
-            let sel = inf.selected == Some(si);
+            let sel = sq.picked || inf.selected == Some(si);
             let ch = 52.0;
             p.rrect(14.0, y, 230.0, ch, 6.0, Some(if sel { rgba(32, 36, 32, 0.92) } else { rgba(24, 18, 14, 0.72) }), Some(if sel { col } else { rgba(142, 75, 39, 0.55) }));
             p.fill_rect(15.0, y + 4.0, 4.0, ch - 8.0, col);
             p.text(k.to_string(), 29.0, y + 14.0, 13.0, if heard { col } else { hex("#8a7a68") }, Align::Center);
-            p.text_b(format!("Squadra {k}"), 44.0, y + 14.0, 13.0, if alive > 0 { hc::TEXT } else { hex("#8a7a68") }, Align::Left);
+            p.text_b(sq.name.clone(), 44.0, y + 14.0, 13.0, if alive > 0 { hc::TEXT } else { hex("#8a7a68") }, Align::Left);
+            posture_tags(p, sq, y);
             for (j, m) in sq.soldiers.iter().enumerate() {
                 let (ix, iy) = (32.0 + j as f32 * 25.0, y + 36.0);
                 let role = cfg.role.get(m.role).map_or("rifle", |r| r.id.as_str());
@@ -916,6 +917,20 @@ pub fn drive_mission_run(
         }
         _ => {}
     }
+}
+
+/// A squad card's posture tag at the top right, and its gait's to the left of it for men on foot (js hud.js:434-438,
+/// iterations 115 and 121; phase 6, the squads' session).
+fn posture_tags(p: &mut Paint, sq: &crate::systems::infantry::Squad, y: f32) {
+    let (_, short, col) = sq.posture.names();
+    let pw = Paint::measure(short, 10.0, true) + 12.0;
+    let px = 238.0 - pw;
+    p.rrect(px, y + 5.0, pw, 17.0, 4.0, Some(rgba(0, 0, 0, 0.45)), Some(hex(col)));
+    p.text_b(short, px + pw / 2.0, y + 14.0, 10.0, hex(col), Align::Center);
+    let (gs, gcol) = sq.posture.gait().tag();
+    let gw = Paint::measure(gs, 10.0, true) + 10.0;
+    p.rrect(px - gw - 4.0, y + 5.0, gw, 17.0, 4.0, Some(rgba(0, 0, 0, 0.3)), None);
+    p.text_b(gs, px - gw / 2.0 - 4.0, y + 14.0, 10.0, hex(gcol), Align::Center);
 }
 
 #[cfg(test)]

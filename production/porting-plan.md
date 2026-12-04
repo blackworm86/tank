@@ -1149,6 +1149,31 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   `porting-orda-c-fuoco.png`, `porting-orda-c-dopo.png` (carro da 244 a 209 in 30 s, 4 perdite).
   Con gli ostacoli delle mappe (b4ead31): i mezzi guidano su `obstacles::Over` (si fermano a quelli che bloccano)
   e schiacciano quelli che si schiacciano (`hit::crush_props`).
+- **Fase 6, fetta 1: più squadre, scelta, postura** (2026-12-04; il direttore: "Sì, tutto", fette 1-4 in ordine; dal JS
+  @`35266ce`: js/systems/squads.js `POSTURES`, `ROES`, `GAITS`, `quickSquads`, `quickFollow`, `quickPosture`,
+  unitstep.js:66-68 e :704, entities.js:69, combat.js:51, play.js:89-95, hud.js:434-438).
+  - **La postura** di ogni squadra: Prudente (furtiva, risponde al fuoco), Normale (di corsa, fuoco libero),
+    Aggressiva (di corsa, fuoco libero), Non sparare (furtiva, non spara mai di suo). Una squadra nuova è Normale.
+  - **Le regole di fuoco**: Non sparare non apre il fuoco; Prudente spara solo per `posture_memory` (8 s) dopo che un
+    suo uomo è stato colpito dal nemico. Il bersaglio ordinato (Attacca) arriva con la fetta 2.
+  - **L'andatura**: di corsa a `run_speed` (1,25) con la mira a `run_acc` (0,7) mentre corre; furtiva a
+    `stealth_speed` (0,7), e i predoni la notano solo entro `ai_notice_k` della loro vista finché non spara, come una
+    squadra in ricognizione. I quattro valori vengono da data/base/rules/sight.toml (`run_k` lascia
+    config/game.toml).
+  - **La scelta**: nella pausa 1-9 sceglie la squadra di quella carta, Shift aggiunge, il tasto a sinistra dell'1 le
+    sceglie tutte; il clic su un uomo, con Shift, aggiunge la sua squadra. L'ordine rapido col destro va a tutte le
+    squadre scelte.
+  - **Z e X**, guidando e nella pausa: Z "Seguimi", X la postura seguente (uguale per tutte, dopo quella della prima).
+    Vanno alle squadre scelte nella pausa, a tutte guidando; solo a quelle in portata radio.
+  - **Le carte**: il nome della squadra, il tag della postura nel suo colore e quello dell'andatura (righe in hud.rs
+    mostrate alla sessione interfaccia). Il menu ordini e la radio usano il nome.
+  - **Non ancora** (fette 2-4): l'assalto di Aggressiva e l'agguato di Prudente ferma (con gli ordini), le
+    formazioni, i trasporti; il clic sul tag della carta che cambia postura; il nome delle squadre portate dalla
+    campagna (una riga di `place_squads`, da concordare con porting campagna).
+  - **Prova**: 9 test nuovi, quelli sulle regole visti fallire togliendo la regola che controllano (Non sparare non
+    spara, Prudente risponde solo dopo un colpo, anche lo scoppio di un mezzo dell'Orda, e per `posture_memory`, la furtiva solo intravista oltre `notice_k`, il passo per
+    andatura, la scelta con Shift, Z/X alle squadre giuste). Schermata `porting-fase6-squadre.png` dalla corsa
+    `--squad`: tre squadre, Normale, Prudente, Non sparare, la prima e la terza scelte.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre
