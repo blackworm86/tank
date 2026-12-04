@@ -27,6 +27,7 @@ pub mod fog;
 pub mod loadout;
 pub mod heavy;
 pub mod formation;
+pub mod own_damage;
 
 use std::time::Instant;
 
@@ -136,6 +137,7 @@ impl Plugin for SystemsPlugin {
             .add_systems(FixedUpdate, burn.after(fly_shells).in_set(PlaySet::Shells).run_if(resource_exists::<VoxelMap>))
             .add_systems(FixedUpdate, age_fx.after(WorldSet::Commit))
             .add_plugins(heavy::HeavyPlugin)
+            .add_plugins(own_damage::OwnDamagePlugin)
             .add_plugins(orders::OrdersPlugin);
     }
 }
@@ -325,6 +327,7 @@ fn drive_tank(
     mission: Option<Res<Mission>>,
     blockers: Option<Res<obstacles::Blockers>>,
     mut q: Query<(&mut Tank, &mut TankPrev, &mut Gun, &mut Sight)>,
+    (mut own, mut battle): (Option<ResMut<own_damage::OwnDamage>>, Option<ResMut<combat::Battle>>),
 ) {
     let dt = time.delta_secs();
     let ground = obstacles::Over(&*map, blockers.as_deref());
@@ -335,14 +338,19 @@ fn drive_tank(
         tank.drive(&cfg.tank, &ground, DriveInput::default(), dt);
         return;
     }
-    tank.drive(&cfg.tank, &ground, controls.drive, dt);
-    tank.aim_turret(&cfg.tank, controls.mouse, dt);
+    // our tank's damaged parts and wounded crew slow it, its steering and its turret (own_damage.rs)
+    let hurt = own.as_deref().filter(|o| o.any()).map(|o| o.scale(&cfg.tank));
+    let tc = hurt.as_ref().unwrap_or(&cfg.tank);
+    tank.drive(tc, &ground, controls.drive, dt);
+    tank.aim_turret(tc, controls.mouse, dt);
     gun.tick(&cfg.gun, &cfg.tank, &tank, dt);
     gun.sight(&cfg.gun, &map, &tank, controls.mouse, dt, &mut sight);
     for _ in 0..std::mem::take(&mut controls.cycles) {
         gun.cycle(&cfg.gun);
     }
+    let jammed = controls.trigger && own.as_deref_mut().is_some_and(|o| o.gun_jam_say(battle.as_deref_mut()));
     if controls.trigger
+        && !jammed
         && let Some(aim) = sight.aim
         && let Some(shell) = gun.try_fire(&cfg.gun, &map, &tank, &aim)
     {

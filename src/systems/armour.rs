@@ -519,6 +519,12 @@ fn roll_comp(r: &ArmRules, g: &Geom, k: f32, roll: &mut impl FnMut() -> f32) -> 
     Some(c.unwrap_or_else(|| [Driver, Gunner, Commander][((roll() * 3.0) as usize).min(2)]))
 }
 
+/// [`roll_comp`] where only the face, turret or hull and the height on it are known (our tank, whose damage keeps
+/// the per-face share: `own_damage`).
+pub fn roll_comp_at(r: &ArmRules, turret: bool, face: Face, y: f32, k: f32, roll: &mut impl FnMut() -> f32) -> Option<Comp> {
+    roll_comp(r, &Geom { turret, face, mm: 0.0, slope: 0.0, theta: 0.0, y }, k, roll)
+}
+
 /// An outside part a round that did not get through can still break: the gun on the turret, the tracks low on the
 /// hull's front or side (`extComp`).
 fn ext_comp(g: &Geom) -> Option<Comp> {

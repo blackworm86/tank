@@ -5,8 +5,7 @@
 //! What the port has, the HUD shows as the JS does: the tank's panel (hull, scrap, integrity, reload and the gun's
 //! state, the rounds by kind, the coax, the advanced systems, the pace), the STATO CARRO panel, the mode tag, the
 //! squad's card with its men, the marks over the men (icon, bar, number), the floating texts, the radio log, the keys
-//! and the end screen. What the port does not have yet stays out until its phase: the tank's components and crew are
-//! always whole (no component damage in Rust yet), the coax has no heat, there are no ranks, jobs,
+//! and the end screen. What the port does not have yet stays out until its phase: there are no ranks, jobs,
 //! XP, garrisons, recruits or radio operators.
 //!
 //! The tracers and the exit are still world gizmos (P5), and the mission's automatic run is here (`--mission`).
@@ -468,20 +467,36 @@ pub fn draw_world_marks(
     Ok(())
 }
 
-/// js/hud.js `drawArmor` (iteration 195): our tank's state, always on show. The port has no component damage yet:
-/// tracks, engine, gun and crew are whole, and the rows say "ok".
-pub fn draw_armor(p: &mut Paint, x: f32, y: f32, tank: &Tank, mm: Option<(f32, f32)>, seats: u32) {
+/// js/hud.js `drawArmor` (iteration 195): our tank's state, always on show: the hull from above with its tracks,
+/// engine and gun coloured by their state (green whole, yellow damaged or jammed, red broken), the part just hit
+/// blinking; beside it one line a part with what is wrong and the seconds to the repair (`own_damage.rs`).
+pub fn draw_armor(p: &mut Paint, x: f32, y: f32, tank: &Tank, mm: Option<(f32, f32)>, seats: u32, own: Option<&crate::systems::own_damage::OwnDamage>) {
+    use crate::systems::armour::Comp;
     let (w, hh) = (196.0, 128.0);
     p.panel(x, y, w, hh);
     p.text("STATO CARRO", x + w / 2.0, y + 14.0, 11.0, hc::DIM, Align::Center);
-    let ok = hex("#8fd86a");
+    let (ok, dmg, bad) = (hex("#8fd86a"), hex("#f2d04a"), hex("#e0503a"));
+    let c = own.map(|o| o.comps).unwrap_or_default();
+    let (now, engine_k) = own.map_or((0.0, 0.4), |o| (o.t, o.arm.engine_k));
+    let track_bad = c.tracks > 0 && now < c.tracks_t;
+    let gun_jam = c.gun == 1 && now < c.gun_t;
+    let col_track = if track_bad { bad } else { ok };
+    let col_engine = match c.engine {
+        0 => ok,
+        1 => dmg,
+        _ => bad,
+    };
+    let col_gun = if c.gun >= 2 { bad } else if gun_jam { dmg } else { ok };
+    // the part just hit blinks white for 1.2 s
+    let recent = c.hit.filter(|(_, t)| now - t < 1.2 && (now * 8.0).floor() as i32 % 2 == 0).map(|h| h.0);
+    let blink = |part: Comp, col: Color| if recent == Some(part) { Color::WHITE } else { col };
     let (cx, cy, hw, hh2) = (x + 40.0, y + 66.0, 13.0, 24.0);
     p.fill_rect(cx - hw, cy - hh2, hw * 2.0, hh2 * 2.0, hex("#2a2420"));
     p.fill_rect(cx - hw, cy - hh2 - 3.0, hw * 2.0, 4.0, hex("#6b6152"));
     p.fill_rect(cx - hw, cy + hh2 - 1.0, hw * 2.0, 4.0, hex("#6b6152"));
-    p.fill_rect(cx - hw - 6.0, cy - hh2, 5.0, hh2 * 2.0, ok);
-    p.fill_rect(cx + hw + 1.0, cy - hh2, 5.0, hh2 * 2.0, ok);
-    p.fill_rect(cx - hw + 4.0, cy + hh2 - 13.0, hw * 2.0 - 8.0, 9.0, ok);
+    p.fill_rect(cx - hw - 6.0, cy - hh2, 5.0, hh2 * 2.0, blink(Comp::Tracks, col_track));
+    p.fill_rect(cx + hw + 1.0, cy - hh2, 5.0, hh2 * 2.0, blink(Comp::Tracks, col_track));
+    p.fill_rect(cx - hw + 4.0, cy + hh2 - 13.0, hw * 2.0 - 8.0, 9.0, blink(Comp::Engine, col_engine));
     // The turret and gun, turned as they are on the hull.
     let a = ang_diff(tank.heading, tank.turret_yaw);
     let th = -a;
@@ -489,22 +504,52 @@ pub fn draw_armor(p: &mut Paint, x: f32, y: f32, tank: &Tank, mm: Option<(f32, f
     let o = Vec2::new(cx, cy - 3.0);
     p.rot_rect(o.x, o.y, 14.0, 14.0, th, hex("#6f7f47"));
     let g = o + rot(Vec2::new(0.0, -15.5));
-    p.rot_rect(g.x, g.y, 3.0, 19.0, th, ok);
+    p.rot_rect(g.x, g.y, 3.0, 19.0, th, blink(Comp::Gun, col_gun));
     if let Some((f, r)) = mm {
         p.text(format!("{f:.0} mm"), cx, y + 30.0, 10.0, hex("#b9f59a"), Align::Center);
         p.text(format!("{r:.0} mm"), cx, y + hh - 12.0, 10.0, hex("#f0a070"), Align::Center);
     }
-    let rows = ["Cingoli", "Motore", "Cannone", "Pilota", "Cannoniere", "Capocarro"];
+    // one line a part: what is wrong, and the seconds left
+    let left = |t: f32| format!("{} s", (t - now).ceil().max(0.0));
+    let crew = |lv: u8| match lv {
+        0 => ("ok".to_owned(), ok),
+        1 => ("FERITO".to_owned(), dmg),
+        _ => ("GRAVE".to_owned(), bad),
+    };
+    let mut rows: Vec<(&str, String, Color, Comp)> = vec![
+        ("Cingoli", if track_bad { format!("ROTTO, piano {}", left(c.tracks_t)) } else { "ok".into() }, col_track, Comp::Tracks),
+        (
+            "Motore",
+            match c.engine {
+                0 => "ok".into(),
+                1 => format!("COLPITO, -{:.0}%", (1.0 - engine_k) * 100.0),
+                _ => "DISTRUTTO".into(),
+            },
+            col_engine,
+            Comp::Engine,
+        ),
+        ("Cannone", if c.gun >= 2 { "DISTRUTTO".into() } else if gun_jam { format!("INCEPPATO {}", left(c.gun_t)) } else { "ok".into() }, col_gun, Comp::Gun),
+    ];
+    for (name, lv, part) in [("Pilota", c.driver, Comp::Driver), ("Cannoniere", c.gunner, Comp::Gunner), ("Capocarro", c.commander, Comp::Commander)] {
+        let (st, col) = crew(lv);
+        rows.push((name, st, col, part));
+    }
+    if c.burning(now) {
+        rows.push(("Fuoco", format!("IN FIAMME {}", left(c.burn_t)), bad, Comp::Fuel));
+    }
     let mut ry = y + 32.0;
-    for name in rows {
-        p.text(name, x + 78.0, ry, 10.0, hc::DIM, Align::Left);
-        p.text("ok", x + w - 8.0, ry, 10.0, ok, Align::Right);
+    for (name, st, col, part) in rows {
+        p.text(name, x + 78.0, ry, 10.0, if recent == Some(part) { Color::WHITE } else { hc::DIM }, Align::Left);
+        p.text(st, x + w - 8.0, ry, 10.0, col, Align::Right);
         ry += 14.0;
     }
     if seats > 0 {
         p.text(format!("Posti 0/{seats}"), x + 78.0, ry, 10.0, hc::DIM, Align::Left);
     }
 }
+
+/// The heavy weapon, its rules and our tank's components, for the panels.
+type TankParts<'w> = (Option<Res<'w, crate::systems::heavy::Heavy>>, Option<Res<'w, crate::systems::heavy::HeavyCfg>>, Option<Res<'w, crate::systems::own_damage::OwnDamage>>);
 
 /// The tank's panel, the STATO CARRO panel and the mode tag (js/hud.js `drawHUD`, the panels).
 #[allow(clippy::too_many_arguments)]
@@ -520,7 +565,7 @@ pub fn draw_panels(
     controls: Res<PlayerControls>,
     tanks: Query<(&Tank, &Gun, Option<&Sight>)>,
     enc: Option<Res<crate::campaign::encounters::Encounters>>,
-    (heavy, hcfg): (Option<Res<crate::systems::heavy::Heavy>>, Option<Res<crate::systems::heavy::HeavyCfg>>),
+    (heavy, hcfg, own): TankParts,
 ) -> Result<(), String> {
     if *screen != Screen::Play {
         return Ok(());
@@ -538,7 +583,7 @@ pub fn draw_panels(
         let first = |f: &str| e.fields.get(f).and_then(|v| v.as_array()).and_then(|a| a.first()).and_then(|v| v.as_float().or_else(|| v.as_integer().map(|i| i as f64))).map(|v| v as f32 * scale);
         Some((first("hull_front")?, first("hull_rear")?))
     });
-    draw_armor(p, 252.0, 14.0, tank, mm, st.seats);
+    draw_armor(p, 252.0, 14.0, tank, mm, st.seats, own.as_deref());
     let nsys = lo.systems.len();
     let pb = if nsys > 0 { 110.0 } else { 88.0 };
     p.panel(14.0, 14.0, 230.0, pb + 18.0);
@@ -595,8 +640,11 @@ pub fn draw_panels(
     if heavy.as_deref().is_none_or(|h| h.kind.is_none()) {
         p.text("Tab", tx + 2.0, 86.0, 11.0, hc::DIM, Align::Left);
     }
-    p.text("Dx coass.", 234.0, 82.0, 10.0, hex("#8fe0ff"), Align::Right);
+    // The coax's heat (hud.js): it locks when full.
+    let (ht, jam) = battle.as_deref().map_or((0.0, false), |b| (b.coax_heat, b.coax_jam));
+    p.text(if jam { "COASS. CALDA" } else { "Dx coass." }, 234.0, 82.0, 10.0, if jam { hex("#ff7a5a") } else { hex("#8fe0ff") }, Align::Right);
     p.fill_rect(184.0, 89.0, 50.0, 4.0, rgba(255, 255, 255, 0.14));
+    p.fill_rect(184.0, 89.0, 50.0 * ht, 4.0, if jam { hex("#ff5a3a") } else if ht > 0.7 { hex("#ffb040") } else { hex("#8fe0ff") });
     // The advanced systems: key, name.
     for (i, id) in lo.systems.iter().enumerate() {
         let Some(sd) = cat.system(id) else { continue };
