@@ -1134,6 +1134,19 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   - Prova: `tests/obstacles.rs` (una carcassa ferma carro e soldati finché un HE la brucia; il carro schiaccia una
     balla; un barile crivellato sparisce), test di `obstacles.rs` e di `stamp_holds`. Schermate
     `porting-mappe-ostacoli-*.png`; nella mappa i primi in vista con `RUSTLINE_CLOSEUPS=ostacolo:<id>[!]`.
+- **P15 (c): i mezzi dell'Orda sparano** (porting campagna, 2026-12-04; il direttore: "Sì, tutto"). `src/horde/fire.rs`
+  da unitstep.js `fire`, enemies.js `molotovFire`/`howitzerFire`, tank.js `launch`, combat.js `updateProjectiles`:
+  ogni mezzo armato (`weapon.horde_*` in data/) sceglie il nemico più vicino che vede nella portata (il carro, i nostri
+  uomini; il semovente il punto che la sua banda conosce), gira la torretta alla sua velocità e spara entro 0,2 rad.
+  Mitragliatrice in torretta di buggy, tecnica e camion: colpi dei predoni dati al combattimento (`Battle.foreign`,
+  atterrano in `land`: soppressione, morale, perdite). Cannone del carro rottame e del Capo: proiettile a 60 m/s,
+  dispersione 3,5 %; obice del semovente: tiro curvo, `spg_scatter`, cerchio rosso dove cade, la radio
+  "Artiglieria!"; molotov della moto: la bottiglia parte dopo `rider_throw_delay`, si rompe in fiamme e accende.
+  Lo scoppio scava il cratere, ferisce i nostri (`Battle::blast_side`), il carro per la faccia presa, gli ostacoli;
+  non i mezzi dell'Orda. La mina porta il suo danno a mezzi e ostacoli (`Burst.dmg`). Prova: `tests/horde.rs` (il buggy
+  gira la mitragliatrice sul nostro uomo e lo ferisce e inchioda, il carro rottame tira al carro, lo scoppio uccide
+  due dei nostri: due perdite); `--campaign` due volte con `RUSTLINE_AUTO_COL=6 RUSTLINE_AUTO_FLEET=c`:
+  `porting-orda-c-fuoco.png`, `porting-orda-c-dopo.png` (carro da 244 a 209 in 30 s, 4 perdite).
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

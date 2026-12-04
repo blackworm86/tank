@@ -1,0 +1,448 @@
+//! The Horde's vehicles fire (P15 (c); js/systems/unitstep.js `fire`, js/content/base/enemies.js `molotovFire`,
+//! `howitzerFire`, js/systems/tank.js `launch`, js/systems/combat.js `updateProjectiles`/`explode` @35266ce).
+//!
+//! - Each vehicle with a weapon (`unit.<id>.weapon`, `weapon.<id>` in data/) picks the nearest foe it sees within its
+//!   weapon's reach (our tank, our men; the self-propelled gun the point its band knows), turns its turret to it at
+//!   its turret speed and fires when within 0.2 rad, every `interval_s` (±15 %), unless its gun is jammed or wrecked.
+//! - The turret machine gun (`bullet`): a round with the raiders' odds, landed by the fight (`Battle::foreign`), so it
+//!   pins and hurts as theirs do.
+//! - The gun (`shell`): a round at 60 m/s, scattered 3.5 % of the range, bursting where it meets the ground, a wall,
+//!   our tank or one of our men; the howitzer (`howitzer`) lobs one from far off, scattered `spg_scatter`, a red ring
+//!   where it will fall and the radio's warning; the bike's rider throws a bottle (`molotov`) `rider_throw_delay` after
+//!   his arm starts, which bursts into flames and sets alight what burns.
+//! - A burst digs its crater, hurts our men round it (`Battle::blast_side`), our tank by the face it took, and the
+//!   obstacles near (a [`Burst`] of its own damage); the Horde's own vehicles are not hurt by it (no friendly fire).
+
+use bevy::prelude::*;
+
+use super::{Fleet, rule};
+use crate::{
+    config::GameConfig,
+    content::data::Content,
+    systems::{
+        ai::BandState,
+        combat::{Battle, ForeignRound, Target, armour_k, hit_chance, sees},
+        debris::Debris,
+        fire::{Fires, burn_tables},
+        fx::Fx,
+        gunnery::blast_crater,
+        hittable::{Burst, Hulls, PROP_BASE},
+        infantry::{Infantry, Side},
+        mission::{Mission, Outcome},
+        tank::Tank,
+    },
+    world::VoxelMap,
+};
+
+/// How a weapon fires.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WKind {
+    /// A machine gun's rounds.
+    Bullet,
+    /// A gun's round, flat.
+    Shell,
+    /// A howitzer's round, lobbed from far off.
+    Howitzer,
+    /// A thrown bottle of fuel.
+    Molotov,
+}
+
+/// A vehicle's weapon (`weapon.<id>`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Weapon {
+    /// How it fires.
+    pub kind: WKind,
+    /// Reach and the least range, metres.
+    pub range: f32,
+    /// See `range`.
+    pub min: f32,
+    /// Damage of a round, seconds between rounds, its blast, metres.
+    pub damage: f32,
+    /// See `damage`.
+    pub interval: f32,
+    /// See `damage`.
+    pub blast: f32,
+    /// A machine gun's accuracy.
+    pub acc: f32,
+}
+
+impl Weapon {
+    /// `weapon.<id>`; `None` for none (`horde_none`) or a kind it does not know.
+    pub fn of(c: &Content, id: &str) -> Option<Self> {
+        let e = c.entry("weapon", id)?;
+        let kind = match e.text("kind")? {
+            "bullet" => WKind::Bullet,
+            "shell" => WKind::Shell,
+            "howitzer" => WKind::Howitzer,
+            "molotov" => WKind::Molotov,
+            _ => return None,
+        };
+        let n = |k: &str| e.num(k).unwrap_or(0.0) as f32;
+        Some(Self { kind, range: n("range_m"), min: n("min_range_m"), damage: n("damage"), interval: n("interval_s").max(0.1), blast: n("blast_m"), acc: n("accuracy") })
+    }
+}
+
+/// What a vehicle fires at.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Foe {
+    /// The command tank.
+    Tank,
+    /// One of our men: squad, man.
+    Man(usize, usize),
+    /// A point its band knows (the howitzer's).
+    Point(Vec2),
+}
+
+/// A round of the Horde in the air.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Round {
+    /// Its id, for the drawing.
+    pub id: u32,
+    /// Where, its velocity, its fall (m/s²).
+    pub pos: Vec3,
+    /// See `pos`.
+    pub vel: Vec3,
+    /// See `pos`.
+    pub g: f32,
+    /// What it is, its damage, its blast (m).
+    pub kind: WKind,
+    /// See `kind`.
+    pub damage: f32,
+    /// See `kind`.
+    pub blast: f32,
+    /// Where it left from, and seconds it has left.
+    pub origin: Vec3,
+    /// See `origin`.
+    pub life: f32,
+}
+
+/// A bottle still in the rider's hand: thrown at `at` (fight seconds) toward `to`, unless he dies first.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Throw {
+    /// The vehicle's id.
+    pub by: u32,
+    /// When it leaves the hand.
+    pub at: f32,
+    /// Where it is thrown.
+    pub to: Vec2,
+}
+
+/// The Horde's rounds in the air, the bottles in hand, the rings where the howitzer's rounds will fall.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct Volley {
+    /// The rounds.
+    pub rounds: Vec<Round>,
+    /// The bottles.
+    pub throws: Vec<Throw>,
+    /// Where a lobbed round will fall, and until when (fight seconds).
+    pub rings: Vec<(Vec3, f32, f32)>,
+    /// The fight's clock at the last step.
+    pub now: f32,
+    /// When the radio last warned of the artillery.
+    pub art_said: f32,
+    next: u32,
+}
+
+/// A round from `from` to `to` at `speed` m/s across, falling `g` (`launch`).
+pub fn launch(from: Vec3, to: Vec3, speed: f32, g: f32) -> (Vec3, f32) {
+    let d = (to - from).xz();
+    let t = d.length().max(0.5) / speed;
+    (Vec3::new(d.x / t, (to.y - from.y + 0.5 * g * t * t) / t, d.y / t), t)
+}
+
+/// The rules the fire reads.
+struct Rules {
+    acc: f32,
+    spg_scatter: f32,
+    throw_delay: f32,
+    fire_inc_r: f32,
+    splash_veh: f32,
+}
+
+/// Each frame: every armed vehicle looks for its foe, turns its turret, fires; the bottles leave the hands.
+#[allow(clippy::too_many_arguments)]
+pub fn aim_fire(
+    time: Res<Time>,
+    cfg: Res<GameConfig>,
+    content: Option<Res<Content>>,
+    mut fleet: ResMut<Fleet>,
+    mut volley: ResMut<Volley>,
+    battle: Option<ResMut<Battle>>,
+    inf: Option<Res<Infantry>>,
+    mission: Option<Res<Mission>>,
+    tanks: Query<&Tank>,
+) {
+    let (Some(c), Some(mut b), Some(inf)) = (content, battle, inf) else { return };
+    if fleet.vehs.is_empty() || mission.is_some_and(|m| m.outcome != Outcome::Playing) {
+        return;
+    }
+    if fleet.weapons.len() != fleet.defs.len() {
+        fleet.weapons = fleet.defs.iter().map(|d| Weapon::of(&c, &d.weapon)).collect();
+    }
+    let rr = Rules { acc: rule(&c, "horde", "raider_acc"), spg_scatter: rule(&c, "horde", "spg_scatter"), throw_delay: rule(&c, "horde", "rider_throw_delay"), fire_inc_r: 0.0, splash_veh: 0.0 };
+    let dt = time.delta_secs();
+    let now = b.t;
+    volley.now = now;
+    let tank = tanks.single().ok().filter(|_| b.tank_hp > 0.0);
+    let cc = &cfg.combat;
+    let fleet = &mut *fleet;
+    let mut dice = fleet.dice;
+    let mut roll = || crate::systems::hittable::next(&mut dice);
+    // the bottles thrown now
+    let mut out = Vec::new();
+    volley.throws.retain(|t| {
+        if now < t.at {
+            return true;
+        }
+        if let Some(v) = fleet.vehs.iter().find(|v| v.d.id == t.by && v.hit.alive())
+            && let Some(w) = fleet.weapons.get(v.kind).and_then(Option::as_ref)
+        {
+            // from his left hand, over his shoulder (the bike's frame: 0.24 m left, 1.62 m up, 0.55 m ahead)
+            let h = v.d.heading;
+            let from = Vec3::new(v.d.pos.x + h.cos() * 0.24 + h.sin() * 0.55, v.y + 1.62, v.d.pos.y - h.sin() * 0.24 + h.cos() * 0.55);
+            let to = Vec3::new(t.to.x, inf.nav.cell_at(t.to).map_or(v.y, |q| inf.nav.top[q.x as usize + inf.nav.n[0] * q.y as usize]), t.to.y);
+            let dd = (to - from).xz().length();
+            let (vel, tt) = launch(from, to, dd / (1.2 + dd / 22.0), 14.0);
+            out.push(Round { id: 0, pos: from, vel, g: 14.0, kind: WKind::Molotov, damage: w.damage, blast: w.blast, origin: from, life: tt + 2.0 });
+        }
+        false
+    });
+    for v in fleet.vehs.iter_mut().filter(|v| v.hit.alive()) {
+        let Some(w) = fleet.weapons.get(v.kind).and_then(Option::as_ref) else { continue };
+        let def = &fleet.defs[v.kind];
+        v.cool -= dt;
+        let eye = Vec3::new(v.d.pos.x, v.y + 1.8, v.d.pos.y);
+        // its foe: the nearest it sees within reach; the howitzer, the point its band (or itself) knows
+        let mut best: Option<(f32, Foe, Vec3)> = None;
+        let take = |d: f32, f: Foe, at: Vec3, best: &mut Option<(f32, Foe, Vec3)>| {
+            if d <= w.range && d >= w.min && best.is_none_or(|b| d < b.0) {
+                *best = Some((d, f, at));
+            }
+        };
+        if w.kind == WKind::Howitzer {
+            let known = match v.band.and_then(|bi| b.bands.get(bi)) {
+                Some(band) if band.state != BandState::Calm => band.contact.map(|c| c.at),
+                _ => v.alert,
+            };
+            if let Some(p) = known {
+                let y = inf.nav.cell_at(p).map_or(v.y, |q| inf.nav.top[q.x as usize + inf.nav.n[0] * q.y as usize]);
+                take(p.distance(v.d.pos), Foe::Point(p), Vec3::new(p.x, y, p.y), &mut best);
+            }
+        } else {
+            if let Some(t) = tank {
+                let at = Vec3::new(t.pos.x, t.y + 1.0, t.pos.y);
+                if sees(&inf.nav, eye, at) {
+                    take(t.pos.distance(v.d.pos), Foe::Tank, at, &mut best);
+                }
+            }
+            for (s, q) in inf.squads.iter().enumerate().filter(|(_, q)| q.side == Side::Player) {
+                for (i, m) in q.soldiers.iter().enumerate().filter(|(_, m)| m.alive()) {
+                    let at = Vec3::new(m.pos.x, m.y + cc.eye_m, m.pos.y);
+                    let d = m.pos.distance(v.d.pos);
+                    if d <= w.range && sees(&inf.nav, eye, at) {
+                        take(d, Foe::Man(s, i), at, &mut best);
+                    }
+                }
+            }
+        }
+        v.foe = best.map(|b| b.1);
+        let Some((d, foe, at)) = best else { continue };
+        if !matches!(foe, Foe::Point(_)) {
+            v.alert = Some(at.xz());
+        }
+        // the turret turns to it; a still hull turns its front too
+        let want = (at.x - v.d.pos.x).atan2(at.z - v.d.pos.y);
+        v.turret_yaw = crate::systems::tank::turn_toward(v.turret_yaw, want, def.turret_dps.to_radians() * dt);
+        let aligned = crate::systems::tank::ang_diff(v.turret_yaw, want).abs() < 0.2;
+        if v.cool > 0.0 || !aligned || v.hit.comps.gun_down(now) {
+            continue;
+        }
+        v.cool = w.interval * (0.85 + roll() * 0.3);
+        if w.kind != WKind::Bullet {
+            println!("rustline orda: {} spara ({:?}) a {:?}, {:.0} m", def.id, w.kind, foe, d);
+        }
+        let off = Vec2::new(v.turret_yaw.sin(), v.turret_yaw.cos());
+        match w.kind {
+            WKind::Bullet => {
+                let from = eye + Vec3::new(off.x, 0.0, off.y) * 1.6 - Vec3::Y * 0.2;
+                let (target, t_moving, cover, vehicle) = match foe {
+                    Foe::Tank => (Target::Tank, tank.is_some_and(|t| t.speed.abs() > 0.5), 0, true),
+                    Foe::Man(s, i) => {
+                        let m = &inf.squads[s].soldiers[i];
+                        let cover = inf.nav.cell_at(m.pos).map_or(0, |cell| inf.nav.cover_at(cell, Some((v.d.pos - m.pos).normalize_or_zero()), &cfg.pathing));
+                        (Target::Man(s, i), m.moving(), cover, false)
+                    }
+                    Foe::Point(_) => continue,
+                };
+                let p = hit_chance(cc, w.acc.max(rr.acc * 0.75), d, w.range, v.d.moving, t_moving, cover, vehicle);
+                b.foreign.push(ForeignRound { from, target, to: at, hit: roll() < p, damage: w.damage, sup: cfg.ai.sup.mg });
+            }
+            WKind::Shell => {
+                let from = Vec3::new(v.d.pos.x + off.x * v.d.rad * 1.1, v.y + 1.75, v.d.pos.y + off.y * v.d.rad * 1.1);
+                let (a, r) = (roll() * std::f32::consts::TAU, roll().sqrt() * 0.035 * d);
+                let to = at + Vec3::new(a.cos() * r, 0.0, a.sin() * r);
+                let (vel, tt) = launch(from, to, 60.0, 10.0);
+                out.push(Round { id: 0, pos: from, vel, g: 10.0, kind: WKind::Shell, damage: w.damage, blast: w.blast, origin: from, life: tt + 2.0 });
+            }
+            WKind::Howitzer => {
+                let sc = rr.spg_scatter;
+                let to = at + Vec3::new((roll() - 0.5) * 2.0 * sc, 0.0, (roll() - 0.5) * 2.0 * sc);
+                let from = Vec3::new(v.d.pos.x + off.x * 3.0, v.y + 2.4, v.d.pos.y + off.y * 3.0);
+                let dd = (to - from).xz().length();
+                let (vel, tt) = launch(from, to, dd / (3.0 + dd / 25.0), 14.0);
+                out.push(Round { id: 0, pos: from, vel, g: 14.0, kind: WKind::Howitzer, damage: w.damage, blast: w.blast, origin: from, life: tt + 2.0 });
+                volley.rings.push((to, now, now + tt + 0.4));
+                if now - volley.art_said > 20.0 && tank.is_some_and(|t| t.pos.distance(to.xz()) < 30.0) {
+                    volley.art_said = now;
+                    b.say("Radio", "Artiglieria! Il cerchio rosso è dove cade: muoviti.");
+                }
+            }
+            WKind::Molotov => {
+                let to = at.xz() + Vec2::new((roll() - 0.5) * 3.0, (roll() - 0.5) * 3.0);
+                volley.throws.push(Throw { by: v.d.id, at: now + rr.throw_delay, to });
+            }
+        }
+    }
+    fleet.dice = dice;
+    for mut r in out {
+        volley.next += 1;
+        r.id = volley.next;
+        volley.rounds.push(r);
+    }
+    volley.rings.retain(|r| r.2 > now);
+}
+
+/// Each fixed step: the Horde's rounds fly; one that meets the ground, a wall, the water, our tank, one of our men or
+/// an obstacle bursts there.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn fly_rounds(
+    time: Res<Time>,
+    cfg: Res<GameConfig>,
+    content: Option<Res<Content>>,
+    mut volley: ResMut<Volley>,
+    map: Option<ResMut<VoxelMap>>,
+    battle: Option<ResMut<Battle>>,
+    inf: Option<ResMut<Infantry>>,
+    (hulls, debris, fires, fx): (Option<ResMut<Hulls>>, Option<ResMut<Debris>>, Option<ResMut<Fires>>, Option<ResMut<Fx>>),
+    tanks: Query<&Tank>,
+) {
+    if volley.rounds.is_empty() {
+        return;
+    }
+    let (Some(c), Some(mut map), Some(mut b), Some(mut inf)) = (content, map, battle, inf) else { return };
+    let (mut hulls, mut debris, mut fires, mut fx) = (hulls, debris, fires, fx);
+    let rr = Rules { acc: 0.0, spg_scatter: 0.0, throw_delay: 0.0, fire_inc_r: rule(&c, "fire", "fire_inc_r"), splash_veh: rule(&c, "damage", "splash_veh") };
+    let dt = time.delta_secs();
+    let tank = tanks.single().ok();
+    let tank_rad = cfg.tank.half_length_m;
+    let side = map.side_m();
+    let mut bursts: Vec<(Vec3, Round, Option<u32>, bool)> = Vec::new();
+    volley.rounds.retain_mut(|r| {
+        let sp = r.vel.length();
+        let n = (sp * dt / 0.2).ceil().max(1.0) as usize;
+        let h = dt / n as f32;
+        for _ in 0..n {
+            r.vel.y -= r.g * h;
+            r.pos += r.vel * h;
+            let p = r.pos;
+            if p.x < 0.0 || p.z < 0.0 || p.x > side || p.z > side || p.y < -2.0 {
+                return false;
+            }
+            let v = (p / map.voxel_m).floor().as_ivec3();
+            if map.world.get(v.x, v.y, v.z).0 != 0 {
+                bursts.push((p - r.vel * h * 0.5, *r, None, false));
+                return false;
+            }
+            // a lobbed round meets nobody on its way up
+            if matches!(r.kind, WKind::Howitzer | WKind::Molotov) && r.vel.y > 0.0 {
+                continue;
+            }
+            if let Some(t) = tank
+                && b.tank_hp > 0.0
+                && t.pos.distance_squared(p.xz()) < tank_rad * tank_rad
+                && p.y > t.y - 0.2
+                && p.y < t.y + 2.8
+            {
+                bursts.push((p, *r, None, true));
+                return false;
+            }
+            let man = inf.squads.iter().filter(|q| q.side == Side::Player).flat_map(|q| q.soldiers.iter()).any(|m| m.alive() && Vec3::new(m.pos.x, m.y + 0.9, m.pos.y).distance_squared(p) < 0.55);
+            if man {
+                bursts.push((p, *r, None, false));
+                return false;
+            }
+            if let Some(hl) = hulls.as_deref()
+                && let Some(m) = hl.marks.iter().find(|m| m.id >= PROP_BASE && m.pos.distance_squared(p.xz()) < m.rad * m.rad && p.y > m.y - 0.2 && p.y < m.y + m.top)
+            {
+                bursts.push((p, *r, Some(m.id), false));
+                return false;
+            }
+        }
+        r.life -= dt;
+        r.life > 0.0
+    });
+    for (at, r, on, on_tank) in bursts {
+        let fire = r.kind == WKind::Molotov;
+        println!("rustline orda: scoppio ({:?}) a {:.0} {:.0}{}", r.kind, at.x, at.z, if on_tank { ", sul carro" } else { "" });
+        if !fire {
+            let mut gone = Vec::new();
+            blast_crater(&mut map, &cfg.damage, at, r.blast, r.damage, &mut gone);
+            if let Some(d) = debris.as_deref_mut() {
+                d.spawn(&cfg.debris, &gone, at, map.voxel_m);
+            }
+        } else if let Some(f) = fires.as_deref_mut() {
+            let (burn, _) = burn_tables(&map);
+            f.ignite(&map, &burn, &cfg.fire, at, r.blast * rr.fire_inc_r);
+        }
+        map.world.commit(cfg.world.skip_boxes_per_commit);
+        if let Some(f) = fx.as_deref_mut() {
+            f.blast(&cfg.fx, at, if fire { 1.0 } else { r.blast });
+        }
+        let cc = &cfg.combat;
+        let reach = r.blast * cc.blast_k;
+        b.blast_side(&cfg.ai, &mut inf, Side::Player, at, reach, r.damage * if fire { 1.0 } else { cc.he_inf_k }, r.origin.xz());
+        // our tank: the face it took; a burst near it, its share
+        if let Some(t) = tank
+            && b.tank_hp > 0.0
+        {
+            let k = armour_k(cc, t.pos, t.heading, r.origin.xz());
+            let dk = if fire { rule(&c, "damage", "dk_fire_veh") } else { 1.0 };
+            let lost = if on_tank {
+                r.damage * k * dk
+            } else {
+                let (dd, rr2) = (Vec3::new(t.pos.x, t.y + 0.9, t.pos.y).distance(at), reach + tank_rad * 0.6);
+                if dd < rr2 { r.damage * (1.0 - dd / rr2) * rr.splash_veh * k * dk } else { 0.0 }
+            };
+            b.tank_hp = (b.tank_hp - lost).max(0.0);
+        }
+        if let Some(hl) = hulls.as_deref_mut() {
+            hl.bursts.push(Burst { at, on, vel: r.vel, range: (at - r.origin).xz().length(), pierce: false, dmg: Some(r.damage), blast: Some(r.blast), horde: true });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_vehicles_weapons_are_read_from_the_data() {
+        let c = crate::content::data::load("data".as_ref()).unwrap().0;
+        let m = Weapon::of(&c, "horde_r_mount").unwrap();
+        assert_eq!((m.kind, m.range, m.damage), (WKind::Bullet, 27.0, 4.0));
+        let h = Weapon::of(&c, "horde_howitzer").unwrap();
+        assert_eq!((h.kind, h.min, h.range), (WKind::Howitzer, 22.0, 95.0));
+        assert_eq!(Weapon::of(&c, "horde_molotov").unwrap().kind, WKind::Molotov);
+        assert_eq!(Weapon::of(&c, "horde_r_gun").unwrap().kind, WKind::Shell);
+        assert!(Weapon::of(&c, "horde_none").is_none());
+    }
+
+    #[test]
+    fn a_round_launched_lands_where_it_was_aimed() {
+        let (from, to) = (Vec3::new(0.0, 2.0, 0.0), Vec3::new(30.0, 0.0, 40.0));
+        let (vel, t) = launch(from, to, 12.0, 14.0);
+        let at = from + vel * t + Vec3::NEG_Y * 0.5 * 14.0 * t * t;
+        assert!(at.distance(to) < 1e-3, "{at}");
+        assert!((t - 50.0 / 12.0).abs() < 1e-4);
+    }
+}

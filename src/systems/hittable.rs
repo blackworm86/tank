@@ -122,6 +122,12 @@ pub struct Burst {
     pub range: f32,
     /// A piercing round.
     pub pierce: bool,
+    /// Its own damage and blast (m), when it is not the tank's gun's: a mine, a raider's round.
+    pub dmg: Option<f32>,
+    /// See `dmg`.
+    pub blast: Option<f32>,
+    /// Fired by the Horde: its own vehicles take none of it (no friendly fire, `friendly_fire` 0).
+    pub horde: bool,
 }
 
 /// A rifle or coax round of the player's side that hit body `id`.
@@ -206,12 +212,12 @@ pub fn shell_meets(hulls: Option<&mut Hulls>, cfg: &GameConfig, from: Vec3, shel
     for i in 1..=n {
         let p = from.lerp(end, i as f32 / n as f32);
         if let Some(m) = h.marks.iter().find(|m| m.pos.distance_squared(p.xz()) < m.rad * m.rad && p.y > m.y - 0.2 && p.y < m.y + m.top) {
-            h.bursts.push(Burst { at: p, on: Some(m.id), vel: shell.vel, range: range(p), pierce });
+            h.bursts.push(Burst { at: p, on: Some(m.id), vel: shell.vel, range: range(p), pierce, dmg: None, blast: None, horde: false });
             return Flight::Hit(p);
         }
     }
     if let Flight::Hit(p) = flight {
-        h.bursts.push(Burst { at: p, on: None, vel: shell.vel, range: range(p), pierce });
+        h.bursts.push(Burst { at: p, on: None, vel: shell.vel, range: range(p), pierce, dmg: None, blast: None, horde: false });
     }
     flight
 }
@@ -278,16 +284,16 @@ pub fn hit_body(cx: &HitCtx, h: &mut Hittable, body: &Body, hit: &HitIn, now: f3
     let (aim, d, dt, pen, cal, dmg, from) = match *hit {
         HitIn::Burst(b) if b.on == Some(h.id) => {
             let (dt, pen) = if b.pierce { (DType::Ap, gun.pen_mm * (1.0 - b.range / gun.ap_falloff_m.max(1.0)).max(gun.ap_falloff_min)) } else { (DType::He, r.pen_he) };
-            (b.at, b.vel, dt, pen, 75.0, gun.damage, Some(b.at.xz() - b.vel.xz().normalize_or_zero() * b.range))
+            (b.at, b.vel, dt, pen, 75.0, b.dmg.unwrap_or(gun.damage), Some(b.at.xz() - b.vel.xz().normalize_or_zero() * b.range))
         }
         HitIn::Burst(b) => {
-            let reach = gun.blast_m * cx.combat.blast_k * if b.pierce { cx.combat.ap_blast_k } else { 1.0 };
+            let reach = b.blast.unwrap_or(gun.blast_m) * cx.combat.blast_k * if b.pierce { cx.combat.ap_blast_k } else { 1.0 };
             let centre = body.at + Vec3::Y * 0.9;
             let (dd, rr) = (centre.distance(b.at), reach + h.rad * 0.6);
             if dd >= rr {
                 return None;
             }
-            let a = gun.damage * (1.0 - dd / rr) * r.splash_veh * if b.pierce { r.splash_pierce } else { 1.0 };
+            let a = b.dmg.unwrap_or(gun.damage) * (1.0 - dd / rr) * r.splash_veh * if b.pierce { r.splash_pierce } else { 1.0 };
             (centre, centre - b.at, DType::He, r.pen_he, 75.0, a, None)
         }
         HitIn::Bullet { from, damage, k } => {

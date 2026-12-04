@@ -332,6 +332,8 @@ pub struct Battle {
     pub hulls: Vec<HullMark>,
     /// The rounds that hit one of them, for `crate::horde` to take off its plates and empty (P15).
     pub hull_hits: Vec<HullHit>,
+    /// Rounds the Horde's vehicles fired this step (their turret machine guns), landed with the men's (P15 (c)).
+    pub foreign: Vec<ForeignRound>,
     pinned_said: Vec<bool>,
     noises: Vec<Noise>,
     coax_cool: f32,
@@ -447,6 +449,7 @@ impl Battle {
             rng: seed | 1,
             hulls: Vec::new(),
             hull_hits: Vec::new(),
+            foreign: Vec::new(),
         }
     }
 
@@ -765,6 +768,7 @@ impl Battle {
         if tank_alive {
             self.coax(r, inf, tank, coax_at, dt, &mut rounds);
         }
+        self.take_foreign(&mut rounds);
         for round in rounds {
             self.land(r, inf, tank, round);
         }
@@ -1565,6 +1569,66 @@ impl Battle {
             })
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .map(|(a, h)| (a, h.id, h.at, h.moving))
+    }
+}
+
+/// A round one of the Horde's vehicles fired (P15 (c), its turret machine gun): from its muzzle at one of the player's
+/// men or the tank, hit or not as the vehicle rolled it, landed as a raider's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ForeignRound {
+    /// From the muzzle to the point aimed at, metres.
+    pub from: Vec3,
+    /// See `from`.
+    pub to: Vec3,
+    /// Whom.
+    pub target: Target,
+    /// Whether it hit, its damage, what it adds to the meters near it.
+    pub hit: bool,
+    /// See `hit`.
+    pub damage: f32,
+    /// See `hit`.
+    pub sup: f32,
+}
+
+impl Battle {
+    /// The vehicles' rounds of this step join the men's, as a raider's from no man of a band.
+    fn take_foreign(&mut self, rounds: &mut Vec<Round>) {
+        rounds.extend(self.foreign.drain(..).map(|f| Round { side: Side::Raider, by: (usize::MAX, 0), from: f.from, target: f.target, to: f.to, hit: f.hit, damage: f.damage, sup: f.sup }));
+    }
+
+    /// A blast of the Horde's (a vehicle's gun, a howitzer, a bottle; P15 (c)) on `side`'s men: [`Battle::blast`] for
+    /// the raiders; for the player's men the same hurt and meters, and a man killed is a loss.
+    #[allow(clippy::too_many_arguments)]
+    pub fn blast_side(&mut self, ai: &AiCfg, inf: &mut Infantry, side: Side, at: Vec3, radius_m: f32, damage: f32, from: Vec2) {
+        if side == Side::Raider {
+            self.blast(ai, inf, at, radius_m, damage, from);
+            return;
+        }
+        self.suppress(ai, inf, Side::Player, at.xz(), ai.sup.cannon, radius_m * ai.sup.cannon_r_k, true);
+        for s in 0..inf.squads.len() {
+            if inf.squads[s].side != Side::Player {
+                continue;
+            }
+            for i in 0..inf.squads[s].soldiers.len() {
+                let m = &mut inf.squads[s].soldiers[i];
+                if !m.alive() {
+                    continue;
+                }
+                let d = Vec3::new(m.pos.x, m.y + 0.9, m.pos.y).distance(at);
+                if d < radius_m {
+                    let lost = damage * (1.0 - d / radius_m);
+                    m.hp -= lost;
+                    m.morale -= ai.morale.hit * (lost / m.max_hp.max(1.0));
+                    m.calm = 0.0;
+                    if !m.alive() {
+                        m.path.clear();
+                        m.crouch = false;
+                        self.losses += 1;
+                        self.fallen(ai, inf, s, i);
+                    }
+                }
+            }
+        }
     }
 }
 
