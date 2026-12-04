@@ -207,7 +207,7 @@ impl Plugin for InterfacePlugin {
             .add_systems(Startup, (paint::load_fonts, paint::spawn_paint_root))
             .add_systems(Update, (setup_loadout, apply_loadout).chain())
             .add_systems(Update, (update_fog, hide_unseen_raiders.after(squad_view::draw_soldiers)).run_if(resource_exists::<Infantry>))
-            .add_systems(Update, (screen_keys, hud::watch_events))
+            .add_systems(Update, (screen_keys, hud::watch_events, super::minimap::auto_bigmap.before(screen_keys)))
             .add_systems(Last, drive_hud_run)
             .add_systems(Update, hud::quiet_old_hud.after(squad_view::show_pause_frame))
             .add_systems(
@@ -431,8 +431,9 @@ pub fn screen_keys(
     mut vt: ResMut<Time<Virtual>>,
     mission: Option<Res<Mission>>,
     mut overlay: Query<(&mut Node, &mut Visibility), With<super::OverlayText>>,
-    campaign: Option<Res<crate::campaign::CampaignRun>>,
+    mut campaign: Option<ResMut<crate::campaign::CampaignRun>>,
 ) {
+    use crate::campaign::ScreenMode;
     // The development overlay sits on the right under the minimap and its exit line, clear of the squads' cards and
     // of the radio log at the bottom; F2 shows or hides it in play.
     if keys.just_pressed(KeyCode::F2) {
@@ -457,13 +458,26 @@ pub fn screen_keys(
     }
     let ended = mission.as_ref().is_some_and(|m| m.outcome != Outcome::Playing);
     let won = mission.as_ref().is_some_and(|m| m.outcome == Outcome::Won);
+    // The region opened from a sector (index.html `bigmap`, iteration 161): G or Esc back to play.
+    if let Some(run) = campaign.as_deref_mut()
+        && run.screen == ScreenMode::View
+    {
+        if keys.any_just_pressed([KeyCode::KeyG, KeyCode::Escape]) {
+            run.screen = ScreenMode::Shut;
+            run.dirty = true;
+            close(&mut screen, &mut ui, &mut vt, ended);
+        } else if !vt.is_paused() {
+            vt.pause();
+        }
+        return;
+    }
+    // G cycles the big maps: the sector, then in a campaign the region, then play.
+    let region = campaign.as_deref().is_some_and(|r| r.screen == ScreenMode::Shut && !r.camp().nodes.is_empty());
     match *screen {
         Screen::Play if !ended || won => {
             if keys.just_pressed(KeyCode::KeyK) && !ended {
                 open(Screen::Tank, &mut screen, &mut ui, &mut vt);
-            } else if keys.just_pressed(KeyCode::KeyG) && !ended && campaign.is_none() {
-                // In a campaign G is the region's screen for now (src/campaign/screen.rs); the JS's G sector then G
-                // region comes when the two screens join.
+            } else if keys.just_pressed(KeyCode::KeyG) && !ended && campaign.as_deref().is_none_or(|r| r.screen == ScreenMode::Shut) {
                 open(Screen::SectorMap, &mut screen, &mut ui, &mut vt);
             } else if keys.just_pressed(KeyCode::KeyO) {
                 open(Screen::Workshop, &mut screen, &mut ui, &mut vt);
@@ -475,7 +489,14 @@ pub fn screen_keys(
                 Screen::Tank => KeyCode::KeyK,
                 _ => KeyCode::KeyG,
             };
-            if keys.just_pressed(KeyCode::Escape) || keys.just_pressed(again) {
+            if *screen == Screen::SectorMap && keys.just_pressed(KeyCode::KeyG) && region {
+                // The time stays stopped: the region's screen gives it back when it shuts.
+                if let Some(run) = campaign.as_deref_mut() {
+                    run.screen = ScreenMode::View;
+                    run.dirty = true;
+                }
+                *screen = Screen::Play;
+            } else if keys.just_pressed(KeyCode::Escape) || keys.just_pressed(again) {
                 close(&mut screen, &mut ui, &mut vt, ended);
             } else if !vt.is_paused() {
                 vt.pause();

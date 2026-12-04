@@ -463,6 +463,7 @@ pub fn draw_sector_map(
     cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
     mut seen: Local<Vec<Vec<bool>>>,
     (scroll, mut zoom): (Res<bevy::input::mouse::AccumulatedMouseScroll>, Local<Option<f32>>),
+    campaign: Option<Res<crate::campaign::CampaignRun>>,
 ) -> Result<(), String> {
     if *screen != Screen::SectorMap {
         *zoom = None;
@@ -475,7 +476,8 @@ pub fn draw_sector_map(
     let sz = (h - 110.0).min(w - 80.0);
     let (x0, y0) = ((w - sz) / 2.0, 74.0);
     paint.text("MAPPA DEL SETTORE", w / 2.0, 28.0, 26.0, hex("#ffcf8a"), Align::Center);
-    paint.text("Esc: torna al gioco   ·   il gioco è in pausa", w / 2.0, 54.0, 13.0, hc::DIM, Align::Center);
+    let keys = if campaign.is_some() { "G: la regione   ·   Esc: torna al gioco   ·   il gioco è in pausa" } else { "Esc: torna al gioco   ·   il gioco è in pausa" };
+    paint.text(keys, w / 2.0, 54.0, 13.0, hc::DIM, Align::Center);
     // The wheel zooms on the tank, from the whole map down to `sector_zoom_min_m` across.
     let whole = map.side_m() * 1.05;
     let span = zoom.get_or_insert(whole);
@@ -488,6 +490,56 @@ pub fn draw_sector_map(
     }
     let _ = paint::Align::Left;
     Ok(())
+}
+
+/// The automatic run's look at the big maps (`RUSTLINE_AUTO_BIGMAP=1`, with `--campaign`): 2 s into the sector G is
+/// pressed (the sector map, saved as `porting-interfaccia-g-settore.png`), G again (the region,
+/// `porting-interfaccia-g-regione.png`), G once more (back to play); the run says where each press left the game.
+#[allow(clippy::too_many_arguments)]
+pub fn auto_bigmap(
+    mut commands: Commands,
+    real: Res<Time<Real>>,
+    run: Option<Res<crate::campaign::CampaignRun>>,
+    play: Option<Res<crate::campaign::sector::SectorPlay>>,
+    screen: Res<Screen>,
+    vt: Res<Time<Virtual>>,
+    mut keys: ResMut<ButtonInput<KeyCode>>,
+    mut st: Local<(u8, f32)>,
+) {
+    use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+    let Some(dir) = run.as_ref().and_then(|r| r.auto.clone()) else { return };
+    if std::env::var_os("RUSTLINE_AUTO_BIGMAP").is_none() || !play.is_some_and(|p| p.ready) || st.0 >= 7 {
+        return;
+    }
+    let now = real.elapsed_secs();
+    let region = run.as_ref().map(|r| r.screen);
+    let wait = |s: &(u8, f32), t: f32| now - s.1 > t;
+    match st.0 {
+        0 => *st = (1, now),
+        1 | 3 | 5 if wait(&st, if st.0 == 1 { 2.0 } else { 1.0 }) => {
+            if st.0 == 1 {
+                eprintln!("rustline mappe: prima di G, tempo fermo {}", vt.is_paused());
+            }
+            keys.press(KeyCode::KeyG);
+            *st = (st.0 + 1, now);
+        }
+        2 | 4 if wait(&st, 0.8) => {
+            let name = if st.0 == 2 { "porting-interfaccia-g-settore.png" } else { "porting-interfaccia-g-regione.png" };
+            let path = std::path::Path::new(&dir).join(name);
+            eprintln!("rustline mappe: G -> schermo {:?}, regione {region:?}, tempo fermo {}, screenshot {}", *screen, vt.is_paused(), path.display());
+            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
+            *st = (st.0 + 1, now);
+        }
+        6 if wait(&st, 0.5) => {
+            eprintln!("rustline mappe: G -> schermo {:?}, regione {region:?}, tempo fermo {}", *screen, vt.is_paused());
+            *st = (7, now);
+        }
+        _ => {}
+    }
+    if st.0 % 2 == 0 && keys.just_pressed(KeyCode::KeyG) {
+        // a press lasts one frame: let it go so the next one is a fresh press
+        keys.release(KeyCode::KeyG);
+    }
 }
 
 #[cfg(test)]
