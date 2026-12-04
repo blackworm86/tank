@@ -8,7 +8,7 @@
 //! the first obstacle of that kind (`wreck`, `hay`, `dumpster`... as in data/base/obstacles.toml) from 10 m, and
 //! `ostacolo:<id>!` first destroys every obstacle within 20 m of it, so the shot shows what they leave. A zone name
 //! ending in `*` (`fattoria*`) first sets off blasts along the zone's south-east foot, so the shot shows the scorched
-//! ground and the soot on its walls (A4).
+//! ground and the soot on its walls (A4); `ostacolo:<id>~` first lights an incendiary's fire beside the obstacle.
 
 use std::fs;
 
@@ -76,8 +76,32 @@ pub fn shoot_loading(
 
 /// A close-up name's obstacle: its kind's data id, and whether to destroy those round it first.
 fn obstacle_target(name: &str) -> Option<(&str, bool)> {
-    let id = name.strip_prefix("ostacolo:")?;
+    let id = name.strip_prefix("ostacolo:")?.trim_end_matches('~');
     Some(id.strip_suffix('!').map_or((id, false), |id| (id, true)))
+}
+
+/// The map run's `ostacolo:<id>~` close-ups: an incendiary's patch of fire beside the first obstacle of that kind,
+/// once, as the close-up begins, so the shot shows it catching (`obstacles_catch_fire`).
+pub fn fire_for_closeup(
+    mode: Res<RunMode>,
+    st: Option<Res<MapRun>>,
+    cfg: Res<GameConfig>,
+    map: Option<Res<VoxelMap>>,
+    fires: Option<ResMut<crate::systems::fire::Fires>>,
+    mut done: Local<Vec<u8>>,
+    obs: Query<(&Hittable, &Obstacle)>,
+) {
+    let RunMode::Map { .. } = &*mode else { return };
+    let (Some(st), Some(map), Some(mut fires)) = (st, map, fires) else { return };
+    if st.phase < 2 || done.contains(&st.phase) {
+        return;
+    }
+    done.push(st.phase);
+    let names = closeup_names();
+    let Some(name) = names.get(st.phase as usize - 2).filter(|n| n.ends_with('~')) else { return };
+    let Some((id, _)) = obstacle_target(name) else { return };
+    let Some(at) = first_obstacle(obs.iter(), id) else { return };
+    fires.ground(&map, &cfg.fire, at.x + 0.5, at.z + 0.5, 0);
 }
 
 /// A close-up name's zone, and whether to scorch round it first (`*` at its end).
@@ -274,7 +298,7 @@ pub fn drive_map_run(
             let k = p as usize - 2;
             if k < names.len() {
                 if map.zones.iter().any(|z| z.name == zone_target(&names[k]).0) || obstacle_target(&names[k]).is_some() {
-                    let file = names[k].replace(' ', "_").replace(':', "-").replace('!', "-distrutto").replace('*', "-bruciato");
+                    let file = names[k].replace(' ', "_").replace(':', "-").replace('!', "-distrutto").replace('*', "-bruciato").replace('~', "-in-fiamme");
                     shot(&mut commands, &format!("porting-mappe-{tag}-{file}.png"));
                 } else {
                     println!("rustline mappa: nessuna zona «{}»", names[k]);

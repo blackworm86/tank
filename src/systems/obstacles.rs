@@ -9,6 +9,9 @@
 //!   cells anew.
 //! - One that `blocks` and is not crushed stops the player's tank as a wall would ([`Over`], the ground the hull
 //!   rides on); one that `crush`es goes when the hull drives over it.
+//! - It catches fire as the JS's cells do ([`obstacles_catch_fire`]): a fire lit beside one that burns (a car wreck by
+//!   its tyres, hay, a wooden sign or well) catches it, and a patch burns at each of its sides; one standing burns
+//!   down.
 //! - Destroyed ([`Destroyed`], id from [`PROP_BASE`] up): its stamp is taken off, and it leaves what `dies` says: a
 //!   burnt-out wreck (the model blackened and squat, drawn by the presentation), a scatter of debris, or nothing.
 
@@ -17,6 +20,7 @@ use bevy::prelude::*;
 use super::{
     combat::Battle,
     debris::Debris,
+    fire::Fires,
     hittable::{Destroyed, HitSet, Hittable, HittablePlugin, PROP_BASE},
     infantry::Infantry,
     pathing::NavStamp,
@@ -27,7 +31,7 @@ use crate::{
     content::data::Content,
     world::{
         VoxelMap,
-        fine::{FineIds, fm},
+        fine::{FM_NAMES, FineIds, fm},
         plot::{Prop, PropKind},
     },
 };
@@ -247,6 +251,61 @@ pub fn crush_obstacles(
     }
 }
 
+/// How readily an obstacle catches fire (js/fire.js FMFIRE): the `burn` of its fine material in the map's table; a car
+/// wreck burns by its tyres (js/structs.js fineCar: its metal never burns, its tyres do).
+pub fn readiness(o: &Obstacle, map: &VoxelMap) -> f32 {
+    let m = if o.kind == PropKind::Wreck { fm::TYRE } else { o.fm };
+    FM_NAMES.get(m as usize).and_then(|n| map.materials.id_of(n)).and_then(|id| map.materials.get(id)).map_or(0.0, |d| d.burn)
+}
+
+/// The obstacles catch fire (js/fire.js igniteArea): a fire lit since the last frame where something set it (an
+/// incendiary, the flamer, the laser: a patch that did not creep there), within a ground patch of an obstacle that
+/// burns (standing, or a burnt-out wreck), catches it. In the JS each of its burnable cells in reach catches with
+/// `ignite` times how readily it burns, so one with a few dozen of them nearly always does. Caught, once, a patch of
+/// ground burns at each of its four sides, and one standing burns (`burn_t`) for as long as a patch does, losing its
+/// hit points as a hull does.
+#[allow(clippy::too_many_arguments)]
+pub fn obstacles_catch_fire(
+    cfg: Res<GameConfig>,
+    time: Res<Time>,
+    battle: Option<Res<Battle>>,
+    map: Option<Res<VoxelMap>>,
+    fires: Option<ResMut<Fires>>,
+    mut seen: Local<Option<f32>>,
+    mut lit: Local<std::collections::HashSet<u32>>,
+    mut q: Query<(&mut Hittable, &Obstacle)>,
+) {
+    let (Some(map), Some(mut fires)) = (map, fires) else { return };
+    let since = seen.unwrap_or(f32::NEG_INFINITY);
+    let new: Vec<Vec2> = fires.list.iter().filter(|f| f.t0 > since && f.hops == 0 && f.voxel.is_none()).map(|f| f.at.xz()).collect();
+    *seen = Some(fires.list.iter().map(|f| f.t0).fold(since, f32::max));
+    if new.is_empty() {
+        return;
+    }
+    let fc = &cfg.fire;
+    let now = battle.map_or(time.elapsed_secs(), |b| b.t);
+    for (mut h, o) in &mut q {
+        let remains = !h.alive() && o.def.dies == Dies::Wreck;
+        if lit.contains(&h.id) || !(h.alive() || remains) {
+            continue;
+        }
+        let reach = o.size.length() * 0.5 + fc.ground_patch_m;
+        if readiness(o, &map) <= 0.0 || !new.iter().any(|p| p.distance(o.at.xz()) <= reach) {
+            continue;
+        }
+        lit.insert(h.id);
+        let (ax, az) = (Vec2::new(o.yaw.cos(), -o.yaw.sin()), Vec2::new(o.yaw.sin(), o.yaw.cos()));
+        let (hx, hz) = (o.size.x * 0.5 + fc.ground_patch_m * 0.5, o.size.y * 0.5 + fc.ground_patch_m * 0.5);
+        for side in [ax * hx, -ax * hx, az * hz, -az * hz] {
+            let p = o.at.xz() + side;
+            fires.ground(&map, fc, p.x, p.y, 0);
+        }
+        if h.alive() {
+            h.comps.burn_t = h.comps.burn_t.max(now + fc.ground_s);
+        }
+    }
+}
+
 /// The destroyed obstacles: the stamp off the grid, the debris thrown; a wreck stays for the presentation to burn,
 /// the others go.
 pub fn obstacles_destroyed(
@@ -309,7 +368,10 @@ impl Plugin for ObstaclesPlugin {
             app.add_plugins(HittablePlugin);
         }
         app.init_resource::<Blockers>()
-            .add_systems(Update, (crush_obstacles.in_set(HitSet::Take), (obstacles_destroyed, stamp_obstacles, track_blockers).chain().after(HitSet::Take)));
+            .add_systems(
+                Update,
+                (crush_obstacles.in_set(HitSet::Take), obstacles_catch_fire.before(HitSet::Take), (obstacles_destroyed, stamp_obstacles, track_blockers).chain().after(HitSet::Take)),
+            );
     }
 }
 

@@ -1,6 +1,7 @@
 //! The map's obstacles out of the voxels (the director, 2026-12-04): a car wreck from the data stands on the soldiers'
 //! grid and stops the tank; a HE round destroys it, its stamp comes off and it stays as a burnt wreck; the tank drives
-//! over a hay bale and crushes it, and a barrel shot to pieces goes. On flat ground set by hand; the shipped values.
+//! over a hay bale and crushes it, and a barrel shot to pieces goes; an incendiary beside a wreck sets it alight. On
+//! flat ground set by hand (the fire on a real map); the shipped values.
 
 use std::path::PathBuf;
 
@@ -15,7 +16,8 @@ use rustline::{
         combat::{Battle, HullHit},
         hittable::{Burst, Destroyed, Hittable, Hulls, PROP_BASE, SmallHit, props_take_hits, relay},
         infantry::Infantry,
-        obstacles::{Blockers, Dies, Obstacle, Over, crush_obstacles, obstacle_for, obstacles_destroyed, stamp_obstacles, track_blockers},
+        fire::Fires,
+        obstacles::{Blockers, Dies, Obstacle, Over, crush_obstacles, obstacle_for, obstacles_catch_fire, obstacles_destroyed, stamp_obstacles, track_blockers},
         pathing::NavGrid,
         tank::{Ground, Tank},
     },
@@ -129,4 +131,34 @@ fn the_tank_crushes_a_hay_bale_it_drives_over_and_a_barrel_shot_to_pieces_goes()
         frame(&mut w);
     }
     assert!(w.get_entity(barrel).is_err(), "a barrel destroyed goes: {:?}", w.get::<Hittable>(barrel).map(|h| h.hp));
+}
+
+#[test]
+fn an_incendiary_beside_a_wreck_sets_it_alight_on_its_four_sides_and_a_barrel_does_not_catch() {
+    // Arrange: a real map (its materials say what burns), a wreck and a barrel side by side, a wreck far off
+    let (cfg, c) = shipped();
+    let map = rustline::world::generate_map(&cfg, 1955).expect("the map generates");
+    let mut w = world(&cfg, &c);
+    let y = |x: f32, z: f32| map.height_at(x, z);
+    let mut car = Prop::new(PropKind::Wreck, 96.0, y(96.0, 96.0) as f64, 96.0);
+    car.size = [4.0, 1.5, 2.0];
+    let near = spawn(&mut w, &c, &car, 0);
+    let barrel = spawn(&mut w, &c, &Prop::new(PropKind::Barrel, 99.0, y(99.0, 96.0) as f64, 96.0), 1);
+    let mut other = Prop::new(PropKind::Wreck, 40.0, y(40.0, 40.0) as f64, 40.0);
+    other.size = [4.0, 1.5, 2.0];
+    let far = spawn(&mut w, &c, &other, 2);
+    w.insert_resource(Fires::new(3));
+    w.resource_mut::<Fires>().ground(&map, &cfg.fire, 97.0, 96.5, 0);
+    w.insert_resource(map);
+    // Act
+    w.run_system_once(obstacles_catch_fire).unwrap();
+    let after_one = w.resource::<Fires>().list.len();
+    w.run_system_once(obstacles_catch_fire).unwrap();
+    // Assert: the incendiary's patch and one on each side of the wreck, once; the wreck burns, the barrel and the far
+    // wreck do not
+    assert_eq!(after_one, 1 + 4, "the patch lit and four round the wreck");
+    assert_eq!(w.resource::<Fires>().list.len(), after_one, "caught once");
+    assert!(w.get::<Hittable>(near).unwrap().comps.burn_t > 0.0, "the wreck burns");
+    assert_eq!(w.get::<Hittable>(barrel).unwrap().comps.burn_t, 0.0, "an oil drum's steel does not catch");
+    assert_eq!(w.get::<Hittable>(far).unwrap().comps.burn_t, 0.0, "56 m off: untouched");
 }
