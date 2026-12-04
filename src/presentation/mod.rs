@@ -28,6 +28,7 @@ pub mod flipbook;
 pub mod loading_view;
 pub mod quality;
 pub mod transport_view;
+pub mod fog_view;
 
 use std::{fmt::Write as _, fs};
 
@@ -143,6 +144,7 @@ impl Plugin for PresentationPlugin {
         app.add_plugins(soldier_model::SoldierModelPlugin);
         // Visual parity V4: the bloom, the shoulder, the lights of blasts and fires, the tracers and the muzzle flashes.
         app.add_plugins(quality::QualityPlugin);
+        app.add_plugins(fog_view::FogViewPlugin);
         app.add_plugins(glow::GlowPlugin)
             .init_resource::<tracer_view::Streaks>()
             .add_systems(FixedUpdate, tracer_view::catch_rounds.after(crate::systems::PlaySet::Combat).before(crate::systems::PlaySet::Shells))
