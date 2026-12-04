@@ -761,6 +761,7 @@ pub fn auto_run(
     mut scrap: ResMut<super::economy::Scrap>,
     welcome: Res<super::Welcome>,
     play: Res<super::sector::SectorPlay>,
+    recon: Res<super::recon::Recon>,
 ) {
     use bevy::render::view::screenshot::{Screenshot, save_to_disk};
     let Some(dir) = run.auto.clone() else { return };
@@ -778,7 +779,7 @@ pub fn auto_run(
             st.t0 = now; // the first hunters are down: the fight in a few seconds
         }
         let ready = if waves > 0 { now - st.t0 > 7.0 } else { now > 40.0 };
-        if now > 5.0 && link.placed && ready {
+        if now > 5.0 && link.placed && ready && (recon.auto_done || now > 60.0) {
             let inf = inf.as_deref();
             let player: Vec<usize> = inf.map(|i| i.squads.iter().filter(|q| q.side == crate::systems::infantry::Side::Player).map(|q| q.soldiers.len()).collect()).unwrap_or_default();
             println!("rustline campagna: settore {} ripreso dal salvataggio, squadre a terra {:?}, {} rottami", run.save.node, player, scrap.0);
