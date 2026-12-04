@@ -28,6 +28,7 @@ pub mod loadout;
 pub mod heavy;
 pub mod formation;
 pub mod own_damage;
+pub mod jobs;
 pub mod active;
 pub mod transport;
 
