@@ -78,8 +78,8 @@ pub struct Objective {
     pub target: Option<Vec2>,
     /// The camp it is about.
     pub camp: Option<usize>,
-    /// The warlord: his squad and his index in it.
-    pub boss: Option<(usize, usize)>,
+    /// The warlord's name: his vehicle carries it ([`crate::horde::Fleet::fallen`]).
+    pub boss: Option<String>,
     /// Done, failed, the hold started.
     pub done: bool,
     /// See `done`.
@@ -208,6 +208,17 @@ pub(super) fn horde_band(cfg: &GameConfig, cat: &super::catalog::Catalog, map: &
     Some((bi, s))
 }
 
+/// A raider warlord in his vehicle with his escort (missions.js `warlord`): a scrap tank from tier 2, a technical
+/// below, `warlord_hp` times its hit points and his name, in band `band` (the escort's men) with two bikes beside him.
+pub fn warlord(fleet: &mut crate::horde::Fleet, cat: &super::catalog::Catalog, at: Vec2, tier: u8, band: usize, wps: Vec<Vec2>, title: &str) {
+    let kind = if tier >= 2 { "r_tank" } else { "technical" };
+    let spawn = |kind: &str, hp_k: f32, title: Option<String>| crate::horde::Spawn { kind: kind.into(), at, spread: 6.0, tier, band: Some(band), wps: wps.clone(), alert: None, hp_k, title };
+    fleet.ask(spawn(kind, cat.r("campaign.warlord_hp") as f32, Some(title.into())));
+    fleet.ask(spawn("bike", 1.0, None));
+    fleet.ask(spawn("bike", 1.0, None));
+    println!("rustline campagna: {title} nel suo {kind}, tier {tier}, con due moto");
+}
+
 /// Once the mission stands: the camps, the mission's objective, the Horde's clock for the waves.
 #[allow(clippy::too_many_arguments)]
 pub fn setup(
@@ -250,7 +261,7 @@ pub fn setup(
         play.camps.push(CampSite { at, tier, band, cap: 0.0, st: Cap::Idle, how: None, name, said_t: -99.0 });
         // its vehicles (`campExtras`): bikes or a buggy from tier 2, a scrap tank or a truck and a gun from tier 3
         for (kind, spread) in crate::horde::camp_vehicles(tier, || d.next()) {
-            fleet.ask(crate::horde::Spawn { kind: kind.into(), at: centre, spread, tier, band: Some(band), wps: vec![centre], alert: None });
+            fleet.ask(crate::horde::Spawn { kind: kind.into(), at: centre, spread, tier, band: Some(band), wps: vec![centre], alert: None, hp_k: 1.0, title: None });
         }
     }
     // a bike gang roaming the way, without men (`patrolKinds`)
@@ -259,7 +270,7 @@ pub fn setup(
         if !gang.is_empty() {
             let wps: Vec<Vec2> = [0.3, 0.55, 0.8].iter().enumerate().map(|(k, &f)| along(t.pos, m.exit, f, if k % 2 == 0 { 18.0 } else { -18.0 }, side_m)).collect();
             for kind in gang {
-                fleet.ask(crate::horde::Spawn { kind: kind.into(), at: wps[1], spread: 10.0, tier, band: None, wps: wps.clone(), alert: None });
+                fleet.ask(crate::horde::Spawn { kind: kind.into(), at: wps[1], spread: 10.0, tier, band: None, wps: wps.clone(), alert: None, hp_k: 1.0, title: None });
             }
             println!("rustline campagna: una banda di moto sulla strada");
         }
@@ -286,13 +297,11 @@ pub fn setup(
         }
         "hunt" => {
             let at = along(t.pos, m.exit, 0.55 + 0.2 * d.next() as f32, 10.0, side_m);
-            let wps = (0..3).map(|k| at + Vec2::from_angle(k as f32 * 2.1) * 14.0).collect();
+            let wps: Vec<Vec2> = (0..3).map(|k| at + Vec2::from_angle(k as f32 * 2.1) * 14.0).collect();
             let q = foe_quality(cat, tier + 1, &run.doc, node.col, d.next());
-            if let Some((_, s)) = horde_band(&cfg, cat, &map, &mut inf, &mut b, at, 7, q, tier, wps, None) {
-                let boss = &mut inf.squads[s].soldiers[0];
-                boss.hp *= cat.r("campaign.warlord_hp") as f32;
-                boss.max_hp = boss.hp;
-                o.boss = Some((s, 0));
+            if let Some((bi, _)) = horde_band(&cfg, cat, &map, &mut inf, &mut b, at, 4, q, tier, wps.clone(), None) {
+                warlord(&mut fleet, cat, at, tier, bi, wps, "Il Rasoio");
+                o.boss = Some("Il Rasoio".into());
             }
         }
         "escort" | "sabotage" => o.missing = true,
@@ -344,7 +353,7 @@ pub fn step(
     let mut d = play.dice.take().unwrap_or_else(|| Dice::new(7));
     // the last stand: its waves instead of the hunters
     if let Some(mut last) = play.last.take() {
-        final_update(&cfg, &cat, &mut run, &mut last, &map, &mut inf, &mut b, &mut m, &mut d, t.pos);
+        final_update(&cfg, &cat, &mut run, &mut last, &map, &mut inf, &mut b, &mut m, &mut d, t.pos, &mut fleet);
         play.last = Some(last);
         play.dice = Some(d);
         return;
@@ -363,7 +372,7 @@ pub fn step(
             let band = horde_band(&cfg, &cat, &map, &mut inf, &mut b, at, n, q, tier, vec![at, t.pos], Some(t.pos)).map(|x| x.0);
             // and its vehicles (`waveKinds`): bikes, a truck, a buggy or a scrap tank by the wave's flavour
             for kind in crate::horde::wave_vehicles(play.wave_n, tier, d.next()) {
-                fleet.ask(crate::horde::Spawn { kind: kind.into(), at, spread: 12.0, tier, band, wps: vec![at, t.pos], alert: Some(t.pos) });
+                fleet.ask(crate::horde::Spawn { kind: kind.into(), at, spread: 12.0, tier, band, wps: vec![at, t.pos], alert: Some(t.pos), hp_k: 1.0, title: None });
             }
             let line = if play.wave_n == 1 { "L'Orda ci ha trovati! Cacciatori in arrivo: muoviti verso l'uscita.".to_owned() } else { format!("Altri cacciatori dell'Orda (ondata {}).", play.wave_n) };
             b.say("Radio", &line);
@@ -505,14 +514,10 @@ pub fn step(
                     }
                 }
             }
-            "hunt" => {
-                if let Some((s, k)) = o.boss
-                    && inf.squads.get(s).and_then(|q| q.soldiers.get(k)).is_some_and(|x| !x.alive())
-                {
-                    o.done = true;
-                    scrap.0 += pay;
-                    b.say("Radio", &format!("Il Rasoio è morto! +{pay} rottami. Invio per lasciare il settore, o prosegui verso l'uscita."));
-                }
+            "hunt" if o.boss.as_deref().is_some_and(|n| fleet.fallen(n)) => {
+                o.done = true;
+                scrap.0 += pay;
+                b.say("Radio", &format!("Il Rasoio è morto! +{pay} rottami. Invio per lasciare il settore, o prosegui verso l'uscita."));
             }
             _ => {}
         }
@@ -525,15 +530,29 @@ pub fn step(
     play.dice = Some(d);
 }
 
+/// The vehicles wave `k` of `waves` brings from the gate (`finalUpdate`): a technical from the third, 6 m aside; the
+/// Chief's tank with the last, 5 m in front (`spotNear` within 9).
+pub fn final_vehicles(k: u32, waves: u32) -> Vec<(&'static str, Vec2, f32)> {
+    let mut v = Vec::new();
+    if k >= 3 {
+        v.push(("technical", Vec2::new(6.0, 0.0), 6.0));
+    }
+    if k == waves {
+        v.push(("boss", Vec2::new(0.0, 5.0), 18.0));
+    }
+    v
+}
+
 /// The last stand each frame (`finalUpdate`): a wave from the Horde's gate every `final_gap` seconds after
-/// `final_prep`, `final_men` of tier 1 + the wave's number (two more from the third wave, where the JS sends a
-/// technical: the port has no raider vehicles yet); the last brings the Chief (`warlord_hp` times a man's). A wave
-/// beaten with more than 12 s left brings the next in 12 s. The last beaten, the stand is won.
+/// `final_prep`, `final_men` of tier 1 + the wave's number, with a technical from the third wave; the last brings the
+/// Chief's tank (`boss`, tier 3) in front of the gate. A wave beaten (its men and its vehicles) with more than 12 s
+/// left brings the next in 12 s. The last beaten, the Chief's tank with it, the stand is won.
 #[allow(clippy::too_many_arguments)]
-fn final_update(cfg: &GameConfig, cat: &super::catalog::Catalog, run: &mut CampaignRun, last: &mut LastStand, map: &VoxelMap, inf: &mut Infantry, b: &mut Battle, m: &mut Mission, d: &mut Dice, tank: Vec2) {
+fn final_update(cfg: &GameConfig, cat: &super::catalog::Catalog, run: &mut CampaignRun, last: &mut LastStand, map: &VoxelMap, inf: &mut Infantry, b: &mut Battle, m: &mut Mission, d: &mut Dice, tank: Vec2, fleet: &mut crate::horde::Fleet) {
     let waves = cat.r("campaign.final_waves").round() as u32;
     let n = last.bands.len() as u32;
-    let left: usize = last.bands.iter().filter_map(|&bi| b.bands.get(bi)).map(|band| inf.squads[band.squad].soldiers.iter().filter(|x| x.alive()).count()).sum();
+    let men_left: usize = last.bands.iter().filter_map(|&bi| b.bands.get(bi)).map(|band| inf.squads[band.squad].soldiers.iter().filter(|x| x.alive()).count()).sum();
+    let left = men_left + fleet.left_in(&last.bands);
     if n > 0 && n < waves && left == 0 && run.horde_t > 12.0 {
         run.horde_t = 12.0;
         b.say("Comando", "Ondata respinta! La prossima tra pochi secondi.");
@@ -542,15 +561,16 @@ fn final_update(cfg: &GameConfig, cat: &super::catalog::Catalog, run: &mut Campa
         let k = n + 1;
         run.horde_t = cat.r("campaign.final_gap");
         let lastw = k == waves;
-        let men = final_men(cat, k) + if k >= 3 { 2 } else { 0 };
+        let men = final_men(cat, k);
         let tier = (1 + k).min(3) as u8;
         let q = foe_quality(cat, tier, &run.doc, run.save.camp.nodes[run.save.node].col, d.next());
-        if let Some((bi, s)) = horde_band(cfg, cat, map, inf, b, last.gate, men, q, tier, vec![last.gate, last.base], Some(tank)) {
+        if let Some((bi, _)) = horde_band(cfg, cat, map, inf, b, last.gate, men, q, tier, vec![last.gate, last.base], Some(tank)) {
             last.bands.push(bi);
+            let ask = |kind: &str, at: Vec2, spread: f32| crate::horde::Spawn { kind: kind.into(), at, spread, tier: 3, band: Some(bi), wps: vec![last.gate, last.base], alert: Some(tank), hp_k: 1.0, title: None };
+            for (kind, off, spread) in final_vehicles(k, waves) {
+                fleet.ask(ask(kind, last.gate + off, spread));
+            }
             if lastw {
-                let boss = &mut inf.squads[s].soldiers[0];
-                boss.hp *= cat.r("campaign.warlord_hp") as f32;
-                boss.max_hp = boss.hp;
                 b.say("Radio", "Il Carro del Capo guida l'ultimo assalto!");
             }
         } else {
@@ -665,7 +685,7 @@ pub fn auto_fleet(mut commands: Commands, real: Res<Time<Real>>, run: Res<Campai
         0 if now > 3.0 => {
             for (i, kind) in crate::horde::KINDS.iter().enumerate() {
                 let at = t.pos + fwd * 30.0 + side * ((i as f32 - 3.0) * 7.0);
-                fleet.ask(crate::horde::Spawn { kind: (*kind).into(), at, spread: 2.0, tier: 2, band: None, wps: vec![at, at + fwd * 40.0], alert: None });
+                fleet.ask(crate::horde::Spawn { kind: (*kind).into(), at, spread: 2.0, tier: 2, band: None, wps: vec![at, at + fwd * 40.0], alert: None, hp_k: 1.0, title: None });
             }
             println!("rustline orda: prova, i sette mezzi a 30 m davanti al carro");
             (st.0, st.1) = (1, now);
@@ -881,10 +901,79 @@ pub fn auto_fleet_b(
     }
 }
 
+/// The automatic run's last stand (`--campaign` with `RUSTLINE_AUTO_FINAL=1 RUSTLINE_AUTO_FLEET=e`, P15 (e)): the
+/// waves come one on the other's heels until the last; once the Chief's tank stands, the tank is set 28 m off facing
+/// it, the camera pulled back, and two photos (`porting-orda-e-capo.png` at 6 s, `porting-orda-e-capo-dopo.png` at
+/// 16 s); each second the Chief's integrity and what is left of the waves on the console.
+#[allow(clippy::too_many_arguments)]
+pub fn auto_boss(
+    mut commands: Commands,
+    real: Res<Time<Real>>,
+    mut run: ResMut<CampaignRun>,
+    play: Res<SectorPlay>,
+    fleet: Res<crate::horde::Fleet>,
+    mut tanks: Query<&mut Tank>,
+    mut cams: Query<&mut crate::presentation::camera::RtsCamera>,
+    mut st: Local<(u8, f32, u32)>,
+) {
+    use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+    let Some(dir) = run.auto.clone() else { return };
+    if std::env::var("RUSTLINE_AUTO_FLEET").as_deref() != Ok("e") || !play.ready || run.screen != ScreenMode::Shut {
+        return;
+    }
+    let Some(last) = play.last.as_ref() else { return };
+    let waves = run.cat.r("campaign.final_waves").round() as usize;
+    if last.bands.len() < waves && run.horde_t > 1.0 {
+        run.horde_t = 1.0; // the next wave now
+    }
+    let now = real.elapsed_secs();
+    let Ok(mut t) = tanks.single_mut() else { return };
+    let Some(boss) = fleet.vehs.iter().find(|v| fleet.defs[v.kind].id == "boss") else { return };
+    if st.0 == 0 {
+        let off = (t.pos - boss.d.pos).normalize_or(Vec2::Y);
+        t.pos = boss.d.pos + off * 28.0;
+        t.heading = (-off.x).atan2(-off.y);
+        t.turret_yaw = t.heading;
+        t.speed = 0.0;
+        for mut c in &mut cams {
+            c.dist = 70.0;
+        }
+        println!("rustline orda: prova e, il Carro del Capo ({:.0} pv) a {:.0} {:.0}, il carro a 28 m", boss.hit.hp, boss.d.pos.x, boss.d.pos.y);
+        (st.0, st.1) = (1, now);
+        return;
+    }
+    if st.0 == 1 && now - st.1 > 1.0 {
+        st.1 = now;
+        st.2 += 1;
+        let others: Vec<String> = fleet.vehs.iter().filter(|v| v.hit.alive() && v.band.is_some_and(|b| last.bands.contains(&b))).map(|v| fleet.defs[v.kind].id.clone()).collect();
+        println!("rustline orda: prova e, {} s: Capo {:.0}/{:.0} a {:.0} m, {}, verso {:?}, mira {:?}, mezzi delle ondate {:?}", st.2, boss.hit.hp, boss.hit.max_hp, boss.d.pos.distance(t.pos), if boss.d.moving { "in moto" } else { "fermo" }, boss.dest.map(|d| (d.x as i32, d.y as i32)), boss.foe, others);
+        for (k, name) in [(6, "porting-orda-e-capo.png"), (16, "porting-orda-e-capo-dopo.png")] {
+            if st.2 == k {
+                let _ = std::fs::create_dir_all(&dir);
+                let path = dir.join(name);
+                commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path.clone()));
+                println!("rustline campagna: screenshot {}", path.display());
+            }
+        }
+        if st.2 >= 16 {
+            st.0 = 9;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::campaign::catalog::tests::base;
+
+    #[test]
+    fn the_last_stand_brings_a_technical_from_the_third_wave_and_the_chiefs_tank_with_the_last() {
+        let kinds = |k| final_vehicles(k, 5).into_iter().map(|v| v.0).collect::<Vec<_>>();
+        assert!(kinds(1).is_empty() && kinds(2).is_empty());
+        assert_eq!(kinds(3), ["technical"]);
+        assert_eq!(kinds(4), ["technical"]);
+        assert_eq!(kinds(5), ["technical", "boss"], "the last wave: the Chief");
+    }
 
     fn cat() -> super::super::catalog::Catalog {
         let mut c = base();
