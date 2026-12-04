@@ -289,6 +289,26 @@ pub const LINKS: &[(&str, Src)] = &[
     ("hud.minimap_rows", Rule("ui.minimap_rows")),
     ("hud.minimap_full_s", Rule("ui.minimap_full_s")),
     ("hud.sector_zoom_min_m", Rule("ui.sector_zoom_min_m")),
+    // [infantry.form]: formations, the march as one body, Seguimi's posts (js/systems/formation.js).
+    ("infantry.form.gap_m", Rule("tactics.form_gap")),
+    ("infantry.form.sq_gap_m", Rule("tactics.form_sq_gap")),
+    ("infantry.form.lead_m", Rule("tactics.form_lead")),
+    ("infantry.form.radio_k", Rule("tactics.form_radio_k")),
+    ("infantry.form.catch_m", Rule("tactics.form_catch_d")),
+    ("infantry.form.catch_k", Rule("tactics.form_catch_speed")),
+    ("infantry.form.join_m", Rule("tactics.form_join")),
+    ("infantry.form.lead_k", Rule("tactics.form_lead_speed")),
+    ("infantry.form.wait_lag_m", Rule("tactics.form_wait_lag")),
+    ("infantry.form.wait_k", Rule("tactics.form_wait_speed")),
+    ("infantry.form.body", Rule("tactics.squad_body")),
+    ("infantry.form.file_gap_m", Rule("tactics.body_file_gap")),
+    ("infantry.form.body_step_m", Rule("tactics.body_step_h")),
+    ("infantry.form.posts", Rule("tactics.escort_posts")),
+    ("infantry.form.escort_off_m", Rule("tactics.escort_off")),
+    ("infantry.form.escort_gap_m", Rule("tactics.escort_gap")),
+    ("infantry.form.escort_stack_m", Rule("tactics.escort_stack")),
+    ("infantry.form.escort_cover_m", Rule("tactics.escort_cover_r")),
+    ("infantry.form.escort_settle_s", Rule("tactics.escort_settle")),
 ];
 
 /// The value a [`Src`] names, if `data/` has it.

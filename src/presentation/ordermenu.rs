@@ -16,12 +16,7 @@ use super::{
 };
 use crate::{
     campaign::{CampaignRun, recon::Recon},
-    config::GameConfig,
-    systems::{
-        combat::Battle,
-        infantry::{Infantry, OrderKind, OrderRequest, SquadOrders},
-        tank::Tank,
-    },
+    systems::{combat::Battle, infantry::Infantry},
 };
 
 /// The menu's layout, logical pixels (js `MENU`).
@@ -199,6 +194,8 @@ pub fn draw_order_menu(
     if *screen != Screen::Play || !vt.is_paused() {
         menu.open = None;
         menu.want = None;
+        // The rows asked for go with the menu that did not open: the next one is the tank's unless asked again.
+        menu.want_items = None;
         menu.hold = None;
         return Ok(());
     }
@@ -326,22 +323,15 @@ pub fn draw_order_menu(
     Ok(())
 }
 
-/// The squads on "Seguimi": each time the tank has gone `follow_repath_m` from the point a squad was sent to, a new
-/// order to cover `follow_behind_m` behind it (js `follow`, squads.js: the point 14 m off the tail).
-pub fn follow_tank(cfg: Res<GameConfig>, mut follow: ResMut<Following>, inf: Option<Res<Infantry>>, tanks: Query<&Tank>, mut orders: ResMut<SquadOrders>) {
-    let (Some(inf), Ok(t)) = (inf, tanks.single()) else { return };
-    let c = &cfg.command;
-    let at = behind_tank(t.pos, t.heading, c.follow_behind_m);
-    for (s, last) in follow.0.iter_mut().enumerate() {
-        let Some(p) = last else { continue };
-        if !inf.squads.get(s).is_some_and(|q| q.soldiers.iter().any(|m| m.alive())) {
-            *last = None;
-            continue;
+/// The squads on "Seguimi" (phase 6, slice 3): the infantry is told who follows, and the tank's formation puts them on
+/// their posts round it (systems/formation.rs, js formation.js `escortPosts`). A squad with no man alive stops following.
+pub fn follow_tank(mut follow: ResMut<Following>, inf: Option<ResMut<Infantry>>) {
+    let Some(mut inf) = inf else { return };
+    for s in 0..inf.squads.len() {
+        if follow.on(s) && !inf.squads[s].soldiers.iter().any(|m| m.alive()) {
+            follow.set(s, false);
         }
-        if p.distance(at) >= c.follow_repath_m {
-            orders.0.push(OrderRequest { squad: s, kind: OrderKind::Cover, at });
-            *p = at;
-        }
+        crate::systems::formation::set_follow(&mut inf, s, follow.on(s));
     }
 }
 

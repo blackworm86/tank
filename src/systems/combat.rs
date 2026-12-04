@@ -609,7 +609,9 @@ impl Battle {
             let mean = alive.iter().map(|m| m.sup).sum::<f32>() / alive.len() as f32;
             if mean >= ai.sup.pinned && !self.pinned_said[s] {
                 self.pinned_said[s] = true;
-                self.say(&format!("Squadra {}", s + 1), "Siamo inchiodati!");
+                // By its name: with the raiders' bands in the list its place is not its number.
+                let who = q.name.clone();
+                self.say(&who, "Siamo inchiodati!");
             } else if mean < ai.sup.suppressed {
                 self.pinned_said[s] = false;
             }
@@ -1111,6 +1113,13 @@ impl Battle {
             let Infantry { squads, nav, .. } = &mut *inf;
             squads[s].soldiers[i].go_to(nav, r.pc, p);
         }
+    }
+
+    /// Whether squad `s` of ours fired or was hit within `within` seconds (js `combatT`, phase 6, slice 3: a squad on
+    /// "Seguimi" that fought keeps its cover till the tank stands).
+    pub fn fighting(&self, s: usize, within: f32) -> bool {
+        let recent = |t: f32| self.t - t < within;
+        self.attacked.get(&s).is_some_and(|&t| recent(t)) || self.fired.iter().any(|(&(q, _), &t)| q == s && recent(t))
     }
 
     /// A line on the radio (§9); the last `radio_keep` stay.

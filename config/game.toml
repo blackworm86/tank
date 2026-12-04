@@ -1008,6 +1008,22 @@ escort_back_m = 5.0          # escortUpkeep: 5 m behind the escorted man
 retreat_off_m = 4.0          # retreatSpot: the tank's radius + 4 m on the far side ...
 retreat_foes_m = 45.0        # ... from the foes within 45 m
 
+# Phase 6, slice 3: formations (js/systems/formation.js @35266ce). The shapes, the march as one body and Seguimi's
+# posts read their numbers from data/base/rules/tactics.toml (rules_map.rs); these are the ones the JS writes inline.
+[infantry.form]
+march_tick_s = 0.5           # formMarch: sq.tick = min(tick, 0.5) while the slots move with the leader
+escort_tick_s = 0.4          # escortPosts: sq.tick = min(tick, 0.4)
+slot_m = 0.8                 # formMarch: a man more than 0.8 m off his slot is sent to it again
+trail_step_m = 0.5           # port: the leader's steps are kept this far apart, for the men filing behind him
+busy_s = 6.0                 # escortPosts busy: a squad that fought within 6 s stays in its cover
+foe_m = 60.0                 # escortPosts: the nearest raider within 60 m of the tank sets the way they face
+moved_m = 0.6                # escortPosts: the tank moved 0.6 m ...
+turned_rad = 0.12            # ... or turned 0.12 rad: the posts are new, to them again
+redest_m = 1.1               # escortPosts put: d2 > 1.2, a man 1.1 m off his place walks to it ...
+redest_s = 1.0               # ... if he stands, has walked a second ...
+dest_off_m = 1.5             # ... or walks somewhere 1.5 m from it
+line_back_m = 3.0            # escortPoint: in a line the squads stand 3 m back from the hull
+
 # The roles (js/systems/units.js:32-48 @2d9cd4d). The weapons fire from P5.
 
 
@@ -1023,10 +1039,9 @@ head_m = 0.25
 crouch_k = 0.77              # entities.js:84: eye height 1.15 instead of 1.5 when crouching
 menu_hold_s = 0.3            # config.js menu_hold @35266ce: the right button held on the tank opens the order menu
 menu_on_tank_m = 0.9         # ordermenu.js onTank: within the hull's reach plus 0.9 m
-follow_behind_m = 14.0       # squads.js follow @35266ce: 14 m off the tank's tail
-follow_repath_m = 6.0        # port: "Seguimi" sends the squad again when the tank has gone 6 m from its point
 drag_m = 1.5                 # play.js drag_px (12 px) on the ground: past 1.5 m the held right button drags a bearing
 pick_foe_m = 2.0             # port: a raider within 2 m of the point under the mouse is the one an order is about
+post_pick_m = 1.6            # escortPostAt: 30 px round a post's 1.3 m ring; a post within 1.6 m of the point is the one meant
 
 # ---- P4: the automatic squad run (--squad <folder>) -------------------------------------------------------------------
 [squad_run]
