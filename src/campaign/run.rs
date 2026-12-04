@@ -93,8 +93,12 @@ pub struct SectorResult {
     pub t: f64,
     /// Each squad: its name, whether it was named, and each man: alive, within radio reach (or on board), and what he
     /// carries.
-    pub squads: Vec<(String, bool, Vec<(bool, bool, CarryMan)>)>,
+    pub squads: Vec<SquadOut>,
 }
+
+/// A squad leaving a sector: its name, whether it was named, and each man: alive, within radio reach (or on board),
+/// and what he carries.
+pub type SquadOut = (String, bool, Vec<(bool, bool, CarryMan)>);
 
 /// Leaving a sector (`carryOut`): the tank, the scrap and the soldiers in radio reach (or on board); the fallen are
 /// gone, those out of reach stay behind (`lost`). `xp_sector` experience goes to every man on foot who comes along.

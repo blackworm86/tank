@@ -477,7 +477,9 @@ impl Camp {
         camp
     }
 
-    /// The front's bend at height `v` of the region: it does not advance as a straight line.
+    /// The front's bend at height `v` of the region: it does not advance as a straight line. `6.28` is the JS's own
+    /// number, not τ: the same front as the prototype.
+    #[allow(clippy::approx_constant)]
     pub fn front_jag(&self, v: f64) -> f64 {
         0.035 * (6.28 * v * 1.3 + self.jag[0]).sin() + 0.02 * (6.28 * v * 3.1 + self.jag[1]).sin()
     }

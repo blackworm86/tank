@@ -89,16 +89,16 @@ pub fn fmt_t(t: f64) -> String {
     format!("{}:{:02}", t / 60, t % 60)
 }
 
-const TEXT: &str = "#e8dcc4";
-const DIM: &str = "#a89878";
-const GOLD: &str = "#ffd36a";
-const HEAD: &str = "#ffd9a0";
+pub(super) const TEXT: &str = "#e8dcc4";
+pub(super) const DIM: &str = "#a89878";
+pub(super) const GOLD: &str = "#ffd36a";
+pub(super) const HEAD: &str = "#ffd9a0";
 
-fn rect(p: &mut ChildSpawnerCommands, x: f32, y: f32, w: f32, h: f32, col: Color) {
+pub(super) fn rect(p: &mut ChildSpawnerCommands, x: f32, y: f32, w: f32, h: f32, col: Color) {
     p.spawn((Node { position_type: PositionType::Absolute, left: Val::Px(x), top: Val::Px(y), width: Val::Px(w), height: Val::Px(h), ..default() }, BackgroundColor(col)));
 }
 
-fn panel(p: &mut ChildSpawnerCommands, x: f32, y: f32, w: f32, h: f32) {
+pub(super) fn panel(p: &mut ChildSpawnerCommands, x: f32, y: f32, w: f32, h: f32) {
     p.spawn((
         Node {
             position_type: PositionType::Absolute,
@@ -115,7 +115,7 @@ fn panel(p: &mut ChildSpawnerCommands, x: f32, y: f32, w: f32, h: f32) {
     ));
 }
 
-fn text(p: &mut ChildSpawnerCommands, x: f32, y: f32, s: &str, size: f32, col: Color) {
+pub(super) fn text(p: &mut ChildSpawnerCommands, x: f32, y: f32, s: &str, size: f32, col: Color) {
     p.spawn((
         Text::new(plain(s)),
         TextFont { font_size: FontSize::Px(size), ..default() },
@@ -125,7 +125,7 @@ fn text(p: &mut ChildSpawnerCommands, x: f32, y: f32, s: &str, size: f32, col: C
 }
 
 /// Text wrapped to `w` pixels.
-fn text_w(p: &mut ChildSpawnerCommands, x: f32, y: f32, w: f32, s: &str, size: f32, col: Color) {
+pub(super) fn text_w(p: &mut ChildSpawnerCommands, x: f32, y: f32, w: f32, s: &str, size: f32, col: Color) {
     p.spawn((
         Text::new(plain(s)),
         TextFont { font_size: FontSize::Px(size), ..default() },
@@ -231,7 +231,7 @@ pub fn screen_input(
         hover.0 = near;
         run.dirty = true;
     }
-    if run.screen != ScreenMode::Travel || run.enter.is_some() {
+    if run.screen != ScreenMode::Travel || run.enter.is_some() || run.shop {
         return;
     }
     let r = run.camp().reachable();
@@ -253,7 +253,14 @@ pub fn screen_input(
 }
 
 /// Draws the screen again when it changed (`drawCampaign`).
-pub fn draw_screen(mut commands: Commands, mut run: ResMut<CampaignRun>, roots: Query<Entity, With<CampaignScreen>>, windows: Query<&Window, With<PrimaryWindow>>, hover: Res<Hover>) {
+pub fn draw_screen(
+    mut commands: Commands,
+    mut run: ResMut<CampaignRun>,
+    roots: Query<Entity, With<CampaignScreen>>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+    hover: Res<Hover>,
+    mut hits: ResMut<super::field::Hits>,
+) {
     if !run.dirty {
         return;
     }
@@ -262,10 +269,12 @@ pub fn draw_screen(mut commands: Commands, mut run: ResMut<CampaignRun>, roots: 
     for e in &roots {
         commands.entity(e).despawn();
     }
+    hits.0.clear();
     if run.screen == ScreenMode::Shut {
         return;
     }
     let (w, h) = (win.width(), win.height());
+    let hits = &mut hits.0;
     let run = &*run;
     commands
         .spawn((
@@ -274,11 +283,11 @@ pub fn draw_screen(mut commands: Commands, mut run: ResMut<CampaignRun>, roots: 
             GlobalZIndex(100),
             CampaignScreen,
         ))
-        .with_children(|p| draw_region(p, run, w, h, hover.0));
+        .with_children(|p| draw_region(p, hits, run, w, h, hover.0));
 }
 
 /// Everything on the campaign screen.
-fn draw_region(p: &mut ChildSpawnerCommands, run: &CampaignRun, w: f32, h: f32, hover: Option<usize>) {
+fn draw_region(p: &mut ChildSpawnerCommands, hits: &mut Vec<(Rect, super::field::Act)>, run: &CampaignRun, w: f32, h: f32, hover: Option<usize>) {
     let cat = &run.cat;
     let c = run.camp();
     let view = run.screen == ScreenMode::View;
@@ -511,6 +520,13 @@ fn draw_region(p: &mut ChildSpawnerCommands, run: &CampaignRun, w: f32, h: f32, 
         text(p, cx + 16.0, cy + 76.0, &format!("{} uomini sono rimasti indietro nell'ultimo settore.", c.lost), 13.0, hex("#ffb060", 1.0));
     }
     text_w(p, cx + 16.0, cy + 92.0, 505.0, "I feriti guariscono in marcia. Il carro si ripara solo all'officina, all'uscita da un settore, o dai mercanti.", 11.0, hex(DIM, 1.0));
+    // the field barracks (C), over everything
+    if run.screen == ScreenMode::Travel {
+        super::field::draw_open_button(p, hits, h);
+        if run.shop {
+            super::field::draw_shop(p, hits, run, w, h);
+        }
+    }
 }
 
 /// The label and colour of a standing `rep` (`repLabel`, `repCol`): friends from `friend` up, enemies from `-friend`.
@@ -708,9 +724,21 @@ pub struct AutoRun {
     t0: f32,
 }
 
-/// `--campaign <dir>`: the region on screen (a screenshot), the first road taken, the save written at the sector's
-/// entry read back and checked, the sector's line on screen (a screenshot), then exit.
-pub fn auto_run(mut commands: Commands, real: Res<Time<Real>>, mut run: ResMut<CampaignRun>, mut st: Local<AutoRun>, mut exit: MessageWriter<AppExit>) {
+/// `--campaign <dir>`: the region on screen (a screenshot); the barracks opened, men and a vehicle bought, the tank
+/// repaired (a screenshot); the first road taken, the save written at the sector's entry read back and checked, the
+/// sector's line on screen (a screenshot), then exit. Run again on the same folder it plays the sector it entered: the
+/// squads carried on the ground (a screenshot), then exit.
+#[allow(clippy::too_many_arguments)]
+pub fn auto_run(
+    mut commands: Commands,
+    real: Res<Time<Real>>,
+    mut run: ResMut<CampaignRun>,
+    mut st: Local<AutoRun>,
+    mut exit: MessageWriter<AppExit>,
+    inf: Option<Res<crate::systems::infantry::Infantry>>,
+    link: Res<super::squads::SquadLink>,
+    mut scrap: ResMut<super::economy::Scrap>,
+) {
     use bevy::render::view::screenshot::{Screenshot, save_to_disk};
     let Some(dir) = run.auto.clone() else { return };
     let now = real.elapsed_secs();
@@ -719,9 +747,43 @@ pub fn auto_run(mut commands: Commands, real: Res<Time<Real>>, mut run: ResMut<C
         commands.spawn(Screenshot::primary_window()).observe(save_to_disk(dir.join(name)));
         println!("rustline campagna: screenshot {}", dir.join(name).display());
     };
+    if run.screen == ScreenMode::Shut && st.phase == 0 {
+        // the second run: the sector entered, its squads on the ground
+        if now > 5.0 && link.placed {
+            let inf = inf.as_deref();
+            let player: Vec<usize> = inf.map(|i| i.squads.iter().filter(|q| q.side == crate::systems::infantry::Side::Player).map(|q| q.soldiers.len()).collect()).unwrap_or_default();
+            println!("rustline campagna: settore {} ripreso dal salvataggio, squadre a terra {:?}, {} rottami", run.save.node, player, scrap.0);
+            shot(&mut commands, "porting-campagna-b-squadre.png");
+            st.phase = 3;
+            st.t0 = now;
+        }
+        return;
+    }
     match st.phase {
         0 if now > 3.0 => {
             shot(&mut commands, "porting-campagna-a-regione.png");
+            st.phase = 10;
+            st.t0 = now;
+        }
+        10 if now - st.t0 > 1.0 => {
+            use super::field::{Act, do_act};
+            for a in [Act::Toggle, Act::Reinforce(0), Act::Recruit, Act::Vehicle(0), Act::Repair(false)] {
+                do_act(&mut run, a);
+                if !run.shop_msg.is_empty() {
+                    println!("rustline campagna: caserma, {}", run.shop_msg);
+                }
+            }
+            scrap.0 = run.carry().scrap as i32;
+            st.phase = 11;
+            st.t0 = now;
+        }
+        11 if now - st.t0 > 1.0 => {
+            shot(&mut commands, "porting-campagna-b-caserma.png");
+            st.phase = 12;
+            st.t0 = now;
+        }
+        12 if now - st.t0 > 1.0 => {
+            super::field::do_act(&mut run, super::field::Act::Toggle);
             st.phase = 1;
             st.t0 = now;
         }
