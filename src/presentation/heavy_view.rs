@@ -435,6 +435,9 @@ pub fn auto_heavy(
 /// recruit gets the XP of a level and a rifleman the XP of two, the recruit's choice of a new Job opens on his card, and
 /// after a moment the picture is saved as `porting-interfaccia-mestieri.png`; the run says each man's Job, level, XP
 /// and what his card would offer.
+/// The field the Jobs run works on: the infantry, the battle, the map.
+type JobsField<'w> = (Option<ResMut<'w, Infantry>>, Option<ResMut<'w, Battle>>, Option<ResMut<'w, crate::world::VoxelMap>>);
+
 #[allow(clippy::too_many_arguments)]
 pub fn auto_jobs(
     mut commands: Commands,
@@ -443,7 +446,7 @@ pub fn auto_jobs(
     run: Option<Res<CampaignRun>>,
     play: Option<Res<crate::campaign::sector::SectorPlay>>,
     (jobs, mut floats, mut pick): (Option<Res<crate::systems::jobs::Jobs>>, ResMut<crate::systems::jobs::JobFloats>, ResMut<crate::systems::jobs::JobPick>),
-    (inf, battle): (Option<ResMut<Infantry>>, Option<ResMut<Battle>>),
+    (inf, battle, map): JobsField,
     mut st: Local<(u8, f32)>,
 ) {
     use bevy::render::view::screenshot::{Screenshot, save_to_disk};
@@ -492,6 +495,31 @@ pub fn auto_jobs(
             eprintln!("rustline mestieri: {}; screenshot {}", men.join("; "), path.display());
             commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
             *st = (3, now);
+        }
+        // the trades' works: an engineer's row of sandbags and a machine gunner's nest beside the first squad
+        3 if now - st.1 > 0.6 => {
+            pick.0 = None;
+            if let Some(mut map) = map
+                && let Some(bag) = map.materials.id_of("BAG")
+                && let Some(q) = inf.squads.iter().find(|q| q.side == crate::systems::infantry::Side::Player && q.soldiers.iter().any(|m| m.alive()))
+                && let Some(m) = q.soldiers.iter().find(|m| m.alive())
+            {
+                let men: Vec<Vec2> = inf.squads.iter().flat_map(|q| q.soldiers.iter()).filter(|m| m.alive()).map(|m| m.pos).collect();
+                let (at, y) = (m.pos, m.y);
+                let skip = cfg.world.skip_boxes_per_commit;
+                let row = crate::systems::jobs::place_bags(&mut map, bag, at + Vec2::new(-4.0, 0.0), std::f32::consts::PI, None, &men, skip);
+                let nest = crate::systems::jobs::place_bags(&mut map, bag, at + Vec2::new(4.0, 0.0), std::f32::consts::PI, Some((jobs.trade.nest_arc, jobs.trade.nest_radius)), &men, skip);
+                floats.0.push((Vec3::new(at.x - 4.0, y + 2.2, at.y), "sacchi di sabbia".into(), 0xe0c890));
+                floats.0.push((Vec3::new(at.x + 4.0, y + 2.2, at.y), "nido di mitragliatrice".into(), 0xe0c890));
+                eprintln!("rustline sacchi: fila {row} celle, nido {nest} celle presso ({:.1}, {:.1})", at.x, at.y);
+            }
+            *st = (4, now);
+        }
+        4 if now - st.1 > 0.8 => {
+            let path = std::path::Path::new(&dir).join("porting-interfaccia-sacchi.png");
+            eprintln!("rustline sacchi: screenshot {}", path.display());
+            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
+            *st = (5, now);
         }
         _ => {}
     }
