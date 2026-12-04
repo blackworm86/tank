@@ -961,7 +961,27 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
 - **In coda dopo la V4, prima delle squadre complete** (2026-12-04, lasciati dalla campagna a `f1a2fa2`; JS @`35266ce`
   squads.js, recon.js, intel.js): il passo silenzioso in ricognizione (`quiet_k`: chi va piano si nota meno); il peso
   in più del nemico su cui la squadra ha chiamato il fuoco (`callfire_k`); il cratere della mina che salta (`explode`
-  come un colpo).
+  come un colpo). **Fatti** (2026-12-04, sessione principale; il direttore: "Sì, tutto"):
+  - **Il passo silenzioso**: una squadra in ricognizione, non ferma a un contatto, si muove piano come nel JS
+    (squads.js `stealthy`, recon.js `onRecon`). Una banda tranquilla nota i suoi uomini solo entro `ai_notice_k`
+    della vista; più in là li sospetta soltanto. Chi ha sparato da meno di `fired_seen_s` (3 s, bandai.js
+    `bandQuietK`) si vede a vista piena, che sia in ricognizione o accucciato. La campagna passa al combattimento le
+    squadre in ricognizione (`Battle::quiet_squads`).
+  - **Il fuoco chiamato**: i nostri pesano il predone su cui una squadra inchiodata ha chiamato il fuoco come più
+    vicino. Il quadrato della distanza va per `callfire_k` (0,4, unitstep.js `targetK`) finché il segno resta
+    (`callfire_keep`). La campagna passa i chiamati (`Battle::called`).
+  - **Il cratere della mina**: la mina o l'ordigno che salta scava il suo cratere come un colpo HE scava il suo
+    (`gunnery::blast_crater`, la stessa funzione che usa `explode`). Raggio a terra 1,8 m la mina e 1,2 m l'ordigno
+    (intel.js `groundR`), con la forza del suo danno; il terreno vola via in schegge.
+  - **Prova**:
+    - 2 test in `tests/ai.rs`: la squadra in ricognizione oltre `notice_k` solo sospettata e vista appena spara; il
+      predone chiamato colpito prima di uno più vicino. Ogni asserzione vista fallire su una versione rotta.
+    - 1 test in `gunnery.rs`: il cratere della mina è quello di un colpo del suo raggio, niente oltre la sua
+      portata; visto fallire col raggio doppio.
+    - La corsa automatica della campagna (seconda passata), con la mina messa a 10 m dal carro e un nostro sopra:
+      `porting-campagna-mina-cratere.png`, le schegge del cratere attorno a lui.
+  - Nota: il settore "la città" della corsa automatica non si genera con il magazzino di oggi (65 536 mattoni).
+    Per la prova ho usato una copia della config col magazzino più grande; km-1 di porting-mappe lo risolve.
 - **Fase 9e, la superficie degli edifici e quello che sta intorno** (2026-12-04, sessione "porting-mappe"; regole di
   js/structs.js `TINTS`, `buildingTint`, js/biomes.js `addProp`, `propModels`, `signTex`, `signboard`, `shopSign`,
   `streetFurniture`, `stringWires`, `wiresView`, js/terrain.js `terrainCells`, `rebuildDecor` al commit **35266ce**;

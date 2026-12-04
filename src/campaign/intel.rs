@@ -12,7 +12,7 @@
 //! - **Caches**: off the roads, `cache_scrap` and six rounds to whoever of ours walks over one (the JS's pickup).
 //! - **Mines**: a scout or an engineer sees one first (`mine_spot_*`, with a line to it); an engineer with no fight
 //!   about walks to a seen one and makes it safe in `mine_disarm`; the tank over an anti-tank mine, or a man over a
-//!   bomb, sets it off (`mine_dmg`, `ied_dmg`). The JS's crater is not dug: a mine's blast leaves the ground whole.
+//!   bomb, sets it off (`mine_dmg`, `ied_dmg`) and digs its crater as a round digs its own (`gunnery::blast_crater`).
 //!
 //! Ambush posts are only heard by a scout: the port has none yet. The JS's experience to the one man who climbs or
 //! spots is not given: the port's experience goes to the whole squad at the sector's end.
@@ -27,7 +27,8 @@ use crate::{
         combat::{Battle, sees},
         fog::Fog,
         fx::{Fx, Kind, Puff},
-        gunnery::Gun,
+        debris::Debris,
+        gunnery::{self, Gun},
         infantry::{Infantry, Side, ground_y},
         loadout::trim_ammo,
         mission::{Mission, Outcome},
@@ -371,12 +372,12 @@ pub fn field_step(
     play: Res<SectorPlay>,
     mut intel: ResMut<Intel>,
     tac: Option<Res<TacMap>>,
-    (map, mission, battle, inf): (Option<Res<VoxelMap>>, Option<Res<Mission>>, Option<ResMut<Battle>>, Option<ResMut<Infantry>>),
-    (mut fog, mut fx, mut scrap): (Option<ResMut<Fog>>, Option<ResMut<Fx>>, ResMut<Scrap>),
+    (map, mission, battle, inf): (Option<ResMut<VoxelMap>>, Option<Res<Mission>>, Option<ResMut<Battle>>, Option<ResMut<Infantry>>),
+    (mut fog, mut fx, mut scrap, mut debris): (Option<ResMut<Fog>>, Option<ResMut<Fx>>, ResMut<Scrap>, Option<ResMut<Debris>>),
     tanks: Query<&Tank>,
     mut guns: Query<&mut Gun>,
 ) {
-    let (Some(tac), Some(map), Some(m), Some(mut b), Some(mut inf)) = (tac, map, mission, battle, inf) else { return };
+    let (Some(tac), Some(mut map), Some(m), Some(mut b), Some(mut inf)) = (tac, map, mission, battle, inf) else { return };
     if !play.ready || m.outcome != Outcome::Playing || run.screen != ScreenMode::Shut {
         return;
     }
@@ -540,6 +541,15 @@ pub fn field_step(
             let mn = &intel.mines[mi];
             let at = Vec3::new(mn.at.x, ground_y(&map, mn.at) + 0.3, mn.at.y);
             let (r, dmg) = if mn.anti_tank { (2.4, cat.r("world.mine_dmg") as f32) } else { (1.8, cat.r("world.ied_dmg") as f32) };
+            // its crater, dug as a round digs its own (js intel.js: explode with groundR 1.8, a bomb's 1.2), the
+            // ground it throws up as chips
+            let ground_r = if mn.anti_tank { 1.8 } else { 1.2 };
+            let mut gone = Vec::new();
+            gunnery::blast_crater(&mut map, &cfg.damage, at, ground_r, dmg, &mut gone);
+            if let Some(d) = debris.as_deref_mut() {
+                d.spawn(&cfg.debris, &gone, at, map.voxel_m);
+            }
+            map.world.commit(cfg.world.skip_boxes_per_commit);
             if let Some(f) = fx.as_deref_mut() {
                 f.blast(&cfg.fx, at, r);
             }

@@ -269,6 +269,8 @@ pub const LINKS: &[(&str, Src)] = &[
     ("render.struct_cellvar", Rule("world.struct_cellvar")),
     ("render.struct_peel", Rule("world.struct_peel")),
     ("render.struct_dull", Rule("world.struct_dull")),
+    // [combat]: our men weigh the raider a pinned squad called fire on nearer (js/systems/unitstep.js targetK).
+    ("combat.callfire_k", Rule("tactics.callfire_k")),
 ];
 
 /// The value a [`Src`] names, if `data/` has it.

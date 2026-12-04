@@ -7,8 +7,9 @@
 //!   (the raider whose tracer ends among them), every `callfire_cd` at most; a red ring stays on him `callfire_keep`.
 //!
 //! The order is given with V on the selected squad until the order menu (porting: interfaccia) has its entry: it calls
-//! [`Recon::start`]. Not ported yet: the quiet pace of a squad on recon (js entities.js `stealthy`), and the others'
-//! weighing the called enemy nearer (`callfire_k`), both inside the fight's own code (porting: main session).
+//! [`Recon::start`]. The fight's own code takes the rest from [`step`]: a squad on recon moves quietly
+//! (`Battle::quiet_squads`, js squads.js `stealthy`), and our men weigh the called enemy nearer (`Battle::called`,
+//! `callfire_k`).
 
 use bevy::prelude::*;
 
@@ -248,6 +249,10 @@ pub fn step(
     for s in answered {
         lines.push((format!("Squadra {}", s + 1), "Colpito! Grazie, carro.".into()));
     }
+    // for the fight (systems::combat): a squad on recon, not halted, moves quietly (js onRecon, squads.js stealthy);
+    // the raiders called for fire are weighed nearer by our men (callfire_k)
+    b.quiet_squads = (0..n).map(|s| recon.on[s].as_ref().is_some_and(|o| !o.halt)).collect();
+    b.called = recon.marks.iter().filter(|k| k.fire).map(|k| k.foe).collect();
     flush(&mut b, lines);
 }
 
@@ -283,7 +288,9 @@ pub fn draw(recon: Res<Recon>, map: Option<Res<VoxelMap>>, inf: Option<Res<Infan
 /// The automatic run (`--campaign`): squad 1 walks to the overlook nearest the tank, one man staying by the tank for the
 /// radio (the survey on the console), then
 /// goes on recon ahead of the tank; a screenshot, `porting-campagna-d4-ricognizione.png`; then the road's mines within
-/// 70 m of the tank are marked (the test only) and shot with the camera pulled back, `porting-campagna-d4-mine.png`.
+/// 70 m of the tank are marked (the test only) and shot with the camera pulled back, `porting-campagna-d4-mine.png`;
+/// then the nearest is made a bomb, set 10 m from the tank, and one of ours put on it (the test only): its crater,
+/// `porting-campagna-mina-cratere.png`.
 #[allow(clippy::too_many_arguments)]
 pub fn auto_recon(
     mut commands: Commands,
@@ -362,6 +369,34 @@ pub fn auto_recon(
             let path = dir.join("porting-campagna-d4-mine.png");
             commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path.clone()));
             println!("rustline campagna: screenshot {}", path.display());
+            (st.0, st.1) = (5, now);
+        }
+        5 if now - st.1 > 1.0 => {
+            // the nearest live mine made a bomb, set 10 m from the tank where the camera looks, and one of ours put on
+            // it (the test only): it goes off and digs its crater as a round does (intel::field_step,
+            // gunnery::blast_crater)
+            let near = intel.mines.iter_mut().filter(|mn| !mn.dead).min_by(|a, b| a.at.distance(t.pos).total_cmp(&b.at.distance(t.pos)));
+            if let Some(mn) = near {
+                mn.anti_tank = false;
+                mn.at = t.pos + Vec2::new(10.0, 6.0);
+                let at = mn.at;
+                for mut c in &mut cams {
+                    c.dist = 45.0;
+                }
+                let y = ground_y(&map, at);
+                if let Some(x) = inf.squads[s].soldiers.iter_mut().find(|x| x.alive()) {
+                    (x.pos, x.prev, x.y, x.dest) = (at, at, y, None);
+                    x.path.clear();
+                }
+                println!("rustline campagna: prova, un nostro sulla mina a {:.0} m dal carro", at.distance(t.pos));
+            }
+            (st.0, st.1) = (6, now);
+        }
+        6 if now - st.1 > 2.0 => {
+            let path = dir.join("porting-campagna-mina-cratere.png");
+            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path.clone()));
+            println!("rustline campagna: screenshot {}", path.display());
+            println!("rustline campagna: prova, mine saltate: {}", intel.mines.iter().filter(|mn| mn.dead).count());
             st.0 = 9;
             recon.auto_done = true;
         }

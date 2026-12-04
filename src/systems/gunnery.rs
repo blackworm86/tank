@@ -392,8 +392,17 @@ pub fn explode(
         let round = ApRound { pen_mm: pen, rad, k };
         ap_tunnel(&mut map.world, &map.props, dmg_cfg, c - u, u, round, vm, gone).hit
     } else {
-        he_sphere(&mut map.world, &map.props, dmg_cfg, c, rad * dmg_cfg.struct_he_r, k, gone)
+        blast_crater(map, dmg_cfg, at, gun.blast_m * def.ground_k, gun.damage * def.bld_k, gone)
     }
+}
+
+/// The crater of a blast at `at` (metres): `ground_r_m` metres round on the ground, dug with the strength of `damage`,
+/// as an HE round digs its own; the voxels it removes are added to `gone`. A round's ([`explode`]) and a mine's or a
+/// bomb's on the road (js/systems/intel.js: `explode` with its `groundR`).
+pub fn blast_crater(map: &mut VoxelMap, dmg_cfg: &DamageCfg, at: Vec3, ground_r_m: f32, damage: f32, gone: &mut Vec<(IVec3, u8)>) -> BlastOut {
+    let vm = map.voxel_m;
+    let k = strength(dmg_cfg, damage);
+    he_sphere(&mut map.world, &map.props, dmg_cfg, at / vm, ground_r_m / vm * dmg_cfg.struct_he_r, k, gone)
 }
 
 #[cfg(test)]
@@ -533,5 +542,25 @@ mod tests {
         let depth = |x: f32| 4.0 - m.height_at(x, 20.0);
         assert!(depth(20.0) > 1.0, "the HE crater is over a metre deep: {}", depth(20.0));
         assert!(b.gone > 0);
+    }
+
+    #[test]
+    fn a_mine_digs_its_crater_as_an_he_round_of_its_radius_and_strength_does() {
+        // Arrange: two copies of the flat map, the blast 0.3 m over the ground as a mine's (js intel.js).
+        let (cfg, mut round, _) = setup();
+        let (_, mut mine, _) = setup();
+        let he = cfg.shell.iter().find(|s| !s.pierce).unwrap();
+        let at = Vec3::new(20.0, 4.3, 20.0);
+        let (r, dmg) = (cfg.gun.blast_m * he.ground_k, cfg.gun.damage * he.bld_k);
+        let (mut by_round, mut by_mine) = (Vec::new(), Vec::new());
+        // Act
+        explode(&mut round, &cfg.damage, &cfg.gun, he, at, Vec3::NEG_Y, 20.0, &mut by_round);
+        let out = blast_crater(&mut mine, &cfg.damage, at, r, dmg, &mut by_mine);
+        // Assert: the same voxels go, and none beyond the crater's reach.
+        assert!(out.gone > 0, "a crater");
+        assert_eq!(by_round, by_mine, "a round's crater and a mine's of its radius and strength are one");
+        let reach = r * cfg.damage.struct_he_r + cfg.world.voxel_m * 2.0;
+        let far = by_mine.iter().map(|(v, _)| (v.as_vec3() + 0.5) * cfg.world.voxel_m).map(|p| p.distance(at)).fold(0.0, f32::max);
+        assert!(far <= reach, "the farthest voxel gone {far:.2} m, the reach {reach:.2} m");
     }
 }
