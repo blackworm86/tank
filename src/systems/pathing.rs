@@ -583,3 +583,82 @@ mod tests {
         assert!((end.x - 11.5).abs() < 0.01 || (end.x - 13.5).abs() < 0.01, "the bank: {end}");
     }
 }
+
+/// An obstacle stamped into the grid (porting-mappe, the obstacles out of the voxels, 2026-12-04): the cells it raised
+/// and what they were, to put back when it goes.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct NavStamp {
+    /// Each cell's index, and its top and make before the stamp.
+    pub cells: Vec<(usize, f32, u8)>,
+    /// How far it raised them, metres.
+    pub height: f32,
+}
+
+impl NavGrid {
+    /// Stamps an obstacle drawn as a model (a wreck, a hedgehog, a hay bale, a dumpster): the cells whose middle lies
+    /// in its footprint, `size` metres along its own x and z round `at`, turned `yaw` radians about y as the model is,
+    /// rise `height` metres over their top (so they block what a step cannot climb) and are made hard (`cover` 2) or
+    /// soft (1), so [`Self::cover_at`] gives a soldier beside it that cover. Returns what to give [`Self::unstamp`].
+    ///
+    /// [`Self::refresh`] reads the cells again from the voxels: after a refresh that redid any
+    /// ([`Self::stamp_holds`] false), stamp the live obstacles again.
+    ///
+    /// ```
+    /// use bevy::math::{IVec2, Vec2};
+    /// use rustline::systems::pathing::{NavGrid, TOP_HARD};
+    /// let mut g = NavGrid::flat(10, 1.0);
+    /// let s = g.stamp(Vec2::new(5.0, 5.0), Vec2::new(4.0, 2.0), 0.0, 1.75, 2);
+    /// assert_eq!(s.cells.len(), 8);
+    /// assert_eq!((g.top[5 + 10 * 5], g.made[5 + 10 * 5]), (2.75, TOP_HARD));
+    /// assert!(g.stamp_holds(&s));
+    /// g.unstamp(&s);
+    /// assert_eq!(g, NavGrid::flat(10, 1.0));
+    /// ```
+    pub fn stamp(&mut self, at: Vec2, size: Vec2, yaw: f32, height: f32, cover: u8) -> NavStamp {
+        let mut out = NavStamp { cells: Vec::new(), height };
+        let half = size / 2.0;
+        // the model's x runs along (cos yaw, -sin yaw) in x, z (a turn about y)
+        let (ax, az) = (Vec2::new(yaw.cos(), -yaw.sin()), Vec2::new(yaw.sin(), yaw.cos()));
+        let r = half.length() / self.cell_m;
+        let Some(c) = self.cell_at(at) else { return out };
+        let reach = r.ceil() as i32 + 1;
+        for dz in -reach..=reach {
+            for dx in -reach..=reach {
+                let q = c + IVec2::new(dx, dz);
+                if !self.inside(q) {
+                    continue;
+                }
+                let d = self.centre(q) - at;
+                if d.dot(ax).abs() > half.x || d.dot(az).abs() > half.y {
+                    continue;
+                }
+                let i = self.idx(q);
+                out.cells.push((i, self.top[i], self.made[i]));
+                self.top[i] += height;
+                self.made[i] = match cover {
+                    2 => TOP_HARD,
+                    1 => TOP_SOFT,
+                    _ => self.made[i],
+                };
+            }
+        }
+        out
+    }
+
+    /// Whether the cells a stamp raised are still as it left them: false once [`Self::refresh`] read any again
+    /// from the voxels (then stamp it anew, without unstamping).
+    pub fn stamp_holds(&self, s: &NavStamp) -> bool {
+        s.cells.iter().all(|&(i, top, _)| self.top.get(i).is_some_and(|&t| t == top + s.height))
+    }
+
+    /// Puts back the cells an obstacle raised ([`Self::stamp`]): it was destroyed, or is stamped again. A cell read
+    /// again since ([`Self::stamp_holds`]) keeps what it read.
+    pub fn unstamp(&mut self, s: &NavStamp) {
+        for &(i, top, made) in s.cells.iter().rev() {
+            if self.top.get(i).is_some_and(|&t| t == top + s.height) {
+                self.top[i] = top;
+                self.made[i] = made;
+            }
+        }
+    }
+}

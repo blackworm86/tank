@@ -1,0 +1,95 @@
+# Rustline Commander - game data (ADR-0002). Edit by hand or with tools/balance/ (python tools/balance/server.py).
+# Obstacles drawn as models and destroyed whole (the director, 2026-12-04: only the ground, the buildings and cover
+# are voxels). hp: what a hit takes off before it goes; armour: its plates (armour.toml); cover: 2 heavy, 1 light, 0
+# none, for a soldier behind it; blocks: stops a vehicle; crush: a vehicle drives it flat; dies: what it leaves
+# (wreck: a blackened lower wreck, debris: a scatter of debris, none: nothing).
+
+[obstacle.wreck]  # a wrecked car (js/structs.js fineCar)
+hp = 120
+armour = "obstacle_steel_thin"
+cover = 2
+blocks = true
+crush = false
+dies = "wreck"
+status = "draft"
+source = "proposta porting-mappe 2026-12-04: nel JS erano voxel, nessun numero"
+
+[obstacle.hedgehog]  # a Czech hedgehog (js/biomes.js hedgehog)
+hp = 220
+armour = "obstacle_steel_thick"
+cover = 1
+blocks = true
+crush = false
+dies = "debris"
+status = "draft"
+source = "proposta porting-mappe 2026-12-04: nel JS erano voxel, nessun numero"
+
+[obstacle.hay]  # a bale of hay (js V.HAY)
+hp = 15
+armour = "obstacle_soft"
+cover = 1
+blocks = true
+crush = true
+dies = "none"
+status = "draft"
+source = "proposta porting-mappe 2026-12-04: nel JS erano voxel, nessun numero"
+
+[obstacle.dumpster]  # a dumpster (js/biomes.js dumpster)
+hp = 60
+armour = "obstacle_steel_thin"
+cover = 2
+blocks = true
+crush = false
+dies = "debris"
+status = "draft"
+source = "proposta porting-mappe 2026-12-04: nel JS erano voxel, nessun numero"
+
+[obstacle.barrel]  # an oil drum (js addProp barrel)
+hp = 20
+armour = "obstacle_steel_thin"
+cover = 1
+blocks = false
+crush = true
+dies = "debris"
+status = "draft"
+source = "proposta porting-mappe 2026-12-04: nel JS erano voxel, nessun numero"
+
+[obstacle.pump]  # a petrol pump (js addProp pump)
+hp = 30
+armour = "obstacle_steel_thin"
+cover = 1
+blocks = true
+crush = false
+dies = "debris"
+status = "draft"
+source = "proposta porting-mappe 2026-12-04: nel JS erano voxel, nessun numero"
+
+[obstacle.lamp]  # a street lamp (js addProp lamp)
+hp = 25
+armour = "obstacle_steel_thin"
+cover = 0
+blocks = false
+crush = true
+dies = "none"
+status = "draft"
+source = "proposta porting-mappe 2026-12-04: nel JS erano voxel, nessun numero"
+
+[obstacle.sign]  # a painted board (js addProp sign)
+hp = 10
+armour = "obstacle_soft"
+cover = 0
+blocks = false
+crush = true
+dies = "none"
+status = "draft"
+source = "proposta porting-mappe 2026-12-04: nel JS erano voxel, nessun numero"
+
+[obstacle.well]  # a well's beam and roof (js addProp well)
+hp = 40
+armour = "obstacle_soft"
+cover = 1
+blocks = true
+crush = false
+dies = "debris"
+status = "draft"
+source = "proposta porting-mappe 2026-12-04: nel JS erano voxel, nessun numero"

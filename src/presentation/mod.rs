@@ -147,6 +147,7 @@ impl Plugin for PresentationPlugin {
         app.add_plugins(flipbook::FlipbookPlugin);
         app.add_plugins(fx_view::FxViewPlugin);
         app.add_systems(Last, map_view::drive_map_run)
+            .add_systems(Update, map_view::destroy_for_closeup)
             .add_systems(PostUpdate, map_view::place_map_camera.before(bevy::transform::TransformSystems::Propagate));
         if let Some(render) = app.get_sub_app_mut(RenderApp) {
             render

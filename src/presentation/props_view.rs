@@ -22,10 +22,18 @@ use bevy::{
 };
 
 use super::tank_view::rgb;
-use crate::world::{
-    MapLand, VoxelMap, WorldSet,
-    noise::hash2,
-    plot::{Prop, PropKind, Wire},
+use crate::{
+    content::data::Content,
+    systems::{
+        hittable::{Destroyed, Hittable, PROP_BASE},
+        obstacles::{Dies, Obstacle, ObstaclesPlugin, end_now, obstacle_for},
+    },
+    world::{
+        MapLand, VoxelMap, WorldSet,
+        fine::FineIds,
+        noise::hash2,
+        plot::{Prop, PropKind, Wire},
+    },
 };
 
 /// One part of a model (js `partsGeo`'s `[kind, sx, sy, sz, x, y, z, hex]`): a shape and its size.
@@ -37,10 +45,13 @@ enum Part {
     Cyl([f32; 2]),
     /// A ring sx across of a tube sz thick, lying flat.
     Ring([f32; 2]),
+    /// A square beam `t` thick from one point to another (its foot field is the first point).
+    Beam([f32; 3], f32),
 }
 
-/// The parts of a kind (js `propModels`): each a shape, the middle of its foot and its colour.
-fn parts(k: PropKind) -> Vec<(Part, [f32; 3], u32)> {
+/// The parts of a kind and variant (js `propModels`; the obstacles out of the voxels after the JS's fine shapes): each
+/// a shape, the middle of its foot and its colour (white where the prop's own colour paints it).
+fn parts(k: PropKind, variant: u8) -> Vec<(Part, [f32; 3], u32)> {
     use Part::*;
     match k {
         PropKind::Barrel => vec![
@@ -76,6 +87,42 @@ fn parts(k: PropKind) -> Vec<(Part, [f32; 3], u32)> {
             (Cyl([0.12, 1.9]), [0.0, 1.2, 0.0], 0x3a3a3a),
         ],
         PropKind::Sign => Vec::new(),
+        // js/structs.js `fineCar`: a body 4 × 2 m and 0.75 tall over the hubs, a cab of four pillars and a roof, no
+        // glass, no wheels (along x)
+        PropKind::Wreck => vec![
+            (Cuboid([4.0, 0.75, 2.0]), [0.0, 0.25, 0.0], 0xffffff),
+            (Cuboid([0.35, 0.25, 0.3]), [-1.3, 0.0, -0.85], 0x3a2a22),
+            (Cuboid([0.35, 0.25, 0.3]), [-1.3, 0.0, 0.85], 0x3a2a22),
+            (Cuboid([0.35, 0.25, 0.3]), [1.3, 0.0, -0.85], 0x3a2a22),
+            (Cuboid([0.35, 0.25, 0.3]), [1.3, 0.0, 0.85], 0x3a2a22),
+            (Cuboid([0.25, 0.75, 0.25]), [-0.7, 1.0, -0.75], 0xffffff),
+            (Cuboid([0.25, 0.75, 0.25]), [-0.7, 1.0, 0.75], 0xffffff),
+            (Cuboid([0.25, 0.75, 0.25]), [0.85, 1.0, -0.75], 0xffffff),
+            (Cuboid([0.25, 0.75, 0.25]), [0.85, 1.0, 0.75], 0xffffff),
+            (Cuboid([1.8, 0.2, 1.75]), [0.05, 1.55, 0.0], 0xffffff),
+        ],
+        // js/biomes.js `hedgehog`: three beams half a metre thick crossed at the middle
+        PropKind::Hedgehog => vec![
+            (Beam([0.9, 1.35, 0.9], 0.4), [-0.9, 0.25, -0.9], 0xffffff),
+            (Beam([-0.9, 1.35, 0.9], 0.4), [0.9, 0.25, -0.9], 0xffffff),
+            (Beam([0.0, 1.35, -1.1], 0.4), [0.0, 0.25, 1.1], 0xffffff),
+            (Cuboid([0.7, 0.9, 0.7]), [0.0, 0.0, 0.0], 0xffffff),
+        ],
+        PropKind::Hay => vec![(Cuboid([1.0, 1.0, 1.0]), [0.0, 0.0, 0.0], 0xffffff), (Cuboid([1.02, 0.06, 1.02]), [0.0, 0.3, 0.0], 0xb89a4a), (Cuboid([1.02, 0.06, 1.02]), [0.0, 0.65, 0.0], 0xb89a4a)],
+        // js/biomes.js `dumpster`: the bin 1.75 × 1 m and 1.25 tall in its paint, its lid down, up or gone, rusty handles
+        PropKind::Dumpster => {
+            let mut v = vec![
+                (Cuboid([1.75, 1.25, 1.0]), [0.0, 0.0, 0.0], 0xffffff),
+                (Cuboid([0.125, 0.25, 0.5]), [-0.94, 0.75, 0.0], 0x7a4a2e),
+                (Cuboid([0.125, 0.25, 0.5]), [0.94, 0.75, 0.0], 0x7a4a2e),
+            ];
+            match variant {
+                0 => v.push((Cuboid([0.875, 0.25, 1.0]), [-0.44, 1.25, 0.0], 0xffffff)),
+                1 => v.push((Cuboid([1.75, 0.75, 0.25]), [0.0, 1.25, 0.375], 0xffffff)),
+                _ => {}
+            }
+            v
+        }
     }
 }
 
@@ -86,15 +133,22 @@ fn lin(hex: u32) -> [f32; 4] {
 }
 
 /// A kind's model: its parts in one mesh of separate corners, the colours in them (js `partsGeo`).
-pub fn model(k: PropKind) -> Mesh {
+pub fn model(k: PropKind, variant: u8) -> Mesh {
     let mut pos: Vec<[f32; 3]> = Vec::new();
     let mut nor: Vec<[f32; 3]> = Vec::new();
     let mut col: Vec<[f32; 4]> = Vec::new();
-    for (part, at, hex) in parts(k) {
+    for (part, at, hex) in parts(k, variant) {
         let (m, lift) = match part {
             Part::Cuboid([x, y, z]) => (Cuboid::new(x, y, z).mesh().build(), y / 2.0),
             Part::Cyl([d, h]) => (CylinderMeshBuilder::new(d / 2.0, h, 10).build(), h / 2.0),
             Part::Ring([d, t]) => (TorusMeshBuilder::new(d / 2.0 - t, d / 2.0 + t).minor_resolution(6).major_resolution(12).build(), 0.0),
+            Part::Beam(to, t) => {
+                // a box along y, turned to run from the foot to `to` and moved to its middle
+                let (from, to) = (Vec3::from(at), Vec3::from(to));
+                let d = to - from;
+                let m = Cuboid::new(t, d.length(), t).mesh().build().rotated_by(Quat::from_rotation_arc(Vec3::Y, d.normalize_or(Vec3::Y)));
+                (m.translated_by((from + to) / 2.0 - from), 0.0)
+            }
         };
         let m = m.translated_by(Vec3::new(at[0], at[1] + lift, at[2])).with_duplicated_vertices();
         let (Some(VertexAttributeValues::Float32x3(p)), Some(VertexAttributeValues::Float32x3(n))) =
@@ -206,7 +260,10 @@ pub struct PropsViewPlugin;
 
 impl Plugin for PropsViewPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, (spawn_props, spawn_wires).after(WorldSet::Generate)).add_systems(Update, drop_props);
+        if !app.is_plugin_added::<ObstaclesPlugin>() {
+            app.add_plugins(ObstaclesPlugin);
+        }
+        app.add_systems(Startup, (spawn_props, spawn_wires).after(WorldSet::Generate)).add_systems(Update, (drop_props, burn_wrecks));
     }
 }
 
@@ -226,6 +283,8 @@ pub fn drawn_yaw(p: &Prop) -> f32 {
 pub fn spawn_props(
     mut commands: Commands,
     land: Option<Res<MapLand>>,
+    map: Option<Res<VoxelMap>>,
+    content: Option<Res<Content>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
@@ -234,14 +293,18 @@ pub fn spawn_props(
     if land.props.is_empty() {
         return;
     }
-    let mut models: HashMap<PropKind, Handle<Mesh>> = HashMap::new();
+    let mut models: HashMap<(PropKind, u8), Handle<Mesh>> = HashMap::new();
     let mut mats: HashMap<u32, Handle<StandardMaterial>> = HashMap::new();
     let mut boards: HashMap<&'static str, Handle<StandardMaterial>> = HashMap::new();
     let back = materials.add(StandardMaterial { base_color: rgb(0x3a2c22), perceptual_roughness: 0.95, ..default() });
-    for p in &land.props {
+    let fine = map.as_ref().and_then(|m| FineIds::resolve(&m.materials).ok());
+    let fine = fine.as_ref();
+    for (i, p) in land.props.iter().enumerate() {
         let at = Vec3::new(p.at[0] as f32, p.at[1] as f32, p.at[2] as f32);
         let tf = Transform::from_translation(at).with_rotation(Quat::from_rotation_y(drawn_yaw(p)));
         let tag = PropPart { anchor: p.anchor };
+        // an obstacle: hit and destroyed whole
+        let obstacle = content.as_ref().and_then(|c| obstacle_for(c, p, i, drawn_yaw(p)));
         if let Some(s) = p.sign {
             let (w, h) = (s.w as f32, s.h as f32);
             let board = boards
@@ -260,7 +323,11 @@ pub fn spawn_props(
                 .clone();
             let face = meshes.add(Rectangle::new(w, h));
             let slab = meshes.add(Cuboid::new(w + 0.14, h + 0.14, 0.08));
-            commands.spawn((tf, Visibility::default(), tag)).with_children(|c| {
+            let mut e = commands.spawn((tf, Visibility::default(), tag));
+            if let Some((h, o)) = obstacle.clone() {
+                e.insert((h, o));
+            }
+            e.with_children(|c| {
                 c.spawn((Mesh3d(slab), MeshMaterial3d(back.clone())));
                 c.spawn((Mesh3d(face.clone()), MeshMaterial3d(board.clone()), Transform::from_xyz(0.0, 0.0, 0.05)));
                 c.spawn((
@@ -271,13 +338,39 @@ pub fn spawn_props(
             });
             continue;
         }
-        let mesh = models.entry(p.kind).or_insert_with(|| meshes.add(model(p.kind))).clone();
-        let col = p.col.unwrap_or(0xffffff);
+        let mesh = models.entry((p.kind, p.variant)).or_insert_with(|| meshes.add(model(p.kind, p.variant))).clone();
+        // its colour: its own (a barrel's, a dumpster's paint), else its material's (a wreck's body, rust, hay)
+        let of_fm = (p.fm != 0).then(|| fine.map(|f| map.as_ref().and_then(|m| m.materials.get(f.0[p.fm as usize])).map(|d| d.color))).flatten().flatten();
+        let col = p.col.or(of_fm).unwrap_or(0xffffff);
         let mat = mats
             .entry(col)
             .or_insert_with(|| materials.add(StandardMaterial { base_color: rgb(col), perceptual_roughness: 0.9, ..default() }))
             .clone();
-        commands.spawn((Mesh3d(mesh), MeshMaterial3d(mat), tf, tag));
+        let mut e = commands.spawn((Mesh3d(mesh), MeshMaterial3d(mat), tf, tag));
+        if let Some((h, o)) = obstacle {
+            e.insert((h, o));
+        }
+    }
+}
+
+/// A destroyed obstacle that leaves a wreck (js: none; the director's rule): blackened and sunk to two thirds.
+fn burn_wrecks(
+    mut dead: MessageReader<Destroyed>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut q: Query<(&Hittable, &Obstacle, &mut Transform, &mut MeshMaterial3d<StandardMaterial>)>,
+) {
+    let ids: Vec<u32> = dead.read().filter(|d| d.id >= PROP_BASE).map(|d| d.id).collect();
+    if ids.is_empty() {
+        return;
+    }
+    for (h, o, mut tf, mut mat) in &mut q {
+        if o.def.dies != Dies::Wreck || !ids.contains(&h.id) {
+            continue;
+        }
+        let was = materials.get(&mat.0).map_or(Color::WHITE, |m| m.base_color).to_linear();
+        let burnt = Color::LinearRgba(LinearRgba::rgb(was.red * 0.12 + 0.01, was.green * 0.1 + 0.008, was.blue * 0.09 + 0.006));
+        mat.0 = materials.add(StandardMaterial { base_color: burnt, perceptual_roughness: 1.0, ..default() });
+        tf.scale.y = 0.66;
     }
 }
 
@@ -326,13 +419,17 @@ pub fn anchor_stands(map: &VoxelMap, a: [i32; 3]) -> bool {
     (0..f).any(|y| (0..f).any(|z| (0..f).any(|x| map.world.get(a[0] * f + x, a[1] * f + y, a[2] * f + z).0 != 0)))
 }
 
+/// An obstacle's hit points and data, to change.
+type ObstacleMut<'a> = (&'a mut Hittable, &'a mut Obstacle);
+
 /// Every 0.4 s: a prop whose voxel was blown away goes, and a wire whose support was (js `updatePropsView`).
 fn drop_props(
     mut commands: Commands,
     map: Option<Res<VoxelMap>>,
     time: Res<Time>,
     mut next: Local<f32>,
-    props: Query<(Entity, &PropPart)>,
+    mut props: Query<(Entity, &PropPart, Option<ObstacleMut>)>,
+    mut dead: MessageWriter<Destroyed>,
     wires: Query<(Entity, &WirePart)>,
 ) {
     let Some(map) = map else { return };
@@ -340,9 +437,21 @@ fn drop_props(
         return;
     }
     *next = time.elapsed_secs() + 0.4;
-    for (e, p) in &props {
-        if !anchor_stands(&map, p.anchor) {
-            commands.entity(e).despawn();
+    for (e, p, ob) in &mut props {
+        if anchor_stands(&map, p.anchor) {
+            continue;
+        }
+        // an obstacle falls as destroyed (its stamp off the grid), and leaves no wreck in the air
+        match ob {
+            Some((mut h, mut o)) => {
+                if h.alive() {
+                    o.def.dies = Dies::Debris;
+                    end_now(&mut h, o.at, time.elapsed_secs(), &mut dead);
+                }
+            }
+            None => {
+                commands.entity(e).despawn();
+            }
         }
     }    // a support shot away: its wires go
     for (e, w) in &wires {

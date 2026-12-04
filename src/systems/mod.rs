@@ -17,6 +17,7 @@ pub mod gunnery;
 pub mod hittable;
 pub mod infantry;
 pub mod mission;
+pub mod obstacles;
 pub mod pathing;
 pub mod physics;
 pub mod tank;
@@ -316,17 +317,19 @@ fn drive_tank(
     time: Res<Time>,
     mut controls: ResMut<PlayerControls>,
     mission: Option<Res<Mission>>,
+    blockers: Option<Res<obstacles::Blockers>>,
     mut q: Query<(&mut Tank, &mut TankPrev, &mut Gun, &mut Sight)>,
 ) {
     let dt = time.delta_secs();
+    let ground = obstacles::Over(&*map, blockers.as_deref());
     let Ok((mut tank, mut prev, mut gun, mut sight)) = q.single_mut() else { return };
     prev.0.clone_from(&tank);
     // A mission that has ended leaves the tank where it stands.
     if mission.is_some_and(|m| m.outcome != Outcome::Playing) {
-        tank.drive(&cfg.tank, &*map, DriveInput::default(), dt);
+        tank.drive(&cfg.tank, &ground, DriveInput::default(), dt);
         return;
     }
-    tank.drive(&cfg.tank, &*map, controls.drive, dt);
+    tank.drive(&cfg.tank, &ground, controls.drive, dt);
     tank.aim_turret(&cfg.tank, controls.mouse, dt);
     gun.tick(&cfg.gun, &cfg.tank, &tank, dt);
     gun.sight(&cfg.gun, &map, &tank, controls.mouse, dt, &mut sight);

@@ -1113,6 +1113,27 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   girato per il suo verso), id da `PROP_BASE` (1 << 20), e `props_take_hits` gli fa prendere colpi diretti, schegge,
   fucili e coassiale, il fuoco, e manda `Destroyed`: cosa diventa lo decide chi lo possiede (porting-mappe). Prova:
   `tests/horde.rs`, un barile distrutto da un HE, la carcassa a 30 m intatta, un colpo di fucile sulla carcassa.
+- **Ostacoli fuori dai voxel** (2026-12-04, sessione "porting-mappe"; il direttore: "i voxel devono essere dedicati
+  esclusivamente a terreno, edifici e ripari", "Sì, tutto"):
+  - Escono dai voxel: carcasse d'auto, cavalli di frisia, balle di fieno, cassonetti. Sono modelli poligonali, e il
+    piano tiene le stesse estrazioni del JS. Restano voxel: rocce, container, la pensilina del distributore, le gomme
+    dei parapetti dei predoni, silos, cisterne, torri dell'acqua, tralicci, pali.
+  - Ogni ostacolo è un oggetto distrutto intero: carcasse, cavalli di frisia, balle, cassonetti, e i barili, le pompe,
+    i lampioni, le insegne e il pozzo della 9e. Ha un `Hittable` della (b2) e un `Obstacle`
+    (`src/systems/obstacles.rs`).
+  - I numeri vengono da `data/base/obstacles.toml` (bozza): punti vita, corazza (`armour.obstacle_*`), riparo 0/1/2,
+    `blocks`, `crush`, e `dies` (carcassa, detriti, nulla).
+  - In piedi alza le sue celle sulla griglia dei soldati (`NavGrid::stamp`). Così la via gira attorno e chi sta accanto
+    ha il riparo che dice `cover`. Si ristampa quando la griglia rilegge le celle (`stamp_holds`).
+  - Un ostacolo che blocca e non si schiaccia ferma il carro come un muro (`Over`, il terreno sotto lo scafo). Uno
+    che si schiaccia sparisce sotto i cingoli.
+  - Distrutto, toglie la sua impronta. Una carcassa resta annerita e bassa; gli altri lanciano detriti nel loro
+    materiale e spariscono. Uno il cui voxel d'appoggio salta cade come distrutto.
+  - Non ancora: l'Orda contro gli ostacoli (la guida dei mezzi usa il suo terreno: `Over` è pronto per la
+    campagna); il fuoco su una carcassa distrutta.
+  - Prova: `tests/obstacles.rs` (una carcassa ferma carro e soldati finché un HE la brucia; il carro schiaccia una
+    balla; un barile crivellato sparisce), test di `obstacles.rs` e di `stamp_holds`. Schermate
+    `porting-mappe-ostacoli-*.png`; nella mappa i primi in vista con `RUSTLINE_CLOSEUPS=ostacolo:<id>[!]`.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

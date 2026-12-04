@@ -265,3 +265,54 @@ fn a_kilometre_city_fits_under_the_cap_and_its_atlas_is_the_maps_size() {
     assert!(f64::from(cap) <= f64::from(used) * (1.0 + cfg.world.brick_margin) + f64::from(cfg.world.brick_margin_min) + 1.0);
     assert!(land.made.places > 100, "a city of lots");
 }
+
+#[test]
+fn wrecks_hedgehogs_hay_and_dumpsters_are_models_not_voxels() {
+    use rustline::world::plot::PropKind;
+    let cfg = cfg();
+    let mut seen = std::collections::HashSet::new();
+    for (biome, layout, seed) in [("ash", "city", 1955), ("forest", "rural", 1955), ("desert", "rural", 3)] {
+        let (m, land) = map(&cfg, biome, layout, seed);
+        for z in &m.zones {
+            assert!(!["relitto", "riccio", "cassonetto"].contains(&z.name.as_str()), "{layout}: {} is still voxels", z.name);
+        }
+        let hay = m.materials.id_of("HAY").expect("HAY");
+        let n = m.world.dims();
+        for vz in (0..n[2] as i32).step_by(3) {
+            for vx in (0..n[0] as i32).step_by(3) {
+                let top = i32::from(m.world.heights()[vx as usize + n[0] * vz as usize]);
+                assert!(top == 0 || m.world.get(vx, top - 1, vz).0 != hay, "{layout}: a hay voxel at {vx},{vz}");
+            }
+        }
+        for p in &land.props {
+            if matches!(p.kind, PropKind::Wreck | PropKind::Hedgehog | PropKind::Hay | PropKind::Dumpster) {
+                assert!(p.size.iter().all(|&s| s > 0.0), "{layout}: an obstacle with its footprint {p:?}");
+                seen.insert(format!("{:?}", p.kind));
+            }
+        }
+    }
+    for k in ["Wreck", "Hedgehog", "Hay", "Dumpster"] {
+        assert!(seen.contains(k), "the maps have {k}s: {seen:?}");
+    }
+}
+
+#[test]
+fn a_stamped_wreck_turns_the_way_aside_and_covers_a_soldier_beside_it() {
+    use bevy::math::{IVec2, Vec2};
+    use rustline::systems::pathing::NavGrid;
+    let cfg = cfg();
+    let pc = &cfg.pathing;
+    let mut g = NavGrid::flat(40, pc.cell_m);
+    let m = |v: f32| v * pc.cell_m;
+    // a wreck across the straight way, 4 m long, 2 m wide, 1.75 m tall
+    let s = g.stamp(Vec2::new(m(20.0), m(20.0)), Vec2::new(2.0, 4.0), 0.0, 1.75, 2);
+    assert!(!s.cells.is_empty());
+    let way = g.find_path(Vec2::new(m(10.5), m(20.0)), Vec2::new(m(30.5), m(20.0)), pc).expect("a way round");
+    let wreck = |p: &Vec2| (p.x - m(20.0)).abs() < 1.0 && (p.y - m(20.0)).abs() < 2.0;
+    assert!(!way.iter().any(wreck), "the way does not cross the wreck: {way:?}");
+    let beside = g.cell_at(Vec2::new(m(20.0) - 1.5, m(20.0))).expect("on the grid");
+    assert_eq!(g.cover_at(beside, None, pc), 2, "heavy cover beside a wreck");
+    g.unstamp(&s);
+    assert_eq!(g.cover_at(beside, None, pc), 0, "none once it is gone");
+    let _ = IVec2::ZERO;
+}

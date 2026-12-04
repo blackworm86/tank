@@ -4,7 +4,9 @@
 //! are left as they are.
 //!
 //! With `RUSTLINE_CLOSEUPS="fattoria,chiesa,..."` the run then frames, one shot each, the first building zone of each
-//! name close up (porting phase 9e: the building-by-building comparison with the JS).
+//! name close up (porting phase 9e: the building-by-building comparison with the JS). A name `ostacolo:<id>` frames
+//! the first obstacle of that kind (`wreck`, `hay`, `dumpster`... as in data/base/obstacles.toml) from 10 m, and
+//! `ostacolo:<id>!` first destroys every obstacle within 20 m of it, so the shot shows what they leave.
 
 use std::fs;
 
@@ -16,6 +18,10 @@ use bevy::{
 use crate::{
     config::GameConfig,
     core::{FrameStats, RunMode},
+    systems::{
+        hittable::{Destroyed, Hittable},
+        obstacles::{Obstacle, end_now, kind_id},
+    },
     world::{MapLand, VoxelMap},
 };
 
@@ -46,6 +52,51 @@ fn closeup_names() -> Vec<String> {
     std::env::var("RUSTLINE_CLOSEUPS").map_or(Vec::new(), |v| v.split(',').map(|s| s.trim().to_owned()).filter(|s| !s.is_empty()).collect())
 }
 
+/// A close-up name's obstacle: its kind's data id, and whether to destroy those round it first.
+fn obstacle_target(name: &str) -> Option<(&str, bool)> {
+    let id = name.strip_prefix("ostacolo:")?;
+    Some(id.strip_suffix('!').map_or((id, false), |id| (id, true)))
+}
+
+/// The first obstacle of the kind `id`, in the order they were spawned (their ids).
+fn first_obstacle<'a>(obs: impl Iterator<Item = (&'a Hittable, &'a Obstacle)>, id: &str) -> Option<Vec3> {
+    obs.filter(|(_, o)| kind_id(o.kind) == Some(id)).min_by_key(|(h, _)| h.id).map(|(_, o)| o.at)
+}
+
+/// A close view of an obstacle's foot at `at`: from the south-east, 35 degrees down, 10 m off.
+fn obstacle_view(at: Vec3) -> Transform {
+    let pitch = 35f32.to_radians();
+    let dir = Vec3::new(pitch.cos() * std::f32::consts::FRAC_1_SQRT_2, pitch.sin(), pitch.cos() * std::f32::consts::FRAC_1_SQRT_2);
+    let c = at + Vec3::Y * 0.8;
+    Transform::from_translation(c + dir * 10.0).looking_at(c, Vec3::Y)
+}
+
+/// The map run's `ostacolo:<id>!` close-ups: the obstacles within 20 m of the first of that kind destroyed, once, as
+/// the close-up begins.
+pub fn destroy_for_closeup(
+    mode: Res<RunMode>,
+    time: Res<Time>,
+    st: Option<Res<MapRun>>,
+    mut done: Local<Vec<u8>>,
+    mut dead: MessageWriter<Destroyed>,
+    mut obs: Query<(&mut Hittable, &Obstacle)>,
+) {
+    let RunMode::Map { .. } = &*mode else { return };
+    let Some(st) = st else { return };
+    if st.phase < 2 || done.contains(&st.phase) {
+        return;
+    }
+    done.push(st.phase);
+    let names = closeup_names();
+    let Some((id, true)) = names.get(st.phase as usize - 2).and_then(|n| obstacle_target(n)) else { return };
+    let Some(at) = first_obstacle(obs.iter(), id) else { return };
+    for (mut h, o) in &mut obs {
+        if o.at.distance(at) < 20.0 {
+            end_now(&mut h, o.at, time.elapsed_secs(), &mut dead);
+        }
+    }
+}
+
 /// A close view of the first zone named `name`: from the south-east, 40 degrees down, the whole zone in the frame.
 fn closeup_view(map: &VoxelMap, name: &str, fov: f32) -> Option<Transform> {
     let z = map.zones.iter().find(|z| z.name == name)?;
@@ -67,6 +118,7 @@ pub fn place_map_camera(
     st: Option<Res<MapRun>>,
     map: Option<Res<VoxelMap>>,
     land: Option<Res<MapLand>>,
+    obs: Query<(&Hittable, &Obstacle)>,
     mut cams: Query<&mut Transform, With<Camera3d>>,
 ) {
     let RunMode::Map { .. } = &*mode else { return };
@@ -77,7 +129,11 @@ pub fn place_map_camera(
     let fov = cfg.camera.fov_deg.to_radians();
     let mid = Vec3::new(side / 2.0, 0.0, side / 2.0);
     let names = closeup_names();
-    if phase >= 2 && let Some(v) = names.get(phase as usize - 2).and_then(|n| closeup_view(&map, n, cfg.camera.fov_deg.to_radians())) {
+    let near = |n: &String| match obstacle_target(n) {
+        Some((id, _)) => first_obstacle(obs.iter(), id).map(obstacle_view),
+        None => closeup_view(&map, n, cfg.camera.fov_deg.to_radians()),
+    };
+    if phase >= 2 && let Some(v) = names.get(phase as usize - 2).and_then(near) {
         for mut c in &mut cams {
             *c = v;
         }
@@ -149,8 +205,9 @@ pub fn drive_map_run(
             let names = closeup_names();
             let k = p as usize - 2;
             if k < names.len() {
-                if map.zones.iter().any(|z| z.name == names[k]) {
-                    shot(&mut commands, &format!("porting-mappe-{tag}-{}.png", names[k].replace(' ', "_")));
+                if map.zones.iter().any(|z| z.name == names[k]) || obstacle_target(&names[k]).is_some() {
+                    let file = names[k].replace(' ', "_").replace(':', "-").replace('!', "-distrutto");
+                    shot(&mut commands, &format!("porting-mappe-{tag}-{file}.png"));
                 } else {
                     println!("rustline mappa: nessuna zona «{}»", names[k]);
                 }

@@ -17,6 +17,7 @@ REFS = {
     ('unit', 'weapon'): 'weapon', ('unit', 'coax'): 'weapon', ('unit', 'armour'): 'armour',
     ('job', 'unit'): 'unit', ('job', 'next'): 'job', ('hull', 'weapon'): 'weapon', ('hull', 'kit'): 'unit',
     ('hull', 'armour'): 'armour', ('faction', 'figure'): 'unit', ('system', 'look'): 'module', ('system', 'module'): 'module',
+    ('obstacle', 'armour'): 'armour',
 }
 TYPES = {'int': (int,), 'float': (int, float), 'bool': (bool,), 'string': (str,), 'list': (list,), 'table': (dict,)}
 
