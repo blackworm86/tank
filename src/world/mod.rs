@@ -4,11 +4,13 @@
 //! ([`relief`] and [`columns`], ported at commit 2d9cd4d) into a brickmap ([`brickmap`]), rewritten from the voxel
 //! spike's design (ADR-0001, Decision 4). The presentation layer draws it; the systems of later phases read it.
 
+pub mod basins;
 pub mod brickmap;
 pub mod collapse;
 pub mod columns;
 pub mod damage;
 pub mod flood;
+pub mod geography;
 pub mod materials;
 pub mod noise;
 pub mod relief;
@@ -26,6 +28,7 @@ use crate::{config::GameConfig, core::GameSeed};
 use brickmap::{BrickmapStats, VoxelWorld};
 use collapse::Zone;
 use damage::DamageProps;
+use geography::MapPick;
 use materials::{GroundIds, MaterialTable};
 
 /// The world's size and budget, from `[world]` in config/game.toml (the map's side is `[relief] map_size_m`).
@@ -167,23 +170,61 @@ impl VoxelMap {
 /// println!("{}", map.summary_line());
 /// ```
 pub fn generate_map(cfg: &GameConfig, seed: u32) -> Result<VoxelMap, String> {
+    generate_map_with(cfg, seed, &MapPick::test()).map(|(map, _)| map)
+}
+
+/// What the generator made besides the voxels (porting phase 9): what the map is and its land on the 1 m grid, for
+/// the steps and the systems that read the map's plan (the sites, the roads, the trees, the SITREP).
+#[derive(Resource, Clone, Debug)]
+pub struct MapLand {
+    /// The land on its 1 m grid, with the map's spec and frame.
+    pub land: relief::Relief,
+    /// What the hollows step did (zero on the P1 test map).
+    pub basins: basins::BasinStats,
+}
+
+impl MapLand {
+    /// One line with what the map is, for the console.
+    pub fn summary_line(&self) -> String {
+        format!(
+            "rustline mappa: {}, {} m, {} laghi, fiume {}, {} stagni e laghi pieni, {} buche colmate",
+            self.land.spec.line(),
+            self.land.n,
+            self.land.lakes.len(),
+            if self.land.river.is_empty() { "no" } else { "sì" },
+            self.basins.ponds,
+            self.basins.pits
+        )
+    }
+}
+
+/// Generates the map of a seed and a pick ([`geography::MapPick`]): the P1 test map as [`generate_map`] makes it, or
+/// a map by the JS's rules with its biome, geographies and shape (porting phase 9). Errors name what failed.
+pub fn generate_map_with(cfg: &GameConfig, seed: u32, pick: &MapPick) -> Result<(VoxelMap, MapLand), String> {
     let t0 = Instant::now();
     let materials = MaterialTable::new(&cfg.material)?;
     let ids = GroundIds::resolve(&materials)?;
-    let land = relief::generate(&cfg.relief, seed);
-    let dims = cfg.world.dims(cfg.relief.map_size_m);
+    pick.check(&cfg.map)?;
+    let mut land = relief::generate_with(&cfg.relief, seed, pick, &cfg.map);
+    let basins = if pick.is_test() { basins::BasinStats::default() } else { basins::fill(&mut land, &cfg.map, &[]) };
+    let dims = cfg.world.dims(land.n as u32);
     let mut world = columns::build(&land, &cfg.columns, ids, dims, cfg.world.voxel_m, cfg.world.brick_capacity)
         .map_err(|e| e.to_string())?;
     // P3: the buildings, then the world is committed whole and every change after is logged for the collapses.
     world.set_kinds(materials.kinds(ids.water));
     let built_ids = structures::BuiltIds::resolve(&materials)?;
-    let built = structures::build(&mut world, ids, built_ids, &cfg.structures, cfg.world.voxel_m, cfg.relief.water_level_m as f32, seed)
-        .map_err(|e| e.to_string())?;
+    // The P3 test row and box buildings stand on the test map; the big maps' buildings are their layouts' (phase 9c).
+    let built = if pick.is_test() {
+        structures::build(&mut world, ids, built_ids, &cfg.structures, cfg.world.voxel_m, cfg.relief.water_level_m as f32, seed)
+            .map_err(|e| e.to_string())?
+    } else {
+        structures::Built::default()
+    };
     world.commit(0);
     world.rebuild();
     world.set_tracking(true);
     let props = DamageProps::new(&materials);
-    Ok(VoxelMap {
+    let map = VoxelMap {
         world,
         voxel_m: cfg.world.voxel_m,
         materials,
@@ -193,7 +234,8 @@ pub fn generate_map(cfg: &GameConfig, seed: u32) -> Result<VoxelMap, String> {
         missing: built.missing,
         seed,
         gen_ms: t0.elapsed().as_secs_f64() * 1000.0,
-    })
+    };
+    Ok((map, MapLand { land, basins }))
 }
 
 /// The map's seed from the run's seed (the generator draws from 32 bits, as the JS does).
@@ -230,18 +272,26 @@ impl Plugin for WorldPlugin {
     }
 }
 
+/// The map this run plays on (porting phase 9): inserted from the command line's picks; without it the P1 test map.
+#[derive(Resource, Clone, Debug, Default, PartialEq)]
+pub struct MapChoice(pub MapPick);
+
 /// Startup: the map of this run's seed. A failure ends the app with its reason (the values file was checked at load,
 /// so this is a full brick store or a bug).
 fn generate_at_startup(
     mut commands: Commands,
     cfg: Res<GameConfig>,
     seed: Res<GameSeed>,
+    choice: Option<Res<MapChoice>>,
     mut exit: MessageWriter<AppExit>,
 ) {
-    match generate_map(&cfg, map_seed(seed.0)) {
-        Ok(map) => {
+    let pick = choice.map(|c| c.0.clone()).unwrap_or_default();
+    match generate_map_with(&cfg, map_seed(seed.0), &pick) {
+        Ok((map, land)) => {
             println!("{}", map.summary_line());
+            println!("{}", land.summary_line());
             commands.insert_resource(map);
+            commands.insert_resource(land);
         }
         Err(e) => {
             eprintln!("Rustline Commander non genera la mappa: {e}");

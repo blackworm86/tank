@@ -1,0 +1,564 @@
+//! What a map is made of before its land is raised: the biome and the zone layout (they set the land's preset), the
+//! geographies that stand between the start and the exit (ridges with their passes, a wide river, plateaus, hills)
+//! and the map's shape (open, a valley between rock walls, a basin ringed by mountains).
+//!
+//! A port of js/biomes.js (`biomePreset`, `geoShape`, `mapGeoIds`) and js/content/base/lands.js (`registerGeo`,
+//! `registerShape`) at commit 35266ce (porting phase 9, production/porting-plan.md). The numbers come from `data/`:
+//! the rules of `rules.world` (their config.js names) and the entries `biome.<id>` and `layout.<id>` of
+//! `data/base/lands.toml`, put into `[map]` of the config at load (src/content/rules_map.rs).
+
+use std::f64::consts::FRAC_1_SQRT_2;
+
+use serde::Deserialize;
+
+use super::{
+    noise::{LandRng, fbm, smooth, vnoise},
+    relief::ReliefCfg,
+};
+
+/// A biome's map preset (js/content/base/lands.js `registerBiome`, its `map` and `fuel`): entry `biome.<id>`.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct BiomeDef {
+    /// The entry's id (desert, forest, ice, ash).
+    pub id: String,
+    /// The mesa band and its canyon.
+    pub mesa: bool,
+    /// Lakes in the low ground.
+    pub lakes: bool,
+    /// Share of the map under woods, before the layout's factor.
+    pub forest: f64,
+    /// How tall the mountains grow, times config.js `mountain_amount`.
+    pub mountains: f64,
+    /// How readily its bare ground carries a fire (js/fire.js groundFuel).
+    pub fuel: f64,
+}
+
+/// A zone layout's map preset (js/content/base/lands.js `registerLayout`): entry `layout.<id>`.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct LayoutDef {
+    /// The entry's id (wild, rural, villages, city).
+    pub id: String,
+    /// How much of the biome's forest it keeps.
+    pub forest_k: f64,
+    /// Lone ruins, times config.js `ruin_count`.
+    pub ruins_k: f64,
+    /// Rock outcrops, times config.js `rock_count`.
+    pub rocks_k: f64,
+}
+
+/// `[map]` of the config: the rules of the geographies, the shapes and the hollows, all from `data/`
+/// (`rules.world.<config.js name>`), and the biomes and layouts from their entries.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct MapCfg {
+    /// config.js `wall_height`: the rock walls round a valley or a basin, metres.
+    pub wall_height_m: f64,
+    /// config.js `valley_width`: a valley's half width, share of the map's side.
+    pub valley_width: f64,
+    /// config.js `ridge_height`: how tall the ridges stand over the land, metres.
+    pub ridge_height_m: f64,
+    /// config.js `plateau_height`: the plateaus' cliff, metres.
+    pub plateau_height_m: f64,
+    /// config.js `hills_k`: the hills geography's mountains, times.
+    pub hills_k: f64,
+    /// config.js `pond_max`: ponds a map keeps in its widest hollows (the lakes besides).
+    pub pond_max: u32,
+    /// config.js `pond_max_cells`: a hollow wider than this (m²) stays dry.
+    pub pond_max_cells: u32,
+    /// config.js `pond_depth`: the deepest a pond gets, metres.
+    pub pond_depth_m: f64,
+    /// config.js `land_pond_depth`: the deepest a lake's bowl fills, metres.
+    pub land_pond_depth_m: f64,
+    /// config.js `river_chance`: the chance a map without the river geography has a river.
+    pub river_chance: f64,
+    /// The biomes, in their order (`biome_force` counts from 1 in it).
+    pub biome: Vec<BiomeDef>,
+    /// The layouts, in their order.
+    pub layout: Vec<LayoutDef>,
+}
+
+impl MapCfg {
+    /// The biome `id`.
+    pub fn biome(&self, id: &str) -> Option<&BiomeDef> {
+        self.biome.iter().find(|b| b.id == id)
+    }
+
+    /// The layout `id`.
+    pub fn layout(&self, id: &str) -> Option<&LayoutDef> {
+        self.layout.iter().find(|l| l.id == id)
+    }
+}
+
+/// A geography: what stands between the start and the exit (js/content/base/lands.js `registerGeo`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Geo {
+    /// "creste e passi": rock ridges across the map, crossed only at their passes.
+    Ridges,
+    /// "fiume largo": the river always there, wide, with two fords.
+    River,
+    /// "altipiani": plateaus with sheer sides.
+    Plateau,
+    /// "colline": tall hills and narrow valleys (pairs only with the river).
+    Hills,
+}
+
+impl Geo {
+    /// Every geography, in the JS's order (`geo_force` counts from 1 in it).
+    pub const ALL: [Geo; 4] = [Geo::Ridges, Geo::River, Geo::Plateau, Geo::Hills];
+
+    /// The JS's id.
+    pub fn id(self) -> &'static str {
+        match self {
+            Geo::Ridges => "ridges",
+            Geo::River => "river",
+            Geo::Plateau => "plateau",
+            Geo::Hills => "hills",
+        }
+    }
+
+    /// The geography of a JS id.
+    pub fn from_id(id: &str) -> Option<Geo> {
+        Geo::ALL.into_iter().find(|g| g.id() == id)
+    }
+
+    /// The SITREP name.
+    pub fn name(self) -> &'static str {
+        match self {
+            Geo::Ridges => "creste e passi",
+            Geo::River => "fiume largo",
+            Geo::Plateau => "altipiani",
+            Geo::Hills => "colline",
+        }
+    }
+
+    /// How strongly it sets the land round it (the highest wins): hills, then ridges and plateaus, then the river.
+    fn land_rank(self) -> u32 {
+        match self {
+            Geo::Hills => 3,
+            Geo::Ridges | Geo::Plateau => 2,
+            Geo::River => 1,
+        }
+    }
+
+    /// Can two geographies share a sector (`geoPairs`)? The hills pair only with the river.
+    pub fn pairs(self, other: Geo) -> bool {
+        let only = |g: Geo| if g == Geo::Hills { Some([Geo::River]) } else { None };
+        only(self).is_none_or(|o| o.contains(&other)) && only(other).is_none_or(|o| o.contains(&self))
+    }
+
+    /// The geography's change to the land preset (`land(P)`).
+    fn land(self, p: &mut ReliefCfg, m: &MapCfg) {
+        match self {
+            // flatLand: flat land round it, so its ridges and plateaus read as walls
+            Geo::Ridges | Geo::Plateau => {
+                p.mountain_amount *= 0.2;
+                p.mesa = false;
+                p.land_relief = p.land_relief.min(6.0);
+            }
+            Geo::River => {
+                p.mountain_amount *= 0.5;
+                p.mesa = false;
+            }
+            Geo::Hills => {
+                p.mountain_amount = p.mountain_amount.max(1.0) * m.hills_k;
+                p.land_relief += 4.0;
+            }
+        }
+    }
+}
+
+/// The map's shape (js/content/base/lands.js `registerShape`): where its rock walls stand.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Shape {
+    /// "aperta": no walls.
+    #[default]
+    Open,
+    /// "valle tra pareti di roccia": walls along both sides of the way through.
+    Valley,
+    /// "conca tra le montagne": a ring of mountains.
+    Basin,
+}
+
+impl Shape {
+    /// Every shape, in the JS's order (`shape_force` counts from 1 in it).
+    pub const ALL: [Shape; 3] = [Shape::Open, Shape::Valley, Shape::Basin];
+
+    /// The JS's id.
+    pub fn id(self) -> &'static str {
+        match self {
+            Shape::Open => "open",
+            Shape::Valley => "valley",
+            Shape::Basin => "basin",
+        }
+    }
+
+    /// The shape of a JS id.
+    pub fn from_id(id: &str) -> Option<Shape> {
+        Shape::ALL.into_iter().find(|s| s.id() == id)
+    }
+
+    /// How much of the rock wall stands at a canonical point, 0 none to 1 all of it (`wall(cx, cz, N, ns, C)`).
+    ///
+    /// ```
+    /// use rustline::world::geography::Shape;
+    /// assert_eq!(Shape::Open.wall(10.0, 10.0, 192, 5, 0.24), 0.0);
+    /// // the middle of a basin is open ground, its rim a wall
+    /// assert_eq!(Shape::Basin.wall(96.0, 96.0, 192, 5, 0.24), 0.0);
+    /// assert_eq!(Shape::Basin.wall(0.0, 0.0, 192, 5, 0.24), 1.0);
+    /// ```
+    pub fn wall(self, cx: f64, cz: f64, n: usize, ns: i32, valley_width: f64) -> f64 {
+        let nf = n as f64;
+        let c = nf / 2.0;
+        match self {
+            Shape::Open => 0.0,
+            Shape::Valley => {
+                let v_ax = ((cx - c) - (cz - c)) * FRAC_1_SQRT_2;
+                let u_ax = ((cx - c) + (cz - c)) * FRAC_1_SQRT_2;
+                let hw = nf * valley_width + (vnoise(u_ax / 30.0, 3.5, ns + 50) - 0.5) * 16.0;
+                smooth(hw, hw + 6.0, v_ax.abs())
+            }
+            Shape::Basin => {
+                let a = (cz - c).atan2(cx - c);
+                let r = nf * 0.47 * (1.0 + (vnoise(a * 2.0 + 9.0, 0.5, ns + 51) - 0.5) * 0.16);
+                smooth(r, r + 7.0, (cx - c).hypot(cz - c))
+            }
+        }
+    }
+}
+
+/// One ridge of the ridges geography: where it runs across the way (`u`), its passes, its noise seed and height.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ridge {
+    /// Its place along the way (start to exit), canonical metres.
+    pub u: f64,
+    /// Where it is crossed, along it.
+    pub passes: Vec<f64>,
+    /// Its noise seed.
+    pub s: i32,
+    /// Its height, metres.
+    pub h: f64,
+}
+
+/// The sector's geographies together in canonical space (`geoShape`): the height they add and where no site may sit.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct GeoShape {
+    /// The ridges (ridges geography).
+    pub ridges: Vec<Ridge>,
+    /// The plateaus' noise seed and cliff height (plateau geography).
+    pub plateau: Option<(i32, f64)>,
+}
+
+impl GeoShape {
+    /// The shapes of `geos` for a map `n` metres across, its noise seed `ns` and the start and exit `sc`, `ec`
+    /// (canonical). The ridges draw their passes and heights from `rng`, as the JS's `shape()` does.
+    pub fn new(geos: &[Geo], n: usize, ns: i32, sc: [f64; 2], ec: [f64; 2], m: &MapCfg, rng: &mut LandRng) -> Self {
+        let mut s = GeoShape::default();
+        let nf = n as f64;
+        for g in geos {
+            match g {
+                Geo::Ridges => {
+                    let u0 = (sc[0] + sc[1]) * FRAC_1_SQRT_2;
+                    let u1 = (ec[0] + ec[1]) * FRAC_1_SQRT_2;
+                    let ts: &[f64] = if n >= 176 { &[0.26, 0.78] } else { &[0.28] };
+                    for (r, t) in ts.iter().enumerate() {
+                        let mut passes = vec![(rng.next_f64() - 0.5) * nf * 0.6];
+                        if rng.next_f64() < 0.55 {
+                            let side = if rng.next_f64() < 0.5 { 1.0 } else { -1.0 };
+                            passes.push(passes[0] + side * (30.0 + rng.next_f64() * 30.0));
+                        }
+                        let h = m.ridge_height_m * (0.85 + rng.next_f64() * 0.3);
+                        s.ridges.push(Ridge { u: u0 + (u1 - u0) * t, passes, s: ns + 40 + r as i32 * 7, h });
+                    }
+                }
+                Geo::Plateau => s.plateau = Some((ns + 30, m.plateau_height_m)),
+                Geo::River | Geo::Hills => {}
+            }
+        }
+        s
+    }
+
+    /// The height the geographies add at a canonical point (`raise`).
+    pub fn raise(&self, cx: f64, cz: f64) -> f64 {
+        let mut total = 0.0;
+        if !self.ridges.is_empty() {
+            let mut h = 0.0f64;
+            let u = (cx + cz) * FRAC_1_SQRT_2;
+            let v = (cx - cz) * FRAC_1_SQRT_2;
+            for r in &self.ridges {
+                let uc = r.u + (vnoise(v / 28.0, 0.5, r.s) - 0.5) * 22.0;
+                let hw = 3.0 + vnoise(v / 12.0, 1.5, r.s) * 3.0;
+                let d = (u - uc).abs();
+                if d > hw + 3.0 {
+                    continue;
+                }
+                let gap = r.passes.iter().fold(1.0f64, |g, pv| g.min(smooth(4.0, 8.0, (v - pv).abs())));
+                h = h.max(r.h * smooth(hw + 2.5, hw, d) * gap);
+            }
+            total += h;
+        }
+        if let Some((s, ph)) = self.plateau {
+            total += ph * smooth(0.5, 0.535, fbm(cx / 42.0, cz / 42.0, s, 3));
+        }
+        total
+    }
+
+    /// True where no site may sit: on or near a ridge (`block`).
+    pub fn block(&self, cx: f64, cz: f64) -> bool {
+        let u = (cx + cz) * FRAC_1_SQRT_2;
+        self.ridges.iter().any(|r| (u - r.u).abs() < 22.0)
+    }
+}
+
+/// What the map is to be: chosen by the campaign's sector, by the command line or, for the P1 test map, nothing.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MapPick {
+    /// The biome's id; `None` is the P1 test map's land (`[relief]` as it is, no geography, no hollows).
+    pub biome: Option<String>,
+    /// The layout's id (`wild` when `None`).
+    pub layout: Option<String>,
+    /// The geographies; `None` draws one as the JS does with no sector (`mapGeoIds`).
+    pub geos: Option<Vec<Geo>>,
+    /// The shape.
+    pub shape: Shape,
+    /// The map's side, metres (`[relief] map_size_m` when `None`); rounded to 16 as the JS does.
+    pub size_m: Option<u32>,
+}
+
+impl MapPick {
+    /// The P1 test map.
+    pub fn test() -> Self {
+        MapPick::default()
+    }
+
+    /// The pick of the command line's ids (`--biome`, `--layout`, `--geo a,b`, `--shape`, `--size`): the JS's own map
+    /// when none is named (desert, open lands, one geography drawn, open shape).
+    ///
+    /// ```
+    /// use rustline::world::geography::{Geo, MapPick, Shape};
+    /// let p = MapPick::from_ids(Some("ice"), None, Some("river,hills"), Some("valley"), Some(224)).unwrap();
+    /// assert_eq!((p.geos, p.shape), (Some(vec![Geo::River, Geo::Hills]), Shape::Valley));
+    /// assert!(MapPick::from_ids(None, None, Some("sea"), None, None).is_err());
+    /// ```
+    pub fn from_ids(biome: Option<&str>, layout: Option<&str>, geo: Option<&str>, shape: Option<&str>, size_m: Option<u32>) -> Result<Self, String> {
+        let geos = match geo {
+            None => None,
+            Some(list) => Some(
+                list.split(',')
+                    .map(|g| Geo::from_id(g.trim()).ok_or_else(|| format!("geografia sconosciuta: {g} (ci sono ridges, river, plateau, hills)")))
+                    .collect::<Result<Vec<_>, _>>()?,
+            ),
+        };
+        let shape = match shape {
+            None => Shape::Open,
+            Some(s) => Shape::from_id(s).ok_or_else(|| format!("forma sconosciuta: {s} (ci sono open, valley, basin)"))?,
+        };
+        // a valley sector is 224 m across (js/campaign.js, js/content/base/leveltest.js)
+        let size_m = size_m.or(if shape == Shape::Valley { Some(224) } else { None });
+        Ok(MapPick { biome: Some(biome.unwrap_or("desert").to_owned()), layout: layout.map(str::to_owned), geos, shape, size_m })
+    }
+
+    /// True for the P1 test map.
+    pub fn is_test(&self) -> bool {
+        self.biome.is_none()
+    }
+
+    /// Checks the ids against `m` and the geographies' pairs. The error names what is wrong, in Italian.
+    pub fn check(&self, m: &MapCfg) -> Result<(), String> {
+        if let Some(b) = &self.biome
+            && m.biome(b).is_none()
+        {
+            let ids: Vec<&str> = m.biome.iter().map(|b| b.id.as_str()).collect();
+            return Err(format!("bioma sconosciuto: {b} (ci sono {})", ids.join(", ")));
+        }
+        if let Some(l) = &self.layout
+            && m.layout(l).is_none()
+        {
+            let ids: Vec<&str> = m.layout.iter().map(|l| l.id.as_str()).collect();
+            return Err(format!("disposizione sconosciuta: {l} (ci sono {})", ids.join(", ")));
+        }
+        if let Some(g) = &self.geos {
+            if g.len() > 2 {
+                return Err("al massimo due geografie".into());
+            }
+            if g.len() == 2 && !g[0].pairs(g[1]) {
+                return Err(format!("{} e {} non stanno insieme", g[0].id(), g[1].id()));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// What the map turned out to be: the pick with its draws made.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MapSpec {
+    /// The biome (`None`: the P1 test map).
+    pub biome: Option<BiomeDef>,
+    /// The layout (`None`: the P1 test map).
+    pub layout: Option<LayoutDef>,
+    /// The geographies.
+    pub geos: Vec<Geo>,
+    /// The shape.
+    pub shape: Shape,
+    /// The geographies' shapes in canonical space.
+    pub geo: GeoShape,
+    /// Share of the map under woods (biome times layout).
+    pub forest: f64,
+}
+
+impl MapSpec {
+    /// The P1 test map's spec: nothing drawn.
+    pub fn test() -> Self {
+        MapSpec { biome: None, layout: None, geos: Vec::new(), shape: Shape::Open, geo: GeoShape::default(), forest: 0.0 }
+    }
+
+    /// The SITREP line of the map: biome, layout, geographies and shape, in Italian.
+    pub fn line(&self) -> String {
+        let Some(b) = &self.biome else { return "mappa di prova (P1)".into() };
+        let geos: Vec<&str> = self.geos.iter().map(|g| g.name()).collect();
+        let shape = match self.shape {
+            Shape::Open => "aperta",
+            Shape::Valley => "valle tra pareti di roccia",
+            Shape::Basin => "conca tra le montagne",
+        };
+        format!("bioma {}, {}, {}, mappa {}", b.id, self.layout.as_ref().map_or("wild", |l| l.id.as_str()), geos.join(" + "), shape)
+    }
+}
+
+/// The land's preset for a pick (js/world.js `mapPreset` with `biomePreset`, then the strongest geography's `land`),
+/// with the geographies drawn: `rng` draws one when the pick names none, after the frame's two draws, as `wgFrame`
+/// does. The P1 test map keeps `base` as it is and draws nothing.
+pub fn preset(base: &ReliefCfg, pick: &MapPick, m: &MapCfg, rng: &mut LandRng) -> (ReliefCfg, MapSpec) {
+    let mut p = base.clone();
+    let Some(bid) = &pick.biome else { return (p, MapSpec::test()) };
+    let b = m.biome(bid).cloned();
+    let l = m.layout(pick.layout.as_deref().unwrap_or("wild")).cloned();
+    if let Some(s) = pick.size_m {
+        p.map_size_m = ((f64::from(s) / 16.0).round() * 16.0) as u32;
+    }
+    let mut forest = 0.0;
+    if let Some(b) = &b {
+        p.mesa = b.mesa;
+        p.lakes = b.lakes;
+        p.mountain_amount *= b.mountains;
+        forest = (b.forest * l.as_ref().map_or(1.0, |l| l.forest_k)).min(1.0);
+    }
+    p.river_chance = m.river_chance;
+    let geos = match &pick.geos {
+        Some(g) => g.clone(),
+        None => vec![Geo::ALL[((rng.next_f64() * Geo::ALL.len() as f64).floor() as usize).min(Geo::ALL.len() - 1)]],
+    };
+    p.wide_river = geos.contains(&Geo::River);
+    // the strongest geography sets the land (the first of the strongest, as the JS's stable sort)
+    let mut strongest: Option<Geo> = None;
+    for g in &geos {
+        if strongest.is_none_or(|s| g.land_rank() > s.land_rank()) {
+            strongest = Some(*g);
+        }
+    }
+    if let Some(g) = strongest {
+        g.land(&mut p, m);
+    }
+    (p, MapSpec { biome: b, layout: l, geos, shape: pick.shape, geo: GeoShape::default(), forest })
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    /// The `[map]` the shipped data give (data/base/rules/world.toml, data/base/lands.toml).
+    pub(crate) fn map_cfg() -> MapCfg {
+        let b = |id: &str, mesa, lakes, forest, mountains, fuel| BiomeDef { id: id.into(), mesa, lakes, forest, mountains, fuel };
+        let l = |id: &str, forest_k, ruins_k, rocks_k| LayoutDef { id: id.into(), forest_k, ruins_k, rocks_k };
+        MapCfg {
+            wall_height_m: 14.0,
+            valley_width: 0.24,
+            ridge_height_m: 9.0,
+            plateau_height_m: 6.0,
+            hills_k: 1.3,
+            pond_max: 3,
+            pond_max_cells: 500,
+            pond_depth_m: 1.6,
+            land_pond_depth_m: 3.0,
+            river_chance: 0.65,
+            biome: vec![
+                b("desert", true, false, 0.12, 1.0, 0.7),
+                b("forest", false, true, 1.0, 0.8, 1.0),
+                b("ice", false, true, 0.45, 1.3, 0.15),
+                b("ash", true, false, 0.35, 1.0, 0.45),
+            ],
+            layout: vec![l("wild", 1.0, 1.0, 1.0), l("rural", 0.7, 0.3, 1.0), l("villages", 0.8, 0.3, 1.0), l("city", 0.2, 0.0, 0.4)],
+        }
+    }
+
+    fn base() -> ReliefCfg {
+        let all: toml::Table = toml::from_str(include_str!("../../config/game.toml")).unwrap();
+        all["relief"].clone().try_into().unwrap()
+    }
+
+    #[test]
+    fn the_hills_pair_only_with_the_river() {
+        assert!(Geo::Hills.pairs(Geo::River) && Geo::River.pairs(Geo::Hills));
+        assert!(!Geo::Hills.pairs(Geo::Ridges) && !Geo::Plateau.pairs(Geo::Hills));
+        assert!(Geo::Ridges.pairs(Geo::Plateau) && Geo::River.pairs(Geo::Ridges));
+    }
+
+    #[test]
+    fn a_ridge_stands_off_its_passes_and_falls_in_them() {
+        let r = Ridge { u: 100.0, passes: vec![0.0], s: 3, h: 9.0 };
+        let gs = GeoShape { ridges: vec![r], plateau: None };
+        // u = (cx + cz) / sqrt 2, v = (cx - cz) / sqrt 2: walk across the ridge far from the pass ...
+        let at = |u: f64, v: f64| gs.raise((u + v) * FRAC_1_SQRT_2, (u - v) * FRAC_1_SQRT_2);
+        let best_far = (-40..=40).map(|du| at(100.0 + f64::from(du) * 0.5, 60.0)).fold(0.0, f64::max);
+        assert!(best_far > 8.0, "the ridge stands {best_far} m");
+        // ... and in the pass it is gone
+        let best_pass = (-40..=40).map(|du| at(100.0 + f64::from(du) * 0.5, 0.0)).fold(0.0, f64::max);
+        assert!(best_pass < 0.01, "the pass is open: {best_pass} m");
+        assert!(gs.block(100.0 * FRAC_1_SQRT_2, 100.0 * FRAC_1_SQRT_2));
+        assert!(!gs.block(0.0, 0.0));
+    }
+
+    #[test]
+    fn a_valley_is_open_down_its_middle_and_walled_at_its_sides() {
+        let n = 224;
+        let c = n as f64 / 2.0;
+        // along the way (the diagonal) there is no wall
+        for k in 0..20 {
+            let t = f64::from(k) * 10.0;
+            assert_eq!(Shape::Valley.wall(t, t, n, 7, 0.24), 0.0);
+        }
+        // across it, far off the way, all wall
+        assert_eq!(Shape::Valley.wall(c + 100.0, c - 100.0, n, 7, 0.24), 1.0);
+    }
+
+    #[test]
+    fn the_preset_follows_the_biome_and_the_strongest_geography() {
+        let m = map_cfg();
+        let base = base();
+        let mut rng = LandRng::new(1);
+        let pick = MapPick { biome: Some("forest".into()), layout: Some("city".into()), geos: Some(vec![Geo::River, Geo::Hills]), shape: Shape::Open, size_m: Some(210) };
+        let (p, spec) = preset(&base, &pick, &m, &mut rng);
+        assert_eq!(spec.geos, vec![Geo::River, Geo::Hills]);
+        assert_eq!(p.map_size_m, 208, "rounded to 16");
+        assert!(!p.mesa && p.lakes && p.wide_river);
+        // the hills win: mountains max(1, 0.8) x 1.3, relief + 4
+        assert!((p.mountain_amount - 1.3).abs() < 1e-9 && (p.land_relief - (base.land_relief + 4.0)).abs() < 1e-9);
+        assert!((spec.forest - 0.2).abs() < 1e-9, "forest 1 x city 0.2");
+        // the test map keeps its preset and draws nothing
+        let mut r2 = LandRng::new(1);
+        let (q, s2) = preset(&base, &MapPick::test(), &m, &mut r2);
+        assert_eq!((q, s2), (base, MapSpec::test()));
+        assert_eq!(r2.next_f64(), LandRng::new(1).next_f64());
+    }
+
+    #[test]
+    fn a_pick_names_what_is_wrong() {
+        let m = map_cfg();
+        let bad = MapPick { biome: Some("moon".into()), ..MapPick::default() };
+        assert!(bad.check(&m).unwrap_err().contains("moon"));
+        let pair = MapPick { biome: Some("ice".into()), geos: Some(vec![Geo::Hills, Geo::Plateau]), ..MapPick::default() };
+        assert!(pair.check(&m).is_err());
+        assert!(MapPick { biome: Some("ice".into()), ..MapPick::default() }.check(&m).is_ok());
+    }
+}

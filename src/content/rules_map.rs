@@ -137,6 +137,17 @@ pub const LINKS: &[(&str, Src)] = &[
     ("ai.morale.chain_r_m", Rule("ai.ai_chain_r")),
     ("ai.morale.chain", Rule("ai.ai_chain_mor")),
     ("ai.morale.chain_cd_s", Rule("ai.ai_chain_cd")),
+    // [map]: the geographies, the map shapes and the hollows (porting phase 9, src/world/geography.rs).
+    ("map.wall_height_m", Rule("world.wall_height")),
+    ("map.valley_width", Rule("world.valley_width")),
+    ("map.ridge_height_m", Rule("world.ridge_height")),
+    ("map.plateau_height_m", Rule("world.plateau_height")),
+    ("map.hills_k", Rule("world.hills_k")),
+    ("map.pond_max", Rule("world.pond_max")),
+    ("map.pond_max_cells", Rule("world.pond_max_cells")),
+    ("map.pond_depth_m", Rule("world.pond_depth")),
+    ("map.land_pond_depth_m", Rule("world.land_pond_depth")),
+    ("map.river_chance", Rule("world.river_chance")),
 ];
 
 /// The value a [`Src`] names, if `data/` has it.
@@ -213,7 +224,24 @@ pub fn fill(cfg: &mut Table, c: &Content) -> Result<(), Vec<String>> {
         }
         Err(mut e) => errors.append(&mut e),
     }
+    for kind in ["biome", "layout"] {
+        if !put(cfg, &format!("map.{kind}"), Value::Array(entries(c, kind))) {
+            errors.push(format!("[[map.{kind}]] è sia in config/game.toml sia in data/: tienilo in un posto solo"));
+        }
+    }
     if errors.is_empty() { Ok(()) } else { Err(errors) }
+}
+
+/// Every entry of `kind`, by id, as a table of its own fields and its `id` (the common fields left out): the
+/// biomes and the zone layouts of `[map]` (porting phase 9).
+pub fn entries(c: &Content, kind: &str) -> Vec<Value> {
+    c.of_kind(kind)
+        .map(|(id, e)| {
+            let mut t: Table = e.fields.iter().filter(|(k, _)| !super::data::COMMON.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect();
+            t.insert("id".into(), Value::String(id.clone()));
+            Value::Table(t)
+        })
+        .collect()
 }
 
 fn num(v: &Value) -> Option<f64> {

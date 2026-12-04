@@ -6,6 +6,7 @@ pub mod camera;
 pub mod debris_view;
 pub mod fx_view;
 pub mod hud;
+pub mod map_view;
 pub mod pieces_view;
 pub mod squad_view;
 pub mod tank_view;
@@ -119,6 +120,8 @@ impl Plugin for PresentationPlugin {
             .add_systems(Last, ai_view::drive_ai_run)
             .add_systems(Update, update_overlay)
             .add_systems(Last, (drive_shot_run, report_shots, drive_collapse_run, drive_fx_run));
+        app.add_systems(Last, map_view::drive_map_run)
+            .add_systems(PostUpdate, map_view::place_map_camera.before(bevy::transform::TransformSystems::Propagate));
         if let Some(render) = app.get_sub_app_mut(RenderApp) {
             render
                 .insert_resource(uploads)
@@ -233,7 +236,7 @@ fn report_shots(
         RunMode::Play => return,
         RunMode::Smoke { frames } => *frames,
         RunMode::Shot { at, .. } => *at,
-        RunMode::Collapse { .. } | RunMode::Squad { .. } | RunMode::Mission { .. } | RunMode::Fx { .. } | RunMode::Ai { .. } => return,
+        RunMode::Collapse { .. } | RunMode::Squad { .. } | RunMode::Mission { .. } | RunMode::Fx { .. } | RunMode::Ai { .. } | RunMode::Map { .. } => return,
     };
     // Once, on the run's last frame (the frame counter may tick before or after this system in Last).
     if frames.0 >= last && !*done {

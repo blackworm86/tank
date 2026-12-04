@@ -59,8 +59,32 @@ fn main() -> ExitCode {
     };
     let reload_s = config.data.reload_s;
     let mode = RunMode::from_cli(&cli, &config.run);
+    // Porting phase 9: a map picked on the command line (`--map`, `--biome`, ...), checked before the window opens.
+    let mut config = config;
+    let pick = if cli.map.any() {
+        let m = &cli.map;
+        let p = match rustline::world::geography::MapPick::from_ids(m.biome.as_deref(), m.layout.as_deref(), m.geo.as_deref(), m.shape.as_deref(), m.size) {
+            Ok(p) => p,
+            Err(e) => return fail(&e, interactive),
+        };
+        if let Err(e) = p.check(&config.map) {
+            return fail(&e, interactive);
+        }
+        if let Some(s) = m.seed {
+            config.sim.seed = s;
+        }
+        if matches!(mode, RunMode::Map { .. }) {
+            rustline::presentation::map_view::overview_config(&mut config);
+        }
+        Some(p)
+    } else {
+        None
+    };
     let seed = GameSeed::resolve(config.sim.seed, clock_seed());
     let mut app = build_app(config, mode, seed, &root);
+    if let Some(p) = pick {
+        app.insert_resource(rustline::world::MapChoice(p));
+    }
     app.insert_resource(content);
     // In development the data reload with the game open (ADR-0002 §5); a release build reads them once.
     if cfg!(feature = "dev") {
