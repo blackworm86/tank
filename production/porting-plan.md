@@ -710,6 +710,14 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   l'officina da campo di `barracks.js`: rimpiazzi, jeep e half track, reclute, carro leggero e cacciacarri,
   riparazione del carro; ogni acquisto è salvato. Prova: `--campaign <dir>` due volte: compra e scatta
   `porting-campagna-b-caserma.png`, poi riprende il settore e scatta `-b-squadre.png` (squadre a terra [3, 4]).
+- **Campagna (c): fazioni, dottrina, morale** (porting campagna, 2026-12-04). La reputazione di `factions.js` (`addRep`
+  con la regola del terzo e i tradimenti, `repLabel`, `fprice` con insediamento fiorente e pedaggio); la dottrina di
+  `doctrine.js`: chi tiene il settore decide la dottrina dei predoni e la qualità di pattuglia e bande
+  (`sectorDoctrine`, `foeQuality`) prima che il settore parta, e A4 combatte di conseguenza; il morale di `morale.js`:
+  ogni soldato portato parte da addestramento + grado (`moraleCap`). Entrando, il SITREP della zona; con il padrone
+  ostile, dopo 8 s i suoi uomini attaccano il carro ("Aprite il fuoco!") e la loro caduta ne cala la forza. In attesa:
+  i tipi di predoni (`squadKinds`) aspettano i ruoli dei predoni. Prova: `--campaign <dir>` due volte, Disertori
+  ostili: bande [3, 5], 4 uomini di qualità 3, `porting-campagna-c-ostili.png`.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

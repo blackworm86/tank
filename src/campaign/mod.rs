@@ -5,6 +5,8 @@
 //! - [`territory`]: the factions' zones, settlements, strength, ambitions, wars and deeds (js/systems/territory.js).
 //! - [`run`] and [`runsave`]: what crosses between sectors, and the saved run (js/systems/run.js, runsave.js).
 //! - [`screen`]: the campaign screen, the SITREP line in a sector.
+//! - [`factions`] and [`doctrine`]: the factions' standing, prices and armed welcome; the enemy's quality by the
+//!   sector's doctrine; the soldiers' morale by training and rank.
 //! - [`field`]: the field barracks on the campaign map: men, vehicles, the tank's repair.
 //! - [`squads`]: the squads carried, put back on the next sector's map.
 //!
@@ -18,7 +20,9 @@
 pub mod barracks;
 pub mod catalog;
 pub mod dice;
+pub mod doctrine;
 pub mod economy;
+pub mod factions;
 pub mod field;
 pub mod region;
 pub mod run;
@@ -100,6 +104,10 @@ pub struct CampaignRun {
     pub recruit_n: usize,
     /// The tank's whole integrity (`[combat] tank_hp`), for the repair.
     pub tank_max: f64,
+    /// The doctrine of the sector's raiders and their bands' qualities (the patrol, then `[[mission.band]]`).
+    pub doc: String,
+    /// See `doc`.
+    pub foes: Vec<u8>,
 }
 
 impl CampaignRun {
@@ -165,6 +173,21 @@ pub fn prepare_run(cli: &Cli, root: &Path, content: &Content, config: &mut GameC
         config.infantry.squad = sq;
     }
     pick.check(&config.map)?;
+    // The sector's raiders by its holder's doctrine (`sectorDoctrine`, `foeQuality`): the patrol and each band take
+    // their quality from their tier (the values file's quality, 1-3), the column and the doctrine; A4 fights by it.
+    let (doc, foes) = {
+        let node = &save.camp.nodes[save.node];
+        let holder = if node.fin { None } else { node.faction.as_deref() };
+        let doc = doctrine::sector_doctrine(None, holder).to_owned();
+        let mut tiers = vec![config.mission.patrol_quality.clamp(1, 3)];
+        tiers.extend(config.mission.band.iter().map(|b| b.quality.clamp(1, 3)));
+        let foes = doctrine::sector_qualities(&cat, &doc, node.col, &tiers, save.sector_seed() as u32);
+        config.mission.patrol_quality = foes[0];
+        for (b, q) in config.mission.band.iter_mut().zip(&foes[1..]) {
+            b.quality = *q;
+        }
+        (doc, foes)
+    };
     *seed = GameSeed(save.sector_seed());
     config.sim.seed = seed.0;
     let node = &save.camp.nodes[save.node];
@@ -204,6 +227,8 @@ pub fn prepare_run(cli: &Cli, root: &Path, content: &Content, config: &mut GameC
         shop_msg: String::new(),
         recruit_n: 4.min(cat_max_squad),
         tank_max: f64::from(config.combat.tank_hp),
+        doc,
+        foes,
     }))
 }
 
@@ -248,9 +273,9 @@ pub struct CampaignPlugin;
 
 impl Plugin for CampaignPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<screen::Hover>().init_resource::<economy::Scrap>().init_resource::<squads::SquadLink>().init_resource::<field::Hits>().add_systems(
+        app.init_resource::<screen::Hover>().init_resource::<economy::Scrap>().init_resource::<squads::SquadLink>().init_resource::<field::Hits>().init_resource::<Welcome>().add_systems(
             Update,
-            (apply_carry, squads::place_squads, pay_kills, horde_clock, watch_mission, screen::screen_input, field::shop_input, enter_sector, screen::draw_screen, screen::sector_line, screen::auto_run)
+            (apply_carry, squads::place_squads, sector_welcome, pay_kills, horde_clock, watch_mission, screen::screen_input, field::shop_input, enter_sector, screen::draw_screen, screen::sector_line, screen::auto_run)
                 .chain()
                 .run_if(resource_exists::<CampaignRun>),
         );
@@ -267,6 +292,130 @@ fn apply_carry(mut run: ResMut<CampaignRun>, battle: Option<ResMut<Battle>>, mut
     scrap.0 = run.scrap as i32;
     if let Some(c) = &run.save.carry {
         b.tank_hp = run::tank_hp_in(c, f64::from(b.tank_max)) as f32;
+    }
+}
+
+/// The sector's welcome (`setupFactions`, `groupSitrep`, `factionAttack`): what happened so far.
+#[derive(Resource, Default, Clone, Debug)]
+pub struct Welcome {
+    /// The zone's SITREP is said.
+    pub started: bool,
+    /// Each band's first word on the radio is said; each band's doctrine (the sector's unless its own).
+    pub said: Vec<bool>,
+    /// See `said`.
+    pub docs: Vec<String>,
+    /// When a hostile holder's men come (`facRaidT`, mission seconds).
+    pub raid_at: Option<f32>,
+    /// Their band, their faction, and whether their fall was counted against the faction's strength.
+    pub raid: Option<(usize, String, bool)>,
+}
+
+/// Entering a sector: the holder's SITREP; each band named on the radio the first time it stirs (its quality and
+/// doctrine); a hostile holder's armed men sent at the tank after `raid_after_s` (8 s in the JS), and their fall
+/// weakens the faction.
+#[allow(clippy::too_many_arguments)]
+fn sector_welcome(
+    cfg: Res<GameConfig>,
+    mut run: ResMut<CampaignRun>,
+    mut w: ResMut<Welcome>,
+    battle: Option<ResMut<Battle>>,
+    mut inf: Option<ResMut<Infantry>>,
+    map: Option<Res<crate::world::VoxelMap>>,
+    mission: Option<Res<Mission>>,
+    tanks: Query<&Tank>,
+) {
+    let Some(mut b) = battle else { return };
+    let node = run.save.camp.nodes[run.save.node].clone();
+    let holder = if node.fin { None } else { node.faction.clone() };
+    if !w.started {
+        w.started = true;
+        let cat = &run.cat;
+        for l in factions::zone_sitrep(cat, run.camp(), &node).unwrap_or_default() {
+            b.say("SITREP", &l);
+        }
+        if let Some(f) = &holder {
+            let short = cat.t(&format!("faction.{f}.short"));
+            if factions::rep_label(cat, run.camp(), f) == "ostili" {
+                b.say(&short, "Sei sulla nostra lista, comandante. Non uscirai vivo da qui.");
+                w.raid_at = Some(b.t + 8.0);
+            }
+            if f == "culto" {
+                b.say("Radio", "Attento: il Culto della Ruggine considera sacri i relitti. Spogliarli li offende.");
+            }
+        }
+        println!("rustline campagna: dottrina {} - bande di qualità {:?}", run.doc, run.foes);
+    }
+    // each band named the first time it stirs
+    let n = b.bands.len();
+    w.said.resize(n, false);
+    let doc = run.doc.clone();
+    w.docs.resize(n, doc);
+    let mut lines = Vec::new();
+    for (i, band) in b.bands.iter().enumerate() {
+        if !w.said[i] && band.state != crate::systems::ai::BandState::Calm {
+            w.said[i] = true;
+            lines.push(doctrine::group_sitrep(&run.cat, band.quality, &w.docs[i]));
+        }
+    }
+    for l in lines {
+        b.say("Radio", &l);
+    }
+    // the hostile holder's men
+    let playing = mission.as_ref().is_some_and(|m| m.outcome == Outcome::Playing);
+    if let (Some(at), Some(f), Some(inf), Some(map), Some(m), Ok(t)) = (w.raid_at, &holder, inf.as_mut(), map, mission, tanks.single())
+        && playing
+        && b.t >= at
+    {
+        w.raid_at = None;
+        let cat = run.cat.clone();
+        let (men, tier) = factions::attack_size(run.camp(), &node, f, 5);
+        let fdoc = doctrine::sector_doctrine(Some(f), None);
+        let mut d = dice::Dice::new(run.save.sector_seed() as u32 ^ 0x0fac_7104);
+        let q = doctrine::foe_quality(&cat, tier, fdoc, node.col, d.next());
+        let centre = t.pos + (m.exit - t.pos).normalize_or_zero() * 35.0;
+        match inf.spawn_band(&map, &cfg.infantry, &cfg.role, &cfg.pathing, centre, &cfg.enemy.role, men, cfg.enemy.hp, Side::Raider) {
+            Ok(s) => {
+                // a faction's own training (`FACTION_TRAIN`): the deserters were soldiers, the cult are zealots
+                let own = match f.as_str() {
+                    "disertori" => Some("regular"),
+                    "culto" => Some("fanatic"),
+                    _ => None,
+                };
+                if let Some(tr) = own {
+                    let cap = doctrine::morale_cap(&cat, tr, u32::from(tier.saturating_sub(1)));
+                    for x in &mut inf.squads[s].soldiers {
+                        (x.morale, x.morale_max) = (cap, cap);
+                    }
+                }
+                b.add_band(&cfg.ai, s, men, q, vec![centre, t.pos]);
+                let bi = b.bands.len() - 1;
+                let now = b.t;
+                let band = &mut b.bands[bi];
+                band.state = crate::systems::ai::BandState::Engaged;
+                band.contact = Some(crate::systems::ai::Contact { at: t.pos, err_m: 0.0, t: now, seen: true });
+                w.docs.resize(bi + 1, String::new());
+                w.docs[bi] = fdoc.to_owned();
+                w.said.resize(bi + 1, false);
+                w.said[bi] = true;
+                b.say(&cat.t(&format!("faction.{f}.short")), "Aprite il fuoco!");
+                // said in the same step: the HUD's radio takes the lines of one moment together
+                b.say("Radio", &doctrine::group_sitrep(&cat, q, fdoc));
+                println!("rustline campagna: {} ostili all'attacco, {men} uomini, qualità {q} ({fdoc})", cat.t(&format!("faction.{f}.short")));
+                w.raid = Some((bi, f.clone(), false));
+            }
+            Err(e) => eprintln!("rustline campagna: gli uomini dei {f} non scendono, {e}"),
+        }
+        return;
+    }
+    // wiped out, the faction is weaker (`facGroups`, iteration 159)
+    if let (Some((bi, f, false)), Some(inf)) = (w.raid.clone(), inf.as_ref())
+        && let Some(band) = b.bands.get(bi)
+        && inf.squads.get(band.squad).is_some_and(|q| q.soldiers.iter().all(|x| !x.alive()))
+    {
+        w.raid = Some((bi, f.clone(), true));
+        let cat = run.cat.clone();
+        territory::add_str(&mut run.save.camp, &cat, &f, -1, "i loro uomini caduti");
+        b.say("Radio", &format!("Gli uomini dei {} sono a terra: la loro forza cala.", cat.t(&format!("faction.{f}.short"))));
     }
 }
 
