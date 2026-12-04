@@ -255,6 +255,7 @@ pub const LINKS: &[(&str, Src)] = &[
     ("build.grass_tufts", Rule("world.grass_tufts")),
     ("build.stone_density", Rule("world.stone_density")),
     ("build.lamp_share", Rule("world.lamp_share")),
+    ("build.layout_ref_m", Rule("world.layout_ref_m")),
     ("build.building_tint", Rule("world.building_tint")),
     ("build.tint_plast", Rule("world.tint_plast")),
     ("build.tint_brick", Rule("world.tint_brick")),

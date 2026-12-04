@@ -6054,6 +6054,13 @@ max = 2
 step = 0.05
 desc = "a scout hears this much farther"
 
+["rules.world.layout_ref_m"]
+type = "float"
+min = 64
+max = 1024
+step = 16
+desc = "km-3: the map side the JS's counts of villages, farmsteads, huts, ruins, rocks and wrecks are for; a bigger map gets as many more as its area holds"
+
 ["rules.world.lamp_share"]
 type = "float"
 min = 0
