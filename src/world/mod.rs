@@ -50,8 +50,13 @@ pub struct WorldCfg {
     pub voxel_m: f32,
     /// Height of the world, metres.
     pub height_m: f32,
-    /// The most bricks the store and the GPU atlas hold.
+    /// The most bricks the store may ever hold (km-1: 2 GiB, the director's cap for maps up to 1 km a side).
     pub brick_capacity: u32,
+    /// km-1: once the map is made, the store holds at most the bricks it uses plus this share of them (at least
+    /// `brick_margin_min`) for those the shots and collapses break open; the GPU atlas is that size, not the cap's.
+    pub brick_margin: f64,
+    /// See `brick_margin`.
+    pub brick_margin_min: u32,
     /// Queued boxes of skip distances recomputed per simulation step after the shots (the spike's S4.5).
     pub skip_boxes_per_commit: usize,
 }
@@ -61,7 +66,7 @@ impl WorldCfg {
     ///
     /// ```
     /// use rustline::world::WorldCfg;
-    /// let w = WorldCfg { voxel_m: 0.25, height_m: 48.0, brick_capacity: 1, skip_boxes_per_commit: 1 };
+    /// let w = WorldCfg { voxel_m: 0.25, height_m: 48.0, brick_capacity: 1, brick_margin: 0.25, brick_margin_min: 1, skip_boxes_per_commit: 1 };
     /// assert_eq!(w.dims(192), [768, 192, 768]);
     /// ```
     pub fn dims(&self, side_m: u32) -> [usize; 3] {
@@ -286,6 +291,8 @@ pub fn generate_map_with(cfg: &GameConfig, seed: u32, pick: &MapPick) -> Result<
     };
     world.commit(0);
     world.rebuild();
+    // km-1: the store and the atlas as large as the map, with room for what the fight breaks open
+    world.fit_capacity(cfg.world.brick_margin, cfg.world.brick_margin_min);
     world.set_tracking(true);
     let props = DamageProps::new(&materials);
     let map = VoxelMap {
@@ -332,7 +339,21 @@ pub struct WorldPlugin;
 impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, generate_at_startup.in_set(WorldSet::Generate))
-            .add_systems(FixedUpdate, commit_edits.in_set(WorldSet::Commit).run_if(resource_exists::<VoxelMap>));
+            .add_systems(FixedUpdate, commit_edits.in_set(WorldSet::Commit).run_if(resource_exists::<VoxelMap>))
+            .add_systems(Update, warn_full_store.run_if(resource_exists::<VoxelMap>));
+    }
+}
+
+/// km-1: a warning the first time the brick store is full (the fight broke open more than the margin), with the
+/// voxels that did not change; the dev overlay keeps the count.
+fn warn_full_store(map: Res<VoxelMap>, mut told: Local<bool>) {
+    let lost = map.world.lost_to_full();
+    if lost > 0 && !*told {
+        *told = true;
+        warn!(
+            "brick store full ({} bricks, [world] brick_margin): {lost} voxels did not change",
+            map.world.capacity()
+        );
     }
 }
 

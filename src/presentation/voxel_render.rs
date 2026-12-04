@@ -351,9 +351,17 @@ pub fn atlas_slot(b: u32, atlas: UVec3) -> UVec3 {
     UVec3::new(b % atlas.x, (b / atlas.x) % atlas.y, b / (atlas.x * atlas.y))
 }
 
-/// Atlas size in bricks for a capacity: x and y from `[render]`, z enough for every brick.
+/// Atlas size in bricks for a capacity: x and y from `[render]`, z enough for every brick. km-1: past a cube (z over
+/// x and y) x and y double until it is one again, so no side of a large atlas passes 2048 texels (the 3D side many
+/// D3D12 adapters allow) up to 16 M bricks; under 64 × 64 × 64 bricks nothing changes.
 pub fn atlas_dims(xy: [u32; 2], capacity: u32) -> UVec3 {
-    UVec3::new(xy[0], xy[1], capacity.div_ceil(xy[0] * xy[1]).max(1))
+    let (mut x, mut y) = (xy[0], xy[1]);
+    let z = |x: u32, y: u32| capacity.div_ceil(x * y).max(1);
+    while z(x, y) > x.max(y) && x.max(y) < 256 {
+        x *= 2;
+        y *= 2;
+    }
+    UVec3::new(x, y, z(x, y))
 }
 
 /// The grid texture's bytes: the grid as it is, little-endian.
@@ -806,6 +814,20 @@ mod tests {
         let ad = atlas_dims([64, 64], 65_536);
         assert_eq!(ad, UVec3::new(64, 64, 16));
         assert!(atlas_dims([64, 64], 65_537).z == 17);
+    }
+
+    #[test]
+    fn a_large_atlas_widens_so_no_side_passes_2048_texels() {
+        // under 262 144 bricks: as before
+        for cap in [1, 65_536, 200_000, 262_144] {
+            assert_eq!(atlas_dims([64, 64], cap), UVec3::new(64, 64, cap.div_ceil(4096)), "{cap}");
+        }
+        // a 1 km map's 2 M bricks, and the 2 GiB cap: every side within 2048 texels, room for every brick
+        for cap in [1_666_744, 2_083_430, 2_097_152, 16_777_216] {
+            let ad = atlas_dims([64, 64], cap);
+            assert!(ad.max_element() * B as u32 <= 2048, "{cap}: {ad}");
+            assert!(ad.x * ad.y * ad.z >= cap, "{cap}: {ad}");
+        }
     }
 
     #[test]

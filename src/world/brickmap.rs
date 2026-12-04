@@ -195,6 +195,8 @@ pub struct VoxelWorld {
     /// Whether [`VoxelWorld::set`] logs its changes, and the log.
     track: bool,
     edits: Vec<Edit>,
+    /// km-1: voxels that could not be set because the store was full (a brick was needed and none was left).
+    lost: u64,
 }
 
 /// `dirty_flag`: the cell is clean, was solid, or was air when first touched.
@@ -233,6 +235,7 @@ impl VoxelWorld {
             kinds: std::array::from_fn(|i| if i == 0 { VoxelKind::Empty } else { VoxelKind::Natural }),
             track: false,
             edits: Vec::new(),
+            lost: 0,
         })
     }
 
@@ -358,6 +361,28 @@ impl VoxelWorld {
         self.capacity
     }
 
+    /// km-1: how many voxels could not be set because the store was full (each a change that did not happen).
+    pub fn lost_to_full(&self) -> u64 {
+        self.lost
+    }
+
+    /// km-1: the capacity narrowed to the bricks the store uses plus `margin` of them (at least `min`), never past the
+    /// capacity it had: the GPU atlas is sized from it. Returns the new capacity.
+    ///
+    /// ```
+    /// use rustline::world::brickmap::VoxelWorld;
+    /// let mut w = VoxelWorld::new([64, 32, 64], 1000).unwrap();
+    /// w.set(3, 4, 5, 7, 0).unwrap();
+    /// assert_eq!(w.fit_capacity(0.25, 16), 17);
+    /// assert_eq!(w.fit_capacity(10.0, 5000), 17, "never wider than before");
+    /// ```
+    pub fn fit_capacity(&mut self, margin: f64, min: u32) -> u32 {
+        let used = self.brick_slots() as u32;
+        let room = ((f64::from(used) * margin.max(0.0)).ceil() as u32).max(min);
+        self.capacity = self.capacity.min(used.saturating_add(room));
+        self.capacity
+    }
+
     /// The grid index of cell (cx, cy, cz).
     pub fn cell_index(&self, cx: usize, cy: usize, cz: usize) -> usize {
         cx + self.cdims[0] * (cy + self.cdims[1] * cz)
@@ -420,6 +445,7 @@ impl VoxelWorld {
             None => {
                 let n = self.brick_slots() as u32;
                 if n >= self.capacity {
+                    self.lost += 1;
                     return Err(BrickmapError::Full(self.capacity));
                 }
                 self.bricks.resize(self.bricks.len() + BRICK_BYTES, 0);
