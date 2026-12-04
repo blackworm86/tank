@@ -878,6 +878,15 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     - `porting-v3-rifiniture-facce.png`: la corsa `--squad` da vicino;
     - `porting-v3-rifiniture-scoppio.png`: la sconfitta di `--mission` con `veh_turret_toss` a 1 in una copia dei
       dati; lo scafo resta senza torretta.
+- **Campagna (d4): carico nel salvataggio, intel, mappa tattica, ricognizione** (porting campagna, 2026-12-04). Il
+  carro tiene tra i settori livelli, arma, sistemi montati, colpi e integrità. Sopra i campi sale il fumo; le bande
+  calme si sentono prima di vederle (ora e distanza alla radio, un anello). `src/world/tacmap.rs` (concordato con
+  mappe grandi) legge alture, strettoie, sentiero, depositi e mine; strettoie e mine aspettano le strade del 9d.
+  Su un'altura per `overlook_time` si esplora `overlook_reveal` e si segnano campi, gruppi e depositi; un deposito dà
+  `cache_scrap` e colpi; le mine si vedono (esploratore, geniere), si disinnescano o saltano. Avanti in ricognizione
+  (V sulla squadra scelta, finché il menu ordini non ha la voce: `Recon::start`) e chiamata di fuoco da una squadra
+  inchiodata. Fuori: passo silenzioso e `callfire_k` (codice del combattimento), il cratere delle mine. Prova:
+  `porting-campagna-d4-ricognizione.png`.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre
