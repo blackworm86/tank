@@ -2140,6 +2140,13 @@ max = 1
 step = 0.05
 desc = "extra hp and numbers per camp tier"
 
+["rules.horde.wreck_s"]
+type = "int"
+min = 0
+max = 600
+step = 5
+desc = "seconds a destroyed vehicle stays on the field as a wreck"
+
 ["rules.horde.truck_unload"]
 type = "int"
 min = 6
