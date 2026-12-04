@@ -8092,3 +8092,8 @@ desc = "a vehicle drives it flat"
 ["obstacle.dies"]
 type = "string"
 desc = "what it leaves: wreck, debris or none"
+
+["rules.ai.ai_thinks"]
+type = "int"
+min = 1
+desc = "A7 (§10): raiders thinking in one step at most, the rest a step later"

@@ -10,7 +10,7 @@
 //! The path found is pulled straight wherever the straight line between two of its points crosses only allowed steps,
 //! so soldiers do not walk the grid's zigzag (the JS skips a middle node within 0.6 m instead).
 
-use std::{cmp::Ordering, collections::BinaryHeap};
+use std::{cell::RefCell, cmp::Ordering, collections::BinaryHeap};
 
 use bevy::prelude::*;
 use serde::Deserialize;
@@ -316,19 +316,43 @@ impl NavGrid {
             return Some((vec![goal_p], true));
         }
         let len = self.n[0] * self.n[1];
-        let mut g = vec![f32::INFINITY; len];
-        let mut from_of = vec![u32::MAX; len];
+        // A7: the costs and parents of every cell are kept from search to search (a kilometre map has a million
+        // cells), and only the cells this search touched are reset after it.
+        SCRATCH.with_borrow_mut(|(g, from_of, touched)| {
+            if g.len() != len {
+                *g = vec![f32::INFINITY; len];
+                *from_of = vec![u32::MAX; len];
+                touched.clear();
+            }
+            let out = self.search_in(start, goal, goal_p, cfg, g, from_of, touched);
+            for &i in touched.iter() {
+                g[i as usize] = f32::INFINITY;
+                from_of[i as usize] = u32::MAX;
+            }
+            touched.clear();
+            out
+        })
+    }
+
+    /// [`Self::search`] from `start` to `goal` with the scratch `g`, `from_of` (all unset) and `touched` (empty).
+    #[allow(clippy::too_many_arguments)]
+    fn search_in(&self, start: IVec2, goal: IVec2, goal_p: Vec2, cfg: &PathCfg, g: &mut [f32], from_of: &mut [u32], touched: &mut Vec<u32>) -> Option<(Vec<Vec2>, bool)> {
         let mut heap = BinaryHeap::new();
         let h = |c: IVec2| (c - goal).as_vec2().length() * self.cell_m;
         g[self.idx(start)] = 0.0;
+        touched.push(self.idx(start) as u32);
         heap.push(Open { f: h(start), c: start });
         let mut opened = 0;
         let mut found = false;
         let mut closest = (h(start), start);
-        while let Some(Open { c, .. }) = heap.pop() {
+        while let Some(Open { f, c }) = heap.pop() {
             if c == goal {
                 found = true;
                 break;
+            }
+            // A7: an entry left behind by a cheaper way to the same cell opens nothing new.
+            if f > g[self.idx(c)] + h(c) + 1e-3 {
+                continue;
             }
             if h(c) < closest.0 {
                 closest = (h(c), c);
@@ -338,14 +362,24 @@ impl NavGrid {
                 break;
             }
             let gc = g[self.idx(c)];
-            for d in NEIGHBOURS {
+            // A7: the four straight steps first, kept for the diagonals' corner test (`diagonal_ok`), in the same order.
+            let mut straight = [None; 4];
+            for (k, d) in NEIGHBOURS.into_iter().enumerate() {
                 let q = c + d;
-                if !self.inside(q) || !self.diagonal_ok(c, d, cfg) {
-                    continue;
-                }
-                let Some(cost) = self.step(c, q, cfg) else { continue };
+                let step = if k < 4 {
+                    straight[k] = self.step(c, q, cfg);
+                    straight[k]
+                } else if straight[if d.x > 0 { 0 } else { 1 }].is_some() && straight[if d.y > 0 { 2 } else { 3 }].is_some() {
+                    self.step(c, q, cfg)
+                } else {
+                    None
+                };
+                let Some(cost) = step else { continue };
                 let iq = self.idx(q);
                 if gc + cost < g[iq] {
+                    if g[iq] == f32::INFINITY {
+                        touched.push(iq as u32);
+                    }
                     g[iq] = gc + cost;
                     from_of[iq] = self.idx(c) as u32;
                     heap.push(Open { f: g[iq] + h(q), c: q });
@@ -415,6 +449,11 @@ const NEIGHBOURS: [IVec2; 8] = [
     IVec2::new(-1, 1),
     IVec2::new(-1, -1),
 ];
+
+thread_local! {
+    /// [`NavGrid::search`]'s scratch: each cell's best cost and parent, and the cells a search set.
+    static SCRATCH: RefCell<(Vec<f32>, Vec<u32>, Vec<u32>)> = RefCell::new(Default::default());
+}
 
 /// A cell in the open list, cheapest first.
 #[derive(Clone, Copy, PartialEq)]

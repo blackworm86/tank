@@ -906,6 +906,9 @@ impl Battle {
         let keep = r.ai.lose_s + r.ai.search_s;
         let now = self.t;
         self.board.retain(|c| now - c.t <= keep);
+        // A7 (§10): at most `thinks` men think in one step; one whose turn came waits for the next (the men of every
+        // band would otherwise think in the same steps, their first turns being 0.1 s apart within each band).
+        let mut thinks_left = r.ai.thinks;
         for b in 0..self.bands.len() {
             let s = self.bands[b].squad;
             let Some(squad) = inf.squads.get(s) else { continue };
@@ -1029,9 +1032,10 @@ impl Battle {
                 }
                 self.bands[b].rethink[i] -= dt;
                 self.bands[b].think[i] -= dt;
-                if self.bands[b].think[i] > 0.0 {
+                if self.bands[b].think[i] > 0.0 || thinks_left == 0 {
                     continue;
                 }
+                thinks_left -= 1;
                 let k = self.roll();
                 self.bands[b].think[i] = e.think_s[0] + (e.think_s[1] - e.think_s[0]) * k;
                 self.think_one(r, inf, tank, tank_alive, &foes, b, i);

@@ -95,6 +95,7 @@ pub const LINKS: &[(&str, Src)] = &[
     ("ai.board_merge_m", Rule("ai.ai_board_merge_m")),
     ("ai.core_min", Rule("ai.ai_core_min")),
     ("ai.slot_m", Rule("ai.ai_slot_m")),
+    ("ai.thinks", Rule("ai.ai_thinks")),
     ("ai.compact_m", Rule("ai.ai_compact_m")),
     ("ai.lead_wait_s", Rule("ai.ai_lead_wait_s")),
     ("ai.leash_m.camp", Rule("ai.ai_leash_camp")),

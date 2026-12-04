@@ -1521,6 +1521,28 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   - **L'angolo della casa** (S4-SOLVER.md §14 punto 7): resta la regola del JS, ed è quella in uso. Il riempimento da
     terra passa per i sei vicini, in su compreso (`src/world/collapse.rs`, la funzione dei componenti), quindi un voxel
     con un voxel qualunque sopra resta appeso. `tests/collapse.rs` stacca l'angolo col taglio a L.
+- **A7: l'IA dell'Orda misurata e tarata** (2026-12-04; design/enemy-ai.md §10 e §12: "60 nemici, AI ≤ 2 ms per
+  passo"; la dottrina del §5.3 è passata alla sessione campagna con i mestieri).
+  - **La corsa di carico** (`tests/ai_load.rs`, ignorata nella suite perché è una misura: `cargo test --profile fast
+    --test ai_load -- --ignored --nocapture --test-threads=1`): sulla mappa generata col seme 1, il carro al centro,
+    tre nostre squadre, dieci bande da sei in cerchio a 60 m che sentono il cannone; 30 s di battaglia, nessuno muore.
+    Misura `Battle::step` (pensieri, dottrina, fuoco) a ogni passo, e la marcia accanto.
+  - **Cosa si è trovato**: in media l'IA costava già 0,05 ms, ma i primi pensieri degli uomini di ogni banda cadono
+    negli stessi passi (0, 0,1 s, ...): dieci ricerche di percorso in un passo, 6-7 ms. E una ricerca verso un punto
+    irraggiungibile apre tutti i 12 000 nodi del JS, 2-2,5 ms.
+  - **Tarato**: al massimo `ai_thinks` (3) predoni pensano in un passo, gli altri al passo dopo (i "ritmi a turno"
+    del §10: 60 uomini ogni 0,35-0,5 s chiedono 2,4 pensieri a passo). La ricerca A* (pathing.rs) riusa i suoi
+    buffer da una ricerca all'altra azzerando solo le celle toccate (su una mappa da 1 km erano un milione di celle
+    allocate a ogni ricerca), salta le voci superate e calcola una volta i quattro passi dritti per le diagonali:
+    stessi percorsi, circa metà del tempo.
+  - **Misura dopo** (macchina condivisa con altre compilazioni, i numeri ballano): IA media 0,02-0,05 ms, p99
+    0,2-0,4 ms, peggiore 3-6 ms; su 1800 passi da 1 a 7 sopra i 2 ms, ognuno una o due ricerche (verso
+    un punto irraggiungibile, o lunghe). Marcia media 0,01-0,02 ms.
+  - **Non ancora**: la ricerca fallita costa ancora fino a 2-3 ms (il limite di 12 000 nodi del JS); una mappa delle
+    zone raggiungibili la fermerebbe subito, ma cambierebbe dove va chi non arriva (oggi alla cella più vicina).
+  - **Prova**: un test deterministico (dieci bande allertate insieme: al massimo `ai_thinks` + 2 ricerche per passo
+    nei primi 3 s; senza la regola sono 10), visto fallire togliendo la regola; i test dei percorsi cadono se il
+    riuso dei buffer non azzera; la corsa di carico passa (media e p99 sotto 2 ms).
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre
