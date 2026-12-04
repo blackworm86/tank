@@ -128,6 +128,9 @@ pub struct Fine {
     pub obj: bool,
     /// Its slabs as bands of fine heights in the box, bottom to top (a house's floors; empty for an object).
     pub slabs: Vec<[i32; 2]>,
+    /// B6 (js/structs.js `S.tint`): the building's own shade of one material, its fine material and 0xRRGGBB; the
+    /// cells of that material are stamped as that shade.
+    pub tint: Option<(u8, u32)>,
 }
 
 impl Fine {
@@ -360,6 +363,8 @@ impl Fine {
             return Ok(None);
         }
         let slabs = self.slabs.iter().map(|s| [oy + s[0], oy + s[1]]).filter(|s| s[1] <= hi[1]).collect();
-        Ok(Some(Zone { name: self.name.clone(), lo, hi, base: self.g * self.f, slabs }))
+        // its ground floor, inside what was written (an object's lowest columns may be another structure's)
+        let base = (self.g * self.f).clamp(lo[1], hi[1]);
+        Ok(Some(Zone { name: self.name.clone(), lo, hi, base, slabs }))
     }
 }

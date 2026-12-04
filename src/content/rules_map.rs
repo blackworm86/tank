@@ -246,6 +246,16 @@ pub const LINKS: &[(&str, Src)] = &[
     ("fx.tracer_px", Rule("fire.fx_tracer_px")),
     ("fx.tracer_hdr", Rule("fire.fx_tracer_hdr")),
     ("fx.fire_light", Rule("fire.fire_light")),
+    ("build.mud_patches", Rule("world.mud_patches")),
+    ("build.grass_tufts", Rule("world.grass_tufts")),
+    ("build.stone_density", Rule("world.stone_density")),
+    ("build.lamp_share", Rule("world.lamp_share")),
+    ("build.building_tint", Rule("world.building_tint")),
+    ("build.tint_plast", Rule("world.tint_plast")),
+    ("build.tint_brick", Rule("world.tint_brick")),
+    ("build.tint_conc", Rule("world.tint_conc")),
+    ("build.tint_adobe", Rule("world.tint_adobe")),
+    ("build.tint_bin", Rule("world.tint_bin")),
 ];
 
 /// The value a [`Src`] names, if `data/` has it.

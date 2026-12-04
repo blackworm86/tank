@@ -6204,6 +6204,26 @@ max = 40
 step = 1
 desc = "B7: road cells between two power poles along the main road (0: none)"
 
+["rules.world.tint_plast"]
+type = "list"
+desc = "B6: plaster's faded paints, 0xRRGGBB each (js/structs.js TINTS)"
+
+["rules.world.tint_brick"]
+type = "list"
+desc = "B6: the bricks a building is of, 0xRRGGBB each"
+
+["rules.world.tint_conc"]
+type = "list"
+desc = "B6: the concretes a building is of, 0xRRGGBB each"
+
+["rules.world.tint_adobe"]
+type = "list"
+desc = "B6: the muds a building is of, 0xRRGGBB each"
+
+["rules.world.tint_bin"]
+type = "list"
+desc = "B7: a dumpster's paints, 0xRRGGBB each (js/biomes.js dumpster)"
+
 ["rules.world.pole_h"]
 type = "float"
 min = 5

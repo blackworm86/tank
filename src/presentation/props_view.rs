@@ -1,0 +1,353 @@
+//! The big maps' props drawn as the prototype draws them (porting phase 9e; js/biomes.js `propModels`, `partsGeo`,
+//! `signTex`, `buildPropsView`, `updatePropsView` at commit 35266ce): light models over the voxels, never voxels. Each
+//! kind is one mesh of boxes, cylinders, cones and rings with its colours in the vertices; a barrel takes its own
+//! colour, a barrel or crate a bearing from the hash of its place. A sign is a dark back and its painted board on both
+//! faces: the painting's ground, its border and its word in the JS's colours, the letters from a small pixel font.
+//!
+//! The wires between the power poles and the pylons (js `wiresView`): each a line of ten pieces sagging between its two
+//! ends, gone when the cell of either support that holds it is.
+//!
+//! A prop goes when the 1 m voxel it stands on or hangs from is blown away (checked every 0.4 s, as the JS). Left out
+//! for their systems: the tank crushing what it drives over, the fog of what is not explored, the props' weathering
+//! (js `propWeatherShader`, with the voxels' own).
+
+use std::collections::HashMap;
+
+use bevy::{
+    asset::RenderAssetUsages,
+    image::Image,
+    mesh::{CylinderMeshBuilder, Indices, MeshBuilder, PrimitiveTopology, TorusMeshBuilder, VertexAttributeValues},
+    prelude::*,
+    render::render_resource::{Extent3d, TextureDimension, TextureFormat},
+};
+
+use super::tank_view::rgb;
+use crate::world::{
+    MapLand, VoxelMap, WorldSet,
+    noise::hash2,
+    plot::{Prop, PropKind, Wire},
+};
+
+/// One part of a model (js `partsGeo`'s `[kind, sx, sy, sz, x, y, z, hex]`): a shape and its size.
+#[derive(Clone, Copy, Debug)]
+enum Part {
+    /// A box sx × sy × sz.
+    Cuboid([f32; 3]),
+    /// An upright cylinder sx across, sy tall.
+    Cyl([f32; 2]),
+    /// A ring sx across of a tube sz thick, lying flat.
+    Ring([f32; 2]),
+}
+
+/// The parts of a kind (js `propModels`): each a shape, the middle of its foot and its colour.
+fn parts(k: PropKind) -> Vec<(Part, [f32; 3], u32)> {
+    use Part::*;
+    match k {
+        PropKind::Barrel => vec![
+            (Cyl([0.62, 0.86]), [0.0, 0.0, 0.0], 0xffffff),
+            (Cyl([0.66, 0.06]), [0.0, 0.2, 0.0], 0xcccccc),
+            (Cyl([0.66, 0.06]), [0.0, 0.62, 0.0], 0xcccccc),
+        ],
+        PropKind::Crate => vec![
+            (Cuboid([0.8, 0.7, 0.8]), [0.0, 0.0, 0.0], 0x8a6a3c),
+            (Cuboid([0.84, 0.08, 0.84]), [0.0, 0.32, 0.0], 0x6a4e2a),
+            (Cuboid([0.1, 0.72, 0.84]), [0.0, 0.0, 0.0], 0x6a4e2a),
+        ],
+        PropKind::Tyres => vec![
+            (Ring([0.8, 0.16]), [0.0, 0.16, 0.0], 0x2a2828),
+            (Ring([0.8, 0.16]), [0.0, 0.46, 0.0], 0x2e2c2c),
+            (Ring([0.8, 0.16]), [0.0, 0.76, 0.0], 0x2a2828),
+        ],
+        PropKind::Pump => vec![
+            (Cuboid([0.6, 0.15, 0.5]), [0.0, 0.0, 0.0], 0x8a8a84),
+            (Cuboid([0.46, 1.3, 0.36]), [0.0, 0.15, 0.0], 0x8e3a2c),
+            (Cuboid([0.36, 0.3, 0.38]), [0.0, 1.0, 0.0], 0xe8e0cc),
+            (Cuboid([0.08, 0.5, 0.08]), [0.28, 0.55, 0.0], 0x222222),
+        ],
+        PropKind::Lamp => vec![
+            (Cyl([0.14, 4.2]), [0.0, 0.0, 0.0], 0x4a4e52),
+            (Cuboid([1.1, 0.1, 0.12]), [0.5, 4.1, 0.0], 0x4a4e52),
+            (Cuboid([0.36, 0.14, 0.24]), [1.0, 3.98, 0.0], 0xe8e4c0),
+        ],
+        PropKind::Well => vec![
+            (Cuboid([0.1, 1.6, 0.1]), [-1.0, 0.0, 0.0], 0x5e4a38),
+            (Cuboid([0.1, 1.6, 0.1]), [1.0, 0.0, 0.0], 0x5e4a38),
+            (Cuboid([2.4, 0.5, 0.9]), [0.0, 1.6, 0.0], 0x8f3b26),
+            (Cyl([0.12, 1.9]), [0.0, 1.2, 0.0], 0x3a3a3a),
+        ],
+        PropKind::Sign => Vec::new(),
+    }
+}
+
+/// The JS's colour as three.js gives it to a vertex (its sRGB hex, in linear light).
+fn lin(hex: u32) -> [f32; 4] {
+    let c = rgb(hex).to_linear();
+    [c.red, c.green, c.blue, 1.0]
+}
+
+/// A kind's model: its parts in one mesh of separate corners, the colours in them (js `partsGeo`).
+pub fn model(k: PropKind) -> Mesh {
+    let mut pos: Vec<[f32; 3]> = Vec::new();
+    let mut nor: Vec<[f32; 3]> = Vec::new();
+    let mut col: Vec<[f32; 4]> = Vec::new();
+    for (part, at, hex) in parts(k) {
+        let (m, lift) = match part {
+            Part::Cuboid([x, y, z]) => (Cuboid::new(x, y, z).mesh().build(), y / 2.0),
+            Part::Cyl([d, h]) => (CylinderMeshBuilder::new(d / 2.0, h, 10).build(), h / 2.0),
+            Part::Ring([d, t]) => (TorusMeshBuilder::new(d / 2.0 - t, d / 2.0 + t).minor_resolution(6).major_resolution(12).build(), 0.0),
+        };
+        let m = m.translated_by(Vec3::new(at[0], at[1] + lift, at[2])).with_duplicated_vertices();
+        let (Some(VertexAttributeValues::Float32x3(p)), Some(VertexAttributeValues::Float32x3(n))) =
+            (m.attribute(Mesh::ATTRIBUTE_POSITION), m.attribute(Mesh::ATTRIBUTE_NORMAL))
+        else {
+            continue;
+        };
+        col.extend(std::iter::repeat_n(lin(hex), p.len()));
+        pos.extend_from_slice(p);
+        nor.extend_from_slice(n);
+    }
+    let n = pos.len() as u32;
+    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, nor)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, col)
+        .with_inserted_indices(Indices::U32((0..n).collect()))
+}
+
+/// A painting's ground, its ink and its word (js `signTex`'s table: the paintings the map's props use).
+pub fn painting(tex: &str) -> (u32, u32, &'static str) {
+    match tex {
+        "garage" => (0x26211c, 0xffc93c, "OFFICINA"),
+        "fuel" => (0xe8e0cc, 0xa62f28, "BENZINA"),
+        "bar" => (0x3a2418, 0xffd36a, "BAR"),
+        "market" => (0x2a1e10, 0xffd36a, "MERCATO"),
+        "farmacia" => (0xe8e0cc, 0x2f7a3a, "FARMACIA"),
+        "alimentari" => (0x2a3a5a, 0xe8e0cc, "ALIMENTARI"),
+        "tabacchi" => (0x1e2a3a, 0xe8e0cc, "TABACCHI"),
+        "ferramenta" => (0x5a2a18, 0xffd36a, "FERRAMENTA"),
+        "hotel" => (0x3a1e2a, 0xffd8a0, "HOTEL"),
+        _ => (0x3a2c22, 0xe8e0cc, ""),
+    }
+}
+
+/// The letters of the boards' words, 5 × 7 pixels, a row a string top to bottom (blank for any other).
+pub fn glyph(c: char) -> [&'static str; 7] {
+    match c {
+        'A' => [".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"],
+        'B' => ["####.", "#...#", "#...#", "####.", "#...#", "#...#", "####."],
+        'C' => [".###.", "#...#", "#....", "#....", "#....", "#...#", ".###."],
+        'E' => ["#####", "#....", "#....", "####.", "#....", "#....", "#####"],
+        'F' => ["#####", "#....", "#....", "####.", "#....", "#....", "#...."],
+        'H' => ["#...#", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"],
+        'I' => ["#####", "..#..", "..#..", "..#..", "..#..", "..#..", "#####"],
+        'L' => ["#....", "#....", "#....", "#....", "#....", "#....", "#####"],
+        'M' => ["#...#", "##.##", "#.#.#", "#.#.#", "#...#", "#...#", "#...#"],
+        'N' => ["#...#", "##..#", "#.#.#", "#..##", "#...#", "#...#", "#...#"],
+        'O' => [".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."],
+        'R' => ["####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#"],
+        'T' => ["#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."],
+        'Z' => ["#####", "....#", "...#.", "..#..", ".#...", "#....", "#####"],
+        _ => ["....."; 7],
+    }
+}
+
+/// A board's painting, 256 × 96 as the JS's canvas, RGBA: the ground, a border 8 px wide 6 px in, the word in the
+/// middle as large as the board lets it be (at most 46 px tall and 224 wide, the JS's font).
+pub fn sign_pixels(tex: &str) -> (usize, usize, Vec<u8>) {
+    let (w, h) = (256usize, 96usize);
+    let (bg, ink, word) = painting(tex);
+    let px = |hex: u32| [(hex >> 16) as u8, (hex >> 8) as u8, hex as u8, 255];
+    let mut data: Vec<u8> = std::iter::repeat_n(px(bg), w * h).flatten().collect();
+    let mut set = |x: usize, y: usize| {
+        if x < w && y < h {
+            data[(x + w * y) * 4..(x + w * y) * 4 + 4].copy_from_slice(&px(ink));
+        }
+    };
+    let band = |v: usize, n: usize| (2..10).contains(&v) || (n - 10..n - 2).contains(&v);
+    for y in 2..h - 2 {
+        for x in 2..w - 2 {
+            if band(x, w) || band(y, h) {
+                set(x, y);
+            }
+        }
+    }
+    let n = word.chars().count();
+    if n > 0 {
+        let cols = 6 * n - 1;
+        let s = (224 / cols).clamp(1, 46 / 7);
+        let (x0, y0) = ((w - cols * s) / 2, (h - 7 * s) / 2);
+        for (i, c) in word.chars().enumerate() {
+            for (r, row) in glyph(c).iter().enumerate() {
+                for (k, b) in row.bytes().enumerate() {
+                    if b != b'#' {
+                        continue;
+                    }
+                    for dy in 0..s {
+                        for dx in 0..s {
+                            set(x0 + (i * 6 + k) * s + dx, y0 + r * s + dy);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    (w, h, data)
+}
+
+/// One drawn prop: the 1 m voxel it stands on or hangs from, metres.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PropPart {
+    /// The voxel, metres.
+    pub anchor: [i32; 3],
+}
+
+/// Draws the map's props once the map is made, and takes away those whose voxel went.
+pub struct PropsViewPlugin;
+
+impl Plugin for PropsViewPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(Startup, (spawn_props, spawn_wires).after(WorldSet::Generate)).add_systems(Update, drop_props);
+    }
+}
+
+/// The bearing a prop is drawn at: its own, a barrel or crate turned by the hash of its place (js `updatePropsView`).
+pub fn drawn_yaw(p: &Prop) -> f32 {
+    let turn = if matches!(p.kind, PropKind::Barrel | PropKind::Crate) {
+        #[allow(clippy::approx_constant)] // the JS's own 6.28, not TAU
+        let full = 6.28;
+        hash2((p.at[0] * 9.0) as i32, (p.at[2] * 9.0) as i32, 3) * full
+    } else {
+        0.0
+    };
+    (p.yaw + turn) as f32
+}
+
+/// Startup, after the map: an entity a prop, a mesh a kind, a material a colour, a painting a sign kind.
+pub fn spawn_props(
+    mut commands: Commands,
+    land: Option<Res<MapLand>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    let Some(land) = land else { return };
+    if land.props.is_empty() {
+        return;
+    }
+    let mut models: HashMap<PropKind, Handle<Mesh>> = HashMap::new();
+    let mut mats: HashMap<u32, Handle<StandardMaterial>> = HashMap::new();
+    let mut boards: HashMap<&'static str, Handle<StandardMaterial>> = HashMap::new();
+    let back = materials.add(StandardMaterial { base_color: rgb(0x3a2c22), perceptual_roughness: 0.95, ..default() });
+    for p in &land.props {
+        let at = Vec3::new(p.at[0] as f32, p.at[1] as f32, p.at[2] as f32);
+        let tf = Transform::from_translation(at).with_rotation(Quat::from_rotation_y(drawn_yaw(p)));
+        let tag = PropPart { anchor: p.anchor };
+        if let Some(s) = p.sign {
+            let (w, h) = (s.w as f32, s.h as f32);
+            let board = boards
+                .entry(s.tex)
+                .or_insert_with(|| {
+                    let (iw, ih, data) = sign_pixels(s.tex);
+                    let img = Image::new(
+                        Extent3d { width: iw as u32, height: ih as u32, depth_or_array_layers: 1 },
+                        TextureDimension::D2,
+                        data,
+                        TextureFormat::Rgba8UnormSrgb,
+                        RenderAssetUsages::RENDER_WORLD,
+                    );
+                    materials.add(StandardMaterial { base_color_texture: Some(images.add(img)), perceptual_roughness: 0.9, ..default() })
+                })
+                .clone();
+            let face = meshes.add(Rectangle::new(w, h));
+            let slab = meshes.add(Cuboid::new(w + 0.14, h + 0.14, 0.08));
+            commands.spawn((tf, Visibility::default(), tag)).with_children(|c| {
+                c.spawn((Mesh3d(slab), MeshMaterial3d(back.clone())));
+                c.spawn((Mesh3d(face.clone()), MeshMaterial3d(board.clone()), Transform::from_xyz(0.0, 0.0, 0.05)));
+                c.spawn((
+                    Mesh3d(face),
+                    MeshMaterial3d(board),
+                    Transform::from_xyz(0.0, 0.0, -0.05).with_rotation(Quat::from_rotation_y(std::f32::consts::PI)),
+                ));
+            });
+            continue;
+        }
+        let mesh = models.entry(p.kind).or_insert_with(|| meshes.add(model(p.kind))).clone();
+        let col = p.col.unwrap_or(0xffffff);
+        let mat = mats
+            .entry(col)
+            .or_insert_with(|| materials.add(StandardMaterial { base_color: rgb(col), perceptual_roughness: 0.9, ..default() }))
+            .clone();
+        commands.spawn((Mesh3d(mesh), MeshMaterial3d(mat), tf, tag));
+    }
+}
+
+/// One drawn wire: the support cells that hold it, metres.
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct WirePart {
+    /// The cells, metres.
+    pub held: [[f64; 3]; 2],
+}
+
+/// A wire's line: ten pieces from end to end, `4 sag span t (1 - t)` under the straight line (js `wiresView`).
+pub fn wire_points(w: &Wire) -> Vec<[f32; 3]> {
+    const SEG: usize = 10;
+    let (a, b) = (w.a.p, w.b.p);
+    let s = w.sag * (b[0] - a[0]).hypot(b[2] - a[2]);
+    let at = |t: f64| [(a[0] + (b[0] - a[0]) * t) as f32, (a[1] + (b[1] - a[1]) * t - 4.0 * s * t * (1.0 - t)) as f32, (a[2] + (b[2] - a[2]) * t) as f32];
+    (0..SEG).flat_map(|k| [at(k as f64 / SEG as f64), at((k + 1) as f64 / SEG as f64)]).collect()
+}
+
+/// Startup, after the map: a line a wire, in the JS's near-black, unlit.
+pub fn spawn_wires(mut commands: Commands, land: Option<Res<MapLand>>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
+    let Some(land) = land else { return };
+    if land.wires.is_empty() {
+        return;
+    }
+    let mat = materials.add(StandardMaterial { base_color: rgb(0x1c1915), unlit: true, ..default() });
+    for w in &land.wires {
+        let line = Mesh::new(PrimitiveTopology::LineList, RenderAssetUsages::RENDER_WORLD).with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, wire_points(w));
+        commands.spawn((Mesh3d(meshes.add(line)), MeshMaterial3d(mat.clone()), Transform::default(), WirePart { held: [w.a.at, w.b.at] }));
+    }
+}
+
+/// Whether the fine voxel at `p` (metres) is solid (js `structSolidAt`).
+pub fn solid_at(map: &VoxelMap, p: [f64; 3]) -> bool {
+    let v = f64::from(map.voxel_m);
+    map.world.get((p[0] / v).floor() as i32, (p[1] / v).floor() as i32, (p[2] / v).floor() as i32).0 != 0
+}
+
+/// Whether anything is left of the 1 m voxel at `a` (metres): any of its fine voxels not air. One under the world
+/// (a prop with no voxel of its own) always stands.
+pub fn anchor_stands(map: &VoxelMap, a: [i32; 3]) -> bool {
+    if a[1] < 0 {
+        return true;
+    }
+    let f = (1.0 / map.voxel_m).round() as i32;
+    (0..f).any(|y| (0..f).any(|z| (0..f).any(|x| map.world.get(a[0] * f + x, a[1] * f + y, a[2] * f + z).0 != 0)))
+}
+
+/// Every 0.4 s: a prop whose voxel was blown away goes, and a wire whose support was (js `updatePropsView`).
+fn drop_props(
+    mut commands: Commands,
+    map: Option<Res<VoxelMap>>,
+    time: Res<Time>,
+    mut next: Local<f32>,
+    props: Query<(Entity, &PropPart)>,
+    wires: Query<(Entity, &WirePart)>,
+) {
+    let Some(map) = map else { return };
+    if time.elapsed_secs() < *next {
+        return;
+    }
+    *next = time.elapsed_secs() + 0.4;
+    for (e, p) in &props {
+        if !anchor_stands(&map, p.anchor) {
+            commands.entity(e).despawn();
+        }
+    }    // a support shot away: its wires go
+    for (e, w) in &wires {
+        if !w.held.iter().all(|&h| solid_at(&map, h)) {
+            commands.entity(e).despawn();
+        }
+    }
+}

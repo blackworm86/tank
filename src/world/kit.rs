@@ -24,7 +24,7 @@ use super::{
     fine::{Fine, fm, jround},
     house::{self, House, Lived, Roof, Shape},
     noise::{fbm, hash2, vnoise},
-    plot::{Area, Find, Plot, Score},
+    plot::{Area, Find, Plot, Prop, PropKind, Score, Sign, WireEnd},
 };
 
 /// Punches a hole of radius `r` in structure `s` round world point c (js `fhole`), drawing from the plan's rng.
@@ -235,6 +235,7 @@ pub fn belltower(p: &mut Plot, x: i32, z: i32, g: i32) {
     let hh = p.cfg.bell_h;
     let s = p.obj_struct("campanile", x, z, 3, 3, g, hh.ceil() as i32 + 4);
     let m = if p.r() < 0.6 { fm::BRICK } else { fm::PLAST };
+    p.structs[s].tint = p.building_tint(m);
     let (x, z, g) = (f64::from(x), f64::from(z), f64::from(g));
     let st = &mut p.structs[s];
     st.fbox(x, g, z, x + 3.0, g + hh, z + 3.0, m);
@@ -351,7 +352,7 @@ pub fn container(p: &mut Plot, x: i32, z: i32, g: i32, ax: bool, stack: bool) {
 
 /// A power-line pylon (B9: at true size) `pylon_h` tall on a 4 × 4 m base: four steel legs leaning in, braced in rings
 /// every 4 m with a diagonal a face, two cross arms across the line with their insulators (js/biomes.js `pylon`).
-pub fn pylon(p: &mut Plot, x: i32, z: i32, g: i32, lx: f64, lz: f64) {
+pub fn pylon(p: &mut Plot, x: i32, z: i32, g: i32, lx: f64, lz: f64) -> Vec<WireEnd> {
     let hh = p.cfg.pylon_h;
     let (cx, cz) = (f64::from(x) + 2.0, f64::from(z) + 2.0);
     let rb = 6;
@@ -387,7 +388,8 @@ pub fn pylon(p: &mut Plot, x: i32, z: i32, g: i32, lx: f64, lz: f64) {
         zig += 1;
         h += 4.0;
     }
-    let arm = |st: &mut Fine, y: f64, l: f64, cut: bool| {
+    let mut ends = Vec::new();
+    let mut arm = |st: &mut Fine, y: f64, l: f64, cut: bool| {
         let far = if cut { l * 0.45 } else { l };
         st.fbeam(cx - px * l, y, cz - pz * l, cx + px * far, y, cz + pz * far, 0.25, m);
         let sides: &[f64] = if cut { &[-1.0] } else { &[-1.0, 1.0] };
@@ -395,6 +397,7 @@ pub fn pylon(p: &mut Plot, x: i32, z: i32, g: i32, lx: f64, lz: f64) {
             let (ex, ez) = (cx + px * l * sv, cz + pz * l * sv);
             st.fbeam(cx + px * 0.6 * sv, y + 1.5, cz + pz * 0.6 * sv, cx + px * l * 0.7 * sv, y, cz + pz * l * 0.7 * sv, 0.25, m);
             st.fbox(ex - 0.125, y - 1.25, ez - 0.125, ex + 0.125, y, ez + 0.125, fm::GLASS);
+            ends.push(WireEnd { p: [ex, y - 1.25, ez], at: [ex, y + 0.125, ez] });
         }
     };
     let cut = p.r() < 0.25;
@@ -402,6 +405,7 @@ pub fn pylon(p: &mut Plot, x: i32, z: i32, g: i32, lx: f64, lz: f64) {
     arm(st, gf + hh - 6.0, 4.5, false);
     arm(st, gf + hh - 2.0, 3.5, cut);
     st.fbeam(cx, gf + hh, cz, cx, gf + hh + 2.0, cz, 0.25, m);
+    ends
 }
 
 /// A wall panel of a 1 m cell along x (`ax`) or z: from `a0` to `a1` along it, `t0` to `t1` across it.
@@ -462,13 +466,13 @@ pub fn perim_wall(p: &mut Plot, x0: i32, z0: i32, len: i32, ax: bool, g: i32, m:
 
 /// A Czech hedgehog: three rusty steel beams crossed at the middle, 1.6 m tall (js/biomes.js `hedgehog`).
 pub fn hedgehog(p: &mut Plot, x: i32, z: i32, g: i32) {
-    let s = p.obj_struct("riccio", x - 1, z - 1, 3, 3, g, 3);
+    let s = p.obj_struct_sunk("riccio", x - 1, z - 1, 3, 3, g, 3, 1);
     let (cx, cz, g) = (f64::from(x) + 0.5, f64::from(z) + 0.5, f64::from(g));
     let st = &mut p.structs[s];
     st.fbeam(cx - 0.9, g + 0.25, cz - 0.9, cx + 0.9, g + 1.6, cz + 0.9, 0.5, fm::RUST);
     st.fbeam(cx + 0.9, g + 0.25, cz - 0.9, cx - 0.9, g + 1.6, cz + 0.9, 0.5, fm::RUST);
     st.fbeam(cx, g + 0.25, cz + 1.1, cx, g + 1.6, cz - 1.1, 0.5, fm::RUST);
-    st.fbox(cx - 0.5, g, cz - 0.5, cx + 0.5, g + 1.0, cz + 0.5, fm::RUST);
+    st.fbox(cx - 0.5, g - 1.0, cz - 0.5, cx + 0.5, g + 1.0, cz + 0.5, fm::RUST); // (its foot a metre into the ground)
 }
 
 /// B1: a plot's wall or fence, `len` metres from (x0, z0) along x (`ax`) or z, following the ground, a gap from
@@ -506,6 +510,9 @@ pub fn plot_fence(p: &mut Plot, x0: i32, z0: i32, len: i32, ax: bool, wall: bool
         fm::CONC
     };
     let ns = (p.r() * 9999.0).floor() as i32;
+    if wall {
+        p.structs[s].tint = p.building_tint(m);
+    }
     let st = &mut p.structs[s];
     for (k, x, z, g) in cells {
         let (xf, zf, gf) = (f64::from(x), f64::from(z), f64::from(g));
@@ -656,6 +663,9 @@ pub fn row_house(p: &mut Plot, x: i32, z: i32, w: i32, d: i32, g: i32, face: [f6
         ..Default::default()
     };
     house::build(p, x, z, w, d, g, &o);
+    if shop {
+        shop_sign(p, x, z, w, d, g, face);
+    }
 }
 
 /// The widths (5-7 m) of the houses in a row `len` metres long, a metre's alley between two (js `rowWidths`).
@@ -777,6 +787,10 @@ pub fn empty_lot(p: &mut Plot, x: i32, z: i32, g: i32, bx: i32, bz: i32) {
 /// B7: a dumpster, 1.75 × 1 m and 1.25 m tall (along x when `ax`): a steel bin, hollow, its lid half open or gone.
 pub fn dumpster(p: &mut Plot, x: i32, z: i32, g: i32, ax: bool) {
     let s = p.obj_struct("cassonetto", x, z, if ax { 2 } else { 1 }, if ax { 1 } else { 2 }, g, 2);
+    // its paint (js: always drawn, four colours)
+    let k = p.cfg.tint_bin.len();
+    let pick = (p.r() * k as f64).floor() as usize;
+    p.structs[s].tint = p.cfg.tint_bin.get(pick).map(|&hex| (fm::METAL, hex));
     let (xf, zf, gf) = (f64::from(x), f64::from(z), f64::from(g));
     let v = p.r();
     let st = &mut p.structs[s];
@@ -791,9 +805,33 @@ pub fn dumpster(p: &mut Plot, x: i32, z: i32, g: i32, ax: bool) {
     frame_box(st, ax, xf, zf, 1.875, gf + 0.75, 0.25, 2.0, gf + 1.0, 0.75, fm::RUST);
 }
 
-/// B7: a lot's street furniture: a dumpster or two by the kerb, a burnt-out wreck in the carriageway (the lamps are
-/// props, not built here) (js `streetFurniture`).
-pub fn street_furniture(p: &mut Plot, x: i32, z: i32, bx: i32, bz: i32) {
+/// B7: a lot's street furniture: lamps at the sidewalk's corners and along its long sides (some gone), a dumpster or
+/// two by the kerb, a burnt-out wreck in the carriageway (js `streetFurniture`).
+pub fn street_furniture(p: &mut Plot, x: i32, z: i32, g: i32, bx: i32, bz: i32) {
+    // the lamps at the sidewalk's corners and along its long sides, some gone
+    let lamp = |p: &mut Plot, lx: i32, lz: i32, yaw: f64| {
+        if !p.in_map(lx, lz) {
+            return;
+        }
+        let lg = p.ground(lx, lz);
+        if p.r() < p.cfg.lamp_share && (lg - g).abs() <= 1 {
+            let mut l = Prop::new(PropKind::Lamp, f64::from(lx) + 0.5, f64::from(lg) + 0.25, f64::from(lz) + 0.5);
+            l.anchor[1] = lg - 1;
+            l.crush = true;
+            l.yaw = yaw;
+            p.props.push(l);
+        }
+    };
+    lamp(p, x - 1, z - 1, PI * 0.75);
+    lamp(p, x + bx, z - 1, PI * 0.25);
+    lamp(p, x - 1, z + bz, -PI * 0.75);
+    lamp(p, x + bx, z + bz, -PI * 0.25);
+    if bx >= 15 {
+        for lx in [x + jround(f64::from(bx) / 3.0), x + jround(f64::from(bx) * 2.0 / 3.0)] {
+            lamp(p, lx, z - 1, PI / 2.0);
+            lamp(p, lx, z + bz, -PI / 2.0);
+        }
+    }
     for _ in 0..2 {
         if p.r() < p.cfg.dumpster_share {
             let south = p.r() < 0.5;
@@ -882,18 +920,23 @@ pub fn power_line(p: &mut Plot) -> u32 {
     let (dx, dz) = (a.cos(), a.sin());
     let gap = p.cfg.pylon_gap.max(10.0);
     let mut count = 0;
+    let mut prev: Option<Vec<WireEnd>> = None;
     let mut t = -n;
     while t <= n {
         let (ox, oz) = (jround(cx + dx * t), jround(cz + dz * t));
         t += gap;
         if ox < 7 || oz < 7 || ox > p.n - 11 || oz > p.n - 11 || !p.area_ok(ox - 1, oz - 1, 6, 6, 0, 2, 1) {
+            prev = None;
             continue;
         }
         let g = p.area_g(ox, oz, 4, 4);
         p.level_ground(ox, oz, 4, 4, g, 0);
-        pylon(p, ox, oz, g, dx, dz);
+        let ends = pylon(p, ox, oz, g, dx, dz);
         p.keep_area(ox - 2, oz - 2, 8, 8, 0);
         count += 1;
+        // B7: the conductors from the last pylon
+        p.string_wires(prev.as_deref(), &ends, 0.04);
+        prev = Some(ends);
     }
     count
 }
@@ -922,6 +965,7 @@ pub fn farmstead(p: &mut Plot) -> bool {
     }
     plot_fence(p, a.x, a.z + 15, 18, true, false, (7, 9));
     plot_fence(p, a.x + 17, a.z, 15, false, false, (5, 7));
+    p.props.push(barrel(f64::from(a.x) + 8.5, f64::from(g), f64::from(a.z) + 7.5, g, 0x56693a));
     p.keep_area(a.x, a.z, 18, 16, 1);
     true
 }
@@ -946,6 +990,9 @@ pub fn village(p: &mut Plot) -> bool {
         p.keep_area(c.x + 10, c.z + 8, 3, 3, 1);
     } else {
         fine_cylinder(p, f64::from(cx), f64::from(cz), 1.6, f64::from(c.g), 1.0, fm::CONC, None, None, None);
+        let mut well = Prop::new(PropKind::Well, f64::from(cx) + 0.5, f64::from(c.g) + 1.0, f64::from(cz) + 0.5);
+        well.anchor[1] = c.g;
+        p.props.push(well);
     }
     let mut n = 0;
     let lived = if p.r() < p.cfg.village_lived { Some(Lived::Folk) } else { None };
@@ -1052,7 +1099,7 @@ pub fn city_grid(p: &mut Plot, ns: i32) -> u32 {
             }
             p.keep_area(x, z, w, bz, 1);
             sidewalk(p, x - 1, z - 1, w + 2, bz + 2);
-            street_furniture(p, x, z, w, bz);
+            street_furniture(p, x, z, g, w, bz);
             built += 1;
         }
     }
@@ -1362,8 +1409,71 @@ pub fn petrol_station(p: &mut Plot, x: i32, z: i32, g: i32) {
             p.structs[s].fbox(xf + a, top - dy, zf + b, xf + a + 0.5, top + 0.5 - dy, zf + b + 0.5, m);
         }
     }
+    for px in [2.0, 4.0] {
+        let mut pump = Prop::new(PropKind::Pump, xf + px, gf, zf + 2.0);
+        pump.anchor[1] = g - 1;
+        p.props.push(pump);
+    }
     let o = House { name: "negozio", wall: fm::PLAST, corner: Some(fm::STRIPE), roof: Roof::Flat, shop: true, face: [0.0, -1.0], ..Default::default() };
     house::build(p, x, z + 6, 6, 4, g, &o);
+    signboard(p, x + 8, z + 1, g, 0.0, "fuel", false);
+    for (k, col) in [0x7e3a2a, 0x56693a, 0x6f777a].into_iter().enumerate() {
+        let kf = k as f64;
+        p.props.push(barrel(xf + 7.0 + kf * 0.9, gf, zf + 6.0 + (k % 2) as f64 * 0.9, g, col));
+    }
+}
+
+/// A barrel standing on the ground at height `g` (js `addProp('barrel', ...)` with `ay: g - 1`, `crush`).
+fn barrel(x: f64, y: f64, z: f64, g: i32, col: u32) -> Prop {
+    let mut b = Prop::new(PropKind::Barrel, x, y, z);
+    b.anchor[1] = g - 1;
+    b.crush = true;
+    b.col = Some(col);
+    b
+}
+
+/// A signboard on two wooden posts (1 m voxels), its painted board a prop facing `yaw` (js `signboard`).
+pub fn signboard(p: &mut Plot, x: i32, z: i32, g: i32, yaw: f64, tex: &'static str, wide: bool) {
+    let (ux, uz) = (jround(yaw.cos()), jround(-yaw.sin()));
+    let half = if wide { 2 } else { 1 };
+    for s in [-half, half] {
+        // (from a metre under the ground: the relief here is finer than the JS's whole metres)
+        for y in -1..3 {
+            p.put(x + ux * s, g + y, z + uz * s, fm::WOOD);
+        }
+    }
+    let mut b = Prop::new(PropKind::Sign, f64::from(x) + 0.5, f64::from(g) + 3.2, f64::from(z) + 0.5);
+    b.yaw = yaw;
+    b.anchor = [x + ux * half, g + 2, z + uz * half];
+    b.sign = Some(if wide { Sign { tex, w: 5.2, h: 1.9 } } else { Sign { tex, w: 3.2, h: 1.5 } });
+    p.props.push(b);
+}
+
+/// A shop's sign on the front wall over its windows, gone when that wall is (js `shopSign`).
+pub fn shop_sign(p: &mut Plot, x: i32, z: i32, w: i32, d: i32, g: i32, face: [f64; 2]) {
+    let [fx, fz] = face;
+    let len = (if fx != 0.0 { f64::from(d) } else { f64::from(w) } - 2.5).clamp(2.0, 4.5);
+    let y = f64::from(g) + 2.55;
+    let tex = ["farmacia", "alimentari", "tabacchi", "ferramenta", "bar", "hotel", "market"][(p.r() * 7.0).floor() as usize];
+    let (xf, zf, wf, df) = (f64::from(x), f64::from(z), f64::from(w), f64::from(d));
+    let cx = if fx > 0.0 { xf + wf + 0.12 } else if fx < 0.0 { xf - 0.12 } else { xf + wf / 2.0 };
+    let cz = if fz > 0.0 { zf + df + 0.12 } else if fz < 0.0 { zf - 0.12 } else { zf + df / 2.0 };
+    let yaw = if fx > 0.0 {
+        PI / 2.0
+    } else if fx < 0.0 {
+        -PI / 2.0
+    } else if fz < 0.0 {
+        PI
+    } else {
+        0.0
+    };
+    let mut b = Prop::new(PropKind::Sign, cx, y, cz);
+    b.yaw = yaw;
+    let ax = if fx > 0.0 { xf + wf - 1.0 } else if fx < 0.0 { xf } else { xf + wf / 2.0 };
+    let az = if fz > 0.0 { zf + df - 1.0 } else if fz < 0.0 { zf } else { zf + df / 2.0 };
+    b.anchor = [ax.floor() as i32, g + 2, az.floor() as i32];
+    b.sign = Some(Sign { tex, w: len, h: 0.62 });
+    p.props.push(b);
 }
 
 /// A free spot for a hedgehog (js `trapSpot`): dry, level, nothing built, sown or standing, no road under it or beside.
@@ -1415,19 +1525,24 @@ pub fn trap_clusters(p: &mut Plot) -> u32 {
 
 /// B7: a wooden power pole `pole_h` tall, leaning now and then, a cross arm across the line (ux, uz) with two glass
 /// insulators (js `powerPole`; the wires are props).
-pub fn power_pole(p: &mut Plot, x: i32, z: i32, g: i32, ux: f64, uz: f64) {
+pub fn power_pole(p: &mut Plot, x: i32, z: i32, g: i32, ux: f64, uz: f64) -> Vec<WireEnd> {
     let hh = p.cfg.pole_h;
-    let s = p.obj_struct("palo", x - 1, z - 1, 3, 3, g, hh.ceil() as i32 + 1);
+    let s = p.obj_struct_sunk("palo", x - 1, z - 1, 3, 3, g, hh.ceil() as i32 + 1, 1);
     let (cx, cz, gf) = (f64::from(x) + 0.5, f64::from(z) + 0.5, f64::from(g));
     let lean = if p.r() < 0.2 { (p.r() - 0.5) * 0.8 } else { 0.0 };
     let st = &mut p.structs[s];
     st.fbeam(cx, gf, cz, cx + lean * uz, gf + hh, cz - lean * ux, 0.25, fm::WOOD);
+    st.fbox(cx - 0.125, gf - 1.0, cz - 0.125, cx + 0.125, gf, cz + 0.125, fm::WOOD); // its foot a metre into the ground
     let (tx, tz, y) = (cx + lean * uz, cz - lean * ux, gf + hh - 0.5);
     st.fbeam(tx - ux * 0.9, y, tz - uz * 0.9, tx + ux * 0.9, y, tz + uz * 0.9, 0.25, fm::WOOD);
-    for sd in [-0.75, 0.75] {
-        let (px, pz) = (tx + ux * sd, tz + uz * sd);
-        st.fbox(px - 0.125, y + 0.25, pz - 0.125, px + 0.125, y + 0.5, pz + 0.125, fm::GLASS);
-    }
+    [-0.75, 0.75]
+        .into_iter()
+        .map(|sd| {
+            let (px, pz) = (tx + ux * sd, tz + uz * sd);
+            st.fbox(px - 0.125, y + 0.25, pz - 0.125, px + 0.125, y + 0.5, pz + 0.125, fm::GLASS);
+            WireEnd { p: [px, y + 0.5, pz], at: [px, y + 0.125, pz] }
+        })
+        .collect()
 }
 
 /// B7: a line of power poles along a road, `pole_gap` cells apart, a few metres off one side (js `roadPoles`).
@@ -1439,6 +1554,7 @@ pub fn road_poles(p: &mut Plot, path: &[[i32; 2]]) -> u32 {
     let gap = (p.cfg.pole_gap.round() as usize).max(1);
     let sd = if p.r() < 0.5 { -1.0 } else { 1.0 };
     let mut n = 0;
+    let mut prev: Option<Vec<WireEnd>> = None;
     let mut i = 4;
     while i + 4 < path.len() {
         let (a, b) = (path[i - 3], path[i + 3]);
@@ -1449,9 +1565,13 @@ pub fn road_poles(p: &mut Plot, path: &[[i32; 2]]) -> u32 {
         let z = (f64::from(path[i][1]) + dx * off * sd).round() as i32;
         if !(x < 3 || z < 3 || x > p.n - 4 || z > p.n - 4) && p.area_ok(x - 1, z - 1, 3, 3, 0, 3, 1) {
             let g = p.ground(x, z);
-            power_pole(p, x, z, g, -dz, dx);
+            let ends = power_pole(p, x, z, g, -dz, dx);
             p.keep_area(x - 1, z - 1, 3, 3, 0);
             n += 1;
+            p.string_wires(prev.as_deref(), &ends, 0.035);
+            prev = Some(ends);
+        } else {
+            prev = None;
         }
         i += gap;
     }

@@ -9,9 +9,9 @@ use super::{
     collapse::Zone,
     fine::{Fine, FineIds},
     kit::{self, Made, Scatter},
-    materials::GroundIds,
+    materials::{GroundIds, MaterialTable},
     noise::LandRng,
-    plot::{BuildCfg, Building, Mark, Plot, Site},
+    plot::{BuildCfg, Building, Mark, Plot, Prop, Site, Wire},
     relief::Relief,
     roads::Roads,
     sites::{self, SiteCounts},
@@ -34,6 +34,10 @@ pub struct Plan {
     pub road: Vec<u8>,
     /// The trees' cells (phase 9d, js `plantTrees`).
     pub trees: Vec<[i32; 2]>,
+    /// The props (phase 9e, js `world.props`).
+    pub props: Vec<Prop>,
+    /// The wires (phase 9e, js `world.wires`).
+    pub wires: Vec<Wire>,
 }
 
 /// Places the sites and flattens their pads (js `wgSites`): before the hollows fill.
@@ -71,12 +75,13 @@ pub fn plan(land: &mut Relief, b: &BuildCfg, seed: u32, sites_in: Vec<Site>, roa
     };
     let made = kit::build_layout(&mut p, sc);
     let trees = super::trees::plant(&p, spec.forest, ns);
-    Plan { sites: p.sites, buildings: p.buildings, made, structs: p.structs, marks: p.marks, road: p.road, trees }
+    Plan { sites: p.sites, buildings: p.buildings, made, structs: p.structs, marks: p.marks, road: p.road, trees, props: p.props, wires: p.wires }
 }
 
 /// Writes a plan into the world after its columns: the paved tops (ROAD, or DIRT where the asphalt broke), the 1 m
 /// cubes, then the structures. Returns the structures' zones.
-pub fn stamp(w: &mut VoxelWorld, plan: &Plan, g: GroundIds, road: u8, ids: &FineIds, f: i32) -> Result<Vec<Zone>, BrickmapError> {
+#[allow(clippy::too_many_arguments)]
+pub fn stamp(w: &mut VoxelWorld, plan: &Plan, g: GroundIds, road: u8, ids: &FineIds, shades: &[Option<u8>], f: i32) -> Result<Vec<Zone>, BrickmapError> {
     let [nx, _, _] = w.dims();
     // the roads: the top of the ground (under a ford's water too) is ROAD, 1 m cell by cell (js wgColumns)
     let n = (plan.road.len() as f64).sqrt() as i32;
@@ -116,10 +121,21 @@ pub fn stamp(w: &mut VoxelWorld, plan: &Plan, g: GroundIds, road: u8, ids: &Fine
         }
     }
     let mut zones = Vec::new();
-    for s in &plan.structs {
-        if let Some(z) = s.stamp(w, ids)? {
+    for (k, s) in plan.structs.iter().enumerate() {
+        // B6: the building's shade of its material in place of the material
+        let mut own = *ids;
+        if let (Some((m, _)), Some(&id)) = (s.tint, shades.get(k).and_then(Option::as_ref)) {
+            own.0[m as usize] = id;
+        }
+        if let Some(z) = s.stamp(w, &own)? {
             zones.push(z);
         }
     }
     Ok(zones)
+}
+
+/// B6 (phase 9e): the id of each structure's shade ([`Fine::tint`]), by structure, added to the table as a material of
+/// its own (before the table's kinds and props are read). Errors name a shade the table could not hold.
+pub fn shades(t: &mut MaterialTable, plan: &Plan, ids: &FineIds) -> Result<Vec<Option<u8>>, String> {
+    plan.structs.iter().map(|s| s.tint.map(|(m, hex)| t.shade(ids.0[m as usize], hex)).transpose()).collect()
 }

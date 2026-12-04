@@ -140,6 +140,30 @@ impl MaterialTable {
         }
     }
 
+    /// B6 (phase 9e): the id of material `base` in the shade `color`, added on the first free id as a copy of it (its
+    /// name `BASE~rrggbb`, everything but the colour its own) the first time a building asks for it. An error when
+    /// `base` is not a material or no id is left.
+    ///
+    /// ```
+    /// use rustline::world::materials::{MaterialDef, MaterialTable};
+    /// let plast = MaterialDef { id: 3, name: "PLAST".into(), color: 0xcccccc, hp: 30.0, ..Default::default() };
+    /// let mut t = MaterialTable::new(&[plast]).unwrap();
+    /// let ochre = t.shade(3, 0xd9a55a).unwrap();
+    /// assert_eq!(t.shade(3, 0xd9a55a).unwrap(), ochre);
+    /// let d = t.get(ochre).unwrap();
+    /// assert_eq!((d.name.as_str(), d.color, d.hp), ("PLAST~d9a55a", 0xd9a55a, 30.0));
+    /// ```
+    pub fn shade(&mut self, base: u8, color: u32) -> Result<u8, String> {
+        let b = self.get(base).ok_or_else(|| format!("no material with id {base} to shade"))?.clone();
+        let name = format!("{}~{color:06x}", b.name);
+        if let Some(id) = self.id_of(&name) {
+            return Ok(id);
+        }
+        let id = (1..=255u8).find(|&i| self.slots[i as usize].is_none()).ok_or_else(|| format!("no id left for {name}"))?;
+        self.slots[id as usize] = Some(MaterialDef { id, name, color, ..b });
+        Ok(id)
+    }
+
     /// The sRGB colour of every id (magenta where no material is defined, so a missing one shows).
     pub fn colors(&self) -> [u32; 256] {
         let mut out = [0xff00ff; 256];

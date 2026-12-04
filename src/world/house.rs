@@ -11,8 +11,8 @@
 //!   bars out of broken concrete, B4 sagging slabs round a lost pillar, shell holes and a fallen corner, the rubble
 //!   outside the walls; A6 the patches of a house people live in.
 //!
-//! Left out: B6 (one colour a building: the voxels hold one colour a material) and the 1 m doorstep's clearing (the
-//! plan holds no 1 m voxels there).
+//! B6, one colour a building, is the structure's tint ([`Fine::tint`]), stamped as a shade of its wall material. Left
+//! out: the 1 m doorstep's clearing (the plan holds no 1 m voxels there).
 
 use super::{
     fine::{Fine, fm, jround},
@@ -322,6 +322,8 @@ pub fn build(p: &mut Plot, x0: i32, z0: i32, w: i32, d: i32, g: i32, o: &House) 
     let shop_f = !frame && o.shop_front;
     let shop_h = sh - sl - 1;
     let (win_frame, infill_loss) = (c.win_frame, c.infill_loss);
+    // B6: one colour a building, its main wall material in one shade (faded paints on plaster, a brick, a concrete)
+    p.structs[s].tint = p.building_tint(wall_m);
     {
         let st_ = &mut p.structs[s];
         // the foundation

@@ -915,8 +915,7 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     stessi hash del JS per specie, taglia e rotazione. Ogni pezzo porta `TreePart` con la sua cella, per le regole
     degli alberi (bloccano i veicoli, coprono, bruciano, cadono), che restano alla sessione principale.
   - Non ancora portati: le regole delle pendenze `wgSlopes` (terrazze, pinnacoli, gradini: il rilievo del Rust resta
-    in metri decimali), i fili dei pali e le insegne (props), il bordo M10 che sgombera le porte, i ciuffi d'erba e
-    i sassi.
+    in metri decimali), il bordo M10 che sgombera le porte (fili, insegne, ciuffi e sassi: fase 9e).
   - Prova: suite `fast` verde (test nuovi in `tests/map_layout.rs`: la strada è continua dalla base alla fortezza,
     non sale più di 1 m per cella, i guadi si passano a piedi), clippy pulito sui file nuovi. Confronto col JS:
     distributori 3 su 40 mappe (JS 1 su 16), alberi 750-1.300 per mappa da 192 m (JS 950-2.900). Smoke su
@@ -963,6 +962,35 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   squads.js, recon.js, intel.js): il passo silenzioso in ricognizione (`quiet_k`: chi va piano si nota meno); il peso
   in più del nemico su cui la squadra ha chiamato il fuoco (`callfire_k`); il cratere della mina che salta (`explode`
   come un colpo).
+- **Fase 9e, la superficie degli edifici e quello che sta intorno** (2026-12-04, sessione "porting-mappe"; regole di
+  js/structs.js `TINTS`, `buildingTint`, js/biomes.js `addProp`, `propModels`, `signTex`, `signboard`, `shopSign`,
+  `streetFurniture`, `stringWires`, `wiresView`, js/terrain.js `terrainCells`, `rebuildDecor` al commit **35266ce**;
+  il direttore, sul confronto edificio per edificio: "sono tutti integri, senza dettagli, senza erosioni", "Sì, fallo"):
+  - **B6, un colore per edificio**: casa, campanile e muro di cinta tirano a sorte una tinta del loro materiale di
+    muro (intonaci sbiaditi, mattoni, cementi, terra cruda), il cassonetto la sua vernice (`data/`: `tint_*`). Le
+    tinte sono varianti del materiale nella tabella (`PLAST~d9a55a`), uguali al base salvo il colore; le macerie
+    tornano al materiale comune come nel JS. Le estrazioni sono nello stesso ordine del JS.
+  - **props** (`src/presentation/props_view.rs`): barili, pompe del distributore, lampioni delle strade di città, il
+    pozzo del villaggio, il cartello BENZINA su due pali, le insegne dei negozi (le scritte con un carattere a pixel
+    nei colori del JS). Un prop sparisce quando salta il voxel su cui sta. Le estrazioni di lampioni e insegne, che
+    mancavano, rimettono la città sulla sequenza del JS.
+  - **i fili** fra i pali lungo le strade e fra i tralicci, con la loro freccia; cadono quando salta un appoggio.
+  - **ciuffi d'erba e sassi** (`src/world/decor.rs`): i pesi erba/fango/roccia/asfalto di ogni cella come nel JS, poi
+    ciuffi e sassi con gli stessi hash (al massimo 30 000 e 7 000 come nel JS), disegnati come due mesh.
+  - Trovati e sistemati: i pali e i cavalli di frisia fuori dai terreni livellati fluttuavano fino a mezzo metro (il
+    rilievo del Rust è più fine dei metri interi del JS) e lo stampo li scartava. Nel deserto di prova sparivano tutti
+    i cavalli di frisia. Ora hanno un piede di un metro nel terreno. La base di una zona resta dentro la zona.
+  - Il vano scale che spunta sopra il tetto delle palazzine non è un difetto: è la testata della scala, un piano sopra
+    il tetto, come nel JS (B4).
+  - Non ancora: l'invecchiamento delle superfici (A4/A7) è la V5 della sessione principale, nello shader dei voxel;
+    i props dei siti (campi, officina, uscita), schiacciati dal carro, nella nebbia; il terreno liscio con texture.
+  - Prova: suite `fast` verde (447 test; nuovi in `tests/map_layout.rs`: le tinte per edificio e le loro proprietà,
+    lampioni e insegne della città sul loro voxel, i fili tenuti ai due capi e con la freccia, ciuffi e sassi su
+    terreno asciutto, più fitti nella foresta che nel deserto), clippy pulito sui file toccati. Schermate
+    `porting-mappe-e-confronto-{chiesa,casa,fattoria,citta}.png` (il confronto col JS che ha aperto la fase) e
+    `porting-mappe-e-patina-props.png` (città: casa a schiera azzurra e lampione; villaggio: casa di mattoni con
+    ciuffi e sassi; campagna: palo coi fili; palazzina coi lampioni). Lo strumento delle inquadrature da vicino è
+    `RUSTLINE_CLOSEUPS="nome,..."` con `--map`.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

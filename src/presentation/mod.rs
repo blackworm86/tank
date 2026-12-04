@@ -22,6 +22,7 @@ pub mod soldier_model;
 pub mod trees_view;
 pub mod glow;
 pub mod tracer_view;
+pub mod props_view;
 
 use std::{fmt::Write as _, fs};
 
@@ -127,6 +128,7 @@ impl Plugin for PresentationPlugin {
             .add_systems(Last, hud::drive_mission_run)
             .add_plugins(interface::InterfacePlugin)
             .add_plugins(trees_view::TreesViewPlugin)
+            .add_plugins(props_view::PropsViewPlugin)
             .init_resource::<ai_view::AiDebug>()
             .add_systems(Update, (ai_view::toggle_ai_debug, ai_view::draw_ai, ai_view::relay_radio))
             .add_systems(Last, ai_view::drive_ai_run)
