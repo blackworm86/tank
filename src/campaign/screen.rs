@@ -678,7 +678,7 @@ pub fn sector_line(
         *made = true;
         commands
             .spawn((
-                Node { position_type: PositionType::Absolute, top: Val::Px(150.0), left: Val::Px(0.0), right: Val::Px(0.0), justify_content: JustifyContent::Center, ..default() },
+                Node { position_type: PositionType::Absolute, top: Val::Px(62.0), left: Val::Px(690.0), right: Val::Px(320.0), justify_content: JustifyContent::Center, ..default() },
                 GlobalZIndex(5),
                 SectorBar,
             ))
@@ -688,7 +688,7 @@ pub fn sector_line(
                     TextFont { font_size: FontSize::Px(14.0), ..default() },
                     TextColor(hex(HEAD, 1.0)),
                     TextLayout::justify(Justify::Center),
-                    Node { max_width: Val::Px(900.0), padding: UiRect::axes(Val::Px(10.0), Val::Px(4.0)), ..default() },
+                    Node { max_width: Val::Px(880.0), padding: UiRect::axes(Val::Px(10.0), Val::Px(4.0)), ..default() },
                     BackgroundColor(Color::srgba(0.08, 0.055, 0.04, 0.82)),
                     SectorLine,
                 ));
