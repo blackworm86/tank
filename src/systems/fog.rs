@@ -1,0 +1,271 @@
+//! The fog of war (porting phase 4, js/systems/fog.js `updateFog`, `updateVision`, `hiddenFoe` and js/loadout.js
+//! `exploreUpdate`, `explored`, `sightOf` at commit 35266ce).
+//!
+//! Every `every_s` (0.2 s, js/systems/unitstep.js) rays go out from the eyes of the tank and of each of our men inside
+//! the radio ring; a 2 m cell is seen while no ground on the way rises over the line to it. What is seen eases into
+//! [`Fog::vis`]; a cell seen once is explored for good ([`Fog::exp`]), and a pocket with 6 of its 8 neighbours
+//! explored counts as explored (iteration 154). A raider is drawn only while an eye sees him.
+//!
+//! The JS measures in 1 m map units; the port's map is in metres too, its heights read once a second on a 1 m grid
+//! from the voxel columns.
+
+use bevy::prelude::*;
+
+/// The fog's rules (`rules/sight.toml`, `rules/jobs.toml`, `rules/tactics.toml`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FogCfg {
+    /// `fog`: off, everything is seen and explored.
+    pub on: bool,
+    /// How far the tank's crew, a soldier and a scout spot enemies (`tank_sight`, `sight_range`, `scout_sight`).
+    pub tank_sight: f32,
+    /// See `tank_sight`.
+    pub sight: f32,
+    /// See `tank_sight`.
+    pub scout_sight: f32,
+    /// A man's eye over the ground (`eye_h`); the tank's crew sits 2.4 m up (js/view.js `eyeH`).
+    pub eye_h: f32,
+    /// See `eye_h`.
+    pub tank_eye_h: f32,
+    /// Seconds between two looks (js/systems/unitstep.js: 0.2).
+    pub every_s: f32,
+}
+
+/// One pair of eyes: where, how high, how far.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Eye {
+    /// Where it stands, metres.
+    pub pos: Vec2,
+    /// The eye's height, metres.
+    pub y: f32,
+    /// How far it sees, metres.
+    pub r: f32,
+}
+
+/// The fog on a square map.
+///
+/// ```
+/// use bevy::math::Vec2;
+/// use rustline::systems::fog::{Eye, Fog};
+/// let mut f = Fog::new(64.0);
+/// f.set_heights(|_, _| 0.0);
+/// f.look(&[Eye { pos: Vec2::new(32.0, 32.0), y: 2.0, r: 10.0 }], true);
+/// assert!(f.seen_at(Vec2::new(36.0, 32.0)));
+/// assert!(!f.seen_at(Vec2::new(50.0, 32.0)));
+/// ```
+#[derive(Resource, Clone, Debug)]
+pub struct Fog {
+    /// Cells a side (2 m each).
+    pub g: usize,
+    /// The map's side, metres.
+    pub side_m: f32,
+    /// Seen now (0-1, eased) and this look (0/1), by cell.
+    pub vis: Vec<f32>,
+    /// See `vis`.
+    pub vis_t: Vec<u8>,
+    /// Explored (0-1, eased) and for good (0/1), by cell.
+    pub exp: Vec<f32>,
+    /// See `exp`.
+    pub exp_t: Vec<u8>,
+    /// Looks taken: the minimap redraws its fog when it changes.
+    pub looks: u32,
+    /// The ground's height on a 1 m grid, metres.
+    heights: Vec<f32>,
+    n: usize,
+    /// Seconds to the next look and to the next reading of the heights.
+    pub wait_s: f32,
+    /// See `wait_s`.
+    pub heights_wait_s: f32,
+}
+
+/// The fog's cell, metres.
+pub const CELL_M: f32 = 2.0;
+
+impl Fog {
+    /// A fog over a map `side_m` metres a side, all unexplored.
+    pub fn new(side_m: f32) -> Self {
+        let n = side_m.ceil().max(1.0) as usize;
+        let g = n.div_ceil(2);
+        Self {
+            g,
+            side_m,
+            vis: vec![0.0; g * g],
+            vis_t: vec![0; g * g],
+            exp: vec![0.0; g * g],
+            exp_t: vec![0; g * g],
+            looks: 0,
+            heights: vec![0.0; n * n],
+            n,
+            wait_s: 0.0,
+            heights_wait_s: 0.0,
+        }
+    }
+
+    /// Reads the ground's height at every metre (x + 0.5, z + 0.5).
+    pub fn set_heights(&mut self, h: impl Fn(f32, f32) -> f32) {
+        for z in 0..self.n {
+            for x in 0..self.n {
+                self.heights[x + self.n * z] = h(x as f32 + 0.5, z as f32 + 0.5);
+            }
+        }
+    }
+
+    fn h(&self, x: i32, z: i32) -> Option<f32> {
+        (x >= 0 && z >= 0 && (x as usize) < self.n && (z as usize) < self.n).then(|| self.heights[x as usize + self.n * z as usize])
+    }
+
+    /// The cell under `p` (clamped to the map).
+    pub fn cell(&self, p: Vec2) -> usize {
+        let cx = ((p.x / CELL_M) as isize).clamp(0, self.g as isize - 1) as usize;
+        let cz = ((p.y / CELL_M) as isize).clamp(0, self.g as isize - 1) as usize;
+        cx + self.g * cz
+    }
+
+    /// One look (`updateVision` and `exploreUpdate`): the cells the eyes see; `on` false sees everything.
+    pub fn look(&mut self, eyes: &[Eye], on: bool) {
+        let g = self.g;
+        self.vis_t.fill(u8::from(!on));
+        if on {
+            for f in eyes {
+                let r = f.r.round().max(1.0) as i32;
+                let nr = (std::f32::consts::TAU * r as f32 / 1.3).ceil() as usize;
+                let c = self.cell(f.pos);
+                self.vis_t[c] = 1;
+                for a in 0..nr {
+                    let t = a as f32 / nr as f32 * std::f32::consts::TAU;
+                    let (dx, dz) = (t.sin(), t.cos());
+                    let mut max_a = -1e9f32;
+                    for s in 1..=r {
+                        let ix = (f.pos.x + dx * s as f32).floor() as i32;
+                        let iz = (f.pos.y + dz * s as f32).floor() as i32;
+                        let Some(h) = self.h(ix, iz) else { break };
+                        let ang = (h - f.y) / s as f32;
+                        if ang >= max_a - 0.05 {
+                            self.vis_t[(ix as usize >> 1) + g * (iz as usize >> 1)] = 1;
+                        }
+                        max_a = max_a.max(ang);
+                    }
+                }
+            }
+        }
+        // exploreUpdate: what was seen is known for good; a pocket mostly known is known.
+        for i in 0..g * g {
+            if !on || self.vis_t[i] == 1 {
+                self.exp_t[i] = 1;
+            }
+        }
+        for z in 1..g.saturating_sub(1) {
+            for x in 1..g - 1 {
+                let i = x + g * z;
+                if self.exp_t[i] == 1 {
+                    continue;
+                }
+                let e = &self.exp_t;
+                let k = e[i - 1] + e[i + 1] + e[i - g] + e[i + g] + e[i - g - 1] + e[i - g + 1] + e[i + g - 1] + e[i + g + 1];
+                if k >= 6 {
+                    self.exp_t[i] = 1;
+                }
+            }
+        }
+        for i in 0..g * g {
+            self.exp[i] += (f32::from(self.exp_t[i]) - self.exp[i]) * 0.5;
+            self.vis[i] += (f32::from(self.vis_t[i]) - self.vis[i]) * 0.6;
+        }
+        self.looks = self.looks.wrapping_add(1);
+    }
+
+    /// True when the cell under `p` is seen this look.
+    pub fn seen_at(&self, p: Vec2) -> bool {
+        self.vis_t[self.cell(p)] == 1
+    }
+
+    /// True when the cell under `p` was ever explored (`explored`).
+    pub fn explored(&self, p: Vec2) -> bool {
+        self.exp_t[self.cell(p)] == 1
+    }
+
+    /// Whether an eye sees a man standing at `p` whose head is at `y` (`updateFog`: within its reach and with the
+    /// line to his head over the ground; js `canSee`).
+    pub fn sees(&self, eyes: &[Eye], p: Vec2, y: f32) -> bool {
+        eyes.iter().any(|f| {
+            let d = f.pos.distance(p);
+            if d > f.r {
+                return false;
+            }
+            let n = d.ceil() as i32;
+            (1..n).all(|k| {
+                let t = k as f32 / n as f32;
+                let q = f.pos.lerp(p, t);
+                let ly = f.y + (y - f.y) * t;
+                self.h(q.x.floor() as i32, q.y.floor() as i32).is_none_or(|h| h <= ly)
+            })
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn flat(side: f32) -> Fog {
+        let mut f = Fog::new(side);
+        f.set_heights(|_, _| 0.0);
+        f
+    }
+
+    #[test]
+    fn an_eye_sees_its_circle_on_flat_ground_and_no_farther() {
+        let mut f = flat(100.0);
+        let e = Eye { pos: Vec2::new(50.0, 50.0), y: 1.5, r: 20.0 };
+        f.look(&[e], true);
+        assert!(f.seen_at(Vec2::new(69.0, 50.0)) && f.seen_at(Vec2::new(50.0, 31.5)));
+        assert!(!f.seen_at(Vec2::new(73.0, 50.0)) && !f.seen_at(Vec2::new(50.0, 90.0)));
+        assert!(f.explored(Vec2::new(69.0, 50.0)) && !f.explored(Vec2::new(90.0, 90.0)));
+    }
+
+    #[test]
+    fn a_wall_hides_what_is_behind_it_and_what_was_seen_stays_explored() {
+        let mut f = Fog::new(100.0);
+        // A 6 m wall across x = 60.
+        f.set_heights(|x, _| if (60.0..61.0).contains(&x) { 6.0 } else { 0.0 });
+        let e = Eye { pos: Vec2::new(50.0, 50.0), y: 1.5, r: 30.0 };
+        f.look(&[e], true);
+        assert!(f.seen_at(Vec2::new(58.0, 50.0)));
+        assert!(!f.seen_at(Vec2::new(70.0, 50.0)), "behind the wall");
+        assert!(f.sees(&[e], Vec2::new(55.0, 50.0), 1.8));
+        assert!(!f.sees(&[e], Vec2::new(70.0, 50.0), 1.8), "the man behind the wall");
+        // The eye walks away: the cells stay explored but are no longer seen.
+        f.look(&[Eye { pos: Vec2::new(10.0, 10.0), y: 1.5, r: 5.0 }], true);
+        assert!(!f.seen_at(Vec2::new(58.0, 50.0)) && f.explored(Vec2::new(58.0, 50.0)));
+    }
+
+    #[test]
+    fn the_fog_off_sees_and_knows_everything() {
+        let mut f = flat(40.0);
+        f.look(&[], false);
+        assert!(f.seen_at(Vec2::new(39.0, 39.0)) && f.explored(Vec2::new(1.0, 39.0)));
+    }
+
+    #[test]
+    fn a_pocket_mostly_known_counts_as_known() {
+        let mut f = flat(20.0);
+        let g = f.g;
+        for i in 0..g * g {
+            f.exp_t[i] = 1;
+        }
+        let hole = 5 + g * 5;
+        f.exp_t[hole] = 0;
+        f.look(&[], true);
+        assert_eq!(f.exp_t[hole], 1);
+    }
+
+    #[test]
+    fn vis_eases_toward_what_is_seen() {
+        let mut f = flat(40.0);
+        let e = Eye { pos: Vec2::new(20.0, 20.0), y: 1.5, r: 8.0 };
+        f.look(&[e], true);
+        let c = f.cell(Vec2::new(20.0, 20.0));
+        assert!((f.vis[c] - 0.6).abs() < 1e-6);
+        f.look(&[e], true);
+        assert!((f.vis[c] - 0.84).abs() < 1e-6);
+    }
+}

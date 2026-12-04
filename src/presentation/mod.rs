@@ -11,6 +11,11 @@ pub mod pieces_view;
 pub mod squad_view;
 pub mod tank_view;
 pub mod voxel_render;
+pub mod paint;
+pub mod interface;
+pub mod minimap;
+pub mod tankscreen;
+pub mod workshop;
 
 use std::{fmt::Write as _, fs};
 
@@ -115,6 +120,7 @@ impl Plugin for PresentationPlugin {
             .add_systems(Update, (debris_view::draw_debris, fx_view::draw_fx))
             .add_systems(Update, (hud::update_hud, hud::draw_battle, hud::end_of_mission))
             .add_systems(Last, hud::drive_mission_run)
+            .add_plugins(interface::InterfacePlugin)
             .init_resource::<ai_view::AiDebug>()
             .add_systems(Update, (ai_view::toggle_ai_debug, ai_view::draw_ai))
             .add_systems(Last, ai_view::drive_ai_run)
@@ -132,7 +138,7 @@ impl Plugin for PresentationPlugin {
 
 /// Marks the overlay's text.
 #[derive(Component)]
-struct OverlayText;
+pub struct OverlayText;
 
 fn spawn_overlay(mut commands: Commands, cfg: Res<GameConfig>) {
     let c = cfg.overlay.color;
@@ -236,7 +242,7 @@ fn report_shots(
         RunMode::Play => return,
         RunMode::Smoke { frames } => *frames,
         RunMode::Shot { at, .. } => *at,
-        RunMode::Collapse { .. } | RunMode::Squad { .. } | RunMode::Mission { .. } | RunMode::Fx { .. } | RunMode::Ai { .. } | RunMode::Map { .. } => return,
+        RunMode::Collapse { .. } | RunMode::Squad { .. } | RunMode::Mission { .. } | RunMode::Fx { .. } | RunMode::Ai { .. } | RunMode::Map { .. } | RunMode::Hud { .. } => return,
     };
     // Once, on the run's last frame (the frame counter may tick before or after this system in Last).
     if frames.0 >= last && !*done {

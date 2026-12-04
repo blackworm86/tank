@@ -614,6 +614,29 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   `saves/run.toml` (`--run`; ogni settore riparte con il suo seme). Missioni in `data/base/missions.toml`. Prova:
   `--campaign <dir>` gira da sola, viaggia, rilegge il salvataggio uguale e scatta
   `porting-campagna-a-regione.png` e `-a-settore.png`.
+- **Interfaccia (fasi 4 e 5, 2026-12-04)**: l'interfaccia del JS a 35266ce (hud.js, fog.js, tacmap.js, loadout.js,
+  tankscreen.js, workshop.js) tradotta da vicino. Prova: `cargo run --features dev -- --hud <cartella>`, cinque foto
+  `production/qa/evidence/porting-interfaccia-*.png`; 2,9 ms medi, p99 4,6 ms.
+  - **La scelta**: Bevy UI e non un overlay 2D. Uno strato "a pennello" (`src/presentation/paint.rs`) ripete le
+    chiamate del canvas JS (riquadri arrotondati, testo, linee, bottoni) ogni frame su nodi UI tenuti in un pool e
+    riscritti solo se cambiano: angoli arrotondati, testo, ritagli e clic vengono da Bevy, il codice resta riga per riga
+    quello del JS. Testo in Fira Sans (OFL, `assets/fonts/`): il font di Bevy non ha le lettere accentate. Allineamento
+    a destra e al centro con `UiTransform` in percentuale, perché `Justify` allinea le righe nel blocco, non nel nodo.
+  - **(a) HUD**: pannello del carro (integrità, arma, colpi, Tab, andatura), STATO CARRO, schede delle squadre, tracce
+    radio, testi a galla (+rottami, soppresso, inchiodato), icone e barre sulle unità, guida F1, errore in basso con
+    file e riga. Il pannello di sviluppo resta, in basso, con F2.
+  - **(b) Minimappa e nebbia**: minimappa ottagonale in alto a destra con il cono della vista, l'uscita e la sua
+    distanza; mappa del settore con G. Nebbia a celle di 2 m vista dagli occhi del carro e degli uomini nel raggio
+    radio, con la memoria dell'esplorato: i predoni non visti non si disegnano.
+  - **(c) Schermata del carro (K)**: 9 sistemi standard attorno al carro visto dall'alto (lo showcase 3D arriva con i
+    modelli), arma e colpi a sinistra, slot avanzati a destra, scheda del dettaglio. `src/systems/loadout.rs` (Rust
+    puro, 10 test) applica livelli e sistemi ai numeri del carro in `GameConfig`.
+  - **(d) Officina (O)**: scheda Mezzo (la schermata del carro che compra e monta, magazzino e due sistemi in vendita),
+    scheda Riparazioni. I rottami sono uno stub, `loadout::Scrap`, finché la campagna porta il suo
+    `campaign::economy::Scrap` (stessa forma); `Loadout` è serializzabile per il salvataggio della campagna.
+  - **Non ancora**: danni ai componenti ed equipaggio, calore della coassiale, posture, gradi, mestieri, formazione,
+    presidio, coperchio 3D della nebbia, radar, effetti dei sistemi attivi, armi pesanti, scheda Caserma, showcase 3D.
+  - **Da sistemare a parte**: `tests/content.rs` `a_rule_in_both_places…` fallisce già su 35266ce.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre
