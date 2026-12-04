@@ -38,7 +38,10 @@ use crate::{
     },
     world::VoxelMap,
 };
-use crate::systems::hittable::{HitSet, Hittable, HittablePlugin};
+use crate::systems::{
+    hittable::{HitSet, Hittable, HittablePlugin},
+    obstacles::{Blockers, Over},
+};
 use drive::{Ask, Drive, DriveRules, Hull, Other};
 
 /// The Horde's vehicle kinds, in the JS's order (`GAL_VEH`).
@@ -377,7 +380,7 @@ fn on_ground(nav: &NavGrid, p: Vec2, rad: f32) -> bool {
 
 /// The vehicles asked for are set down: each on a spot near its point where its whole hull fits, facing its first
 /// waypoint, on the ground and not on a roof.
-pub fn spawn_asked(content: Option<Res<Content>>, map: Option<Res<VoxelMap>>, mut fleet: ResMut<Fleet>, battle: Option<Res<Battle>>, inf: Option<Res<Infantry>>) {
+pub fn spawn_asked(content: Option<Res<Content>>, map: Option<Res<VoxelMap>>, mut fleet: ResMut<Fleet>, battle: Option<Res<Battle>>, inf: Option<Res<Infantry>>, blockers: Option<Res<Blockers>>) {
     if fleet.asked.is_empty() {
         return;
     }
@@ -402,7 +405,7 @@ pub fn spawn_asked(content: Option<Res<Content>>, map: Option<Res<VoxelMap>>, mu
             let a = fleet.roll() * std::f32::consts::TAU;
             let rr = s.spread * 0.5 * fleet.roll() + i as f32 * 0.4;
             let p = s.at + Vec2::new(a.sin(), a.cos()) * rr;
-            if drive::fits(&*map, &r, p, p, 0.0, def.rad) && on_ground(&inf.nav, p, def.rad) && taken.iter().all(|o| o.pos.distance(p) > o.rad + def.rad + 0.5) {
+            if drive::fits(&Over(&*map, blockers.as_deref()), &r, p, p, 0.0, def.rad) && on_ground(&inf.nav, p, def.rad) && taken.iter().all(|o| o.pos.distance(p) > o.rad + def.rad + 0.5) {
                 spot = Some(p);
                 break;
             }
@@ -510,7 +513,17 @@ pub fn think(time: Res<Time>, cfg: Res<GameConfig>, mut fleet: ResMut<Fleet>, ba
 
 /// Each frame the vehicles drive, push apart where their hulls overlap, and shove the men out from under them.
 #[allow(clippy::too_many_arguments)]
-pub fn drive_all(time: Res<Time>, cfg: Res<GameConfig>, mut fleet: ResMut<Fleet>, map: Option<Res<VoxelMap>>, battle: Option<Res<Battle>>, inf: Option<ResMut<Infantry>>, mission: Option<Res<Mission>>, content: Option<Res<Content>>, tanks: Query<&Tank>) {
+pub fn drive_all(
+    time: Res<Time>,
+    cfg: Res<GameConfig>,
+    mut fleet: ResMut<Fleet>,
+    (map, blockers): (Option<Res<VoxelMap>>, Option<Res<Blockers>>),
+    battle: Option<Res<Battle>>,
+    inf: Option<ResMut<Infantry>>,
+    mission: Option<Res<Mission>>,
+    content: Option<Res<Content>>,
+    tanks: Query<&Tank>,
+) {
     let (Some(map), Some(b), Some(mut inf), Some(m), Some(c)) = (map, battle, inf, mission, content) else { return };
     if fleet.vehs.is_empty() || m.outcome != Outcome::Playing {
         return;
@@ -536,7 +549,8 @@ pub fn drive_all(time: Res<Time>, cfg: Res<GameConfig>, mut fleet: ResMut<Fleet>
         let slow = fleet.arm.as_ref().map_or(1.0, |a| fleet.vehs[i].hit.comps.speed_k(a, now));
         let hull = Hull { top: def.speed * slow, turn: def.hull_turn_move.unwrap_or((hull_turn * 1.4).max(60.0)).to_radians(), tracked: def.tracked() };
         let v = &mut fleet.vehs[i];
-        let (ask, back) = drive::drive_along(&*map, &r, &mut v.d, hull, &all, dt);
+        // the map's obstacles that block stand on the ground as walls (porting-mappe, src/systems/obstacles.rs)
+        let (ask, back) = drive::drive_along(&Over(&*map, blockers.as_deref()), &r, &mut v.d, hull, &all, dt);
         let w = if ask == Ask::Repath || ask == Ask::RepathNear { ways(&c, &all) } else { Ways::default() };
         if let Some(id) = back {
             backs.push(id);
@@ -588,7 +602,7 @@ pub fn drive_all(time: Res<Time>, cfg: Res<GameConfig>, mut fleet: ResMut<Fleet>
             let u = if d > 0.01 { dv / d } else { Vec2::new((a.d.id as f32).sin(), (a.d.id as f32).cos()) };
             let share = if o.tank { 1.0 } else { 0.5 };
             let np = a.d.pos + u * (ov * share).min(0.15);
-            if drive::can_go(&*map, &r, a.d.pos, np) {
+            if drive::can_go(&Over(&*map, blockers.as_deref()), &r, a.d.pos, np) {
                 a.d.pos = np;
             }
         }
@@ -622,7 +636,7 @@ impl Plugin for HordePlugin {
             .init_resource::<fire::Volley>()
             .add_systems(Update, (spawn_asked, think, drive_all, fire::aim_fire).chain().before(HitSet::Relay))
             .add_systems(FixedUpdate, fire::fly_rounds)
-            .add_systems(Update, (hit::take_hits.in_set(HitSet::Take), view::sync, view::rounds).chain());
+            .add_systems(Update, (hit::take_hits.in_set(HitSet::Take), hit::crush_props, view::sync, view::rounds).chain());
     }
 }
 
