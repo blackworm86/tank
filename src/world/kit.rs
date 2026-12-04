@@ -1,0 +1,1303 @@
+//! The big maps' built things and their layouts (porting phase 9c; js/biomes.js, js/structs.js `fineCylinder`,
+//! `fineCar`, js/world.js `buildRuin`, `rockOutcrop`, `wgScatter`, js/content/base/lands.js @35266ce), on the fine grid
+//! of [`super::fine`] through the plan of [`super::plot`]:
+//!
+//! - **B1** the city's fabric: lots 20 × 12 m ringed by sidewalks with their kerbs, between carriageways of asphalt
+//!   broken in patches; a village's houses each on its plot behind a wall or a fence, a farm's yard fenced;
+//! - **B2** row houses in terraces (shops, shutters), blocks of flats (masonry or a frame, a tower or two a map), a
+//!   village church and its bell tower, a warehouse on steel trusses;
+//! - **B7** dumpsters and burnt-out wrecks in the streets;
+//! - **B9** things at true size: pylons 22 m tall on a power line, a water tower's legs 9 m, a fuel tank 6 m across,
+//!   containers 6 × 2.5 m;
+//! - the layouts: open land with huts, farms, villages, the ruined city; lone ruins, an industrial zone, rock
+//!   outcrops, wrecks.
+//!
+//! Left out until their phase or their system: the roads (9d: the petrol station by the main road, the hedgehogs and
+//! the power poles along the roads, the dirt tracks), the props (lamps, barrels, signs, wells' buckets), the wires
+//! (a line drawn between supports), the faction's settlement (the campaign's).
+// The JS's 6.28 and 3.14 are its own values, not TAU and PI: the same numbers make the same maps.
+#![allow(clippy::approx_constant)]
+
+use std::f64::consts::PI;
+
+use super::{
+    fine::{Fine, fm, jround},
+    house::{self, House, Lived, Roof, Shape},
+    noise::{fbm, hash2, vnoise},
+    plot::{Area, Find, Plot, Score},
+};
+
+/// Punches a hole of radius `r` in structure `s` round world point c (js `fhole`), drawing from the plan's rng.
+fn hole(p: &mut Plot, s: usize, c: [f64; 3], r: f64) {
+    let mut rng = p.rng.clone();
+    p.structs[s].fhole(c[0], c[1], c[2], r, &mut rng);
+    p.rng = rng;
+}
+
+/// An upright cylinder on the fine grid (js/structs.js `fineCylinder`): a round shell half a metre thick on a solid
+/// floor, a band of `band` every 4 m, a cone cap of `cap`, centred on (cx + 0.5, cz + 0.5); in `into` (a water tower's
+/// tank on its legs) or a new structure. Returns the structure.
+#[allow(clippy::too_many_arguments)]
+pub fn fine_cylinder(p: &mut Plot, cx: f64, cz: f64, r: f64, g: f64, h: f64, m: u8, band: Option<u8>, cap: Option<u8>, into: Option<usize>) -> usize {
+    let f = f64::from(p.f);
+    let rr_box = r.ceil() as i32 + 1;
+    let cap_h = if cap.is_some() { r.ceil() } else { 0.0 };
+    let s = match into {
+        Some(s) => s,
+        None => p.obj_struct("cisterna", cx.floor() as i32 - rr_box, cz.floor() as i32 - rr_box, 2 * rr_box + 2, 2 * rr_box + 2, g.floor() as i32, (h + cap_h).ceil() as i32 + 1),
+    };
+    let (mb, mc) = (band.unwrap_or(m), cap.unwrap_or(m));
+    let (ox, oz, rr, th) = (cx + 0.5, cz + 0.5, r + 0.35, 0.5);
+    let (sx, sz, x0, z0) = (p.structs[s].sx, p.structs[s].sz, p.structs[s].x0, p.structs[s].z0);
+    let top = ((h + cap_h) * f).ceil() as i32;
+    for fy in 0..top {
+        let fyf = f64::from(fy);
+        for fz in 0..sz {
+            for fx in 0..sx {
+                let (x, z) = (f64::from(x0) + (f64::from(fx) + 0.5) / f, f64::from(z0) + (f64::from(fz) + 0.5) / f);
+                let d = (x - ox).hypot(z - oz);
+                let mut mm = 0;
+                if fyf < h * f {
+                    if d <= rr && (fyf < th * f || d > rr - th) {
+                        mm = if band.is_some() && (fyf / f).floor() as i32 % 4 == 3 { mb } else { m };
+                    }
+                } else {
+                    let rc = rr * (1.0 - (fyf - h * f) / (cap_h * f));
+                    if d <= rc && d > rc - th * 1.6 {
+                        mm = mc;
+                    }
+                }
+                if mm != 0 {
+                    p.fput(x, g + (fyf + 0.5) / f, z, mm);
+                }
+            }
+        }
+    }
+    s
+}
+
+/// A wrecked car on the fine grid, 4 × 2 m from (x, z) (along x when `ax`): a body rusted through in places, the
+/// wheels' hubs, a cab of pillars and a roof with the glass gone (js/structs.js `fineCar`).
+pub fn fine_car(p: &mut Plot, x: i32, z: i32, g: i32, ax: bool, body: u8) {
+    let f = p.f;
+    p.obj_struct("relitto", x, z, if ax { 4 } else { 2 }, if ax { 2 } else { 4 }, g, 3);
+    let (l_f, w_f) = (4 * f, 2 * f);
+    let ns = (p.r() * 9999.0).floor() as i32;
+    let (c0, c1) = (jround(f64::from(l_f) * 0.3), jround(f64::from(l_f) * 0.72));
+    let cab_h = jround(f64::from(f) * 0.75);
+    let wb = [jround(f64::from(l_f) * 0.12), jround(f64::from(l_f) * 0.25)];
+    let wf = [jround(f64::from(l_f) * 0.72), jround(f64::from(l_f) * 0.85)];
+    let ff = f64::from(f);
+    for l in 0..l_f {
+        for w in 0..w_f {
+            for y in 0..=f + cab_h {
+                let mut m = 0;
+                if y == 0 && ((l >= wb[0] && l <= wb[1]) || (l >= wf[0] && l <= wf[1])) && (w == 0 || w == w_f - 1) {
+                    m = if hash2(l, w, ns + 5) < 0.5 { fm::RUST } else { 0 };
+                } else if y >= 1 && y <= f {
+                    let surf = w == 0 || w == w_f - 1 || y == f || l == 0 || l == l_f - 1;
+                    let gone = ((l == 0 || l == l_f - 1) && y == f) || (surf && hash2(l * 3 + y, w * 7 + y, ns) < 0.14);
+                    m = if gone { 0 } else { body };
+                } else if y > f && l >= c0 && l < c1 && w >= 1 && w < w_f - 1 && (y == f + cab_h || l == c0 || l == c1 - 1 || l == (c0 + c1) >> 1) {
+                    m = body;
+                }
+                if m != 0 {
+                    let (a, b) = if ax { (l, w) } else { (w, l) };
+                    p.fput(f64::from(x) + (f64::from(a) + 0.5) / ff, f64::from(g) + (f64::from(y) + 0.5) / ff, f64::from(z) + (f64::from(b) + 0.5) / ff, m);
+                }
+            }
+        }
+    }
+}
+
+/// A farmhouse: plastered walls, a tiled pitched roof with a chimney.
+pub fn farmhouse(p: &mut Plot, x: i32, z: i32, g: i32, face: [f64; 2]) {
+    let wall = if p.r() < 0.6 { fm::PLAST } else { fm::BRICK };
+    let floors = if p.r() < 0.5 { 2 } else { 1 };
+    let o = House { name: "fattoria", lived: Some(Lived::Folk), wall, corner: Some(fm::BRICK), roof: Roof::Gable, roof_t: Some(fm::TILE), chimney: true, floors, face, ..Default::default() };
+    house::build(p, x, z, 6, 5, g, &o);
+}
+
+/// A barn: plank walls, a big door on a short side, a metal pitched roof, hay bales by it.
+pub fn barn(p: &mut Plot, x: i32, z: i32, g: i32, face: [f64; 2]) {
+    let o = House {
+        name: "fienile",
+        lived: Some(Lived::Folk),
+        wall: fm::WOOD,
+        corner: Some(fm::WOOD),
+        roof: Roof::Gable,
+        roof_t: Some(fm::METAL),
+        win: false,
+        door_w: 2,
+        door_h: 3.0,
+        face,
+        ..Default::default()
+    };
+    house::build(p, x, z, 7, 9, g, &o);
+    for k in 0..3 {
+        p.put(x - 2, g, z + 2 + k * 2, fm::HAY);
+        if k != 1 {
+            p.put(x - 2, g + 1, z + 2 + k * 2, fm::HAY);
+        }
+    }
+}
+
+/// A grain silo: a tall ribbed cylinder with a cone cap, its ladder, a hole or two.
+pub fn silo(p: &mut Plot, x: i32, z: i32, g: i32) {
+    let s = fine_cylinder(p, f64::from(x), f64::from(z), 2.2, f64::from(g), 9.0, fm::METAL, Some(fm::STRIPE), Some(fm::METAL), None);
+    let (ox, oz, r) = (f64::from(x) + 0.5, f64::from(z) + 0.5, 2.55);
+    let a = (p.r() * 4.0).floor() * PI / 2.0;
+    let (dx, dz) = (a.cos().round(), a.sin().round());
+    let (lx, lz) = (ox + dx * (r + 0.15), oz + dz * (r + 0.15));
+    let (px, pz) = (-dz, dx);
+    let g = f64::from(g);
+    let st = &mut p.structs[s];
+    for sv in [-0.3, 0.3] {
+        st.fbox(lx + px * sv - 0.12, g + 0.5, lz + pz * sv - 0.12, lx + px * sv + 0.13, g + 9.5, lz + pz * sv + 0.13, fm::RUST);
+    }
+    let mut yy = g + 0.75;
+    while yy < g + 9.5 {
+        st.fbox(lx - px.abs() * 0.3 - 0.12, yy, lz - pz.abs() * 0.3 - 0.12, lx + px.abs() * 0.3 + 0.13, yy + 0.25, lz + pz.abs() * 0.3 + 0.13, fm::RUST);
+        yy += 0.5;
+    }
+    let n = 1 + (p.r() * 3.0).floor() as i32;
+    for _ in 0..n {
+        let (b, y, hr) = (p.r() * 6.28, g + 1.5 + p.r() * 7.0, 0.3 + p.r() * 0.45);
+        hole(p, s, [ox + b.cos() * r, y, oz + b.sin() * r], hr);
+    }
+    if p.r() < 0.5 {
+        let b = p.r() * 6.28;
+        hole(p, s, [ox + b.cos() * 1.4, g + 10.0, oz + b.sin() * 1.4], 0.9);
+    }
+}
+
+/// A water tower (B9: at true size): four legs braced in three bays, a deck, the tank on top; a rusty steel frame in
+/// an industrial zone (js/biomes.js `waterTower`).
+pub fn water_tower(p: &mut Plot, x: i32, z: i32, g: i32, steel: bool) {
+    let top = f64::from(g) + p.cfg.wtower_h;
+    let s = p.obj_struct("torre dell'acqua", x - 1, z - 1, 6, 6, g, (top - f64::from(g)).ceil() as i32 + 8);
+    let wm = if steel { fm::RUST } else { fm::WOOD };
+    let (xf, zf, gf) = (f64::from(x), f64::from(z), f64::from(g));
+    let rings = [gf + 2.5, gf + (top - gf) * 0.55, top - 0.75];
+    let legs = [[xf + 0.25, zf + 0.25], [xf + 3.75, zf + 0.25], [xf + 3.75, zf + 3.75], [xf + 0.25, zf + 3.75]];
+    for [a, b] in legs {
+        p.structs[s].fbox(a - 0.25, gf, b - 0.25, a + 0.25, top, b + 0.25, wm);
+    }
+    for i in 0..4 {
+        let ([a, b], [c, d]) = (legs[i], legs[(i + 1) % 4]);
+        for ry in rings {
+            p.structs[s].fbox(a.min(c) - 0.125, ry, b.min(d) - 0.125, a.max(c) + 0.125, ry + 0.25, b.max(d) + 0.125, wm);
+        }
+        for k in 0..rings.len() - 1 {
+            let (r0, r1) = (rings[k], rings[k + 1]);
+            if p.r() < 0.75 {
+                p.structs[s].fbeam(a, r0 + 0.25, b, c, r1, d, 0.25, wm);
+            } else {
+                p.structs[s].fbeam(a, r0 + 0.25, b, (a + c) / 2.0, r0 + 0.25, (b + d) / 2.0, 0.25, wm);
+            }
+            p.structs[s].fbeam(c, r0 + 0.25, d, a, r1, b, 0.25, wm);
+        }
+    }
+    p.structs[s].fbox(xf - 0.25, top, zf - 0.25, xf + 4.25, top + 0.5, zf + 4.25, wm);
+    let mut y = gf + 0.5;
+    while y < top {
+        p.structs[s].fbox(xf + 3.75, y, zf + 1.75, xf + 4.25, y + 0.25, zf + 2.25, fm::RUST);
+        y += 0.5;
+    }
+    fine_cylinder(p, xf + 1.5, zf + 1.5, 1.9, top + 0.5, 3.5, if steel { fm::STRIPE } else { fm::METAL }, None, Some(fm::RUST), Some(s));
+    let n = (p.r() * 3.0).floor() as i32;
+    for _ in 0..n {
+        let (b, hy, hr) = (p.r() * 6.28, top + 1.2 + p.r() * 1.8, 0.25 + p.r() * 0.3);
+        hole(p, s, [xf + 2.0 + b.cos() * 2.2, hy, zf + 2.0 + b.sin() * 2.2], hr);
+    }
+}
+
+/// A village church: a plastered nave with a tiled roof.
+pub fn church(p: &mut Plot, x: i32, z: i32, g: i32) {
+    let o = House {
+        name: "chiesa",
+        wall: fm::PLAST,
+        corner: Some(fm::CONC),
+        floors: 2,
+        roof: Roof::Gable,
+        roof_t: Some(fm::TILE),
+        door_w: 2,
+        door_h: 3.0,
+        face: [0.0, 1.0],
+        ..Default::default()
+    };
+    house::build(p, x, z, 6, 10, g, &o);
+}
+
+/// B2: a village church's bell tower, 3 × 3 m and `bell_h` tall: masonry, concrete quoins and courses, the belfry's
+/// arched openings, the bell on its beam, a pyramid roof of tiles and a cross (js/biomes.js `belltower`).
+pub fn belltower(p: &mut Plot, x: i32, z: i32, g: i32) {
+    let hh = p.cfg.bell_h;
+    let s = p.obj_struct("campanile", x, z, 3, 3, g, hh.ceil() as i32 + 4);
+    let m = if p.r() < 0.6 { fm::BRICK } else { fm::PLAST };
+    let (x, z, g) = (f64::from(x), f64::from(z), f64::from(g));
+    let st = &mut p.structs[s];
+    st.fbox(x, g, z, x + 3.0, g + hh, z + 3.0, m);
+    let mut y = 4.0;
+    while y < hh - 3.0 {
+        st.fbox(x, g + y, z, x + 3.0, g + y + 0.25, z + 3.0, fm::CONC);
+        y += 4.0;
+    }
+    for [a, b] in [[0.0, 0.0], [2.5, 0.0], [0.0, 2.5], [2.5, 2.5]] {
+        st.fbox(x + a, g, z + b, x + a + 0.5, g + hh, z + b + 0.5, fm::CONC);
+    }
+    st.fbox(x, g + hh - 3.25, z, x + 3.0, g + hh - 3.0, z + 3.0, fm::CONC);
+    st.fbox(x, g + hh - 0.25, z, x + 3.0, g + hh, z + 3.0, fm::CONC);
+    st.fbox(x + 0.5, g + 0.25, z + 0.5, x + 2.5, g + hh - 0.25, z + 2.5, 0);
+    st.fbox(x + 1.0, g + 0.25, z + 2.5, x + 2.0, g + 2.5, z + 3.0, 0);
+    st.fbox(x + 1.0, g + hh - 3.0, z, x + 2.0, g + hh - 1.0, z + 3.0, 0);
+    st.fbox(x, g + hh - 3.0, z + 1.0, x + 3.0, g + hh - 1.0, z + 2.0, 0);
+    st.fbox(x + 1.25, g + hh - 1.0, z, x + 1.75, g + hh - 0.75, z + 3.0, 0);
+    st.fbox(x, g + hh - 1.0, z + 1.25, x + 3.0, g + hh - 0.75, z + 1.75, 0);
+    st.fbox(x + 0.5, g + hh - 1.25, z + 1.375, x + 2.5, g + hh - 1.0, z + 1.625, fm::BEAM);
+    st.fbox(x + 1.125, g + hh - 2.25, z + 1.125, x + 1.875, g + hh - 1.25, z + 1.875, fm::RUST);
+    for k in 0..6 {
+        let i = f64::from(k) * 0.25;
+        st.fbox(x + i, g + hh + f64::from(k) * 0.25, z + i, x + 3.0 - i, g + hh + f64::from(k + 1) * 0.25, z + 3.0 - i, fm::TILE);
+    }
+    st.fbox(x + 1.375, g + hh + 1.5, z + 1.375, x + 1.625, g + hh + 3.0, z + 1.625, fm::RUST);
+    st.fbox(x + 1.125, g + hh + 2.25, z + 1.375, x + 1.875, g + hh + 2.5, z + 1.625, fm::RUST);
+    if p.r() < p.cfg.struct_ruin {
+        let (a, y) = (p.r() * 6.28, 3.0 + p.r() * (hh - 7.0));
+        let f = f64::from(p.f);
+        let r = f * (0.7 + p.r() * 0.6);
+        p.structs[s].carve_sphere((1.5 + a.cos() * 1.5) * f, y * f, (1.5 + a.sin() * 1.5) * f, r, true);
+    }
+}
+
+/// A desert hut: adobe walls, a flat roof with a low parapet.
+pub fn adobe_hut(p: &mut Plot, x: i32, z: i32, g: i32, face: [f64; 2]) {
+    let w = 4 + (p.r() * 3.0).floor() as i32;
+    let d = 4 + (p.r() * 2.0).floor() as i32;
+    house::build(p, x, z, w, d, g, &House { name: "capanna", wall: fm::ADOBE, roof: Roof::Flat, face, ..Default::default() });
+}
+
+/// A tin shack: corrugated walls and roof.
+pub fn shack(p: &mut Plot, x: i32, z: i32, g: i32, face: [f64; 2]) {
+    let o = House { name: "baracca", wall: fm::METAL, corner: Some(fm::RUST), roof: Roof::Shed, roof_t: Some(fm::RUST), face, ..Default::default() };
+    house::build(p, x, z, 5, 4, g, &o);
+}
+
+/// Fills a box in the frame of a long thing (a container, a dumpster): `l` along it, `w` across, `ax` along x.
+#[allow(clippy::too_many_arguments)]
+fn frame_box(st: &mut Fine, ax: bool, x: f64, z: f64, l0: f64, y0: f64, w0: f64, l1: f64, y1: f64, w1: f64, m: u8) {
+    if ax {
+        st.fbox(x + l0, y0, z + w0, x + l1, y1, z + w1, m);
+    } else {
+        st.fbox(x + w0, y0, z + l0, x + w1, y1, z + l1, m);
+    }
+}
+
+/// A shipping container, 6 × 2.5 m (along x when `ax`), 2.5 m tall, hollow with one end open; `stack`: a second on
+/// top (js/biomes.js `container`).
+pub fn container(p: &mut Plot, x: i32, z: i32, g: i32, ax: bool, stack: bool) {
+    let (l, wd, hh) = (6.0, 2.5, 2.5);
+    let n = if stack { 2 } else { 1 };
+    let (sw, sd) = if ax { (6, 3) } else { (3, 6) };
+    let s = p.obj_struct("container", x, z, sw, sd, g, (hh * f64::from(n)) as i32 + 1);
+    let (xf, zf) = (f64::from(x), f64::from(z));
+    for k in 0..n {
+        let m = [fm::RUST, fm::RAID, fm::METAL, fm::STRIPE, fm::METAL][(p.r() * 5.0).floor() as usize];
+        let y = f64::from(g) + f64::from(k) * hh;
+        let open = k == 0;
+        {
+            let st = &mut p.structs[s];
+            frame_box(st, ax, xf, zf, 0.0, y, 0.0, l, y + hh, wd, m);
+            frame_box(st, ax, xf, zf, 0.5, y + 0.25, 0.5, l - if open { 0.0 } else { 0.5 }, y + hh - 0.5, wd - 0.5, 0);
+            let mut li = 0.25;
+            while li < l - 0.25 {
+                frame_box(st, ax, xf, zf, li, y + 0.25, 0.0, li + 0.25, y + hh - 0.25, 0.25, 0);
+                frame_box(st, ax, xf, zf, li, y + 0.25, wd - 0.25, li + 0.25, y + hh - 0.25, wd, 0);
+                li += 0.5;
+            }
+            for [l0, w0] in [[0.0, 0.0], [l - 0.25, 0.0], [0.0, wd - 0.25], [l - 0.25, wd - 0.25]] {
+                frame_box(st, ax, xf, zf, l0, y, w0, l0 + 0.25, y + hh, w0 + 0.25, fm::RUST);
+            }
+            frame_box(st, ax, xf, zf, 0.0, y, 0.0, l, y + 0.25, wd, fm::RUST);
+        }
+        if open {
+            let v = p.r();
+            let st = &mut p.structs[s];
+            if v < 0.45 {
+                frame_box(st, ax, xf, zf, l - 0.25, y + 0.25, 0.25, l, y + hh - 0.25, 1.0, m);
+                frame_box(st, ax, xf, zf, l - 0.25, y + 0.25, 0.5, l, y + hh - 0.25, 0.75, fm::RUST);
+            } else if v < 0.7 {
+                frame_box(st, ax, xf, zf, l - 1.0, y + 0.25, wd - 0.5, l - 0.25, y + hh - 0.5, wd - 0.25, m);
+            }
+        } else {
+            frame_box(&mut p.structs[s], ax, xf, zf, l - 0.25, y + 0.5, 0.75, l, y + hh - 0.5, 1.0, fm::RUST);
+        }
+        let holes = if p.r() < 0.6 { 1 + (p.r() * 2.0).floor() as i32 } else { 0 };
+        for _ in 0..holes {
+            let li = 0.8 + p.r() * (l - 1.6);
+            let side = if p.r() < 0.5 { 0.12 } else { wd - 0.12 };
+            let yy = y + 0.6 + p.r() * (hh - 1.2);
+            let hr = 0.25 + p.r() * 0.3;
+            let c = if ax { [xf + li, yy, zf + side] } else { [xf + side, yy, zf + li] };
+            hole(p, s, c, hr);
+        }
+        if p.r() < 0.5 {
+            let li = 1.0 + (p.r() * 3.0).floor();
+            let side = if p.r() < 0.5 { 0.0 } else { wd - 0.25 };
+            frame_box(&mut p.structs[s], ax, xf, zf, li, y + 0.75, side, li + 1.5, y + 1.75, side + 0.25, 0);
+        }
+    }
+}
+
+/// A power-line pylon (B9: at true size) `pylon_h` tall on a 4 × 4 m base: four steel legs leaning in, braced in rings
+/// every 4 m with a diagonal a face, two cross arms across the line with their insulators (js/biomes.js `pylon`).
+pub fn pylon(p: &mut Plot, x: i32, z: i32, g: i32, lx: f64, lz: f64) {
+    let hh = p.cfg.pylon_h;
+    let (cx, cz) = (f64::from(x) + 2.0, f64::from(z) + 2.0);
+    let rb = 6;
+    let s = p.obj_struct("traliccio", x + 2 - rb, z + 2 - rb, 2 * rb, 2 * rb, g, hh.ceil() as i32 + 3);
+    let m = fm::STEEL;
+    let (px, pz) = (-lz, lx);
+    let (xf, zf, gf) = (f64::from(x), f64::from(z), f64::from(g));
+    let foot = [[xf + 0.25, zf + 0.25], [xf + 3.75, zf + 0.25], [xf + 3.75, zf + 3.75], [xf + 0.25, zf + 3.75]];
+    let lean = |q: [f64; 2], k: f64| [q[0] + (cx - q[0]) * 0.55 * k, q[1] + (cz - q[1]) * 0.55 * k];
+    for q in foot {
+        let t = lean(q, 1.0);
+        p.structs[s].fbeam(q[0], gf, q[1], t[0], gf + hh, t[1], 0.5, m);
+    }
+    let (mut h0, mut zig) = (0.0, 0);
+    let mut h = 4.0;
+    while h < hh {
+        let r0: Vec<[f64; 2]> = foot.iter().map(|&q| lean(q, h0 / hh)).collect();
+        let r1: Vec<[f64; 2]> = foot.iter().map(|&q| lean(q, h / hh)).collect();
+        for i in 0..4 {
+            let (a, b, c, e) = (r1[i], r1[(i + 1) % 4], r0[i], r0[(i + 1) % 4]);
+            if p.r() > 0.08 {
+                p.structs[s].fbeam(a[0], gf + h, a[1], b[0], gf + h, b[1], 0.25, m);
+            }
+            if p.r() > 0.1 {
+                if (i + zig) % 2 == 1 {
+                    p.structs[s].fbeam(c[0], gf + h0, c[1], b[0], gf + h, b[1], 0.25, m);
+                } else {
+                    p.structs[s].fbeam(e[0], gf + h0, e[1], a[0], gf + h, a[1], 0.25, m);
+                }
+            }
+        }
+        h0 = h;
+        zig += 1;
+        h += 4.0;
+    }
+    let arm = |st: &mut Fine, y: f64, l: f64, cut: bool| {
+        let far = if cut { l * 0.45 } else { l };
+        st.fbeam(cx - px * l, y, cz - pz * l, cx + px * far, y, cz + pz * far, 0.25, m);
+        let sides: &[f64] = if cut { &[-1.0] } else { &[-1.0, 1.0] };
+        for &sv in sides {
+            let (ex, ez) = (cx + px * l * sv, cz + pz * l * sv);
+            st.fbeam(cx + px * 0.6 * sv, y + 1.5, cz + pz * 0.6 * sv, cx + px * l * 0.7 * sv, y, cz + pz * l * 0.7 * sv, 0.25, m);
+            st.fbox(ex - 0.125, y - 1.25, ez - 0.125, ex + 0.125, y, ez + 0.125, fm::GLASS);
+        }
+    };
+    let cut = p.r() < 0.25;
+    let st = &mut p.structs[s];
+    arm(st, gf + hh - 6.0, 4.5, false);
+    arm(st, gf + hh - 2.0, 3.5, cut);
+    st.fbeam(cx, gf + hh, cz, cx, gf + hh + 2.0, cz, 0.25, m);
+}
+
+/// A wall panel of a 1 m cell along x (`ax`) or z: from `a0` to `a1` along it, `t0` to `t1` across it.
+#[allow(clippy::too_many_arguments)]
+fn panel(st: &mut Fine, ax: bool, x: f64, z: f64, a0: f64, y0: f64, a1: f64, y1: f64, t0: f64, t1: f64, m: u8) {
+    if ax {
+        st.fbox(x + a0, y0, z + t0, x + a1, y1, z + t1, m);
+    } else {
+        st.fbox(x + t0, y0, z + a0, x + t1, y1, z + a1, m);
+    }
+}
+
+/// A perimeter wall `len` metres from (x0, z0) along x (`ax`) or z: half a metre thick, 2.5 m tall, a pillar every
+/// 3 m, broken down here and there (js/biomes.js `perimWall`).
+#[allow(clippy::too_many_arguments)]
+pub fn perim_wall(p: &mut Plot, x0: i32, z0: i32, len: i32, ax: bool, g: i32, m: u8) {
+    let s = p.obj_struct("muro", x0, z0, if ax { len } else { 1 }, if ax { 1 } else { len }, g, 4);
+    let gf = f64::from(g);
+    let st = &mut p.structs[s];
+    for k in 0..len {
+        let (x, z) = if ax { (x0 + k, z0) } else { (x0, z0 + k) };
+        let pil = k % 3 == 0;
+        let h = hash2(x, z, 91);
+        let (xf, zf) = (f64::from(x), f64::from(z));
+        if !pil && h < 0.12 {
+            let top = gf + 0.25 + (hash2(x, z, 92) * 2.0).floor() * 0.25;
+            panel(st, ax, xf, zf, 0.0, gf, 1.0, top, 0.25, 0.75, if m == fm::CONC { fm::RUBC } else { fm::RUBB });
+            if m == fm::CONC && hash2(x, z, 93) < 0.6 {
+                st.fbox(xf + 0.375, gf + 0.25, zf + 0.375, xf + 0.625, gf + 1.0, zf + 0.625, fm::RUST);
+            }
+            continue;
+        }
+        let top = if pil {
+            3.0
+        } else if h < 0.3 {
+            1.25 + (hash2(x, z, 94) * 3.0).floor() * 0.25
+        } else {
+            2.5
+        };
+        if pil {
+            st.fbox(xf, gf, zf, xf + 1.0, gf + top, zf + 1.0, fm::CONC);
+            if hash2(x, z, 95) < 0.7 {
+                st.fbox(xf, gf + top - 0.25, zf, xf + 1.0, gf + top, zf + 1.0, fm::RUBC);
+            }
+        } else {
+            panel(st, ax, xf, zf, 0.0, gf, 1.0, gf + top, 0.25, 0.75, m);
+            panel(st, ax, xf, zf, 0.0, gf, 1.0, gf + 0.25, 0.25, 0.75, if m == fm::BRICK { fm::CONC } else { fm::RUBC });
+            if top < 2.5 {
+                if m == fm::CONC && hash2(x, z, 96) < 0.5 {
+                    st.fbox(xf + 0.375, gf + top, zf + 0.375, xf + 0.625, gf + top + 0.5, zf + 0.625, fm::RUST);
+                }
+            } else if hash2(x, z, 97) < 0.5 {
+                panel(st, ax, xf, zf, 0.0, gf + top - 0.25, 1.0, gf + top, 0.25, 0.75, fm::RUBC);
+            }
+        }
+    }
+}
+
+/// A Czech hedgehog: three rusty steel beams crossed at the middle, 1.6 m tall (js/biomes.js `hedgehog`).
+pub fn hedgehog(p: &mut Plot, x: i32, z: i32, g: i32) {
+    let s = p.obj_struct("riccio", x - 1, z - 1, 3, 3, g, 3);
+    let (cx, cz, g) = (f64::from(x) + 0.5, f64::from(z) + 0.5, f64::from(g));
+    let st = &mut p.structs[s];
+    st.fbeam(cx - 0.9, g + 0.25, cz - 0.9, cx + 0.9, g + 1.6, cz + 0.9, 0.5, fm::RUST);
+    st.fbeam(cx + 0.9, g + 0.25, cz - 0.9, cx - 0.9, g + 1.6, cz + 0.9, 0.5, fm::RUST);
+    st.fbeam(cx, g + 0.25, cz + 1.1, cx, g + 1.6, cz - 1.1, 0.5, fm::RUST);
+    st.fbox(cx - 0.5, g, cz - 0.5, cx + 0.5, g + 1.0, cz + 0.5, fm::RUST);
+}
+
+/// B1: a plot's wall or fence, `len` metres from (x0, z0) along x (`ax`) or z, following the ground, a gap from
+/// `gap.0` to `gap.1` for the gate (js/biomes.js `plotFence`).
+#[allow(clippy::too_many_arguments)]
+pub fn plot_fence(p: &mut Plot, x0: i32, z0: i32, len: i32, ax: bool, wall: bool, gap: (i32, i32)) {
+    let mut cells = Vec::new();
+    let (mut lo, mut hi) = (i32::MAX, i32::MIN);
+    for k in 0..len {
+        if k >= gap.0 && k < gap.1 {
+            continue;
+        }
+        let (x, z) = if ax { (x0 + k, z0) } else { (x0, z0 + k) };
+        if !p.in_map(x, z) {
+            continue;
+        }
+        let i = p.idx(x, z);
+        let g = p.ground(x, z);
+        if g < 1 || p.sown[i] != 0 || p.road[i] != 0 || p.bld[i] || p.wet(i, g, 0.5) || p.stand[i] {
+            continue;
+        }
+        cells.push((k, x, z, g));
+        lo = lo.min(g);
+        hi = hi.max(g);
+    }
+    if cells.is_empty() {
+        return;
+    }
+    let s = p.obj_struct(if wall { "muro di cinta" } else { "staccionata" }, x0, z0, if ax { len } else { 1 }, if ax { 1 } else { len }, lo, hi - lo + 2);
+    let m = if !wall {
+        fm::WOOD
+    } else if p.r() < 0.5 {
+        fm::BRICK
+    } else {
+        fm::CONC
+    };
+    let ns = (p.r() * 9999.0).floor() as i32;
+    let st = &mut p.structs[s];
+    for (k, x, z, g) in cells {
+        let (xf, zf, gf) = (f64::from(x), f64::from(z), f64::from(g));
+        let h = hash2(x, z, ns);
+        if wall {
+            if h < 0.1 {
+                let top = gf + 0.25 + (hash2(x, z, ns + 1) * 2.0).floor() * 0.25;
+                panel(st, ax, xf, zf, 0.0, gf, 1.0, top, 0.25, 0.75, if m == fm::BRICK { fm::RUBB } else { fm::RUBC });
+                continue;
+            }
+            let top = if h < 0.22 { gf + 0.75 } else { gf + 1.25 };
+            panel(st, ax, xf, zf, 0.0, gf, 1.0, top - 0.25, 0.25, 0.75, m);
+            panel(st, ax, xf, zf, 0.0, top - 0.25, 1.0, top, 0.25, 0.75, fm::CONC);
+        } else {
+            if k % 2 == 0 {
+                panel(st, ax, xf, zf, 0.375, gf, 0.625, gf + 1.25, 0.375, 0.625, fm::WOOD);
+            }
+            if h > 0.15 {
+                panel(st, ax, xf, zf, 0.0, gf + 0.5, 1.0, gf + 0.75, 0.375, 0.625, fm::WOOD);
+            }
+            if hash2(x, z, ns + 3) > 0.15 {
+                panel(st, ax, xf, zf, 0.0, gf + 0.95, 1.0, gf + 1.2, 0.375, 0.625, fm::WOOD);
+            }
+            for (a, ai) in [(0.0, 0), (0.5, 1)] {
+                if hash2(x * 2 + ai, z, ns + 5) > 0.35 {
+                    panel(st, ax, xf, zf, a + 0.125, gf + 0.25, a + 0.375, gf + 1.125, 0.375, 0.625, fm::WOOD);
+                }
+            }
+        }
+    }
+}
+
+/// B1: a plot's enclosure, the ring of the box `w` × `d` from (x0, z0), its 2 m gate in the middle of the side toward
+/// `face` (js/biomes.js `plotRing`).
+#[allow(clippy::too_many_arguments)]
+pub fn plot_ring(p: &mut Plot, x0: i32, z0: i32, w: i32, d: i32, face: [f64; 2], wall: bool) {
+    let side = if face[0].abs() > face[1].abs() {
+        if face[0] > 0.0 { 'e' } else { 'w' }
+    } else if face[1] > 0.0 {
+        's'
+    } else {
+        'n'
+    };
+    let (gx, gz) = (w / 2 - 1, d / 2 - 2);
+    let gate = |sd: char, g0: i32| if side == sd { (g0, g0 + 2) } else { (-1, -1) };
+    plot_fence(p, x0, z0, w, true, wall, gate('n', gx));
+    plot_fence(p, x0, z0 + d - 1, w, true, wall, gate('s', gx));
+    plot_fence(p, x0, z0 + 1, d - 2, false, wall, gate('w', gz));
+    plot_fence(p, x0 + w - 1, z0 + 1, d - 2, false, wall, gate('e', gz));
+}
+
+/// B1: a sidewalk round a lot, a metre wide (the ring of the box `w` × `d` from (x0, z0)): slabs 25 cm thick, a
+/// concrete kerb along the street edge, a slab gone here and there (js/biomes.js `sidewalk`).
+pub fn sidewalk(p: &mut Plot, x0: i32, z0: i32, w: i32, d: i32) {
+    let mut cols = Vec::new();
+    let mut ring = Vec::new();
+    let (mut lo, mut hi) = (i32::MAX, i32::MIN);
+    for dz in 0..d {
+        for dx in 0..w {
+            if dx > 0 && dz > 0 && dx < w - 1 && dz < d - 1 {
+                continue;
+            }
+            let (x, z) = (x0 + dx, z0 + dz);
+            if !p.in_map(x, z) {
+                continue;
+            }
+            let i = p.idx(x, z);
+            let g = p.ground(x, z);
+            if g < 1 || p.wet(i, g, 0.5) || p.road[i] != 0 {
+                continue;
+            }
+            ring.push((dx, dz, x, z, g));
+            if p.sown[i] == 0 {
+                cols.push(i);
+            }
+            lo = lo.min(g);
+            hi = hi.max(g);
+        }
+    }
+    if ring.is_empty() {
+        return;
+    }
+    let s = p.new_struct("marciapiede", x0, z0, w, d, lo, hi - lo + 1, 0, Some(&cols));
+    p.structs[s].obj = true;
+    let f = p.f;
+    let ff = f64::from(f);
+    let pave_broken = p.cfg.pave_broken;
+    for (dx, dz, x, z, g) in ring {
+        for iz in 0..f {
+            for ix in 0..f {
+                let kerb = (dx == 0 && ix == 0) || (dx == w - 1 && ix == f - 1) || (dz == 0 && iz == 0) || (dz == d - 1 && iz == f - 1);
+                if !kerb && hash2((x * f + ix) >> 1, (z * f + iz) >> 1, 913) < pave_broken {
+                    continue;
+                }
+                let m = if kerb { fm::CONC } else { fm::PAVE };
+                p.fput(f64::from(x) + (f64::from(ix) + 0.5) / ff, f64::from(g) + 0.5 / ff, f64::from(z) + (f64::from(iz) + 0.5) / ff, m);
+            }
+        }
+    }
+}
+
+/// The wall, half a metre thick, that closes a metre's alley at the street (js/biomes.js `alleyWall`).
+#[allow(clippy::too_many_arguments)]
+pub fn alley_wall(p: &mut Plot, x: i32, z: i32, g: i32, ax: bool, off: f64, h: f64, m: u8) {
+    let (xf, zf, gf) = (f64::from(x), f64::from(z), f64::from(g));
+    for ia in 0..4 {
+        let a = 0.125 + f64::from(ia) * 0.25;
+        for ib in 0..2 {
+            let b = 0.125 + f64::from(ib) * 0.25;
+            let mut y = gf + 0.125;
+            while y < gf + h {
+                let mm = if y > gf + h - 0.25 { fm::CONC } else { m };
+                if ax {
+                    p.fput(xf + a, y, zf + off + b, mm);
+                } else {
+                    p.fput(xf + off + b, y, zf + a, mm);
+                }
+                y += 0.25;
+            }
+        }
+    }
+}
+
+/// B2: a row house, `w` (5-7) metres of street front and `d` deep, 2-4 storeys of masonry, a pitched or a flat roof,
+/// the door to the street; with `shop` a shop's front on the ground floor (js/biomes.js `rowHouse`).
+#[allow(clippy::too_many_arguments)]
+pub fn row_house(p: &mut Plot, x: i32, z: i32, w: i32, d: i32, g: i32, face: [f64; 2], shop: bool) {
+    let brick = p.r() < 0.35;
+    let fl = 2 + (p.r() * 3.0).floor() as i32;
+    let corner = if brick || p.r() < 0.4 { fm::BRICK } else { fm::PLAST };
+    let roof = if p.r() < 0.55 { Roof::Gable } else { Roof::Flat };
+    let roof_t = if p.r() < 0.8 { fm::TILE } else { fm::METAL };
+    let chimney = p.r() < 0.4;
+    let shutter = if shop { [0, 1, 1, 2][(p.r() * 4.0).floor() as usize] } else { 0 };
+    let ruin = p.cfg.struct_ruin * (0.5 + p.r() * 0.9);
+    let o = House {
+        name: "casa a schiera",
+        wall: if brick { fm::BRICK } else { fm::PLAST },
+        corner: Some(corner),
+        floors: fl,
+        roof,
+        roof_t: Some(roof_t),
+        chimney,
+        face,
+        shop_front: shop,
+        shutter,
+        ruin: Some(ruin),
+        ..Default::default()
+    };
+    house::build(p, x, z, w, d, g, &o);
+}
+
+/// The widths (5-7 m) of the houses in a row `len` metres long, a metre's alley between two (js `rowWidths`).
+pub fn row_widths(p: &mut Plot, len: i32) -> Vec<i32> {
+    for _ in 0..40 {
+        let mut ws = Vec::new();
+        let mut s = -1;
+        while s < len - 5 {
+            let w = 5 + (p.r() * 3.0).floor() as i32;
+            if s + 1 + w > len {
+                break;
+            }
+            ws.push(w);
+            s += 1 + w;
+        }
+        if !ws.is_empty() && (s == len - 1 || s == len) {
+            let k = ws.len();
+            return ws.iter().enumerate().map(|(i, &w)| if i == k - 1 { w + (len - s) } else { w }).collect();
+        }
+    }
+    vec![len]
+}
+
+/// B1/B2: a terrace block - row houses along both long streets, back to back over a 2 m yard (js `terraceBlock`).
+pub fn terrace_block(p: &mut Plot, x: i32, z: i32, g: i32, bx: i32, bz: i32) {
+    let d = (bz - 2) / 2;
+    for (rz, face, off, wz) in [(z + bz - d, [0.0, 1.0], 0.5, z + bz - 1), (z, [0.0, -1.0], 0.0, z)] {
+        let mut px = x;
+        let ws = row_widths(p, bx);
+        let k_last = ws.len() - 1;
+        for (k, w) in ws.into_iter().enumerate() {
+            let shop = p.r() < p.cfg.shop_share;
+            row_house(p, px, rz, w, d, g, face, shop);
+            px += w;
+            if k < k_last {
+                if p.r() < 0.6 {
+                    let m = if p.r() < 0.5 { fm::BRICK } else { fm::CONC };
+                    alley_wall(p, px, wz, g, true, off, 2.5, m);
+                }
+                px += 1;
+            }
+        }
+    }
+}
+
+/// B2: a block of flats on the front street - masonry of 3-5 storeys, or a frame with balconies and shops, a tower
+/// now and then; yard walls close the rest of the front and the back street (js `flatsBlock`).
+#[allow(clippy::too_many_arguments)]
+pub fn flats_block(p: &mut Plot, x: i32, z: i32, g: i32, bx: i32, bz: i32, frame: bool) {
+    let c = p.cfg.clone();
+    let tower = frame && bx >= 12 && f64::from(p.tower_n) < c.tower_max && p.r() < c.city_tower;
+    if tower {
+        p.tower_n += 1;
+    }
+    let w = if tower { 12 } else { bx.min(11 + (p.r() * 6.0).floor() as i32) };
+    let d = if tower { 10 } else { 8 + (p.r() * 3.0).floor() as i32 };
+    let hx = if p.r() < 0.5 { x } else { x + bx - w };
+    let hz = z + bz - d;
+    let max_f = ((p.vh - g - 7) / 3).max(3);
+    let want = if tower {
+        c.tower_floors_min as i32 + (p.r() * (c.tower_floors_max - c.tower_floors_min + 1.0)).floor() as i32
+    } else {
+        3 + (p.r() * 3.0).floor() as i32
+    };
+    let fl = max_f.min(want);
+    let brick = !frame && p.r() < 0.4;
+    let wall = if brick {
+        fm::BRICK
+    } else if !frame || p.r() < 0.5 {
+        fm::PLAST
+    } else {
+        fm::BRICK
+    };
+    let shape = if !tower && w >= 13 && p.r() < 0.35 { Shape::L } else { Shape::Rect };
+    let shop = frame && p.r() < 0.7;
+    let shop_front = !frame && p.r() < c.shop_share;
+    let shutter = [0, 1, 2][(p.r() * 3.0).floor() as usize];
+    let balcony = frame && !tower && p.r() < 0.75;
+    let skeleton = tower && p.r() < 0.4;
+    let ruin = c.struct_ruin * (0.8 + p.r() * 0.6);
+    let o = House {
+        name: if tower { "torre" } else { "palazzina" },
+        wall,
+        corner: Some(fm::CONC),
+        floors: fl,
+        face: [0.0, 1.0],
+        shape,
+        frame,
+        shop,
+        shop_front,
+        shutter,
+        balcony,
+        skeleton,
+        ruin: Some(ruin),
+        ..Default::default()
+    };
+    house::build(p, hx, hz, w, d, g, &o);
+    let t = if p.r() < 0.5 { fm::BRICK } else { fm::CONC };
+    let rest = if hx == x { (x + w + 1, bx - w - 1) } else { (x, bx - w - 1) };
+    if rest.1 > 1 {
+        perim_wall(p, rest.0, z + bz - 1, rest.1, true, g, t);
+    }
+    perim_wall(p, x, z, bx, true, g, t);
+}
+
+/// An empty lot: heaps of rubble, a broken wall along the front street (js `emptyLot`).
+pub fn empty_lot(p: &mut Plot, x: i32, z: i32, g: i32, bx: i32, bz: i32) {
+    for _ in 0..26 {
+        let rx = x + (p.r() * f64::from(bx)).floor() as i32;
+        let rz = z + (p.r() * f64::from(bz)).floor() as i32;
+        let m = if p.r() < 0.5 { fm::CONC } else { fm::BRICK };
+        let y = p.col_top(rx, rz);
+        p.put(rx, y, rz, m);
+    }
+    let m = if p.r() < 0.5 { fm::BRICK } else { fm::CONC };
+    perim_wall(p, x, z + bz - 1, bx, true, g, m);
+}
+
+/// B7: a dumpster, 1.75 × 1 m and 1.25 m tall (along x when `ax`): a steel bin, hollow, its lid half open or gone.
+pub fn dumpster(p: &mut Plot, x: i32, z: i32, g: i32, ax: bool) {
+    let s = p.obj_struct("cassonetto", x, z, if ax { 2 } else { 1 }, if ax { 1 } else { 2 }, g, 2);
+    let (xf, zf, gf) = (f64::from(x), f64::from(z), f64::from(g));
+    let v = p.r();
+    let st = &mut p.structs[s];
+    frame_box(st, ax, xf, zf, 0.125, gf, 0.0, 1.875, gf + 1.25, 1.0, fm::METAL);
+    frame_box(st, ax, xf, zf, 0.375, gf + 0.25, 0.25, 1.625, gf + 1.25, 0.75, 0);
+    if v < 0.5 {
+        frame_box(st, ax, xf, zf, 0.125, gf + 1.25, 0.0, 1.0, gf + 1.5, 1.0, fm::METAL);
+    } else if v < 0.8 {
+        frame_box(st, ax, xf, zf, 0.125, gf + 1.25, 0.75, 1.875, gf + 2.0, 1.0, fm::METAL);
+    }
+    frame_box(st, ax, xf, zf, 0.0, gf + 0.75, 0.25, 0.125, gf + 1.0, 0.75, fm::RUST);
+    frame_box(st, ax, xf, zf, 1.875, gf + 0.75, 0.25, 2.0, gf + 1.0, 0.75, fm::RUST);
+}
+
+/// B7: a lot's street furniture: a dumpster or two by the kerb, a burnt-out wreck in the carriageway (the lamps are
+/// props, not built here) (js `streetFurniture`).
+pub fn street_furniture(p: &mut Plot, x: i32, z: i32, bx: i32, bz: i32) {
+    for _ in 0..2 {
+        if p.r() < p.cfg.dumpster_share {
+            let south = p.r() < 0.5;
+            let dx = x + 1 + (p.r() * f64::from(bx - 3)).floor() as i32;
+            let dz = if south { z + bz + 1 } else { z - 2 };
+            if p.area_ok(dx, dz, 2, 1, 0, 1, 0) {
+                let g = p.ground(dx, dz);
+                dumpster(p, dx, dz, g, true);
+            }
+        }
+    }
+    if p.r() < 0.55 {
+        let ax = p.r() < 0.5;
+        let (cx, cz) = if ax {
+            (x + (p.r() * f64::from(bx - 4)).floor() as i32, z + bz + 2)
+        } else {
+            (x + bx + 2, z + (p.r() * f64::from(bz - 4)).floor() as i32)
+        };
+        if p.area_ok(cx, cz, if ax { 4 } else { 2 }, if ax { 2 } else { 4 }, 0, 1, 0) {
+            let body = [fm::RUST, fm::RUST, fm::METAL, fm::RAID, fm::STRIPE][(p.r() * 5.0).floor() as usize];
+            let g = p.col_top(cx, cz);
+            fine_car(p, cx, cz, g, ax, body);
+        }
+    }
+}
+
+/// An industrial zone, 28 × 22 m: a warehouse on steel trusses, rows of containers, a steel water tower, a fuel tank,
+/// a perimeter wall behind and on one side, hedgehogs at the gate (js `industrialZone`).
+pub fn industrial_zone(p: &mut Plot) -> bool {
+    let (w, d) = (28, 22);
+    let Some(a) = p.find_area(w, d, Find { flat: 4, margin: 1, road: 2, tries: 200, ..Default::default() }) else {
+        return false;
+    };
+    p.level_ground(a.x, a.z, w, d, a.g, 1);
+    let (x, z, g) = (a.x, a.z, a.g);
+    let wall = if p.r() < 0.5 { fm::METAL } else { fm::RUST };
+    let roof = if p.r() < 0.6 { Roof::Gable } else { Roof::Shed };
+    let ruin = p.cfg.struct_ruin * (0.3 + p.r() * 0.6);
+    let o = House {
+        name: "capannone",
+        wall,
+        corner: Some(fm::CONC),
+        floors: 2,
+        hall: true,
+        trusses: true,
+        frame: true,
+        roof,
+        roof_t: Some(fm::METAL),
+        door_w: 3,
+        door_h: 3.0,
+        face: [0.0, 1.0],
+        ruin: Some(ruin),
+        ..Default::default()
+    };
+    house::build(p, x + 2, z + 2, 12, 9, g, &o);
+    for k in 0..3 {
+        let st = p.r() < 0.4;
+        container(p, x + 16, z + 2 + k * 3, g, true, st);
+        if p.r() < 0.6 {
+            let st = p.r() < 0.3;
+            container(p, x + 16, z + 11 + k * 3, g, true, st);
+        }
+    }
+    water_tower(p, x + 3, z + 14, g, true);
+    fine_cylinder(p, f64::from(x + 10), f64::from(z + 16), 2.6, f64::from(g), 6.0, fm::METAL, Some(fm::STRIPE), Some(fm::RUST), None);
+    let m = if p.r() < 0.5 { fm::CONC } else { fm::BRICK };
+    perim_wall(p, x, z + d - 1, w, true, g, m);
+    perim_wall(p, x + w - 1, z, d - 6, false, g, fm::CONC);
+    for k in 0..3 {
+        hedgehog(p, x + w - 1 + if k % 2 == 1 { 2 } else { 0 }, (f64::from(z + d - 5) + f64::from(k) * 1.5) as i32, g);
+    }
+    p.keep_area(x, z, w, d, 1);
+    true
+}
+
+/// A power line across the map: a straight run from edge to edge, a pylon every `pylon_gap` metres where the ground
+/// lets it (js `powerLine`; the wires come with the props). Returns the pylons.
+pub fn power_line(p: &mut Plot) -> u32 {
+    if p.cfg.pylon_gap <= 0.0 {
+        return 0;
+    }
+    let n = f64::from(p.n);
+    let a = p.r() * PI;
+    let cx = n * (0.3 + p.r() * 0.4);
+    let cz = n * (0.3 + p.r() * 0.4);
+    let (dx, dz) = (a.cos(), a.sin());
+    let gap = p.cfg.pylon_gap.max(10.0);
+    let mut count = 0;
+    let mut t = -n;
+    while t <= n {
+        let (ox, oz) = (jround(cx + dx * t), jround(cz + dz * t));
+        t += gap;
+        if ox < 7 || oz < 7 || ox > p.n - 11 || oz > p.n - 11 || !p.area_ok(ox - 1, oz - 1, 6, 6, 0, 2, 1) {
+            continue;
+        }
+        let g = p.area_g(ox, oz, 4, 4);
+        p.level_ground(ox, oz, 4, 4, g, 0);
+        pylon(p, ox, oz, g, dx, dz);
+        p.keep_area(ox - 2, oz - 2, 8, 8, 0);
+        count += 1;
+    }
+    count
+}
+
+/// A farmstead: farmhouse, barn, a silo or a water tower, hay, a fence round the yard (js `farmstead`).
+pub fn farmstead(p: &mut Plot) -> bool {
+    let Some(a) = p.find_area(18, 16, Find { flat: 3, margin: 2, score: Score::Farm, tries: 120, ..Default::default() }) else {
+        return false;
+    };
+    p.level_ground(a.x, a.z, 18, 16, a.g, 1);
+    let g = a.g;
+    farmhouse(p, a.x + 1, a.z + 1, g, [0.0, 1.0]);
+    barn(p, a.x + 10, a.z + 1, g, [0.0, 1.0]);
+    if p.r() < 0.5 {
+        silo(p, a.x + 4, a.z + 12, g);
+    } else {
+        water_tower(p, a.x + 2, a.z + 10, g, false);
+    }
+    for k in 0..4 {
+        let (hx, hz) = (a.x + 9 + k * 2, a.z + 13);
+        p.put(hx, g, hz, fm::HAY);
+        p.put(hx + 1, g, hz, fm::HAY);
+        if k % 2 == 1 {
+            p.put(hx, g + 1, hz, fm::HAY);
+        }
+    }
+    plot_fence(p, a.x, a.z + 15, 18, true, false, (7, 9));
+    plot_fence(p, a.x + 17, a.z, 15, false, false, (5, 7));
+    p.keep_area(a.x, a.z, 18, 16, 1);
+    true
+}
+
+/// A village: a church and its bell tower (or a well) on a paved square, houses round it on their plots with their
+/// doors to the square (js `village`).
+pub fn village(p: &mut Plot) -> bool {
+    let Some(c) = p.find_area(12, 12, Find { flat: 3, margin: 3, tries: 160, score: Score::Village, ..Default::default() }) else {
+        return false;
+    };
+    let (cx, cz) = (c.x + 6, c.z + 6);
+    p.level_ground(c.x, c.z, 12, 12, c.g, 1);
+    for dz in 0..12 {
+        for dx in 0..12 {
+            p.pave_col(c.x + dx, c.z + dz, true);
+        }
+    }
+    p.keep_area(c.x, c.z, 12, 12, 1);
+    if p.r() < 0.65 {
+        church(p, c.x + 3, c.z + 2, c.g);
+        belltower(p, c.x + 10, c.z + 8, c.g);
+        p.keep_area(c.x + 10, c.z + 8, 3, 3, 1);
+    } else {
+        fine_cylinder(p, f64::from(cx), f64::from(cz), 1.6, f64::from(c.g), 1.0, fm::CONC, None, None, None);
+    }
+    let mut n = 0;
+    let lived = if p.r() < p.cfg.village_lived { Some(Lived::Folk) } else { None };
+    let pm = jround(p.cfg.plot_margin);
+    for _ in 0..40 {
+        if n >= 7 {
+            break;
+        }
+        let a = p.r() * 6.283;
+        let rr = 13.0 + f64::from(pm) + p.r() * 6.0;
+        let w = 5 + (p.r() * 3.0).floor() as i32;
+        let d = 5 + (p.r() * 2.0).floor() as i32;
+        let hx = jround(f64::from(cx) + a.cos() * rr - f64::from(w) / 2.0);
+        let hz = jround(f64::from(cz) + a.sin() * rr - f64::from(d) / 2.0);
+        if hx < 5 + pm || hz < 5 + pm || hx + w > p.n - 5 - pm || hz + d > p.n - 5 - pm || !p.area_ok(hx, hz, w, d, 1 + pm, 3, 2) {
+            continue;
+        }
+        let face = [f64::from(cx) - (f64::from(hx) + f64::from(w) / 2.0), f64::from(cz) - (f64::from(hz) + f64::from(d) / 2.0)];
+        let ag = p.area_g(hx, hz, w, d);
+        p.on_area(Some(Area { x: hx, z: hz, g: ag }), w, d, |p, x, z, gg| {
+            let wall = [fm::PLAST, fm::BRICK, fm::PLAST, fm::ADOBE][(p.r() * 4.0).floor() as usize];
+            let roof = if p.r() < 0.8 { Roof::Gable } else { Roof::Flat };
+            let roof_t = if p.r() < 0.75 { fm::TILE } else { fm::METAL };
+            let chimney = p.r() < 0.5;
+            let floors = if p.r() < 0.3 { 2 } else { 1 };
+            let shape = if p.r() < 0.3 { Shape::L } else { Shape::Rect };
+            let o = House { name: "casa", lived, wall, corner: Some(fm::BRICK), roof, roof_t: Some(roof_t), chimney, floors, shape, face, ..Default::default() };
+            house::build(p, x, z, w, d, gg, &o);
+        });
+        if pm > 0 {
+            let wall = p.r() < 0.5;
+            plot_ring(p, hx - pm - 1, hz - pm - 1, w + 2 * pm + 2, d + 2 * pm + 2, face, wall);
+        }
+        n += 1;
+    }
+    true
+}
+
+/// The ruined city (B1): a street grid over a district of the map; each lot 20 × 12 m ringed by a sidewalk, between
+/// carriageways of asphalt broken in patches; a terrace, a block of flats, a frame block or an empty lot on each; then
+/// its street furniture (js `cityGrid`). Returns the lots built.
+pub fn city_grid(p: &mut Plot, ns: i32) -> u32 {
+    let n = p.n;
+    let (bx, bz) = (20, 12);
+    let sw = jround(p.cfg.street_w);
+    let (sxs, szs) = (bx + 2 + sw, bz + 2 + sw);
+    let ox = 6 + (p.r() * 6.0).floor() as i32;
+    let oz = 6 + (p.r() * 6.0).floor() as i32;
+    let district = |x: i32, z: i32| fbm(f64::from(x) / 60.0, f64::from(z) / 60.0, ns + 91, 2) > 0.36;
+    let mut lots = Vec::new();
+    let mut kz = 0;
+    while oz + kz * szs + bz < n - 6 {
+        let mut kx = 0;
+        while ox + kx * sxs + bx < n - 6 {
+            let (x, z) = (ox + kx * sxs, oz + kz * szs);
+            if district(x + bx / 2, z + bz / 2) {
+                lots.push((x, z));
+            }
+            kx += 1;
+        }
+        kz += 1;
+    }
+    // the carriageways round every lot of the district: asphalt, broken in patches to the gravel under it
+    let asph_broken = p.cfg.asph_broken;
+    for &(x, z) in &lots {
+        for dz in -1 - sw..bz + 1 + sw {
+            for dx in -1 - sw..bx + 1 + sw {
+                if dx >= -1 && dz >= -1 && dx <= bx && dz <= bz {
+                    continue;
+                }
+                let (xx, zz) = (x + dx, z + dz);
+                if !p.in_map(xx, zz) || p.road[p.idx(xx, zz)] != 0 {
+                    continue;
+                }
+                if p.sites.iter().any(|s| f64::from(xx - s.x).hypot(f64::from(zz - s.z)) < f64::from(s.pad_r() + 1)) {
+                    continue;
+                }
+                let asphalt = fbm(f64::from(xx) / 3.5, f64::from(zz) / 3.5, ns + 17, 2) >= asph_broken;
+                p.pave_col(xx, zz, asphalt);
+            }
+        }
+    }
+    let mut built = 0;
+    for (lx, z) in lots {
+        // a lot the water or the land's levels cut into: its halves, 9 m each
+        let parts: Vec<(i32, i32)> = if p.area_ok(lx, z, bx, bz, 0, 4, 1) {
+            vec![(lx, bx)]
+        } else {
+            [(lx, 9), (lx + bx - 9, 9)].into_iter().filter(|&(px, pw)| p.area_ok(px, z, pw, bz, 0, 4, 1)).collect()
+        };
+        for (x, w) in parts {
+            let g = p.area_g(x, z, w, bz);
+            let r = p.r();
+            p.level_ground(x, z, w, bz, g, 1);
+            let rows = p.cfg.city_rows;
+            if r < rows {
+                terrace_block(p, x, z, g, w, bz);
+            } else if r < rows + 0.3 {
+                flats_block(p, x, z, g, w, bz, false);
+            } else if r < rows + 0.47 {
+                flats_block(p, x, z, g, w, bz, true);
+            } else {
+                empty_lot(p, x, z, g, w, bz);
+            }
+            p.keep_area(x, z, w, bz, 1);
+            sidewalk(p, x - 1, z - 1, w + 2, bz + 2);
+            street_furniture(p, x, z, w, bz);
+            built += 1;
+        }
+    }
+    built
+}
+
+/// A lone ruin (js/world.js `buildRuin`): a ruined house, its door on the side facing the flattest ground, or a
+/// broken wall.
+pub fn build_ruin(p: &mut Plot, sx: i32, sz: i32, sh: i32) {
+    let kind = p.r();
+    let conc = p.r() < 0.55;
+    p.r(); // (the JS draws a noise seed it does not use)
+    if kind < 0.65 {
+        let w = 4 + (p.r() * 4.0).floor() as i32;
+        let d = 4 + (p.r() * 4.0).floor() as i32;
+        let sides = [(0.0, -1.0, w / 2, -1), (0.0, 1.0, w / 2, d), (-1.0, 0.0, -1, d / 2), (1.0, 0.0, w, d / 2)];
+        let (mut face, mut bd) = ([0.0, 1.0], 1e9);
+        for (fx, fz, ox, oz) in sides {
+            if !p.in_map(sx + ox, sz + oz) {
+                continue;
+            }
+            let dh = f64::from((p.col_top(sx + ox, sz + oz) - sh).abs()) + p.r() * 0.5;
+            if dh < bd {
+                bd = dh;
+                face = [fx, fz];
+            }
+        }
+        p.level_ground(sx, sz, w, d, sh, 0);
+        let floors = if p.r() < 0.3 { 2 } else { 1 };
+        let ruin = 0.7 + p.r() * 0.3;
+        let o = House { name: "rovina", wall: if conc { fm::CONC } else { fm::BRICK }, floors, face, ruin: Some(ruin), ..Default::default() };
+        house::build(p, sx, sz, w, d, sh, &o);
+    } else {
+        let len = 5 + (p.r() * 7.0).floor() as i32;
+        let h = 2 + (p.r() * 2.0).floor() as i32;
+        let ax = p.r() < 0.5;
+        let m = if conc { fm::CONC } else { fm::RUST };
+        for k in 0..len {
+            let (x, z) = if ax { (sx + k, sz) } else { (sx, sz + k) };
+            let g = p.col_top(x, z);
+            for y in 0..h - i32::from(k % 4 == 3) {
+                p.put(x, g + y, z, m);
+            }
+        }
+    }
+}
+
+/// A rock outcrop (natural ground): a cluster of rounded boulders, each a dome with its top broken by noise, a few
+/// loose stones round them, grey with rusty patches (js/world.js `rockOutcrop`).
+pub fn rock_outcrop(p: &mut Plot, x0: i32, z0: i32, r: f64, h: f64) {
+    let ns = (p.r() * 9999.0).floor() as i32;
+    let n = 2 + (p.r() * 3.0).floor() as i32;
+    let top = (p.cfg.map_cliff + 1.0).max(h);
+    let mut bs: Vec<(f64, f64, f64, f64)> = Vec::new();
+    for k in 0..n {
+        let a = p.r() * 6.283;
+        let o = if k > 0 { r * (0.35 + p.r() * 0.45) } else { 0.0 };
+        let rb = r * if k > 0 { 0.45 + p.r() * 0.35 } else { 0.7 + p.r() * 0.2 };
+        let bh = top * if k > 0 { 0.55 + p.r() * 0.4 } else { 1.0 } + p.r();
+        bs.push((f64::from(x0) + a.cos() * o, f64::from(z0) + a.sin() * o, rb.max(1.4), bh));
+    }
+    let loose = 3 + (p.r() * 4.0).floor() as i32;
+    for _ in 0..loose {
+        let a = p.r() * 6.283;
+        let o = r * (1.1 + p.r() * 0.7);
+        let rb = 1.3 + p.r() * 0.8;
+        let bh = 1.0 + p.r() * 0.8;
+        bs.push((f64::from(x0) + a.cos() * o, f64::from(z0) + a.sin() * o, rb, bh));
+    }
+    let rr = (r * 2.0).ceil() as i32 + 2;
+    let wd = 2 * rr + 1;
+    let mut ht = vec![0i32; (wd * wd) as usize];
+    for dz in -rr..=rr {
+        for dx in -rr..=rr {
+            let (x, z) = (x0 + dx, z0 + dz);
+            if !p.in_map(x, z) {
+                continue;
+            }
+            let mut best = 0.0f64;
+            for &(bx, bz, br, bh) in &bs {
+                let d = (f64::from(x) + 0.5 - bx).hypot(f64::from(z) + 0.5 - bz) / (br * (0.82 + vnoise(f64::from(x) * 0.45, f64::from(z) * 0.45, ns + 3) * 0.36));
+                if d >= 1.0 {
+                    continue;
+                }
+                best = best.max(bh * (1.0 - d * d).powf(0.75) + (vnoise(f64::from(x) * 0.7, f64::from(z) * 0.7, ns + 5) - 0.5) * 1.2);
+            }
+            ht[(dx + rr + wd * (dz + rr)) as usize] = jround(best).max(0);
+        }
+    }
+    for i in 0..(wd * wd) as usize {
+        let (cx, cz) = ((i as i32) % wd, (i as i32) / wd);
+        let mut m = 0;
+        for (ex, ez) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+            let (nx, nz) = (cx + ex, cz + ez);
+            if nx >= 0 && nz >= 0 && nx < wd && nz < wd {
+                m = m.max(ht[(nx + wd * nz) as usize]);
+            }
+        }
+        if ht[i] > m + 1 {
+            ht[i] = m + 1;
+        }
+    }
+    for dz in -rr..=rr {
+        for dx in -rr..=rr {
+            let (x, z) = (x0 + dx, z0 + dz);
+            let t = ht[(dx + rr + wd * (dz + rr)) as usize];
+            if t < 1 || !p.in_map(x, z) {
+                continue;
+            }
+            let g = p.ground(x, z);
+            for y in 0..t {
+                let red = vnoise(f64::from(x) * 0.35, f64::from(g + y) * 0.5 + f64::from(z) * 0.35, ns + 7) < 0.33;
+                p.put_rock(x, g + y, z, red);
+            }
+        }
+    }
+}
+
+/// A free spot for a lone ruin, a rock or a wreck (js/world.js `wgScatter`'s `freeSpot`): dry, `min_site` metres from
+/// the sites, nothing built and no road near, its ground within `flat_max` of level.
+pub fn free_spot(p: &mut Plot, min_site: f64, flat_max: i32) -> Option<(i32, i32, i32)> {
+    let n = p.n;
+    for _ in 0..80 {
+        let x = 6 + (p.r() * f64::from(n - 12)).floor() as i32;
+        let z = 6 + (p.r() * f64::from(n - 12)).floor() as i32;
+        let h = p.col_top(x, z);
+        if p.wet(p.idx(x, z), h, 1.0) {
+            continue;
+        }
+        if p.sites.iter().any(|s| f64::from(s.x - x).hypot(f64::from(s.z - z)) < min_site) {
+            continue;
+        }
+        let (mut bad, mut maxd, mut near_road) = (false, 0, false);
+        for dz in -3..=8 {
+            for dx in -3..=8 {
+                if !p.in_map(x + dx, z + dz) {
+                    bad = true;
+                    continue;
+                }
+                let i = p.idx(x + dx, z + dz);
+                if dx <= 3 && dz <= 3 {
+                    maxd = maxd.max((p.col_top(x + dx, z + dz) - h).abs());
+                }
+                if p.road[i] != 0 {
+                    near_road = true;
+                }
+                if p.sown[i] != 0 || p.keep[i] {
+                    bad = true;
+                }
+            }
+        }
+        if bad || near_road || maxd > flat_max {
+            continue;
+        }
+        return Some((x, z, h));
+    }
+    None
+}
+
+/// What a layout builds and how many lone things go round it (the map's preset).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Scatter<'s> {
+    /// The layout's id (`wild`, `rural`, `villages`, `city`).
+    pub layout: &'s str,
+    /// Lone ruins.
+    pub ruins: i32,
+    /// Rock outcrops.
+    pub rocks: i32,
+    /// Wrecks.
+    pub wrecks: i32,
+    /// The biome's hut is adobe (the desert's) rather than a tin shack.
+    pub adobe: bool,
+    /// The map's noise seed.
+    pub ns: i32,
+}
+
+/// What [`build_layout`] made.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Made {
+    /// The layout's places (huts, farms, villages, city lots).
+    pub places: u32,
+    /// Lone ruins.
+    pub ruins: u32,
+    /// Industrial zones.
+    pub industry: u32,
+    /// Pylons.
+    pub pylons: u32,
+}
+
+/// The layout's buildings, the lone ruins, an industrial zone, the power line, the rocks and the wrecks
+/// (js/biomes.js `buildLayout` and js/world.js `wgScatter`, without what needs the roads).
+pub fn build_layout(p: &mut Plot, sc: Scatter) -> Made {
+    let mut made = Made::default();
+    match sc.layout {
+        "rural" => {
+            for _ in 0..6 {
+                made.places += u32::from(farmstead(p));
+            }
+        }
+        "villages" => {
+            for _ in 0..3 {
+                made.places += u32::from(village(p));
+            }
+            for _ in 0..2 {
+                made.places += u32::from(farmstead(p));
+            }
+        }
+        "city" => made.places += city_grid(p, sc.ns),
+        _ => {
+            for _ in 0..4 {
+                let a = p.find_area(6, 6, Find { score: Score::Hut, ..Default::default() });
+                let face = [p.r() - 0.5, p.r() - 0.5];
+                let adobe = sc.adobe;
+                let built = p.on_area(a, 6, 6, |p, x, z, g| {
+                    if adobe {
+                        adobe_hut(p, x, z, g, face);
+                    } else {
+                        shack(p, x, z, g, face);
+                    }
+                });
+                made.places += u32::from(built);
+            }
+        }
+    }
+    for _ in 0..sc.ruins {
+        if let Some((x, z, h)) = free_spot(p, 18.0, 2) {
+            build_ruin(p, x, z, h);
+            made.ruins += 1;
+        }
+    }
+    if p.r() < p.cfg.industry_p {
+        made.industry += u32::from(industrial_zone(p));
+    }
+    made.pylons = power_line(p);
+    for _ in 0..sc.rocks {
+        if let Some((x, z, _)) = free_spot(p, 14.0, 3) {
+            let (r, h) = (2.5 + p.r() * 2.5, 2.0 + (p.r() * 3.0).floor());
+            rock_outcrop(p, x + 2, z + 2, r, h);
+        }
+    }
+    for _ in 0..sc.wrecks {
+        if let Some((x, z, h)) = free_spot(p, 16.0, 2) {
+            let ax = p.r() < 0.5;
+            fine_car(p, x, z, h, ax, fm::RUST);
+        }
+    }
+    made
+}

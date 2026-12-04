@@ -1,0 +1,656 @@
+//! The map's 1 m plan while its buildings go up (porting phase 9c; js/biomes.js `findArea`, `areaOK`, `onArea`,
+//! `levelGround`, `keepArea`, js/settle.js `settleMaps` and the scores @35266ce): the relief before the columns, which
+//! the buildings level, the columns each structure holds, the kept places, the distance maps, and the structures
+//! themselves on their fine grids ([`super::fine`]) with the 1 m things (hay, rubble, a paved square) to write after
+//! the columns.
+//!
+//! The JS reads its 1 m voxel world while it builds; here the plan reads the relief (`hf`, rounded to the metre as the
+//! JS's columns are) and what it has placed itself, and the voxels are written once at the end.
+
+use serde::Deserialize;
+
+use super::{
+    fine::{Fine, jround},
+    noise::LandRng,
+    relief::Relief,
+};
+
+/// The rules of the big maps' buildings, from `data/base/rules/world.toml` with the JS's names (config.js @35266ce),
+/// read into `[build]` (src/content/rules_map.rs).
+#[derive(Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(deny_unknown_fields)]
+pub struct BuildCfg {
+    /// Lone ruins, rock outcrops and raider camps on a map.
+    pub ruin_count: f64,
+    /// See `ruin_count`.
+    pub rock_count: f64,
+    /// See `ruin_count`.
+    pub camp_count: f64,
+    /// How ruined a building is (times 0.6 to 1.4), and at most where people live.
+    pub struct_ruin: f64,
+    /// See `struct_ruin`.
+    pub lived_ruin: f64,
+    /// A3: how much of a pitched roof is holed.
+    pub roof_holes: f64,
+    /// A5: the share of windows that keep the wreck of their frame.
+    pub win_frame: f64,
+    /// B4: how much of a frame's infill goes, times the ruin.
+    pub infill_loss: f64,
+    /// A5: the chance broken concrete shows its bars.
+    pub rebar: f64,
+    /// B5: the share of a building's breaches on the side that faced the guns, and of buildings hit from anywhere.
+    pub shell_bias: f64,
+    /// See `shell_bias`.
+    pub shell_stray: f64,
+    /// B4: the chance (times the ruin) a frame block lost a pillar and its slabs sag.
+    pub sag_chance: f64,
+    /// How high the rubble heaps.
+    pub struct_rubble: f64,
+    /// A6: the share of a lived-in house's windows that are boarded.
+    pub lived_board: f64,
+    /// B4: a frame block of this many storeys or more has a stair core.
+    pub core_floors: f64,
+    /// Towers on a map at most, the chance a wide city lot holds one, and their storeys.
+    pub tower_max: f64,
+    /// See `tower_max`.
+    pub city_tower: f64,
+    /// See `tower_max`.
+    pub tower_floors_min: f64,
+    /// See `tower_max`.
+    pub tower_floors_max: f64,
+    /// B9: a water tower's legs, metres.
+    pub wtower_h: f64,
+    /// B9: a pylon's height and the metres between pylons.
+    pub pylon_h: f64,
+    /// See `pylon_h`.
+    pub pylon_gap: f64,
+    /// The chance a map holds an industrial zone.
+    pub industry_p: f64,
+    /// B1: metres of yard round a village house.
+    pub plot_margin: f64,
+    /// A6: the chance a village still has people.
+    pub village_lived: f64,
+    /// B1: a city street's width, the share of its asphalt broken, the share of a sidewalk's slabs gone.
+    pub street_w: f64,
+    /// See `street_w`.
+    pub asph_broken: f64,
+    /// See `street_w`.
+    pub pave_broken: f64,
+    /// B1: the share of city lots that hold a terrace; B2 the share of row houses with a shop.
+    pub city_rows: f64,
+    /// See `city_rows`.
+    pub shop_share: f64,
+    /// B7: the chance of a dumpster by a lot.
+    pub dumpster_share: f64,
+    /// B2: a village bell tower's height.
+    pub bell_h: f64,
+    /// A rock outcrop is at least this tall over the ground plus one (config.js `map_cliff`).
+    pub map_cliff: f64,
+    /// How much raiders want the high ground for a camp (js/settle.js `campScore`).
+    pub camp_high_k: f64,
+}
+
+/// What a built area is for, to score it (js/settle.js).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Score {
+    /// The first area found.
+    First,
+    /// Low, flat land near water, a short way from a road (`farmScore`).
+    Farm,
+    /// A little way off a road and near water (`villageScore`).
+    Village,
+    /// Near water (`hutScore`).
+    Hut,
+}
+
+/// How [`Plot::find_area`] looks (js/biomes.js `findArea`'s options).
+#[derive(Clone, Copy, Debug)]
+pub struct Find {
+    /// The margin kept free round the footprint, the ground's spread allowed under it, the cells kept off a road.
+    pub margin: i32,
+    /// See `margin`.
+    pub flat: i32,
+    /// See `margin`.
+    pub road: i32,
+    /// The tries, and how many good areas are scored at most.
+    pub tries: u32,
+    /// See `tries`.
+    pub pick: u32,
+    /// Near a point: within `r` of (cx, cz).
+    pub near: Option<(f64, f64, f64)>,
+    /// How the areas are ranked.
+    pub score: Score,
+}
+
+impl Default for Find {
+    fn default() -> Self {
+        Self { margin: 2, flat: 3, road: 3, tries: 60, pick: 6, near: None, score: Score::First }
+    }
+}
+
+/// A found area: its corner and the height to level it to, metres.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Area {
+    /// The corner.
+    pub x: i32,
+    /// See `x`.
+    pub z: i32,
+    /// The height.
+    pub g: i32,
+}
+
+/// A building soldiers can enter (js/world.js `registerBuilding`): its footprint, ground floor, storeys and door cell.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Building {
+    /// The footprint's corner and sides, metres.
+    pub x0: i32,
+    /// See `x0`.
+    pub z0: i32,
+    /// See `x0`.
+    pub w: i32,
+    /// See `x0`.
+    pub d: i32,
+    /// The ground floor's height, metres.
+    pub g: i32,
+    /// Storeys.
+    pub floors: i32,
+    /// The door's cell in the footprint.
+    pub door: [i32; 2],
+}
+
+/// A site of the map (js/world.js `wgSites`): the start, the exit or the fortress, an outpost, a camp; its place
+/// (cells) and the height of its flattened pad.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Site {
+    /// What it is.
+    pub kind: SiteKind,
+    /// Its place on the map, cells.
+    pub x: i32,
+    /// See `x`.
+    pub z: i32,
+    /// Its place in the canonical frame.
+    pub cx: f64,
+    /// See `cx`.
+    pub cz: f64,
+    /// The pad's height, metres.
+    pub g: i32,
+}
+
+/// The kinds of site.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SiteKind {
+    /// Where the tank starts.
+    Start,
+    /// A sector's way out.
+    Exit,
+    /// The Horde's fortress (a map with no campaign sector).
+    Fortress,
+    /// A friendly outpost.
+    Outpost,
+    /// A raider camp.
+    Camp,
+}
+
+impl Site {
+    /// The radius of its flat pad (js/world.js `padR`).
+    pub fn pad_r(&self) -> i32 {
+        match self.kind {
+            SiteKind::Fortress => 17,
+            SiteKind::Camp => 9,
+            SiteKind::Exit => 11,
+            _ => 17,
+        }
+    }
+}
+
+/// A 1 m thing written after the columns.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mark {
+    /// A cube of a fine material (hay, rubble, a wall's course) at (x, y, z) metres.
+    Cube([i32; 3], u8),
+    /// The top of a column's ground paved (a street, a square): `true` asphalt, `false` its broken gravel.
+    Top([i32; 2], bool),
+    /// A cube of natural rock at (x, y, z) metres: `true` the red strata, `false` the grey (a rock outcrop).
+    Rock([i32; 3], bool),
+}
+
+/// The plan: the land being built on, what is placed, the structures.
+pub struct Plot<'a> {
+    /// The relief (its `hf` levelled as the buildings go up) and its water.
+    pub land: &'a mut Relief,
+    /// Cells a side.
+    pub n: i32,
+    /// The world's height, metres.
+    pub vh: i32,
+    /// Fine cells a metre.
+    pub f: i32,
+    /// The water's level, metres (js `world.WL`).
+    pub wl: i32,
+    /// Which structure holds each column (its index + 1; 0 none).
+    pub sown: Vec<u32>,
+    /// A place kept: nothing else is built there, no tree grows (js `world.keep`).
+    pub keep: Vec<bool>,
+    /// A building's footprint (js `world.bld`).
+    pub bld: Vec<bool>,
+    /// Something stands on the ground (js `world.hmap > groundOf`).
+    pub stand: Vec<bool>,
+    /// A road (js `world.road`; the roads come with phase 9d).
+    pub road: Vec<u8>,
+    /// Metres to the nearest water (js/settle.js `sdW`; 99 at most).
+    pub sdw: Vec<u8>,
+    /// Metres to the nearest road (js/settle.js `sdR`; 99 at most).
+    pub sdr: Vec<u8>,
+    /// The structures, in the order they were raised.
+    pub structs: Vec<Fine>,
+    /// The 1 m things.
+    pub marks: Vec<Mark>,
+    /// The buildings soldiers can enter.
+    pub buildings: Vec<Building>,
+    /// The map's sites.
+    pub sites: Vec<Site>,
+    /// The draws.
+    pub rng: LandRng,
+    /// The rules.
+    pub cfg: BuildCfg,
+    /// B5: the side the map's guns stood on (js `world.shellA`), drawn with the first house.
+    pub shell_a: Option<f64>,
+    /// Towers raised on this map.
+    pub tower_n: u32,
+}
+
+impl<'a> Plot<'a> {
+    /// The plan of a relief: `vh` metres of world height, `f` fine cells a metre, water at `wl` metres.
+    pub fn new(land: &'a mut Relief, vh: i32, f: i32, wl: i32, cfg: BuildCfg, seed: u32) -> Self {
+        let n = land.n as i32;
+        let nn = (n * n) as usize;
+        let mut p = Self {
+            land,
+            n,
+            vh,
+            f,
+            wl,
+            sown: vec![0; nn],
+            keep: vec![false; nn],
+            bld: vec![false; nn],
+            stand: vec![false; nn],
+            road: vec![0; nn],
+            sdw: vec![99; nn],
+            sdr: vec![99; nn],
+            structs: Vec::new(),
+            marks: Vec::new(),
+            buildings: Vec::new(),
+            sites: Vec::new(),
+            rng: LandRng::new(seed),
+            cfg,
+            shell_a: None,
+            tower_n: 0,
+        };
+        p.settle_maps();
+        p
+    }
+
+    /// A draw in [0, 1).
+    pub fn r(&mut self) -> f64 {
+        self.rng.next_f64()
+    }
+
+    /// Whether (x, z) is on the map.
+    pub fn in_map(&self, x: i32, z: i32) -> bool {
+        x >= 0 && z >= 0 && x < self.n && z < self.n
+    }
+
+    /// The cell index of (x, z) (on the map).
+    pub fn idx(&self, x: i32, z: i32) -> usize {
+        (x + self.n * z) as usize
+    }
+
+    /// The natural ground's height at (x, z), whole metres (js `groundOf`).
+    pub fn ground(&self, x: i32, z: i32) -> i32 {
+        if !self.in_map(x, z) {
+            return 0;
+        }
+        jround(f64::from(self.land.hf[self.idx(x, z)])).clamp(1, self.vh - 12)
+    }
+
+    /// The height of the top of what stands at (x, z) (js `colTop`): the ground, or a metre over it where something
+    /// stands.
+    pub fn col_top(&self, x: i32, z: i32) -> i32 {
+        self.ground(x, z) + i32::from(self.in_map(x, z) && self.stand[self.idx(x, z)])
+    }
+
+    /// Whether ground of height `g` at cell `i` is under the water, or less than `above` over it (js `wetGround`).
+    pub fn wet(&self, i: usize, g: i32, above: f64) -> bool {
+        let l = self.land.wt[i];
+        l >= 0.0 && f64::from(g) < f64::from(l).round() + above
+    }
+
+    /// js/settle.js `settleMaps`: the metres (4-neighbour steps, 99 at most) to the nearest water and road.
+    pub fn settle_maps(&mut self) {
+        let n = self.n as usize;
+        let mut w = vec![99u8; n * n];
+        let mut r = vec![99u8; n * n];
+        let (mut qw, mut qr) = (Vec::new(), Vec::new());
+        for i in 0..n * n {
+            let (x, z) = ((i % n) as i32, (i / n) as i32);
+            if self.wet(i, self.ground(x, z), 0.0) {
+                w[i] = 0;
+                qw.push(i);
+            }
+            if self.road[i] != 0 {
+                r[i] = 0;
+                qr.push(i);
+            }
+        }
+        for (d, q) in [(&mut w, &mut qw), (&mut r, &mut qr)] {
+            let mut k = 0;
+            while k < q.len() {
+                let c = q[k];
+                k += 1;
+                let (x, z) = (c % n, c / n);
+                let v = d[c] + 1;
+                if v >= 99 {
+                    continue;
+                }
+                let mut near = [None; 4];
+                if x > 0 {
+                    near[0] = Some(c - 1);
+                }
+                if x < n - 1 {
+                    near[1] = Some(c + 1);
+                }
+                if z > 0 {
+                    near[2] = Some(c - n);
+                }
+                if z < n - 1 {
+                    near[3] = Some(c + n);
+                }
+                for j in near.into_iter().flatten() {
+                    if d[j] > v {
+                        d[j] = v;
+                        q.push(j);
+                    }
+                }
+            }
+        }
+        self.sdw = w;
+        self.sdr = r;
+    }
+
+    /// A distance map's value at (x, z), 99 off the map (js/settle.js `sdAt`).
+    pub fn sd_at(&self, water: bool, x: f64, z: f64) -> f64 {
+        let (x, z) = (jround(x), jround(z));
+        if !self.in_map(x, z) {
+            return 99.0;
+        }
+        f64::from(if water { self.sdw[self.idx(x, z)] } else { self.sdr[self.idx(x, z)] })
+    }
+
+    /// The natural ground under a footprint (plus margin `m`) levelled to height `g`: cut down or filled
+    /// (js/biomes.js `levelGround`; the margin only softens real steps).
+    pub fn level_ground(&mut self, x0: i32, z0: i32, w: i32, d: i32, g: i32, m: i32) {
+        for dz in -m..d + m {
+            for dx in -m..w + m {
+                let (x, z) = (x0 + dx, z0 + dz);
+                if !self.in_map(x, z) || x < 1 || z < 1 || x >= self.n - 1 || z >= self.n - 1 {
+                    continue;
+                }
+                let edge = dx < 0 || dz < 0 || dx >= w || dz >= d;
+                if edge && (self.ground(x, z) - g).abs() <= 1 {
+                    continue;
+                }
+                let i = self.idx(x, z);
+                self.land.hf[i] = g as f32;
+            }
+        }
+    }
+
+    /// Marks a box (plus margin) as kept (js `keepArea`).
+    pub fn keep_area(&mut self, x0: i32, z0: i32, w: i32, d: i32, m: i32) {
+        for z in z0 - m..z0 + d + m {
+            for x in x0 - m..x0 + w + m {
+                if self.in_map(x, z) {
+                    let i = self.idx(x, z);
+                    self.keep[i] = true;
+                }
+            }
+        }
+    }
+
+    /// The height a footprint is levelled to: its ground's mean, over the water (js `areaG`).
+    pub fn area_g(&self, x: i32, z: i32, w: i32, d: i32) -> i32 {
+        let (mut s, mut n) = (0, 0);
+        for dz in 0..d {
+            for dx in 0..w {
+                s += self.ground(x + dx, z + dz);
+                n += 1;
+            }
+        }
+        (self.wl + 1).max(jround(f64::from(s) / f64::from(n.max(1))))
+    }
+
+    /// Whether a footprint (plus margin `m`) is free, dry, within `flat` metres of level and `road` cells off a road,
+    /// away from the sites (js `areaOK`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn area_ok(&self, x: i32, z: i32, w: i32, d: i32, m: i32, flat: i32, road: i32) -> bool {
+        let (mut lo, mut hi) = (i32::MAX, i32::MIN);
+        for dz in -m..d + m {
+            for dx in -m..w + m {
+                let (xx, zz) = (x + dx, z + dz);
+                if !self.in_map(xx, zz) {
+                    return false;
+                }
+                let i = self.idx(xx, zz);
+                let g = self.ground(xx, zz);
+                if self.wet(i, g, 1.0) || self.bld[i] || self.keep[i] || self.stand[i] || self.sown[i] != 0 {
+                    return false;
+                }
+                if dx >= 0 && dz >= 0 && dx < w && dz < d {
+                    lo = lo.min(g);
+                    hi = hi.max(g);
+                }
+            }
+        }
+        if hi - lo > flat {
+            return false;
+        }
+        for dz in -road..d + road {
+            for dx in -road..w + road {
+                if self.in_map(x + dx, z + dz) && self.road[self.idx(x + dx, z + dz)] != 0 {
+                    return false;
+                }
+            }
+        }
+        for s in &self.sites {
+            let r = f64::from(s.pad_r() + 4);
+            let cx = s.x.clamp(x, x + w);
+            let cz = s.z.clamp(z, z + d);
+            if f64::from(cx - s.x).hypot(f64::from(cz - s.z)) < r {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// How well an area suits what goes on it (js/settle.js).
+    fn score(&self, s: Score, a: Area, w: i32, d: i32) -> f64 {
+        let (cx, cz) = (f64::from(a.x) + f64::from(w) / 2.0, f64::from(a.z) + f64::from(d) / 2.0);
+        match s {
+            Score::First => 0.0,
+            Score::Farm => -self.sd_at(true, cx, cz) / 12.0 - self.sd_at(false, cx, cz) / 40.0 - f64::from(a.g - self.wl) / 8.0,
+            Score::Village => -(self.sd_at(false, cx, cz) - 10.0).abs() / 8.0 - self.sd_at(true, cx, cz) / 20.0,
+            Score::Hut => -self.sd_at(true, cx, cz) / 15.0,
+        }
+    }
+
+    /// A free area for a `w` × `d` building (js `findArea`): with a score, the best of up to `pick` good areas found.
+    pub fn find_area(&mut self, w: i32, d: i32, o: Find) -> Option<Area> {
+        let n = self.n;
+        let (mut best, mut bs, mut got) = (None, -1e9, 0);
+        for _ in 0..o.tries {
+            let x = match o.near {
+                Some((cx, _, r)) => jround(cx + (self.r() - 0.5) * 2.0 * r - f64::from(w) / 2.0),
+                None => 6 + (self.r() * f64::from(n - 12 - w)).floor() as i32,
+            };
+            let z = match o.near {
+                Some((_, cz, r)) => jround(cz + (self.r() - 0.5) * 2.0 * r - f64::from(d) / 2.0),
+                None => 6 + (self.r() * f64::from(n - 12 - d)).floor() as i32,
+            };
+            if x < 5 || z < 5 || x + w > n - 5 || z + d > n - 5 {
+                continue;
+            }
+            if !self.area_ok(x, z, w, d, o.margin, o.flat, o.road) {
+                continue;
+            }
+            let a = Area { x, z, g: self.area_g(x, z, w, d) };
+            if o.score == Score::First {
+                return Some(a);
+            }
+            let s = self.score(o.score, a, w, d) + self.r() * 0.5;
+            if s > bs {
+                bs = s;
+                best = Some(a);
+            }
+            got += 1;
+            if got >= o.pick {
+                break;
+            }
+        }
+        best
+    }
+
+    /// Builds something on a found area: levels the ground first, then calls `make(x, z, g)`, then keeps the area
+    /// (js `onArea`).
+    pub fn on_area(&mut self, a: Option<Area>, w: i32, d: i32, make: impl FnOnce(&mut Self, i32, i32, i32)) -> bool {
+        let Some(a) = a else { return false };
+        self.level_ground(a.x, a.z, w, d, a.g, 1);
+        make(self, a.x, a.z, a.g);
+        self.keep_area(a.x, a.z, w, d, 1);
+        true
+    }
+
+    /// A new structure over the 1 m box from (x0, z0), `w` × `d` columns, its ground floor at `g`, `h` metres tall over
+    /// it and `below` metres of foundation (js/structs.js `newStruct`). Columns another structure holds stay out of it,
+    /// and with `cols` so do the columns not listed. Returns its index.
+    #[allow(clippy::too_many_arguments)]
+    pub fn new_struct(&mut self, name: &str, x0: i32, z0: i32, w: i32, d: i32, g: i32, h: i32, below: i32, cols: Option<&[usize]>) -> usize {
+        let f = self.f;
+        let yb = g - below;
+        let hgt = (self.vh - yb).min(h + below).max(1);
+        let id = self.structs.len();
+        let mut own = vec![false; (w * d) as usize];
+        for dz in 0..d {
+            for dx in 0..w {
+                let (x, z) = (x0 + dx, z0 + dz);
+                if !self.in_map(x, z) {
+                    continue;
+                }
+                let i = self.idx(x, z);
+                if self.sown[i] != 0 || cols.is_some_and(|c| !c.contains(&i)) {
+                    continue;
+                }
+                self.sown[i] = id as u32 + 1;
+                own[(dx + w * dz) as usize] = true;
+            }
+        }
+        let (sx, sy, sz) = (w * f, hgt * f, d * f);
+        self.structs.push(Fine {
+            name: name.to_owned(),
+            x0,
+            z0,
+            w,
+            d,
+            g,
+            yb,
+            f,
+            sx,
+            sy,
+            sz,
+            cells: vec![0; (sx * sy * sz) as usize],
+            own,
+            obj: false,
+            slabs: Vec::new(),
+        });
+        id
+    }
+
+    /// A structure for one built object, `w` × `d` columns from (x0, z0), from height `g`, `h` metres tall
+    /// (js/structs.js `objStruct`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn obj_struct(&mut self, name: &str, x0: i32, z0: i32, w: i32, d: i32, g: i32, h: i32) -> usize {
+        let h = h.min(self.vh - g).max(1);
+        let s = self.new_struct(name, x0, z0, w, d, g, h, 0, None);
+        self.structs[s].obj = true;
+        s
+    }
+
+    /// Writes fine material `m` at world point (x, y, z) into the structure holding that column (js/structs.js
+    /// `fput`). Returns its index.
+    pub fn fput(&mut self, x: f64, y: f64, z: f64, m: u8) -> Option<usize> {
+        let (ix, iz) = (x.floor() as i32, z.floor() as i32);
+        if !self.in_map(ix, iz) {
+            return None;
+        }
+        let o = self.sown[self.idx(ix, iz)];
+        if o == 0 {
+            return None;
+        }
+        let s = &mut self.structs[o as usize - 1];
+        let f = f64::from(s.f);
+        let (fx, fy, fz) = (
+            ((x - f64::from(s.x0)) * f + 1e-6).floor() as i32,
+            ((y - f64::from(s.yb)) * f + 1e-6).floor() as i32,
+            ((z - f64::from(s.z0)) * f + 1e-6).floor() as i32,
+        );
+        s.set(fx, fy, fz, m);
+        Some(o as usize - 1)
+    }
+
+    /// A 1 m cube of fine material `m` at (x, y, z) metres (js `put` of a 1 m kind); something stands there after.
+    pub fn put(&mut self, x: i32, y: i32, z: i32, m: u8) {
+        if !self.in_map(x, z) || y < 0 || y >= self.vh {
+            return;
+        }
+        let i = self.idx(x, z);
+        self.stand[i] = true;
+        self.marks.push(Mark::Cube([x, y, z], m));
+    }
+
+    /// A 1 m cube of natural rock at (x, y, z) metres (a rock outcrop's, js/world.js `rockOutcrop`).
+    pub fn put_rock(&mut self, x: i32, y: i32, z: i32, red: bool) {
+        if !self.in_map(x, z) || y < 0 || y >= self.vh {
+            return;
+        }
+        let i = self.idx(x, z);
+        self.stand[i] = true;
+        self.marks.push(Mark::Rock([x, y, z], red));
+    }
+
+    /// Paves a column's top (js/biomes.js `paveCol`) where nothing stands on its dry ground: asphalt, or its broken
+    /// gravel.
+    pub fn pave_col(&mut self, x: i32, z: i32, asphalt: bool) -> bool {
+        if !self.in_map(x, z) {
+            return false;
+        }
+        let i = self.idx(x, z);
+        let g = self.ground(x, z);
+        if g < 1 || self.stand[i] || self.sown[i] != 0 || self.wet(i, g, 0.5) {
+            return false;
+        }
+        self.marks.push(Mark::Top([x, z], asphalt));
+        true
+    }
+
+    /// Registers a building soldiers can enter (js `registerBuilding`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn register_building(&mut self, x0: i32, z0: i32, w: i32, d: i32, g: i32, floors: i32, door: [i32; 2]) {
+        for dz in 0..d {
+            for dx in 0..w {
+                if self.in_map(x0 + dx, z0 + dz) {
+                    let i = self.idx(x0 + dx, z0 + dz);
+                    self.bld[i] = true;
+                }
+            }
+        }
+        self.buildings.push(Building { x0, z0, w, d, g, floors, door });
+    }
+}

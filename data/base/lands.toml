@@ -35,6 +35,7 @@ tuft = [0xc8b070, 0xb7a467, 0xd4bc80, 0xa89458]
 tufts = 0.45  # grass tufts, times grass_tufts
 mud_k = 0.3  # mud: mud patches, times mud_patches
 snow = false  # snow on the roofs
+adobe_hut = true  # hut: adobeHut, the desert's huts are adobe (the others a tin shack)
 status = "tested"
 source = "JS @35266ce"
 
@@ -70,6 +71,7 @@ tuft = [0x6f8a3c, 0x7e9446, 0x5f7a34, 0x8c9a50]
 tufts = 1.3
 mud_k = 1.0
 snow = false
+adobe_hut = false
 status = "tested"
 source = "JS @35266ce"
 
@@ -105,6 +107,7 @@ tuft = [0xc8ccc4, 0xb4b8ae, 0xd8dcd4]
 tufts = 0.25
 mud_k = 0.25
 snow = true
+adobe_hut = false
 status = "tested"
 source = "JS @35266ce"
 
@@ -140,6 +143,7 @@ tuft = [0x6a645a, 0x5a564e, 0x7a7266]
 tufts = 0.55
 mud_k = 0.7
 snow = false
+adobe_hut = false
 status = "tested"
 source = "JS @35266ce"
 

@@ -84,6 +84,8 @@ pub struct BiomeDef {
     pub mud_k: f64,
     /// Snow on the roofs (js/view.js).
     pub snow: bool,
+    /// Its huts are adobe (`hut: adobeHut`, the desert's), else a tin shack (phase 9c).
+    pub adobe_hut: bool,
 }
 
 /// A zone layout's map preset (js/content/base/lands.js `registerLayout`): entry `layout.<id>`.
@@ -554,6 +556,7 @@ pub(crate) mod tests {
             tufts: 0.45,
             mud_k: 0.3,
             snow: false,
+            adobe_hut: id == "desert",
         };
         let l = |id: &str, forest_k, ruins_k, rocks_k| LayoutDef { id: id.into(), forest_k, ruins_k, rocks_k };
         MapCfg {

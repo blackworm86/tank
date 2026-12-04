@@ -7837,3 +7837,8 @@ desc = "mud patches, times mud_patches"
 ["biome.snow"]
 type = "bool"
 desc = "snow on the roofs"
+
+# Porting phase 9c: the biome's huts (js/content/base/lands.js @35266ce)
+["biome.adobe_hut"]
+type = "bool"
+desc = "its huts are adobe (hut: adobeHut), else a tin shack"
