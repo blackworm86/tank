@@ -504,6 +504,15 @@ fn hear_rounds(
     }
 }
 
+/// Each fixed step: a flashbang thrown through a door, a radio's click; gone off inside, a small boom (js garrison.js
+/// `throwFlash`, `flashAt`: `sfx('radio')`, `sfx('boomS')`).
+fn hear_flashbangs(bl: Option<ResMut<crate::systems::garrison::Buildings>>, mut out: MessageWriter<Sfx>) {
+    let Some(mut bl) = bl else { return };
+    for (at, off) in bl.bangs.drain(..) {
+        out.write(Sfx::at(if off { SfxKind::BoomS } else { SfxKind::Radio }, at));
+    }
+}
+
 /// Each frame: the gun's shot, on line, loaded (js hud.js: `lock`, `ready`), and the bursts.
 fn hear_gun_and_blasts(
     cfg: Res<GameConfig>,
@@ -586,7 +595,7 @@ impl Plugin for SoundPlugin {
             .add_systems(Startup, render_bank)
             .add_systems(
                 FixedUpdate,
-                hear_rounds
+                (hear_rounds, hear_flashbangs)
                     .after(crate::systems::PlaySet::Combat)
                     .before(crate::systems::PlaySet::Shells),
             )

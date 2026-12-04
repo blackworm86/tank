@@ -299,6 +299,8 @@ pub struct Buildings {
     pub flashes: Vec<(usize, Vec2, f32)>,
     /// Flashbangs each squad has thrown.
     pub thrown: HashMap<usize, u32>,
+    /// Flashbangs thrown (false) and gone off (true) since the sound last heard them, where.
+    pub bangs: Vec<(Vec2, bool)>,
     /// A door a raider gave up, and when (js `bldNo`, `bldNoT`).
     refused: HashMap<(usize, usize), (usize, f32)>,
     tick: f32,
@@ -652,6 +654,7 @@ fn squads_upkeep(inf: &mut Infantry, bl: &mut Buildings, map: &VoxelMap, cfg: &G
                             *bl.thrown.entry(s).or_default() += 1;
                             let at = door + (bl.list[b].centre() - door) * 0.5;
                             bl.flashes.push((b, at, now + c.flash_fuse_s));
+                            bl.bangs.push((out, false));
                             battle.say(&name, "Flashbang!");
                             inf.squads[s].task = Task::Storm { b, phase: StormPhase::Wait, t0, tf: now };
                         } else {
@@ -691,6 +694,7 @@ fn flashes(inf: &mut Infantry, bl: &mut Buildings, c: &GarrisonCfg, now: f32) {
     let (gone, kept): (Vec<_>, Vec<_>) = bl.flashes.drain(..).partition(|f| now >= f.2);
     bl.flashes = kept;
     for (b, at, _) in gone {
+        bl.bangs.push((at, true));
         for q in inf.squads.iter_mut().filter(|q| q.side == Side::Raider) {
             for m in q.soldiers.iter_mut().filter(|m| m.on_field() && (m.held.is_some_and(|h| h.b == b) || m.pos.distance(at) < c.flash_r_m)) {
                 m.stun_t = now + c.flash_time_s;
