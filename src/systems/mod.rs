@@ -29,6 +29,7 @@ pub mod heavy;
 pub mod formation;
 pub mod own_damage;
 pub mod active;
+pub mod transport;
 
 use std::time::Instant;
 
@@ -140,7 +141,8 @@ impl Plugin for SystemsPlugin {
             .add_plugins(heavy::HeavyPlugin)
             .add_plugins(own_damage::OwnDamagePlugin)
             .add_plugins(active::ActivePlugin)
-            .add_plugins(orders::OrdersPlugin);
+            .add_plugins(orders::OrdersPlugin)
+            .add_plugins(transport::TransportPlugin);
     }
 }
 

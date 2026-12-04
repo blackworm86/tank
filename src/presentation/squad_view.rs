@@ -41,6 +41,7 @@ use crate::{
         infantry::{Infantry, OrderKind, OrderRequest, Posture, Side, SquadOrders},
         orders::{Command, SquadTasks, TaskRequest},
         tank::Tank,
+        transport::{self, Transports},
     },
     world::VoxelMap,
 };
@@ -103,6 +104,17 @@ const FORM_RUN_S: f32 = 8.0;
 const FORM_MARCH_M: f32 = 30.0;
 /// See `FORM_RUN_S`.
 const FORM_MARCH_S: f32 = 2.5;
+/// The squad run's transports (phase 6, slice 4): game seconds at most for the squads to climb on and in; how far the
+/// jeep is sent with its riders and for how long it is watched; seconds after "Scendi".
+const RIDE_BOARD_S: f32 = 14.0;
+/// See [`RIDE_BOARD_S`].
+const RIDE_DRIVE_M: f32 = 35.0;
+/// See [`RIDE_BOARD_S`].
+const RIDE_DRIVE_S: f32 = 4.0;
+/// See [`RIDE_BOARD_S`].
+const RIDE_OFF_S: f32 = 1.5;
+/// The camera's distance for the transports' shots, of the run's.
+const RIDE_SHOT_ZOOM: f32 = 0.45;
 /// The ring of a post round the tank, metres (js drawEscortPosts 1.3).
 const POST_RING_M: f32 = 1.3;
 /// How far a held sector's edges are drawn, metres.
@@ -156,6 +168,8 @@ pub enum Under {
         /// The tank's formation.
         form: Formation,
     },
+    /// One of our transports, by id (phase 6, slice 4).
+    Transport(u32),
     /// The ground.
     Ground,
 }
@@ -198,6 +212,11 @@ pub fn primary(inf: &Infantry, what: Under, at: Vec2, face: Option<f32>, picked:
         Under::Foe(foe) => Some(Command::Attack(foe)),
         Under::Post { j, n, form } => Some(Command::Post { j, n, form }),
         Under::Tank => None,
+        // a transport: get off it when a picked squad rides it, else climb on (js primaryOrder `rv`)
+        Under::Transport(id) => {
+            let on = picked.iter().any(|&s| inf.squads[s].soldiers.iter().any(|m| m.riding() == Some(id)));
+            Some(if on { Command::Unload } else { Command::Ride(id) })
+        }
         Under::Friend(_) | Under::Ground => {
             let aggr = picked.iter().any(|&s| inf.squads[s].posture == Posture::Aggressive);
             let kind = if aggr && face.is_none() { OrderKind::Assault } else { OrderKind::Cover };
@@ -224,6 +243,53 @@ mod desc {
     pub const MOVE: &str = "Ci vanno per la via più rapida, senza cercare riparo; in marcia sparano secondo le regole d'ingaggio.";
     pub const FOLLOW: &str = "Seguono il carro comando restandogli dietro; se ingaggiati si fermano a combattere al riparo.";
     pub const NOFIRE: &str = "Ci vanno senza sparare un colpo, qualunque siano le regole d'ingaggio: per passare senza farsi notare. Arrivati, tornano alle regole d'ingaggio.";
+    pub const BOARD: &str = "La fanteria sale nel carro comando: viaggia al sicuro e scende dove serve.";
+    pub const RIDE: &str = "La fanteria raggiunge il mezzo (jeep, half track) e sale finché ci sono posti. A bordo va dove va il mezzo e spara con le sue armi dai finestrini, meno precisa in corsa. Sul mezzo della sua squadra, gli ordini alla squadra li porta il mezzo.";
+    pub const GETOFF: &str = "Chi è a bordo scende accanto al mezzo e si ferma lì.";
+    pub const OUT_TANK: &str = "Chi è a bordo scende accanto al carro comando.";
+}
+
+/// The rows for getting on and off (js ordermenu.js `quickMenuItems`, phase 6, slice 4), for the picked squads with
+/// `what` under the mouse: on a transport, "Sali su Jeep (n posti)" or "Scendi dal mezzo"; elsewhere "Sali sul carro"
+/// with seats in the tank's bay (`bay`; on the tank itself "Sali a bordo"), "Sali su" their own transport with seats
+/// free, "Scendi dal mezzo" for riders, "Scendi dal carro" for men in the bay. Numbered from 1.
+pub fn carry_rows(inf: &Infantry, tr: &Transports, what: Under, picked: &[usize], bay: u32) -> Vec<OrderItem> {
+    let men = || picked.iter().flat_map(|&s| inf.squads[s].soldiers.iter());
+    let afoot = men().any(|m| m.afoot());
+    let mut rows = Vec::new();
+    if let Under::Transport(id) = what {
+        let Some(t) = tr.by_id(id) else { return rows };
+        if men().any(|m| m.riding() == Some(id)) {
+            rows.push(row(1, "Scendi dal mezzo", "#4fe3e0", desc::GETOFF, Command::Unload));
+        } else if afoot || men().any(|m| m.inside()) {
+            rows.push(row(1, format!("Sali su {} ({} posti)", tr.def(t).name, tr.free(inf, id).max(0)), "#4fe3e0", desc::RIDE, Command::Ride(id)));
+        }
+        return rows;
+    }
+    if afoot && bay > 0 {
+        let label = if what == Under::Tank { "Sali a bordo" } else { "Sali sul carro" };
+        rows.push(row(1, format!("{label} ({} posti)", transport::bay_free(inf, bay).max(0)), "#e8dcc4", desc::BOARD, Command::Board));
+    }
+    if afoot && let [s] = picked
+        && let Some(t) = tr.of_squad(*s).filter(|t| tr.free(inf, t.d.id) > 0)
+    {
+        rows.push(row(1, format!("Sali su {} ({} posti)", tr.def(t).name, tr.free(inf, t.d.id)), "#4fe3e0", desc::RIDE, Command::Ride(t.d.id)));
+    }
+    if men().any(|m| m.riding().is_some()) {
+        rows.push(row(1, "Scendi dal mezzo", "#4fe3e0", desc::GETOFF, Command::Unload));
+    }
+    if men().any(|m| m.inside()) {
+        rows.push(row(1, "Scendi dal carro", "#e8dcc4", desc::OUT_TANK, Command::Unload));
+    }
+    renumber(rows)
+}
+
+/// The rows numbered 1 to 9, top to bottom.
+pub fn renumber(mut rows: Vec<OrderItem>) -> Vec<OrderItem> {
+    for (i, r) in rows.iter_mut().enumerate() {
+        r.key = if i < 9 { (i + 1).to_string() } else { String::new() };
+    }
+    rows
 }
 
 /// The rows of the menu held open on a raider, a man of ours or the ground (js `quickMenuItems`, at most four): the
@@ -351,11 +417,13 @@ pub fn squad_input(
     mut view: ResMut<CommandView>,
     (real, mut menu, mut follow): (Res<Time<Real>>, ResMut<super::ordermenu::OrderMenu>, ResMut<super::ordermenu::Following>),
     (mut battle, mut recon, enc): (Option<ResMut<Battle>>, Option<ResMut<Recon>>, Option<Res<Encounters>>),
-    (mut tasks, form, paint): (ResMut<SquadTasks>, Res<TankFormation>, Res<super::paint::Paint>),
+    (mut tasks, form, paint, tr, run): (ResMut<SquadTasks>, Res<TankFormation>, Res<super::paint::Paint>, Option<Res<Transports>>, Option<Res<crate::campaign::CampaignRun>>),
 ) {
     if !matches!(*mode, RunMode::Play) {
         return;
     }
+    let none = Transports::default();
+    let tr = tr.as_deref().unwrap_or(&none);
     // A people's window has the number keys.
     if enc.is_some_and(|e| e.open.is_some()) {
         return;
@@ -425,10 +493,17 @@ pub fn squad_input(
     // Z and X in both modes, to the picked squads in the pause and to every squad else, those in radio reach (js
     // squads.js `quickSquads`, `quickFollow`, `quickPosture`, iteration 120).
     let tank_alive = tank_pos.is_some() && battle.as_ref().is_none_or(|b| b.tank_hp > 0.0);
-    let (z, x) = (keys.just_pressed(KeyCode::KeyZ), keys.just_pressed(KeyCode::KeyX));
-    if tank_alive && (z || x) {
+    let (z, x, u) = (keys.just_pressed(KeyCode::KeyZ), keys.just_pressed(KeyCode::KeyX), keys.just_pressed(KeyCode::KeyU));
+    if tank_alive && (z || x || u) {
         match quick_squads(&inf, paused, |s| heard(&inf, s)) {
             None => view.status = Some(("Nessuna squadra in portata radio".into(), 0.0)),
+            Some(ts) if u => {
+                // U: off the transports and out of the tank (js `quickOut`, `unloadSelected`)
+                for &s in &ts {
+                    follow.set(s, false);
+                    tasks.0.push(TaskRequest { squad: s, cmd: Command::Unload });
+                }
+            }
             Some(ts) if z => {
                 for &s in &ts {
                     follow.set(s, true);
@@ -488,18 +563,33 @@ pub fn squad_input(
     let picked = inf.picked();
     let tank_r = cfg.tank.half_length_m;
     let spots = post_spots(&cfg, form.form, &inf, tanks.single().ok());
-    let what = under(&inf, p, tank_pos, &cfg.command, tank_r, &picked, (&spots, form.form));
+    let mut what = under(&inf, p, tank_pos, &cfg.command, tank_r, &picked, (&spots, form.form));
+    // one of our transports under the point (js `rideAt`)
+    if matches!(what, Under::Friend(_) | Under::Ground)
+        && let Some(t) = tr.at_point(p, cfg.infantry.ride.pick_m)
+    {
+        what = Under::Transport(t.d.id);
+    }
     let held = buttons.pressed(MouseButton::Right);
     let ground = Vec3::new(p.x, mouse.y, p.y);
     if held && face.is_none() && real.elapsed_secs() - t0 >= cfg.command.menu_hold_s {
         menu.hold = None;
+        // the rows for getting on and off first (phase 6, slice 4), then the rest
+        let carry = carry_rows(&inf, tr, what, &picked, tr.bay);
         if what != Under::Tank {
             let roles = &cfg.role;
             let name = |(fs, fi): (usize, usize)| {
                 let r = inf.squads.get(fs).and_then(|q| q.soldiers.get(fi)).map_or(0, |m| m.role);
                 roles.get(r).map_or_else(|| "nemico".to_string(), |d| d.name.to_lowercase())
             };
-            menu.want_items = Some(menu_rows(&inf, what, p, None, &picked, name));
+            let mut rows = menu_rows(&inf, what, p, None, &picked, name);
+            let last = rows.pop();
+            rows.extend(carry);
+            rows.extend(last);
+            menu.want_items = Some(renumber(rows));
+        } else if !carry.is_empty() {
+            let ahead = recon.is_some().then(|| run.as_ref().map(|r| r.cat.r("tactics.recon_ahead") as f32)).flatten();
+            menu.want_items = Some(renumber(carry.into_iter().chain(super::ordermenu::tank_items(ahead)).collect()));
         }
         menu.want = Some(s);
         return;
@@ -527,6 +617,13 @@ pub fn squad_input(
                 _ => OrderKind::Move,
             };
             view.marker = Some((ground, kind, 0.0));
+        }
+        None if tr.bay > 0 && picked.iter().any(|&q| inf.squads[q].soldiers.iter().any(|m| m.afoot())) => {
+            // On the tank with seats in its bay: climb in (js primaryOrder "Sali a bordo").
+            for &q in picked.iter().filter(|&&q| heard(&inf, q)) {
+                follow.set(q, false);
+                tasks.0.push(TaskRequest { squad: q, cmd: Command::Board });
+            }
         }
         None => {
             // On the tank: follow it (js primaryOrder "Seguimi").
@@ -578,8 +675,8 @@ pub fn draw_soldiers(
             });
             let Ok((mut t, mut vis, fitted)) = q.get_mut(e) else { continue };
             // A man drawn from his model lies where he fell, his death played (src/presentation/soldier_model.rs);
-            // the boxes vanish.
-            *vis = if m.alive() || fitted.is_some() { Visibility::Inherited } else { Visibility::Hidden };
+            // the boxes vanish. One in the tank's bay is not seen.
+            *vis = if m.inside() || !(m.alive() || fitted.is_some()) { Visibility::Hidden } else { Visibility::Inherited };
             let p = m.prev.lerp(m.pos, a);
             t.translation = Vec3::new(p.x, m.y, p.y);
             t.rotation = Quat::from_rotation_y(m.heading);
@@ -818,7 +915,9 @@ pub struct SquadRun {
 /// the men at rest, print where they ended; then two more squads beside it, Prudente and Non sparare, the first and
 /// the third picked (Shift), and a screenshot of the cards (phase 6); the order menu, a sector and a path of stops
 /// (slice 2); every squad on "Seguimi" round the tank, Protezione then Colonna, and a squad marching as one body (slice
-/// 3); exit (an error if fewer than two crouch in cover).
+/// 3); the first squad given a jeep and the second a half-track, the first climbing on its jeep and the third into the
+/// tank, the jeep driving its riders off, then all getting off (slice 4); exit (an error if fewer than two crouch in
+/// cover, or nobody rode).
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn drive_squad_run(
     mode: Res<RunMode>,
@@ -835,12 +934,13 @@ pub fn drive_squad_run(
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
     mut st: Local<SquadRun>,
-    (mut menu, mut tasks, mut follow, mut form, tanks): (
+    (mut menu, mut tasks, mut follow, mut form, tanks, mut trs): (
         ResMut<super::ordermenu::OrderMenu>,
         ResMut<SquadTasks>,
         ResMut<super::ordermenu::Following>,
         ResMut<TankFormation>,
         Query<&Tank>,
+        Option<ResMut<Transports>>,
     ),
 ) {
     use bevy::render::view::screenshot::{Screenshot, save_to_disk};
@@ -858,7 +958,7 @@ pub fn drive_squad_run(
         rig.focus = st.focus.unwrap_or(mid);
         rig.focus_y = z.base as f32 * vm;
         // The orders' shot (phase 6, slice 2) from higher up, so the sector and the stops read on the ground.
-        rig.dist = r.cam_dist_m * if st.phase >= 9 { ORDERS_SHOT_ZOOM } else { 1.0 };
+        rig.dist = r.cam_dist_m * if st.phase >= 21 { RIDE_SHOT_ZOOM } else if st.phase >= 9 { ORDERS_SHOT_ZOOM } else { 1.0 };
         rig.yaw = r.cam_yaw_deg.to_radians();
         rig.yaw_target = rig.yaw;
     }
@@ -1055,6 +1155,106 @@ pub fn drive_squad_run(
                 let men: Vec<String> = inf.squads[a].soldiers.iter().filter(|m| m.alive()).map(|m| format!("({:.1}, {:.1}) ×{:.2}", m.pos.x, m.pos.y, m.march_k)).collect();
                 println!("rustline squadra: in marcia {}", men.join(" "));
             }
+            st.t0 = t;
+            st.phase = 20;
+        }
+        // Phase 6, slice 4: a jeep for the first squad, a half-track for the second; every squad off "Seguimi".
+        20 if t >= st.t0 + 0.5 => {
+            let ours = inf.ours();
+            if let Some(tr) = trs.as_mut() {
+                for (k, &s) in ours.iter().take(2).enumerate() {
+                    tr.ask(s, if k == 0 { "jeep" } else { "htrack" });
+                }
+            }
+            for &s in &ours {
+                follow.set(s, false);
+                crate::systems::formation::set_follow(&mut inf, s, false);
+            }
+            st.phase = 21;
+        }
+        // the first squad on its jeep, the third into the tank
+        21 => {
+            let ours = inf.ours();
+            let jeep = ours.first().and_then(|&a| trs.as_ref().and_then(|tr| tr.of_squad(a)).map(|t| (a, t.d.id, t.d.pos)));
+            if let Some((a, id, at)) = jeep {
+                tasks.0.push(TaskRequest { squad: a, cmd: Command::Ride(id) });
+                if let Some(&c) = ours.get(2) {
+                    tasks.0.push(TaskRequest { squad: c, cmd: Command::Board });
+                }
+                inf.pick(Some(a), false);
+                st.focus = Some(at);
+                vt.unpause();
+                st.g0 = vt.elapsed_secs();
+                st.phase = 22;
+            }
+        }
+        22 => {
+            let ours = inf.ours();
+            let on = |s: usize| matches!(inf.squads[s].task, crate::systems::orders::Task::Ride { done: true, .. });
+            let inside = |s: usize| matches!(inf.squads[s].task, crate::systems::orders::Task::Inside | crate::systems::orders::Task::Free);
+            let done = ours.first().is_some_and(|&a| on(a)) && ours.get(2).is_none_or(|&c| inside(c) && !inf.squads[c].soldiers.iter().any(|m| m.afoot() && m.moving()));
+            if done || vt.elapsed_secs() - st.g0 >= RIDE_BOARD_S {
+                vt.pause();
+                st.t0 = t;
+                st.phase = 23;
+            }
+        }
+        23 if t >= st.t0 + 0.5 => {
+            shot(&mut commands, "porting-fase6-trasporti-a-bordo.png");
+            let riders: usize = inf.squads.iter().flat_map(|q| q.soldiers.iter()).filter(|m| m.riding().is_some()).count();
+            let inside = crate::systems::transport::inside(&inf);
+            let bay = trs.as_ref().map_or(0, |tr| tr.bay);
+            println!("rustline squadra: trasporti · {riders} sui mezzi · {inside} nel carro (posti {bay})");
+            st.pass &= riders > 0 && (bay == 0 || inside > 0);
+            // the jeep drives its riders off, ahead of the tank
+            let ours = inf.ours();
+            if let (Some(&a), Ok(tk)) = (ours.first(), tanks.single()) {
+                let to = tk.pos + Vec2::new(tk.heading.sin(), tk.heading.cos()) * RIDE_DRIVE_M;
+                tasks.0.push(TaskRequest { squad: a, cmd: Command::Ground { kind: OrderKind::Move, at: to, face: None, quiet: false, append: false } });
+            }
+            vt.unpause();
+            st.g0 = vt.elapsed_secs();
+            st.phase = 24;
+        }
+        24 => {
+            if let Some(p) = inf.ours().first().and_then(|&a| trs.as_ref().and_then(|tr| tr.of_squad(a))).map(|t| t.d.pos) {
+                st.focus = Some(p);
+            }
+            if vt.elapsed_secs() - st.g0 >= RIDE_DRIVE_S {
+                vt.pause();
+                st.t0 = t;
+                st.phase = 25;
+            }
+        }
+        25 if t >= st.t0 + 0.5 => {
+            shot(&mut commands, "porting-fase6-trasporti-in-marcia.png");
+            if let Some(tr) = trs.as_ref() {
+                for v in &tr.list {
+                    let on = crate::systems::transport::riders(&inf, v.d.id);
+                    println!("rustline squadra: {} della {} a ({:.1}, {:.1}), {:.1} m/s, {on} a bordo", tr.def(v).name, inf.squads[v.squad].name, v.d.pos.x, v.d.pos.y, v.d.vs);
+                }
+            }
+            for s in inf.ours() {
+                tasks.0.push(TaskRequest { squad: s, cmd: Command::Unload });
+            }
+            vt.unpause();
+            st.g0 = vt.elapsed_secs();
+            st.phase = 26;
+        }
+        26 if vt.elapsed_secs() - st.g0 >= RIDE_OFF_S => {
+            // the shot looks at squad 1's men on the ground
+            if let Some(p) = inf.ours().first().and_then(|&a| inf.squads[a].soldiers.iter().find(|m| m.alive()).map(|m| m.pos)) {
+                st.focus = Some(p);
+            }
+            vt.pause();
+            st.t0 = t;
+            st.phase = 27;
+        }
+        27 if t >= st.t0 + 0.5 => {
+            shot(&mut commands, "porting-fase6-trasporti-scesi.png");
+            let aboard = inf.squads.iter().flat_map(|q| q.soldiers.iter()).filter(|m| m.alive() && !m.afoot()).count();
+            println!("rustline squadra: scesi · {aboard} ancora a bordo");
+            st.pass &= aboard == 0;
             st.exit_at = frames.0 + exit_after;
             st.phase = 4;
         }

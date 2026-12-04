@@ -1025,6 +1025,35 @@ redest_s = 1.0               # ... if he stands, has walked a second ...
 dest_off_m = 1.5             # ... or walks somewhere 1.5 m from it
 line_back_m = 3.0            # escortPoint: in a line the squads stand 3 m back from the hull
 
+# Phase 6, slice 4: the riders and the tank's bay (src/systems/transport.rs; js/systems/ride.js, squads.js @35266ce).
+# The kinds' numbers (radius, hp, speed, seats, gun) are their unit.<id>, weapon.<id> and rules entries in data/.
+[infantry.ride]
+kinds = ["jeep", "htrack"]   # ride.js RIDE_SEATS: the kinds that carry riders (TRANSPORTS)
+unload_off_m = 1.6           # squads.js unloadSquad: out at tk.rad + 1.6 behind the tank
+board_back_m = 1.2           # squads.js squadUpkeep 'board': they walk to tk.rad + 1.2 behind it
+dismount_off_m = 1.1         # ride.js dismount: down at v.rad + 1.1 on the seat's side
+pick_m = 1.5                 # ride.js rideAt: a point within v.rad + 1.5 is on the vehicle
+board_repath_s = 2.0         # squads.js 'board': a new way after 2 s
+ride_repath_s = 1.5          # ride.js rideUpkeep: a new way after 1.5 s (the vehicle may move)
+low_k = 0.72                 # view.js:938: a rider's body at 0.72 of its height
+park_m = 3.0                 # port: a transport whose men walk stops 3 m past its radius short of their point
+goal_move_m = 3.0            # port: its squad's point moved 3 m, it is sent again
+place_m = 5.0                # port: set down 5 m from its squad's men
+aim_tol_deg = 10.0           # port: its gunner fires within 10 degrees of the bearing (js turretRate, no tolerance)
+thrown_hurt = 0.0            # unitstep.js:17: a rider whose vehicle is gone only gets down (kill: blastFx, no blast)
+
+[infantry.ride.seats_at]     # ride.js RIDE_SEATS (iteration 145): metres right, forward of the centre
+jeep = [[0.32, 0.02], [-0.4, -1.15], [0.4, -1.15], [-0.32, 0.02]]
+htrack = [[-0.62, -0.4], [0.62, -0.4], [-0.62, -1.1], [0.62, -1.1], [-0.62, -1.8], [0.62, -1.8]]
+
+[infantry.ride.floor_m]      # ride.js RIDE_FLOOR: the tub's and the bed's floor over the ground
+jeep = 0.53
+htrack = 0.78
+
+[infantry.ride.model]        # view.js modelFor 'unit:jeep', 'unit:htrack': the Blender models (iteration 179), 1 unit = 1 m
+jeep = "models/unit_jeep.glb"
+htrack = "models/unit_htrack.glb"
+
 # The roles (js/systems/units.js:32-48 @2d9cd4d). The weapons fire from P5.
 
 

@@ -16,6 +16,7 @@ use super::{
     formation::{self, Formation, TankAt, TankFormation},
     infantry::{Infantry, InfantryCfg, OrderKind, RoleDef, Side, Squad},
     tank::Tank,
+    transport,
 };
 use crate::{config::GameConfig, world::VoxelMap};
 
@@ -48,6 +49,22 @@ pub enum Task {
         set: bool,
         /// The fight second it sprang.
         sprung: Option<f32>,
+    },
+    /// Walking to the command tank to climb into its bay (js `orderBoard`, phase 6, slice 4; transport.rs).
+    Board {
+        /// Seconds on the way (it gives up after `order_walk_max`).
+        walked_s: f32,
+    },
+    /// In the tank's bay (js order 'inside').
+    Inside,
+    /// Walking to transport `veh` to climb on, or on it (js `orderRide`; transport.rs).
+    Ride {
+        /// The transport's id.
+        veh: u32,
+        /// Seconds on the way.
+        walked_s: f32,
+        /// All who could are on (said once).
+        done: bool,
     },
 }
 
@@ -135,6 +152,13 @@ pub enum Command {
         /// The tank's formation.
         form: Formation,
     },
+    /// Climb into the command tank's bay (js `orderBoard`, phase 6, slice 4). Given by transport.rs.
+    Board,
+    /// Climb on transport `id` (js `orderRide`). Given by transport.rs.
+    Ride(u32),
+    /// Get off: down from the transports, out of the tank (js `quickOut`, `unloadSquad`, the U key). Given by
+    /// transport.rs.
+    Unload,
 }
 
 /// An order for a squad.
@@ -267,7 +291,7 @@ pub fn give(inf: &mut Infantry, s: usize, cmd: Command, r: &Rules, tank: Option<
             }
             "Teniamo la posizione.".into()
         }
-        Command::Post { .. } => return None,
+        Command::Post { .. } | Command::Board | Command::Ride(_) | Command::Unload => return None,
     };
     Some(line)
 }
@@ -280,8 +304,9 @@ pub fn upkeep(inf: &mut Infantry, r: &Rules, dt: f32) -> Vec<(String, String)> {
     let mut lines = Vec::new();
     for s in 0..inf.squads.len() {
         let q = &mut inf.squads[s];
-        // On "Seguimi" the posts look after it (formation.rs).
-        if q.side != Side::Player || q.follows || !q.soldiers.iter().any(|m| m.alive()) {
+        // On "Seguimi" the posts look after it (formation.rs); boarding the tank or a transport, or in the tank,
+        // transport.rs.
+        if q.side != Side::Player || q.follows || !q.soldiers.iter().any(|m| m.alive()) || matches!(q.task, Task::Board { .. } | Task::Inside | Task::Ride { done: false, .. }) {
             continue;
         }
         q.tick -= dt;
@@ -309,7 +334,7 @@ pub fn upkeep(inf: &mut Infantry, r: &Rules, dt: f32) -> Vec<(String, String)> {
             }
         }
         match inf.squads[s].task {
-            Task::Free | Task::Ambush { set: true, .. } => {}
+            Task::Free | Task::Ambush { set: true, .. } | Task::Board { .. } | Task::Inside | Task::Ride { .. } => {}
             Task::Retreat => {
                 if arrived(&inf.squads[s]) {
                     inf.squads[s].task = Task::Free;
@@ -366,8 +391,19 @@ pub fn upkeep(inf: &mut Infantry, r: &Rules, dt: f32) -> Vec<(String, String)> {
     lines
 }
 
-/// Gives the orders asked for this frame, the grid read again first; the answers on the radio.
-fn apply_tasks(cfg: Res<GameConfig>, map: Option<Res<VoxelMap>>, mut asks: ResMut<SquadTasks>, mut inf: ResMut<Infantry>, mut battle: Option<ResMut<Battle>>, tanks: Query<&Tank>) {
+/// Gives the orders asked for this frame, the grid read again first; the answers on the radio. Getting on and off the
+/// tank and the transports is transport.rs's; before any other order the squad gets out of the tank and off another
+/// squad's vehicle (js `issueOrder`).
+#[allow(clippy::too_many_arguments)]
+fn apply_tasks(
+    cfg: Res<GameConfig>,
+    map: Option<Res<VoxelMap>>,
+    mut asks: ResMut<SquadTasks>,
+    mut inf: ResMut<Infantry>,
+    mut battle: Option<ResMut<Battle>>,
+    tr: Option<Res<transport::Transports>>,
+    tanks: Query<&Tank>,
+) {
     if asks.0.is_empty() {
         return;
     }
@@ -375,11 +411,38 @@ fn apply_tasks(cfg: Res<GameConfig>, map: Option<Res<VoxelMap>>, mut asks: ResMu
         inf.nav.refresh(map, &cfg.pathing);
     }
     let r = Rules { combat: &cfg.combat, enemy: &cfg.enemy, ai: &cfg.ai, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, tank: &cfg.tank };
-    let tank = tanks.single().ok().map(|t| (t.pos, t.heading, cfg.tank.half_length_m));
+    let alive = battle.as_ref().is_none_or(|b| b.tank_hp > 0.0);
+    let t = tanks.single().ok();
+    let tank = t.map(|t| (t.pos, t.heading, cfg.tank.half_length_m));
+    let at = t.filter(|_| alive).map(|t| TankAt { pos: t.pos, heading: t.heading, half: cfg.tank.half_length_m, gun: t.turret_yaw });
+    let none = transport::Transports::default();
+    let tr = tr.as_deref().unwrap_or(&none);
+    let (ic, pc) = (&cfg.infantry, &cfg.pathing);
     for ask in std::mem::take(&mut asks.0) {
-        if let Some(line) = give(&mut inf, ask.squad, ask.cmd, &r, tank) {
-            let who = inf.squads[ask.squad].name.clone();
-            if let Some(b) = battle.as_mut() {
+        let s = ask.squad;
+        if !inf.squads.get(s).is_some_and(|q| q.side == Side::Player) {
+            continue;
+        }
+        let mut lines: Vec<(String, String)> = match ask.cmd {
+            Command::Board => {
+                let mut l = transport::before_order(&mut inf, tr, s, None, ic, pc);
+                l.extend(transport::board(&mut inf, s, tr.bay));
+                l
+            }
+            Command::Ride(id) => transport::order_ride(&mut inf, tr, s, id, at, ic, pc),
+            Command::Unload => transport::get_off(&mut inf, tr, s, at, ic, pc),
+            _ => transport::before_order(&mut inf, tr, s, at, ic, pc),
+        };
+        if !matches!(ask.cmd, Command::Board | Command::Ride(_) | Command::Unload)
+            && let Some(line) = give(&mut inf, s, ask.cmd, &r, tank)
+        {
+            lines.push((inf.squads[s].name.clone(), line));
+        }
+        if matches!(ask.cmd, Command::Board | Command::Ride(_) | Command::Unload) {
+            formation::set_follow(&mut inf, s, false);
+        }
+        if let Some(b) = battle.as_mut() {
+            for (who, line) in lines {
                 b.say(&who, &line);
             }
         }

@@ -470,7 +470,7 @@ pub fn draw_world_marks(
 /// js/hud.js `drawArmor` (iteration 195): our tank's state, always on show: the hull from above with its tracks,
 /// engine and gun coloured by their state (green whole, yellow damaged or jammed, red broken), the part just hit
 /// blinking; beside it one line a part with what is wrong and the seconds to the repair (`own_damage.rs`).
-pub fn draw_armor(p: &mut Paint, x: f32, y: f32, tank: &Tank, mm: Option<(f32, f32)>, seats: u32, own: Option<&crate::systems::own_damage::OwnDamage>) {
+pub fn draw_armor(p: &mut Paint, x: f32, y: f32, tank: &Tank, mm: Option<(f32, f32)>, seats: u32, own: Option<&crate::systems::own_damage::OwnDamage>, aboard: usize) {
     use crate::systems::armour::Comp;
     let (w, hh) = (196.0, 128.0);
     p.panel(x, y, w, hh);
@@ -544,7 +544,7 @@ pub fn draw_armor(p: &mut Paint, x: f32, y: f32, tank: &Tank, mm: Option<(f32, f
         ry += 14.0;
     }
     if seats > 0 {
-        p.text(format!("Posti 0/{seats}"), x + 78.0, ry, 10.0, hc::DIM, Align::Left);
+        p.text(format!("Posti {aboard}/{seats}"), x + 78.0, ry, 10.0, hc::DIM, Align::Left);
     }
 }
 
@@ -566,6 +566,7 @@ pub fn draw_panels(
     tanks: Query<(&Tank, &Gun, Option<&Sight>)>,
     enc: Option<Res<crate::campaign::encounters::Encounters>>,
     (heavy, hcfg, own, actives): TankParts,
+    inf: Option<Res<Infantry>>,
 ) -> Result<(), String> {
     if *screen != Screen::Play {
         return Ok(());
@@ -583,7 +584,9 @@ pub fn draw_panels(
         let first = |f: &str| e.fields.get(f).and_then(|v| v.as_array()).and_then(|a| a.first()).and_then(|v| v.as_float().or_else(|| v.as_integer().map(|i| i as f64))).map(|v| v as f32 * scale);
         Some((first("hull_front")?, first("hull_rear")?))
     });
-    draw_armor(p, 252.0, 14.0, tank, mm, st.seats, own.as_deref());
+    // the men in the bay (phase 6, slice 4, js hud.js passengers)
+    let aboard = inf.as_ref().map_or(0, |i| crate::systems::transport::inside(i));
+    draw_armor(p, 252.0, 14.0, tank, mm, st.seats, own.as_deref(), aboard);
     let nsys = lo.systems.len();
     let pb = if nsys > 0 { 110.0 } else { 88.0 };
     p.panel(14.0, 14.0, 230.0, pb + 18.0);
@@ -755,13 +758,21 @@ pub fn draw_cards_and_log(
                 }
             }
             let moving = sq.soldiers.iter().any(|m| m.alive() && !m.path.is_empty());
+            // aboard (phase 6, slice 4, js hud.js:467-468): all in the tank, climbing in, on a transport or climbing on
+            let all_in = sq.soldiers.iter().filter(|m| m.alive()).all(|m| m.inside());
+            let riding = sq.soldiers.iter().any(|m| m.riding().is_some());
             let ord = if alive == 0 {
                 "Persa"
+            } else if all_in {
+                "A bordo"
             } else {
-                match sq.order {
-                    None => "Ferma",
-                    Some((OrderKind::Move | OrderKind::Cover, _)) if moving => "In marcia",
-                    Some(_) => "In posizione",
+                match (sq.task, sq.order) {
+                    (crate::systems::orders::Task::Board { .. }, _) => "Sale a bordo",
+                    (crate::systems::orders::Task::Ride { done: false, .. }, _) => "Sale sul mezzo",
+                    _ if riding => "Sul mezzo",
+                    (_, None) => "Ferma",
+                    (_, Some((OrderKind::Move | OrderKind::Cover, _))) if moving => "In marcia",
+                    (_, Some(_)) => "In posizione",
                 }
             };
             p.text(if heard { ord } else { "Fuori portata" }, 238.0, y + 39.0, 11.0, if heard { hc::DIM } else { hc::WARN }, Align::Right);

@@ -27,6 +27,7 @@ pub mod props_view;
 pub mod flipbook;
 pub mod loading_view;
 pub mod quality;
+pub mod transport_view;
 
 use std::{fmt::Write as _, fs};
 
@@ -149,6 +150,7 @@ impl Plugin for PresentationPlugin {
         // Visual parity V4b: fire and smoke from the flipbooks baked in Blender.
         app.add_plugins(flipbook::FlipbookPlugin);
         app.add_plugins(fx_view::FxViewPlugin);
+        app.add_plugins(transport_view::TransportViewPlugin);
         app.add_systems(Last, map_view::drive_map_run)
             .add_systems(Update, (map_view::destroy_for_closeup, map_view::shoot_loading))
             .add_systems(PostUpdate, map_view::place_map_camera.before(bevy::transform::TransformSystems::Propagate));

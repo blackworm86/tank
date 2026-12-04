@@ -24,6 +24,7 @@ use super::{
     formation::{Escort, FormationCfg},
     orders::{Sector, Stop, Task},
     pathing::{NavGrid, PathCfg, TOP_GROUND},
+    transport::RideCfg,
 };
 use crate::world::VoxelMap;
 
@@ -158,6 +159,8 @@ pub struct InfantryCfg {
     pub radio_range_m: f32,
     /// The formations: the march as one body, Seguimi's posts (`[infantry.form]`, phase 6, slice 3).
     pub form: FormationCfg,
+    /// The riders and the tank's bay (`[infantry.ride]`, phase 6, slice 4).
+    pub ride: RideCfg,
 }
 
 /// What an order asks.
@@ -241,6 +244,27 @@ pub struct Soldier {
     pub fdest: Option<Vec2>,
     /// The share of his speed the formation sets: a leader holding back, a man hurrying to his post (js `formSpeedK`).
     pub march_k: f32,
+    /// Where he is carried (phase 6, slice 4): on his feet, in the command tank's bay, on a transport's seat.
+    pub aboard: Aboard,
+    /// The transport he rides is under way: he aims worse (js unitstep.js:694, `rideOn.moving`).
+    pub rolling: bool,
+}
+
+/// Where a man is carried (phase 6, slice 4; js `m.inside`, `m.rideOn` at 35266ce).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Aboard {
+    /// On his feet.
+    #[default]
+    Foot,
+    /// In the command tank's troop bay: unseen, he neither fires nor is hit, and goes where the tank goes.
+    Tank,
+    /// On seat `seat` of the transport with id `veh`: seen in the open, he fires his own weapon from it and can be hit.
+    Seat {
+        /// The transport's id.
+        veh: u32,
+        /// The seat.
+        seat: usize,
+    },
 }
 
 impl Soldier {
@@ -257,6 +281,30 @@ impl Soldier {
     /// Seconds he has walked since he was last given a spot.
     pub fn walked_s(&self) -> f32 {
         self.since_go
+    }
+
+    /// Whether he is alive and on his feet (not in the tank, not on a transport).
+    pub fn afoot(&self) -> bool {
+        self.alive() && self.aboard == Aboard::Foot
+    }
+
+    /// Whether he is alive in the command tank's bay.
+    pub fn inside(&self) -> bool {
+        self.alive() && self.aboard == Aboard::Tank
+    }
+
+    /// The transport he is alive on, by id.
+    pub fn riding(&self) -> Option<u32> {
+        match self.aboard {
+            Aboard::Seat { veh, .. } if self.alive() => Some(veh),
+            _ => None,
+        }
+    }
+
+    /// Whether he is alive and out on the field, on his feet or on a transport (not in the tank's bay): he sees, fires
+    /// and can be hit.
+    pub fn on_field(&self) -> bool {
+        self.alive() && self.aboard != Aboard::Tank
     }
 }
 
@@ -386,6 +434,8 @@ pub struct Squad {
     pub esc: Option<Escort>,
     /// The leader's last steps on the march, newest last, for the men filing behind him.
     pub trail: VecDeque<Vec2>,
+    /// Its own transport's id, a jeep or a half-track (phase 6, slice 4; transport.rs).
+    pub transport: Option<u32>,
 }
 
 impl Squad {
@@ -407,6 +457,7 @@ impl Squad {
             post: None,
             esc: None,
             trail: VecDeque::new(),
+            transport: None,
         }
     }
 }
@@ -526,7 +577,8 @@ impl Infantry {
         let Some(squad) = self.squads.get_mut(s) else { return 0 };
         squad.order = Some((kind, at));
         squad.trail.clear();
-        let alive: Vec<usize> = (0..squad.soldiers.len()).filter(|&i| squad.soldiers[i].alive()).collect();
+        // Only the men on their feet: those aboard go where their vehicle goes (transport.rs).
+        let alive: Vec<usize> = (0..squad.soldiers.len()).filter(|&i| squad.soldiers[i].afoot()).collect();
         let mut spots: Vec<Vec2> = Vec::new();
         let mut covered = 0;
         if kind == OrderKind::Cover {
@@ -582,7 +634,8 @@ impl Infantry {
             let gait_k = if squad.side == Side::Player && squad.posture.gait() == Gait::Stealth { cfg.stealth_k } else { cfg.run_k };
             // Falling back on the tank they run faster still (js `retreat_speed`).
             let gait_k = gait_k * if squad.task == Task::Retreat { cfg.retreat_k } else { 1.0 };
-            for man in squad.soldiers.iter_mut().filter(|m| m.alive()) {
+            // The men aboard are put where their vehicle is by transport.rs.
+            for man in squad.soldiers.iter_mut().filter(|m| m.afoot()) {
                 man.prev = man.pos;
                 let speed = cfg.speed * gait_k * roles.get(man.role).map_or(1.0, |r| r.speed_k) * man.pace * man.march_k;
                 man.walk(nav, pc, cfg, speed, dt);
@@ -592,7 +645,7 @@ impl Infantry {
             for i in 0..n {
                 for j in i + 1..n {
                     let (a, b) = (&squad.soldiers[i], &squad.soldiers[j]);
-                    if !a.alive() || !b.alive() {
+                    if !a.afoot() || !b.afoot() {
                         continue;
                     }
                     let d = b.pos - a.pos;
@@ -611,7 +664,7 @@ impl Infantry {
                     }
                 }
             }
-            for man in squad.soldiers.iter_mut().filter(|m| m.alive()) {
+            for man in squad.soldiers.iter_mut().filter(|m| m.afoot()) {
                 man.y = ground(man.pos);
                 if man.path.is_empty() {
                     man.cover = nav.cell_at(man.pos).map_or(0, |c| nav.cover_at(c, None, pc));
@@ -656,6 +709,8 @@ impl Soldier {
             since_go: 0.0,
             fdest: None,
             march_k: 1.0,
+            aboard: Aboard::Foot,
+            rolling: false,
         }
     }
 
@@ -956,6 +1011,29 @@ mod tests {
                 redest_s: 1.0,
                 dest_off_m: 1.5,
                 line_back_m: 3.0,
+            },
+            ride: RideCfg {
+                kinds: vec!["jeep".into(), "htrack".into()],
+                seats_at: [
+                    ("jeep".to_string(), vec![[0.32, 0.02], [-0.4, -1.15], [0.4, -1.15], [-0.32, 0.02]]),
+                    ("htrack".to_string(), vec![[-0.62, -0.4], [0.62, -0.4], [-0.62, -1.1], [0.62, -1.1], [-0.62, -1.8], [0.62, -1.8]]),
+                ]
+                .into_iter()
+                .collect(),
+                floor_m: [("jeep".to_string(), 0.53), ("htrack".to_string(), 0.78)].into_iter().collect(),
+                model: [("jeep".to_string(), "models/unit_jeep.glb".to_string()), ("htrack".to_string(), "models/unit_htrack.glb".to_string())].into_iter().collect(),
+                unload_off_m: 1.6,
+                board_back_m: 1.2,
+                dismount_off_m: 1.1,
+                pick_m: 1.5,
+                board_repath_s: 2.0,
+                ride_repath_s: 1.5,
+                low_k: 0.72,
+                park_m: 3.0,
+                goal_move_m: 3.0,
+                place_m: 5.0,
+                aim_tol_deg: 10.0,
+                thrown_hurt: 0.0,
             },
         }
     }
