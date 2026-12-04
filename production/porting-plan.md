@@ -1639,9 +1639,27 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     `RUSTLINE_CLOSEUPS=presidio` mette la squadra nella casa più vicina (una rovina: i tre sul solaio a 3 m, dietro il
     parapetto) e la scheda dice "Nell'edificio". Il menu aperto non è fotografato: si apre solo in pausa tattica, che
     ferma la corsa; le sue righe hanno il loro test.
-  - **Non ancora**: una squadra nostra che prende una casa da sola (`ai_bld_level`), la finestra da cui esce il razzo
-    (`rocket_window`), l'attacco dalle finestre su un bersaglio cliccato (`fireFromBuilding`), il settore trascinato dal
-    lato della casa (`bldFacade`), la salita del cecchino sui tetti (`climb`, della campagna: ora può partire).
+  - **I quattro capi chiusi** (porting mappe, 2026-12-04, dal JS @35266ce):
+    - `ai_bld_level` (`garrison::sense`, js tactics.js `squadSense`): una squadra nostra che combatte per conto suo
+      (ferma o arrivata, non al seguito del carro, senza settore), di livello medio ≥ 4, con predoni entro 30 m,
+      entra da sola nella casa libera più vicina con la porta entro 14 m: "Prendiamo quell'edificio!", poi non prima
+      di `ai_sense_cd` (20 s).
+    - `rocket_window` e `blastClear` (`garrison::rocket_clear`, `rocket_muzzle`): dentro, il razziere sceglie la
+      finestra da cui il razzo esce (+6 al posto); il razziere predone (horde/trades.rs) non lancia un razzo che
+      prenderebbe un muro prima degli ultimi 2 m, né mentre cambia finestra, e lancia dalla bocca a 0,6 m verso il
+      bersaglio come nel JS.
+    - `fireFromBuilding` (`garrison::fire_from_building`): "Attacca" su un predone dato a una squadra dentro: se uno
+      di loro può colpirlo da una finestra restano dentro ("Bersaglio ricevuto: lo colpiamo da qui."), il predone è il
+      loro bersaglio (`Task::Garrisoned { focus }`, letto dal fuoco come quello di "Attacca") e si girano verso di lui.
+    - `bldFacade` (`garrison::facade`, `order_garrison_facing`): una freccia trascinata su una casa dà il settore dal
+      lato che guarda, 0,6 m fuori dal muro; sulla casa che tengono già restano alle finestre ("Ricevuto, teniamo quel
+      lato.").
+    - Test: 4 nuovi in tests/garrison.rs, 1 in tests/horde_trades.rs, 1 unitario in garrison.rs, visti fallire
+      togliendo ognuno la sua regola.
+  - **Non ancora**: la metà "ritirata" di `squadSense` (una squadra che perde male ripiega dietro il carro: "Non
+    reggiamo! Ripieghiamo sul carro!", `ai_retreat_alive`, `ai_retreat_odds`); il bazooka del nostro anticarro
+    (systems/jobs.rs `at_fire`, b6367fe) non guarda ancora `blastClear` (`garrison::rocket_clear`), né dice alla radio
+    che è bloccato (`rocket_block_say`).
 - **I suoni dell'Orda e della campagna** (porting campagna, 2026-12-04; il main session, dopo il suono, 092372e).
   Nell'Orda: il razzo lanciato (`Rpg`, unitstep.js:728) e il colpo di mortaio (`Mortar`, :733) dove stanno il razziere
   e il mortaio; il cannone e l'obice dei mezzi (`Cannon`, enemies.js:89). Nella campagna, a volume pieno, con

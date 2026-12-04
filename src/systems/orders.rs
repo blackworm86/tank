@@ -73,11 +73,15 @@ pub enum Task {
         b: usize,
         /// Seconds on the way (it gives up after `order_walk_max`).
         walked_s: f32,
+        /// The raider (squad, man) told to be hit from the windows (js `order.focus`, `fireFromBuilding`).
+        focus: Option<(usize, usize)>,
     },
     /// Holding building `b` from its windows (js order 'garrisoned').
     Garrisoned {
         /// The building.
         b: usize,
+        /// See `Garrison::focus`.
+        focus: Option<(usize, usize)>,
     },
     /// Storming building `b` the enemy holds (js order 'storm', garrison.js `stormUpkeep`).
     Storm {
@@ -108,6 +112,7 @@ impl Task {
     pub fn foe(self) -> Option<(usize, usize)> {
         match self {
             Task::Attack { foe } | Task::Suppress { foe } => Some(foe),
+            Task::Garrison { focus, .. } | Task::Garrisoned { focus, .. } => focus,
             _ => None,
         }
     }
@@ -194,8 +199,9 @@ pub enum Command {
     /// Get off: down from the transports, out of the tank, out of a building (js `quickOut`, `unloadSquad`, the U
     /// key). Given by transport.rs and garrison.rs.
     Unload,
-    /// Go into building `b` and hold it (js `orderGarrison`). Given by garrison.rs.
-    Garrison(usize),
+    /// Go into building `b` and hold it (js `orderGarrison`); dragged, the bearing of the side to hold. Given by
+    /// garrison.rs.
+    Garrison(usize, Option<f32>),
     /// Storm building `b` the enemy holds (js `orderStorm`). Given by garrison.rs.
     Storm(usize),
 }
@@ -330,7 +336,7 @@ pub fn give(inf: &mut Infantry, s: usize, cmd: Command, r: &Rules, tank: Option<
             }
             "Teniamo la posizione.".into()
         }
-        Command::Post { .. } | Command::Board | Command::Ride(_) | Command::Unload | Command::Garrison(_) | Command::Storm(_) => return None,
+        Command::Post { .. } | Command::Board | Command::Ride(_) | Command::Unload | Command::Garrison(..) | Command::Storm(_) => return None,
     };
     Some(line)
 }
@@ -463,11 +469,22 @@ fn apply_tasks(
         if !inf.squads.get(s).is_some_and(|q| q.side == Side::Player) {
             continue;
         }
+        // An attack given to a squad inside a building: hit him from the windows when one of them can (js
+        // `fireFromBuilding`).
+        if let (Command::Attack(foe), Some(bl)) = (ask.cmd, bl.as_deref_mut())
+            && let Some(line) = garrison::fire_from_building(&mut inf, bl, &cfg, s, foe)
+        {
+            formation::set_follow(&mut inf, s, false);
+            if let Some(b) = battle.as_mut() {
+                b.say(&inf.squads[s].name, &line);
+            }
+            continue;
+        }
         // Any order but going into a building or holding brings them out of the one they hold first (js
         // `leaveBuilding` in the orders, `orderHold` keeps them in); "Esci dall'edificio" is the U key's (js `quickOut`).
         let mut lines: Vec<(String, String)> = Vec::new();
         if let Some(bl) = bl.as_deref_mut()
-            && !matches!(ask.cmd, Command::Garrison(_) | Command::Hold)
+            && !matches!(ask.cmd, Command::Garrison(..) | Command::Hold)
             && garrison::leave(&mut inf, bl, pc, ic, s) > 0
         {
             lines.push((inf.squads[s].name.clone(), "Usciamo!".into()));
@@ -475,7 +492,7 @@ fn apply_tasks(
         if let (Some(bl), Some(map)) = (bl.as_deref_mut(), map.as_deref()) {
             let now = battle.as_ref().map_or(0.0, |b| b.t);
             let line = match ask.cmd {
-                Command::Garrison(b) => Some(garrison::order_garrison(&mut inf, bl, map, &cfg, s, b)),
+                Command::Garrison(b, face) => Some(garrison::order_garrison_facing(&mut inf, bl, map, &cfg, s, b, face)),
                 Command::Storm(b) => Some(garrison::order_storm(&mut inf, bl, &cfg, s, b, now)),
                 _ => None,
             };
@@ -508,7 +525,7 @@ fn apply_tasks(
         }
         // "Fermi qui" inside a building: they hold it still.
         if let (Command::Hold, Some(b)) = (ask.cmd, held) {
-            inf.squads[s].task = Task::Garrisoned { b };
+            inf.squads[s].task = Task::Garrisoned { b, focus: None };
         }
         if matches!(ask.cmd, Command::Board | Command::Ride(_) | Command::Unload) {
             formation::set_follow(&mut inf, s, false);

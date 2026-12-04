@@ -82,6 +82,7 @@ struct Fight {
     inf: Infantry,
     tank: Tank,
     volley: Volley,
+    map: VoxelMap,
 }
 
 impl Fight {
@@ -107,13 +108,13 @@ impl Fight {
         let mut tank = Tank::spawn(&cfg.tank, &m, m.side_m()).expect("the tank on the map");
         (tank.pos, tank.y, tank.speed, tank.heading) = (tank_at, GROUND, 0.0, 0.0);
         let tr = Trades::new(&c, &cfg.role);
-        Self { cfg, tr, b, inf, tank, volley: Volley::default() }
+        Self { cfg, tr, b, inf, tank, volley: Volley::default(), map: m }
     }
 
     /// `n` steps: the trades, the weapons' count down (the fight's), the march.
     fn run(&mut self, n: usize) {
         for _ in 0..n {
-            let ctx = Ctx { ai: &self.cfg.ai, pc: &self.cfg.pathing, fx: &self.cfg.fx, eye_m: self.cfg.combat.eye_m, tank_half_w: self.cfg.tank.half_width_m };
+            let ctx = Ctx { ai: &self.cfg.ai, pc: &self.cfg.pathing, fx: &self.cfg.fx, eye_m: self.cfg.combat.eye_m, tank_half_w: self.cfg.tank.half_width_m, map: Some(&self.map), clear_end: self.cfg.infantry.garrison.rocket_clear_end };
             trades::step(&mut self.tr, &ctx, &mut self.b, &mut self.inf, Some(&self.tank), &mut self.volley, None, DT);
             for m in self.inf.squads.iter_mut().flat_map(|q| q.soldiers.iter_mut()) {
                 m.cool -= DT;
@@ -359,4 +360,27 @@ fn a_rocket_man_fires_at_one_of_our_transports_when_it_is_the_hull_in_reach() {
     let to = r.vel.xz().normalize();
     let dir = (carrier.xz() - f.raider(0).pos).normalize();
     assert!(to.dot(dir) > 0.97, "at the transport: {to} vs {dir}");
+}
+
+#[test]
+fn a_rocket_man_inside_a_wall_he_sees_through_holds_the_rocket_that_would_strike_it() {
+    // Arrange: a rocket man 1 m behind a wall 4 m high, our man 15 m beyond it and our tank far out of his reach; the wall's cells
+    // and his are one building (crate::systems::garrison: from inside he sees through its walls, as from its windows)
+    let wall = 40.0;
+    let mut f = Fight::walled(&[Vec2::new(48.0, wall + 15.0)], &[(Vec2::new(48.0, wall - 1.0), "r_rpg")], Vec2::new(48.0, wall + 50.0), Some(wall));
+    let nav = &mut f.inf.nav;
+    nav.bld = vec![0; nav.n[0] * nav.n[1]];
+    let row = |z: f32| (z / nav.cell_m) as usize;
+    for x in 0..nav.n[0] {
+        for z in [row(wall - 1.0), row(wall)] {
+            nav.bld[x + nav.n[0] * z] = 1;
+        }
+    }
+    let eye = Vec3::new(48.0, GROUND + f.cfg.combat.eye_m, wall - 1.0);
+    assert!(rustline::systems::combat::sees(&f.inf.nav, eye, Vec3::new(48.0, GROUND + 1.1, wall + 15.0)), "he sees out through the wall");
+    // Act: two seconds, his weapon ready
+    f.run(120);
+    // Assert: no rocket into his own wall
+    assert!(f.volley.rounds.iter().all(|r| r.kind != WKind::Rocket), "a rocket held: {:?}", f.volley.rounds.first().map(|r| r.pos));
+    assert_eq!(f.tr.fired[1], 0);
 }

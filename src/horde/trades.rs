@@ -43,10 +43,12 @@ use crate::{
         ai::{AiCfg, BandState},
         combat::{Battle, sees},
         fx::{Fx, FxCfg},
+        garrison::{rocket_clear, rocket_muzzle},
         infantry::{Infantry, RoleDef, Side},
         pathing::{NavGrid, PathCfg},
         tank::Tank,
     },
+    world::VoxelMap,
 };
 
 /// The traits that move a man on their own once his band fights (with `close_m`): the fight's plan leaves him be.
@@ -335,6 +337,11 @@ pub struct Ctx<'a> {
     pub eye_m: f32,
     /// Our tank's half width, metres (a charge goes off this much nearer its middle).
     pub tank_half_w: f32,
+    /// The voxels a rocket must clear on its way out (its own building's walls), and how near the target it may
+    /// strike something (`[infantry.garrison] rocket_clear_end`); none, no check.
+    pub map: Option<&'a VoxelMap>,
+    /// See `map`.
+    pub clear_end: f32,
 }
 
 /// One of our own the trades can reach: where, his chest, whether a hull, and whether that hull is our tank (else
@@ -358,13 +365,21 @@ pub fn work(
     battle: Option<ResMut<Battle>>,
     inf: Option<ResMut<Infantry>>,
     mut volley: ResMut<Volley>,
-    (tanks, fx, sfx): (Query<&Tank>, Option<ResMut<Fx>>, Option<ResMut<Messages<Sfx>>>),
+    (tanks, fx, sfx, map): (Query<&Tank>, Option<ResMut<Fx>>, Option<ResMut<Messages<Sfx>>>, Option<Res<VoxelMap>>),
 ) {
     let (Some(c), Some(mut b), Some(mut inf)) = (content, battle, inf) else { return };
     if trades.by_role.len() != cfg.role.len() {
         *trades = Trades::new(&c, &cfg.role);
     }
-    let ctx = Ctx { ai: &cfg.ai, pc: &cfg.pathing, fx: &cfg.fx, eye_m: cfg.combat.eye_m, tank_half_w: cfg.tank.half_width_m };
+    let ctx = Ctx {
+        ai: &cfg.ai,
+        pc: &cfg.pathing,
+        fx: &cfg.fx,
+        eye_m: cfg.combat.eye_m,
+        tank_half_w: cfg.tank.half_width_m,
+        map: map.as_deref(),
+        clear_end: cfg.infantry.garrison.rocket_clear_end,
+    };
     let mut fx = fx;
     step(&mut trades, &ctx, &mut b, &mut inf, tanks.single().ok(), &mut volley, fx.as_deref_mut(), time.delta_secs());
     let sounds = std::mem::take(&mut trades.sounds);
@@ -560,9 +575,17 @@ pub fn step(tr: &mut Trades, r: &Ctx, b: &mut Battle, inf: &mut Infantry, tank: 
                 }
                 Arm::Rocket => {
                     let Some(f) = target.filter(|f| f.at.distance(pos) <= trade.range) else { continue };
+                    // inside, he fires from his window, not on his way to it (js unitstep.js `blastClear`)
+                    if man.held.is_some_and(|h| h.go.is_some()) {
+                        continue;
+                    }
                     let (a, c2) = (tr.roll(), tr.roll());
-                    let from = eye + Vec3::Y * 0.1;
+                    let from = rocket_muzzle(pos, y, r.eye_m, f.at);
                     let aim = f.chest + Vec3::new((a - 0.5) * 1.5, 0.0, (c2 - 0.5) * 1.5);
+                    // a rocket that would strike a wall on its way (his own building's) is held
+                    if r.map.is_some_and(|map| !rocket_clear(map, from, aim, r.clear_end)) {
+                        continue;
+                    }
                     let (vel, tt) = launch(from, aim, tr.rules.rpg_speed, 3.0);
                     volley.shoot(Round { id: 0, pos: from, vel, g: 3.0, kind: WKind::Rocket, damage: trade.damage, blast: trade.blast, origin: from, life: tt + 2.0 });
                     man.cool = trade.interval * jitter;

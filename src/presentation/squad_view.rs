@@ -238,8 +238,9 @@ pub fn primary(inf: &Infantry, what: Under, at: Vec2, face: Option<f32>, picked:
         Under::Foe(foe) => Some(Command::Attack(foe)),
         Under::Post { j, n, form } => Some(Command::Post { j, n, form }),
         Under::Tank => None,
-        // a building: in, or storm it when the enemy holds it (js issueOrder `bAt`, iteration 121)
-        Under::Building { b, foes, .. } => Some(if foes > 0 { Command::Storm(b) } else { Command::Garrison(b) }),
+        // a building: in, or storm it when the enemy holds it (js issueOrder `bAt`, iteration 121); dragged, hold
+        // that side (iteration 131)
+        Under::Building { b, foes, .. } => Some(if foes > 0 { Command::Storm(b) } else { Command::Garrison(b, face) }),
         // a transport: get off it when a picked squad rides it, else climb on (js primaryOrder `rv`)
         Under::Transport(id) => {
             let on = picked.iter().any(|&s| inf.squads[s].soldiers.iter().any(|m| m.riding() == Some(id)));
@@ -351,7 +352,7 @@ pub fn menu_rows_storm(inf: &Infantry, what: Under, at: Vec2, face: Option<f32>,
                 let label = if flashes > 0 { format!("Assalta l'edificio (flashbang {flashes})") } else { "Assalta l'edificio".to_owned() };
                 rows.push(OrderItem { key: "1".into(), label, col: hex("#ff8a6a"), desc: storm_desc.clone(), act: OrderAct::Task(Command::Storm(b)) });
             } else {
-                rows.push(row(1, format!("Entra nell'edificio ({occ}/{cap})"), "#b9f59a", desc::ENTER, Command::Garrison(b)));
+                rows.push(row(1, format!("Entra nell'edificio ({occ}/{cap})"), "#b9f59a", desc::ENTER, Command::Garrison(b, None)));
             }
         }
         (Under::Foe(foe), _) => {
@@ -1440,7 +1441,7 @@ mod tests {
         let at = Vec2::new(5.0, 5.0);
         let what = Under::Building { b: 0, occ: 0, cap: 6, foes: 0, flashes: 2 };
         // Act / Assert: a free house is entered, its row says how full it is
-        assert_eq!(primary(&inf, what, at, None, &[0]), Some(Command::Garrison(0)));
+        assert_eq!(primary(&inf, what, at, None, &[0]), Some(Command::Garrison(0, None)));
         let rows = menu_rows(&inf, what, at, None, &[0], |_| String::new());
         assert_eq!(rows[0].label, "Entra nell'edificio (0/6)");
         assert_eq!(rows.last().map(|r| r.label.as_str()), Some("Ripiega sul carro"));
