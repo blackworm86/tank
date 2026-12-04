@@ -220,7 +220,7 @@ pub fn setup(
 /// Men join near `at` (`joinSquad`): a squad of their own, each in his kind's role, at level `rank` (or `promote` for
 /// the whole squad). With no room for another squad they leave scrap instead: returned.
 #[allow(clippy::too_many_arguments)]
-fn join(cfg: &GameConfig, run: &CampaignRun, inf: &mut Infantry, map: &VoxelMap, link: &mut SquadLink, b: &mut Battle, kinds: &[String], name: &str, at: Vec2, rank: u32, promote: u32) -> i64 {
+pub(super) fn join(cfg: &GameConfig, run: &CampaignRun, inf: &mut Infantry, map: &VoxelMap, link: &mut SquadLink, b: &mut Battle, kinds: &[String], name: &str, at: Vec2, rank: u32, promote: u32) -> i64 {
     let roles: Vec<&str> = cfg.role.iter().map(|r| r.id.as_str()).collect();
     let ours = inf.squads.iter().filter(|q| q.side == Side::Player).count();
     if ours >= max_squads(&run.cat, false) {

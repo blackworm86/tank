@@ -672,7 +672,7 @@ pub fn sector_line(
     mut commands: Commands,
     run: Res<CampaignRun>,
     play: Res<super::sector::SectorPlay>,
-    (enc, battle): (Res<super::encounters::Encounters>, Option<Res<crate::systems::combat::Battle>>),
+    (enc, battle, trail): (Res<super::encounters::Encounters>, Option<Res<crate::systems::combat::Battle>>, Res<super::trails::SideTrail>),
     tanks: Query<&crate::systems::tank::Tank>,
     mut lines: Query<&mut Text, With<SectorLine>>,
     mut bars: Query<&mut Visibility, With<SectorBar>>,
@@ -709,7 +709,9 @@ pub fn sector_line(
     }
     let (cat, c) = (&run.cat, run.camp());
     let n = &c.nodes[c.cur];
-    let clock = if run.horde_t > 0.0 { format!("l'Orda ci trovera' tra {}", fmt_t(run.horde_t)) } else { "CACCIATORI DELL'ORDA".into() };
+    let clock = if let Some(l) = super::sector::final_line(&play, cat, run.horde_t) {
+        l
+    } else if run.horde_t > 0.0 { format!("l'Orda ci trovera' tra {}", fmt_t(run.horde_t)) } else { "CACCIATORI DELL'ORDA".into() };
     let caught = if n.caught { " - L'ORDA E' GIA' QUI" } else { "" };
     t.0 = plain(&format!(
         "Tappa {} - {clock}{caught}  (G: la mappa della campagna)\nProfondita' {}/8 - {}, {} - {}",
@@ -721,6 +723,11 @@ pub fn sector_line(
     ));
     // the mission's progress (its `line`), a third line
     if let Some(l) = tanks.single().ok().and_then(|tk| super::sector::objective_line(&play, cat, tk.pos)) {
+        t.0.push('\n');
+        t.0.push_str(&plain(&l));
+    }
+    // the trail's step (`chainHudLine`)
+    if let Some(l) = tanks.single().ok().and_then(|tk| super::trails::trail_line(&trail, cat, tk.pos)) {
         t.0.push('\n');
         t.0.push_str(&plain(&l));
     }
@@ -765,10 +772,12 @@ pub fn auto_run(
     };
     if run.screen == ScreenMode::Shut && st.phase == 0 {
         // the second run: the sector entered, its squads on the ground
-        if play.wave_n > 0 && st.t0 == 0.0 {
+        // the hunters' waves, or the last stand's
+        let waves = play.wave_n.max(play.last.as_ref().map_or(0, |l| l.bands.len() as u32));
+        if waves > 0 && st.t0 == 0.0 {
             st.t0 = now; // the first hunters are down: the fight in a few seconds
         }
-        let ready = if play.wave_n > 0 { now - st.t0 > 7.0 } else { now > 40.0 };
+        let ready = if waves > 0 { now - st.t0 > 7.0 } else { now > 40.0 };
         if now > 5.0 && link.placed && ready {
             let inf = inf.as_deref();
             let player: Vec<usize> = inf.map(|i| i.squads.iter().filter(|q| q.side == crate::systems::infantry::Side::Player).map(|q| q.soldiers.len()).collect()).unwrap_or_default();
@@ -782,7 +791,7 @@ pub fn auto_run(
                 play.wave_n
             );
             let _ = &welcome;
-            shot(&mut commands, "porting-campagna-d1-settore.png");
+            shot(&mut commands, if play.last.is_some() { "porting-campagna-d3-difesa.png" } else { "porting-campagna-d1-settore.png" });
             st.phase = 3;
             st.t0 = now;
         }

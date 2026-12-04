@@ -836,6 +836,15 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   all'uscita, difendi il borgo dalla razzia. Chi si unisce fa una squadra sua; sbarra, esploratori e relitti dei
   Ratti aspettano il loro mondo (detto in console). Prova: `--campaign <dir>` due volte, "Coloni affamati",
   `porting-campagna-d2-scheda.png`. Ultima difesa, piste, intel e ricognizione: (d3).
+- **Campagna (d3): ultima difesa e piste** (porting campagna, 2026-12-04). Il campo dell'esercito (`finalUpdate`):
+  `final_prep` per prepararsi, `final_waves` ondate dal cancello dell'Orda (l'uscita, chiusa) ogni `final_gap` (12 s
+  dopo un'ondata respinta), `wave_size` + 2 + 2 a ondata, l'ultima con il Capo (`warlord_hp`); respinta l'ultima,
+  "L'Orda è respinta!" e il salvataggio si cancella. Le piste di `missions.js` in `data/base/missions.toml`
+  (`[trail.<id>]`): due partono a inizio campagna, ogni passo è un obiettivo a lato (trova, esploratori, campo,
+  Macellaio), poi aspetta nei settori avanti o segue il carro; l'ultimo paga (scorta del colonnello, deposito,
+  taglia del Macellaio). Sabotaggio = punto da raggiungere finché non c'è il deposito; moto e buggy = uomini a
+  piedi. Prova: `RUSTLINE_AUTO_FINAL=1` sulla seconda corsa automatica, `porting-campagna-d3-difesa.png`. Intel e
+  ricognizione restano fuori: toccano la mappa tattica (mappe grandi) e gli ordini delle squadre (sessione principale).
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

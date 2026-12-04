@@ -11,6 +11,7 @@
 //! - [`sector`]: the Horde's camps and their capture, the sector's mission, the hunter waves.
 //! - [`squads`]: the squads carried, put back on the next sector's map.
 //! - [`storylets`] and [`encounters`]: the schede, the people met on the road and in the settlements, the side jobs.
+//! - [`trails`]: the trails over several sectors and their rewards. [`sector`] also holds the last stand.
 //!
 //! **How a run goes** (as the JS: "a sector is rebuilt from its seed"). `--run` reads the save: none, a new campaign
 //! starts in its first sector; at a sector's entry, that sector is played again from its entry; on the campaign map,
@@ -35,6 +36,7 @@ pub mod sector;
 pub mod squads;
 pub mod storylets;
 pub mod territory;
+pub mod trails;
 
 use std::path::{Path, PathBuf};
 
@@ -160,6 +162,7 @@ pub fn prepare_run(cli: &Cli, root: &Path, content: &Content, config: &mut GameC
             // file's seed so its screenshots are the same each time.
             let camp_seed = (seed.0 ^ (seed.0 >> 32)) as u32 | 1;
             let mut camp = Camp::new(&cat, camp_seed);
+            trails::seed_chains(&cat, &mut camp); // `campaignStart`: two trails in the early sectors
             camp.enter(camp.cur);
             let carry = if auto.is_some() { auto_carry(&cat, config) } else { Carry::fresh(&cat) };
             new_save(&cat, camp, Some(carry), SaveAt::Sector, 0)
@@ -168,6 +171,14 @@ pub fn prepare_run(cli: &Cli, root: &Path, content: &Content, config: &mut GameC
     if auto.is_some() && !resumed {
         // The automatic run starts on the campaign map, as after its first sector.
         save.at = SaveAt::Map;
+    }
+    // a test of the last stand: the automatic run's second launch plays the army's camp (said on the console)
+    if auto.is_some() && resumed && std::env::var_os("RUSTLINE_AUTO_FINAL").is_some()
+        && let Some(fin) = save.camp.nodes.iter().position(|n| n.fin)
+    {
+        save.node = fin;
+        save.camp.cur = fin;
+        println!("rustline campagna: prova, RUSTLINE_AUTO_FINAL: si gioca il campo dell'esercito (settore {fin})");
     }
     let pick = sector_pick(&save.camp, save.node)?;
     // The tank's own squad is the first one carried (`restoreSquads`); the others come down once the mission stands.
@@ -196,7 +207,8 @@ pub fn prepare_run(cli: &Cli, root: &Path, content: &Content, config: &mut GameC
     *seed = GameSeed(save.sector_seed());
     config.sim.seed = seed.0;
     let node = &save.camp.nodes[save.node];
-    let mut horde_t = cat.r("campaign.horde_time") * if node.caught { cat.r("campaign.front_caught_k") } else { 1.0 };
+    // the last stand: `final_prep` seconds to set up before the first wave
+    let mut horde_t = if node.fin { cat.r("campaign.final_prep") } else { cat.r("campaign.horde_time") * if node.caught { cat.r("campaign.front_caught_k") } else { 1.0 } };
     if auto.is_some() && resumed {
         horde_t = 8.0;
         println!("rustline campagna: prova, l'Orda ci trova tra 8 s");
@@ -282,7 +294,7 @@ pub struct CampaignPlugin;
 
 impl Plugin for CampaignPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<screen::Hover>().init_resource::<economy::Scrap>().init_resource::<squads::SquadLink>().init_resource::<field::Hits>().init_resource::<Welcome>().init_resource::<sector::SectorPlay>().init_resource::<encounters::Encounters>().add_systems(
+        app.init_resource::<screen::Hover>().init_resource::<economy::Scrap>().init_resource::<squads::SquadLink>().init_resource::<field::Hits>().init_resource::<Welcome>().init_resource::<sector::SectorPlay>().init_resource::<encounters::Encounters>().init_resource::<trails::SideTrail>().add_systems(
             Update,
             (apply_carry, squads::place_squads, sector_welcome, sector::setup, sector::step, sector::draw, pay_kills, horde_clock, watch_mission, screen::screen_input, field::shop_input, enter_sector, screen::draw_screen, screen::sector_line, screen::auto_run)
                 .chain()
@@ -290,7 +302,7 @@ impl Plugin for CampaignPlugin {
         )
         .add_systems(
             Update,
-            (encounters::setup, encounters::step, encounters::window_input, encounters::auto_scheda, encounters::draw_window, encounters::draw)
+            (encounters::setup, trails::setup, encounters::step, trails::step, encounters::window_input, encounters::auto_scheda, encounters::draw_window, encounters::draw, trails::draw)
                 .chain()
                 .after(sector::step)
                 .before(watch_mission)
@@ -434,6 +446,7 @@ fn watch_mission(
     scrap: Res<economy::Scrap>,
     link: Res<squads::SquadLink>,
     play: Res<sector::SectorPlay>,
+    trail: Res<trails::SideTrail>,
     mission: Option<Res<Mission>>,
     battle: Option<Res<Battle>>,
     inf: Option<Res<Infantry>>,
@@ -441,7 +454,17 @@ fn watch_mission(
 ) {
     let (Some(m), Some(b)) = (mission, battle) else { return };
     match m.outcome {
-        Outcome::Won if !run.departed => {
+        // the last stand held: the run is won and its save wiped (`endRun(true)`)
+        Outcome::Won if play.last.is_some() && !run.ended => {
+            run.ended = true;
+            run.departed = true;
+            if run.auto.is_none() {
+                runsave::clear_save(&run.path);
+            }
+            run.msg = run::end_line(true, run.save.camp.sector);
+            println!("rustline campagna: {}", run.msg);
+        }
+        Outcome::Won if !run.departed && play.last.is_none() => {
             run.departed = true;
             let tank_pos = tanks.single().map(|t| t.pos).unwrap_or_default();
             let mut squads = Vec::new();
@@ -512,6 +535,11 @@ fn watch_mission(
             let carry = run::carry_out(&run.cat, &before, &r);
             for d in &link.deeds {
                 territory::add_deed(&mut run.save.camp, d, 1);
+            }
+            // a trail's step left undone follows into the sectors ahead (`chainLeave`)
+            if let Some(s) = trail.side.as_ref().filter(|s| !s.done) {
+                let n = run.save.node;
+                trails::leave(&mut run.save.camp, n, &s.id, s.step);
             }
             run.save.camp.lost = carry.lost;
             let node = run.save.camp.cur;
