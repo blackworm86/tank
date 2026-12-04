@@ -268,6 +268,14 @@ pick_max_m = 1200.0              # view.js pickWorld: the mouse's ray looks 1200
 # The rounds (js/loadout.js SHELLS @2d9cd4d), in the order Tab cycles them; a full rack is 60 % HE and 40 % AP.
 
 
+# The soldiers from their Blender models (visual parity V3b, src/presentation/soldier_model.rs, js/soldiers.js
+# @35266ce). Their bodies by distance and their size come from data/ (world.soldier_lod1, soldier_lod2,
+# model_man_scale, fig_scale). A role without a model keeps its boxes.
+[soldier_model]
+models = { rifle = "models/soldier_rifle.glb", mg = "models/soldier_mg.glb", scout = "models/soldier_scout.glb", r_rifle = "models/soldier_raider.glb" }
+fade_s = 0.22                # js/soldiers.js soldierLayers: a clip fades into the next in 0.22 s
+aim_hold_s = 1.5             # iteration 170: the target held 1.5 s after it is lost between two shots
+moving_mps = 0.2             # below this ground speed he stands
 
 # ---- The voxel materials ----------------------------------------------------------------------------------------------
 # Ids and colours of the natural ground: spike.toml [[material]] (DESIGN.md section 9, the JS's V kinds of
