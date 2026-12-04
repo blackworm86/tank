@@ -1013,6 +1013,10 @@ status_s = 3.0               # P4: a status line stays 3 s
 body_m = [0.5, 1.4, 0.3]     # P4: a soldier's box until the Blender model (design/soldier-procedure.md)
 head_m = 0.25
 crouch_k = 0.77              # entities.js:84: eye height 1.15 instead of 1.5 when crouching
+menu_hold_s = 0.3            # config.js menu_hold @35266ce: the right button held on the tank opens the order menu
+menu_on_tank_m = 0.9         # ordermenu.js onTank: within the hull's reach plus 0.9 m
+follow_behind_m = 14.0       # squads.js follow @35266ce: 14 m off the tank's tail
+follow_repath_m = 6.0        # port: "Seguimi" sends the squad again when the tank has gone 6 m from its point
 
 # ---- P4: the automatic squad run (--squad <folder>) -------------------------------------------------------------------
 [squad_run]

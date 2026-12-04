@@ -12,7 +12,8 @@
 //! - the picked squad has yellow rings, its paths are drawn as lines with a diamond at each man's spot, an order
 //!   leaves a marker that fades in 0.9 s.
 //!
-//! The context menu (holding the button), the dragged facing and the queued stops are not ported yet.
+//! Holding the right button on the tank opens the order menu (ordermenu.rs, the minimal one: follow, recon, hold);
+//! the full menu, the dragged facing and the queued stops are not ported yet.
 
 use std::collections::HashMap;
 
@@ -55,6 +56,16 @@ pub struct CommandCfg {
     pub head_m: f32,
     /// See `body_m`.
     pub crouch_k: f32,
+    /// The order menu: seconds the right button is held on the tank to open it, and how far off the hull (metres)
+    /// the click still counts as on the tank (js `menu_hold`, `onTank`).
+    pub menu_hold_s: f32,
+    /// See `menu_hold_s`.
+    pub menu_on_tank_m: f32,
+    /// "Seguimi": the squad takes cover this many metres behind the tank's tail, sent again when the tank has gone
+    /// `follow_repath_m` from that point.
+    pub follow_behind_m: f32,
+    /// See `follow_behind_m`.
+    pub follow_repath_m: f32,
 }
 
 /// What the command mode shows: an order's marker, a status line.
@@ -82,8 +93,13 @@ pub fn toggle_pause(
     mut view: ResMut<CommandView>,
     inf: Option<Res<Infantry>>,
     mission: Option<Res<crate::systems::mission::Mission>>,
+    menu: Res<super::ordermenu::OrderMenu>,
 ) {
     if !matches!(*mode, RunMode::Play) || !keys.just_pressed(KeyCode::Space) {
+        return;
+    }
+    // An open order menu takes Space (it sends the highlighted row).
+    if menu.open.is_some() {
         return;
     }
     // The end screen keeps time stopped.
@@ -131,8 +147,16 @@ pub fn squad_input(
     mut inf: ResMut<Infantry>,
     mut orders: ResMut<SquadOrders>,
     mut view: ResMut<CommandView>,
+    (real, mut menu, mut follow): (Res<Time<Real>>, ResMut<super::ordermenu::OrderMenu>, ResMut<super::ordermenu::Following>),
 ) {
     if !matches!(*mode, RunMode::Play) {
+        return;
+    }
+    // The order menu has the mouse and the keys while open, and until the buttons that worked it are up.
+    if menu.busy() {
+        if menu.swallow && !buttons.pressed(MouseButton::Left) && !buttons.pressed(MouseButton::Right) {
+            menu.swallow = false;
+        }
         return;
     }
     let tank_pos = tanks.single().map(|t| t.pos).ok();
@@ -159,14 +183,36 @@ pub fn squad_input(
             None => inf.selected = None,
         }
     }
-    if paused
-        && buttons.just_pressed(MouseButton::Right)
-        && let Some(s) = inf.selected
-    {
-        let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    let mut quick = |at: Vec2, ground: Vec3, s: usize, orders: &mut SquadOrders, view: &mut CommandView| {
         let kind = if shift { OrderKind::Move } else { OrderKind::Cover };
         orders.0.push(OrderRequest { squad: s, kind, at });
-        view.marker = Some((mouse, kind, 0.0));
+        view.marker = Some((ground, kind, 0.0));
+        follow.set(s, false);
+    };
+    let Some(s) = inf.selected.filter(|_| paused) else {
+        menu.hold = None;
+        return;
+    };
+    // The right button: on the tank, held `menu_hold_s`, the order menu (ordermenu.rs); let go sooner, or anywhere
+    // else, the quick order there (the JS's "Vai qui, al riparo"; with Shift, just there).
+    if buttons.just_pressed(MouseButton::Right) {
+        let on_tank = tanks.single().is_ok_and(|t| t.pos.distance(at) <= cfg.tank.half_length_m + cfg.command.menu_on_tank_m);
+        if on_tank && !shift {
+            menu.hold = Some((real.elapsed_secs(), at));
+        } else {
+            quick(at, mouse, s, &mut orders, &mut view);
+        }
+    }
+    if let Some((t0, p)) = menu.hold {
+        if !buttons.pressed(MouseButton::Right) {
+            menu.hold = None;
+            let ground = Vec3::new(p.x, mouse.y, p.y);
+            quick(p, ground, s, &mut orders, &mut view);
+        } else if real.elapsed_secs() - t0 >= cfg.command.menu_hold_s {
+            menu.hold = None;
+            menu.want = Some(s);
+        }
     }
 }
 
