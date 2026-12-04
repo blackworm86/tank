@@ -35,7 +35,8 @@ fn the_entries_name_each_other_and_the_raiders_rifle_is_one() {
 
 /// The shipped config/game.toml, read with data/.
 fn shipped() -> (String, rustline::content::data::Content) {
-    let text = std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("config/game.toml")).unwrap();
+    // Line ends as git on Windows writes them (CRLF) or not: the tests below edit the text by its lines.
+    let text = std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("config/game.toml")).unwrap().replace("\r\n", "\n");
     (text, load(&data_dir()).expect("data/ loads").0)
 }
 

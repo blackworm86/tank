@@ -75,6 +75,125 @@ pub struct AiCfg {
     pub sup: SupCfg,
     /// Morale, a man's and a band's (A3, §8).
     pub morale: MoraleCfg,
+    /// The doctrine: fix, flank, finish; the rabble pins and charges (A4, §6).
+    pub doctrine: DoctrineCfg,
+}
+
+/// The doctrine, `[ai.doctrine]` (design/enemy-ai.md §6 and §7.2, A4; js/systems/bandai.js and js/tactics.js @d96207a).
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct DoctrineCfg {
+    /// Seconds between two thoughts of an engaged band (its plan, its men's parts).
+    pub think_s: f32,
+    /// The manoeuvre leaves when the target is suppressed, or after this many seconds of fixing.
+    pub fix_wait_s: f32,
+    /// The rabble charges when the target is suppressed, or after `fix_wait_s` × this.
+    pub charge_k: f32,
+    /// A band whose morale is under this only pins: no flanking.
+    pub shaken: f32,
+    /// The fire base fires blind on the last known point at most this many seconds of a plan ...
+    pub suppress_s: f32,
+    /// ... its rounds scattered over a square this wide × 1.2, keeping down whoever is within it, metres.
+    pub area_r_m: f32,
+    /// A blind round every weapon's interval × this, from the first value to the second.
+    pub blind_k: [f32; 2],
+    /// Flank points tried each side ...
+    pub flank_tries: u32,
+    /// ... on this arc off the line from the target to the fire base, degrees ...
+    pub flank_arc_deg: [f32; 2],
+    /// ... at the manoeuvre's fighting distance (its weapon's range × `[enemy] band_k`) kept within these metres.
+    pub flank_r_m: [f32; 2],
+    /// A flank point's score: its cover (0-2, halved) × `w_cov`, less the walk (per `len_m` metres) × `w_len`, plus the
+    /// angle off the target's front (per half turn) × `w_ang`, less `w_ally` if another band flanks within `ally_m`.
+    pub w_cov: f32,
+    /// See `w_cov`.
+    pub w_len: f32,
+    /// See `w_cov`.
+    pub w_ang: f32,
+    /// See `w_cov`.
+    pub w_ally: f32,
+    /// See `w_cov`.
+    pub len_m: f32,
+    /// See `w_cov`.
+    pub ally_m: f32,
+    /// No point scores this: no flanking, the band only pins.
+    pub flank_min: f32,
+    /// The manoeuvre walks at most this many seconds; then it fires from where it is.
+    pub flank_go_s: f32,
+    /// A man within this many metres of the flank point is there.
+    pub there_m: f32,
+    /// A man flanking or charging moves at most this far at a time, cover to cover, metres.
+    pub bound_m: f32,
+    /// A waiting man takes cover within this many cells of where he is.
+    pub wait_cells: i32,
+    /// The target moved this far from where the plan began, and the plan is this old: a new plan.
+    pub replan_m: f32,
+    /// See `replan_m`.
+    pub replan_s: f32,
+}
+
+/// A man's part in his band's fight (§6.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    /// He holds at his band's distance and fires: the fire base, or anyone without a plan.
+    Pin,
+    /// The manoeuvre, waiting in cover while the fire base fixes.
+    Wait,
+    /// The manoeuvre on its way to the flank point, cover to cover.
+    Flank,
+    /// The rabble's charge on the last known point.
+    Charge,
+}
+
+/// The phase of a trained band's plan (§6.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Phase {
+    /// The fire base fixes; the manoeuvre waits.
+    Fix,
+    /// The manoeuvre walks to the flank point.
+    Flank,
+    /// The manoeuvre fires from the side; the fire base holds.
+    Finish,
+}
+
+/// The leader's flank point (§6.3): where, its score, and whether it is on the target's left as the fire base sees it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FlankPoint {
+    /// Where, metres.
+    pub at: Vec2,
+    /// Its score.
+    pub score: f32,
+    /// On the left of the line from the fire base to the target.
+    pub left: bool,
+}
+
+/// A flank point's score (§6.3; bandai.js bandFlankPoint): `cover` 0-2, `walk_m` from the manoeuvre, `off_front` the
+/// angle off the target's front in radians, `ally` another band's flank point near it.
+///
+/// ```
+/// # use rustline::{config::GameConfig, systems::ai::flank_score};
+/// # let cfg = GameConfig::load(std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("config/game.toml").as_path()).unwrap();
+/// let d = &cfg.ai.doctrine;
+/// assert!(flank_score(d, 2, 20.0, 1.6, false) > flank_score(d, 0, 20.0, 1.6, false), "cover counts");
+/// assert!(flank_score(d, 2, 20.0, 1.6, true) < flank_score(d, 2, 20.0, 1.6, false), "another band's flank costs");
+/// ```
+pub fn flank_score(d: &DoctrineCfg, cover: u8, walk_m: f32, off_front: f32, ally: bool) -> f32 {
+    d.w_cov * f32::from(cover) / 2.0 - d.w_len * walk_m / d.len_m.max(1e-3) + d.w_ang * off_front.abs() / std::f32::consts::PI
+        - if ally { d.w_ally } else { 0.0 }
+}
+
+/// The bearings a leader tries for his flank point, radians off `front` (the bearing from the target to the fire
+/// base): `flank_tries` a side, spread over `flank_arc_deg`, left side first; with whether each is on the left.
+pub fn flank_bearings(d: &DoctrineCfg, front: f32) -> Vec<(f32, bool)> {
+    let n = d.flank_tries.max(1);
+    let mut out = Vec::new();
+    for side in [1.0f32, -1.0] {
+        for k in 0..n {
+            let deg = d.flank_arc_deg[0] + (d.flank_arc_deg[1] - d.flank_arc_deg[0]) * k as f32 / (n - 1).max(1) as f32;
+            out.push((front + side * deg.to_radians(), side > 0.0));
+        }
+    }
+    out
 }
 
 /// The suppression meter, `[ai.sup]` (design/enemy-ai.md §7.1; config.js `sup_*`, the same for both sides, D4).
@@ -458,6 +577,18 @@ mod tests {
         // Going +x, "behind" is -x.
         let w = to_world(wedge_slot(1, 2.5), Vec2::X);
         assert!(w.x < 0.0, "{w}");
+    }
+
+    #[test]
+    fn the_flank_bearings_span_the_arc_on_both_sides() {
+        let d = cfg().doctrine;
+        let b = flank_bearings(&d, 0.0);
+        assert_eq!(b.len() as u32, d.flank_tries * 2);
+        for (a, left) in b {
+            let deg = a.to_degrees().abs();
+            assert!(deg >= d.flank_arc_deg[0] - 1e-3 && deg <= d.flank_arc_deg[1] + 1e-3, "{deg}");
+            assert_eq!(left, a > 0.0);
+        }
     }
 
     #[test]

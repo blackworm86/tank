@@ -28,7 +28,7 @@ use bevy::prelude::*;
 use serde::Deserialize;
 
 use super::{
-    ai::{AiCfg, BandState, Contact, Noise, NoiseKind, Post, SupLevel, band_morale, cores, in_view, lead_wait, leashed, noticed, timed, to_world, wedge_slot},
+    ai::{AiCfg, BandState, Contact, FlankPoint, Noise, NoiseKind, Part, Phase, Post, SupLevel, band_morale, flank_bearings, flank_score, cores, in_view, lead_wait, leashed, noticed, timed, to_world, wedge_slot},
     infantry::{Infantry, InfantryCfg, RoleDef, Side, claim_spot},
     pathing::{NavGrid, PathCfg},
     tank::{Tank, TankCfg, ang_diff},
@@ -165,6 +165,8 @@ pub enum Target {
     Man(usize, usize),
     /// The command tank.
     Tank,
+    /// Nobody: a blind round on an area, to keep heads down there (§7.2).
+    Area,
 }
 
 /// A round's track for the screen.
@@ -223,8 +225,52 @@ pub struct Band {
     pub hit_t: f32,
     /// See `morale`.
     pub chain_t: f32,
+    /// Its plan while it fights (A4, §6.1): the fire base, the manoeuvre, the flank point, the phase.
+    pub plan: Option<Plan>,
+    /// Each man's part in the fight.
+    pub parts: Vec<Part>,
+    /// What it is doing, in words (F3).
+    pub task: &'static str,
+    /// The area its fire base fires on blind, and when it last did (the fan on screen).
+    pub fan: Option<(Vec2, f32)>,
+    charge_said: bool,
+    doctrine_t: f32,
     think: Vec<f32>,
     rethink: Vec<f32>,
+}
+
+/// A trained band's plan (§6.1, bandai.js bandDoctrine).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Plan {
+    /// Fix, flank, finish.
+    pub phase: Phase,
+    /// When it began, and when the manoeuvre left.
+    pub t0: f32,
+    /// See `t0`.
+    pub t1: f32,
+    /// Where the target was when it began.
+    pub at0: Vec2,
+    /// The fire base's men and the manoeuvre's.
+    pub base: Vec<usize>,
+    /// See `base`.
+    pub man: Vec<usize>,
+    /// The flank point, if one scored enough.
+    pub pt: Option<FlankPoint>,
+    /// The manoeuvre's men who reached it.
+    pub arrived: Vec<usize>,
+    /// The target's squad heard "they flank us".
+    pub said: bool,
+}
+
+/// A line on the radio (§9): who speaks, what, when.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Radio {
+    /// Game seconds.
+    pub t: f32,
+    /// Who speaks ("Radio", "Squadra 1").
+    pub who: String,
+    /// What.
+    pub text: String,
 }
 
 /// The fight: the tank's integrity, the raider bands' minds, the rounds in the air, the score.
@@ -251,14 +297,35 @@ pub struct Battle {
     /// The Horde's board of contacts: what its bands have seen or heard, with how sure and how old (D1: no band knows
     /// more than the board).
     pub board: Vec<Contact>,
+    /// The radio's lines, newest last (§9).
+    pub radio: Vec<Radio>,
+    /// Blind rounds the fire bases fired on an area (§7.2).
+    pub blind_shots: u32,
+    /// Rounds a manoeuvre hit the player's men with from its flank point, and when the first did (A4).
+    pub flank_hits: u32,
+    /// See `flank_hits`.
+    pub flank_hit_t: Option<f32>,
+    pinned_said: Vec<bool>,
     noises: Vec<Noise>,
     coax_cool: f32,
     rng: u64,
 }
 
+/// Whether the player sees a raider at `pos` standing on `y`: one of the player's men or the tank within a raider's
+/// sight (`[ai] sight_m`) with a clear line to him.
+pub fn seen_by_player(r: &Rules, inf: &Infantry, tank: &Tank, tank_alive: bool, pos: Vec2, y: f32) -> bool {
+    let at = Vec3::new(pos.x, y + r.combat.eye_m, pos.y);
+    let near = |p: Vec2| p.distance(pos) <= r.ai.sight_m;
+    let by_men = inf.squads.iter().filter(|q| q.side == Side::Player).flat_map(|q| q.soldiers.iter()).filter(|m| m.alive() && near(m.pos)).any(|m| {
+        sees(&inf.nav, Vec3::new(m.pos.x, m.y + r.combat.eye_m, m.pos.y), at)
+    });
+    by_men || (tank_alive && near(tank.pos) && sees(&inf.nav, Vec3::new(tank.pos.x, tank.y + r.combat.tank_mid_m, tank.pos.y), at))
+}
+
 /// One round a step decided: who fired, at whom, the damage if it hit.
 struct Round {
     side: Side,
+    by: (usize, usize),
     from: Vec3,
     target: Target,
     to: Vec3,
@@ -335,6 +402,11 @@ impl Battle {
             shots: 0,
             hits: 0,
             board: Vec::new(),
+            radio: Vec::new(),
+            blind_shots: 0,
+            flank_hits: 0,
+            flank_hit_t: None,
+            pinned_said: Vec::new(),
             noises: Vec::new(),
             coax_cool: 0.0,
             rng: seed | 1,
@@ -364,6 +436,12 @@ impl Battle {
             routed: false,
             hit_t: 0.0,
             chain_t: f32::NEG_INFINITY,
+            plan: None,
+            parts: vec![Part::Pin; men],
+            task: "",
+            fan: None,
+            charge_said: false,
+            doctrine_t: 0.0,
             think,
             rethink: vec![0.0; men],
         });
@@ -472,6 +550,22 @@ impl Battle {
     /// Each step, every living man's nerves (§7-§8): his meter recovers after a pause, his pace follows it; pinned he
     /// is down and loses heart; calm he regains it, faster in cover. A man's morale starts at his side's or his band's.
     fn nerves(&mut self, ai: &AiCfg, inf: &mut Infantry, dt: f32) {
+        // Our squads: "pinned" on the radio once, when a squad's mean crosses the mark (§9, bandai.js supSquads).
+        self.pinned_said.resize(inf.squads.len(), false);
+        for s in 0..inf.squads.len() {
+            let q = &inf.squads[s];
+            let alive: Vec<_> = q.soldiers.iter().filter(|m| m.alive()).collect();
+            if q.side != Side::Player || alive.is_empty() {
+                continue;
+            }
+            let mean = alive.iter().map(|m| m.sup).sum::<f32>() / alive.len() as f32;
+            if mean >= ai.sup.pinned && !self.pinned_said[s] {
+                self.pinned_said[s] = true;
+                self.say(&format!("Squadra {}", s + 1), "Siamo inchiodati!");
+            } else if mean < ai.sup.suppressed {
+                self.pinned_said[s] = false;
+            }
+        }
         let (sc, mc) = (&ai.sup, &ai.morale);
         for s in 0..inf.squads.len() {
             let start = match self.band_of(s) {
@@ -722,7 +816,9 @@ impl Battle {
             let bm = band_morale(squad.soldiers.iter().enumerate().filter(|(_, m)| m.alive()).map(|(k, m)| (m.morale, k == band.leader))).unwrap_or(0.0);
             band.morale = bm;
             let lost = alive > 0 && (n - alive) as f32 >= e.retreat_losses * n as f32;
+            let mut fell_back = false;
             if band.state != BandState::Retreating && alive > 0 && (bm < mc.band_retreat || lost) && squad.soldiers.iter().any(|m| m.morale_max > 0.0) {
+                fell_back = true;
                 band.state = BandState::Retreating;
                 band.since = self.t;
                 band.routed = bm < mc.band_rout;
@@ -737,6 +833,10 @@ impl Battle {
                     .or(Some(centre + (centre - threat).normalize_or(Vec2::X) * e.retreat_m));
             }
             band.routed &= band.state == BandState::Retreating;
+            if fell_back && self.band_seen(r, inf, tank, tank_alive, b) {
+                let text = if self.bands[b].routed { "Sono in rotta!" } else { "Ripiegano!" };
+                self.say("Radio", text);
+            }
             // The clock: a foe lost is searched for, a search or a suspicion ends; a band at ease walks on once every
             // man stands at its waypoint.
             let band = &mut self.bands[b];
@@ -806,6 +906,20 @@ impl Battle {
                 self.move_band(r, inf, b, g);
             }
             self.keep_compact(r, inf, b);
+            // The fight (A4): fix and flank for the trained, pin and charge for the rabble, every `think_s`.
+            if self.bands[b].state == BandState::Engaged && self.bands[b].contact.is_some() {
+                self.bands[b].doctrine_t -= dt;
+                if self.bands[b].doctrine_t <= 0.0 {
+                    self.bands[b].doctrine_t = r.ai.doctrine.think_s;
+                    self.doctrine(r, inf, tank, tank_alive, b);
+                }
+            } else if self.bands[b].plan.is_some() || self.bands[b].parts.iter().any(|p| *p != Part::Pin) {
+                let band = &mut self.bands[b];
+                band.plan = None;
+                band.parts.iter_mut().for_each(|p| *p = Part::Pin);
+                band.task = "";
+                band.charge_said = false;
+            }
             for i in 0..n {
                 if i >= self.bands[b].think.len() || !inf.squads[s].soldiers[i].alive() {
                     continue;
@@ -888,7 +1002,40 @@ impl Battle {
             let d = pos.distance(tp);
             let dir = (pos - tp).normalize_or(Vec2::X);
             let sup = r.ai.sup.level(inf.squads[s].soldiers[i].sup);
-            if sup == SupLevel::Normal && (d > keep + e.close_extra_m || d < keep * e.back_k) {
+            let doc = &r.ai.doctrine;
+            let part = self.bands[b].parts.get(i).copied().unwrap_or(Part::Pin);
+            let goal = match part {
+                Part::Charge => Some(tp),
+                Part::Flank => self.bands[b].plan.as_ref().and_then(|p| p.pt).map(|f| f.at),
+                _ => None,
+            };
+            if let (SupLevel::Normal, Some(gp)) = (sup, goal) {
+                // Flanking or charging: a bound of at most `bound_m` toward the goal, to cover near its end.
+                let gd = pos.distance(gp);
+                let reach = if part == Part::Flank { doc.there_m } else { r.inf.ring_m + 1.0 };
+                if gd <= reach {
+                    if part == Part::Flank
+                        && let Some(p) = self.bands[b].plan.as_mut()
+                        && !p.arrived.contains(&i)
+                    {
+                        p.arrived.push(i);
+                    }
+                } else if !moving || self.bands[b].rethink[i] <= 0.0 {
+                    self.bands[b].rethink[i] = e.rethink_s;
+                    let step = pos + (gp - pos) / gd * gd.min(doc.bound_m);
+                    let spots = nav.cover_spots(step, Some(tp - step), 2, r.inf.cover_gap_m, 4, r.pc);
+                    to = spots.iter().map(|s| s.0).find(free).or_else(|| go(step));
+                }
+            } else if part == Part::Wait && sup == SupLevel::Normal {
+                // The manoeuvre waits in cover near where it is (bandai.js 'wait').
+                if inf.squads[s].soldiers[i].cover == 0 && self.bands[b].rethink[i] <= 0.0 {
+                    self.bands[b].rethink[i] = e.rethink_s;
+                    let spots = nav.cover_spots(pos, Some(-dir), doc.wait_cells, r.inf.cover_gap_m, 4, r.pc);
+                    to = spots.iter().map(|s| s.0).find(free);
+                } else if moving && dest.is_some_and(|p| p.distance(pos) > doc.wait_cells as f32 + 1.0) {
+                    stop = true;
+                }
+            } else if sup == SupLevel::Normal && (d > keep + e.close_extra_m || d < keep * e.back_k) {
                 let want = leashed(&self.bands[b].wps, leash, tp + dir * keep);
                 if !moving || dest.is_none_or(|p| p.distance(want) > e.close_extra_m) {
                     to = go(want);
@@ -910,6 +1057,192 @@ impl Battle {
             let Infantry { squads, nav, .. } = &mut *inf;
             squads[s].soldiers[i].go_to(nav, r.pc, p);
         }
+    }
+
+    /// A line on the radio (§9); the last `radio_keep` stay.
+    pub fn say(&mut self, who: &str, text: &str) {
+        self.radio.push(Radio { t: self.t, who: who.to_owned(), text: text.to_owned() });
+        if self.radio.len() > 32 {
+            self.radio.remove(0);
+        }
+    }
+
+    /// Whether the player sees a man of band `b`: one of his men or the tank within a raider's sight with a clear
+    /// line (the radio and the arrows speak only of what is seen, D3).
+    fn band_seen(&self, r: &Rules, inf: &Infantry, tank: &Tank, tank_alive: bool, b: usize) -> bool {
+        let Some(q) = inf.squads.get(self.bands[b].squad) else { return false };
+        q.soldiers.iter().filter(|m| m.alive()).any(|m| seen_by_player(r, inf, tank, tank_alive, m.pos, m.y))
+    }
+
+    /// The player's squad nearest `at` (the band's target) and its suppression, its living men's mean.
+    fn target_squad(inf: &Infantry, at: Vec2) -> Option<(usize, f32)> {
+        inf.squads
+            .iter()
+            .enumerate()
+            .filter(|(_, q)| q.side == Side::Player)
+            .filter_map(|(s, q)| {
+                let alive: Vec<_> = q.soldiers.iter().filter(|m| m.alive()).collect();
+                let d = alive.iter().map(|m| m.pos.distance(at)).fold(f32::INFINITY, f32::min);
+                (!alive.is_empty()).then(|| (d, s, alive.iter().map(|m| m.sup).sum::<f32>() / alive.len() as f32))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, s, sup)| (s, sup))
+    }
+
+    /// The leader's flank point (§6.3, bandai.js bandFlankPoint): `flank_tries` bearings a side on `flank_arc_deg`
+    /// off the line from the target `tp` to the fire base, at the manoeuvre's fighting distance, each on a cell a man
+    /// stands in and within the leash; the best score, if it reaches `flank_min`.
+    fn flank_point(&self, r: &Rules, inf: &Infantry, b: usize, tp: Vec2, base: &[usize], man: &[usize]) -> Option<FlankPoint> {
+        let d = &r.ai.doctrine;
+        let band = &self.bands[b];
+        let men = &inf.squads[band.squad].soldiers;
+        let centre = |ix: &[usize]| ix.iter().map(|&i| men[i].pos).sum::<Vec2>() / ix.len().max(1) as f32;
+        let bc = if base.is_empty() { centre(man) } else { centre(base) };
+        let mc = centre(man);
+        let front = (bc.x - tp.x).atan2(bc.y - tp.y);
+        let range = man.first().and_then(|&i| r.roles.get(men[i].role)).map_or(20.0, |w| w.range_m);
+        let dist = (range * r.enemy.band_k).clamp(d.flank_r_m[0], d.flank_r_m[1]);
+        let leash = band.post.leash(r.ai);
+        let nav = &inf.nav;
+        let mut best: Option<FlankPoint> = None;
+        for (ang, left) in flank_bearings(d, front) {
+            let want = tp + Vec2::new(ang.sin(), ang.cos()) * dist;
+            let Some(cell) = nav.cell_at(want).and_then(|c| nav.nearest_standable(c, 2, r.pc)) else { continue };
+            let p = nav.centre(cell);
+            if leashed(&band.wps, leash, p).distance(p) > 0.5 {
+                continue;
+            }
+            // From there it must see the target: a point behind a wall flanks nobody (not in the JS, where such a
+            // manoeuvre arrives and never fires).
+            let eye = |q: Vec2| {
+                let y = nav.cell_at(q).map_or(0.0, |c| nav.top[c.x as usize + nav.n[0] * c.y as usize]);
+                Vec3::new(q.x, y + r.combat.eye_m, q.y)
+            };
+            if !sees(nav, eye(p), eye(tp)) {
+                continue;
+            }
+            let cover = nav.cover_at(cell, Some(tp - p), r.pc);
+            let ally = self.bands.iter().enumerate().any(|(o, ob)| o != b && ob.plan.as_ref().and_then(|pl| pl.pt).is_some_and(|f| f.at.distance(p) < d.ally_m));
+            let score = flank_score(d, cover, p.distance(mc), ang_diff(front, ang), ally);
+            if best.is_none_or(|bp| score > bp.score) {
+                best = Some(FlankPoint { at: p, score, left });
+            }
+        }
+        best.filter(|bp| bp.score >= d.flank_min)
+    }
+
+    /// An engaged band's fight (§6.1, bandai.js bandDoctrine): the rabble pins, then charges once the target is
+    /// suppressed or after `fix_wait_s` × `charge_k`; a trained band of `core_min` men or more, with its leader and not
+    /// shaken, fixes with its fire base, sends its manoeuvre to the flank point once the target is suppressed or after
+    /// `fix_wait_s`, and finishes from there.
+    fn doctrine(&mut self, r: &Rules, inf: &Infantry, tank: &Tank, tank_alive: bool, b: usize) {
+        let d = &r.ai.doctrine;
+        let sc = &r.ai.sup;
+        let band = &self.bands[b];
+        let Some(c) = band.contact else { return };
+        let tp = leashed(&band.wps, band.post.leash(r.ai), c.at);
+        let s = band.squad;
+        let alive: Vec<usize> = inf.squads[s].soldiers.iter().enumerate().filter(|(_, m)| m.alive()).map(|(i, _)| i).collect();
+        let target = Self::target_squad(inf, c.at);
+        let tgt_sup = target.map_or(0.0, |t| t.1);
+        let now = self.t;
+        if band.quality <= 2 {
+            let go = tgt_sup >= sc.suppressed || now - band.since > d.fix_wait_s * d.charge_k;
+            let band = &mut self.bands[b];
+            band.task = if go { "carica" } else { "inchioda e carica" };
+            band.plan = None;
+            for &i in &alive {
+                band.parts[i] = if go { Part::Charge } else { Part::Pin };
+            }
+            if go && !band.charge_said && self.band_seen(r, inf, tank, tank_alive, b) {
+                self.bands[b].charge_said = true;
+                self.say("Radio", "Caricano!");
+            }
+            return;
+        }
+        if alive.len() < r.ai.core_min || band.morale < d.shaken || band.leaderless.is_some() {
+            let band = &mut self.bands[b];
+            band.task = if band.leaderless.is_some() { "senza capo: tiene" } else if band.morale < d.shaken { "scossa: inchioda" } else { "inchioda" };
+            band.plan = None;
+            band.parts.iter_mut().for_each(|p| *p = Part::Pin);
+            return;
+        }
+        let stale = band.plan.as_ref().is_none_or(|p| p.phase != Phase::Fix && tp.distance(p.at0) > d.replan_m && now - p.t0 > d.replan_s);
+        if stale {
+            // The fire base and the manoeuvre: the band's two cores (A2), the machine gun always in the fire base.
+            let core = |k: usize| -> Vec<usize> { band.cores.get(k).map(|c| c.iter().copied().filter(|i| alive.contains(i)).collect()).unwrap_or_default() };
+            let (mut base, mut man) = (core(0), core(1));
+            let mg = |i: &usize| r.roles.get(inf.squads[s].soldiers[*i].role).is_some_and(|w| sc.mg_roles.contains(&w.id));
+            let gunners: Vec<usize> = man.iter().copied().filter(mg).collect();
+            man.retain(|i| !gunners.contains(i));
+            base.extend(gunners);
+            if man.is_empty() && base.len() > 2 {
+                man.push(base.pop().unwrap_or_default());
+            }
+            let pt = if man.is_empty() { None } else { self.flank_point(r, inf, b, tp, &base, &man) };
+            self.bands[b].plan = Some(Plan { phase: Phase::Fix, t0: now, t1: now, at0: tp, base, man, pt, arrived: Vec::new(), said: false });
+        }
+        let seen_man = {
+            let p = self.bands[b].plan.as_ref().expect("a plan");
+            p.man.iter().any(|&i| inf.squads[s].soldiers.get(i).is_some_and(|m| m.alive() && seen_by_player(r, inf, tank, tank_alive, m.pos, m.y)))
+        };
+        let band = &mut self.bands[b];
+        let p = band.plan.as_mut().expect("a plan");
+        match p.phase {
+            Phase::Fix => {
+                band.task = if p.pt.is_some() { "inchioda, la manovra aspetta" } else { "inchioda (nessun aggiramento)" };
+                if p.pt.is_some() && (tgt_sup >= sc.suppressed || now - p.t0 > d.fix_wait_s) {
+                    p.phase = Phase::Flank;
+                    p.t1 = now;
+                }
+            }
+            Phase::Flank => {
+                let left = p.pt.is_some_and(|f| f.left);
+                band.task = if left { "aggira a sinistra" } else { "aggira a destra" };
+                let men = &inf.squads[s].soldiers;
+                let there = p.man.iter().filter(|&&i| p.arrived.contains(&i) || p.pt.is_some_and(|f| men[i].pos.distance(f.at) < d.there_m)).count();
+                if there * 2 >= p.man.len() || now - p.t1 > d.flank_go_s {
+                    p.phase = Phase::Finish;
+                }
+            }
+            Phase::Finish => band.task = "finisce dal fianco",
+        }
+        for &i in &alive {
+            band.parts[i] = if !p.man.contains(&i) || p.pt.is_none() || p.arrived.contains(&i) || p.phase == Phase::Finish {
+                Part::Pin
+            } else if p.phase == Phase::Fix {
+                Part::Wait
+            } else {
+                Part::Flank
+            };
+        }
+        // The radio: the target's squad hears it only when a man of the manoeuvre is seen on the move.
+        if p.phase == Phase::Flank && !p.said && seen_man {
+            p.said = true;
+            let left = p.pt.is_some_and(|f| f.left);
+            let who = target.map_or("Radio".to_owned(), |t| format!("Squadra {}", t.0 + 1));
+            self.say(&who, if left { "Ci aggirano a sinistra!" } else { "Ci aggirano a destra!" });
+        }
+    }
+
+    /// Where man `i` of squad `s` fires blind (§7.2, bandai.js bandAreaFire): he is of a fire base whose plan is not
+    /// finished nor older than `suppress_s`, standing, not pinned, the last known point within his weapon's `range`,
+    /// and the target not yet pinned.
+    fn blind_at(&self, r: &Rules, inf: &Infantry, s: usize, i: usize, range: f32) -> Option<Vec2> {
+        let b = self.band_of(s)?;
+        let band = &self.bands[b];
+        let p = band.plan.as_ref()?;
+        let c = band.contact?;
+        let m = inf.squads[s].soldiers.get(i)?;
+        let ok = band.state == BandState::Engaged
+            && p.phase != Phase::Finish
+            && self.t - p.t0 <= r.ai.doctrine.suppress_s
+            && p.base.contains(&i)
+            && !m.moving()
+            && r.ai.sup.level(m.sup) < SupLevel::Pinned
+            && m.pos.distance(c.at) <= range
+            && Self::target_squad(inf, c.at).is_none_or(|t| t.1 < r.ai.sup.pinned);
+        ok.then_some(c.at)
     }
 
     /// Every living soldier whose weapon is ready fires at the nearest foe he sees within its range.
@@ -951,7 +1284,24 @@ impl Battle {
                         best = Some((d, Target::Tank, at, tank.speed.abs() > 0.5, 0, true));
                     }
                 }
-                let Some((d, target, at, t_moving, cover, vehicle)) = best else { continue };
+                let Some((d, target, at, t_moving, cover, vehicle)) = best else {
+                    // Nobody seen: a man of a fire base fires blind on the area it fixes (§7.2).
+                    if side == Side::Raider && let Some(to) = self.blind_at(r, inf, s, i, w.range_m) {
+                        let (j, k1, k2) = (self.roll(), self.roll(), self.roll());
+                        let d = &r.ai.doctrine;
+                        let spread = d.area_r_m * 1.2;
+                        let at = to + Vec2::new((k1 - 0.5) * spread, (k2 - 0.5) * spread);
+                        let y = inf.nav.cell_at(at).map_or(eye.y - c.eye_m, |q| inf.nav.top[q.x as usize + inf.nav.n[0] * q.y as usize]) + 0.3;
+                        inf.squads[s].soldiers[i].cool = w.rate_s * (d.blind_k[0] + (d.blind_k[1] - d.blind_k[0]) * j);
+                        let sup = if sc.mg_roles.iter().any(|id| *id == w.id) { sc.mg } else { sc.rifle };
+                        self.blind_shots += 1;
+                        if let Some(b) = self.band_of(s) {
+                            self.bands[b].fan = Some((to, self.t));
+                        }
+                        rounds.push(Round { side, by: (s, i), from: eye, target: Target::Area, to: Vec3::new(at.x, y, at.y), hit: false, damage: 0.0, sup });
+                    }
+                    continue;
+                };
                 // Suppressed he aims worse, shaken worse still; pinned he fires only close; in rout not at all.
                 let (lvl, shaken) = (sc.level(inf.squads[s].soldiers[i].sup), inf.squads[s].soldiers[i].morale < r.ai.morale.shaken && inf.squads[s].soldiers[i].morale_max > 0.0);
                 if (lvl == SupLevel::Pinned && d > sc.pin_fire_m) || routed.contains(&s) {
@@ -967,7 +1317,7 @@ impl Battle {
                 let (k, j) = (self.roll(), self.roll());
                 inf.squads[s].soldiers[i].cool = w.rate_s * (1.0 + c.rate_jitter * (2.0 * j - 1.0));
                 let sup = if sc.mg_roles.iter().any(|id| *id == w.id) { sc.mg } else { sc.rifle };
-                rounds.push(Round { side, from: eye, target, to: at, hit: k < p, damage: w.damage, sup });
+                rounds.push(Round { side, by: (s, i), from: eye, target, to: at, hit: k < p, damage: w.damage, sup });
             }
         }
         rounds
@@ -1003,7 +1353,7 @@ impl Battle {
                 let d = to.xz().distance(tank.pos);
                 let p = hit_chance(c, c.coax_acc, d, c.coax_range_m, tank.speed.abs() > 0.5, t_moving, cover, false);
                 let hit = self.roll() < p;
-                rounds.push(Round { side: Side::Player, from, target, to, hit, damage: c.coax_damage, sup: r.ai.sup.mg });
+                rounds.push(Round { side: Side::Player, by: (usize::MAX, 0), from, target, to, hit, damage: c.coax_damage, sup: r.ai.sup.mg });
             }
             None => {
                 // Nobody there: the round flies at the mouse, up to its range.
@@ -1028,11 +1378,23 @@ impl Battle {
             let side = inf.squads[s].side;
             self.suppress(r.ai, inf, side, end.xz(), round.sup, r.ai.sup.near_m, false);
         }
+        if round.target == Target::Area {
+            let foe = if round.side == Side::Raider { Side::Player } else { Side::Raider };
+            self.suppress(r.ai, inf, foe, end.xz(), round.sup, r.ai.doctrine.area_r_m, false);
+        }
         if !round.hit {
             return;
         }
         self.hits += 1;
+        if round.side == Side::Raider
+            && let Some(b) = self.band_of(round.by.0)
+            && self.bands[b].plan.as_ref().is_some_and(|p| p.man.contains(&round.by.1) && (p.arrived.contains(&round.by.1) || p.phase == Phase::Finish))
+        {
+            self.flank_hits += 1;
+            self.flank_hit_t.get_or_insert(self.t);
+        }
         match round.target {
+            Target::Area => {}
             Target::Tank => {
                 if self.tank_hp > 0.0 {
                     let k = armour_k(c, tank.pos, tank.heading, round.from.xz());

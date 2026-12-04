@@ -823,6 +823,10 @@ blasts = 3                   # A3: three shells at the band ...
 blast_m = 2.0                # ... each 2 m from its centre, toward the tank ...
 blast_r_m = 3.0              # ... a 3 m blast that hurts nobody (damage 0): the band suppressed
 sup_shot_s = 0.4             # A3: 0.4 s apart, and the shot 0.4 s after the last (recover_after_s 1.5)
+a4_ours_m = 20.0             # A4: our squad set this far from a band, on the tank's side, holding its fire
+a4_cam_dist_m = 48.0         # A4: the camera wide enough for the fire base, the manoeuvre and the flank point
+a4_flank_max_s = 40.0        # A4: the hit from the flank within 40 s of the fix (design/enemy-ai.md §12)
+seed = 1                     # the --ai run on the same world every time (0: a fresh one, as [sim] seed)
 
 # ---- P5: the mission (src/systems/mission.rs) ------------------------------------------------------------------------
 [mission]
