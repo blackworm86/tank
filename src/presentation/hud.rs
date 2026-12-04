@@ -210,6 +210,12 @@ pub fn watch_events(
 }
 
 /// The command mode: the tactical pause in the field (js `ordersOn`).
+/// Which mode tag the HUD shows: `Some(true)` the tactical pause, `Some(false)` the tank, `None` while an encounter's
+/// window holds the pause (Space does not resume it, the window does).
+pub fn mode_tag(cmd: bool, encounter_open: bool) -> Option<bool> {
+    (!encounter_open).then_some(cmd)
+}
+
 fn command_mode(vt: &Time<Virtual>, screen: Screen, mission: Option<&Mission>) -> bool {
     vt.is_paused() && screen == Screen::Play && mission.is_none_or(|m| m.outcome == Outcome::Playing)
 }
@@ -484,6 +490,7 @@ pub fn draw_panels(
     mission: Option<Res<Mission>>,
     controls: Res<PlayerControls>,
     tanks: Query<(&Tank, &Gun, Option<&Sight>)>,
+    enc: Option<Res<crate::campaign::encounters::Encounters>>,
 ) -> Result<(), String> {
     if *screen != Screen::Play {
         return Ok(());
@@ -559,8 +566,9 @@ pub fn draw_panels(
         let label = key.map_or(short.clone(), |k| format!("{k} {short}"));
         p.text(label, bx + 19.5, 104.0, 9.0, if sd.active { hex("#eaf7ff") } else { hex("#b8b0a0") }, Align::Center);
     }
-    // The mode tag.
+    // The mode tag: none while an encounter's window is open (the game is paused but Space does not resume).
     let w = p.w;
+    let Some(cmd) = mode_tag(cmd, enc.is_some_and(|e| e.open.is_some())) else { return Ok(()) };
     if cmd {
         p.rrect(w / 2.0 - 170.0, 10.0, 340.0, 26.0, 6.0, Some(rgba(70, 52, 16, 0.94)), Some(hex("#ffd27a")));
         p.text("PAUSA TATTICA · ordini · WASD vista · Spazio riprende", w / 2.0, 23.0, 13.0, hex("#ffd27a"), Align::Center);
@@ -904,5 +912,18 @@ pub fn drive_mission_run(
             exit.write(if pass { AppExit::Success } else { AppExit::error() });
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::mode_tag;
+
+    #[test]
+    fn an_open_encounter_hides_the_pause_tag() {
+        assert_eq!(mode_tag(true, false), Some(true));
+        assert_eq!(mode_tag(false, false), Some(false));
+        assert_eq!(mode_tag(true, true), None);
+        assert_eq!(mode_tag(false, true), None);
     }
 }
