@@ -87,14 +87,22 @@ sandy_below = 0.52
 [render]
 atlas_bricks_xy = [64, 64]   # spike.toml: 64 x 64 bricks a layer; the layers follow from world.brick_capacity
 max_cell_steps = 320         # spike.toml: a ray across the whole map meets fewer cells than this
-sun_dir = [-0.45, 0.8, -0.4] # spike.toml
+sun_dir = [-0.45, 0.95, -0.30] # js/view.js:800: the sun sits at the camera + (-45, 95, -30)
+sun_color = 0xfff0d8         # js/view.js:33: DirectionalLight(0xfff0d8, 2.5) (a biome map sets its own)
+sun_k = 2.5
+hemi_sky = 0xffeedd          # js/view.js:32: HemisphereLight(0xffeedd, 0x5e5238, 1.35)
+hemi_ground = 0x5e5238
+hemi_k = 1.35
 ambient = 0.35               # spike.toml
-voxel_variation = 0.06       # spike.toml
 shadows = true               # spike.toml: the shadow ray (DESIGN.md section 3)
-fog_start_m = 160.0          # spike.toml
-fog_end_m = 420.0            # spike.toml
-fog_color = 0xa9c2d6         # spike.toml
-sky_color = 0xa9c2d6         # spike.toml
+fog_start_m = 0.0            # 0 and 0: the fog follows the camera (js/view.js:799), as fog_*_k say; else fixed
+fog_end_m = 0.0
+fog_near_k = 1.3             # js/view.js:799: fog near = camera distance x 1.3 ...
+fog_far_k = 3.4              # ... far = distance x 3.4 + 60 m
+fog_far_add_m = 60.0
+fog_color = 0xd9c9a8         # js/view.js:27-28: the background and the fog (a biome map sets its sky)
+sky_color = 0xd9c9a8
+smaa = true                  # the JS's 4x MSAA (js/post.js:47); the voxel pass writes one depth a pixel, so SMAA
 water_clear = 0.35           # spike.toml (S3.6)
 water_absorb_m = 0.6         # spike.toml (S3.6)
 max_bricks_per_frame = 256   # spike render.rs MAX_BRICKS_PER_FRAME: a cannon's crater touches at most 64

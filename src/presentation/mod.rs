@@ -103,6 +103,7 @@ impl Plugin for PresentationPlugin {
                     tank_view::draw_sight,
                     pieces_view::draw_pieces,
                     voxel_render::queue_voxel_uploads,
+                    voxel_render::follow_fog,
                     (camera::rts_control, camera::follow_tank, camera::rts_apply).chain(),
                 )
                     .run_if(resource_exists::<VoxelMap>),

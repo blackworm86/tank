@@ -148,6 +148,13 @@ pub const LINKS: &[(&str, Src)] = &[
     ("map.pond_depth_m", Rule("world.pond_depth")),
     ("map.land_pond_depth_m", Rule("world.land_pond_depth")),
     ("map.river_chance", Rule("world.river_chance")),
+    // [render]: the voxel faces' shading (visual parity V1, js/view.js buildChunkGeo).
+    ("render.vox_jitter", Rule("camera.vox_jitter")),
+    ("render.height_tint", Rule("camera.height_tint")),
+    ("render.cliff_rim", Rule("camera.cliff_rim")),
+    ("render.cliff_foot", Rule("camera.cliff_foot")),
+    ("render.side_dark", Rule("camera.side_dark")),
+    ("render.cliff_m", Rule("world.map_cliff")),
     // [ai.doctrine]: fix, flank, finish; the rabble pins and charges (A4).
     ("ai.doctrine.think_s", Rule("ai.ai_doctrine_s")),
     ("ai.doctrine.fix_wait_s", Rule("ai.ai_fix_wait_s")),

@@ -718,6 +718,31 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   ostile, dopo 8 s i suoi uomini attaccano il carro ("Aprite il fuoco!") e la loro caduta ne cala la forza. In attesa:
   i tipi di predoni (`squadKinds`) aspettano i ruoli dei predoni. Prova: `--campaign <dir>` due volte, Disertori
   ostili: bande [3, 5], 4 uomini di qualità 3, `porting-campagna-c-ostili.png`.
+- **Parità visiva, V1: luce e inquadratura** (2026-12-04, "A: sì, parità visiva"; dal JS @`35266ce`: js/view.js
+  22-36, 329-392 e 799, js/post.js, js/biomes.js applyBiomeView, js/world.js hash2 e vnoise). La parità visiva va in
+  quattro sotto-fasi: V1 luce e inquadratura, V2 ombre dei modelli sul terreno, V3 modelli glTF di Blender (carri,
+  soldati animati, mezzi dei predoni), V4 effetti (bloom, fumo, fuoco, lampi).
+  - **Luce come in three.js**: il terreno a voxel è illuminato come una faccia Lambert del JS, colore × (luce
+    emisferica dal cielo e dal suolo + sole × coseno × ombra) / π. Sole e cielo vengono da `[render]` (i valori di
+    view.js) o dal bioma della mappa (`lands.toml`: `sun_color`, `sun_k`, `hemi_*`). Il sole sta dove lo mette il JS
+    (camera + (−45, 95, −30)).
+  - **Niente tonemapping** (il JS usa quello di r186: nessuno) e SMAA al posto dei 4× MSAA del JS: il passo dei voxel
+    scrive una profondità per pixel.
+  - **La nebbia segue la camera**: inizia a 1,3 × la distanza e piena a 3,4 × + 60 m (view.js:799). Il colore di
+    base del cielo è 0xd9c9a8 del JS; una mappa con bioma usa il suo. La vista d'insieme di `--map` tiene la sua
+    nebbia fissa.
+  - **Le facce come le colora il JS** (buildChunkGeo): un'ombra leggera per voxel (`camera.vox_jitter`), le cime
+    naturali a chiazze di 6 m, le cime del terreno più chiare in alto e più scure in basso (`camera.height_tint`),
+    il bordo di una scarpata di `world.map_cliff` metri più chiaro (`cliff_rim`) e il suo piede più scuro
+    (`cliff_foot`), le pareti di roccia più scure (`side_dark`), le pareti costruite più scure in basso. I valori
+    vengono da `data/` coi nomi del JS.
+  - **Carro e soldati** prendono la stessa luce: il sole come luce direzionale, esposizione 1. L'emisferica è
+    approssimata da una luce ambiente col colore medio tra cielo e suolo, perché Bevy non ha luce emisferica.
+  - **Non ancora**: il bordo scuro di 1 px per faccia dell'atlante del JS (a voxel da 25 cm diventerebbe una
+    griglia fitta, da provare a parte); le ombre dei modelli sul terreno (V2); la neve sui tetti (fase 9c, mappe).
+  - **Prova**: test unitari (la luce del bioma o di `[render]`, la formula Lambert / π), doctest di `fog_range`.
+    Schermate `porting-v1-luce.png` (mappa di prova), `porting-v1-deserto.png` e `porting-v1-ghiaccio.png` (seme
+    1955). Suite in `fast`: 390 verdi; 220-270 fps.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre
