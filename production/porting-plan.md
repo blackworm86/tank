@@ -743,6 +743,21 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   - **Prova**: test unitari (la luce del bioma o di `[render]`, la formula Lambert / π), doctest di `fog_range`.
     Schermate `porting-v1-luce.png` (mappa di prova), `porting-v1-deserto.png` e `porting-v1-ghiaccio.png` (seme
     1955). Suite in `fast`: 390 verdi; 220-270 fps.
+- **Parità visiva, V2: ombre dei modelli sul terreno** (2026-12-04, "Accetto e pusha" sulla V1; dal JS @`35266ce`:
+  js/view.js 33-34 e fitSunShadow, js/quality.js).
+  - **Il sole getta le ombre di Bevy**: carro, soldati ed edifici gettano l'ombra gli uni sugli altri e sul terreno a
+    voxel. Lo shader dei voxel ora è WESL (`voxel_env_world.wesl`): importa da Bevy la vista, le luci e
+    `fetch_directional_shadow`, e moltiplica per l'ombra la parte del sole nella luce Lambert. Le ombre dei voxel
+    restano il raggio d'ombra dello shader.
+  - **Mappa e cascate** da `[render]`: `mesh_shadows`, una mappa di 2048 px (`shadow_map_px`, quella del JS in
+    qualità 'alta'), una cascata vicina fino a 80 m (`shadow_first_m`) e una lontana fino a 300 m (`shadow_max_m`).
+    La validazione rifiuta una mappa sotto 256 px o le cascate fuori ordine.
+  - **Non ancora**: i voxel non gettano ombra sui modelli (la scatola dei voxel non entra nella mappa d'ombra, per
+    esempio il carro sotto una parete); le ombre morbide PCFSoft del JS (Bevy filtra a modo suo).
+  - **Prova**: un test unitario sulla validazione, visto fallire senza il controllo. Schermate
+    `porting-v2-ombre.png` (deserto, seme 1955: l'ombra di carro e soldati ai loro piedi, il sole è alto) e
+    `porting-v2-ombre-torre.png` (la torre di `--collapse` getta la sua ombra sul terreno). Con le ombre e senza, lo
+    stesso seme: 5,95 contro 7,65 ms per frame, cioè dentro il rumore della macchina. Suite in `fast`: 404 verdi.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

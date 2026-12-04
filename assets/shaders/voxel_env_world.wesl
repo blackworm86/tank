@@ -1,4 +1,4 @@
-// voxel_env_world.wgsl: the voxel world of Rustline Commander, drawn by ray marching a brickmap.
+// voxel_env_world.wesl: the voxel world of Rustline Commander, drawn by ray marching a brickmap.
 //
 // Author: Rustline Commander port (production/porting-plan.md P1), rewritten from the voxel spike's voxel.wgsl
 // (prototypes/rustline-voxel-spike-2026-11-27, DESIGN.md section 3).
@@ -8,7 +8,8 @@
 // voxels (a hemisphere and a sun, with a shadow ray here) and shaded per face as js/view.js buildChunkGeo bakes its
 // vertex colours (visual parity V1); under water the bottom shows through; fog by distance. Colour and depth are
 // written, so Bevy meshes in the same pass hide the voxels and are hidden by them.
-// Pipeline: Bevy 0.20 forward, main opaque pass; Vulkan or DX12. Plain WGSL: Bevy passes it through untouched, so the
+// Pipeline: Bevy 0.20 forward, main opaque pass; Vulkan or DX12. WESL: the view, the lights and the directional shadow
+// come from Bevy's own modules (visual parity V2: Bevy's meshes cast their shadow on the voxels); the material's
 // bindings are declared here by hand and must match VoxelParams in voxel_render.rs.
 // Target and budget: GTX 1080 Ti at 1920x1080; primary rays and shadows <= 6 ms of GPU (the spike measured p99
 // 2.47 ms for the same work, SPIKE-NOTE.md). No quality tiers and no variants yet: one entry point.
@@ -18,19 +19,9 @@
 // texture reads that stops at the first hit; the loops are bounded (MAX cell steps from the uniform, BRICK_STEPS per
 // brick) and the branches follow the data the ray meets.
 
-// The first fields of Bevy's view uniform (bevy_render ViewUniform, group 0 binding 0); only these are read.
-struct View {
-    clip_from_world: mat4x4<f32>,
-    unjittered_clip_from_world: mat4x4<f32>,
-    world_from_clip: mat4x4<f32>,
-    world_from_view: mat4x4<f32>,
-    view_from_world: mat4x4<f32>,
-    clip_from_view: mat4x4<f32>,
-    view_from_clip: mat4x4<f32>,
-    world_position: vec3<f32>,
-    exposure: f32,
-};
-@group(0) @binding(0) var<uniform> view: View;
+import bevy_pbr::render::mesh_view_bindings::{view, lights};
+import bevy_pbr::render::mesh_view_types::DIRECTIONAL_LIGHT_FLAGS_SHADOWS_ENABLED_BIT;
+import bevy_pbr::render::shadows::fetch_directional_shadow;
 
 // The world's values (VoxelParams in voxel_render.rs, same order).
 struct VoxelParams {
@@ -299,9 +290,23 @@ fn face_shade(h: Hit, n: vec3<f32>, natural: bool) -> f32 {
     return k;
 }
 
+// The shadow Bevy's meshes (the tank, the men) cast on a point of the voxels, from the first directional light's
+// shadow map (1 lit, 0 in shadow); the voxels themselves are not in the map (their box casts nothing), their shadow is
+// the ray's.
+fn mesh_shadow(world: vec3<f32>, n: vec3<f32>, frag_xy: vec2<f32>) -> f32 {
+    if (lights.n_directional_lights == 0u) {
+        return 1.0;
+    }
+    if ((lights.directional_lights[0].flags & DIRECTIONAL_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) == 0u) {
+        return 1.0;
+    }
+    let view_z = (view.view_from_world * vec4<f32>(world, 1.0)).z;
+    return fetch_directional_shadow(0u, vec4<f32>(world, 1.0), n, view_z, frag_xy);
+}
+
 // The colour of a hit as three.js lights a Lambert face: the material's colour times the face's shade, times the
 // hemisphere light (sky from above, ground from below) and the sun (with its shadow ray), darkened by damage.
-fn shade(ro: vec3<f32>, rd: vec3<f32>, h: Hit) -> vec3<f32> {
+fn shade(ro: vec3<f32>, rd: vec3<f32>, h: Hit, frag_xy: vec2<f32>) -> vec3<f32> {
     let sgn = -sign(rd);
     let n = vec3<f32>(
         select(0.0, sgn.x, h.axis == 0u),
@@ -314,6 +319,9 @@ fn shade(ro: vec3<f32>, rd: vec3<f32>, h: Hit) -> vec3<f32> {
     if (p.scale.w > 0.5 && lambert > 0.0) {
         let s = trace(ro + rd * h.t + n * SHADOW_LIFT, safe_dir(p.sun.xyz), u32(p.water.x));
         lambert = select(lambert, 0.0, s.hit);
+    }
+    if (lambert > 0.0) {
+        lambert *= mesh_shadow((ro + rd * h.t) * p.scale.x, n, frag_xy);
     }
     let hemi = mix(p.hemi_ground.rgb, p.hemi_sky.rgb, 0.5 * n.y + 0.5);
     let light = hemi + p.sun_light.rgb * lambert;
@@ -332,7 +340,7 @@ fn fragment(in: FragIn) -> FragOut {
     if (!h.hit) {
         discard; // the sky: the clear colour shows
     }
-    var c = shade(ro, rd, h);
+    var c = shade(ro, rd, h, in.frag_coord.xy);
     // Water: its surface over what lies under it, more opaque the deeper the water.
     let water = u32(p.water.x);
     if (water != 0u && h.mat == water) {
@@ -341,7 +349,7 @@ fn fragment(in: FragIn) -> FragOut {
         var under = p.fog.rgb;
         var depth = NO_BOTTOM;
         if (below.hit) {
-            under = shade(o2, rd, below);
+            under = shade(o2, rd, below, in.frag_coord.xy);
             depth = below.t;
         }
         let a = max(p.water.y, 1.0 - exp(-depth * p.water.z));

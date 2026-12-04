@@ -574,6 +574,9 @@ impl GameConfig {
         if !(follow || (r.fog_start_m >= 0.0 && r.fog_end_m > r.fog_start_m)) {
             return Err(invalid("render.fog_end_m", "must be beyond render.fog_start_m (or both 0: the fog follows the camera)".into()));
         }
+        if !(r.shadow_map_px >= 256 && r.shadow_first_m > 0.0 && r.shadow_max_m > r.shadow_first_m) {
+            return Err(invalid("render.shadow_max_m", "the shadow map needs 256 px or more and shadow_max_m beyond shadow_first_m > 0".into()));
+        }
         if !(r.fog_near_k > 0.0 && r.fog_far_k > r.fog_near_k) {
             return Err(invalid("render.fog_far_k", "must be beyond render.fog_near_k, both above 0".into()));
         }
@@ -766,6 +769,19 @@ mod tests {
         let mut cfg = shipped();
         cfg.render.sun_dir = [0.3, -0.8, 0.2];
         assert_eq!(field_of(cfg.validate().unwrap_err()), "render.sun_dir");
+    }
+
+    #[test]
+    fn a_shadow_map_too_small_or_cascades_out_of_order_are_refused() {
+        let mut cfg = shipped();
+        cfg.render.shadow_map_px = 128;
+        assert_eq!(field_of(cfg.validate().unwrap_err()), "render.shadow_max_m");
+        let mut cfg = shipped();
+        cfg.render.shadow_max_m = cfg.render.shadow_first_m;
+        assert_eq!(field_of(cfg.validate().unwrap_err()), "render.shadow_max_m");
+        let mut cfg = shipped();
+        cfg.render.shadow_first_m = 0.0;
+        assert_eq!(field_of(cfg.validate().unwrap_err()), "render.shadow_max_m");
     }
 
     #[test]
