@@ -472,6 +472,219 @@ soft = 0.6
 rubble = "BEAM"
 bend = true
 
+# Porting phase 9c: the rest of the JS's fine materials (js/structs.js FM, FMCOL, FMW, FMC, FMM, FMS, FMHP, FMARM,
+# FMSOFT, rubbleOf, FMBEND, js/fire.js FMFIRE @35266ce; the colours of BAG..GLASS are VCOL's), id = 16 + FM index as
+# above, and ROAD (V.ROAD, natural ground: the soil's integrity) for the city's streets and the village's square.
+[[material]]
+id = 6
+name = "ROAD"
+color = 0x7c6652
+hp = 6.0
+armor_mm = 8.0
+
+[[material]]
+id = 20
+name = "ADOBE"
+color = 0xbba57c
+built = true
+weight = 0.8
+load = 120.0
+moment = 30.0
+span_m = 1.0
+hp = 25.0
+armor_mm = 25.0
+soft = 0.3
+
+[[material]]
+id = 22
+name = "METAL"
+color = 0x7d8b92
+built = true
+weight = 0.15
+load = 300.0
+moment = 50.0
+span_m = 4.0
+hp = 50.0
+armor_mm = 25.0
+soft = 0.15
+rubble = "RUST"
+bend = true
+
+[[material]]
+id = 23
+name = "RUST"
+color = 0x8e4b27
+built = true
+weight = 0.15
+load = 150.0
+moment = 30.0
+span_m = 3.0
+hp = 35.0
+armor_mm = 18.0
+soft = 0.25
+bend = true
+
+[[material]]
+id = 28
+name = "BAG"
+color = 0xb99d6c
+built = true
+weight = 0.6
+load = 40.0
+moment = 10.0
+span_m = 0.5
+hp = 40.0
+armor_mm = 30.0
+soft = 0.2
+burn = 0.35
+
+[[material]]
+id = 29
+name = "HAY"
+color = 0xd9bb62
+built = true
+weight = 0.2
+load = 15.0
+moment = 5.0
+span_m = 0.5
+hp = 15.0
+armor_mm = 5.0
+soft = 1.0
+burn = 1.0
+
+[[material]]
+id = 30
+name = "CLOTH"
+color = 0xbba57c
+built = true
+weight = 0.05
+load = 5.0
+moment = 5.0
+span_m = 2.0
+hp = 5.0
+armor_mm = 1.0
+soft = 1.0
+rubble = "RUBC"
+burn = 1.0
+
+[[material]]
+id = 31
+name = "STRIPE"
+color = 0xe4bc32
+built = true
+weight = 0.15
+load = 300.0
+moment = 50.0
+span_m = 4.0
+hp = 50.0
+armor_mm = 25.0
+soft = 0.15
+rubble = "RUST"
+bend = true
+
+[[material]]
+id = 32
+name = "RAID"
+color = 0xa62f28
+built = true
+weight = 0.15
+load = 200.0
+moment = 40.0
+span_m = 3.0
+hp = 40.0
+armor_mm = 25.0
+soft = 0.15
+rubble = "RUST"
+bend = true
+
+[[material]]
+id = 33
+name = "JUNK"
+color = 0x5f5347
+built = true
+weight = 0.3
+load = 30.0
+moment = 15.0
+span_m = 2.0
+hp = 20.0
+armor_mm = 15.0
+soft = 0.5
+rubble = "RUST"
+burn = 0.3
+
+[[material]]
+id = 34
+name = "GLASS"
+color = 0x8e9ea8
+built = true
+weight = 0.3
+load = 10.0
+moment = 5.0
+span_m = 0.5
+hp = 3.0
+armor_mm = 2.0
+soft = 1.5
+rubble = "RUBC"
+
+[[material]]
+id = 35
+name = "TYRE"
+color = 0x2b2724
+built = true
+weight = 0.2
+load = 200.0
+moment = 100.0
+span_m = 0.5
+hp = 40.0
+armor_mm = 20.0
+soft = 0.3
+rubble = "RUBC"
+bend = true
+burn = 0.5
+
+[[material]]
+id = 37
+name = "ASPH"
+color = 0x4a4743
+built = true
+weight = 1.0
+load = 400.0
+moment = 150.0
+span_m = 6.0
+hp = 50.0
+armor_mm = 50.0
+soft = 0.05
+rubble = "RUBC"
+
+[[material]]
+id = 38
+name = "STEEL"
+color = 0x6e7a80
+built = true
+weight = 0.3
+load = 500.0
+moment = 300.0
+span_m = 12.0
+hp = 70.0
+armor_mm = 40.0
+soft = 0.1
+rubble = "RUST"
+bend = true
+
+[[material]]
+id = 39
+name = "PAVE"
+color = 0xa39b8e
+built = true
+weight = 1.0
+load = 400.0
+moment = 150.0
+span_m = 6.0
+hp = 45.0
+armor_mm = 40.0
+soft = 0.05
+rubble = "RUBC"
+
 # ---- P3: the buildings (src/world/structures.rs) ----------------------------------------------------------------------
 # spike.toml [map] (S4.2, decided 2026-12-01: the generator's geometry changes, the JS rules stay; S4-SOLVER.md section 14,
 # point 1). The test row and the middle's clearing are new: the JS map has no test row and the tank starts in the middle.

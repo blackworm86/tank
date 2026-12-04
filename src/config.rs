@@ -108,6 +108,8 @@ pub struct GameConfig {
     pub columns: ColumnsCfg,
     /// The big maps' geographies, shapes, hollows, biomes and layouts, all from `data/` (porting phase 9).
     pub map: crate::world::geography::MapCfg,
+    /// The big maps' buildings, sites and scatter, all from `data/` (porting phase 9c).
+    pub build: crate::world::plot::BuildCfg,
     /// The voxel renderer.
     pub render: RenderCfg,
     /// The RTS camera.

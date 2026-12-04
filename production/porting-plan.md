@@ -758,6 +758,23 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     `porting-v2-ombre.png` (deserto, seme 1955: l'ombra di carro e soldati ai loro piedi, il sole è alto) e
     `porting-v2-ombre-torre.png` (la torre di `--collapse` getta la sua ombra sul terreno). Con le ombre e senza, lo
     stesso seme: 5,95 contro 7,65 ms per frame, cioè dentro il rumore della macchina. Suite in `fast`: 404 verdi.
+- **Fase 9c, le strutture** (2026-12-04, sessione "porting-mappe"; regole di js/structs.js e js/biomes.js al commit
+  **35266ce**). Le mappe grandi hanno i loro edifici:
+  - i siti (partenza, fortezza, avamposti, campi) con le piazzole spianate (`src/world/sites.rs`);
+  - il piano su griglia di 1 m che livella il terreno sotto gli edifici (`src/world/plot.rs`), le case di `structHouse`
+    con le regole B1-B7 e B9 (`src/world/house.rs`), e il kit: fattorie, granai, silos, serbatoi, chiese, campanili,
+    capanne di adobe nel deserto, baracche, container, tralicci, muri, isolati di città, zone industriali, rovine,
+    rocce, relitti (`src/world/kit.rs`), per i quattro layout `wild`, `rural`, `villages` e `city`;
+  - ogni struttura su una griglia fine di 25 cm, scritta nei voxel dopo le colonne: ogni struttura è una zona dei
+    crolli, con fondazione e solai (`src/world/fine.rs`, `src/world/layout.rs`); 15 materiali nuovi in
+    `config/game.toml` (ROAD, ADOBE, METAL, RUST, BAG, HAY, CLOTH, STRIPE, RAID, JUNK, GLASS, TYRE, ASPH, STEEL, PAVE).
+  - Non ancora portati: le cose che dipendono dalle strade (distributore, trappole, pali, binari: 9d), i props, i
+    fili, l'insediamento della fazione (campagna), la tinta B6 e la neve sui tetti. B8 ponti resta sospeso, guadi in 9d.
+  - Prova: suite `fast` verde (test nuovi `tests/map_layout.rs`: siti, edifici e zone, stesso seme stessa mappa,
+    nessun voxel costruito sospeso, solai nella zona), clippy pulito sui file nuovi. In release, a 192 m: 0,3-0,5 s di
+    generazione e 46.500-49.700 mattoni su 65.536. A 224 m (forma valle): 63.600-71.700 mattoni, oltre la capacità
+    in `city`. Screenshot `production/qa/evidence/porting-mappe-c-strutture.png` (i quattro layout, seme 1955) e
+    `porting-mappe-c-confronto-js.png` (foresta e villaggi, JS accanto a Rust).
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

@@ -207,6 +207,7 @@ mod tests {
             river: Vec::new(),
             fords: Vec::new(),
             lakes: Vec::new(),
+            mesa: Vec::new(),
             terrace_th: Vec::new(),
             ns: 1,
             wlake: vec![0; n * n],

@@ -100,6 +100,8 @@ pub struct Relief {
     pub fords: Vec<[f64; 3]>,
     /// The lakes.
     pub lakes: Vec<Lake>,
+    /// The mesa band's line, canonical space; empty on a map without one (the sites keep off it, phase 9c).
+    pub mesa: Line,
     /// The terrace thresholds, metres (empty with terraces off).
     pub terrace_th: Vec<f64>,
     /// The noise seed of this map, for the steps after the relief.
@@ -164,7 +166,7 @@ impl Frame {
 }
 
 /// Distance from (x, z) to the nearest point of a line (js/world.js `distTo`).
-fn dist_to(pts: &Line, x: f64, z: f64) -> f64 {
+pub(crate) fn dist_to(pts: &Line, x: f64, z: f64) -> f64 {
     dist_t(pts, x, z).0
 }
 
@@ -442,7 +444,8 @@ fn build(base: &ReliefCfg, seed: u32, pick: Option<(&MapPick, &MapCfg)>) -> Reli
     // 6. the high land settles on terrace_levels levels terrace_step apart (iterations 136 and 148 of the JS).
     let terrace_th = if cfg.terrace_on { terraces(cfg, &frame, ns, &mut hf, &wt, &wall) } else { Vec::new() };
 
-    Relief { n, hf, wt, wriv, river, fords, lakes, terrace_th, ns, wlake, wall, spec, frame }
+    let mesa = if cfg.mesa { mesa } else { Vec::new() };
+    Relief { n, hf, wt, wriv, river, fords, lakes, mesa, terrace_th, ns, wlake, wall, spec, frame }
 }
 
 /// The long lines: the river's course, the mesa and its canyon, the fords (js/land.js `wgWater`).

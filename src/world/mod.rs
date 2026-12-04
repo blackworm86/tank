@@ -10,12 +10,18 @@ pub mod brickmap;
 pub mod collapse;
 pub mod columns;
 pub mod damage;
+pub mod fine;
 pub mod flood;
 pub mod geography;
+pub mod house;
+pub mod kit;
+pub mod layout;
 pub mod materials;
+pub mod plot;
 pub mod noise;
 pub mod relief;
 pub mod settle;
+pub mod sites;
 pub mod statics;
 pub mod storeys;
 pub mod structures;
@@ -182,19 +188,31 @@ pub struct MapLand {
     pub land: relief::Relief,
     /// What the hollows step did (zero on the P1 test map).
     pub basins: basins::BasinStats,
+    /// The map's sites (phase 9c; none on the P1 test map).
+    pub sites: Vec<plot::Site>,
+    /// The buildings soldiers can enter (phase 9c).
+    pub buildings: Vec<plot::Building>,
+    /// What the layout made (phase 9c).
+    pub made: kit::Made,
 }
 
 impl MapLand {
     /// One line with what the map is, for the console.
     pub fn summary_line(&self) -> String {
         format!(
-            "rustline mappa: {}, {} m, {} laghi, fiume {}, {} stagni e laghi pieni, {} buche colmate",
+            "rustline mappa: {}, {} m, {} laghi, fiume {}, {} stagni e laghi pieni, {} buche colmate, {} siti, {} luoghi, {} rovine, {} zone industriali, {} tralicci, {} edifici abitabili",
             self.land.spec.line(),
             self.land.n,
             self.land.lakes.len(),
             if self.land.river.is_empty() { "no" } else { "sì" },
             self.basins.ponds,
-            self.basins.pits
+            self.basins.pits,
+            self.sites.len(),
+            self.made.places,
+            self.made.ruins,
+            self.made.industry,
+            self.made.pylons,
+            self.buildings.len()
         )
     }
 }
@@ -212,8 +230,17 @@ pub fn generate_map_with(cfg: &GameConfig, seed: u32, pick: &MapPick) -> Result<
         Some(b) => Some(biome::tint(&mut materials, ids, b)?),
         None => None,
     };
+    // phase 9c: the sites and their pads before the hollows fill, the buildings' plan after (it levels their ground)
+    let wl = cfg.relief.water_level_m;
+    let sites = if pick.is_test() { Vec::new() } else { layout::place_sites(&mut land, &cfg.build, seed, wl) };
     let basins = if pick.is_test() { basins::BasinStats::default() } else { basins::fill(&mut land, &cfg.map, &[]) };
     let dims = cfg.world.dims(land.n as u32);
+    let fine_f = (1.0 / cfg.world.voxel_m).round() as i32;
+    let plan = if pick.is_test() {
+        layout::Plan::default()
+    } else {
+        layout::plan(&mut land, &cfg.build, seed, sites, dims[1] as i32 / fine_f, fine_f, wl)
+    };
     let mut world = columns::build(&land, &cfg.columns, ids, dims, cfg.world.voxel_m, cfg.world.brick_capacity, bground)
         .map_err(|e| e.to_string())?;
     // P3: the buildings, then the world is committed whole and every change after is logged for the collapses.
@@ -224,7 +251,10 @@ pub fn generate_map_with(cfg: &GameConfig, seed: u32, pick: &MapPick) -> Result<
         structures::build(&mut world, ids, built_ids, &cfg.structures, cfg.world.voxel_m, cfg.relief.water_level_m as f32, seed)
             .map_err(|e| e.to_string())?
     } else {
-        structures::Built::default()
+        let fine_ids = fine::FineIds::resolve(&materials)?;
+        let road = materials.id_of("ROAD").ok_or("no material named ROAD")?;
+        let zones = layout::stamp(&mut world, &plan, ids, road, &fine_ids, fine_f).map_err(|e| e.to_string())?;
+        structures::Built { zones, ..Default::default() }
     };
     world.commit(0);
     world.rebuild();
@@ -241,7 +271,7 @@ pub fn generate_map_with(cfg: &GameConfig, seed: u32, pick: &MapPick) -> Result<
         seed,
         gen_ms: t0.elapsed().as_secs_f64() * 1000.0,
     };
-    Ok((map, MapLand { land, basins }))
+    Ok((map, MapLand { land, basins, sites: plan.sites, buildings: plan.buildings, made: plan.made }))
 }
 
 /// The map's seed from the run's seed (the generator draws from 32 bits, as the JS does).
