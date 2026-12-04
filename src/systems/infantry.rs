@@ -138,6 +138,11 @@ pub struct InfantryCfg {
     pub retreat_off_m: f32,
     /// See `retreat_off_m`.
     pub retreat_foes_m: f32,
+    /// A squad on its own falls back on the tank by itself when no more than this share of it is left and hurt
+    /// (js tactics.js squadSense, `ai_retreat_alive`) ...
+    pub retreat_alive: f32,
+    /// ... or when the raiders within 30 m (a vehicle three) are this many to each of its men (`ai_retreat_odds`).
+    pub retreat_odds: f32,
     /// Speed share in a ford.
     pub ford_k: f32,
     /// Metres a second a climber goes up or down a rock face (js `climb_rate`, unitstep.js climbStep).
@@ -1096,6 +1101,8 @@ mod tests {
             escort_back_m: 5.0,
             retreat_off_m: 4.0,
             retreat_foes_m: 45.0,
+            retreat_alive: 0.5,
+            retreat_odds: 2.5,
             ford_k: 0.55,
             climb_rate: 1.1,
             spawn_behind_m: 6.0,
