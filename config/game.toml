@@ -1184,3 +1184,13 @@ friction = 0.55              # ... vx, vz x 0.55
 rest_v = 1.0                 # ... at rest under 1 m/s
 wall_m = 1.2                 # combat.js:256: a face more than 1.2 m over it is a wall ...
 wall_k = 0.4                 # ... vx, vz x -0.4
+
+# ---- The sound (js/systems/sound.js @35266ce, src/presentation/sound.rs) ----------------------------------------------
+[sound]
+# volume: from data core.volume (js tune.volume)
+hear_m = 110.0               # sfx: 1 - distance / 110 from the camera
+per_frame = 8                # sfx: state.snd > 8, at most 8 sounds a frame
+boom_m = 1.6                 # a burst this wide (a shell, a mortar) or an AP round: boom (combat.js:100)
+boom_small_m = 0.8           # a rocket's or a grenade's: boomS; smaller (a laser's cut) is silent
+mg_roles = ["mg", "r_mg"]    # weapon snd: 'mg' (units.js mg, raiders.js r_mg)
+sniper_roles = ["r_sniper"]  # snd: 'sniper'

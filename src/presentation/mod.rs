@@ -29,6 +29,7 @@ pub mod loading_view;
 pub mod quality;
 pub mod transport_view;
 pub mod fog_view;
+pub mod sound;
 
 use std::{fmt::Write as _, fs};
 
@@ -154,6 +155,7 @@ impl Plugin for PresentationPlugin {
         app.add_plugins(flipbook::FlipbookPlugin);
         app.add_plugins(fx_view::FxViewPlugin);
         app.add_plugins(transport_view::TransportViewPlugin);
+        app.add_plugins(sound::SoundPlugin);
         app.add_systems(Last, map_view::drive_map_run)
             .add_systems(Update, (map_view::destroy_for_closeup, map_view::scorch_for_closeup, map_view::fire_for_closeup, map_view::shoot_loading))
             .add_systems(PostUpdate, map_view::place_map_camera.before(bevy::transform::TransformSystems::Propagate));
