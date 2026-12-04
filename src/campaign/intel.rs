@@ -552,7 +552,7 @@ pub fn field_step(
             // its blast on the vehicles and the obstacles round it, with the mine's own damage (P15 (c); js intel.js
             // explode passes mine_dmg / ied_dmg to the hulls too)
             if let Some(h) = hulls.as_deref_mut() {
-                h.bursts.push(crate::systems::hittable::Burst { at, on: None, vel: Vec3::ZERO, range: 0.0, pierce: false, dmg: Some(dmg), blast: Some(r / cfg.combat.blast_k.max(0.1)), horde: false });
+                h.bursts.push(crate::systems::hittable::Burst { at, on: None, vel: Vec3::ZERO, range: 0.0, pierce: false, dmg: Some(dmg), blast: Some(r / cfg.combat.blast_k.max(0.1)), horde: false, own: None });
             }
             map.world.commit(cfg.world.skip_boxes_per_commit);
             if let Some(f) = fx.as_deref_mut() {

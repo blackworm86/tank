@@ -34,7 +34,7 @@ pub struct WeaponDef {
     pub name: String,
     /// Its description from the locale.
     pub desc: String,
-    /// `shell` (counted rounds) or the heavy kinds the port does not fire yet.
+    /// `shell` (counted rounds) or a heavy kind (`rail`, `laser`, `howitzer`, `salvo`: crate::systems::heavy).
     pub kind: String,
     /// Scrap to buy it once.
     pub cost: i32,
@@ -58,13 +58,20 @@ pub struct WeaponDef {
     pub weight_k: f32,
     /// See `damage`.
     pub move_k: f32,
+    /// The barrel's length, metres: the muzzle is this far past the gun's mount (js `tankMuzzle(tk, 1.2 + S.barrel)`).
+    pub barrel_m: f32,
 }
 
 impl WeaponDef {
-    /// The port fires only the counted-round guns (js/loadout.js `countedGun`); the rail, the laser, the howitzer, the
-    /// rockets and the flamer come with the heavy weapons.
+    /// The port fires the counted-round guns (js/loadout.js `countedGun`) and the heavy weapons ported so far
+    /// ([`crate::systems::heavy::PORTED`]); the flamer and the others wait.
     pub fn ported(&self) -> bool {
-        self.kind == "shell"
+        self.kind == "shell" || crate::systems::heavy::PORTED.contains(&self.kind.as_str())
+    }
+
+    /// A heavy weapon (js/systems/heavyweapons.js `HEAVY_KINDS`): fired by crate::systems::heavy, not the gun.
+    pub fn heavy(&self) -> bool {
+        crate::systems::heavy::HEAVY_KINDS.contains(&self.kind.as_str())
     }
 }
 
@@ -188,6 +195,7 @@ impl Catalog {
                 spread_k: n("spread_k"),
                 weight_k: n("weight_k"),
                 move_k: e.num("move_k").map_or(1.0, |v| v as f32),
+                barrel_m: e.num("barrel_m").map_or(2.6, |v| v as f32),
             });
         }
         // The JS's order (js/content/base/arsenal.js registers them so): the cheap guns first.
@@ -683,6 +691,7 @@ mod tests {
             spread_k: 1.0,
             weight_k,
             move_k: 0.85,
+            barrel_m: 2.6,
         };
         let sys = |id: &str, active: bool, cost: i32| SystemDef { id: id.into(), name: id.into(), short: id.into(), desc: String::new(), active, cost };
         Catalog {

@@ -491,6 +491,7 @@ pub fn draw_panels(
     controls: Res<PlayerControls>,
     tanks: Query<(&Tank, &Gun, Option<&Sight>)>,
     enc: Option<Res<crate::campaign::encounters::Encounters>>,
+    (heavy, hcfg): (Option<Res<crate::systems::heavy::Heavy>>, Option<Res<crate::systems::heavy::HeavyCfg>>),
 ) -> Result<(), String> {
     if *screen != Screen::Play {
         return Ok(());
@@ -537,9 +538,18 @@ pub fn draw_panels(
         format!("{}{}", st.wname, if out { " · FUORI GITTATA" } else if tank.aligned { " · IN LINEA" } else { " · ALLINEA" })
     };
     p.text(state, 129.0, 65.0, 11.0, hex("#1a120c"), Align::Center);
+    // A heavy weapon: its charge, heat, battery or rockets (js/systems/heavyweapons.js `heavyHudLine`).
+    let heavy_line = heavy.as_deref().zip(hcfg.as_deref()).filter(|(h, _)| h.kind.is_some()).and_then(|(h, c)| crate::systems::heavy::hud_line(h, c, gun.reload));
+    if let Some((s, col, f, bc)) = heavy_line {
+        let tw = Paint::measure(&s, 12.0, true);
+        p.text(s, 24.0, 86.0, 12.0, hex(col), Align::Left);
+        if let Some(f) = f {
+            p.bar((30.0 + tw).min(150.0), 81.0, 60.0, 9.0, f.clamp(0.0, 1.0), hex(bc), None);
+        }
+    }
     // The rounds by kind (Tab changes the loaded one), the coax on the right button.
     let mut tx = 24.0;
-    for (i, sh) in cfg.shell.iter().enumerate() {
+    for (i, sh) in cfg.shell.iter().enumerate().filter(|_| heavy.as_deref().is_none_or(|h| h.kind.is_none())) {
         let n = gun.ammo.get(i).copied().unwrap_or(0);
         if sh.id == "inc" && n == 0 && gun.loaded != i {
             continue;
@@ -553,7 +563,9 @@ pub fn draw_panels(
         p.text_b(s, tx, 86.0, 12.0, if on { hex("#ffe08a") } else if n > 0 { hc::TEXT } else { hex("#7a6a58") }, Align::Left);
         tx += tw + 10.0;
     }
-    p.text("Tab", tx + 2.0, 86.0, 11.0, hc::DIM, Align::Left);
+    if heavy.as_deref().is_none_or(|h| h.kind.is_none()) {
+        p.text("Tab", tx + 2.0, 86.0, 11.0, hc::DIM, Align::Left);
+    }
     p.text("Dx coass.", 234.0, 82.0, 10.0, hex("#8fe0ff"), Align::Right);
     p.fill_rect(184.0, 89.0, 50.0, 4.0, rgba(255, 255, 255, 0.14));
     // The advanced systems: key, name.
