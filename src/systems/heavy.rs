@@ -11,6 +11,12 @@
 //! every vehicle spends its bite, and it leaves a tunnel through what it crosses. The flash alerts the raiders round
 //! the tank.
 //!
+//! H2, the laser: a beam along the gun line (two side by side at level 3) while the left button is held, stopped by
+//! the first unit or solid cell. It heats while it fires and locks when hot until it cools to `laser_unlock`; a unit
+//! takes `laser_dps` times a factor that grows while the beam stays on it, a vehicle's plates against `laser_pen`
+//! times the same factor; a cell held under it for `laser_cut` seconds is cut; it lights fires where it touches, and a
+//! ground fire on its line lets only `laser_smoke` of it through.
+//!
 //! The gun's own systems are untouched: [`take_trigger`] runs before them and keeps the left button for itself while
 //! a heavy weapon is mounted, [`fire_heavy`] runs after them with the gun's aim point. A hit on a vehicle or an
 //! obstacle goes through [`crate::systems::hittable`] as a [`Burst`] with its own numbers ([`OwnHit`]); a raider takes
@@ -44,7 +50,7 @@ use crate::{
 /// The weapon kinds this file fires (js `HEAVY_KINDS`).
 pub const HEAVY_KINDS: [&str; 4] = ["rail", "laser", "howitzer", "salvo"];
 /// The heavy kinds ported so far: the others still cannot be mounted.
-pub const PORTED: [&str; 1] = ["rail"];
+pub const PORTED: [&str; 2] = ["rail", "laser"];
 /// js `hullStill`: the hull is (nearly) standing still under this speed, m/s.
 const STILL_M_S: f32 = 0.3;
 /// js `fireRail`: the line is followed in steps of this many metres, from the first metre.
@@ -88,6 +94,35 @@ const RAIL_FLASH: [(f32, f32); 2] = [(0.18, 1.6), (0.22, 1.2)];
 /// See [`RAIL_FLASH`].
 const RAIL_FLASH_COL: u32 = 0x8f_d8ff;
 
+/// js `laserBeam`: the beam is followed from 0.6 m in steps of 0.4 m.
+const LASER_FROM_M: f32 = 0.6;
+/// See [`LASER_FROM_M`].
+const LASER_STEP_M: f32 = 0.4;
+/// js `laserBeam`: the same target if the beam was on it within this many seconds.
+const LASER_SAME_S: f32 = 0.2;
+/// js `fireLaser`: two beams share the damage, 0.6 each.
+const LASER_TWIN_SHARE: f32 = 0.6;
+/// js `laserBeam`: a beam drawn for 0.07 s each step, red-orange, dull red through smoke; its rod's colours.
+const LASER_LIFE: f32 = 0.07;
+/// See [`LASER_LIFE`].
+const LASER_COL: [f32; 3] = [1.0, 0.12, 0.04];
+/// See [`LASER_LIFE`].
+const LASER_DIM_COL: [f32; 3] = [0.6, 0.12, 0.06];
+/// See [`LASER_LIFE`].
+const LASER_ROD: Rod = Rod { w: 1.0, gc: 0xff1a08, hc: 0xff3018, cc: 0xffd0b0, rw: 1.0 };
+/// js `laserBeam`: a cut is a blast of 0.6 m, fire, 40 damage, 0.35 m into the cell.
+const LASER_CUT_R: f32 = 0.6;
+/// See [`LASER_CUT_R`].
+const LASER_CUT_DMG: f32 = 40.0;
+/// See [`LASER_CUT_R`].
+const LASER_CUT_IN: f32 = 0.35;
+/// js `laserBeam`: the fires it lights are 0.9 m round; a ground fire 1.2 m from its line dims it.
+const LASER_IGNITE_R: f32 = 0.9;
+/// See [`LASER_IGNITE_R`].
+const LASER_FIRE_NEAR: f32 = 1.2;
+/// js `laserBeam`: the flash where it touches (seven steps in ten): life, size on a unit and on a wall, colour.
+const LASER_FLASH: (f32, f32, f32, u32) = (0.1, 0.75, 0.5, 0xff7040);
+
 /// The heavy weapons' numbers (`rules/tank_weapons.toml`).
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct HeavyCfg {
@@ -112,6 +147,33 @@ pub struct HeavyCfg {
     pub rail_l1: f32,
     /// See `rail_l1`.
     pub rail_l2: f32,
+    /// The laser: damage factor growth a second on the same target and its top; seconds from cold to locked, heat
+    /// shed a second, the heat it unlocks at; seconds to cut a cell; seconds between the fires it lights; the share
+    /// through smoke; level 1 heat time times, level 2 build-up times (and more through smoke); sparks a step;
+    /// metres between the twin beams (level 3).
+    pub laser_build: f32,
+    /// See `laser_build`.
+    pub laser_build_max: f32,
+    /// See `laser_build`.
+    pub laser_heat: f32,
+    /// See `laser_build`.
+    pub laser_cool: f32,
+    /// See `laser_build`.
+    pub laser_unlock: f32,
+    /// See `laser_build`.
+    pub laser_cut: f32,
+    /// See `laser_build`.
+    pub laser_ignite: f32,
+    /// See `laser_build`.
+    pub laser_smoke: f32,
+    /// See `laser_build`.
+    pub laser_l1: f32,
+    /// See `laser_build`.
+    pub laser_l2: f32,
+    /// See `laser_build`.
+    pub laser_sparks: f32,
+    /// See `laser_build`.
+    pub laser_twin: f32,
     /// A beam's glow and core radius, metres (the rods: `laser_beam_w`, `laser_core_w`).
     pub beam_w: f32,
     /// See `beam_w`.
@@ -138,9 +200,31 @@ impl HeavyCfg {
             rail_reveal: n("rail_reveal")?,
             rail_l1: n("rail_l1")?,
             rail_l2: n("rail_l2")?,
+            laser_build: n("laser_build")?,
+            laser_build_max: n("laser_build_max")?,
+            laser_heat: n("laser_heat")?,
+            laser_cool: n("laser_cool")?,
+            laser_unlock: n("laser_unlock")?,
+            laser_cut: n("laser_cut")?,
+            laser_ignite: n("laser_ignite")?,
+            laser_smoke: n("laser_smoke")?,
+            laser_l1: n("laser_l1")?,
+            laser_l2: n("laser_l2")?,
+            laser_sparks: n("laser_sparks")?,
+            laser_twin: n("laser_twin")?,
             beam_w: n("laser_beam_w")?,
             core_w: n("laser_core_w")?,
         })
+    }
+
+    /// Seconds of beam from cold to locked (js `updateHeavy`): level 1's radiators make it longer.
+    pub fn laser_heat_s(&self, gun_lvl: u32) -> f32 {
+        self.laser_heat * if gun_lvl >= 1 { self.laser_l1 } else { 1.0 }
+    }
+
+    /// The share of the beam through smoke or a fire (js `laserBeam`): level 2's second lens lets more through.
+    pub fn laser_through(&self, gun_lvl: u32) -> f32 {
+        (self.laser_smoke * if gun_lvl >= 2 { self.laser_l2 } else { 1.0 }).min(1.0)
     }
 
     /// Seconds to a full charge (js `updateHeavy`): level 1 cools it faster, on the move it is slower below level 3.
@@ -192,6 +276,24 @@ pub enum RailStep {
     Fire(f32),
 }
 
+/// What a beam touches.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tgt {
+    /// A body (a vehicle, an obstacle) by id.
+    Body(u32),
+    /// A man: squad and index.
+    Man(usize, usize),
+}
+
+/// What the laser did this step.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LaserStep {
+    /// It fires this step.
+    pub fire: bool,
+    /// It just locked.
+    pub locked: bool,
+}
+
 /// The heavy weapon's state on the tank (js `tk.charge`, `tk.holdT`) and its beams on screen.
 #[derive(Resource, Clone, Debug, Default)]
 pub struct Heavy {
@@ -203,6 +305,18 @@ pub struct Heavy {
     pub charge: f32,
     /// See `charge`.
     pub hold_t: f32,
+    /// The laser's heat, 0-1, and whether it is locked until it cools.
+    pub heat: f32,
+    /// See `heat`.
+    pub lock: bool,
+    /// The heavy weapons' clock, seconds; when the laser last lit a fire.
+    pub t: f32,
+    /// See `t`.
+    pub ign_t: f32,
+    /// Each beam's cell under it (metres, floored) and how long it has been held there.
+    pub cut: [(IVec3, f32); 2],
+    /// The laser's targets: each with its damage factor and when the beam was last on it.
+    pub burns: Vec<(Tgt, f32, f32)>,
     /// The beams on screen.
     pub beams: Vec<Beam>,
     /// The automatic run's aim (`RUSTLINE_AUTO_HEAVY`): the mouse is put here and the trigger held.
@@ -243,6 +357,75 @@ impl Heavy {
         }
         RailStep::Wait
     }
+}
+
+impl Heavy {
+    /// One step of the laser's heat (js `updateHeavy`, `laser`): a locked laser unlocks once cooled to `unlock`; held
+    /// and not locked it fires and heats over `t_heat` seconds, locking when hot; else it cools `cool` a second.
+    pub fn laser_step(&mut self, held: bool, t_heat: f32, cool: f32, unlock: f32, dt: f32) -> LaserStep {
+        if self.lock && self.heat <= unlock {
+            self.lock = false;
+        }
+        if held && !self.lock {
+            self.heat = (self.heat + dt / t_heat.max(1e-3)).min(1.0);
+            let locked = self.heat >= 1.0;
+            self.lock = locked;
+            LaserStep { fire: true, locked }
+        } else {
+            self.heat = (self.heat - cool * dt).max(0.0);
+            LaserStep { fire: false, locked: false }
+        }
+    }
+
+    /// The damage factor on `tgt` this step (js `laserBeam` `_lzK`): it grows `build` a second while the beam stays
+    /// on it (seen within [`LASER_SAME_S`]), up to `max`; a new target starts at 1.
+    pub fn burn_k(&mut self, tgt: Tgt, build: f32, max: f32, dt: f32) -> f32 {
+        let now = self.t;
+        self.burns.retain(|b| now - b.2 < 1.0);
+        match self.burns.iter_mut().find(|b| b.0 == tgt) {
+            Some(b) => {
+                b.1 = if now - b.2 < LASER_SAME_S { (b.1 + build * dt).min(max) } else { 1.0 };
+                b.2 = now;
+                b.1
+            }
+            None => {
+                self.burns.push((tgt, 1.0, now));
+                1.0
+            }
+        }
+    }
+}
+
+/// Where a beam from `m` along the unit `d` stops within `range` (js `laserBeam`): the first solid cell or unit;
+/// returns the distance, what it touched and whether it is solid.
+pub fn laser_reach(m: Vec3, d: Vec3, range: f32, solid: impl Fn(Vec3) -> Option<bool>, marks: &[Mark], men: &[ManAt]) -> (f32, Option<Tgt>, bool) {
+    let mut dd = LASER_FROM_M;
+    while dd <= range {
+        let p = m + d * dd;
+        match solid(p) {
+            None => return (dd, None, false),
+            Some(true) => return (dd, None, true),
+            Some(false) => {}
+        }
+        if let Some(mk) = marks.iter().find(|mk| mk.pos.distance_squared(p.xz()) < mk.rad * mk.rad && p.y > mk.y - VEH_FOOT_M && p.y < mk.y + VEH_TOP_M.min(mk.top + VEH_FOOT_M)) {
+            return (dd, Some(Tgt::Body(mk.id)), false);
+        }
+        if let Some(u) = men.iter().find(|u| (u.at.x - p.x).powi(2) + ((u.at.y - p.y) * MAN_Y_K).powi(2) + (u.at.z - p.z).powi(2) < MAN_R2) {
+            return (dd, Some(Tgt::Man(u.squad, u.man)), false);
+        }
+        dd += LASER_STEP_M;
+    }
+    (range, None, false)
+}
+
+/// Whether a ground fire burns within [`LASER_FIRE_NEAR`] of the line from `a` to `b` (js `laserDimmed`, its fires).
+pub fn laser_dimmed(a: Vec3, b: Vec3, fires: impl IntoIterator<Item = Vec3>) -> bool {
+    let (a2, ab) = (a.xz(), (b - a).xz());
+    let l2 = ab.length_squared().max(1e-6);
+    fires.into_iter().any(|f| {
+        let t = ((f.xz() - a2).dot(ab) / l2).clamp(0.0, 1.0);
+        (a2 + ab * t).distance_squared(f.xz()) < LASER_FIRE_NEAR * LASER_FIRE_NEAR
+    })
 }
 
 /// A man the line may meet: his squad and index, his chest, metres.
@@ -326,6 +509,12 @@ pub fn hud_line(h: &Heavy, cfg: &HeavyCfg, reload: f32) -> Option<(String, &'sta
             Some(h.charge),
             if h.hold_t > cfg.rail_hold * 0.6 { "#ff7a5a" } else { "#8fd8ff" },
         )),
+        "laser" => Some((
+            if h.lock { "LASER BLOCCATO" } else { "Calore" }.into(),
+            if h.lock { "#ff7a5a" } else { "#ffb070" },
+            Some(h.heat),
+            if h.lock { "#ff5a3a" } else { "#ff8a3a" },
+        )),
         _ => None,
     }
 }
@@ -379,6 +568,7 @@ pub fn fire_heavy(
     mut h: ResMut<Heavy>,
     (mut map, mut debris, mut fx, mut blasts): Strike,
     (mut battle, mut inf, mut hulls, mission): Foes,
+    mut fires: ResMut<super::fire::Fires>,
     mut gone: Local<Vec<(IVec3, u8)>>,
     mut q: Query<(&Tank, &mut Gun, &Sight)>,
 ) {
@@ -387,6 +577,7 @@ pub fn fire_heavy(
         b.t += dt;
     }
     h.beams.retain(|b| b.t < b.life);
+    h.t += dt;
     let (Some(hc), Some(cat), Some(lo)) = (hcfg, cat, lo) else { return };
     let Some(kind) = h.kind else { return };
     let Ok((tank, mut gun, sight)) = q.single_mut() else { return };
@@ -397,6 +588,87 @@ pub fn fire_heavy(
     let lvl = lo.lvl("gun");
     let still = tank.speed.abs() < STILL_M_S;
     let barrel = cat.weapon(&lo.weapon).map_or(cfg.gun.barrel_m, |w| w.barrel_m);
+    let vm = map.voxel_m;
+    let water = map.ids.water;
+    if kind == "laser" {
+        let held = h.held && sight.aim.is_some();
+        let st = h.laser_step(held, hc.laser_heat_s(lvl), hc.laser_cool, hc.laser_unlock, dt);
+        if st.locked
+            && let Some(b) = battle.as_deref_mut()
+        {
+            b.say("Equipaggio", "Laser surriscaldato: aspetta che si raffreddi.");
+        }
+        let Some(aim) = sight.aim.filter(|_| st.fire) else { return };
+        let off = cfg.gun.muzzle_ahead_m + barrel;
+        let m0 = Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + cfg.gun.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off);
+        let d = (aim.p + Vec3::Y * AIM_UP_M - m0).normalize_or(Vec3::Z);
+        let side = Vec3::new(tank.turret_yaw.cos(), 0.0, -tank.turret_yaw.sin());
+        let offs: &[f32] = if lvl >= 3 { &[-0.5, 0.5] } else { &[0.0] };
+        let share = if offs.len() > 1 { LASER_TWIN_SHARE } else { 1.0 };
+        let men = raiders(inf.as_deref());
+        let marks: Vec<Mark> = hulls.as_deref().map(|hl| hl.marks.clone()).unwrap_or_default();
+        let fire_spots: Vec<Vec3> = fires.list.iter().filter(|f| f.voxel.is_none() && f.until > fires.t).map(|f| f.at).collect();
+        let mut cut_any = false;
+        for (slot, o) in offs.iter().enumerate() {
+            let m = m0 + side * o * hc.laser_twin;
+            let (end, tgt, solid) = {
+                let w = &map.world;
+                laser_reach(m, d, cfg.gun.range_m, |p| solid_at(w, water, vm, p), &marks, &men)
+            };
+            let b = m + d * end;
+            let dim = laser_dimmed(m, b, fire_spots.iter().copied());
+            let att = if dim { hc.laser_through(lvl) } else { 1.0 };
+            match tgt {
+                Some(t) => {
+                    let k = h.burn_k(t, hc.laser_build * if lvl >= 2 { hc.laser_l2 } else { 1.0 }, hc.laser_build_max, dt);
+                    let amt = cfg.gun.damage * k * dt * att * share;
+                    match t {
+                        Tgt::Body(id) => {
+                            if let Some(hl) = hulls.as_deref_mut() {
+                                let own = OwnHit { damage: amt, pen: cfg.gun.pen_mm * k * att, dtype: DType::Heat };
+                                hl.bursts.push(Burst { at: b, on: Some(id), vel: d * RAIL_SPEED, range: end, pierce: false, dmg: None, blast: None, horde: false, own: Some(own) });
+                            }
+                        }
+                        Tgt::Man(s, n) => {
+                            if let (Some(bt), Some(i)) = (battle.as_deref_mut(), inf.as_deref_mut()) {
+                                burn_man(&cfg, bt, i, s, n, amt, tank.pos);
+                            }
+                        }
+                    }
+                }
+                None if solid => {
+                    let c = b + d * LASER_CUT_IN;
+                    let key = c.floor().as_ivec3();
+                    let cut = &mut h.cut[slot];
+                    if cut.0 == key {
+                        cut.1 += dt * att;
+                    } else {
+                        *cut = (key, 0.0);
+                    }
+                    if cut.1 >= hc.laser_cut {
+                        cut.1 = 0.0;
+                        gone.clear();
+                        let map = &mut *map;
+                        he_sphere(&mut map.world, &map.props, &cfg.damage, c / vm, LASER_CUT_R / vm, strength(&cfg.damage, LASER_CUT_DMG), &mut gone);
+                        debris.spawn(&cfg.debris, &gone, c, vm);
+                        blasts.write(super::Blast { at: c, radius_m: LASER_CUT_R, pierce: false });
+                        cut_any = true;
+                    }
+                }
+                None => {}
+            }
+            if (solid || tgt.is_some()) && h.t - h.ign_t > hc.laser_ignite {
+                h.ign_t = h.t;
+                let (burn, _) = super::fire::burn_tables(&map);
+                fires.ignite(&map, &burn, &cfg.fire, b, LASER_IGNITE_R);
+            }
+            laser_look(&mut h, &hc, &cfg, &mut fx, (m, b, d), tgt.is_some(), solid, dim, att);
+        }
+        if cut_any {
+            map.world.commit(cfg.world.skip_boxes_per_commit);
+        }
+        return;
+    }
     if kind != "rail" {
         return;
     }
@@ -420,31 +692,11 @@ pub fn fire_heavy(
             let range = cfg.gun.range_m * (0.5 + 0.5 * c);
             let power = hc.rail_pierce * if lvl >= 2 { hc.rail_l2 } else { 1.0 } * c;
             let (dmg, pen) = (cfg.gun.damage * c, cfg.gun.pen_mm);
-            let vm = map.voxel_m;
-            let water = map.ids.water;
-            let men: Vec<ManAt> = inf
-                .as_deref()
-                .map(|i| {
-                    i.squads
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, s)| s.side == Side::Raider)
-                        .flat_map(|(si, s)| s.soldiers.iter().enumerate().filter(|(_, m)| m.alive()).map(move |(mi, m)| ManAt { squad: si, man: mi, at: Vec3::new(m.pos.x, m.y + MAN_CHEST_M, m.pos.y) }))
-                        .collect()
-                })
-                .unwrap_or_default();
+            let men = raiders(inf.as_deref());
             let marks: Vec<Mark> = hulls.as_deref().map(|hl| hl.marks.clone()).unwrap_or_default();
             let tr = {
                 let w = &map.world;
-                let solid = |p: Vec3| {
-                    let v = (p / vm).floor().as_ivec3();
-                    if p.y < -1.0 || !w.in_bounds(v.x, v.y, v.z) {
-                        return None;
-                    }
-                    let mat = w.get(v.x, v.y, v.z).0;
-                    Some(mat != 0 && mat != water)
-                };
-                rail_trace(m, d, range, power, hc.rail_veh_cost, solid, &marks, &men)
+                rail_trace(m, d, range, power, hc.rail_veh_cost, |p| solid_at(w, water, vm, p), &marks, &men)
             };
             // The tunnel through what it crossed (js blastVoxels with an AP hit), its chips and the collapses.
             let k = strength(&cfg.damage, dmg);
@@ -480,6 +732,71 @@ pub fn fire_heavy(
             gun.recoil = 1.0;
             gun.spread += cfg.gun.spread_fire * cfg.gun.spread_k;
         }
+    }
+}
+
+/// Solid for a beam at `p` (metres): `None` off the map, else any voxel but air and water.
+fn solid_at(w: &crate::world::brickmap::VoxelWorld, water: u8, vm: f32, p: Vec3) -> Option<bool> {
+    let v = (p / vm).floor().as_ivec3();
+    if p.y < -1.0 || !w.in_bounds(v.x, v.y, v.z) {
+        return None;
+    }
+    let mat = w.get(v.x, v.y, v.z).0;
+    Some(mat != 0 && mat != water)
+}
+
+/// The raiders alive, by their chests.
+fn raiders(inf: Option<&Infantry>) -> Vec<ManAt> {
+    let Some(i) = inf else { return Vec::new() };
+    i.squads
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s.side == Side::Raider)
+        .flat_map(|(si, s)| s.soldiers.iter().enumerate().filter(|(_, m)| m.alive()).map(move |(mi, m)| ManAt { squad: si, man: mi, at: Vec3::new(m.pos.x, m.y + MAN_CHEST_M, m.pos.y) }))
+        .collect()
+}
+
+/// The laser burning man `n` of squad `s` by `amt` (js `dmgTo` 'fire'): a burn short of his death takes his hit points
+/// quietly, step by step; the one that kills him is a blast on his body, so the battle counts him and his band learns.
+fn burn_man(cfg: &GameConfig, b: &mut Battle, i: &mut Infantry, s: usize, n: usize, amt: f32, tank_pos: Vec2) {
+    let Some(m) = i.squads.get_mut(s).and_then(|q| q.soldiers.get_mut(n)) else { return };
+    if m.hp - amt > 0.0 {
+        m.hp -= amt;
+        return;
+    }
+    let at = Vec3::new(m.pos.x, m.y + MAN_CHEST_M, m.pos.y);
+    b.blast(&cfg.ai, i, at, MAN_HIT_R, amt.max(1.0), tank_pos);
+}
+
+/// A laser beam's look this step (js `laserBeam`): the rod (dull through smoke), a flash where it touches seven steps
+/// in ten, sparks thrown back off what it burns (more off a unit), now and then a wisp of smoke.
+#[allow(clippy::too_many_arguments)]
+fn laser_look(h: &mut Heavy, hc: &HeavyCfg, cfg: &GameConfig, fx: &mut Fx, (m, b, d): (Vec3, Vec3, Vec3), unit: bool, solid: bool, dim: bool, att: f32) {
+    use super::fx::{Kind, Puff};
+    h.beams.push(Beam { a: m, b, col: if dim { LASER_DIM_COL } else { LASER_COL }, t: 0.0, life: LASER_LIFE, rod: Some(Rod { w: att, ..LASER_ROD }) });
+    if h.roll() < 0.7 {
+        fx.flash(&cfg.fx, b, LASER_FLASH.0, if unit { LASER_FLASH.1 } else { LASER_FLASH.2 } * att + 0.2, LASER_FLASH.3);
+    }
+    let ns = if solid || unit { (hc.laser_sparks * if unit { 1.0 } else { 0.5 } * att + h.roll() * 0.6).round() as usize } else { 0 };
+    for _ in 0..ns {
+        let (a, v) = (h.roll() * std::f32::consts::TAU, 2.0 + h.roll() * 5.0);
+        let p = Puff {
+            kind: Kind::Ember,
+            at: Vec3::new(b.x - d.x * 0.2, b.y, b.z - d.z * 0.2),
+            t: 0.0,
+            life: 0.25 + h.roll() * 0.4,
+            s: 0.07 + h.roll() * 0.06,
+            rise: 0.4 + h.roll() * 1.6,
+            col: 0,
+            heat: 0.0,
+            v: Vec2::new(a.cos() * v - d.x * 3.0, a.sin() * v - d.z * 3.0),
+        };
+        if fx.puffs.len() < cfg.fx.max {
+            fx.puffs.push(p);
+        }
+    }
+    if h.roll() < 0.2 && fx.puffs.len() < cfg.fx.max {
+        fx.puffs.push(Puff { kind: Kind::Smoke, at: b, t: 0.0, life: 0.9, s: 0.35, rise: 1.2, col: 0x4a3a30, heat: 0.0, v: Vec2::ZERO });
     }
 }
 
@@ -580,12 +897,73 @@ mod tests {
     }
 
     #[test]
+    fn the_laser_heats_locks_when_hot_and_unlocks_once_cooled() {
+        let c = hc();
+        let mut h = Heavy::default();
+        let t = c.laser_heat_s(0);
+        let n = (t / 0.1).ceil() as usize;
+        let mut locked = 0;
+        for _ in 0..n + 2 {
+            let st = h.laser_step(true, t, c.laser_cool, c.laser_unlock, 0.1);
+            locked += usize::from(st.locked);
+        }
+        assert_eq!(locked, 1, "it locks once");
+        assert!(h.lock && !h.laser_step(true, t, c.laser_cool, c.laser_unlock, 0.1).fire, "locked: it does not fire");
+        // it cools back to the unlock heat, then fires again
+        let mut steps = 0;
+        while h.lock {
+            h.laser_step(true, t, c.laser_cool, c.laser_unlock, 0.1);
+            steps += 1;
+            assert!(steps < 1000);
+        }
+        assert!(h.laser_step(true, t, c.laser_cool, c.laser_unlock, 0.1).fire);
+        assert!((c.laser_heat_s(1) - c.laser_heat * c.laser_l1).abs() < 1e-4, "level 1: bigger radiators");
+    }
+
+    #[test]
+    fn the_laser_burns_harder_the_longer_it_stays_on_one_target() {
+        let c = hc();
+        let mut h = Heavy::default();
+        let a = Tgt::Man(1, 0);
+        let mut k = 0.0;
+        for _ in 0..30 {
+            h.t += 0.05;
+            k = h.burn_k(a, c.laser_build, c.laser_build_max, 0.05);
+        }
+        assert!(k > 2.0 && k <= c.laser_build_max, "grows to its top: {k}");
+        h.t += 0.05;
+        assert_eq!(h.burn_k(Tgt::Body(4), c.laser_build, c.laser_build_max, 0.05), 1.0, "a new target starts at 1");
+        h.t += 1.0;
+        assert_eq!(h.burn_k(a, c.laser_build, c.laser_build_max, 0.05), 1.0, "left a while: it starts over");
+    }
+
+    #[test]
+    fn the_beam_stops_on_the_first_unit_or_wall_and_a_fire_on_its_line_dims_it() {
+        let wall = |p: Vec3| if p.x > 40.0 { None } else { Some(p.x >= 20.0) };
+        let man = ManAt { squad: 2, man: 1, at: Vec3::new(12.0, 0.9, 0.0) };
+        let (e, t, s) = laser_reach(Vec3::new(0.0, 1.0, 0.0), Vec3::X, 45.0, wall, &[], &[man]);
+        assert_eq!((t, s), (Some(Tgt::Man(2, 1)), false));
+        assert!((11.0..12.5).contains(&e), "{e}");
+        let (e, t, s) = laser_reach(Vec3::new(0.0, 1.0, 0.0), Vec3::X, 45.0, wall, &[], &[]);
+        assert_eq!((t, s), (None, true));
+        assert!((20.0..20.5).contains(&e), "{e}");
+        let (e, _, s) = laser_reach(Vec3::new(0.0, 1.0, 0.0), Vec3::X, 15.0, |_| Some(false), &[], &[]);
+        assert_eq!((e, s), (15.0, false), "nothing in reach: its full range");
+        assert!(laser_dimmed(Vec3::ZERO, Vec3::new(20.0, 0.0, 0.0), [Vec3::new(8.0, 0.0, 0.8)]));
+        assert!(!laser_dimmed(Vec3::ZERO, Vec3::new(20.0, 0.0, 0.0), [Vec3::new(8.0, 0.0, 3.0)]));
+        let c = hc();
+        assert!((c.laser_through(0) - c.laser_smoke).abs() < 1e-5 && c.laser_through(2) > c.laser_through(0));
+    }
+
+    #[test]
     fn the_hud_says_charge_or_recharge() {
         let c = hc();
         let mut h = Heavy { kind: Some("rail"), charge: 0.5, ..Default::default() };
         let (s, _, bar, _) = hud_line(&h, &c, 0.0).unwrap();
         assert_eq!((s.as_str(), bar), ("Carica (tieni premuto)", Some(0.5)));
         assert_eq!(hud_line(&h, &c, 1.0).unwrap().0, "Condensatori in ricarica");
+        let l = Heavy { kind: Some("laser"), heat: 0.4, lock: true, ..Default::default() };
+        assert_eq!(hud_line(&l, &c, 0.0).unwrap().0, "LASER BLOCCATO");
         h.kind = None;
         assert!(hud_line(&h, &c, 0.0).is_none());
     }

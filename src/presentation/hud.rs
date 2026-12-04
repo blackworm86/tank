@@ -185,7 +185,8 @@ pub fn watch_events(
     }
     if let Ok(g) = guns.single() {
         let tot: u32 = g.ammo.iter().sum();
-        if let Some((t0, l0)) = watch.ammo {
+        // A weapon without counted rounds (the heavy weapons: `ammo` 0) says nothing of them.
+        if let Some((t0, l0)) = watch.ammo.filter(|_| cfg.gun.ammo > 0) {
             let max = cfg.gun.ammo;
             if tot < t0 && tot == (max as f32 * 0.2).ceil() as u32 {
                 log.say("Equipaggio", &format!("Restano {tot} colpi!"), hex("#e0a070"), now);

@@ -145,7 +145,7 @@ type Seen<'w> = (Option<Res<'w, Infantry>>, Option<Res<'w, Hulls>>, Option<Res<'
 
 /// The automatic run's look at a heavy weapon (`RUSTLINE_AUTO_HEAVY=<weapon id>`, with `--campaign`): 2 s into the
 /// sector the weapon is mounted; the turret is laid on the nearest raider or vehicle in range (else straight ahead),
-/// and once on line the trigger is held to a full charge and let go; with the shot on screen the game is paused, the
+/// and once on line the trigger is held to a full charge and let go (the laser: held 1.2 s, the beam on); with the shot on screen the game is paused, the
 /// picture saved as `porting-armi-<id>.png`, the game resumed, and the run says what the shot struck.
 #[allow(clippy::too_many_arguments)]
 pub fn auto_heavy(
@@ -210,11 +210,12 @@ pub fn auto_heavy(
             heavy.auto_hold = true;
             *st = (3, now, 0);
         }
-        3 if heavy.charge >= 1.0 => {
-            heavy.auto_hold = false;
+        // the railgun: let go at a full charge; the laser: keep the beam on a while
+        3 if (heavy.kind == Some("rail") && heavy.charge >= 1.0) || (heavy.kind != Some("rail") && now - st.1 > 1.2) => {
+            heavy.auto_hold = heavy.kind != Some("rail");
             *st = (4, now, battle.as_ref().map_or(0, |b| b.kills));
         }
-        4 if heavy.beams.iter().any(|b| b.rod.is_some() && b.t > 0.05) => {
+        4 if heavy.beams.iter().any(|b| b.rod.is_some() && (b.t > 0.05 || heavy.kind != Some("rail"))) => {
             // the shot is on screen: hold the world still for the picture
             vt.pause();
             *st = (5, now, st.2);
@@ -224,11 +225,12 @@ pub fn auto_heavy(
             let path = dir.join(format!("porting-armi-{id}.png"));
             commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path.clone()));
             let rods = heavy.beams.iter().filter(|b| b.rod.is_some()).count();
-            println!("rustline armi pesanti: sparato, {} raggi e {} archi a schermo, screenshot {}", rods, heavy.beams.len() - rods, path.display());
+            println!("rustline armi pesanti: sparato, {} raggi e {} archi a schermo, calore {:.2}, screenshot {}", rods, heavy.beams.len() - rods, heavy.heat, path.display());
             *st = (6, now, st.2);
         }
         6 if now - st.1 > 0.6 => {
             vt.unpause();
+            heavy.auto_hold = false;
             let kills = battle.as_ref().map_or(0, |b| b.kills);
             println!("rustline armi pesanti: predoni uccisi dal colpo {}, ricarica {:.1} s su {:.1}", kills.saturating_sub(st.2), gun.reload, cfg.gun.reload_s);
             heavy.auto_aim = None;
