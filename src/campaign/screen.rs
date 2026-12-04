@@ -16,7 +16,6 @@ use super::{
     region::Camp,
     territory::{self, clock_name, commander_title, fac_alive, fac_col, fac_str, settle_state},
 };
-use crate::systems::mission::{Mission, Outcome};
 
 /// The screen's root node.
 #[derive(Component)]
@@ -193,32 +192,17 @@ fn front_path(c: &Camp, b: Rect, f: f64) -> Vec<Vec2> {
     (0..=50).map(|k| k as f64 / 50.0).map(|v| Vec2::new(b.min.x + ((f - c.front_jag(v)).clamp(0.0, 1.0)) as f32 * b.width(), b.min.y + v as f32 * b.height())).collect()
 }
 
-/// The keys and the mouse: G or Esc opens and shuts the screen from a sector (the game paused meanwhile); on the
-/// map, 1-9 or a click take a road; the mouse over a sector shows its SITREP.
-#[allow(clippy::too_many_arguments)]
+/// The keys and the mouse on the region's screen: 1-9 or a click take a road; the mouse over a sector shows its
+/// SITREP. (G opens it from a sector after the sector map: `presentation::interface::screen_keys`.)
 pub fn screen_input(
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
     windows: Query<&Window, With<PrimaryWindow>>,
     mut run: ResMut<CampaignRun>,
-    mut vt: ResMut<Time<Virtual>>,
-    mission: Option<Res<Mission>>,
     mut hover: ResMut<Hover>,
 ) {
-    let playing = mission.as_ref().is_some_and(|m| m.outcome == Outcome::Playing);
-    match run.screen {
-        ScreenMode::Shut if keys.just_pressed(KeyCode::KeyG) && playing && run.auto.is_none() => {
-            run.screen = ScreenMode::View;
-            vt.pause();
-            run.dirty = true;
-        }
-        ScreenMode::View if keys.any_just_pressed([KeyCode::KeyG, KeyCode::Escape]) => {
-            run.screen = ScreenMode::Shut;
-            vt.unpause();
-            run.dirty = true;
-        }
-        _ => {}
-    }
+    // G opens the region from a sector after the sector map, and G or Esc shuts it: the screens' keys do both
+    // (presentation/interface.rs `screen_keys`, index.html `bigmap`), with the game's time.
     if run.screen == ScreenMode::Shut {
         return;
     }
@@ -677,6 +661,7 @@ pub fn sector_line(
     mut lines: Query<&mut Text, With<SectorLine>>,
     mut bars: Query<&mut Visibility, With<SectorBar>>,
     mut made: Local<bool>,
+    big: Option<Res<crate::presentation::interface::Screen>>,
 ) {
     if !*made {
         *made = true;
@@ -699,7 +684,8 @@ pub fn sector_line(
             });
         return;
     }
-    let shown = run.screen == ScreenMode::Shut;
+    // hidden under the region and the sector map (G), as under the region's screen
+    let shown = run.screen == ScreenMode::Shut && big.is_none_or(|b| *b != crate::presentation::interface::Screen::SectorMap);
     for mut v in &mut bars {
         *v = if shown { Visibility::Inherited } else { Visibility::Hidden };
     }
@@ -714,7 +700,7 @@ pub fn sector_line(
     } else if run.horde_t > 0.0 { format!("l'Orda ci trovera' tra {}", fmt_t(run.horde_t)) } else { "CACCIATORI DELL'ORDA".into() };
     let caught = if n.caught { " - L'ORDA E' GIA' QUI" } else { "" };
     t.0 = plain(&format!(
-        "Tappa {} - {clock}{caught}  (G: la mappa della campagna)\nProfondita' {}/8 - {}, {} - {}",
+        "Tappa {} - {clock}{caught}  (G: le mappe)\nProfondita' {}/8 - {}, {} - {}",
         c.sector,
         n.col + 1,
         cat.t(&format!("biome.{}.name", n.biome)),
