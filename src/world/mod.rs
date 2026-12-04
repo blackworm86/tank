@@ -20,12 +20,14 @@ pub mod materials;
 pub mod plot;
 pub mod noise;
 pub mod relief;
+pub mod roads;
 pub mod settle;
 pub mod sites;
 pub mod statics;
 pub mod storeys;
 pub mod structures;
 pub mod tacmap;
+pub mod trees;
 
 use std::time::Instant;
 
@@ -195,13 +197,17 @@ pub struct MapLand {
     pub buildings: Vec<plot::Building>,
     /// What the layout made (phase 9c).
     pub made: kit::Made,
+    /// The roads and their fords (phase 9d).
+    pub roads: roads::Roads,
+    /// The trees' cells (phase 9d).
+    pub trees: Vec<[i32; 2]>,
 }
 
 impl MapLand {
     /// One line with what the map is, for the console.
     pub fn summary_line(&self) -> String {
         format!(
-            "rustline mappa: {}, {} m, {} laghi, fiume {}, {} stagni e laghi pieni, {} buche colmate, {} siti, {} luoghi, {} rovine, {} zone industriali, {} tralicci, {} edifici abitabili",
+            "rustline mappa: {}, {} m, {} laghi, fiume {}, {} stagni e laghi pieni, {} buche colmate, {} siti, {} luoghi, {} rovine, {} zone industriali, {} tralicci, {} edifici abitabili, {} tratti di strada ({} m, {} celle di guado), {} distributori, {} ricci, {} pali, {} alberi",
             self.land.spec.line(),
             self.land.n,
             self.land.lakes.len(),
@@ -213,7 +219,14 @@ impl MapLand {
             self.made.ruins,
             self.made.industry,
             self.made.pylons,
-            self.buildings.len()
+            self.buildings.len(),
+            self.roads.paths.len(),
+            self.roads.main.len(),
+            self.roads.ford_cells,
+            self.made.stations,
+            self.made.traps,
+            self.made.poles,
+            self.trees.len()
         )
     }
 }
@@ -234,13 +247,20 @@ pub fn generate_map_with(cfg: &GameConfig, seed: u32, pick: &MapPick) -> Result<
     // phase 9c: the sites and their pads before the hollows fill, the buildings' plan after (it levels their ground)
     let wl = cfg.relief.water_level_m;
     let sites = if pick.is_test() { Vec::new() } else { layout::place_sites(&mut land, &cfg.build, seed, wl) };
-    let basins = if pick.is_test() { basins::BasinStats::default() } else { basins::fill(&mut land, &cfg.map, &[]) };
     let dims = cfg.world.dims(land.n as u32);
     let fine_f = (1.0 / cfg.world.voxel_m).round() as i32;
+    // phase 9d: the roads and their fords after the sites, before the hollows (which leave roads and pads dry)
+    let roads = if pick.is_test() { roads::Roads::default() } else { roads::lay(&mut land, &sites, &cfg.build, dims[1] as f32 / fine_f as f32) };
+    let basins = if pick.is_test() {
+        basins::BasinStats::default()
+    } else {
+        let dry = roads::keep_dry(land.n, &roads, &sites);
+        basins::fill(&mut land, &cfg.map, &dry)
+    };
     let plan = if pick.is_test() {
         layout::Plan::default()
     } else {
-        layout::plan(&mut land, &cfg.build, seed, sites, dims[1] as i32 / fine_f, fine_f, wl)
+        layout::plan(&mut land, &cfg.build, seed, sites, &roads, dims[1] as i32 / fine_f, fine_f, wl)
     };
     let mut world = columns::build(&land, &cfg.columns, ids, dims, cfg.world.voxel_m, cfg.world.brick_capacity, bground)
         .map_err(|e| e.to_string())?;
@@ -272,7 +292,7 @@ pub fn generate_map_with(cfg: &GameConfig, seed: u32, pick: &MapPick) -> Result<
         seed,
         gen_ms: t0.elapsed().as_secs_f64() * 1000.0,
     };
-    Ok((map, MapLand { land, basins, sites: plan.sites, buildings: plan.buildings, made: plan.made }))
+    Ok((map, MapLand { land, basins, sites: plan.sites, buildings: plan.buildings, made: plan.made, roads, trees: plan.trees }))
 }
 
 /// The map's seed from the run's seed (the generator draws from 32 bits, as the JS does).

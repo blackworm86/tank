@@ -225,6 +225,17 @@ pub const LINKS: &[(&str, Src)] = &[
     ("soldier_model.twist_rate", Rule("world.soldier_twist_rate")),
     ("soldier_model.tilt_sign", Rule("world.soldier_tilt_sign")),
     ("soldier_model.tilt_lean", Rule("world.soldier_tilt_lean")),
+    ("build.road_camp_gap", Rule("world.road_camp_gap")),
+    ("build.ramp_run", Rule("world.ramp_run")),
+    ("build.ford_depth", Rule("world.ford_depth")),
+    ("build.road_half_width", Rule("world.road_half_width")),
+    ("build.road_shoulder", Rule("world.road_shoulder")),
+    ("build.forest_amount", Rule("world.forest_amount")),
+    ("build.forest_density", Rule("world.forest_density")),
+    ("build.tree_scatter", Rule("world.tree_scatter")),
+    ("build.trap_clusters", Rule("world.trap_clusters")),
+    ("build.pole_h", Rule("world.pole_h")),
+    ("build.pole_gap", Rule("world.pole_gap")),
 ];
 
 /// The value a [`Src`] names, if `data/` has it.
