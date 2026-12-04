@@ -19,7 +19,7 @@ use crate::{
     systems::{
         combat::Battle,
         gunnery::Gun,
-        heavy::{Beam, Heavy, HeavyCfg},
+        heavy::{Beam, Heavy, HeavyCfg, HeavyRound},
         hittable::Hulls,
         infantry::{Infantry, Side},
         loadout::{Catalog, Loadout},
@@ -117,6 +117,16 @@ pub fn draw_beams(
     }
 }
 
+/// Each frame: a ring where each heavy round will land (js tank.js `launch`: the mortar's mark), shrinking as it
+/// falls.
+pub fn draw_landings(rounds: Query<&HeavyRound>, mut gizmos: Gizmos) {
+    for r in &rounds {
+        let k = (r.life / 4.0).clamp(0.3, 1.0);
+        let flat = Isometry3d::new(r.to + Vec3::Y * 0.15, Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2));
+        gizmos.circle(flat, r.blast * k, Color::srgb(1.0, 0.69, 0.25)).resolution(40);
+    }
+}
+
 /// A mesh of quads from corners and one colour per quad; with none, one quad of no size (Bevy warns about a mesh
 /// without vertices).
 fn quads(mut pos: Vec<[f32; 3]>, cols: &[[f32; 4]]) -> Mesh {
@@ -143,6 +153,9 @@ fn quads(mut pos: Vec<[f32; 3]>, cols: &[[f32; 4]]) -> Mesh {
 /// What the automatic run looks at for a target and a count.
 type Seen<'w> = (Option<Res<'w, Infantry>>, Option<Res<'w, Hulls>>, Option<Res<'w, Battle>>);
 
+/// The tank, the heavy rounds in the air and the camera, for the automatic run.
+type Views<'w, 's> = (Query<'w, 's, (&'static Tank, &'static Gun)>, Query<'w, 's, &'static HeavyRound>, Query<'w, 's, (&'static Camera, &'static GlobalTransform), With<RtsCamera>>);
+
 /// The automatic run's look at a heavy weapon (`RUSTLINE_AUTO_HEAVY=<weapon id>`, with `--campaign`): 2 s into the
 /// sector the weapon is mounted; the turret is laid on the nearest raider or vehicle in range (else straight ahead),
 /// and once on line the trigger is held to a full charge and let go (the laser: held 1.2 s, the beam on); with the shot on screen the game is paused, the
@@ -158,7 +171,7 @@ pub fn auto_heavy(
     mut heavy: ResMut<Heavy>,
     mut vt: ResMut<Time<Virtual>>,
     (inf, hulls, battle): Seen,
-    tanks: Query<(&Tank, &Gun)>,
+    (tanks, rounds, cams): Views,
     mut st: Local<(u8, f32, u32)>,
 ) {
     use bevy::render::view::screenshot::{Screenshot, save_to_disk};
@@ -185,10 +198,18 @@ pub fn auto_heavy(
             }
             // the target: the nearest raider or vehicle within the weapon's range, else 30 m ahead
             let range = cat.weapon(&id).map_or(60.0, |w| w.range_m);
+            let near = cat.weapon(&id).map_or(8.0, |w| (w.min_m + 3.0).max(8.0));
             let mut best: Option<(f32, Vec3)> = None;
+            // on screen, clear of the HUD's panels (the picture must show it)
+            let shown = |p: Vec3| {
+                cams.single().ok().and_then(|(c, g)| c.world_to_viewport(g, p).ok()).is_some_and(|v| {
+                    let size = cams.single().ok().and_then(|(c, _)| c.logical_viewport_size()).unwrap_or(Vec2::new(1920.0, 1080.0));
+                    v.x > size.x * 0.25 && v.x < size.x * 0.8 && v.y > size.y * 0.2 && v.y < size.y * 0.8
+                })
+            };
             let mut take = |p: Vec3| {
                 let d = p.xz().distance(tank.pos);
-                if d > 8.0 && d < range * 0.9 && best.is_none_or(|(b, _)| d < b) {
+                if d > near && d < range * 0.9 && shown(p) && best.is_none_or(|(b, _)| d < b) {
                     best = Some((d, p));
                 }
             };
@@ -200,18 +221,42 @@ pub fn auto_heavy(
             for m in hulls.iter().flat_map(|h| h.marks.iter()) {
                 take(Vec3::new(m.pos.x, m.y, m.pos.y));
             }
-            let ahead = Vec3::new(tank.pos.x + tank.heading.sin() * 30.0, tank.y, tank.pos.y + tank.heading.cos() * 30.0);
-            let at = best.map_or(ahead, |(_, p)| p);
+            // none: a point on screen 35 m (past the least distance) from the tank
+            let r = 35.0_f32.max(near + 2.0).min(range * 0.85);
+            let ring = (0..16).map(|i| {
+                let a = i as f32 / 16.0 * std::f32::consts::TAU;
+                Vec3::new(tank.pos.x + a.sin() * r, tank.y, tank.pos.y + a.cos() * r)
+            });
+            let ahead = Vec3::new(tank.pos.x + tank.heading.sin() * r, tank.y, tank.pos.y + tank.heading.cos() * r);
+            let at = best.map(|(_, p)| p).or_else(|| ring.clone().find(|p| shown(*p))).unwrap_or(ahead);
             println!("rustline armi pesanti: {id} montata, bersaglio a {:.0} m", at.xz().distance(tank.pos));
             heavy.auto_aim = Some(at);
             *st = (2, now, 0);
+        }
+        2 if now - st.1 > 4.0 && st.2 == 0 => {
+            println!("rustline armi pesanti: in attesa, torretta in linea {}, ricarica {:.1}, mira {:?}", tank.aligned, gun.reload, heavy.auto_aim);
+            st.2 = 1;
         }
         2 if tank.aligned && gun.reload <= 0.0 && now - st.1 > 1.5 => {
             heavy.auto_hold = true;
             *st = (3, now, 0);
         }
+        // the howitzer: let go once the shell is away, and look when it bursts
+        3 if heavy.kind == Some("howitzer") && !rounds.is_empty() => {
+            heavy.auto_hold = false;
+            *st = (40, now, battle.as_ref().map_or(0, |b| b.kills));
+        }
+        3 if heavy.kind == Some("howitzer") && now - st.1 > 3.0 && st.2 == 0 => {
+            println!("rustline armi pesanti: l'obice non spara: {:?}", heavy.why);
+            st.2 = 1;
+        }
+        40 if rounds.is_empty() => *st = (41, now, st.2),
+        41 if now - st.1 > 0.9 => {
+            vt.pause();
+            *st = (5, now, st.2);
+        }
         // the railgun: let go at a full charge; the laser: keep the beam on a while
-        3 if (heavy.kind == Some("rail") && heavy.charge >= 1.0) || (heavy.kind != Some("rail") && now - st.1 > 1.2) => {
+        3 if heavy.kind != Some("howitzer") && (heavy.kind == Some("rail") && heavy.charge >= 1.0) || (heavy.kind != Some("rail") && now - st.1 > 1.2) => {
             heavy.auto_hold = heavy.kind != Some("rail");
             *st = (4, now, battle.as_ref().map_or(0, |b| b.kills));
         }
