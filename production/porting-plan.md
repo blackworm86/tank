@@ -25,6 +25,23 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     una dozzina di predoni sulla riva di un fiume. La correzione JS ricorda la meta mancata per `path_fail_wait`
     secondi (4) entro `path_fail_r` metri (8). `src/systems/pathing.rs` ha lo stesso ripiego sul nodo più vicino.
     Portata il 2026-12-02 (Stato, «Percorsi verso mete irraggiungibili»).
+- **Tutto il JS congelato** (2026-12-02, "sì tutto, da qui in avanti basta pasticci su JS, portiamo tutto su rust e
+  quando hai finito andiamo avanti con lo sviluppo"). Sostituisce i tre scaglioni qui sopra.
+  - `prototypes/rustline-commander/` al commit `35266ce` è solo un riferimento da leggere: nessuna eccezione (finite
+    quelle di i192, i193 e del banco di prova dell'IA).
+  - **Traduzione quasi letterale** dal JS, non riprogettazione. Uno scarto si scrive nello Stato della fase, con il
+    motivo.
+  - **Fasi più leggere:** ogni sotto-fase si chiude con i test e una schermata; il direttore prova a gruppi.
+  - **Quattro sessioni in parallelo**, ciascuna sulla sua area:
+    - porting principale (IA, combattimento, aspetto visivo pari al JS: luci, AA, tonemapping, ombre, modelli glTF
+      di Blender; poi le squadre complete della fase 6);
+    - campagna e fazioni (campagna, settori, territorio, guarnigioni, storylet, missioni, morale, dottrina, economia,
+      caserme, campi, partita e salvataggi, intel, ricognizione);
+    - interfaccia e officina (HUD completo, nebbia, mappa tattica e minimappa, loadout, moduli, officina);
+    - mappe grandi (biomi, strutture B1-B9, ponti e guadi, alberi, strade, i resti della P1) in `src/world/`.
+  - **Tronco su `tank/main`:** ogni sessione lavora sul suo ramo, prima di spingere fa `git fetch tank && git rebase
+    tank/main`, e spinge solo dopo "Accetto e pusha" del direttore. I file comuni (`src/lib.rs`, `src/main.rs`,
+    `src/core/cli.rs`, i `mod.rs`, `data/schema/fields.toml`, `Cargo.toml`) si toccano solo aggiungendo in coda.
 
 ## Le regole del porting
 
@@ -652,6 +669,40 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     resta un po' più arancio che nel JS.
   - Prova: suite `fast` verde, `validate.py` 0 errori; screenshot `production/qa/evidence/porting-mappe-b-biomi.png`
     (i quattro biomi, fiume largo, seme 1955) e `porting-mappe-b-confronto-js.png` (ghiaccio, JS accanto a Rust).
+- **A4: la dottrina della banda** (2026-12-04, "A: A4 dell'IA"; design/enemy-ai.md §6, §7.2, §9; dal JS
+  `bandai.js` bandDoctrine, bandFlankPoint, bandAreaFire @`d96207a`).
+  - **Banda addestrata** (qualità 3+, almeno `core_min` uomini, il capo vivo, morale sopra `ai_mor_shaken`): la base di
+    fuoco (il primo nucleo dell'A2, con la mitragliatrice) inchioda, la manovra aspetta al riparo. Parte quando il
+    bersaglio è soppresso o dopo `ai_fix_wait_s`, verso il punto d'aggiramento, a balzi di `ai_bound` metri da riparo
+    a riparo. Finisce quando metà della manovra è al punto o dopo `ai_flank_go_s`. Se il bersaglio si è spostato di
+    `ai_replan_m` e il piano ha più di `ai_replan_s` secondi, rifà il piano.
+  - **Punto d'aggiramento**: `ai_flank_tries` direzioni per lato sull'arco 70-130° dal fronte del bersaglio, alla
+    distanza di combattimento della manovra, dentro il guinzaglio. Il punteggio somma riparo, cammino, angolo e la
+    penalità per un'altra banda vicina; sotto `ai_flank_min` niente aggiramento, la banda inchioda e basta.
+  - **Il compito "sopprimi"**: la base di fuoco, se non vede nessuno, spara alla cieca sul punto noto per al massimo
+    `ai_suppress_s`, finché il bersaglio non è inchiodato; colpi sparsi di `supp_area_r` che sopprimono e non colpiscono.
+  - **La marmaglia** (qualità 1-2): inchioda, poi carica il punto noto quando il bersaglio è soppresso o dopo
+    `ai_fix_wait_s` × `ai_charge_k`.
+  - **Radio** (nel registro radio dell'HUD della sessione interfaccia, `ai_view::relay_radio`): "Ci aggirano a sinistra/destra!" quando un uomo della
+    manovra si vede muovere, "Caricano!", "Ripiegano!", "Sono in rotta!", "Siamo inchiodati!". Si parla solo di ciò
+    che i nostri vedono.
+  - **A schermo**: freccia rossa tratteggiata della manovra verso il suo punto (quando la radio l'ha annunciata,
+    sempre con F3), ventaglio arancione del fuoco cieco, anello del punto d'aggiramento con F3.
+  - **Valori** in `data/base/rules/ai.toml` coi nomi del JS (`ai_fix_wait_s`, `ai_suppress_s`, `ai_flank_*`,
+    `tactics.supp_area_r`), più 12 chiavi del porting per le costanti che il JS tiene nel codice (`ai_doctrine_s`,
+    `ai_charge_k`, `ai_blind_k`, `ai_flank_arc`, `ai_flank_r`, `ai_flank_len`, `ai_flank_ally_r`, `ai_flank_there`,
+    `ai_bound`, `ai_wait_cells`, `ai_replan_m`, `ai_replan_s`), ognuna con la sua riga di schema.
+  - **Scarti dal JS**: (1) il punto d'aggiramento deve vedere il bersaglio: nel JS una manovra dietro un muro arriva e
+    non spara mai, e qui succedeva una corsa su quattro; (2) la mappa d'esposizione del design non c'è, perché il JS
+    non ce l'ha: resta da fare.
+  - **Prova**: 4 test in `tests/ai.rs` e 1 unitario. Fissa e aggira: colpisce dal fianco entro 40 s, a 70-130° dal
+    nostro fronte, e la radio lo dice. Fuoco cieco: oltre un muro sopprime senza ferire. Marmaglia: inchioda, poi
+    carica e la radio dice "Caricano!". Unitario: le direzioni coprono l'arco su entrambi i lati. I tre test di
+    comportamento falliscono con la dottrina spenta. `--ai` ha le fasi A4 dopo l'A3: la nostra squadra, che non spara, a
+    20 m dalla banda di qualità 3, poi dalla marmaglia. Schermate `porting-a4-flank.png`, `porting-a4-finish.png`,
+    `porting-a4-charge.png`. Per ripetersi, `--ai` gira sul mondo di `[ai_run] seed` (1). Sul seme 1 colpisce dal
+    fianco dopo 11,2 s; su mondi a caso l'A4 è passata sui semi 1, 2, 3 e 5 (11-33 s), mentre il seme 4 si ferma
+    già nell'A3 (la banda non ripiega). Suite in `fast`: 300 verdi, 1 ignorato; `validate.py`: 0 errori.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

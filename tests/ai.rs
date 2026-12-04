@@ -3,7 +3,9 @@
 //! `search_s`; a shell's blast no longer tells it where the tank is. Step A2: a band on the move runs one path search
 //! per core and arrives together, no two men take the same spot, a dead leader is replaced after the wait of the
 //! band's quality. Step A3: a machine gun pins a squad in the open in under 4 s, heavy cover halves what a round adds,
-//! a band that loses heart falls back to its rally point and regroups there. On a flat grid with the men set by hand, so each test sees only what it sets up; the shipped `[ai]`
+//! a band that loses heart falls back to its rally point and regroups there. Step A4: a trained band fixes our squad,
+//! sends its manoeuvre to a flank point on our side and hits us from there; its fire base fires blind on the point it
+//! knows; the rabble pins, then charges. On a flat grid with the men set by hand, so each test sees only what it sets up; the shipped `[ai]`
 //! values.
 
 use std::path::PathBuf;
@@ -12,7 +14,7 @@ use bevy::prelude::*;
 use rustline::{
     config::GameConfig,
     systems::{
-        ai::{BandState, NoiseKind},
+        ai::{BandState, Contact, NoiseKind, Part, Phase},
         combat::{Battle, Rules},
         infantry::{Infantry, Side, Soldier, Squad},
         pathing::NavGrid,
@@ -376,4 +378,120 @@ fn a_band_that_loses_heart_falls_back_to_its_rally_point_and_regroups_there() {
     for m in &inf.squads[1].soldiers {
         assert!(m.pos.distance(rally) < cfg.ai.slot_m * 5.0 + cfg.infantry.ring_m, "at the rally point: {}", m.pos);
     }
+}
+
+/// Our three men, unhurt by anything (hp × 100) and holding their fire, 20 m ahead of a band of `n` at (100, 100)
+/// whose men fire; the band of `quality`.
+fn facing_a_band(cfg: &GameConfig, n: usize, quality: u8) -> (Infantry, Battle, Tank) {
+    let at = Vec2::new(100.0, 100.0);
+    let (mut inf, mut b, tank) = band(cfg, n, at, vec![at], quality, AWAY);
+    for m in &mut inf.squads[1].soldiers {
+        m.cool = 0.0;
+    }
+    let hp = cfg.infantry.hp;
+    inf.squads[0].soldiers = (0..3)
+        .map(|k| {
+            let mut m = Soldier::new(0, at + Vec2::new(k as f32 * 1.5 - 1.5, 20.0), 1.0, std::f32::consts::PI, hp * 100.0);
+            m.cool = 1e9;
+            m
+        })
+        .collect();
+    b.bands[0].leader = 0;
+    (inf, b, tank)
+}
+
+fn centre(inf: &Infantry, s: usize, ix: &[usize]) -> Vec2 {
+    ix.iter().map(|&i| inf.squads[s].soldiers[i].pos).sum::<Vec2>() / ix.len().max(1) as f32
+}
+
+#[test]
+fn a_trained_band_fixes_us_then_its_manoeuvre_hits_us_from_the_side_within_40_s() {
+    let cfg = shipped_config();
+    let d = &cfg.ai.doctrine;
+    let (mut inf, mut b, tank) = facing_a_band(&cfg, 6, 3);
+    let ours = centre(&inf, 0, &[0, 1, 2]);
+    let (mut t, mut fix_t, mut flank_t) = (0.0f32, None, None);
+    while t < 60.0 && b.flank_hits == 0 {
+        walk(&cfg, &mut inf, &mut b, &tank, 0.25);
+        t += 0.25;
+        match b.bands[0].plan.as_ref().map(|p| p.phase) {
+            Some(Phase::Fix) => _ = fix_t.get_or_insert(t),
+            Some(Phase::Flank | Phase::Finish) => _ = flank_t.get_or_insert(t),
+            None => {}
+        }
+    }
+    let fix_t = fix_t.expect("a plan: the fire base fixes first");
+    let flank_t = flank_t.expect("the manoeuvre left");
+    assert!(flank_t - fix_t <= d.fix_wait_s + 1.0, "it leaves once we are suppressed or after fix_wait_s: {:.1} s", flank_t - fix_t);
+    let p = b.bands[0].plan.clone().expect("the plan");
+    assert!(!p.base.is_empty() && !p.man.is_empty(), "a fire base and a manoeuvre: {:?} / {:?}", p.base, p.man);
+    let pt = p.pt.expect("a flank point");
+    // The flank point lies off the line from us to the fire base, on our side.
+    let front = (centre(&inf, 1, &p.base) - ours).normalize();
+    let off = (pt.at - ours).normalize().dot(front).clamp(-1.0, 1.0).acos().to_degrees();
+    assert!(off >= d.flank_arc_deg[0] - 15.0 && off <= d.flank_arc_deg[1] + 15.0, "the flank point {off:.0} degrees off our front");
+    let hit_t = b.flank_hit_t.expect("a hit from the flank");
+    assert!(hit_t - fix_t <= 40.0, "hit from the flank {:.1} s after the fix (design §12: within 40 s)", hit_t - fix_t);
+    let there = p.man.iter().filter(|&&i| inf.squads[1].soldiers[i].pos.distance(pt.at) < d.there_m + 2.0).count();
+    assert!(there * 2 >= p.man.len(), "half the manoeuvre at the flank point: {there} of {}", p.man.len());
+    assert!(b.radio.iter().any(|l| l.text.starts_with("Ci aggirano")), "the radio says it: {:?}", b.radio);
+}
+
+#[test]
+fn the_fire_base_fires_blind_on_the_point_it_knows_and_keeps_heads_down_there() {
+    let cfg = shipped_config();
+    let at = Vec2::new(100.0, 104.0);
+    let (mut inf, mut b, tank) = band(&cfg, 6, at, vec![at], 3, AWAY);
+    for m in &mut inf.squads[1].soldiers {
+        m.cool = 0.0;
+    }
+    // Our man behind a wall 4 m high, 16 m from the band; the band knows where he is.
+    let foe = Vec2::new(100.0, 120.0);
+    inf.squads[0].soldiers[0].pos = foe;
+    inf.squads[0].soldiers[0].hp *= 100.0;
+    let n = inf.nav.n[0];
+    for z in 111..113 {
+        for x in 80..120 {
+            inf.nav.top[x + n * z] = 5.0;
+        }
+    }
+    b.bands[0].state = BandState::Engaged;
+    b.bands[0].contact = Some(Contact { at: foe, err_m: 0.0, t: 0.0, seen: true });
+    let hp = inf.squads[0].soldiers[0].hp;
+    let mut sup = 0.0f32;
+    let mut t = 0.0;
+    while t < 3.0 {
+        walk(&cfg, &mut inf, &mut b, &tank, 0.25);
+        t += 0.25;
+        sup = sup.max(inf.squads[0].soldiers[0].sup);
+    }
+    assert!(b.blind_shots > 0, "blind rounds on the point");
+    assert!(sup > 0.0, "they keep his head down");
+    assert_eq!(inf.squads[0].soldiers[0].hp, hp, "a blind round never hits");
+    assert!(b.bands[0].fan.is_some_and(|(p, _)| p == foe), "the fan on screen points at the area");
+}
+
+#[test]
+fn the_rabble_pins_then_charges() {
+    let cfg = shipped_config();
+    let d = &cfg.ai.doctrine;
+    let (mut inf, mut b, tank) = facing_a_band(&cfg, 4, 1);
+    let ours = centre(&inf, 0, &[0, 1, 2]);
+    walk(&cfg, &mut inf, &mut b, &tank, 1.0);
+    assert_eq!(b.bands[0].state, BandState::Engaged);
+    assert!(b.bands[0].plan.is_none(), "the rabble makes no plan");
+    let mut t = 1.0;
+    let mut charged = None;
+    while t < 30.0 {
+        walk(&cfg, &mut inf, &mut b, &tank, 0.25);
+        t += 0.25;
+        if charged.is_none() && b.bands[0].parts.iter().any(|p| *p == Part::Charge) {
+            charged = Some(t);
+        }
+    }
+    let charged = charged.expect("it charges");
+    let alive: Vec<usize> = (0..4).filter(|&i| inf.squads[1].soldiers[i].alive()).collect();
+    assert!(charged <= d.fix_wait_s * d.charge_k + 2.0, "once we are suppressed or after fix_wait_s × charge_k: {charged:.1} s");
+    assert!(centre(&inf, 1, &alive).distance(ours) < 8.0, "on top of us: {:.1} m", centre(&inf, 1, &alive).distance(ours));
+    assert!(b.radio.iter().any(|l| l.text == "Caricano!"), "{:?}", b.radio);
 }

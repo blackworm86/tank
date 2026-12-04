@@ -61,6 +61,14 @@ pub struct AiRunCfg {
     pub blast_r_m: f32,
     /// A3: game seconds between the shells, and from the last one to the screenshot (before the meters recover).
     pub sup_shot_s: f32,
+    /// A4: our squad set this far from a band, on the tank's side, holding its fire, metres.
+    pub a4_ours_m: f32,
+    /// A4: the camera's distance, metres.
+    pub a4_cam_dist_m: f32,
+    /// A4: the hit from the flank must come within this many game seconds of the fix.
+    pub a4_flank_max_s: f32,
+    /// The run's seed, the same world every time (0: `[sim] seed`, a fresh one).
+    pub seed: u64,
 }
 
 /// The F3 panel is on.
@@ -145,6 +153,45 @@ pub fn draw_ai(
         let Some(lead) = squad.soldiers.get(band.leader).filter(|m| m.alive()).or_else(|| squad.soldiers.iter().find(|m| m.alive())) else { continue };
         let top = Vec3::new(lead.pos.x, lead.y + v.symbol_y_m, lead.pos.y);
         symbol(&mut gizmos, band.state, top, right, up, v.symbol_m);
+        // A4 (§9): the manoeuvre's way to its flank point, a red dashed arrow, once our men have seen it move (always
+        // with F3); the fire base's blind fire, an orange fan on the area it keeps down.
+        let centre = |ix: &[usize]| -> Option<Vec2> {
+            let alive: Vec<Vec2> = ix.iter().filter_map(|&i| squad.soldiers.get(i)).filter(|m| m.alive()).map(|m| m.pos).collect();
+            (!alive.is_empty()).then(|| alive.iter().sum::<Vec2>() / alive.len() as f32)
+        };
+        if let Some(p) = &band.plan
+            && let (Some(pt), Some(from)) = (p.pt, centre(&p.man))
+            && p.phase != crate::systems::ai::Phase::Fix
+            && (p.said || debug.0)
+        {
+            let red = Color::srgb(1.0, 0.2, 0.15);
+            let (a, z) = (Vec3::new(from.x, ground(from) + 0.3, from.y), Vec3::new(pt.at.x, ground(pt.at) + 0.3, pt.at.y));
+            let n = (a.distance(z) / 1.5).ceil().max(1.0) as usize;
+            for k in (0..n).step_by(2) {
+                gizmos.line(a.lerp(z, k as f32 / n as f32), a.lerp(z, ((k + 1) as f32 / n as f32).min(1.0)), red);
+            }
+            let dir = (z - a).normalize_or_zero();
+            let side = Vec3::new(-dir.z, 0.0, dir.x);
+            gizmos.line(z, z - dir * 1.5 + side * 0.8, red);
+            gizmos.line(z, z - dir * 1.5 - side * 0.8, red);
+        }
+        if let (Some((to, t)), Some(p)) = (band.fan, &band.plan)
+            && b.t - t <= 1.5
+            && let Some(from) = centre(&p.base)
+        {
+            let orange = Color::srgb(1.0, 0.6, 0.1);
+            let r = ai.doctrine.area_r_m;
+            let a = Vec3::new(from.x, ground(from) + 0.3, from.y);
+            let dir = (to - from).normalize_or(Vec2::Y);
+            for s in [-1.0f32, 1.0] {
+                let e = to + Vec2::new(-dir.y, dir.x) * r * s;
+                gizmos.line(a, Vec3::new(e.x, ground(e) + 0.3, e.y), orange);
+            }
+            ring(&mut gizmos, to, ground(to), r, orange);
+        }
+        if debug.0 && let Some(pt) = band.plan.as_ref().and_then(|p| p.pt) {
+            ring(&mut gizmos, pt.at, ground(pt.at), ai.doctrine.there_m, Color::srgb(1.0, 0.35, 0.3));
+        }
         if !debug.0 {
             continue;
         }
@@ -211,6 +258,7 @@ pub struct AiRun {
     times: Vec<f32>,
     wedge_done: bool,
     shells: u32,
+    fix_t: Option<f32>,
 }
 
 /// `--ai <folder>`: the patrol band at ease (a screenshot with F3 on), then the gun fired `noise_m` from it (it is
@@ -255,6 +303,8 @@ pub fn drive_ai_run(
     }
     // A3: close on the band's centre for the shells and the retreat, so each man's bar reads (the regroup, wide).
     let a3 = (5..8).contains(&st.phase);
+    // A4: on our squad and the band it faces.
+    let a4 = (10..15).contains(&st.phase);
     let mut look = focus;
     if a3 && let Some(q) = inf.squads.get(band.squad) {
         let alive: Vec<Vec2> = q.soldiers.iter().filter(|m| m.alive()).map(|m| m.pos).collect();
@@ -262,10 +312,17 @@ pub fn drive_ai_run(
             look = alive.iter().sum::<Vec2>() / alive.len() as f32;
         }
     }
+    if a4 && let Some(q) = inf.squads.iter().find(|q| q.side == Side::Player) {
+        let alive: Vec<Vec2> = q.soldiers.iter().filter(|m| m.alive()).map(|m| m.pos).collect();
+        let foe = battle.bands.get(if st.phase >= 13 { 0 } else { 1 }).and_then(|b| inf.squads.get(b.squad)).and_then(|q| q.soldiers.iter().find(|m| m.alive())).map(|m| m.pos);
+        if let (false, Some(f)) = (alive.is_empty(), foe) {
+            look = (alive.iter().sum::<Vec2>() / alive.len() as f32).lerp(f, 0.5);
+        }
+    }
     for mut rig in &mut rigs {
         rig.focus = look;
         rig.focus_y = crate::systems::infantry::ground_y(&map, look);
-        rig.dist = if a3 { r.a3_cam_dist_m } else { r.cam_dist_m };
+        rig.dist = if a4 { r.a4_cam_dist_m } else if a3 { r.a3_cam_dist_m } else { r.cam_dist_m };
         rig.yaw = r.cam_yaw_deg.to_radians();
         rig.yaw_target = rig.yaw;
     }
@@ -402,13 +459,159 @@ pub fn drive_ai_run(
                 g - st.t0,
                 band.rally
             );
-            println!("{}", crate::core::summary_line("ai", &stats.summary(), cfg.measure.budget_ms));
-            st.exit_at = frames.0 + exit_after;
-            st.phase = 9;
+            st.t0 = g;
+            if st.pass && battle.bands.len() > 1 {
+                // A4: our squad facing the trained band.
+                set_ours(&mut inf, &map, &battle, 1, tank.pos, r.a4_ours_m, cfg.infantry.hp, cfg.combat.eye_m);
+                battle.radio.clear();
+                st.phase = 10;
+            } else {
+                println!("{}", crate::core::summary_line("ai", &stats.summary(), cfg.measure.budget_ms));
+                st.exit_at = frames.0 + exit_after;
+                st.phase = 9;
+            }
+        }
+        10..=14 => {
+            // Our men hold their fire: what is tested is the raiders' doctrine.
+            for m in inf.squads.iter_mut().filter(|s| s.side == Side::Player).flat_map(|s| s.soldiers.iter_mut()) {
+                m.cool = 1e9;
+            }
+            let b1 = battle.bands.get(1).cloned();
+            let phase = b1.as_ref().and_then(|b| b.plan.as_ref()).map(|p| p.phase);
+            if st.phase == 10 && phase.is_some() {
+                st.fix_t.get_or_insert(g);
+            }
+            let fail = |st: &mut AiRun, what: &str| {
+                eprintln!("rustline ia: A4, {what} non è arrivato in tempo");
+                st.pass = false;
+                st.phase = 9;
+                st.exit_at = now_frame + exit_after;
+            };
+            match st.phase {
+                10 if matches!(phase, Some(crate::systems::ai::Phase::Flank)) => {
+                    debug.0 = false;
+                    shot(&mut commands, "porting-a4-flank.png");
+                    st.phase = 11;
+                }
+                10 if g - st.t0 > timeout_s => fail(&mut st, "l'aggiramento"),
+                11 if battle.flank_hit_t.is_some() => {
+                    shot(&mut commands, "porting-a4-finish.png");
+                    let fix = st.fix_t.unwrap_or(st.t0);
+                    let dt = battle.flank_hit_t.unwrap_or(g) - fix;
+                    st.pass = dt <= r.a4_flank_max_s;
+                    let p = b1.as_ref().and_then(|b| b.plan.clone());
+                    println!(
+                        "rustline ia: A4, la banda di qualità {} inchioda e colpisce dal fianco dopo {dt:.1} s (al massimo {:.0}); base {:?}, manovra {:?}, punto {:?}; {} colpi ciechi; radio {:?}",
+                        b1.as_ref().map_or(0, |b| b.quality),
+                        r.a4_flank_max_s,
+                        p.as_ref().map(|p| p.base.clone()),
+                        p.as_ref().map(|p| p.man.clone()),
+                        p.as_ref().and_then(|p| p.pt).map(|f| (f.at, f.score, f.left)),
+                        battle.blind_shots,
+                        battle.radio.iter().map(|l| format!("{}: {}", l.who, l.text)).collect::<Vec<_>>()
+                    );
+                    // Then the rabble, its heart whole again (A3 broke it by hand).
+                    set_ours(&mut inf, &map, &battle, 0, tank.pos, r.a4_ours_m, cfg.infantry.hp, cfg.combat.eye_m);
+                    let s0 = battle.bands[0].squad;
+                    for m in inf.squads[s0].soldiers.iter_mut().filter(|m| m.alive()) {
+                        m.morale = m.morale_max;
+                    }
+                    // The radio is kept: the two bands are near, and the rabble may have charged us already.
+                    st.t0 = g;
+                    st.phase = 13;
+                }
+                11 if g - st.t0 > timeout_s * 2.0 => {
+                    if let Some(b) = &b1 {
+                        let q = &inf.squads[b.squad];
+                        let men: Vec<String> = q.soldiers.iter().enumerate().map(|(i, m)| format!("{i}:{:?} {:.0},{:.0} hp{:.0} sup{:.0} cool{:.1}", b.parts.get(i), m.pos.x, m.pos.y, m.hp, m.sup, m.cool)).collect();
+                        let ours: Vec<String> = inf.squads.iter().filter(|s| s.side == Side::Player).flat_map(|s| s.soldiers.iter()).map(|m| format!("{:.0},{:.0}", m.pos.x, m.pos.y)).collect();
+                        eprintln!("rustline ia: A4, banda {:?} «{}» piano {:?}; uomini {men:?}; i nostri {ours:?}; colpi {} a segno {}", b.state, b.task, b.plan, battle.shots, battle.hits);
+                    }
+                    fail(&mut st, "il colpo dal fianco");
+                }
+                13 if battle.bands[0].parts.contains(&crate::systems::ai::Part::Charge) => {
+                    st.t0 = g;
+                    st.phase = 14;
+                }
+                13 if g - st.t0 > timeout_s => {
+                    let b = &battle.bands[0];
+                    let q = &inf.squads[b.squad];
+                    let men: Vec<String> = q.soldiers.iter().enumerate().map(|(i, m)| format!("{i}:{:?} {:.0},{:.0} hp{:.0} mor{:.0} sup{:.0}", b.parts.get(i), m.pos.x, m.pos.y, m.hp, m.morale, m.sup)).collect();
+                    let ours: Vec<String> = inf.squads.iter().filter(|s| s.side == Side::Player).flat_map(|s| s.soldiers.iter()).map(|m| format!("{:.0},{:.0}", m.pos.x, m.pos.y)).collect();
+                    eprintln!("rustline ia: A4, marmaglia {:?} {:?} «{}» contatto {:?} morale {:.0}; uomini {men:?}; i nostri {ours:?}", b.state, b.post, b.task, b.contact, b.morale);
+                    fail(&mut st, "la carica della marmaglia");
+                }
+                14 if g - st.t0 >= shot_s => {
+                    shot(&mut commands, "porting-a4-charge.png");
+                    let said = battle.radio.iter().any(|l| l.text == "Caricano!");
+                    st.pass &= said;
+                    println!("rustline ia: A4, la marmaglia carica; radio {:?}", battle.radio.iter().map(|l| format!("{}: {}", l.who, l.text)).collect::<Vec<_>>());
+                    println!("{}", crate::core::summary_line("ai", &stats.summary(), cfg.measure.budget_ms));
+                    st.exit_at = frames.0 + exit_after;
+                    st.phase = 9;
+                }
+                _ => {}
+            }
         }
         9 if frames.0 >= st.exit_at => {
             exit.write(if st.pass { AppExit::Success } else { AppExit::error() });
         }
         _ => {}
+    }
+}
+
+/// A4: the player's squads set `dist_m` from band `b`'s living men, on the tank's side, a man every 1.5 m, standing
+/// still; unhurt by what follows (hp × 50). The band's men turned toward them. The tank's side is tried first, then
+/// the bearings round the band 30° apart, until one where the band's centre sees the spot: a wall between them would
+/// test nothing.
+#[allow(clippy::too_many_arguments)]
+fn set_ours(inf: &mut Infantry, map: &VoxelMap, battle: &Battle, b: usize, tank: Vec2, dist_m: f32, hp: f32, eye_m: f32) {
+    let Some(band) = battle.bands.get(b) else { return };
+    let alive: Vec<Vec2> = inf.squads[band.squad].soldiers.iter().filter(|m| m.alive()).map(|m| m.pos).collect();
+    let c = alive.iter().sum::<Vec2>() / alive.len().max(1) as f32;
+    let first = (tank - c).normalize_or(Vec2::Y);
+    let eye = |p: Vec2| Vec3::new(p.x, crate::systems::infantry::ground_y(map, p) + eye_m, p.y);
+    let dir = (0..12)
+        .map(|k| Vec2::from_angle(k as f32 * std::f32::consts::TAU / 12.0).rotate(first))
+        .find(|d| {
+            let p = c + *d * dist_m;
+            inf.nav.cell_at(p).is_some() && crate::systems::combat::sees(&inf.nav, eye(c), eye(p))
+        })
+        .unwrap_or(first);
+    let side = Vec2::new(-dir.y, dir.x);
+    let mut k = 0usize;
+    let Infantry { squads, nav, .. } = inf;
+    for m in squads.iter_mut().filter(|s| s.side == Side::Player).flat_map(|s| s.soldiers.iter_mut()).filter(|m| m.alive()) {
+        let want = c + dir * dist_m + side * (k as f32 - 1.0) * 1.5;
+        let p = nav.cell_at(want).map_or(want, |cell| nav.centre(cell));
+        m.pos = p;
+        m.prev = p;
+        m.y = crate::systems::infantry::ground_y(map, p);
+        m.path.clear();
+        m.dest = None;
+        m.hp = hp * 50.0;
+        m.heading = (-dir.x).atan2(-dir.y);
+        k += 1;
+    }
+    // The band faces us: it saw us come.
+    for m in squads[band.squad].soldiers.iter_mut().filter(|m| m.alive()) {
+        m.heading = dir.x.atan2(dir.y);
+    }
+}
+
+/// The Horde's radio lines (design/enemy-ai.md §9, A4) into the HUD's radio log, each once, in the prototype's
+/// colours (bandai.js `say`): warnings of the enemy's moves in salmon, our men pinned in amber.
+pub fn relay_radio(battle: Option<Res<Battle>>, real: Res<Time<Real>>, mut log: ResMut<crate::presentation::interface::RadioLog>, mut last: Local<Option<f32>>) {
+    let Some(b) = battle else { return };
+    // A new battle starts its clock again.
+    if last.is_some_and(|t| t > b.t) {
+        *last = None;
+    }
+    for l in b.radio.iter().filter(|l| last.is_none_or(|t| l.t > t)) {
+        let col = if l.text.starts_with("Siamo") { Color::srgb_u8(0xe0, 0xa0, 0x70) } else { Color::srgb_u8(0xff, 0x9a, 0x7a) };
+        log.say(&l.who, &l.text, col, real.elapsed_secs());
+    }
+    if let Some(l) = b.radio.last() {
+        *last = Some(l.t.max(last.unwrap_or(f32::NEG_INFINITY)));
     }
 }

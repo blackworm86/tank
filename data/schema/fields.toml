@@ -7443,6 +7443,81 @@ desc = "A3: pinned in the open he crawls to cover at 0.3 of his pace (a proposal
 type = "list"
 desc = "... x 1.6 rabble, 1 raiders, 0.7 militia, 0.4 veterans, 0.25 elite"
 
+["rules.ai.ai_doctrine_s"]
+type = "float"
+min = 0.1
+max = 3
+step = 0.1
+desc = "an engaged band thinks its fight every this many seconds"
+
+["rules.ai.ai_charge_k"]
+type = "float"
+min = 0.5
+max = 4
+step = 0.1
+desc = "the rabble charges after ai_fix_wait_s x this"
+
+["rules.ai.ai_blind_k"]
+type = "list"
+desc = "a blind round every weapon's interval x these two"
+
+["rules.ai.ai_flank_arc"]
+type = "list"
+desc = "flank points on this arc off the target's front, degrees"
+
+["rules.ai.ai_flank_r"]
+type = "list"
+desc = "flank point distance kept within these metres"
+
+["rules.ai.ai_flank_len"]
+type = "float"
+min = 5
+max = 60
+step = 1
+desc = "the walk is counted per this many metres"
+
+["rules.ai.ai_flank_ally_r"]
+type = "float"
+min = 0
+max = 40
+step = 1
+desc = "another band's flank point within this costs ai_flank_w_ally"
+
+["rules.ai.ai_flank_there"]
+type = "float"
+min = 1
+max = 15
+step = 0.5
+desc = "a man within this of the flank point is there"
+
+["rules.ai.ai_bound"]
+type = "float"
+min = 2
+max = 20
+step = 0.5
+desc = "flanking or charging, a man moves at most this far at a time"
+
+["rules.ai.ai_wait_cells"]
+type = "int"
+min = 1
+max = 10
+step = 1
+desc = "the waiting manoeuvre takes cover within this many cells"
+
+["rules.ai.ai_replan_m"]
+type = "float"
+min = 3
+max = 50
+step = 1
+desc = "the target moved this far since the plan began"
+
+["rules.ai.ai_replan_s"]
+type = "float"
+min = 2
+max = 60
+step = 1
+desc = "and the plan is this old: a new plan"
+
 ["unit.color"]
 type = "int"
 min = 0

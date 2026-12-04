@@ -122,7 +122,7 @@ impl Plugin for PresentationPlugin {
             .add_systems(Last, hud::drive_mission_run)
             .add_plugins(interface::InterfacePlugin)
             .init_resource::<ai_view::AiDebug>()
-            .add_systems(Update, (ai_view::toggle_ai_debug, ai_view::draw_ai))
+            .add_systems(Update, (ai_view::toggle_ai_debug, ai_view::draw_ai, ai_view::relay_radio))
             .add_systems(Last, ai_view::drive_ai_run)
             .add_systems(Update, update_overlay)
             .add_systems(Last, (drive_shot_run, report_shots, drive_collapse_run, drive_fx_run));
