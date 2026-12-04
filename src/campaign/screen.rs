@@ -279,16 +279,20 @@ fn draw_region(p: &mut ChildSpawnerCommands, hits: &mut Vec<(Rect, super::field:
     let b = region_box(w, h);
     let fn_next = c.front + c.front_step;
     text_c(p, w * 0.5, 10.0, "LA RITIRATA", 30.0, hex("#ffcf8a", 1.0));
-    text_c(
-        p,
-        w * 0.5,
-        46.0,
-        "Raggiungi quello che resta dell'esercito, a destra. Il fronte dell'Orda avanza di un passo a ogni mossa: i settori che raggiunge sono perduti.",
-        14.0,
-        hex(DIM, 1.0),
-    );
+    // opened from a sector the line says where we are and how to go back, in the subtitle's place (the subtitle
+    // takes two lines and the line under it would sit on its second)
+    if !view {
+        text_c(
+            p,
+            w * 0.5,
+            46.0,
+            "Raggiungi quello che resta dell'esercito, a destra. Il fronte dell'Orda avanza di un passo a ogni mossa: i settori che raggiunge sono perduti.",
+            14.0,
+            hex(DIM, 1.0),
+        );
+    }
     if view {
-        text_c(p, w * 0.5, 64.0, "Sei nel settore azzurro. G o Esc: torna al gioco (il gioco è in pausa).", 13.0, hex(GOLD, 1.0));
+        text_c(p, w * 0.5, 46.0, "Sei nel settore azzurro. G o Esc: torna al gioco (il gioco è in pausa).", 13.0, hex(GOLD, 1.0));
     } else if !run.msg.is_empty() {
         text_c(p, w * 0.5, 64.0, &run.msg, 13.0, hex(GOLD, 1.0));
     }

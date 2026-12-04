@@ -73,6 +73,8 @@ pub struct OwnDamage {
     pub own: OwnRules,
     /// Whether `arm` and `own` were read.
     pub ready: bool,
+    /// The share of a rocket's damage the cage stops (0 without it; `active::passive_step`).
+    pub cage: f32,
     gun_said: f32,
     track_said: bool,
     dice: u32,

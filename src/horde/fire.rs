@@ -440,6 +440,8 @@ pub fn fly_rounds(
                 let (dd, rr2) = (Vec3::new(t.pos.x, t.y + 0.9, t.pos.y).distance(at), reach + tank_rad * 0.6);
                 if dd < rr2 { r.damage * (1.0 - dd / rr2) * rr.splash_veh * k * dk } else { 0.0 }
             };
+            // the cage on our tank stops part of a rocket (`mod_cage`; active.rs)
+            let lost = if on_tank && r.kind == WKind::Rocket { lost * (1.0 - own.as_deref().map_or(0.0, |o| o.cage)) } else { lost };
             b.tank_hp = (b.tank_hp - lost).max(0.0);
             // a direct hit may break a part or hurt the crew (own_damage.rs; the damage stays the per-face share)
             if on_tank

@@ -170,6 +170,22 @@ pub fn draw_marks(heavy: Res<Heavy>, actives: Option<Res<crate::systems::active:
     }
 }
 
+/// Each frame: the radar's blips on the ground, pulsing red rings that fade before the next sweep (js `drawBlips3D`).
+pub fn draw_blips(radar: Option<Res<crate::systems::active::Passives>>, map: Option<Res<crate::world::VoxelMap>>, mut gizmos: Gizmos) {
+    let (Some(r), Some(map)) = (radar, map) else { return };
+    if r.radar <= 0.0 {
+        return;
+    }
+    let a = (1.0 - r.age * 0.8).max(0.15);
+    let col = Color::srgba(1.0, 0.42, 0.29, a);
+    for &b in &r.blips {
+        let p = Vec3::new(b.x, map.height_at(b.x, b.y) + 0.5, b.y);
+        let flat = Isometry3d::new(p, Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2));
+        gizmos.circle(flat, 1.2 + (r.age * 2.4) % 1.8, col).resolution(24);
+        gizmos.circle(flat, 0.25, col).resolution(8);
+    }
+}
+
 /// Each frame, after the controls are read: keys 1-6 fire the active systems in the order of their slots
 /// (js `sysKey`, only while driving: not in the pause, not over a screen or the order menu); with one armed, Shift
 /// held lays its points with the left button (taking the gun's and the coax's clicks) and takes the last back with
@@ -462,6 +478,9 @@ pub fn auto_damage(
     }
 }
 
+/// What the active systems' automatic run reads to report: the men, the fog, the radar.
+type Looked<'w> = (Option<Res<'w, Infantry>>, Option<Res<'w, crate::systems::fog::Fog>>, Option<Res<'w, crate::systems::active::Passives>>);
+
 /// The automatic run's look at the active systems (`RUSTLINE_AUTO_ACTIVE=1`, with `--campaign`): 0.3 s into the sector
 /// the five are mounted, turbo, repair and ping fired, the smoke thrown 25 m ahead and the salvo's four rockets laid
 /// round a point 35 m ahead; 3 fight seconds later the picture is saved as `porting-interfaccia-sistemi.png` and the run says
@@ -474,13 +493,14 @@ pub fn auto_active(
     play: Option<Res<crate::campaign::sector::SectorPlay>>,
     mut lo: Option<ResMut<Loadout>>,
     mut a: ResMut<crate::systems::active::Actives>,
-    (inf, fog): (Option<Res<Infantry>>, Option<Res<crate::systems::fog::Fog>>),
+    (inf, fog, radar): Looked,
     tanks: Query<&Tank>,
     mut st: Local<(u8, f32)>,
 ) {
+    let passive = std::env::var_os("RUSTLINE_AUTO_PASSIVE").is_some();
     use bevy::render::view::screenshot::{Screenshot, save_to_disk};
     let Some(dir) = run.as_ref().and_then(|r| r.auto.clone()) else { return };
-    if std::env::var_os("RUSTLINE_AUTO_ACTIVE").is_none() || !play.is_some_and(|p| p.ready) || run.as_ref().is_some_and(|r| r.screen != crate::campaign::ScreenMode::Shut) {
+    if (std::env::var_os("RUSTLINE_AUTO_ACTIVE").is_none() && !passive) || !play.is_some_and(|p| p.ready) || run.as_ref().is_some_and(|r| r.screen != crate::campaign::ScreenMode::Shut) {
         return;
     }
     let Ok(tk) = tanks.single() else { return };
@@ -489,6 +509,15 @@ pub fn auto_active(
     match st.0 {
         0 => *st = (1, now),
         1 if now - st.1 > 0.3 && a.ready_rules => {
+            if passive {
+                if let Some(lo) = lo.as_deref_mut() {
+                    lo.systems = ["radar", "medbay", "autorep", "cage"].map(String::from).to_vec();
+                }
+                let known = fog.as_deref().map_or(0, |f| f.exp_t.iter().filter(|e| **e == 1).count());
+                eprintln!("rustline passivi: montati radar, infermeria, autoriparante, gabbia; celle esplorate {known}");
+                *st = (2, a.t);
+                return;
+            }
             if let Some(lo) = lo.as_deref_mut() {
                 lo.systems = ["smoke", "turbo", "repair", "ping", "salvo"].map(String::from).to_vec();
             }
@@ -500,7 +529,21 @@ pub fn auto_active(
             a.fire.push(("salvo".into(), [Vec3::X, -Vec3::X, Vec3::Z, -Vec3::Z].map(|d| c + d * 4.0).to_vec()));
             *st = (2, a.t);
         }
-        2 if a.t - st.1 > 3.0 || now > 90.0 => {
+        2 if passive && (a.t - st.1 > 6.0 || now > 90.0) => {
+            let path = std::path::Path::new(&dir).join("porting-interfaccia-passivi.png");
+            let known = fog.as_deref().map_or(0, |f| f.exp_t.iter().filter(|e| **e == 1).count());
+            let r = radar.as_deref();
+            eprintln!(
+                "rustline passivi: radar {} m, blip {}, età {:.2}; celle esplorate {known}; screenshot {}",
+                r.map_or(0.0, |r| r.radar),
+                r.map_or(0, |r| r.blips.len()),
+                r.map_or(0.0, |r| r.age),
+                path.display()
+            );
+            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
+            *st = (3, now);
+        }
+        2 if !passive && (a.t - st.1 > 3.0 || now > 90.0) => {
             let path = std::path::Path::new(&dir).join("porting-interfaccia-sistemi.png");
             let waits: Vec<String> = ["smoke", "turbo", "repair", "ping", "salvo"].iter().map(|id| format!("{id} {:.0}", a.wait(id))).collect();
             let behind = inf.as_deref().map_or(0, |i| {

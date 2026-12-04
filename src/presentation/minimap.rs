@@ -205,6 +205,13 @@ pub struct MiniView<'a> {
     pub centre: Vec2,
     /// See `centre`.
     pub span: f32,
+    /// The radar's blips (where unseen raiders stood at its last sweep), how old the sweep is (0-1 of its period),
+    /// its reach round the tank (0: none).
+    pub blips: Vec<Vec2>,
+    /// See `blips`.
+    pub blip_age: f32,
+    /// See `blips`.
+    pub radar: f32,
 }
 
 /// What a map of side `n` shows in a window of `span` metres (js `drawMinimap` shows the whole: `n * 1.05`): the whole
@@ -270,6 +277,22 @@ pub fn draw_minimap(p: &mut Paint, v: &MiniView, x0: f32, y0: f32, sz: f32) {
             let p0 = to_mini(t.pos + Vec2::new(a0.cos(), a0.sin()) * v.radio);
             let p1 = to_mini(t.pos + Vec2::new(a1.cos(), a1.sin()) * v.radio);
             p.line(p0.x, p0.y, p1.x, p1.y, rgba(79, 227, 224, 0.85), 1.2);
+        }
+    }
+    // The radar's blips, fading before the next sweep, and its reach dashed (js `minimapBlips`).
+    if let Some(t) = v.tank
+        && v.radar > 0.0
+    {
+        let a = (1.0 - v.blip_age * 0.7).max(0.25);
+        for &b in &v.blips {
+            let q = to_mini(b);
+            p.circle(q.x, q.y, (3.0 + (v.blip_age * 3.0) % 3.0) * k.max(0.6), None, Some((rgba(255, 106, 74, a), 1.6)));
+        }
+        let steps = 48;
+        for i in (0..steps).step_by(2) {
+            let (a0, a1) = (i as f32 / steps as f32 * std::f32::consts::TAU, (i + 1) as f32 / steps as f32 * std::f32::consts::TAU);
+            let (p0, p1) = (to_mini(t.pos + Vec2::new(a0.cos(), a0.sin()) * v.radar), to_mini(t.pos + Vec2::new(a1.cos(), a1.sin()) * v.radar));
+            p.line(p0.x, p0.y, p1.x, p1.y, rgba(255, 106, 74, 0.35), 1.0);
         }
     }
     // The player's view: the screen's corners carried down to the ground.
@@ -386,6 +409,9 @@ fn gather<'a>(
         cam,
         centre,
         span,
+        blips: Vec::new(),
+        blip_age: 0.0,
+        radar: 0.0,
     }
 }
 
@@ -403,7 +429,7 @@ pub fn draw_minimap_hud(
     tanks: Query<&Tank>,
     cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
     mut seen: Local<Vec<Vec<bool>>>,
-    play: Option<Res<crate::campaign::sector::SectorPlay>>,
+    (play, radar): (Option<Res<crate::campaign::sector::SectorPlay>>, Option<Res<crate::systems::active::Passives>>),
     mut blasts: MessageReader<crate::systems::Blast>,
 ) -> Result<(), String> {
     let Some(map) = map else { return Ok(()) };
@@ -419,7 +445,10 @@ pub fn draw_minimap_hud(
     }
     let Some(cam) = cams.iter().next() else { return Ok(()) };
     let tank = tanks.single().ok();
-    let v = gather(&cfg, content.as_deref(), cat.as_deref(), lo.as_deref(), &map, &mi, fog.as_deref(), inf.as_deref(), tank, mission.as_deref(), cam, &mut seen, cfg.hud.minimap_span_m);
+    let mut v = gather(&cfg, content.as_deref(), cat.as_deref(), lo.as_deref(), &map, &mi, fog.as_deref(), inf.as_deref(), tank, mission.as_deref(), cam, &mut seen, cfg.hud.minimap_span_m);
+    if let Some(r) = radar.as_deref() {
+        (v.blips, v.blip_age, v.radar) = (r.blips.clone(), r.age, r.radar);
+    }
     let msz = 180.0;
     let w = paint.w;
     draw_minimap(&mut paint, &v, w - msz - 20.0, 20.0, msz);
