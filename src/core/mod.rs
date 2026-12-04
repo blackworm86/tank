@@ -8,7 +8,7 @@ mod frame_stats;
 
 use bevy::{diagnostic::FrameCount, prelude::*};
 
-pub use cli::{Cli, RunMode};
+pub use cli::{Cli, MapArgs, RunMode};
 pub use frame_stats::{FrameStats, RunSummary};
 
 use crate::config::GameConfig;

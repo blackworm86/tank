@@ -196,6 +196,10 @@ mod tests {
             lakes: Vec::new(),
             terrace_th: Vec::new(),
             ns: 1,
+            wlake: vec![0; n * n],
+            wall: vec![0.0; n * n],
+            spec: crate::world::geography::MapSpec::test(),
+            frame: crate::world::relief::Frame::new(n, 0.0),
         }
     }
 

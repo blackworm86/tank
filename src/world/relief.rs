@@ -12,7 +12,10 @@ use std::f64::consts::{FRAC_1_SQRT_2, PI};
 
 use serde::Deserialize;
 
-use super::noise::{LandRng, fbm, smooth, vnoise};
+use super::{
+    geography::{GeoShape, MapCfg, MapPick, MapSpec, preset},
+    noise::{LandRng, fbm, smooth, vnoise},
+};
 
 /// The tuning values of the land, from `[relief]` in config/game.toml (config.js names in the comments there).
 #[derive(Deserialize, Clone, Debug, PartialEq)]
@@ -101,22 +104,34 @@ pub struct Relief {
     pub terrace_th: Vec<f64>,
     /// The noise seed of this map, for the steps after the relief.
     pub ns: i32,
+    /// The lakes' bowls (1): their level is found by the hollows step ([`super::basins`]).
+    pub wlake: Vec<u8>,
+    /// How much of the shape's rock wall stands on each cell, 0 to 1 (js/land.js `wallK`).
+    pub wall: Vec<f32>,
+    /// What the map is: biome, layout, geographies, shape.
+    pub spec: MapSpec,
+    /// The map's frame: canonical space, the start and the exit.
+    pub frame: Frame,
 }
 
 /// The map's frame (js/world.js `wgFrame`): the land is laid out in a canonical space where the start and the exit sit
 /// on the diagonal, then turned by a random angle about the centre.
-#[derive(Clone, Copy, Debug)]
-struct Frame {
-    n: usize,
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Frame {
+    /// Cells per side.
+    pub n: usize,
     c: f64,
     ca: f64,
     sa: f64,
-    sc: [f64; 2],
-    ec: [f64; 2],
+    /// The start, canonical.
+    pub sc: [f64; 2],
+    /// The exit, canonical.
+    pub ec: [f64; 2],
 }
 
 impl Frame {
-    fn new(n: usize, alpha: f64) -> Self {
+    /// The frame of a map `n` cells across turned by `alpha` radians.
+    pub fn new(n: usize, alpha: f64) -> Self {
         let c = n as f64 / 2.0;
         let (ca, sa) = (alpha.cos(), alpha.sin());
         let (rdx, rdz) = (FRAC_1_SQRT_2 * (ca - sa), FRAC_1_SQRT_2 * (sa + ca));
@@ -133,13 +148,13 @@ impl Frame {
     }
 
     /// A map cell's position in canonical space.
-    fn canon(&self, x: usize, z: usize) -> [f64; 2] {
+    pub fn canon(&self, x: usize, z: usize) -> [f64; 2] {
         let (dx, dz) = (x as f64 - self.c, z as f64 - self.c);
         [self.c + dx * self.ca + dz * self.sa, self.c - dx * self.sa + dz * self.ca]
     }
 
     /// The map cell of a canonical point, kept a cell inside the edge.
-    fn real(&self, cx: f64, cz: f64) -> (usize, usize) {
+    pub fn real(&self, cx: f64, cz: f64) -> (usize, usize) {
         let (dx, dz) = (cx - self.c, cz - self.c);
         let hi = (self.n - 2) as f64;
         let x = (self.c + dx * self.ca - dz * self.sa).round().clamp(1.0, hi);
@@ -219,11 +234,34 @@ fn river_level(up: f64, down: f64, flip: bool, t: f64) -> f64 {
 /// assert_eq!(land.hf.len(), 64 * 64);
 /// ```
 pub fn generate(cfg: &ReliefCfg, seed: u32) -> Relief {
-    let n = cfg.map_size_m as usize;
+    build(cfg, seed, None)
+}
+
+/// Builds the land of a picked map (porting phase 9): the biome's and the geographies' preset over `base`, the
+/// geographies' ridges and plateaus, the shape's rock walls (js/land.js `wgRelief` with `GS.raise` and `wallK`). The
+/// P1 test map's pick gives the same land as [`generate`].
+pub fn generate_with(base: &ReliefCfg, seed: u32, pick: &MapPick, m: &MapCfg) -> Relief {
+    build(base, seed, Some((pick, m)))
+}
+
+fn build(base: &ReliefCfg, seed: u32, pick: Option<(&MapPick, &MapCfg)>) -> Relief {
     let mut rng = LandRng::new(seed);
-    // js/world.js wgFrame: the map's noise seed and the turn of the map.
+    // js/world.js wgFrame: the map's noise seed and the turn of the map, then the geographies.
     let ns = (rng.next_f64() * 1e6).floor() as i32;
-    let frame = Frame::new(n, rng.next_f64() * PI * 2.0);
+    let alpha = rng.next_f64() * PI * 2.0;
+    let (cfg, mut spec) = match pick {
+        Some((p, m)) => preset(base, p, m, &mut rng),
+        None => (base.clone(), MapSpec::test()),
+    };
+    let cfg = &cfg;
+    let n = cfg.map_size_m as usize;
+    let frame = Frame::new(n, alpha);
+    let (valley_width, wall_height) = pick.map_or((0.0, 0.0), |(_, m)| (m.valley_width, m.wall_height_m));
+    if let Some((_, m)) = pick {
+        spec.geo = GeoShape::new(&spec.geos, n, ns, frame.sc, frame.ec, m, &mut rng);
+    }
+    let shape = spec.shape;
+    let wall_k = |cx: f64, cz: f64| shape.wall(cx, cz, n, ns, valley_width);
     let (river, fords, mesa, canyon) = water_lines(cfg, &frame, ns, &mut rng);
     let wide = cfg.wide_river && !river.is_empty();
 
@@ -241,6 +279,7 @@ pub fn generate(cfg: &ReliefCfg, seed: u32) -> Relief {
             if cfg.mesa {
                 h += 9.0 * smooth(13.0, 9.0, dist_to(&mesa, cx, cz)) * (1.0 - smooth(5.5, 3.0, dist_to(&canyon, cx, cz)));
             }
+            h += spec.geo.raise(cx, cz); // ridges and passes, plateaus
             hf[x + n * z] = h as f32;
         }
     }
@@ -302,9 +341,11 @@ pub fn generate(cfg: &ReliefCfg, seed: u32) -> Relief {
         }
     }
 
-    // 4. the water's beds.
+    // 4. the water's beds, then the shape's walls.
     let mut wt = vec![-1f32; n * n];
     let mut wriv = vec![0u8; n * n];
+    let mut wlake = vec![0u8; n * n];
+    let mut wall = vec![0f32; n * n];
     for z in 0..n {
         for x in 0..n {
             let [cx, cz] = frame.canon(x, z);
@@ -354,11 +395,18 @@ pub fn generate(cfg: &ReliefCfg, seed: u32) -> Relief {
                 if dl < r + 5.0 {
                     h = h.min(lk.hb - 0.4 + (dl - r) * 0.5);
                     wt[i] = wt[i].max((lk.hb - 0.6) as f32);
+                    wlake[i] = 1;
                 }
                 if dl < r {
                     h = h.min(lk.hb - 1.6 - (r - dl) * 0.22);
                 }
             }
+            let wk = wall_k(cx, cz);
+            if wk > 0.0 {
+                // the rock walls of a valley or a basin
+                h = h * (1.0 - wk) + (wall_height + fbm(cx / 9.0, cz / 9.0, ns + 52, 2) * 4.0) * wk;
+            }
+            wall[i] = wk as f32;
             hf[i] = h as f32;
         }
     }
@@ -392,9 +440,9 @@ pub fn generate(cfg: &ReliefCfg, seed: u32) -> Relief {
     }
 
     // 6. the high land settles on terrace_levels levels terrace_step apart (iterations 136 and 148 of the JS).
-    let terrace_th = if cfg.terrace_on { terraces(cfg, &frame, ns, &mut hf, &wt) } else { Vec::new() };
+    let terrace_th = if cfg.terrace_on { terraces(cfg, &frame, ns, &mut hf, &wt, &wall) } else { Vec::new() };
 
-    Relief { n, hf, wt, wriv, river, fords, lakes, terrace_th, ns }
+    Relief { n, hf, wt, wriv, river, fords, lakes, terrace_th, ns, wlake, wall, spec, frame }
 }
 
 /// The long lines: the river's course, the mesa and its canyon, the fords (js/land.js `wgWater`).
@@ -518,7 +566,7 @@ fn erode(h: &mut [f32], n: usize, seed: u32, amount: f64, max_m: f64) {
 /// that the second, and so on; the low ground under the first level is pressed toward its middle height; between two
 /// levels a ramp where the slow noise says so, a clean step elsewhere; never a cliff of two levels. Returns the
 /// thresholds.
-fn terraces(cfg: &ReliefCfg, fr: &Frame, ns: i32, hf: &mut [f32], wt: &[f32]) -> Vec<f64> {
+fn terraces(cfg: &ReliefCfg, fr: &Frame, ns: i32, hf: &mut [f32], wt: &[f32], wall: &[f32]) -> Vec<f64> {
     let n = fr.n;
     let mut land: Vec<f64> = (0..n * n).filter(|&i| wt[i] < 0.0).map(|i| f64::from(hf[i])).collect();
     if land.is_empty() {
@@ -547,10 +595,10 @@ fn terraces(cfg: &ReliefCfg, fr: &Frame, ns: i32, hf: &mut [f32], wt: &[f32]) ->
                 continue;
             }
             let [cx, cz] = fr.canon(x, z);
-            // the shapes' rock walls (one more level) are not ported: `l` levels only
+            let levels = l + usize::from(wall[i] > 0.5); // a valley's or basin's rock wall: one more level
             let ramp = smooth(0.42, 0.62, fbm(cx / 38.0, cz / 38.0, ns + 91, 2)); // 0: a step; 1: a long ramp
             let mut up = 0.0;
-            for k in 0..l {
+            for k in 0..levels {
                 let gap = th.get(k + 1).copied().unwrap_or(th[k] + 3.0) - th[k];
                 let w = ((0.06 + ramp * 0.44) * gap.min(6.0)).max(0.15);
                 up += smooth(th[k] - w, th[k] + w, h);
@@ -687,5 +735,94 @@ mod tests {
             assert!(f64::from(*a) >= f64::from(*b) - 1.5 - 1e-4 && f64::from(*a) <= f64::from(*b) + 0.9 + 1e-4);
         }
         assert_ne!(h, h0, "it wore something");
+    }
+
+    // ---- porting phase 9: the geographies and the shapes ----
+
+    use crate::world::geography::{Geo, MapPick, Shape, tests::map_cfg};
+
+    fn pick(geo: Geo, shape: Shape) -> MapPick {
+        MapPick { biome: Some("desert".into()), layout: None, geos: Some(vec![geo]), shape, size_m: Some(96) }
+    }
+
+    #[test]
+    fn the_test_pick_gives_the_p1_land() {
+        let a = generate(&cfg(), 7);
+        let b = generate_with(&cfg(), 7, &MapPick::test(), &map_cfg());
+        assert_eq!((a.hf, a.wt), (b.hf, b.wt));
+    }
+
+    #[test]
+    fn a_picked_map_is_the_same_for_the_same_seed() {
+        let p = pick(Geo::Ridges, Shape::Basin);
+        let (a, b) = (generate_with(&cfg(), 11, &p, &map_cfg()), generate_with(&cfg(), 11, &p, &map_cfg()));
+        assert_eq!(a.hf, b.hf);
+        assert_eq!(a.spec, b.spec);
+        assert_eq!(a.spec.geo.ridges.len(), 1, "a 96 m map has one ridge");
+    }
+
+    #[test]
+    fn a_basin_is_ringed_by_its_rock_wall() {
+        let land = generate_with(&cfg(), 5, &pick(Geo::River, Shape::Basin), &map_cfg());
+        let n = land.n;
+        // the corners are all wall, the middle none
+        assert!(land.wall[0] > 0.99 && land.wall[n * n - 1] > 0.99);
+        assert_eq!(land.wall[n / 2 + n * (n / 2)], 0.0);
+        // the wall stands at least wall_height_m - 1 over the low ground (its level is one more terrace)
+        let dry: Vec<f32> = (0..n * n).filter(|&i| land.wall[i] == 0.0 && land.wt[i] < 0.0).map(|i| land.hf[i]).collect();
+        let low = dry.iter().copied().fold(f32::INFINITY, f32::min);
+        assert!(land.hf[0] > low + 6.0, "corner {} over the low ground {low}", land.hf[0]);
+    }
+
+    #[test]
+    fn the_wide_river_has_two_fords() {
+        let land = generate_with(&cfg(), 5, &pick(Geo::River, Shape::Open), &map_cfg());
+        assert!(!land.river.is_empty(), "the river geography always has its river");
+        assert_eq!(land.fords.len(), 2);
+    }
+
+    #[test]
+    fn a_ridges_map_rises_on_its_ridge_off_the_passes() {
+        let mut flat = cfg();
+        flat.land_erosion = 0.0;
+        flat.terrace_on = false;
+        flat.river_chance = 0.0;
+        let mut m = map_cfg();
+        m.river_chance = 0.0;
+        let p = pick(Geo::Ridges, Shape::Open);
+        let land = generate_with(&flat, 3, &p, &m);
+        let gs = &land.spec.geo;
+        let fr = land.frame;
+        // the highest raise of the ridge on the map shows in the land
+        let (mut best, mut at) = (0.0, 0);
+        for z in 0..land.n {
+            for x in 0..land.n {
+                let [cx, cz] = fr.canon(x, z);
+                let r = gs.raise(cx, cz);
+                if r > best {
+                    best = r;
+                    at = x + land.n * z;
+                }
+            }
+        }
+        assert!(best > 5.0, "the ridge stands {best} m somewhere");
+        assert!(land.hf[at] > 5.0 + 4.0, "the land there is {} m", land.hf[at]);
+    }
+
+    #[test]
+    fn a_valley_stands_between_its_rock_walls() {
+        let mut c = cfg();
+        c.map_size_m = 224;
+        let p = MapPick { biome: Some("desert".into()), layout: None, geos: Some(vec![Geo::Ridges]), shape: Shape::Valley, size_m: Some(224) };
+        let land = generate_with(&c, 1955, &p, &map_cfg());
+        let n = land.n;
+        let mean = |f: &dyn Fn(usize) -> bool| {
+            let v: Vec<f32> = (0..n * n).filter(|&i| f(i) && land.wt[i] < 0.0).map(|i| land.hf[i]).collect();
+            v.iter().sum::<f32>() / v.len().max(1) as f32
+        };
+        let (wall, floor) = (mean(&|i| land.wall[i] > 0.99), mean(&|i| land.wall[i] == 0.0));
+        // the JS at 35266ce, the same picks and seed in its level test: walls 14.5 m over a floor of 9.8 m (the terraces
+        // press the walls, which are most of the map's top 40 %, onto their levels)
+        assert!(wall > floor + 3.5 && wall < floor + 8.0, "walls {wall} m over a floor of {floor} m");
     }
 }

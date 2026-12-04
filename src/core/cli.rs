@@ -33,15 +33,45 @@ pub struct Cli {
     /// `--ai <dir>`: start, walk the patrol band through its states (a gun heard, the squad sent at it, the squad gone);
     /// a screenshot of each with the F3 spheres, exit (design/enemy-ai.md A1).
     pub ai: Option<PathBuf>,
+    /// `--map <dir>` with its picks (porting phase 9): generate a big map by the JS's rules, two screenshots of it into
+    /// the folder (from high up and from the start's corner), exit. The picks work in play too.
+    pub map: MapArgs,
+}
+
+/// `--map <dir>` and the picks of the map: `--biome <id>`, `--layout <id>`, `--geo <id>[,<id>]`, `--shape <id>`,
+/// `--size <m>`, `--seed <n>`. A pick without `--map` plays on that map.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct MapArgs {
+    /// The screenshots' folder.
+    pub dir: Option<PathBuf>,
+    /// The biome's id.
+    pub biome: Option<String>,
+    /// The layout's id.
+    pub layout: Option<String>,
+    /// The geographies, comma separated.
+    pub geo: Option<String>,
+    /// The shape's id.
+    pub shape: Option<String>,
+    /// The map's side, metres.
+    pub size: Option<u32>,
+    /// The run's seed, over `[sim] seed`.
+    pub seed: Option<u64>,
+}
+
+impl MapArgs {
+    /// True when any pick or `--map` was given.
+    pub fn any(&self) -> bool {
+        *self != MapArgs::default()
+    }
 }
 
 impl Cli {
     /// How to call the game.
-    pub const USAGE: &'static str = "usage: rustline [--config <file>] [--smoke | --shot <file.png> | --collapse <folder> [--case <name>] | --squad <folder> | --mission <folder> | --fx <folder> | --ai <folder>]";
+    pub const USAGE: &'static str = "usage: rustline [--config <file>] [--smoke | --shot <file.png> | --collapse <folder> [--case <name>] | --squad <folder> | --mission <folder> | --fx <folder> | --ai <folder> | --map <folder>] [--biome <id>] [--layout <id>] [--geo <id>[,<id>]] [--shape <id>] [--size <m>] [--seed <n>]";
 
     /// Reads the arguments after the program name.
     pub fn parse(args: &[String]) -> Result<Self, String> {
-        let mut cli = Cli { config_path: None, smoke: false, shot: None, collapse: None, case: None, squad: None, mission: None, fx: None, ai: None };
+        let mut cli = Cli { config_path: None, smoke: false, shot: None, collapse: None, case: None, squad: None, mission: None, fx: None, ai: None, map: MapArgs::default() };
         let mut it = args.iter();
         while let Some(a) = it.next() {
             match a.as_str() {
@@ -54,10 +84,17 @@ impl Cli {
                 "--mission" => cli.mission = Some(it.next().ok_or("--mission needs a folder")?.into()),
                 "--fx" => cli.fx = Some(it.next().ok_or("--fx needs a folder")?.into()),
                 "--ai" => cli.ai = Some(it.next().ok_or("--ai needs a folder")?.into()),
+                "--map" => cli.map.dir = Some(it.next().ok_or("--map needs a folder")?.into()),
+                "--biome" => cli.map.biome = Some(it.next().ok_or("--biome needs a name")?.clone()),
+                "--layout" => cli.map.layout = Some(it.next().ok_or("--layout needs a name")?.clone()),
+                "--geo" => cli.map.geo = Some(it.next().ok_or("--geo needs a name")?.clone()),
+                "--shape" => cli.map.shape = Some(it.next().ok_or("--shape needs a name")?.clone()),
+                "--size" => cli.map.size = Some(it.next().ok_or("--size needs metres")?.parse().map_err(|_| "--size needs whole metres")?),
+                "--seed" => cli.map.seed = Some(it.next().ok_or("--seed needs a number")?.parse().map_err(|_| "--seed needs a whole number")?),
                 other => return Err(format!("unknown argument '{other}'")),
             }
         }
-        if u8::from(cli.smoke) + u8::from(cli.shot.is_some()) + u8::from(cli.collapse.is_some()) + u8::from(cli.squad.is_some()) + u8::from(cli.mission.is_some()) + u8::from(cli.fx.is_some()) + u8::from(cli.ai.is_some()) > 1 {
+        if u8::from(cli.smoke) + u8::from(cli.shot.is_some()) + u8::from(cli.collapse.is_some()) + u8::from(cli.squad.is_some()) + u8::from(cli.mission.is_some()) + u8::from(cli.fx.is_some()) + u8::from(cli.ai.is_some()) + u8::from(cli.map.dir.is_some()) > 1 {
             return Err("--smoke, --shot, --collapse, --squad, --mission, --fx and --ai are different runs: pick one".into());
         }
         if cli.case.is_some() && cli.collapse.is_none() {
@@ -130,6 +167,14 @@ pub enum RunMode {
         /// Frames waited after the last screenshot so the file is written.
         exit_after: u32,
     },
+    /// Shows the generated map from high up and from the start's corner, a screenshot of each into `dir`, and exits
+    /// `exit_after` frames later (porting phase 9).
+    Map {
+        /// The folder of the screenshots.
+        dir: PathBuf,
+        /// Frames waited after the last screenshot so the file is written.
+        exit_after: u32,
+    },
 }
 
 impl RunMode {
@@ -149,6 +194,9 @@ impl RunMode {
         }
         if let Some(dir) = &cli.ai {
             return RunMode::Ai { dir: dir.clone(), exit_after: run.shot_exit_frames };
+        }
+        if let Some(dir) = &cli.map.dir {
+            return RunMode::Map { dir: dir.clone(), exit_after: run.shot_exit_frames };
         }
         match (&cli.shot, cli.smoke) {
             (Some(path), _) => {
@@ -233,5 +281,16 @@ mod tests {
     #[test]
     fn smoke_and_shot_together_are_refused() {
         assert!(Cli::parse(&args(&["--smoke", "--shot", "a.png"])).is_err());
+    }
+
+    #[test]
+    fn map_takes_its_folder_and_picks() {
+        let cli = Cli::parse(&args(&["--map", "out", "--biome", "ice", "--geo", "river,hills", "--size", "224", "--seed", "7"])).unwrap();
+        assert_eq!(cli.map.dir, Some(PathBuf::from("out")));
+        assert_eq!((cli.map.biome.as_deref(), cli.map.geo.as_deref(), cli.map.size, cli.map.seed), (Some("ice"), Some("river,hills"), Some(224), Some(7)));
+        assert_eq!(RunMode::from_cli(&cli, &run_cfg()), RunMode::Map { dir: "out".into(), exit_after: run_cfg().shot_exit_frames });
+        assert!(Cli::parse(&args(&["--map", "out", "--ai", "x"])).is_err());
+        assert!(Cli::parse(&args(&["--size", "big"])).is_err());
+        assert!(Cli::parse(&args(&["--biome", "ash"])).unwrap().map.any());
     }
 }

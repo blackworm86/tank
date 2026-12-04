@@ -586,6 +586,28 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   - **Tempi**: oggi `--mission` misura circa 60 fps anche ad A2 (`82239c9` ricompilato a parte: 15,7 ms; ora 14,4 ms,
     entrambi in release, uno dopo l'altro), mentre `--ai` gira a 480-530 fps. Il limite viene dalla macchina in questa
     seduta, non da A3 né da D3; la misura vera della missione va rifatta a macchina libera.
+- **Fase 9a, le mappe grandi: geografie, forme, bacini** (2026-12-04, sessione "porting-mappe"; regole di
+  js/land.js, js/biomes.js e js/content/base/lands.js al commit **35266ce**). I resti di P1:
+  - le geografie (`src/world/geography.rs`): creste con i loro passi, fiume largo con due guadi, altipiani, colline
+    (solo col fiume); la più forte cambia il rilievo intorno, come `land(P)`;
+  - le forme: valle tra pareti di roccia e conca tra le montagne (`wallK`, con il loro livello di terrazza in più);
+  - i bacini (`src/world/basins.rs`, `wgBasins`): i laghi trovano il loro livello, gli avvallamenti larghi diventano
+    stagni (al massimo `pond_max`), le buche piccole si riempiono di terra;
+  - il preset del bioma e della zona (mesa, laghi, montagne, bosco) dalle voci nuove `biome.*` e `layout.*` di
+    `data/base/lands.toml`, con `geo.*` e `shape.*` e i nomi italiani in `locale/it.toml`; i numeri delle regole sono
+    quelli di `rules.world` (`[map]` del config, tutto da `data/`).
+  - La mappa del gioco e dei test resta la mappa di prova di P1 (`MapPick::test()`, stessa terra: lo prova un test).
+    Una mappa del JS si sceglie con `--biome --layout --geo --shape --size --seed`; `--map <cartella>` la fotografa
+    dall'alto e dall'angolo della partenza ed esce. La campagna le passerà il settore (`MapChoice`).
+  - Confronto col JS (prova livelli, deserto + creste + valle, seme 1955): pareti 14,5 m su un fondo di 9,8 m nel JS,
+    13,9 su 9,7 qui. Anche nel JS le pareti della valle stanno solo 4-5 m sopra il fondo: le terrazze le schiacciano.
+    La mappa non è la stessa del JS a parità di seme (il JS pesca altri numeri prima), le regole sì.
+  - Prova: suite `fast` verde (il test dei crolli su tre mappe è fallito una volta sotto il carico di quattro
+    sessioni e passa da solo); screenshot `production/qa/evidence/porting-mappe-a-geografie.png` e
+    `porting-mappe-a-confronto-js.png`. Tempi in release (macchina carica): la valle
+    da 224 m si genera in 354 ms, 61.650 mattoni, 63,3 MiB; la conca da 192 m in 295 ms, 44.890 mattoni, 46,1 MiB.
+    Frame medio 3,4-4,1 ms. Attenzione: 61.650 mattoni sono il 94 % di `brick_capacity` (65.536): con gli edifici e
+    gli alberi (9c, 9d) una mappa da 224 m non ci starà; servirà alzarla (128 MiB) o il direttore sceglierà.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre
