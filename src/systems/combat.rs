@@ -31,7 +31,7 @@ use serde::Deserialize;
 
 use super::{
     ai::{AiCfg, BandState, Contact, FlankPoint, Noise, NoiseKind, Part, Phase, Post, SupLevel, band_morale, flank_bearings, flank_score, cores, in_view, lead_wait, leashed, noticed, timed, to_world, wedge_slot},
-    infantry::{Gait, Infantry, InfantryCfg, RoleDef, Roe, Side, claim_spot},
+    infantry::{Gait, Infantry, InfantryCfg, RoleDef, Roe, Side, Squad, claim_spot},
     orders::{self, Task},
     pathing::{NavGrid, PathCfg},
     tank::{Tank, TankCfg, ang_diff},
@@ -870,6 +870,14 @@ impl Battle {
         }
     }
 
+    /// Whether our man `fi` of squad `q` (index `fs`) moves stealthily: afoot, of a squad on recon or of a stealthy
+    /// gait, and not firing within `fired_seen_s` (js squads.js `stealthy`).
+    fn stealthy(&self, r: &Rules, q: &Squad, fs: usize, fi: usize) -> bool {
+        let recon = self.quiet_squads.get(fs).copied().unwrap_or(false) || q.posture.gait() == Gait::Stealth;
+        let firing = self.fired.get(&(fs, fi)).is_some_and(|&ft| self.t - ft < r.combat.fired_seen_s);
+        recon && !firing && q.soldiers.get(fi).is_some_and(|m| m.afoot())
+    }
+
     /// The raiders' minds, each man every `think_s`.
     fn think(&mut self, r: &Rules, inf: &mut Infantry, tank: &Tank, tank_alive: bool, dt: f32) {
         let e = r.enemy;
@@ -884,7 +892,9 @@ impl Battle {
             for (mi, m) in s.soldiers.iter().enumerate().filter(|(_, m)| m.on_field()) {
                 let firing = self.fired.get(&(si, mi)).is_some_and(|&ft| self.t - ft < r.combat.fired_seen_s);
                 let quiet = !firing && m.afoot() && (recon || (m.crouch && !m.moving()));
-                let reach = if orders::lurking(s) { r.inf.ambush_reveal_m } else { f32::INFINITY };
+                // a stealthy man (on recon or of a stealthy squad, not firing) is seen only within ambush_reveal too
+                // (js bandai.js bandLook, unitstep.js:466, squads.js `stealthy`)
+                let reach = if orders::lurking(s) || (recon && !firing && m.afoot()) { r.inf.ambush_reveal_m } else { f32::INFINITY };
                 foes.push((Vec3::new(m.pos.x, m.y + r.combat.eye_m, m.pos.y), quiet, reach));
             }
         }
@@ -1408,7 +1418,10 @@ impl Battle {
                         let d = f.pos.distance(pos);
                         let k = if side == Side::Player && self.called.contains(&(fs, fi)) { c.callfire_k } else { 1.0 };
                         let out = watching.is_some_and(|sec| !sec.holds(f.pos) && d >= r.inf.sector_close_m);
-                        if d <= w.range_m && d * d * k < key && !out && sees(&inf.nav, eye, at) {
+                        // a raider does not see our man of an ambush set, or a stealthy one, beyond ambush_reveal
+                        // (js unitstep.js:466)
+                        let hid = side == Side::Raider && d > r.inf.ambush_reveal_m && (orders::lurking(q) || self.stealthy(r, q, fs, fi));
+                        if d <= w.range_m && !hid && d * d * k < key && !out && sees(&inf.nav, eye, at) {
                             key = d * d * k;
                             // a rider sits in the open (js unitstep.js:706)
                             let cover = if f.afoot() { inf.nav.cell_at(f.pos).map_or(0, |cell| inf.nav.cover_at(cell, Some((pos - f.pos).normalize_or_zero()), r.pc)) } else { 0 };

@@ -497,7 +497,7 @@ fn the_rabble_pins_then_charges() {
 }
 
 #[test]
-fn a_squad_on_recon_is_only_suspected_beyond_notice_k_and_seen_once_it_fires() {
+fn a_squad_on_recon_is_unseen_beyond_ambush_reveal_and_seen_once_it_fires() {
     // Arrange: our man standing ahead of the band, a metre beyond notice_k of its sight and within a rifle's reach,
     // his squad on recon.
     let cfg = shipped_config();
@@ -506,8 +506,10 @@ fn a_squad_on_recon_is_only_suspected_beyond_notice_k_and_seen_once_it_fires() {
     b.quiet_squads = vec![true, false];
     // Act
     run(&cfg, &mut inf, &mut b, &tank, 1.0);
-    // Assert: standing, but on recon he moves quietly (js squads.js stealthy): a glimpse, not a contact.
-    assert_eq!(b.bands[0].state, BandState::Suspicious, "a man on recon at {far} m");
+    // Assert: standing, but on recon he moves quietly (js squads.js stealthy): beyond ambush_reveal the band does not
+    // see him at all, not even a glimpse (js bandai.js bandLook).
+    assert!(far > cfg.infantry.ambush_reveal_m, "beyond ambush_reveal");
+    assert_eq!(b.bands[0].state, BandState::Calm, "a man on recon at {far} m");
 
     // Arrange: the same, but he fires on the band.
     let (mut inf, mut b, tank) = setup(&cfg, BAND[0] + Vec2::new(0.0, far));
@@ -590,9 +592,10 @@ fn a_squad_told_not_to_fire_never_fires_and_a_normal_one_does() {
 
 #[test]
 fn a_cautious_squad_answers_only_for_posture_memory_after_it_is_hit() {
-    // Arrange: our man 15 m from the band, Prudente, his weapon ready, tough enough to live through a few hits.
+    // Arrange: our man within ambush_reveal of the band (Prudente moves stealthily: farther the raiders would not
+    // see him), his weapon ready, tough enough to live through a few hits.
     let cfg = shipped_config();
-    let ours = BAND[0] + Vec2::new(0.0, 15.0);
+    let ours = BAND[0] + Vec2::new(0.0, cfg.infantry.ambush_reveal_m - 1.0);
     let (mut inf, mut b, tank) = setup(&cfg, ours);
     inf.squads[0].posture = Posture::Cautious;
     let me = &mut inf.squads[0].soldiers[0];
@@ -636,7 +639,7 @@ fn a_cautious_squad_answers_only_for_posture_memory_after_it_is_hit() {
 }
 
 #[test]
-fn a_squad_moving_stealthily_is_only_suspected_beyond_notice_k_as_one_on_recon() {
+fn a_squad_moving_stealthily_is_unseen_beyond_ambush_reveal_as_one_on_recon() {
     // Arrange: our man standing a metre beyond notice_k of the band's sight, his squad Prudente (Furtiva).
     let cfg = shipped_config();
     let far = cfg.ai.notice_k * cfg.ai.sight_m + 1.0;
@@ -644,8 +647,8 @@ fn a_squad_moving_stealthily_is_only_suspected_beyond_notice_k_as_one_on_recon()
     inf.squads[0].posture = Posture::Cautious;
     // Act
     run(&cfg, &mut inf, &mut b, &tank, 1.0);
-    // Assert: a stealthy man (js squads.js stealthy) is a glimpse, not a contact.
-    assert_eq!(b.bands[0].state, BandState::Suspicious, "a stealthy man at {far} m");
+    // Assert: a stealthy man (js squads.js stealthy) beyond ambush_reveal is not seen (js bandai.js bandLook).
+    assert_eq!(b.bands[0].state, BandState::Calm, "a stealthy man at {far} m");
 
     // Arrange: the same, Normale (Di corsa).
     let (mut inf, mut b, tank) = setup(&cfg, BAND[0] + Vec2::new(0.0, far));
@@ -672,4 +675,33 @@ fn a_cautious_squad_answers_after_a_vehicles_blast_hurts_one_of_its_men() {
     // Assert: hurt, he answers (js combat.js attackedT).
     assert!(inf.squads[0].soldiers[0].hp < 1e6, "the blast hurt him");
     assert!(answer.is_some(), "Prudente answers a blast as a round");
+}
+
+#[test]
+fn a_raider_does_not_fire_on_a_stealthy_man_beyond_ambush_reveal_until_he_fires() {
+    // Arrange: our man 15 m from the band (beyond ambush_reveal, within a rifle's reach), his squad on recon or not,
+    // his own weapon ready or kept cold; the raiders' weapons ready.
+    let cfg = shipped_config();
+    let d = 15.0;
+    assert!(d > cfg.infantry.ambush_reveal_m && d < cfg.role[0].range_m, "beyond ambush_reveal, in reach");
+    let raider_fires = |recon: bool, fires: bool| {
+        let (mut inf, mut b, tank) = setup(&cfg, BAND[0] + Vec2::new(0.0, d));
+        b.quiet_squads = vec![recon, false];
+        let me = &mut inf.squads[0].soldiers[0];
+        (me.cool, me.hp, me.max_hp) = (if fires { 0.0 } else { 1e9 }, 1e6, 1e6);
+        for m in &mut inf.squads[1].soldiers {
+            m.cool = 0.0;
+        }
+        let r = rules(&cfg);
+        (0..(1.0 / DT) as usize).any(|_| {
+            b.step(&r, &mut inf, &tank, None, DT);
+            b.tracers.iter().any(|t| t.side == Side::Raider)
+        })
+    };
+    // Act + Assert: on recon and silent, the raiders do not see him to fire (js unitstep.js:466).
+    assert!(!raider_fires(true, false), "a man on recon at {d} m is not fired on");
+    // Act + Assert: not on recon, he is fired on.
+    assert!(raider_fires(false, false), "a man not on recon at {d} m is fired on");
+    // Act + Assert: on recon but firing, he is seen and fired on (js squads.js stealthy: 3 s).
+    assert!(raider_fires(true, true), "a man on recon who fires is fired on");
 }
