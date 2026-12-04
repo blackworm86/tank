@@ -200,6 +200,9 @@ impl Plugin for InterfacePlugin {
             .init_resource::<HudError>()
             .init_resource::<minimap::MinimapImages>()
             .init_resource::<hud::HudWatch>()
+            .init_resource::<super::ordermenu::OrderMenu>()
+            .init_resource::<super::ordermenu::Following>()
+            .add_systems(Update, (super::ordermenu::follow_tank, super::ordermenu::auto_menu))
             .add_systems(Startup, (paint::load_fonts, paint::spawn_paint_root))
             .add_systems(Update, (setup_loadout, apply_loadout).chain())
             .add_systems(Update, (update_fog, hide_unseen_raiders.after(squad_view::draw_soldiers)).run_if(resource_exists::<Infantry>))
@@ -214,6 +217,7 @@ impl Plugin for InterfacePlugin {
                     hud::draw_panels.pipe(report),
                     minimap::draw_minimap_hud.pipe(report),
                     hud::draw_cards_and_log.pipe(report),
+                    super::ordermenu::draw_order_menu.pipe(report),
                     minimap::draw_sector_map.pipe(report),
                     tankscreen::draw_tank_screen.pipe(report),
                     workshop::draw_workshop.pipe(report),
