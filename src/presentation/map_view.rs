@@ -6,7 +6,9 @@
 //! With `RUSTLINE_CLOSEUPS="fattoria,chiesa,..."` the run then frames, one shot each, the first building zone of each
 //! name close up (porting phase 9e: the building-by-building comparison with the JS). A name `ostacolo:<id>` frames
 //! the first obstacle of that kind (`wreck`, `hay`, `dumpster`... as in data/base/obstacles.toml) from 10 m, and
-//! `ostacolo:<id>!` first destroys every obstacle within 20 m of it, so the shot shows what they leave.
+//! `ostacolo:<id>!` first destroys every obstacle within 20 m of it, so the shot shows what they leave. A zone name
+//! ending in `*` (`fattoria*`) first sets off blasts along the zone's south-east foot, so the shot shows the scorched
+//! ground and the soot on its walls (A4).
 
 use std::fs;
 
@@ -76,6 +78,51 @@ pub fn shoot_loading(
 fn obstacle_target(name: &str) -> Option<(&str, bool)> {
     let id = name.strip_prefix("ostacolo:")?;
     Some(id.strip_suffix('!').map_or((id, false), |id| (id, true)))
+}
+
+/// A close-up name's zone, and whether to scorch round it first (`*` at its end).
+fn zone_target(name: &str) -> (&str, bool) {
+    name.strip_suffix('*').map_or((name, false), |z| (z, true))
+}
+
+/// The blasts round a zone's south-east foot (its x and z high sides, metres `lo`..`hi`, ground `base`): one at each
+/// end and the middle of each side, 1.5 m out.
+fn scorch_points(lo: Vec3, hi: Vec3, base: f32) -> Vec<Vec3> {
+    let out = 1.5;
+    let mid = (lo + hi) * 0.5;
+    [Vec2::new(hi.x + out, lo.z), Vec2::new(hi.x + out, mid.z), Vec2::new(hi.x + out, hi.z + out), Vec2::new(mid.x, hi.z + out), Vec2::new(lo.x, hi.z + out)]
+        .into_iter()
+        .map(|p| Vec3::new(p.x, base, p.y))
+        .collect()
+}
+
+/// The map run's `<zone>*` close-ups: two blasts of 3 m on each of five points along the zone's south-east foot, once,
+/// as the close-up begins. A shot is taken as the next frame is drawn, so the close-up before this one may already show
+/// the burn: frame the clean view two close-ups earlier (`fattoria,chiesa,fattoria*`).
+pub fn scorch_for_closeup(
+    mode: Res<RunMode>,
+    st: Option<Res<MapRun>>,
+    map: Option<Res<VoxelMap>>,
+    mut done: Local<Vec<u8>>,
+    mut blasts: MessageWriter<crate::systems::Blast>,
+) {
+    let RunMode::Map { .. } = &*mode else { return };
+    let (Some(st), Some(map)) = (st, map) else { return };
+    if st.phase < 2 || done.contains(&st.phase) {
+        return;
+    }
+    done.push(st.phase);
+    let names = closeup_names();
+    let Some((zone, true)) = names.get(st.phase as usize - 2).map(|n| zone_target(n)) else { return };
+    let Some(z) = map.zones.iter().find(|z| z.name == zone) else { return };
+    let vm = map.voxel_m;
+    let v = |a: [i32; 3]| Vec3::new(a[0] as f32, a[1] as f32, a[2] as f32) * vm;
+    for at in scorch_points(v(z.lo), v(z.hi), z.base as f32 * vm) {
+        // two rounds on each point, as a short fight leaves it
+        for _ in 0..2 {
+            blasts.write(crate::systems::Blast { at, radius_m: 3.0, pierce: false });
+        }
+    }
 }
 
 /// The first obstacle of the kind `id`, in the order they were spawned (their ids).
@@ -151,7 +198,7 @@ pub fn place_map_camera(
     let names = closeup_names();
     let near = |n: &String| match obstacle_target(n) {
         Some((id, _)) => first_obstacle(obs.iter(), id).map(obstacle_view),
-        None => closeup_view(&map, n, cfg.camera.fov_deg.to_radians()),
+        None => closeup_view(&map, zone_target(n).0, cfg.camera.fov_deg.to_radians()),
     };
     if phase >= 2 && let Some(v) = names.get(phase as usize - 2).and_then(near) {
         for mut c in &mut cams {
@@ -226,8 +273,8 @@ pub fn drive_map_run(
             let names = closeup_names();
             let k = p as usize - 2;
             if k < names.len() {
-                if map.zones.iter().any(|z| z.name == names[k]) || obstacle_target(&names[k]).is_some() {
-                    let file = names[k].replace(' ', "_").replace(':', "-").replace('!', "-distrutto");
+                if map.zones.iter().any(|z| z.name == zone_target(&names[k]).0) || obstacle_target(&names[k]).is_some() {
+                    let file = names[k].replace(' ', "_").replace(':', "-").replace('!', "-distrutto").replace('*', "-bruciato");
                     shot(&mut commands, &format!("porting-mappe-{tag}-{file}.png"));
                 } else {
                     println!("rustline mappa: nessuna zona «{}»", names[k]);

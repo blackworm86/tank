@@ -1066,8 +1066,8 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   - **Scarti dal JS**: i rami per materiale del JS qui sono maschere, quindi ogni voxel costruito fa lo stesso lavoro
     (circa 110 hash a pixel, una volta per colpo del raggio). Il JS non scurisce i pezzi in caduta; qui un pezzo fuori
     da ogni zona prende il suolo del rilievo sotto di lui.
-  - **Non ancora**: l'edificio bruciato (A7, `S.burnt`) e la fuliggine sopra il terreno bruciacchiato (A4,
-    `struct_soot`). Il porting non ha ancora la mappa delle bruciature.
+  - **Il relitto bruciato (A7)** e **la fuliggine (A4)**: fatti il 2026-12-04, vedi le righe km-3/A7 e A4 qui
+    sotto.
   - **Prova**: 1 test unitario (il piede sulla fondazione nella zona e sul rilievo fuori, visto fallire su una
     versione rotta) e un doctest sui tag della tavolozza. Schermate dalla corsa `--map`, seme 1955:
     - `porting-v5-casa.png` (foresta, villaggi): l'intonaco staccato fino al mattone, le colature;
@@ -1182,6 +1182,22 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   modello prende quel fattore, con 8 gradi di bruciatura (`Prop::variant`). Correzione di parità: il Rust non
   faceva l'ultima estrazione di `fineCar` (quella di `S.burnt`), quindi dopo il primo relitto il resto della mappa
   estraeva diverso dal JS. Ora la fa. Schermata `porting-mappe-a7-relitto-bruciato.png`.
+- **A4, la fuliggine e il terreno bruciato** (2026-12-04; la sessione principale: "fallo tutto tu, comprese le righe
+  nello shader dei voxel"):
+  - **La mappa delle bruciature** (`src/world/scorch.rs`): un byte a metro, come `world.scorch` del JS. Ogni scoppio
+    che scava (il messaggio `Blast`) aggiunge 90 × (1 − d / (r + 1,2)) + 20 alle celle entro r + 1,2 m, fino a 255.
+  - **Sulla GPU**: una texture R8 a metro (binding 4). Si mandano solo le righe cambiate, dalla stessa coda dei
+    voxel.
+  - **Lo shader**:
+    - il terreno naturale, sulle facce in alto, va verso il nero bruciato (0,05; 0,045; 0,04) fino a 0,75, per
+      1,2 a unità (js/ground.js);
+    - ciò che è costruito, in coda alla tinta della V5, scurisce di min(`struct_soot`, sc × `struct_soot` × 1,6),
+      la metà da 6 m sopra il piede in su (js/structs.js meshStruct).
+  - **Scarto**: i ciuffi d'erba non bruciano ancora. Il JS li toglie e li scurisce dove il terreno è bruciato
+    (terrain.js), ma qui i ciuffi sono istanze fatte una volta alla nascita della mappa.
+  - **Prova**: 3 test unitari sulla mappa e un doctest. La corsa `--map` ha un primo piano `<zona>*`, che fa
+    scoppiare dieci colpi lungo il piede sud-est della zona. La schermata `porting-mappe-a4-fuliggine.png` mostra la
+    fattoria pulita a sinistra e bruciata a destra.
 - **P15 (c): i mezzi dell'Orda sparano** (porting campagna, 2026-12-04; il direttore: "Sì, tutto"). `src/horde/fire.rs`
   da unitstep.js `fire`, enemies.js `molotovFire`/`howitzerFire`, tank.js `launch`, combat.js `updateProjectiles`:
   ogni mezzo armato (`weapon.horde_*` in data/) sceglie il nemico più vicino che vede nella portata (il carro, i nostri

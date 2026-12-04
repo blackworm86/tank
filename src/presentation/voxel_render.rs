@@ -134,6 +134,8 @@ pub struct RenderCfg {
     pub struct_peel: f32,
     /// How faded and grey the colours are (data/ world.struct_dull).
     pub struct_dull: f32,
+    /// A4: how black a wall over scorched ground goes (data/ world.struct_soot, js/structs.js soot).
+    pub struct_soot: f32,
 }
 
 /// js/structs.js structWeatherShader `uBrick`: the brick that shows where the plaster has flaked off, sRGB.
@@ -189,6 +191,8 @@ pub struct VoxelParams {
     pub brick_under: Vec4,
     /// The dust on what faces up, linear (rgb).
     pub dust: Vec4,
+    /// A4, scorched ground: how black a wall over it goes (x, `struct_soot`), the scorch texture's texel in metres (y).
+    pub soot: Vec4,
 }
 
 /// The palette's tag (w) of a material (visual parity V5): `TAG_NATURAL` for natural ground; for what is built,
@@ -307,6 +311,9 @@ pub struct VoxelMaterial {
     /// Where the foot of what is built stands, metres, a texel each `FOOT_M` ([`foot_heights`], visual parity V5).
     #[texture(3, sample_type = "float", filterable = false)]
     pub foot: Handle<Image>,
+    /// How burnt the ground is, a texel a metre (A4, [`crate::world::scorch::Scorch`]), written by changed rows.
+    #[texture(4, sample_type = "float", filterable = false)]
+    pub scorch: Handle<Image>,
 }
 
 impl Material for VoxelMaterial {
@@ -459,6 +466,7 @@ pub fn voxel_params(map: &VoxelMap, cfg: &RenderCfg, ad: UVec3, lights: &Lights,
         weather: Vec4::new(cfg.struct_wear, cfg.struct_rust, cfg.struct_streak, cfg.struct_grime),
         weather_b: Vec4::new(cfg.struct_cellvar, cfg.struct_peel, cfg.struct_dull, FOOT_M),
         brick_under: linear_rgb(BRICK_UNDER).extend(0.0),
+        soot: Vec4::new(cfg.struct_soot, FOOT_M, 0.0, 0.0),
         dust: linear_rgb(DUST).extend(0.0),
     }
 }
@@ -520,8 +528,18 @@ pub fn spawn_world_view(
         TextureFormat::R32Float,
         RenderAssetUsages::RENDER_WORLD,
     ));
+    let burnt = crate::world::scorch::Scorch::new(fd.x, fd.y);
+    let scorch = images.add(Image::new(
+        Extent3d { width: fd.x, height: fd.y, depth_or_array_layers: 1 },
+        TextureDimension::D2,
+        burnt.cells.clone(),
+        TextureFormat::R8Unorm,
+        RenderAssetUsages::RENDER_WORLD,
+    ));
+    uploads.lock().scorch = Some(scorch.id());
+    commands.insert_resource(burnt);
     let params = voxel_params(&map, r, ad, &lights, cfg.relief.water_level_m as f32, fog);
-    let material = materials.add(VoxelMaterial { grid, atlas, params, foot });
+    let material = materials.add(VoxelMaterial { grid, atlas, params, foot, scorch });
     let size = Vec3::from_array(map.world.dims().map(|d| d as f32)) * map.voxel_m;
     commands.spawn((
         Mesh3d(meshes.add(Cuboid::from_size(size))),
@@ -639,6 +657,9 @@ pub struct Uploads {
     pub layers: VecDeque<(u32, Vec<u8>)>,
     /// The textures, once the world's view is spawned.
     pub textures: Option<VoxelTextures>,
+    /// The scorch texture (A4), and its rows changed and not yet written: the first row and their bytes.
+    pub scorch: Option<AssetId<Image>>,
+    pub scorch_rows: VecDeque<(u32, Vec<u8>)>,
     /// Most bricks written a frame (`[render] max_bricks_per_frame`).
     pub max_bricks_per_frame: usize,
     /// Bricks written in all, and the slowest frame's writes, ms (render thread).
@@ -705,10 +726,36 @@ pub fn queue_voxel_uploads(mut map: ResMut<VoxelMap>, uploads: Res<UploadQueue>)
     u.items.extend(items);
 }
 
+/// Main world, every frame: each blast that digs burns the ground round it (A4, js/world.js blastVoxels), and the rows
+/// it changed go to the queue.
+pub fn scorch_blasts(mut blasts: MessageReader<crate::systems::Blast>, scorch: Option<ResMut<crate::world::scorch::Scorch>>, uploads: Res<UploadQueue>) {
+    let Some(mut scorch) = scorch else {
+        blasts.clear();
+        return;
+    };
+    for b in blasts.read() {
+        scorch.burn(b.at.xz() / FOOT_M, b.radius_m / FOOT_M);
+    }
+    if let Some(rows) = scorch.take_rows() {
+        uploads.lock().scorch_rows.push_back(rows);
+    }
+}
+
 /// Render world (`RenderSystems::PrepareResources`): writes the queued cells into the two textures, each brick before
 /// its grid texel, so the grid never points at a brick the atlas does not hold yet.
 pub fn upload_voxels(uploads: Res<UploadQueue>, images: Res<RenderAssets<GpuImage>>, queue: Res<RenderQueue>) {
     let mut u = uploads.lock();
+    if let Some(scorch) = u.scorch.and_then(|id| images.get(id)) {
+        let w = scorch.texture.width();
+        while let Some((z, bytes)) = u.scorch_rows.pop_front() {
+            queue.write_texture(
+                TexelCopyTextureInfo { texture: &scorch.texture, mip_level: 0, origin: Origin3d { x: 0, y: z, z: 0 }, aspect: TextureAspect::All },
+                &bytes,
+                TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w), rows_per_image: None },
+                Extent3d { width: w, height: bytes.len() as u32 / w, depth_or_array_layers: 1 },
+            );
+        }
+    }
     if u.items.is_empty() && u.layers.is_empty() {
         return;
     }

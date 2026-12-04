@@ -110,6 +110,7 @@ impl Plugin for PresentationPlugin {
                     tank_view::show_shells,
                     tank_view::draw_sight,
                     pieces_view::draw_pieces,
+                    voxel_render::scorch_blasts,
                     voxel_render::queue_voxel_uploads,
                     voxel_render::follow_fog,
                     (camera::rts_control, camera::follow_tank, camera::rts_apply).chain(),
@@ -152,7 +153,7 @@ impl Plugin for PresentationPlugin {
         app.add_plugins(fx_view::FxViewPlugin);
         app.add_plugins(transport_view::TransportViewPlugin);
         app.add_systems(Last, map_view::drive_map_run)
-            .add_systems(Update, (map_view::destroy_for_closeup, map_view::shoot_loading))
+            .add_systems(Update, (map_view::destroy_for_closeup, map_view::scorch_for_closeup, map_view::shoot_loading))
             .add_systems(PostUpdate, map_view::place_map_camera.before(bevy::transform::TransformSystems::Propagate));
         if let Some(render) = app.get_sub_app_mut(RenderApp) {
             render
