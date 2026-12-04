@@ -32,7 +32,9 @@ pub struct VehicleModelPlugin;
 
 impl Plugin for VehicleModelPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<VehicleModels>().add_systems(Update, (load_vehicle_models, build_vehicle_models, fit_tank_model).chain());
+        app.init_resource::<VehicleModels>()
+            .add_systems(Update, (load_vehicle_models, build_vehicle_models, fit_tank_model).chain())
+            .add_systems(Update, rig_tank.after(fit_tank_model).after(super::tank_view::pose_tank_model));
     }
 }
 
@@ -72,6 +74,9 @@ pub struct Running {
     /// A shoe's length and the track's thickness.
     pub shoe: f32,
     pub thick: f32,
+    /// How far a road wheel's spring lets it ride up or down.
+    #[serde(default)]
+    pub travel: f32,
 }
 
 /// One side's track as a closed line of (z, y) points in the hull's frame, the wheels at rest (js/assets.js
@@ -110,7 +115,14 @@ pub fn track_path(r: &Running, wheels: &[Vec2], th: f32) -> Vec<Vec2> {
 /// The shoes laid evenly along a closed line, about `shoe` metres apart and at least 8 (js/assets.js rigLayTracks,
 /// still): each one's place (z, y) and its turn about the x axis.
 pub fn lay_shoes(pts: &[Vec2], shoe: f32) -> Vec<(Vec2, f32)> {
-    if pts.len() < 2 {
+    let tot: f32 = pts.windows(2).map(|p| p[0].distance(p[1])).sum();
+    lay_shoes_n(pts, ((tot / shoe.max(1e-3)).round() as usize).max(8), 0.0)
+}
+
+/// `n` shoes laid evenly along a closed line, moved on by `phase` metres (the ground the track has covered,
+/// js/assets.js rigLayTracks): a moving track keeps its shoes and slides them round.
+pub fn lay_shoes_n(pts: &[Vec2], n: usize, phase: f32) -> Vec<(Vec2, f32)> {
+    if pts.len() < 2 || n == 0 {
         return Vec::new();
     }
     let mut cum = vec![0.0];
@@ -118,12 +130,12 @@ pub fn lay_shoes(pts: &[Vec2], shoe: f32) -> Vec<(Vec2, f32)> {
         cum.push(cum[i - 1] + pts[i].distance(pts[i - 1]));
     }
     let tot = cum[cum.len() - 1];
-    let n = ((tot / shoe.max(1e-3)).round() as usize).max(8);
     let sp = tot / n as f32;
+    let ph = phase.rem_euclid(sp.max(1e-6));
     let mut j = 1;
     (0..n)
         .map(|i| {
-            let d = i as f32 * sp;
+            let d = i as f32 * sp + ph;
             while j < cum.len() - 1 && cum[j] < d {
                 j += 1;
             }
@@ -375,6 +387,7 @@ pub fn fit_tank_model(
             commands.entity(f).add_child(e);
         }
     }
+    let mut placed: HashMap<String, Entity> = HashMap::new();
     for (name, part) in &p.parts {
         if !shown(name, weapon) {
             continue;
@@ -383,23 +396,320 @@ pub fn fit_tank_model(
         if let Some(b) = mesh_of(part, part.at) {
             let e = commands.spawn(b).id();
             commands.entity(f).add_child(e);
+            placed.insert(name.clone(), e);
         }
     }
     // The two chains of shoes round each side's wheels.
+    let mut shoes: [Vec<Entity>; 2] = [Vec::new(), Vec::new()];
+    let th = p.running.as_ref().map_or(0.0, |r| (r.thick / 2.0).max(p.shoe_half));
     if let (Some(r), Some(shoe)) = (&p.running, p.parts.get("TRACK.SHOE").and_then(|s| s.mesh.clone())) {
-        let th = (r.thick / 2.0).max(p.shoe_half);
-        for (side, tag) in [(1.0, "WHEEL.L."), (-1.0, "WHEEL.R.")] {
+        for (k, (side, tag)) in [(1.0, "WHEEL.L."), (-1.0, "WHEEL.R.")].into_iter().enumerate() {
             let wheels: Vec<Vec2> = p.parts.iter().filter(|(n, _)| n.starts_with(tag)).map(|(_, w)| Vec2::new(w.at.translation.z, w.at.translation.y)).collect();
             for (at, turn) in lay_shoes(&track_path(r, &wheels, th), r.shoe) {
                 let e = commands
                     .spawn((Mesh3d(shoe.clone()), MeshMaterial3d(mat.clone()), Transform::from_xyz(side * r.track_x, at.y, at.x).with_rotation(Quat::from_rotation_x(turn))))
                     .id();
                 commands.entity(hull).add_child(e);
+                shoes[k].push(e);
             }
         }
     }
-    commands.entity(root).insert(ModelFitted);
+    // The rig: what moves with the ground and the driving (js/assets.js makeAssetVehicle's rig).
+    let side_of = |n: &str| if n.contains(".L") { 1.0 } else { -1.0 };
+    let pick = |pre: &str| -> Vec<(String, Entity)> { placed.iter().filter(|(n, _)| n.starts_with(pre)).map(|(n, e)| (n.clone(), *e)).collect() };
+    let running = p.running.clone().unwrap_or_default();
+    let wheels = pick("WHEEL.")
+        .into_iter()
+        .map(|(n, e)| Wheel { e, side: side_of(&n), rest: p.parts[&n].at, r: running.wheel_r, off: 0.0, spin: 0.0 })
+        .collect();
+    let gears = pick("SPROCKET.")
+        .into_iter()
+        .map(|(n, e)| (n, e, running.sprocket[2]))
+        .chain(pick("IDLER.").into_iter().map(|(n, e)| (n, e, running.idler[2])))
+        .map(|(n, e, r)| Wheel { e, side: side_of(&n), rest: p.parts[&n].at, r, off: 0.0, spin: 0.0 })
+        .collect();
+    let ants = pick("ANT.").into_iter().map(|(n, e)| Ant { e, rest: p.parts[&n].at, t: Vec2::ZERO, v: Vec2::ZERO }).collect();
+    let debris = pick("DEBRIS.").into_iter().map(|(n, e)| (e, p.parts[&n].at)).collect();
+    commands.entity(root).insert((
+        ModelFitted,
+        TankRig {
+            hull,
+            turret,
+            turret_at: Transform::from_translation(ttr.translation).with_scale(ttr.scale),
+            running,
+            th,
+            wheels,
+            gears,
+            shoes,
+            phase: [0.0; 2],
+            ants,
+            debris,
+            prev: None,
+            adj: None,
+            vl: 0.0,
+            recoil: 0.0,
+            blast: None,
+        },
+    ));
     let _ = gun;
+}
+
+/// A wheel of the rig: its entity, side (1 left, -1 right), place at rest, radius, how far its spring has it off its
+/// rest, and how far it has turned.
+pub struct Wheel {
+    pub e: Entity,
+    pub side: f32,
+    pub rest: Transform,
+    pub r: f32,
+    pub off: f32,
+    pub spin: f32,
+}
+
+/// An aerial: its entity, place at rest, its sway (about x and z) and the sway's speed.
+pub struct Ant {
+    pub e: Entity,
+    pub rest: Transform,
+    pub t: Vec2,
+    pub v: Vec2,
+}
+
+/// A piece thrown by the blast: where it is in its parent's frame, how it turns, its speed and spin, and whether it
+/// has landed.
+pub struct Fly {
+    pub e: Entity,
+    pub at: Transform,
+    pub v: Vec3,
+    pub w: Vec3,
+    pub rest: bool,
+    /// On the hull's frame (debris) or the tank's (the turret).
+    pub on_hull: bool,
+}
+
+/// The tank's moving parts (js/assets.js rigUpdate, rigBlast): the hull settling on its wheels, the wheels turning,
+/// the track sliding round them, the aerials swaying, and in the blast the turret and the loose pieces flying off.
+#[derive(Component)]
+pub struct TankRig {
+    pub hull: Entity,
+    pub turret: Entity,
+    pub turret_at: Transform,
+    pub running: Running,
+    pub th: f32,
+    pub wheels: Vec<Wheel>,
+    pub gears: Vec<Wheel>,
+    pub shoes: [Vec<Entity>; 2],
+    /// The ground each side's track has covered (m), for its shoes' places.
+    pub phase: [f32; 2],
+    pub ants: Vec<Ant>,
+    pub debris: Vec<(Entity, Transform)>,
+    /// Last frame's place and heading.
+    pub prev: Option<(Vec2, f32)>,
+    /// The hull's lift, pitch and roll on its wheels (a, b, c of rigUpdate), eased.
+    pub adj: Option<Vec3>,
+    /// Last frame's forward speed and the gun's recoil, for the aerials' push.
+    pub vl: f32,
+    pub recoil: f32,
+    pub blast: Option<Vec<Fly>>,
+}
+
+// js/assets.js rigUpdate and rigBlast's own numbers.
+/// Per second, how fast the hull's lift, pitch and roll follow the ground, and a wheel its spring.
+const SETTLE_RATE: f32 = 12.0;
+const WHEEL_RATE: f32 = 14.0;
+/// The most the hull pitches or rolls on its wheels (as a slope), and its lift's range (hull units).
+const TILT_MAX: f32 = 0.25;
+const LIFT_MIN: f32 = -0.3;
+const LIFT_MAX: f32 = 0.8;
+/// An aerial: its spring, its damping, the gun's kick, and how far speeding up and turning push it.
+const ANT_SPRING: f32 = 70.0;
+const ANT_DAMP: f32 = 4.5;
+const ANT_KICK: f32 = -4.0;
+const ANT_ACC_K: f32 = 0.025;
+const ANT_TURN_K: f32 = 0.02;
+/// The blast: gravity, a piece lands this far over the ground; the turret's and the debris' throw (up, spread) and spin.
+const GRAVITY: f32 = 9.8;
+const LAND_M: f32 = 0.15;
+const TURRET_THROW: (f32, f32) = (9.0, 4.0);
+const DEBRIS_THROW: (f32, f32) = (6.0, 7.0);
+const SPIN: Vec3 = Vec3::new(7.0, 5.0, 7.0);
+
+/// Each frame, after the tank is placed: the hull settles on its wheels, the wheels turn with the ground they cover,
+/// the track slides round them, the aerials sway with the speeding up, the turning and the gun's kick (js/assets.js
+/// rigUpdate). When the tank is lost, the turret is thrown (`turret_toss` of the times) and the loose pieces fly, fall
+/// and land (rigBlast).
+#[allow(clippy::too_many_arguments)]
+pub fn rig_tank(
+    cfg: Res<GameConfig>,
+    time: Res<Time>,
+    map: Option<Res<crate::world::VoxelMap>>,
+    battle: Option<Res<crate::systems::combat::Battle>>,
+    guns: Query<&crate::systems::gunnery::Gun>,
+    mut rigs: Query<(&Transform, &mut TankRig), With<TankModel>>,
+    mut parts: Query<&mut Transform, Without<TankRig>>,
+) {
+    let Some(map) = map else { return };
+    let dt = time.delta_secs().clamp(0.0, 0.05);
+    let s = cfg.tank_model.model_scale.max(1e-3);
+    for (root, mut rig) in &mut rigs {
+        let rig = &mut *rig;
+        let ground = |p: Vec3| map.height_at(p.x, p.z);
+        if battle.as_ref().is_some_and(|b| b.tank_hp <= 0.0) {
+            blast(rig, root, &ground, dt, s, cfg.tank_model.turret_toss, &mut parts);
+            continue;
+        }
+        let fwd = root.rotation * Vec3::Z;
+        let heading = fwd.x.atan2(fwd.z);
+        let pos = Vec2::new(root.translation.x, root.translation.z);
+        let (mut df, mut dh) = (0.0, 0.0);
+        if let Some((pp, ph)) = rig.prev {
+            df = ((pos.x - pp.x) * heading.sin() + (pos.y - pp.y) * heading.cos()) / s;
+            dh = crate::systems::tank::ang_diff(ph, heading);
+            if df.abs() > 3.0 {
+                (df, dh) = (0.0, 0.0); // a jump (a new map), not driving
+            }
+        }
+        rig.prev = Some((pos, heading));
+        let r = rig.running.clone();
+        // The left track (+x) covers less ground in a left turn.
+        let dist = [df - dh * r.track_x, df + dh * r.track_x];
+        // What each road wheel needs to touch the ground (hull units), a plane through those needs (lift, pitch, roll),
+        // and whatever the springs cannot take lifts the whole hull.
+        let base = Transform { translation: root.translation, rotation: root.rotation, scale: Vec3::ONE };
+        let need: Vec<f32> = rig
+            .wheels
+            .iter()
+            .map(|w| {
+                let p = base.transform_point(w.rest.translation * s);
+                (ground(p) + (w.r + 2.0 * rig.th) * s - p.y) / s
+            })
+            .collect();
+        let n = rig.wheels.len().max(1) as f32;
+        let zm = rig.wheels.iter().map(|w| w.rest.translation.z).sum::<f32>() / n;
+        let nm = need.iter().sum::<f32>() / n;
+        let (mut sb, mut sbz, mut sc, mut scx) = (0.0, 0.0, 0.0, 0.0);
+        for (w, nd) in rig.wheels.iter().zip(&need) {
+            let (dz, x) = (w.rest.translation.z - zm, w.rest.translation.x);
+            sb += nd * dz;
+            sbz += dz * dz;
+            sc += nd * x;
+            scx += x * x;
+        }
+        let b = if sbz > 0.0 { sb / sbz } else { 0.0 }.clamp(-TILT_MAX, TILT_MAX);
+        let c = if scx > 0.0 { sc / scx } else { 0.0 }.clamp(-TILT_MAX, TILT_MAX);
+        let mut a = nm - b * zm;
+        for (w, nd) in rig.wheels.iter().zip(&need) {
+            a = a.max(nd - b * w.rest.translation.z - c * w.rest.translation.x - r.travel);
+        }
+        let want = Vec3::new(a.clamp(LIFT_MIN, LIFT_MAX), b, c);
+        let adj = rig.adj.get_or_insert(want);
+        *adj += (want - *adj) * (dt * SETTLE_RATE).min(1.0);
+        let adj = *adj;
+        if let Ok(mut h) = parts.get_mut(rig.hull) {
+            h.translation.y = adj.x * s;
+            h.rotation = Quat::from_rotation_x(-adj.y.atan()) * Quat::from_rotation_z(adj.z.atan());
+        }
+        let kw = (dt * WHEEL_RATE).min(1.0);
+        let track = |side: f32| dist[if side > 0.0 { 0 } else { 1 }];
+        for (w, nd) in rig.wheels.iter_mut().zip(&need) {
+            let tgt = (nd - adj.x - adj.y * w.rest.translation.z - adj.z * w.rest.translation.x).clamp(-r.travel, r.travel);
+            w.off += (tgt - w.off) * kw;
+            w.spin += track(w.side) / w.r.max(1e-3);
+            if let Ok(mut t) = parts.get_mut(w.e) {
+                t.translation = w.rest.translation + Vec3::Y * w.off;
+                t.rotation = w.rest.rotation * Quat::from_rotation_x(w.spin);
+            }
+        }
+        for g in &mut rig.gears {
+            g.spin += track(g.side) / g.r.max(1e-3);
+            if let Ok(mut t) = parts.get_mut(g.e) {
+                t.rotation = g.rest.rotation * Quat::from_rotation_x(g.spin);
+            }
+        }
+        // The shoes slide round each side's line, the line over the wheels as their springs have them.
+        rig.phase[0] -= dist[0];
+        rig.phase[1] -= dist[1];
+        for (k, side) in [1.0f32, -1.0].into_iter().enumerate() {
+            let ws: Vec<Vec2> = rig.wheels.iter().filter(|w| w.side == side).map(|w| Vec2::new(w.rest.translation.z, w.rest.translation.y + w.off)).collect();
+            let laid = lay_shoes_n(&track_path(&r, &ws, rig.th), rig.shoes[k].len(), rig.phase[k]);
+            for (e, (at, turn)) in rig.shoes[k].iter().zip(laid) {
+                if let Ok(mut t) = parts.get_mut(*e) {
+                    t.translation = Vec3::new(side * r.track_x, at.y, at.x);
+                    t.rotation = Quat::from_rotation_x(turn);
+                }
+            }
+        }
+        // The aerials: a damped spring pushed by the speeding up, the turning, and the gun's kick.
+        if dt > 0.0 {
+            let vl = df / dt;
+            let acc = (vl - rig.vl) / dt;
+            let turn = dh / dt * vl;
+            rig.vl = vl;
+            let recoil = guns.iter().next().map_or(0.0, |g| g.recoil);
+            let kick = if recoil > rig.recoil + 0.2 { ANT_KICK } else { 0.0 };
+            rig.recoil = recoil;
+            let push = Vec2::new((-acc * ANT_ACC_K).clamp(-0.5, 0.5), (turn * ANT_TURN_K).clamp(-0.4, 0.4));
+            for an in &mut rig.ants {
+                an.v += (-(an.t - push) * ANT_SPRING - an.v * ANT_DAMP) * dt + Vec2::new(kick, 0.0);
+                an.t += an.v * dt;
+                if let Ok(mut t) = parts.get_mut(an.e) {
+                    t.rotation = an.rest.rotation * Quat::from_euler(EulerRot::XYZ, an.t.x, 0.0, an.t.y);
+                }
+            }
+        }
+    }
+}
+
+/// The tank blows up (js/assets.js rigBlast): once, the turret thrown with chance `toss` and the loose pieces with it,
+/// each with its own push and spin from a sequence fixed by where the tank stood; then they fly, fall and land.
+fn blast(rig: &mut TankRig, root: &Transform, ground: &dyn Fn(Vec3) -> f32, dt: f32, s: f32, toss: f32, parts: &mut Query<&mut Transform, Without<TankRig>>) {
+    if rig.blast.is_none() {
+        // splitmix64 over where the tank stood: the same blast for the same place.
+        let mut seed = ((root.translation.x.to_bits() as u64) << 32) ^ root.translation.z.to_bits() as u64;
+        let mut rnd = move || {
+            seed = seed.wrapping_add(0x9e37_79b9_7f4a_7c15);
+            let mut z = seed;
+            z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+            ((z ^ (z >> 31)) >> 40) as f32 / (1u64 << 24) as f32
+        };
+        let throw = |e: Entity, at: Transform, (up, spread): (f32, f32), on_hull: bool, rnd: &mut dyn FnMut() -> f32| Fly {
+            e,
+            at,
+            v: Vec3::new((rnd() - 0.5) * spread, up * (0.7 + rnd() * 0.5), (rnd() - 0.5) * spread),
+            w: Vec3::new(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5) * SPIN,
+            rest: false,
+            on_hull,
+        };
+        let mut fly = Vec::new();
+        if rnd() < toss {
+            let at = parts.get(rig.turret).map_or(rig.turret_at, |t| *t);
+            fly.push(throw(rig.turret, at, TURRET_THROW, false, &mut rnd));
+        }
+        for &(e, at) in &rig.debris {
+            fly.push(throw(e, at, DEBRIS_THROW, true, &mut rnd));
+        }
+        rig.blast = Some(fly);
+        if let Ok(mut h) = parts.get_mut(rig.hull) {
+            h.translation.y = 0.0;
+            h.rotation = Quat::IDENTITY;
+        }
+    }
+    let Some(fly) = rig.blast.as_mut() else { return };
+    for f in fly.iter_mut() {
+        if !f.rest {
+            f.v.y -= GRAVITY * dt;
+            f.at.translation += f.v * dt;
+            f.at.rotation *= Quat::from_euler(EulerRot::XYZ, f.w.x * dt, f.w.y * dt, f.w.z * dt);
+            let world = root.transform_point(if f.on_hull { f.at.translation * s } else { f.at.translation });
+            let g = ground(world) + LAND_M;
+            if world.y < g && f.v.y < 0.0 {
+                f.at.translation.y += (g - world.y) / if f.on_hull { s } else { 1.0 };
+                f.rest = true;
+            }
+        }
+        if let Ok(mut t) = parts.get_mut(f.e) {
+            *t = f.at;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -442,7 +752,7 @@ mod tests {
 
     /// The light hull's running gear (light_cmd.glb's HULL extra).
     fn light() -> (Running, Vec<Vec2>) {
-        let r = Running { wheel_r: 0.3, track_x: 1.12, sprocket: [2.12, 0.66, 0.27], idler: [-2.06, 0.62, 0.26], shoe: 0.2, thick: 0.06 };
+        let r = Running { wheel_r: 0.3, track_x: 1.12, sprocket: [2.12, 0.66, 0.27], idler: [-2.06, 0.62, 0.26], shoe: 0.2, thick: 0.06, travel: 0.14 };
         (r, [-1.4, -0.7, 0.0, 0.7, 1.4].map(|z| Vec2::new(z, 0.36)).to_vec())
     }
 
@@ -471,5 +781,20 @@ mod tests {
         assert!(turn(1) < 0.2 || turn(1) > 2.0 * PI - 0.2, "{}", turn(1));
         let under = shoes.iter().position(|s| (s.0.y - (0.36 - 0.3 - 0.03)).abs() < 1e-4).expect("a shoe under the wheels");
         assert!((turn(under) - PI).abs() < 0.2, "{}", turn(under));
+    }
+
+    #[test]
+    fn a_moving_track_slides_its_shoes_along_the_line_and_keeps_their_count() {
+        let (r, w) = light();
+        let pts = track_path(&r, &w, 0.03);
+        let still = lay_shoes_n(&pts, 60, 0.0);
+        let moved = lay_shoes_n(&pts, 60, 0.05);
+        assert_eq!(moved.len(), 60);
+        // The first shoe sits on the top run going back (toward -z): 5 cm of phase carry it 5 cm back.
+        assert!((still[0].0.x - moved[0].0.x - 0.05).abs() < 1e-4, "{:?} -> {:?}", still[0].0, moved[0].0);
+        // A whole shoe's spacing of phase brings the chain back to where it was.
+        let tot: f32 = pts.windows(2).map(|p| p[0].distance(p[1])).sum();
+        let round = lay_shoes_n(&pts, 60, tot / 60.0);
+        assert!(round.iter().zip(&still).all(|(a, b)| a.0.distance(b.0) < 1e-3));
     }
 }
