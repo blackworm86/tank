@@ -21,8 +21,12 @@ use crate::{
     config::GameConfig,
     core::{FrameStats, RunMode},
     systems::{
+        combat::Battle,
+        garrison::{self, Buildings},
         hittable::{Destroyed, Hittable},
+        infantry::Infantry,
         obstacles::{Obstacle, end_now, kind_id},
+        orders::Task,
     },
     world::{MapLand, VoxelMap},
 };
@@ -102,6 +106,73 @@ pub fn fire_for_closeup(
     let Some((id, _)) = obstacle_target(name) else { return };
     let Some(at) = first_obstacle(obs.iter(), id) else { return };
     fires.ground(&map, &cfg.fire, at.x + 0.5, at.z + 0.5, 0);
+}
+
+/// The close-up that shows a building held: the tank's squad put inside the house nearest it.
+const GARRISON_SHOT: &str = "presidio";
+
+/// The house the `presidio` close-up frames: the one nearest the tank's squad that takes three men or more.
+fn garrison_house(bl: &Buildings, inf: &Infantry) -> Option<usize> {
+    let c = inf.squads.first()?.soldiers.iter().map(|m| m.pos).sum::<Vec2>() / inf.squads.first()?.soldiers.len().max(1) as f32;
+    (0..bl.list.len()).filter(|&b| bl.list[b].cap >= 3).min_by(|&a, &b| bl.list[a].centre().distance(c).total_cmp(&bl.list[b].centre().distance(c)))
+}
+
+/// The map run's `presidio` close-up (the garrison's evidence): the tank's squad put inside the house nearest it,
+/// each at his place, the squad picked so its card says so; once, as the close-up begins.
+#[allow(clippy::too_many_arguments)]
+pub fn garrison_for_closeup(
+    mode: Res<RunMode>,
+    st: Option<Res<MapRun>>,
+    cfg: Res<GameConfig>,
+    map: Option<Res<VoxelMap>>,
+    bl: Option<ResMut<Buildings>>,
+    inf: Option<ResMut<Infantry>>,
+    battle: Option<Res<Battle>>,
+    mut done: Local<Vec<u8>>,
+) {
+    let RunMode::Map { .. } = &*mode else { return };
+    let (Some(st), Some(map), Some(mut bl), Some(mut inf)) = (st, map, bl, inf) else { return };
+    if st.phase < 2 || done.contains(&st.phase) || closeup_names().get(st.phase as usize - 2).is_none_or(|n| n != GARRISON_SHOT) {
+        return;
+    }
+    done.push(st.phase);
+    let Some(b) = garrison_house(&bl, &inf).filter(|_| !matches!(inf.squads[0].task, Task::Garrisoned { .. })) else { return };
+    let none = Battle::new(&cfg.combat, 1);
+    let battle = battle.as_deref().unwrap_or(&none);
+    let hp: Vec<f32> = inf.squads[0].soldiers.iter().map(|m| m.hp).collect();
+    for i in 0..inf.squads[0].soldiers.len() {
+        if inf.squads[0].soldiers[i].afoot() {
+            garrison::enter(&mut inf, &mut bl, &map, &cfg, battle, b, (0, i));
+        }
+    }
+    inf.squads[0].task = Task::Garrisoned { b };
+    inf.pick(Some(0), false);
+    println!("rustline presidio: integrità prima {hp:?}");
+    let h = &bl.list[b];
+    println!(
+        "rustline presidio: {} dentro l'edificio {b} ({}x{} m da {} {}, {}/{}), ai piani {:?}, a {:?}",
+        h.occ.len(),
+        h.w,
+        h.d,
+        h.x0,
+        h.z0,
+        h.occ.len(),
+        h.cap,
+        inf.squads[0].soldiers.iter().map(|m| m.y - h.g).collect::<Vec<_>>(),
+        inf.squads[0].soldiers.iter().map(|m| m.pos).collect::<Vec<_>>()
+    );
+}
+
+/// The close view of the house the `presidio` close-up frames: from the south-east, 40 degrees down.
+fn garrison_view(bl: &Buildings, inf: &Infantry, fov: f32) -> Option<Transform> {
+    let h = &bl.list[garrison_house(bl, inf)?];
+    let lo = Vec3::new(h.x0 as f32, h.g, h.z0 as f32);
+    let hi = Vec3::new((h.x0 + h.w) as f32, h.g + h.h, (h.z0 + h.d) as f32);
+    let (c, r) = ((lo + hi) * 0.5, (hi - lo).length() * 0.5 + 3.0);
+    let d = r / (fov / 2.0).tan() + 4.0;
+    let pitch = 40f32.to_radians();
+    let dir = Vec3::new(pitch.cos() * std::f32::consts::FRAC_1_SQRT_2, pitch.sin(), pitch.cos() * std::f32::consts::FRAC_1_SQRT_2);
+    Some(Transform::from_translation(c + dir * d).looking_at(c, Vec3::Y))
 }
 
 /// A close-up name's zone, and whether to scorch round it first (`*` at its end).
@@ -203,6 +274,7 @@ fn closeup_view(map: &VoxelMap, name: &str, fov: f32) -> Option<Transform> {
 }
 
 /// The map run's view on the camera (PostUpdate, before the transforms propagate).
+#[allow(clippy::too_many_arguments)]
 pub fn place_map_camera(
     mode: Res<RunMode>,
     cfg: Res<GameConfig>,
@@ -211,6 +283,7 @@ pub fn place_map_camera(
     land: Option<Res<MapLand>>,
     obs: Query<(&Hittable, &Obstacle)>,
     mut cams: Query<&mut Transform, With<Camera3d>>,
+    (bl, inf): (Option<Res<Buildings>>, Option<Res<Infantry>>),
 ) {
     let RunMode::Map { .. } = &*mode else { return };
     let (Some(map), Some(land)) = (map, land) else { return };
@@ -222,6 +295,7 @@ pub fn place_map_camera(
     let names = closeup_names();
     let near = |n: &String| match obstacle_target(n) {
         Some((id, _)) => first_obstacle(obs.iter(), id).map(obstacle_view),
+        None if n == GARRISON_SHOT => garrison_view(bl.as_deref()?, inf.as_deref()?, fov),
         None => closeup_view(&map, zone_target(n).0, cfg.camera.fov_deg.to_radians()),
     };
     if phase >= 2 && let Some(v) = names.get(phase as usize - 2).and_then(near) {
@@ -297,7 +371,7 @@ pub fn drive_map_run(
             let names = closeup_names();
             let k = p as usize - 2;
             if k < names.len() {
-                if map.zones.iter().any(|z| z.name == zone_target(&names[k]).0) || obstacle_target(&names[k]).is_some() {
+                if map.zones.iter().any(|z| z.name == zone_target(&names[k]).0) || obstacle_target(&names[k]).is_some() || names[k] == GARRISON_SHOT {
                     let file = names[k].replace(' ', "_").replace(':', "-").replace('!', "-distrutto").replace('*', "-bruciato").replace('~', "-in-fiamme");
                     shot(&mut commands, &format!("porting-mappe-{tag}-{file}.png"));
                 } else {

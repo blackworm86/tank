@@ -88,6 +88,9 @@ pub struct NavGrid {
     gens: Vec<u32>,
     /// Smoke clouds nobody sees through, centre and radius, metres ([`crate::systems::active`]; js `smokeBlocks`).
     pub smokes: Vec<(Vec2, f32)>,
+    /// The building each cell stands in, its index + 1 (0 none; empty until [`crate::systems::garrison`] sets it): a
+    /// line of sight from inside one goes through its walls, as from its windows (js entities.js `lineClearPast`).
+    pub bld: Vec<u16>,
 }
 
 impl NavGrid {
@@ -106,6 +109,7 @@ impl NavGrid {
             k,
             gens: map.world.col_gen().to_vec(),
             smokes: Vec::new(),
+            bld: Vec::new(),
         };
         g.read(map, cfg, [0, 0], n);
         g
@@ -114,7 +118,7 @@ impl NavGrid {
     /// A flat, dry grid of `n` x `n` cells of `cell_m` metres, 1 m high, bare ground: for tests and tools. It follows
     /// no map ([`Self::refresh`] does nothing).
     pub fn flat(n: usize, cell_m: f32) -> Self {
-        Self { n: [n, n], cell_m, top: vec![1.0; n * n], water: vec![0.0; n * n], made: vec![TOP_GROUND; n * n], k: 1, gens: Vec::new(), smokes: Vec::new() }
+        Self { n: [n, n], cell_m, top: vec![1.0; n * n], water: vec![0.0; n * n], made: vec![TOP_GROUND; n * n], k: 1, gens: Vec::new(), smokes: Vec::new(), bld: Vec::new() }
     }
 
     /// Reads the cells [lo, hi) from the map.
@@ -240,6 +244,11 @@ impl NavGrid {
     }
 
     /// The cell under (x, z) metres, `None` off the grid.
+    /// The building cell `c` stands in, its index + 1 (0 none).
+    pub fn bld_at(&self, c: IVec2) -> u16 {
+        self.bld.get(c.x as usize + self.n[0] * c.y as usize).copied().unwrap_or(0)
+    }
+
     pub fn cell_at(&self, p: Vec2) -> Option<IVec2> {
         let c = (p / self.cell_m).floor().as_ivec2();
         self.inside(c).then_some(c)

@@ -1607,6 +1607,41 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   l'upkeep, il controllo dei ruoli senz'arma (config.rs), le carte, i numeri e il pallino (hud.rs). Prova: in
   `tests/orders.rs` un test (niente carta, niente scelta, niente ordini), visto fallire senza i filtri; la corsa
   `RUSTLINE_AUTO_MISSION=escort` (`porting-campagna-scorta.png`, `-scorta-uscita.png`).
+- **Il presidio degli edifici** (porting mappe, 2026-12-04; il coordinatore: l'ultimo pezzo grande; il direttore all'inizio:
+  "i soldati devono poter entrare negli edifici"). Dal JS @`35266ce`: js/systems/garrison.js, squads.js
+  `orderGarrison`, `enterBuilding`, `exitBuilding`, `leaveBuilding`, `checkBuildings`, tactics.js `raiderRole`, world.js
+  `registerBuilding`, `buildingWalls`, entities.js `lineClearPast`, ordermenu.js. Tutto in `src/systems/garrison.rs`,
+  i numeri in `[infantry.garrison]` da `data/` (`squads.bld_*`, `cqb_*`, `flash_*`, `garrison_*`, `jobs.bld_*`,
+  `tactics.hpref_*`, `h_off`, `h_steep`, `foe_bld_*`, `order_walk_max`).
+  - **Le case**: quelle che la mappa registra (35 nei villaggi del seme 1955), con la porta, il punto fuori dalla porta
+    (1,6 m), un posto per ogni cella dentro i muri, al massimo `garrison_cap` 6 uomini, i muri in piedi all'inizio. La
+    griglia sa di chi è ogni cella (`NavGrid::bld`): chi sta dentro vede e spara attraverso i muri, come dalle finestre,
+    e i muri nascondono lo stesso ciò che c'è dietro a chi sta fuori (`sees`).
+  - **Le nostre squadre**: clic destro su una casa, o "Entra nell'edificio (n/cap)" nel menu. Vanno alla porta, entrano
+    uno per uno e prendono il posto migliore: verso il nemico, con una linea di tiro, all'altezza del mestiere (il
+    cecchino in alto, la mitragliatrice in basso; i piani e un tetto piano contano). Da dentro mirano meglio (`bld_acc`),
+    sono più difficili da colpire (`bld_cover`) e di un proiettile prendono il 70 % (`bld_taken`); ogni 3 s cambiano
+    posto. Escono con "Esci dall'edificio" (U) o con un altro ordine; "Fermi qui" li tiene dentro. Scheda: "Entra",
+    "Nell'edificio".
+  - **Escono da soli** se la casa brucia (2 fuochi), se i muri scendono sotto il 70 % mentre sparano; una casa sotto il
+    45 % dei muri li butta fuori feriti (`garrison_hurt` 12) e non prende più nessuno.
+  - **L'assalto**: su una casa del nemico "Assalta l'edificio (flashbang n)": alla porta, un flashbang dentro (storditi
+    4 s, non sparano, -25 morale), poi dentro; dentro si combatte da vicino finché un lato non resta solo. 2 flashbang a
+    squadra.
+  - **I predoni**: un predone addestrato (qualità > 1) che inchioda o aggira, col bersaglio oltre 9 m, entra in una casa
+    libera entro 18 m la cui porta ha il bersaglio a tiro; lascia una porta dopo 20 s, ed esce se il bersaglio va oltre
+    1,4 volte la sua portata o la banda ripiega (quelli di campo e fortezza restano).
+  - **Prova**: 4 test in `tests/garrison.rs` (la squadra entra, ognuno al suo posto, vede fuori dai due lati mentre la
+    casa nasconde l'altro lato a chi è fuori, esce dalla porta; la casa senza muri li butta fuori feriti e li rifiuta;
+    l'assalto: flashbang, predone stordito e ucciso, casa presa; il predone addestrato entra e poi esce), visti fallire
+    togliendo la vista dalle finestre, lo stordimento e la qualità; 2 unitari in garrison.rs e uno del menu in
+    squad_view.rs. Screenshot `production/qa/evidence/porting-mappe-presidio.png`: la corsa `--map` con
+    `RUSTLINE_CLOSEUPS=presidio` mette la squadra nella casa più vicina (una rovina: i tre sul solaio a 3 m, dietro il
+    parapetto) e la scheda dice "Nell'edificio". Il menu aperto non è fotografato: si apre solo in pausa tattica, che
+    ferma la corsa; le sue righe hanno il loro test.
+  - **Non ancora**: una squadra nostra che prende una casa da sola (`ai_bld_level`), la finestra da cui esce il razzo
+    (`rocket_window`), l'attacco dalle finestre su un bersaglio cliccato (`fireFromBuilding`), il settore trascinato dal
+    lato della casa (`bldFacade`), la salita del cecchino sui tetti (`climb`, della campagna: ora può partire).
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

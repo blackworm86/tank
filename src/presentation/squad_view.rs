@@ -38,6 +38,7 @@ use crate::{
         PlayerControls,
         combat::Battle,
         formation::{self, Formation, TankAt, TankFormation},
+        garrison::{self, Buildings},
         infantry::{Infantry, OrderKind, OrderRequest, Posture, Side, SquadOrders},
         orders::{Command, SquadTasks, TaskRequest},
         tank::Tank,
@@ -170,8 +171,33 @@ pub enum Under {
     },
     /// One of our transports, by id (phase 6, slice 4).
     Transport(u32),
+    /// A building standing, by index (js `buildingAt`): `occ` men in it of `cap`, `foes` of them the enemy's, the
+    /// picked squads' flashbangs left.
+    Building {
+        /// The building.
+        b: usize,
+        /// The men in it.
+        occ: usize,
+        /// How many it takes.
+        cap: usize,
+        /// The enemy's men in it.
+        foes: usize,
+        /// The picked squads' flashbangs left.
+        flashes: u32,
+    },
     /// The ground.
     Ground,
+}
+
+/// A building standing at `at` for the picked squads with men on their feet, else `what` as it is (js
+/// ordermenu.js `buildingAt`, checked after the raiders, the tank, the posts and the transports).
+pub fn on_building(inf: &Infantry, bl: &Buildings, c: &garrison::GarrisonCfg, what: Under, at: Vec2, picked: &[usize]) -> Under {
+    if !matches!(what, Under::Friend(_) | Under::Ground) || !picked.iter().any(|&s| inf.squads[s].soldiers.iter().any(|m| m.afoot())) {
+        return what;
+    }
+    let Some(b) = bl.at(at).filter(|&b| !bl.list[b].ruined) else { return what };
+    let flashes = picked.iter().map(|&s| garrison::flashes_left(bl, c, s)).sum();
+    Under::Building { b, occ: bl.list[b].occ.len(), cap: bl.list[b].cap, foes: garrison::foes_in(inf, bl, b, Side::Player), flashes }
 }
 
 /// What is under `at` (metres): the nearest living raider within `pick_foe_m`, a post of the tank's formation within
@@ -212,6 +238,8 @@ pub fn primary(inf: &Infantry, what: Under, at: Vec2, face: Option<f32>, picked:
         Under::Foe(foe) => Some(Command::Attack(foe)),
         Under::Post { j, n, form } => Some(Command::Post { j, n, form }),
         Under::Tank => None,
+        // a building: in, or storm it when the enemy holds it (js issueOrder `bAt`, iteration 121)
+        Under::Building { b, foes, .. } => Some(if foes > 0 { Command::Storm(b) } else { Command::Garrison(b) }),
         // a transport: get off it when a picked squad rides it, else climb on (js primaryOrder `rv`)
         Under::Transport(id) => {
             let on = picked.iter().any(|&s| inf.squads[s].soldiers.iter().any(|m| m.riding() == Some(id)));
@@ -247,6 +275,12 @@ mod desc {
     pub const RIDE: &str = "La fanteria raggiunge il mezzo (jeep, half track) e sale finché ci sono posti. A bordo va dove va il mezzo e spara con le sue armi dai finestrini, meno precisa in corsa. Sul mezzo della sua squadra, gli ordini alla squadra li porta il mezzo.";
     pub const GETOFF: &str = "Chi è a bordo scende accanto al mezzo e si ferma lì.";
     pub const OUT_TANK: &str = "Chi è a bordo scende accanto al carro comando.";
+    pub const ENTER: &str = "Entrano e sparano dalle finestre: l'edificio li protegge finché non crolla.";
+    pub const OUT_BLD: &str = "Escono dalla porta e si fermano fuori.";
+    /// js `DESC.storm()`, with `flash_time` and `squad_flashes`.
+    pub fn storm(time_s: f32, n: u32) -> String {
+        format!("Vanno alla porta, lanciano dentro un flashbang (i nemici restano storditi {} s) ed entrano: dentro si combatte da vicino. {n} flashbang per squadra a settore.", time_s.round())
+    }
 }
 
 /// The rows for getting on and off (js ordermenu.js `quickMenuItems`, phase 6, slice 4), for the picked squads with
@@ -275,7 +309,13 @@ pub fn carry_rows(inf: &Infantry, tr: &Transports, what: Under, picked: &[usize]
     {
         rows.push(row(1, format!("Sali su {} ({} posti)", tr.def(t).name, tr.free(inf, t.d.id)), "#4fe3e0", desc::RIDE, Command::Ride(t.d.id)));
     }
-    if men().any(|m| m.riding().is_some()) {
+    // out of a building, and off a vehicle with it (js quickMenuItems: "Esci e scendi")
+    let in_bld = men().any(|m| m.alive() && m.held.is_some());
+    let on_veh = men().any(|m| m.riding().is_some());
+    if in_bld {
+        let (label, d) = if on_veh { ("Esci e scendi", desc::GETOFF) } else { ("Esci dall'edificio", desc::OUT_BLD) };
+        rows.push(row(1, label, "#4fe3e0", d, Command::Unload));
+    } else if on_veh {
         rows.push(row(1, "Scendi dal mezzo", "#4fe3e0", desc::GETOFF, Command::Unload));
     }
     if men().any(|m| m.inside()) {
@@ -296,10 +336,23 @@ pub fn renumber(mut rows: Vec<OrderItem>) -> Vec<OrderItem> {
 /// obvious order, the ones that fit what is under the mouse, and last "Ripiega sul carro". `name` gives a raider's
 /// role name.
 pub fn menu_rows(inf: &Infantry, what: Under, at: Vec2, face: Option<f32>, picked: &[usize], name: impl Fn((usize, usize)) -> String) -> Vec<OrderItem> {
+    menu_rows_storm(inf, what, at, face, picked, name, desc::storm(4.0, 2))
+}
+
+/// [`menu_rows`] with the storm's description written from the rules (`flash_time`, `squad_flashes`).
+pub fn menu_rows_storm(inf: &Infantry, what: Under, at: Vec2, face: Option<f32>, picked: &[usize], name: impl Fn((usize, usize)) -> String, storm_desc: String) -> Vec<OrderItem> {
     let mut rows = Vec::new();
     match (what, primary(inf, what, at, face, picked)) {
         (_, Some(cmd @ Command::Post { j, form, .. })) => {
             rows.push(row(1, format!("Scorta: {}", formation::post_name(j, form)), "#4fe3e0", desc::FOLLOW, cmd));
+        }
+        (Under::Building { b, occ, cap, foes, flashes }, _) => {
+            if foes > 0 {
+                let label = if flashes > 0 { format!("Assalta l'edificio (flashbang {flashes})") } else { "Assalta l'edificio".to_owned() };
+                rows.push(OrderItem { key: "1".into(), label, col: hex("#ff8a6a"), desc: storm_desc.clone(), act: OrderAct::Task(Command::Storm(b)) });
+            } else {
+                rows.push(row(1, format!("Entra nell'edificio ({occ}/{cap})"), "#b9f59a", desc::ENTER, Command::Garrison(b)));
+            }
         }
         (Under::Foe(foe), _) => {
             let nm = name(foe);
@@ -416,7 +469,7 @@ pub fn squad_input(
     mut inf: ResMut<Infantry>,
     mut view: ResMut<CommandView>,
     (real, mut menu, mut follow): (Res<Time<Real>>, ResMut<super::ordermenu::OrderMenu>, ResMut<super::ordermenu::Following>),
-    (mut battle, mut recon, enc): (Option<ResMut<Battle>>, Option<ResMut<Recon>>, Option<Res<Encounters>>),
+    (mut battle, mut recon, enc, bl): (Option<ResMut<Battle>>, Option<ResMut<Recon>>, Option<Res<Encounters>>, Option<Res<Buildings>>),
     (mut tasks, form, paint, tr, run): (ResMut<SquadTasks>, Res<TankFormation>, Res<super::paint::Paint>, Option<Res<Transports>>, Option<Res<crate::campaign::CampaignRun>>),
 ) {
     if !matches!(*mode, RunMode::Play) {
@@ -570,6 +623,10 @@ pub fn squad_input(
     {
         what = Under::Transport(t.d.id);
     }
+    // a building standing under the point (js `buildingAt`)
+    if let Some(bl) = bl.as_deref() {
+        what = on_building(&inf, bl, &cfg.infantry.garrison, what, p, &picked);
+    }
     let held = buttons.pressed(MouseButton::Right);
     let ground = Vec3::new(p.x, mouse.y, p.y);
     if held && face.is_none() && real.elapsed_secs() - t0 >= cfg.command.menu_hold_s {
@@ -582,7 +639,8 @@ pub fn squad_input(
                 let r = inf.squads.get(fs).and_then(|q| q.soldiers.get(fi)).map_or(0, |m| m.role);
                 roles.get(r).map_or_else(|| "nemico".to_string(), |d| d.name.to_lowercase())
             };
-            let mut rows = menu_rows(&inf, what, p, None, &picked, name);
+            let gc = &cfg.infantry.garrison;
+            let mut rows = menu_rows_storm(&inf, what, p, None, &picked, name, desc::storm(gc.flash_time_s, gc.flashes));
             let last = rows.pop();
             rows.extend(carry);
             rows.extend(last);
@@ -1368,6 +1426,33 @@ mod tests {
         assert_eq!(what, Under::Friend(3));
         assert!(menu_rows(&inf, what, Vec2::new(5.5, 2.7), None, &picked, |_| String::new()).iter().any(|r| r.act == OrderAct::Task(Command::Escort(3))));
         assert_eq!(under(&inf, Vec2::new(11.0, 10.0), Some(Vec2::new(11.0, 11.0)), &c, 2.0, &picked, (&[], Formation::Free)), Under::Tank);
+    }
+
+    #[test]
+    fn a_house_under_the_point_is_entered_or_stormed_and_those_inside_can_come_out() {
+        // Arrange: a 6 x 6 m house at (2, 2) on a 12 m grid, squad 0 picked
+        let mut inf = three();
+        let c = crate::systems::garrison::GarrisonCfg::js();
+        let rec = crate::world::plot::Building { x0: 2, z0: 2, w: 6, d: 6, g: 1, floors: 1, door: [0, 3] };
+        let mut bl = Buildings::default();
+        bl.list.push(crate::systems::garrison::Bld::new(&rec, c.cap).expect("a house"));
+        let at = Vec2::new(5.0, 5.0);
+        let what = Under::Building { b: 0, occ: 0, cap: 6, foes: 0, flashes: 2 };
+        // Act / Assert: a free house is entered, its row says how full it is
+        assert_eq!(primary(&inf, what, at, None, &[0]), Some(Command::Garrison(0)));
+        let rows = menu_rows(&inf, what, at, None, &[0], |_| String::new());
+        assert_eq!(rows[0].label, "Entra nell'edificio (0/6)");
+        assert_eq!(rows.last().map(|r| r.label.as_str()), Some("Ripiega sul carro"));
+        // a house the enemy holds is stormed, with the flashbangs left in the row
+        let held = Under::Building { b: 0, occ: 1, cap: 6, foes: 1, flashes: 2 };
+        assert_eq!(primary(&inf, held, at, None, &[0]), Some(Command::Storm(0)));
+        assert_eq!(menu_rows(&inf, held, at, None, &[0], |_| String::new())[0].label, "Assalta l'edificio (flashbang 2)");
+        // a man inside: "Esci dall'edificio" among the rows for getting out
+        inf.squads[0].soldiers[0].held = Some(crate::systems::infantry::Held { b: 0, spot: at, y: 1.0, go: None });
+        let out = carry_rows(&inf, &Transports::default(), Under::Ground, &[0], 0);
+        assert!(out.iter().any(|r| r.label == "Esci dall'edificio" && r.act == OrderAct::Task(Command::Unload)), "{:?}", out.iter().map(|r| &r.label).collect::<Vec<_>>());
+        // the ground under a picked squad on its feet is not a house when no house is there
+        assert_eq!(on_building(&inf, &bl, &c, Under::Ground, Vec2::new(11.0, 11.0), &[1]), Under::Ground);
     }
 
     #[test]
