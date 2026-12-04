@@ -3,9 +3,8 @@
 //! start), a machine gunner on each of the four blocks of flats, eight raiders round the yard and two technicals
 //! beside it, all tier 3, all holding the fort.
 //!
-//! The JS's trades are not ported yet: the eight are plain raiders (the JS makes every third a rocket man), and so
-//! are the four on the towers (the JS's machine gunners), each a band of one. The JS's gunners never move; here they
-//! hold the fort's short leash.
+//! As the JS's: every third of the eight is a rocket man, and the four on the towers are machine gunners, each a band
+//! of one. The JS's gunners never move; here they hold the fort's short leash.
 
 use bevy::prelude::*;
 
@@ -57,16 +56,19 @@ pub fn garrison(
     let Some(f) = land.sites.iter().find(|s| s.kind == SiteKind::Fortress) else { return };
     let (at, gate, towers) = layout(f, land.sites.iter().find(|s| s.kind == SiteKind::Start));
     let hp = cfg.enemy.hp * (1.0 + rule(&c, "horde", "tier_scale") * 2.0); // tier 3, as the camps' men (`horde_band`)
-    let band = |inf: &mut Infantry, b: &mut Battle, centre: Vec2, n: usize, role: &str| -> Option<usize> {
-        let s = inf.spawn_band(&map, &cfg.infantry, &cfg.role, &cfg.pathing, centre, role, n, hp, Side::Raider).inspect_err(|e| eprintln!("rustline orda: la fortezza non si presidia, {e}")).ok()?;
+    let band = |inf: &mut Infantry, b: &mut Battle, centre: Vec2, kinds: &[&str]| -> Option<usize> {
+        let n = kinds.len();
+        let s = inf.spawn_band(&map, &cfg.infantry, &cfg.role, &cfg.pathing, centre, &cfg.enemy.role, n, hp, Side::Raider).inspect_err(|e| eprintln!("rustline orda: la fortezza non si presidia, {e}")).ok()?;
+        super::trades::assign(&cfg.role, inf, s, kinds);
         b.add_band(&cfg.ai, s, n, 3, vec![centre]);
         let bi = b.bands.len() - 1;
         b.bands[bi].post = Post::Fort;
         Some(bi)
     };
-    let Some(yard) = band(&mut inf, &mut b, at, 8, &cfg.enemy.role) else { return };
+    let yard_men: Vec<&str> = (0..8).map(|i| if i % 3 == 2 { "r_rpg" } else { "r_rifle" }).collect();
+    let Some(yard) = band(&mut inf, &mut b, at, &yard_men) else { return };
     for t in towers {
-        band(&mut inf, &mut b, t, 1, &cfg.enemy.role);
+        band(&mut inf, &mut b, t, &["r_mg"]);
     }
     let ask = |kind: &str, p: Vec2, spread: f32| Spawn { kind: kind.into(), at: p, spread, tier: 3, band: Some(yard), wps: vec![p, p + gate * 12.0], alert: None, hp_k: 1.0, title: None };
     fleet.ask(ask("boss", at, 3.0));

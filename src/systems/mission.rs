@@ -11,6 +11,7 @@
 //! The JS's sectors have many sites, groups and mission kinds; the vertical slice has one patrol of raiders on the way
 //! to the exit, placed by `[mission]`.
 
+use crate::horde::trades::{assign, squad_kinds};
 use bevy::prelude::*;
 use serde::Deserialize;
 
@@ -144,6 +145,16 @@ pub fn start(map: &VoxelMap, inf: &mut Infantry, tank_pos: Vec2, s: &Setup, seed
     };
     let wps = round(inf, patrol);
     let squad = inf.spawn_band(map, s.inf, s.roles, s.pc, patrol, &s.enemy.role, m.patrol_n, s.enemy.hp, Side::Raider)?;
+    // their trades, as their quality makes them (js doctrine.js `squadKinds`, the Horde's doctrine)
+    let mut dice = (seed as u32) | 1;
+    let mut roll = move || {
+        dice ^= dice << 13;
+        dice ^= dice >> 17;
+        dice ^= dice << 5;
+        (dice >> 8) as f32 / (1u32 << 24) as f32
+    };
+    let kinds = squad_kinds(m.patrol_quality, "orda", m.patrol_n, &mut roll);
+    assign(s.roles, inf, squad, &kinds);
     let mut battle = Battle::new(s.combat, seed);
     battle.add_band(s.ai, squad, m.patrol_n, m.patrol_quality, wps);
     // The other bands, each on its round beside the way to the exit.
@@ -153,6 +164,8 @@ pub fn start(map: &VoxelMap, inf: &mut Infantry, tank_pos: Vec2, s: &Setup, seed
         let Some(at) = standable_near(&inf.nav, s.pc, want, m.search_cells) else { continue };
         let wps = round(inf, at);
         let squad = inf.spawn_band(map, s.inf, s.roles, s.pc, at, &s.enemy.role, bc.men, s.enemy.hp, Side::Raider)?;
+        let kinds = squad_kinds(bc.quality, "orda", bc.men, &mut roll);
+        assign(s.roles, inf, squad, &kinds);
         battle.add_band(s.ai, squad, bc.men, bc.quality, wps);
     }
     Ok((Mission { exit, exit_r: m.exit_radius_m, patrol, outcome: Outcome::Playing, t: 0.0 }, battle))

@@ -1325,6 +1325,32 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     non col posto nell'elenco ("Squadra 5" con tre squadre).
   - **Prova**: tre test nuovi visti fallire senza la correzione (il muro alto copre e la roccia alta no, la casa alta
     sul seme 3, la squadra chiamata sul tetto sta a terra); tre corse `--squad` riuscite, 3 uomini al coperto ognuna.
+- **P15: i mestieri dell'Orda** (porting campagna, 2026-12-04; il direttore: "Sì, i mestieri, e ne aggiungeremo altri
+  dopo aver finito il porting"). Dal JS @`35266ce`: enemies.js `HORDE_SPECIAL`, `enemyThink`, `bombFire`, `flameFire`,
+  `biteFire`, `enemyOnKill`, `campExtras`, `waveKinds`; unitstep.js `fire` (razzo, mortaio); doctrine.js `squadKinds`.
+  - **Cosa fa un mestiere** (`horde/trades.rs`): lo dicono il `kind` della sua arma e i `traits` della sua unità in
+    `data/`, mai il suo nome; un mestiere nuovo con un'arma e dei tratti già noti funziona senza codice. Mitragliere,
+    cecchino e straccione sparano proiettili come gli altri predoni; razzo, mortaio, carica, lanciafiamme e morso li
+    spara `trades::work` dopo il combattimento. Il razziere preferisce il carro, il mortaio tira dove la banda sa che
+    è il nemico anche senza vederlo (8-44 m), il kamikaze corre sul carro entro 45 m e scoppia a 2,4 m (ucciso prima,
+    scoppia lo stesso a 0,6), il lanciafiamme si avvicina a 6,5 m e brucia il cono (il carro ne prende 0,3), il cane
+    caccia i nostri uomini e coi soli mezzi intorno sta a 8 m. Il cecchino cerca un posto alto entro 14 m da casa, il
+    mortaio resta a casa.
+  - **Dove sono**: lo scarico del camion (fucili, razziere, mitragliere o dal tier 2 lanciafiamme, kamikaze); la
+    fortezza (mitraglieri sulle palazzine, uno su tre del cortile razziere); la scorta del capo predone (due fucili,
+    razziere, kamikaze); i campi (`squadKinds` della loro qualità e dottrina, un mitragliere dal tier 2, `campExtras`:
+    cani, kamikaze, cecchino, mortaio, lanciafiamme); le ondate (`waveKinds`: cani, straccioni o lanciafiamme col
+    loro sapore, lo stesso dei mezzi); difesa del punto, ultima difesa, piste, incursioni, imboscate e attacchi delle
+    fazioni (Ratti con straccioni e cani, Culto con kamikaze e lanciafiamme); la missione rapida.
+  - **Ai file della sessione principale**: due righe in `combat.rs` (`aim` lascia ai mestieri le armi speciali,
+    `think_one` lascia muovere chi ha mosse sue), tre campi in `RoleDef` (`special`, `own_moves`, `hp_k`). La dottrina
+    del §5.3 (mitragliatrice nella base, razzo nella manovra) resta alla sessione principale.
+  - **Restano**: i mestieri hanno il corpo del predone col loro colore (i modelli dopo lo stile); i cani sono uomini
+    colorati.
+  - **Prova**: `tests/horde_trades.rs`, 8 test (dati, assegnazione e vita, dottrina/campi/ondate, kamikaze, razziere,
+    mortaio, lanciafiamme, cane). Corsa `--biome desert --layout rural --seed 1955` con `RUSTLINE_AUTO_TRADES`:
+    `porting-orda-mestieri.png`, `porting-orda-mestieri-fuoco.png` (una banda di ogni mestiere a 30 m: in 12 s una
+    carica, 2 colpi di mortaio, un razzo, 26 fiammate, 13 morsi, la squadra a terra, il carro da 300 a 195).
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

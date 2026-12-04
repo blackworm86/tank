@@ -47,6 +47,20 @@ pub struct RoleDef {
     pub acc: f32,
     /// Colour of his uniform on screen.
     pub color: u32,
+    /// His weapon is no rifle or machine gun (a rocket, a mortar, a charge, a flamethrower, teeth): the Horde's trades
+    /// fire it (`crate::horde::trades`), not the fight's rounds.
+    #[serde(default)]
+    pub special: bool,
+    /// His trade moves him once his band fights (charge, close, perch, stay: `crate::horde::trades`), not its plan.
+    #[serde(default)]
+    pub own_moves: bool,
+    /// A raider of this trade has this share of a rifleman's integrity (`unit.<id>.hp` over `unit.r_rifle.hp`).
+    #[serde(default = "one")]
+    pub hp_k: f32,
+}
+
+fn one() -> f32 {
+    1.0
 }
 
 /// The infantry's rules, `[infantry]` in config/game.toml.
@@ -1082,7 +1096,7 @@ mod tests {
     fn a_stealthy_squad_walks_at_stealth_k_where_a_running_one_walks_at_run_k() {
         // Arrange: two men side by side, each in his own squad, sent 20 m along x.
         let (pc, cfg) = (pc(), cfg());
-        let roles = [RoleDef { id: "rifle".into(), name: "Fuciliere".into(), speed_k: 1.0, range_m: 22.0, damage: 10.0, rate_s: 1.0, acc: 0.5, color: 0 }];
+        let roles = [RoleDef { id: "rifle".into(), name: "Fuciliere".into(), speed_k: 1.0, range_m: 22.0, damage: 10.0, rate_s: 1.0, acc: 0.5, color: 0, special: false, own_moves: false, hp_k: 1.0 }];
         let mut inf = Infantry {
             squads: vec![
                 Squad::new(Side::Player, vec![Soldier::new(0, Vec2::new(2.5, 2.5), 1.0, 0.0, 30.0)]),

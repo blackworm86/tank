@@ -162,6 +162,7 @@ status = "tested"
 source = "JS @d96207a"
 
 [unit.r_mg]
+color = 0x6a3e2c  # porting: the soldier's colour in the Rust port
 team = "horde"
 vehicle = false
 weapon = "horde_r_mg"
@@ -172,6 +173,7 @@ status = "tested"
 source = "JS @d96207a"
 
 [unit.r_rpg]
+color = 0x7c5a2e  # porting: the soldier's colour in the Rust port
 team = "horde"
 vehicle = false
 weapon = "horde_rpg"
@@ -212,6 +214,7 @@ status = "tested"
 source = "JS @d96207a"
 
 [unit.r_bomber]
+color = 0x9a2e1e  # porting: the soldier's colour in the Rust port
 team = "horde"
 vehicle = false
 weapon = "horde_bomb"
@@ -223,6 +226,7 @@ status = "tested"
 source = "JS @d96207a"
 
 [unit.r_sniper]
+color = 0x5c5a3a  # porting: the soldier's colour in the Rust port
 team = "horde"
 vehicle = false
 weapon = "horde_r_sniper"
@@ -234,6 +238,7 @@ status = "tested"
 source = "JS @d96207a"
 
 [unit.r_mortar]
+color = 0x6a5242  # porting: the soldier's colour in the Rust port
 team = "horde"
 vehicle = false
 weapon = "horde_r_mortar"
@@ -245,6 +250,7 @@ status = "tested"
 source = "JS @d96207a"
 
 [unit.r_flame]
+color = 0x9a5a1e  # porting: the soldier's colour in the Rust port
 team = "horde"
 vehicle = false
 weapon = "horde_flame"
@@ -256,6 +262,7 @@ status = "tested"
 source = "JS @d96207a"
 
 [unit.r_rabble]
+color = 0x84705c  # porting: the soldier's colour in the Rust port
 team = "horde"
 vehicle = false
 weapon = "horde_r_pistol"
@@ -266,6 +273,7 @@ status = "tested"
 source = "JS @d96207a"
 
 [unit.dog]
+color = 0x4a3a2a  # porting: the soldier's colour in the Rust port
 team = "horde"
 vehicle = false
 weapon = "horde_bite"
