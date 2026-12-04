@@ -90,6 +90,10 @@ pub struct SystemDef {
     pub active: bool,
     /// Scrap at a garage.
     pub cost: i32,
+    /// An active one: seconds it waits after use; points it is aimed at with Shift (0: fired at once).
+    pub cd: f32,
+    /// See `cd`.
+    pub aim_n: usize,
 }
 
 /// A standard system's texts (`system.<id>` with `kind = "standard"`).
@@ -225,6 +229,8 @@ impl Catalog {
                 desc: text(c, &format!("system.{id}.desc")),
                 active: e.fields.get("active").and_then(|v| v.as_bool()).unwrap_or(false),
                 cost: e.num("cost").unwrap_or(0.0) as i32,
+                cd: e.num("cooldown_s").unwrap_or(0.0) as f32,
+                aim_n: e.fields.get("aim").and_then(|v| v.as_table()).and_then(|t| t.get("n")).and_then(|v| v.as_integer()).unwrap_or(0) as usize,
             })
             .collect();
         systems.sort_by_key(|s| order.iter().position(|o| *o == s.id).unwrap_or(99));
@@ -697,7 +703,7 @@ mod tests {
             move_k: 0.85,
             barrel_m: 2.6,
         };
-        let sys = |id: &str, active: bool, cost: i32| SystemDef { id: id.into(), name: id.into(), short: id.into(), desc: String::new(), active, cost };
+        let sys = |id: &str, active: bool, cost: i32| SystemDef { id: id.into(), name: id.into(), short: id.into(), desc: String::new(), active, cost, ..Default::default() };
         Catalog {
             max_level: 3,
             std_cost: 50.0,

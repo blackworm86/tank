@@ -126,9 +126,11 @@ pub fn salvo_input(
     vt: Res<Time<Virtual>>,
     mut controls: ResMut<crate::systems::PlayerControls>,
     mut heavy: ResMut<Heavy>,
+    actives: Option<Res<crate::systems::active::Actives>>,
 ) {
     let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
-    if heavy.kind != Some("salvo") || vt.is_paused() {
+    // an armed active system takes Shift (active_input)
+    if heavy.kind != Some("salvo") || vt.is_paused() || actives.is_some_and(|a| a.armed.is_some()) {
         heavy.shift = heavy.auto_shift;
         return;
     }
@@ -147,12 +149,81 @@ pub fn salvo_input(
     }
 }
 
-/// Each frame: the salvo's marks laid and queued (rings on the ground, js `state.marks`).
-pub fn draw_marks(heavy: Res<Heavy>, mut gizmos: Gizmos) {
+/// Each frame: the salvo's marks laid and queued (rings on the ground, js `state.marks`); an armed active system's
+/// points, the smoke's with the cloud it will make (js `aim.cloud`), the rockets' with how far they may miss.
+pub fn draw_marks(heavy: Res<Heavy>, actives: Option<Res<crate::systems::active::Actives>>, mut gizmos: Gizmos) {
     let flat = |p: Vec3| Isometry3d::new(p + Vec3::Y * 0.15, Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2));
     for &p in heavy.marks.iter().chain(heavy.queue.iter()) {
         gizmos.circle(flat(p), 1.0, Color::srgb(1.0, 0.69, 0.25)).resolution(32);
         gizmos.circle(flat(p), 0.25, Color::srgb(1.0, 0.69, 0.25)).resolution(12);
+    }
+    let Some(a) = actives else { return };
+    let Some((id, _)) = &a.armed else { return };
+    let smoke = id == "smoke";
+    let (col, r) = if smoke { (Color::srgb(0.81, 0.78, 0.74), a.rules.smoke_r) } else { (Color::srgb(1.0, 0.69, 0.25), a.rules.rocket_scatter + 1.5) };
+    for &p in &a.pts {
+        gizmos.circle(flat(p), if smoke { 1.2 } else { r }, col).resolution(32);
+        if smoke {
+            gizmos.circle(flat(p), r, col.with_alpha(0.5)).resolution(64);
+        }
+        gizmos.circle(flat(p), 0.25, col).resolution(12);
+    }
+}
+
+/// Each frame, after the controls are read: keys 1-6 fire the active systems in the order of their slots
+/// (js `sysKey`, only while driving: not in the pause, not over a screen or the order menu); with one armed, Shift
+/// held lays its points with the left button (taking the gun's and the coax's clicks) and takes the last back with
+/// the right, and letting Shift go fires it (js `sysAiming`).
+#[allow(clippy::too_many_arguments)]
+pub fn active_input(
+    keys: Res<ButtonInput<KeyCode>>,
+    buttons: Res<ButtonInput<MouseButton>>,
+    vt: Res<Time<Virtual>>,
+    screen: Res<super::interface::Screen>,
+    menu: Option<Res<super::ordermenu::OrderMenu>>,
+    mut controls: ResMut<crate::systems::PlayerControls>,
+    mut a: ResMut<crate::systems::active::Actives>,
+    (cat, lo): (Option<Res<Catalog>>, Option<Res<Loadout>>),
+    tanks: Query<&Tank>,
+) {
+    let driving = !vt.is_paused() && *screen == super::interface::Screen::Play && menu.as_ref().is_none_or(|m| m.open.is_none());
+    if !driving {
+        a.shift = false;
+        return;
+    }
+    if let (Some(cat), Some(lo)) = (cat.as_deref(), lo.as_deref()) {
+        const KEYS: [KeyCode; 6] = [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3, KeyCode::Digit4, KeyCode::Digit5, KeyCode::Digit6];
+        for id in &lo.systems {
+            if let Some(k) = lo.sys_key(cat, id)
+                && keys.just_pressed(KEYS[k as usize - 1])
+            {
+                a.press.push(id.clone());
+            }
+        }
+    }
+    let Some((id, _)) = a.armed.clone() else {
+        a.shift = false;
+        return;
+    };
+    if keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]) {
+        a.shift = true;
+        controls.trigger = false;
+        controls.coax = false;
+        if buttons.just_pressed(MouseButton::Left)
+            && let (Some(m), Ok(tk)) = (controls.mouse, tanks.single())
+        {
+            let p = crate::systems::active::within(tk.pos, m.xz(), a.rules.reach(&id));
+            let y = if p.distance(m.xz()) > 0.5 { tk.y } else { m.y };
+            a.lay(Vec3::new(p.x, y, p.y));
+        }
+        if buttons.just_pressed(MouseButton::Right) {
+            a.pts.pop();
+        }
+    } else if a.shift {
+        a.shift = false;
+        let pts = std::mem::take(&mut a.pts);
+        a.armed = None;
+        a.fire.push((id, pts));
     }
 }
 
@@ -344,30 +415,6 @@ pub fn auto_heavy(
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::systems::heavy::Rod;
-
-    fn hc() -> HeavyCfg {
-        HeavyCfg { beam_w: 0.16, core_w: 0.06, ..Default::default() }
-    }
-
-    #[test]
-    fn a_rod_has_three_layers_and_fades_and_a_late_arc_waits() {
-        let rod = Rod { w: 1.0, gc: 0x2a8cff, hc: 0x4fb8ff, cc: 0xeef8ff, rw: 0.8 };
-        let mut b = Beam { a: Vec3::ZERO, b: Vec3::new(10.0, 0.0, 0.0), col: [0.5, 0.8, 1.0], t: 0.0, life: 1.0, rod: Some(rod) };
-        let q = beam_quads(&b, &hc(), 0.0, 0.001, 1.0);
-        assert_eq!(q.len(), 3);
-        assert!(q[0].3 > q[1].3 && q[1].3 > q[2].3, "halo wider than glow wider than core");
-        b.t = 0.5;
-        let half = beam_quads(&b, &hc(), 0.0, 0.001, 1.0);
-        assert!(half[2].4[2] < q[2].4[2], "it fades");
-        let arc = Beam { t: -0.1, rod: None, ..b };
-        assert!(beam_quads(&arc, &hc(), 0.0, 0.001, 1.0).is_empty());
-    }
-}
-
 /// The automatic run's look at our tank's damage (`RUSTLINE_AUTO_DAMAGE=1`, with `--campaign`): 2 s into the sector a
 /// track is broken, the gun jammed and the gunner wounded (`own_damage.rs`) and the coax heated to 0.85; 0.6 s later
 /// the picture is saved as `porting-interfaccia-danni.png` and the run says what the panel reads and how fast the
@@ -412,5 +459,95 @@ pub fn auto_damage(
             *st = (3, now);
         }
         _ => {}
+    }
+}
+
+/// The automatic run's look at the active systems (`RUSTLINE_AUTO_ACTIVE=1`, with `--campaign`): 0.3 s into the sector
+/// the five are mounted, turbo, repair and ping fired, the smoke thrown 25 m ahead and the salvo's four rockets laid
+/// round a point 35 m ahead; 3 fight seconds later the picture is saved as `porting-interfaccia-sistemi.png` and the run says
+/// what runs, how long each waits, and whether a raider's line to the tank crosses the cloud.
+#[allow(clippy::too_many_arguments)]
+pub fn auto_active(
+    mut commands: Commands,
+    real: Res<Time<Real>>,
+    run: Option<Res<CampaignRun>>,
+    play: Option<Res<crate::campaign::sector::SectorPlay>>,
+    mut lo: Option<ResMut<Loadout>>,
+    mut a: ResMut<crate::systems::active::Actives>,
+    (inf, fog): (Option<Res<Infantry>>, Option<Res<crate::systems::fog::Fog>>),
+    tanks: Query<&Tank>,
+    mut st: Local<(u8, f32)>,
+) {
+    use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+    let Some(dir) = run.as_ref().and_then(|r| r.auto.clone()) else { return };
+    if std::env::var_os("RUSTLINE_AUTO_ACTIVE").is_none() || !play.is_some_and(|p| p.ready) || run.as_ref().is_some_and(|r| r.screen != crate::campaign::ScreenMode::Shut) {
+        return;
+    }
+    let Ok(tk) = tanks.single() else { return };
+    let now = real.elapsed_secs();
+    let ahead = |d: f32| Vec3::new(tk.pos.x + tk.heading.sin() * d, tk.y, tk.pos.y + tk.heading.cos() * d);
+    match st.0 {
+        0 => *st = (1, now),
+        1 if now - st.1 > 0.3 && a.ready_rules => {
+            if let Some(lo) = lo.as_deref_mut() {
+                lo.systems = ["smoke", "turbo", "repair", "ping", "salvo"].map(String::from).to_vec();
+            }
+            for id in ["turbo", "repair", "ping"] {
+                a.press.push(id.into());
+            }
+            a.fire.push(("smoke".into(), vec![ahead(25.0)]));
+            let c = ahead(35.0);
+            a.fire.push(("salvo".into(), [Vec3::X, -Vec3::X, Vec3::Z, -Vec3::Z].map(|d| c + d * 4.0).to_vec()));
+            *st = (2, a.t);
+        }
+        2 if a.t - st.1 > 3.0 || now > 90.0 => {
+            let path = std::path::Path::new(&dir).join("porting-interfaccia-sistemi.png");
+            let waits: Vec<String> = ["smoke", "turbo", "repair", "ping", "salvo"].iter().map(|id| format!("{id} {:.0}", a.wait(id))).collect();
+            let behind = inf.as_deref().map_or(0, |i| {
+                let eye = Vec3::new(tk.pos.x, tk.y + 2.0, tk.pos.y);
+                let far = ahead(60.0) + Vec3::Y * 1.6;
+                usize::from(!crate::systems::combat::sees(&i.nav, eye, far))
+            });
+            eprintln!(
+                "rustline sistemi: turbo {}, riparazione {}, impulso {} (nebbia: {} cerchi), nuvole {} (griglia di vista: {}), razzi in coda {}, attese [{}], la linea a 60 m davanti attraverso la cortina: {}; screenshot {}",
+                a.turbo(),
+                a.t < a.repair_until,
+                a.t < a.ping_until,
+                fog.as_deref().map_or(0, |f| f.pinged.len()),
+                a.clouds.len(),
+                inf.as_deref().map_or(0, |i| i.nav.smokes.len()),
+                a.salvo.as_ref().map_or(0, |s| s.1),
+                waits.join(", "),
+                if behind == 1 { "bloccata" } else { "libera" },
+                path.display()
+            );
+            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
+            *st = (3, now);
+        }
+        _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::systems::heavy::Rod;
+
+    fn hc() -> HeavyCfg {
+        HeavyCfg { beam_w: 0.16, core_w: 0.06, ..Default::default() }
+    }
+
+    #[test]
+    fn a_rod_has_three_layers_and_fades_and_a_late_arc_waits() {
+        let rod = Rod { w: 1.0, gc: 0x2a8cff, hc: 0x4fb8ff, cc: 0xeef8ff, rw: 0.8 };
+        let mut b = Beam { a: Vec3::ZERO, b: Vec3::new(10.0, 0.0, 0.0), col: [0.5, 0.8, 1.0], t: 0.0, life: 1.0, rod: Some(rod) };
+        let q = beam_quads(&b, &hc(), 0.0, 0.001, 1.0);
+        assert_eq!(q.len(), 3);
+        assert!(q[0].3 > q[1].3 && q[1].3 > q[2].3, "halo wider than glow wider than core");
+        b.t = 0.5;
+        let half = beam_quads(&b, &hc(), 0.0, 0.001, 1.0);
+        assert!(half[2].4[2] < q[2].4[2], "it fades");
+        let arc = Beam { t: -0.1, rod: None, ..b };
+        assert!(beam_quads(&arc, &hc(), 0.0, 0.001, 1.0).is_empty());
     }
 }

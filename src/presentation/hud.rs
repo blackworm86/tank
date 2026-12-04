@@ -549,7 +549,7 @@ pub fn draw_armor(p: &mut Paint, x: f32, y: f32, tank: &Tank, mm: Option<(f32, f
 }
 
 /// The heavy weapon, its rules and our tank's components, for the panels.
-type TankParts<'w> = (Option<Res<'w, crate::systems::heavy::Heavy>>, Option<Res<'w, crate::systems::heavy::HeavyCfg>>, Option<Res<'w, crate::systems::own_damage::OwnDamage>>);
+type TankParts<'w> = (Option<Res<'w, crate::systems::heavy::Heavy>>, Option<Res<'w, crate::systems::heavy::HeavyCfg>>, Option<Res<'w, crate::systems::own_damage::OwnDamage>>, Option<Res<'w, crate::systems::active::Actives>>);
 
 /// The tank's panel, the STATO CARRO panel and the mode tag (js/hud.js `drawHUD`, the panels).
 #[allow(clippy::too_many_arguments)]
@@ -565,7 +565,7 @@ pub fn draw_panels(
     controls: Res<PlayerControls>,
     tanks: Query<(&Tank, &Gun, Option<&Sight>)>,
     enc: Option<Res<crate::campaign::encounters::Encounters>>,
-    (heavy, hcfg, own): TankParts,
+    (heavy, hcfg, own, actives): TankParts,
 ) -> Result<(), String> {
     if *screen != Screen::Play {
         return Ok(());
@@ -645,11 +645,17 @@ pub fn draw_panels(
     p.text(if jam { "COASS. CALDA" } else { "Dx coass." }, 234.0, 82.0, 10.0, if jam { hex("#ff7a5a") } else { hex("#8fe0ff") }, Align::Right);
     p.fill_rect(184.0, 89.0, 50.0, 4.0, rgba(255, 255, 255, 0.14));
     p.fill_rect(184.0, 89.0, 50.0 * ht, 4.0, if jam { hex("#ff5a3a") } else if ht > 0.7 { hex("#ffb040") } else { hex("#8fe0ff") });
-    // The advanced systems: key, name.
+    // The advanced systems: key, name, recharge (an active one fills as it gets ready again, js `sysWait`).
     for (i, id) in lo.systems.iter().enumerate() {
         let Some(sd) = cat.system(id) else { continue };
         let bx = 24.0 + i as f32 * 42.0;
-        p.rrect(bx, 96.0, 39.0, 16.0, 3.0, Some(if sd.active { rgba(30, 70, 80, 0.9) } else { rgba(40, 40, 36, 0.8) }), Some(if sd.active { hex("#8fe0ff") } else { hex("#6a6458") }));
+        let wait = if sd.active { actives.as_deref().map_or(0.0, |a| a.wait(id)) } else { 0.0 };
+        let armed = actives.as_deref().is_some_and(|a| a.armed.as_ref().is_some_and(|x| &x.0 == id));
+        let fill = if wait > 0.0 { rgba(60, 40, 30, 0.9) } else if sd.active { rgba(30, 70, 80, 0.9) } else { rgba(40, 40, 36, 0.8) };
+        p.rrect(bx, 96.0, 39.0, 16.0, 3.0, Some(fill), Some(if armed { hex("#ffe08a") } else if sd.active { hex("#8fe0ff") } else { hex("#6a6458") }));
+        if wait > 0.0 && sd.cd > 0.0 {
+            p.fill_rect(bx, 96.0, 39.0 * (1.0 - wait / sd.cd), 16.0, rgba(143, 224, 255, 0.35));
+        }
         let key = if sd.active { lo.sys_key(&cat, id) } else { None };
         let short: String = sd.short.chars().take(if key.is_some() { 4 } else { 6 }).collect();
         let label = key.map_or(short.clone(), |k| format!("{k} {short}"));

@@ -86,6 +86,8 @@ pub struct NavGrid {
     /// Voxels a cell, and the world's column counts the grid was read at (see [`crate::world::brickmap::VoxelWorld::col_gen`]).
     k: usize,
     gens: Vec<u32>,
+    /// Smoke clouds nobody sees through, centre and radius, metres ([`crate::systems::active`]; js `smokeBlocks`).
+    pub smokes: Vec<(Vec2, f32)>,
 }
 
 impl NavGrid {
@@ -103,6 +105,7 @@ impl NavGrid {
             made: vec![TOP_GROUND; len],
             k,
             gens: map.world.col_gen().to_vec(),
+            smokes: Vec::new(),
         };
         g.read(map, cfg, [0, 0], n);
         g
@@ -111,7 +114,7 @@ impl NavGrid {
     /// A flat, dry grid of `n` x `n` cells of `cell_m` metres, 1 m high, bare ground: for tests and tools. It follows
     /// no map ([`Self::refresh`] does nothing).
     pub fn flat(n: usize, cell_m: f32) -> Self {
-        Self { n: [n, n], cell_m, top: vec![1.0; n * n], water: vec![0.0; n * n], made: vec![TOP_GROUND; n * n], k: 1, gens: Vec::new() }
+        Self { n: [n, n], cell_m, top: vec![1.0; n * n], water: vec![0.0; n * n], made: vec![TOP_GROUND; n * n], k: 1, gens: Vec::new(), smokes: Vec::new() }
     }
 
     /// Reads the cells [lo, hi) from the map.
