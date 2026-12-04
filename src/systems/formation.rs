@@ -334,7 +334,8 @@ pub fn march(inf: &mut Infantry, s: usize, cfg: &InfantryCfg, pc: &PathCfg) {
     let fc = &cfg.form;
     let Infantry { squads, nav, .. } = inf;
     let Some(q) = squads.get_mut(s) else { return };
-    let men: Vec<usize> = (0..q.soldiers.len()).filter(|&i| q.soldiers[i].alive()).collect();
+    // the men on their feet: those aboard ride (transport.rs)
+    let men: Vec<usize> = (0..q.soldiers.len()).filter(|&i| q.soldiers[i].afoot()).collect();
     for &i in &men {
         q.soldiers[i].march_k = 1.0;
     }
@@ -430,7 +431,8 @@ pub fn escort_upkeep(inf: &mut Infantry, form: Formation, tank: TankAt, t: f32, 
         }
         let settled = t - e.moved_t > fc.escort_settle_s;
         let post = escort_point(j, k, tank, form, n, cfg.radio_range_m, fc);
-        let men: Vec<usize> = (0..q.soldiers.len()).filter(|&i| q.soldiers[i].alive()).collect();
+        // the men on their feet: those aboard ride where their vehicle goes (transport.rs)
+        let men: Vec<usize> = (0..q.soldiers.len()).filter(|&i| q.soldiers[i].afoot()).collect();
         if !settled {
             // On the march: the formation's shape on the post, turned with the hull; fighting, not now.
             if !busy {

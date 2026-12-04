@@ -353,6 +353,11 @@ pub struct Battle {
     pub hull_hits: Vec<HullHit>,
     /// Rounds the Horde's vehicles fired this step (their turret machine guns), landed with the men's (P15 (c)).
     pub foreign: Vec<ForeignRound>,
+    /// Our transports the raiders may fire at, set each frame by `transport.rs` (phase 6, slice 4): a round that hits
+    /// one goes to [`Battle::hull_hits`] for its plates.
+    pub carriers: Vec<HullMark>,
+    /// Rounds our transports' mounted guns fired this step, landed with our men's (phase 6, slice 4).
+    pub carried: Vec<ForeignRound>,
     pinned_said: Vec<bool>,
     noises: Vec<Noise>,
     coax_cool: f32,
@@ -374,7 +379,7 @@ pub struct Battle {
 pub fn seen_by_player(r: &Rules, inf: &Infantry, tank: &Tank, tank_alive: bool, pos: Vec2, y: f32) -> bool {
     let at = Vec3::new(pos.x, y + r.combat.eye_m, pos.y);
     let near = |p: Vec2| p.distance(pos) <= r.ai.sight_m;
-    let by_men = inf.squads.iter().filter(|q| q.side == Side::Player).flat_map(|q| q.soldiers.iter()).filter(|m| m.alive() && near(m.pos)).any(|m| {
+    let by_men = inf.squads.iter().filter(|q| q.side == Side::Player).flat_map(|q| q.soldiers.iter()).filter(|m| m.on_field() && near(m.pos)).any(|m| {
         sees(&inf.nav, Vec3::new(m.pos.x, m.y + r.combat.eye_m, m.pos.y), at)
     });
     by_men || (tank_alive && near(tank.pos) && sees(&inf.nav, Vec3::new(tank.pos.x, tank.y + r.combat.tank_mid_m, tank.pos.y), at))
@@ -497,6 +502,8 @@ impl Battle {
             hulls: Vec::new(),
             hull_hits: Vec::new(),
             foreign: Vec::new(),
+            carriers: Vec::new(),
+            carried: Vec::new(),
         }
     }
 
@@ -873,9 +880,10 @@ impl Battle {
         let mut foes: Vec<(Vec3, bool, f32)> = Vec::new();
         for (si, s) in inf.squads.iter().enumerate().filter(|(_, s)| s.side == Side::Player) {
             let recon = self.quiet_squads.get(si).copied().unwrap_or(false) || s.posture.gait() == Gait::Stealth;
-            for (mi, m) in s.soldiers.iter().enumerate().filter(|(_, m)| m.alive()) {
+            // the men in the tank's bay are not seen; a rider sits in the open, never quiet (phase 6, slice 4)
+            for (mi, m) in s.soldiers.iter().enumerate().filter(|(_, m)| m.on_field()) {
                 let firing = self.fired.get(&(si, mi)).is_some_and(|&ft| self.t - ft < r.combat.fired_seen_s);
-                let quiet = !firing && (recon || (m.crouch && !m.moving()));
+                let quiet = !firing && m.afoot() && (recon || (m.crouch && !m.moving()));
                 let reach = if orders::lurking(s) { r.inf.ambush_reveal_m } else { f32::INFINITY };
                 foes.push((Vec3::new(m.pos.x, m.y + r.combat.eye_m, m.pos.y), quiet, reach));
             }
@@ -1369,7 +1377,8 @@ impl Battle {
             let lurk = ours && orders::lurking(q);
             for i in 0..inf.squads[s].soldiers.len() {
                 let m = &mut inf.squads[s].soldiers[i];
-                if !m.alive() {
+                // in the tank's bay he does not fire; on a transport's seat he does, worse while it drives
+                if !m.on_field() {
                     continue;
                 }
                 m.cool -= dt;
@@ -1377,7 +1386,7 @@ impl Battle {
                     continue;
                 }
                 let Some(w) = r.roles.get(m.role).filter(|w| !w.special) else { continue }; // a trade's weapon: crate::horde::trades
-                let (pos, moving) = (m.pos, m.moving());
+                let (pos, moving) = (m.pos, m.moving() || m.rolling);
                 let eye = Vec3::new(pos.x, m.y + c.eye_m, pos.y);
                 // Falling back, or on a leg told not to fire: no shot (js orderRetreat, unitstep.js leg fire 'none').
                 if ours && (task == Task::Retreat || (inf.squads[s].quiet_leg && moving)) {
@@ -1390,15 +1399,16 @@ impl Battle {
                 let mut best: Option<(f32, Target, Vec3, bool, u8, bool)> = None;
                 let mut key = f32::INFINITY;
                 for (fs, q) in inf.squads.iter().enumerate().filter(|(_, q)| q.side != side) {
-                    for (fi, f) in q.soldiers.iter().enumerate().filter(|(_, f)| f.alive()) {
+                    for (fi, f) in q.soldiers.iter().enumerate().filter(|(_, f)| f.on_field()) {
                         let at = Vec3::new(f.pos.x, f.y + c.eye_m, f.pos.y);
                         let d = f.pos.distance(pos);
                         let k = if side == Side::Player && self.called.contains(&(fs, fi)) { c.callfire_k } else { 1.0 };
                         let out = watching.is_some_and(|sec| !sec.holds(f.pos) && d >= r.inf.sector_close_m);
                         if d <= w.range_m && d * d * k < key && !out && sees(&inf.nav, eye, at) {
                             key = d * d * k;
-                            let cover = inf.nav.cell_at(f.pos).map_or(0, |cell| inf.nav.cover_at(cell, Some((pos - f.pos).normalize_or_zero()), r.pc));
-                            best = Some((d, Target::Man(fs, fi), at, f.moving(), cover, false));
+                            // a rider sits in the open (js unitstep.js:706)
+                            let cover = if f.afoot() { inf.nav.cell_at(f.pos).map_or(0, |cell| inf.nav.cover_at(cell, Some((pos - f.pos).normalize_or_zero()), r.pc)) } else { 0 };
+                            best = Some((d, Target::Man(fs, fi), at, f.moving() || f.rolling, cover, false));
                         }
                     }
                 }
@@ -1411,6 +1421,17 @@ impl Battle {
                 }
                 if side == Side::Player && let Some((d, id, at, moving)) = self.hull_in_sight(&inf.nav, eye, w.range_m, best.map(|b| b.0)) {
                     best = Some((d, Target::Hull(id), at, moving, 0, true));
+                }
+                // the raiders fire at our transports too (phase 6, slice 4)
+                if side == Side::Raider
+                    && let Some((d, h)) = self
+                        .carriers
+                        .iter()
+                        .map(|h| (h.at.xz().distance(pos), h))
+                        .filter(|(d, h)| *d <= w.range_m && best.is_none_or(|b| *d < b.0) && sees(&inf.nav, eye, h.at))
+                        .min_by(|a, b| a.0.total_cmp(&b.0))
+                {
+                    best = Some((d, Target::Hull(h.id), h.at, h.moving, 0, true));
                 }
                 // The raider ordered: him first, in reach and seen, whatever the posture says (js `orderAttack`,
                 // `orderSuppress`); suppressed and out of sight, a blind round on where he is.
@@ -1626,7 +1647,7 @@ impl Battle {
             }
             Target::Man(s, i) => {
                 let Some(m) = inf.squads.get_mut(s).and_then(|q| q.soldiers.get_mut(i)) else { return };
-                if !m.alive() {
+                if !m.on_field() {
                     return;
                 }
                 m.hp -= round.damage;
@@ -1758,9 +1779,15 @@ pub struct ForeignRound {
 }
 
 impl Battle {
-    /// The vehicles' rounds of this step join the men's, as a raider's from no man of a band.
+    /// The vehicles' rounds of this step join the men's, as a raider's from no man of a band; our transports' as ours.
     fn take_foreign(&mut self, rounds: &mut Vec<Round>) {
         rounds.extend(self.foreign.drain(..).map(|f| Round { side: Side::Raider, by: (usize::MAX, 0), from: f.from, target: f.target, to: f.to, hit: f.hit, damage: f.damage, sup: f.sup }));
+        rounds.extend(self.carried.drain(..).map(|f| Round { side: Side::Player, by: (usize::MAX, 0), from: f.from, target: f.target, to: f.to, hit: f.hit, damage: f.damage, sup: f.sup }));
+    }
+
+    /// Whether a man of squad `s` of ours was hit by the foe within `within` seconds (js `attackedT`).
+    pub fn attacked_within(&self, s: usize, within: f32) -> bool {
+        self.attacked.get(&s).is_some_and(|&t| self.t - t < within)
     }
 
     /// A blast of the Horde's (a vehicle's gun, a howitzer, a bottle; P15 (c)) on `side`'s men: [`Battle::blast`] for
@@ -1778,7 +1805,8 @@ impl Battle {
             }
             for i in 0..inf.squads[s].soldiers.len() {
                 let m = &mut inf.squads[s].soldiers[i];
-                if !m.alive() {
+                // the men in the tank's bay are out of it (js explode: `!e.inside`)
+                if !m.on_field() {
                     continue;
                 }
                 let d = Vec3::new(m.pos.x, m.y + 0.9, m.pos.y).distance(at);

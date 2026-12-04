@@ -348,6 +348,7 @@ pub fn fit_tank_model(
     mut guns: Query<(Entity, &mut Transform), (With<GunModel>, Without<BarrelModel>)>,
     mut barrels: Query<(Entity, &mut Transform, &mut BarrelRest), With<BarrelModel>>,
     stand_ins: Query<Entity, With<StandIn>>,
+    children: Query<&Children>,
 ) {
     let Ok(root) = roots.single() else { return };
     let m = &cfg.tank_model;
@@ -358,7 +359,8 @@ pub fn fit_tank_model(
         return;
     };
     let (Ok((turret, mut ttr)), Ok((gun, mut gtr)), Ok((barrel, mut btr, mut rest))) = (turrets.single_mut(), guns.single_mut(), barrels.single_mut()) else { return };
-    for e in &stand_ins {
+    // the tank's own boxes only: the soldiers' stand-ins are theirs to swap (soldier_model.rs)
+    for e in children.iter_descendants(root).filter(|e| stand_ins.contains(*e)) {
         commands.entity(e).despawn();
     }
     let s = m.model_scale;

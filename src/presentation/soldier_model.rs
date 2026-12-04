@@ -421,7 +421,8 @@ pub fn animate_soldiers(
         }
         let pose = Pose {
             alive: m.alive(),
-            speed: m.pos.distance(m.prev) / step,
+            // a rider goes where his vehicle goes: he sits, he does not walk (phase 6, slice 4)
+            speed: if m.afoot() { m.pos.distance(m.prev) / step } else { 0.0 },
             crouch: m.crouch,
             aiming: now - rig.shot_t < c.aim_hold_s,
             death: (key.0 * 7 + key.1) as u8,

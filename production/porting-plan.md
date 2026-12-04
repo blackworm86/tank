@@ -1376,6 +1376,38 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     mortaio, lanciafiamme, cane). Corsa `--biome desert --layout rural --seed 1955` con `RUSTLINE_AUTO_TRADES`:
     `porting-orda-mestieri.png`, `porting-orda-mestieri-fuoco.png` (una banda di ogni mestiere a 30 m: in 12 s una
     carica, 2 colpi di mortaio, un razzo, 26 fiammate, 13 morsi, la squadra a terra, il carro da 300 a 195).
+- **Fase 6, fetta 4: trasporti** (2026-12-04; il direttore, via il coordinatore: "procedi finché non hai finito";
+  dal JS a 35266ce, js/systems/transport.js, js/assets.js `makeAssetVehicle`, iterazioni 151-153). Le regole in
+  `src/systems/transport.rs`, il disegno in `src/presentation/transport_view.rs`, i valori in `[infantry.ride]`.
+  - **I mezzi**: la jeep (4 posti, 90 pv, 10,5 m/s, mitragliatrice) e l'half-track (6 posti, 200 pv, 8 m/s,
+    mitragliatrice pesante) da data/ (`unit.jeep`, `unit.htrack`), coi loro modelli Blender del prototipo
+    (`assets/models/unit_jeep.glb`, `unit_htrack.glb`): lo scafo inclinato col terreno, le gomme che girano, la
+    torretta della mitragliatrice sul bersaglio, i cingoli dell'half-track. Guidano con la guida dell'Orda
+    (`drive_along`, `hull_path`); un relitto è bruciato, affonda un poco e sparisce dopo `wreck_s`.
+  - **Salire, viaggiare, scendere**: "Sali a bordo" porta la squadra alla coda del carro e la fa entrare finché ci
+    sono posti nel vano truppe (gli uomini dentro non si vedono, non vedono e non sparano); "Sali sul mezzo" la porta
+    al suo mezzo (o a quello cliccato) e la siede sui posti del JS (`RIDE_SEATS`); il mezzo va al punto dell'ordine o,
+    con Seguimi, al posto della squadra nella formazione. "Scendi" (U o il menu) mette ognuno a terra dal lato del suo
+    posto, su una cella in piano col mezzo (`spawn_max_dh_m`), libera e asciutta. Un ordine qualunque fa scendere chi
+    sta sul mezzo di un'altra squadra; il proprio mezzo lo porta.
+  - **Il fuoco**: chi è seduto spara con la sua arma, peggio col mezzo in moto, senza riparo; la mitragliatrice del
+    mezzo segue la postura della squadra (Non sparare mai, Rispondi solo se attaccati). I predoni sparano anche ai
+    mezzi (`Battle::carriers`), che prendono i colpi e le esplosioni (`hit_body`); "Abbiamo perso il mezzo!".
+  - **Interfaccia** (righe in hud.rs mostrate alla sessione interfaccia): "Posti n/m" nello stato del carro; le carte
+    dicono "A bordo", "Sale a bordo", "Sale sul mezzo", "Sul mezzo"; nella pausa un anello attorno ai mezzi delle
+    squadre scelte, un punto per posto libero.
+  - **Corretto per strada**: il carro, finito il suo modello, cancellava tutte le scatole provvisorie, anche quelle
+    dei soldati senza modello Blender (gli uomini della Squadra 1 sparivano): ora solo le sue (vehicle_model.rs).
+  - **Non ancora**: le gomme che sterzano, le molle, i cingoli che scorrono, l'antenna che oscilla; un mezzo che non
+    raggiunge il suo punto (contro una parete) avanza e arretra di un metro. Con la campagna (sessione campagna): i
+    mezzi portati da un settore all'altro (`place_squads` chiama `Transports::ask`) e il mezzo perso tolto dal
+    convoglio; l'Orda che spinge via solo gli uomini a piedi da sotto i suoi scafi.
+  - **Prova**: 12 test in tests/transport.rs (i mezzi del JS, salire finché ci sono posti, il vano senza posti, nel
+    vano non visti e non sparano anche se un compagno fuori vede il predone, salire sul proprio mezzo e viaggiare,
+    scendere dal lato del posto, scendere in piano accanto a un gradino, l'ordine che fa scendere dal mezzo altrui,
+    il punto del mezzo, il seduto che spara, i predoni che sparano al mezzo); le regole chiave viste fallire
+    rompendole una alla volta. Schermate `porting-fase6-trasporti-a-bordo.png`, `-in-marcia.png` (la Squadra 1 sulla
+    jeep) e `-scesi.png` dalla corsa `--squad`.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre
