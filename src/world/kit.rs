@@ -1227,6 +1227,10 @@ pub struct Scatter<'s> {
     pub adobe: bool,
     /// The map's noise seed.
     pub ns: i32,
+    /// The main road, start to exit (9d; empty: none).
+    pub road_main: &'s [[i32; 2]],
+    /// Each road's cells (9d).
+    pub road_paths: &'s [Vec<[i32; 2]>],
 }
 
 /// What [`build_layout`] made.
@@ -1240,6 +1244,12 @@ pub struct Made {
     pub industry: u32,
     /// Pylons.
     pub pylons: u32,
+    /// Petrol stations by the main road (9d).
+    pub stations: u32,
+    /// Hedgehogs beside the roads (9d).
+    pub traps: u32,
+    /// Power poles along the roads (9d, B7).
+    pub poles: u32,
 }
 
 /// The layout's buildings, the lone ruins, an industrial zone, the power line, the rocks and the wrecks
@@ -1277,6 +1287,13 @@ pub fn build_layout(p: &mut Plot, sc: Scatter) -> Made {
             }
         }
     }
+    // 9d: a petrol station beside the main road
+    let rm = sc.road_main;
+    if rm.len() > 40 && p.r() < 0.8 {
+        let q = rm[(rm.len() as f64 * (0.4 + p.r() * 0.3)) as usize];
+        let a = p.find_area(9, 10, Find { near: Some((f64::from(q[0]), f64::from(q[1]), 12.0)), road: 2, tries: 90, ..Default::default() });
+        made.stations += u32::from(p.on_area(a, 9, 10, petrol_station));
+    }
     for _ in 0..sc.ruins {
         if let Some((x, z, h)) = free_spot(p, 18.0, 2) {
             build_ruin(p, x, z, h);
@@ -1287,6 +1304,12 @@ pub fn build_layout(p: &mut Plot, sc: Scatter) -> Made {
         made.industry += u32::from(industrial_zone(p));
     }
     made.pylons = power_line(p);
+    made.traps = trap_clusters(p);
+    if matches!(sc.layout, "rural" | "villages") {
+        for path in sc.road_paths {
+            made.poles += road_poles(p, path);
+        }
+    }
     for _ in 0..sc.rocks {
         if let Some((x, z, _)) = free_spot(p, 14.0, 3) {
             let (r, h) = (2.5 + p.r() * 2.5, 2.0 + (p.r() * 3.0).floor());
@@ -1300,4 +1323,137 @@ pub fn build_layout(p: &mut Plot, sc: Scatter) -> Made {
         }
     }
     made
+}
+
+/// 9d: a petrol station (js/biomes.js `petrolStation`): a canopy on four posts, one maybe gone to a rusted stump and
+/// the slab sagging toward it, a few of its tiles gone, a striped rim; a little shop behind it. The pumps, the sign and
+/// the barrels are props.
+pub fn petrol_station(p: &mut Plot, x: i32, z: i32, g: i32) {
+    let s = p.obj_struct("distributore", x, z, 6, 4, g, 5);
+    let (xf, zf, gf) = (f64::from(x), f64::from(z), f64::from(g));
+    let top = gf + 3.0;
+    let posts = [[0.5, 0.5], [5.5, 0.5], [0.5, 3.5], [5.5, 3.5]];
+    let lost = if p.r() < 0.6 { (p.r() * 4.0).floor() as i32 } else { -1 };
+    let sag = if lost < 0 { 0.0 } else { 0.75 + (p.r() * 3.0).floor() * 0.25 };
+    for (i, [a, b]) in posts.iter().enumerate() {
+        let st = &mut p.structs[s];
+        if i as i32 == lost {
+            st.fbox(xf + a - 0.25, gf, zf + b - 0.25, xf + a + 0.25, gf + 0.5, zf + b + 0.25, fm::RUST);
+        } else {
+            st.fbox(xf + a - 0.25, gf, zf + b - 0.25, xf + a + 0.25, top, zf + b + 0.25, fm::METAL);
+        }
+    }
+    for ai in 0..12 {
+        for bi in 0..8 {
+            let (a, b) = (f64::from(ai) * 0.5, f64::from(bi) * 0.5);
+            let d = if lost < 0 { 9.0 } else { (a + 0.25 - posts[lost as usize][0]).hypot(b + 0.25 - posts[lost as usize][1]) };
+            let dy = (sag * (1.0 - d / 3.5).max(0.0) * 4.0).round() / 4.0;
+            if hash2(x * 4 + ai, z * 4 + bi, 98) < 0.08 && a > 0.4 && a < 5.5 && b > 0.4 && b < 3.5 {
+                continue;
+            }
+            let rim = a < 0.4 || a > 5.4 || b < 0.4 || b > 3.4;
+            let m = if !rim {
+                fm::METAL
+            } else if hash2(ai, bi, x + 99) < 0.3 {
+                fm::RUST
+            } else {
+                fm::STRIPE
+            };
+            p.structs[s].fbox(xf + a, top - dy, zf + b, xf + a + 0.5, top + 0.5 - dy, zf + b + 0.5, m);
+        }
+    }
+    let o = House { name: "negozio", wall: fm::PLAST, corner: Some(fm::STRIPE), roof: Roof::Flat, shop: true, face: [0.0, -1.0], ..Default::default() };
+    house::build(p, x, z + 6, 6, 4, g, &o);
+}
+
+/// A free spot for a hedgehog (js `trapSpot`): dry, level, nothing built, sown or standing, no road under it or beside.
+fn trap_spot(p: &Plot, x: i32, z: i32) -> bool {
+    let n = p.n;
+    let g = p.ground(x, z);
+    if x < 3 || z < 3 || x > n - 4 || z > n - 4 || p.wet(p.idx(x, z), g, 1.0) {
+        return false;
+    }
+    for b in -1..=1 {
+        for a in -1..=1 {
+            let i = p.idx(x + a, z + b);
+            if p.road[i] != 0 || p.sown[i] != 0 || p.bld[i] || p.stand[i] || p.ground(x + a, z + b) != g {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// 9d: `trap_clusters` clusters of three to five hedgehogs a few metres off the roads (js `trapClusters`).
+pub fn trap_clusters(p: &mut Plot) -> u32 {
+    let roads: Vec<usize> = (0..p.road.len()).filter(|&i| p.road[i] != 0).collect();
+    let mut n = 0;
+    if roads.is_empty() {
+        return 0;
+    }
+    for _ in 0..p.cfg.trap_clusters.round() as i32 {
+        let r = roads[(p.r() * roads.len() as f64) as usize];
+        let (ax, az) = ((r as i32) % p.n, (r as i32) / p.n);
+        let k0 = 3 + (p.r() * 3.0).floor() as i32;
+        let (mut k, mut tries) = (0, 0);
+        while k < k0 && tries < 30 {
+            tries += 1;
+            let x = (f64::from(ax) + (p.r() - 0.5) * 12.0).round() as i32;
+            let z = (f64::from(az) + (p.r() - 0.5) * 12.0).round() as i32;
+            if !trap_spot(p, x, z) {
+                continue;
+            }
+            let g = p.ground(x, z);
+            hedgehog(p, x, z, g);
+            p.keep_area(x - 1, z - 1, 3, 3, 0);
+            n += 1;
+            k += 1;
+        }
+    }
+    n
+}
+
+/// B7: a wooden power pole `pole_h` tall, leaning now and then, a cross arm across the line (ux, uz) with two glass
+/// insulators (js `powerPole`; the wires are props).
+pub fn power_pole(p: &mut Plot, x: i32, z: i32, g: i32, ux: f64, uz: f64) {
+    let hh = p.cfg.pole_h;
+    let s = p.obj_struct("palo", x - 1, z - 1, 3, 3, g, hh.ceil() as i32 + 1);
+    let (cx, cz, gf) = (f64::from(x) + 0.5, f64::from(z) + 0.5, f64::from(g));
+    let lean = if p.r() < 0.2 { (p.r() - 0.5) * 0.8 } else { 0.0 };
+    let st = &mut p.structs[s];
+    st.fbeam(cx, gf, cz, cx + lean * uz, gf + hh, cz - lean * ux, 0.25, fm::WOOD);
+    let (tx, tz, y) = (cx + lean * uz, cz - lean * ux, gf + hh - 0.5);
+    st.fbeam(tx - ux * 0.9, y, tz - uz * 0.9, tx + ux * 0.9, y, tz + uz * 0.9, 0.25, fm::WOOD);
+    for sd in [-0.75, 0.75] {
+        let (px, pz) = (tx + ux * sd, tz + uz * sd);
+        st.fbox(px - 0.125, y + 0.25, pz - 0.125, px + 0.125, y + 0.5, pz + 0.125, fm::GLASS);
+    }
+}
+
+/// B7: a line of power poles along a road, `pole_gap` cells apart, a few metres off one side (js `roadPoles`).
+pub fn road_poles(p: &mut Plot, path: &[[i32; 2]]) -> u32 {
+    if path.len() < 30 || p.cfg.pole_gap <= 0.0 {
+        return 0;
+    }
+    let off = p.cfg.road_half_width + p.cfg.road_shoulder + 2.0;
+    let gap = (p.cfg.pole_gap.round() as usize).max(1);
+    let sd = if p.r() < 0.5 { -1.0 } else { 1.0 };
+    let mut n = 0;
+    let mut i = 4;
+    while i + 4 < path.len() {
+        let (a, b) = (path[i - 3], path[i + 3]);
+        let l = f64::from(b[0] - a[0]).hypot(f64::from(b[1] - a[1]));
+        let l = if l == 0.0 { 1.0 } else { l };
+        let (dx, dz) = (f64::from(b[0] - a[0]) / l, f64::from(b[1] - a[1]) / l);
+        let x = (f64::from(path[i][0]) - dz * off * sd).round() as i32;
+        let z = (f64::from(path[i][1]) + dx * off * sd).round() as i32;
+        if !(x < 3 || z < 3 || x > p.n - 4 || z > p.n - 4) && p.area_ok(x - 1, z - 1, 3, 3, 0, 3, 1) {
+            let g = p.ground(x, z);
+            power_pole(p, x, z, g, -dz, dx);
+            p.keep_area(x - 1, z - 1, 3, 3, 0);
+            n += 1;
+        }
+        i += gap;
+    }
+    n
 }

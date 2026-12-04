@@ -11,6 +11,7 @@ use rustline::{
         brickmap::VoxelKind,
         generate_map_with,
         geography::MapPick,
+        plot::SiteKind,
     },
 };
 
@@ -120,4 +121,49 @@ fn every_built_voxel_stands_and_the_slabs_sit_in_their_zone() {
             assert_eq!(n, 0, "{layout} {}: {n} built voxels hang in the air", z.name);
         }
     }
+}
+
+#[test]
+fn the_road_runs_unbroken_from_the_start_to_the_fortress() {
+    // Arrange, act
+    let cfg = cfg();
+    let (_, land) = map(&cfg, "forest", "villages", 1955);
+    let main = &land.roads.main;
+    let site = |k: SiteKind| land.sites.iter().find(|s| s.kind == k).expect("the site");
+    // Assert: it starts at the start, ends at the fortress, and each cell touches the next
+    assert!(main.len() > 40, "a road: {} cells", main.len());
+    let (s, f) = (site(SiteKind::Start), site(SiteKind::Fortress));
+    assert_eq!(main[0], [s.x, s.z]);
+    assert_eq!(*main.last().unwrap(), [f.x, f.z]);
+    for w in main.windows(2) {
+        assert!((w[0][0] - w[1][0]).abs() <= 1 && (w[0][1] - w[1][1]).abs() <= 1, "a gap between {:?} and {:?}", w[0], w[1]);
+    }
+}
+
+#[test]
+fn a_road_climbs_no_more_than_a_metre_a_cell_and_its_fords_can_be_waded() {
+    let cfg = cfg();
+    // a ford lies level at its deepest crossing's bed (js carveRoad): where the river runs a little higher across it
+    // the water is a little deeper than ford_depth, never as deep as the water nobody walks through
+    let ford = cfg.pathing.deep_water_m;
+    let mut fords = 0;
+    for (biome, layout) in [("forest", "villages"), ("ice", "villages"), ("desert", "wild")] {
+        let (_, land) = map(&cfg, biome, layout, 1955);
+        let (l, n) = (&land.land, land.land.n);
+        for p in &land.roads.paths {
+            for w in p.windows(2) {
+                let (a, b) = ((w[0][0] as usize) + n * (w[0][1] as usize), (w[1][0] as usize) + n * (w[1][1] as usize));
+                let d = (l.hf[a] - l.hf[b]).abs();
+                assert!(d <= 1.0 + 1e-3, "{biome}/{layout}: a step of {d} m along the road at {:?}", w[1]);
+            }
+        }
+        for i in 0..n * n {
+            if land.roads.mask[i] != 0 && l.wt[i] >= 0.0 && l.hf[i] < l.wt[i] {
+                fords += 1;
+                assert!(l.wt[i] - l.hf[i] < ford, "{biome}/{layout}: a ford {} m deep", l.wt[i] - l.hf[i]);
+            }
+        }
+    }
+    // (a lake the road runs through stays dry, as in the JS: the fords are the river's)
+    assert!(fords > 0, "the roads cross the river by fords");
 }

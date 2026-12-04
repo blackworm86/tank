@@ -13,6 +13,7 @@ use super::{
     noise::LandRng,
     plot::{BuildCfg, Building, Mark, Plot, Site},
     relief::Relief,
+    roads::Roads,
     sites::{self, SiteCounts},
 };
 
@@ -29,6 +30,10 @@ pub struct Plan {
     pub structs: Vec<Fine>,
     /// The 1 m things.
     pub marks: Vec<Mark>,
+    /// The road cells (phase 9d), 1 m each: their ground is ROAD, under a ford's water too.
+    pub road: Vec<u8>,
+    /// The trees' cells (phase 9d, js `plantTrees`).
+    pub trees: Vec<[i32; 2]>,
 }
 
 /// Places the sites and flattens their pads (js `wgSites`): before the hollows fill.
@@ -40,11 +45,17 @@ pub fn place_sites(land: &mut Relief, b: &BuildCfg, seed: u32, water_level_m: f6
 
 /// Plans the sites' buildings and the layout's (js `wgStructures`, `buildLayout`, `wgScatter`), levelling the relief
 /// under them. `vh` the world's height and `f` the fine cells a metre.
-pub fn plan(land: &mut Relief, b: &BuildCfg, seed: u32, sites_in: Vec<Site>, vh: i32, f: i32, water_level_m: f64) -> Plan {
+#[allow(clippy::too_many_arguments)]
+pub fn plan(land: &mut Relief, b: &BuildCfg, seed: u32, sites_in: Vec<Site>, roads: &Roads, vh: i32, f: i32, water_level_m: f64) -> Plan {
+    let road = roads.mask.clone();
     let spec = land.spec.clone();
     let ns = land.ns;
     let mut p = Plot::new(land, vh, f, water_level_m.round() as i32, b.clone(), seed ^ 0x0009_cb1d);
     p.sites = sites_in;
+    if road.len() == p.road.len() {
+        p.road = road;
+        p.settle_maps(); // how far each cell lies from a road, now that the roads are laid (js/settle.js)
+    }
     sites::build_all(&mut p, false);
     let layout = spec.layout.as_ref().map_or("wild", |l| l.id.as_str());
     let (ruins_k, rocks_k) = spec.layout.as_ref().map_or((1.0, 1.0), |l| (l.ruins_k, l.rocks_k));
@@ -55,15 +66,38 @@ pub fn plan(land: &mut Relief, b: &BuildCfg, seed: u32, sites_in: Vec<Site>, vh:
         wrecks: 9,
         adobe: spec.biome.as_ref().is_some_and(|b| b.adobe_hut),
         ns,
+        road_main: &roads.main,
+        road_paths: &roads.paths,
     };
     let made = kit::build_layout(&mut p, sc);
-    Plan { sites: p.sites, buildings: p.buildings, made, structs: p.structs, marks: p.marks }
+    let trees = super::trees::plant(&p, spec.forest, ns);
+    Plan { sites: p.sites, buildings: p.buildings, made, structs: p.structs, marks: p.marks, road: p.road, trees }
 }
 
 /// Writes a plan into the world after its columns: the paved tops (ROAD, or DIRT where the asphalt broke), the 1 m
 /// cubes, then the structures. Returns the structures' zones.
 pub fn stamp(w: &mut VoxelWorld, plan: &Plan, g: GroundIds, road: u8, ids: &FineIds, f: i32) -> Result<Vec<Zone>, BrickmapError> {
     let [nx, _, _] = w.dims();
+    // the roads: the top of the ground (under a ford's water too) is ROAD, 1 m cell by cell (js wgColumns)
+    let n = (plan.road.len() as f64).sqrt() as i32;
+    for z in 0..n {
+        for x in 0..n {
+            if plan.road[(x + n * z) as usize] == 0 {
+                continue;
+            }
+            for vz in z * f..(z + 1) * f {
+                for vx in x * f..(x + 1) * f {
+                    let mut top = i32::from(w.heights()[vx as usize + nx * vz as usize]) - 1;
+                    while top >= 1 && w.get(vx, top, vz).0 == g.water {
+                        top -= 1;
+                    }
+                    if top >= 1 {
+                        w.set(vx, top, vz, road, 0)?;
+                    }
+                }
+            }
+        }
+    }
     for m in &plan.marks {
         match *m {
             Mark::Top([x, z], asphalt) => {

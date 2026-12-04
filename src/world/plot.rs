@@ -88,6 +88,28 @@ pub struct BuildCfg {
     pub map_cliff: f64,
     /// How much raiders want the high ground for a camp (js/settle.js `campScore`).
     pub camp_high_k: f64,
+    /// 9d: how far a road passes off a camp's pad, metres.
+    pub road_camp_gap: f64,
+    /// 9d: cells a ramp takes to climb 1 m (M1).
+    pub ramp_run: f64,
+    /// 9d: metres of water over a ford's bed.
+    pub ford_depth: f64,
+    /// 9d: a road's half width, metres (2 × this + 1 wide).
+    pub road_half_width: f64,
+    /// 9d: how far the 1-a-metre ramp beside a road reaches, metres.
+    pub road_shoulder: f64,
+    /// 9d: the map's share under woods, the trees a cell in a wood, the lone trees a cell elsewhere.
+    pub forest_amount: f64,
+    /// See `forest_amount`.
+    pub forest_density: f64,
+    /// See `forest_amount`.
+    pub tree_scatter: f64,
+    /// 9d: clusters of hedgehogs beside the roads a map.
+    pub trap_clusters: f64,
+    /// 9d (B7): a wooden power pole's height, metres, and the road cells between two poles (0: none).
+    pub pole_h: f64,
+    /// See `pole_h`.
+    pub pole_gap: f64,
 }
 
 /// What a built area is for, to score it (js/settle.js).
