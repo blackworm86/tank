@@ -310,6 +310,8 @@ pub struct Phys {
     kin: HashMap<rp::ColliderHandle, (u32, u64)>,
     copies: u64,
     next_id: u64,
+    /// The falling blocks' storeys as kinematic boxes, by the storey's view id ([`Phys::block_bodies`]).
+    blocks: HashMap<u64, rp::RigidBodyHandle>,
 }
 
 impl Phys {
@@ -346,7 +348,44 @@ impl Phys {
             kin: HashMap::new(),
             copies: 0,
             next_id: 1,
+            blocks: HashMap::new(),
         }
+    }
+
+    /// The falling blocks' storeys as kinematic boxes (design/collapse-progressive.md section 4.1): each `(id, centre,
+    /// turn, half sides)` set where the block puts it this step, its box as short as its storey is crushed, so it
+    /// pushes the pieces and the chips it meets. The world's tiles are fixed, and a kinematic body passes them. A
+    /// storey no longer listed (the block ended, the storey gone) is taken out.
+    pub fn block_bodies(&mut self, parts: &[(u64, Vec3, Quat, Vec3)]) {
+        let keep: HashSet<u64> = parts.iter().map(|p| p.0).collect();
+        let old: Vec<u64> = self.blocks.keys().copied().filter(|k| !keep.contains(k)).collect();
+        for k in old {
+            if let Some(h) = self.blocks.remove(&k) {
+                let w = &mut self.w;
+                w.bodies.remove(h, &mut w.islands, &mut w.colliders, &mut w.impulse_joints, &mut w.multibody_joints, &mut w.soft_bodies, true);
+            }
+        }
+        for &(id, pos, rot, half) in parts {
+            let pose = rp::Pose::from_parts(rv(pos), rp::Rotation::from_xyzw(rot.x, rot.y, rot.z, rot.w));
+            let shape = rp::SharedShape::cuboid(half.x.max(0.01), half.y.max(0.01), half.z.max(0.01));
+            if let Some(&h) = self.blocks.get(&id) {
+                self.w.bodies[h].set_next_kinematic_position(pose);
+                let cols: Vec<rp::ColliderHandle> = self.w.bodies[h].colliders().to_vec();
+                for ch in cols {
+                    self.w.colliders[ch].set_shape(shape.clone());
+                }
+            } else {
+                let h = self.w.insert_body(rp::RigidBodyBuilder::kinematic_position_based().pose(pose).build());
+                let col = rp::ColliderBuilder::new(shape).friction(self.cfg.friction).restitution(self.cfg.restitution);
+                self.w.insert_collider(col, Some(h));
+                self.blocks.insert(id, h);
+            }
+        }
+    }
+
+    /// The kinematic boxes of the falling blocks' storeys now in the physics ([`Phys::block_bodies`]).
+    pub fn block_body_count(&self) -> usize {
+        self.blocks.len()
     }
 
     /// A box piece of `half` metres a side, of `weight` per voxel, at `pos`; `from_world` sets the first hand-over
@@ -977,6 +1016,32 @@ mod tests {
         assert!(h.on_tile);
         assert!(h.v > 7.0 && h.v < 10.0, "the jump is about the landing speed: {}", h.v);
         assert!((h.at.y - 2.0).abs() < 0.1 && (h.at.x - 4.0).abs() <= 0.55, "at the floor under it: {}", h.at);
+    }
+
+    #[test]
+    fn a_falling_storey_pushes_a_piece_resting_where_it_comes_down_and_goes_when_no_longer_listed() {
+        // Arrange: a 1 m block resting on the floor (top 2 m); a storey 4 m wide coming down over it from 6 m
+        let w = floor();
+        let mut p = phys(cfg());
+        put(&mut p, &w, IVec3::ZERO);
+        let i = p.spawn_box(Vec3::new(4.0, 2.5, 4.0), Quat::IDENTITY, Vec3::splat(0.5), 17, 1.0, Vec3::ZERO, false);
+        for _ in 0..60 {
+            step(&mut p);
+        }
+        let half = Vec3::new(2.0, 1.0, 0.25);
+        // Act: the storey's middle sinks 6 m a second past the block, its near side over the block's middle
+        let mut y: f32 = 7.0;
+        for _ in 0..40 {
+            y -= 0.1;
+            p.block_bodies(&[(9, Vec3::new(5.5, y.max(3.0), 4.0), Quat::IDENTITY, half)]);
+            step(&mut p);
+        }
+        let (moved, _) = p.pose(i);
+        // Assert: the block was pushed off where it lay; with no storey listed, the box goes
+        assert!((moved - Vec3::new(4.0, 2.5, 4.0)).length() > 0.3, "the storey pushed the block: {moved}");
+        assert_eq!(p.block_body_count(), 1);
+        p.block_bodies(&[]);
+        assert_eq!(p.block_body_count(), 0, "the storey's box went with it");
     }
 
     #[test]

@@ -379,7 +379,7 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
       e mai schiacciato torna al suo posto; oltre `tilt_max_deg` i piani sopra il fronte vanno a Rapier come un corpo
       solo. La zona tiene i soli piani rimasti in piedi; se non ne resta nessuno diventa una zona di macerie (solo il
       riempimento, come i cumuli di P3): senza, il cumulo faceva partire altri 16 blocchi.
-    - **Scarti dal progetto**: il blocco non ha collider (si disegna soltanto: non spinge i pezzi dinamici); i solai
+    - **Scarti dal progetto**: ~~il blocco non ha collider~~ (fatto il 2026-12-04, vedi «Mondo, residui» sotto); i solai
       impaccati vanno nel cumulo invece che a Rapier; nessun attraversamento dei vicini (§4.4, ultimo punto).
     - Prova (`--collapse`, caso dei tagli di oggi): la torre cede al piano 0, 10 piani schiacciati (0 giù, 1-9 su),
       2,55 s, inclinazione 3,2°, cima spostata 1,4 m verso il taglio, cima da 47,8 a 27,9 m, gonna 28.750 e cumulo
@@ -442,7 +442,7 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   - **Fumo e fiamme** (`src/systems/fx.rs`, `src/presentation/fx_view.rs`, `[fx]`): lampo e palla di fuoco dello
     scoppio, polvere dei crolli, fumo nero e fiamme dei fuochi, scintille; sbuffi che salgono e vanno col vento, disegnati
     come quadrati verso la camera in due strati (il fumo sopra, le fiamme sommate). Al massimo 3 000 sbuffi.
-  - **Scarti dal JS**: l'acqua non conserva il volume (un livello solo, il lago non si abbassa); l'INC è nella
+  - **Scarti dal JS**: ~~l'acqua non conserva il volume~~ (portata il 2026-12-04, vedi «Mondo, residui» sotto); l'INC è nella
     rastrelliera del carro (HE 0,5, AP 0,3, INC 0,2; nel JS le rastrelliere nuove non lo hanno); il fumo si vede ma non
     toglie la vista ai tiri; i predoni non lanciano ancora molotov; lo scoppio dell'INC sui fanti è quello dell'HE.
   - **Prova**: `--fx production/qa/evidence` fa scoppiare un HE sulla riva più vicina al centro e due INC su una gamba
@@ -1500,6 +1500,27 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     scatti nuovi: `porting-v4c-anello.png` (l'anello color sabbia attorno al cratere sulla riva, 0,6 s dopo) e
     `porting-v4c-sbuffi.png` (sedici colpi di fucile sulla riva: gli sbuffi chiari dove battono, niente in acqua).
   - **Non ancora**: gli spruzzi dei colpi in acqua (js/fxplus.js `waterSplash`, con l'acqua del JS).
+- **Mondo, residui delle prime fasi** (porting mappe, 2026-12-04; il coordinatore, dal giro della sessione principale).
+  Dal JS @`35266ce`:
+  - **L'acqua conserva il volume** (js/water.js): `src/world/flood.rs` riscritto come la simulazione a tubi virtuali
+    del JS su celle da 1 m (flussi per lato spinti dalla differenza di livello, smorzati di `water_damp` 0,985, mai
+    più di quanto la cella tiene; 20 passi al secondo, `water_hz`). Ogni cella tiene un volume sopra le cime delle sue
+    colonne da 25 cm, la più bassa riempita per prima, così un cratere di 25 cm si bagna; un fosso sotto uno sbalzo
+    si riempie dal fondo. Un'acqua che tocca il bordo della mappa (il fiume) tiene il suo livello (`water_pin`), il
+    bordo scola 0,6/s come nel JS. Un lago a cui si apre la riva si abbassa e riempie la buca accanto, il volume resta
+    lo stesso. Si simula solo un riquadro attorno all'acqua mossa, che dorme quando è ferma; i voxel seguono
+    la simulazione a `write_m3_s` 40 m³/s. Test: tre unitari in `flood.rs` (lago e buca: volume 36 → 36; il fiume
+    tiene il livello e riempie; una buca lontana resta asciutta e l'acqua dorme) e `tests/water.rs` (pieno entro 5 s;
+    con lo smorzamento del JS l'acqua oscilla e si ferma entro 30 s, misurato 25 s).
+  - **Il fuoco fa crollare** (js/fire.js): i voxel bruciati escono per il registro delle modifiche e il solver vede
+    la struttura senza appoggio. Prova `tests/fire_collapse.rs`: le quattro gambe della torre dell'acqua accese
+    bruciano (101 voxel), la torre cade (2 crolli, 28 pezzi), niente resta sospeso.
+  - **Il blocco della frittella ha un collider**: `Physics::block_bodies` tiene un corpo cinematico per ogni
+    pezzo che cade (`src/systems/physics.rs`), mosso ogni passo con lui (`destruction.rs`, `step_falling`); spinge ciò
+    che sta sotto e sparisce quando il pezzo si posa. Test unitario: un piano che scende sposta un blocco a terra.
+  - **L'angolo della casa** (S4-SOLVER.md §14 punto 7): resta la regola del JS, ed è quella in uso. Il riempimento da
+    terra passa per i sei vicini, in su compreso (`src/world/collapse.rs`, la funzione dei componenti), quindi un voxel
+    con un voxel qualunque sopra resta appeso. `tests/collapse.rs` stacca l'angolo col taglio a L.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre
@@ -1508,6 +1529,5 @@ in P4-P5.
 ## Da decidere più avanti
 
 - L'ordine delle fasi P6+ (dopo la prova della fetta).
-- La regola dell'angolo della casa (S4-SOLVER.md §14, punto 7): tenere il JS o appendere solo a un voxel retto. Serve
-  in P3.
+- ~~La regola dell'angolo della casa~~: deciso il 2026-12-04, si tiene il JS (vedi «Mondo, residui»).
 - Il fumo sulle unità e le loro ombre (SPIKE-NOTE.md, note 2-3): in P6 con fuoco, fumo e acqua.

@@ -407,7 +407,8 @@ impl GameConfig {
             return Err(invalid("storeys.dif_sudden", "a sudden loss never lightens the load: 1 or more".into()));
         }
         let st = &self.storeys;
-        positive_f32("water.flow_m3_s", self.water.flow_m3_s)?;
+        positive_f32("water.write_m3_s", self.water.write_m3_s)?;
+        positive_f32("water.hz", self.water.hz)?;
         let f = &self.fire;
         for (field, v) in [("fire.tick_s", f.tick_s), ("fire.burn_rate", f.burn_rate), ("fire.ground_patch_m", f.ground_patch_m), ("fire.ground_s", f.ground_s)] {
             positive_f32(field, v)?;

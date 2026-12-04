@@ -1,5 +1,6 @@
 //! The water that runs into a crater on a real map (P6, src/world/flood.rs): a hole dug in the bank of the map's
-//! water, deeper than the water, fills up to the water's surface within a few seconds; above it the hole stays dry.
+//! water, deeper than the water, fills up to the water's surface within a few seconds; above it the hole stays dry. The
+//! water keeps its volume and sloshes as the JS's (js/water.js, damping 0.985 a step), so it comes to rest later.
 
 use std::path::PathBuf;
 
@@ -43,6 +44,11 @@ fn a_crater_dug_in_the_bank_fills_with_water_up_to_its_surface() {
         assert_eq!(map.world.get(x - 6, y, z).0, water, "voxel y {y} of the crater (surface {surface})");
     }
     assert_eq!(map.world.get(x - 6, surface, z).0, 0, "nothing over the surface");
-    assert!(!d.flood.busy(), "the water came to rest within 5 s ({} voxels)", d.flood.filled);
+    let mut t = 5.0;
+    while d.flood.busy() && t < 30.0 {
+        d.step(&mut map, DT, cfg.world.skip_boxes_per_commit);
+        t += DT;
+    }
+    assert!(!d.flood.busy(), "the water came to rest within 30 s ({} voxels)", d.flood.filled);
     println!("riva {bank:?}: {} voxel d'acqua entrati", d.flood.filled);
 }

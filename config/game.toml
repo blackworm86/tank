@@ -873,7 +873,7 @@ seed = 1796381497401864600   # a world where the bank floods and the tower's leg
 
 # The water that runs into a crater joined to a river or a lake (src/world/flood.rs; P6, the director's playtest).
 [water]
-flow_m3_s = 12.0             # Torricelli through the breach: v = √(2 g h) ≈ 4,4 m/s with 1 m of head, through a crater's breach of about 3 m² (js/water.js moves it with the same g)
+write_m3_s = 40.0            # the most water the voxels follow the simulation by, a second (the rewrite's cap; js/water.js moves the water itself, here its voxels are rewritten behind it)
 
 [storeys]
 storey_iter = 4              # §3.2: giri della regola della leva (ogni giro toglie le sezioni schiacciate); 4 bastano per 3 file di pilastri
