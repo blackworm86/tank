@@ -32,6 +32,7 @@ pub mod own_damage;
 pub mod jobs;
 pub mod active;
 pub mod transport;
+pub mod solo;
 
 use std::time::Instant;
 
@@ -143,6 +144,7 @@ impl Plugin for SystemsPlugin {
             .add_plugins(heavy::HeavyPlugin)
             .add_plugins(own_damage::OwnDamagePlugin)
             .add_plugins(jobs::JobsPlugin)
+            .add_plugins(solo::SoloPlugin)
             .add_plugins(active::ActivePlugin)
             .add_plugins(orders::OrdersPlugin)
             .add_plugins(transport::TransportPlugin)

@@ -374,6 +374,17 @@ impl Buildings {
         bl
     }
 
+    /// Man `j` of squad `s` left it ([`crate::systems::solo`]): the men after him in it are one place lower.
+    pub fn shift_out(&mut self, s: usize, j: usize) {
+        for b in &mut self.list {
+            b.occ.retain(|&o| o != (s, j));
+            for o in b.occ.iter_mut().filter(|o| o.0 == s && o.1 > j) {
+                o.1 -= 1;
+            }
+        }
+        self.refused = std::mem::take(&mut self.refused).into_iter().filter(|(k, _)| *k != (s, j)).map(|((a, i), v)| ((a, if a == s && i > j { i - 1 } else { i }), v)).collect();
+    }
+
     /// The building whose footprint holds `p` (metres), if any (js `buildingAt`).
     pub fn at(&self, p: Vec2) -> Option<usize> {
         let (x, z) = (p.x.floor() as i32, p.y.floor() as i32);

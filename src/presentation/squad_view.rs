@@ -742,6 +742,14 @@ pub fn draw_soldiers(
             t.scale = Vec3::new(1.0, if m.crouch && fitted.is_none() { c.crouch_k } else { 1.0 }, 1.0);
         }
     }
+    // a place no man holds any more (one left his squad for his own, crate::systems::solo): its model is not seen
+    for (key, &e) in made.iter() {
+        if inf.squads.get(key.0).is_none_or(|q| q.soldiers.get(key.1).is_none())
+            && let Ok((_, mut vis, _)) = q.get_mut(e)
+        {
+            *vis = Visibility::Hidden;
+        }
+    }
 }
 
 /// The picked squad's rings, paths and spots; the last order's marker; in the pause, Seguimi's posts round the tank.

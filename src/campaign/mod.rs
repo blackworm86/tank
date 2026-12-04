@@ -576,6 +576,10 @@ fn watch_mission(
                         .mem
                         .iter()
                         .zip(idx)
+                        .enumerate()
+                        // a man who left for a squad of his own goes out with it (crate::systems::solo)
+                        .filter(|(n, _)| !link.gone.contains(&(*cs, *n)))
+                        .map(|(_, x)| x)
                         .filter(|(m, _)| !(wrecked && barracks::TRANSPORTS.contains(&m.kind.as_str())))
                         .map(|(m, k)| match (q, k) {
                             (Some(q), Some(k)) => {

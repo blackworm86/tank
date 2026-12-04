@@ -65,6 +65,30 @@ pub struct SquadLink {
     pub ranks: Vec<(usize, u32)>,
     /// Deeds done in the sector, for the commander's title (`addDeed`).
     pub deeds: Vec<String>,
+    /// Carried men who left their squad in the sector for one of their own (a new sniper, [`crate::systems::solo`]):
+    /// the carried squad and the man's place in it. They go out with their new squad, not with the old one.
+    pub gone: Vec<(usize, usize)>,
+}
+
+impl SquadLink {
+    /// Man `j` of the map's squad `s` left it ([`crate::systems::solo`]): the carried man he was is marked gone, and
+    /// the men after him in the map's squad are one place lower.
+    pub fn left(&mut self, s: usize, j: usize) {
+        let mut gone = Vec::new();
+        for (_, cs, idx) in self.links.iter_mut().filter(|l| l.0 == s) {
+            for (k, e) in idx.iter_mut().enumerate() {
+                match *e {
+                    Some(x) if x == j => {
+                        gone.push((*cs, k));
+                        *e = None;
+                    }
+                    Some(x) if x > j => *e = Some(x - 1),
+                    _ => {}
+                }
+            }
+        }
+        self.gone.extend(gone);
+    }
 }
 
 /// Once the mission stands: the carried squads after the first placed behind the tank, each man in his role, and the

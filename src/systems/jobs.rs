@@ -278,6 +278,9 @@ pub struct TradeRules {
     pub spec_max: usize,
     /// See `sniper_team`.
     pub mg_max: usize,
+    /// The most squads (`campaign.max_squads`, js `maxSquads`): a new sniper in a big squad leaves for one of his own
+    /// only while there is room for it.
+    pub max_squads: usize,
     /// The anti-tank man's rocket: its blast (`weapon.bazooka.blast_m`) and speed (the Horde's `rpg_speed`).
     pub at_blast: f32,
     /// See `at_blast`.
@@ -334,6 +337,7 @@ impl TradeRules {
             sniper_team: j("sniper_team").max(1.0) as usize,
             spec_max: j("spec_max").max(1.0) as usize,
             mg_max: j("mg_max").max(1.0) as usize,
+            max_squads: num(c, "campaign", "max_squads").max(1.0) as usize,
             at_blast: c.entry("weapon", "bazooka").and_then(|e| e.num("blast_m")).unwrap_or(1.2) as f32,
             at_speed: num(c, "horde", "rpg_speed").max(5.0),
             at_block_say: num(c, "tactics", "rocket_block_say"),
@@ -380,6 +384,19 @@ pub fn compo_block(t: &TradeRules, kinds: &[String], name: impl Fn(&str) -> Stri
         return Some(format!("Al massimo {} mitraglieri per squadra.", t.mg_max));
     }
     None
+}
+
+/// Why a man may not take Job `k` now (js `jobBlock`), or `None`: `others` are the kinds of his squad's other men on
+/// their feet, `squads` how many squads we have. A new sniper in a squad bigger than `sniper_team` leaves for a squad
+/// of his own ([`crate::systems::solo`]), so he is held back only when there is no room for another squad; any other
+/// Job, the squad's make-up with him in it ([`compo_block`]).
+pub fn job_block(t: &TradeRules, others: &[String], k: &str, squads: usize, name: impl Fn(&str) -> String) -> Option<String> {
+    if k == "sniper" {
+        return (others.len() + 1 > t.sniper_team && squads >= t.max_squads).then(|| format!("Il cecchino vuole una squadra sua: ci sono già {} squadre.", t.max_squads));
+    }
+    let mut kinds = others.to_vec();
+    kinds.push(k.to_owned());
+    compo_block(t, &kinds, name)
 }
 
 /// A medic's save from death (`medicSave`): the medics' role, how near, the chance, what it costs his bag, his bag a
@@ -1087,6 +1104,21 @@ mod tests {
         assert!(compo_block(&t, &k(&["rifle", "sniper", "scout"]), name).is_some());
         assert!(compo_block(&t, &k(&["scout", "sniper"]), name).is_none());
         assert!(compo_block(&t, &k(&["rifle", "mg", "mg", "medic"]), name).is_none());
+    }
+
+    #[test]
+    fn a_new_sniper_in_a_big_squad_is_held_back_only_when_no_squad_is_free_for_him() {
+        // Arrange: a sniper's team of 2, four squads at most (js jobBlock)
+        let t = TradeRules { sniper_team: 2, spec_max: 1, mg_max: 2, max_squads: 4, ..Default::default() };
+        let k = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        let name = |k: &str| k.to_owned();
+        // Act / Assert: three others with him, he may take it while there is room for his own squad
+        assert!(job_block(&t, &k(&["rifle", "rifle", "mg"]), "sniper", 3, name).is_none());
+        assert_eq!(job_block(&t, &k(&["rifle", "rifle", "mg"]), "sniper", 4, name).as_deref(), Some("Il cecchino vuole una squadra sua: ci sono già 4 squadre."));
+        // with one partner he stays, whatever the squads
+        assert!(job_block(&t, &k(&["scout"]), "sniper", 4, name).is_none());
+        // any other Job: the make-up with him in it
+        assert!(job_block(&t, &k(&["rifle", "medic"]), "medic", 1, name).is_some());
     }
 
     #[test]
