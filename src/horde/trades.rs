@@ -333,12 +333,14 @@ pub struct Ctx<'a> {
     pub tank_half_w: f32,
 }
 
-/// One of our own the trades can reach: where, his chest, whether a hull.
+/// One of our own the trades can reach: where, his chest, whether a hull, and whether that hull is our tank (else
+/// one of our transports, `Battle::carriers`).
 #[derive(Clone, Copy, Debug)]
 struct Foe {
     at: Vec2,
     chest: Vec3,
     hull: bool,
+    tank: bool,
 }
 
 /// Each fixed step, after the fight: the tradesmen move as their trades say, fire their weapons, and a killed
@@ -372,11 +374,15 @@ pub fn step(tr: &mut Trades, r: &Ctx, b: &mut Battle, inf: &mut Infantry, tank: 
     let mut foes: Vec<Foe> = Vec::new();
     for q in inf.squads.iter().filter(|q| q.side == Side::Player) {
         for m in q.soldiers.iter().filter(|m| m.on_field()) {
-            foes.push(Foe { at: m.pos, chest: Vec3::new(m.pos.x, m.y + 1.1, m.pos.y), hull: false });
+            foes.push(Foe { at: m.pos, chest: Vec3::new(m.pos.x, m.y + 1.1, m.pos.y), hull: false, tank: false });
         }
     }
     if let Some(t) = tank.filter(|_| b.tank_hp > 0.0) {
-        foes.push(Foe { at: t.pos, chest: Vec3::new(t.pos.x, t.y + 1.2, t.pos.y), hull: true });
+        foes.push(Foe { at: t.pos, chest: Vec3::new(t.pos.x, t.y + 1.2, t.pos.y), hull: true, tank: true });
+    }
+    // our transports: the rocket's and the kamikaze's too (their bursts reach the hull through `fire::fly_rounds`)
+    for h in &b.carriers {
+        foes.push(Foe { at: h.at.xz(), chest: h.at, hull: true, tank: false });
     }
     for s in 0..inf.squads.len() {
         if inf.squads[s].side != Side::Raider {
@@ -409,7 +415,7 @@ pub fn step(tr: &mut Trades, r: &Ctx, b: &mut Battle, inf: &mut Infantry, tank: 
             let seen = |f: &Foe| sees(nav, eye, f.chest);
             // the foe it sees nearest (a rocket man counts our tank's distance 0.15 of a man's)
             let k = |f: &Foe| f.at.distance_squared(pos) * if trade.arm == Arm::Rocket && f.hull { 0.15 } else { 1.0 };
-            let target = foes.iter().filter(|f| !(trade.no_vehicles && f.hull) && seen(f)).min_by(|a, c| k(a).total_cmp(&k(c))).copied();
+            let target = foes.iter().filter(|f| !(trade.no_vehicles && f.hull) && !(trade.arm == Arm::Flame && f.hull && !f.tank) && seen(f)).min_by(|a, c| k(a).total_cmp(&k(c))).copied();
             // ---- the moves
             let mut want: Option<Vec2> = None;
             let mut halt = false;
@@ -586,9 +592,9 @@ pub fn step(tr: &mut Trades, r: &Ctx, b: &mut Battle, inf: &mut Infantry, tank: 
                             continue;
                         }
                         let dmg = trade.damage * (1.0 - d / trade.range * 0.4);
-                        if o.hull {
+                        if o.tank {
                             b.tank_hp = (b.tank_hp - dmg * tr.rules.flame_veh_k).max(0.0);
-                        } else {
+                        } else if !o.hull {
                             b.blast_side(r.ai, inf, Side::Player, o.chest, 0.5, dmg, pos);
                         }
                     }
@@ -655,7 +661,7 @@ fn perch_spot(nav: &NavGrid, r: &Ctx, home: Vec2, r_m: f32, toward: Vec2) -> Opt
 /// The automatic look at the trades (`RUSTLINE_AUTO_TRADES` set to a folder): once the fight is on, a band of every
 /// trade (a kamikaze, a flamer, two dogs, a rocket man, a mortar, a sniper, a machine gunner) is set down 30 m ahead
 /// of our tank, already fighting, the camera pulled back; two photos in that folder (`porting-orda-mestieri.png` at
-/// 4 s, `porting-orda-mestieri-fuoco.png` at 9 s), and what the trades did on the console each second.
+/// 4 s, `porting-orda-mestieri-fuoco.png` at 9 s, `porting-orda-razzo-scia.png` 0.3 s after the first rocket), and what the trades did on the console each second.
 #[allow(clippy::too_many_arguments)]
 pub fn auto_trades(
     mut commands: Commands,
@@ -666,7 +672,7 @@ pub fn auto_trades(
     battle: Option<ResMut<Battle>>,
     trades: Res<Trades>,
     (tanks, mut cams): (Query<&Tank>, Query<&mut crate::presentation::camera::RtsCamera>),
-    mut st: Local<(u8, f32, u32)>,
+    mut st: Local<(u8, f32, u32, f32)>,
 ) {
     use bevy::render::view::screenshot::{Screenshot, save_to_disk};
     let Some(dir) = std::env::var_os("RUSTLINE_AUTO_TRADES").map(std::path::PathBuf::from) else { return };
@@ -701,6 +707,17 @@ pub fn auto_trades(
         (st.0, st.1) = (1, now);
         return;
     }
+    // the first rocket in flight, 0.3 s after it leaves: its trail (`porting-orda-razzo-scia.png`)
+    if st.0 == 1 && trades.fired[1] > 0 && st.3 >= 0.0 {
+        if st.3 == 0.0 {
+            st.3 = now;
+        } else if now - st.3 > 0.3 {
+            st.3 = -1.0;
+            let path = dir.join("porting-orda-razzo-scia.png");
+            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path.clone()));
+            println!("rustline orda: screenshot {}", path.display());
+        }
+    }
     if st.0 == 1 && now - st.1 > 1.0 {
         st.1 = now;
         st.2 += 1;
@@ -714,7 +731,7 @@ pub fn auto_trades(
                 println!("rustline orda: screenshot {}", path.display());
             }
         }
-        if st.2 >= 12 {
+        if st.2 >= 14 {
             st.0 = 9;
         }
     }
