@@ -227,9 +227,9 @@ impl Destruction {
         })
     }
 
-    /// Lets the water run into the holes joined to it, at `wc`'s pace (src/world/flood.rs).
+    /// Lets the water run (src/world/flood.rs: js/water.js's shallow-water simulation over the voxels).
     pub fn with_water(mut self, map: &VoxelMap, wc: &WaterCfg) -> Self {
-        self.flood = Flood::new(&map.world, map.ids.water);
+        self.flood = Flood::new(&map.world, map.ids.water, map.voxel_m);
         self.water = Some(wc.clone());
         self
     }
@@ -276,7 +276,7 @@ impl Destruction {
         self.update_collapses(map);
         if let Some(wc) = &self.water {
             let t0 = Instant::now();
-            self.flood.step(&mut map.world, Flood::budget(wc, self.vm, dt));
+            self.flood.step(&mut map.world, wc, dt);
             self.edit_ms += t0.elapsed().as_secs_f64() * 1000.0;
         }
         self.step_falling(map, dt);
@@ -489,6 +489,16 @@ impl Destruction {
             }
             bi += 1;
         }
+        // The storeys of the blocks on the move push the pieces they meet (section 4.1).
+        let vm = self.vm;
+        let live: Vec<(u64, Vec3, Quat, Vec3)> = self
+            .falling
+            .iter()
+            .filter(|f| f.moving && f.ended().is_none())
+            .flat_map(|f| f.parts.iter().filter(|p| p.born && !p.gone))
+            .map(|p| (p.view, p.pos, p.rot, p.size.as_vec3() * vm * 0.5 * Vec3::new(1.0, p.scale_y, 1.0)))
+            .collect();
+        self.phys.block_bodies(&live);
         self.pour_some(map);
     }
 
