@@ -63,7 +63,8 @@ pub fn take_hits(
         let Some(pl) = plates.get(v.kind) else { continue };
         let id = &defs[v.kind].id;
         let body = Body { at: Vec3::new(v.d.pos.x, v.y, v.d.pos.y), heading: v.d.heading, turret_yaw: v.turret_yaw, rad: v.d.rad, plates: pl };
-        let mut hits: Vec<HitIn> = bs.iter().map(|b| HitIn::Burst(*b)).collect();
+        // the Horde's own rounds pass its vehicles (no friendly fire)
+        let mut hits: Vec<HitIn> = bs.iter().filter(|b| !b.horde).map(|b| HitIn::Burst(*b)).collect();
         for s in ss.iter().filter(|s| s.id == v.hit.id) {
             hits.push(HitIn::Bullet { from: s.from, damage: s.damage, k: [hulls.roll(), hulls.roll(), hulls.roll()] });
         }

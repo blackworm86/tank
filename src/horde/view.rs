@@ -94,3 +94,22 @@ pub fn sync(
         }
     }
 }
+
+/// The Horde's rounds in the air (a glowing dot and a short streak behind it; a bottle orange) and, where a lobbed
+/// round will fall, a red ring that closes as it comes (js/systems/tank.js `launch` marks, iteration 110).
+pub fn rounds(volley: Res<super::fire::Volley>, mut gizmos: Gizmos) {
+    use super::fire::WKind;
+    for r in &volley.rounds {
+        let col = if r.kind == WKind::Molotov { Color::srgb(1.0, 0.55, 0.15) } else { Color::srgb(1.0, 0.3, 0.2) };
+        let back = r.pos - r.vel.normalize_or_zero() * 1.2;
+        gizmos.line(back, r.pos, col);
+        gizmos.sphere(Isometry3d::from_translation(r.pos), 0.12, col);
+    }
+    let flat = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
+    for &(at, t0, t1) in &volley.rings {
+        let k = ((t1 - volley.now) / (t1 - t0).max(0.1)).clamp(0.0, 1.0);
+        let iso = Isometry3d::new(at + Vec3::Y * 0.3, flat);
+        gizmos.circle(iso, 1.0 + 4.0 * k, Color::srgb(1.0, 0.16, 0.09));
+        gizmos.circle(iso, 1.0, Color::srgb(1.0, 0.16, 0.09));
+    }
+}

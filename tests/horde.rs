@@ -2,7 +2,9 @@
 //! plates; the coax picks a vehicle on its line; a shell bursting on a vehicle goes through its plates (a bike's 4 mm
 //! side does not stop the tank's HE), a destroyed vehicle is a wreck and a kill, and the Chief's tank's end is on the
 //! radio. P15 (b2): an obstacle of the map (an entity with a `Hittable`) is hit the same way and its end sent as
-//! `Destroyed`. On flat ground with the men and the vehicles set by hand; the shipped values.
+//! `Destroyed`. P15 (c): an armed vehicle turns its turret to the nearest foe it sees and fires: a buggy's machine gun
+//! hurts our man through the fight's rounds, a scrap tank's gun puts a round in the air at our tank, a burst of the
+//! Horde's hurts our men round it and counts a loss. On flat ground with the men and the vehicles set by hand; the shipped values.
 
 use std::path::PathBuf;
 
@@ -16,6 +18,7 @@ use rustline::{
     horde::{
         Fleet, Veh, VehDef,
         drive::Drive,
+        fire::{Foe, Volley, WKind, aim_fire},
         hit::take_hits,
     },
     systems::{
@@ -109,6 +112,8 @@ fn world_with(cfg: &GameConfig, c: &Content, kind: &str) -> World {
         dest: None,
         path_t: 0.0,
         think: 1.0,
+        cool: 0.0,
+        foe: None,
     };
     let mut w = World::new();
     let mut fleet = Fleet::default();
@@ -142,7 +147,7 @@ fn a_shell_on_a_bike_destroys_it_a_wreck_and_a_kill_and_the_chiefs_tank_is_on_th
     let (cfg, c) = shipped();
     let mut w = world_with(&cfg, &c, "bike");
     // a HE round flying +x into the bike's side
-    burst(&mut w, Burst { at: Vec3::new(99.0, 0.9, 100.0), on: Some(4), vel: Vec3::new(300.0, -5.0, 0.0), range: 60.0, pierce: false });
+    burst(&mut w, Burst { at: Vec3::new(99.0, 0.9, 100.0), on: Some(4), vel: Vec3::new(300.0, -5.0, 0.0), range: 60.0, pierce: false, dmg: None, blast: None, horde: false });
     let f = w.resource::<Fleet>();
     let h = &f.vehs[0].hit;
     assert!(!h.alive() && h.dead_t.is_some(), "{} hp left", h.hp);
@@ -154,7 +159,7 @@ fn a_shell_on_a_bike_destroys_it_a_wreck_and_a_kill_and_the_chiefs_tank_is_on_th
     // the Chief's tank: its front shrugs a HE round off
     let mut w = world_with(&cfg, &c, "boss");
     let hp0 = w.resource::<Fleet>().vehs[0].hit.hp;
-    burst(&mut w, Burst { at: Vec3::new(100.0, 1.0, 104.0), on: Some(4), vel: Vec3::new(0.0, -2.0, -300.0), range: 60.0, pierce: false });
+    burst(&mut w, Burst { at: Vec3::new(100.0, 1.0, 104.0), on: Some(4), vel: Vec3::new(0.0, -2.0, -300.0), range: 60.0, pierce: false, dmg: None, blast: None, horde: false });
     let left = w.resource::<Fleet>().vehs[0].hit.hp;
     assert!(left > hp0 * 0.9, "a HE round on 100 mm sloped: a scratch ({hp0} -> {left})");
     w.run_system_once(relay).unwrap();
@@ -176,7 +181,7 @@ fn an_obstacle_of_the_map_is_hit_the_same_way_and_its_end_is_sent() {
     let ids: Vec<u32> = w.resource::<Hulls>().marks.iter().map(|m| m.id).collect();
     assert!(ids.contains(&PROP_BASE) && ids.contains(&(PROP_BASE + 1)), "both marked for the gun: {ids:?}");
     // a HE round on the barrel
-    w.resource_mut::<Hulls>().bursts.push(Burst { at: Vec3::new(129.6, 0.5, 100.0), on: Some(PROP_BASE), vel: Vec3::new(300.0, 0.0, 0.0), range: 50.0, pierce: false });
+    w.resource_mut::<Hulls>().bursts.push(Burst { at: Vec3::new(129.6, 0.5, 100.0), on: Some(PROP_BASE), vel: Vec3::new(300.0, 0.0, 0.0), range: 50.0, pierce: false, dmg: None, blast: None, horde: false });
     w.run_system_once(relay).unwrap();
     w.run_system_once(props_take_hits).unwrap();
     assert!(!w.get::<Hittable>(barrel).unwrap().alive(), "the barrel is gone");
@@ -190,4 +195,64 @@ fn an_obstacle_of_the_map_is_hit_the_same_way_and_its_end_is_sent() {
     w.run_system_once(take_hits).unwrap();
     assert!(w.get::<Hittable>(car).unwrap().hp < 400.0, "a rifle round scratches the wreck");
     assert_eq!(w.resource::<Fleet>().vehs[0].hit.hp, w.resource::<Fleet>().vehs[0].hit.max_hp, "the bike untouched");
+}
+
+/// One of our men at `man` and the tank at `tank_at` on a flat 200 m field, with the fleet of [`world_with`].
+fn field_world(cfg: &GameConfig, c: &Content, kind: &str, man: Vec2, tank_at: Vec2) -> World {
+    let mut w = world_with(cfg, c, kind);
+    let (inf, _, tank) = field(cfg, tank_at, Vec2::new(-50.0, -50.0));
+    let mut inf = inf;
+    inf.squads[0].soldiers[0].pos = man;
+    w.insert_resource(inf);
+    w.insert_resource(Volley::default());
+    w.spawn(tank);
+    w
+}
+
+#[test]
+fn a_buggy_turns_its_gun_on_our_man_and_its_rounds_hurt_him_as_the_raiders_do() {
+    let (cfg, c) = shipped();
+    let mut w = field_world(&cfg, &c, "buggy", Vec2::new(100.0, 115.0), Vec2::new(190.0, 10.0));
+    w.resource_mut::<Fleet>().vehs[0].turret_yaw = 2.5; // looking away: it must turn first
+    let r = rules(&cfg);
+    let hp0 = w.resource::<Infantry>().squads[0].soldiers[0].hp;
+    let (mut shots, mut on_him) = (0, false);
+    for _ in 0..(6.0 / DT) as usize {
+        w.resource_mut::<Time>().advance_by(std::time::Duration::from_secs_f32(DT));
+        w.run_system_once(aim_fire).unwrap();
+        shots += w.resource::<Battle>().foreign.len();
+        let v = &w.resource::<Fleet>().vehs[0];
+        on_him |= v.foe == Some(Foe::Man(0, 0)) && rustline::systems::tank::ang_diff(v.turret_yaw, 0.0).abs() < 0.2;
+        w.resource_scope(|w, mut b: Mut<Battle>| {
+            let tank = w.query::<&Tank>().single(w).unwrap().clone();
+            w.resource_scope(|_, mut inf: Mut<Infantry>| b.step(&r, &mut inf, &tank, None, DT));
+        });
+    }
+    assert!(on_him, "its turret on the man 15 m off, not on the tank 100 m off");
+    assert!(shots >= 10, "a round every ~0.2 s while he lives: {shots}");
+    let man = &w.resource::<Infantry>().squads[0].soldiers[0];
+    assert!(man.hp < hp0, "some rounds hit him ({hp0} -> {})", man.hp);
+    assert!(man.sup > 0.0 || !man.alive(), "and they pin him");
+}
+
+#[test]
+fn a_scrap_tank_fires_a_round_at_our_tank_and_a_burst_of_the_horde_hurts_our_men() {
+    let (cfg, c) = shipped();
+    let mut w = field_world(&cfg, &c, "r_tank", Vec2::new(5.0, 195.0), Vec2::new(100.0, 130.0));
+    w.resource_mut::<Time>().advance_by(std::time::Duration::from_secs_f32(DT));
+    w.run_system_once(aim_fire).unwrap();
+    let v = &w.resource::<Volley>();
+    assert_eq!(v.rounds.len(), 1, "its gun fires");
+    let r = v.rounds[0];
+    assert_eq!(r.kind, WKind::Shell);
+    assert!(r.vel.z > 50.0 && r.vel.x.abs() < 5.0, "toward the tank, at 60 m/s: {}", r.vel);
+    assert!(w.resource::<Fleet>().vehs[0].cool > 4.0, "then it reloads");
+    // a burst of the Horde's next to two of our men
+    let mut inf = w.remove_resource::<Infantry>().unwrap();
+    inf.squads[0].soldiers.push(Soldier::new(0, Vec2::new(51.0, 50.0), 1.0, 0.0, cfg.infantry.hp));
+    inf.squads[0].soldiers[0].pos = Vec2::new(50.0, 50.0);
+    let mut b = w.remove_resource::<Battle>().unwrap();
+    b.blast_side(&cfg.ai, &mut inf, Side::Player, Vec3::new(50.0, 1.5, 50.0), 2.7, 500.0, Vec2::new(80.0, 50.0));
+    assert!(inf.squads[0].soldiers.iter().all(|m| !m.alive()), "both killed");
+    assert_eq!((b.losses, b.kills), (2, 0), "two of ours lost, no kill");
 }

@@ -18,6 +18,7 @@
 //! unloading, the hull-down post): (c) and (d).
 
 pub mod drive;
+pub mod fire;
 pub mod hit;
 pub mod path;
 pub mod view;
@@ -191,6 +192,10 @@ pub struct Veh {
     pub turret_yaw: f32,
     /// Its hit points, plates' entry, components and death (the shared "hit and destroyed"; its id is `d.id`).
     pub hit: Hittable,
+    /// Seconds until its weapon is ready, and what it fires at (P15 (c)).
+    pub cool: f32,
+    /// See `cool`.
+    pub foe: Option<fire::Foe>,
     /// Its tier.
     pub tier: u8,
     /// Its band.
@@ -228,6 +233,10 @@ pub struct Fleet {
     pub wreck_s: f32,
     /// The fight's clock at the last step, seconds.
     pub now: f32,
+    /// Each kind's weapon (`None`: unarmed), read at the first shot's step.
+    pub weapons: Vec<Option<fire::Weapon>>,
+    /// The fire's dice.
+    pub dice: u32,
     rng: u32,
 }
 
@@ -410,6 +419,7 @@ pub fn spawn_asked(content: Option<Res<Content>>, map: Option<Res<VoxelMap>>, mu
         let hp = tier_hp(def.hp, s.tier, tier_scale);
         let y = map.ground_at(p.x, p.y).map_or(0.0, |g| g.ground_m);
         let think = 0.3 + fleet.roll() * 0.3;
+        let cool = 1.0 + fleet.roll() * 2.0;
         println!("rustline orda: {} (tier {}, {:.0} pv) a {:.0} {:.0}", def.id, s.tier, hp, p.x, p.y);
         fleet.vehs.push(Veh {
             kind: k,
@@ -420,6 +430,8 @@ pub fn spawn_asked(content: Option<Res<Content>>, map: Option<Res<VoxelMap>>, mu
             roll: 0.0,
             turret_yaw: face,
             hit: Hittable::new(id, &def.id, def.tracked(), hp, def.rad, 2.8),
+            cool,
+            foe: None,
             tier: s.tier,
             band: s.band,
             wps: if s.wps.is_empty() { vec![p] } else { s.wps },
@@ -544,8 +556,9 @@ pub fn drive_all(time: Res<Time>, cfg: Res<GameConfig>, mut fleet: ResMut<Fleet>
             }
             Ask::Stop | Ask::None => {}
         }
-        if v.d.moving {
-            v.turret_yaw = v.d.heading;
+        // the turret turns with the hull; with a foe its gunner keeps it on him (js unitstep.js)
+        if v.foe.is_none() {
+            v.turret_yaw = crate::systems::tank::turn_toward(v.turret_yaw, v.d.heading, def.turret_dps.to_radians() * dt);
         }
         v.y = map.ground_at(v.d.pos.x, v.d.pos.y).map_or(v.y, |g| g.ground_m);
         v.vy += (v.y - v.vy) * (dt * 12.0).min(1.0);
@@ -606,8 +619,10 @@ impl Plugin for HordePlugin {
             app.add_plugins(HittablePlugin);
         }
         app.init_resource::<Fleet>()
-            .add_systems(Update, (spawn_asked, think, drive_all).chain().before(HitSet::Relay))
-            .add_systems(Update, (hit::take_hits.in_set(HitSet::Take), view::sync).chain());
+            .init_resource::<fire::Volley>()
+            .add_systems(Update, (spawn_asked, think, drive_all, fire::aim_fire).chain().before(HitSet::Relay))
+            .add_systems(FixedUpdate, fire::fly_rounds)
+            .add_systems(Update, (hit::take_hits.in_set(HitSet::Take), view::sync, view::rounds).chain());
     }
 }
 

@@ -654,7 +654,7 @@ pub fn draw(play: Res<SectorPlay>, run: Res<CampaignRun>, map: Option<Res<VoxelM
 pub fn auto_fleet(mut commands: Commands, real: Res<Time<Real>>, run: Res<CampaignRun>, play: Res<SectorPlay>, mut fleet: ResMut<crate::horde::Fleet>, tanks: Query<&Tank>, mut cams: Query<&mut crate::presentation::camera::RtsCamera>, mut st: Local<(u8, f32, Vec<Vec2>)>) {
     use bevy::render::view::screenshot::{Screenshot, save_to_disk};
     let Some(dir) = run.auto.clone() else { return };
-    if std::env::var("RUSTLINE_AUTO_FLEET").map_or(true, |v| v == "b") || !play.ready || run.screen != ScreenMode::Shut {
+    if std::env::var("RUSTLINE_AUTO_FLEET").map_or(true, |v| v != "1") || !play.ready || run.screen != ScreenMode::Shut {
         return;
     }
     let Ok(t) = tanks.single() else { return };
@@ -712,7 +712,9 @@ pub fn auto_fleet(mut commands: Commands, real: Res<Time<Real>>, run: Res<Campai
 /// tank set down 34-42 m from the nearest camp's vehicle with a clear line to it, facing it, and a photo (`porting-orda-b-campo.png`); then the
 /// gun fires at the nearest vehicle every 2.2 s, HE and AP in turn, real rounds through the gun's flight, a dozen at
 /// most; each hit on the console (`rustline orda: ... colpito`), and a photo of the wrecks
-/// (`porting-orda-b-relitti.png`).
+/// (`porting-orda-b-relitti.png`). With `RUSTLINE_AUTO_FLEET=c` (P15 (c)) the tank holds still there instead and the
+/// camp fires on it: each second the tank's integrity, our losses, the rounds in the air and what each vehicle aims at
+/// on the console, photos at 14 s (`porting-orda-c-fuoco.png`) and 30 s (`porting-orda-c-dopo.png`).
 #[allow(clippy::too_many_arguments)]
 pub fn auto_fleet_b(
     mut commands: Commands,
@@ -721,6 +723,7 @@ pub fn auto_fleet_b(
     run: Res<CampaignRun>,
     play: Res<SectorPlay>,
     fleet: Res<crate::horde::Fleet>,
+    (volley, battle): (Res<crate::horde::fire::Volley>, Option<Res<Battle>>),
     map: Res<VoxelMap>,
     inf: Option<Res<crate::systems::infantry::Infantry>>,
     mut tanks: Query<&mut Tank>,
@@ -729,9 +732,11 @@ pub fn auto_fleet_b(
 ) {
     use bevy::render::view::screenshot::{Screenshot, save_to_disk};
     let Some(dir) = run.auto.clone() else { return };
-    if std::env::var("RUSTLINE_AUTO_FLEET").ok().as_deref() != Some("b") || !play.ready || run.screen != ScreenMode::Shut {
+    let mode = std::env::var("RUSTLINE_AUTO_FLEET").unwrap_or_default();
+    if !(mode == "b" || mode == "c") || !play.ready || run.screen != ScreenMode::Shut {
         return;
     }
+    let fire_back = mode == "b";
     let Ok(mut t) = tanks.single_mut() else { return };
     let now = real.elapsed_secs();
     let shot = |commands: &mut Commands, name: &str| {
@@ -751,23 +756,27 @@ pub fn auto_fleet_b(
                 };
                 println!("rustline orda: prova b, {} ({whose}, tier {}, {:.0} pv) a {:.0} m dal carro", fleet.defs[v.kind].id, v.tier, v.hit.hp, v.d.pos.distance(t.pos));
             }
-            let pick = fleet.vehs.iter().filter(|v| v.hit.alive() && v.band.is_some_and(|b| camp_bands.contains(&b))).min_by(|a, b| a.d.pos.distance(t.pos).total_cmp(&b.d.pos.distance(t.pos)));
-            let Some(v) = pick.or_else(|| fleet.vehs.iter().find(|v| v.hit.alive())) else {
-                println!("rustline orda: prova b, nessun mezzo nel settore");
-                st.0 = 9;
-                return;
-            };
-            // a spot 34-42 m off on open ground near its height, with a clear line from the gun to it
+            // the camps' vehicles, nearest first; for each a spot 26-46 m off on open ground near its height, on
+            // the ground's mesh (no roof), with a clear line from the gun to it
             let Some(inf) = inf else { return };
-            let aim = Vec3::new(v.d.pos.x, v.y + 1.0, v.d.pos.y);
+            let mut cands: Vec<&crate::horde::Veh> = fleet.vehs.iter().filter(|v| v.hit.alive() && v.band.is_some_and(|b| camp_bands.contains(&b))).collect();
+            if cands.is_empty() {
+                cands = fleet.vehs.iter().filter(|v| v.hit.alive()).collect();
+            }
+            cands.sort_by(|a, b| a.d.pos.distance(t.pos).total_cmp(&b.d.pos.distance(t.pos)));
             let ground = |p: Vec2| map.ground_at(p.x, p.y).map(|g| g.ground_m);
-            let spot = (0..48)
-                .map(|i| (i as f32 * std::f32::consts::FRAC_PI_8, 34.0 + (i % 3) as f32 * 4.0))
-                .map(|(a, r)| v.d.pos + Vec2::new(a.sin(), a.cos()) * r)
-                .filter(|p| ground(*p).is_some_and(|y| (y - v.y).abs() < 2.5 && crate::systems::combat::sees(&inf.nav, Vec3::new(p.x, y + 2.4, p.y), aim)))
-                .min_by(|a, b| a.distance(t.pos).total_cmp(&b.distance(t.pos)));
-            let Some(spot) = spot else {
-                println!("rustline orda: prova b, nessun posto con il tiro libero sul {}", fleet.defs[v.kind].id);
+            let hard = |p: Vec2| inf.nav.cell_at(p).is_none_or(|c| inf.nav.made[c.x as usize + inf.nav.n[0] * c.y as usize] == crate::systems::pathing::TOP_HARD);
+            let found = cands.iter().find_map(|v| {
+                let aim = Vec3::new(v.d.pos.x, v.y + 1.0, v.d.pos.y);
+                (0..96)
+                    .map(|i| (i as f32 * std::f32::consts::FRAC_PI_8, 26.0 + (i % 6) as f32 * 4.0))
+                    .map(|(a, r)| v.d.pos + Vec2::new(a.sin(), a.cos()) * r)
+                    .filter(|p| !hard(*p) && ground(*p).is_some_and(|y| (y - v.y).abs() < 4.0 && crate::systems::combat::sees(&inf.nav, Vec3::new(p.x, y + 2.4, p.y), aim)))
+                    .min_by(|a, b| a.distance(t.pos).total_cmp(&b.distance(t.pos)))
+                    .map(|p| (*v, p))
+            });
+            let Some((v, spot)) = found else {
+                println!("rustline orda: prova b, nessun mezzo con un posto di tiro libero ({} nel settore)", fleet.vehs.len());
                 st.0 = 9;
                 return;
             };
@@ -778,20 +787,38 @@ pub fn auto_fleet_b(
             t.speed = 0.0;
             println!("rustline orda: prova b, il carro a {:.0} m dal {} del campo", spot.distance(v.d.pos), fleet.defs[v.kind].id);
             for mut c in &mut cams {
-                c.dist = 58.0;
+                c.dist = if fire_back { 58.0 } else { 80.0 };
             }
             (st.0, st.1) = (1, now);
         }
         1 | 3 => {
-            if st.0 == 1 && now - st.1 > 7.0 {
+            if st.0 == 1 && now - st.1 > 7.0 && fire_back {
                 shot(&mut commands, "porting-orda-b-campo.png");
                 (st.0, st.1) = (2, now);
+            }
+            if st.0 == 1 && !fire_back {
+                (st.0, st.1) = (4, now);
             }
             if st.0 == 3 && now - st.1 > 3.0 {
                 for v in &fleet.vehs {
                     println!("rustline orda: prova b, {}: {:.0}/{:.0} pv, {}, componenti {:?}", fleet.defs[v.kind].id, v.hit.hp, v.hit.max_hp, if v.hit.dead_t.is_some() { "relitto" } else { "vivo" }, v.hit.comps);
                 }
                 shot(&mut commands, "porting-orda-b-relitti.png");
+                st.0 = 9;
+            }
+        }
+        // P15 (c): the tank holds still; every second the camp's fire on the console; a photo at 14 s and at 30 s
+        4 if now - st.1 > 1.0 => {
+            let Some(battle) = battle else { return };
+            st.1 = now;
+            st.2 += 1;
+            let foes: Vec<String> = fleet.vehs.iter().filter(|v| v.hit.alive() && v.foe.is_some()).map(|v| format!("{} -> {:?}", fleet.defs[v.kind].id, v.foe.unwrap())).collect();
+            println!("rustline orda: prova c, {} s: carro {:.0}/{:.0}, perdite {}, colpi in aria {}, cerchi {}, mirano: {}", st.2, battle.tank_hp, battle.tank_max, battle.losses, volley.rounds.len(), volley.rings.len(), foes.join(", "));
+            if st.2 == 14 {
+                shot(&mut commands, "porting-orda-c-fuoco.png");
+            }
+            if st.2 == 30 {
+                shot(&mut commands, "porting-orda-c-dopo.png");
                 st.0 = 9;
             }
         }
