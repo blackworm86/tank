@@ -593,7 +593,14 @@ pub fn auto_active(
             a.fire.push(("smoke".into(), vec![ahead(25.0)]));
             let c = ahead(35.0);
             a.fire.push(("salvo".into(), [Vec3::X, -Vec3::X, Vec3::Z, -Vec3::Z].map(|d| c + d * 4.0).to_vec()));
-            *st = (2, a.t);
+            *st = (6, a.t);
+        }
+        // the rockets and the canister in the air, their trails behind them (Fx::trail)
+        6 if a.t - st.1 > 0.9 => {
+            let path = std::path::Path::new(&dir).join("porting-interfaccia-scie.png");
+            eprintln!("rustline sistemi: razzi e fumogeno in volo; screenshot {}", path.display());
+            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
+            *st = (2, st.1);
         }
         2 if passive && (a.t - st.1 > 6.0 || now > 90.0) => {
             let path = std::path::Path::new(&dir).join("porting-interfaccia-passivi.png");

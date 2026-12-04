@@ -327,7 +327,7 @@ fn active_step(
 
 /// Each fixed step: the smoke grenades fly; one that meets the ground, or runs out of time, rises as a cloud
 /// (`smokeAt`: puffs at several heights, born in waves so the cloud stays thick to its end).
-fn fly_nades(mut commands: Commands, time: Res<Time>, map: Option<Res<VoxelMap>>, mut a: ResMut<Actives>, mut fx: Option<ResMut<Fx>>, mut q: Query<(Entity, &mut SmokeNade)>) {
+fn fly_nades(mut commands: Commands, time: Res<Time>, cfg: Res<GameConfig>, map: Option<Res<VoxelMap>>, mut a: ResMut<Actives>, mut fx: Option<ResMut<Fx>>, mut q: Query<(Entity, &mut SmokeNade)>) {
     let dt = time.delta_secs();
     for (e, mut n) in &mut q {
         n.vel.y -= n.g * dt;
@@ -336,6 +336,10 @@ fn fly_nades(mut commands: Commands, time: Res<Time>, map: Option<Res<VoxelMap>>
         n.life -= dt;
         let ground = map.as_deref().map_or(f32::MIN, |m| m.height_at(n.pos.x, n.pos.z));
         if n.pos.y > ground && n.life > 0.0 {
+            // the canister's pale trail (js projTrail `smoke`)
+            if let Some(f) = fx.as_deref_mut() {
+                f.trail(&cfg.fx, n.pos, super::fx::Trail::Canister, false, false);
+            }
             continue;
         }
         commands.entity(e).despawn();
