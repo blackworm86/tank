@@ -164,6 +164,7 @@ pub struct Destruction {
     last_reg: f32,
     now: f32,
     edit_ms: f64,
+    wall_clock: bool,
 }
 
 impl Destruction {
@@ -222,6 +223,7 @@ impl Destruction {
             last_reg: 0.0,
             now: 0.0,
             edit_ms: 0.0,
+            wall_clock: true,
         })
     }
 
@@ -230,6 +232,19 @@ impl Destruction {
         self.flood = Flood::new(&map.world, map.ids.water);
         self.water = Some(wc.clone());
         self
+    }
+
+    /// Takes the step's budgets off the wall clock: the edit cap (`edit_cap_ms`) and the regulator (`regulator_ms`)
+    /// never bind, so a run gives the same fall on an idle machine and a loaded one (the tests). The game keeps the
+    /// wall clock, which guards its frame; the measured ms still go to the stats.
+    pub fn without_wall_clock(mut self) -> Self {
+        self.wall_clock = false;
+        self
+    }
+
+    /// The step's edits so far against the cap, ms: 0 off the wall clock.
+    fn spent_ms(&self) -> f64 {
+        if self.wall_clock { self.edit_ms } else { 0.0 }
     }
 
     /// The destruction's clock, seconds.
@@ -711,7 +726,7 @@ impl Destruction {
         let mut born = 0;
         while let Some(q) = self.col.births.front_mut() {
             let late = self.col.t - q.since > late_s;
-            if self.edit_ms >= room && !(late && born == 0) {
+            if (if self.wall_clock { self.edit_ms } else { 0.0 }) >= room && !(late && born == 0) {
                 break;
             }
             let (lo_m, hi_m) = (q.recipe.lo.as_vec3() * vm, (q.recipe.lo + q.recipe.size).as_vec3() * vm);
@@ -772,7 +787,7 @@ impl Destruction {
                 self.step_ms.pop_front();
             }
         }
-        let mean = self.step_ms.iter().sum::<f64>() / self.step_ms.len().max(1) as f64;
+        let mean = if self.wall_clock { self.step_ms.iter().sum::<f64>() / self.step_ms.len().max(1) as f64 } else { 0.0 };
         let mut force = 0;
         if mean > cc.regulator_ms && stepped {
             force = cc.regulator_set_downs;
@@ -808,7 +823,7 @@ impl Destruction {
             if self.phys.pieces[i].fixed {
                 continue;
             }
-            if self.edit_ms >= room {
+            if self.spent_ms() >= room {
                 self.stats.dropped += 1;
                 continue;
             }
@@ -1013,7 +1028,7 @@ impl Destruction {
             if self.downs[k].written_whole() {
                 continue;
             }
-            if self.edit_ms >= room && self.now - self.downs[k].t0 <= cc.birth_late_s {
+            if self.spent_ms() >= room && self.now - self.downs[k].t0 <= cc.birth_late_s {
                 break;
             }
             let t0 = Instant::now();
