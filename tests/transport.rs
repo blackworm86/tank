@@ -59,6 +59,7 @@ fn setup(cfg: &GameConfig, ours: &[Vec2], others: &[Vec2], tank_at: Vec2, raider
         squads: vec![a, Squad::new(Side::Raider, BAND.iter().map(|&p| man(p, raider_cool, 1e6)).collect()), c],
         nav: NavGrid::flat(200, 1.0),
         selected: None,
+        links: Default::default(),
     };
     let mut b = Battle::new(&cfg.combat, 7);
     b.add_band(&cfg.ai, 1, BAND.len(), 2, vec![BAND[0]]);

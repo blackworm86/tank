@@ -1343,6 +1343,7 @@ mod tests {
             ],
             nav: NavGrid::flat(12, 1.0),
             selected: None,
+            links: Default::default(),
         }
     }
 

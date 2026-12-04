@@ -43,6 +43,13 @@ pub struct JobState {
     pub combat_t: f32,
     /// Hit points healed or repaired not yet shown as a floating "+N".
     pub acc: f32,
+    /// His level's bonus over 1 (js `rankK`): on his speed, on his aim; and the share his time between shots is
+    /// shorter (`1 - rank × rank_rate`). 0 for a raider.
+    pub speed_b: f32,
+    /// See `speed_b`.
+    pub acc_b: f32,
+    /// See `speed_b`.
+    pub rate_b: f32,
 }
 
 /// The progression's and the trades' numbers.
@@ -234,6 +241,12 @@ pub struct TradeRules {
     pub medic_seek: f32,
     /// See `medic_heal`.
     pub medic_power: f32,
+    /// A medic's save from death: the chance, how near, what it costs his bag.
+    pub medic_save: f32,
+    /// See `medic_save`.
+    pub medic_save_radius: f32,
+    /// See `medic_save`.
+    pub medic_save_cost: f32,
     /// An engineer: how near our vehicles he repairs, hp a second, seconds out of the fight first, scrap a hp.
     pub eng_radius: f32,
     /// See `eng_radius`.
@@ -272,6 +285,9 @@ impl TradeRules {
             medic_radius: j("medic_radius"),
             medic_seek: j("medic_seek"),
             medic_power: j("medic_power"),
+            medic_save: j("medic_save"),
+            medic_save_radius: j("medic_save_radius"),
+            medic_save_cost: j("medic_save_cost"),
             eng_radius: j("eng_radius"),
             eng_repair: j("eng_repair"),
             eng_calm: j("eng_calm"),
@@ -317,6 +333,48 @@ pub fn compo_block(t: &TradeRules, kinds: &[String], name: impl Fn(&str) -> Stri
         return Some(format!("Al massimo {} mitraglieri per squadra.", t.mg_max));
     }
     None
+}
+
+/// A medic's save from death (`medicSave`): the medics' role, how near, the chance, what it costs his bag, his bag a
+/// sector.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MedicRule {
+    /// The medic's role (index in `[[role]]`).
+    pub role: usize,
+    /// How near a medic must stand, metres.
+    pub radius: f32,
+    /// The chance he saves the man.
+    pub chance: f32,
+    /// What a save costs his bag, and the bag he starts a sector with.
+    pub cost: f32,
+    /// See `cost`.
+    pub power: f32,
+}
+
+/// Our man `(s, i)` would fall (`medicSave`): with a medic of ours near enough and with enough in his bag, and the
+/// `roll` (0-1) under the chance, he gets up with 30% of his health; at most twice a sector each. The medic who saved
+/// him.
+pub fn medic_save(inf: &mut Infantry, (s, i): (usize, usize), r: &MedicRule, roll: f32) -> Option<(usize, usize)> {
+    let m = inf.squads.get(s)?.soldiers.get(i)?;
+    if m.job.saved >= 2 || roll >= r.chance {
+        return None;
+    }
+    let at = m.pos;
+    let by = inf.squads.iter().enumerate().filter(|(_, q)| q.side == Side::Player).find_map(|(fs, q)| {
+        q.soldiers
+            .iter()
+            .position(|o| o.alive() && !o.inside() && o.role == r.role && o.job.med.unwrap_or(r.power) >= r.cost && o.pos.distance(at) < r.radius)
+            .map(|fi| (fs, fi))
+    })?;
+    if by == (s, i) {
+        return None;
+    }
+    let med = &mut inf.squads[by.0].soldiers[by.1].job.med;
+    *med = Some(med.unwrap_or(r.power) - r.cost);
+    let m = &mut inf.squads[s].soldiers[i];
+    m.hp = m.max_hp * 0.3;
+    m.job.saved += 1;
+    Some(by)
 }
 
 /// The radio operators linked to the tank (js `relays`): one whose ring touches the tank's, then one whose ring touches
@@ -446,6 +504,27 @@ fn jobs_step(
     let dt = time.delta_secs();
     jobs.t += dt;
     let now = jobs.t;
+    // the medics' save from death, for the fire's next step; the saves of this one (loadout.js `medicSave`)
+    let tr = &jobs.trade;
+    b.medic = cfg.role.iter().position(|r| r.id == "medic").map(|role| MedicRule { role, radius: tr.medic_save_radius, chance: tr.medic_save, cost: tr.medic_save_cost, power: tr.medic_power });
+    for (by, man) in std::mem::take(&mut b.saves) {
+        let squad = inf.squads.get(man.0).map(|q| q.name.clone()).unwrap_or_default();
+        if let Some(m) = inf.squads.get(man.0).and_then(|q| q.soldiers.get(man.1)) {
+            floats.0.push((Vec3::new(m.pos.x, m.y + 2.4, m.pos.y), "salvato dal medico".into(), 0x7fe07a));
+        }
+        b.say(&squad, "Medico! ...È vivo, lo rimettiamo in piedi!");
+        let n = jobs.rules.xp_save;
+        give(&jobs, &cfg, &mut inf, Some(&mut b), &mut floats, by, n);
+    }
+    // each of ours: his level's bonuses on speed, aim and rate (entities.js:69, unitstep.js:78, :701)
+    let r = &jobs.rules;
+    for q in inf.squads.iter_mut().filter(|q| q.side == Side::Player) {
+        for m in q.soldiers.iter_mut() {
+            let kind = kind_of(&cfg, m.role);
+            let rank = m.job.rank;
+            (m.job.speed_b, m.job.acc_b, m.job.rate_b) = (r.rank_k(kind, rank, r.rank_speed) - 1.0, r.rank_k(kind, rank, r.rank_acc) - 1.0, (rank as f32 * r.rank_rate).min(0.9));
+        }
+    }
     // hits and kills (combat.js:53, :77)
     for h in std::mem::take(&mut b.xp) {
         let Some(m) = inf.squads.get_mut(h.by.0).and_then(|q| q.soldiers.get_mut(h.by.1)) else { continue };
@@ -461,6 +540,12 @@ fn jobs_step(
     let tk = tank.single().ok().filter(|_| b.tank_hp > 0.0);
     let ops = radio_ops(&cfg, &inf);
     let links = tk.map(|t| relays(&ops, t.pos, cfg.infantry.radio_range_m, jobs.trade.radio_op_range)).unwrap_or_default();
+    // the orders reach as the fog's eyes do: the linked operators' rings, the scouts and snipers anywhere
+    let anywhere: Vec<usize> = cfg.role.iter().enumerate().filter(|(_, r)| r.id == "scout" || r.id == "sniper").map(|(i, _)| i).collect();
+    let want = crate::systems::infantry::RadioLinks { relays: links.clone(), op_range: jobs.trade.radio_op_range, anywhere };
+    if inf.links != want {
+        inf.links = want;
+    }
     // the first of our soldiers to sight a raider learns from it, a scout or a sniper twice (fog.js:21-28)
     jobs.look_wait -= dt;
     if jobs.look_wait <= 0.0
@@ -697,6 +782,38 @@ mod tests {
         assert!(heard_at("rifle", Vec2::new(85.0, 0.0), Vec2::ZERO, 28.0, &l, 18.0));
         assert!(!heard_at("rifle", Vec2::new(150.0, 0.0), Vec2::ZERO, 28.0, &l, 18.0));
         assert!(heard_at("scout", Vec2::new(150.0, 0.0), Vec2::ZERO, 28.0, &l, 18.0));
+    }
+
+    #[test]
+    fn a_medic_near_saves_a_falling_man_twice_at_most_and_pays_from_his_bag() {
+        use crate::systems::infantry::{Soldier, Squad};
+        let man = |role: usize, x: f32| Soldier::new(role, Vec2::new(x, 0.0), 0.0, 0.0, 30.0);
+        let mut inf = Infantry { squads: Vec::new(), nav: crate::systems::pathing::NavGrid::flat(8, 1.0), selected: None, links: Default::default() };
+        inf.squads.push(Squad::new(Side::Player, vec![man(0, 0.0), man(1, 4.0), man(0, 40.0)]));
+        let r = MedicRule { role: 1, radius: 10.0, chance: 0.5, cost: 25.0, power: 100.0 };
+        inf.squads[0].soldiers[0].hp = -3.0;
+        assert_eq!(medic_save(&mut inf, (0, 0), &r, 0.7), None, "the dice said no");
+        assert_eq!(medic_save(&mut inf, (0, 0), &r, 0.2), Some((0, 1)));
+        assert!((inf.squads[0].soldiers[0].hp - 9.0).abs() < 1e-4);
+        assert_eq!(inf.squads[0].soldiers[1].job.med, Some(75.0));
+        assert_eq!(medic_save(&mut inf, (0, 2), &r, 0.1), None, "too far from the medic");
+        inf.squads[0].soldiers[0].job.saved = 2;
+        assert_eq!(medic_save(&mut inf, (0, 0), &r, 0.1), None, "twice a sector");
+    }
+
+    #[test]
+    fn a_squad_out_of_the_tanks_ring_hears_through_a_linked_radio_operator() {
+        use crate::systems::infantry::{InfantryCfg, Soldier, Squad};
+        let cfg: InfantryCfg = crate::config::GameConfig::load(std::path::Path::new("config/game.toml")).unwrap().infantry;
+        let far = Vec2::new(cfg.radio_range_m + 30.0, 0.0);
+        let mut inf = Infantry { squads: vec![Squad::new(Side::Player, vec![Soldier::new(0, far, 0.0, 0.0, 30.0)])], nav: crate::systems::pathing::NavGrid::flat(8, 1.0), selected: None, links: Default::default() };
+        assert!(!inf.in_radio(0, Vec2::ZERO, &cfg));
+        inf.links.relays = vec![far - Vec2::X * 10.0];
+        inf.links.op_range = 18.0;
+        assert!(inf.in_radio(0, Vec2::ZERO, &cfg));
+        inf.links.relays.clear();
+        inf.links.anywhere = vec![0];
+        assert!(inf.in_radio(0, Vec2::ZERO, &cfg), "a scout hears anywhere");
     }
 
     #[test]

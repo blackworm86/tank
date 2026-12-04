@@ -517,6 +517,20 @@ pub struct Infantry {
     pub nav: NavGrid,
     /// The squad the player commands, chosen in the tactical pause.
     pub selected: Option<usize>,
+    /// The radio's reach past the tank's ring ([`crate::systems::jobs`] sets it each step).
+    pub links: RadioLinks,
+}
+
+/// The radio's reach past the tank's ring (js loadout.js `heardAt`): the radio operators linked to the tank and their
+/// own ring, and the roles heard anywhere (scouts and snipers).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RadioLinks {
+    /// The linked operators, metres.
+    pub relays: Vec<Vec2>,
+    /// Each one's ring, metres.
+    pub op_range: f32,
+    /// Roles (indices in `[[role]]`) that get the orders out of any ring.
+    pub anywhere: Vec<usize>,
 }
 
 impl Infantry {
@@ -534,7 +548,7 @@ impl Infantry {
         }
         let mut squad = Squad::new(Side::Player, soldiers);
         squad.name = "Squadra 1".into();
-        Ok(Self { squads: vec![squad], nav, selected: None })
+        Ok(Self { squads: vec![squad], nav, selected: None, links: RadioLinks::default() })
     }
 
     /// A band of `n` men of role `role` with `hp` each round `centre` (metres), on the side `side`, spread as the tank's
@@ -598,10 +612,14 @@ impl Infantry {
     }
 
     /// Whether squad `s` hears the radio from the tank at `tank_pos`: a squad of the player with one of its living men
-    /// within `radio_range_m`.
+    /// within `radio_range_m`, or within a linked radio operator's ring, or a scout or a sniper (js `heardAt`).
     pub fn in_radio(&self, s: usize, tank_pos: Vec2, cfg: &InfantryCfg) -> bool {
+        let l = &self.links;
         self.squads.get(s).is_some_and(|q| {
-            q.side == Side::Player && q.soldiers.iter().any(|m| m.alive() && m.pos.distance(tank_pos) <= cfg.radio_range_m)
+            q.side == Side::Player
+                && q.soldiers.iter().any(|m| {
+                    m.alive() && (m.pos.distance(tank_pos) <= cfg.radio_range_m || l.anywhere.contains(&m.role) || l.relays.iter().any(|r| r.distance(m.pos) <= l.op_range))
+                })
         })
     }
 
@@ -700,7 +718,8 @@ impl Infantry {
             }
             for man in squad.soldiers.iter_mut().filter(|m| m.afoot() && m.held.is_none()) {
                 man.prev = man.pos;
-                let speed = cfg.speed * gait_k * roles.get(man.role).map_or(1.0, |r| r.speed_k) * man.pace * man.march_k;
+                // a level's quicker step (js entities.js:69, `rankK(e, 'rank_speed')`; crate::systems::jobs)
+                let speed = cfg.speed * gait_k * roles.get(man.role).map_or(1.0, |r| r.speed_k) * man.pace * man.march_k * (1.0 + man.job.speed_b);
                 man.walk(nav, pc, cfg, speed, dt);
             }
             // Keep apart: a pair too close each step half the overlap away, onto ground a step from where they stand.
@@ -1220,6 +1239,7 @@ mod tests {
             ],
             nav: NavGrid::flat(12, 1.0),
             selected: None,
+            links: Default::default(),
         };
         assert_eq!(inf.ours(), vec![0, 2, 3], "the cards' order");
         // Act, assert: one, then two more with Shift, then one alone again.
@@ -1250,6 +1270,7 @@ mod tests {
             ],
             nav: NavGrid::flat(30, 1.0),
             selected: None,
+            links: Default::default(),
         };
         inf.squads[1].posture = Posture::Cautious;
         for (s, z) in [(0, 2.5), (1, 12.5)] {

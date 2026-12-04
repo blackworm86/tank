@@ -585,6 +585,7 @@ mod tests {
             squads: vec![Squad::new(Side::Player, vec![man(Vec2::new(50.0, 40.0))]), Squad::new(Side::Raider, vec![man(Vec2::new(50.0, 30.0))])],
             nav: NavGrid::flat(100, 1.0),
             selected: None,
+            links: Default::default(),
         };
         // Act
         let p = retreat_spot(&inf, 0, &cfg, (Vec2::new(50.0, 60.0), std::f32::consts::FRAC_PI_2, 3.0));

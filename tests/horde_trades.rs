@@ -96,7 +96,7 @@ impl Fight {
         let nav = NavGrid::from_map(&m, &cfg.pathing);
         let men = ours.iter().map(|&p| Soldier::new(0, p, GROUND, 0.0, cfg.infantry.hp)).collect();
         let foes = theirs.iter().map(|&(p, _)| Soldier::new(role(&cfg, "r_rifle"), p, GROUND, 0.0, cfg.enemy.hp)).collect();
-        let mut inf = Infantry { squads: vec![Squad::new(Side::Player, men), Squad::new(Side::Raider, foes)], nav, selected: None };
+        let mut inf = Infantry { squads: vec![Squad::new(Side::Player, men), Squad::new(Side::Raider, foes)], nav, selected: None, links: Default::default() };
         let kinds: Vec<&str> = theirs.iter().map(|t| t.1).collect();
         assign(&cfg.role, &mut inf, 1, &kinds);
         let mut b = Battle::new(&cfg.combat, 3);

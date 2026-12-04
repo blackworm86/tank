@@ -104,7 +104,7 @@ fn world(cfg: &GameConfig, c: &Content, kind: &str, at: Vec2, tank_at: Vec2) -> 
     (fleet.defs, fleet.vehs, fleet.rules) = (vec![def], vec![v], Some(drive_rules(c)));
     let mut tank = Tank::spawn(&cfg.tank, &m, m.side_m()).expect("the tank on the map");
     (tank.pos, tank.y, tank.speed, tank.heading) = (tank_at, GROUND, 0.0, 0.0);
-    let inf = Infantry { squads: vec![Squad::new(Side::Player, vec![Soldier::new(0, Vec2::new(5.0, 5.0), GROUND, 0.0, cfg.infantry.hp)])], nav, selected: None };
+    let inf = Infantry { squads: vec![Squad::new(Side::Player, vec![Soldier::new(0, Vec2::new(5.0, 5.0), GROUND, 0.0, cfg.infantry.hp)])], nav, selected: None, links: Default::default() };
     let mut w = World::new();
     w.insert_resource(fleet);
     w.insert_resource(inf);

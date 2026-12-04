@@ -41,7 +41,7 @@ fn world(cfg: &GameConfig, c: &Content) -> World {
     w.insert_resource(Hulls::default());
     w.insert_resource(Battle::new(&cfg.combat, 3));
     w.insert_resource(Blockers::default());
-    w.insert_resource(Infantry { squads: Vec::new(), nav: NavGrid::flat(60, 1.0), selected: None });
+    w.insert_resource(Infantry { squads: Vec::new(), nav: NavGrid::flat(60, 1.0), selected: None, links: Default::default() });
     w.insert_resource(cfg.clone());
     w.insert_resource(c.clone());
     w.insert_resource(Time::<()>::default());
