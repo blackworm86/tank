@@ -3,10 +3,12 @@
 //! mission, the hunters when the clock runs out.
 //!
 //! - **Camps**: `camps` of them (the sector's SITREP), each a band of `(4 + 2 tier) camp_men_k` raiders and a man on
-//!   its tower, of the sector's doctrine and tier, along the way to the exit, off to a side. Our soldiers in its ring
+//!   its tower, of the sector's doctrine and tier, on the map's camp sites round their concrete house (with none, along
+//!   the way to the exit, off to a side). Our soldiers in its ring
 //!   (`cap_r`) with none of its men left there fill its bar (`cap_time`, faster with more men, back down with nobody);
 //!   full, the camp is captured; every man down, cleared. Either pays `scrap_camp` x tier (x `camp_cap_k` captured)
-//!   and experience to our men, and its last men run. The world has no camp buildings yet: no bunker to destroy.
+//!   and experience to our men, and its last men run. Its house down under `camp_destroy_frac` of its walls, the camp
+//!   is destroyed ([`Bunker`]), for `camp_destroy_k` of the pay.
 //! - **Missions**: camp (a camp falls), rescue (and two freed prisoners join), cache (the tank on the spot), hold (the
 //!   tank in the ring for `hold_time` while the Horde attacks; the exit stays shut), hunt (the warlord falls), exit.
 //!   Done, they pay `mission_scrap` and Enter leaves the sector at once. Sabotage: the Horde's fuel depot by the last
@@ -33,7 +35,10 @@ use crate::{
         mission::{Mission, Outcome},
         tank::Tank,
     },
-    world::VoxelMap,
+    world::{
+        MapLand, VoxelMap,
+        plot::{Site, SiteKind},
+    },
 };
 
 /// How a camp's capture stands (`capState`).
@@ -63,11 +68,57 @@ pub struct CampSite {
     pub cap: f32,
     /// See `cap`.
     pub st: Cap,
-    /// How it fell: "captured" or "cleared".
+    /// How it fell: "captured", "destroyed" or "cleared".
     pub how: Option<&'static str>,
     /// Its name on the radio.
     pub name: String,
     said_t: f32,
+    /// Its bunker, the concrete house at its centre, when it stands on one of the map's camp sites.
+    pub bunker: Option<Bunker>,
+}
+
+/// A camp's bunker (js/systems/camps.js `campHouse`): the box of the concrete house at its centre, in voxels, and how
+/// many solid voxels stood in it when the sector began. Under `camp_destroy_frac` of them the camp is destroyed.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Bunker {
+    /// The box's low corner, voxels (above the pad's floor).
+    pub lo: [i32; 3],
+    /// Its high corner, voxels, not included.
+    pub hi: [i32; 3],
+    /// The solid voxels in it at the start.
+    pub walls0: u32,
+}
+
+impl Bunker {
+    /// The bunker of a camp site (js/biomes.js `buildCamp`: a 5 × 5 m house from 2 m before the centre), from half a
+    /// metre over its pad to 6 m up, as `map` has it now; `None` when nothing stands there.
+    pub fn of(map: &VoxelMap, s: &Site) -> Option<Self> {
+        let v = |m: f32| (m / map.voxel_m).floor() as i32;
+        let g = s.g as f32;
+        let lo = [v((s.x - 2) as f32), v(g + 0.5), v((s.z - 2) as f32)];
+        let hi = [v((s.x + 3) as f32), v(g + 6.0), v((s.z + 3) as f32)];
+        let mut b = Self { lo, hi, walls0: 0 };
+        b.walls0 = b.walls(map);
+        (b.walls0 > 0).then_some(b)
+    }
+
+    /// The solid voxels in the box now.
+    pub fn walls(&self, map: &VoxelMap) -> u32 {
+        let mut n = 0;
+        for y in self.lo[1]..self.hi[1] {
+            for z in self.lo[2]..self.hi[2] {
+                for x in self.lo[0]..self.hi[0] {
+                    n += u32::from(map.world.is_solid(map.world.get(x, y, z).0));
+                }
+            }
+        }
+        n
+    }
+
+    /// Whether it has fallen: fewer than `frac` of its voxels stand.
+    pub fn fallen(&self, map: &VoxelMap, frac: f64) -> bool {
+        f64::from(self.walls(map)) < f64::from(self.walls0) * frac
+    }
 }
 
 /// The sector's mission as it is played.
@@ -241,6 +292,7 @@ pub fn setup(
     tanks: Query<&Tank>,
     link: Res<SquadLink>,
     mut fleet: ResMut<crate::horde::Fleet>,
+    land: Option<Res<MapLand>>,
 ) {
     let (Some(map), Some(mut inf), Some(mut b), Some(mut m)) = (map, inf, battle, mission) else { return };
     if play.ready || !link.placed {
@@ -255,12 +307,16 @@ pub fn setup(
     let mut d = Dice::new(run.save.sector_seed() as u32 ^ 0x5ec7_0c1e);
     let side_m = map.side_m();
     let tier = sector_tier(node.col);
-    // the camps, along the way to the exit, off to alternate sides
+    // the camps: on the map's camp sites, each round its bunker (js run.js, world.js wgSites), the nearest the start
+    // first; with none, along the way to the exit, off to alternate sides
     let n = if node.fin { 0 } else { spec.camps.min(4) as usize };
+    let sites: Vec<Site> = land.as_ref().map(|l| l.sites.iter().filter(|s| s.kind == SiteKind::Camp).copied().collect()).unwrap_or_default();
     for i in 0..n {
         let k = 0.35 + 0.5 * (i as f32 + 0.5) / n as f32;
         let side = if i % 2 == 0 { 22.0 } else { -22.0 } + (d.next() as f32 - 0.5) * 8.0;
-        let centre = along(t.pos, m.exit, k, side, side_m);
+        let site = sites.get(i);
+        let centre = site.map_or_else(|| along(t.pos, m.exit, k, side, side_m), |s| Vec2::new(s.x as f32 + 0.5, s.z as f32 + 0.5));
+        let bunker = site.and_then(|s| Bunker::of(&map, s));
         let q = foe_quality(cat, tier, &run.doc, node.col, d.next());
         // its men (`squadKinds` of its quality, a machine gun on its tower from tier 2, `campExtras`)
         let mut kinds = squad_kinds(q, &run.doc, camp_men(cat, tier), &mut || d.next() as f32);
@@ -272,7 +328,7 @@ pub fn setup(
         let alive: Vec<Vec2> = inf.squads[s].soldiers.iter().map(|x| x.pos).collect();
         let at = alive.iter().sum::<Vec2>() / alive.len().max(1) as f32;
         let name = format!("il campo {}", ["Teschio", "Ruggine", "Corvo", "Lamiera"][i % 4]);
-        play.camps.push(CampSite { at, tier, band, cap: 0.0, st: Cap::Idle, how: None, name, said_t: -99.0 });
+        play.camps.push(CampSite { at, tier, band, cap: 0.0, st: Cap::Idle, how: None, name, said_t: -99.0, bunker });
         // its vehicles (`campExtras`): bikes or a buggy from tier 2, a scrap tank or a truck and a gun from tier 3
         for (kind, spread) in crate::horde::camp_vehicles(tier, || d.next()) {
             fleet.ask(crate::horde::Spawn { kind: kind.into(), at: centre, spread, tier, band: Some(band), wps: vec![centre], alert: None, hp_k: 1.0, title: None });
@@ -425,7 +481,10 @@ pub fn step(
             }
             let Some(band) = b.bands.get(c.band) else { continue };
             let theirs = &inf.squads[band.squad].soldiers;
-            let how = if theirs.iter().all(|x| !x.alive()) {
+            // its bunker down under camp_destroy_frac of its walls: destroyed (js camps.js campStep)
+            let how = if c.bunker.as_ref().is_some_and(|k| k.fallen(&map, cat.r("horde.camp_destroy_frac"))) {
+                Some("destroyed")
+            } else if theirs.iter().all(|x| !x.alive()) {
                 Some("cleared")
             } else {
                 let them = theirs.iter().filter(|x| x.alive() && x.morale > 0.0 && x.pos.distance(c.at) < r + 2.0).count();
@@ -453,7 +512,11 @@ pub fn step(
                 let bonus = camp_bonus(&cat, c.tier, how);
                 scrap.0 += bonus;
                 play.xp += cat.r("progression.xp_camp") * if how == "captured" { 1.5 } else { 1.0 };
-                let what = if how == "captured" { "catturato!" } else { "ripulito!" };
+                let what = match how {
+                    "captured" => "catturato!",
+                    "destroyed" => "distrutto!",
+                    _ => "ripulito!",
+                };
                 b.say("Radio", &format!("{} {what} +{bonus} rottami. Spendili all'officina, all'uscita dal settore.", capital(&c.name)));
                 let squad = b.bands[c.band].squad;
                 if inf.squads[squad].soldiers.iter().any(|x| x.alive()) {
@@ -1058,6 +1121,75 @@ pub fn auto_sabotage(
         }
         println!("rustline campagna: prova sabotaggio, {} s: deposito {:.0} pv, missione {}", st.2, fleet.vehs[i].hit.hp, if play.obj.done { "compiuta" } else { "in corso" });
         if st.2 >= 7 {
+            st.0 = 9;
+        }
+    }
+}
+
+/// The automatic look at a camp's bunker (`--campaign` with `RUSTLINE_AUTO_BUNKER` set): once the camps stand, the
+/// tank is set 14 m off the first camp's bunker facing it, a photo (`porting-campagna-bunker.png`) at 3 s; from 4 s a
+/// heavy round's crater on the house each second until the camp falls, and a photo of it destroyed
+/// (`porting-campagna-bunker-distrutto.png`) a second after.
+#[allow(clippy::too_many_arguments)]
+pub fn auto_bunker(
+    mut commands: Commands,
+    real: Res<Time<Real>>,
+    cfg: Res<GameConfig>,
+    run: Res<CampaignRun>,
+    play: Res<SectorPlay>,
+    map: Option<ResMut<VoxelMap>>,
+    mut tanks: Query<&mut Tank>,
+    mut cams: Query<&mut crate::presentation::camera::RtsCamera>,
+    mut st: Local<(u8, f32, u32, u32)>,
+) {
+    use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+    let Some(dir) = run.auto.clone() else { return };
+    if std::env::var_os("RUSTLINE_AUTO_BUNKER").is_none() || !play.ready || run.screen != ScreenMode::Shut || st.0 == 9 {
+        return;
+    }
+    let (Ok(mut t), Some(mut map)) = (tanks.single_mut(), map) else { return };
+    let Some(c) = play.camps.iter().find(|c| c.bunker.is_some()) else { return };
+    let k = c.bunker.clone().expect("a bunker");
+    let vm = map.voxel_m;
+    let mid = Vec3::new((k.lo[0] + k.hi[0]) as f32 * 0.5 * vm, k.lo[1] as f32 * vm + 1.5, (k.lo[2] + k.hi[2]) as f32 * 0.5 * vm);
+    let now = real.elapsed_secs();
+    if st.0 == 0 {
+        let p = mid.xz();
+        let off = (t.pos - p).normalize_or(Vec2::Y);
+        t.pos = p + off * 14.0;
+        t.heading = (-off.x).atan2(-off.y);
+        t.turret_yaw = t.heading;
+        t.speed = 0.0;
+        for mut cam in &mut cams {
+            cam.dist = 40.0;
+        }
+        println!("rustline campagna: prova bunker, {} a {:.0} {:.0}, {} voxel di muri, il carro a 14 m", c.name, p.x, p.y, k.walls0);
+        (st.0, st.1) = (1, now);
+        return;
+    }
+    if now - st.1 > 1.0 {
+        st.1 = now;
+        st.2 += 1;
+        if st.2 >= 4 && c.how.is_none() {
+            // a heavy round on the house, at a corner each time
+            let corner = [(-1.6, -1.6), (1.6, -1.6), (1.6, 1.6), (-1.6, 1.6)][(st.2 % 4) as usize];
+            let at = mid + Vec3::new(corner.0, 0.0, corner.1);
+            let mut gone = Vec::new();
+            crate::systems::gunnery::blast_crater(&mut map, &cfg.damage, at, 3.0, 400.0, &mut gone);
+            map.world.commit(cfg.world.skip_boxes_per_commit);
+        }
+        if c.how.is_some() && st.3 == 0 {
+            st.3 = st.2 + 1;
+        }
+        for (when, name) in [(3, "porting-campagna-bunker.png"), (st.3, "porting-campagna-bunker-distrutto.png")] {
+            if when > 0 && st.2 == when {
+                let path = dir.join(name);
+                commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path.clone()));
+                println!("rustline campagna: screenshot {}", path.display());
+            }
+        }
+        println!("rustline campagna: prova bunker, {} s: muri {} di {}, campo {}", st.2, k.walls(&map), k.walls0, c.how.unwrap_or("in piedi"));
+        if (st.3 > 0 && st.2 > st.3) || st.2 > 30 {
             st.0 = 9;
         }
     }
