@@ -17,6 +17,11 @@
 //! times the same factor; a cell held under it for `laser_cut` seconds is cut; it lights fires where it touches, and a
 //! ground fire on its line lets only `laser_smoke` of it through.
 //!
+//! H3, the howitzer: a shell dropped on the aim point from a high arc of `how_flight` seconds, within `how_scatter`,
+//! only standing still, never nearer than its least distance nor past its range, and only on a point the tank or a
+//! friend in radio reach sees now (the fog). After a shot the hull stays in battery `how_lock` seconds. The crew says
+//! why it cannot fire.
+//!
 //! The gun's own systems are untouched: [`take_trigger`] runs before them and keeps the left button for itself while
 //! a heavy weapon is mounted, [`fire_heavy`] runs after them with the gun's aim point. A hit on a vehicle or an
 //! obstacle goes through [`crate::systems::hittable`] as a [`Burst`] with its own numbers ([`OwnHit`]); a raider takes
@@ -50,7 +55,7 @@ use crate::{
 /// The weapon kinds this file fires (js `HEAVY_KINDS`).
 pub const HEAVY_KINDS: [&str; 4] = ["rail", "laser", "howitzer", "salvo"];
 /// The heavy kinds ported so far: the others still cannot be mounted.
-pub const PORTED: [&str; 2] = ["rail", "laser"];
+pub const PORTED: [&str; 3] = ["rail", "laser", "howitzer"];
 /// js `hullStill`: the hull is (nearly) standing still under this speed, m/s.
 const STILL_M_S: f32 = 0.3;
 /// js `fireRail`: the line is followed in steps of this many metres, from the first metre.
@@ -123,6 +128,23 @@ const LASER_FIRE_NEAR: f32 = 1.2;
 /// js `laserBeam`: the flash where it touches (seven steps in ten): life, size on a unit and on a wall, colour.
 const LASER_FLASH: (f32, f32, f32, u32) = (0.1, 0.75, 0.5, 0xff7040);
 
+/// js `fireHowitzer`: the muzzle's flash; js `updateHeavy`: the crew says why it cannot fire at most every 2 s.
+const HOW_MUZZLE: f32 = 2.4;
+/// See [`HOW_MUZZLE`].
+const HOW_SAY_S: f32 = 2.0;
+/// js `fireHowitzer`: the shell's crater is its blast times 1.1 on the ground.
+const HOW_GROUND_K: f32 = 1.1;
+/// A heavy round: steps of at most this many metres; it lives its flight plus this many seconds.
+const ROUND_STEP_M: f32 = 0.5;
+/// See [`ROUND_STEP_M`].
+const ROUND_EXTRA_S: f32 = 3.0;
+/// A heavy round's trail on screen: how long each piece lives, its colour.
+const TRAIL_LIFE: f32 = 0.3;
+/// See [`TRAIL_LIFE`].
+const TRAIL_COL: [f32; 3] = [1.0, 0.7, 0.35];
+/// js combat.js `blastFx`: a howitzer's shell throws up a tall column of dust, 8 puffs.
+const COLUMN_N: usize = 8;
+
 /// The heavy weapons' numbers (`rules/tank_weapons.toml`).
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct HeavyCfg {
@@ -174,6 +196,23 @@ pub struct HeavyCfg {
     pub laser_sparks: f32,
     /// See `laser_build`.
     pub laser_twin: f32,
+    /// The howitzer: its strength on walls; seconds in the air; its gravity; landing error (m); seconds in battery
+    /// after a shot; level 1 reload times, level 2 least distance times, level 3 scatter times.
+    pub how_bld: f32,
+    /// See `how_bld`.
+    pub how_flight: f32,
+    /// See `how_bld`.
+    pub how_g: f32,
+    /// See `how_bld`.
+    pub how_scatter: f32,
+    /// See `how_bld`.
+    pub how_lock: f32,
+    /// See `how_bld`.
+    pub how_l1: f32,
+    /// See `how_bld`.
+    pub how_l2: f32,
+    /// See `how_bld`.
+    pub how_l3: f32,
     /// A beam's glow and core radius, metres (the rods: `laser_beam_w`, `laser_core_w`).
     pub beam_w: f32,
     /// See `beam_w`.
@@ -212,9 +251,22 @@ impl HeavyCfg {
             laser_l2: n("laser_l2")?,
             laser_sparks: n("laser_sparks")?,
             laser_twin: n("laser_twin")?,
+            how_bld: n("how_bld")?,
+            how_flight: n("how_flight")?,
+            how_g: n("how_g")?,
+            how_scatter: n("how_scatter")?,
+            how_lock: n("how_lock")?,
+            how_l1: n("how_l1")?,
+            how_l2: n("how_l2")?,
+            how_l3: n("how_l3")?,
             beam_w: n("laser_beam_w")?,
             core_w: n("laser_core_w")?,
         })
+    }
+
+    /// The howitzer's landing error, metres (js `fireHowitzer`): level 3's ballistic computer narrows it.
+    pub fn how_scatter_m(&self, gun_lvl: u32) -> f32 {
+        self.how_scatter * if gun_lvl >= 3 { self.how_l3 } else { 1.0 }
     }
 
     /// Seconds of beam from cold to locked (js `updateHeavy`): level 1's radiators make it longer.
@@ -285,6 +337,91 @@ pub enum Tgt {
     Man(usize, usize),
 }
 
+/// Why the howitzer cannot fire (js `howBlocked`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Why {
+    /// The point is nearer than its least distance.
+    Near,
+    /// Past its range.
+    Far,
+    /// The hull moves.
+    Moving,
+    /// Nobody sees the point.
+    Blind,
+}
+
+impl Why {
+    /// What the crew says (js `howWhyText`), with the least distance and the range.
+    pub fn say(self, min: f32, range: f32) -> String {
+        match self {
+            Why::Near => format!("Troppo vicino: l'obice non spara sotto i {} m.", min.round()),
+            Why::Far => format!("Fuori gittata: al massimo {} m.", range.round()),
+            Why::Moving => "Fermati: l'obice spara solo in batteria.".into(),
+            Why::Blind => "Nessuno vede quel punto: manda avanti una squadra in contatto radio.".into(),
+        }
+    }
+
+    /// Its HUD line (js `heavyHudLine`).
+    pub fn tag(self) -> &'static str {
+        match self {
+            Why::Near => "Troppo vicino",
+            Why::Far => "Fuori gittata",
+            Why::Moving => "Fermati per sparare",
+            Why::Blind => "Punto non visto",
+        }
+    }
+}
+
+/// Why the howitzer cannot fire at `aim` (js `howBlocked`): its horizontal distance against `min` and `range` (the
+/// aim stops at the range and says it is out), the hull still, the point `seen`.
+pub fn how_blocked(aim: Option<&super::gunnery::AimPoint>, min: f32, range: f32, still: bool, seen: impl FnOnce(Vec3) -> bool) -> Option<Why> {
+    let Some(a) = aim else { return Some(Why::Blind) };
+    if a.dist < min {
+        return Some(Why::Near);
+    }
+    if a.out_of_range && a.dist >= range - 0.01 {
+        return Some(Why::Far);
+    }
+    if !still {
+        return Some(Why::Moving);
+    }
+    if !seen(a.p) {
+        return Some(Why::Blind);
+    }
+    None
+}
+
+/// The launch velocity of a lobbed round from `m` to land at `t` after `flight` seconds under gravity `g` (js
+/// `launch`: across at a constant speed, up and down).
+pub fn lob(m: Vec3, t: Vec3, flight: f32, g: f32) -> Vec3 {
+    let f = flight.max(0.1);
+    let d = (t - m).xz() / f;
+    Vec3::new(d.x, (t.y - m.y + 0.5 * g * f * f) / f, d.y)
+}
+
+/// A heavy weapon's round in flight (the howitzer's shell).
+#[derive(Component, Clone, Debug, PartialEq)]
+pub struct HeavyRound {
+    /// Position and velocity, metres and m/s; its gravity, m/s².
+    pub pos: Vec3,
+    /// See `pos`.
+    pub vel: Vec3,
+    /// See `pos`.
+    pub g: f32,
+    /// Its damage, its blast (m), its strength on walls (times its damage).
+    pub dmg: f32,
+    /// See `dmg`.
+    pub blast: f32,
+    /// See `dmg`.
+    pub bld_k: f32,
+    /// Where it was fired from and where it will land, metres (the ring on the ground).
+    pub from: Vec3,
+    /// See `from`.
+    pub to: Vec3,
+    /// Seconds it has left.
+    pub life: f32,
+}
+
 /// What the laser did this step.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LaserStep {
@@ -317,6 +454,12 @@ pub struct Heavy {
     pub cut: [(IVec3, f32); 2],
     /// The laser's targets: each with its damage factor and when the beam was last on it.
     pub burns: Vec<(Tgt, f32, f32)>,
+    /// The howitzer: the clock time the hull leaves battery; why it cannot fire now; when the crew last said why.
+    pub lock_t: f32,
+    /// See `lock_t`.
+    pub why: Option<Why>,
+    /// See `lock_t`.
+    pub why_t: f32,
     /// The beams on screen.
     pub beams: Vec<Beam>,
     /// The automatic run's aim (`RUSTLINE_AUTO_HEAVY`): the mouse is put here and the trigger held.
@@ -509,6 +652,8 @@ pub fn hud_line(h: &Heavy, cfg: &HeavyCfg, reload: f32) -> Option<(String, &'sta
             Some(h.charge),
             if h.hold_t > cfg.rail_hold * 0.6 { "#ff7a5a" } else { "#8fd8ff" },
         )),
+        "howitzer" if h.t < h.lock_t => Some(("In batteria".into(), "#ffe08a", None, "#ffe08a")),
+        "howitzer" => Some((h.why.map_or("Pronto: punto visto", Why::tag).into(), if h.why.is_some() { "#e0a070" } else { "#b6d77a" }, None, "#b6d77a")),
         "laser" => Some((
             if h.lock { "LASER BLOCCATO" } else { "Calore" }.into(),
             if h.lock { "#ff7a5a" } else { "#ffb070" },
@@ -548,6 +693,11 @@ pub fn take_trigger(cat: Option<Res<Catalog>>, lo: Option<Res<Loadout>>, keys: O
     if let Some(a) = h.auto_aim {
         controls.mouse = Some(a);
     }
+    // The howitzer's hull stays in battery after a shot (js tank.js: no drive before `lockT`).
+    if h.t < h.lock_t {
+        controls.drive.fwd = 0.0;
+        controls.drive.turn = 0.0;
+    }
     let shift = keys.is_some_and(|k| k.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]));
     h.held = (controls.trigger && !shift) || h.auto_hold;
     controls.trigger = false;
@@ -568,7 +718,7 @@ pub fn fire_heavy(
     mut h: ResMut<Heavy>,
     (mut map, mut debris, mut fx, mut blasts): Strike,
     (mut battle, mut inf, mut hulls, mission): Foes,
-    mut fires: ResMut<super::fire::Fires>,
+    (mut fires, fog, mut commands): (ResMut<super::fire::Fires>, Option<Res<super::fog::Fog>>, Commands),
     mut gone: Local<Vec<(IVec3, u8)>>,
     mut q: Query<(&Tank, &mut Gun, &Sight)>,
 ) {
@@ -590,6 +740,40 @@ pub fn fire_heavy(
     let barrel = cat.weapon(&lo.weapon).map_or(cfg.gun.barrel_m, |w| w.barrel_m);
     let vm = map.voxel_m;
     let water = map.ids.water;
+    if kind == "howitzer" {
+        let min = cat.weapon(&lo.weapon).map_or(0.0, |w| w.min_m) * if lvl >= 2 { hc.how_l2 } else { 1.0 };
+        let range = cfg.gun.range_m;
+        h.why = how_blocked(sight.aim.as_ref(), min, range, still, |p| fog.as_deref().is_none_or(|f| f.seen_at(p.xz())));
+        if !(h.held && gun.reload <= 0.0) {
+            return;
+        }
+        if let Some(w) = h.why {
+            if h.t - h.why_t > HOW_SAY_S {
+                h.why_t = h.t;
+                if let Some(b) = battle.as_deref_mut() {
+                    b.say("Equipaggio", &w.say(min, range));
+                }
+            }
+            return;
+        }
+        let Some(aim) = sight.aim else { return };
+        let off = cfg.gun.muzzle_ahead_m + barrel;
+        let m = Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + cfg.gun.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off);
+        let sc = hc.how_scatter_m(lvl);
+        let (ang, rr) = (h.roll() * std::f32::consts::TAU, h.roll().sqrt() * sc);
+        let (tx, tz) = (aim.p.x + ang.cos() * rr, aim.p.z + ang.sin() * rr);
+        let to = Vec3::new(tx, map.height_at(tx, tz), tz);
+        let vel = lob(m, to, hc.how_flight, hc.how_g);
+        commands.spawn(HeavyRound { pos: m, vel, g: hc.how_g, dmg: cfg.gun.damage, blast: cfg.gun.blast_m, bld_k: hc.how_bld, from: m, to, life: hc.how_flight + ROUND_EXTRA_S });
+        gun.reload = cfg.gun.reload_s * if lvl >= 1 { hc.how_l1 } else { 1.0 };
+        gun.recoil = 1.0;
+        h.lock_t = h.t + hc.how_lock;
+        fx.muzzle(&cfg.fx, m, HOW_MUZZLE);
+        if let Some(b) = battle.as_deref_mut() {
+            b.hear(NoiseKind::Gun, tank.pos);
+        }
+        return;
+    }
     if kind == "laser" {
         let held = h.held && sight.aim.is_some();
         let st = h.laser_step(held, hc.laser_heat_s(lvl), hc.laser_cool, hc.laser_unlock, dt);
@@ -735,6 +919,92 @@ pub fn fire_heavy(
     }
 }
 
+/// Each fixed step: the heavy rounds fly; one that meets the ground or a body bursts there (js combat.js `explode` with
+/// the howitzer's `groundR`, `bldK`): its crater, its chips, its blast on the raiders and on the bodies round it, its
+/// fireball and a tall column of dust.
+#[allow(clippy::too_many_arguments)]
+pub fn fly_heavy(
+    mut commands: Commands,
+    cfg: Res<GameConfig>,
+    time: Res<Time>,
+    mut h: ResMut<Heavy>,
+    (mut map, mut debris, mut fx, mut blasts): Strike,
+    (mut battle, mut inf, mut hulls, _): Foes,
+    mut gone: Local<Vec<(IVec3, u8)>>,
+    tanks: Query<&Tank>,
+    mut q: Query<(Entity, &mut HeavyRound)>,
+) {
+    let dt = time.delta_secs();
+    let vm = map.voxel_m;
+    let mut burst_any = false;
+    for (e, mut r) in &mut q {
+        r.life -= dt;
+        let n = ((r.vel.length() * dt) / ROUND_STEP_M).ceil().max(1.0) as usize;
+        let sdt = dt / n as f32;
+        let from = r.pos;
+        let mut hit: Option<(Vec3, Option<u32>)> = None;
+        for _ in 0..n {
+            let g = r.g;
+            r.vel.y -= g * sdt;
+            let d = r.vel * sdt;
+            let p = r.pos + d;
+            let v = (p / vm).floor().as_ivec3();
+            // off the map's sides it is gone; above the world's top it flies on
+            if !map.world.in_bounds(v.x, 0, v.z) || p.y < -1.0 {
+                r.life = 0.0;
+                break;
+            }
+            // a body it passes through on the way down
+            if let Some(mk) = hulls.as_deref().and_then(|hl| hl.marks.iter().find(|mk| mk.pos.distance_squared(p.xz()) < mk.rad * mk.rad && p.y > mk.y - 0.2 && p.y < mk.y + mk.top)) {
+                hit = Some((p, Some(mk.id)));
+                break;
+            }
+            if map.world.in_bounds(v.x, v.y, v.z) && map.world.get(v.x, v.y, v.z).0 != 0 {
+                hit = Some((r.pos, None));
+                break;
+            }
+            r.pos = p;
+        }
+        if r.pos != from {
+            h.beams.push(Beam { a: from, b: r.pos, col: TRAIL_COL, t: 0.0, life: TRAIL_LIFE, rod: None });
+        }
+        let Some((at, on)) = hit else {
+            if r.life <= 0.0 {
+                commands.entity(e).despawn();
+            }
+            continue;
+        };
+        commands.entity(e).despawn();
+        gone.clear();
+        {
+            let map = &mut *map;
+            super::gunnery::blast_crater(map, &cfg.damage, at, r.blast * HOW_GROUND_K, r.dmg * r.bld_k, &mut gone);
+        }
+        debris.spawn(&cfg.debris, &gone, at, vm);
+        fx.blast(&cfg.fx, at, r.blast);
+        for i in 0..COLUMN_N {
+            let k = h.roll();
+            let (x, z) = (h.roll() - 0.5, h.roll() - 0.5);
+            let p = super::fx::Puff { kind: super::fx::Kind::Smoke, at: at + Vec3::new(x * 2.0, 0.5, z * 2.0), t: -(i as f32) * 0.05, life: 3.5 + k, s: 1.3 + h.roll() * 0.6, rise: 6.0 + h.roll() * 4.0, col: 0x7a6a58, heat: 0.0, v: Vec2::ZERO };
+            if fx.puffs.len() < cfg.fx.max {
+                fx.puffs.push(p);
+            }
+        }
+        blasts.write(super::Blast { at, radius_m: r.blast * HOW_GROUND_K, pierce: false });
+        burst_any = true;
+        if let Some(hl) = hulls.as_deref_mut() {
+            hl.bursts.push(Burst { at, on, vel: r.vel, range: (at - r.from).xz().length(), pierce: false, dmg: Some(r.dmg), blast: Some(r.blast), horde: false, own: None });
+        }
+        if let (Some(b), Some(i), Ok(t)) = (battle.as_deref_mut(), inf.as_deref_mut(), tanks.single()) {
+            let c = &cfg.combat;
+            b.blast(&cfg.ai, i, at, r.blast * c.blast_k, r.dmg * c.he_inf_k, t.pos);
+        }
+    }
+    if burst_any {
+        map.world.commit(cfg.world.skip_boxes_per_commit);
+    }
+}
+
 /// Solid for a beam at `p` (metres): `None` off the map, else any voxel but air and water.
 fn solid_at(w: &crate::world::brickmap::VoxelWorld, water: u8, vm: f32, p: Vec3) -> Option<bool> {
     let v = (p / vm).floor().as_ivec3();
@@ -828,7 +1098,8 @@ impl Plugin for HeavyPlugin {
         app.insert_resource(Heavy { dice: 0x4ea71, ..Default::default() })
             .add_systems(Update, setup_heavy)
             .add_systems(FixedUpdate, take_trigger.before(PlaySet::Tank))
-            .add_systems(FixedUpdate, fire_heavy.after(PlaySet::Tank).before(PlaySet::Shells).run_if(resource_exists::<VoxelMap>));
+            .add_systems(FixedUpdate, fire_heavy.after(PlaySet::Tank).before(PlaySet::Shells).run_if(resource_exists::<VoxelMap>))
+            .add_systems(FixedUpdate, fly_heavy.in_set(PlaySet::Shells).run_if(resource_exists::<VoxelMap>));
     }
 }
 
@@ -956,6 +1227,36 @@ mod tests {
     }
 
     #[test]
+    fn the_howitzer_fires_only_still_in_range_on_a_point_seen() {
+        use crate::systems::gunnery::AimPoint;
+        let a = |dist: f32, out: bool| AimPoint { p: Vec3::new(dist, 0.0, 0.0), dist, out_of_range: out };
+        assert_eq!(how_blocked(None, 22.0, 70.0, true, |_| true), Some(Why::Blind));
+        assert_eq!(how_blocked(Some(&a(15.0, false)), 22.0, 70.0, true, |_| true), Some(Why::Near));
+        assert_eq!(how_blocked(Some(&a(70.0, true)), 22.0, 70.0, true, |_| true), Some(Why::Far));
+        assert_eq!(how_blocked(Some(&a(40.0, false)), 22.0, 70.0, false, |_| true), Some(Why::Moving));
+        assert_eq!(how_blocked(Some(&a(40.0, false)), 22.0, 70.0, true, |_| false), Some(Why::Blind));
+        assert_eq!(how_blocked(Some(&a(40.0, false)), 22.0, 70.0, true, |_| true), None);
+        assert_eq!(Why::Near.say(22.0, 70.0), "Troppo vicino: l'obice non spara sotto i 22 m.");
+    }
+
+    #[test]
+    fn a_lobbed_shell_lands_on_its_mark_after_its_flight() {
+        let c = hc();
+        let (m, t) = (Vec3::new(0.0, 3.0, 0.0), Vec3::new(40.0, 1.0, 25.0));
+        let mut v = lob(m, t, c.how_flight, c.how_g);
+        let (mut p, dt) = (m, 0.001);
+        let mut top: f32 = 0.0;
+        for _ in 0..(c.how_flight / dt).round() as usize {
+            v.y -= c.how_g * dt;
+            p += v * dt;
+            top = top.max(p.y);
+        }
+        assert!(p.distance(t) < 0.2, "{p} vs {t}");
+        assert!(top > 20.0, "a high arc: {top}");
+        assert!((c.how_scatter_m(3) - c.how_scatter * c.how_l3).abs() < 1e-5);
+    }
+
+    #[test]
     fn the_hud_says_charge_or_recharge() {
         let c = hc();
         let mut h = Heavy { kind: Some("rail"), charge: 0.5, ..Default::default() };
@@ -964,6 +1265,10 @@ mod tests {
         assert_eq!(hud_line(&h, &c, 1.0).unwrap().0, "Condensatori in ricarica");
         let l = Heavy { kind: Some("laser"), heat: 0.4, lock: true, ..Default::default() };
         assert_eq!(hud_line(&l, &c, 0.0).unwrap().0, "LASER BLOCCATO");
+        let o = Heavy { kind: Some("howitzer"), t: 1.0, lock_t: 2.0, ..Default::default() };
+        assert_eq!(hud_line(&o, &c, 0.0).unwrap().0, "In batteria");
+        let o = Heavy { kind: Some("howitzer"), why: Some(Why::Blind), ..Default::default() };
+        assert_eq!(hud_line(&o, &c, 0.0).unwrap().0, "Punto non visto");
         h.kind = None;
         assert!(hud_line(&h, &c, 0.0).is_none());
     }
