@@ -286,7 +286,7 @@ pub fn step(
     mut vt: ResMut<Time<Virtual>>,
     (map, mission, battle, inf): MapParts,
     mut link: ResMut<SquadLink>,
-    mut tanks: Query<&mut Tank>,
+    (mut tanks, mut sfx): (Query<&mut Tank>, ResMut<super::CampaignSfx>),
 ) {
     let (Some(map), Some(m), Some(mut b), Some(mut inf)) = (map, mission, battle, inf) else { return };
     if !enc.ready || enc.open.is_some() || m.outcome != Outcome::Playing || run.screen != super::ScreenMode::Shut {
@@ -370,6 +370,8 @@ pub fn step(
         }
     }
     for job in pay {
+        // a job done pays: the coin (js factions.js:203, :208)
+        sfx.0.push(crate::presentation::sound::SfxKind::Coin);
         scrap.0 += job.scrap as i32;
         let mut lines = Vec::new();
         match job.kind.as_str() {
@@ -436,6 +438,7 @@ pub struct ChooseCtx<'w, 's> {
     lcat: Option<Res<'w, LCatalog>>,
     guns: Query<'w, 's, &'static mut Gun>,
     tanks: Query<'w, 's, &'static Tank>,
+    sfx: ResMut<'w, super::CampaignSfx>,
 }
 
 /// The window's input (`chooseEvent`): 1-9 or a click picks a choice; after the outcome Enter or a click goes on.
@@ -483,6 +486,8 @@ pub fn choose(enc: &mut Encounters, c: &mut ChooseCtx, npc: usize, i: usize) -> 
     if i == usize::MAX {
         return "Un cenno di saluto, e riparti.".into();
     }
+    // an event chosen: the radio (js campaign.js:411 chooseEvent)
+    c.sfx.0.push(crate::presentation::sound::SfxKind::Radio);
     let (Some(map), Some(b), Some(inf)) = (c.map.as_deref(), c.battle.as_deref_mut(), c.inf.as_deref_mut()) else { return String::new() };
     let Ok(tank) = c.tanks.single() else { return String::new() };
     let tank_pos = tank.pos;

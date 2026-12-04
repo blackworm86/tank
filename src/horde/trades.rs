@@ -34,6 +34,7 @@ use std::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 
 use super::fire::{Round, Volley, WKind, launch};
+use crate::presentation::sound::{Sfx, SfxKind};
 use super::rule;
 use crate::{
     config::GameConfig,
@@ -212,6 +213,9 @@ pub struct Trades {
     dice: u32,
     /// Charges gone off, rockets and bombs fired, flames, bites (for the tests and the console).
     pub fired: [u32; 5],
+    /// The sounds of this step, where they were made: a rocket launched, a mortar's round sent (js unitstep.js:728,
+    /// :733), for [`work`] to play.
+    pub sounds: Vec<(SfxKind, Vec2)>,
 }
 
 impl Trades {
@@ -354,7 +358,7 @@ pub fn work(
     battle: Option<ResMut<Battle>>,
     inf: Option<ResMut<Infantry>>,
     mut volley: ResMut<Volley>,
-    (tanks, fx): (Query<&Tank>, Option<ResMut<Fx>>),
+    (tanks, fx, sfx): (Query<&Tank>, Option<ResMut<Fx>>, Option<ResMut<Messages<Sfx>>>),
 ) {
     let (Some(c), Some(mut b), Some(mut inf)) = (content, battle, inf) else { return };
     if trades.by_role.len() != cfg.role.len() {
@@ -363,6 +367,12 @@ pub fn work(
     let ctx = Ctx { ai: &cfg.ai, pc: &cfg.pathing, fx: &cfg.fx, eye_m: cfg.combat.eye_m, tank_half_w: cfg.tank.half_width_m };
     let mut fx = fx;
     step(&mut trades, &ctx, &mut b, &mut inf, tanks.single().ok(), &mut volley, fx.as_deref_mut(), time.delta_secs());
+    let sounds = std::mem::take(&mut trades.sounds);
+    if let Some(mut out) = sfx {
+        for (k, at) in sounds {
+            out.write(Sfx::at(k, at));
+        }
+    }
 }
 
 /// The work of one step (see [`work`]).
@@ -557,6 +567,7 @@ pub fn step(tr: &mut Trades, r: &Ctx, b: &mut Battle, inf: &mut Infantry, tank: 
                     volley.shoot(Round { id: 0, pos: from, vel, g: 3.0, kind: WKind::Rocket, damage: trade.damage, blast: trade.blast, origin: from, life: tt + 2.0 });
                     man.cool = trade.interval * jitter;
                     tr.fired[1] += 1;
+                    tr.sounds.push((SfxKind::Rpg, pos));
                     if let Some(x) = fx.as_deref_mut() {
                         x.muzzle(r.fx, from, 0.6);
                     }
@@ -574,6 +585,7 @@ pub fn step(tr: &mut Trades, r: &Ctx, b: &mut Battle, inf: &mut Infantry, tank: 
                     let (vel, tt) = launch(from, Vec3::new(to.x, ty, to.y), dd / (2.4 + dd / 25.0), 14.0);
                     volley.shoot(Round { id: 0, pos: from, vel, g: 14.0, kind: WKind::Mortar, damage: trade.damage, blast: trade.blast, origin: from, life: tt + 2.0 });
                     tr.fired[2] += 1;
+                    tr.sounds.push((SfxKind::Mortar, pos));
                     if let Some(x) = fx.as_deref_mut() {
                         x.muzzle(r.fx, from, 0.5);
                     }

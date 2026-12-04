@@ -268,7 +268,7 @@ fn give_system(r: &mut RewardCtx, active_first: bool, dice: &mut Dice) -> Option
 }
 
 /// Each frame: the step done (`chainUpdate`), then the next step ahead or the reward (`sideDone`).
-pub fn step(mut run: ResMut<CampaignRun>, play: Res<SectorPlay>, mut st: ResMut<SideTrail>, (map, mission, battle, inf): MapParts, (tanks, fleet): (Query<&Tank>, Res<crate::horde::Fleet>), mut r: RewardCtx) {
+pub fn step(mut run: ResMut<CampaignRun>, play: Res<SectorPlay>, mut st: ResMut<SideTrail>, (map, mission, battle, inf): MapParts, (tanks, fleet, mut sfx): (Query<&Tank>, Res<crate::horde::Fleet>, ResMut<super::CampaignSfx>), mut r: RewardCtx) {
     let (Some(map), Some(m), Some(mut b), Some(mut inf)) = (map, mission, battle, inf) else { return };
     if m.outcome != Outcome::Playing || run.screen != ScreenMode::Shut {
         return;
@@ -289,6 +289,8 @@ pub fn step(mut run: ResMut<CampaignRun>, play: Res<SectorPlay>, mut st: ResMut<
     if let Some(s) = st.side.as_mut() {
         s.done = true;
     }
+    // a trail's step done: the coin (js missions.js:218)
+    sfx.0.push(crate::presentation::sound::SfxKind::Coin);
     let cat = run.cat.clone();
     let n = run.save.node;
     let (line, reward) = step_done(&cat, &mut run.save.camp, n, &side.id, side.step);

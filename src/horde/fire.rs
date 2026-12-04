@@ -16,6 +16,7 @@
 use bevy::prelude::*;
 
 use super::{Fleet, rule};
+use crate::presentation::sound::{Sfx, SfxKind};
 use crate::{
     config::GameConfig,
     content::data::Content,
@@ -193,7 +194,7 @@ pub fn aim_fire(
     battle: Option<ResMut<Battle>>,
     inf: Option<Res<Infantry>>,
     mission: Option<Res<Mission>>,
-    tanks: Query<&Tank>,
+    (tanks, mut sfx): (Query<&Tank>, Option<ResMut<Messages<Sfx>>>),
 ) {
     let (Some(c), Some(mut b), Some(inf)) = (content, battle, inf) else { return };
     if fleet.vehs.is_empty() || mission.is_some_and(|m| m.outcome != Outcome::Playing) {
@@ -308,6 +309,10 @@ pub fn aim_fire(
                 b.foreign.push(ForeignRound { from, target, to: at, hit: roll() < p, damage: w.damage, sup: cfg.ai.sup.mg });
             }
             WKind::Shell => {
+                // its cannon heard (js enemies.js:89, unitstep.js:738)
+                if let Some(out) = sfx.as_deref_mut() {
+                    out.write(Sfx::at(SfxKind::Cannon, v.d.pos));
+                }
                 let from = Vec3::new(v.d.pos.x + off.x * v.d.rad * 1.1, v.y + 1.75, v.d.pos.y + off.y * v.d.rad * 1.1);
                 let (a, r) = (roll() * std::f32::consts::TAU, roll().sqrt() * 0.035 * d);
                 let to = at + Vec3::new(a.cos() * r, 0.0, a.sin() * r);
@@ -315,6 +320,9 @@ pub fn aim_fire(
                 out.push(Round { id: 0, pos: from, vel, g: 10.0, kind: WKind::Shell, damage: w.damage, blast: w.blast, origin: from, life: tt + 2.0 });
             }
             WKind::Howitzer => {
+                if let Some(out) = sfx.as_deref_mut() {
+                    out.write(Sfx::at(SfxKind::Cannon, v.d.pos));
+                }
                 let sc = rr.spg_scatter;
                 let to = at + Vec3::new((roll() - 0.5) * 2.0 * sc, 0.0, (roll() - 0.5) * 2.0 * sc);
                 let from = Vec3::new(v.d.pos.x + off.x * 3.0, v.y + 2.4, v.d.pos.y + off.y * 3.0);

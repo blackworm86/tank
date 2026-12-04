@@ -375,7 +375,7 @@ pub fn field_step(
     (map, mission, battle, inf): (Option<ResMut<VoxelMap>>, Option<Res<Mission>>, Option<ResMut<Battle>>, Option<ResMut<Infantry>>),
     (mut fog, mut fx, mut scrap, mut debris): (Option<ResMut<Fog>>, Option<ResMut<Fx>>, ResMut<Scrap>, Option<ResMut<Debris>>),
     tanks: Query<&Tank>,
-    (mut guns, mut hulls): (Query<&mut Gun>, Option<ResMut<crate::systems::hittable::Hulls>>),
+    (mut guns, mut hulls, mut sfx): (Query<&mut Gun>, Option<ResMut<crate::systems::hittable::Hulls>>, ResMut<super::CampaignSfx>),
 ) {
     let (Some(tac), Some(mut map), Some(m), Some(mut b), Some(mut inf)) = (tac, map, mission, battle, inf) else { return };
     if !play.ready || m.outcome != Outcome::Playing || run.screen != ScreenMode::Shut {
@@ -456,6 +456,7 @@ pub fn field_step(
         let parts: Vec<String> = [many(camps, "campo", "campi"), many(groups, "gruppo in movimento", "gruppi in movimento"), many(caches, "deposito nascosto", "depositi nascosti")].into_iter().flatten().collect();
         let l = if parts.is_empty() { "nessuno in vista, la zona è tranquilla.".to_owned() } else { format!("{} {} sulla mappa.", parts.join(", "), if camps + groups + caches == 1 { "segnato" } else { "segnati" }) };
         lines.push((who, format!("Ricognizione dall'altura: {l}")));
+        sfx.0.push(crate::presentation::sound::SfxKind::Radio); // js intel.js:97
     }
     // ---- the caches: whoever of ours walks over one takes it
     for c in intel.caches.iter_mut().filter(|c| !c.taken) {
@@ -463,6 +464,7 @@ pub fn field_step(
             c.taken = true;
             c.found = true;
             scrap.0 += cat.r("world.cache_scrap").round() as i32;
+            sfx.0.push(crate::presentation::sound::SfxKind::Coin); // js economy.js:15
             for mut g in &mut guns {
                 if let Some(a) = g.ammo.get_mut(1) {
                     *a += 6;

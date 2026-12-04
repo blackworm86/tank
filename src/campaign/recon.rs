@@ -112,7 +112,7 @@ pub fn step(
     play: Res<SectorPlay>,
     mut recon: ResMut<Recon>,
     (map, mission, battle, inf): (Option<Res<VoxelMap>>, Option<Res<Mission>>, Option<ResMut<Battle>>, Option<ResMut<Infantry>>),
-    tanks: Query<&Tank>,
+    (tanks, mut sfx): (Query<&Tank>, ResMut<super::CampaignSfx>),
 ) {
     let (Some(map), Some(m), Some(mut b), Some(mut inf)) = (map, mission, battle, inf) else { return };
     if !play.ready || m.outcome != Outcome::Playing || run.screen != ScreenMode::Shut {
@@ -177,6 +177,7 @@ pub fn step(
                 let near = foes.iter().filter(|g| g.1.distance(f.1) < 25.0).count();
                 let what = if near > 1 { format!("{near} nemici") } else { "un nemico".to_owned() };
                 lines.push((name, format!("Contatto! {what} a ore {}, {} m dal carro. Ci fermiamo al coperto.", clock_to(t.pos, t.heading, f.1), to5(f.1.distance(t.pos)))));
+                sfx.0.push(crate::presentation::sound::SfxKind::Radio); // js recon.js:36
                 recon.marks.retain(|k| k.foe != f.0);
                 recon.marks.push(Mark { foe: f.0, t: now, fire: false, by: s });
                 inf.order(&map, s, OrderKind::Cover, centre, Some(f.1), icfg, pc);
