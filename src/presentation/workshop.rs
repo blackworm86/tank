@@ -96,6 +96,19 @@ pub fn draw_workshop(
     Ok(())
 }
 
+/// Each frame: scrap spent in the workshop (a system bought or mounted, shells, repairs) rings the coin (js loadout.js:50,
+/// :108, :131, :154, workshop repairs `sfx('coin')`). The campaign's barracks ring their own (`campaign::field`).
+pub fn workshop_coin(screen: Res<Screen>, scrap: Option<Res<crate::campaign::economy::Scrap>>, out: Option<ResMut<Messages<super::sound::Sfx>>>, mut last: Local<Option<i32>>) {
+    let now = scrap.map(|s| s.0);
+    if *screen == Screen::Workshop
+        && let (Some(was), Some(now), Some(mut out)) = (*last, now, out)
+        && now < was
+    {
+        out.write(super::sound::Sfx::ui(super::sound::SfxKind::Coin));
+    }
+    *last = now;
+}
+
 /// The "Caserma" tab (`registerShopTab('barracks')`): our squads, each man with his Job's icon, his level's ticks, his
 /// experience toward the next level and his line under the mouse; then where the men are bought.
 #[allow(clippy::too_many_arguments)]

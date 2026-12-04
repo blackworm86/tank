@@ -730,7 +730,7 @@ pub fn draw_panels(
 /// The fight the cards show and change: the men (a new Job), the mission, the radio, the scrap.
 type CardsFight<'w> = (Option<ResMut<'w, Infantry>>, Option<Res<'w, Mission>>, Option<ResMut<'w, Battle>>, Option<Res<'w, Scrap>>);
 /// The Jobs' rules, the descriptions, the floating texts.
-type CardsJobs<'w> = (Option<Res<'w, Jobs>>, Option<Res<'w, Content>>, Option<ResMut<'w, JobFloats>>);
+type CardsJobs<'w> = (Option<Res<'w, Jobs>>, Option<Res<'w, Content>>, Option<ResMut<'w, JobFloats>>, Option<ResMut<'w, Messages<super::sound::Sfx>>>);
 
 /// The squads' cards, the radio log, the keys and the end screen (js/hud.js `drawHUD`, second part, and `drawEnd`).
 #[allow(clippy::too_many_arguments)]
@@ -745,7 +745,7 @@ pub fn draw_cards_and_log(
     (mut inf, mission, mut battle, scrap): CardsFight,
     log: Res<RadioLog>,
     (run, link): RankSrc,
-    (jobs, content, mut jfloats): CardsJobs,
+    (jobs, content, mut jfloats, mut sfx): CardsJobs,
     tanks: Query<&Tank>,
     mut form: Option<ResMut<TankFormation>>,
     mut pick: Option<ResMut<crate::systems::jobs::JobPick>>,
@@ -760,6 +760,9 @@ pub fn draw_cards_and_log(
     // a soldier's line under the mouse (js `drawXpTip`) and a Job taken on the choice (js `jobPickInput`)
     let mut tip: Option<(String, bool, f32)> = None;
     let mut take: Option<(usize, usize, String)> = None;
+    // a click on a card: its posture tag cycles the posture, the rest selects the squad (js squads.js:1060)
+    let (mut cycle, mut choose): (Option<usize>, Option<(usize, bool, bool)>) = (None, None);
+    let mut cards: Vec<Rect> = Vec::new();
     let pulse = 0.6 + 0.4 * (real.elapsed_secs() * 1000.0 / 180.0).sin();
     // The squads' cards, under the tank's panel and its pace row.
     if let Some(inf) = inf.as_deref() {
@@ -797,7 +800,11 @@ pub fn draw_cards_and_log(
             p.fill_rect(15.0, y + 4.0, 4.0, ch - 8.0, col);
             p.text(k.to_string(), 29.0, y + 14.0, 13.0, if heard { col } else { hex("#8a7a68") }, Align::Center);
             p.text_b(sq.name.clone(), 44.0, y + 14.0, 13.0, if alive > 0 { hc::TEXT } else { hex("#8a7a68") }, Align::Left);
-            posture_tags(p, sq, y);
+            let tag = posture_tags(p, sq, y);
+            if p.click && tag.contains(p.mouse) {
+                p.click = false;
+                cycle = Some(si);
+            }
             for (j, m) in sq.soldiers.iter().enumerate() {
                 let (ix, iy) = (32.0 + j as f32 * 25.0, y + 36.0);
                 let role = cfg.role.get(m.role).map_or("rifle", |r| r.id.as_str());
@@ -865,6 +872,12 @@ pub fn draw_cards_and_log(
                 }
             };
             p.text(if heard { ord } else { "Fuori portata" }, 238.0, y + 39.0, 11.0, if heard { hc::DIM } else { hc::WARN }, Align::Right);
+            let card = Rect::new(14.0, y, 244.0, y + ch);
+            if p.click && card.contains(p.mouse) {
+                p.click = false;
+                choose = Some((si, heard, alive > 0));
+            }
+            cards.push(card);
             y += ch + 5.0;
         }
         // the open choice: a row per Job it offers, with what it does or why not (js `drawJobPick`)
@@ -925,6 +938,31 @@ pub fn draw_cards_and_log(
             p.text(line, 262.0, iy, 12.0, hc::TEXT, Align::Left);
         }
     }
+    p.cards = cards;
+    if let Some(inf) = inf.as_deref_mut() {
+        if let Some(si) = cycle {
+            let next = inf.squads[si].posture.next();
+            inf.squads[si].posture = next;
+            if let Some(b) = battle.as_deref_mut() {
+                b.say(&inf.squads[si].name, &format!("Postura {}.", next.names().0.to_lowercase()));
+            }
+        }
+        // js `selectSquad`: nobody left answers, out of the radio's reach it does not hear
+        if let Some((si, heard, alive)) = choose {
+            let name = inf.squads[si].name.clone();
+            if !alive {
+                if let Some(b) = battle.as_deref_mut() {
+                    b.say("Radio", &format!("{name}: nessuno risponde."));
+                }
+            } else if !heard {
+                if let Some(b) = battle.as_deref_mut() {
+                    b.say(&name, "Fuori portata radio.");
+                }
+            } else {
+                inf.pick(Some(si), false);
+            }
+        }
+    }
     // the Job taken (js `setJob`): the new Job's weapon and look at level 0, the share of health he had
     if let (Some((si, j, k)), Some(inf), Some(jb)) = (take, inf.as_deref_mut(), jobs.as_deref())
         && let Some(r) = cfg.role.iter().position(|d| d.id == k)
@@ -943,6 +981,10 @@ pub fn draw_cards_and_log(
             }
             if let Some(b) = battle.as_deref_mut() {
                 b.say(&squad, &format!("Nuovo incarico: {name}."));
+            }
+            // js jobs.js:39
+            if let Some(o) = sfx.as_deref_mut() {
+                o.write(super::sound::Sfx::ui(super::sound::SfxKind::Coin));
             }
         }
     }
@@ -1200,7 +1242,7 @@ pub fn drive_mission_run(
 
 /// A squad card's posture tag at the top right, and its gait's to the left of it for men on foot (js hud.js:434-438,
 /// iterations 115 and 121; phase 6, the squads' session).
-fn posture_tags(p: &mut Paint, sq: &crate::systems::infantry::Squad, y: f32) {
+fn posture_tags(p: &mut Paint, sq: &crate::systems::infantry::Squad, y: f32) -> Rect {
     let (_, short, col) = sq.posture.names();
     let pw = Paint::measure(short, 10.0, true) + 12.0;
     let px = 238.0 - pw;
@@ -1210,6 +1252,7 @@ fn posture_tags(p: &mut Paint, sq: &crate::systems::infantry::Squad, y: f32) {
     let gw = Paint::measure(gs, 10.0, true) + 10.0;
     p.rrect(px - gw - 4.0, y + 5.0, gw, 17.0, 4.0, Some(rgba(0, 0, 0, 0.3)), None);
     p.text_b(gs, px - gw / 2.0 - 4.0, y + 14.0, 10.0, hex(gcol), Align::Center);
+    Rect::new(px, y + 5.0, px + pw, y + 22.0)
 }
 
 #[cfg(test)]

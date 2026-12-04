@@ -89,6 +89,8 @@ pub struct Paint {
     pub mouse: Vec2,
     /// The left button went down this frame and no button took it yet.
     pub click: bool,
+    /// The squads' cards on screen, as the HUD last drew them: a click there is the card's, not the map's.
+    pub cards: Vec<Rect>,
     /// A modal question is open: only the buttons drawn after [`Paint::modal`] answer.
     modal: bool,
 }

@@ -209,7 +209,15 @@ fn active_step(
     map: Option<Res<VoxelMap>>,
     fresh: Query<(), Added<Tank>>,
     tank: Query<&Tank>,
+    mut sfx: Option<ResMut<Messages<crate::presentation::sound::Sfx>>>,
 ) {
+    use crate::presentation::sound::{Sfx, SfxKind};
+    // the systems' sounds (arsenal.js: the turbo's roar `cannon`, the ping's `radio`, a rocket's or a grenade's `rpg`)
+    let mut hear = |s: Sfx| {
+        if let Some(o) = sfx.as_deref_mut() {
+            o.write(s);
+        }
+    };
     if !a.ready_rules
         && let Some(c) = content.as_deref()
     {
@@ -248,9 +256,15 @@ fn active_step(
         }
         a.used(&id, sd.cd);
         match id.as_str() {
-            "turbo" => a.turbo_until = a.t + TURBO.2,
+            "turbo" => {
+                a.turbo_until = a.t + TURBO.2;
+                hear(Sfx::at(SfxKind::Cannon, tk.pos));
+            }
             "repair" => a.repair_until = a.t + REPAIR.1,
-            "ping" => (a.ping_until, a.ping_at) = (a.t + PING.1, tk.pos),
+            "ping" => {
+                (a.ping_until, a.ping_at) = (a.t + PING.1, tk.pos);
+                hear(Sfx::ui(SfxKind::Radio));
+            }
             _ => {}
         }
         b.say("Equipaggio", &format!("{}!", sd.name));
@@ -273,6 +287,7 @@ fn active_step(
                 // js `launch` takes a speed: d / (1 + d/30) m/s, so the flight is 1 + d/30 s
                 let flight = 1.0 + d / 30.0;
                 commands.spawn(SmokeNade { pos: m, vel: lob(m, p + Vec3::Y * 0.3, flight, 14.0), g: 14.0, life: flight + 1.0 });
+                hear(Sfx::at(SfxKind::Rpg, tk.pos));
             }
             "salvo" => a.salvo = Some((pts, SALVO.0, a.t, 0)),
             _ => {}
@@ -298,6 +313,7 @@ fn active_step(
             f.muzzle(&cfg.fx, mz, 0.6);
         }
         b.hear(super::ai::NoiseKind::Gun, tk.pos);
+        hear(Sfx::at(SfxKind::Rpg, tk.pos));
         a.dice = dice;
         a.salvo = (left > 1).then(|| (pts, left - 1, a.t + SALVO.1, i + 1));
     }

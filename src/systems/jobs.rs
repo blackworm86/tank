@@ -518,12 +518,20 @@ pub fn give(jobs: &Jobs, cfg: &GameConfig, inf: &mut Infantry, b: Option<&mut Ba
 /// What a step of the trades reads and changes.
 type StepRes<'w> = (Option<ResMut<'w, Battle>>, Option<ResMut<'w, Infantry>>, Option<Res<'w, Fog>>, Option<ResMut<'w, Scrap>>);
 
+/// What the Jobs touch beyond the men: the vehicles to aim at, the map to dig, our transports to repair, the sounds.
+type JobsWorld<'w> = (
+    Option<Res<'w, super::hittable::Hulls>>,
+    Option<ResMut<'w, crate::world::VoxelMap>>,
+    Option<ResMut<'w, super::transport::Transports>>,
+    Option<ResMut<'w, Messages<crate::presentation::sound::Sfx>>>,
+);
+
 /// Each fight step, after the fire: our men's hits and kills, the first sightings, the medics' healing and the
 /// engineers' repairs, as XP (js combat.js, fog.js, loadout.js `roleSkill`).
 #[allow(clippy::too_many_arguments)]
 fn jobs_step(
     mut commands: Commands,
-    (hulls, map): (Option<Res<super::hittable::Hulls>>, Option<ResMut<crate::world::VoxelMap>>),
+    (hulls, map, mut trs, mut sfx): JobsWorld,
     time: Res<Time>,
     cfg: Res<GameConfig>,
     content: Option<Res<Content>>,
@@ -650,6 +658,10 @@ fn jobs_step(
     if let Some(mut map) = map {
         let built = dig_in(&mut commands, &cfg, &jobs.trade, &mut inf, &mut map, now);
         for (by, at, nest) in built {
+            // js loadout.js:602, :661: `sfx('crunch')` where the bags go down
+            if let Some(o) = sfx.as_deref_mut() {
+                o.write(crate::presentation::sound::Sfx::at(crate::presentation::sound::SfxKind::Crunch, at.xz()));
+            }
             floats.0.push((at, if nest { "nido di mitragliatrice".into() } else { "sacchi di sabbia".into() }, 0xe0c890));
             if !nest {
                 let n = jobs.rules.xp_build;
@@ -716,23 +728,47 @@ fn jobs_step(
             }
         }
     }
-    // the engineers: out of the fight they repair the command tank beside them, paid in scrap (loadout.js `engSkill`)
-    if let (Some(t), Some(mut scrap)) = (tk, scrap) {
+    // the engineers: out of the fight they repair our vehicles beside them, the command tank too, paid in scrap
+    // (loadout.js `engSkill`: the first one in reach that needs it)
+    if let Some(mut scrap) = scrap {
         let mut fix = Vec::new();
         for (s, q) in inf.squads.iter().enumerate().filter(|(_, q)| q.side == Side::Player) {
             for (i, m) in q.soldiers.iter().enumerate() {
                 let calm = m.calm >= tr.eng_calm && now - m.job.combat_t > tr.eng_calm && m.sup <= 0.0;
-                if m.alive() && !m.inside() && calm && kind_of(&cfg, m.role) == "eng" && m.pos.distance(t.pos) <= tr.eng_radius + TANK_REACH_M {
-                    fix.push((s, i));
+                if m.alive() && !m.inside() && calm && kind_of(&cfg, m.role) == "eng" {
+                    fix.push((s, i, m.pos));
                 }
             }
         }
-        for (s, i) in fix {
-            if b.tank_hp >= b.tank_max || scrap.0 <= 0 {
+        for (s, i, at) in fix {
+            if scrap.0 <= 0 {
                 break;
             }
-            let h = (b.tank_max - b.tank_hp).min(tr.eng_repair * dt).min(scrap.0 as f32 / tr.eng_scrap_hp.max(0.01));
-            b.tank_hp += h;
+            // the tank (None) or a transport (its index): where, how far it reaches, its hit points and their top
+            let tank_need = tk.filter(|t| b.tank_hp < b.tank_max && at.distance(t.pos) <= tr.eng_radius + TANK_REACH_M).map(|t| (None, Vec3::new(t.pos.x, t.y, t.pos.y)));
+            let need = tank_need.or_else(|| {
+                trs.as_deref().and_then(|l| {
+                    l.list
+                        .iter()
+                        .enumerate()
+                        .find(|(_, v)| v.hit.alive() && v.hit.hp < v.hit.max_hp && at.distance(v.d.pos) <= tr.eng_radius + v.hit.rad)
+                        .map(|(k, v)| (Some(k), Vec3::new(v.d.pos.x, v.y, v.d.pos.y)))
+                })
+            });
+            let Some((which, vat)) = need else { continue };
+            let (hp, max) = match which {
+                None => (b.tank_hp, b.tank_max),
+                Some(k) => trs.as_deref().map_or((0.0, 0.0), |l| (l.list[k].hit.hp, l.list[k].hit.max_hp)),
+            };
+            let h = (max - hp).min(tr.eng_repair * dt).min(scrap.0 as f32 / tr.eng_scrap_hp.max(0.01));
+            match which {
+                None => b.tank_hp += h,
+                Some(k) => {
+                    if let Some(l) = trs.as_deref_mut() {
+                        l.list[k].hit.hp += h;
+                    }
+                }
+            }
             jobs.scrap_acc += h * tr.eng_scrap_hp;
             if jobs.scrap_acc >= 1.0 {
                 let n = jobs.scrap_acc.floor();
@@ -742,7 +778,7 @@ fn jobs_step(
             let m = &mut inf.squads[s].soldiers[i];
             m.job.acc += h;
             if m.job.acc >= 8.0 {
-                floats.0.push((Vec3::new(t.pos.x, t.y + 3.0, t.pos.y), format!("+{} riparato", m.job.acc.round() as i32), 0x9fd8ff));
+                floats.0.push((vat + Vec3::Y * 3.0, format!("+{} riparato", m.job.acc.round() as i32), 0x9fd8ff));
                 m.job.acc = 0.0;
             }
             give(&jobs, &cfg, &mut inf, None, &mut floats, (s, i), h * jobs.rules.xp_repair);

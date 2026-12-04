@@ -34,6 +34,8 @@
 
 use bevy::prelude::*;
 
+use crate::presentation::sound::{Sfx, SfxKind};
+
 use super::{
     PlayerControls, PlaySet,
     ai::NoiseKind,
@@ -870,6 +872,8 @@ pub fn take_trigger(cat: Option<Res<Catalog>>, lo: Option<Res<Loadout>>, keys: O
 
 /// The world's parts a heavy weapon's shot touches.
 type Strike<'w> = (ResMut<'w, VoxelMap>, ResMut<'w, Debris>, ResMut<'w, Fx>, MessageWriter<'w, super::Blast>);
+/// The rest a heavy weapon's shot touches: the fires, the fog, new rounds, the sounds.
+type Aside<'w, 's> = (ResMut<'w, super::fire::Fires>, Option<Res<'w, super::fog::Fog>>, Commands<'w, 's>, Option<ResMut<'w, Messages<Sfx>>>);
 /// The fight's parts a heavy weapon's shot touches.
 type Foes<'w> = (Option<ResMut<'w, Battle>>, Option<ResMut<'w, Infantry>>, Option<ResMut<'w, Hulls>>, Option<Res<'w, Mission>>);
 
@@ -883,10 +887,17 @@ pub fn fire_heavy(
     mut h: ResMut<Heavy>,
     (mut map, mut debris, mut fx, mut blasts): Strike,
     (mut battle, mut inf, mut hulls, mission): Foes,
-    (mut fires, fog, mut commands): (ResMut<super::fire::Fires>, Option<Res<super::fog::Fog>>, Commands),
+    (mut fires, fog, mut commands, mut sfx): Aside,
     mut gone: Local<Vec<(IVec3, u8)>>,
     mut q: Query<(&Tank, &mut Gun, &Sight)>,
 ) {
+    // a sound where the tank fires (js heavyweapons.js: `sfx('rpg')` for each rocket, `sfx('cannon')` for the
+    // howitzer and the rail gun; the laser hums in the JS, a sound the port has not)
+    let mut hear = |k: SfxKind, at: Vec2| {
+        if let Some(s) = sfx.as_deref_mut() {
+            s.write(Sfx::at(k, at));
+        }
+    };
     let dt = time.delta_secs();
     for b in &mut h.beams {
         b.t += dt;
@@ -988,6 +999,7 @@ pub fn fire_heavy(
                     fx.puffs.push(smoke);
                 }
                 fx.muzzle(&cfg.fx, m, SALVO_MUZZLE);
+                hear(SfxKind::Rpg, tank.pos);
                 gun.recoil = 0.3;
                 h.pod = Some(h.pod.unwrap_or(1) - 1);
                 h.q_t += hc.salvo_ripple;
@@ -1042,6 +1054,7 @@ pub fn fire_heavy(
         gun.recoil = 1.0;
         h.lock_t = h.t + hc.how_lock;
         fx.muzzle(&cfg.fx, m, HOW_MUZZLE);
+        hear(SfxKind::Cannon, tank.pos);
         if let Some(b) = battle.as_deref_mut() {
             b.hear(NoiseKind::Gun, tank.pos);
         }
@@ -1140,6 +1153,7 @@ pub fn fire_heavy(
         }
         RailStep::Fire(c) => {
             let Some(aim) = sight.aim else { return };
+            hear(SfxKind::Cannon, tank.pos);
             let off = cfg.gun.muzzle_ahead_m + barrel;
             let m = Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + cfg.gun.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off);
             let r = gun.spread * aim.dist * 0.5;

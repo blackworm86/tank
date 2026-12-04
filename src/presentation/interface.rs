@@ -154,6 +154,64 @@ pub fn report(In(r): In<Result<(), String>>, real: Res<Time<Real>>, mut err: Res
 
 /// index.html `drawLastError`: the last error in a red line at the bottom left, for 20 s; a data reload that failed
 /// shows there too (ADR-0002 §5).
+/// What [`order_radio`] saw last: each squad picked, following the tank, its posture; the orders waiting.
+#[derive(Default)]
+pub struct RadioSeen {
+    squads: Vec<(bool, bool, crate::systems::infantry::Posture)>,
+    tasks: usize,
+}
+
+/// What of our squads the player commands: picked, following the tank, the posture (index: the squad).
+pub fn radio_state(inf: &Infantry, follow: &super::ordermenu::Following) -> Vec<(bool, bool, crate::systems::infantry::Posture)> {
+    inf.squads.iter().enumerate().map(|(s, q)| (q.picked && q.side == crate::systems::infantry::Side::Player, follow.on(s), q.posture)).collect()
+}
+
+/// Whether the player gave the squads something this frame: a squad newly picked, an order sent, follow or hold, a
+/// new posture (js `sfx('radio')` in `selectSquad`, `issueOrder`, `quickFollow`, `quickStop`, `quickPosture`,
+/// `unloadSelected`, the order menu). A new sector (another number of squads) is no order.
+pub fn radio_heard(was: &[(bool, bool, crate::systems::infantry::Posture)], now: &[(bool, bool, crate::systems::infantry::Posture)], tasks_was: usize, tasks: usize) -> bool {
+    if was.len() != now.len() {
+        return false;
+    }
+    tasks > tasks_was || was.iter().zip(now).any(|(a, b)| (b.0 && !a.0) || a.1 != b.1 || a.2 != b.2)
+}
+
+/// Each frame: the radio's click when the player commands the squads (see [`radio_heard`]).
+pub fn order_radio(
+    inf: Option<Res<Infantry>>,
+    tasks: Option<Res<crate::systems::orders::SquadTasks>>,
+    follow: Option<Res<super::ordermenu::Following>>,
+    out: Option<ResMut<Messages<super::sound::Sfx>>>,
+    mut seen: Local<RadioSeen>,
+) {
+    let (Some(inf), Some(follow)) = (inf, follow) else { return };
+    let now = radio_state(&inf, &follow);
+    let n = tasks.map_or(0, |t| t.0.len());
+    if radio_heard(&seen.squads, &now, seen.tasks, n)
+        && let Some(mut o) = out
+    {
+        o.write(super::sound::Sfx::ui(super::sound::SfxKind::Radio));
+    }
+    *seen = RadioSeen { squads: now, tasks: n };
+}
+
+/// Each frame: the coax overheated and locked, a crunch at the tank (js loadout.js:286 `sfx('crunch')`).
+pub fn coax_jam_sound(
+    battle: Option<Res<crate::systems::combat::Battle>>,
+    tanks: Query<&crate::systems::tank::Tank>,
+    out: Option<ResMut<Messages<super::sound::Sfx>>>,
+    mut was: Local<bool>,
+) {
+    let jam = battle.is_some_and(|b| b.coax_jam);
+    if jam
+        && !*was
+        && let (Ok(t), Some(mut o)) = (tanks.single(), out)
+    {
+        o.write(super::sound::Sfx::at(super::sound::SfxKind::Crunch, t.pos));
+    }
+    *was = jam;
+}
+
 pub fn draw_error_line(mut paint: ResMut<Paint>, err: Res<HudError>, real: Res<Time<Real>>, problem: Option<Res<crate::content::DataProblem>>) {
     let mut s = None;
     if !err.s.is_empty() && real.elapsed_secs() - err.t < 20.0 {
@@ -213,6 +271,8 @@ impl Plugin for InterfacePlugin {
             .add_systems(Update, (screen_keys, hud::watch_events, super::minimap::auto_bigmap.before(screen_keys)))
             .add_systems(Last, drive_hud_run)
             .add_systems(Update, hud::quiet_old_hud.after(squad_view::show_pause_frame))
+            .add_systems(Update, workshop::workshop_coin.after(paint::flush_paint))
+            .add_systems(Update, (order_radio.after(paint::flush_paint).after(squad_view::squad_input), coax_jam_sound))
             .add_systems(
                 Update,
                 (
@@ -670,6 +730,20 @@ mod tests {
     use super::*;
     use crate::{config::GameConfig, systems::own_damage::OwnDamage};
     use std::path::Path;
+
+    #[test]
+    fn the_radio_clicks_on_a_pick_an_order_follow_or_posture_and_not_on_a_new_sector() {
+        use crate::systems::infantry::Posture::{Aggressive, Normal};
+        let was = vec![(false, false, Normal), (true, false, Normal)];
+        assert!(!radio_heard(&was, &was, 0, 0), "nothing changed");
+        assert!(radio_heard(&was, &[(true, false, Normal), (true, false, Normal)], 0, 0), "a squad picked");
+        assert!(!radio_heard(&was, &[(false, false, Normal), (false, false, Normal)], 0, 0), "a pick dropped is silent");
+        assert!(radio_heard(&was, &was, 0, 1), "an order sent");
+        assert!(!radio_heard(&was, &was, 2, 0), "the orders given out of the queue are silent");
+        assert!(radio_heard(&was, &[(false, true, Normal), (true, false, Normal)], 0, 0), "follow the tank");
+        assert!(radio_heard(&was, &[(false, false, Aggressive), (true, false, Normal)], 0, 0), "a posture");
+        assert!(!radio_heard(&was, &[(true, true, Aggressive)], 0, 0), "another sector's squads");
+    }
 
     #[test]
     fn a_wounded_commander_shortens_the_radio_and_healed_it_comes_back() {
