@@ -355,12 +355,139 @@ fn fly_nades(mut commands: Commands, time: Res<Time>, map: Option<Res<VoxelMap>>
     }
 }
 
-/// The active systems: keys, aim, effects (keys and aim read in `presentation::heavy_view::active_input`).
+/// The passive systems' numbers (`rules.upgrades.mod_*`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PassiveRules {
+    /// The radar: the map explored this far, blips this far, seconds between sweeps.
+    pub radar_map: f32,
+    /// See `radar_map`.
+    pub radar_blip: f32,
+    /// See `radar_map`.
+    pub radar_every: f32,
+    /// The field hospital: hp a second to our men within `MEDBAY_M` of the hull.
+    pub medbay: f32,
+    /// The self-repair kit: hp a second once `autorep_wait` s have passed since the last hit.
+    pub autorep: f32,
+    /// See `autorep`.
+    pub autorep_wait: f32,
+    /// The share of a rocket's damage the cage stops.
+    pub cage: f32,
+}
+
+impl PassiveRules {
+    /// Read from `rules.upgrades`.
+    pub fn from_content(c: &Content) -> Self {
+        let n = |k: &str| c.rule("upgrades", k).and_then(|v| v.as_float().or_else(|| v.as_integer().map(|i| i as f64))).unwrap_or(0.0) as f32;
+        Self { radar_map: n("mod_radar_map"), radar_blip: n("mod_radar_blip"), radar_every: n("mod_radar_every"), medbay: n("mod_medbay"), autorep: n("mod_autorep"), autorep_wait: n("mod_autorep_wait"), cage: n("mod_cage") }
+    }
+}
+
+/// How near the hull the field hospital heals, metres (loadout.js: 8 m).
+pub const MEDBAY_M: f32 = 8.0;
+
+/// The passive systems' state: the radar's blips and when they were taken, the hull's last hit.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct Passives {
+    /// The rules, read when the data are.
+    pub rules: Option<PassiveRules>,
+    /// Where the unseen raiders stood at the last sweep (`state.blips`), and when (fight seconds).
+    pub blips: Vec<Vec2>,
+    /// See `blips`.
+    pub swept_at: f32,
+    /// The radar's reach while it is mounted (0: none), and how old its sweep is (0-1 of its period), for the drawing.
+    pub radar: f32,
+    /// See `radar`.
+    pub age: f32,
+    /// Seconds to the next sweep.
+    pub next: f32,
+    /// The hull's integrity last step and when it last dropped (fight seconds).
+    pub last_hp: f32,
+    /// See `last_hp`.
+    pub hurt_t: f32,
+}
+
+/// The resources [`passive_step`] changes.
+type PassiveTouched<'w> = (Option<ResMut<'w, Battle>>, Option<ResMut<'w, Infantry>>, Option<ResMut<'w, Fog>>, Option<ResMut<'w, super::own_damage::OwnDamage>>);
+
+/// Each fixed step (loadout.js `tankSystems`, `radarUpdate`, `exploreUpdate`): the radar's sweep and the map it
+/// explores, the field hospital, the self-repair kit, the cage put on our tank's damage.
+#[allow(clippy::too_many_arguments)]
+fn passive_step(
+    time: Res<Time>,
+    content: Option<Res<Content>>,
+    lo: Option<Res<Loadout>>,
+    a: Res<Actives>,
+    mut p: ResMut<Passives>,
+    (battle, inf, fog, own): PassiveTouched,
+    tank: Query<&Tank>,
+) {
+    if p.rules.is_none()
+        && let Some(c) = content.as_deref()
+    {
+        p.rules = Some(PassiveRules::from_content(c));
+    }
+    let (Some(r), Some(lo), Ok(tk)) = (p.rules.clone(), lo, tank.single()) else { return };
+    let dt = time.delta_secs();
+    let now = a.t;
+    let on = |id: &str| lo.mod_on(id);
+    if let Some(mut o) = own {
+        let cage = if on("cage") { r.cage } else { 0.0 };
+        if o.cage != cage {
+            o.cage = cage;
+        }
+    }
+    // the radar: the map it explores round the tank, the unseen raiders it marks every few seconds
+    p.radar = if on("radar") { r.radar_blip } else { 0.0 };
+    if let Some(mut f) = fog {
+        let want = on("radar").then_some((tk.pos, r.radar_map));
+        if f.sensor != want {
+            f.sensor = want;
+        }
+        if on("radar") {
+            p.next -= dt;
+            if p.next <= 0.0 {
+                p.next = r.radar_every;
+                p.swept_at = now;
+                let reach = r.radar_blip * r.radar_blip;
+                p.blips = inf
+                    .as_deref()
+                    .map(|i| i.squads.iter().filter(|q| q.side == super::infantry::Side::Raider).flat_map(|q| q.soldiers.iter()).filter(|m| m.alive() && m.pos.distance_squared(tk.pos) <= reach && !f.seen_at(m.pos)).map(|m| m.pos).collect())
+                    .unwrap_or_default();
+            }
+        } else {
+            p.blips.clear();
+        }
+        p.age = ((now - p.swept_at) / r.radar_every.max(0.5)).clamp(0.0, 1.0);
+    }
+    let Some(mut b) = battle else { return };
+    if b.tank_hp < p.last_hp - 1e-3 {
+        p.hurt_t = now;
+    }
+    // the self-repair kit, once out of fire
+    if on("autorep") && b.tank_hp > 0.0 && b.tank_hp < b.tank_max && now - p.hurt_t > r.autorep_wait {
+        b.tank_hp = (b.tank_hp + r.autorep * dt).min(b.tank_max);
+    }
+    p.last_hp = b.tank_hp;
+    // the field hospital: our men near the hull
+    if on("medbay")
+        && let Some(mut i) = inf
+    {
+        let near = MEDBAY_M * MEDBAY_M;
+        for q in i.squads.iter_mut().filter(|q| q.side == super::infantry::Side::Player) {
+            for m in q.soldiers.iter_mut().filter(|m| m.alive() && m.hp < m.max_hp && m.pos.distance_squared(tk.pos) < near) {
+                m.hp = (m.hp + r.medbay * dt).min(m.max_hp);
+            }
+        }
+    }
+}
+
+/// The active systems: keys, aim, effects (keys and aim read in `presentation::heavy_view::active_input`); the
+/// passive ones' effects.
 pub struct ActivePlugin;
 
 impl Plugin for ActivePlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Actives>().add_systems(FixedUpdate, (active_step, fly_nades).chain().before(PlaySet::Tank));
+        app.init_resource::<Actives>().init_resource::<Passives>().add_systems(FixedUpdate, (active_step, fly_nades, passive_step).chain().before(PlaySet::Tank));
     }
 }
 
@@ -406,6 +533,13 @@ mod tests {
         assert!(a.turbo());
         let s = a.boost(&tc);
         assert!((s.speed_m_s - tc.speed_m_s * 1.6).abs() < 1e-4 && (s.accel_m_s2 - tc.accel_m_s2 * 2.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn the_passive_systems_read_their_numbers_from_the_data() {
+        let c = crate::content::data::load("data".as_ref()).unwrap().0;
+        let r = PassiveRules::from_content(&c);
+        assert!(r.radar_map > r.radar_blip && r.radar_every > 0.0 && r.medbay > 0.0 && r.autorep > 0.0 && r.cage > 0.0 && r.cage < 1.0, "{r:?}");
     }
 
     #[test]

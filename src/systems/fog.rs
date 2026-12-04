@@ -77,6 +77,8 @@ pub struct Fog {
     pub heights_wait_s: f32,
     /// Where a radar ping shows every raider for a while, centre and reach, metres ([`crate::systems::active`]).
     pub pinged: Vec<(Vec2, f32)>,
+    /// The radar's bubble, centre and reach: explored without a line of view (js loadout.js `exploreUpdate`).
+    pub sensor: Option<(Vec2, f32)>,
 }
 
 /// The fog's cell, metres.
@@ -100,6 +102,7 @@ impl Fog {
             wait_s: 0.0,
             heights_wait_s: 0.0,
             pinged: Vec::new(),
+            sensor: None,
         }
     }
 
@@ -150,10 +153,24 @@ impl Fog {
                 }
             }
         }
-        // exploreUpdate: what was seen is known for good; a pocket mostly known is known.
+        // exploreUpdate: what was seen is known for good, and what the radar's bubble covers; a pocket mostly known
+        // is known.
         for i in 0..g * g {
             if !on || self.vis_t[i] == 1 {
                 self.exp_t[i] = 1;
+            }
+        }
+        if let Some((c, r)) = self.sensor {
+            let cell = CELL_M;
+            let (lo_x, hi_x) = (((c.x - r) / cell).floor().max(0.0) as usize, (((c.x + r) / cell).ceil() as usize).min(g));
+            let (lo_z, hi_z) = (((c.y - r) / cell).floor().max(0.0) as usize, (((c.y + r) / cell).ceil() as usize).min(g));
+            for z in lo_z..hi_z {
+                for x in lo_x..hi_x {
+                    let mid = Vec2::new((x as f32 + 0.5) * cell, (z as f32 + 0.5) * cell);
+                    if mid.distance_squared(c) <= r * r {
+                        self.exp_t[x + g * z] = 1;
+                    }
+                }
             }
         }
         for z in 1..g.saturating_sub(1) {
