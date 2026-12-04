@@ -64,6 +64,9 @@ pub struct RoleDef {
     /// flame), or either (a rifle, shared out by turns).
     #[serde(default)]
     pub core: Core,
+    /// He scales natural rock faces up to `[pathing] climb_max_m` (the `climb` trait, js entities.js `climber`).
+    #[serde(default)]
+    pub climb: bool,
 }
 
 /// The core of a band's plan a trade belongs to ([`RoleDef::core`]).
@@ -137,6 +140,8 @@ pub struct InfantryCfg {
     pub retreat_foes_m: f32,
     /// Speed share in a ford.
     pub ford_k: f32,
+    /// Metres a second a climber goes up or down a rock face (js `climb_rate`, unitstep.js climbStep).
+    pub climb_rate: f32,
     /// Where the squad starts: metres behind the tank; the spiral's first radius and its growth a soldier; the most
     /// the spot may differ in height from the point behind the tank.
     pub spawn_behind_m: f32,
@@ -275,6 +280,12 @@ pub struct Soldier {
     pub held: Option<Held>,
     /// The building a raider makes for, and the fight second he set off (js `e.wantB`, `wantBT`).
     pub to_bld: Option<(usize, f32)>,
+    /// His trade scales rock faces ([`RoleDef::climb`], set each step by [`Infantry::walk_all`]): his searches take the
+    /// faces as ways.
+    pub climber: bool,
+    /// On a rock face: the corner at its top (or foot) he steps onto, and the height his feet make for (js `climbWp`,
+    /// `climbH`); his `y` rises (or sinks) at `climb_rate` till there.
+    pub climbing: Option<(Vec2, f32)>,
     /// Until when (fight seconds) a flashbang leaves him stunned: he does not fire (js `stunT`).
     pub stun_t: f32,
 }
@@ -718,6 +729,7 @@ impl Infantry {
             }
             for man in squad.soldiers.iter_mut().filter(|m| m.afoot() && m.held.is_none()) {
                 man.prev = man.pos;
+                man.climber = roles.get(man.role).is_some_and(|r| r.climb);
                 // a level's quicker step (js entities.js:69, `rankK(e, 'rank_speed')`; crate::systems::jobs)
                 let speed = cfg.speed * gait_k * roles.get(man.role).map_or(1.0, |r| r.speed_k) * man.pace * man.march_k * (1.0 + man.job.speed_b);
                 man.walk(nav, pc, cfg, speed, dt);
@@ -727,7 +739,7 @@ impl Infantry {
             for i in 0..n {
                 for j in i + 1..n {
                     let (a, b) = (&squad.soldiers[i], &squad.soldiers[j]);
-                    if !a.afoot() || !b.afoot() || a.held.is_some() || b.held.is_some() {
+                    if !a.afoot() || !b.afoot() || a.held.is_some() || b.held.is_some() || a.climbing.is_some() || b.climbing.is_some() {
                         continue;
                     }
                     let d = b.pos - a.pos;
@@ -747,6 +759,10 @@ impl Infantry {
                 }
             }
             for man in squad.soldiers.iter_mut().filter(|m| m.afoot() && m.held.is_none()) {
+                if man.climbing.is_some() {
+                    (man.cover, man.crouch) = (0, false);
+                    continue;
+                }
                 man.y = ground(man.pos);
                 if man.path.is_empty() {
                     man.cover = nav.cell_at(man.pos).map_or(0, |c| nav.cover_at(c, None, pc));
@@ -796,6 +812,8 @@ impl Soldier {
             job: Default::default(),
             held: None,
             to_bld: None,
+            climber: false,
+            climbing: None,
             stun_t: f32::NEG_INFINITY,
         }
     }
@@ -823,7 +841,7 @@ impl Soldier {
             return;
         }
         self.searches += 1;
-        let found = nav.search(self.pos, spot, pc);
+        let found = nav.search_climbing(self.pos, spot, pc, self.climber);
         self.no_way = match &found {
             Some((_, false)) => Some((spot, pc.fail_wait_s)),
             _ => None,
@@ -846,10 +864,40 @@ impl Soldier {
         if let Some((_, left)) = &mut self.no_way {
             *left -= dt;
         }
+        // On a face he finishes the climb he started, even when his way changed meanwhile (js climbStep).
+        if let Some((to, y1)) = self.climbing {
+            let st = cfg.climb_rate * dt;
+            if (y1 - self.y).abs() > st {
+                self.y += (y1 - self.y).signum() * st;
+                self.stuck_s = 0.0;
+                return;
+            }
+            (self.pos, self.y, self.climbing) = (to, y1, None);
+            if self.path.front().is_some_and(|p| p.distance(to) < 0.75) {
+                self.path.pop_front();
+            }
+            self.best_d = f32::INFINITY;
+            return;
+        }
         if self.hold || self.pace <= 0.0 {
             return;
         }
         let Some(&next) = self.path.front() else { return };
+        // At the foot (or the lip) of a face taller than a step: he starts the climb (js moveAlong, iteration 56).
+        if self.climber
+            && let (Some(a), Some(b)) = (nav.cell_at(self.pos), nav.cell_at(next))
+            && (b - a).abs().element_sum() == 1
+            && nav.is_climb(a, b, pc)
+            && self.pos.distance(next) < nav.cell_m * 0.5 + 0.2
+        {
+            // against the face, a hand's breadth inside his own cell (whose columns are all under him: a cell's
+            // top is its highest column), facing it (js: 0.6 m short of the next corner on its 1 m cells)
+            let dir = (b - a).as_vec2();
+            self.pos = nav.centre(b) - dir * (nav.cell_m * 0.5 + 0.1);
+            self.heading = dir.x.atan2(dir.y);
+            self.climbing = Some((nav.centre(b), nav.top_at(b)));
+            return;
+        }
         let ford = nav.cell_at(self.pos).is_some_and(|c| nav.water[c.x as usize + nav.n[0] * c.y as usize] > pc.ford_m);
         let v = if ford { speed * cfg.ford_k } else { speed };
         let to = next - self.pos;
@@ -1015,6 +1063,8 @@ mod tests {
             cover_score_k: 0.8,
             fail_wait_s: 4.0,
             fail_r_m: 8.0,
+            climb_max_m: 12.0,
+            climb_cost: 1.2,
         }
     }
 
@@ -1047,6 +1097,7 @@ mod tests {
             retreat_off_m: 4.0,
             retreat_foes_m: 45.0,
             ford_k: 0.55,
+            climb_rate: 1.1,
             spawn_behind_m: 6.0,
             spawn_ring_m: 1.5,
             spawn_ring_step_m: 0.3,
@@ -1139,6 +1190,52 @@ mod tests {
         assert!(s.pos.distance(Vec2::new(20.5, 2.5)) < 2.5, "at his spot: {}", s.pos);
         assert!(t < 18.0 / 5.25 + 0.2, "at run speed: {t} s");
         assert!((s.heading - std::f32::consts::FRAC_PI_2).abs() < 0.05, "facing +x: {}", s.heading);
+    }
+
+    #[test]
+    fn a_climber_scales_a_rock_face_at_climb_rate_a_wall_or_a_taller_face_stops_him() {
+        // Arrange: a natural face 7 m tall at x = 10 (the raiders' sniper, js iteration 56).
+        let mut nav = NavGrid::flat(20, 1.0);
+        for z in 0..20 {
+            for x in 10..20 {
+                nav.top[x + 20 * z] = 8.0;
+            }
+        }
+        let (pc, cfg) = (pc(), cfg());
+        let goal = Vec2::new(15.5, 5.5);
+        let mut other = Soldier::new(0, Vec2::new(5.5, 5.5), 1.0, 0.0, 30.0);
+        other.go_to(&nav, &pc, goal);
+        let mut s = Soldier::new(0, Vec2::new(5.5, 5.5), 1.0, 0.0, 30.0);
+        s.climber = true;
+        s.go_to(&nav, &pc, goal);
+        // Act: he walks to the foot and up.
+        let (mut t, mut on_face) = (0.0, 0.0);
+        while !s.path.is_empty() && t < 30.0 {
+            s.walk(&nav, &pc, &cfg, 4.2, 0.1);
+            if s.climbing.is_some() {
+                on_face += 0.1;
+            } else {
+                s.y = nav.top_at(nav.cell_at(s.pos).unwrap());
+            }
+            t += 0.1;
+        }
+        // Assert: the face is his way, climbed at climb_rate; the others' way stops at its foot.
+        assert!(other.path.back().is_some_and(|p| p.x < 10.0), "no climber: {:?}", other.path);
+        assert!(s.pos.distance(goal) < 1.0 && (s.y - 8.0).abs() < 1e-3, "on top: {} at {}", s.pos, s.y);
+        assert!((on_face - 7.0 / cfg.climb_rate).abs() < 0.3, "7 m at {} m/s: {on_face} s", cfg.climb_rate);
+        // A built wall is no rock face, and a face over climb_max_m is too tall.
+        nav.made.iter_mut().for_each(|m| *m = crate::systems::pathing::TOP_HARD);
+        let (p, _) = nav.search_climbing(Vec2::new(5.5, 5.5), goal, &pc, true).unwrap();
+        assert!(p.last().unwrap().x < 10.0, "a wall: {p:?}");
+        nav.made.iter_mut().for_each(|m| *m = crate::systems::pathing::TOP_GROUND);
+        nav.top.iter_mut().filter(|h| **h > 1.0).for_each(|h| *h = 1.0 + pc.climb_max_m + 1.0);
+        let (p, _) = nav.search_climbing(Vec2::new(5.5, 5.5), goal, &pc, true).unwrap();
+        assert!(p.last().unwrap().x < 10.0, "too tall: {p:?}");
+        // Nor is an obstacle stamped on the ground (a row of trees, cover 0) a face.
+        nav.top.iter_mut().for_each(|h| *h = 1.0);
+        nav.stamp(Vec2::new(10.5, 10.0), Vec2::new(1.0, 20.0), 0.0, 6.0, 0);
+        let (p, _) = nav.search_climbing(Vec2::new(5.5, 5.5), goal, &pc, true).unwrap();
+        assert!(p.last().unwrap().x < 10.0, "a row of trees: {p:?}");
     }
 
     #[test]
@@ -1262,7 +1359,7 @@ mod tests {
     fn a_stealthy_squad_walks_at_stealth_k_where_a_running_one_walks_at_run_k() {
         // Arrange: two men side by side, each in his own squad, sent 20 m along x.
         let (pc, cfg) = (pc(), cfg());
-        let roles = [RoleDef { id: "rifle".into(), name: "Fuciliere".into(), speed_k: 1.0, range_m: 22.0, damage: 10.0, rate_s: 1.0, acc: 0.5, color: 0, special: false, own_moves: false, hp_k: 1.0, core: Core::Either }];
+        let roles = [RoleDef { id: "rifle".into(), name: "Fuciliere".into(), speed_k: 1.0, range_m: 22.0, damage: 10.0, rate_s: 1.0, acc: 0.5, color: 0, special: false, own_moves: false, hp_k: 1.0, core: Core::Either, climb: false }];
         let mut inf = Infantry {
             squads: vec![
                 Squad::new(Side::Player, vec![Soldier::new(0, Vec2::new(2.5, 2.5), 1.0, 0.0, 30.0)]),

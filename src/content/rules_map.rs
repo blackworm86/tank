@@ -303,6 +303,10 @@ pub const LINKS: &[(&str, Src)] = &[
     ("infantry.watch_acc", Rule("tactics.watch_acc")),
     ("infantry.sector_close_m", Rule("tactics.sector_close")),
     ("infantry.ambush_trigger", Rule("soldiers.ambush_trigger")),
+    // [pathing], [infantry]: a climber up a natural rock face (js world.js findPath `PF.climb`, unitstep.js climbStep).
+    ("pathing.climb_max_m", Rule("soldiers.climb_max")),
+    ("pathing.climb_cost", Rule("soldiers.climb_cost")),
+    ("infantry.climb_rate", Rule("soldiers.climb_rate")),
     ("infantry.ambush_reveal_m", Rule("soldiers.ambush_reveal")),
     ("infantry.ambush_bonus", Rule("soldiers.ambush_bonus")),
     // [hud]: the minimap and the sector map on a big map (js/hud.js minimapImage, drawMinimap, drawSectorMap).
@@ -509,6 +513,8 @@ pub fn roles(c: &Content, ids: &[String], infantry_speed: f64) -> Result<Vec<Val
         t.insert("color".into(), Value::Integer(color as i64));
         t.insert("special".into(), Value::Boolean(special));
         t.insert("own_moves".into(), Value::Boolean(own_moves));
+        // a trade that scales natural rock faces (js entities.js `climber`: the raiders' sniper)
+        t.insert("climb".into(), Value::Boolean(traits.contains(&"climb")));
         let rifle_hp = c.entry("unit", "r_rifle").and_then(|r| r.num("hp")).unwrap_or(0.0);
         let hp_k = match (u.text("team"), u.num("hp")) {
             (Some("horde"), Some(hp)) if rifle_hp > 0.0 => hp / rifle_hp,

@@ -748,3 +748,135 @@ pub fn auto_trades(
         }
     }
 }
+
+/// The automatic look at the climb (`RUSTLINE_AUTO_CLIMB` set to a folder): once the fight is on, the nearest natural
+/// rock face 3.5 m to `climb_max_m` tall with open ground at its foot, within 150 m of our tank, is found and a raiders'
+/// sniper set down 3 m from its foot and sent up it; when he starts up the face he takes (the cheapest way up), our tank
+/// is set 6 m out from it so its crew sees him. Two photos in that folder, `porting-campagna-cecchino-parete.png` on the
+/// face and `porting-campagna-cecchino-cima.png` on its top, and his height on the console each second.
+#[allow(clippy::too_many_arguments)]
+pub fn auto_climb(
+    mut commands: Commands,
+    real: Res<Time<Real>>,
+    cfg: Res<GameConfig>,
+    map: Option<Res<crate::world::VoxelMap>>,
+    inf: Option<ResMut<Infantry>>,
+    mut tanks: Query<&mut Tank>,
+    mut cams: Query<&mut crate::presentation::camera::RtsCamera>,
+    mut st: Local<(u8, f32, usize, f32, f32, u8, f32)>,
+) {
+    use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+    let Some(dir) = std::env::var_os("RUSTLINE_AUTO_CLIMB").map(std::path::PathBuf::from) else { return };
+    let (Some(map), Some(mut inf), Ok(mut t)) = (map, inf, tanks.single_mut()) else { return };
+    let now = real.elapsed_secs();
+    if st.0 == 9 {
+        return;
+    }
+    if st.0 == 0 {
+        if now < 3.0 {
+            return;
+        }
+        let (nav, pc) = (&inf.nav, &cfg.pathing);
+        let c0 = nav.cell_at(t.pos).unwrap_or_default();
+        let mut best: Option<(i32, IVec2, IVec2)> = None;
+        for dz in -150..=150 {
+            for dx in -150..=150 {
+                let a = c0 + IVec2::new(dx, dz);
+                if !nav.standable(a, pc) || nav.water[nav.idx_of(a)] > 0.0 || nav.made[nav.idx_of(a)] != crate::systems::pathing::TOP_GROUND {
+                    continue;
+                }
+                for d in [IVec2::X, IVec2::NEG_X, IVec2::Y, IVec2::NEG_Y] {
+                    let b = a + d;
+                    if !nav.standable(b, pc) || nav.made[nav.idx_of(b)] != crate::systems::pathing::TOP_GROUND {
+                        continue;
+                    }
+                    // a face with ground to stand on above it
+                    let (ha, hb, hc) = (nav.top_at(a), nav.top_at(b), nav.top_at(b + d));
+                    // open ground at its foot, three cells out and one to each side, and ground to stand on above it
+                    let open = (1..=3).all(|k| (-1..=1).all(|w| {
+                        let q = a - d * k + IVec2::new(d.y, d.x) * w;
+                        nav.standable(q, pc) && (nav.top_at(q) - ha).abs() < 1.5
+                    }));
+                    if open && hb - ha >= 3.5 && hb - ha <= pc.climb_max_m && hc - hb > -1.0 && best.is_none_or(|x| dx * dx + dz * dz < x.0) {
+                        best = Some((dx * dx + dz * dz, a, b));
+                    }
+                }
+            }
+        }
+        let Some((_, a, b)) = best else {
+            println!("rustline campagna: prova scalata, nessuna parete di roccia entro 150 m");
+            st.0 = 9;
+            return;
+        };
+        let (foot, top) = (nav.centre(a), nav.centre(b + (b - a) * 3));
+        let start = nav.centre(a - (b - a) * 3);
+        let s = match inf.spawn_band(&map, &cfg.infantry, &cfg.role, pc, start, "r_sniper", 1, cfg.enemy.hp, Side::Raider) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("rustline campagna: prova scalata, il cecchino non scende, {e}");
+                st.0 = 9;
+                return;
+            }
+        };
+        let nav = inf.nav.clone();
+        if let Some(m) = inf.squads[s].soldiers.first_mut() {
+            m.climber = true;
+            m.go_to_anew(&nav, &cfg.pathing, top);
+        }
+        let side = Vec2::new(-(b - a).y as f32, (b - a).x as f32);
+        t.pos = foot - (b - a).as_vec2() * 5.0 + side * 4.0;
+        let look = foot - t.pos;
+        t.heading = look.x.atan2(look.y);
+        t.turret_yaw = t.heading;
+        t.speed = 0.0;
+        for mut cam in &mut cams {
+            // the camera beside the face, on its low side
+            let back = side * 0.6 - (b - a).as_vec2();
+            (cam.dist, cam.yaw) = (32.0, back.x.atan2(back.y));
+            cam.yaw_target = cam.yaw;
+        }
+        println!("rustline campagna: prova scalata, parete di {:.1} m a {:.0} {:.0}, il cecchino a 3 m dai suoi piedi", nav.top_at(b) - nav.top_at(a), foot.x, foot.y);
+        (st.0, st.1, st.2, st.3, st.4) = (1, now, s, nav.top_at(a), nav.top_at(b));
+        return;
+    }
+    let Some(m) = inf.squads.get(st.2).and_then(|q| q.soldiers.first()) else { return };
+    let (y, climbing) = (m.y, m.climbing.is_some());
+    // the face he took (the cheapest way up, not always the one found): our tank 6 m out from it, facing it, so its
+    // crew sees him
+    if let Some((to, _)) = m.climbing
+        && st.5 == 0
+        && !t.pos.is_nan()
+        && (t.pos - m.pos).length() > 6.5
+    {
+        let out = (m.pos - to).normalize_or(Vec2::Y);
+        t.pos = m.pos + out * 6.0;
+        st.6 = now;
+        t.heading = (-out.x).atan2(-out.y);
+        t.turret_yaw = t.heading;
+        for mut cam in &mut cams {
+            let back = out + Vec2::new(-out.y, out.x) * 0.5;
+            (cam.yaw, cam.yaw_target) = (back.x.atan2(back.y), back.x.atan2(back.y));
+        }
+    }
+    let shot = |name: &str, commands: &mut Commands| {
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.join(name);
+        commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path.clone()));
+        println!("rustline campagna: screenshot {}", path.display());
+    };
+    if st.5 == 0 && climbing && st.6 > 0.0 && now - st.6 > 0.5 {
+        st.5 = 1;
+        shot("porting-campagna-cecchino-parete.png", &mut commands);
+    }
+    if st.5 == 1 && !climbing && m.path.is_empty() {
+        st.5 = 2;
+        shot("porting-campagna-cecchino-cima.png", &mut commands);
+    }
+    if now - st.1 > 1.0 {
+        st.1 = now;
+        println!("rustline campagna: prova scalata, il cecchino a {:.1} m (piede {:.1}, cima {:.1}) in {:.1} {:.1}, il carro in {:.1} {:.1}{}", y, st.3, st.4, m.pos.x, m.pos.y, t.pos.x, t.pos.y, if climbing { ", sulla parete" } else { "" });
+        if st.5 == 2 || now > 60.0 {
+            st.0 = 9;
+        }
+    }
+}
