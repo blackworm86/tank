@@ -887,6 +887,14 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   (V sulla squadra scelta, finché il menu ordini non ha la voce: `Recon::start`) e chiamata di fuoco da una squadra
   inchiodata. Fuori: passo silenzioso e `callfire_k` (codice del combattimento), il cratere delle mine. Prova:
   `porting-campagna-d4-ricognizione.png`.
+- **Campagna chiusa (P11-P12)** (porting campagna, 2026-12-04; il direttore: "Tutte e due, pusha"). In Rust da (a) a
+  (d4): regione, caserma, fazioni, dottrina e morale, campi, missioni e cacciatori, schede e incarichi, ultima difesa
+  e piste, il carro e le squadre tra i settori, intel, mappa tattica e ricognizione. Aspettano altre sessioni:
+  - i mezzi dei predoni (P15, sessione principale): moto e buggy restano uomini a piedi;
+  - il passo silenzioso in ricognizione e `callfire_k` (codice del combattimento, sessione principale);
+  - il cratere delle mine (`explode` come i colpi);
+  - strettoie e mine sulle strade, quando le strade del 9d (mappe grandi) passano a `TacInput` (`road`, `trees`);
+  - la voce "Avanti in ricognizione" nel menu ordini (interfaccia), che chiama `Recon::start`.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre
