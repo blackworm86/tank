@@ -13,8 +13,7 @@
 //! `tankStats` does on the JS's tank. Every operation returns the workshop's line (`state.shopMsg`), Ok when it did
 //! something and Err when it said why not.
 //!
-//! The scrap belongs to the campaign ("Porting: campagna e fazioni"): [`Scrap`] here is the agreed resource until the
-//! campaign's lands.
+//! The scrap belongs to the campaign: [`Scrap`] is `campaign::economy::Scrap`, re-exported here for the workshop.
 
 use bevy::prelude::*;
 
@@ -23,9 +22,8 @@ use crate::content::data::Content;
 /// The standard systems, in the JS's order (js/modules.js `STD_SYSTEMS`).
 pub const STD_IDS: [&str; 9] = ["turret", "stab", "gun", "coax", "armor", "engine", "tracks", "bay", "radio"];
 
-/// The run's scrap (rottami). Stub of the campaign's resource: the campaign fills it, the workshop spends it.
-#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Scrap(pub i32);
+/// The run's scrap (rottami): the campaign's resource; the campaign fills it, the workshop spends it.
+pub use crate::campaign::economy::Scrap;
 
 /// A main weapon's numbers (`weapon.<id>` with `mount = "tank"`).
 #[derive(Clone, Debug, PartialEq)]

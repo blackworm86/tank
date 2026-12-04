@@ -227,7 +227,17 @@ impl Plugin for InterfacePlugin {
 
 /// Once the data are in: the catalogue, the loadout (the factory vehicle with the port's gun), the scrap the run
 /// starts with (`start_scrap`), and the link to the values file. A data reload reads the catalogue again.
-pub fn setup_loadout(mut commands: Commands, content: Option<Res<Content>>, cat: Option<Res<Catalog>>, cfg: Res<GameConfig>, mut err: ResMut<HudError>, real: Res<Time<Real>>) {
+#[allow(clippy::too_many_arguments)]
+pub fn setup_loadout(
+    mut commands: Commands,
+    content: Option<Res<Content>>,
+    cat: Option<Res<Catalog>>,
+    cfg: Res<GameConfig>,
+    mut err: ResMut<HudError>,
+    real: Res<Time<Real>>,
+    scrap: Option<ResMut<Scrap>>,
+    run: Option<Res<crate::campaign::CampaignRun>>,
+) {
     let Some(content) = content else { return };
     if cat.is_some() && !content.is_changed() {
         return;
@@ -236,7 +246,12 @@ pub fn setup_loadout(mut commands: Commands, content: Option<Res<Content>>, cat:
         Ok(c) => {
             if cat.is_none() {
                 let start = content.rule("economy", "start_scrap").and_then(|v| v.as_integer()).unwrap_or(0) as i32;
-                commands.insert_resource(Scrap(start));
+                // The campaign's scrap: a campaign fills it from the run; outside one it starts at `start_scrap`.
+                match scrap {
+                    Some(mut s) if run.is_none() && s.0 == 0 => s.0 = start,
+                    Some(_) => {}
+                    None => commands.insert_resource(Scrap(start)),
+                }
                 commands.insert_resource(Loadout::new(&c.base_weapon));
                 commands.insert_resource(LoadoutLink { base: Base::from_config(&cfg), applied: None });
             }
@@ -411,6 +426,7 @@ pub fn screen_keys(
     mut vt: ResMut<Time<Virtual>>,
     mission: Option<Res<Mission>>,
     mut overlay: Query<(&mut Node, &mut Visibility), With<super::OverlayText>>,
+    campaign: Option<Res<crate::campaign::CampaignRun>>,
 ) {
     // The development overlay sits at the bottom left, over the error line; F2 shows or hides it in play.
     if keys.just_pressed(KeyCode::F2) {
@@ -438,7 +454,9 @@ pub fn screen_keys(
         Screen::Play if !ended || won => {
             if keys.just_pressed(KeyCode::KeyK) && !ended {
                 open(Screen::Tank, &mut screen, &mut ui, &mut vt);
-            } else if keys.just_pressed(KeyCode::KeyG) && !ended {
+            } else if keys.just_pressed(KeyCode::KeyG) && !ended && campaign.is_none() {
+                // In a campaign G is the region's screen for now (src/campaign/screen.rs); the JS's G sector then G
+                // region comes when the two screens join.
                 open(Screen::SectorMap, &mut screen, &mut ui, &mut vt);
             } else if keys.just_pressed(KeyCode::KeyO) {
                 open(Screen::Workshop, &mut screen, &mut ui, &mut vt);
