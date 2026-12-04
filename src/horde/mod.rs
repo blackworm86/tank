@@ -51,7 +51,7 @@ use crate::systems::{
 use drive::{Ask, Drive, DriveRules, Hull, Other};
 
 /// The Horde's vehicle kinds, in the JS's order (`GAL_VEH`).
-pub const KINDS: [&str; 7] = ["bike", "buggy", "technical", "truck", "r_tank", "r_spg", "boss"];
+pub const KINDS: [&str; 8] = ["bike", "buggy", "technical", "truck", "r_tank", "r_spg", "boss", "depot"];
 
 /// One kind of vehicle, from its `unit.<id>` entry.
 #[derive(Clone, Debug, PartialEq)]
@@ -707,6 +707,12 @@ pub fn think(
                 if repath(v, 2.0) {
                     send(v, &inf.nav, &w, pos + (tgt - pos) * ((d - keep * 0.85) / d), now);
                 }
+            } else if held.is_none() {
+                // near the point its band knows and its gunner sees nobody: on to the point itself till he does (the
+                // JS's hull stops here and waits; among the port's trees and houses the Chief waited for good)
+                if d > 4.0 && repath(v, 2.0) && v.dest.is_none_or(|x| x.distance(tgt) > 2.0) {
+                    send(v, &inf.nav, &w, tgt, now);
+                }
             } else if v.d.pi < v.d.path.len() && v.dest.is_some_and(|x| x.distance(tgt) > keep + 6.0) {
                 v.d.path.clear();
             }
@@ -874,6 +880,13 @@ pub fn drive_all(
             let np = a.d.pos + u * (ov * share).min(0.15);
             if drive::can_go(&Over(&*map, blockers.as_deref()), &r, a.d.pos, np) {
                 a.d.pos = np;
+                // what it makes next step is measured from here: a hull its drive pushes into another and the push
+                // takes back makes no headway, and asks for another way
+                if let Some((pi, _)) = a.d.last
+                    && let Some(w) = a.d.path.get(pi)
+                {
+                    a.d.last = Some((pi, w.distance(a.d.pos)));
+                }
             }
         }
     }
@@ -907,8 +920,8 @@ impl Plugin for HordePlugin {
             .init_resource::<TankCrest>()
             .add_systems(Update, (fortress::garrison, spawn_asked, think, unload_trucks, drive_all, tank_crest, fire::aim_fire).chain().before(HitSet::Relay))
             .init_resource::<trades::Trades>()
-            .add_systems(FixedUpdate, fire::fly_rounds)
-            .add_systems(FixedUpdate, trades::work.after(crate::systems::PlaySet::Combat).before(fire::fly_rounds))
+            .add_systems(FixedUpdate, (fire::burst_inert, fire::fly_rounds).chain())
+            .add_systems(FixedUpdate, trades::work.after(crate::systems::PlaySet::Combat).before(fire::burst_inert))
             .add_systems(Update, fortress::auto_fort.after(fortress::garrison))
             .add_systems(Update, trades::auto_trades)
             .add_systems(Update, (hit::take_hits.in_set(HitSet::Take), hit::crush_props, view::sync, view::rounds).chain());
@@ -981,7 +994,7 @@ mod tests {
     fn the_vehicles_are_read_from_the_data() {
         let (c, _) = crate::content::data::load("data".as_ref()).expect("data/");
         let defs: Vec<VehDef> = KINDS.iter().filter_map(|k| VehDef::from_content(&c, k)).collect();
-        assert_eq!(defs.len(), 7, "{defs:?}");
+        assert_eq!(defs.len(), 8, "{defs:?}");
         let bike = &defs[0];
         assert_eq!((bike.rad, bike.hp, bike.speed), (1.25, 50.0, 11.0));
         assert!(bike.has("circle") && !bike.tracked());

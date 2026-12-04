@@ -1424,6 +1424,24 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     il punto del mezzo, il seduto che spara, i predoni che sparano al mezzo); le regole chiave viste fallire
     rompendole una alla volta. Schermate `porting-fase6-trasporti-a-bordo.png`, `-in-marcia.png` (la Squadra 1 sulla
     jeep) e `-scesi.png` dalla corsa `--squad`.
+- **Il Capo nel bosco** (porting campagna, 2026-12-04; il direttore: "dopo, in lista"). Le corse in cui il Carro
+  del Capo pareva incastrato fra gli alberi erano due cose: (1) entro 16 m dal punto che la sua banda conosce si
+  fermava e aspettava anche se il suo cannoniere non vedeva nessuno (come il JS, ma fra gli alberi e le case del
+  Rust aspettava per sempre): ora un mezzo vicino al punto che non vede il nemico ci va, finché il cannoniere non lo
+  vede; (2) nella prova automatica le sei ondate insieme distruggevano il carro e il gioco si fermava, Capo compreso:
+  la prova ora tiene il carro a metà integrità. Di passaggio: la spinta che separa due scafi conta per il "senza
+  avanzare" del mezzo spinto (chiede un'altra via). Prova: un test nuovo in `tests/horde_brain.rs`, visto fallire
+  senza la correzione; tre corse `RUSTLINE_AUTO_FINAL=1 RUSTLINE_AUTO_FLEET=e`, il Capo arriva a 8-9 m e spara
+  (`porting-orda-capo-bosco.png`).
+- **Il sabotaggio** (porting campagna, 2026-12-04; il coordinatore: chiudere i "Non ancora" della campagna). Dal JS
+  @`35266ce`: missions.js `sabotage`, il passo `sabotage` delle piste, enemies.js `enemyOnKill` (`depot`). Il deposito
+  di carburante è un mezzo dell'Orda fermo (`unit.depot`, tratto `inert`, 400 pv) col nome "Deposito di carburante":
+  la missione lo mette accanto all'ultimo campo, nella sua banda (senza campi, sulla via con quattro di guardia, un
+  mitragliere fra loro); il passo della pista accanto al primo campo. Distrutto, salta in quattro scoppi a 2,5 m
+  (`depot_burst_damage` 90, `depot_burst_blast` 3) e paga `mission_scrap`. Riga dell'obiettivo "Deposito di
+  carburante - N m". Per vederlo, la corsa automatica sceglie la missione con `RUSTLINE_AUTO_MISSION=<id>`. Prova: un
+  test (fermo; distrutto, quattro scoppi una volta sola, la radio), `porting-campagna-sabotaggio.png` e
+  `-scoppio.png` (il deposito accanto al campo; distrutto, brucia e "+25 rottami").
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre
