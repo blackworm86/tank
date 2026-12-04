@@ -478,6 +478,17 @@ pub fn roles(c: &Content, ids: &[String], infantry_speed: f64) -> Result<Vec<Val
             _ => 1.0,
         };
         t.insert("hp_k".into(), Value::Float(hp_k));
+        // the core of a band's plan (js bandai.js bandBaseKind: a sniper's perch, a weapon lobbed; bandManKind: a
+        // rocket, a beast, a charge, a flame); the machine gun goes to the base by `ai.sup_mg_roles`
+        let kind = w.text("kind").unwrap_or_default();
+        let core = if traits.contains(&"perch") || kind == "mortar" {
+            "base"
+        } else if traits.iter().any(|t| ["rocket", "beast", "charge"].contains(t)) || kind == "flame" {
+            "manoeuvre"
+        } else {
+            "either"
+        };
+        t.insert("core".into(), Value::String(core.into()));
         out.push(Value::Table(t));
     }
     if errors.is_empty() { Ok(out) } else { Err(errors) }

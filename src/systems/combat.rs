@@ -31,7 +31,7 @@ use serde::Deserialize;
 
 use super::{
     ai::{AiCfg, BandState, Contact, FlankPoint, Noise, NoiseKind, Part, Phase, Post, SupLevel, band_morale, flank_bearings, flank_score, cores, in_view, lead_wait, leashed, noticed, timed, to_world, wedge_slot},
-    infantry::{Gait, Infantry, InfantryCfg, RoleDef, Roe, Side, Squad, claim_spot},
+    infantry::{Core, Gait, Infantry, InfantryCfg, RoleDef, Roe, Side, Squad, claim_spot},
     orders::{self, Task},
     pathing::{NavGrid, PathCfg},
     tank::{Tank, TankCfg, ang_diff},
@@ -1314,13 +1314,24 @@ impl Battle {
         }
         let stale = band.plan.as_ref().is_none_or(|p| p.phase != Phase::Fix && tp.distance(p.at0) > d.replan_m && now - p.t0 > d.replan_s);
         if stale {
-            // The fire base and the manoeuvre: the band's two cores (A2), the machine gun always in the fire base.
-            let core = |k: usize| -> Vec<usize> { band.cores.get(k).map(|c| c.iter().copied().filter(|i| alive.contains(i)).collect()).unwrap_or_default() };
-            let (mut base, mut man) = (core(0), core(1));
-            let mg = |i: &usize| r.roles.get(inf.squads[s].soldiers[*i].role).is_some_and(|w| sc.mg_roles.contains(&w.id));
-            let gunners: Vec<usize> = man.iter().copied().filter(mg).collect();
-            man.retain(|i| !gunners.contains(i));
-            base.extend(gunners);
+            // The fire base and the manoeuvre (design/enemy-ai.md §5.2-5.3, js bandai.js bandDoctrine): the machine
+            // gun, the sniper and the mortar in the base; the rocket, the flame, the dogs and the kamikazes in the
+            // manoeuvre; the rifles by turns, the first to the base.
+            let men: Vec<usize> = band.cores.iter().flatten().copied().filter(|i| alive.contains(i)).collect();
+            let (mut base, mut man) = (Vec::new(), Vec::new());
+            let mut rifles = 0;
+            for i in men {
+                let role = r.roles.get(inf.squads[s].soldiers[i].role);
+                let core = if role.is_some_and(|w| sc.mg_roles.contains(&w.id)) { Core::Base } else { role.map_or(Core::Either, |w| w.core) };
+                match core {
+                    Core::Base => base.push(i),
+                    Core::Manoeuvre => man.push(i),
+                    Core::Either => {
+                        if rifles % 2 == 0 { base.push(i) } else { man.push(i) }
+                        rifles += 1;
+                    }
+                }
+            }
             if man.is_empty() && base.len() > 2 {
                 man.push(base.pop().unwrap_or_default());
             }
