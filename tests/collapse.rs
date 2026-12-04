@@ -3,7 +3,8 @@
 //! nothing left floating in the touched zones, at least 70 % of the built voxels kept (where they were or as rubble
 //! and set-down pieces), no live pieces at the end, the last set-down within 20 s of the last impact.
 //!
-//! The analyses and the tile builds run inline (`Exec::Inline`), so the run does not depend on timing.
+//! The analyses and the tile builds run inline (`Exec::Inline`) and the step's budgets are off the wall clock
+//! (`without_wall_clock`), so the run does not depend on timing nor on the machine's load.
 
 use std::path::PathBuf;
 
@@ -48,7 +49,7 @@ fn busy_zones(d: &Destruction) -> String {
 
 /// Cuts, then steps until nothing moves (at most `max_s`); returns the destruction and the voxels cut.
 fn run(cfg: &GameConfig, map: &mut VoxelMap, cuts: &[Cut], max_s: f32) -> (Destruction, usize) {
-    let mut d = Destruction::new(map, &cfg.collapse, &cfg.storeys, &cfg.physics, &cfg.damage, cfg.gun.damage, 60.0, Exec::Inline).expect("destruction");
+    let mut d = Destruction::new(map, &cfg.collapse, &cfg.storeys, &cfg.physics, &cfg.damage, cfg.gun.damage, 60.0, Exec::Inline).expect("destruction").without_wall_clock();
     let mut n = 0;
     for c in cuts {
         n += cut(map, c).unwrap_or_else(|| panic!("zone {} on the map", c.zone));

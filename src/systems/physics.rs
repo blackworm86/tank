@@ -495,7 +495,7 @@ impl Phys {
     pub fn note_box(&mut self, lo: IVec3, hi: IVec3) {
         let (a, b) = (self.tile_of(lo - IVec3::ONE), self.tile_of(hi));
         let keys: Vec<IVec3> = self.tiles.keys().chain(self.queued.iter()).copied().filter(|k| k.cmpge(a).all() && k.cmple(b).all()).collect();
-        for k in keys {
+        for k in in_order(keys) {
             self.requeue(k);
         }
     }
@@ -508,7 +508,7 @@ impl Phys {
         let t = self.cfg.tile_vox;
         let cols: HashSet<(i32, i32)> = edits.iter().map(|e| ((e.column() % nx) as i32 / t, (e.column() / nx) as i32 / t)).collect();
         let keys: Vec<IVec3> = self.tiles.keys().chain(self.queued.iter()).copied().filter(|k| cols.contains(&(k.x, k.z))).collect();
-        for k in keys {
+        for k in in_order(keys) {
             self.requeue(k);
         }
     }
@@ -619,7 +619,7 @@ impl Phys {
                 }
                 if self.solid_tiles() + self.queued.len() >= self.cfg.tile_max_live {
                     // Room is made by dropping the tile with a surface that was wanted longest ago (not this step).
-                    let lru = self.tiles.iter().filter(|(_, tl)| tl.col.is_some() && tl.used < t).min_by(|a, b| a.1.used.total_cmp(&b.1.used)).map(|(k, _)| *k);
+                    let lru = self.tiles.iter().filter(|(_, tl)| tl.col.is_some() && tl.used < t).min_by(|a, b| a.1.used.total_cmp(&b.1.used).then(a.0.to_array().cmp(&b.0.to_array()))).map(|(k, _)| *k);
                     let Some(old) = lru else { continue };
                     if let Some(Tile { col: Some(h), .. }) = self.tiles.remove(&old) {
                         self.drop_collider(h);
@@ -668,7 +668,7 @@ impl Phys {
             }
         }
         let idle: Vec<IVec3> = self.tiles.iter().filter(|(k, tl)| t - tl.used > self.cfg.tile_idle_s && !self.queued.contains(*k)).map(|(k, _)| *k).collect();
-        for k in idle {
+        for k in in_order(idle) {
             if let Some(Tile { col: Some(h), .. }) = self.tiles.remove(&k) {
                 self.drop_collider(h);
             }
@@ -888,6 +888,13 @@ fn greedy_core(mats: &[u8], n: usize, solid: &[bool; 256]) -> Vec<(IVec3, IVec3)
         }
     }
     crate::world::collapse::greedy(&g, IVec3::splat(m as i32))
+}
+
+/// Tile keys in a fixed order (x, y, z): the hash maps' order changes from one run to the next, and the order tiles are
+/// queued and dropped in decides the colliders' handles and so the contacts' order, hence the fall.
+fn in_order(mut keys: Vec<IVec3>) -> Vec<IVec3> {
+    keys.sort_unstable_by_key(|k| k.to_array());
+    keys
 }
 
 #[cfg(test)]
