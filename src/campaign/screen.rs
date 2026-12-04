@@ -738,6 +738,7 @@ pub fn auto_run(
     inf: Option<Res<crate::systems::infantry::Infantry>>,
     link: Res<super::squads::SquadLink>,
     mut scrap: ResMut<super::economy::Scrap>,
+    welcome: Res<super::Welcome>,
 ) {
     use bevy::render::view::screenshot::{Screenshot, save_to_disk};
     let Some(dir) = run.auto.clone() else { return };
@@ -749,11 +750,15 @@ pub fn auto_run(
     };
     if run.screen == ScreenMode::Shut && st.phase == 0 {
         // the second run: the sector entered, its squads on the ground
-        if now > 5.0 && link.placed {
+        if welcome.raid.is_some() && st.t0 == 0.0 {
+            st.t0 = now; // the hostile men are down: the fight in a few seconds
+        }
+        let ready = if welcome.raid.is_some() { now - st.t0 > 7.0 } else { now > 25.0 };
+        if now > 5.0 && link.placed && ready {
             let inf = inf.as_deref();
             let player: Vec<usize> = inf.map(|i| i.squads.iter().filter(|q| q.side == crate::systems::infantry::Side::Player).map(|q| q.soldiers.len()).collect()).unwrap_or_default();
             println!("rustline campagna: settore {} ripreso dal salvataggio, squadre a terra {:?}, {} rottami", run.save.node, player, scrap.0);
-            shot(&mut commands, "porting-campagna-b-squadre.png");
+            shot(&mut commands, if welcome.raid.is_some() { "porting-campagna-c-ostili.png" } else { "porting-campagna-b-squadre.png" });
             st.phase = 3;
             st.t0 = now;
         }
@@ -789,8 +794,21 @@ pub fn auto_run(
         }
         1 if now - st.t0 > 1.0 => {
             let r = run.camp().reachable();
-            println!("rustline campagna: {} strade aperte, la prima porta a {}", r.len(), r.first().map_or("nessuno".into(), |&n| run.camp().region_name(&run.cat, n)));
-            run.enter = r.first().copied();
+            // a road to a faction's zone if there is one, its holder hostile: the test of the armed welcome
+            let pick = r.iter().copied().find(|&n| run.camp().nodes[n].faction.is_some() && !run.camp().nodes[n].fin).or(r.first().copied());
+            if let Some(n) = pick
+                && run.camp().nodes[n].faction.is_none()
+                && !run.camp().nodes[n].fin
+            {
+                run.save.camp.nodes[n].faction = Some("disertori".into());
+                println!("rustline campagna: prova, nessuna strada porta a una fazione: il settore {n} va ai Disertori");
+            }
+            if let Some(f) = pick.and_then(|n| run.camp().nodes[n].faction.clone()) {
+                run.save.camp.rep.insert(f.clone(), -40);
+                println!("rustline campagna: prova, i {} ostili (reputazione -40)", run.cat.t(&format!("faction.{f}.short")));
+            }
+            println!("rustline campagna: {} strade aperte, si va a {}", r.len(), pick.map_or("nessuno".into(), |n| run.camp().region_name(&run.cat, n)));
+            run.enter = pick;
             st.phase = 2;
             st.t0 = now;
         }

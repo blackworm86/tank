@@ -61,6 +61,20 @@ pub struct Catalog {
     pub costs: BTreeMap<String, f64>,
     /// The units that are vehicles (`unit.<id>.vehicle`).
     pub vehicles: std::collections::BTreeSet<String>,
+    /// The doctrines (`doctrine.<id>`: the qualities a faction fields and its shift on the roll), js/systems/doctrine.js.
+    pub doctrines: BTreeMap<String, Doctrine>,
+}
+
+/// A doctrine (`DOCTRINE` in js/systems/doctrine.js): the qualities its groups take, `min`-`max`, and `k` added to
+/// the roll.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct Doctrine {
+    /// See the type.
+    pub min: u8,
+    /// See the type.
+    pub max: u8,
+    /// See the type.
+    pub k: i32,
 }
 
 /// The JS's order of the factions (js/factions.js): the region's panels list them so.
@@ -82,7 +96,7 @@ impl Catalog {
     /// The catalog of `c`. A rule area the campaign reads is taken whole.
     pub fn from_content(c: &Content) -> Self {
         let mut rules = BTreeMap::new();
-        for area in ["campaign", "economy", "factions", "progression", "horde", "campaign_screen"] {
+        for area in ["campaign", "economy", "factions", "progression", "horde", "campaign_screen", "jobs", "tactics"] {
             for (k, v) in c.rules.get(area).into_iter().flatten() {
                 let n = match v {
                     toml::Value::Float(f) => *f,
@@ -132,8 +146,16 @@ impl Catalog {
         // The lands are the map session's entries (data/base/lands.toml), rolled in the JS's registry order.
         let (biomes, layouts, mut geos, shapes) = (js_order(ids("biome"), &BIOME_ORDER), js_order(ids("layout"), &LAYOUT_ORDER), geos, js_order(ids("shape"), &SHAPE_ORDER));
         geos.sort_by_key(|g| GEO_ORDER.iter().position(|o| *o == g.id).unwrap_or(usize::MAX));
+        let doctrines = c
+            .of_kind("doctrine")
+            .map(|(id, e)| {
+                let n = |k: &str| e.num(k).unwrap_or(0.0);
+                (id.clone(), Doctrine { min: n("quality_min") as u8, max: n("quality_max") as u8, k: n("k") as i32 })
+            })
+            .collect();
         let vehicles = c.of_kind("unit").filter(|(_, e)| e.fields.get("vehicle").and_then(toml::Value::as_bool) == Some(true)).map(|(id, _)| id.clone()).collect();
         Self {
+            doctrines,
             vehicles,
             rules,
             biomes,
@@ -222,6 +244,27 @@ pub(crate) mod tests {
             MissionDef { min_col: 2, instead: Some("cache".into()), ..m("hunt", 0.10) },
             m("defend", 0.0),
         ];
+        for (id, min, max, k) in [("orda", 1, 5, 0), ("ratti", 1, 3, -1), ("culto", 2, 5, 0), ("disertori", 3, 5, 1), ("milizia", 2, 3, 0)] {
+            c.doctrines.insert(id.into(), Doctrine { min, max, k });
+        }
+        for (k, v) in [
+            ("factions.rep_friend", 30.0),
+            ("factions.rep_discount", 0.35),
+            ("campaign.thrive_discount", 0.15),
+            ("campaign.toll_k", 0.15),
+            ("tactics.foe_q_up", 0.25),
+            ("tactics.foe_q_down", 0.25),
+            ("jobs.mor_train_rabble", 40.0),
+            ("jobs.mor_train_raider", 55.0),
+            ("jobs.mor_train_regular", 65.0),
+            ("jobs.mor_train_elite", 75.0),
+            ("jobs.mor_train_fanatic", 90.0),
+            ("jobs.mor_rank_up", 8.0),
+            ("jobs.foe_rank_up", 0.25),
+            ("jobs.foe_rank_down", 0.25),
+        ] {
+            c.rules.insert(k.to_owned(), v);
+        }
         c.factions = FACTION_ORDER.map(str::to_owned).to_vec();
         for (f, n) in [("mercanti", "Mercanti"), ("coloni", "Coloni"), ("disertori", "Disertori"), ("culto", "Culto"), ("ratti", "Ratti")] {
             c.texts.insert(format!("faction.{f}.short"), n.into());
@@ -243,6 +286,10 @@ pub(crate) mod tests {
         let c = Catalog::from_content(&content);
         assert!(c.missing(&REGION_RULES).is_empty(), "{:?}", c.missing(&REGION_RULES));
         assert_eq!(c.factions, FACTION_ORDER.map(str::to_owned).to_vec());
+        // the doctrines come from data/base/factions.toml
+        assert_eq!(c.doctrines["disertori"], Doctrine { min: 3, max: 5, k: 1 });
+        assert_eq!(c.doctrines.len(), 5);
+        assert!(c.missing(&["jobs.mor_train_regular", "jobs.mor_rank_up", "tactics.foe_q_up", "factions.rep_friend"]).is_empty());
         // the lands come from data/base/lands.toml in the JS's order, with their names and the hills' pair
         assert_eq!(c.biomes, BIOME_ORDER.map(str::to_owned).to_vec());
         assert_eq!(c.layouts, LAYOUT_ORDER.map(str::to_owned).to_vec());

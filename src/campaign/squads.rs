@@ -3,7 +3,8 @@
 //! The first squad carried is the tank's own (`[infantry] squad`, set before the world is built); the others are
 //! placed behind it as more of the player's squads. Each man keeps his kind, rank, experience and name in the carry:
 //! on the map he plays the role of his kind, or the rifleman's when the port has no role for that kind yet. Vehicles
-//! and transports stay with the tank (the port has no vehicles of ours on the map yet) and come along whole.
+//! and transports stay with the tank (the port has no vehicles of ours on the map yet) and come along whole. Each man's
+//! morale starts at his training's and experience's (`moraleCap`).
 
 use bevy::prelude::*;
 
@@ -11,6 +12,7 @@ use super::{
     CampaignRun,
     barracks::{TRANSPORTS, is_vehicle},
     catalog::Catalog,
+    doctrine::{exp_of, morale_cap, train_of},
     run::Carry,
 };
 use crate::{
@@ -107,9 +109,14 @@ pub fn place_squads(
         for w in &want {
             match (w, at) {
                 (Some(role), Some(i)) if k < inf.squads[i].soldiers.len() => {
+                    let man = &carry.squads[s].mem[idx.len()];
+                    let x = &mut inf.squads[i].soldiers[k];
                     if let Some(r) = cfg.role.iter().position(|d| &d.id == role) {
-                        inf.squads[i].soldiers[k].role = r;
+                        x.role = r;
                     }
+                    // his morale by his training and experience (`moraleCap`): a recruit 55, a regular 65, +8 a level
+                    let cap = morale_cap(&run.cat, train_of(&man.kind, false, None), exp_of(&man.kind, man.rank));
+                    (x.morale, x.morale_max) = (cap, cap);
                     idx.push(Some(k));
                     k += 1;
                 }
