@@ -18,6 +18,7 @@ pub mod hittable;
 pub mod infantry;
 pub mod mission;
 pub mod obstacles;
+pub mod orders;
 pub mod pathing;
 pub mod physics;
 pub mod tank;
@@ -132,7 +133,8 @@ impl Plugin for SystemsPlugin {
             .add_systems(FixedUpdate, fly_debris.after(fly_shells).in_set(PlaySet::Shells).run_if(resource_exists::<VoxelMap>))
             .add_systems(FixedUpdate, burn.after(fly_shells).in_set(PlaySet::Shells).run_if(resource_exists::<VoxelMap>))
             .add_systems(FixedUpdate, age_fx.after(WorldSet::Commit))
-            .add_plugins(heavy::HeavyPlugin);
+            .add_plugins(heavy::HeavyPlugin)
+            .add_plugins(orders::OrdersPlugin);
     }
 }
 

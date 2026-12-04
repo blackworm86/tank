@@ -32,6 +32,7 @@ use serde::Deserialize;
 use super::{
     ai::{AiCfg, BandState, Contact, FlankPoint, Noise, NoiseKind, Part, Phase, Post, SupLevel, band_morale, flank_bearings, flank_score, cores, in_view, lead_wait, leashed, noticed, timed, to_world, wedge_slot},
     infantry::{Gait, Infantry, InfantryCfg, RoleDef, Roe, Side, claim_spot},
+    orders::{self, Task},
     pathing::{NavGrid, PathCfg},
     tank::{Tank, TankCfg, ang_diff},
 };
@@ -165,6 +166,9 @@ pub struct Rules<'a> {
     /// `[tank]`.
     pub tank: &'a TankCfg,
 }
+
+/// The best aim a man can have (js unitstep.js `Math.min(0.97, ...)`).
+const MAX_AIM: f32 = 0.97;
 
 /// What a round is fired at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -824,17 +828,19 @@ impl Battle {
         // The foes they can look for: the player's men and the tank, each with whether he is quiet (a man crouched
         // and still, or of a squad on recon or stealthy, js squads.js `stealthy`; the tank at the infantry's pace). A man who
         // fired within `fired_seen_s` is not quiet (js bandai.js bandQuietK).
-        let mut foes: Vec<(Vec3, bool)> = Vec::new();
+        // A man of an ambush set and not sprung is seen only within ambush_reveal (js bandai.js lurking).
+        let mut foes: Vec<(Vec3, bool, f32)> = Vec::new();
         for (si, s) in inf.squads.iter().enumerate().filter(|(_, s)| s.side == Side::Player) {
             let recon = self.quiet_squads.get(si).copied().unwrap_or(false) || s.posture.gait() == Gait::Stealth;
             for (mi, m) in s.soldiers.iter().enumerate().filter(|(_, m)| m.alive()) {
                 let firing = self.fired.get(&(si, mi)).is_some_and(|&ft| self.t - ft < r.combat.fired_seen_s);
                 let quiet = !firing && (recon || (m.crouch && !m.moving()));
-                foes.push((Vec3::new(m.pos.x, m.y + r.combat.eye_m, m.pos.y), quiet));
+                let reach = if orders::lurking(s) { r.inf.ambush_reveal_m } else { f32::INFINITY };
+                foes.push((Vec3::new(m.pos.x, m.y + r.combat.eye_m, m.pos.y), quiet, reach));
             }
         }
         if tank_alive {
-            foes.push((Vec3::new(tank.pos.x, tank.y + r.combat.tank_mid_m, tank.pos.y), tank.speed.abs() <= r.tank.march_m_s));
+            foes.push((Vec3::new(tank.pos.x, tank.y + r.combat.tank_mid_m, tank.pos.y), tank.speed.abs() <= r.tank.march_m_s, f32::INFINITY));
         }
         // What was heard since the last step: a point off by the noise's error, for each band with a man in earshot.
         for noise in std::mem::take(&mut self.noises) {
@@ -986,7 +992,7 @@ impl Battle {
 
     /// One raider's thought: what he sees, then where he goes.
     #[allow(clippy::too_many_arguments)]
-    fn think_one(&mut self, r: &Rules, inf: &mut Infantry, tank: &Tank, tank_alive: bool, foes: &[(Vec3, bool)], b: usize, i: usize) {
+    fn think_one(&mut self, r: &Rules, inf: &mut Infantry, tank: &Tank, tank_alive: bool, foes: &[(Vec3, bool, f32)], b: usize, i: usize) {
         let e = r.enemy;
         let s = self.bands[b].squad;
         let man = &inf.squads[s].soldiers[i];
@@ -998,9 +1004,9 @@ impl Battle {
         let state = self.bands[b].state;
         let seen = foes
             .iter()
-            .filter(|(f, _)| in_view(r.ai, state, heading, f.xz() - pos) && sees(&inf.nav, eye, *f))
+            .filter(|(f, _, reach)| f.xz().distance(pos) <= *reach && in_view(r.ai, state, heading, f.xz() - pos) && sees(&inf.nav, eye, *f))
             .min_by(|a, b| a.0.xz().distance(pos).total_cmp(&b.0.xz().distance(pos)));
-        if let Some(&(f, quiet)) = seen {
+        if let Some(&(f, quiet, _)) = seen {
             let t = self.t;
             let at = f.xz();
             self.sense(r.ai, b, Contact { at, err_m: 0.0, t, seen: noticed(r.ai, at.distance(pos), quiet) });
@@ -1302,6 +1308,14 @@ impl Battle {
         let mut rounds = Vec::new();
         for s in 0..inf.squads.len() {
             let side = inf.squads[s].side;
+            // The squad's order (phase 6, slice 2, orders.rs): the raider it was told to fire on, a retreat or a leg
+            // without firing, its sector once set, an ambush waiting.
+            let q = &inf.squads[s];
+            let ours = side == Side::Player;
+            let (task, ordered) = (q.task, q.task.foe().filter(|_| ours));
+            let set = q.stops.is_empty();
+            let sector = q.sector.filter(|_| ours && set);
+            let lurk = ours && orders::lurking(q);
             for i in 0..inf.squads[s].soldiers.len() {
                 let m = &mut inf.squads[s].soldiers[i];
                 if !m.alive() {
@@ -1314,6 +1328,12 @@ impl Battle {
                 let Some(w) = r.roles.get(m.role) else { continue };
                 let (pos, moving) = (m.pos, m.moving());
                 let eye = Vec3::new(pos.x, m.y + c.eye_m, pos.y);
+                // Falling back, or on a leg told not to fire: no shot (js orderRetreat, unitstep.js leg fire 'none').
+                if ours && (task == Task::Retreat || (inf.squads[s].quiet_leg && moving)) {
+                    continue;
+                }
+                // Set in a sector, he fires only on who is in it or close (js `inWatch`).
+                let watching = sector.filter(|_| !moving);
                 // The nearest foe in range and in sight; ours weigh a raider called for fire nearer: his squared
                 // distance × callfire_k (js unitstep.js targetK).
                 let mut best: Option<(f32, Target, Vec3, bool, u8, bool)> = None;
@@ -1323,7 +1343,8 @@ impl Battle {
                         let at = Vec3::new(f.pos.x, f.y + c.eye_m, f.pos.y);
                         let d = f.pos.distance(pos);
                         let k = if side == Side::Player && self.called.contains(&(fs, fi)) { c.callfire_k } else { 1.0 };
-                        if d <= w.range_m && d * d * k < key && sees(&inf.nav, eye, at) {
+                        let out = watching.is_some_and(|sec| !sec.holds(f.pos) && d >= r.inf.sector_close_m);
+                        if d <= w.range_m && d * d * k < key && !out && sees(&inf.nav, eye, at) {
                             key = d * d * k;
                             let cover = inf.nav.cell_at(f.pos).map_or(0, |cell| inf.nav.cover_at(cell, Some((pos - f.pos).normalize_or_zero()), r.pc));
                             best = Some((d, Target::Man(fs, fi), at, f.moving(), cover, false));
@@ -1339,6 +1360,27 @@ impl Battle {
                 }
                 if side == Side::Player && let Some((d, id, at, moving)) = self.hull_in_sight(&inf.nav, eye, w.range_m, best.map(|b| b.0)) {
                     best = Some((d, Target::Hull(id), at, moving, 0, true));
+                }
+                // The raider ordered: him first, in reach and seen, whatever the posture says (js `orderAttack`,
+                // `orderSuppress`); suppressed and out of sight, a blind round on where he is.
+                let mut told = false;
+                if let Some((fs, fi)) = ordered
+                    && let Some((fp, fy, fmoving)) =
+                        inf.squads.get(fs).and_then(|q| q.soldiers.get(fi)).filter(|f| f.alive() && f.pos.distance(pos) <= w.range_m).map(|f| (f.pos, f.y, f.moving()))
+                {
+                    let at = Vec3::new(fp.x, fy + c.eye_m, fp.y);
+                    if sees(&inf.nav, eye, at) {
+                        let cover = inf.nav.cell_at(fp).map_or(0, |cell| inf.nav.cover_at(cell, Some((pos - fp).normalize_or_zero()), r.pc));
+                        best = Some((fp.distance(pos), Target::Man(fs, fi), at, fmoving, cover, false));
+                        told = true;
+                    } else if matches!(task, Task::Suppress { .. }) {
+                        let j = self.roll();
+                        inf.squads[s].soldiers[i].cool = w.rate_s * (1.0 + c.rate_jitter * (2.0 * j - 1.0));
+                        let sup = if sc.mg_roles.contains(&w.id) { sc.mg } else { sc.rifle };
+                        rounds.push(Round { side, by: (s, i), from: eye, target: Target::Area, to: Vec3::new(fp.x, fy + 0.3, fp.y), hit: false, damage: 0.0, sup });
+                        self.fired.insert((s, i), self.t);
+                        continue;
+                    }
                 }
                 let Some((d, target, at, t_moving, cover, vehicle)) = best else {
                     // Nobody seen: a man of a fire base fires blind on the area it fixes (§7.2).
@@ -1366,17 +1408,38 @@ impl Battle {
                 // Ours open fire as their posture's rules say (js unitstep.js:66-68, squads.js ROES): Non sparare
                 // never on its own, Prudente only within posture_memory of a hit taken.
                 let posture = inf.squads[s].posture;
-                if side == Side::Player {
-                    let hit = self.attacked.get(&s).is_some_and(|&t| self.t - t < r.inf.posture_memory_s);
+                let hit = |within: f32| self.attacked.get(&s).is_some_and(|&t| self.t - t < within);
+                if side == Side::Player && !told {
                     match posture.roe() {
                         Roe::Hold => continue,
-                        Roe::Return if !hit => continue,
+                        Roe::Return if !hit(r.inf.posture_memory_s) => continue,
                         _ => {}
+                    }
+                }
+                // An ambush holds its fire till a foe is within ambush_trigger of its reach or one of its men is hit,
+                // then springs, all together (js unitstep.js lurking, `springAmbush`).
+                if lurk {
+                    if d > w.range_m * r.inf.ambush_trigger && !hit(1.0) {
+                        continue;
+                    }
+                    if let Task::Ambush { set, sprung: None } = inf.squads[s].task {
+                        inf.squads[s].task = Task::Ambush { set, sprung: Some(self.t) };
+                        let who = inf.squads[s].name.clone();
+                        self.say(&who, "Fuoco! Imboscata!");
                     }
                 }
                 let mut p = hit_chance(c, w.acc, d, w.range_m, moving, t_moving, cover, vehicle);
                 if side == Side::Player && moving && posture.gait() == Gait::Run {
                     p *= r.inf.run_acc; // running, a worse aim (js unitstep.js:704)
+                }
+                if watching.is_some() {
+                    p *= r.inf.watch_acc; // set in his sector, waiting (js `watch_acc`)
+                }
+                if let Task::Ambush { sprung: Some(t0), .. } = inf.squads[s].task
+                    && ours
+                    && self.t - t0 < r.inf.ambush_bonus_s
+                {
+                    p = (p * r.inf.ambush_bonus).min(MAX_AIM); // the ambush's first volleys (js `ambush_bonus`, 4 s)
                 }
                 if lvl > SupLevel::Normal {
                     p *= sc.aim_k;

@@ -33,7 +33,7 @@ const FOOT: f32 = 36.0;
 const DESC_SIZE: f32 = 11.0;
 
 /// What a row does. The full menu adds its orders here.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum OrderAct {
     /// "Seguimi": the squad keeps behind the tank (js `orderFollow`).
     Follow,
@@ -41,6 +41,8 @@ pub enum OrderAct {
     Recon,
     /// "Fermi qui": they stop where they are (js `orderHold`).
     Hold,
+    /// An order of the full menu (phase 6, slice 2): sent to the squads picked by `squad_view` (`OrderMenu::sent`).
+    Task(crate::systems::orders::Command),
 }
 
 /// A row of the menu.
@@ -87,6 +89,11 @@ pub struct OrderMenu {
     pub want: Option<usize>,
     /// The menu just took a click or a key: the squad input waits until the buttons are up.
     pub swallow: bool,
+    /// The rows of the menu to open with `want`, made by the squad input for what is under the mouse (phase 6, slice
+    /// 2); `None`: the tank's rows.
+    pub want_items: Option<Vec<OrderItem>>,
+    /// A row of the full menu was sent: the menu's squad and the order, for the squad input to give.
+    pub sent: Option<(usize, crate::systems::orders::Command)>,
 }
 
 impl OrderMenu {
@@ -197,7 +204,7 @@ pub fn draw_order_menu(
     }
     if let Some(s) = menu.want.take() {
         let ahead = recon.is_some().then(|| run.as_ref().map(|r| r.cat.r("tactics.recon_ahead") as f32)).flatten();
-        let items = tank_items(ahead);
+        let items = menu.want_items.take().unwrap_or_else(|| tank_items(ahead));
         let h = height(items.len(), foot_lines(&items));
         // At the mouse; with no mouse on the window (the automatic run), in the middle.
         let on = paint.mouse.x >= 0.0 && paint.mouse.y >= 0.0 && paint.mouse.x <= paint.w && paint.mouse.y <= paint.h;
@@ -269,6 +276,7 @@ pub fn draw_order_menu(
                     r.start(s);
                 }
             }
+            OrderAct::Task(cmd) => menu.sent = Some((s, cmd)),
             OrderAct::Hold => {
                 follow.set(s, false);
                 if let Some(r) = recon.as_mut()

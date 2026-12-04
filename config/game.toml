@@ -998,6 +998,15 @@ claim_gap_m = 0.65           # ... 0.65 m from another spot
 cover_radius = 5             # world.js:1442 findCoverSpots: radius 5 cells
 cover_gap_m = 1.4            # ... spots at least 1.4 m apart
 radio_range_m = 28.0         # config.js radio_range: a squad answers within 28 m of the tank
+# Phase 6, slice 2: the orders' upkeep, numbers the JS writes in squads.js @35266ce
+ambush_bonus_s = 4.0         # squads.js aim: the ambush's better aim lasts 4 s after it springs
+order_tick_s = 1.2           # squads.js squadUpkeep: sq.tick = 1.2
+attack_reach_k = 0.9         # squadUpkeep attack: in reach within 0.9 of the weapon's range ...
+repath_s = 2.5               # ... else closer, a new way every 2.5 s
+suppress_stand_k = 0.75      # squadUpkeep suppress: out of reach, to 0.75 of the range
+escort_back_m = 5.0          # escortUpkeep: 5 m behind the escorted man
+retreat_off_m = 4.0          # retreatSpot: the tank's radius + 4 m on the far side ...
+retreat_foes_m = 45.0        # ... from the foes within 45 m
 
 # The roles (js/systems/units.js:32-48 @2d9cd4d). The weapons fire from P5.
 
@@ -1016,6 +1025,8 @@ menu_hold_s = 0.3            # config.js menu_hold @35266ce: the right button he
 menu_on_tank_m = 0.9         # ordermenu.js onTank: within the hull's reach plus 0.9 m
 follow_behind_m = 14.0       # squads.js follow @35266ce: 14 m off the tank's tail
 follow_repath_m = 6.0        # port: "Seguimi" sends the squad again when the tank has gone 6 m from its point
+drag_m = 1.5                 # play.js drag_px (12 px) on the ground: past 1.5 m the held right button drags a bearing
+pick_foe_m = 2.0             # port: a raider within 2 m of the point under the mouse is the one an order is about
 
 # ---- P4: the automatic squad run (--squad <folder>) -------------------------------------------------------------------
 [squad_run]

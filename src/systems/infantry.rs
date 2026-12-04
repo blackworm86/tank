@@ -20,7 +20,10 @@ use std::collections::VecDeque;
 use bevy::prelude::*;
 use serde::Deserialize;
 
-use super::pathing::{NavGrid, PathCfg};
+use super::{
+    orders::{Sector, Stop, Task},
+    pathing::{NavGrid, PathCfg},
+};
 use crate::world::VoxelMap;
 
 /// A soldier's role: his speed and his weapon (the weapon fires from P5), `[[role]]` in config/game.toml.
@@ -63,6 +66,40 @@ pub struct InfantryCfg {
     pub run_acc: f32,
     /// Seconds a squad Prudente answers the fire after one of its men was hit (js `posture_memory`).
     pub posture_memory_s: f32,
+    /// Falling back on the tank, the speed × (js `retreat_speed`).
+    pub retreat_k: f32,
+    /// A held sector: its width (degrees), the aim × of the men set in it, and how close a foe outside it is answered
+    /// all the same (js `watch_arc`, `watch_acc`, `sector_close`).
+    pub watch_arc_deg: f32,
+    /// See `watch_arc_deg`.
+    pub watch_acc: f32,
+    /// See `watch_arc_deg`.
+    pub sector_close_m: f32,
+    /// An ambush: it opens fire when a foe is within this share of its reach; the raiders see it only this close; the
+    /// aim × for `ambush_bonus_s` after it springs (js `ambush_trigger`, `ambush_reveal`, `ambush_bonus`, squads.js 4 s).
+    pub ambush_trigger: f32,
+    /// See `ambush_trigger`.
+    pub ambush_reveal_m: f32,
+    /// See `ambush_trigger`.
+    pub ambush_bonus: f32,
+    /// See `ambush_trigger`.
+    pub ambush_bonus_s: f32,
+    /// A squad's orders are looked after every this many seconds (js `sq.tick` 1.2).
+    pub order_tick_s: f32,
+    /// Attacking, a man fires from within this share of his reach, else he closes in, a new way every `repath_s`
+    /// (js squads.js 0.9, 2.5 s); suppressing, one out of reach goes to this share of it (0.75).
+    pub attack_reach_k: f32,
+    /// See `attack_reach_k`.
+    pub repath_s: f32,
+    /// See `attack_reach_k`.
+    pub suppress_stand_k: f32,
+    /// An escort keeps this far behind whom it escorts (js escortUpkeep 5 m).
+    pub escort_back_m: f32,
+    /// Falling back: this far off the tank's hull on the side away from the foes within `retreat_foes_m` (js
+    /// retreatSpot: rad + 4, 45 m).
+    pub retreat_off_m: f32,
+    /// See `retreat_off_m`.
+    pub retreat_foes_m: f32,
     /// Speed share in a ford.
     pub ford_k: f32,
     /// Where the squad starts: metres behind the tank; the spiral's first radius and its growth a soldier; the most
@@ -113,6 +150,8 @@ pub enum OrderKind {
     Move,
     /// Go there, each man to a spot with cover.
     Cover,
+    /// Straight there firing, no cover sought (js `orderMove` how 'assault'; Aggressiva's order on the ground).
+    Assault,
 }
 
 /// An order the presentation layer asks for: squad, kind, where (metres), and the threat's direction if known.
@@ -179,6 +218,8 @@ pub struct Soldier {
     pub calm: f32,
     /// The share of his speed he walks at (suppressed, pinned).
     pub pace: f32,
+    /// Seconds since he was last given a spot.
+    since_go: f32,
 }
 
 impl Soldier {
@@ -190,6 +231,11 @@ impl Soldier {
     /// Whether he is walking (a path still to walk).
     pub fn moving(&self) -> bool {
         !self.path.is_empty()
+    }
+
+    /// Seconds he has walked since he was last given a spot.
+    pub fn walked_s(&self) -> f32 {
+        self.since_go
     }
 }
 
@@ -301,12 +347,34 @@ pub struct Squad {
     /// Picked by the player, with the others picked with Shift (js `sq.selected`); [`Infantry::selected`] is the
     /// first of them.
     pub picked: bool,
+    /// What it is about beyond its last move (phase 6, slice 2: attack, suppress, fall back, escort, ambush).
+    pub task: Task,
+    /// The stops of its path still to go after the move under way (Shift).
+    pub stops: VecDeque<Stop>,
+    /// The sector it holds once there (an order with a dragged bearing).
+    pub sector: Option<Sector>,
+    /// The leg under way is walked without firing ("vai senza sparare").
+    pub quiet_leg: bool,
+    /// Seconds to its next upkeep.
+    pub tick: f32,
 }
 
 impl Squad {
     /// A squad of `side` with `soldiers`, no order, named "Squadra", posture Normale, not picked.
     pub fn new(side: Side, soldiers: Vec<Soldier>) -> Self {
-        Self { side, soldiers, order: None, name: "Squadra".into(), posture: Posture::default(), picked: false }
+        Self {
+            side,
+            soldiers,
+            order: None,
+            name: "Squadra".into(),
+            posture: Posture::default(),
+            picked: false,
+            task: Task::Free,
+            stops: VecDeque::new(),
+            sector: None,
+            quiet_leg: false,
+            tick: 0.0,
+        }
     }
 }
 
@@ -412,6 +480,16 @@ impl Infantry {
     #[allow(clippy::too_many_arguments)]
     pub fn order(&mut self, map: &VoxelMap, s: usize, kind: OrderKind, at: Vec2, threat: Option<Vec2>, cfg: &InfantryCfg, pc: &PathCfg) -> usize {
         self.nav.refresh(map, pc);
+        // A plain order (the quick paths, "Seguimi") ends any other the squad had (orders.rs).
+        if let Some(q) = self.squads.get_mut(s) {
+            (q.task, q.sector, q.quiet_leg) = (Task::Free, None, false);
+            q.stops.clear();
+        }
+        self.order_on_grid(s, kind, at, threat, cfg, pc)
+    }
+
+    /// [`order`](Self::order) on the grid as it is (the orders' upkeep, the tests).
+    pub fn order_on_grid(&mut self, s: usize, kind: OrderKind, at: Vec2, threat: Option<Vec2>, cfg: &InfantryCfg, pc: &PathCfg) -> usize {
         let Some(squad) = self.squads.get_mut(s) else { return 0 };
         squad.order = Some((kind, at));
         let alive: Vec<usize> = (0..squad.soldiers.len()).filter(|&i| squad.soldiers[i].alive()).collect();
@@ -467,6 +545,8 @@ impl Infantry {
         for squad in &mut self.squads {
             // The gait (js entities.js:69): run_k, or stealth_k for a stealthy squad of ours.
             let gait_k = if squad.side == Side::Player && squad.posture.gait() == Gait::Stealth { cfg.stealth_k } else { cfg.run_k };
+            // Falling back on the tank they run faster still (js `retreat_speed`).
+            let gait_k = gait_k * if squad.task == Task::Retreat { cfg.retreat_k } else { 1.0 };
             for man in squad.soldiers.iter_mut().filter(|m| m.alive()) {
                 man.prev = man.pos;
                 let speed = cfg.speed * gait_k * roles.get(man.role).map_or(1.0, |r| r.speed_k) * man.pace;
@@ -538,6 +618,7 @@ impl Soldier {
             morale_max: 0.0,
             calm: 0.0,
             pace: 1.0,
+            since_go: 0.0,
         }
     }
 
@@ -545,6 +626,7 @@ impl Soldier {
     /// corners, then his spot instead of its end (design/enemy-ai.md §5.2, one path per core).
     pub fn follow(&mut self, path: &VecDeque<Vec2>, spot: Vec2) {
         self.dest = Some(spot);
+        self.since_go = 0.0;
         self.path = path.iter().take(path.len().saturating_sub(1)).copied().collect();
         self.path.push_back(spot);
         (self.best_d, self.stuck_s, self.near_s) = (f32::INFINITY, 0.0, 0.0);
@@ -553,6 +635,7 @@ impl Soldier {
     /// A new spot: the path to it.
     pub fn go_to(&mut self, nav: &NavGrid, pc: &PathCfg, spot: Vec2) {
         self.dest = Some(spot);
+        self.since_go = 0.0;
         // A goal he could not reach a moment ago (or one a little from it) is not searched for again: the way he got
         // ends at the cell nearest it, and walking it or standing at its end a new search would find the same.
         if let Some((goal, left)) = self.no_way
@@ -573,6 +656,7 @@ impl Soldier {
 
     /// One step along the path at `speed` m/s.
     fn walk(&mut self, nav: &NavGrid, pc: &PathCfg, cfg: &InfantryCfg, speed: f32, dt: f32) {
+        self.since_go += dt;
         if let Some((_, left)) = &mut self.no_way {
             *left -= dt;
         }
@@ -685,6 +769,12 @@ pub fn claim_spot(nav: &NavGrid, pc: &PathCfg, want: Vec2, taken: &[Vec2], cfg: 
 }
 
 #[cfg(test)]
+/// The shipped `[infantry]` values, for the unit tests.
+pub(crate) fn tests_cfg() -> InfantryCfg {
+    tests::shipped_cfg()
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -711,6 +801,10 @@ mod tests {
     }
 
     fn cfg() -> InfantryCfg {
+        tests_cfg()
+    }
+
+    pub(super) fn shipped_cfg() -> InfantryCfg {
         InfantryCfg {
             squad: vec!["rifle".into()],
             hp: 30.0,
@@ -719,6 +813,21 @@ mod tests {
             stealth_k: 0.7,
             run_acc: 0.7,
             posture_memory_s: 8.0,
+            retreat_k: 1.25,
+            watch_arc_deg: 90.0,
+            watch_acc: 1.15,
+            sector_close_m: 10.0,
+            ambush_trigger: 0.6,
+            ambush_reveal_m: 8.0,
+            ambush_bonus: 1.6,
+            ambush_bonus_s: 4.0,
+            order_tick_s: 1.2,
+            attack_reach_k: 0.9,
+            repath_s: 2.5,
+            suppress_stand_k: 0.75,
+            escort_back_m: 5.0,
+            retreat_off_m: 4.0,
+            retreat_foes_m: 45.0,
             ford_k: 0.55,
             spawn_behind_m: 6.0,
             spawn_ring_m: 1.5,
