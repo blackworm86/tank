@@ -16,6 +16,7 @@ pub mod interface;
 pub mod minimap;
 pub mod tankscreen;
 pub mod workshop;
+pub mod vehicle_model;
 
 use std::{fmt::Write as _, fs};
 
@@ -127,6 +128,7 @@ impl Plugin for PresentationPlugin {
             .add_systems(Last, ai_view::drive_ai_run)
             .add_systems(Update, update_overlay)
             .add_systems(Last, (drive_shot_run, report_shots, drive_collapse_run, drive_fx_run));
+        app.add_plugins(vehicle_model::VehicleModelPlugin);
         app.add_systems(Last, map_view::drive_map_run)
             .add_systems(PostUpdate, map_view::place_map_camera.before(bevy::transform::TransformSystems::Propagate));
         if let Some(render) = app.get_sub_app_mut(RenderApp) {

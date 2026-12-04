@@ -231,6 +231,8 @@ line_tail_drop_m = 0.25      # tank.js: the last stretch checked 0.25 m low
 # The drawn tank and the gunner's sight: the light hull of assets/specs/light_cmd.json @2d9cd4d as boxes and a hexagonal
 # turret until the Blender model (P6+); the sight's colours from js/view.js @2d9cd4d. src/presentation/tank_view.rs.
 [tank_model]
+model = "models/light_cmd.glb"   # V3: the light command hull from Blender (js/assets.js); the boxes below stand in until it is read
+weapon_tag = "WC75"              # js/assets.js WEAPON_TAG: the c75 drawn on the model in place of the plain barrel
 hull_size_m = [2.3, 1.0, 5.08]   # light_cmd.json: 5.08 m long, 2.3 wide, roof at 1.82 ...
 hull_y_m = 0.82                  # ... over the tracks
 hull_color = 0x6b6a4a            # olive drab, until the art bible says otherwise

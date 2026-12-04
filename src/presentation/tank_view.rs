@@ -28,6 +28,13 @@ use crate::{
 #[derive(Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct TankModelCfg {
+    /// The Blender model under assets/ (visual parity V3, src/presentation/vehicle_model.rs); the boxes below stand in
+    /// until it is read, or when it cannot be. Empty: the boxes only.
+    pub model: String,
+    /// The main weapon drawn on the model in place of the plain barrel (js/assets.js WEAPON_TAG: the c75 is WC75).
+    pub weapon_tag: String,
+    /// The model's metres to the world's (data/ world.model_veh_scale).
+    pub model_scale: f32,
     /// The hull's box: width, height, length (m), its bottom above the ground (m), its colour.
     pub hull_size_m: [f32; 3],
     pub hull_y_m: f32,
@@ -161,6 +168,12 @@ pub struct TurretModel;
 pub struct GunModel;
 #[derive(Component)]
 pub struct BarrelModel;
+/// A part of the boxes that stand in for the Blender model until it is read (src/presentation/vehicle_model.rs).
+#[derive(Component)]
+pub struct StandIn;
+/// The barrel's place along the gun at rest (m): the recoil pulls it back from there.
+#[derive(Component)]
+pub struct BarrelRest(pub f32);
 
 /// A new tank gets its model: hull and tracks, the turret on the roof, the gun in the turret, the barrel on the gun.
 pub fn spawn_tank_model(
@@ -183,12 +196,15 @@ pub fn spawn_tank_model(
         let track_mat = paint(m.track_color, &mut materials);
         let turret_mat = paint(m.turret_color, &mut materials);
         let barrel = commands
-            .spawn((
-                BarrelModel,
-                Mesh3d(meshes.add(Cylinder::new(m.barrel_radius_m, barrel_len))),
-                MeshMaterial3d(turret_mat.clone()),
-                Transform::from_xyz(0.0, 0.0, barrel_len * 0.5).with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
-            ))
+            .spawn((BarrelModel, BarrelRest(barrel_len * 0.5), Transform::from_xyz(0.0, 0.0, barrel_len * 0.5), Visibility::default()))
+            .with_children(|b| {
+                b.spawn((
+                    StandIn,
+                    Mesh3d(meshes.add(Cylinder::new(m.barrel_radius_m, barrel_len))),
+                    MeshMaterial3d(turret_mat.clone()),
+                    Transform::from_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
+                ));
+            })
             .id();
         let gun = commands
             .spawn((GunModel, Transform::from_xyz(0.0, cfg.gun.muzzle_y_m - roof, m.mount_z_m), Visibility::default()))
@@ -198,16 +214,17 @@ pub fn spawn_tank_model(
         let turret = commands
             .spawn((TurretModel, Transform::from_xyz(0.0, roof, m.turret_z_m), Visibility::default()))
             .with_children(|t| {
-                t.spawn((Mesh3d(turret_mesh), MeshMaterial3d(turret_mat.clone()), Transform::from_xyz(0.0, m.turret_height_m * 0.5, 0.0)));
+                t.spawn((StandIn, Mesh3d(turret_mesh), MeshMaterial3d(turret_mat.clone()), Transform::from_xyz(0.0, m.turret_height_m * 0.5, 0.0)));
             })
             .add_child(gun)
             .id();
         commands
             .spawn((TankModel, Transform::default(), Visibility::default()))
             .with_children(|root| {
-                root.spawn((Mesh3d(meshes.add(Cuboid::new(hw, hh, hl))), MeshMaterial3d(hull_mat), Transform::from_xyz(0.0, m.hull_y_m + hh * 0.5, 0.0)));
+                root.spawn((StandIn, Mesh3d(meshes.add(Cuboid::new(hw, hh, hl))), MeshMaterial3d(hull_mat), Transform::from_xyz(0.0, m.hull_y_m + hh * 0.5, 0.0)));
                 for side in [-1.0, 1.0] {
                     root.spawn((
+                        StandIn,
                         Mesh3d(meshes.add(Cuboid::new(tw, th, tl))),
                         MeshMaterial3d(track_mat.clone()),
                         Transform::from_xyz(side * m.track_x_m, th * 0.5, 0.0),
@@ -227,7 +244,7 @@ pub fn pose_tank_model(
     mut root: Query<&mut Transform, (With<TankModel>, Without<TurretModel>, Without<GunModel>, Without<BarrelModel>)>,
     mut turret: Query<&mut Transform, (With<TurretModel>, Without<GunModel>, Without<BarrelModel>)>,
     mut gun: Query<&mut Transform, (With<GunModel>, Without<BarrelModel>)>,
-    mut barrel: Query<&mut Transform, With<BarrelModel>>,
+    mut barrel: Query<(&mut Transform, &BarrelRest), With<BarrelModel>>,
 ) {
     let Ok((t, prev, g)) = tanks.single() else { return };
     let a = fixed.overstep_fraction();
@@ -251,9 +268,8 @@ pub fn pose_tank_model(
     for mut tr in &mut gun {
         tr.rotation = Quat::from_rotation_x(-el);
     }
-    let barrel_len = (cfg.gun.muzzle_ahead_m + cfg.gun.barrel_m - m.turret_z_m - m.mount_z_m).max(0.1);
-    for mut tr in &mut barrel {
-        tr.translation.z = barrel_len * 0.5 - g.recoil * cfg.gun.recoil_m;
+    for (mut tr, rest) in &mut barrel {
+        tr.translation.z = rest.0 - g.recoil * cfg.gun.recoil_m;
     }
 }
 

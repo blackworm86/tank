@@ -214,6 +214,8 @@ pub const LINKS: &[(&str, Src)] = &[
     ("build.bell_h", Rule("world.bell_h")),
     ("build.map_cliff", Rule("world.map_cliff")),
     ("build.camp_high_k", Rule("world.camp_high_k")),
+    // [tank_model]: the Blender model's scale (visual parity V3, js/assets.js makeAssetVehicle).
+    ("tank_model.model_scale", Rule("world.model_veh_scale")),
 ];
 
 /// The value a [`Src`] names, if `data/` has it.
