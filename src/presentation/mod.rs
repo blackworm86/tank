@@ -458,7 +458,7 @@ fn drive_fx_run(
     map: Option<Res<VoxelMap>>,
     d: Option<Res<Destruction>>,
     fires: Res<crate::systems::fire::Fires>,
-    fx: Res<crate::systems::fx::Fx>,
+    (mut fx, mut streaks): (ResMut<crate::systems::fx::Fx>, ResMut<tracer_view::Streaks>),
     mut rigs: Query<&mut camera::RtsCamera>,
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
@@ -544,6 +544,35 @@ fn drive_fx_run(
         }
         2 if t >= st.t0 + r.blast_shot_s => {
             shot(&mut commands, "porting-p6-fx-blast.png");
+            st.phase = 9;
+        }
+        // V4c: the high explosive's ring of dust, of the bank's colour
+        9 if t >= st.t0 + r.ring_shot_s => {
+            shot(&mut commands, "porting-v4c-anello.png");
+            let ring = fx.puffs.iter().filter(|p| p.kind == crate::systems::fx::Kind::Smoke && (p.at - st.bank).xz().length() > 1.0).count();
+            println!("rustline effetti: anello dell'HE, {ring} sbuffi a più di 1 m dallo scoppio");
+            st.phase = 10;
+        }
+        // V4c: a burst of rifle fire into the bank, the ring gone: each bullet a puff of what it strikes
+        10 if t >= st.t0 + r.ring_shot_s + 2.0 => {
+            let from = st.bank + Vec3::new(-18.0, 4.0, -18.0);
+            let mut n = 0;
+            for i in 0..16 {
+                let a = i as f32 * 2.4;
+                let at = st.bank.xz() + Vec2::new(a.cos(), a.sin()) * (3.0 + (i % 4) as f32);
+                let to = Vec3::new(at.x, map.height_at(at.x, at.y), at.y);
+                streaks.list.push(tracer_view::Streak { from, to, col: tracer_view::SIDE_COL[0], t: 0.0 });
+                if let Some(s) = crate::systems::fx::struck_at(&map, &cfg.fx, to, (to - from).normalize_or_zero()) {
+                    fx.bullet_puff(&cfg.fx, to, s);
+                    n += 1;
+                }
+            }
+            println!("rustline effetti: 16 colpi sulla riva, {n} su qualcosa di solido");
+            st.t0 = t - r.ring_shot_s - 2.0;
+            st.phase = 11;
+        }
+        11 if t >= st.t0 + r.ring_shot_s + 2.25 => {
+            shot(&mut commands, "porting-v4c-sbuffi.png");
             st.phase = 3;
         }
         3 if t >= st.t0 + r.water_shot_s => {

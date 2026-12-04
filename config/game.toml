@@ -851,6 +851,10 @@ glow = 1.0                   # config.js fx_glow
 fire_cluster_m = 3.0         # config.js fx_fire_cluster
 fire_puffs = 40.0            # js/fire.js updateFires: fxP = min(1, 40 / fires)
 blast_min_k = 0.35           # the AP round's ground_k: the smallest burst still flares (js blastFx uses the round's own blast)
+# V4c, js/systems/combat.js bulletPuff: what a bullet strikes sparks off (V.ROCK, CONC, RUST, JUNK, RED, RAID, YEL, BED and
+# the port's other stone and metal) or splinters (V.WOOD, TREE, GREEN, BAG); the rest puffs its own colour
+puff_hard = ["BED", "ROCK", "RED", "CONC", "BRICK", "RUST", "JUNK", "RAID", "STRIPE", "METAL", "STEEL"]
+puff_soft = ["WOOD", "BEAM", "DECK", "BAG", "GRASS", "GRASS_THIN", "HAY"]
 
 # The effects run (`--fx <folder>`, P6): a shell on a river's bank, two incendiaries on the water tower's legs.
 [fx_run]
@@ -862,6 +866,7 @@ second_m = 1.5               # the second incendiary a little along the leg's fa
 shell_speed = 40.0           # a slow round: it meets what it was aimed at within a step or two
 blast_shot_s = 0.15          # the fireball at its brightest (js blastFx: a flash of 0.28 s)
 water_shot_s = 4.0           # the crater full: about 1 m³ at 12 m³/s, with time to settle
+ring_shot_s = 0.6            # V4c: the dust ring thrown out and still thick (js impactFx: puffs of 1.4-2.2 s)
 fire_shot_s = 3.0            # the beams caught and the black smoke risen
 burnt_shot_s = 14.0          # a plank lasts about 8 s: the first beams burnt out
 seed = 1796381497401864600   # a world where the bank floods and the tower's leg burns (both checks pass)

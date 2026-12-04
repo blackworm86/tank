@@ -393,19 +393,36 @@ fn fly_shells(
         let flight = shell.fly(&cfg.gun, &map, dt);
         // P15: a round passing through a vehicle or an obstacle bursts on it (crate::systems::hittable)
         match crate::systems::hittable::shell_meets(hulls.as_deref_mut(), &cfg, from, &shell, flight) {
-            Flight::Flying => {}
+            // An incendiary throws sparks behind it as it flies (V4c, js projTrail).
+            Flight::Flying => {
+                if cfg.shell.get(shell.kind).is_some_and(|d| d.fire_k > 0.0) {
+                    fx.trail(&cfg.fx, shell.pos, fx::Trail::Shell, false, true);
+                }
+            }
             Flight::Gone => commands.entity(e).despawn(),
             Flight::Hit(at) => {
                 commands.entity(e).despawn();
                 let Some(def) = cfg.shell.get(shell.kind) else { continue };
                 let t0 = Instant::now();
                 let range = (at.xz() - shell.origin).length();
+                // the ground's colour before the crater takes it, for the high explosive's dust ring (V4c)
+                let ground = fx::ground_col(&map, at);
                 gone.clear();
                 let out = explode(&mut map, &cfg.damage, &cfg.gun, def, at, shell.vel, range, &mut gone);
                 // The surface it struck flies out of the crater as chips (P6).
                 debris.spawn(&cfg.debris, &gone, at, map.voxel_m);
                 // Its fireball, smoke and sparks (P6, js/systems/combat.js blastFx).
-                fx.blast(&cfg.fx, at, cfg.gun.blast_m * def.ground_k.max(cfg.fx.blast_min_k));
+                let burst_r = cfg.gun.blast_m * def.ground_k.max(cfg.fx.blast_min_k);
+                fx.blast(&cfg.fx, at, burst_r);
+                // and its round's own: the AP's white flash and sparks, the HE's dust ring (V4c, js impactFx)
+                let round = if def.pierce {
+                    fx::Round::Ap
+                } else if def.fire_k > 0.0 {
+                    fx::Round::Fire
+                } else {
+                    fx::Round::He
+                };
+                fx.impact(&cfg.fx, at, shell.vel.xz().normalize_or_zero(), round, burst_r, ground);
                 // An incendiary sets what burns round it alight (P6, js/fire.js igniteArea).
                 if def.fire_k > 0.0 {
                     let (burn, _) = fire::burn_tables(&map);
