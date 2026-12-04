@@ -916,6 +916,10 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     distributori 3 su 40 mappe (JS 1 su 16), alberi 750-1.300 per mappa da 192 m (JS 950-2.900). Smoke su
     foresta/rural: media 6,2 ms, p99 12,9 ms. Screenshot `production/qa/evidence/porting-mappe-d-strade-alberi.png`
     (i quattro layout, seme 1955) e `porting-mappe-d-confronto-js.png` (foresta, JS accanto a Rust).
+- **Campagna, le strade nella mappa tattica** (porting campagna, 2026-12-04). Le strade e gli alberi del 9d passano a
+  `TacInput` (`intel::build_tac`): un settore ha ora 2-3 strettoie e le mine sulle strade (una mina segnata è una croce
+  rossa in un anello). Prova: `porting-campagna-d4-mine.png`, la corsa automatica segna le mine entro 70 m e allarga
+  la camera.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre
