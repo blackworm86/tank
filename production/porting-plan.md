@@ -666,9 +666,20 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     scheda Riparazioni. I rottami sono `campaign::economy::Scrap`: fuori campagna partono da `start_scrap`; le
     uccisioni le paga la campagna (`pay_kills`) e il "+N" a galla compare solo in campagna. `Loadout` è serializzabile
     per il salvataggio della corsa. In campagna G resta la schermata della regione: unire mappa del settore e regione
-    come nel JS (G, poi G) è da fare.
-  - **Non ancora**: danni ai componenti ed equipaggio, calore della coassiale, posture, gradi, mestieri, formazione,
-    presidio, coperchio 3D della nebbia, radar, effetti dei sistemi attivi, armi pesanti, scheda Caserma, showcase 3D.
+    come nel JS (G, poi G): fatto, G apre la mappa del settore, poi la regione, poi torna in gioco.
+  - **Chiusi dopo (2026-12-04)**: danni ai componenti ed equipaggio del nostro carro (per faccia, come oggi: il
+    sistema di danni si ridisegna dopo il porting), calore e inceppamento della coassiale, sistemi attivi (tasti 1-6:
+    fumo, nitro, saldatore, ping radar, salve), sistemi passivi (radar con i blip, infermeria, autoriparazione, gabbia),
+    qualità grafica automatica (P14: ombre e bloom), coperchio 3D della nebbia (nero sull'inesplorato, velo grigio sul
+    non visto), gradi (tacche d'oro sulla scheda e sopra la testa, dal carry della campagna). Posture e formazione
+    c'erano già (fase 6). Prove: `porting-interfaccia-danni.png`, `-sistemi.png`, `-passivi.png`, `-nebbia-3d.png`,
+    `-gradi.png`, `porting-p14-qualita-*.png`.
+  - **Rinviati, con il motivo**: mestieri e barra dell'esperienza (jobs.js: è un sistema di progressione, non
+    interfaccia; la campagna tiene già grado ed esperienza nel carry, manca come si guadagnano in campo); presidio
+    degli edifici (un ordine delle squadre e la loro IA, non interfaccia); scheda Caserma nell'officina (la caserma
+    della campagna c'è, tasto C; la scheda aspetta i mestieri); showcase 3D del carro e mirino delle armi pesanti (a1)
+    (aspettano i modelli); portata radio del capocarro; il fumo non nasconde i predoni alla nostra nebbia (solo alle
+    loro linee di tiro); P14 scala di rendering e antialiasing; ERA (aspetta il nuovo sistema di danni).
   - **Da sistemare a parte**: `tests/content.rs` `a_rule_in_both_places…` fallisce già su 35266ce.
 - **Fase 9b, i biomi** (2026-12-04, sessione "porting-mappe"; regole di js/ground.js `groundPaint` e
   js/content/base/lands.js al commit **35266ce**). Deserto, bosco, ghiaccio e cenere colorano il terreno:
