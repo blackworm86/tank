@@ -104,7 +104,7 @@ impl Catalog {
     /// The catalog of `c`. A rule area the campaign reads is taken whole.
     pub fn from_content(c: &Content) -> Self {
         let mut rules = BTreeMap::new();
-        for area in ["campaign", "economy", "factions", "progression", "horde", "campaign_screen", "jobs", "tactics", "upgrades"] {
+        for area in ["campaign", "economy", "factions", "progression", "horde", "campaign_screen", "jobs", "tactics", "upgrades", "world"] {
             for (k, v) in c.rules.get(area).into_iter().flatten() {
                 let n = match v {
                     toml::Value::Float(f) => *f,
