@@ -170,7 +170,8 @@ impl NavGrid {
 
     /// The cover a soldier standing in cell `c` has, 0 none, 1 light, 2 heavy: the best of its eight neighbours that
     /// rises `cover_min_m` to `cover_max_m` over it (bare ground only from `cliff_m`), facing `threat` (a direction)
-    /// when there is one.
+    /// when there is one. A built neighbour covers however high it rises over `cover_min_m`: the brick house stands up
+    /// to 9.25 m over the ground before its wall, the JS's houses never reached `cover_max_m` (phase 6).
     pub fn cover_at(&self, c: IVec2, threat: Option<Vec2>, cfg: &PathCfg) -> u8 {
         if !self.inside(c) {
             return 0;
@@ -189,7 +190,7 @@ impl NavGrid {
             }
             let iq = self.idx(q);
             let dh = self.top[iq] - h;
-            if dh < cfg.cover_min_m || dh > cfg.cover_max_m {
+            if dh < cfg.cover_min_m || (dh > cfg.cover_max_m && self.made[iq] == TOP_GROUND) {
                 continue;
             }
             let q = match self.made[iq] {
@@ -481,6 +482,21 @@ mod tests {
         assert_eq!(b.cover_at(IVec2::new(3, 6), None, &cfg()), 0, "2 m of ground");
         wall(&mut b, 4, 0, 20, 4.0);
         assert_eq!(b.cover_at(IVec2::new(3, 6), None, &cfg()), 2, "3 m of ground");
+    }
+
+    #[test]
+    fn a_building_taller_than_cover_max_still_covers_a_cliff_that_tall_does_not() {
+        // Phase 6: the brick house's roof stands up to 9.25 m over the ground before its wall (the JS's houses stayed
+        // under 8 m): a built neighbour covers at any height from cover_min_m; bare ground only up to cover_max_m.
+        let mut g = flat();
+        wall(&mut g, 10, 5, 8, 11.0);
+        for z in 5..8 {
+            g.made[(10 + 20 * z) as usize] = TOP_HARD;
+        }
+        assert_eq!(g.cover_at(IVec2::new(9, 6), None, &cfg()), 2, "beside a wall 10 m high: heavy");
+        let mut c = flat();
+        wall(&mut c, 10, 5, 8, 11.0);
+        assert_eq!(c.cover_at(IVec2::new(9, 6), None, &cfg()), 0, "beside a rock face 10 m high: none, as the JS");
     }
 
     #[test]

@@ -771,7 +771,7 @@ pub fn show_pause_frame(
                 crate::systems::ai::SupLevel::Suppressed => ", soppressa",
                 crate::systems::ai::SupLevel::Normal => "",
             };
-            t.push_str(&format!("Squadra {}{pick}: {alive}/{} vivi, {order}, {covered} al coperto, soppressione {sup:.0}{word}\n", i + 1, s.soldiers.len()));
+            t.push_str(&format!("{}{pick}: {alive}/{} vivi, {order}, {covered} al coperto, soppressione {sup:.0}{word}\n", s.name, s.soldiers.len()));
         }
     }
     if let Some((s, _)) = &view.status {

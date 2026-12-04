@@ -1284,7 +1284,8 @@ impl Battle {
         if p.phase == Phase::Flank && !p.said && seen_man {
             p.said = true;
             let left = p.pt.is_some_and(|f| f.left);
-            let who = target.map_or("Radio".to_owned(), |t| format!("Squadra {}", t.0 + 1));
+            // By its name: with the raiders' bands in the list its place is not its number.
+            let who = target.and_then(|t| inf.squads.get(t.0)).map_or("Radio".to_owned(), |q| q.name.clone());
             self.say(&who, if left { "Ci aggirano a sinistra!" } else { "Ci aggirano a destra!" });
         }
     }

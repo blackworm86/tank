@@ -1311,6 +1311,20 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     barra lunga, il carro da 300 a 121 in 14 s).
   - **Visto nella corsa**: in una foresta fitta il Carro del Capo (2,8 m) può restare incastrato fra gli alberi
     finché non vede il carro; visto il carro, si ferma e spara.
+- **Due difetti vecchi** (2026-12-04; il direttore: "B", prima dei trasporti).
+  - **Uomini in piedi senza riparo davanti alla casa** (il "gradino della fondazione"): non era il gradino. Su 9
+    mappe di prova su 40 il terreno davanti al muro nord della casa di mattoni è basso e il tetto ci sta sopra 8,5-9,25
+    m, oltre `cover_max_m` (8): la regola del JS (`coverQuality`, un vicino da 1 a 8 m più alto) non dava riparo
+    lungo tutto il muro e gli uomini andavano all'anello attorno al clic, in piedi. Le case del JS non arrivavano a 8
+    m; ora un vicino costruito copre a qualunque altezza da `cover_min_m`, la roccia nuda solo fino a `cover_max_m`
+    come nel JS (pathing.rs `cover_at`). Dopo: 40 mappe su 40 con almeno due uomini al riparo.
+  - **L'uomo nato sul tetto**: `spot_near` misurava l'altezza dal centro, e un centro sul tetto dava posti sul tetto.
+    Come `spotNear` del JS ("un centro su un tetto misura dal terreno"), ora per un centro su qualcosa di costruito il
+    riferimento è il terreno nudo più vicino, e la ricerca si allarga fino a otto anelli come nel JS.
+  - **Di passaggio**: "Ci aggirano a sinistra!" e la riga di sviluppo delle squadre chiamano la squadra col suo nome,
+    non col posto nell'elenco ("Squadra 5" con tre squadre).
+  - **Prova**: tre test nuovi visti fallire senza la correzione (il muro alto copre e la roccia alta no, la casa alta
+    sul seme 3, la squadra chiamata sul tetto sta a terra); tre corse `--squad` riuscite, 3 uomini al coperto ognuna.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre
