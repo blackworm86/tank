@@ -5,8 +5,8 @@
 //! What the port has, the HUD shows as the JS does: the tank's panel (hull, scrap, integrity, reload and the gun's
 //! state, the rounds by kind, the coax, the advanced systems, the pace), the STATO CARRO panel, the mode tag, the
 //! squad's card with its men, the marks over the men (icon, bar, number), the floating texts, the radio log, the keys
-//! and the end screen. What the port does not have yet stays out until its phase: there are no ranks, jobs,
-//! XP, garrisons, recruits or radio operators.
+//! and the end screen. What the port does not have yet stays out until its phase: a soldier's level shows as gold ticks
+//! from the campaign's carry; there are no jobs, XP bars, garrisons or radio operators.
 //!
 //! The tracers and the exit are still world gizmos (P5), and the mission's automatic run is here (`--mission`).
 
@@ -230,6 +230,38 @@ fn command_mode(vt: &Time<Virtual>, screen: Screen, mission: Option<&Mission>) -
     vt.is_paused() && screen == Screen::Play && mission.is_none_or(|m| m.outcome == Outcome::Playing)
 }
 
+/// The campaign's run and which of the map's squads is which carried one: where a soldier's level comes from.
+type RankSrc<'w> = (Option<Res<'w, crate::campaign::CampaignRun>>, Option<Res<'w, crate::campaign::squads::SquadLink>>);
+
+/// A soldier's level 0-3 (js `m.rank`), shown unless he is a recruit: the man carried into the sector as the map's
+/// squad `si`'s soldier `j`, or the level a squad that joined in the sector came with. Out of a campaign: 0.
+pub fn soldier_rank(run: Option<&crate::campaign::CampaignRun>, link: Option<&crate::campaign::squads::SquadLink>, si: usize, j: usize) -> u32 {
+    let (Some(run), Some(link)) = (run, link) else { return 0 };
+    if let Some((_, _, kinds)) = link.joined.iter().find(|q| q.0 == si) {
+        let recruit = kinds.get(j).is_none_or(|k| k == "recruit");
+        return if recruit { 0 } else { link.ranks.iter().find(|r| r.0 == si).map_or(0, |r| r.1) };
+    }
+    let Some(carry) = run.save.carry.as_ref() else { return 0 };
+    link.links
+        .iter()
+        .find(|l| l.0 == si)
+        .and_then(|l| {
+            let at = l.2.iter().position(|x| *x == Some(j))?;
+            carry.squads.get(l.1)?.mem.get(at)
+        })
+        .filter(|m| m.kind != "recruit")
+        .map_or(0, |m| m.rank.min(3))
+}
+
+/// js/hud.js `rankPips`: a soldier's level as gold ticks over his icon, centred on x, bottom at y.
+pub fn rank_pips(p: &mut Paint, x: f32, y: f32, n: u32, s: f32) {
+    let (w, g) = (3.0 * s, 1.6 * s);
+    let all = n as f32 * w + n.saturating_sub(1) as f32 * g;
+    for k in 0..n {
+        p.fill_rect(x - all / 2.0 + k as f32 * (w + g), y - 2.4 * s, w, 2.4 * s, hex("#ffd36a"));
+    }
+}
+
 /// js/hud.js `unitIcon`: a square after the NATO symbols, its frame in the squad's colour, the role's symbol inside;
 /// fallen: greyed and crossed out.
 pub fn unit_icon(p: &mut Paint, kind: &str, x: f32, y: f32, s: f32, col: Color, frame: Color, dead: bool) {
@@ -364,6 +396,7 @@ pub fn draw_world_marks(
     (fleet, battle): (Option<Res<crate::horde::Fleet>>, Option<Res<crate::systems::combat::Battle>>),
     floats: Res<Floats>,
     watch: Res<HudWatch>,
+    (run, link): RankSrc,
     tanks: Query<&Tank>,
     cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
     mut seen: Local<Vec<Vec<bool>>>,
@@ -386,10 +419,11 @@ pub fn draw_world_marks(
             }
             let col = sq_color(ours);
             ours += 1;
-            for m in sq.soldiers.iter().filter(|m| m.alive()) {
+            for (j, m) in sq.soldiers.iter().enumerate().filter(|(_, m)| m.alive()) {
                 let Some(p) = to_screen(cam, gt, Vec3::new(m.pos.x, m.y + 0.7 + 1.8, m.pos.y), s) else { continue };
                 let role = cfg.role.get(m.role).map_or("rifle", |r| r.id.as_str());
                 unit_icon(&mut paint, role, p.x, p.y, 13.0, alpha(hex("#a8d870"), 0.9), alpha(col, 0.9), false);
+                rank_pips(&mut paint, p.x, p.y - 8.5, soldier_rank(run.as_deref(), link.as_deref(), si, j), 0.85);
                 if m.morale < cfg.ai.morale.shaken {
                     paint.text("!", p.x + 10.0, p.y - 2.0, 11.0, hex("#f0a040"), Align::Center);
                 }
@@ -689,6 +723,7 @@ pub fn draw_cards_and_log(
     lo: Option<Res<Loadout>>,
     (inf, mission, battle, scrap): (Option<Res<Infantry>>, Option<Res<Mission>>, Option<Res<Battle>>, Option<Res<Scrap>>),
     log: Res<RadioLog>,
+    (run, link): RankSrc,
     tanks: Query<&Tank>,
     mut form: Option<ResMut<TankFormation>>,
 ) -> Result<(), String> {
@@ -740,6 +775,9 @@ pub fn draw_cards_and_log(
                 let (ix, iy) = (32.0 + j as f32 * 25.0, y + 36.0);
                 let role = cfg.role.get(m.role).map_or("rifle", |r| r.id.as_str());
                 unit_icon(p, role, ix, iy, 20.0, if m.alive() { hex("#a8d870") } else { hex("#5a3a32") }, col, !m.alive());
+                if m.alive() {
+                    rank_pips(p, ix, iy - 11.5, soldier_rank(run.as_deref(), link.as_deref(), si, j), 0.9);
+                }
                 if m.alive() && m.sup >= cfg.ai.sup.suppressed {
                     p.fill_rect(ix - 10.0, iy - 10.0, 20.0, 20.0, if m.sup >= cfg.ai.sup.pinned { rgba(255, 90, 60, 0.4) } else { rgba(240, 192, 64, 0.3) });
                 }

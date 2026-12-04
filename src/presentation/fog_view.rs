@@ -60,7 +60,7 @@ fn tops(map: &VoxelMap, land: Option<&MapLand>) -> (Vec<f32>, usize) {
 }
 
 /// The lid by corner (js `R3.fogLid`): over each of the `g + 1` x `g + 1` corners the highest of the 1 m `top`s
-/// within 4 m, smoothed twice over 5 x 5 corners.
+/// within 4 m, smoothed twice over 5 x 5 corners and never more than 1.5 m under the top it came from.
 pub fn lid(top: &[f32], n: usize, g: usize) -> Vec<f32> {
     let c = g + 1;
     let at = |x: i32, z: i32| top[(x.clamp(0, n as i32 - 1)) as usize + n * (z.clamp(0, n as i32 - 1)) as usize];
@@ -91,7 +91,7 @@ pub fn lid(top: &[f32], n: usize, g: usize) -> Vec<f32> {
                         k += 1.0;
                     }
                 }
-                t2[x + c * z] = s / k;
+                t2[x + c * z] = (l[x + c * z] - 1.5).max(s / k);
             }
         }
         std::mem::swap(&mut l, &mut t2);
