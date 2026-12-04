@@ -5,24 +5,39 @@
 //!   radio reach within `intel_hear` of it hears it (a camp's at full reach, a patrol's at 0.75; a scout hears
 //!   `intel_scout_k` farther). The radio says what and at what hour, and a "?" is kept for the minimap ([`Intel::hints`]).
 //!
-//! The overlooks, the hidden caches and the mines read the tactical map (js/systems/tacmap.js `world.tac`): they wait
-//! for it (porting: mappe grandi). Ambush posts are only heard by a scout: the port has none yet.
+//! - **The tactical map** ([`TacMap`], js/systems/tacmap.js `world.tac`) is read once the sector is laid out
+//!   ([`build_tac`]). The roads and trees come with porting-mappe's 9d: until then it has no chokepoints and no mines.
+//! - **Overlooks**: the tank or one of our men in radio on an overlook's top for `overlook_time` explores the land
+//!   `overlook_reveal` round it and marks the camps (to 1.3 times it), the calm groups and the caches in it.
+//! - **Caches**: off the roads, `cache_scrap` and six rounds to whoever of ours walks over one (the JS's pickup).
+//! - **Mines**: a scout or an engineer sees one first (`mine_spot_*`, with a line to it); an engineer with no fight
+//!   about walks to a seen one and makes it safe in `mine_disarm`; the tank over an anti-tank mine, or a man over a
+//!   bomb, sets it off (`mine_dmg`, `ied_dmg`). The JS's crater is not dug: a mine's blast leaves the ground whole.
+//!
+//! Ambush posts are only heard by a scout: the port has none yet. The JS's experience to the one man who climbs or
+//! spots is not given: the port's experience goes to the whole squad at the sector's end.
 
 use bevy::prelude::*;
 
-use super::{CampaignRun, ScreenMode, sector::SectorPlay};
+use super::{CampaignRun, ScreenMode, catalog::Catalog, economy::Scrap, sector::{SectorPlay, sector_tier}};
 use crate::{
     config::GameConfig,
     systems::{
         ai::BandState,
-        combat::Battle,
+        combat::{Battle, sees},
         fog::Fog,
         fx::{Fx, Kind, Puff},
+        gunnery::Gun,
         infantry::{Infantry, Side, ground_y},
+        loadout::trim_ammo,
         mission::{Mission, Outcome},
         tank::{Tank, ang_diff},
     },
-    world::VoxelMap,
+    world::{
+        MapLand, VoxelMap,
+        plot::Building,
+        tacmap::{self, TacInput, TacMap, TacRules},
+    },
 };
 
 /// Something heard: where (roughly), the band, when, sure (seen from an overlook).
@@ -45,9 +60,46 @@ pub struct Intel {
     pub hints: Vec<Hint>,
     /// Bands already heard.
     pub heard: Vec<bool>,
+    /// The hidden caches of the tactical map.
+    pub caches: Vec<Cache>,
+    /// Its mines and roadside bombs.
+    pub mines: Vec<Mine>,
+    /// Each overlook's seconds with one of ours on top, and whether it was surveyed.
+    pub over_t: Vec<f32>,
+    /// See `over_t`.
+    pub used: Vec<bool>,
+    /// The tactical map was read.
+    pub built: bool,
     smoke_t: f32,
     hear_t: f32,
+    mine_t: f32,
     rng: u32,
+}
+
+/// A hidden cache off the roads (`state.intel.caches`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Cache {
+    /// Where, metres.
+    pub at: Vec2,
+    /// Marked from an overlook.
+    pub found: bool,
+    /// Taken by one of ours.
+    pub taken: bool,
+}
+
+/// A mine (anti-tank) or a roadside bomb on a road.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Mine {
+    /// Where, metres.
+    pub at: Vec2,
+    /// An anti-tank mine (only a hull sets it off); else a bomb anyone of ours sets off.
+    pub anti_tank: bool,
+    /// Seen and marked.
+    pub seen: bool,
+    /// Gone off or made safe.
+    pub dead: bool,
+    dis_t: f32,
+    go_t: f32,
 }
 
 impl Intel {
@@ -180,6 +232,343 @@ pub fn draw(intel: Res<Intel>, map: Option<Res<VoxelMap>>, mut gizmos: Gizmos) {
     }
 }
 
+/// The buildings' footprints on the 1 m grid of a map `n` metres a side: 1 under a building.
+pub fn building_mask(n: usize, bld: &[Building]) -> Vec<u8> {
+    let mut m = vec![0u8; n * n];
+    for b in bld {
+        for z in b.z0.max(0)..(b.z0 + b.d).min(n as i32) {
+            for x in b.x0.max(0)..(b.x0 + b.w).min(n as i32) {
+                m[x as usize + n * z as usize] = 1;
+            }
+        }
+    }
+    m
+}
+
+/// The tactical map's rules from `[world] tac_*`, `map_cliff` and the paths' ford and deep water.
+pub fn tac_rules(cat: &Catalog, cfg: &GameConfig) -> TacRules {
+    TacRules {
+        high_q: cat.r("world.tac_high_q") as f32,
+        overlook_prom: cat.r("world.tac_overlook_prom") as f32,
+        overlooks: cat.r("world.tac_overlooks").max(0.0) as usize,
+        overlook_gap: cat.r("world.tac_overlook_gap") as f32,
+        choke_w: cat.r("world.tac_choke_w") as f32,
+        cache_road: cat.r("world.tac_cache_road") as f32,
+        caches: cat.r("world.tac_caches").max(0.0) as usize,
+        cliff: cat.r("world.map_cliff") as f32,
+        ford_m: cfg.pathing.ford_m,
+        deep_m: cfg.pathing.deep_water_m,
+    }
+}
+
+/// The fog's cells (`g` a side, `cell_m` each) whose middle lies within `r` of `at` (`revealAround`).
+pub fn cells_within(g: usize, cell_m: f32, at: Vec2, r: f32) -> Vec<usize> {
+    if g == 0 || cell_m <= 0.0 {
+        return Vec::new();
+    }
+    let lo = |v: f32| ((v - r) / cell_m).floor().max(0.0) as usize;
+    let hi = |v: f32| (((v + r) / cell_m).ceil().max(0.0) as usize).min(g - 1);
+    let mut out = Vec::new();
+    for z in lo(at.y)..=hi(at.y) {
+        for x in lo(at.x)..=hi(at.x) {
+            if Vec2::new((x as f32 + 0.5) * cell_m, (z as f32 + 0.5) * cell_m).distance(at) <= r {
+                out.push(x + g * z);
+            }
+        }
+    }
+    out
+}
+
+/// How near a mine sets it off: the tank's hull over any of them, a man only over a bomb (`mineStep`).
+pub fn mine_trigger(tank: bool, anti_tank: bool) -> f32 {
+    if tank {
+        2.35
+    } else if anti_tank {
+        0.0
+    } else {
+        1.2
+    }
+}
+
+/// Once the sector is laid out: the tactical map is read from the land and the camps, its caches and mines set out.
+#[allow(clippy::too_many_arguments)]
+pub fn build_tac(
+    mut commands: Commands,
+    cfg: Res<GameConfig>,
+    run: Res<CampaignRun>,
+    play: Res<SectorPlay>,
+    mut intel: ResMut<Intel>,
+    land: Option<Res<MapLand>>,
+    mission: Option<Res<Mission>>,
+    tanks: Query<&Tank>,
+) {
+    if intel.built || !play.ready {
+        return;
+    }
+    let (Some(land), Some(m), Ok(t)) = (land, mission, tanks.single()) else { return };
+    intel.built = true;
+    let l = &land.land;
+    let bld = building_mask(l.n, &land.buildings);
+    let camps: Vec<([f32; 2], f32)> = play.camps.iter().map(|c| ([c.at.x, c.at.y], 10.0)).collect();
+    let tier = run.save.camp.nodes.get(run.save.node).map_or(1, |n| sector_tier(n.col));
+    let inp = TacInput { n: l.n, hf: &l.hf, wt: &l.wt, bld: &bld, trees: &[], road: &[], road_paths: &[], start: [t.pos.x, t.pos.y], exit: [m.exit.x, m.exit.y], camps: &camps, tier };
+    let tac = tacmap::build(&inp, &tac_rules(&run.cat, &cfg), run.save.sector_seed() as u32);
+    intel.over_t = vec![0.0; tac.overlooks.len()];
+    intel.used = vec![false; tac.overlooks.len()];
+    intel.caches = tac.caches.iter().map(|c| Cache { at: Vec2::new(c[0], c[1]), found: false, taken: false }).collect();
+    intel.mines = tac.mines.iter().map(|x| Mine { at: Vec2::new(x.x, x.z), anti_tank: x.at, seen: false, dead: false, dis_t: 0.0, go_t: -9.0 }).collect();
+    println!(
+        "rustline campagna: mappa tattica, {} alture, {} strettoie, {} depositi nascosti, {} mine, sentiero di {} punti",
+        tac.overlooks.len(),
+        tac.chokes.len(),
+        tac.caches.len(),
+        tac.mines.len(),
+        tac.trail.len()
+    );
+    commands.insert_resource(tac);
+}
+
+/// One of ours for the overlooks, the caches and the mines: the tank, or a man.
+struct Ours {
+    pos: Vec2,
+    y: f32,
+    role: String,
+    /// `(squad, man)`; `None` for the tank.
+    man: Option<(usize, usize)>,
+    radio: bool,
+    idle: bool,
+}
+
+impl Ours {
+    fn name(&self) -> String {
+        self.man.map_or("Radio".to_owned(), |(s, _)| format!("Squadra {}", s + 1))
+    }
+}
+
+/// What a mine is on the radio.
+fn mine_word(anti_tank: bool) -> &'static str {
+    if anti_tank { "Mina anticarro" } else { "Ordigno" }
+}
+
+/// Each frame of play: the overlooks climbed, the caches taken, the mines seen, made safe or set off.
+#[allow(clippy::too_many_arguments)]
+pub fn field_step(
+    time: Res<Time>,
+    cfg: Res<GameConfig>,
+    run: Res<CampaignRun>,
+    play: Res<SectorPlay>,
+    mut intel: ResMut<Intel>,
+    tac: Option<Res<TacMap>>,
+    (map, mission, battle, inf): (Option<Res<VoxelMap>>, Option<Res<Mission>>, Option<ResMut<Battle>>, Option<ResMut<Infantry>>),
+    (mut fog, mut fx, mut scrap): (Option<ResMut<Fog>>, Option<ResMut<Fx>>, ResMut<Scrap>),
+    tanks: Query<&Tank>,
+    mut guns: Query<&mut Gun>,
+) {
+    let (Some(tac), Some(map), Some(m), Some(mut b), Some(mut inf)) = (tac, map, mission, battle, inf) else { return };
+    if !play.ready || m.outcome != Outcome::Playing || run.screen != ScreenMode::Shut {
+        return;
+    }
+    let Ok(t) = tanks.single() else { return };
+    let dt = time.delta_secs();
+    let cat = &run.cat;
+    let icfg = &cfg.infantry;
+    let mut ours = vec![Ours { pos: t.pos, y: t.y, role: "tank".into(), man: None, radio: true, idle: false }];
+    for (s, q) in inf.squads.iter().enumerate().filter(|(_, q)| q.side == Side::Player) {
+        let radio = inf.in_radio(s, t.pos, icfg);
+        for (i, x) in q.soldiers.iter().enumerate().filter(|(_, x)| x.alive()) {
+            let role = cfg.role.get(x.role).map_or(String::new(), |r| r.id.clone());
+            ours.push(Ours { pos: x.pos, y: x.y, role, man: Some((s, i)), radio, idle: x.dest.is_none() && x.path.is_empty() });
+        }
+    }
+    let mut lines: Vec<(String, String)> = Vec::new();
+    // ---- the overlooks
+    let (top_r, top_t, reveal) = (cat.r("world.overlook_r") as f32, cat.r("world.overlook_time") as f32, cat.r("world.overlook_reveal") as f32);
+    for (oi, o) in tac.overlooks.iter().enumerate() {
+        if intel.used.get(oi).copied().unwrap_or(true) {
+            continue;
+        }
+        let top = Vec2::new(o.x, o.z);
+        let g = ground_y(&map, top);
+        let on = ours.iter().find(|e| e.radio && e.pos.distance(top) < top_r && e.y >= g - 1.2);
+        intel.over_t[oi] = if on.is_some() { intel.over_t[oi] + dt } else { 0.0 };
+        let Some(on) = on else { continue };
+        if intel.over_t[oi] < top_t {
+            continue;
+        }
+        intel.used[oi] = true;
+        if let Some(f) = fog.as_deref_mut() {
+            let cell_m = f.side_m / f.g as f32;
+            for i in cells_within(f.g, cell_m, top, reveal) {
+                f.exp_t[i] = 1;
+                f.exp[i] = 1.0;
+            }
+            f.looks += 1;
+        }
+        let now = b.t;
+        let (mut camps, mut groups, mut caches) = (0, 0, 0);
+        intel.heard.resize(b.bands.len(), false);
+        for c in play.camps.iter().filter(|c| c.how.is_none() && c.at.distance(top) < reveal * 1.3) {
+            camps += 1;
+            if !intel.hints.iter().any(|h| h.band == c.band) {
+                intel.hints.push(Hint { at: c.at, band: c.band, t: now, sure: true });
+            }
+            if let Some(h) = intel.heard.get_mut(c.band) {
+                *h = true;
+            }
+        }
+        for (bi, band) in b.bands.iter().enumerate() {
+            if band.state != BandState::Calm || play.camps.iter().any(|c| c.band == bi) {
+                continue;
+            }
+            let Some(x) = inf.squads.get(band.squad).filter(|q| q.side == Side::Raider).and_then(|q| q.soldiers.iter().find(|x| x.alive())) else { continue };
+            if x.pos.distance(top) > reveal {
+                continue;
+            }
+            groups += 1;
+            intel.heard[bi] = true;
+            intel.hints.retain(|h| h.band != bi);
+            intel.hints.push(Hint { at: x.pos, band: bi, t: now, sure: true });
+        }
+        for c in intel.caches.iter_mut().filter(|c| !c.found && !c.taken && c.at.distance(top) < reveal) {
+            c.found = true;
+            caches += 1;
+        }
+        let scout = on.role == "scout";
+        let who = on.name();
+        for mn in intel.mines.iter_mut().filter(|mn| scout && !mn.seen && !mn.dead && mn.at.distance(top) < reveal * 0.6) {
+            mn.seen = true;
+            lines.push((who.clone(), format!("{} sulla strada a ore {}! Segnato.", mine_word(mn.anti_tank), clock_to(t.pos, t.heading, mn.at))));
+        }
+        let many = |k: usize, one: &str, more: &str| (k > 0).then(|| format!("{k} {}", if k > 1 { more } else { one }));
+        let parts: Vec<String> = [many(camps, "campo", "campi"), many(groups, "gruppo in movimento", "gruppi in movimento"), many(caches, "deposito nascosto", "depositi nascosti")].into_iter().flatten().collect();
+        let l = if parts.is_empty() { "nessuno in vista, la zona è tranquilla.".to_owned() } else { format!("{} segnati sulla mappa.", parts.join(", ")) };
+        lines.push((who, format!("Ricognizione dall'altura: {l}")));
+    }
+    // ---- the caches: whoever of ours walks over one takes it
+    for c in intel.caches.iter_mut().filter(|c| !c.taken) {
+        if ours.iter().any(|e| e.pos.distance(c.at) < if e.man.is_none() { 3.5 } else { 1.5 }) {
+            c.taken = true;
+            c.found = true;
+            scrap.0 += cat.r("world.cache_scrap").round() as i32;
+            for mut g in &mut guns {
+                if let Some(a) = g.ammo.get_mut(1) {
+                    *a += 6;
+                }
+                trim_ammo(&mut g.ammo, cfg.gun.ammo);
+            }
+            lines.push(("Radio".into(), "Un deposito nascosto: rottami, colpi e roba utile.".into()));
+        }
+    }
+    // ---- the mines, five times a second
+    intel.mine_t -= dt;
+    if intel.mine_t <= 0.0 {
+        intel.mine_t = 0.2;
+        let sight = cfg.ai.sight_m;
+        let hot: Vec<Vec2> = b
+            .bands
+            .iter()
+            .filter(|band| band.state != BandState::Calm)
+            .filter_map(|band| inf.squads.get(band.squad))
+            .flat_map(|q| q.soldiers.iter().filter(|x| x.alive()).map(|x| x.pos))
+            .collect();
+        let (spot_s, spot_e) = (cat.r("world.mine_spot_scout") as f32, cat.r("world.mine_spot_eng") as f32);
+        let (go_r, disarm) = (cat.r("world.mine_eng_go") as f32, cat.r("world.mine_disarm") as f32);
+        let eye = cfg.combat.eye_m;
+        let now = b.t;
+        let mut walks: Vec<((usize, usize), Vec2)> = Vec::new();
+        let mut blows: Vec<(usize, bool)> = Vec::new();
+        for (mi, mn) in intel.mines.iter_mut().enumerate() {
+            if mn.dead {
+                continue;
+            }
+            let g = ground_y(&map, mn.at);
+            for e in &ours {
+                let d = e.pos.distance(mn.at);
+                let spot = match e.role.as_str() {
+                    "scout" => spot_s,
+                    "eng" => spot_e,
+                    _ => 0.0,
+                };
+                if !mn.seen && d < spot && sees(&inf.nav, Vec3::new(e.pos.x, e.y + eye, e.pos.y), Vec3::new(mn.at.x, g + 0.3, mn.at.y)) {
+                    mn.seen = true;
+                    lines.push((e.name(), format!("{} sulla strada a ore {}! Segnato.", mine_word(mn.anti_tank), clock_to(t.pos, t.heading, mn.at))));
+                }
+                let trig = mine_trigger(e.man.is_none(), mn.anti_tank);
+                if trig > 0.0 && d < trig {
+                    mn.dead = true;
+                    blows.push((mi, e.man.is_none()));
+                    break;
+                }
+                let calm = !hot.iter().any(|h| h.distance(e.pos) < sight);
+                if let (true, "eng", true, Some(man)) = (mn.seen, e.role.as_str(), calm, e.man) {
+                    if d < 1.6 {
+                        mn.dis_t += 0.2;
+                        if mn.dis_t >= disarm {
+                            mn.dead = true;
+                            lines.push((e.name(), "Disinnescato.".into()));
+                            break;
+                        }
+                    } else if d < go_r && e.idle && now - mn.go_t > 3.0 {
+                        mn.go_t = now;
+                        walks.push((man, mn.at + Vec2::new(0.8, 0.0)));
+                    }
+                }
+            }
+        }
+        let pc = &cfg.pathing;
+        {
+            let Infantry { squads, nav, .. } = &mut *inf;
+            for ((s, i), at) in walks {
+                if let Some(x) = squads.get_mut(s).and_then(|q| q.soldiers.get_mut(i)) {
+                    x.go_to(nav, pc, at);
+                }
+            }
+        }
+        for (mi, by_tank) in blows {
+            let mn = &intel.mines[mi];
+            let at = Vec3::new(mn.at.x, ground_y(&map, mn.at) + 0.3, mn.at.y);
+            let (r, dmg) = if mn.anti_tank { (2.4, cat.r("world.mine_dmg") as f32) } else { (1.8, cat.r("world.ied_dmg") as f32) };
+            if let Some(f) = fx.as_deref_mut() {
+                f.blast(&cfg.fx, at, r);
+            }
+            b.blast(&cfg.ai, &mut inf, at, r, dmg, t.pos);
+            if by_tank {
+                b.tank_hp = (b.tank_hp - dmg).max(0.0);
+            }
+            lines.push(("Radio".into(), if mn.anti_tank { "Mina! Abbiamo preso una mina!" } else { "Ordigno sulla strada!" }.into()));
+        }
+    }
+    for (w, l) in lines {
+        println!("rustline campagna: intel, {w}: {l}");
+        b.say(&w, &l);
+    }
+}
+
+/// On the ground: the overlooks near or explored (a blue triangle), the caches near or found (a gold diamond), the
+/// mines seen (a red cross).
+pub fn field_draw(intel: Res<Intel>, run: Res<CampaignRun>, tac: Option<Res<TacMap>>, map: Option<Res<VoxelMap>>, fog: Option<Res<Fog>>, tanks: Query<&Tank>, mut gizmos: Gizmos) {
+    let (Some(tac), Some(map), Ok(t)) = (tac, map, tanks.single()) else { return };
+    let flat = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
+    let explored = |p: Vec2| fog.as_ref().is_none_or(|f| f.explored(p));
+    let (o_hint, c_hint) = (run.cat.r("world.overlook_hint") as f32, run.cat.r("world.cache_hint") as f32);
+    for (oi, o) in tac.overlooks.iter().enumerate() {
+        let p = Vec2::new(o.x, o.z);
+        if intel.used.get(oi).copied().unwrap_or(true) || !(explored(p) || p.distance(t.pos) < o_hint) {
+            continue;
+        }
+        gizmos.circle(Isometry3d::new(Vec3::new(p.x, ground_y(&map, p) + 0.4, p.y), flat), 3.0, Color::srgba(0.75, 0.91, 1.0, 0.8)).resolution(3);
+    }
+    for c in intel.caches.iter().filter(|c| !c.taken && (c.found || c.at.distance(t.pos) < c_hint)) {
+        gizmos.circle(Isometry3d::new(Vec3::new(c.at.x, ground_y(&map, c.at) + 0.4, c.at.y), flat), 1.5, Color::srgba(1.0, 0.88, 0.54, 0.9)).resolution(4);
+    }
+    let red = Color::srgb(1.0, 0.35, 0.25);
+    for mn in intel.mines.iter().filter(|mn| mn.seen && !mn.dead) {
+        let g = Vec3::new(mn.at.x, ground_y(&map, mn.at) + 0.3, mn.at.y);
+        gizmos.line(g + Vec3::new(-1.0, 0.0, -1.0), g + Vec3::new(1.0, 0.0, 1.0), red);
+        gizmos.line(g + Vec3::new(-1.0, 0.0, 1.0), g + Vec3::new(1.0, 0.0, -1.0), red);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -201,5 +590,25 @@ mod tests {
         assert_eq!(hear_range(75.0, 1.35, false, false), 56.25);
         assert!((hear_range(75.0, 1.35, true, true) - 101.25).abs() < 1e-3);
         assert_eq!(sound_of(true), "voci e un generatore");
+    }
+
+    #[test]
+    fn a_building_covers_its_footprint_and_the_map_edge_cuts_it() {
+        let b = Building { x0: 8, z0: 2, w: 4, d: 3, g: 0, floors: 1, door: [8, 2] };
+        let m = building_mask(10, &[b]);
+        assert_eq!(m.iter().filter(|&&c| c == 1).count(), 2 * 3, "x 8..10, z 2..5");
+        assert_eq!(m[8 + 10 * 2], 1);
+        assert_eq!(m[7 + 10 * 2], 0);
+    }
+
+    #[test]
+    fn an_overlook_explores_a_round_of_cells_and_the_mines_take_their_weight() {
+        let cells = cells_within(50, 2.0, Vec2::new(50.0, 50.0), 10.0);
+        assert!((70..=82).contains(&cells.len()), "about pi 5 squared: {}", cells.len());
+        assert!(cells.contains(&(25 + 50 * 25)));
+        assert!(cells_within(50, 2.0, Vec2::ZERO, 3.0).iter().all(|&i| i < 50 * 2 + 2));
+        assert!(mine_trigger(true, true) > 2.0);
+        assert_eq!(mine_trigger(false, true), 0.0, "a man walks over an anti-tank mine");
+        assert_eq!(mine_trigger(false, false), 1.2);
     }
 }
