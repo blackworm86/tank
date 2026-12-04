@@ -45,6 +45,10 @@ pub enum WKind {
     Howitzer,
     /// A thrown bottle of fuel.
     Molotov,
+    /// A rocket from a man's shoulder, flat and slow; a kamikaze's charge going off (P15, crate::horde::trades).
+    Rocket,
+    /// A mortar's bomb, lobbed (crate::horde::trades).
+    Mortar,
 }
 
 /// A vehicle's weapon (`weapon.<id>`).
@@ -75,6 +79,8 @@ impl Weapon {
             "shell" => WKind::Shell,
             "howitzer" => WKind::Howitzer,
             "molotov" => WKind::Molotov,
+            "rpg" => WKind::Rocket,
+            "mortar" => WKind::Mortar,
             _ => return None,
         };
         let n = |k: &str| e.num(k).unwrap_or(0.0) as f32;
@@ -141,6 +147,15 @@ pub struct Volley {
     /// When the radio last warned of the artillery.
     pub art_said: f32,
     next: u32,
+}
+
+impl Volley {
+    /// A round into the air, with its id.
+    pub fn shoot(&mut self, mut r: Round) {
+        self.next += 1;
+        r.id = self.next;
+        self.rounds.push(r);
+    }
 }
 
 /// A round from `from` to `to` at `speed` m/s across, falling `g` (`launch`).
@@ -301,6 +316,7 @@ pub fn aim_fire(
                 let to = at.xz() + Vec2::new((roll() - 0.5) * 3.0, (roll() - 0.5) * 3.0);
                 volley.throws.push(Throw { by: v.d.id, at: now + rr.throw_delay, to });
             }
+            WKind::Rocket | WKind::Mortar => {} // men's weapons (crate::horde::trades), no vehicle's
         }
     }
     fleet.dice = dice;
@@ -354,7 +370,7 @@ pub fn fly_rounds(
                 return false;
             }
             // a lobbed round meets nobody on its way up
-            if matches!(r.kind, WKind::Howitzer | WKind::Molotov) && r.vel.y > 0.0 {
+            if matches!(r.kind, WKind::Howitzer | WKind::Molotov | WKind::Mortar) && r.vel.y > 0.0 {
                 continue;
             }
             if let Some(t) = tank

@@ -73,8 +73,9 @@ fn the_exit_is_across_the_map_and_the_patrol_on_the_way_on_dry_ground() {
     }
     let s = raiders(&inf);
     assert_eq!(inf.squads[s].soldiers.len(), cfg.mission.patrol_n);
+    // each with his trade's share of a rifleman's integrity (the patrol's quality makes them, crate::horde::trades)
     for m in &inf.squads[s].soldiers {
-        assert!(m.alive() && (m.hp - cfg.enemy.hp).abs() < 1e-6);
+        assert!(m.alive() && (m.hp - cfg.enemy.hp * cfg.role[m.role].hp_k).abs() < 1e-4, "{}: {}", cfg.role[m.role].id, m.hp);
     }
     assert_eq!(b.bands.len(), 1 + cfg.mission.band.len(), "the patrol and the other bands");
     assert!(!b.bands[0].wps.is_empty(), "waypoints to walk");

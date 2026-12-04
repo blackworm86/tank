@@ -2154,6 +2154,31 @@ max = 60
 step = 1
 desc = "how near the fight an armoured truck drops its men"
 
+["rules.horde.bomb_dead_k"]
+type = "float"
+min = 0
+max = 2
+
+["rules.horde.bomb_dead_blast"]
+type = "float"
+min = 0
+max = 6
+
+["rules.horde.flame_cone"]
+type = "float"
+min = 0
+max = 1.6
+
+["rules.horde.flame_veh_k"]
+type = "float"
+min = 0
+max = 1
+
+["rules.horde.perch_r"]
+type = "int"
+min = 0
+max = 40
+
 ["rules.horde.truck_men"]
 type = "int"
 min = 1

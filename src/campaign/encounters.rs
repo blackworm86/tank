@@ -17,6 +17,7 @@
 //! marker on the ground: the port has no neutral figures yet. Men who join make a squad of their own (the JS first
 //! fills a squad with room).
 
+use crate::horde::trades::{squad_kinds};
 use bevy::{prelude::*, window::PrimaryWindow};
 
 use super::{
@@ -104,6 +105,9 @@ pub fn faction_attack(cfg: &GameConfig, run: &CampaignRun, inf: &mut Infantry, m
             return None;
         }
     };
+    // its men of its doctrine's trades (`squadKinds`: the Rats' rabble and dogs, the Cult's kamikazes and flamers)
+    let kinds = squad_kinds(q, fdoc, men, &mut || dice.next() as f32);
+    crate::horde::trades::assign(&cfg.role, inf, s, &kinds);
     // a faction's own training (`FACTION_TRAIN`): the deserters were soldiers, the cult are zealots
     let own = match f {
         "disertori" => Some("regular"),
@@ -352,7 +356,8 @@ pub fn step(
                     let a = dice.next() as f32 * std::f32::consts::TAU;
                     let from = (site + Vec2::new(a.sin(), a.cos()) * 40.0).clamp(Vec2::splat(8.0), Vec2::splat(map.side_m() - 8.0));
                     let q = foe_quality(&cat, tier, &run.doc, col, dice.next());
-                    enc.jobs[j].band = horde_band(&cfg, &cat, &map, &mut inf, &mut b, from, men, q, tier, vec![from, site], Some(site)).map(|x| x.0);
+                    let kinds = squad_kinds(q, &run.doc, men, &mut || dice.next() as f32);
+                    enc.jobs[j].band = horde_band(&cfg, &cat, &map, &mut inf, &mut b, from, &kinds, q, tier, vec![from, site], Some(site)).map(|x| x.0);
                     b.say(&job.giver, "Arrivano! I predoni sono qui!");
                 }
                 enc.jobs[j].band.is_some_and(|bi| b.bands.get(bi).and_then(|band| inf.squads.get(band.squad)).is_some_and(|q| q.soldiers.iter().all(|x| !x.alive())))
@@ -559,9 +564,10 @@ pub fn choose(enc: &mut Encounters, c: &mut ChooseCtx, npc: usize, i: usize) -> 
                 let tier = (1 + (col >> 1)).min(3);
                 let mut dice = enc.dice.unwrap_or_else(|| Dice::new(5));
                 let q = foe_quality(&cat, tier, &run.doc, col, dice.next());
+                let kinds = squad_kinds(q, &run.doc, n, &mut || dice.next() as f32);
                 enc.dice = Some(dice);
                 let from = (tank_pos + Vec2::new(14.0, 10.0)).clamp(Vec2::splat(8.0), Vec2::splat(map.side_m() - 8.0));
-                horde_band(&c.cfg, &cat, map, inf, b, from, n, q, tier, vec![from, tank_pos], Some(tank_pos));
+                horde_band(&c.cfg, &cat, map, inf, b, from, &kinds, q, tier, vec![from, tank_pos], Some(tank_pos));
             }
             Order::CampsKnown => enc.camps_known = true,
             Order::Job(j) => {

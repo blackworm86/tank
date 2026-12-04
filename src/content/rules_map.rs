@@ -441,8 +441,12 @@ pub fn roles(c: &Content, ids: &[String], infantry_speed: f64) -> Result<Vec<Val
         let speed_mps = need(u, &format!("unit.{id}"), "speed_mps");
         let color = need(u, &format!("unit.{id}"), "color");
         let wk = format!("weapon.{}", u.text("weapon").unwrap_or_default());
-        let (range_m, damage, rate_s, acc) =
-            (need(w, &wk, "range_m"), need(w, &wk, "damage"), need(w, &wk, "interval_s"), need(w, &wk, "accuracy"));
+        // a weapon that is no rifle's or machine gun's has no accuracy: the Horde's trades fire it (crate::horde::trades)
+        let special = w.text("kind").is_some_and(|k| k != "bullet");
+        let (range_m, damage, rate_s) = (need(w, &wk, "range_m"), w.num("damage").unwrap_or(0.0), need(w, &wk, "interval_s"));
+        let (damage, acc) = if special { (damage, w.num("accuracy").unwrap_or(0.0)) } else { (need(w, &wk, "damage"), need(w, &wk, "accuracy")) };
+        let traits: Vec<&str> = u.fields.get("traits").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|t| t.as_str()).collect()).unwrap_or_default();
+        let own_moves = u.num("close_m").is_some() || traits.iter().any(|t| crate::horde::trades::OWN_MOVES.contains(t));
         let name = c.text(&format!("unit.{id}.name")).unwrap_or(id).to_owned();
         let mut t = Table::new();
         t.insert("id".into(), Value::String(id.clone()));
@@ -453,6 +457,14 @@ pub fn roles(c: &Content, ids: &[String], infantry_speed: f64) -> Result<Vec<Val
         t.insert("rate_s".into(), Value::Float(rate_s));
         t.insert("acc".into(), Value::Float(acc));
         t.insert("color".into(), Value::Integer(color as i64));
+        t.insert("special".into(), Value::Boolean(special));
+        t.insert("own_moves".into(), Value::Boolean(own_moves));
+        let rifle_hp = c.entry("unit", "r_rifle").and_then(|r| r.num("hp")).unwrap_or(0.0);
+        let hp_k = match (u.text("team"), u.num("hp")) {
+            (Some("horde"), Some(hp)) if rifle_hp > 0.0 => hp / rifle_hp,
+            _ => 1.0,
+        };
+        t.insert("hp_k".into(), Value::Float(hp_k));
         out.push(Value::Table(t));
     }
     if errors.is_empty() { Ok(out) } else { Err(errors) }

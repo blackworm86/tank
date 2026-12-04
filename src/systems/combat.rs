@@ -1081,6 +1081,8 @@ impl Battle {
             }
         } else if matches!(self.bands[b].state, BandState::Searching | BandState::Calm) {
             // The band moves as a whole (`move_band`).
+        } else if known.is_some() && r.roles.get(inf.squads[s].soldiers[i].role).is_some_and(|d| d.own_moves) {
+            // His trade moves him in the fight (crate::horde::trades: he charges, closes, perches or stays).
         } else if let Some(tp) = known {
             let keep = range * e.band_k;
             let d = pos.distance(tp);
@@ -1363,7 +1365,7 @@ impl Battle {
                 if m.cool > 0.0 {
                     continue;
                 }
-                let Some(w) = r.roles.get(m.role) else { continue };
+                let Some(w) = r.roles.get(m.role).filter(|w| !w.special) else { continue }; // a trade's weapon: crate::horde::trades
                 let (pos, moving) = (m.pos, m.moving());
                 let eye = Vec3::new(pos.x, m.y + c.eye_m, pos.y);
                 // Falling back, or on a leg told not to fire: no shot (js orderRetreat, unitstep.js leg fire 'none').

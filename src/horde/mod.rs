@@ -23,6 +23,7 @@
 pub mod drive;
 pub mod fire;
 pub mod fortress;
+pub mod trades;
 pub mod hit;
 pub mod path;
 pub mod view;
@@ -726,9 +727,13 @@ pub fn think(
     fleet.unload.extend(unload);
 }
 
+/// The trades of an armoured truck's men, in order (js enemies.js `unloadTruck`; from tier 2 the machine gunner is a
+/// flamer).
+pub const TRUCK_MEN: [&str; 6] = ["r_rifle", "r_rifle", "r_rpg", "r_rifle", "r_mg", "r_bomber"];
+
 /// The armoured trucks' men jump down behind them (`unloadTruck`): a band of `truck_men` already fighting, going for
-/// what the truck went for; the radio says so when the tank is within 80 m. The JS's trades (rifles, a rocket man, a
-/// machine gun or a flamethrower, a bomber) are not in the port yet: they come down as plain raiders.
+/// what the truck went for; the radio says so when the tank is within 80 m. Their trades as the JS's: rifles, a rocket
+/// man, a machine gunner (a flamer from tier 2) and a kamikaze ([`TRUCK_MEN`], `crate::horde::trades`).
 pub fn unload_trucks(cfg: Res<GameConfig>, mut fleet: ResMut<Fleet>, map: Option<Res<VoxelMap>>, inf: Option<ResMut<Infantry>>, battle: Option<ResMut<Battle>>, content: Option<Res<Content>>, tanks: Query<&Tank>) {
     if fleet.unload.is_empty() {
         return;
@@ -744,6 +749,11 @@ pub fn unload_trucks(cfg: Res<GameConfig>, mut fleet: ResMut<Fleet>, map: Option
                 continue;
             }
         };
+        let mut kinds = TRUCK_MEN;
+        if u.tier >= 2 {
+            kinds[4] = "r_flame";
+        }
+        trades::assign(&cfg.role, &mut inf, s, &kinds);
         b.add_band(&cfg.ai, s, men, u.quality, vec![u.at, u.foe]);
         let now = b.t;
         if let Some(band) = b.bands.last_mut() {
@@ -896,8 +906,11 @@ impl Plugin for HordePlugin {
             .init_resource::<fire::Volley>()
             .init_resource::<TankCrest>()
             .add_systems(Update, (fortress::garrison, spawn_asked, think, unload_trucks, drive_all, tank_crest, fire::aim_fire).chain().before(HitSet::Relay))
+            .init_resource::<trades::Trades>()
             .add_systems(FixedUpdate, fire::fly_rounds)
+            .add_systems(FixedUpdate, trades::work.after(crate::systems::PlaySet::Combat).before(fire::fly_rounds))
             .add_systems(Update, fortress::auto_fort.after(fortress::garrison))
+            .add_systems(Update, trades::auto_trades)
             .add_systems(Update, (hit::take_hits.in_set(HitSet::Take), hit::crush_props, view::sync, view::rounds).chain());
     }
 }

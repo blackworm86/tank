@@ -14,6 +14,7 @@
 //! - **Hunters**: past the Horde's clock, a wave every `wave_every` seconds, `wave_size` + `wave_grow` a wave, from
 //!   58-72 m off, alerted on the tank.
 
+use crate::horde::trades::{camp_extras, squad_kinds, wave_kinds};
 use bevy::prelude::*;
 
 use super::{
@@ -185,10 +186,11 @@ pub(super) fn along(a: Vec2, b: Vec2, k: f32, side: f32, map_m: f32) -> Vec2 {
     (a + (b - a) * k + Vec2::new(d.y, -d.x) * side).clamp(Vec2::splat(8.0), Vec2::splat(map_m - 8.0))
 }
 
-/// A band of the Horde set down round `centre`: `men` raiders of quality `q` and tier `tier`, waypoints `wps`; alerted
-/// on `alert` when given. Returns its band and squad.
+/// A band of the Horde set down round `centre`: a raider of each trade of `kinds` (`crate::horde::trades`), of quality
+/// `q` and tier `tier`, waypoints `wps`; alerted on `alert` when given. Returns its band and squad.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn horde_band(cfg: &GameConfig, cat: &super::catalog::Catalog, map: &VoxelMap, inf: &mut Infantry, b: &mut Battle, centre: Vec2, men: usize, q: u8, tier: u8, wps: Vec<Vec2>, alert: Option<Vec2>) -> Option<(usize, usize)> {
+pub(super) fn horde_band(cfg: &GameConfig, cat: &super::catalog::Catalog, map: &VoxelMap, inf: &mut Infantry, b: &mut Battle, centre: Vec2, kinds: &[&str], q: u8, tier: u8, wps: Vec<Vec2>, alert: Option<Vec2>) -> Option<(usize, usize)> {
+    let men = kinds.len();
     let hp = cfg.enemy.hp * (1.0 + cat.r("horde.tier_scale") as f32 * f32::from(tier.saturating_sub(1)));
     let s = match inf.spawn_band(map, &cfg.infantry, &cfg.role, &cfg.pathing, centre, &cfg.enemy.role, men, hp, Side::Raider) {
         Ok(s) => s,
@@ -197,6 +199,7 @@ pub(super) fn horde_band(cfg: &GameConfig, cat: &super::catalog::Catalog, map: &
             return None;
         }
     };
+    crate::horde::trades::assign(&cfg.role, inf, s, kinds);
     b.add_band(&cfg.ai, s, men, q, wps);
     let bi = b.bands.len() - 1;
     if let Some(at) = alert {
@@ -207,6 +210,9 @@ pub(super) fn horde_band(cfg: &GameConfig, cat: &super::catalog::Catalog, map: &
     }
     Some((bi, s))
 }
+
+/// A warlord's escort on foot (js missions.js `warlord`: two rifles, a rocket, a kamikaze; two bikes ride with him).
+pub const ESCORT: [&str; 4] = ["r_rifle", "r_rifle", "r_rpg", "r_bomber"];
 
 /// A raider warlord in his vehicle with his escort (missions.js `warlord`): a scrap tank from tier 2, a technical
 /// below, `warlord_hp` times its hit points and his name, in band `band` (the escort's men) with two bikes beside him.
@@ -253,8 +259,13 @@ pub fn setup(
         let side = if i % 2 == 0 { 22.0 } else { -22.0 } + (d.next() as f32 - 0.5) * 8.0;
         let centre = along(t.pos, m.exit, k, side, side_m);
         let q = foe_quality(cat, tier, &run.doc, node.col, d.next());
-        let men = camp_men(cat, tier);
-        let Some((band, s)) = horde_band(&cfg, cat, &map, &mut inf, &mut b, centre, men, q, tier, vec![centre], None) else { continue };
+        // its men (`squadKinds` of its quality, a machine gun on its tower from tier 2, `campExtras`)
+        let mut kinds = squad_kinds(q, &run.doc, camp_men(cat, tier), &mut || d.next() as f32);
+        if tier >= 2 {
+            kinds.push("r_mg");
+        }
+        kinds.extend(camp_extras(tier, &mut || d.next() as f32));
+        let Some((band, s)) = horde_band(&cfg, cat, &map, &mut inf, &mut b, centre, &kinds, q, tier, vec![centre], None) else { continue };
         let alive: Vec<Vec2> = inf.squads[s].soldiers.iter().map(|x| x.pos).collect();
         let at = alive.iter().sum::<Vec2>() / alive.len().max(1) as f32;
         let name = format!("il campo {}", ["Teschio", "Ruggine", "Corvo", "Lamiera"][i % 4]);
@@ -299,7 +310,7 @@ pub fn setup(
             let at = along(t.pos, m.exit, 0.55 + 0.2 * d.next() as f32, 10.0, side_m);
             let wps: Vec<Vec2> = (0..3).map(|k| at + Vec2::from_angle(k as f32 * 2.1) * 14.0).collect();
             let q = foe_quality(cat, tier + 1, &run.doc, node.col, d.next());
-            if let Some((bi, _)) = horde_band(&cfg, cat, &map, &mut inf, &mut b, at, 4, q, tier, wps.clone(), None) {
+            if let Some((bi, _)) = horde_band(&cfg, cat, &map, &mut inf, &mut b, at, &ESCORT, q, tier, wps.clone(), None) {
                 warlord(&mut fleet, cat, at, tier, bi, wps, "Il Rasoio");
                 o.boss = Some("Il Rasoio".into());
             }
@@ -369,9 +380,12 @@ pub fn step(
             let a = d.next() as f32 * std::f32::consts::TAU;
             let at = (t.pos + Vec2::from_angle(a) * (58.0 + 14.0 * d.next() as f32)).clamp(Vec2::splat(6.0), Vec2::splat(map.side_m() - 6.0));
             let q = foe_quality(&cat, tier, &run.doc, node.col, d.next());
-            let band = horde_band(&cfg, &cat, &map, &mut inf, &mut b, at, n, q, tier, vec![at, t.pos], Some(t.pos)).map(|x| x.0);
-            // and its vehicles (`waveKinds`): bikes, a truck, a buggy or a scrap tank by the wave's flavour
-            for kind in crate::horde::wave_vehicles(play.wave_n, tier, d.next()) {
+            // its men and its vehicles (`waveKinds`): a squad of its quality, and by the wave's flavour dogs, bikes,
+            // rabble, a truck, a buggy or a scrap tank with a flamer
+            let flavour = d.next();
+            let kinds = wave_kinds(q, &run.doc, n, play.wave_n, tier, flavour, &mut || d.next() as f32);
+            let band = horde_band(&cfg, &cat, &map, &mut inf, &mut b, at, &kinds, q, tier, vec![at, t.pos], Some(t.pos)).map(|x| x.0);
+            for kind in crate::horde::wave_vehicles(play.wave_n, tier, flavour) {
                 fleet.ask(crate::horde::Spawn { kind: kind.into(), at, spread: 12.0, tier, band, wps: vec![at, t.pos], alert: Some(t.pos), hp_k: 1.0, title: None });
             }
             let line = if play.wave_n == 1 { "L'Orda ci ha trovati! Cacciatori in arrivo: muoviti verso l'uscita.".to_owned() } else { format!("Altri cacciatori dell'Orda (ondata {}).", play.wave_n) };
@@ -498,7 +512,8 @@ pub fn step(
                             let a = d.next() as f32 * std::f32::consts::TAU;
                             let at = (p + Vec2::from_angle(a) * 60.0).clamp(Vec2::splat(6.0), Vec2::splat(map.side_m() - 6.0));
                             let q = foe_quality(&cat, tier, &run.doc, node.col, d.next());
-                            horde_band(&cfg, &cat, &map, &mut inf, &mut b, at, n, q, tier, vec![at, p], Some(p));
+                            let kinds = squad_kinds(q, &run.doc, n, &mut || d.next() as f32);
+                            horde_band(&cfg, &cat, &map, &mut inf, &mut b, at, &kinds, q, tier, vec![at, p], Some(p));
                             b.say("Radio", &format!("Nemici in arrivo sul punto (attacco {})!", o.waves));
                         }
                         if o.prog >= o.need {
@@ -564,7 +579,8 @@ fn final_update(cfg: &GameConfig, cat: &super::catalog::Catalog, run: &mut Campa
         let men = final_men(cat, k);
         let tier = (1 + k).min(3) as u8;
         let q = foe_quality(cat, tier, &run.doc, run.save.camp.nodes[run.save.node].col, d.next());
-        if let Some((bi, _)) = horde_band(cfg, cat, map, inf, b, last.gate, men, q, tier, vec![last.gate, last.base], Some(tank)) {
+        let kinds = squad_kinds(q, &run.doc, men, &mut || d.next() as f32);
+        if let Some((bi, _)) = horde_band(cfg, cat, map, inf, b, last.gate, &kinds, q, tier, vec![last.gate, last.base], Some(tank)) {
             last.bands.push(bi);
             let ask = |kind: &str, at: Vec2, spread: f32| crate::horde::Spawn { kind: kind.into(), at, spread, tier: 3, band: Some(bi), wps: vec![last.gate, last.base], alert: Some(tank), hp_k: 1.0, title: None };
             for (kind, off, spread) in final_vehicles(k, waves) {

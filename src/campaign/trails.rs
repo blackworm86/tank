@@ -15,6 +15,7 @@
 //! has no raider vehicles yet. The JS shuffles the trails with a random sort; the port shuffles them with the
 //! campaign's dice.
 
+use crate::horde::trades::{squad_kinds};
 use bevy::prelude::*;
 use serde::Deserialize;
 
@@ -192,7 +193,8 @@ pub fn setup(cfg: Res<GameConfig>, run: Res<CampaignRun>, play: Res<SectorPlay>,
             let p = far(&mut d);
             let q = foe_quality(cat, tier, &run.doc, node.col, d.next());
             let wps = vec![p, p + Vec2::new(12.0, 0.0), p + Vec2::new(0.0, 12.0)];
-            side.band = horde_band(&cfg, cat, &map, &mut inf, &mut b, p, 6, q, tier, wps, None).map(|x| x.0);
+            let kinds = squad_kinds(q, &run.doc, 6, &mut || d.next() as f32);
+            side.band = horde_band(&cfg, cat, &map, &mut inf, &mut b, p, &kinds, q, tier, wps, None).map(|x| x.0);
             side.target = Some(p);
         }
         "camp" if !play.camps.is_empty() => {
@@ -205,7 +207,7 @@ pub fn setup(cfg: Res<GameConfig>, run: Res<CampaignRun>, play: Res<SectorPlay>,
             let tier = tier.max(2);
             let q = foe_quality(cat, tier + 1, &run.doc, node.col, d.next());
             let wps: Vec<Vec2> = (0..3).map(|k| p + Vec2::from_angle(k as f32 * 2.1) * 14.0).collect();
-            if let Some((bi, _)) = horde_band(&cfg, cat, &map, &mut inf, &mut b, p, 4, q, tier, wps.clone(), None) {
+            if let Some((bi, _)) = horde_band(&cfg, cat, &map, &mut inf, &mut b, p, &super::sector::ESCORT, q, tier, wps.clone(), None) {
                 super::sector::warlord(&mut fleet, cat, p, tier, bi, wps, "Il Macellaio");
                 side.boss = Some("Il Macellaio".into());
             }
@@ -217,7 +219,8 @@ pub fn setup(cfg: Res<GameConfig>, run: Res<CampaignRun>, play: Res<SectorPlay>,
             let p = far(&mut d);
             let q = foe_quality(cat, tier, &run.doc, node.col, d.next());
             let wps = vec![p, p + Vec2::new(8.0, 0.0), p + Vec2::new(0.0, 8.0)];
-            horde_band(&cfg, cat, &map, &mut inf, &mut b, p + Vec2::splat(5.0), 2 + usize::from(tier), q, tier, wps, None);
+            let kinds = squad_kinds(q, &run.doc, 2 + usize::from(tier), &mut || d.next() as f32);
+            horde_band(&cfg, cat, &map, &mut inf, &mut b, p + Vec2::splat(5.0), &kinds, q, tier, wps, None);
             side.target = Some(p);
         }
     }
