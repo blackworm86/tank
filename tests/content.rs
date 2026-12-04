@@ -57,11 +57,11 @@ fn the_roles_and_rounds_built_from_data_are_the_ones_the_port_played_with() {
         ("r_rifle", 0.92, 20.9, 6.0, 1.4, 0.4, 0x7a4a32),
     ];
     // the four the port played with first; the Horde's trades follow them (P15, crate::horde::trades), then our
-    // soldiers' other jobs (js/systems/jobs.js)
-    assert_eq!(roles.len(), was.len() + 14);
+    // soldiers' other jobs (js/systems/jobs.js) and the refugee we escort (unit.civ, js missions.js escort)
+    assert_eq!(roles.len(), was.len() + 15);
     assert_eq!(
         roles[was.len()..].iter().map(|r| r.0).collect::<Vec<_>>(),
-        ["r_mg", "r_rpg", "r_bomber", "r_sniper", "r_mortar", "r_flame", "r_rabble", "dog", "recruit", "medic", "eng", "radio", "sniper", "at"]
+        ["r_mg", "r_rpg", "r_bomber", "r_sniper", "r_mortar", "r_flame", "r_rabble", "dog", "recruit", "medic", "eng", "radio", "sniper", "at", "civ"]
     );
     for (got, want) in roles.iter().zip(was) {
         assert_eq!((got.0, got.6), (want.0, want.6));

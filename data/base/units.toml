@@ -374,6 +374,7 @@ status = "tested"
 source = "JS @d96207a"
 
 [unit.civ]
+color = 0x7a5a8a  # porting: the soldier's colour in the Rust port (js missions.js civ model)
 team = "ours"
 vehicle = false
 weapon = "horde_none"

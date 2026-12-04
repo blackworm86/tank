@@ -1597,6 +1597,16 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   in avanti, un colpo dall'alto di 2 m o più alza la colonna di polvere. Prova: in `tests/horde_trades.rs` un test
   (il razziere tira sul trasporto), visto fallire senza; `porting-orda-razzo-scia.png` dalla corsa
   `RUSTLINE_AUTO_TRADES`.
+- **La scorta dei profughi** (porting campagna, 2026-12-04; dal JS missions.js `escort`). `escort_count` profughi
+  (`unit.civ`, senz'arma, viola) partono 7 m dietro al carro: sono una squadra nostra che nessuno comanda,
+  `Squad::ward`. Non hanno carta né numero (`ours()`), non si scelgono (`pick`), non prendono ordini (`orders::give`),
+  e sopra le teste hanno un pallino verde. Seguono il carro poco dietro e lo aspettano quando si ferma. Tutti morti,
+  la missione fallisce; tutti i vivi all'uscita, paga `escort_pay` a testa, +3 di reputazione dei coloni a testa e
+  l'impresa "accolti"; con tre o più salvi, uno prende un fucile ("Profugo armato"). A fine settore non partono con
+  noi. Riga dell'obiettivo "Profughi N/M - uscita D m". Ai file degli altri: `Squad::ward`, `ours`, `pick`, `give`,
+  l'upkeep, il controllo dei ruoli senz'arma (config.rs), le carte, i numeri e il pallino (hud.rs). Prova: in
+  `tests/orders.rs` un test (niente carta, niente scelta, niente ordini), visto fallire senza i filtri; la corsa
+  `RUSTLINE_AUTO_MISSION=escort` (`porting-campagna-scorta.png`, `-scorta-uscita.png`).
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

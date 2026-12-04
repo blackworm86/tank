@@ -125,7 +125,7 @@ pub fn step(
     recon.call_t.resize(n, -99.0);
     let mut lines: Vec<(String, String)> = Vec::new();
     for s in std::mem::take(&mut recon.asked) {
-        if inf.squads.get(s).is_some_and(|q| q.side == Side::Player && q.soldiers.iter().any(|x| x.alive())) {
+        if inf.squads.get(s).is_some_and(|q| q.side == Side::Player && !q.ward && q.soldiers.iter().any(|x| x.alive())) {
             recon.on[s] = Some(OnRecon { halt: false, seen_t: -99.0, ahead: None, given: None });
             lines.push((inf.squads[s].name.clone(), "Ricevuto, andiamo avanti in ricognizione. Vi diciamo cosa troviamo.".into()));
         }
@@ -207,7 +207,7 @@ pub fn step(
     let cd = cat.r("tactics.callfire_cd") as f32;
     for s in 0..n {
         let q = &inf.squads[s];
-        if q.side != Side::Player || now - recon.call_t[s] < cd || !inf.in_radio(s, t.pos, icfg) {
+        if q.side != Side::Player || q.ward || now - recon.call_t[s] < cd || !inf.in_radio(s, t.pos, icfg) {
             continue;
         }
         let men: Vec<Vec2> = q.soldiers.iter().filter(|x| x.alive()).map(|x| x.pos).collect();
@@ -313,7 +313,7 @@ pub fn auto_recon(
         return;
     }
     let now = real.elapsed_secs();
-    let Some(s) = inf.squads.iter().position(|q| q.side == Side::Player && q.soldiers.iter().any(|x| x.alive())) else { return };
+    let Some(s) = inf.squads.iter().position(|q| q.side == Side::Player && !q.ward && q.soldiers.iter().any(|x| x.alive())) else { return };
     match st.0 {
         0 if now > 9.0 => {
             (st.0, recon.auto_done) = (9, true);

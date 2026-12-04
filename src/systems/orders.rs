@@ -213,7 +213,7 @@ pub fn retreat_spot(inf: &Infantry, s: usize, cfg: &InfantryCfg, tank: (Vec2, f3
 /// `tank` is the tank's position, heading and half length. Returns the squad's answer on the radio.
 pub fn give(inf: &mut Infantry, s: usize, cmd: Command, r: &Rules, tank: Option<(Vec2, f32, f32)>) -> Option<String> {
     let (cfg, pc) = (r.inf, r.pc);
-    if !inf.squads.get(s).is_some_and(|q| q.side == Side::Player && q.soldiers.iter().any(|m| m.alive())) {
+    if !inf.squads.get(s).is_some_and(|q| q.side == Side::Player && !q.ward && q.soldiers.iter().any(|m| m.alive())) {
         return None;
     }
     // Seguimi on a post: the others following keep the posts they hold (js assignPost).
@@ -306,7 +306,7 @@ pub fn upkeep(inf: &mut Infantry, r: &Rules, dt: f32) -> Vec<(String, String)> {
         let q = &mut inf.squads[s];
         // On "Seguimi" the posts look after it (formation.rs); boarding the tank or a transport, or in the tank,
         // transport.rs.
-        if q.side != Side::Player || q.follows || !q.soldiers.iter().any(|m| m.alive()) || matches!(q.task, Task::Board { .. } | Task::Inside | Task::Ride { done: false, .. }) {
+        if q.side != Side::Player || q.ward || q.follows || !q.soldiers.iter().any(|m| m.alive()) || matches!(q.task, Task::Board { .. } | Task::Inside | Task::Ride { done: false, .. }) {
             continue;
         }
         q.tick -= dt;

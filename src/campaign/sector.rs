@@ -12,7 +12,8 @@
 //! - **Missions**: camp (a camp falls), rescue (and two freed prisoners join), cache (the tank on the spot), hold (the
 //!   tank in the ring for `hold_time` while the Horde attacks; the exit stays shut), hunt (the warlord falls), exit.
 //!   Done, they pay `mission_scrap` and Enter leaves the sector at once. Sabotage: the Horde's fuel depot by the last
-//!   camp (or guarded by four by the way) goes up ([`DEPOT`]). Escort waits for the refugees to be ported.
+//!   camp (or guarded by four by the way) goes up ([`DEPOT`]). Escort: `escort_count` refugees, a squad nobody
+//!   commands (`Squad::ward`), follow the tank and wait for it; all alive at the exit pay `escort_pay` each.
 //! - **Hunters**: past the Horde's clock, a wave every `wave_every` seconds, `wave_size` + `wave_grow` a wave, from
 //!   58-72 m off, alerted on the tank.
 
@@ -148,8 +149,18 @@ pub struct Objective {
     pub waves: u32,
     /// The exit's radius, kept while the hold shuts it.
     pub exit_r: f32,
-    /// Not in the port yet (escort).
+    /// Not in the port yet.
     pub missing: bool,
+    /// The escort: the refugees' squad, how many set out, the next time they look for the tank.
+    pub civs: Option<usize>,
+    /// See `civs`.
+    pub n0: usize,
+    /// See `civs`.
+    pub civ_t: f32,
+    /// See `civs`: how many live, and the exit they go to.
+    pub civs_alive: usize,
+    /// See `civs_alive`.
+    pub exit: Vec2,
     out_say: f32,
     exit_say: f32,
 }
@@ -390,7 +401,19 @@ pub fn setup(
             o.target = Some(at);
             o.boss = Some(DEPOT.into());
         }
-        "escort" => o.missing = true,
+        // the refugees (`escort`): escort_count of them 7 m behind the tank, a squad of ours nobody commands
+        "escort" => {
+            let n = cat.r("campaign.escort_count").round().max(1.0) as usize;
+            let back = t.pos - Vec2::new(t.heading.sin(), t.heading.cos()) * 7.0;
+            if let Ok(s) = inf.spawn_band(&map, &cfg.infantry, &cfg.role, &cfg.pathing, back, "civ", n, cfg.infantry.hp, Side::Player) {
+                inf.squads[s].ward = true;
+                inf.squads[s].name = "Profughi".into();
+                (o.civs, o.n0, o.civs_alive, o.exit) = (Some(s), n, n, m.exit);
+            } else {
+                o.kind = "exit".into();
+                o.done = true;
+            }
+        }
         // the last stand (`setupFinal`): the exit is the Horde's gate, nobody leaves
         "defend" => {
             o.exit_r = m.exit_r;
@@ -616,6 +639,54 @@ pub fn step(
                 scrap.0 += pay;
                 b.say("Radio", &format!("Il deposito di carburante dell'Orda è saltato: +{pay} rottami. Invio per lasciare il settore."));
             }
+            "escort" => {
+                if let Some(s) = o.civs {
+                    // they follow the tank, a little behind, and wait when it stops (js missions.js escort update)
+                    let alive: Vec<usize> = (0..inf.squads[s].soldiers.len()).filter(|&i| inf.squads[s].soldiers[i].alive()).collect();
+                    o.civ_t -= dt;
+                    let look = o.civ_t <= 0.0;
+                    if look {
+                        o.civ_t = 1.5;
+                    }
+                    let Infantry { squads, nav, .. } = &mut *inf;
+                    for (k, &i) in alive.iter().enumerate() {
+                        let x = &mut squads[s].soldiers[i];
+                        let dd = x.pos.distance(t.pos);
+                        if dd > 6.0 && (look || x.path.is_empty()) {
+                            let a = t.heading + std::f32::consts::PI + (k as f32 - alive.len() as f32 / 2.0) * 0.35;
+                            x.go_to(nav, &cfg.pathing, t.pos + Vec2::new(a.sin(), a.cos()) * 4.5);
+                        } else if dd < 3.5 && !x.path.is_empty() {
+                            x.path.clear();
+                            x.dest = None;
+                        }
+                    }
+                    let n = alive.len();
+                    o.civs_alive = n;
+                    let near = cat.r("campaign.exit_radius") as f32 + 6.0;
+                    if n == 0 {
+                        (o.done, o.failed) = (true, true);
+                        b.say("Radio", "I profughi sono tutti morti. Non c'è più niente da fare qui.");
+                    } else if alive.iter().all(|&i| squads[s].soldiers[i].pos.distance(m.exit) < near) {
+                        o.done = true;
+                        let v = n as i32 * cat.r("campaign.escort_pay").round() as i32;
+                        scrap.0 += v;
+                        let mut lines = Vec::new();
+                        super::factions::add_rep(&cat, &mut run.save.camp, "coloni", n as i32 * 3, false, &mut lines);
+                        for (who, what) in lines {
+                            b.say(&who, &what);
+                        }
+                        link.deeds.push("accolti".into());
+                        b.say("Profughi", &format!("Siamo salvi! Grazie, comandante. ({n}/{} vivi, +{v} rottami)", o.n0));
+                        // three or more saved: one of them takes a rifle (`joinSquad(['recruit'], 'Profugo armato')`)
+                        if n >= 3
+                            && let Ok(j) = inf.spawn_band(&map, &cfg.infantry, &cfg.role, &cfg.pathing, t.pos - Vec2::splat(4.0), "rifle", 1, cfg.infantry.hp, Side::Player)
+                        {
+                            inf.squads[j].name = "Profugo armato".into();
+                            link.joined.push((j, "Profugo armato".into(), vec!["recruit".into()]));
+                        }
+                    }
+                }
+            }
             "hunt" if o.boss.as_deref().is_some_and(|n| fleet.fallen(n)) => {
                 o.done = true;
                 scrap.0 += pay;
@@ -733,6 +804,7 @@ pub fn objective_line(play: &SectorPlay, cat: &super::catalog::Catalog, tank: Ve
             }
         }),
         "hunt" => Some("Il Rasoio e la sua scorta: abbattilo".to_owned()),
+        "escort" => o.civs.map(|_| format!("Profughi {}/{} - uscita {} m", o.civs_alive, o.n0, m(o.exit))),
         "defend" => Some("Difendi il campo dell'esercito".to_owned()),
         _ => None,
     }
@@ -1190,6 +1262,67 @@ pub fn auto_bunker(
         }
         println!("rustline campagna: prova bunker, {} s: muri {} di {}, campo {}", st.2, k.walls(&map), k.walls0, c.how.unwrap_or("in piedi"));
         if (st.3 > 0 && st.2 > st.3) || st.2 > 30 {
+            st.0 = 9;
+        }
+    }
+}
+
+/// The automatic look at the escort (`--campaign` with `RUSTLINE_AUTO_MISSION=escort`): a photo of the refugees behind
+/// the tank at 3 s (`porting-campagna-scorta.png`); then the tank rolls 3 m a second toward the exit, and from 25 s it
+/// is set at the exit with the refugees beside it, a photo of the end at 27 s (`porting-campagna-scorta-uscita.png`).
+#[allow(clippy::too_many_arguments)]
+pub fn auto_escort(
+    mut commands: Commands,
+    real: Res<Time<Real>>,
+    run: Res<CampaignRun>,
+    play: Res<SectorPlay>,
+    mission: Option<Res<Mission>>,
+    inf: Option<ResMut<Infantry>>,
+    mut tanks: Query<&mut Tank>,
+    mut cams: Query<&mut crate::presentation::camera::RtsCamera>,
+    mut st: Local<(u8, f32, u32)>,
+) {
+    use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+    let Some(dir) = run.auto.clone() else { return };
+    if std::env::var("RUSTLINE_AUTO_MISSION").as_deref() != Ok("escort") || !play.ready || run.screen != ScreenMode::Shut || st.0 == 9 {
+        return;
+    }
+    let (Ok(mut t), Some(m), Some(mut inf)) = (tanks.single_mut(), mission, inf) else { return };
+    let Some(s) = play.obj.civs else { return };
+    let now = real.elapsed_secs();
+    if st.0 == 0 {
+        for mut c in &mut cams {
+            c.dist = 40.0;
+        }
+        (st.0, st.1) = (1, now);
+        return;
+    }
+    if now - st.1 > 1.0 {
+        st.1 = now;
+        st.2 += 1;
+        let to = (m.exit - t.pos).normalize_or(Vec2::Y);
+        if (4..25).contains(&st.2) {
+            t.pos += to * 3.0;
+            t.heading = to.x.atan2(to.y);
+            t.turret_yaw = t.heading;
+        }
+        if st.2 == 25 {
+            t.pos = m.exit - to * 4.0;
+            for (k, x) in inf.squads[s].soldiers.iter_mut().filter(|x| x.alive()).enumerate() {
+                x.pos = m.exit - to * 7.0 + Vec2::new(k as f32 - 2.0, 0.0);
+                x.path.clear();
+            }
+        }
+        for (k, name) in [(3, "porting-campagna-scorta.png"), (27, "porting-campagna-scorta-uscita.png")] {
+            if st.2 == k {
+                let path = dir.join(name);
+                commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path.clone()));
+                println!("rustline campagna: screenshot {}", path.display());
+            }
+        }
+        let gap = inf.squads[s].soldiers.iter().filter(|x| x.alive()).map(|x| x.pos.distance(t.pos)).fold(0.0f32, f32::max);
+        println!("rustline campagna: prova scorta, {} s: profughi {}/{}, il piu' lontano a {gap:.0} m dal carro, missione {}", st.2, play.obj.civs_alive, play.obj.n0, if play.obj.done { "compiuta" } else { "in corso" });
+        if st.2 >= 28 {
             st.0 = 9;
         }
     }
