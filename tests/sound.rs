@@ -229,3 +229,19 @@ fn each_round_sounds_as_its_weapon_a_machine_gunner_rattles_a_sniper_cracks() {
         "a raider vehicle's gunner"
     );
 }
+
+#[test]
+fn a_fall_crunches_once_where_it_first_struck_and_a_crushed_storey_also_booms() {
+    // Arrange: three falls struck in the frame.
+    let thuds = [Vec3::new(10.0, 4.0, 20.0), Vec3::new(12.0, 4.0, 20.0), Vec3::new(14.0, 4.0, 20.0)];
+    // Act and assert
+    assert_eq!(sound::fall_sounds(&thuds, false), vec![Sfx::at(SfxKind::Crunch, Vec2::new(10.0, 20.0))]);
+    assert_eq!(
+        sound::fall_sounds(&thuds, true),
+        vec![Sfx::at(SfxKind::Crunch, Vec2::new(10.0, 20.0)), Sfx::at(SfxKind::BoomS, Vec2::new(10.0, 20.0))]
+    );
+    assert!(sound::fall_sounds(&[], true).is_empty(), "nothing fell");
+    // and the rocket launcher fires rockets, the guns shells (js loadout.js:185)
+    assert!(rustline::systems::gunnery::fires_rockets("rl"));
+    assert!(!rustline::systems::gunnery::fires_rockets("c75"));
+}

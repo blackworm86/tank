@@ -138,6 +138,12 @@ pub struct Gun {
     rng: LandRng,
 }
 
+/// Whether the main weapon `weapon` (its id) fires rockets, not shells (js loadout.js:185: the rocket launcher's round
+/// is an `rpg`, with a rocket's trail, its HEAT burst and its sound).
+pub fn fires_rockets(weapon: &str) -> bool {
+    weapon == "rl"
+}
+
 /// A shell in flight.
 #[derive(Component, Clone, Debug, PartialEq)]
 pub struct Shell {

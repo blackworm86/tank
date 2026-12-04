@@ -73,6 +73,8 @@ pub struct FxCfg {
     pub puff_hard: Vec<String>,
     /// The ones it splinters with a small puff of their colour (js bulletPuff `soft`: wood, sandbags, grass).
     pub puff_soft: Vec<String>,
+    /// The spray of a round in the water, times (js fx_water: 0 still throws the JS's six drops).
+    pub water: f32,
 }
 
 /// What a bullet struck, for its puff (js/systems/combat.js bulletPuff).
@@ -126,6 +128,8 @@ const COL_AP: u32 = 0xcfe8ff;
 const COL_HEAT: u32 = 0xffc070;
 /// js impactFx: the ground's colour when the burst finds none under it.
 pub const GROUND_COL: u32 = 0x8a7b6c;
+/// js waterSplash: the drops' white.
+pub const SPRAY_COL: u32 = 0xe6eef0;
 
 /// Which baked fire a flipbook flame plays (js/fxfire.js: the atlases of assets/fx/fx.js).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -183,6 +187,9 @@ pub enum Kind {
     Flame,
     /// A spark.
     Ember,
+    /// A drop of water thrown up (js fxplus.js `spray`): `rise` is its speed up, m/s, `v` sideways; it falls as the
+    /// JS draws it (4.9 t²) and thins to mist.
+    Spray,
 }
 
 /// One puff.
@@ -438,6 +445,45 @@ impl Fx {
         }
     }
 
+    /// A round goes off in the water, `at` on its surface, of strength `p` (js fxplus.js waterSplash: a shell
+    /// `blast / 1.8` within 0.4-2.5, a bullet 0.1): a column of drops, fast and thick in the middle, a crown thrown
+    /// wider and lower; white mist at its foot, and a taller one for a big round.
+    pub fn water_splash(&mut self, cfg: &FxCfg, at: Vec3, p: f32) {
+        let n = (6.0 + p * 60.0 * cfg.water).round() as usize;
+        let sp = p.sqrt();
+        for _ in 0..n {
+            #[allow(clippy::approx_constant)] // the JS's own 6.28, not TAU
+            let a = self.roll() * 6.28;
+            let out = self.roll() * self.roll();
+            let up = (5.0 + 11.0 * (1.0 - out) * (0.7 + self.roll() * 0.5)) * sp;
+            let side = (0.3 + out * 4.0) * sp;
+            let d = Vec2::new(a.cos(), a.sin());
+            let s = (0.35 + self.roll() * 0.45) * sp * (1.3 - out) + 0.08;
+            let at = at + Vec3::new(d.x, 0.0, d.y) * 0.15 * p;
+            self.push(cfg, Puff { kind: Kind::Spray, at, t: 0.0, life: 0.3 + up / 9.8 * 1.8, s, rise: up, col: SPRAY_COL, heat: 0.0, v: d * side });
+        }
+        for _ in 0..(4.0 + p * 4.0).ceil() as usize {
+            let o = Vec3::new(self.roll() - 0.5, 0.2, self.roll() - 0.5) * Vec3::new(p, 1.0, p);
+            let life = 1.4 + self.roll();
+            self.smoke(cfg, at + o, 0.0, life, 0.7 * p + 0.3, 0.8, 0xe2eaec, 0.0);
+        }
+        if p >= 0.5 {
+            for _ in 0..(3.0 + p * 3.0).ceil() as usize {
+                let o = Vec3::new((self.roll() - 0.5) * p, 0.5 + self.roll() * p * 2.0, (self.roll() - 0.5) * p);
+                let (t, life) = (-self.roll() * 0.3, 2.0 + self.roll() * 1.5);
+                self.smoke(cfg, at + o, t, life, 0.8 * p + 0.3, 1.2, 0xd9e3e6, 0.0);
+            }
+        }
+    }
+
+    /// A bullet ends in the water at `at` on its surface: a small splash, six times in ten (js combat.js:238,
+    /// tank.js:297).
+    pub fn bullet_splash(&mut self, cfg: &FxCfg, at: Vec3) {
+        if self.roll() < 0.6 {
+            self.water_splash(cfg, at, 0.1);
+        }
+    }
+
     /// What a round of `trail` leaves at `at` this step (js projTrail): a rocket's thick trail and motor sparks, the
     /// salvo's and the canister's pale ones, a grenade's and a mortar's thin grey wisps; splinters (`frag`) a grey
     /// wisp, an incendiary (`fire`) sparks.
@@ -517,6 +563,17 @@ impl Fx {
                     let at = f.at + Vec3::new(f.v.x, 0.0, f.v.y) * t + wob + w * t * 0.6 + Vec3::Y * y;
                     let tw = 0.7 + 0.3 * (t * 30.0 + h * 31.4).sin();
                     out.push(Sprite { at, size: f.s * (1.0 - k * 0.5), rgba: [c[0] * 1.2, c[1] * 1.1, c[2], (1.0 - k) * tw], add: true, rot: 0.0, heat: 0.0 });
+                }
+                Kind::Spray => {
+                    let t = f.t;
+                    let y = f.rise * t - 4.9 * t * t;
+                    if y < -0.3 {
+                        continue;
+                    }
+                    let c = [(f.col >> 16 & 255) as f32 / 255.0, (f.col >> 8 & 255) as f32 / 255.0, (f.col & 255) as f32 / 255.0];
+                    let at = f.at + Vec3::new(f.v.x * t, y, f.v.y * t);
+                    let a = (k * 10.0).min(1.0) * (1.0 - k) * 0.85;
+                    out.push(Sprite { at, size: f.s * (0.7 + k * 1.4), rgba: [c[0], c[1], c[2], a], add: false, rot: h * std::f32::consts::TAU + t, heat: 0.0 });
                 }
                 Kind::Flame => {
                     let up = f.rise * (k * 0.6 + k * k * 0.2);
@@ -699,6 +756,19 @@ pub fn struck_at(map: &VoxelMap, cfg: &FxCfg, to: Vec3, dir: Vec3) -> Option<Str
     })
 }
 
+/// The water's surface over `at`, metres, when `at` is in the water (js inWater): a water voxel there or a voxel
+/// either side of it, and the top of the water above.
+pub fn water_at(map: &VoxelMap, at: Vec3) -> Option<f32> {
+    let vm = map.voxel_m;
+    let (x, y0, z) = ((at.x / vm).floor() as i32, (at.y / vm).floor() as i32, (at.z / vm).floor() as i32);
+    let water = |y: i32| map.world.get(x, y, z).0 == map.ids.water;
+    let mut y = (y0 - 1..=y0 + 1).find(|&y| water(y))?;
+    while water(y + 1) {
+        y += 1;
+    }
+    Some((y + 1) as f32 * vm)
+}
+
 /// The ground's colour under a burst at `at` (js impactFx: the first voxel from half a metre over it down to three
 /// metres under, water left out), [`GROUND_COL`] when there is none.
 pub fn ground_col(map: &VoxelMap, at: Vec3) -> u32 {
@@ -746,6 +816,7 @@ mod tests {
             rocket_smoke: 1.8,
             puff_hard: vec!["ROCK".into()],
             puff_soft: vec!["WOOD".into()],
+            water: 1.0,
         }
     }
 

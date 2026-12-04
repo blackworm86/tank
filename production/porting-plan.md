@@ -1650,6 +1650,50 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   campagna (la mappa), quando si sceglie un evento, per il rapporto dall'altura e per un contatto della ricognizione.
   Le uccisioni non suonano la moneta, come nel JS. Prova: in `tests/horde_trades.rs` il razzo e il mortaio si
   sentono dove stanno; la corsa della campagna e quella dei mestieri senza errori.
+- **Lo scossone della camera** (2026-12-04; giro dei "Non ancora": mancava, js play.js `cam.shake`, view.js @`35266ce`;
+  in src/presentation/camera.rs, `[camera_shake]`). La camera e il punto che guarda si spostano insieme di
+  `(hash2(f, 1, 3) - 0,5) × scossone` a ogni sessantesimo di secondo, e lo scossone cala di un decimo a ogni
+  sessantesimo. Lo danno il colpo del cannone (0,6 del pieno, tank.js:265), uno scoppio vicino al carro (pieno per
+  un proiettile, 0,6 per un razzo, che cala fino a niente a 60 m, combat.js:102) e il carro colpito
+  (`min(1,6, danno / 30)`, combat.js:45); il pieno è `effects.shake` dei dati (0,6 m). Gli altri (l'obice e il
+  cannone pesante, il crollo di un piano, il flashbang) chiamano `CamShake::kick` dai loro file. **Prova**:
+  tests/camera_shake.rs, 3 test, viste fallire sei mutazioni.
+- **Gli spruzzi in acqua** (2026-12-04; giro dei "Non ancora", js fxplus.js `waterSplash`, combat.js:95 e :238,
+  tank.js:297). Un proiettile che scoppia nell'acqua non fa la palla di fuoco: getta una colonna di gocce
+  (`6 + p × 60 × fx_water`, veloci e grosse al centro, una corona più larga e bassa; salgono e ricadono), la nebbia
+  bianca al piede e, per un colpo grosso, una più alta; `p` è il raggio dello scoppio / 1,8, tra 0,4 e 2,5. Una
+  pallottola che finisce nell'acqua schizza sei volte su dieci (`p` 0,1), anche quella del coassiale.
+  - **Non ancora**: gli anelli sull'acqua (`ripple`) e le scie dei mezzi e degli uomini che guadano (`wadeStep`).
+  - **Prova**: in tests/fx_impacts.rs 3 test (la superficie dell'acqua trovata, la colonna coi numeri del JS che
+    sale e ricade, sei su dieci), viste fallire sei mutazioni. La corsa `--fx` ora tira anche nel fiume accanto alla
+    riva: `production/qa/evidence/porting-spruzzi.png`.
+- **Il lanciarazzi, i crolli e lo schiacciato** (2026-12-04; giro dei "Non ancora", il coordinatore: il razzo `rl`
+  era senza scia). Il razzo del lanciarazzi (arma `rl`, che vola come un colpo del cannone) lascia la scia del
+  razzo (`Trail::Rocket`), scoppia come HEAT, suona `rpg` e non scuote la camera al lancio (js loadout.js:185). I
+  crolli suonano: un crunch dove il primo pezzo ha colpito, e un piccolo boom con lo scossone vicino al carro quando
+  un piano schiaccia quello sotto (js structs.js:407, :771, :1459); al massimo uno ogni `fall_gap_s` (0,4 s), non uno
+  a fotogramma. Un predone schiacciato dal carro fa crunch (unitstep.js:141).
+  - **Prova**: un test sui suoni dei crolli e su quale arma tira razzi; la corsa `--collapse` col registro dei suoni
+    (40 crunch e 9 piccoli boom in tutta la corsa, prima del limite erano 212).
+- **Il giro dei "Non ancora"** (2026-12-04), nella mia area (IA, combattimento, squadre, V1-V5).
+  - **Chiusi**: il suono, lo scossone della camera, gli spruzzi dei colpi in acqua, la scia del lanciarazzi. Le
+    righe vecchie di P2-P5 (coassiale, danno alle unità, ostacoli, polvere, fuoco che fa crollare, modelli dei
+    soldati, morale, soppressione, nebbia, menu e formazioni) erano già state portate dalle fasi e dalle fette dopo.
+  - **Come nel JS, non da correggere**: il mezzo che non arriva al suo punto contro una parete va avanti e indietro
+    di un metro e poi si ferma entro 5 m (unitstep.js:349); il porting fa lo stesso.
+  - **Rimandati, con il motivo**:
+    - la patina dei mezzi (vehMat: ruggine, scrostature, fango): uno shader a sé sul materiale dei mezzi, puro
+      aspetto;
+    - le gomme che sterzano, le molle, i cingoli e l'antenna dei trasporti: il rig del carro va costruito anche per
+      jeep e semicingolato;
+    - i voxel che non gettano ombra sui modelli, le ombre morbide PCFSoft, il bordo di 1 px dell'atlante: limiti del
+      renderer, da provare a parte;
+    - l'animazione a fotogrammi alterni da lontano: in Bevy l'animazione si valuta comunque ogni fotogramma;
+    - la ricerca di percorso fallita che costa 2-3 ms: una mappa delle zone raggiungibili cambierebbe dove si ferma
+      chi non arriva;
+    - gli anelli sull'acqua (`ripple`) e le scie di chi guada (`wadeStep`).
+  - **Di altre sessioni**: il clic sul tag della carta che cambia postura (HUD, interfaccia); i suoni dei loro colpi
+    (righe `Sfx` mandate a campagna, interfaccia e mappe).
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

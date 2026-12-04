@@ -8,6 +8,124 @@ use serde::Deserialize;
 
 use crate::systems::{PlayerControls, TankPrev, tank::Tank};
 
+/// The camera's shake (js play.js `cam.shake`, view.js), `[camera_shake]` in config/game.toml.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct ShakeCfg {
+    /// The full shake, metres either way (js `tune.shake`, data `effects.shake`).
+    pub shake_m: f32,
+    /// What is left of it after a 60th of a second (js play.js: `cam.shake *= 0.9` a frame).
+    pub fade: f32,
+    /// The gun's shot, a share of the full (js tank.js:265).
+    pub gun_k: f32,
+    /// A burst shakes less with its distance from the tank, to none at this many metres (js combat.js:102) ...
+    pub blast_near_m: f32,
+    /// ... and a small one (a rocket's) by this share of a shell's.
+    pub small_k: f32,
+    /// The tank hit: a share of the full for each this many points of damage ...
+    pub hurt_per: f32,
+    /// ... at most this share (js combat.js:45: `min(1.6, amt / 30)`).
+    pub hurt_max: f32,
+    /// A storey crushing the one under it, a share of the full ... (js structs.js:772)
+    pub storey_k: f32,
+    /// ... less with its distance from the tank, to none at this many metres.
+    pub storey_near_m: f32,
+}
+
+/// How hard the camera shakes now, metres; it fades by itself.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
+pub struct CamShake {
+    /// The shake, metres either way.
+    pub amount: f32,
+}
+
+impl CamShake {
+    /// A jolt: the shake becomes at least `m` (js `cam.shake = Math.max(cam.shake, ...)`).
+    pub fn kick(&mut self, m: f32) {
+        self.amount = self.amount.max(m);
+    }
+
+    /// After `dt` seconds: `fade` each 60th of a second.
+    pub fn fade(&mut self, cfg: &ShakeCfg, dt: f32) {
+        self.amount *= cfg.fade.powf(dt * 60.0);
+    }
+}
+
+/// The camera's offset on the ground (x, z) at time `t` for a shake of `amount` (js view.js: a new random offset each
+/// 60th of a second, `(hash2(f, 1, 3) - 0.5) * cam.shake`).
+pub fn shake_offset(amount: f32, t: f32) -> Vec2 {
+    let f = (t * 60.0).floor() as i32;
+    let h = crate::presentation::sound::hash2;
+    Vec2::new(h(f, 1, 3) - 0.5, h(f, 2, 3) - 0.5) * amount
+}
+
+/// How hard a burst `radius_m` wide at `at` shakes the camera of the tank at `tank` (js combat.js:102), metres.
+pub fn blast_shake(cfg: &ShakeCfg, sound: &crate::presentation::sound::SoundCfg, b: &crate::systems::Blast, tank: Vec2) -> f32 {
+    use crate::presentation::sound::{SfxKind, blast_sound};
+    let k = match blast_sound(sound, b) {
+        Some(SfxKind::Boom) => 1.0,
+        Some(_) => cfg.small_k,
+        None => return 0.0,
+    };
+    cfg.shake_m * (1.0 - b.at.xz().distance(tank) / cfg.blast_near_m).max(0.0) * k
+}
+
+/// What the shake saw last: the gun's shots and the tank's integrity.
+#[derive(Resource, Default)]
+struct ShakeSeen {
+    shots: Option<u32>,
+    hp: Option<f32>,
+}
+
+/// Each frame: the gun's shot, a burst near the tank, the tank hit jolt the camera.
+fn kick_shake(
+    cfg: Res<crate::config::GameConfig>,
+    tanks: Query<(&Tank, &crate::systems::gunnery::Gun)>,
+    battle: Option<Res<crate::systems::combat::Battle>>,
+    lo: Option<Res<crate::systems::loadout::Loadout>>,
+    mut blasts: MessageReader<crate::systems::Blast>,
+    mut seen: ResMut<ShakeSeen>,
+    mut shake: ResMut<CamShake>,
+) {
+    let c = &cfg.camera_shake;
+    let Some((tank, gun)) = tanks.iter().next() else { return };
+    // a gun's shot jolts it; the rocket launcher's does not (js loadout.js:185)
+    let rocket = lo.as_ref().is_some_and(|l| crate::systems::gunnery::fires_rockets(&l.weapon));
+    if seen.shots.is_some_and(|n| gun.shots > n) && !rocket {
+        shake.kick(c.shake_m * c.gun_k);
+    }
+    seen.shots = Some(gun.shots);
+    for b in blasts.read() {
+        shake.kick(blast_shake(c, &cfg.sound, b, tank.pos));
+    }
+    if let Some(b) = battle {
+        if let Some(hp) = seen.hp.filter(|&hp| b.tank_hp < hp) {
+            shake.kick(c.shake_m * ((hp - b.tank_hp) / c.hurt_per).min(c.hurt_max));
+        }
+        seen.hp = Some(b.tank_hp);
+    }
+}
+
+/// After the rig has set the camera: the shake moves it and the point it looks at alike, then fades.
+fn apply_shake(cfg: Res<crate::config::GameConfig>, time: Res<Time>, mut shake: ResMut<CamShake>, mut q: Query<&mut Transform, With<RtsCamera>>) {
+    let off = shake_offset(shake.amount, time.elapsed_secs());
+    for mut t in &mut q {
+        t.translation += Vec3::new(off.x, 0.0, off.y);
+    }
+    shake.fade(&cfg.camera_shake, time.delta_secs());
+}
+
+/// The camera's shake: the jolts and the offset after the rig.
+pub struct ShakePlugin;
+
+impl Plugin for ShakePlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<CamShake>()
+            .init_resource::<ShakeSeen>()
+            .add_systems(Update, (kick_shake, apply_shake).chain().after(rts_apply).run_if(resource_exists::<crate::world::VoxelMap>));
+    }
+}
+
 /// The rig's limits and speeds, from `[camera]` in config/game.toml.
 #[derive(Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]

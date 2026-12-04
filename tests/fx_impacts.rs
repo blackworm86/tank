@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use bevy::prelude::*;
 use rustline::{
     config::GameConfig,
-    systems::fx::{self, Fx, Kind, Round, Struck, Trail},
+    systems::fx::{self, Fx, Kind, Round, SPRAY_COL, Struck, Trail},
     world::{
         VoxelMap,
         brickmap::VoxelWorld,
@@ -181,4 +181,69 @@ fn a_rocket_leaves_a_lasting_trail_and_an_incendiary_shell_only_sparks() {
     // Assert: sparks, about half the steps, and no smoke.
     let n = fx.puffs.len();
     assert!(fx.puffs.iter().all(|p| p.kind == Kind::Ember) && (4..=16).contains(&n), "{n}");
+}
+
+#[test]
+fn a_round_in_the_pool_finds_the_waters_surface_one_on_land_or_in_the_air_none() {
+    // Arrange
+    let cfg = shipped_config();
+    let m = map(&cfg);
+    // Act and assert: under the pool's surface, on it, on the dirt beside it, over it in the air.
+    assert_eq!(fx::water_at(&m, Vec3::new(11.0, GROUND - 0.6, 8.0)), Some(GROUND));
+    assert_eq!(fx::water_at(&m, Vec3::new(11.0, GROUND, 8.0)), Some(GROUND), "a bullet ending on the surface");
+    assert_eq!(fx::water_at(&m, Vec3::new(14.5, GROUND, 8.0)), None);
+    assert_eq!(fx::water_at(&m, Vec3::new(11.0, GROUND + 2.0, 8.0)), None);
+}
+
+#[test]
+fn a_shell_in_the_water_throws_a_column_of_drops_that_rise_and_fall_and_white_mist() {
+    // Arrange
+    let cfg = shipped_config();
+    let mut fx = Fx::new(13);
+    let at = Vec3::new(11.0, GROUND, 8.0);
+    let p = 1.2;
+    // Act
+    fx.water_splash(&cfg.fx, at, p);
+    // Assert: the JS's counts, the drops white and thrown up, no fireball.
+    let drops: Vec<_> = fx.puffs.iter().filter(|f| f.kind == Kind::Spray).cloned().collect();
+    assert_eq!(drops.len(), (6.0 + p * 60.0 * cfg.fx.water).round() as usize);
+    assert!(drops.iter().all(|d| d.col == SPRAY_COL && d.rise > 4.0));
+    let mist = fx.puffs.iter().filter(|f| f.kind == Kind::Smoke).count();
+    assert_eq!(mist, (4.0 + p * 4.0).ceil() as usize + (3.0 + p * 3.0).ceil() as usize);
+    assert!(fx.puffs.iter().all(|f| f.kind != Kind::Flash));
+    // Act: the drops' sprites after 0.4 s and after 4.5 s (the longest life: 0.3 + 1.8 x 19.9 / 9.8, just before the strongest falls back).
+    let tops = |fx: &Fx| {
+        let mut s = Vec::new();
+        fx.sprites(&cfg.fx, &mut s);
+        let white = [(SPRAY_COL >> 16 & 255) as f32 / 255.0, (SPRAY_COL >> 8 & 255) as f32 / 255.0, (SPRAY_COL & 255) as f32 / 255.0];
+        s.into_iter().filter(|s| s.rgba[..3] == white).map(|s| s.at.y).collect::<Vec<_>>()
+    };
+    fx.step(0.4);
+    let mid = tops(&fx);
+    fx.step(1.6);
+    let at2 = tops(&fx).into_iter().fold(f32::MIN, f32::max);
+    fx.step(1.0);
+    let at3 = tops(&fx).into_iter().fold(f32::MIN, f32::max);
+    fx.step(1.5);
+    let late = tops(&fx);
+    // Assert: up in the air at first, all fallen back into the water later.
+    let highest = mid.iter().copied().fold(f32::MIN, f32::max);
+    assert!(highest > GROUND + 2.0, "{highest}");
+    assert!(at3 < at2, "past their top they fall: {at2} at 2 s, {at3} at 3 s");
+    assert!(late.is_empty(), "drops still up: {late:?}");
+}
+
+#[test]
+fn a_bullet_in_the_water_splashes_it_six_times_in_ten() {
+    // Arrange
+    let cfg = shipped_config();
+    let mut fx = Fx::new(17);
+    let drops_each = (6.0 + 0.1 * 60.0 * cfg.fx.water).round() as usize;
+    // Act
+    for _ in 0..200 {
+        fx.bullet_splash(&cfg.fx, Vec3::new(11.0, GROUND, 8.0));
+    }
+    // Assert
+    let splashes = fx.puffs.iter().filter(|f| f.kind == Kind::Spray).count() / drops_each;
+    assert!((100..=140).contains(&splashes), "{splashes} splashes in 200");
 }

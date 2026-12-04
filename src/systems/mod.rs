@@ -314,8 +314,12 @@ fn destruction_pre(mut map: ResMut<VoxelMap>, time: Res<Time>, mut d: ResMut<Des
 /// Each fixed step after the commit: the physics' tiles and the solver see the step's edits.
 fn destruction_post(cfg: Res<GameConfig>, mut map: ResMut<VoxelMap>, time: Res<Time>, mut d: ResMut<Destruction>, mut fx: ResMut<fx::Fx>) {
     d.post_commit(&mut map, time.delta_secs());
-    // The dust of the step's falls rises as smoke (P6); the list is drained each step.
-    for at in std::mem::take(&mut d.puffs) {
+    // The dust of the step's falls rises as smoke (P6); the list is drained each step. The sound hears where.
+    let puffs = std::mem::take(&mut d.puffs);
+    d.thuds.extend_from_slice(&puffs);
+    let over = d.thuds.len().saturating_sub(destruction::THUDS_KEPT);
+    d.thuds.drain(..over);
+    for at in puffs {
         fx.dust(&cfg.fx, at);
     }
 }
@@ -386,12 +390,14 @@ fn fly_shells(
     mut debris: ResMut<debris::Debris>,
     mut fires: ResMut<fire::Fires>,
     mut fx: ResMut<fx::Fx>,
-    mut gone: Local<Vec<(IVec3, u8)>>,
+    (mut gone, lo): (Local<Vec<(IVec3, u8)>>, Option<Res<crate::systems::loadout::Loadout>>),
     mut hulls: Option<ResMut<crate::systems::hittable::Hulls>>,
     tanks: Query<&Tank>,
     mut q: Query<(Entity, &mut Shell)>,
 ) {
     let dt = time.delta_secs();
+    // the rocket launcher's rounds are rockets (js loadout.js:185): a rocket's trail, a HEAT burst
+    let rocket = lo.as_ref().is_some_and(|l| gunnery::fires_rockets(&l.weapon));
     for (e, mut shell) in &mut q {
         let from = shell.pos;
         let flight = shell.fly(&cfg.gun, &map, dt);
@@ -399,7 +405,9 @@ fn fly_shells(
         match crate::systems::hittable::shell_meets(hulls.as_deref_mut(), &cfg, from, &shell, flight) {
             // An incendiary throws sparks behind it as it flies (V4c, js projTrail).
             Flight::Flying => {
-                if cfg.shell.get(shell.kind).is_some_and(|d| d.fire_k > 0.0) {
+                if rocket {
+                    fx.trail(&cfg.fx, shell.pos, fx::Trail::Rocket, false, false);
+                } else if cfg.shell.get(shell.kind).is_some_and(|d| d.fire_k > 0.0) {
                     fx.trail(&cfg.fx, shell.pos, fx::Trail::Shell, false, true);
                 }
             }
@@ -411,22 +419,30 @@ fn fly_shells(
                 let range = (at.xz() - shell.origin).length();
                 // the ground's colour before the crater takes it, for the high explosive's dust ring (V4c)
                 let ground = fx::ground_col(&map, at);
+                let wet = fx::water_at(&map, at);
                 gone.clear();
                 let out = explode(&mut map, &cfg.damage, &cfg.gun, def, at, shell.vel, range, &mut gone);
                 // The surface it struck flies out of the crater as chips (P6).
                 debris.spawn(&cfg.debris, &gone, at, map.voxel_m);
-                // Its fireball, smoke and sparks (P6, js/systems/combat.js blastFx).
+                // Its fireball, smoke and sparks (P6, js/systems/combat.js blastFx); in the water a column of spray
+                // instead (js combat.js:95, fxplus.js waterSplash).
                 let burst_r = cfg.gun.blast_m * def.ground_k.max(cfg.fx.blast_min_k);
-                fx.blast(&cfg.fx, at, burst_r);
-                // and its round's own: the AP's white flash and sparks, the HE's dust ring (V4c, js impactFx)
-                let round = if def.pierce {
-                    fx::Round::Ap
-                } else if def.fire_k > 0.0 {
-                    fx::Round::Fire
+                if let Some(wl) = wet {
+                    fx.water_splash(&cfg.fx, Vec3::new(at.x, wl, at.z), (burst_r / 1.8).clamp(0.4, 2.5));
                 } else {
-                    fx::Round::He
-                };
-                fx.impact(&cfg.fx, at, shell.vel.xz().normalize_or_zero(), round, burst_r, ground);
+                    fx.blast(&cfg.fx, at, burst_r);
+                    // and its round's own: the AP's white flash and sparks, the HE's dust ring (V4c, js impactFx)
+                    let round = if rocket {
+                        fx::Round::Heat
+                    } else if def.pierce {
+                        fx::Round::Ap
+                    } else if def.fire_k > 0.0 {
+                        fx::Round::Fire
+                    } else {
+                        fx::Round::He
+                    };
+                    fx.impact(&cfg.fx, at, shell.vel.xz().normalize_or_zero(), round, burst_r, ground);
+                }
                 // An incendiary sets what burns round it alight (P6, js/fire.js igniteArea).
                 if def.fire_k > 0.0 {
                     let (burn, _) = fire::burn_tables(&map);

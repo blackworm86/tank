@@ -339,6 +339,8 @@ pub struct Battle {
     pub t: f32,
     /// Raiders killed, the player's men lost.
     pub kills: u32,
+    /// Raiders the tank ran over (for the sound, js unitstep.js:141 `crunch`).
+    pub crushed: u32,
     /// See `kills`.
     pub losses: u32,
     /// Our men's hits on raiders since [`crate::systems::jobs`] last took them: who fired, the raider's health at the
@@ -503,6 +505,7 @@ impl Battle {
             tracers: Vec::new(),
             t: 0.0,
             kills: 0,
+            crushed: 0,
             losses: 0,
             xp: Vec::new(),
             medic: None,
@@ -1795,6 +1798,7 @@ impl Battle {
                     m.hp = 0.0;
                     m.path.clear();
                     self.kills += 1;
+                    self.crushed += 1;
                 }
             }
         }

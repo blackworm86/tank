@@ -867,6 +867,7 @@ shell_speed = 40.0           # a slow round: it meets what it was aimed at withi
 blast_shot_s = 0.15          # the fireball at its brightest (js blastFx: a flash of 0.28 s)
 water_shot_s = 4.0           # the crater full: about 1 m³ at 12 m³/s, with time to settle
 ring_shot_s = 0.6            # V4c: the dust ring thrown out and still thick (js impactFx: puffs of 1.4-2.2 s)
+splash_shot_s = 0.45         # the shell into the river: its column of spray near its top (js waterSplash)
 fire_shot_s = 3.0            # the beams caught and the black smoke risen
 burnt_shot_s = 14.0          # a plank lasts about 8 s: the first beams burnt out
 seed = 1796381497401864600   # a world where the bank floods and the tower's leg burns (both checks pass)
@@ -1194,3 +1195,16 @@ boom_m = 1.6                 # a burst this wide (a shell, a mortar) or an AP ro
 boom_small_m = 0.8           # a rocket's or a grenade's: boomS; smaller (a laser's cut) is silent
 mg_roles = ["mg", "r_mg"]    # weapon snd: 'mg' (units.js mg, raiders.js r_mg)
 sniper_roles = ["r_sniper"]  # snd: 'sniper'
+fall_gap_s = 0.4             # a collapse crunches now and then, not each frame (structs.js: one a collapse, one a big piece)
+
+# ---- The camera's shake (js play.js cam.shake, view.js @35266ce; src/presentation/camera.rs) ----------------------------
+[camera_shake]
+# shake_m: from data effects.shake (js tune.shake)
+fade = 0.9                   # play.js: cam.shake *= 0.9 a frame at 60 fps
+gun_k = 0.6                  # tank.js:265: the gun's shot, tune.shake x 0.6
+blast_near_m = 60.0          # combat.js:102: a burst x max(0, 1 - d / 60) from the tank ...
+small_k = 0.6                # ... x 0.6 when not a shell (a rocket)
+hurt_per = 30.0              # combat.js:45: the tank hit, tune.shake x min(1.6, damage / 30)
+hurt_max = 1.6
+storey_k = 0.4               # structs.js:772: a storey crushed, tune.shake x 0.4 ...
+storey_near_m = 40.0         # ... x max(0, 1 - d / 40) from the tank

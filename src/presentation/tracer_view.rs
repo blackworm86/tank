@@ -105,6 +105,10 @@ pub fn catch_rounds(cfg: Res<GameConfig>, battle: Option<Res<Battle>>, tanks: Qu
     let Some(b) = battle else { return };
     let coax_at = tank.map(|(t, _)| Vec3::new(t.pos.x, t.y + cfg.combat.tank_mid_m, t.pos.y));
     for tr in b.tracers.iter().filter(|t| t.age == 0.0) {
+        // one that ends in the water splashes it, the coax's too (js combat.js:238, tank.js:297)
+        if let Some(wl) = map.as_deref().and_then(|m| crate::systems::fx::water_at(m, tr.to)) {
+            fx.bullet_splash(&cfg.fx, Vec3::new(tr.to.x, wl, tr.to.z));
+        }
         let coax = tr.side == Side::Player && coax_at.is_some_and(|c| c.distance(tr.from) < 0.01);
         let col = if coax {
             streaks.coax_n += 1;
@@ -289,7 +293,8 @@ bullet_puff = 0.75
 he_ring = 1.0
 rocket_smoke = 1.8
 puff_hard = []
-puff_soft = []",
+puff_soft = []
+water = 1.0",
         )
         .expect("fx config")
     }
