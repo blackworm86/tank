@@ -129,13 +129,12 @@ pub fn quiet_old_hud(mut q: Query<&mut Visibility, Or<(With<super::squad_view::P
     }
 }
 
-/// Watches the fight for what the JS says and floats: the tank hit (the red edge), a raider down (`+1` scrap,
-/// `scrap_infantry`, js/systems/combat.js), a squad suppressed or pinned (js/systems/morale.js), the rounds running
+/// Watches the fight for what the JS says and floats: the tank hit (the red edge), a raider down (in a campaign the
+/// `+N` scrap the campaign pays for it, `kill_scrap`, js/systems/combat.js), a squad suppressed or pinned (js/systems/morale.js), the rounds running
 /// low or out and the kind loaded (js/loadout.js `useRound`, `cycleShell`), the squad view's order line.
 #[allow(clippy::too_many_arguments)]
 pub fn watch_events(
     cfg: Res<GameConfig>,
-    content: Option<Res<Content>>,
     battle: Option<Res<Battle>>,
     inf: Option<Res<Infantry>>,
     guns: Query<&Gun>,
@@ -144,7 +143,7 @@ pub fn watch_events(
     mut watch: ResMut<HudWatch>,
     mut floats: ResMut<Floats>,
     mut log: ResMut<RadioLog>,
-    scrap: Option<ResMut<Scrap>>,
+    run: Option<Res<crate::campaign::CampaignRun>>,
 ) {
     let now = real.elapsed_secs();
     if let Some(b) = &battle {
@@ -153,9 +152,9 @@ pub fn watch_events(
         }
         watch.hp = Some(b.tank_hp);
     }
-    let mut scrap = scrap;
     if let Some(inf) = &inf {
-        let per_kill = content.as_ref().and_then(|c| c.rule("economy", "scrap_infantry")).and_then(|v| v.as_integer()).unwrap_or(1) as i32;
+        // The campaign pays the kills (`pay_kills`); outside a campaign nobody does, so no float promises it.
+        let per_kill = run.as_ref().map(|r| crate::campaign::economy::kill_scrap(&r.cat, false));
         if watch.alive.len() != inf.squads.len() {
             watch.alive = inf.squads.iter().map(|s| s.soldiers.iter().map(|m| m.alive()).collect()).collect();
         }
@@ -164,9 +163,8 @@ pub fn watch_events(
             for (mi, m) in s.soldiers.iter().enumerate() {
                 let was = watch.alive[si][mi];
                 if was && !m.alive() && s.side == Side::Raider {
-                    floats.add(Vec3::new(m.pos.x, m.y + 2.2, m.pos.y), format!("+{per_kill}"), hc::GOLD);
-                    if let Some(sc) = scrap.as_mut() {
-                        sc.0 += per_kill;
+                    if let Some(n) = per_kill {
+                        floats.add(Vec3::new(m.pos.x, m.y + 2.2, m.pos.y), format!("+{n}"), hc::GOLD);
                     }
                 }
                 watch.alive[si][mi] = m.alive();

@@ -632,8 +632,10 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     modelli), arma e colpi a sinistra, slot avanzati a destra, scheda del dettaglio. `src/systems/loadout.rs` (Rust
     puro, 10 test) applica livelli e sistemi ai numeri del carro in `GameConfig`.
   - **(d) Officina (O)**: scheda Mezzo (la schermata del carro che compra e monta, magazzino e due sistemi in vendita),
-    scheda Riparazioni. I rottami sono uno stub, `loadout::Scrap`, finché la campagna porta il suo
-    `campaign::economy::Scrap` (stessa forma); `Loadout` è serializzabile per il salvataggio della campagna.
+    scheda Riparazioni. I rottami sono `campaign::economy::Scrap`: fuori campagna partono da `start_scrap`; le
+    uccisioni le paga la campagna (`pay_kills`) e il "+N" a galla compare solo in campagna. `Loadout` è serializzabile
+    per il salvataggio della corsa. In campagna G resta la schermata della regione: unire mappa del settore e regione
+    come nel JS (G, poi G) è da fare.
   - **Non ancora**: danni ai componenti ed equipaggio, calore della coassiale, posture, gradi, mestieri, formazione,
     presidio, coperchio 3D della nebbia, radar, effetti dei sistemi attivi, armi pesanti, scheda Caserma, showcase 3D.
   - **Da sistemare a parte**: `tests/content.rs` `a_rule_in_both_places…` fallisce già su 35266ce.
