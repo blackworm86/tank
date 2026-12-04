@@ -324,7 +324,7 @@ pub fn fly_rounds(
     battle: Option<ResMut<Battle>>,
     inf: Option<ResMut<Infantry>>,
     (hulls, debris, fires, fx): (Option<ResMut<Hulls>>, Option<ResMut<Debris>>, Option<ResMut<Fires>>, Option<ResMut<Fx>>),
-    tanks: Query<&Tank>,
+    (tanks, mut crest): (Query<&Tank>, Option<ResMut<crate::systems::hulldown::TankCrest>>),
 ) {
     if volley.rounds.is_empty() {
         return;
@@ -407,8 +407,19 @@ pub fn fly_rounds(
         {
             let k = armour_k(cc, t.pos, t.heading, r.origin.xz());
             let dk = if fire { rule(&c, "damage", "dk_fire_veh") } else { 1.0 };
+            // standing hull-down toward the shooter, a direct hit takes `hd_taken` (js/systems/hulldown.js; the
+            // director, P15 (d): "A, sì"); the first time the radio says what it gains
+            let hd = on_tank
+                && r.vel.y > -0.5 * r.vel.length()
+                && crest.as_deref().is_some_and(|tc| tc.crest.covers(r.origin.xz() - t.pos));
+            if hd && let Some(tc) = crest.as_deref_mut()
+                && !tc.told
+            {
+                tc.told = true;
+                b.say("Radio", "Scafo coperto: dietro una cresta il carro mostra solo la torretta e prende meno colpi.");
+            }
             let lost = if on_tank {
-                r.damage * k * dk
+                r.damage * k * dk * if hd { rule(&c, "tactics", "hd_taken") } else { 1.0 }
             } else {
                 let (dd, rr2) = (Vec3::new(t.pos.x, t.y + 0.9, t.pos.y).distance(at), reach + tank_rad * 0.6);
                 if dd < rr2 { r.damage * (1.0 - dd / rr2) * rr.splash_veh * k * dk } else { 0.0 }

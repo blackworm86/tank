@@ -14,8 +14,11 @@
 //!
 //! Sub-phase (b): they are hit ([`hit`]) through their plates ([`crate::systems::armour`]): the tank's rounds directly and by their
 //! splash, our men's rifles and the coax; a broken track stops them, a damaged engine slows them, they burn, and a
-//! destroyed one is a burning wreck for `wreck_s`. They do not shoot yet and have no ways of their own (circling,
-//! unloading, the hull-down post): (c) and (d).
+//! destroyed one is a burning wreck for `wreck_s`.
+//!
+//! Sub-phase (c): they fire ([`fire`]). Sub-phase (d): their ways ([`think`]): the bikes and buggies circle, the
+//! armoured truck lets its men down near the fight, the scrap tank and the self-propelled gun keep their standoff
+//! and take a hull-down spot behind a crest ([`crate::systems::hulldown`]).
 
 pub mod drive;
 pub mod fire;
@@ -40,6 +43,7 @@ use crate::{
 };
 use crate::systems::{
     hittable::{HitSet, Hittable, HittablePlugin},
+    hulldown::{Crest, HdRules, TankCrest},
     obstacles::{Blockers, Over},
 };
 use drive::{Ask, Drive, DriveRules, Hull, Other};
@@ -215,6 +219,29 @@ pub struct Veh {
     pub path_t: f32,
     /// Seconds to its next thought.
     pub think: f32,
+    /// An armoured truck that has let its men down (`unloaded`).
+    pub unloaded: bool,
+    /// When it last looked for a hull-down spot, and whether it drives to one (`hdT`, `hdGo`).
+    pub hd_t: f32,
+    /// See `hd_t`.
+    pub hd_go: bool,
+    /// Where it stood when its crest ([`Hittable::crest`]) was read; `None` while it moves.
+    pub crest_at: Option<Vec2>,
+}
+
+/// An armoured truck's men to set down (`unloadTruck`): where, the foe they go for, their tier, their band's quality.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Unload {
+    /// Behind the truck, metres.
+    pub at: Vec2,
+    /// What the truck went for.
+    pub foe: Vec2,
+    /// The truck's tier.
+    pub tier: u8,
+    /// Its band's quality (1-5).
+    pub quality: u8,
+    /// The truck's place, for the radio.
+    pub truck: Vec2,
 }
 
 /// The Horde's vehicles in the fight.
@@ -240,6 +267,10 @@ pub struct Fleet {
     pub weapons: Vec<Option<fire::Weapon>>,
     /// The fire's dice.
     pub dice: u32,
+    /// Trucks' men to set down at the next step.
+    pub unload: Vec<Unload>,
+    /// Hull-down's rules, read at the first thought.
+    pub hd: Option<HdRules>,
     rng: u32,
 }
 
@@ -443,15 +474,114 @@ pub fn spawn_asked(content: Option<Res<Content>>, map: Option<Res<VoxelMap>>, mu
             dest: None,
             path_t: now - 9.0,
             think,
+            unloaded: false,
+            hd_t: -99.0,
+            hd_go: false,
+            crest_at: None,
         });
     }
 }
 
-/// Two or three times a second each vehicle thinks: where its band's foe is (or the tank it sees itself), and goes
-/// there to its standoff; else on along its patrol.
+/// Where a vehicle's foe stands now: the tank, one of our men, or the point its band knows.
+fn foe_at(f: &fire::Foe, tank: Option<&Tank>, inf: &Infantry) -> Option<Vec2> {
+    match *f {
+        fire::Foe::Tank => tank.map(|t| t.pos),
+        fire::Foe::Man(s, i) => inf.squads.get(s).and_then(|q| q.soldiers.get(i)).filter(|m| m.alive()).map(|m| m.pos),
+        fire::Foe::Point(p) => Some(p),
+    }
+}
+
+fn ground(nav: &NavGrid, p: Vec2) -> f32 {
+    nav.cell_at(p).map_or(0.0, |c| nav.top[c.x as usize + nav.n[0] * c.y as usize])
+}
+
+/// What a thought reads besides the vehicle: the grid, the ground with the map's obstacles, the drive's and the
+/// search's rules, hull-down's, the clock.
+struct Mind<'a, G: crate::systems::tank::Ground> {
+    nav: &'a NavGrid,
+    ground: &'a G,
+    r: &'a DriveRules,
+    w: &'a Ways,
+    hd: &'a HdRules,
+    now: f32,
+}
+
+/// A vehicle that circles keeps moving round its target at `circle_radius`, to one side by its id, firing on the move
+/// (`circleTarget`): a new point every 3 s, the first of four tries on open ground. True when it set the move.
+fn circle(v: &mut Veh, tgt: Vec2, radius: f32, m: &Mind<impl crate::systems::tank::Ground>) -> bool {
+    if v.d.pi + 1 < v.d.path.len() && m.now - v.path_t < 3.0 {
+        return true;
+    }
+    let side = if v.d.id % 2 == 1 { 1.0 } else { -1.0 };
+    let a = (v.d.pos.x - tgt.x).atan2(v.d.pos.y - tgt.y) + 0.8 * side;
+    let edge = Vec2::new(m.nav.n[0] as f32, m.nav.n[1] as f32) * m.nav.cell_m - 6.0;
+    for k in 0..4 {
+        let aa = a + k as f32 * 0.35 * side;
+        let p = tgt + Vec2::new(aa.sin(), aa.cos()) * radius;
+        if p.x <= 6.0 || p.y <= 6.0 || p.x >= edge.x || p.y >= edge.y {
+            continue;
+        }
+        let Some(c) = m.nav.cell_at(p) else { continue };
+        if m.nav.water[c.x as usize + m.nav.n[0] * c.y as usize] > m.r.shallow || crate::systems::hulldown::hard_near(m.nav, c) {
+            continue;
+        }
+        send(v, m.nav, m.w, p, m.now);
+        return true;
+    }
+    false
+}
+
+/// A vehicle fighting from where it stands drives to a hull-down spot toward `tgt` when it is not in one, looking at
+/// most every `hd_rethink` seconds (`seekHullDown`). True while it drives there.
+fn seek_hull_down(v: &mut Veh, tgt: Vec3, m: &Mind<impl crate::systems::tank::Ground>) -> bool {
+    if !m.hd.on || (!v.d.moving && v.hit.crest.covers(tgt.xz() - v.d.pos)) {
+        return false;
+    }
+    if v.hd_go && v.d.moving && m.now - v.hd_t < 8.0 {
+        return true;
+    }
+    if m.now - v.hd_t < m.hd.rethink {
+        return false;
+    }
+    v.hd_t = m.now;
+    v.hd_go = false;
+    let to = tgt.xz() - v.d.pos;
+    let hd = to.x.atan2(to.y);
+    let (rad, from) = (v.d.rad, v.d.pos);
+    let sp = crate::systems::hulldown::spot(m.nav, from, v.y, tgt, m.r.shallow, m.hd, |p| drive::fits(m.ground, m.r, p, p, hd, rad));
+    match sp {
+        Some(p) if p.distance(from) >= 1.2 => {
+            send(v, m.nav, m.w, p, m.now);
+            v.hd_go = true;
+            true
+        }
+        _ => false,
+    }
+}
+
+/// Two or three times a second each vehicle thinks (enemyThink, unitstep.js raiderThink for a hull). Its band's foe
+/// (or the tank it sees itself) is what it goes for, the one its gunner holds first:
+/// - a bike or a buggy circles it, a technical too when the raiders fight smart (`circle`, `circle_smart`);
+/// - an armoured truck drives at it and, at `truck_unload` or half its hit points, stops and lets its men down, then
+///   stands and fires (`carry`);
+/// - the scrap tank and the self-propelled gun keep their `standoff` (the gun backs off from a foe under half of it and
+///   does not move while it has a target), and there look for a hull-down spot;
+/// - any other with its gun on a foe within `foe_veh_band` of its reach holds, hull-down when a crest is near;
+/// - else it drives toward the foe to 12 m.
+///
+/// With no foe it goes on along its patrol. Each one standing still reads its crest (the hits it is hull-down from).
 #[allow(clippy::too_many_arguments)]
-pub fn think(time: Res<Time>, cfg: Res<GameConfig>, mut fleet: ResMut<Fleet>, battle: Option<Res<Battle>>, inf: Option<Res<Infantry>>, mission: Option<Res<Mission>>, content: Option<Res<Content>>, tanks: Query<&Tank>) {
-    let (Some(b), Some(inf), Some(m), Some(c)) = (battle, inf, mission, content) else { return };
+pub fn think(
+    time: Res<Time>,
+    cfg: Res<GameConfig>,
+    mut fleet: ResMut<Fleet>,
+    battle: Option<Res<Battle>>,
+    inf: Option<Res<Infantry>>,
+    mission: Option<Res<Mission>>,
+    content: Option<Res<Content>>,
+    (tanks, map, blockers): (Query<&Tank>, Option<Res<VoxelMap>>, Option<Res<Blockers>>),
+) {
+    let (Some(b), Some(inf), Some(m), Some(c), Some(map)) = (battle, inf, mission, content, map) else { return };
     if fleet.vehs.is_empty() || m.outcome != Outcome::Playing {
         return;
     }
@@ -460,11 +590,26 @@ pub fn think(time: Res<Time>, cfg: Res<GameConfig>, mut fleet: ResMut<Fleet>, ba
     let now = b.t;
     let (sight, eye) = (cfg.ai.sight_m, cfg.combat.eye_m);
     let w = ways(&c, &others(&fleet.vehs, tank.map(|t| (t, cfg.tank.half_length_m)), now, fleet.wreck_s));
+    let hd = fleet.hd.get_or_insert_with(|| HdRules::from_content(&c)).clone();
+    let Some(r) = fleet.rules.clone() else { return };
+    let (circle_r, unload_d, band_k, smart) = (rule(&c, "tactics", "circle_radius"), rule(&c, "horde", "truck_unload"), rule(&c, "tactics", "foe_veh_band"), rule(&c, "tactics", "smart_raiders") > 0.0);
+    let og = Over(&*map, blockers.as_deref());
+    let mind = Mind { nav: &inf.nav, ground: &og, r: &r, w: &w, hd: &hd, now };
     let defs = fleet.defs.clone();
+    let reach: Vec<f32> = (0..defs.len()).map(|k| fleet.weapons.get(k).and_then(|x| x.as_ref()).map_or(0.0, |x| x.range)).collect();
     let rolls: Vec<f32> = (0..fleet.vehs.len() * 2).map(|_| fleet.roll()).collect();
+    let mut unload = Vec::new();
     for (i, v) in fleet.vehs.iter_mut().enumerate() {
         if !v.hit.alive() {
             continue;
+        }
+        // its crest, read once where it stops (js hullDown: only standing still)
+        if v.d.moving {
+            v.crest_at = None;
+            v.hit.crest = Crest(0);
+        } else if v.crest_at.is_none_or(|p| p.distance(v.d.pos) > 0.3) {
+            v.crest_at = Some(v.d.pos);
+            v.hit.crest = Crest::at(&inf.nav, v.d.pos, v.y, &hd);
         }
         v.think -= dt;
         if v.think > 0.0 {
@@ -473,7 +618,7 @@ pub fn think(time: Res<Time>, cfg: Res<GameConfig>, mut fleet: ResMut<Fleet>, ba
         v.think = 0.35 + rolls[i * 2] * 0.15;
         let def = &defs[v.kind];
         // what its band knows; a vehicle on its own looks for itself (enemySpot)
-        let foe = match v.band.and_then(|bi| b.bands.get(bi)) {
+        let known = match v.band.and_then(|bi| b.bands.get(bi)) {
             Some(band) if band.state != BandState::Calm => band.contact.map(|c| c.at),
             Some(_) => None,
             None => {
@@ -484,15 +629,63 @@ pub fn think(time: Res<Time>, cfg: Res<GameConfig>, mut fleet: ResMut<Fleet>, ba
                 v.alert
             }
         };
-        if let Some(f) = foe {
-            let keep = if def.standoff > 0.0 { def.standoff } else { 12.0 };
-            let d = f.distance(v.d.pos);
-            if d > keep + 4.0 {
-                if v.d.pi >= v.d.path.len() || now - v.path_t > 2.0 {
-                    let to = v.d.pos + (f - v.d.pos) * ((d - keep * 0.85) / d);
-                    send(v, &inf.nav, &w, to, now);
+        // the one its gunner holds, else the one its band knows (`e.target || g.known`)
+        let held = v.foe.as_ref().and_then(|f| foe_at(f, tank, &inf));
+        if let Some(tgt) = held.or(known) {
+            let pos = v.d.pos;
+            let d = tgt.distance(pos).max(0.01);
+            let tgt3 = Vec3::new(tgt.x, ground(&inf.nav, tgt), tgt.y);
+            let repath = |v: &Veh, s: f32| v.d.pi >= v.d.path.len() || now - v.path_t > s;
+            if (def.has("circle") || (smart && def.has("circle_smart"))) && circle(v, tgt, circle_r, &mind) {
+                continue;
+            }
+            if def.has("carry") && !v.unloaded {
+                if d < unload_d || v.hit.hp < v.hit.max_hp * 0.5 {
+                    v.unloaded = true;
+                    v.d.path.clear();
+                    let q = v.band.and_then(|bi| b.bands.get(bi)).map_or(v.tier.clamp(1, 5), |bd| bd.quality);
+                    unload.push(Unload { at: pos - Vec2::new(v.d.heading.sin(), v.d.heading.cos()) * 3.5, foe: tgt, tier: v.tier, quality: q, truck: pos });
+                } else if repath(v, 2.0) {
+                    send(v, &inf.nav, &w, tgt, now);
                 }
-            } else if v.d.pi < v.d.path.len() && v.dest.is_some_and(|x| x.distance(f) > keep + 6.0) {
+                continue;
+            }
+            if def.standoff > 0.0 {
+                let spg = def.id == "r_spg";
+                if spg && d < def.standoff * 0.5 {
+                    // too close for a gun: it backs off
+                    if repath(v, 2.0) {
+                        send(v, &inf.nav, &w, pos + (pos - tgt) / d * 20.0, now);
+                    }
+                } else if d > def.standoff && !(spg && v.foe.is_some()) {
+                    if repath(v, 2.0) {
+                        send(v, &inf.nav, &w, pos + (tgt - pos) * ((d - def.standoff * 0.85) / d), now);
+                    }
+                } else if !seek_hull_down(v, tgt3, &mind) {
+                    v.d.path.clear();
+                }
+                continue;
+            }
+            if v.unloaded {
+                // an emptied truck stays and fires its gun
+                if v.foe.is_some() {
+                    v.d.path.clear();
+                }
+                continue;
+            }
+            if held.is_some() && d < reach[v.kind] * band_k {
+                // a hull holds at its gun's range, behind a crest when one is near
+                if !seek_hull_down(v, tgt3, &mind) {
+                    v.d.path.clear();
+                }
+                continue;
+            }
+            let keep = 12.0;
+            if d > keep + 4.0 {
+                if repath(v, 2.0) {
+                    send(v, &inf.nav, &w, pos + (tgt - pos) * ((d - keep * 0.85) / d), now);
+                }
+            } else if v.d.pi < v.d.path.len() && v.dest.is_some_and(|x| x.distance(tgt) > keep + 6.0) {
                 v.d.path.clear();
             }
             continue;
@@ -508,6 +701,52 @@ pub fn think(time: Res<Time>, cfg: Res<GameConfig>, mut fleet: ResMut<Fleet>, ba
                 send(v, &inf.nav, &w, wp, now);
             }
         }
+    }
+    fleet.unload.extend(unload);
+}
+
+/// The armoured trucks' men jump down behind them (`unloadTruck`): a band of `truck_men` already fighting, going for
+/// what the truck went for; the radio says so when the tank is within 80 m. The JS's trades (rifles, a rocket man, a
+/// machine gun or a flamethrower, a bomber) are not in the port yet: they come down as plain raiders.
+pub fn unload_trucks(cfg: Res<GameConfig>, mut fleet: ResMut<Fleet>, map: Option<Res<VoxelMap>>, inf: Option<ResMut<Infantry>>, battle: Option<ResMut<Battle>>, content: Option<Res<Content>>, tanks: Query<&Tank>) {
+    if fleet.unload.is_empty() {
+        return;
+    }
+    let (Some(map), Some(mut inf), Some(mut b), Some(c)) = (map, inf, battle, content) else { return };
+    let men = rule(&c, "horde", "truck_men").max(1.0) as usize;
+    let tank = tanks.single().ok().map(|t| t.pos);
+    for u in std::mem::take(&mut fleet.unload) {
+        let s = match inf.spawn_band(&map, &cfg.infantry, &cfg.role, &cfg.pathing, u.at, &cfg.enemy.role, men, cfg.enemy.hp, crate::systems::infantry::Side::Raider) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("rustline orda: gli uomini del camion non scendono, {e}");
+                continue;
+            }
+        };
+        b.add_band(&cfg.ai, s, men, u.quality, vec![u.at, u.foe]);
+        let now = b.t;
+        if let Some(band) = b.bands.last_mut() {
+            band.state = BandState::Engaged;
+            band.contact = Some(crate::systems::ai::Contact { at: u.foe, err_m: 0.0, t: now, seen: true });
+        }
+        println!("rustline orda: un camion (tier {}) scarica {men} uomini a {:.0} {:.0}", u.tier, u.at.x, u.at.y);
+        if tank.is_some_and(|t| t.distance(u.truck) < 80.0) {
+            b.say("Radio", "Un camion blindato scarica fanti!");
+        }
+    }
+}
+
+/// Our tank's hull-down (js/systems/hulldown.js, the director's "A, sì"): standing still (under 0.5 m/s) it reads the
+/// crest round it once where it stops; moving, it has none.
+pub fn tank_crest(content: Option<Res<Content>>, inf: Option<Res<Infantry>>, mut tc: ResMut<TankCrest>, tanks: Query<&Tank>) {
+    let (Some(c), Some(inf), Ok(t)) = (content, inf, tanks.single()) else { return };
+    let hd = &HdRules::from_content(&c);
+    if t.speed.abs() > 0.5 || !hd.on {
+        tc.crest = Crest(0);
+        tc.at = Vec2::NAN;
+    } else if tc.at.is_nan() || tc.at.distance(t.pos) >= 0.3 {
+        tc.at = t.pos;
+        tc.crest = Crest::at(&inf.nav, t.pos, t.y, hd);
     }
 }
 
@@ -634,7 +873,8 @@ impl Plugin for HordePlugin {
         }
         app.init_resource::<Fleet>()
             .init_resource::<fire::Volley>()
-            .add_systems(Update, (spawn_asked, think, drive_all, fire::aim_fire).chain().before(HitSet::Relay))
+            .init_resource::<TankCrest>()
+            .add_systems(Update, (spawn_asked, think, unload_trucks, drive_all, tank_crest, fire::aim_fire).chain().before(HitSet::Relay))
             .add_systems(FixedUpdate, fire::fly_rounds)
             .add_systems(Update, (hit::take_hits.in_set(HitSet::Take), hit::crush_props, view::sync, view::rounds).chain());
     }

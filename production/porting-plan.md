@@ -1209,6 +1209,34 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     l'imboscata nascosta che scatta, la scorta dietro; 2 su settore e punto di ritirata, 3 sulle righe del menu).
     Schermate `porting-fase6-ordini-menu.png` (il menu su un predone) e `porting-fase6-ordini-percorso.png` (una
     squadra al riparo col settore, l'altra in marcia sulle tappe) dalla corsa `--squad`.
+- **P15 (d): il cervello dei mezzi dell'Orda** (porting campagna, 2026-12-04; il direttore: "Sì, tutti e tre", A sì,
+  B come il JS). `src/horde/mod.rs` `think` da enemies.js `enemyThink`, tactics.js `circleTarget`, unitstep.js
+  `raiderThink`; `src/systems/hulldown.rs` da js/systems/hulldown.js. Il bersaglio è quello che il cannoniere tiene,
+  altrimenti quello che la banda conosce.
+  - **Girano**: moto e buggy (`circle`), la tecnica coi predoni furbi (`circle_smart`): un punto a `circle_radius`
+    (18 m) dal bersaglio, 0,8 rad di lato secondo il mezzo, nuovo ogni 3 s, mai in acqua bassa o contro un muro.
+  - **Il camion blindato** (`carry`) va dritto al bersaglio; a `truck_unload` (26 m) o sotto metà dei punti vita si
+    ferma e scendono `truck_men` (6, nuovo in data/) uomini 3,5 m dietro, una banda già in lotta sul suo bersaglio; la
+    radio "Un camion blindato scarica fanti!" col carro entro 80 m. Poi resta e spara. I mestieri del JS (lanciarazzi,
+    mitragliatrice o lanciafiamme, kamikaze) non ci sono ancora: scendono predoni normali.
+  - **A distanza**: carro rottame 26 m, semovente 60; il semovente arretra di 20 m da un nemico sotto metà distanza e
+    non si muove finché ha un bersaglio. Gli altri armati si fermano a `foe_veh_band` della gittata.
+  - **Scafo coperto**: alla sua distanza un mezzo cerca ogni `hd_rethink` s, entro `hd_seek`, il posto dietro una
+    cresta di `hd_min`-`hd_max` da cui il cannone (`hd_gun_h`) vede ancora il bersaglio, e ci va. Fermo, legge la
+    cresta per 16 direzioni (`Crest`, nel `Hittable`): un colpo allo scafo da quel lato prende la torretta, o
+    `hd_taken` senza torretta. Il nostro carro (A): fermo dietro una cresta, un colpo diretto dell'Orda da quel lato
+    fa `hd_taken`, e la radio lo dice una volta. B: i mezzi dell'Orda non investono i nostri, li spostano (già in (a)).
+  - **Scarti**: la cresta per 16 direzioni, non per la direzione esatta di ogni colpo; i fucili dei predoni sul carro
+    non guardano la cresta (passano da `land`, il loro danno sul carro è minimo).
+  - **Di passaggio**: le righe radio di ricognizione e intel chiamano le squadre col loro nome, non col posto
+    nell'elenco (dopo una banda scesa dal camion, "Squadra 9").
+  - **Prova**: `tests/horde_brain.rs`, 5 test su una piccola mappa di voxel con una sponda (il giro a 18 m, lo scarico
+    a 20 m con la banda nuova e la radio, il camion lontano che va, il semovente che arretra, il carro rottame che va
+    dietro la sponda dove il colpo prende la torretta e il camion senza torretta ne prende metà, il nostro carro che
+    ne prende metà e la radio una volta); i due sul danno visti fallire togliendo la regola. `--campaign` due volte con
+    `RUSTLINE_AUTO_COL=6 RUSTLINE_AUTO_FLEET=d`: `porting-orda-d-giro.png` (10 s, le moto girano),
+    `porting-orda-d-scarico.png` (22 s, il camion fermo e i suoi uomini), `porting-orda-d-dopo.png` (40 s). Lo scafo
+    coperto non è comparso nella corsa (i carri rottame lontani): solo nei test.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

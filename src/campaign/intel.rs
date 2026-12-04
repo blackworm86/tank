@@ -179,7 +179,7 @@ pub fn step(
     let (roles, icfg) = (&cfg.role, &cfg.infantry);
     let eyes: Vec<(Vec2, bool, String)> = std::iter::once((t.pos, false, "Radio".to_owned()))
         .chain(inf.squads.iter().enumerate().filter(|(s, q)| q.side == Side::Player && inf.in_radio(*s, t.pos, icfg)).flat_map(|(s, q)| {
-            q.soldiers.iter().filter(|x| x.alive()).map(move |x| (x.pos, roles.get(x.role).is_some_and(|r| r.id == "scout"), format!("Squadra {}", s + 1)))
+            q.soldiers.iter().filter(|x| x.alive()).map(move |x| (x.pos, roles.get(x.role).is_some_and(|r| r.id == "scout"), q.name.clone()))
         }))
         .collect();
     let (hear, scout_k) = (cat.r("world.intel_hear") as f32, cat.r("world.intel_scout_k") as f32);

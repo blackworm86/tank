@@ -2154,6 +2154,13 @@ max = 60
 step = 1
 desc = "how near the fight an armoured truck drops its men"
 
+["rules.horde.truck_men"]
+type = "int"
+min = 1
+max = 12
+step = 1
+desc = "how many men an armoured truck drops"
+
 ["rules.jobs.bld_acc"]
 type = "float"
 min = 1

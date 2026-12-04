@@ -48,12 +48,14 @@ pub struct Hittable {
     pub comps: Comps,
     /// When it was destroyed (fight seconds).
     pub dead_t: Option<f32>,
+    /// The bearings it stands hull-down toward (empty while it moves; P15 (d), js/systems/hulldown.js).
+    pub crest: crate::systems::hulldown::Crest,
 }
 
 impl Hittable {
     /// A whole one.
     pub fn new(id: u32, armour: &str, heavy: bool, hp: f32, rad: f32, top: f32) -> Self {
-        Self { id, armour: armour.to_owned(), heavy, hp, max_hp: hp, rad, top, comps: Comps::default(), dead_t: None }
+        Self { id, armour: armour.to_owned(), heavy, hp, max_hp: hp, rad, top, comps: Comps::default(), dead_t: None, crest: Default::default() }
     }
 
     /// Not destroyed.
@@ -322,10 +324,22 @@ pub fn hit_body(cx: &HitCtx, h: &mut Hittable, body: &Body, hit: &HitIn, now: f3
             (aim, aim - from, DType::Bullet, r.pen_bullet, 8.0, damage, Some(from.xz()))
         }
     };
-    let g = geom(body, aim, d, r.scale);
+    let mut g = geom(body, aim, d, r.scale);
+    // hull-down toward the shooter (js/armour.js armourGeom): the crest hides the hull, the turret takes the hit, or
+    // with no turret the hull takes `hd_taken` of it
+    let mut hd = false;
+    if let Some(src) = from
+        && !g.turret
+        && g.face != Face::Top
+        && h.crest.covers(src - body.at.xz())
+    {
+        let t = body.centre(true);
+        let tg = geom(body, t, t - Vec3::new(src.x, t.y, src.y), r.scale);
+        if body.plates.turret.is_some() && tg.turret { g = tg } else { hd = true }
+    }
     let mut rl = || roll();
     let s = strike(r, &g, dt, pen, cal, &mut rl);
-    let amt = dmg * r.dk(dt) * s.k;
+    let amt = dmg * r.dk(dt) * s.k * if hd { r.hd_taken } else { 1.0 };
     h.hp -= amt;
     let mut boom = false;
     if let Some(c) = s.comp
