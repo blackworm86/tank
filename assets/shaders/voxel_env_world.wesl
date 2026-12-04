@@ -47,7 +47,8 @@ struct VoxelParams {
     weather_b: vec4<f32>,   // ... each cell's variation (x), plaster flaking (y), dullness (z), foot texel in metres (w)
     brick_under: vec4<f32>, // the brick under flaked plaster, linear (rgb)
     dust: vec4<f32>,        // the dust on what faces up, linear (rgb)
-    soot: vec4<f32>,        // A4: how black a wall over scorched ground goes (x), the scorch texel in metres (y)
+    soot: vec4<f32>,        // A4: how black a wall over scorched ground goes (x), the scorch texel in metres (y);
+                            // snow on what is built (z, 1 in the lands that have it)
 };
 @group(3) @binding(0) var grid: texture_3d<u32>;   // one encoded cell a texel: tag in the top 2 bits
 @group(3) @binding(1) var atlas: texture_3d<u32>;  // bricks: material (r), damage (g)
@@ -396,6 +397,18 @@ const BURNT_K: f32 = 1.2;
 const SOOT_K: f32 = 1.6;
 const SOOT_M: f32 = 6.0;
 const SOOT_HIGH: f32 = 0.5;
+// Snow on what is built in the ice lands (js/view.js snowTop): what faces up goes to this white plus SNOW_K of its own
+// colour.
+const SNOW: vec3<f32> = vec3<f32>(0.62, 0.64, 0.68);
+const SNOW_K: f32 = 0.3;
+
+// Whether nothing solid stands 1, 2, 4 or 8 m over a voxel: the top of its column, where the snow lies (js/view.js
+// snowTop: the column's top voxel), not a sill or a brick course under the eaves.
+fn open_sky(v: vec3<i32>) -> bool {
+    let m = max(i32(round(1.0 / p.scale.x)), 1);
+    return !(solid_at(v + vec3<i32>(0, m, 0)) || solid_at(v + vec3<i32>(0, 2 * m, 0)) || solid_at(v + vec3<i32>(0, 4 * m, 0))
+        || solid_at(v + vec3<i32>(0, 8 * m, 0)));
+}
 
 // How burnt the ground is under a point, 0..1 (the scorch texture, a texel each soot.y metres).
 fn scorch_at(xz: vec2<f32>) -> f32 {
@@ -549,6 +562,9 @@ fn shade(ro: vec3<f32>, rd: vec3<f32>, h: Hit, frag_xy: vec2<f32>) -> vec3<f32> 
     // What is built weathers (V5); the branch follows the material the ray met.
     if (col.w > TAG_BUILT - 0.5) {
         c = weather(c, at_m, n, col.w - TAG_BUILT);
+        if (p.soot.z > 0.5 && n.y > 0.5 && open_sky(h.vox)) {
+            c = SNOW + c * SNOW_K;
+        }
     }
     return c * light;
 }

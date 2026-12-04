@@ -782,8 +782,9 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   - ogni struttura su una griglia fine di 25 cm, scritta nei voxel dopo le colonne: ogni struttura è una zona dei
     crolli, con fondazione e solai (`src/world/fine.rs`, `src/world/layout.rs`); 15 materiali nuovi in
     `config/game.toml` (ROAD, ADOBE, METAL, RUST, BAG, HAY, CLOTH, STRIPE, RAID, JUNK, GLASS, TYRE, ASPH, STEEL, PAVE).
-  - Non ancora portati: le cose che dipendono dalle strade (distributore, trappole, pali, binari: 9d), i props, i
-    fili, l'insediamento della fazione (campagna), la tinta B6 e la neve sui tetti. B8 ponti resta sospeso, guadi in 9d.
+  - Poi portati (giro dei "Non ancora", 2026-12-04): le cose lungo le strade e i guadi in 9d; i props e i fili in 9e;
+    la tinta B6 con la V5; la neve sui tetti (riga «La neve» più sotto). B8 ponti resta sospeso. L'insediamento
+    della fazione è della sessione campagna.
   - Prova: suite `fast` verde (test nuovi `tests/map_layout.rs`: siti, edifici e zone, stesso seme stessa mappa,
     nessun voxel costruito sospeso, solai nella zona), clippy pulito sui file nuovi. In release, a 192 m: 0,3-0,5 s di
     generazione e 46.500-49.700 mattoni su 65.536. A 224 m (forma valle): 63.600-71.700 mattoni, oltre la capacità
@@ -914,8 +915,12 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     leggeri (`src/presentation/trees_view.rs`): conifere, latifoglie e alberi secchi con i colori del bioma, con gli
     stessi hash del JS per specie, taglia e rotazione. Ogni pezzo porta `TreePart` con la sua cella, per le regole
     degli alberi (bloccano i veicoli, coprono, bruciano, cadono), che restano alla sessione principale.
-  - Non ancora portati: le regole delle pendenze `wgSlopes` (terrazze, pinnacoli, gradini: il rilievo del Rust resta
-    in metri decimali), il bordo M10 che sgombera le porte (fili, insegne, ciuffi e sassi: fase 9e).
+  - **Rimandato**: le regole delle pendenze `wgSlopes` (terrazze, pinnacoli, gradini). Il JS le applica al rilievo in
+    metri interi. Il rilievo del Rust è in metri decimali, quindi portarle cambierebbe le mappe e i loro test di
+    parità; meglio farlo quando il rilievo si potrà toccare liberamente.
+  - **M10, la soglia libera**: già garantita (verificato il 2026-12-04). Il JS sgombera porta e pavimento dopo aver
+    piantato tutto. Qui alberi, ciuffi, sassi e ostacoli evitano già l'impronta di ogni edificio più 1 m
+    (`keep_area`, `src/world/kit.rs:914`), che contiene la soglia.
   - Prova: suite `fast` verde (test nuovi in `tests/map_layout.rs`: la strada è continua dalla base alla fortezza,
     non sale più di 1 m per cella, i guadi si passano a piedi), clippy pulito sui file nuovi. Confronto col JS:
     distributori 3 su 40 mappe (JS 1 su 16), alberi 750-1.300 per mappa da 192 m (JS 950-2.900). Smoke su
@@ -1002,8 +1007,12 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     i cavalli di frisia. Ora hanno un piede di un metro nel terreno. La base di una zona resta dentro la zona.
   - Il vano scale che spunta sopra il tetto delle palazzine non è un difetto: è la testata della scala, un piano sopra
     il tetto, come nel JS (B4).
-  - Non ancora: l'invecchiamento delle superfici (A4/A7) è la V5 della sessione principale, nello shader dei voxel;
-    i props dei siti (campi, officina, uscita), schiacciati dal carro, nella nebbia; il terreno liscio con texture.
+  - Poi (2026-12-04): l'invecchiamento è nella V5, il relitto bruciato (A7) e la fuliggine (A4) qui sotto. Gli
+    ostacoli schiacciati dal carro sono in «Ostacoli fuori dai voxel». **Rimandati**:
+    - i props dei siti (campi, officina, uscita) sono della sessione campagna, che fa i siti;
+    - i props nella nebbia sono del renderer (sessione principale);
+    - il terreno liscio con texture è un'opzione del JS (`smoothLook`); il Rust disegna il terreno nei voxel
+      (ADR-0001), e una superficie liscia è un renderer a parte, da decidere dopo il porting.
   - Prova: suite `fast` verde (447 test; nuovi in `tests/map_layout.rs`: le tinte per edificio e le loro proprietà,
     lampioni e insegne della città sul loro voxel, i fili tenuti ai due capi e con la freccia, ciuffi e sassi su
     terreno asciutto, più fitti nella foresta che nel deserto), clippy pulito sui file toccati. Schermate
@@ -1096,9 +1105,8 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   - Misure (release, GTX 1080 Ti): città da 1 km, seme 1955, 1.666.724 mattoni (1,69 GiB), capacità e atlante
     2.083.430, generata in 13-15 s. Il gioco parte, disegna e gira; picco di memoria 6,3 GiB all'avvio (i mattoni,
     l'atlante costruito in RAM, la copia verso la GPU).
-  - Non ancora (porting-mappe): generazione sotto 5 s (km-2); il picco di 6,3 GB all'avvio, con l'atlante caricato
-    a fette di z con `write_texture` invece di costruirlo intero in RAM (la sessione principale lo ha passato a
-    porting-mappe, che ha le misure); città e villaggi nella misura giusta per 1 km (km-3, domanda di progetto).
+  - Poi (porting-mappe, 2026-12-04): l'atlante a fette (km-1b), la generazione in metà tempo e dietro la schermata
+    di caricamento (km-2, scelta «c» del direttore), città e villaggi a 1 km (km-3).
   - In coda alla sessione principale (renderer): il livello di dettaglio della vista da lontano (a 1 km il colpo
     d'occhio è puntinato).
   - Prova: suite `fast` verde (458 test; nuovi: `fit_capacity`, l'atlante che si allarga, e
@@ -1129,8 +1137,8 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     che si schiaccia sparisce sotto i cingoli.
   - Distrutto, toglie la sua impronta. Una carcassa resta annerita e bassa; gli altri lanciano detriti nel loro
     materiale e spariscono. Uno il cui voxel d'appoggio salta cade come distrutto.
-  - Non ancora: l'Orda contro gli ostacoli (la guida dei mezzi usa il suo terreno: `Over` è pronto per la
-    campagna); il fuoco su una carcassa distrutta.
+  - **Rimandati**: l'Orda contro gli ostacoli e il fuoco su una carcassa distrutta. La guida dei mezzi dell'Orda
+    usa il suo terreno e il fuoco è della sessione principale: `Over` è pronto per loro.
   - Prova: `tests/obstacles.rs` (una carcassa ferma carro e soldati finché un HE la brucia; il carro schiaccia una
     balla; un barile crivellato sparisce), test di `obstacles.rs` e di `stamp_holds`. Schermate
     `porting-mappe-ostacoli-*.png`; nella mappa i primi in vista con `RUSTLINE_CLOSEUPS=ostacolo:<id>[!]`.
@@ -1198,6 +1206,12 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   - **Prova**: 3 test unitari sulla mappa e un doctest. La corsa `--map` ha un primo piano `<zona>*`, che fa
     scoppiare dieci colpi lungo il piede sud-est della zona. La schermata `porting-mappe-a4-fuliggine.png` mostra la
     fattoria pulita a sinistra e bruciata a destra.
+- **La neve sui tetti** (2026-12-04, js/view.js `snowTop`): nelle terre con `snow` (il ghiaccio), una faccia
+  costruita che guarda in alto diventa bianca: 0,62/0,64/0,68 più 0,3 del suo colore, come nel JS. Va solo dove
+  sopra non c'è niente di solido a 1, 2, 4 e 8 m, cioè sulla cima della colonna come nel JS, non su un davanzale.
+  **Scarto**: il JS la mette solo sui voxel grossi; le strutture fini (le case) disegnano le loro celle senza neve.
+  Qui la neve va anche sui tetti delle case: il commento del JS dice «snow on the roofs». Schermata
+  `porting-mappe-neve-tetti.png` (ghiaccio, villaggi, seme 1955).
 - **P15 (c): i mezzi dell'Orda sparano** (porting campagna, 2026-12-04; il direttore: "Sì, tutto"). `src/horde/fire.rs`
   da unitstep.js `fire`, enemies.js `molotovFire`/`howitzerFire`, tank.js `launch`, combat.js `updateProjectiles`:
   ogni mezzo armato (`weapon.horde_*` in data/) sceglie il nemico più vicino che vede nella portata (il carro, i nostri
