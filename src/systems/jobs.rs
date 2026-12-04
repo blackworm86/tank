@@ -50,6 +50,10 @@ pub struct JobState {
     pub acc_b: f32,
     /// See `speed_b`.
     pub rate_b: f32,
+    /// A machine gunner: dug in (his nest is up, js `e.nest`), and the fight seconds since he stood still.
+    pub nest: bool,
+    /// See `nest`.
+    pub still_t: Option<f32>,
 }
 
 /// The progression's and the trades' numbers.
@@ -274,6 +278,31 @@ pub struct TradeRules {
     pub spec_max: usize,
     /// See `sniper_team`.
     pub mg_max: usize,
+    /// The anti-tank man's rocket: its blast (`weapon.bazooka.blast_m`) and speed (the Horde's `rpg_speed`).
+    pub at_blast: f32,
+    /// See `at_blast`.
+    pub at_speed: f32,
+    /// An engineer: seconds between sandbag rows; his grenade's wait, reach, damage and blast.
+    pub eng_build_time: f32,
+    /// See `eng_build_time`.
+    pub grenade_cd: f32,
+    /// See `eng_build_time`.
+    pub grenade_range: f32,
+    /// See `eng_build_time`.
+    pub grenade_damage: f32,
+    /// See `eng_build_time`.
+    pub grenade_blast: f32,
+    /// A machine gunner's nest: seconds still first, the crescent's half-angle (degrees) and distance, his time
+    /// between bursts in it.
+    pub nest_time: f32,
+    /// See `nest_time`.
+    pub nest_arc: f32,
+    /// See `nest_time`.
+    pub nest_radius: f32,
+    /// See `nest_time`.
+    pub nest_rate: f32,
+    /// An engineer in the squad: nest and sandbag time, x.
+    pub eng_nest_k: f32,
 }
 
 impl TradeRules {
@@ -301,6 +330,18 @@ impl TradeRules {
             sniper_team: j("sniper_team").max(1.0) as usize,
             spec_max: j("spec_max").max(1.0) as usize,
             mg_max: j("mg_max").max(1.0) as usize,
+            at_blast: c.entry("weapon", "bazooka").and_then(|e| e.num("blast_m")).unwrap_or(1.2) as f32,
+            at_speed: num(c, "horde", "rpg_speed").max(5.0),
+            eng_build_time: j("eng_build_time"),
+            grenade_cd: j("grenade_cd"),
+            grenade_range: j("grenade_range"),
+            grenade_damage: j("grenade_damage"),
+            grenade_blast: j("grenade_blast"),
+            nest_time: j("nest_time"),
+            nest_arc: j("nest_arc"),
+            nest_radius: j("nest_radius"),
+            nest_rate: j("nest_rate"),
+            eng_nest_k: j("eng_nest_k"),
         }
     }
 
@@ -481,6 +522,8 @@ type StepRes<'w> = (Option<ResMut<'w, Battle>>, Option<ResMut<'w, Infantry>>, Op
 /// engineers' repairs, as XP (js combat.js, fog.js, loadout.js `roleSkill`).
 #[allow(clippy::too_many_arguments)]
 fn jobs_step(
+    mut commands: Commands,
+    (hulls, map): (Option<Res<super::hittable::Hulls>>, Option<ResMut<crate::world::VoxelMap>>),
     time: Res<Time>,
     cfg: Res<GameConfig>,
     content: Option<Res<Content>>,
@@ -522,7 +565,9 @@ fn jobs_step(
         for m in q.soldiers.iter_mut() {
             let kind = kind_of(&cfg, m.role);
             let rank = m.job.rank;
-            (m.job.speed_b, m.job.acc_b, m.job.rate_b) = (r.rank_k(kind, rank, r.rank_speed) - 1.0, r.rank_k(kind, rank, r.rank_acc) - 1.0, (rank as f32 * r.rank_rate).min(0.9));
+            // in his nest a machine gunner fires faster (js unitstep.js:78, `nest_rate`)
+            let nest = if m.job.nest { jobs.trade.nest_rate } else { 1.0 };
+            (m.job.speed_b, m.job.acc_b, m.job.rate_b) = (r.rank_k(kind, rank, r.rank_speed) - 1.0, r.rank_k(kind, rank, r.rank_acc) - 1.0, (1.0 - (1.0 - (rank as f32 * r.rank_rate).min(0.9)) * nest).clamp(0.0, 0.95));
         }
     }
     // hits and kills (combat.js:53, :77)
@@ -594,6 +639,22 @@ fn jobs_step(
         jobs.spotted = sp;
         for (by, n) in give_to {
             give(&jobs, &cfg, &mut inf, Some(&mut b), &mut floats, by, n);
+        }
+    }
+    // the anti-tank men: a rocket at the nearest raiders' vehicle in reach they see (js unitstep.js `fire`, the
+    // bazooka; it flies as the heavy weapons' rounds do and bursts on the hull)
+    if let Some(hl) = hulls.as_deref() {
+        at_fire(&mut commands, &cfg, &jobs.trade, &mut inf, hl);
+    }
+    // the engineers' sandbags and grenades, the machine gunners' nests (loadout.js `engSkill`, `engGrenade`, `mgNest`)
+    if let Some(mut map) = map {
+        let built = dig_in(&mut commands, &cfg, &jobs.trade, &mut inf, &mut map, now);
+        for (by, at, nest) in built {
+            floats.0.push((at, if nest { "nido di mitragliatrice".into() } else { "sacchi di sabbia".into() }, 0xe0c890));
+            if !nest {
+                let n = jobs.rules.xp_build;
+                give(&jobs, &cfg, &mut inf, Some(&mut b), &mut floats, by, n);
+            }
         }
     }
     // the medics: heal the hurt round them out of their bag, and learn by it (loadout.js `medicSkill`)
@@ -687,6 +748,193 @@ fn jobs_step(
             give(&jobs, &cfg, &mut inf, None, &mut floats, (s, i), h * jobs.rules.xp_repair);
         }
     }
+}
+
+/// Each of our anti-tank men ready to fire, standing: a rocket at the nearest raiders' vehicle within his weapon's
+/// reach that he sees (the bazooka: `range_m`, `damage`, `interval_s` of his role, `blast_m`).
+fn at_fire(commands: &mut Commands, cfg: &GameConfig, tr: &TradeRules, inf: &mut Infantry, hl: &super::hittable::Hulls) {
+    let Some((role, w)) = cfg.role.iter().enumerate().find(|(_, r)| r.id == "at") else { return };
+    let Infantry { squads, nav, .. } = inf;
+    for q in squads.iter_mut().filter(|q| q.side == Side::Player) {
+        for m in q.soldiers.iter_mut().filter(|m| m.role == role && m.alive() && m.on_field() && m.cool <= 0.0 && !m.moving()) {
+            let eye = Vec3::new(m.pos.x, m.y + 1.5, m.pos.y);
+            let Some(t) = hl
+                .marks
+                .iter()
+                .filter(|k| k.id < super::hittable::PROP_BASE && k.pos.distance(m.pos) <= w.range_m)
+                .map(|k| Vec3::new(k.pos.x, k.y + k.aim, k.pos.y))
+                .filter(|&at| super::combat::sees(nav, eye, at))
+                .min_by(|a, b| a.distance_squared(eye).total_cmp(&b.distance_squared(eye)))
+            else {
+                continue;
+            };
+            let flight = (t.distance(eye) / tr.at_speed).max(0.1);
+            let from = eye + Vec3::Y * 0.1;
+            commands.spawn(super::heavy::HeavyRound {
+                pos: from,
+                vel: super::heavy::lob(from, t, flight, 3.0),
+                g: 3.0,
+                dmg: w.damage,
+                blast: tr.at_blast,
+                bld_k: 1.0,
+                from,
+                to: t,
+                life: flight + 2.0,
+                ground_k: 1.0,
+                column: false,
+                home: None,
+                turn: 0.0,
+            });
+            m.cool = w.rate_s * (1.0 - m.job.rate_b);
+        }
+    }
+}
+
+/// Sandbags in front of a man at `at` toward bearing `a` (`placeBags`): a row of three 1 m cells 1.4 m ahead (an
+/// engineer's), or a crescent of five on ±`arc` degrees `r` ahead (a machine gunner's nest), committed with `skip`
+/// boxes. A cell off the map, on
+/// his own feet, more than 1 m off his ground, already bagged or with a man on it is left. How many went down.
+#[allow(clippy::too_many_arguments)]
+pub fn place_bags(map: &mut crate::world::VoxelMap, bag: u8, at: Vec2, a: f32, crescent: Option<(f32, f32)>, men: &[Vec2], skip: usize) -> usize {
+    let g0 = map.height_at(at.x, at.y);
+    let mut cells: Vec<IVec2> = Vec::new();
+    if let Some((arc, r)) = crescent {
+        let arc = arc.to_radians();
+        for k in -2..=2 {
+            let b = a + arc * k as f32 / 2.0;
+            cells.push(IVec2::new((at.x + b.sin() * r).floor() as i32, (at.y + b.cos() * r).floor() as i32));
+        }
+    } else {
+        let (fx, fz) = (a.sin(), a.cos());
+        for s in [-1.0f32, 0.0, 1.0] {
+            cells.push(IVec2::new((at.x + fx * 1.4 + fz * s).floor() as i32, (at.y + fz * 1.4 - fx * s).floor() as i32));
+        }
+    }
+    let vm = map.voxel_m;
+    let k = (1.0 / vm).round().max(1.0) as i32;
+    let side = map.side_m();
+    let own = IVec2::new(at.x.floor() as i32, at.y.floor() as i32);
+    let mut done: Vec<IVec2> = Vec::new();
+    let mut n = 0;
+    for c in cells {
+        if done.contains(&c) || c == own || c.x < 0 || c.y < 0 || c.x as f32 >= side || c.y as f32 >= side {
+            continue;
+        }
+        done.push(c);
+        let g = map.height_at(c.x as f32 + 0.5, c.y as f32 + 0.5);
+        let gy = (g / vm).round() as i32;
+        let under = map.world.get(c.x * k + k / 2, gy - 1, c.y * k + k / 2).0;
+        if (g - g0).abs() > 1.0 || under == bag || men.iter().any(|p| p.floor().as_ivec2() == c) {
+            continue;
+        }
+        for y in gy..gy + k {
+            for z in c.y * k..(c.y + 1) * k {
+                for x in c.x * k..(c.x + 1) * k {
+                    let _ = map.world.set(x, y, z, bag, 0);
+                }
+            }
+        }
+        n += 1;
+    }
+    if n > 0 {
+        map.world.commit(skip);
+    }
+    n
+}
+
+/// The engineers and machine gunners dig in, the engineers throw their grenades: (who, where, a nest) for each work
+/// put up.
+fn dig_in(commands: &mut Commands, cfg: &GameConfig, tr: &TradeRules, inf: &mut Infantry, map: &mut crate::world::VoxelMap, now: f32) -> Vec<((usize, usize), Vec3, bool)> {
+    let Some(bag) = map.materials.id_of("BAG") else { return Vec::new() };
+    let men: Vec<Vec2> = inf.squads.iter().flat_map(|q| q.soldiers.iter()).filter(|m| m.alive()).map(|m| m.pos).collect();
+    let raiders: Vec<(Vec2, Vec3, bool)> = inf
+        .squads
+        .iter()
+        .filter(|q| q.side == Side::Raider)
+        .flat_map(|q| q.soldiers.iter())
+        .filter(|m| m.alive() && m.on_field())
+        .map(|m| (m.pos, Vec3::new(m.pos.x, m.y + 1.2, m.pos.y), m.held.is_some()))
+        .collect();
+    let mut out = Vec::new();
+    let Infantry { squads, nav, .. } = inf;
+    for (s, q) in squads.iter_mut().enumerate().filter(|(_, q)| q.side == Side::Player) {
+        let holding = !q.soldiers.iter().any(|o| o.alive() && o.moving());
+        let eng_in = q.soldiers.iter().any(|o| o.alive() && cfg.role.get(o.role).is_some_and(|r| r.id == "eng"));
+        let build_k = if eng_in { tr.eng_nest_k.max(0.1) } else { 1.0 };
+        for (i, m) in q.soldiers.iter_mut().enumerate() {
+            let kind = cfg.role.get(m.role).map_or("", |r| r.id.as_str());
+            if !m.alive() || !m.on_field() || m.held.is_some() || !(kind == "eng" || kind == "mg") {
+                continue;
+            }
+            let eye = Vec3::new(m.pos.x, m.y + 1.5, m.pos.y);
+            let reach = cfg.role.get(m.role).map_or(25.0, |r| r.range_m) + 6.0;
+            // the threat he faces: the nearest raider in reach he sees
+            let threat = raiders
+                .iter()
+                .filter(|(p, ..)| p.distance(m.pos) <= reach)
+                .filter(|(_, at, _)| super::combat::sees(nav, eye, *at))
+                .min_by(|a, b| a.0.distance_squared(m.pos).total_cmp(&b.0.distance_squared(m.pos)))
+                .map(|r| r.0);
+            if kind == "eng" {
+                // a grenade at the nearest raider within its reach he sees or who holds a building (`engGrenade`)
+                if now - m.job.nade_t >= tr.grenade_cd
+                    && let Some((p, at, _)) = raiders
+                        .iter()
+                        .filter(|(p, ..)| (9.0..tr.grenade_range * tr.grenade_range).contains(&p.distance_squared(m.pos)))
+                        .filter(|(_, at, held)| *held || super::combat::sees(nav, eye, *at))
+                        .min_by(|a, b| a.0.distance_squared(m.pos).total_cmp(&b.0.distance_squared(m.pos)))
+                {
+                    m.job.nade_t = now;
+                    let d = p.distance(m.pos);
+                    let from = Vec3::new(m.pos.x, m.y + 1.7, m.pos.y);
+                    let to = Vec3::new(p.x, at.y - 0.6, p.y);
+                    let flight = 0.6 + d / 16.0;
+                    commands.spawn(super::heavy::HeavyRound {
+                        pos: from,
+                        vel: super::heavy::lob(from, to, flight, 14.0),
+                        g: 14.0,
+                        dmg: tr.grenade_damage,
+                        blast: tr.grenade_blast,
+                        bld_k: 0.3,
+                        from,
+                        to,
+                        life: flight + 2.0,
+                        ground_k: 0.5,
+                        column: false,
+                        home: None,
+                        turn: 0.0,
+                    });
+                }
+                // standing, without solid cover, a threat in front and the squad holding: a row of sandbags
+                if !m.moving() && m.cover < 2 && holding && now - m.job.build_t >= tr.eng_build_time * build_k
+                    && let Some(t) = threat
+                {
+                    m.job.build_t = now;
+                    let a = (t.x - m.pos.x).atan2(t.y - m.pos.y);
+                    if place_bags(map, bag, m.pos, a, None, &men, cfg.world.skip_boxes_per_commit) > 0 {
+                        out.push(((s, i), Vec3::new(m.pos.x, m.y + 2.2, m.pos.y), false));
+                    }
+                }
+            } else {
+                // the machine gunner's nest: still for nest_time, facing a threat (`mgNest`)
+                if m.moving() {
+                    (m.job.nest, m.job.still_t) = (false, Some(now));
+                    continue;
+                }
+                if m.job.nest {
+                    continue;
+                }
+                let still = *m.job.still_t.get_or_insert(now);
+                if let Some(t) = threat.filter(|_| now - still >= tr.nest_time * build_k) {
+                    m.job.nest = true;
+                    let a = (t.x - m.pos.x).atan2(t.y - m.pos.y);
+                    place_bags(map, bag, m.pos, a, Some((tr.nest_arc, tr.nest_radius)), &men, cfg.world.skip_boxes_per_commit);
+                    out.push(((s, i), Vec3::new(m.pos.x, m.y + 2.2, m.pos.y), true));
+                }
+            }
+        }
+    }
+    out
 }
 
 /// How far past the engineer's reach the command tank's hull stands from its middle, metres (js `v.rad`).
@@ -817,6 +1065,34 @@ mod tests {
     }
 
     #[test]
+    fn an_anti_tank_man_fires_a_rocket_at_a_raiders_vehicle_in_reach_and_waits() {
+        use crate::systems::{
+            heavy::HeavyRound,
+            hittable::{Hulls, Mark},
+            infantry::{Soldier, Squad},
+        };
+        use bevy::ecs::system::RunSystemOnce;
+        let cfg = crate::config::GameConfig::load(std::path::Path::new("config/game.toml")).unwrap();
+        let at = cfg.role.iter().position(|r| r.id == "at").unwrap();
+        let tr = TradeRules { at_blast: 1.2, at_speed: 26.0, ..Default::default() };
+        let inf = Infantry { squads: vec![Squad::new(Side::Player, vec![Soldier::new(at, Vec2::new(10.0, 10.0), 0.0, 0.0, 30.0)])], nav: crate::systems::pathing::NavGrid::flat(80, 1.0), selected: None, links: Default::default() };
+        let mark = |id: u32, x: f32| Mark { id, pos: Vec2::new(x, 10.0), y: 0.0, rad: 1.5, top: 2.0, aim: 1.0, moving: false };
+        let mut hl = Hulls::default();
+        hl.marks = vec![mark(super::super::hittable::PROP_BASE + 1, 15.0), mark(3, 30.0), mark(4, 70.0)];
+        let mut w = World::new();
+        w.insert_resource(inf);
+        w.insert_resource(hl);
+        let f = move |mut c: Commands, mut inf: ResMut<Infantry>, hl: Res<Hulls>| at_fire(&mut c, &cfg, &tr, &mut inf, &hl);
+        w.run_system_once(f.clone()).unwrap();
+        let rounds: Vec<HeavyRound> = w.query::<&HeavyRound>().iter(&w).cloned().collect();
+        assert_eq!(rounds.len(), 1, "one rocket, at the vehicle within reach, not the barrel");
+        assert!((rounds[0].to.x - 30.0).abs() < 1e-3);
+        assert!(w.resource::<Infantry>().squads[0].soldiers[0].cool > 5.0, "then he reloads");
+        w.run_system_once(f).unwrap();
+        assert_eq!(w.query::<&HeavyRound>().iter(&w).count(), 1, "not again while he reloads");
+    }
+
+    #[test]
     fn the_rules_read_from_data_match_the_js() {
         let (c, _) = crate::content::data::load(std::path::Path::new("data")).unwrap();
         let r = JobRules::from_content(&c);
@@ -824,5 +1100,30 @@ mod tests {
         assert_eq!(r.options("recruit", 1).len(), 4);
         assert_eq!(r.stage("at"), Some(2));
         assert!(r.xp_keep && r.spec_level == 2);
+    }
+
+    #[test]
+    fn an_engineer_lays_a_row_of_sandbags_ahead_once_and_never_on_his_own_feet() {
+        let cfg = crate::config::GameConfig::load(std::path::Path::new("config/game.toml")).unwrap();
+        let mut map = crate::world::generate_map(&cfg, 1955).unwrap();
+        let bag = map.materials.id_of("BAG").expect("sandbags are a material");
+        // a flat spot: where the ground 3 m around lies within 0.5 m
+        let side = map.side_m();
+        let at = (8..side as i32 - 8)
+            .flat_map(|z| (8..side as i32 - 8).map(move |x| Vec2::new(x as f32 + 0.5, z as f32 + 0.5)))
+            .find(|p| {
+                let g = map.height_at(p.x, p.y);
+                (-3..=3).all(|dz| (-3..=3).all(|dx| (map.height_at(p.x + dx as f32, p.y + dz as f32) - g).abs() < 0.5))
+            })
+            .expect("a flat spot");
+        let g0 = map.height_at(at.x + 0.0, at.y + 1.4);
+        assert_eq!(place_bags(&mut map, bag, at, 0.0, None, &[at], 1), 3);
+        assert!(map.height_at(at.x, at.y + 1.4) >= g0 + 0.9, "a metre of bags stands ahead");
+        assert!((map.height_at(at.x, at.y) - map.height_at(at.x - 3.0, at.y)).abs() < 0.5, "his own cell is left");
+        assert_eq!(place_bags(&mut map, bag, at, 0.0, None, &[at], 1), 0, "a row already there is not doubled");
+        // a nest: five on the crescent, a man standing on one of its cells keeps it free
+        let at2 = at + Vec2::new(0.0, -4.0);
+        let man = at2 + Vec2::new(0.0, -2.0);
+        assert_eq!(place_bags(&mut map, bag, at2, std::f32::consts::PI, Some((75.0, 2.0)), &[man], 1), 4);
     }
 }
