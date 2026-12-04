@@ -22,6 +22,7 @@ pub mod plot;
 pub mod noise;
 pub mod relief;
 pub mod roads;
+pub mod scorch;
 pub mod settle;
 pub mod sites;
 pub mod statics;

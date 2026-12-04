@@ -47,11 +47,13 @@ struct VoxelParams {
     weather_b: vec4<f32>,   // ... each cell's variation (x), plaster flaking (y), dullness (z), foot texel in metres (w)
     brick_under: vec4<f32>, // the brick under flaked plaster, linear (rgb)
     dust: vec4<f32>,        // the dust on what faces up, linear (rgb)
+    soot: vec4<f32>,        // A4: how black a wall over scorched ground goes (x), the scorch texel in metres (y)
 };
 @group(3) @binding(0) var grid: texture_3d<u32>;   // one encoded cell a texel: tag in the top 2 bits
 @group(3) @binding(1) var atlas: texture_3d<u32>;  // bricks: material (r), damage (g)
 @group(3) @binding(2) var<uniform> p: VoxelParams;
 @group(3) @binding(3) var foot: texture_2d<f32>;   // where the foot of what is built stands, metres (V5)
+@group(3) @binding(4) var scorch: texture_2d<f32>; // how burnt the ground is, 0..1 (A4, js/world.js world.scorch)
 
 struct FragIn {
     @builtin(position) frag_coord: vec4<f32>,
@@ -385,6 +387,23 @@ fn foot_at(xz: vec2<f32>) -> f32 {
     return textureLoad(foot, t, 0).r;
 }
 
+// Scorched ground (A4): the ground's tops go towards this burnt black, by up to BURNT_MAX, BURNT_K a unit of scorch
+// (js/ground.js); a wall over it blackens by struct_soot × SOOT_K a unit, half as much from SOOT_M over its foot up
+// (js/structs.js meshStruct).
+const BURNT: vec3<f32> = vec3<f32>(0.05, 0.045, 0.04);
+const BURNT_MAX: f32 = 0.75;
+const BURNT_K: f32 = 1.2;
+const SOOT_K: f32 = 1.6;
+const SOOT_M: f32 = 6.0;
+const SOOT_HIGH: f32 = 0.5;
+
+// How burnt the ground is under a point, 0..1 (the scorch texture, a texel each soot.y metres).
+fn scorch_at(xz: vec2<f32>) -> f32 {
+    let size = vec2<i32>(textureDimensions(scorch));
+    let t = clamp(vec2<i32>(floor(xz / p.soot.y)), vec2<i32>(0), size - vec2<i32>(1));
+    return textureLoad(scorch, t, 0).r;
+}
+
 // Everything built is old: from where the point is in the world and what it is made of (m, the JS fine material),
 // each 25 cm cell a little lighter or darker, a dull dirty palette, plaster flaking off to the brick, metal rusting in
 // patches with orange runs, wood gone silver-grey, tiles mismatched, dark streaks down the walls, dust on what faces
@@ -430,6 +449,11 @@ fn weather(c_in: vec3<f32>, at: vec3<f32>, n: vec3<f32>, m: f32) -> vec3<f32> {
     // Damp and dirt at the foot; broad stains.
     col *= 1.0 - p.weather.w * (1.0 - smoothstep(0.0, GRIME_M, above)) * (GRIME_BASE + (1.0 - GRIME_BASE) * mid);
     col *= 1.0 - wear * STAIN_K * smoothstep(STAIN_LO, STAIN_HI, big);
+    // Soot (A4): a face over scorched ground goes black, more near the ground.
+    let sc = scorch_at(q.xz);
+    let soot = min(p.soot.x, sc * p.soot.x * SOOT_K);
+    let low = 1.0 - min(1.0, max(above, 0.0) / SOOT_M) * SOOT_HIGH;
+    col *= 1.0 - soot * low;
     return col;
 }
 
@@ -518,6 +542,10 @@ fn shade(ro: vec3<f32>, rd: vec3<f32>, h: Hit, frag_xy: vec2<f32>) -> vec3<f32> 
     let col = p.palette[h.mat];
     let crack = 1.0 - CRACK_DARKEN * f32(h.dmg) / 255.0;
     var c = col.rgb * face_shade(h, n, abs(col.w - TAG_NATURAL) < 0.5) * crack;
+    // Scorched ground (A4): its tops go towards a burnt black.
+    if (abs(col.w - TAG_NATURAL) < 0.5 && n.y > 0.5) {
+        c = mix(c, BURNT, min(BURNT_MAX, scorch_at(at_m.xz) * BURNT_K));
+    }
     // What is built weathers (V5); the branch follows the material the ray met.
     if (col.w > TAG_BUILT - 0.5) {
         c = weather(c, at_m, n, col.w - TAG_BUILT);
