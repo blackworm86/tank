@@ -185,6 +185,8 @@ fn dist_t(pts: &Line, x: f64, z: f64) -> (f64, f64) {
 }
 
 /// A meandering line from a to b: a long bend, a shorter one on it, and noise (js/land.js `wgWater`, `poly`).
+// The JS's own 6.28, not TAU: the phases, and so the maps, stay the JS's.
+#[allow(clippy::approx_constant)]
 fn meander(rng: &mut LandRng, a: [f64; 2], b: [f64; 2], wig: f64, freq: f64, s: i32, n: usize) -> Line {
     let l = (b[0] - a[0]).hypot(b[1] - a[1]);
     let (px, pz) = (-(b[1] - a[1]) / l, (b[0] - a[0]) / l);
@@ -338,6 +340,7 @@ fn build(base: &ReliefCfg, seed: u32, pick: Option<(&MapPick, &MapCfg)>) -> Reli
             if let Some((x, z, hb)) = best {
                 let r = 6.0 + rng.next_f64() * 7.0;
                 let e = 0.7 + rng.next_f64() * 0.6;
+                #[allow(clippy::approx_constant)] // the JS's own 3.14, not PI: the lakes stay the JS's
                 let a = rng.next_f64() * 3.14;
                 lakes.push(Lake { x, z, r, s: ns + 300 + k, e, a, hb });
             }
