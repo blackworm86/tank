@@ -1157,6 +1157,31 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     l'erosione (450.000 gocce in fila) e lo stampo degli edifici (54 milioni di voxel, 3,4 s, ognuno si appoggia ai
     precedenti). Scendere sotto 5 s chiede di cambiare queste sequenze, e quindi le mappe rispetto al JS: domanda
     per il direttore.
+- **km-2, la schermata di caricamento** (2026-12-04, sessione "porting-mappe"; il direttore: "c", mappe identiche al
+  JS e una schermata di caricamento):
+  - Una mappa con il lato da `[world] background_from_m` (400 m) in su si genera in un thread. La finestra intanto
+    disegna «Generazione della mappa»: le 8 fasi (fatte in verde, quella in corso in oro, le altre in grigio), una
+    barra e i secondi. Il file è `src/presentation/loading_view.rs`.
+  - Ciò che sta sulla mappa (la vista dei voxel, gli alberi, i props, il carro, la distruzione) parte nello
+    schedule `MapReady` quando la mappa c'è. Con una mappa piccola gira nel primo frame come prima. Durante il
+    caricamento i sistemi che chiedono `Res<VoxelMap>` saltano il frame (l'handler di errore è `ignore`, poi torna
+    quello di prima).
+  - L'ultima fase, «Preparazione del campo», resta a schermo mentre `MapReady` lavora. Su una città da 1 km sono
+    9,3 s: spawn_world_view 4,8, start_destruction 3,4 (della sessione principale) e i ciuffi 1,0 (ora in
+    parallelo).
+  - La corsa `--map` conta i tempi da quando la mappa c'è, e fotografa la schermata (`porting-mappe-caricamento.png`).
+- **km-3, città e villaggi a 1 km** (2026-12-04, regola del direttore: le misure del JS, nessun progetto nuovo). Il
+  JS fa sempre 3 villaggi e 2 cascine, 6 cascine in `rural`, 4 baracche in `wild`, e rovine, rocce e relitti in
+  numero fisso, a qualunque lato. La città copre già ogni mappa con i suoi quartieri a rumore. Regola scelta, la più
+  semplice: ognuno resta grande come nel JS e il numero cresce con l'area, per `(lato / layout_ref_m)²` con
+  `layout_ref_m` = 192 (`data/base/rules/world.toml`). Così la densità è quella del JS. A 192 m il fattore è 1 e non
+  cambia nulla. Una mappa `villages` da 1 km: 138 luoghi, 83 rovine, 680 edifici abitabili
+  (`porting-mappe-km3-villaggi-1km.png`).
+- **A7, il relitto bruciato** (2026-12-04): il JS annerisce a chiazze le facce di un relitto (`S.burnt` 0,45-0,95,
+  `k *= 1 - burnt × (0,35 + 0,65 × hash)`, l'unico punto dove lo usa). Qui il relitto è un modello: ogni faccia del
+  modello prende quel fattore, con 8 gradi di bruciatura (`Prop::variant`). Correzione di parità: il Rust non
+  faceva l'ultima estrazione di `fineCar` (quella di `S.burnt`), quindi dopo il primo relitto il resto della mappa
+  estraeva diverso dal JS. Ora la fa. Schermata `porting-mappe-a7-relitto-bruciato.png`.
 - **P15 (c): i mezzi dell'Orda sparano** (porting campagna, 2026-12-04; il direttore: "Sì, tutto"). `src/horde/fire.rs`
   da unitstep.js `fire`, enemies.js `molotovFire`/`howitzerFire`, tank.js `launch`, combat.js `updateProjectiles`:
   ogni mezzo armato (`weapon.horde_*` in data/) sceglie il nemico più vicino che vede nella portata (il carro, i nostri

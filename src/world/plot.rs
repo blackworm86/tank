@@ -118,6 +118,9 @@ pub struct BuildCfg {
     pub stone_density: f64,
     /// 9e (B7): the share of a city's street lamps still standing.
     pub lamp_share: f64,
+    /// km-3: the map side (metres) the JS's counts of villages, farmsteads, huts, ruins, rocks and wrecks are for; a
+    /// bigger map has as many more as its area holds (the same density), each the JS's size.
+    pub layout_ref_m: f64,
     /// 9e (B6): each building's wall material in its own shade (1) or all alike (0).
     pub building_tint: f64,
     /// 9e (B6): the shades of plaster, brick, concrete and mud a building is drawn from (js/structs.js `TINTS`),
@@ -307,7 +310,7 @@ pub struct Prop {
     pub size: [f64; 3],
     /// The fine material it is made of where its colour is a material's (a wreck's body), 0 for none.
     pub fm: u8,
-    /// A kind's variant (a dumpster's lid: 0 down, 1 up, 2 gone).
+    /// A kind's variant (a dumpster's lid: 0 down, 1 up, 2 gone; a wreck's burning, [`WRECK_BURNT_STEPS`] steps).
     pub variant: u8,
 }
 

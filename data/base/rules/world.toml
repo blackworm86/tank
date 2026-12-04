@@ -194,6 +194,7 @@ shop_share = 0.4  # B2: the share of row houses (and masonry flats) with a shop 
 asph_broken = 0.2  # B7: how much of a city street's asphalt is broken to the gravel (a noise threshold)
 pave_broken = 0.06  # B1: the share of a sidewalk's slabs gone
 lamp_share = 0.6  # B7: the share of a city's street lamps still standing
+layout_ref_m = 192  # km-3: the map side the JS's counts of villages, farmsteads, huts, ruins, rocks and wrecks are for (config.js map_size); a bigger map gets as many more as its area holds
 dumpster_share = 0.45  # B7: the chance of each of a city lot's two dumpsters
 plot_margin = 2  # B1: metres of yard between a village house and its plot's wall or fence (0: no plots)
 bell_h = 13  # B2: a village bell tower's height to its cornice (the roof and cross over it)

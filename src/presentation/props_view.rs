@@ -29,7 +29,7 @@ use crate::{
         obstacles::{Dies, Obstacle, ObstaclesPlugin, end_now, obstacle_for},
     },
     world::{
-        MapLand, VoxelMap, WorldSet,
+        MapLand, MapReady, VoxelMap,
         fine::FineIds,
         noise::hash2,
         plot::{Prop, PropKind, Wire},
@@ -156,7 +156,18 @@ pub fn model(k: PropKind, variant: u8) -> Mesh {
         else {
             continue;
         };
-        col.extend(std::iter::repeat_n(lin(hex), p.len()));
+        if k == PropKind::Wreck && hex == 0xffffff {
+            // A7 (js structs.js meshStruct): each face blackened by burnt × (0.35 + 0.65 × its hash)
+            let b = crate::world::kit::wreck_burnt(variant);
+            let part = col.len() as i32;
+            col.extend((0..p.len()).map(|i| {
+                let f = 1.0 - b * (0.35 + 0.65 * hash2(part * 5 + (i / 6) as i32, part * 3, 31) as f32);
+                let c = lin(hex);
+                [c[0] * f, c[1] * f, c[2] * f, 1.0]
+            }));
+        } else {
+            col.extend(std::iter::repeat_n(lin(hex), p.len()));
+        }
         pos.extend_from_slice(p);
         nor.extend_from_slice(n);
     }
@@ -263,7 +274,7 @@ impl Plugin for PropsViewPlugin {
         if !app.is_plugin_added::<ObstaclesPlugin>() {
             app.add_plugins(ObstaclesPlugin);
         }
-        app.add_systems(Startup, (spawn_props, spawn_wires).after(WorldSet::Generate)).add_systems(Update, (drop_props, burn_wrecks));
+        app.add_systems(MapReady, (spawn_props, spawn_wires)).add_systems(Update, (drop_props, burn_wrecks));
     }
 }
 

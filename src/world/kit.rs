@@ -88,7 +88,23 @@ pub fn fine_car(p: &mut Plot, x: i32, z: i32, g: i32, ax: bool, body: u8) {
     w.yaw = if ax { 0.0 } else { PI / 2.0 };
     w.size = [4.0, 1.75, 2.0];
     w.fm = body;
+    // A7: burnt out, blackened in patches (the JS's last draw of fineCar, so the rest of the map draws as the JS's)
+    let burnt = 0.45 + p.r() * 0.5;
+    w.variant = wreck_burnt_step(burnt);
     p.props.push(w);
+}
+
+/// A7: a wreck's burning (js `S.burnt`, 0.45-0.95) as one of [`WRECK_BURNT_STEPS`] steps, its model's variant.
+pub fn wreck_burnt_step(burnt: f64) -> u8 {
+    (((burnt - 0.45) / 0.5).clamp(0.0, 1.0) * f64::from(WRECK_BURNT_STEPS - 1)).round() as u8
+}
+
+/// A7: the steps a wreck's burning is drawn in (one model each).
+pub const WRECK_BURNT_STEPS: u8 = 8;
+
+/// A7: the burning of step `v` ([`wreck_burnt_step`]).
+pub fn wreck_burnt(v: u8) -> f32 {
+    0.45 + 0.5 * f32::from(v.min(WRECK_BURNT_STEPS - 1)) / f32::from(WRECK_BURNT_STEPS - 1)
 }
 
 /// A farmhouse: plastered walls, a tiled pitched roof with a chimney.
@@ -1262,6 +1278,9 @@ pub struct Scatter<'s> {
     pub rocks: i32,
     /// Wrecks.
     pub wrecks: i32,
+    /// km-3: how many times the JS's map the map's area is (at least 1): the layout's villages, farmsteads and huts
+    /// come that many times over.
+    pub area_k: f64,
     /// The biome's hut is adobe (the desert's) rather than a tin shack.
     pub adobe: bool,
     /// The map's noise seed.
@@ -1295,23 +1314,24 @@ pub struct Made {
 /// (js/biomes.js `buildLayout` and js/world.js `wgScatter`, without what needs the roads).
 pub fn build_layout(p: &mut Plot, sc: Scatter) -> Made {
     let mut made = Made::default();
+    let times = |n: i32| (f64::from(n) * sc.area_k).round() as i32;
     match sc.layout {
         "rural" => {
-            for _ in 0..6 {
+            for _ in 0..times(6) {
                 made.places += u32::from(farmstead(p));
             }
         }
         "villages" => {
-            for _ in 0..3 {
+            for _ in 0..times(3) {
                 made.places += u32::from(village(p));
             }
-            for _ in 0..2 {
+            for _ in 0..times(2) {
                 made.places += u32::from(farmstead(p));
             }
         }
         "city" => made.places += city_grid(p, sc.ns),
         _ => {
-            for _ in 0..4 {
+            for _ in 0..times(4) {
                 let a = p.find_area(6, 6, Find { score: Score::Hut, ..Default::default() });
                 let face = [p.r() - 0.5, p.r() - 0.5];
                 let adobe = sc.adobe;

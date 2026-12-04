@@ -63,11 +63,15 @@ pub fn plan(land: &mut Relief, b: &BuildCfg, seed: u32, sites_in: Vec<Site>, roa
     sites::build_all(&mut p, false);
     let layout = spec.layout.as_ref().map_or("wild", |l| l.id.as_str());
     let (ruins_k, rocks_k) = spec.layout.as_ref().map_or((1.0, 1.0), |l| (l.ruins_k, l.rocks_k));
+    // km-3: a map bigger than the JS's holds as many more of each as its area does (the city's districts already cover
+    // any map, by their noise)
+    let area_k = if b.layout_ref_m > 0.0 { (f64::from(p.n) / b.layout_ref_m).powi(2).max(1.0) } else { 1.0 };
     let sc = Scatter {
         layout,
-        ruins: (b.ruin_count * ruins_k).round() as i32,
-        rocks: (b.rock_count * rocks_k).round() as i32,
-        wrecks: 9,
+        ruins: (b.ruin_count * ruins_k * area_k).round() as i32,
+        rocks: (b.rock_count * rocks_k * area_k).round() as i32,
+        wrecks: (9.0 * area_k).round() as i32,
+        area_k,
         adobe: spec.biome.as_ref().is_some_and(|b| b.adobe_hut),
         ns,
         road_main: &roads.main,
