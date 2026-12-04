@@ -143,12 +143,8 @@ const HOW_GROUND_K: f32 = 1.1;
 const ROUND_STEP_M: f32 = 0.5;
 /// See [`ROUND_STEP_M`].
 const ROUND_EXTRA_S: f32 = 3.0;
-/// A heavy round's trail on screen: how long each piece lives, its colour.
-const TRAIL_LIFE: f32 = 0.3;
-/// See [`TRAIL_LIFE`].
-const TRAIL_COL: [f32; 3] = [1.0, 0.7, 0.35];
-/// js combat.js `blastFx`: a howitzer's shell throws up a tall column of dust, 8 puffs.
-const COLUMN_N: usize = 8;
+/// A heavy round's trail: a puff about every this many metres of its flight (js projTrail runs each frame).
+const TRAIL_STEP_M: f32 = 1.5;
 
 /// js `fireSalvoRocket`: a mark within this of a raider's vehicle guides its rocket (level 3); the launch's flash, its
 /// smoke 2 m behind the pod, the back-blast's half-angle (radians).
@@ -1204,7 +1200,6 @@ pub fn fly_heavy(
     mut commands: Commands,
     cfg: Res<GameConfig>,
     time: Res<Time>,
-    mut h: ResMut<Heavy>,
     (mut map, mut debris, mut fx, mut blasts): Strike,
     (mut battle, mut inf, mut hulls, _): Foes,
     mut gone: Local<Vec<(IVec3, u8)>>,
@@ -1251,8 +1246,14 @@ pub fn fly_heavy(
             }
             r.pos = p;
         }
+        // its trail (js projTrail): a pale one off a salvo's rocket, a thin one off a howitzer's shell, a puff every
+        // metre or so of the way it flew this frame
         if r.pos != from {
-            h.beams.push(Beam { a: from, b: r.pos, col: TRAIL_COL, t: 0.0, life: TRAIL_LIFE, rod: None });
+            let kind = if r.column { super::fx::Trail::Howitzer } else { super::fx::Trail::Salvo };
+            let n = (from.distance(r.pos) / TRAIL_STEP_M).ceil().clamp(1.0, 8.0) as usize;
+            for k in 1..=n {
+                fx.trail(&cfg.fx, from.lerp(r.pos, k as f32 / n as f32), kind, false, false);
+            }
         }
         let Some((at, on)) = hit else {
             if r.life <= 0.0 {
@@ -1268,13 +1269,9 @@ pub fn fly_heavy(
         }
         debris.spawn(&cfg.debris, &gone, at, vm);
         fx.blast(&cfg.fx, at, r.blast);
-        for i in 0..if r.column { COLUMN_N } else { 0 } {
-            let k = h.roll();
-            let (x, z) = (h.roll() - 0.5, h.roll() - 0.5);
-            let p = super::fx::Puff { kind: super::fx::Kind::Smoke, at: at + Vec3::new(x * 2.0, 0.5, z * 2.0), t: -(i as f32) * 0.05, life: 3.5 + k, s: 1.3 + h.roll() * 0.6, rise: 6.0 + h.roll() * 4.0, col: 0x7a6a58, heat: 0.0, v: Vec2::ZERO };
-            if fx.puffs.len() < cfg.fx.max {
-                fx.puffs.push(p);
-            }
+        // a howitzer's shell throws up a tall column of dust (js combat.js `blastFx`)
+        if r.column {
+            fx.column(&cfg.fx, at);
         }
         blasts.write(super::Blast { at, radius_m: r.blast * r.ground_k, pierce: false });
         burst_any = true;
