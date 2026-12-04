@@ -554,8 +554,12 @@ fn watch_mission(
                         .map(|(m, k)| match (q, k) {
                             (Some(q), Some(k)) => {
                                 let x = &q.soldiers[*k];
-                                // the camps' experience to every man who comes along (`giveXp`)
+                                // the camps' experience to every man who comes along (`giveXp`); his Job, level and
+                                // experience as the field left them (crate::systems::jobs: a new Job taken on the card)
                                 let mut m = m.clone();
+                                if let Some(r) = cfg.role.get(x.role).filter(|_| !barracks::TRANSPORTS.contains(&m.kind.as_str())) {
+                                    (m.kind, m.rank, m.xp) = (r.id.clone(), x.job.rank, f64::from(x.job.xp));
+                                }
                                 m.xp += play.xp;
                                 (x.alive(), heard && x.pos.distance(tank_pos) <= cfg.infantry.radio_range_m, m)
                             }
@@ -574,7 +578,7 @@ fn watch_mission(
                         .map(|x| {
                             let kind = cfg.role.get(x.role).map(|r| r.id.clone()).unwrap_or_default();
                             let near = x.pos.distance(tank_pos) <= cfg.infantry.radio_range_m;
-                            (x.alive(), heard && near, CarryMan { kind, rank: 0, xp: 0.0, hp: 1.0, name: String::new() })
+                            (x.alive(), heard && near, CarryMan { kind, rank: x.job.rank, xp: f64::from(x.job.xp), hp: 1.0, name: String::new() })
                         })
                         .collect();
                     let mut slots: Vec<String> = q.soldiers.iter().filter_map(|x| cfg.role.get(x.role).map(|r| r.id.clone())).collect();

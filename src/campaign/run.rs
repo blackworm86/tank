@@ -134,6 +134,12 @@ pub fn carry_out(cat: &Catalog, before: &Carry, r: &SectorResult) -> Carry {
             if m.hp >= 1.0 {
                 m.xp += cat.r("progression.xp_sector"); // iteration 147: alive at the end of the map, and along with the tank
             }
+            // his level follows his experience (`giveXp`: a Recruit stops at 1; a vehicle has none)
+            if m.hp >= 1.0 {
+                let top = if m.kind == "recruit" { 1 } else { 3 };
+                let r = (1..=top).filter(|k| cat.rank_xp.get(k).is_some_and(|x| m.xp >= *x)).max().unwrap_or(0);
+                m.rank = m.rank.max(r);
+            }
             slots.push(m.kind.clone());
             mem.push(m);
         }

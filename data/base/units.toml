@@ -10,6 +10,7 @@ status = "tested"
 source = "JS @d96207a"
 
 [unit.recruit]
+color = 0x6b6f4a  # porting: the soldier's colour in the Rust port (iteration: jobs)
 team = "ours"
 vehicle = false
 weapon = "recruit"
@@ -31,6 +32,7 @@ status = "tested"
 source = "JS @d96207a"
 
 [unit.sniper]
+color = 0x4f5a36  # porting: the soldier's colour in the Rust port (iteration: jobs)
 team = "ours"
 vehicle = false
 weapon = "sniper"
@@ -52,6 +54,7 @@ status = "tested"
 source = "JS @d96207a"
 
 [unit.medic]
+color = 0x7d8460  # porting: the soldier's colour in the Rust port (iteration: jobs)
 team = "ours"
 vehicle = false
 weapon = "pistol"
@@ -62,6 +65,7 @@ status = "tested"
 source = "JS @d96207a"
 
 [unit.eng]
+color = 0x5f5a3a  # porting: the soldier's colour in the Rust port (iteration: jobs)
 team = "ours"
 vehicle = false
 weapon = "carbine"
@@ -72,6 +76,7 @@ status = "tested"
 source = "JS @d96207a"
 
 [unit.radio]
+color = 0x56603e  # porting: the soldier's colour in the Rust port (iteration: jobs)
 team = "ours"
 vehicle = false
 weapon = "carbine"
@@ -93,6 +98,7 @@ status = "tested"
 source = "JS @d96207a"
 
 [unit.at]
+color = 0x4a5030  # porting: the soldier's colour in the Rust port (iteration: jobs)
 team = "ours"
 vehicle = false
 weapon = "bazooka"

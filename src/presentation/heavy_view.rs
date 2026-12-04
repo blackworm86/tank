@@ -431,6 +431,72 @@ pub fn auto_heavy(
     }
 }
 
+/// The automatic run of the soldiers' Jobs (`--campaign` with `RUSTLINE_AUTO_JOBS=1`): once the field is laid, a
+/// recruit gets the XP of a level and a rifleman the XP of two, the recruit's choice of a new Job opens on his card, and
+/// after a moment the picture is saved as `porting-interfaccia-mestieri.png`; the run says each man's Job, level, XP
+/// and what his card would offer.
+#[allow(clippy::too_many_arguments)]
+pub fn auto_jobs(
+    mut commands: Commands,
+    real: Res<Time<Real>>,
+    cfg: Res<GameConfig>,
+    run: Option<Res<CampaignRun>>,
+    play: Option<Res<crate::campaign::sector::SectorPlay>>,
+    (jobs, mut floats, mut pick): (Option<Res<crate::systems::jobs::Jobs>>, ResMut<crate::systems::jobs::JobFloats>, ResMut<crate::systems::jobs::JobPick>),
+    (inf, battle): (Option<ResMut<Infantry>>, Option<ResMut<Battle>>),
+    mut st: Local<(u8, f32)>,
+) {
+    use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+    let Some(dir) = run.as_ref().and_then(|r| r.auto.clone()) else { return };
+    if std::env::var_os("RUSTLINE_AUTO_JOBS").is_none() || !play.is_some_and(|p| p.ready) || run.as_ref().is_some_and(|r| r.screen != crate::campaign::ScreenMode::Shut) {
+        return;
+    }
+    let (Some(jobs), Some(mut inf), Some(mut b)) = (jobs, inf, battle) else { return };
+    if !jobs.ready {
+        return;
+    }
+    let now = real.elapsed_secs();
+    let find = |inf: &Infantry, kind: &str| {
+        inf.squads.iter().enumerate().filter(|(_, q)| q.side == crate::systems::infantry::Side::Player).find_map(|(s, q)| {
+            q.soldiers.iter().position(|m| m.alive() && cfg.role.get(m.role).is_some_and(|r| r.id == kind)).map(|i| (s, i))
+        })
+    };
+    match st.0 {
+        0 => *st = (1, now),
+        1 if now - st.1 > 0.3 => {
+            let r = &jobs.rules;
+            if let Some(at) = find(&inf, "recruit") {
+                crate::systems::jobs::give(&jobs, &cfg, &mut inf, Some(&mut b), &mut floats, at, r.rank_xp[0] + 2.0);
+                pick.0 = Some((at.0, at.1, 300.0));
+            }
+            if let Some(at) = find(&inf, "rifle") {
+                crate::systems::jobs::give(&jobs, &cfg, &mut inf, Some(&mut b), &mut floats, at, r.rank_xp[1] + 1.0);
+                if pick.0.is_none() {
+                    pick.0 = Some((at.0, at.1, 300.0));
+                }
+            }
+            *st = (2, now);
+        }
+        2 if now - st.1 > 0.5 => {
+            let path = std::path::Path::new(&dir).join("porting-interfaccia-mestieri.png");
+            let men: Vec<String> = inf
+                .squads
+                .iter()
+                .filter(|q| q.side == crate::systems::infantry::Side::Player)
+                .flat_map(|q| q.soldiers.iter())
+                .map(|m| {
+                    let k = cfg.role.get(m.role).map_or("", |r| r.id.as_str());
+                    format!("{k} {} xp {:.0} vita {:.0}/{:.0} scelte {:?}", m.job.rank, m.job.xp, m.hp, m.max_hp, jobs.rules.options(k, m.job.rank))
+                })
+                .collect();
+            eprintln!("rustline mestieri: {}; screenshot {}", men.join("; "), path.display());
+            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
+            *st = (3, now);
+        }
+        _ => {}
+    }
+}
+
 /// The automatic run's look at our tank's damage (`RUSTLINE_AUTO_DAMAGE=1`, with `--campaign`): 2 s into the sector a
 /// track is broken, the gun jammed and the gunner wounded (`own_damage.rs`) and the coax heated to 0.85; 0.6 s later
 /// the picture is saved as `porting-interfaccia-danni.png` and the run says what the panel reads and how fast the

@@ -22,6 +22,10 @@ pub struct FogCfg {
     pub sight: f32,
     /// See `tank_sight`.
     pub scout_sight: f32,
+    /// How far a sniper spots (`soldiers.sniper_sight`).
+    pub sniper_sight: f32,
+    /// A radio operator's own ring (`jobs.radio_op_range`): the men inside a linked one's are heard too.
+    pub radio_op_range: f32,
     /// A man's eye over the ground (`eye_h`); the tank's crew sits 2.4 m up (js/view.js `eyeH`).
     pub eye_h: f32,
     /// See `eye_h`.

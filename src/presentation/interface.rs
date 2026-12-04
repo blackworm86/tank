@@ -206,7 +206,7 @@ impl Plugin for InterfacePlugin {
             .init_resource::<super::ordermenu::OrderMenu>()
             .init_resource::<super::ordermenu::Following>()
             .add_systems(Update, (super::ordermenu::follow_tank, super::ordermenu::auto_menu))
-            .add_systems(Update, (super::heavy_view::draw_beams, super::heavy_view::draw_landings, super::heavy_view::draw_marks, super::heavy_view::draw_blips, super::heavy_view::auto_heavy, super::heavy_view::auto_damage, super::heavy_view::auto_active, super::heavy_view::salvo_input.after(super::tank_view::read_controls), super::heavy_view::active_input.after(super::tank_view::read_controls)))
+            .add_systems(Update, (super::heavy_view::draw_beams, super::heavy_view::draw_landings, super::heavy_view::draw_marks, super::heavy_view::draw_blips, super::heavy_view::auto_heavy, super::heavy_view::auto_damage, super::heavy_view::auto_jobs, super::heavy_view::auto_active, super::heavy_view::salvo_input.after(super::tank_view::read_controls), super::heavy_view::active_input.after(super::tank_view::read_controls)))
             .add_systems(Startup, (paint::load_fonts, paint::spawn_paint_root))
             .add_systems(Update, (setup_loadout, apply_loadout).chain())
             .add_systems(Update, (update_fog, hide_unseen_raiders.after(squad_view::draw_soldiers)).run_if(resource_exists::<Infantry>))
@@ -337,6 +337,8 @@ pub fn fog_cfg(content: &Content, cat: Option<&Catalog>, lo: Option<&Loadout>) -
         tank_sight,
         sight: n("sight", "sight_range", 34.0),
         scout_sight: n("jobs", "scout_sight", 54.0),
+        sniper_sight: n("soldiers", "sniper_sight", 54.0),
+        radio_op_range: n("jobs", "radio_op_range", 18.0),
         eye_h: n("tactics", "eye_h", 1.5),
         tank_eye_h: 2.4,
         every_s: 0.2,
@@ -350,12 +352,19 @@ pub fn fog_eyes(cfg: &GameConfig, fc: &FogCfg, inf: &Infantry, tank: Option<&Tan
     if let Some(t) = tank {
         eyes.push(Eye { pos: t.pos, y: t.y + fc.tank_eye_h, r: fc.tank_sight });
     }
+    // the radio operators linked to the tank stretch its ring (js `relays`, `heardAt`)
+    let links = tank.map(|t| crate::systems::jobs::relays(&crate::systems::jobs::radio_ops(cfg, inf), t.pos, cfg.infantry.radio_range_m, fc.radio_op_range)).unwrap_or_default();
     for s in inf.squads.iter().filter(|s| s.side == Side::Player) {
-        for m in s.soldiers.iter().filter(|m| m.alive()) {
+        for m in s.soldiers.iter().filter(|m| m.alive() && !m.inside()) {
             let role = cfg.role.get(m.role).map_or("", |r| r.id.as_str());
-            let heard = role == "scout" || role == "sniper" || tank.is_none_or(|t| t.pos.distance(m.pos) <= cfg.infantry.radio_range_m);
+            let heard = tank.is_none_or(|t| crate::systems::jobs::heard_at(role, m.pos, t.pos, cfg.infantry.radio_range_m, &links, fc.radio_op_range));
             if heard {
-                eyes.push(Eye { pos: m.pos, y: m.y + fc.eye_h, r: if role == "scout" { fc.scout_sight } else { fc.sight } });
+                let r = match role {
+                    "scout" => fc.scout_sight,
+                    "sniper" => fc.sniper_sight,
+                    _ => fc.sight,
+                };
+                eyes.push(Eye { pos: m.pos, y: m.y + fc.eye_h, r });
             }
         }
     }
