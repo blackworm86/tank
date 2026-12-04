@@ -10,10 +10,16 @@
 //!   1 m, `findPath` maxStep 1 for vehicles).
 //!
 //! Sub-phase (a): they exist and drive. They patrol their band's waypoints and, once their band knows of the enemy (or
-//! one on its own sees the tank, `enemySpot`), drive toward it and stop at their standoff. They do not shoot, are not
-//! hit and have no ways of their own yet (circling, unloading, the hull-down post): (b) to (d).
+//! one on its own sees the tank, `enemySpot`), drive toward it and stop at their standoff.
+//!
+//! Sub-phase (b): they are hit ([`hit`]) through their plates ([`armour`]): the tank's rounds directly and by their
+//! splash, our men's rifles and the coax; a broken track stops them, a damaged engine slows them, they burn, and a
+//! destroyed one is a burning wreck for `wreck_s`. They do not shoot yet and have no ways of their own (circling,
+//! unloading, the hull-down post): (c) and (d).
 
+pub mod armour;
 pub mod drive;
+pub mod hit;
 pub mod path;
 pub mod view;
 
@@ -203,6 +209,17 @@ pub struct Veh {
     pub path_t: f32,
     /// Seconds to its next thought.
     pub think: f32,
+    /// Its components (tracks, engine, gun, crew) and its fire.
+    pub comps: armour::Comps,
+    /// When it was destroyed (fight seconds): a wreck since.
+    pub dead_t: Option<f32>,
+}
+
+impl Veh {
+    /// Whether it is a wreck on the field at `now`: destroyed less than `wreck_s` ago.
+    pub fn wreck(&self, now: f32, wreck_s: f32) -> bool {
+        self.dead_t.is_some_and(|t| now - t < wreck_s)
+    }
 }
 
 /// The Horde's vehicles in the fight.
@@ -216,6 +233,14 @@ pub struct Fleet {
     pub asked: Vec<Spawn>,
     /// The drive's rules.
     pub rules: Option<DriveRules>,
+    /// The armour's rules and each kind's plates, read at the first hit's step.
+    pub arm: Option<armour::ArmRules>,
+    /// See `arm`.
+    pub plates: Vec<armour::Plates>,
+    /// Seconds a wreck stays (`horde.wreck_s`).
+    pub wreck_s: f32,
+    /// The fight's clock at the last step, seconds.
+    pub now: f32,
     rng: u32,
 }
 
@@ -240,7 +265,7 @@ impl Fleet {
     }
 }
 
-fn rule(c: &Content, area: &str, key: &str) -> f32 {
+pub(crate) fn rule(c: &Content, area: &str, key: &str) -> f32 {
     c.rule(area, key).and_then(|v| v.as_float().or_else(|| v.as_integer().map(|i| i as f64))).unwrap_or(0.0) as f32
 }
 
@@ -334,10 +359,10 @@ fn ways(c: &Content, all: &[Other]) -> Ways {
 }
 
 /// The drive's view of every hull: the vehicles and the command tank (id 0).
-fn others(vehs: &[Veh], tank: Option<(&Tank, f32)>) -> Vec<Other> {
+fn others(vehs: &[Veh], tank: Option<(&Tank, f32)>, now: f32, wreck_s: f32) -> Vec<Other> {
     let mut out: Vec<Other> = vehs
         .iter()
-        .filter(|v| v.hp > 0.0)
+        .filter(|v| v.hp > 0.0 || v.dead_t.is_some_and(|t| now - t < wreck_s))
         .map(|v| Other { id: v.d.id, pos: v.d.pos, rad: v.d.rad, going: v.d.moving && v.d.vs.abs() > 0.2, underway: v.d.pi < v.d.path.len(), tank: false })
         .collect();
     if let Some((t, rad)) = tank {
@@ -375,7 +400,7 @@ pub fn spawn_asked(content: Option<Res<Content>>, map: Option<Res<VoxelMap>>, mu
             continue;
         };
         let def = fleet.defs[k].clone();
-        let taken = others(&fleet.vehs, None);
+        let taken = others(&fleet.vehs, None, now, fleet.wreck_s);
         let mut spot = None;
         for i in 0..40 {
             let a = fleet.roll() * std::f32::consts::TAU;
@@ -394,7 +419,7 @@ pub fn spawn_asked(content: Option<Res<Content>>, map: Option<Res<VoxelMap>>, mu
             Some(w) => (w.x - p.x).atan2(w.y - p.y),
             None => fleet.roll() * std::f32::consts::TAU,
         };
-        let id = fleet.vehs.len() as u32 + 1;
+        let id = fleet.vehs.iter().map(|v| v.d.id).max().unwrap_or(0) + 1;
         let hp = tier_hp(def.hp, s.tier, tier_scale);
         let y = map.ground_at(p.x, p.y).map_or(0.0, |g| g.ground_m);
         let think = 0.3 + fleet.roll() * 0.3;
@@ -417,6 +442,8 @@ pub fn spawn_asked(content: Option<Res<Content>>, map: Option<Res<VoxelMap>>, mu
             dest: None,
             path_t: now - 9.0,
             think,
+            comps: armour::Comps::default(),
+            dead_t: None,
         });
     }
 }
@@ -433,7 +460,7 @@ pub fn think(time: Res<Time>, cfg: Res<GameConfig>, mut fleet: ResMut<Fleet>, ba
     let tank = tanks.single().ok();
     let now = b.t;
     let (sight, eye) = (cfg.ai.sight_m, cfg.combat.eye_m);
-    let w = ways(&c, &others(&fleet.vehs, tank.map(|t| (t, cfg.tank.half_length_m))));
+    let w = ways(&c, &others(&fleet.vehs, tank.map(|t| (t, cfg.tank.half_length_m)), now, fleet.wreck_s));
     let defs = fleet.defs.clone();
     let rolls: Vec<f32> = (0..fleet.vehs.len() * 2).map(|_| fleet.roll()).collect();
     for (i, v) in fleet.vehs.iter_mut().enumerate() {
@@ -508,9 +535,10 @@ pub fn drive_all(time: Res<Time>, cfg: Res<GameConfig>, mut fleet: ResMut<Fleet>
         if fleet.vehs[i].hp <= 0.0 {
             continue;
         }
-        let all = others(&fleet.vehs, tank.map(|t| (t, tank_rad)));
+        let all = others(&fleet.vehs, tank.map(|t| (t, tank_rad)), now, fleet.wreck_s);
         let def = &defs[fleet.vehs[i].kind];
-        let hull = Hull { top: def.speed, turn: def.hull_turn_move.unwrap_or((hull_turn * 1.4).max(60.0)).to_radians(), tracked: def.tracked() };
+        let slow = fleet.arm.as_ref().map_or(1.0, |a| fleet.vehs[i].comps.speed_k(a, now));
+        let hull = Hull { top: def.speed * slow, turn: def.hull_turn_move.unwrap_or((hull_turn * 1.4).max(60.0)).to_radians(), tracked: def.tracked() };
         let v = &mut fleet.vehs[i];
         let (ask, back) = drive::drive_along(&*map, &r, &mut v.d, hull, &all, dt);
         let w = if ask == Ask::Repath || ask == Ask::RepathNear { ways(&c, &all) } else { Ways::default() };
@@ -551,7 +579,7 @@ pub fn drive_all(time: Res<Time>, cfg: Res<GameConfig>, mut fleet: ResMut<Fleet>
         if fleet.vehs[i].hp <= 0.0 {
             continue;
         }
-        let all = others(&fleet.vehs, tank.map(|t| (t, tank_rad)));
+        let all = others(&fleet.vehs, tank.map(|t| (t, tank_rad)), now, fleet.wreck_s);
         let a = &mut fleet.vehs[i];
         for o in all.iter().filter(|o| o.id != a.d.id) {
             let dv = a.d.pos - o.pos;
@@ -571,7 +599,7 @@ pub fn drive_all(time: Res<Time>, cfg: Res<GameConfig>, mut fleet: ResMut<Fleet>
     // and the men out from under the hulls (a man walking to a point clear of it is passing by)
     for q in inf.squads.iter_mut() {
         for x in q.soldiers.iter_mut().filter(|x| x.alive()) {
-            for v in fleet.vehs.iter().filter(|v| v.hp > 0.0) {
+            for v in fleet.vehs.iter().filter(|v| v.hp > 0.0 || v.wreck(now, fleet.wreck_s)) {
                 let dv = x.pos - v.d.pos;
                 let rr = v.d.rad + 0.4;
                 let d2 = dv.length_squared();
@@ -590,7 +618,7 @@ pub struct HordePlugin;
 
 impl Plugin for HordePlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Fleet>().add_systems(Update, (spawn_asked, think, drive_all, view::sync).chain());
+        app.init_resource::<Fleet>().init_resource::<hit::Hulls>().add_systems(Update, (spawn_asked, think, drive_all, hit::take_hits, view::sync).chain());
     }
 }
 

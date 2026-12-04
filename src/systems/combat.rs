@@ -167,6 +167,8 @@ pub enum Target {
     Tank,
     /// Nobody: a blind round on an area, to keep heads down there (§7.2).
     Area,
+    /// One of the Horde's vehicles, by its id (P15, [`HullMark`]).
+    Hull(u32),
 }
 
 /// A round's track for the screen.
@@ -310,6 +312,10 @@ pub struct Battle {
     pub radio_said: u64,
     /// This battle's number in the run, from 1: a new battle is told from the old one by it.
     pub serial: u64,
+    /// The Horde's vehicles the player's men and the coax may fire at, set each frame by `crate::horde` (P15).
+    pub hulls: Vec<HullMark>,
+    /// The rounds that hit one of them, for `crate::horde` to take off its plates and empty (P15).
+    pub hull_hits: Vec<HullHit>,
     pinned_said: Vec<bool>,
     noises: Vec<Noise>,
     coax_cool: f32,
@@ -420,6 +426,8 @@ impl Battle {
             noises: Vec::new(),
             coax_cool: 0.0,
             rng: seed | 1,
+            hulls: Vec::new(),
+            hull_hits: Vec::new(),
         }
     }
 
@@ -1295,6 +1303,9 @@ impl Battle {
                         best = Some((d, Target::Tank, at, tank.speed.abs() > 0.5, 0, true));
                     }
                 }
+                if side == Side::Player && let Some((d, id, at, moving)) = self.hull_in_sight(&inf.nav, eye, w.range_m, best.map(|b| b.0)) {
+                    best = Some((d, Target::Hull(id), at, moving, 0, true));
+                }
                 let Some((d, target, at, t_moving, cover, vehicle)) = best else {
                     // Nobody seen: a man of a fire base fires blind on the area it fixes (§7.2).
                     if side == Side::Raider && let Some(to) = self.blind_at(r, inf, s, i, w.range_m) {
@@ -1359,10 +1370,13 @@ impl Battle {
                 }
             }
         }
+        if let Some((across, id, to, moving)) = self.hull_on_line(&inf.nav, from, dir, c.coax_range_m, c.coax_pick_m, best.map(|b| b.0)) {
+            best = Some((across, Target::Hull(id), to, moving, 0));
+        }
         match best {
             Some((_, target, to, t_moving, cover)) => {
                 let d = to.xz().distance(tank.pos);
-                let p = hit_chance(c, c.coax_acc, d, c.coax_range_m, tank.speed.abs() > 0.5, t_moving, cover, false);
+                let p = hit_chance(c, c.coax_acc, d, c.coax_range_m, tank.speed.abs() > 0.5, t_moving, cover, matches!(target, Target::Hull(_)));
                 let hit = self.roll() < p;
                 rounds.push(Round { side: Side::Player, by: (usize::MAX, 0), from, target, to, hit, damage: c.coax_damage, sup: r.ai.sup.mg });
             }
@@ -1406,6 +1420,7 @@ impl Battle {
         }
         match round.target {
             Target::Area => {}
+            Target::Hull(id) => self.hull_hits.push(HullHit { id, from: round.from, to: round.to, damage: round.damage }),
             Target::Tank => {
                 if self.tank_hp > 0.0 {
                     let k = armour_k(c, tank.pos, tank.heading, round.from.xz());
@@ -1469,6 +1484,58 @@ impl Battle {
                 }
             }
         }
+    }
+}
+
+/// One of the Horde's vehicles as the player's fire sees it (P15, set by `crate::horde` each frame).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HullMark {
+    /// Its id.
+    pub id: u32,
+    /// The point aimed at: the middle of its hull, metres.
+    pub at: Vec3,
+    /// Whether it drives.
+    pub moving: bool,
+}
+
+/// A round of the player's side that hit a vehicle: for `crate::horde` to take off its plates.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HullHit {
+    /// The vehicle's id.
+    pub id: u32,
+    /// From the muzzle to the point aimed at, metres.
+    pub from: Vec3,
+    /// See `from`.
+    pub to: Vec3,
+    /// The round's damage before the plates.
+    pub damage: f32,
+}
+
+impl Battle {
+    /// The nearest vehicle within `range` of a man's `eye` with a clear line to it, if nearer than `nearer` (the foe he
+    /// has): distance, id, the point aimed at, whether it drives.
+    fn hull_in_sight(&self, nav: &NavGrid, eye: Vec3, range: f32, nearer: Option<f32>) -> Option<(f32, u32, Vec3, bool)> {
+        self.hulls
+            .iter()
+            .map(|h| (h.at.xz().distance(eye.xz()), h))
+            .filter(|(d, _)| *d <= range && nearer.is_none_or(|n| *d < n))
+            .filter(|(_, h)| sees(nav, eye, h.at))
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(d, h)| (d, h.id, h.at, h.moving))
+    }
+
+    /// The vehicle nearest the coax's line from `from` along `dir` (within `range` ahead, `pick` across), if nearer the
+    /// line than `nearer` (the raider it has): how far across, id, the point aimed at, whether it drives.
+    fn hull_on_line(&self, nav: &NavGrid, from: Vec3, dir: Vec2, range: f32, pick: f32, nearer: Option<f32>) -> Option<(f32, u32, Vec3, bool)> {
+        self.hulls
+            .iter()
+            .filter_map(|h| {
+                let off = h.at.xz() - from.xz();
+                let (along, across) = (off.dot(dir), off.perp_dot(dir).abs());
+                (along > 0.0 && along <= range && across <= pick && nearer.is_none_or(|n| across < n) && sees(nav, from, h.at)).then_some((across, h))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(a, h)| (a, h.id, h.at, h.moving))
     }
 }
 

@@ -183,6 +183,17 @@ pub fn prepare_run(cli: &Cli, root: &Path, content: &Content, config: &mut GameC
         save.camp.cur = fin;
         println!("rustline campagna: prova, RUSTLINE_AUTO_FINAL: si gioca il campo dell'esercito (settore {fin})");
     }
+    // a test of a later sector: the automatic run's second launch plays the first sector of column RUSTLINE_AUTO_COL
+    // (its camps of tier 2 or 3 bring their vehicles, P15)
+    if auto.is_some()
+        && resumed
+        && let Some(col) = std::env::var("RUSTLINE_AUTO_COL").ok().and_then(|v| v.parse::<u8>().ok())
+        && let Some(n) = save.camp.nodes.iter().position(|n| n.col == col && !n.fin)
+    {
+        save.node = n;
+        save.camp.cur = n;
+        println!("rustline campagna: prova, RUSTLINE_AUTO_COL: si gioca il settore {n} della colonna {col}");
+    }
     let pick = sector_pick(&save.camp, save.node)?;
     // The tank's own squad is the first one carried (`restoreSquads`); the others come down once the mission stands.
     let roles: Vec<String> = config.role.iter().map(|r| r.id.clone()).collect();
@@ -311,7 +322,7 @@ impl Plugin for CampaignPlugin {
         )
         .add_systems(
             Update,
-            (encounters::setup, trails::setup, encounters::step, trails::step, encounters::window_input, encounters::auto_scheda, encounters::draw_window, encounters::draw, trails::draw, intel::build_tac, intel::step, intel::field_step, intel::draw, intel::field_draw, recon::recon_key, recon::step, recon::draw, recon::auto_recon, sector::auto_fleet)
+            (encounters::setup, trails::setup, encounters::step, trails::step, encounters::window_input, encounters::auto_scheda, encounters::draw_window, encounters::draw, trails::draw, intel::build_tac, intel::step, intel::field_step, intel::draw, intel::field_draw, recon::recon_key, recon::step, recon::draw, recon::auto_recon, sector::auto_fleet, sector::auto_fleet_b)
                 .chain()
                 .after(sector::step)
                 .before(watch_mission)

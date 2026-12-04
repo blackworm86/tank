@@ -1055,6 +1055,15 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     - `porting-v5-fattoria.png`: i tetti di lamiera arrugginiti a chiazze, le tegole spaiate;
     - `porting-v5-relitto.png` (deserto): il relitto tutto ruggine;
     - `porting-v5-rovina.png`: la rovina di cemento e travi, il legno ingrigito.
+- **P15 (b): i mezzi dell'Orda vengono colpiti** (porting campagna, 2026-12-04; il coordinatore: "Move on to (b)").
+  `src/horde/armour.rs` e `hit.rs`, da armour.js e combat.js: due scatole (scafo, torretta) con le piastre di
+  `armour.<id>`, la faccia colpita, l'inclinazione, perforazione o no, rimbalzo; un componente dietro la piastra
+  (cingolo: fermo `arm_track_fix_s`; motore: piano; serbatoio: brucia; munizioni: salta; cannone; equipaggio). Il
+  cannone colpisce di diretto (il colpo che attraversa il corpo del mezzo) e di schegge; fucili e coassiale sparano ai
+  mezzi che vedono (gancio in `combat.rs`: `Target::Hull`, `Battle.hulls`, `Battle.hull_hits`; uno in `fly_shells`).
+  Distrutto: uccisione, scoppio, relitto annerito che brucia `wreck_s` (40 s), la radio del Carro del Capo. Prova:
+  `--campaign` due volte con `RUSTLINE_AUTO_COL=6 RUSTLINE_AUTO_FLEET=b`, i mezzi dei campi di tier 3 e 12 colpi
+  veri, `porting-orda-b-campo.png`, `porting-orda-b-relitti.png`.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

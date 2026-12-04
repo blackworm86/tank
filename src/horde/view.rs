@@ -10,6 +10,10 @@ use super::Fleet;
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct VehBox(pub u32);
 
+/// A painted part of vehicle `id`: charred when it is a wreck.
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct VehPaint(pub u32);
+
 /// The turret of a [`VehBox`].
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct VehTurret(pub u32);
@@ -28,7 +32,7 @@ fn look(kind: &str) -> (f32, f32, Color, Option<f32>) {
 }
 
 /// Each frame: a box for each new vehicle, the boxes set where the vehicles stand, tilted with the ground, the turret
-/// on its bearing; a box whose vehicle is gone hidden.
+/// on its bearing; a wreck charred black, sunk a little and listing; a box whose vehicle is gone hidden.
 #[allow(clippy::type_complexity)]
 pub fn sync(
     mut commands: Commands,
@@ -37,6 +41,7 @@ pub fn sync(
     mats: Option<ResMut<Assets<StandardMaterial>>>,
     mut boxes: Query<(&VehBox, &mut Transform, &mut Visibility), Without<VehTurret>>,
     mut turrets: Query<(&VehTurret, &mut Transform), Without<VehBox>>,
+    paints: Query<(&VehPaint, &MeshMaterial3d<StandardMaterial>)>,
 ) {
     let (Some(mut meshes), Some(mut mats)) = (meshes, mats) else { return };
     let drawn: Vec<u32> = boxes.iter().map(|b| b.0.0).collect();
@@ -47,11 +52,11 @@ pub fn sync(
         let mat = mats.add(StandardMaterial { base_color: col, perceptual_roughness: 0.9, ..default() });
         let id = v.d.id;
         commands.spawn((VehBox(id), Transform::from_xyz(v.d.pos.x, v.vy, v.d.pos.y), Visibility::default())).with_children(|p| {
-            p.spawn((Mesh3d(meshes.add(Cuboid::new(wid, h * 0.6, len))), MeshMaterial3d(mat.clone()), Transform::from_xyz(0.0, h * 0.3 + 0.25, 0.0)));
+            p.spawn((VehPaint(id), Mesh3d(meshes.add(Cuboid::new(wid, h * 0.6, len))), MeshMaterial3d(mat.clone()), Transform::from_xyz(0.0, h * 0.3 + 0.25, 0.0)));
             if let Some(s) = turret {
                 let tmat = mats.add(StandardMaterial { base_color: col.darker(0.12), perceptual_roughness: 0.9, ..default() });
                 p.spawn((VehTurret(id), Transform::from_xyz(0.0, h * 0.6 + 0.25, 0.0), Visibility::default())).with_children(|t| {
-                    t.spawn((Mesh3d(meshes.add(Cuboid::new(s, s * 0.45, s))), MeshMaterial3d(tmat.clone()), Transform::from_xyz(0.0, s * 0.22, 0.0)));
+                    t.spawn((VehPaint(id), Mesh3d(meshes.add(Cuboid::new(s, s * 0.45, s))), MeshMaterial3d(tmat.clone()), Transform::from_xyz(0.0, s * 0.22, 0.0)));
                     t.spawn((Mesh3d(meshes.add(Cuboid::new(0.14, 0.14, s * 1.4))), MeshMaterial3d(tmat), Transform::from_xyz(0.0, s * 0.25, s * 0.9)));
                 });
             }
@@ -64,7 +69,23 @@ pub fn sync(
                 tr.rotation = Quat::from_rotation_y(v.d.heading) * Quat::from_rotation_x(v.pitch) * Quat::from_rotation_z(v.roll);
                 *vis = Visibility::Inherited;
             }
+            Some(v) if v.wreck(fleet.now, fleet.wreck_s) => {
+                let list = if v.d.id % 2 == 0 { 0.12 } else { -0.12 };
+                tr.translation = Vec3::new(v.d.pos.x, v.vy - 0.15, v.d.pos.y);
+                tr.rotation = Quat::from_rotation_y(v.d.heading) * Quat::from_rotation_x(v.pitch) * Quat::from_rotation_z(v.roll + list);
+                *vis = Visibility::Inherited;
+            }
             _ => *vis = Visibility::Hidden,
+        }
+    }
+    let charred = Color::srgb(0.09, 0.08, 0.07);
+    for (p, m) in &paints {
+        if fleet.vehs.iter().any(|v| v.d.id == p.0 && v.dead_t.is_some())
+            && let Some(mat) = mats.get(&m.0)
+            && mat.base_color != charred
+            && let Some(mut mat) = mats.get_mut(&m.0)
+        {
+            mat.base_color = charred;
         }
     }
     for (t, mut tr) in &mut turrets {

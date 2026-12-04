@@ -25,3 +25,4 @@ rpg_damage = 70
 rpg_speed = 26
 boss_damage = 85
 tier_scale = 0.25  # extra hp and numbers per camp tier
+wreck_s = 40  # seconds a destroyed vehicle stays on the field as a wreck (js/systems/unitstep.js)

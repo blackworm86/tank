@@ -353,12 +353,16 @@ fn fly_shells(
     mut fires: ResMut<fire::Fires>,
     mut fx: ResMut<fx::Fx>,
     mut gone: Local<Vec<(IVec3, u8)>>,
+    mut hulls: Option<ResMut<crate::horde::hit::Hulls>>,
     tanks: Query<&Tank>,
     mut q: Query<(Entity, &mut Shell)>,
 ) {
     let dt = time.delta_secs();
     for (e, mut shell) in &mut q {
-        match shell.fly(&cfg.gun, &map, dt) {
+        let from = shell.pos;
+        let flight = shell.fly(&cfg.gun, &map, dt);
+        // P15: a round passing through one of the Horde's vehicles bursts on it (crate::horde::hit)
+        match crate::horde::hit::shell_meets(hulls.as_deref_mut(), &cfg, from, &shell, flight) {
             Flight::Flying => {}
             Flight::Gone => commands.entity(e).despawn(),
             Flight::Hit(at) => {
