@@ -283,6 +283,20 @@ pub fn atlas_bytes(world: &VoxelWorld, ad: UVec3) -> Vec<u8> {
     out
 }
 
+/// The most cells a ray may visit on a map of `cdims` cells: `[render] max_cell_steps`, or more on a bigger map. A ray
+/// steps from cell to cell across one plane of cells at a time, so inside the grid it crosses at most cx + cy + cz of
+/// them: with that many steps no ray stops short of the far side (a 1 km map would lose its ground past ~400 m with 320).
+///
+/// ```
+/// use bevy::math::UVec3;
+/// use rustline::presentation::voxel_render::cell_steps;
+/// assert_eq!(cell_steps(320, UVec3::new(96, 40, 96)), 320, "the test map: the config's budget is enough");
+/// assert_eq!(cell_steps(320, UVec3::new(512, 40, 512)), 1065, "a 1024 m map: every plane of cells, and the first cell");
+/// ```
+pub fn cell_steps(config_steps: u32, cdims: UVec3) -> u32 {
+    config_steps.max(cdims.x + cdims.y + cdims.z + 1)
+}
+
 /// The shader's values for a map.
 pub fn voxel_params(map: &VoxelMap, cfg: &RenderCfg, ad: UVec3, lights: &Lights, water_level_m: f32, fog_m: (f32, f32)) -> VoxelParams {
     let [x, y, z] = map.world.dims().map(|d| d as u32);
@@ -296,7 +310,7 @@ pub fn voxel_params(map: &VoxelMap, cfg: &RenderCfg, ad: UVec3, lights: &Lights,
     }
     VoxelParams {
         dims: UVec4::new(x, y, z, B as u32),
-        cdims: UVec4::new(cx, cy, cz, cfg.max_cell_steps),
+        cdims: UVec4::new(cx, cy, cz, cell_steps(cfg.max_cell_steps, UVec3::new(cx, cy, cz))),
         atlas: ad.extend(0),
         scale: Vec4::new(vm, cfg.vox_jitter, cfg.height_tint, if cfg.shadows { 1.0 } else { 0.0 }),
         sun: Vec3::from(cfg.sun_dir).normalize().extend(water_level_m / vm),
