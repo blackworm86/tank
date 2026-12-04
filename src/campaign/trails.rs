@@ -143,8 +143,8 @@ pub struct Side {
     pub band: Option<usize>,
     /// See `band`.
     pub camp: Option<usize>,
-    /// See `band`.
-    pub boss: Option<(usize, usize)>,
+    /// See `band`: the warlord's name, which his vehicle carries.
+    pub boss: Option<String>,
     /// Done.
     pub done: bool,
 }
@@ -163,7 +163,7 @@ pub struct SideTrail {
 type MapParts<'w> = (Option<Res<'w, VoxelMap>>, Option<Res<'w, Mission>>, Option<ResMut<'w, Battle>>, Option<ResMut<'w, Infantry>>);
 
 /// Once the camps stand: the step of a trail waiting in this sector, set on the map (`chainSetup`).
-pub fn setup(cfg: Res<GameConfig>, run: Res<CampaignRun>, play: Res<SectorPlay>, mut st: ResMut<SideTrail>, (map, mission, battle, inf): MapParts, tanks: Query<&Tank>) {
+pub fn setup(cfg: Res<GameConfig>, run: Res<CampaignRun>, play: Res<SectorPlay>, mut st: ResMut<SideTrail>, (map, mission, battle, inf): MapParts, tanks: Query<&Tank>, mut fleet: ResMut<crate::horde::Fleet>) {
     let (Some(map), Some(m), Some(mut b), Some(mut inf)) = (map, mission, battle, inf) else { return };
     if st.ready || !play.ready {
         return;
@@ -204,12 +204,10 @@ pub fn setup(cfg: Res<GameConfig>, run: Res<CampaignRun>, play: Res<SectorPlay>,
             let p = far(&mut d);
             let tier = tier.max(2);
             let q = foe_quality(cat, tier + 1, &run.doc, node.col, d.next());
-            let wps = (0..3).map(|k| p + Vec2::from_angle(k as f32 * 2.1) * 14.0).collect();
-            if let Some((_, s)) = horde_band(&cfg, cat, &map, &mut inf, &mut b, p, 7, q, tier, wps, None) {
-                let boss = &mut inf.squads[s].soldiers[0];
-                boss.hp *= cat.r("campaign.warlord_hp") as f32;
-                boss.max_hp = boss.hp;
-                side.boss = Some((s, 0));
+            let wps: Vec<Vec2> = (0..3).map(|k| p + Vec2::from_angle(k as f32 * 2.1) * 14.0).collect();
+            if let Some((bi, _)) = horde_band(&cfg, cat, &map, &mut inf, &mut b, p, 4, q, tier, wps.clone(), None) {
+                super::sector::warlord(&mut fleet, cat, p, tier, bi, wps, "Il Macellaio");
+                side.boss = Some("Il Macellaio".into());
             }
             side.target = Some(p);
         }
@@ -257,7 +255,7 @@ fn give_system(r: &mut RewardCtx, active_first: bool, dice: &mut Dice) -> Option
 }
 
 /// Each frame: the step done (`chainUpdate`), then the next step ahead or the reward (`sideDone`).
-pub fn step(mut run: ResMut<CampaignRun>, play: Res<SectorPlay>, mut st: ResMut<SideTrail>, (map, mission, battle, inf): MapParts, tanks: Query<&Tank>, mut r: RewardCtx) {
+pub fn step(mut run: ResMut<CampaignRun>, play: Res<SectorPlay>, mut st: ResMut<SideTrail>, (map, mission, battle, inf): MapParts, (tanks, fleet): (Query<&Tank>, Res<crate::horde::Fleet>), mut r: RewardCtx) {
     let (Some(map), Some(m), Some(mut b), Some(mut inf)) = (map, mission, battle, inf) else { return };
     if m.outcome != Outcome::Playing || run.screen != ScreenMode::Shut {
         return;
@@ -269,7 +267,7 @@ pub fn step(mut run: ResMut<CampaignRun>, play: Res<SectorPlay>, mut st: ResMut<
         "find" => side.target.is_some_and(|p| p.distance(t.pos) < 5.0),
         "scouts" => side.band.is_none_or(wiped),
         "camp" => side.camp.and_then(|i| play.camps.get(i)).is_some_and(|c| c.how.is_some()),
-        "warlord" => side.boss.is_none_or(|(s, k)| inf.squads.get(s).and_then(|q| q.soldiers.get(k)).is_none_or(|x| !x.alive())),
+        "warlord" => side.boss.as_deref().is_none_or(|n| fleet.fallen(n)),
         _ => false,
     };
     if !done {

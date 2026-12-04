@@ -1287,6 +1287,30 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     `-colonna.png` e `-marcia.png` dalla corsa `--squad`. Restano in lista: gli uomini in piedi sul gradino della
     fondazione con riparo 0 (in una disposizione della casa fa fallire la corsa `--squad`, anche senza formazioni) e
     un uomo della squadra Prudente nata sul tetto della casa vicina.
+- **P15 (e): il Capo** (porting campagna, 2026-12-04; il direttore: "Accetto e push, e1" e "parti con la fortezza";
+  i modelli Blender dopo la scelta dello stile, il Capo resta una scatola). Dal JS @`35266ce`: raiders.js `boss`,
+  campaign.js `finalUpdate`, missions.js `warlord`, run.js (la fortezza), hud.js (le barre).
+  - **L'ultima difesa**: l'ultima ondata porta il Carro del Capo (tier 3, 1102 pv) 5 m davanti al cancello; dalla
+    terza ondata una tecnica (`sector::final_vehicles`). La difesa è vinta quando gli uomini e i mezzi delle ondate
+    sono a terra (`Fleet::left_in`), il Capo compreso.
+  - **Il capo predone** (la missione "Caccia al capo", Il Rasoio; il passo della pista, Il Macellaio): nel suo mezzo
+    come nel JS (`sector::warlord`), un carro rottame dal tier 2 e una tecnica sotto, `warlord_hp` volte la sua vita,
+    il suo nome; la scorta è 4 uomini e 2 moto. La missione finisce quando il mezzo col suo nome brucia
+    (`Fleet::fallen`); il nome è scritto sopra il mezzo.
+  - **La fortezza del vecchio Capo** (`horde/fortress.rs`, solo senza campagna): il Carro del Capo nel cortile col
+    muso al cancello (verso la partenza), 8 predoni nel cortile, uno su ognuna delle quattro palazzine, 2 tecniche,
+    tutti tier 3 e legati al forte. I mestieri del JS (lanciarazzi, mitraglieri) non ci sono: sono predoni normali.
+  - **Le barre** (riga in `hud.rs`, vista dalla sessione interfaccia): sopra un mezzo dell'Orda ferito una barra di
+    36 px; sopra il Carro del Capo con la banda in allarme la barra lunga, 80 px; il nome del capo predone.
+  - **Come combatte**: senza modi suoi, come in (d): si ferma a 0,7 della gittata del cannone e cerca lo scafo coperto.
+  - **Prova**: 4 test nuovi (le ondate e i loro mezzi, il capo che cade solo col suo mezzo e l'ondata vinta solo coi
+    suoi mezzi, il capo predone nel carro rottame con la vita giusta e due moto, la fortezza: cancello e torri).
+    `--campaign` con `RUSTLINE_AUTO_FINAL=1 RUSTLINE_AUTO_FLEET=e`: `porting-orda-e-capo.png` (la barra lunga del
+    Capo fra gli alberi, il carro da 340 a 132). `--biome desert --layout rural --seed 1955` con `RUSTLINE_AUTO_FORT`:
+    `porting-orda-e-fortezza.png`, `porting-orda-e-fortezza-fuoco.png` (i predoni sulle palazzine, il Capo con la
+    barra lunga, il carro da 300 a 121 in 14 s).
+  - **Visto nella corsa**: in una foresta fitta il Carro del Capo (2,8 m) può restare incastrato fra gli alberi
+    finché non vede il carro; visto il carro, si ferma e spara.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

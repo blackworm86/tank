@@ -4,7 +4,8 @@
 //! standoff, a scrap tank at its standoff drives to the spot behind a crest, where a shell from beyond meets its
 //! turret and a turretless truck takes `hd_taken` of it; our tank standing behind the crest takes `hd_taken` of a
 //! direct hit from that side, and the radio says so once. On a small voxel map, flat dirt with a rock bank 1.5 m high
-//! across z = 60..62; the shipped values.
+//! across z = 60..62; the shipped values. P15 (e): a warlord is set down in his scrap tank with `warlord_hp` times
+//! its hit points and his name, and two bikes beside him.
 
 use std::path::PathBuf;
 
@@ -15,8 +16,9 @@ use rustline::{
     horde::{
         Fleet, Veh, VehDef, drive::Drive, drive_rules,
         fire::{Round, Volley, WKind, fly_rounds},
-        tank_crest, think, unload_trucks,
+        spawn_asked, tank_crest, think, tier_hp, unload_trucks,
     },
+    campaign::{catalog::Catalog, sector::warlord},
     systems::{
         ai::BandState,
         armour::{ArmRules, Body, Plates},
@@ -96,6 +98,7 @@ fn world(cfg: &GameConfig, c: &Content, kind: &str, at: Vec2, tank_at: Vec2) -> 
         hd_t: -99.0,
         hd_go: false,
         crest_at: None,
+        title: None,
     };
     let mut fleet = Fleet::default();
     (fleet.defs, fleet.vehs, fleet.rules) = (vec![def], vec![v], Some(drive_rules(c)));
@@ -248,4 +251,26 @@ fn our_tank_standing_behind_the_crest_takes_hd_taken_of_a_hit_from_beyond_and_th
     assert!(open > 0.0 && (covered / open - hd.taken).abs() < 1e-3, "hd_taken of it: {covered} of {open}");
     assert!(!said0.iter().any(|t| t.contains("Scafo coperto")));
     assert_eq!(said.iter().filter(|t| t.contains("Scafo coperto")).count(), 1, "{said:?}");
+}
+
+#[test]
+fn a_warlord_rides_his_scrap_tank_with_warlord_hp_times_its_life_and_two_bikes_beside_him() {
+    let (cfg, c) = shipped();
+    let mut w = world(&cfg, &c, "buggy", Vec2::new(10.0, 10.0), Vec2::new(80.0, 80.0));
+    let cat = Catalog::from_content(&c);
+    { let mut f = w.resource_mut::<Fleet>(); f.vehs.clear(); f.defs.clear(); }
+    let at = Vec2::new(40.0, 30.0);
+    warlord(&mut w.resource_mut::<Fleet>(), &cat, at, 2, 0, vec![at, at + Vec2::new(14.0, 0.0)], "Il Rasoio");
+    assert!(!w.resource::<Fleet>().fallen("Il Rasoio"));
+    w.run_system_once(spawn_asked).unwrap();
+    let f = w.resource::<Fleet>();
+    let kinds: Vec<&str> = f.vehs.iter().map(|v| f.defs[v.kind].id.as_str()).collect();
+    assert_eq!(kinds, ["r_tank", "bike", "bike"]);
+    let boss = &f.vehs[0];
+    assert_eq!(boss.title.as_deref(), Some("Il Rasoio"));
+    let def = &f.defs[boss.kind];
+    let want = tier_hp(def.hp, 2, cat.r("horde.tier_scale") as f32) * cat.r("campaign.warlord_hp") as f32;
+    assert!((boss.hit.max_hp - want).abs() < 0.01 && cat.r("campaign.warlord_hp") > 1.0, "{} of {want}", boss.hit.max_hp);
+    assert!(f.vehs.iter().all(|v| v.band == Some(0) && v.d.pos.distance(at) < 8.0), "his escort's band, by him");
+    assert!(!f.fallen("Il Rasoio"));
 }

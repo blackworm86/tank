@@ -22,6 +22,7 @@
 
 pub mod drive;
 pub mod fire;
+pub mod fortress;
 pub mod hit;
 pub mod path;
 pub mod view;
@@ -178,6 +179,10 @@ pub struct Spawn {
     pub wps: Vec<Vec2>,
     /// The foe it already knows of.
     pub alert: Option<Vec2>,
+    /// Its hit points times this (a warlord's `warlord_hp`; 1 for the others).
+    pub hp_k: f32,
+    /// Its name, for a warlord ("Il Rasoio"); the mission looks for it by its name.
+    pub title: Option<String>,
 }
 
 /// One of the Horde's vehicles.
@@ -227,6 +232,8 @@ pub struct Veh {
     pub hd_go: bool,
     /// Where it stood when its crest ([`Hittable::crest`]) was read; `None` while it moves.
     pub crest_at: Option<Vec2>,
+    /// A warlord's name.
+    pub title: Option<String>,
 }
 
 /// An armoured truck's men to set down (`unloadTruck`): where, the foe they go for, their tier, their band's quality.
@@ -278,6 +285,19 @@ impl Fleet {
     /// Asks for a vehicle (set down at the next step).
     pub fn ask(&mut self, s: Spawn) {
         self.asked.push(s);
+    }
+
+    /// Whether the vehicle named `title` is down: none of that name waits to be set down and none on the field is
+    /// alive (one that found no place to stand counts as down, so no mission waits on it for ever).
+    pub fn fallen(&self, title: &str) -> bool {
+        let named = |t: &Option<String>| t.as_deref() == Some(title);
+        !self.asked.iter().any(|s| named(&s.title)) && !self.vehs.iter().any(|v| named(&v.title) && v.hit.alive())
+    }
+
+    /// How many of the vehicles of the bands `bands` are alive or wait to be set down.
+    pub fn left_in(&self, bands: &[usize]) -> usize {
+        let of = |b: Option<usize>| b.is_some_and(|b| bands.contains(&b));
+        self.asked.iter().filter(|s| of(s.band)).count() + self.vehs.iter().filter(|v| of(v.band) && v.hit.alive()).count()
     }
 
     fn roll(&mut self) -> f32 {
@@ -450,7 +470,7 @@ pub fn spawn_asked(content: Option<Res<Content>>, map: Option<Res<VoxelMap>>, mu
             None => fleet.roll() * std::f32::consts::TAU,
         };
         let id = fleet.vehs.iter().map(|v| v.d.id).max().unwrap_or(0) + 1;
-        let hp = tier_hp(def.hp, s.tier, tier_scale);
+        let hp = tier_hp(def.hp, s.tier, tier_scale) * if s.hp_k > 0.0 { s.hp_k } else { 1.0 };
         let y = map.ground_at(p.x, p.y).map_or(0.0, |g| g.ground_m);
         let think = 0.3 + fleet.roll() * 0.3;
         let cool = 1.0 + fleet.roll() * 2.0;
@@ -478,6 +498,7 @@ pub fn spawn_asked(content: Option<Res<Content>>, map: Option<Res<VoxelMap>>, mu
             hd_t: -99.0,
             hd_go: false,
             crest_at: None,
+            title: s.title.clone(),
         });
     }
 }
@@ -874,8 +895,9 @@ impl Plugin for HordePlugin {
         app.init_resource::<Fleet>()
             .init_resource::<fire::Volley>()
             .init_resource::<TankCrest>()
-            .add_systems(Update, (spawn_asked, think, unload_trucks, drive_all, tank_crest, fire::aim_fire).chain().before(HitSet::Relay))
+            .add_systems(Update, (fortress::garrison, spawn_asked, think, unload_trucks, drive_all, tank_crest, fire::aim_fire).chain().before(HitSet::Relay))
             .add_systems(FixedUpdate, fire::fly_rounds)
+            .add_systems(Update, fortress::auto_fort.after(fortress::garrison))
             .add_systems(Update, (hit::take_hits.in_set(HitSet::Take), hit::crush_props, view::sync, view::rounds).chain());
     }
 }
@@ -883,6 +905,35 @@ impl Plugin for HordePlugin {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn spawn(kind: &str, band: Option<usize>, title: Option<&str>) -> Spawn {
+        Spawn { kind: kind.into(), at: Vec2::ZERO, spread: 1.0, tier: 3, band, wps: Vec::new(), alert: None, hp_k: 1.0, title: title.map(str::to_owned) }
+    }
+
+    fn veh(id: u32, band: Option<usize>, title: Option<&str>, hp: f32) -> Veh {
+        let mut hit = Hittable::new(id, "boss", true, 100.0, 2.8, 2.8);
+        hit.hp = hp;
+        Veh {
+            kind: 0, d: Drive { id, ..Default::default() }, y: 0.0, vy: 0.0, pitch: 0.0, roll: 0.0, turret_yaw: 0.0, hit, cool: 0.0, foe: None, tier: 3, band,
+            wps: Vec::new(), wp_i: 0, alert: None, dest: None, path_t: 0.0, think: 0.0, unloaded: false, hd_t: 0.0, hd_go: false, crest_at: None, title: title.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn a_warlord_is_down_only_once_his_vehicle_burns_and_a_wave_is_beaten_only_with_its_vehicles() {
+        let mut f = Fleet::default();
+        f.ask(spawn("r_tank", Some(2), Some("Il Rasoio")));
+        assert!(!f.fallen("Il Rasoio"), "waiting to be set down");
+        assert_eq!(f.left_in(&[2]), 1);
+        f.asked.clear();
+        f.vehs = vec![veh(1, Some(2), Some("Il Rasoio"), 50.0), veh(2, Some(5), None, 80.0)];
+        assert!(!f.fallen("Il Rasoio"));
+        assert_eq!((f.left_in(&[2]), f.left_in(&[2, 5]), f.left_in(&[7])), (1, 2, 0));
+        f.vehs[0].hit.hp = 0.0;
+        assert!(f.fallen("Il Rasoio"), "his vehicle burns");
+        assert_eq!(f.left_in(&[2]), 0, "the wave's vehicle down");
+        assert!(f.fallen("Il Macellaio"), "one never set down counts as down");
+    }
 
     #[test]
     fn a_vehicle_is_tougher_by_the_root_of_its_tier() {

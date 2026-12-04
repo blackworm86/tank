@@ -362,6 +362,7 @@ pub fn draw_world_marks(
     real: Res<Time<Real>>,
     (content, cat, lo): (Option<Res<Content>>, Option<Res<Catalog>>, Option<Res<Loadout>>),
     (inf, mission, fog): (Option<Res<Infantry>>, Option<Res<Mission>>, Option<Res<Fog>>),
+    (fleet, battle): (Option<Res<crate::horde::Fleet>>, Option<Res<crate::systems::combat::Battle>>),
     floats: Res<Floats>,
     watch: Res<HudWatch>,
     tanks: Query<&Tank>,
@@ -409,6 +410,23 @@ pub fn draw_world_marks(
                 let Some(p) = to_screen(cam, gt, Vec3::new(m.pos.x, m.y + 2.6, m.pos.y), s) else { continue };
                 let col = if sq.side == Side::Raider { hex("#e0503a") } else { hex("#8fd86a") };
                 paint.bar(p.x - 11.0, p.y, 22.0, 4.0, m.hp / m.max_hp, col, None);
+            }
+        }
+        // Bars over the Horde's vehicles (P15 (e), hud.js): a hurt one's, 36 px; the Chief's long bar, 80 px, once his
+        // band is alert; a warlord's name over his.
+        if let Some(fleet) = &fleet {
+            for v in fleet.vehs.iter().filter(|v| v.hit.alive()) {
+                let big = fleet.defs.get(v.kind).is_some_and(|d| d.has("big_bar"));
+                let alert = v.band.and_then(|bi| battle.as_ref().and_then(|b| b.bands.get(bi))).is_some_and(|b| b.state != crate::systems::ai::BandState::Calm) || v.foe.is_some();
+                if !(v.hit.hp < v.hit.max_hp - 0.5 || (big && alert) || v.title.is_some()) {
+                    continue;
+                }
+                let Some(p) = to_screen(cam, gt, Vec3::new(v.d.pos.x, v.y + 3.6, v.d.pos.y), s) else { continue };
+                let w = if big { 80.0 } else { 36.0 };
+                paint.bar(p.x - w / 2.0, p.y, w, if big { 7.0 } else { 4.0 }, v.hit.hp / v.hit.max_hp, hex("#e0503a"), None);
+                if let Some(t) = &v.title {
+                    paint.text(t.to_uppercase(), p.x, p.y - 8.0, 12.0, hex("#ff8a6a"), Align::Center);
+                }
             }
         }
         // In the command mode each squad's number over its first man.
