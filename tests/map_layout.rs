@@ -248,3 +248,20 @@ fn the_open_ground_has_its_grass_tufts_and_stones_more_where_the_biome_is_green(
     // the same map, the same tufts
     assert_eq!(scatter(&fm, &fl, &cfg.build).0[..20], ft[..20]);
 }
+
+/// km-1: a city a kilometre a side fits under the 2 GiB cap, and the store (and so the GPU atlas) is narrowed to what
+/// it uses plus the margin. Heavy (a 4096² × 256 world): `cargo test --release --test map_layout -- --ignored`.
+#[test]
+#[ignore = "a 1 km map: run in release"]
+fn a_kilometre_city_fits_under_the_cap_and_its_atlas_is_the_maps_size() {
+    let cfg = cfg();
+    let pick = MapPick::from_ids(Some("ash"), Some("city"), Some("river"), Some("open"), Some(1024)).expect("pick");
+    let t = std::time::Instant::now();
+    let (m, land) = generate_map_with(&cfg, 1955, &pick).expect("a 1 km city generates under the cap");
+    let used = m.world.brick_slots() as u32;
+    let cap = m.world.capacity();
+    eprintln!("1 km city: {used} bricks used, capacity {cap}, {} zones, {:.1} s", m.zones.len(), t.elapsed().as_secs_f64());
+    assert!(cap <= cfg.world.brick_capacity && cap >= used + cfg.world.brick_margin_min.min(cfg.world.brick_capacity - used));
+    assert!(f64::from(cap) <= f64::from(used) * (1.0 + cfg.world.brick_margin) + f64::from(cfg.world.brick_margin_min) + 1.0);
+    assert!(land.made.places > 100, "a city of lots");
+}

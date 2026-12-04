@@ -44,7 +44,9 @@ color = [0.95, 0.95, 0.85]
 [world]
 voxel_m = 0.25               # 25 cm voxels: the director's choice of option A (ADR-0001)
 height_m = 64.0              # P3: the land tops out near 30 m; the 12-storey tower (36.5 m) needs room over its ground
-brick_capacity = 65536       # 64 MiB of bricks in RAM and in the GPU atlas; the test map uses about half
+brick_capacity = 2097152     # km-1: 2 GiB at most (the director: "2 GB"); a 1 km city uses about 1.7 M bricks
+brick_margin = 0.25          # km-1: once made, the store and the GPU atlas hold the bricks used + 25 % for the fight
+brick_margin_min = 16384     # km-1: ... and at least 16 MiB of room
 skip_boxes_per_commit = 1    # spike.toml (S4.8): one queued box a step, about 0.3 ms for a cannon's crater
 
 # The land: the JS's map generator, js/land.js @2d9cd4d (src/world/relief.rs).

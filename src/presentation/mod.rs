@@ -199,6 +199,9 @@ fn update_overlay(
     match map {
         Some(m) => {
             let _ = write!(t, "seme {}, mappa {:.0} m, generata in {:.0} ms", seed.0, m.side_m(), m.gen_ms);
+            if m.world.lost_to_full() > 0 {
+                let _ = write!(t, "   magazzino mattoni pieno: {} voxel non cambiati", m.world.lost_to_full());
+            }
         }
         None => {
             let _ = write!(t, "seme {}", seed.0);

@@ -1064,6 +1064,26 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   Distrutto: uccisione, scoppio, relitto annerito che brucia `wreck_s` (40 s), la radio del Carro del Capo. Prova:
   `--campaign` due volte con `RUSTLINE_AUTO_COL=6 RUSTLINE_AUTO_FLEET=b`, i mezzi dei campi di tier 3 e 12 colpi
   veri, `porting-orda-b-campo.png`, `porting-orda-b-relitti.png`.
+- **km-1, mappe fino a 1 km: il tetto dei mattoni** (2026-12-04, sessione "porting-mappe"; il direttore: "voglio mappe
+  massime di 1 km di lato", "2 GB"; l'atlante d'accordo con la sessione principale):
+  - `[world] brick_capacity` è un tetto di 2 GiB (2.097.152 mattoni). Il magazzino cresce solo quando serve; dopo la
+    generazione la sua capacità si stringe ai mattoni usati più `brick_margin` (25 %, almeno `brick_margin_min`) per
+    quelli che la battaglia apre. L'atlante della GPU ha quella misura: a 192 m resta di ~64 MiB come prima.
+  - `atlas_dims`: oltre un cubo di mattoni allarga x e y, così nessun lato supera 2048 texel (il lato 3D di molte
+    schede D3D12) fino a 16 M di mattoni. Sotto 64 × 64 × 64 mattoni non cambia nulla.
+  - Quando la distruzione riempie il margine: un avviso la prima volta e il conto dei voxel non cambiati nella
+    sovrimpressione di sviluppo.
+  - Misure (release, GTX 1080 Ti): città da 1 km, seme 1955, 1.666.724 mattoni (1,69 GiB), capacità e atlante
+    2.083.430, generata in 13-15 s. Il gioco parte, disegna e gira; picco di memoria 6,3 GiB all'avvio (i mattoni,
+    l'atlante costruito in RAM, la copia verso la GPU).
+  - Non ancora (porting-mappe): generazione sotto 5 s (km-2); il picco di 6,3 GB all'avvio, con l'atlante caricato
+    a fette di z con `write_texture` invece di costruirlo intero in RAM (la sessione principale lo ha passato a
+    porting-mappe, che ha le misure); città e villaggi nella misura giusta per 1 km (km-3, domanda di progetto).
+  - In coda alla sessione principale (renderer): il livello di dettaglio della vista da lontano (a 1 km il colpo
+    d'occhio è puntinato).
+  - Prova: suite `fast` verde (458 test; nuovi: `fit_capacity`, l'atlante che si allarga, e
+    `a_kilometre_city_fits_under_the_cap_and_its_atlas_is_the_maps_size`, `--ignored` in release). Schermata
+    `porting-mappe-km1-citta.png`: la città da 1 km dall'angolo.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre
