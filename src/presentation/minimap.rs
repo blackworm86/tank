@@ -536,7 +536,7 @@ pub fn auto_bigmap(
         }
         _ => {}
     }
-    if st.0 % 2 == 0 && keys.just_pressed(KeyCode::KeyG) {
+    if st.0.is_multiple_of(2) && keys.just_pressed(KeyCode::KeyG) {
         // a press lasts one frame: let it go so the next one is a fresh press
         keys.release(KeyCode::KeyG);
     }

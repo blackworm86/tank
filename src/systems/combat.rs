@@ -98,6 +98,18 @@ pub struct CombatCfg {
     pub coax_acc: f32,
     /// See `coax_damage`.
     pub coax_pick_m: f32,
+    /// The coax's heat (js/loadout.js `tankSystems`): seconds of steady fire from cold to locked, heat shed a second
+    /// once it has rested `mg_cool_wait`, the heat a locked coax must cool to before it fires again, the extra
+    /// scatter at full heat.
+    pub mg_heat_time: f32,
+    /// See `mg_heat_time`.
+    pub mg_cool: f32,
+    /// See `mg_heat_time`.
+    pub mg_cool_wait: f32,
+    /// See `mg_heat_time`.
+    pub mg_unjam: f32,
+    /// See `mg_heat_time`.
+    pub mg_heat_spread: f32,
     /// A shell's blast on infantry: its radius is the round's blast × `blast_k` (× `ap_blast_k` for AP), its damage the
     /// gun's × `he_inf_k` at the middle, less to nothing at the edge.
     pub blast_k: f32,
@@ -344,6 +356,16 @@ pub struct Battle {
     pinned_said: Vec<bool>,
     noises: Vec<Noise>,
     coax_cool: f32,
+    /// The coax's heat, 0 cold to 1 locked, and whether it is locked until it cools to `mg_unjam`.
+    pub coax_heat: f32,
+    /// See `coax_heat`.
+    pub coax_jam: bool,
+    /// The heat the coax bears and how fast it cools, as factors (the Coassiale's level, `TankStats`).
+    pub coax_bear: f32,
+    /// See `coax_bear`.
+    pub coax_cool_k: f32,
+    coax_idle: f32,
+    coax_said: f32,
     rng: u64,
 }
 
@@ -454,6 +476,12 @@ impl Battle {
             pinned_said: Vec::new(),
             noises: Vec::new(),
             coax_cool: 0.0,
+            coax_heat: 0.0,
+            coax_jam: false,
+            coax_bear: 1.0,
+            coax_cool_k: 1.0,
+            coax_idle: 0.0,
+            coax_said: -99.0,
             rng: seed | 1,
             hulls: Vec::new(),
             hull_hits: Vec::new(),
@@ -1469,15 +1497,47 @@ impl Battle {
         rounds
     }
 
-    /// The coax: a round every `coax_rate_s` at the raider nearest the line from the tank to `at`.
+    /// The coax's heat each step (js/loadout.js `tankSystems`): it cools once it has rested, and a locked coax
+    /// fires again when cooled to `mg_unjam`.
+    fn coax_rest(&mut self, c: &CombatCfg, dt: f32) {
+        self.coax_idle += dt;
+        if self.coax_idle > c.mg_cool_wait || self.coax_jam {
+            self.coax_heat = (self.coax_heat - dt * c.mg_cool * self.coax_cool_k).max(0.0);
+        }
+        if self.coax_jam && self.coax_heat <= c.mg_unjam {
+            self.coax_jam = false;
+        }
+    }
+
+    /// A round heats the coax by its share of `mg_heat_time`; full heat locks it.
+    fn coax_shot(&mut self, c: &CombatCfg) {
+        self.coax_idle = 0.0;
+        self.coax_heat = (self.coax_heat + c.coax_rate_s / (c.mg_heat_time * self.coax_bear).max(1e-3)).min(1.0);
+        if self.coax_heat >= 1.0 {
+            self.coax_jam = true;
+        }
+    }
+
+    /// The coax: a round every `coax_rate_s` at the raider nearest the line from the tank to `at`; each round heats
+    /// it, a hot barrel scatters, a full heat locks it until it has cooled.
     fn coax(&mut self, r: &Rules, inf: &Infantry, tank: &Tank, at: Option<Vec3>, dt: f32, rounds: &mut Vec<Round>) {
         let c = r.combat;
         self.coax_cool -= dt;
+        self.coax_rest(c, dt);
         let Some(at) = at else { return };
         if self.coax_cool > 0.0 {
             return;
         }
+        if self.coax_jam {
+            if self.t - self.coax_said > 4.0 {
+                self.coax_said = self.t;
+                self.say("Equipaggio", "Coassiale surriscaldata! Lasciala raffreddare.");
+            }
+            return;
+        }
         self.coax_cool = c.coax_rate_s;
+        let hot = 1.0 + self.coax_heat * c.mg_heat_spread;
+        self.coax_shot(c);
         self.hear(NoiseKind::Mg, tank.pos);
         let from = Vec3::new(tank.pos.x, tank.y + c.tank_mid_m, tank.pos.y);
         let dir = (at - from).xz().normalize_or_zero();
@@ -1500,7 +1560,7 @@ impl Battle {
         match best {
             Some((_, target, to, t_moving, cover)) => {
                 let d = to.xz().distance(tank.pos);
-                let p = hit_chance(c, c.coax_acc, d, c.coax_range_m, tank.speed.abs() > 0.5, t_moving, cover, matches!(target, Target::Hull(_)));
+                let p = hit_chance(c, c.coax_acc / hot, d, c.coax_range_m, tank.speed.abs() > 0.5, t_moving, cover, matches!(target, Target::Hull(_)));
                 let hit = self.roll() < p;
                 rounds.push(Round { side: Side::Player, by: (usize::MAX, 0), from, target, to, hit, damage: c.coax_damage, sup: r.ai.sup.mg });
             }
@@ -1760,6 +1820,11 @@ mod tests {
             coax_range_m: 46.0,
             coax_acc: 0.3,
             coax_pick_m: 2.5,
+            mg_heat_time: 3.2,
+            mg_cool: 0.28,
+            mg_cool_wait: 0.35,
+            mg_unjam: 0.3,
+            mg_heat_spread: 0.7,
             blast_k: 1.8,
             he_inf_k: 1.1,
             ap_blast_k: 0.4,
@@ -1812,5 +1877,33 @@ mod tests {
             assert_eq!(x, y);
             assert!((0.0..1.0).contains(&x));
         }
+    }
+
+    #[test]
+    fn steady_coax_fire_locks_it_and_it_fires_again_once_cooled_to_mg_unjam() {
+        let c = cc();
+        let mut b = Battle::new(&c, 7);
+        let shots = (c.mg_heat_time / c.coax_rate_s).ceil() as usize;
+        for _ in 0..shots - 1 {
+            b.coax_shot(&c);
+        }
+        assert!(!b.coax_jam, "not yet: heat {}", b.coax_heat);
+        b.coax_shot(&c);
+        assert!(b.coax_jam && b.coax_heat >= 1.0);
+        // locked, it cools at once; it fires again at mg_unjam
+        let mut t = 0.0;
+        while b.coax_jam {
+            b.coax_rest(&c, 0.05);
+            t += 0.05;
+        }
+        assert!(b.coax_heat <= c.mg_unjam + 1e-4);
+        assert!((t - (1.0 - c.mg_unjam) / c.mg_cool).abs() < 0.1, "unlocked after {t} s");
+        // a Coassiale that bears twice the heat takes twice the rounds
+        let mut hard = Battle::new(&c, 7);
+        hard.coax_bear = 2.0;
+        for _ in 0..shots {
+            hard.coax_shot(&c);
+        }
+        assert!(!hard.coax_jam && (hard.coax_heat - 0.5).abs() < 0.1);
     }
 }

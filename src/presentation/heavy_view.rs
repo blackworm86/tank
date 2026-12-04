@@ -367,3 +367,50 @@ mod tests {
         assert!(beam_quads(&arc, &hc(), 0.0, 0.001, 1.0).is_empty());
     }
 }
+
+/// The automatic run's look at our tank's damage (`RUSTLINE_AUTO_DAMAGE=1`, with `--campaign`): 2 s into the sector a
+/// track is broken, the gun jammed and the gunner wounded (`own_damage.rs`) and the coax heated to 0.85; 0.6 s later
+/// the picture is saved as `porting-interfaccia-danni.png` and the run says what the panel reads and how fast the
+/// tank may now go.
+#[allow(clippy::too_many_arguments)]
+pub fn auto_damage(
+    mut commands: Commands,
+    real: Res<Time<Real>>,
+    cfg: Res<GameConfig>,
+    run: Option<Res<CampaignRun>>,
+    play: Option<Res<crate::campaign::sector::SectorPlay>>,
+    own: Option<ResMut<crate::systems::own_damage::OwnDamage>>,
+    battle: Option<ResMut<Battle>>,
+    mut st: Local<(u8, f32)>,
+) {
+    use crate::systems::armour::Comp;
+    use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+    let Some(dir) = run.as_ref().and_then(|r| r.auto.clone()) else { return };
+    if std::env::var_os("RUSTLINE_AUTO_DAMAGE").is_none() || !play.is_some_and(|p| p.ready) || run.as_ref().is_some_and(|r| r.screen != crate::campaign::ScreenMode::Shut) {
+        return;
+    }
+    let (Some(mut od), Some(mut b)) = (own, battle) else { return };
+    let now = real.elapsed_secs();
+    match st.0 {
+        0 => *st = (1, now),
+        1 if now - st.1 > 2.0 && od.ready => {
+            for c in [Comp::Tracks, Comp::Gun, Comp::Gunner] {
+                let (_, word) = od.hit(c, &mut || 0.99);
+                b.say("Equipaggio", word);
+            }
+            b.coax_heat = 0.85;
+            *st = (2, now);
+        }
+        2 if now - st.1 > 0.6 => {
+            let path = std::path::Path::new(&dir).join("porting-interfaccia-danni.png");
+            let s = od.scale(&cfg.tank);
+            eprintln!(
+                "rustline danni: cingolo {} motore {} cannone {} (giù {}), cannoniere {}; velocità {:.1} su {:.1} m/s, torretta {:.0} su {:.0} gradi/s; calore coassiale {:.2}; screenshot {}",
+                od.comps.tracks, od.comps.engine, od.comps.gun, od.gun_down(), od.comps.gunner, s.speed_m_s, cfg.tank.speed_m_s, s.turret_deg_s, cfg.tank.turret_deg_s, b.coax_heat, path.display()
+            );
+            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
+            *st = (3, now);
+        }
+        _ => {}
+    }
+}

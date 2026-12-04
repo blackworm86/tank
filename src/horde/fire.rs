@@ -324,7 +324,7 @@ pub fn fly_rounds(
     battle: Option<ResMut<Battle>>,
     inf: Option<ResMut<Infantry>>,
     (hulls, debris, fires, fx): (Option<ResMut<Hulls>>, Option<ResMut<Debris>>, Option<ResMut<Fires>>, Option<ResMut<Fx>>),
-    (tanks, mut crest): (Query<&Tank>, Option<ResMut<crate::systems::hulldown::TankCrest>>),
+    (tanks, mut crest, mut own): (Query<&Tank>, Option<ResMut<crate::systems::hulldown::TankCrest>>, Option<ResMut<crate::systems::own_damage::OwnDamage>>),
 ) {
     if volley.rounds.is_empty() {
         return;
@@ -425,6 +425,14 @@ pub fn fly_rounds(
                 if dd < rr2 { r.damage * (1.0 - dd / rr2) * rr.splash_veh * k * dk } else { 0.0 }
             };
             b.tank_hp = (b.tank_hp - lost).max(0.0);
+            // a direct hit may break a part or hurt the crew (own_damage.rs; the damage stays the per-face share)
+            if on_tank
+                && !fire
+                && let Some(o) = own.as_deref_mut()
+            {
+                let y = ((at.y - t.y) / (2.0 * cc.tank_mid_m)).clamp(0.0, 1.0);
+                o.struck.push(crate::systems::own_damage::Struck { face: crate::systems::own_damage::face_of(cc, t.pos, t.heading, r.origin.xz()), turret: at.y - t.y > cc.tank_mid_m * 1.4, y });
+            }
         }
         if let Some(hl) = hulls.as_deref_mut() {
             hl.bursts.push(Burst { at, on, vel: r.vel, range: (at - r.origin).xz().length(), pierce: false, dmg: Some(r.damage), blast: Some(r.blast), horde: true, own: None });

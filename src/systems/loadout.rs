@@ -377,6 +377,8 @@ pub struct TankStats {
     pub live: Base,
     /// Shown only: the coax's heat it bears (x), seats aboard, slots for advanced systems, how far the crew sees.
     pub mg_heat: f32,
+    /// How fast the coax cools, x (modules.js: half the Coassiale's level on top of 1).
+    pub mg_cool: f32,
     /// See `mg_heat`.
     pub seats: u32,
     /// See `mg_heat`.
@@ -480,6 +482,7 @@ impl Loadout {
         s.damage *= 1.0 + l("gun") * 0.8;
         s.spread_k *= fire_spread;
         let mg_heat = 1.0 + l("coax");
+        let mg_cool = 1.0 + l("coax") * 0.5;
         s.coax_rate *= 1.0 / (1.0 + l("coax") * 0.12);
         s.hp += self.lvl("armor") as f32 * cat.armor_hp;
         s.speed *= 1.0 + l("engine");
@@ -510,6 +513,7 @@ impl Loadout {
         TankStats {
             live: s,
             mg_heat,
+            mg_cool,
             seats: cat.hull_seats + l("bay").round() as u32,
             slots: cat.slots,
             sight,
