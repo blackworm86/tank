@@ -4,6 +4,6 @@ name = "Rustline Commander"
 version = "0.1.0"
 schema = 1
 depends = []
-files = ["units.toml", "weapons.toml", "rounds.toml", "armour.toml", "progression.toml", "jobs.toml", "upgrades.toml", "factions.toml", "lands.toml"]
+files = ["units.toml", "weapons.toml", "rounds.toml", "armour.toml", "progression.toml", "jobs.toml", "upgrades.toml", "factions.toml", "lands.toml", "missions.toml"]
 rules = "rules"
 locale = "locale"

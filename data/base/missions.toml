@@ -1,0 +1,56 @@
+# Rustline Commander - game data (ADR-0002). Edit by hand or with tools/balance/ (python tools/balance/server.py).
+# The sector missions (JS @35266ce, js/content/base/missions.js). w: its chance when the campaign picks a sector's
+# mission (pickMission, one roll over the chances); before column min_col it is `instead`. fallback: picked when the
+# chances run out. starts_done: done from the start. exit_only: only the exit lets the tank leave. Names, briefs, tags
+# and signs are in locale/it.toml.
+
+[mission.camp]
+w = 0.17
+status = "tested"
+source = "JS @35266ce"
+
+[mission.rescue]
+w = 0.13
+status = "tested"
+source = "JS @35266ce"
+
+[mission.cache]
+w = 0.12
+status = "tested"
+source = "JS @35266ce"
+
+[mission.hold]
+w = 0.12
+status = "tested"
+source = "JS @35266ce"
+
+[mission.escort]
+w = 0.12
+status = "tested"
+source = "JS @35266ce"
+
+[mission.sabotage]
+w = 0.12
+min_col = 2
+instead = "camp"
+status = "tested"
+source = "JS @35266ce"
+
+[mission.hunt]
+w = 0.10
+min_col = 2
+instead = "cache"
+status = "tested"
+source = "JS @35266ce"
+
+[mission.exit]
+w = 0.12
+fallback = true
+starts_done = true
+exit_only = true
+status = "tested"
+source = "JS @35266ce"
+
+[mission.defend]
+status = "tested"
+source = "JS @35266ce"

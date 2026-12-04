@@ -1,0 +1,192 @@
+//! What crosses from one sector to the next (js/campaign.js `carryOut`, `restoreSquads`; js/systems/run.js `newRun`
+//! with a carry) and the run's end (js/systems/economy.js `endRun`), @35266ce.
+//!
+//! The tank, its scrap and the soldiers in radio reach (or on board) come along; everyone else stays behind. The first
+//! sector starts with the economy's `start_scrap`.
+
+use serde::{Deserialize, Serialize};
+
+use super::catalog::Catalog;
+
+/// A soldier carried over: his kind, level, experience, the share of health a vehicle had, his name.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
+pub struct CarryMan {
+    /// His unit kind (`unit.<id>`).
+    pub kind: String,
+    /// His level 0-3 and experience.
+    pub rank: u32,
+    /// See `rank`.
+    pub xp: f64,
+    /// A vehicle's share of health (a soldier heals on the march: 1).
+    pub hp: f64,
+    /// His name.
+    pub name: String,
+}
+
+/// A squad carried over: its name (and whether the player named it), its slots and its men.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
+pub struct CarrySquad {
+    /// Its name.
+    pub name: String,
+    /// The player (or the story) named it: its name no longer follows its men.
+    pub named: bool,
+    /// Its slots, unit kinds.
+    pub slots: Vec<String>,
+    /// Its men.
+    pub mem: Vec<CarryMan>,
+    /// The kinds of its fallen (`sq.fallen`): the barracks replace them.
+    #[serde(default)]
+    pub fallen: Vec<String>,
+}
+
+/// What crosses into the next sector (`state.carry`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Carry {
+    /// The tank's share of integrity.
+    pub hp: f64,
+    /// Scrap, raiders killed, camps taken.
+    pub scrap: i64,
+    /// See `scrap`.
+    pub kills: u32,
+    /// See `scrap`.
+    pub camps: u32,
+    /// The squads that came along.
+    pub squads: Vec<CarrySquad>,
+    /// Men left behind (out of radio reach).
+    pub lost: u32,
+    /// Game seconds of the run so far.
+    pub time: f64,
+}
+
+impl Default for Carry {
+    fn default() -> Self {
+        Self { hp: 1.0, scrap: 0, kills: 0, camps: 0, squads: Vec::new(), lost: 0, time: 0.0 }
+    }
+}
+
+impl Carry {
+    /// A new run's carry: a whole tank and the economy's `start_scrap` (`newRun` with no carry).
+    pub fn fresh(cat: &Catalog) -> Self {
+        Self { scrap: cat.r("economy.start_scrap").round() as i64, ..Self::default() }
+    }
+
+    /// Men in the squads.
+    pub fn men(&self) -> u32 {
+        self.squads.iter().map(|q| q.mem.len() as u32).sum()
+    }
+}
+
+/// The sector as it was played, for [`carry_out`]: the tank's integrity, the scrap, the kills, the squads.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct SectorResult {
+    /// The tank's integrity now and at most.
+    pub tank_hp: f64,
+    /// See `tank_hp`.
+    pub tank_max: f64,
+    /// Scrap now.
+    pub scrap: i64,
+    /// Raiders killed in this sector.
+    pub kills: u32,
+    /// Camps taken in this sector.
+    pub camps: u32,
+    /// Game seconds in this sector.
+    pub t: f64,
+    /// Each squad: its name, whether it was named, and each man: alive, within radio reach (or on board), and what he
+    /// carries.
+    pub squads: Vec<(String, bool, Vec<(bool, bool, CarryMan)>)>,
+}
+
+/// Leaving a sector (`carryOut`): the tank, the scrap and the soldiers in radio reach (or on board); the fallen are
+/// gone, those out of reach stay behind (`lost`). `xp_sector` experience goes to every man on foot who comes along.
+pub fn carry_out(cat: &Catalog, before: &Carry, r: &SectorResult) -> Carry {
+    let mut lost = 0;
+    let mut squads = Vec::new();
+    for (name, named, men) in &r.squads {
+        let mut slots = Vec::new();
+        let mut mem = Vec::new();
+        let mut fallen = Vec::new();
+        for (alive, heard, m) in men {
+            if !alive {
+                fallen.push(m.kind.clone()); // the fallen are gone; the barracks replace them
+                continue;
+            }
+            if !heard {
+                lost += 1;
+                continue;
+            }
+            let mut m = m.clone();
+            if m.hp >= 1.0 {
+                m.xp += cat.r("progression.xp_sector"); // iteration 147: alive at the end of the map, and along with the tank
+            }
+            slots.push(m.kind.clone());
+            mem.push(m);
+        }
+        if !mem.is_empty() {
+            squads.push(CarrySquad { name: name.clone(), named: *named, slots, mem, fallen });
+        }
+    }
+    Carry {
+        hp: if r.tank_max > 0.0 { (r.tank_hp / r.tank_max).clamp(0.0, 1.0) } else { 1.0 },
+        scrap: r.scrap,
+        kills: before.kills + r.kills,
+        camps: before.camps + r.camps,
+        squads,
+        lost,
+        time: before.time + r.t,
+    }
+}
+
+/// The tank's integrity entering a sector with `carry` (`tk.hp = max(1, round(maxhp * carry.hp))`).
+pub fn tank_hp_in(carry: &Carry, max_hp: f64) -> f64 {
+    (max_hp * carry.hp).round().max(1.0)
+}
+
+/// How the run ended (`endRun`): the line of the end screen.
+pub fn end_line(win: bool, sector: u32) -> String {
+    if win { "L'Orda è respinta!".into() } else { format!("Il carro comando è perso · tappa {sector}") }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::campaign::catalog::tests::base;
+
+    fn man(kind: &str) -> CarryMan {
+        CarryMan { kind: kind.into(), rank: 1, xp: 10.0, hp: 1.0, name: "Rossi".into() }
+    }
+
+    #[test]
+    fn the_fallen_are_gone_and_those_out_of_reach_stay_behind() {
+        let mut cat = base();
+        cat.rules.insert("progression.xp_sector".into(), 5.0);
+        let before = Carry { kills: 4, camps: 1, time: 100.0, ..Carry::fresh(&cat) };
+        let r = SectorResult {
+            tank_hp: 150.0,
+            tank_max: 300.0,
+            scrap: 70,
+            kills: 6,
+            camps: 1,
+            t: 200.0,
+            squads: vec![
+                ("Alfa".into(), false, vec![(true, true, man("rifle")), (false, true, man("mg")), (true, false, man("medic"))]),
+                ("Bravo".into(), true, vec![(true, false, man("rifle"))]),
+            ],
+        };
+        let c = carry_out(&cat, &before, &r);
+        assert_eq!(c.hp, 0.5);
+        assert_eq!((c.scrap, c.kills, c.camps, c.time), (70, 10, 2, 300.0));
+        assert_eq!(c.squads.len(), 1, "a squad with no one along stays behind whole");
+        assert_eq!(c.squads[0].slots, vec!["rifle".to_owned()]);
+        assert_eq!(c.squads[0].fallen, vec!["mg".to_owned()], "the barracks replace the fallen");
+        assert_eq!(c.squads[0].mem[0].xp, 15.0, "xp_sector to those who came along");
+        assert_eq!(c.lost, 2);
+    }
+
+    #[test]
+    fn a_new_run_starts_with_start_scrap_and_a_whole_tank() {
+        let c = Carry::fresh(&base());
+        assert_eq!((c.scrap, c.hp), (40, 1.0));
+        assert_eq!(tank_hp_in(&Carry { hp: 0.001, ..c.clone() }, 300.0), 1.0, "never under 1");
+        assert_eq!(tank_hp_in(&Carry { hp: 0.5, ..c }, 300.0), 150.0);
+    }
+}

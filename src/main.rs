@@ -80,10 +80,18 @@ fn main() -> ExitCode {
     } else {
         None
     };
-    let seed = GameSeed::resolve(config.sim.seed, clock_seed());
+    let mut seed = GameSeed::resolve(config.sim.seed, clock_seed());
+    // The campaign (--run, --campaign): the run's sector decides the seed (porting P7-P8).
+    let campaign = match rustline::campaign::prepare_run(&cli, &root, &content, &mut config, &mut seed) {
+        Ok(c) => c,
+        Err(e) => return fail(&e, interactive),
+    };
     let mut app = build_app(config, mode, seed, &root);
     if let Some(p) = pick {
         app.insert_resource(rustline::world::MapChoice(p));
+    }
+    if let Some(c) = campaign {
+        app.insert_resource(c);
     }
     app.insert_resource(content);
     // In development the data reload with the game open (ADR-0002 §5); a release build reads them once.

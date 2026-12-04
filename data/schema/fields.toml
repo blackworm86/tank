@@ -7567,3 +7567,33 @@ min = 64
 max = 512
 step = 16
 desc = "a sector of this shape is this many metres across"
+# ---- The campaign (porting P7-P8: js/campaign.js, js/factions.js, js/systems/territory.js ...) ----
+
+["mission.w"]
+type = "float"
+min = 0
+max = 1
+desc = "its chance when the campaign picks a sector's mission (pickMission)"
+
+["mission.min_col"]
+type = "int"
+min = 0
+max = 7
+step = 1
+desc = "before this column of the region the mission is `instead`"
+
+["mission.instead"]
+type = "string"
+desc = "the mission it is before min_col"
+
+["mission.fallback"]
+type = "bool"
+desc = "picked when the chances run out"
+
+["mission.starts_done"]
+type = "bool"
+desc = "done from the start (reach the exit)"
+
+["mission.exit_only"]
+type = "bool"
+desc = "only the exit lets the tank leave"
