@@ -4,11 +4,13 @@
 //! (`soldier_lod1`, `soldier_lod2`), and its clips played in two layers, the legs and the torso, as soldierLayers plays
 //! them: each clip twice in one animation graph, once masked to the legs and once to the torso, cross-faded over
 //! `fade_s`. What he plays comes from his state each frame (soldierAnimate): dead, moving (walk, run, or the crouched
-//! walk), crouched, aiming after a shot (the torso aims while the legs walk), idle.
+//! walk), crouched, aiming after a shot (the torso aims while the legs walk), idle. The torso turns and tilts toward
+//! where his shot went (the tracer that starts at him), eased at `soldier_twist_rate`; standing aimed, each shot plays
+//! the `fire` clip on the torso; the faces are drawn flat, as three's flatShading draws them.
 //!
-//! Not yet: the shot laid over the pose (the additive `fire` clip), the torso turned and tilted toward the target
-//! (soldier_twist_rate), the faces drawn flat (three's flatShading), every other frame far away; the radio man, the
-//! medic and the other roles without a model in the port.
+//! A difference from the JS: the shot is the `fire` clip played on the torso, not laid additively over the aim (the
+//! clip is the aim with the kick, so it looks the same standing; kneeling, no kick). Not yet: every other frame far
+//! away; the radio man, the medic and the other roles without a model in the port.
 
 use std::collections::{HashMap, HashSet};
 
@@ -45,7 +47,24 @@ pub struct SoldierModelCfg {
     /// (data/ world.fig_scale).
     pub man_scale: f32,
     pub fig_scale: f32,
+    /// Radians a second the torso turns and tilts toward its target (data/ world.soldier_twist_rate), which way the
+    /// chest tilts up (world.soldier_tilt_sign), how much of the legs' pelvis lean the chest takes back
+    /// (world.soldier_tilt_lean).
+    pub twist_rate: f32,
+    pub tilt_sign: f32,
+    pub tilt_lean: f32,
+    /// A tracer starting this close (m, on the ground) to a man is his shot: its end is his target.
+    pub tracer_match_m: f32,
 }
+
+// js/soldiers.js soldierAnimate's own numbers.
+/// The most the torso turns from the legs (rad); on the move it aims only within `AIM_MOVE_MAX`.
+const TWIST_MAX: f32 = 1.75;
+const AIM_MOVE_MAX: f32 = 1.5;
+/// The most the chest tilts up or down toward the target (rad).
+const TILT_MAX: f32 = 0.6;
+/// The share of the turn the spine takes; the chest takes the rest.
+const SPINE_SHARE: f32 = 0.4;
 
 /// The torso's bones: the upper layer (js/soldiers.js SOLDIER_UPPER, with the glTF's dotted names).
 pub const UPPER: [&str; 10] = ["spine", "chest", "neck", "head", "upperarm.L", "upperarm.R", "forearm.L", "forearm.R", "hand.L", "hand.R"];
@@ -62,6 +81,34 @@ pub struct ClipMeta {
     /// The ground speed it was made for (m/s); 0 for a stance.
     #[serde(default)]
     pub speed: f32,
+    /// How far the clip turns and pitches the hips (degrees): the torso's turn to the target makes up for it.
+    #[serde(default)]
+    pub hips_yaw: f32,
+    #[serde(default)]
+    pub hips_pitch: f32,
+    /// Its length: frames at fps.
+    #[serde(default)]
+    pub frames: f32,
+    #[serde(default)]
+    pub fps: f32,
+}
+
+impl ClipMeta {
+    /// The clip's length in seconds (0 when the model does not say).
+    pub fn seconds(&self) -> f32 {
+        if self.fps > 0.0 { self.frames / self.fps } else { 0.0 }
+    }
+}
+
+/// The torso's turn and tilt toward a target (js/soldiers.js soldierAnimate): the turn from his heading to the target,
+/// the legs' clip's hips turn made up against the torso's (`hips_yaw`), within ±`TWIST_MAX`; the tilt to the target's
+/// height from the muzzle, within ±`TILT_MAX`, plus the pelvis lean of the legs' clip taken back (`lean` of it).
+pub fn torso_aim(heading: f32, from: Vec3, to: Vec3, lo: &ClipMeta, up: &ClipMeta, lean: f32) -> (f32, f32) {
+    let d = Vec2::new(to.x - from.x, to.z - from.z);
+    let bearing = d.x.atan2(d.y);
+    let tw = (crate::systems::tank::ang_diff(heading, bearing) + (up.hips_yaw - lo.hips_yaw).to_radians()).clamp(-TWIST_MAX, TWIST_MAX);
+    let el = (to.y - from.y).atan2(d.length().max(1.0)).clamp(-TILT_MAX, TILT_MAX) + (lo.hips_pitch - up.hips_pitch).to_radians() * lean;
+    (tw, el)
 }
 
 /// What a soldier is doing, for his clips.
@@ -127,6 +174,8 @@ pub struct Kit {
 pub struct SoldierModels {
     pub asked: HashMap<String, Handle<Gltf>>,
     pub kits: HashMap<String, Kit>,
+    /// The models whose faces are already drawn flat.
+    pub flat: HashSet<String>,
 }
 
 /// A soldier drawn from a model: the path, the model's scene under him.
@@ -148,6 +197,18 @@ pub struct SoldierRig {
     pub weights: HashMap<AnimationNodeIndex, f32>,
     pub cool: f32,
     pub shot_t: f32,
+    /// The spine's and the chest's bones, turned toward the target on top of the clip.
+    pub spine: Option<Entity>,
+    pub chest: Option<Entity>,
+    /// Where his last shot went (a tracer from him), and when.
+    pub target: Option<(Vec3, Vec3)>,
+    /// The torso's turn and tilt now, eased toward what is wanted.
+    pub tw: f32,
+    pub el: f32,
+    /// The turn put on the spine and the chest last frame, taken off before the clip writes them again.
+    pub applied: [Quat; 2],
+    /// Until when the torso plays his shot.
+    pub fire_until: f32,
 }
 
 /// Reads the soldiers' models and animates them.
@@ -155,13 +216,21 @@ pub struct SoldierModelPlugin;
 
 impl Plugin for SoldierModelPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<SoldierModels>().add_systems(
-            Update,
-            (load_soldier_models, fit_soldier_models, rig_soldiers, animate_soldiers)
-                .chain()
-                .after(super::squad_view::draw_soldiers)
-                .run_if(resource_exists::<Infantry>),
-        );
+        app.init_resource::<SoldierModels>()
+            .add_systems(
+                Update,
+                (load_soldier_models, fit_soldier_models, rig_soldiers, animate_soldiers)
+                    .chain()
+                    .after(super::squad_view::draw_soldiers)
+                    .run_if(resource_exists::<Infantry>),
+            )
+            .add_systems(
+                PostUpdate,
+                (
+                    unwind_twist.before(bevy::app::AnimationSystems),
+                    apply_twist.after(bevy::app::AnimationSystems).before(bevy::transform::TransformSystems::Propagate),
+                ),
+            );
     }
 }
 
@@ -181,8 +250,10 @@ pub fn fit_soldier_models(
     cfg: Res<GameConfig>,
     inf: Res<Infantry>,
     server: Res<AssetServer>,
-    models: Res<SoldierModels>,
+    mut models: ResMut<SoldierModels>,
     gltfs: Res<Assets<Gltf>>,
+    gmeshes: Res<Assets<bevy::gltf::GltfMesh>>,
+    mut meshes: ResMut<Assets<Mesh>>,
     men: Query<(Entity, &SoldierModel, &Children), Without<SoldierFitted>>,
     stand_ins: Query<(), With<StandIn>>,
 ) {
@@ -190,11 +261,21 @@ pub fn fit_soldier_models(
     for (e, key, children) in &men {
         let Some(role) = inf.squads.get(key.0).and_then(|s| s.soldiers.get(key.1)).and_then(|m| cfg.role.get(m.role)) else { continue };
         let Some(path) = c.models.get(&role.id) else { continue };
-        let Some(h) = models.asked.get(path) else { continue };
-        if !server.is_loaded_with_dependencies(h) {
+        let Some(h) = models.asked.get(path).cloned() else { continue };
+        if !server.is_loaded_with_dependencies(&h) {
             continue;
         }
-        let Some(scene) = gltfs.get(h).and_then(|g| g.default_scene.clone().or_else(|| g.scenes.first().cloned())) else { continue };
+        let Some(gltf) = gltfs.get(&h) else { continue };
+        // Once a model: its faces drawn flat, each with its own normal, as three's flatShading draws them.
+        if models.flat.insert(path.clone()) {
+            for p in gltf.meshes.iter().filter_map(|m| gmeshes.get(m)).flat_map(|m| m.primitives.iter()) {
+                if let Some(mut mesh) = meshes.get_mut(&p.mesh) {
+                    mesh.duplicate_vertices();
+                    mesh.compute_flat_normals();
+                }
+            }
+        }
+        let Some(scene) = gltf.default_scene.clone().or_else(|| gltf.scenes.first().cloned()) else { continue };
         for child in children.iter().filter(|ch| stand_ins.contains(*ch)) {
             commands.entity(child).despawn();
         }
@@ -239,7 +320,23 @@ pub fn rig_soldiers(
             }
         }
         commands.entity(player).insert(AnimationGraphHandle(kit.graph.clone()));
-        commands.entity(e).insert(SoldierRig { player, bodies, lod: 0, lo: "", up: "", weights: HashMap::new(), cool: 0.0, shot_t: f32::NEG_INFINITY });
+        commands.entity(e).insert(SoldierRig {
+            player,
+            bodies,
+            lod: 0,
+            lo: "",
+            up: "",
+            weights: HashMap::new(),
+            cool: 0.0,
+            shot_t: f32::NEG_INFINITY,
+            spine: body("spine"),
+            chest: body("chest"),
+            target: None,
+            tw: 0.0,
+            el: 0.0,
+            applied: [Quat::IDENTITY; 2],
+            fire_until: f32::NEG_INFINITY,
+        });
     }
 }
 
@@ -282,6 +379,7 @@ pub fn animate_soldiers(
     time: Res<Time>,
     fixed: Res<Time<Fixed>>,
     models: Res<SoldierModels>,
+    battle: Option<Res<crate::systems::combat::Battle>>,
     cams: Query<&GlobalTransform, With<Camera3d>>,
     mut men: Query<(&SoldierModel, &SoldierFitted, &mut SoldierRig, &GlobalTransform)>,
     mut players: Query<&mut AnimationPlayer>,
@@ -308,10 +406,19 @@ pub fn animate_soldiers(
                 rig.lod = lod;
             }
         }
-        if m.cool > rig.cool + 0.05 {
+        let shot = m.cool > rig.cool + 0.05;
+        if shot {
             rig.shot_t = now;
         }
         rig.cool = m.cool;
+        // His shot's tracer, a new one starting at him: where it ends is his target.
+        if let Some(b) = battle.as_deref() {
+            for t in b.tracers.iter().filter(|t| t.age < step * 1.5) {
+                if Vec2::new(t.from.x - m.pos.x, t.from.z - m.pos.y).length() < c.tracer_match_m {
+                    rig.target = Some((t.from, t.to));
+                }
+            }
+        }
         let pose = Pose {
             alive: m.alive(),
             speed: m.pos.distance(m.prev) / step,
@@ -319,7 +426,32 @@ pub fn animate_soldiers(
             aiming: now - rig.shot_t < c.aim_hold_s,
             death: (key.0 * 7 + key.1) as u8,
         };
-        let (lo, up) = pick_clips(&pose, &kit.meta, c.moving_mps);
+        let (lo, mut up) = pick_clips(&pose, &kit.meta, c.moving_mps);
+        // The torso toward the target: on the move only within AIM_MOVE_MAX, else he does not aim at all rather than
+        // whip the torso round (js/soldiers.js soldierAnimate).
+        let meta_of = |n: &str| kit.meta.get(n).copied().unwrap_or_default();
+        let (mut tw, mut el) = (0.0, 0.0);
+        if pose.alive
+            && (up == "aim" || up == "crouch_aim")
+            && let Some((from, to)) = rig.target
+        {
+            let (t, e) = torso_aim(m.heading, from, to, &meta_of(lo), &meta_of(up), c.tilt_lean);
+            if pose.speed > c.moving_mps && lo != up && t.abs() >= AIM_MOVE_MAX {
+                up = lo;
+            } else {
+                (tw, el) = (t, e);
+            }
+        }
+        // The shot: standing aimed, the torso plays the clip of a shot once (the JS lays it over the pose, additive).
+        if shot && up == "aim" && kit.nodes.contains_key("fire") {
+            rig.fire_until = now + meta_of("fire").seconds();
+        }
+        if up == "aim" && now < rig.fire_until {
+            up = "fire";
+        }
+        let k = c.twist_rate * dt;
+        rig.tw += (tw - rig.tw).clamp(-k, k);
+        rig.el += (el - rig.el).clamp(-k, k);
         let Ok(mut player) = players.get_mut(rig.player) else { continue };
         let want: Vec<AnimationNodeIndex> = [kit.nodes.get(lo).map(|n| n.0), kit.nodes.get(up).map(|n| n.1)].into_iter().flatten().collect();
         // A clip starting: from its beginning, looping or held at its end; on the torso the same clip as the legs
@@ -373,6 +505,43 @@ pub fn animate_soldiers(
     }
 }
 
+/// Before the clips write the bones: the turn put on the torso last frame taken off, so a bone the clip leaves alone
+/// does not turn further each frame (js/soldiers.js keeps the clean pose, q0, for the same reason).
+pub fn unwind_twist(mut rigs: Query<&mut SoldierRig>, mut bones: Query<&mut Transform, Without<SoldierRig>>) {
+    for mut rig in &mut rigs {
+        for (i, b) in [rig.spine, rig.chest].into_iter().enumerate() {
+            if let Some(b) = b
+                && let Ok(mut t) = bones.get_mut(b)
+            {
+                t.rotation *= rig.applied[i].inverse();
+            }
+        }
+        rig.applied = [Quat::IDENTITY; 2];
+    }
+}
+
+/// After the clips: the torso turned toward the target, the spine a share of the turn and the chest the rest, the
+/// chest tilted to the target's height (js/soldiers.js soldierAnimate).
+pub fn apply_twist(cfg: Res<GameConfig>, mut rigs: Query<&mut SoldierRig>, mut bones: Query<&mut Transform, Without<SoldierRig>>) {
+    for mut rig in &mut rigs {
+        if rig.tw == 0.0 && rig.el == 0.0 {
+            continue;
+        }
+        let q = [
+            Quat::from_rotation_y(rig.tw * SPINE_SHARE),
+            Quat::from_rotation_y(rig.tw * (1.0 - SPINE_SHARE)) * Quat::from_rotation_x(-rig.el * cfg.soldier_model.tilt_sign),
+        ];
+        for (i, b) in [rig.spine, rig.chest].into_iter().enumerate() {
+            if let Some(b) = b
+                && let Ok(mut t) = bones.get_mut(b)
+            {
+                t.rotation *= q[i];
+                rig.applied[i] = q[i];
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -380,7 +549,7 @@ mod tests {
     fn meta() -> HashMap<String, ClipMeta> {
         [("walk", 1.255, true), ("run", 3.45, true), ("crouch_walk", 3.0, true), ("idle", 0.0, true), ("crouch", 0.0, true), ("crouch_aim", 0.0, true), ("aim", 0.0, true)]
             .into_iter()
-            .map(|(n, speed, looping)| (n.to_string(), ClipMeta { looping, speed }))
+            .map(|(n, speed, looping)| (n.to_string(), ClipMeta { looping, speed, ..ClipMeta::default() }))
             .collect()
     }
 
@@ -405,6 +574,24 @@ mod tests {
         let dead = |death| pick_clips(&Pose { alive: false, speed: 2.0, crouch: false, aiming: true, death }, &m, 0.2);
         assert_eq!(dead(0), ("death_1", "death_1"));
         assert_eq!(dead(1), ("death_2", "death_2"));
+    }
+
+    #[test]
+    fn the_torso_turns_to_a_target_beside_him_within_its_reach_and_tilts_to_its_height() {
+        let (still, aim) = (ClipMeta::default(), ClipMeta::default());
+        // Facing +z (heading 0), a target 10 m to his +x side and 10 m ahead: 45 degrees round, level.
+        let (tw, el) = torso_aim(0.0, Vec3::new(0.0, 1.5, 0.0), Vec3::new(10.0, 1.5, 10.0), &still, &aim, 1.0);
+        assert!((tw - std::f32::consts::FRAC_PI_4).abs() < 1e-4 && el.abs() < 1e-4, "{tw} {el}");
+        // Right behind him: the torso stops at its reach.
+        let (tw, _) = torso_aim(0.0, Vec3::ZERO, Vec3::new(0.1, 0.0, -10.0), &still, &aim, 1.0);
+        assert!((tw.abs() - TWIST_MAX).abs() < 1e-4, "{tw}");
+        // 10 m up a wall 10 m off: the chest tilts up to its reach (45 degrees asked, 0.6 rad given).
+        let (_, el) = torso_aim(0.0, Vec3::ZERO, Vec3::new(0.0, 10.0, 10.0), &still, &aim, 1.0);
+        assert!((el - TILT_MAX).abs() < 1e-4, "{el}");
+        // The idle clip turns his hips 12 degrees away: the torso makes it up.
+        let idle = ClipMeta { hips_yaw: -12.0, ..ClipMeta::default() };
+        let (tw, _) = torso_aim(0.0, Vec3::ZERO, Vec3::new(0.0, 0.0, 10.0), &idle, &aim, 1.0);
+        assert!((tw - 12f32.to_radians()).abs() < 1e-4, "{tw}");
     }
 
     #[test]

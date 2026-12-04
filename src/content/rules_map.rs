@@ -216,11 +216,15 @@ pub const LINKS: &[(&str, Src)] = &[
     ("build.camp_high_k", Rule("world.camp_high_k")),
     // [tank_model]: the Blender model's scale (visual parity V3, js/assets.js makeAssetVehicle).
     ("tank_model.model_scale", Rule("world.model_veh_scale")),
+    ("tank_model.turret_toss", Rule("world.veh_turret_toss")),
     // [soldier_model]: the soldiers' bodies by distance and their size (visual parity V3b, js/soldiers.js).
     ("soldier_model.lod1_m", Rule("world.soldier_lod1")),
     ("soldier_model.lod2_m", Rule("world.soldier_lod2")),
     ("soldier_model.man_scale", Rule("world.model_man_scale")),
     ("soldier_model.fig_scale", Rule("world.fig_scale")),
+    ("soldier_model.twist_rate", Rule("world.soldier_twist_rate")),
+    ("soldier_model.tilt_sign", Rule("world.soldier_tilt_sign")),
+    ("soldier_model.tilt_lean", Rule("world.soldier_tilt_lean")),
 ];
 
 /// The value a [`Src`] names, if `data/` has it.

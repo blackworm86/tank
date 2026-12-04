@@ -35,6 +35,8 @@ pub struct TankModelCfg {
     pub weapon_tag: String,
     /// The model's metres to the world's (data/ world.model_veh_scale).
     pub model_scale: f32,
+    /// How often the tank blowing up throws its turret (data/ world.veh_turret_toss).
+    pub turret_toss: f32,
     /// The hull's box: width, height, length (m), its bottom above the ground (m), its colour.
     pub hull_size_m: [f32; 3],
     pub hull_y_m: f32,

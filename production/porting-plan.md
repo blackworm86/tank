@@ -42,6 +42,13 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   - **Tronco su `tank/main`:** ogni sessione lavora sul suo ramo, prima di spingere fa `git fetch tank && git rebase
     tank/main`, e spinge solo dopo "Accetto e pusha" del direttore. I file comuni (`src/lib.rs`, `src/main.rs`,
     `src/core/cli.rs`, i `mod.rs`, `data/schema/fields.toml`, `Cargo.toml`) si toccano solo aggiungendo in coda.
+- **L'ordine del porting principale dopo la V3b** (2026-12-04, "A: rifiniture, poi V4"). La V3c (i modelli dei
+  mezzi dei predoni e delle unità) non si fa da sola: quei mezzi non esistono ancora nella battaglia del Rust.
+  1. Le rifiniture della V3 su ciò che esiste: sul carro ruote, cingoli, molle, antenna e la torretta che vola
+     nello scoppio; sui soldati il colpo sopra la posa, il busto verso il bersaglio, le facce piatte.
+  2. La V4: bloom, fumo, fuoco, lampi, traccianti.
+  3. Le squadre complete (fase 6), con i trasporti e i loro modelli.
+  4. La fase **P15, i mezzi dei predoni** (tabella qui sotto).
 
 ## Le regole del porting
 
@@ -70,6 +77,7 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
 | **P4** | Fanteria: una squadra, gli ordini di base (vai, copertura), la modalità comando con la pausa tattica (barra spaziatrice), il percorso sulla mappa delle altezze. | Una squadra si muove agli ordini e si ripara. |
 | **P5** | Nemici e missione: un tipo di nemico con la sua IA, una missione con l'uscita, vittoria e sconfitta. **Fine della fetta verticale.** | Una partita giocabile dall'inizio alla fine; prova del direttore. |
 | **P6+** | Si allarga, nell'ordine che sceglierà il direttore dopo P5: fuoco, fumo e acqua; campagna ad albero alla FTL; officina e moduli; squadre e reclutamento; nebbia di guerra e minimappa; HUD; mappe procedurali e grandi; formazioni; il resto del JS. | Una fase per sistema, con la stessa prova. |
+| **P15** | I mezzi dei predoni (decisione del 2026-12-04): moto (col motociclista e la bottiglia incendiaria), buggy, technical, camion, carro, semovente, il boss. Si portano dal JS @`35266ce` con la loro IA e le loro armi, poi prendono i modelli Blender (`raider_*.glb`, js/assets.js RAIDER_ROLE, makeAssetVehicle col suo rig: ruote, sterzo, sospensioni). Dopo le squadre complete (fase 6). | I mezzi combattono in una missione; test delle regole, schermata dei modelli in gioco. |
 
 ## Stato
 
@@ -845,6 +853,31 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   taglia del Macellaio). Sabotaggio = punto da raggiungere finché non c'è il deposito; moto e buggy = uomini a
   piedi. Prova: `RUSTLINE_AUTO_FINAL=1` sulla seconda corsa automatica, `porting-campagna-d3-difesa.png`. Intel e
   ricognizione restano fuori: toccano la mappa tattica (mappe grandi) e gli ordini delle squadre (sessione principale).
+- **Parità visiva, rifiniture della V3** (2026-12-04, "A: rifiniture, poi V4"; dal JS @`35266ce`: js/assets.js
+  rigUpdate, rigLayTracks, rigBlast; js/soldiers.js soldierAnimate).
+  - **Il carro**:
+    - lo scafo si posa sulle ruote: il piano dei punti d'appoggio (sollevamento, beccheggio, rollio) con le molle di
+      `travel`;
+    - le ruote e le ruote dentate girano con il terreno percorso, la sinistra più piano in curva a sinistra;
+    - i pattini scorrono intorno alle ruote come le molle le hanno messe;
+    - l'antenna oscilla come una molla smorzata, spinta da accelerazione, curva e rinculo;
+    - perso il carro, la torretta vola via (`world.veh_turret_toss`, 0,75) e i pezzi sciolti con lei: volano,
+      cadono e si posano. Il caso viene da dove stava il carro.
+  - **I soldati**:
+    - il busto si gira e si inclina verso dove è andato il colpo (il tracciante che parte da lui), alla velocità di
+      `soldier_twist_rate`, entro 1,75 rad; in moto mira solo entro 1,5 rad;
+    - a ogni colpo, mirando in piedi, il busto gioca la clip `fire`;
+    - le facce sono piatte, come le disegna il flatShading del JS.
+  - **Scarto dal JS**: il colpo è la clip `fire` giocata sul busto, non sommata sopra la mira come clip additiva. È
+    la mira col rinculo, quindi in piedi si vede uguale; in ginocchio il rinculo non c'è.
+  - **Non ancora**: la patina del materiale dei mezzi (vehMat: ruggine, scrostature, fango); l'animazione a frame
+    alterni da lontano.
+  - **Prova**: 2 test unitari (i pattini che scorrono e tornano al loro posto dopo un passo; il busto verso il
+    bersaglio entro i suoi limiti, con i fianchi della clip). Schermate:
+    - `porting-v3-rifiniture-mira.png`: la corsa `--ai`, la squadra che mira alla banda che aggira;
+    - `porting-v3-rifiniture-facce.png`: la corsa `--squad` da vicino;
+    - `porting-v3-rifiniture-scoppio.png`: la sconfitta di `--mission` con `veh_turret_toss` a 1 in una copia dei
+      dati; lo scafo resta senza torretta.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

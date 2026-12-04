@@ -276,6 +276,7 @@ models = { rifle = "models/soldier_rifle.glb", mg = "models/soldier_mg.glb", sco
 fade_s = 0.22                # js/soldiers.js soldierLayers: a clip fades into the next in 0.22 s
 aim_hold_s = 1.5             # iteration 170: the target held 1.5 s after it is lost between two shots
 moving_mps = 0.2             # below this ground speed he stands
+tracer_match_m = 0.6         # a tracer starting this close to a man is his shot: its end is his target
 
 # ---- The voxel materials ----------------------------------------------------------------------------------------------
 # Ids and colours of the natural ground: spike.toml [[material]] (DESIGN.md section 9, the JS's V kinds of
