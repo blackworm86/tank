@@ -113,6 +113,9 @@ pub fn prepare_run(cli: &Cli, root: &Path, content: &Content, config: &mut GameC
     if !missing.is_empty() {
         return Err(format!("la campagna non parte: in data/ mancano le regole {}", missing.join(", ")));
     }
+    if cat.biomes.is_empty() || cat.layouts.is_empty() || cat.geos.is_empty() || cat.shapes.is_empty() {
+        return Err("la campagna non parte: in data/ mancano le terre (biome.*, layout.*, geo.*, shape.*)".into());
+    }
     let saved = if auto.is_some() { None } else { runsave::load_save(&path) };
     if auto.is_none() && saved.is_none() && runsave::old_save(&path) {
         println!("rustline campagna: il salvataggio in {} è di una versione vecchia, non si riprende: nuova campagna", path.display());
