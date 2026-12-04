@@ -5238,12 +5238,40 @@ max = 20
 step = 1
 desc = "labels over units and panel titles"
 
+["rules.ui.minimap_full_s"]
+type = "float"
+min = 1
+max = 60
+step = 1
+desc = "seconds between whole sweeps of the minimap's image while the map changes (blasts sweep their own rows at once)"
+
+["rules.ui.minimap_rows"]
+type = "int"
+min = 1
+max = 256
+step = 1
+desc = "map rows the minimap's image makes again a frame (1 m each)"
+
+["rules.ui.minimap_span_m"]
+type = "float"
+min = 50
+max = 1000
+step = 10
+desc = "the minimap shows this many metres round the tank on a bigger map (a whole small one)"
+
 ["rules.ui.scale"]
 type = "float"
 min = 0.5
 max = 2.5
 step = 0.05
 desc = "every panel and text, x (the player sets it in the options)"
+
+["rules.ui.sector_zoom_min_m"]
+type = "float"
+min = 20
+max = 1000
+step = 10
+desc = "the sector map (G): the closest the mouse wheel zooms in, metres across"
 
 ["rules.ui.small_px"]
 type = "int"

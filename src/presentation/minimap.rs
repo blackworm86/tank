@@ -2,7 +2,13 @@
 //! `drawSectorMap`, `objective` at commit 35266ce.
 //!
 //! The map's image is made from the voxel columns, one pixel a metre: the top material's colour lit by its height,
-//! fords and deep water in their own colours; it is made again a second after the map changed (`world.mapDirty`).
+//! fords and deep water in their own colours. It is made a few rows a frame (`ui.minimap_rows` in data/), never whole at
+//! once: a blast sweeps the rows round it, and while the map changes a whole sweep runs every `minimap_full_s` (the
+//! JS's `world.mapDirty`, made cheap enough for a 1 km map).
+//!
+//! On a map bigger than `minimap_span_m` the minimap shows that many metres round the tank, not the whole map (at
+//! 1 km the whole would leave the explored part a few pixels wide); the sector map (G) opens on the whole map and the
+//! mouse wheel zooms it in on the tank.
 //! Over it the fog of war ([`Fog`]): the unknown solid black, the known but unseen under a grey veil (iteration 154).
 //! The map turns with the view, its top where the camera looks.
 
@@ -40,8 +46,40 @@ pub struct MinimapImages {
     pub fog: Option<Handle<Image>>,
     /// The fog's look the image shows.
     pub fog_looks: u32,
-    /// Real seconds since the map's image was made.
+    /// Real seconds since the map's image was last swept whole.
     pub map_age_s: f32,
+    /// The rows being made again: the next and the end (exclusive), metres.
+    pub sweep: Option<(u32, u32)>,
+    /// Rows blasts touched since, not yet swept: the first and the last, metres.
+    pub dirty: Option<(u32, u32)>,
+}
+
+impl MinimapImages {
+    /// Rows `z0..=z1` (metres, clamped to `n`) must be made again: they join the dirty band.
+    pub fn touch(&mut self, z0: f32, z1: f32, n: u32) {
+        let (a, b) = (z0.max(0.0) as u32, (z1.max(0.0) as u32).min(n.saturating_sub(1)));
+        if a > b {
+            return;
+        }
+        self.dirty = Some(self.dirty.map_or((a, b), |(x, y)| (x.min(a), y.max(b))));
+    }
+
+    /// The rows to make this frame, at most `per`, and the sweep moved on (`None` when done). A sweep not running
+    /// starts on the dirty band, or on the whole map when `whole`.
+    pub fn next_rows(&mut self, per: u32, n: u32, whole: bool) -> std::ops::Range<u32> {
+        if self.sweep.is_none() {
+            if whole {
+                self.sweep = Some((0, n));
+                self.dirty = None;
+            } else if let Some((a, b)) = self.dirty.take() {
+                self.sweep = Some((a, b + 1));
+            }
+        }
+        let Some((r, end)) = self.sweep else { return 0..0 };
+        let to = (r + per.max(1)).min(end);
+        self.sweep = (to < end).then_some((to, end));
+        r..to
+    }
 }
 
 /// The map's colour at a metre: the top voxel's material lit by the height, water by its depth (`minimapImage`).
@@ -68,22 +106,18 @@ fn new_image(n: u32, nearest: bool) -> Image {
     img
 }
 
-/// Makes the map's image again when the map changed (at most once a second) and the fog's on each new look.
-pub fn refresh_images(map: &VoxelMap, map_changed: bool, fog: Option<&Fog>, mi: &mut MinimapImages, images: &mut Assets<Image>, dt: f32) {
+/// The map's image, a few rows a frame (`rows`): all of it at first, then the rows blasts touched and, while the map
+/// changes, a whole sweep every `full_s` seconds; the fog's on each new look.
+#[allow(clippy::too_many_arguments)]
+pub fn refresh_images(map: &VoxelMap, map_changed: bool, fog: Option<&Fog>, mi: &mut MinimapImages, images: &mut Assets<Image>, dt: f32, rows: u32, full_s: f32) {
     mi.map_age_s += dt;
     let n = map.side_m().round() as u32;
-    if mi.map.is_none() || (map_changed && mi.map_age_s > 1.0) {
-        mi.map_age_s = 0.0;
-        let colors = map.materials.colors();
-        let mut img = new_image(n, true);
-        if let Some(d) = img.data.as_mut() {
-            for z in 0..n {
-                for x in 0..n {
-                    let i = (x + n * z) as usize * 4;
-                    d[i..i + 4].copy_from_slice(&map_pixel(map, &colors, x as f32 + 0.5, z as f32 + 0.5));
-                }
-            }
-        }
+    let fresh = match &mi.map {
+        Some(h) => images.get(h).is_none_or(|img| img.width() != n),
+        None => true,
+    };
+    if fresh {
+        let img = new_image(n, true);
         match &mi.map {
             Some(h) => {
                 if let Some(mut old) = images.get_mut(h) {
@@ -91,6 +125,25 @@ pub fn refresh_images(map: &VoxelMap, map_changed: bool, fog: Option<&Fog>, mi: 
                 }
             }
             None => mi.map = Some(images.add(img)),
+        }
+        mi.sweep = None;
+    }
+    let whole = fresh || (map_changed && mi.map_age_s > full_s);
+    if whole {
+        mi.map_age_s = 0.0;
+    }
+    let band = mi.next_rows(rows, n, whole);
+    if !band.is_empty()
+        && let Some(h) = &mi.map
+        && let Some(mut img) = images.get_mut(h)
+        && let Some(d) = img.data.as_mut()
+    {
+        let colors = map.materials.colors();
+        for z in band {
+            for x in 0..n {
+                let i = (x + n * z) as usize * 4;
+                d[i..i + 4].copy_from_slice(&map_pixel(map, &colors, x as f32 + 0.5, z as f32 + 0.5));
+            }
         }
     }
     let Some(fog) = fog else { return };
@@ -148,6 +201,20 @@ pub struct MiniView<'a> {
     pub start: Vec2,
     /// The camera.
     pub cam: (&'a Camera, &'a GlobalTransform),
+    /// What the map shows: its centre and the metres across (the whole map: its middle and its side times 1.05).
+    pub centre: Vec2,
+    /// See `centre`.
+    pub span: f32,
+}
+
+/// What a map of side `n` shows in a window of `span` metres (js `drawMinimap` shows the whole: `n * 1.05`): the whole
+/// map round its middle when it fits, else `span` round `focus` (the tank).
+pub fn view_of(n: f32, span: f32, focus: Option<Vec2>) -> (Vec2, f32) {
+    let whole = n * 1.05;
+    match focus {
+        Some(f) if span < whole => (f, span),
+        _ => (Vec2::splat(n / 2.0), whole),
+    }
 }
 
 /// js/hud.js `drawMinimap`: the map at (x0, y0), S pixels a side, turned with the view.
@@ -157,16 +224,17 @@ pub fn draw_minimap(p: &mut Paint, v: &MiniView, x0: f32, y0: f32, sz: f32) {
     p.clip(x0, y0, sz, sz);
     p.fill_rect(x0, y0, sz, sz, hex("#2a1e18"));
     let (r, f) = ground_axes(v.cam.1);
-    let k = sz / (n * 1.05);
+    let k = sz / v.span;
     let c = Vec2::new(x0 + sz / 2.0, y0 + sz / 2.0);
     let to_mini = |w: Vec2| -> Vec2 {
-        let d = w - Vec2::splat(n / 2.0);
+        let d = w - v.centre;
         c + Vec2::new(r.dot(d), -f.dot(d)) * k
     };
     let rot = (-f.x).atan2(-f.y);
     let side = n * k;
     if let Some(h) = &v.mi.map {
-        p.image(h, c.x - side / 2.0, c.y - side / 2.0, side, side, Color::WHITE, rot);
+        let mc = to_mini(Vec2::splat(n / 2.0));
+        p.image(h, mc.x - side / 2.0, mc.y - side / 2.0, side, side, Color::WHITE, rot);
     }
     if let (Some(h), Some(fog)) = (&v.mi.fog, v.fog) {
         let fs = fog.g as f32 * 2.0 * k;
@@ -298,11 +366,13 @@ fn gather<'a>(
     mission: Option<&'a Mission>,
     cam: (&'a Camera, &'a GlobalTransform),
     seen: &'a mut Vec<Vec<bool>>,
+    span: f32,
 ) -> MiniView<'a> {
     if let Some(inf) = inf {
         seen_men(cfg, content, cat, lo, inf, fog, tank, seen);
     }
     let side = map.side_m();
+    let (centre, span) = view_of(side, span, tank.map(|t| t.pos));
     MiniView {
         map,
         mi,
@@ -314,6 +384,8 @@ fn gather<'a>(
         radio: cfg.infantry.radio_range_m,
         start: Vec2::new(cfg.tank.spawn_at[0], cfg.tank.spawn_at[1]) * side,
         cam,
+        centre,
+        span,
     }
 }
 
@@ -332,15 +404,22 @@ pub fn draw_minimap_hud(
     cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
     mut seen: Local<Vec<Vec<bool>>>,
     play: Option<Res<crate::campaign::sector::SectorPlay>>,
+    mut blasts: MessageReader<crate::systems::Blast>,
 ) -> Result<(), String> {
     let Some(map) = map else { return Ok(()) };
-    refresh_images(&map, map.is_changed(), fog.as_deref(), &mut mi, &mut images, real.delta_secs());
+    let n = map.side_m().round() as u32;
+    for b in blasts.read() {
+        // the crater and what falls round it (a collapse reaches a few metres past the blast)
+        let r = b.radius_m + 8.0;
+        mi.touch(b.at.z - r, b.at.z + r, n);
+    }
+    refresh_images(&map, map.is_changed(), fog.as_deref(), &mut mi, &mut images, real.delta_secs(), cfg.hud.minimap_rows, cfg.hud.minimap_full_s);
     if *screen != Screen::Play {
         return Ok(());
     }
     let Some(cam) = cams.iter().next() else { return Ok(()) };
     let tank = tanks.single().ok();
-    let v = gather(&cfg, content.as_deref(), cat.as_deref(), lo.as_deref(), &map, &mi, fog.as_deref(), inf.as_deref(), tank, mission.as_deref(), cam, &mut seen);
+    let v = gather(&cfg, content.as_deref(), cat.as_deref(), lo.as_deref(), &map, &mi, fog.as_deref(), inf.as_deref(), tank, mission.as_deref(), cam, &mut seen, cfg.hud.minimap_span_m);
     let msz = 180.0;
     let w = paint.w;
     draw_minimap(&mut paint, &v, w - msz - 20.0, 20.0, msz);
@@ -365,6 +444,12 @@ pub fn objective_line(at_exit: bool, dist: f32, last_stand: bool) -> String {
     }
 }
 
+/// The sector map's span after a wheel turn of `dy` notches: each notch in a fifth closer, out a fifth further, within
+/// `min` and `whole` metres.
+pub fn sector_zoom(span: f32, dy: f32, min: f32, whole: f32) -> f32 {
+    (span * 0.8_f32.powf(dy)).clamp(min.min(whole), whole)
+}
+
 /// Iteration 161: the sector seen from above, full size (G); the game waits.
 #[allow(clippy::too_many_arguments)]
 pub fn draw_sector_map(
@@ -377,8 +462,10 @@ pub fn draw_sector_map(
     tanks: Query<&Tank>,
     cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
     mut seen: Local<Vec<Vec<bool>>>,
+    (scroll, mut zoom): (Res<bevy::input::mouse::AccumulatedMouseScroll>, Local<Option<f32>>),
 ) -> Result<(), String> {
     if *screen != Screen::SectorMap {
+        *zoom = None;
         return Ok(());
     }
     let Some(map) = map else { return Ok(()) };
@@ -389,8 +476,16 @@ pub fn draw_sector_map(
     let (x0, y0) = ((w - sz) / 2.0, 74.0);
     paint.text("MAPPA DEL SETTORE", w / 2.0, 28.0, 26.0, hex("#ffcf8a"), Align::Center);
     paint.text("Esc: torna al gioco   ·   il gioco è in pausa", w / 2.0, 54.0, 13.0, hc::DIM, Align::Center);
-    let v = gather(&cfg, content.as_deref(), cat.as_deref(), lo.as_deref(), &map, &mi, fog.as_deref(), inf.as_deref(), tanks.single().ok(), mission.as_deref(), cam, &mut seen);
+    // The wheel zooms on the tank, from the whole map down to `sector_zoom_min_m` across.
+    let whole = map.side_m() * 1.05;
+    let span = zoom.get_or_insert(whole);
+    *span = sector_zoom(*span, scroll.delta.y, cfg.hud.sector_zoom_min_m, whole);
+    let span = *span;
+    let v = gather(&cfg, content.as_deref(), cat.as_deref(), lo.as_deref(), &map, &mi, fog.as_deref(), inf.as_deref(), tanks.single().ok(), mission.as_deref(), cam, &mut seen, span);
     draw_minimap(&mut paint, &v, x0, y0, sz);
+    if whole > cfg.hud.sector_zoom_min_m * 1.5 {
+        paint.text(format!("Rotella: zoom sul carro · {span:.0} m"), w / 2.0, y0 + sz + 18.0, 12.0, hc::DIM, Align::Center);
+    }
     let _ = paint::Align::Left;
     Ok(())
 }
@@ -398,6 +493,40 @@ pub fn draw_sector_map(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_big_map_shows_the_ground_round_the_tank_and_a_small_one_whole() {
+        let t = Vec2::new(700.0, 300.0);
+        assert_eq!(view_of(1024.0, 200.0, Some(t)), (t, 200.0));
+        let (c, s) = view_of(160.0, 200.0, Some(t));
+        assert_eq!((c, s), (Vec2::splat(80.0), 168.0), "the whole small map, as the JS");
+        assert_eq!(view_of(1024.0, 200.0, None).1, 1024.0 * 1.05);
+        assert!((sector_zoom(1075.0, 1.0, 120.0, 1075.0) - 860.0).abs() < 0.1);
+        assert_eq!(sector_zoom(130.0, 3.0, 120.0, 1075.0), 120.0);
+        assert_eq!(sector_zoom(1075.0, -2.0, 120.0, 1075.0), 1075.0);
+    }
+
+    #[test]
+    fn the_map_image_is_made_a_few_rows_a_frame_and_a_blast_sweeps_its_own_rows() {
+        let mut mi = MinimapImages::default();
+        let n = 1024;
+        // the first: the whole map, 16 rows a frame
+        assert_eq!(mi.next_rows(16, n, true), 0..16);
+        let mut frames = 1;
+        while !mi.next_rows(16, n, false).is_empty() {
+            frames += 1;
+        }
+        assert_eq!(frames, 64);
+        // a blast at z 500, 4 m round: its rows only
+        mi.touch(500.0 - 12.0, 500.0 + 12.0, n);
+        assert_eq!(mi.next_rows(16, n, false), 488..504);
+        assert_eq!(mi.next_rows(16, n, false), 504..513);
+        assert!(mi.next_rows(16, n, false).is_empty());
+        // two blasts join one band; one off the map's edge is clamped
+        mi.touch(-5.0, 10.0, n);
+        mi.touch(1000.0, 1100.0, n);
+        assert_eq!(mi.dirty, Some((0, 1023)));
+    }
 
     #[test]
     fn the_last_stand_names_the_horde_gate() {

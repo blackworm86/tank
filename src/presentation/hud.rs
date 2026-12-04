@@ -53,6 +53,15 @@ pub struct HudCfg {
     pub unit_bar_y_m: f32,
     /// The exit's pole, metres.
     pub exit_pole_m: f32,
+    /// The minimap: the metres it shows round the tank on a map bigger than that (a smaller one whole); the map rows
+    /// its image makes again a frame; seconds between whole sweeps while the map changes.
+    pub minimap_span_m: f32,
+    /// See `minimap_span_m`.
+    pub minimap_rows: u32,
+    /// See `minimap_span_m`.
+    pub minimap_full_s: f32,
+    /// The sector map (G): the closest the mouse wheel zooms in, metres across.
+    pub sector_zoom_min_m: f32,
 }
 
 /// The automatic mission run, `[mission_run]` in config/game.toml (`--mission <folder>`).
