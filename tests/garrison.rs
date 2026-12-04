@@ -166,6 +166,7 @@ fn a_house_a_raider_holds_is_stormed_a_flashbang_stuns_him_and_the_squad_clears_
     // Assert: a flashbang, the raider stunned and down, the house taken
     assert_eq!(line.as_deref(), Some("Assaltiamo l'edificio! Flashbang pronto."));
     assert!(said(&battle, "Flashbang!") && stunned, "the flashbang stunned him");
+    assert!(bl.bangs.iter().any(|b| !b.1) && bl.bangs.iter().any(|b| b.1), "thrown and gone off, for the sound: {:?}", bl.bangs);
     assert!(!inf.squads[1].soldiers[0].alive(), "the raider is down");
     assert_eq!(battle.kills, 1);
     assert!(said(&battle, "Edificio preso!"), "{:?}", battle.radio.iter().map(|r| &r.text).collect::<Vec<_>>());
