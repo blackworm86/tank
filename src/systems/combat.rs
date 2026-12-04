@@ -24,6 +24,8 @@
 //! Not ported yet: morale (shaken, broken), suppression, chipped cover, stray rounds, the rounds that strike walls,
 //! the raiders' other weapons.
 
+use std::collections::HashMap;
+
 use bevy::prelude::*;
 use serde::Deserialize;
 
@@ -56,6 +58,12 @@ pub struct CombatCfg {
     pub vs_vehicle_k: f32,
     /// A weapon's time between rounds varies by up to this share either way.
     pub rate_jitter: f32,
+    /// Our men weigh a raider a pinned squad called fire on as this much nearer: × its squared distance (data/
+    /// tactics.callfire_k, js/systems/unitstep.js targetK).
+    pub callfire_k: f32,
+    /// A man who fired within this many seconds is seen at the bands' full sight, quiet or not (js/systems/bandai.js
+    /// bandQuietK, js squads.js stealthy: 3 s).
+    pub fired_seen_s: f32,
     /// A soldier's eyes and muzzle above his feet, metres.
     pub eye_m: f32,
     /// The tank: its integrity (config.js `tank_hp`), the height of its hull's middle and coax, metres.
@@ -284,6 +292,14 @@ pub struct Battle {
     pub tank_max: f32,
     /// The raider bands.
     pub bands: Vec<Band>,
+    /// By squad: whether it moves quietly, a squad on recon (js/systems/squads.js `stealthy`), set by the campaign
+    /// (`campaign::recon`): a calm band notices its men only within `notice_k` of its sight.
+    pub quiet_squads: Vec<bool>,
+    /// The raiders a pinned squad called fire on, while marked (squad, man), set by the campaign: our men weigh them
+    /// nearer (`callfire_k`).
+    pub called: Vec<(usize, usize)>,
+    /// Fight seconds each of our men last fired (squad, man): firing, he is seen (`fired_seen_s`).
+    fired: HashMap<(usize, usize), f32>,
     /// The rounds of the last `tracer_s`.
     pub tracers: Vec<Tracer>,
     /// Game seconds since the fight began.
@@ -406,6 +422,9 @@ impl Battle {
             tank_hp: c.tank_hp,
             tank_max: c.tank_hp,
             bands: Vec::new(),
+            quiet_squads: Vec::new(),
+            called: Vec::new(),
+            fired: HashMap::new(),
             tracers: Vec::new(),
             t: 0.0,
             kills: 0,
@@ -794,13 +813,16 @@ impl Battle {
     /// The raiders' minds, each man every `think_s`.
     fn think(&mut self, r: &Rules, inf: &mut Infantry, tank: &Tank, tank_alive: bool, dt: f32) {
         let e = r.enemy;
-        // The foes they can look for: the player's men and the tank.
         // The foes they can look for: the player's men and the tank, each with whether he is quiet (a man crouched
-        // and still, the tank at the infantry's pace).
+        // and still, or of a squad on recon, js squads.js `stealthy`; the tank at the infantry's pace). A man who
+        // fired within `fired_seen_s` is not quiet (js bandai.js bandQuietK).
         let mut foes: Vec<(Vec3, bool)> = Vec::new();
-        for s in inf.squads.iter().filter(|s| s.side == Side::Player) {
-            for m in s.soldiers.iter().filter(|m| m.alive()) {
-                foes.push((Vec3::new(m.pos.x, m.y + r.combat.eye_m, m.pos.y), m.crouch && !m.moving()));
+        for (si, s) in inf.squads.iter().enumerate().filter(|(_, s)| s.side == Side::Player) {
+            let recon = self.quiet_squads.get(si).copied().unwrap_or(false);
+            for (mi, m) in s.soldiers.iter().enumerate().filter(|(_, m)| m.alive()) {
+                let firing = self.fired.get(&(si, mi)).is_some_and(|&ft| self.t - ft < r.combat.fired_seen_s);
+                let quiet = !firing && (recon || (m.crouch && !m.moving()));
+                foes.push((Vec3::new(m.pos.x, m.y + r.combat.eye_m, m.pos.y), quiet));
             }
         }
         if tank_alive {
@@ -1284,13 +1306,17 @@ impl Battle {
                 let Some(w) = r.roles.get(m.role) else { continue };
                 let (pos, moving) = (m.pos, m.moving());
                 let eye = Vec3::new(pos.x, m.y + c.eye_m, pos.y);
-                // The nearest foe in range and in sight.
+                // The nearest foe in range and in sight; ours weigh a raider called for fire nearer: his squared
+                // distance × callfire_k (js unitstep.js targetK).
                 let mut best: Option<(f32, Target, Vec3, bool, u8, bool)> = None;
+                let mut key = f32::INFINITY;
                 for (fs, q) in inf.squads.iter().enumerate().filter(|(_, q)| q.side != side) {
                     for (fi, f) in q.soldiers.iter().enumerate().filter(|(_, f)| f.alive()) {
                         let at = Vec3::new(f.pos.x, f.y + c.eye_m, f.pos.y);
                         let d = f.pos.distance(pos);
-                        if d <= w.range_m && best.is_none_or(|b| d < b.0) && sees(&inf.nav, eye, at) {
+                        let k = if side == Side::Player && self.called.contains(&(fs, fi)) { c.callfire_k } else { 1.0 };
+                        if d <= w.range_m && d * d * k < key && sees(&inf.nav, eye, at) {
+                            key = d * d * k;
                             let cover = inf.nav.cell_at(f.pos).map_or(0, |cell| inf.nav.cover_at(cell, Some((pos - f.pos).normalize_or_zero()), r.pc));
                             best = Some((d, Target::Man(fs, fi), at, f.moving(), cover, false));
                         }
@@ -1340,6 +1366,9 @@ impl Battle {
                 inf.squads[s].soldiers[i].cool = w.rate_s * (1.0 + c.rate_jitter * (2.0 * j - 1.0));
                 let sup = if sc.mg_roles.iter().any(|id| *id == w.id) { sc.mg } else { sc.rifle };
                 rounds.push(Round { side, by: (s, i), from: eye, target, to: at, hit: k < p, damage: w.damage, sup });
+                if side == Side::Player {
+                    self.fired.insert((s, i), self.t);
+                }
             }
         }
         rounds
@@ -1554,6 +1583,8 @@ mod tests {
             cover_light_k: 0.65,
             vs_vehicle_k: 1.7,
             rate_jitter: 0.15,
+            callfire_k: 0.4,
+            fired_seen_s: 3.0,
             eye_m: 1.5,
             tank_hp: 300.0,
             tank_mid_m: 1.6,

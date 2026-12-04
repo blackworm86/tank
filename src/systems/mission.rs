@@ -198,6 +198,8 @@ mod tests {
                 cover_light_k: 0.65,
                 vs_vehicle_k: 1.7,
                 rate_jitter: 0.15,
+                callfire_k: 0.4,
+                fired_seen_s: 3.0,
                 eye_m: 1.5,
                 tank_hp: 300.0,
                 tank_mid_m: 1.6,

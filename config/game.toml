@@ -1034,6 +1034,7 @@ cam_yaw_deg = 180.0          # the camera north of the house, looking south at t
 # The rest of [combat] is read from data/ (D3, src/content/rules_map.rs); here what only draws.
 [combat]
 tracer_s = 0.12              # P5: a round's streak on screen
+fired_seen_s = 3.0           # a man who fired within this is seen at full sight, quiet or not (js bandai.js bandQuietK, squads.js stealthy: 3 s)
 
 # ---- P5: the raiders (js/tactics.js, js/systems/unitstep.js, js/content/base/raiders.js) -----------------------------
 # The rest of [enemy] is read from data/ (D3, src/content/rules_map.rs).

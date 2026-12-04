@@ -495,3 +495,69 @@ fn the_rabble_pins_then_charges() {
     assert!(centre(&inf, 1, &alive).distance(ours) < 8.0, "on top of us: {:.1} m", centre(&inf, 1, &alive).distance(ours));
     assert!(b.radio.iter().any(|l| l.text == "Caricano!"), "{:?}", b.radio);
 }
+
+#[test]
+fn a_squad_on_recon_is_only_suspected_beyond_notice_k_and_seen_once_it_fires() {
+    // Arrange: our man standing ahead of the band, a metre beyond notice_k of its sight and within a rifle's reach,
+    // his squad on recon.
+    let cfg = shipped_config();
+    let far = cfg.ai.notice_k * cfg.ai.sight_m + 1.0;
+    let (mut inf, mut b, tank) = setup(&cfg, BAND[0] + Vec2::new(0.0, far));
+    b.quiet_squads = vec![true, false];
+    // Act
+    run(&cfg, &mut inf, &mut b, &tank, 1.0);
+    // Assert: standing, but on recon he moves quietly (js squads.js stealthy): a glimpse, not a contact.
+    assert_eq!(b.bands[0].state, BandState::Suspicious, "a man on recon at {far} m");
+
+    // Arrange: the same, but he fires on the band.
+    let (mut inf, mut b, tank) = setup(&cfg, BAND[0] + Vec2::new(0.0, far));
+    b.quiet_squads = vec![true, false];
+    inf.squads[0].soldiers[0].cool = 0.0;
+    assert!(cfg.role[0].range_m > far, "his rifle reaches the band");
+    // Act
+    run(&cfg, &mut inf, &mut b, &tank, 1.0);
+    // Assert: firing, he is seen (js bandai.js bandQuietK).
+    assert_eq!(b.bands[0].state, BandState::Engaged, "a man on recon who fires at {far} m");
+}
+
+#[test]
+fn our_men_fire_on_the_raider_called_for_fire_before_a_nearer_one() {
+    // Arrange: our man 18 m from raider 0; raider 2, called for fire by a pinned squad, 20.6 m away and 10 m to the
+    // side of raider 0 (a miss lands within 1.5 m); raider 1 out of reach.
+    let cfg = shipped_config();
+    let ours = Vec2::new(100.0, 118.0);
+    let (mut inf, mut b, tank) = setup(&cfg, ours);
+    let called = Vec2::new(110.0, 100.0);
+    inf.squads[1].soldiers[1].pos = AWAY;
+    inf.squads[1].soldiers[2].pos = called;
+    inf.squads[0].soldiers[0].cool = 0.0;
+    assert!(cfg.role[0].range_m > ours.distance(called), "his rifle reaches both");
+    // Where our side's first round ends, within a second (a tracer lives tracer_s: caught as it is fired).
+    let first_shot = |inf: &mut Infantry, b: &mut Battle, tank: &Tank| {
+        let r = rules(&cfg);
+        (0..60).find_map(|_| {
+            b.step(&r, inf, tank, None, DT);
+            b.tracers.iter().find(|t| t.side == Side::Player).map(|t| t.to.xz())
+        })
+    };
+
+    // Act: nobody called.
+    let to = first_shot(&mut inf, &mut b, &tank).expect("he fires");
+    // Assert: he fires on the nearest.
+    assert!(to.distance(BAND[0]) < 3.0, "the nearest first: {to}");
+
+    // Arrange: raider 2 called.
+    let (mut inf, mut b, tank) = setup(&cfg, ours);
+    inf.squads[1].soldiers[1].pos = AWAY;
+    inf.squads[1].soldiers[2].pos = called;
+    inf.squads[0].soldiers[0].cool = 0.0;
+    b.called = vec![(1, 2)];
+    // Act
+    let to = first_shot(&mut inf, &mut b, &tank).expect("he fires");
+    // Assert: weighed nearer by callfire_k on his squared distance, he goes first (js unitstep.js targetK).
+    assert!(
+        ours.distance(called).powi(2) * cfg.combat.callfire_k < ours.distance(BAND[0]).powi(2),
+        "the shipped callfire_k makes him the nearer"
+    );
+    assert!(to.distance(called) < 3.0, "the called raider first: {to}");
+}
