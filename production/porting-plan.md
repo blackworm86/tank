@@ -1694,6 +1694,18 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
     - gli anelli sull'acqua (`ripple`) e le scie di chi guada (`wadeStep`).
   - **Di altre sessioni**: il clic sul tag della carta che cambia postura (HUD, interfaccia); i suoni dei loro colpi
     (righe `Sfx` mandate a campagna, interfaccia e mappe).
+- **La salita del cecchino** (porting campagna, 2026-12-05; js entities.js `climber`, world.js findPath `PF.climb`,
+  unitstep.js `climbStep` @35266ce). Il tratto `climb` del JS è la parete di roccia naturale, non il tetto: il cecchino
+  predone (`r_sniper`, l'unico col tratto) cerca la strada anche su per una parete di sola roccia sopra e sotto, alta
+  fino a `climb_max` (12 m), dritta contro di essa, a `climb_cost` (1,2) metri di strada per metro salito; un muro, un
+  ostacolo (un albero, un rottame) o una parete più alta lo fermano. Ai piedi della parete si mette contro di essa, un
+  palmo dentro la sua cella, e sale (o scende) a `climb_rate` (1,1 m/s); finisce la salita anche se cambia strada. I
+  tetti li prende già dal presidio (`slot_for`: `hpref_sniper` lo manda all'ultimo piano o al tetto piano). Valori in
+  `data/base/rules/soldiers.toml`; `RoleDef.climb` dai tratti dell'unità. Prova: un unitario in infantry.rs (la parete
+  di 7 m salita in 7/1,1 s, chi non scala si ferma ai piedi; il muro, la parete di 13 m e la fila d'alberi lo fermano,
+  visti fallire senza il controllo sugli ostacoli); screenshot `porting-campagna-cecchino-parete.png` e
+  `-cima.png` con `RUSTLINE_AUTO_CLIMB` (`--biome desert --layout wild --geo plateau,ridges --seed 1955`). Non ancora:
+  la salita più lenta sotto il fuoco (`suppressed`).
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

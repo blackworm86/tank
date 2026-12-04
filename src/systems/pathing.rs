@@ -61,6 +61,12 @@ pub struct PathCfg {
     pub fail_wait_s: f32,
     /// See `fail_wait_s`.
     pub fail_r_m: f32,
+    /// A climber (a trade with the `climb` trait, js entities.js `climber`) goes straight up or down a natural rock
+    /// face (bare ground above and below) as tall as `climb_max_m`, at `climb_cost` metres of walking a metre climbed
+    /// (js world.js findPath `PF.climb`, `climb_cost`).
+    pub climb_max_m: f32,
+    /// See `climb_max_m`.
+    pub climb_cost: f32,
 }
 
 /// What a cell's top is made of, for cover.
@@ -91,6 +97,9 @@ pub struct NavGrid {
     /// The building each cell stands in, its index + 1 (0 none; empty until [`crate::systems::garrison`] sets it): a
     /// line of sight from inside one goes through its walls, as from its windows (js entities.js `lineClearPast`).
     pub bld: Vec<u16>,
+    /// The cells an obstacle stands on ([`Self::stamp`]), each with how many stand there: a tree or a wreck is no rock
+    /// face a climber scales (js world.js `natTop`, ground voxels only).
+    pub props: std::collections::HashMap<usize, u16>,
 }
 
 impl NavGrid {
@@ -110,6 +119,7 @@ impl NavGrid {
             gens: map.world.col_gen().to_vec(),
             smokes: Vec::new(),
             bld: Vec::new(),
+            props: Default::default(),
         };
         g.read(map, cfg, [0, 0], n);
         g
@@ -118,7 +128,7 @@ impl NavGrid {
     /// A flat, dry grid of `n` x `n` cells of `cell_m` metres, 1 m high, bare ground: for tests and tools. It follows
     /// no map ([`Self::refresh`] does nothing).
     pub fn flat(n: usize, cell_m: f32) -> Self {
-        Self { n: [n, n], cell_m, top: vec![1.0; n * n], water: vec![0.0; n * n], made: vec![TOP_GROUND; n * n], k: 1, gens: Vec::new(), smokes: Vec::new(), bld: Vec::new() }
+        Self { n: [n, n], cell_m, top: vec![1.0; n * n], water: vec![0.0; n * n], made: vec![TOP_GROUND; n * n], k: 1, gens: Vec::new(), smokes: Vec::new(), bld: Vec::new(), props: Default::default() }
     }
 
     /// Reads the cells [lo, hi) from the map.
@@ -274,18 +284,49 @@ impl NavGrid {
 
     /// The cost of stepping from `a` to its neighbour `b`, `None` when the step is not allowed.
     fn step(&self, a: IVec2, b: IVec2, cfg: &PathCfg) -> Option<f32> {
+        self.step_climbing(a, b, cfg, false)
+    }
+
+    /// [`Self::step`] for a climber when `climb`: a straight step up or down a natural face no taller than
+    /// `climb_max_m` is allowed too, at `climb_cost` a metre (js world.js findPath, iteration 56).
+    fn step_climbing(&self, a: IVec2, b: IVec2, cfg: &PathCfg, climb: bool) -> Option<f32> {
         if !self.standable(b, cfg) {
             return None;
         }
         let (ia, ib) = (self.idx(a), self.idx(b));
         let dh = self.top[ib] - self.top[ia];
-        if dh > cfg.max_step_m || -dh > cfg.max_drop_m {
-            return None;
-        }
         let len = (b - a).as_vec2().length() * self.cell_m;
         let ford = if self.water[ib] > cfg.ford_m { cfg.ford_cost } else { 0.0 };
+        if dh > cfg.max_step_m || -dh > cfg.max_drop_m {
+            let face = climb
+                && (a.x == b.x || a.y == b.y)
+                && dh.abs() <= cfg.climb_max_m
+                && self.made[ia] == TOP_GROUND
+                && self.made[ib] == TOP_GROUND
+                && !self.props.contains_key(&ia)
+                && !self.props.contains_key(&ib);
+            return face.then_some(len + ford + dh.abs() * cfg.climb_cost);
+        }
         let jump = if -dh > cfg.max_step_m { cfg.jump_cost } else { 0.0 };
         Some(len + ford + jump)
+    }
+
+    /// The index of cell `c` in [`Self::top`], [`Self::water`], [`Self::made`] (`c` on the grid).
+    pub fn idx_of(&self, c: IVec2) -> usize {
+        self.idx(c)
+    }
+
+    /// The height of cell `c`'s top, metres (0 off the grid).
+    pub fn top_at(&self, c: IVec2) -> f32 {
+        if self.inside(c) { self.top[self.idx(c)] } else { 0.0 }
+    }
+
+    /// Whether the step from cell `a` to its neighbour `b` is a climb (more than a step up or a drop down).
+    pub fn is_climb(&self, a: IVec2, b: IVec2, cfg: &PathCfg) -> bool {
+        self.inside(a) && self.inside(b) && {
+            let dh = self.top[self.idx(b)] - self.top[self.idx(a)];
+            dh > cfg.max_step_m || -dh > cfg.max_drop_m
+        }
     }
 
     /// A diagonal step must not cut a corner: both cells beside it must be steps too.
@@ -318,6 +359,12 @@ impl NavGrid {
     /// [`find_path`](Self::find_path), and whether the search reached the goal: false when it ran out of cells and
     /// the path ends at the cell nearest the goal. No search at all (`None`) costs nothing to try again.
     pub fn search(&self, from: Vec2, to: Vec2, cfg: &PathCfg) -> Option<(Vec<Vec2>, bool)> {
+        self.search_climbing(from, to, cfg, false)
+    }
+
+    /// [`Self::search`] for a climber when `climb` (rock faces up to `climb_max_m` are ways too). The path keeps a
+    /// corner at the foot and at the lip of each face it climbs: the string pull never crosses one.
+    pub fn search_climbing(&self, from: Vec2, to: Vec2, cfg: &PathCfg, climb: bool) -> Option<(Vec<Vec2>, bool)> {
         let start = self.cell_at(from)?;
         let goal = self.nearest_standable(self.cell_at(to)?, cfg.goal_search, cfg)?;
         let goal_p = if self.cell_at(to) == Some(goal) { to } else { self.centre(goal) };
@@ -333,7 +380,7 @@ impl NavGrid {
                 *from_of = vec![u32::MAX; len];
                 touched.clear();
             }
-            let out = self.search_in(start, goal, goal_p, cfg, g, from_of, touched);
+            let out = self.search_in(start, goal, goal_p, cfg, climb, g, from_of, touched);
             for &i in touched.iter() {
                 g[i as usize] = f32::INFINITY;
                 from_of[i as usize] = u32::MAX;
@@ -345,7 +392,7 @@ impl NavGrid {
 
     /// [`Self::search`] from `start` to `goal` with the scratch `g`, `from_of` (all unset) and `touched` (empty).
     #[allow(clippy::too_many_arguments)]
-    fn search_in(&self, start: IVec2, goal: IVec2, goal_p: Vec2, cfg: &PathCfg, g: &mut [f32], from_of: &mut [u32], touched: &mut Vec<u32>) -> Option<(Vec<Vec2>, bool)> {
+    fn search_in(&self, start: IVec2, goal: IVec2, goal_p: Vec2, cfg: &PathCfg, climb: bool, g: &mut [f32], from_of: &mut [u32], touched: &mut Vec<u32>) -> Option<(Vec<Vec2>, bool)> {
         let mut heap = BinaryHeap::new();
         let h = |c: IVec2| (c - goal).as_vec2().length() * self.cell_m;
         g[self.idx(start)] = 0.0;
@@ -376,9 +423,14 @@ impl NavGrid {
             for (k, d) in NEIGHBOURS.into_iter().enumerate() {
                 let q = c + d;
                 let step = if k < 4 {
-                    straight[k] = self.step(c, q, cfg);
+                    straight[k] = self.step_climbing(c, q, cfg, climb);
                     straight[k]
-                } else if straight[if d.x > 0 { 0 } else { 1 }].is_some() && straight[if d.y > 0 { 2 } else { 3 }].is_some() {
+                } else if if climb {
+                    // a climb goes straight at its face: a diagonal needs both its corners walkable
+                    self.step(c, c + IVec2::new(d.x, 0), cfg).is_some() && self.step(c, c + IVec2::new(0, d.y), cfg).is_some()
+                } else {
+                    straight[if d.x > 0 { 0 } else { 1 }].is_some() && straight[if d.y > 0 { 2 } else { 3 }].is_some()
+                } {
                     self.step(c, q, cfg)
                 } else {
                     None
@@ -508,6 +560,8 @@ mod tests {
             cover_score_k: 0.8,
             fail_wait_s: 4.0,
             fail_r_m: 8.0,
+            climb_max_m: 12.0,
+            climb_cost: 1.2,
         }
     }
 
@@ -701,6 +755,7 @@ impl NavGrid {
                 }
                 let i = self.idx(q);
                 out.cells.push((i, self.top[i], self.made[i]));
+                *self.props.entry(i).or_default() += 1;
                 self.top[i] += height;
                 self.made[i] = match cover {
                     2 => TOP_HARD,
@@ -725,6 +780,12 @@ impl NavGrid {
             if self.top.get(i).is_some_and(|&t| t == top + s.height) {
                 self.top[i] = top;
                 self.made[i] = made;
+            }
+            if let Some(n) = self.props.get_mut(&i) {
+                *n -= 1;
+                if *n == 0 {
+                    self.props.remove(&i);
+                }
             }
         }
     }
