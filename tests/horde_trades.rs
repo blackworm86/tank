@@ -16,7 +16,7 @@ use rustline::{
     },
     systems::{
         ai::{BandState, Contact},
-        combat::{Battle, Rules},
+        combat::{Battle, HullMark, Rules},
         infantry::{Core, Infantry, Side, Soldier, Squad},
         pathing::NavGrid,
         tank::Tank,
@@ -339,4 +339,20 @@ fn a_mortar_fires_only_on_a_foe_a_man_of_its_band_sees() {
     f.run(2);
     // Assert: the rifleman sees him: the mortar fires on him.
     assert!(f.volley.rounds.iter().any(|r| r.kind == WKind::Mortar), "a mortar on call");
+}
+
+#[test]
+fn a_rocket_man_fires_at_one_of_our_transports_when_it_is_the_hull_in_reach() {
+    // Arrange: a rocket man, our tank far out of his reach, one of our transports 15 m off in the open, our man 30 m
+    // off beyond his reach.
+    let mut f = Fight::new(&[Vec2::new(10.0, 60.0)], &[(Vec2::new(48.0, 30.0), "r_rpg")], Vec2::new(90.0, 90.0));
+    let carrier = Vec3::new(48.0, GROUND + 1.0, 45.0);
+    f.b.carriers = vec![HullMark { id: 7, at: carrier, moving: false }];
+    // Act
+    f.run(2);
+    // Assert: a rocket toward the transport (js: a rocket man's target is the nearest vehicle of ours).
+    let r = f.volley.rounds.iter().find(|r| r.kind == WKind::Rocket).expect("a rocket");
+    let to = r.vel.xz().normalize();
+    let dir = (carrier.xz() - f.raider(0).pos).normalize();
+    assert!(to.dot(dir) > 0.97, "at the transport: {to} vs {dir}");
 }

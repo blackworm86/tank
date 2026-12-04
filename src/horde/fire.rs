@@ -97,7 +97,13 @@ pub enum Foe {
     Man(usize, usize),
     /// A point its band knows (the howitzer's).
     Point(Vec2),
+    /// One of our transports, by its hull's id (`Battle::carriers`).
+    Hull(u32),
 }
+
+/// How near the middle of one of our transports a round meets its hull, metres (a jeep's or a half-track's half
+/// length, about).
+const CARRIER_R: f32 = 1.8;
 
 /// A round of the Horde in the air.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -252,6 +258,12 @@ pub fn aim_fire(
                     take(t.pos.distance(v.d.pos), Foe::Tank, at, &mut best);
                 }
             }
+            // our transports, the jeep and the half-track (phase 6, slice 4)
+            for h in &b.carriers {
+                if sees(&inf.nav, eye, h.at) {
+                    take(h.at.xz().distance(v.d.pos), Foe::Hull(h.id), h.at, &mut best);
+                }
+            }
             for (s, q) in inf.squads.iter().enumerate().filter(|(_, q)| q.side == Side::Player) {
                 for (i, m) in q.soldiers.iter().enumerate().filter(|(_, m)| m.on_field()) {
                     let at = Vec3::new(m.pos.x, m.y + cc.eye_m, m.pos.y);
@@ -289,6 +301,7 @@ pub fn aim_fire(
                         let cover = inf.nav.cell_at(m.pos).map_or(0, |cell| inf.nav.cover_at(cell, Some((v.d.pos - m.pos).normalize_or_zero()), &cfg.pathing));
                         (Target::Man(s, i), m.moving(), cover, false)
                     }
+                    Foe::Hull(id) => (Target::Hull(id), b.carriers.iter().any(|h| h.id == id && h.moving), 0, true),
                     Foe::Point(_) => continue,
                 };
                 let p = hit_chance(cc, w.acc.max(rr.acc * 0.75), d, w.range, v.d.moving, t_moving, cover, vehicle);
@@ -355,7 +368,17 @@ pub fn fly_rounds(
     let tank_rad = cfg.tank.half_length_m;
     let side = map.side_m();
     let mut bursts: Vec<(Vec3, Round, Option<u32>, bool)> = Vec::new();
+    let carriers = b.carriers.clone();
     volley.rounds.retain_mut(|r| {
+        // what it leaves in flight (js combat.js projTrail): a rocket's thick trail, a mortar's or a howitzer's wisp
+        let trail = match r.kind {
+            WKind::Rocket => Some(crate::systems::fx::Trail::Rocket),
+            WKind::Mortar | WKind::Howitzer => Some(crate::systems::fx::Trail::Howitzer),
+            _ => None,
+        };
+        if let (Some(tr), Some(f)) = (trail, fx.as_deref_mut()) {
+            f.trail(&cfg.fx, r.pos, tr, false, false);
+        }
         let sp = r.vel.length();
         let n = (sp * dt / 0.2).ceil().max(1.0) as usize;
         let h = dt / n as f32;
@@ -382,6 +405,11 @@ pub fn fly_rounds(
                 && p.y < t.y + 2.8
             {
                 bursts.push((p, *r, None, true));
+                return false;
+            }
+            // one of our transports: on its hull (transport.rs takes the burst)
+            if let Some(h) = carriers.iter().find(|h| h.at.xz().distance_squared(p.xz()) < CARRIER_R * CARRIER_R && (p.y - h.at.y).abs() < 1.3) {
+                bursts.push((p, *r, Some(h.id), false));
                 return false;
             }
             let man = inf.squads.iter().filter(|q| q.side == Side::Player).flat_map(|q| q.soldiers.iter()).any(|m| m.on_field() && Vec3::new(m.pos.x, m.y + 0.9, m.pos.y).distance_squared(p) < 0.55);
@@ -415,6 +443,13 @@ pub fn fly_rounds(
         map.world.commit(cfg.world.skip_boxes_per_commit);
         if let Some(f) = fx.as_deref_mut() {
             f.blast(&cfg.fx, at, if fire { 1.0 } else { r.blast });
+            // a rocket's shaped charge throws its jet forward; a lobbed round of 2 m or more a column of dust from
+            // above (js combat.js impactFx)
+            match r.kind {
+                WKind::Rocket => f.impact(&cfg.fx, at, r.vel.xz().normalize_or(Vec2::Y), crate::systems::fx::Round::Heat, r.blast, 0),
+                WKind::Mortar | WKind::Howitzer if r.blast >= 2.0 => f.column(&cfg.fx, at),
+                _ => {}
+            }
         }
         let cc = &cfg.combat;
         let reach = r.blast * cc.blast_k;

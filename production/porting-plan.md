@@ -1588,6 +1588,15 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   (unitstep.js:480, arma `indirect`), non più sul punto ricordato. Il cecchino sale già al suo posto alto
   (`perch_spot`). Prova: in `tests/horde_trades.rs` tre test (i nuclei dai dati, lo split di una banda di sei, il
   mortaio dietro un muro), visti fallire senza la modifica.
+- **L'Orda spara ai nostri trasporti, e le scie dei suoi colpi** (porting campagna, 2026-12-04; il main session: i
+  trasporti della fase 6 e la V4c). I mezzi dell'Orda scelgono anche la jeep e il semicingolato (`Foe::Hull`, dai
+  `Battle::carriers`); il razziere e il kamikaze li hanno fra i bersagli, il lanciafiamme no (brucia solo il carro).
+  Un colpo in volo dell'Orda scoppia sullo scafo di un trasporto entro 1,8 m dal suo centro, e lo scoppio va a
+  transport.rs con l'id del mezzo. Le scie del JS (combat.js `projTrail`, `impactFx`): il razzo lascia la scia densa
+  e le scintille del motore, il mortaio e l'obice il filo grigio; allo scoppio il razzo getta la fiamma della carica
+  in avanti, un colpo dall'alto di 2 m o più alza la colonna di polvere. Prova: in `tests/horde_trades.rs` un test
+  (il razziere tira sul trasporto), visto fallire senza; `porting-orda-razzo-scia.png` dalla corsa
+  `RUSTLINE_AUTO_TRADES`.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

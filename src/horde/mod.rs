@@ -504,9 +504,11 @@ pub fn spawn_asked(content: Option<Res<Content>>, map: Option<Res<VoxelMap>>, mu
     }
 }
 
-/// Where a vehicle's foe stands now: the tank, one of our men, or the point its band knows.
-fn foe_at(f: &fire::Foe, tank: Option<&Tank>, inf: &Infantry) -> Option<Vec2> {
+/// Where a vehicle's foe stands now: the tank, one of our men or our transports (`carriers`), or the point its band
+/// knows.
+fn foe_at(f: &fire::Foe, tank: Option<&Tank>, inf: &Infantry, carriers: &[crate::systems::combat::HullMark]) -> Option<Vec2> {
     match *f {
+        fire::Foe::Hull(id) => carriers.iter().find(|h| h.id == id).map(|h| h.at.xz()),
         fire::Foe::Tank => tank.map(|t| t.pos),
         fire::Foe::Man(s, i) => inf.squads.get(s).and_then(|q| q.soldiers.get(i)).filter(|m| m.on_field()).map(|m| m.pos),
         fire::Foe::Point(p) => Some(p),
@@ -652,7 +654,7 @@ pub fn think(
             }
         };
         // the one its gunner holds, else the one its band knows (`e.target || g.known`)
-        let held = v.foe.as_ref().and_then(|f| foe_at(f, tank, &inf));
+        let held = v.foe.as_ref().and_then(|f| foe_at(f, tank, &inf, &b.carriers));
         if let Some(tgt) = held.or(known) {
             let pos = v.d.pos;
             let d = tgt.distance(pos).max(0.01);
