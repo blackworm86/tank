@@ -12,8 +12,8 @@
 //!   `fires_moving`), every `interval_s` ±15 %:
 //!   - `rpg`: a rocket at `rpg_speed` toward the foe's chest ±0.75 m, our tank first (its distance counts 0.15 of a
 //!     man's), bursting where it meets something ([`super::fire::Volley`]: our men round it, our tank by its face);
-//!   - `mortar`: a bomb lobbed on where its band knows the foe is, `mortar_scatter` off, between `min_range_m` and its
-//!     reach, seen or not;
+//!   - `mortar`: a bomb lobbed on call, `mortar_scatter` off, on the nearest foe between `min_range_m` and its reach
+//!     that a man of its band sees (design/enemy-ai.md §5.3);
 //!   - `bomb`: within its reach of a foe (our tank's hull, or a man) the charge goes off on him: he dies, the blast
 //!     hurts round him; killed before, it still goes off, `bomb_dead_k` of it in `bomb_dead_blast`;
 //!   - `flame`: a cone of `flame_cone` each side of the foe, its reach long: our men in it burn (less toward its end)
@@ -514,6 +514,18 @@ pub fn step(tr: &mut Trades, r: &Ctx, b: &mut Battle, inf: &mut Infantry, tank: 
             if trade.arm == Arm::Gun || man.cool > 0.0 || (moving && !trade.fires_moving) {
                 continue;
             }
+            // the mortar fires on call: on the nearest foe in its reach that a man of its band sees now (design/
+            // enemy-ai.md §5.3; js unitstep.js:480, an `indirect` weapon on whom his side sees)
+            let called = if trade.arm == Arm::Mortar {
+                let eyes: Vec<Vec3> = squads[s].soldiers.iter().filter(|m| m.alive()).map(|m| Vec3::new(m.pos.x, m.y + r.eye_m, m.pos.y)).collect();
+                foes.iter()
+                    .filter(|f| (trade.min..=trade.range).contains(&f.at.distance(pos)) && eyes.iter().any(|&e| sees(nav, e, f.chest)))
+                    .min_by(|a, c| a.at.distance_squared(pos).total_cmp(&c.at.distance_squared(pos)))
+                    .map(|f| f.at)
+            } else {
+                None
+            };
+            let man = &mut squads[s].soldiers[i];
             let jitter = 0.85 + 0.3 * tr.roll();
             match trade.arm {
                 Arm::Gun => {}
@@ -545,12 +557,7 @@ pub fn step(tr: &mut Trades, r: &Ctx, b: &mut Battle, inf: &mut Infantry, tank: 
                     println!("rustline orda: un razziere spara a {:.0} m{}", f.at.distance(pos), if f.hull { ", sul carro" } else { "" });
                 }
                 Arm::Mortar => {
-                    // on where the band knows the foe is, seen or not
-                    let Some(g) = known.or(target.map(|f| f.at)) else { continue };
-                    let d = g.distance(pos);
-                    if d < trade.min || d > trade.range {
-                        continue;
-                    }
+                    let Some(g) = called else { continue };
                     let sc = tr.rules.mortar_scatter;
                     let (a, c2) = (tr.roll(), tr.roll());
                     let to = g + Vec2::new((a - 0.5) * 2.0 * sc, (c2 - 0.5) * 2.0 * sc);

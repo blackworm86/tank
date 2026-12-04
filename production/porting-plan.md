@@ -1574,6 +1574,20 @@ struttura: [ADR-0001](../docs/architecture/adr-0001-engine-rust-bevy.md). Prove 
   - **Prova**: tests/sound.rs (il rumore è l'`hash2` del JS, valori da node; ogni suono dura la sua voce più
     lunga e si spegne; il cannone più basso della mitragliatrice; la radio alla sua nota; la distanza, il tetto di
     8, il muto; le esplosioni; il suono di ogni arma), viste fallire nove mutazioni.
+- **Il passo silenzioso, controllato** (porting campagna, 2026-12-04; il coordinatore: verificare 98ebad7 sul JS).
+  `callfire_k` e `callfire_keep` tornano col JS. Mancava una regola: un uomo "furtivo" (squadra in ricognizione o
+  Furtiva, a piedi, che non spara da `fired_seen_s`) oltre `ambush_reveal` i predoni non lo vedono affatto. La banda
+  non ha nemmeno il sospetto (bandai.js `bandLook`) e i loro fucili non lo scelgono come bersaglio (unitstep.js:466),
+  come per l'imboscata. Prova: in `tests/ai.rs` un test nuovo, visto fallire senza la regola; i due test del sospetto
+  oltre `notice_k` ora si aspettano la banda calma, come nel JS.
+- **La dottrina dei mestieri** (porting campagna, 2026-12-04; design/enemy-ai.md §5.2-5.3, dal JS bandai.js
+  `bandDoctrine`, `bandBaseKind`, `bandManKind`). Ogni ruolo ha un nucleo, `RoleDef::core`, preso dai tratti e
+  dall'arma: il cecchino (`perch`) e il mortaio nella base di fuoco, insieme alla mitragliatrice (`sup_mg_roles`); il
+  razziere, il lanciafiamme, i cani e i kamikaze nella manovra; i fucili a turno, il primo alla base. Il mortaio
+  tira su chiamata: sul nemico più vicino nella sua gittata che un uomo della sua banda vede in quel momento
+  (unitstep.js:480, arma `indirect`), non più sul punto ricordato. Il cecchino sale già al suo posto alto
+  (`perch_spot`). Prova: in `tests/horde_trades.rs` tre test (i nuclei dai dati, lo split di una banda di sei, il
+  mortaio dietro un muro), visti fallire senza la modifica.
 
 Ogni fase è una o due sedute, ognuna in una sessione nuova con questo piano come brief. Si usa Opus. Fable solo per un
 progetto difficile, scritto prima in un documento come S4-SOLVER.md: per esempio il pathfinding e l'IA delle squadre

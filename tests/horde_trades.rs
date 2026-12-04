@@ -16,8 +16,8 @@ use rustline::{
     },
     systems::{
         ai::{BandState, Contact},
-        combat::Battle,
-        infantry::{Infantry, Side, Soldier, Squad},
+        combat::{Battle, Rules},
+        infantry::{Core, Infantry, Side, Soldier, Squad},
         pathing::NavGrid,
         tank::Tank,
     },
@@ -39,6 +39,11 @@ fn shipped() -> (GameConfig, Content) {
 
 /// 96 m square of flat dirt 4 m deep.
 fn map(cfg: &GameConfig) -> VoxelMap {
+    map_walled(cfg, None)
+}
+
+/// The same, with a wall `GROUND`+4 m high across the map at z = `wall` (one voxel thick), if any.
+fn map_walled(cfg: &GameConfig, wall: Option<f32>) -> VoxelMap {
     let materials = MaterialTable::new(&cfg.material).unwrap();
     let ids = GroundIds::resolve(&materials).unwrap();
     let vm = cfg.world.voxel_m;
@@ -48,6 +53,11 @@ fn map(cfg: &GameConfig) -> VoxelMap {
         for x in 0..n {
             for y in 0..(GROUND / vm) as i32 {
                 world.set(x, y, z, ids.dirt, 0).unwrap();
+            }
+            if wall.is_some_and(|w| z == (w / vm) as i32) {
+                for y in (GROUND / vm) as i32..((GROUND + 4.0) / vm) as i32 {
+                    world.set(x, y, z, ids.dirt, 0).unwrap();
+                }
             }
         }
     }
@@ -75,8 +85,13 @@ struct Fight {
 
 impl Fight {
     fn new(ours: &[Vec2], theirs: &[(Vec2, &str)], tank_at: Vec2) -> Self {
+        Self::walled(ours, theirs, tank_at, None)
+    }
+
+    /// The same, with a wall across at z = `wall`, if any.
+    fn walled(ours: &[Vec2], theirs: &[(Vec2, &str)], tank_at: Vec2, wall: Option<f32>) -> Self {
         let (cfg, c) = shipped();
-        let m = map(&cfg);
+        let m = map_walled(&cfg, wall);
         let nav = NavGrid::from_map(&m, &cfg.pathing);
         let men = ours.iter().map(|&p| Soldier::new(0, p, GROUND, 0.0, cfg.infantry.hp)).collect();
         let foes = theirs.iter().map(|&(p, _)| Soldier::new(role(&cfg, "r_rifle"), p, GROUND, 0.0, cfg.enemy.hp)).collect();
@@ -202,7 +217,7 @@ fn a_rocket_man_standing_fires_at_our_tank_before_a_nearer_man_and_not_on_the_mo
 }
 
 #[test]
-fn a_mortar_stays_home_and_lobs_on_where_its_band_knows_the_foe_is_never_within_its_least_range() {
+fn a_mortar_stays_home_and_lobs_on_a_foe_its_band_sees_never_within_its_least_range() {
     let mut f = Fight::new(&[Vec2::new(48.0, 60.0)], &[(Vec2::new(48.0, 30.0), "r_mortar")], Vec2::new(10.0, 90.0));
     f.run(2);
     let r = f.volley.rounds.first().expect("a bomb");
@@ -260,4 +275,68 @@ fn a_dog_hunts_our_men_and_bites_them_never_the_hull_and_with_only_hulls_about_k
     assert_eq!(f.tr.fired[4], 0);
     assert_eq!(f.b.tank_hp, hp);
     assert!(f.raider(0).pos.distance(f.tank.pos) > 8.0, "kept off: {}", f.raider(0).pos.distance(f.tank.pos));
+}
+
+#[test]
+fn each_trade_has_its_core_of_the_doctrine_from_its_traits_and_weapon() {
+    // Arrange
+    let (cfg, _) = shipped();
+    let core = |id: &str| cfg.role[role(&cfg, id)].core;
+    // Assert: the sniper's perch and the mortar in the fire base, the rocket, the flame, the dog and the kamikaze in the
+    // manoeuvre, the rifles either (design/enemy-ai.md §5.3, js bandai.js bandBaseKind, bandManKind).
+    for (id, want) in [
+        ("r_sniper", Core::Base),
+        ("r_mortar", Core::Base),
+        ("r_rpg", Core::Manoeuvre),
+        ("r_flame", Core::Manoeuvre),
+        ("dog", Core::Manoeuvre),
+        ("r_bomber", Core::Manoeuvre),
+        ("r_rifle", Core::Either),
+        ("r_mg", Core::Either),
+    ] {
+        assert_eq!(core(id), want, "{id}");
+    }
+}
+
+#[test]
+fn a_band_splits_its_trades_as_the_doctrine_says_and_its_rifles_by_turns() {
+    // Arrange: a band of quality 3 in a row 30 m from our man, engaged on him: rifle, rocket, rifle, machine gun,
+    // rifle, sniper.
+    let kinds = ["r_rifle", "r_rpg", "r_rifle", "r_mg", "r_rifle", "r_sniper"];
+    let theirs: Vec<(Vec2, &str)> = kinds.iter().enumerate().map(|(i, k)| (Vec2::new(38.0 + 4.0 * i as f32, 30.0), *k)).collect();
+    let mut f = Fight::new(&[Vec2::new(48.0, 60.0)], &theirs, Vec2::new(10.0, 90.0));
+    for m in f.inf.squads.iter_mut().flat_map(|q| q.soldiers.iter_mut()) {
+        m.cool = 1e9;
+    }
+    let r = Rules { combat: &f.cfg.combat, enemy: &f.cfg.enemy, ai: &f.cfg.ai, inf: &f.cfg.infantry, roles: &f.cfg.role, pc: &f.cfg.pathing, tank: &f.cfg.tank };
+    // Act: a second of the fight
+    for _ in 0..60 {
+        f.b.step(&r, &mut f.inf, &f.tank, None, DT);
+    }
+    // Assert: the machine gun and the sniper in the fire base with the 1st and 3rd rifles; the rocket in the manoeuvre
+    // with the 2nd (js bandai.js bandDoctrine).
+    let p = f.b.bands[0].plan.as_ref().expect("the band has a plan");
+    let (mut base, mut man) = (p.base.clone(), p.man.clone());
+    base.sort_unstable();
+    man.sort_unstable();
+    assert_eq!(base, vec![0, 3, 4, 5], "the fire base");
+    assert_eq!(man, vec![1, 2], "the manoeuvre");
+}
+
+#[test]
+fn a_mortar_fires_only_on_a_foe_a_man_of_its_band_sees() {
+    // Arrange: a mortar behind a wall 4 m high, our man 30 m off beyond it, the band knowing where he is.
+    let wall = Some(45.0);
+    let mut f = Fight::walled(&[Vec2::new(48.0, 60.0)], &[(Vec2::new(48.0, 30.0), "r_mortar")], Vec2::new(10.0, 90.0), wall);
+    // Act
+    f.run(60);
+    // Assert: nobody of his band sees our man: no call, no bomb (design/enemy-ai.md §5.3, js unitstep.js:480).
+    assert!(f.volley.rounds.is_empty(), "a mortar without a call");
+
+    // Arrange: the same, with a rifleman of his band past the wall, 10 m from our man.
+    let mut f = Fight::walled(&[Vec2::new(48.0, 60.0)], &[(Vec2::new(48.0, 30.0), "r_mortar"), (Vec2::new(48.0, 50.0), "r_rifle")], Vec2::new(10.0, 90.0), wall);
+    // Act
+    f.run(2);
+    // Assert: the rifleman sees him: the mortar fires on him.
+    assert!(f.volley.rounds.iter().any(|r| r.kind == WKind::Mortar), "a mortar on call");
 }

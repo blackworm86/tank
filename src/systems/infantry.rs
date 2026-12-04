@@ -58,6 +58,24 @@ pub struct RoleDef {
     /// A raider of this trade has this share of a rifleman's integrity (`unit.<id>.hp` over `unit.r_rifle.hp`).
     #[serde(default = "one")]
     pub hp_k: f32,
+    /// Which core of his band's plan his trade belongs to (design/enemy-ai.md §5.2-5.3, js bandai.js `bandBaseKind`,
+    /// `bandManKind`): the fire base (a perch, a weapon lobbed from afar), the manoeuvre (a rocket, a charge, a beast, a
+    /// flame), or either (a rifle, shared out by turns).
+    #[serde(default)]
+    pub core: Core,
+}
+
+/// The core of a band's plan a trade belongs to ([`RoleDef::core`]).
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Core {
+    /// A rifle: half go to the fire base, half to the manoeuvre.
+    #[default]
+    Either,
+    /// The machine gun's place: a sniper, a mortar.
+    Base,
+    /// A rocket, a flamethrower, a dog, a kamikaze.
+    Manoeuvre,
 }
 
 fn one() -> f32 {
@@ -1177,7 +1195,7 @@ mod tests {
     fn a_stealthy_squad_walks_at_stealth_k_where_a_running_one_walks_at_run_k() {
         // Arrange: two men side by side, each in his own squad, sent 20 m along x.
         let (pc, cfg) = (pc(), cfg());
-        let roles = [RoleDef { id: "rifle".into(), name: "Fuciliere".into(), speed_k: 1.0, range_m: 22.0, damage: 10.0, rate_s: 1.0, acc: 0.5, color: 0, special: false, own_moves: false, hp_k: 1.0 }];
+        let roles = [RoleDef { id: "rifle".into(), name: "Fuciliere".into(), speed_k: 1.0, range_m: 22.0, damage: 10.0, rate_s: 1.0, acc: 0.5, color: 0, special: false, own_moves: false, hp_k: 1.0, core: Core::Either }];
         let mut inf = Infantry {
             squads: vec![
                 Squad::new(Side::Player, vec![Soldier::new(0, Vec2::new(2.5, 2.5), 1.0, 0.0, 30.0)]),
