@@ -148,6 +148,7 @@ status = "tested"
 source = "JS @35266ce"
 
 [layout.wild]
+road_class = 0  # P3 of design/bridge-rules.md: its roads' class, 0 a track (pista), 1 a road (strada), 2 a main road (statale)
 forest_k = 1.0  # forestK: how much of the biome's forest it keeps
 ruins_k = 1.0  # ruins: lone ruins, times ruin_count
 rocks_k = 1.0  # rocksK: rock outcrops, times rock_count (1 when the JS leaves it out)
@@ -155,6 +156,7 @@ status = "tested"
 source = "JS @35266ce"
 
 [layout.rural]
+road_class = 1
 forest_k = 0.7
 ruins_k = 0.3
 rocks_k = 1.0
@@ -162,6 +164,7 @@ status = "tested"
 source = "JS @35266ce"
 
 [layout.villages]
+road_class = 1
 forest_k = 0.8
 ruins_k = 0.3
 rocks_k = 1.0
@@ -169,6 +172,7 @@ status = "tested"
 source = "JS @35266ce"
 
 [layout.city]
+road_class = 2
 forest_k = 0.2
 ruins_k = 0.0
 rocks_k = 0.4

@@ -138,6 +138,22 @@ pub struct BuildCfg {
     pub bridge_angle: f64,
     /// P5: the deck stands at the higher bank, at most this far over the lower one, metres.
     pub bridge_high: f64,
+    /// P3: a track's wooden bridge, a main road's concrete and steel ones: their carriageways, metres.
+    pub bridge_w_track_wood: f64,
+    /// See `bridge_w_track_wood`.
+    pub bridge_w_main_conc: f64,
+    /// See `bridge_w_track_wood`.
+    pub bridge_w_main_steel: f64,
+    /// P8: a bridge's materials stand hits this many times their own integrity, by kind.
+    pub bridge_tough_wood: f64,
+    /// See `bridge_tough_wood`.
+    pub bridge_tough_conc: f64,
+    /// See `bridge_tough_wood`.
+    pub bridge_tough_steel: f64,
+    /// P6: a span with less than this share of its voxels left is down, and its rubble lies in the river.
+    pub bridge_down: f64,
+    /// P6: a fallen span's rubble lies this far under the water, metres: a ford of wreckage.
+    pub bridge_rubble: f64,
     /// 9d: the map's share under woods, the trees a cell in a wood, the lone trees a cell elsewhere.
     pub forest_amount: f64,
     /// See `forest_amount`.
@@ -784,6 +800,7 @@ impl<'a> Plot<'a> {
             obj: false,
             slabs: Vec::new(),
             tint: None,
+            tough: None,
         });
         id
     }

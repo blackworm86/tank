@@ -158,10 +158,23 @@ Che cosa è cambiato:
   sono le spalle ("spalla"). Il ponte non si posa dove l'impalcato toccherebbe una strada o dove le rampe la
   alzerebbero o abbasserebbero di più di un metro.
 
+  Larghezza e tipo seguono la classe della strada (P3, `road_class` dello schema di mappa in `data/base/lands.toml`):
+  pista 0 nel selvaggio, strada 1 in campagna e nei villaggi, statale 2 in città. Una pista su legno è larga 4,5 m;
+  una statale non passa mai sul legno, quindi in città il ponte è di cemento anche sotto i 12 m, largo 9 m.
+
+  Distruzione (P6, P8):
+  - **Resistenza ai colpi:** i materiali di ogni ponte sono varianti dei loro con l'integrità moltiplicata per
+    `bridge_tough_*` (legno 0,6, cemento 1,5, ferro 2,5; da fissare col playtest).
+  - **Fuoco:** il legno del ponte brucia col fuoco che c'è già (incendiari, lanciafiamme, molotov, laser). Il fuoco
+    passa di tavola in tavola da una campata all'altra, e la campata bruciata crolla. Nel test, un incendiario sulla
+    prima campata di un ponte di tre le brucia e le fa cadere tutte in circa 130 s.
+  - **Guado di macerie:** una campata rimasta con meno del 40 % dei suoi voxel (`bridge_down`) è giù. Il gioco la
+    controlla ogni secondo e riempie il letto sotto di lei di macerie fino a 0,6 m sotto l'acqua (`bridge_rubble`,
+    portato da 1 a 0,6 come i guadi stradali, così lo passa anche l'MBT).
+
   Non ancora: il ferro (i fiumi delle mappe da 192 m sono larghi 10-20 m, quindi escono legno e cemento; il ferro
-  verrà con le mappe grandi), la carreggiata per classe di strada (oggi tutte "strada"), la fazione e l'usura (P7),
-  il fuoco e la resistenza per tipo (P8), il ponte di cemento in città, e la strada principale che passa sul ponte
-  invece di guadare.
+  verrà con le mappe grandi) con la sua travata che cade per pannello, la fazione e l'usura (P7), e la strada
+  principale che passa sul ponte invece di guadare.
 - **Correzioni lungo la strada:** l'acqua sopra una strada non supera la profondità di guado (`ford_depth`, 0,6 m),
   come uno sbarramento sull'affluente; un edificio spianato non resta in acqua; avamposti e campi stanno a 24 e 16
   celle dagli affluenti, perché le strade rispianano la loro piazzola.
@@ -198,6 +211,8 @@ Prove a schermo in `production/qa/evidence/`:
 - `mappe-fase1-ponte-legno.png`: legno a 0°, deserto, creste, seme 9;
 - `mappe-fase1-ponte-legno-45.png`: legno a 45°, foresta, colline, seme 10;
 - `mappe-fase1-fiume-ponte-alto.png`: la mappa del seme 6 dall'alto;
+- `mappe-fase1-ponte-crollato.png`: la campata di mezzo del seme 3 tolta (`sito:ponte!`), la vicina che crolla in
+  polvere e le macerie grigie sotto il pelo dell'acqua;
 - `mappe-fase1-affluente.png`: un affluente in collina, seme 3.
 
 Primo piano con `RUSTLINE_CLOSEUPS="sito:ponte,sito:affluente"` nella corsa `--map`. L'elenco dei ponti per seme

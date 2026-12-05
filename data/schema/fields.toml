@@ -5834,10 +5834,10 @@ step = 0.05
 desc = "A8: chance a bridge of two spans or more has one rebuilt (logs on wood, steel girders on concrete)"
 
 ["rules.world.bridge_rubble"]
-type = "int"
-min = 1
-max = 1
-step = 1
+type = "float"
+min = 0
+max = 3
+step = 0.1
 desc = "a blown bridge deck lies this many metres under the water: a ford of wreckage, never a gap"
 
 ["rules.world.bridge_steel"]
@@ -7809,6 +7809,12 @@ max = 2
 step = 0.05
 desc = "lone ruins, times ruin_count"
 
+["layout.road_class"]
+type = "int"
+min = 0
+max = 2
+desc = "the layout's roads' class: 0 a track, 1 a road, 2 a main road (bridge widths, design/bridge-rules.md P3)"
+
 ["layout.rocks_k"]
 type = "float"
 min = 0
@@ -8329,3 +8335,45 @@ type = "float"
 min = 0
 max = 45
 desc = "degrees a river may pass under a bridge off square"
+
+["rules.world.bridge_w_track_wood"]
+type = "float"
+min = 2
+max = 12
+desc = "a track's wooden bridge's carriageway (m)"
+
+["rules.world.bridge_w_main_conc"]
+type = "float"
+min = 2
+max = 16
+desc = "a main road's concrete bridge's carriageway (m)"
+
+["rules.world.bridge_w_main_steel"]
+type = "float"
+min = 2
+max = 16
+desc = "a main road's steel bridge's carriageway (m)"
+
+["rules.world.bridge_tough_wood"]
+type = "float"
+min = 0.1
+max = 10
+desc = "a wooden bridge's materials' integrity, times their own"
+
+["rules.world.bridge_tough_conc"]
+type = "float"
+min = 0.1
+max = 10
+desc = "a concrete bridge's materials' integrity, times their own"
+
+["rules.world.bridge_tough_steel"]
+type = "float"
+min = 0.1
+max = 10
+desc = "a steel bridge's materials' integrity, times their own"
+
+["rules.world.bridge_down"]
+type = "float"
+min = 0
+max = 1
+desc = "share of a span's voxels left under which it is down and its rubble makes a ford"

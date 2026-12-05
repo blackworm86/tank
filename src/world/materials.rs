@@ -164,6 +164,19 @@ impl MaterialTable {
         Ok(id)
     }
 
+    /// A variant of material `base` standing hits `k` times its integrity (a bridge's kind, design/bridge-rules.md P8):
+    /// the same colour, burn and rubble, its `hp` times `k`. The same variant is shared. Errors when no id is left.
+    pub fn toughen(&mut self, base: u8, k: f32) -> Result<u8, String> {
+        let b = self.get(base).ok_or_else(|| format!("no material with id {base} to toughen"))?.clone();
+        let name = format!("{}*{:.2}", b.name, k);
+        if let Some(id) = self.id_of(&name) {
+            return Ok(id);
+        }
+        let id = (1..=255u8).find(|&i| self.slots[i as usize].is_none()).ok_or_else(|| format!("no id left for {name}"))?;
+        self.slots[id as usize] = Some(MaterialDef { id, name, hp: b.hp * k, ..b });
+        Ok(id)
+    }
+
     /// The sRGB colour of every id (magenta where no material is defined, so a missing one shows).
     pub fn colors(&self) -> [u32; 256] {
         let mut out = [0xff00ff; 256];

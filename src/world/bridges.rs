@@ -4,7 +4,7 @@
 //!
 //! A bridge stands on the river `bridge_ford_min`..`bridge_ford_max` metres from one of its fords, so a blown bridge
 //! leaves a way across. It is one of three kinds, picked by its span (the water and 1 m of bearing on each bank, P1):
-//! - wood up to `bridge_wood_len`, spans of `bridge_mod_wood` on trestles of five posts with crossed braces, planks
+//! - wood up to `bridge_wood_len` (never for a main road, so never in the city), spans of `bridge_mod_wood` on trestles of five posts with crossed braces, planks
 //!   across, an edge log each side, crib abutments;
 //! - concrete up to `bridge_steel_len`, spans of `bridge_mod_conc` on two-column piers with a cap beam, asphalt with
 //!   a yellow line, a dark joint at each pier, parapets;
@@ -19,8 +19,12 @@
 //! road joins it back to the chain on each bank: the main road fords the river, this road bridges it.
 //!
 //! Each module over the water is a structure of its own ("ponte"), so a broken module falls alone (P6); the parts on
-//! the banks are the abutments ("spalla"). Every hull crosses every bridge (P8). Faction wear (P7) and fire (P8) come
-//! with the factions' phase.
+//! the banks are the abutments ("spalla"). Every hull crosses every bridge (P8); the kinds stand hits differently, their
+//! materials `bridge_tough_*` times their own integrity, and the wooden bridge's wood burns as any wood does
+//! (src/systems/fire.rs): the fire goes plank to plank from span to span, and a span burnt through falls. A span down
+//! (`bridge_down`) leaves its rubble in the river `bridge_rubble` under the water: a ford of wreckage ([`rubble_ford`]).
+//! The carriageway is the road's class's (P3, `road_class` of the layout). Faction wear (P7) comes with the factions'
+//! phase.
 
 use super::{
     fine::fm,
@@ -64,6 +68,8 @@ pub struct Bridge {
     pub span_m: f32,
     /// Its axis, degrees: 0, 45, 90 or 135.
     pub axis_deg: u32,
+    /// The class of the road it carries (P3): 0 a track, 1 a road, 2 a main road.
+    pub class: u32,
 }
 
 impl Bridge {
@@ -90,17 +96,42 @@ struct Spot {
     hb: f32,
     level: f32,
     kind: Kind,
+    class: u32,
     score: f32,
 }
 
-/// The numbers of one kind: module, carriageway, deck over the water.
-fn kit(p: &Plot, k: Kind) -> (f32, f32, f32) {
+/// The numbers of one kind for a road of class `class` (P3: 0 a track, 1 a road, 2 a main road): module, carriageway,
+/// deck over the water.
+fn kit(p: &Plot, k: Kind, class: u32) -> (f32, f32, f32) {
     let c = &p.cfg;
     match k {
-        Kind::Wood => (c.bridge_mod_wood as f32, c.bridge_w_wood as f32, c.bridge_clear_wood as f32),
-        Kind::Conc => (c.bridge_mod_conc as f32, c.bridge_w_conc as f32, c.bridge_clear_conc as f32),
-        Kind::Steel => (c.bridge_mod_steel as f32, c.bridge_w_steel as f32, c.bridge_clear_steel as f32),
+        Kind::Wood => (c.bridge_mod_wood as f32, if class == 0 { c.bridge_w_track_wood } else { c.bridge_w_wood } as f32, c.bridge_clear_wood as f32),
+        Kind::Conc => (c.bridge_mod_conc as f32, if class >= 2 { c.bridge_w_main_conc } else { c.bridge_w_conc } as f32, c.bridge_clear_conc as f32),
+        Kind::Steel => (c.bridge_mod_steel as f32, if class >= 2 { c.bridge_w_main_steel } else { c.bridge_w_steel } as f32, c.bridge_clear_steel as f32),
     }
+}
+
+/// The kind for a span (P1) and a road of class `class`: a main road never crosses on wood (P3, and P7's city: the
+/// city's roads are main roads), a track over a span past wood takes a road's bridge.
+#[must_use]
+pub fn kind_for(span: f32, class: u32, wood_len: f32, steel_len: f32) -> Kind {
+    if span <= wood_len && class < 2 {
+        Kind::Wood
+    } else if span <= steel_len {
+        Kind::Conc
+    } else {
+        Kind::Steel
+    }
+}
+
+/// How many times their own integrity a bridge's materials stand (P8), by kind.
+fn tough(p: &Plot, k: Kind) -> f32 {
+    let t = match k {
+        Kind::Wood => p.cfg.bridge_tough_wood,
+        Kind::Conc => p.cfg.bridge_tough_conc,
+        Kind::Steel => p.cfg.bridge_tough_steel,
+    };
+    t as f32
 }
 
 /// The river's middle line on the map: its canonical points in map metres, every third one.
@@ -152,6 +183,7 @@ pub fn build(p: &mut Plot) -> Vec<Bridge> {
     let high = p.cfg.bridge_high as f32;
     let (wood_len, steel_len, steel_max) = (p.cfg.bridge_wood_len as f32, p.cfg.bridge_steel_len as f32, p.cfg.bridge_steel_max as f32);
     let ramp = p.cfg.ramp_run.max(1.0) as f32;
+    let class = p.land.spec.layout.as_ref().map_or(1, |l| l.road_class);
     // where a road runs in the river's water: the road's own fords; the river's fords
     let mut fords: Vec<[f32; 2]> = p.land.crossings.iter().filter(|c| c.stream.is_none() && !c.bridge).map(|c| c.at).collect();
     let mut road_wet: Vec<[f32; 2]> = Vec::new();
@@ -204,14 +236,8 @@ pub fn build(p: &mut Plot) -> Vec<Bridge> {
             if span > 2.0 * steel_max {
                 continue;
             }
-            let kind = if span <= wood_len {
-                Kind::Wood
-            } else if span <= steel_len {
-                Kind::Conc
-            } else {
-                Kind::Steel
-            };
-            let (m, w, clear) = kit(p, kind);
+            let kind = kind_for(span, class, wood_len, steel_len);
+            let (m, w, clear) = kit(p, kind, class);
             let c = [c0[0] + v[0] * (db - da) / 2.0, c0[1] + v[1] * (db - da) / 2.0];
             let level = p.land.wt[p.idx(c0[0] as i32, c0[1] as i32)];
             let deck = (level + clear).max(ha.max(hb));
@@ -255,7 +281,7 @@ pub fn build(p: &mut Plot) -> Vec<Bridge> {
             }
             let score = (nf - (fmin + fmax) / 2.0).abs() * 0.5 + span * 0.3;
             if best.as_ref().is_none_or(|b| score < b.score) {
-                best = Some(Spot { c, v, half_wet: (da + db) / 2.0, ha, hb, level, kind, score });
+                best = Some(Spot { c, v, half_wet: (da + db) / 2.0, ha, hb, level, kind, class, score });
             }
         }
         let Some(s) = best else { break };
@@ -313,7 +339,7 @@ impl Kit {
         match self.kind {
             Kind::Wood => {
                 if (d - 0.25..d).contains(&y) {
-                    return Some(if rim || (u * 2.0).floor() as i32 % 2 == 0 { fm::WOOD } else { fm::DECK });
+                    return Some(if rim || (u * 2.0).floor() as i32 % 2 == 0 { fm::WOOD } else { fm::BEAM });
                 }
                 if rim && (d..d + 0.5).contains(&y) {
                     return Some(fm::WOOD);
@@ -435,7 +461,7 @@ impl Kit {
 
 /// Raises one bridge at the spot: its modules and abutments, its approaches, its road back to the chain.
 fn raise(p: &mut Plot, s: &Spot) -> Bridge {
-    let (m, w, clear) = kit(p, s.kind);
+    let (m, w, clear) = kit(p, s.kind, s.class);
     let edge = p.cfg.bridge_edge as f32;
     let (half_road, hw) = (w / 2.0, w / 2.0 + edge);
     let deck = ((s.level + clear).max(s.ha.max(s.hb)) * 4.0).ceil() / 4.0;
@@ -494,10 +520,18 @@ fn raise(p: &mut Plot, s: &Spot) -> Bridge {
     }
     let g = bed.floor() as i32 - 1;
     let h = (deck + truss).ceil() as i32 + 2 - g;
+    // each part in a box of its own, so a span's collapse zone holds that span alone; its materials as tough as its kind
+    let k_tough = tough(p, s.kind);
     for (k, c) in cols.iter().enumerate() {
-        if !c.is_empty() {
-            p.new_struct(if k < 2 { "spalla" } else { "ponte" }, x0, z0, x1 - x0, z1 - z0, g, h, 1, Some(c));
+        if c.is_empty() {
+            continue;
         }
+        let xs = c.iter().map(|&i| i as i32 % p.n);
+        let zs = c.iter().map(|&i| i as i32 / p.n);
+        let (bx0, bx1) = (xs.clone().min().unwrap_or(x0), xs.max().unwrap_or(x0) + 1);
+        let (bz0, bz1) = (zs.clone().min().unwrap_or(z0), zs.max().unwrap_or(z0) + 1);
+        let id = p.new_struct(if k < 2 { "spalla" } else { "ponte" }, bx0, bz0, bx1 - bx0, bz1 - bz0, g, h, 1, Some(c));
+        p.structs[id].tough = Some(k_tough);
     }
     let step = 1.0 / p.f as f32;
     let mut z = z0 as f32 + step / 2.0;
@@ -575,5 +609,78 @@ fn raise(p: &mut Plot, s: &Spot) -> Bridge {
         let _ = roads::branch(p.land, &mut p.road, &sites, &cfg, (x, z), side);
     }
     let (_, axis_deg) = snap(v);
-    Bridge { a: at(sa, 0.0), b: at(sb, 0.0), deck_m: deck, half_w: hw, half_road, kind: s.kind, modules: nmod, module_m: m, span_m: span, axis_deg }
+    Bridge { a: at(sa, 0.0), b: at(sb, 0.0), deck_m: deck, half_w: hw, half_road, kind: s.kind, modules: nmod, module_m: m, span_m: span, axis_deg, class: s.class }
+}
+
+/// P6: a fallen span's rubble in the river under its box `lo`..`hi` (voxels): in each column holding water, the bed
+/// raised with `rubble` up to `depth_vox` under the surface, so the span's place becomes a ford of wreckage and never a
+/// gap. Returns the voxels laid. The edits go through the world's change log.
+pub fn rubble_ford(w: &mut super::brickmap::VoxelWorld, water: u8, rubble: u8, lo: [i32; 3], hi: [i32; 3], depth_vox: i32) -> usize {
+    let mut laid = 0;
+    for z in lo[2]..hi[2] {
+        for x in lo[0]..hi[0] {
+            let Some(top) = (lo[1].max(1)..hi[1]).rev().find(|&y| w.get(x, y, z).0 == water) else { continue };
+            let mut bed = top;
+            // down through the water and what a fallen pier left empty under it, to the bed
+            while bed > 0 && matches!(w.get(x, bed, z).0, m if m == water || m == 0) {
+                bed -= 1;
+            }
+            for y in bed + 1..=top - depth_vox {
+                if w.set(x, y, z, rubble, 0).is_ok() {
+                    laid += 1;
+                }
+            }
+        }
+    }
+    laid
+}
+
+/// The bridges' spans while the fight goes on (P6): each span's built voxels when the map was made, and whether its
+/// rubble already lies in the river.
+#[derive(Clone, Debug, Default)]
+pub struct Spans {
+    /// The map they were counted on: its seed and generation time.
+    pub map: (u32, u64),
+    /// Each span's zone index, its voxels at the start, and whether it is down.
+    pub spans: Vec<(usize, usize, bool)>,
+}
+
+impl Spans {
+    /// Counts the spans of `map` afresh when it is a new map; then lays the rubble of each span left with less than
+    /// `down` of its voxels (`depth_m` under the water). Returns how many spans came down this call.
+    pub fn check(&mut self, map: &mut super::VoxelMap, down: f32, depth_m: f32) -> usize {
+        let key = (map.seed, map.gen_ms.to_bits());
+        let count = |m: &super::VoxelMap, z: &super::collapse::Zone| {
+            let w = &m.world;
+            let mut n = 0;
+            for zz in z.lo[2]..z.hi[2] {
+                for y in z.lo[1]..z.hi[1] {
+                    for x in z.lo[0]..z.hi[0] {
+                        n += usize::from(w.is_built(w.get(x, y, zz).0));
+                    }
+                }
+            }
+            n
+        };
+        if self.map != key {
+            self.map = key;
+            self.spans = map.zones.iter().enumerate().filter(|(_, z)| z.name == "ponte").map(|(i, z)| (i, count(map, z), false)).collect();
+        }
+        let (water, Some(rubble)) = (map.ids.water, map.materials.id_of("RUBC")) else { return 0 };
+        let depth = (depth_m / map.voxel_m).round() as i32;
+        let mut fell = 0;
+        for k in 0..self.spans.len() {
+            let (i, n0, done) = self.spans[k];
+            if done || n0 == 0 {
+                continue;
+            }
+            let z = map.zones[i].clone();
+            if (count(map, &z) as f32) < down * n0 as f32 {
+                rubble_ford(&mut map.world, water, rubble, z.lo, z.hi, depth);
+                self.spans[k].2 = true;
+                fell += 1;
+            }
+        }
+        fell
+    }
 }

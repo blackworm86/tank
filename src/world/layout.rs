@@ -105,7 +105,7 @@ pub fn plan(land: &mut Relief, b: &BuildCfg, seed: u32, sites_in: Vec<Site>, roa
 /// Writes a plan into the world after its columns: the paved tops (ROAD, or DIRT where the asphalt broke), the 1 m
 /// cubes, then the structures. Returns the structures' zones.
 #[allow(clippy::too_many_arguments)]
-pub fn stamp(w: &mut VoxelWorld, plan: &Plan, g: GroundIds, road: u8, ids: &FineIds, shades: &[Option<u8>], f: i32) -> Result<Vec<Zone>, BrickmapError> {
+pub fn stamp(w: &mut VoxelWorld, plan: &Plan, g: GroundIds, road: u8, ids: &FineIds, shades: &[Vec<(u8, u8)>], f: i32) -> Result<Vec<Zone>, BrickmapError> {
     let [nx, _, _] = w.dims();
     // the roads: the top of the ground (under a ford's water too) is ROAD, 1 m cell by cell (js wgColumns)
     let n = (plan.road.len() as f64).sqrt() as i32;
@@ -146,9 +146,9 @@ pub fn stamp(w: &mut VoxelWorld, plan: &Plan, g: GroundIds, road: u8, ids: &Fine
     }
     let mut zones = Vec::new();
     for (k, s) in plan.structs.iter().enumerate() {
-        // B6: the building's shade of its material in place of the material
+        // B6: the building's shade of its material in place of the material; a bridge's tougher materials
         let mut own = *ids;
-        if let (Some((m, _)), Some(&id)) = (s.tint, shades.get(k).and_then(Option::as_ref)) {
+        for &(m, id) in shades.get(k).map_or(&[][..], Vec::as_slice) {
             own.0[m as usize] = id;
         }
         if let Some(z) = s.stamp(w, &own)? {
@@ -158,8 +158,28 @@ pub fn stamp(w: &mut VoxelWorld, plan: &Plan, g: GroundIds, road: u8, ids: &Fine
     Ok(zones)
 }
 
-/// B6 (phase 9e): the id of each structure's shade ([`Fine::tint`]), by structure, added to the table as a material of
-/// its own (before the table's kinds and props are read). Errors name a shade the table could not hold.
-pub fn shades(t: &mut MaterialTable, plan: &Plan, ids: &FineIds) -> Result<Vec<Option<u8>>, String> {
-    plan.structs.iter().map(|s| s.tint.map(|(m, hex)| t.shade(ids.0[m as usize], hex)).transpose()).collect()
+/// B6 (phase 9e): each structure's own materials in place of the fine ones, by structure, each added to the table as a
+/// material of its own (before the table's kinds and props are read): its shade ([`Fine::tint`]), and a bridge's
+/// materials as tough as its kind ([`Fine::tough`], design/bridge-rules.md P8). Errors name one the table could not
+/// hold.
+pub fn shades(t: &mut MaterialTable, plan: &Plan, ids: &FineIds) -> Result<Vec<Vec<(u8, u8)>>, String> {
+    plan.structs
+        .iter()
+        .map(|s| {
+            let mut own = Vec::new();
+            if let Some((m, hex)) = s.tint {
+                own.push((m, t.shade(ids.0[m as usize], hex)?));
+            }
+            if let Some(k) = s.tough {
+                let mut seen = [false; 256];
+                for &c in &s.cells {
+                    if c != 0 && !seen[c as usize] {
+                        seen[c as usize] = true;
+                        own.push((c, t.toughen(ids.0[c as usize], k)?));
+                    }
+                }
+            }
+            Ok(own)
+        })
+        .collect()
 }
