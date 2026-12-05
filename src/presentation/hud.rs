@@ -1043,6 +1043,7 @@ pub fn draw_cards_and_log(
         &[
             "WASD: guida   Bloc Maiusc: passo fanteria / massima",
             "Mouse: punta   Click: cannone   Destro: coassiale",
+            "Maiusc tenuto + click: segna bersagli (destro toglie)",
             "Tab: proiettile",
             "Spazio: modo comando (pausa, ordini)",
             "F tenuto: radio (ordini guidando, tempo rallentato)",

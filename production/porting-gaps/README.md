@@ -6,7 +6,7 @@ file ha la tabella completa, con il codice di partenza nel JS, lo stato in Rust 
 | Area | File | In sintesi |
 |---|---|---|
 | Comandi e interfaccia delle squadre | [ui-comandi.md](ui-comandi.md) | 43 funzioni: 17 mancano, 5 parziali, 21 presenti |
-| Carro: comandi e puntamento | [carro-puntamento.md](carro-puntamento.md) | 45 voci: il mirino avanzato del JS è quasi tutto assente |
+| Carro: comandi e puntamento | [carro-puntamento.md](carro-puntamento.md) | 45 voci: chiuso il 5 dicembre (mirino del JS, lanciafiamme, lettura della corazza); la radio F resta ai comandi |
 | Mappe e avvio della partita | [mappe-avvio.md](mappe-avvio.md) | Partenza sbagliata, passi del generatore non portati, niente scelta dello scafo |
 | Movimento e IA della fanteria | [ia-fanteria.md](ia-fanteria.md) | Manca lo strato che piazza i soldati in combattimento; coperture più povere |
 | Movimento e IA dei mezzi | [ia-mezzi.md](ia-mezzi.md) | I mezzi nemici non girano lo scafo, niente distacco nei convogli, vista corta |

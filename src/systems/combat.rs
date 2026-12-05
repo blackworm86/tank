@@ -110,6 +110,12 @@ pub struct CombatCfg {
     pub mg_unjam: f32,
     /// See `mg_heat_time`.
     pub mg_heat_spread: f32,
+    /// The gunner fires the coax on his own at men near the gun's line while the player drives with the right button
+    /// free, from this level of the Coassiale up (js loadout.js `tankSystems`, `coax_auto_level`; 4: never), at most
+    /// this far off the line, degrees (`coax_auto_deg`).
+    pub coax_auto_level: u32,
+    /// See `coax_auto_level`.
+    pub coax_auto_deg: f32,
     /// A shell's blast on infantry: its radius is the round's blast × `blast_k` (× `ap_blast_k` for AP), its damage the
     /// gun's × `he_inf_k` at the middle, less to nothing at the edge.
     pub blast_k: f32,
@@ -394,6 +400,8 @@ pub struct Battle {
     pub coax_cool_k: f32,
     coax_idle: f32,
     coax_said: f32,
+    /// The man the gunner fires the coax at on his own (js `state.coaxAuto`): the sight marks him.
+    pub coax_auto: Option<Vec3>,
     rng: u64,
 }
 
@@ -531,6 +539,7 @@ impl Battle {
             coax_cool_k: 1.0,
             coax_idle: 0.0,
             coax_said: -99.0,
+            coax_auto: None,
             rng: seed | 1,
             hulls: Vec::new(),
             hull_hits: Vec::new(),
@@ -1620,6 +1629,30 @@ impl Battle {
         rounds
     }
 
+    /// The raider the gunner would fire the coax at on his own (js loadout.js `coaxTarget`): alive, out in the open,
+    /// within the coax's range and at least 3 m off, within `deg` degrees of the gun's line, with a clear line from
+    /// the coax; the one nearest the line first. His chest, metres.
+    pub fn coax_target(&self, r: &Rules, inf: &Infantry, tank: &Tank, deg: f32) -> Option<Vec3> {
+        let c = r.combat;
+        let from = Vec3::new(tank.pos.x, tank.y + c.tank_mid_m, tank.pos.y);
+        let lim = deg.to_radians();
+        let mut best: Option<(f32, Vec3)> = None;
+        for m in inf.squads.iter().filter(|q| q.side == Side::Raider).flat_map(|q| q.soldiers.iter()).filter(|m| m.alive() && !m.inside()) {
+            let off = m.pos - tank.pos;
+            let d = off.length();
+            if !(3.0..=c.coax_range_m).contains(&d) {
+                continue;
+            }
+            let a = super::tank::ang_diff(tank.turret_yaw, off.x.atan2(off.y)).abs();
+            let to = Vec3::new(m.pos.x, m.y + c.eye_m, m.pos.y);
+            let score = a * 20.0 + d;
+            if a <= lim && best.is_none_or(|b| score < b.0) && sees(&inf.nav, from, to) {
+                best = Some((score, to));
+            }
+        }
+        best.map(|b| b.1)
+    }
+
     /// The coax's heat each step (js/loadout.js `tankSystems`): it cools once it has rested, and a locked coax
     /// fires again when cooled to `mg_unjam`.
     fn coax_rest(&mut self, c: &CombatCfg, dt: f32) {
@@ -1973,6 +2006,8 @@ mod tests {
             mg_cool_wait: 0.35,
             mg_unjam: 0.3,
             mg_heat_spread: 0.7,
+            coax_auto_level: 2,
+            coax_auto_deg: 15.0,
             blast_k: 1.8,
             he_inf_k: 1.1,
             ap_blast_k: 0.4,

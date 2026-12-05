@@ -27,6 +27,12 @@
 //! mark on a raider's vehicle makes a guided rocket that steers to it). An empty pod reloads whole, standing still.
 //! The launch alerts the raiders round the tank; the back-blast hurts our men behind only with friendly fire on.
 //!
+//! H5, the flamethrower (js/systems/tank.js `fireFlame`): while the left button is held a stream of burning liquid
+//! along the turret, as far as `range_m` or the first solid; whoever stands in its cone of `flamer_cone` degrees burns,
+//! ours too, and the men in it are suppressed; vehicles in it take fire on their plates; where the stream ends it lights
+//! a fire every `flamer_ignite` seconds. It burns `flamer_fuel` seconds of fuel, which comes back at `flamer_regen` a
+//! second once it has rested `flamer_wait`.
+//!
 //! The gun's own systems are untouched: [`take_trigger`] runs before them and keeps the left button for itself while
 //! a heavy weapon is mounted, [`fire_heavy`] runs after them with the gun's aim point. A hit on a vehicle or an
 //! obstacle goes through [`crate::systems::hittable`] as a [`Burst`] with its own numbers ([`OwnHit`]); a raider takes
@@ -60,9 +66,22 @@ use crate::{
 };
 
 /// The weapon kinds this file fires (js `HEAVY_KINDS`).
-pub const HEAVY_KINDS: [&str; 4] = ["rail", "laser", "howitzer", "salvo"];
+pub const HEAVY_KINDS: [&str; 5] = ["rail", "laser", "howitzer", "salvo", "flame"];
 /// The heavy kinds ported so far: the others still cannot be mounted.
-pub const PORTED: [&str; 4] = ["rail", "laser", "howitzer", "salvo"];
+pub const PORTED: [&str; 5] = ["rail", "laser", "howitzer", "salvo", "flame"];
+/// js `fireFlame`: the stream leaves the hull this high (m) and is followed from 2 m in steps of 0.5 m, dropping 0.05 m
+/// a metre.
+const FLAME_Y_M: f32 = 1.6;
+/// See [`FLAME_Y_M`].
+const FLAME_FROM_M: f32 = 2.0;
+/// See [`FLAME_Y_M`].
+const FLAME_STEP_M: f32 = 0.5;
+/// See [`FLAME_Y_M`].
+const FLAME_DROP: f32 = 0.05;
+/// js `fireFlame`: the fire lit where the stream ends, its radius (m); an empty tank waits this long (s).
+const FLAME_IGNITE_R: f32 = 1.6;
+/// See [`FLAME_IGNITE_R`].
+const FLAME_DRY_S: f32 = 0.3;
 /// js `hullStill`: the hull is (nearly) standing still under this speed, m/s.
 const STILL_M_S: f32 = 0.3;
 /// js `fireRail`: the line is followed in steps of this many metres, from the first metre.
@@ -211,6 +230,17 @@ pub struct HeavyCfg {
     pub laser_sparks: f32,
     /// See `laser_build`.
     pub laser_twin: f32,
+    /// The flamethrower: half the stream's width (degrees), seconds of fuel in the tank, fuel back a second once it
+    /// has rested `flamer_wait` seconds, seconds between the fires it lights where it ends.
+    pub flamer_cone: f32,
+    /// See `flamer_cone`.
+    pub flamer_fuel: f32,
+    /// See `flamer_cone`.
+    pub flamer_regen: f32,
+    /// See `flamer_cone`.
+    pub flamer_wait: f32,
+    /// See `flamer_cone`.
+    pub flamer_ignite: f32,
     /// The howitzer: its strength on walls; seconds in the air; its gravity; landing error (m); seconds in battery
     /// after a shot; level 1 reload times, level 2 least distance times, level 3 scatter times.
     pub how_bld: f32,
@@ -297,6 +327,11 @@ impl HeavyCfg {
             laser_l2: n("laser_l2")?,
             laser_sparks: n("laser_sparks")?,
             laser_twin: n("laser_twin")?,
+            flamer_cone: n("flamer_cone")?,
+            flamer_fuel: n("flamer_fuel")?,
+            flamer_regen: n("flamer_regen")?,
+            flamer_wait: n("flamer_wait")?,
+            flamer_ignite: n("flamer_ignite")?,
             how_bld: n("how_bld")?,
             how_flight: n("how_flight")?,
             how_g: n("how_g")?,
@@ -613,6 +648,10 @@ pub struct Heavy {
     pub still: bool,
     /// See `still`.
     pub lvl: u32,
+    /// The flamethrower's fuel, seconds of stream (`None` until first seen: a full tank), and when it last fired.
+    pub fuel: Option<f32>,
+    /// See `fuel`.
+    pub flame_t: f32,
     /// The beams on screen.
     pub beams: Vec<Beam>,
     /// The automatic run's aim (`RUSTLINE_AUTO_HEAVY`): the mouse is put here and the trigger held.
@@ -797,6 +836,29 @@ pub fn rail_trace(m: Vec3, d: Vec3, range: f32, mut power: f32, veh_cost: f32, s
     out
 }
 
+/// How far the flamethrower's stream reaches along `yaw` from the hull at `pos` (js `fireFlame`): the first solid
+/// point from 2 m on, in steps of 0.5 m, the stream dropping as it goes; `range` when none.
+pub fn flame_reach(pos: Vec2, y: f32, yaw: f32, range: f32, solid: impl Fn(Vec3) -> bool) -> f32 {
+    let (sx, cz) = (yaw.sin(), yaw.cos());
+    let mut d = FLAME_FROM_M;
+    while d <= range {
+        if solid(Vec3::new(pos.x + sx * d, y - d * FLAME_DROP, pos.y + cz * d)) {
+            return d;
+        }
+        d += FLAME_STEP_M;
+    }
+    range
+}
+
+/// Whether something at `at` with body radius `rad` (0 for a man) is in the stream from `pos` along `yaw`, `reach`
+/// metres long and `half` radians either side (js `fireFlame`: a man 0.5 m wide, a vehicle its radius).
+pub fn in_flame(pos: Vec2, yaw: f32, reach: f32, half: f32, at: Vec2, rad: f32) -> bool {
+    let off = at - pos;
+    let d = off.length();
+    let (pad, widen) = if rad > 0.0 { (rad, rad / d.max(0.01)) } else { (0.5, 0.4 / d.max(0.01)) };
+    d >= 1.0 && d <= reach + pad && super::tank::ang_diff(yaw, off.x.atan2(off.y)).abs() <= half + widen
+}
+
 /// The HUD line under the weapon's bar (js `heavyHudLine`): text, its colour, a bar 0-1 and the bar's colour.
 pub fn hud_line(h: &Heavy, cfg: &HeavyCfg, reload: f32) -> Option<(String, &'static str, Option<f32>, &'static str)> {
     match h.kind? {
@@ -821,6 +883,10 @@ pub fn hud_line(h: &Heavy, cfg: &HeavyCfg, reload: f32) -> Option<(String, &'sta
             None,
             "#ffe08a",
         )),
+        "flame" => {
+            let f = h.fuel.unwrap_or(cfg.flamer_fuel) / cfg.flamer_fuel.max(0.01);
+            Some(("Carburante".into(), if f > 0.05 { "#ffb070" } else { "#ff7a5a" }, Some(f), "#ff8a3a"))
+        }
         "laser" => Some((
             if h.lock { "LASER BLOCCATO" } else { "Calore" }.into(),
             if h.lock { "#ff7a5a" } else { "#ffb070" },
@@ -1064,6 +1130,73 @@ pub fn fire_heavy(
         if let Some(s) = shake.as_deref_mut() {
             s.kick(cfg.camera_shake.shake_m);
         }
+        if let Some(b) = battle.as_deref_mut() {
+            b.hear(NoiseKind::Gun, tank.pos);
+        }
+        return;
+    }
+    if kind == "flame" {
+        // the fuel comes back once the stream has rested
+        let full = hc.flamer_fuel;
+        let fuel = *h.fuel.get_or_insert(full);
+        if h.t - h.flame_t > hc.flamer_wait {
+            h.fuel = Some((fuel + hc.flamer_regen * dt).min(full));
+        }
+        if !h.held || sight.aim.is_none() || gun.reload > 0.0 {
+            return;
+        }
+        let fuel = h.fuel.unwrap_or(full);
+        if fuel <= 0.0 {
+            gun.reload = FLAME_DRY_S;
+            return;
+        }
+        let step = cfg.gun.reload_s.max(dt);
+        h.fuel = Some((fuel - step).max(0.0));
+        h.flame_t = h.t;
+        gun.reload = step;
+        let yaw = tank.turret_yaw;
+        let reach = {
+            let w = &map.world;
+            flame_reach(tank.pos, tank.vy + FLAME_Y_M, yaw, cfg.gun.range_m, |p| solid_at(w, water, vm, p) == Some(true))
+        };
+        let half = hc.flamer_cone.to_radians();
+        let amt = cfg.gun.damage * step;
+        // whoever stands in it burns, ours too, and the men in it keep their heads down
+        if let (Some(b), Some(i)) = (battle.as_deref_mut(), inf.as_deref_mut()) {
+            let mut caught = Vec::new();
+            for (s, q) in i.squads.iter().enumerate() {
+                for (n, m) in q.soldiers.iter().enumerate().filter(|(_, m)| m.alive() && !m.inside()) {
+                    if in_flame(tank.pos, yaw, reach, half, m.pos, 0.0) {
+                        caught.push((s, n));
+                    }
+                }
+            }
+            for (s, n) in caught {
+                if let Some(m) = i.squads.get_mut(s).and_then(|q| q.soldiers.get_mut(n)) {
+                    m.sup = (m.sup + cfg.ai.sup.gain(cfg.ai.sup.mg, m.cover)).min(100.0);
+                    m.sup_quiet = 0.0;
+                }
+                burn_man(&cfg, b, i, s, n, amt, tank.pos);
+            }
+        }
+        if let Some(hl) = hulls.as_deref_mut() {
+            let d = Vec3::new(yaw.sin(), 0.0, yaw.cos());
+            let hit: Vec<(u32, Vec3)> = hl.marks.iter().filter(|v| v.id < super::hittable::PROP_BASE && in_flame(tank.pos, yaw, reach, half, v.pos, v.rad)).map(|v| (v.id, Vec3::new(v.pos.x, v.y + 1.0, v.pos.y))).collect();
+            for (id, at) in hit {
+                let own = OwnHit { damage: amt, pen: 0.0, dtype: DType::Fire };
+                hl.bursts.push(Burst { at, on: Some(id), vel: d * RAIL_SPEED, range: (at.xz() - tank.pos).length(), pierce: false, dmg: None, blast: None, horde: false, own: Some(own) });
+            }
+        }
+        let end = Vec3::new(tank.pos.x + yaw.sin() * reach, 0.0, tank.pos.y + yaw.cos() * reach);
+        let end = Vec3::new(end.x, map.height_at(end.x, end.z) + 0.5, end.z);
+        if h.t - h.ign_t > hc.flamer_ignite {
+            h.ign_t = h.t;
+            let (burn, _) = super::fire::burn_tables(&map);
+            fires.ignite(&map, &burn, &cfg.fire, end, FLAME_IGNITE_R);
+        }
+        let off = cfg.gun.muzzle_ahead_m + barrel;
+        let m = Vec3::new(tank.pos.x + yaw.sin() * off, tank.vy + cfg.gun.muzzle_y_m, tank.pos.y + yaw.cos() * off);
+        flame_look(&mut h, &cfg, &mut fx, m, end, yaw);
         if let Some(b) = battle.as_deref_mut() {
             b.hear(NoiseKind::Gun, tank.pos);
         }
@@ -1380,6 +1513,26 @@ fn laser_look(h: &mut Heavy, hc: &HeavyCfg, cfg: &GameConfig, fx: &mut Fx, (m, b
     }
 }
 
+/// The stream's look this step (js `napalmEmit`, simpler: no drops nor pools): tongues of flame thrown along the arc
+/// from the nozzle to where it ends, sparks, and a flicker at the nozzle every other step.
+fn flame_look(h: &mut Heavy, cfg: &GameConfig, fx: &mut Fx, m: Vec3, end: Vec3, yaw: f32) {
+    use super::fx::{Kind, Puff};
+    let dir = Vec2::new(yaw.sin(), yaw.cos());
+    for i in 0..4 {
+        let f = (i as f32 + h.roll()) / 4.0;
+        let at = m.lerp(end, f) + Vec3::Y * (f * (1.0 - f) * 1.6);
+        let (kind, life, s) = if i % 2 == 0 { (Kind::Flame, 0.3 + h.roll() * 0.3, 0.35 + f * 0.6) } else { (Kind::Ember, 0.25 + h.roll() * 0.3, 0.07) };
+        let side = (h.roll() - 0.5) * 1.2;
+        let p = Puff { kind, at, t: 0.0, life, s, rise: 0.8 + h.roll() * 1.2, col: 0, heat: 1.0, v: dir * 4.0 + Vec2::new(dir.y, -dir.x) * side };
+        if fx.puffs.len() < cfg.fx.max {
+            fx.puffs.push(p);
+        }
+    }
+    if h.roll() < 0.5 {
+        fx.flash(&cfg.fx, m, 0.12, 0.35, 0xff8a30);
+    }
+}
+
 /// The railgun's look (js `fireRail`, iteration 110): an electric blue rod fading over a second, arcs crackling
 /// along it, a flash at each end.
 fn rail_look(h: &mut Heavy, cfg: &GameConfig, fx: &mut Fx, m: Vec3, b: Vec3) {
@@ -1420,6 +1573,25 @@ mod tests {
     fn hc() -> HeavyCfg {
         let c = crate::content::data::load("data".as_ref()).unwrap().0;
         HeavyCfg::from_content(&c).unwrap()
+    }
+
+    #[test]
+    fn the_flame_stops_at_the_first_wall_and_burns_whoever_stands_in_its_cone() {
+        // Arrange: the stream north (+z) from the origin, a wall from z 9 on.
+        let wall = |p: Vec3| p.z >= 9.0;
+        // Act
+        let reach = flame_reach(Vec2::ZERO, 1.6, 0.0, 20.0, wall);
+        let open = flame_reach(Vec2::ZERO, 1.6, 0.0, 20.0, |_| false);
+        // Assert: stopped at the wall (js fireFlame: 0.5 m steps from 2 m), the whole range in the open.
+        assert_eq!(reach, 9.0);
+        assert_eq!(open, 20.0);
+        let half = 12f32.to_radians();
+        assert!(in_flame(Vec2::ZERO, 0.0, reach, half, Vec2::new(0.0, 8.0), 0.0), "a man in the stream");
+        assert!(in_flame(Vec2::ZERO, 0.0, reach, half, Vec2::new(0.0, 9.4), 0.0), "his body half a metre past the end");
+        assert!(!in_flame(Vec2::ZERO, 0.0, reach, half, Vec2::new(0.0, 12.0), 0.0), "behind the wall");
+        assert!(!in_flame(Vec2::ZERO, 0.0, reach, half, Vec2::new(4.0, 8.0), 0.0), "26 degrees off");
+        assert!(in_flame(Vec2::ZERO, 0.0, reach, half, Vec2::new(4.0, 8.0), 2.5), "a vehicle's flank reaches into it");
+        assert!(!in_flame(Vec2::ZERO, 0.0, reach, half, Vec2::new(0.0, 0.5), 0.0), "not the tank's own spot");
     }
 
     #[test]

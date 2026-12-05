@@ -131,6 +131,7 @@ dist_min_m = 35.0            # config.js cam_dist_min @fc9b0d0
 dist_max_m = 160.0           # config.js cam_dist_max @fc9b0d0
 pitch_near_deg = 33.0        # spike.toml: pitch tied to zoom, 33 degrees close ...
 pitch_far_deg = 56.0         # ... 56 far
+ahead_m = 4.0                # config.js cam_ahead: close in, the camera looks 4 m ahead (none zoomed out)
 start_focus = [0.5, 0.5]     # the middle of the map (the tank's spawn takes over in P2)
 start_yaw_deg = 225.0        # js/systems/run.js @2d9cd4d: a quadrant off the tank's back, 45 degrees to the side
 start_dist_m = 84.0          # config.js cam_dist @2d9cd4d
@@ -240,6 +241,9 @@ elev_deg_s = 30.0            # config.js gun_elev_speed
 line_points = 32             # tank.js lineOfFire: 33 points
 line_clear_m = 3.0           # tank.js: nothing within 3 m of the hull blocks the line
 line_tail_drop_m = 0.25      # tank.js: the last stretch checked 0.25 m low
+curved_g_m_s2 = 21.0         # tank.js lineOfFire curved: shell_gravity 14 x 1.5, a lobbed round's arc is drawn
+coax_muzzle_m = 2.2          # tank.js tankMuzzle(tk, 2.2): the coax's muzzle
+bullet_lift_m = 0.6          # tank.js lineOfFire: a bullet's line ends 0.6 m over the point
 
 # The drawn tank and the gunner's sight: the light hull of assets/specs/light_cmd.json @2d9cd4d as boxes and a hexagonal
 # turret until the Blender model (P6+); the sight's colours from js/view.js @2d9cd4d. src/presentation/tank_view.rs.
@@ -263,16 +267,17 @@ elev_max_deg = 35.0              # config.js gun_elev_max
 depress_deg = 8.0                # config.js gun_depress
 shell_radius_m = 0.12
 shell_color = 0xffd080
-line_color = 0xffd080            # view.js gunLine
-blocked_color = 0xff3a2a         # view.js gunRed and hitX
-cross_m = 0.6
-ring_lift_m = 0.08
-ring_min_m = 0.4                 # view.js: the ellipse never under 0.4 m
-ring_wait_color = 0x9a9a9a       # view.js: reloading or out of range
-ring_blocked_color = 0xff6a4a    # blocked
-ring_ready_color = 0xffffff      # on target
-ring_turning_color = 0xffa040    # still turning
-dot_m = 0.18                     # config.js aim_dot
+ring_min_m = 0.4                 # view.js: the scatter ring never under 0.4 m
+cross_gap_px = 3.0               # config.js ret_cross_gap: the cross's clear centre
+cross_len_px = 6.0               # hud.js retCross: each arm
+ring_w_px = 2.0                  # config.js ret_ring_w (ready: +0.6 and a glow)
+reload_pad_m = 0.45              # config.js ret_reload_pad: the reload arc this far out of the ring
+snap = 0.18                      # config.js ret_snap: the ring swells as the gun comes on line
+snap_s = 0.25                    # hud.js: and settles in 0.25 s
+tether = true                    # config.js ret_tether: a line from the cross to the ring while the turret turns
+traverse_deg = 30.0              # config.js ret_traverse_deg: past it an arc round the turret shows the swing
+traverse_r_m = 7.5               # config.js ret_traverse_r
+coax_dim = 0.3                   # config.js ret_coax_dim: the gun's ring while the coax is held
 pick_max_m = 1200.0              # view.js pickWorld: the mouse's ray looks 1200 m
 
 # The rounds (js/loadout.js SHELLS @2d9cd4d), in the order Tab cycles them; a full rack is 60 % HE and 40 % AP.

@@ -293,6 +293,7 @@ fn fight(
     mut battle: ResMut<Battle>,
     mut mission: ResMut<Mission>,
     mut gun_heard: Local<u32>,
+    lo: Option<Res<loadout::Loadout>>,
 ) {
     let Ok((tank, gun)) = tanks.single() else { return };
     let dt = time.delta_secs();
@@ -306,7 +307,11 @@ fn fight(
         battle.hear(crate::systems::ai::NoiseKind::Gun, tank.pos);
     }
     *gun_heard = gun.shots;
-    let coax = if controls.coax { controls.mouse } else { None };
+    // the right button free, from the Coassiale's coax_auto_level up, the gunner fires it on his own at a man near the
+    // gun's line (js loadout.js `tankSystems`); the fixed step runs only while driving, never in the pause
+    let lvl = lo.as_deref().map_or(0, |l| l.lvl("coax"));
+    battle.coax_auto = (!controls.coax && lvl >= cfg.combat.coax_auto_level && battle.tank_hp > 0.0).then(|| battle.coax_target(&rules, &inf, tank, cfg.combat.coax_auto_deg)).flatten();
+    let coax = if controls.coax { controls.mouse } else { battle.coax_auto };
     battle.step(&rules, &mut inf, tank, coax, dt);
     mission.update(&battle, tank.pos, leave, dt);
 }
@@ -382,6 +387,22 @@ type DriveExtras<'w> = (
     Option<Res<'w, active::Actives>>,
     (Option<Res<'w, crate::horde::Fleet>>, Option<Res<'w, transport::Transports>>),
 );
+/// The heavy weapon mounted and its rules: how its round flies, for the line of fire.
+type DriveHeavy<'w> = (Option<Res<'w, heavy::Heavy>>, Option<Res<'w, heavy::HeavyCfg>>);
+
+/// How the main weapon's round flies (js lineOfFire): the howitzer's and the salvo's lob, a beam straight, a shell
+/// otherwise.
+pub fn weapon_path(h: Option<&heavy::Heavy>, hc: Option<&heavy::HeavyCfg>, dist: f32) -> gunnery::Path {
+    match (h.and_then(|h| h.kind), hc) {
+        (Some("howitzer"), Some(c)) => gunnery::Path::Lob { g: c.how_g, t: c.how_flight },
+        (Some("salvo"), Some(c)) => {
+            let (t, g) = c.salvo_arc(dist);
+            gunnery::Path::Lob { g, t }
+        }
+        (Some("rail" | "laser" | "flame"), _) => gunnery::Path::Straight,
+        _ => gunnery::Path::Shell,
+    }
+}
 
 /// One fixed step of the tank: drive, turret, gun (aim, line of fire, Tab, trigger).
 #[allow(clippy::too_many_arguments)]
@@ -395,6 +416,8 @@ fn drive_tank(
     blockers: Option<Res<obstacles::Blockers>>,
     mut q: Query<(&mut Tank, &mut TankPrev, &mut Gun, &mut Sight)>,
     (mut own, mut battle, actives, (fleet, tr)): DriveExtras,
+    (heavy, hcfg): DriveHeavy,
+    mut tut: Local<Tutorial>,
 ) {
     let dt = time.delta_secs();
     let ground = obstacles::Over(&*map, blockers.as_deref());
@@ -422,17 +445,48 @@ fn drive_tank(
     tank.drive(tc, &ground, controls.drive, dt);
     tank.aim_turret(tc, controls.mouse, dt);
     gun.tick(&cfg.gun, &cfg.tank, &tank, dt);
-    gun.sight(&cfg.gun, &map, &tank, controls.mouse, dt, &mut sight);
+    let dist = controls.mouse.map_or(0.0, |m| (m.xz() - tank.pos).length().clamp(cfg.gun.min_range_m, cfg.gun.range_m));
+    let path = weapon_path(heavy.as_deref(), hcfg.as_deref(), dist);
+    gun.sight_path(&cfg.gun, &map, &tank, controls.mouse, dt, path, Some(cfg.combat.coax_range_m), &mut sight);
     for _ in 0..std::mem::take(&mut controls.cycles) {
         gun.cycle(&cfg.gun);
     }
     let jammed = controls.trigger && own.as_deref_mut().is_some_and(|o| o.gun_jam_say(battle.as_deref_mut()));
+    let mut fired = false;
     if controls.trigger
         && !jammed
         && let Some(aim) = sight.aim
         && let Some(shell) = gun.try_fire(&cfg.gun, &map, &tank, &aim)
     {
         commands.spawn(shell);
+        fired = true;
+    }
+    if let Some(b) = battle.as_deref_mut() {
+        tut.step(tank.pos, fired, b);
+    }
+}
+
+/// The first radio tips of a run (js tank.js `state.tut`): once the tank has moved 6 m, how the gun and the turret
+/// work; after the first shot, the tactical pause.
+#[derive(Default)]
+pub struct Tutorial {
+    /// 0: nothing said yet; 1: the gun explained; 2: the pause explained.
+    pub stage: u8,
+    /// Where the tank started.
+    pub start: Option<Vec2>,
+}
+
+impl Tutorial {
+    /// One step: the tank at `pos`, a round `fired` this step.
+    pub fn step(&mut self, pos: Vec2, fired: bool, b: &mut Battle) {
+        let start = *self.start.get_or_insert(pos);
+        if self.stage == 0 && pos.distance(start) > 6.0 {
+            self.stage = 1;
+            b.say("Radio", "Il mouse punta il cannone, ma la torretta gira lenta. Da fermo il cerchio si stringe. Click sinistro: cannone (colpi contati). Click destro: arma secondaria.");
+        } else if self.stage == 1 && fired {
+            self.stage = 2;
+            b.say("Radio", "Bel colpo. Spazio: modo comando, in pausa. Lì scegli una squadra (click o 1-4) e click destro: il menu degli ordini, che partono alla ripresa.");
+        }
     }
 }
 

@@ -60,11 +60,16 @@ pub struct WeaponDef {
     pub move_k: f32,
     /// The barrel's length, metres: the muzzle is this far past the gun's mount (js `tankMuzzle(tk, 1.2 + S.barrel)`).
     pub barrel_m: f32,
+    /// The round's speed and its fall as factors of the factory shell's (js vehicle.js `speedK`, `gK`: the grenade
+    /// launcher lobs its round).
+    pub speed_k: f32,
+    /// See `speed_k`.
+    pub g_k: f32,
 }
 
 impl WeaponDef {
     /// The port fires the counted-round guns (js/loadout.js `countedGun`) and the heavy weapons ported so far
-    /// ([`crate::systems::heavy::PORTED`]); the flamer and the others wait.
+    /// ([`crate::systems::heavy::PORTED`], the flamethrower among them).
     pub fn ported(&self) -> bool {
         self.kind == "shell" || crate::systems::heavy::PORTED.contains(&self.kind.as_str())
     }
@@ -200,6 +205,8 @@ impl Catalog {
                 weight_k: n("weight_k"),
                 move_k: e.num("move_k").map_or(1.0, |v| v as f32),
                 barrel_m: e.num("barrel_m").map_or(2.6, |v| v as f32),
+                speed_k: e.num("speed_k").map_or(1.0, |v| v as f32),
+                g_k: e.num("g_k").map_or(1.0, |v| v as f32),
             });
         }
         // The JS's order (js/content/base/arsenal.js registers them so): the cheap guns first.
@@ -316,6 +323,12 @@ pub struct Base {
     pub move_k: f32,
     /// See `reload`.
     pub aim_s: f32,
+    /// The shell's speed (m/s) and gravity (m/s²); the closest the gun aims, metres (js `minD = max(5, S.minRange)`).
+    pub shell_speed: f32,
+    /// See `shell_speed`.
+    pub shell_gravity: f32,
+    /// See `shell_speed`.
+    pub min_range: f32,
     /// The coax's seconds between rounds.
     pub coax_rate: f32,
     /// The radio's reach, metres.
@@ -344,6 +357,9 @@ impl Base {
             spread_k: cfg.gun.spread_k,
             move_k: cfg.gun.move_k,
             aim_s: cfg.gun.aim_time_s,
+            shell_speed: cfg.gun.shell_speed,
+            shell_gravity: cfg.gun.shell_gravity,
+            min_range: cfg.gun.min_range_m,
             coax_rate: cfg.combat.coax_rate_s,
             radio: cfg.infantry.radio_range_m,
             armor: [cfg.combat.armor_front, cfg.combat.armor_side, cfg.combat.armor_rear],
@@ -368,6 +384,9 @@ impl Base {
         cfg.gun.spread_k = self.spread_k;
         cfg.gun.move_k = self.move_k;
         cfg.gun.aim_time_s = self.aim_s;
+        cfg.gun.shell_speed = self.shell_speed;
+        cfg.gun.shell_gravity = self.shell_gravity;
+        cfg.gun.min_range_m = self.min_range;
         cfg.combat.coax_rate_s = self.coax_rate;
         cfg.infantry.radio_range_m = self.radio;
         cfg.combat.armor_front = self.armor[0];
@@ -472,6 +491,9 @@ impl Loadout {
                 s.ammo = w.ammo;
                 s.spread_k = base.spread_k * w.spread_k / w0.spread_k.max(0.01);
                 s.move_k = base.move_k * w.move_k / w0.move_k.max(0.01);
+                s.shell_speed = base.shell_speed * w.speed_k;
+                s.shell_gravity = base.shell_gravity * w.g_k;
+                s.min_range = base.min_range.max(w.min_m);
                 let dw = (w.weight_k - w0.weight_k) * cat.hull_weight_k;
                 s.speed = (base.speed - dw).max(2.0);
                 s.reverse = (base.reverse - dw * 0.5).max(1.0);
@@ -702,6 +724,8 @@ mod tests {
             weight_k,
             move_k: 0.85,
             barrel_m: 2.6,
+            speed_k: 1.0,
+            g_k: 1.0,
         };
         let sys = |id: &str, active: bool, cost: i32| SystemDef { id: id.into(), name: id.into(), short: id.into(), desc: String::new(), active, cost, ..Default::default() };
         Catalog {
@@ -747,10 +771,30 @@ mod tests {
             spread_k: 1.0,
             move_k: 0.85,
             aim_s: 1.0,
+            shell_speed: 55.0,
+            shell_gravity: 14.0,
+            min_range: 5.0,
             coax_rate: 0.1,
             radio: 28.0,
             armor: [0.5, 0.8, 1.2],
         }
+    }
+
+    #[test]
+    fn the_grenade_launcher_lobs_slower_rounds_and_will_not_aim_under_its_least_range() {
+        // Arrange: the gl of data/base (speed_k 0.45, g_k 3, min_range_m 8).
+        let mut c = cat();
+        let mut gl = c.weapons[0].clone();
+        (gl.id, gl.speed_k, gl.g_k, gl.min_m) = ("gl".into(), 0.45, 3.0, 8.0);
+        c.weapons.push(gl);
+        // Act
+        let s = Loadout::new("gl").stats(&base(), &c);
+        // Assert (js vehicle.js `shotSpeed`, `shotG`, tank.js `minD = max(5, S.minRange)`)
+        assert!((s.live.shell_speed - 55.0 * 0.45).abs() < 1e-4);
+        assert!((s.live.shell_gravity - 42.0).abs() < 1e-4);
+        assert_eq!(s.live.min_range, 8.0);
+        let c75 = Loadout::new("c75").stats(&base(), &c);
+        assert_eq!((c75.live.shell_gravity, c75.live.min_range), (14.0, 5.0));
     }
 
     #[test]

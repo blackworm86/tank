@@ -140,6 +140,8 @@ pub struct CameraCfg {
     pub pitch_near_deg: f32,
     /// Pitch at the farthest zoom.
     pub pitch_far_deg: f32,
+    /// Metres the camera looks ahead of its focus at the nearest zoom, none at the farthest (js view.js `cam_ahead`).
+    pub ahead_m: f32,
     /// Where it starts: the focus as a share of the map's side (x, z).
     pub start_focus: [f32; 2],
     /// Starting yaw, degrees (0 looks north, -z).
@@ -242,7 +244,10 @@ pub fn pitch_for(cfg: &CameraCfg, dist: f32) -> f32 {
 /// The camera transform of a rig.
 pub fn rig_transform(cfg: &CameraCfg, rig: &RtsCamera) -> Transform {
     let pitch = pitch_for(cfg, rig.dist);
-    let focus = Vec3::new(rig.focus.x, rig.focus_y, rig.focus.y);
+    // close in, the camera looks ahead of the focus (js view.js updateCamera `ah`)
+    let zoom_t = ((rig.dist - cfg.dist_min_m) / (cfg.dist_max_m - cfg.dist_min_m)).clamp(0.0, 1.0);
+    let ahead = cfg.ahead_m * (1.0 - zoom_t);
+    let focus = Vec3::new(rig.focus.x - rig.yaw.sin() * ahead, rig.focus_y, rig.focus.y - rig.yaw.cos() * ahead);
     // yaw 0 looks north (-z): the camera sits south of the focus
     let back = Vec3::new(rig.yaw.sin() * pitch.cos(), pitch.sin(), rig.yaw.cos() * pitch.cos());
     Transform::from_translation(focus + back * rig.dist).looking_at(focus, Vec3::Y)
@@ -345,12 +350,28 @@ mod tests {
 
     #[test]
     fn the_camera_looks_at_its_focus_from_its_distance() {
+        // Arrange: zoomed all the way out, where the camera looks at the focus itself.
         let c = cfg();
-        let rig = RtsCamera { focus: Vec2::new(40.0, 60.0), focus_y: 7.0, yaw: 0.3, yaw_target: 0.3, dist: 80.0 };
+        let rig = RtsCamera { focus: Vec2::new(40.0, 60.0), focus_y: 7.0, yaw: 0.3, yaw_target: 0.3, dist: c.dist_max_m };
+        // Act
         let t = rig_transform(&c, &rig);
+        // Assert
         let focus = Vec3::new(40.0, 7.0, 60.0);
-        assert!((t.translation.distance(focus) - 80.0).abs() < 1e-3);
+        assert!((t.translation.distance(focus) - c.dist_max_m).abs() < 1e-3);
         assert!(t.forward().dot((focus - t.translation).normalize()) > 0.9999);
+    }
+
+    #[test]
+    fn close_in_the_camera_looks_ahead_of_its_focus() {
+        // Arrange: zoomed all the way in, yaw 0 (looking north, -z).
+        let c = cfg();
+        let rig = RtsCamera { focus: Vec2::new(40.0, 60.0), focus_y: 7.0, yaw: 0.0, yaw_target: 0.0, dist: c.dist_min_m };
+        // Act
+        let t = rig_transform(&c, &rig);
+        // Assert: the point looked at is ahead_m north of the focus (js view.js cam_ahead).
+        let ahead = Vec3::new(40.0, 7.0, 60.0 - c.ahead_m);
+        assert!(t.forward().dot((ahead - t.translation).normalize()) > 0.9999);
+        assert!((t.translation.distance(ahead) - c.dist_min_m).abs() < 1e-3);
     }
 
     #[test]

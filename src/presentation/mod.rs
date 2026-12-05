@@ -11,6 +11,7 @@ pub mod map_view;
 pub mod pieces_view;
 pub mod squad_view;
 pub mod tank_view;
+pub mod reticle;
 pub mod voxel_render;
 pub mod paint;
 pub mod interface;
@@ -55,7 +56,6 @@ use crate::{
     },
     world::{VoxelMap, storeys::Crush},
 };
-use tank_view::SightOnTop;
 use voxel_render::UploadQueue;
 
 /// The window the game opens, from `[window]` of the values file.
@@ -94,9 +94,8 @@ impl Plugin for PresentationPlugin {
         }
         let uploads = UploadQueue::default();
         app.add_plugins(MaterialPlugin::<voxel_render::VoxelMaterial>::default())
-            .init_gizmo_group::<SightOnTop>()
             .insert_resource(uploads.clone())
-            .add_systems(Startup, (spawn_overlay, tank_view::configure_gizmos))
+            .add_systems(Startup, spawn_overlay)
             .add_systems(crate::world::MapReady, voxel_render::spawn_world_view)
             // The controls go in before the fixed steps that read them.
             .add_systems(
@@ -111,7 +110,6 @@ impl Plugin for PresentationPlugin {
                     tank_view::spawn_tank_model,
                     tank_view::pose_tank_model,
                     tank_view::show_shells,
-                    tank_view::draw_sight,
                     pieces_view::draw_pieces,
                     voxel_render::scorch_blasts,
                     voxel_render::queue_voxel_uploads,
@@ -280,7 +278,7 @@ fn report_shots(
         RunMode::Play => return,
         RunMode::Smoke { frames } => *frames,
         RunMode::Shot { at, .. } => *at,
-        RunMode::Collapse { .. } | RunMode::Squad { .. } | RunMode::Mission { .. } | RunMode::Fx { .. } | RunMode::Ai { .. } | RunMode::Map { .. } | RunMode::Hud { .. } | RunMode::Aids { .. } => return,
+        RunMode::Collapse { .. } | RunMode::Squad { .. } | RunMode::Mission { .. } | RunMode::Fx { .. } | RunMode::Ai { .. } | RunMode::Map { .. } | RunMode::Hud { .. } | RunMode::Aids { .. } | RunMode::Sight { .. } => return,
     };
     // Once, on the run's last frame (the frame counter may tick before or after this system in Last).
     if frames.0 >= last && !*done {

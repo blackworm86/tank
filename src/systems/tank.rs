@@ -119,6 +119,9 @@ pub struct Tank {
     /// The hull's and the turret's turn rates in the last step, rad/s (they open the gun's spread).
     pub hull_rate: f32,
     pub turret_rate: f32,
+    /// The bearing the turret is swinging to, radians (js `tk.aimWant`, the sight's traverse arc); `None` with no
+    /// target.
+    pub aim_want: Option<f32>,
     /// Seconds the driver has pushed without the hull moving.
     stuck_s: f32,
     /// Times the hull was set free by the unstick search.
@@ -202,6 +205,7 @@ impl Tank {
             aligned: false,
             hull_rate: 0.0,
             turret_rate: 0.0,
+            aim_want: None,
             stuck_s: 0.0,
             unsticks: 0,
             hulls: Vec::new(),
@@ -397,12 +401,14 @@ impl Tank {
         match target {
             Some(m) => {
                 let want = (m.x - self.pos.x).atan2(m.z - self.pos.y);
+                self.aim_want = Some(want);
                 self.turret_yaw = turn_toward(self.turret_yaw, want, rate);
                 self.aligned = ang_diff(self.turret_yaw, want).abs() < cfg.aligned_deg.to_radians();
             }
             None => {
                 self.turret_yaw = turn_toward(self.turret_yaw, self.heading, rate);
                 self.aligned = false;
+                self.aim_want = None;
             }
         }
         self.turret_rate = ang_diff(prev, self.turret_yaw).abs() / dt;

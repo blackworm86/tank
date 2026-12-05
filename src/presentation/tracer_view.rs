@@ -30,13 +30,31 @@ use crate::{
 
 /// js/systems/combat.js sideCol: ours amber, the Horde red.
 pub const SIDE_COL: [[f32; 3]; 2] = [[1.0, 0.75, 0.3], [1.0, 0.25, 0.15]];
-/// js/systems/tank.js COAX_LOOK, level 0 (the port has no coax upgrades yet): a tracer every third round, its colour,
-/// the muzzle flash's size.
-const COAX_EVERY: u32 = 3;
-/// See [`COAX_EVERY`].
-const COAX_COL: [f32; 3] = [1.0, 0.55, 0.2];
-/// See [`COAX_EVERY`].
-const COAX_FLASH: f32 = 0.2;
+/// How the coax's stream looks at each level of the Coassiale (js/systems/tank.js COAX_LOOK, iteration 192): a tracer
+/// every `n` rounds, its colour, the muzzle flash's size. Brighter and denser as the level rises.
+pub struct CoaxLook {
+    /// A tracer every this many rounds.
+    pub n: u32,
+    /// The tracer's colour, linear 0-1.
+    pub col: [f32; 3],
+    /// The flash's size.
+    pub flash: f32,
+}
+
+/// See [`CoaxLook`]: levels 0 to 3.
+pub const COAX_LOOK: [CoaxLook; 4] = [
+    CoaxLook { n: 3, col: [1.0, 0.55, 0.2], flash: 0.2 },
+    CoaxLook { n: 2, col: [1.0, 0.68, 0.28], flash: 0.26 },
+    CoaxLook { n: 2, col: [1.0, 0.8, 0.4], flash: 0.32 },
+    CoaxLook { n: 1, col: [1.0, 0.92, 0.55], flash: 0.4 },
+];
+
+/// A coax tracer's colour at level `lvl` with the barrel at `heat` (0-1): past half heat it reddens (js coaxFx).
+pub fn coax_color(lvl: u32, heat: f32) -> [f32; 3] {
+    let c = COAX_LOOK[lvl.min(3) as usize].col;
+    let hk = (heat - 0.5).max(0.0) * 2.0;
+    [c[0], c[1] * (1.0 - hk * 0.45), c[2] * (1.0 - hk * 0.7)]
+}
 /// js/systems/tank.js: the coax's flash lives 0.05 s.
 const COAX_FLASH_S: f32 = 0.05;
 /// js/systems/tank.js fire: the 75 mm's muzzle is size 1.3.
@@ -94,7 +112,15 @@ pub fn rod(cfg: &FxCfg, s: &Streak) -> Option<(Vec3, Vec3, f32, f32)> {
 }
 
 /// Each fixed step, right after the fight: the rounds fired this step become streaks, the coax and the gun flash.
-pub fn catch_rounds(cfg: Res<GameConfig>, battle: Option<Res<Battle>>, tanks: Query<(&Tank, &Gun)>, mut streaks: ResMut<Streaks>, mut fx: ResMut<Fx>, map: Option<Res<crate::world::VoxelMap>>) {
+pub fn catch_rounds(
+    cfg: Res<GameConfig>,
+    battle: Option<Res<Battle>>,
+    tanks: Query<(&Tank, &Gun)>,
+    mut streaks: ResMut<Streaks>,
+    mut fx: ResMut<Fx>,
+    map: Option<Res<crate::world::VoxelMap>>,
+    lo: Option<Res<crate::systems::loadout::Loadout>>,
+) {
     let tank = tanks.iter().next();
     if let Some((t, gun)) = tank {
         if streaks.shots.is_some_and(|n| gun.shots > n) {
@@ -103,6 +129,8 @@ pub fn catch_rounds(cfg: Res<GameConfig>, battle: Option<Res<Battle>>, tanks: Qu
         streaks.shots = Some(gun.shots);
     }
     let Some(b) = battle else { return };
+    let lvl = lo.as_deref().map_or(0, |l| l.lvl("coax")).min(3);
+    let look = &COAX_LOOK[lvl as usize];
     let coax_at = tank.map(|(t, _)| Vec3::new(t.pos.x, t.y + cfg.combat.tank_mid_m, t.pos.y));
     for tr in b.tracers.iter().filter(|t| t.age == 0.0) {
         // one that ends in the water splashes it, the coax's too (js combat.js:238, tank.js:297)
@@ -113,11 +141,11 @@ pub fn catch_rounds(cfg: Res<GameConfig>, battle: Option<Res<Battle>>, tanks: Qu
         let col = if coax {
             streaks.coax_n += 1;
             let n = streaks.coax_n;
-            fx.flash(&cfg.fx, tr.from, COAX_FLASH_S, COAX_FLASH * (0.8 + 0.4 * (n as f32 * 0.618_034).fract()), 0);
-            if n % COAX_EVERY != 0 {
+            fx.flash(&cfg.fx, tr.from, COAX_FLASH_S, look.flash * (0.8 + 0.4 * (n as f32 * 0.618_034).fract()), 0);
+            if !n.is_multiple_of(look.n) {
                 continue;
             }
-            COAX_COL
+            coax_color(lvl, b.coax_heat)
         } else {
             // where it struck the ground or a wall, a puff of what it struck (V4c, js tracer: bulletPuff; the coax
             // throws none, as in coaxFx)
@@ -266,7 +294,7 @@ pub fn tracer_shot(
                 let k = i as f32;
                 let from = at - right * 9.0 + up * (k - 4.0) * 0.55;
                 let to = at + right * 9.0 + up * (k - 4.0) * 0.35;
-                let col = [SIDE_COL[0], SIDE_COL[1], COAX_COL][i % 3];
+                let col = [SIDE_COL[0], SIDE_COL[1], COAX_LOOK[0].col][i % 3];
                 streaks.list.push(Streak { from, to, col, t: life * (0.12 + 0.05 * k) });
             }
             fx.muzzle(&cfg.fx, at - right * 5.0 - up * 2.5, GUN_MUZZLE);
