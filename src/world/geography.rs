@@ -204,6 +204,14 @@ pub struct MapCfg {
     pub pond_depth_m: f64,
     /// config.js `land_pond_depth`: the deepest a lake's bowl fills, metres.
     pub land_pond_depth_m: f64,
+    /// T1 phase 3: a closed hollow no deeper than this fills with earth to its lip, metres ...
+    pub drain_fill_max_m: f64,
+    /// ... a deeper one fills to this under its lip, and a notch is cut through the lip down to there, metres ...
+    pub drain_breach_m: f64,
+    /// ... its sides climbing at most this, metres a metre ...
+    pub drain_notch_side: f64,
+    /// ... and a filled hollow falls this much a metre toward its way out, so the rain runs off it, metres.
+    pub drain_eps_m: f64,
     /// config.js `river_chance`: the chance a map without the river geography has a river.
     pub river_chance: f64,
     /// The streams that drain the land (map redesign, phase 1).
@@ -820,6 +828,10 @@ pub(crate) mod tests {
             pond_max_cells: 500,
             pond_depth_m: 1.6,
             land_pond_depth_m: 3.0,
+            drain_fill_max_m: 2.0,
+            drain_breach_m: 3.0,
+            drain_notch_side: 1.0,
+            drain_eps_m: 0.002,
             river_chance: 0.65,
             hydro: crate::world::hydro::HydroCfg {
                 stream_area_m2: 1800.0,

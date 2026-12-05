@@ -1123,6 +1123,9 @@ pub fn report(qs: &[Quality]) -> String {
     row("T1", "conche chiuse non dichiarate", &|q| q.checks.pits as f64);
     row("T1", "celle delle conche", &|q| q.checks.pit_cells as f64);
     row("T1", "conca più profonda (m)", &|q| f64::from(q.checks.pit_max_m));
+    row("T1", "fase 3: conche della natura riempite", &|q| f64::from(q.checks.drained[0]));
+    row("T1", "fase 3: ... aperte da una gola", &|q| f64::from(q.checks.drained[1]));
+    row("T1", "fase 3: ... dichiarate stagni", &|q| f64::from(q.checks.drained[2]));
     row("T1", "celle di scarpata naturale", &|q| q.checks.scarp_cells as f64);
     row("T1", "... col bordo in asse con la griglia (quota; a caso 0,13)", &|q| f64::from(q.checks.scarp_axis));
     row("T1", "... col bordo rettilineo (quota)", &|q| f64::from(q.checks.scarp_straight));

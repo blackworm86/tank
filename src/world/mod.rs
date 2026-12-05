@@ -9,6 +9,7 @@ pub mod biome;
 pub mod brickmap;
 pub mod bridges;
 pub mod checks;
+pub mod drain;
 pub mod collapse;
 pub mod columns;
 pub mod damage;
@@ -215,6 +216,8 @@ pub fn generate_map(cfg: &GameConfig, seed: u32) -> Result<VoxelMap, String> {
 pub struct MapLand {
     /// The land on its 1 m grid, with the map's spec and frame.
     pub land: relief::Relief,
+    /// What the drainage did (T1 phase 3; zero on the P1 test map).
+    pub drain: drain::DrainStats,
     /// What the hollows step did (zero on the P1 test map).
     pub basins: basins::BasinStats,
     /// The map's sites (phase 9c; none on the P1 test map).
@@ -305,6 +308,8 @@ pub fn generate_map_staged(cfg: &GameConfig, seed: u32, pick: &MapPick, stage: &
     let ids = GroundIds::resolve(&materials)?;
     pick.check(&cfg.map)?;
     let mut land = relief::generate_with(&cfg.relief, seed, pick, &cfg.map);
+    // T1 phase 3: the natural land's closed hollows drain or become declared ponds, before any place or road
+    let drained = if pick.is_test() { drain::DrainStats::default() } else { drain::drain(&mut land, &cfg.map) };
     // phase 9b: the biome tints the ground and the water, and adds its grass patches and muddy beds
     let bground = match &land.spec.biome {
         Some(b) => Some(biome::tint(&mut materials, ids, b)?),
@@ -374,7 +379,7 @@ pub fn generate_map_staged(cfg: &GameConfig, seed: u32, pick: &MapPick, stage: &
         seed,
         gen_ms: t0.elapsed().as_secs_f64() * 1000.0,
     };
-    Ok((map, MapLand { land, basins, sites: plan.sites, buildings: plan.buildings, made: plan.made, roads, trees: plan.trees, props: plan.props, wires: plan.wires, first_wall: plan.first_wall, wrecks: plan.wrecks, bridges: plan.bridges, lots: plan.lots }))
+    Ok((map, MapLand { land, drain: drained, basins, sites: plan.sites, buildings: plan.buildings, made: plan.made, roads, trees: plan.trees, props: plan.props, wires: plan.wires, first_wall: plan.first_wall, wrecks: plan.wrecks, bridges: plan.bridges, lots: plan.lots }))
 }
 
 /// Fills `out`, `width` cells a row, the rows shared out among the cores (km-2): `f(z, row)` writes row `z`. Each row
