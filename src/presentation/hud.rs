@@ -757,6 +757,7 @@ pub fn draw_cards_and_log(
     tanks: Query<&Tank>,
     mut form: Option<ResMut<TankFormation>>,
     mut pick: Option<ResMut<crate::systems::jobs::JobPick>>,
+    (recon, following): (Option<Res<crate::campaign::recon::Recon>>, Option<Res<super::ordermenu::Following>>),
 ) -> Result<(), String> {
     if *screen != Screen::Play {
         return Ok(());
@@ -795,7 +796,8 @@ pub fn draw_cards_and_log(
         }
         let mut k = 0;
         for (si, sq) in inf.squads.iter().enumerate() {
-            if sq.side != Side::Player || sq.ward {
+            // a squad emptied by a regroup keeps its place in the list and shows no card
+            if sq.side != Side::Player || sq.ward || sq.soldiers.is_empty() {
                 continue;
             }
             let col = sq_color(k);
@@ -860,25 +862,10 @@ pub fn draw_cards_and_log(
                 }
             }
             let moving = sq.soldiers.iter().any(|m| m.alive() && !m.path.is_empty());
-            // aboard (phase 6, slice 4, js hud.js:467-468): all in the tank, climbing in, on a transport or climbing on
-            let all_in = sq.soldiers.iter().filter(|m| m.alive()).all(|m| m.inside());
-            let riding = sq.soldiers.iter().any(|m| m.riding().is_some());
-            let ord = if alive == 0 {
-                "Persa"
-            } else if all_in {
-                "A bordo"
-            } else {
-                match (sq.task, sq.order) {
-                    (crate::systems::orders::Task::Board { .. }, _) => "Sale a bordo",
-                    (crate::systems::orders::Task::Ride { done: false, .. }, _) => "Sale sul mezzo",
-                    (crate::systems::orders::Task::Garrison { .. }, _) => "Entra",
-                    (crate::systems::orders::Task::Garrisoned { .. }, _) => "Nell'edificio",
-                    _ if riding => "Sul mezzo",
-                    (_, None) => "Ferma",
-                    (_, Some((OrderKind::Move | OrderKind::Cover, _))) if moving => "In marcia",
-                    (_, Some(_)) => "In posizione",
-                }
-            };
+            // the order line in the JS's words (js hud.js:467-468, porting-gaps/ui-comandi.md row 11)
+            let on_recon = recon.as_deref().and_then(|r| r.on.get(si)).and_then(|o| o.as_ref()).map(|o| o.halt);
+            let follows = following.as_deref().is_some_and(|f| f.on(si));
+            let ord = super::cards::order_label(sq, follows, on_recon, moving);
             p.text(if heard { ord } else { "Fuori portata" }, 238.0, y + 39.0, 11.0, if heard { hc::DIM } else { hc::WARN }, Align::Right);
             let card = Rect::new(14.0, y, 244.0, y + ch);
             if p.click && card.contains(p.mouse) {

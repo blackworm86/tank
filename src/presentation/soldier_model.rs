@@ -178,6 +178,11 @@ pub struct SoldierModels {
     pub flat: HashSet<String>,
 }
 
+/// The root of a soldier's model scene, scaled `man_scale * fig_scale` (and grown with the zoom, aids.rs
+/// `grow_figures`).
+#[derive(Component)]
+pub struct FigRoot;
+
 /// A soldier drawn from a model: the path, the model's scene under him.
 #[derive(Component)]
 pub struct SoldierFitted {
@@ -280,7 +285,7 @@ pub fn fit_soldier_models(
             commands.entity(child).despawn();
         }
         let s = c.man_scale * c.fig_scale;
-        let fig = commands.spawn((WorldAssetRoot(scene), Transform::from_scale(Vec3::splat(s)), Visibility::default())).id();
+        let fig = commands.spawn((WorldAssetRoot(scene), Transform::from_scale(Vec3::splat(s)), Visibility::default(), FigRoot)).id();
         commands.entity(e).add_child(fig).insert(SoldierFitted { path: path.clone() });
     }
 }

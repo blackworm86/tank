@@ -596,8 +596,24 @@ fn watch_mission(
                             }
                             _ => (true, true, m.clone()), // with the tank
                         })
-                        .collect();
-                    squads.push((c.name.clone(), c.named, men));
+                        .collect::<Vec<_>>();
+                    // men who joined it in the sector by a regroup (presentation/cards.rs) go out with it too
+                    let mut men = men;
+                    if let Some(q) = q {
+                        for (_, x) in q.soldiers.iter().enumerate().filter(|(k, _)| !idx.contains(&Some(*k))) {
+                            let kind = cfg.role.get(x.role).map(|r| r.id.clone()).unwrap_or_default();
+                            let near = heard && x.pos.distance(tank_pos) <= cfg.infantry.radio_range_m;
+                            men.push((x.alive(), near, CarryMan { kind, rank: x.job.rank, xp: f64::from(x.job.xp) + play.xp, hp: 1.0, name: String::new() }));
+                        }
+                    }
+                    // a squad the player named in the sector keeps the name (js `sq.named`); one emptied by a regroup goes
+                    let (name, named) = match q {
+                        Some(q) if q.named => (q.name.clone(), true),
+                        _ => (c.name.clone(), c.named),
+                    };
+                    if !men.is_empty() {
+                        squads.push((name, named, men));
+                    }
                 }
                 // The squads that came with no carry (the APC's kit of a new run).
                 let linked: Vec<usize> = link.links.iter().map(|l| l.0).collect();
@@ -628,7 +644,14 @@ fn watch_mission(
                             m.2.xp = run.cat.rank_xp.get(&rank).copied().unwrap_or(0.0);
                         }
                     }
-                    squads.push((name.unwrap_or_else(|| barracks::squad_name(&run.cat, &slots)), false, men));
+                    if men.is_empty() {
+                        continue; // emptied by a regroup (presentation/cards.rs)
+                    }
+                    let named = q.named;
+                    if named {
+                        name = Some(q.name.clone());
+                    }
+                    squads.push((name.unwrap_or_else(|| barracks::squad_name(&run.cat, &slots)), named, men));
                 }
             }
             let r = SectorResult {

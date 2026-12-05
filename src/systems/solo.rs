@@ -54,6 +54,93 @@ pub fn go_solo(inf: &mut Infantry, bl: Option<&mut Buildings>, cfg: &GameConfig,
     Some(inf.squads.len() - 1)
 }
 
+/// The limits of a regroup (js squads.js `moveUnits`): the most squads, the most men a squad, the squads' make-up.
+pub struct Regroup<'a> {
+    /// The most squads of ours (js `maxSquads`).
+    pub max_squads: usize,
+    /// The most men a squad (js `squad_max_size`).
+    pub max_size: usize,
+    /// The trades' rules for the make-up (js `compoBlock`).
+    pub trade: &'a super::jobs::TradeRules,
+}
+
+/// Men `men` (squad, man) of ours into squad `to`, or into a new squad at the end of the list (js `moveUnits`, Alt+1-9,
+/// a soldier dragged onto a card or onto "+ nuova squadra"): the men aboard or not of ours stay; each comes out of the
+/// building he holds, out of his squad's list (the buildings' rolls and the campaign's carry, `left`, kept right); the
+/// squad he joins holds where it is and is named again unless the player named it. A squad left with nobody keeps its
+/// place in the list, empty (the indices the other systems hold stay right), and shows no card. The squad they are in
+/// now, or why not. `name` names a squad from its men's roles (`None`: "Squadra N" stays).
+pub fn move_men(inf: &mut Infantry, mut bl: Option<&mut Buildings>, cfg: &GameConfig, men: &[(usize, usize)], to: Option<usize>, lim: &Regroup, name: impl Fn(&[String]) -> Option<String>) -> Result<usize, String> {
+    let kind = |inf: &Infantry, (s, j): (usize, usize)| inf.squads[s].soldiers.get(j).and_then(|m| cfg.role.get(m.role)).map_or(String::new(), |r| r.id.clone());
+    let mut us: Vec<(usize, usize)> = men
+        .iter()
+        .copied()
+        .filter(|&(s, j)| Some(s) != to && inf.squads.get(s).is_some_and(|q| q.side == Side::Player && !q.ward && q.soldiers.get(j).is_some_and(|m| m.alive() && m.aboard == Aboard::Foot)))
+        .collect();
+    us.sort_unstable();
+    us.dedup();
+    if us.is_empty() {
+        return Err("Scegli prima i soldati: click, riquadro o 1-9.".into());
+    }
+    let ours = inf.ours().len();
+    if let Some(t) = to {
+        if inf.squads.get(t).is_none_or(|q| q.side != Side::Player || q.ward) {
+            return Err("Quella non è una nostra squadra.".into());
+        }
+    } else if ours >= lim.max_squads {
+        return Err(format!("Massimo {} squadre.", lim.max_squads));
+    }
+    let have = to.map_or(0, |t| inf.squads[t].soldiers.iter().filter(|m| m.alive()).count());
+    if have + us.len() > lim.max_size {
+        return Err(format!("Al massimo {} soldati per squadra.", lim.max_size));
+    }
+    let mut kinds: Vec<String> = to.map_or(Vec::new(), |t| inf.squads[t].soldiers.iter().filter(|m| m.alive() && m.aboard == Aboard::Foot).filter_map(|m| cfg.role.get(m.role)).map(|r| r.id.clone()).collect());
+    kinds.extend(us.iter().map(|&u| kind(inf, u)));
+    let role_name = |k: &str| cfg.role.iter().find(|r| r.id == k).map_or(k.to_owned(), |r| r.name.clone());
+    if let Some(why) = super::jobs::compo_block(lim.trade, &kinds, role_name) {
+        return Err(why);
+    }
+    // out of their squads, the last first so the places before stay right
+    let mut moved = Vec::new();
+    for &(s, j) in us.iter().rev() {
+        match bl.as_deref_mut() {
+            Some(b) => {
+                if inf.squads[s].soldiers[j].held.is_some() {
+                    garrison::exit(inf, b, &cfg.pathing, &cfg.infantry, (s, j), 0);
+                }
+                b.shift_out(s, j);
+            }
+            None => inf.squads[s].soldiers[j].held = None,
+        }
+        let mut m = inf.squads[s].soldiers.remove(j);
+        m.path.clear();
+        m.dest = None;
+        m.to_bld = None;
+        moved.push((s, j, m));
+    }
+    moved.reverse();
+    let to = match to {
+        Some(t) => t,
+        None => {
+            let mut q = Squad::new(Side::Player, Vec::new());
+            q.name = format!("Squadra {}", ours + 1);
+            inf.squads.push(q);
+            inf.squads.len() - 1
+        }
+    };
+    for (_, _, m) in moved {
+        inf.squads[to].soldiers.push(m);
+    }
+    let q = &mut inf.squads[to];
+    if !q.named {
+        let slots: Vec<String> = q.soldiers.iter().filter_map(|m| cfg.role.get(m.role)).map(|r| r.id.clone()).collect();
+        if let Some(n) = name(&slots) {
+            q.name = n;
+        }
+    }
+    Ok(to)
+}
+
 /// Sends off the men asked for ([`GoSolo`]): each into a squad of his own, the radio saying so (js `say`, `sfx('radio')`),
 /// the campaign's carry kept right.
 #[allow(clippy::too_many_arguments)]
@@ -150,5 +237,46 @@ pub struct SoloPlugin;
 impl Plugin for SoloPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<GoSolo>().add_systems(Update, (auto_solo, send_solo).chain());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::systems::{infantry::Soldier, jobs::TradeRules};
+
+    fn cfg() -> GameConfig {
+        GameConfig::load(concat!(env!("CARGO_MANIFEST_DIR"), "/config/game.toml").as_ref()).expect("the shipped config")
+    }
+
+    fn squads(sizes: &[usize]) -> Infantry {
+        let mut inf = Infantry { squads: Vec::new(), nav: crate::systems::pathing::NavGrid::flat(8, 1.0), selected: None, links: Default::default() };
+        for &n in sizes {
+            inf.squads.push(Squad::new(Side::Player, (0..n).map(|j| Soldier::new(0, Vec2::new(j as f32, 0.0), 0.0, 0.0, 30.0)).collect()));
+        }
+        inf
+    }
+
+    #[test]
+    fn men_moved_into_a_new_squad_leave_theirs_and_the_limits_say_why_not() {
+        let (cfg, trade) = (cfg(), TradeRules { sniper_team: 2, spec_max: 9, mg_max: 9, ..Default::default() });
+        let lim = Regroup { max_squads: 3, max_size: 4, trade: &trade };
+        let mut inf = squads(&[4, 3]);
+        let to = move_men(&mut inf, None, &cfg, &[(0, 1), (0, 3)], None, &lim, |_| None).expect("a new squad");
+        assert_eq!((to, inf.squads[0].soldiers.len(), inf.squads[2].soldiers.len()), (2, 2, 2));
+        assert_eq!(inf.squads[2].soldiers[0].pos, Vec2::new(1.0, 0.0), "the men keep their order");
+        assert_eq!(inf.squads[2].name, "Squadra 3");
+        // full: no fourth squad; squad 1 holds 3 men, 3 + 2 > 4
+        assert_eq!(move_men(&mut inf, None, &cfg, &[(0, 0)], None, &lim, |_| None), Err("Massimo 3 squadre.".into()));
+        assert_eq!(move_men(&mut inf, None, &cfg, &[(2, 0), (2, 1)], Some(1), &lim, |_| None), Err("Al massimo 4 soldati per squadra.".into()));
+        assert!(move_men(&mut inf, None, &cfg, &[], Some(1), &lim, |_| None).is_err(), "nobody picked");
+        // a squad the player named keeps its name
+        inf.squads[1].named = true;
+        inf.squads[1].name = "Vedette".into();
+        move_men(&mut inf, None, &cfg, &[(2, 0)], Some(1), &lim, |_| Some("Fucilieri".into())).expect("one more");
+        assert_eq!((inf.squads[1].name.as_str(), inf.squads[1].soldiers.len()), ("Vedette", 4));
+        // the last man out: the squad stays in the list, empty, and leaves the cards
+        move_men(&mut inf, None, &cfg, &[(2, 0)], Some(0), &lim, |_| None).expect("the last");
+        assert!(inf.squads[2].soldiers.is_empty() && !inf.ours().contains(&2));
     }
 }

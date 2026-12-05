@@ -2,6 +2,7 @@
 //! the gunner's sight, the measurement overlay and the screenshot run.
 
 pub mod aids;
+pub mod cards;
 pub mod ai_view;
 pub mod camera;
 pub mod debris_view;
@@ -156,6 +157,7 @@ impl Plugin for PresentationPlugin {
         app.add_plugins(transport_view::TransportViewPlugin);
         // The command aids the port first left out (production/porting-gaps/ui-comandi.md).
         app.add_plugins(aids::AidsPlugin);
+        app.add_plugins(cards::CardsPlugin);
         app.add_plugins(sound::SoundPlugin);
         app.add_plugins(camera::ShakePlugin);
         app.add_systems(Last, map_view::drive_map_run)

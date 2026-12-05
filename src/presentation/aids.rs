@@ -116,6 +116,26 @@ pub struct AidsCfg {
     pub sniper_arc_deg: f32,
     /// A man farther than this from his sector's apex does not look from it yet (js sectorEyes, 8 m).
     pub eye_near_m: f32,
+    /// The radio rings' alpha driving and while orders are given (js 0.6 and 1).
+    pub radio_ring_alpha: f32,
+    /// See `radio_ring_alpha`.
+    pub radio_ring_alpha_cmd: f32,
+    /// The rings' dash and gap, metres along the ring, and their lift over the ground (js 1.4/0.9, 0.35).
+    pub radio_dash_m: f32,
+    /// See `radio_dash_m`.
+    pub radio_lift_m: f32,
+    /// The figures' growth with the zoom (js `fig_scale_far`): at the start, the most, and the selector's steps from 1
+    /// (fixed) to the most (js `fig_scale_far_steps`).
+    pub fig_far: f32,
+    /// See `fig_far`.
+    pub fig_far_max: f32,
+    /// See `fig_far`.
+    pub fig_far_steps: usize,
+    /// The places' floating labels over the map (js `site_markers`): on or off, and their height over the ground,
+    /// metres (js 8 + 4 at the default zoom).
+    pub site_markers: bool,
+    /// See `site_markers`.
+    pub site_marker_h_m: f32,
 }
 
 /// The twins' shader.
@@ -204,6 +224,7 @@ impl Plugin for AidsPlugin {
             .add_systems(Startup, make_xray_mats)
             .add_systems(Update, (tint_units, twin_meshes, switch_twins).chain())
             .init_resource::<RadioHold>()
+            .init_resource::<FigGrowth>()
             .add_systems(
                 RunFixedMainLoop,
                 radio_hold.after(super::tank_view::read_controls).in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
@@ -213,7 +234,7 @@ impl Plugin for AidsPlugin {
                 Update,
                 (draw_order_aids, draw_cover_shields, draw_radio_aids).chain().after(super::paint::begin_paint).before(super::paint::flush_paint),
             )
-            .add_systems(Update, draw_plans)
+            .add_systems(Update, (draw_plans, draw_radio_rings, grow_figures))
             .add_systems(Update, paint_sights.run_if(resource_exists::<Infantry>))
             .add_systems(Last, drive_aids_run);
     }
@@ -395,7 +416,7 @@ pub fn drive_aids_run(
     mut rigs: Query<&mut RtsCamera>,
     twins: Query<&InheritedVisibility, With<XrayTwin>>,
     tanks: Query<&Tank>,
-    (mut radio, mut tasks): (ResMut<RadioHold>, ResMut<SquadTasks>),
+    (mut radio, mut tasks, mut cards_run): (ResMut<RadioHold>, ResMut<SquadTasks>, ResMut<super::cards::CardsRun>),
     (mut controls, mut menu, mut view): (ResMut<PlayerControls>, ResMut<super::ordermenu::OrderMenu>, ResMut<CommandView>),
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
@@ -420,6 +441,7 @@ pub fn drive_aids_run(
         rig.focus = st.focus.unwrap_or(mid);
         rig.focus_y = z.base as f32 * vm;
         rig.dist = r.cam_dist_m * if (8..=13).contains(&st.phase) { RUN_ZOOM_NEAR } else { RUN_ZOOM };
+        let yaw = yaw + if st.phase == 97 { cards_run.yaw_off } else { 0.0 };
         rig.yaw = yaw;
         rig.yaw_target = yaw;
     }
@@ -576,7 +598,16 @@ pub fn drive_aids_run(
             let held = inf.ours().first().is_some_and(|&s| inf.squads[s].sector.is_some());
             println!("rustline aiuti: settore {}", if held { "tenuto" } else { "assente" });
             st.pass &= held;
-            st.phase = 98;
+            // the squads' cards next (cards.rs): a soldier dragged, a name, a card on a post, the box
+            cards_run.start = true;
+            st.phase = 97;
+        }
+        97 => {
+            st.focus = cards_run.focus.or(st.focus);
+            if cards_run.done {
+                st.pass &= cards_run.pass;
+                st.phase = 98;
+            }
         }
         98 => {
             st.exit_at = frames.0 + exit_after;
@@ -806,6 +837,177 @@ pub fn draw_radio_aids(cfg: Res<GameConfig>, vt: Res<Time<Virtual>>, radio: Res<
     }
 }
 
+/// What a place's floating label shows (js biomes.js `markerSprite` icons).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SiteIcon {
+    /// A raiders' camp, the Horde's gate.
+    Skull,
+    /// The sector's exit.
+    Arrow,
+}
+
+/// The places' labels to draw: where, the words, the colour, the icon (js biomes.js `buildPropsView` markers): each
+/// camp not yet fallen "CAMPO PREDONI", the exit "USCITA", in the last stand the Horde's gate.
+pub fn site_marks(play: Option<&crate::campaign::sector::SectorPlay>, mission: Option<&Mission>) -> Vec<(Vec2, &'static str, Color, SiteIcon)> {
+    let mut out = Vec::new();
+    for c in play.map_or(&[][..], |p| &p.camps[..]).iter().filter(|c| c.how.is_none()) {
+        out.push((c.at, "CAMPO PREDONI", hex("#ff6a50"), SiteIcon::Skull));
+    }
+    match (play.and_then(|p| p.last.as_ref()), mission) {
+        (Some(l), _) => out.push((l.gate, "CANCELLO DELL'ORDA", hex("#ff5a40"), SiteIcon::Skull)),
+        (None, Some(m)) => out.push((m.exit, "USCITA", hex("#8cff6a"), SiteIcon::Arrow)),
+        _ => {}
+    }
+    out
+}
+
+/// The places' labels floating over the map once explored (js biomes.js `updatePropsView`, the markers drawn over
+/// everything): a dark pill in the place's colour, its icon in a disc, its name.
+#[allow(clippy::too_many_arguments)]
+pub fn draw_site_markers(
+    cfg: Res<GameConfig>,
+    screen: Res<Screen>,
+    map: Option<Res<VoxelMap>>,
+    fog: Option<Res<crate::systems::fog::Fog>>,
+    (play, mission): (Option<Res<crate::campaign::sector::SectorPlay>>, Option<Res<Mission>>),
+    cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
+    mut paint: ResMut<Paint>,
+) {
+    let Some(map) = map else { return };
+    if *screen != Screen::Play || !cfg.aids.site_markers {
+        return;
+    }
+    let Some((cam, gt)) = cams.iter().find(|(c, _)| c.is_active) else { return };
+    let p = &mut *paint;
+    for (at, txt, col, icon) in site_marks(play.as_deref(), mission.as_deref()) {
+        if fog.as_deref().is_some_and(|f| !f.explored(at)) {
+            continue;
+        }
+        let w3 = Vec3::new(at.x, crate::systems::infantry::ground_y(&map, at) + cfg.aids.site_marker_h_m, at.y);
+        let Some(q) = super::interface::to_screen(cam, gt, w3, p.scale) else { continue };
+        let tw = Paint::measure(txt, SITE_FONT, true);
+        let (w, h) = (tw + 40.0, 22.0);
+        let (x0, y0) = (q.x - w / 2.0, q.y - h / 2.0);
+        p.rrect(x0, y0, w, h, h / 2.0, Some(rgba(16, 11, 8, 0.8)), Some(col));
+        let (cx, cy) = (x0 + 11.0, q.y);
+        p.circle(cx, cy, 7.5, Some(col), None);
+        let ink = hex("#1a120c");
+        match icon {
+            SiteIcon::Skull => {
+                p.circle(cx, cy - 1.0, 4.0, Some(ink), None);
+                p.fill_rect(cx - 2.5, cy + 1.5, 5.0, 3.0, ink);
+            }
+            SiteIcon::Arrow => p.triangle(Vec2::new(cx - 3.0, cy - 4.0), Vec2::new(cx + 4.5, cy), Vec2::new(cx - 3.0, cy + 4.0), ink),
+        }
+        p.text_b(txt, x0 + 24.0, q.y, SITE_FONT, hex("#fff2d8"), Align::Left);
+    }
+}
+
+/// The places' labels' text size, logical pixels.
+const SITE_FONT: f32 = 12.0;
+
+/// The figures' growth with the zoom picked under the minimap (js `fig_scale_far`, iteration 188); `None` until the
+/// config's is read.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
+pub struct FigGrowth(pub Option<f32>);
+
+/// The selector's steps: `n` (at least 2) equal steps from 1 (fixed) to `top` (js `cycleFigFar`).
+pub fn fig_steps(top: f32, n: usize) -> Vec<f32> {
+    let n = n.max(2);
+    (0..n).map(|k| 1.0 + (top - 1.0) * k as f32 / (n - 1) as f32).collect()
+}
+
+/// The step after `now` (the first past the last, or when `now` is none of them).
+pub fn next_fig_step(steps: &[f32], now: f32) -> f32 {
+    let i = steps.iter().position(|v| (v - now).abs() < 0.01);
+    steps[i.map_or(0, |i| (i + 1) % steps.len())]
+}
+
+/// `v` with `d` decimals and the Italian comma.
+fn it_num(v: f32, d: usize) -> String {
+    format!("{v:.d$}").replace('.', ",")
+}
+
+/// The men's models grown with the zoom (js view.js `figScale`): `fig_scale` close in, up to `fig_scale` times the
+/// growth with the camera pulled all the way back. Only the drawing.
+pub fn grow_figures(cfg: Res<GameConfig>, mut fig: ResMut<FigGrowth>, rigs: Query<&RtsCamera>, mut roots: Query<&mut Transform, With<super::soldier_model::FigRoot>>) {
+    let far = *fig.0.get_or_insert(cfg.aids.fig_far);
+    let c = &cfg.camera;
+    let t = rigs.iter().next().map_or(0.0, |r| ((r.dist - c.dist_min_m) / (c.dist_max_m - c.dist_min_m).max(1e-3)).clamp(0.0, 1.0));
+    let s = cfg.soldier_model.man_scale * cfg.soldier_model.fig_scale * (1.0 + (far - 1.0) * t);
+    for mut tr in &mut roots {
+        if (tr.scale.x - s).abs() > 1e-4 {
+            tr.scale = Vec3::splat(s);
+        }
+    }
+}
+
+/// Under the minimap, the figures' growth with the zoom and a click to step it (js hud.js iteration 188, "Figure con
+/// lo zoom"), said on the radio line.
+pub fn draw_fig_button(cfg: Res<GameConfig>, screen: Res<Screen>, mut fig: ResMut<FigGrowth>, mut paint: ResMut<Paint>, mut battle: Option<ResMut<Battle>>) {
+    if *screen != Screen::Play {
+        return;
+    }
+    let p = &mut *paint;
+    let (msz, fs) = (FIG_MINIMAP_PX, cfg.soldier_model.fig_scale);
+    let far = fig.0.unwrap_or(cfg.aids.fig_far);
+    let on = far > 1.001;
+    let lab = if on { format!("Figure con lo zoom: fino a {}x ›", it_num(fs * far, 2)) } else { format!("Figure con lo zoom: fisse {}x ›", it_num(fs, 1)) };
+    let (x, y) = (p.w - msz - 20.0, msz + 52.0);
+    let green = hex("#b6d77a");
+    p.rrect(x, y, msz, 20.0, 4.0, Some(rgba(24, 18, 14, 0.8)), Some(if on { green } else { rgba(142, 75, 39, 0.55) }));
+    p.text(lab, x + msz / 2.0, y + 10.0, 11.0, if on { green } else { hex("#e8dcc0") }, Align::Center);
+    if p.click && p.hover(x, y, msz, 20.0) {
+        p.click = false;
+        let v = next_fig_step(&fig_steps(cfg.aids.fig_far_max, cfg.aids.fig_far_steps), far);
+        fig.0 = Some(v);
+        let line = if v > 1.001 { format!("Le figure crescono allontanando la camera, fino a {}x.", it_num(fs * v, 2)) } else { format!("Figure fisse a {}x a ogni zoom.", it_num(fs, 1)) };
+        if let Some(b) = battle.as_deref_mut() {
+            b.say("Grafica", &line);
+        }
+    }
+}
+
+/// The minimap's side, logical pixels (minimap.rs draws it 180 wide at the top right).
+const FIG_MINIMAP_PX: f32 = 180.0;
+
+/// The radio's rings on the ground (js view.js `R3.radio`, `R3.opRings`): the tank's, dashed cyan round it, and each
+/// linked radio operator's own; brighter while orders are given. Each dash lies on the ground under it.
+#[allow(clippy::too_many_arguments)]
+pub fn draw_radio_rings(
+    cfg: Res<GameConfig>,
+    vt: Res<Time<Virtual>>,
+    inf: Option<Res<Infantry>>,
+    map: Option<Res<VoxelMap>>,
+    battle: Option<Res<crate::systems::combat::Battle>>,
+    tanks: Query<&Tank>,
+    mut gizmos: Gizmos,
+) {
+    let (Some(inf), Some(map)) = (inf, map) else { return };
+    let Ok(tk) = tanks.single() else { return };
+    if battle.is_some_and(|b| b.tank_hp <= 0.0) {
+        return;
+    }
+    let a = &cfg.aids;
+    let col = Color::srgba(0.31, 0.89, 0.88, if orders_on(&vt) { a.radio_ring_alpha_cmd } else { a.radio_ring_alpha });
+    let ring = |gizmos: &mut Gizmos, at: Vec2, r: f32| {
+        // dashes about `radio_dash_m` long with gaps of the same, as the JS's 1.4 / 0.9
+        let n = ((std::f32::consts::TAU * r / a.radio_dash_m) as usize).clamp(16, 512) & !1;
+        let pt = |i: usize| {
+            let ang = i as f32 / n as f32 * std::f32::consts::TAU;
+            let p = at + Vec2::new(ang.cos(), ang.sin()) * r;
+            Vec3::new(p.x, crate::systems::infantry::ground_y(&map, p) + a.radio_lift_m, p.y)
+        };
+        for i in (0..n).step_by(2) {
+            gizmos.line(pt(i), pt(i + 1), col);
+        }
+    };
+    ring(&mut gizmos, tk.pos, cfg.infantry.radio_range_m);
+    for &o in &inf.links.relays {
+        ring(&mut gizmos, o, inf.links.op_range);
+    }
+}
+
 /// The orders waiting for the go, grey on the ground (js iteration 184: a plan is grey till the go): a ring where
 /// each goes, a line between a squad's stops, the dragged bearing as a short arrow.
 pub fn draw_plans(radio: Res<RadioHold>, inf: Option<Res<Infantry>>, map: Option<Res<VoxelMap>>, mut gizmos: Gizmos) {
@@ -838,6 +1040,16 @@ pub fn draw_plans(radio: Res<RadioHold>, inf: Option<Res<Infantry>>, map: Option
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_figure_selector_steps_from_fixed_to_the_most_and_round() {
+        let s = super::fig_steps(1.8, 4);
+        assert_eq!(s.len(), 4);
+        assert!((s[0] - 1.0).abs() < 1e-6 && (s[3] - 1.8).abs() < 1e-6);
+        assert!((super::next_fig_step(&s, 1.0) - s[1]).abs() < 1e-6);
+        assert!((super::next_fig_step(&s, 1.8) - 1.0).abs() < 1e-6);
+        assert!((super::next_fig_step(&s, 1.33) - 1.0).abs() < 1e-6, "off the steps: back to the first");
+    }
+
     use super::*;
     use crate::systems::infantry::OrderKind;
 
@@ -938,12 +1150,17 @@ pub fn draw_order_aids(
     map: Option<Res<VoxelMap>>,
     controls: Res<PlayerControls>,
     (radio, view, menu): (Res<RadioHold>, Res<CommandView>, Res<super::ordermenu::OrderMenu>),
-    (bl, tanks): (Option<Res<crate::systems::garrison::Buildings>>, Query<&Tank>),
+    (bl, tanks, cards): (Option<Res<crate::systems::garrison::Buildings>>, Query<&Tank>, Res<super::cards::Cards>),
     cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
     mut paint: ResMut<Paint>,
 ) {
     let (Some(inf), Some(map)) = (inf, map) else { return };
     if !orders_on(&vt) || screen.is_some_and(|s| *s != Screen::Play) || menu.open.is_some() {
+        return;
+    }
+    // a card or a soldier dragged, the box, the mouse over the cards: no order is being aimed
+    let on_cards = menu.hold.is_none() && paint.cards.iter().any(|r| r.contains(paint.mouse));
+    if cards.drag.is_some() || cards.boxsel.is_some() || cards.rename.is_some() || on_cards {
         return;
     }
     let Some((cam, gt)) = cams.iter().next() else { return };

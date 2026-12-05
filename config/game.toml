@@ -1120,6 +1120,15 @@ eye_h_m = 1.5                # config.js eye_h: a man's eye over what he stands 
 sight_range_m = 34.0         # config.js sight_range: how far any soldier sees (a sector's reach, a sniper's rifle apart)
 sniper_arc_deg = 50.0        # config.js sector_arc_sniper: a sniper squad's sector
 eye_near_m = 8.0             # sectors.js sectorEyes: a man within 8 m of the apex looks from where he stands
+radio_ring_alpha = 0.6       # view.js R3.radio: the radio rings on the ground, driving
+radio_ring_alpha_cmd = 1.0   # ... and while orders are given
+radio_dash_m = 1.2           # view.js LineDashedMaterial dashSize 1.4 / gapSize 0.9: a dash and a gap, metres along the ring
+radio_lift_m = 0.35          # view.js ringPoints lift over the ground
+fig_far = 1.0                # config.js fig_scale_far: the men's growth with the camera pulled back (1 = fixed), stepped under the minimap
+fig_far_max = 1.8            # ... its most (fig_scale_far max)
+fig_far_steps = 4            # config.js fig_scale_far_steps: the selector's steps from 1 to the most
+site_markers = true          # config.js site_markers: the places' floating labels (CAMPO PREDONI, USCITA) over the map once explored
+site_marker_h_m = 12.0       # biomes.js updatePropsView: 8 + 4 m over the ground at the default zoom
 
 # ---- P4: the automatic squad run (--squad <folder>) -------------------------------------------------------------------
 [squad_run]
