@@ -147,6 +147,7 @@ impl Plugin for SystemsPlugin {
             .add_systems(FixedUpdate, fly_shells.in_set(PlaySet::Shells).run_if(resource_exists::<VoxelMap>))
             .add_systems(FixedUpdate, fly_debris.after(fly_shells).in_set(PlaySet::Shells).run_if(resource_exists::<VoxelMap>))
             .add_systems(FixedUpdate, burn.after(fly_shells).in_set(PlaySet::Shells).run_if(resource_exists::<VoxelMap>))
+            .add_systems(FixedUpdate, bridge_spans.after(burn).in_set(PlaySet::Shells).run_if(resource_exists::<VoxelMap>))
             .add_systems(FixedUpdate, age_fx.after(WorldSet::Commit))
             .add_plugins(heavy::HeavyPlugin)
             .add_plugins(own_damage::OwnDamagePlugin)
@@ -163,6 +164,19 @@ impl Plugin for SystemsPlugin {
 }
 
 /// One fixed step of the fires (P6): they burn the world before its commit, and whoever stands by them.
+/// The bridges' spans (design/bridge-rules.md P6): once a second, a span shot or burnt down lays its rubble in the
+/// river, a ford of wreckage.
+fn bridge_spans(cfg: Res<GameConfig>, time: Res<Time>, mut map: ResMut<VoxelMap>, mut st: Local<(f32, crate::world::bridges::Spans)>) {
+    st.0 += time.delta_secs();
+    if st.0 < 1.0 {
+        return;
+    }
+    st.0 = 0.0;
+    if st.1.check(map.bypass_change_detection(), cfg.build.bridge_down as f32, cfg.build.bridge_rubble as f32) > 0 {
+        map.set_changed();
+    }
+}
+
 fn burn(
     cfg: Res<GameConfig>,
     mut map: ResMut<VoxelMap>,

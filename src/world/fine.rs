@@ -131,6 +131,9 @@ pub struct Fine {
     /// B6 (js/structs.js `S.tint`): the building's own shade of one material, its fine material and 0xRRGGBB; the
     /// cells of that material are stamped as that shade.
     pub tint: Option<(u8, u32)>,
+    /// A bridge's kind (design/bridge-rules.md P8): its materials stand hits this many times their own integrity, each
+    /// stamped as a variant of its own.
+    pub tough: Option<f32>,
 }
 
 impl Fine {

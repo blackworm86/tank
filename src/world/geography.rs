@@ -100,6 +100,9 @@ pub struct LayoutDef {
     pub ruins_k: f64,
     /// Rock outcrops, times config.js `rock_count`.
     pub rocks_k: f64,
+    /// Its roads' class (design/bridge-rules.md P3): 0 a track, 1 a road, 2 a main road; a bridge's width and kind
+    /// follow it.
+    pub road_class: u32,
 }
 
 /// `[map]` of the config: the rules of the geographies, the shapes and the hollows, all from `data/`
@@ -584,7 +587,7 @@ pub(crate) mod tests {
             snow: false,
             adobe_hut: id == "desert",
         };
-        let l = |id: &str, forest_k, ruins_k, rocks_k| LayoutDef { id: id.into(), forest_k, ruins_k, rocks_k };
+        let l = |id: &str, forest_k, ruins_k, rocks_k| LayoutDef { id: id.into(), forest_k, ruins_k, rocks_k, road_class: 1 };
         MapCfg {
             wall_height_m: 14.0,
             valley_width: 0.24,

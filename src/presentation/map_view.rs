@@ -236,6 +236,43 @@ fn obstacle_view(at: Vec3) -> Transform {
     Transform::from_translation(c + dir * 10.0).looking_at(c, Vec3::Y)
 }
 
+/// The map run's `sito:ponte!` close-up (design/bridge-rules.md P6): the river's first bridge's middle span blown
+/// out whole, once, as the close-up begins, and its rubble laid in the river as the game lays it (a ford of wreckage).
+pub fn blow_span_for_closeup(
+    mode: Res<RunMode>,
+    cfg: Res<GameConfig>,
+    st: Option<Res<MapRun>>,
+    land: Option<Res<MapLand>>,
+    map: Option<ResMut<VoxelMap>>,
+    mut done: Local<Vec<u8>>,
+) {
+    let RunMode::Map { .. } = &*mode else { return };
+    let (Some(st), Some(land), Some(mut map)) = (st, land, map) else { return };
+    if st.phase < 2 || done.contains(&st.phase) {
+        return;
+    }
+    done.push(st.phase);
+    if closeup_names().get(st.phase as usize - 2).map(String::as_str) != Some("sito:ponte!") {
+        return;
+    }
+    let Some(b) = land.bridges.first() else { return };
+    let mut spans = crate::world::bridges::Spans::default();
+    spans.check(&mut map, 0.0, cfg.build.bridge_rubble as f32);
+    let vm = map.voxel_m;
+    let (mx, mz) = ((b.mid()[0] / vm) as i32, (b.mid()[1] / vm) as i32);
+    let Some(z) = map.zones.iter().filter(|z| z.name == "ponte").find(|z| (z.lo[0]..z.hi[0]).contains(&mx) && (z.lo[2]..z.hi[2]).contains(&mz)).cloned() else { return };
+    for zz in z.lo[2]..z.hi[2] {
+        for y in z.lo[1]..z.hi[1] {
+            for x in z.lo[0]..z.hi[0] {
+                if map.world.is_built(map.world.get(x, y, zz).0) {
+                    let _ = map.world.set(x, y, zz, 0, 0);
+                }
+            }
+        }
+    }
+    spans.check(&mut map, cfg.build.bridge_down as f32, cfg.build.bridge_rubble as f32);
+}
+
 /// The map run's `ostacolo:<id>!` close-ups: the obstacles within 20 m of the first of that kind destroyed, once, as
 /// the close-up begins.
 pub fn destroy_for_closeup(
@@ -321,7 +358,7 @@ pub fn place_map_camera(
             Some(point_view(&map, Vec2::new(c[0] as f32 + 0.5, c[1] as f32 + 0.5), 14.0, fov))
         }
         // the bridge over the river (rule B8 v2), its approaches round it
-        None if n == "sito:ponte" => land.bridges.first().map(|b| point_view(&map, Vec2::from(b.mid()), b.len_m() / 2.0 + 8.0, fov)),
+        None if n.trim_end_matches('!') == "sito:ponte" => land.bridges.first().map(|b| point_view(&map, Vec2::from(b.mid()), b.len_m() / 2.0 + 8.0, fov)),
         None => closeup_view(&map, zone_target(n).0, cfg.camera.fov_deg.to_radians()),
     };
     if phase >= 2 && let Some(v) = names.get(phase as usize - 2).and_then(near) {
