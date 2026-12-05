@@ -132,10 +132,10 @@ Che cosa è cambiato:
   corso e non sta mai sotto l'acqua che raggiunge. Larghezza e profondità crescono con la terra drenata, e lungo il
   corso ci sono tratti più bassi e più fondi: i tratti bassi sono i **guadi naturali**, registrati con la loro
   profondità. Valori in `data/base/rules/world.toml` (`stream_*`), nostre stime.
-- **Guadi per scafo** (decisione 6 del direttore), come dati in `world.toml`: profondità di guado (`ford_deep_*`:
-  leggero 1,3 m come oggi, APC 1,1 m, MBT 1,5 m), nuoto (`ford_swim_*`: solo l'APC, a `swim_speed_k` 0,25),
-  velocità sul fango (`mud_speed_*`) e pendenza massima (`slope_*`). Per ora li legge la misura; la guida del carro
-  li leggerà quando arriva la scelta dello scafo.
+- **Guadi per scafo** (decisione 6 del direttore): sono dati della sessione degli scafi, `hull.<id>.deep_water_m`
+  e `swims` in `data/base/upgrades.toml` (leggero 1,3 m, MBT 0,8 m, APC 1,3 m e poi nuota), già letti dalla guida
+  (`src/systems/hull.rs`). La misura e gli attraversamenti li leggono da lì. Le penalità su fango e pendenza per scafo
+  non ci sono ancora.
 - **Attraversamenti** (`Relief::crossings`): i guadi del fiume, i tratti bassi degli affluenti e i ponti, ciascuno
   con la sua profondità. Ogni scafo sa quali può usare.
 - **Ponti** (regola B8 riaperta, `src/world/bridges.rs`): uno per fiume (`bridges_max`), ad almeno 28 m da ogni guado
@@ -155,7 +155,7 @@ Misura sui 50 semi, prima e dopo:
 | 2 | affluenti per mappa | 0 | 1,70 (0-4) |
 | 2 | letto degli affluenti con acqua | – | 0,97 (min 0,56) |
 | 2 | ponti per mappa | 0 | 0,62 (uno per fiume) |
-| 2 | attraversamenti: tutti / utili al leggero / APC / MBT | 0,86 | 3,76 / 2,14 / 3,76 / 3,76 |
+| 2 | attraversamenti: tutti / utili al leggero / APC / MBT | 0,86 | 3,76 / 2,14 / 3,76 / 1,50 |
 | 3 | via con copertura a una mossa | 0,43 | 0,42 |
 | 4 | percorsi disgiunti per lo scafo | 6,00 | 5,94 |
 | 5 | strozzatura della via più larga (m) | 10,59 | 10,27 |
@@ -163,8 +163,8 @@ Misura sui 50 semi, prima e dopo:
 | 12 | tempo di generazione (ms) | 163 | 144 |
 | 14 | voxel costruiti sospesi | 0,48 | 0,16 |
 
-Che cosa dicono: gli affluenti ci sono e hanno acqua; lo scafo leggero ha meno attraversamenti degli altri (2,1
-contro 3,8). Ma i percorsi disgiunti non calano: su mappe da 192 m gli affluenti nascono a metà mappa e lo scafo
+Che cosa dicono: gli affluenti ci sono e hanno acqua. L'APC passa ovunque (nuota), il leggero ha 2,1
+attraversamenti su 3,8 e l'MBT 1,5 (i guadi stradali da 0,6 m e i ponti); tutti arrivano comunque all'uscita. Ma i percorsi disgiunti non calano: su mappe da 192 m gli affluenti nascono a metà mappa e lo scafo
 li aggira dalla sorgente. Per avere corridoi servono i lotti con le fasce (fase 2) o affluenti più lunghi su mappe
 più grandi (le mappe di 600-1000 m, decisione 1). Il tempo è sceso per il rumore della macchina, non per il codice.
 

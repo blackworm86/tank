@@ -83,9 +83,9 @@ pub struct Hull {
     pub height_m: f32,
     /// The highest step its footprint takes from one cell to the next, metres.
     pub step_m: f32,
-    /// Water this deep or deeper stops it, metres (`ford_deep_<id>` in the data).
+    /// Water this deep or deeper stops it, metres (`hull.<id>.deep_water_m`).
     pub deep_m: f32,
-    /// It swims in water deeper than its ford, slowly (`ford_swim_<id>`): deep water does not stop it.
+    /// It swims in water deeper than its ford, slowly (`hull.<id>.swims`): deep water does not stop it.
     pub swims: bool,
     /// Half its width: a hull's centre keeps this far from anything that stops it, metres.
     pub half_width_m: f32,
@@ -854,17 +854,15 @@ pub fn variety(a: &Quality, b: &Quality) -> f32 {
 }
 
 /// The hulls to measure, light first (the command tank's own): their height from `armour.<id>.hull_height_m`, their
-/// ford and whether they swim from `world.ford_deep_<id>` and `world.ford_swim_<id>` (the director's decision 6), the
-/// rest from the drive's `[tank]` rules.
+/// ford and whether they swim from `hull.<id>` (`deep_water_m`, `swims`: the director's decision 6, crate::systems::hull),
+/// the rest from the drive's `[tank]` rules.
 pub fn hulls(cfg: &crate::config::GameConfig, content: &crate::content::data::Content) -> Vec<Hull> {
     ["light", "apc", "mbt"]
         .iter()
         .filter_map(|id| {
             let h = content.entry("armour", id)?.num("hull_height_m")? as f32;
-            let rule = |k: &str| content.rule("world", &format!("{k}_{id}")).and_then(|v| v.as_float().or_else(|| v.as_integer().map(|i| i as f64)));
-            let deep_m = rule("ford_deep").map_or(cfg.tank.deep_water_m, |v| v as f32);
-            let swims = rule("ford_swim").is_some_and(|v| v > 0.0);
-            Some(Hull { id: (*id).to_owned(), height_m: h, step_m: cfg.tank.step_max_m, deep_m, swims, half_width_m: cfg.tank.half_width_m })
+            let def = crate::systems::hull::HullDef::from_content(content, id).ok()?;
+            Some(Hull { id: (*id).to_owned(), height_m: h, step_m: cfg.tank.step_max_m, deep_m: def.deep_water_m, swims: def.swims, half_width_m: cfg.tank.half_width_m })
         })
         .collect()
 }

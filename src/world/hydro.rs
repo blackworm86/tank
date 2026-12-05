@@ -13,7 +13,7 @@
 //!    along the way. Its banks rise gently into the land.
 //!
 //! The streams' shallow stretches are the natural fords: [`Stream::crossings`] lists them with their depth, so each
-//! hull knows which it can take (its own limit, `ford_deep_*` in data/base/rules/world.toml).
+//! hull knows which it can take (its own limit, `hull.<id>.deep_water_m` in data/base/upgrades.toml).
 //!
 //! Same seed, same streams: the flood breaks ties by the cell's index.
 
