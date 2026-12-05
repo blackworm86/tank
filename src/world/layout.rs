@@ -43,6 +43,8 @@ pub struct Plan {
     pub first_wall: Option<sites::FirstWall>,
     /// The wrecks to strip for scrap, metres (js `sites.wrecks`).
     pub wrecks: Vec<[f32; 2]>,
+    /// The bridges over the river (rule B8 reopened, map redesign phase 1).
+    pub bridges: Vec<super::bridges::Bridge>,
 }
 
 /// Places the sites and flattens their pads (js `wgSites`): before the hollows fill. `camps` the campaign sector's
@@ -75,6 +77,8 @@ pub fn plan(land: &mut Relief, b: &BuildCfg, seed: u32, sites_in: Vec<Site>, roa
     }
     sites::build_all(&mut p, sector.is_some());
     let first_wall = sites::first_wall(&mut p, &roads.main, sector.is_some_and(|s| s.fin));
+    // the bridges before the layout's buildings, which keep off their ends
+    let bridges = super::bridges::build(&mut p);
     let layout = spec.layout.as_ref().map_or("wild", |l| l.id.as_str());
     let (ruins_k, rocks_k) = spec.layout.as_ref().map_or((1.0, 1.0), |l| (l.ruins_k, l.rocks_k));
     // km-3: a map bigger than the JS's holds as many more of each as its area does (the city's districts already cover
@@ -95,7 +99,7 @@ pub fn plan(land: &mut Relief, b: &BuildCfg, seed: u32, sites_in: Vec<Site>, roa
     };
     let made = kit::build_layout(&mut p, sc);
     let trees = super::trees::plant(&p, spec.forest, ns);
-    Plan { sites: p.sites, buildings: p.buildings, made, structs: p.structs, marks: p.marks, road: p.road, trees, props: p.props, wires: p.wires, first_wall, wrecks: p.wrecks }
+    Plan { sites: p.sites, buildings: p.buildings, made, structs: p.structs, marks: p.marks, road: p.road, trees, props: p.props, wires: p.wires, first_wall, wrecks: p.wrecks, bridges }
 }
 
 /// Writes a plan into the world after its columns: the paved tops (ROAD, or DIRT where the asphalt broke), the 1 m

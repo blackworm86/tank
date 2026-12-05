@@ -393,6 +393,8 @@ pub fn generate(cfg: &GameConfig, pack: &GisPack, seed: u32, stage: &mut dyn FnM
     land.lakes.clear();
     land.river.clear();
     land.fords.clear();
+    land.streams.clear();
+    land.crossings.clear();
     land.terrace_th.clear();
     land.wall = vec![0.0; n * n];
     apply_water(&mut land.hf, &mut land.wt, &pack.water, g.water_depth_m as f32);
@@ -446,6 +448,7 @@ pub fn generate(cfg: &GameConfig, pack: &GisPack, seed: u32, stage: &mut dyn FnM
         wires: plan.wires,
         first_wall: plan.first_wall,
         wrecks: plan.wrecks,
+        bridges: plan.bridges,
     };
     Ok((map, out))
 }
@@ -541,6 +544,7 @@ fn plan_gis(
         // a real place has no old raider wall across its roads
         first_wall: None,
         wrecks: Vec::new(),
+        bridges: Vec::new(),
     })
 }
 

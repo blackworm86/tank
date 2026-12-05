@@ -83,8 +83,10 @@ pub struct Hull {
     pub height_m: f32,
     /// The highest step its footprint takes from one cell to the next, metres.
     pub step_m: f32,
-    /// Water this deep or deeper stops it, metres.
+    /// Water this deep or deeper stops it, metres (`ford_deep_<id>` in the data).
     pub deep_m: f32,
+    /// It swims in water deeper than its ford, slowly (`ford_swim_<id>`): deep water does not stop it.
+    pub swims: bool,
     /// Half its width: a hull's centre keeps this far from anything that stops it, metres.
     pub half_width_m: f32,
 }
@@ -116,6 +118,18 @@ pub struct Quality {
     pub ford_cells: u32,
     /// 2. Lakes.
     pub lakes: usize,
+    /// 2. Streams (phase 1).
+    pub streams: usize,
+    /// 2. Bridges (rule B8 reopened).
+    pub bridges: usize,
+    /// 2. The share of the streams' cells with water over their bed (1 with no stream).
+    pub stream_wet: f32,
+    /// 2. Crossings: the river's fords and the streams' shallow stretches.
+    pub crossings: usize,
+    /// 2. Per hull, its id and the crossings it takes (shallower than its ford; all of them for a swimmer).
+    pub hull_fords: Vec<(String, usize)>,
+    /// 1. Per hull, its id and whether it reaches the exit from the start.
+    pub hull_reach: Vec<(String, bool)>,
     /// 2. Ponds the hollows filled.
     pub ponds: usize,
     /// 3. The share of the way on foot with cover within one move.
@@ -322,7 +336,7 @@ fn hull_cells(gr: &Ground, h: &Hull) -> (Vec<bool>, Vec<f32>) {
         .map(|i| {
             let c = gr.c(i);
             let top = gr.g.top[i];
-            gr.g.water[i] >= h.deep_m
+            (gr.g.water[i] >= h.deep_m && !h.swims)
                 || N8[..4].iter().any(|o| {
                     let q = c + *o;
                     gr.inside(q) && (gr.g.top[gr.i(q)] - top).abs() > h.step_m
@@ -585,6 +599,30 @@ pub fn measure(map: &VoxelMap, land: &MapLand, path: &PathCfg, q: &QualityCfg, h
         _ => none(),
     };
     let reach_hull = he.is_some_and(|e| hull_d[gr.i(e)] != u32::MAX);
+    // 1. each hull by its own ford
+    let hull_reach: Vec<(String, bool)> = hulls
+        .iter()
+        .map(|h| {
+            let (ok, _) = hull_cells(&gr, h);
+            let near = |c: IVec2| {
+                let mut best: Option<(i32, IVec2)> = None;
+                for dz in -12..=12 {
+                    for dx in -12..=12 {
+                        let p = c + IVec2::new(dx, dz);
+                        if gr.inside(p) && ok[gr.i(p)] && best.is_none_or(|(d, _)| dx * dx + dz * dz < d) {
+                            best = Some((dx * dx + dz * dz, p));
+                        }
+                    }
+                }
+                best.map(|b| b.1)
+            };
+            let got = match (sc.and_then(near), ec.and_then(near)) {
+                (Some(a), Some(b)) => gr.flood(a, |p, q| ok[gr.i(q)] && (g.top[gr.i(q)] - g.top[gr.i(p)]).abs() <= h.step_m)[gr.i(b)] != u32::MAX,
+                _ => false,
+            };
+            (h.id.clone(), got)
+        })
+        .collect();
     // 2. water
     let ln = land.land.n;
     let bld = building_mask(ln, &land.buildings);
@@ -771,6 +809,15 @@ pub fn measure(map: &VoxelMap, land: &MapLand, path: &PathCfg, q: &QualityCfg, h
         fords: land.land.fords.len(),
         ford_cells: land.roads.ford_cells,
         lakes: land.land.lakes.len(),
+        streams: land.land.streams.len(),
+        bridges: land.bridges.len(),
+        stream_wet: {
+            let all: Vec<usize> = land.land.streams.iter().flat_map(|s| s.cells.iter().map(|c| c[0] as usize + ln * c[1] as usize)).collect();
+            if all.is_empty() { 1.0 } else { all.iter().filter(|&&i| wet(i)).count() as f32 / all.len() as f32 }
+        },
+        crossings: land.land.crossings.len(),
+        hull_fords: hulls.iter().map(|h| (h.id.clone(), land.land.crossings.iter().filter(|c| c.bridge || h.swims || c.depth_m < h.deep_m).count())).collect(),
+        hull_reach,
         ponds: land.basins.ponds as usize,
         cover_way,
         cover_all,
@@ -806,14 +853,18 @@ pub fn variety(a: &Quality, b: &Quality) -> f32 {
     diff as f32 / (s * s) as f32
 }
 
-/// The hulls to measure, light first (the command tank's own), from `armour.<id>.hull_height_m` in the data and the
-/// drive's `[tank]` rules (one ford limit for all of them until phase 1 gives each hull its own).
+/// The hulls to measure, light first (the command tank's own): their height from `armour.<id>.hull_height_m`, their
+/// ford and whether they swim from `world.ford_deep_<id>` and `world.ford_swim_<id>` (the director's decision 6), the
+/// rest from the drive's `[tank]` rules.
 pub fn hulls(cfg: &crate::config::GameConfig, content: &crate::content::data::Content) -> Vec<Hull> {
     ["light", "apc", "mbt"]
         .iter()
         .filter_map(|id| {
             let h = content.entry("armour", id)?.num("hull_height_m")? as f32;
-            Some(Hull { id: (*id).to_owned(), height_m: h, step_m: cfg.tank.step_max_m, deep_m: cfg.tank.deep_water_m, half_width_m: cfg.tank.half_width_m })
+            let rule = |k: &str| content.rule("world", &format!("{k}_{id}")).and_then(|v| v.as_float().or_else(|| v.as_integer().map(|i| i as f64)));
+            let deep_m = rule("ford_deep").map_or(cfg.tank.deep_water_m, |v| v as f32);
+            let swims = rule("ford_swim").is_some_and(|v| v > 0.0);
+            Some(Hull { id: (*id).to_owned(), height_m: h, step_m: cfg.tank.step_max_m, deep_m, swims, half_width_m: cfg.tank.half_width_m })
         })
         .collect()
 }
@@ -853,6 +904,7 @@ pub fn report(qs: &[Quality]) -> String {
     let mut o = String::new();
     let _ = writeln!(o, "| N. | Metrica | Media | Mediana | Min | Max |");
     let _ = writeln!(o, "|---|---|---|---|---|---|");
+    let ids: Vec<String> = qs.first().map(|q| q.hull_down.iter().map(|h| h.0.clone()).collect()).unwrap_or_default();
     let mut row = |num: &str, name: &str, f: &dyn Fn(&Quality) -> f64| {
         let (a, b, c, d) = stat(f);
         let _ = writeln!(o, "| {num} | {name} | {a:.2} | {b:.2} | {c:.2} | {d:.2} |");
@@ -866,6 +918,16 @@ pub fn report(qs: &[Quality]) -> String {
     row("2", "celle di strada sotto l'acqua", &|q| f64::from(q.ford_cells));
     row("2", "laghi", &|q| q.lakes as f64);
     row("2", "stagni", &|q| q.ponds as f64);
+    row("2", "affluenti", &|q| q.streams as f64);
+    row("2", "ponti", &|q| q.bridges as f64);
+    row("2", "letto degli affluenti con acqua (quota)", &|q| f64::from(q.stream_wet));
+    row("2", "attraversamenti (guadi del fiume e tratti bassi)", &|q| q.crossings as f64);
+    for (j, id) in ids.iter().enumerate() {
+        row("2", &format!("attraversamenti utili, {id}"), &|q| q.hull_fords.get(j).map_or(0.0, |h| h.1 as f64));
+    }
+    for (j, id) in ids.iter().enumerate() {
+        row("1", &format!("raggiunta, {id} (quota)"), &|q| q.hull_reach.get(j).map_or(0.0, |h| f64::from(u8::from(h.1))));
+    }
     row("3", "via con copertura a una mossa (quota)", &|q| f64::from(q.cover_way));
     row("3", "celle asciutte con copertura (quota)", &|q| f64::from(q.cover_all));
     row("4", "percorsi disgiunti per lo scafo", &|q| f64::from(q.disjoint));
@@ -875,7 +937,6 @@ pub fn report(qs: &[Quality]) -> String {
     row("6", "terreno morto sulla via (quota)", &|q| f64::from(q.dead_ground));
     row("7", "posti alti (tacmap)", &|q| q.overlooks as f64);
     row("7", "posti alti che vedono la via", &|q| q.overlooks_seeing as f64);
-    let ids: Vec<String> = qs.first().map(|q| q.hull_down.iter().map(|h| h.0.clone()).collect()).unwrap_or_default();
     for (j, id) in ids.iter().enumerate() {
         row("8", &format!("celle scafo nascosto, {id}"), &|q| q.hull_down.get(j).map_or(0.0, |h| h.1 as f64));
     }
@@ -911,13 +972,13 @@ pub fn report(qs: &[Quality]) -> String {
         let _ = writeln!(o, "| {b} | {} | {mean:.2} | {lo:.2} | {hi:.2} |", of.len());
     }
     let _ = writeln!(o, "\n**Per mappa**\n");
-    let _ = writeln!(o, "| Seme | Mappa | Lato | Piedi | Scafo | Via m | Cop. via | Disg. | Strozz. m | Morto | Alti/vedono | Scafo nasc. | Accessi | Edifici | ms | Sospesi |");
-    let _ = writeln!(o, "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
+    let _ = writeln!(o, "| Seme | Mappa | Lato | Piedi | Scafo | Via m | Cop. via | Disg. | Strozz. m | Morto | Alti/vedono | Scafo nasc. | Accessi | Edifici | In acqua | Affl./attrav. | ms | Sospesi |");
+    let _ = writeln!(o, "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
     for q in qs {
         let hd: Vec<String> = q.hull_down.iter().map(|h| h.1.to_string()).collect();
         let _ = writeln!(
             o,
-            "| {} | {} | {} | {} | {} | {:.0} | {:.2} | {} | {:.1} | {:.2} | {}/{} | {} | {} | {} | {:.0} | {} |",
+            "| {} | {} | {} | {} | {} | {:.0} | {:.2} | {} | {:.1} | {:.2} | {}/{} | {} | {} | {} | {} | {}/{} | {:.0} | {} |",
             q.seed,
             q.spec,
             q.side_m,
@@ -933,6 +994,9 @@ pub fn report(qs: &[Quality]) -> String {
             hd.join("/"),
             q.site_ways,
             q.buildings,
+            q.built_wet,
+            q.streams,
+            q.crossings,
             q.gen_ms,
             q.floating
         );

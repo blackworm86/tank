@@ -9,7 +9,8 @@
 //! `ostacolo:<id>!` first destroys every obstacle within 20 m of it, so the shot shows what they leave. A zone name
 //! ending in `*` (`fattoria*`) first sets off blasts along the zone's south-east foot, so the shot shows the scorched
 //! ground and the soot on its walls (A4); `ostacolo:<id>~` first lights an incendiary's fire beside the obstacle.
-//! `sito:uscita` and `sito:insediamento` frame the exit's site and the faction's settlement; with
+//! `sito:uscita` and `sito:insediamento` frame the exit's site and the faction's settlement, `sito:affluente` the
+//! middle of the longest stream (map redesign, phase 1); with
 //! `RUSTLINE_SECTOR=<faction>` (`nessuna` for none) the map is a campaign sector of that faction, so they stand on it.
 
 use std::fs;
@@ -313,6 +314,12 @@ pub fn place_map_camera(
             Some(point_view(&map, Vec2::new(e.x as f32 + 0.5, e.z as f32 + 0.5), 11.0, fov))
         }
         None if n == "sito:insediamento" => land.made.settle.map(|s| point_view(&map, Vec2::new(s.at[0] as f32, s.at[1] as f32) / 10.0, 11.0, fov)),
+        // map redesign, phase 1: the middle of the longest stream
+        None if n == "sito:affluente" => {
+            let s = land.land.streams.iter().max_by_key(|s| s.cells.len())?;
+            let c = s.cells[s.cells.len() / 2];
+            Some(point_view(&map, Vec2::new(c[0] as f32 + 0.5, c[1] as f32 + 0.5), 14.0, fov))
+        }
         None => closeup_view(&map, zone_target(n).0, cfg.camera.fov_deg.to_radians()),
     };
     if phase >= 2 && let Some(v) = names.get(phase as usize - 2).and_then(near) {

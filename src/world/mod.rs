@@ -7,6 +7,7 @@
 pub mod basins;
 pub mod biome;
 pub mod brickmap;
+pub mod bridges;
 pub mod collapse;
 pub mod columns;
 pub mod damage;
@@ -15,6 +16,7 @@ pub mod fine;
 pub mod flood;
 pub mod geography;
 pub mod gis;
+pub mod hydro;
 pub mod house;
 pub mod kit;
 pub mod layout;
@@ -232,6 +234,8 @@ pub struct MapLand {
     pub first_wall: Option<sites::FirstWall>,
     /// The wrecks to strip for scrap, metres (js `sites.wrecks`).
     pub wrecks: Vec<[f32; 2]>,
+    /// The bridges over the river (rule B8 reopened, map redesign phase 1).
+    pub bridges: Vec<bridges::Bridge>,
 }
 
 impl MapLand {
@@ -361,7 +365,7 @@ pub fn generate_map_staged(cfg: &GameConfig, seed: u32, pick: &MapPick, stage: &
         seed,
         gen_ms: t0.elapsed().as_secs_f64() * 1000.0,
     };
-    Ok((map, MapLand { land, basins, sites: plan.sites, buildings: plan.buildings, made: plan.made, roads, trees: plan.trees, props: plan.props, wires: plan.wires, first_wall: plan.first_wall, wrecks: plan.wrecks }))
+    Ok((map, MapLand { land, basins, sites: plan.sites, buildings: plan.buildings, made: plan.made, roads, trees: plan.trees, props: plan.props, wires: plan.wires, first_wall: plan.first_wall, wrecks: plan.wrecks, bridges: plan.bridges }))
 }
 
 /// Fills `out`, `width` cells a row, the rows shared out among the cores (km-2): `f(z, row)` writes row `z`. Each row

@@ -152,6 +152,14 @@ pub fn lay(land: &mut Relief, sites: &[Site], b: &BuildCfg, vh: f32) -> Roads {
         }
     }
     relax(land, &roads.mask, sites);
+    // the water over a road stands at most ford_depth deep, a weir across a stream: a stream falls more along its
+    // course than the river, and a road cut into its bank or across it lies under its level (map redesign, phase 1)
+    let fd = b.ford_depth as f32;
+    for i in 0..n * n {
+        if roads.mask[i] != 0 && wet(land, i) && land.wt[i] > land.hf[i] + fd {
+            land.wt[i] = land.hf[i] + fd;
+        }
+    }
     roads.ford_cells = (0..n * n).filter(|&i| roads.mask[i] != 0 && wet(land, i)).count() as u32;
     roads
 }
