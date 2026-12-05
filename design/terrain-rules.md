@@ -1,0 +1,182 @@
+# Regole del territorio (generazione delle mappe, terza versione)
+
+Il 5 dicembre 2026 il direttore ha bocciato le mappe della sessione mappe-v2. I difetti erano:
+- ponti posati su stradine a parte, a 45 m dal guado;
+- argini a canyon;
+- conche quadrate sotto siti e rampe;
+- strade che finiscono nel fiume o nel nulla.
+
+La causa era una sola: ogni elemento era piazzato da una regola locale, e nessuna controllava l'insieme. Queste regole
+la sostituiscono. Vengono dalla ricerca `Generazione coerente di territori`, nella cartella locale `reports/`, non
+nel repository. Fonti:
+- Génevaux et al. 2013 per l'acqua;
+- Galin et al. 2010 e 2011 per le strade;
+- Emilien et al. 2012 per i luoghi;
+- Barnes per il riempimento delle conche;
+- Vanegas 2012 e Kelly 2014 per i lotti;
+- XCOM 2 per i pezzi e le fasce;
+- le 12 risposte del direttore dello stesso giorno.
+
+Valgono insieme a `design/bridge-rules.md` (P1-P8), che resta com'è. Ogni numero va nei dati
+(`data/base/rules/world.toml`, `config/*.toml`), mai nel codice. I numeri segnati *da provare* non hanno fonte e
+si fissano in gioco.
+
+## Principio
+
+**La natura è curva e morbida. Le opere dell'uomo sono geometriche e dure, anche se rovinate, vecchie e distrutte.**
+- **Natura** (rilievo, fiumi, rive, boschi, rocce, sentieri): contorni da distanze e rumore, mai rettilinei, angoli
+  retti o bordi allineati alla griglia.
+- **Opere dell'uomo** (edifici, muri, strade, ponti, canali, recinti, campi coltivati): restano planari anche da
+  rovinate. Un crollo è un pezzo grande e l'ingombro dell'opera resta leggibile da lontano.
+- **Dove si incontrano:** la natura copre i bordi delle opere, ma la forma geometrica sotto si legge ancora.
+
+## T1. L'ordine delle fasi
+
+Ogni fase rispetta quello che le fasi prima hanno deciso, e nessuna rifà il lavoro di un'altra.
+
+0. **Misura:** metriche e verifiche su 50 semi, senza cambiare il gioco.
+1. **Tipo di mappa:** scelto dalla tappa e dalla fazione (T2).
+2. **Rilievo:** rumore frattale deformato da altro rumore (domain warp).
+3. **Conche e drenaggio:** si riempiono le conche chiuse (Priority-Flood); restano solo i laghi dichiarati.
+4. **Acqua:** fiumi, canali o niente, secondo il tipo (T3).
+5. **Luoghi:** scelti con un punteggio sul terreno e un veto (T6).
+6. **Rete stradale:** prima il tronco fra i luoghi principali, poi i rami (T4).
+7. **Attraversamenti:** ponte o guado, sempre sull'asse della strada (T5, `bridge-rules.md`).
+8. **Lotti:** solo dentro le zone costruite, con fasce fra un lotto e l'altro (T7).
+9. **Fondazioni e rampe:** terreno sfumato, mai conche (T8).
+10. **Natura e rovine:** vegetazione, decadimento, oggetti (T9).
+11. **Siti di gioco:** caposaldi, posti di blocco, pattuglie (T10).
+
+Le verifiche (T11) girano dopo ogni fase e sulla mappa finita.
+
+## T2. Il tipo di mappa
+
+Una mappa non deve per forza avere un fiume. Il tipo si sceglie dalla tappa della campagna e dalla fazione che
+tiene il settore:
+- **valle con un tratto di fiume;**
+- **pianura** con un tratto di fiume lento;
+- **pianura con una rete di canali** (opere dell'uomo, quindi geometriche);
+- **collina** con un piccolo canale o niente acqua;
+- **città in rovina**;
+- **nessuna acqua**.
+
+Dentro il tipo cambiano i dettagli. Una verifica controlla che, su 50 semi, escano tutti i tipi previsti.
+
+## T3. L'acqua
+
+- **Ordine:** il fiume si decide prima delle strade. Le strade lo attraversano solo dove il costo lo permette.
+- **Profilo:** il fiume è un profilo, non un canale sottratto al terreno. Ha un alveo che scende in modo monotono
+  verso valle, una golena piatta e una sponda che sale con un raccordo morbido (smoothstep). L'altezza finale è il
+  minimo fra il terreno e questo profilo (Génevaux: limite di pendenza contro le scogliere).
+- **Rive naturali:** pendenza al massimo del **10-20%** (*da provare*). Niente argini a quota fissa.
+- **Meandri:** lunghezza d'onda 7-14 volte la larghezza, raggio di curvatura 2-3 volte la larghezza (Leopold e
+  Wolman; *da provare*).
+- **Rami:** larghezza e profondità crescono con la portata. Il ramo maggiore è più largo, gli affluenti sono più
+  stretti e bassi e si guadano più facilmente.
+- **Canali:** sono opere dell'uomo. Hanno sponde dritte e murate, tratti rettilinei e angoli, e le chiuse si
+  rovinano come un muro.
+
+## T4. La rete stradale
+
+- **Grafo con classi:** strada principale, strade secondarie, piste (Galin 2011). Si traccia prima il tronco fra
+  i luoghi principali (partenza, uscita, caposaldi), poi i rami verso i luoghi minori. Ogni ramo parte da una strada
+  che esiste già.
+- **Percorso:** ogni strada è un percorso a costo (A*) che somma pendenza, curvatura, acqua e vegetazione. Oltre i
+  limiti il costo è infinito (Galin 2010).
+- **Pendenze massime:** strada principale **8%**, secondarie **10%**, piste **15%** (*da provare*). I tratti sopra
+  il 6% sono brevi. Sui pendii la strada segue le curve di livello.
+- **Destinazioni:** ogni strada finisce su un luogo, su un incrocio o sul bordo della mappa. Un nodo con un solo
+  collegamento è ammesso solo se è una destinazione. Le soste vicino ai campi diventano accessi veri ai campi.
+- **Tratto fallito:** un ramo che non raggiunge il bersaglio viene scartato e non lascia monconi. Un tratto del
+  tronco che fallisce fa fallire la fase (T11), non si salta.
+- **Posa sul terreno:** prima il profilo lungo l'asse con la sua pendenza, poi la sezione trasversale, con una
+  spalla sfumata di 2-4 m. Mai colonna per colonna.
+
+## T5. Gli attraversamenti
+
+- **Sull'asse:** l'acqua non sta mai sotto una strada senza un ponte o un guado sul suo asse, entro 2 m. Il ponte
+  non è mai una struttura a parte, e nessuna strada laterale tocca un ponte o un guado.
+- **Ponte o guado, dalla classe della strada:**
+  - la strada principale ha sempre il ponte;
+  - le secondarie a volte;
+  - le piste guadano.
+- **Il ponte:** tipo, moduli, larghezza, direzione, rettilinei e quota seguono `bridge-rules.md` P1-P5.
+  - Se il fiume è troppo obliquo, il passaggio si sposta lungo il fiume o la strada gira prima.
+  - Il ponte si mette dove le sponde sono stabili e il tratto è dritto (fonti di ingegneria: USDA, TxDOT).
+- **Il guado:** è un tratto basso e largo del fiume, segnato come guado. Ogni scafo ha il suo limite di profondità,
+  e la mappa mostra quale guado può usare lo scafo del giocatore.
+- **Le rampe:** profilo lungo l'asse a pendenza limitata, raccordato al terreno. Niente trincee dritte nella riva.
+
+## T6. I luoghi
+
+- **Scelta:** ogni luogo (borgo, fattoria, campo, posto di blocco) ha un punteggio sul terreno: pendenza, acqua,
+  accesso, difesa. Un veto lo esclude (Emilien 2012).
+- **Doppio passaggio:** si scelgono i luoghi, si tracciano le strade fra loro, poi si ricalcola l'accesso.
+- **Funzione e posto** (*proposta da provare*):
+  - borghi lungo le strade e agli attraversamenti;
+  - fattorie in pianura;
+  - posti di blocco alle strettoie e alle teste dei ponti.
+
+## T7. I lotti
+
+- **Dove:** i lotti stanno solo dentro le zone costruite, mai in mezzo alla natura.
+- **Forma:** il blocco vecchio si divide seguendo la sua forma (scheletro), il blocco nuovo a griglia (Vanegas 2012,
+  Kelly 2014). Taglie da XCOM 2: 24 m e 48 m.
+- **Contenuto:** ogni lotto è un **pezzo pronto** scelto da un catalogo (casa, fattoria, officina, rovina), come in
+  XCOM 2. Le varianti si generano: danni, materiali della fazione, oggetti.
+- **Fasce:** fra due lotti resta una fascia di **4-6 m** di terreno sfumato, dove passa anche il carro: aia, orto,
+  passaggio. Non è mai una linea dritta incisa nel terreno.
+
+## T8. Fondazioni e rampe
+
+- **Impronta:** ogni impronta ha un'altezza bersaglio presa dal terreno sotto. Lo spostamento è pieno dentro
+  l'impronta e sfuma in 3-6 m fuori, con il contorno deformato dal rumore. Mai un quadrato spianato.
+- **Limiti:** scavo massimo circa **1 m** a monte; basamento di pietra fino a circa **1,5 m** a valle (*da provare*).
+- **Oltre i limiti:** l'edificio si sposta di qualche metro verso un posto più piano. Se non lo trova, non si mette,
+  e il lotto diventa orto, rovina o terreno libero.
+- **Controllo:** dopo ogni modifica del terreno si ricalcola il drenaggio. Una conca chiusa nuova fa rifare il
+  luogo.
+
+## T9. Natura e rovine
+
+- **Natura:** contorni da distanze e rumore, nessun contorno allineato agli assi. La vegetazione cresce sulle
+  superfici rivolte in alto e a terra, non sui muri verticali né dove serve al gioco (feritoie, porte, strade).
+- **Rovine:** ogni rovina ha un evento che spiega il danno, e il decadimento dipende dal materiale (The Last of Us
+  Part II). Le rovine hanno più contrasto del terreno, per leggerle da lontano (Fallout 4, Horizon).
+- **Terreno vicino alle strade:** a bassa frequenza, perché il dettaglio non disturbi la lettura delle unità piccole
+  (Company of Heroes 3).
+
+## T10. Siti di gioco
+
+- **Caposaldi:** ogni caposaldo ha **almeno due accessi**. Il posto alto e la ritirata dipendono dalla fazione e
+  dal livello di fortificazione.
+- **Il resto:** caposaldi, insediamenti delle fazioni, posti di blocco e caposaldo finale sono disegnati a mano.
+  Avamposti (0-2 per settore) e pattuglie seguono le decisioni del 5 dicembre (decisioni 7, 8, 10).
+
+## T11. Verifiche
+
+Le verifiche restituiscono osservazioni (conteggi, elenchi di celle), non verdetti. Le soglie si fissano con la
+fase 0.
+
+- **Strade:**
+  - una cella stradale in acqua senza ponte o guado sul suo asse;
+  - un nodo di grado uno che non è una destinazione;
+  - una destinazione fuori dalla componente connessa della partenza;
+  - un tratto sopra la pendenza della sua classe.
+- **Ponti:** un ponte fuori dall'asse della strada, o toccato da una strada laterale.
+- **Rive:** celle di riva naturale sopra il tetto di pendenza.
+- **Conche:** conche chiuse non dichiarate dopo ogni fase (Priority-Flood).
+- **Natura geometrica:** la quota di contorni naturali allineati a 0°, 45° o 90°.
+- **Raggiungibilità:** l'uscita è raggiungibile dalla partenza da ogni scafo, per strada, per guado o per ponte.
+- **Varietà:** su 50 semi escono tutti i tipi di mappa previsti (T2).
+- **Mappa che non passa:** si rigenera la fase sbagliata con un altro seme, per pochi tentativi. Se non basta, si
+  corregge localmente e il caso si annota per migliorare le regole. Il tasso di scarto si misura.
+
+## T12. Approvazione visiva
+
+A ogni fase, sugli **stessi 3 semi**:
+- una vista intera dall'alto, **senza interfaccia**;
+- tre viste alla distanza di gioco: un attraversamento, un luogo abitato, un pendio.
+
+Le immagini vanno in `production/qa/evidence/`. Il coordinatore le guarda tutte prima di ogni push e le manda al
+direttore.
