@@ -1,6 +1,7 @@
 //! The presentation layer (presentazione): the window, the voxel world's view, the RTS camera, the tank on screen with
 //! the gunner's sight, the measurement overlay and the screenshot run.
 
+pub mod aids;
 pub mod ai_view;
 pub mod camera;
 pub mod debris_view;
@@ -155,6 +156,8 @@ impl Plugin for PresentationPlugin {
         app.add_plugins(flipbook::FlipbookPlugin);
         app.add_plugins(fx_view::FxViewPlugin);
         app.add_plugins(transport_view::TransportViewPlugin);
+        // The command aids the port first left out (production/porting-gaps/ui-comandi.md).
+        app.add_plugins(aids::AidsPlugin);
         app.add_plugins(sound::SoundPlugin);
         app.add_plugins(camera::ShakePlugin);
         app.add_systems(Last, map_view::drive_map_run)
@@ -277,7 +280,7 @@ fn report_shots(
         RunMode::Play => return,
         RunMode::Smoke { frames } => *frames,
         RunMode::Shot { at, .. } => *at,
-        RunMode::Collapse { .. } | RunMode::Squad { .. } | RunMode::Mission { .. } | RunMode::Fx { .. } | RunMode::Ai { .. } | RunMode::Map { .. } | RunMode::Hud { .. } => return,
+        RunMode::Collapse { .. } | RunMode::Squad { .. } | RunMode::Mission { .. } | RunMode::Fx { .. } | RunMode::Ai { .. } | RunMode::Map { .. } | RunMode::Hud { .. } | RunMode::Aids { .. } => return,
     };
     // Once, on the run's last frame (the frame counter may tick before or after this system in Last).
     if frames.0 >= last && !*done {

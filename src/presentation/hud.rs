@@ -234,7 +234,7 @@ pub fn mode_tag(cmd: bool, encounter_open: bool) -> Option<bool> {
 }
 
 fn command_mode(vt: &Time<Virtual>, screen: Screen, mission: Option<&Mission>) -> bool {
-    vt.is_paused() && screen == Screen::Play && mission.is_none_or(|m| m.outcome == Outcome::Playing)
+    super::aids::orders_on(vt) && screen == Screen::Play && mission.is_none_or(|m| m.outcome == Outcome::Playing)
 }
 
 /// The campaign's run and which of the map's squads is which carried one: where a soldier's level comes from.
@@ -717,12 +717,14 @@ pub fn draw_panels(
     // The mode tag: none while an encounter's window is open (the game is paused but Space does not resume).
     let w = p.w;
     let Some(cmd) = mode_tag(cmd, enc.is_some_and(|e| e.open.is_some())) else { return Ok(()) };
-    if cmd {
+    if cmd && super::aids::radio_on(&vt) {
+        // the radio's own banner (aids.rs draw_radio_aids)
+    } else if cmd {
         p.rrect(w / 2.0 - 170.0, 10.0, 340.0, 26.0, 6.0, Some(rgba(70, 52, 16, 0.94)), Some(hex("#ffd27a")));
         p.text("PAUSA TATTICA · ordini · WASD vista · Spazio riprende", w / 2.0, 23.0, 13.0, hex("#ffd27a"), Align::Center);
     } else {
         p.rrect(w / 2.0 - 140.0, 10.0, 280.0, 26.0, 6.0, Some(if cmd { rgba(18, 56, 58, 0.88) } else { rgba(60, 40, 22, 0.88) }), Some(hex("#d9a35a")));
-        p.text("CARRO · Spazio: comando e ordini", w / 2.0, 23.0, 13.0, hex("#ffd9a0"), Align::Center);
+        p.text("CARRO · F tenuto: radio · Spazio: pausa", w / 2.0, 23.0, 13.0, hex("#ffd9a0"), Align::Center);
     }
     Ok(())
 }
@@ -1031,13 +1033,19 @@ pub fn draw_cards_and_log(
     }
     // The keys (F1).
     let lines: &[&str] = if cmd {
-        &["WASD vista   Q/E ruota   Rotella zoom   Spazio riprende", "1 squadra   Click sinistro: scegli", "Click destro: al riparo   Maiusc + click destro: vai"]
+        &[
+            "WASD vista   Q/E ruota   Rotella zoom   Spazio riprende",
+            "1 squadra   Click sinistro: scegli",
+            "Click destro: al riparo   Maiusc + click destro: vai",
+            "V tenuto: ordini al mio via (V: via!)   Backspace: alt",
+        ]
     } else {
         &[
             "WASD: guida   Bloc Maiusc: passo fanteria / massima",
             "Mouse: punta   Click: cannone   Destro: coassiale",
             "Tab: proiettile",
             "Spazio: modo comando (pausa, ordini)",
+            "F tenuto: radio (ordini guidando, tempo rallentato)",
             "Q/E: ruota camera   Rotella: zoom   K: carro",
             "G: mappa del settore   O: officina   F3: IA dei predoni",
         ]

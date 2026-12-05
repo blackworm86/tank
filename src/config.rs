@@ -144,6 +144,8 @@ pub struct GameConfig {
     pub command: CommandCfg,
     /// The automatic squad run, `--squad` (P4).
     pub squad_run: SquadRunCfg,
+    /// The command aids the port first left out: x-ray, radio hold, order previews (production/porting-gaps/ui-comandi.md).
+    pub aids: crate::presentation::aids::AidsCfg,
     /// Fire and damage (P5).
     pub combat: CombatCfg,
     /// The raiders (P5).

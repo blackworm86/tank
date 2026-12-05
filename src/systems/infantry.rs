@@ -659,22 +659,9 @@ impl Infantry {
         squad.trail.clear();
         // Only the men on their feet: those aboard go where their vehicle goes (transport.rs).
         let alive: Vec<usize> = (0..squad.soldiers.len()).filter(|&i| squad.soldiers[i].afoot()).collect();
-        let mut spots: Vec<Vec2> = Vec::new();
-        let mut covered = 0;
-        if kind == OrderKind::Cover {
-            for (p, _) in self.nav.cover_spots(at, threat, cfg.cover_radius, cfg.cover_gap_m, alive.len(), pc) {
-                spots.push(p);
-                covered += 1;
-            }
-        }
-        // The rest: a ring round the click, each point moved to the nearest free spot.
-        let n = alive.len();
-        for k in spots.len()..n {
-            let a = k as f32 / n.max(1) as f32 * std::f32::consts::TAU;
-            let want = if n == 1 { at } else { at + Vec2::new(a.sin(), a.cos()) * cfg.ring_m };
-            let p = claim_spot(&self.nav, pc, want, &spots, cfg).unwrap_or(want);
-            spots.push(p);
-        }
+        let picked = order_spots(&self.nav, kind, at, threat, alive.len(), cfg, pc);
+        let covered = picked.iter().filter(|p| p.1 > 0).count();
+        let spots: Vec<Vec2> = picked.into_iter().map(|p| p.0).collect();
         // Each spot to the man nearest it, nearest pairs first.
         let mut free: Vec<usize> = alive.clone();
         let mut pairs: Vec<(f32, usize, usize)> = Vec::new();
@@ -1009,6 +996,25 @@ fn ground_ref(nav: &NavGrid, map: &VoxelMap, at: Vec2) -> f32 {
         }
     }
     best.map_or(here, |(_, y)| y)
+}
+
+/// Where `n` men given an order of `kind` at `at` will stand, and each spot's cover (0 for a spot without): on a cover
+/// order the covered spots first (`threat` the direction to take cover from), the rest on a ring round the point, each
+/// moved to the nearest free spot. The order itself ([`Infantry::order_on_grid`]) and its preview (the ghost men,
+/// presentation/aids.rs) both read it.
+pub fn order_spots(nav: &NavGrid, kind: OrderKind, at: Vec2, threat: Option<Vec2>, n: usize, cfg: &InfantryCfg, pc: &PathCfg) -> Vec<(Vec2, u8)> {
+    let mut spots: Vec<(Vec2, u8)> = Vec::new();
+    if kind == OrderKind::Cover {
+        spots.extend(nav.cover_spots(at, threat, cfg.cover_radius, cfg.cover_gap_m, n, pc));
+    }
+    for k in spots.len()..n {
+        let a = k as f32 / n.max(1) as f32 * std::f32::consts::TAU;
+        let want = if n == 1 { at } else { at + Vec2::new(a.sin(), a.cos()) * cfg.ring_m };
+        let taken: Vec<Vec2> = spots.iter().map(|p| p.0).collect();
+        let p = claim_spot(nav, pc, want, &taken, cfg).unwrap_or(want);
+        spots.push((p, 0));
+    }
+    spots
 }
 
 /// The nearest free spot to `want`: rings of `claim_step_m` out to `claim_max_m`, a cell a soldier stands in, at least

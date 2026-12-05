@@ -44,6 +44,9 @@ pub struct Cli {
     /// `--hud <dir>`: start, give the squad an order, then the HUD, the sector map, the tank screen and the workshop
     /// on screen, a screenshot of each into the folder, exit (porting phases 4 and 5).
     pub hud: Option<PathBuf>,
+    /// `--aids <dir>`: start, set up the scenes of the command aids the port first left out (x-ray, the radio hold,
+    /// the order previews, production/porting-gaps/ui-comandi.md), a screenshot of each into the folder, exit.
+    pub aids: Option<PathBuf>,
     /// `--gis <folder>`: the map of a real place, from a pack the converter wrote (tools/gis-import); the picks of the
     /// map do not go with it. Plays on it, or with `--map` takes the screenshots of it.
     pub gis: Option<PathBuf>,
@@ -80,11 +83,11 @@ impl MapArgs {
 
 impl Cli {
     /// How to call the game.
-    pub const USAGE: &'static str = "usage: rustline [--config <file>] [--smoke | --shot <file.png> | --collapse <folder> [--case <name>] | --squad <folder> | --mission <folder> | --fx <folder> | --ai <folder> | --map <folder> | --run | --campaign <folder> | --hud <folder>] [--biome <id>] [--layout <id>] [--geo <id>[,<id>]] [--shape <id>] [--size <m>] [--seed <n>] [--quality <0-3>]";
+    pub const USAGE: &'static str = "usage: rustline [--config <file>] [--smoke | --shot <file.png> | --collapse <folder> [--case <name>] | --squad <folder> | --mission <folder> | --fx <folder> | --ai <folder> | --map <folder> | --run | --campaign <folder> | --hud <folder> | --aids <folder>] [--biome <id>] [--layout <id>] [--geo <id>[,<id>]] [--shape <id>] [--size <m>] [--seed <n>] [--quality <0-3>]";
 
     /// Reads the arguments after the program name.
     pub fn parse(args: &[String]) -> Result<Self, String> {
-        let mut cli = Cli { config_path: None, smoke: false, shot: None, collapse: None, case: None, squad: None, mission: None, fx: None, ai: None, map: MapArgs::default(), run: false, campaign: None, hud: None, gis: None, quality: None };
+        let mut cli = Cli { config_path: None, smoke: false, shot: None, collapse: None, case: None, squad: None, mission: None, fx: None, ai: None, map: MapArgs::default(), run: false, campaign: None, hud: None, aids: None, gis: None, quality: None };
         let mut it = args.iter();
         while let Some(a) = it.next() {
             match a.as_str() {
@@ -108,6 +111,7 @@ impl Cli {
                 "--gis" => cli.gis = Some(it.next().ok_or("--gis needs a folder")?.into()),
                 "--campaign" => cli.campaign = Some(it.next().ok_or("--campaign needs a folder")?.into()),
                 "--hud" => cli.hud = Some(it.next().ok_or("--hud needs a folder")?.into()),
+                "--aids" => cli.aids = Some(it.next().ok_or("--aids needs a folder")?.into()),
                 "--quality" => {
                     let q = it.next().ok_or("--quality needs a level")?;
                     if crate::presentation::quality::parse_level(q).is_none() {
@@ -118,7 +122,7 @@ impl Cli {
                 other => return Err(format!("unknown argument '{other}'")),
             }
         }
-        if u8::from(cli.smoke) + u8::from(cli.shot.is_some()) + u8::from(cli.collapse.is_some()) + u8::from(cli.squad.is_some()) + u8::from(cli.mission.is_some()) + u8::from(cli.fx.is_some()) + u8::from(cli.ai.is_some()) + u8::from(cli.map.dir.is_some()) + u8::from(cli.run) + u8::from(cli.campaign.is_some()) + u8::from(cli.hud.is_some()) > 1 {
+        if u8::from(cli.smoke) + u8::from(cli.shot.is_some()) + u8::from(cli.collapse.is_some()) + u8::from(cli.squad.is_some()) + u8::from(cli.mission.is_some()) + u8::from(cli.fx.is_some()) + u8::from(cli.ai.is_some()) + u8::from(cli.map.dir.is_some()) + u8::from(cli.run) + u8::from(cli.campaign.is_some()) + u8::from(cli.hud.is_some()) + u8::from(cli.aids.is_some()) > 1 {
             return Err("--smoke, --shot, --collapse, --squad, --mission, --fx and --ai are different runs: pick one".into());
         }
         if cli.case.is_some() && cli.collapse.is_none() {
@@ -207,6 +211,14 @@ pub enum RunMode {
         /// Frames waited after the last screenshot so the file is written.
         exit_after: u32,
     },
+    /// The command aids on screen (production/porting-gaps/ui-comandi.md): each aid's scene set up and a screenshot of
+    /// it into `dir`; exits `exit_after` frames later.
+    Aids {
+        /// The folder of the screenshots.
+        dir: PathBuf,
+        /// Frames waited after the last screenshot so the file is written.
+        exit_after: u32,
+    },
 }
 
 impl RunMode {
@@ -232,6 +244,9 @@ impl RunMode {
         }
         if let Some(dir) = &cli.hud {
             return RunMode::Hud { dir: dir.clone(), exit_after: run.shot_exit_frames };
+        }
+        if let Some(dir) = &cli.aids {
+            return RunMode::Aids { dir: dir.clone(), exit_after: run.shot_exit_frames };
         }
         match (&cli.shot, cli.smoke) {
             (Some(path), _) => {
@@ -306,6 +321,9 @@ mod tests {
     fn hud_takes_its_folder_and_is_one_run_only() {
         let cli = Cli::parse(&args(&["--hud", "out"])).unwrap();
         assert_eq!(RunMode::from_cli(&cli, &run_cfg()), RunMode::Hud { dir: "out".into(), exit_after: 3 });
+        let cli = Cli::parse(&args(&["--aids", "out"])).unwrap();
+        assert_eq!(RunMode::from_cli(&cli, &run_cfg()), RunMode::Aids { dir: "out".into(), exit_after: 3 });
+        assert!(Cli::parse(&args(&["--aids", "out", "--hud", "x"])).is_err());
         assert!(Cli::parse(&args(&["--hud", "out", "--mission", "x"])).is_err());
     }
 

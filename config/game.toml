@@ -1089,6 +1089,30 @@ drag_m = 1.5                 # play.js drag_px (12 px) on the ground: past 1.5 m
 pick_foe_m = 2.0             # port: a raider within 2 m of the point under the mouse is the one an order is about
 post_pick_m = 1.6            # escortPostAt: 30 px round a post's 1.3 m ring; a post within 1.6 m of the point is the one meant
 
+# ---- The command aids the port first left out (production/porting-gaps/ui-comandi.md) --------------------------------
+[aids]
+xray = true                  # view.js addXray: units behind hills, trees and walls drawn as flat silhouettes
+xray_ours = 0x58ff5a         # view.js:906: green for the player's units
+xray_foes = 0xff4030         # ... red for the raiders
+xray_pull_man = 1.3          # port: a twin pulled 1.3 m toward the camera (a man seen from above: his head over his feet), see aids.rs
+xray_pull_veh = 3.5          # ... and 3.5 m for a vehicle (the far side of a hull)
+xray_gain = 1.5              # port: the flat colour half again, so it reads through the tone mapping as bright as the JS's
+radio_hold = true            # config.js radio_hold @35266ce: F held while driving is the radio (iteration 182)
+radio_slow = 0.4             # config.js radio_slow: time runs at 40% while F is held
+cover_shields = true         # config.js cover_shields: a shield of the cover each man has (one per squad while driving)
+cover_blink_s = 2.5          # config.js cover_blink: seconds a shield blinks after its cover crumbles
+cover_show_m = 6.0           # config.js cover_show: metres round the point the cover map shows while an order is given
+threat_point_m = 45.0        # hud.js threatAt: a raider within 45 m of the point is what its cover is reckoned against
+threat_man_m = 60.0          # hud.js coverUpkeepUI: a man's cover against the nearest raider within 60 m
+sight_step_m = 0.5           # config.js sight_step @35266ce: metres between steps along a painted sight's ray
+sight_rays = 160             # config.js sight_rays: at most this many rays an eye
+sight_alpha = 0.55           # config.js sight_alpha: the paint near the eye, a third of it at the reach
+sight_redraw_s = 0.12        # config.js sight_redraw: seconds between two workings-out while a sight changes
+eye_h_m = 1.5                # config.js eye_h: a man's eye over what he stands on
+sight_range_m = 34.0         # config.js sight_range: how far any soldier sees (a sector's reach, a sniper's rifle apart)
+sniper_arc_deg = 50.0        # config.js sector_arc_sniper: a sniper squad's sector
+eye_near_m = 8.0             # sectors.js sectorEyes: a man within 8 m of the apex looks from where he stands
+
 # ---- P4: the automatic squad run (--squad <folder>) -------------------------------------------------------------------
 [squad_run]
 order_after_s = 3.0          # real seconds: the map is drawn, the camera has settled
