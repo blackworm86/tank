@@ -282,6 +282,9 @@ pub struct Fleet {
     pub unload: Vec<Unload>,
     /// Hull-down's rules, read at the first thought.
     pub hd: Option<HdRules>,
+    /// Each vehicle's pose at the fixed step before the last (id: position, heading, drawn height), for the drawing to
+    /// ease between the two ([`view::sync`]).
+    pub prev: std::collections::HashMap<u32, (Vec2, f32, f32)>,
     /// What the crews of the bands' vehicles saw at their last thought: the band and the tank's place, told to the band
     /// at the next step ([`crews_report`]).
     pub spotted: Vec<(usize, Vec2)>,
@@ -846,6 +849,9 @@ pub fn drive_all(
     tanks: Query<&Tank>,
 ) {
     let (Some(map), Some(b), Some(mut inf), Some(m), Some(c)) = (map, battle, inf, mission, content) else { return };
+    // the pose before this step, for the drawing
+    let prev: std::collections::HashMap<u32, (Vec2, f32, f32)> = fleet.vehs.iter().map(|v| (v.d.id, (v.d.pos, v.d.heading, v.vy))).collect();
+    fleet.prev = prev;
     if fleet.vehs.is_empty() || m.outcome != Outcome::Playing {
         return;
     }
@@ -965,8 +971,16 @@ impl Plugin for HordePlugin {
         app.init_resource::<Fleet>()
             .init_resource::<fire::Volley>()
             .init_resource::<TankCrest>()
-            .add_systems(Update, (fortress::garrison, spawn_asked, think, crews_report, unload_trucks, drive_all, tank_crest, fire::aim_fire).chain().before(HitSet::Relay))
             .init_resource::<trades::Trades>()
+            // the Horde's hulls think, drive and fire in the fixed step, as the command tank and the men (ia-mezzi.md:
+            // in Update a low frame rate slowed them); after the men's trades, before the rounds fly
+            .add_systems(
+                FixedUpdate,
+                (fortress::garrison, spawn_asked, think, crews_report, unload_trucks, drive_all, tank_crest, fire::aim_fire)
+                    .chain()
+                    .after(trades::work)
+                    .before(fire::burst_inert),
+            )
             .add_systems(FixedUpdate, (fire::burst_inert, fire::fly_rounds).chain())
             .add_systems(FixedUpdate, trades::work.after(crate::systems::PlaySet::Combat).before(fire::burst_inert))
             .add_systems(Update, fortress::auto_fort.after(fortress::garrison))
