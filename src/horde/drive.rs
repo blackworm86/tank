@@ -118,7 +118,12 @@ fn sample(g: &impl Ground, p: Vec2) -> Option<(f32, f32)> {
 /// `vehCanGo`: the centre may go from `from` to `to`: on the map, no deep water, no step taller than `step_max`.
 pub fn can_go(g: &impl Ground, r: &DriveRules, from: Vec2, to: Vec2) -> bool {
     let (Some((h1, w)), Some((h0, _))) = (sample(g, to), sample(g, from)) else { return false };
-    w < r.deep && (h1 - h0).abs() <= r.step_max
+    // and the columns themselves (Ground::top): a thin wall is no ramp
+    let column = match (g.top(to.x, to.y), g.top(from.x, from.y)) {
+        (Some(t1), Some(t0)) => (t1 - t0).abs() <= r.step_max,
+        _ => true,
+    };
+    w < r.deep && (h1 - h0).abs() <= r.step_max && column
 }
 
 /// `vehFits`: the whole hull at `at` turned to `hd`: the centre may go there and its four corners stand on the map, out

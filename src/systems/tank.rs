@@ -79,11 +79,35 @@ pub struct TankCfg {
 pub trait Ground {
     /// Height of the ground under (x, z), metres, and the water's depth over it; `None` off the map.
     fn sample(&self, x: f32, z: f32) -> Option<(f32, f32)>;
+
+    /// Height of the tallest of the columns round (x, z), as they stand, unsmoothed, metres; `None` off the map. A step
+    /// is measured on it too: [`Self::sample`] blends those columns, so a wall a voxel or two thick would read as a ramp
+    /// a hull climbs a frame at a time, and a thin wall on the slant leaves gaps between its voxels' corners a single
+    /// point slips through (production/porting-gaps/ia-mezzi.md; the JS reads whole 1 m columns). By default the
+    /// sampled ground.
+    fn top(&self, x: f32, z: f32) -> Option<f32> {
+        self.sample(x, z).map(|s| s.0)
+    }
 }
 
 impl Ground for VoxelMap {
     fn sample(&self, x: f32, z: f32) -> Option<(f32, f32)> {
         self.ground_at(x, z).map(|g| (g.ground_m, g.water_m))
+    }
+
+    fn top(&self, x: f32, z: f32) -> Option<f32> {
+        let side = self.side_m();
+        if !(0.0..=side).contains(&x) || !(0.0..=side).contains(&z) {
+            return None;
+        }
+        // the four columns ground_at blends
+        let [nx, _, nz] = self.world.dims();
+        let fx = (x / self.voxel_m - 0.5).clamp(0.0, (nx - 1) as f32);
+        let fz = (z / self.voxel_m - 0.5).clamp(0.0, (nz - 1) as f32);
+        let (x0, z0) = (fx.floor() as usize, fz.floor() as usize);
+        let (x1, z1) = ((x0 + 1).min(nx - 1), (z0 + 1).min(nz - 1));
+        let g = [(x0, z0), (x1, z0), (x0, z1), (x1, z1)].iter().map(|&(ix, iz)| self.column(ix, iz).0).max().unwrap_or(0);
+        Some(f32::from(g) * self.voxel_m)
     }
 }
 
@@ -184,9 +208,11 @@ pub fn footprint(cfg: &TankCfg, pos: Vec2, heading: f32, across: usize, along: u
 /// step allocates nothing.
 pub const MAX_FOOT_POINTS: usize = 64;
 
-/// The heights of the dense footprint of the pose now, and their spread: what each move is measured against.
+/// The heights of the dense footprint of the pose now, smoothed and of the columns under each point ([`Ground::top`]),
+/// and their spread: what each move is measured against.
 struct Now {
     heights: [f32; MAX_FOOT_POINTS],
+    tops: [f32; MAX_FOOT_POINTS],
     spread: f32,
 }
 
@@ -246,13 +272,14 @@ impl Tank {
 
     /// The pose now, measured on the dense footprint.
     fn now(&self, cfg: &TankCfg, ground: &impl Ground) -> Now {
-        let mut heights = [0.0; MAX_FOOT_POINTS];
+        let (mut heights, mut tops) = ([0.0; MAX_FOOT_POINTS], [0.0; MAX_FOOT_POINTS]);
         let mut n = 0;
-        for (h, f) in heights.iter_mut().zip(footprint(cfg, self.pos, self.heading, cfg.points_across, cfg.points_along)) {
+        for ((h, t), f) in heights.iter_mut().zip(tops.iter_mut()).zip(footprint(cfg, self.pos, self.heading, cfg.points_across, cfg.points_along)) {
             *h = ground.sample(f.at.x, f.at.y).map_or(self.y, |g| g.0);
+            *t = ground.top(f.at.x, f.at.y).unwrap_or(*h);
             n += 1;
         }
-        Now { heights, spread: spread(&heights[..n]) }
+        Now { heights, tops, spread: spread(&heights[..n]) }
     }
 
     /// Whether the hull fits at (pos, heading) from the pose now (js/systems/tank.js tankFits).
@@ -268,6 +295,10 @@ impl Tank {
         for (k, f) in footprint(cfg, pos, heading, cfg.points_across, cfg.points_along).take(MAX_FOOT_POINTS).enumerate() {
             let Some((g, water)) = ground.sample(f.at.x, f.at.y) else { return false };
             if water >= cfg.deep_water_m || (g - now.heights[k]).abs() > cfg.step_max_m {
+                return false;
+            }
+            // the column itself: a thin wall is no ramp
+            if ground.top(f.at.x, f.at.y).is_some_and(|t| (t - now.tops[k]).abs() > cfg.step_max_m) {
                 return false;
             }
             lo = lo.min(g);

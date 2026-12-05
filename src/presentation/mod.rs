@@ -454,6 +454,31 @@ struct FxRun {
     /// The tree shot at (production/porting-gaps/ia-mezzi.md): its cell, and how many stood before.
     tree: Option<[i32; 2]>,
     stood: usize,
+    /// The thin wall built in the tank's way: its near face and the way it faces.
+    wall: Option<(Vec2, Vec2)>,
+}
+
+/// A wall one voxel thick, 2.5 m over the ground and 8 m long, built of rock with its near face `ahead` metres in
+/// front of `from` along `dir`, turned `slant` radians off square: laid voxel by voxel along its line, so a slanted
+/// one touches its neighbours only at the corners, as a drawn wall does (production/porting-gaps/ia-mezzi.md, the
+/// thin walls against a whole hull). Returns its face's middle and the way it faces.
+fn build_thin_wall(m: &mut VoxelMap, from: Vec2, dir: Vec2, ahead: f32, slant: f32) -> (Vec2, Vec2) {
+    let n = Vec2::from_angle(slant).rotate(dir);
+    let along = Vec2::new(-n.y, n.x);
+    let face = from + dir * ahead;
+    let vm = m.voxel_m;
+    let mut k = -4.0;
+    while k <= 4.0 {
+        let p = face + along * k;
+        let (ix, iz) = ((p.x / vm) as i32, (p.y / vm) as i32);
+        let g = i32::from(m.column(ix.max(0) as usize, iz.max(0) as usize).0);
+        for y in g..g + (2.5 / vm) as i32 {
+            let _ = m.world.set(ix, y, iz, m.ids.rock, 0);
+        }
+        k += vm * 0.5;
+    }
+    m.world.commit(usize::MAX);
+    (face, n)
 }
 
 /// The effects run (`--fx <folder>`, P6): a shell bursts on a river's bank (its blast, then the crater filled with
@@ -466,7 +491,7 @@ fn drive_fx_run(
     time: Res<Time>,
     frames: Res<FrameCount>,
     stats: Res<FrameStats>,
-    map: Option<Res<VoxelMap>>,
+    map: Option<ResMut<VoxelMap>>,
     d: Option<Res<Destruction>>,
     fires: Res<crate::systems::fire::Fires>,
     (mut fx, mut streaks): (ResMut<crate::systems::fx::Fx>, ResMut<tracer_view::Streaks>),
@@ -475,10 +500,10 @@ fn drive_fx_run(
     mut exit: MessageWriter<AppExit>,
     mut st: Local<FxRun>,
     mut most_puffs: Local<usize>,
-    (trees, tanks): (Option<Res<crate::systems::trees::Trees>>, Query<&crate::systems::tank::Tank>),
+    (trees, tanks, mut controls): (Option<Res<crate::systems::trees::Trees>>, Query<&crate::systems::tank::Tank>, ResMut<crate::systems::PlayerControls>),
 ) {
     let RunMode::Fx { dir, exit_after } = &*mode else { return };
-    let (Some(map), Some(d)) = (map, d) else { return };
+    let (Some(mut map), Some(d)) = (map, d) else { return };
     let r = &cfg.fx_run;
     *most_puffs = (*most_puffs).max(fx.puffs.len());
     let shot = |commands: &mut Commands, name: &str| {
@@ -690,6 +715,26 @@ fn drive_fx_run(
             let (now, down) = trees.as_deref().map_or((0, false), |tr| (tr.standing.len(), st.tree.is_some_and(|k| !tr.standing.contains_key(&k))));
             println!("rustline effetti: albero {:?} colpito, abbattuto {down}; in piedi prima {}, ora {now}", st.tree, st.stood);
             st.pass &= down;
+            // the thin wall: one voxel thick, 30 degrees off square, 7 m ahead of the tank, which drives at it full speed
+            if let Some(tk) = tanks.iter().next() {
+                let dir = Vec2::new(tk.heading.sin(), tk.heading.cos());
+                let (face, n) = build_thin_wall(&mut map, tk.pos, dir, cfg.tank.half_length_m + 5.0, 30f32.to_radians());
+                st.wall = Some((face, n));
+                look(Vec3::new(face.x, map.height_at(face.x, face.y), face.y), (-dir.x).atan2(-dir.y) + 1.2);
+                controls.drive = crate::systems::tank::DriveInput { fwd: 1.0, turn: 0.0, fast: true };
+            }
+            st.t0 = t;
+            st.phase = 15;
+        }
+        15 if t >= st.t0 + 5.0 => {
+            controls.drive = crate::systems::tank::DriveInput::default();
+            shot(&mut commands, "porting-muro-sottile.png");
+            let past = match (st.wall, tanks.iter().next()) {
+                (Some((face, n)), Some(tk)) => (tk.pos - face).dot(n),
+                _ => f32::INFINITY,
+            };
+            println!("rustline effetti: muro sottile di sbieco, il centro del carro a {past:.2} m dalla faccia (fermo prima: {})", past < 0.0);
+            st.pass &= past < 0.0;
             st.exit_at = frames.0 + exit_after;
             st.phase = 8;
         }
