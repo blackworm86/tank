@@ -134,7 +134,7 @@ pub(super) fn text_w(p: &mut ChildSpawnerCommands, x: f32, y: f32, w: f32, s: &s
 }
 
 /// Text centred on `cx`.
-fn text_c(p: &mut ChildSpawnerCommands, cx: f32, y: f32, s: &str, size: f32, col: Color) {
+pub(super) fn text_c(p: &mut ChildSpawnerCommands, cx: f32, y: f32, s: &str, size: f32, col: Color) {
     p.spawn((
         Node { position_type: PositionType::Absolute, left: Val::Px(cx - 400.0), width: Val::Px(800.0), top: Val::Px(y), justify_content: JustifyContent::Center, ..default() },
     ))
@@ -203,7 +203,7 @@ pub fn screen_input(
 ) {
     // G opens the region from a sector after the sector map, and G or Esc shuts it: the screens' keys do both
     // (presentation/interface.rs `screen_keys`, index.html `bigmap`), with the game's time.
-    if run.screen == ScreenMode::Shut {
+    if matches!(run.screen, ScreenMode::Shut | ScreenMode::Title) {
         return;
     }
     let Ok(win) = windows.single() else { return };
@@ -254,7 +254,7 @@ pub fn draw_screen(
         commands.entity(e).despawn();
     }
     hits.0.clear();
-    if run.screen == ScreenMode::Shut {
+    if matches!(run.screen, ScreenMode::Shut | ScreenMode::Title) {
         return;
     }
     let (w, h) = (win.width(), win.height());

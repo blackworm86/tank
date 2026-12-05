@@ -513,8 +513,15 @@ pub fn flush_paint(
     mut texts: Query<(&mut Text, &mut TextFont, &mut TextColor, &mut TextLayout), With<PaintNode>>,
     mut images: Query<&mut ImageNode, With<PaintNode>>,
     mut layer_nodes: Query<&mut Node, (With<PaintLayer>, Without<PaintNode>)>,
+    (run, mut hidden): (Option<Res<crate::campaign::CampaignRun>>, Local<bool>),
 ) {
     let Some(root) = pool.root else { return };
+    // the title (src/campaign/title.rs) stands in for the HUD, as the JS draws its title alone
+    let title = run.is_some_and(|r| r.screen == crate::campaign::ScreenMode::Title);
+    if title != *hidden {
+        *hidden = title;
+        commands.entity(root).insert(if title { Visibility::Hidden } else { Visibility::Inherited });
+    }
     let Some(fonts) = fonts else { return };
     let s = paint.scale;
     let px = |v: f32| Val::Px(v * s);

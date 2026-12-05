@@ -6,8 +6,14 @@
 //! track shoes laid round the wheels (rigTrackPath, rigLayTracks).
 //!
 //! Until the model is read, or when it cannot be, the boxes of `[tank_model]` stand in (the JS's code-built stand-in).
-//! Not yet: the springs, the turning wheels and moving track, the swinging aerial, the blast (rigUpdate, rigBlast);
-//! the vehicle shader's weathering (js/models.js vehMat); the other hulls and the raiders' vehicles.
+//! Every hull is put together the same way (apc_cmd, light_cmd, mbt_cmd share the contract): the hull picked names its
+//! model (`[tank_model] models`). The standard systems' levels built in Blender (UPG.<SYS>.<n>) and the main weapons
+//! drawn for the hull (UPG.<tag>.<n>) are all fitted, then shown by the loadout as js/modules.js dressTank shows them
+//! ([`upg_shown`], [`dress_tank`]): a weapon bought or a level raised in the workshop shows on the model at once. The
+//! sockets (SOCK.<type>.<n>, their size in the extras) take the fitted modules (`<id>@<hull>.glb`) as js/assets.js
+//! assetMount does ([`mount`], `[tank_model] looks`).
+//!
+//! Not yet: the vehicle shader's weathering (js/models.js vehMat); the gun's lift profile (gunLift).
 
 use std::{
     collections::HashMap,
@@ -34,6 +40,7 @@ impl Plugin for VehicleModelPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<VehicleModels>()
             .add_systems(Update, (load_vehicle_models, build_vehicle_models, fit_tank_model).chain())
+            .add_systems(Update, (dress_tank, mount_looks).after(fit_tank_model))
             .add_systems(Update, rig_tank.after(fit_tank_model).after(super::tank_view::pose_tank_model));
     }
 }
@@ -185,12 +192,43 @@ pub struct Part {
     pub parent: Option<String>,
 }
 
-/// A model read for the game: its contract nodes by name, the running gear, the track shoe's half thickness.
+/// A socket of a model (js/assets.js assetParts `P.sockets`): where a fitted module goes. `kind` is its type (`glacis`,
+/// `side.L`), `owner` the contract node it rides on, `at` its place in that node, `size` how big a module it takes
+/// (across, up, out, metres).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Socket {
+    pub name: String,
+    pub kind: String,
+    pub owner: Option<String>,
+    pub at: Transform,
+    pub size: [f32; 3],
+}
+
+/// A socket's type from its node's name: `SOCK.side.L.1` is `side.L`.
+pub fn socket_kind(name: &str) -> Option<String> {
+    let rest = name.strip_prefix("SOCK.")?;
+    Some(match rest.rsplit_once('.') {
+        Some((k, n)) if !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) => k.to_string(),
+        _ => rest.to_string(),
+    })
+}
+
+/// The first free socket that takes a module (js/assets.js assetMount): its type among `fits` (in that order), and
+/// big enough every way for `size`.
+pub fn mount(sockets: &[Socket], used: &[bool], fits: &[String], size: [f32; 3]) -> Option<usize> {
+    fits.iter().find_map(|t| {
+        sockets.iter().enumerate().find(|(i, k)| &k.kind == t && !used.get(*i).copied().unwrap_or(false) && k.size.iter().any(|v| *v > 0.0) && size.iter().zip(&k.size).all(|(m, z)| *m <= z + 1e-6)).map(|(i, _)| i)
+    })
+}
+
+/// A model read for the game: its contract nodes by name, the running gear, the track shoe's half thickness, its
+/// sockets.
 #[derive(Clone, Debug, Default)]
 pub struct VehicleParts {
     pub parts: HashMap<String, Part>,
     pub running: Option<Running>,
     pub shoe_half: f32,
+    pub sockets: Vec<Socket>,
 }
 
 /// The models asked for, by asset path, and the ones read; the material every vehicle part is drawn with.
@@ -202,12 +240,22 @@ pub struct VehicleModels {
     pub material: Option<Handle<StandardMaterial>>,
 }
 
-/// Asks for the tank's model.
+/// Asks for the tank's model and the modules its looks mount.
 pub fn load_vehicle_models(cfg: Res<GameConfig>, server: Res<AssetServer>, mut models: ResMut<VehicleModels>) {
-    let path = &cfg.tank_model.model;
-    if !path.is_empty() && !models.asked.contains_key(path) {
-        models.asked.insert(path.clone(), server.load(path.clone()));
+    let m = &cfg.tank_model;
+    let looks = m.looks.iter().filter_map(|l| m.modules.get(l)).map(|md| module_path(&md.model, &m.model));
+    for path in std::iter::once(m.model.clone()).chain(looks) {
+        if !path.is_empty() && !models.asked.contains_key(&path) {
+            models.asked.insert(path.clone(), server.load(path.clone()));
+        }
     }
+}
+
+/// A fitted module's model for the hull of model `hull_model` (design/asset-pipeline.md, Modules: `<id>@<hull>.glb`):
+/// `{hull}` in `pattern` becomes the hull model's file name (`apc_cmd`).
+pub fn module_path(pattern: &str, hull_model: &str) -> String {
+    let stem = std::path::Path::new(hull_model).file_stem().and_then(|s| s.to_str()).unwrap_or("");
+    pattern.replace("{hull}", stem)
 }
 
 /// Reads each model once it is loaded with its meshes and materials.
@@ -299,6 +347,14 @@ fn read_parts(gltf: &Gltf, nodes: &Assets<GltfNode>, gmeshes: &Assets<GltfMesh>,
         }
     }
     let mut out = VehicleParts::default();
+    for n in &all {
+        let Some(kind) = socket_kind(&n.name) else { continue };
+        let up = above(n.index, false);
+        let at = Transform::from_matrix(up.map_or(Mat4::IDENTITY, |u| world[&u].inverse()) * world[&n.index]);
+        let size = n.extras.as_ref().and_then(|e| serde_json::from_str::<serde_json::Value>(&e.value).ok()).and_then(|v| serde_json::from_value::<[f32; 3]>(v["size"].clone()).ok()).unwrap_or_default();
+        out.sockets.push(Socket { name: n.name.clone(), kind, owner: up.and_then(|u| by_index.get(&u)).map(|u| u.name.clone()), at, size });
+    }
+    out.sockets.sort_by(|a, b| a.name.cmp(&b.name));
     for n in all.iter().filter(|n| is_contract(&n.name)) {
         let up = above(n.index, false);
         let at = Transform::from_matrix(up.map_or(Mat4::IDENTITY, |u| world[&u].inverse()) * world[&n.index]);
@@ -320,6 +376,32 @@ fn read_parts(gltf: &Gltf, nodes: &Assets<GltfNode>, gmeshes: &Assets<GltfMesh>,
     out
 }
 
+/// A standard system's levels and the main weapon on the model, as js/modules.js dressTank shows them (assetLevels,
+/// assetTracks): whether level `k` of group `sys` (UPG.<sys>.<k>) shows with the loadout's levels `lv` (by standard
+/// system id), the weapon tag `wtag` drawn for this hull, and whether the model has a troop bay (the APC) or handles.
+/// A level `k` of 1 or more shows up to the system's level; the Coassiale shows one gun (its level, 0 the base one);
+/// a weapon shows its base and its levels up to the Cannone's only when it is the one mounted; the stabiliser's rams
+/// follow the weapon (STAB<tag>) or the plain barrel (STABG).
+pub fn upg_shown(sys: &str, k: u32, lv: &dyn Fn(&str) -> u32, wtag: Option<&str>, has_bay: bool) -> bool {
+    let upto = |id: &str| k >= 1 && k <= lv(id);
+    let weapon = |s: &str| s.len() > 1 && s.starts_with('W') && s[1..].bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit());
+    match sys {
+        "TRACKS" => upto("tracks"),
+        "RADIO" => upto("radio"),
+        "COAX" => k == lv("coax").min(3),
+        "ARMOR" | "ARMORT" => upto("armor"),
+        "ENGINE" => upto("engine"),
+        "TURRET" => upto("turret"),
+        "STAB" => upto("stab"),
+        "STABG" => wtag.is_none() && upto("stab"),
+        "BAY" | "RAMP" => has_bay && k >= 1 && k <= lv("bay").min(3),
+        "HANDLES" | "HANDLEST" => !has_bay && k >= 1 && k <= lv("bay").min(3),
+        s if s.starts_with("STABW") => wtag == Some(&s[4..]) && upto("stab"),
+        s if weapon(s) => wtag == Some(s) && (k == 0 || upto("gun")),
+        _ => k == 0,
+    }
+}
+
 /// Whether a contract node is shown on a vehicle as built (js/assets.js makeAssetVehicle): the base levels of the
 /// upgrades (`.0`), and among the main weapons drawn in Blender only the one mounted (`weapon`, its tag); the swap
 /// shapes (KIT), the track shoe (laid apart) and the plain barrel's own node (GUN, the caller's) are not parts.
@@ -330,6 +412,63 @@ fn shown(name: &str, weapon: Option<&str>) -> bool {
         return lv == "0" && (!is_weapon || weapon == Some(sys));
     }
     !(name.starts_with("KIT.") || name == "TRACK.SHOE" || name == "HULL" || name == "TURRET" || name == "GUN" || name == "MODULE")
+}
+
+/// A unit's model built under `root` as js/assets.js makeAssetVehicle builds an allied or raider vehicle (the hull
+/// with its running gear and loose pieces, the turret and the gun on their frames, the base levels, the track's shoes
+/// laid once round the wheels), every mesh tagged with `paint`. Returns the turret's frame and the tyres and wheels
+/// (entity, place at rest, radius).
+pub fn spawn_unit<B: Bundle + Clone>(commands: &mut Commands, root: Entity, p: &VehicleParts, mat: &Handle<StandardMaterial>, paint: B) -> (Entity, Vec<(Entity, Transform, f32)>) {
+    let hull = commands.spawn((Transform::IDENTITY, Visibility::default())).id();
+    commands.entity(root).add_child(hull);
+    let tur_at = match (p.parts.get("HULL"), p.parts.get("TURRET")) {
+        (Some(h), Some(t)) => h.at.transform_point(t.at.translation),
+        (_, Some(t)) => t.at.translation,
+        _ => Vec3::ZERO,
+    };
+    let turret = commands.spawn((Transform::from_translation(tur_at), Visibility::default())).id();
+    commands.entity(root).add_child(turret);
+    let gun = commands.spawn((p.parts.get("GUN").map_or(Transform::IDENTITY, |g| Transform::from_translation(g.at.translation)), Visibility::default())).id();
+    commands.entity(turret).add_child(gun);
+    let frame = |name: &str| match name {
+        "HULL" => Some(hull),
+        "TURRET" => Some(turret),
+        "GUN" => Some(gun),
+        _ => None,
+    };
+    let spawn = |commands: &mut Commands, f: Entity, mesh: Handle<Mesh>, at: Transform| {
+        let e = commands.spawn((Mesh3d(mesh), MeshMaterial3d(mat.clone()), at, paint.clone())).id();
+        commands.entity(f).add_child(e);
+        e
+    };
+    for name in ["HULL", "TURRET", "GUN"] {
+        if let (Some(f), Some(m)) = (frame(name), p.parts.get(name).and_then(|q| q.mesh.clone())) {
+            spawn(commands, f, m, Transform::IDENTITY);
+        }
+    }
+    let running = p.running.clone().unwrap_or_default();
+    let mut tyres = Vec::new();
+    for (name, part) in p.parts.iter().filter(|(n, _)| shown(n, None) || n.starts_with("UPG.") && n.ends_with(".0")) {
+        let (Some(f), Some(m)) = (part.parent.as_deref().and_then(frame), part.mesh.clone()) else { continue };
+        let e = spawn(commands, f, m, part.at);
+        if name.starts_with("TYRE.") || name.starts_with("WHEEL.") {
+            let r = if name.starts_with("WHEEL.") { running.wheel_r } else { part.at.translation.y.max(0.3) };
+            tyres.push((e, part.at, r));
+        }
+    }
+    if let (Some(r), Some(shoe)) = (&p.running, p.parts.get("TRACK.SHOE").and_then(|q| q.mesh.clone())) {
+        let th = (r.thick / 2.0).max(p.shoe_half);
+        for (side, tag) in [(1.0, "WHEEL.L."), (-1.0, "WHEEL.R.")] {
+            let wheels: Vec<Vec2> = p.parts.iter().filter(|(n, _)| n.starts_with(tag)).map(|(_, w)| Vec2::new(w.at.translation.z, w.at.translation.y)).collect();
+            if wheels.is_empty() {
+                continue;
+            }
+            for (at, turn) in lay_shoes(&track_path(r, &wheels, th), r.shoe) {
+                spawn(commands, hull, shoe.clone(), Transform::from_xyz(side * r.track_x, at.y, at.x).with_rotation(Quat::from_rotation_x(turn)));
+            }
+        }
+    }
+    (turret, tyres)
 }
 
 /// The model of the tank once fitted, so it is fitted once.
@@ -380,27 +519,47 @@ pub fn fit_tank_model(
         "GUN" => Some(barrel),
         _ => None,
     };
-    for (name, part, at) in [("HULL", hull_part, Transform::IDENTITY), ("TURRET", tur_part, Transform::IDENTITY)]
-        .into_iter()
-        .chain(weapon.is_none().then_some(("GUN", gun_part, Transform::IDENTITY)))
-    {
+    let mut plain_gun = None;
+    for (name, part, at) in [("HULL", hull_part, Transform::IDENTITY), ("TURRET", tur_part, Transform::IDENTITY), ("GUN", gun_part, Transform::IDENTITY)] {
         if let (Some(f), Some(b)) = (frame(name), mesh_of(part, at)) {
-            let e = commands.spawn(b).id();
+            // the plain barrel: hidden while a weapon drawn for the hull is mounted (dress_tank)
+            let vis = if name == "GUN" && weapon.is_some() { Visibility::Hidden } else { Visibility::Inherited };
+            let e = commands.spawn((b, vis)).id();
             commands.entity(f).add_child(e);
+            if name == "GUN" {
+                plain_gun = Some(e);
+            }
         }
     }
     let mut placed: HashMap<String, Entity> = HashMap::new();
+    let mut upg = Vec::new();
     for (name, part) in &p.parts {
-        if !shown(name, weapon) {
+        // every upgrade level and weapon is fitted, shown by the loadout (dress_tank); the rest as built
+        let is_upg = name.starts_with("UPG.");
+        if !is_upg && !shown(name, weapon) {
             continue;
         }
         let Some(f) = part.parent.as_deref().and_then(frame) else { continue };
         if let Some(b) = mesh_of(part, part.at) {
-            let e = commands.spawn(b).id();
+            let vis = if shown(name, weapon) { Visibility::Inherited } else { Visibility::Hidden };
+            let e = commands.spawn((b, vis)).id();
             commands.entity(f).add_child(e);
-            placed.insert(name.clone(), e);
+            if is_upg {
+                upg.push((name.clone(), e));
+            } else {
+                placed.insert(name.clone(), e);
+            }
         }
     }
+    let has_bay = p.parts.keys().any(|n| n.starts_with("UPG.BAY."));
+    // the running gear's swap shapes by the Cingoli level (assetTracks): the base and the kit meshes by name
+    let mut kit: HashMap<String, Handle<Mesh>> = p.parts.iter().filter(|(n, _)| n.starts_with("KIT.") || *n == "TRACK.SHOE").filter_map(|(n, q)| q.mesh.clone().map(|m| (n.clone(), m))).collect();
+    for (n, q) in p.parts.iter().filter(|(n, _)| n.starts_with("WHEEL.") || n.starts_with("SPROCKET.") || n.starts_with("IDLER.")) {
+        if let Some(m) = q.mesh.clone() {
+            kit.insert(n.clone(), m);
+        }
+    }
+    let gear: Vec<(String, Entity)> = placed.iter().filter(|(n, _)| n.starts_with("WHEEL.") || n.starts_with("SPROCKET.") || n.starts_with("IDLER.")).map(|(n, e)| (n.clone(), *e)).collect();
     // The two chains of shoes round each side's wheels.
     let mut shoes: [Vec<Entity>; 2] = [Vec::new(), Vec::new()];
     let th = p.running.as_ref().map_or(0.0, |r| (r.thick / 2.0).max(p.shoe_half));
@@ -451,6 +610,14 @@ pub fn fit_tank_model(
             vl: 0.0,
             recoil: 0.0,
             blast: None,
+            upg,
+            plain_gun,
+            has_bay,
+            kit,
+            gear,
+            dressed: None,
+            barrel,
+            looks_done: false,
         },
     ));
     let _ = gun;
@@ -511,6 +678,109 @@ pub struct TankRig {
     pub vl: f32,
     pub recoil: f32,
     pub blast: Option<Vec<Fly>>,
+    /// Every upgrade level and weapon fitted (UPG.*), by name; the plain barrel; whether the model has a troop bay.
+    pub upg: Vec<(String, Entity)>,
+    pub plain_gun: Option<Entity>,
+    pub has_bay: bool,
+    /// The track shoe, the running gear's own meshes and their kit shapes by name; the wheels, sprockets and idlers.
+    pub kit: HashMap<String, Handle<Mesh>>,
+    pub gear: Vec<(String, Entity)>,
+    /// The weapon tag and the levels last shown.
+    pub dressed: Option<(Option<String>, [u32; 9])>,
+    /// The gun's frame (the modules on the mantlet ride on it); the looks mounted already.
+    pub barrel: Entity,
+    pub looks_done: bool,
+}
+
+/// The loadout on the model (js/modules.js dressTank): each fitted level and weapon shown or hidden by the systems'
+/// levels and the weapon mounted ([`upg_shown`]); the plain barrel only when the weapon has no model for this hull; the
+/// Cingoli's shoes and wheels swapped by its level (assetTracks). Done again whenever the loadout changes.
+pub fn dress_tank(
+    cfg: Res<GameConfig>,
+    lo: Option<Res<crate::systems::loadout::Loadout>>,
+    mut rigs: Query<&mut TankRig>,
+    mut vis: Query<&mut Visibility>,
+    mut meshes: Query<&mut Mesh3d>,
+) {
+    use crate::systems::loadout::STD_IDS;
+    for mut rig in &mut rigs {
+        let lv: [u32; 9] = std::array::from_fn(|i| lo.as_ref().map_or(0, |l| l.lvl(STD_IDS[i])));
+        let tag = match &lo {
+            Some(l) => cfg.tank_model.weapon_tags.get(&l.weapon).cloned(),
+            None => Some(cfg.tank_model.weapon_tag.clone()),
+        }
+        .filter(|t| rig.upg.iter().any(|(n, _)| *n == format!("UPG.{t}.0")));
+        let key = (tag.clone(), lv);
+        if rig.dressed.as_ref() == Some(&key) {
+            continue;
+        }
+        let level = |id: &str| STD_IDS.iter().position(|s| *s == id).map_or(0, |i| lv[i]);
+        for (name, e) in &rig.upg {
+            let Some((sys, k)) = name.strip_prefix("UPG.").and_then(|r| r.rsplit_once('.')) else { continue };
+            let on = upg_shown(sys, k.parse().unwrap_or(0), &level, tag.as_deref(), rig.has_bay);
+            if let Ok(mut v) = vis.get_mut(*e) {
+                *v = if on { Visibility::Inherited } else { Visibility::Hidden };
+            }
+        }
+        if let Some(g) = rig.plain_gun
+            && let Ok(mut v) = vis.get_mut(g)
+        {
+            *v = if tag.is_some() { Visibility::Hidden } else { Visibility::Inherited };
+        }
+        let tracks = level("tracks");
+        let shoe = [(2, "KIT.SHOE2"), (1, "KIT.SHOE1")].into_iter().find(|(l, _)| tracks >= *l).and_then(|(_, n)| rig.kit.get(n)).or_else(|| rig.kit.get("TRACK.SHOE")).cloned();
+        if let Some(shoe) = shoe {
+            for e in rig.shoes.iter().flatten() {
+                if let Ok(mut m) = meshes.get_mut(*e) {
+                    m.0 = shoe.clone();
+                }
+            }
+        }
+        for (name, e) in &rig.gear {
+            let base = name.split('.').next().unwrap_or("");
+            let m = if tracks >= 3 { rig.kit.get(&format!("KIT.{base}3")) } else { None }.or_else(|| rig.kit.get(name)).cloned();
+            if let (Some(m), Ok(mut mm)) = (m, meshes.get_mut(*e)) {
+                mm.0 = m;
+            }
+        }
+        rig.dressed = Some(key);
+    }
+}
+
+/// The looks asked for in `[tank_model] looks`, each on the first free socket that takes it (js/assets.js assetMount,
+/// js/modules.js dressTank's `ids`), from its model fitted to this hull; once, when the models are read.
+pub fn mount_looks(mut commands: Commands, cfg: Res<GameConfig>, models: Res<VehicleModels>, mut rigs: Query<&mut TankRig>) {
+    let m = &cfg.tank_model;
+    let (Some(hull), Some(mat)) = (models.built.get(&m.model), models.material.clone()) else { return };
+    for mut rig in &mut rigs {
+        if rig.looks_done {
+            continue;
+        }
+        let paths: Vec<(String, &super::tank_view::ModuleCfg)> = m.looks.iter().filter_map(|l| m.modules.get(l)).map(|md| (module_path(&md.model, &m.model), md)).collect();
+        if paths.iter().any(|(p, _)| !models.built.contains_key(p) && !models.failed.contains(p)) {
+            continue; // a module still loading
+        }
+        let mut used = vec![false; hull.sockets.len()];
+        for (path, md) in paths {
+            let Some(part) = models.built.get(&path).and_then(|b| b.parts.get("MODULE")) else { continue };
+            let Some(i) = mount(&hull.sockets, &used, &md.fits, md.size) else {
+                warn!("il modulo {path} non trova un attacco libero");
+                continue;
+            };
+            used[i] = true;
+            let k = &hull.sockets[i];
+            let frame = match k.owner.as_deref() {
+                Some("TURRET") => rig.turret,
+                Some("GUN") => rig.barrel,
+                _ => rig.hull,
+            };
+            if let Some(mesh) = part.mesh.clone() {
+                let e = commands.spawn((Mesh3d(mesh), MeshMaterial3d(mat.clone()), k.at)).id();
+                commands.entity(frame).add_child(e);
+            }
+        }
+        rig.looks_done = true;
+    }
 }
 
 // js/assets.js rigUpdate and rigBlast's own numbers.
@@ -737,6 +1007,49 @@ mod tests {
         assert!(!shown("UPG.STABWC75.2", Some("WC75")));
         assert!(shown("WHEEL.L.01", None) && shown("ANT.1", None));
         assert!(!shown("KIT.WHEEL3", None) && !shown("TRACK.SHOE", None));
+    }
+
+    #[test]
+    fn the_loadout_shows_the_levels_and_the_weapon_mounted_as_dress_tank_does() {
+        let lv = |id: &str| match id {
+            "armor" => 2,
+            "coax" => 1,
+            "gun" => 1,
+            "stab" => 2,
+            "bay" => 1,
+            _ => 0,
+        };
+        let w = Some("WAC25");
+        assert!(upg_shown("ARMOR", 1, &lv, w, true) && upg_shown("ARMOR", 2, &lv, w, true) && !upg_shown("ARMOR", 3, &lv, w, true));
+        assert!(upg_shown("COAX", 1, &lv, w, true) && !upg_shown("COAX", 0, &lv, w, true), "one coaxial gun, the level's");
+        assert!(upg_shown("WAC25", 0, &lv, w, true) && upg_shown("WAC25", 1, &lv, w, true) && !upg_shown("WAC25", 2, &lv, w, true));
+        assert!(!upg_shown("WC75", 0, &lv, w, true), "another hull's weapon stays hidden");
+        assert!(upg_shown("STABWAC25", 2, &lv, w, true) && !upg_shown("STABWC75", 2, &lv, w, true) && !upg_shown("STABG", 2, &lv, w, true));
+        assert!(upg_shown("STABG", 2, &lv, None, true), "the plain barrel's rams without a drawn weapon");
+        assert!(upg_shown("BAY", 1, &lv, w, true) && !upg_shown("HANDLES", 1, &lv, w, true), "the APC's bay");
+        assert!(upg_shown("HANDLES", 1, &lv, w, false) && !upg_shown("BAY", 1, &lv, w, false), "a tank's handles");
+        assert!(!upg_shown("TRACKS", 1, &lv, w, true) && !upg_shown("RADIO", 1, &lv, w, true));
+    }
+
+    fn sock(name: &str, size: [f32; 3]) -> Socket {
+        Socket { name: name.into(), kind: socket_kind(name).unwrap(), owner: Some("HULL".into()), at: Transform::IDENTITY, size }
+    }
+
+    #[test]
+    fn a_socket_is_typed_by_its_name_and_takes_the_first_module_that_fits() {
+        assert_eq!(socket_kind("SOCK.side.L.1").as_deref(), Some("side.L"));
+        assert_eq!(socket_kind("SOCK.glacis.1").as_deref(), Some("glacis"));
+        assert_eq!(socket_kind("GUN"), None);
+        // the glacis sockets of apc_cmd, light_cmd and mbt_cmd (assets/models, their extras) all take the glacis plates
+        let plates = [1.2, 0.6, 0.2];
+        for g in [[2.6, 1.5, 0.35], [2.1, 1.1, 0.22], [2.86, 1.54, 0.275]] {
+            let s = vec![sock("SOCK.rear.1", [2.6, 1.6, 0.5]), sock("SOCK.glacis.1", g)];
+            assert_eq!(mount(&s, &[false, false], &["glacis".into()], plates), Some(1));
+            assert_eq!(mount(&s, &[false, true], &["glacis".into()], plates), None, "a socket takes one module");
+        }
+        let small = vec![sock("SOCK.glacis.1", [1.0, 1.0, 1.0])];
+        assert_eq!(mount(&small, &[false], &["glacis".into()], plates), None, "too narrow");
+        assert_eq!(module_path("models/mod_glacis_plates@{hull}.glb", "models/mbt_cmd.glb"), "models/mod_glacis_plates@mbt_cmd.glb");
     }
 
     #[test]

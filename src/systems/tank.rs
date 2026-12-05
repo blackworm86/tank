@@ -17,7 +17,12 @@ use serde::Deserialize;
 
 use crate::world::VoxelMap;
 
-/// `[tank]` of config/game.toml: the light hull with the 75 mm gun.
+fn one() -> f32 {
+    1.0
+}
+
+/// `[tank]` of config/game.toml: the light hull with the 75 mm gun; the hull picked rewrites its chassis and its fords
+/// ([`crate::systems::hull::apply`]).
 #[derive(Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct TankCfg {
@@ -43,6 +48,14 @@ pub struct TankCfg {
     pub ford_depth_m: f32,
     pub ford_slow: f32,
     pub deep_water_m: f32,
+    /// An amphibious hull (the APC, `hull.<id>.swims`) swims in deep water instead of stopping: at `swim_slow` of its
+    /// speed, floating `swim_draft_m` under the water's surface. Set from the hull picked ([`crate::systems::hull`]).
+    #[serde(default)]
+    pub swims: bool,
+    #[serde(default = "one")]
+    pub swim_slow: f32,
+    #[serde(default)]
+    pub swim_draft_m: f32,
     /// Sliding along an obstacle: the bearings tried off the line of travel, radians, in order.
     pub slide_rad: Vec<f32>,
     /// Glancing off a caught corner: degrees a second the hull is steered, and the share of the step it moves.
@@ -73,6 +86,29 @@ pub struct TankCfg {
     /// The spawn search: rings this far apart, metres, up to `spawn_search_m`.
     pub spawn_ring_m: f32,
     pub spawn_search_m: f32,
+}
+
+/// The height a hull point rests at over ground `g` under water `w` (metres): the ground, or for a hull swimming in deep
+/// water (`swims`, water from `deep_water_m`) the water's surface less its draft, never under the ground.
+pub fn ride_height(cfg: &TankCfg, g: f32, w: f32) -> f32 {
+    if swimming(cfg, w) { g.max(g + w - cfg.swim_draft_m) } else { g }
+}
+
+/// Whether water `w` deep is swum by this hull (an amphibious hull in deep water).
+pub fn swimming(cfg: &TankCfg, w: f32) -> bool {
+    cfg.swims && w >= cfg.deep_water_m
+}
+
+/// The share of its speed the hull keeps in water `w` deep: all of it on dry ground and in shallow water, `ford_slow`
+/// in a ford, `swim_slow` swimming.
+pub fn water_k(cfg: &TankCfg, w: f32) -> f32 {
+    if swimming(cfg, w) {
+        cfg.swim_slow
+    } else if w > cfg.ford_depth_m {
+        cfg.ford_slow
+    } else {
+        1.0
+    }
 }
 
 /// What the hull rides on.
@@ -275,8 +311,10 @@ impl Tank {
         let (mut heights, mut tops) = ([0.0; MAX_FOOT_POINTS], [0.0; MAX_FOOT_POINTS]);
         let mut n = 0;
         for ((h, t), f) in heights.iter_mut().zip(tops.iter_mut()).zip(footprint(cfg, self.pos, self.heading, cfg.points_across, cfg.points_along)) {
-            *h = ground.sample(f.at.x, f.at.y).map_or(self.y, |g| g.0);
-            *t = ground.top(f.at.x, f.at.y).unwrap_or(*h);
+            let s = ground.sample(f.at.x, f.at.y);
+            *h = s.map_or(self.y, |g| ride_height(cfg, g.0, g.1));
+            // afloat, the bed under it is no step
+            *t = if s.is_some_and(|g| swimming(cfg, g.1)) { *h } else { ground.top(f.at.x, f.at.y).unwrap_or(*h) };
             n += 1;
         }
         Now { heights, tops, spread: spread(&heights[..n]) }
@@ -294,11 +332,16 @@ impl Tank {
         let (mut lo, mut hi) = (f32::INFINITY, f32::NEG_INFINITY);
         for (k, f) in footprint(cfg, pos, heading, cfg.points_across, cfg.points_along).take(MAX_FOOT_POINTS).enumerate() {
             let Some((g, water)) = ground.sample(f.at.x, f.at.y) else { return false };
-            if water >= cfg.deep_water_m || (g - now.heights[k]).abs() > cfg.step_max_m {
+            let afloat = swimming(cfg, water);
+            if water >= cfg.deep_water_m && !afloat {
                 return false;
             }
-            // the column itself: a thin wall is no ramp
-            if ground.top(f.at.x, f.at.y).is_some_and(|t| (t - now.tops[k]).abs() > cfg.step_max_m) {
+            let g = ride_height(cfg, g, water);
+            if (g - now.heights[k]).abs() > cfg.step_max_m {
+                return false;
+            }
+            // the column itself: a thin wall is no ramp (afloat, the bed under it is none)
+            if !afloat && ground.top(f.at.x, f.at.y).is_some_and(|t| (t - now.tops[k]).abs() > cfg.step_max_m) {
                 return false;
             }
             lo = lo.min(g);
@@ -311,10 +354,7 @@ impl Tank {
     /// One step of driving: speed, turn, move (sliding or glancing when blocked), the unstick search, then the hull
     /// settles on the ground.
     pub fn drive(&mut self, cfg: &TankCfg, ground: &impl Ground, input: DriveInput, dt: f32) {
-        let wet = match ground.sample(self.pos.x, self.pos.y) {
-            Some((_, w)) if w > cfg.ford_depth_m => cfg.ford_slow,
-            _ => 1.0,
-        };
+        let wet = ground.sample(self.pos.x, self.pos.y).map_or(1.0, |(_, w)| water_k(cfg, w));
         let target = if input.fwd > 0.0 {
             let top = if input.fast { cfg.speed_m_s } else { cfg.speed_m_s.min(cfg.march_m_s) };
             top * wet
@@ -402,7 +442,7 @@ impl Tank {
     fn settle(&mut self, cfg: &TankCfg, ground: &impl Ground, dt: f32) {
         let (mut sum, mut n, mut front, mut back, mut left, mut right) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
         for f in footprint(cfg, self.pos, self.heading, 3, 3) {
-            let g = ground.sample(f.at.x, f.at.y).map_or(self.y, |g| g.0).min(self.y + cfg.reach_up_m);
+            let g = ground.sample(f.at.x, f.at.y).map_or(self.y, |g| ride_height(cfg, g.0, g.1)).min(self.y + cfg.reach_up_m);
             sum += g;
             n += 1.0;
             if f.lz > 0.0 {
@@ -416,7 +456,7 @@ impl Tank {
                 right += g;
             }
         }
-        let centre = ground.sample(self.pos.x, self.pos.y).map_or(self.y, |g| g.0);
+        let centre = ground.sample(self.pos.x, self.pos.y).map_or(self.y, |g| ride_height(cfg, g.0, g.1));
         self.y = (sum / n).max(centre - cfg.sink_m);
         self.vy += (self.y - self.vy) * (cfg.height_follow * dt).min(1.0);
         let k = (cfg.tilt_follow * dt).min(1.0);
@@ -548,6 +588,34 @@ mod tests {
         let mut t = Tank::new(&c, &ford, Vec2::new(100.0, 30.0), 0.0);
         run(&mut t, &c, &ford, FWD, 4.0);
         assert!((t.speed - c.speed_m_s * c.ford_slow).abs() < 1e-3);
+    }
+
+    #[test]
+    fn an_amphibious_hull_swims_slowly_afloat_across_deep_water() {
+        // A river 2.5 m deep from z = 40 on, its bed 2.5 m under the bank: the APC goes in and swims.
+        let mut c = cfg();
+        (c.swims, c.swim_slow, c.swim_draft_m) = (true, 0.35, 1.1);
+        let river = Fake(|_, z| if z > 40.0 { (-2.5, 2.5) } else { (0.0, 0.0) });
+        let mut t = Tank::new(&c, &river, Vec2::new(100.0, 30.0), 0.0);
+        run(&mut t, &c, &river, FWD, 8.0);
+        assert!(t.pos.y > 46.0, "it went into the river: z {}", t.pos.y);
+        assert!((t.speed - c.speed_m_s * c.swim_slow).abs() < 1e-3, "at swimming pace: {}", t.speed);
+        assert!((t.y - (-1.1)).abs() < 0.05, "afloat, its draft under the surface: y {}", t.y);
+    }
+
+    #[test]
+    fn a_heavy_hull_stops_at_water_a_lighter_one_fords() {
+        // Water 1 m deep: under the light hull's 1.3 m, over the MBT's 0.8 m.
+        let light = cfg();
+        let mut mbt = cfg();
+        mbt.deep_water_m = 0.8;
+        let water = Fake(|_, z| (0.0, if z > 40.0 { 1.0 } else { 0.0 }));
+        let mut a = Tank::new(&light, &water, Vec2::new(100.0, 30.0), 0.0);
+        run(&mut a, &light, &water, FWD, 6.0);
+        assert!(a.pos.y > 46.0, "the light hull fords it: z {}", a.pos.y);
+        let mut b = Tank::new(&mbt, &water, Vec2::new(100.0, 30.0), 0.0);
+        run(&mut b, &mbt, &water, FWD, 6.0);
+        assert!(b.pos.y < 40.0, "the MBT stops at the bank: z {}", b.pos.y);
     }
 
     #[test]

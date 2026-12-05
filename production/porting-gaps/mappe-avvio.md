@@ -121,8 +121,8 @@ Fatto, con test in `tests/map_layout.rs`:
 
 Restano fuori, e perché:
 
-- **Schermata iniziale e scelta dello scafo, sblocchi, la squadra dello scafo**: servono i modelli dell'APC e del carro
-  da battaglia (c'è solo `light_cmd.glb`); in sospeso, il coordinamento la porta al direttore.
+- ~~Schermata iniziale e scelta dello scafo, sblocchi, la squadra dello scafo~~: fatte il 5 dicembre (sezione "Scafi e
+  schermata iniziale" sotto).
 - **Gruppi d'imboscata sulle strettoie dal settore 2**: girati alla sessione dell'IA, ora fatti (vedi sotto).
 - **Nomi dei siti e cartelli fluttuanti** ("CAMPO PREDONI", "USCITA"): girati alla sessione dei comandi.
 - La vedetta è una banda a sé, così il campo conta come ripulito anche con la vedetta ancora viva (nel JS fa parte
@@ -158,3 +158,33 @@ Prove:
   dal primo posto, e l'imboscata resta nascosta e calma (`porting-imboscata-attesa.png`). Poi va a 18 m, e l'imboscata
   scatta dopo 0,5 s e spara tutta insieme (`porting-imboscata-scatta.png`). Prova ripetuta su tre mappe, in
   `production/qa/evidence/gap-imboscate/`.
+
+## Scafi e schermata iniziale (5 dicembre 2026, sessione "scafi")
+
+- **Modelli** portati da `prototypes/rustline-commander/assets/models` @35266ce: `apc_cmd`, `mbt_cmd`, i moduli
+  `mod_glacis_plates@{apc,light,mbt}_cmd`, i mezzi dell'Orda `raider_*`, `unit_td`, `unit_ltank` e i soldati che
+  mancavano (tutti i ruoli di `SOLDIER_ROLE`). Ogni scafo si monta come `light_cmd` (`src/presentation/vehicle_model.rs`).
+- **Livelli e armi sul modello** (js/modules.js dressTank): tutte le parti `UPG.*` sono montate e accese dal loadout
+  (`upg_shown`, `dress_tank`): l'arma principale comprata compare subito al posto della canna, i livelli dei nove
+  sistemi standard si vedono in gioco, i cingoli cambiano pattini e ruote. **Socket**: letti dai modelli
+  (`SOCK.<tipo>.<n>`, la misura negli extras), i moduli vanno sul primo socket libero che li prende (assetMount,
+  `[tank_model] looks`; vuoto in partita come nel JS, dove la corazza mostra i suoi livelli Blender).
+- **Mezzi dell'Orda** dai modelli Blender (`src/horde/view.rs`, `spawn_unit`); scatole solo se un modello manca.
+- **Scafi** (`src/systems/hull.rs`): l'APC (cannoncino 25 mm, 4 sistemi, 4 posti, squadra fuciliere-mitragliere-
+  esploratore), il leggero (75 mm) e l'MBT (105 mm); telaio come `tankStats` (velocità, svolta, integrità per i
+  moltiplicatori `hull_<id>_*`), corazza per le piastre di `armour.<id>` rispetto a quelle del leggero, modello e arma
+  dello scafo. `--hull <id>` fuori dalla campagna.
+- **Schermata iniziale** (`src/campaign/title.rs`, js/hud.js drawTitle): `--run` si apre sul titolo, scelta dello scafo
+  (frecce o click) fra quelli sbloccati, achievement, "Continua la run (C)", Invio per una nuova run (salvata con lo
+  scafo, il gioco riparte sul primo settore). **Sblocchi** come nel JS: all'inizio solo l'APC; settore 4 o 6 tecniche
+  aprono il leggero, l'ultima difesa vinta o 6 campi l'MBT (`saves/meta.toml`). Nella build di sviluppo "Sblocca mezzi"
+  e "RESET dati".
+- **Guadi per scafo** (decisione del direttore): `hull.<id>` `ford_depth_m`, `ford_slow`, `deep_water_m`, `swims`,
+  `swim_slow`, `swim_draft_m`. L'APC è anfibio (nuota al 35 % oltre 1,3 m, a galla), il leggero come prima (1,3 m),
+  l'MBT si ferma a 0,8 m. Valori dell'APC e dell'MBT: proposte.
+- Prove: `production/qa/evidence/scafi-in-gioco-{apc,light,mbt}.png`, `scafi-schermata-iniziale.png`,
+  `scafi-schermata-iniziale-mbt.png`, `scafi-orda-modelli.png`.
+
+Restano fuori: l'achievement "Sfasciatecniche" (il port non conta le tecniche distrutte); la squadra iniziale del
+leggero e dell'MBT (nel JS "da decidere": resta quella di sempre); il percorso degli ordini del carro
+(`pathing.deep_water_m`) non conosce ancora il nuoto dell'APC (è della sessione delle mappe).

@@ -56,6 +56,9 @@ pub struct Cli {
     pub gis: Option<PathBuf>,
     /// `--quality <0-3 | minima | bassa | media | alta>`: the graphics quality fixed, the automatic choice off (P14).
     pub quality: Option<String>,
+    /// `--hull <apc | light | mbt>`: the command vehicle outside a campaign (a campaign's hull is its save's, picked on
+    /// the title).
+    pub hull: Option<String>,
 }
 
 /// `--map <dir>` and the picks of the map: `--biome <id>`, `--layout <id>`, `--geo <id>[,<id>]`, `--shape <id>`,
@@ -87,11 +90,11 @@ impl MapArgs {
 
 impl Cli {
     /// How to call the game.
-    pub const USAGE: &'static str = "usage: rustline [--config <file>] [--smoke | --shot <file.png> | --collapse <folder> [--case <name>] | --squad <folder> | --mission <folder> | --fx <folder> | --ai <folder> | --map <folder> | --run | --campaign <folder> | --hud <folder> | --aids <folder> | --sight <folder>] [--biome <id>] [--layout <id>] [--geo <id>[,<id>]] [--shape <id>] [--size <m>] [--seed <n>] [--quality <0-3>]";
+    pub const USAGE: &'static str = "usage: rustline [--config <file>] [--smoke | --shot <file.png> | --collapse <folder> [--case <name>] | --squad <folder> | --mission <folder> | --fx <folder> | --ai <folder> | --map <folder> | --run | --campaign <folder> | --hud <folder> | --aids <folder> | --sight <folder>] [--biome <id>] [--layout <id>] [--geo <id>[,<id>]] [--shape <id>] [--size <m>] [--seed <n>] [--quality <0-3>] [--hull <apc|light|mbt>]";
 
     /// Reads the arguments after the program name.
     pub fn parse(args: &[String]) -> Result<Self, String> {
-        let mut cli = Cli { config_path: None, smoke: false, shot: None, collapse: None, case: None, squad: None, mission: None, fx: None, ai: None, map: MapArgs::default(), run: false, campaign: None, hud: None, aids: None, sight: None, gis: None, quality: None };
+        let mut cli = Cli { config_path: None, smoke: false, shot: None, collapse: None, case: None, squad: None, mission: None, fx: None, ai: None, map: MapArgs::default(), run: false, campaign: None, hud: None, aids: None, sight: None, gis: None, quality: None, hull: None };
         let mut it = args.iter();
         while let Some(a) = it.next() {
             match a.as_str() {
@@ -117,6 +120,13 @@ impl Cli {
                 "--hud" => cli.hud = Some(it.next().ok_or("--hud needs a folder")?.into()),
                 "--aids" => cli.aids = Some(it.next().ok_or("--aids needs a folder")?.into()),
                 "--sight" => cli.sight = Some(it.next().ok_or("--sight needs a folder")?.into()),
+                "--hull" => {
+                    let h = it.next().ok_or("--hull needs a hull")?;
+                    if !crate::systems::hull::HULL_IDS.contains(&h.as_str()) {
+                        return Err(format!("--hull takes apc, light or mbt, not '{h}'"));
+                    }
+                    cli.hull = Some(h.clone());
+                }
                 "--quality" => {
                     let q = it.next().ok_or("--quality needs a level")?;
                     if crate::presentation::quality::parse_level(q).is_none() {
@@ -369,6 +379,8 @@ mod tests {
         assert!(Cli::parse(&args(&["--size", "big"])).is_err());
         assert_eq!(Cli::parse(&args(&["--quality", "bassa"])).unwrap().quality.as_deref(), Some("bassa"));
         assert!(Cli::parse(&args(&["--quality", "9"])).is_err());
+        assert_eq!(Cli::parse(&args(&["--hull", "mbt"])).unwrap().hull.as_deref(), Some("mbt"));
+        assert!(Cli::parse(&args(&["--hull", "tiger"])).is_err());
         assert!(Cli::parse(&args(&["--biome", "ash"])).unwrap().map.any());
     }
 

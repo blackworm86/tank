@@ -312,12 +312,15 @@ pub fn setup_loadout(
     real: Res<Time<Real>>,
     scrap: Option<ResMut<Scrap>>,
     run: Option<Res<crate::campaign::CampaignRun>>,
+    pick: Option<Res<crate::systems::hull::HullPick>>,
 ) {
     let Some(content) = content else { return };
     if cat.is_some() && !content.is_changed() {
         return;
     }
-    match Catalog::from_content(&content, "light", "c75") {
+    // the hull of the run: its slots, seats and name; the values file's gun is the factory 75 mm it swaps from
+    let hull = pick.map_or_else(|| crate::systems::hull::CONFIG_HULL.to_string(), |p| p.0.clone());
+    match Catalog::from_content(&content, &hull, crate::systems::hull::CONFIG_WEAPON) {
         Ok(c) => {
             if cat.is_none() {
                 let start = content.rule("economy", "start_scrap").and_then(|v| v.as_integer()).unwrap_or(0) as i32;
@@ -327,7 +330,9 @@ pub fn setup_loadout(
                     Some(_) => {}
                     None => commands.insert_resource(Scrap(start)),
                 }
-                commands.insert_resource(Loadout::new(&c.base_weapon));
+                // the hull's own weapon (run.js: `weapon: HULLS[hull].weapon`, `weaponsOwned: [it]`)
+                let weapon = content.entry("hull", &hull).and_then(|e| e.text("weapon")).unwrap_or(&c.base_weapon).to_string();
+                commands.insert_resource(Loadout::new(&weapon));
                 commands.insert_resource(LoadoutLink { base: Base::from_config(&cfg), applied: None, radio_k: None });
             }
             commands.insert_resource(c);
