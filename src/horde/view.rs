@@ -42,7 +42,16 @@ pub fn sync(
     mut boxes: Query<(&VehBox, &mut Transform, &mut Visibility), Without<VehTurret>>,
     mut turrets: Query<(&VehTurret, &mut Transform), Without<VehBox>>,
     paints: Query<(&VehPaint, &MeshMaterial3d<StandardMaterial>)>,
+    fixed: Option<Res<Time<Fixed>>>,
 ) {
+    // between the last two fixed steps (the hulls drive in the fixed step)
+    let a = fixed.map_or(1.0, |f| f.overstep_fraction());
+    let pose = |v: &super::Veh| -> (Vec2, f32, f32) {
+        match fleet.prev.get(&v.d.id) {
+            Some(&(p, h, y)) if p.distance(v.d.pos) < 3.0 => (p.lerp(v.d.pos, a), h + crate::systems::tank::ang_diff(h, v.d.heading) * a, y + (v.vy - y) * a),
+            _ => (v.d.pos, v.d.heading, v.vy),
+        }
+    };
     let (Some(mut meshes), Some(mut mats)) = (meshes, mats) else { return };
     let drawn: Vec<u32> = boxes.iter().map(|b| b.0.0).collect();
     for v in fleet.vehs.iter().filter(|v| !drawn.contains(&v.d.id)) {
@@ -65,8 +74,9 @@ pub fn sync(
     for (b, mut tr, mut vis) in &mut boxes {
         match fleet.vehs.iter().find(|v| v.d.id == b.0) {
             Some(v) if v.hit.alive() => {
-                tr.translation = Vec3::new(v.d.pos.x, v.vy, v.d.pos.y);
-                tr.rotation = Quat::from_rotation_y(v.d.heading) * Quat::from_rotation_x(v.pitch) * Quat::from_rotation_z(v.roll);
+                let (p, h, y) = pose(v);
+                tr.translation = Vec3::new(p.x, y, p.y);
+                tr.rotation = Quat::from_rotation_y(h) * Quat::from_rotation_x(v.pitch) * Quat::from_rotation_z(v.roll);
                 *vis = Visibility::Inherited;
             }
             Some(v) if v.hit.wreck(fleet.now, fleet.wreck_s) => {
