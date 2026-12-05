@@ -994,6 +994,25 @@ cover_score_k = 0.8          # world.js:1442: score d - q x 0.8
 fail_wait_s = 4.0            # config.js path_fail_wait @3061b22 (iteration 191): a goal not reached is not searched again for 4 s ...
 fail_r_m = 8.0               # config.js path_fail_r: ... while the goal stays within 8 m of it (or 0.3 of the way)
 
+# ---- Map redesign, phase 0: how the map's tactical quality is measured (src/world/quality.rs, design/map-quality.md) ----
+# Rules of the measure, not thresholds: the thresholds come from the playtests (phase 8). Our estimates, [STIMA].
+[quality]
+move_m = 6.0                 # one move of a squad: a cell of the way has cover when a covered cell lies this near
+coarse_m = 8                 # the occupancy grid's cells (variety), metres
+routes_m = 24                # the disjoint routes are counted on cells this wide (a lot's side, 24 m)
+coarse_open = 0.0            # a coarse cell is open to the hull when this share of its cells is (0: any cell the hull reaches)
+ends_m = 16.0                # the routes start and end in the coarse cells this near the start and the exit
+eye_m = 1.7                  # the defender's eye over his ground
+target_m = 1.5               # a man on the way is seen when this much of him over the ground is
+view_m = 300.0               # the farthest the defender and the overlooks see
+high_see = 0.25              # an overlook "sees the way" when it sees this share of the way on foot
+hull_low_m = 0.4             # hull down: the hull's lowest part the defender must not see ...
+hull_d_min_m = 40.0          # ... counted from this far from the defender ...
+hull_d_max_m = 300.0         # ... to this far
+ring_m = 6.0                 # the ways into the exit's site are counted on a ring this far past its pad ...
+ring_min_m = 3.0             # ... an arc narrower than this is no way in
+high_q = 0.75                # a coarse cell is high ground above this share of the dry land's heights
+
 # ---- P4: the infantry (src/systems/infantry.rs) ------------------------------------------------------------------------
 # js/systems/squads.js, entities.js, unitstep.js @2d9cd4d. The JS tank bringing a squad is the APC (vehicle.js:15, kit
 # rifle, mg, scout); the slice's light tank brings it here, so P4 has one squad.

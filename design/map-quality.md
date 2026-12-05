@@ -1,0 +1,178 @@
+# Qualità tattica delle mappe: misura e valori di partenza
+
+Fase 0 del riprogetto delle mappe (rapporto "Mappe semi procedurali alla XCOM 2", sezione "Metriche tattiche
+calcolate in automatico"). Prima di cambiare il generatore si misura che cosa offre oggi. Ogni fase successiva
+rifà la misura e la confronta con questi valori.
+
+## Come si misura
+
+- Codice: `src/world/quality.rs` (`measure`, `variety`, `report`, `sample`); regole della misura in
+  `[quality]` di `config/game.toml`. La misura non cambia il gioco.
+- Rapporto: `cargo test --profile fast --test tactical_quality -- --ignored --nocapture` (test ignorato, 50 semi; `QUALITY_SEEDS` ne cambia il numero). Stampa il rapporto in Markdown.
+- Test: `tests/tactical_quality.rs`, su 8 mappe: raggiungibilità a piedi e per lo scafo, nessun edificio
+  in acqua, pochi voxel sospesi, varietà fra mappe dello stesso bioma.
+- I campioni (`quality::sample`): seme `1000 + k`, biomi, disposizioni, geografie e forme a turno; un settore
+  di campagna con 1-3 campi, 0-3 relitti, le fazioni a turno e un settore su sei senza fazione. Lato 192 m,
+  224 m nelle valli.
+
+| N. | Metrica | Come la misuriamo |
+|---|---|---|
+| 1 | Raggiungibilità | flood fill dalla partenza all'uscita sulla griglia dei percorsi (1 m): a piedi con le regole del pathfinder (gradino 1 m, salto 3 m, acqua sotto 1,3 m); per lo scafo leggero con le regole del carro (gradino 1,5 m, acqua sotto 1,3 m, mezza larghezza 1,3 m di spazio libero) |
+| 2 | Acqua pulita | celle di edifici con acqua sopra il suolo; fiumi, guadi, laghi, stagni contati |
+| 3 | Copertura lungo la via | quota delle celle della via a piedi con una cella coperta (`cover_at`) entro una mossa (`move_m`, 6 m) |
+| 4 | Percorsi disgiunti | flusso massimo a nodi disgiunti fra partenza e uscita, su celle da 24 m (`routes_m`) aperte allo scafo; tetto 8 |
+| 5 | Strozzature | larghezza minima della via più larga per lo scafo (percorso maximin sulla distanza dagli ostacoli); strozzature sulle strade della mappa tattica (`tacmap`) |
+| 6 | Terreno morto | quota della via a piedi che il difensore all'uscita (occhio a 1,7 m) non vede (bersaglio a 1,5 m) |
+| 7 | Posti alti | posti di osservazione della mappa tattica; quelli che vedono almeno un quarto della via |
+| 8 | Scafo nascosto | per scafo (leggero 1,3 m, APC 1,6 m, MBT 1,5 m da `armour.*.hull_height_m`): celle a 40-300 m dal difensore dove lo scafo sotto 0,4 m è nascosto e il cielo dello scafo si vede; una cella ogni 2 m |
+| 9 | Caposaldo | anello a 6 m oltre la piazzola dell'uscita: archi raggiunti a piedi dalla partenza, e quota dell'anello raggiunta |
+| 10 | Accesso ai piani | edifici abitabili, edifici a più piani, piani alti raggiunti (zero: non esistono scale) |
+| 11 | Varietà | occupazione su celle da 8 m (acqua, edificio, strada, alberi, alto, piano); quota di celle diverse fra due mappe dello stesso bioma |
+| 12 | Tempo di generazione | `gen_ms` del generatore |
+| 13 | Copertura di squadra | non misurata: serve la tabella dei lavori sulle mappe successive (fase 6) |
+| 14 | Posa valida | voxel costruiti senza appoggio (`floating`, come in `tests/map_layout.rs`); oggetti in acqua più profonda di un guado |
+
+Le soglie non ci sono. La fase 8 le fissa dai playtest. Le regole della misura (6 m di mossa, occhio a 1,7 m,
+celle da 24 m) sono nostre stime **[STIMA]**.
+
+## Valori di partenza (5 dicembre 2026, `tank/main` 9b51fb0, 50 semi)
+
+Il generatore è quello del porting. Profilo `fast`, una sola macchina.
+
+### Che cosa dicono
+
+1. **Raggiungibilità: 100 %.** Su tutti i 50 semi si arriva all'uscita a piedi e con lo scafo leggero.
+2. **Acqua:** nessun edificio in acqua. In media 0,62 fiumi per mappa (un solo meandro, senza rami), 0,86 guadi,
+   1,1 laghi, 7 stagni. La strada passa in media 94 celle sotto l'acqua, fino a 410.
+3. **Copertura:** il 43 % della via a piedi ha copertura entro una mossa (dal 7 % al 68 %). Solo l'8 % delle
+   celle asciutte ha copertura accanto. Le mappe con meno copertura sono campagne aperte e un fiume largo in
+   città (semi 1027 e 1035).
+4. **Percorsi disgiunti: 4-8, in media 6.** Le mappe sono aperte: lo scafo passa quasi ovunque e non ci sono
+   corridoi. È il sintomo che la fase 1 (rete d'acqua) e la fase 2 (lotti) devono correggere.
+5. **Strozzature:** la via più larga si stringe in media a 10,6 m (minimo 4 m). Sulle strade la mappa tattica
+   trova 1-2 strozzature, la più stretta in media di 12 m.
+6. **Terreno morto:** il 66 % della via è nascosto al difensore dell'uscita (dal 16 % al 94 %). Il rilievo e
+   gli edifici nascondono molto; mancano però posti di tiro preparati.
+7. **Posti alti:** sempre 5, perché la mappa tattica ne tiene al massimo 5 (`tac_overlooks`). In media 4
+   vedono un quarto della via.
+8. **Scafo nascosto:** 280 celle per il leggero, 357 per l'APC, 331 per l'MBT, con varianza enorme (da 1 a 1085).
+   L'APC, più alto, trova più posti: la metrica conta il cielo dello scafo visibile, non il suo volume.
+9. **Caposaldo: assente.** L'anello attorno all'uscita è raggiunto al 99 % (minimo 92 %), cioè un solo arco
+   aperto tutto intorno. L'uscita non ha accessi da difendere. La fase 5 deve cambiarlo.
+10. **Piani alti:** 18 edifici a più piani per mappa in media (fino a 86 in città), nessun piano alto raggiungibile.
+11. **Varietà:** il 69-72 % delle celle da 8 m cambia classe fra due mappe dello stesso bioma (minimo 56 %).
+    La rotazione casuale della cornice basta a dare mappe diverse. La varietà delle parti (sempre le stesse
+    case e lo stesso forte) non si vede su questa griglia.
+12. **Tempo:** 163 ms in media, fino a 294 ms, per mappe da 192-224 m.
+14. **Posa:** 48 semi senza voxel sospesi. Il seme 1032 (città) ne ha 18 e il seme 1002 ne ha 6. Gli oggetti in
+    acqua sono 0,06 per mappa.
+
+### Sommario sui 50 semi
+
+| N. | Metrica | Media | Mediana | Min | Max |
+|---|---|---|---|---|---|
+| 1 | raggiunta a piedi (quota) | 1.00 | 1.00 | 1.00 | 1.00 |
+| 1 | raggiunta dallo scafo leggero (quota) | 1.00 | 1.00 | 1.00 | 1.00 |
+| 1 | via a piedi (m) | 185.45 | 183.04 | 145.49 | 261.21 |
+| 2 | celle di edifici in acqua | 0.00 | 0.00 | 0.00 | 0.00 |
+| 2 | fiumi | 0.62 | 1.00 | 0.00 | 1.00 |
+| 2 | guadi (punti sul fiume) | 0.86 | 1.00 | 0.00 | 2.00 |
+| 2 | celle di strada sotto l'acqua | 93.94 | 81.00 | 0.00 | 410.00 |
+| 2 | laghi | 1.14 | 0.00 | 0.00 | 3.00 |
+| 2 | stagni | 7.10 | 3.00 | 0.00 | 23.00 |
+| 3 | via con copertura a una mossa (quota) | 0.43 | 0.44 | 0.07 | 0.68 |
+| 3 | celle asciutte con copertura (quota) | 0.08 | 0.07 | 0.03 | 0.15 |
+| 4 | percorsi disgiunti per lo scafo | 6.00 | 6.00 | 4.00 | 8.00 |
+| 5 | strozzatura della via più larga (m) | 10.59 | 11.31 | 4.00 | 18.14 |
+| 5 | strozzature sulle strade (tacmap) | 1.86 | 2.00 | 1.00 | 2.00 |
+| 5 | strozzatura più stretta sulle strade (m) | 11.82 | 12.00 | 7.00 | 21.00 |
+| 6 | terreno morto sulla via (quota) | 0.66 | 0.71 | 0.16 | 0.94 |
+| 7 | posti alti (tacmap) | 5.00 | 5.00 | 5.00 | 5.00 |
+| 7 | posti alti che vedono la via | 3.96 | 4.00 | 2.00 | 5.00 |
+| 8 | celle scafo nascosto, light | 279.26 | 270.00 | 1.00 | 834.00 |
+| 8 | celle scafo nascosto, apc | 356.88 | 347.00 | 2.00 | 1085.00 |
+| 8 | celle scafo nascosto, mbt | 331.18 | 326.00 | 2.00 | 988.00 |
+| 9 | accessi al sito d'uscita (archi) | 1.00 | 1.00 | 1.00 | 1.00 |
+| 9 | anello del sito raggiunto (quota) | 0.99 | 1.00 | 0.92 | 1.00 |
+| 10 | edifici abitabili | 29.12 | 22.00 | 11.00 | 87.00 |
+| 10 | edifici a più piani | 18.14 | 7.00 | 2.00 | 86.00 |
+| 10 | piani alti raggiunti | 0.00 | 0.00 | 0.00 | 0.00 |
+| 12 | tempo di generazione (ms) | 162.93 | 168.28 | 120.82 | 293.53 |
+| 14 | voxel costruiti sospesi | 0.48 | 0.00 | 0.00 | 18.00 |
+| 14 | oggetti in acqua | 0.06 | 0.00 | 0.00 | 2.00 |
+
+| Bioma | Mappe | Varietà media | Min | Max |
+|---|---|---|---|---|
+| ash | 13 | 0.72 | 0.61 | 0.83 |
+| desert | 13 | 0.70 | 0.60 | 0.78 |
+| forest | 12 | 0.69 | 0.56 | 0.82 |
+| ice | 12 | 0.71 | 0.57 | 0.81 |
+
+Il dettaglio per seme è in fondo.
+
+## Che cosa guardare nelle fasi seguenti
+
+| Fase | Metriche che devono muoversi |
+|---|---|
+| 1. Acqua | 2 (più fiumi, con rami; guadi per scafo); 4 e 5 (l'acqua crea corridoi e strozzature) |
+| 2. Lotti | 14 (nessun edificio ne tocca un altro, nessun voxel sospeso); 3 (fasce di copertura) |
+| 3. Fusione | 11 (le parti variano, non solo la cornice) |
+| 4. Fazioni | 9 e 10 per fazione; avamposti 0-2 |
+| 5. Piani e caposaldi | 9 (2 o più accessi), 10 (piani alti raggiunti) |
+| 6. Punti annotati | 7 (posti alti dichiarati dalla mappa e usati dall'IA) |
+
+## Dettaglio per seme (valori di partenza)
+
+| Seme | Mappa | Lato | Piedi | Scafo | Via m | Cop. via | Disg. | Strozz. m | Morto | Alti/vedono | Scafo nasc. | Accessi | Edifici | ms | Sospesi |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1000 | bioma ash, city, creste e passi, mappa aperta | 192 | sì | sì | 161 | 0.41 | 7 | 4.8 | 0.77 | 5/2 | 119/162/147 | 1 | 55 | 189 | 0 |
+| 1001 | bioma desert, city, colline, mappa aperta | 192 | sì | sì | 191 | 0.41 | 5 | 13.3 | 0.79 | 5/3 | 95/136/119 | 1 | 55 | 202 | 0 |
+| 1002 | bioma forest, city, altipiani, mappa aperta | 192 | sì | sì | 183 | 0.57 | 6 | 8.5 | 0.86 | 5/4 | 136/169/156 | 1 | 42 | 190 | 6 |
+| 1003 | bioma ice, city, fiume largo, mappa aperta | 192 | sì | sì | 188 | 0.41 | 5 | 8.0 | 0.71 | 5/3 | 232/293/271 | 1 | 44 | 177 | 0 |
+| 1004 | bioma ash, rural, fiume largo, mappa valle tra pareti di roccia | 224 | sì | sì | 255 | 0.50 | 6 | 14.8 | 0.60 | 5/5 | 377/540/491 | 1 | 21 | 196 | 0 |
+| 1005 | bioma desert, rural, creste e passi, mappa valle tra pareti di roccia | 224 | sì | sì | 208 | 0.46 | 6 | 18.0 | 0.79 | 5/5 | 477/597/550 | 1 | 21 | 183 | 0 |
+| 1006 | bioma forest, rural, colline, mappa conca tra le montagne | 192 | sì | sì | 183 | 0.44 | 5 | 12.5 | 0.40 | 5/4 | 318/451/400 | 1 | 16 | 140 | 0 |
+| 1007 | bioma ice, rural, altipiani, mappa conca tra le montagne | 192 | sì | sì | 198 | 0.38 | 5 | 13.7 | 0.80 | 5/5 | 320/382/359 | 1 | 16 | 136 | 0 |
+| 1008 | bioma ash, villages, altipiani, mappa aperta | 192 | sì | sì | 187 | 0.48 | 5 | 8.0 | 0.80 | 5/4 | 218/270/256 | 1 | 26 | 138 | 0 |
+| 1009 | bioma desert, villages, fiume largo, mappa aperta | 192 | sì | sì | 147 | 0.49 | 7 | 8.0 | 0.51 | 5/5 | 260/340/300 | 1 | 24 | 147 | 0 |
+| 1010 | bioma forest, villages, creste e passi, mappa aperta | 192 | sì | sì | 170 | 0.37 | 6 | 9.7 | 0.82 | 5/4 | 220/243/234 | 1 | 21 | 134 | 0 |
+| 1011 | bioma ice, villages, colline, mappa aperta | 192 | sì | sì | 162 | 0.53 | 7 | 8.0 | 0.50 | 5/3 | 383/506/477 | 1 | 17 | 140 | 0 |
+| 1012 | bioma ash, wild, colline, mappa valle tra pareti di roccia | 224 | sì | sì | 213 | 0.40 | 7 | 18.1 | 0.68 | 5/2 | 421/554/515 | 1 | 19 | 191 | 0 |
+| 1013 | bioma desert, wild, altipiani, mappa valle tra pareti di roccia | 224 | sì | sì | 216 | 0.50 | 7 | 13.3 | 0.83 | 5/5 | 635/850/787 | 1 | 15 | 182 | 0 |
+| 1014 | bioma forest, wild, fiume largo, mappa conca tra le montagne | 192 | sì | sì | 166 | 0.29 | 6 | 8.0 | 0.32 | 5/5 | 463/559/528 | 1 | 15 | 127 | 0 |
+| 1015 | bioma ice, wild, creste e passi, mappa conca tra le montagne | 192 | sì | sì | 175 | 0.54 | 5 | 13.7 | 0.77 | 5/5 | 270/318/297 | 1 | 11 | 129 | 0 |
+| 1016 | bioma ash, city, creste e passi, mappa aperta | 192 | sì | sì | 214 | 0.38 | 5 | 8.0 | 0.74 | 5/4 | 111/133/125 | 1 | 67 | 188 | 0 |
+| 1017 | bioma desert, city, colline, mappa aperta | 192 | sì | sì | 168 | 0.64 | 6 | 4.0 | 0.78 | 5/2 | 47/55/53 | 1 | 46 | 181 | 0 |
+| 1018 | bioma forest, city, altipiani, mappa aperta | 192 | sì | sì | 151 | 0.38 | 6 | 12.0 | 0.75 | 5/4 | 273/380/340 | 1 | 46 | 177 | 0 |
+| 1019 | bioma ice, city, fiume largo, mappa aperta | 192 | sì | sì | 188 | 0.21 | 5 | 8.0 | 0.50 | 5/2 | 137/174/160 | 1 | 51 | 182 | 0 |
+| 1020 | bioma ash, rural, fiume largo, mappa valle tra pareti di roccia | 224 | sì | sì | 209 | 0.56 | 6 | 12.8 | 0.47 | 5/3 | 440/558/534 | 1 | 23 | 186 | 0 |
+| 1021 | bioma desert, rural, creste e passi, mappa valle tra pareti di roccia | 224 | sì | sì | 204 | 0.32 | 6 | 11.7 | 0.80 | 5/5 | 321/437/402 | 1 | 20 | 177 | 0 |
+| 1022 | bioma forest, rural, colline, mappa conca tra le montagne | 192 | sì | sì | 145 | 0.42 | 7 | 12.0 | 0.70 | 5/5 | 332/424/388 | 1 | 17 | 129 | 0 |
+| 1023 | bioma ice, rural, altipiani, mappa conca tra le montagne | 192 | sì | sì | 170 | 0.60 | 6 | 8.0 | 0.33 | 5/5 | 435/555/523 | 1 | 16 | 121 | 0 |
+| 1024 | bioma ash, villages, altipiani, mappa aperta | 192 | sì | sì | 185 | 0.57 | 5 | 14.8 | 0.52 | 5/2 | 258/347/326 | 1 | 24 | 128 | 0 |
+| 1025 | bioma desert, villages, fiume largo, mappa aperta | 192 | sì | sì | 162 | 0.51 | 4 | 8.0 | 0.68 | 5/3 | 175/220/204 | 1 | 24 | 127 | 0 |
+| 1026 | bioma forest, villages, creste e passi, mappa aperta | 192 | sì | sì | 147 | 0.60 | 7 | 8.0 | 0.77 | 5/5 | 154/186/180 | 1 | 28 | 134 | 0 |
+| 1027 | bioma ice, villages, colline, mappa aperta | 192 | sì | sì | 154 | 0.07 | 6 | 12.0 | 0.73 | 5/4 | 86/106/99 | 1 | 19 | 136 | 0 |
+| 1028 | bioma ash, wild, colline, mappa valle tra pareti di roccia | 224 | sì | sì | 259 | 0.67 | 7 | 13.3 | 0.88 | 5/4 | 78/98/89 | 1 | 17 | 164 | 0 |
+| 1029 | bioma desert, wild, altipiani, mappa valle tra pareti di roccia | 224 | sì | sì | 176 | 0.27 | 7 | 14.0 | 0.16 | 5/5 | 834/1085/988 | 1 | 17 | 166 | 0 |
+| 1030 | bioma forest, wild, fiume largo, mappa conca tra le montagne | 192 | sì | sì | 261 | 0.22 | 5 | 13.7 | 0.68 | 5/5 | 554/663/631 | 1 | 15 | 119 | 0 |
+| 1031 | bioma ice, wild, creste e passi, mappa conca tra le montagne | 192 | sì | sì | 166 | 0.21 | 5 | 8.5 | 0.71 | 5/5 | 195/240/227 | 1 | 14 | 151 | 0 |
+| 1032 | bioma ash, city, creste e passi, mappa aperta | 192 | sì | sì | 169 | 0.38 | 7 | 12.0 | 0.72 | 5/3 | 97/116/109 | 1 | 64 | 189 | 18 |
+| 1033 | bioma desert, city, colline, mappa aperta | 192 | sì | sì | 180 | 0.48 | 6 | 8.0 | 0.70 | 5/4 | 93/113/105 | 1 | 37 | 180 | 0 |
+| 1034 | bioma forest, city, altipiani, mappa aperta | 192 | sì | sì | 202 | 0.40 | 5 | 8.0 | 0.66 | 5/3 | 212/244/237 | 1 | 67 | 221 | 0 |
+| 1035 | bioma ice, city, fiume largo, mappa aperta | 192 | sì | sì | 192 | 0.08 | 5 | 9.7 | 0.82 | 5/5 | 1/2/2 | 1 | 35 | 180 | 0 |
+| 1036 | bioma ash, rural, fiume largo, mappa valle tra pareti di roccia | 224 | sì | sì | 223 | 0.50 | 7 | 11.3 | 0.94 | 5/5 | 220/275/262 | 1 | 22 | 202 | 0 |
+| 1037 | bioma desert, rural, creste e passi, mappa valle tra pareti di roccia | 224 | sì | sì | 202 | 0.54 | 8 | 14.5 | 0.74 | 5/5 | 541/670/624 | 1 | 22 | 176 | 0 |
+| 1038 | bioma forest, rural, colline, mappa conca tra le montagne | 192 | sì | sì | 161 | 0.42 | 7 | 5.7 | 0.49 | 5/4 | 386/466/439 | 1 | 17 | 134 | 0 |
+| 1039 | bioma ice, rural, altipiani, mappa conca tra le montagne | 192 | sì | sì | 189 | 0.49 | 5 | 16.0 | 0.77 | 5/5 | 310/349/331 | 1 | 16 | 131 | 0 |
+| 1040 | bioma ash, villages, altipiani, mappa aperta | 192 | sì | sì | 152 | 0.57 | 7 | 7.7 | 0.24 | 5/3 | 313/421/386 | 1 | 30 | 138 | 0 |
+| 1041 | bioma desert, villages, fiume largo, mappa aperta | 192 | sì | sì | 178 | 0.36 | 6 | 4.0 | 0.85 | 5/5 | 218/312/284 | 1 | 28 | 142 | 0 |
+| 1042 | bioma forest, villages, creste e passi, mappa aperta | 192 | sì | sì | 171 | 0.68 | 6 | 11.3 | 0.79 | 5/3 | 314/384/364 | 1 | 22 | 126 | 0 |
+| 1043 | bioma ice, villages, colline, mappa aperta | 192 | sì | sì | 153 | 0.63 | 7 | 12.0 | 0.56 | 5/5 | 399/499/461 | 1 | 21 | 137 | 0 |
+| 1044 | bioma ash, wild, colline, mappa valle tra pareti di roccia | 224 | sì | sì | 187 | 0.30 | 7 | 12.0 | 0.37 | 5/4 | 227/292/262 | 1 | 23 | 180 | 0 |
+| 1045 | bioma desert, wild, altipiani, mappa valle tra pareti di roccia | 224 | sì | sì | 214 | 0.39 | 7 | 12.0 | 0.49 | 5/4 | 433/611/542 | 1 | 16 | 172 | 0 |
+| 1046 | bioma forest, wild, fiume largo, mappa conca tra le montagne | 192 | sì | sì | 250 | 0.47 | 4 | 6.0 | 0.79 | 5/4 | 423/527/499 | 1 | 16 | 126 | 0 |
+| 1047 | bioma ice, wild, creste e passi, mappa conca tra le montagne | 192 | sì | sì | 182 | 0.46 | 6 | 14.5 | 0.50 | 5/5 | 282/368/346 | 1 | 16 | 120 | 0 |
+| 1048 | bioma ash, city, creste e passi, mappa aperta | 192 | sì | sì | 157 | 0.22 | 6 | 9.7 | 0.64 | 5/2 | 59/80/74 | 1 | 87 | 194 | 0 |
+| 1049 | bioma desert, city, colline, mappa aperta | 192 | sì | sì | 147 | 0.43 | 6 | 6.0 | 0.64 | 5/2 | 61/84/76 | 1 | 55 | 187 | 0 |
+

@@ -1,11 +1,12 @@
 //! The map's sites (porting phase 9c; js/world.js `wgSites`, `buildOutpost`, `buildCamp`, `buildFortress` and
 //! js/settle.js `siteBest`, `campScore`, `outpostScore`, `riseAt`, `offWay` @35266ce): the start and the exit (or the
-//! Horde's fortress) on the frame's diagonal, two friendly outposts along the way near water, the raider camps on the
-//! high ground that looks down on the way through; each pad flattened into the relief before the hollows fill and the
-//! columns are written. Then their buildings: an outpost's three ruined houses, a camp's raider house, the fortress's
-//! four blocks round its yard.
+//! Horde's fortress) on the frame's diagonal, the friendly outposts along the way near water (two on a map with no
+//! sector; a campaign sector sets its own count), the raider camps on the high ground that looks down on the way
+//! through; each pad flattened into the relief before the hollows fill and the columns are written. Then their
+//! buildings: an outpost's three ruined houses, a camp's raider house, the fortress's four blocks round its yard.
 //!
-//! Left out: the camps' lookout towers and the outposts' garage.
+//! A camp's lookout is the campaign's (crate::campaign::sector, a post 3 m east and 7 m north of the camp); the
+//! outposts' garage is not built.
 // The JS's 6.28 and 3.14 are its own values, not TAU and PI: the same numbers make the same maps.
 #![allow(clippy::approx_constant)]
 

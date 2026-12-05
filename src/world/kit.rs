@@ -12,9 +12,10 @@
 //! - the layouts: open land with huts, farms, villages, the ruined city; lone ruins, an industrial zone, rock
 //!   outcrops, wrecks.
 //!
-//! Left out until their phase or their system: the roads (9d: the petrol station by the main road, the hedgehogs and
-//! the power poles along the roads, the dirt tracks), the props (lamps, barrels, signs, wells' buckets), the wires
-//! (a line drawn between supports), the faction's settlement (the campaign's).
+//! [`build_layout`] adds, for every layout, the faction's settlement ([`super::settlements`]), the petrol station by
+//! the main road, the hedgehogs and the power poles along the roads, the wires between the poles and the pylons, and
+//! the props (lamps, barrels, signs, wells). The roads themselves are [`super::roads`]'s; there are no dirt tracks
+//! off the one chain of roads (map redesign: design/map-quality.md).
 // The JS's 6.28 and 3.14 are its own values, not TAU and PI: the same numbers make the same maps.
 #![allow(clippy::approx_constant)]
 

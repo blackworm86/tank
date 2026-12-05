@@ -1,0 +1,970 @@
+//! The map's tactical quality, measured (phase 0 of the map redesign, design/map-quality.md): what a generated map
+//! offers the player, as numbers, so a change to the generator can be told better or worse.
+//!
+//! The metrics, by the report's numbers:
+//! 1. **reach**: a way on foot and a way for the hull from the start to the exit (flood fill on the paths' grid);
+//! 2. **clean water**: no building stands in water; the rivers, their fords and the lakes counted;
+//! 3. **cover on the way**: the share of the way on foot with a cell of cover within one move;
+//! 4. **disjoint routes**: how many routes for the hull share no ground (maximum flow on a coarse grid);
+//! 5. **chokepoints**: the narrowest the widest way for the hull gets, and the tactical map's chokepoints;
+//! 6. **dead ground**: the share of the way on foot the defender at the exit does not see;
+//! 7. **high ground**: the tactical map's overlooks, and those that see a share of the way;
+//! 8. **hull down**: per hull, the cells where its hull is hidden from the defender and its gun is not;
+//! 9. **stronghold**: the ways into the exit's site, the ground round it cut into arcs;
+//! 10. **upper floors**: the buildings with more than one storey, and how many of their upper floors are reached;
+//! 11. **variety**: the occupancy of the map on a coarse grid, compared between seeds ([`variety`]);
+//! 12. **time**: the generation's milliseconds;
+//! 13. **squad coverage**: not measured here (it needs the jobs' points on the next maps);
+//! 14. **valid layout**: built voxels hanging in the air ([`floating`]), props standing in water.
+//!
+//! The thresholds are not here: phase 0 measures, phase 8 sets them from playtests. The rules of the measure (how far
+//! a move is, the defender's eye, the coarse grid) are `[quality]` in config/game.toml. A pure function of the map,
+//! its land and the rules: nothing here changes the game.
+//!
+//! The hull's ground is an approximation of the drive (src/systems/tank.rs `fits`): a cell stops it when its water is
+//! as deep as the hull's limit or a neighbour's top steps more than its step; its centre keeps half its width from
+//! those cells.
+
+use std::collections::VecDeque;
+
+use bevy::math::{IVec2, Vec2};
+use serde::Deserialize;
+
+use super::{
+    MapLand, VoxelMap,
+    brickmap::VoxelKind,
+    plot::{Building, SiteKind},
+    tacmap::{self, TacInput, TacRules},
+};
+use crate::systems::pathing::{NavGrid, PathCfg};
+
+/// How the quality is measured, `[quality]` in config/game.toml.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct QualityCfg {
+    /// One move of a squad, metres: a cell of the way has cover when a covered cell lies this near.
+    pub move_m: f32,
+    /// The side of the coarse grid's cells for the occupancy, metres.
+    pub coarse_m: usize,
+    /// The side of the cells of the grid the disjoint routes are counted on, metres (a route is that wide at least).
+    pub routes_m: usize,
+    /// A coarse cell is open to the hull when this share of its cells is.
+    pub coarse_open: f32,
+    /// The routes start and end in the coarse cells this near the start and the exit, metres.
+    pub ends_m: f32,
+    /// The defender's eye over his ground, metres.
+    pub eye_m: f32,
+    /// A man on the way is seen when this much of him over the ground is (dead ground hides lower), metres.
+    pub target_m: f32,
+    /// The farthest the defender and the overlooks see, metres.
+    pub view_m: f32,
+    /// An overlook "sees the way" when it sees this share of the way on foot.
+    pub high_see: f32,
+    /// Hull down: the hull's lowest part the defender must not see, metres over the ground.
+    pub hull_low_m: f32,
+    /// Hull down: the band of distances from the defender where the cells are counted, metres.
+    pub hull_d_min_m: f32,
+    /// See `hull_d_min_m`.
+    pub hull_d_max_m: f32,
+    /// The ring round the exit's site where its ways in are counted: this far past the site's pad, metres.
+    pub ring_m: f32,
+    /// An arc of the ring narrower than this is no way in, metres.
+    pub ring_min_m: f32,
+    /// A coarse cell is high ground when its mean height is above this share of the dry land's heights.
+    pub high_q: f32,
+}
+
+/// A hull the map is measured for: its name, how tall its hull is, and how it drives (the tank's `[tank]` rules).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Hull {
+    /// Its id (apc, light, mbt).
+    pub id: String,
+    /// The top of its hull over the ground, metres (`armour.<id>.hull_height_m`).
+    pub height_m: f32,
+    /// The highest step its footprint takes from one cell to the next, metres.
+    pub step_m: f32,
+    /// Water this deep or deeper stops it, metres.
+    pub deep_m: f32,
+    /// Half its width: a hull's centre keeps this far from anything that stops it, metres.
+    pub half_width_m: f32,
+}
+
+/// What a map offers, by the metrics of the module's header.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Quality {
+    /// The map's seed.
+    pub seed: u32,
+    /// What the map is (biome, layout, geographies, shape).
+    pub spec: String,
+    /// The biome's id (`-` on the test map): the variety is measured within a biome.
+    pub biome: String,
+    /// The map's side, metres.
+    pub side_m: usize,
+    /// 1. The exit is reached on foot from the start.
+    pub reach_foot: bool,
+    /// 1. The exit is reached by the hull (the first of the hulls measured) from the start.
+    pub reach_hull: bool,
+    /// 1. The way on foot, metres (0 when there is none).
+    pub route_m: f32,
+    /// 2. Cells of buildings with water over their ground.
+    pub built_wet: usize,
+    /// 2. Rivers on the map.
+    pub rivers: usize,
+    /// 2. Fords: the river's points.
+    pub fords: usize,
+    /// 2. The road's cells under water.
+    pub ford_cells: u32,
+    /// 2. Lakes.
+    pub lakes: usize,
+    /// 2. Ponds the hollows filled.
+    pub ponds: usize,
+    /// 3. The share of the way on foot with cover within one move.
+    pub cover_way: f32,
+    /// 3. The share of the dry cells with cover beside them.
+    pub cover_all: f32,
+    /// 4. Routes for the hull from the start to the exit that share no coarse cell.
+    pub disjoint: u32,
+    /// 5. The narrowest the widest way for the hull gets, metres across (0 when there is none).
+    pub bottleneck_m: f32,
+    /// 5. The tactical map's chokepoints on the roads.
+    pub chokes: usize,
+    /// 5. The narrowest of them, metres (0 with none).
+    pub choke_min_m: f32,
+    /// 6. The share of the way on foot the defender at the exit does not see.
+    pub dead_ground: f32,
+    /// 7. The tactical map's overlooks.
+    pub overlooks: usize,
+    /// 7. Those that see `high_see` of the way on foot.
+    pub overlooks_seeing: usize,
+    /// 8. Per hull, its id and the cells (2 m apart) where it is hull down to the defender.
+    pub hull_down: Vec<(String, usize)>,
+    /// 9. The ways into the exit's site: the arcs of the ring round it a man reaches from the start (1 all round).
+    pub site_ways: usize,
+    /// 9. The share of that ring a man reaches.
+    pub site_open: f32,
+    /// 10. The buildings soldiers enter.
+    pub buildings: usize,
+    /// 10. Those with more than one storey.
+    pub upper_buildings: usize,
+    /// 10. Their upper floors a soldier reaches (none yet: no stairs, phase 5).
+    pub upper_reached: usize,
+    /// 11. The occupancy on the coarse grid: [`OCC_PLAIN`] and the others, `x + side z`.
+    pub occ: Vec<u8>,
+    /// 11. See `occ`.
+    pub occ_side: usize,
+    /// 12. Milliseconds the generation took.
+    pub gen_ms: f64,
+    /// 14. Built voxels no path of built voxels holds to the ground.
+    pub floating: usize,
+    /// 14. Props standing in water deeper than a ford.
+    pub props_wet: usize,
+}
+
+/// Occupancy classes of a coarse cell ([`Quality::occ`]).
+pub const OCC_PLAIN: u8 = 0;
+/// See [`OCC_PLAIN`].
+pub const OCC_WATER: u8 = 1;
+/// See [`OCC_PLAIN`].
+pub const OCC_BUILT: u8 = 2;
+/// See [`OCC_PLAIN`].
+pub const OCC_TREES: u8 = 3;
+/// See [`OCC_PLAIN`].
+pub const OCC_ROAD: u8 = 4;
+/// See [`OCC_PLAIN`].
+pub const OCC_HIGH: u8 = 5;
+
+const N8: [IVec2; 8] = [
+    IVec2::new(1, 0),
+    IVec2::new(-1, 0),
+    IVec2::new(0, 1),
+    IVec2::new(0, -1),
+    IVec2::new(1, 1),
+    IVec2::new(1, -1),
+    IVec2::new(-1, 1),
+    IVec2::new(-1, -1),
+];
+
+/// The grid the measure walks: the paths' grid and what each cell is to a man.
+struct Ground<'a> {
+    g: &'a NavGrid,
+    p: &'a PathCfg,
+    n: usize,
+}
+
+impl Ground<'_> {
+    fn inside(&self, c: IVec2) -> bool {
+        c.x >= 0 && c.y >= 0 && (c.x as usize) < self.n && (c.y as usize) < self.n
+    }
+    fn i(&self, c: IVec2) -> usize {
+        c.x as usize + self.n * c.y as usize
+    }
+    fn c(&self, i: usize) -> IVec2 {
+        IVec2::new((i % self.n) as i32, (i / self.n) as i32)
+    }
+    /// A man steps from `a` to its neighbour `b` (the pather's rule, corners not cut).
+    fn foot_step(&self, a: IVec2, b: IVec2) -> bool {
+        let ok = |a: IVec2, b: IVec2| {
+            self.inside(b) && self.g.standable(b, self.p) && {
+                let dh = self.g.top[self.i(b)] - self.g.top[self.i(a)];
+                dh <= self.p.max_step_m && -dh <= self.p.max_drop_m
+            }
+        };
+        let d = b - a;
+        ok(a, b) && (d.x == 0 || d.y == 0 || (ok(a, a + IVec2::new(d.x, 0)) && ok(a, a + IVec2::new(0, d.y))))
+    }
+    /// Breadth-first from `from` over the cells `step` links: each cell's steps from it (`u32::MAX` not reached).
+    fn flood(&self, from: IVec2, step: impl Fn(IVec2, IVec2) -> bool) -> Vec<u32> {
+        let mut d = vec![u32::MAX; self.n * self.n];
+        let mut q = VecDeque::new();
+        if self.inside(from) {
+            d[self.i(from)] = 0;
+            q.push_back(from);
+        }
+        while let Some(a) = q.pop_front() {
+            let da = d[self.i(a)];
+            for o in N8 {
+                let b = a + o;
+                if self.inside(b) && d[self.i(b)] == u32::MAX && step(a, b) {
+                    d[self.i(b)] = da + 1;
+                    q.push_back(b);
+                }
+            }
+        }
+        d
+    }
+    /// Whether an eye `ha` metres over the top of cell `a` sees the point `hb` metres over the top of cell `b`: the
+    /// tops between them stay under the line.
+    fn sees(&self, a: IVec2, ha: f32, b: IVec2, hb: f32) -> bool {
+        let ya = self.g.top[self.i(a)] + ha;
+        let yb = self.g.top[self.i(b)] + hb;
+        let d = (b - a).as_vec2();
+        let steps = (d.length() * 2.0).ceil() as i32;
+        for s in 1..steps {
+            let t = s as f32 / steps as f32;
+            let c = (a.as_vec2() + Vec2::splat(0.5) + d * t).floor().as_ivec2();
+            if c == a || c == b {
+                continue;
+            }
+            if self.g.top[self.i(c)] > ya + (yb - ya) * t {
+                return false;
+            }
+        }
+        true
+    }
+}
+
+/// The cells of a shortest way down the steps of `d` to `to` (from where `d` is 0), `to` first; empty if not reached.
+fn way_back(gr: &Ground, d: &[u32], to: IVec2) -> Vec<IVec2> {
+    if !gr.inside(to) || d[gr.i(to)] == u32::MAX {
+        return Vec::new();
+    }
+    let mut out = vec![to];
+    let mut c = to;
+    while d[gr.i(c)] > 0 {
+        let here = d[gr.i(c)];
+        let Some(next) = N8.iter().map(|o| c + *o).find(|q| gr.inside(*q) && d[gr.i(*q)] == here - 1) else { break };
+        c = next;
+        out.push(c);
+    }
+    out
+}
+
+/// Each cell's distance in cells to the nearest cell `blocked` marks (two-pass chamfer, 1 and the square root of 2).
+fn clearance(n: usize, blocked: &[bool]) -> Vec<f32> {
+    let big = (2 * n) as f32;
+    let mut d: Vec<f32> = blocked.iter().map(|&b| if b { 0.0 } else { big }).collect();
+    let r2 = std::f32::consts::SQRT_2;
+    for z in 0..n {
+        for x in 0..n {
+            let i = x + n * z;
+            let mut v = d[i];
+            if x > 0 {
+                v = v.min(d[i - 1] + 1.0);
+            }
+            if z > 0 {
+                v = v.min(d[i - n] + 1.0);
+                if x > 0 {
+                    v = v.min(d[i - n - 1] + r2);
+                }
+                if x + 1 < n {
+                    v = v.min(d[i - n + 1] + r2);
+                }
+            }
+            d[i] = v;
+        }
+    }
+    for z in (0..n).rev() {
+        for x in (0..n).rev() {
+            let i = x + n * z;
+            let mut v = d[i];
+            if x + 1 < n {
+                v = v.min(d[i + 1] + 1.0);
+            }
+            if z + 1 < n {
+                v = v.min(d[i + n] + 1.0);
+                if x + 1 < n {
+                    v = v.min(d[i + n + 1] + r2);
+                }
+                if x > 0 {
+                    v = v.min(d[i + n - 1] + r2);
+                }
+            }
+            d[i] = v;
+        }
+    }
+    d
+}
+
+/// The cells where a hull's centre stands (see the module's header), and each cell's clearance, metres.
+fn hull_cells(gr: &Ground, h: &Hull) -> (Vec<bool>, Vec<f32>) {
+    let n = gr.n;
+    let blocked: Vec<bool> = (0..n * n)
+        .map(|i| {
+            let c = gr.c(i);
+            let top = gr.g.top[i];
+            gr.g.water[i] >= h.deep_m
+                || N8[..4].iter().any(|o| {
+                    let q = c + *o;
+                    gr.inside(q) && (gr.g.top[gr.i(q)] - top).abs() > h.step_m
+                })
+        })
+        .collect();
+    let cl: Vec<f32> = clearance(n, &blocked).into_iter().map(|d| d * gr.g.cell_m).collect();
+    let ok = cl.iter().map(|&d| d >= h.half_width_m).collect();
+    (ok, cl)
+}
+
+/// The widest way from `a` to `b` over the cells `ok`: the clearance of its narrowest cell, metres (a maximin path,
+/// the widest cells taken first). 0 when `b` is not reached.
+fn widest_way(gr: &Ground, ok: &[bool], cl: &[f32], a: IVec2, b: IVec2) -> f32 {
+    use std::{cmp::Ordering, collections::BinaryHeap};
+    #[derive(PartialEq)]
+    struct W(f32, usize);
+    impl Eq for W {}
+    impl PartialOrd for W {
+        fn partial_cmp(&self, o: &Self) -> Option<Ordering> {
+            Some(self.cmp(o))
+        }
+    }
+    impl Ord for W {
+        fn cmp(&self, o: &Self) -> Ordering {
+            self.0.total_cmp(&o.0)
+        }
+    }
+    if !gr.inside(a) || !gr.inside(b) || !ok[gr.i(a)] || !ok[gr.i(b)] {
+        return 0.0;
+    }
+    let mut best = vec![-1.0f32; gr.n * gr.n];
+    let mut heap = BinaryHeap::new();
+    best[gr.i(a)] = cl[gr.i(a)];
+    heap.push(W(cl[gr.i(a)], gr.i(a)));
+    while let Some(W(w, i)) = heap.pop() {
+        if i == gr.i(b) {
+            return w;
+        }
+        if w < best[i] {
+            continue;
+        }
+        let c = gr.c(i);
+        for o in N8 {
+            let q = c + o;
+            if !gr.inside(q) || !ok[gr.i(q)] {
+                continue;
+            }
+            let nw = w.min(cl[gr.i(q)]);
+            if nw > best[gr.i(q)] {
+                best[gr.i(q)] = nw;
+                heap.push(W(nw, gr.i(q)));
+            }
+        }
+    }
+    0.0
+}
+
+/// Routes from the coarse cells `src` to `dst` that share no other coarse cell (node-disjoint, unit capacities), at
+/// most `cap`, on an `m` x `m` grid. `open[k]` says a coarse cell is open, `link(a, b)` that two 4-way neighbours are
+/// linked.
+fn disjoint_routes(m: usize, open: &[bool], link: impl Fn(usize, usize) -> bool, src: &[usize], dst: &[usize], cap: u32) -> u32 {
+    // node k: in 2k, out 2k + 1; the source 2 m², the sink 2 m² + 1
+    let nn = 2 * m * m + 2;
+    let (s, t) = (2 * m * m, 2 * m * m + 1);
+    let mut adj: Vec<Vec<usize>> = vec![Vec::new(); nn];
+    let mut to: Vec<usize> = Vec::new();
+    let mut capv: Vec<i32> = Vec::new();
+    let mut add = |a: usize, b: usize, c: i32| {
+        adj[a].push(to.len());
+        to.push(b);
+        capv.push(c);
+        adj[b].push(to.len());
+        to.push(a);
+        capv.push(0);
+    };
+    let inf = 1 << 20;
+    let is_end = |k: usize| src.contains(&k) || dst.contains(&k);
+    for k in 0..m * m {
+        if !open[k] {
+            continue;
+        }
+        add(2 * k, 2 * k + 1, if is_end(k) { inf } else { 1 });
+        let (x, z) = (k % m, k / m);
+        let mut nb = Vec::new();
+        if x + 1 < m {
+            nb.push(k + 1);
+        }
+        if z + 1 < m {
+            nb.push(k + m);
+        }
+        for q in nb {
+            if open[q] && link(k, q) {
+                add(2 * k + 1, 2 * q, inf);
+                add(2 * q + 1, 2 * k, inf);
+            }
+        }
+    }
+    for &k in src.iter().filter(|k| open[**k]) {
+        add(s, 2 * k, inf);
+    }
+    for &k in dst.iter().filter(|k| open[**k]) {
+        add(2 * k + 1, t, inf);
+    }
+    let mut flow = 0;
+    while flow < cap {
+        let mut prev = vec![usize::MAX; nn];
+        prev[s] = usize::MAX - 1;
+        let mut q = VecDeque::from([s]);
+        while let Some(a) = q.pop_front() {
+            if a == t {
+                break;
+            }
+            for &e in &adj[a] {
+                if capv[e] > 0 && prev[to[e]] == usize::MAX {
+                    prev[to[e]] = e;
+                    q.push_back(to[e]);
+                }
+            }
+        }
+        if prev[t] == usize::MAX {
+            break;
+        }
+        let mut v = t;
+        while v != s {
+            let e = prev[v];
+            capv[e] -= 1;
+            capv[e ^ 1] += 1;
+            v = to[e ^ 1];
+        }
+        flow += 1;
+    }
+    flow
+}
+
+/// Built voxels of the box `lo`-`hi` (one voxel wider) that no path of built voxels links to a natural voxel or to
+/// the box's sides (where they may lean on a neighbour outside).
+pub fn floating(m: &VoxelMap, lo: [i32; 3], hi: [i32; 3]) -> usize {
+    let w = &m.world;
+    let [nx, ny, nz] = w.dims();
+    let lo = [(lo[0] - 1).max(0), (lo[1] - 1).max(0), (lo[2] - 1).max(0)];
+    let hi = [(hi[0] + 1).min(nx as i32), (hi[1] + 1).min(ny as i32), (hi[2] + 1).min(nz as i32)];
+    if (0..3).any(|k| hi[k] <= lo[k]) {
+        return 0;
+    }
+    let s = [(hi[0] - lo[0]) as usize, (hi[1] - lo[1]) as usize, (hi[2] - lo[2]) as usize];
+    let idx = |x: i32, y: i32, z: i32| (x - lo[0]) as usize + s[0] * ((z - lo[2]) as usize + s[2] * (y - lo[1]) as usize);
+    let built = |x: i32, y: i32, z: i32| w.kind(w.get(x, y, z).0) == VoxelKind::Built;
+    let mut seen = vec![false; s[0] * s[1] * s[2]];
+    let mut q = VecDeque::new();
+    for y in lo[1]..hi[1] {
+        for z in lo[2]..hi[2] {
+            for x in lo[0]..hi[0] {
+                if !built(x, y, z) {
+                    continue;
+                }
+                let side = x == lo[0] || x == hi[0] - 1 || z == lo[2] || z == hi[2] - 1;
+                let ground = [(0, -1, 0), (1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1), (0, 1, 0)]
+                    .iter()
+                    .any(|&(dx, dy, dz)| w.kind(w.get(x + dx, y + dy, z + dz).0) == VoxelKind::Natural);
+                if side || ground || y == 0 {
+                    seen[idx(x, y, z)] = true;
+                    q.push_back((x, y, z));
+                }
+            }
+        }
+    }
+    while let Some((x, y, z)) = q.pop_front() {
+        for (dx, dy, dz) in [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)] {
+            let (a, b, c) = (x + dx, y + dy, z + dz);
+            if a < lo[0] || b < lo[1] || c < lo[2] || a >= hi[0] || b >= hi[1] || c >= hi[2] {
+                continue;
+            }
+            let i = idx(a, b, c);
+            if !seen[i] && built(a, b, c) {
+                seen[i] = true;
+                q.push_back((a, b, c));
+            }
+        }
+    }
+    let mut n = 0;
+    for y in lo[1]..hi[1] {
+        for z in lo[2]..hi[2] {
+            for x in lo[0]..hi[0] {
+                if built(x, y, z) && !seen[idx(x, y, z)] {
+                    n += 1;
+                }
+            }
+        }
+    }
+    n
+}
+
+/// 1 on the cells of the 1 m grid (`n` a side) the buildings stand on.
+pub fn building_mask(n: usize, bld: &[Building]) -> Vec<u8> {
+    let mut m = vec![0u8; n * n];
+    for b in bld {
+        for z in b.z0.max(0)..(b.z0 + b.d).min(n as i32) {
+            for x in b.x0.max(0)..(b.x0 + b.w).min(n as i32) {
+                m[x as usize + n * z as usize] = 1;
+            }
+        }
+    }
+    m
+}
+
+/// 1 on the given cells of the 1 m grid (`n` a side), the ones off it left out.
+pub fn cell_mask(n: usize, cells: &[[i32; 2]]) -> Vec<u8> {
+    let mut m = vec![0u8; n * n];
+    for &[x, z] in cells {
+        if (0..n as i32).contains(&x) && (0..n as i32).contains(&z) {
+            m[x as usize + n * z as usize] = 1;
+        }
+    }
+    m
+}
+
+/// Measures a generated map. The first of `hulls` is the one whose reach and routes are measured; all of them for
+/// hull down. `tac` is the tactical map's rules (`[world] tac_*`). A map with no start or no exit site (the test map)
+/// measures as not reached.
+pub fn measure(map: &VoxelMap, land: &MapLand, path: &PathCfg, q: &QualityCfg, hulls: &[Hull], tac: &TacRules) -> Quality {
+    let g = NavGrid::from_map(map, path);
+    let n = g.n[0].min(g.n[1]);
+    let gr = Ground { g: &g, p: path, n };
+    let cell = g.cell_m;
+    let site = |k: &[SiteKind]| land.sites.iter().find(|s| k.contains(&s.kind)).copied();
+    let start = site(&[SiteKind::Start]);
+    let exit = site(&[SiteKind::Exit, SiteKind::Fortress]);
+    let to_cell = |x: i32, z: i32| IVec2::new(((x as f32 + 0.5) / cell) as i32, ((z as f32 + 0.5) / cell) as i32);
+    let near_standable = |c: IVec2| g.nearest_standable(c, 6, path).unwrap_or(c);
+    let (sc, ec) = match (start, exit) {
+        (Some(s), Some(e)) => (Some(near_standable(to_cell(s.x, s.z))), Some(near_standable(to_cell(e.x, e.z)))),
+        _ => (None, None),
+    };
+    let none = || vec![u32::MAX; n * n];
+    // 1. on foot
+    let foot = sc.map_or_else(none, |s| gr.flood(s, |a, b| gr.foot_step(a, b)));
+    let way = ec.map(|e| way_back(&gr, &foot, e)).unwrap_or_default();
+    let reach_foot = !way.is_empty();
+    let route_m = way.windows(2).map(|w| (w[1] - w[0]).as_vec2().length() * cell).sum();
+    // 1. by the hull
+    let first = hulls.first();
+    let (hok, hcl) = first.map_or_else(|| (vec![false; n * n], vec![0.0; n * n]), |h| hull_cells(&gr, h));
+    let hull_at = |c: IVec2| {
+        // the hull's centre nearest the site (a pad's middle may hold a building or a ring of posts)
+        let mut best: Option<(i32, IVec2)> = None;
+        for dz in -12..=12 {
+            for dx in -12..=12 {
+                let p = c + IVec2::new(dx, dz);
+                if gr.inside(p) && hok[gr.i(p)] && best.is_none_or(|(d, _)| dx * dx + dz * dz < d) {
+                    best = Some((dx * dx + dz * dz, p));
+                }
+            }
+        }
+        best.map(|b| b.1)
+    };
+    let (hs, he) = (sc.and_then(hull_at), ec.and_then(hull_at));
+    let hull_d = match (first, hs) {
+        (Some(h), Some(s)) => gr.flood(s, |a, b| hok[gr.i(b)] && (g.top[gr.i(b)] - g.top[gr.i(a)]).abs() <= h.step_m),
+        _ => none(),
+    };
+    let reach_hull = he.is_some_and(|e| hull_d[gr.i(e)] != u32::MAX);
+    // 2. water
+    let ln = land.land.n;
+    let bld = building_mask(ln, &land.buildings);
+    let wet = |i: usize| land.land.wt[i] > land.land.hf[i] + 0.05;
+    let built_wet = (0..ln * ln).filter(|&i| bld[i] != 0 && wet(i)).count();
+    // 3. cover
+    let covered: Vec<bool> = (0..n * n).map(|i| g.standable(gr.c(i), path) && g.cover_at(gr.c(i), None, path) > 0).collect();
+    let dry = (0..n * n).filter(|&i| g.standable(gr.c(i), path)).count().max(1);
+    let cover_all = covered.iter().filter(|c| **c).count() as f32 / dry as f32;
+    let to_cover = clearance(n, &covered);
+    let cover_way = if way.is_empty() { 0.0 } else { way.iter().filter(|c| to_cover[gr.i(**c)] * cell <= q.move_m).count() as f32 / way.len() as f32 };
+    // 4. disjoint routes for the hull, on the coarse grid
+    let k = (q.routes_m as f32 / cell).round().max(1.0) as usize;
+    let m = n.div_ceil(k);
+    let coarse = |c: IVec2| (c.x as usize / k) + m * (c.y as usize / k);
+    let (mut open_n, mut all_n) = (vec![0usize; m * m], vec![0usize; m * m]);
+    for i in 0..n * n {
+        let kk = coarse(gr.c(i));
+        all_n[kk] += 1;
+        open_n[kk] += usize::from(hok[i] && hull_d[i] != u32::MAX);
+    }
+    let open: Vec<bool> = (0..m * m).map(|kk| open_n[kk] > 0 && open_n[kk] as f32 >= all_n[kk] as f32 * q.coarse_open).collect();
+    let link = |a: usize, b: usize| {
+        // a hull cell of one beside a hull cell of the other, across their shared side
+        let (ax, az, bx, bz) = (a % m, a / m, b % m, b / m);
+        if ax != bx {
+            let x0 = ax.max(bx) * k;
+            x0 < n && (az * k..((az + 1) * k).min(n)).any(|z| hok[x0 - 1 + n * z] && hok[x0 + n * z])
+        } else {
+            let z0 = az.max(bz) * k;
+            z0 < n && (ax * k..((ax + 1) * k).min(n)).any(|x| hok[x + n * (z0 - 1)] && hok[x + n * z0])
+        }
+    };
+    let ends = |c: Option<IVec2>| -> Vec<usize> {
+        let Some(c) = c else { return Vec::new() };
+        let r = (q.ends_m / (k as f32 * cell)).ceil() as i32;
+        let cc = c / k as i32;
+        let mut v = Vec::new();
+        for dz in -r..=r {
+            for dx in -r..=r {
+                let p = cc + IVec2::new(dx, dz);
+                if p.x >= 0 && p.y >= 0 && (p.x as usize) < m && (p.y as usize) < m {
+                    v.push(p.x as usize + m * p.y as usize);
+                }
+            }
+        }
+        v
+    };
+    let disjoint = if reach_hull { disjoint_routes(m, &open, link, &ends(hs), &ends(he), 8) } else { 0 };
+    // 5. chokepoints
+    let bottleneck_m = match (hs, he) {
+        (Some(a), Some(b)) if reach_hull => 2.0 * widest_way(&gr, &hok, &hcl, a, b),
+        _ => 0.0,
+    };
+    let trees = cell_mask(ln, &land.trees);
+    let camps: Vec<([f32; 2], f32)> = land.sites.iter().filter(|s| s.kind == SiteKind::Camp).map(|s| ([s.x as f32, s.z as f32], 10.0)).collect();
+    let pt = |s: Option<super::plot::Site>| s.map_or([0.0, 0.0], |s| [s.x as f32 + 0.5, s.z as f32 + 0.5]);
+    let tinp = TacInput { n: ln, hf: &land.land.hf, wt: &land.land.wt, bld: &bld, trees: &trees, road: &land.roads.mask, road_paths: &land.roads.paths, start: pt(start), exit: pt(exit), camps: &camps, tier: 1 };
+    let tmap = tacmap::build(&tinp, tac, map.seed);
+    let choke_min_m = tmap.chokes.iter().map(|c| c[2]).fold(f32::INFINITY, f32::min);
+    // 6. dead ground
+    let view_c = q.view_m / cell;
+    let dead_ground = match ec {
+        Some(e) if !way.is_empty() => {
+            way.iter().filter(|c| (**c - e).as_vec2().length() > view_c || !gr.sees(e, q.eye_m, **c, q.target_m)).count() as f32 / way.len() as f32
+        }
+        _ => 0.0,
+    };
+    // 7. high ground
+    let overlooks_seeing = tmap
+        .overlooks
+        .iter()
+        .filter(|o| {
+            let c = IVec2::new((o.x / cell) as i32, (o.z / cell) as i32);
+            !way.is_empty()
+                && gr.inside(c)
+                && way.iter().filter(|w| (**w - c).as_vec2().length() <= view_c && gr.sees(c, q.eye_m, **w, q.target_m)).count() as f32
+                    >= q.high_see * way.len() as f32
+        })
+        .count();
+    // 8. hull down to the defender at the exit
+    let hull_down = hulls
+        .iter()
+        .map(|h| {
+            let Some(e) = ec else { return (h.id.clone(), 0) };
+            let (ok, _) = hull_cells(&gr, h);
+            let (dmin, dmax) = (q.hull_d_min_m / cell, q.hull_d_max_m / cell);
+            let mut cnt = 0;
+            for z in (0..n).step_by(2) {
+                for x in (0..n).step_by(2) {
+                    let c = IVec2::new(x as i32, z as i32);
+                    let d = (c - e).as_vec2().length();
+                    if d >= dmin && d <= dmax && ok[gr.i(c)] && !gr.sees(e, q.eye_m, c, q.hull_low_m) && gr.sees(e, q.eye_m, c, h.height_m) {
+                        cnt += 1;
+                    }
+                }
+            }
+            (h.id.clone(), cnt)
+        })
+        .collect();
+    // 9. the ways into the exit's site: arcs of the ring round it reached on foot
+    let (site_ways, site_open) = match (exit, ec) {
+        (Some(s), Some(e)) => {
+            let r = (s.pad_r() as f32 + q.ring_m) / cell;
+            let steps = (std::f32::consts::TAU * r).ceil().max(8.0) as usize;
+            let on: Vec<bool> = (0..steps)
+                .map(|j| {
+                    let a = j as f32 / steps as f32 * std::f32::consts::TAU;
+                    let c = (e.as_vec2() + Vec2::splat(0.5) + Vec2::from_angle(a) * r).floor().as_ivec2();
+                    gr.inside(c) && foot[gr.i(c)] != u32::MAX
+                })
+                .collect();
+            let min_len = (q.ring_min_m / cell).ceil() as usize;
+            let open = on.iter().filter(|o| **o).count() as f32 / steps as f32;
+            let ways = match on.iter().position(|o| !*o) {
+                None => 1,
+                Some(gap) => {
+                    // the arcs, counted from a gap so none is cut in two
+                    let (mut arcs, mut run) = (0, 0);
+                    for j in 1..=steps {
+                        if on[(gap + j) % steps] {
+                            run += 1;
+                        } else {
+                            arcs += usize::from(run >= min_len);
+                            run = 0;
+                        }
+                    }
+                    arcs
+                }
+            };
+            (ways, open)
+        }
+        _ => (0, 0.0),
+    };
+    // 11. occupancy
+    let cm = q.coarse_m.max(1);
+    let om = ln.div_ceil(cm);
+    let mut dryh: Vec<f32> = (0..ln * ln).filter(|&i| !wet(i)).map(|i| land.land.hf[i]).collect();
+    dryh.sort_by(f32::total_cmp);
+    let high = dryh.get(((dryh.len() as f32 * q.high_q) as usize).min(dryh.len().saturating_sub(1))).copied().unwrap_or(f32::MAX);
+    let mut occ = vec![OCC_PLAIN; om * om];
+    for cz in 0..om {
+        for cx in 0..om {
+            let (mut c, mut w, mut b, mut t, mut r, mut h) = (0.0f32, 0.0, 0.0, 0.0, 0.0, 0.0);
+            for z in cz * cm..((cz + 1) * cm).min(ln) {
+                for x in cx * cm..((cx + 1) * cm).min(ln) {
+                    let i = x + ln * z;
+                    c += 1.0;
+                    w += f32::from(u8::from(wet(i)));
+                    b += f32::from(bld[i]);
+                    t += f32::from(trees[i]);
+                    r += f32::from(u8::from(land.roads.mask[i] != 0));
+                    h += land.land.hf[i];
+                }
+            }
+            occ[cx + om * cz] = if w >= 0.5 * c {
+                OCC_WATER
+            } else if b >= 0.12 * c {
+                OCC_BUILT
+            } else if r >= 0.15 * c {
+                OCC_ROAD
+            } else if t >= 2.0 {
+                OCC_TREES
+            } else if h / c >= high {
+                OCC_HIGH
+            } else {
+                OCC_PLAIN
+            };
+        }
+    }
+    // 14. valid layout
+    let floating_n = map.zones.iter().map(|z| floating(map, z.lo, z.hi)).sum();
+    let props_wet = land.props.iter().filter(|p| map.ground_at(p.at[0] as f32, p.at[2] as f32).is_some_and(|s| s.water_m > path.ford_m)).count();
+    Quality {
+        seed: map.seed,
+        spec: land.land.spec.line(),
+        biome: land.land.spec.biome.as_ref().map_or_else(|| "-".to_owned(), |b| b.id.clone()),
+        side_m: ln,
+        reach_foot,
+        reach_hull,
+        route_m,
+        built_wet,
+        rivers: usize::from(!land.land.river.is_empty()),
+        fords: land.land.fords.len(),
+        ford_cells: land.roads.ford_cells,
+        lakes: land.land.lakes.len(),
+        ponds: land.basins.ponds as usize,
+        cover_way,
+        cover_all,
+        disjoint,
+        bottleneck_m,
+        chokes: tmap.chokes.len(),
+        choke_min_m: if choke_min_m.is_finite() { choke_min_m } else { 0.0 },
+        dead_ground,
+        overlooks: tmap.overlooks.len(),
+        overlooks_seeing,
+        hull_down,
+        site_ways,
+        site_open,
+        buildings: land.buildings.len(),
+        upper_buildings: land.buildings.iter().filter(|b| b.floors > 1).count(),
+        upper_reached: 0,
+        occ,
+        occ_side: om,
+        gen_ms: map.gen_ms,
+        floating: floating_n,
+        props_wet,
+    }
+}
+
+/// Metric 11, how different two maps are: the share of the coarse cells whose class differs (0 the same, 1 all different),
+/// on the part both maps cover.
+pub fn variety(a: &Quality, b: &Quality) -> f32 {
+    let s = a.occ_side.min(b.occ_side);
+    if s == 0 {
+        return 0.0;
+    }
+    let diff = (0..s * s).filter(|&i| a.occ[i % s + a.occ_side * (i / s)] != b.occ[i % s + b.occ_side * (i / s)]).count();
+    diff as f32 / (s * s) as f32
+}
+
+/// The hulls to measure, light first (the command tank's own), from `armour.<id>.hull_height_m` in the data and the
+/// drive's `[tank]` rules (one ford limit for all of them until phase 1 gives each hull its own).
+pub fn hulls(cfg: &crate::config::GameConfig, content: &crate::content::data::Content) -> Vec<Hull> {
+    ["light", "apc", "mbt"]
+        .iter()
+        .filter_map(|id| {
+            let h = content.entry("armour", id)?.num("hull_height_m")? as f32;
+            Some(Hull { id: (*id).to_owned(), height_m: h, step_m: cfg.tank.step_max_m, deep_m: cfg.tank.deep_water_m, half_width_m: cfg.tank.half_width_m })
+        })
+        .collect()
+}
+
+/// The map of the `k`-th sample of a report: biomes, layouts, geographies and shapes in turn, a campaign sector's
+/// sites (1-3 camps, 0-3 wrecks, the factions in turn and one sector in six with none), so a few dozen samples cover
+/// every kind of map. Its seed is `1000 + k`.
+pub fn sample(m: &super::geography::MapCfg, factions: &[String], k: u32) -> (u32, super::geography::MapPick) {
+    use super::geography::{MapPick, SectorSites};
+    let ku = k as usize;
+    let biome = &m.biome[ku % m.biome.len().max(1)].id;
+    let layout = &m.layout[(ku / m.biome.len().max(1)) % m.layout.len().max(1)].id;
+    let geo = ["ridges", "river", "plateau", "hills"][(ku * 3 + ku / 4) % 4];
+    let shape = ["open", "open", "valley", "basin"][(ku / 2) % 4];
+    let mut pick = MapPick::from_ids(Some(biome), Some(layout), Some(geo), Some(shape), None).expect("the sample's ids are the data's");
+    pick.camps = Some(1 + k % 3);
+    let faction = (ku % 6 != 5 && !factions.is_empty()).then(|| factions[ku % factions.len()].clone());
+    pick.sector = Some(SectorSites { outposts: 0, wrecks: k % 4, patrol_k: 0.7, fin: false, faction, ruins: false });
+    (1000 + k, pick)
+}
+
+/// The report of a set of measures, in Markdown (Italian, as the project's reports): the summary of each metric over
+/// the maps, the variety within each biome, then one row per map.
+pub fn report(qs: &[Quality]) -> String {
+    use std::fmt::Write;
+    let n = qs.len().max(1) as f64;
+    let stat = |f: &dyn Fn(&Quality) -> f64| {
+        let v: Vec<f64> = qs.iter().map(f).collect();
+        let mean = v.iter().sum::<f64>() / n;
+        let lo = v.iter().copied().fold(f64::INFINITY, f64::min);
+        let hi = v.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        let mut s = v.clone();
+        s.sort_by(f64::total_cmp);
+        let med = s.get(s.len() / 2).copied().unwrap_or(0.0);
+        (mean, med, lo, hi)
+    };
+    let mut o = String::new();
+    let _ = writeln!(o, "| N. | Metrica | Media | Mediana | Min | Max |");
+    let _ = writeln!(o, "|---|---|---|---|---|---|");
+    let mut row = |num: &str, name: &str, f: &dyn Fn(&Quality) -> f64| {
+        let (a, b, c, d) = stat(f);
+        let _ = writeln!(o, "| {num} | {name} | {a:.2} | {b:.2} | {c:.2} | {d:.2} |");
+    };
+    row("1", "raggiunta a piedi (quota)", &|q| f64::from(u8::from(q.reach_foot)));
+    row("1", "raggiunta dallo scafo leggero (quota)", &|q| f64::from(u8::from(q.reach_hull)));
+    row("1", "via a piedi (m)", &|q| f64::from(q.route_m));
+    row("2", "celle di edifici in acqua", &|q| q.built_wet as f64);
+    row("2", "fiumi", &|q| q.rivers as f64);
+    row("2", "guadi (punti sul fiume)", &|q| q.fords as f64);
+    row("2", "celle di strada sotto l'acqua", &|q| f64::from(q.ford_cells));
+    row("2", "laghi", &|q| q.lakes as f64);
+    row("2", "stagni", &|q| q.ponds as f64);
+    row("3", "via con copertura a una mossa (quota)", &|q| f64::from(q.cover_way));
+    row("3", "celle asciutte con copertura (quota)", &|q| f64::from(q.cover_all));
+    row("4", "percorsi disgiunti per lo scafo", &|q| f64::from(q.disjoint));
+    row("5", "strozzatura della via più larga (m)", &|q| f64::from(q.bottleneck_m));
+    row("5", "strozzature sulle strade (tacmap)", &|q| q.chokes as f64);
+    row("5", "strozzatura più stretta sulle strade (m)", &|q| f64::from(q.choke_min_m));
+    row("6", "terreno morto sulla via (quota)", &|q| f64::from(q.dead_ground));
+    row("7", "posti alti (tacmap)", &|q| q.overlooks as f64);
+    row("7", "posti alti che vedono la via", &|q| q.overlooks_seeing as f64);
+    let ids: Vec<String> = qs.first().map(|q| q.hull_down.iter().map(|h| h.0.clone()).collect()).unwrap_or_default();
+    for (j, id) in ids.iter().enumerate() {
+        row("8", &format!("celle scafo nascosto, {id}"), &|q| q.hull_down.get(j).map_or(0.0, |h| h.1 as f64));
+    }
+    row("9", "accessi al sito d'uscita (archi)", &|q| q.site_ways as f64);
+    row("9", "anello del sito raggiunto (quota)", &|q| f64::from(q.site_open));
+    row("10", "edifici abitabili", &|q| q.buildings as f64);
+    row("10", "edifici a più piani", &|q| q.upper_buildings as f64);
+    row("10", "piani alti raggiunti", &|q| q.upper_reached as f64);
+    row("12", "tempo di generazione (ms)", &|q| q.gen_ms);
+    row("14", "voxel costruiti sospesi", &|q| q.floating as f64);
+    row("14", "oggetti in acqua", &|q| q.props_wet as f64);
+    let _ = writeln!(o, "\n**11. Varietà** (quota di celle da {} m di classe diversa, media sulle coppie dello stesso bioma):\n", qs.first().map_or(0, |q| q.side_m / q.occ_side.max(1)));
+    let _ = writeln!(o, "| Bioma | Mappe | Varietà media | Min | Max |");
+    let _ = writeln!(o, "|---|---|---|---|---|");
+    let mut biomes: Vec<&str> = qs.iter().map(|q| q.biome.as_str()).collect();
+    biomes.sort_unstable();
+    biomes.dedup();
+    for b in biomes {
+        let of: Vec<&Quality> = qs.iter().filter(|q| q.biome == b).collect();
+        let mut v = Vec::new();
+        for i in 0..of.len() {
+            for j in i + 1..of.len() {
+                v.push(variety(of[i], of[j]));
+            }
+        }
+        if v.is_empty() {
+            let _ = writeln!(o, "| {b} | {} | - | - | - |", of.len());
+            continue;
+        }
+        let mean = v.iter().sum::<f32>() / v.len() as f32;
+        let lo = v.iter().copied().fold(f32::INFINITY, f32::min);
+        let hi = v.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+        let _ = writeln!(o, "| {b} | {} | {mean:.2} | {lo:.2} | {hi:.2} |", of.len());
+    }
+    let _ = writeln!(o, "\n**Per mappa**\n");
+    let _ = writeln!(o, "| Seme | Mappa | Lato | Piedi | Scafo | Via m | Cop. via | Disg. | Strozz. m | Morto | Alti/vedono | Scafo nasc. | Accessi | Edifici | ms | Sospesi |");
+    let _ = writeln!(o, "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
+    for q in qs {
+        let hd: Vec<String> = q.hull_down.iter().map(|h| h.1.to_string()).collect();
+        let _ = writeln!(
+            o,
+            "| {} | {} | {} | {} | {} | {:.0} | {:.2} | {} | {:.1} | {:.2} | {}/{} | {} | {} | {} | {:.0} | {} |",
+            q.seed,
+            q.spec,
+            q.side_m,
+            if q.reach_foot { "sì" } else { "**no**" },
+            if q.reach_hull { "sì" } else { "**no**" },
+            q.route_m,
+            q.cover_way,
+            q.disjoint,
+            q.bottleneck_m,
+            q.dead_ground,
+            q.overlooks,
+            q.overlooks_seeing,
+            hd.join("/"),
+            q.site_ways,
+            q.buildings,
+            q.gen_ms,
+            q.floating
+        );
+    }
+    o
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clearance_counts_cells_to_the_nearest_blocked_one() {
+        // a 5x5 grid blocked in its middle
+        let mut b = vec![false; 25];
+        b[12] = true;
+        let d = clearance(5, &b);
+        assert_eq!(d[12], 0.0);
+        assert_eq!(d[13], 1.0);
+        assert!((d[18] - std::f32::consts::SQRT_2).abs() < 1e-5);
+        assert_eq!(d[14], 2.0);
+    }
+
+    #[test]
+    fn two_corridors_make_two_disjoint_routes_and_one_makes_one() {
+        // a 5x5 coarse grid: from the left column to the right one, two rows open (1 and 3), then one (2)
+        let m = 5;
+        let src: Vec<usize> = (0..m).map(|z| m * z).collect();
+        let dst: Vec<usize> = (0..m).map(|z| m - 1 + m * z).collect();
+        let two: Vec<bool> = (0..m * m).map(|k| k % m == 0 || k % m == m - 1 || k / m == 1 || k / m == 3).collect();
+        assert_eq!(disjoint_routes(m, &two, |_, _| true, &src, &dst, 8), 2);
+        let one: Vec<bool> = (0..m * m).map(|k| k % m == 0 || k % m == m - 1 || k / m == 2).collect();
+        assert_eq!(disjoint_routes(m, &one, |_, _| true, &src, &dst, 8), 1);
+    }
+}
