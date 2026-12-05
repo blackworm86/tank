@@ -15,7 +15,10 @@
 //! 11. **variety**: the occupancy of the map on a coarse grid, compared between seeds ([`variety`]);
 //! 12. **time**: the generation's milliseconds;
 //! 13. **squad coverage**: not measured here (it needs the jobs' points on the next maps);
-//! 14. **valid layout**: built voxels hanging in the air ([`floating`]), props standing in water.
+//! 14. **valid layout**: built voxels hanging in the air ([`floating`]), props standing in water;
+//! 15. **nature curved**: the natural slopes facing the grid's axes ([`straightness`]).
+//!
+//! The terrain rules' checks (design/terrain-rules.md T11) are [`super::checks`]: their rows close the report.
 //!
 //! The thresholds are not here: phase 0 measures, phase 8 sets them from playtests. The rules of the measure (how far
 //! a move is, the defender's eye, the coarse grid) are `[quality]` in config/game.toml. A pure function of the map,
@@ -78,6 +81,31 @@ pub struct QualityCfg {
     pub axis_tol_deg: f32,
     /// ... the heights blurred this many metres each side first.
     pub blur_m: f32,
+    /// T11 (src/world/checks.rs): a declared crossing within this many metres of a stretch of road under water stands
+    /// on its axis (design/terrain-rules.md T5).
+    pub axis_m: f32,
+    /// A through road carries a bridge when it crosses within this many degrees of its axis (P4).
+    pub axis_deg: f32,
+    /// A place is on the road network when a road comes within its pad and this many metres.
+    pub reach_m: f32,
+    /// A road end this near a bridgehead or a ford touches it from the side, metres past the deck's half width.
+    pub touch_m: f32,
+    /// The roads' grades are measured over this many metres of road.
+    pub grade_base_m: f32,
+    /// The steepest the trunk (the main road) climbs (T4, to try).
+    pub grade_trunk: f32,
+    /// The steepest the other roads climb (T4, the secondary roads', to try).
+    pub grade_branch: f32,
+    /// Above this the stretches are to be short (T4).
+    pub grade_short: f32,
+    /// A bank: the natural dry cells this near the declared water, metres ...
+    pub bank_m: f32,
+    /// ... and their steepest grade (T3, 10-20 % to try).
+    pub bank_max: f32,
+    /// A closed hollow counts where the flood fills it deeper than this, metres ...
+    pub pit_m: f32,
+    /// ... over at least this many cells.
+    pub pit_cells: usize,
 }
 
 /// A hull the map is measured for: its name, how tall its hull is, and how it drives (the tank's `[tank]` rules).
@@ -183,6 +211,8 @@ pub struct Quality {
     pub axis_slope: f32,
     /// ... and the share facing an axis or a diagonal (with no grid: `4 tol / 90`).
     pub axis_diag: f32,
+    /// The terrain rules' checks (T11, src/world/checks.rs).
+    pub checks: super::checks::Checks,
 }
 
 /// Occupancy classes of a coarse cell ([`Quality::occ`]).
@@ -903,6 +933,7 @@ pub fn measure(map: &VoxelMap, land: &MapLand, path: &PathCfg, q: &QualityCfg, h
     // 14. valid layout
     let floating_n = map.zones.iter().map(|z| floating(map, z.lo, z.hi)).sum();
     let straight = straightness(land, q, &natural(land));
+    let checks = super::checks::run(land, q);
     let props_wet = land.props.iter().filter(|p| map.ground_at(p.at[0] as f32, p.at[2] as f32).is_some_and(|s| s.water_m > path.ford_m)).count();
     Quality {
         seed: map.seed,
@@ -949,6 +980,7 @@ pub fn measure(map: &VoxelMap, land: &MapLand, path: &PathCfg, q: &QualityCfg, h
         props_wet,
         axis_slope: straight.0,
         axis_diag: straight.1,
+        checks,
     }
 }
 
@@ -1058,6 +1090,48 @@ pub fn report(qs: &[Quality]) -> String {
     row("14", "oggetti in acqua", &|q| q.props_wet as f64);
     row("15", "pendii naturali in asse (quota; senza griglia 0,17)", &|q| f64::from(q.axis_slope));
     row("15", "pendii naturali in asse o a 45° (quota; senza griglia 0,33)", &|q| f64::from(q.axis_diag));
+    row("T5", "tratti di strada in acqua", &|q| q.checks.wet_stretches as f64);
+    row("T5", "... sotto un ponte", &|q| q.checks.wet_bridged as f64);
+    row("T5", "... con un guado dichiarato sull'asse", &|q| q.checks.wet_declared as f64);
+    row("T5", "... con il solo guado scavato dalla strada", &|q| q.checks.wet_bare as f64);
+    row("T5", "celle di quei tratti", &|q| q.checks.wet_bare_cells as f64);
+    row("T5", "tratti del tronco in acqua senza ponte", &|q| q.checks.trunk_unbridged as f64);
+    row("T4", "strade che finiscono nel nulla", &|q| q.checks.dead_ends as f64);
+    row("T4", "luoghi da raggiungere", &|q| q.checks.dests as f64);
+    row("T4", "... fuori dalla rete della partenza", &|q| q.checks.dests_off as f64);
+    row("T4", "metri del tronco sopra la sua pendenza", &|q| f64::from(q.checks.steep_trunk_m));
+    row("T4", "metri delle altre strade sopra la loro", &|q| f64::from(q.checks.steep_branch_m));
+    row("T4", "pendenza massima del tronco", &|q| f64::from(q.checks.grade_max[0]));
+    row("T4", "pendenza massima delle altre strade", &|q| f64::from(q.checks.grade_max[1]));
+    row("T4", "tratto più lungo sopra il 6 % (m)", &|q| f64::from(q.checks.over_short_m));
+    row("T5", "ponti", &|q| q.checks.bridges as f64);
+    row("T5", "... fuori dall'asse di una strada", &|q| q.checks.bridges_off_axis as f64);
+    row("T5", "capi di strada laterali a un ponte", &|q| q.checks.bridge_side_ends as f64);
+    row("T5", "capi di strada laterali a un guado", &|q| q.checks.ford_side_ends as f64);
+    row("T3", "celle di riva naturale", &|q| q.checks.bank_cells as f64);
+    row("T3", "... sopra il tetto di pendenza (quota)", &|q| if q.checks.bank_cells == 0 { 0.0 } else { q.checks.bank_steep as f64 / q.checks.bank_cells as f64 });
+    row("T3", "pendenza delle rive, 95° percentile", &|q| f64::from(q.checks.bank_p95));
+    row("T1", "conche chiuse non dichiarate", &|q| q.checks.pits as f64);
+    row("T1", "celle delle conche", &|q| q.checks.pit_cells as f64);
+    row("T1", "conca più profonda (m)", &|q| f64::from(q.checks.pit_max_m));
+    for (j, by) in super::checks::PIT_BY.iter().enumerate() {
+        row("T1", &format!("conche vicino a: {by}"), &|q| q.checks.pits_by[j] as f64);
+    }
+    let _ = writeln!(o, "\n**T11. Mappe con almeno un'osservazione** (il tasso di scarto se la soglia fosse zero):\n");
+    let _ = writeln!(o, "| Verifica | Mappe | Quota |");
+    let _ = writeln!(o, "|---|---|---|");
+    for (j, name) in super::checks::FLAGS.iter().enumerate() {
+        let k = qs.iter().filter(|q| q.checks.flags()[j]).count();
+        let _ = writeln!(o, "| {name} | {k} | {:.2} |", k as f64 / n);
+    }
+    let any = qs.iter().filter(|q| q.checks.flags().iter().any(|f| *f)).count();
+    let _ = writeln!(o, "| **almeno una** | {any} | {:.2} |", any as f64 / n);
+    let _ = writeln!(o, "\n**T2. L'acqua delle mappe** (i tipi di mappa non ci sono ancora):\n");
+    let _ = writeln!(o, "| Acqua | Mappe |");
+    let _ = writeln!(o, "|---|---|");
+    for w in ["fiume", "laghi", "ruscelli", "nessuna"] {
+        let _ = writeln!(o, "| {w} | {} |", qs.iter().filter(|q| q.checks.water == w).count());
+    }
     let _ = writeln!(o, "\n**11. Varietà** (quota di celle da {} m di classe diversa, media sulle coppie dello stesso bioma):\n", qs.first().map_or(0, |q| q.side_m / q.occ_side.max(1)));
     let _ = writeln!(o, "| Bioma | Mappe | Varietà media | Min | Max |");
     let _ = writeln!(o, "|---|---|---|---|---|");
@@ -1080,6 +1154,43 @@ pub fn report(qs: &[Quality]) -> String {
         let lo = v.iter().copied().fold(f32::INFINITY, f32::min);
         let hi = v.iter().copied().fold(f32::NEG_INFINITY, f32::max);
         let _ = writeln!(o, "| {b} | {} | {mean:.2} | {lo:.2} | {hi:.2} |", of.len());
+    }
+    let _ = writeln!(o, "\n**T11 per mappa** (dove: la prima cella di ogni osservazione, x,z in metri)\n");
+    let _ = writeln!(o, "| Seme | Mappa | Acqua | In acqua nudi | Tronco senza ponte | Monconi | Luoghi fuori | Ripido tronco/altre m | Ponti fuori asse | Laterali ai ponti | Rive ripide | Conche | Dove |");
+    let _ = writeln!(o, "|---|---|---|---|---|---|---|---|---|---|---|---|---|");
+    for q in qs {
+        let c = &q.checks;
+        let at = |v: &[[i32; 2]]| v.iter().take(4).map(|p| format!("{},{}", p[0], p[1])).collect::<Vec<_>>().join(" ");
+        let mut dove = Vec::new();
+        if !c.wet_bare_at.is_empty() {
+            dove.push(format!("acqua {}", at(&c.wet_bare_at)));
+        }
+        if !c.dead_end_at.is_empty() {
+            dove.push(format!("monconi {}", at(&c.dead_end_at)));
+        }
+        if !c.pit_at.is_empty() {
+            dove.push(format!("conche {}", at(&c.pit_at)));
+        }
+        let _ = writeln!(
+            o,
+            "| {} | {} | {} | {} | {} | {} | {}/{} | {:.0}/{:.0} | {}/{} | {} | {:.2} | {} | {} |",
+            q.seed,
+            q.spec,
+            c.water,
+            c.wet_bare,
+            c.trunk_unbridged,
+            c.dead_ends,
+            c.dests_off,
+            c.dests,
+            c.steep_trunk_m,
+            c.steep_branch_m,
+            c.bridges_off_axis,
+            c.bridges,
+            c.bridge_side_ends,
+            if c.bank_cells == 0 { 0.0 } else { c.bank_steep as f32 / c.bank_cells as f32 },
+            c.pits,
+            dove.join("; ")
+        );
     }
     let _ = writeln!(o, "\n**Per mappa**\n");
     let _ = writeln!(o, "| Seme | Mappa | Lato | Piedi | Scafo | Via m | Cop. via | Disg. | Strozz. m | Morto | Alti/vedono | Scafo nasc. | Accessi | Edifici | In acqua | Affl./attrav. | ms | Sospesi |");

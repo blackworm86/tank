@@ -28,6 +28,8 @@ pub struct Roads {
     pub main: Vec<[i32; 2]>,
     /// Road cells under water: the fords.
     pub ford_cells: u32,
+    /// The roads laid after the chain, each one's cells from its start: a bridge's road back to the chain (B8 v2).
+    pub branches: Vec<Vec<[i32; 2]>>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
