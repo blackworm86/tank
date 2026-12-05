@@ -649,6 +649,86 @@ Il set T12 della fase 3 è in `production/qa/evidence/t12-fase3-s{1,2,3}-*.png`,
 - s1 (valle con fiume) tiene tre stagni dichiarati;
 - s3 (senza acqua) non ha più conche nella terra; la piazzola quadrata in basso a sinistra è delle fasi 8-9.
 
+## Regole del territorio v3, fase 4: l'acqua (6 dicembre 2026)
+
+T3, fase 4: il fiume, i ruscelli e i canali si tagliano nella terra come profili, con rive dolci.
+
+Che cosa è cambiato (`src/world/relief.rs`, `src/world/hydro.rs`, `src/world/drain.rs`, `src/world/kit.rs`; i numeri
+in `data/base/rules/world.toml`):
+- **Il fiume si taglia per ultimo.** Prima le pareti di roccia e le terrazze coprivano le sue estremità: il fiume di
+  s1 nasceva e moriva nella mappa. Ora (`river_t3`) si taglia dopo pareti e terrazze, quindi entra da un bordo ed
+  esce da un altro.
+- **Il livello del fiume** scende dal capo più alto all'altro e non risale mai:
+  - parte dalla terra più bassa lungo l'alveo e la sua piana, meno `river_freeboard` = 0,8 m;
+  - un test lo lega su 4 semi.
+- **Il profilo (T3).** Ogni cella prende la più bassa tra la sua terra e il profilo:
+  - un alveo parabolico, largo `river_half` = 4,2 m per lato (più `river_wide` = 3,2 m sul fiume largo) e profondo
+    `river_depth` = 2,6 m;
+  - una riva bassa di `river_shore` = 3 m;
+  - una piana di `river_floodplain` = 6 m, alta `river_floodplain_h` = 0,4 m sull'acqua;
+  - la riva vera a `stream_bank_slope` = 15 % per `bank_run` = 8 m, con un inizio morbido;
+  - infine un raccordo smoothstep alla terra naturale, a `bank_side` = 0,6 m a metro in media.
+
+  Il raccordo è lungo quanto la terra sopra la riva richiede, e la sua lunghezza oscilla di `bank_side_vary` = 0,45
+  lungo la riva: la cima della sponda segue il terreno, mai un piano parallelo al corso. Prima c'era un cono a 0,6
+  costante, e su una mappa di colline una faccia sola correva dritta per tutta la mappa.
+- **I ruscelli** hanno lo stesso profilo, senza piana.
+- **I guadi del fiume** sono fasce di circa 10 m lungo il corso, con bordi irregolari e il fondo a
+  `river_ford_depth` = 0,7 m. Prima erano dischi.
+- **I canali** («pianura con canali», T2) sono opere, quindi geometrici:
+  - un canale maestro attraversa la via, `canal_branches` = 2 rami ne partono a squadra, ad almeno `canal_clear` =
+    35 m;
+  - l'acqua sta a un solo livello, `canal_bank_h` = 0,8 m sotto la terra più bassa lungo la rete;
+  - il fondo è piatto e c'è un'alzaia di `canal_berm` = 3 m;
+  - i muri di cemento (`kit::canal_walls`, «muro del canale») sono alti `canal_wall` = 0,5 m e si rompono come le
+    altre opere;
+  - la verifica T2 li chiama «canali».
+
+  Le chiuse non ci sono.
+- **Le gole delle conche profonde (correzione del coordinatore).** Erano a 45°, cioè di nuovo un piccolo canyon. Ora
+  sono trattate come ruscelli:
+  - il corso segue la via d'uscita del flood, smussato e mosso in meandri;
+  - i fianchi salgono al massimo a `drain_notch_side` = 15 %, il tetto delle rive;
+  - per stare nel tetto la conca si riempie più in basso, `drain_breach` = 1,5 m sotto il labbro (prima 3 m).
+- **Le opere vicino all'acqua.** Un avamposto si mette dove la sua strada può scendere all'acqua accanto al passo
+  delle strade (M4b, 1 m ogni 2 celle). Prima una piazzola 4 m sopra un guado a 4 celle lasciava un gradino di 2 m
+  nella strada.
+
+T11 sui 50 semi, fase 3 → fase 4:
+
+| Verifica | Fase 3 | Fase 4 |
+|---|---|---|
+| rive sopra il tetto di pendenza (quota) | 0,54 | 0,20 |
+| pendenza delle rive, 95° percentile | 1,03 | 0,50 |
+| conche chiuse non dichiarate (celle) | 6,2 (1100) | 4,7 (507) |
+| ... vicino a: natura | 1,7 | 0,8 |
+| conca più profonda (m) | 3,3 | 2,0 |
+| stagni / laghi | 2,5 / 0,38 | 1,8 / 0,38 |
+| tipi con acqua: plain_canals con acqua | 0 di 5 | 5 di 5 (canali) |
+| celle di strada sotto l'acqua | 69,5 | 95,6 |
+| tronco in acqua senza ponte (mappe) | 0,58 (28) | 0,84 (36) |
+| ponti | 0,52 | 0,48 |
+| strade che finiscono nel nulla (mappe) | 26 | 24 |
+| raggiunta a piedi e da ogni scafo | 1,00 | 1,00 |
+| voxel costruiti sospesi | 0,86 | 1,12 |
+| scarpate a piombo | 0,04 | 0,03 |
+
+Che cosa dicono:
+- **Le rive** sono più che dimezzate sopra il tetto. Le ripide che restano stanno dove una parete di valle o una
+  terrazza arriva all'acqua, e sui ruscelli delle colline.
+- **Più strada in acqua e più tronco senza ponte.** Il fiume ora attraversa tutta la mappa, quindi la strada lo
+  incontra più spesso, e un ponte si trova in metà delle mappe di valle. Sono delle fasi 5-7 (strade come grafo,
+  guadi solo sul loro asse, ponti). Lì sta anche l'imbuto dove la strada scende in acqua: la rampa della strada è al
+  50 % con le spalle a 1:1, ed è della fase 6.
+- **Le conche** scendono ancora, perché le gole basse ne aprono di più.
+
+Il set T12 della fase 4 è in `production/qa/evidence/t12-fase4-s{1,2,3}-*.png`, con gli stessi comandi:
+- **s1:** il fiume entra dal bordo sinistro ed esce dal destro, con la piana e le rive basse; il ponte sta sulla
+  strada.
+- **s2:** l'attraversamento mostra le rive larghe e il taglio della rampa del ponte nella riva (fasi 6-7).
+- **Una pianura con canali** (foresta, villaggi, seme 4) è in `t12-fase4-canali-{alto,attraversamento}.png`: canali
+  diritti, acqua piatta, muri sulle due sponde, salvo dove passa una strada.
+
 ## Dettaglio per seme (valori di partenza)
 
 | Seme | Mappa | Lato | Piedi | Scafo | Via m | Cop. via | Disg. | Strozz. m | Morto | Alti/vedono | Scafo nasc. | Accessi | Edifici | ms | Sospesi |

@@ -210,6 +210,7 @@ mod tests {
             ns: 1,
             wlake: vec![0; N * N],
             wall: vec![0.0; N * N],
+            canals: Vec::new(),
             spec: MapSpec::test(),
             frame: Frame::new(N, 0.0),
         }

@@ -397,6 +397,7 @@ pub fn generate(cfg: &GameConfig, pack: &GisPack, seed: u32, stage: &mut dyn FnM
     land.crossings.clear();
     land.terrace_th.clear();
     land.wall = vec![0.0; n * n];
+    land.canals.clear();
     apply_water(&mut land.hf, &mut land.wt, &pack.water, g.water_depth_m as f32);
     let wl = cfg.relief.water_level_m;
     // phase 9c: the game's own sites, placed and built on the real ground

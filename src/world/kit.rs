@@ -629,6 +629,63 @@ pub fn sidewalk(p: &mut Plot, x0: i32, z0: i32, w: i32, d: i32) {
     }
 }
 
+/// T3: a canal's walls (works of man): along each side of every run, concrete `wall_m` thick from the voxel ground
+/// of its bed up to `bank_h_m` over its water, the face toward the water straight; none where a road crosses it. Each
+/// side of a run is one structure, so a blown stretch falls as a wall does.
+pub fn canal_walls(p: &mut Plot) {
+    let canals = p.land.canals.clone();
+    let fr = p.land.frame;
+    let f = p.f;
+    let ff = f64::from(f);
+    for c in &canals {
+        let top = f64::from(c.level) + c.bank_h_m;
+        // the cells along each side: the water's edge, within a wall's thickness and a metre of the face
+        let cross = |cx: f64, cz: f64| (c.b[0] - c.a[0]) * (cz - c.a[1]) - (c.b[1] - c.a[1]) * (cx - c.a[0]);
+        let mut sides: [Vec<(i32, i32)>; 2] = [Vec::new(), Vec::new()];
+        for z in 0..p.n {
+            for x in 0..p.n {
+                let [cx, cz] = fr.canon(x as usize, z as usize);
+                let d = c.dist(cx, cz);
+                if d < c.half_m - c.wall_m - 1.0 || d > c.half_m + 0.8 {
+                    continue;
+                }
+                let i = p.idx(x, z);
+                if p.road[i] != 0 || p.sown[i] != 0 {
+                    continue;
+                }
+                sides[usize::from(cross(cx, cz) > 0.0)].push((x, z));
+            }
+        }
+        for cells in &sides {
+            if cells.is_empty() {
+                continue;
+            }
+            let (x0, z0) = cells.iter().fold((i32::MAX, i32::MAX), |a, &(x, z)| (a.0.min(x), a.1.min(z)));
+            let (x1, z1) = cells.iter().fold((i32::MIN, i32::MIN), |a, &(x, z)| (a.0.max(x), a.1.max(z)));
+            let cols: Vec<usize> = cells.iter().map(|&(x, z)| p.idx(x, z)).collect();
+            let bed = (f64::from(c.level) - c.depth_m).floor() as i32;
+            let s = p.new_struct("muro del canale", x0, z0, x1 - x0 + 1, z1 - z0 + 1, bed.max(0), (top.ceil() as i32 - bed.max(0)).max(1), 0, Some(&cols));
+            p.structs[s].obj = true;
+            for &(x, z) in cells {
+                for iz in 0..f {
+                    for ix in 0..f {
+                        let (fx, fz) = (f64::from(x) + (f64::from(ix) + 0.5) / ff, f64::from(z) + (f64::from(iz) + 0.5) / ff);
+                        let [cx, cz] = fr.canon_f(fx, fz);
+                        let d = c.dist(cx, cz);
+                        if d < c.half_m - c.wall_m || d >= c.half_m {
+                            continue;
+                        }
+                        let ground = (f64::from(super::columns::ground_at(p.land, fx as f32, fz as f32)) * ff).round() as i32;
+                        for k in ground..(top * ff).round() as i32 {
+                            p.fput(fx, (f64::from(k) + 0.5) / ff, fz, fm::CONC);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// The wall, half a metre thick, that closes a metre's alley at the street (js/biomes.js `alleyWall`).
 #[allow(clippy::too_many_arguments)]
 pub fn alley_wall(p: &mut Plot, x: i32, z: i32, g: i32, ax: bool, off: f64, h: f64, m: u8) {

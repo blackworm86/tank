@@ -76,6 +76,10 @@ const CAMP_STREAM_CLEAR: i32 = 16;
 const OUTPOST_PAD: i32 = 17;
 /// A camp's pad, the same.
 const CAMP_PAD: i32 = 9;
+/// How far beyond a pad's edge the water is weighed against the pad's height, cells.
+const PAD_WATER_REACH: i32 = 12;
+/// The cells a road takes to come down a metre (relax's rule M4b in roads.rs).
+const ROAD_GRADE_CELLS: f32 = 2.0;
 
 /// Whether a canonical spot suits a site (js `wgSites`'s `okSpot`): inside the map, not under the walls, off the
 /// river, the lakes, the mesa and the ridges, `stream_d` cells from the streams (the pad and its skirt, as the roads
@@ -99,9 +103,19 @@ fn ok_spot(land: &Relief, cx: f64, cz: f64, avoid: &[Site], min_d: f64, stream_d
     // the pad and its edge on dry ground: a river bending as wide as the game's (the director's rule) reaches under a
     // pad its line keeps 12 m off
     let m = pad + 3;
-    for z in (rz - m).max(0)..=(rz + m).min(n - 1) {
-        for x in (rx - m).max(0)..=(rx + m).min(n - 1) {
-            if land.wt[(x + n * z) as usize] >= 0.0 {
+    // and, for an outpost (whose road comes down to the water beside it), the water beyond low enough under the pad
+    // for that road to reach it at the roads' grade (M4b: 1 m every 2 cells): the river's banks run gentle and low
+    // (T3), so an outpost by them stands over them
+    let h0 = land.hf[rx as usize + land.n * rz as usize];
+    let reach = m + PAD_WATER_REACH;
+    for z in (rz - reach).max(0)..=(rz + reach).min(n - 1) {
+        for x in (rx - reach).max(0)..=(rx + reach).min(n - 1) {
+            let w = land.wt[(x + n * z) as usize];
+            if w < 0.0 {
+                continue;
+            }
+            let d = (x - rx).abs().max((z - rz).abs()) - pad;
+            if d <= 3 || (pad >= OUTPOST_PAD && (h0 - w) * ROAD_GRADE_CELLS > d as f32) {
                 return false;
             }
         }

@@ -58,10 +58,15 @@ fn the_rivers_bends_keep_their_bed_under_the_water_and_no_lakes_rim_fills_one() 
         // Act
         let (_, land) = map(&cfg, biome, geo, seed);
         let l = &land.land;
-        // Assert: every cell of the river's bed lies under its water (the river's, at its levels; a stream's bed may
-        // run dry in stretches)
-        let top = (cfg.relief.water_level_m.round() + cfg.relief.river_drop / 2.0) as f32 + 0.01;
-        for i in (0..l.hf.len()).filter(|&i| l.wriv[i] != 0 && l.wt[i] <= top) {
+        // Assert: every cell of the river's bed lies under its water (the river's channel, along its course: a
+        // stream's bed may run dry in stretches, where a road crosses it on a weir)
+        let n = l.n;
+        let half = cfg.map.hydro.river_half_m - 0.5;
+        let in_channel = |i: usize| {
+            let [cx, cz] = l.frame.canon(i % n, i / n);
+            l.river.iter().any(|p| (p[0] - cx).hypot(p[1] - cz) <= half)
+        };
+        for i in (0..l.hf.len()).filter(|&i| l.wriv[i] != 0 && in_channel(i)) {
             beds += 1;
             assert!(l.hf[i] < l.wt[i], "{biome} {geo} {seed}: cell {i}, the bed {} not under the water {}", l.hf[i], l.wt[i]);
         }
@@ -178,7 +183,7 @@ fn no_bridge_piece_breaks_into_loose_voxels_at_any_of_the_four_directions() {
     let cfg = cfg();
     let content = rustline::content::data::load(&root.join("data")).expect("data/ loads").0;
     let factions: Vec<String> = content.of_kind("faction").map(|(id, _)| id.clone()).collect();
-    let mut maps = vec![map(&cfg, "forest", "hills", 4), map(&cfg, "forest", "hills", 5), map(&cfg, "desert", "river", 3), map(&cfg, "forest", "river", 2)];
+    let mut maps = vec![map(&cfg, "forest", "hills", 4), map(&cfg, "forest", "hills", 5), map(&cfg, "desert", "river", 4), map(&cfg, "forest", "river", 2)];
     let (seed, pick) = rustline::world::quality::sample(&cfg.map, &factions, 28);
     maps.push(generate_map_with(&cfg, seed, &pick).expect("the map generates"));
     let mut axes = std::collections::BTreeSet::new();
