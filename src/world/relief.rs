@@ -272,12 +272,12 @@ fn build(base: &ReliefCfg, seed: u32, pick: Option<(&MapPick, &MapCfg)>) -> Reli
     let cfg = &cfg;
     let n = cfg.map_size_m as usize;
     let frame = Frame::new(n, alpha);
-    let (valley_width, wall_height) = pick.map_or((0.0, 0.0), |(_, m)| (m.valley_width, m.wall_height_m));
+    let (walls, wall_height, wall_vary) = pick.map_or((None, 0.0, 0.0), |(_, m)| (Some(m.walls()), m.wall_height_m, m.wall_height_vary_m));
     if let Some((_, m)) = pick {
         spec.geo = GeoShape::new(&spec.geos, n, ns, frame.sc, frame.ec, m, &mut rng);
     }
     let shape = spec.shape;
-    let wall_k = |cx: f64, cz: f64| shape.wall(cx, cz, n, ns, valley_width);
+    let wall_k = |cx: f64, cz: f64| walls.as_ref().map_or(0.0, |w| shape.wall(cx, cz, n, ns, w));
     let (river, fords, mesa, canyon) = water_lines(cfg, &frame, ns, &mut rng);
     let wide = cfg.wide_river && !river.is_empty();
 
@@ -423,7 +423,9 @@ fn build(base: &ReliefCfg, seed: u32, pick: Option<(&MapPick, &MapCfg)>) -> Reli
             let wk = wall_k(cx, cz);
             if wk > 0.0 {
                 // the rock walls of a valley or a basin
-                h = h * (1.0 - wk) + (wall_height + fbm(cx / 9.0, cz / 9.0, ns + 52, 2) * 4.0) * wk;
+                // their top rises and falls along the rim in wide lumps (T1.2), and in small ones as before
+                let top = wall_height + (fbm(cx / 45.0, cz / 45.0, ns + 55, 3) - 0.5) * 2.0 * wall_vary;
+                h = h * (1.0 - wk) + (top + fbm(cx / 9.0, cz / 9.0, ns + 52, 2) * 4.0) * wk;
             }
             *out = (h as f32, wt_i, wriv_i, wlake_i, wk as f32);
         }
@@ -844,6 +846,28 @@ mod tests {
         assert_eq!(a.hf, b.hf);
         assert_eq!(a.spec, b.spec);
         assert_eq!(a.spec.geo.ridges.len(), 1, "a 96 m map has one ridge");
+    }
+
+    #[test]
+    fn a_basins_rim_is_no_circle_seen_from_above() {
+        // Arrange: the rules in the data, and the same with no push, no swelling and a foot of one width
+        let stray = |m: &MapCfg, seed: u32| {
+            // a sector's size (160-224 m): on the tests' 96 m the rim runs off the map's sides
+            let land = generate_with(&cfg(), seed, &MapPick { size_m: Some(192), ..pick(Geo::Plateau, Shape::Basin) }, m);
+            let (edge, cast) = crate::world::checks::rim(&land);
+            // the rim may run off the map's sides, where they are nearest the middle
+            assert!(edge.len() * 3 > cast * 2, "most rays meet the wall: {} of {cast} on {} m", edge.len(), land.n);
+            crate::world::checks::rim_stray(&edge, true)
+        };
+        let round = MapCfg { wall_warp_m: 0.0, wall_radius_vary: 0.0, wall_rim_min_m: 7.0, wall_rim_max_m: 7.0, ..map_cfg() };
+        for seed in 1..9 {
+            // Act
+            let (rough, circle) = (stray(&map_cfg(), seed), stray(&round, seed));
+            // Assert: the circle's edge strays from a circle only by the grid; the rule's (design/terrain-rules.md T1.2)
+            // about ten times more
+            assert!(circle < 0.02, "seed {seed}: the circle strays {circle}");
+            assert!(rough > 0.04 && rough > 10.0 * circle, "seed {seed}: the rim strays {rough}, the circle {circle}");
+        }
     }
 
     #[test]

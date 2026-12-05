@@ -171,6 +171,21 @@ pub struct MapCfg {
     pub wall_height_m: f64,
     /// config.js `valley_width`: a valley's half width, share of the map's side.
     pub valley_width: f64,
+    /// T1.2: a basin's mean radius to the foot of its walls, share of the map's side (the JS's 0.47).
+    pub basin_radius: f64,
+    /// T1.2: how far the walls' ground is pushed about before their line is drawn, metres (no circle, no straight
+    /// edge readable from above).
+    pub wall_warp_m: f64,
+    /// T1.2: the size of that push's lumps, metres.
+    pub wall_warp_scale_m: f64,
+    /// T1.2: how much a basin's radius or a valley's half width swells and shrinks along the rim, share.
+    pub wall_radius_vary: f64,
+    /// T1.2: the narrowest the foot of a wall rises over, metres.
+    pub wall_rim_min_m: f64,
+    /// T1.2: the widest, metres.
+    pub wall_rim_max_m: f64,
+    /// T1.2: how much the walls' top rises and falls along the rim, metres either way.
+    pub wall_height_vary_m: f64,
     /// config.js `ridge_height`: how tall the ridges stand over the land, metres.
     pub ridge_height_m: f64,
     /// config.js `plateau_height`: the plateaus' cliff, metres.
@@ -198,6 +213,20 @@ pub struct MapCfg {
 }
 
 impl MapCfg {
+    /// The rules of the shapes' rock walls.
+    #[must_use]
+    pub fn walls(&self) -> Walls {
+        Walls {
+            valley_width: self.valley_width,
+            basin_radius: self.basin_radius,
+            warp_m: self.wall_warp_m,
+            warp_scale_m: self.wall_warp_scale_m,
+            radius_vary: self.wall_radius_vary,
+            rim_min_m: self.wall_rim_min_m,
+            rim_max_m: self.wall_rim_max_m,
+        }
+    }
+
     /// The biome `id`.
     pub fn biome(&self, id: &str) -> Option<&BiomeDef> {
         self.biome.iter().find(|b| b.id == id)
@@ -324,31 +353,74 @@ impl Shape {
 
     /// How much of the rock wall stands at a canonical point, 0 none to 1 all of it (`wall(cx, cz, N, ns, C)`).
     ///
+    /// The point is first pushed about by a wide noise (`w.warp_m`), then the line is drawn: a basin's radius and a
+    /// valley's half width swell and shrink at two scales, and the wall's foot is as wide as a third noise says
+    /// (`w.rim_min_m` to `w.rim_max_m`), so no circle and no straight edge reads from above (design/terrain-rules.md
+    /// T1.2, the director on phase 1's s3).
+    ///
     /// ```
-    /// use rustline::world::geography::Shape;
-    /// assert_eq!(Shape::Open.wall(10.0, 10.0, 192, 5, 0.24), 0.0);
+    /// use rustline::world::geography::{Shape, Walls};
+    /// let w = Walls { valley_width: 0.24, basin_radius: 0.44, warp_m: 14.0, warp_scale_m: 70.0, radius_vary: 0.18, rim_min_m: 6.0, rim_max_m: 22.0 };
+    /// assert_eq!(Shape::Open.wall(10.0, 10.0, 192, 5, &w), 0.0);
     /// // the middle of a basin is open ground, its rim a wall
-    /// assert_eq!(Shape::Basin.wall(96.0, 96.0, 192, 5, 0.24), 0.0);
-    /// assert_eq!(Shape::Basin.wall(0.0, 0.0, 192, 5, 0.24), 1.0);
+    /// assert_eq!(Shape::Basin.wall(96.0, 96.0, 192, 5, &w), 0.0);
+    /// assert_eq!(Shape::Basin.wall(0.0, 0.0, 192, 5, &w), 1.0);
     /// ```
-    pub fn wall(self, cx: f64, cz: f64, n: usize, ns: i32, valley_width: f64) -> f64 {
+    pub fn wall(self, cx: f64, cz: f64, n: usize, ns: i32, w: &Walls) -> f64 {
         let nf = n as f64;
         let c = nf / 2.0;
+        if self == Shape::Open {
+            return 0.0;
+        }
+        // the push: two fields of wide lumps, one per axis
+        let s = w.warp_scale_m.max(1.0);
+        let px = cx + (fbm(cx / s, cz / s, ns + 53, 3) - 0.5) * 2.0 * w.warp_m;
+        let pz = cz + (fbm(cx / s + 17.0, cz / s + 5.0, ns + 54, 3) - 0.5) * 2.0 * w.warp_m;
+        let rim = |t: f64| w.rim_min_m + (w.rim_max_m - w.rim_min_m).max(0.0) * t;
         match self {
             Shape::Open => 0.0,
             Shape::Valley => {
-                let v_ax = ((cx - c) - (cz - c)) * FRAC_1_SQRT_2;
-                let u_ax = ((cx - c) + (cz - c)) * FRAC_1_SQRT_2;
-                let hw = nf * valley_width + (vnoise(u_ax / 30.0, 3.5, ns + 50) - 0.5) * 16.0;
-                smooth(hw, hw + 6.0, v_ax.abs())
+                let v_ax = ((px - c) - (pz - c)) * FRAC_1_SQRT_2;
+                let u_ax = ((px - c) + (pz - c)) * FRAC_1_SQRT_2;
+                let swell = 1.0 + (vnoise(u_ax / 90.0, 7.5 + v_ax.signum() * 20.0, ns + 57) - 0.5) * 2.0 * w.radius_vary;
+                let hw = nf * w.valley_width * swell + (vnoise(u_ax / 30.0, 3.5, ns + 50) - 0.5) * 16.0;
+                let foot = rim(fbm(u_ax / 40.0, 11.5 + v_ax.signum() * 20.0, ns + 56, 2));
+                smooth(hw, hw + foot, v_ax.abs())
             }
             Shape::Basin => {
-                let a = (cz - c).atan2(cx - c);
-                let r = nf * 0.47 * (1.0 + (vnoise(a * 2.0 + 9.0, 0.5, ns + 51) - 0.5) * 0.16);
-                smooth(r, r + 7.0, (cx - c).hypot(cz - c))
+                // the angle's noise runs round a circle in the noise's plane, so the rim closes on itself
+                let a = (pz - c).atan2(px - c);
+                let (ac, as_) = (a.cos(), a.sin());
+                let lumps = fbm(ac * 0.8 + 9.0, as_ * 0.8 + 9.0, ns + 51, 2);
+                // and two broad lobes of the seed's own phase, so no seed's rim comes out round: three and five to a
+                // turn, weaker than the noise, so they make no regular figure of their own
+                let phase = |k: i32| super::noise::hash2(k, 0, ns + 58) * std::f64::consts::TAU;
+                let lobes = 0.3 * (3.0 * a + phase(3)).cos() + 0.2 * (5.0 * a + phase(5)).cos();
+                let r = nf * w.basin_radius * (1.0 + ((lumps - 0.5) * 2.0 + lobes) * w.radius_vary);
+                let foot = rim(fbm(ac * 1.7 + 30.0, as_ * 1.7 + 30.0, ns + 56, 2));
+                smooth(r, r + foot, (px - c).hypot(pz - c))
             }
         }
     }
+}
+
+/// The rules of the shapes' rock walls (design/terrain-rules.md T1.2), from [`MapCfg::walls`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Walls {
+    /// A valley's half width, share of the map's side.
+    pub valley_width: f64,
+    /// A basin's mean radius, share of the map's side.
+    pub basin_radius: f64,
+    /// How far a point is pushed about before the wall's line is drawn, metres.
+    pub warp_m: f64,
+    /// The size of the push's lumps, metres.
+    pub warp_scale_m: f64,
+    /// How much the radius or half width swells and shrinks, share.
+    pub radius_vary: f64,
+    /// The narrowest foot of the wall, metres.
+    pub rim_min_m: f64,
+    /// The widest, metres.
+    pub rim_max_m: f64,
 }
 
 /// One ridge of the ridges geography: where it runs across the way (`u`), its passes, its noise seed and height.
@@ -713,6 +785,13 @@ pub(crate) mod tests {
         MapCfg {
             wall_height_m: 14.0,
             valley_width: 0.24,
+            basin_radius: 0.44,
+            wall_warp_m: 14.0,
+            wall_warp_scale_m: 70.0,
+            wall_radius_vary: 0.25,
+            wall_rim_min_m: 6.0,
+            wall_rim_max_m: 22.0,
+            wall_height_vary_m: 6.0,
             ridge_height_m: 9.0,
             plateau_height_m: 6.0,
             hills_k: 1.3,
@@ -800,10 +879,10 @@ pub(crate) mod tests {
         // along the way (the diagonal) there is no wall
         for k in 0..20 {
             let t = f64::from(k) * 10.0;
-            assert_eq!(Shape::Valley.wall(t, t, n, 7, 0.24), 0.0);
+            assert_eq!(Shape::Valley.wall(t, t, n, 7, &map_cfg().walls()), 0.0);
         }
         // across it, far off the way, all wall
-        assert_eq!(Shape::Valley.wall(c + 100.0, c - 100.0, n, 7, 0.24), 1.0);
+        assert_eq!(Shape::Valley.wall(c + 100.0, c - 100.0, n, 7, &map_cfg().walls()), 1.0);
     }
 
     #[test]

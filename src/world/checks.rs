@@ -90,6 +90,15 @@ pub struct Checks {
     pub water: &'static str,
     /// The map type's id (T2; "-" when the map has none).
     pub kind: String,
+    /// T1.2: the inner edge of the shape's rock walls, as distances from the middle (a basin, ray by ray) or from the
+    /// way (a valley, both sides, step by step); empty on an open map.
+    pub rim_d: Vec<f32>,
+    /// T1.2: the map's shape id ("open", "valley", "basin").
+    pub rim_shape: &'static str,
+    /// T1.2: how far the rim strays from the circle or the straight lines that best fit it ([`rim_stray`]).
+    pub rim_stray: f32,
+    /// T1.2: the share of rays or steps that leave the map before they meet the wall (the rim beyond the map's edge).
+    pub rim_open: f32,
 }
 
 impl Checks {
@@ -120,6 +129,122 @@ pub const FLAGS: [&str; 8] = [
     "strada laterale che tocca un ponte",
     "conca chiusa non dichiarata",
 ];
+
+/// T1.2: the neighbours each way a rim's edge is smoothed over before it is measured ([`rim_stray`]).
+pub const RIM_SMOOTH: usize = 6;
+
+/// T1.2: the inner edge of the shape's rock walls: from the middle out along 180 rays for a basin (`(angle, distance,
+/// 0)`), across the way on both sides every 4 m for a valley (`(along, distance, side)`), the first point where the wall
+/// stands at least half; and how many rays and steps were cast (those that leave the map before the wall have none).
+pub(crate) fn rim(l: &super::relief::Relief) -> (Vec<(f64, f64, u8)>, usize) {
+    use super::geography::Shape;
+    let n = l.n as f64;
+    let c = n / 2.0;
+    let walled = |cx: f64, cz: f64| {
+        let (x, z) = l.frame.real(cx, cz);
+        l.wall[x + l.n * z] >= 0.5
+    };
+    let first = |ox: f64, oz: f64, dx: f64, dz: f64| (1..(n as usize * 3 / 2)).map(|k| k as f64 * 0.5).find(|&t| walled(ox + dx * t, oz + dz * t));
+    match l.spec.shape {
+        Shape::Open => (Vec::new(), 0),
+        Shape::Basin => (
+            (0..180)
+                .filter_map(|k| {
+                    let a = f64::from(k) * std::f64::consts::TAU / 180.0;
+                    first(c, c, a.cos(), a.sin()).map(|d| (a, d, 0))
+                })
+                .collect(),
+            180,
+        ),
+        Shape::Valley => {
+            let h = std::f64::consts::FRAC_1_SQRT_2;
+            let (mut e, mut cast) = (Vec::new(), 0);
+            let mut u = -0.4 * n;
+            while u <= 0.4 * n {
+                let (ox, oz) = (c + u * h, c + u * h);
+                e.extend(first(ox, oz, h, -h).map(|d| (u, d, 0)));
+                e.extend(first(ox, oz, -h, h).map(|d| (u, d, 1)));
+                cast += 2;
+                u += 4.0;
+            }
+            (e, cast)
+        }
+    }
+}
+
+/// T1.2: how far a rim strays from the plainest figure that fits it, over that figure's size: from the circle that
+/// best fits a basin's edge (least squares, Kåsa), over its radius; from the straight line that best fits each side of
+/// a valley, over the mean half width. 0 is a figure the eye reads from above. The edge is first smoothed over
+/// `RIM_SMOOTH` of its neighbours each way (a basin's rays are 2° apart, a valley's steps 4 m), so small bumps on a
+/// circle, which the eye passes over, still read as the circle.
+#[must_use]
+pub fn rim_stray(edge: &[(f64, f64, u8)], basin: bool) -> f64 {
+    if edge.len() < 3 {
+        return 0.0;
+    }
+    let k = edge.len();
+    let edge: Vec<(f64, f64, u8)> = (0..k)
+        .map(|i| {
+            let (u, _, side) = edge[i];
+            let near: Vec<f64> = (0..=2 * RIM_SMOOTH)
+                .filter_map(|j| {
+                    let t = i + j;
+                    // a basin's rays close on themselves; a valley's sides end
+                    let t = if basin { Some((t + k - RIM_SMOOTH) % k) } else { t.checked_sub(RIM_SMOOTH).filter(|t| *t < k) };
+                    t.map(|t| edge[t]).filter(|e| e.2 == side).map(|e| e.1)
+                })
+                .collect();
+            (u, near.iter().sum::<f64>() / near.len() as f64, side)
+        })
+        .collect();
+    let edge = edge.as_slice();
+    if basin {
+        let pts: Vec<[f64; 2]> = edge.iter().map(|(a, d, _)| [d * a.cos(), d * a.sin()]).collect();
+        // x² + z² = 2ax + 2bz + k: the normal equations, solved by Cramer
+        let k = pts.len() as f64;
+        let (mut sx, mut sz, mut sxx, mut szz, mut sxz, mut sw, mut swx, mut swz) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+        for [x, z] in &pts {
+            let w = x * x + z * z;
+            (sx, sz, sxx, szz, sxz, sw, swx, swz) = (sx + x, sz + z, sxx + x * x, szz + z * z, sxz + x * z, sw + w, swx + w * x, swz + w * z);
+        }
+        let m = [[2.0 * sxx, 2.0 * sxz, sx], [2.0 * sxz, 2.0 * szz, sz], [2.0 * sx, 2.0 * sz, k]];
+        let r = [swx, swz, sw];
+        let det = |m: [[f64; 3]; 3]| {
+            m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
+        };
+        let d0 = det(m);
+        if d0.abs() < 1e-9 {
+            return 0.0;
+        }
+        let col = |j: usize| {
+            let mut t = m;
+            for i in 0..3 {
+                t[i][j] = r[i];
+            }
+            det(t) / d0
+        };
+        let (a, b, kk) = (col(0), col(1), col(2));
+        let rad = (kk + a * a + b * b).max(1e-6).sqrt();
+        (pts.iter().map(|[x, z]| ((x - a).hypot(z - b) - rad).powi(2)).sum::<f64>() / k).sqrt() / rad
+    } else {
+        let mut sq = 0.0;
+        let mut all = 0.0;
+        for side in 0..2u8 {
+            let p: Vec<(f64, f64)> = edge.iter().filter(|e| e.2 == side).map(|e| (e.0, e.1)).collect();
+            if p.len() < 2 {
+                continue;
+            }
+            let k = p.len() as f64;
+            let (mu, md) = (p.iter().map(|q| q.0).sum::<f64>() / k, p.iter().map(|q| q.1).sum::<f64>() / k);
+            let suu = p.iter().map(|q| (q.0 - mu).powi(2)).sum::<f64>();
+            let slope = if suu > 0.0 { p.iter().map(|q| (q.0 - mu) * (q.1 - md)).sum::<f64>() / suu } else { 0.0 };
+            sq += p.iter().map(|q| (q.1 - md - slope * (q.0 - mu)).powi(2)).sum::<f64>();
+            all += md * k;
+        }
+        let k = edge.len() as f64;
+        (sq / k).sqrt() / (all / k).max(1e-6)
+    }
+}
 
 fn dist2(a: [f32; 2], b: [f32; 2]) -> f32 {
     (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)
@@ -198,6 +323,11 @@ pub fn run(land: &MapLand, q: &QualityCfg) -> Checks {
     let wet = |i: usize| l.wt[i] >= 0.0 && l.wt[i] > l.hf[i] + 0.05;
     let declared = |i: usize| l.wriv[i] != 0 || l.wlake[i] != 0;
     let mut c = Checks { bridges: land.bridges.len(), kind: l.spec.kind.as_ref().map_or_else(|| "-".to_owned(), |k| k.id.clone()), ..Default::default() };
+    let (edge, cast) = rim(l);
+    c.rim_d = edge.iter().map(|e| e.1 as f32).collect();
+    c.rim_open = if cast == 0 { 0.0 } else { 1.0 - edge.len() as f32 / cast as f32 };
+    c.rim_shape = l.spec.shape.id();
+    c.rim_stray = rim_stray(&edge, l.spec.shape == super::geography::Shape::Basin) as f32;
     c.water = if !l.river.is_empty() {
         "fiume"
     } else if !l.lakes.is_empty() {
