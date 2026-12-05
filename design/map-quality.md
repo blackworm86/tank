@@ -138,10 +138,30 @@ Che cosa è cambiato:
   non ci sono ancora.
 - **Attraversamenti** (`Relief::crossings`): i guadi del fiume, i tratti bassi degli affluenti e i ponti, ciascuno
   con la sua profondità. Ogni scafo sa quali può usare.
-- **Ponti** (regola B8 riaperta, `src/world/bridges.rs`): uno per fiume (`bridges_max`), ad almeno 28 m da ogni guado
-  e da dove una strada attraversa l'acqua (`bridge_ford_gap`). Sono di cemento sulla griglia fine: impalcato largo
-  quanto una strada, parapetti, piloni ogni 6 m fino al letto, spalle sulle rive e rampe di terra. Sono una zona di
-  crollo: i colpi li rompono.
+- **Ponti** (regola B8 riaperta, seconda versione: `design/bridge-rules.md`; `src/world/bridges.rs`): uno per fiume
+  (`bridges_max`), fra 20 e 70 m da un guado (`bridge_ford_min`, `bridge_ford_max`): se il ponte salta resta il
+  guado. Il tipo viene dalla luce, cioè l'acqua più 1 m per sponda (P1):
+  - **legno** fino a 12 m: campate da 4 m su cavalletti di cinque pali con le croci, tavole di traverso, un tronco di
+    bordo per lato, spalle a cassone;
+  - **cemento** fino a 40 m: campate da 10 m su pile a due colonne con trave di testa, asfalto con la linea gialla,
+    un giunto scuro a ogni pila, parapetti;
+  - **ferro** oltre: pannelli da 6 m fra due travature alte 5 m, inclinate sul primo e sull'ultimo pannello, con
+    traversi e X sopra la strada; oltre 60 m due travate su una pila in muratura.
+
+  Il modulo non si stira mai (P2): il ponte è `ceil(luce / modulo)` moduli, e l'avanzo poggia sulle sponde. L'asse
+  è una delle quattro direzioni (0°, 45°, 90°, 135°) e il fiume vi passa sotto in squadra entro 22,5° (P4). A 45° i
+  pezzi sottili sono più grossi, così nessuno si spezza in voxel che si toccano solo per lo spigolo. L'impalcato sta
+  1,5 / 3 / 2,5 m sopra l'acqua e almeno alla sponda più alta, al massimo `bridge_high` sopra la più bassa (P5); la
+  sponda che sale oltre l'impalcato è tagliata. Da ogni testa parte un rettilineo d'accesso lungo almeno un modulo,
+  in rampa alla pendenza delle strade, e una strada lo riporta alla rete su ogni sponda: la strada principale guada,
+  quella del ponte passa sopra. Ogni modulo sull'acqua è una zona di crollo a sé ("ponte"), le parti sulle sponde
+  sono le spalle ("spalla"). Il ponte non si posa dove l'impalcato toccherebbe una strada o dove le rampe la
+  alzerebbero o abbasserebbero di più di un metro.
+
+  Non ancora: il ferro (i fiumi delle mappe da 192 m sono larghi 10-20 m, quindi escono legno e cemento; il ferro
+  verrà con le mappe grandi), la carreggiata per classe di strada (oggi tutte "strada"), la fazione e l'usura (P7),
+  il fuoco e la resistenza per tipo (P8), il ponte di cemento in città, e la strada principale che passa sul ponte
+  invece di guadare.
 - **Correzioni lungo la strada:** l'acqua sopra una strada non supera la profondità di guado (`ford_depth`, 0,6 m),
   come uno sbarramento sull'affluente; un edificio spianato non resta in acqua; avamposti e campi stanno a 24 e 16
   celle dagli affluenti, perché le strade rispianano la loro piazzola.
@@ -154,23 +174,34 @@ Misura sui 50 semi, prima e dopo:
 | 2 | celle di edifici in acqua | 0 | 0 |
 | 2 | affluenti per mappa | 0 | 1,70 (0-4) |
 | 2 | letto degli affluenti con acqua | – | 0,97 (min 0,56) |
-| 2 | ponti per mappa | 0 | 0,62 (uno per fiume) |
-| 2 | attraversamenti: tutti / utili al leggero / APC / MBT | 0,86 | 3,76 / 2,14 / 3,76 / 1,50 |
+| 2 | ponti per mappa | 0 | 0,60 (su 0,62 fiumi) |
+| 2 | attraversamenti: tutti / utili al leggero / APC / MBT | 0,86 | 3,74 / 2,12 / 3,74 / 1,48 |
 | 3 | via con copertura a una mossa | 0,43 | 0,42 |
-| 4 | percorsi disgiunti per lo scafo | 6,00 | 5,94 |
-| 5 | strozzatura della via più larga (m) | 10,59 | 10,27 |
-| 6 | terreno morto sulla via | 0,66 | 0,67 |
-| 12 | tempo di generazione (ms) | 163 | 144 |
+| 4 | percorsi disgiunti per lo scafo | 6,00 | 5,96 |
+| 5 | strozzatura della via più larga (m) | 10,59 | 10,13 |
+| 6 | terreno morto sulla via | 0,66 | 0,66 |
+| 12 | tempo di generazione (ms) | 163 | 153 |
 | 14 | voxel costruiti sospesi | 0,48 | 0,16 |
 
 Che cosa dicono: gli affluenti ci sono e hanno acqua. L'APC passa ovunque (nuota), il leggero ha 2,1
-attraversamenti su 3,8 e l'MBT 1,5 (i guadi stradali da 0,6 m e i ponti); tutti arrivano comunque all'uscita. Ma i percorsi disgiunti non calano: su mappe da 192 m gli affluenti nascono a metà mappa e lo scafo
+attraversamenti su 3,7 e l'MBT 1,5 (i guadi stradali da 0,6 m e i ponti); tutti arrivano comunque all'uscita. Ma i percorsi disgiunti non calano: su mappe da 192 m gli affluenti nascono a metà mappa e lo scafo
 li aggira dalla sorgente. Per avere corridoi servono i lotti con le fasce (fase 2) o affluenti più lunghi su mappe
 più grandi (le mappe di 600-1000 m, decisione 1). Il tempo è sceso per il rumore della macchina, non per il codice.
 
-Prove a schermo: `production/qa/evidence/mappe-fase1-ponte.png` (il ponte sul fiume, seme 1955),
-`mappe-fase1-fiume-ponte-alto.png` (la mappa dall'alto), `mappe-fase1-affluente.png` (un affluente in collina,
-seme 3). Primo piano con `RUSTLINE_CLOSEUPS="ponte,sito:affluente"` nella corsa `--map`.
+Sul fiume largo (geografia "fiume") il ponte trova posto in un caso su tre circa: con due guadi e la strada che
+guada a sua volta restano pochi tratti fra 20 e 70 m da un guado lontani dalle strade e dai siti. Sugli altri fiumi
+quasi sempre.
+
+Prove a schermo in `production/qa/evidence/`:
+- `mappe-fase1-ponte.png`: cemento a 0°, foresta, fiume, seme 3;
+- `mappe-fase1-ponte-45.png`: cemento a 45°, deserto, fiume, seme 6;
+- `mappe-fase1-ponte-legno.png`: legno a 0°, deserto, creste, seme 9;
+- `mappe-fase1-ponte-legno-45.png`: legno a 45°, foresta, colline, seme 10;
+- `mappe-fase1-fiume-ponte-alto.png`: la mappa del seme 6 dall'alto;
+- `mappe-fase1-affluente.png`: un affluente in collina, seme 3.
+
+Primo piano con `RUSTLINE_CLOSEUPS="sito:ponte,sito:affluente"` nella corsa `--map`. L'elenco dei ponti per seme
+lo stampa `cargo test --profile fast --test water_network -- --ignored --nocapture`.
 
 ## Dettaglio per seme (valori di partenza)
 

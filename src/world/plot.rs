@@ -100,14 +100,44 @@ pub struct BuildCfg {
     pub road_half_width: f64,
     /// 9d: how far the 1-a-metre ramp beside a road reaches, metres.
     pub road_shoulder: f64,
-    /// Rule B8 reopened (the director, 2026-12-05; map redesign, phase 1): bridges over the river, beside its fords.
+    /// Rule B8 reopened (the director, 2026-12-05), second version (design/bridge-rules.md): bridges a river has.
     pub bridges_max: u32,
-    /// A bridge stands at least this far from a ford and from where a road crosses the water, metres.
-    pub bridge_ford_gap: f64,
-    /// A bridge's deck stands at least this far over the water, metres (js/bridges.js `bridge_clear`).
-    pub bridge_clear: f64,
-    /// A bridge's piers stand this far apart along its span, metres.
-    pub bridge_pier_gap: f64,
+    /// A bridge stands between these distances from a ford of the river, metres.
+    pub bridge_ford_min: f64,
+    /// See `bridge_ford_min`.
+    pub bridge_ford_max: f64,
+    /// P1: a span up to this is wooden, metres ...
+    pub bridge_wood_len: f64,
+    /// ... up to this concrete ...
+    pub bridge_steel_len: f64,
+    /// ... up to this one steel truss, longer two on a masonry pier.
+    pub bridge_steel_max: f64,
+    /// P1: the modules, never stretched: a wooden span, a concrete span, a steel truss's panel, metres.
+    pub bridge_mod_wood: f64,
+    /// See `bridge_mod_wood`.
+    pub bridge_mod_conc: f64,
+    /// See `bridge_mod_wood`.
+    pub bridge_mod_steel: f64,
+    /// P3: the carriageway of a road on each kind, metres.
+    pub bridge_w_wood: f64,
+    /// See `bridge_w_wood`.
+    pub bridge_w_conc: f64,
+    /// See `bridge_w_wood`.
+    pub bridge_w_steel: f64,
+    /// P3: the edge each side, metres.
+    pub bridge_edge: f64,
+    /// P5: the deck over the water for each kind, metres.
+    pub bridge_clear_wood: f64,
+    /// See `bridge_clear_wood`.
+    pub bridge_clear_conc: f64,
+    /// See `bridge_clear_wood`.
+    pub bridge_clear_steel: f64,
+    /// P5: a steel truss's height over its deck, metres.
+    pub bridge_truss_h: f64,
+    /// P4: degrees a river may pass under a bridge off square.
+    pub bridge_angle: f64,
+    /// P5: the deck stands at the higher bank, at most this far over the lower one, metres.
+    pub bridge_high: f64,
     /// 9d: the map's share under woods, the trees a cell in a wood, the lone trees a cell elsewhere.
     pub forest_amount: f64,
     /// See `forest_amount`.

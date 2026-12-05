@@ -160,9 +160,23 @@ ground_warp = 0.45  # how far a cliff's edge wanders on the 25 cm grid (m)
 ground_rough = 0.5  # the little relief of open ground on the 25 cm grid (m; rock twice)
 river_chance = 0.65  # chance a sector without the river geography still has a river
 river_fords = 1  # fords on a river that is not the wide one (the wide river always has 2)
-bridges_max = 1  # rule B8 reopened (2026-12-05): bridges over the river beside its fords, the road keeps its ford; destructible
-bridge_ford_gap = 28  # a bridge stands at least this far (m) from a ford and from where a road crosses the water
-bridge_pier_gap = 6  # a bridge's piers stand this far apart (m) along its span
+# rule B8 reopened (the director, 2026-12-05), its second version: design/bridge-rules.md (P1-P5); src/world/bridges.rs
+bridges_max = 1  # bridges a river has: a road of its own crosses on it, a ford of the river beside it
+bridge_ford_min = 20  # a bridge stands this far (m) from a ford of the river at least ...
+bridge_ford_max = 70  # ... and at most: beside the ford, so a blown bridge leaves a way across
+bridge_steel_max = 60  # P1: a span longer than this (m) is two steel trusses on a masonry pier in the river
+bridge_mod_wood = 4  # P1: the module, never stretched (m): a wooden span ...
+bridge_mod_conc = 10  # ... a concrete span ...
+bridge_mod_steel = 6  # ... a steel truss's panel
+bridge_w_wood = 6  # P3: the carriageway of a road (strada) on a wooden bridge (m) ...
+bridge_w_conc = 7  # ... a concrete one ...
+bridge_w_steel = 7  # ... a steel one
+bridge_edge = 0.5  # P3: the edge each side (the edge log, the parapet, the truss's chord), never narrower (m)
+bridge_clear_wood = 1.5  # P5: the deck over the water (m): wood ...
+bridge_clear_conc = 3  # ... concrete ...
+bridge_clear_steel = 2.5  # ... steel
+bridge_truss_h = 5  # P5: a steel truss's height over its deck (m)
+bridge_angle = 22.5  # P4: the river passes under a bridge square to it, give or take this many degrees
 bridges_on = 0  # iteration 137: 0 = a road crosses water by a ford (the bridges' look is on hold), 1 = by a bridge (js/bridges.js)
 ford_depth = 0.6  # metres of water over a ford's bed (under water_deep: a tank and a man wade it)
 # map redesign, phase 1 (src/world/hydro.rs): the streams that drain the land, from where the rain runs; our estimates

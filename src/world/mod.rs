@@ -313,7 +313,7 @@ pub fn generate_map_staged(cfg: &GameConfig, seed: u32, pick: &MapPick, stage: &
     let dims = cfg.world.dims(land.n as u32);
     let fine_f = (1.0 / cfg.world.voxel_m).round() as i32;
     // phase 9d: the roads and their fords after the sites, before the hollows (which leave roads and pads dry)
-    let roads = if pick.is_test() { roads::Roads::default() } else { roads::lay(&mut land, &sites, &cfg.build, dims[1] as f32 / fine_f as f32) };
+    let mut roads = if pick.is_test() { roads::Roads::default() } else { roads::lay(&mut land, &sites, &cfg.build, dims[1] as f32 / fine_f as f32) };
     stage(2);
     let basins = if pick.is_test() {
         basins::BasinStats::default()
@@ -327,6 +327,10 @@ pub fn generate_map_staged(cfg: &GameConfig, seed: u32, pick: &MapPick, stage: &
     } else {
         layout::plan(&mut land, &cfg.build, seed, sites, &roads, dims[1] as i32 / fine_f, fine_f, wl, pick.sector.as_ref())
     };
+    // the bridges' roads (rule B8 v2) joined the chain in the plan: the map's road mask is the plan's
+    if plan.road.len() == roads.mask.len() {
+        roads.mask.clone_from(&plan.road);
+    }
     // phase 9e (B6): each building's shade of its material, a material of its own before the kinds are read
     let fine_ids = fine::FineIds::resolve(&materials)?;
     let shades = layout::shades(&mut materials, &plan, &fine_ids)?;

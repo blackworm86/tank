@@ -4,9 +4,9 @@
 //! A chain of roads runs from the start to the fortress (or the exit) by a point `road_camp_gap` metres off each camp
 //! and outpost, on its side toward the straight way, and the search keeps off every pad. Each leg is carved into the
 //! relief: smoothed, no steeper than a ramp (M1), its shoulders ramping 1 m a metre into the land; over water it runs
-//! straight along the grid and crosses by a ford, its bed `ford_depth` under the surface (bridges are on hold, rule
-//! B8). The pads keep their flat ground after the roads, and along the roads no step is higher than 1 m within 2
-//! cells (M4b).
+//! straight along the grid and crosses by a ford, its bed `ford_depth` under the surface. The bridges (rule B8 v2,
+//! src/world/bridges.rs) stand beside the fords, and `branch` joins each one's road back to the chain. The pads keep
+//! their flat ground after the roads, and along the roads no step is higher than 1 m within 2 cells (M4b).
 //!
 //! The JS works on whole metres; here the relief keeps its metres in floats, so a road climbs its ramp smoothly.
 
@@ -162,6 +162,31 @@ pub fn lay(land: &mut Relief, sites: &[Site], b: &BuildCfg, vh: f32) -> Roads {
     }
     roads.ford_cells = (0..n * n).filter(|&i| roads.mask[i] != 0 && wet(land, i)).count() as u32;
     roads
+}
+
+/// A road from `from` to the nearest road cell `ok` accepts (rule B8 v2, P4: a bridge's road back to the chain):
+/// searched as the chain's legs are, off the sites' pads, and carved the same way. Returns its cells, start first;
+/// None when no road cell is accepted or none is reached.
+pub fn branch(land: &mut Relief, road: &mut [u8], sites: &[Site], b: &BuildCfg, from: (i32, i32), ok: impl Fn(i32, i32) -> bool) -> Option<Vec<[i32; 2]>> {
+    let n = land.n as i32;
+    let mut goal: Option<(i32, i32, i32)> = None;
+    for z in 2..n - 2 {
+        for x in 2..n - 2 {
+            let i = (x + n * z) as usize;
+            if road[i] == 0 || wet(land, i) || !ok(x, z) {
+                continue;
+            }
+            let d = (x - from.0).pow(2) + (z - from.1).pow(2);
+            if goal.is_none_or(|g| d < g.2) {
+                goal = Some((x, z, d));
+            }
+        }
+    }
+    let (gx, gz, _) = goal?;
+    let avoid: Vec<Avoid> = sites.iter().map(|s| Avoid { x: s.x, z: s.z, r: s.pad_r() + 5 }).collect();
+    let path = a_star(land, road, from, (gx, gz), &avoid)?;
+    carve(land, road, b, &path);
+    Some(path)
 }
 
 /// Water planned over the cell (js `world.wgen`): a river's, a lake's.
