@@ -191,7 +191,7 @@ pub fn draw_order_menu(
     mut inf: Option<ResMut<Infantry>>,
     mut battle: Option<ResMut<Battle>>,
 ) -> Result<(), String> {
-    if *screen != Screen::Play || !vt.is_paused() {
+    if *screen != Screen::Play || !super::aids::orders_on(&vt) {
         menu.open = None;
         menu.want = None;
         // The rows asked for go with the menu that did not open: the next one is the tank's unless asked again.

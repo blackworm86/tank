@@ -534,7 +534,7 @@ pub fn screen_keys(
             n.right = Val::Px(12.0);
             n.top = Val::Px(360.0);
         }
-        let want = if ui.dev || !matches!(*mode, RunMode::Play | RunMode::Hud { .. }) { Visibility::Inherited } else { Visibility::Hidden };
+        let want = if ui.dev || !matches!(*mode, RunMode::Play | RunMode::Hud { .. } | RunMode::Aids { .. }) { Visibility::Inherited } else { Visibility::Hidden };
         if *v != want {
             *v = want;
         }

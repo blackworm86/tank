@@ -90,19 +90,6 @@ fn to5(d: f32) -> i32 {
     ((d / 5.0).round() * 5.0) as i32
 }
 
-/// V: the selected squad goes on recon, or comes back from it.
-pub fn recon_key(keys: Res<ButtonInput<KeyCode>>, run: Res<CampaignRun>, inf: Option<Res<Infantry>>, mut recon: ResMut<Recon>) {
-    if run.screen != ScreenMode::Shut || !keys.just_pressed(KeyCode::KeyV) {
-        return;
-    }
-    let Some(s) = inf.and_then(|i| i.selected) else { return };
-    if recon.on.get(s).is_some_and(|o| o.is_some()) {
-        recon.on[s] = None;
-    } else {
-        recon.start(s);
-    }
-}
-
 /// Each frame of play, twice a second: the squads on recon and the calls for fire.
 #[allow(clippy::too_many_arguments)]
 pub fn step(

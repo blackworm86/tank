@@ -332,7 +332,7 @@ impl Plugin for CampaignPlugin {
         )
         .add_systems(
             Update,
-            (encounters::setup, trails::setup, encounters::step, trails::step, encounters::window_input, encounters::auto_scheda, encounters::draw_window, encounters::draw, trails::draw, intel::build_tac, intel::step, intel::field_step, intel::draw, intel::field_draw, recon::recon_key, recon::step, recon::draw, recon::auto_recon, sector::auto_fleet, sector::auto_fleet_b)
+            (encounters::setup, trails::setup, encounters::step, trails::step, encounters::window_input, encounters::auto_scheda, encounters::draw_window, encounters::draw, trails::draw, intel::build_tac, intel::step, intel::field_step, intel::draw, intel::field_draw, recon::step, recon::draw, recon::auto_recon, sector::auto_fleet, sector::auto_fleet_b)
                 .chain()
                 .after(sector::step)
                 .before(watch_mission)

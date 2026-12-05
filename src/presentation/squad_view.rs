@@ -90,6 +90,8 @@ pub struct CommandView {
     pub status: Option<(String, f32)>,
     /// The bearing being dragged with the right button: from where it went down to the mouse (metres).
     pub arrow: Option<(Vec2, Vec2)>,
+    /// The marker is a plan's, laid with V held: grey (js `mark` keeps its grey, iteration 184).
+    pub plan: bool,
 }
 
 /// The squad run's orders shot: the camera this many times farther than `cam_dist_m`.
@@ -118,8 +120,6 @@ const RIDE_OFF_S: f32 = 1.5;
 const RIDE_SHOT_ZOOM: f32 = 0.45;
 /// The ring of a post round the tank, metres (js drawEscortPosts 1.3).
 const POST_RING_M: f32 = 1.3;
-/// How far a held sector's edges are drawn, metres.
-const SECTOR_DRAW_M: f32 = 12.0;
 
 /// The number keys that pick the squads, card by card.
 const DIGITS: [KeyCode; 9] = [
@@ -471,7 +471,14 @@ pub fn squad_input(
     mut view: ResMut<CommandView>,
     (real, mut menu, mut follow): (Res<Time<Real>>, ResMut<super::ordermenu::OrderMenu>, ResMut<super::ordermenu::Following>),
     (mut battle, mut recon, enc, bl): (Option<ResMut<Battle>>, Option<ResMut<Recon>>, Option<Res<Encounters>>, Option<Res<Buildings>>),
-    (mut tasks, form, paint, tr, run): (ResMut<SquadTasks>, Res<TankFormation>, Res<super::paint::Paint>, Option<Res<Transports>>, Option<Res<crate::campaign::CampaignRun>>),
+    (mut tasks, form, paint, tr, run, mut radio): (
+        ResMut<SquadTasks>,
+        Res<TankFormation>,
+        Res<super::paint::Paint>,
+        Option<Res<Transports>>,
+        Option<Res<crate::campaign::CampaignRun>>,
+        ResMut<super::aids::RadioHold>,
+    ),
 ) {
     if !matches!(*mode, RunMode::Play) {
         return;
@@ -490,7 +497,8 @@ pub fn squad_input(
         return;
     }
     let tank_pos = tanks.single().map(|t| t.pos).ok();
-    let paused = vt.is_paused();
+    // orders are given in the pause and with the radio (F) held (js `ordersOn`)
+    let paused = super::aids::orders_on(&vt);
     let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
     let heard = |inf: &Infantry, s: usize| tank_pos.is_some_and(|p| inf.in_radio(s, p, &cfg.infantry));
     // A row of the full menu was sent: to every squad picked (js `issueOrder` to `selectedSquads`).
@@ -506,7 +514,10 @@ pub fn squad_input(
                 }
                 continue;
             }
-            tasks.0.push(TaskRequest { squad: q, cmd });
+            // With V held the order waits for the go (aids.rs `send`).
+            if !super::aids::send(&mut tasks, &mut radio, q, cmd) {
+                continue;
+            }
             // A post round the tank is "Seguimi" on that post; any other order ends it.
             follow.set(q, matches!(cmd, Command::Post { .. }));
             if let Some(o) = recon.as_mut().and_then(|r| r.on.get_mut(q)) {
@@ -584,7 +595,8 @@ pub fn squad_input(
             }
         }
     }
-    let Some(mouse) = controls.mouse else { return };
+    // with the radio on, the tank's own pointer holds the turret: the orders go where the radio's points
+    let Some(mouse) = (if radio.on { radio.mouse } else { controls.mouse }) else { return };
     let at = mouse.xz();
     // A click on the tank formation's button over the cards is the button's (hud.rs).
     let on_button = form.button.is_some_and(|r| r.contains(paint.mouse)) || paint.cards.iter().any(|r| r.contains(paint.mouse));
@@ -668,20 +680,23 @@ pub fn squad_input(
     match primary(&inf, what, p, face, &picked) {
         Some(cmd) => {
             for &q in picked.iter().filter(|&&q| heard(&inf, q)) {
-                tasks.0.push(TaskRequest { squad: q, cmd });
-                follow.set(q, matches!(cmd, Command::Post { .. }));
+                if super::aids::send(&mut tasks, &mut radio, q, cmd) {
+                    follow.set(q, matches!(cmd, Command::Post { .. }));
+                }
             }
             let kind = match cmd {
                 Command::Ground { kind, .. } => kind,
                 _ => OrderKind::Move,
             };
             view.marker = Some((ground, kind, 0.0));
+            view.plan = radio.go.is_some();
         }
         None if tr.bay > 0 && picked.iter().any(|&q| inf.squads[q].soldiers.iter().any(|m| m.afoot())) => {
             // On the tank with seats in its bay: climb in (js primaryOrder "Sali a bordo").
             for &q in picked.iter().filter(|&&q| heard(&inf, q)) {
-                follow.set(q, false);
-                tasks.0.push(TaskRequest { squad: q, cmd: Command::Board });
+                if super::aids::send(&mut tasks, &mut radio, q, Command::Board) {
+                    follow.set(q, false);
+                }
             }
         }
         None => {
@@ -799,21 +814,11 @@ pub fn draw_squad_gizmos(
             gizmos.circle(Isometry3d::new(at3(stop.at), flat), 0.6, blue);
             from = Some(stop.at);
         }
-        if let Some(sec) = q.sector {
-            let green = Color::srgba(0.73, 0.96, 0.6, 0.85);
-            let ray = |a: f32| at3(sec.at + Vec2::new(a.sin(), a.cos()) * SECTOR_DRAW_M);
-            gizmos.line(at3(sec.at), ray(sec.face - sec.arc / 2.0), green);
-            gizmos.line(at3(sec.at), ray(sec.face + sec.arc / 2.0), green);
-            let n = 12;
-            for k in 0..n {
-                let a0 = sec.face - sec.arc / 2.0 + sec.arc * k as f32 / n as f32;
-                gizmos.line(ray(a0), ray(a0 + sec.arc / n as f32), green);
-            }
-        }
+        // the sector it holds is painted from its men's eyes (aids.rs `paint_sights`)
     }
     // Phase 6, slice 3 (js hud.js drawEscortPosts): while orders are given every post of the tank's formation shows, an
     // empty one grey, each squad on a post in its colour, a second one further out.
-    if let (true, Some(form), Ok(t)) = (vt.is_paused(), form.as_deref(), tanks.single()) {
+    if let (true, Some(form), Ok(t)) = (super::aids::orders_on(&vt), form.as_deref(), tanks.single()) {
         let spots = post_spots(&cfg, form.form, &inf, Some(t));
         let at = TankAt { pos: t.pos, heading: t.heading, half: cfg.tank.half_length_m, gun: t.turret_yaw };
         let assign = formation::escort_assign(&inf, spots.len());
@@ -835,13 +840,20 @@ pub fn draw_squad_gizmos(
         gizmos.arrow(at3(a) + lift, at3(b) + lift, gold);
     }
     let dt = real.delta_secs();
+    let plan = view.plan;
     if let Some((at, kind, t)) = view.marker.as_mut() {
         *t += dt;
         let k = 1.0 - *t / cfg.command.marker_s;
         if k <= 0.0 {
             view.marker = None;
         } else {
-            let col = if *kind == OrderKind::Cover { Color::srgba(0.4, 0.9, 1.0, k) } else { Color::srgba(1.0, 1.0, 1.0, k) };
+            let col = if plan {
+                Color::srgba(0.6, 0.59, 0.56, k)
+            } else if *kind == OrderKind::Cover {
+                Color::srgba(0.4, 0.9, 1.0, k)
+            } else {
+                Color::srgba(1.0, 1.0, 1.0, k)
+            };
             gizmos.circle(Isometry3d::new(*at + lift, flat), 0.6 + (1.0 - k) * 1.6, col);
         }
     }
@@ -942,7 +954,7 @@ pub fn show_pause_frame(
         t.push_str(s);
         t.push('\n');
     }
-    t.push_str("Spazio pausa tattica; in pausa 1 o clic sinistro sceglie la squadra, clic destro al riparo, Maiusc+clic destro vai; fuori pausa clic destro coassiale, Invio all'uscita");
+    t.push_str("Spazio pausa tattica, F tenuto radio; in pausa 1 o clic sinistro sceglie la squadra, clic destro al riparo, Maiusc+clic destro vai, V tenuto al mio via; fuori pausa clic destro coassiale, Invio all'uscita");
 }
 
 /// The automatic squad run, `[squad_run]` in config/game.toml (`--squad <folder>`).
