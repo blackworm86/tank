@@ -194,6 +194,10 @@ impl<G: Ground> Ground for Over<'_, G> {
         let (h, w) = self.0.sample(x, z)?;
         Some((h + self.1.map_or(0.0, |b| b.rise(x, z)), w))
     }
+
+    fn top(&self, x: f32, z: f32) -> Option<f32> {
+        Some(self.0.top(x, z)? + self.1.map_or(0.0, |b| b.rise(x, z)))
+    }
 }
 
 /// Each frame: the standing obstacles that block are the [`Blockers`], a wall to a hull.
