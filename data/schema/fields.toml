@@ -8238,14 +8238,94 @@ max = 4
 step = 1
 desc = "rule B8 reopened: bridges over the river beside its fords (the road keeps its ford)"
 
-["rules.world.bridge_ford_gap"]
+
+
+["rules.world.bridge_ford_min"]
 type = "float"
 min = 0
-max = 120
-desc = "a bridge stands at least this far (m) from a ford and from where a road crosses the water"
+max = 200
+desc = "a bridge stands at least this far (m) from a ford of the river"
 
-["rules.world.bridge_pier_gap"]
+["rules.world.bridge_ford_max"]
+type = "float"
+min = 0
+max = 400
+desc = "a bridge stands at most this far (m) from a ford of the river"
+
+["rules.world.bridge_steel_max"]
+type = "float"
+min = 20
+max = 200
+desc = "a span longer than this (m) is two steel trusses on a masonry pier"
+
+["rules.world.bridge_mod_wood"]
+type = "float"
+min = 1
+max = 20
+desc = "a wooden bridge's span module (m), never stretched"
+
+["rules.world.bridge_mod_conc"]
 type = "float"
 min = 2
-max = 30
-desc = "a bridge's piers stand this far apart (m) along its span"
+max = 40
+desc = "a concrete bridge's span module (m), never stretched"
+
+["rules.world.bridge_mod_steel"]
+type = "float"
+min = 2
+max = 20
+desc = "a steel truss's panel (m), never stretched"
+
+["rules.world.bridge_w_wood"]
+type = "float"
+min = 2
+max = 12
+desc = "a wooden bridge's carriageway for a road (m)"
+
+["rules.world.bridge_w_conc"]
+type = "float"
+min = 2
+max = 14
+desc = "a concrete bridge's carriageway for a road (m)"
+
+["rules.world.bridge_w_steel"]
+type = "float"
+min = 2
+max = 14
+desc = "a steel bridge's carriageway for a road (m)"
+
+["rules.world.bridge_edge"]
+type = "float"
+min = 0.5
+max = 2
+desc = "a bridge's edge each side (m): edge log, parapet or chord"
+
+["rules.world.bridge_clear_wood"]
+type = "float"
+min = 0.5
+max = 8
+desc = "a wooden bridge's deck over the water (m)"
+
+["rules.world.bridge_clear_conc"]
+type = "float"
+min = 0.5
+max = 10
+desc = "a concrete bridge's deck over the water (m)"
+
+["rules.world.bridge_clear_steel"]
+type = "float"
+min = 0.5
+max = 10
+desc = "a steel bridge's deck over the water (m)"
+
+["rules.world.bridge_truss_h"]
+type = "float"
+min = 1
+max = 12
+desc = "a steel truss's height over its deck (m)"
+
+["rules.world.bridge_angle"]
+type = "float"
+min = 0
+max = 45
+desc = "degrees a river may pass under a bridge off square"

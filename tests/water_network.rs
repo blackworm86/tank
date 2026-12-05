@@ -9,7 +9,7 @@ use bevy::math::Vec2;
 use rustline::{
     config::GameConfig,
     systems::pathing::NavGrid,
-    world::{MapLand, VoxelMap, generate_map_with, geography::MapPick},
+    world::{MapLand, VoxelMap, bridges::Kind as BridgeKind, generate_map_with, geography::MapPick},
 };
 
 fn cfg() -> GameConfig {
@@ -51,13 +51,17 @@ fn the_streams_run_downhill_in_their_beds_and_their_shallow_stretches_are_fords(
 fn the_river_has_a_bridge_beside_its_ford_dry_on_top_and_breakable() {
     // Arrange, act: the river geography's maps
     let cfg = cfg();
-    let mut seen = 0;
-    for seed in [5, 1955] {
+    let (mut seen, mut rivers) = (0, 0);
+    for seed in [1, 2, 3, 4, 5, 6, 7, 1955] {
         let (m, land) = map(&cfg, "desert", "river", seed);
         if land.land.river.is_empty() {
             continue;
         }
-        assert!(!land.bridges.is_empty(), "seed {seed}: the river has a bridge");
+        rivers += 1;
+        if land.bridges.is_empty() {
+            // no place beside a ford clear of the roads, the sites and the map's edge: the river keeps its fords
+            continue;
+        }
         let grid = NavGrid::from_map(&m, &cfg.pathing);
         for b in &land.bridges {
             seen += 1;
@@ -70,15 +74,35 @@ fn the_river_has_a_bridge_beside_its_ford_dry_on_top_and_breakable() {
             // a man walks from one end to the other
             let (path, reached) = grid.search(Vec2::from(b.a), Vec2::from(b.b), &cfg.pathing).expect("a search");
             assert!(reached && !path.is_empty(), "seed {seed}: the deck is no way across");
-            // the ford is at least bridge_ford_gap away
-            for f in land.land.crossings.iter().filter(|c| c.stream.is_none() && !c.bridge) {
-                assert!(Vec2::from(f.at).distance(mid) >= cfg.build.bridge_ford_gap as f32 - 1.0, "seed {seed}: the bridge on the ford");
+            // the ford is beside it (P: decision 5), the module never stretched (P2), the axis one of four (P4)
+            let nf = land.land.crossings.iter().filter(|c| c.stream.is_none() && !c.bridge).map(|f| Vec2::from(f.at).distance(mid)).fold(f32::INFINITY, f32::min);
+            assert!(nf >= cfg.build.bridge_ford_min as f32 - 1.0 && nf <= cfg.build.bridge_ford_max as f32 + 1.0, "seed {seed}: the ford {nf} m from the bridge");
+            assert!((Vec2::from(b.a).distance(Vec2::from(b.b)) - b.len_m()).abs() < 0.1, "seed {seed}: the deck is not its modules end to end");
+            assert!(b.len_m() >= b.span_m && b.len_m() < b.span_m + b.module_m, "seed {seed}: {} modules for {} m", b.modules, b.span_m);
+            assert!([0, 45, 90, 135].contains(&b.axis_deg), "seed {seed}: axis {}", b.axis_deg);
+            // the kind by the span (P1)
+            let kind = if b.span_m <= cfg.build.bridge_wood_len as f32 {
+                BridgeKind::Wood
+            } else if b.span_m <= cfg.build.bridge_steel_len as f32 {
+                BridgeKind::Conc
+            } else {
+                BridgeKind::Steel
+            };
+            assert_eq!(b.kind, kind, "seed {seed}: a {} m span", b.span_m);
+            // a road runs on from each end (the bridge carries a road)
+            for e in [b.a, b.b] {
+                let dir = (Vec2::from(e) - mid).normalize();
+                let q = Vec2::from(e) + dir * 2.0;
+                let i = q.x as usize + land.land.n * q.y as usize;
+                assert!(land.roads.mask[i] != 0, "seed {seed}: no road at the bridge's end");
             }
         }
         // the bridge is a zone the collapses and the shells work on
         assert!(m.zones.iter().any(|z| z.name.contains("ponte")), "seed {seed}: the bridge's zone");
     }
-    assert!(seen > 0, "a bridge was seen");
+    // a bridge stands only beside a ford, clear of the roads, the sites and the edge: on a 192 m map about one river
+    // in three or more has such a place
+    assert!(seen * 3 >= rivers, "{seen} bridges on {rivers} rivers");
 }
 
 #[test]
@@ -102,4 +126,46 @@ fn each_hull_takes_the_crossings_no_deeper_than_its_own_ford() {
     // Assert: a deeper ford takes as many crossings or more
     assert!(takes("light") >= takes("mbt"));
     assert_eq!(takes("apc"), land.land.crossings.len(), "the APC swims across anywhere");
+}
+
+#[test]
+#[ignore = "prints the bridges of the river maps: cargo test --profile fast --test water_network -- --ignored --nocapture"]
+fn print_the_river_maps_bridges() {
+    // Arrange, act, assert: a listing to pick the screenshots' seeds from
+    let cfg = cfg();
+    for (biome, geo) in [("desert", "river"), ("forest", "river"), ("forest", "hills"), ("desert", "ridges"), ("forest", "plateaus")] {
+        for seed in 1..=12 {
+            let pick = MapPick::from_ids(Some(biome), Some("rural"), Some(geo), Some("open"), None);
+            let Ok(pick) = pick else { continue };
+            let Ok((_, land)) = generate_map_with(&cfg, seed, &pick) else { continue };
+            for b in &land.bridges {
+                println!("{biome} {geo} {seed}: {:?} {} x {} m (span {:.1}), axis {}, deck {:.2}, mid {:?}", b.kind, b.modules, b.module_m, b.span_m, b.axis_deg, b.deck_m, b.mid());
+            }
+            if land.bridges.is_empty() {
+                println!("{biome} {geo} {seed}: none (river {})", !land.land.river.is_empty());
+            }
+        }
+    }
+}
+
+#[test]
+fn no_bridge_piece_breaks_into_loose_voxels_at_any_of_the_four_directions() {
+    // Arrange: wooden and concrete bridges square to the grid and at 45 degrees (rule B8 v2, P4), and the quality
+    // sample's map 28, whose wooden bridge at 135 degrees once left 34 voxels touching only at their corners
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let cfg = cfg();
+    let content = rustline::content::data::load(&root.join("data")).expect("data/ loads").0;
+    let factions: Vec<String> = content.of_kind("faction").map(|(id, _)| id.clone()).collect();
+    let mut maps = vec![map(&cfg, "forest", "hills", 4), map(&cfg, "desert", "ridges", 9), map(&cfg, "forest", "river", 5)];
+    let (seed, pick) = rustline::world::quality::sample(&cfg.map, &factions, 28);
+    maps.push(generate_map_with(&cfg, seed, &pick).expect("the map generates"));
+    let mut axes = std::collections::BTreeSet::new();
+    for (m, land) in &maps {
+        axes.extend(land.bridges.iter().map(|b| b.axis_deg % 90));
+        // Act, assert: every bridge part's voxels hold to the ground or to each other by a face
+        for z in m.zones.iter().filter(|z| z.name == "ponte" || z.name == "spalla") {
+            assert_eq!(rustline::world::quality::floating(m, z.lo, z.hi), 0, "seed {}: loose voxels in a {}", m.seed, z.name);
+        }
+    }
+    assert_eq!(axes.len(), 2, "bridges square and diagonal were seen");
 }
