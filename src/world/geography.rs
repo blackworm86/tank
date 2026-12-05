@@ -105,6 +105,63 @@ pub struct LayoutDef {
     pub road_class: u32,
 }
 
+/// A map type (design/terrain-rules.md T2, terrain rules v3 phase 1): what kind of land and water a map is, chosen
+/// before anything else (entry `maptype.<id>` of data/base/lands.toml). A map need not have a river.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct MapTypeDef {
+    /// The entry's id (valley_river, plain_river, plain_canals, hills, ruined_city, dry).
+    pub id: String,
+    /// Its name in the SITREP line.
+    pub name: String,
+    /// The chance it has a river.
+    pub river_chance: f64,
+    /// The river runs wide, with its two fords (the river in a valley).
+    pub wide_river: bool,
+    /// How much the river's surface falls along its course, times `river_drop` (a slow river falls less).
+    pub river_drop_k: f64,
+    /// A network of canals, works of man (T3): the water phase draws them.
+    pub canals: bool,
+    /// Lakes where the biome has them.
+    pub lakes: bool,
+    /// The widest hollows hold water as ponds.
+    pub ponds: bool,
+    /// The most streams that drain the land.
+    pub streams_max: u32,
+    /// The land's mountains, times.
+    pub mountain_k: f64,
+    /// The low ground's rolling capped at this many metres (0: not capped).
+    pub relief_max_m: f64,
+    /// The geographies it fits; a pick naming none draws one of these.
+    pub geos: Vec<String>,
+    /// The map shapes it fits.
+    pub shapes: Vec<String>,
+    /// The zone layouts it fits; a pick naming none takes the first.
+    pub layouts: Vec<String>,
+    /// How often it is drawn among the types that fit.
+    pub weight: f64,
+    /// The factions that hold this kind of land more often ...
+    pub factions: Vec<String>,
+    /// ... its weight times this when the sector's faction is one of them.
+    pub faction_k: f64,
+}
+
+impl MapTypeDef {
+    /// Whether it fits what a pick has already set: its layout (when named), every geography it names, its shape.
+    #[must_use]
+    pub fn fits(&self, pick: &MapPick) -> bool {
+        pick.layout.as_ref().is_none_or(|l| self.layouts.contains(l))
+            && pick.geos.as_ref().is_none_or(|gs| gs.iter().all(|g| self.geos.iter().any(|t| t == g.id())))
+            && self.shapes.iter().any(|s| s == pick.shape.id())
+    }
+
+    /// Its weight for the sector's faction.
+    #[must_use]
+    pub fn weight_for(&self, faction: Option<&str>) -> f64 {
+        self.weight * if faction.is_some_and(|f| self.factions.iter().any(|t| t == f)) { self.faction_k } else { 1.0 }
+    }
+}
+
 /// `[map]` of the config: the rules of the geographies, the shapes and the hollows, all from `data/`
 /// (`rules.world.<config.js name>`), and the biomes and layouts from their entries.
 #[derive(Deserialize, Clone, Debug, PartialEq)]
@@ -136,6 +193,8 @@ pub struct MapCfg {
     pub biome: Vec<BiomeDef>,
     /// The layouts, in their order.
     pub layout: Vec<LayoutDef>,
+    /// The map types (T2), in their order.
+    pub maptype: Vec<MapTypeDef>,
 }
 
 impl MapCfg {
@@ -147,6 +206,11 @@ impl MapCfg {
     /// The layout `id`.
     pub fn layout(&self, id: &str) -> Option<&LayoutDef> {
         self.layout.iter().find(|l| l.id == id)
+    }
+
+    /// The map type `id`.
+    pub fn maptype(&self, id: &str) -> Option<&MapTypeDef> {
+        self.maptype.iter().find(|t| t.id == id)
     }
 }
 
@@ -388,6 +452,8 @@ pub struct MapPick {
     pub camps: Option<u32>,
     /// The campaign sector's other site counts (js world.js `world.spec`); `None` on a map with no sector.
     pub sector: Option<SectorSites>,
+    /// The map type's id (T2, `--type`); `None` draws one among those that fit the rest of the pick.
+    pub kind: Option<String>,
 }
 
 /// What a campaign sector sets of its map's sites (js world.js `S`, `world.spec`): the far end is its exit (the
@@ -439,7 +505,7 @@ impl MapPick {
         };
         // a valley sector is 224 m across (js/campaign.js, js/content/base/leveltest.js)
         let size_m = size_m.or(if shape == Shape::Valley { Some(224) } else { None });
-        Ok(MapPick { biome: Some(biome.unwrap_or("desert").to_owned()), layout: layout.map(str::to_owned), geos, shape, size_m, camps: None, sector: None })
+        Ok(MapPick { biome: Some(biome.unwrap_or("desert").to_owned()), layout: layout.map(str::to_owned), geos, shape, size_m, camps: None, sector: None, kind: None })
     }
 
     /// True for the P1 test map.
@@ -460,6 +526,15 @@ impl MapPick {
         {
             let ids: Vec<&str> = m.layout.iter().map(|l| l.id.as_str()).collect();
             return Err(format!("disposizione sconosciuta: {l} (ci sono {})", ids.join(", ")));
+        }
+        if let Some(k) = &self.kind {
+            let Some(t) = m.maptype(k) else {
+                let ids: Vec<&str> = m.maptype.iter().map(|t| t.id.as_str()).collect();
+                return Err(format!("tipo di mappa sconosciuto: {k} (ci sono {})", ids.join(", ")));
+            };
+            if !t.fits(self) {
+                return Err(format!("il tipo {k} non sta con questa disposizione, geografia o forma (va con {}; {}; {})", t.layouts.join(", "), t.geos.join(", "), t.shapes.join(", ")));
+            }
         }
         if let Some(g) = &self.geos {
             if g.len() > 2 {
@@ -488,12 +563,14 @@ pub struct MapSpec {
     pub geo: GeoShape,
     /// Share of the map under woods (biome times layout).
     pub forest: f64,
+    /// The map type (T2; `None` on the P1 test map, or when no type fits the pick).
+    pub kind: Option<MapTypeDef>,
 }
 
 impl MapSpec {
     /// The P1 test map's spec: nothing drawn.
     pub fn test() -> Self {
-        MapSpec { biome: None, layout: None, geos: Vec::new(), shape: Shape::Open, geo: GeoShape::default(), forest: 0.0 }
+        MapSpec { biome: None, layout: None, geos: Vec::new(), shape: Shape::Open, geo: GeoShape::default(), forest: 0.0, kind: None }
     }
 
     /// The SITREP line of the map: biome, layout, geographies and shape, in Italian.
@@ -505,18 +582,44 @@ impl MapSpec {
             Shape::Valley => "valle tra pareti di roccia",
             Shape::Basin => "conca tra le montagne",
         };
-        format!("bioma {}, {}, {}, mappa {}", b.id, self.layout.as_ref().map_or("wild", |l| l.id.as_str()), geos.join(" + "), shape)
+        let kind = self.kind.as_ref().map_or(String::new(), |k| format!(", {}", k.name));
+        format!("bioma {}, {}, {}, mappa {}{kind}", b.id, self.layout.as_ref().map_or("wild", |l| l.id.as_str()), geos.join(" + "), shape)
     }
 }
 
+/// The map type of a pick (T2, the first thing chosen): the one it names, else one drawn by `rng` among those that fit
+/// what it has already set, each by its weight for the sector's faction; `None` when none fits.
+pub fn pick_type(pick: &MapPick, m: &MapCfg, rng: &mut LandRng) -> Option<MapTypeDef> {
+    if let Some(k) = &pick.kind {
+        return m.maptype(k).cloned();
+    }
+    let faction = pick.sector.as_ref().and_then(|s| s.faction.as_deref());
+    let fit: Vec<(&MapTypeDef, f64)> = m.maptype.iter().filter(|t| t.fits(pick)).map(|t| (t, t.weight_for(faction))).filter(|(_, w)| *w > 0.0).collect();
+    let total: f64 = fit.iter().map(|f| f.1).sum();
+    if fit.is_empty() || total <= 0.0 {
+        return None;
+    }
+    let mut r = rng.next_f64() * total;
+    for (t, w) in &fit {
+        if r < *w {
+            return Some((*t).clone());
+        }
+        r -= w;
+    }
+    fit.last().map(|f| f.0.clone())
+}
+
 /// The land's preset for a pick (js/world.js `mapPreset` with `biomePreset`, then the strongest geography's `land`),
-/// with the geographies drawn: `rng` draws one when the pick names none, after the frame's two draws, as `wgFrame`
-/// does. The P1 test map keeps `base` as it is and draws nothing.
+/// with the map type chosen first (T2) and the geographies drawn: `rng` draws the type when the pick names none, then a
+/// geography of the type's when the pick names none, after the frame's two draws. The type sets the water (river,
+/// lakes) and the land's relief over the geography's. The P1 test map keeps `base` as it is and draws nothing.
 pub fn preset(base: &ReliefCfg, pick: &MapPick, m: &MapCfg, rng: &mut LandRng) -> (ReliefCfg, MapSpec) {
     let mut p = base.clone();
     let Some(bid) = &pick.biome else { return (p, MapSpec::test()) };
+    let kind = pick_type(pick, m, rng);
     let b = m.biome(bid).cloned();
-    let l = m.layout(pick.layout.as_deref().unwrap_or("wild")).cloned();
+    let layout_id = pick.layout.clone().or_else(|| kind.as_ref().and_then(|k| k.layouts.first().cloned())).unwrap_or_else(|| "wild".to_owned());
+    let l = m.layout(&layout_id).cloned();
     if let Some(s) = pick.size_m {
         p.map_size_m = ((f64::from(s) / 16.0).round() * 16.0) as u32;
     }
@@ -532,9 +635,13 @@ pub fn preset(base: &ReliefCfg, pick: &MapPick, m: &MapCfg, rng: &mut LandRng) -
     if m.hydro.river_bend_len_m > 0.0 {
         (p.river_bend_m, p.river_bend_len_m) = (m.hydro.river_bend_m, m.hydro.river_bend_len_m);
     }
-    let geos = match &pick.geos {
-        Some(g) => g.clone(),
-        None => vec![Geo::ALL[((rng.next_f64() * Geo::ALL.len() as f64).floor() as usize).min(Geo::ALL.len() - 1)]],
+    let geos = match (&pick.geos, &kind) {
+        (Some(g), _) => g.clone(),
+        (None, Some(k)) if !k.geos.is_empty() => {
+            let ids: Vec<Geo> = k.geos.iter().filter_map(|g| Geo::from_id(g)).collect();
+            vec![ids[((rng.next_f64() * ids.len() as f64).floor() as usize).min(ids.len() - 1)]]
+        }
+        _ => vec![Geo::ALL[((rng.next_f64() * Geo::ALL.len() as f64).floor() as usize).min(Geo::ALL.len() - 1)]],
     };
     p.wide_river = geos.contains(&Geo::River);
     // the strongest geography sets the land (the first of the strongest, as the JS's stable sort)
@@ -547,7 +654,18 @@ pub fn preset(base: &ReliefCfg, pick: &MapPick, m: &MapCfg, rng: &mut LandRng) -
     if let Some(g) = strongest {
         g.land(&mut p, m);
     }
-    (p, MapSpec { biome: b, layout: l, geos, shape: pick.shape, geo: GeoShape::default(), forest })
+    // the type sets the water and the relief over the geography's: the river geography always has its river
+    if let Some(k) = &kind {
+        p.river_chance = if geos.contains(&Geo::River) { 1.0 } else { k.river_chance };
+        p.wide_river = k.wide_river;
+        p.river_drop *= k.river_drop_k;
+        p.lakes = p.lakes && k.lakes;
+        p.mountain_amount *= k.mountain_k;
+        if k.relief_max_m > 0.0 {
+            p.land_relief = p.land_relief.min(k.relief_max_m);
+        }
+    }
+    (p, MapSpec { biome: b, layout: l, geos, shape: pick.shape, geo: GeoShape::default(), forest, kind })
 }
 
 #[cfg(test)]
@@ -630,7 +748,22 @@ pub(crate) mod tests {
                 b("ash", true, false, 0.35, 1.0, 0.45),
             ],
             layout: vec![l("wild", 1.0, 1.0, 1.0), l("rural", 0.7, 0.3, 1.0), l("villages", 0.8, 0.3, 1.0), l("city", 0.2, 0.0, 0.4)],
+            maptype: maptypes(),
         }
+    }
+
+    /// The map types the shipped data give (data/base/lands.toml).
+    pub(crate) fn maptypes() -> Vec<MapTypeDef> {
+        let all: toml::Table = toml::from_str(include_str!("../../data/base/lands.toml")).unwrap();
+        let mut out = Vec::new();
+        for (id, v) in all["maptype"].as_table().unwrap() {
+            let mut t = v.as_table().unwrap().clone();
+            t.remove("status");
+            t.remove("source");
+            t.insert("id".into(), toml::Value::String(id.clone()));
+            out.push(toml::Value::Table(t).try_into().unwrap());
+        }
+        out
     }
 
     fn base() -> ReliefCfg {
@@ -678,19 +811,65 @@ pub(crate) mod tests {
         let m = map_cfg();
         let base = base();
         let mut rng = LandRng::new(1);
-        let pick = MapPick { biome: Some("forest".into()), layout: Some("city".into()), geos: Some(vec![Geo::River, Geo::Hills]), shape: Shape::Open, size_m: Some(210), camps: None, sector: None };
+        let pick = MapPick { biome: Some("forest".into()), layout: Some("city".into()), geos: Some(vec![Geo::River, Geo::Hills]), shape: Shape::Open, size_m: Some(210), camps: None, sector: None, kind: None };
         let (p, spec) = preset(&base, &pick, &m, &mut rng);
         assert_eq!(spec.geos, vec![Geo::River, Geo::Hills]);
         assert_eq!(p.map_size_m, 208, "rounded to 16");
-        assert!(!p.mesa && p.lakes && p.wide_river);
-        // the hills win: mountains max(1, 0.8) x 1.3, relief + 4
-        assert!((p.mountain_amount - 1.3).abs() < 1e-9 && (p.land_relief - (base.land_relief + 4.0)).abs() < 1e-9);
+        // the city's only type is the ruined city: no lakes, a narrow river (the river geography always has it)
+        let k = spec.kind.clone().expect("a type fits");
+        assert_eq!(k.id, "ruined_city");
+        assert!(!p.mesa && !p.lakes && !p.wide_river && p.river_chance == 1.0);
+        // the hills win: mountains max(1, 0.8) x 1.3, relief + 4; then the type's: mountains x its k, relief capped
+        assert!((p.mountain_amount - 1.3 * k.mountain_k).abs() < 1e-9);
+        assert!((p.land_relief - (base.land_relief + 4.0).min(k.relief_max_m)).abs() < 1e-9);
         assert!((spec.forest - 0.2).abs() < 1e-9, "forest 1 x city 0.2");
         // the test map keeps its preset and draws nothing
         let mut r2 = LandRng::new(1);
         let (q, s2) = preset(&base, &MapPick::test(), &m, &mut r2);
         assert_eq!((q, s2), (base, MapSpec::test()));
         assert_eq!(r2.next_f64(), LandRng::new(1).next_f64());
+    }
+
+    #[test]
+    fn the_type_comes_first_and_fits_what_the_pick_has_set() {
+        // Arrange
+        let m = map_cfg();
+        let base = base();
+        // Act, assert: a river geography in an open map is a river's type; hills in a valley are never a plain, and a
+        // type with no river gives none
+        for seed in 0..40 {
+            let pick = MapPick { biome: Some("forest".into()), layout: Some("rural".into()), geos: Some(vec![Geo::River]), ..MapPick::default() };
+            let k = pick_type(&pick, &m, &mut LandRng::new(seed)).expect("a type fits");
+            assert!(["valley_river", "plain_river"].contains(&k.id.as_str()), "{}", k.id);
+            let hills = MapPick { biome: Some("forest".into()), layout: Some("villages".into()), geos: Some(vec![Geo::Hills]), shape: Shape::Valley, ..MapPick::default() };
+            let (p, spec) = preset(&base, &hills, &m, &mut LandRng::new(seed));
+            let k = spec.kind.expect("a type fits");
+            assert!(["valley_river", "hills", "dry"].contains(&k.id.as_str()), "seed {seed}: {}", k.id);
+            assert!(k.river_chance > 0.0 || p.river_chance == 0.0, "seed {seed}");
+        }
+        // a pick naming no geography draws one of its type's, and its layout is the type's first
+        let pick = MapPick { biome: Some("ice".into()), kind: Some("plain_canals".into()), ..MapPick::default() };
+        let (p, spec) = preset(&base, &pick, &m, &mut LandRng::new(3));
+        let k = spec.kind.clone().unwrap();
+        assert!(spec.geos.iter().all(|g| k.geos.iter().any(|t| t == g.id())));
+        assert_eq!(spec.layout.map(|l| l.id), Some(k.layouts[0].clone()));
+        assert!(!p.lakes && p.river_chance == 0.0);
+    }
+
+    #[test]
+    fn the_sectors_faction_draws_its_own_kind_of_land_more_often() {
+        // Arrange: a plateau in the open fits several types; the colonists hold the plain with its canals
+        let m = map_cfg();
+        let plateau = |f: Option<&str>| MapPick {
+            biome: Some("forest".into()),
+            geos: Some(vec![Geo::Plateau]),
+            sector: Some(SectorSites { faction: f.map(str::to_owned), ..SectorSites::default() }),
+            ..MapPick::default()
+        };
+        // Act
+        let count = |f: Option<&str>| (0..400).filter(|s| pick_type(&plateau(f), &m, &mut LandRng::new(*s)).is_some_and(|k| k.id == "plain_canals")).count();
+        // Assert
+        assert!(count(Some("coloni")) > count(None) + 40, "{} with the colonists, {} with none", count(Some("coloni")), count(None));
     }
 
     #[test]
@@ -701,5 +880,9 @@ pub(crate) mod tests {
         let pair = MapPick { biome: Some("ice".into()), geos: Some(vec![Geo::Hills, Geo::Plateau]), ..MapPick::default() };
         assert!(pair.check(&m).is_err());
         assert!(MapPick { biome: Some("ice".into()), ..MapPick::default() }.check(&m).is_ok());
+        let kind = MapPick { biome: Some("ice".into()), kind: Some("sea".into()), ..MapPick::default() };
+        assert!(kind.check(&m).unwrap_err().contains("sea"));
+        let unfit = MapPick { biome: Some("ice".into()), kind: Some("plain_canals".into()), shape: Shape::Valley, ..MapPick::default() };
+        assert!(unfit.check(&m).is_err(), "the canals' plain is open land");
     }
 }

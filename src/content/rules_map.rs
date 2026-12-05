@@ -507,7 +507,7 @@ pub fn fill(cfg: &mut Table, c: &Content) -> Result<(), Vec<String>> {
         }
         Err(mut e) => errors.append(&mut e),
     }
-    for kind in ["biome", "layout"] {
+    for kind in ["biome", "layout", "maptype"] {
         if !put(cfg, &format!("map.{kind}"), Value::Array(entries(c, kind))) {
             errors.push(format!("[[map.{kind}]] è sia in config/game.toml sia in data/: tienilo in un posto solo"));
         }

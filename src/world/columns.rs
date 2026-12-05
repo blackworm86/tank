@@ -55,7 +55,7 @@ struct Column {
 }
 
 /// Ground height of the relief at (x, z) metres, bilinear between the 1 m cells' centres.
-fn ground_at(r: &Relief, x: f32, z: f32) -> f32 {
+pub(crate) fn ground_at(r: &Relief, x: f32, z: f32) -> f32 {
     let n = r.n;
     let (fx, fz) = ((x - 0.5).clamp(0.0, (n - 1) as f32), (z - 0.5).clamp(0.0, (n - 1) as f32));
     let (ix, iz) = ((fx as usize).min(n - 2), (fz as usize).min(n - 2));

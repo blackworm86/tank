@@ -404,6 +404,66 @@ Le inquadrature (`src/presentation/map_view.rs`):
 Le foto della fase 0, cioè lo stato di partenza, sono `production/qa/evidence/t12-fase0-s{1,2,3}-{alto,
 attraversamento,abitato,pendio}.png`.
 
+## Regole del territorio v3, fase 1: il tipo di mappa (5 dicembre 2026)
+
+Che cosa è cambiato (T2; `src/world/geography.rs` `pick_type`, `preset`; i dati in `data/base/lands.toml`):
+
+- Il tipo di mappa (`maptype.<id>`) si sceglie per primo. Viene prima della geografia, se il pick non la nomina,
+  e di tutto il resto. I tipi sono sei:
+  - valle con un tratto di fiume;
+  - pianura con un fiume lento;
+  - pianura con una rete di canali;
+  - collina;
+  - città in rovina;
+  - senza acqua.
+- Il tipo è quello nominato (`--type <id>`). Altrimenti si estrae fra i tipi che stanno con la disposizione, le
+  geografie e la forma già scelte, ciascuno col suo peso; il peso si moltiplica per `faction_k` quando la fazione del
+  settore è fra le sue.
+- Il tipo decide l'acqua: probabilità e larghezza del fiume, quanto scende, laghi, stagni, quanti ruscelli. Decide
+  anche il rilievo: montagne e ondulazione massima della pianura. La geografia fiume ha sempre il suo fiume.
+- **Non ancora:**
+  - i canali del tipo «pianura con canali» li disegna la fase 4 (T3): per ora quella pianura è senza acqua;
+  - la tappa della campagna non entra ancora nella scelta, perché il numero del settore non arriva al `MapPick`
+    (`src/campaign/mod.rs` `sector_pick` e `region.rs`, fuori dall'area delle mappe).
+- **Due difetti vecchi emersi con le mappe nuove:**
+  - il marciapiede della città stava alla quota intera della cella e restava sospeso dove il terreno a voxel scende;
+    ora ha sotto un riempimento di cemento fino al terreno (`kit::sidewalk`);
+  - un ciuffo d'erba spostato dentro la sua cella poteva finire in acqua; ora non si posa (`decor::scatter`).
+- Il campione del rapporto non nomina più la geografia: la sceglie il tipo.
+
+T11 sui 50 semi, fase 0 → fase 1:
+
+| Verifica | Fase 0 | Fase 1 |
+|---|---|---|
+| tipi di mappa usciti | - | 6 su 6 (senza acqua 8, collina 10, canali 5, fiume lento 2, città 14, valle 11) |
+| fiumi per mappa | 0,62 | 0,52 |
+| laghi / stagni / ruscelli per mappa | 1,14 / 6,36 / 1,60 | 0,38 / 2,34 / 0,62 |
+| mappe senza fiume né laghi | 10 | 18 |
+| tratti di strada in acqua senza ponte né guado dichiarato (mappe) | 0,90 (34) | 0,54 (26) |
+| tronco in acqua senza ponte (mappe) | 0,58 (28) | 0,50 (23) |
+| strade che finiscono nel nulla (mappe) | 1,18 (30) | 1,00 (25) |
+| luoghi fuori dalla rete | 1,56 | 1,64 |
+| metri del tronco sopra l'8 % | 75 | 72 |
+| ponti fuori dall'asse di una strada | 0,60 su 0,60 | 0,50 su 0,50 |
+| rive naturali sopra il 20 % (95° percentile) | 0,60 (1,42) | 0,50 (1,08) |
+| conche chiuse non dichiarate (celle) | 12,3 (1647) | 12,2 (2412) |
+| raggiunta a piedi e da ogni scafo | 1,00 | 1,00 |
+| edifici abitabili | 26,6 | 29,4 |
+| voxel costruiti sospesi | 0,54 | 0,64 |
+| metrica 15 (in asse / in asse o a 45°) | 0,18 / 0,34 | 0,17 / 0,34 |
+
+Che cosa dicono:
+- l'acqua non è più dappertutto;
+- le osservazioni su strade in acqua, ponti e rive calano solo perché c'è meno acqua: le loro regole sono delle
+  fasi 4-7;
+- le celle delle conche crescono, perché i tipi senza stagni lasciano asciutte le conche che prima diventavano
+  stagni; le riempirà la fase 3 (Priority-Flood).
+
+Il set T12 della fase 1 è in `production/qa/evidence/t12-fase1-s{1,2,3}-*.png`, con gli stessi comandi della fase 0:
+- s1 è valle con fiume;
+- s2 è valle con fiume fra le colline;
+- s3 è senza acqua: non ha nessun attraversamento, e la sua foto ripiega sulla vista dall'angolo di partenza.
+
 ## Dettaglio per seme (valori di partenza)
 
 | Seme | Mappa | Lato | Piedi | Scafo | Via m | Cop. via | Disg. | Strozz. m | Morto | Alti/vedono | Scafo nasc. | Accessi | Edifici | ms | Sospesi |

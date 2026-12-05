@@ -450,7 +450,12 @@ fn build(base: &ReliefCfg, seed: u32, pick: Option<(&MapPick, &MapCfg)>) -> Reli
     if let Some((p, m)) = pick
         && !p.is_test()
     {
-        let h = &m.hydro;
+        // the map type (T2) sets how many streams drain the land
+        let mut hc = m.hydro.clone();
+        if let Some(k) = &spec.kind {
+            hc.streams_max = hc.streams_max.min(k.streams_max);
+        }
+        let h = &hc;
         let outlet: Vec<bool> = (0..n * n).map(|i| wriv[i] != 0 || wlake[i] != 0).collect();
         let site = |c: [f64; 2]| {
             let (x, z) = frame.real(c[0], c[1]);
@@ -822,7 +827,7 @@ mod tests {
     use crate::world::geography::{Geo, MapPick, Shape, tests::map_cfg};
 
     fn pick(geo: Geo, shape: Shape) -> MapPick {
-        MapPick { biome: Some("desert".into()), layout: None, geos: Some(vec![geo]), shape, size_m: Some(96), camps: None, sector: None }
+        MapPick { biome: Some("desert".into()), layout: None, geos: Some(vec![geo]), shape, size_m: Some(96), camps: None, sector: None, kind: None }
     }
 
     #[test]
@@ -856,7 +861,9 @@ mod tests {
 
     #[test]
     fn the_wide_river_has_two_fords() {
-        let land = generate_with(&cfg(), 5, &pick(Geo::River, Shape::Open), &map_cfg());
+        // the river in a valley (T2) runs wide
+        let p = MapPick { kind: Some("valley_river".into()), ..pick(Geo::River, Shape::Open) };
+        let land = generate_with(&cfg(), 5, &p, &map_cfg());
         assert!(!land.river.is_empty(), "the river geography always has its river");
         assert_eq!(land.fords.len(), 2);
     }
@@ -893,7 +900,7 @@ mod tests {
     fn a_valley_stands_between_its_rock_walls() {
         let mut c = cfg();
         c.map_size_m = 224;
-        let p = MapPick { biome: Some("desert".into()), layout: None, geos: Some(vec![Geo::Ridges]), shape: Shape::Valley, size_m: Some(224), camps: None, sector: None };
+        let p = MapPick { biome: Some("desert".into()), layout: None, geos: Some(vec![Geo::Ridges]), shape: Shape::Valley, size_m: Some(224), camps: None, sector: None, kind: None };
         let land = generate_with(&c, 1955, &p, &map_cfg());
         let n = land.n;
         let mean = |f: &dyn Fn(usize) -> bool| {

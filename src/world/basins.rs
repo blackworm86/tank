@@ -141,7 +141,9 @@ pub fn fill(land: &mut Relief, m: &MapCfg, keep_dry: &[u8]) -> BasinStats {
         })
         .collect();
     ponds.sort_by_key(|&k| Reverse(found[k].under.len())); // stable, as the JS's sort
-    ponds.truncate(m.pond_max as usize);
+    // the map type (T2) may keep its hollows dry
+    let pond_max = if land.spec.kind.as_ref().is_some_and(|k| !k.ponds) { 0 } else { m.pond_max as usize };
+    ponds.truncate(pond_max);
     let mut stats = BasinStats::default();
     for (k, b) in found.iter().enumerate() {
         if b.dry {

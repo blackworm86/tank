@@ -80,7 +80,7 @@ fn main() -> ExitCode {
     } else if cli.map.any() {
         let m = &cli.map;
         let p = match rustline::world::geography::MapPick::from_ids(m.biome.as_deref(), m.layout.as_deref(), m.geo.as_deref(), m.shape.as_deref(), m.size) {
-            Ok(p) => p,
+            Ok(p) => rustline::world::geography::MapPick { kind: m.kind.clone(), ..p },
             Err(e) => return fail(&e, interactive),
         };
         if let Err(e) = p.check(&config.map) {
