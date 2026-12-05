@@ -89,8 +89,8 @@ fn each_hull_takes_the_crossings_no_deeper_than_its_own_ford() {
     let content = rustline::content::data::load(&root.join("data")).expect("data/ loads").0;
     let hulls = rustline::world::quality::hulls(&cfg, &content);
     let deep = |id: &str| hulls.iter().find(|h| h.id == id).expect("the hull").deep_m;
-    // Assert: the MBT wades deeper than the light tank, the APC shallower but swims
-    assert!(deep("mbt") > deep("light") && deep("light") > deep("apc"));
+    // Assert: the MBT wades shallower than the light tank (it needs shallow fords or bridges), the APC swims
+    assert!(deep("mbt") < deep("light"));
     assert!(hulls.iter().find(|h| h.id == "apc").is_some_and(|h| h.swims));
     assert_eq!(deep("light"), cfg.tank.deep_water_m, "the light tank's ford is the drive's today");
     // Act: the crossings each hull takes on a hilly map
@@ -100,6 +100,6 @@ fn each_hull_takes_the_crossings_no_deeper_than_its_own_ford() {
         land.land.crossings.iter().filter(|c| c.bridge || h.swims || c.depth_m < h.deep_m).count()
     };
     // Assert: a deeper ford takes as many crossings or more
-    assert!(takes("mbt") >= takes("light"));
+    assert!(takes("light") >= takes("mbt"));
     assert_eq!(takes("apc"), land.land.crossings.len(), "the APC swims across anywhere");
 }

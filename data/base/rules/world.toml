@@ -179,22 +179,6 @@ stream_bank_slope = 0.55  # its banks rise this many metres a metre into the lan
 stream_site_clear = 30  # a stream keeps this far from the start and the exit (m)
 stream_ford_len = 4  # a natural ford: a stretch at least this long (m) ...
 stream_ford_max = 1.5  # ... no deeper than this (m), recorded with its depth for each hull to read
-# the director's decision 6 (2026-12-05): each hull its own ford depth and its own penalty on mud and slopes; the APC
-# also swims slowly in deep water. Read by the map's measure (src/world/quality.rs) and the fords each hull can take;
-# our estimates until the playtests
-ford_deep_light = 1.3  # water this deep (m) stops the light tank (the drive's [tank] deep_water_m today)
-ford_deep_apc = 1.1  # ... the APC (then it swims)
-ford_deep_mbt = 1.5  # ... the MBT (taller hull, sealed)
-ford_swim_light = 0  # 1 = the hull swims in water deeper than its ford
-ford_swim_apc = 1
-ford_swim_mbt = 0
-swim_speed_k = 0.25  # a swimming hull's speed, of its top speed
-mud_speed_light = 0.85  # speed kept on mud, of the hull's top speed
-mud_speed_apc = 0.75
-mud_speed_mbt = 0.65
-slope_light = 1  # the steepest slope a hull climbs, of the light tank's
-slope_apc = 0.9
-slope_mbt = 0.85
 bridge_rubble = 1  # a blown bridge deck lies this many metres under the water: a ford of wreckage, never a gap
 bridge_high = 8  # a bridge's deck stands at the higher bank, at most this many metres over its least height
 bridge_clear = 1.3  # metres a bridge's deck stands over the water at least (js/bridges.js)
