@@ -218,6 +218,43 @@ Prove a schermo in `production/qa/evidence/`:
 Primo piano con `RUSTLINE_CLOSEUPS="sito:ponte,sito:affluente"` nella corsa `--map`. L'elenco dei ponti per seme
 lo stampa `cargo test --profile fast --test water_network -- --ignored --nocapture`.
 
+## Fase 2: lotti con le fasce (5 dicembre 2026)
+
+Che cosa è cambiato (`src/world/lots.rs`):
+
+- Fuori città il terreno è diviso in lotti di 24 m (`lot_m`) con una fascia di 2 m (`lot_gap`) fra un lotto e
+  l'altro, dove non si costruisce. Ogni blocco prende un lotto, due affiancati o quattro in quadrato: 24, 24×48 e
+  48×48 m, le taglie di XCOM 2. L'interno di un lotto è 22 m, quello di due è 46 m.
+- `find_area` cerca dentro i gruppi di lotti liberi e prende quello che usa: fattorie, villaggi, insediamenti,
+  capanne, distributore e zona industriale. Il villaggio prende un quadrato di quattro lotti, con la piazza in mezzo e
+  le case dentro.
+- Le rovine e il bunker del posto di blocco stanno dentro l'interno di un lotto, senza prenderlo.
+- I lotti sotto le piazzole dei siti sono presi prima. La città tiene la sua griglia di isolati e strade.
+- Il test `tests/lots.rs` controlla che nessun edificio ne tocchi un altro su tutti i tipi di mappa, e che fuori
+  città ogni edificio stia dentro i suoi lotti e mai su una fascia.
+
+Prima dei lotti gli edifici non si toccavano già (minimo 1 m in città fra le case a schiera, 3 m altrove), ma erano
+sparsi a caso. Ora i blocchi stanno su una griglia. Edifici per mappa sui 50 semi: 27,7 (prima 28,2). In campagna e
+nel selvaggio i numeri restano quasi uguali; i villaggi perdono una o due case, che ora devono stare nel quadrato da
+48 m.
+
+| N. | Metrica | Fase 1 | Fase 2 |
+|---|---|---|---|
+| 1 | raggiunta a piedi | 1,00 | 1,00 |
+| 3 | via con copertura a una mossa | 0,42 | 0,41 |
+| 4 | percorsi disgiunti per lo scafo | 5,96 | 6,04 |
+| 5 | strozzatura della via più larga (m) | 10,13 | 10,60 |
+| 6 | terreno morto sulla via | 0,66 | 0,67 |
+| 10 | edifici abitabili | 28,2 | 27,7 |
+| 12 | tempo di generazione (ms) | 153 | 151 |
+| 14 | voxel costruiti sospesi | 0,16 | 0,46 |
+
+I voxel sospesi vengono da due marciapiedi di città (semi 1000 e 1049), un difetto della griglia della città che c'era
+già nel seme 1000; i lotti non toccano la città.
+
+Prove a schermo: `production/qa/evidence/mappe-fase2-campagna-alto.png` (foresta, colline, campagna, seme 5) e
+`mappe-fase2-villaggi-alto.png` (deserto, altipiano, villaggi, seme 7).
+
 ## Dettaglio per seme (valori di partenza)
 
 | Seme | Mappa | Lato | Piedi | Scafo | Via m | Cop. via | Disg. | Strozz. m | Morto | Alti/vedono | Scafo nasc. | Accessi | Edifici | ms | Sospesi |

@@ -1,0 +1,64 @@
+//! The lots (map redesign, phase 2; src/world/lots.rs): outside the city every block takes a lot of 24 m, two side by
+//! side or four in a square, with a strip between lots where nothing is built; no building touches another anywhere,
+//! the city's row houses included.
+
+use std::path::PathBuf;
+
+use rustline::{
+    config::GameConfig,
+    world::{generate_map_with, lots::within, plot::Building, quality},
+};
+
+/// The gap between two footprints, metres: 0 when they touch, negative when they overlap.
+fn gap(a: &Building, b: &Building) -> i32 {
+    let gx = (b.x0 - (a.x0 + a.w)).max(a.x0 - (b.x0 + b.w));
+    let gz = (b.z0 - (a.z0 + a.d)).max(a.z0 - (b.z0 + b.d));
+    gx.max(gz)
+}
+
+#[test]
+fn every_block_outside_the_city_stands_in_its_lots_and_no_building_touches_another() {
+    // Arrange: the quality report's sample, every layout
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let cfg = GameConfig::load(&root.join("config/game.toml")).expect("config");
+    let content = rustline::content::data::load(&root.join("data")).expect("data/ loads").0;
+    let factions: Vec<String> = content.of_kind("faction").map(|(id, _)| id.clone()).collect();
+    let (pitch, strip) = (cfg.build.lot_m.round() as i32, cfg.build.lot_gap.round() as i32);
+    let mut with_lots = 0;
+    for k in 0..16 {
+        // Act
+        let (seed, pick) = quality::sample(&cfg.map, &factions, k);
+        let (_, land) = generate_map_with(&cfg, seed, &pick).expect("the map generates");
+        let b = &land.buildings;
+        // Assert: no two buildings touch
+        for i in 0..b.len() {
+            for j in i + 1..b.len() {
+                assert!(gap(&b[i], &b[j]) >= 1, "seed {seed}: {:?} touches {:?}", b[i], b[j]);
+            }
+        }
+        let city = land.land.spec.layout.as_ref().is_some_and(|l| l.id == "city");
+        let Some(lots) = &land.lots else {
+            assert!(city, "seed {seed}: lots outside the city");
+            continue;
+        };
+        with_lots += 1;
+        // each block is one lot, two or four: 22 or 46 m inside
+        for r in &lots.taken {
+            for side in [r[2] - r[0], r[3] - r[1]] {
+                assert!(side == pitch - strip || side == 2 * pitch - strip, "seed {seed}: a block {side} m a side");
+            }
+        }
+        // every building off the sites' pads stands inside its block's lots or one lot, never on a strip
+        let on_site = |h: &Building| {
+            land.sites.iter().any(|s| {
+                let (cx, cz) = (s.x.clamp(h.x0, h.x0 + h.w), s.z.clamp(h.z0, h.z0 + h.d));
+                f64::from(cx - s.x).hypot(f64::from(cz - s.z)) < f64::from(s.pad_r() + 6)
+            })
+        };
+        for h in b.iter().filter(|h| !on_site(h)) {
+            let inside = lots.taken.iter().any(|r| within(r, h.x0, h.z0, h.w, h.d)) || lots.inside_one(h.x0, h.z0, h.w, h.d);
+            assert!(inside, "seed {seed}: {h:?} stands on a strip");
+        }
+    }
+    assert!(with_lots >= 8, "maps with lots: {with_lots}");
+}

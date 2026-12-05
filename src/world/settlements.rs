@@ -253,7 +253,7 @@ fn build_checkpoint(p: &mut Plot, rm: &[[i32; 2]]) -> Option<SettlePlace> {
     }
     // the bunker on one side
     let (bx, bz) = (jround(ax + px * (off + 7.0)), jround(az + pz * (off + 7.0)));
-    if p.in_map(bx - 3, bz - 3) && p.in_map(bx + 3, bz + 3) && p.area_ok(bx - 2, bz - 2, 4, 4, 0, 3, 1) {
+    if p.in_map(bx - 3, bz - 3) && p.in_map(bx + 3, bz + 3) && p.in_lot(bx - 3, bz - 3, 6, 6) && p.area_ok(bx - 2, bz - 2, 4, 4, 0, 3, 1) {
         let g = p.area_g(bx - 2, bz - 2, 4, 4);
         p.level_ground(bx - 2, bz - 2, 4, 4, g, 0);
         let o = House { name: "posto di blocco", wall: fm::CONC, roof: Roof::Flat, roof_t: Some(fm::CONC), face: [-px, -pz], ..Default::default() };
