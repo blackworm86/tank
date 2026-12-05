@@ -228,6 +228,8 @@ mod tests {
             wriv: vec![0; n * n],
             river: Vec::new(),
             fords: Vec::new(),
+            streams: Vec::new(),
+            crossings: Vec::new(),
             lakes: Vec::new(),
             mesa: Vec::new(),
             terrace_th: Vec::new(),

@@ -121,6 +121,57 @@ Il dettaglio per seme è in fondo.
 | 5. Piani e caposaldi | 9 (2 o più accessi), 10 (piani alti raggiunti) |
 | 6. Punti annotati | 7 (posti alti dichiarati dalla mappa e usati dall'IA) |
 
+## Fase 1: rete d'acqua, guadi per scafo, ponti (5 dicembre 2026)
+
+Che cosa è cambiato:
+
+- **Affluenti** (`src/world/hydro.rs`): il terreno è riempito dagli sbocchi (bordo, fiume, laghi) per
+  Priority-Flood; da lì si calcola dove scorre la pioggia e quanta terra drena per ogni cella. Le celle che drenano
+  almeno 1800 m² (`stream_area`) sono canali. I corsi più lunghi si tracciano per primi, fino a 4 per mappa
+  (`streams_max`), lunghi almeno 30 m e lontani 30 m dalla partenza e dall'uscita. La superficie scende lungo il
+  corso e non sta mai sotto l'acqua che raggiunge. Larghezza e profondità crescono con la terra drenata, e lungo il
+  corso ci sono tratti più bassi e più fondi: i tratti bassi sono i **guadi naturali**, registrati con la loro
+  profondità. Valori in `data/base/rules/world.toml` (`stream_*`), nostre stime.
+- **Guadi per scafo** (decisione 6 del direttore), come dati in `world.toml`: profondità di guado (`ford_deep_*`:
+  leggero 1,3 m come oggi, APC 1,1 m, MBT 1,5 m), nuoto (`ford_swim_*`: solo l'APC, a `swim_speed_k` 0,25),
+  velocità sul fango (`mud_speed_*`) e pendenza massima (`slope_*`). Per ora li legge la misura; la guida del carro
+  li leggerà quando arriva la scelta dello scafo.
+- **Attraversamenti** (`Relief::crossings`): i guadi del fiume, i tratti bassi degli affluenti e i ponti, ciascuno
+  con la sua profondità. Ogni scafo sa quali può usare.
+- **Ponti** (regola B8 riaperta, `src/world/bridges.rs`): uno per fiume (`bridges_max`), ad almeno 28 m da ogni guado
+  e da dove una strada attraversa l'acqua (`bridge_ford_gap`). Sono di cemento sulla griglia fine: impalcato largo
+  quanto una strada, parapetti, piloni ogni 6 m fino al letto, spalle sulle rive e rampe di terra. Sono una zona di
+  crollo: i colpi li rompono.
+- **Correzioni lungo la strada:** l'acqua sopra una strada non supera la profondità di guado (`ford_depth`, 0,6 m),
+  come uno sbarramento sull'affluente; un edificio spianato non resta in acqua; avamposti e campi stanno a 24 e 16
+  celle dagli affluenti, perché le strade rispianano la loro piazzola.
+
+Misura sui 50 semi, prima e dopo:
+
+| N. | Metrica | Fase 0 | Fase 1 |
+|---|---|---|---|
+| 1 | raggiunta a piedi / dallo scafo leggero / APC / MBT | 1,00 | 1,00 / 1,00 / 1,00 / 1,00 |
+| 2 | celle di edifici in acqua | 0 | 0 |
+| 2 | affluenti per mappa | 0 | 1,70 (0-4) |
+| 2 | letto degli affluenti con acqua | – | 0,97 (min 0,56) |
+| 2 | ponti per mappa | 0 | 0,62 (uno per fiume) |
+| 2 | attraversamenti: tutti / utili al leggero / APC / MBT | 0,86 | 3,76 / 2,14 / 3,76 / 3,76 |
+| 3 | via con copertura a una mossa | 0,43 | 0,42 |
+| 4 | percorsi disgiunti per lo scafo | 6,00 | 5,94 |
+| 5 | strozzatura della via più larga (m) | 10,59 | 10,27 |
+| 6 | terreno morto sulla via | 0,66 | 0,67 |
+| 12 | tempo di generazione (ms) | 163 | 144 |
+| 14 | voxel costruiti sospesi | 0,48 | 0,16 |
+
+Che cosa dicono: gli affluenti ci sono e hanno acqua; lo scafo leggero ha meno attraversamenti degli altri (2,1
+contro 3,8). Ma i percorsi disgiunti non calano: su mappe da 192 m gli affluenti nascono a metà mappa e lo scafo
+li aggira dalla sorgente. Per avere corridoi servono i lotti con le fasce (fase 2) o affluenti più lunghi su mappe
+più grandi (le mappe di 600-1000 m, decisione 1). Il tempo è sceso per il rumore della macchina, non per il codice.
+
+Prove a schermo: `production/qa/evidence/mappe-fase1-ponte.png` (il ponte sul fiume, seme 1955),
+`mappe-fase1-fiume-ponte-alto.png` (la mappa dall'alto), `mappe-fase1-affluente.png` (un affluente in collina,
+seme 3). Primo piano con `RUSTLINE_CLOSEUPS="ponte,sito:affluente"` nella corsa `--map`.
+
 ## Dettaglio per seme (valori di partenza)
 
 | Seme | Mappa | Lato | Piedi | Scafo | Via m | Cop. via | Disg. | Strozz. m | Morto | Alti/vedono | Scafo nasc. | Accessi | Edifici | ms | Sospesi |

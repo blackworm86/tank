@@ -160,8 +160,41 @@ ground_warp = 0.45  # how far a cliff's edge wanders on the 25 cm grid (m)
 ground_rough = 0.5  # the little relief of open ground on the 25 cm grid (m; rock twice)
 river_chance = 0.65  # chance a sector without the river geography still has a river
 river_fords = 1  # fords on a river that is not the wide one (the wide river always has 2)
+bridges_max = 1  # rule B8 reopened (2026-12-05): bridges over the river beside its fords, the road keeps its ford; destructible
+bridge_ford_gap = 28  # a bridge stands at least this far (m) from a ford and from where a road crosses the water
+bridge_pier_gap = 6  # a bridge's piers stand this far apart (m) along its span
 bridges_on = 0  # iteration 137: 0 = a road crosses water by a ford (the bridges' look is on hold), 1 = by a bridge (js/bridges.js)
 ford_depth = 0.6  # metres of water over a ford's bed (under water_deep: a tank and a man wade it)
+# map redesign, phase 1 (src/world/hydro.rs): the streams that drain the land, from where the rain runs; our estimates
+stream_area = 1800  # a cell draining this many m2 or more is a stream's channel
+streams_max = 4  # the most streams a map has
+stream_min = 30  # a course shorter than this (m) is left dry
+stream_w_min = 1.2  # a stream's half width at its source (m) ...
+stream_w_max = 2.6  # ... and where the most land drains through it
+stream_depth_min = 0.5  # a stream's depth at its source (m) ...
+stream_depth_max = 1.7  # ... and at its widest: deeper than a hull wades, so it crosses at the shallow stretches
+stream_depth_vary = 0.55  # how much the depth varies along the course (0 none, 1 nothing to twice)
+stream_bank = 0.7  # a stream's surface lies this far under the land it runs through (m)
+stream_bank_slope = 0.55  # its banks rise this many metres a metre into the land
+stream_site_clear = 30  # a stream keeps this far from the start and the exit (m)
+stream_ford_len = 4  # a natural ford: a stretch at least this long (m) ...
+stream_ford_max = 1.5  # ... no deeper than this (m), recorded with its depth for each hull to read
+# the director's decision 6 (2026-12-05): each hull its own ford depth and its own penalty on mud and slopes; the APC
+# also swims slowly in deep water. Read by the map's measure (src/world/quality.rs) and the fords each hull can take;
+# our estimates until the playtests
+ford_deep_light = 1.3  # water this deep (m) stops the light tank (the drive's [tank] deep_water_m today)
+ford_deep_apc = 1.1  # ... the APC (then it swims)
+ford_deep_mbt = 1.5  # ... the MBT (taller hull, sealed)
+ford_swim_light = 0  # 1 = the hull swims in water deeper than its ford
+ford_swim_apc = 1
+ford_swim_mbt = 0
+swim_speed_k = 0.25  # a swimming hull's speed, of its top speed
+mud_speed_light = 0.85  # speed kept on mud, of the hull's top speed
+mud_speed_apc = 0.75
+mud_speed_mbt = 0.65
+slope_light = 1  # the steepest slope a hull climbs, of the light tank's
+slope_apc = 0.9
+slope_mbt = 0.85
 bridge_rubble = 1  # a blown bridge deck lies this many metres under the water: a ford of wreckage, never a gap
 bridge_high = 8  # a bridge's deck stands at the higher bank, at most this many metres over its least height
 bridge_clear = 1.3  # metres a bridge's deck stands over the water at least (js/bridges.js)

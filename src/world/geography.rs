@@ -127,6 +127,8 @@ pub struct MapCfg {
     pub land_pond_depth_m: f64,
     /// config.js `river_chance`: the chance a map without the river geography has a river.
     pub river_chance: f64,
+    /// The streams that drain the land (map redesign, phase 1).
+    pub hydro: super::hydro::HydroCfg,
     /// The biomes, in their order (`biome_force` counts from 1 in it).
     pub biome: Vec<BiomeDef>,
     /// The layouts, in their order.
@@ -594,6 +596,21 @@ pub(crate) mod tests {
             pond_depth_m: 1.6,
             land_pond_depth_m: 3.0,
             river_chance: 0.65,
+            hydro: crate::world::hydro::HydroCfg {
+                stream_area_m2: 1800.0,
+                streams_max: 4,
+                stream_min_m: 30.0,
+                stream_w_min_m: 1.2,
+                stream_w_max_m: 2.6,
+                stream_depth_min_m: 0.5,
+                stream_depth_max_m: 1.7,
+                stream_depth_vary: 0.55,
+                stream_bank_m: 0.7,
+                stream_bank_slope: 0.55,
+                stream_site_clear_m: 30.0,
+                stream_ford_len_m: 4.0,
+                stream_ford_max_m: 1.5,
+            },
             biome: vec![
                 b("desert", true, false, 0.12, 1.0, 0.7),
                 b("forest", false, true, 1.0, 0.8, 1.0),

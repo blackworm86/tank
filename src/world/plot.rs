@@ -100,6 +100,14 @@ pub struct BuildCfg {
     pub road_half_width: f64,
     /// 9d: how far the 1-a-metre ramp beside a road reaches, metres.
     pub road_shoulder: f64,
+    /// Rule B8 reopened (the director, 2026-12-05; map redesign, phase 1): bridges over the river, beside its fords.
+    pub bridges_max: u32,
+    /// A bridge stands at least this far from a ford and from where a road crosses the water, metres.
+    pub bridge_ford_gap: f64,
+    /// A bridge's deck stands at least this far over the water, metres (js/bridges.js `bridge_clear`).
+    pub bridge_clear: f64,
+    /// A bridge's piers stand this far apart along its span, metres.
+    pub bridge_pier_gap: f64,
     /// 9d: the map's share under woods, the trees a cell in a wood, the lone trees a cell elsewhere.
     pub forest_amount: f64,
     /// See `forest_amount`.
@@ -571,6 +579,11 @@ impl<'a> Plot<'a> {
                 }
                 let i = self.idx(x, z);
                 self.land.hf[i] = g as f32;
+                // a footprint levelled under the level a stream's bank kept (a pad raised it dry, the levelling took it
+                // down again) holds no water: a building never stands in a stream (map redesign, phase 1)
+                if !edge && self.land.wt[i] > g as f32 {
+                    self.land.wt[i] = -1.0;
+                }
             }
         }
     }

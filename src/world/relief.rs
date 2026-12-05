@@ -99,6 +99,10 @@ pub struct Relief {
     pub river: Line,
     /// The fords, canonical points on the river.
     pub fords: Vec<[f64; 3]>,
+    /// The streams that drain the land (map redesign, phase 1; [`super::hydro`]); none on the P1 test map.
+    pub streams: Vec<super::hydro::Stream>,
+    /// Where water may be crossed and how deep it is there: the river's fords and the streams' shallow stretches.
+    pub crossings: Vec<super::hydro::Crossing>,
     /// The lakes.
     pub lakes: Vec<Lake>,
     /// The mesa band's line, canonical space; empty on a map without one (the sites keep off it, phase 9c).
@@ -425,6 +429,35 @@ fn build(base: &ReliefCfg, seed: u32, pick: Option<(&MapPick, &MapCfg)>) -> Reli
     }
     drop(cells);
 
+    // 4b. the streams (map redesign, phase 1): where the rain runs off the land into the river, the lakes or off the
+    // map; the river's fords and the streams' shallow stretches are the crossings
+    let mut streams = Vec::new();
+    let mut crossings: Vec<super::hydro::Crossing> = fords
+        .iter()
+        .map(|f| {
+            let (x, z) = frame.real(f[0], f[1]);
+            super::hydro::Crossing { at: [x as f32 + 0.5, z as f32 + 0.5], depth_m: 0.7, stream: None, bridge: false }
+        })
+        .collect();
+    if let Some((p, m)) = pick
+        && !p.is_test()
+    {
+        let h = &m.hydro;
+        let outlet: Vec<bool> = (0..n * n).map(|i| wriv[i] != 0 || wlake[i] != 0).collect();
+        let site = |c: [f64; 2]| {
+            let (x, z) = frame.real(c[0], c[1]);
+            ([x as f64 + 0.5, z as f64 + 0.5], h.stream_site_clear_m)
+        };
+        let keep_off = [site(frame.sc), site(frame.ec)];
+        let wt_in = wt.clone();
+        let level = move |i: usize| (wt_in[i] >= 0.0).then_some(wt_in[i]);
+        streams = super::hydro::streams(&hf, n, &outlet, &level, &keep_off, h, ns);
+        super::hydro::carve(&mut hf, &mut wt, &mut wriv, n, &streams, h);
+        for (k, s) in streams.iter().enumerate() {
+            crossings.extend(s.crossings(k, h.stream_ford_len_m.ceil() as usize, h.stream_ford_max_m as f32));
+        }
+    }
+
     // 5. soft blurs: hills become ramps a tank can climb, while mesas and ridges stay cliffs; a river bed stays a bed.
     for _ in 0..cfg.terrain_smooth {
         let mut b = vec![0f32; n * n];
@@ -457,7 +490,7 @@ fn build(base: &ReliefCfg, seed: u32, pick: Option<(&MapPick, &MapCfg)>) -> Reli
     let terrace_th = if cfg.terrace_on { terraces(cfg, &frame, ns, &mut hf, &wt, &wall) } else { Vec::new() };
 
     let mesa = if cfg.mesa { mesa } else { Vec::new() };
-    Relief { n, hf, wt, wriv, river, fords, lakes, mesa, terrace_th, ns, wlake, wall, spec, frame }
+    Relief { n, hf, wt, wriv, river, fords, streams, crossings, lakes, mesa, terrace_th, ns, wlake, wall, spec, frame }
 }
 
 /// The long lines: the river's course, the mesa and its canyon, the fords (js/land.js `wgWater`).
