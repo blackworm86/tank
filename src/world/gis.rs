@@ -449,6 +449,7 @@ pub fn generate(cfg: &GameConfig, pack: &GisPack, seed: u32, stage: &mut dyn FnM
         first_wall: plan.first_wall,
         wrecks: plan.wrecks,
         bridges: plan.bridges,
+        lots: plan.lots,
     };
     Ok((map, out))
 }
@@ -545,6 +546,7 @@ fn plan_gis(
         first_wall: None,
         wrecks: Vec::new(),
         bridges: Vec::new(),
+        lots: None,
     })
 }
 

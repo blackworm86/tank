@@ -982,9 +982,19 @@ pub fn farmstead(p: &mut Plot) -> bool {
 /// A village: a church and its bell tower (or a well) on a paved square, houses round it on their plots with their
 /// doors to the square (js `village`).
 pub fn village(p: &mut Plot) -> bool {
-    let Some(c) = p.find_area(12, 12, Find { flat: 3, margin: 3, tries: 160, score: Score::Village, ..Default::default() }) else {
+    // phase 2: the village takes a square of four lots, its square in their middle and its houses inside them
+    let reserve = p.lots.as_ref().map(|l| (2 * l.pitch - l.gap, 2 * l.pitch - l.gap));
+    let Some(c) = p.find_area(12, 12, Find { flat: 3, margin: 3, tries: 160, score: Score::Village, reserve, ..Default::default() }) else {
         return false;
     };
+    p.block = p.last_lot;
+    let built = village_round(p, c);
+    p.block = None;
+    built
+}
+
+/// The village round its square at `c`: the church or the well, then its houses.
+fn village_round(p: &mut Plot, c: Area) -> bool {
     let (cx, cz) = (c.x + 6, c.z + 6);
     p.level_ground(c.x, c.z, 12, 12, c.g, 1);
     for dz in 0..12 {
@@ -1365,7 +1375,8 @@ pub fn build_layout(p: &mut Plot, sc: Scatter) -> Made {
         made.stations += u32::from(p.on_area(a, 9, 10, petrol_station));
     }
     for _ in 0..sc.ruins {
-        if let Some((x, z, h)) = free_spot(p, 18.0, 2) {
+        // phase 2: a ruin stands inside a lot, off the strips (its house is up to 7 m and its structure a metre more)
+        if let Some((x, z, h)) = (0..8).find_map(|_| free_spot(p, 18.0, 2).filter(|&(x, z, _)| p.in_lot(x - 1, z - 1, 9, 9))) {
             build_ruin(p, x, z, h);
             made.ruins += 1;
         }

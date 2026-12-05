@@ -154,6 +154,12 @@ pub struct BuildCfg {
     pub bridge_down: f64,
     /// P6: a fallen span's rubble lies this far under the water, metres: a ford of wreckage.
     pub bridge_rubble: f64,
+    /// Map redesign, phase 2 (src/world/lots.rs): 1 cuts the land outside the city into lots ...
+    pub lots_on: u32,
+    /// ... `lot_m` metres a side with their strip ...
+    pub lot_m: f64,
+    /// ... of `lot_gap` metres, where nothing is built.
+    pub lot_gap: f64,
     /// 9d: the map's share under woods, the trees a cell in a wood, the lone trees a cell elsewhere.
     pub forest_amount: f64,
     /// See `forest_amount`.
@@ -222,11 +228,14 @@ pub struct Find {
     pub near: Option<(f64, f64, f64)>,
     /// How the areas are ranked.
     pub score: Score,
+    /// The block's whole size, metres, when it is more than the footprint and its margin (a village round its square):
+    /// the lots it takes (src/world/lots.rs), the footprint in their middle.
+    pub reserve: Option<(i32, i32)>,
 }
 
 impl Default for Find {
     fn default() -> Self {
-        Self { margin: 2, flat: 3, road: 3, tries: 60, pick: 6, near: None, score: Score::First }
+        Self { margin: 2, flat: 3, road: 3, tries: 60, pick: 6, near: None, score: Score::First, reserve: None }
     }
 }
 
@@ -464,6 +473,12 @@ pub struct Plot<'a> {
     pub buildings: Vec<Building>,
     /// The map's sites.
     pub sites: Vec<Site>,
+    /// Phase 2: the lots outside the city; None where there are none (the city, the test map).
+    pub lots: Option<super::lots::Lots>,
+    /// A block being filled (a village round its square): its lots' interior, every footprint inside it.
+    pub block: Option<super::lots::Rect>,
+    /// The lots the last area found took.
+    pub last_lot: Option<super::lots::Rect>,
     /// The draws.
     pub rng: LandRng,
     /// The rules.
@@ -502,6 +517,9 @@ impl<'a> Plot<'a> {
             marks: Vec::new(),
             buildings: Vec::new(),
             sites: Vec::new(),
+            lots: None,
+            block: None,
+            last_lot: None,
             rng: LandRng::new(seed),
             cfg,
             shell_a: None,
@@ -662,6 +680,9 @@ impl<'a> Plot<'a> {
     /// away from the sites (js `areaOK`).
     #[allow(clippy::too_many_arguments)]
     pub fn area_ok(&self, x: i32, z: i32, w: i32, d: i32, m: i32, flat: i32, road: i32) -> bool {
+        if self.block.is_some_and(|r| !super::lots::within(&r, x, z, w, d)) {
+            return false;
+        }
         let (mut lo, mut hi) = (i32::MAX, i32::MIN);
         for dz in -m..d + m {
             for dx in -m..w + m {
@@ -714,6 +735,10 @@ impl<'a> Plot<'a> {
 
     /// A free area for a `w` × `d` building (js `findArea`): with a score, the best of up to `pick` good areas found.
     pub fn find_area(&mut self, w: i32, d: i32, o: Find) -> Option<Area> {
+        self.last_lot = None;
+        if self.lots.is_some() {
+            return self.find_in_lots(w, d, o);
+        }
         let n = self.n;
         let (mut best, mut bs, mut got) = (None, -1e9, 0);
         for _ in 0..o.tries {
@@ -746,6 +771,63 @@ impl<'a> Plot<'a> {
             }
         }
         best
+    }
+
+    /// Phase 2: [`Self::find_area`] on the lots: the block's size (its footprint and margin, or `reserve`) decides how
+    /// many lots it takes, the areas are drawn inside free groups of that many (near the point, with `near`), and the
+    /// group of the area chosen is taken. None when no free group holds a good area, or the block is larger than two
+    /// lots a side.
+    fn find_in_lots(&mut self, w: i32, d: i32, o: Find) -> Option<Area> {
+        let lots = self.lots.as_ref()?;
+        let (bw, bd) = o.reserve.unwrap_or((w + 2 * o.margin, d + 2 * o.margin));
+        let (si, sj) = (lots.span(bw.max(w))?, lots.span(bd.max(d))?);
+        let mut groups = lots.groups(si, sj);
+        if let Some((cx, cz, r)) = o.near {
+            groups.retain(|&(i, j)| {
+                let q = lots.rect(i, j, si, sj);
+                let (px, pz) = (cx.clamp(f64::from(q[0]), f64::from(q[2])), cz.clamp(f64::from(q[1]), f64::from(q[3])));
+                (px - cx).hypot(pz - cz) <= r
+            });
+        }
+        if groups.is_empty() {
+            return None;
+        }
+        let rects: Vec<super::lots::Rect> = groups.iter().map(|&(i, j)| lots.rect(i, j, si, sj)).collect();
+        let (mut best, mut bs, mut got) = (None, -1e9, 0);
+        for _ in 0..o.tries {
+            let k = ((self.r() * groups.len() as f64) as usize).min(groups.len() - 1);
+            let q = rects[k];
+            let (rw, rd) = (q[2] - q[0], q[3] - q[1]);
+            let (x, z) = if o.reserve.is_some() {
+                (q[0] + (rw - w) / 2, q[1] + (rd - d) / 2)
+            } else {
+                let (fx, fz) = ((rw - w - 2 * o.margin).max(0), (rd - d - 2 * o.margin).max(0));
+                (q[0] + o.margin.min(rw - w) + (self.r() * f64::from(fx + 1)).floor() as i32, q[1] + o.margin.min(rd - d) + (self.r() * f64::from(fz + 1)).floor() as i32)
+            };
+            if !super::lots::within(&q, x, z, w, d) || !self.area_ok(x, z, w, d, o.margin, o.flat, o.road) {
+                continue;
+            }
+            let a = Area { x, z, g: self.area_g(x, z, w, d) };
+            let s = if o.score == Score::First { 0.0 } else { self.score(o.score, a, w, d) + self.r() * 0.5 };
+            if s > bs {
+                bs = s;
+                best = Some((a, k));
+            }
+            got += 1;
+            if o.score == Score::First || got >= o.pick {
+                break;
+            }
+        }
+        let (a, k) = best?;
+        let (i, j) = groups[k];
+        self.last_lot = self.lots.as_mut().map(|l| l.take(i, j, si, sj));
+        Some(a)
+    }
+
+    /// Whether a lone thing's box (a ruin) lies inside one lot, off the strips; true where there are no lots.
+    #[must_use]
+    pub fn in_lot(&self, x: i32, z: i32, w: i32, d: i32) -> bool {
+        self.lots.as_ref().is_none_or(|l| l.inside_one(x, z, w, d))
     }
 
     /// Builds something on a found area: levels the ground first, then calls `make(x, z, g)`, then keeps the area

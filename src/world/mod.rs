@@ -19,6 +19,7 @@ pub mod gis;
 pub mod hydro;
 pub mod house;
 pub mod kit;
+pub mod lots;
 pub mod layout;
 pub mod materials;
 pub mod plot;
@@ -236,6 +237,8 @@ pub struct MapLand {
     pub wrecks: Vec<[f32; 2]>,
     /// The bridges over the river (rule B8 reopened, map redesign phase 1).
     pub bridges: Vec<bridges::Bridge>,
+    /// Phase 2: the lot grid and the blocks' lots (src/world/lots.rs); None in the city.
+    pub lots: Option<lots::Lots>,
 }
 
 impl MapLand {
@@ -369,7 +372,7 @@ pub fn generate_map_staged(cfg: &GameConfig, seed: u32, pick: &MapPick, stage: &
         seed,
         gen_ms: t0.elapsed().as_secs_f64() * 1000.0,
     };
-    Ok((map, MapLand { land, basins, sites: plan.sites, buildings: plan.buildings, made: plan.made, roads, trees: plan.trees, props: plan.props, wires: plan.wires, first_wall: plan.first_wall, wrecks: plan.wrecks, bridges: plan.bridges }))
+    Ok((map, MapLand { land, basins, sites: plan.sites, buildings: plan.buildings, made: plan.made, roads, trees: plan.trees, props: plan.props, wires: plan.wires, first_wall: plan.first_wall, wrecks: plan.wrecks, bridges: plan.bridges, lots: plan.lots }))
 }
 
 /// Fills `out`, `width` cells a row, the rows shared out among the cores (km-2): `f(z, row)` writes row `z`. Each row
