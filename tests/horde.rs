@@ -282,7 +282,7 @@ fn a_raider_vehicle_stops_at_a_car_wreck_and_crushes_a_hay_bale() {
     // (tank_step_max), a wall all the same (Blockers::wall_m a metre over it)
     let wreck = obstacle(&c, "wreck", PropKind::Wreck, 112.0, 1.5);
     assert!(wreck.def.blocks && !wreck.def.crush, "a wreck blocks");
-    let bl = Blockers { list: vec![wreck], wall_m: cfg.tank.step_max_m + 1.0 };
+    let bl = Blockers { list: vec![wreck], wall_m: cfg.tank.step_max_m + 1.0, trees: Default::default() };
     let r = drive_rules(&c);
     let mut d = Drive { id: 4, pos: Vec2::new(100.0, 100.0), heading: std::f32::consts::FRAC_PI_2, rad: 1.6, path: vec![Vec2::new(125.0, 100.0)], moving: true, ..Default::default() };
     let hull = Hull { top: 8.0, turn: 1.5, tracked: false };

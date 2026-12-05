@@ -34,6 +34,7 @@ pub mod active;
 pub mod transport;
 pub mod solo;
 pub mod tactics;
+pub mod trees;
 
 use std::time::Instant;
 
@@ -153,6 +154,7 @@ impl Plugin for SystemsPlugin {
             .add_plugins(active::ActivePlugin)
             .init_resource::<tactics::Tactics>()
             .add_systems(FixedUpdate, tactics::soldier_sense.after(march).after(orders::keep_orders).in_set(PlaySet::Infantry).run_if(resource_exists::<Infantry>))
+            .add_plugins(trees::TreesPlugin)
             .add_plugins(orders::OrdersPlugin)
             .add_plugins(transport::TransportPlugin)
             .add_plugins(garrison::GarrisonPlugin);
@@ -503,7 +505,7 @@ fn fly_shells(
     mut debris: ResMut<debris::Debris>,
     mut fires: ResMut<fire::Fires>,
     mut fx: ResMut<fx::Fx>,
-    (mut gone, lo): (Local<Vec<(IVec3, u8)>>, Option<Res<crate::systems::loadout::Loadout>>),
+    (mut gone, lo, trees): (Local<Vec<(IVec3, u8)>>, Option<Res<crate::systems::loadout::Loadout>>, Option<Res<trees::Trees>>),
     mut hulls: Option<ResMut<crate::systems::hittable::Hulls>>,
     tanks: Query<&Tank>,
     mut q: Query<(Entity, &mut Shell)>,
@@ -513,7 +515,7 @@ fn fly_shells(
     let rocket = lo.as_ref().is_some_and(|l| gunnery::fires_rockets(&l.weapon));
     for (e, mut shell) in &mut q {
         let from = shell.pos;
-        let flight = shell.fly(&cfg.gun, &map, dt);
+        let flight = shell.fly_past(&cfg.gun, &map, |p| trees.as_deref().is_some_and(|t| t.stands(p)), dt);
         // P15: a round passing through a vehicle or an obstacle bursts on it (crate::systems::hittable)
         match crate::systems::hittable::shell_meets(hulls.as_deref_mut(), &cfg, from, &shell, flight) {
             // An incendiary throws sparks behind it as it flies (V4c, js projTrail).

@@ -368,14 +368,14 @@ pub fn fly_rounds(
     map: Option<ResMut<VoxelMap>>,
     battle: Option<ResMut<Battle>>,
     inf: Option<ResMut<Infantry>>,
-    (hulls, debris, fires, fx): (Option<ResMut<Hulls>>, Option<ResMut<Debris>>, Option<ResMut<Fires>>, Option<ResMut<Fx>>),
+    (hulls, debris, fires, fx, trees): (Option<ResMut<Hulls>>, Option<ResMut<Debris>>, Option<ResMut<Fires>>, Option<ResMut<Fx>>, Option<ResMut<crate::systems::trees::Trees>>),
     (tanks, mut crest, mut own): (Query<&Tank>, Option<ResMut<crate::systems::hulldown::TankCrest>>, Option<ResMut<crate::systems::own_damage::OwnDamage>>),
 ) {
     if volley.rounds.is_empty() {
         return;
     }
     let (Some(c), Some(mut map), Some(mut b), Some(mut inf)) = (content, map, battle, inf) else { return };
-    let (mut hulls, mut debris, mut fires, mut fx) = (hulls, debris, fires, fx);
+    let (mut hulls, mut debris, mut fires, mut fx, mut trees) = (hulls, debris, fires, fx, trees);
     let rr = Rules { acc: 0.0, spg_scatter: 0.0, throw_delay: 0.0, fire_inc_r: rule(&c, "fire", "fire_inc_r"), splash_veh: rule(&c, "damage", "splash_veh") };
     let dt = time.delta_secs();
     let tank = tanks.single().ok();
@@ -404,7 +404,8 @@ pub fn fly_rounds(
                 return false;
             }
             let v = (p / map.voxel_m).floor().as_ivec3();
-            if map.world.get(v.x, v.y, v.z).0 != 0 {
+            // a solid voxel, or a standing trunk (crate::systems::trees)
+            if map.world.get(v.x, v.y, v.z).0 != 0 || trees.as_deref().is_some_and(|t| t.stands(p)) {
                 bursts.push((p - r.vel * h * 0.5, *r, None, false));
                 return false;
             }
@@ -442,6 +443,13 @@ pub fn fly_rounds(
         r.life > 0.0
     });
     for (at, r, on, on_tank) in bursts {
+        // its blast fells the trees round it (js trees.js treeBlast: HE and HEAT); a bullet only stops
+        if let Some(t) = trees.as_deref_mut()
+            && r.blast > 0.0
+            && r.kind != WKind::Molotov
+        {
+            t.blasts.push((at, r.blast, false));
+        }
         let fire = r.kind == WKind::Molotov;
         println!("rustline orda: scoppio ({:?}) a {:.0} {:.0}{}", r.kind, at.x, at.z, if on_tank { ", sul carro" } else { "" });
         if !fire {

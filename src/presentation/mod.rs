@@ -449,6 +449,9 @@ struct FxRun {
     /// The river beside the bank, where a shell splashes (js waterSplash).
     wet: Option<Vec3>,
     pass: bool,
+    /// The tree shot at (production/porting-gaps/ia-mezzi.md): its cell, and how many stood before.
+    tree: Option<[i32; 2]>,
+    stood: usize,
 }
 
 /// The effects run (`--fx <folder>`, P6): a shell bursts on a river's bank (its blast, then the crater filled with
@@ -470,6 +473,7 @@ fn drive_fx_run(
     mut exit: MessageWriter<AppExit>,
     mut st: Local<FxRun>,
     mut most_puffs: Local<usize>,
+    (trees, tanks): (Option<Res<crate::systems::trees::Trees>>, Query<&crate::systems::tank::Tank>),
 ) {
     let RunMode::Fx { dir, exit_after } = &*mode else { return };
     let (Some(map), Some(d)) = (map, d) else { return };
@@ -640,6 +644,50 @@ fn drive_fx_run(
             );
             st.pass = d.flood.filled > 0 && fires.burnt_out > 0 && *most_puffs > 0;
             println!("{}", summary_line("fx", &stats.summary(), cfg.measure.budget_ms));
+            // The trees (js trees.js): the standing one nearest the tank 8 m off (in its sight, out of the fog), seen
+            // before a shell flies at its trunk
+            let from = tanks.iter().next().map_or(st.bank.xz(), |tk| tk.pos);
+            let near = trees.as_deref().and_then(|tr| {
+                tr.standing.iter().map(|(k, t)| (*k, t.ground)).min_by(|a, b| {
+                    let da = (Vec2::new(a.0[0] as f32, a.0[1] as f32).distance(from) - 8.0).abs();
+                    let db = (Vec2::new(b.0[0] as f32, b.0[1] as f32).distance(from) - 8.0).abs();
+                    da.total_cmp(&db)
+                })
+            });
+            if let Some((k, ground)) = near {
+                st.tree = Some(k);
+                st.stood = trees.as_deref().map_or(0, |t| t.standing.len());
+                st.wet = Some(Vec3::new(k[0] as f32 + 0.5, ground + 1.0, k[1] as f32 + 0.5));
+                // the camera on the tank's side, high over the crowns; `bank` keeps the way from the tank to the tree
+                let to = Vec2::new(k[0] as f32 + 0.5, k[1] as f32 + 0.5) - from;
+                st.bank = Vec3::new(to.x, 0.0, to.y).normalize_or(Vec3::X);
+                look(Vec3::new(k[0] as f32 + 0.5, ground + 1.0, k[1] as f32 + 0.5), (-to.x).atan2(-to.y));
+                for mut rig in &mut rigs {
+                    rig.dist = r.cam_dist_m * 1.6;
+                }
+                st.t0 = t;
+                st.phase = 13;
+            } else {
+                println!("rustline effetti: nessun albero sulla mappa");
+                st.exit_at = frames.0 + exit_after;
+                st.phase = 8;
+            }
+        }
+        13 if t >= st.t0 + 1.0 => {
+            shot(&mut commands, "porting-alberi-in-piedi.png");
+            // an HE shell flat at the trunk from the tank's side: it bursts on the trunk (Shell::fly_past), the blast
+            // fells it away from the tank
+            if let (Some(at), Some(k)) = (st.wet, kind(false)) {
+                commands.spawn(shell(at - st.bank * 5.0, st.bank * r.shell_speed, k));
+            }
+            st.t0 = t;
+            st.phase = 14;
+        }
+        14 if t >= st.t0 + 2.5 => {
+            shot(&mut commands, "porting-alberi-abbattuto.png");
+            let (now, down) = trees.as_deref().map_or((0, false), |tr| (tr.standing.len(), st.tree.is_some_and(|k| !tr.standing.contains_key(&k))));
+            println!("rustline effetti: albero {:?} colpito, abbattuto {down}; in piedi prima {}, ora {now}", st.tree, st.stood);
+            st.pass &= down;
             st.exit_at = frames.0 + exit_after;
             st.phase = 8;
         }
