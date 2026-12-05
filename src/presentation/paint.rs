@@ -17,6 +17,12 @@ use bevy::{prelude::*, text::FontSize, ui::Overflow};
 /// The JS canvas' logical height (index.html `H`); the width follows the window.
 pub const LOGICAL_H: f32 = 720.0;
 
+/// A point in logical window pixels (the cursor's) in the canvas' logical pixels, for a window `win_h` high: the unit
+/// of every rectangle the HUD draws and keeps.
+pub fn to_logical(win_h: f32, at: Vec2) -> Vec2 {
+    at / (win_h / LOGICAL_H).max(0.1)
+}
+
 /// The fonts, loaded at start.
 #[derive(Resource, Clone, Debug, Default)]
 pub struct HudFonts {
@@ -102,7 +108,7 @@ impl Paint {
         self.scale = (win_h / LOGICAL_H).max(0.1);
         self.w = win_w / self.scale;
         self.h = LOGICAL_H;
-        self.mouse = cursor.map_or(Vec2::splat(-1e6), |c| c / self.scale);
+        self.mouse = cursor.map_or(Vec2::splat(-1e6), |c| to_logical(win_h, c));
         self.click = click;
         self.modal = false;
         for l in &mut self.layers {
