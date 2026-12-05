@@ -322,6 +322,7 @@ impl Plugin for CampaignPlugin {
         app.add_systems(Update, sector::auto_boss.after(sector::step).run_if(resource_exists::<CampaignRun>));
         app.add_systems(Update, sector::auto_sabotage.after(sector::step).run_if(resource_exists::<CampaignRun>));
         app.add_systems(Update, sector::auto_bunker.after(sector::step).run_if(resource_exists::<CampaignRun>));
+        app.add_systems(Update, sector::auto_ambush.after(sector::step).run_if(resource_exists::<CampaignRun>));
         app.add_systems(Update, sector::auto_escort.after(sector::step).run_if(resource_exists::<CampaignRun>));
         app.add_systems(Update, play_sounds.after(watch_mission).run_if(resource_exists::<CampaignRun>));
         app.init_resource::<screen::Hover>().init_resource::<economy::Scrap>().init_resource::<squads::SquadLink>().init_resource::<field::Hits>().init_resource::<Welcome>().init_resource::<sector::SectorPlay>().init_resource::<encounters::Encounters>().init_resource::<trails::SideTrail>().init_resource::<intel::Intel>().init_resource::<recon::Recon>().init_resource::<CampaignSfx>().add_systems(
@@ -332,7 +333,7 @@ impl Plugin for CampaignPlugin {
         )
         .add_systems(
             Update,
-            (encounters::setup, trails::setup, encounters::step, trails::step, encounters::window_input, encounters::auto_scheda, encounters::draw_window, encounters::draw, trails::draw, intel::build_tac, intel::step, intel::field_step, intel::draw, intel::field_draw, recon::step, recon::draw, recon::auto_recon, sector::auto_fleet, sector::auto_fleet_b)
+            (encounters::setup, trails::setup, encounters::step, trails::step, encounters::window_input, encounters::auto_scheda, encounters::draw_window, encounters::draw, trails::draw, intel::build_tac, sector::place_ambushes, intel::step, intel::field_step, intel::draw, intel::field_draw, recon::step, recon::draw, recon::auto_recon, sector::auto_fleet, sector::auto_fleet_b)
                 .chain()
                 .after(sector::step)
                 .before(watch_mission)

@@ -185,6 +185,10 @@ pub struct SectorPlay {
     /// The last stand (`state.final`): the Horde's gate the waves come from, the army's camp they go for, each wave's
     /// band, the stand won.
     pub last: Option<LastStand>,
+    /// The ambush groups are set down on their posts ([`place_ambushes`]), and their bands.
+    pub ambushed: bool,
+    /// See `ambushed`.
+    pub ambushes: Vec<usize>,
     cap_t: f32,
     dice: Option<Dice>,
 }
@@ -288,6 +292,68 @@ pub fn warlord(fleet: &mut crate::horde::Fleet, cat: &super::catalog::Catalog, a
     fleet.ask(spawn("bike", 1.0, None));
     fleet.ask(spawn("bike", 1.0, None));
     println!("rustline campagna: {title} nel suo {kind}, tier {tier}, con due moto");
+}
+
+/// The men of an ambush group of a sector of `tier` (js run.js: two rifles and a machine gun, a rocket from tier 2, a
+/// third rifle from tier 3).
+pub fn ambush_kinds(tier: u8) -> Vec<&'static str> {
+    let mut k = vec!["r_rifle", "r_rifle", "r_mg"];
+    if tier >= 2 {
+        k.push("r_rpg");
+    }
+    if tier >= 3 {
+        k.push("r_rifle");
+    }
+    k
+}
+
+/// How many ambush groups a sector of `tier` lies in wait with, of `posts` posts and at most `most` (js run.js,
+/// iteration 151, `ambush_groups`): none in the first sector, one, two from tier 3.
+pub fn ambush_count(tier: u8, posts: usize, most: usize) -> usize {
+    if tier <= 1 { 0 } else { most.min(posts).min(if tier >= 3 { 2 } else { 1 }) }
+}
+
+/// Once the tactical map is read (crate::campaign::intel::build_tac): from sector 2 on, the Horde's ambush groups on
+/// the best posts over the chokepoints (js run.js, iteration 151, the approved posture "imboscata": a group hidden on a
+/// chokepoint that opens fire all together). Each is a band of its own with the ambush's post (crate::systems::ai::Post),
+/// its men facing the road; how it waits, holds its fire and shows is the Horde's (crate::systems::combat).
+#[allow(clippy::too_many_arguments)]
+pub fn place_ambushes(
+    cfg: Res<GameConfig>,
+    run: Res<CampaignRun>,
+    mut play: ResMut<SectorPlay>,
+    tac: Option<Res<crate::world::tacmap::TacMap>>,
+    map: Option<Res<VoxelMap>>,
+    inf: Option<ResMut<Infantry>>,
+    battle: Option<ResMut<Battle>>,
+) {
+    let (Some(tac), Some(map), Some(mut inf), Some(mut b)) = (tac, map, inf, battle) else { return };
+    if play.ambushed || !play.ready {
+        return;
+    }
+    play.ambushed = true;
+    let cat = &run.cat;
+    let node = &run.camp().nodes[run.save.node];
+    if node.fin {
+        return;
+    }
+    let tier = sector_tier(node.col);
+    let n = ambush_count(tier, tac.ambush.len(), cat.r("tactics.ambush_groups").max(0.0) as usize);
+    let mut posts = tac.ambush.clone();
+    posts.sort_by(|a, c| c.s.total_cmp(&a.s));
+    let mut d = Dice::new(run.save.sector_seed() as u32 ^ 0x0a3b_05e7);
+    for p in posts.into_iter().take(n) {
+        let at = Vec2::new(p.x, p.z);
+        let q = foe_quality(cat, tier, &run.doc, node.col, d.next());
+        let kinds = ambush_kinds(tier);
+        let Some((bi, s)) = horde_band(&cfg, cat, &map, &mut inf, &mut b, at, &kinds, q, tier, vec![at], None) else { continue };
+        b.bands[bi].post = crate::systems::ai::Post::Ambush;
+        for m in &mut inf.squads[s].soldiers {
+            m.heading = p.face;
+        }
+        play.ambushes.push(bi);
+        println!("rustline campagna: un'imboscata di {} uomini sulla strettoia presso ({:.0}, {:.0})", kinds.len(), p.choke[0], p.choke[1]);
+    }
 }
 
 /// Once the mission stands: the camps, the mission's objective, the Horde's clock for the waves.
@@ -1209,6 +1275,103 @@ pub fn auto_sabotage(
     }
 }
 
+/// The automatic look at an ambush (`--campaign` with `RUSTLINE_AUTO_AMBUSH` set, a sector from column 3 with
+/// `RUSTLINE_AUTO_COL`): once the first ambush lies on its post, the tank is set 40 m off it on dry ground, beyond the
+/// band's sight, a photo at 2 s (`porting-imboscata-attesa.png`: nothing shows); at 3 s the tank 18 m off, and a photo
+/// 1.5 s after it springs (`porting-imboscata-scatta.png`: all firing). Its state, what it shows and who fired are
+/// printed each half second, for 15 s at most.
+#[allow(clippy::too_many_arguments)]
+pub fn auto_ambush(
+    mut commands: Commands,
+    real: Res<Time<Real>>,
+    run: Res<CampaignRun>,
+    play: Res<SectorPlay>,
+    map: Option<Res<VoxelMap>>,
+    (inf, battle): (Option<Res<Infantry>>, Option<Res<Battle>>),
+    mut tanks: Query<&mut Tank>,
+    mut cams: Query<&mut crate::presentation::camera::RtsCamera>,
+    mut st: Local<(u8, f32, u32, u32)>,
+) {
+    use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+    let Some(dir) = run.auto.clone() else { return };
+    if std::env::var_os("RUSTLINE_AUTO_AMBUSH").is_none() || !play.ready || run.screen != ScreenMode::Shut || st.0 == 9 {
+        return;
+    }
+    let (Ok(mut t), Some(map), Some(inf), Some(b)) = (tanks.single_mut(), map, inf, battle) else { return };
+    let Some(&bi) = play.ambushes.first() else { return };
+    let Some(band) = b.bands.get(bi) else { return };
+    let q = &inf.squads[band.squad];
+    let men: Vec<Vec2> = q.soldiers.iter().filter(|m| m.alive()).map(|m| m.pos).collect();
+    let post = band.wps.first().copied().unwrap_or_default();
+    // the tank `d` metres off the post, on dry ground in the post's sight, the bearing its men face (the chokepoint)
+    // first
+    let face = q.soldiers.iter().find(|m| m.alive()).map_or(0.0, |m| m.heading);
+    let eye = |p: Vec2| Vec3::new(p.x, ground_y(&map, p) + 1.6, p.y);
+    let set = |t: &mut Tank, d: f32| {
+        let mut ks: Vec<i32> = (0..24).collect();
+        ks.sort_by_key(|&k| (k.min(24 - k), k));
+        let at = ks
+            .iter()
+            .map(|&k| post + Vec2::new((face + k as f32 * std::f32::consts::TAU / 24.0).sin(), (face + k as f32 * std::f32::consts::TAU / 24.0).cos()) * d)
+            .find(|&p| map.ground_at(p.x, p.y).is_some_and(|g| g.water_m < 0.2) && crate::systems::combat::sees(&inf.nav, eye(post), eye(p)))
+            .unwrap_or(post + Vec2::Y * d);
+        let off = (at - post).normalize_or(Vec2::Y);
+        (t.pos, t.heading, t.speed) = (at, (-off.x).atan2(-off.y), 0.0);
+        t.turret_yaw = t.heading;
+    };
+    let now = real.elapsed_secs();
+    if st.0 == 0 {
+        set(&mut t, 40.0);
+        for mut cam in &mut cams {
+            cam.dist = 55.0;
+        }
+        println!("rustline campagna: prova imboscata, {} uomini sul posto presso {:.0} {:.0}, il carro a 40 m", men.len(), post.x, post.y);
+        (st.0, st.1) = (1, now);
+        return;
+    }
+    if now - st.1 < 0.5 {
+        return;
+    }
+    st.1 = now;
+    st.2 += 1;
+    if st.2 == 6 {
+        set(&mut t, 18.0);
+    }
+    let fired = (0..q.soldiers.len()).filter(|&i| b.fired.contains_key(&(band.squad, i))).count();
+    let tank_at = Vec3::new(t.pos.x, t.y + 1.5, t.pos.y);
+    let lines = q.soldiers.iter().filter(|m| m.alive() && crate::systems::combat::sees(&inf.nav, Vec3::new(m.pos.x, m.y + 1.6, m.pos.y), tank_at)).count();
+    if st.2 % 4 == 0 {
+        println!("rustline campagna: prova imboscata, {lines} uomini vedono il carro, pv del carro {}", b.tank_hp);
+    }
+    println!(
+        "rustline campagna: prova imboscata, {:.1} s (battaglia {:.1} s): banda {:?}, si vede entro {:?} m, carro a {:.0} m, {fired} hanno sparato",
+        st.2 as f32 * 0.5,
+        b.t,
+        band.state,
+        q.lurk_m,
+        men.iter().map(|m| m.distance(t.pos)).fold(f32::INFINITY, f32::min)
+    );
+    // st.3: the half-second it sprang, once the tank came close
+    if st.3 == 0 && st.2 > 6 && band.state.all_round() {
+        st.3 = st.2;
+        println!("rustline campagna: prova imboscata, scattata dopo {:.1} s col carro vicino", (st.2 - 6) as f32 * 0.5);
+    }
+    let photo = |commands: &mut Commands, name: &str| {
+        let path = dir.join(name);
+        commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path.clone()));
+        println!("rustline campagna: screenshot {}", path.display());
+    };
+    if st.2 == 4 {
+        photo(&mut commands, "porting-imboscata-attesa.png");
+    }
+    if st.3 > 0 && st.2 == st.3 + 3 {
+        photo(&mut commands, "porting-imboscata-scatta.png");
+    }
+    if st.2 >= 30 || (st.3 > 0 && st.2 >= st.3 + 5) {
+        st.0 = 9;
+    }
+}
+
 /// The automatic look at a camp's bunker (`--campaign` with `RUSTLINE_AUTO_BUNKER` set): once the camps stand, the
 /// tank is set 14 m off the first camp's bunker facing it, a photo (`porting-campagna-bunker.png`) at 3 s; from 4 s a
 /// heavy round's crater on the house each second until the camp falls, and a photo of it destroyed
@@ -1343,6 +1506,21 @@ pub fn auto_escort(
 mod tests {
     use super::*;
     use crate::campaign::catalog::tests::base;
+
+    #[test]
+    fn the_ambushes_lie_on_the_chokepoints_from_sector_2_one_then_two() {
+        // js run.js, iteration 151: none in the first sector, one, two from tier 3, never more than the posts
+        let most = 2; // data/base/rules/tactics.toml ambush_groups
+        assert_eq!(ambush_count(1, 4, most), 0);
+        assert_eq!(ambush_count(2, 4, most), 1);
+        assert_eq!(ambush_count(3, 4, most), 2);
+        assert_eq!(ambush_count(3, 4, 1), 1, "no more than ambush_groups");
+        assert_eq!(ambush_count(3, 1, most), 1, "one post, one group");
+        assert_eq!(ambush_count(3, 0, most), 0);
+        assert_eq!(ambush_kinds(1), ["r_rifle", "r_rifle", "r_mg"]);
+        assert_eq!(ambush_kinds(2), ["r_rifle", "r_rifle", "r_mg", "r_rpg"]);
+        assert_eq!(ambush_kinds(3), ["r_rifle", "r_rifle", "r_mg", "r_rpg", "r_rifle"]);
+    }
 
     #[test]
     fn the_last_stand_brings_a_technical_from_the_third_wave_and_the_chiefs_tank_with_the_last() {

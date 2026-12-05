@@ -493,6 +493,9 @@ pub struct Squad {
     pub tick: f32,
     /// It follows the tank ("Seguimi", phase 6, slice 3), on a post of the tank's formation.
     pub follows: bool,
+    /// A band of the Horde lying in ambush, not yet fighting: our eyes see its men only this close, a scout's 1.6 times
+    /// as far (js fog.js, iteration 151; crate::systems::combat keeps it).
+    pub lurk_m: Option<f32>,
     /// The post it was given round the tank (dragged or ordered there), if any (js `sq.post`).
     pub post: Option<usize>,
     /// Its escort as last set (js `sq.esc`).
@@ -526,6 +529,7 @@ impl Squad {
             quiet_leg: false,
             tick: 0.0,
             follows: false,
+            lurk_m: None,
             post: None,
             esc: None,
             trail: VecDeque::new(),

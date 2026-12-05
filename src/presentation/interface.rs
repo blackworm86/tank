@@ -415,9 +415,15 @@ pub fn fog_cfg(content: &Content, cat: Option<&Catalog>, lo: Option<&Loadout>) -
 /// The eyes: the tank's, and those of our men the tank hears (`heardAt`: scouts and snipers always, the others inside
 /// the radio ring), each as far as it sees (`sightOf`).
 pub fn fog_eyes(cfg: &GameConfig, fc: &FogCfg, inf: &Infantry, tank: Option<&Tank>) -> Vec<Eye> {
+    eyes_within(cfg, fc, inf, tank, f32::INFINITY)
+}
+
+/// [`fog_eyes`], each seeing at most `cap` metres, a scout 1.6 times as far: the eyes on an ambush of the Horde not yet
+/// fighting ([`crate::systems::infantry::Squad::lurk_m`], js fog.js).
+pub fn eyes_within(cfg: &GameConfig, fc: &FogCfg, inf: &Infantry, tank: Option<&Tank>, cap: f32) -> Vec<Eye> {
     let mut eyes = Vec::new();
     if let Some(t) = tank {
-        eyes.push(Eye { pos: t.pos, y: t.y + fc.tank_eye_h, r: fc.tank_sight });
+        eyes.push(Eye { pos: t.pos, y: t.y + fc.tank_eye_h, r: fc.tank_sight.min(cap) });
     }
     // the radio operators linked to the tank stretch its ring (js `relays`, `heardAt`)
     let links = tank.map(|t| crate::systems::jobs::relays(&crate::systems::jobs::radio_ops(cfg, inf), t.pos, cfg.infantry.radio_range_m, fc.radio_op_range)).unwrap_or_default();
@@ -427,9 +433,9 @@ pub fn fog_eyes(cfg: &GameConfig, fc: &FogCfg, inf: &Infantry, tank: Option<&Tan
             let heard = tank.is_none_or(|t| crate::systems::jobs::heard_at(role, m.pos, t.pos, cfg.infantry.radio_range_m, &links, fc.radio_op_range));
             if heard {
                 let r = match role {
-                    "scout" => fc.scout_sight,
-                    "sniper" => fc.sniper_sight,
-                    _ => fc.sight,
+                    "scout" => fc.scout_sight.min(cap * 1.6),
+                    "sniper" => fc.sniper_sight.min(cap),
+                    _ => fc.sight.min(cap),
                 };
                 eyes.push(Eye { pos: m.pos, y: m.y + fc.eye_h, r });
             }
@@ -487,8 +493,14 @@ pub fn seen_men(cfg: &GameConfig, content: Option<&Content>, cat: Option<&Catalo
     out.resize(inf.squads.len(), Vec::new());
     for (si, s) in inf.squads.iter().enumerate() {
         out[si].clear();
+        // an ambush not yet fighting: only close (js fog.js)
+        let near = match (fc, s.lurk_m, on) {
+            (Some(fc), Some(cap), true) => Some(eyes_within(cfg, &fc, inf, tank, cap)),
+            _ => None,
+        };
+        let eyes = near.as_deref().unwrap_or(&eyes);
         for m in &s.soldiers {
-            out[si].push(!on || s.side == Side::Player || fog.is_some_and(|f| f.sees(&eyes, m.pos, m.y + 1.8)));
+            out[si].push(!on || s.side == Side::Player || fog.is_some_and(|f| f.sees(eyes, m.pos, m.y + 1.8)));
         }
     }
 }

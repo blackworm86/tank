@@ -33,7 +33,7 @@ present = same behaviour as far as read.
 | Old raider wall across the main road, a rock beside it, first patrol past it | js/world.js:485-511 `wgFirstWall` | missing | No `firstWall` or equivalent in `src/world/`. | M |
 | First patrol: 3 riflemen, 4 m waypoints, placed beyond the wall | js/world.js:508; js/systems/run.js:47-58 | different | src/systems/mission.rs:137-147: patrol halfway from the tank to the exit, 12 m circle (config/game.toml:1148-1152). | S |
 | Roaming raider patrols (`patrol_count` 8, at least 50 m from start, tier by distance) | js/world.js:552-565 `wgPatrols`; run.js:50-57 | missing | `patrol_count = 8` exists in data/base/rules/world.toml:63 but is not read anywhere in `src/` (grep). | M |
-| Ambush groups on chokepoint posts from sector 2 | js/systems/run.js:59-66 (`tac.ambush`, `ambush_groups`) | partial | Tac map and posts exist in src/world/tacmap.rs and src/campaign/intel.rs; the spawn is only a storylet order (src/campaign/encounters.rs:568). | M |
+| Ambush groups on chokepoint posts from sector 2 | js/systems/run.js:59-66 (`tac.ambush`, `ambush_groups`) | present (5 Dec) | src/world/tacmap.rs `AmbushPost`; src/campaign/sector.rs `place_ambushes`; the Horde's ambush in src/systems/combat.rs (see the closing section). | - |
 | Deserters' checkpoint: sandbag walls both sides of the main road, striped barrier, bunker, toll sign | js/factions.js:141-158 `buildCheckpoint` | missing | encounters.rs:601 prints "il porting non ha ancora la sbarra sulla mappa". | M |
 | Faction settlement on the map (market, hamlet, shrine, rats camp) | js/factions.js:132-190 `buildSettlement`, `ratsCamp`; world sites `settle` | missing | src/world/kit.rs:1469 has only shop signs; no settlement site. | L |
 | Sandbagged raider windows | js/structs.js:1118 | present | src/world/house.rs:876 | - |
@@ -123,7 +123,38 @@ Restano fuori, e perché:
 
 - **Schermata iniziale e scelta dello scafo, sblocchi, la squadra dello scafo**: servono i modelli dell'APC e del carro
   da battaglia (c'è solo `light_cmd.glb`); in sospeso, il coordinamento la porta al direttore.
-- **Gruppi d'imboscata sulle strettoie dal settore 2**: girati alla sessione dell'IA.
+- **Gruppi d'imboscata sulle strettoie dal settore 2**: girati alla sessione dell'IA, ora fatti (vedi sotto).
 - **Nomi dei siti e cartelli fluttuanti** ("CAMPO PREDONI", "USCITA"): girati alla sessione dei comandi.
 - La vedetta è una banda a sé, così il campo conta come ripulito anche con la vedetta ancora viva (nel JS fa parte
   del gruppo del campo).
+
+## Imboscate sulle strettoie (5 dicembre 2026, sessione dell'IA)
+
+Fatte come nel JS (iteration 151, la postura approvata "imboscata": un gruppo nascosto su una strettoia che apre il fuoco
+tutto insieme):
+
+- **I posti**: la mappa tattica cerca per ogni strettoia un posto 9-15 m fuori strada, in alto almeno quanto la strada,
+  con riparo e una linea libera fino a lei; prima il riparo, poi l'altezza e il bosco (js tacmap.js, passo 5).
+  `src/world/tacmap.rs` `AmbushPost`, `TacMap::ambush`.
+- **I gruppi**: dal settore 2, uno, e due dal tier 3 (al massimo `ambush_groups`), sui posti migliori. Ogni gruppo ha
+  due fucili e una mitragliatrice, un razzo dal tier 2 e un terzo fucile dal tier 3, gli uomini rivolti alla strada.
+  Ogni gruppo è una banda con il posto `Ambush` e il suo guinzaglio di 18 m. `src/campaign/sector.rs`
+  `place_ambushes`, `ambush_kinds`, `ambush_count`.
+- **La tattica** (`src/systems/combat.rs`):
+  - guarda in ogni direzione e nota anche chi si muove piano;
+  - finché non combatte non spara oltre `foe_ambush_kill` (26 m), poi sparano tutti fin dove arrivano;
+  - finché non combatte, nella nebbia si vede solo entro `foe_ambush_seen` (14 m, 1,6 volte tanto per un esploratore;
+    `Squad::lurk_m`, `presentation/interface.rs` `seen_men`);
+  - la sente solo un esploratore, a 0,45 di `intel_hear` ("qualcuno appostato, in silenzio"), e un'altura la mostra solo
+    a un esploratore (`src/campaign/intel.rs`).
+- **Un difetto trovato strada facendo**: il budget di pensieri dei predoni per passo (`ai_thinks`, 3) andava sempre alle
+  prime bande. Su una mappa affollata (tier 3, 60-80 predoni) le ultime bande aggiunte non pensavano mai: imboscate,
+  ondate, bande degli incontri. Ora va ai predoni in ritardo da più tempo, di qualunque banda.
+
+Prove:
+- `tests/ai.rs` `an_ambush_watches_every_way_holds_its_fire_till_a_foe_is_close_and_shows_only_close`;
+- i test di `tacmap.rs`, `sector.rs` e `intel.rs`;
+- in gioco: `--campaign` lanciato due volte con `RUSTLINE_AUTO_COL=6 RUSTLINE_AUTO_AMBUSH=1`. Il carro si ferma a 40 m
+  dal primo posto, e l'imboscata resta nascosta e calma (`porting-imboscata-attesa.png`). Poi va a 18 m, e l'imboscata
+  scatta dopo 0,5 s e spara tutta insieme (`porting-imboscata-scatta.png`). Prova ripetuta su tre mappe, in
+  `production/qa/evidence/gap-imboscate/`.
