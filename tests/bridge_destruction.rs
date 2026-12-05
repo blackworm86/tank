@@ -74,8 +74,8 @@ fn each_kind_of_bridge_stands_hits_by_its_own_toughness() {
     let b = &cfg.build;
     assert!(b.bridge_tough_wood < b.bridge_tough_conc && b.bridge_tough_conc < b.bridge_tough_steel, "wood gives first, steel last");
     for ((biome, layout, geo, seed), kind, k) in [
-        (("desert", "rural", "ridges", 9), Kind::Wood, b.bridge_tough_wood),
-        (("forest", "rural", "river", 3), Kind::Conc, b.bridge_tough_conc),
+        (("desert", "rural", "ridges", 2), Kind::Wood, b.bridge_tough_wood),
+        (("forest", "rural", "river", 2), Kind::Conc, b.bridge_tough_conc),
     ] {
         // Act
         let (m, land) = map(&cfg, biome, layout, geo, seed);
@@ -113,8 +113,8 @@ fn the_carriageway_and_the_kind_follow_the_roads_class() {
     assert_eq!(kind_for(30.0, 0, w, s), Kind::Conc);
     assert_eq!(kind_for(50.0, 2, w, s), Kind::Steel);
     // the wild's track narrows a wooden bridge, the rural road keeps the road's width
-    let (_, wild) = map(&cfg, "desert", "wild", "ridges", 9);
-    let (_, rural) = map(&cfg, "desert", "rural", "ridges", 9);
+    let (_, wild) = map(&cfg, "desert", "wild", "ridges", 2);
+    let (_, rural) = map(&cfg, "desert", "rural", "ridges", 2);
     for (land, class, w) in [(&wild, 0, cfg.build.bridge_w_track_wood), (&rural, 1, cfg.build.bridge_w_wood)] {
         for b in land.bridges.iter().filter(|b| b.kind == Kind::Wood) {
             assert_eq!(b.class, class);
@@ -128,7 +128,7 @@ fn the_carriageway_and_the_kind_follow_the_roads_class() {
 fn a_wooden_bridge_set_alight_burns_from_span_to_span_and_a_burnt_span_comes_down() {
     // Arrange: a wooden bridge of three spans, its first span lit by an incendiary on its deck
     let cfg = cfg();
-    let (mut m, land) = map(&cfg, "desert", "rural", "ridges", 9);
+    let (mut m, land) = map(&cfg, "desert", "rural", "ridges", 2);
     let b = *land.bridges.first().expect("a bridge");
     assert_eq!(b.kind, Kind::Wood);
     let order = spans(&m, &b);
@@ -172,7 +172,7 @@ fn a_wooden_bridge_set_alight_burns_from_span_to_span_and_a_burnt_span_comes_dow
 fn a_fallen_span_leaves_a_ford_of_wreckage_a_man_and_every_hull_wades() {
     // Arrange: a concrete bridge, its spans counted, then its middle span blown out whole
     let cfg = cfg();
-    let (mut m, land) = map(&cfg, "forest", "rural", "river", 3);
+    let (mut m, land) = map(&cfg, "forest", "rural", "river", 2);
     let b = *land.bridges.first().expect("a bridge");
     let mut watch = Spans::default();
     watch.check(&mut m, 0.0, cfg.build.bridge_rubble as f32);

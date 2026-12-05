@@ -172,6 +172,11 @@ pub const LINKS: &[(&str, Src)] = &[
     ("map.hydro.stream_site_clear_m", Rule("world.stream_site_clear")),
     ("map.hydro.stream_ford_len_m", Rule("world.stream_ford_len")),
     ("map.hydro.stream_ford_max_m", Rule("world.stream_ford_max")),
+    ("map.hydro.stream_smooth", Rule("world.stream_smooth")),
+    ("map.hydro.stream_meander_m", Rule("world.stream_meander")),
+    ("map.hydro.stream_meander_len_m", Rule("world.stream_meander_len")),
+    ("map.hydro.river_bend_m", Rule("world.river_bend")),
+    ("map.hydro.river_bend_len_m", Rule("world.river_bend_len")),
     // [render]: the voxel faces' shading (visual parity V1, js/view.js buildChunkGeo).
     ("render.vox_jitter", Rule("camera.vox_jitter")),
     ("render.height_tint", Rule("camera.height_tint")),

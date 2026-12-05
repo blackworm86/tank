@@ -130,7 +130,9 @@ pub fn lay(land: &mut Relief, sites: &[Site], b: &BuildCfg, vh: f32) -> Roads {
     }
     // the sites keep their flat ground after the roads ran through; a pad's skirt ramps 1 a cell into the land (M9)
     for s in sites {
-        let (r, kk) = (s.pad_r(), 6);
+        // the director's rule (nature curved): the skirt's slope has rounded corners and a width that wanders, the pad
+        // itself (a work) keeps its square
+        let (r, kk) = (s.pad_r(), 9);
         let g = s.g as f32;
         for dz in -r - kk..=r + kk {
             for dx in -r - kk..=r + kk {
@@ -139,13 +141,16 @@ pub fn lay(land: &mut Relief, sites: &[Site], b: &BuildCfg, vh: f32) -> Roads {
                     continue;
                 }
                 let i = (x + ni * z) as usize;
-                let d = (dx.abs().max(dz.abs()) - r) as f32;
+                let (ex, ez) = ((dx.abs() - r).max(0) as f32, (dz.abs() - r).max(0) as f32);
+                let k = 0.6 + 0.9 * super::noise::vnoise(f64::from(x) / 6.0, f64::from(z) / 6.0, 401) as f32;
+                let d = if ex == 0.0 && ez == 0.0 { 0.0 } else { ex.hypot(ez) * k };
                 let h = &mut land.hf[i];
                 if d <= 0.0 {
                     *h = g;
                 } else if *h > g + d {
                     *h = g + d;
-                } else if *h < g - d {
+                } else if *h < g - d && land.wt[i] < 0.0 {
+                    // the skirt fills dry ground only: a river's or a lake's bed beside a pad stays under its water
                     *h = g - d;
                 }
             }
@@ -187,6 +192,28 @@ pub fn branch(land: &mut Relief, road: &mut [u8], sites: &[Site], b: &BuildCfg, 
     let path = a_star(land, road, from, (gx, gz), &avoid)?;
     carve(land, road, b, &path);
     Some(path)
+}
+
+/// The cells of the streams' beds and banks (map redesign, phase 1): each point of a stream's course with its half
+/// width and 2 m of bank.
+fn stream_cells(land: &Relief) -> Vec<bool> {
+    let n = land.n as i32;
+    let mut m = vec![false; land.n * land.n];
+    for s in &land.streams {
+        for (j, p) in s.line.iter().enumerate() {
+            let r = s.half_w.get(j).copied().unwrap_or(1.0) + 2.0;
+            let ri = r.ceil() as i32;
+            let (cx, cz) = (p[0].floor() as i32, p[1].floor() as i32);
+            for z in (cz - ri).max(0)..=(cz + ri).min(n - 1) {
+                for x in (cx - ri).max(0)..=(cx + ri).min(n - 1) {
+                    if (x as f32 + 0.5 - p[0]).hypot(z as f32 + 0.5 - p[1]) <= r {
+                        m[(x + n * z) as usize] = true;
+                    }
+                }
+            }
+        }
+    }
+    m
 }
 
 /// Water planned over the cell (js `world.wgen`): a river's, a lake's.
@@ -371,7 +398,8 @@ fn carve(land: &mut Relief, road: &mut [u8], b: &BuildCfg, path: &[[i32; 2]]) {
     let fd = b.ford_depth as f32;
     let low = |land: &Relief, q: usize| {
         let j = ix(path[q]);
-        if wet(land, j) { (land.wt[j] - fd).max(1.0) } else { 1.0 }
+        // a dry bank by the water stays over it: a road cut lower would let the river in
+        if wet(land, j) { (land.wt[j] - fd).max(1.0) } else if land.wt[j] >= 0.0 { land.wt[j] + 0.05 } else { 1.0 }
     };
     let th: Vec<f32> = path.iter().map(|&p| land.hf[ix(p)]).collect();
     let mut sm: Vec<f32> = (0..len)
@@ -438,7 +466,13 @@ fn carve(land: &mut Relief, road: &mut [u8], b: &BuildCfg, path: &[[i32; 2]]) {
                 }
                 let j = (xx + n * zz) as usize;
                 let under = wet(land, j);
-                land.hf[j] = if under { h.min((land.wt[j] - fd).max(1.0)) } else { h };
+                land.hf[j] = if under {
+                    h.min((land.wt[j] - fd).max(1.0))
+                } else if land.wt[j] >= 0.0 {
+                    h.max(land.wt[j] + 0.05)
+                } else {
+                    h
+                };
                 road[j] = 1;
             }
         }
@@ -538,24 +572,54 @@ fn relax(land: &mut Relief, road: &[u8], sites: &[Site]) {
             o
         })
         .collect();
+    // the cells under a river's or a lake's water: the floor below reaches into a ford only as high as 0.1 m under its
+    // surface, so a road down to a ford never dams the water (a stream gives way to the road instead, a weir over its
+    // ford: lay's last step)
+    let brook = stream_cells(land);
+    let water: Vec<bool> = (0..n * n).map(|i| wet(land, i) && !brook[i]).collect();
+    let cap: Vec<f32> = (0..n * n).map(|i| if water[i] { land.wt[i] - 0.1 } else { f32::INFINITY }).collect();
     let hi = &mut land.hf;
     // 1. a pad's height reaches along the road as a floor that drops 1 every 2 cells
     let mut lb = vec![0.0f32; n * n];
     for &i in &cells {
-        lb[i] = if pad[i] { hi[i] } else { 0.0 };
+        // a ford's bed is its own floor: the cuts below never take it deeper
+        lb[i] = if pad[i] || water[i] { hi[i] } else { 0.0 };
     }
     for _ in 0..200 {
         let mut ch = false;
         for (ci, &i) in cells.iter().enumerate() {
             for &j in &nb2[ci] {
-                if !pad[j] && lb[i] - 1.0 > lb[j] {
-                    lb[j] = lb[i] - 1.0;
+                let v = (lb[i] - 1.0).min(cap[j]);
+                if !pad[j] && v > lb[j] {
+                    lb[j] = v;
                     ch = true;
                 }
             }
         }
         if !ch {
             break;
+        }
+    }
+    // ... and gives way near a ford: no road cell is held higher than the ford's highest bed and 1 a step of 2 cells
+    // from it, the grade the steps below keep, so a pad near the water never holds the road up into a cliff over it
+    let mut top = cap.clone();
+    for _ in 0..200 {
+        let mut ch = false;
+        for (ci, &i) in cells.iter().enumerate() {
+            for &j in &nb2[ci] {
+                if top[i] + 1.0 < top[j] {
+                    top[j] = top[i] + 1.0;
+                    ch = true;
+                }
+            }
+        }
+        if !ch {
+            break;
+        }
+    }
+    for &i in &cells {
+        if !pad[i] {
+            lb[i] = lb[i].min(top[i]);
         }
     }
     for &i in &cells {
@@ -605,7 +669,7 @@ fn relax(land: &mut Relief, road: &[u8], sites: &[Site]) {
             if v > mn + 1.0 {
                 v = mn + 1.0;
             }
-            if v < mx - 1.0 {
+            if v < mx - 1.0 && !water[i] {
                 v = mx - 1.0;
             }
             hi[i] = v;

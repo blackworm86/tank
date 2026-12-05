@@ -73,6 +73,8 @@ land_erosion = 1.0           # config.js land_erosion @2d9cd4d
 land_erode_max = 2.5         # config.js land_erode_max @2d9cd4d
 river_drop = 2.5             # config.js river_drop @2d9cd4d
 river_chance = 1.0           # P1 test map: always a river to look at (config.js river_chance @2d9cd4d is 0.65)
+river_bend_m = 11.0          # js/land.js wgWater @2d9cd4d; the game's maps take world.river_bend (the director's rule)
+river_bend_len_m = 0.0       # 0 = the JS's bends, 7 radians over the course; the game's maps take world.river_bend_len
 river_fords = 1              # config.js river_fords @2d9cd4d
 wide_river = false           # the river geography's wide river: with the geographies (P6+)
 terrain_smooth = 3           # config.js terrain_smooth @2d9cd4d
@@ -1018,6 +1020,9 @@ hull_d_max_m = 300.0         # ... to this far
 ring_m = 6.0                 # the ways into the exit's site are counted on a ring this far past its pad ...
 ring_min_m = 3.0             # ... an arc narrower than this is no way in
 high_q = 0.75                # a coarse cell is high ground above this share of the dry land's heights
+slope_min = 0.3              # 15: the director's rule (nature curved): a natural slope counts from this steepness (m a m) ...
+axis_tol_deg = 7.5           # ... and faces an axis within this many degrees (no grid: 2 x 7.5 / 90 = 0.17 of them) ...
+blur_m = 2                   # ... the heights blurred 2 m each side (twice) first: the shape the eye reads, not the 1 m steps
 
 # ---- P4: the infantry (src/systems/infantry.rs) ------------------------------------------------------------------------
 # js/systems/squads.js, entities.js, unitstep.js @2d9cd4d. The JS tank bringing a squad is the APC (vehicle.js:15, kit

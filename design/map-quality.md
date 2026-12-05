@@ -31,6 +31,7 @@ rifà la misura e la confronta con questi valori.
 | 12 | Tempo di generazione | `gen_ms` del generatore |
 | 13 | Copertura di squadra | non misurata: serve la tabella dei lavori sulle mappe successive (fase 6) |
 | 14 | Posa valida | voxel costruiti senza appoggio (`floating`, come in `tests/map_layout.rs`); oggetti in acqua più profonda di un guado |
+| 15 | Natura curva | quota dei pendii del terreno naturale, sfocato di 2 m, orientati entro 7,5° da un asse (e da un asse o da 45°); senza griglia 0,17 e 0,33 (la regola del direttore, sezione "Natura curva, opere geometriche") |
 
 Le soglie non ci sono. La fase 8 le fissa dai playtest. Le regole della misura (6 m di mossa, occhio a 1,7 m,
 celle da 24 m) sono nostre stime **[STIMA]**.
@@ -254,6 +255,66 @@ già nel seme 1000; i lotti non toccano la città.
 
 Prove a schermo: `production/qa/evidence/mappe-fase2-campagna-alto.png` (foresta, colline, campagna, seme 5) e
 `mappe-fase2-villaggi-alto.png` (deserto, altipiano, villaggi, seme 7).
+
+## Natura curva, opere geometriche (5 dicembre 2026)
+
+La regola del direttore, per ogni fase: "La natura è curva e morbida; quello che resta dell'uomo ricorda strutture
+geometriche e dure, anche se rovinate, vecchie e distrutte." Il terreno naturale (rilievo, fiumi, ruscelli, rive,
+pendii, bordi dei campi selvatici) non ha rettilinei, angoli retti o bordi allineati alla griglia; le opere (edifici,
+muri, strade asfaltate, ponti, recinti, campi arati, fortificazioni) restano geometriche. Dove si toccano, la natura
+si riprende i bordi.
+
+Misura automatica, metrica 15 (`src/world/quality.rs`, `straightness`): sul terreno dove non c'è niente di costruito
+(fuori da strade, edifici, interni dei lotti, piazzole dei siti e ponti) le quote sono sfocate di 2 m (due passate),
+poi si conta la quota di pendii orientati entro 7,5° da un asse, e da un asse o da 45°. Un terreno senza griglia dà
+0,17 e 0,33; i gradini da 1 m dei voxel, senza la sfocatura, alzano la prima oltre 0,30. Il test
+`tests/natural_ground.rs` tiene ogni mappa del campione sotto 0,30 e 0,42, e la media sotto 0,22.
+
+Che cosa è cambiato:
+
+- **Fiume:** curva ogni 220 m lungo il corso con 14 m di ampiezza (`river_bend`, `river_bend_len` in
+  `data/base/rules/world.toml`); quello del JS curvava ogni 330 m circa e su una mappa di 192 m se ne vedeva mezza
+  curva, un rettilineo. La mappa di prova P1 tiene il fiume del JS (`[relief]` in config/game.toml, `river_bend_len_m =
+  0`). Le anse non si avvicinano alla partenza e all'uscita più del corso dritto, né più di 45 m: una piazzola alta
+  con un guado accanto chiedeva una diga o una parete (sul seme 1011 l'uscita restava irraggiungibile per lo scafo).
+  I ponti restano tanti quanti prima: 0,60 per mappa.
+- **Ruscelli:** il percorso da cella a cella è lisciato su 4 celle per lato e ondeggia di 4 m ogni 30 m
+  (`stream_smooth`, `stream_meander`, `stream_meander_len`): niente più tratti dritti e diagonali a 45° della griglia.
+- **Pendii intorno alle opere:** il pendio che raccorda un terreno spianato (`level_ground`, fuori città) e quello
+  delle piazzole dei siti hanno angoli arrotondati e larghezza che varia col rumore; la piazzola e il terreno
+  spianato restano quadrati.
+- **Rive e letti del fiume rimessi a posto:** con anse più ampie si vedevano difetti che c'erano già. Il bordo di un
+  lago alzava il letto del fiume (fino a 9,8 m con l'acqua a 4,4); il pendio di una piazzola, il pavimento della regola
+  M4b lungo una strada che scende al guado e le spalle della strada riempivano il fiume; una piazzola poteva stare sopra
+  il fiume (la sua linea a 12 m dal centro, l'angolo della piazzola a 24 m); le rampe dei ponti e le strade di
+  collegamento scavavano le rive asciutte sotto il livello dell'acqua, aprendo guadi profondi 2,7 m. Ora niente
+  riempie il letto del fiume e niente scava una riva sotto il pelo dell'acqua; le piazzole controllano le celle vere.
+  Il pavimento della M4b che scende da una piazzola si ferma sotto il guado più 1 m ogni due celle, la pendenza che la
+  strada tiene; i ruscelli restano come prima, con la briglia sul guado della strada.
+  Il test `the_rivers_bends_keep_their_bed_under_the_water_and_no_lakes_rim_fills_one` (tests/water_network.rs)
+  falliva prima delle correzioni.
+
+I rettangoli rossi che si vedono dall'alto in campagna sono campi arati: opere, quindi geometrici.
+
+| N. | Metrica | Fase 2 | Natura curva |
+|---|---|---|---|
+| 1 | raggiunta a piedi | 1,00 | 1,00 |
+| 2 | ponti per mappa | 0,60 | 0,60 |
+| 1 | raggiunta dallo scafo leggero | 1,00 | 1,00 |
+| 3 | via con copertura a una mossa | 0,41 | 0,39 |
+| 4 | percorsi disgiunti per lo scafo | 6,04 | 6,06 |
+| 5 | strozzatura della via più larga (m) | 10,60 | 10,56 |
+| 6 | terreno morto sulla via | 0,67 | 0,66 |
+| 10 | edifici abitabili | 27,7 | 26,6 |
+| 12 | tempo di generazione (ms) | 151 | 160 |
+| 14 | voxel costruiti sospesi | 0,46 | 0,54 |
+| 15 | pendii naturali in asse / in asse o a 45° | - | 0,18 / 0,34 |
+
+I voxel sospesi sono tutti nei marciapiedi della città (semi 1000, 1017, 1048), il difetto della griglia della città
+già annotato in fase 2; il tempo sale per il rumore della macchina e per la verifica delle anse.
+
+Prove a schermo: `production/qa/evidence/mappe-natura-curva-colline-alto.png` (foresta, colline, campagna, seme 5) e
+`mappe-natura-curva-fiume-alto.png` (deserto, fiume largo, campagna, seme 6), senza nebbia, dall'alto.
 
 ## Dettaglio per seme (valori di partenza)
 

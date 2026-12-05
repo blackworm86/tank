@@ -576,8 +576,10 @@ fn raise(p: &mut Plot, s: &Spot) -> Bridge {
                         if dry && p.land.hf[i] < target - side {
                             p.land.hf[i] = target - side;
                         } else if p.land.hf[i] > target + side {
-                            // a cutting through a bank higher than the ramp
-                            p.land.hf[i] = target + side;
+                            // a cutting through a bank higher than the ramp, never under the river's level where the
+                            // bank is dry: a cutting there would let the river in, deeper than any ford
+                            let floor = if dry && p.land.wt[i] >= 0.0 { p.land.wt[i] + 0.05 } else { f32::NEG_INFINITY };
+                            p.land.hf[i] = (target + side).max(floor).min(p.land.hf[i]);
                         }
                         if k.abs() <= half_road {
                             p.road[i] = 1;

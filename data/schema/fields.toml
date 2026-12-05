@@ -8395,3 +8395,33 @@ type = "float"
 min = 0
 max = 12
 desc = "the strip between two lots (m), kept clear of buildings"
+
+["rules.world.stream_smooth"]
+type = "float"
+min = 0
+max = 20
+desc = "cells each side a stream's course is smoothed over"
+
+["rules.world.stream_meander"]
+type = "float"
+min = 0
+max = 10
+desc = "metres a stream's course swings to each side"
+
+["rules.world.stream_meander_len"]
+type = "float"
+min = 2
+max = 200
+desc = "metres along a stream's course between two meanders"
+
+["rules.world.river_bend"]
+type = "float"
+min = 0
+max = 40
+desc = "how far the river swings to each side of its line (m)"
+
+["rules.world.river_bend_len"]
+type = "float"
+min = 0
+max = 600
+desc = "metres along the river's course between two bends; 0 keeps the old generator's long bends"
