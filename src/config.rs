@@ -130,6 +130,8 @@ pub struct GameConfig {
     pub collapse: CollapseCfg,
     /// The collapses' physics (P3).
     pub physics: PhysCfg,
+    /// A real place's map from `--gis` (tools/gis-import): the pack's ground, water, roads and buildings.
+    pub gis: crate::world::gis::GisCfg,
     /// The automatic collapse run, `--collapse` (P3).
     pub collapse_run: CollapseRunCfg,
     /// The infantry's paths and cover (P4).

@@ -41,6 +41,16 @@ font_size = 18.0
 color = [0.95, 0.95, 0.85]
 
 # ---- The world (P1) ---------------------------------------------------------------------------------------------------
+# --gis (tools/gis-import): a real place's map. The pack's ground is rescaled into the world; these are its tuning.
+[gis]
+base_m = 1.0            # the lowest ground cell, metres
+max_relief_m = 36.0     # the most relief kept: a taller real relief is compressed to this (the world is 64 m tall)
+water_depth_m = 1.5     # how deep a water cell's bed sinks under its surface, metres
+tree_density = 0.45     # the share of a wood's cells that hold a tree
+default_floors = 2      # storeys of a footprint with neither levels nor a height
+min_house_m = 3         # a footprint narrower or shorter than this (metres) is not built
+road_share_max = 0.15   # the most of a footprint's box that may lie on a road (0 to 1)
+
 [world]
 voxel_m = 0.25               # 25 cm voxels: the director's choice of option A (ADR-0001)
 height_m = 64.0              # P3: the land tops out near 30 m; the 12-storey tower (36.5 m) needs room over its ground
