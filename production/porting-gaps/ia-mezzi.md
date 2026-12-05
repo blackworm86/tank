@@ -91,4 +91,18 @@ nuove sono in `tests/tactics.rs` e `tests/horde_brain.rs`.
 | Muri di voxel e prova dello scafo intero | provato e corretto (seconda tornata). La prova ha trovato un buco: il port legge il terreno interpolando le colonne da 0,25 m, quindi un muro spesso uno o due voxel diventava una rampa che lo scafo saliva un passo alla volta. Il nostro carro passava un muro di 2 m, e lo scafo dell'Orda anche un muro di sbieco, scivolando tra gli angoli dei voxel. Ora il gradino si misura anche sulla colonna più alta attorno a ogni punto, senza interpolazione (`Ground::top`), come il JS che legge colonne intere da 1 m. Prove: muri di 1 e 2 voxel, alti 2 e 3 m, dritti e a 30°, contro il carro e due scafi dell'Orda, più quattro muri costruiti in una mappa vera; la prova `--fx` costruisce un muro di sbieco davanti al carro, che ci va contro a tutta velocità e si ferma | `tank.rs` `Ground::top`, `fits`; `horde/drive.rs` `can_go`; `obstacles.rs` `Over`; `tests/thin_walls.rs`; `production/qa/evidence/gap-muri/` |
 | Mezzi in `Update` e carro in `FixedUpdate` | fatto (028800c): i mezzi dell'Orda pensano, guidano e sparano nel passo fisso; il disegno li interpola tra gli ultimi due passi | `horde/mod.rs`, `horde/view.rs` |
 
-Confronto visivo col JS sulla stessa scena: da fare.
+Confronto visivo col JS (seconda tornata):
+
+- **Sulla stessa scena: non ancora.** Il JS si apre solo da un server locale (gli script relativi non si caricano da
+  `file://`). L'anteprima del browser integrato chiede un'approvazione sul computer del direttore, e da remoto non è
+  arrivata. Con l'approvazione basta `.claude/launch.json` `js-prototype` (un `python -m http.server` sul prototipo,
+  fuori dai commit). Le scene si preparano dalla console con le funzioni globali del JS: `newGroup('ambush', ...)` e
+  `addRaider` per l'imboscata, `treeBlast` su un albero vicino al carro, `orderFollow` con un cecchino.
+- **Con gli screenshot del JS che ci sono già**, scene simili ma non uguali:
+  - `evidence/i151-imboscata.jpg` contro `gap-imboscate/porting-imboscata-scatta.png`: stessa lettura, i predoni
+    appostati che sparano al carro con i traccianti rossi;
+  - `evidence/i183_scorta_sosta.jpg` contro `gap-cecchino/porting-cecchino-seguimi.png`: nel JS la scorta resta
+    in cerchio sui posti attorno al carro, e il cecchino non è su un posto suo. Nel port il cecchino se ne va per conto
+    suo dietro un riparo.
+
+  Per gli alberi abbattuti e i muri sottili il JS non ha screenshot.
