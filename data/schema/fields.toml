@@ -7106,6 +7106,55 @@ max = 28
 step = 1
 desc = "the rock walls round a valley or a basin"
 
+["rules.world.basin_radius"]
+type = "float"
+min = 0.35
+max = 0.48
+step = 0.01
+desc = "T1.2: a basin's mean radius to the foot of its walls (share of the map side)"
+
+["rules.world.wall_height_vary"]
+type = "int"
+min = 0
+max = 10
+step = 1
+desc = "T1.2: how much the walls' top rises and falls along the rim (m either way)"
+
+["rules.world.wall_radius_vary"]
+type = "float"
+min = 0.0
+max = 0.3
+step = 0.01
+desc = "T1.2: how much a basin's radius or a valley's half width swells and shrinks along the rim (share)"
+
+["rules.world.wall_rim_max"]
+type = "int"
+min = 6
+max = 30
+step = 1
+desc = "T1.2: the widest foot of a wall (m)"
+
+["rules.world.wall_rim_min"]
+type = "int"
+min = 3
+max = 20
+step = 1
+desc = "T1.2: the narrowest foot of a wall (m)"
+
+["rules.world.wall_warp"]
+type = "int"
+min = 0
+max = 20
+step = 1
+desc = "T1.2: how far a point is pushed about before the wall's line is drawn (m)"
+
+["rules.world.wall_warp_scale"]
+type = "int"
+min = 20
+max = 150
+step = 5
+desc = "T1.2: the size of the push's lumps (m)"
+
 ["rules.world.water_current"]
 type = "float"
 min = 0

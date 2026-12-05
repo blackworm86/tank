@@ -464,6 +464,68 @@ Il set T12 della fase 1 è in `production/qa/evidence/t12-fase1-s{1,2,3}-*.png`,
 - s2 è valle con fiume fra le colline;
 - s3 è senza acqua: non ha nessun attraversamento, e la sua foto ripiega sulla vista dall'angolo di partenza.
 
+## Regole del territorio v3, fase 2: il rilievo, pareti naturali (5 dicembre 2026)
+
+Il direttore, sulla foto dall'alto di s3 della fase 1: l'anello di scarpate intorno alla conca era una corona quasi
+circolare e regolare, e andava reso naturale, senza forma geometrica leggibile dall'alto (T1.2).
+
+Che cosa è cambiato (`src/world/geography.rs` `Shape::wall`, `Walls`; `src/world/relief.rs`; i numeri in
+`data/base/rules/world.toml`):
+- **La spinta.** Prima di tracciare la linea della parete, il punto viene spostato da un rumore ampio: fino a
+  `wall_warp` = 14 m, a macchie di `wall_warp_scale` = 70 m.
+- **La conca.** Il raggio medio è `basin_radius` = 0,44 del lato (nel JS era 0,47, fisso nel codice). Varia di
+  `wall_radius_vary` = 0,25 in due modi:
+  - un rumore largo che gira sul cerchio e si richiude su se stesso;
+  - due lobi larghi, tre e cinque al giro, con la fase del seme e più deboli del rumore, così nessun seme esce tondo.
+
+  Prima c'erano piccole gobbe fitte su un cerchio, che l'occhio non vede.
+- **La valle.** La mezza larghezza si gonfia e si stringe su un'onda di 90 m, diversa sui due lati, oltre a quella
+  di 30 m che c'era già.
+- **Il piede della parete.** È largo da `wall_rim_min` = 6 a `wall_rim_max` = 22 m lungo il bordo; prima era fisso a
+  7 m.
+- **La cima.** Sale e scende di `wall_height_vary` = 6 m a macchie larghe, oltre alle piccole di prima.
+- **La nuova osservazione** (T11, `checks::rim`, `checks::rim_stray`): il bordo interno della parete, misurato con 180
+  raggi dal centro nella conca e ogni 4 m sui due lati nella valle, smussato su 6 vicini per parte. Quanto si scosta
+  dal cerchio (o dalle rette) che meglio lo seguono, diviso il raggio (o la mezza larghezza): 0 è una figura che
+  l'occhio legge dall'alto. Il test `a_basins_rim_is_no_circle_seen_from_above` lo lega su otto semi: almeno 0,04, e
+  almeno dieci volte il cerchio fatto con la spinta e i rigonfiamenti a zero.
+
+T11 sui 50 semi, fase 0 → fase 1 → fase 2:
+
+| Verifica | Fase 0 | Fase 1 | Fase 2 |
+|---|---|---|---|
+| conca: scarto del bordo dal cerchio (minimo) | - | 0,026 (0,021) | 0,068 (0,045) |
+| valle: scarto del bordo dalle rette (minimo) | - | 0,031 (0,005) | 0,064 (0,044) |
+| conca: quota del bordo oltre la mappa | - | 0,06 | 0,13 |
+| conche chiuse non dichiarate (celle) | 12,3 (1647) | 12,2 (2412) | 8,8 (1701) |
+| ... nella natura | 7,5 | 7,8 | 4,6 |
+| tratti di strada in acqua senza ponte né guado dichiarato (mappe) | 0,90 (34) | 0,54 (26) | 0,66 (27) |
+| tronco in acqua senza ponte (mappe) | 0,58 (28) | 0,50 (23) | 0,60 (27) |
+| strade che finiscono nel nulla (mappe) | 1,18 (30) | 1,00 (25) | 1,04 (26) |
+| luoghi fuori dalla rete | 1,56 | 1,64 | 1,68 |
+| metri del tronco sopra l'8 % | 75 | 72 | 71 |
+| ponti fuori dall'asse di una strada | 0,60 su 0,60 | 0,50 su 0,50 | 0,52 su 0,52 |
+| rive naturali sopra il 20 % (95° percentile) | 0,60 (1,42) | 0,50 (1,08) | 0,50 (1,06) |
+| raggiunta a piedi e da ogni scafo | 1,00 | 1,00 | 1,00 |
+| edifici abitabili | 26,6 | 29,4 | 29,8 |
+| voxel costruiti sospesi | 0,54 | 0,64 | 0,64 |
+| metrica 15 (in asse / in asse o a 45°) | 0,18 / 0,34 | 0,17 / 0,34 | 0,18 / 0,34 |
+
+Che cosa dicono:
+- lo scarto del bordo dalla figura semplice raddoppia, e la mappa più regolare della fase 2 è più irregolare della
+  media della fase 1;
+- le conche chiuse calano di un quarto: il piede fisso a 7 m e il gradino del terrazzo lungo la corona chiudevano
+  conche nella natura ai piedi della parete;
+- la conca si apre più spesso oltre il bordo della mappa (0,13 dei raggi), sui lati più vicini al centro: è una
+  sella, non un muro tagliato;
+- strade in acqua e ponti si muovono di poco perché le strade seguono il terreno nuovo; le loro regole sono delle
+  fasi 4-7.
+
+Il set T12 della fase 2 è in `production/qa/evidence/t12-fase2-s{1,2,3}-*.png`, con gli stessi comandi:
+- s3 (conca), vista dall'alto: la corona ha lobi, baie e uno sperone, e si apre a destra;
+- s1 (valle): le due pareti non corrono più parallele;
+- s2 è una mappa aperta, senza pareti: non cambia.
+
 ## Dettaglio per seme (valori di partenza)
 
 | Seme | Mappa | Lato | Piedi | Scafo | Via m | Cop. via | Disg. | Strozz. m | Morto | Alti/vedono | Scafo nasc. | Accessi | Edifici | ms | Sospesi |

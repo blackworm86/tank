@@ -141,6 +141,14 @@ site_markers = 1  # 1 = floating labels over the garage, the camps and the exit 
 shape_force = 0  # 0 = the campaign's map shape; 1 open, 2 valley, 3 basin (testing)
 valley_width = 0.24  # a valley map's half width (share of the map side)
 wall_height = 14  # the rock walls round a valley or a basin
+# T1.2 (design/terrain-rules.md): the walls drawn on pushed-about ground, so no circle or straight edge reads from above
+basin_radius = 0.44  # a basin's mean radius to the foot of its walls (share of the map side; the JS had 0.47)
+wall_warp = 14  # how far a point is pushed about before the wall's line is drawn (m)
+wall_warp_scale = 70  # the size of the push's lumps (m)
+wall_radius_vary = 0.25  # how much a basin's radius or a valley's half width swells and shrinks along the rim (share)
+wall_rim_min = 6  # the narrowest foot of a wall (m)
+wall_rim_max = 22  # the widest foot of a wall (m)
+wall_height_vary = 6  # how much the walls' top rises and falls along the rim (m either way)
 # the natural land (iteration 80, js/land.js) and the water (js/water.js)
 land_warp = 18  # how far the rolling ground is pushed about (m): no straight lines, no grid
 land_erosion = 1  # rain wearing the land: gullies down the slopes, the valleys filled in

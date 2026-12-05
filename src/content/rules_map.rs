@@ -150,6 +150,13 @@ pub const LINKS: &[(&str, Src)] = &[
     // [map]: the geographies, the map shapes and the hollows (porting phase 9, src/world/geography.rs).
     ("map.wall_height_m", Rule("world.wall_height")),
     ("map.valley_width", Rule("world.valley_width")),
+    ("map.basin_radius", Rule("world.basin_radius")),
+    ("map.wall_warp_m", Rule("world.wall_warp")),
+    ("map.wall_warp_scale_m", Rule("world.wall_warp_scale")),
+    ("map.wall_radius_vary", Rule("world.wall_radius_vary")),
+    ("map.wall_rim_min_m", Rule("world.wall_rim_min")),
+    ("map.wall_rim_max_m", Rule("world.wall_rim_max")),
+    ("map.wall_height_vary_m", Rule("world.wall_height_vary")),
     ("map.ridge_height_m", Rule("world.ridge_height")),
     ("map.plateau_height_m", Rule("world.plateau_height")),
     ("map.hills_k", Rule("world.hills_k")),

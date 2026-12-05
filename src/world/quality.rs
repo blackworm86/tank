@@ -1116,6 +1116,18 @@ pub fn report(qs: &[Quality]) -> String {
     for (j, by) in super::checks::PIT_BY.iter().enumerate() {
         row("T1", &format!("conche vicino a: {by}"), &|q| q.checks.pits_by[j] as f64);
     }
+    // T1.2: the rock walls' inner edge, over the maps that have them
+    for (shape, name) in [(super::geography::Shape::Basin, "conca"), (super::geography::Shape::Valley, "valle")] {
+        let of: Vec<&Quality> = qs.iter().filter(|q| q.checks.rim_d.len() > 1 && q.checks.rim_shape == shape.id()).collect();
+        if !of.is_empty() {
+            let m = of.len() as f64;
+            let stray = of.iter().map(|q| f64::from(q.checks.rim_stray)).sum::<f64>() / m;
+            let low = of.iter().map(|q| q.checks.rim_stray).fold(f32::INFINITY, f32::min);
+            let open = of.iter().map(|q| f64::from(q.checks.rim_open)).sum::<f64>() / m;
+            let fig = if shape == super::geography::Shape::Basin { "dal cerchio che meglio lo segue" } else { "dalle rette che meglio lo seguono" };
+            let _ = writeln!(o, "\nT1.2, pareti della {name} ({} mappe): il bordo interno, smussato, si scosta {fig} di {:.3} in media (minimo {:.3}), quota del bordo oltre la mappa {:.2}.", of.len(), stray, low, open);
+        }
+    }
     let _ = writeln!(o, "\n**T11. Mappe con almeno un'osservazione** (il tasso di scarto se la soglia fosse zero):\n");
     let _ = writeln!(o, "| Verifica | Mappe | Quota |");
     let _ = writeln!(o, "|---|---|---|");
