@@ -68,3 +68,27 @@ Scope: read-only audit of the Rust port against the JS prototype frozen at 35266
 Not a cause: the command tank's speed, reverse, turn, accel and turret values match JS after the light-hull multipliers (config/game.toml:166-181, 194; vehicle.js:32-76). Enemy hull turn (126 deg/s) and the boss's 45 match JS (unitstep.js:279; entities.js:86).
 
 Unverified: `ford_depth_m` (0.12) against JS `shallow()` in water.js, and the JS corner set used by `tiltVehicle`.
+
+
+## Chiusura (5 dicembre 2026)
+
+Le voci della tabella, una per una, dopo il lavoro sul ramo `claude/gap-ia-928e69`. Tutti i test passano; le prove
+nuove sono in `tests/tactics.rs` e `tests/horde_brain.rs`.
+
+| Voce | Esito | Dove |
+|---|---|---|
+| Lo scafo fermo si gira verso il bersaglio (`hullTurn`) | fatto, a `hull_turn_enemy` | `horde/fire.rs` |
+| Torretta senza bersaglio: guarda l'ultimo nemico per 12 s, poi spazza (`watchYaw`) | fatto | `horde/mod.rs` `watch_yaw` |
+| Vista dei mezzi 38 m (`ai_veh_sight`) | fatto; l'equipaggio di un mezzo di banda avvisa anche la sua banda (`bandLook`) | `horde/mod.rs` `crews_report` |
+| Distacco del convoglio (`veh_convoy_gap`) | fatto per i nostri trasporti mandati insieme, prima la strada più corta | `transport.rs` `depart_t` |
+| Ingaggio: 12 m fissi | sostituito dal JS: il punto noto della banda tenuto al suo guinzaglio, un posto per id, di nuovo ogni `veh_retarget_s` (3 s, nei dati) | `horde/mod.rs`, `data/base/rules/vehicles.toml` |
+| Pattuglia, scarto ±1,5 m per id | fatto | `horde/mod.rs` |
+| Altezza dei mezzi (`surfaceY`) | fatto: media di cinque punti sotto lo scafo | `horde/drive.rs` `ride_height` |
+| Il carro del giocatore si ferma contro gli altri scafi | fatto; indietreggiare resta libero | `tank.rs` `Tank::hulls`, `fits` |
+| Guado del carro, soglia | verificato uguale (0,12 m) | - |
+| Costanti nel ciclo di guida (1,6 m/s, 0,9 s) | uguali al JS, che le scrive anche lui nel codice | `horde/drive.rs` |
+| Gli alberi fermano lo scafo dei predoni | rinviato: gli alberi del port esistono solo nel disegno (`trees_view.rs`) e non fermano niente, nemmeno il nostro carro; serve prima un sistema alberi nel mondo | - |
+| Muri di voxel e prova dello scafo intero | equivalente in pratica: il terreno del port sta sui muri e il gradino li ferma; i muri sottili restano da provare in gioco | - |
+| Mezzi in `Update` e carro in `FixedUpdate` | resta: spostare l'Orda nel passo fisso tocca l'ordine dei colpi (`HitSet`), è un lavoro a sé | - |
+
+Confronto visivo col JS sulla stessa scena: da fare.

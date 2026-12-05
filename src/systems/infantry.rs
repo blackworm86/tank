@@ -165,6 +165,14 @@ pub struct InfantryCfg {
     pub unstick_s: f32,
     /// See `unstick_s`.
     pub unstick_jitter_m: f32,
+    /// A step that gains less than this share of its length toward the next point counts as no headway (js moveAlong
+    /// `stuckT`, 0.25); a good step takes twice its time off the count.
+    pub headway_k: f32,
+    /// A middle point of the path closer than this is passed by, walking on to the next (js moveAlong, 0.6 m: a
+    /// corner others crowd).
+    pub crowd_skip_m: f32,
+    /// The climb rate's share while suppressed (js climbStep, 0.5).
+    pub climb_sup_k: f32,
     /// A soldier within `near_end_m` of his last point for `near_end_s` stops there.
     pub near_end_m: f32,
     /// See `near_end_m`.
@@ -247,7 +255,6 @@ pub struct Soldier {
     pub cover: u8,
     /// See `cover`.
     pub crouch: bool,
-    best_d: f32,
     stuck_s: f32,
     near_s: f32,
     repaths: u32,
@@ -497,6 +504,8 @@ pub struct Squad {
     /// A squad we escort, not ours to command (the refugees, js missions.js `escort` civs): no card, no number, no
     /// orders; the campaign moves it.
     pub ward: bool,
+    /// It advances in bounds under fire ([`crate::systems::tactics`]): the bounds lead its men, not the march.
+    pub bounding: bool,
 }
 
 impl Squad {
@@ -520,6 +529,7 @@ impl Squad {
             trail: VecDeque::new(),
             transport: None,
             ward: false,
+            bounding: false,
         }
     }
 }
@@ -697,8 +707,12 @@ impl Infantry {
     pub fn walk_all(&mut self, cfg: &InfantryCfg, roles: &[RoleDef], pc: &PathCfg, ground: impl Fn(Vec2) -> f32, dt: f32) {
         let nav = &self.nav;
         for squad in &mut self.squads {
-            // The gait (js entities.js:69): run_k, or stealth_k for a stealthy squad of ours.
-            let gait_k = if squad.side == Side::Player && squad.posture.gait() == Gait::Stealth { cfg.stealth_k } else { cfg.run_k };
+            // The gait (js entities.js:69): run_k, or stealth_k for a stealthy squad of ours; the raiders have none.
+            let gait_k = match (squad.side, squad.posture.gait()) {
+                (Side::Player, Gait::Stealth) => cfg.stealth_k,
+                (Side::Player, Gait::Run) => cfg.run_k,
+                _ => 1.0,
+            };
             // Falling back on the tank they run faster still (js `retreat_speed`).
             let gait_k = gait_k * if squad.task == Task::Retreat { cfg.retreat_k } else { 1.0 };
             // The men aboard are put where their vehicle is by transport.rs; a man in a building walks across its floor
@@ -783,7 +797,6 @@ impl Soldier {
             dest: None,
             cover: 0,
             crouch: false,
-            best_d: f32::INFINITY,
             stuck_s: 0.0,
             near_s: 0.0,
             repaths: 0,
@@ -817,7 +830,7 @@ impl Soldier {
         self.since_go = 0.0;
         self.path = path.iter().take(path.len().saturating_sub(1)).copied().collect();
         self.path.push_back(spot);
-        (self.best_d, self.stuck_s, self.near_s) = (f32::INFINITY, 0.0, 0.0);
+        (self.stuck_s, self.near_s) = (0.0, 0.0);
     }
 
     /// A new spot: the path to it.
@@ -839,7 +852,7 @@ impl Soldier {
             _ => None,
         };
         self.path = found.map(|(p, _)| VecDeque::from(p)).unwrap_or_default();
-        (self.best_d, self.stuck_s, self.near_s) = (f32::INFINITY, 0.0, 0.0);
+        (self.stuck_s, self.near_s) = (0.0, 0.0);
     }
 
     /// A new spot chosen afresh (his own place at the end of a march, his cover at a post): the path to it, searched
@@ -858,7 +871,7 @@ impl Soldier {
         }
         // On a face he finishes the climb he started, even when his way changed meanwhile (js climbStep).
         if let Some((to, y1)) = self.climbing {
-            let st = cfg.climb_rate * dt;
+            let st = cfg.climb_rate * dt * if self.pace < 1.0 { cfg.climb_sup_k } else { 1.0 };
             if (y1 - self.y).abs() > st {
                 self.y += (y1 - self.y).signum() * st;
                 self.stuck_s = 0.0;
@@ -868,7 +881,6 @@ impl Soldier {
             if self.path.front().is_some_and(|p| p.distance(to) < 0.75) {
                 self.path.pop_front();
             }
-            self.best_d = f32::INFINITY;
             return;
         }
         if self.hold || self.pace <= 0.0 {
@@ -900,7 +912,11 @@ impl Soldier {
                 self.pos = next;
             }
             self.path.pop_front();
-            self.best_d = f32::INFINITY;
+            return;
+        }
+        // A corner others crowd is close enough: he walks on to the next (js moveAlong, `d < 0.6`).
+        if !last && d < cfg.crowd_skip_m {
+            self.path.pop_front();
             return;
         }
         // Turn toward it, and walk.
@@ -918,19 +934,22 @@ impl Soldier {
                 return;
             }
         }
-        if d < self.best_d - 0.05 {
-            self.best_d = d;
-            self.stuck_s = 0.0;
-        } else {
+        // No headway (pushed, blocked): a step that gains less than `headway_k` of its length counts toward a new way,
+        // a good one counts twice as fast back (js moveAlong, `stuckT`).
+        let now = self.pos.distance(next);
+        if d - now < v * dt * cfg.headway_k {
             self.stuck_s += dt;
-            if self.stuck_s > cfg.unstick_s {
-                self.repaths += 1;
-                let a = self.repaths as f32 * 2.4;
-                let spot = self.dest.unwrap_or(end) + Vec2::new(a.cos(), a.sin()) * cfg.unstick_jitter_m;
-                let dest = self.dest;
-                self.go_to(nav, pc, spot);
-                self.dest = dest;
-            }
+        } else {
+            self.stuck_s = (self.stuck_s - 2.0 * dt).max(0.0);
+        }
+        if self.stuck_s > cfg.unstick_s {
+            self.stuck_s = 0.0;
+            self.repaths += 1;
+            let a = self.repaths as f32 * 2.4;
+            let spot = self.dest.unwrap_or(end) + Vec2::new(a.cos(), a.sin()) * cfg.unstick_jitter_m;
+            let dest = self.dest;
+            self.go_to(nav, pc, spot);
+            self.dest = dest;
         }
     }
 }
@@ -1119,6 +1138,9 @@ mod tests {
             turn_rate: 10.0,
             unstick_s: 1.6,
             unstick_jitter_m: 0.75,
+            headway_k: 0.25,
+            crowd_skip_m: 0.6,
+            climb_sup_k: 0.5,
             near_end_m: 2.5,
             near_end_s: 1.2,
             separation_m: 0.8,

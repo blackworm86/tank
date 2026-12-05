@@ -361,6 +361,13 @@ pub fn drive_ai_run(
         }
         return;
     }
+    // A1: our squad is there to be seen, not to fight: it holds its fire (its own sense would open fire first and rout
+    // the band before it could search for it).
+    if (1..=3).contains(&st.phase) {
+        for m in inf.squads.iter_mut().filter(|s| s.side == Side::Player).flat_map(|s| s.soldiers.iter_mut()) {
+            m.cool = 1e9;
+        }
+    }
     match st.phase {
         0 if real.elapsed_secs() >= r.start_s => {
             debug.0 = true;
@@ -382,6 +389,7 @@ pub fn drive_ai_run(
             if reach(&mut st, &mut commands, BandState::Engaged, "porting-a1-engaged.png") {
                 // The squad taken away, behind the tank and out of every raider's sight.
                 let back = tank.pos + (tank.pos - focus).normalize_or(Vec2::Y) * 6.0;
+                stand_down(&mut inf);
                 for m in inf.squads.iter_mut().filter(|s| s.side == Side::Player).flat_map(|s| s.soldiers.iter_mut()) {
                     m.pos = back;
                     m.prev = back;
@@ -448,7 +456,7 @@ pub fn drive_ai_run(
                 st.phase = 8;
             }
         }
-        8 if (band.state == BandState::Calm && band.post == crate::systems::ai::Post::Camp) || g - st.t0 > r.timeout_s => {
+        8 if (band.state == BandState::Calm && band.post == crate::systems::ai::Post::Fort) || g - st.t0 > r.timeout_s => {
             st.pass = band.state == BandState::Calm;
             if st.pass {
                 shot(&mut commands, "porting-a3-regroup.png");
@@ -565,6 +573,15 @@ pub fn drive_ai_run(
 /// the bearings round the band 30° apart, until one where the band's centre sees the spot: a wall between them would
 /// test nothing.
 #[allow(clippy::too_many_arguments)]
+/// Our squads, set down somewhere by the run, forget the order they had: no move to finish, no bounds to resume
+/// (crate::systems::tactics would send them back to its point once the fight is over), no fall back on the tank.
+fn stand_down(inf: &mut Infantry) {
+    for q in inf.squads.iter_mut().filter(|s| s.side == Side::Player) {
+        (q.order, q.bounding, q.task, q.quiet_leg) = (None, false, crate::systems::orders::Task::Free, false);
+        q.stops.clear();
+    }
+}
+
 fn set_ours(inf: &mut Infantry, map: &VoxelMap, battle: &Battle, b: usize, tank: Vec2, dist_m: f32, hp: f32, eye_m: f32) {
     let Some(band) = battle.bands.get(b) else { return };
     let alive: Vec<Vec2> = inf.squads[band.squad].soldiers.iter().filter(|m| m.alive()).map(|m| m.pos).collect();
@@ -579,6 +596,7 @@ fn set_ours(inf: &mut Infantry, map: &VoxelMap, battle: &Battle, b: usize, tank:
         })
         .unwrap_or(first);
     let side = Vec2::new(-dir.y, dir.x);
+    stand_down(inf);
     let mut k = 0usize;
     let Infantry { squads, nav, .. } = inf;
     for m in squads.iter_mut().filter(|s| s.side == Side::Player).flat_map(|s| s.soldiers.iter_mut()).filter(|m| m.alive()) {
@@ -591,6 +609,9 @@ fn set_ours(inf: &mut Infantry, map: &VoxelMap, battle: &Battle, b: usize, tank:
         m.dest = None;
         m.hp = hp * 50.0;
         m.heading = (-dir.x).atan2(-dir.y);
+        // he stays where he is put: what A4 tests is the raiders' doctrine against men who hold (not his own sense,
+        // crate::systems::tactics, taking him into cover out of their sight)
+        m.hold = true;
         k += 1;
     }
     // The band faces us: it saw us come.

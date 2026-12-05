@@ -126,7 +126,7 @@ fn the_rabble_patrol_falls_back_at_its_first_wound_and_regroups_out_of_reach() {
     let (at, hits) = fell_back.expect("the patrol fell back");
     assert!(hits >= 1, "after a wound: {hits} hits at {at} s");
     assert_eq!(b.bands[0].state, BandState::Calm, "and regrouped within 90 s");
-    assert_eq!(b.bands[0].post, rustline::systems::ai::Post::Camp, "holding its rally point");
+    assert_eq!(b.bands[0].post, rustline::systems::ai::Post::Fort, "defending its rally point (js bandai.js `g.defend`)");
     assert!(t - at >= cfg.ai.morale.regroup_s, "not before regroup_s: {:.1} s", t - at);
 }
 

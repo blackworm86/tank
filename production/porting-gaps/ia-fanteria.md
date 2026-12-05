@@ -64,3 +64,40 @@ Status key: **present** (same logic and values), **different** (exists but chang
 - Values in `game.toml` match the JS `config.js` values I checked (speed 4.2, run 1.25, stealth 0.7, suppress speed 0.6, cover radius 5, cover gap 1.4, path nodes and costs, unstick 1.6). The gaps are in logic and in unread data keys, not in the numbers I checked.
 - Raider unit speeds in `data/base/units.toml` match the JS `enemies.js` multipliers (0.85, 0.8, 0.95, 1.05 of inf_speed). The gap there is the extra run gait.
 - Not verified: the JS `shallow()` threshold versus Rust `ford_m`, and the sniper JS code path (`squads.js:488+`) in full.
+
+
+## Chiusura (5 dicembre 2026)
+
+Le voci della tabella, una per una, dopo il lavoro sul ramo `claude/gap-ia-928e69`. Tutti i test passano
+(`cargo test --profile fast --no-fail-fast`); le prove nuove sono in `tests/tactics.rs`.
+
+| Voce | Esito | Dove |
+|---|---|---|
+| Salto del nodo affollato (`d < 0.6`) | fatto | `infantry.rs` `walk`, `crowd_skip_m` |
+| Regola dello stallo (0,25 del passo, recupero doppio) | fatto, come il JS | `infantry.rs` `walk`, `headway_k` |
+| Passo di corsa solo per i nostri | fatto: i predoni non corrono più del 25% | `infantry.rs` `walk_all` |
+| Arrampicata dimezzata sotto fuoco | fatto | `infantry.rs` `walk`, `climb_sup_k` |
+| Guado x0,55, soglia | verificato uguale: il JS `waterClasses` usa 0,12 m come `ford_m` | - |
+| Coperture alte 1-8 m anche sui muri | lasciato com'è, di proposito: le case in mattoni del port superano gli 8 m (fase 6) | `pathing.rs` `cover_quality` |
+| Coperture dietro i mezzi nostri fermi e i relitti | fatto: un ordine "al riparo" trova i posti dietro gli scafi | `pathing.rs` `NavGrid::hulls`, `cover_spots` |
+| Copertura di un uomo fermo verso il nemico, scafi compresi | fatto (`coverFrom`: tre celle a 1,1 m, scafo in mezzo = pesante) | `pathing.rs` `cover_from`, `tactics.rs` |
+| Il senso dei soldati in combattimento (`roleUpkeep`) | fatto | `tactics.rs` `soldier_sense` |
+| Posto migliore per ruolo (`scoreSpot`, `bestSpot`, `roleOpts`) | fatto: mitragliatrice sul fianco, supporto indietro, livello | `tactics.rs` |
+| Avanzata a sbalzi | fatto: metà avanza da copertura a copertura, metà copre | `tactics.rs`, `Squad::bounding` |
+| Guinzaglio del posto (`post_leash`) | fatto | `tactics.rs` |
+| Anticarro sul fianco dello scafo (`at_flank_ang`) | fatto | `tactics.rs` |
+| L'inchiodato striscia al riparo entro 4 s | fatto, per le due parti | `tactics.rs` |
+| Posto del cecchino (`sniperUpkeep`, `overwatchSpot`) | fatto, in combattimento o con un attacco; fuori dal combattimento segue la squadra, perché la marcia e la scorta del port lo muoverebbero insieme | `tactics.rs` |
+| Raggruppamento della banda in rotta | fatto: difende il punto con guinzaglio da fortino, lo dice alla radio, se ha visto il nemico da poco torna subito a combattere | `combat.rs` |
+| Cadenza del pensiero delle bande | equivalente: la dottrina va ogni `doctrine.think_s`, ogni predone ogni 0,35-0,5 s | - |
+| Prono e strisciare nel disegno | resta: è del disegno dei soldati, non dell'IA | - |
+| Passo fisso | invariato | - |
+
+Non portato: la regola vecchia per `smart_soldiers = 0` (la tabella `ROLE`), spenta nei dati.
+Il run `--ai` passa di nuovo tutti gli stati (schermate in `production/qa/evidence/gap-ia/`), con due ritocchi al
+copione. Con il nuovo senso dei soldati la nostra squadra apriva il fuoco per prima e metteva in rotta la banda prima della
+ricerca (A1), e in A4 andava al riparo fuori dalla vista della banda: nel copione ora tiene il fuoco in A1 e resta
+dov'è in A4 (`hold`). Quando il copione la sposta, dimentica ordine, sbalzi e ritirata (`stand_down`). L'ingaggio
+arriva dopo 30 s circa invece di 10: i predoni camminano al passo del JS, senza la corsa.
+
+Confronto visivo col JS sulla stessa scena: da fare.

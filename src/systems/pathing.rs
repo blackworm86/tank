@@ -100,6 +100,24 @@ pub struct NavGrid {
     /// The cells an obstacle stands on ([`Self::stamp`]), each with how many stand there: a tree or a wreck is no rock
     /// face a climber scales (js world.js `natTop`, ground voxels only).
     pub props: std::collections::HashMap<usize, u16>,
+    /// The hulls on the field, ours, the Horde's and the wrecks ([`crate::systems::tactics`] sets them each step): a
+    /// man with one between him and the shooter is in heavy cover, and an order into cover finds spots behind the
+    /// standing ones of ours and the wrecks (js squads.js `coverFrom`, `coverSpotsAt`).
+    pub hulls: Vec<HullCover>,
+    /// A man within this many metres past a hull's radius, with it between him and the shooter, is in heavy cover (js
+    /// `veh_cover_reach`).
+    pub hull_reach_m: f32,
+}
+
+/// A hull on the field, for cover (see [`NavGrid::hulls`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HullCover {
+    /// Where, metres.
+    pub pos: Vec2,
+    /// Its radius, metres.
+    pub rad: f32,
+    /// One of ours standing still, or a wreck: a spot behind it is a spot an order into cover may take.
+    pub shelter: bool,
 }
 
 impl NavGrid {
@@ -120,6 +138,8 @@ impl NavGrid {
             smokes: Vec::new(),
             bld: Vec::new(),
             props: Default::default(),
+            hulls: Vec::new(),
+            hull_reach_m: 0.0,
         };
         g.read(map, cfg, [0, 0], n);
         g
@@ -128,7 +148,7 @@ impl NavGrid {
     /// A flat, dry grid of `n` x `n` cells of `cell_m` metres, 1 m high, bare ground: for tests and tools. It follows
     /// no map ([`Self::refresh`] does nothing).
     pub fn flat(n: usize, cell_m: f32) -> Self {
-        Self { n: [n, n], cell_m, top: vec![1.0; n * n], water: vec![0.0; n * n], made: vec![TOP_GROUND; n * n], k: 1, gens: Vec::new(), smokes: Vec::new(), bld: Vec::new(), props: Default::default() }
+        Self { n: [n, n], cell_m, top: vec![1.0; n * n], water: vec![0.0; n * n], made: vec![TOP_GROUND; n * n], k: 1, gens: Vec::new(), smokes: Vec::new(), bld: Vec::new(), props: Default::default(), hulls: Vec::new(), hull_reach_m: 0.0 }
     }
 
     /// Reads the cells [lo, hi) from the map.
@@ -205,20 +225,65 @@ impl NavGrid {
             {
                 continue;
             }
-            let iq = self.idx(q);
-            let dh = self.top[iq] - h;
-            if dh < cfg.cover_min_m || (dh > cfg.cover_max_m && self.made[iq] == TOP_GROUND) {
-                continue;
-            }
-            let q = match self.made[iq] {
-                TOP_HARD => 2,
-                TOP_SOFT => 1,
-                _ if dh >= cfg.cliff_m => 2,
-                _ => 0,
-            };
-            best = best.max(q);
+            best = best.max(self.cover_quality(q, h, cfg));
         }
         best
+    }
+
+    /// The cover cell `q` gives a man whose feet are at `h` (js world.js `coverQuality`): 0 none, 1 light (soft built),
+    /// 2 heavy; a top `cover_min_m` over his feet at least, bare ground only from `cliff_m` and to `cover_max_m` (a
+    /// built top however high, see [`Self::cover_at`]).
+    pub fn cover_quality(&self, q: IVec2, h: f32, cfg: &PathCfg) -> u8 {
+        if !self.inside(q) {
+            return 0;
+        }
+        let iq = self.idx(q);
+        let dh = self.top[iq] - h;
+        if dh < cfg.cover_min_m || (dh > cfg.cover_max_m && self.made[iq] == TOP_GROUND) {
+            return 0;
+        }
+        match self.made[iq] {
+            TOP_HARD => 2,
+            TOP_SOFT => 1,
+            _ if dh >= cfg.cliff_m => 2,
+            _ => 0,
+        }
+    }
+
+    /// The cover a man at `p` has against fire from `from` (js squads.js `coverFrom`): the best of three cells 1.1 m
+    /// toward the shooter, straight and 0.7 rad either side; short of heavy, heavy when a hull ([`Self::hulls`]) stands
+    /// between them within `hull_reach_m` past its radius.
+    pub fn cover_from(&self, p: Vec2, from: Vec2, cfg: &PathCfg) -> u8 {
+        let Some(c) = self.cell_at(p) else { return 0 };
+        let h = self.top[self.idx(c)];
+        let u = (from - p).normalize_or(Vec2::Y);
+        let mut q = 0;
+        for a in [0.0_f32, 0.7, -0.7] {
+            let r = Vec2::from_angle(a).rotate(u);
+            if let Some(cell) = self.cell_at(p + r * 1.1) {
+                q = q.max(self.cover_quality(cell, h, cfg));
+            }
+        }
+        if q < 2 {
+            for v in &self.hulls {
+                let to = v.pos - p;
+                let d = to.length();
+                if d < v.rad + self.hull_reach_m && d > 0.01 && to.dot(u) / d > 0.45 {
+                    return 2;
+                }
+            }
+        }
+        q
+    }
+
+    /// Whether cell `c` is a perch (js world.js `perch`): five of its eight neighbours a metre or more below it, the
+    /// top of a wall or a rock, no place to post a man.
+    pub fn perch(&self, c: IVec2) -> bool {
+        if !self.inside(c) {
+            return false;
+        }
+        let h = self.top[self.idx(c)];
+        NEIGHBOURS.iter().filter(|d| self.inside(c + **d) && self.top[self.idx(c + **d)] <= h - 1.0).count() >= 5
     }
 
     /// Up to `count` spots with cover within `radius` cells of `at` (metres), best first by distance less
@@ -238,6 +303,30 @@ impl NavGrid {
                 }
                 let p = self.centre(q);
                 all.push((p.distance(at) - f32::from(cover) * cfg.cover_score_k, p, cover));
+            }
+        }
+        // behind the hulls of ours standing still and the wrecks within 8 m, away from the threat (or on the point's
+        // side): five spots along each, a hull right beside the point the cover meant (js squads.js coverSpotsAt)
+        let ground = |p: Vec2| self.cell_at(p).map(|q| self.top[self.idx(q)]);
+        for v in self.hulls.iter().filter(|v| v.shelter && v.pos.distance(at) <= 8.0) {
+            let b = match threat {
+                Some(t) => -t,
+                None => at - v.pos,
+            }
+            .normalize_or(Vec2::Y);
+            let side = Vec2::new(-b.y, b.x);
+            let r = v.rad + 0.8;
+            for o in [0.0, 1.1, -1.1, 2.2, -2.2] {
+                let s = v.pos + b * r + side * o;
+                let Some(q) = self.cell_at(s) else { continue };
+                if !self.standable(q, cfg) || self.perch(q) || self.water[self.idx(q)] > cfg.ford_m {
+                    continue;
+                }
+                if ground(v.pos).is_none_or(|g| (self.top[self.idx(q)] - g).abs() > 1.0) {
+                    continue;
+                }
+                let near = if v.pos.distance(at) < v.rad + 3.2 { 5.0 } else { 1.8 };
+                all.push((s.distance(at) - near, s, 2));
             }
         }
         all.sort_by(|a, b| a.0.total_cmp(&b.0));

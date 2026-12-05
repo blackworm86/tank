@@ -9,8 +9,8 @@
 //! pushes and nothing moves for `unstick_s`, it is set on the nearest pose that fits (the JS's lessons on the tank that
 //! got stuck: iterations 4, 26 and 81).
 //!
-//! Not here yet: built obstacles and soft ones the hull crushes come with the buildings (P3); other vehicles with
-//! the enemies (P5).
+//! The other hulls alive (ours and the Horde's, [`Tank::hulls`]) stop it too: a pose that would overlap one, nearer it
+//! than the hull is now, does not fit (js tank.js `vehicleBlocked`); backing away from one is always free.
 
 use bevy::prelude::*;
 use serde::Deserialize;
@@ -123,6 +123,8 @@ pub struct Tank {
     stuck_s: f32,
     /// Times the hull was set free by the unstick search.
     pub unsticks: u32,
+    /// The other hulls alive on the field, centre and radius (metres), set before each step: they stop it.
+    pub hulls: Vec<(Vec2, f32)>,
 }
 
 /// The signed difference b - a between two angles, in (-pi, pi].
@@ -202,6 +204,7 @@ impl Tank {
             turret_rate: 0.0,
             stuck_s: 0.0,
             unsticks: 0,
+            hulls: Vec::new(),
         };
         t.y = ground.sample(pos.x, pos.y).map_or(0.0, |g| g.0);
         t.settle(cfg, ground, 1.0);
@@ -250,6 +253,13 @@ impl Tank {
 
     /// Whether the hull fits at (pos, heading) from the pose now (js/systems/tank.js tankFits).
     fn fits(&self, cfg: &TankCfg, ground: &impl Ground, now: &Now, pos: Vec2, heading: f32) -> bool {
+        // another hull in the way, and nearer than it is now (js tank.js vehicleBlocked)
+        if self.hulls.iter().any(|&(c, r)| {
+            let rr = r + cfg.half_length_m;
+            c.distance_squared(pos) < rr * rr && c.distance_squared(pos) < c.distance_squared(self.pos)
+        }) {
+            return false;
+        }
         let (mut lo, mut hi) = (f32::INFINITY, f32::NEG_INFINITY);
         for (k, f) in footprint(cfg, pos, heading, cfg.points_across, cfg.points_along).take(MAX_FOOT_POINTS).enumerate() {
             let Some((g, water)) = ground.sample(f.at.x, f.at.y) else { return false };

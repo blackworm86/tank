@@ -33,6 +33,7 @@ pub mod jobs;
 pub mod active;
 pub mod transport;
 pub mod solo;
+pub mod tactics;
 
 use std::time::Instant;
 
@@ -150,6 +151,8 @@ impl Plugin for SystemsPlugin {
             .add_plugins(jobs::JobsPlugin)
             .add_plugins(solo::SoloPlugin)
             .add_plugins(active::ActivePlugin)
+            .init_resource::<tactics::Tactics>()
+            .add_systems(FixedUpdate, tactics::soldier_sense.after(march).after(orders::keep_orders).in_set(PlaySet::Infantry).run_if(resource_exists::<Infantry>))
             .add_plugins(orders::OrdersPlugin)
             .add_plugins(transport::TransportPlugin)
             .add_plugins(garrison::GarrisonPlugin);
@@ -373,7 +376,12 @@ fn age_fx(time: Res<Time>, mut fx: ResMut<fx::Fx>) {
 }
 
 /// What the tank's step reads besides the tank: its damage, the battle (the gunner's word), the turbo.
-type DriveExtras<'w> = (Option<ResMut<'w, own_damage::OwnDamage>>, Option<ResMut<'w, combat::Battle>>, Option<Res<'w, active::Actives>>);
+type DriveExtras<'w> = (
+    Option<ResMut<'w, own_damage::OwnDamage>>,
+    Option<ResMut<'w, combat::Battle>>,
+    Option<Res<'w, active::Actives>>,
+    (Option<Res<'w, crate::horde::Fleet>>, Option<Res<'w, transport::Transports>>),
+);
 
 /// One fixed step of the tank: drive, turret, gun (aim, line of fire, Tab, trigger).
 #[allow(clippy::too_many_arguments)]
@@ -386,12 +394,20 @@ fn drive_tank(
     mission: Option<Res<Mission>>,
     blockers: Option<Res<obstacles::Blockers>>,
     mut q: Query<(&mut Tank, &mut TankPrev, &mut Gun, &mut Sight)>,
-    (mut own, mut battle, actives): DriveExtras,
+    (mut own, mut battle, actives, (fleet, tr)): DriveExtras,
 ) {
     let dt = time.delta_secs();
     let ground = obstacles::Over(&*map, blockers.as_deref());
     let Ok((mut tank, mut prev, mut gun, mut sight)) = q.single_mut() else { return };
     prev.0.clone_from(&tank);
+    // the other hulls alive stop it (js tank.js vehicleBlocked)
+    tank.hulls.clear();
+    if let Some(f) = fleet.as_deref() {
+        tank.hulls.extend(f.vehs.iter().filter(|v| v.hit.alive()).map(|v| (v.d.pos, v.d.rad)));
+    }
+    if let Some(t) = tr.as_deref() {
+        tank.hulls.extend(t.list.iter().filter(|v| v.hit.alive()).map(|v| (v.d.pos, v.d.rad)));
+    }
     // A mission that has ended leaves the tank where it stands.
     if mission.is_some_and(|m| m.outcome != Outcome::Playing) {
         tank.drive(&cfg.tank, &ground, DriveInput::default(), dt);
