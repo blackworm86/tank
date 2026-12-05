@@ -5,8 +5,7 @@
 //! columns are written. Then their buildings: an outpost's three ruined houses, a camp's raider house, the fortress's
 //! four blocks round its yard.
 //!
-//! Left out: what the missions and the props add (the camps' fires and lookout posts, barrels, crates, the exit's
-//! ring and beacons, the garage), and the campaign sector's own counts (`world.spec`), which the campaign will pass.
+//! Left out: the camps' lookout towers and the outposts' garage.
 // The JS's 6.28 and 3.14 are its own values, not TAU and PI: the same numbers make the same maps.
 #![allow(clippy::approx_constant)]
 
@@ -14,7 +13,7 @@ use super::{
     fine::{fm, jround},
     house::{self, House, Lived},
     noise::{LandRng, smooth},
-    plot::{Plot, Site, SiteKind},
+    plot::{Plot, Prop, PropKind, Site, SiteKind},
     relief::{Relief, dist_to},
 };
 
@@ -211,7 +210,19 @@ pub fn place(land: &mut Relief, c: &SiteCounts, rng: &mut LandRng, water_level_m
 
 /// A friendly outpost: three ruined houses in its corners, their doors to the yard (js `buildOutpost`).
 pub fn build_outpost(p: &mut Plot, s: Site) {
-    for (k, (a, b)) in [(-9, -9), (5, -9), (-9, 5)].into_iter().enumerate() {
+    // the corners no road crosses
+    let n = p.n;
+    let corners: Vec<(i32, i32)> = [(-9, -9), (5, -9), (-9, 5), (5, 5)]
+        .into_iter()
+        .filter(|&(a, b)| {
+            !(-1..=4).any(|dz| (-1..=5).any(|dx| {
+                let (x, z) = (s.x + a + dx, s.z + b + dz);
+                p.in_map(x, z) && p.road.get((x + n * z) as usize).is_some_and(|&r| r != 0)
+            }))
+        })
+        .take(3)
+        .collect();
+    for (k, (a, b)) in corners.into_iter().enumerate() {
         let ruin = 0.3 + p.r() * 0.3;
         let o = House {
             name: "avamposto",
@@ -224,6 +235,23 @@ pub fn build_outpost(p: &mut Plot, s: Site) {
         };
         house::build(p, s.x + a, s.z + b, 5, 4, s.g, &o);
     }
+    // barrels and crates in the yard
+    let (x, z, g) = (f64::from(s.x), f64::from(s.z), s.g);
+    for k in 0..4 {
+        let col = if k % 2 == 1 { 0x56693a } else { 0x8e4b27 };
+        p.props.push(on_ground(PropKind::Barrel, x - 3.0 + f64::from(k) * 0.9, g, z + 3.5 + f64::from(k % 2) * 0.8, Some(col)));
+    }
+    p.props.push(on_ground(PropKind::Crate, x + 3.5, g, z - 3.5, None));
+    p.props.push(on_ground(PropKind::Crate, x + 4.4, g, z - 3.3, None));
+}
+
+/// A prop standing on the ground at height `g` (js `addProp(kind, x, g, z, { ay: g - 1, crush: true, col })`).
+fn on_ground(kind: PropKind, x: f64, g: i32, z: f64, col: Option<u32>) -> Prop {
+    let mut b = Prop::new(kind, x, f64::from(g), z);
+    b.anchor[1] = g - 1;
+    b.crush = !matches!(kind, PropKind::Fire);
+    b.col = col;
+    b
 }
 
 /// A raider camp: one raider house in the middle of its ring (js `buildCamp`).
@@ -231,6 +259,48 @@ pub fn build_camp(p: &mut Plot, s: Site) {
     let ruin = 0.35 + p.r() * 0.3;
     let o = House { name: "campo dei predoni", lived: Some(Lived::Raid), wall: fm::CONC, corner: Some(fm::CONC), face: [0.0, 1.0], ruin: Some(ruin), ..Default::default() };
     house::build(p, s.x - 2, s.z - 2, 5, 5, s.g, &o);
+    // its two fires
+    let (x, z) = (f64::from(s.x), f64::from(s.z));
+    p.props.push(on_ground(PropKind::Fire, x + 4.5, s.g, z + 3.5, None));
+    p.props.push(on_ground(PropKind::Fire, x - 3.5, s.g, z + 3.5, None));
+}
+
+/// A sector's exit (js `buildExit`): a dashed yellow ring on the ground 7.5 to 9 m out, and at its four corners a
+/// post of metal and hazard stripes with a green light on top, none on a road.
+pub fn build_exit(p: &mut Plot, s: Site) {
+    for dz in -9i32..=9 {
+        for dx in -9i32..=9 {
+            let d = f64::from(dx).hypot(f64::from(dz));
+            // dashed: every other quarter radian
+            if !(7.5..=9.0).contains(&d) || (((f64::from(dz).atan2(f64::from(dx)) + 7.0) * 4.0) as i32) % 2 == 1 {
+                continue;
+            }
+            let (x, z) = (s.x + dx, s.z + dz);
+            if !p.in_map(x, z) {
+                continue;
+            }
+            let t = p.col_top(x, z);
+            if t > 1 {
+                let mut m = Prop::new(PropKind::Paint, f64::from(x) + 0.5, f64::from(t) - 0.01, f64::from(z) + 0.5);
+                m.anchor[1] = t - 1;
+                p.props.push(m);
+            }
+        }
+    }
+    let n = p.n;
+    for (a, b) in [(-7, -7), (7, -7), (-7, 7), (7, 7)] {
+        let (x, z) = (s.x + a, s.z + b);
+        if !p.in_map(x, z) || p.road.get((x + n * z) as usize).is_some_and(|&r| r != 0) {
+            continue;
+        }
+        let t = p.col_top(x, z);
+        for y in 0..4 {
+            p.put(x, t + y, z, if y % 2 == 1 { fm::STRIPE } else { fm::METAL });
+        }
+        let mut l = Prop::new(PropKind::Beacon, f64::from(x) + 0.5, f64::from(t + 4), f64::from(z) + 0.5);
+        l.anchor = [x, t + 3, z];
+        p.props.push(l);
+    }
 }
 
 /// The Horde's fortress: four ruined blocks of flats round its yard, their doors to the yard (js `buildFortress`).
@@ -259,13 +329,67 @@ pub fn build_fortress(p: &mut Plot, s: Site) {
 /// outposts, the camps, the fortress.
 pub fn build_all(p: &mut Plot, campaign: bool) {
     let sites = p.sites.clone();
-    for s in sites {
+    for &s in &sites {
         match s.kind {
             SiteKind::Start if !campaign => build_outpost(p, s),
             SiteKind::Outpost => build_outpost(p, s),
             SiteKind::Camp => build_camp(p, s),
             SiteKind::Fortress => build_fortress(p, s),
-            _ => {}
+            SiteKind::Exit => build_exit(p, s),
+            SiteKind::Start => {}
         }
     }
+    // friendly outposts keep their roads open: nothing of theirs stands on a road or beside it
+    let n = p.n;
+    let road = |x: i32, z: i32| x >= 0 && z >= 0 && x < n && z < n && p.road[(x + n * z) as usize] != 0;
+    let mut cols = Vec::new();
+    for o in sites.iter().filter(|s| matches!(s.kind, SiteKind::Start | SiteKind::Outpost)) {
+        for dz in -13..=13 {
+            for dx in -13..=13 {
+                let (x, z) = (o.x + dx, o.z + dz);
+                if p.in_map(x, z) && (-1..=1).any(|b| (-1..=1).any(|a| road(x + a, z + b))) {
+                    cols.push((x, z));
+                }
+            }
+        }
+    }
+    p.clear_columns(&cols);
+}
+
+/// The old raider wall across the main road a short drive from the start, where the first patrol stands beyond it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FirstWall {
+    /// The wall's middle, on the road (cells).
+    pub at: [i32; 2],
+    /// The first patrol's middle, metres: beside the road further on.
+    pub patrol: [f32; 2],
+}
+
+/// The old raider wall across the main road, a rock beside the road for the squad to hide behind, and the place of
+/// the first patrol beyond them (js/world.js `wgFirstWall`). None on a short road, or on the last sector (`fin`).
+pub fn first_wall(p: &mut Plot, rm: &[[i32; 2]], fin: bool) -> Option<FirstWall> {
+    let start = p.sites.iter().find(|s| s.kind == SiteKind::Start).copied()?;
+    let len = rm.len();
+    if len <= 30 || fin {
+        return None;
+    }
+    // the wall stands past the start's pad
+    let iw = (len - 8).min(((start.pad_r() + 12) as usize).max(len * 3 / 10));
+    let (ir, ip) = (len / 2, (len as f64 * 0.72).floor() as usize);
+    let (a, b) = (rm[iw], rm[iw + 4]);
+    let (dx, dz) = (f64::from(b[0] - a[0]), f64::from(b[1] - a[1]));
+    let l = dx.hypot(dz).max(1e-9);
+    let (px, pz) = (-dz / l, dx / l);
+    // across the road only: a tank can blast it or drive round over the shoulder
+    for s in -3i32..=3 {
+        let (x, z) = (jround(f64::from(a[0]) + px * f64::from(s)), jround(f64::from(a[1]) + pz * f64::from(s)));
+        let top = p.col_top(x, z);
+        for y in top..top + 2 + i32::from(s.abs() % 3 == 1) {
+            p.put(x, y, z, if (s + y).rem_euclid(3) == 0 { fm::RAID } else { fm::JUNK });
+        }
+    }
+    let (r, q) = (rm[ir], rm[ip]);
+    super::kit::rock_outcrop(p, jround(f64::from(r[0]) + px * 7.0), jround(f64::from(r[1]) + pz * 7.0), 3.0, 3.0);
+    let patrol = [(f64::from(q[0]) + 0.5 + px * 3.0) as f32, (f64::from(q[1]) + 0.5 + pz * 3.0) as f32];
+    Some(FirstWall { at: a, patrol })
 }

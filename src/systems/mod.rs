@@ -41,7 +41,7 @@ use bevy::prelude::*;
 use crate::{
     config::GameConfig,
     core::GameSeed,
-    world::{VoxelMap, WorldSet, map_seed},
+    world::{MapChoice, MapLand, VoxelMap, WorldSet, map_seed, plot::SiteKind},
 };
 use combat::{Battle, Rules};
 use destruction::Destruction;
@@ -66,6 +66,10 @@ pub struct PlayerControls {
     /// Enter presses not yet handled: leave by the exit (P5).
     pub leaves: u32,
 }
+
+/// Where the tank started on this map (js `state.startPos`): the minimap's start flag.
+#[derive(Resource, Clone, Copy, Debug, PartialEq)]
+pub struct StartPos(pub Vec2);
 
 /// The pose of the tank at the start of the last fixed step, so the drawn model can be placed between steps.
 #[derive(Component, Clone, Debug, PartialEq)]
@@ -177,16 +181,50 @@ fn burn(
     }
 }
 
-/// Startup, after the map: the tank on the first pose that fits near its spawn point.
-fn spawn_tank(mut commands: Commands, cfg: Res<GameConfig>, seed: Res<GameSeed>, map: Option<Res<VoxelMap>>) {
+/// Startup, after the map: the tank on the first pose that fits near its spawn point: the map's start site, facing
+/// down the main road (js/systems/run.js `newRun`), or `[tank] spawn_at` on a map with none (the test map).
+fn spawn_tank(mut commands: Commands, cfg: Res<GameConfig>, seed: Res<GameSeed>, map: Option<Res<VoxelMap>>, land: Option<Res<MapLand>>) {
     let Some(map) = map else { return };
-    let Some(tank) = Tank::spawn(&cfg.tank, &*map, map.side_m()) else {
-        eprintln!("rustline carro: nessun punto asciutto e piano entro {} m dal centro", cfg.tank.spawn_search_m);
+    let (centre, heading) = start_pose(&cfg.tank, land.as_deref(), map.side_m());
+    let Some(tank) = Tank::spawn_near(&cfg.tank, &*map, centre, heading) else {
+        eprintln!("rustline carro: nessun punto asciutto e piano entro {} m dalla partenza", cfg.tank.spawn_search_m);
         return;
     };
     // The gun's scatter draws from the run's seed, apart from the map's.
     let gun = Gun::new(&cfg.gun, &cfg.shell, map_seed(seed.0).rotate_left(16) ^ 0x5eed);
+    commands.insert_resource(StartPos(tank.pos));
     commands.spawn((TankPrev(tank.clone()), tank, gun, Sight::default()));
+}
+
+/// Where the tank starts and its heading: the start site's centre, facing the main road's seventh cell (js run.js:
+/// `atan2(rm[6] - rm[0])`), or toward the far end when the road is shorter; `spawn_at` and `spawn_heading_deg` on a
+/// map with no sites.
+pub fn start_pose(cfg: &tank::TankCfg, land: Option<&MapLand>, side_m: f32) -> (Vec2, f32) {
+    let fallback = (Vec2::from(cfg.spawn_at) * side_m, cfg.spawn_heading_deg.to_radians());
+    let Some(land) = land else { return fallback };
+    let Some(s) = land.sites.iter().find(|s| s.kind == SiteKind::Start) else { return fallback };
+    let at = Vec2::new(s.x as f32 + 0.5, s.z as f32 + 0.5);
+    let rm = &land.roads.main;
+    let to = if rm.len() > 6 {
+        Vec2::new((rm[6][0] - rm[0][0]) as f32, (rm[6][1] - rm[0][1]) as f32)
+    } else {
+        land.sites.iter().find(|s| matches!(s.kind, SiteKind::Exit | SiteKind::Fortress)).map_or(Vec2::ZERO, |e| Vec2::new((e.x - s.x) as f32, (e.z - s.z) as f32))
+    };
+    (at, if to == Vec2::ZERO { fallback.1 } else { to.x.atan2(to.y) })
+}
+
+/// Where the map's sites put the mission: the exit (or the Horde's gate) on its site, the first patrol beyond the old
+/// wall, the roaming patrols round the start site (`patrol_count`, times the campaign sector's share).
+fn mission_places(cfg: &GameConfig, land: Option<&MapLand>, choice: Option<&MapChoice>) -> mission::Places {
+    let Some(land) = land else { return mission::Places::default() };
+    let centre = |s: &crate::world::plot::Site| Vec2::new(s.x as f32 + 0.5, s.z as f32 + 0.5);
+    let start = land.sites.iter().find(|s| s.kind == SiteKind::Start).map(centre);
+    let k = choice.and_then(|c| c.0.sector.as_ref()).map_or(1.0, |s| s.patrol_k);
+    mission::Places {
+        exit: land.sites.iter().find(|s| matches!(s.kind, SiteKind::Exit | SiteKind::Fortress)).map(centre),
+        first: land.first_wall.map(|w| Vec2::from(w.patrol)),
+        roam: start.map(|a| (a, (cfg.build.patrol_count * k).round().max(0.0) as u32)),
+    }
 }
 
 /// Once the tank stands on the map: its squad behind it (P4). A squad that cannot be made (a role missing, which the
@@ -214,8 +252,11 @@ fn start_mission(
     tanks: Query<&tank::Tank>,
     mut inf: ResMut<Infantry>,
     mut said: Local<bool>,
+    land: Option<Res<MapLand>>,
+    choice: Option<Res<MapChoice>>,
 ) {
     let Ok(t) = tanks.single() else { return };
+    let places = mission_places(&cfg, land.as_deref(), choice.as_deref());
     let setup = mission::Setup {
         mission: &cfg.mission,
         enemy: &cfg.enemy,
@@ -226,7 +267,7 @@ fn start_mission(
         ai: &cfg.ai,
     };
     // The fight's dice draw from the run's seed, apart from the map's and the gun's.
-    match mission::start(&map, &mut inf, t.pos, &setup, u64::from(map_seed(seed.0)) ^ 0x00ba_771e) {
+    match mission::start(&map, &mut inf, t.pos, &setup, u64::from(map_seed(seed.0)) ^ 0x00ba_771e, &places) {
         Ok((m, b)) => {
             commands.insert_resource(m);
             commands.insert_resource(b);

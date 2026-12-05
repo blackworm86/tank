@@ -25,6 +25,7 @@ pub mod relief;
 pub mod roads;
 pub mod scorch;
 pub mod settle;
+pub mod settlements;
 pub mod sites;
 pub mod statics;
 pub mod storeys;
@@ -225,6 +226,11 @@ pub struct MapLand {
     pub props: Vec<plot::Prop>,
     /// The wires between the power poles and the pylons (phase 9e).
     pub wires: Vec<plot::Wire>,
+    /// The old raider wall on the main road and the first patrol's place beyond it (js `sites.firstWall`); none on
+    /// the test map, a short road or the last sector.
+    pub first_wall: Option<sites::FirstWall>,
+    /// The wrecks to strip for scrap, metres (js `sites.wrecks`).
+    pub wrecks: Vec<[f32; 2]>,
 }
 
 impl MapLand {
@@ -298,7 +304,7 @@ pub fn generate_map_staged(cfg: &GameConfig, seed: u32, pick: &MapPick, stage: &
     // phase 9c: the sites and their pads before the hollows fill, the buildings' plan after (it levels their ground)
     let wl = cfg.relief.water_level_m;
     stage(1);
-    let sites = if pick.is_test() { Vec::new() } else { layout::place_sites(&mut land, &cfg.build, seed, wl, pick.camps) };
+    let sites = if pick.is_test() { Vec::new() } else { layout::place_sites(&mut land, &cfg.build, seed, wl, pick.camps, pick.sector.as_ref()) };
     let dims = cfg.world.dims(land.n as u32);
     let fine_f = (1.0 / cfg.world.voxel_m).round() as i32;
     // phase 9d: the roads and their fords after the sites, before the hollows (which leave roads and pads dry)
@@ -314,7 +320,7 @@ pub fn generate_map_staged(cfg: &GameConfig, seed: u32, pick: &MapPick, stage: &
     let plan = if pick.is_test() {
         layout::Plan::default()
     } else {
-        layout::plan(&mut land, &cfg.build, seed, sites, &roads, dims[1] as i32 / fine_f, fine_f, wl)
+        layout::plan(&mut land, &cfg.build, seed, sites, &roads, dims[1] as i32 / fine_f, fine_f, wl, pick.sector.as_ref())
     };
     // phase 9e (B6): each building's shade of its material, a material of its own before the kinds are read
     let fine_ids = fine::FineIds::resolve(&materials)?;
@@ -354,7 +360,7 @@ pub fn generate_map_staged(cfg: &GameConfig, seed: u32, pick: &MapPick, stage: &
         seed,
         gen_ms: t0.elapsed().as_secs_f64() * 1000.0,
     };
-    Ok((map, MapLand { land, basins, sites: plan.sites, buildings: plan.buildings, made: plan.made, roads, trees: plan.trees, props: plan.props, wires: plan.wires }))
+    Ok((map, MapLand { land, basins, sites: plan.sites, buildings: plan.buildings, made: plan.made, roads, trees: plan.trees, props: plan.props, wires: plan.wires, first_wall: plan.first_wall, wrecks: plan.wrecks }))
 }
 
 /// Fills `out`, `width` cells a row, the rows shared out among the cores (km-2): `f(z, row)` writes row `z`. Each row

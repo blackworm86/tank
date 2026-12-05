@@ -43,6 +43,15 @@ pub struct MissionCfg {
     pub patrol_r_m: f32,
     /// The patrol's quality, 1-5 (design/enemy-ai.md §5.2).
     pub patrol_quality: u8,
+    /// The first patrol's round on a big map, where it stands beyond the old wall (js run.js: 4 m, the others 12).
+    pub first_r_m: f32,
+    /// The roaming patrols (js world.js `wgPatrols`): none nearer the start than `roam_clear_m`, a few men each
+    /// (`roam_men` and up to `roam_men_more` more), their tier rising with the distance from the start.
+    pub roam_clear_m: f32,
+    /// See `roam_clear_m`.
+    pub roam_men: usize,
+    /// See `roam_clear_m`.
+    pub roam_men_more: usize,
     /// More bands on the map (A2), each with its own round.
     #[serde(default)]
     pub band: Vec<BandCfg>,
@@ -128,22 +137,36 @@ fn standable_near(nav: &NavGrid, pc: &PathCfg, p: Vec2, r: i32) -> Option<Vec2> 
     best.map(|b| nav.centre(b.1))
 }
 
-/// Starts the mission on `map` with the tank at `tank_pos`: the exit, the raider patrol added to `inf`, the fight with
+/// Where a big map puts the mission (its sites, js world.js `sites`); all `None` on the test map, which takes
+/// `[mission]`'s shares of its side.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Places {
+    /// The exit site's centre, metres.
+    pub exit: Option<Vec2>,
+    /// The first patrol's middle beyond the old wall, metres (js `wgFirstWall`).
+    pub first: Option<Vec2>,
+    /// The start site's centre and how many patrols roam the map (js `wgPatrols`: `patrol_count` times the sector's
+    /// `patrolK`).
+    pub roam: Option<(Vec2, u32)>,
+}
+
+/// Starts the mission on `map` with the tank at `tank_pos`: the exit, the raider patrols added to `inf`, the fight with
 /// its dice seeded by `seed`. Errors say what could not be placed.
-pub fn start(map: &VoxelMap, inf: &mut Infantry, tank_pos: Vec2, s: &Setup, seed: u64) -> Result<(Mission, Battle), String> {
+pub fn start(map: &VoxelMap, inf: &mut Infantry, tank_pos: Vec2, s: &Setup, seed: u64, at: &Places) -> Result<(Mission, Battle), String> {
     let m = s.mission;
     let side = map.side_m();
-    let exit = standable_near(&inf.nav, s.pc, Vec2::from(m.exit_at) * side, m.search_cells).ok_or("nessun posto per l'uscita")?;
-    let patrol = standable_near(&inf.nav, s.pc, tank_pos.lerp(exit, m.patrol_along), m.search_cells).ok_or("nessun posto per la pattuglia")?;
-    let round = |inf: &Infantry, at: Vec2| -> Vec<Vec2> {
+    let exit = standable_near(&inf.nav, s.pc, at.exit.unwrap_or(Vec2::from(m.exit_at) * side), m.search_cells).ok_or("nessun posto per l'uscita")?;
+    let patrol_want = at.first.unwrap_or(tank_pos.lerp(exit, m.patrol_along));
+    let patrol = standable_near(&inf.nav, s.pc, patrol_want, m.search_cells).ok_or("nessun posto per la pattuglia")?;
+    let round = |inf: &Infantry, at: Vec2, r: f32| -> Vec<Vec2> {
         (0..m.patrol_wps)
             .filter_map(|k| {
                 let a = k as f32 / m.patrol_wps.max(1) as f32 * std::f32::consts::TAU;
-                standable_near(&inf.nav, s.pc, at + Vec2::new(a.sin(), a.cos()) * m.patrol_r_m, m.search_cells)
+                standable_near(&inf.nav, s.pc, at + Vec2::new(a.sin(), a.cos()) * r, m.search_cells)
             })
             .collect()
     };
-    let wps = round(inf, patrol);
+    let wps = round(inf, patrol, if at.first.is_some() { m.first_r_m } else { m.patrol_r_m });
     let squad = inf.spawn_band(map, s.inf, s.roles, s.pc, patrol, &s.enemy.role, m.patrol_n, s.enemy.hp, Side::Raider)?;
     // their trades, as their quality makes them (js doctrine.js `squadKinds`, the Horde's doctrine)
     let mut dice = (seed as u32) | 1;
@@ -162,11 +185,37 @@ pub fn start(map: &VoxelMap, inf: &mut Infantry, tank_pos: Vec2, s: &Setup, seed
     for bc in &m.band {
         let want = tank_pos.lerp(exit, bc.along) + Vec2::new(-way.y, way.x) * bc.side_m;
         let Some(at) = standable_near(&inf.nav, s.pc, want, m.search_cells) else { continue };
-        let wps = round(inf, at);
+        let wps = round(inf, at, m.patrol_r_m);
         let squad = inf.spawn_band(map, s.inf, s.roles, s.pc, at, &s.enemy.role, bc.men, s.enemy.hp, Side::Raider)?;
         let kinds = squad_kinds(bc.quality, "orda", bc.men, &mut roll);
         assign(s.roles, inf, squad, &kinds);
         battle.add_band(s.ai, squad, bc.men, bc.quality, wps);
+    }
+    // The roaming patrols, away from the start (js world.js `wgPatrols`): 40 tries each for dry ground a man stands
+    // on, the tier by the distance from the start over 1.2 sides.
+    if let Some((start_at, n)) = at.roam {
+        let nav = &inf.nav;
+        let dry = |p: Vec2| nav.cell_at(p).is_some_and(|q| nav.standable(q, s.pc) && nav.water[q.x as usize + nav.n[0] * q.y as usize] <= s.pc.ford_m);
+        let mut spots = Vec::new();
+        for _ in 0..n {
+            for _ in 0..40 {
+                let p = Vec2::new(10.0 + roll() * (side - 20.0), 10.0 + roll() * (side - 20.0));
+                if p.distance(start_at) < m.roam_clear_m || !dry(p) {
+                    continue;
+                }
+                let tier = 1 + ((p.distance(start_at) / (side * 1.2) * 3.0).floor() as u8).min(2);
+                let men = m.roam_men + (roll() * (m.roam_men_more + 1) as f32).floor().min(m.roam_men_more as f32) as usize;
+                spots.push((p, tier, men));
+                break;
+            }
+        }
+        for (p, tier, men) in spots {
+            let wps = round(inf, p, m.patrol_r_m);
+            let squad = inf.spawn_band(map, s.inf, s.roles, s.pc, p, &s.enemy.role, men, s.enemy.hp, Side::Raider)?;
+            let kinds = squad_kinds(tier, "orda", men, &mut roll);
+            assign(s.roles, inf, squad, &kinds);
+            battle.add_band(s.ai, squad, men, tier, wps);
+        }
     }
     Ok((Mission { exit, exit_r: m.exit_radius_m, patrol, outcome: Outcome::Playing, t: 0.0 }, battle))
 }
