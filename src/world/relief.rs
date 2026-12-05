@@ -64,6 +64,26 @@ pub struct ReliefCfg {
     pub terrace_low_k: f64,
     /// Share of the dry land on the first level or above (config.js `terrace_share`).
     pub terrace_share: f64,
+    /// T1.2: the mesa band's height over the land, metres (the JS's 9).
+    pub mesa_height_m: f64,
+    /// T1.2: its mean half width, metres (the JS's 9-13).
+    pub mesa_half_m: f64,
+    /// T1.2: how much the half width swells and shrinks along it, metres either way.
+    pub mesa_vary_m: f64,
+    /// T1.2: how far its edges are pushed about, metres: no long straight step.
+    pub mesa_warp_m: f64,
+    /// T1.2: how far up or down a terrace's edge is pushed by a noise, metres of height (no edge along a contour).
+    pub terrace_edge_warp_m: f64,
+    /// T1.2: the size of that noise's lumps, metres.
+    pub terrace_edge_scale_m: f64,
+    /// T1.2: the steepest a terrace's face drops, metres per metre (1 = 45 degrees): a slope, not a plumb wall.
+    pub terrace_face: f64,
+    /// T1.2: the steepest where the rock stands as a short cliff, metres per metre.
+    pub terrace_cliff_face: f64,
+    /// T1.2: the cliffs stand where a small noise (0-1) is over this: patches, not long steps.
+    pub terrace_cliff_k: f64,
+    /// T1.2: how much the foot of a face is filled in toward its neighbours, a soft fillet (0 none).
+    pub terrace_toe: f64,
 }
 
 /// A polyline in canonical space: `[x, z, t]` with t from 0 to 1 along it.
@@ -245,6 +265,16 @@ fn river_level(up: f64, down: f64, flip: bool, t: f64) -> f64 {
 ///     terrace_levels = 2
 ///     terrace_low_k = 0.2
 ///     terrace_share = 0.4
+///     mesa_height_m = 9.0
+///     mesa_half_m = 11.0
+///     mesa_vary_m = 6.0
+///     mesa_warp_m = 10.0
+///     terrace_edge_warp_m = 2.0
+///     terrace_edge_scale_m = 26.0
+///     terrace_face = 1.0
+///     terrace_cliff_face = 2.6
+///     terrace_cliff_k = 0.64
+///     terrace_toe = 0.5
 /// "#).unwrap();
 /// let land = generate(&cfg, 1955);
 /// assert_eq!(land.hf.len(), 64 * 64);
@@ -294,7 +324,12 @@ fn build(base: &ReliefCfg, seed: u32, pick: Option<(&MapPick, &MapCfg)>) -> Reli
             let mask = smooth(0.52, 0.75, fbm(wx / 50.0, wz / 50.0, ns + 9, 3));
             h += mask * rg * rg * 20.0 * cfg.mountain_amount;
             if cfg.mesa {
-                h += 9.0 * smooth(13.0, 9.0, dist_to(&mesa, cx, cz)) * (1.0 - smooth(5.5, 3.0, dist_to(&canyon, cx, cz)));
+                // T1.2: the band's edges pushed about, its width swelling and its top rising and falling, so it reads
+                // as a broken rock shelf, not two long parallel steps
+                let (mx, mz) = (cx + (fbm(cx / 30.0, cz / 30.0, ns + 95, 3) - 0.5) * 2.0 * cfg.mesa_warp_m, cz + (fbm(cx / 30.0 + 7.0, cz / 30.0, ns + 96, 3) - 0.5) * 2.0 * cfg.mesa_warp_m);
+                let hw = cfg.mesa_half_m + (fbm(cx / 40.0, cz / 40.0, ns + 97, 2) - 0.5) * 2.0 * cfg.mesa_vary_m;
+                let top = cfg.mesa_height_m * smooth(0.3, 0.45, fbm(cx / 35.0, cz / 35.0, ns + 98, 2)) * (0.75 + 0.5 * fbm(cx / 18.0, cz / 18.0, ns + 99, 2));
+                h += top * smooth(hw + 4.0, hw, dist_to(&mesa, mx, mz)) * (1.0 - smooth(5.5, 3.0, dist_to(&canyon, cx, cz)));
             }
             h += geo.raise(cx, cz); // ridges and passes, plateaus
             *out = h as f32;
@@ -682,13 +717,17 @@ fn terraces(cfg: &ReliefCfg, fr: &Frame, ns: i32, hf: &mut [f32], wt: &[f32], wa
                 continue;
             }
             let [cx, cz] = fr.canon(x, z);
+            // T1.2: the edges are pushed up and down by a noise at two sizes, so none follows a contour of the land
+            // below (or a wall's straight run)
+            let sc = cfg.terrace_edge_scale_m.max(1.0);
+            let he = h + ((fbm(cx / sc, cz / sc, ns + 92, 3) - 0.5) * 2.0 + (fbm(cx / sc * 3.0, cz / sc * 3.0, ns + 94, 2) - 0.5) * 0.8) * cfg.terrace_edge_warp_m;
             let levels = l + usize::from(wall[i] > 0.5); // a valley's or basin's rock wall: one more level
             let ramp = smooth(0.42, 0.62, fbm(cx / 38.0, cz / 38.0, ns + 91, 2)); // 0: a step; 1: a long ramp
             let mut up = 0.0;
             for k in 0..levels {
                 let gap = th.get(k + 1).copied().unwrap_or(th[k] + 3.0) - th[k];
                 let w = ((0.06 + ramp * 0.44) * gap.min(6.0)).max(0.15);
-                up += smooth(th[k] - w, th[k] + w, h);
+                up += smooth(th[k] - w, th[k] + w, he);
             }
             hf[i] = (low(h.min(th[0])) + up * s) as f32;
         }
@@ -722,7 +761,74 @@ fn terraces(cfg: &ReliefCfg, fr: &Frame, ns: i32, hf: &mut [f32], wt: &[f32], wa
             break;
         }
     }
+    faces(cfg, fr, ns, hf, wt);
     th
+}
+
+/// T1.2: the terraces' faces as nature leaves them. A face drops at most `terrace_face` metres per metre (a slope, not
+/// a plumb wall), or `terrace_cliff_face` in the patches where a small noise rises over `terrace_cliff_k` (short,
+/// ragged cliffs); a steeper drop is shared out, the top worn back and the foot built up, until none is left. Then the
+/// foot is filled in toward its neighbours by `terrace_toe`, a soft fillet. Water and its beds are left as they are.
+fn faces(cfg: &ReliefCfg, fr: &Frame, ns: i32, hf: &mut [f32], wt: &[f32]) {
+    let n = fr.n;
+    let ni = n as i32;
+    let lim: Vec<f32> = (0..n * n)
+        .map(|i| {
+            let [cx, cz] = fr.canon(i % n, i / n);
+            let cliff = smooth(cfg.terrace_cliff_k, cfg.terrace_cliff_k + 0.05, fbm(cx / 14.0, cz / 14.0, ns + 93, 2));
+            (cfg.terrace_face + (cfg.terrace_cliff_face - cfg.terrace_face) * cliff) as f32
+        })
+        .collect();
+    const NB: [(i32, i32, f32); 8] = [(1, 0, 1.0), (-1, 0, 1.0), (0, 1, 1.0), (0, -1, 1.0), (1, 1, 1.414), (-1, 1, 1.414), (1, -1, 1.414), (-1, -1, 1.414)];
+    for _ in 0..24 {
+        let mut moved = 0f32;
+        for z in 0..ni {
+            for x in 0..ni {
+                let i = (x + ni * z) as usize;
+                if wt[i] >= 0.0 {
+                    continue;
+                }
+                for (dx, dz, d) in NB {
+                    let (xx, zz) = (x + dx, z + dz);
+                    if xx < 0 || zz < 0 || xx >= ni || zz >= ni {
+                        continue;
+                    }
+                    let j = (xx + ni * zz) as usize;
+                    if wt[j] >= 0.0 {
+                        continue;
+                    }
+                    let most = lim[i].min(lim[j]) * d;
+                    let drop = hf[i] - hf[j];
+                    if drop > most {
+                        let e = (drop - most) * 0.5;
+                        hf[i] -= e;
+                        hf[j] += e;
+                        moved = moved.max(e);
+                    }
+                }
+            }
+        }
+        if moved < 0.02 {
+            break;
+        }
+    }
+    for _ in 0..2 {
+        let old = hf.to_vec();
+        for z in 1..ni - 1 {
+            for x in 1..ni - 1 {
+                let i = (x + ni * z) as usize;
+                if wt[i] >= 0.0 {
+                    continue;
+                }
+                let around: Vec<f32> = NB.iter().map(|(dx, dz, _)| (x + dx + ni * (z + dz)) as usize).filter(|j| wt[*j] < 0.0).map(|j| old[j]).collect();
+                let mean = around.iter().sum::<f32>() / around.len().max(1) as f32;
+                // only the foot, where the ground round a cell stands higher than it
+                if mean > old[i] {
+                    hf[i] = old[i] + (mean - old[i]) * cfg.terrace_toe as f32;
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -846,6 +952,36 @@ mod tests {
         assert_eq!(a.hf, b.hf);
         assert_eq!(a.spec, b.spec);
         assert_eq!(a.spec.geo.ridges.len(), 1, "a 96 m map has one ridge");
+    }
+
+    #[test]
+    fn a_terraces_face_is_a_slope_with_short_cliffs_not_a_plumb_wall() {
+        // Arrange: a map of plateaus in a basin, with its walls and terraces
+        let c = cfg();
+        let p = MapPick { size_m: Some(192), ..pick(Geo::Plateau, Shape::Basin) };
+        for seed in 1..4 {
+            // Act
+            let land = generate_with(&c, seed, &p, &map_cfg());
+            let n = land.n;
+            let (mut pairs, mut steep, mut worst) = (0usize, 0usize, 0f32);
+            for z in 0..n {
+                for x in 0..n - 1 {
+                    for j in [x + 1 + n * z, x + n * (z + 1)] {
+                        let i = x + n * z;
+                        if j >= n * n || land.wt[i] >= 0.0 || land.wt[j] >= 0.0 {
+                            continue;
+                        }
+                        let d = (land.hf[i] - land.hf[j]).abs();
+                        pairs += 1;
+                        steep += usize::from(d > c.terrace_face as f32 + 0.05);
+                        worst = worst.max(d);
+                    }
+                }
+            }
+            // Assert (design/terrain-rules.md T1.2): no drop over the cliffs' own, and the cliffs a small share
+            assert!(worst <= c.terrace_cliff_face as f32 + 0.05, "seed {seed}: a drop of {worst} m in one metre");
+            assert!((steep as f64 / pairs as f64) < 0.03, "seed {seed}: {steep} of {pairs} steeper than the face");
+        }
     }
 
     #[test]

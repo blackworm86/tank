@@ -7113,6 +7113,20 @@ max = 0.48
 step = 0.01
 desc = "T1.2: a basin's mean radius to the foot of its walls (share of the map side)"
 
+["rules.world.ridge_bend"]
+type = "int"
+min = 0
+max = 40
+step = 1
+desc = "T1.2: how far a ridge's crest bends either way in broad curves (m)"
+
+["rules.world.ridge_flank_vary"]
+type = "int"
+min = 0
+max = 8
+step = 1
+desc = "T1.2: how much each flank of a ridge swells and shrinks on its own (m)"
+
 ["rules.world.wall_height_vary"]
 type = "int"
 min = 0
