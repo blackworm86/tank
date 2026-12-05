@@ -30,7 +30,7 @@ use crate::{
         debris::Debris,
         gunnery::{self, Gun},
         infantry::{Infantry, Side, ground_y},
-        loadout::trim_ammo,
+        loadout::{Catalog as LCatalog, Loadout, trim_ammo},
         mission::{Mission, Outcome},
         tank::{Tank, ang_diff},
     },
@@ -63,8 +63,8 @@ pub struct Intel {
     pub heard: Vec<bool>,
     /// The hidden caches of the tactical map.
     pub caches: Vec<Cache>,
-    /// The wrecks on the map and whether each is stripped (js `state.pickups` with `wreck`).
-    pub wrecks: Vec<(Vec2, bool)>,
+    /// The wrecks on the map, to strip (js `state.pickups` with `wreck`, and what `dropLoot`, `dropAmmo` hide by them).
+    pub wrecks: Vec<Wreck>,
     /// Its mines and roadside bombs.
     pub mines: Vec<Mine>,
     /// Each overlook's seconds with one of ours on top, and whether it was surveyed.
@@ -315,6 +315,7 @@ pub fn build_tac(
     land: Option<Res<MapLand>>,
     mission: Option<Res<Mission>>,
     tanks: Query<&Tank>,
+    (lo, lcat): (Option<Res<Loadout>>, Option<Res<LCatalog>>),
 ) {
     if intel.built || !play.ready {
         return;
@@ -330,7 +331,22 @@ pub fn build_tac(
     let tac = tacmap::build(&inp, &tac_rules(&run.cat, &cfg), run.save.sector_seed() as u32);
     intel.over_t = vec![0.0; tac.overlooks.len()];
     intel.used = vec![false; tac.overlooks.len()];
-    intel.wrecks = land.wrecks.iter().map(|w| (Vec2::from(*w), false)).collect();
+    // each wreck may hide a system the tank has not got (none twice) and a few rounds (js `dropLoot`, `dropAmmo`)
+    let mut d = super::dice::Dice::new(run.save.sector_seed() as u32 ^ 0x0e1e_c7ed);
+    let (p_loot, p_ammo) = (run.cat.r("economy.loot_wreck"), run.cat.r("tank_weapons.ammo_drop_wreck"));
+    let mut pool: Vec<String> = match (lo.as_deref(), lcat.as_deref()) {
+        (Some(lo), Some(lc)) => lc.systems.iter().map(|s| s.id.clone()).filter(|id| !lo.owned.contains(id)).collect(),
+        _ => Vec::new(),
+    };
+    intel.wrecks = land
+        .wrecks
+        .iter()
+        .map(|w| {
+            let loot = (d.next() < p_loot && !pool.is_empty()).then(|| pool.remove(d.below(pool.len())));
+            let rounds = if d.next() < p_ammo { 4 } else { 0 };
+            Wreck { at: Vec2::from(*w), stripped: false, loot, rounds }
+        })
+        .collect();
     intel.caches = tac.caches.iter().map(|c| Cache { at: Vec2::new(c[0], c[1]), found: false, taken: false }).collect();
     intel.mines = tac.mines.iter().map(|x| Mine { at: Vec2::new(x.x, x.z), anti_tank: x.at, seen: false, dead: false, dis_t: 0.0, go_t: -9.0 }).collect();
     println!(
@@ -342,6 +358,20 @@ pub fn build_tac(
         tac.trail.len()
     );
     commands.insert_resource(tac);
+}
+
+/// A wreck to strip (js run.js: its scrap pickup, the system `loot_wreck` of them hide and the rounds
+/// `ammo_drop_wreck` of them hide).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Wreck {
+    /// Where it lies, metres.
+    pub at: Vec2,
+    /// Its scrap is taken.
+    pub stripped: bool,
+    /// The advanced system hidden by it, not yet taken.
+    pub loot: Option<String>,
+    /// The rounds hidden by it, not yet taken (they stay while the racks are full).
+    pub rounds: u32,
 }
 
 /// One of ours for the overlooks, the caches and the mines: the tank, or a man.
@@ -379,6 +409,7 @@ pub fn field_step(
     (mut fog, mut fx, mut scrap, mut debris): (Option<ResMut<Fog>>, Option<ResMut<Fx>>, ResMut<Scrap>, Option<ResMut<Debris>>),
     tanks: Query<&Tank>,
     (mut guns, mut hulls, mut sfx): (Query<&mut Gun>, Option<ResMut<crate::systems::hittable::Hulls>>, ResMut<super::CampaignSfx>),
+    (mut loadout, lcat): (Option<ResMut<Loadout>>, Option<Res<LCatalog>>),
 ) {
     let (Some(tac), Some(mut map), Some(m), Some(mut b), Some(mut inf)) = (tac, map, mission, battle, inf) else { return };
     if !play.ready || m.outcome != Outcome::Playing || run.screen != ScreenMode::Shut {
@@ -477,14 +508,42 @@ pub fn field_step(
             lines.push(("Radio".into(), "Un deposito nascosto: rottami, colpi e roba utile.".into()));
         }
     }
-    // ---- the wrecks: the tank driven up to one strips it (js economy.js `updateRun`, 3.6 m)
-    if let Some(tk) = ours.iter().find(|e| e.man.is_none()) {
-        for w in intel.wrecks.iter_mut().filter(|w| !w.1 && w.0.distance(tk.pos) < 3.6) {
-            w.1 = true;
+    // ---- the wrecks: the tank driven up to one strips it (js economy.js `updateRun`, 3.6 m), and takes what lies
+    // hidden by it (js loadout.js `takeCrate`): the rounds while the racks have room, the system mounted if a slot
+    // is free
+    let tank_at = t.pos;
+    for w in intel.wrecks.iter_mut().filter(|w| w.at.distance(tank_at) < 3.6) {
+        if !w.stripped {
+            w.stripped = true;
             let v = cat.r("economy.scrap_wreck").round() as i32;
             scrap.0 += v;
             sfx.0.push(crate::presentation::sound::SfxKind::Coin);
             lines.push(("Radio".into(), format!("Relitto smontato: {v} rottami.")));
+        }
+        if w.rounds > 0
+            && let Some(mut g) = guns.iter_mut().next()
+        {
+            let room = cfg.gun.ammo.saturating_sub(g.ammo.iter().sum::<u32>());
+            if room > 0 {
+                let k = room.min(w.rounds);
+                // the JS's kind: HE half the time, else AP 60 %, else its third round
+                let r = (w.at.x * 7.3 + w.at.y * 3.1).fract().abs();
+                let i = (if r < 0.5 { 0 } else if r < 0.8 { 1 } else { 2 }).min(g.ammo.len().saturating_sub(1));
+                if let Some(a) = g.ammo.get_mut(i) {
+                    *a += k;
+                }
+                w.rounds = 0;
+                let name = cfg.shell.get(i).map_or("colpi", |s| s.id.as_str()).to_uppercase();
+                sfx.0.push(crate::presentation::sound::SfxKind::Coin);
+                lines.push(("Equipaggio".into(), format!("Cassa di munizioni: +{k} {name}.")));
+            }
+        }
+        if let (Some(id), Some(lo), Some(lc)) = (w.loot.take(), loadout.as_deref_mut(), lcat.as_deref()) {
+            let name = lc.systems.iter().find(|s| s.id == id).map_or(id.clone(), |s| s.name.clone());
+            lo.owned.push(id.clone());
+            let line = if (lo.systems.len() as u32) < lc.slots && lo.mount(lc, &id).is_ok() { format!("Trovato e montato: {name}.") } else { format!("Trovato: {name}, nel magazzino.") };
+            sfx.0.push(crate::presentation::sound::SfxKind::Coin);
+            lines.push(("Equipaggio".into(), line));
         }
     }
     // ---- the mines, five times a second

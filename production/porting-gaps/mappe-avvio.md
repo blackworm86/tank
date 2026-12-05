@@ -110,14 +110,20 @@ Fatto, con test in `tests/map_layout.rs`:
 - **Insediamenti delle fazioni** (`src/world/settlements.rs`): mercato, borgo, santuario, campo dei Ratti, le rovine di
   un insediamento distrutto, e il **posto di blocco dei Disertori** di traverso sulla strada (sacchi, bunker, cartello
   del pedaggio, sbarra che si alza quando il pedaggio è pagato). La gente dell'insediamento sta sul suo posto.
-- **Relitti da spogliare**: il carro vicino a un relitto (3,6 m) prende `scrap_wreck` rottami, "Relitto smontato".
+- **Relitti da spogliare**: il carro vicino a un relitto (3,6 m) prende `scrap_wreck` rottami, "Relitto smontato";
+  un relitto su `loot_wreck` nasconde un sistema avanzato che il carro non ha (montato se c'è uno slot libero), uno su
+  `ammo_drop_wreck` quattro colpi (presi se le rastrelliere hanno posto, altrimenti restano lì).
+- **La vedetta dei campi**: nel JS la torretta non viene costruita, è il posto della vedetta (3,5 m a est e 6,5 m a
+  nord del centro); lì ora sta un predone fermo al suo posto, mitragliere dal livello 2, fuciliere sotto.
+- **Prove a vista** (nebbia spenta solo per lo scatto): `production/qa/evidence/mappe-avvio-fuochi-campo.png`,
+  `mappe-avvio-anello-uscita.png`, `mappe-avvio-insediamento-ratti.png`. Il giro della mappa le rifà con
+  `RUSTLINE_SECTOR=ratti RUSTLINE_CLOSEUPS="campo dei predoni,sito:uscita,sito:insediamento"`.
 
 Restano fuori, e perché:
 
 - **Schermata iniziale e scelta dello scafo, sblocchi, la squadra dello scafo**: servono i modelli dell'APC e del carro
-  da battaglia (c'è solo `light_cmd.glb`), da fare con la procedura dei modelli e l'approvazione del direttore. Lavoro
-  a parte.
-- **Gruppi d'imboscata sulle strettoie dal settore 2**: i posti d'imboscata della mappa tattica servono la tattica
-  dell'Orda (js/tactics.js), che il porting non legge ancora (vedi `src/world/tacmap.rs`). Va con l'IA.
-- **Nomi dei siti e cartelli fluttuanti** ("CAMPO PREDONI", "USCITA"): sono interfaccia, vanno con ui-comandi.
-- **Torretta di vedetta dei campi**, il bottino e le munizioni nascosti nei relitti (`loot_wreck`, `ammo_drop_wreck`).
+  da battaglia (c'è solo `light_cmd.glb`); in sospeso, il coordinamento la porta al direttore.
+- **Gruppi d'imboscata sulle strettoie dal settore 2**: girati alla sessione dell'IA.
+- **Nomi dei siti e cartelli fluttuanti** ("CAMPO PREDONI", "USCITA"): girati alla sessione dei comandi.
+- La vedetta è una banda a sé, così il campo conta come ripulito anche con la vedetta ancora viva (nel JS fa parte
+  del gruppo del campo).

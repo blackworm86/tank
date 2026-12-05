@@ -108,6 +108,16 @@ fn main() -> ExitCode {
     };
     // A campaign's sector is built on its own land unless the command line picked one.
     let pick = pick.or_else(|| campaign.as_ref().map(|c| c.pick.clone()));
+    // the map run as a campaign sector (`RUSTLINE_SECTOR=<faction>`, `nessuna`): its exit and settlement, to look at
+    let pick = match (pick, std::env::var("RUSTLINE_SECTOR").ok().filter(|_| matches!(mode, RunMode::Map { .. }))) {
+        (Some(mut p), Some(f)) => {
+            p.camps = Some(2);
+            let faction = (f != "nessuna").then_some(f);
+            p.sector = Some(rustline::world::geography::SectorSites { outposts: 0, wrecks: 2, patrol_k: 0.35, fin: false, faction, ruins: false });
+            Some(p)
+        }
+        (p, _) => p,
+    };
     let pick = match &gis_pack {
         Some(p) => Some(rustline::world::geography::MapPick { size_m: Some(p.side as u32), ..Default::default() }),
         None => pick,
