@@ -506,6 +506,11 @@ impl Shell {
     /// One step of flight in substeps of at most `substep_m`: gravity, the overfly drop, and the first solid voxel
     /// or water met (the hit is half a substep back, outside it).
     pub fn fly(&mut self, cfg: &GunCfg, map: &VoxelMap, dt: f32) -> Flight {
+        self.fly_past(cfg, map, |_| false, dt)
+    }
+
+    /// [`Self::fly`], a point where `stops` holds (a standing trunk, crate::systems::trees) met as a solid voxel.
+    pub fn fly_past(&mut self, cfg: &GunCfg, map: &VoxelMap, stops: impl Fn(Vec3) -> bool, dt: f32) -> Flight {
         let n = (self.vel.length() * dt / cfg.substep_m).ceil().max(1.0);
         let h = dt / n;
         let side = map.side_m();
@@ -522,7 +527,7 @@ impl Shell {
             if p.x < 0.0 || p.z < 0.0 || p.x > side || p.z > side || p.y < 0.0 {
                 return Flight::Gone;
             }
-            if stops_shell(map, p) {
+            if stops_shell(map, p) || stops(p) {
                 return Flight::Hit(p - self.vel * h * 0.5);
             }
         }

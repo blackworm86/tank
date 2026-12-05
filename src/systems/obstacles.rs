@@ -172,6 +172,8 @@ pub struct Blockers {
     /// The least a blocking obstacle rises to a vehicle, metres: a metre over the step a hull climbs
     /// (`tank.step_max_m`, the Horde's too), so a low one (a 1.5 m wreck) is a wall and not a step.
     pub wall_m: f32,
+    /// The standing trees' 1 m cells (crate::systems::trees): each a wall to a hull (js trees.js `treeBlocks`).
+    pub trees: std::collections::HashSet<[i32; 2]>,
 }
 
 impl Blockers {
@@ -179,7 +181,8 @@ impl Blockers {
     /// at least [`Self::wall_m`].
     pub fn rise(&self, x: f32, z: f32) -> f32 {
         let p = Vec2::new(x, z);
-        self.list.iter().filter(|o| o.covers(p)).map(|o| o.height.max(self.wall_m)).fold(0.0, f32::max)
+        let tree = if self.trees.contains(&[x.floor() as i32, z.floor() as i32]) { self.wall_m.max(super::trees::TRUNK_M) } else { 0.0 };
+        self.list.iter().filter(|o| o.covers(p)).map(|o| o.height.max(self.wall_m)).fold(tree, f32::max)
     }
 }
 
@@ -398,7 +401,7 @@ mod tests {
                 Some((1.0, 0.0))
             }
         }
-        let b = Blockers { list: vec![wreck()], wall_m: 2.5 };
+        let b = Blockers { list: vec![wreck()], wall_m: 2.5, trees: Default::default() };
         let g = Over(&Flat, Some(&b));
         assert_eq!(g.sample(10.0, 10.0), Some((3.5, 0.0)), "1.75 m tall, a 2.5 m wall to a hull");
         assert_eq!(g.sample(14.0, 10.0), Some((1.0, 0.0)));

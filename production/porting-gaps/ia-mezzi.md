@@ -87,8 +87,8 @@ nuove sono in `tests/tactics.rs` e `tests/horde_brain.rs`.
 | Il carro del giocatore si ferma contro gli altri scafi | fatto; indietreggiare resta libero | `tank.rs` `Tank::hulls`, `fits` |
 | Guado del carro, soglia | verificato uguale (0,12 m) | - |
 | Costanti nel ciclo di guida (1,6 m/s, 0,9 s) | uguali al JS, che le scrive anche lui nel codice | `horde/drive.rs` |
-| Gli alberi fermano lo scafo dei predoni | rinviato: gli alberi del port esistono solo nel disegno (`trees_view.rs`) e non fermano niente, nemmeno il nostro carro; serve prima un sistema alberi nel mondo | - |
+| Gli alberi fermano lo scafo dei predoni | fatto (seconda tornata): ogni albero della mappa è un tronco di 2 m sulla sua cella. In piedi ferma ogni mezzo (il nostro carro, gli scafi dell'Orda, i trasporti), ferma il passo dei soldati e fa da riparo pesante, e un proiettile che lo incontra scoppia lì. Uno scoppio HE lo abbatte subito, un colpo AP dopo `tree_hits` colpi; abbattuto, il disegno lo corica. Mancano ancora: gli scafi pesanti che spingono giù gli alberi sottili, il riparo leggero del tronco a terra, le chiome che nascondono un uomo ai mezzi, gli alberi che bruciano | `systems/trees.rs`, `obstacles.rs` `Blockers::trees`, `trees_view.rs` `lay_felled`; `tests/trees.rs`; `--fx`, `production/qa/evidence/gap-alberi/` |
 | Muri di voxel e prova dello scafo intero | equivalente in pratica: il terreno del port sta sui muri e il gradino li ferma; i muri sottili restano da provare in gioco | - |
-| Mezzi in `Update` e carro in `FixedUpdate` | resta: spostare l'Orda nel passo fisso tocca l'ordine dei colpi (`HitSet`), è un lavoro a sé | - |
+| Mezzi in `Update` e carro in `FixedUpdate` | fatto (028800c): i mezzi dell'Orda pensano, guidano e sparano nel passo fisso; il disegno li interpola tra gli ultimi due passi | `horde/mod.rs`, `horde/view.rs` |
 
 Confronto visivo col JS sulla stessa scena: da fare.

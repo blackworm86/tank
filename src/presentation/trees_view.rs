@@ -46,7 +46,7 @@ pub struct TreesViewPlugin;
 
 impl Plugin for TreesViewPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(MapReady, (spawn_trees, spawn_decor));
+        app.add_systems(MapReady, (spawn_trees, spawn_decor)).add_systems(Update, lay_felled);
     }
 }
 
@@ -77,6 +77,33 @@ fn base_at_zero(m: Mesh) -> Mesh {
         _ => 0.0,
     };
     m.translated_by(Vec3::new(0.0, -lo, 0.0))
+}
+
+/// The trees felled since the last frame lie down (js trees.js `treeFell`, the drawing's fallen trunk): every part of
+/// each turned a quarter about the trunk's foot, toward the bearing it fell along.
+pub fn lay_felled(trees: Option<ResMut<crate::systems::trees::Trees>>, mut parts: Query<(&TreePart, &mut Transform)>) {
+    let Some(mut trees) = trees else { return };
+    if trees.felled.is_empty() {
+        return;
+    }
+    let felled: HashMap<[i32; 2], f32> = std::mem::take(&mut trees.felled).into_iter().collect();
+    // the foot of each: its lowest part's place
+    let mut foot: HashMap<[i32; 2], Vec3> = HashMap::new();
+    for (p, tf) in &parts {
+        if felled.contains_key(&p.cell) {
+            let f = foot.entry(p.cell).or_insert(tf.translation);
+            if tf.translation.y < f.y {
+                *f = tf.translation;
+            }
+        }
+    }
+    for (p, mut tf) in &mut parts {
+        let (Some(&yaw), Some(&pivot)) = (felled.get(&p.cell), foot.get(&p.cell)) else { continue };
+        let dir = Vec3::new(yaw.sin(), 0.0, yaw.cos());
+        let q = Quat::from_axis_angle(Vec3::Y.cross(dir).normalize_or(Vec3::X), std::f32::consts::FRAC_PI_2);
+        tf.translation = pivot + q * (tf.translation - pivot) + Vec3::Y * 0.15;
+        tf.rotation = q * tf.rotation;
+    }
 }
 
 /// Startup, after the map: one entity a part of every tree, sharing three meshes and a material per colour.
