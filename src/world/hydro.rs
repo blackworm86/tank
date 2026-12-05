@@ -55,13 +55,26 @@ pub struct HydroCfg {
     pub stream_ford_len_m: f64,
     /// See `stream_ford_len_m`: water deeper than this is no ford for any hull, metres.
     pub stream_ford_max_m: f64,
+    /// The director's rule (nature curved): the course traced from cell to cell is smoothed over this many cells each
+    /// side, so it never runs as the grid's straight and diagonal steps ...
+    pub stream_smooth: f64,
+    /// ... and swings to each side by up to this many metres ...
+    pub stream_meander_m: f64,
+    /// ... once every this many metres along its course.
+    pub stream_meander_len_m: f64,
+    /// The river swings to each side of its line by up to this many metres (src/world/relief.rs `water_lines`) ...
+    pub river_bend_m: f64,
+    /// ... once every this many metres along its course; 0 keeps the JS's bends (P1 test map).
+    pub river_bend_len_m: f64,
 }
 
 /// A stream: its course, cells from the source down, and along it the water's surface, half width and depth.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Stream {
-    /// The course, map cells, source first.
+    /// The course, map cells, source first: the cells under `line`.
     pub cells: Vec<[i32; 2]>,
+    /// The course's middle line, map metres: the cells' steps smoothed and swinging in meanders.
+    pub line: Vec<[f32; 2]>,
     /// The water's surface at each cell, metres.
     pub level: Vec<f32>,
     /// The half width at each cell, metres.
@@ -250,7 +263,8 @@ pub fn streams(hf: &[f32], n: usize, outlet: &[bool], outlet_level: &dyn Fn(usiz
         let floor = match joins {
             Some(k) => {
                 let st: &Stream = &out[k];
-                st.cells.iter().position(|p| p[0] as usize + n * p[1] as usize == end).map(|j| st.level[j])
+                let (ex, ez) = ((end % n) as i32, (end / n) as i32);
+                st.cells.iter().enumerate().map(|(j, p)| ((p[0] - ex).pow(2) + (p[1] - ez).pow(2), j)).min().filter(|m| m.0 <= 9).map(|(_, j)| st.level[j])
             }
             None => outlet_level(end),
         };
@@ -274,8 +288,10 @@ pub fn streams(hf: &[f32], n: usize, outlet: &[bool], outlet_level: &dyn Fn(usiz
         for &ci in &cells {
             owner[ci] = k as u32;
         }
-        let cells = cells.iter().map(|&ci| [(ci % n) as i32, (ci / n) as i32]).collect();
-        out.push(Stream { cells, level, half_w, depth, joins });
+        let raw: Vec<[f32; 2]> = cells.iter().map(|&ci| [(ci % n) as f32 + 0.5, (ci / n) as f32 + 0.5]).collect();
+        let line = meander(&raw, c, ns + 313 + k as i32 * 17);
+        let cells = line.iter().map(|q| [(q[0].floor() as i32).clamp(0, n as i32 - 1), (q[1].floor() as i32).clamp(0, n as i32 - 1)]).collect();
+        out.push(Stream { cells, line, level, half_w, depth, joins });
     }
     out
 }
@@ -283,15 +299,48 @@ pub fn streams(hf: &[f32], n: usize, outlet: &[bool], outlet_level: &dyn Fn(usiz
 /// Cuts the streams into the land: the bed under each, the banks rising from the water's edge; the water's surface on
 /// the stream's cells (`wt`), which are marked as running water (`wriv`, which holds its level). The cells already
 /// running water (the river's) keep their surface.
+/// The director's rule (nature curved, design/map-quality.md): a course traced cell to cell, smoothed over
+/// `stream_smooth` cells each side and swung into meanders `stream_meander_m` wide every `stream_meander_len_m`, its two
+/// ends kept where they were (the source, the water it joins).
+#[must_use]
+pub fn meander(raw: &[[f32; 2]], c: &HydroCfg, seed: i32) -> Vec<[f32; 2]> {
+    let len = raw.len();
+    if len < 3 {
+        return raw.to_vec();
+    }
+    let w = c.stream_smooth.max(0.0) as usize;
+    let smooth: Vec<[f32; 2]> = (0..len)
+        .map(|j| {
+            let k = w.min(j).min(len - 1 - j);
+            let (lo, hi) = (j - k, j + k);
+            let m = (hi - lo + 1) as f32;
+            let s = raw[lo..=hi].iter().fold([0.0, 0.0], |a, p| [a[0] + p[0], a[1] + p[1]]);
+            [s[0] / m, s[1] / m]
+        })
+        .collect();
+    let wave = c.stream_meander_len_m.max(1.0);
+    (0..len)
+        .map(|j| {
+            let (a, b) = (smooth[j.saturating_sub(2)], smooth[(j + 2).min(len - 1)]);
+            let (tx, tz) = (b[0] - a[0], b[1] - a[1]);
+            let tl = tx.hypot(tz).max(1e-3);
+            let taper = (std::f32::consts::PI * j as f32 / (len - 1) as f32).sin();
+            let off = (vnoise(j as f64 / wave, 0.5, seed) * 2.0 - 1.0) as f32 * c.stream_meander_m as f32 * taper;
+            [smooth[j][0] - tz / tl * off, smooth[j][1] + tx / tl * off]
+        })
+        .collect()
+}
+
 pub fn carve(hf: &mut [f32], wt: &mut [f32], wriv: &mut [u8], n: usize, streams: &[Stream], c: &HydroCfg) {
     let river = wriv.to_vec();
     let mut target = vec![f32::MAX; n * n];
     let mut surf = vec![f32::MIN; n * n];
     let slope = (c.stream_bank_slope as f32).max(0.05);
     for s in streams {
-        for (j, p) in s.cells.iter().enumerate() {
+        for (j, q) in s.line.iter().enumerate() {
             let (l, w, d) = (s.level[j], s.half_w[j], s.depth[j]);
             let reach = (w + 2.0 / slope).ceil() as i32 + 1;
+            let p = [q[0].floor() as i32, q[1].floor() as i32];
             for dz in -reach..=reach {
                 for dx in -reach..=reach {
                     let (x, z) = (p[0] + dx, p[1] + dz);
@@ -299,7 +348,8 @@ pub fn carve(hf: &mut [f32], wt: &mut [f32], wriv: &mut [u8], n: usize, streams:
                         continue;
                     }
                     let i = x as usize + n * z as usize;
-                    let r = ((dx * dx + dz * dz) as f32).sqrt();
+                    // the distance from the course's smooth line, not from its cell: banks without the grid's steps
+                    let r = (x as f32 + 0.5 - q[0]).hypot(z as f32 + 0.5 - q[1]);
                     let h = if r <= w { l - d * (1.0 - 0.6 * (r / w.max(0.1)).powi(2)) } else { l + 0.25 + (r - w) * slope };
                     target[i] = target[i].min(h);
                     if r <= w {
@@ -371,6 +421,11 @@ mod tests {
             stream_site_clear_m: 0.0,
             stream_ford_len_m: 3.0,
             stream_ford_max_m: 1.6,
+            stream_smooth: 4.0,
+            stream_meander_m: 2.0,
+            stream_meander_len_m: 22.0,
+            river_bend_m: 14.0,
+            river_bend_len_m: 220.0,
         };
         // Act
         let st = streams(&hf, n, &vec![false; n * n], &|_| None, &[], &c, 7);

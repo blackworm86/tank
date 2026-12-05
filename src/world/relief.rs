@@ -44,6 +44,10 @@ pub struct ReliefCfg {
     pub river_drop: f64,
     /// Chance the map has a river (config.js `river_chance`).
     pub river_chance: f64,
+    /// How far the river swings either side of its line, metres (the JS's 11; a picked map takes `map.hydro`'s).
+    pub river_bend_m: f64,
+    /// The length of one of the river's bends along its course, metres; 0 keeps the JS's (7 radians over the course).
+    pub river_bend_len_m: f64,
     /// Fords on a narrow river (config.js `river_fords`).
     pub river_fords: u32,
     /// The wide river of the river geography: wider, always two fords.
@@ -192,7 +196,8 @@ fn dist_t(pts: &Line, x: f64, z: f64) -> (f64, f64) {
 /// A meandering line from a to b: a long bend, a shorter one on it, and noise (js/land.js `wgWater`, `poly`).
 // The JS's own 6.28, not TAU: the phases, and so the maps, stay the JS's.
 #[allow(clippy::approx_constant)]
-fn meander(rng: &mut LandRng, a: [f64; 2], b: [f64; 2], wig: f64, freq: f64, s: i32, n: usize) -> Line {
+/// `freq` is the long bend's phase over the whole line, radians; `nfreq` the noise's.
+fn meander(rng: &mut LandRng, a: [f64; 2], b: [f64; 2], wig: f64, (freq, nfreq): (f64, f64), s: i32, n: usize) -> Line {
     let l = (b[0] - a[0]).hypot(b[1] - a[1]);
     let (px, pz) = (-(b[1] - a[1]) / l, (b[0] - a[0]) / l);
     let ph = rng.next_f64() * 6.28;
@@ -202,7 +207,7 @@ fn meander(rng: &mut LandRng, a: [f64; 2], b: [f64; 2], wig: f64, freq: f64, s: 
             let t = i as f64 / n as f64;
             let off = (t * freq + ph).sin() * wig
                 + (t * freq * 2.3 + ph2).sin() * wig * 0.35
-                + (vnoise(t * 4.0, 0.5, s) - 0.5) * wig * 1.4;
+                + (vnoise(t * nfreq, 0.5, s) - 0.5) * wig * 1.4;
             [a[0] + (b[0] - a[0]) * t + px * off, a[1] + (b[1] - a[1]) * t + pz * off, t]
         })
         .collect()
@@ -230,6 +235,8 @@ fn river_level(up: f64, down: f64, flip: bool, t: f64) -> f64 {
 ///     land_erode_max = 2.5
 ///     river_drop = 2.5
 ///     river_chance = 1.0
+///     river_bend_m = 11.0
+///     river_bend_len_m = 0.0
 ///     river_fords = 1
 ///     wide_river = false
 ///     terrain_smooth = 3
@@ -399,8 +406,9 @@ fn build(base: &ReliefCfg, seed: u32, pick: Option<(&MapPick, &MapCfg)>) -> Reli
                 let ang = v.atan2(u);
                 let r = lk.r * (0.72 + vnoise(ang.cos() * 1.6 + 5.0, ang.sin() * 1.6 + 5.0, lk.s) * 0.56); // an irregular shore
                 let dl = (u / lk.e).hypot(v * lk.e);
-                // a bowl with a low shoulder, so the water has a rim to fill to
-                if dl < r + 9.0 {
+                // a bowl with a low shoulder, so the water has a rim to fill to; the rim never fills a bend of the game's
+                // river (the JS's, on the P1 test map, keeps its own)
+                if dl < r + 9.0 && (wriv_i == 0 || cfg.river_bend_len_m <= 0.0) {
                     h = h.max(lk.hb + 0.1 - (dl - r - 4.0).max(0.0) * 0.45);
                 }
                 if dl < r + 5.0 {
@@ -493,6 +501,10 @@ fn build(base: &ReliefCfg, seed: u32, pick: Option<(&MapPick, &MapCfg)>) -> Reli
     Relief { n, hf, wt, wriv, river, fords, streams, crossings, lakes, mesa, terrace_th, ns, wlake, wall, spec, frame }
 }
 
+/// How far the game's river keeps off the start and the exit, metres, where its straight course passes farther: a
+/// start's pad (17 m) and room for its road to come down to a ford at the roads' grade.
+const RIVER_CLEAR_M: f64 = 45.0;
+
 /// The long lines: the river's course, the mesa and its canyon, the fords (js/land.js `wgWater`).
 fn water_lines(cfg: &ReliefCfg, fr: &Frame, ns: i32, rng: &mut LandRng) -> (Line, Vec<[f64; 3]>, Line, Line) {
     let nf = fr.n as f64;
@@ -505,12 +517,32 @@ fn water_lines(cfg: &ReliefCfg, fr: &Frame, ns: i32, rng: &mut LandRng) -> (Line
     let river = if cfg.wide_river || rng.next_f64() < cfg.river_chance {
         let a = [rm[0] - rdir[0] * rl, rm[1] - rdir[1] * rl];
         let b = [rm[0] + rdir[0] * rl, rm[1] + rdir[1] * rl];
-        meander(rng, a, b, 11.0, 7.0, ns + 3, 320)
+        // one bend every river_bend_len_m along the course, the noise's swings a little shorter; 0 keeps the JS's
+        let (freq, nfreq, pts) = if cfg.river_bend_len_m > 0.0 {
+            let f = std::f64::consts::TAU * 2.0 * rl / cfg.river_bend_len_m.max(10.0);
+            (f, f * 0.6, ((2.0 * rl) as usize).max(320))
+        } else {
+            (7.0, 4.0, 320)
+        };
+        // the game's bends swing no nearer the start and the exit than the straight course passes them, nor nearer
+        // than RIVER_CLEAR_M: their pads stand high and a road down to a ford beside them would need a dam or a cliff
+        let clear = |p: [f64; 2]| ((p[0] - rm[0]) * rdir[1] - (p[1] - rm[1]) * rdir[0]).abs().min(RIVER_CLEAR_M) - 1.0;
+        let save = rng.clone();
+        let mut wig = cfg.river_bend_m;
+        loop {
+            *rng = save.clone();
+            let line = meander(rng, a, b, wig, (freq, nfreq), ns + 3, pts);
+            let ok = [fr.sc, fr.ec].iter().all(|p| dist_to(&line, p[0], p[1]) >= clear(*p));
+            if ok || cfg.river_bend_len_m <= 0.0 || wig < 1.0 {
+                break line;
+            }
+            wig *= 0.75;
+        }
     } else {
         Vec::new()
     };
-    let mesa = meander(rng, [nf * 0.3, nf * 1.1], [nf * 1.1, nf * 0.3], 5.0, 4.0, ns + 4, 160);
-    let canyon = meander(rng, [nf * 0.5, nf * 0.5], [nf * 0.9, nf * 0.9], 7.0, 7.0, ns + 5, 120);
+    let mesa = meander(rng, [nf * 0.3, nf * 1.1], [nf * 1.1, nf * 0.3], 5.0, (4.0, 4.0), ns + 4, 160);
+    let canyon = meander(rng, [nf * 0.5, nf * 0.5], [nf * 0.9, nf * 0.9], 7.0, (7.0, 4.0), ns + 5, 120);
     let wide = cfg.wide_river && !river.is_empty();
     let mut fords = Vec::new();
     let at = |f: f64| river[((river.len() as f64 * f).floor() as usize).min(river.len() - 1)];

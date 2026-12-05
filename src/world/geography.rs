@@ -528,6 +528,10 @@ pub fn preset(base: &ReliefCfg, pick: &MapPick, m: &MapCfg, rng: &mut LandRng) -
         forest = (b.forest * l.as_ref().map_or(1.0, |l| l.forest_k)).min(1.0);
     }
     p.river_chance = m.river_chance;
+    // the director's rule (nature curved): the game's river bends more and sooner than the JS's
+    if m.hydro.river_bend_len_m > 0.0 {
+        (p.river_bend_m, p.river_bend_len_m) = (m.hydro.river_bend_m, m.hydro.river_bend_len_m);
+    }
     let geos = match &pick.geos {
         Some(g) => g.clone(),
         None => vec![Geo::ALL[((rng.next_f64() * Geo::ALL.len() as f64).floor() as usize).min(Geo::ALL.len() - 1)]],
@@ -613,6 +617,11 @@ pub(crate) mod tests {
                 stream_site_clear_m: 30.0,
                 stream_ford_len_m: 4.0,
                 stream_ford_max_m: 1.5,
+                stream_smooth: 4.0,
+                stream_meander_m: 2.0,
+                stream_meander_len_m: 22.0,
+                river_bend_m: 14.0,
+                river_bend_len_m: 220.0,
             },
             biome: vec![
                 b("desert", true, false, 0.12, 1.0, 0.7),

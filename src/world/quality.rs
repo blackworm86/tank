@@ -72,6 +72,12 @@ pub struct QualityCfg {
     pub ring_min_m: f32,
     /// A coarse cell is high ground when its mean height is above this share of the dry land's heights.
     pub high_q: f32,
+    /// 15. A natural slope counts from this steepness, metres a metre ...
+    pub slope_min: f32,
+    /// ... and faces an axis within this many degrees ...
+    pub axis_tol_deg: f32,
+    /// ... the heights blurred this many metres each side first.
+    pub blur_m: f32,
 }
 
 /// A hull the map is measured for: its name, how tall its hull is, and how it drives (the tank's `[tank]` rules).
@@ -172,6 +178,11 @@ pub struct Quality {
     pub floating: usize,
     /// 14. Props standing in water deeper than a ford.
     pub props_wet: usize,
+    /// Metric 15, the director's rule (nature curved, works geometric): of the natural ground's slopes, the share facing an
+    /// axis within `axis_tol_deg` (a ground drawn with no grid gives `2 tol / 90`) ...
+    pub axis_slope: f32,
+    /// ... and the share facing an axis or a diagonal (with no grid: `4 tol / 90`).
+    pub axis_diag: f32,
 }
 
 /// Occupancy classes of a coarse cell ([`Quality::occ`]).
@@ -474,6 +485,102 @@ fn disjoint_routes(m: usize, open: &[bool], link: impl Fn(usize, usize) -> bool,
 
 /// Built voxels of the box `lo`-`hi` (one voxel wider) that no path of built voxels links to a natural voxel or to
 /// the box's sides (where they may lean on a neighbour outside).
+/// 15. The natural ground: the cells off the works, 1 m cells. Off a road and its shoulders, a building, a block's
+/// yard (its lots less 3 m), a site's pad, a bridge and its approaches; the earth slopes round the pads and yards are
+/// natural ground and count.
+#[must_use]
+pub fn natural(land: &MapLand) -> Vec<bool> {
+    let l = &land.land;
+    let n = l.n as i32;
+    let mut nat = vec![true; l.n * l.n];
+    let mut off = |x0: i32, z0: i32, x1: i32, z1: i32| {
+        for z in z0.max(0)..z1.min(n) {
+            for x in x0.max(0)..x1.min(n) {
+                nat[(x + n * z) as usize] = false;
+            }
+        }
+    };
+    for (i, &r) in land.roads.mask.iter().enumerate() {
+        if r != 0 {
+            let (x, z) = (i as i32 % n, i as i32 / n);
+            off(x - 4, z - 4, x + 5, z + 5);
+        }
+    }
+    for b in &land.buildings {
+        off(b.x0 - 3, b.z0 - 3, b.x0 + b.w + 3, b.z0 + b.d + 3);
+    }
+    if let Some(lots) = &land.lots {
+        for r in &lots.taken {
+            off(r[0] + 3, r[1] + 3, r[2] - 3, r[3] - 3);
+        }
+    }
+    for s in &land.sites {
+        let r = s.pad_r() + 1;
+        off(s.x - r, s.z - r, s.x + r + 1, s.z + r + 1);
+    }
+    for b in &land.bridges {
+        let (cx, cz) = (b.mid()[0] as i32, b.mid()[1] as i32);
+        let r = (b.len_m() / 2.0 + 20.0) as i32;
+        off(cx - r, cz - r, cx + r + 1, cz + r + 1);
+    }
+    nat
+}
+
+/// Metric 15: of the natural cells sloping more than `slope_min` (metres a metre), the share whose slope faces an axis within
+/// `axis_tol_deg`, and the share facing an axis or a diagonal. Ground made with no grid gives about `2 tol / 90` and
+/// `4 tol / 90`; terraces, square skirts and straight scarps give more.
+#[must_use]
+pub fn straightness(land: &MapLand, q: &QualityCfg, nat: &[bool]) -> (f32, f32) {
+    let l = &land.land;
+    let n = l.n;
+    let tol = q.axis_tol_deg;
+    // the heights blurred over a few metres first: a curved cliff drawn in 1 m steps faces the axes cell by cell, the
+    // shape the eye reads is the blurred one's
+    let r = q.blur_m.max(0.0) as i32;
+    let mut hb = l.hf.clone();
+    for _ in 0..2 {
+        let src = hb.clone();
+        for z in 0..n as i32 {
+            for x in 0..n as i32 {
+                let (mut s, mut c) = (0.0, 0.0);
+                for dz in -r..=r {
+                    for dx in -r..=r {
+                        let (xx, zz) = (x + dx, z + dz);
+                        if xx >= 0 && zz >= 0 && xx < n as i32 && zz < n as i32 {
+                            s += src[(xx + n as i32 * zz) as usize];
+                            c += 1.0;
+                        }
+                    }
+                }
+                hb[(x + n as i32 * z) as usize] = s / c;
+            }
+        }
+    }
+    let (mut all, mut ax, mut dg) = (0u32, 0u32, 0u32);
+    for z in 1..n - 1 {
+        for x in 1..n - 1 {
+            let i = x + n * z;
+            if !nat[i] || (l.wt[i] >= 0.0 && l.hf[i] < l.wt[i]) {
+                continue;
+            }
+            let gx = (hb[i + 1] - hb[i - 1]) / 2.0;
+            let gz = (hb[i + n] - hb[i - n]) / 2.0;
+            if gx.hypot(gz) < q.slope_min {
+                continue;
+            }
+            let a = gz.atan2(gx).to_degrees().rem_euclid(90.0);
+            all += 1;
+            let to_axis = a.min(90.0 - a);
+            ax += u32::from(to_axis <= tol);
+            dg += u32::from(to_axis <= tol || (a - 45.0).abs() <= tol);
+        }
+    }
+    if all == 0 {
+        return (0.0, 0.0);
+    }
+    (ax as f32 / all as f32, dg as f32 / all as f32)
+}
+
 pub fn floating(m: &VoxelMap, lo: [i32; 3], hi: [i32; 3]) -> usize {
     let w = &m.world;
     let [nx, ny, nz] = w.dims();
@@ -795,6 +902,7 @@ pub fn measure(map: &VoxelMap, land: &MapLand, path: &PathCfg, q: &QualityCfg, h
     }
     // 14. valid layout
     let floating_n = map.zones.iter().map(|z| floating(map, z.lo, z.hi)).sum();
+    let straight = straightness(land, q, &natural(land));
     let props_wet = land.props.iter().filter(|p| map.ground_at(p.at[0] as f32, p.at[2] as f32).is_some_and(|s| s.water_m > path.ford_m)).count();
     Quality {
         seed: map.seed,
@@ -839,6 +947,8 @@ pub fn measure(map: &VoxelMap, land: &MapLand, path: &PathCfg, q: &QualityCfg, h
         gen_ms: map.gen_ms,
         floating: floating_n,
         props_wet,
+        axis_slope: straight.0,
+        axis_diag: straight.1,
     }
 }
 
@@ -946,6 +1056,8 @@ pub fn report(qs: &[Quality]) -> String {
     row("12", "tempo di generazione (ms)", &|q| q.gen_ms);
     row("14", "voxel costruiti sospesi", &|q| q.floating as f64);
     row("14", "oggetti in acqua", &|q| q.props_wet as f64);
+    row("15", "pendii naturali in asse (quota; senza griglia 0,17)", &|q| f64::from(q.axis_slope));
+    row("15", "pendii naturali in asse o a 45° (quota; senza griglia 0,33)", &|q| f64::from(q.axis_diag));
     let _ = writeln!(o, "\n**11. Varietà** (quota di celle da {} m di classe diversa, media sulle coppie dello stesso bioma):\n", qs.first().map_or(0, |q| q.side_m / q.occ_side.max(1)));
     let _ = writeln!(o, "| Bioma | Mappe | Varietà media | Min | Max |");
     let _ = writeln!(o, "|---|---|---|---|---|");

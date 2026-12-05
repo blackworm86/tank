@@ -72,11 +72,16 @@ fn site_best(rng: &mut LandRng, n: u32, mut try_one: impl FnMut(&mut LandRng) ->
 const OUTPOST_STREAM_CLEAR: i32 = 24;
 /// See [`OUTPOST_STREAM_CLEAR`].
 const CAMP_STREAM_CLEAR: i32 = 16;
+/// An outpost's pad, cells each side of its centre (`Site::pad_r`), kept off the water.
+const OUTPOST_PAD: i32 = 17;
+/// A camp's pad, the same.
+const CAMP_PAD: i32 = 9;
 
 /// Whether a canonical spot suits a site (js `wgSites`'s `okSpot`): inside the map, not under the walls, off the
 /// river, the lakes, the mesa and the ridges, `stream_d` cells from the streams (the pad and its skirt, as the roads
-/// flatten them again), and `min_d` from every site in `avoid`.
-fn ok_spot(land: &Relief, cx: f64, cz: f64, avoid: &[Site], min_d: f64, stream_d: i32) -> bool {
+/// flatten them again), no water planned under its pad (`pad` cells round it, and a margin), and `min_d` from every
+/// site in `avoid`.
+fn ok_spot(land: &Relief, cx: f64, cz: f64, avoid: &[Site], min_d: f64, stream_d: i32, pad: i32) -> bool {
     let n = land.n as i32;
     let (rx, rz) = land.frame.real(cx, cz);
     let (rx, rz) = (rx as i32, rz as i32);
@@ -90,6 +95,16 @@ fn ok_spot(land: &Relief, cx: f64, cz: f64, avoid: &[Site], min_d: f64, stream_d
     let rd = if land.river.is_empty() { 1e9 } else { dist_to(&land.river, cx, cz) };
     if rd < 12.0 || (wide && rd < 17.0) {
         return false;
+    }
+    // the pad and its edge on dry ground: a river bending as wide as the game's (the director's rule) reaches under a
+    // pad its line keeps 12 m off
+    let m = pad + 3;
+    for z in (rz - m).max(0)..=(rz + m).min(n - 1) {
+        for x in (rx - m).max(0)..=(rx + m).min(n - 1) {
+            if land.wt[(x + n * z) as usize] >= 0.0 {
+                return false;
+            }
+        }
     }
     if land.lakes.iter().any(|l| (cx - l.x).hypot(cz - l.z) < l.r + 10.0) {
         return false;
@@ -135,7 +150,7 @@ pub fn place(land: &mut Relief, c: &SiteCounts, rng: &mut LandRng, water_level_m
                 let cx = sc[0] + (ec[0] - sc[0]) * t + off * 0.7 + along;
                 let cz = sc[1] + (ec[1] - sc[1]) * t - off * 0.7 + along;
                 k += 1;
-                if ok_spot(land_r, cx, cz, &avoid, 26.0, OUTPOST_STREAM_CLEAR) {
+                if ok_spot(land_r, cx, cz, &avoid, 26.0, OUTPOST_STREAM_CLEAR, OUTPOST_PAD) {
                     return Some((cx, cz));
                 }
             }
@@ -168,7 +183,7 @@ pub fn place(land: &mut Relief, c: &SiteCounts, rng: &mut LandRng, water_level_m
                     let q = fr.canon(x as usize, z as usize);
                     (q[0], q[1])
                 };
-                if (cx - sc[0]).hypot(cz - sc[1]) < 50.0 || (cx - ec[0]).hypot(cz - ec[1]) < 30.0 || !ok_spot(land_r, cx, cz, &avoid, 24.0, CAMP_STREAM_CLEAR) {
+                if (cx - sc[0]).hypot(cz - sc[1]) < 50.0 || (cx - ec[0]).hypot(cz - ec[1]) < 30.0 || !ok_spot(land_r, cx, cz, &avoid, 24.0, CAMP_STREAM_CLEAR, CAMP_PAD) {
                     continue;
                 }
                 return Some((cx, cz));

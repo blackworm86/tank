@@ -48,6 +48,28 @@ fn the_streams_run_downhill_in_their_beds_and_their_shallow_stretches_are_fords(
 }
 
 #[test]
+fn the_rivers_bends_keep_their_bed_under_the_water_and_no_lakes_rim_fills_one() {
+    // Arrange: the game's river, bending once every river_bend_len metres (the director's rule: nature is curved), on
+    // maps whose lakes lie by it
+    let cfg = cfg();
+    assert!(cfg.map.hydro.river_bend_len_m > 0.0 && cfg.map.hydro.river_bend_m > 11.0, "the game's river bends more than the JS's");
+    let mut beds = 0;
+    for (biome, geo, seed) in [("forest", "hills", 4), ("forest", "hills", 5), ("forest", "river", 3), ("desert", "river", 6), ("forest", "plateau", 7)] {
+        // Act
+        let (_, land) = map(&cfg, biome, geo, seed);
+        let l = &land.land;
+        // Assert: every cell of the river's bed lies under its water (the river's, at its levels; a stream's bed may
+        // run dry in stretches)
+        let top = (cfg.relief.water_level_m.round() + cfg.relief.river_drop / 2.0) as f32 + 0.01;
+        for i in (0..l.hf.len()).filter(|&i| l.wriv[i] != 0 && l.wt[i] <= top) {
+            beds += 1;
+            assert!(l.hf[i] < l.wt[i], "{biome} {geo} {seed}: cell {i}, the bed {} not under the water {}", l.hf[i], l.wt[i]);
+        }
+    }
+    assert!(beds > 1000, "river beds seen: {beds}");
+}
+
+#[test]
 fn the_river_has_a_bridge_beside_its_ford_dry_on_top_and_breakable() {
     // Arrange, act: the river geography's maps
     let cfg = cfg();
@@ -156,7 +178,7 @@ fn no_bridge_piece_breaks_into_loose_voxels_at_any_of_the_four_directions() {
     let cfg = cfg();
     let content = rustline::content::data::load(&root.join("data")).expect("data/ loads").0;
     let factions: Vec<String> = content.of_kind("faction").map(|(id, _)| id.clone()).collect();
-    let mut maps = vec![map(&cfg, "forest", "hills", 4), map(&cfg, "desert", "ridges", 9), map(&cfg, "forest", "river", 5)];
+    let mut maps = vec![map(&cfg, "forest", "hills", 4), map(&cfg, "forest", "hills", 5), map(&cfg, "desert", "river", 3), map(&cfg, "forest", "river", 2)];
     let (seed, pick) = rustline::world::quality::sample(&cfg.map, &factions, 28);
     maps.push(generate_map_with(&cfg, seed, &pick).expect("the map generates"));
     let mut axes = std::collections::BTreeSet::new();

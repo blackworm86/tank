@@ -650,6 +650,37 @@ impl<'a> Plot<'a> {
                 }
             }
         }
+        if self.lots.is_some() {
+            self.soft_skirt(x0 - m, z0 - m, w + 2 * m, d + 2 * m, g);
+        }
+    }
+
+    /// The director's rule (nature curved, design/map-quality.md): the earth round a levelled box falls to the land
+    /// round it as a slope of irregular width with rounded corners, not a straight step along the box's sides. The
+    /// ground within `SKIRT` metres of the box is held within a metre a metre of `g`, the metres stretched by noise;
+    /// what stands, the roads and the water are left as they are.
+    fn soft_skirt(&mut self, x0: i32, z0: i32, w: i32, d: i32, g: i32) {
+        const SKIRT: i32 = 5;
+        let gf = g as f32;
+        for z in z0 - SKIRT..z0 + d + SKIRT {
+            for x in x0 - SKIRT..x0 + w + SKIRT {
+                if !self.in_map(x, z) || x < 1 || z < 1 || x >= self.n - 1 || z >= self.n - 1 {
+                    continue;
+                }
+                let (ex, ez) = ((x0 - x).max(x - (x0 + w - 1)).max(0), (z0 - z).max(z - (z0 + d - 1)).max(0));
+                if ex == 0 && ez == 0 {
+                    continue;
+                }
+                let i = self.idx(x, z);
+                if self.sown[i] != 0 || self.bld[i] || self.stand[i] || self.road[i] != 0 || self.land.wt[i] >= 0.0 {
+                    continue;
+                }
+                let k = 0.6 + 0.9 * super::noise::vnoise(f64::from(x) / 5.0, f64::from(z) / 5.0, 977) as f32;
+                let r = (ex as f32).hypot(ez as f32) * k;
+                let h = &mut self.land.hf[i];
+                *h = h.clamp(gf - r, gf + r);
+            }
+        }
     }
 
     /// Marks a box (plus margin) as kept (js `keepArea`).
