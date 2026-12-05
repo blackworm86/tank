@@ -158,6 +158,8 @@ pub const LINKS: &[(&str, Src)] = &[
     ("map.wall_rim_max_m", Rule("world.wall_rim_max")),
     ("map.wall_height_vary_m", Rule("world.wall_height_vary")),
     ("map.ridge_height_m", Rule("world.ridge_height")),
+    ("map.ridge_flank_vary_m", Rule("world.ridge_flank_vary")),
+    ("map.ridge_bend_m", Rule("world.ridge_bend")),
     ("map.plateau_height_m", Rule("world.plateau_height")),
     ("map.hills_k", Rule("world.hills_k")),
     ("map.pond_max", Rule("world.pond_max")),

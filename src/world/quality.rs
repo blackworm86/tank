@@ -106,6 +106,16 @@ pub struct QualityCfg {
     pub pit_m: f32,
     /// ... over at least this many cells.
     pub pit_cells: usize,
+    /// T1.2: a scarp is natural dry ground off the banks climbing at least this grade, measured over 4 m ...
+    pub scarp_grade: f32,
+    /// ... its edge lies along an axis of the grid when it faces within this many degrees of one ...
+    pub edge_axis_deg: f32,
+    /// ... and runs straight when the scarps within this many metres face the same way ...
+    pub edge_window_m: i32,
+    /// ... within this many degrees.
+    pub edge_straight_deg: f32,
+    /// T1.2: a scarp is a plumb wall where it drops more than this to a neighbour a metre off, metres.
+    pub plumb_m: f32,
 }
 
 /// A hull the map is measured for: its name, how tall its hull is, and how it drives (the tank's `[tank]` rules).
@@ -1113,6 +1123,10 @@ pub fn report(qs: &[Quality]) -> String {
     row("T1", "conche chiuse non dichiarate", &|q| q.checks.pits as f64);
     row("T1", "celle delle conche", &|q| q.checks.pit_cells as f64);
     row("T1", "conca più profonda (m)", &|q| f64::from(q.checks.pit_max_m));
+    row("T1", "celle di scarpata naturale", &|q| q.checks.scarp_cells as f64);
+    row("T1", "... col bordo in asse con la griglia (quota; a caso 0,13)", &|q| f64::from(q.checks.scarp_axis));
+    row("T1", "... col bordo rettilineo (quota)", &|q| f64::from(q.checks.scarp_straight));
+    row("T1", "... a piombo, oltre 2 m in un metro (quota)", &|q| f64::from(q.checks.scarp_plumb));
     for (j, by) in super::checks::PIT_BY.iter().enumerate() {
         row("T1", &format!("conche vicino a: {by}"), &|q| q.checks.pits_by[j] as f64);
     }

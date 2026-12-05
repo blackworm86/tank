@@ -264,5 +264,7 @@ pylon_h = 22  # B9: a power-line pylon's height (was 13 m)
 wtower_h = 9  # B9: a water tower's legs, to its deck (was 6.5 m)
 geo_force = 0  # 0 = the campaign's geography; 1 ridges, 2 wide river, 3 plateaus, 4 hills (testing)
 ridge_height = 9  # how tall the ridges stand over the land (passes cut through)
+ridge_flank_vary = 3  # T1.2: how much each flank of a ridge swells and shrinks on its own (m): the two never run parallel
+ridge_bend = 20  # T1.2: how far a ridge's crest bends either way in broad curves (m): no straight line across the map
 plateau_height = 6  # the plateaus' cliff height
 hills_k = 1.3  # the hills geography: how much taller the mountains grow

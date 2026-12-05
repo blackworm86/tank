@@ -93,6 +93,14 @@ pub struct Checks {
     /// T1.2: the inner edge of the shape's rock walls, as distances from the middle (a basin, ray by ray) or from the
     /// way (a valley, both sides, step by step); empty on an open map.
     pub rim_d: Vec<f32>,
+    /// T1.2: the natural dry cells climbing at least `scarp_grade` (the faces of terraces, walls, banks).
+    pub scarp_cells: usize,
+    /// T1.2: the share of them facing along an axis of the grid (`edge_axis_deg`).
+    pub scarp_axis: f32,
+    /// T1.2: the share of them on a straight edge (`edge_window_m`, `edge_straight_deg`).
+    pub scarp_straight: f32,
+    /// T1.2: the share of them dropping more than `plumb_m` to a neighbour a metre off: a plumb wall, not a slope.
+    pub scarp_plumb: f32,
     /// T1.2: the map's shape id ("open", "valley", "basin").
     pub rim_shape: &'static str,
     /// T1.2: how far the rim strays from the circle or the straight lines that best fit it ([`rim_stray`]).
@@ -246,6 +254,91 @@ pub fn rim_stray(edge: &[(f64, f64, u8)], basin: bool) -> f64 {
     }
 }
 
+/// T1.2: the natural scarps ([`Checks::scarp_cells`]) and how many face along the grid or run straight. The slope is
+/// measured over 4 m and three rows, so a voxel's stair does not count; the works and their surroundings (roads,
+/// sites, buildings, bridges) are left to their own phases, and so are the banks (T3).
+fn scarps(land: &MapLand, q: &QualityCfg, c: &mut Checks) {
+    let l = &land.land;
+    let n = l.n as i32;
+    let at = |x: i32, z: i32| l.hf[(x.clamp(0, n - 1) + n * z.clamp(0, n - 1)) as usize];
+    let dry = |x: i32, z: i32| {
+        let i = (x + n * z) as usize;
+        !(l.wt[i] >= 0.0 && l.wt[i] > l.hf[i] - 0.05)
+    };
+    let mask = &land.roads.mask;
+    let near_works = |x: i32, z: i32| {
+        let p = [x as f32 + 0.5, z as f32 + 0.5];
+        (-3..=3).any(|dz: i32| (-3..=3).any(|dx: i32| {
+            let (xx, zz) = (x + dx, z + dz);
+            xx >= 0 && zz >= 0 && xx < n && zz < n && mask.get((xx + n * zz) as usize).is_some_and(|m| *m != 0)
+        })) || land.sites.iter().any(|s| dist2([s.x as f32 + 0.5, s.z as f32 + 0.5], p).sqrt() <= s.pad_r() as f32 + 6.0)
+            || land.buildings.iter().any(|b| x >= b.x0 - 3 && x < b.x0 + b.w + 3 && z >= b.z0 - 3 && z < b.z0 + b.d + 3)
+            || land.bridges.iter().any(|b| dist2(b.mid(), p).sqrt() <= b.len_m() / 2.0 + 10.0)
+    };
+    // the banks are T3's (phase 4): the cells within bank_m + 4 m of the water are left out
+    let bw = (q.bank_m + 4.0).ceil() as i32;
+    let near_water = |x: i32, z: i32| {
+        (-bw..=bw).any(|dz| (-bw..=bw).any(|dx| dx * dx + dz * dz <= bw * bw && x + dx >= 0 && z + dz >= 0 && x + dx < n && z + dz < n && !dry(x + dx, z + dz)))
+    };
+    let mut dir: Vec<Option<[f32; 2]>> = vec![None; (n * n) as usize];
+    for z in 2..n - 2 {
+        for x in 2..n - 2 {
+            if !dry(x, z) {
+                continue;
+            }
+            let gx = (-1..=1).map(|d| at(x + 2, z + d) - at(x - 2, z + d)).sum::<f32>() / 12.0;
+            let gz = (-1..=1).map(|d| at(x + d, z + 2) - at(x + d, z - 2)).sum::<f32>() / 12.0;
+            let g = gx.hypot(gz);
+            if g >= q.scarp_grade && !near_works(x, z) && !near_water(x, z) {
+                dir[(x + n * z) as usize] = Some([gx / g, gz / g]);
+            }
+        }
+    }
+    let (mut cells, mut axis, mut straight, mut plumb) = (0usize, 0usize, 0usize, 0usize);
+    let w = q.edge_window_m;
+    let axis_cos = q.edge_axis_deg.to_radians().cos();
+    let spread = q.edge_straight_deg.to_radians();
+    for z in 0..n {
+        for x in 0..n {
+            let Some(d) = dir[(x + n * z) as usize] else { continue };
+            cells += 1;
+            let h = at(x, z);
+            if [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|(dx, dz)| (h - at(x + dx, z + dz)).abs() > q.plumb_m) {
+                plumb += 1;
+            }
+            if d[0].abs().max(d[1].abs()) >= axis_cos {
+                axis += 1;
+            }
+            let (mut sx, mut sz, mut k) = (0.0f32, 0.0f32, 0usize);
+            for dz in -w..=w {
+                for dx in -w..=w {
+                    let (xx, zz) = (x + dx, z + dz);
+                    if dx * dx + dz * dz <= w * w
+                        && xx >= 0
+                        && zz >= 0
+                        && xx < n
+                        && zz < n
+                        && let Some(e) = dir[(xx + n * zz) as usize]
+                    {
+                        (sx, sz, k) = (sx + e[0], sz + e[1], k + 1);
+                    }
+                }
+            }
+            // the mean of unit vectors: its length r gives the spread of their angles, about sqrt(2 (1 - r))
+            let r = sx.hypot(sz) / k as f32;
+            if k as i32 >= 2 * w && (2.0 * (1.0 - r).max(0.0)).sqrt() < spread {
+                straight += 1;
+            }
+        }
+    }
+    c.scarp_cells = cells;
+    if cells > 0 {
+        c.scarp_axis = axis as f32 / cells as f32;
+        c.scarp_straight = straight as f32 / cells as f32;
+        c.scarp_plumb = plumb as f32 / cells as f32;
+    }
+}
+
 fn dist2(a: [f32; 2], b: [f32; 2]) -> f32 {
     (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)
 }
@@ -328,6 +421,7 @@ pub fn run(land: &MapLand, q: &QualityCfg) -> Checks {
     c.rim_open = if cast == 0 { 0.0 } else { 1.0 - edge.len() as f32 / cast as f32 };
     c.rim_shape = l.spec.shape.id();
     c.rim_stray = rim_stray(&edge, l.spec.shape == super::geography::Shape::Basin) as f32;
+    scarps(land, q, &mut c);
     c.water = if !l.river.is_empty() {
         "fiume"
     } else if !l.lakes.is_empty() {

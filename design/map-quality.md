@@ -526,6 +526,72 @@ Il set T12 della fase 2 è in `production/qa/evidence/t12-fase2-s{1,2,3}-*.png`,
 - s1 (valle): le due pareti non corrono più parallele;
 - s2 è una mappa aperta, senza pareti: non cambia.
 
+## Regole del territorio v3, fase 2b: terrazze e scarpate naturali (5 dicembre 2026)
+
+Il coordinatore, su `t12-fase2-s1-pendio.png`: i ripiani rossi a strati avevano pareti verticali a gradoni con i bordi
+dritti, e si leggevano come scavi fatti dall'uomo. Servivano:
+- un bordo deformato dal rumore;
+- una parete che scende in pendenza, con un raccordo morbido al piede;
+- dove la roccia è ripida, una falesia corta e irregolare, non un gradone lungo e dritto.
+
+Che cosa è cambiato (`src/world/relief.rs` `terraces`, `faces`; `src/world/geography.rs` `GeoShape::raise`; i numeri
+in `[relief]` di `config/game.toml` e in `data/base/rules/world.toml`):
+- **Il bordo.** Le soglie di ogni terrazza sono spinte in su e in giù da un rumore a due misure: `terrace_edge_warp_m`
+  = 2 m di quota, a macchie di `terrace_edge_scale_m` = 26 m e di un terzo. Così nessun bordo segue una curva di
+  livello del terreno sotto, né il tratto dritto di una parete.
+- **La parete** (`faces`). Scende al massimo di `terrace_face` = 1 m per metro (45°). Un salto più ripido si divide a
+  metà: la cima arretra e il piede cresce, finché non ne resta.
+- **Le falesie.** Arrivano a `terrace_cliff_face` = 2,6 m per metro solo dove un rumore fine supera
+  `terrace_cliff_k` = 0,64: chiazze corte e irregolari, circa una faccia su otto.
+- **Il piede.** Viene riempito a metà verso i vicini (`terrace_toe` = 0,5), due volte: un raccordo morbido.
+- **La banda della mesa** (nei deserti). Prima erano due gradoni lunghi e paralleli; ora:
+  - ha il bordo spinto fino a `mesa_warp_m` = 24 m;
+  - la mezza larghezza va da 11 m ± `mesa_vary_m` = 10 m;
+  - la cima sale e scende fino a interrompersi.
+- **Le creste.** La linea di cresta piega in curve larghe fino a `ridge_bend` = 20 m. Ogni fianco si allarga per conto
+  suo di `ridge_flank_vary` = 3 m, così i due fianchi non corrono paralleli. `block`, che tiene i siti lontani dalle
+  creste, segue la stessa curva.
+- **La nuova osservazione** (T11, `checks::scarps`). Le scarpate naturali sono le celle asciutte che salgono almeno del
+  60 % su 4 m. Ne restano fuori le opere (strade, siti, edifici, ponti) e le rive entro `bank_m` + 4 m dall'acqua, che
+  sono di T3. Per ognuna si conta se:
+  - guarda lungo un asse della griglia entro 6° (a caso 0,13);
+  - sta su un bordo rettilineo, cioè le scarpate entro 5 m guardano tutte dalla stessa parte entro 4°;
+  - è a piombo, cioè scende più di 2 m in un metro.
+- **Il test** `a_terraces_face_is_a_slope_with_short_cliffs_not_a_plumb_wall` lo lega: nessun salto oltre quello
+  delle falesie, e meno del 3 % delle coppie di celle più ripide della faccia.
+
+T11 sui 50 semi, fase 2 → fase 2b:
+
+| Verifica | Fase 2 | Fase 2b |
+|---|---|---|
+| scarpate naturali, celle per mappa | 4424 | 4930 |
+| ... a piombo, oltre 2 m in un metro | 0,30 | 0,04 |
+| ... col bordo in asse con la griglia (a caso 0,13) | 0,19 | 0,16 |
+| ... col bordo rettilineo | 0,04 | 0,05 |
+| conche chiuse non dichiarate (nella natura) | 8,8 (4,6) | 10,8 (5,4) |
+| tronco in acqua senza ponte (mappe) | 0,60 (27) | 0,58 (28) |
+| strade che finiscono nel nulla | 1,04 | 1,04 |
+| metri del tronco sopra l'8 % | 71 | 75 |
+| raggiunta a piedi e da ogni scafo | 1,00 | 1,00 |
+| edifici abitabili | 29,8 | 29,3 |
+| voxel costruiti sospesi | 0,64 | 0,70 |
+| metrica 15 (in asse / in asse o a 45°) | 0,18 / 0,34 | 0,18 / 0,34 |
+
+Che cosa dicono:
+- **Le pareti a piombo** passano da tre scarpate su dieci a quattro su cento: restano quasi solo le falesie a chiazze.
+- **I bordi in asse** si avvicinano al caso.
+- **I bordi rettilinei su 5 m** restano pochi come prima. Su quella misura le facce in pendenza sono piani larghi, e
+  la spinta più forte provata (3,5 m a macchie di 20 m) li portava a 0,02. Però faceva fallire quattro test, perché
+  un pilone e una casa di mattoni non trovavano più posto, e toglieva case abitabili: resta a 2 m.
+- **Le conche nella natura** crescono un poco, perché il bordo spinto chiude qualche avvallamento sui ripiani. Le
+  riempirà la fase 3 (Priority-Flood).
+- **Le lunghe scarpate parallele ai fiumi**, a 15-20 m dall'acqua, sono i fianchi della valle del fiume: le riscrive la
+  fase 4 con il profilo del fiume.
+
+Il set T12 della fase 2b è in `production/qa/evidence/t12-fase2b-s{1,2,3}-*.png`, con gli stessi comandi:
+- s3, pendio: le terrazze scendono in pendenza con bordi irregolari e qualche falesia corta;
+- s1, pendio: la vista cade sulla riva del fiume e sul taglio della strada del ponte, che restano alle fasi 4 e 7.
+
 ## Dettaglio per seme (valori di partenza)
 
 | Seme | Mappa | Lato | Piedi | Scafo | Via m | Cop. via | Disg. | Strozz. m | Morto | Alti/vedono | Scafo nasc. | Accessi | Edifici | ms | Sospesi |

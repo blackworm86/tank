@@ -188,6 +188,10 @@ pub struct MapCfg {
     pub wall_height_vary_m: f64,
     /// config.js `ridge_height`: how tall the ridges stand over the land, metres.
     pub ridge_height_m: f64,
+    /// T1.2: how much each flank of a ridge swells and shrinks on its own, metres.
+    pub ridge_flank_vary_m: f64,
+    /// T1.2: how far a ridge's crest bends either way in broad curves, metres.
+    pub ridge_bend_m: f64,
     /// config.js `plateau_height`: the plateaus' cliff, metres.
     pub plateau_height_m: f64,
     /// config.js `hills_k`: the hills geography's mountains, times.
@@ -443,13 +447,17 @@ pub struct GeoShape {
     pub ridges: Vec<Ridge>,
     /// The plateaus' noise seed and cliff height (plateau geography).
     pub plateau: Option<(i32, f64)>,
+    /// T1.2: how much each flank of a ridge swells and shrinks on its own, metres (0: the JS's parallel flanks).
+    pub flank_vary: f64,
+    /// T1.2: how far a ridge's crest bends either way in broad curves, metres (0: the JS's crest).
+    pub bend: f64,
 }
 
 impl GeoShape {
     /// The shapes of `geos` for a map `n` metres across, its noise seed `ns` and the start and exit `sc`, `ec`
     /// (canonical). The ridges draw their passes and heights from `rng`, as the JS's `shape()` does.
     pub fn new(geos: &[Geo], n: usize, ns: i32, sc: [f64; 2], ec: [f64; 2], m: &MapCfg, rng: &mut LandRng) -> Self {
-        let mut s = GeoShape::default();
+        let mut s = GeoShape { flank_vary: m.ridge_flank_vary_m, bend: m.ridge_bend_m, ..GeoShape::default() };
         let nf = n as f64;
         for g in geos {
             match g {
@@ -482,8 +490,11 @@ impl GeoShape {
             let u = (cx + cz) * FRAC_1_SQRT_2;
             let v = (cx - cz) * FRAC_1_SQRT_2;
             for r in &self.ridges {
-                let uc = r.u + (vnoise(v / 28.0, 0.5, r.s) - 0.5) * 22.0;
-                let hw = 3.0 + vnoise(v / 12.0, 1.5, r.s) * 3.0;
+                let uc = self.crest(r, v);
+                let side = if u > uc { 1.0 } else { -1.0 };
+                // T1.2: each flank swells and shrinks on its own, so the two never run parallel
+                let hw = 3.0 + vnoise(v / 12.0, 1.5, r.s) * 3.0 + (vnoise(v / 30.0, 4.5 + side * 9.0, r.s + 3) - 0.5) * 2.0 * self.flank_vary;
+                let hw = hw.max(1.5);
                 let d = (u - uc).abs();
                 if d > hw + 3.0 {
                     continue;
@@ -499,10 +510,18 @@ impl GeoShape {
         total
     }
 
-    /// True where no site may sit: on or near a ridge (`block`).
+    /// Where a ridge's crest runs at `v` across the way: its wobble and (T1.2) a broad bend, so the crest is no straight
+    /// line across the map.
+    fn crest(&self, r: &Ridge, v: f64) -> f64 {
+        r.u + (vnoise(v / 28.0, 0.5, r.s) - 0.5) * 22.0 + (vnoise(v / 80.0, 2.5, r.s + 5) - 0.5) * 2.0 * self.bend
+    }
+
+    /// True where no site may sit: on or near a ridge (`block`), wherever its bend has taken it.
     pub fn block(&self, cx: f64, cz: f64) -> bool {
         let u = (cx + cz) * FRAC_1_SQRT_2;
-        self.ridges.iter().any(|r| (u - r.u).abs() < 22.0)
+        let v = (cx - cz) * FRAC_1_SQRT_2;
+        // the JS kept 22 m off the line the crest wobbles about; that line now bends with the crest
+        self.ridges.iter().any(|r| (u - (self.crest(r, v) - (vnoise(v / 28.0, 0.5, r.s) - 0.5) * 22.0)).abs() < 22.0)
     }
 }
 
@@ -793,6 +812,8 @@ pub(crate) mod tests {
             wall_rim_max_m: 22.0,
             wall_height_vary_m: 6.0,
             ridge_height_m: 9.0,
+            ridge_flank_vary_m: 3.0,
+            ridge_bend_m: 20.0,
             plateau_height_m: 6.0,
             hills_k: 1.3,
             pond_max: 3,
@@ -860,7 +881,7 @@ pub(crate) mod tests {
     #[test]
     fn a_ridge_stands_off_its_passes_and_falls_in_them() {
         let r = Ridge { u: 100.0, passes: vec![0.0], s: 3, h: 9.0 };
-        let gs = GeoShape { ridges: vec![r], plateau: None };
+        let gs = GeoShape { ridges: vec![r], plateau: None, flank_vary: 0.0, bend: 0.0 };
         // u = (cx + cz) / sqrt 2, v = (cx - cz) / sqrt 2: walk across the ridge far from the pass ...
         let at = |u: f64, v: f64| gs.raise((u + v) * FRAC_1_SQRT_2, (u - v) * FRAC_1_SQRT_2);
         let best_far = (-40..=40).map(|du| at(100.0 + f64::from(du) * 0.5, 60.0)).fold(0.0, f64::max);
