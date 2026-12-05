@@ -400,9 +400,20 @@ fn ang_diff(a: f32, b: f32) -> f32 {
 /// The squads on "Seguimi", `dt` seconds on, at fight second `t` (js `escortPosts` for each, every `escort_tick_s`):
 /// on the march each keeps a small wedge on its post (the tank's formation's shape), its men hurrying when far; once
 /// the tank has stood `escort_settle_s` they take the cover nearest the post, facing the nearest raider or the gun.
-/// `fighting(s)`: squad `s` fought within `busy_s`, and keeps its cover till the tank stands.
+/// `fighting(s)`: squad `s` fought within `busy_s`, and keeps its cover till the tank stands. `own_post(role)`: a man of
+/// that role keeps a post of his own and the escort leaves him be (js formation.js: the sniper, crate::systems::tactics).
 #[allow(clippy::too_many_arguments)]
-pub fn escort_upkeep(inf: &mut Infantry, form: Formation, tank: TankAt, t: f32, dt: f32, fighting: impl Fn(usize) -> bool, cfg: &InfantryCfg, pc: &PathCfg) {
+pub fn escort_upkeep(
+    inf: &mut Infantry,
+    form: Formation,
+    tank: TankAt,
+    t: f32,
+    dt: f32,
+    fighting: impl Fn(usize) -> bool,
+    own_post: impl Fn(usize) -> bool,
+    cfg: &InfantryCfg,
+    pc: &PathCfg,
+) {
     let fc = &cfg.form;
     let n = post_count(form, inf.ours().len());
     let assign = escort_assign(inf, n);
@@ -431,8 +442,8 @@ pub fn escort_upkeep(inf: &mut Infantry, form: Formation, tank: TankAt, t: f32, 
         }
         let settled = t - e.moved_t > fc.escort_settle_s;
         let post = escort_point(j, k, tank, form, n, cfg.radio_range_m, fc);
-        // the men on their feet: those aboard ride where their vehicle goes (transport.rs)
-        let men: Vec<usize> = (0..q.soldiers.len()).filter(|&i| q.soldiers[i].afoot()).collect();
+        // the men on their feet: those aboard ride where their vehicle goes (transport.rs); the sniper on his own post
+        let men: Vec<usize> = (0..q.soldiers.len()).filter(|&i| q.soldiers[i].afoot() && !own_post(q.soldiers[i].role)).collect();
         if !settled {
             // On the march: the formation's shape on the post, turned with the hull; fighting, not now.
             if !busy {

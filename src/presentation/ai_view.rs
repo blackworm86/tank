@@ -65,6 +65,8 @@ pub struct AiRunCfg {
     pub a4_ours_m: f32,
     /// A4: the camera's distance, metres.
     pub a4_cam_dist_m: f32,
+    /// The sniper on "Seguimi" out of a fight: game seconds before his post is looked at.
+    pub sniper_post_s: f32,
     /// A4: the hit from the flank must come within this many game seconds of the fix.
     pub a4_flank_max_s: f32,
     /// The run's seed, the same world every time (0: `[sim] seed`, a fresh one).
@@ -272,7 +274,7 @@ pub fn drive_ai_run(
     real: Res<Time<Real>>,
     map: Option<Res<VoxelMap>>,
     (inf, battle, mission): (Option<ResMut<Infantry>>, Option<ResMut<Battle>>, Option<Res<Mission>>),
-    mut orders: ResMut<SquadOrders>,
+    (mut orders, mut follow): (ResMut<SquadOrders>, ResMut<crate::presentation::ordermenu::Following>),
     mut debug: ResMut<AiDebug>,
     tanks: Query<&Tank>,
     mut rigs: Query<&mut RtsCamera>,
@@ -319,10 +321,16 @@ pub fn drive_ai_run(
             look = (alive.iter().sum::<Vec2>() / alive.len() as f32).lerp(f, 0.5);
         }
     }
+    // The sniper on "Seguimi": close on the tank and its squad.
+    let sniper_look = st.phase >= 15;
+    if sniper_look && let Some(q) = inf.squads.iter().find(|q| q.follows) {
+        let alive: Vec<Vec2> = q.soldiers.iter().filter(|m| m.alive()).map(|m| m.pos).collect();
+        look = (alive.iter().sum::<Vec2>() + tank.pos) / (alive.len() + 1) as f32;
+    }
     for mut rig in &mut rigs {
         rig.focus = look;
         rig.focus_y = crate::systems::infantry::ground_y(&map, look);
-        rig.dist = if a4 { r.a4_cam_dist_m } else if a3 { r.a3_cam_dist_m } else { r.cam_dist_m };
+        rig.dist = if a4 { r.a4_cam_dist_m } else if a3 || sniper_look { r.a3_cam_dist_m } else { r.cam_dist_m };
         rig.yaw = r.cam_yaw_deg.to_radians();
         rig.yaw_target = rig.yaw;
     }
@@ -555,11 +563,69 @@ pub fn drive_ai_run(
                     st.pass &= said;
                     println!("rustline ia: A4, la marmaglia carica; radio {:?}", battle.radio.iter().map(|l| format!("{}: {}", l.who, l.text)).collect::<Vec<_>>());
                     println!("{}", crate::core::summary_line("ai", &stats.summary(), cfg.measure.budget_ms));
-                    st.exit_at = frames.0 + exit_after;
-                    st.phase = 9;
+                    st.phase = 15;
                 }
                 _ => {}
             }
+        }
+        // The sniper out of a fight (production/porting-gaps/ia-fanteria.md, js squads.js sniperUpkeep): the raiders
+        // gone, our first squad by the tank on "Seguimi", one man of it a sniper; the escort leaves him be, and he takes
+        // a post of his own within 12 m of the point 14 m behind the tank.
+        15 => {
+            for q in inf.squads.iter_mut().filter(|q| q.side != Side::Player) {
+                for m in &mut q.soldiers {
+                    m.hp = 0.0;
+                }
+            }
+            stand_down(&mut inf);
+            let sniper = cfg.role.iter().position(|d| d.id == "sniper");
+            let s = inf.squads.iter().position(|q| q.side == Side::Player && q.soldiers.iter().filter(|m| m.alive()).count() >= 2);
+            let (Some(s), Some(sniper)) = (s, sniper) else {
+                println!("rustline ia: cecchino, nessuna squadra con due uomini vivi");
+                st.pass = false;
+                st.exit_at = frames.0 + exit_after;
+                st.phase = 9;
+                return;
+            };
+            let side = Vec2::new(tank.heading.cos(), -tank.heading.sin());
+            let Infantry { squads, nav, .. } = &mut *inf;
+            let mut k = 0.0;
+            for m in squads[s].soldiers.iter_mut().filter(|m| m.alive()) {
+                let want = tank.pos + side * (5.0 + k * 1.5);
+                let p = nav.cell_at(want).map_or(want, |c| nav.centre(c));
+                (m.pos, m.prev, m.y, m.dest, m.hold) = (p, p, crate::systems::infantry::ground_y(&map, p), None, false);
+                m.path.clear();
+                k += 1.0;
+            }
+            if let Some(m) = squads[s].soldiers.iter_mut().filter(|m| m.alive()).last() {
+                m.role = sniper;
+            }
+            // "Seguimi" as the order menu gives it (ordermenu.rs `follow_tank` keeps the infantry in step with it)
+            follow.set(s, true);
+            crate::systems::formation::set_follow(&mut inf, s, true);
+            (st.t0, st.phase) = (g, 16);
+        }
+        16 if g - st.t0 >= r.sniper_post_s => {
+            let s = inf.squads.iter().position(|q| q.follows);
+            let sniper = cfg.role.iter().position(|d| d.id == "sniper");
+            let m = s.and_then(|s| inf.squads[s].soldiers.iter().find(|m| m.alive() && Some(m.role) == sniper));
+            let anchor = tank.pos - Vec2::new(tank.heading.sin(), tank.heading.cos()) * 14.0;
+            let d = m.map_or(f32::INFINITY, |m| m.pos.distance(anchor));
+            let ok = d <= 12.0 + 1.5;
+            st.pass &= ok;
+            if !ok {
+                for q in inf.squads.iter().filter(|q| q.side == Side::Player) {
+                    eprintln!("rustline ia: cecchino, squadra {} segue {} compito {:?} uomini {:?}", q.name, q.follows, q.task, q.soldiers.iter().map(|m| (m.role, m.alive(), m.pos)).collect::<Vec<_>>());
+                }
+            }
+            println!("rustline ia: cecchino su Seguimi, a {d:.1} m dal punto 14 m dietro il carro (entro 12: {ok}); in moto {:?}", m.map(|m| m.moving()));
+            // the shot a moment later, the camera settled on the tank and the squad
+            (st.t0, st.phase) = (g, 17);
+        }
+        17 if g - st.t0 >= 1.0 => {
+            shot(&mut commands, "porting-cecchino-seguimi.png");
+            st.exit_at = frames.0 + exit_after;
+            st.phase = 9;
         }
         9 if frames.0 >= st.exit_at => {
             exit.write(if st.pass { AppExit::Success } else { AppExit::error() });

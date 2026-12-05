@@ -9,8 +9,9 @@
 //!   `post_leash` of that spot (js squads.js `roleUpkeep`, iteration 133).
 //! - js/tactics.js `boundStep` (`bounding`): a squad on a move under fire advances in bounds, half the men dashing to
 //!   the next good cover toward the point while the other half stays and fires, then the halves swap.
-//! - js/squads.js `sniperUpkeep`, `overwatchSpot`: in a fight the sniper takes a high post with a clear line, beyond
-//!   `sniper_standoff` of the enemy, and moves on when they come close.
+//! - js/squads.js `sniperUpkeep`, `overwatchSpot`: the sniper keeps a high post with a clear line, beyond
+//!   `sniper_standoff` of the enemy, and moves on when they come close: in a fight, and out of one too, near where the
+//!   squad was sent, or 14 m behind the tank on "Seguimi" (the escort leaves him to it, js formation.js).
 //! - js/bandai.js `pinnedHold`: a pinned man in the open crawls once to the nearest cover (both sides).
 //! - js/unitstep.js (`e.cover = coverFrom(e, target)`) and js/squads.js `coverFrom`: a man at rest reads his cover
 //!   against the nearest foe, a hull between them heavy cover; the grid knows the hulls for orders into cover too
@@ -432,7 +433,6 @@ pub fn soldier_sense(
         let (f5, f6) = (fight_in(5.0), fight_in(6.0));
         let men: Vec<usize> = (0..q.soldiers.len()).filter(|&i| q.soldiers[i].afoot() && q.soldiers[i].held.is_none()).collect();
         let fight5 = men.iter().any(|&i| f5[i]);
-        let fight6 = men.iter().any(|&i| f6[i]);
         let settled = orders::arrived(q) && q.stops.is_empty() && !q.bounding;
         let centre = (!men.is_empty()).then(|| men.iter().map(|&i| q.soldiers[i].pos).sum::<Vec2>() / men.len() as f32);
         let mates_of = |inf: &Infantry, skip: (usize, usize)| -> Vec<Vec2> {
@@ -518,13 +518,14 @@ pub fn soldier_sense(
             let (pos, y) = (m.pos, m.y);
             let st = *tac.men.entry((s, i)).or_default();
 
-            // The sniper: a high post with a line of fire in a fight (js squads.js sniperUpkeep).
+            // The sniper: a high post with a line of fire, in a fight or out of one (js squads.js sniperUpkeep); on the
+            // way somewhere he marches with the squad.
             if kind == "sniper" {
                 let attack = match task {
                     Task::Attack { foe } => inf.squads.get(foe.0).and_then(|o| o.soldiers.get(foe.1)).filter(|f| f.alive()).map(|f| Threat { at: f.pos, y: f.y, veh: false, heading: 0.0 }),
                     _ => None,
                 };
-                if !(fight6 || attack.is_some()) || marching || (m.moving() && st.snipe_t.is_some_and(|t| now - t < 5.0)) {
+                if marching || (m.moving() && st.snipe_t.is_some_and(|t| now - t < 5.0)) {
                     continue;
                 }
                 let (mut anchor, mut rr) = (pos, 9.0);
@@ -565,7 +566,10 @@ pub fn soldier_sense(
                     Some(sp) if sp.distance(pos) > 1.2 => {
                         stm.post = Some(sp);
                         let Infantry { squads, nav, .. } = &mut *inf;
-                        squads[s].soldiers[i].go_to_anew(nav, pc, sp);
+                        let m = &mut squads[s].soldiers[i];
+                        m.go_to_anew(nav, pc, sp);
+                        // his place now: the squad's march, once there, sends no man back off it (formation.rs)
+                        m.fdest = Some(sp);
                         if close {
                             lines.push((name, "Cecchino: troppo vicini, cambio posizione.".into()));
                         }

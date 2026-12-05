@@ -59,7 +59,7 @@ fn march(cfg: &GameConfig, inf: &mut Infantry, secs: f32) {
 fn escort(cfg: &GameConfig, inf: &mut Infantry, form: Formation, secs: f32) {
     let tank = tank_at(cfg);
     for k in 0..(secs / DT) as usize {
-        formation::escort_upkeep(inf, form, tank, k as f32 * DT, DT, |_| false, &cfg.infantry, &cfg.pathing);
+        formation::escort_upkeep(inf, form, tank, k as f32 * DT, DT, |_| false, |_| false, &cfg.infantry, &cfg.pathing);
         inf.walk_all(&cfg.infantry, &cfg.role, &cfg.pathing, |_| 1.0, DT);
     }
 }
@@ -216,4 +216,24 @@ fn at_the_end_of_the_march_a_man_goes_to_his_place_even_after_a_slot_out_of_reac
     // Assert: man 2 walks to his own place.
     let end = inf.squads[0].soldiers[1].path.back().copied();
     assert!(end.is_some_and(|p| p.distance(place) < 0.5), "his way ends at {end:?}, his place is {place}");
+}
+
+#[test]
+fn on_seguimi_the_escort_leaves_the_sniper_to_his_own_post() {
+    // js formation.js escortPosts: `m.kind === 'sniper'` is busy, his post is his (squads.js sniperUpkeep,
+    // crate::systems::tactics); production/porting-gaps/ia-fanteria.md
+    let cfg = shipped_config();
+    let mut inf = setup(&[Vec2::new(95.0, 85.0)]);
+    let sniper = 7;
+    inf.squads[0].soldiers[3].role = sniper;
+    let start = inf.squads[0].soldiers[3].pos;
+    formation::set_follow(&mut inf, 0, true);
+    let tank = tank_at(&cfg);
+    for k in 0..(10.0 / DT) as usize {
+        formation::escort_upkeep(&mut inf, Formation::Free, tank, k as f32 * DT, DT, |_| false, |r| r == sniper, &cfg.infantry, &cfg.pathing);
+        inf.walk_all(&cfg.infantry, &cfg.role, &cfg.pathing, |_| 1.0, DT);
+    }
+    let post = formation::escort_point(0, 0, tank, Formation::Free, 5, cfg.infantry.radio_range_m, &cfg.infantry.form).at;
+    assert!(inf.squads[0].soldiers[0].pos.distance(post) <= cfg.infantry.form.escort_cover_m, "the others go to the post");
+    assert!(inf.squads[0].soldiers[3].pos.distance(start) < 0.5, "the sniper stays where he is: {}", inf.squads[0].soldiers[3].pos);
 }

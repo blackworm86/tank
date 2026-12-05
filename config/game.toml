@@ -1179,6 +1179,7 @@ sup_shot_s = 0.4             # A3: 0.4 s apart, and the shot 0.4 s after the las
 a4_ours_m = 20.0             # A4: our squad set this far from a band, on the tank's side, holding its fire
 a4_cam_dist_m = 48.0         # A4: the camera wide enough for the fire base, the manoeuvre and the flank point
 a4_flank_max_s = 40.0        # A4: the hit from the flank within 40 s of the fix (design/enemy-ai.md §12)
+sniper_post_s = 12.0         # the sniper on "Seguimi", out of a fight: his post looked at 12 game seconds on
 seed = 1                     # the --ai run on the same world every time (0: a fresh one, as [sim] seed)
 
 # ---- P5: the mission (src/systems/mission.rs) ------------------------------------------------------------------------

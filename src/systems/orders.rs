@@ -582,7 +582,8 @@ pub(crate) fn keep_orders(cfg: Res<GameConfig>, time: Res<Time>, mut inf: ResMut
     let tank = TankAt { pos: t.pos, heading: t.heading, half: cfg.tank.half_length_m, gun: t.turret_yaw };
     let now = battle.as_ref().map_or(time.elapsed_secs(), |b| b.t);
     let busy = cfg.infantry.form.busy_s;
-    formation::escort_upkeep(&mut inf, form.form, tank, now, time.delta_secs(), |s| battle.as_ref().is_some_and(|b| b.fighting(s, busy)), &cfg.infantry, &cfg.pathing);
+    let sniper = cfg.role.iter().position(|d| d.id == "sniper");
+    formation::escort_upkeep(&mut inf, form.form, tank, now, time.delta_secs(), |s| battle.as_ref().is_some_and(|b| b.fighting(s, busy)), |r| Some(r) == sniper, &cfg.infantry, &cfg.pathing);
 }
 
 /// Raiders within this of a squad count against it when it weighs falling back (js squadSense: 30 m).

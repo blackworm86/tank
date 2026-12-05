@@ -87,7 +87,7 @@ Le voci della tabella, una per una, dopo il lavoro sul ramo `claude/gap-ia-928e6
 | Guinzaglio del posto (`post_leash`) | fatto | `tactics.rs` |
 | Anticarro sul fianco dello scafo (`at_flank_ang`) | fatto | `tactics.rs` |
 | L'inchiodato striscia al riparo entro 4 s | fatto, per le due parti | `tactics.rs` |
-| Posto del cecchino (`sniperUpkeep`, `overwatchSpot`) | fatto, in combattimento o con un attacco; fuori dal combattimento segue la squadra, perché la marcia e la scorta del port lo muoverebbero insieme | `tactics.rs` |
+| Posto del cecchino (`sniperUpkeep`, `overwatchSpot`) | fatto anche fuori dal combattimento (seconda tornata): arrivato dove la squadra è stata mandata prende il suo posto in alto entro 10 m dal punto, su "Seguimi" entro 12 m dal punto 14 m dietro il carro; la scorta lo lascia stare come nel JS (`formation.js`), e la marcia, una volta arrivata, non lo rimanda al suo posto nel cuneo. In cammino marcia con la squadra | `tactics.rs`, `formation.rs` `escort_upkeep`; `tests/formation.rs`; `--ai`, `production/qa/evidence/gap-cecchino/` |
 | Raggruppamento della banda in rotta | fatto: difende il punto con guinzaglio da fortino, lo dice alla radio, se ha visto il nemico da poco torna subito a combattere | `combat.rs` |
 | Cadenza del pensiero delle bande | equivalente: la dottrina va ogni `doctrine.think_s`, ogni predone ogni 0,35-0,5 s | - |
 | Prono e strisciare nel disegno | resta: è del disegno dei soldati, non dell'IA | - |
