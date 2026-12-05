@@ -6197,11 +6197,60 @@ max = 20
 step = 0.5
 desc = "iteration 148: the rolling of the low ground (m; was fixed at 11)"
 
-["rules.world.drain_breach"]
+["rules.world.canal_bank_h"]
+type = "float"
+min = 0.3
+max = 2.0
+step = 0.1
+desc = "T3: a canal's walls' top over the water (m)"
+
+["rules.world.canal_berm"]
 type = "int"
-min = 1
+min = 0
 max = 8
 step = 1
+desc = "T3: the towpath along a canal, level with its walls (m)"
+
+["rules.world.canal_branches"]
+type = "int"
+min = 0
+max = 3
+step = 1
+desc = "T3: branches leaving the main canal square"
+
+["rules.world.canal_clear"]
+type = "int"
+min = 20
+max = 80
+step = 5
+desc = "T3: a branch canal runs at least this far to the side of the way (m)"
+
+["rules.world.canal_depth"]
+type = "float"
+min = 0.5
+max = 3.0
+step = 0.1
+desc = "T3: a canal's bed under its flat water (m)"
+
+["rules.world.canal_half"]
+type = "float"
+min = 1.5
+max = 6.0
+step = 0.5
+desc = "T3: a canal's half width (m)"
+
+["rules.world.canal_wall"]
+type = "float"
+min = 0.25
+max = 1.0
+step = 0.25
+desc = "T3: a canal's walls' thickness (m)"
+
+["rules.world.drain_breach"]
+type = "float"
+min = 0.5
+max = 8
+step = 0.5
 desc = "T1 phase 3: a deep hollow fills to this under its lip and a notch is cut through the lip (m)"
 
 ["rules.world.drain_eps"]
@@ -6220,7 +6269,7 @@ desc = "T1 phase 3: a hollow no deeper than this fills with earth to its lip (m)
 
 ["rules.world.drain_notch_side"]
 type = "float"
-min = 0.5
+min = 0.05
 max = 2.0
 step = 0.1
 desc = "T1 phase 3: the steepest a notch's sides climb (m a metre)"
@@ -8321,6 +8370,83 @@ type = "int"
 min = 1
 desc = "A7 (§10): raiders thinking in one step at most, the rest a step later"
 
+["rules.world.bank_run"]
+type = "int"
+min = 0
+max = 30
+step = 1
+desc = "T3: past this many metres of gentle bank the land rises as a valley's side"
+
+["rules.world.bank_side"]
+type = "float"
+min = 0.2
+max = 2.0
+step = 0.05
+desc = "T3: a valley's side past the bank rises at most this many metres a metre"
+
+["rules.world.bank_side_vary"]
+type = "float"
+min = 0.0
+max = 0.8
+step = 0.05
+desc = "T3: the share the fillet past the bank stretches either way along it"
+
+["rules.world.river_depth"]
+type = "float"
+min = 1.0
+max = 4.0
+step = 0.1
+desc = "T3: the river's depth in its middle (m)"
+
+["rules.world.river_floodplain"]
+type = "int"
+min = 0
+max = 20
+step = 1
+desc = "T3: the river's floodplain lies flat this wide (m)"
+
+["rules.world.river_floodplain_h"]
+type = "float"
+min = 0.1
+max = 1.5
+step = 0.05
+desc = "T3: the floodplain lies this far over the water (m)"
+
+["rules.world.river_ford_depth"]
+type = "float"
+min = 0.3
+max = 1.2
+step = 0.05
+desc = "a river's ford: its bed raised to this under the surface (m)"
+
+["rules.world.river_freeboard"]
+type = "float"
+min = 0.3
+max = 3.0
+step = 0.1
+desc = "T3: the river's surface lies at least this far under the lowest land beside its course (m)"
+
+["rules.world.river_half"]
+type = "float"
+min = 2.0
+max = 8.0
+step = 0.1
+desc = "T3: the river's channel, half its width (m)"
+
+["rules.world.river_shore"]
+type = "float"
+min = 0.5
+max = 8.0
+step = 0.5
+desc = "T3: a low shore climbs from the water's edge to the floodplain over this many metres"
+
+["rules.world.river_wide"]
+type = "float"
+min = 0.0
+max = 6.0
+step = 0.1
+desc = "T3: a wide river's channel, this much wider each side (m)"
+
 ["rules.world.stream_area"]
 type = "float"
 min = 100
@@ -8380,7 +8506,7 @@ desc = "a stream's surface lies this far under the land it runs through (m)"
 type = "float"
 min = 0.05
 max = 3
-desc = "a stream's banks rise this many metres a metre into the land"
+desc = "T3: the banks of streams and the river rise this many metres a metre into the land"
 
 ["rules.world.stream_site_clear"]
 type = "float"

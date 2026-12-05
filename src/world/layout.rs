@@ -83,6 +83,8 @@ pub fn plan(land: &mut Relief, b: &BuildCfg, seed: u32, sites_in: Vec<Site>, roa
     let first_wall = sites::first_wall(&mut p, &roads.main, sector.is_some_and(|s| s.fin));
     // the bridges before the layout's buildings, which keep off their ends
     let (bridges, bridge_roads) = super::bridges::build(&mut p);
+    // T3: the canals' walls, works of man, after the roads that cross them
+    kit::canal_walls(&mut p);
     let layout = spec.layout.as_ref().map_or("wild", |l| l.id.as_str());
     // phase 2: the lots outside the city, those under the sites' pads taken
     if b.lots_on > 0 && layout != "city" {

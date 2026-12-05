@@ -66,7 +66,154 @@ pub struct HydroCfg {
     pub river_bend_m: f64,
     /// ... once every this many metres along its course; 0 keeps the JS's bends (P1 test map).
     pub river_bend_len_m: f64,
+    /// T3: past `stream_bank_slope`'s gentle bank, this many metres out, the land rises as a valley's side ...
+    pub bank_run_m: f64,
+    /// ... at most this many metres a metre (terrain-rules.md T1.2's faces), on average ...
+    pub bank_side: f64,
+    /// ... its fillet's length swinging this share either way along the bank, so its top never runs parallel to the
+    /// water (the director's rule: nature curved).
+    pub bank_side_vary: f64,
+    /// T3 (phase 4): the river's channel, half its width, metres ...
+    pub river_half_m: f64,
+    /// ... and this much wider each side where it runs wide (the valley's) ...
+    pub river_wide_m: f64,
+    /// ... its depth under the surface in its middle, metres.
+    pub river_depth_m: f64,
+    /// T3: from the water's edge a low shore climbs `river_floodplain_h_m` over this many metres ...
+    pub river_shore_m: f64,
+    /// ... then the floodplain lies flat this wide, metres ...
+    pub river_floodplain_m: f64,
+    /// ... this far over the water, metres; then the bank rises at `stream_bank_slope` with a soft start.
+    pub river_floodplain_h_m: f64,
+    /// T3: the river's surface lies at least this far under the lowest land beside its course, metres, so the land is
+    /// cut to its profile and never dammed by a levee.
+    pub river_freeboard_m: f64,
+    /// The river's fords: its bed raised to this under the surface, metres.
+    pub river_ford_depth_m: f64,
+    /// T3: a canal's half width, metres ...
+    pub canal_half_m: f64,
+    /// ... its bed under its flat water, metres ...
+    pub canal_depth_m: f64,
+    /// ... its walls' top over the water, metres ...
+    pub canal_bank_h_m: f64,
+    /// ... their thickness, metres ...
+    pub canal_wall_m: f64,
+    /// ... and the towpath along it, level with them, metres.
+    pub canal_berm_m: f64,
+    /// The branches leaving the main canal square ...
+    pub canal_branches: u32,
+    /// ... at least this far to the side of the way, metres.
+    pub canal_clear_m: f64,
 }
+
+impl HydroCfg {
+    /// T3: how far the gentle bank stands over the water's surface `s` metres out from the water's edge. A low shore
+    /// climbs to the floodplain (the river's; a stream has none), the floodplain lies flat, then the bank rises at
+    /// `stream_bank_slope` with a soft start (smoothstep-like, no crease). [`HydroCfg::fit`] lays the land on it.
+    ///
+    /// ```
+    /// # use rustline::world::hydro::HydroCfg;
+    /// # let c: HydroCfg = toml::from_str(r#"
+    /// # stream_area_m2 = 1800.0
+    /// # streams_max = 4
+    /// # stream_min_m = 30.0
+    /// # stream_w_min_m = 1.2
+    /// # stream_w_max_m = 2.6
+    /// # stream_depth_min_m = 0.5
+    /// # stream_depth_max_m = 1.7
+    /// # stream_depth_vary = 0.5
+    /// # stream_bank_m = 0.7
+    /// # stream_bank_slope = 0.15
+    /// # stream_site_clear_m = 30.0
+    /// # stream_ford_len_m = 4.0
+    /// # stream_ford_max_m = 1.5
+    /// # stream_smooth = 4.0
+    /// # stream_meander_m = 4.0
+    /// # stream_meander_len_m = 30.0
+    /// # river_bend_m = 14.0
+    /// # river_bend_len_m = 220.0
+    /// # bank_run_m = 8.0
+    /// # bank_side = 0.6
+    /// # bank_side_vary = 0.45
+    /// # river_half_m = 4.2
+    /// # river_wide_m = 3.2
+    /// # river_depth_m = 2.6
+    /// # river_shore_m = 3.0
+    /// # river_floodplain_m = 6.0
+    /// # river_floodplain_h_m = 0.4
+    /// # river_freeboard_m = 0.8
+    /// # river_ford_depth_m = 0.7
+    /// # canal_half_m = 3.0
+    /// # canal_depth_m = 1.4
+    /// # canal_bank_h_m = 0.8
+    /// # canal_wall_m = 0.5
+    /// # canal_berm_m = 3.0
+    /// # canal_branches = 2
+    /// # canal_clear_m = 35.0
+    /// # "#).unwrap();
+    /// // the floodplain is flat; past it the bank never climbs faster than its slope
+    /// assert_eq!(c.bank(5.0, true), c.bank(8.0, true));
+    /// assert!(c.bank(14.0, true) - c.bank(13.0, true) <= 0.151);
+    /// ```
+    #[must_use]
+    pub fn bank(&self, s: f32, river: bool) -> f32 {
+        // x²/2r up to r, then straight on: a slope that starts softly
+        let soft = |x: f32, r: f32| if x <= 0.0 { 0.0 } else if x < r { x * x / (2.0 * r) } else { x - r / 2.0 };
+        let (shore, plain, lift) = if river {
+            (self.river_shore_m as f32, self.river_floodplain_m as f32, self.river_floodplain_h_m as f32)
+        } else {
+            (1.0, 0.0, 0.25)
+        };
+        let s = s.max(0.0);
+        let b = s - shore - plain;
+        lift * super::noise::smooth(0.0, f64::from(shore.max(0.01)), f64::from(s)) as f32 + self.stream_bank_slope as f32 * soft(b, 2.0)
+    }
+
+    /// T3: the height of natural ground `ground` standing `s` metres out from the edge of water at `level`: the lower
+    /// of itself and the gentle [`HydroCfg::bank`] for `bank_run_m` past the shore, then a smoothstep fillet back to
+    /// the ground itself, as long as the ground's height over the bank's end needs at `bank_side` (a fillet's steepest
+    /// is half again its mean), stretched by `wob` (1 + `bank_side_vary` times a noise in -1..1 along the bank). Its
+    /// width follows the ground and the noise, so the valley's sides follow the land, never a plane along the course.
+    #[must_use]
+    pub fn fit(&self, s: f32, river: bool, ground: f32, level: f32, wob: f32) -> f32 {
+        let p = level + self.bank(s, river);
+        let run = self.gentle_m(river);
+        if ground <= p || s <= run {
+            return ground.min(p);
+        }
+        let len = 1.5 * (ground - p) / self.side() * wob.max(0.1);
+        let t = super::noise::smooth(0.0, f64::from(len.max(0.01)), f64::from(s - run)) as f32;
+        p + (ground - p) * t
+    }
+
+    /// How far out from the water's edge the banks may reach to meet land `rise` metres over the water, metres.
+    #[must_use]
+    pub fn bank_reach(&self, rise: f32, river: bool) -> f32 {
+        self.gentle_m(river) + 1.0 + 1.5 * rise.max(0.0) / self.side() * (1.0 + self.bank_side_vary as f32)
+    }
+
+    /// The shore, the floodplain and the gentle bank, metres out from the water's edge.
+    fn gentle_m(&self, river: bool) -> f32 {
+        let (shore, plain) = if river { (self.river_shore_m as f32, self.river_floodplain_m as f32) } else { (1.0, 0.0) };
+        shore + plain + self.bank_run_m as f32
+    }
+
+    /// The fillet's mean slope back to the ground, metres a metre.
+    fn side(&self) -> f32 {
+        (self.bank_side as f32).max(self.stream_bank_slope as f32).max(0.05)
+    }
+
+    /// The fillet's stretch at map point (x, z): 1 + `bank_side_vary` times a noise in -1..1, in patches of
+    /// `BANK_WOB_M` metres.
+    #[must_use]
+    pub fn wob(&self, x: f64, z: f64) -> f32 {
+        let v = super::noise::vnoise(x / BANK_WOB_M, z / BANK_WOB_M, 613) * 2.0 - 1.0;
+        (1.0 + self.bank_side_vary * v) as f32
+    }
+}
+
+/// The size of the patches over which a bank's fillet stretches and shrinks, metres.
+const BANK_WOB_M: f64 = 14.0;
 
 /// A stream: its course, cells from the source down, and along it the water's surface, half width and depth.
 #[derive(Clone, Debug, PartialEq)]
@@ -335,11 +482,12 @@ pub fn carve(hf: &mut [f32], wt: &mut [f32], wriv: &mut [u8], n: usize, streams:
     let river = wriv.to_vec();
     let mut target = vec![f32::MAX; n * n];
     let mut surf = vec![f32::MIN; n * n];
-    let slope = (c.stream_bank_slope as f32).max(0.05);
+    let top = hf.iter().copied().fold(f32::MIN, f32::max);
     for s in streams {
         for (j, q) in s.line.iter().enumerate() {
             let (l, w, d) = (s.level[j], s.half_w[j], s.depth[j]);
-            let reach = (w + 2.0 / slope).ceil() as i32 + 1;
+            // T3: the banks reach as far as the land over the water needs at their slope, never a step at their edge
+            let reach = (w + c.bank_reach(top - l, false)).ceil() as i32 + 1;
             let p = [q[0].floor() as i32, q[1].floor() as i32];
             for dz in -reach..=reach {
                 for dx in -reach..=reach {
@@ -350,7 +498,7 @@ pub fn carve(hf: &mut [f32], wt: &mut [f32], wriv: &mut [u8], n: usize, streams:
                     let i = x as usize + n * z as usize;
                     // the distance from the course's smooth line, not from its cell: banks without the grid's steps
                     let r = (x as f32 + 0.5 - q[0]).hypot(z as f32 + 0.5 - q[1]);
-                    let h = if r <= w { l - d * (1.0 - 0.6 * (r / w.max(0.1)).powi(2)) } else { l + 0.25 + (r - w) * slope };
+                    let h = if r <= w { l - d * (1.0 - 0.6 * (r / w.max(0.1)).powi(2)) } else { c.fit(r - w, false, hf[i], l, c.wob(f64::from(x), f64::from(z))) };
                     target[i] = target[i].min(h);
                     if r <= w {
                         surf[i] = surf[i].max(l);
@@ -426,6 +574,24 @@ mod tests {
             stream_meander_len_m: 22.0,
             river_bend_m: 14.0,
             river_bend_len_m: 220.0,
+            bank_run_m: 8.0,
+            bank_side: 0.6,
+            bank_side_vary: 0.45,
+            river_half_m: 4.2,
+            river_wide_m: 3.2,
+            river_depth_m: 2.6,
+            river_shore_m: 3.0,
+            river_floodplain_m: 6.0,
+            river_floodplain_h_m: 0.4,
+            river_freeboard_m: 0.8,
+            river_ford_depth_m: 0.7,
+            canal_half_m: 3.0,
+            canal_depth_m: 1.4,
+            canal_bank_h_m: 0.8,
+            canal_wall_m: 0.5,
+            canal_berm_m: 3.0,
+            canal_branches: 2,
+            canal_clear_m: 35.0,
         };
         // Act
         let st = streams(&hf, n, &vec![false; n * n], &|_| None, &[], &c, 7);

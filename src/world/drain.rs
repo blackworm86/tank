@@ -8,7 +8,8 @@
 //! - a hollow no deeper than `drain_fill_max_m` fills with earth to its lip, with a fall of `drain_eps_m` a metre
 //!   toward the lip so the rain runs off it (Priority-Flood+ε);
 //! - a deeper one fills to `drain_breach_m` under its lip and a notch is cut through the lip along the flood's way out,
-//!   its sides as steep as `drain_notch_side`: a gap a stream has worn, not a lake of earth.
+//!   curved as a stream's course and its sides within the banks' roof (`drain_notch_side`, T3): a gap a stream has
+//!   worn, not a lake of earth and not a trench. Where the drop is more than the notch takes, the hollow fills higher.
 //!
 //! The roads, sites, pads and bridges come after and leave their own hollows to `basins` and their own phases (T8).
 
@@ -162,7 +163,7 @@ pub fn drain(land: &mut Relief, m: &MapCfg) -> DrainStats {
                     st.cells += 1;
                 }
             }
-            cut(land, &from, start, target, eps, m.drain_notch_side as f32, &mut st);
+            cut(land, &from, start, target, eps, m, &mut st);
             st.breached += 1;
         }
     }
@@ -179,29 +180,43 @@ pub fn drain(land: &mut Relief, m: &MapCfg) -> DrainStats {
     st
 }
 
-/// The notch: from `start` along the flood's way out, each cell lowered to `eps` a metre under the one before (no
-/// lower than it lies), until the ground falls away by itself; the cells beside it within its side's slope too.
-fn cut(land: &mut Relief, from: &[usize], start: usize, target: f32, eps: f32, side: f32, st: &mut DrainStats) {
+/// The notch (T3, as a stream's course): from `start` along the flood's way out until the ground falls away by itself,
+/// the course smoothed and swung into meanders as the streams' are ([`super::hydro::meander`]); its floor falls `eps` a
+/// metre from `target`, a metre wide each side, and its sides climb softly at `drain_notch_side` metres a metre, the
+/// banks' roof.
+fn cut(land: &mut Relief, from: &[usize], start: usize, target: f32, eps: f32, m: &MapCfg, st: &mut DrainStats) {
+    let (side, hc) = (m.drain_notch_side as f32, &m.hydro);
     let n = land.n as i32;
+    // the way out, and the floor along it
+    let mut raw: Vec<[f32; 2]> = Vec::new();
+    let mut floor: Vec<f32> = Vec::new();
     let mut cur = target;
-    let mut i = from[start];
-    let mut steps = 0;
-    while i != usize::MAX && steps < 4 * land.n {
-        steps += 1;
-        cur -= eps;
-        if land.hf[i] <= cur && land.wlake[i] == 0 && land.wriv[i] == 0 {
-            // past the lip and falling: the water finds its own way from here, unless the ground rises again
-            if land.hf[i] < cur - 0.5 {
-                break;
-            }
-            cur = land.hf[i];
+    let mut i = start;
+    while i != usize::MAX && raw.len() < 4 * land.n {
+        let (x, z) = ((i % land.n) as f32 + 0.5, (i / land.n) as f32 + 0.5);
+        let past = land.hf[i] < cur - 0.5 && !raw.is_empty();
+        cur = cur.min(land.hf[i].max(cur - eps * 1.5));
+        raw.push([x, z]);
+        floor.push(cur);
+        if past || land.wriv[i] != 0 || land.wlake[i] != 0 {
+            break; // the ground falls away by itself, or the water takes it
         }
-        let (x, z) = ((i % land.n) as i32, (i / land.n) as i32);
-        // the notch's floor and its sloping sides
-        let r = 4;
+        cur -= eps;
+        i = from[i];
+    }
+    if raw.len() < 2 {
+        return;
+    }
+    let line = super::hydro::meander(&raw, hc, land.ns + start as i32);
+    let side = side.max(0.05);
+    let soft = |x: f32| if x <= 0.0 { 0.0 } else if x < 2.0 { x * x / 4.0 } else { x - 1.0 };
+    for (q, f) in line.iter().zip(&floor) {
+        let rise = (target + 4.0 - f).max(0.0);
+        let r = (1.0 + 2.0 + rise / side).ceil() as i32;
+        let (px, pz) = (q[0].floor() as i32, q[1].floor() as i32);
         for dz in -r..=r {
             for dx in -r..=r {
-                let (xx, zz) = (x + dx, z + dz);
+                let (xx, zz) = (px + dx, pz + dz);
                 if xx < 0 || zz < 0 || xx >= n || zz >= n {
                     continue;
                 }
@@ -209,15 +224,14 @@ fn cut(land: &mut Relief, from: &[usize], start: usize, target: f32, eps: f32, s
                 if land.wriv[j] != 0 || land.wlake[j] != 0 {
                     continue;
                 }
-                let d = ((dx * dx + dz * dz) as f32).sqrt();
-                let top = cur + (d - 0.5).max(0.0) * side;
+                let d = (xx as f32 + 0.5 - q[0]).hypot(zz as f32 + 0.5 - q[1]);
+                let top = f + side * soft(d - 1.0);
                 if land.hf[j] > top {
                     land.hf[j] = top;
                     st.cells += 1;
                 }
             }
         }
-        i = from[i];
     }
 }
 
@@ -258,6 +272,7 @@ mod tests {
             ns: 1,
             wlake: vec![0; N * N],
             wall: vec![0.0; N * N],
+            canals: Vec::new(),
             spec: MapSpec::test(),
             frame: Frame::new(N, 0.0),
         }
@@ -293,12 +308,24 @@ mod tests {
         let m = no_ponds();
         let (fill, _) = flood(&land, 0.0);
         let lip = fill[24 + N * 24];
+        let before = land.hf.clone();
         // Act
         let s = drain(&mut land, &m);
         // Assert: opened, its middle no higher than drain_breach_m under the old lip, and everything drains
         assert_eq!(s.breached, 1);
         assert!(land.hf[24 + N * 24] <= lip - m.drain_breach_m as f32 + 0.1, "the middle {} under the lip {lip}", land.hf[24 + N * 24]);
         assert_eq!(closed(&land), 0);
+        // the notch's sides climb within the banks' roof (T3): between two cells it lowered, no steeper step
+        let cut: Vec<usize> = (0..N * N).filter(|&i| land.hf[i] < before[i] - 0.01).collect();
+        assert!(!cut.is_empty(), "a notch was cut");
+        for &i in &cut {
+            for j in [i + 1, i + N] {
+                if j < N * N && land.hf[j] < before[j] - 0.01 {
+                    let g = (land.hf[i] - land.hf[j]).abs();
+                    assert!(g <= m.drain_notch_side as f32 + 0.05, "a step of {g} m in the notch's side");
+                }
+            }
+        }
     }
 
     #[test]

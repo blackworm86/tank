@@ -143,6 +143,38 @@ pub struct Relief {
     pub spec: MapSpec,
     /// The map's frame: canonical space, the start and the exit.
     pub frame: Frame,
+    /// The canals (T3, a plain of canals): works of man, their walls built by the layout (`kit::canal_walls`).
+    pub canals: Vec<Canal>,
+}
+
+/// A canal (T3): a work of man, a straight run of flat water between walls; the network's runs meet at right angles.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Canal {
+    /// Its run's two ends, canonical metres (past the map's edge where it leaves the map).
+    pub a: [f64; 2],
+    /// See `a`.
+    pub b: [f64; 2],
+    /// Half its width, metres.
+    pub half_m: f64,
+    /// Its water's surface, metres (the same on every run of the network).
+    pub level: f32,
+    /// Its bed under the surface, metres.
+    pub depth_m: f64,
+    /// Its walls' top over the water, metres.
+    pub bank_h_m: f64,
+    /// Its walls' thickness, metres.
+    pub wall_m: f64,
+}
+
+impl Canal {
+    /// How far a canonical point lies from the run's middle line.
+    #[must_use]
+    pub fn dist(&self, cx: f64, cz: f64) -> f64 {
+        let (dx, dz) = (self.b[0] - self.a[0], self.b[1] - self.a[1]);
+        let l2 = (dx * dx + dz * dz).max(1e-9);
+        let t = (((cx - self.a[0]) * dx + (cz - self.a[1]) * dz) / l2).clamp(0.0, 1.0);
+        (cx - self.a[0] - t * dx).hypot(cz - self.a[1] - t * dz)
+    }
 }
 
 /// The map's frame (js/world.js `wgFrame`): the land is laid out in a canonical space where the start and the exit sit
@@ -181,6 +213,13 @@ impl Frame {
     /// A map cell's position in canonical space.
     pub fn canon(&self, x: usize, z: usize) -> [f64; 2] {
         let (dx, dz) = (x as f64 - self.c, z as f64 - self.c);
+        [self.c + dx * self.ca + dz * self.sa, self.c - dx * self.sa + dz * self.ca]
+    }
+
+    /// The canonical point of a map point (metres, not a cell's corner).
+    #[must_use]
+    pub fn canon_f(&self, x: f64, z: f64) -> [f64; 2] {
+        let (dx, dz) = (x - self.c, z - self.c);
         [self.c + dx * self.ca + dz * self.sa, self.c - dx * self.sa + dz * self.ca]
     }
 
@@ -307,6 +346,8 @@ fn build(base: &ReliefCfg, seed: u32, pick: Option<(&MapPick, &MapCfg)>) -> Reli
         spec.geo = GeoShape::new(&spec.geos, n, ns, frame.sc, frame.ec, m, &mut rng);
     }
     let shape = spec.shape;
+    // a game map's river is cut as a profile after the relief (T3, phase 4); the P1 test map keeps the JS's
+    let t3 = matches!(pick, Some((p, _)) if !p.is_test());
     let wall_k = |cx: f64, cz: f64| walls.as_ref().map_or(0.0, |w| shape.wall(cx, cz, n, ns, w));
     let (river, fords, mesa, canyon) = water_lines(cfg, &frame, ns, &mut rng);
     let wide = cfg.wide_river && !river.is_empty();
@@ -404,7 +445,7 @@ fn build(base: &ReliefCfg, seed: u32, pick: Option<(&MapPick, &MapCfg)>) -> Reli
             let i = x + n * z;
             let (mut wt_i, mut wriv_i, mut wlake_i) = (-1f32, 0u8, 0u8);
             let mut h = f64::from(hf_in[i]);
-            if !river.is_empty() {
+            if !river.is_empty() && !t3 {
                 let (dr, t) = dist_t(&river, cx, cz);
                 // the width breathes along the course
                 let wd = if wide { 3.2 } else { 0.0 } + (vnoise(t * 9.0, 2.5, ns + 81) - 0.5) * 2.2;
@@ -474,40 +515,6 @@ fn build(base: &ReliefCfg, seed: u32, pick: Option<(&MapPick, &MapCfg)>) -> Reli
     }
     drop(cells);
 
-    // 4b. the streams (map redesign, phase 1): where the rain runs off the land into the river, the lakes or off the
-    // map; the river's fords and the streams' shallow stretches are the crossings
-    let mut streams = Vec::new();
-    let mut crossings: Vec<super::hydro::Crossing> = fords
-        .iter()
-        .map(|f| {
-            let (x, z) = frame.real(f[0], f[1]);
-            super::hydro::Crossing { at: [x as f32 + 0.5, z as f32 + 0.5], depth_m: 0.7, stream: None, bridge: false }
-        })
-        .collect();
-    if let Some((p, m)) = pick
-        && !p.is_test()
-    {
-        // the map type (T2) sets how many streams drain the land
-        let mut hc = m.hydro.clone();
-        if let Some(k) = &spec.kind {
-            hc.streams_max = hc.streams_max.min(k.streams_max);
-        }
-        let h = &hc;
-        let outlet: Vec<bool> = (0..n * n).map(|i| wriv[i] != 0 || wlake[i] != 0).collect();
-        let site = |c: [f64; 2]| {
-            let (x, z) = frame.real(c[0], c[1]);
-            ([x as f64 + 0.5, z as f64 + 0.5], h.stream_site_clear_m)
-        };
-        let keep_off = [site(frame.sc), site(frame.ec)];
-        let wt_in = wt.clone();
-        let level = move |i: usize| (wt_in[i] >= 0.0).then_some(wt_in[i]);
-        streams = super::hydro::streams(&hf, n, &outlet, &level, &keep_off, h, ns);
-        super::hydro::carve(&mut hf, &mut wt, &mut wriv, n, &streams, h);
-        for (k, s) in streams.iter().enumerate() {
-            crossings.extend(s.crossings(k, h.stream_ford_len_m.ceil() as usize, h.stream_ford_max_m as f32));
-        }
-    }
-
     // 5. soft blurs: hills become ramps a tank can climb, while mesas and ridges stay cliffs; a river bed stays a bed.
     for _ in 0..cfg.terrain_smooth {
         let mut b = vec![0f32; n * n];
@@ -539,8 +546,216 @@ fn build(base: &ReliefCfg, seed: u32, pick: Option<(&MapPick, &MapCfg)>) -> Reli
     // 6. the high land settles on terrace_levels levels terrace_step apart (iterations 136 and 148 of the JS).
     let terrace_th = if cfg.terrace_on { terraces(cfg, &frame, ns, &mut hf, &wt, &wall) } else { Vec::new() };
 
+    // 7. the water (T1 phase 4, T3): on a game map the river is cut into the finished relief as a profile, the land
+    // the lower of itself and the profile, so it runs in from one edge and out by another through walls and terraces
+    if t3
+        && !river.is_empty()
+        && let Some((_, m)) = pick
+    {
+        river_t3(&mut hf, &mut wt, &mut wriv, &frame, &river, &fords, wide, (up, down), &m.hydro, ns);
+    }
+    // the canals of a plain of canals (T2, T3)
+    let canals = match pick {
+        Some((_, m)) if t3 && spec.kind.as_ref().is_some_and(|k| k.canals) => canals_t3(&mut hf, &mut wt, &mut wriv, &frame, &m.hydro, ns),
+        _ => Vec::new(),
+    };
+    let ford_depth = pick.map_or(0.7, |(_, m)| m.hydro.river_ford_depth_m as f32);
+    // 7b. the streams (map redesign, phase 1): where the rain runs off the land into the river, the lakes or off the
+    // map; the river's fords and the streams' shallow stretches are the crossings
+    let mut streams = Vec::new();
+    let mut crossings: Vec<super::hydro::Crossing> = fords
+        .iter()
+        .map(|f| {
+            let (x, z) = frame.real(f[0], f[1]);
+            super::hydro::Crossing { at: [x as f32 + 0.5, z as f32 + 0.5], depth_m: ford_depth, stream: None, bridge: false }
+        })
+        .collect();
+    if let Some((p, m)) = pick
+        && !p.is_test()
+    {
+        // the map type (T2) sets how many streams drain the land
+        let mut hc = m.hydro.clone();
+        if let Some(k) = &spec.kind {
+            hc.streams_max = hc.streams_max.min(k.streams_max);
+        }
+        let h = &hc;
+        let outlet: Vec<bool> = (0..n * n).map(|i| wriv[i] != 0 || wlake[i] != 0).collect();
+        let site = |c: [f64; 2]| {
+            let (x, z) = frame.real(c[0], c[1]);
+            ([x as f64 + 0.5, z as f64 + 0.5], h.stream_site_clear_m)
+        };
+        let keep_off = [site(frame.sc), site(frame.ec)];
+        let wt_in = wt.clone();
+        let level = move |i: usize| (wt_in[i] >= 0.0).then_some(wt_in[i]);
+        streams = super::hydro::streams(&hf, n, &outlet, &level, &keep_off, h, ns);
+        super::hydro::carve(&mut hf, &mut wt, &mut wriv, n, &streams, h);
+        for (k, s) in streams.iter().enumerate() {
+            crossings.extend(s.crossings(k, h.stream_ford_len_m.ceil() as usize, h.stream_ford_max_m as f32));
+        }
+    }
+
+
     let mesa = if cfg.mesa { mesa } else { Vec::new() };
-    Relief { n, hf, wt, wriv, river, fords, streams, crossings, lakes, mesa, terrace_th, ns, wlake, wall, spec, frame }
+    Relief { n, hf, wt, wriv, river, fords, streams, crossings, lakes, mesa, terrace_th, ns, wlake, wall, spec, frame, canals }
+}
+
+/// T3 (phase 4): the river as a profile cut into the finished relief (Génevaux et al. 2013). Its surface falls along
+/// its course from upstream, never higher than the JS's straight fall from `up` to `down` and never closer than
+/// `river_freeboard_m` under the lowest land beside its channel and floodplain, so it is cut in and never dammed. Across
+/// it: the channel `river_half_m` (plus `river_wide_m` where it runs wide) `river_depth_m` deep in its middle, then
+/// [`HydroCfg::bank`]: a low shore, the flat floodplain, a bank rising softly at the banks' slope, a valley's side. Each
+/// cell is the lower of the land and this. The fords raise the channel's bed to `river_ford_depth_m`.
+#[allow(clippy::too_many_arguments)]
+fn river_t3(hf: &mut [f32], wt: &mut [f32], wriv: &mut [u8], fr: &Frame, river: &Line, fords: &[[f64; 3]], wide: bool, (up, down): (f64, f64), h: &super::hydro::HydroCfg, ns: i32) {
+    let n = fr.n;
+    let nf = n as f64;
+    let len = river.len();
+    if len < 2 {
+        return;
+    }
+    let wd_at = |t: f64| if wide { h.river_wide_m } else { 0.0 } + (vnoise(t * 9.0, 2.5, ns + 81) - 0.5) * 2.2;
+    let inside = |cx: f64, cz: f64| {
+        let (dx, dz) = (cx - fr.c, cz - fr.c);
+        let (x, z) = (fr.c + dx * fr.ca - dz * fr.sa, fr.c + dx * fr.sa + dz * fr.ca);
+        (x >= 0.0 && z >= 0.0 && x < nf - 1.0 && z < nf - 1.0).then_some((x as usize, z as usize))
+    };
+    // the lowest land within the channel and its floodplain, point by point along the course (none off the map)
+    let g: Vec<f64> = river
+        .iter()
+        .map(|p| {
+            let reach = h.river_half_m + wd_at(p[2]) + h.river_shore_m + h.river_floodplain_m;
+            let r = reach.ceil() as i32;
+            let mut m = f64::INFINITY;
+            for dz in (-r..=r).step_by(2) {
+                for dx in (-r..=r).step_by(2) {
+                    if f64::from(dx * dx + dz * dz).sqrt() <= reach
+                        && let Some((x, z)) = inside(p[0] + f64::from(dx), p[1] + f64::from(dz))
+                    {
+                        m = m.min(f64::from(hf[x + n * z]));
+                    }
+                }
+            }
+            m
+        })
+        .collect();
+    // upstream is the higher end
+    let end = |a: usize, b: usize| {
+        let v: Vec<f64> = g[a..b].iter().copied().filter(|x| x.is_finite()).collect();
+        if v.is_empty() { 0.0 } else { v.iter().sum::<f64>() / v.len() as f64 }
+    };
+    let from_end = end(0, len * 3 / 10) < end(len * 7 / 10, len);
+    let order: Vec<usize> = if from_end { (0..len).rev().collect() } else { (0..len).collect() };
+    let mut level = vec![0f64; len];
+    let (mut low, mut prev) = (f64::INFINITY, f64::INFINITY);
+    for (k, &j) in order.iter().enumerate() {
+        low = low.min(g[j]);
+        let fall = up + (down - up) * k as f64 / (len - 1) as f64;
+        let l = fall.min(low - h.river_freeboard_m).min(prev);
+        level[j] = l;
+        prev = l;
+    }
+    let top = hf.iter().copied().fold(f32::MIN, f32::max);
+    let depth = h.river_depth_m + if wide { 0.4 } else { 0.0 };
+    // the metres along the course at each point, so a ford is a band across the channel, not a disc
+    let mut along = vec![0f64; len];
+    for k in 1..len {
+        along[k] = along[k - 1] + (river[k][0] - river[k - 1][0]).hypot(river[k][1] - river[k - 1][1]);
+    }
+    let along_t = |t: f64| {
+        let kf = t * (len - 1) as f64;
+        let k0 = (kf.floor() as usize).min(len - 1);
+        along[k0] + (along[(k0 + 1).min(len - 1)] - along[k0]) * (kf - k0 as f64)
+    };
+    let ford_at: Vec<f64> = fords.iter().map(|f| along_t(f[2])).collect();
+    let mut cells: Vec<(f32, f32, u8)> = (0..n * n).map(|i| (hf[i], wt[i], wriv[i])).collect();
+    super::par_rows(&mut cells, n, |z, row| {
+        for (x, out) in row.iter_mut().enumerate() {
+            let [cx, cz] = fr.canon(x, z);
+            let (dr, t) = dist_t(river, cx, cz);
+            let w = h.river_half_m + wd_at(t);
+            let kf = t * (len - 1) as f64;
+            let k0 = (kf.floor() as usize).min(len - 1);
+            let l = level[k0] + (level[(k0 + 1).min(len - 1)] - level[k0]) * (kf - k0 as f64);
+            if dr > w + f64::from(h.bank_reach(top - l as f32, true)) {
+                continue;
+            }
+            let ground = f64::from(out.0);
+            if dr < w {
+                let mut bed = l - depth * (1.0 - (dr / w).powi(2));
+                // a ford: a band across the channel, about 10 m along it, its edges ragged, shallow enough to drive
+                let s = along_t(t);
+                let ragged = (vnoise(dr * 0.6, s * 0.2, ns + 83) - 0.5) * 3.0;
+                if ford_at.iter().any(|&a| (s - a).abs() < 5.0 + ragged) {
+                    bed = bed.max(l - h.river_ford_depth_m);
+                }
+                out.0 = ground.min(bed) as f32;
+                out.1 = l as f32;
+                out.2 = 1;
+            } else {
+                out.0 = h.fit((dr - w) as f32, true, out.0, l as f32, h.wob(x as f64, z as f64));
+            }
+        }
+    });
+    for (i, &(a, b, c)) in cells.iter().enumerate() {
+        (hf[i], wt[i], wriv[i]) = (a, b, c);
+    }
+}
+
+/// T3 (phase 4): a plain's canals, works of man. A main canal crosses the way between a third and two thirds of it,
+/// square to it, from edge to edge; `canal_branches` branches leave it square, along the way, at least
+/// `canal_clear_m` to its side. The water is flat on the whole network, `canal_bank_h_m` under the lowest land along
+/// it; the bed `canal_depth_m` under it, flat; a towpath `canal_berm_m` wide level with the walls' top; then the land is
+/// cut back straight at 45 degrees. Every run is straight: the frame's turn sets its angle on the map.
+fn canals_t3(hf: &mut [f32], wt: &mut [f32], wriv: &mut [u8], fr: &Frame, h: &super::hydro::HydroCfg, ns: i32) -> Vec<Canal> {
+    let n = fr.n;
+    let nf = n as f64;
+    let r = |k: i32| super::noise::hash2(k, 7, ns + 401);
+    let (way, across) = ([FRAC_1_SQRT_2, FRAC_1_SQRT_2], [FRAC_1_SQRT_2, -FRAC_1_SQRT_2]);
+    let t = 0.35 + r(0) * 0.3;
+    let mid = [fr.sc[0] + (fr.ec[0] - fr.sc[0]) * t, fr.sc[1] + (fr.ec[1] - fr.sc[1]) * t];
+    let far = nf * 1.5;
+    let run = |o: [f64; 2], d: [f64; 2], a: f64, b: f64| ([o[0] + d[0] * a, o[1] + d[1] * a], [o[0] + d[0] * b, o[1] + d[1] * b]);
+    let mut runs = vec![run(mid, across, -far, far)];
+    for k in 0..h.canal_branches {
+        let side = if k % 2 == 0 { 1.0 } else { -1.0 };
+        let off = side * (h.canal_clear_m + r(10 + k as i32) * nf * 0.15);
+        let o = [mid[0] + across[0] * off, mid[1] + across[1] * off];
+        let dir = if r(20 + k as i32) < 0.5 { 1.0 } else { -1.0 };
+        runs.push(run(o, way, 0.0, dir * far));
+    }
+    let mk = |(a, b): ([f64; 2], [f64; 2])| Canal { a, b, half_m: h.canal_half_m, level: 0.0, depth_m: h.canal_depth_m, bank_h_m: h.canal_bank_h_m, wall_m: h.canal_wall_m };
+    let mut canals: Vec<Canal> = runs.into_iter().map(mk).collect();
+    // the water's level: under the lowest land along the network, on the map
+    let reach = h.canal_half_m + h.canal_berm_m;
+    let mut low = f32::INFINITY;
+    for (i, &g) in hf.iter().enumerate() {
+        let [cx, cz] = fr.canon(i % n, i / n);
+        if canals.iter().any(|c| c.dist(cx, cz) <= reach) {
+            low = low.min(g);
+        }
+    }
+    if !low.is_finite() {
+        return Vec::new();
+    }
+    let level = low - h.canal_bank_h_m as f32;
+    for c in &mut canals {
+        c.level = level;
+    }
+    let top = level + h.canal_bank_h_m as f32;
+    for i in 0..n * n {
+        let [cx, cz] = fr.canon(i % n, i / n);
+        let d = canals.iter().map(|c| c.dist(cx, cz)).fold(f64::INFINITY, f64::min);
+        if d < h.canal_half_m {
+            hf[i] = hf[i].min(level - h.canal_depth_m as f32);
+            wt[i] = level;
+            wriv[i] = 1;
+        } else if d < reach {
+            hf[i] = hf[i].min(top);
+        } else {
+            hf[i] = hf[i].min(top + (d - reach) as f32);
+        }
+    }
+    canals
 }
 
 /// How far the game's river keeps off the start and the exit, metres, where its straight course passes farther: a
@@ -1013,10 +1228,17 @@ mod tests {
         // the corners are all wall, the middle none
         assert!(land.wall[0] > 0.99 && land.wall[n * n - 1] > 0.99);
         assert_eq!(land.wall[n / 2 + n * (n / 2)], 0.0);
-        // the wall stands at least wall_height_m - 1 over the low ground (its level is one more terrace)
+        // the wall stands at least wall_height_m - 1 over the low ground (its level is one more terrace), at the corner
+        // farthest from the river, which cuts its way through the wall to come in and go out (T3)
         let dry: Vec<f32> = (0..n * n).filter(|&i| land.wall[i] == 0.0 && land.wt[i] < 0.0).map(|i| land.hf[i]).collect();
         let low = dry.iter().copied().fold(f32::INFINITY, f32::min);
-        assert!(land.hf[0] > low + 6.0, "corner {} over the low ground {low}", land.hf[0]);
+        let off = |x: usize, z: usize| {
+            let [cx, cz] = land.frame.canon(x, z);
+            dist_to(&land.river, cx, cz)
+        };
+        let (x, z) = [(0, 0), (n - 1, 0), (0, n - 1), (n - 1, n - 1)].into_iter().max_by(|a, b| off(a.0, a.1).total_cmp(&off(b.0, b.1))).unwrap();
+        let corner = land.hf[x + n * z];
+        assert!(corner > low + 6.0, "corner {corner} over the low ground {low}");
     }
 
     #[test]
@@ -1071,5 +1293,101 @@ mod tests {
         // the JS at 35266ce, the same picks and seed in its level test: walls 14.5 m over a floor of 9.8 m (the terraces
         // press the walls, which are most of the map's top 40 %, onto their levels)
         assert!(wall > floor + 3.5 && wall < floor + 8.0, "walls {wall} m over a floor of {floor} m");
+    }
+
+    /// A valley's river on a sector's size, with its walls and terraces.
+    fn valley_river(seed: u32) -> Relief {
+        let p = MapPick { biome: Some("forest".into()), size_m: Some(192), kind: Some("valley_river".into()), ..pick(Geo::River, Shape::Valley) };
+        generate_with(&cfg(), seed, &p, &map_cfg())
+    }
+
+    #[test]
+    fn the_river_enters_by_one_edge_and_leaves_by_another_never_rising() {
+        for seed in 1..5 {
+            // Act
+            let land = valley_river(seed);
+            let n = land.n;
+            // Assert (design/terrain-rules.md T3): its water touches two of the map's sides, or two ends of one
+            let wet = |x: usize, z: usize| land.wriv[x + n * z] != 0;
+            let sides = [(0..n).any(|k| wet(0, k)), (0..n).any(|k| wet(n - 1, k)), (0..n).any(|k| wet(k, 0)), (0..n).any(|k| wet(k, n - 1))];
+            assert!(sides.iter().filter(|s| **s).count() >= 2, "seed {seed}: the river touches the sides {sides:?}");
+            // its level along the course only falls, one way or the other
+            let lv: Vec<f32> = land
+                .river
+                .iter()
+                .filter_map(|p| {
+                    let (x, z) = land.frame.real(p[0], p[1]);
+                    let i = x + n * z;
+                    // real() keeps a cell inside the edge: the points off the map land away from their own
+                    let c = land.frame.canon(x, z);
+                    ((c[0] - p[0]).hypot(c[1] - p[1]) <= 1.0 && land.wriv[i] != 0).then_some(land.wt[i])
+                })
+                .collect();
+            assert!(lv.len() > n / 2, "seed {seed}: the course is on the map");
+            let down = lv.first() >= lv.last();
+            for w in lv.windows(2) {
+                let rise = if down { w[1] - w[0] } else { w[0] - w[1] };
+                assert!(rise <= 0.02, "seed {seed}: the water rises {rise} m along its course");
+            }
+        }
+    }
+
+    #[test]
+    fn the_rivers_banks_are_gentle_not_a_canyon() {
+        let h = map_cfg().hydro;
+        for seed in 1..5 {
+            // Arrange, act
+            let land = valley_river(seed);
+            let n = land.n;
+            // the dry cells within the bank's run of the river's water
+            let near = |i: usize| {
+                let (x, z) = ((i % n) as i64, (i / n) as i64);
+                let r = h.bank_run_m as i64;
+                (-r..=r).any(|dz| (-r..=r).any(|dx| {
+                    let (a, b) = (x + dx, z + dz);
+                    a >= 0 && b >= 0 && a < n as i64 && b < n as i64 && land.wriv[a as usize + n * b as usize] != 0 && (dx * dx + dz * dz) as f64 <= h.bank_run_m * h.bank_run_m
+                }))
+            };
+            let (mut pairs, mut steep) = (0usize, 0usize);
+            for z in 0..n - 1 {
+                for x in 0..n - 1 {
+                    let i = x + n * z;
+                    if land.wriv[i] != 0 || !near(i) {
+                        continue;
+                    }
+                    for j in [i + 1, i + n] {
+                        if land.wriv[j] == 0 {
+                            pairs += 1;
+                            steep += usize::from((land.hf[i] - land.hf[j]).abs() > 0.2 + 0.05);
+                        }
+                    }
+                }
+            }
+            // Assert (T3): the banks rise 10-20 % within their run; a few steps where a terrace or the valley's wall comes
+            // down to them
+            let share = steep as f64 / pairs.max(1) as f64;
+            assert!(pairs > 200 && share < BANK_STEEP_SHARE, "seed {seed}: {steep} of {pairs} bank steps over 20 %");
+        }
+    }
+
+    /// The share of steps steeper than 20 % allowed along the river's banks (terraces and valley walls that come down
+    /// to them).
+    const BANK_STEEP_SHARE: f64 = 0.05;
+
+    #[test]
+    fn a_plain_of_canals_has_straight_canals_of_still_water() {
+        let p = MapPick { biome: Some("forest".into()), size_m: Some(192), kind: Some("plain_canals".into()), ..pick(Geo::Plateau, Shape::Open) };
+        // Act
+        let land = generate_with(&cfg(), 4, &p, &map_cfg());
+        // Assert: a main canal across the way and its branches, straight by construction, and one level of water in all
+        assert!(land.canals.len() >= 2, "{} canals", land.canals.len());
+        assert!(land.river.is_empty(), "no river beside the canals");
+        let wet: Vec<usize> = (0..land.hf.len()).filter(|&i| land.wriv[i] != 0).collect();
+        assert!(wet.len() > 500, "{} canal cells", wet.len());
+        let level = land.canals[0].level;
+        for i in wet {
+            assert!((land.wt[i] - level).abs() < 1e-4, "cell {i}: water at {} not {level}", land.wt[i]);
+            assert!(land.hf[i] < land.wt[i], "cell {i}: the bed over the water");
+        }
     }
 }

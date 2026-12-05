@@ -427,6 +427,8 @@ pub fn run(land: &MapLand, q: &QualityCfg) -> Checks {
     c.drained = [land.drain.filled, land.drain.breached, land.drain.ponds];
     c.water = if !l.river.is_empty() {
         "fiume"
+    } else if !l.canals.is_empty() {
+        "canali"
     } else if !l.lakes.is_empty() {
         "laghi"
     } else if !l.streams.is_empty() {

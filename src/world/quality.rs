@@ -563,8 +563,20 @@ pub fn natural(land: &MapLand) -> Vec<bool> {
         let r = (b.len_m() / 2.0 + 20.0) as i32;
         off(cx - r, cz - r, cx + r + 1, cz + r + 1);
     }
+    // the canals are works (T3): straight, with their towpaths and the cut down to them
+    if !l.canals.is_empty() {
+        for (i, v) in nat.iter_mut().enumerate() {
+            let [cx, cz] = l.frame.canon(i % l.n, i / l.n);
+            if l.canals.iter().any(|c| c.dist(cx, cz) <= c.half_m + CANAL_WORKS_M) {
+                *v = false;
+            }
+        }
+    }
     nat
 }
+
+/// How far past a canal's water its works reach, metres: the towpath and the cut down to it.
+const CANAL_WORKS_M: f64 = 12.0;
 
 /// Metric 15: of the natural cells sloping more than `slope_min` (metres a metre), the share whose slope faces an axis within
 /// `axis_tol_deg`, and the share facing an axis or a diagonal. Ground made with no grid gives about `2 tol / 90` and
