@@ -10,6 +10,49 @@ Comments claiming "as in the JS" were not trusted; each behaviour was checked ag
 Status: **missing** (no Rust code path or nothing drawn), **partial** (exists but reduced), **different** (behaves
 or looks otherwise), **present**. Size: S = under a day, M = a few days, L = a week or more.
 
+## Closure (2026-12-05)
+
+Every row below was worked through on branch `claude/gap-carro-655a9f`. The sight is now drawn on the HUD as the JS's
+convergence sight (iteration 181): `src/presentation/reticle.rs`; the old 3D gizmo ring and line are gone. Evidence:
+`production/qa/evidence/carro-mirino-*.png` (`rustline --sight <folder>`), tests in `src/systems/gunnery.rs`,
+`src/systems/armour.rs`, `src/systems/heavy.rs`, `src/systems/loadout.rs`, `src/presentation/reticle.rs`,
+`src/presentation/camera.rs` and `tests/coax_auto.rs`.
+
+Side by side with the JS on the same kind of scene (the README's closing rule): `carro-mirino-confronto-brandeggio.png`
+(i181: cross, tether, traverse arc, ring with its reload arc), `-muro.png` (i141: the ring on the wall that stops the
+round), `-coassiale.png` (i181: the coax's dashed ring and heat), `-corazza.png` (i193: the faces, the plate and the
+odds). The scenes are not the same map: the JS shots are the prototype's own evidence at 35266ce.
+
+| # | Outcome |
+|---|---|
+| 1 | Done: the cream cross at the mouse (`reticle.rs` `cross`), the system pointer hidden on the field |
+| 2 | Done: screen-space ring with dark halo, `ring_w_px`, glow when ready, swell `snap` on coming on line, dashed when out of range |
+| 3 | Done: `gunnery::surface_hit` (js `surfaceHit`); the ring lies on the wall, roof or slope the round meets (`Sight::surface`) |
+| 4 | Done: reload arc round the ring, clockwise from its top (`ret_from`) |
+| 5 | Done: tether from the cross to the ring while the turret turns (`Tank::aim_want`) |
+| 6 | Done: traverse arc round the turret past `traverse_deg` |
+| 7, 8, 9, 11, 13, 15, 20, 27, 29, 30, 34, 35, 36, 39, 43, 44 | Present before; unchanged (13: now drawn on the HUD, red X at the surface) |
+| 10 | No change needed: in the JS `rr = sqrt(rng()) <= 1`, so `rr < 1.2` always holds; the Rust rule is the same |
+| 12 | Done: `LineOfFire::curved`, `gunnery::Path` (howitzer and salvo lob, beams straight); the arc dashed amber, red past the block, its top dotted. The grenade launcher now lobs as in the JS (`speed_k`, `g_k` applied by the loadout) |
+| 14 | Done: a straight round shows only the dashed red stretch past the block |
+| 16 | Done: the least range arc as the mouse nears it (lobbed rounds, the weapon's `min_range_m`); the loadout also applies each weapon's least range to the aim |
+| 17, 18, 19 | Done: coax held, its dashed ring on what it would hit (`Sight::coax`), the gun's ring dimmed, its heat arc, "INCEPPATA" and "MG fuori portata" |
+| 21 | Done: COAX_LOOK per level of the Coassiale (tracer every n, colour, flash) and reddening with heat. Not ported: the tracers' droop (`g`) and the spent cases, cosmetic |
+| 22 | Done: the gunner fires the coax alone at a man near the gun line from level 2 (`Battle::coax_target`, `coax_auto_level`, `coax_auto_deg` from data/), chevron over him. Command-mode auto fire does not apply: the Rust pause stops time |
+| 23 | Done: Shift held blocks the cannon and the coax (`read_controls`) |
+| 24 | Present: Shift marks exist for the salvo and the active systems (`active.rs`) |
+| 25 | Done: the sight hidden in the pause and with the order menu open; the cyan command arrow drawn instead. The "PIANIFICA · V" label waits for the V planning (ui-comandi row on V) |
+| 26 | Left to the commands stream: radio hold F is ui-comandi.md row 2 (the turret hold belongs to it) |
+| 28 | Done: heavy aim radius (`heavy_radius`: laser, howitzer, salvo, rail) and grey ring for the howitzer's "why" and the laser's lock |
+| 31 | Done: the flamethrower is a heavy kind (`heavy.rs` H5): reach to the first solid, cone, fuel and its HUD bar, burns men of both sides and suppresses them, fire on vehicles' plates, lights fires where it ends. Its look is simpler than js `napalmEmit` (flame puffs along the stream, no drops nor pools) |
+| 32 | Done for the gun's rounds: a Horde vehicle under the ring (or across a flat round's line) shows its four faces, the lit one, plate, effective mm and the odds (`armour::odds`, js `armourOdds`). A heavy weapon shows none yet |
+| 33 | Done: the ring's swell; the sounds were there |
+| 37 | Done: the F1 line "Maiusc tenuto + click: segna bersagli (destro toglie)" |
+| 38 | Done: the two radio tips (first move, first shot), `systems::Tutorial` |
+| 40, 41 | Kept by decision: the scaled speeds and the camera pitches are documented choices (config/game.toml, spike.toml); for the playtest |
+| 42 | Done: the camera looks `ahead_m` (4 m) ahead close in, none zoomed out |
+| 45 | Not a JS feature |
+
 ## Table
 
 | # | Feature | JS source (file:function, line) | Rust status | Rust evidence | Player-visible effect | Size |

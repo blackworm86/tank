@@ -1,16 +1,11 @@
 //! The tank on screen: the keys and the mouse into [`PlayerControls`], the model (boxes and cylinders until the Blender
-//! model, P6+), the shells, the blasts' flashes, and the gunner's sight: the line of fire, pale where it is clear and
-//! red past the first obstacle with an X there, and the aim ellipse whose colour says reloading, blocked, on target or
-//! still turning (js/view.js @2d9cd4d). The numbers are `[tank_model]` of config/game.toml.
+//! model, P6+), the shells and the blasts' flashes. The gunner's sight is drawn on the HUD (src/presentation/reticle.rs).
+//! The numbers are `[tank_model]` of config/game.toml.
 //!
 //! The automatic runs (`--smoke`, `--shot`) have no player: [`script_controls`] aims ahead of the tank and holds the
 //! trigger, so they draw and measure the shots too.
 
-use bevy::{
-    gizmos::config::{GizmoConfigGroup, GizmoConfigStore},
-    prelude::*,
-    window::PrimaryWindow,
-};
+use bevy::{prelude::*, window::PrimaryWindow};
 use serde::Deserialize;
 
 use crate::{
@@ -18,7 +13,7 @@ use crate::{
     core::RunMode,
     systems::{
         PlayerControls, TankPrev,
-        gunnery::{Gun, Shell, Sight},
+        gunnery::{Gun, Shell},
         tank::Tank,
     },
     world::{VoxelMap, damage::ray_hit},
@@ -61,19 +56,21 @@ pub struct TankModelCfg {
     /// A shell in flight: radius and colour (emissive).
     pub shell_radius_m: f32,
     pub shell_color: u32,
-    /// The line of fire: clear and blocked colours; the X's half size (m); how far over the ground the ellipse sits.
-    pub line_color: u32,
-    pub blocked_color: u32,
-    pub cross_m: f32,
-    pub ring_lift_m: f32,
-    /// The aim ellipse: its smallest radius (m) and its colours (reloading or out of range, blocked, on target,
-    /// turning); the centre dot's radius.
+    /// The sight (js hud.js `drawReticle`, iteration 181): the scatter ring's least radius (m); the cross's clear
+    /// centre and arms (px); the ring's line (px); the reload arc's gap out of the ring (m); how much the ring swells
+    /// as the gun comes on line and how fast it settles (s); the tether; the swing past which the traverse arc shows
+    /// (degrees) and its radius (m); the gun's ring while the coax is held (opacity).
     pub ring_min_m: f32,
-    pub ring_wait_color: u32,
-    pub ring_blocked_color: u32,
-    pub ring_ready_color: u32,
-    pub ring_turning_color: u32,
-    pub dot_m: f32,
+    pub cross_gap_px: f32,
+    pub cross_len_px: f32,
+    pub ring_w_px: f32,
+    pub reload_pad_m: f32,
+    pub snap: f32,
+    pub snap_s: f32,
+    pub tether: bool,
+    pub traverse_deg: f32,
+    pub traverse_r_m: f32,
+    pub coax_dim: f32,
     /// Farthest the mouse's ray looks for the ground, metres.
     pub pick_max_m: f32,
 }
@@ -84,18 +81,8 @@ pub fn rgb(hex: u32) -> Color {
     Color::srgb_u8((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
 }
 
-/// Gizmos drawn over everything: the line of fire past its block and the X (js/view.js gunRed, depthTest off).
-#[derive(Default, Reflect, GizmoConfigGroup)]
-pub struct SightOnTop;
-
-/// Startup: the on-top gizmos draw in front of the voxels.
-pub fn configure_gizmos(mut store: ResMut<GizmoConfigStore>) {
-    let (cfg, _) = store.config_mut::<SightOnTop>();
-    cfg.depth_bias = -1.0;
-}
-
 /// Keys and mouse into the controls: W/S, A/D, Caps Lock the pace, the left button the trigger, Tab the round, the
-/// right button the coax and Enter to leave by the exit (outside the tactical pause, where the right button gives
+/// right button the coax (neither while Shift is held, the multi-target aim) and Enter to leave by the exit (outside the tactical pause, where the right button gives
 /// orders), and the point under the mouse, found by marching the camera's ray through the voxels (js/view.js
 /// pickWorld).
 #[allow(clippy::too_many_arguments)]
@@ -114,7 +101,9 @@ pub fn read_controls(
     if !matches!(*mode, RunMode::Play) {
         return;
     }
-    c.coax = !vt.is_paused() && buttons.pressed(MouseButton::Right);
+    // Shift held is the multi-target aim: the cannon and the coax keep still (js tank.js `shiftHeld`)
+    let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    c.coax = !vt.is_paused() && !shift && buttons.pressed(MouseButton::Right);
     if !vt.is_paused() && keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]) {
         c.leaves += 1;
     }
@@ -128,7 +117,7 @@ pub fn read_controls(
         c.cycles += 1;
     }
     let (Ok(window), Ok((camera, at))) = (windows.single(), cams.single()) else {
-        c.trigger = buttons.pressed(MouseButton::Left);
+        c.trigger = !shift && buttons.pressed(MouseButton::Left);
         return;
     };
     // A left click on the tank formation's button over the cards (hud.rs) is the button's, not the gun's, till the
@@ -140,7 +129,7 @@ pub fn read_controls(
     if !buttons.pressed(MouseButton::Left) {
         *block = false;
     }
-    c.trigger = buttons.pressed(MouseButton::Left) && !*block;
+    c.trigger = !shift && buttons.pressed(MouseButton::Left) && !*block;
     let Some(cursor) = window.cursor_position() else { return };
     let Ok(ray) = camera.viewport_to_world(at, cursor) else { return };
     let vm = map.voxel_m;
@@ -283,45 +272,6 @@ pub fn pose_tank_model(
     for (mut tr, rest) in &mut barrel {
         tr.translation.z = rest.0 - g.recoil * cfg.gun.recoil_m;
     }
-}
-
-/// The line of fire and the aim ellipse.
-pub fn draw_sight(
-    cfg: Res<GameConfig>,
-    tanks: Query<(&Tank, &Gun, &Sight)>,
-    mut gizmos: Gizmos,
-    mut on_top: Gizmos<SightOnTop>,
-) {
-    let Ok((tank, gun, sight)) = tanks.single() else { return };
-    let Some(aim) = sight.aim else { return };
-    let m = &cfg.tank_model;
-    let pts = &sight.line.pts;
-    let end = pts.len() - 1;
-    let block = sight.line.obstructed();
-    let b = block.unwrap_or(end);
-    gizmos.linestrip(pts[..=b].iter().copied(), rgb(m.line_color));
-    if block.is_some() {
-        on_top.linestrip(pts[b..].iter().copied(), rgb(m.blocked_color));
-        let c = pts[b];
-        let d = m.cross_m;
-        on_top.line(c + Vec3::new(-d, 0.0, -d), c + Vec3::new(d, 0.0, d), rgb(m.blocked_color));
-        on_top.line(c + Vec3::new(-d, 0.0, d), c + Vec3::new(d, 0.0, -d), rgb(m.blocked_color));
-    }
-    let color = if gun.reload > 0.0 || aim.out_of_range {
-        m.ring_wait_color
-    } else if block.is_some() {
-        m.ring_blocked_color
-    } else if tank.aligned {
-        m.ring_ready_color
-    } else {
-        m.ring_turning_color
-    };
-    let r = (gun.spread * aim.dist).max(m.ring_min_m);
-    let k = cfg.gun.spread_long.sqrt();
-    let flat = Quat::from_rotation_y(tank.turret_yaw) * Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
-    let at = aim.p + Vec3::Y * m.ring_lift_m;
-    gizmos.ellipse(Isometry3d::new(at, flat), Vec2::new(r / k, r * k), rgb(color)).resolution(48);
-    gizmos.circle(Isometry3d::new(at, flat), m.dot_m, rgb(color));
 }
 
 /// Marks a shell's drawn ball.

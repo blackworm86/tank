@@ -83,6 +83,13 @@ pub struct GunCfg {
     pub line_points: usize,
     pub line_clear_m: f32,
     pub line_tail_drop_m: f32,
+    /// A round falling faster than this (m/s²) is lobbed: the sight draws its arc (js lineOfFire `curved`: the
+    /// factory shell's gravity times 1.5).
+    pub curved_g_m_s2: f32,
+    /// The coax's muzzle this far ahead of the hull's centre along the turret (js `tankMuzzle(tk, 2.2)`); its line
+    /// ends this far over the point, at a man's chest (js lineOfFire, a bullet's `a.y + 0.6`).
+    pub coax_muzzle_m: f32,
+    pub bullet_lift_m: f32,
 }
 
 /// Where the gun points, along the turret at the mouse's distance.
@@ -103,6 +110,106 @@ pub struct LineOfFire {
     pub pts: Vec<Vec3>,
     /// The first point inside the ground (the line is red from there), or `None` for a clear line.
     pub block: Option<usize>,
+    /// A lobbed round: the sight draws its arc and its top (js lineOfFire `curved`).
+    pub curved: bool,
+}
+
+/// How a round flies to the aim point, for its line of fire (js lineOfFire: a shell, the howitzer's and the salvo's
+/// lob, a beam or a bullet in a straight line).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Path {
+    /// The gun's shell, at `[gun]`'s speed and gravity.
+    #[default]
+    Shell,
+    /// A lobbed round: its gravity (m/s²) and flight time (s).
+    Lob { g: f32, t: f32 },
+    /// A beam or a bullet: straight, from the muzzle to a man's chest over the point.
+    Straight,
+}
+
+/// Where a round meets what it hits and which way that surface faces (js/view.js `surfaceHit`, iteration 139): the
+/// point, the surface's normal toward the side the round comes from, and the round's direction.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Surface {
+    /// The point, metres.
+    pub c: Vec3,
+    /// The surface's normal: up for the ground and roofs, sideways for a wall, between for a slope.
+    pub n: Vec3,
+    /// The round's direction as it meets it.
+    pub u: Vec3,
+}
+
+impl Surface {
+    /// Level ground at `c`, the shot along the bearing `yaw`.
+    pub fn level(c: Vec3, yaw: f32) -> Self {
+        Self { c, n: Vec3::Y, u: Vec3::new(yaw.sin(), 0.0, yaw.cos()) }
+    }
+
+    /// The two axes of an ellipse lying on the surface (js view.js `surfAxes`): along the shot as it meets it, and
+    /// across. Head-on into a wall the range error lands up or down it.
+    pub fn axes(&self) -> (Vec3, Vec3) {
+        let n = self.n;
+        let mut ax = self.u - n * self.u.dot(n);
+        if ax.length_squared() < 0.04 {
+            ax = Vec3::Y - n * n.y;
+        }
+        if ax.length_squared() < 1e-4 {
+            ax = Vec3::X;
+        }
+        let ax = ax.normalize();
+        (ax, n.cross(ax).normalize_or_zero())
+    }
+
+    /// `n + 1` points of an ellipse on the surface (js `surfScreen` before the projection): half-axes `ra` along the
+    /// shot and `rb` across, lifted `lift` off it, from angle `a0` round to `a1` in the ellipse's own frame.
+    pub fn ellipse(&self, ra: f32, rb: f32, lift: f32, n: usize, a0: f32, a1: f32) -> impl Iterator<Item = Vec3> + '_ {
+        let (ax, ay) = self.axes();
+        let n = n.max(1);
+        (0..=n).map(move |i| {
+            let t = a0 + (a1 - a0) * i as f32 / n as f32;
+            self.c + ax * (t.cos() * ra) + ay * (t.sin() * rb) + self.n * lift
+        })
+    }
+}
+
+/// The surface a round meets going from `p` (in the open) toward `q` (in or past the obstacle): the first solid point
+/// and its normal, read off which of the six neighbours round the contact are solid (js view.js `surfaceHit`).
+pub fn surface_hit(map: &VoxelMap, p: Vec3, q: Vec3) -> Surface {
+    let d = q - p;
+    let len = d.length().max(1e-3);
+    let u = d / len;
+    let vm = map.voxel_m;
+    let water = map.ids.water;
+    let c = crate::world::damage::ray_hit(&map.world, p / vm, u, (len + 1.5) / vm, |m| m != 0 && m != water).map_or(q, |(_, at)| at * vm);
+    let (e, b) = (0.3, c - u * 0.05);
+    let mut n = Vec3::ZERO;
+    for a in [Vec3::X, Vec3::NEG_X, Vec3::Y, Vec3::NEG_Y, Vec3::Z, Vec3::NEG_Z] {
+        if blocks_line(map, b + a * e) {
+            n -= a;
+        }
+    }
+    let mut n = if n.length() < 0.5 { -u } else { n.normalize() };
+    if n.dot(u) > 0.0 {
+        n = -n;
+    }
+    if n.y > 0.8 {
+        n = Vec3::Y;
+    }
+    Surface { c, n, u }
+}
+
+/// Where the coax would hit (js tank.js `state.aimS`, `state.fireLine2`): on the gun's bearing as far as its range,
+/// its straight line and the surface it meets.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CoaxSight {
+    /// The point, metres.
+    pub p: Vec3,
+    /// The gun's point is past the coax's range (js `short`: "MG fuori portata").
+    pub short: bool,
+    /// The coax's straight line.
+    pub line: LineOfFire,
+    /// What it meets: the first thing in the way, or the point.
+    pub surface: Surface,
 }
 
 impl LineOfFire {
@@ -113,11 +220,15 @@ impl LineOfFire {
     }
 }
 
-/// What the gunner sees: the aim point and the line of fire.
+/// What the gunner sees: the aim point, the line of fire, the surface the round meets and the coax's own sight.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct Sight {
     pub aim: Option<AimPoint>,
     pub line: LineOfFire,
+    /// Where the round meets: the first thing in the way, or the surface at the aim point (js view.js `state.ret.S`).
+    pub surface: Option<Surface>,
+    /// The coax's sight, while there is an aim.
+    pub coax: Option<CoaxSight>,
 }
 
 /// The gun's state.
@@ -210,12 +321,27 @@ pub fn line_of_fire(cfg: &GunCfg, map: &VoxelMap, tank: &Tank, to: Vec3) -> Line
 /// [`line_of_fire`] written into `out`, reusing its points' buffer: what the fixed step calls, allocating nothing
 /// once the buffer has grown.
 pub fn line_of_fire_into(cfg: &GunCfg, map: &VoxelMap, tank: &Tank, to: Vec3, out: &mut LineOfFire) {
-    let m = muzzle(cfg, tank);
-    let (v, t_all) = launch_velocity(cfg, m, to);
+    path_into(cfg, map, tank, muzzle(cfg, tank), to, Path::Shell, out);
+}
+
+/// The coax's muzzle (js `tankMuzzle(tk, 2.2)` without a model).
+pub fn coax_muzzle(cfg: &GunCfg, tank: &Tank) -> Vec3 {
+    let off = cfg.coax_muzzle_m;
+    Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + cfg.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off)
+}
+
+/// The line of fire from `m` to `to` for a round flying `path` (js lineOfFire), into `out`.
+pub fn path_into(cfg: &GunCfg, map: &VoxelMap, tank: &Tank, m: Vec3, to: Vec3, path: Path, out: &mut LineOfFire) {
+    let (g, t_all, to) = match path {
+        Path::Shell => (cfg.shell_gravity, launch_velocity(cfg, m, to).1, to),
+        Path::Lob { g, t } => (g, t.max(0.05), to),
+        Path::Straight => (0.0, 1.0, to + Vec3::Y * cfg.bullet_lift_m),
+    };
+    let v = Vec3::new(0.0, (to.y - m.y + 0.5 * g * t_all * t_all) / t_all, 0.0);
     let n = cfg.line_points.max(2);
-    let g = cfg.shell_gravity;
     out.pts.clear();
     out.block = None;
+    out.curved = g > 0.0 && (matches!(path, Path::Lob { .. }) || g > cfg.curved_g_m_s2);
     for k in 0..=n {
         let f = k as f32 / n as f32;
         let t = t_all * f;
@@ -274,8 +400,17 @@ impl Gun {
     /// The aim point and the line of fire for a mouse on the ground at `mouse` (metres), written into `out`; the drawn
     /// gun's elevation follows the line. No aim without a mouse point.
     pub fn sight(&mut self, cfg: &GunCfg, map: &VoxelMap, tank: &Tank, mouse: Option<Vec3>, dt: f32, out: &mut Sight) {
+        self.sight_path(cfg, map, tank, mouse, dt, Path::Shell, None, out);
+    }
+
+    /// [`Gun::sight`] for a round flying `path`, with the coax's sight out to `coax_range` metres (js tank.js
+    /// `updateTank`: `state.aimP`, `fireLine`, `aimS`, `fireLine2`), and the surfaces each meets (js view.js).
+    #[allow(clippy::too_many_arguments)]
+    pub fn sight_path(&mut self, cfg: &GunCfg, map: &VoxelMap, tank: &Tank, mouse: Option<Vec3>, dt: f32, path: Path, coax_range: Option<f32>, out: &mut Sight) {
         let Some(m) = mouse else {
             out.aim = None;
+            out.surface = None;
+            out.coax = None;
             return;
         };
         let raw = (m.xz() - tank.pos).length();
@@ -284,11 +419,33 @@ impl Gun {
         let ay = if tank.aligned && (raw - d).abs() < 0.5 { m.y } else { map.height_at(ax, az) };
         let out_of_range = raw > cfg.range_m + 0.5 || raw < cfg.min_range_m - 0.5;
         let aim = AimPoint { p: Vec3::new(ax, ay, az), dist: d, out_of_range };
-        line_of_fire_into(cfg, map, tank, aim.p, &mut out.line);
+        path_into(cfg, map, tank, muzzle(cfg, tank), aim.p, path, &mut out.line);
         let (a, b) = (out.line.pts[0], out.line.pts[1]);
         let el = (b.y - a.y).atan2((b - a).xz().length());
         self.elev = turn_toward(self.elev, el, cfg.elev_deg_s.to_radians() * dt);
         out.aim = Some(aim);
+        // the round lies on what it meets: the first thing in the way, or the surface at the point (js view.js
+        // iteration 141); a straight round's line ends over the point, so its surface is read toward the point
+        let pts = &out.line.pts;
+        let last = pts.len() - 1;
+        let bi = out.line.block.filter(|&b| b >= 1).unwrap_or(last);
+        let to = if bi == last && matches!(path, Path::Straight) { aim.p } else { pts[bi] };
+        out.surface = Some(surface_hit(map, pts[bi - 1], to + (to - pts[bi - 1]).normalize_or_zero() * 0.05));
+        // the coax: the same bearing, as far as its range, a straight line
+        let coax = out.coax.take();
+        out.coax = coax_range.map(|range| {
+            let d2 = d.min(range);
+            let (bx, bz) = (tank.pos.x + tank.turret_yaw.sin() * d2, tank.pos.y + tank.turret_yaw.cos() * d2);
+            let p = Vec3::new(bx, if d2 < d { map.height_at(bx, bz) } else { ay }, bz);
+            let mut line = coax.map(|c| c.line).unwrap_or_default();
+            path_into(cfg, map, tank, coax_muzzle(cfg, tank), p, Path::Straight, &mut line);
+            let n = line.pts.len() - 1;
+            let surface = match line.block.filter(|&b| b >= 1 && b < n) {
+                Some(b) => surface_hit(map, line.pts[b - 1], line.pts[b]),
+                None => Surface { c: p, ..surface_hit(map, line.pts[n - 1], p + (p - line.pts[n - 1]).normalize_or_zero() * 0.05) },
+            };
+            CoaxSight { p, short: d > range, line, surface }
+        });
     }
 
     /// Tab: the next kind of round that has any left; the crew needs `cycle_reload_s` to change it.
@@ -464,6 +621,82 @@ mod tests {
         let b = past.obstructed().expect("the ridge stands in the way");
         let p = past.pts[b];
         assert!((39.5..42.5).contains(&p.z), "blocked at the ridge: {p:?}");
+    }
+
+    #[test]
+    fn the_impact_climbs_onto_the_wall_that_stops_the_round() {
+        // Arrange: the ridge (a 2 m rock wall at z 40-42) between the tank and a mouse 30 m south of it.
+        let (cfg, m, mut t) = setup();
+        t.aligned = true;
+        let mut gun = Gun::new(&cfg.gun, &cfg.shell, 7);
+        let mut s = Sight::default();
+        // Act
+        gun.sight(&cfg.gun, &m, &t, Some(Vec3::new(32.0, 4.0, 55.0)), 1.0 / 60.0, &mut s);
+        // Assert: the surface is the wall's face, facing the tank (js view.js surfaceHit, iteration 141).
+        let w = s.surface.expect("a surface");
+        assert!((39.5..40.6).contains(&w.c.z), "on the wall's face: {:?}", w.c);
+        assert!(w.c.y > 4.0, "up the wall, not on the ground past it: {:?}", w.c);
+        assert!(w.n.z < -0.7, "the face looks back at the tank: {:?}", w.n);
+        // A mouse on open ground: the surface is the ground at the point, level.
+        gun.sight(&cfg.gun, &m, &t, Some(Vec3::new(32.0, 4.0, 32.0)), 1.0 / 60.0, &mut s);
+        let g = s.surface.unwrap();
+        assert_eq!(g.n, Vec3::Y);
+        assert!((g.c.z - 32.0).abs() < 1.0 && (g.c.y - 4.0).abs() < 0.3, "at the point: {:?}", g.c);
+    }
+
+    #[test]
+    fn an_ellipse_on_a_wall_stands_up_its_long_axis_up_the_wall() {
+        // Arrange: a wall facing -z, the round coming straight at it along +z.
+        let s = Surface { c: Vec3::new(0.0, 5.0, 0.0), n: Vec3::NEG_Z, u: Vec3::Z };
+        // Act
+        let (ax, ay) = s.axes();
+        let pts: Vec<Vec3> = s.ellipse(2.0, 1.0, 0.0, 8, 0.0, std::f32::consts::TAU).collect();
+        // Assert: head-on, the range error lands up the wall; every point lies in the wall's plane.
+        assert!(ax.y.abs() > 0.99, "along: {ax:?}");
+        assert!(ay.x.abs() > 0.99, "across: {ay:?}");
+        assert!(pts.iter().all(|p| p.z.abs() < 1e-5));
+        assert!((pts[0].y - 7.0).abs() < 1e-4 || (pts[0].y - 3.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn a_lob_is_curved_a_shell_and_a_beam_are_not() {
+        // Arrange
+        let (cfg, m, mut t) = setup();
+        t.aligned = true;
+        let to = Vec3::new(32.0, 4.0, 35.0);
+        let mut l = LineOfFire::default();
+        // Act, assert: the howitzer's lob is curved and rises well over the line; the factory shell and a beam are not.
+        path_into(&cfg.gun, &m, &t, muzzle(&cfg.gun, &t), to, Path::Lob { g: 30.0, t: 3.0 }, &mut l);
+        assert!(l.curved);
+        assert!(l.pts.iter().any(|p| p.y > 20.0), "a high arc");
+        path_into(&cfg.gun, &m, &t, muzzle(&cfg.gun, &t), to, Path::Shell, &mut l);
+        assert!(!l.curved);
+        path_into(&cfg.gun, &m, &t, muzzle(&cfg.gun, &t), to, Path::Straight, &mut l);
+        assert!(!l.curved);
+        assert!((l.pts.last().unwrap().y - (to.y + cfg.gun.bullet_lift_m)).abs() < 1e-4, "a beam ends at a man's chest");
+        // A gun whose round falls faster than curved_g (the grenade launcher's) is lobbed too.
+        let mut gl = cfg.gun.clone();
+        gl.shell_gravity = cfg.gun.curved_g_m_s2 * 2.0;
+        path_into(&gl, &m, &t, muzzle(&gl, &t), to, Path::Shell, &mut l);
+        assert!(l.curved);
+    }
+
+    #[test]
+    fn the_coax_sight_stops_at_its_range_and_says_so() {
+        // Arrange: the coax reaches 10 m, the mouse is 12 m ahead.
+        let (cfg, m, mut t) = setup();
+        t.aligned = true;
+        let mut gun = Gun::new(&cfg.gun, &cfg.shell, 7);
+        let mut s = Sight::default();
+        // Act
+        gun.sight_path(&cfg.gun, &m, &t, Some(Vec3::new(32.0, 4.0, 32.0)), 1.0 / 60.0, Path::Shell, Some(10.0), &mut s);
+        // Assert: on the gun's bearing at 10 m, short of the point (js `aimS.short`: "MG fuori portata").
+        let c = s.coax.as_ref().expect("the coax's sight");
+        assert!(c.short);
+        assert!(((c.p.xz() - t.pos).length() - 10.0).abs() < 1e-3);
+        assert!((c.surface.c - c.p).length() < 1e-4, "a clear line: the ring at the point");
+        gun.sight_path(&cfg.gun, &m, &t, Some(Vec3::new(32.0, 4.0, 26.0)), 1.0 / 60.0, Path::Shell, Some(10.0), &mut s);
+        assert!(!s.coax.unwrap().short);
     }
 
     #[test]

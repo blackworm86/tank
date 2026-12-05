@@ -60,6 +60,8 @@ pub const LINKS: &[(&str, Src)] = &[
     ("combat.mg_cool_wait", Rule("tank_weapons.mg_cool_wait")),
     ("combat.mg_unjam", Rule("tank_weapons.mg_unjam")),
     ("combat.mg_heat_spread", Rule("tank_weapons.mg_heat_spread")),
+    ("combat.coax_auto_level", Rule("tank_weapons.coax_auto_level")),
+    ("combat.coax_auto_deg", Rule("tank_weapons.coax_auto_deg")),
     ("combat.blast_k", Rule("combat.blast_k")),
     ("combat.he_inf_k", Rule("damage.dk_he_inf")),
     ("combat.ap_blast_k", Rule("combat.ap_blast_k")),

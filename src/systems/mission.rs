@@ -283,6 +283,8 @@ mod tests {
                 mg_cool_wait: 0.35,
                 mg_unjam: 0.3,
                 mg_heat_spread: 0.7,
+                coax_auto_level: 2,
+                coax_auto_deg: 15.0,
                 blast_k: 1.8,
                 he_inf_k: 1.1,
                 ap_blast_k: 0.4,

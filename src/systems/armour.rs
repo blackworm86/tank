@@ -489,6 +489,46 @@ pub fn strike(r: &ArmRules, g: &Geom, dt: DType, pen: f32, cal: f32, roll: &mut 
     out
 }
 
+/// What a round would do to a plate before it is fired (js/armour.js `armourOdds`, iteration 193): the plate's
+/// effective thickness, the chance it glances off and the chance it gets through.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Odds {
+    /// The effective thickness, mm.
+    pub eff: f32,
+    /// The chance it glances off (piercing rounds only).
+    pub p_ric: f32,
+    /// The chance it gets through, the glance taken off.
+    pub p_pen: f32,
+}
+
+/// The odds of a hit of type `dt` with penetration `pen` (mm) and calibre `cal` (mm) on the plate `g`: the same
+/// rules as [`strike`], without the dice.
+pub fn odds(r: &ArmRules, g: &Geom, dt: DType, pen: f32, cal: f32) -> Odds {
+    let pierce = matches!(dt, DType::Ap | DType::Heat);
+    let norm = if dt == DType::Ap { r.norm_ap.to_radians() } else { 0.0 };
+    let eff = g.mm / (g.theta - norm).max(0.0).cos().max(0.1);
+    if !pierce {
+        return Odds { eff, p_ric: 0.0, p_pen: if pen >= eff { 1.0 } else { 0.0 } };
+    }
+    let ang = if dt == DType::Ap { r.ric_ap } else { r.ric_heat }.to_radians();
+    let w = 5f32.to_radians();
+    let p_ric = if cal >= 3.0 * g.mm { 0.0 } else { ((g.theta - (ang - w)) / (2.0 * w)).clamp(0.0, 1.0) };
+    let v = r.pen_var;
+    let p = if v > 0.0 { ((pen * (1.0 + v) - eff) / (2.0 * v * pen)).clamp(0.0, 1.0) } else if pen >= eff { 1.0 } else { 0.0 };
+    Odds { eff, p_ric, p_pen: (1.0 - p_ric) * p }
+}
+
+/// A face's name on the sight (js/armour.js `FACE_NAME`).
+pub fn face_name(f: Face) -> &'static str {
+    match f {
+        Face::Front => "fronte",
+        Face::Side => "fianco",
+        Face::Rear => "retro",
+        Face::Top => "tetto",
+        Face::Bottom => "fondo",
+    }
+}
+
 /// A component behind the plate, with chance `arm_crit x k` (`rollComp`, `COMP_ZONES`).
 fn roll_comp(r: &ArmRules, g: &Geom, k: f32, roll: &mut impl FnMut() -> f32) -> Option<Comp> {
     use Comp::*;
@@ -720,6 +760,29 @@ mod tests {
         // blast on a plate it cannot break: arm_he_k x its bite over the plate
         let s = strike(&r, &g(30.0, 0.0), DType::He, r.pen_he, 75.0, &mut fixed(0.99));
         assert!((s.k - (r.he_k * r.pen_he / 30.0).max(r.graze)).abs() < 1e-4);
+    }
+
+    #[test]
+    fn the_odds_say_through_on_thin_plate_glance_off_steep_and_never_for_a_blast_it_cannot_break() {
+        // Arrange
+        let r = ArmRules::from_content(&data());
+        let g = |mm: f32, deg: f32| Geom { turret: false, face: Face::Side, mm, slope: 0.0, theta: deg.to_radians(), y: 0.6 };
+        // Act, assert: AP 110 mm on a 35 mm side square on: surely through
+        let o = odds(&r, &g(35.0, 0.0), DType::Ap, 110.0, 75.0);
+        assert_eq!((o.p_ric, o.p_pen), (0.0, 1.0));
+        // on 100 mm at 60°: past what any roll of the pen reaches
+        let o = odds(&r, &g(100.0, 60.0), DType::Ap, 110.0, 75.0);
+        assert!(o.eff > 150.0 && o.p_pen == 0.0, "{o:?}");
+        // at 85° from the normal it glances off
+        let o = odds(&r, &g(70.0, 85.0), DType::Ap, 110.0, 75.0);
+        assert_eq!(o.p_ric, 1.0);
+        assert_eq!(o.p_pen, 0.0);
+        // a blast: all or nothing
+        assert_eq!(odds(&r, &g(30.0, 0.0), DType::He, r.pen_he, 75.0).p_pen, if r.pen_he >= 30.0 { 1.0 } else { 0.0 });
+        // the odds and the dice agree: where the odds say surely through, the strike gets through at any roll
+        for x in [0.01, 0.5, 0.99] {
+            assert_eq!(strike(&r, &g(35.0, 0.0), DType::Ap, 110.0, 75.0, &mut fixed(x)).res, Res::Pen);
+        }
     }
 
     #[test]

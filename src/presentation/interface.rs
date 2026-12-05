@@ -270,6 +270,9 @@ impl Plugin for InterfacePlugin {
             .add_systems(Update, (update_fog, hide_unseen_raiders.after(squad_view::draw_soldiers)).run_if(resource_exists::<Infantry>))
             .add_systems(Update, (screen_keys, hud::watch_events, super::minimap::auto_bigmap.before(screen_keys)))
             .add_systems(Last, drive_hud_run)
+            .add_systems(Update, super::reticle::hide_pointer)
+            .init_resource::<super::reticle::ScriptCursor>()
+            .add_systems(Last, super::reticle::drive_sight_run)
             .add_systems(Update, hud::quiet_old_hud.after(squad_view::show_pause_frame))
             .add_systems(Update, workshop::workshop_coin.after(paint::flush_paint))
             .add_systems(Update, (order_radio.after(paint::flush_paint).after(squad_view::squad_input), coax_jam_sound))
@@ -282,6 +285,7 @@ impl Plugin for InterfacePlugin {
                     minimap::draw_minimap_hud.pipe(report),
                     hud::draw_cards_and_log.pipe(report),
                     super::ordermenu::draw_order_menu.pipe(report),
+                    super::reticle::draw_reticle.pipe(report),
                     minimap::draw_sector_map.pipe(report),
                     tankscreen::draw_tank_screen.pipe(report),
                     workshop::draw_workshop.pipe(report),
@@ -534,7 +538,7 @@ pub fn screen_keys(
             n.right = Val::Px(12.0);
             n.top = Val::Px(360.0);
         }
-        let want = if ui.dev || !matches!(*mode, RunMode::Play | RunMode::Hud { .. } | RunMode::Aids { .. }) { Visibility::Inherited } else { Visibility::Hidden };
+        let want = if ui.dev || !matches!(*mode, RunMode::Play | RunMode::Hud { .. } | RunMode::Aids { .. } | RunMode::Sight { .. }) { Visibility::Inherited } else { Visibility::Hidden };
         if *v != want {
             *v = want;
         }
