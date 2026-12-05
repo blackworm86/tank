@@ -45,6 +45,8 @@ pub struct Plan {
     pub wrecks: Vec<[f32; 2]>,
     /// The bridges over the river (rule B8 reopened, map redesign phase 1).
     pub bridges: Vec<super::bridges::Bridge>,
+    /// The roads laid from each bridgehead back to the chain, each one's cells from the bridgehead (B8 v2, P4).
+    pub bridge_roads: Vec<Vec<[i32; 2]>>,
     /// Phase 2: the lot grid and the blocks' lots (src/world/lots.rs); None in the city.
     pub lots: Option<super::lots::Lots>,
 }
@@ -80,7 +82,7 @@ pub fn plan(land: &mut Relief, b: &BuildCfg, seed: u32, sites_in: Vec<Site>, roa
     sites::build_all(&mut p, sector.is_some());
     let first_wall = sites::first_wall(&mut p, &roads.main, sector.is_some_and(|s| s.fin));
     // the bridges before the layout's buildings, which keep off their ends
-    let bridges = super::bridges::build(&mut p);
+    let (bridges, bridge_roads) = super::bridges::build(&mut p);
     let layout = spec.layout.as_ref().map_or("wild", |l| l.id.as_str());
     // phase 2: the lots outside the city, those under the sites' pads taken
     if b.lots_on > 0 && layout != "city" {
@@ -107,7 +109,7 @@ pub fn plan(land: &mut Relief, b: &BuildCfg, seed: u32, sites_in: Vec<Site>, roa
     };
     let made = kit::build_layout(&mut p, sc);
     let trees = super::trees::plant(&p, spec.forest, ns);
-    Plan { sites: p.sites, buildings: p.buildings, made, structs: p.structs, marks: p.marks, road: p.road, trees, props: p.props, wires: p.wires, first_wall, wrecks: p.wrecks, bridges, lots: p.lots }
+    Plan { sites: p.sites, buildings: p.buildings, made, structs: p.structs, marks: p.marks, road: p.road, trees, props: p.props, wires: p.wires, first_wall, wrecks: p.wrecks, bridges, bridge_roads, lots: p.lots }
 }
 
 /// Writes a plan into the world after its columns: the paved tops (ROAD, or DIRT where the asphalt broke), the 1 m

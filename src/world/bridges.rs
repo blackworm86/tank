@@ -169,11 +169,12 @@ fn snap(v: [f32; 2]) -> ([f32; 2], u32) {
 }
 
 /// Builds the map's bridges into the plan (before the layout's buildings, which keep off them), lays each one's road
-/// back to the chain and records each as a crossing on the land. Returns them.
-pub fn build(p: &mut Plot) -> Vec<Bridge> {
+/// back to the chain and records each as a crossing on the land. Returns them and the cells of the roads laid back to
+/// the chain, each from its bridgehead (the map's checks read them, src/world/checks.rs).
+pub fn build(p: &mut Plot) -> (Vec<Bridge>, Vec<Vec<[i32; 2]>>) {
     let max = p.cfg.bridges_max as usize;
     if max == 0 || p.land.river.is_empty() {
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     }
     let river = p.land.river.clone();
     let pts = river_points(p, &river);
@@ -200,6 +201,7 @@ pub fn build(p: &mut Plot) -> Vec<Bridge> {
         fords.clone_from(&road_wet);
     }
     let mut out: Vec<Bridge> = Vec::new();
+    let mut ways = Vec::new();
     while out.len() < max {
         let mut best: Option<Spot> = None;
         for k in 3..pts.len().saturating_sub(3) {
@@ -285,13 +287,14 @@ pub fn build(p: &mut Plot) -> Vec<Bridge> {
             }
         }
         let Some(s) = best else { break };
-        let b = raise(p, &s);
+        let (b, w) = raise(p, &s);
         out.push(b);
+        ways.extend(w);
     }
     for b in &out {
         p.land.crossings.push(Crossing { at: b.mid(), depth_m: 0.0, stream: None, bridge: true });
     }
-    out
+    (out, ways)
 }
 
 /// What one fine column of a bridge holds: the spans of material up from the ground, by the kind's kit.
@@ -460,7 +463,7 @@ impl Kit {
 }
 
 /// Raises one bridge at the spot: its modules and abutments, its approaches, its road back to the chain.
-fn raise(p: &mut Plot, s: &Spot) -> Bridge {
+fn raise(p: &mut Plot, s: &Spot) -> (Bridge, Vec<Vec<[i32; 2]>>) {
     let (m, w, clear) = kit(p, s.kind, s.class);
     let edge = p.cfg.bridge_edge as f32;
     let (half_road, hw) = (w / 2.0, w / 2.0 + edge);
@@ -604,14 +607,15 @@ fn raise(p: &mut Plot, s: &Spot) -> Bridge {
     }
     // the road back to the chain on each bank
     let (c, v2) = (s.c, v);
+    let mut ways = Vec::new();
     for (x, z, dir) in ends {
         let side = move |qx: i32, qz: i32| ((qx as f32 + 0.5 - c[0]) * v2[0] + (qz as f32 + 0.5 - c[1]) * v2[1]) * dir > len / 2.0 + 2.0;
         let sites = p.sites.clone();
         let cfg = p.cfg.clone();
-        let _ = roads::branch(p.land, &mut p.road, &sites, &cfg, (x, z), side);
+        ways.extend(roads::branch(p.land, &mut p.road, &sites, &cfg, (x, z), side));
     }
     let (_, axis_deg) = snap(v);
-    Bridge { a: at(sa, 0.0), b: at(sb, 0.0), deck_m: deck, half_w: hw, half_road, kind: s.kind, modules: nmod, module_m: m, span_m: span, axis_deg, class: s.class }
+    (Bridge { a: at(sa, 0.0), b: at(sb, 0.0), deck_m: deck, half_w: hw, half_road, kind: s.kind, modules: nmod, module_m: m, span_m: span, axis_deg, class: s.class }, ways)
 }
 
 /// P6: a fallen span's rubble in the river under its box `lo`..`hi` (voxels): in each column holding water, the bed

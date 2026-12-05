@@ -8,6 +8,7 @@ pub mod basins;
 pub mod biome;
 pub mod brickmap;
 pub mod bridges;
+pub mod checks;
 pub mod collapse;
 pub mod columns;
 pub mod damage;
@@ -334,6 +335,7 @@ pub fn generate_map_staged(cfg: &GameConfig, seed: u32, pick: &MapPick, stage: &
     if plan.road.len() == roads.mask.len() {
         roads.mask.clone_from(&plan.road);
     }
+    roads.branches.clone_from(&plan.bridge_roads);
     // phase 9e (B6): each building's shade of its material, a material of its own before the kinds are read
     let fine_ids = fine::FineIds::resolve(&materials)?;
     let shades = layout::shades(&mut materials, &plan, &fine_ids)?;

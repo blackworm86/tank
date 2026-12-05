@@ -12,6 +12,12 @@
 //! `sito:uscita` and `sito:insediamento` frame the exit's site and the faction's settlement, `sito:affluente` the
 //! middle of the longest stream (map redesign, phase 1), `sito:ponte` the river's first bridge; with
 //! `RUSTLINE_SECTOR=<faction>` (`nessuna` for none) the map is a campaign sector of that faction, so they stand on it.
+//!
+//! The terrain rules' approval set (design/terrain-rules.md T12): `t12:alto` frames the whole map straight down;
+//! `t12:attraversamento`, `t12:abitato` and `t12:pendio` frame a crossing (the first bridge, else the road's ford
+//! nearest the middle, else a stream's shallow stretch), a settled place (the faction's settlement, else the thickest
+//! cluster of buildings) and the steepest natural slope, each as the game's camera starts (`[camera] start_dist_m`,
+//! `start_yaw_deg`, the game's lens). `RUSTLINE_NO_UI=1` hides the interface and the gizmos for the whole run.
 
 use std::fs;
 
@@ -37,11 +43,89 @@ use crate::{
 /// The values the map run changes before the app is built: the fog pushed past the map and a wide lens, so the whole
 /// of it shows.
 pub fn overview_config(cfg: &mut GameConfig) {
+    let _ = GAME_FOV_DEG.set(cfg.camera.fov_deg);
     cfg.render.fog_start_m = 2000.0;
     cfg.render.fog_end_m = 4000.0;
     cfg.render.max_cell_steps = cfg.render.max_cell_steps.max(1024);
     // a wide lens, so the camera sees the whole map from under 300 m (the ray marcher's far rays lose precision)
     cfg.camera.fov_deg = 60.0;
+}
+
+/// The game's own lens, degrees, kept before the map run widens it: the T12 views at the game's distance use it.
+static GAME_FOV_DEG: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+
+/// Whether the run hides its interface (`RUSTLINE_NO_UI=1`, T12: the approval set has none).
+fn no_ui() -> bool {
+    std::env::var("RUSTLINE_NO_UI").is_ok_and(|v| v == "1")
+}
+
+/// The map run with `RUSTLINE_NO_UI=1`: every root of the interface hidden and the gizmos off, each frame after the
+/// game's own systems have set them (the HUD builds its panels as the map comes in; the screens' keys show the
+/// development overlay in this run).
+pub fn hide_ui_for_t12(
+    mode: Res<RunMode>,
+    mut roots: Query<&mut Visibility, (With<Node>, Without<ChildOf>)>,
+    gizmos: Option<ResMut<bevy::gizmos::config::GizmoConfigStore>>,
+) {
+    let RunMode::Map { .. } = &*mode else { return };
+    if !no_ui() {
+        return;
+    }
+    for mut v in &mut roots {
+        if *v != Visibility::Hidden {
+            *v = Visibility::Hidden;
+        }
+    }
+    if let Some(mut g) = gizmos {
+        for (_, c, _) in g.iter_mut() {
+            c.enabled = false;
+        }
+    }
+}
+
+/// The ground point a T12 view frames (`t12:attraversamento`, `t12:abitato`, `t12:pendio`), map metres.
+fn t12_spot(land: &MapLand, which: &str) -> Option<Vec2> {
+    let l = &land.land;
+    let n = l.n;
+    let mid = Vec2::splat(n as f32 / 2.0);
+    let wet = |i: usize| l.wt[i] >= 0.0 && l.wt[i] > l.hf[i] + 0.05;
+    let cell = |i: usize| Vec2::new((i % n) as f32 + 0.5, (i / n) as f32 + 0.5);
+    match which {
+        "attraversamento" => {
+            if let Some(b) = land.bridges.first() {
+                return Some(Vec2::from(b.mid()));
+            }
+            let road = &land.roads.mask;
+            (0..road.len().min(n * n))
+                .filter(|&i| road[i] != 0 && wet(i))
+                .map(cell)
+                .min_by(|a, b| a.distance(mid).total_cmp(&b.distance(mid)))
+                .or_else(|| l.crossings.first().map(|c| Vec2::from(c.at)))
+        }
+        "abitato" => land.made.settle.map(|s| Vec2::new(s.at[0] as f32, s.at[1] as f32) / 10.0).or_else(|| {
+            let c = |b: &crate::world::plot::Building| Vec2::new(b.x0 as f32 + b.w as f32 / 2.0, b.z0 as f32 + b.d as f32 / 2.0);
+            land.buildings.iter().max_by_key(|a| land.buildings.iter().filter(|b| c(a).distance(c(b)) < 30.0).count()).map(c)
+        }),
+        "pendio" => {
+            let nat = crate::world::quality::natural(land);
+            let (k, edge) = (3, 30);
+            let mut best: Option<(f32, usize)> = None;
+            for z in edge..n.saturating_sub(edge) {
+                for x in edge..n.saturating_sub(edge) {
+                    let i = x + n * z;
+                    if !nat[i] || wet(i) {
+                        continue;
+                    }
+                    let g = (l.hf[i + k] - l.hf[i - k]).hypot(l.hf[i + n * k] - l.hf[i - n * k]) / (2 * k) as f32;
+                    if best.is_none_or(|b| g > b.0) {
+                        best = Some((g, i));
+                    }
+                }
+            }
+            best.map(|b| cell(b.1))
+        }
+        _ => None,
+    }
 }
 
 /// Where the map run is.
@@ -332,7 +416,7 @@ pub fn place_map_camera(
     map: Option<Res<VoxelMap>>,
     land: Option<Res<MapLand>>,
     obs: Query<(&Hittable, &Obstacle)>,
-    mut cams: Query<&mut Transform, With<Camera3d>>,
+    mut cams: Query<(&mut Transform, &mut Projection), With<Camera3d>>,
     (bl, inf): (Option<Res<Buildings>>, Option<Res<Infantry>>),
 ) {
     let RunMode::Map { .. } = &*mode else { return };
@@ -361,9 +445,37 @@ pub fn place_map_camera(
         None if n.trim_end_matches('!') == "sito:ponte" => land.bridges.first().map(|b| point_view(&map, Vec2::from(b.mid()), b.len_m() / 2.0 + 8.0, fov)),
         None => closeup_view(&map, zone_target(n).0, cfg.camera.fov_deg.to_radians()),
     };
-    if phase >= 2 && let Some(v) = names.get(phase as usize - 2).and_then(near) {
-        for mut c in &mut cams {
+    // T12: the whole map straight down at the wide lens, the rest as the game's camera starts, with the game's lens
+    let t12 = |n: &String| -> Option<(Transform, f32)> {
+        let which = n.strip_prefix("t12:")?;
+        if which == "alto" {
+            let d = side * 0.55 / (fov / 2.0).tan();
+            let top = Transform::from_translation(mid + Vec3::Y * (d + map.height_at(mid.x, mid.z))).looking_at(mid, Vec3::NEG_Z);
+            return Some((top, fov));
+        }
+        let at = t12_spot(&land, which)?;
+        let c = &cfg.camera;
+        let rig = super::camera::RtsCamera { focus: at, focus_y: map.height_at(at.x, at.y), yaw: c.start_yaw_deg.to_radians(), yaw_target: c.start_yaw_deg.to_radians(), dist: c.start_dist_m };
+        Some((super::camera::rig_transform(c, &rig), GAME_FOV_DEG.get().copied().unwrap_or(c.fov_deg).to_radians()))
+    };
+    let lens = |p: &mut Projection, f: f32| {
+        if let Projection::Perspective(pp) = p
+            && pp.fov != f
+        {
+            pp.fov = f;
+        }
+    };
+    if phase >= 2 && let Some((v, f)) = names.get(phase as usize - 2).and_then(t12) {
+        for (mut c, mut p) in &mut cams {
             *c = v;
+            lens(&mut p, f);
+        }
+        return;
+    }
+    if phase >= 2 && let Some(v) = names.get(phase as usize - 2).and_then(near) {
+        for (mut c, mut p) in &mut cams {
+            *c = v;
+            lens(&mut p, fov);
         }
         return;
     }
@@ -378,8 +490,9 @@ pub fn place_map_camera(
         let back = (start - mid).with_y(0.0).normalize_or_zero();
         Transform::from_translation(start + back * side * 0.15 + Vec3::Y * side * 0.35).looking_at(mid.lerp(start, 0.3), Vec3::Y)
     };
-    for mut c in &mut cams {
+    for (mut c, mut p) in &mut cams {
         *c = view;
+        lens(&mut p, fov);
     }
 }
 
@@ -434,7 +547,7 @@ pub fn drive_map_run(
             let names = closeup_names();
             let k = p as usize - 2;
             if k < names.len() {
-                if map.zones.iter().any(|z| z.name == zone_target(&names[k]).0) || obstacle_target(&names[k]).is_some() || names[k] == GARRISON_SHOT || names[k].starts_with("sito:") {
+                if map.zones.iter().any(|z| z.name == zone_target(&names[k]).0) || obstacle_target(&names[k]).is_some() || names[k] == GARRISON_SHOT || names[k].starts_with("sito:") || names[k].starts_with("t12:") {
                     let file = names[k].replace(' ', "_").replace(':', "-").replace('!', "-distrutto").replace('*', "-bruciato").replace('~', "-in-fiamme");
                     shot(&mut commands, &format!("porting-mappe-{tag}-{file}.png"));
                 } else {

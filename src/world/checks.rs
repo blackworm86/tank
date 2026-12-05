@@ -1,0 +1,516 @@
+//! The map's checks (design/terrain-rules.md T11, phase 0 of the terrain rules v3): observations on a generated map,
+//! counts and lists of cells, never verdicts. The thresholds that turn them into a map rejected are fixed after phase
+//! 0 has measured them on 50 seeds; the rules the observations read (the grades of the road classes, how far a ford
+//! is on a road's axis, the banks' roof) are `[quality]` in config/game.toml.
+//!
+//! What is observed, by the rule:
+//! - **roads (T4, T5):** each stretch of road under water, and whether a bridge or a declared crossing stands on it
+//!   (the river's fords and the streams' shallow stretches, `Relief::crossings`) or only the road's own carved ford;
+//!   the trunk's stretches under water with no bridge (the main road always has one); the road ends that reach no
+//!   place, no junction and no edge; the places off the start's network; the metres steeper than their class;
+//! - **bridges (T5, P4):** a bridge no through road carries, or carries off its axis, and the road ends that touch a
+//!   bridge or a ford from the side;
+//! - **banks (T3):** the natural cells beside the water steeper than the banks' roof;
+//! - **hollows (T1, T8):** the closed hollows no declared water explains (Priority-Flood, Barnes 2014), with what
+//!   stands beside each one;
+//! - **map type (T2):** what water the map has, for the variety over the seeds.
+//!
+//! A pure function of the map's land: nothing here changes the game.
+
+use std::{
+    cmp::{Ordering, Reverse},
+    collections::{BinaryHeap, VecDeque},
+};
+
+use super::{MapLand, plot::SiteKind, quality::QualityCfg};
+
+/// What stands beside a closed hollow ([`Checks::pits_by`]): the first that applies, in this order.
+pub const PIT_BY: [&str; 5] = ["ponte", "sito", "edificio", "strada", "natura"];
+
+/// The checks' observations on one map.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Checks {
+    /// Stretches of road under water (8-connected road cells with water over them).
+    pub wet_stretches: usize,
+    /// ... of them under a bridge's deck.
+    pub wet_bridged: usize,
+    /// ... with a declared crossing (a river's ford, a stream's shallow stretch) within `axis_m` of the stretch.
+    pub wet_declared: usize,
+    /// ... with neither: only the road's own carved ford (T5: water under a road needs a bridge or a ford on its axis).
+    pub wet_bare: usize,
+    /// The road cells of those bare stretches.
+    pub wet_bare_cells: usize,
+    /// A cell of each bare stretch.
+    pub wet_bare_at: Vec<[i32; 2]>,
+    /// The trunk's stretches under water with no bridge (T5: the main road always has its bridge).
+    pub trunk_unbridged: usize,
+    /// Road ends that reach no place, no other road, no bridge and no map edge, and the bridgeheads no road reaches
+    /// (T4: no stubs).
+    pub dead_ends: usize,
+    /// Where they are.
+    pub dead_end_at: Vec<[i32; 2]>,
+    /// The places a road should reach: every site but the start.
+    pub dests: usize,
+    /// ... of them with no road of the start's network within their pad and `reach_m` (T4: the stops beside the camps
+    /// become ways into them).
+    pub dests_off: usize,
+    /// Metres of the trunk steeper than `grade_trunk`, measured over `grade_base_m`.
+    pub steep_trunk_m: f32,
+    /// Metres of the other roads steeper than `grade_branch`.
+    pub steep_branch_m: f32,
+    /// The steepest grade on the trunk and on the other roads.
+    pub grade_max: [f32; 2],
+    /// The longest run steeper than `grade_short`, metres (T4: short).
+    pub over_short_m: f32,
+    /// Bridges.
+    pub bridges: usize,
+    /// ... no through road carries within `axis_deg` of its axis (T5: never a structure apart).
+    pub bridges_off_axis: usize,
+    /// Road ends within `touch_m` of a bridgehead, the through road's apart (T5: no side road touches a bridge).
+    pub bridge_side_ends: usize,
+    /// Road ends within `touch_m` of a ford (a declared crossing that is no bridge).
+    pub ford_side_ends: usize,
+    /// Natural cells within `bank_m` of the declared water, on dry ground.
+    pub bank_cells: usize,
+    /// ... of them steeper than `bank_max` (T3: the banks' roof).
+    pub bank_steep: usize,
+    /// The 95th percentile of their grade.
+    pub bank_p95: f32,
+    /// Closed hollows no declared water explains, at least `pit_cells` cells deeper than `pit_m`.
+    pub pits: usize,
+    /// Their cells.
+    pub pit_cells: usize,
+    /// The deepest, metres.
+    pub pit_max_m: f32,
+    /// By what stands beside them ([`PIT_BY`]).
+    pub pits_by: [usize; 5],
+    /// The deepest cell of each hollow.
+    pub pit_at: Vec<[i32; 2]>,
+    /// The map's water (T2): "fiume", "laghi", "ruscelli" or "nessuna".
+    pub water: &'static str,
+}
+
+impl Checks {
+    /// Whether each check observed anything on this map, in the order of [`FLAGS`].
+    #[must_use]
+    pub fn flags(&self) -> [bool; 8] {
+        [
+            self.wet_bare > 0,
+            self.trunk_unbridged > 0,
+            self.dead_ends > 0,
+            self.dests_off > 0,
+            self.steep_trunk_m + self.steep_branch_m > 0.0,
+            self.bridges_off_axis > 0,
+            self.bridge_side_ends > 0,
+            self.pits > 0,
+        ]
+    }
+}
+
+/// The names of [`Checks::flags`], in order.
+pub const FLAGS: [&str; 8] = [
+    "strada in acqua senza ponte né guado dichiarato",
+    "tronco in acqua senza ponte",
+    "strada che finisce nel nulla",
+    "luogo fuori dalla rete",
+    "strada sopra la pendenza della classe",
+    "ponte fuori dall'asse di una strada",
+    "strada laterale che tocca un ponte",
+    "conca chiusa non dichiarata",
+];
+
+fn dist2(a: [f32; 2], b: [f32; 2]) -> f32 {
+    (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)
+}
+
+fn centre(c: [i32; 2]) -> [f32; 2] {
+    [c[0] as f32 + 0.5, c[1] as f32 + 0.5]
+}
+
+/// Distance from `p` to the segment `a`-`b`.
+fn to_segment(p: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
+    let (vx, vz) = (b[0] - a[0], b[1] - a[1]);
+    let l2 = (vx * vx + vz * vz).max(1e-6);
+    let t = (((p[0] - a[0]) * vx + (p[1] - a[1]) * vz) / l2).clamp(0.0, 1.0);
+    dist2(p, [a[0] + vx * t, a[1] + vz * t]).sqrt()
+}
+
+/// A height that orders (heights are never NaN).
+#[derive(Clone, Copy, PartialEq)]
+struct H(f32);
+impl Eq for H {}
+impl Ord for H {
+    fn cmp(&self, o: &Self) -> Ordering {
+        self.0.total_cmp(&o.0)
+    }
+}
+impl PartialOrd for H {
+    fn partial_cmp(&self, o: &Self) -> Option<Ordering> {
+        Some(self.cmp(o))
+    }
+}
+
+/// The 8-connected components of the cells `on` marks: each cell's label (`u32::MAX` off), and the cells of each.
+fn components(n: usize, on: &[bool]) -> (Vec<u32>, Vec<Vec<usize>>) {
+    let mut lab = vec![u32::MAX; n * n];
+    let mut out: Vec<Vec<usize>> = Vec::new();
+    let mut q = VecDeque::new();
+    for i0 in 0..n * n {
+        if !on[i0] || lab[i0] != u32::MAX {
+            continue;
+        }
+        let k = out.len() as u32;
+        let mut cells = vec![i0];
+        lab[i0] = k;
+        q.push_back(i0);
+        while let Some(c) = q.pop_front() {
+            let (x, z) = ((c % n) as i32, (c / n) as i32);
+            for dz in -1..=1 {
+                for dx in -1..=1 {
+                    let (xx, zz) = (x + dx, z + dz);
+                    if xx < 0 || zz < 0 || xx >= n as i32 || zz >= n as i32 {
+                        continue;
+                    }
+                    let j = xx as usize + n * zz as usize;
+                    if on[j] && lab[j] == u32::MAX {
+                        lab[j] = k;
+                        cells.push(j);
+                        q.push_back(j);
+                    }
+                }
+            }
+        }
+        out.push(cells);
+    }
+    (lab, out)
+}
+
+/// Runs the checks on a generated map's land.
+#[must_use]
+pub fn run(land: &MapLand, q: &QualityCfg) -> Checks {
+    let l = &land.land;
+    let n = l.n;
+    let ni = n as i32;
+    let idx = |c: [i32; 2]| c[0] as usize + n * c[1] as usize;
+    let inside = |c: [i32; 2]| c[0] >= 0 && c[1] >= 0 && c[0] < ni && c[1] < ni;
+    let wet = |i: usize| l.wt[i] >= 0.0 && l.wt[i] > l.hf[i] + 0.05;
+    let declared = |i: usize| l.wriv[i] != 0 || l.wlake[i] != 0;
+    let mut c = Checks { bridges: land.bridges.len(), ..Default::default() };
+    c.water = if !l.river.is_empty() {
+        "fiume"
+    } else if !l.lakes.is_empty() {
+        "laghi"
+    } else if !l.streams.is_empty() {
+        "ruscelli"
+    } else {
+        "nessuna"
+    };
+    let on_bridge = |p: [f32; 2]| land.bridges.iter().any(|b| to_segment(p, b.a, b.b) <= b.half_w + 1.0);
+    let mask = &land.roads.mask;
+    // each bridge with its approaches (B8 v2: a ramp straight on along the axis, road under it, then the roads back to
+    // the chain): its two heads are where the road on its axis ends, at most `APPROACH_MAX` metres past the deck
+    const APPROACH_MAX: f32 = 60.0;
+    let heads: Vec<[[f32; 2]; 2]> = land
+        .bridges
+        .iter()
+        .map(|b| {
+            let v = [b.b[0] - b.a[0], b.b[1] - b.a[1]];
+            let l = v[0].hypot(v[1]).max(1e-3);
+            let v = [v[0] / l, v[1] / l];
+            let walk = |e: [f32; 2], s: f32| {
+                let mut d = 0.0;
+                while d < APPROACH_MAX {
+                    let p = [e[0] + v[0] * s * (d + 0.5), e[1] + v[1] * s * (d + 0.5)];
+                    let cc = [p[0].floor() as i32, p[1].floor() as i32];
+                    if !inside(cc) || mask.get(idx(cc)).is_none_or(|m| *m == 0) {
+                        break;
+                    }
+                    d += 0.5;
+                }
+                [e[0] + v[0] * s * d, e[1] + v[1] * s * d]
+            };
+            [walk(b.a, -1.0), walk(b.b, 1.0)]
+        })
+        .collect();
+    // a road of one cell is none: a bridge's road back to the chain that found the bridge's own ramp nearest
+    let trunk: Vec<&Vec<[i32; 2]>> = land.roads.paths.iter().filter(|p| p.len() >= 2).collect();
+    let branch: Vec<&Vec<[i32; 2]>> = land.roads.branches.iter().filter(|p| p.len() >= 2).collect();
+    let mut on_trunk = vec![false; n * n];
+    for p in &trunk {
+        for &cc in p.iter() {
+            if inside(cc) {
+                on_trunk[idx(cc)] = true;
+            }
+        }
+    }
+    let fords: Vec<[f32; 2]> = l.crossings.iter().filter(|x| !x.bridge).map(|x| x.at).collect();
+    // roads under water (T5)
+    if mask.len() == n * n {
+        let road_wet: Vec<bool> = (0..n * n).map(|i| mask[i] != 0 && wet(i)).collect();
+        let (_, stretches) = components(n, &road_wet);
+        for s in &stretches {
+            c.wet_stretches += 1;
+            let at = |i: usize| [(i % n) as f32 + 0.5, (i / n) as f32 + 0.5];
+            let bridged = s.iter().any(|&i| on_bridge(at(i)));
+            let near = s.iter().any(|&i| fords.iter().any(|f| dist2(*f, at(i)) <= q.axis_m * q.axis_m));
+            if bridged {
+                c.wet_bridged += 1;
+            } else if near {
+                c.wet_declared += 1;
+            } else {
+                c.wet_bare += 1;
+                c.wet_bare_cells += s.len();
+                c.wet_bare_at.push([(s[0] % n) as i32, (s[0] / n) as i32]);
+            }
+            if !bridged && s.iter().any(|&i| on_trunk[i]) {
+                c.trunk_unbridged += 1;
+            }
+        }
+    }
+    // the road ends (T4): each must reach a place, another road, a bridge or the map's edge
+    let sites: Vec<([f32; 2], f32, SiteKind)> = land.sites.iter().map(|s| ([s.x as f32 + 0.5, s.z as f32 + 0.5], s.pad_r() as f32, s.kind)).collect();
+    let ways: Vec<&Vec<[i32; 2]>> = trunk.iter().chain(branch.iter()).copied().collect();
+    let touch2 = 2.5f32 * 2.5;
+    for (k, w) in ways.iter().enumerate() {
+        for e in [w[0], w[w.len() - 1]] {
+            let p = centre(e);
+            let at_place = sites.iter().any(|s| dist2(s.0, p) <= (s.1 + q.reach_m).powi(2));
+            let at_edge = e[0] < 3 || e[1] < 3 || e[0] >= ni - 3 || e[1] >= ni - 3;
+            let at_road = ways.iter().enumerate().any(|(j, o)| j != k && o.iter().any(|cc| dist2(centre(*cc), p) <= touch2));
+            let at_bridge = land.bridges.iter().zip(&heads).any(|(b, h)| to_segment(p, h[0], h[1]) <= b.half_w + 2.5);
+            if !(at_place || at_edge || at_road || at_bridge) {
+                c.dead_ends += 1;
+                c.dead_end_at.push(e);
+            }
+        }
+    }
+    for (b, hh) in land.bridges.iter().zip(&heads) {
+        for h in *hh {
+            if !ways.iter().any(|w| w.iter().any(|cc| dist2(centre(*cc), h) <= (b.half_w + 3.0).powi(2))) {
+                c.dead_ends += 1;
+                c.dead_end_at.push([h[0] as i32, h[1] as i32]);
+            }
+        }
+    }
+    // the places on the start's network (T4)
+    if mask.len() == n * n {
+        let on: Vec<bool> = mask.iter().map(|m| *m != 0).collect();
+        let (lab, _) = components(n, &on);
+        let label_near = |s: &([f32; 2], f32, SiteKind)| -> Vec<u32> {
+            let r = s.1 + q.reach_m;
+            let ri = r.ceil() as i32;
+            let (cx, cz) = (s.0[0] as i32, s.0[1] as i32);
+            let mut v = Vec::new();
+            for z in (cz - ri).max(0)..=(cz + ri).min(ni - 1) {
+                for x in (cx - ri).max(0)..=(cx + ri).min(ni - 1) {
+                    let i = idx([x, z]);
+                    if lab[i] != u32::MAX && dist2(centre([x, z]), s.0) <= r * r && !v.contains(&lab[i]) {
+                        v.push(lab[i]);
+                    }
+                }
+            }
+            v
+        };
+        let start: Vec<u32> = sites.iter().filter(|s| s.2 == SiteKind::Start).flat_map(&label_near).collect();
+        for s in sites.iter().filter(|s| s.2 != SiteKind::Start) {
+            c.dests += 1;
+            if !label_near(s).iter().any(|k| start.contains(k)) {
+                c.dests_off += 1;
+            }
+        }
+    }
+    // the grades (T4), along each road's cells over `grade_base_m`; a stretch over a bridge's deck is the deck's
+    let mut grades = |w: &[[i32; 2]], limit: f32, slot: usize| -> f32 {
+        let mut cum = vec![0.0f32; w.len()];
+        for j in 1..w.len() {
+            cum[j] = cum[j - 1] + dist2(centre(w[j]), centre(w[j - 1])).sqrt();
+        }
+        let (mut over, mut run, mut j2) = (0.0, 0.0, 0);
+        for j in 0..w.len() {
+            while j2 < w.len() && cum[j2] - cum[j] < q.grade_base_m {
+                j2 += 1;
+            }
+            if j2 >= w.len() {
+                break;
+            }
+            let step = if j + 1 < w.len() { cum[j + 1] - cum[j] } else { 0.0 };
+            if w[j..=j2].iter().any(|cc| !inside(*cc) || on_bridge(centre(*cc))) {
+                run = 0.0;
+                continue;
+            }
+            let g = (l.hf[idx(w[j2])] - l.hf[idx(w[j])]).abs() / (cum[j2] - cum[j]).max(1e-3);
+            c.grade_max[slot] = c.grade_max[slot].max(g);
+            if g > limit {
+                over += step;
+            }
+            if g > q.grade_short {
+                run += step;
+                c.over_short_m = c.over_short_m.max(run);
+            } else {
+                run = 0.0;
+            }
+        }
+        over
+    };
+    c.steep_trunk_m = trunk.iter().map(|w| grades(w, q.grade_trunk, 0)).sum();
+    c.steep_branch_m = branch.iter().map(|w| grades(w, q.grade_branch, 1)).sum();
+    // the bridges (T5, P4): carried by a through road on its axis, and no road end beside it
+    for (b, hh) in land.bridges.iter().zip(&heads) {
+        let ax = [b.b[0] - b.a[0], b.b[1] - b.a[1]];
+        let al = ax[0].hypot(ax[1]).max(1e-3);
+        let r2 = (b.half_w + 3.0).powi(2);
+        // a through road runs over the deck: its cells come near both deck ends
+        let through: Vec<usize> = ways
+            .iter()
+            .enumerate()
+            .filter(|(_, w)| {
+                let ia = w.iter().position(|cc| dist2(centre(*cc), b.a) <= r2);
+                let ib = w.iter().position(|cc| dist2(centre(*cc), b.b) <= r2);
+                let (Some(ia), Some(ib)) = (ia, ib) else { return false };
+                let (pa, pb) = (centre(w[ia]), centre(w[ib]));
+                let d = [pb[0] - pa[0], pb[1] - pa[1]];
+                let cos = ((d[0] * ax[0] + d[1] * ax[1]) / (d[0].hypot(d[1]).max(1e-3) * al)).abs();
+                cos >= q.axis_deg.to_radians().cos()
+            })
+            .map(|(k, _)| k)
+            .collect();
+        if through.is_empty() {
+            c.bridges_off_axis += 1;
+        }
+        let t2 = (b.half_w + q.touch_m).powi(2);
+        for (k, w) in ways.iter().enumerate() {
+            if through.contains(&k) {
+                continue;
+            }
+            for e in [w[0], w[w.len() - 1]] {
+                if hh.iter().chain([&b.a, &b.b]).any(|h| dist2(centre(e), *h) <= t2) {
+                    c.bridge_side_ends += 1;
+                }
+            }
+        }
+    }
+    for f in &fords {
+        for w in &ways {
+            for e in [w[0], w[w.len() - 1]] {
+                if dist2(centre(e), *f) <= q.touch_m * q.touch_m {
+                    c.ford_side_ends += 1;
+                }
+            }
+        }
+    }
+    // the banks (T3): the natural dry cells near the declared water, their grade over 2 m
+    let nat = super::quality::natural(land);
+    let water: Vec<bool> = (0..n * n).map(|i| wet(i) && declared(i)).collect();
+    let mut dw = vec![f32::INFINITY; n * n];
+    let mut dq = VecDeque::new();
+    for (i, w) in water.iter().enumerate() {
+        if *w {
+            dw[i] = 0.0;
+            dq.push_back(i);
+        }
+    }
+    while let Some(i) = dq.pop_front() {
+        let (x, z) = ((i % n) as i32, (i / n) as i32);
+        for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+            let o = [x + dx, z + dz];
+            if inside(o) && dw[idx(o)] > dw[i] + 1.0 && dw[i] + 1.0 <= q.bank_m {
+                dw[idx(o)] = dw[i] + 1.0;
+                dq.push_back(idx(o));
+            }
+        }
+    }
+    let mut bank_g = Vec::new();
+    for z in 1..n - 1 {
+        for x in 1..n - 1 {
+            let i = x + n * z;
+            if !nat[i] || wet(i) || dw[i] > q.bank_m {
+                continue;
+            }
+            let gx = (l.hf[i + 1] - l.hf[i - 1]) / 2.0;
+            let gz = (l.hf[i + n] - l.hf[i - n]) / 2.0;
+            bank_g.push(gx.hypot(gz));
+        }
+    }
+    c.bank_cells = bank_g.len();
+    c.bank_steep = bank_g.iter().filter(|g| **g > q.bank_max).count();
+    bank_g.sort_by(f32::total_cmp);
+    c.bank_p95 = bank_g.get((bank_g.len() as f32 * 0.95) as usize).copied().unwrap_or(0.0);
+    // the closed hollows (T1, T8): Priority-Flood from the map's edge and the declared water, lowest first
+    let surf: Vec<f32> = (0..n * n).map(|i| if water[i] { l.hf[i].max(l.wt[i]) } else { l.hf[i] }).collect();
+    let mut fill = vec![f32::NAN; n * n];
+    let mut heap: BinaryHeap<Reverse<(H, usize)>> = BinaryHeap::new();
+    for i in 0..n * n {
+        let (x, z) = (i % n, i / n);
+        if water[i] || x == 0 || z == 0 || x == n - 1 || z == n - 1 {
+            fill[i] = surf[i];
+            heap.push(Reverse((H(surf[i]), i)));
+        }
+    }
+    while let Some(Reverse((H(h), i))) = heap.pop() {
+        let (x, z) = ((i % n) as i32, (i / n) as i32);
+        for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)] {
+            let o = [x + dx, z + dz];
+            if !inside(o) {
+                continue;
+            }
+            let j = idx(o);
+            if fill[j].is_nan() {
+                fill[j] = surf[j].max(h);
+                heap.push(Reverse((H(fill[j]), j)));
+            }
+        }
+    }
+    let deep: Vec<bool> = (0..n * n).map(|i| !water[i] && fill[i] - surf[i] > q.pit_m).collect();
+    let (_, pits) = components(n, &deep);
+    for p in pits.iter().filter(|p| p.len() >= q.pit_cells) {
+        let lo = *p.iter().max_by(|a, b| (fill[**a] - surf[**a]).total_cmp(&(fill[**b] - surf[**b]))).unwrap_or(&p[0]);
+        let d = fill[lo] - surf[lo];
+        c.pits += 1;
+        c.pit_cells += p.len();
+        c.pit_max_m = c.pit_max_m.max(d);
+        let at = [(lo % n) as i32, (lo / n) as i32];
+        c.pit_at.push(at);
+        let pt = centre(at);
+        let near_road = || {
+            (-3..=3).any(|dz: i32| (-3..=3).any(|dx: i32| inside([at[0] + dx, at[1] + dz]) && mask.get(idx([at[0] + dx, at[1] + dz])).is_some_and(|m| *m != 0)))
+        };
+        let by = if land.bridges.iter().any(|b| dist2(b.mid(), pt).sqrt() <= b.len_m() / 2.0 + 25.0) {
+            0
+        } else if sites.iter().any(|s| dist2(s.0, pt).sqrt() <= s.1 + 12.0) {
+            1
+        } else if land.buildings.iter().any(|b| at[0] >= b.x0 - 4 && at[0] < b.x0 + b.w + 4 && at[1] >= b.z0 - 4 && at[1] < b.z0 + b.d + 4) {
+            2
+        } else if near_road() {
+            3
+        } else {
+            4
+        };
+        c.pits_by[by] += 1;
+    }
+    c
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn components_split_two_islands_and_join_a_diagonal() {
+        // a 4x4 grid: an island in the corner, two cells touching only at a corner
+        let n = 4;
+        let mut on = vec![false; n * n];
+        on[0] = true;
+        on[2 + n * 2] = true;
+        on[3 + n * 3] = true;
+        let (lab, comps) = components(n, &on);
+        assert_eq!(comps.len(), 2);
+        assert_eq!(lab[2 + n * 2], lab[3 + n * 3], "a diagonal neighbour is the same component");
+        assert_eq!(lab[1], u32::MAX);
+    }
+
+    #[test]
+    fn the_distance_to_a_segment_is_to_its_nearest_point() {
+        assert!((to_segment([5.0, 3.0], [0.0, 0.0], [10.0, 0.0]) - 3.0).abs() < 1e-5);
+        assert!((to_segment([13.0, 4.0], [0.0, 0.0], [10.0, 0.0]) - 5.0).abs() < 1e-5);
+    }
+}

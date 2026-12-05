@@ -316,6 +316,94 @@ già annotato in fase 2; il tempo sale per il rumore della macchina e per la ver
 Prove a schermo: `production/qa/evidence/mappe-natura-curva-colline-alto.png` (foresta, colline, campagna, seme 5) e
 `mappe-natura-curva-fiume-alto.png` (deserto, fiume largo, campagna, seme 6), senza nebbia, dall'alto.
 
+## Regole del territorio v3, fase 0: le verifiche T11 (5 dicembre 2026)
+
+Il direttore ha bocciato le mappe; le regole nuove sono `design/terrain-rules.md` (T1-T12). Questa fase aggiunge al
+banco di misura le verifiche T11 (`src/world/checks.rs`) e misura lo stato attuale su 50 semi. **Il gioco non
+cambia:** edifici, ponti, voxel sospesi e metrica 15 danno gli stessi valori di prima. L'unico ritocco al generatore
+è che le strade dei ponti ora vengono registrate (`Roads::branches`) invece di essere scartate.
+
+Le verifiche restituiscono osservazioni, non verdetti. Le regole che leggono, come le pendenze per classe, il guado
+sull'asse e il tetto delle rive, stanno in `[quality]` di `config/game.toml`.
+
+| Regola | Che cosa si osserva | Media | Min | Max | Mappe con almeno uno |
+|---|---|---|---|---|---|
+| T5 | tratti di strada in acqua | 1,12 | 0 | 4 | |
+| T5 | ... con il solo guado scavato dalla strada (niente ponte, niente guado dichiarato entro 2 m) | 0,90 | 0 | 3 | 34 su 50 |
+| T5 | ... celle di quei tratti | 52 | 0 | 212 | |
+| T5 | tratti del tronco in acqua senza ponte | 0,58 | 0 | 2 | 28 su 50 |
+| T4 | strade che finiscono nel nulla (capi e teste di ponte) | 1,18 | 0 | 2 | 30 su 50 |
+| T4 | luoghi fuori dalla rete della partenza (su 2,98 per mappa) | 1,56 | 0 | 3 | 46 su 50 |
+| T4 | metri del tronco sopra l'8 % (misurati su 4 m) | 75 | 15 | 155 | 50 su 50 |
+| T4 | pendenza massima del tronco | 0,51 | 0,12 | 2,24 | |
+| T4 | tratto più lungo sopra il 6 % (m) | 22 | 8 | 40 | |
+| T5 | ponti fuori dall'asse di una strada (su 0,60 ponti per mappa) | 0,60 | 0 | 1 | 30 su 50 |
+| T5 | strade laterali che toccano un ponte | 0,04 | 0 | 2 | 1 su 50 |
+| T3 | celle di riva naturale sopra il 20 % (quota) | 0,60 | 0 | 1 | |
+| T3 | pendenza delle rive, 95° percentile | 1,42 | 0 | 2,69 | |
+| T1 | conche chiuse non dichiarate (oltre 0,25 m, 4 celle) | 12,3 | 0 | 37 | 49 su 50 |
+| T1 | conca più profonda (m) | 3,95 | 0 | 6,67 | |
+| T1 | conche vicino a ponte / sito / edificio / strada / natura | 1,4 / 1,1 / 1,8 / 0,5 / 7,5 | | | |
+
+Che cosa dicono:
+- **Nessuna mappa passa tutte le verifiche.** Il tasso di scarto, con soglia zero, è 1,00.
+- **Ponti:**
+  - in 29 dei 30 ponti la strada di ritorno alla rete (`roads::branch`) è lunga una cella: la cella di strada più
+    vicina che trova è la rampa del ponte stesso;
+  - il ponte e le sue rampe restano un'isola, da cui vengono le due teste di ponte contate fra le strade nel nulla;
+  - nessun ponte sta sull'asse di una strada: la strada principale attraversa al guado (T5).
+- **Strade:**
+  - il tronco non salta mai un tratto su questi semi;
+  - le strade nel nulla sono solo le teste dei ponti;
+  - i luoghi fuori rete sono i campi: la strada passa a `road_camp_gap` = 18 m dalla piazzola (iterazione 148), una
+    sosta che T4 vuole trasformare in accesso vero.
+- **Pendenze:**
+  - il tronco supera l'8 % per 75 m in media, con pendenze massime del 50 %: è la discesa nei guadi;
+  - le rive naturali superano il 20 % sul 60 % delle celle, con il 95° percentile al 142 %: sono gli argini a canyon
+    visti dal direttore.
+- **Conche:**
+  - 12 per mappa, quasi tutte riempite d'acqua come stagni dal passo delle conche (`basins::fill`);
+  - quelle vicino a ponti, siti ed edifici sono le conche quadrate delle rampe e delle piazzole.
+- **Tipi di mappa (T2):** i tipi non ci sono ancora. L'acqua dei 50 semi è: fiume 31, laghi 9, ruscelli 9, nessuna 1.
+
+Il rapporto intero lo stampa `cargo test --profile fast --test tactical_quality -- --ignored --nocapture`. Le
+sezioni sono:
+- T11 per ogni verifica;
+- la quota di mappe con osservazioni;
+- l'acqua per tipo;
+- una tabella per seme con la prima cella di ogni osservazione.
+
+### Il set fisso di approvazione (T12)
+
+Sono sempre gli stessi tre semi:
+- s1 foresta, campagna, fiume largo, valle, seme 3;
+- s2 deserto, villaggi, colline, aperta, seme 10;
+- s3 ghiaccio, villaggi, altipiani, conca, seme 8.
+
+Il set si produce così:
+1. Mettere `fog = 0` in `data/base/rules/sight.toml` solo per la foto.
+2. Lanciare, per ognuno dei tre semi:
+
+   ```
+   RUSTLINE_NO_UI=1 RUSTLINE_CLOSEUPS="t12:alto,t12:attraversamento,t12:abitato,t12:pendio"      cargo run --features dev -- --map <cartella> --biome forest --layout rural --geo river --shape valley --seed 3
+   ```
+
+   (s2: `--biome desert --layout villages --geo hills --shape open --seed 10`; s3: `--biome ice --layout villages
+   --geo plateau --shape basin --seed 8`)
+3. Rimettere la nebbia con `git checkout data/base/rules/sight.toml`.
+
+Le inquadrature (`src/presentation/map_view.rs`):
+- `t12:alto` è la mappa intera vista a piombo;
+- le altre sono alla distanza e con l'obiettivo con cui parte la telecamera di gioco (`[camera] start_dist_m`,
+  `start_yaw_deg`, `fov_deg`):
+  - l'attraversamento è il primo ponte, altrimenti il guado di strada più vicino al centro;
+  - il luogo abitato è l'insediamento, altrimenti il gruppo di edifici più fitto;
+  - il pendio è il pendio naturale più ripido.
+- `RUSTLINE_NO_UI=1` toglie l'interfaccia e i gizmo.
+
+Le foto della fase 0, cioè lo stato di partenza, sono `production/qa/evidence/t12-fase0-s{1,2,3}-{alto,
+attraversamento,abitato,pendio}.png`.
+
 ## Dettaglio per seme (valori di partenza)
 
 | Seme | Mappa | Lato | Piedi | Scafo | Via m | Cop. via | Disg. | Strozz. m | Morto | Alti/vedono | Scafo nasc. | Accessi | Edifici | ms | Sospesi |
