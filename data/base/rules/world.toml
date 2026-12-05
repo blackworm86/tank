@@ -159,6 +159,11 @@ pond_max = 3  # ponds a map keeps in its widest hollows (the lakes besides)
 pond_max_cells = 500  # a hollow wider than this (m2) stays dry: a pond is no inland sea
 pond_depth = 1.6  # the deepest a pond gets (m)
 land_pond_depth = 3  # the deepest a hollow fills with water (m); a hollow shallower than 1 m fills with earth
+# T1 phase 3 (design/terrain-rules.md): every closed hollow of the natural land drains or is a declared pond
+drain_fill_max = 2  # a hollow no deeper than this fills with earth to its lip (m) ...
+drain_breach = 3  # ... a deeper one fills to this under its lip and a notch is cut through the lip (m) ...
+drain_notch_side = 1  # ... its sides climbing at most this (m a metre) ...
+drain_eps = 0.002  # ... and a filled hollow falls this much a metre toward its way out (m)
 water_deep = 1.3  # water this deep (m) is no way through, and drowns
 water_damp = 0.985  # how long a flow keeps going (each step of the water): lower settles a flood sooner
 water_pin = 3  # how fast a river comes back to its level (a second): it is fed from upstream

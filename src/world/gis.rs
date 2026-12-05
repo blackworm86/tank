@@ -438,6 +438,7 @@ pub fn generate(cfg: &GameConfig, pack: &GisPack, seed: u32, stage: &mut dyn FnM
     };
     let out = MapLand {
         land,
+        drain: super::drain::DrainStats::default(),
         basins,
         sites: plan.sites.clone(),
         buildings: plan.buildings.clone(),

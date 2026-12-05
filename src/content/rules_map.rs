@@ -166,6 +166,10 @@ pub const LINKS: &[(&str, Src)] = &[
     ("map.pond_max_cells", Rule("world.pond_max_cells")),
     ("map.pond_depth_m", Rule("world.pond_depth")),
     ("map.land_pond_depth_m", Rule("world.land_pond_depth")),
+    ("map.drain_fill_max_m", Rule("world.drain_fill_max")),
+    ("map.drain_breach_m", Rule("world.drain_breach")),
+    ("map.drain_notch_side", Rule("world.drain_notch_side")),
+    ("map.drain_eps_m", Rule("world.drain_eps")),
     ("map.river_chance", Rule("world.river_chance")),
     // [map.hydro]: the streams (map redesign, phase 1, src/world/hydro.rs).
     ("map.hydro.stream_area_m2", Rule("world.stream_area")),

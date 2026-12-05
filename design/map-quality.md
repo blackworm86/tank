@@ -592,6 +592,63 @@ Il set T12 della fase 2b è in `production/qa/evidence/t12-fase2b-s{1,2,3}-*.png
 - s3, pendio: le terrazze scendono in pendenza con bordi irregolari e qualche falesia corta;
 - s1, pendio: la vista cade sulla riva del fiume e sul taglio della strada del ponte, che restano alle fasi 4 e 7.
 
+## Regole del territorio v3, fase 3: conche e drenaggio (5 dicembre 2026)
+
+T1, fase 3: si riempiono le conche chiuse (Priority-Flood) e restano solo i laghi dichiarati.
+
+Che cosa è cambiato (`src/world/drain.rs`, chiamato da `generate_map_staged` subito dopo il rilievo, prima di siti e
+strade; i numeri in `data/base/rules/world.toml`):
+- **Il flood.** La terra si allaga dalle sue uscite, la più bassa per prima (Priority-Flood, Barnes 2014). Le uscite
+  sono il bordo della mappa, il fiume, i ruscelli e i laghi. Una cella che il flood raggiunge più in basso dell'acqua
+  intorno sta in una conca chiusa.
+- **Gli stagni.** Se il tipo di mappa li tiene (T2), le conche più larghe diventano stagni dichiarati, al massimo
+  `pond_max` (le stesse regole di prima: da 16 a `pond_max_cells` celle, profonde almeno 1 m). Non sono mai più
+  profondi di `pond_depth_m`: il fondo si alza fin lì.
+- **Le conche poco profonde** (fino a `drain_fill_max` = 2 m) si riempiono di terra fino al labbro, con una caduta di
+  `drain_eps` = 2 mm a metro verso l'uscita (Priority-Flood+ε), così la pioggia scorre via.
+- **Le conche più profonde** si riempiono fino a `drain_breach` = 3 m sotto il labbro. Poi si taglia una gola
+  attraverso il labbro, lungo la via d'uscita del flood, con i fianchi a `drain_notch_side` = 1 m a metro: un varco
+  che un ruscello avrebbe scavato, non un lago di terra.
+- **Le opere dopo.** Strade, siti, piazzole e ponti arrivano dopo e lasciano le loro conche a `basins` e alle loro
+  fasi (T8).
+- **I test** `drain::tests` legano i tre casi: una conca bassa si riempie e drena; una profonda viene aperta, non
+  colmata; la più larga diventa uno stagno dichiarato se il tipo li tiene. In tutti e tre non resta nessuna conca
+  chiusa.
+
+T11 sui 50 semi, fase 2b → fase 3:
+
+| Verifica | Fase 2b | Fase 3 |
+|---|---|---|
+| conche della natura: riempite / aperte da una gola / dichiarate stagni | - | 30,1 / 1,4 / 1,2 |
+| conche chiuse non dichiarate (celle) | 10,8 (2061) | 6,2 (1100) |
+| ... vicino a: natura | 5,4 | 1,7 |
+| ... vicino a: ponte / sito / edificio / strada | 1,2 / 1,6 / 2,0 / 0,5 | 1,1 / 1,1 / 1,7 / 0,5 |
+| conca più profonda (m) | 4,0 | 3,3 |
+| stagni / laghi | 2,0 / 0,38 | 2,5 / 0,38 |
+| tronco in acqua senza ponte | 0,58 | 0,58 |
+| strade che finiscono nel nulla | 1,04 | 1,04 |
+| metri del tronco sopra l'8 % | 75 | 77 |
+| raggiunta a piedi e da ogni scafo | 1,00 | 1,00 |
+| edifici abitabili | 29,3 | 28,8 |
+| voxel costruiti sospesi | 0,70 | 0,86 |
+| scarpate a piombo | 0,04 | 0,04 |
+
+Che cosa dicono:
+- **Dopo il drenaggio** la terra naturale non ha più conche chiuse: lo dice il flood, e lo legano i test.
+- **Le 6,2 conche che restano** non c'erano dopo il drenaggio. Su 12 mappe le ho cercate una per una, confrontando la
+  terra dopo il drenaggio con quella finita. Le fanno tutte le opere che vengono dopo:
+  - piazzole e lotti spianati a metri interi (9, 10, 12 m), fino a 30 m dalla strada più vicina: per questo la
+    verifica le mette «vicino alla natura»;
+  - i tagli delle strade nei guadi, fino a 1,25 m;
+  - qualche terrapieno che fa da diga.
+
+  Sono delle fasi 5-9 (T8: dopo ogni modifica del terreno si ricalcola il drenaggio).
+- **La quota «almeno una conca» resta 49 su 50,** per le stesse opere.
+
+Il set T12 della fase 3 è in `production/qa/evidence/t12-fase3-s{1,2,3}-*.png`, con gli stessi comandi:
+- s1 (valle con fiume) tiene tre stagni dichiarati;
+- s3 (senza acqua) non ha più conche nella terra; la piazzola quadrata in basso a sinistra è delle fasi 8-9.
+
 ## Dettaglio per seme (valori di partenza)
 
 | Seme | Mappa | Lato | Piedi | Scafo | Via m | Cop. via | Disg. | Strozz. m | Morto | Alti/vedono | Scafo nasc. | Accessi | Edifici | ms | Sospesi |

@@ -6197,6 +6197,34 @@ max = 20
 step = 0.5
 desc = "iteration 148: the rolling of the low ground (m; was fixed at 11)"
 
+["rules.world.drain_breach"]
+type = "int"
+min = 1
+max = 8
+step = 1
+desc = "T1 phase 3: a deep hollow fills to this under its lip and a notch is cut through the lip (m)"
+
+["rules.world.drain_eps"]
+type = "float"
+min = 0.0005
+max = 0.01
+step = 0.0005
+desc = "T1 phase 3: a filled hollow falls this much a metre toward its way out (m)"
+
+["rules.world.drain_fill_max"]
+type = "int"
+min = 0
+max = 6
+step = 1
+desc = "T1 phase 3: a hollow no deeper than this fills with earth to its lip (m)"
+
+["rules.world.drain_notch_side"]
+type = "float"
+min = 0.5
+max = 2.0
+step = 0.1
+desc = "T1 phase 3: the steepest a notch's sides climb (m a metre)"
+
 ["rules.world.land_warp"]
 type = "int"
 min = 0
