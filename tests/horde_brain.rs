@@ -99,6 +99,7 @@ fn world(cfg: &GameConfig, c: &Content, kind: &str, at: Vec2, tank_at: Vec2) -> 
         hd_go: false,
         crest_at: None,
         title: None,
+        last_foe: None,
     };
     let mut fleet = Fleet::default();
     (fleet.defs, fleet.vehs, fleet.rules) = (vec![def], vec![v], Some(drive_rules(c)));
@@ -278,13 +279,14 @@ fn a_warlord_rides_his_scrap_tank_with_warlord_hp_times_its_life_and_two_bikes_b
 #[test]
 fn a_hull_near_the_point_its_band_knows_whose_gunner_sees_nobody_drives_on_to_it() {
     // the Chief 14 m from our tank, its gunner holding nobody yet: it does not stop at 16 m and wait (P15, the Chief
-    // stuck among the trees), it drives on to the tank's spot
+    // stuck among the trees), it drives on to the tank's spot, to a place of its own by its id round it (js
+    // unitstep.js:526, id 4: 2.8 m along x)
     let (cfg, c) = shipped();
     let (at, tank) = (Vec2::new(48.0, 20.0), Vec2::new(48.0, 34.0));
     let mut w = world(&cfg, &c, "boss", at, tank);
     let v = thought(&mut w);
     assert!(v.foe.is_none());
-    assert_eq!(v.dest, Some(tank), "on to the point: {:?}", v.dest);
+    assert_eq!(v.dest, Some(tank + Vec2::new(2.8, 0.0)), "on to the point: {:?}", v.dest);
     assert!(!v.d.path.is_empty());
     // with the foe held at that distance it holds instead (its gun's range)
     let mut w = world(&cfg, &c, "boss", at, tank);

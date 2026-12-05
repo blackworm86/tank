@@ -597,7 +597,7 @@ impl Battle {
 
     /// Band `b` learns of a foe: a contact seen engages it; a noise or a glimpse makes a band at ease suspicious (and
     /// moves a search). A retreating band does not turn back. Every contact goes on the board.
-    fn sense(&mut self, ai: &AiCfg, b: usize, c: Contact) {
+    pub(crate) fn sense(&mut self, ai: &AiCfg, b: usize, c: Contact) {
         let t = self.t;
         let band = &mut self.bands[b];
         match (band.state, c.seen) {
@@ -1015,6 +1015,7 @@ impl Battle {
             // At ease it walks its round, a waypoint at a time once all stand there; searching, to the point last known.
             let reach = r.ai.slot_m * (n.div_ceil(2) as f32 + 3.0) + r.inf.ring_m;
             let mut goal = None;
+            let mut regrouped = false;
             if band.state == BandState::Calm && !band.wps.is_empty() {
                 let wp = band.wps[band.wp];
                 let men = || inf.squads[s].soldiers.iter().filter(|m| m.alive());
@@ -1030,7 +1031,9 @@ impl Battle {
                 let leash = band.post.leash(r.ai);
                 goal = band.contact.map(|c| leashed(&band.wps, leash, c.at));
             } else if band.state == BandState::Retreating {
-                // The retreat ends (§8): at the rally point, `regroup_s` without a round, the band regroups and holds it.
+                // The retreat ends (§8): at the rally point, `regroup_s` without a round, the band regroups and defends
+                // it, on a fort's leash (js bandai.js bandTick 'rally': `g.defend`, `bandLeash`); a foe seen within
+                // `lose_s` it fights at once, else it is at ease there.
                 goal = band.rally;
                 let men = || inf.squads[s].soldiers.iter().filter(|m| m.alive());
                 if let Some(rp) = band.rally
@@ -1038,16 +1041,23 @@ impl Battle {
                     && self.t - band.hit_t >= r.ai.morale.regroup_s
                     && self.t - band.since >= r.ai.morale.regroup_s
                 {
-                    band.state = BandState::Calm;
+                    let fresh = band.contact.is_some() && self.t - band.seen_t < r.ai.lose_s;
+                    band.state = if fresh { BandState::Engaged } else { BandState::Calm };
                     band.since = self.t;
-                    band.contact = None;
+                    if !fresh {
+                        band.contact = None;
+                    }
                     band.routed = false;
-                    band.post = Post::Camp;
+                    band.post = Post::Fort;
                     band.wps = vec![rp];
                     band.wp = 0;
                     band.target = None;
                     goal = None;
+                    regrouped = true;
                 }
+            }
+            if regrouped && self.band_seen(r, inf, tank, tank_alive, b) {
+                self.say("Radio", "I predoni si riorganizzano e tengono la posizione.");
             }
             if let Some(g) = goal.filter(|_| !holding || self.bands[b].state == BandState::Retreating)
                 && self.bands[b].target.is_none_or(|t| t.distance(g) > 1.5)

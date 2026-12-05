@@ -284,7 +284,7 @@ pub fn give(inf: &mut Infantry, s: usize, cmd: Command, r: &Rules, tank: Option<
         }
     }
     let q = &mut inf.squads[s];
-    (q.task, q.sector, q.quiet_leg, q.tick) = (Task::Free, None, false, 0.0);
+    (q.task, q.sector, q.quiet_leg, q.tick, q.bounding) = (Task::Free, None, false, 0.0, false);
     q.stops.clear();
     let ground = |inf: &mut Infantry, kind: OrderKind, at: Vec2, face: Option<f32>| {
         let n = inf.order_on_grid(s, kind, at, face.map(|f| Vec2::new(f.sin(), f.cos())), cfg, pc);
@@ -359,6 +359,10 @@ pub fn upkeep(inf: &mut Infantry, r: &Rules, dt: f32) -> Vec<(String, String)> {
             continue;
         }
         q.tick = cfg.order_tick_s;
+        // Bounding under fire, the bounds lead its men (crate::systems::tactics).
+        if q.bounding {
+            continue;
+        }
         let name = q.name.clone();
         // The path: the next stop once every man is there.
         if arrived(&inf.squads[s]) {
@@ -540,7 +544,7 @@ fn apply_tasks(
 
 /// The orders' upkeep, each fixed step: the orders, then the squads on "Seguimi" on their posts round the tank; a new
 /// formation of the tank's said on the radio (js `setTankForm`).
-fn keep_orders(cfg: Res<GameConfig>, time: Res<Time>, mut inf: ResMut<Infantry>, mut battle: Option<ResMut<Battle>>, mut form: ResMut<TankFormation>, tanks: Query<&Tank>) {
+pub(crate) fn keep_orders(cfg: Res<GameConfig>, time: Res<Time>, mut inf: ResMut<Infantry>, mut battle: Option<ResMut<Battle>>, mut form: ResMut<TankFormation>, tanks: Query<&Tank>) {
     let r = Rules { combat: &cfg.combat, enemy: &cfg.enemy, ai: &cfg.ai, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, tank: &cfg.tank };
     for (who, line) in upkeep(&mut inf, &r, time.delta_secs()) {
         if let Some(b) = battle.as_mut() {

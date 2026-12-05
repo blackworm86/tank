@@ -6,6 +6,7 @@
 
 # ---- Friendly vehicles: armoured car, anti-tank gun, support tank (js/systems/units.js, js/systems/entities.js) ----
 veh_gap = 1.2  # metres two vehicles keep between their hulls: arrival spots, giving way
+veh_retarget_s = 3  # a Horde vehicle in a fight drives again to the point its band knows (on the band's leash) every this many seconds, or when there (unitstep.js:522)
 veh_convoy_gap = 0.9  # iteration 144: seconds between the departures of vehicles sent together (the nearest to its spot first)
 veh_yield_max = 5  # iteration 144: seconds a vehicle waits for another before it takes a way round it (or stops, if within 6 m of its spot)
 veh_accel = 4  # every vehicle but the command tank: speed gained or lost a second (m/s2)

@@ -181,6 +181,9 @@ pub struct Transport {
     pub goal: Option<Vec2>,
     /// Fight seconds it was last sent.
     pub path_t: f32,
+    /// Fight seconds it waits for before it leaves: sent with others at the same step, each leaves `veh_convoy_gap`
+    /// after the one before, the shortest way first (js squads.js issueOrder `departT`, iteration 144).
+    pub depart_t: f32,
 }
 
 /// Our transports, the kinds, the tank's bay.
@@ -238,7 +241,7 @@ impl Transports {
         let top = self.plates.get(k).map_or(1.5, |p| p.height);
         let hit = Hittable::new(id, &def.armour, false, def.hp, def.rad, top);
         let d = Drive { id, pos: at, heading, rad: def.rad, ..Default::default() };
-        self.list.push(Transport { kind: k, squad: s, d, y, vy: y, pitch: 0.0, roll: 0.0, turret_yaw: heading, hit, cool: 0.0, aim: None, goal: None, path_t: 0.0 });
+        self.list.push(Transport { kind: k, squad: s, d, y, vy: y, pitch: 0.0, roll: 0.0, turret_yaw: heading, hit, cool: 0.0, aim: None, goal: None, path_t: 0.0, depart_t: 0.0 });
         id
     }
 
@@ -776,6 +779,7 @@ fn drive_step(cfg: &GameConfig, tr: &mut Transports, w: &World, inf: &mut Infant
     };
     let ground = Over(w.map, w.blockers);
     let mut backs = Vec::new();
+    let mut sent = Vec::new();
     for i in 0..tr.list.len() {
         if !tr.list[i].hit.alive() {
             continue;
@@ -787,6 +791,7 @@ fn drive_step(cfg: &GameConfig, tr: &mut Transports, w: &World, inf: &mut Infant
             let t = &mut tr.list[i];
             if t.d.pos.distance(to) > t.d.rad {
                 send(t, &inf.nav, w.c, &all, to, now);
+                sent.push(i);
             } else {
                 t.goal = Some(to);
             }
@@ -795,7 +800,12 @@ fn drive_step(cfg: &GameConfig, tr: &mut Transports, w: &World, inf: &mut Infant
         let slow = tr.arm.as_ref().map_or(1.0, |a| tr.list[i].hit.comps.speed_k(a, now));
         let hull = Hull { top: def.speed * slow, turn: def.turn, tracked: false };
         let t = &mut tr.list[i];
-        let (ask, back) = drive::drive_along(&ground, &r, &mut t.d, hull, &all, dt);
+        // its turn to leave not come yet: it stands (js unitstep.js driveAlong, `departT`)
+        let waiting = t.depart_t > now;
+        if waiting {
+            (t.d.vs, t.d.moving, t.d.stuck_t) = (0.0, false, 0.0);
+        }
+        let (ask, back) = if waiting { (Ask::None, None) } else { drive::drive_along(&ground, &r, &mut t.d, hull, &all, dt) };
         if let Some(id) = back {
             backs.push(id);
         }
@@ -810,7 +820,7 @@ fn drive_step(cfg: &GameConfig, tr: &mut Transports, w: &World, inf: &mut Infant
         if t.aim.is_none() {
             t.turret_yaw = super::tank::turn_toward(t.turret_yaw, t.d.heading, def.turret * dt);
         }
-        t.y = w.map.ground_at(t.d.pos.x, t.d.pos.y).map_or(t.y, |g| g.ground_m);
+        t.y = drive::ride_height(w.map, t.d.pos, t.d.heading, t.d.rad).unwrap_or(t.y);
         t.vy += (t.y - t.vy) * (dt * 12.0).min(1.0);
         let (mut p, mut ro) = (t.pitch, t.roll);
         drive::tilt(w.map, t.d.pos, t.d.heading, t.d.rad, &mut p, &mut ro, dt);
@@ -819,6 +829,16 @@ fn drive_step(cfg: &GameConfig, tr: &mut Transports, w: &World, inf: &mut Infant
     for id in backs {
         if let Some(t) = tr.list.iter_mut().find(|t| t.d.id == id && t.d.back_t <= 0.0) {
             t.d.back_t = 0.6;
+        }
+    }
+    // Sent off together: one after another, the shortest way first (js squads.js issueOrder, iteration 144).
+    if sent.len() > 1 {
+        let gap = crate::horde::rule(w.c, "vehicles", "veh_convoy_gap");
+        let left = |t: &Transport| t.d.path.len().saturating_sub(t.d.pi);
+        sent.sort_by_key(|&i| left(&tr.list[i]));
+        for (k, &i) in sent.iter().enumerate() {
+            let t = &mut tr.list[i];
+            (t.depart_t, t.d.yield_t) = (now + k as f32 * gap, 0.0);
         }
     }
     // Hulls never sit inside one another: an overlapping transport eases off (the others stand firm).

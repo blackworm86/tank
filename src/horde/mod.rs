@@ -235,6 +235,9 @@ pub struct Veh {
     pub crest_at: Option<Vec2>,
     /// A warlord's name.
     pub title: Option<String>,
+    /// The bearing of the last foe its gunner held and when (`lastFoe`): the turret keeps watching that way for a while
+    /// after it is gone.
+    pub last_foe: Option<(f32, f32)>,
 }
 
 /// An armoured truck's men to set down (`unloadTruck`): where, the foe they go for, their tier, their band's quality.
@@ -279,6 +282,9 @@ pub struct Fleet {
     pub unload: Vec<Unload>,
     /// Hull-down's rules, read at the first thought.
     pub hd: Option<HdRules>,
+    /// What the crews of the bands' vehicles saw at their last thought: the band and the tank's place, told to the band
+    /// at the next step ([`crews_report`]).
+    pub spotted: Vec<(usize, Vec2)>,
     rng: u32,
 }
 
@@ -500,6 +506,7 @@ pub fn spawn_asked(content: Option<Res<Content>>, map: Option<Res<VoxelMap>>, mu
             hd_go: false,
             crest_at: None,
             title: s.title.clone(),
+            last_foe: None,
         });
     }
 }
@@ -612,10 +619,12 @@ pub fn think(
     let dt = time.delta_secs();
     let tank = tanks.single().ok();
     let now = b.t;
-    let (sight, eye) = (cfg.ai.sight_m, cfg.combat.eye_m);
+    // a crew's sight (js bandai.js bandSight: `e.veh ? tune.ai_veh_sight`)
+    let (sight, eye) = (rule(&c, "ai", "ai_veh_sight"), cfg.combat.eye_m);
     let w = ways(&c, &others(&fleet.vehs, tank.map(|t| (t, cfg.tank.half_length_m)), now, fleet.wreck_s));
     let hd = fleet.hd.get_or_insert_with(|| HdRules::from_content(&c)).clone();
     let Some(r) = fleet.rules.clone() else { return };
+    let retarget_s = rule(&c, "vehicles", "veh_retarget_s");
     let (circle_r, unload_d, band_k, smart) = (rule(&c, "tactics", "circle_radius"), rule(&c, "horde", "truck_unload"), rule(&c, "tactics", "foe_veh_band"), rule(&c, "tactics", "smart_raiders") > 0.0);
     let og = Over(&*map, blockers.as_deref());
     let mind = Mind { nav: &inf.nav, ground: &og, r: &r, w: &w, hd: &hd, now };
@@ -623,6 +632,7 @@ pub fn think(
     let reach: Vec<f32> = (0..defs.len()).map(|k| fleet.weapons.get(k).and_then(|x| x.as_ref()).map_or(0.0, |x| x.range)).collect();
     let rolls: Vec<f32> = (0..fleet.vehs.len() * 2).map(|_| fleet.roll()).collect();
     let mut unload = Vec::new();
+    let mut fleet_spotted = Vec::new();
     for (i, v) in fleet.vehs.iter_mut().enumerate() {
         if !v.hit.alive() {
             continue;
@@ -641,13 +651,18 @@ pub fn think(
         }
         v.think = 0.35 + rolls[i * 2] * 0.15;
         let def = &defs[v.kind];
+        let pos3 = Vec3::new(v.d.pos.x, v.y + eye, v.d.pos.y);
+        let seen_tank = tank.filter(|t| t.pos.distance(v.d.pos) < sight && sees(&inf.nav, pos3, Vec3::new(t.pos.x, t.y + 1.5, t.pos.y)));
+        // a band's crew looks too, and tells its band (js bandai.js bandLook: every member, a crew at its sight)
+        if let (Some(bi), Some(t)) = (v.band, seen_tank) {
+            fleet_spotted.push((bi, t.pos));
+        }
         // what its band knows; a vehicle on its own looks for itself (enemySpot)
         let known = match v.band.and_then(|bi| b.bands.get(bi)) {
             Some(band) if band.state != BandState::Calm => band.contact.map(|c| c.at),
             Some(_) => None,
             None => {
-                let seen = tank.filter(|t| t.pos.distance(v.d.pos) < sight && sees(&inf.nav, Vec3::new(v.d.pos.x, v.y + eye, v.d.pos.y), Vec3::new(t.pos.x, t.y + 1.5, t.pos.y)));
-                if let Some(t) = seen {
+                if let Some(t) = seen_tank {
                     v.alert = Some(t.pos);
                 }
                 v.alert
@@ -704,19 +719,18 @@ pub fn think(
                 }
                 continue;
             }
-            let keep = 12.0;
-            if d > keep + 4.0 {
-                if repath(v, 2.0) {
-                    send(v, &inf.nav, &w, pos + (tgt - pos) * ((d - keep * 0.85) / d), now);
+            // to the point its band knows, held on the band's leash from its route, a spot of its own by its id, every
+            // `veh_retarget_s` or when there (js unitstep.js:522-528, `bandLeash`, `bandAnchor`)
+            if repath(v, retarget_s) {
+                let (route, leash) = match v.band.and_then(|bi| b.bands.get(bi)) {
+                    Some(band) => (band.wps.as_slice(), band.post.leash(&cfg.ai)),
+                    None => (&[][..], None),
+                };
+                let id = v.d.id as i64;
+                let at = crate::systems::ai::leashed(route, leash, tgt) + Vec2::new((id % 5 - 2) as f32, (id % 3 - 1) as f32) * 1.4;
+                if at.distance(pos) > 2.0 {
+                    send(v, &inf.nav, &w, at, now);
                 }
-            } else if held.is_none() {
-                // near the point its band knows and its gunner sees nobody: on to the point itself till he does (the
-                // JS's hull stops here and waits; among the port's trees and houses the Chief waited for good)
-                if d > 4.0 && repath(v, 2.0) && v.dest.is_none_or(|x| x.distance(tgt) > 2.0) {
-                    send(v, &inf.nav, &w, tgt, now);
-                }
-            } else if v.d.pi < v.d.path.len() && v.dest.is_some_and(|x| x.distance(tgt) > keep + 6.0) {
-                v.d.path.clear();
             }
             continue;
         }
@@ -724,7 +738,9 @@ pub fn think(
         if v.d.pi >= v.d.path.len() && v.d.back_t <= 0.0 {
             if v.wps.len() > 1 {
                 v.wp_i = (v.wp_i + 1) % v.wps.len();
-                let wp = v.wps[v.wp_i] + Vec2::new(rolls[i * 2 + 1] - 0.5, rolls[i * 2] - 0.5) * 6.0;
+                // a spot of its own by its id round the waypoint (js unitstep.js raiderThink, patrol)
+                let id = v.d.id as i64;
+                let wp = v.wps[v.wp_i] + Vec2::new((id % 3 - 1) as f32, (id % 2) as f32) * 1.5;
                 send(v, &inf.nav, &w, wp, now);
             } else if v.wps[0].distance(v.d.pos) > 12.0 {
                 let wp = v.wps[0];
@@ -733,6 +749,33 @@ pub fn think(
         }
     }
     fleet.unload.extend(unload);
+    fleet.spotted.extend(fleet_spotted);
+}
+
+/// The bands learn what their vehicles' crews saw at their last thought (js bandai.js bandLook, a crew one of the
+/// band's eyes): a contact seen, which engages a band at ease.
+pub fn crews_report(cfg: Res<GameConfig>, mut fleet: ResMut<Fleet>, battle: Option<ResMut<Battle>>) {
+    if fleet.spotted.is_empty() {
+        return;
+    }
+    let Some(mut b) = battle else { return };
+    let t = b.t;
+    for (bi, at) in std::mem::take(&mut fleet.spotted) {
+        if bi < b.bands.len() {
+            b.sense(&cfg.ai, bi, crate::systems::ai::Contact { at, err_m: 0.0, t, seen: true });
+        }
+    }
+}
+
+/// Where a vehicle's gunner looks with no foe (js unitstep.js `watchYaw`): the last foe's bearing for 12 s, else along
+/// the way it drives, swept `scan` radians either side (less on the move, less still on the last foe's bearing).
+pub fn watch_yaw(v: &Veh, now: f32, scan: f32) -> f32 {
+    let sweep = (now * 0.45 + v.d.id as f32 * 1.7).sin() * scan;
+    match v.last_foe {
+        Some((a, t)) if now - t < 12.0 => a + sweep * 0.4,
+        _ if v.d.moving => v.d.heading + sweep * 0.6,
+        _ => v.d.heading + sweep,
+    }
 }
 
 /// The trades of an armoured truck's men, in order (js enemies.js `unloadTruck`; from tier 2 the machine gunner is a
@@ -814,6 +857,7 @@ pub fn drive_all(
     let tank = tanks.single().ok();
     let tank_rad = cfg.tank.half_length_m;
     let hull_turn = rule(&c, "ai", "hull_turn_enemy");
+    let (t_return, t_scan) = (rule(&c, "soldiers", "turret_return"), rule(&c, "vehicles", "turret_scan"));
     let now = b.t;
     let defs = fleet.defs.clone();
     let n = fleet.vehs.len();
@@ -848,11 +892,12 @@ pub fn drive_all(
             }
             Ask::Stop | Ask::None => {}
         }
-        // the turret turns with the hull; with a foe its gunner keeps it on him (js unitstep.js)
+        // with no foe its gunner watches (js unitstep.js:81 `watchYaw`); with one he keeps it on him (fire.rs)
         if v.foe.is_none() {
-            v.turret_yaw = crate::systems::tank::turn_toward(v.turret_yaw, v.d.heading, def.turret_dps.to_radians() * dt);
+            let want = watch_yaw(v, now, t_scan);
+            v.turret_yaw = crate::systems::tank::turn_toward(v.turret_yaw, want, def.turret_dps.to_radians().min(t_return * 2.0) * dt);
         }
-        v.y = map.ground_at(v.d.pos.x, v.d.pos.y).map_or(v.y, |g| g.ground_m);
+        v.y = drive::ride_height(&*map, v.d.pos, v.d.heading, v.d.rad).unwrap_or(v.y);
         v.vy += (v.y - v.vy) * (dt * 12.0).min(1.0);
         let (mut p, mut ro) = (v.pitch, v.roll);
         drive::tilt(&*map, v.d.pos, v.d.heading, v.d.rad, &mut p, &mut ro, dt);
@@ -920,7 +965,7 @@ impl Plugin for HordePlugin {
         app.init_resource::<Fleet>()
             .init_resource::<fire::Volley>()
             .init_resource::<TankCrest>()
-            .add_systems(Update, (fortress::garrison, spawn_asked, think, unload_trucks, drive_all, tank_crest, fire::aim_fire).chain().before(HitSet::Relay))
+            .add_systems(Update, (fortress::garrison, spawn_asked, think, crews_report, unload_trucks, drive_all, tank_crest, fire::aim_fire).chain().before(HitSet::Relay))
             .init_resource::<trades::Trades>()
             .add_systems(FixedUpdate, (fire::burst_inert, fire::fly_rounds).chain())
             .add_systems(FixedUpdate, trades::work.after(crate::systems::PlaySet::Combat).before(fire::burst_inert))
@@ -943,7 +988,7 @@ mod tests {
         hit.hp = hp;
         Veh {
             kind: 0, d: Drive { id, ..Default::default() }, y: 0.0, vy: 0.0, pitch: 0.0, roll: 0.0, turret_yaw: 0.0, hit, cool: 0.0, foe: None, tier: 3, band,
-            wps: Vec::new(), wp_i: 0, alert: None, dest: None, path_t: 0.0, think: 0.0, unloaded: false, hd_t: 0.0, hd_go: false, crest_at: None, title: title.map(str::to_owned),
+            wps: Vec::new(), wp_i: 0, alert: None, dest: None, path_t: 0.0, think: 0.0, unloaded: false, hd_t: 0.0, hd_go: false, crest_at: None, title: title.map(str::to_owned), last_foe: None,
         }
     }
 

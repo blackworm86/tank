@@ -382,6 +382,18 @@ fn stop(d: &mut Drive) {
     d.stuck_t = 0.0;
 }
 
+/// The height a hull rides at (js unitstep.js `surfaceY`, the drawn ground smoothed under it): the mean of the ground
+/// at its centre and half its radius ahead, behind and to either side, each held within a metre of the centre's (a
+/// wall's top beside it does not lift it); `None` off the map.
+pub fn ride_height(g: &impl Ground, pos: Vec2, heading: f32, rad: f32) -> Option<f32> {
+    let h0 = sample(g, pos)?.0;
+    let (s, c) = heading.sin_cos();
+    let k = rad * 0.5;
+    let pts = [Vec2::new(s, c), Vec2::new(-s, -c), Vec2::new(c, -s), Vec2::new(-c, s)];
+    let sum: f32 = pts.iter().map(|d| sample(g, pos + *d * k).map_or(h0, |x| x.0.clamp(h0 - 1.0, h0 + 1.0))).sum();
+    Some((h0 + sum) / 5.0)
+}
+
 /// `tiltVehicle`: pitch and roll from the ground at the hull's four corners, eased.
 pub fn tilt(g: &impl Ground, pos: Vec2, heading: f32, rad: f32, pitch: &mut f32, roll: &mut f32, dt: f32) {
     let (s, c) = heading.sin_cos();

@@ -120,6 +120,7 @@ fn world_with(cfg: &GameConfig, c: &Content, kind: &str) -> World {
         hd_go: false,
         crest_at: None,
         title: None,
+        last_foe: None,
     };
     let mut w = World::new();
     let mut fleet = Fleet::default();

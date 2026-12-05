@@ -209,6 +209,7 @@ pub fn aim_fire(
     volley.now = now;
     let tank = tanks.single().ok().filter(|_| b.tank_hp > 0.0);
     let cc = &cfg.combat;
+    let hull_turn = rule(&c, "ai", "hull_turn_enemy").to_radians();
     let fleet = &mut *fleet;
     let mut dice = fleet.dice;
     let mut roll = || crate::systems::hittable::next(&mut dice);
@@ -280,9 +281,14 @@ pub fn aim_fire(
         if !matches!(foe, Foe::Point(_)) {
             v.alert = Some(at.xz());
         }
-        // the turret turns to it; a still hull turns its front too
+        // the turret turns to it; a still hull turns its front too (js unitstep.js:56, `hullTurn`), and the gunner
+        // keeps watching that way after it is gone (`lastFoe`)
         let want = (at.x - v.d.pos.x).atan2(at.z - v.d.pos.y);
+        v.last_foe = Some((want, now));
         v.turret_yaw = crate::systems::tank::turn_toward(v.turret_yaw, want, def.turret_dps.to_radians() * dt);
+        if !v.d.moving {
+            v.d.heading = crate::systems::tank::turn_toward(v.d.heading, want, hull_turn * dt);
+        }
         let aligned = crate::systems::tank::ang_diff(v.turret_yaw, want).abs() < 0.2;
         if v.cool > 0.0 || !aligned || v.hit.comps.gun_down(now) {
             continue;

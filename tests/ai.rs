@@ -374,7 +374,7 @@ fn a_band_that_loses_heart_falls_back_to_its_rally_point_and_regroups_there() {
     }
     assert_eq!(b.bands[0].state, BandState::Calm, "the retreat ends");
     assert!(t >= cfg.ai.morale.regroup_s, "not before regroup_s: {t:.1} s");
-    assert_eq!(b.bands[0].post, rustline::systems::ai::Post::Camp, "it holds the rally point");
+    assert_eq!(b.bands[0].post, rustline::systems::ai::Post::Fort, "it defends the rally point on a fort's leash (js bandai.js `g.defend`)");
     assert_eq!(b.bands[0].wps, vec![rally]);
     for m in &inf.squads[1].soldiers {
         assert!(m.pos.distance(rally) < cfg.ai.slot_m * 5.0 + cfg.infantry.ring_m, "at the rally point: {}", m.pos);
