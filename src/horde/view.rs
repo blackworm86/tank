@@ -1,6 +1,8 @@
-//! The Horde's vehicles drawn as boxes until their Blender models come (P15 (e), the V3c): a hull the length and width
-//! of the vehicle's body, a turret box on the armed ones, in a colour by kind (the JS's raider palette: rust red, sand,
-//! scrap grey). Only the look: the boxes' sizes and colours are no rule of the game.
+//! The Horde's vehicles from the prototype's Blender models (assets/models/raider_*.glb, js/assets.js RAIDER_ROLE and
+//! makeAssetVehicle; `[tank_model] units`), put together as our transports are (src/presentation/vehicle_model.rs
+//! `spawn_unit`). A kind without a model, or whose model cannot be read, is drawn as boxes: a hull the length and
+//! width of the vehicle's body, a turret box on the armed ones, in a colour by kind (the JS's raider palette: rust
+//! red, sand, scrap grey). Only the look: the boxes' sizes and colours are no rule of the game.
 
 use bevy::prelude::*;
 
@@ -33,15 +35,16 @@ fn look(kind: &str) -> (f32, f32, Color, Option<f32>) {
 
 /// Each frame: a box for each new vehicle, the boxes set where the vehicles stand, tilted with the ground, the turret
 /// on its bearing; a wreck charred black, sunk a little and listing; a box whose vehicle is gone hidden.
-#[allow(clippy::type_complexity)]
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn sync(
     mut commands: Commands,
     fleet: Res<Fleet>,
+    (cfg, server, models, mut charred_mat): (Option<Res<crate::config::GameConfig>>, Option<Res<AssetServer>>, Option<ResMut<crate::presentation::vehicle_model::VehicleModels>>, Local<Option<Handle<StandardMaterial>>>),
     meshes: Option<ResMut<Assets<Mesh>>>,
     mats: Option<ResMut<Assets<StandardMaterial>>>,
     mut boxes: Query<(&VehBox, &mut Transform, &mut Visibility), Without<VehTurret>>,
     mut turrets: Query<(&VehTurret, &mut Transform), Without<VehBox>>,
-    paints: Query<(&VehPaint, &MeshMaterial3d<StandardMaterial>)>,
+    paints: Query<(Entity, &VehPaint, &MeshMaterial3d<StandardMaterial>)>,
     fixed: Option<Res<Time<Fixed>>>,
 ) {
     // between the last two fixed steps (the hulls drive in the fixed step)
@@ -53,9 +56,29 @@ pub fn sync(
         }
     };
     let (Some(mut meshes), Some(mut mats)) = (meshes, mats) else { return };
+    let mut models = models;
     let drawn: Vec<u32> = boxes.iter().map(|b| b.0.0).collect();
     for v in fleet.vehs.iter().filter(|v| !drawn.contains(&v.d.id)) {
         let Some(def) = fleet.defs.get(v.kind) else { continue };
+        // its Blender model: asked for once, waited for, put together when read; a model that cannot be read leaves the boxes
+        let path = cfg.as_ref().and_then(|c| c.tank_model.units.get(&def.id)).cloned();
+        if let (Some(path), Some(m)) = (path, models.as_deref_mut()) {
+            if !m.asked.contains_key(&path)
+                && let Some(srv) = server.as_ref()
+            {
+                m.asked.insert(path.clone(), srv.load(path.clone()));
+            }
+            if let (Some(p), Some(mat)) = (m.built.get(&path), m.material.clone()) {
+                let id = v.d.id;
+                let root = commands.spawn((VehBox(id), Transform::from_xyz(v.d.pos.x, v.vy, v.d.pos.y), Visibility::default())).id();
+                let (turret, _) = crate::presentation::vehicle_model::spawn_unit(&mut commands, root, p, &mat, VehPaint(id));
+                commands.entity(turret).insert(VehTurret(id));
+                continue;
+            }
+            if m.asked.contains_key(&path) && !m.failed.contains(&path) && server.is_some() {
+                continue; // still loading
+            }
+        }
         let (h, wk, col, turret) = look(&def.id);
         let (len, wid) = (def.rad * 1.9, def.rad * wk);
         let mat = mats.add(StandardMaterial { base_color: col, perceptual_roughness: 0.9, ..default() });
@@ -88,14 +111,11 @@ pub fn sync(
             _ => *vis = Visibility::Hidden,
         }
     }
-    let charred = Color::srgb(0.09, 0.08, 0.07);
-    for (p, m) in &paints {
-        if fleet.vehs.iter().any(|v| v.d.id == p.0 && v.hit.dead_t.is_some())
-            && let Some(mat) = mats.get(&m.0)
-            && mat.base_color != charred
-            && let Some(mut mat) = mats.get_mut(&m.0)
-        {
-            mat.base_color = charred;
+    // a wreck charred black: its parts take the one charred material (a model's parts share the vehicles' material)
+    let charred = charred_mat.get_or_insert_with(|| mats.add(StandardMaterial { base_color: Color::srgb(0.09, 0.08, 0.07), perceptual_roughness: 1.0, ..default() })).clone();
+    for (e, p, m) in &paints {
+        if m.0 != charred && fleet.vehs.iter().any(|v| v.d.id == p.0 && v.hit.dead_t.is_some()) {
+            commands.entity(e).insert(MeshMaterial3d(charred.clone()));
         }
     }
     for (t, mut tr) in &mut turrets {

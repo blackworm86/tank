@@ -79,6 +79,40 @@ desc = "colour of its badge"
 type = "string"
 desc = "armour id"
 
+["hull.ford_depth_m"]
+type = "float"
+min = 0
+max = 3
+desc = "water from this depth slows the hull (a ford)"
+
+["hull.ford_slow"]
+type = "float"
+min = 0
+max = 1
+desc = "speed kept in a ford"
+
+["hull.deep_water_m"]
+type = "float"
+min = 0
+max = 10
+desc = "water from this depth stops the hull, unless it swims"
+
+["hull.swims"]
+type = "bool"
+desc = "amphibious: it swims in deep water instead of stopping"
+
+["hull.swim_slow"]
+type = "float"
+min = 0
+max = 1
+desc = "speed kept swimming"
+
+["hull.swim_draft_m"]
+type = "float"
+min = 0
+max = 3
+desc = "how deep the hull floats under the water's surface, swimming"
+
 ["hull.kit"]
 type = "list"
 desc = "soldiers it starts with (unit ids)"

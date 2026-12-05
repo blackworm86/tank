@@ -23,6 +23,7 @@ pub mod orders;
 pub mod pathing;
 pub mod physics;
 pub mod tank;
+pub mod hull;
 pub mod fog;
 pub mod loadout;
 pub mod heavy;

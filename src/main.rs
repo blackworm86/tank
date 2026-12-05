@@ -106,6 +106,15 @@ fn main() -> ExitCode {
         Ok(c) => c,
         Err(e) => return fail(&e, interactive),
     };
+    // The command vehicle: the campaign's (applied with its run), or `--hull` outside one; else the values file's light hull.
+    let hull = match (&campaign, &cli.hull) {
+        (Some(c), _) => c.save.hull.clone(),
+        (None, Some(h)) => match rustline::systems::hull::apply(&mut config, &content, h) {
+            Ok(_) => h.clone(),
+            Err(e) => return fail(&e, interactive),
+        },
+        (None, None) => rustline::systems::hull::CONFIG_HULL.to_string(),
+    };
     // A campaign's sector is built on its own land unless the command line picked one.
     let pick = pick.or_else(|| campaign.as_ref().map(|c| c.pick.clone()));
     // the map run as a campaign sector (`RUSTLINE_SECTOR=<faction>`, `nessuna`): its exit and settlement, to look at
@@ -135,6 +144,7 @@ fn main() -> ExitCode {
     if let Some(c) = campaign {
         app.insert_resource(c);
     }
+    app.insert_resource(rustline::systems::hull::HullPick(hull));
     app.insert_resource(content);
     // P14: `--quality` fixes the graphics quality; without it the game picks it by itself.
     app.insert_resource(rustline::presentation::quality::QualityFixed(cli.quality.as_deref().and_then(rustline::presentation::quality::parse_level)));

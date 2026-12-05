@@ -602,13 +602,13 @@ pub fn draw_armor(p: &mut Paint, x: f32, y: f32, tank: &Tank, mm: Option<(f32, f
 type TankParts<'w> = (Option<Res<'w, crate::systems::heavy::Heavy>>, Option<Res<'w, crate::systems::heavy::HeavyCfg>>, Option<Res<'w, crate::systems::own_damage::OwnDamage>>, Option<Res<'w, crate::systems::active::Actives>>);
 
 /// The tank's panel, the STATO CARRO panel and the mode tag (js/hud.js `drawHUD`, the panels).
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn draw_panels(
     mut paint: ResMut<Paint>,
     screen: Res<Screen>,
     cfg: Res<GameConfig>,
     vt: Res<Time<Virtual>>,
-    content: Option<Res<Content>>,
+    (content, pick): (Option<Res<Content>>, Option<Res<crate::systems::hull::HullPick>>),
     (cat, lo, link, scrap): (Option<Res<Catalog>>, Option<Res<Loadout>>, Option<Res<super::interface::LoadoutLink>>, Option<Res<Scrap>>),
     battle: Option<Res<Battle>>,
     mission: Option<Res<Mission>>,
@@ -629,7 +629,8 @@ pub fn draw_panels(
     let p = &mut *paint;
     // STATO CARRO beside the tank's panel.
     let mm = content.as_ref().and_then(|c| {
-        let e = c.entry("armour", "light")?;
+        let id = pick.as_ref().map_or(crate::systems::hull::CONFIG_HULL, |p| p.0.as_str());
+        let e = c.entry("armour", c.entry("hull", id).and_then(|h| h.text("armour")).unwrap_or(id))?;
         let scale = c.rule("damage", "arm_scale").and_then(|v| v.as_float().or_else(|| v.as_integer().map(|i| i as f64))).unwrap_or(1.0) as f32;
         let first = |f: &str| e.fields.get(f).and_then(|v| v.as_array()).and_then(|a| a.first()).and_then(|v| v.as_float().or_else(|| v.as_integer().map(|i| i as f64))).map(|v| v as f32 * scale);
         Some((first("hull_front")?, first("hull_rear")?))

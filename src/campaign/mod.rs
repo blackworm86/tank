@@ -39,6 +39,7 @@ pub mod sector;
 pub mod squads;
 pub mod storylets;
 pub mod territory;
+pub mod title;
 pub mod trails;
 
 use std::path::{Path, PathBuf};
@@ -72,6 +73,8 @@ pub enum ScreenMode {
     Travel,
     /// Opened from a sector with G, to look at, not to travel (iteration 161).
     View,
+    /// The title and the hull picker, over the sector (js/hud.js drawTitle).
+    Title,
 }
 
 /// The campaign run in this process: the catalog, the save and where it is kept, the sector being played.
@@ -119,6 +122,8 @@ pub struct CampaignRun {
     pub doc: String,
     /// See `doc`.
     pub foes: Vec<u8>,
+    /// The title, while it is open.
+    pub title: Option<title::Title>,
 }
 
 impl CampaignRun {
@@ -169,7 +174,8 @@ pub fn prepare_run(cli: &Cli, root: &Path, content: &Content, config: &mut GameC
             trails::seed_chains(&cat, &mut camp); // `campaignStart`: two trails in the early sectors
             camp.enter(camp.cur);
             let carry = if auto.is_some() { auto_carry(&cat, config) } else { Carry::fresh(&cat) };
-            new_save(&cat, camp, Some(carry), SaveAt::Sector, 0)
+            // the automatic run keeps the light hull its carry was made for; a new campaign the APC, until the title's pick
+            new_save(&cat, camp, Some(carry), SaveAt::Sector, 0, if auto.is_some() { "light" } else { "apc" })
         }
     };
     if auto.is_some() && !resumed {
@@ -196,6 +202,12 @@ pub fn prepare_run(cli: &Cli, root: &Path, content: &Content, config: &mut GameC
         println!("rustline campagna: prova, RUSTLINE_AUTO_COL: si gioca il settore {n} della colonna {col}");
     }
     let pick = sector_pick(&save.camp, save.node)?;
+    // the command vehicle of the run (the title's pick, saved): its chassis, plates, fords and model; a new campaign
+    // starts with the hull's own squad (run.js `addSquad(HULLS[hull].kit)`)
+    let hull = crate::systems::hull::apply(config, content, &save.hull)?;
+    if !hull.kit.is_empty() {
+        config.infantry.squad = hull.kit.clone();
+    }
     // The tank's own squad is the first one carried (`restoreSquads`); the others come down once the mission stands.
     let roles: Vec<String> = config.role.iter().map(|r| r.id.clone()).collect();
     let roles: Vec<&str> = roles.iter().map(String::as_str).collect();
@@ -237,6 +249,24 @@ pub fn prepare_run(cli: &Cli, root: &Path, content: &Content, config: &mut GameC
     }
     let cat_max_squad = cat.r("economy.squad_max_size").round().max(1.0) as usize;
     let screen = if save.at == SaveAt::Map { ScreenMode::Travel } else { ScreenMode::Shut };
+    // the achievements this run has reached at its entry (`checkAch`: the stage, the camps cleared), and the title the
+    // game opens on (not in the automatic run, nor in the process a new run or a sector started)
+    let meta_path = crate::systems::hull::Meta::path(root);
+    let mut meta = crate::systems::hull::Meta::load(&meta_path);
+    if auto.is_none() {
+        let camps = save.carry.as_ref().map_or(0, |c| c.camps);
+        let mut said = false;
+        for a in crate::systems::hull::earned(save.camp.sector, 0, camps, false) {
+            if let Some(line) = meta.grant(a) {
+                println!("rustline: {line}");
+                said = true;
+            }
+        }
+        if said {
+            meta.save(&meta_path);
+        }
+    }
+    let title = (auto.is_none() && std::env::var_os("RUSTLINE_NO_TITLE").is_none()).then(|| title_of(content, config, &save, meta, meta_path, resumed, screen, runsave::old_save(&path)));
     println!(
         "rustline campagna: {} · tappa {} · {}",
         if save.at == SaveAt::Map { "mappa della campagna" } else { "settore" },
@@ -248,7 +278,8 @@ pub fn prepare_run(cli: &Cli, root: &Path, content: &Content, config: &mut GameC
         path,
         save,
         auto,
-        screen,
+        screen: if title.is_some() { ScreenMode::Title } else { screen },
+        title,
         dirty: true,
         msg: String::new(),
         scrap,
@@ -266,6 +297,57 @@ pub fn prepare_run(cli: &Cli, root: &Path, content: &Content, config: &mut GameC
         doc,
         foes,
     }))
+}
+
+/// The title over the sector: each hull's card as it would start, the hull picked (the save's if open, else the APC),
+/// the saved run's line when one was resumed.
+#[allow(clippy::too_many_arguments)]
+fn title_of(content: &Content, config: &GameConfig, save: &RunSave, meta: crate::systems::hull::Meta, meta_path: PathBuf, resumed: bool, after: ScreenMode, old: bool) -> title::Title {
+    use crate::systems::hull::{self, HullDef};
+    let cards = HullDef::all(content)
+        .into_iter()
+        .map(|def| {
+            let mut c = config.clone();
+            let _ = hull::apply(&mut c, content, &def.id);
+            let e = content.entry("hull", &def.id);
+            let w = content.entry("weapon", &def.weapon);
+            // the speed with its own weapon's weight in place of the 75 mm's (Loadout::stats)
+            let w75 = content.entry("weapon", hull::CONFIG_WEAPON).and_then(|e| e.num("weight_k")).unwrap_or(0.0) as f32;
+            let ww = w.and_then(|e| e.num("weight_k")).unwrap_or(0.0) as f32;
+            let seats = content.rule("tank", &format!("hull_{}_seats", def.id)).and_then(|v| v.as_integer().or_else(|| v.as_float().map(|f| f as i64))).unwrap_or(0) as u32;
+            title::HullCard {
+                hp: c.combat.tank_hp,
+                speed: (c.tank.speed_m_s - (ww - w75) * def.weight_k).max(2.0),
+                weapon: content.text(&format!("weapon.{}.name", def.weapon)).unwrap_or(&def.weapon).to_string(),
+                slots: e.and_then(|e| e.num("slots")).unwrap_or(0.0) as u32,
+                seats,
+                def,
+            }
+        })
+        .collect();
+    let pick = if meta.open(&save.hull) { save.hull.clone() } else { "apc".to_string() };
+    title::Title {
+        cards,
+        pick,
+        meta,
+        meta_path,
+        saved: resumed.then(|| save.line()),
+        after,
+        old,
+        msg: String::new(),
+        dirty: true,
+        hits: Vec::new(),
+    }
+}
+
+/// Starts the game again in a new process on the saved run (a sector entered, a new run), straight to play.
+pub fn relaunch(exit: &mut MessageWriter<AppExit>) {
+    match std::env::current_exe().and_then(|exe| std::process::Command::new(exe).args(std::env::args_os().skip(1)).env("RUSTLINE_NO_TITLE", "1").spawn()) {
+        Ok(_) => {
+            exit.write(AppExit::Success);
+        }
+        Err(e) => eprintln!("rustline campagna: il settore non parte, {e}"),
+    }
 }
 
 /// The land of sector `n` as the world builds it (`startNode` hands the sector's biome, layout, geographies, shape and
@@ -295,8 +377,8 @@ fn auto_carry(cat: &Catalog, config: &GameConfig) -> Carry {
     Carry { hp: 0.55, scrap: 600, squads: vec![squad], loadout: Some(lo), ammo: vec![6, 4], ..Carry::fresh(cat) }
 }
 
-/// A save of `camp` at `at`, in (or just out of) sector `node`, carrying `carry`.
-pub fn new_save(cat: &Catalog, camp: Camp, carry: Option<Carry>, at: SaveAt, node: usize) -> RunSave {
+/// A save of `camp` at `at`, in (or just out of) sector `node`, carrying `carry`, with the command vehicle `hull`.
+pub fn new_save(cat: &Catalog, camp: Camp, carry: Option<Carry>, at: SaveAt, node: usize, hull: &str) -> RunSave {
     let c = carry.clone().unwrap_or_else(|| Carry::fresh(cat));
     let sector = if at == SaveAt::Map { camp.sector + 1 } else { camp.sector };
     RunSave {
@@ -305,8 +387,8 @@ pub fn new_save(cat: &Catalog, camp: Camp, carry: Option<Carry>, at: SaveAt, nod
         when: runsave::now_s(),
         node,
         carry_t: c.time,
-        hull: "apc".into(),
-        sum: SaveSum { sector, hull: "apc".into(), scrap: c.scrap, men: c.men(), at },
+        hull: hull.into(),
+        sum: SaveSum { sector, hull: crate::systems::hull::hull_name(hull).into(), scrap: c.scrap, men: c.men(), at },
         camp,
         carry,
     }
@@ -327,7 +409,7 @@ impl Plugin for CampaignPlugin {
         app.add_systems(Update, play_sounds.after(watch_mission).run_if(resource_exists::<CampaignRun>));
         app.init_resource::<screen::Hover>().init_resource::<economy::Scrap>().init_resource::<squads::SquadLink>().init_resource::<field::Hits>().init_resource::<Welcome>().init_resource::<sector::SectorPlay>().init_resource::<encounters::Encounters>().init_resource::<trails::SideTrail>().init_resource::<intel::Intel>().init_resource::<recon::Recon>().init_resource::<CampaignSfx>().add_systems(
             Update,
-            (apply_carry, restore_tank, squads::place_squads, sector_welcome, sector::setup, sector::step, sector::draw, pay_kills, horde_clock, watch_mission, screen::screen_input, field::shop_input, enter_sector, screen::draw_screen, screen::sector_line, screen::auto_run)
+            (title::title_input, title::draw_title, title::title_shot, apply_carry, restore_tank, squads::place_squads, sector_welcome, sector::setup, sector::step, sector::draw, pay_kills, horde_clock, watch_mission, screen::screen_input, field::shop_input, enter_sector, screen::draw_screen, screen::sector_line, screen::auto_run)
                 .chain()
                 .run_if(resource_exists::<CampaignRun>),
         )
@@ -559,6 +641,17 @@ fn watch_mission(
                 runsave::clear_save(&run.path);
             }
             run.msg = run::end_line(true, run.save.camp.sector);
+            if run.auto.is_none() {
+                // `checkAch` at the run's end: the last stand won
+                let path = run.path.with_file_name("meta.toml");
+                let mut meta = crate::systems::hull::Meta::load(&path);
+                let camps = run.save.carry.as_ref().map_or(0, |c| c.camps);
+                let lines: Vec<String> = crate::systems::hull::earned(run.save.camp.sector, 0, camps, true).into_iter().filter_map(|a| meta.grant(a)).collect();
+                if !lines.is_empty() {
+                    meta.save(&path);
+                    run.msg = format!("{} {}", run.msg, lines.join(" "));
+                }
+            }
             println!("rustline campagna: {}", run.msg);
         }
         Outcome::Won if !run.departed && play.last.is_none() => {
@@ -679,7 +772,8 @@ fn watch_mission(
             run.save.camp.lost = carry.lost;
             let node = run.save.camp.cur;
             let camp = run.save.camp.clone();
-            run.save = new_save(&run.cat, camp, Some(carry), SaveAt::Map, node);
+            let hull = run.save.hull.clone();
+            run.save = new_save(&run.cat, camp, Some(carry), SaveAt::Map, node, &hull);
             if run.auto.is_none()
                 && let Err(e) = runsave::write_save(&run.path, &run.save)
             {
@@ -711,7 +805,8 @@ fn enter_sector(mut run: ResMut<CampaignRun>, mut exit: MessageWriter<AppExit>) 
             run.msg = format!("Attraversi {} senza fermarti. Il fronte dell'Orda avanza.", run.save.camp.region_name(&cat, n));
             let carry = run.save.carry.clone();
             let camp = run.save.camp.clone();
-            run.save = new_save(&cat, camp, carry, SaveAt::Map, n);
+            let hull = run.save.hull.clone();
+            run.save = new_save(&cat, camp, carry, SaveAt::Map, n, &hull);
             if run.auto.is_none()
                 && let Err(e) = runsave::write_save(&run.path, &run.save)
             {
@@ -722,17 +817,13 @@ fn enter_sector(mut run: ResMut<CampaignRun>, mut exit: MessageWriter<AppExit>) 
             run.save.camp.enter(n);
             let carry = run.save.carry.clone();
             let camp = run.save.camp.clone();
-            run.save = new_save(&cat, camp, carry, SaveAt::Sector, n);
+            let hull = run.save.hull.clone();
+            run.save = new_save(&cat, camp, carry, SaveAt::Sector, n, &hull);
             if let Err(e) = runsave::write_save(&run.path, &run.save) {
                 eprintln!("rustline campagna: {e}");
             }
             if run.auto.is_none() {
-                match std::env::current_exe().and_then(|exe| std::process::Command::new(exe).args(std::env::args_os().skip(1)).spawn()) {
-                    Ok(_) => {
-                        exit.write(AppExit::Success);
-                    }
-                    Err(e) => eprintln!("rustline campagna: il settore non parte, {e}"),
-                }
+                relaunch(&mut exit);
                 return;
             }
             run.screen = ScreenMode::Shut;

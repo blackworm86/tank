@@ -250,6 +250,11 @@ bullet_lift_m = 0.6          # tank.js lineOfFire: a bullet's line ends 0.6 m ov
 [tank_model]
 model = "models/light_cmd.glb"   # V3: the light command hull from Blender (js/assets.js); the boxes below stand in until it is read
 weapon_tag = "WC75"              # js/assets.js WEAPON_TAG: the c75 drawn on the model in place of the plain barrel
+models = { apc = "models/apc_cmd.glb", light = "models/light_cmd.glb", mbt = "models/mbt_cmd.glb" }  # js/assets.js assetFor('hull:<id>')
+weapon_tags = { ac25 = "WAC25", c105 = "W105", c75 = "WC75", flamer = "WFLAM", gl = "WGL", rl = "WRL", railgun = "WRAIL", laser = "WLAS", howitzer = "WHOW", mlrs = "WMLRS" }  # js/assets.js WEAPON_TAG
+modules = { f_plates = { model = "models/mod_glacis_plates@{hull}.glb", fits = ["glacis"], size = [1.2, 0.6, 0.2] } }  # assets/specs/mod_glacis_plates.json
+looks = []                       # js/modules.js SHOW_UPGRADE_LOOKS false: in play the armour shows its Blender levels
+units = { bike = "models/raider_bike.glb", buggy = "models/raider_buggy.glb", technical = "models/raider_technical.glb", truck = "models/raider_truck.glb", r_tank = "models/raider_tank.glb", r_spg = "models/raider_spg.glb", boss = "models/raider_boss.glb", ltank = "models/unit_ltank.glb", td = "models/unit_td.glb" }  # js/assets.js RAIDER_ROLE, unit:<kind>
 hull_size_m = [2.3, 1.0, 5.08]   # light_cmd.json: 5.08 m long, 2.3 wide, roof at 1.82 ...
 hull_y_m = 0.82                  # ... over the tracks
 hull_color = 0x6b6a4a            # olive drab, until the art bible says otherwise
@@ -287,7 +292,8 @@ pick_max_m = 1200.0              # view.js pickWorld: the mouse's ray looks 1200
 # @35266ce). Their bodies by distance and their size come from data/ (world.soldier_lod1, soldier_lod2,
 # model_man_scale, fig_scale). A role without a model keeps its boxes.
 [soldier_model]
-models = { rifle = "models/soldier_rifle.glb", mg = "models/soldier_mg.glb", scout = "models/soldier_scout.glb", r_rifle = "models/soldier_raider.glb" }
+# js/soldiers.js SOLDIER_ROLE (iteration 190): every role with a Blender model
+models = { rifle = "models/soldier_rifle.glb", mg = "models/soldier_mg.glb", sniper = "models/soldier_sniper.glb", at = "models/soldier_at.glb", medic = "models/soldier_medic.glb", eng = "models/soldier_engineer.glb", scout = "models/soldier_scout.glb", recruit = "models/soldier_recruit.glb", r_rifle = "models/soldier_raider.glb", r_bomber = "models/soldier_raider_bomb.glb", r_flame = "models/soldier_raider_flame.glb", r_mg = "models/soldier_raider_mg.glb", r_rpg = "models/soldier_raider_rpg.glb", r_sniper = "models/soldier_raider_sniper.glb", r_mortar = "models/soldier_raider_mortar.glb", r_rabble = "models/soldier_raider_rabble.glb" }
 fade_s = 0.22                # js/soldiers.js soldierLayers: a clip fades into the next in 0.22 s
 aim_hold_s = 1.5             # iteration 170: the target held 1.5 s after it is lost between two shots
 moving_mps = 0.2             # below this ground speed he stands

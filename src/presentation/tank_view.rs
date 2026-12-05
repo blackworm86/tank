@@ -19,6 +19,18 @@ use crate::{
     world::{VoxelMap, damage::ray_hit},
 };
 
+/// A fitted module of `[tank_model] modules`.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct ModuleCfg {
+    /// Its model, `{hull}` standing for the hull model's file name.
+    pub model: String,
+    /// The socket types it fits, in order of preference.
+    pub fits: Vec<String>,
+    /// Its size: across, up, out (m).
+    pub size: [f32; 3],
+}
+
 /// `[tank_model]` of config/game.toml: the drawn tank and the sight's colours.
 #[derive(Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -28,6 +40,25 @@ pub struct TankModelCfg {
     pub model: String,
     /// The main weapon drawn on the model in place of the plain barrel (js/assets.js WEAPON_TAG: the c75 is WC75).
     pub weapon_tag: String,
+    /// Each hull's model (js/assets.js `assetFor('hull:' + id)`): the hull picked sets `model` from it.
+    #[serde(default)]
+    pub models: std::collections::HashMap<String, String>,
+    /// The main weapons drawn in Blender and their level groups' tag (js/assets.js WEAPON_TAG): the weapon mounted
+    /// picks the one shown on the model.
+    #[serde(default)]
+    pub weapon_tags: std::collections::HashMap<String, String>,
+    /// The Horde's vehicles' models by kind (js/assets.js RAIDER_ROLE, `raider:<kind>`); a kind without one is drawn as
+    /// boxes.
+    #[serde(default)]
+    pub units: std::collections::HashMap<String, String>,
+    /// The fitted modules (design/asset-pipeline.md, Modules), by look id: their model (`{hull}` the hull model's
+    /// name), the socket types they fit and their size (assets/specs/<id>.json `fits`, `size`).
+    #[serde(default)]
+    pub modules: std::collections::HashMap<String, ModuleCfg>,
+    /// The looks mounted on the sockets. Empty in play as in the JS (js/modules.js SHOW_UPGRADE_LOOKS: the systems
+    /// with Blender levels show those); a look named here shows its module.
+    #[serde(default)]
+    pub looks: Vec<String>,
     /// The model's metres to the world's (data/ world.model_veh_scale).
     pub model_scale: f32,
     /// How often the tank blowing up throws its turret (data/ world.veh_turret_toss).

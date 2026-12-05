@@ -11,6 +11,13 @@ weight_k = 1
 radius_m = 2.5
 kit = ["rifle", "mg", "scout"]
 armour = "apc"
+# fords (the director, 2026-12-05: "the APC is amphibious and swims slowly in deep water"): proposal
+ford_depth_m = 0.12
+ford_slow = 0.6
+deep_water_m = 1.3
+swims = true
+swim_slow = 0.35
+swim_draft_m = 1.1
 status = "tested"
 source = "JS @d96207a"
 
@@ -21,6 +28,10 @@ slots = 3
 weight_k = 0.5
 radius_m = 2.4
 armour = "light"
+# fords: the JS's one rule (js/water.js, config.js water_deep), unchanged
+ford_depth_m = 0.12
+ford_slow = 0.6
+deep_water_m = 1.3
 status = "tested"
 source = "JS @d96207a"
 
@@ -31,6 +42,10 @@ slots = 2
 weight_k = 0.15
 radius_m = 2.75
 armour = "mbt"
+# fords (the director, 2026-12-05: "the MBT needs shallow fords or bridges"): proposal
+ford_depth_m = 0.12
+ford_slow = 0.5
+deep_water_m = 0.8
 status = "tested"
 source = "JS @d96207a"
 
