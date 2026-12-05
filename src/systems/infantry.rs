@@ -506,6 +506,8 @@ pub struct Squad {
     pub ward: bool,
     /// It advances in bounds under fire ([`crate::systems::tactics`]): the bounds lead its men, not the march.
     pub bounding: bool,
+    /// The player gave it its name (js `sq.named`): a regroup does not name it again.
+    pub named: bool,
 }
 
 impl Squad {
@@ -530,6 +532,7 @@ impl Squad {
             transport: None,
             ward: false,
             bounding: false,
+            named: false,
         }
     }
 }
@@ -610,7 +613,8 @@ impl Infantry {
 
     /// The player's squads in the order of their cards and number keys.
     pub fn ours(&self) -> Vec<usize> {
-        (0..self.squads.len()).filter(|&s| self.squads[s].side == Side::Player && !self.squads[s].ward).collect()
+        // a squad left with nobody by a regroup keeps its place, empty (presentation/cards.rs): it is no squad of ours
+        (0..self.squads.len()).filter(|&s| self.squads[s].side == Side::Player && !self.squads[s].ward && !self.squads[s].soldiers.is_empty()).collect()
     }
 
     /// The squads picked, first [`selected`](Self::selected) (js `selectedSquads`: the living ones).

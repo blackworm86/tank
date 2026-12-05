@@ -122,7 +122,7 @@ const RIDE_SHOT_ZOOM: f32 = 0.45;
 const POST_RING_M: f32 = 1.3;
 
 /// The number keys that pick the squads, card by card.
-const DIGITS: [KeyCode; 9] = [
+pub(crate) const DIGITS: [KeyCode; 9] = [
     KeyCode::Digit1,
     KeyCode::Digit2,
     KeyCode::Digit3,
@@ -266,6 +266,10 @@ mod desc {
     pub const RETREAT: &str = "Corrono al carro senza fermarsi a sparare e si mettono dietro lo scafo, dal lato lontano dal nemico.";
     pub const COVER: &str = "Ci vanno e si mettono dietro la copertura migliore lì vicino, rivolti verso la freccia trascinata o verso il nemico.";
     pub const ASSAULT: &str = "Avanzano fin qui sparando a ciò che incontrano, senza fermarsi né cercare riparo. Rapido ma esposto.";
+    /// The sector's suppression (js `DESC.areaSupp`), with its reach.
+    pub fn area_supp(r_m: f32) -> String {
+        format!("Ci vanno e tengono un fuoco continuo sulla punta della freccia, anche senza vedere nessuno: chi è entro {r_m} m resta inchiodato a terra.")
+    }
     pub const SECTOR: &str = "Ci vanno e tengono il settore della freccia: sparano a chi ci entra, mirando meglio; a chi arriva vicino rispondono comunque.";
     pub const AMBUSH: &str = "Si appostano al coperto e restano nascosti (il nemico li vede solo da vicino). Aprono il fuoco tutti insieme quando il nemico arriva a tiro, con mira migliore per qualche secondo.";
     pub const ESCORT: &str = "Restano alle spalle di quell'unità e la seguono dove va.";
@@ -539,7 +543,8 @@ pub fn squad_input(
         }
     };
     // In the pause, 1-9 pick the squad of that card (Shift adds), the key left of 1 picks them all (js play.js:89-90).
-    if paused {
+    // (with Alt the digits regroup the men picked, cards.rs)
+    if paused && !keys.any_pressed([KeyCode::AltLeft, KeyCode::AltRight]) {
         let ours = inf.ours();
         for (k, &s) in ours.iter().enumerate().take(DIGITS.len()) {
             if keys.just_pressed(DIGITS[k]) {
@@ -670,10 +675,24 @@ pub fn squad_input(
     }
     // Let go.
     menu.hold = None;
-    view.arrow = None;
+    let tip = view.arrow.take().map(|(_, b)| b);
     if shift {
         let n = picked.iter().map(|&q| inf.squads[q].stops.len() + 2).max().unwrap_or(2);
         menu.want_items = Some(stop_rows(n, p, face));
+        menu.want = Some(s);
+        return;
+    }
+    // A sector dragged on open ground with a machine gunner among the squads picked: hold it, or keep it under fire
+    // (js sectors.js `sectorMenuFor`, `sectorItems`; porting-gaps/ui-comandi.md row 19).
+    let gunner = |q: usize| inf.squads[q].soldiers.iter().any(|m| m.alive() && cfg.role.get(m.role).is_some_and(|r| cfg.ai.sup.mg_roles.contains(&r.id)));
+    if let (Some(f), Some(tip), Under::Ground) = (face, tip, what)
+        && picked.iter().any(|&q| heard(&inf, q) && gunner(q))
+        && let Some(hold) = primary(&inf, what, p, face, &picked)
+    {
+        menu.want_items = Some(vec![
+            row(1, "Presidia il settore", "#b9f59a", desc::SECTOR, hold),
+            OrderItem { key: "2".into(), label: "Soppressione sul settore".into(), col: hex("#9fd8ff"), desc: desc::area_supp(cfg.ai.doctrine.area_r_m), act: OrderAct::Task(Command::SuppArea { at: p, tip, face: f }) },
+        ]);
         menu.want = Some(s);
         return;
     }

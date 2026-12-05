@@ -1540,6 +1540,43 @@ impl Battle {
                         continue;
                     }
                 }
+                // Set on a suppressed sector (js sectors.js `areaFireStep`, ui-comandi.md row 19): the raider nearest the
+                // arrow's tip within `area_r_m` is the target, seen or not; with nobody there a blind round round the
+                // tip. Only once there, standing, the tip within reach.
+                if let Task::Area { tip } = task
+                    && ours
+                    && set
+                    && !moving
+                    && pos.distance(tip) <= w.range_m
+                {
+                    let rr = r.ai.doctrine.area_r_m;
+                    let foe = inf
+                        .squads
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, q)| q.side != side)
+                        .flat_map(|(fs, q)| q.soldiers.iter().enumerate().filter(|(_, f)| f.on_field() && f.afoot()).map(move |(fi, f)| (fs, fi, f.pos, f.y, f.moving())))
+                        .filter(|f| f.2.distance(tip) <= rr)
+                        .min_by(|a, b| a.2.distance(tip).total_cmp(&b.2.distance(tip)));
+                    let seen = foe.map(|(fs, fi, fp, fy, fm)| (fs, fi, fp, fm, Vec3::new(fp.x, fy + c.eye_m, fp.y))).filter(|f| sees(&inf.nav, eye, f.4));
+                    if let Some((fs, fi, fp, fm, at)) = seen {
+                        let cover = inf.nav.cell_at(fp).map_or(0, |cell| inf.nav.cover_at(cell, Some((pos - fp).normalize_or_zero()), r.pc));
+                        best = Some((fp.distance(pos), Target::Man(fs, fi), at, fm, cover, false));
+                        told = true;
+                    } else {
+                        let d = &r.ai.doctrine;
+                        let (j, k1, k2) = (self.roll(), self.roll(), self.roll());
+                        let centre = foe.map_or(tip, |f| f.2);
+                        let spread = rr * 1.2;
+                        let to = centre + Vec2::new((k1 - 0.5) * spread, (k2 - 0.5) * spread);
+                        let y = inf.nav.cell_at(to).map_or(eye.y - c.eye_m, |q| inf.nav.top[q.x as usize + inf.nav.n[0] * q.y as usize]) + 0.3;
+                        inf.squads[s].soldiers[i].cool = w.rate_s * (d.blind_k[0] + (d.blind_k[1] - d.blind_k[0]) * j) * (1.0 - inf.squads[s].soldiers[i].job.rate_b);
+                        let sup = if sc.mg_roles.iter().any(|id| *id == w.id) { sc.mg } else { sc.rifle };
+                        rounds.push(Round { side, by: (s, i), from: eye, target: Target::Area, to: Vec3::new(to.x, y, to.y), hit: false, damage: 0.0, sup });
+                        self.fired.insert((s, i), self.t);
+                        continue;
+                    }
+                }
                 let Some((d, target, at, t_moving, cover, vehicle)) = best else {
                     // Nobody seen: a man of a fire base fires blind on the area it fixes (§7.2).
                     if side == Side::Raider && let Some(to) = self.blind_at(r, inf, s, i, w.range_m) {

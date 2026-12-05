@@ -281,9 +281,12 @@ impl Plugin for InterfacePlugin {
                 (
                     paint::begin_paint,
                     hud::draw_world_marks.pipe(report),
+                    super::aids::draw_site_markers,
                     hud::draw_panels.pipe(report),
                     minimap::draw_minimap_hud.pipe(report),
                     hud::draw_cards_and_log.pipe(report),
+                    super::cards::draw_cards_extra,
+                    super::aids::draw_fig_button,
                     super::ordermenu::draw_order_menu.pipe(report),
                     super::reticle::draw_reticle.pipe(report),
                     minimap::draw_sector_map.pipe(report),

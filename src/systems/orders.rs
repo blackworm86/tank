@@ -37,6 +37,12 @@ pub enum Task {
         /// The raider.
         foe: (usize, usize),
     },
+    /// Once in the sector, a steady fire on its arrow's tip, seen or not (js sectors.js `orderSuppArea`): a raider
+    /// near the tip is everybody's target, with nobody there the rounds go blind round it.
+    Area {
+        /// The arrow's tip, metres.
+        tip: Vec2,
+    },
     /// At a run to the tank's far side, no firing on the way (js `orderRetreat`).
     Retreat,
     /// Keep behind squad `squad`'s first man (js `orderEscort`).
@@ -174,6 +180,16 @@ pub enum Command {
     Retreat,
     /// Escort that squad.
     Escort(usize),
+    /// Hold the sector dragged from `at` toward `tip` and keep a steady fire on its tip, seen or not (js
+    /// `orderSuppArea`, the sector menu's "Soppressione sul settore").
+    SuppArea {
+        /// The sector's apex, where the squad goes, metres.
+        at: Vec2,
+        /// The arrow's tip, metres.
+        tip: Vec2,
+        /// The bearing.
+        face: f32,
+    },
     /// Lie in ambush at `at`, facing `face` if dragged.
     Ambush {
         /// Where, metres.
@@ -325,6 +341,11 @@ pub fn give(inf: &mut Infantry, s: usize, cmd: Command, r: &Rules, tank: Option<
             inf.squads[s].task = Task::Escort { squad: other };
             format!("Ricevuto, scortiamo {}.", inf.squads[other].name)
         }
+        Command::SuppArea { at, tip, face } => {
+            ground(inf, OrderKind::Cover, at, Some(face));
+            inf.squads[s].task = Task::Area { tip };
+            "Ricevuto: fuoco di soppressione sul settore.".into()
+        }
         Command::Ambush { at, face } => {
             ground(inf, OrderKind::Cover, at, face);
             inf.squads[s].task = Task::Ambush { set: false, sprung: None };
@@ -383,7 +404,7 @@ pub fn upkeep(inf: &mut Infantry, r: &Rules, dt: f32) -> Vec<(String, String)> {
             }
         }
         match inf.squads[s].task {
-            Task::Free | Task::Ambush { set: true, .. } | Task::Board { .. } | Task::Inside | Task::Ride { .. } | Task::Garrison { .. } | Task::Garrisoned { .. } | Task::Storm { .. } => {}
+            Task::Free | Task::Ambush { set: true, .. } | Task::Area { .. } | Task::Board { .. } | Task::Inside | Task::Ride { .. } | Task::Garrison { .. } | Task::Garrisoned { .. } | Task::Storm { .. } => {}
             Task::Retreat => {
                 if arrived(&inf.squads[s]) {
                     inf.squads[s].task = Task::Free;
