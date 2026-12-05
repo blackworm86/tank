@@ -9,6 +9,8 @@
 //! `ostacolo:<id>!` first destroys every obstacle within 20 m of it, so the shot shows what they leave. A zone name
 //! ending in `*` (`fattoria*`) first sets off blasts along the zone's south-east foot, so the shot shows the scorched
 //! ground and the soot on its walls (A4); `ostacolo:<id>~` first lights an incendiary's fire beside the obstacle.
+//! `sito:uscita` and `sito:insediamento` frame the exit's site and the faction's settlement; with
+//! `RUSTLINE_SECTOR=<faction>` (`nessuna` for none) the map is a campaign sector of that faction, so they stand on it.
 
 use std::fs;
 
@@ -273,6 +275,16 @@ fn closeup_view(map: &VoxelMap, name: &str, fov: f32) -> Option<Transform> {
     Some(Transform::from_translation(c + dir * d).looking_at(c, Vec3::Y))
 }
 
+/// A close-up of a place on the ground (`sito:uscita`, `sito:insediamento`): `r` metres round it framed from the
+/// south-east, 40 degrees down.
+fn point_view(map: &VoxelMap, at: Vec2, r: f32, fov: f32) -> Transform {
+    let c = Vec3::new(at.x, map.height_at(at.x, at.y), at.y);
+    let d = r / (fov / 2.0).tan() + 4.0;
+    let pitch = 40f32.to_radians();
+    let dir = Vec3::new(pitch.cos() * std::f32::consts::FRAC_1_SQRT_2, pitch.sin(), pitch.cos() * std::f32::consts::FRAC_1_SQRT_2);
+    Transform::from_translation(c + dir * d).looking_at(c, Vec3::Y)
+}
+
 /// The map run's view on the camera (PostUpdate, before the transforms propagate).
 #[allow(clippy::too_many_arguments)]
 pub fn place_map_camera(
@@ -296,6 +308,11 @@ pub fn place_map_camera(
     let near = |n: &String| match obstacle_target(n) {
         Some((id, _)) => first_obstacle(obs.iter(), id).map(obstacle_view),
         None if n == GARRISON_SHOT => garrison_view(bl.as_deref()?, inf.as_deref()?, fov),
+        None if n == "sito:uscita" => {
+            let e = land.sites.iter().find(|s| matches!(s.kind, crate::world::plot::SiteKind::Exit | crate::world::plot::SiteKind::Fortress))?;
+            Some(point_view(&map, Vec2::new(e.x as f32 + 0.5, e.z as f32 + 0.5), 11.0, fov))
+        }
+        None if n == "sito:insediamento" => land.made.settle.map(|s| point_view(&map, Vec2::new(s.at[0] as f32, s.at[1] as f32) / 10.0, 11.0, fov)),
         None => closeup_view(&map, zone_target(n).0, cfg.camera.fov_deg.to_radians()),
     };
     if phase >= 2 && let Some(v) = names.get(phase as usize - 2).and_then(near) {
@@ -371,7 +388,7 @@ pub fn drive_map_run(
             let names = closeup_names();
             let k = p as usize - 2;
             if k < names.len() {
-                if map.zones.iter().any(|z| z.name == zone_target(&names[k]).0) || obstacle_target(&names[k]).is_some() || names[k] == GARRISON_SHOT {
+                if map.zones.iter().any(|z| z.name == zone_target(&names[k]).0) || obstacle_target(&names[k]).is_some() || names[k] == GARRISON_SHOT || names[k].starts_with("sito:") {
                     let file = names[k].replace(' ', "_").replace(':', "-").replace('!', "-distrutto").replace('*', "-bruciato").replace('~', "-in-fiamme");
                     shot(&mut commands, &format!("porting-mappe-{tag}-{file}.png"));
                 } else {

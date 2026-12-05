@@ -331,11 +331,16 @@ pub fn setup(
         let q = foe_quality(cat, tier, &run.doc, node.col, d.next());
         // its men (`squadKinds` of its quality, a machine gun on its tower from tier 2, `campExtras`)
         let mut kinds = squad_kinds(q, &run.doc, camp_men(cat, tier), &mut || d.next() as f32);
-        if tier >= 2 {
-            kinds.push("r_mg");
-        }
         kinds.extend(camp_extras(tier, &mut || d.next() as f32));
         let Some((band, s)) = horde_band(&cfg, cat, &map, &mut inf, &mut b, centre, &kinds, q, tier, vec![centre], None) else { continue };
+        // its lookout on the lookout's place, 3.5 m east and 6.5 m north of the middle (js biomes.js `c.tower`, run.js
+        // `addRaider(..., fixed)`): a machine gunner from tier 2, a rifleman below, holding his post
+        let look = centre + Vec2::new(3.0, -7.0);
+        let lk = if tier >= 2 { "r_mg" } else { "r_rifle" };
+        if horde_band(&cfg, cat, &map, &mut inf, &mut b, look, &[lk], q, tier, vec![look], None).is_some() {
+            let bi = b.bands.len() - 1;
+            b.bands[bi].post = crate::systems::ai::Post::Fort;
+        }
         let alive: Vec<Vec2> = inf.squads[s].soldiers.iter().map(|x| x.pos).collect();
         let at = alive.iter().sum::<Vec2>() / alive.len().max(1) as f32;
         const NAMES: [&str; 8] = ["Teschio", "Ruggine", "Corvo", "Lamiera", "Cenere", "Chiodo", "Sciacallo", "Fango"];
