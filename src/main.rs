@@ -61,7 +61,23 @@ fn main() -> ExitCode {
     let mode = RunMode::from_cli(&cli, &config.run);
     // Porting phase 9: a map picked on the command line (`--map`, `--biome`, ...), checked before the window opens.
     let mut config = config;
-    let pick = if cli.map.any() {
+    // --gis: the map of a real place (tools/gis-import). Its size is the pack's; the picks of the map do not go with it.
+    let gis_pack = match &cli.gis {
+        Some(dir) => {
+            if cli.map.biome.is_some() || cli.map.layout.is_some() || cli.map.geo.is_some() || cli.map.shape.is_some() || cli.map.size.is_some() {
+                return fail("--gis non va con --biome, --layout, --geo, --shape o --size: la mappa è quella del pacco", interactive);
+            }
+            let dir = if dir.is_absolute() { dir.clone() } else { root.join(dir) };
+            match rustline::world::gis::GisPack::load(&dir) {
+                Ok(p) => Some(p),
+                Err(e) => return fail(&format!("il pacco {} non si legge: {e}", dir.display()), interactive),
+            }
+        }
+        None => None,
+    };
+    let pick = if gis_pack.is_some() {
+        None
+    } else if cli.map.any() {
         let m = &cli.map;
         let p = match rustline::world::geography::MapPick::from_ids(m.biome.as_deref(), m.layout.as_deref(), m.geo.as_deref(), m.shape.as_deref(), m.size) {
             Ok(p) => p,
@@ -92,7 +108,17 @@ fn main() -> ExitCode {
     };
     // A campaign's sector is built on its own land unless the command line picked one.
     let pick = pick.or_else(|| campaign.as_ref().map(|c| c.pick.clone()));
+    let pick = match &gis_pack {
+        Some(p) => Some(rustline::world::geography::MapPick { size_m: Some(p.side as u32), ..Default::default() }),
+        None => pick,
+    };
+    if gis_pack.is_some() && matches!(mode, RunMode::Map { .. }) {
+        rustline::presentation::map_view::overview_config(&mut config);
+    }
     let mut app = build_app(config, mode, seed, &root);
+    if let Some(p) = gis_pack {
+        app.insert_resource(rustline::world::gis::GisMap(std::sync::Arc::new(p)));
+    }
     if let Some(p) = pick {
         app.insert_resource(rustline::world::MapChoice(p));
     }

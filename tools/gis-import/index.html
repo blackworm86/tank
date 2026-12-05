@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Rustline · mappe reali</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  html, body { height: 100%; margin: 0; font-family: system-ui, sans-serif; background: #1d1f22; color: #e8e8e8; }
+  #app { display: grid; grid-template-columns: 1fr 360px; height: 100%; }
+  #map { height: 100%; cursor: crosshair; }
+  #map.still { cursor: grab; }
+  aside { padding: 14px; overflow-y: auto; background: #25282c; border-left: 1px solid #3a3e44; }
+  h1 { font-size: 18px; margin: 0 0 10px; }
+  h2 { font-size: 14px; margin: 18px 0 6px; color: #c9c9c9; }
+  input, button, select { font: inherit; }
+  input[type=text] { width: 100%; box-sizing: border-box; padding: 6px 8px; background: #111; color: #eee; border: 1px solid #444; border-radius: 4px; }
+  button { padding: 7px 12px; border: 1px solid #555; border-radius: 4px; background: #34383e; color: #f0f0f0; cursor: pointer; }
+  button:hover:not(:disabled) { background: #41464d; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.on { background: #a8512c; border-color: #c76a3e; }
+  .row { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+  #size { font-size: 15px; font-variant-numeric: tabular-nums; margin-top: 6px; }
+  #size.over { color: #ff8a7a; }
+  .hint { font-size: 12px; color: #9a9a9a; line-height: 1.4; margin-top: 4px; }
+  ul#hits { list-style: none; padding: 0; margin: 6px 0 0; }
+  ul#hits li { padding: 5px 6px; border-radius: 3px; cursor: pointer; font-size: 13px; }
+  ul#hits li:hover { background: #34383e; }
+  pre#log { background: #111; border: 1px solid #333; border-radius: 4px; padding: 8px; font-size: 12px; height: 220px; overflow-y: auto; white-space: pre-wrap; margin: 8px 0 0; }
+  .packs { font-size: 13px; margin-top: 6px; }
+  .packs label { display: block; padding: 4px 0; cursor: pointer; }
+  .leaflet-container { background: #0e0f10; }
+  .err { color: #ff8a7a; font-size: 13px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="map" class="still"></div>
+  <aside>
+    <h1>Mappa reale</h1>
+    <h2>Cerca un luogo</h2>
+    <input id="q" type="text" placeholder="es. Tivoli, Villa Adriana" autocomplete="off">
+    <ul id="hits"></ul>
+
+    <h2>Riquadro</h2>
+    <div class="row">
+      <button id="draw">Disegna riquadro</button>
+      <button id="clear" disabled>Cancella</button>
+    </div>
+    <div id="size">Nessun riquadro</div>
+    <div class="hint">Trascina sulla mappa. Il lato massimo è 992 m: oltre, il riquadro si ferma da solo. Il quadrato
+      della mappa è centrato sul riquadro, con il lato arrotondato a multipli di 16 m (minimo 192 m).</div>
+
+    <h2>Genera</h2>
+    <div class="row">
+      <input id="name" type="text" placeholder="nome (es. tivoli)" style="flex:1">
+    </div>
+    <div class="row">
+      <button id="gen" disabled>Genera mappa</button>
+    </div>
+    <pre id="log" aria-live="polite">Pronto.</pre>
+
+    <h2>Mappe pronte</h2>
+    <div class="packs" id="packs">caricamento...</div>
+    <div class="row">
+      <button id="play" disabled>Gioca</button>
+    </div>
+    <div class="hint" id="playhint">Gioca avvia il gioco sulla mappa selezionata (con l'eseguibile di target/fast, o cargo).</div>
+    <div class="err" id="err"></div>
+
+    <h2>Crediti</h2>
+    <div class="hint">© OpenStreetMap contributors (ODbL). Quote: AWS Terrain Tiles (fonti pubbliche, vedi il pacco).</div>
+  </aside>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(() => {
+  const MAX_M = 992;
+  const map = L.map('map', { zoomControl: true }).setView([41.9637, 12.7985], 15);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
+  }).addTo(map);
+
+  let rect = null, start = null, drawing = false, box = null, job = null, poll = null, selected = null;
+  const $ = (id) => document.getElementById(id);
+  const err = (m) => { $('err').textContent = m || ''; };
+
+  // metres of a lat/lon difference round a latitude (equirectangular, the converter's own model)
+  const KY = Math.PI / 180 * 6371000;
+  function sizeM(a, b) {
+    const lat = (a.lat + b.lat) / 2;
+    const dx = Math.abs(a.lng - b.lng) * KY * Math.cos(lat * Math.PI / 180);
+    const dz = Math.abs(a.lat - b.lat) * KY;
+    return [dx, dz];
+  }
+  function showSize(a, b) {
+    const [dx, dz] = sizeM(a, b);
+    const over = Math.max(dx, dz) > MAX_M + 0.5;
+    $('size').className = over ? 'over' : '';
+    $('size').textContent = `${Math.round(dx)} m × ${Math.round(dz)} m` + (over ? ' (oltre il massimo)' : '');
+  }
+  function setBox(a, b) {
+    box = { south: Math.min(a.lat, b.lat), north: Math.max(a.lat, b.lat), west: Math.min(a.lng, b.lng), east: Math.max(a.lng, b.lng) };
+    if (rect) rect.remove();
+    rect = L.rectangle([[box.south, box.west], [box.north, box.east]], { color: '#e0733c', weight: 2, fillOpacity: 0.12 }).addTo(map);
+    showSize(a, b);
+    $('clear').disabled = false;
+    $('gen').disabled = false;
+  }
+  // the moving corner is held so the box is at most MAX_M a side
+  function clampCorner(a, p) {
+    const lat = (a.lat + p.lat) / 2;
+    const kx = KY * Math.cos(lat * Math.PI / 180);
+    let lat2 = p.lat, lng2 = p.lng;
+    const dz = Math.abs(p.lat - a.lat) * KY, dx = Math.abs(p.lng - a.lng) * kx;
+    if (dz > MAX_M) lat2 = a.lat + Math.sign(p.lat - a.lat) * MAX_M / KY;
+    if (dx > MAX_M) lng2 = a.lng + Math.sign(p.lng - a.lng) * MAX_M / kx;
+    return L.latLng(lat2, lng2);
+  }
+
+  $('draw').onclick = () => {
+    drawing = !drawing;
+    $('draw').classList.toggle('on', drawing);
+    $('draw').textContent = drawing ? 'Trascina sulla mappa…' : 'Disegna riquadro';
+    map.getContainer().classList.toggle('still', !drawing);
+    if (drawing) { map.dragging.disable(); } else { map.dragging.enable(); }
+  };
+  map.on('mousedown', (e) => {
+    if (!drawing) return;
+    start = e.latlng;
+    setBox(start, start);
+  });
+  map.on('mousemove', (e) => {
+    if (!drawing || !start) return;
+    const p = clampCorner(start, e.latlng);
+    setBox(start, p);
+  });
+  map.on('mouseup', (e) => {
+    if (!drawing || !start) return;
+    setBox(start, clampCorner(start, e.latlng));
+    start = null;
+    drawing = false;
+    $('draw').classList.remove('on');
+    $('draw').textContent = 'Disegna riquadro';
+    map.dragging.enable();
+  });
+  $('clear').onclick = () => {
+    if (rect) rect.remove();
+    rect = null; box = null; start = null;
+    $('size').textContent = 'Nessun riquadro';
+    $('clear').disabled = true; $('gen').disabled = true;
+  };
+
+  // search: the server asks Nominatim, with its own User-Agent
+  let qTimer = null;
+  $('q').addEventListener('input', () => {
+    clearTimeout(qTimer);
+    qTimer = setTimeout(async () => {
+      const q = $('q').value.trim();
+      $('hits').innerHTML = '';
+      if (q.length < 3) return;
+      try {
+        const r = await fetch('/api/search?q=' + encodeURIComponent(q));
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.error);
+        for (const h of j.hits) {
+          const li = document.createElement('li');
+          li.textContent = h.name;
+          li.onclick = () => {
+            map.fitBounds([[h.box[0], h.box[2]], [h.box[1], h.box[3]]], { maxZoom: 16 });
+            $('hits').innerHTML = '';
+          };
+          $('hits').appendChild(li);
+        }
+      } catch (e) { err('Ricerca: ' + e.message); }
+    }, 500);
+  });
+
+  async function loadPacks() {
+    try {
+      const r = await fetch('/api/packs');
+      const j = await r.json();
+      const el = $('packs');
+      el.innerHTML = '';
+      if (!j.packs.length) el.textContent = 'Nessuna mappa ancora.';
+      for (const p of j.packs) {
+        const lab = document.createElement('label');
+        const rb = document.createElement('input');
+        rb.type = 'radio'; rb.name = 'pack'; rb.value = p.name;
+        rb.onchange = () => { selected = p.name; $('play').disabled = false; };
+        lab.appendChild(rb);
+        lab.appendChild(document.createTextNode(` ${p.name} · ${p.side_m} m`));
+        el.appendChild(lab);
+      }
+    } catch (e) { err('Elenco mappe: ' + e.message); }
+  }
+
+  $('gen').onclick = async () => {
+    if (!box) return;
+    err('');
+    $('gen').disabled = true;
+    $('log').textContent = 'Avvio…';
+    try {
+      const r = await fetch('/api/convert', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ bbox: box, name: $('name').value || 'mappa' })
+      });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error);
+      job = j.job;
+      poll = setInterval(checkJob, 1000);
+    } catch (e) { err('Generazione: ' + e.message); $('gen').disabled = false; }
+  };
+  async function checkJob() {
+    const r = await fetch('/api/job?id=' + job);
+    const j = await r.json();
+    $('log').textContent = j.log.join('\n') || '…';
+    $('log').scrollTop = $('log').scrollHeight;
+    if (j.state !== 'running') {
+      clearInterval(poll);
+      $('gen').disabled = false;
+      if (j.state === 'ok') { loadPacks(); }
+      else err('La generazione non è riuscita: vedi il registro.');
+    }
+  }
+  $('play').onclick = async () => {
+    if (!selected) return;
+    err('');
+    const r = await fetch('/api/play', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: selected })
+    });
+    const j = await r.json();
+    if (!r.ok) err('Gioca: ' + j.error);
+    else $('playhint').textContent = 'Avviato: ' + j.started;
+  };
+
+  loadPacks();
+})();
+</script>
+</body>
+</html>

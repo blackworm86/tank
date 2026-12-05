@@ -187,3 +187,7 @@ __pycache__/
 # Research notes behind reports/ (both local), and the noise tile Blender writes in the folder it starts from.
 /research_notes/
 waveletNoiseTile.bin
+
+# === Real-place maps (tools/gis-import): large generated packs and the download cache ===
+maps/gis/
+tools/gis-import/cache/

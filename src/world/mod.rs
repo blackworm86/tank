@@ -14,6 +14,7 @@ pub mod decor;
 pub mod fine;
 pub mod flood;
 pub mod geography;
+pub mod gis;
 pub mod house;
 pub mod kit;
 pub mod layout;
@@ -260,6 +261,14 @@ pub fn generate_map_with(cfg: &GameConfig, seed: u32, pick: &MapPick) -> Result<
     generate_map_staged(cfg, seed, pick, &mut |_| {})
 }
 
+/// The map of a run: the pack's when `--gis` gave one ([`gis::generate`]), else the generator's for the pick.
+pub fn make_map(cfg: &GameConfig, seed: u32, pick: &MapPick, pack: Option<&gis::GisPack>, stage: &mut dyn FnMut(usize)) -> Result<(VoxelMap, MapLand), String> {
+    match pack {
+        Some(p) => gis::generate(cfg, p, seed, stage),
+        None => generate_map_staged(cfg, seed, pick, stage),
+    }
+}
+
 /// The stages of making a map, in order, as the loading screen names them, and each one's share of the time (a
 /// 1 km city's, km-2's measures). The last one is [`MapReady`]: what stands on the map spawned, in the main thread.
 pub const GEN_STAGES: [(&str, f32); 8] = [
@@ -469,9 +478,10 @@ fn generate_at_startup(world: &mut World) {
     let cfg = world.resource::<GameConfig>().clone();
     let seed = map_seed(world.resource::<GameSeed>().0);
     let pick = world.get_resource::<MapChoice>().map(|c| c.0.clone()).unwrap_or_default();
+    let gis = world.get_resource::<gis::GisMap>().map(|g| g.0.clone());
     let side = pick.size_m.unwrap_or(cfg.relief.map_size_m);
     if side < cfg.world.background_from_m {
-        let made = generate_map_with(&cfg, seed, &pick);
+        let made = make_map(&cfg, seed, &pick, gis.as_deref(), &mut |_| {});
         map_made(world, made);
         return;
     }
@@ -479,7 +489,7 @@ fn generate_at_startup(world: &mut World) {
     let (tx, rx) = mpsc::channel();
     let p = progress.clone();
     std::thread::spawn(move || {
-        let made = generate_map_staged(&cfg, seed, &pick, &mut |k| {
+        let made = make_map(&cfg, seed, &pick, gis.as_deref(), &mut |k| {
             p.lock().unwrap_or_else(std::sync::PoisonError::into_inner).stage = k;
         });
         let _ = tx.send(made);

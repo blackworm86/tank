@@ -44,6 +44,9 @@ pub struct Cli {
     /// `--hud <dir>`: start, give the squad an order, then the HUD, the sector map, the tank screen and the workshop
     /// on screen, a screenshot of each into the folder, exit (porting phases 4 and 5).
     pub hud: Option<PathBuf>,
+    /// `--gis <folder>`: the map of a real place, from a pack the converter wrote (tools/gis-import); the picks of the
+    /// map do not go with it. Plays on it, or with `--map` takes the screenshots of it.
+    pub gis: Option<PathBuf>,
     /// `--quality <0-3 | minima | bassa | media | alta>`: the graphics quality fixed, the automatic choice off (P14).
     pub quality: Option<String>,
 }
@@ -81,7 +84,7 @@ impl Cli {
 
     /// Reads the arguments after the program name.
     pub fn parse(args: &[String]) -> Result<Self, String> {
-        let mut cli = Cli { config_path: None, smoke: false, shot: None, collapse: None, case: None, squad: None, mission: None, fx: None, ai: None, map: MapArgs::default(), run: false, campaign: None, hud: None, quality: None };
+        let mut cli = Cli { config_path: None, smoke: false, shot: None, collapse: None, case: None, squad: None, mission: None, fx: None, ai: None, map: MapArgs::default(), run: false, campaign: None, hud: None, gis: None, quality: None };
         let mut it = args.iter();
         while let Some(a) = it.next() {
             match a.as_str() {
@@ -102,6 +105,7 @@ impl Cli {
                 "--size" => cli.map.size = Some(it.next().ok_or("--size needs metres")?.parse().map_err(|_| "--size needs whole metres")?),
                 "--seed" => cli.map.seed = Some(it.next().ok_or("--seed needs a number")?.parse().map_err(|_| "--seed needs a whole number")?),
                 "--run" => cli.run = true,
+                "--gis" => cli.gis = Some(it.next().ok_or("--gis needs a folder")?.into()),
                 "--campaign" => cli.campaign = Some(it.next().ok_or("--campaign needs a folder")?.into()),
                 "--hud" => cli.hud = Some(it.next().ok_or("--hud needs a folder")?.into()),
                 "--quality" => {
