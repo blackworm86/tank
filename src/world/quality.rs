@@ -1009,17 +1009,16 @@ pub fn hulls(cfg: &crate::config::GameConfig, content: &crate::content::data::Co
         .collect()
 }
 
-/// The map of the `k`-th sample of a report: biomes, layouts, geographies and shapes in turn, a campaign sector's
-/// sites (1-3 camps, 0-3 wrecks, the factions in turn and one sector in six with none), so a few dozen samples cover
-/// every kind of map. Its seed is `1000 + k`.
+/// The map of the `k`-th sample of a report: biomes, layouts and shapes in turn, a campaign sector's sites (1-3 camps,
+/// 0-3 wrecks, the factions in turn and one sector in six with none), so a few dozen samples cover every kind of map.
+/// The map type is drawn first and the geography after it (design/terrain-rules.md T1, T2). Its seed is `1000 + k`.
 pub fn sample(m: &super::geography::MapCfg, factions: &[String], k: u32) -> (u32, super::geography::MapPick) {
     use super::geography::{MapPick, SectorSites};
     let ku = k as usize;
     let biome = &m.biome[ku % m.biome.len().max(1)].id;
     let layout = &m.layout[(ku / m.biome.len().max(1)) % m.layout.len().max(1)].id;
-    let geo = ["ridges", "river", "plateau", "hills"][(ku * 3 + ku / 4) % 4];
     let shape = ["open", "open", "valley", "basin"][(ku / 2) % 4];
-    let mut pick = MapPick::from_ids(Some(biome), Some(layout), Some(geo), Some(shape), None).expect("the sample's ids are the data's");
+    let mut pick = MapPick::from_ids(Some(biome), Some(layout), None, Some(shape), None).expect("the sample's ids are the data's");
     pick.camps = Some(1 + k % 3);
     let faction = (ku % 6 != 5 && !factions.is_empty()).then(|| factions[ku % factions.len()].clone());
     pick.sector = Some(SectorSites { outposts: 0, wrecks: k % 4, patrol_k: 0.7, fin: false, faction, ruins: false });
@@ -1126,12 +1125,18 @@ pub fn report(qs: &[Quality]) -> String {
     }
     let any = qs.iter().filter(|q| q.checks.flags().iter().any(|f| *f)).count();
     let _ = writeln!(o, "| **almeno una** | {any} | {:.2} |", any as f64 / n);
-    let _ = writeln!(o, "\n**T2. L'acqua delle mappe** (i tipi di mappa non ci sono ancora):\n");
-    let _ = writeln!(o, "| Acqua | Mappe |");
-    let _ = writeln!(o, "|---|---|");
-    for w in ["fiume", "laghi", "ruscelli", "nessuna"] {
-        let _ = writeln!(o, "| {w} | {} |", qs.iter().filter(|q| q.checks.water == w).count());
+    let _ = writeln!(o, "\n**T2. I tipi di mappa e la loro acqua** (fiume / laghi / ruscelli / nessuna):\n");
+    let _ = writeln!(o, "| Tipo | Mappe | Fiume | Laghi | Ruscelli | Nessuna |");
+    let _ = writeln!(o, "|---|---|---|---|---|---|");
+    let mut kinds: Vec<&str> = qs.iter().map(|q| q.checks.kind.as_str()).collect();
+    kinds.sort_unstable();
+    kinds.dedup();
+    for k in &kinds {
+        let of: Vec<&Quality> = qs.iter().filter(|q| q.checks.kind == *k).collect();
+        let w = |x: &str| of.iter().filter(|q| q.checks.water == x).count();
+        let _ = writeln!(o, "| {k} | {} | {} | {} | {} | {} |", of.len(), w("fiume"), w("laghi"), w("ruscelli"), w("nessuna"));
     }
+    let _ = writeln!(o, "\nTipi usciti: {} ({}).", kinds.iter().filter(|k| **k != "-").count(), kinds.join(", "));
     let _ = writeln!(o, "\n**11. Varietà** (quota di celle da {} m di classe diversa, media sulle coppie dello stesso bioma):\n", qs.first().map_or(0, |q| q.side_m / q.occ_side.max(1)));
     let _ = writeln!(o, "| Bioma | Mappe | Varietà media | Min | Max |");
     let _ = writeln!(o, "|---|---|---|---|---|");
@@ -1156,7 +1161,7 @@ pub fn report(qs: &[Quality]) -> String {
         let _ = writeln!(o, "| {b} | {} | {mean:.2} | {lo:.2} | {hi:.2} |", of.len());
     }
     let _ = writeln!(o, "\n**T11 per mappa** (dove: la prima cella di ogni osservazione, x,z in metri)\n");
-    let _ = writeln!(o, "| Seme | Mappa | Acqua | In acqua nudi | Tronco senza ponte | Monconi | Luoghi fuori | Ripido tronco/altre m | Ponti fuori asse | Laterali ai ponti | Rive ripide | Conche | Dove |");
+    let _ = writeln!(o, "| Seme | Mappa | Tipo, acqua | In acqua nudi | Tronco senza ponte | Monconi | Luoghi fuori | Ripido tronco/altre m | Ponti fuori asse | Laterali ai ponti | Rive ripide | Conche | Dove |");
     let _ = writeln!(o, "|---|---|---|---|---|---|---|---|---|---|---|---|---|");
     for q in qs {
         let c = &q.checks;
@@ -1173,9 +1178,10 @@ pub fn report(qs: &[Quality]) -> String {
         }
         let _ = writeln!(
             o,
-            "| {} | {} | {} | {} | {} | {} | {}/{} | {:.0}/{:.0} | {}/{} | {} | {:.2} | {} | {} |",
+            "| {} | {} | {}, {} | {} | {} | {} | {}/{} | {:.0}/{:.0} | {}/{} | {} | {:.2} | {} | {} |",
             q.seed,
             q.spec,
+            c.kind,
             c.water,
             c.wet_bare,
             c.trunk_unbridged,

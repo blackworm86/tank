@@ -88,6 +88,8 @@ pub struct Checks {
     pub pit_at: Vec<[i32; 2]>,
     /// The map's water (T2): "fiume", "laghi", "ruscelli" or "nessuna".
     pub water: &'static str,
+    /// The map type's id (T2; "-" when the map has none).
+    pub kind: String,
 }
 
 impl Checks {
@@ -195,7 +197,7 @@ pub fn run(land: &MapLand, q: &QualityCfg) -> Checks {
     let inside = |c: [i32; 2]| c[0] >= 0 && c[1] >= 0 && c[0] < ni && c[1] < ni;
     let wet = |i: usize| l.wt[i] >= 0.0 && l.wt[i] > l.hf[i] + 0.05;
     let declared = |i: usize| l.wriv[i] != 0 || l.wlake[i] != 0;
-    let mut c = Checks { bridges: land.bridges.len(), ..Default::default() };
+    let mut c = Checks { bridges: land.bridges.len(), kind: l.spec.kind.as_ref().map_or_else(|| "-".to_owned(), |k| k.id.clone()), ..Default::default() };
     c.water = if !l.river.is_empty() {
         "fiume"
     } else if !l.lakes.is_empty() {
@@ -352,8 +354,9 @@ pub fn run(land: &MapLand, q: &QualityCfg) -> Checks {
         }
         over
     };
-    c.steep_trunk_m = trunk.iter().map(|w| grades(w, q.grade_trunk, 0)).sum();
-    c.steep_branch_m = branch.iter().map(|w| grades(w, q.grade_branch, 1)).sum();
+    // + 0.0: an empty sum of floats is -0.0
+    c.steep_trunk_m = trunk.iter().map(|w| grades(w, q.grade_trunk, 0)).sum::<f32>() + 0.0;
+    c.steep_branch_m = branch.iter().map(|w| grades(w, q.grade_branch, 1)).sum::<f32>() + 0.0;
     // the bridges (T5, P4): carried by a through road on its axis, and no road end beside it
     for (b, hh) in land.bridges.iter().zip(&heads) {
         let ax = [b.b[0] - b.a[0], b.b[1] - b.a[1]];

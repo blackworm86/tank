@@ -75,6 +75,8 @@ pub struct MapArgs {
     pub geo: Option<String>,
     /// The shape's id.
     pub shape: Option<String>,
+    /// The map type's id (design/terrain-rules.md T2).
+    pub kind: Option<String>,
     /// The map's side, metres.
     pub size: Option<u32>,
     /// The run's seed, over `[sim] seed`.
@@ -90,7 +92,7 @@ impl MapArgs {
 
 impl Cli {
     /// How to call the game.
-    pub const USAGE: &'static str = "usage: rustline [--config <file>] [--smoke | --shot <file.png> | --collapse <folder> [--case <name>] | --squad <folder> | --mission <folder> | --fx <folder> | --ai <folder> | --map <folder> | --run | --campaign <folder> | --hud <folder> | --aids <folder> | --sight <folder>] [--biome <id>] [--layout <id>] [--geo <id>[,<id>]] [--shape <id>] [--size <m>] [--seed <n>] [--quality <0-3>] [--hull <apc|light|mbt>]";
+    pub const USAGE: &'static str = "usage: rustline [--config <file>] [--smoke | --shot <file.png> | --collapse <folder> [--case <name>] | --squad <folder> | --mission <folder> | --fx <folder> | --ai <folder> | --map <folder> | --run | --campaign <folder> | --hud <folder> | --aids <folder> | --sight <folder>] [--biome <id>] [--layout <id>] [--geo <id>[,<id>]] [--shape <id>] [--type <id>] [--size <m>] [--seed <n>] [--quality <0-3>] [--hull <apc|light|mbt>]";
 
     /// Reads the arguments after the program name.
     pub fn parse(args: &[String]) -> Result<Self, String> {
@@ -112,6 +114,7 @@ impl Cli {
                 "--layout" => cli.map.layout = Some(it.next().ok_or("--layout needs a name")?.clone()),
                 "--geo" => cli.map.geo = Some(it.next().ok_or("--geo needs a name")?.clone()),
                 "--shape" => cli.map.shape = Some(it.next().ok_or("--shape needs a name")?.clone()),
+                "--type" => cli.map.kind = Some(it.next().ok_or("--type needs a name")?.clone()),
                 "--size" => cli.map.size = Some(it.next().ok_or("--size needs metres")?.parse().map_err(|_| "--size needs whole metres")?),
                 "--seed" => cli.map.seed = Some(it.next().ok_or("--seed needs a number")?.parse().map_err(|_| "--seed needs a whole number")?),
                 "--run" => cli.run = true,

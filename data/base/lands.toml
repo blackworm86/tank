@@ -215,3 +215,127 @@ source = "JS @35266ce"
 [shape.basin]
 status = "tested"
 source = "JS @35266ce"
+
+# The map types (design/terrain-rules.md T2, terrain rules v3 phase 1): what kind of land and water a map is, chosen
+# before anything else. A map need not have a river. The type is the one the pick names, else drawn among the types that
+# fit what the pick has already set (layout, geographies, shape), each by its weight, and by faction_k when the faction
+# holding the sector is one of its factions. The numbers are to try (T2 has no source for them).
+[maptype.valley_river]
+name = "valle con un tratto di fiume"
+river_chance = 1.0  # the chance it has a river
+wide_river = true  # the river runs wide down the valley, with its two fords
+river_drop_k = 1.0  # how much its surface falls along its course, times river_drop
+canals = false  # a network of canals, works of man (T3; phase 4 draws them)
+lakes = true  # lakes where the biome has them
+ponds = true  # the widest hollows hold water
+streams_max = 4  # the most streams that drain the land
+mountain_k = 1.0  # the land's mountains, times
+relief_max_m = 0.0  # the low ground's rolling capped at this many metres (0: not capped)
+geos = ["river", "hills"]  # the geographies it fits; a pick naming none draws from these
+shapes = ["valley", "open", "basin"]  # the shapes it fits
+layouts = ["wild", "rural", "villages"]  # the layouts it fits; a pick naming none takes the first
+weight = 1.0
+factions = ["disertori"]
+faction_k = 2.0
+status = "draft"
+source = "design/terrain-rules.md T2"
+
+[maptype.plain_river]
+name = "pianura con un fiume lento"
+river_chance = 1.0
+wide_river = false
+river_drop_k = 0.4
+canals = false
+lakes = true
+ponds = true
+streams_max = 3
+mountain_k = 0.25
+relief_max_m = 4.0
+geos = ["river", "plateau"]
+shapes = ["open"]
+layouts = ["rural", "villages", "wild"]
+weight = 1.0
+factions = ["mercanti", "coloni"]
+faction_k = 2.0
+status = "draft"
+source = "design/terrain-rules.md T2"
+
+[maptype.plain_canals]
+name = "pianura con una rete di canali"
+river_chance = 0.0
+wide_river = false
+river_drop_k = 1.0
+canals = true
+lakes = false
+ponds = false
+streams_max = 0
+mountain_k = 0.25
+relief_max_m = 4.0
+geos = ["plateau", "ridges"]
+shapes = ["open"]
+layouts = ["rural", "villages"]
+weight = 1.0
+factions = ["coloni"]
+faction_k = 3.0
+status = "draft"
+source = "design/terrain-rules.md T2"
+
+[maptype.hills]
+name = "collina"
+river_chance = 0.0
+wide_river = false
+river_drop_k = 1.0
+canals = false
+lakes = false
+ponds = true
+streams_max = 2
+mountain_k = 1.0
+relief_max_m = 0.0
+geos = ["hills", "ridges", "plateau"]
+shapes = ["open", "valley", "basin"]
+layouts = ["wild", "rural", "villages"]
+weight = 1.0
+factions = ["disertori", "culto"]
+faction_k = 2.0
+status = "draft"
+source = "design/terrain-rules.md T2"
+
+[maptype.ruined_city]
+name = "città in rovina"
+river_chance = 0.5
+wide_river = false
+river_drop_k = 0.4
+canals = false
+lakes = false
+ponds = false
+streams_max = 0
+mountain_k = 0.5
+relief_max_m = 6.0
+geos = ["river", "ridges", "plateau", "hills"]
+shapes = ["open", "valley", "basin"]
+layouts = ["city"]
+weight = 1.0
+factions = ["ratti", "mercanti"]
+faction_k = 2.0
+status = "draft"
+source = "design/terrain-rules.md T2"
+
+[maptype.dry]
+name = "senza acqua"
+river_chance = 0.0
+wide_river = false
+river_drop_k = 1.0
+canals = false
+lakes = false
+ponds = false
+streams_max = 0
+mountain_k = 1.0
+relief_max_m = 0.0
+geos = ["ridges", "plateau", "hills"]
+shapes = ["open", "valley", "basin"]
+layouts = ["wild", "rural", "villages"]
+weight = 1.0
+factions = ["culto", "ratti"]
+faction_k = 2.0
+status = "draft"
+source = "design/terrain-rules.md T2"

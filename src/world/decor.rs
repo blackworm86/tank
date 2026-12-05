@@ -186,7 +186,12 @@ pub fn scatter(map: &VoxelMap, land: &MapLand, cfg: &BuildCfg) -> (Vec<Tuft>, Ve
                 let px = f64::from(x) + hash2(x * 3 + j, z, 802);
                 let pz = f64::from(z) + hash2(x, z * 3 + j, 803);
                 let s = 0.6 + hash2(x + j, z, 804) * 0.9;
-                let y = map.ground_at(px as f32, pz as f32).map_or(gs.ground_m, |g| g.ground_m) - 0.04;
+                // a cell dry in its middle may be wet at its edge: a tuft whose own point is under water grows nothing
+                let at = map.ground_at(px as f32, pz as f32);
+                if at.is_some_and(|g| g.water_m > 0.0) {
+                    continue;
+                }
+                let y = at.map_or(gs.ground_m, |g| g.ground_m) - 0.04;
                 tufts.push(Tuft {
                     at: [px as f32, y, pz as f32],
                     yaw: (hash2(x, z + j, 805) * 6.28) as f32,

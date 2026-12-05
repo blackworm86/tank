@@ -602,7 +602,9 @@ pub fn sidewalk(p: &mut Plot, x0: i32, z0: i32, w: i32, d: i32) {
     if ring.is_empty() {
         return;
     }
-    let s = p.new_struct("marciapiede", x0, z0, w, d, lo, hi - lo + 1, 0, Some(&cols));
+    // a metre below the lowest cell: the slabs' footing down to the voxel ground (bilinear between the cells' middles,
+    // up to half a metre under a cell's whole metre)
+    let s = p.new_struct("marciapiede", x0, z0, w, d, lo, hi - lo + 1, 1, Some(&cols));
     p.structs[s].obj = true;
     let f = p.f;
     let ff = f64::from(f);
@@ -615,7 +617,13 @@ pub fn sidewalk(p: &mut Plot, x0: i32, z0: i32, w: i32, d: i32) {
                     continue;
                 }
                 let m = if kerb { fm::CONC } else { fm::PAVE };
-                p.fput(f64::from(x) + (f64::from(ix) + 0.5) / ff, f64::from(g) + 0.5 / ff, f64::from(z) + (f64::from(iz) + 0.5) / ff, m);
+                let (fx, fz) = (f64::from(x) + (f64::from(ix) + 0.5) / ff, f64::from(z) + (f64::from(iz) + 0.5) / ff);
+                p.fput(fx, f64::from(g) + 0.5 / ff, fz, m);
+                // the footing: concrete under the slab down to the ground's voxels, so no slab hangs over a dip
+                let ground = (f64::from(super::columns::ground_at(p.land, fx as f32, fz as f32)) * ff).round() as i32;
+                for k in ground..g * f {
+                    p.fput(fx, (f64::from(k) + 0.5) / ff, fz, fm::CONC);
+                }
             }
         }
     }
