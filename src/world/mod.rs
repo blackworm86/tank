@@ -21,6 +21,7 @@ pub mod layout;
 pub mod materials;
 pub mod plot;
 pub mod noise;
+pub mod quality;
 pub mod relief;
 pub mod roads;
 pub mod scorch;

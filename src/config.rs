@@ -136,6 +136,8 @@ pub struct GameConfig {
     pub collapse_run: CollapseRunCfg,
     /// The infantry's paths and cover (P4).
     pub pathing: PathCfg,
+    /// How the map's tactical quality is measured (map redesign, phase 0).
+    pub quality: crate::world::quality::QualityCfg,
     /// The infantry (P4).
     pub infantry: InfantryCfg,
     /// The soldiers' roles, `[[role]]` (P4).

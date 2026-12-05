@@ -3,10 +3,11 @@
 //!
 //! A port of the JS prototype's js/land.js (`wgWater`, `wgRelief`, `landErode`) and of the frame of js/world.js
 //! (`wgFrame`) at commit 2d9cd4d. The rules and their numbers are the JS's; the tuning values come from
-//! `[relief]` in config/game.toml with their config.js names. Left for the full map generator (production plan P6+):
-//! the geographies (`GS.raise`), the shapes' rock walls (`wallK`), the hollows that fill into ponds (`wgBasins`) and the
-//! biomes. A map is not the JS's map for the same seed (the JS draws more numbers before these steps), but it is built
-//! by the same rules and the same seed always gives the same map.
+//! `[relief]` in config/game.toml with their config.js names. The geographies raise their ridges and plateaus here
+//! (`GS.raise`, [`super::geography`]) and the shapes' rock walls stand here (`wallK`); the lakes' bowls are cut here
+//! and filled by the hollows step ([`super::basins`], `wgBasins`), which also makes the ponds; the biome tints the
+//! ground after ([`super::biome`]). A map is not the JS's map for the same seed (the JS draws more numbers before these
+//! steps), but it is built by the same rules and the same seed always gives the same map.
 
 use std::f64::consts::{FRAC_1_SQRT_2, PI};
 
