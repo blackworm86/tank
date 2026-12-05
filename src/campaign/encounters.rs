@@ -738,7 +738,8 @@ pub fn job_lines(enc: &Encounters, kills: u32) -> Vec<String> {
 pub fn auto_scheda(mut commands: Commands, real: Res<Time<Real>>, mut enc: ResMut<Encounters>, mut vt: ResMut<Time<Virtual>>, mut ctx: ChooseCtx, mut st: Local<(u8, f32)>) {
     use bevy::render::view::screenshot::{Screenshot, save_to_disk};
     let Some(dir) = ctx.run.auto.clone() else { return };
-    if ctx.run.screen != super::ScreenMode::Shut || !enc.ready {
+    // the look at an ambush (sector.rs auto_ambush) wants the time running
+    if ctx.run.screen != super::ScreenMode::Shut || !enc.ready || std::env::var_os("RUSTLINE_AUTO_AMBUSH").is_some() {
         return;
     }
     let now = real.elapsed_secs();

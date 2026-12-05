@@ -960,7 +960,22 @@ impl Battle {
         self.board.retain(|c| now - c.t <= keep);
         // A7 (§10): at most `thinks` men think in one step; one whose turn came waits for the next (the men of every
         // band would otherwise think in the same steps, their first turns being 0.1 s apart within each band).
-        let mut thinks_left = r.ai.thinks;
+        // A7 (§10): `thinks` raiders think in a step, the ones longest overdue whichever their band, so the bands set
+        // down last (an ambush, a wave) wait their turn and are not starved by the first ones on a crowded map
+        let mut due: Vec<(f32, usize, usize)> = Vec::new();
+        for (b, band) in self.bands.iter().enumerate() {
+            let Some(q) = inf.squads.get(band.squad) else { continue };
+            for (i, m) in q.soldiers.iter().enumerate() {
+                if let Some(&t) = band.think.get(i)
+                    && m.alive()
+                    && t - dt <= 0.0
+                {
+                    due.push((t - dt, b, i));
+                }
+            }
+        }
+        due.sort_by(|a, c| a.0.total_cmp(&c.0).then(a.1.cmp(&c.1)).then(a.2.cmp(&c.2)));
+        due.truncate(r.ai.thinks);
         for b in 0..self.bands.len() {
             let s = self.bands[b].squad;
             let Some(squad) = inf.squads.get(s) else { continue };
@@ -1074,6 +1089,9 @@ impl Battle {
                 self.move_band(r, inf, b, g);
             }
             self.keep_compact(r, inf, b);
+            // an ambush not yet fighting shows only close (js fog.js, iteration 151)
+            let band = &self.bands[b];
+            inf.squads[s].lurk_m = (band.post == Post::Ambush && !band.state.all_round()).then_some(r.ai.ambush_seen_m);
             // The fight (A4): fix and flank for the trained, pin and charge for the rabble, every `think_s`.
             if self.bands[b].state == BandState::Engaged && self.bands[b].contact.is_some() {
                 self.bands[b].doctrine_t -= dt;
@@ -1094,10 +1112,9 @@ impl Battle {
                 }
                 self.bands[b].rethink[i] -= dt;
                 self.bands[b].think[i] -= dt;
-                if self.bands[b].think[i] > 0.0 || thinks_left == 0 {
+                if self.bands[b].think[i] > 0.0 || !due.iter().any(|d| (d.1, d.2) == (b, i)) {
                     continue;
                 }
-                thinks_left -= 1;
                 let k = self.roll();
                 self.bands[b].think[i] = e.think_s[0] + (e.think_s[1] - e.think_s[0]) * k;
                 self.think_one(r, inf, tank, tank_alive, &foes, b, i);
@@ -1117,14 +1134,18 @@ impl Battle {
         // The nearest foe in view (his sight, his cone at ease) and in line: noticed it engages, glimpsed it is a
         // suspicion.
         let state = self.bands[b].state;
+        // an ambush watches every way, and a foe creeping by is no quieter to it (js bandai.js bandInView, unitstep.js
+        // iteration 151)
+        let lookout = self.bands[b].post == Post::Ambush;
+        let look = if lookout { BandState::Engaged } else { state };
         let seen = foes
             .iter()
-            .filter(|(f, _, reach)| f.xz().distance(pos) <= *reach && in_view(r.ai, state, heading, f.xz() - pos) && sees(&inf.nav, eye, *f))
+            .filter(|(f, _, reach)| f.xz().distance(pos) <= *reach && in_view(r.ai, look, heading, f.xz() - pos) && sees(&inf.nav, eye, *f))
             .min_by(|a, b| a.0.xz().distance(pos).total_cmp(&b.0.xz().distance(pos)));
         if let Some(&(f, quiet, _)) = seen {
             let t = self.t;
             let at = f.xz();
-            self.sense(r.ai, b, Contact { at, err_m: 0.0, t, seen: noticed(r.ai, at.distance(pos), quiet) });
+            self.sense(r.ai, b, Contact { at, err_m: 0.0, t, seen: noticed(r.ai, at.distance(pos), quiet && !lookout) });
         }
         // In a building, or on his way to its door, garrison.rs moves him (js tactics.js `raiderRole`).
         if inf.squads[s].soldiers[i].held.is_some() || inf.squads[s].soldiers[i].to_bld.is_some() {
@@ -1440,6 +1461,15 @@ impl Battle {
         ok.then_some(c.at)
     }
 
+    /// How far the men of raider squad `s` fire: an ambush band not yet fighting only at `ambush_kill_m` (js
+    /// unitstep.js, iteration 151); any other, as far as its weapons reach.
+    pub fn ambush_hold(&self, r: &Rules, s: usize) -> f32 {
+        match self.bands.iter().find(|b| b.squad == s) {
+            Some(b) if b.post == Post::Ambush && !b.state.all_round() => r.ai.ambush_kill_m,
+            _ => f32::INFINITY,
+        }
+    }
+
     /// Every living soldier whose weapon is ready fires at the nearest foe he sees within its range.
     fn aim(&mut self, r: &Rules, inf: &mut Infantry, tank: &Tank, tank_alive: bool, dt: f32) -> Vec<Round> {
         let c = r.combat;
@@ -1456,6 +1486,9 @@ impl Battle {
             let set = q.stops.is_empty();
             let sector = q.sector.filter(|_| ours && set);
             let lurk = ours && orders::lurking(q);
+            // an ambush of the Horde not yet fighting holds its fire till a foe is ambush_kill close, then all fire
+            // (js unitstep.js, iteration 151)
+            let hold_m = if ours { f32::INFINITY } else { self.ambush_hold(r, s) };
             for i in 0..inf.squads[s].soldiers.len() {
                 let m = &mut inf.squads[s].soldiers[i];
                 // in the tank's bay he does not fire; on a transport's seat he does, worse while it drives
@@ -1489,7 +1522,7 @@ impl Battle {
                         // a raider does not see our man of an ambush set, or a stealthy one, beyond ambush_reveal
                         // (js unitstep.js:466)
                         let hid = side == Side::Raider && d > r.inf.ambush_reveal_m && (orders::lurking(q) || self.stealthy(r, q, fs, fi));
-                        if d <= w.range_m && !hid && d * d * k < key && !out && sees(&inf.nav, eye, at) {
+                        if d <= w.range_m.min(hold_m) && !hid && d * d * k < key && !out && sees(&inf.nav, eye, at) {
                             key = d * d * k;
                             // a rider sits in the open (js unitstep.js:706); a man behind a window is `bld_cover`
                             let cover = if f.afoot() && f.held.is_none() { inf.nav.cell_at(f.pos).map_or(0, |cell| inf.nav.cover_at(cell, Some((pos - f.pos).normalize_or_zero()), r.pc)) } else { 0 };
@@ -1500,7 +1533,7 @@ impl Battle {
                 if side == Side::Raider && tank_alive {
                     let at = Vec3::new(tank.pos.x, tank.y + c.tank_mid_m, tank.pos.y);
                     let d = tank.pos.distance(pos);
-                    if d <= w.range_m && best.is_none_or(|b| d < b.0) && sees(&inf.nav, eye, at) {
+                    if d <= w.range_m.min(hold_m) && best.is_none_or(|b| d < b.0) && sees(&inf.nav, eye, at) {
                         best = Some((d, Target::Tank, at, tank.speed.abs() > 0.5, 0, true));
                     }
                 }
@@ -1513,7 +1546,7 @@ impl Battle {
                         .carriers
                         .iter()
                         .map(|h| (h.at.xz().distance(pos), h))
-                        .filter(|(d, h)| *d <= w.range_m && best.is_none_or(|b| *d < b.0) && sees(&inf.nav, eye, h.at))
+                        .filter(|(d, h)| *d <= w.range_m.min(hold_m) && best.is_none_or(|b| *d < b.0) && sees(&inf.nav, eye, h.at))
                         .min_by(|a, b| a.0.total_cmp(&b.0))
                 {
                     best = Some((d, Target::Hull(h.id), h.at, h.moving, 0, true));

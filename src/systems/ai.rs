@@ -73,6 +73,12 @@ pub struct AiCfg {
     pub lead_wait_s: [f32; 2],
     /// The leashes.
     pub leash_m: LeashCfg,
+    /// An ambush band not yet fighting holds its fire until a foe is this close, then all fire (js unitstep.js,
+    /// iteration 151, `foe_ambush_kill`), metres.
+    pub ambush_kill_m: f32,
+    /// Until it fights an ambush shows through the fog only this close, a scout seeing it 1.6 times as far (js fog.js,
+    /// `foe_ambush_seen`), metres.
+    pub ambush_seen_m: f32,
     /// The suppression meter (A3, §7).
     pub sup: SupCfg,
     /// Morale, a man's and a band's (A3, §8).

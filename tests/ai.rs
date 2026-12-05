@@ -110,6 +110,38 @@ fn at_ease_the_band_does_not_see_behind_it_and_a_quiet_man_far_is_only_suspected
 }
 
 #[test]
+fn an_ambush_watches_every_way_holds_its_fire_till_a_foe_is_close_and_shows_only_close() {
+    // js bandai.js bandInView, unitstep.js and fog.js, iteration 151 (production/porting-gaps/mappe-avvio.md)
+    use rustline::systems::ai::Post;
+    let cfg = shipped_config();
+    let r = rules(&cfg);
+    // at ease, nobody about: it holds its fire beyond ambush_kill and shows only within ambush_seen
+    let (mut inf, mut b, tank) = setup(&cfg, AWAY);
+    b.bands[0].post = Post::Ambush;
+    run(&cfg, &mut inf, &mut b, &tank, 0.5);
+    assert_eq!(b.bands[0].state, BandState::Calm);
+    assert_eq!(b.ambush_hold(&r, 1), cfg.ai.ambush_kill_m, "at ease it holds its fire beyond ambush_kill");
+    assert_eq!(inf.squads[1].lurk_m, Some(cfg.ai.ambush_seen_m), "at ease it shows only within ambush_seen");
+    // behind it: an ambush sees him all the same
+    inf.squads[0].soldiers[0].pos = BAND[0] - Vec2::new(0.0, 20.0);
+    run(&cfg, &mut inf, &mut b, &tank, 1.0);
+    assert_eq!(b.bands[0].state, BandState::Engaged, "behind it, seen all the same");
+    assert_eq!(b.ambush_hold(&r, 1), f32::INFINITY, "fighting, all fire at their reach");
+    run(&cfg, &mut inf, &mut b, &tank, 0.2);
+    assert_eq!(inf.squads[1].lurk_m, None, "fighting, it shows");
+    // a quiet man far off: no glimpse, it notices him
+    let far = cfg.ai.notice_k * cfg.ai.sight_m + 3.0;
+    let (mut inf, mut b, tank) = setup(&cfg, BAND[0] + Vec2::new(0.0, far));
+    b.bands[0].post = Post::Ambush;
+    inf.squads[0].soldiers[0].crouch = true;
+    run(&cfg, &mut inf, &mut b, &tank, 1.0);
+    assert_eq!(b.bands[0].state, BandState::Engaged, "a man crouched and still at {far} m: an ambush is watching");
+    // any other band fires at its reach
+    let (_, b, _) = setup(&cfg, AWAY);
+    assert_eq!(b.ambush_hold(&r, 1), f32::INFINITY);
+}
+
+#[test]
 fn the_gun_is_heard_at_90_m_at_a_point_off_by_up_to_12_m() {
     let cfg = shipped_config();
     let (reach, err) = (cfg.ai.hear_gun_m, cfg.ai.hear_gun_err_m);

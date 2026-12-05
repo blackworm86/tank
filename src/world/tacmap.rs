@@ -4,13 +4,14 @@
 //! What it holds:
 //! - **zones** of 4 m cells (open plain, rough, forest, town, high ground, water);
 //! - the **overlooks**: natural heights that see far;
-//! - the **chokepoints** on the road;
+//! - the **chokepoints** on the road, and the **ambush posts** over them (the Horde's groups lie in wait there from
+//!   sector 2, crate::campaign::sector);
 //! - the **hidden trail** on foot from the start to the exit;
 //! - the **hidden caches**;
 //! - the **mine** spots.
 //!
-//! A pure builder over plain inputs ([`TacInput`]). The JS's ambush posts and each camp's fallback are for the Horde's
-//! tactics (js/tactics.js), which the port does not read yet: they are left out until it does.
+//! A pure builder over plain inputs ([`TacInput`]). Each camp's fallback is for the Horde's tactics (js/tactics.js),
+//! which the port does not read yet: it is left out until it does.
 //!
 //! Porting: mappe grandi agreed that the campaign writes this file in src/world. The inputs come from `MapLand`
 //! (heights, water, buildings; roads and trees when they are on `MapLand`).
@@ -110,6 +111,21 @@ pub struct MineSpot {
     pub at: bool,
 }
 
+/// An ambush post over a chokepoint (`T.ambush`): 9-15 m off the road, on ground as high, with cover and a line to it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AmbushPost {
+    /// Where, metres.
+    pub x: f32,
+    /// See `x`.
+    pub z: f32,
+    /// How good a post it is: cover, height, woods (the best first).
+    pub s: f32,
+    /// The bearing to the chokepoint, radians (0 toward +z).
+    pub face: f32,
+    /// The chokepoint it watches, metres.
+    pub choke: [f32; 2],
+}
+
 /// The tactical map (`world.tac`).
 #[derive(bevy::prelude::Resource, Clone, Debug, Default, PartialEq)]
 pub struct TacMap {
@@ -125,6 +141,8 @@ pub struct TacMap {
     pub overlooks: Vec<Overlook>,
     /// The chokepoints: where and how wide, metres.
     pub chokes: Vec<[f32; 3]>,
+    /// The ambush posts, one over each chokepoint that has one.
+    pub ambush: Vec<AmbushPost>,
     /// The hidden trail, metres.
     pub trail: Vec<[f32; 2]>,
     /// The hidden caches, metres.
@@ -466,6 +484,67 @@ pub fn build(inp: &TacInput, r: &TacRules, seed: u32) -> TacMap {
             break;
         }
     }
+    // 4b. the ambush posts: over each chokepoint, 9-15 m off the road, on ground as high, with cover and a line to the
+    // road (js tacmap.js step 5)
+    let hf_at = |x: i32, z: i32| if in_map(x, z) { inp.hf[x as usize + n * z as usize] } else { f32::MAX };
+    // the cover a cell gives a man standing at height h beside it (js world.js coverQuality, from the land): a house
+    // or a trunk is heavy, a bank of earth heavy when a cliff over him
+    let cover_q = |x: i32, z: i32, h: f32| -> f32 {
+        if !in_map(x, z) {
+            return 0.0;
+        }
+        let i = x as usize + n * z as usize;
+        if at(inp.bld, i) != 0 || at(inp.trees, i) != 0 {
+            return 2.0;
+        }
+        let up = inp.hf[i] - h;
+        if (1.0..=8.0).contains(&up) && up >= r.cliff { 2.0 } else { 0.0 }
+    };
+    // nothing solid on the line, every 0.45 m (js world.js lineClear): the ground, a house, a trunk
+    let line_clear = |a: [f32; 3], b: [f32; 3]| {
+        let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+        let k = ((d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt() / 0.45).ceil() as i32;
+        (1..k).all(|j| {
+            let t = j as f32 / k as f32;
+            let (x, y, z) = (a[0] + d[0] * t, a[1] + d[1] * t, a[2] + d[2] * t);
+            let (ix, iz) = (x.floor() as i32, z.floor() as i32);
+            if !in_map(ix, iz) {
+                return false;
+            }
+            let i = ix as usize + n * iz as usize;
+            let g = inp.hf[i];
+            !(y < g || at(inp.bld, i) != 0 || (at(inp.trees, i) != 0 && y < g + 2.0))
+        })
+    };
+    for ch in t.chokes.clone() {
+        let g0 = hf_at(ch[0].floor() as i32, ch[1].floor() as i32);
+        let mut best: Option<AmbushPost> = None;
+        for a in 0..16 {
+            for rr in [9.0f32, 12.0, 15.0] {
+                let ang = a as f32 / 16.0 * std::f32::consts::TAU;
+                let (x, z) = ((ch[0] + ang.cos() * rr).floor() as i32, (ch[1] + ang.sin() * rr).floor() as i32);
+                if !stand_on(x, z) || at(inp.road, x as usize + n * z as usize) != 0 {
+                    continue;
+                }
+                let h = hf_at(x, z);
+                let up = h - g0;
+                if up < -0.5 {
+                    continue;
+                }
+                let cov: f32 = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().map(|&(ox, oz)| cover_q(x + ox, z + oz, h)).sum();
+                if !line_clear([x as f32 + 0.5, h + 1.5, z as f32 + 0.5], [ch[0], g0 + 1.2, ch[1]]) {
+                    continue;
+                }
+                let woods = t.zone_at(x as f32, z as f32) == Some(Zone::Forest as u8);
+                let s = cov * 2.0 + up.min(4.0) + if woods { 2.0 } else { 0.0 } - rr * 0.05;
+                if best.is_none_or(|b| s > b.s) {
+                    let (px, pz) = (x as f32 + 0.5, z as f32 + 0.5);
+                    best = Some(AmbushPost { x: px, z: pz, s, face: (ch[0] - px).atan2(ch[1] - pz), choke: [ch[0], ch[1]] });
+                }
+            }
+        }
+        t.ambush.extend(best);
+    }
     // 5. hidden caches: off the road, away from the camps and the start, in the woods or up high, near the trail if
     // it can
     let tp: Vec<[f32; 2]> = t.trail.iter().step_by(3).copied().collect();
@@ -580,6 +659,15 @@ mod tests {
         assert_eq!(t.zone_at(200.0, 0.0), None);
         assert!(!t.overlooks.is_empty() && (t.overlooks[0].x - 120.0).abs() < 6.0, "{:?}", t.overlooks);
         assert!(t.chokes.iter().any(|c| (60.0..100.0).contains(&c[0]) && c[2] <= 21.6), "the road between the waters: {:?}", t.chokes);
+        // over each chokepoint an ambush post 9-15 m off, not on the road, facing it (js tacmap.js step 5)
+        assert_eq!(t.ambush.len(), t.chokes.len(), "a post over each: {:?}", t.ambush);
+        for a in &t.ambush {
+            let d = (a.x - a.choke[0]).hypot(a.z - a.choke[1]);
+            assert!((8.0..16.5).contains(&d), "9-15 m off its chokepoint: {d:.1}");
+            assert_eq!(road[a.x as usize + n * a.z as usize], 0, "off the road");
+            let to = (a.choke[0] - a.x).atan2(a.choke[1] - a.z);
+            assert!((to - a.face).abs() < 1e-3, "facing it");
+        }
         assert!(t.trail.len() > 10, "a way on foot");
         let last = t.trail.last().unwrap();
         assert!((last[0] - 150.0).hypot(last[1] - 20.0) < 12.0, "to the exit: {last:?}");

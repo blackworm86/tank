@@ -14,8 +14,10 @@
 //!   about walks to a seen one and makes it safe in `mine_disarm`; the tank over an anti-tank mine, or a man over a
 //!   bomb, sets it off (`mine_dmg`, `ied_dmg`) and digs its crater as a round digs its own (`gunnery::blast_crater`).
 //!
-//! Ambush posts are only heard by a scout: the port has none yet. The JS's experience to the one man who climbs or
-//! spots is not given: the port's experience goes to the whole squad at the sector's end.
+//! The Horde's ambushes on the chokepoints (crate::campaign::sector::place_ambushes) are heard only by a scout, at
+//! 0.45 of `intel_hear`, and an overlook shows one only to a scout's eye (js intel.js, iteration 151). The JS's
+//! experience to the one man who climbs or spots is not given: the port's experience goes to the whole squad at the
+//! sector's end.
 
 use bevy::prelude::*;
 
@@ -129,6 +131,15 @@ pub fn sound_of(camp: bool) -> &'static str {
     if camp { "voci e un generatore" } else { "passi e voci" }
 }
 
+/// How far an ambush of the Horde is heard, and only by a scout (js intel.js `interceptStep`): `intel_hear` × 0.45 ×
+/// `intel_scout_k`; by anyone else, not at all.
+pub fn hear_ambush(hear: f32, scout_k: f32, scout: bool) -> f32 {
+    if scout { hear * 0.45 * scout_k } else { 0.0 }
+}
+
+/// What a scout hears of an ambush.
+pub const AMBUSH_SOUND: &str = "qualcuno appostato, in silenzio";
+
 /// How far a band is heard: `intel_hear`, a patrol 0.75 of it; a scout `intel_scout_k` farther.
 pub fn hear_range(hear: f32, scout_k: f32, camp: bool, scout: bool) -> f32 {
     hear * if camp { 1.0 } else { 0.75 } * if scout { scout_k } else { 1.0 }
@@ -200,13 +211,16 @@ pub fn step(
         }
         let c = ms.iter().sum::<Vec2>() / ms.len() as f32;
         let camp = play.camps.iter().any(|k| k.band == bi);
-        let Some(who) = eyes.iter().find(|e| e.0.distance(c) < hear_range(hear, scout_k, camp, e.1)) else { continue };
+        let ambush = band.post == crate::systems::ai::Post::Ambush;
+        let reach = |scout: bool| if ambush { hear_ambush(hear, scout_k, scout) } else { hear_range(hear, scout_k, camp, scout) };
+        let Some(who) = eyes.iter().find(|e| e.0.distance(c) < reach(e.1)) else { continue };
         intel.heard[bi] = true;
         let h = c + Vec2::new(intel.roll() - 0.5, intel.roll() - 0.5) * 12.0;
         let d = (h.distance(t.pos) / 10.0).round() * 10.0;
         let now = b.t;
         intel.hints.push(Hint { at: h, band: bi, t: now, sure: false });
-        lines.push((who.2.clone(), format!("Sento {} a ore {}, circa {d} m.", sound_of(camp), clock_to(t.pos, t.heading, h))));
+        let what = if ambush { AMBUSH_SOUND } else { sound_of(camp) };
+        lines.push((who.2.clone(), format!("Sento {what} a ore {}, circa {d} m.", clock_to(t.pos, t.heading, h))));
     }
     for (w, l) in lines {
         println!("rustline campagna: intel, {w}: {l}");
@@ -467,6 +481,10 @@ pub fn field_step(
             if band.state != BandState::Calm || play.camps.iter().any(|c| c.band == bi) {
                 continue;
             }
+            // a hidden post shows only to a scout's eye (js intel.js overlookStep)
+            if band.post == crate::systems::ai::Post::Ambush && on.role != "scout" {
+                continue;
+            }
             let Some(x) = inf.squads.get(band.squad).filter(|q| q.side == Side::Raider).and_then(|q| q.soldiers.iter().find(|x| x.alive())) else { continue };
             if x.pos.distance(top) > reveal {
                 continue;
@@ -692,6 +710,9 @@ mod tests {
         assert_eq!(hear_range(75.0, 1.35, false, false), 56.25);
         assert!((hear_range(75.0, 1.35, true, true) - 101.25).abs() < 1e-3);
         assert_eq!(sound_of(true), "voci e un generatore");
+        // an ambush: a scout only, at 0.45 of the reach
+        assert_eq!(hear_ambush(75.0, 1.35, false), 0.0);
+        assert!((hear_ambush(75.0, 1.35, true) - 75.0 * 0.45 * 1.35).abs() < 1e-3);
     }
 
     #[test]
