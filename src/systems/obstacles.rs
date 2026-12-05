@@ -97,7 +97,7 @@ pub fn kind_id(k: PropKind) -> Option<&'static str> {
         PropKind::Lamp => "lamp",
         PropKind::Sign => "sign",
         PropKind::Well => "well",
-        PropKind::Crate | PropKind::Tyres => return None,
+        PropKind::Crate | PropKind::Tyres | PropKind::Fire | PropKind::Beacon | PropKind::Bike | PropKind::Barrier | PropKind::Paint => return None,
     })
 }
 

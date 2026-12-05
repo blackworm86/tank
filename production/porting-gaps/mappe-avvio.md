@@ -87,3 +87,37 @@ tests could confirm counts per map.
 4. No deserters' checkpoint and no faction settlements: no sandbag walls on the road and no settled ground. Size M to L.
 5. No camp props (fire, barrels, crates, bikes) and no exit ring or beacons: camps and the exit do not read on the
    map. Size M for props, S for the exit ring.
+
+## Stato dopo il lavoro del 2026-12-05 (sessione "gap mappe")
+
+Fatto, con test in `tests/map_layout.rs`:
+
+- **Partenza**: il carro parte dal sito di partenza, rivolto lungo la strada principale (`systems::start_pose`, come
+  run.js `atan2(rm[6] - rm[0])`); `spawn_at` resta solo per la mappa di prova. La minimappa mette la bandierina di
+  partenza dove il carro è partito. I campi restano a 50 m o più, come nel JS.
+- **Uscita**: sul suo sito (il sito `Exit` per un settore della campagna, la fortezza sull'ultimo e fuori campagna), con
+  l'anello giallo tratteggiato a 7,5-9 m e i quattro pali a strisce con la luce verde (nessuno sulla strada).
+- **Conteggi del settore** (`MapPick.sector`): avamposti 0-2 del settore, relitti del settore, nessun avamposto alla
+  partenza in campagna ("il carro arriva da solo"), nessun limite di 4 campi.
+- **Gli avamposti tengono libera la strada**: nulla dei loro edifici sulla strada o accanto entro 13 m; le case solo
+  negli angoli che la strada non attraversa; barili e casse nel cortile.
+- **Il vecchio muro dei predoni** di traverso sulla strada principale, la roccia accanto e la **prima pattuglia** oltre
+  il muro (3 fucilieri, giro di 4 m); niente muro sull'ultimo settore né su strade corte.
+- **Le pattuglie vaganti**: `patrol_count` (8) per la quota del settore (`patrolK`), a 50 m o più dalla partenza,
+  2-4 uomini, livello per distanza (world.js `wgPatrols`).
+- **Oggetti dei campi**: i due fuochi di ogni campo; nuovi tipi Fire, Beacon, Bike, Barrier, Paint (fuochi e luci
+  disegnati senza ombreggiatura, come `propGlow`).
+- **Insediamenti delle fazioni** (`src/world/settlements.rs`): mercato, borgo, santuario, campo dei Ratti, le rovine di
+  un insediamento distrutto, e il **posto di blocco dei Disertori** di traverso sulla strada (sacchi, bunker, cartello
+  del pedaggio, sbarra che si alza quando il pedaggio è pagato). La gente dell'insediamento sta sul suo posto.
+- **Relitti da spogliare**: il carro vicino a un relitto (3,6 m) prende `scrap_wreck` rottami, "Relitto smontato".
+
+Restano fuori, e perché:
+
+- **Schermata iniziale e scelta dello scafo, sblocchi, la squadra dello scafo**: servono i modelli dell'APC e del carro
+  da battaglia (c'è solo `light_cmd.glb`), da fare con la procedura dei modelli e l'approvazione del direttore. Lavoro
+  a parte.
+- **Gruppi d'imboscata sulle strettoie dal settore 2**: i posti d'imboscata della mappa tattica servono la tattica
+  dell'Orda (js/tactics.js), che il porting non legge ancora (vedi `src/world/tacmap.rs`). Va con l'IA.
+- **Nomi dei siti e cartelli fluttuanti** ("CAMPO PREDONI", "USCITA"): sono interfaccia, vanno con ui-comandi.
+- **Torretta di vedetta dei campi**, il bottino e le munizioni nascosti nei relitti (`loot_wreck`, `ammo_drop_wreck`).

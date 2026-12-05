@@ -5,14 +5,14 @@
 //! - **On the road**: one or two people by the way to the exit, each a road scheda (`pickRoadScheda`), away from the
 //!   start, the camps and each other. Seen from 46 m, the radio says so; driving within `npc_radius`, the tank stops
 //!   and their window opens, the game paused.
-//! - **The settlement**: in a faction's zone, its people by the road (the world has no settlement site to stand them
-//!   on yet); a hostile faction's window stays shut. Driving off and back opens it again while something is left to
+//! - **The settlement**: in a faction's zone, its people on the settlement the map built for it (by the road when
+//!   there is none); the deserters stop the tank at their checkpoint. A hostile faction's window stays shut. Driving off and back opens it again while something is left to
 //!   do there. A thriving one sends two volunteers.
 //! - **The window**: the scheda's text and choices (1-9 or a click); the outcome, then Enter or a click goes on.
 //! - **Side jobs**: destroy a camp, kill raiders, carry a crate to the exit, defend the place from a raid
 //!   (`raid_delay` seconds on). Done, they pay; a defence also repairs, sends men, and the place thrives.
 //!
-//! What the port has no world for yet is said on the console: the deserters' barrier (no prop), the rats' scouts
+//! What the port has no world for yet is said on the console: the rats' scouts
 //! (the fog of the minimap is the interface's), the rats on the wrecks (no wrecks to strip). The people stand as a
 //! marker on the ground: the port has no neutral figures yet. Men who join make a squad of their own (the JS first
 //! fills a squad with room).
@@ -82,6 +82,8 @@ pub struct Encounters {
     pub dirty: bool,
     /// See `dirty`.
     pub hits: Vec<(Rect, usize)>,
+    /// The deserters' barrier pole is up: the toll is paid (js `sbarra`).
+    pub barrier_up: bool,
     dice: Option<Dice>,
 }
 
@@ -169,6 +171,7 @@ pub fn setup(
     (map, mission, battle, inf): MapParts,
     mut link: ResMut<SquadLink>,
     tanks: Query<&Tank>,
+    land: Option<Res<crate::world::MapLand>>,
 ) {
     let (Some(map), Some(m), Some(mut b), Some(mut inf)) = (map, mission, battle, inf) else { return };
     if enc.ready || !play.ready {
@@ -203,9 +206,13 @@ pub fn setup(
     }
     // the settlement's people (`setupFactions`)
     if let Some(f) = node.faction.clone().filter(|_| !node.fin) {
-        let pos = along(start, exit, 0.45, 9.0, side_m);
+        // on the settlement's place (js `sites.settle`), else by the road
+        let settle = land.as_ref().and_then(|l| l.made.settle);
+        let pos = settle.map_or_else(|| along(start, exit, 0.45, 9.0, side_m), |s| Vec2::new(s.at[0] as f32, s.at[1] as f32) / 10.0);
         let host = rep_label(&cat, run.camp(), &f) == "ostili";
-        enc.npcs.push(Npc { at: pos, fac: Some(f.clone()), settle: true, done: host, hostile: host, stato: node.st.clone(), kind: "rifle".into(), n: if f == "disertori" { 3 } else { 2 }, ..Npc::default() });
+        // the deserters stop the tank at their checkpoint from 12 m
+        let r = (f == "disertori" && settle.is_some()).then_some(12.0);
+        enc.npcs.push(Npc { at: pos, fac: Some(f.clone()), settle: true, done: host, hostile: host, stato: node.st.clone(), kind: "rifle".into(), n: if f == "disertori" { 3 } else { 2 }, r, ..Npc::default() });
         if node.st.as_deref() == Some("fiorente") && !host && !node.volunteers {
             let ni = run.save.node;
             run.save.camp.nodes[ni].volunteers = true;
@@ -598,7 +605,10 @@ pub fn choose(enc: &mut Encounters, c: &mut ChooseCtx, npc: usize, i: usize) -> 
                     lo.weapons_owned.push(w);
                 }
             }
-            Order::Barrier => println!("rustline campagna: la sbarra dei Disertori si alza (il porting non ha ancora la sbarra sulla mappa)"),
+            Order::Barrier => {
+                enc.barrier_up = true;
+                println!("rustline campagna: la sbarra dei Disertori si alza");
+            }
             Order::Reveal(r, _) => println!("rustline campagna: gli esploratori rivelano {r} m attorno (la nebbia della minimappa e' dell'interfaccia)"),
             Order::Flag(k, v) => println!("rustline campagna: {k} = {v} (i relitti da spogliare non sono ancora nel porting)"),
         }

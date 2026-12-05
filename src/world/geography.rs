@@ -381,6 +381,27 @@ pub struct MapPick {
     /// How many raider camps (a campaign sector's SITREP, js world.js `wgSites` `P.camps`); `world.camp_count` when
     /// `None`.
     pub camps: Option<u32>,
+    /// The campaign sector's other site counts (js world.js `world.spec`); `None` on a map with no sector.
+    pub sector: Option<SectorSites>,
+}
+
+/// What a campaign sector sets of its map's sites (js world.js `S`, `world.spec`): the far end is its exit (the
+/// Horde's gate on the last), the start has no outpost ("the tank comes alone"), and its own outposts, wrecks and
+/// patrols.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SectorSites {
+    /// Friendly outposts along the way (0, 1 or 2; js `S.outposts`).
+    pub outposts: u32,
+    /// Wrecks to strip (js `S.wrecks`).
+    pub wrecks: u32,
+    /// The share of `patrol_count` that roams the sector (js `S.patrolK`).
+    pub patrol_k: f64,
+    /// The last sector: the Horde's gate rather than an exit, and no old wall on the road (js `S.final`).
+    pub fin: bool,
+    /// The faction holding the sector: its settlement stands on the map (js `S.faction`, `buildSettlement`).
+    pub faction: Option<String>,
+    /// The settlement was destroyed: its ruins instead (js `S.ruins`).
+    pub ruins: bool,
 }
 
 impl MapPick {
@@ -413,7 +434,7 @@ impl MapPick {
         };
         // a valley sector is 224 m across (js/campaign.js, js/content/base/leveltest.js)
         let size_m = size_m.or(if shape == Shape::Valley { Some(224) } else { None });
-        Ok(MapPick { biome: Some(biome.unwrap_or("desert").to_owned()), layout: layout.map(str::to_owned), geos, shape, size_m, camps: None })
+        Ok(MapPick { biome: Some(biome.unwrap_or("desert").to_owned()), layout: layout.map(str::to_owned), geos, shape, size_m, camps: None, sector: None })
     }
 
     /// True for the P1 test map.
@@ -628,7 +649,7 @@ pub(crate) mod tests {
         let m = map_cfg();
         let base = base();
         let mut rng = LandRng::new(1);
-        let pick = MapPick { biome: Some("forest".into()), layout: Some("city".into()), geos: Some(vec![Geo::River, Geo::Hills]), shape: Shape::Open, size_m: Some(210), camps: None };
+        let pick = MapPick { biome: Some("forest".into()), layout: Some("city".into()), geos: Some(vec![Geo::River, Geo::Hills]), shape: Shape::Open, size_m: Some(210), camps: None, sector: None };
         let (p, spec) = preset(&base, &pick, &m, &mut rng);
         assert_eq!(spec.geos, vec![Geo::River, Geo::Hills]);
         assert_eq!(p.map_size_m, 208, "rounded to 16");

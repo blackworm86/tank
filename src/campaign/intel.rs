@@ -63,6 +63,8 @@ pub struct Intel {
     pub heard: Vec<bool>,
     /// The hidden caches of the tactical map.
     pub caches: Vec<Cache>,
+    /// The wrecks on the map and whether each is stripped (js `state.pickups` with `wreck`).
+    pub wrecks: Vec<(Vec2, bool)>,
     /// Its mines and roadside bombs.
     pub mines: Vec<Mine>,
     /// Each overlook's seconds with one of ours on top, and whether it was surveyed.
@@ -328,6 +330,7 @@ pub fn build_tac(
     let tac = tacmap::build(&inp, &tac_rules(&run.cat, &cfg), run.save.sector_seed() as u32);
     intel.over_t = vec![0.0; tac.overlooks.len()];
     intel.used = vec![false; tac.overlooks.len()];
+    intel.wrecks = land.wrecks.iter().map(|w| (Vec2::from(*w), false)).collect();
     intel.caches = tac.caches.iter().map(|c| Cache { at: Vec2::new(c[0], c[1]), found: false, taken: false }).collect();
     intel.mines = tac.mines.iter().map(|x| Mine { at: Vec2::new(x.x, x.z), anti_tank: x.at, seen: false, dead: false, dis_t: 0.0, go_t: -9.0 }).collect();
     println!(
@@ -472,6 +475,16 @@ pub fn field_step(
                 trim_ammo(&mut g.ammo, cfg.gun.ammo);
             }
             lines.push(("Radio".into(), "Un deposito nascosto: rottami, colpi e roba utile.".into()));
+        }
+    }
+    // ---- the wrecks: the tank driven up to one strips it (js economy.js `updateRun`, 3.6 m)
+    if let Some(tk) = ours.iter().find(|e| e.man.is_none()) {
+        for w in intel.wrecks.iter_mut().filter(|w| !w.1 && w.0.distance(tk.pos) < 3.6) {
+            w.1 = true;
+            let v = cat.r("economy.scrap_wreck").round() as i32;
+            scrap.0 += v;
+            sfx.0.push(crate::presentation::sound::SfxKind::Coin);
+            lines.push(("Radio".into(), format!("Relitto smontato: {v} rottami.")));
         }
     }
     // ---- the mines, five times a second

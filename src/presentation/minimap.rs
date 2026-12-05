@@ -390,6 +390,7 @@ fn gather<'a>(
     cam: (&'a Camera, &'a GlobalTransform),
     seen: &'a mut Vec<Vec<bool>>,
     span: f32,
+    start: Option<Vec2>,
 ) -> MiniView<'a> {
     if let Some(inf) = inf {
         seen_men(cfg, content, cat, lo, inf, fog, tank, seen);
@@ -405,7 +406,7 @@ fn gather<'a>(
         tank,
         mission,
         radio: cfg.infantry.radio_range_m,
-        start: Vec2::new(cfg.tank.spawn_at[0], cfg.tank.spawn_at[1]) * side,
+        start: start.unwrap_or(Vec2::new(cfg.tank.spawn_at[0], cfg.tank.spawn_at[1]) * side),
         cam,
         centre,
         span,
@@ -429,7 +430,7 @@ pub fn draw_minimap_hud(
     tanks: Query<&Tank>,
     cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
     mut seen: Local<Vec<Vec<bool>>>,
-    (play, radar): (Option<Res<crate::campaign::sector::SectorPlay>>, Option<Res<crate::systems::active::Passives>>),
+    (play, radar, start): (Option<Res<crate::campaign::sector::SectorPlay>>, Option<Res<crate::systems::active::Passives>>, Option<Res<crate::systems::StartPos>>),
     mut blasts: MessageReader<crate::systems::Blast>,
 ) -> Result<(), String> {
     let Some(map) = map else { return Ok(()) };
@@ -445,7 +446,7 @@ pub fn draw_minimap_hud(
     }
     let Some(cam) = cams.iter().next() else { return Ok(()) };
     let tank = tanks.single().ok();
-    let mut v = gather(&cfg, content.as_deref(), cat.as_deref(), lo.as_deref(), &map, &mi, fog.as_deref(), inf.as_deref(), tank, mission.as_deref(), cam, &mut seen, cfg.hud.minimap_span_m);
+    let mut v = gather(&cfg, content.as_deref(), cat.as_deref(), lo.as_deref(), &map, &mi, fog.as_deref(), inf.as_deref(), tank, mission.as_deref(), cam, &mut seen, cfg.hud.minimap_span_m, start.map(|s| s.0));
     if let Some(r) = radar.as_deref() {
         (v.blips, v.blip_age, v.radar) = (r.blips.clone(), r.age, r.radar);
     }
@@ -492,7 +493,7 @@ pub fn draw_sector_map(
     cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
     mut seen: Local<Vec<Vec<bool>>>,
     (scroll, mut zoom): (Res<bevy::input::mouse::AccumulatedMouseScroll>, Local<Option<f32>>),
-    campaign: Option<Res<crate::campaign::CampaignRun>>,
+    (campaign, start): (Option<Res<crate::campaign::CampaignRun>>, Option<Res<crate::systems::StartPos>>),
 ) -> Result<(), String> {
     if *screen != Screen::SectorMap {
         *zoom = None;
@@ -512,7 +513,7 @@ pub fn draw_sector_map(
     let span = zoom.get_or_insert(whole);
     *span = sector_zoom(*span, scroll.delta.y, cfg.hud.sector_zoom_min_m, whole);
     let span = *span;
-    let v = gather(&cfg, content.as_deref(), cat.as_deref(), lo.as_deref(), &map, &mi, fog.as_deref(), inf.as_deref(), tanks.single().ok(), mission.as_deref(), cam, &mut seen, span);
+    let v = gather(&cfg, content.as_deref(), cat.as_deref(), lo.as_deref(), &map, &mi, fog.as_deref(), inf.as_deref(), tanks.single().ok(), mission.as_deref(), cam, &mut seen, span, start.map(|s| s.0));
     draw_minimap(&mut paint, &v, x0, y0, sz);
     if whole > cfg.hud.sector_zoom_min_m * 1.5 {
         paint.text(format!("Rotella: zoom sul carro · {span:.0} m"), w / 2.0, y0 + sz + 18.0, 12.0, hc::DIM, Align::Center);

@@ -273,8 +273,9 @@ pub fn prepare_run(cli: &Cli, root: &Path, content: &Content, config: &mut GameC
 pub fn sector_pick(camp: &Camp, n: usize) -> Result<MapPick, String> {
     let s = camp.node_spec(n);
     let mut p = MapPick::from_ids(Some(&s.biome), Some(&s.layout), Some(&s.geos.join(",")), Some(&s.shape), Some(s.size))?;
-    // the sector's camps, each with its bunker (js world.js wgSites `P.camps`); the campaign mans up to four
-    p.camps = Some(if s.fin { 0 } else { s.camps.min(4) });
+    // the sector's camps, each with its bunker (js world.js wgSites `P.camps`), its outposts, wrecks and patrols
+    p.camps = Some(if s.fin { 0 } else { s.camps });
+    p.sector = Some(crate::world::geography::SectorSites { outposts: s.outposts, wrecks: s.wrecks, patrol_k: s.patrol_k, fin: s.fin, faction: s.faction.clone(), ruins: s.ruins });
     Ok(p)
 }
 

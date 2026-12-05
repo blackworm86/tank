@@ -320,7 +320,7 @@ pub fn setup(
     let tier = sector_tier(node.col);
     // the camps: on the map's camp sites, each round its bunker (js run.js, world.js wgSites), the nearest the start
     // first; with none, along the way to the exit, off to alternate sides
-    let n = if node.fin { 0 } else { spec.camps.min(4) as usize };
+    let n = if node.fin { 0 } else { spec.camps as usize };
     let sites: Vec<Site> = land.as_ref().map(|l| l.sites.iter().filter(|s| s.kind == SiteKind::Camp).copied().collect()).unwrap_or_default();
     for i in 0..n {
         let k = 0.35 + 0.5 * (i as f32 + 0.5) / n as f32;
@@ -338,7 +338,8 @@ pub fn setup(
         let Some((band, s)) = horde_band(&cfg, cat, &map, &mut inf, &mut b, centre, &kinds, q, tier, vec![centre], None) else { continue };
         let alive: Vec<Vec2> = inf.squads[s].soldiers.iter().map(|x| x.pos).collect();
         let at = alive.iter().sum::<Vec2>() / alive.len().max(1) as f32;
-        let name = format!("il campo {}", ["Teschio", "Ruggine", "Corvo", "Lamiera"][i % 4]);
+        const NAMES: [&str; 8] = ["Teschio", "Ruggine", "Corvo", "Lamiera", "Cenere", "Chiodo", "Sciacallo", "Fango"];
+        let name = format!("il campo {}", NAMES[i % NAMES.len()]);
         play.camps.push(CampSite { at, tier, band, cap: 0.0, st: Cap::Idle, how: None, name, said_t: -99.0, bunker });
         // its vehicles (`campExtras`): bikes or a buggy from tier 2, a scrap tank or a truck and a gun from tier 3
         for (kind, spread) in crate::horde::camp_vehicles(tier, || d.next()) {

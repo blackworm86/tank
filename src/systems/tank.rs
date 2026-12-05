@@ -211,8 +211,11 @@ impl Tank {
 
     /// The first pose that fits, searched in rings round `spawn_at` (the hull may not start in water or on a cliff).
     pub fn spawn(cfg: &TankCfg, ground: &impl Ground, side_m: f32) -> Option<Self> {
-        let centre = Vec2::from(cfg.spawn_at) * side_m;
-        let heading = cfg.spawn_heading_deg.to_radians();
+        Self::spawn_near(cfg, ground, Vec2::from(cfg.spawn_at) * side_m, cfg.spawn_heading_deg.to_radians())
+    }
+
+    /// The first pose at `heading` that fits, searched in rings round `centre` (metres) out to `spawn_search_m`.
+    pub fn spawn_near(cfg: &TankCfg, ground: &impl Ground, centre: Vec2, heading: f32) -> Option<Self> {
         let flat = |p: Vec2| {
             let hs: Option<Vec<f32>> = footprint(cfg, p, heading, cfg.points_across, cfg.points_along)
                 .map(|f| ground.sample(f.at.x, f.at.y).filter(|g| g.1 <= cfg.ford_depth_m).map(|g| g.0))

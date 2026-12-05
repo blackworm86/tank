@@ -1289,6 +1289,10 @@ pub struct Scatter<'s> {
     pub road_main: &'s [[i32; 2]],
     /// Each road's cells (9d).
     pub road_paths: &'s [Vec<[i32; 2]>],
+    /// The faction holding the campaign sector, whose settlement stands on the map (js `S.faction`).
+    pub faction: Option<&'s str>,
+    /// The sector's settlement was destroyed: its ruins instead (js `S.ruins`).
+    pub settle_ruins: bool,
 }
 
 /// What [`build_layout`] made.
@@ -1308,6 +1312,8 @@ pub struct Made {
     pub traps: u32,
     /// Power poles along the roads (9d, B7).
     pub poles: u32,
+    /// The settlement of the faction holding the sector (js `sites.settle`).
+    pub settle: Option<super::settlements::SettlePlace>,
 }
 
 /// The layout's buildings, the lone ruins, an industrial zone, the power line, the rocks and the wrecks
@@ -1346,6 +1352,10 @@ pub fn build_layout(p: &mut Plot, sc: Scatter) -> Made {
             }
         }
     }
+    // the settlement of the faction holding the sector (js factions.js `buildSettlement`)
+    if sc.faction.is_some() || sc.settle_ruins {
+        made.settle = super::settlements::build(p, sc.road_main, sc.faction, sc.settle_ruins);
+    }
     // 9d: a petrol station beside the main road
     let rm = sc.road_main;
     if rm.len() > 40 && p.r() < 0.8 {
@@ -1379,6 +1389,7 @@ pub fn build_layout(p: &mut Plot, sc: Scatter) -> Made {
         if let Some((x, z, h)) = free_spot(p, 16.0, 2) {
             let ax = p.r() < 0.5;
             fine_car(p, x, z, h, ax, fm::RUST);
+            p.wrecks.push([x as f32 + 1.0, z as f32 + 1.0]);
         }
     }
     made

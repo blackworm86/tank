@@ -47,6 +47,10 @@ enum Part {
     Ring([f32; 2]),
     /// A square beam `t` thick from one point to another (its foot field is the first point).
     Beam([f32; 3], f32),
+    /// A cone sx across at its foot, sy tall.
+    Cone([f32; 2]),
+    /// A wheel sx across of a tube sz thick, standing upright along x.
+    Wheel([f32; 2]),
 }
 
 /// The parts of a kind and variant (js `propModels`; the obstacles out of the voxels after the JS's fine shapes): each
@@ -123,7 +127,33 @@ fn parts(k: PropKind, variant: u8) -> Vec<(Part, [f32; 3], u32)> {
             }
             v
         }
+        // js/biomes.js propModels `fire`: a drum, the flames over it
+        PropKind::Fire => vec![
+            (Cyl([0.62, 0.86]), [0.0, 0.0, 0.0], 0x5a3a2a),
+            (Cone([0.5, 0.7]), [0.0, 0.86, 0.0], 0xff8a2a),
+            (Cone([0.3, 0.5]), [0.1, 0.9, 0.05], 0xffd34a),
+        ],
+        PropKind::Beacon => vec![(Cyl([0.5, 0.4]), [0.0, 0.0, 0.0], 0x8cff6a)],
+        // `bike`: two wheels, the frame in its paint, the bars
+        PropKind::Bike => vec![
+            (Wheel([0.6, 0.08]), [-0.55, 0.3, 0.0], 0x1a1a1a),
+            (Wheel([0.6, 0.08]), [0.55, 0.3, 0.0], 0x1a1a1a),
+            (Cuboid([1.1, 0.3, 0.22]), [0.0, 0.45, 0.0], 0xffffff),
+            (Cuboid([0.06, 0.4, 0.5]), [0.5, 0.7, 0.0], 0x777777),
+        ],
+        // `barrier`: its post, then twelve pieces of the pole, red and white
+        PropKind::Barrier => {
+            let mut v = vec![(Cuboid([0.3, 1.1, 0.3]), [0.0, 0.0, 0.0], 0x5a5a5a)];
+            v.extend((0..12).map(|i| (Cuboid([1.0, 0.18, 0.18]), [i as f32 - 5.5, 0.9, 0.0], if i % 2 == 1 { 0xe8e0cc } else { 0xc8302a })));
+            v
+        }
+        PropKind::Paint => vec![(Cuboid([1.0, 0.03, 1.0]), [0.0, 0.0, 0.0], 0xe8c83a)],
     }
+}
+
+/// Whether a kind glows (js `propGlow`: the fires and the beacons, drawn unlit).
+pub fn glows(k: PropKind) -> bool {
+    matches!(k, PropKind::Fire | PropKind::Beacon)
 }
 
 /// The JS's colour as three.js gives it to a vertex (its sRGB hex, in linear light).
@@ -142,6 +172,11 @@ pub fn model(k: PropKind, variant: u8) -> Mesh {
             Part::Cuboid([x, y, z]) => (Cuboid::new(x, y, z).mesh().build(), y / 2.0),
             Part::Cyl([d, h]) => (CylinderMeshBuilder::new(d / 2.0, h, 10).build(), h / 2.0),
             Part::Ring([d, t]) => (TorusMeshBuilder::new(d / 2.0 - t, d / 2.0 + t).minor_resolution(6).major_resolution(12).build(), 0.0),
+            Part::Cone([d, h]) => (Cone::new(d / 2.0, h).mesh().resolution(10).build(), h / 2.0),
+            Part::Wheel([d, t]) => (
+                TorusMeshBuilder::new(d / 2.0 - t, d / 2.0 + t).minor_resolution(6).major_resolution(12).build().rotated_by(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
+                0.0,
+            ),
             Part::Beam(to, t) => {
                 // a box along y, turned to run from the foot to `to` and moved to its middle
                 let (from, to) = (Vec3::from(at), Vec3::from(to));
@@ -185,12 +220,16 @@ pub fn painting(tex: &str) -> (u32, u32, &'static str) {
         "garage" => (0x26211c, 0xffc93c, "OFFICINA"),
         "fuel" => (0xe8e0cc, 0xa62f28, "BENZINA"),
         "bar" => (0x3a2418, 0xffd36a, "BAR"),
-        "market" => (0x2a1e10, 0xffd36a, "MERCATO"),
         "farmacia" => (0xe8e0cc, 0x2f7a3a, "FARMACIA"),
         "alimentari" => (0x2a3a5a, 0xe8e0cc, "ALIMENTARI"),
         "tabacchi" => (0x1e2a3a, 0xe8e0cc, "TABACCHI"),
         "ferramenta" => (0x5a2a18, 0xffd36a, "FERRAMENTA"),
         "hotel" => (0x3a1e2a, 0xffd8a0, "HOTEL"),
+        "market" => (0x2a1e10, 0xffd36a, "MERCATO"),
+        "toll" => (0xe8e0cc, 0xa62f28, "ALT 4"),
+        "ratti" => (0x1e1e1e, 0xd0c0b0, "RATTI"),
+        "village" => (0xe8e0cc, 0x3a5a2a, "I POZZI"),
+        "cult" => (0x2a1408, 0xe8905a, "RUGGINE"),
         _ => (0x3a2c22, 0xe8e0cc, ""),
     }
 }
@@ -212,6 +251,10 @@ pub fn glyph(c: char) -> [&'static str; 7] {
         'R' => ["####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#"],
         'T' => ["#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."],
         'Z' => ["#####", "....#", "...#.", "..#..", ".#...", "#....", "#####"],
+        'G' => [".###.", "#...#", "#....", "#.###", "#...#", "#...#", ".###."],
+        'P' => ["####.", "#...#", "#...#", "####.", "#....", "#....", "#...."],
+        'U' => ["#...#", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."],
+        '4' => ["...#.", "..##.", ".#.#.", "#..#.", "#####", "...#.", "...#."],
         _ => ["....."; 7],
     }
 }
@@ -259,6 +302,24 @@ pub fn sign_pixels(tex: &str) -> (usize, usize, Vec<u8>) {
     (w, h, data)
 }
 
+/// The deserters' barrier pole: it lifts once the toll is paid.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct BarrierPole;
+
+/// The toll paid: the barrier pole turns up on its post (js: the prop lifts).
+fn lift_barrier(enc: Option<Res<crate::campaign::encounters::Encounters>>, mut poles: Query<&mut Transform, With<BarrierPole>>) {
+    let Some(enc) = enc else { return };
+    if !enc.barrier_up {
+        return;
+    }
+    for mut tf in &mut poles {
+        // up about its own forward axis, once
+        if tf.rotation.to_euler(EulerRot::YXZ).2.abs() < 0.1 {
+            tf.rotate_local_z(std::f32::consts::FRAC_PI_2 * 0.9);
+        }
+    }
+}
+
 /// One drawn prop: the 1 m voxel it stands on or hangs from, metres.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PropPart {
@@ -274,7 +335,7 @@ impl Plugin for PropsViewPlugin {
         if !app.is_plugin_added::<ObstaclesPlugin>() {
             app.add_plugins(ObstaclesPlugin);
         }
-        app.add_systems(MapReady, (spawn_props, spawn_wires)).add_systems(Update, (drop_props, burn_wrecks));
+        app.add_systems(MapReady, (spawn_props, spawn_wires)).add_systems(Update, (drop_props, burn_wrecks, lift_barrier));
     }
 }
 
@@ -353,13 +414,17 @@ pub fn spawn_props(
         // its colour: its own (a barrel's, a dumpster's paint), else its material's (a wreck's body, rust, hay)
         let of_fm = (p.fm != 0).then(|| fine.map(|f| map.as_ref().and_then(|m| m.materials.get(f.0[p.fm as usize])).map(|d| d.color))).flatten().flatten();
         let col = p.col.or(of_fm).unwrap_or(0xffffff);
+        let glow = glows(p.kind);
         let mat = mats
-            .entry(col)
-            .or_insert_with(|| materials.add(StandardMaterial { base_color: rgb(col), perceptual_roughness: 0.9, ..default() }))
+            .entry(if glow { col | 0x0100_0000 } else { col })
+            .or_insert_with(|| materials.add(StandardMaterial { base_color: rgb(col), perceptual_roughness: 0.9, unlit: glow, ..default() }))
             .clone();
         let mut e = commands.spawn((Mesh3d(mesh), MeshMaterial3d(mat), tf, tag));
         if let Some((h, o)) = obstacle {
             e.insert((h, o));
+        }
+        if p.kind == PropKind::Barrier {
+            e.insert(BarrierPole);
         }
     }
 }

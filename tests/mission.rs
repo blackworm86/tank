@@ -29,7 +29,7 @@ fn setup(cfg: &GameConfig) -> (VoxelMap, Tank, Infantry, Mission, Battle) {
     let tank = Tank::spawn(&cfg.tank, &map, map.side_m()).expect("the tank spawns");
     let mut inf = Infantry::spawn(&map, &cfg.infantry, &cfg.role, &cfg.pathing, tank.pos, tank.heading).expect("the squad");
     let s = Setup { mission: &cfg.mission, enemy: &cfg.enemy, combat: &cfg.combat, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, ai: &cfg.ai };
-    let (m, b) = start(&map, &mut inf, tank.pos, &s, 77).expect("the mission starts");
+    let (m, b) = start(&map, &mut inf, tank.pos, &s, 77, &Default::default()).expect("the mission starts");
     (map, tank, inf, m, b)
 }
 

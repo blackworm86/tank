@@ -316,3 +316,104 @@ fn a_stamped_wreck_turns_the_way_aside_and_covers_a_soldier_beside_it() {
     assert_eq!(g.cover_at(beside, None, pc), 0, "none once it is gone");
     let _ = IVec2::ZERO;
 }
+
+/// mappe-avvio: a map with no sector has the old raider wall on its main road a short drive from the start, the first
+/// patrol's place beyond it, and the start's outpost keeps the road clear (nothing of it stands on or beside a road).
+#[test]
+fn the_old_wall_stands_across_the_road_past_the_start_and_the_start_keeps_its_road_open() {
+    let c = cfg();
+    let (m, land) = map(&c, "desert", "wild", 4);
+    let start = land.sites.iter().find(|s| s.kind == SiteKind::Start).expect("a start");
+    let wall = land.first_wall.expect("a main road long enough for the old wall");
+    let rm = &land.roads.main;
+    let iw = rm.iter().position(|p| *p == wall.at).expect("the wall stands on the main road");
+    assert!(iw >= rm.len() * 3 / 10 - 1 && iw + 8 <= rm.len(), "past the start's pad, short of the end: {iw} of {}", rm.len());
+    let d = ((wall.at[0] - start.x) as f32).hypot((wall.at[1] - start.z) as f32);
+    assert!(d > 20.0, "the wall is a short drive out, not on the start: {d} m");
+    // the first patrol beside the road further along it than the wall (the road winds: along it, not as the crow flies)
+    let near = |q: [f32; 2]| (0..rm.len()).min_by(|&a, &b| {
+        let da = (rm[a][0] as f32 + 0.5 - q[0]).hypot(rm[a][1] as f32 + 0.5 - q[1]);
+        let db = (rm[b][0] as f32 + 0.5 - q[0]).hypot(rm[b][1] as f32 + 0.5 - q[1]);
+        da.total_cmp(&db)
+    });
+    let ip = near(wall.patrol).expect("a road");
+    assert!(ip > iw, "the first patrol stands beyond the wall along the road: cell {ip} against {iw}");
+    // the start's outpost: no built voxel on a road cell within 13 m of the start, over the road's ground
+    let f = (1.0 / m.voxel_m).round() as i32;
+    let n = land.land.n as i32;
+    let mut on_road = 0;
+    for dz in -13..=13 {
+        for dx in -13..=13 {
+            let (x, z) = (start.x + dx, start.z + dz);
+            if x < 0 || z < 0 || x >= n || z >= n || land.roads.mask[(x + n * z) as usize] == 0 {
+                continue;
+            }
+            let g = m.height_at(x as f32 + 0.5, z as f32 + 0.5);
+            let y0 = ((g + 0.6) / m.voxel_m) as i32;
+            on_road += (y0..y0 + 3 * f).filter(|&y| m.world.kind(m.world.get(x * f + f / 2, y, z * f + f / 2).0) == VoxelKind::Built).count();
+        }
+    }
+    assert_eq!(on_road, 0, "the start's outpost keeps its road open");
+}
+
+/// mappe-avvio: a campaign sector's far end is its exit, with its ring and four beacons (none on a road), the start
+/// has no outpost ("the tank comes alone"), and the outposts and wrecks are the sector's.
+#[test]
+fn a_campaign_sector_has_its_exit_and_no_start_outpost() {
+    let c = cfg();
+    let mut pick = MapPick::from_ids(Some("desert"), Some("wild"), Some("river"), Some("open"), None).expect("pick");
+    pick.camps = Some(2);
+    pick.sector = Some(rustline::world::geography::SectorSites { outposts: 0, wrecks: 2, patrol_k: 0.35, fin: false, faction: None, ruins: false });
+    let (_, land) = generate_map_with(&c, 9, &pick).expect("the map generates");
+    assert!(land.sites.iter().any(|s| s.kind == SiteKind::Exit), "a sector's exit");
+    assert!(!land.sites.iter().any(|s| s.kind == SiteKind::Fortress || s.kind == SiteKind::Outpost), "no fortress, no outposts");
+    use rustline::world::plot::PropKind;
+    let paint = land.props.iter().filter(|p| p.kind == PropKind::Paint).count();
+    let beacons = land.props.iter().filter(|p| p.kind == PropKind::Beacon).count();
+    assert!(paint > 20, "the dashed ring: {paint} patches");
+    assert!((1..=4).contains(&beacons), "the corner beacons: {beacons}");
+    let st = land.sites.iter().find(|s| s.kind == SiteKind::Start).expect("a start");
+    assert!(
+        land.buildings.iter().all(|b| ((b.x0 + b.w / 2 - st.x) as f32).hypot((b.z0 + b.d / 2 - st.z) as f32) > 16.0),
+        "no outpost at the start"
+    );
+    assert!(land.wrecks.len() <= 2, "the sector's wrecks: {}", land.wrecks.len());
+    assert_eq!(land.props.iter().filter(|p| p.kind == PropKind::Fire).count(), 2 * land.sites.iter().filter(|s| s.kind == SiteKind::Camp).count(), "two fires a camp");
+}
+
+/// mappe-avvio: each faction's settlement stands on the map, its people's place on it; the deserters' is a
+/// checkpoint across the main road with its barrier.
+#[test]
+fn a_factions_sector_has_its_settlement() {
+    let c = cfg();
+    for f in ["mercanti", "coloni", "culto", "ratti", "disertori"] {
+        let mut pick = MapPick::from_ids(Some("desert"), Some("wild"), Some("river"), Some("open"), None).expect("pick");
+        pick.camps = Some(1);
+        pick.sector = Some(rustline::world::geography::SectorSites { outposts: 0, wrecks: 1, patrol_k: 0.0, fin: false, faction: Some(f.into()), ruins: false });
+        let (_, land) = generate_map_with(&c, 11, &pick).expect("the map generates");
+        let s = land.made.settle.unwrap_or_else(|| panic!("the {f} settlement"));
+        let n = land.land.n as i32 * 10;
+        assert!(s.at[0] > 0 && s.at[1] > 0 && s.at[0] < n && s.at[1] < n, "{f}: its place on the map");
+        assert_eq!(s.barrier.is_some(), f == "disertori", "{f}: only the deserters have a barrier");
+    }
+}
+
+/// mappe-avvio, the root cause of the start among enemies: on a big map the tank starts on the start site, facing
+/// down the main road (js run.js), not in the map's middle; the nearest camp is at least 50 m off.
+#[test]
+fn the_tank_starts_on_the_start_site_facing_the_road_away_from_the_camps() {
+    let c = cfg();
+    let (m, land) = map(&c, "desert", "wild", 4);
+    let (at, heading) = rustline::systems::start_pose(&c.tank, Some(&land), m.side_m());
+    let st = land.sites.iter().find(|s| s.kind == SiteKind::Start).expect("a start");
+    assert!((at.x - (st.x as f32 + 0.5)).abs() < 0.01 && (at.y - (st.z as f32 + 0.5)).abs() < 0.01, "on the start site: {at}");
+    let rm = &land.roads.main;
+    let to = ((rm[6][0] - rm[0][0]) as f32).atan2((rm[6][1] - rm[0][1]) as f32);
+    assert!((heading - to).abs() < 1e-4, "facing the road: {heading} against {to}");
+    let mid = m.side_m() / 2.0;
+    assert!(at.distance(bevy::math::Vec2::splat(mid)) > 30.0, "not the map's middle");
+    for cp in land.sites.iter().filter(|s| s.kind == SiteKind::Camp) {
+        let d = (cp.x as f32 + 0.5 - at.x).hypot(cp.z as f32 + 0.5 - at.y);
+        assert!(d >= 49.0, "a camp {d} m from the start");
+    }
+}

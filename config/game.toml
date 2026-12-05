@@ -1142,14 +1142,18 @@ seed = 1                     # the --ai run on the same world every time (0: a f
 
 # ---- P5: the mission (src/systems/mission.rs) ------------------------------------------------------------------------
 [mission]
-exit_at = [0.88, 0.88]       # campaign.js: the exit across the map from the start (the tank starts in the middle)
+exit_at = [0.88, 0.88]       # the test map's exit (a big map's is its exit site, js world.js wgSites)
 exit_radius_m = 10.0         # config.js exit_radius
 search_cells = 12            # P5: the exit and the patrol on the nearest ground a man stands on, within 12 m
-patrol_along = 0.5           # P5: the patrol halfway from the tank to the exit
+patrol_along = 0.5           # P5: on the test map the patrol halfway from the tank to the exit (a big map's beyond the old wall)
 patrol_n = 3                 # raiders.js: the first patrol, 3 riflemen
 patrol_wps = 4               # P5: 4 waypoints ...
 patrol_r_m = 12.0            # ... on a 12 m circle (raiders.js patrol radius)
 patrol_quality = 1           # design/enemy-ai.md §5.2: the first patrol is rabble
+first_r_m = 4.0              # run.js: the first patrol, beyond the old wall, walks a 4 m round
+roam_clear_m = 50.0          # world.js wgPatrols: no roaming patrol within 50 m of the start ...
+roam_men = 2                 # ... 2 men ...
+roam_men_more = 2            # ... and up to 2 more (2 + floor(rng * 3))
 
 # A2: a second band on the map, a fire base and a manoeuvre, off to the right of the way to the exit.
 [[mission.band]]

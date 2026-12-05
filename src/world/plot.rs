@@ -26,6 +26,8 @@ pub struct BuildCfg {
     pub rock_count: f64,
     /// See `ruin_count`.
     pub camp_count: f64,
+    /// Roaming raider patrols on a map with no campaign sector (a sector takes its share, js `S.patrolK`).
+    pub patrol_count: f64,
     /// How ruined a building is (times 0.6 to 1.4), and at most where people live.
     pub struct_ruin: f64,
     /// See `struct_ruin`.
@@ -274,6 +276,16 @@ pub enum PropKind {
     Hay,
     /// A dumpster, 1.75 × 1 m, in its paint ([`Prop::col`]), its lid as [`Prop::variant`] says.
     Dumpster,
+    /// A camp fire: a drum and its flames, drawn glowing.
+    Fire,
+    /// An exit post's green light, drawn glowing.
+    Beacon,
+    /// A motorbike on its wheels, in its paint ([`Prop::col`]).
+    Bike,
+    /// A checkpoint's striped barrier pole across the road.
+    Barrier,
+    /// A 1 m patch of yellow paint on the ground (the exit's dashed ring; js puts a `V.YEL` voxel in the ground's top).
+    Paint,
 }
 
 /// A painted board (js/biomes.js `signTex`): what it says, and its size, metres.
@@ -406,6 +418,8 @@ pub struct Plot<'a> {
     pub shell_a: Option<f64>,
     /// 9e: the props (js `world.props`).
     pub props: Vec<Prop>,
+    /// The wrecks to strip for scrap, metres (js `sites.wrecks`): the scatter's, not the settlements' heaps.
+    pub wrecks: Vec<[f32; 2]>,
     /// 9e: the wires (js `world.wires`).
     pub wires: Vec<Wire>,
     /// Towers raised on this map.
@@ -438,6 +452,7 @@ impl<'a> Plot<'a> {
             cfg,
             shell_a: None,
             props: Vec::new(),
+            wrecks: Vec::new(),
             wires: Vec::new(),
             tower_n: 0,
         };
@@ -819,6 +834,43 @@ impl<'a> Plot<'a> {
         let i = self.idx(x, z);
         self.stand[i] = true;
         self.marks.push(Mark::Cube([x, y, z], m));
+    }
+
+    /// Empties the columns `cols` from their ground up (js `setV(x, y, z, 0)` for `y >= hi`): the 1 m cubes and rocks
+    /// planned there and the fine cells of the structures that hold them.
+    pub fn clear_columns(&mut self, cols: &[(i32, i32)]) {
+        let mut gone = vec![false; (self.n * self.n) as usize];
+        for &(x, z) in cols {
+            if !self.in_map(x, z) {
+                continue;
+            }
+            let i = self.idx(x, z);
+            gone[i] = true;
+            let g = self.ground(x, z);
+            let o = self.sown[i];
+            if o == 0 {
+                continue;
+            }
+            let s = &mut self.structs[o as usize - 1];
+            let f = s.f;
+            let (fx0, fz0, fy0) = ((x - s.x0) * f, (z - s.z0) * f, ((g - s.yb) * f).max(0));
+            for fy in fy0..s.sy {
+                for fz in fz0..fz0 + f {
+                    for fx in fx0..fx0 + f {
+                        s.set(fx, fy, fz, 0);
+                    }
+                }
+            }
+        }
+        let n = self.n;
+        let hf = &self.land.hf;
+        let vh = self.vh;
+        self.marks.retain(|m| match *m {
+            Mark::Cube([x, y, z], _) | Mark::Rock([x, y, z], _) if x >= 0 && z >= 0 && x < n && z < n && gone[(x + n * z) as usize] => {
+                y < jround(f64::from(hf[(x + n * z) as usize])).clamp(1, vh - 12)
+            }
+            _ => true,
+        });
     }
 
     /// Marks the column of (x, z) as holding something (js `put`'s `stand`), with nothing written in the voxels: an

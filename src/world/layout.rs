@@ -12,6 +12,7 @@ use super::{
     materials::{GroundIds, MaterialTable},
     noise::LandRng,
     plot::{BuildCfg, Building, Mark, Plot, Prop, Site, Wire},
+    geography::SectorSites,
     relief::Relief,
     roads::Roads,
     sites::{self, SiteCounts},
@@ -38,20 +39,31 @@ pub struct Plan {
     pub props: Vec<Prop>,
     /// The wires (phase 9e, js `world.wires`).
     pub wires: Vec<Wire>,
+    /// The old raider wall on the main road and the first patrol's place (js `sites.firstWall`).
+    pub first_wall: Option<sites::FirstWall>,
+    /// The wrecks to strip for scrap, metres (js `sites.wrecks`).
+    pub wrecks: Vec<[f32; 2]>,
 }
 
 /// Places the sites and flattens their pads (js `wgSites`): before the hollows fill. `camps` the campaign sector's
-/// camps (`world.camp_count` when `None`).
-pub fn place_sites(land: &mut Relief, b: &BuildCfg, seed: u32, water_level_m: f64, camps: Option<u32>) -> Vec<Site> {
+/// camps (`world.camp_count` when `None`), `sector` its other counts: its own outposts (two with none) and an exit at
+/// the far end (the Horde's fortress with none, or on the last sector).
+pub fn place_sites(land: &mut Relief, b: &BuildCfg, seed: u32, water_level_m: f64, camps: Option<u32>, sector: Option<&SectorSites>) -> Vec<Site> {
     let mut rng = LandRng::new(seed ^ 0x0051_73e5);
-    let counts = SiteCounts { outposts: 2, camps: camps.unwrap_or(b.camp_count.max(0.0).round() as u32), exit: false, camp_high_k: b.camp_high_k };
+    let counts = SiteCounts {
+        outposts: sector.map_or(2, |s| s.outposts),
+        camps: camps.unwrap_or(b.camp_count.max(0.0).round() as u32),
+        exit: sector.is_some_and(|s| !s.fin),
+        camp_high_k: b.camp_high_k,
+    };
     sites::place(land, &counts, &mut rng, water_level_m)
 }
 
 /// Plans the sites' buildings and the layout's (js `wgStructures`, `buildLayout`, `wgScatter`), levelling the relief
-/// under them. `vh` the world's height and `f` the fine cells a metre.
+/// under them. `vh` the world's height and `f` the fine cells a metre; `sector` the campaign sector's counts (none:
+/// the start's own outpost, nine wrecks).
 #[allow(clippy::too_many_arguments)]
-pub fn plan(land: &mut Relief, b: &BuildCfg, seed: u32, sites_in: Vec<Site>, roads: &Roads, vh: i32, f: i32, water_level_m: f64) -> Plan {
+pub fn plan(land: &mut Relief, b: &BuildCfg, seed: u32, sites_in: Vec<Site>, roads: &Roads, vh: i32, f: i32, water_level_m: f64, sector: Option<&SectorSites>) -> Plan {
     let road = roads.mask.clone();
     let spec = land.spec.clone();
     let ns = land.ns;
@@ -61,7 +73,8 @@ pub fn plan(land: &mut Relief, b: &BuildCfg, seed: u32, sites_in: Vec<Site>, roa
         p.road = road;
         p.settle_maps(); // how far each cell lies from a road, now that the roads are laid (js/settle.js)
     }
-    sites::build_all(&mut p, false);
+    sites::build_all(&mut p, sector.is_some());
+    let first_wall = sites::first_wall(&mut p, &roads.main, sector.is_some_and(|s| s.fin));
     let layout = spec.layout.as_ref().map_or("wild", |l| l.id.as_str());
     let (ruins_k, rocks_k) = spec.layout.as_ref().map_or((1.0, 1.0), |l| (l.ruins_k, l.rocks_k));
     // km-3: a map bigger than the JS's holds as many more of each as its area does (the city's districts already cover
@@ -71,16 +84,18 @@ pub fn plan(land: &mut Relief, b: &BuildCfg, seed: u32, sites_in: Vec<Site>, roa
         layout,
         ruins: (b.ruin_count * ruins_k * area_k).round() as i32,
         rocks: (b.rock_count * rocks_k * area_k).round() as i32,
-        wrecks: (9.0 * area_k).round() as i32,
+        wrecks: (f64::from(sector.map_or(9, |s| s.wrecks)) * area_k).round() as i32,
         area_k,
         adobe: spec.biome.as_ref().is_some_and(|b| b.adobe_hut),
         ns,
         road_main: &roads.main,
         road_paths: &roads.paths,
+        faction: sector.and_then(|s| s.faction.as_deref()),
+        settle_ruins: sector.is_some_and(|s| s.ruins),
     };
     let made = kit::build_layout(&mut p, sc);
     let trees = super::trees::plant(&p, spec.forest, ns);
-    Plan { sites: p.sites, buildings: p.buildings, made, structs: p.structs, marks: p.marks, road: p.road, trees, props: p.props, wires: p.wires }
+    Plan { sites: p.sites, buildings: p.buildings, made, structs: p.structs, marks: p.marks, road: p.road, trees, props: p.props, wires: p.wires, first_wall, wrecks: p.wrecks }
 }
 
 /// Writes a plan into the world after its columns: the paved tops (ROAD, or DIRT where the asphalt broke), the 1 m

@@ -189,6 +189,7 @@ pub const LINKS: &[(&str, Src)] = &[
     ("build.ruin_count", Rule("world.ruin_count")),
     ("build.rock_count", Rule("world.rock_count")),
     ("build.camp_count", Rule("world.camp_count")),
+    ("build.patrol_count", Rule("world.patrol_count")),
     ("build.struct_ruin", Rule("world.struct_ruin")),
     ("build.lived_ruin", Rule("world.lived_ruin")),
     ("build.roof_holes", Rule("world.roof_holes")),
