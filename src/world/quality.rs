@@ -229,6 +229,20 @@ pub struct Quality {
     pub grid_steps: usize,
     /// ... and those farther off, on the open land: the land's own contours running along the grid (T1.2).
     pub grid_steps_land: usize,
+    /// T8 (phase 9): the levelled footprints whose cut passes `found_cut_m` or whose base passes `found_base_m`, the
+    /// sites' own buildings apart ...
+    pub founds_over: usize,
+    /// ... and the sites' own (their places chosen by the sites' T8 veto, at the pad's level).
+    pub founds_over_sites: usize,
+    /// T8 (phase 9): the closed hollows the foundations left that the fill could not close.
+    pub found_hollows: u32,
+    /// ... and those it found and filled, or tried to ...
+    pub found_hollows_seen: u32,
+    /// ... and those left under works: a floor or a road set a few centimetres into the land round it.
+    pub found_hollows_under: u32,
+    /// T8 (phase 9): the straight edges of a pad's or a footprint's flat longer than [`PAD_EDGE_M`] (see
+    /// [`pad_edge_runs`]).
+    pub pad_edges: usize,
     /// Metric 15, the director's rule (nature curved, works geometric): of the natural ground's slopes, the share facing an
     /// axis within `axis_tol_deg` (a ground drawn with no grid gives `2 tol / 90`) ...
     pub axis_slope: f32,
@@ -690,6 +704,132 @@ pub fn grid_step_runs(map: &VoxelMap, land: &MapLand) -> Vec<[i32; 6]> {
 }
 
 /// T5: the things on the roads' carriageways off the bridges ([`Quality::props_road`]).
+/// T8 (phase 9): a straight pad edge longer than this (m) is a square plate's side.
+pub const PAD_EDGE_M: i32 = 4;
+
+/// T8 (phase 9): the straight edges of the levelled flats, `[x, z, len, side]` in metres (side 0..4: +x, -x, +z, -z),
+/// read on the voxels' columns as the land is drawn (bilinear between the metre cells, [`super::columns`]). A flat is
+/// the columns within half a voxel of a site's level joined to its pad's middle, or of a footprint's level joined to
+/// the footprint (land at the same height beyond a slope is not the plate); the city's blocks are its own geometric
+/// work, as for the grid steps, so there only the pads count. Its edge runs
+/// where a flat column meets one that is not flat, nor on a road, under a building (a wall hides it) or water; a run
+/// of such columns in one row of the grid, facing the same side, longer than [`PAD_EDGE_M`] is a square plate's side.
+#[must_use]
+pub fn pad_edge_runs(land: &MapLand, voxel_m: f32) -> Vec<[i32; 4]> {
+    let l = &land.land;
+    let n = l.n as i32;
+    if n < 2 {
+        return Vec::new();
+    }
+    let f = (1.0 / voxel_m).round().max(1.0) as i32;
+    let nf = n * f;
+    let tol = voxel_m * 0.5;
+    let mut hidden = vec![false; (n * n) as usize];
+    for (x0, z0, w, d) in land.buildings.iter().map(|b| (b.x0, b.z0, b.w, b.d)).chain(land.founds.iter().map(|f| (f.x0, f.z0, f.w, f.d))) {
+        for z in z0.max(0)..(z0 + d).min(n) {
+            for x in x0.max(0)..(x0 + w).min(n) {
+                hidden[(x + n * z) as usize] = true;
+            }
+        }
+    }
+    // a column's metre cell is one an edge may face
+    let open = |u: i32, v: i32| {
+        let i = (u / f + n * (v / f)) as usize;
+        !hidden[i] && land.roads.mask.get(i).is_none_or(|&r| r == 0) && !(l.wt[i] >= 0.0 && l.wt[i] > l.hf[i])
+    };
+    let height = |u: i32, v: i32| super::columns::ground_at(l, (u as f32 + 0.5) / f as f32, (v as f32 + 0.5) / f as f32);
+    // each flat: its box and its level
+    let mut flats: Vec<([i32; 4], f32)> = land
+        .sites
+        .iter()
+        .map(|s| {
+            let r = s.core_r() + 14;
+            ([s.x - r, s.z - r, s.x + r + 1, s.z + r + 1], s.g as f32)
+        })
+        .collect();
+    let seeds: Vec<[i32; 4]> = land.sites.iter().map(|s| [s.x - 1, s.z - 1, s.x + 2, s.z + 2]).collect();
+    let mut seeds = seeds;
+    if land.lots.is_some() {
+        flats.extend(land.founds.iter().map(|q| ([q.x0 - 5, q.z0 - 5, q.x0 + q.w + 5, q.z0 + q.d + 5], q.g as f32)));
+        seeds.extend(land.founds.iter().map(|q| [q.x0, q.z0, q.x0 + q.w, q.z0 + q.d]));
+    }
+    const SIDES: [(i32, i32); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)];
+    let mut edge = vec![0u8; (nf * nf) as usize];
+    for ((b, g), sd) in flats.iter().zip(&seeds) {
+        let (u0, v0, u1, v1) = (b[0].max(0) * f, b[1].max(0) * f, b[2].min(n) * f, b[3].min(n) * f);
+        if u0 >= u1 || v0 >= v1 {
+            continue;
+        }
+        let w = (u1 - u0) as usize;
+        let level: Vec<bool> = (v0..v1).flat_map(|v| (u0..u1).map(move |u| (u, v))).map(|(u, v)| (height(u, v) - g).abs() < tol).collect();
+        // the plate: the level columns joined to the seed (the pad's middle, the footprint)
+        let mut flat = vec![false; level.len()];
+        let mut q = Vec::new();
+        for v in (sd[1] * f).max(v0)..(sd[3] * f).min(v1) {
+            for u in (sd[0] * f).max(u0)..(sd[2] * f).min(u1) {
+                let k = (u - u0) as usize + w * (v - v0) as usize;
+                if level[k] && !flat[k] {
+                    flat[k] = true;
+                    q.push((u, v));
+                }
+            }
+        }
+        while let Some((u, v)) = q.pop() {
+            for (du, dv) in SIDES {
+                let (uu, vv) = (u + du, v + dv);
+                if uu < u0 || vv < v0 || uu >= u1 || vv >= v1 {
+                    continue;
+                }
+                let k = (uu - u0) as usize + w * (vv - v0) as usize;
+                if level[k] && !flat[k] {
+                    flat[k] = true;
+                    q.push((uu, vv));
+                }
+            }
+        }
+        let at = |u: i32, v: i32| u >= u0 && v >= v0 && u < u1 && v < v1 && flat[(u - u0) as usize + w * (v - v0) as usize];
+        for v in v0..v1 {
+            for u in u0..u1 {
+                if !at(u, v) || !open(u, v) {
+                    continue;
+                }
+                for (k, (du, dv)) in SIDES.into_iter().enumerate() {
+                    let (uu, vv) = (u + du, v + dv);
+                    if uu < u0 || vv < v0 || uu >= u1 || vv >= v1 || at(uu, vv) || !open(uu, vv) {
+                        continue;
+                    }
+                    edge[(u + nf * v) as usize] |= 1 << k;
+                }
+            }
+        }
+    }
+    let mut out = Vec::new();
+    let run_min = PAD_EDGE_M * f;
+    for (k, (du, _)) in SIDES.into_iter().enumerate() {
+        // a side facing x runs along z, one facing z along x
+        let along_v = du != 0;
+        for a in 0..nf {
+            let mut run = 0;
+            for b in 0..=nf {
+                let on = b < nf && {
+                    let (u, v) = if along_v { (a, b) } else { (b, a) };
+                    edge[(u + nf * v) as usize] & (1 << k) != 0
+                };
+                if on {
+                    run += 1;
+                } else {
+                    if run > run_min {
+                        let (u, v) = if along_v { (a, b - run) } else { (b - run, a) };
+                        out.push([u / f, v / f, run / f, k as i32]);
+                    }
+                    run = 0;
+                }
+            }
+        }
+    }
+    out
+}
+
 fn on_road(map: &VoxelMap, land: &MapLand) -> usize {
     road_things(map, land).len()
 }
@@ -1180,6 +1320,12 @@ pub fn measure(map: &VoxelMap, land: &MapLand, path: &PathCfg, q: &QualityCfg, h
         props_road: on_road(map, land),
         grid_steps: steps.iter().filter(|r| r[5] == 1).count(),
         grid_steps_land: steps.iter().filter(|r| r[5] == 0).count(),
+        founds_over: land.founds.iter().filter(|f| f.over && !f.site).count(),
+        founds_over_sites: land.founds.iter().filter(|f| f.over && f.site).count(),
+        found_hollows: land.found_hollows[1],
+        found_hollows_seen: land.found_hollows[0],
+        found_hollows_under: land.found_hollows[2],
+        pad_edges: pad_edge_runs(land, map.voxel_m).len(),
         axis_slope: straight.0,
         axis_diag: straight.1,
         checks,
@@ -1324,6 +1470,12 @@ pub fn report(qs: &[Quality]) -> String {
     row("T7", "fasce sotto i 4 m", &|q| q.checks.strips_narrow as f64);
     row("T7", "gradini di un voxel allineati alla griglia per più di 4 m fuori dalle opere, entro 12 m da esse", &|q| q.grid_steps as f64);
     row("T1", "... gli stessi sul terreno aperto, oltre 12 m dalle opere (curve di livello in asse)", &|q| q.grid_steps_land as f64);
+    row("T8", "impronte oltre i limiti di scavo o di basamento (fuori dai luoghi)", &|q| q.founds_over as f64);
+    row("T8", "... quelle degli edifici dei luoghi, sulla piazzola", &|q| q.founds_over_sites as f64);
+    row("T8", "conche chiuse nuove dopo le fondazioni, rimaste sul terreno aperto", &|q| f64::from(q.found_hollows));
+    row("T8", "... trovate e colmate", &|q| f64::from(q.found_hollows_seen));
+    row("T8", "... rimaste sotto un edificio o una strada (pavimento pochi cm sotto il terreno)", &|q| f64::from(q.found_hollows_under));
+    row("T8", "bordi di piazzola dritti più lunghi di 4 m", &|q| q.pad_edges as f64);
     row("P4", "spalle di ponte senza un modulo diritto oltre", &|q| q.checks.head_bent as f64);
     row("T5", "capi di strada laterali a un guado", &|q| q.checks.ford_side_ends as f64);
     row("T3", "celle di riva naturale", &|q| q.checks.bank_cells as f64);

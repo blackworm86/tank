@@ -49,6 +49,11 @@ pub struct Plan {
     pub unbridged: Vec<usize>,
     /// Phase 2: the lot grid and the blocks' lots (src/world/lots.rs); None in the city.
     pub lots: Option<super::lots::Lots>,
+    /// T8 (phase 9): each levelled footprint, with how far it cut into the land and stood over it.
+    pub founds: Vec<super::plot::Found>,
+    /// T8 (phase 9): the closed hollows the foundations left, those still closed after the fill on open ground,
+    /// and those left under works.
+    pub hollows: [u32; 3],
 }
 
 /// Places the sites and flattens their pads (js `wgSites`; T6 and T8 by `m`'s `place_*`): before the hollows fill. `camps` the campaign sector's
@@ -80,6 +85,8 @@ pub fn plan(land: &mut Relief, b: &BuildCfg, seed: u32, sites_in: Vec<Site>, roa
         p.road = road;
         p.settle_maps(); // how far each cell lies from a road, now that the roads are laid (js/settle.js)
     }
+    // T8 (phase 9): the hollows before the foundations, so the fill after takes only the new ones
+    let before = super::drain::deep(p.land, FOUND_HOLLOW_M);
     sites::build_all(&mut p, sector.is_some());
     let first_wall = sites::first_wall(&mut p, &roads.main, sector.is_some_and(|s| s.fin));
     // the bridges before the layout's buildings, which keep off their ends
@@ -126,9 +133,19 @@ pub fn plan(land: &mut Relief, b: &BuildCfg, seed: u32, sites_in: Vec<Site>, roa
         settle_ruins: sector.is_some_and(|s| s.ruins),
     };
     let made = kit::build_layout(&mut p, sc);
+    // T8 (phase 9): the drainage again after the foundations: no new closed hollow, the earth filled to its lip
+    let hollows = {
+        let (bld, stand, road) = (&p.bld, &p.stand, &p.road);
+        let (wriv, wlake) = (p.land.wriv.clone(), p.land.wlake.clone());
+        let fillable = |i: usize| !bld.get(i).copied().unwrap_or(true) && !stand.get(i).copied().unwrap_or(true) && road.get(i).is_none_or(|&r| r == 0) && wriv[i] == 0 && wlake[i] == 0;
+        super::drain::refill_new(p.land, &before, fillable, FOUND_HOLLOW_M)
+    };
     let trees = super::trees::plant(&p, spec.forest, ns);
-    Plan { sites: p.sites, buildings: p.buildings, made, structs: p.structs, marks: p.marks, road: p.road, trees, props: p.props, wires: p.wires, first_wall, wrecks: p.wrecks, bridges, unbridged, lots: p.lots }
+    Plan { sites: p.sites, buildings: p.buildings, made, structs: p.structs, marks: p.marks, road: p.road, trees, props: p.props, wires: p.wires, first_wall, wrecks: p.wrecks, bridges, unbridged, lots: p.lots, founds: p.founds, hollows }
 }
+
+/// T8 (phase 9): a hollow shallower than this (m) is no hollow: a voxel's rounding, not a pool.
+const FOUND_HOLLOW_M: f32 = 0.05;
 
 /// Phase 8 (T7): closes the lots off the built zones: those no road passes within `lot_zone_m` of, those a road
 /// comes within `lot_road_m` of (no lot on a road), those water comes within `lot_bank_m` of (no lot on a bank), and

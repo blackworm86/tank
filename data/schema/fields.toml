@@ -8898,6 +8898,18 @@ min = 0
 max = 24
 desc = "T7: a lot a road cuts is shortened to the interior clear of it, its sides this many metres at least (0: closed)"
 
+["rules.world.found_cut_m"]
+type = "float"
+min = 0
+max = 4
+desc = "T8: a footprint is cut into the land this many metres at most; past it the building moves (0: no limit)"
+
+["rules.world.found_base_m"]
+type = "float"
+min = 0
+max = 4
+desc = "T8: a footprint stands on a base this many metres high at most where the land falls; past it the building moves"
+
 ["rules.world.lot_run_m"]
 type = "float"
 min = 0

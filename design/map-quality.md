@@ -1295,7 +1295,96 @@ T11 su 50 semi, da 0bb92ac a dopo le correzioni (media, e il massimo dove conta)
 | coppie di strade parallele | 2 mappe | 2 mappe |
 | tempo di generazione (ms) | 250 | 247 |
 
-## Dettaglio per seme (valori di partenza)
+## Regole del territorio v3, fase 9: fondazioni e rampe (6 dicembre 2026)
+
+La regola è T8 di design/terrain-rules.md. Il caso fisso è la piazzola quadrata della partenza di s2, che faceva anche
+una croce con le strade.
+
+1. **Piazzole dei luoghi rotonde** (`roads::lay_pads`).
+   - Ogni luogo ha un nucleo piano rotondo (`Site::core_r`: campo 6 m, uscita 9 m, gli altri 10 m), con dentro
+     quello che sta sulla piazzola: la capanna e i fuochi del campo, l'anello dell'uscita, il cortile.
+   - Il bordo del nucleo esce fino a 2,5 m con un rumore a scala di 2 m (`PAD_WOBBLE_M`). Oltre, lo scarto del
+     terreno dalla quota del luogo cresce da zero su 3-6 m, mosso da un rumore. La larghezza si allunga dove il
+     terreno è lontano dalla quota, così la sponda resta percorribile (fino a 12 m).
+   - Le strade tengono la quota del luogo solo dentro il nucleo, un cerchio, non più nel quadrato della piazzola.
+     La prova di salita dei rami misura dal cerchio.
+   - Le case d'angolo dell'avamposto, fuori dal nucleo, hanno ciascuna la propria impronta livellata.
+2. **Impronte** (`Plot::level_ground`, `Plot::soft_skirt`).
+   - Ogni impronta si livella con il suo margine. Fuori, la quota resta piena fino a un contorno che il rumore
+     sposta fino a 3 m, poi sfuma sul terreno in 3-6 m.
+   - La gonna non ha più il limite di pendenza a gradini.
+   - Il rumore è stirato su tutto 0-1 (`plot::wobble`). Il rumore a valori interpolato resta quasi sempre fra 0,33 e
+     0,67, e teneva il bordo del piano sulla stessa fila di celle per metri.
+3. **Limiti** (`found_cut_m` 1 m, `found_base_m` 1,5 m in world.toml).
+   - Un posto vale se una quota intera tiene lo scavo entro 1 m dal punto più alto sotto l'impronta e il basamento
+     entro 1,5 m dal più basso (`Plot::found_span`). `area_g` sceglie in quell'intervallo la quota più vicina alla
+     media. Vale in ogni impianto, città compresa.
+   - Se il posto non va, la ricerca ne prova un altro nel lotto o in un altro lotto: l'edificio si sposta.
+   - Un luogo dell'impianto che non trova posto diventa una rovina su un lotto libero (`build_ruin`, al massimo
+     7 x 7 m) o, se nemmeno quella entra, un orto recintato di 12 x 10 m. La recinzione segue il terreno, quindi
+     l'orto non livella nulla (`kit::garden`).
+   - Ogni impronta livellata registra scavo e basamento (`Found`, in `MapLand::founds`).
+4. **Drenaggio dopo le fondazioni** (`drain::refill_new`).
+   - Prima di costruire si segnano le conche esistenti.
+   - Dopo l'impianto si rifà il Priority-Flood. Ogni conca chiusa nuova si colma di terra fino al labbro, sulle celle
+     libere: niente sotto edifici o strutture, niente strade, niente acqua.
+   - Le conche delle strade e delle piazzole restano al loro passo (`basins`), come prima.
+
+Righe T11 nuove:
+
+- **impronte oltre i limiti di scavo o di basamento**: fuori dai luoghi, e a parte quelle dei luoghi. Gli edifici
+  dei luoghi stanno alla quota della piazzola, scelta dal veto T8 dei luoghi.
+- **conche chiuse nuove dopo le fondazioni**, divise in:
+  - rimaste sul terreno aperto;
+  - trovate e colmate;
+  - rimaste sotto un edificio o una strada. Sono un pavimento o una carreggiata qualche centimetro sotto il terreno
+    intorno (0,1-0,26 m), e il riempimento non può alzare quelle celle.
+- **bordi di piazzola dritti più lunghi di 4 m** (`quality::pad_edge_runs`). La riga si legge sulle colonne di voxel
+  come il terreno è disegnato, cioè bilineare fra le celle di 1 m.
+  - Un piano è l'insieme delle colonne entro mezzo voxel dalla quota del luogo, collegate al centro della
+    piazzola, o dalla quota di un'impronta, collegate all'impronta. Il terreno alla stessa quota oltre un pendio non
+    conta.
+  - Conta il bordo verso il terreno aperto. Non conta il bordo verso una strada, un edificio o l'acqua.
+  - In città contano solo le piazzole, perché i suoi isolati sono un'opera geometrica, come per i gradini di T7.
+  - Un cerchio di 7 m su questa griglia ha già corde di circa 4 m: quasi tutti i casi che restano misurano 4-5 m.
+
+T11 su 50 semi, da 377d4a3 (fase 8) a oggi (media, e il massimo dove conta):
+
+| Verifica | 377d4a3 | Fase 9 |
+|---|---|---|
+| impronte oltre i limiti (fuori dai luoghi) | (nuova; senza limiti 4,6, tutte in città) | 0 |
+| ... degli edifici dei luoghi | (nuova) | 0 |
+| conche nuove dopo le fondazioni, sul terreno aperto | (nuova) | 0 |
+| ... trovate e colmate | (nuova) | 16,4 |
+| ... sotto un edificio o una strada | (nuova) | 3,8 |
+| bordi di piazzola dritti oltre 4 m | (nuova; 9,9 prima del rumore stirato e del piano collegato) | 4,9 (max 15) |
+| conche chiuse non dichiarate (T1) | 3,88 | 3,20 |
+| gradini allineati alla griglia, entro 12 m dalle opere | 3,80 | 2,72 |
+| edifici abitabili | 26,60 (mediana 19) | 17,24 (mediana 15) |
+| edifici a più piani | 18,04 | 9,58 |
+| celle scafo nascosto, light | 258,8 | 296,4 |
+| oggetti sulla carreggiata | 0 | 0 |
+| metri delle altre strade sopra la loro | 0,04 (1041) | 0,04 (1041, gli stessi 2 m) |
+| guadi obliqui oltre 22,5° | 0,06 | 0,04 |
+| tempo di generazione (ms) | 247 | 252 |
+
+**Il costo dei limiti sono gli edifici.** Media degli edifici per impianto, sugli stessi 50 semi:
+
+| Impianto | Senza limiti | Limiti 1,5 / 2 m | Limiti 1 / 1,5 m (scelti) |
+|---|---|---|---|
+| città | 55,8 | 38,5 | 27,6 |
+| villaggi | 18,7 | 16,8 | 13,6 |
+| campagna | 15,8 | 15,2 | 13,9 |
+| natura | 13,2 | 13,6 | 12,1 |
+| mediana di tutte | 21 | 18 | 15 |
+
+La città perde metà degli isolati: i suoi lotti di 20 x 12 m (o le metà di 9 m) sui pendii superano 2,5 m di
+dislivello. Le fattorie di 18 x 16 m, su un lotto di 19 m, non hanno spazio per spostarsi, quindi cambiano lotto o
+diventano rovina. La leva è `found_cut_m` / `found_base_m` in world.toml; un'altra sarebbe gradinare gli isolati
+della città, ogni casa alla sua quota.
+
+Il test dei colori dei villaggi passa al seme 1957: nel villaggio del 1956 resta una sola casa intonacata.
+
 
 | Seme | Mappa | Lato | Piedi | Scafo | Via m | Cop. via | Disg. | Strozz. m | Morto | Alti/vedono | Scafo nasc. | Accessi | Edifici | ms | Sospesi |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|

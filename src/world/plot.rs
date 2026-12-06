@@ -215,6 +215,12 @@ pub struct BuildCfg {
     pub lot_run_m: f64,
     /// T7: a lot a road cuts is shortened to the interior clear of it, its sides this many metres at least (0: closed).
     pub lot_cut_min_m: f64,
+    /// T8 (phase 9): a footprint is cut into the ground this many metres at most where the land stands above its
+    /// level ...
+    pub found_cut_m: f64,
+    /// ... and stands on a stone base this many metres high at most where the land falls below it; past either the
+    /// building moves (0: no limit).
+    pub found_base_m: f64,
     /// 9d: the map's share under woods, the trees a cell in a wood, the lone trees a cell elsewhere.
     pub forest_amount: f64,
     /// See `forest_amount`.
@@ -367,6 +373,28 @@ impl Site {
             _ => 17,
         }
     }
+
+    /// T8 (phase 9): the radius of its pad's round flat core, what stands on the pad inside it (a camp's hut and fires,
+    /// an exit's ring, a place's yard); the core's edge wanders out by up to `PAD_WOBBLE_M` and the land blends to it
+    /// over 3-6 m past, so no pad is a square plate. Houses beyond the core are levelled by their own footprints.
+    pub fn core_r(&self) -> i32 {
+        match self.kind {
+            SiteKind::Camp => 6,
+            SiteKind::Exit => 9,
+            _ => 10,
+        }
+    }
+}
+
+/// T8 (phase 9): how far a pad's flat core wanders out past `Site::core_r`, by noise.
+pub const PAD_WOBBLE_M: f32 = 2.5;
+
+/// T8 (phase 9): a value noise over `scale` metres stretched to fill 0..1: the smoothed lattice keeps most of its values
+/// between a third and two thirds, which held a flat's edge a whole cell row in place for metres.
+#[must_use]
+pub fn wobble(x: i32, z: i32, scale: f64, seed: i32) -> f32 {
+    let v = super::noise::vnoise(f64::from(x) / scale, f64::from(z) / scale, seed);
+    ((v - 0.5) * 2.5 + 0.5).clamp(0.0, 1.0) as f32
 }
 
 /// What a prop is (js/biomes.js `propModels`): a light model drawn over the voxels, never voxels.
@@ -494,6 +522,29 @@ pub enum Mark {
     Rock([i32; 3], bool),
 }
 
+/// T8 (phase 9): a footprint levelled for what stands on it, and how far the land under it was cut or built up.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Found {
+    /// The footprint's corner and sides, metres.
+    pub x0: i32,
+    /// See `x0`.
+    pub z0: i32,
+    /// See `x0`.
+    pub w: i32,
+    /// See `x0`.
+    pub d: i32,
+    /// Its level, metres.
+    pub g: i32,
+    /// The deepest the land under it stood above its level (the cut), metres.
+    pub cut_m: f32,
+    /// The highest its level stood above the land under it (the base), metres.
+    pub base_m: f32,
+    /// A site's own building on its pad, levelled at the pad's height.
+    pub site: bool,
+    /// Whether its cut passes `found_cut_m` or its base `found_base_m`.
+    pub over: bool,
+}
+
 /// The plan: the land being built on, what is placed, the structures.
 pub struct Plot<'a> {
     /// The relief (its `hf` levelled as the buildings go up) and its water.
@@ -534,6 +585,8 @@ pub struct Plot<'a> {
     pub block: Option<super::lots::Rect>,
     /// The lots the last area found took.
     pub last_lot: Option<super::lots::Rect>,
+    /// T8 (phase 9): the footprints levelled, with their cut and base.
+    pub founds: Vec<Found>,
     /// The draws.
     pub rng: LandRng,
     /// The rules.
@@ -575,6 +628,7 @@ impl<'a> Plot<'a> {
             lots: None,
             block: None,
             last_lot: None,
+            founds: Vec::new(),
             rng: LandRng::new(seed),
             cfg,
             shell_a: None,
@@ -686,6 +740,21 @@ impl<'a> Plot<'a> {
     /// The natural ground under a footprint (plus margin `m`) levelled to height `g`: cut down or filled
     /// (js/biomes.js `levelGround`; the margin only softens real steps).
     pub fn level_ground(&mut self, x0: i32, z0: i32, w: i32, d: i32, g: i32, m: i32) {
+        // T8 (phase 9): how far the land under the footprint is cut and built up, before it is levelled
+        let (mut cut, mut base) = (0.0f32, 0.0f32);
+        for z in z0.max(0)..(z0 + d).min(self.n) {
+            for x in x0.max(0)..(x0 + w).min(self.n) {
+                let i = self.idx(x, z);
+                if self.land.wt[i] >= 0.0 && self.land.wt[i] > self.land.hf[i] {
+                    continue;
+                }
+                cut = cut.max(self.land.hf[i] - g as f32);
+                base = base.max(g as f32 - self.land.hf[i]);
+            }
+        }
+        let site = self.sites.iter().any(|s| (x0 + w / 2 - s.x).abs() <= s.pad_r() && (z0 + d / 2 - s.z).abs() <= s.pad_r());
+        let over = self.cfg.found_cut_m > 0.0 && (f64::from(cut) > self.cfg.found_cut_m + 0.01 || f64::from(base) > self.cfg.found_base_m + 0.01);
+        self.founds.push(Found { x0, z0, w, d, g, cut_m: cut, base_m: base, site, over });
         for dz in -m..d + m {
             for dx in -m..w + m {
                 let (x, z) = (x0 + dx, z0 + dz);
@@ -716,16 +785,15 @@ impl<'a> Plot<'a> {
         }
     }
 
-    /// The director's rule (nature curved, design/map-quality.md): the earth round a levelled box falls to the land
-    /// round it as a slope of irregular width with rounded corners, not a straight step along the box's sides. The
-    /// ground within `SKIRT` metres of the box is held within a metre a metre of `g`, the metres stretched by noise,
-    /// and (phase 8) its offset from `g` grows from nothing over `SKIRT_BLEND_M` from a start `SKIRT_WOBBLE_M` out at
-    /// most, wandering by noise, so no contour runs along the box's straight sides; what stands, the roads and the
-    /// water are left as they are.
+    /// The director's rule (nature curved, design/map-quality.md) and T8 (phase 9): the land round a levelled box keeps
+    /// the box's level in full up to a contour `SKIRT_WOBBLE_M` out at most, then gives it up over `SKIRT_BLEND_M` to
+    /// `SKIRT_BLEND_M` + `SKIRT_SPREAD_M`, both wandering by noise: a slope of irregular width with rounded corners,
+    /// never a square plate with a straight step round it; what stands, the roads and the water are left as they are.
     fn soft_skirt(&mut self, x0: i32, z0: i32, w: i32, d: i32, g: i32) {
         const SKIRT: i32 = 9;
         const SKIRT_BLEND_M: f32 = 3.0;
-        const SKIRT_WOBBLE_M: f32 = 3.5;
+        const SKIRT_SPREAD_M: f32 = 3.0;
+        const SKIRT_WOBBLE_M: f32 = 3.0;
         let gf = g as f32;
         for z in z0 - SKIRT..z0 + d + SKIRT {
             for x in x0 - SKIRT..x0 + w + SKIRT {
@@ -740,14 +808,11 @@ impl<'a> Plot<'a> {
                 if self.sown[i] != 0 || self.bld[i] || self.stand[i] || self.road[i] != 0 || self.land.wt[i] >= 0.0 {
                     continue;
                 }
-                let k = 0.6 + 0.9 * super::noise::vnoise(f64::from(x) / 5.0, f64::from(z) / 5.0, 977) as f32;
-                let start = SKIRT_WOBBLE_M * super::noise::vnoise(f64::from(x) / 3.0, f64::from(z) / 3.0, 1201) as f32;
+                let start = SKIRT_WOBBLE_M * wobble(x, z, 2.0, 1201);
+                let width = SKIRT_BLEND_M + SKIRT_SPREAD_M * super::noise::vnoise(f64::from(x) / 5.0, f64::from(z) / 5.0, 977) as f32;
                 let e = ((ex as f32).hypot(ez as f32) - 0.5 - start).max(0.0);
-                let r = e * k;
-                // phase 8: the land's offset from the flat grows from nothing over `SKIRT_BLEND_M`, its reach wandering
-                // by noise, so no contour falls along the box's straight side
                 let h = &mut self.land.hf[i];
-                *h = gf + (h.clamp(gf - r, gf + r) - gf) * super::roads::blend(e / SKIRT_BLEND_M);
+                *h = gf + (*h - gf) * super::roads::blend(e / width);
             }
         }
     }
@@ -870,7 +935,8 @@ impl<'a> Plot<'a> {
         }
     }
 
-    /// The height a footprint is levelled to: its ground's mean, over the water (js `areaG`).
+    /// The height a footprint is levelled to: its ground's mean, over the water (js `areaG`); T8 (phase 9): moved
+    /// into the levels its cut and its base allow ([`Self::found_span`]) when there are any.
     pub fn area_g(&self, x: i32, z: i32, w: i32, d: i32) -> i32 {
         let (mut s, mut n) = (0, 0);
         for dz in 0..d {
@@ -879,7 +945,31 @@ impl<'a> Plot<'a> {
                 n += 1;
             }
         }
-        (self.wl + 1).max(jround(f64::from(s) / f64::from(n.max(1))))
+        let g = jround(f64::from(s) / f64::from(n.max(1)));
+        let g = match self.found_span(x, z, w, d) {
+            Some((lo, hi)) => g.clamp(lo, hi),
+            None => g,
+        };
+        (self.wl + 1).max(g)
+    }
+
+    /// T8 (phase 9): the whole levels a footprint can take with its cut within `found_cut_m` of the land's highest
+    /// point under it and its base within `found_base_m` of the lowest; None when no level does (or with no limits).
+    pub fn found_span(&self, x: i32, z: i32, w: i32, d: i32) -> Option<(i32, i32)> {
+        if self.cfg.found_cut_m <= 0.0 {
+            return None;
+        }
+        let (mut lo, mut hi) = (f32::MAX, f32::MIN);
+        for zz in z.max(0)..(z + d).min(self.n) {
+            for xx in x.max(0)..(x + w).min(self.n) {
+                let h = self.land.hf[self.idx(xx, zz)];
+                lo = lo.min(h);
+                hi = hi.max(h);
+            }
+        }
+        let a = (hi - self.cfg.found_cut_m as f32 - 0.01).ceil() as i32;
+        let b = (lo + self.cfg.found_base_m as f32 + 0.01).floor() as i32;
+        (a <= b).then_some((a, b))
     }
 
     /// Whether a footprint (plus margin `m`) is free, dry, within `flat` metres of level and `road` cells off a road,
@@ -908,6 +998,10 @@ impl<'a> Plot<'a> {
             }
         }
         if hi - lo > flat {
+            return false;
+        }
+        // T8 (phase 9): some level keeps the footprint's cut and base within their limits
+        if self.cfg.found_cut_m > 0.0 && self.found_span(x, z, w, d).is_none() {
             return false;
         }
         for dz in -road..d + road {

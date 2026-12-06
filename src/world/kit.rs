@@ -1455,6 +1455,8 @@ pub struct Made {
     pub places: u32,
     /// Lone ruins.
     pub ruins: u32,
+    /// T8 (phase 9): fenced gardens where a place found no level within the foundations' limits.
+    pub gardens: u32,
     /// Industrial zones.
     pub industry: u32,
     /// Pylons.
@@ -1469,11 +1471,37 @@ pub struct Made {
     pub settle: Option<super::settlements::SettlePlace>,
 }
 
+/// T8 (phase 9): a fenced garden on a free lot, `GARDEN_W` x `GARDEN_D` metres, its fence following the ground: no
+/// foundation, so no cut nor base. Returns whether one was made.
+fn garden(p: &mut Plot) -> bool {
+    const GARDEN_W: i32 = 12;
+    const GARDEN_D: i32 = 10;
+    // a garden levels nothing: the foundations' limits are not its own
+    let keep = p.cfg.found_cut_m;
+    p.cfg.found_cut_m = 0.0;
+    let a = p.find_area(GARDEN_W, GARDEN_D, Find { flat: 4, margin: 1, road: 2, ..Default::default() });
+    p.cfg.found_cut_m = keep;
+    let Some(a) = a else { return false };
+    let gate = (GARDEN_W / 2 - 1, GARDEN_W / 2 + 1);
+    plot_fence(p, a.x, a.z, GARDEN_W, true, false, gate);
+    plot_fence(p, a.x, a.z + GARDEN_D - 1, GARDEN_W, true, false, (0, 0));
+    plot_fence(p, a.x, a.z + 1, GARDEN_D - 2, false, false, (0, 0));
+    plot_fence(p, a.x + GARDEN_W - 1, a.z + 1, GARDEN_D - 2, false, false, (0, 0));
+    p.keep_area(a.x, a.z, GARDEN_W, GARDEN_D, 1);
+    true
+}
+
 /// The layout's buildings, the lone ruins, an industrial zone, the power line, the rocks and the wrecks
 /// (js/biomes.js `buildLayout` and js/world.js `wgScatter`, without what needs the roads).
 pub fn build_layout(p: &mut Plot, sc: Scatter) -> Made {
     let mut made = Made::default();
     let times = |n: i32| (f64::from(n) * sc.area_k).round() as i32;
+    let tried = match sc.layout {
+        "rural" => times(6),
+        "villages" => times(5),
+        "city" => 0,
+        _ => times(4),
+    };
     match sc.layout {
         "rural" => {
             for _ in 0..times(6) {
@@ -1505,6 +1533,19 @@ pub fn build_layout(p: &mut Plot, sc: Scatter) -> Made {
             }
         }
     }
+    // T8 (phase 9): a place that found no level within the foundations' limits on any lot becomes a ruin on a lot
+    // (smaller, it fits where a farm does not), or else a fenced garden, which follows the ground
+    if p.lots.is_some() {
+        for _ in 0..(tried - made.places as i32).max(0) {
+            if let Some(a) = p.find_area(9, 9, Find { flat: 2, margin: 1, road: 2, ..Default::default() }) {
+                let g = p.area_g(a.x + 1, a.z + 1, 7, 7);
+                build_ruin(p, a.x + 1, a.z + 1, g);
+                made.ruins += 1;
+            } else {
+                made.gardens += u32::from(garden(p));
+            }
+        }
+    }
     // the settlement of the faction holding the sector (js factions.js `buildSettlement`)
     if sc.faction.is_some() || sc.settle_ruins {
         made.settle = super::settlements::build(p, sc.road_main, sc.faction, sc.settle_ruins);
@@ -1520,7 +1561,7 @@ pub fn build_layout(p: &mut Plot, sc: Scatter) -> Made {
         // phase 8 (T7): a ruin is a catalogue piece and takes its own lot in a built zone (its house is up to 7 m and its
         // structure a metre more); in the city, a free spot
         let spot = if p.lots.is_some() {
-            p.find_area(9, 9, Find { flat: 2, margin: 1, road: 2, ..Default::default() }).map(|a| (a.x + 1, a.z + 1, p.col_top(a.x + 1, a.z + 1)))
+            p.find_area(9, 9, Find { flat: 2, margin: 1, road: 2, ..Default::default() }).map(|a| (a.x + 1, a.z + 1, p.area_g(a.x, a.z, 9, 9)))
         } else {
             (0..8).find_map(|_| free_spot(p, 18.0, 2))
         };

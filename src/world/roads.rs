@@ -1068,43 +1068,40 @@ fn pad_cells(n: usize, sites: &[Site]) -> Vec<bool> {
     pad
 }
 
-/// The sites' pads at their levels, each with a skirt ramping 1 a cell into the land (M9): its slope's corners round,
-/// its width wandering (nature curved). Phase 8: the pad is flat out to `PAD_INSET_M` short of its square, what
-/// stands on it inside that; past it the flat's edge wanders by noise and the skirt starts from nothing at that edge,
-/// so the land meets the pad with no step along the square's straight sides (they left one-voxel lines in the snow
-/// round the camps and the outposts).
+/// The sites' pads at their levels (M9, T8 phase 9): each pad is a round flat core, `Site::core_r` out and its edge
+/// wandering out by up to `PAD_WOBBLE_M` on a noise, what stands on the pad inside it; past that edge the land gives
+/// up the pad's level over 3-6 m, its width wandering by a slower noise and stretched where the land stands far from
+/// the pad so the slope stays walkable. No square plate, no straight edge (the square pads of phase 8 left a flat
+/// square with a cross of roads at s2's start).
 fn lay_pads(land: &mut Relief, sites: &[Site]) {
-    const PAD_INSET_M: f32 = 4.0;
-    const PAD_BLEND_M: f32 = 4.0;
+    const PAD_BLEND_M: f32 = 3.0;
+    const PAD_SPREAD_M: f32 = 3.0;
+    const PAD_REACH_M: f32 = 12.0;
     let ni = land.n as i32;
     for s in sites {
-        let (r, kk) = (s.pad_r(), 9);
+        let core = s.core_r() as f32;
+        let r = s.core_r() + super::plot::PAD_WOBBLE_M.ceil() as i32 + PAD_REACH_M as i32;
         let g = s.g as f32;
-        for dz in -r - kk..=r + kk {
-            for dx in -r - kk..=r + kk {
+        for dz in -r..=r {
+            for dx in -r..=r {
                 let (x, z) = (s.x + dx, s.z + dz);
                 if x < 0 || z < 0 || x >= ni || z >= ni {
                     continue;
                 }
                 let i = (x + ni * z) as usize;
-                let half = r as f32 - PAD_INSET_M * super::noise::vnoise(f64::from(x) / 3.0, f64::from(z) / 3.0, 733) as f32;
-                let (ex, ez) = ((dx.abs() as f32 - half).max(0.0), (dz.abs() as f32 - half).max(0.0));
-                let k = 0.6 + 0.9 * super::noise::vnoise(f64::from(x) / 6.0, f64::from(z) / 6.0, 401) as f32;
-                let d = if ex == 0.0 && ez == 0.0 { 0.0 } else { ex.hypot(ez) * k };
+                let rc = core + super::plot::PAD_WOBBLE_M * super::plot::wobble(x, z, 2.0, 733);
+                let e = ((dx as f32).hypot(dz as f32) - rc).max(0.0);
                 let h = &mut land.hf[i];
-                if d <= 0.0 {
+                if e <= 0.0 {
                     *h = g;
-                } else if *h > g + d {
-                    *h = g + d;
-                } else if *h < g - d && land.wt[i] < 0.0 {
-                    // the skirt fills dry ground only: a river's or a lake's bed beside a pad stays under its water
-                    *h = g - d;
+                    continue;
                 }
-                // phase 8: within `PAD_BLEND_M` of the flat the land's offset from the pad grows from nothing, so the
-                // contours bend with the flat's wandering edge instead of falling on a cell's straight side
-                if d > 0.0 && (*h <= g || land.wt[i] < 0.0) {
-                    *h = g + (*h - g) * blend(ex.hypot(ez) / PAD_BLEND_M);
+                if *h < g && land.wt[i] >= 0.0 {
+                    // a river's or a lake's bed beside a pad stays under its water
+                    continue;
                 }
+                let w = (PAD_BLEND_M + PAD_SPREAD_M * super::noise::vnoise(f64::from(x) / 6.0, f64::from(z) / 6.0, 401) as f32).max(1.5 * (*h - g).abs()).min(PAD_REACH_M);
+                *h = g + (*h - g) * blend(e / w);
             }
         }
     }
@@ -1237,7 +1234,8 @@ pub fn lay(land: &mut Relief, sites: &[Site], b: &BuildCfg, vh: f32) -> Roads {
     lines.push(Line { pts, class: trunk_class, grade: grade(trunk_class), trunk: true, ..Default::default() });
     let mut laid = vec![false; n * n];
     let fd = b.ford_depth as f32;
-    let squares: Vec<([f32; 2], f32, f32)> = sites.iter().map(|s| (centre(s), s.pad_r() as f32 + 0.5, s.g as f32)).collect();
+    // T8 (phase 9): a road holds a pad's level within its round core only
+    let squares: Vec<([f32; 2], f32, f32)> = sites.iter().map(|s| (centre(s), s.core_r() as f32, s.g as f32)).collect();
     shape(land, &g, &mut lines, 0, &squares, &runs, hw, fd);
     mark(&mut laid, ni, &lines[0], hw);
     // the branches, to the places nearest the trunk first
@@ -1286,14 +1284,14 @@ pub fn lay(land: &mut Relief, sites: &[Site], b: &BuildCfg, vh: f32) -> Roads {
             // ... and a module off the water, unless `banks` is false (T5: no junction in the water nor by its banks)
             let goal: Vec<bool> = (0..nodes).map(|u| road_node[u] && g.cell(g.c(u)).is_some_and(|i| !off[i] && !pad[i] && (!banks || dw[i] >= module + g.st)) && !sites.iter().any(|o| near_pad(o, 0.0, u))).collect();
             // ... and one the branch can climb to from the pad at its grade, as the crow flies at least
-            let (sc, sr) = (centre(&s), s.pad_r() as f32 + 0.5);
+            let (sc, sr) = (centre(&s), s.core_r() as f32);
             let reach: Vec<bool> = (0..nodes)
                 .map(|u| {
                     if !goal[u] {
                         return false;
                     }
                     let c = g.c(u);
-                    let d = ((c[0] - sc[0]).abs() - sr).max(0.0).hypot(((c[1] - sc[1]).abs() - sr).max(0.0));
+                    let d = (dist(c, sc) - sr).max(0.0);
                     let hh = lines.iter().flat_map(|l| l.pts.iter().zip(&l.h)).min_by(|a, z| dist(*a.0, c).total_cmp(&dist(*z.0, c))).map_or(s.g as f32, |x| *x.1);
                     (hh - s.g as f32).abs() <= grade(branch_class) * PROFILE_K * d
                 })
@@ -1487,7 +1485,7 @@ fn shape(land: &Relief, g: &Grid, lines: &mut [Line], li: usize, squares: &[([f3
     let mut fixed = vec![f32::NAN; m];
     let mut held_pad = vec![false; m];
     for (k, p) in lines[li].pts.iter().enumerate() {
-        if let Some(sq) = squares.iter().find(|q| (p[0] - q.0[0]).abs() <= q.1 && (p[1] - q.0[1]).abs() <= q.1) {
+        if let Some(sq) = squares.iter().find(|q| dist(*p, q.0) <= q.1) {
             fixed[k] = sq.2;
             held_pad[k] = true;
         }

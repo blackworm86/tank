@@ -185,8 +185,9 @@ fn a_road_climbs_no_more_than_a_metre_a_cell_and_its_fords_can_be_waded() {
 #[test]
 fn each_building_has_its_own_shade_of_its_walls_and_it_is_built_like_its_material() {
     let cfg = cfg();
-    // (seed 1956 since the road network of phase 6: 1955's villages lay out two paints)
-    let (m, _) = map(&cfg, "forest", "villages", 1956);
+    // (seed 1957 since the foundations' limits of T8, phase 9: 1956's village keeps one plastered house; 1956 since the
+    // road network of phase 6, 1955's villages laying out two paints)
+    let (m, _) = map(&cfg, "forest", "villages", 1957);
     let mut plaster = std::collections::HashSet::new();
     for id in 1..=255u8 {
         let Some(d) = m.materials.get(id) else { continue };
