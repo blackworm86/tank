@@ -49,12 +49,12 @@ fn a_move_leaves_a_point_and_a_dragged_one_the_tables_sector() {
     // Act / Assert: into cover there, a point
     give(&cfg, &mut inf, ground(Vec2::new(60.0, 60.0), None, false));
     assert_eq!(inf.squads[0].mark, Some(OrderMark::Point(Vec2::new(60.0, 60.0))));
-    // a bearing dragged: the fan of move_watch's row
+    // a bearing dragged: the fan of the riflemen's sector (the squad's role)
     give(&cfg, &mut inf, ground(Vec2::new(60.0, 60.0), Some(0.5), false));
-    assert_eq!(inf.squads[0].mark, Some(OrderMark::Sector { at: Vec2::new(60.0, 60.0), face: 0.5, arc: 90f32.to_radians(), depth: 60.0 }));
+    assert_eq!(inf.squads[0].mark, Some(OrderMark::Sector { at: Vec2::new(60.0, 60.0), face: 0.5, arc: 90f32.to_radians(), depth: 50.0 }));
     // the table says how deep: 25 m in the table, 25 m on the ground
-    let at = SHIPPED.find("id = \"move_watch\"").expect("the row");
-    let text = format!("{}{}", &SHIPPED[..at], SHIPPED[at..].replacen("depth_m = 60.0", "depth_m = 25.0", 1));
+    let at = SHIPPED.find("role = \"rifle\"").expect("the riflemen's sector");
+    let text = format!("{}{}", &SHIPPED[..at], SHIPPED[at..].replacen("depth_m = 50.0", "depth_m = 25.0", 1));
     cfg.infantry.orders = OrderTable::parse(&text, &[]).expect("valid");
     give(&cfg, &mut inf, ground(Vec2::new(60.0, 60.0), Some(0.5), false));
     assert!(matches!(inf.squads[0].mark, Some(OrderMark::Sector { depth: 25.0, .. })), "{:?}", inf.squads[0].mark);

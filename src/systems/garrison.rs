@@ -650,7 +650,11 @@ pub fn order_garrison_facing(inf: &mut Infantry, bl: &mut Buildings, map: &Voxel
         _ => order_garrison(inf, bl, map, cfg, s, b),
     };
     if matches!(inf.squads[s].task, Task::Garrison { b: tb, .. } | Task::Garrisoned { b: tb, .. } if tb == b) {
-        inf.squads[s].sector = face.map(|f| Sector { at: facade(&bl.list[b], f, c.facade_out_m), face: f, arc: cfg.infantry.watch_arc_deg.to_radians() });
+        // as wide and deep as the squad's narrowest role says (the orders' table, design/orders.md section 4)
+        let t = &cfg.infantry.orders;
+        let roles = inf.squads[s].soldiers.iter().filter(|m| m.alive()).filter_map(|m| cfg.role.get(m.role)).map(|d| d.id.as_str());
+        let (arc, depth) = t.sector_for(t.row("enter_watch"), roles);
+        inf.squads[s].sector = face.map(|f| Sector { at: facade(&bl.list[b], f, c.facade_out_m), face: f, arc, depth });
         if face.is_some() {
             bl.list[b].repos_t = f32::NEG_INFINITY;
         }

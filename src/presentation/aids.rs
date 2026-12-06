@@ -1189,6 +1189,64 @@ pub fn draw_order_cursor(
     p.text_b(row.short.clone(), x + 28.0, y + 12.0, 13.0, col, Align::Left);
 }
 
+/// The sectors' fans outlined on the ground while orders are given (design/orders.md section 4): each squad's sector
+/// mark in its colour (the picked squads' stronger), and the one being dragged in gold, as wide and deep as the first
+/// squad picked holds it. Their edges are drawn always (squad_view.rs `draw_mark`). Painted with the world's marks,
+/// under the panels (interface.rs).
+#[allow(clippy::too_many_arguments)]
+pub fn draw_order_fans(
+    cfg: Res<GameConfig>,
+    vt: Res<Time<Virtual>>,
+    screen: Option<Res<Screen>>,
+    (inf, map, view): (Option<Res<Infantry>>, Option<Res<VoxelMap>>, Res<CommandView>),
+    cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
+    mut paint: ResMut<Paint>,
+) {
+    use crate::systems::infantry::OrderMark;
+    let (Some(inf), Some(map), Some((cam, gt))) = (inf, map, cams.iter().next()) else { return };
+    if !orders_on(&vt) || screen.is_some_and(|s| *s != Screen::Play) {
+        return;
+    }
+    let p = &mut *paint;
+    let sc = p.scale;
+    let mut fans: Vec<(Vec2, f32, f32, f32, Color)> = Vec::new();
+    for s in inf.ours() {
+        let q = &inf.squads[s];
+        if let Some(OrderMark::Sector { at, face, arc, depth }) = q.mark {
+            let k = if q.picked { 0.95 } else { 0.55 };
+            fans.push((at, face, arc, depth, super::hud::sq_color(inf.number(s) - 1).with_alpha(k)));
+        }
+    }
+    if let (Some((a, b)), Some(s)) = (view.arrow, inf.selected) {
+        let (arc, depth) = super::squad_view::drag_sector(&cfg, &inf, s);
+        fans.push((a, (b - a).x.atan2((b - a).y), arc, depth, rgba(255, 216, 51, 0.95)));
+    }
+    const SEGS: usize = 24;
+    for (at, face, arc, depth, col) in fans {
+        let pt = |q: Vec2| super::interface::to_screen(cam, gt, Vec3::new(q.x, crate::systems::infantry::ground_y(&map, q) + 0.3, q.y), sc);
+        let Some(apex) = pt(at) else { continue };
+        // its two sides, its rim at full depth and a fainter one at half
+        for (ring, lw, k) in [(depth, 3.0, 1.0), (depth * 0.5, 1.5, 0.5)] {
+            let rim: Vec<Option<Vec2>> = (0..=SEGS)
+                .map(|i| {
+                    let a = face - arc / 2.0 + arc * i as f32 / SEGS as f32;
+                    pt(at + Vec2::new(a.sin(), a.cos()) * ring)
+                })
+                .collect();
+            for w in rim.windows(2) {
+                if let [Some(x), Some(y)] = w {
+                    p.line(x.x, x.y, y.x, y.y, super::paint::alpha(col, k), lw);
+                }
+            }
+            if ring == depth {
+                for end in [rim.first(), rim.last()].into_iter().flatten().flatten() {
+                    p.line(apex.x, apex.y, end.x, end.y, col, lw);
+                }
+            }
+        }
+    }
+}
+
 /// A table order's icon (config/orders.toml `icon`), 14 px, centred on (`x`, `y`).
 pub fn order_icon(p: &mut Paint, icon: crate::systems::order_table::Icon, x: f32, y: f32, col: Color) {
     use crate::systems::order_table::Icon;
@@ -1694,8 +1752,10 @@ pub fn paint_sights(
 /// The painted sight drawn a little over the ground it lies on (js polygonOffset -2, -4).
 const SIGHT_DEPTH_BIAS: f32 = 4.0;
 
-/// A squad's sector width: a sniper squad's narrower (js `sectorArc`).
+/// A squad's sector width, radians: its narrowest role's in the orders' table (design/orders.md section 4; js
+/// `sectorArc` had the sniper's narrower).
 fn sector_arc(cfg: &GameConfig, inf: &Infantry, s: usize) -> f32 {
-    let sniper = inf.squads[s].soldiers.iter().any(|m| m.alive() && cfg.role.get(m.role).is_some_and(|d| d.id == "sniper"));
-    if sniper { cfg.aids.sniper_arc_deg } else { cfg.infantry.watch_arc_deg }.to_radians()
+    let t = &cfg.infantry.orders;
+    let roles = inf.squads[s].soldiers.iter().filter(|m| m.alive()).filter_map(|m| cfg.role.get(m.role)).map(|d| d.id.as_str());
+    t.sector_for(t.row("move_watch"), roles).0
 }

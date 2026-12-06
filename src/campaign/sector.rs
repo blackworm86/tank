@@ -1598,6 +1598,87 @@ pub fn auto_table(
     }
 }
 
+/// The automatic look at the sectors by role (`--campaign` with `RUSTLINE_AUTO_SECTOR` set; design/orders.md step d):
+/// once the sector is in play, the pause; the first squad's last man made a sniper and the second's a machine gunner
+/// (so the photo shows their widths); each of our squads sent 12 m off holding a sector dragged outward, as wide
+/// and deep as its narrowest role says (the orders' table's `[[sector]]`); the first picked and a third sector being
+/// dragged from beside it, its fan shown from where the button went down; a photo (`ordini-settore.png`) and the
+/// sectors printed.
+#[allow(clippy::too_many_arguments)]
+pub fn auto_sector(
+    mut commands: Commands,
+    real: Res<Time<Real>>,
+    run: Res<CampaignRun>,
+    play: Res<SectorPlay>,
+    mut inf: Option<ResMut<Infantry>>,
+    (cfg, mut tasks): (Res<GameConfig>, ResMut<crate::systems::orders::SquadTasks>),
+    mut view: ResMut<crate::presentation::squad_view::CommandView>,
+    (mut vt, mut cams): (ResMut<Time<Virtual>>, Query<&mut crate::presentation::camera::RtsCamera>),
+    mut st: Local<(u8, f32, Vec2, Vec2)>,
+) {
+    use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+
+    use crate::systems::{
+        infantry::OrderKind,
+        orders::{Command, TaskRequest},
+    };
+    let Some(dir) = run.auto.clone() else { return };
+    if std::env::var_os("RUSTLINE_AUTO_SECTOR").is_none() || !play.ready || run.screen != ScreenMode::Shut || st.0 == 9 {
+        return;
+    }
+    let Some(inf) = inf.as_deref_mut() else { return };
+    let now = real.elapsed_secs();
+    let centre = |inf: &Infantry, s: usize| {
+        let men: Vec<Vec2> = inf.squads[s].soldiers.iter().filter(|m| m.alive()).map(|m| m.pos).collect();
+        men.iter().copied().sum::<Vec2>() / men.len().max(1) as f32
+    };
+    // the drag held: from where the button went down to the pointer
+    if st.0 >= 1 {
+        view.arrow = Some((st.2, st.3));
+    }
+    match st.0 {
+        0 if now > 3.0 => {
+            let ours = inf.ours();
+            let Some(&a) = ours.first() else { return };
+            vt.pause();
+            for (k, id) in ["sniper", "mg"].iter().enumerate() {
+                let r = cfg.role.iter().position(|d| d.id == *id);
+                if let (Some(&s), Some(r)) = (ours.get(k), r)
+                    && let Some(m) = inf.squads[s].soldiers.iter_mut().filter(|m| m.alive()).last()
+                {
+                    m.role = r;
+                }
+            }
+            let all: Vec<Vec2> = ours.iter().map(|&s| centre(inf, s)).collect();
+            let mid = all.iter().copied().sum::<Vec2>() / all.len() as f32;
+            for (k, &s) in ours.iter().enumerate() {
+                let out = (all[k] - mid).normalize_or(Vec2::new((k as f32 * 2.4).sin(), (k as f32 * 2.4).cos()));
+                let at = all[k] + out * 12.0;
+                tasks.0.push(TaskRequest { squad: s, cmd: Command::Ground { kind: OrderKind::Cover, at, face: Some(out.x.atan2(out.y)), quiet: false, append: false } });
+            }
+            inf.pick(Some(a), false);
+            // far enough to see the fans whole
+            for mut rig in &mut cams {
+                rig.dist *= 2.6;
+            }
+            let from = all[0] + Vec2::new(-6.0, -8.0);
+            (st.0, st.1, st.2, st.3) = (1, now, from, from + Vec2::new(-9.0, -5.0));
+        }
+        1 if now - st.1 > 2.0 => {
+            let path = dir.join("ordini-settore.png");
+            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path.clone()));
+            println!("rustline campagna: screenshot {}", path.display());
+            for s in inf.ours() {
+                let q = &inf.squads[s];
+                let sec = q.sector.map(|x| format!("{:.0} gradi, {:.0} m", x.arc.to_degrees(), x.depth)).unwrap_or_else(|| "nessuno".into());
+                println!("rustline campagna: settore di {} ({} uomini): {sec}", q.name, q.soldiers.iter().filter(|m| m.alive()).count());
+            }
+            st.0 = 9;
+        }
+        _ => {}
+    }
+}
+
 /// The automatic look at the orders' marks and the cursor (`--campaign` with `RUSTLINE_AUTO_MARKS` set; design/orders.md
 /// step c): once the sector is in play, the pause; our first squad sent 14 m off to hold a sector dragged ahead, the
 /// second (if any) on the nearest raider, else into cover; the first picked and the pointer held on the ground beside

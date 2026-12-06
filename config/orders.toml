@@ -23,6 +23,25 @@
 #             it is about, while that lasts), "sector" (the fan from where they go), "none"
 #   icon      the cursor's icon before the click: "arrow", "cross", "house", "chevron", "wheel", "square", "fan", "eye"
 
+# --- the sector by role (design/orders.md section 4) -----------------------------------------------------------------
+# A sector dragged (click, drag, release: where the squad goes, and the bearing) is as wide and deep as its squad's
+# narrowest role listed here; a squad with none of them takes its order's own arc_deg and depth_m.
+
+[[sector]]
+role = "rifle"
+arc_deg = 90.0
+depth_m = 50.0
+
+[[sector]]
+role = "mg"
+arc_deg = 45.0
+depth_m = 80.0
+
+[[sector]]
+role = "sniper"
+arc_deg = 30.0
+depth_m = 150.0
+
 # --- the ground ----------------------------------------------------------------------------------------------------
 
 [[order]]

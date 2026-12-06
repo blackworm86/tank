@@ -952,6 +952,13 @@ pub fn draw_squad_gizmos(
     if let Some((a, b)) = view.arrow {
         let gold = Color::srgb(1.0, 0.85, 0.2);
         gizmos.arrow(at3(a) + lift, at3(b) + lift, gold);
+        // the sector being dragged (design/orders.md section 4): from where they will go, along the drag, as wide and
+        // deep as the first squad picked holds it
+        if let Some(s) = inf.selected {
+            let (arc, depth) = drag_sector(&cfg, &inf, s);
+            let face = (b - a).x.atan2((b - a).y);
+            draw_mark(&mut gizmos, &inf, crate::systems::infantry::OrderMark::Sector { at: a, face, arc, depth }, a, gold.with_alpha(0.8), &at3);
+        }
     }
     let dt = real.delta_secs();
     let plan = view.plan;
@@ -977,6 +984,14 @@ pub fn draw_squad_gizmos(
             view.status = None;
         }
     }
+}
+
+/// The width (radians) and depth (metres) of the sector squad `s` would hold if dragged: its narrowest role's in the
+/// orders' table, else "Presidia il settore"'s own (design/orders.md section 4).
+pub fn drag_sector(cfg: &GameConfig, inf: &Infantry, s: usize) -> (f32, f32) {
+    let t = &cfg.infantry.orders;
+    let roles = inf.squads.get(s).into_iter().flat_map(|q| q.soldiers.iter()).filter(|m| m.alive()).filter_map(|m| cfg.role.get(m.role)).map(|d| d.id.as_str());
+    t.sector_for(t.row("move_watch"), roles)
 }
 
 /// Where squad `q`'s living men are, on average.
