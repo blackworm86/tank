@@ -25,6 +25,7 @@ use super::{
     ordermenu::OrderMenu,
     paint::{Align, Paint, alpha, hc, hex, rgba},
 };
+use crate::core::GameState;
 use crate::{
     config::GameConfig,
     horde::Fleet,
@@ -181,10 +182,16 @@ fn command_cursor(vt: &Time<Virtual>, menu: Option<&OrderMenu>) -> bool {
     super::aids::orders_on(vt) || menu.is_some_and(|m| m.open.is_some())
 }
 
+/// Whether the game's state is the field (no state: a run without screens, always the field).
+fn on_field(state: Option<&State<GameState>>) -> bool {
+    state.is_none_or(|s| *s.get() == GameState::Play)
+}
+
 /// The system's pointer is hidden while the field is on screen and playing: the game draws its own (js canvas
-/// `cursor: none`).
-pub fn hide_pointer(screen: Res<Screen>, mission: Option<Res<Mission>>, mut cursors: Query<&mut CursorOptions, With<PrimaryWindow>>) {
-    let field = *screen == Screen::Play && mission.is_none_or(|m| m.outcome == Outcome::Playing);
+/// `cursor: none`). On every menu (the title, the campaign's map, the workshop, the screens over a stopped field) the
+/// pointer shows.
+pub fn hide_pointer(screen: Res<Screen>, state: Option<Res<State<GameState>>>, mission: Option<Res<Mission>>, mut cursors: Query<&mut CursorOptions, With<PrimaryWindow>>) {
+    let field = *screen == Screen::Play && on_field(state.as_deref()) && mission.is_none_or(|m| m.outcome == Outcome::Playing);
     for mut c in &mut cursors {
         if c.visible == field {
             c.visible = !field;
@@ -294,8 +301,9 @@ pub fn draw_reticle(
     tanks: Query<(&Tank, &Gun, &Sight)>,
     cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
     (mut mem, script): (Local<RetMemory>, Res<ScriptCursor>),
+    state: Option<Res<State<GameState>>>,
 ) -> Result<(), String> {
-    if *screen != Screen::Play || mission.as_ref().is_some_and(|m| m.outcome != Outcome::Playing) {
+    if *screen != Screen::Play || !on_field(state.as_deref()) || mission.as_ref().is_some_and(|m| m.outcome != Outcome::Playing) {
         return Ok(());
     }
     let p = &mut *paint;

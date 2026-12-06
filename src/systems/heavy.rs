@@ -1560,8 +1560,8 @@ impl Plugin for HeavyPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(Heavy { dice: 0x4ea71, ..Default::default() })
             .add_systems(Update, setup_heavy)
-            .add_systems(FixedUpdate, take_trigger.before(PlaySet::Tank))
-            .add_systems(FixedUpdate, fire_heavy.after(PlaySet::Tank).before(PlaySet::Shells).run_if(resource_exists::<VoxelMap>))
+            .add_systems(FixedUpdate, take_trigger.before(PlaySet::Tank).run_if(crate::core::battle_runs))
+            .add_systems(FixedUpdate, fire_heavy.run_if(crate::core::battle_runs).after(PlaySet::Tank).before(PlaySet::Shells).run_if(resource_exists::<VoxelMap>))
             .add_systems(FixedUpdate, fly_heavy.in_set(PlaySet::Shells).run_if(resource_exists::<VoxelMap>));
     }
 }

@@ -178,12 +178,15 @@ fn act(run: &mut CampaignRun, a: TitleAct, vt: &mut Time<Virtual>, exit: &mut Me
     t.dirty = true;
 }
 
-/// Shuts the title onto `after`, the game's time running again.
+/// Shuts the title onto `after`: the game's time runs again only onto the field; onto the campaign's map (a run saved
+/// there) the field stays still (index.html: only the scene `play` steps the world).
 fn close(run: &mut CampaignRun, after: ScreenMode, vt: &mut Time<Virtual>) {
     run.title = None;
     run.screen = after;
     run.dirty = true;
-    vt.unpause();
+    if after == ScreenMode::Shut {
+        vt.unpause();
+    }
 }
 
 /// A new run with the hull picked (`newRun`): on the sector behind the title when that is a new campaign with this
@@ -242,6 +245,67 @@ pub fn title_shot(mut commands: Commands, mut run: ResMut<CampaignRun>, real: Re
         2 if now - state.1 > 2.0 => {
             exit.write(AppExit::Success);
             *state = (3, now);
+        }
+        _ => {}
+    }
+}
+
+/// The proof of the game's states (`RUSTLINE_STATE_SHOT=<file.png>`, production/stato-gioco-2026-12-06.md problem
+/// 7): on the title the field's keys (Space, K, G, O) are pressed and must change nothing; then the title shuts onto
+/// the campaign's map as a run saved there does, and the field behind must stay still. The console says the state, the
+/// screen, the game's time and the pointer at each step; a screenshot of the map, then the game shuts. The save on
+/// disk is not touched.
+#[allow(clippy::too_many_arguments)]
+pub fn state_shot(
+    mut commands: Commands,
+    mut run: ResMut<CampaignRun>,
+    mut keys: ResMut<ButtonInput<KeyCode>>,
+    real: Res<Time<Real>>,
+    mut vt: ResMut<Time<Virtual>>,
+    fixed: Res<Time<Fixed>>,
+    screen: Res<crate::presentation::interface::Screen>,
+    game: Option<Res<State<crate::core::GameState>>>,
+    cursors: Query<&bevy::window::CursorOptions, With<PrimaryWindow>>,
+    mut st: Local<(u8, f32, f32, f32)>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+    let Some(path) = std::env::var_os("RUSTLINE_STATE_SHOT") else { return };
+    let now = real.elapsed_secs();
+    let pointer = cursors.iter().next().is_some_and(|c| c.visible);
+    let state = game.map(|g| *g.get());
+    match st.0 {
+        0 if run.screen == ScreenMode::Title && now > 4.0 => {
+            keys.press(KeyCode::Space);
+            keys.press(KeyCode::KeyK);
+            keys.press(KeyCode::KeyG);
+            keys.press(KeyCode::KeyO);
+            *st = (1, now, 0.0, 0.0);
+        }
+        1 => {
+            for k in [KeyCode::Space, KeyCode::KeyK, KeyCode::KeyG, KeyCode::KeyO] {
+                keys.release(k);
+            }
+            if now - st.1 > 1.5 {
+                println!("rustline stati: titolo dopo Spazio, K, G, O: stato {state:?}, schermo {:?}, tempo fermo {}, puntatore visibile {pointer}", *screen, vt.is_paused());
+                close(&mut run, ScreenMode::Travel, &mut vt);
+                *st = (2, now, vt.elapsed_secs(), fixed.elapsed_secs());
+            }
+        }
+        2 if now - st.1 > 4.0 => {
+            println!(
+                "rustline stati: viaggio dopo 4 s: stato {state:?}, tempo fermo {}, tempo di gioco passato {:.3} s, passi fissi {:.3} s, puntatore visibile {pointer}",
+                vt.is_paused(),
+                vt.elapsed_secs() - st.2,
+                fixed.elapsed_secs() - st.3
+            );
+            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(std::path::PathBuf::from(path)));
+            st.0 = 3;
+            st.1 = now;
+        }
+        3 if now - st.1 > 2.0 => {
+            exit.write(AppExit::Success);
+            st.0 = 4;
         }
         _ => {}
     }

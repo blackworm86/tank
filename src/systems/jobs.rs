@@ -1032,7 +1032,7 @@ pub struct JobsPlugin;
 
 impl Plugin for JobsPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Jobs>().init_resource::<JobFloats>().init_resource::<JobPick>().add_systems(FixedUpdate, jobs_step.after(PlaySet::Combat).before(PlaySet::Shells));
+        app.init_resource::<Jobs>().init_resource::<JobFloats>().init_resource::<JobPick>().add_systems(FixedUpdate, jobs_step.after(PlaySet::Combat).before(PlaySet::Shells).run_if(crate::core::battle_runs));
     }
 }
 

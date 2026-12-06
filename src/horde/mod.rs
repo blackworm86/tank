@@ -978,11 +978,12 @@ impl Plugin for HordePlugin {
                 FixedUpdate,
                 (fortress::garrison, spawn_asked, think, crews_report, unload_trucks, drive_all, tank_crest, fire::aim_fire)
                     .chain()
+                    .run_if(crate::core::battle_runs)
                     .after(trades::work)
                     .before(fire::burst_inert),
             )
-            .add_systems(FixedUpdate, (fire::burst_inert, fire::fly_rounds).chain())
-            .add_systems(FixedUpdate, trades::work.after(crate::systems::PlaySet::Combat).before(fire::burst_inert))
+            .add_systems(FixedUpdate, (fire::burst_inert, fire::fly_rounds).chain().run_if(crate::core::battle_runs))
+            .add_systems(FixedUpdate, trades::work.run_if(crate::core::battle_runs).after(crate::systems::PlaySet::Combat).before(fire::burst_inert))
             .add_systems(Update, fortress::auto_fort.after(fortress::garrison))
             .add_systems(Update, (trades::auto_trades, trades::auto_climb))
             .add_systems(Update, (hit::take_hits.in_set(HitSet::Take), hit::crush_props, view::sync, view::rounds).chain());

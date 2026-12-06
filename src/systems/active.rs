@@ -511,7 +511,7 @@ pub struct ActivePlugin;
 
 impl Plugin for ActivePlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Actives>().init_resource::<Passives>().add_systems(FixedUpdate, (active_step, fly_nades, passive_step).chain().before(PlaySet::Tank));
+        app.init_resource::<Actives>().init_resource::<Passives>().add_systems(FixedUpdate, (active_step, fly_nades, passive_step).chain().before(PlaySet::Tank).run_if(crate::core::battle_runs));
     }
 }
 

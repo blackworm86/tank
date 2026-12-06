@@ -35,6 +35,45 @@ impl GameSeed {
     }
 }
 
+/// Where the game is, as the JS's scenes (index.html `state.scene`): the battle advances only in `Play`; every other
+/// state is a menu over a still field. The presentation sets it each frame from its screens
+/// (`presentation::interface::sync_game_state`); a run without screens never sets it and always plays.
+#[derive(States, Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum GameState {
+    /// The field, the battle running.
+    #[default]
+    Play,
+    /// The title and the hull picker.
+    Title,
+    /// The campaign's map between sectors: the roads, the barracks, the repairs.
+    Travel,
+    /// The workshop.
+    Workshop,
+    /// The game stopped over the field: the tank screen, the sector's and the region's maps.
+    Pause,
+}
+
+/// Run condition: the battle's simulation and its sounds run only in [`GameState::Play`] (no state at all: a run
+/// without the game's screens, always playing).
+///
+/// ```
+/// use bevy::prelude::*;
+/// use rustline::core::{GameState, battle_runs};
+/// let mut w = World::new();
+/// assert!(w.run_system_cached(battle_runs).unwrap(), "no state: playing");
+/// w.insert_resource(State::new(GameState::Travel));
+/// assert!(!w.run_system_cached(battle_runs).unwrap());
+/// ```
+pub fn battle_runs(state: Option<Res<State<GameState>>>) -> bool {
+    state.is_none_or(|s| *s.get() == GameState::Play)
+}
+
+/// Run condition: the field's keys (fire, the tactical pause, the tank screen, the maps, the workshop) are off on the
+/// title and on the campaign's map, where the field is not the game's.
+pub fn field_keys(state: Option<Res<State<GameState>>>) -> bool {
+    state.is_none_or(|s| !matches!(s.get(), GameState::Title | GameState::Travel))
+}
+
 /// Inserts the values, the clock, the seed and the run mode, measures every frame and ends a smoke run.
 ///
 /// Everything comes in from outside (dependency injection): a test builds it with its own values and mode.
