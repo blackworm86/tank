@@ -16,7 +16,8 @@ use super::{
 };
 use crate::{
     campaign::{CampaignRun, recon::Recon},
-    systems::{combat::Battle, infantry::Infantry},
+    config::GameConfig,
+    systems::{infantry::Infantry, order_table::OrderTable, orders::Command},
 };
 
 /// The menu's layout, logical pixels (js `MENU`).
@@ -30,12 +31,8 @@ const DESC_SIZE: f32 = 11.0;
 /// What a row does. The full menu adds its orders here.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum OrderAct {
-    /// "Seguimi": the squad keeps behind the tank (js `orderFollow`).
-    Follow,
     /// "Avanti in ricognizione" (js `orderRecon`, [`Recon::start`]).
     Recon,
-    /// "Fermi qui": they stop where they are (js `orderHold`).
-    Hold,
     /// An order of the full menu (phase 6, slice 2): sent to the squads picked by `squad_view` (`OrderMenu::sent`).
     Task(crate::systems::orders::Command),
 }
@@ -128,15 +125,14 @@ impl Following {
 }
 
 /// The rows for a right click held on the tank (js `quickMenuItems` with `onTank`): follow, recon (with `recon_ahead`
-/// metres, when the campaign's recon is there), hold. Numbered 1, 2, 3.
-pub fn tank_items(recon_ahead: Option<f32>) -> Vec<OrderItem> {
-    let mut items = vec![OrderItem {
-        key: String::new(),
-        label: "Seguimi".into(),
-        col: hc::TEXT,
-        desc: "Seguono il carro comando restandogli dietro; se ingaggiati si fermano a combattere al riparo.".into(),
-        act: OrderAct::Follow,
-    }];
+/// metres, when the campaign's recon is there), hold; "Seguimi" and "Fermi qui" from the orders' table `t`. Numbered
+/// 1, 2, 3.
+pub fn tank_items(t: &OrderTable, recon_ahead: Option<f32>) -> Vec<OrderItem> {
+    let row = |id: &str, act| {
+        let r = t.row(id);
+        OrderItem { key: String::new(), label: r.label(""), col: hex(&r.color), desc: r.desc.clone(), act }
+    };
+    let mut items = vec![row("follow", OrderAct::Task(Command::Follow))];
     if let Some(ahead) = recon_ahead {
         items.push(OrderItem {
             key: String::new(),
@@ -146,13 +142,7 @@ pub fn tank_items(recon_ahead: Option<f32>) -> Vec<OrderItem> {
             act: OrderAct::Recon,
         });
     }
-    items.push(OrderItem {
-        key: String::new(),
-        label: "Fermi qui".into(),
-        col: hc::TEXT,
-        desc: "Si fermano dove sono e sparano secondo le regole d'ingaggio.".into(),
-        act: OrderAct::Hold,
-    });
+    items.push(row("hold", OrderAct::Task(Command::Hold)));
     for (i, it) in items.iter_mut().enumerate() {
         it.key = if i < 9 { (i + 1).to_string() } else { String::new() };
     }
@@ -195,11 +185,11 @@ pub fn draw_order_menu(
     screen: Res<Screen>,
     keys: Res<ButtonInput<KeyCode>>,
     vt: Res<Time<Virtual>>,
+    cfg: Res<GameConfig>,
     mut menu: ResMut<OrderMenu>,
     mut follow: ResMut<Following>,
     (run, mut recon): (Option<Res<CampaignRun>>, Option<ResMut<Recon>>),
     inf: Option<ResMut<Infantry>>,
-    mut battle: Option<ResMut<Battle>>,
 ) -> Result<(), String> {
     if *screen != Screen::Play || !super::aids::orders_on(&vt) {
         menu.open = None;
@@ -211,7 +201,7 @@ pub fn draw_order_menu(
     }
     if let Some(s) = menu.want.take() {
         let ahead = recon.is_some().then(|| run.as_ref().map(|r| r.cat.r("tactics.recon_ahead") as f32)).flatten();
-        let items = menu.want_items.take().unwrap_or_else(|| tank_items(ahead));
+        let items = menu.want_items.take().unwrap_or_else(|| tank_items(&cfg.infantry.orders, ahead));
         let h = height(items.len(), foot_lines(&items));
         // At the mouse; with no mouse on the window (the automatic run), in the middle.
         let on = paint.mouse.x >= 0.0 && paint.mouse.y >= 0.0 && paint.mouse.x <= paint.w && paint.mouse.y <= paint.h;
@@ -264,29 +254,15 @@ pub fn draw_order_menu(
     if let Some(k) = pick {
         menu.swallow = true;
         let s = m.squad;
-        let name = inf.as_ref().and_then(|i| i.squads.get(s).map(|q| q.name.clone())).unwrap_or_else(|| format!("Squadra {}", s + 1));
         match m.items[k].act {
-            OrderAct::Follow => {
-                follow.set(s, true);
-                if let Some(r) = recon.as_mut()
-                    && let Some(o) = r.on.get_mut(s)
-                {
-                    *o = None;
-                }
-                if let Some(b) = battle.as_mut() {
-                    b.say(&name, "Ricevuto, vi seguiamo.");
-                }
-            }
             OrderAct::Recon => {
                 follow.set(s, false);
                 if let Some(r) = recon.as_mut() {
                     r.start(s);
                 }
             }
+            // every order, "Seguimi" and "Fermi qui" too, goes to the squads picked and through `orders::give`
             OrderAct::Task(cmd) => menu.sent = Some((s, cmd)),
-            // "Fermi qui" is the one Hold there is (the Backspace key's too): an order through `give`, which wipes the
-            // old one and drops every man's way
-            OrderAct::Hold => menu.sent = Some((s, crate::systems::orders::Command::Hold)),
         }
         return Ok(());
     }
@@ -404,15 +380,15 @@ mod tests {
 
     #[test]
     fn the_tank_menu_has_follow_recon_hold_numbered() {
-        let items = tank_items(Some(25.0));
+        let items = tank_items(&OrderTable::builtin(), Some(25.0));
         let rows: Vec<(&str, &str, OrderAct)> = items.iter().map(|i| (i.key.as_str(), i.label.as_str(), i.act)).collect();
-        assert_eq!(rows, vec![("1", "Seguimi", OrderAct::Follow), ("2", "Avanti in ricognizione", OrderAct::Recon), ("3", "Fermi qui", OrderAct::Hold)]);
+        assert_eq!(rows, vec![("1", "Seguimi", OrderAct::Task(Command::Follow)), ("2", "Avanti in ricognizione", OrderAct::Recon), ("3", "Fermi qui", OrderAct::Task(Command::Hold))]);
         assert!(items[1].desc.contains("25 m"), "the recon row says how far: {}", items[1].desc);
     }
 
     #[test]
     fn without_the_campaign_recon_the_menu_has_two_rows() {
-        let labels: Vec<String> = tank_items(None).into_iter().map(|i| format!("{} {}", i.key, i.label)).collect();
+        let labels: Vec<String> = tank_items(&OrderTable::builtin(), None).into_iter().map(|i| format!("{} {}", i.key, i.label)).collect();
         assert_eq!(labels, vec!["1 Seguimi", "2 Fermi qui"]);
     }
 

@@ -90,6 +90,10 @@ fn one() -> f32 {
 #[derive(Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct InfantryCfg {
+    /// The orders' table, config/orders.toml beside game.toml (read by [`crate::config::GameConfig::load`]; the
+    /// shipped one when the values come from text alone).
+    #[serde(skip)]
+    pub orders: crate::systems::order_table::OrderTable,
     /// The roles of the squad the tank brings, by id.
     pub squad: Vec<String>,
     /// A soldier's integrity.
@@ -1214,6 +1218,7 @@ mod tests {
 
     pub(super) fn shipped_cfg() -> InfantryCfg {
         InfantryCfg {
+            orders: crate::systems::order_table::OrderTable::builtin(),
             squad: vec!["rifle".into()],
             hp: 30.0,
             speed: 4.2,

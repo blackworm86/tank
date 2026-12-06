@@ -101,7 +101,7 @@ pub fn reload_data(
     let loaded = data::load(&watch.dir).map_err(|r| r.to_string()).and_then(|(c, r)| {
         let Some(path) = &watch.config else { return Ok((c, r, None)) };
         let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let cfg = crate::config::GameConfig::from_toml_str(&text, &path.display().to_string(), &c).map_err(|e| e.to_string())?;
+        let cfg = crate::config::GameConfig::from_toml_str(&text, &path.display().to_string(), &c).and_then(|g| g.with_orders(path)).map_err(|e| e.to_string())?;
         Ok((c, r, Some(cfg)))
     });
     match loaded {

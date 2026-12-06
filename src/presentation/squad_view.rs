@@ -40,6 +40,7 @@ use crate::{
         formation::{self, Formation, TankAt, TankFormation},
         garrison::{self, Buildings},
         infantry::{Infantry, OrderKind, OrderRequest, Posture, Side, SquadOrders},
+        order_table::{Gesture, OrderRow, OrderTable, Target},
         orders::{Command, SquadTasks, TaskRequest},
         tank::Tank,
         transport::{self, Transports},
@@ -235,61 +236,97 @@ pub fn under(inf: &Infantry, at: Vec2, tank: Option<Vec2>, c: &CommandCfg, tank_
         .map_or(Under::Ground, Under::Friend)
 }
 
-/// The obvious order for what is under the gesture (js `primaryOrder`): a raider, attack him; a post round the tank,
-/// follow it there; else go there into cover, or an assault there when a picked squad is Aggressiva; with a dragged
-/// bearing, hold that sector there. The tank's (follow) is the caller's.
-pub fn primary(inf: &Infantry, what: Under, at: Vec2, face: Option<f32>, picked: &[usize]) -> Option<Command> {
+/// What the orders' table (config/orders.toml) calls what is under the cursor.
+pub fn target(what: Under) -> Target {
     match what {
-        Under::Foe(foe) => Some(Command::Attack(foe)),
-        Under::Post { j, n, form } => Some(Command::Post { j, n, form }),
-        Under::Tank => None,
-        // a building: in, or storm it when the enemy holds it (js issueOrder `bAt`, iteration 121); dragged, hold
-        // that side (iteration 131)
-        Under::Building { b, foes, .. } => Some(if foes > 0 { Command::Storm(b) } else { Command::Garrison(b, face) }),
-        // a transport: get off it when a picked squad rides it, else climb on (js primaryOrder `rv`)
-        Under::Transport(id) => {
-            let on = picked.iter().any(|&s| inf.squads[s].soldiers.iter().any(|m| m.riding() == Some(id)));
-            Some(if on { Command::Unload } else { Command::Ride(id) })
-        }
-        Under::Friend(_) | Under::Ground => {
-            let aggr = picked.iter().any(|&s| inf.squads[s].posture == Posture::Aggressive);
-            let kind = if aggr && face.is_none() { OrderKind::Assault } else { OrderKind::Cover };
-            Some(Command::Ground { kind, at, face, quiet: false, append: false })
-        }
+        Under::Foe(_) => Target::Enemy,
+        Under::Friend(_) => Target::Mate,
+        Under::Tank => Target::Tank,
+        Under::Post { .. } => Target::Post,
+        Under::Transport(_) => Target::Transport,
+        Under::Building { foes, .. } if foes > 0 => Target::EnemyBuilding,
+        Under::Building { .. } => Target::Building,
+        Under::Ground => Target::Ground,
     }
 }
 
-/// A row of the full menu: number `k` (from 1), its label, colour, description and order.
-fn row(k: usize, label: impl Into<String>, col: &str, desc: &str, cmd: Command) -> OrderItem {
-    OrderItem { key: k.to_string(), label: label.into(), col: hex(col), desc: desc.into(), act: OrderAct::Task(cmd) }
+/// The table's order `id` on `what` at `at`, `face` the dragged bearing, for the squads `picked`: none where it does
+/// not fit (getting off a transport they do not ride, a sector with no bearing, an order the menu's vehicle rows give).
+pub fn command(id: &str, inf: &Infantry, what: Under, at: Vec2, face: Option<f32>, picked: &[usize]) -> Option<Command> {
+    if let Some(c) = ground_order(id, at, face) {
+        return Some(c);
+    }
+    let rides = |id: u32| picked.iter().any(|&s| inf.squads[s].soldiers.iter().any(|m| m.riding() == Some(id)));
+    Some(match (id, what) {
+        ("ambush", _) => Command::Ambush { at, face },
+        ("escort", Under::Friend(f)) => Command::Escort(f),
+        ("attack", Under::Foe(f)) => Command::Attack(f),
+        ("suppress", Under::Foe(f)) => Command::Suppress(f),
+        ("enter", Under::Building { b, foes: 0, .. }) => Command::Garrison(b, None),
+        ("enter_watch", Under::Building { b, foes: 0, .. }) => Command::Garrison(b, Some(face?)),
+        ("storm", Under::Building { b, .. }) => Command::Storm(b),
+        ("follow", _) => Command::Follow,
+        ("post", Under::Post { j, n, form }) => Command::Post { j, n, form },
+        ("ride", Under::Transport(id)) if !rides(id) => Command::Ride(id),
+        ("get_off", Under::Transport(id)) if rides(id) => Command::Unload,
+        ("retreat", _) => Command::Retreat,
+        ("hold", _) => Command::Hold,
+        _ => return None,
+    })
 }
 
-/// What each order does, at the menu's foot (js ordermenu.js `DESC`).
-mod desc {
-    pub const ATTACK: &str = "Si avvicinano finché il bersaglio è a tiro e in vista, poi gli sparano anche se le regole d'ingaggio dicono di non sparare. Abbattuto, si fermano.";
-    pub const SUPPRESS: &str = "Se serve si portano appena a tiro, poi restano lì e tengono il bersaglio sotto fuoco continuo, anche senza vederlo: ogni colpo, a segno o no, lo sopprime. Abbattuto, smettono.";
-    pub const RETREAT: &str = "Corrono al carro senza fermarsi a sparare e si mettono dietro lo scafo, dal lato lontano dal nemico.";
-    pub const COVER: &str = "Ci vanno e si mettono dietro la copertura migliore lì vicino, rivolti verso la freccia trascinata o verso il nemico.";
-    pub const ASSAULT: &str = "Avanzano fin qui sparando a ciò che incontrano, senza fermarsi né cercare riparo. Rapido ma esposto.";
-    /// The sector's suppression (js `DESC.areaSupp`), with its reach.
-    pub fn area_supp(r_m: f32) -> String {
-        format!("Ci vanno e tengono un fuoco continuo sulla punta della freccia, anche senza vedere nessuno: chi è entro {r_m} m resta inchiodato a terra.")
-    }
-    pub const SECTOR: &str = "Ci vanno e tengono il settore della freccia: sparano a chi ci entra, mirando meglio; a chi arriva vicino rispondono comunque.";
-    pub const AMBUSH: &str = "Si appostano al coperto e restano nascosti (il nemico li vede solo da vicino). Aprono il fuoco tutti insieme quando il nemico arriva a tiro, con mira migliore per qualche secondo.";
-    pub const ESCORT: &str = "Restano alle spalle di quell'unità e la seguono dove va.";
-    pub const MOVE: &str = "Ci vanno per la via più rapida, senza cercare riparo; in marcia sparano secondo le regole d'ingaggio.";
-    pub const FOLLOW: &str = "Seguono il carro comando restandogli dietro; se ingaggiati si fermano a combattere al riparo.";
-    pub const NOFIRE: &str = "Ci vanno senza sparare un colpo, qualunque siano le regole d'ingaggio: per passare senza farsi notare. Arrivati, tornano alle regole d'ingaggio.";
-    pub const BOARD: &str = "La fanteria sale nel carro comando: viaggia al sicuro e scende dove serve.";
-    pub const RIDE: &str = "La fanteria raggiunge il mezzo (jeep, half track) e sale finché ci sono posti. A bordo va dove va il mezzo e spara con le sue armi dai finestrini, meno precisa in corsa. Sul mezzo della sua squadra, gli ordini alla squadra li porta il mezzo.";
-    pub const GETOFF: &str = "Chi è a bordo scende accanto al mezzo e si ferma lì.";
-    pub const OUT_TANK: &str = "Chi è a bordo scende accanto al carro comando.";
-    pub const ENTER: &str = "Entrano e sparano dalle finestre: l'edificio li protegge finché non crolla.";
-    pub const OUT_BLD: &str = "Escono dalla porta e si fermano fuori.";
-    /// js `DESC.storm()`, with `flash_time` and `squad_flashes`.
-    pub fn storm(time_s: f32, n: u32) -> String {
-        format!("Vanno alla porta, lanciano dentro un flashbang (i nemici restano storditi {} s) ed entrano: dentro si combatte da vicino. {n} flashbang per squadra a settore.", time_s.round())
+/// The table's orders that only go somewhere, `id` at `at` with `face` the dragged bearing: into cover, the sector
+/// (none with no bearing), without firing, the assault, and a path's stops.
+pub fn ground_order(id: &str, at: Vec2, face: Option<f32>) -> Option<Command> {
+    let ground = |kind, face, quiet, append| Command::Ground { kind, at, face, quiet, append };
+    Some(match id {
+        "move_cover" => ground(OrderKind::Cover, None, false, false),
+        "move_watch" => ground(OrderKind::Cover, Some(face?), false, false),
+        "move_quiet" => ground(OrderKind::Move, None, true, false),
+        "assault" => ground(OrderKind::Assault, None, false, false),
+        "stop_move" => ground(OrderKind::Move, face, false, true),
+        "stop_quiet" => ground(OrderKind::Move, face, true, true),
+        "stop_cover" => ground(OrderKind::Cover, face, false, true),
+        "stop_assault" => ground(OrderKind::Assault, face, false, true),
+        _ => return None,
+    })
+}
+
+/// The obvious order for what is under the gesture (js `primaryOrder`), from the orders' table `t`: the first row
+/// given with that gesture (a drag, else a click) on what is there that fits it, the click's when no drag fits. A
+/// plain click on the ground when a picked squad is Aggressiva is an assault (js primaryOrder `aggr`).
+pub fn primary(t: &OrderTable, inf: &Infantry, what: Under, at: Vec2, face: Option<f32>, picked: &[usize]) -> Option<Command> {
+    let tg = target(what);
+    let fit = |g| t.rows_on(tg, g).find_map(|r| command(&r.id, inf, what, at, face, picked));
+    let cmd = face.and_then(|_| fit(Gesture::Drag)).or_else(|| fit(Gesture::Click))?;
+    let aggr = picked.iter().any(|&s| inf.squads[s].posture == Posture::Aggressive);
+    Some(match cmd {
+        Command::Ground { kind: OrderKind::Cover, face: None, append: false, .. } if aggr => Command::Ground { kind: OrderKind::Assault, at, face: None, quiet: false, append: false },
+        c => c,
+    })
+}
+
+/// A menu row from the table's row `r`: its name with the detail `x`, its colour, what it does, the order.
+pub fn item(r: &OrderRow, x: &str, cmd: Command) -> OrderItem {
+    OrderItem { key: String::new(), label: r.label(x), col: hex(&r.color), desc: r.desc.clone(), act: OrderAct::Task(cmd) }
+}
+
+/// The numbers a row's description fills in: a building's stun seconds `{s}` and flashbangs `{n}`, a sector's reach
+/// `{r}`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Fill {
+    /// The flashbang's stun, seconds (`[infantry.garrison] flash_time_s`).
+    pub flash_s: f32,
+    /// Flashbangs a squad has a sector (`[infantry.garrison] flashes`).
+    pub flashes: u32,
+    /// The sector's suppression reach, metres (`[ai.doctrine] area_r_m`).
+    pub area_r: f32,
+}
+
+impl Fill {
+    /// The description `d` with the numbers in.
+    pub fn desc(&self, d: &str) -> String {
+        d.replace("{s}", &format!("{}", self.flash_s.round())).replace("{n}", &self.flashes.to_string()).replace("{r}", &format!("{}", self.area_r))
     }
 }
 
@@ -297,39 +334,38 @@ mod desc {
 /// `what` under the mouse: on a transport, "Sali su Jeep (n posti)" or "Scendi dal mezzo"; elsewhere "Sali sul carro"
 /// with seats in the tank's bay (`bay`; on the tank itself "Sali a bordo"), "Sali su" their own transport with seats
 /// free, "Scendi dal mezzo" for riders, "Scendi dal carro" for men in the bay. Numbered from 1.
-pub fn carry_rows(inf: &Infantry, tr: &Transports, what: Under, picked: &[usize], bay: u32) -> Vec<OrderItem> {
+pub fn carry_rows(t: &OrderTable, inf: &Infantry, tr: &Transports, what: Under, picked: &[usize], bay: u32) -> Vec<OrderItem> {
+    let row = |id: &str, x: String, cmd: Command| item(t.row(id), &x, cmd);
     let men = || picked.iter().flat_map(|&s| inf.squads[s].soldiers.iter());
     let afoot = men().any(|m| m.afoot());
     let mut rows = Vec::new();
     if let Under::Transport(id) = what {
-        let Some(t) = tr.by_id(id) else { return rows };
+        let Some(tv) = tr.by_id(id) else { return rows };
         if men().any(|m| m.riding() == Some(id)) {
-            rows.push(row(1, "Scendi dal mezzo", "#4fe3e0", desc::GETOFF, Command::Unload));
+            rows.push(row("get_off", String::new(), Command::Unload));
         } else if afoot || men().any(|m| m.inside()) {
-            rows.push(row(1, format!("Sali su {} ({} posti)", tr.def(t).name, tr.free(inf, id).max(0)), "#4fe3e0", desc::RIDE, Command::Ride(id)));
+            rows.push(row("ride", format!("{} ({} posti)", tr.def(tv).name, tr.free(inf, id).max(0)), Command::Ride(id)));
         }
         return rows;
     }
     if afoot && bay > 0 {
-        let label = if what == Under::Tank { "Sali a bordo" } else { "Sali sul carro" };
-        rows.push(row(1, format!("{label} ({} posti)", transport::bay_free(inf, bay).max(0)), "#e8dcc4", desc::BOARD, Command::Board));
+        rows.push(row("board", transport::bay_free(inf, bay).max(0).to_string(), Command::Board));
     }
     if afoot && let [s] = picked
-        && let Some(t) = tr.of_squad(*s).filter(|t| tr.free(inf, t.d.id) > 0)
+        && let Some(tv) = tr.of_squad(*s).filter(|tv| tr.free(inf, tv.d.id) > 0)
     {
-        rows.push(row(1, format!("Sali su {} ({} posti)", tr.def(t).name, tr.free(inf, t.d.id)), "#4fe3e0", desc::RIDE, Command::Ride(t.d.id)));
+        rows.push(row("ride", format!("{} ({} posti)", tr.def(tv).name, tr.free(inf, tv.d.id)), Command::Ride(tv.d.id)));
     }
     // out of a building, and off a vehicle with it (js quickMenuItems: "Esci e scendi")
     let in_bld = men().any(|m| m.alive() && m.held.is_some());
     let on_veh = men().any(|m| m.riding().is_some());
     if in_bld {
-        let (label, d) = if on_veh { ("Esci e scendi", desc::GETOFF) } else { ("Esci dall'edificio", desc::OUT_BLD) };
-        rows.push(row(1, label, "#4fe3e0", d, Command::Unload));
+        rows.push(row(if on_veh { "leave_and_off" } else { "leave" }, String::new(), Command::Unload));
     } else if on_veh {
-        rows.push(row(1, "Scendi dal mezzo", "#4fe3e0", desc::GETOFF, Command::Unload));
+        rows.push(row("get_off", String::new(), Command::Unload));
     }
     if men().any(|m| m.inside()) {
-        rows.push(row(1, "Scendi dal carro", "#e8dcc4", desc::OUT_TANK, Command::Unload));
+        rows.push(row("out_of_tank", String::new(), Command::Unload));
     }
     renumber(rows)
 }
@@ -342,62 +378,48 @@ pub fn renumber(mut rows: Vec<OrderItem>) -> Vec<OrderItem> {
     rows
 }
 
-/// The rows of the menu held open on a raider, a man of ours or the ground (js `quickMenuItems`, at most four): the
-/// obvious order, the ones that fit what is under the mouse, and last "Ripiega sul carro". `name` gives a raider's
-/// role name.
-pub fn menu_rows(inf: &Infantry, what: Under, at: Vec2, face: Option<f32>, picked: &[usize], name: impl Fn((usize, usize)) -> String) -> Vec<OrderItem> {
-    menu_rows_storm(inf, what, at, face, picked, name, desc::storm(4.0, 2))
+/// The rows of the menu held open on a raider, a man of ours, a building or the ground (js `quickMenuItems`), from the
+/// orders' table `t`: the obvious order, then the table's rows held open on what is there that fit it, in the table's
+/// order ("Ripiega sul carro" last). `name` gives a raider's role name.
+pub fn menu_rows(t: &OrderTable, inf: &Infantry, what: Under, at: Vec2, face: Option<f32>, picked: &[usize], name: impl Fn((usize, usize)) -> String) -> Vec<OrderItem> {
+    menu_rows_fill(t, inf, what, at, face, picked, name, Fill { flash_s: 4.0, flashes: 2, area_r: 12.0 })
 }
 
-/// [`menu_rows`] with the storm's description written from the rules (`flash_time`, `squad_flashes`).
-pub fn menu_rows_storm(inf: &Infantry, what: Under, at: Vec2, face: Option<f32>, picked: &[usize], name: impl Fn((usize, usize)) -> String, storm_desc: String) -> Vec<OrderItem> {
-    let mut rows = Vec::new();
-    match (what, primary(inf, what, at, face, picked)) {
-        (_, Some(cmd @ Command::Post { j, form, .. })) => {
-            rows.push(row(1, format!("Scorta: {}", formation::post_name(j, form)), "#4fe3e0", desc::FOLLOW, cmd));
+/// [`menu_rows`] with the numbers its descriptions fill in.
+#[allow(clippy::too_many_arguments)]
+pub fn menu_rows_fill(t: &OrderTable, inf: &Infantry, what: Under, at: Vec2, face: Option<f32>, picked: &[usize], name: impl Fn((usize, usize)) -> String, fill: Fill) -> Vec<OrderItem> {
+    let detail = |cmd: Command| match (cmd, what) {
+        (Command::Attack(f) | Command::Suppress(f), _) => name(f),
+        (Command::Garrison(..), Under::Building { occ, cap, .. }) => format!("{occ}/{cap}"),
+        (Command::Storm(_), Under::Building { flashes, .. }) if flashes > 0 => format!(" (flashbang {flashes})"),
+        (Command::Escort(f), _) => inf.squads[f].name.clone(),
+        (Command::Post { j, form, .. }, _) => formation::post_name(j, form).to_string(),
+        _ => String::new(),
+    };
+    let first = primary(t, inf, what, at, face, picked);
+    let held = t.rows_on(target(what), Gesture::Hold).filter_map(|r| command(&r.id, inf, what, at, face, picked));
+    let mut cmds: Vec<Command> = Vec::new();
+    for c in first.into_iter().chain(held) {
+        if !cmds.contains(&c) {
+            cmds.push(c);
         }
-        (Under::Building { b, occ, cap, foes, flashes }, _) => {
-            if foes > 0 {
-                let label = if flashes > 0 { format!("Assalta l'edificio (flashbang {flashes})") } else { "Assalta l'edificio".to_owned() };
-                rows.push(OrderItem { key: "1".into(), label, col: hex("#ff8a6a"), desc: storm_desc.clone(), act: OrderAct::Task(Command::Storm(b)) });
-            } else {
-                rows.push(row(1, format!("Entra nell'edificio ({occ}/{cap})"), "#b9f59a", desc::ENTER, Command::Garrison(b, None)));
-            }
-        }
-        (Under::Foe(foe), _) => {
-            let nm = name(foe);
-            rows.push(row(1, format!("Attacca: {nm}"), "#ff8a6a", desc::ATTACK, Command::Attack(foe)));
-            rows.push(row(2, format!("Soppressione su: {nm}"), "#9fd8ff", desc::SUPPRESS, Command::Suppress(foe)));
-        }
-        (_, Some(cmd @ Command::Ground { kind, .. })) => {
-            let (label, col, d) = match (kind, face) {
-                (OrderKind::Assault, _) => ("Assalto fin qui", "#ff8a6a", desc::ASSAULT),
-                (_, Some(_)) => ("Presidia il settore", "#b9f59a", desc::SECTOR),
-                _ => ("Vai qui, al riparo", "#b9f59a", desc::COVER),
-            };
-            rows.push(row(1, label, col, d, cmd));
-            rows.push(row(2, "Imboscata qui", "#9fd8ff", desc::AMBUSH, Command::Ambush { at, face }));
-            if let Under::Friend(f) = what {
-                rows.push(row(3, format!("Scorta: {}", inf.squads[f].name), "#9fe3a0", desc::ESCORT, Command::Escort(f)));
-            }
-        }
-        _ => {}
     }
-    let k = rows.len() + 1;
-    rows.push(row(k, "Ripiega sul carro", "#ff9a7a", desc::RETREAT, Command::Retreat));
-    rows
+    let rows = cmds
+        .into_iter()
+        .map(|c| {
+            let mut it = item(t.row(c.id()), &detail(c), c);
+            it.desc = fill.desc(&it.desc);
+            it
+        })
+        .collect();
+    renumber(rows)
 }
 
-/// The rows of a path's stop (js `menuItems` with append): stop `n` reached plainly, without firing, into cover, or as
-/// an assault.
-pub fn stop_rows(n: usize, at: Vec2, face: Option<f32>) -> Vec<OrderItem> {
-    let stop = |kind, quiet| Command::Ground { kind, at, face, quiet, append: true };
-    vec![
-        row(1, format!("Tappa {n}: vai"), "#e8dcc4", desc::MOVE, stop(OrderKind::Move, false)),
-        row(2, format!("Tappa {n}: vai senza sparare"), "#b8b0a0", desc::NOFIRE, stop(OrderKind::Move, true)),
-        row(3, format!("Tappa {n}: vai al riparo"), "#b9f59a", desc::COVER, stop(OrderKind::Cover, false)),
-        row(4, format!("Tappa {n}: assalto"), "#ff8a6a", desc::ASSAULT, stop(OrderKind::Assault, false)),
-    ]
+/// The rows of a path's stop (js `menuItems` with append), from the orders' table `t`: stop `n` reached plainly,
+/// without firing, into cover, or as an assault (the rows given with Shift).
+pub fn stop_rows(t: &OrderTable, n: usize, at: Vec2, face: Option<f32>) -> Vec<OrderItem> {
+    let rows = t.rows.iter().filter(|r| r.gesture == Gesture::Queue).filter_map(|r| ground_order(&r.id, at, face).map(|c| item(r, &n.to_string(), c))).collect();
+    renumber(rows)
 }
 
 /// Marks a soldier's model: squad, man.
@@ -528,7 +550,7 @@ pub fn squad_input(
                 continue;
             }
             // A post round the tank is "Seguimi" on that post; any other order ends it.
-            follow.set(q, matches!(cmd, Command::Post { .. }));
+            follow.set(q, matches!(cmd, Command::Post { .. } | Command::Follow));
             if let Some(o) = recon.as_mut().and_then(|r| r.on.get_mut(q)) {
                 *o = None;
             }
@@ -583,14 +605,10 @@ pub fn squad_input(
                 }
             }
             Some(ts) if z => {
+                // "Seguimi", through `orders::give` like every order (the recon drops it as the squad's order changes)
                 for &s in &ts {
                     follow.set(s, true);
-                    if let Some(o) = recon.as_mut().and_then(|r| r.on.get_mut(s)) {
-                        *o = None;
-                    }
-                    if let Some(b) = battle.as_mut() {
-                        b.say(&inf.squads[s].name, "Ricevuto, vi seguiamo.");
-                    }
+                    tasks.0.push(TaskRequest { squad: s, cmd: Command::Follow });
                 }
             }
             Some(ts) => {
@@ -658,7 +676,8 @@ pub fn squad_input(
     if held && face.is_none() && real.elapsed_secs() - t0 >= cfg.command.menu_hold_s {
         menu.hold = None;
         // the rows for getting on and off first (phase 6, slice 4), then the rest
-        let carry = carry_rows(&inf, tr, what, &picked, tr.bay);
+        let table = &cfg.infantry.orders;
+        let carry = carry_rows(table, &inf, tr, what, &picked, tr.bay);
         if what != Under::Tank {
             let roles = &cfg.role;
             let name = |(fs, fi): (usize, usize)| {
@@ -666,14 +685,15 @@ pub fn squad_input(
                 roles.get(r).map_or_else(|| "nemico".to_string(), |d| d.name.to_lowercase())
             };
             let gc = &cfg.infantry.garrison;
-            let mut rows = menu_rows_storm(&inf, what, p, None, &picked, name, desc::storm(gc.flash_time_s, gc.flashes));
+            let fill = Fill { flash_s: gc.flash_time_s, flashes: gc.flashes, area_r: cfg.ai.doctrine.area_r_m };
+            let mut rows = menu_rows_fill(table, &inf, what, p, None, &picked, name, fill);
             let last = rows.pop();
             rows.extend(carry);
             rows.extend(last);
             menu.want_items = Some(renumber(rows));
         } else if !carry.is_empty() {
             let ahead = recon.is_some().then(|| run.as_ref().map(|r| r.cat.r("tactics.recon_ahead") as f32)).flatten();
-            menu.want_items = Some(renumber(carry.into_iter().chain(super::ordermenu::tank_items(ahead)).collect()));
+            menu.want_items = Some(renumber(carry.into_iter().chain(super::ordermenu::tank_items(table, ahead)).collect()));
         }
         menu.want = Some(s);
         return;
@@ -686,7 +706,7 @@ pub fn squad_input(
     let tip = view.arrow.take().map(|(_, b)| b);
     if shift {
         let n = picked.iter().map(|&q| inf.squads[q].stops.len() + 2).max().unwrap_or(2);
-        menu.want_items = Some(stop_rows(n, p, face));
+        menu.want_items = Some(stop_rows(&cfg.infantry.orders, n, p, face));
         menu.want = Some(s);
         return;
     }
@@ -695,20 +715,21 @@ pub fn squad_input(
     let gunner = |q: usize| inf.squads[q].soldiers.iter().any(|m| m.alive() && cfg.role.get(m.role).is_some_and(|r| cfg.ai.sup.mg_roles.contains(&r.id)));
     if let (Some(f), Some(tip), Under::Ground) = (face, tip, what)
         && picked.iter().any(|&q| heard(&inf, q) && gunner(q))
-        && let Some(hold) = primary(&inf, what, p, face, &picked)
+        && let Some(hold) = primary(&cfg.infantry.orders, &inf, what, p, face, &picked)
     {
-        menu.want_items = Some(vec![
-            row(1, "Presidia il settore", "#b9f59a", desc::SECTOR, hold),
-            OrderItem { key: "2".into(), label: "Soppressione sul settore".into(), col: hex("#9fd8ff"), desc: desc::area_supp(cfg.ai.doctrine.area_r_m), act: OrderAct::Task(Command::SuppArea { at: p, tip, face: f }) },
-        ]);
+        let t = &cfg.infantry.orders;
+        let fill = Fill { flash_s: 0.0, flashes: 0, area_r: cfg.ai.doctrine.area_r_m };
+        let mut supp = item(t.row("supp_area"), "", Command::SuppArea { at: p, tip, face: f });
+        supp.desc = fill.desc(&supp.desc);
+        menu.want_items = Some(renumber(vec![item(t.row(hold.id()), "", hold), supp]));
         menu.want = Some(s);
         return;
     }
-    match primary(&inf, what, p, face, &picked) {
+    match primary(&cfg.infantry.orders, &inf, what, p, face, &picked) {
         Some(cmd) => {
             for &q in picked.iter().filter(|&&q| heard(&inf, q)) {
                 if super::aids::send(&mut tasks, &mut radio, q, cmd) {
-                    follow.set(q, matches!(cmd, Command::Post { .. }));
+                    follow.set(q, matches!(cmd, Command::Post { .. } | Command::Follow));
                 }
             }
             let kind = match cmd {
@@ -718,23 +739,8 @@ pub fn squad_input(
             view.marker = Some((ground, kind, 0.0));
             view.plan = radio.go.is_some();
         }
-        None if tr.bay > 0 && picked.iter().any(|&q| inf.squads[q].soldiers.iter().any(|m| m.afoot())) => {
-            // On the tank with seats in its bay: climb in (js primaryOrder "Sali a bordo").
-            for &q in picked.iter().filter(|&&q| heard(&inf, q)) {
-                if super::aids::send(&mut tasks, &mut radio, q, Command::Board) {
-                    follow.set(q, false);
-                }
-            }
-        }
-        None => {
-            // On the tank: follow it (js primaryOrder "Seguimi").
-            for &q in &picked {
-                follow.set(q, true);
-                if let Some(b) = battle.as_mut() {
-                    b.say(&inf.squads[q].name, "Ricevuto, vi seguiamo.");
-                }
-            }
-        }
+        // no order of the table fits there
+        None => {}
     }
 }
 
@@ -1156,7 +1162,7 @@ pub fn drive_squad_run(
                     inf.pick(ours.first().copied(), false);
                     let picked = inf.picked();
                     let what = Under::Foe((b, 0));
-                    menu.want_items = Some(menu_rows(&inf, what, foe_at, None, &picked, |_| "predone".into()));
+                    menu.want_items = Some(menu_rows(&cfg.infantry.orders, &inf, what, foe_at, None, &picked, |_| "predone".into()));
                     menu.want = ours.first().copied();
                 }
                 Err(e) => eprintln!("rustline squadra: {e}"),
@@ -1202,7 +1208,7 @@ pub fn drive_squad_run(
             st.focus = tank;
             for s in inf.ours() {
                 follow.set(s, true);
-                crate::systems::formation::set_follow(&mut inf, s, true);
+                tasks.0.push(TaskRequest { squad: s, cmd: Command::Follow });
             }
             vt.unpause();
             st.g0 = vt.elapsed_secs();
@@ -1436,16 +1442,17 @@ mod tests {
 
     #[test]
     fn the_menu_on_a_raider_attacks_suppresses_or_falls_back() {
+        let t = OrderTable::builtin();
         // Arrange: squad 1 picked; the raider of squad 2 at (9.5, 2.5).
         let mut inf = three();
         inf.pick(Some(1), false);
         let picked = inf.picked();
         // Act
         let what = under(&inf, Vec2::new(9.0, 3.0), None, &cmd_cfg(), 2.0, &picked, (&[], Formation::Free));
-        let rows = menu_rows(&inf, what, Vec2::new(9.0, 3.0), None, &picked, |_| "predone".into());
+        let rows = menu_rows(&t, &inf, what, Vec2::new(9.0, 3.0), None, &picked, |_| "predone".into());
         // Assert (js quickMenuItems on an enemy): attack first, the quick click's order too.
         assert_eq!(what, Under::Foe((2, 0)));
-        assert_eq!(primary(&inf, what, Vec2::ZERO, None, &picked), Some(Command::Attack((2, 0))));
+        assert_eq!(primary(&t, &inf, what, Vec2::ZERO, None, &picked), Some(Command::Attack((2, 0))));
         let labels: Vec<&str> = rows.iter().map(|r| r.label.as_str()).collect();
         assert_eq!(labels, ["Attacca: predone", "Soppressione su: predone", "Ripiega sul carro"]);
         assert_eq!(rows.iter().map(|r| r.key.as_str()).collect::<Vec<_>>(), ["1", "2", "3"]);
@@ -1453,6 +1460,7 @@ mod tests {
 
     #[test]
     fn on_the_ground_an_aggressive_squad_assaults_a_dragged_bearing_holds_a_sector_and_a_friend_can_be_escorted() {
+        let t = OrderTable::builtin();
         // Arrange: squad 0 picked, Aggressiva; squad 3's man at (5.5, 2.5) is not picked.
         let mut inf = three();
         inf.pick(Some(0), false);
@@ -1463,21 +1471,22 @@ mod tests {
         let ground = Vec2::new(4.0, 9.0);
         let what = under(&inf, ground, Some(Vec2::new(11.0, 11.0)), &c, 2.0, &picked, (&[], Formation::Free));
         assert_eq!(what, Under::Ground);
-        let rows = menu_rows(&inf, what, ground, None, &picked, |_| String::new());
-        assert_eq!(rows[0].label, "Assalto fin qui");
-        assert_eq!(rows[1].label, "Imboscata qui");
+        let rows = menu_rows(&t, &inf, what, ground, None, &picked, |_| String::new());
+        let labels: Vec<&str> = rows.iter().map(|r| r.label.as_str()).collect();
+        assert_eq!(labels, ["Assalto fin qui", "Vai senza sparare", "Imboscata qui", "Ripiega sul carro"], "the table's rows held open on the ground");
         // A bearing dragged: the sector there, into cover.
         let face = Some(1.0);
-        assert_eq!(primary(&inf, what, ground, face, &picked), Some(Command::Ground { kind: OrderKind::Cover, at: ground, face, quiet: false, append: false }));
+        assert_eq!(primary(&t, &inf, what, ground, face, &picked), Some(Command::Ground { kind: OrderKind::Cover, at: ground, face, quiet: false, append: false }));
         // On squad 3's man: the escort row; on the tank: the tank's own menu.
         let what = under(&inf, Vec2::new(5.5, 2.7), None, &c, 2.0, &picked, (&[], Formation::Free));
         assert_eq!(what, Under::Friend(3));
-        assert!(menu_rows(&inf, what, Vec2::new(5.5, 2.7), None, &picked, |_| String::new()).iter().any(|r| r.act == OrderAct::Task(Command::Escort(3))));
+        assert!(menu_rows(&t, &inf, what, Vec2::new(5.5, 2.7), None, &picked, |_| String::new()).iter().any(|r| r.act == OrderAct::Task(Command::Escort(3))));
         assert_eq!(under(&inf, Vec2::new(11.0, 10.0), Some(Vec2::new(11.0, 11.0)), &c, 2.0, &picked, (&[], Formation::Free)), Under::Tank);
     }
 
     #[test]
     fn a_house_under_the_point_is_entered_or_stormed_and_those_inside_can_come_out() {
+        let t = OrderTable::builtin();
         // Arrange: a 6 x 6 m house at (2, 2) on a 12 m grid, squad 0 picked
         let mut inf = three();
         let c = crate::systems::garrison::GarrisonCfg::js();
@@ -1487,17 +1496,17 @@ mod tests {
         let at = Vec2::new(5.0, 5.0);
         let what = Under::Building { b: 0, occ: 0, cap: 6, foes: 0, flashes: 2 };
         // Act / Assert: a free house is entered, its row says how full it is
-        assert_eq!(primary(&inf, what, at, None, &[0]), Some(Command::Garrison(0, None)));
-        let rows = menu_rows(&inf, what, at, None, &[0], |_| String::new());
+        assert_eq!(primary(&t, &inf, what, at, None, &[0]), Some(Command::Garrison(0, None)));
+        let rows = menu_rows(&t, &inf, what, at, None, &[0], |_| String::new());
         assert_eq!(rows[0].label, "Entra nell'edificio (0/6)");
         assert_eq!(rows.last().map(|r| r.label.as_str()), Some("Ripiega sul carro"));
         // a house the enemy holds is stormed, with the flashbangs left in the row
         let held = Under::Building { b: 0, occ: 1, cap: 6, foes: 1, flashes: 2 };
-        assert_eq!(primary(&inf, held, at, None, &[0]), Some(Command::Storm(0)));
-        assert_eq!(menu_rows(&inf, held, at, None, &[0], |_| String::new())[0].label, "Assalta l'edificio (flashbang 2)");
+        assert_eq!(primary(&t, &inf, held, at, None, &[0]), Some(Command::Storm(0)));
+        assert_eq!(menu_rows(&t, &inf, held, at, None, &[0], |_| String::new())[0].label, "Assalta l'edificio (flashbang 2)");
         // a man inside: "Esci dall'edificio" among the rows for getting out
         inf.squads[0].soldiers[0].held = Some(crate::systems::infantry::Held { b: 0, spot: at, y: 1.0, go: None });
-        let out = carry_rows(&inf, &Transports::default(), Under::Ground, &[0], 0);
+        let out = carry_rows(&t, &inf, &Transports::default(), Under::Ground, &[0], 0);
         assert!(out.iter().any(|r| r.label == "Esci dall'edificio" && r.act == OrderAct::Task(Command::Unload)), "{:?}", out.iter().map(|r| &r.label).collect::<Vec<_>>());
         // the ground under a picked squad on its feet is not a house when no house is there
         assert_eq!(on_building(&inf, &bl, &c, Under::Ground, Vec2::new(11.0, 11.0), &[1]), Under::Ground);
@@ -1505,7 +1514,8 @@ mod tests {
 
     #[test]
     fn a_stop_menu_offers_the_four_ways_to_get_there_each_appended() {
-        let rows = stop_rows(3, Vec2::new(1.0, 2.0), None);
+        let t = OrderTable::builtin();
+        let rows = stop_rows(&t, 3, Vec2::new(1.0, 2.0), None);
         let labels: Vec<&str> = rows.iter().map(|r| r.label.as_str()).collect();
         assert_eq!(labels, ["Tappa 3: vai", "Tappa 3: vai senza sparare", "Tappa 3: vai al riparo", "Tappa 3: assalto"]);
         let quiet: Vec<bool> = rows.iter().map(|r| matches!(r.act, OrderAct::Task(Command::Ground { quiet: true, append: true, .. }))).collect();

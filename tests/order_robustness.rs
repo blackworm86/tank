@@ -110,12 +110,12 @@ mod one_order {
         let mut inf = field();
         // Act: a move with a dragged sector and a stop after it, then an attack, then a plain move elsewhere
         let ground = |at: Vec2, face: Option<f32>, append: bool| Command::Ground { kind: OrderKind::Move, at, face, quiet: true, append };
-        orders::give(&mut inf, 0, ground(Vec2::new(40.0, 20.0), Some(0.5), false), &r, None);
-        orders::give(&mut inf, 0, ground(Vec2::new(40.0, 40.0), None, true), &r, None);
+        orders::give(&mut inf, 0, ground(Vec2::new(40.0, 20.0), Some(0.5), false), &r, &mut orders::Field::tank(None));
+        orders::give(&mut inf, 0, ground(Vec2::new(40.0, 40.0), None, true), &r, &mut orders::Field::tank(None));
         let n0 = inf.squads[0].orders_n;
         assert_eq!(inf.squads[0].stops.len(), 1, "the stop is queued");
         inf.squads[0].bounding = true;
-        orders::give(&mut inf, 0, Command::Attack((1, 0)), &r, None);
+        orders::give(&mut inf, 0, Command::Attack((1, 0)), &r, &mut orders::Field::tank(None));
         // Assert: the attack holds nothing of the move
         let q = &inf.squads[0];
         assert_eq!(q.task, Task::Attack { foe: (1, 0) });
@@ -124,7 +124,7 @@ mod one_order {
         assert!(q.orders_n != n0, "the order count moved on");
         // Act: a move elsewhere
         let c = Vec2::new(30.0, 60.0);
-        orders::give(&mut inf, 0, Command::Ground { kind: OrderKind::Move, at: c, face: None, quiet: false, append: false }, &r, None);
+        orders::give(&mut inf, 0, Command::Ground { kind: OrderKind::Move, at: c, face: None, quiet: false, append: false }, &r, &mut orders::Field::tank(None));
         // Assert: only the last move is left
         let q = &inf.squads[0];
         assert_eq!(q.task, Task::Free);
@@ -140,10 +140,10 @@ mod one_order {
         let cfg = cfg();
         let r = rules(&cfg);
         let mut inf = field();
-        orders::give(&mut inf, 0, Command::Ground { kind: OrderKind::Move, at: Vec2::new(60.0, 20.0), face: None, quiet: false, append: false }, &r, None);
+        orders::give(&mut inf, 0, Command::Ground { kind: OrderKind::Move, at: Vec2::new(60.0, 20.0), face: None, quiet: false, append: false }, &r, &mut orders::Field::tank(None));
         inf.squads[0].soldiers[0].fdest = Some(Vec2::new(61.0, 20.0));
         // Act
-        orders::give(&mut inf, 0, Command::Hold, &r, None);
+        orders::give(&mut inf, 0, Command::Hold, &r, &mut orders::Field::tank(None));
         // Assert: no way, no spot, no march slot left to walk to
         assert!(inf.squads[0].soldiers.iter().all(|m| m.path.is_empty() && m.dest.is_none() && m.fdest.is_none()));
         assert!(inf.squads[0].order.is_none());
@@ -155,7 +155,7 @@ mod one_order {
         let cfg = cfg();
         let r = rules(&cfg);
         let mut inf = field();
-        orders::give(&mut inf, 0, Command::Ground { kind: OrderKind::Assault, at: Vec2::new(60.0, 60.0), face: None, quiet: false, append: false }, &r, None);
+        orders::give(&mut inf, 0, Command::Ground { kind: OrderKind::Assault, at: Vec2::new(60.0, 60.0), face: None, quiet: false, append: false }, &r, &mut orders::Field::tank(None));
         inf.squads[0].bounding = true;
         // Act
         formation::set_follow(&mut inf, 0, true);

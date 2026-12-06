@@ -328,7 +328,21 @@ impl GameConfig {
         let text = fs::read_to_string(path).map_err(|source| ConfigError::Read { path: path.to_path_buf(), source })?;
         let dir = Self::data_dir(&text, path)?;
         let content = crate::content::data::load(&dir).map_err(|r| ConfigError::Data { message: r.to_string() })?.0;
-        Self::from_toml_str(&text, &path.display().to_string(), &content)
+        Self::from_toml_str(&text, &path.display().to_string(), &content)?.with_orders(path)
+    }
+
+    /// The orders' table read from config/orders.toml beside the values file at `path` (design/orders.md): its roles
+    /// checked against `[[role]]`. With no such file, the shipped table.
+    pub fn with_orders(mut self, path: &Path) -> Result<Self, ConfigError> {
+        let file = path.with_file_name("orders.toml");
+        if !file.exists() {
+            return Ok(self);
+        }
+        let text = fs::read_to_string(&file).map_err(|source| ConfigError::Read { path: file.clone(), source })?;
+        let roles: Vec<&str> = self.role.iter().map(|r| r.id.as_str()).collect();
+        self.infantry.orders = crate::systems::order_table::OrderTable::parse(&text, &roles)
+            .map_err(|message| ConfigError::Parse { origin: file.display().to_string(), message })?;
+        Ok(self)
     }
 
     /// The data folder the values file at `path` names (`[data] dir`, from the game's folder).

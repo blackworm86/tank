@@ -1429,7 +1429,7 @@ pub fn auto_garrison(
         let hb = &bl.list[b];
         let on_wall = Vec2::new((hb.x0 + hb.w) as f32 + 0.01, hb.centre().y);
         let what = on_building(inf, &bl, &cfg.infantry.garrison, Under::Ground, on_wall, &picked);
-        let cmd = primary(inf, what, on_wall, None, &picked);
+        let cmd = primary(&cfg.infantry.orders, inf, what, on_wall, None, &picked);
         println!("rustline campagna: prova presidio, edificio {b} a {:.0} m (porta {:.0} {:.0}, {} piani, posti {}): sotto il puntatore {what:?}, ordine {cmd:?}", bl.list[b].out.distance(at), bl.list[b].door.x, bl.list[b].door.y, (bl.list[b].h / 3.0).round(), bl.list[b].cap);
         // the tank beside the house, so the camera that follows it frames the house
         let off = (bl.list[b].out - bl.list[b].centre()).normalize_or(Vec2::Y);
@@ -1539,6 +1539,60 @@ pub fn auto_numbers(
             println!("rustline campagna: screenshot {}", path.display());
             say(inf, "nella pausa");
             st.0 = 9;
+        }
+        _ => {}
+    }
+}
+
+/// The automatic look at the orders' table (`--campaign` with `RUSTLINE_AUTO_TABLE` set; design/orders.md step a):
+/// once the sector is in play, the pause, our first squad picked and the menu held open on the ground 12 m off it,
+/// its rows built from config/orders.toml (squad_view.rs `menu_rows_fill`); a photo (`ordini-tabella.png`) and the
+/// rows printed.
+pub fn auto_table(
+    mut commands: Commands,
+    real: Res<Time<Real>>,
+    run: Res<CampaignRun>,
+    play: Res<SectorPlay>,
+    cfg: Res<GameConfig>,
+    mut inf: Option<ResMut<Infantry>>,
+    mut menu: ResMut<crate::presentation::ordermenu::OrderMenu>,
+    mut vt: ResMut<Time<Virtual>>,
+    mut st: Local<(u8, f32)>,
+) {
+    use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+
+    use crate::presentation::squad_view::{Fill, Under, menu_rows_fill};
+    let Some(dir) = run.auto.clone() else { return };
+    if std::env::var_os("RUSTLINE_AUTO_TABLE").is_none() || !play.ready || run.screen != ScreenMode::Shut || st.0 == 9 {
+        return;
+    }
+    let Some(inf) = inf.as_deref_mut() else { return };
+    let now = real.elapsed_secs();
+    match st.0 {
+        0 if now > 3.0 => {
+            let Some(&s) = inf.ours().first() else { return };
+            vt.pause();
+            inf.pick(Some(s), false);
+            let at = inf.squads[s].soldiers.iter().find(|m| m.alive()).map_or(Vec2::ZERO, |m| m.pos) + Vec2::new(10.0, 7.0);
+            let gc = &cfg.infantry.garrison;
+            let fill = Fill { flash_s: gc.flash_time_s, flashes: gc.flashes, area_r: cfg.ai.doctrine.area_r_m };
+            let picked = inf.picked();
+            menu.want_items = Some(menu_rows_fill(&cfg.infantry.orders, inf, Under::Ground, at, None, &picked, |_| String::new(), fill));
+            menu.want = Some(s);
+            (st.0, st.1) = (1, now);
+        }
+        1 if now - st.1 > 1.0 => {
+            if let Some(m) = menu.open.as_mut() {
+                m.sel = Some(0);
+            }
+            if now - st.1 > 1.5 {
+                let path = dir.join("ordini-tabella.png");
+                commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path.clone()));
+                println!("rustline campagna: screenshot {}", path.display());
+                let rows: Vec<String> = menu.open.as_ref().map(|m| m.items.iter().map(|i| format!("{} {}", i.key, i.label)).collect()).unwrap_or_default();
+                println!("rustline campagna: menu dalla tabella degli ordini: [{}]", rows.join(", "));
+                st.0 = 9;
+            }
         }
         _ => {}
     }

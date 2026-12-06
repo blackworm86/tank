@@ -20,6 +20,7 @@ pub mod infantry;
 pub mod mission;
 pub mod obstacles;
 pub mod orders;
+pub mod order_table;
 pub mod pathing;
 pub mod physics;
 pub mod tank;

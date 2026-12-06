@@ -83,7 +83,7 @@ fn play(cfg: &GameConfig, inf: &mut Infantry, b: &mut Battle, tank: &Tank, secs:
 }
 
 fn give(cfg: &GameConfig, inf: &mut Infantry, tank: &Tank, cmd: Command) -> Option<String> {
-    orders::give(inf, 0, cmd, &rules(cfg), Some((tank.pos, tank.heading, cfg.tank.half_length_m)))
+    orders::give(inf, 0, cmd, &rules(cfg), &mut orders::Field::tank(Some((tank.pos, tank.heading, cfg.tank.half_length_m))))
 }
 
 #[test]
@@ -294,7 +294,7 @@ fn a_squad_we_escort_has_no_card_no_pick_and_takes_no_orders() {
     assert!(inf.picked().is_empty(), "the refugees cannot be picked");
     // Act + Assert: an order to them is not taken.
     let r = rules(&cfg);
-    let said = orders::give(&mut inf, ward, Command::Ground { kind: OrderKind::Move, at: Vec2::new(80.0, 80.0), face: None, quiet: false, append: false }, &r, Some((tank.pos, tank.heading, cfg.tank.half_length_m)));
+    let said = orders::give(&mut inf, ward, Command::Ground { kind: OrderKind::Move, at: Vec2::new(80.0, 80.0), face: None, quiet: false, append: false }, &r, &mut orders::Field::tank(Some((tank.pos, tank.heading, cfg.tank.half_length_m))));
     assert_eq!(said, None, "no answer: no order");
     assert!(inf.squads[ward].order.is_none(), "no order set");
 }
