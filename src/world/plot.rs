@@ -205,6 +205,14 @@ pub struct BuildCfg {
     pub lot_m: f64,
     /// ... of `lot_gap` metres, where nothing is built.
     pub lot_gap: f64,
+    /// Phase 8 (T7): a lot is in the built zone when a road passes within this many metres of it ...
+    pub lot_zone_m: f64,
+    /// ... no road within this many metres (no lot on a road) ...
+    pub lot_road_m: f64,
+    /// ... no water within this many metres (no lot on a bank) ...
+    pub lot_bank_m: f64,
+    /// ... and none within this many metres of a crossing's straight run before a bridge or a ford.
+    pub lot_run_m: f64,
     /// 9d: the map's share under woods, the trees a cell in a wood, the lone trees a cell elsewhere.
     pub forest_amount: f64,
     /// See `forest_amount`.
@@ -728,6 +736,63 @@ impl<'a> Plot<'a> {
         }
     }
 
+    /// Phase 8 (T7): the strips between the taken lots are feathered ground, never a straight incised line: the ground
+    /// in a strip (and a metre into the lots' edges) is eased toward its neighbours' mean over 5 x 5 m, by a share a
+    /// slow noise swells and shrinks, three times. What stands and the metre round it, the roads, the water and the
+    /// fields are left as they are.
+    pub fn feather_strips(&mut self) {
+        let Some(lots) = self.lots.as_ref() else { return };
+        if lots.taken.is_empty() {
+            return;
+        }
+        let n = self.n;
+        let reach = lots.gap + 1;
+        let mut strip = vec![false; (n * n) as usize];
+        for r in &lots.taken {
+            for z in (r[1] - reach).max(1)..(r[3] + reach).min(n - 1) {
+                for x in (r[0] - reach).max(1)..(r[2] + reach).min(n - 1) {
+                    let inner = x >= r[0] + 1 && z >= r[1] + 1 && x < r[2] - 1 && z < r[3] - 1;
+                    if !inner {
+                        strip[(x + n * z) as usize] = true;
+                    }
+                }
+            }
+        }
+        // a strip cell inside another lot's interior is that lot's yard, not a strip
+        for r in &lots.taken {
+            for z in (r[1] + 1).max(0)..(r[3] - 1).min(n) {
+                for x in (r[0] + 1).max(0)..(r[2] - 1).min(n) {
+                    strip[(x + n * z) as usize] = false;
+                }
+            }
+        }
+        let fixed = |p: &Self, x: i32, z: i32| {
+            let i = p.idx(x, z);
+            if p.road[i] != 0 || p.sown[i] != 0 || p.land.wt[i] >= 0.0 {
+                return true;
+            }
+            (-1..=1).any(|dz| (-1..=1).any(|dx| p.in_map(x + dx, z + dz) && { let j = p.idx(x + dx, z + dz); p.bld[j] || p.stand[j] }))
+        };
+        let cells: Vec<(i32, i32)> = (1..n - 1).flat_map(|z| (1..n - 1).map(move |x| (x, z))).filter(|&(x, z)| strip[(x + n * z) as usize] && !fixed(self, x, z)).collect();
+        for _ in 0..3 {
+            let hf = self.land.hf.clone();
+            for &(x, z) in &cells {
+                let (mut s, mut k) = (0.0f32, 0.0f32);
+                for dz in -2..=2 {
+                    for dx in -2..=2 {
+                        if self.in_map(x + dx, z + dz) {
+                            s += hf[self.idx(x + dx, z + dz)];
+                            k += 1.0;
+                        }
+                    }
+                }
+                let t = 0.35 + 0.5 * super::noise::vnoise(f64::from(x) / 6.0, f64::from(z) / 6.0, 4111) as f32;
+                let i = self.idx(x, z);
+                self.land.hf[i] += (s / k - hf[i]) * t;
+            }
+        }
+    }
+
     /// Marks a box (plus margin) as kept (js `keepArea`).
     pub fn keep_area(&mut self, x0: i32, z0: i32, w: i32, d: i32, m: i32) {
         for z in z0 - m..z0 + d + m {
@@ -852,11 +917,13 @@ impl<'a> Plot<'a> {
     /// Phase 2: [`Self::find_area`] on the lots: the block's size (its footprint and margin, or `reserve`) decides how
     /// many lots it takes, the areas are drawn inside free groups of that many (near the point, with `near`), and the
     /// group of the area chosen is taken. None when no free group holds a good area, or the block is larger than two
-    /// lots a side.
+    /// lots a side. Phase 8 (T7): a block is a catalogue piece, a square of one lot or four (24 or 48 m with their
+    /// strips); the footprint decides it, the margin kept where the lot has room, the strips round it free anyway.
     fn find_in_lots(&mut self, w: i32, d: i32, o: Find) -> Option<Area> {
         let lots = self.lots.as_ref()?;
-        let (bw, bd) = o.reserve.unwrap_or((w + 2 * o.margin, d + 2 * o.margin));
-        let (si, sj) = (lots.span(bw.max(w))?, lots.span(bd.max(d))?);
+        let (bw, bd) = o.reserve.unwrap_or((w, d));
+        let s = lots.span(bw.max(w))?.max(lots.span(bd.max(d))?);
+        let (si, sj) = (s, s);
         let mut groups = lots.groups(si, sj);
         if let Some((cx, cz, r)) = o.near {
             groups.retain(|&(i, j)| {

@@ -1050,7 +1050,7 @@ pub fn village(p: &mut Plot) -> bool {
     // phase 2: the village takes a square of four lots, its square in their middle and its houses inside them
     let reserve = p.lots.as_ref().map(|l| (2 * l.pitch - l.gap, 2 * l.pitch - l.gap));
     let Some(c) = p.find_area(12, 12, Find { flat: 3, margin: 3, tries: 160, score: Score::Village, reserve, ..Default::default() }) else {
-        return false;
+        return reserve.is_some() && village_lots(p);
     };
     p.block = p.last_lot;
     let built = village_round(p, c);
@@ -1058,8 +1058,99 @@ pub fn village(p: &mut Plot) -> bool {
     built
 }
 
+/// Phase 8 (T7): where no square of four free lots is left in the built zones, a village of single lots, each a piece
+/// of the catalogue: its square on one lot, a house on each free lot round it (the eight that share a strip or a
+/// corner with it), its door to the square.
+fn village_lots(p: &mut Plot) -> bool {
+    let Some(c) = p.find_area(12, 12, Find { flat: 3, margin: 3, tries: 160, score: Score::Village, ..Default::default() }) else {
+        return false;
+    };
+    let Some(sq) = p.last_lot else { return false };
+    p.block = Some(sq);
+    let (cx, cz, lived, pm) = village_square(p, c);
+    p.block = None;
+    let Some(l) = p.lots.as_ref() else { return true };
+    let (i0, j0) = ((sq[0] - l.ox).div_euclid(l.pitch), (sq[1] - l.oz).div_euclid(l.pitch));
+    let mut round: Vec<(i32, i32)> = (-1..=1).flat_map(|dj| (-1..=1).map(move |di| (i0 + di, j0 + dj))).filter(|&(i, j)| (i, j) != (i0, j0)).collect();
+    // the order the lots are tried in, drawn
+    for k in (1..round.len()).rev() {
+        let s = ((p.r() * (k + 1) as f64) as usize).min(k);
+        round.swap(k, s);
+    }
+    for (i, j) in round {
+        let Some(q) = p.lots.as_ref().filter(|l| l.free(i, j, 1, 1)).map(|l| l.rect(i, j, 1, 1)) else { continue };
+        let w = 5 + (p.r() * 3.0).floor() as i32;
+        let d = 5 + (p.r() * 2.0).floor() as i32;
+        // the house in its lot's middle, pulled toward the square as far as its plot lets it
+        let (mx, mz) = ((q[0] + q[2]) / 2, (q[1] + q[3]) / 2);
+        let room = |lo: i32, hi: i32, s: i32| (lo + pm + 1, hi - pm - 1 - s);
+        let ((x0, x1), (z0, z1)) = (room(q[0], q[2], w), room(q[1], q[3], d));
+        if x1 < x0 || z1 < z0 {
+            continue;
+        }
+        let hx = (mx - w / 2 + (cx - mx).signum() * 3).clamp(x0, x1);
+        let hz = (mz - d / 2 + (cz - mz).signum() * 3).clamp(z0, z1);
+        p.block = Some(q);
+        let ok = p.area_ok(hx, hz, w, d, 1 + pm, 3, 2);
+        if ok {
+            village_house(p, hx, hz, w, d, (cx, cz), lived, pm);
+            if let Some(l) = p.lots.as_mut() {
+                l.take(i, j, 1, 1);
+            }
+        }
+        p.block = None;
+    }
+    true
+}
+
 /// The village round its square at `c`: the church or the well, then its houses.
 fn village_round(p: &mut Plot, c: Area) -> bool {
+    let (cx, cz, lived, pm) = village_square(p, c);
+    let mut n = 0;
+    for _ in 0..40 {
+        if n >= 7 {
+            break;
+        }
+        let a = p.r() * 6.283;
+        let rr = 13.0 + f64::from(pm) + p.r() * 6.0;
+        let w = 5 + (p.r() * 3.0).floor() as i32;
+        let d = 5 + (p.r() * 2.0).floor() as i32;
+        let hx = jround(f64::from(cx) + a.cos() * rr - f64::from(w) / 2.0);
+        let hz = jround(f64::from(cz) + a.sin() * rr - f64::from(d) / 2.0);
+        if hx < 5 + pm || hz < 5 + pm || hx + w > p.n - 5 - pm || hz + d > p.n - 5 - pm || !p.area_ok(hx, hz, w, d, 1 + pm, 3, 2) {
+            continue;
+        }
+        village_house(p, hx, hz, w, d, (cx, cz), lived, pm);
+        n += 1;
+    }
+    true
+}
+
+/// A village's house at (`hx`, `hz`), `w` x `d`, its door to the square's middle `sq`, on its plot of `pm` metres.
+#[allow(clippy::too_many_arguments)]
+fn village_house(p: &mut Plot, hx: i32, hz: i32, w: i32, d: i32, sq: (i32, i32), lived: Option<Lived>, pm: i32) {
+    let (cx, cz) = sq;
+    let face = [f64::from(cx) - (f64::from(hx) + f64::from(w) / 2.0), f64::from(cz) - (f64::from(hz) + f64::from(d) / 2.0)];
+    let ag = p.area_g(hx, hz, w, d);
+    p.on_area(Some(Area { x: hx, z: hz, g: ag }), w, d, |p, x, z, gg| {
+        let wall = [fm::PLAST, fm::BRICK, fm::PLAST, fm::ADOBE][(p.r() * 4.0).floor() as usize];
+        let roof = if p.r() < 0.8 { Roof::Gable } else { Roof::Flat };
+        let roof_t = if p.r() < 0.75 { fm::TILE } else { fm::METAL };
+        let chimney = p.r() < 0.5;
+        let floors = if p.r() < 0.3 { 2 } else { 1 };
+        let shape = if p.r() < 0.3 { Shape::L } else { Shape::Rect };
+        let o = House { name: "casa", lived, wall, corner: Some(fm::BRICK), roof, roof_t: Some(roof_t), chimney, floors, shape, face, ..Default::default() };
+        house::build(p, x, z, w, d, gg, &o);
+    });
+    if pm > 0 {
+        let wall = p.r() < 0.5;
+        plot_ring(p, hx - pm - 1, hz - pm - 1, w + 2 * pm + 2, d + 2 * pm + 2, face, wall);
+    }
+}
+
+/// A village's square at `c`, paved, with its church and bell tower or its well; returns its middle, whether its
+/// houses are lived in, and their plots' margin.
+fn village_square(p: &mut Plot, c: Area) -> (i32, i32, Option<Lived>, i32) {
     let (cx, cz) = (c.x + 6, c.z + 6);
     p.level_ground(c.x, c.z, 12, 12, c.g, 1);
     for dz in 0..12 {
@@ -1078,41 +1169,8 @@ fn village_round(p: &mut Plot, c: Area) -> bool {
         well.anchor[1] = c.g;
         p.props.push(well);
     }
-    let mut n = 0;
     let lived = if p.r() < p.cfg.village_lived { Some(Lived::Folk) } else { None };
-    let pm = jround(p.cfg.plot_margin);
-    for _ in 0..40 {
-        if n >= 7 {
-            break;
-        }
-        let a = p.r() * 6.283;
-        let rr = 13.0 + f64::from(pm) + p.r() * 6.0;
-        let w = 5 + (p.r() * 3.0).floor() as i32;
-        let d = 5 + (p.r() * 2.0).floor() as i32;
-        let hx = jround(f64::from(cx) + a.cos() * rr - f64::from(w) / 2.0);
-        let hz = jround(f64::from(cz) + a.sin() * rr - f64::from(d) / 2.0);
-        if hx < 5 + pm || hz < 5 + pm || hx + w > p.n - 5 - pm || hz + d > p.n - 5 - pm || !p.area_ok(hx, hz, w, d, 1 + pm, 3, 2) {
-            continue;
-        }
-        let face = [f64::from(cx) - (f64::from(hx) + f64::from(w) / 2.0), f64::from(cz) - (f64::from(hz) + f64::from(d) / 2.0)];
-        let ag = p.area_g(hx, hz, w, d);
-        p.on_area(Some(Area { x: hx, z: hz, g: ag }), w, d, |p, x, z, gg| {
-            let wall = [fm::PLAST, fm::BRICK, fm::PLAST, fm::ADOBE][(p.r() * 4.0).floor() as usize];
-            let roof = if p.r() < 0.8 { Roof::Gable } else { Roof::Flat };
-            let roof_t = if p.r() < 0.75 { fm::TILE } else { fm::METAL };
-            let chimney = p.r() < 0.5;
-            let floors = if p.r() < 0.3 { 2 } else { 1 };
-            let shape = if p.r() < 0.3 { Shape::L } else { Shape::Rect };
-            let o = House { name: "casa", lived, wall, corner: Some(fm::BRICK), roof, roof_t: Some(roof_t), chimney, floors, shape, face, ..Default::default() };
-            house::build(p, x, z, w, d, gg, &o);
-        });
-        if pm > 0 {
-            let wall = p.r() < 0.5;
-            plot_ring(p, hx - pm - 1, hz - pm - 1, w + 2 * pm + 2, d + 2 * pm + 2, face, wall);
-        }
-        n += 1;
-    }
-    true
+    (cx, cz, lived, jround(p.cfg.plot_margin))
 }
 
 /// The ruined city (B1): a street grid over a district of the map; each lot 20 × 12 m ringed by a sidewalk, between
@@ -1446,8 +1504,14 @@ pub fn build_layout(p: &mut Plot, sc: Scatter) -> Made {
         made.stations += u32::from(p.on_area(a, 9, 10, petrol_station));
     }
     for _ in 0..sc.ruins {
-        // phase 2: a ruin stands inside a lot, off the strips (its house is up to 7 m and its structure a metre more)
-        if let Some((x, z, h)) = (0..8).find_map(|_| free_spot(p, 18.0, 2).filter(|&(x, z, _)| p.in_lot(x - 1, z - 1, 9, 9))) {
+        // phase 8 (T7): a ruin is a catalogue piece and takes its own lot in a built zone (its house is up to 7 m and its
+        // structure a metre more); in the city, a free spot
+        let spot = if p.lots.is_some() {
+            p.find_area(9, 9, Find { flat: 2, margin: 1, road: 2, ..Default::default() }).map(|a| (a.x + 1, a.z + 1, p.col_top(a.x + 1, a.z + 1)))
+        } else {
+            (0..8).find_map(|_| free_spot(p, 18.0, 2))
+        };
+        if let Some((x, z, h)) = spot {
             build_ruin(p, x, z, h);
             made.ruins += 1;
         }
@@ -1455,6 +1519,8 @@ pub fn build_layout(p: &mut Plot, sc: Scatter) -> Made {
     if p.r() < p.cfg.industry_p {
         made.industry += u32::from(industrial_zone(p));
     }
+    // phase 8 (T7): the strips between the blocks feathered, before the poles, the rocks and the wrecks stand on them
+    p.feather_strips();
     made.pylons = power_line(p);
     made.traps = trap_clusters(p);
     if matches!(sc.layout, "rural" | "villages") {

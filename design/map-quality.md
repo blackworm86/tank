@@ -1148,6 +1148,78 @@ Restano aperti:
   di 257 m per la stessa ragione.
 - Lo sbarramento dei predoni e la sbarra del pedaggio stanno sulla strada di proposito: T11 non li conta come oggetti.
 
+## Regole del territorio v3, fase 8: i lotti (6 dicembre 2026)
+
+T7. Le decisioni del coordinatore: lotti solo dentro le zone costruite; fasce di 4-6 m di terreno sfumato fra un lotto
+e l'altro, mai incise come linee dritte; ogni lotto un pezzo pronto del catalogo, taglie 24 e 48 m; nessun lotto sulle
+strade, sui loro tratti diritti davanti ai ponti e ai guadi, né sulle rive. Gli sbarramenti e la sbarra del pedaggio
+restano sulla strada.
+
+1. **Zone costruite** (`layout::close_lots`, `Lots::close`). Dopo le piazzole dei luoghi, un lotto si chiude se:
+   - nessuna strada passa entro `lot_zone_m` (40 m, due file di lotti lungo la strada);
+   - una strada passa entro `lot_road_m` (2 m) dal suo interno;
+   - l'acqua sta entro `lot_bank_m` (6 m, la riva di T3);
+   - sta entro `lot_run_m` (8 m) dal tratto diritto di un attraversamento, ponte o guado.
+
+   La griglia si sposta a passi di 4 m dove lascia più lotti aperti, e ogni quadrato di quattro vale tre (`Lots::shifted`).
+   Le distanze sono quelle di `settle_maps`, a passi di 4 vicini.
+2. **Fasce di 5 m** (`lot_gap` da 2 a 5). L'interno di un lotto è 19 m, quello di un quadrato di quattro 43 m.
+   `Plot::feather_strips` sfuma il terreno delle fasce, e un metro dentro il bordo dei lotti. Lo porta verso la media
+   5 x 5 m dei vicini, per una quota che un rumore lento fa variare da 0,35 a 0,85, tre volte. Non tocca quello che sta
+   in piedi e il metro intorno, le strade, l'acqua e i campi. La sfumatura viene prima dei pali, delle rocce e dei
+   relitti, che ci stanno sopra.
+3. **Pezzi del catalogo.** Un blocco è un quadrato di uno o quattro lotti (24 o 48 m con le fasce), mai due in fila.
+   Lo decide l'impronta, non più il margine, perché le fasce intorno sono comunque libere. Così:
+   - una fattoria di 18 x 16 sta in un lotto;
+   - la zona industriale di 28 x 22 sta in quattro.
+
+   Anche le rovine isolate ora prendono un lotto tutto loro, con `find_area` 9 x 9. Prima stavano dentro un lotto
+   senza prenderlo. In città la griglia resta quella di `city_grid`.
+4. **Villaggi di lotti singoli.** Nelle zone costruite un quadrato libero di quattro lotti è raro: su 12 mappe di
+   villaggi ne restava uno su due, e la mappa di prova 1955 non aveva più un villaggio. Dove manca, il villaggio si fa
+   di lotti singoli:
+   - la piazza su un lotto;
+   - una casa su ciascuno degli otto lotti intorno che è libero, con il suo recinto, tirata di 3 m verso la piazza e
+     con la porta rivolta a lei.
+
+   Dove il quadrato di quattro c'è, il villaggio resta quello di prima.
+5. **Rami nei luoghi grandi.** In s3 il ramo a uncino sotto l'anello finiva in un angolo vuoto della piazzola
+   dell'avamposto, a 13,5 m dalla prima casa. Le case dell'avamposto stanno negli angoli della piazzola, e quella in
+   cui arriva una strada viene lasciata fuori. Ora un ramo entra in un luogo grande a metà del lato, entro 1 m
+   (`YARD_SIDE_M`), fra le case d'angolo, e si ferma a 5,5 m da loro. I campi restano come prima.
+6. **Parallela di s1.** Le strade si posano prima dei lotti, quindi i lotti non cambiano gli accessi. Il ramo a sud
+   del ponte resta dov'era: il tratto diritto del ponte e la sua testa sono chiusi agli incroci, e il ramo va a
+   incontrare il tronco più a sud. Per T11 resta sotto la soglia delle parallele (meno di 15 m per più di 30 m).
+7. **Righe T11 nuove** (`checks::lots`):
+   - edifici fuori dalle zone costruite: un edificio fuori dai lotti presi da ogni blocco. Non conta quelli sulla
+     piazzola di un luogo né il bunker di un posto di blocco entro 16 m dalla sua sbarra, che è un'opera della strada;
+   - lotti che toccano una strada (entro un metro) o un altro lotto;
+   - fasce sotto i 4 m (`strip_min_m`) fra due lotti affacciati.
+
+T11 su 50 semi, da 0bb92ac a dopo la fase 8 (media, e il massimo dove conta):
+
+| Verifica | 0bb92ac | Ora |
+|---|---|---|
+| edifici fuori dalle zone costruite | (nuova) | 0 |
+| lotti che toccano una strada o un altro lotto | (nuova) | 0 |
+| fasce sotto i 4 m | (nuova) | 0 (la più stretta 5 m) |
+| edifici abitabili | 27,08 (mediana 20) | 23,54 (mediana 13) |
+| edifici a più piani | 17,94 | 16,88 |
+| via con copertura a una mossa (quota) | 0,35 | 0,35 |
+| celle scafo nascosto, light | 271,7 | 278,8 |
+| pendii naturali col bordo rettilineo (quota) | 0,10 | 0,11 |
+| coppie di strade parallele | 2 mappe (1028, 1049) | 2 mappe (le stesse) |
+| tronco fallito | 3 mappe (canali) | 3 mappe (le stesse) |
+| tempo di generazione (ms) | 250 | 248 |
+
+Restano aperti:
+- Gli edifici calano di circa un settimo, soprattutto le fattorie delle mappe rurali. Circa metà dei lotti si chiude, e
+  le cause più frequenti sono le rive e le strade che li attraversano. Il calo è il prezzo di «solo nelle zone
+  costruite». Se serve più abitato, la leva è `lot_zone_m` oppure lotti tagliati dalla strada (il «vecchio blocco
+  diviso dal suo scheletro» di T7).
+- Le varianti generate di ogni pezzo del catalogo (casa, fattoria, officina, rovina) sono quelle che i generatori
+  già fanno. Un catalogo dichiarato in dati resta per la fase degli edifici.
+
 ## Dettaglio per seme (valori di partenza)
 
 | Seme | Mappa | Lato | Piedi | Scafo | Via m | Cop. via | Disg. | Strozz. m | Morto | Alti/vedono | Scafo nasc. | Accessi | Edifici | ms | Sospesi |

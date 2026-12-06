@@ -92,6 +92,8 @@ pub struct QualityCfg {
     pub touch_m: f32,
     /// T5: a junction this near the water, metres, stands in it (a crossing's straight run past the banks).
     pub junction_water_m: f32,
+    /// T7: a strip between two lots narrower than this, metres, is too narrow (the strips are 4-6 m).
+    pub strip_min_m: f64,
     /// The roads' grades are measured over this many metres of road.
     pub grade_base_m: f32,
     /// Above this the stretches are to be short (T4).
@@ -1213,6 +1215,9 @@ pub fn report(qs: &[Quality]) -> String {
     row("T5", "incroci entro un modulo dalla testa di un ponte", &|q| q.checks.head_junctions as f64);
     row("T5", "incroci in acqua o entro un modulo dalle sponde", &|q| q.checks.water_junctions as f64);
     row("T5", "guadi obliqui oltre 22,5°", &|q| q.checks.fords_skew as f64);
+    row("T7", "edifici fuori dalle zone costruite", &|q| q.checks.buildings_off_lots as f64);
+    row("T7", "lotti che toccano una strada o un altro lotto", &|q| q.checks.lots_touching as f64);
+    row("T7", "fasce sotto i 4 m", &|q| q.checks.strips_narrow as f64);
     row("P4", "spalle di ponte senza un modulo diritto oltre", &|q| q.checks.head_bent as f64);
     row("T5", "capi di strada laterali a un guado", &|q| q.checks.ford_side_ends as f64);
     row("T3", "celle di riva naturale", &|q| q.checks.bank_cells as f64);

@@ -220,7 +220,11 @@ bridge_down = 0.4  # P6: a span with less than this share of its voxels left is 
 # map redesign, phase 2 (src/world/lots.rs): XCOM 2's lots, the land outside the city cut into blocks with strips between
 lots_on = 1  # 1: farms, villages, settlements, huts and yards each take one lot, two or four; 0: anywhere, as the JS
 lot_m = 24  # a lot's side with its strip (m): blocks of 24, 24 x 48 and 48 x 48 m (XCOM 2's 16, 16 x 32 and 32 x 32 tiles)
-lot_gap = 2  # the strip between two lots (m) where nothing is built; to be set by playtest
+lot_gap = 5  # T7: the strip between two lots (m) where nothing is built, 4-6 m of feathered ground the tank passes on
+lot_zone_m = 40  # T7: lots only in the built zones, a road within this many metres of the lot (two rows of lots beside it)
+lot_road_m = 2  # T7: no lot on a road: none with a road cell within this many metres of its interior
+lot_bank_m = 6  # T7: no lot on a bank: none with water within this many metres of its interior
+lot_run_m = 8  # T7: no lot on a crossing's straight run: none within this many metres of the run's axis before a bridge or a ford
 bridge_edge = 0.5  # P3: the edge each side (the edge log, the parapet, the truss's chord), never narrower (m)
 bridge_clear_wood = 1.5  # P5: the deck over the water (m): wood ...
 bridge_clear_conc = 3  # ... concrete ...
