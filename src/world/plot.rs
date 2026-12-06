@@ -111,10 +111,14 @@ pub struct BuildCfg {
     pub road_diag_main: f64,
     /// ... and the ground's grade at this share of a lesser road's: it keeps straight, in cuttings and on embankments ...
     pub road_slope_main_k: f64,
-    /// ... whose scarps are planes rising this many metres a metre.
+    /// ... whose scarps are planes rising this many metres a metre ...
     pub road_scarp: f64,
+    /// ... and a retaining wall instead where the land lies more than this many metres above or below it.
+    pub road_wall_m: f64,
     /// ... and its turns are arcs of this radius, metres (smaller where its straights leave no room) ...
     pub road_arc_main: f64,
+    /// ... its corners merged into one straight where its way strays from it by no more than this, metres ...
+    pub road_jog_m: f64,
     /// ... a secondary road's bends no tighter than about this radius where its way lets them ...
     pub road_arc_road: f64,
     /// ... and a track's.
@@ -560,13 +564,25 @@ pub struct Wire {
     pub sag: f64,
 }
 
+/// A paved top's surface (T4, road revision, director 6 December 2026): the streets of a city and of a village are
+/// asphalt, never earth; a city's main streets and the squares fresh, the other streets worn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pave {
+    /// Asphalt, as the main road's.
+    Asphalt,
+    /// Worn asphalt, as a secondary road's.
+    Worn,
+}
+
 /// A 1 m thing written after the columns.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mark {
     /// A cube of a fine material (hay, rubble, a wall's course) at (x, y, z) metres.
     Cube([i32; 3], u8),
-    /// The top of a column's ground paved (a street, a square): `true` asphalt, `false` its broken gravel.
-    Top([i32; 2], bool),
+    /// The top of a column's ground paved (a street, a square), with its surface.
+    Top([i32; 2], Pave),
+    /// One fine voxel of a street's top painted, at (x, z) in fine voxels (a city's main street's centre line).
+    Paint([i32; 2]),
     /// A cube of natural rock at (x, y, z) metres: `true` the red strata, `false` the grey (a rock outcrop).
     Rock([i32; 3], bool),
 }
@@ -634,8 +650,10 @@ pub struct Plot<'a> {
     pub block: Option<super::lots::Rect>,
     /// The lots the last area found took.
     pub last_lot: Option<super::lots::Rect>,
-    /// T4 (road revision): the villages' lots, each a block its streets run round ([`super::kit::village_streets`]).
+    /// T4 (road revision): the villages' lots, their square's and their houses'.
     pub village_lots: Vec<super::lots::Rect>,
+    /// T4 (road revision): the villages' streets, each a rect of a lot strip from its first house to its last.
+    pub village_streets: Vec<super::lots::Rect>,
     /// T8 (phase 9): the footprints levelled, with their cut and base.
     pub founds: Vec<Found>,
     /// The draws.
@@ -680,6 +698,7 @@ impl<'a> Plot<'a> {
             block: None,
             last_lot: None,
             village_lots: Vec::new(),
+            village_streets: Vec::new(),
             founds: Vec::new(),
             rng: LandRng::new(seed),
             cfg,
@@ -1423,9 +1442,8 @@ impl<'a> Plot<'a> {
         self.marks.push(Mark::Rock([x, y, z], red));
     }
 
-    /// Paves a column's top (js/biomes.js `paveCol`) where nothing stands on its dry ground: asphalt, or its broken
-    /// gravel.
-    pub fn pave_col(&mut self, x: i32, z: i32, asphalt: bool) -> bool {
+    /// Paves a column's top (js/biomes.js `paveCol`) where nothing stands on its dry ground, with the surface `pave`.
+    pub fn pave_col(&mut self, x: i32, z: i32, pave: Pave) -> bool {
         if !self.in_map(x, z) {
             return false;
         }
@@ -1434,7 +1452,7 @@ impl<'a> Plot<'a> {
         if g < 1 || self.stand[i] || self.sown[i] != 0 || self.wet(i, g, 0.5) {
             return false;
         }
-        self.marks.push(Mark::Top([x, z], asphalt));
+        self.marks.push(Mark::Top([x, z], pave));
         true
     }
 

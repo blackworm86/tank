@@ -995,7 +995,7 @@ fn axis(g: &Grid, ports: &[Portal], steps: &[Step], head: Option<[f32; 2]>, tail
         } else {
             let piece: Vec<[f32; 2]> = v[i..=j].iter().map(|p| p.0).collect();
             let piece = match bend {
-                Bend::Arcs(r) => straights_and_arcs(&piece, r, g),
+                Bend::Arcs(r, jog, gmax) => straights_and_arcs(&piece, r, jog, gmax, g),
                 Bend::Smooth(r) => smooth_curve(&piece, r),
             };
             pts.extend_from_slice(&piece[1..]);
@@ -1029,8 +1029,9 @@ fn axis(g: &Grid, ports: &[Portal], steps: &[Step], head: Option<[f32; 2]>, tail
 #[derive(Clone, Copy, Debug)]
 enum Bend {
     /// A main road: straights between its turns, each turn an arc of this radius (metres) or the largest its straights
-    /// leave room for.
-    Arcs(f32),
+    /// leave room for; its corners merged into one straight where its way strays from it by no more than the second
+    /// (metres), the straight within the third (the class's grade) and dry.
+    Arcs(f32, f32, f32),
     /// A secondary road or a track: a smooth curve, its curvature changing continuously, no bend tighter than about this
     /// radius (metres) where its way lets it.
     Smooth(f32),
@@ -1039,7 +1040,7 @@ enum Bend {
 /// T4 (road revision): a main road's way through its nodes as straights and arcs: the nodes along one direction merged
 /// into one straight, each corner rounded by an arc of radius `r` (smaller where the straights either side are too short
 /// for it: its tangents take at most half of each), the arc never over the water where a smaller one keeps it dry.
-fn straights_and_arcs(piece: &[[f32; 2]], r: f32, g: &Grid) -> Vec<[f32; 2]> {
+fn straights_and_arcs(piece: &[[f32; 2]], r: f32, jog: f32, gmax: f32, g: &Grid) -> Vec<[f32; 2]> {
     // the corners: the points where the direction changes
     let mut c: Vec<[f32; 2]> = vec![piece[0]];
     for k in 1..piece.len().saturating_sub(1) {
@@ -1054,6 +1055,7 @@ fn straights_and_arcs(piece: &[[f32; 2]], r: f32, g: &Grid) -> Vec<[f32; 2]> {
     if piece.len() > 1 {
         c.push(piece[piece.len() - 1]);
     }
+    let c = straighten(&c, jog, gmax, g);
     if c.len() < 3 {
         return c;
     }
@@ -1101,6 +1103,53 @@ fn straights_and_arcs(piece: &[[f32; 2]], r: f32, g: &Grid) -> Vec<[f32; 2]> {
     out
 }
 
+/// T4 (road revision, the coordinator's photos of s1): a main road's corners `c` merged, from each one to the farthest
+/// one after it whose straight keeps every corner between within `jog` metres of it, stays dry across its width, climbs within `gmax`
+/// end to end and leaves the land within `JOG_CUT_M` of its line: an S of short turns becomes one straight, a hairpin
+/// (its arms far apart) stays.
+fn straighten(c: &[[f32; 2]], jog: f32, gmax: f32, g: &Grid) -> Vec<[f32; 2]> {
+    if jog <= 0.0 || c.len() < 3 {
+        return c.to_vec();
+    }
+    let fits = |a: [f32; 2], z: [f32; 2], mid: &[[f32; 2]]| {
+        let len = dist(a, z).max(1e-3);
+        let u = [(z[0] - a[0]) / len, (z[1] - a[1]) / len];
+        let off = |p: [f32; 2]| ((p[0] - a[0]) * u[1] - (p[1] - a[1]) * u[0]).abs();
+        if mid.iter().any(|&p| off(p) > jog) {
+            return false;
+        }
+        let (ha, hz) = (g.h(a), g.h(z));
+        if (hz - ha).abs() / len > gmax {
+            return false;
+        }
+        let steps = len.ceil() as usize;
+        (0..=steps).all(|s| {
+            let t = s as f32 / steps.max(1) as f32;
+            let p = lerp2(a, z, t);
+            let side = |k: f32| [p[0] - u[1] * k, p[1] + u[0] * k];
+            [0.0, -JOG_DRY_M, JOG_DRY_M].iter().all(|&k| !g.wet_at(side(k))) && (g.h(p) - (ha + (hz - ha) * t)).abs() <= JOG_CUT_M
+        })
+    };
+    let mut out = vec![c[0]];
+    let mut i = 0;
+    while i + 1 < c.len() {
+        let mut j = c.len() - 1;
+        while j > i + 1 && !fits(c[i], c[j], &c[i + 1..j]) {
+            j -= 1;
+        }
+        out.push(c[j]);
+        i = j;
+    }
+    out
+}
+
+/// How deep a straight [`straighten`] lays may cut or how high it may fill, metres.
+const JOG_CUT_M: f32 = 6.0;
+
+/// How far either side of its axis a straight [`straighten`] lays keeps dry, metres (a main road's half width and its
+/// shoulder).
+const JOG_DRY_M: f32 = 5.0;
+
 /// T4 (road revision): a secondary road's or a track's way through its nodes as a smooth curve: cut into points a metre
 /// or so apart (Chaikin, three times), then eased toward the mean of its neighbours a radius `r` along (a few passes),
 /// its ends held, so its bends follow the land without zigzags and its curvature changes continuously.
@@ -1139,6 +1188,9 @@ fn smooth_curve(piece: &[[f32; 2]], r: f32) -> Vec<[f32; 2]> {
     }
     p
 }
+
+/// How high a main road's retaining wall stands over an embankment's carriageway, metres (its parapet).
+pub const ROAD_PARAPET_M: f32 = 0.75;
 
 /// How far past its carriageway a main road's scarp may reach, metres (deeper cuts end there in a step).
 const SCARP_REACH_M: f32 = 10.0;
@@ -1382,7 +1434,7 @@ pub fn lay(land: &mut Relief, sites: &[Site], b: &BuildCfg, vh: f32) -> Roads {
     let mut lines: Vec<Line> = Vec::new();
     let mut spans: Vec<(usize, usize, usize, usize, f32)> = Vec::new(); // line, first station, last station, crossing, deck (NaN: a ford)
     let bend = |c: u32| match c {
-        MAIN => Bend::Arcs(b.road_arc_main as f32),
+        MAIN => Bend::Arcs(b.road_arc_main as f32, b.road_jog_m as f32, grade(MAIN)),
         ROAD => Bend::Smooth(b.road_arc_road as f32),
         _ => Bend::Smooth(b.road_arc_track as f32),
     };
@@ -1762,6 +1814,7 @@ fn lay_section(land: &mut Relief, mask: &mut [u8], lines: &[Lay], pad: &[bool], 
     let most = lines.iter().flat_map(|z| z.extra.iter()).fold(0.0f32, |a, x| a.max(*x));
     // T4 (road revision): a main road's scarps are planes at `road_scarp` (rise a metre), as far as `SCARP_REACH_M`
     let scarp = b.road_scarp.max(0.1) as f32;
+    let wall_m = b.road_wall_m as f32;
     let has_main = lines.iter().any(|z| z.l.class == MAIN && z.l.hw > 0.0);
     let reach = widest + if has_main { fmax.max(SCARP_REACH_M) } else { fmax } + most;
     let fd = b.ford_depth as f32;
@@ -1875,6 +1928,17 @@ fn lay_section(land: &mut Relief, mask: &mut [u8], lines: &[Lay], pad: &[bool], 
             // straight along a straight road (T4: the land gives way to the road)
             let e = d - hw - x;
             let lim = e * scarp;
+            // where the land lies more than `road_wall_m` above or below the road, a retaining wall in its first metre
+            // (its foot the lower of the two, its top the higher, a parapet over a fill: `kit::road_walls`), the land
+            // past it as it was
+            if wall_m > 0.0 && (orig - p).abs() > wall_m && !wet(land, i) {
+                if e < 1.0 {
+                    let top = if orig > p { orig } else { p + ROAD_PARAPET_M };
+                    land.road_walls.push((i, orig.min(p), top));
+                    land.hf[i] = orig.min(p);
+                }
+                continue;
+            }
             if (orig - p).abs() <= lim || e >= SCARP_REACH_M {
                 continue;
             }

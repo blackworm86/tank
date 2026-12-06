@@ -238,6 +238,7 @@ mod tests {
             wall: vec![0.0; n * n],
             canals: Vec::new(),
             quay: Vec::new(),
+            road_walls: Vec::new(),
             spec: crate::world::geography::MapSpec::test(),
             frame: crate::world::relief::Frame::new(n, 0.0),
         }

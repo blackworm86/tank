@@ -11,7 +11,7 @@ use super::{
     kit::{self, Made, Scatter},
     materials::{GroundIds, MaterialTable},
     noise::LandRng,
-    plot::{BuildCfg, Building, Mark, Plot, Prop, Site, Wire},
+    plot::{BuildCfg, Building, Mark, Pave, Plot, Prop, Site, Wire},
     geography::SectorSites,
     relief::Relief,
     roads::Roads,
@@ -95,13 +95,16 @@ pub fn plan(land: &mut Relief, b: &BuildCfg, seed: u32, sites_in: Vec<Site>, roa
     // T8 (phase 9): the hollows before the foundations, so the fill after takes only the new ones
     let before = super::drain::deep(p.land, FOUND_HOLLOW_M);
     sites::build_all(&mut p, sector.is_some());
-    let first_wall = sites::first_wall(&mut p, &roads.main, sector.is_some_and(|s| s.fin));
     // the bridges before the layout's buildings, which keep off their ends
     let (bridges, unbridged) = super::bridges::build(&mut p, roads);
+    // the raiders' wall on the road as the bridges' ramps left it (laid before them, it hung over a lowered ramp)
+    let first_wall = sites::first_wall(&mut p, roads, sector.is_some_and(|s| s.fin));
     // T3: the canals' walls, works of man, after the roads that cross them
     kit::canal_walls(&mut p);
     // T6: a city's river between its quays
     kit::quay_walls(&mut p);
+    // T4 (road revision): the main roads' retaining walls
+    kit::road_walls(&mut p);
     let layout = spec.layout.as_ref().map_or("wild", |l| l.id.as_str());
     // phase 2: the lots outside the city, those under the sites' pads taken
     if b.lots_on > 0 && layout != "city" {
@@ -332,54 +335,65 @@ pub fn stamp(w: &mut VoxelWorld, plan: &Plan, g: GroundIds, look: &RoadLook, ids
     for l in look.lines.iter().filter(|l| l.class == super::roads::MAIN && l.hw > 0.0) {
         let edge = l.hw + 0.5;
         let mut along = 0.0f32;
+        // each fine voxel's offset and station from the nearest point of the whole axis, so the lines follow an arc
+        // without the steps of its segments (road revision, the photos' wavy edges)
+        let mut near: std::collections::HashMap<(i32, i32), (f32, f32)> = std::collections::HashMap::new();
         for k in 0..l.pts.len().saturating_sub(1) {
             let (a, c) = (l.pts[k], l.pts[k + 1]);
             let ab = [c[0] - a[0], c[1] - a[1]];
             let len = ab[0].hypot(ab[1]).max(1e-4);
-            let (u, v) = ([ab[0] / len, ab[1] / len], [-ab[1] / len, ab[0] / len]);
+            let u = [ab[0] / len, ab[1] / len];
             let r = edge + 0.5;
             let (x0, x1) = (((a[0].min(c[0]) - r) * ff).floor() as i32, ((a[0].max(c[0]) + r) * ff).ceil() as i32);
             let (z0, z1) = (((a[1].min(c[1]) - r) * ff).floor() as i32, ((a[1].max(c[1]) + r) * ff).ceil() as i32);
             for vz in z0.max(0)..z1.min(n * f) {
                 for vx in x0.max(0)..x1.min(n * f) {
                     let q = [(vx as f32 + 0.5) / ff - a[0], (vz as f32 + 0.5) / ff - a[1]];
-                    let t = q[0] * u[0] + q[1] * u[1];
-                    if t < 0.0 || t >= len {
-                        continue;
+                    let t = (q[0] * u[0] + q[1] * u[1]).clamp(0.0, len);
+                    let off = (q[0] - u[0] * t).hypot(q[1] - u[1] * t);
+                    let e = near.entry((vx, vz)).or_insert((f32::INFINITY, 0.0));
+                    if off < e.0 {
+                        *e = (off, along + t);
                     }
-                    let off = (q[0] * v[0] + q[1] * v[1]).abs();
-                    let centre = off < 0.5 / ff && (along + t).rem_euclid(6.0) < 3.0;
-                    let side = off >= edge - 0.5 && off < edge - 0.5 + 1.0 / ff;
-                    if !centre && !side {
-                        continue;
-                    }
-                    if plan.road[(vx / f + n * (vz / f)) as usize] != 3 {
-                        continue;
-                    }
-                    let top = i32::from(w.heights()[vx as usize + nx * vz as usize]) - 1;
-                    if top < 1 || w.get(vx, top, vz).0 == g.water {
-                        continue;
-                    }
-                    w.set(vx, top, vz, if centre { look.line_y } else { look.line_w }, 0)?;
                 }
             }
             along += len;
         }
+        for ((vx, vz), (off, st)) in near {
+            let centre = off < 0.5 / ff && st.rem_euclid(6.0) < 3.0;
+            let side = off >= edge - 0.5 && off < edge - 0.5 + 1.0 / ff;
+            if (!centre && !side) || plan.road[(vx / f + n * (vz / f)) as usize] == 0 {
+                continue;
+            }
+            let top = i32::from(w.heights()[vx as usize + nx * vz as usize]) - 1;
+            if top < 1 || w.get(vx, top, vz).0 == g.water {
+                continue;
+            }
+            w.set(vx, top, vz, if centre { look.line_y } else { look.line_w }, 0)?;
+        }
     }
     for m in &plan.marks {
         match *m {
-            Mark::Top([x, z], asphalt) => {
+            Mark::Top([x, z], pave) => {
                 for vz in z * f..(z + 1) * f {
                     for vx in x * f..(x + 1) * f {
                         let top = i32::from(w.heights()[vx as usize + nx * vz as usize]) - 1;
                         if top < 1 || w.get(vx, top, vz).0 == g.water {
                             continue;
                         }
-                        w.set(vx, top, vz, if asphalt { road } else { g.dirt }, 0)?;
+                        w.set(vx, top, vz, if pave == Pave::Asphalt { road } else { look.road }, 0)?;
                     }
                 }
             }
             Mark::Cube([x, y, z], m) => w.fill_box([x * f, y * f, z * f], [(x + 1) * f, (y + 1) * f, (z + 1) * f], ids.0[m as usize])?,
+            Mark::Paint([vx, vz]) => {
+                if vx >= 0 && vz >= 0 && vx < nx as i32 && vz < (n * f) {
+                    let top = i32::from(w.heights()[vx as usize + nx * vz as usize]) - 1;
+                    if top >= 1 && w.get(vx, top, vz).0 != g.water {
+                        w.set(vx, top, vz, look.line_y, 0)?;
+                    }
+                }
+            }
             Mark::Rock([x, y, z], red) => w.fill_box([x * f, y * f, z * f], [(x + 1) * f, (y + 1) * f, (z + 1) * f], if red { g.red } else { g.rock })?,
         }
     }

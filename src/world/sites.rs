@@ -521,25 +521,75 @@ pub struct FirstWall {
 
 /// The old raider wall across the main road, a rock beside the road for the squad to hide behind, and the place of
 /// the first patrol beyond them (js/world.js `wgFirstWall`). None on a short road, or on the last sector (`fin`).
-pub fn first_wall(p: &mut Plot, rm: &[[i32; 2]], fin: bool) -> Option<FirstWall> {
+pub fn first_wall(p: &mut Plot, roads: &super::roads::Roads, fin: bool) -> Option<FirstWall> {
+    let rm: &[[i32; 2]] = &roads.main;
     let start = p.sites.iter().find(|s| s.kind == SiteKind::Start).copied()?;
     let len = rm.len();
     if len <= 30 || fin {
         return None;
     }
     // the wall stands past the start's pad
-    let iw = (len - 8).min(((start.pad_r() + 12) as usize).max(len * 3 / 10));
-    let (ir, ip) = (len / 2, (len as f64 * 0.72).floor() as usize);
+    let mut iw = (len - 8).min(((start.pad_r() + 12) as usize).max(len * 3 / 10));
+    // ... and on dry land, never on a bridge or a ford or their approaches, where no shoulder lets a tank drive round it
+    // (the T11 report's 1049: a wall across a bridge's deck closed the city's only crossing): further along until it
+    // stands `FIRST_WALL_DRY` metres from every crossing's run and from the water
+    const FIRST_WALL_DRY: f32 = 12.0;
+    let runs: Vec<[f32; 2]> = roads.spans.iter().flat_map(|s| roads.lines.get(s.line).map(|l| l.pts[s.s0.min(l.pts.len() - 1)..=s.s1.min(l.pts.len() - 1)].to_vec()).unwrap_or_default()).collect();
+    let wet_near = |c: [i32; 2]| {
+        let q = [c[0] as f32 + 0.5, c[1] as f32 + 0.5];
+        let r = FIRST_WALL_DRY as i32;
+        runs.iter().any(|s| (s[0] - q[0]).hypot(s[1] - q[1]) < FIRST_WALL_DRY)
+            || (-r..=r).any(|dz| {
+                (-r..=r).any(|dx| {
+                    let (x, z) = (c[0] + dx, c[1] + dz);
+                    p.in_map(x, z) && {
+                        let i = p.idx(x, z);
+                        p.land.wt[i] >= 0.0 && p.land.wt[i] > p.land.hf[i]
+                    }
+                })
+            })
+    };
+    while iw + 1 < len - 8 && (wet_near(rm[iw]) || wet_near(rm[iw + 4])) {
+        iw += 1;
+    }
+    // the rock and the patrol beyond it, further along where the wall moved off a crossing
+    let (ir, ip) = ((len / 2).max(iw + 6).min(len - 1), ((len as f64 * 0.72).floor() as usize).max(iw + 12).min(len - 1));
     let (a, b) = (rm[iw], rm[iw + 4]);
     let (dx, dz) = (f64::from(b[0] - a[0]), f64::from(b[1] - a[1]));
     let l = dx.hypot(dz).max(1e-9);
     let (px, pz) = (-dz / l, dx / l);
-    // across the road only: a tank can blast it or drive round over the shoulder
+    // across the road only: a tank can blast it or drive round over the shoulder; a structure of fine voxels, each
+    // column from the ground as the road left it (1 m cubes on the cell's whole metre hung over a carriageway laid a
+    // fraction of a metre lower: T11, road revision)
+    let mut cells: Vec<(i32, i32, i32)> = Vec::new();
     for s in -3i32..=3 {
         let (x, z) = (jround(f64::from(a[0]) + px * f64::from(s)), jround(f64::from(a[1]) + pz * f64::from(s)));
-        let top = p.col_top(x, z);
-        for y in top..top + 2 + i32::from(s.abs() % 3 == 1) {
-            p.put(x, y, z, if (s + y).rem_euclid(3) == 0 { fm::RAID } else { fm::JUNK });
+        if p.in_map(x, z) && p.sown[p.idx(x, z)] == 0 && !cells.iter().any(|c| (c.0, c.1) == (x, z)) {
+            cells.push((x, z, s));
+        }
+    }
+    if !cells.is_empty() {
+        let (x0, z0) = cells.iter().fold((i32::MAX, i32::MAX), |m, c| (m.0.min(c.0), m.1.min(c.1)));
+        let (x1, z1) = cells.iter().fold((i32::MIN, i32::MIN), |m, c| (m.0.max(c.0), m.1.max(c.1)));
+        let lo = cells.iter().map(|c| p.ground(c.0, c.1)).min().unwrap_or(0) - 1;
+        let hi = cells.iter().map(|c| p.ground(c.0, c.1)).max().unwrap_or(0) + 4;
+        let cols: Vec<usize> = cells.iter().map(|c| p.idx(c.0, c.1)).collect();
+        let st = p.new_struct("muro dei predoni", x0, z0, x1 - x0 + 1, z1 - z0 + 1, lo.max(0), hi - lo.max(0), 0, Some(&cols));
+        p.structs[st].obj = true;
+        let (f, ff) = (p.f, f64::from(p.f));
+        for &(x, z, s) in &cells {
+            let h = 2 + i32::from(s.abs() % 3 == 1);
+            for iz in 0..f {
+                for ix in 0..f {
+                    let (fx, fz) = (f64::from(x) + (f64::from(ix) + 0.5) / ff, f64::from(z) + (f64::from(iz) + 0.5) / ff);
+                    let g = (f64::from(super::columns::ground_at(p.land, fx as f32, fz as f32)) * ff).round() as i32;
+                    for k in 0..h * f {
+                        let m = if (s + k / f).rem_euclid(3) == 0 { fm::RAID } else { fm::JUNK };
+                        p.fput(fx, (f64::from(g + k) + 0.5) / ff, fz, m);
+                    }
+                }
+            }
+            p.claim(x, z);
         }
     }
     let (r, q) = (rm[ir], rm[ip]);
