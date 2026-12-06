@@ -551,8 +551,11 @@ pub fn squad_input(
     // (with Alt the digits regroup the men picked, cards.rs)
     if paused && !keys.any_pressed([KeyCode::AltLeft, KeyCode::AltRight]) {
         let ours = inf.ours();
-        for (k, &s) in ours.iter().enumerate().take(DIGITS.len()) {
-            if keys.just_pressed(DIGITS[k]) {
+        // the key of the squad's own number (Infantry::number), the one on its card
+        for (k, key) in DIGITS.iter().enumerate() {
+            if keys.just_pressed(*key)
+                && let Some(s) = inf.by_number(k + 1)
+            {
                 pick(&mut inf, &mut view, s, shift);
             }
         }
@@ -851,10 +854,9 @@ pub fn draw_squad_gizmos(
                 gizmos.circle(Isometry3d::new(at3(*p), flat), POST_RING_M, Color::srgba(0.72, 0.7, 0.65, 0.55));
             }
         }
-        let ours = inf.ours();
         for (s, j, k) in assign {
             let p = formation::escort_point(j, k, at, form.form, spots.len(), cfg.infantry.radio_range_m, &cfg.infantry.form).at;
-            let col = super::hud::sq_color(ours.iter().position(|&o| o == s).unwrap_or(0));
+            let col = super::hud::sq_color(inf.number(s) - 1);
             gizmos.circle(Isometry3d::new(at3(p), flat), POST_RING_M, col);
             gizmos.circle(Isometry3d::new(at3(p), flat), POST_RING_M * 0.8, col);
         }

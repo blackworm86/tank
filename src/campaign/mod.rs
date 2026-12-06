@@ -367,7 +367,7 @@ fn auto_carry(cat: &Catalog, config: &GameConfig) -> Carry {
     let mut kit = config.infantry.squad.clone();
     let fallen = kit.iter().position(|k| k == "mg").map(|i| kit.remove(i));
     let mem = kit.iter().map(|k| CarryMan { kind: k.clone(), rank: 1, xp: 12.0, hp: 1.0, name: String::new() }).collect();
-    let squad = run::CarrySquad { name: barracks::squad_name(cat, &kit), named: false, slots: kit, mem, fallen: fallen.into_iter().collect() };
+    let squad = run::CarrySquad { name: barracks::squad_name(cat, &kit), named: false, slots: kit, mem, fallen: fallen.into_iter().collect(), num: 0 };
     // the tank as a sector left it: the armour a level up, the smoke mounted, the racks half empty
     let mut lo = crate::systems::loadout::Loadout::new("c75");
     lo.lv[4] = 1;
@@ -406,6 +406,7 @@ impl Plugin for CampaignPlugin {
         app.add_systems(Update, sector::auto_bunker.after(sector::step).run_if(resource_exists::<CampaignRun>));
         app.add_systems(Update, sector::auto_ambush.after(sector::step).run_if(resource_exists::<CampaignRun>));
         app.add_systems(Update, sector::auto_garrison.after(sector::step).run_if(resource_exists::<CampaignRun>));
+        app.add_systems(Update, sector::auto_numbers.after(sector::step).run_if(resource_exists::<CampaignRun>));
         app.add_systems(Update, sector::auto_escort.after(sector::step).run_if(resource_exists::<CampaignRun>));
         app.add_systems(Update, play_sounds.after(watch_mission).run_if(resource_exists::<CampaignRun>));
         app.init_resource::<screen::Hover>().init_resource::<economy::Scrap>().init_resource::<squads::SquadLink>().init_resource::<field::Hits>().init_resource::<Welcome>().init_resource::<sector::SectorPlay>().init_resource::<encounters::Encounters>().init_resource::<trails::SideTrail>().init_resource::<intel::Intel>().init_resource::<recon::Recon>().init_resource::<CampaignSfx>().add_systems(
@@ -707,7 +708,7 @@ fn watch_mission(
                         _ => (c.name.clone(), c.named),
                     };
                     if !men.is_empty() {
-                        squads.push((name, named, men));
+                        squads.push((name, named, men, q.map_or(c.num, |q| q.num)));
                     }
                 }
                 // The squads that came with no carry (the APC's kit of a new run).
@@ -746,7 +747,7 @@ fn watch_mission(
                     if named {
                         name = Some(q.name.clone());
                     }
-                    squads.push((name.unwrap_or_else(|| barracks::squad_name(&run.cat, &slots)), named, men));
+                    squads.push((name.unwrap_or_else(|| barracks::squad_name(&run.cat, &slots)), named, men, q.num));
                 }
             }
             let r = SectorResult {

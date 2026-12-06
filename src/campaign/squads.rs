@@ -167,8 +167,13 @@ pub fn place_squads(
                 trs.ask(i, &m.kind);
             }
         }
+        // its number as it was (none yet: the lowest free one, given below)
+        if let Some(i) = at {
+            inf.set_number(i, carry.squads[s].num);
+        }
         link.links.push((at.unwrap_or(usize::MAX), s, idx));
     }
+    inf.number_squads();
     let on_foot: usize = link.links.iter().map(|l| l.2.iter().flatten().count()).sum();
     println!("rustline campagna: {} squadre con il carro, {on_foot} uomini a terra", carry.squads.len());
 }

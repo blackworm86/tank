@@ -392,6 +392,10 @@ pub fn march(inf: &mut Infantry, s: usize, cfg: &InfantryCfg, pc: &PathCfg) {
     q.tick = q.tick.min(fc.march_tick_s);
 }
 
+/// A man sent back to his place who has stood this many seconds short of it (a place he cannot reach) gives it up and
+/// is his own again.
+const REJOIN_GIVE_S: f32 = 20.0;
+
 /// The angle from `a` to `b`, in (-π, π].
 fn ang_diff(a: f32, b: f32) -> f32 {
     (b - a + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI
@@ -444,18 +448,29 @@ pub fn escort_upkeep(
         let post = escort_point(j, k, tank, form, n, cfg.radio_range_m, fc);
         // the men on their feet: those aboard ride where their vehicle goes (transport.rs); the sniper on his own post
         let men: Vec<usize> = (0..q.soldiers.len()).filter(|&i| q.soldiers[i].afoot() && !own_post(q.soldiers[i].role)).collect();
+        for m in q.soldiers.iter_mut().filter(|m| m.rejoin) {
+            // sent back to his place: there (or stopped short of a place he cannot reach), his own moves again
+            let there = m.fdest.is_some_and(|f| m.pos.distance(f) <= fc.redest_m);
+            if !m.afoot() || own_post(m.role) || (!m.moving() && (there || m.walked_s() > REJOIN_GIVE_S)) {
+                m.rejoin = false;
+            }
+        }
         if !settled {
-            // On the march: the formation's shape on the post, turned with the hull; fighting, not now.
-            if !busy {
-                for (i, &mi) in men.iter().enumerate() {
-                    let p = mk.point(i, fc.escort_gap_m, post.at, post.h);
-                    let m = &mut q.soldiers[mi];
-                    let d = m.pos.distance(p);
-                    m.march_k = if d > fc.catch_m { fc.catch_k } else { 1.0 };
-                    if d > fc.redest_m && (!m.moving() || m.walked_s() > fc.redest_s || m.dest.is_none_or(|x| x.distance(p) > fc.dest_off_m)) {
-                        m.go_to(nav, pc, p);
-                        m.fdest = Some(p);
-                    }
+            // On the march: the formation's shape on the post, turned with the hull; fighting, only the men sent back
+            // to it ("Seguimi" wins over the fight till each is there).
+            for (i, &mi) in men.iter().enumerate() {
+                let p = mk.point(i, fc.escort_gap_m, post.at, post.h);
+                let m = &mut q.soldiers[mi];
+                if busy && !m.rejoin {
+                    continue;
+                }
+                let d = m.pos.distance(p);
+                m.march_k = if d > fc.catch_m { fc.catch_k } else { 1.0 };
+                if d > fc.redest_m && (!m.moving() || m.walked_s() > fc.redest_s || m.dest.is_none_or(|x| x.distance(p) > fc.dest_off_m)) {
+                    m.go_to(nav, pc, p);
+                    m.fdest = Some(p);
+                } else if m.rejoin && d <= fc.redest_m {
+                    m.rejoin = false;
                 }
             }
         } else if !e.cover {
@@ -493,16 +508,22 @@ pub fn escort_upkeep(
 
 /// Squad `s` follows the tank or stops following (js `orderFollow`): following, a plain order ends any other it had.
 pub fn set_follow(inf: &mut Infantry, s: usize, on: bool) {
-    let Some(q) = inf.squads.get_mut(s) else { return };
-    if q.follows == on {
+    if inf.squads.get(s).is_none_or(|q| q.follows == on) {
         return;
     }
+    // "Seguimi" is an order: the old one goes whole (orders::clear: its task, stops, sector, last order, bounds, the
+    // men's ways)
+    if on {
+        super::orders::clear(inf, s);
+    }
+    let q = &mut inf.squads[s];
     q.follows = on;
     q.esc = None;
-    if on {
-        (q.task, q.sector, q.quiet_leg, q.tick) = (super::orders::Task::Free, None, false, 0.0);
-        q.stops.clear();
-    } else {
+    // every man makes for his place first, nothing of his own on the way (escort_upkeep clears it there)
+    for m in q.soldiers.iter_mut().filter(|m| m.afoot()) {
+        m.rejoin = on;
+    }
+    if !on {
         q.post = None;
         for m in &mut q.soldiers {
             m.march_k = 1.0;

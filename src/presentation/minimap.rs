@@ -317,11 +317,9 @@ pub fn draw_minimap(p: &mut Paint, v: &MiniView, x0: f32, y0: f32, sz: f32) {
     }
     // The men: ours in their squad's colour, the raiders red while seen.
     if let Some(inf) = v.inf {
-        let mut ours = 0;
         for (si, sq) in inf.squads.iter().enumerate() {
             let col = if sq.side == Side::Player {
-                ours += 1;
-                sq_color(ours - 1)
+                sq_color(inf.number(si) - 1)
             } else {
                 hex("#ff5a40")
             };
@@ -352,12 +350,12 @@ pub fn draw_minimap(p: &mut Paint, v: &MiniView, x0: f32, y0: f32, sz: f32) {
     p.unclip();
     // Each squad's number where it stands, upright.
     if let Some(inf) = v.inf {
-        let mut ours = 0;
         for (si, sq) in inf.squads.iter().enumerate() {
-            if sq.side != Side::Player {
+            // a ward has no number (the refugees we escort)
+            if sq.side != Side::Player || sq.ward {
                 continue;
             }
-            ours += 1;
+            let ours = inf.number(si);
             let alive: Vec<Vec2> = sq.soldiers.iter().filter(|m| m.alive()).map(|m| m.pos).collect();
             if alive.is_empty() {
                 continue;

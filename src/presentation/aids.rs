@@ -1523,8 +1523,7 @@ pub fn paint_sights(
         })
         .clone();
     let top = |p: Vec2| nav.cell_at(p).map(|c| nav.top_at(c));
-    let ours = inf.ours();
-    let colour = |s: usize| super::hud::sq_color(ours.iter().position(|&o| o == s).unwrap_or(0)).to_linear();
+    let colour = |s: usize| super::hud::sq_color(inf.number(s) - 1).to_linear();
     // a squad's reach: its longest weapon within sight, a sniper as far as his rifle (js `squadReach`)
     let reach = |ss: &[usize]| {
         let r = ss

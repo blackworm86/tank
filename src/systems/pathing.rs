@@ -37,6 +37,12 @@ pub struct PathCfg {
     pub jump_cost: f32,
     /// The most cells a search opens.
     pub max_nodes: usize,
+    /// The most cells the search for a player's order opens (the squad's first man; the others share his way,
+    /// `share_m`): a whole kilometre map's worth, so a goal far round a river is found and not given up halfway.
+    pub order_max_nodes: usize,
+    /// A man within this many metres of the squad's first man walks his way to his own spot instead of searching
+    /// his own (one search a squad, as the Horde's bands, design/enemy-ai.md §5.2).
+    pub share_m: f32,
     /// How many cells round a goal nobody can stand in the search looks for one.
     pub goal_search: i32,
     /// Cover (`coverQuality`, js/world.js:1430 @2d9cd4d): a neighbouring cell from `cover_min_m` to `cover_max_m`
@@ -438,6 +444,13 @@ impl NavGrid {
         best.map(|(_, q)| q)
     }
 
+    /// The first cell a soldier can stand in on the line from `c` back to `start`, if any.
+    pub fn standable_toward(&self, c: IVec2, start: IVec2, cfg: &PathCfg) -> Option<IVec2> {
+        let (a, b) = (c.as_vec2(), start.as_vec2());
+        let n = (b - a).abs().max_element().ceil() as i32;
+        (1..=n).map(|k| a.lerp(b, k as f32 / n as f32).round().as_ivec2()).find(|&q| self.standable(q, cfg))
+    }
+
     /// A path from `from` to `to` (metres): the corners to walk through, `to` (or the cell nearest it a soldier can
     /// stand in) last; a goal never reached gives the path to the closest cell found. `None` when the start or the goal
     /// is off the grid, or no cell round the goal can be stood in.
@@ -455,7 +468,9 @@ impl NavGrid {
     /// corner at the foot and at the lip of each face it climbs: the string pull never crosses one.
     pub fn search_climbing(&self, from: Vec2, to: Vec2, cfg: &PathCfg, climb: bool) -> Option<(Vec<Vec2>, bool)> {
         let start = self.cell_at(from)?;
-        let goal = self.nearest_standable(self.cell_at(to)?, cfg.goal_search, cfg)?;
+        // A goal with no cell to stand in near it (the middle of a river, a lake): the first one on the line back from
+        // it to the start, the bank on his side, so a man sent there walks to it instead of standing still.
+        let goal = self.nearest_standable(self.cell_at(to)?, cfg.goal_search, cfg).or_else(|| self.standable_toward(self.cell_at(to)?, start, cfg))?;
         let goal_p = if self.cell_at(to) == Some(goal) { to } else { self.centre(goal) };
         if start == goal {
             return Some((vec![goal_p], true));
@@ -632,6 +647,8 @@ mod tests {
 
     fn cfg() -> PathCfg {
         PathCfg {
+            order_max_nodes: 250_000,
+            share_m: 8.0,
             cell_m: 1.0,
             max_step_m: 1.0,
             max_drop_m: 3.0,

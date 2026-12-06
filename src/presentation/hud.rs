@@ -419,7 +419,6 @@ pub fn draw_world_marks(
     if let Some(inf) = &inf {
         seen_men(&cfg, content.as_deref(), cat.as_deref(), lo.as_deref(), inf, fog.as_deref(), tank, &mut seen);
         // Every soldier of ours wears his icon over his head, framed in the squad's colour (iteration 114).
-        let mut ours = 0;
         for (si, sq) in inf.squads.iter().enumerate() {
             if sq.side != Side::Player {
                 continue;
@@ -433,8 +432,8 @@ pub fn draw_world_marks(
                 }
                 continue;
             }
-            let col = sq_color(ours);
-            ours += 1;
+            // its colour by its number (Infantry::number), the same on the card, the badge and the minimap
+            let col = sq_color(inf.number(si) - 1);
             for (j, m) in sq.soldiers.iter().enumerate().filter(|(_, m)| m.alive()) {
                 let Some(p) = to_screen(cam, gt, Vec3::new(m.pos.x, m.y + 0.7 + 1.8, m.pos.y), s) else { continue };
                 let role = cfg.role.get(m.role).map_or("rifle", |r| r.id.as_str());
@@ -480,13 +479,13 @@ pub fn draw_world_marks(
         }
         // In the command mode each squad's number over its first man.
         if cmd {
-            let mut k = 0;
             for (si, sq) in inf.squads.iter().enumerate() {
                 if sq.side != Side::Player || sq.ward {
                     continue;
                 }
-                let col0 = sq_color(k);
-                k += 1;
+                // its own number (Infantry::number), the card's
+                let k = inf.number(si);
+                let col0 = sq_color(k - 1);
                 let Some(m) = sq.soldiers.iter().find(|m| m.alive()) else { continue };
                 let Some(p) = to_screen(cam, gt, Vec3::new(m.pos.x, m.y + 3.4, m.pos.y), s) else { continue };
                 let heard = tank.is_none_or(|t| inf.in_radio(si, t.pos, &cfg.infantry));
@@ -795,14 +794,14 @@ pub fn draw_cards_and_log(
             f.button = Some(Rect::new(14.0, y, 14.0 + fw, y + 18.0));
             y += 24.0;
         }
-        let mut k = 0;
         for (si, sq) in inf.squads.iter().enumerate() {
             // a squad emptied by a regroup keeps its place in the list and shows no card
             if sq.side != Side::Player || sq.ward || sq.soldiers.is_empty() {
                 continue;
             }
-            let col = sq_color(k);
-            k += 1;
+            // its own number (Infantry::number): another squad gone does not change it
+            let k = inf.number(si);
+            let col = sq_color(k - 1);
             let heard = tank.is_none_or(|t| inf.in_radio(si, t.pos, &cfg.infantry));
             let alive = sq.soldiers.iter().filter(|m| m.alive()).count();
             let sel = sq.picked || inf.selected == Some(si);

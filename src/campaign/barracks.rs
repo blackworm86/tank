@@ -113,7 +113,7 @@ pub fn recruit(cat: &Catalog, c: &mut Carry, n: usize, last_stand: bool) -> Stri
     }
     c.scrap -= price;
     let name = squad_name(cat, &roster);
-    c.squads.push(CarrySquad { name: name.clone(), named: false, mem: roster.iter().map(|k| new_man(k)).collect(), slots: roster, fallen: Vec::new() });
+    c.squads.push(CarrySquad { name: name.clone(), named: false, mem: roster.iter().map(|k| new_man(k)).collect(), slots: roster, fallen: Vec::new(), num: 0 });
     format!("{name} arruolata.")
 }
 
@@ -150,7 +150,7 @@ pub fn buy_vehicle(cat: &Catalog, c: &mut Carry, k: &str, last_stand: bool) -> S
     }
     c.scrap -= price;
     let name = squad_name(cat, &[k.to_owned()]);
-    c.squads.push(CarrySquad { name: name.clone(), named: false, slots: vec![k.into()], mem: vec![new_man(k)], fallen: Vec::new() });
+    c.squads.push(CarrySquad { name: name.clone(), named: false, slots: vec![k.into()], mem: vec![new_man(k)], fallen: Vec::new(), num: 0 });
     format!("{name} pronto.")
 }
 
@@ -208,6 +208,7 @@ mod tests {
             slots: slots.iter().map(|s| (*s).to_owned()).collect(),
             mem: slots.iter().map(|s| new_man(s)).collect(),
             fallen: fallen.iter().map(|s| (*s).to_owned()).collect(),
+            num: 0,
         }
     }
 

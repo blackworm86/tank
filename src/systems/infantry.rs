@@ -280,6 +280,9 @@ pub struct Soldier {
     since_go: f32,
     /// The place his squad's last order gave him, while the march sends him to slots on the way (js `m.fDest`).
     pub fdest: Option<Vec2>,
+    /// Sent back to his place in the tank's formation ("Seguimi", crate::systems::formation::set_follow) and not there
+    /// yet: his own moves (cover, crawling when pinned, his trade's place, the medic's rounds) wait; he fires on the way.
+    pub rejoin: bool,
     /// The share of his speed the formation sets: a leader holding back, a man hurrying to his post (js `formSpeedK`).
     pub march_k: f32,
     /// Where he is carried (phase 6, slice 4): on his feet, in the command tank's bay, on a transport's seat.
@@ -511,6 +514,13 @@ pub struct Squad {
     pub bounding: bool,
     /// The player gave it its name (js `sq.named`): a regroup does not name it again.
     pub named: bool,
+    /// Its number on the card, the badge, the minimap, the menu and the radio ([`Infantry::number`]): one of ours gets
+    /// the lowest free one when it is made and keeps it; another squad wiped out or emptied does not change it. 0: none
+    /// yet (or the raiders', a ward's).
+    pub num: u32,
+    /// Bumped by every order given to it ([`crate::systems::orders::clear`]): what remembers an order of the squad
+    /// (the recon under way, the soldiers' sense) drops it when this moves on.
+    pub orders_n: u32,
 }
 
 impl Squad {
@@ -537,7 +547,18 @@ impl Squad {
             ward: false,
             bounding: false,
             named: false,
+            num: 0,
+            orders_n: 0,
         }
+    }
+}
+
+/// Each frame: a squad of ours made without a number (the campaign's, an encounter's, the freed prisoners) gets the
+/// lowest free one ([`Infantry::number_squads`]); the infantry is touched only when one lacks it.
+pub fn number_new_squads(inf: Option<ResMut<Infantry>>) {
+    let Some(mut inf) = inf else { return };
+    if inf.squads.iter().any(|q| q.side == Side::Player && !q.ward && q.num == 0) {
+        inf.number_squads();
     }
 }
 
@@ -581,6 +602,7 @@ impl Infantry {
         }
         let mut squad = Squad::new(Side::Player, soldiers);
         squad.name = "Squadra 1".into();
+        squad.num = 1;
         Ok(Self { squads: vec![squad], nav, selected: None, links: RadioLinks::default() })
     }
 
@@ -608,11 +630,63 @@ impl Infantry {
         }
         let mut squad = Squad::new(side, soldiers);
         squad.name = match side {
-            Side::Player => format!("Squadra {}", self.squads.iter().filter(|q| q.side == Side::Player).count() + 1),
+            Side::Player => {
+                squad.num = self.free_number();
+                format!("Squadra {}", squad.num)
+            }
             Side::Raider => "Predoni".into(),
         };
         self.squads.push(squad);
         Ok(self.squads.len() - 1)
+    }
+
+    /// The lowest number no squad of ours holds (a squad of ours with a man alive, not a ward): the next squad made
+    /// takes it.
+    pub fn free_number(&self) -> u32 {
+        let held: Vec<u32> = self.squads.iter().filter(|q| q.side == Side::Player && !q.ward && q.num > 0 && q.soldiers.iter().any(Soldier::alive)).map(|q| q.num).collect();
+        (1..).find(|n| !held.contains(n)).unwrap_or(1)
+    }
+
+    /// Squad `s`'s number, the one every display shows (the card, the command mode's badge, the minimap, the order
+    /// menu, the radio): the number it was given when made ([`Squad::num`]); one never numbered (a test's) counts
+    /// among ours.
+    pub fn number(&self, s: usize) -> usize {
+        match self.squads.get(s) {
+            Some(q) if q.num > 0 => q.num as usize,
+            _ => self.ours().iter().position(|&o| o == s).map_or(s + 1, |k| k + 1),
+        }
+    }
+
+    /// Our squads with no number yet get one, the lowest free, in their order; one whose name is the plain
+    /// "Squadra N" takes its number's (a squad made outside [`Self::spawn_band`]: the campaign's, a regroup's).
+    pub fn number_squads(&mut self) {
+        for s in 0..self.squads.len() {
+            let q = &self.squads[s];
+            if q.side != Side::Player || q.ward || q.num > 0 {
+                continue;
+            }
+            let n = self.free_number();
+            let q = &mut self.squads[s];
+            q.num = n;
+            if !q.named && q.name.strip_prefix("Squadra ").is_some_and(|t| t.parse::<u32>().is_ok()) {
+                q.name = format!("Squadra {n}");
+            }
+        }
+    }
+
+    /// Squad `s` takes number `n` (a squad carried into a new sector keeps its own, crate::campaign::squads); a plain
+    /// "Squadra N" name follows it.
+    pub fn set_number(&mut self, s: usize, n: u32) {
+        let Some(q) = self.squads.get_mut(s).filter(|_| n > 0) else { return };
+        q.num = n;
+        if !q.named && q.name.strip_prefix("Squadra ").is_some_and(|t| t.parse::<u32>().is_ok()) {
+            q.name = format!("Squadra {n}");
+        }
+    }
+
+    /// Our squad numbered `n` (the number keys, Alt+N), if it has a man alive.
+    pub fn by_number(&self, n: usize) -> Option<usize> {
+        self.ours().into_iter().find(|&s| self.number(s) == n && self.squads[s].soldiers.iter().any(Soldier::alive))
     }
 
     /// The player's squads in the order of their cards and number keys.
@@ -690,15 +764,32 @@ impl Infantry {
         }
         pairs.sort_by(|a, b| a.0.total_cmp(&b.0));
         let mut taken = vec![false; spots.len()];
+        let mut assigned: Vec<(usize, Vec2)> = Vec::new();
         for (_, si, m) in pairs {
             if taken[si] || !free.contains(&m) {
                 continue;
             }
             taken[si] = true;
             free.retain(|&f| f != m);
+            assigned.push((m, spots[si]));
+        }
+        // One search for the squad, as far as a player's order needs (`order_max_nodes`): its first man's; each man
+        // near him walks that way to his own spot, one farther off searches his own.
+        let far = PathCfg { max_nodes: pc.order_max_nodes.max(pc.max_nodes), ..pc.clone() };
+        let mut lead: Option<(Vec2, VecDeque<Vec2>)> = None;
+        for (m, spot) in assigned {
             let man = &mut squad.soldiers[m];
-            man.go_to(&self.nav, pc, spots[si]);
-            (man.fdest, man.march_k) = (Some(spots[si]), 1.0);
+            match &lead {
+                Some((lp, way)) if man.pos.distance(*lp) <= pc.share_m && way.len() > 1 => man.follow(way, spot),
+                _ => {
+                    man.no_way = None;
+                    man.go_to(&self.nav, &far, spot);
+                    if lead.is_none() && !man.path.is_empty() {
+                        lead = Some((man.pos, man.path.clone()));
+                    }
+                }
+            }
+            (man.fdest, man.march_k) = (Some(spot), 1.0);
         }
         covered
     }
@@ -809,6 +900,7 @@ impl Soldier {
             near_s: 0.0,
             repaths: 0,
             no_way: None,
+            rejoin: false,
             searches: 0,
             hold: false,
             sup: 0.0,
@@ -860,6 +952,14 @@ impl Soldier {
             _ => None,
         };
         self.path = found.map(|(p, _)| VecDeque::from(p)).unwrap_or_default();
+        (self.stuck_s, self.near_s) = (0.0, 0.0);
+    }
+
+    /// Everything he was making for dropped (a new order, crate::systems::orders::clear): his way, his spot, his slot
+    /// on the march, a goal he could not reach a moment ago; he stands where he is.
+    pub fn drop_way(&mut self) {
+        self.path.clear();
+        (self.dest, self.fdest, self.no_way, self.march_k, self.rejoin) = (None, None, None, 1.0, false);
         (self.stuck_s, self.near_s) = (0.0, 0.0);
     }
 
@@ -1092,6 +1192,8 @@ mod tests {
             ford_cost: 1.5,
             jump_cost: 2.0,
             max_nodes: 12_000,
+            order_max_nodes: 250_000,
+            share_m: 8.0,
             goal_search: 4,
             cover_min_m: 1.0,
             cover_max_m: 8.0,

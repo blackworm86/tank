@@ -138,6 +138,7 @@ impl Plugin for SystemsPlugin {
             .configure_sets(FixedUpdate, (PlaySet::Tank, PlaySet::Infantry, PlaySet::Combat, PlaySet::Shells, PlaySet::Destruction).chain().before(WorldSet::Commit))
             .add_systems(Update, spawn_squad.run_if(resource_exists::<VoxelMap>).run_if(not(resource_exists::<Infantry>)))
             .add_systems(Update, apply_orders.run_if(resource_exists::<Infantry>))
+            .add_systems(Update, infantry::number_new_squads.run_if(resource_exists::<Infantry>))
             .add_systems(FixedUpdate, march.in_set(PlaySet::Infantry).run_if(resource_exists::<Infantry>))
             .add_systems(Update, start_mission.run_if(resource_exists::<Infantry>).run_if(not(resource_exists::<Mission>)))
             .add_systems(FixedUpdate, fight.in_set(PlaySet::Combat).run_if(resource_exists::<Battle>).run_if(resource_exists::<Mission>))

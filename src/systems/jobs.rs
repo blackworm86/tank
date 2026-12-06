@@ -738,7 +738,8 @@ fn jobs_step(
         } else if bag > 0.0 {
             // nobody to tend here: to the worst hurt friend not too far, unless he walks or his squad marches
             let m = &inf.squads[s].soldiers[i];
-            if m.moving() || now - m.job.seek_t < 1.5 {
+            // not while he makes for his place in the formation ("Seguimi", formation.rs)
+            if m.moving() || m.rejoin || now - m.job.seek_t < 1.5 {
                 continue;
             }
             inf.squads[s].soldiers[i].job.seek_t = now;
