@@ -44,12 +44,14 @@ pub fn go_solo(inf: &mut Infantry, bl: Option<&mut Buildings>, cfg: &GameConfig,
         None => inf.squads[s].soldiers[j].held = None,
     }
     let mut m = inf.squads[s].soldiers.remove(j);
-    m.path.clear();
-    m.dest = None;
+    m.drop_way();
     m.to_bld = None;
-    let n = inf.squads.iter().filter(|q| q.side == Side::Player && !q.ward).count() + 1;
+    // its men's places moved: what it remembered of them goes (crate::systems::tactics)
+    inf.squads[s].orders_n = inf.squads[s].orders_n.wrapping_add(1);
+    inf.number_squads();
+    let n = inf.free_number();
     let mut q = Squad::new(Side::Player, vec![m]);
-    q.name = format!("Squadra {n}");
+    (q.name, q.num) = (format!("Squadra {n}"), n);
     inf.squads.push(q);
     Some(inf.squads.len() - 1)
 }
@@ -113,17 +115,20 @@ pub fn move_men(inf: &mut Infantry, mut bl: Option<&mut Buildings>, cfg: &GameCo
             None => inf.squads[s].soldiers[j].held = None,
         }
         let mut m = inf.squads[s].soldiers.remove(j);
-        m.path.clear();
-        m.dest = None;
+        m.drop_way();
         m.to_bld = None;
+        // its men's places moved: what it remembered of them goes (crate::systems::tactics)
+        inf.squads[s].orders_n = inf.squads[s].orders_n.wrapping_add(1);
         moved.push((s, j, m));
     }
     moved.reverse();
     let to = match to {
         Some(t) => t,
         None => {
+            inf.number_squads();
+            let n = inf.free_number();
             let mut q = Squad::new(Side::Player, Vec::new());
-            q.name = format!("Squadra {}", ours + 1);
+            (q.name, q.num) = (format!("Squadra {n}"), n);
             inf.squads.push(q);
             inf.squads.len() - 1
         }
@@ -131,6 +136,7 @@ pub fn move_men(inf: &mut Infantry, mut bl: Option<&mut Buildings>, cfg: &GameCo
     for (_, _, m) in moved {
         inf.squads[to].soldiers.push(m);
     }
+    inf.squads[to].orders_n = inf.squads[to].orders_n.wrapping_add(1);
     let q = &mut inf.squads[to];
     if !q.named {
         let slots: Vec<String> = q.soldiers.iter().filter_map(|m| cfg.role.get(m.role)).map(|r| r.id.clone()).collect();

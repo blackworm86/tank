@@ -270,6 +270,20 @@ pub fn retreat_spot(inf: &Infantry, s: usize, cfg: &InfantryCfg, tank: (Vec2, f3
     tp + (tp - f).normalize_or(-ahead) * (half + cfg.retreat_off_m)
 }
 
+/// The one place an order wipes what squad `s` was doing (every order goes through it: [`give`], going into a
+/// building, the recon): its task, its stops, its sector, its last order and the walk without firing, its bounds,
+/// each man's way and spot; and [`Squad::orders_n`] moves on, so what remembers an order of the squad (the recon, the
+/// soldiers' sense, crate::systems::tactics) drops it. "Seguimi" is the caller's (formation::set_follow).
+pub fn clear(inf: &mut Infantry, s: usize) {
+    let Some(q) = inf.squads.get_mut(s) else { return };
+    (q.task, q.sector, q.order, q.quiet_leg, q.tick, q.bounding) = (Task::Free, None, None, false, 0.0, false);
+    q.stops.clear();
+    q.orders_n = q.orders_n.wrapping_add(1);
+    for m in q.soldiers.iter_mut().filter(|m| m.alive()) {
+        m.drop_way();
+    }
+}
+
 /// Gives order `cmd` to squad `s` (js `issueOrder` for one squad): the task, the men's ways, the stops, the sector.
 /// `tank` is the tank's position, heading and half length. Returns the squad's answer on the radio.
 pub fn give(inf: &mut Infantry, s: usize, cmd: Command, r: &Rules, tank: Option<(Vec2, f32, f32)>) -> Option<String> {
@@ -284,6 +298,7 @@ pub fn give(inf: &mut Infantry, s: usize, cmd: Command, r: &Rules, tank: Option<
                 inf.squads[o].post = Some(oj);
             }
         }
+        clear(inf, s);
         formation::set_follow(inf, s, true);
         let q = &mut inf.squads[s];
         (q.post, q.esc) = (Some(j % n.max(1)), None);
@@ -299,9 +314,7 @@ pub fn give(inf: &mut Infantry, s: usize, cmd: Command, r: &Rules, tank: Option<
             return Some(format!("Tappa {} aggiunta al percorso.", q.stops.len() + 1));
         }
     }
-    let q = &mut inf.squads[s];
-    (q.task, q.sector, q.quiet_leg, q.tick, q.bounding) = (Task::Free, None, false, 0.0, false);
-    q.stops.clear();
+    clear(inf, s);
     let ground = |inf: &mut Infantry, kind: OrderKind, at: Vec2, face: Option<f32>| {
         let n = inf.order_on_grid(s, kind, at, face.map(|f| Vec2::new(f.sin(), f.cos())), cfg, pc);
         inf.squads[s].sector = face.map(|face| Sector { at, face, arc: cfg.watch_arc_deg.to_radians() });
@@ -351,12 +364,8 @@ pub fn give(inf: &mut Infantry, s: usize, cmd: Command, r: &Rules, tank: Option<
             inf.squads[s].task = Task::Ambush { set: false, sprung: None };
             "Ricevuto: ci appostiamo e aspettiamo.".into()
         }
-        Command::Hold => {
-            for m in &mut inf.squads[s].soldiers {
-                m.path.clear();
-            }
-            "Teniamo la posizione.".into()
-        }
+        // they stand where they are: `clear` dropped every man's way and spot
+        Command::Hold => "Teniamo la posizione.".into(),
         Command::Post { .. } | Command::Board | Command::Ride(_) | Command::Unload | Command::Garrison(..) | Command::Storm(_) => return None,
     };
     Some(line)
@@ -516,13 +525,17 @@ fn apply_tasks(
         }
         if let (Some(bl), Some(map)) = (bl.as_deref_mut(), map.as_deref()) {
             let now = battle.as_ref().map_or(0.0, |b| b.t);
+            // going in or storming wipes the old order first, as `give` does
+            if matches!(ask.cmd, Command::Garrison(..) | Command::Storm(_)) {
+                formation::set_follow(&mut inf, s, false);
+                clear(&mut inf, s);
+            }
             let line = match ask.cmd {
                 Command::Garrison(b, face) => Some(garrison::order_garrison_facing(&mut inf, bl, map, &cfg, s, b, face)),
                 Command::Storm(b) => Some(garrison::order_storm(&mut inf, bl, &cfg, s, b, now)),
                 _ => None,
             };
             if let Some(line) = line {
-                formation::set_follow(&mut inf, s, false);
                 lines.extend(line.map(|l| (inf.squads[s].name.clone(), l)));
                 if let Some(b) = battle.as_mut() {
                     for (who, line) in lines {

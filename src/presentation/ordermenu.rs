@@ -98,22 +98,32 @@ impl OrderMenu {
     }
 }
 
-/// The squads that follow the tank and the point each was last sent to.
+/// The squads on "Seguimi" as the interface sees them: the player's asks, given to the infantry once by
+/// [`follow_tank`], and the squads' own [`crate::systems::infantry::Squad::follows`] read back each frame. The squad is
+/// the one truth: an order the game gives it (a fall back, going into a building) that ends "Seguimi" is not undone
+/// here.
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
-pub struct Following(pub Vec<Option<Vec2>>);
+pub struct Following {
+    /// By squad: following, as last read from the squads (or asked since).
+    now: Vec<bool>,
+    /// The asks not yet given to the infantry: squad, on.
+    asked: Vec<(usize, bool)>,
+}
 
 impl Following {
-    /// Squad `s` follows, or stops following.
+    /// The player asks squad `s` to follow, or to stop following.
     pub fn set(&mut self, s: usize, on: bool) {
-        if self.0.len() <= s {
-            self.0.resize(s + 1, None);
+        if self.now.len() <= s {
+            self.now.resize(s + 1, false);
         }
-        self.0[s] = on.then_some(Vec2::splat(f32::INFINITY));
+        self.now[s] = on;
+        self.asked.retain(|a| a.0 != s);
+        self.asked.push((s, on));
     }
 
     /// Whether squad `s` follows.
     pub fn on(&self, s: usize) -> bool {
-        self.0.get(s).is_some_and(Option::is_some)
+        self.now.get(s).copied().unwrap_or(false)
     }
 }
 
@@ -188,7 +198,7 @@ pub fn draw_order_menu(
     mut menu: ResMut<OrderMenu>,
     mut follow: ResMut<Following>,
     (run, mut recon): (Option<Res<CampaignRun>>, Option<ResMut<Recon>>),
-    mut inf: Option<ResMut<Infantry>>,
+    inf: Option<ResMut<Infantry>>,
     mut battle: Option<ResMut<Battle>>,
 ) -> Result<(), String> {
     if *screen != Screen::Play || !super::aids::orders_on(&vt) {
@@ -254,7 +264,7 @@ pub fn draw_order_menu(
     if let Some(k) = pick {
         menu.swallow = true;
         let s = m.squad;
-        let name = inf.as_ref().and_then(|i| i.squads.get(s)).map_or_else(|| format!("Squadra {}", s + 1), |q| q.name.clone());
+        let name = inf.as_ref().and_then(|i| i.squads.get(s).map(|q| q.name.clone())).unwrap_or_else(|| format!("Squadra {}", s + 1));
         match m.items[k].act {
             OrderAct::Follow => {
                 follow.set(s, true);
@@ -274,22 +284,9 @@ pub fn draw_order_menu(
                 }
             }
             OrderAct::Task(cmd) => menu.sent = Some((s, cmd)),
-            OrderAct::Hold => {
-                follow.set(s, false);
-                if let Some(r) = recon.as_mut()
-                    && let Some(o) = r.on.get_mut(s)
-                {
-                    *o = None;
-                }
-                if let Some(q) = inf.as_mut().and_then(|i| i.squads.get_mut(s)) {
-                    for man in &mut q.soldiers {
-                        man.path.clear();
-                    }
-                }
-                if let Some(b) = battle.as_mut() {
-                    b.say(&name, "Teniamo la posizione.");
-                }
-            }
+            // "Fermi qui" is the one Hold there is (the Backspace key's too): an order through `give`, which wipes the
+            // old one and drops every man's way
+            OrderAct::Hold => menu.sent = Some((s, crate::systems::orders::Command::Hold)),
         }
         return Ok(());
     }
@@ -297,9 +294,10 @@ pub fn draw_order_menu(
         return Ok(());
     }
     // The drawing (js `drawMenu`).
-    let mc = sq_color(m.squad);
+    let mc = sq_color(inf.as_ref().map_or(m.squad + 1, |i| i.number(m.squad)) - 1);
     p.rrect(m.x, m.y, W, h, 7.0, Some(rgba(18, 14, 11, 0.94)), Some(hc::EDGE));
-    let title = inf.as_ref().and_then(|i| i.squads.get(m.squad)).map_or_else(|| format!("Squadra {}", m.squad + 1), |q| q.name.clone());
+    // its number (Infantry::number, the card's) and its name
+    let title = inf.as_ref().and_then(|i| i.squads.get(m.squad).map(|q| format!("{} · {}", i.number(m.squad), q.name))).unwrap_or_else(|| format!("Squadra {}", m.squad + 1));
     p.text(title, m.x + 12.0, m.y + 14.0, 13.0, hc::GOLD, Align::Left);
     p.text("Tab · Invio · Esc", m.x + W - 10.0, m.y + 14.0, 11.0, hc::DIM, Align::Right);
     p.fill_rect(m.x, m.y + 4.0, 3.0, HEAD - 8.0, mc);
@@ -327,11 +325,20 @@ pub fn draw_order_menu(
 /// their posts round it (systems/formation.rs, js formation.js `escortPosts`). A squad with no man alive stops following.
 pub fn follow_tank(mut follow: ResMut<Following>, inf: Option<ResMut<Infantry>>) {
     let Some(mut inf) = inf else { return };
-    for s in 0..inf.squads.len() {
-        if follow.on(s) && !inf.squads[s].soldiers.iter().any(|m| m.alive()) {
-            follow.set(s, false);
+    for (s, on) in std::mem::take(&mut follow.asked) {
+        if s < inf.squads.len() {
+            crate::systems::formation::set_follow(&mut inf, s, on);
         }
-        crate::systems::formation::set_follow(&mut inf, s, follow.on(s));
+    }
+    // a squad with no man alive stops following; what the squads do is what the interface shows
+    for s in 0..inf.squads.len() {
+        if inf.squads[s].follows && !inf.squads[s].soldiers.iter().any(|m| m.alive()) {
+            crate::systems::formation::set_follow(&mut inf, s, false);
+        }
+    }
+    let now: Vec<bool> = inf.squads.iter().map(|q| q.follows).collect();
+    if follow.now != now {
+        follow.now = now;
     }
 }
 

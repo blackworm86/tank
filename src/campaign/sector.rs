@@ -1485,6 +1485,65 @@ pub fn auto_garrison(
     }
 }
 
+/// The automatic look at the squads' numbers (`--campaign` with `RUSTLINE_AUTO_NUMBERS` set): once the sector is in
+/// play with three squads of ours or more, the second is wiped out (its men's health to nothing), and a second later the
+/// pause (the command mode) shows the cards and the badges over the men: `ordini-numeri.png`. The numbers each display
+/// reads (Infantry::number) are printed, before and after.
+pub fn auto_numbers(
+    mut commands: Commands,
+    real: Res<Time<Real>>,
+    run: Res<CampaignRun>,
+    play: Res<SectorPlay>,
+    (cfg, map): (Res<GameConfig>, Option<Res<VoxelMap>>),
+    mut inf: Option<ResMut<Infantry>>,
+    mut vt: ResMut<Time<Virtual>>,
+    mut st: Local<(u8, f32)>,
+) {
+    use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+    let Some(dir) = run.auto.clone() else { return };
+    if std::env::var_os("RUSTLINE_AUTO_NUMBERS").is_none() || !play.ready || run.screen != ScreenMode::Shut || st.0 == 9 {
+        return;
+    }
+    let Some(inf) = inf.as_deref_mut() else { return };
+    let now = real.elapsed_secs();
+    let ours = inf.ours();
+    let say = |inf: &Infantry, when: &str| {
+        let list: Vec<String> = inf.ours().iter().map(|&s| format!("{} = {} ({} vivi)", inf.squads[s].name, inf.number(s), inf.squads[s].soldiers.iter().filter(|m| m.alive()).count())).collect();
+        println!("rustline campagna: prova numeri, {when}: {}", list.join(", "));
+    };
+    match st.0 {
+        0 if now > 3.0 && ours.len() < 3 => {
+            // a third squad of two riflemen beside the first, as the barracks would send it
+            let at = inf.squads[ours[0]].soldiers.iter().find(|m| m.alive()).map_or(Vec2::ZERO, |m| m.pos) + Vec2::new(4.0, 4.0);
+            let Some(map) = map.as_deref() else { return };
+            if let Err(e) = inf.spawn_band(map, &cfg.infantry, &cfg.role, &cfg.pathing, at, "rifle", 2, cfg.infantry.hp, Side::Player) {
+                println!("rustline campagna: prova numeri, la terza squadra non scende: {e}");
+                st.0 = 9;
+            }
+        }
+        0 if now > 3.0 => {
+            say(inf, "prima");
+            for m in &mut inf.squads[ours[1]].soldiers {
+                m.hp = 0.0;
+            }
+            say(inf, "la seconda eliminata");
+            (st.0, st.1) = (1, now);
+        }
+        1 if now - st.1 > 1.0 => {
+            vt.pause();
+            (st.0, st.1) = (2, now);
+        }
+        2 if now - st.1 > 1.0 => {
+            let path = dir.join("ordini-numeri.png");
+            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path.clone()));
+            println!("rustline campagna: screenshot {}", path.display());
+            say(inf, "nella pausa");
+            st.0 = 9;
+        }
+        _ => {}
+    }
+}
+
 /// The automatic look at a camp's bunker (`--campaign` with `RUSTLINE_AUTO_BUNKER` set): once the camps stand, the
 /// tank is set 14 m off the first camp's bunker facing it, a photo (`porting-campagna-bunker.png`) at 3 s; from 4 s a
 /// heavy round's crater on the house each second until the camp falls, and a photo of it destroyed

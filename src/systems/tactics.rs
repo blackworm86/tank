@@ -311,6 +311,8 @@ struct SquadTac {
     msg_t: Option<f32>,
     /// Bounding: the half that moves (0 or 1) and when it set off.
     bound: Option<(usize, f32)>,
+    /// The squad's [`crate::systems::infantry::Squad::orders_n`] this memory belongs to.
+    orders_n: u32,
 }
 
 /// The soldiers' sense: the rules and what each man and squad remembers, by (squad, man) and squad.
@@ -355,6 +357,15 @@ pub fn soldier_sense(
     inf.nav.hulls = hulls;
     inf.nav.hull_reach_m = r.hull_reach_m;
 
+    // A squad given an order since (or regrouped, a man gone solo: its men's places moved) forgets what it and its
+    // men remembered of the old one: their posts, the order each arrived on, the bounds.
+    for (s, q) in inf.squads.iter().enumerate() {
+        if tac.squads.get(&s).is_none_or(|m| m.orders_n != q.orders_n) {
+            tac.squads.insert(s, SquadTac { orders_n: q.orders_n, ..Default::default() });
+            tac.men.retain(|k, _| k.0 != s);
+        }
+    }
+
     // The foes each side minds: the raiders and the Horde's hulls the player sees; our men and the tank.
     let seen = |p: Vec2| fog.as_deref().is_none_or(|f| f.seen_at(p));
     let mut raiders: Vec<Threat> = inf
@@ -391,7 +402,8 @@ pub fn soldier_sense(
                 m.cover = nav.cover_from(m.pos, f, pc);
                 m.crouch = m.cover > 0;
             }
-            if sup.level(m.sup) != SupLevel::Pinned || (m.morale_max > 0.0 && m.morale <= 0.0) {
+            // pinned, he crawls for cover; not one sent back to his place in the formation (he fires on the way)
+            if sup.level(m.sup) != SupLevel::Pinned || (m.morale_max > 0.0 && m.morale <= 0.0) || m.rejoin {
                 continue;
             }
             let st = tac.men.entry((s, i)).or_default();
@@ -509,7 +521,8 @@ pub fn soldier_sense(
         for i in men.clone() {
             let q = &inf.squads[s];
             let m = &q.soldiers[i];
-            if m.climbing.is_some() || (m.morale_max > 0.0 && m.morale <= 0.0) || m.job.med.is_some() {
+            // one sent back to his place in the formation takes no place of his own till he is there
+            if m.climbing.is_some() || (m.morale_max > 0.0 && m.morale <= 0.0) || m.job.med.is_some() || m.rejoin {
                 continue;
             }
             let kind = cfg.role.get(m.role).map_or("", |d| d.id.as_str()).to_owned();

@@ -200,7 +200,7 @@ fn regroup(
             cards.men.clear();
             // js `moveUnits`: "Squadra N: n soldati." with N its card's number
             let n = inf.squads[s].soldiers.len();
-            let k = inf.ours().iter().position(|&o| o == s).map_or(s + 1, |k| k + 1);
+            let k = inf.number(s);
             (inf.squads[s].name.clone(), format!("Squadra {k}: {n} {}.", if n == 1 { "soldato" } else { "soldati" }))
         }
         Err(why) => ("Radio".to_owned(), why),
@@ -255,7 +255,9 @@ pub fn card_input(
         for (k, key) in DIGITS.iter().enumerate() {
             if keys.just_pressed(*key) {
                 let men = regroup_men(&inf, &cards);
-                regroup(&mut inf, bl.as_deref_mut(), link.as_deref_mut(), battle.as_deref_mut(), &cx, (&men, ours.get(k).copied()), &mut cards);
+                // Alt+N: into the squad numbered N (Infantry::number), a new one when none is
+                let to = inf.by_number(k + 1);
+                regroup(&mut inf, bl.as_deref_mut(), link.as_deref_mut(), battle.as_deref_mut(), &cx, (&men, to), &mut cards);
             }
         }
     }
@@ -425,9 +427,9 @@ pub fn draw_cards_extra(cfg: Res<GameConfig>, vt: Res<Time<Virtual>>, real: Res<
     let ours = inf.ours();
     let rects = p.cards.clone();
     let dim = hex("#b8b0a0");
-    for (k, (&s, r)) in ours.iter().zip(rects.iter()).enumerate() {
+    for (&s, r) in ours.iter().zip(rects.iter()) {
         let q = &inf.squads[s];
-        let col = sq_color(k);
+        let col = sq_color(inf.number(s) - 1);
         match &cards.rename {
             Some((rs, text)) if *rs == s => {
                 let caret = if (real.elapsed_secs() / 0.4) as i32 % 2 == 1 { "|" } else { " " };
@@ -459,7 +461,7 @@ pub fn draw_cards_extra(cfg: Res<GameConfig>, vt: Res<Time<Virtual>>, real: Res<
                     && ours.get(k).is_some_and(|&t| t != s)
                 {
                     let r = rects[k];
-                    p.stroke_rect(r.min.x, r.min.y, r.width(), r.height(), sq_color(k), 2.5);
+                    p.stroke_rect(r.min.x, r.min.y, r.width(), r.height(), sq_color(inf.number(ours[k]) - 1), 2.5);
                 }
                 if let Some(r) = new_card_rect(&rects) {
                     let on = r.contains(m);
@@ -474,11 +476,10 @@ pub fn draw_cards_extra(cfg: Res<GameConfig>, vt: Res<Time<Virtual>>, real: Res<
                 }
             }
             Grab::Squad(s) => {
-                let k = ours.iter().position(|&o| o == s).unwrap_or(0);
-                let col = sq_color(k);
+                let col = sq_color(inf.number(s) - 1);
                 let name: String = inf.squads[s].name.chars().take(12).collect();
                 p.rrect(m.x + 14.0, m.y - 26.0, 130.0, 20.0, 4.0, Some(rgba(10, 14, 12, 0.9)), Some(col));
-                p.text(format!("{} {name} → posto", k + 1), m.x + 79.0, m.y - 16.0, 11.0, col, Align::Center);
+                p.text(format!("{} {name} → posto", inf.number(s)), m.x + 79.0, m.y - 16.0, 11.0, col, Align::Center);
             }
         }
     }

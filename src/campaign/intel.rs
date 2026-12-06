@@ -395,13 +395,15 @@ struct Ours {
     role: String,
     /// `(squad, man)`; `None` for the tank.
     man: Option<(usize, usize)>,
+    /// His squad's number (Infantry::number).
+    num: usize,
     radio: bool,
     idle: bool,
 }
 
 impl Ours {
     fn name(&self) -> String {
-        self.man.map_or("Radio".to_owned(), |(s, _)| format!("Squadra {}", s + 1))
+        self.man.map_or("Radio".to_owned(), |(s, _)| format!("Squadra {}", if self.num > 0 { self.num } else { s + 1 }))
     }
 }
 
@@ -433,12 +435,13 @@ pub fn field_step(
     let dt = time.delta_secs();
     let cat = &run.cat;
     let icfg = &cfg.infantry;
-    let mut ours = vec![Ours { pos: t.pos, y: t.y, role: "tank".into(), man: None, radio: true, idle: false }];
+    let mut ours = vec![Ours { pos: t.pos, y: t.y, role: "tank".into(), man: None, num: 0, radio: true, idle: false }];
     for (s, q) in inf.squads.iter().enumerate().filter(|(_, q)| q.side == Side::Player) {
         let radio = inf.in_radio(s, t.pos, icfg);
+        let num = inf.number(s);
         for (i, x) in q.soldiers.iter().enumerate().filter(|(_, x)| x.alive()) {
             let role = cfg.role.get(x.role).map_or(String::new(), |r| r.id.clone());
-            ours.push(Ours { pos: x.pos, y: x.y, role, man: Some((s, i)), radio, idle: x.dest.is_none() && x.path.is_empty() });
+            ours.push(Ours { pos: x.pos, y: x.y, role, man: Some((s, i)), num, radio, idle: x.dest.is_none() && x.path.is_empty() });
         }
     }
     let mut lines: Vec<(String, String)> = Vec::new();

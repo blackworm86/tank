@@ -37,6 +37,8 @@ pub struct OnRecon {
     pub ahead: Option<Vec2>,
     /// The order it was given last: if the squad's order is another, the player gave it one.
     given: Option<(OrderKind, Vec2)>,
+    /// The squad's [`crate::systems::infantry::Squad::orders_n`] when it set off: another order given since ends it.
+    orders_n: u32,
 }
 
 /// An enemy marked on the ground: a contact (gold) or a call for fire (red) on one raider.
@@ -113,7 +115,9 @@ pub fn step(
     let mut lines: Vec<(String, String)> = Vec::new();
     for s in std::mem::take(&mut recon.asked) {
         if inf.squads.get(s).is_some_and(|q| q.side == Side::Player && !q.ward && q.soldiers.iter().any(|x| x.alive())) {
-            recon.on[s] = Some(OnRecon { halt: false, seen_t: -99.0, ahead: None, given: None });
+            // the recon is an order: the old one goes (crate::systems::orders::clear), and any order after it ends it
+            crate::systems::orders::clear(&mut inf, s);
+            recon.on[s] = Some(OnRecon { halt: false, seen_t: -99.0, ahead: None, given: None, orders_n: inf.squads[s].orders_n });
             lines.push((inf.squads[s].name.clone(), "Ricevuto, andiamo avanti in ricognizione. Vi diciamo cosa troviamo.".into()));
         }
     }
@@ -141,7 +145,7 @@ pub fn step(
         let Some(mut o) = recon.on[s].clone() else { continue };
         let q = &inf.squads[s];
         let men: Vec<(Vec2, f32)> = q.soldiers.iter().filter(|x| x.alive()).map(|x| (x.pos, x.y)).collect();
-        if men.is_empty() || (o.given.is_some() && q.order != o.given) {
+        if men.is_empty() || (o.given.is_some() && q.order != o.given) || q.orders_n != o.orders_n {
             recon.on[s] = None; // gone, or another order
             continue;
         }
@@ -235,7 +239,7 @@ pub fn step(
         alive && now - k.t <= keep
     });
     for s in answered {
-        lines.push((inf.squads.get(s).map_or_else(|| format!("Squadra {}", s + 1), |q| q.name.clone()), "Colpito! Grazie, carro.".into()));
+        lines.push((inf.squads.get(s).map_or_else(|| format!("Squadra {}", inf.number(s)), |q| q.name.clone()), "Colpito! Grazie, carro.".into()));
     }
     // for the fight (systems::combat): a squad on recon, not halted, moves quietly (js onRecon, squads.js stealthy);
     // the raiders called for fire are weighed nearer by our men (callfire_k)

@@ -38,6 +38,9 @@ pub struct CarrySquad {
     /// The kinds of its fallen (`sq.fallen`): the barracks replace them.
     #[serde(default)]
     pub fallen: Vec<String>,
+    /// Its number on the field ([`crate::systems::infantry::Squad::num`]), kept from sector to sector; 0: one to give.
+    #[serde(default)]
+    pub num: u32,
 }
 
 /// What crosses into the next sector (`state.carry`).
@@ -108,16 +111,16 @@ pub struct SectorResult {
     pub ammo: Vec<u32>,
 }
 
-/// A squad leaving a sector: its name, whether it was named, and each man: alive, within radio reach (or on board),
-/// and what he carries.
-pub type SquadOut = (String, bool, Vec<(bool, bool, CarryMan)>);
+/// A squad leaving a sector: its name, whether it was named, each man (alive, within radio reach or on board, and what
+/// he carries), and its number on the field.
+pub type SquadOut = (String, bool, Vec<(bool, bool, CarryMan)>, u32);
 
 /// Leaving a sector (`carryOut`): the tank, the scrap and the soldiers in radio reach (or on board); the fallen are
 /// gone, those out of reach stay behind (`lost`). `xp_sector` experience goes to every man on foot who comes along.
 pub fn carry_out(cat: &Catalog, before: &Carry, r: &SectorResult) -> Carry {
     let mut lost = 0;
     let mut squads = Vec::new();
-    for (name, named, men) in &r.squads {
+    for (name, named, men, num) in &r.squads {
         let mut slots = Vec::new();
         let mut mem = Vec::new();
         let mut fallen = Vec::new();
@@ -144,7 +147,7 @@ pub fn carry_out(cat: &Catalog, before: &Carry, r: &SectorResult) -> Carry {
             mem.push(m);
         }
         if !mem.is_empty() {
-            squads.push(CarrySquad { name: name.clone(), named: *named, slots, mem, fallen });
+            squads.push(CarrySquad { name: name.clone(), named: *named, slots, mem, fallen, num: *num });
         }
     }
     Carry {
@@ -215,8 +218,8 @@ time = 0.0
             camps: 1,
             t: 200.0,
             squads: vec![
-                ("Alfa".into(), false, vec![(true, true, man("rifle")), (false, true, man("mg")), (true, false, man("medic"))]),
-                ("Bravo".into(), true, vec![(true, false, man("rifle"))]),
+                ("Alfa".into(), false, vec![(true, true, man("rifle")), (false, true, man("mg")), (true, false, man("medic"))], 3),
+                ("Bravo".into(), true, vec![(true, false, man("rifle"))], 1),
             ],
             ..SectorResult::default()
         };
@@ -226,6 +229,7 @@ time = 0.0
         assert_eq!(c.squads.len(), 1, "a squad with no one along stays behind whole");
         assert_eq!(c.squads[0].slots, vec!["rifle".to_owned()]);
         assert_eq!(c.squads[0].fallen, vec!["mg".to_owned()], "the barracks replace the fallen");
+        assert_eq!(c.squads[0].num, 3, "its number goes with it into the next sector");
         assert_eq!(c.squads[0].mem[0].xp, 15.0, "xp_sector to those who came along");
         assert_eq!(c.lost, 2);
     }
