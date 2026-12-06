@@ -146,6 +146,55 @@ pub fn quick_squads(inf: &Infantry, paused: bool, heard: impl Fn(usize) -> bool)
     (ts.is_empty() || !on.is_empty()).then_some(on)
 }
 
+/// Whether the letters give orders (design/orders.md section 5): the orders are on (the pause, F held) and a squad
+/// is picked. Otherwise G opens the maps and E turns the camera, as ever.
+pub fn orders_keys(orders_on: bool, inf: &Infantry) -> bool {
+    orders_on && inf.squads.iter().any(|q| q.picked)
+}
+
+/// The keys' lines of the help (F1) from the orders' table: each order's key and short name in the order of
+/// design/orders.md section 5 (G, Z, R, C, B), then E, the role's special; three to a line.
+pub fn keys_help(t: &OrderTable) -> Vec<String> {
+    const ORDER: &str = "GZRCB";
+    let mut rows: Vec<&OrderRow> = t.rows.iter().filter(|r| !r.key.is_empty()).collect();
+    rows.sort_by_key(|r| ORDER.find(r.key.as_str()).unwrap_or(ORDER.len()));
+    let mut parts: Vec<String> = rows.iter().map(|r| format!("{} {}", r.key, r.short.to_lowercase())).collect();
+    parts.push("E speciale".into());
+    parts.chunks(3).map(|c| c.join("   ")).collect()
+}
+
+/// The key a letter of the orders' table names.
+pub fn key_code(k: &str) -> Option<KeyCode> {
+    use KeyCode::*;
+    const LETTERS: [KeyCode; 26] = [KeyA, KeyB, KeyC, KeyD, KeyE, KeyF, KeyG, KeyH, KeyI, KeyJ, KeyK, KeyL, KeyM, KeyN, KeyO, KeyP, KeyQ, KeyR, KeyS, KeyT, KeyU, KeyV, KeyW, KeyX, KeyY, KeyZ];
+    let [c] = k.as_bytes() else { return None };
+    c.is_ascii_uppercase().then(|| LETTERS[(c - b'A') as usize])
+}
+
+/// The table's order on a key `pressed` says is down, if any.
+pub fn keyed(t: &OrderTable, pressed: impl Fn(KeyCode) -> bool) -> Option<&OrderRow> {
+    t.rows.iter().find(|r| key_code(&r.key).is_some_and(&pressed))
+}
+
+/// The order a key gives squad `s` where it stands (design/orders.md section 2, "Ordini senza bersaglio"): "Seguimi",
+/// hold, an ambush or into cover on its spot; B gets on (the tank's bay, else its own transport with seats) or, with
+/// anyone aboard or inside, off. None when it cannot.
+pub fn key_command(id: &str, inf: &Infantry, s: usize, tr: &Transports) -> Option<Command> {
+    let q = inf.squads.get(s)?;
+    let men: Vec<Vec2> = q.soldiers.iter().filter(|m| m.alive()).map(|m| m.pos).collect();
+    let at = men.iter().copied().sum::<Vec2>() / men.len().max(1) as f32;
+    Some(match id {
+        "follow" => Command::Follow,
+        "hold" => Command::Hold,
+        "ambush" => Command::Ambush { at, face: None },
+        "move_cover" => Command::Ground { kind: OrderKind::Cover, at, face: None, quiet: false, append: false },
+        "board" if q.soldiers.iter().any(|m| m.alive() && !m.afoot()) => Command::Unload,
+        "board" if tr.bay > 0 && transport::bay_free(inf, tr.bay) > 0 => Command::Board,
+        "board" => Command::Ride(tr.of_squad(s).filter(|t| tr.free(inf, t.d.id) > 0)?.d.id),
+        _ => return None,
+    })
+}
+
 /// The radio's line for X (js `quickPosture`): "Tutte le squadre: prudente." or "Squadra 1: prudente.".
 pub fn posture_line(first: &str, n: usize, p: Posture) -> String {
     let who = if n > 1 { "Tutte le squadre".to_string() } else { first.to_string() };
@@ -590,27 +639,34 @@ pub fn squad_input(
             }
         }
     }
-    // Z and X in both modes, to the picked squads in the pause and to every squad else, those in radio reach (js
-    // squads.js `quickSquads`, `quickFollow`, `quickPosture`, iteration 120).
+    // X in both modes, to the picked squads in the pause and to every squad else, those in radio reach (js squads.js
+    // `quickSquads`, `quickPosture`, iteration 120).
     let tank_alive = tank_pos.is_some() && battle.as_ref().is_none_or(|b| b.tank_hp > 0.0);
-    let (z, x, u) = (keys.just_pressed(KeyCode::KeyZ), keys.just_pressed(KeyCode::KeyX), keys.just_pressed(KeyCode::KeyU));
-    if tank_alive && (z || x || u) {
+    // The orders' keys (config/orders.toml, design/orders.md section 5: G, Z, R, C, B; E the role's special): in the
+    // pause or with F held, to the squads picked in radio reach, through `orders::give` like every order (with V held
+    // they wait for the go).
+    if tank_alive && orders_keys(paused, &inf) {
+        if let Some(row) = keyed(&cfg.infantry.orders, |k| keys.just_pressed(k)) {
+            let (id, short) = (row.id.clone(), row.short.clone());
+            let mut who = Vec::new();
+            for q in inf.picked().into_iter().filter(|&q| heard(&inf, q)) {
+                if let Some(cmd) = key_command(&id, &inf, q, tr)
+                    && super::aids::send(&mut tasks, &mut radio, q, cmd)
+                {
+                    follow.set(q, cmd == Command::Follow);
+                    who.push(inf.squads[q].name.clone());
+                }
+            }
+            let line = if who.is_empty() { format!("{short}: nessuna squadra scelta può") } else { format!("{short}: {}", who.join(", ")) };
+            view.status = Some((line, 0.0));
+        } else if keys.just_pressed(KeyCode::KeyE) {
+            view.status = Some(("Nessun ordine speciale per le squadre scelte".into(), 0.0));
+        }
+    }
+    let x = keys.just_pressed(KeyCode::KeyX);
+    if tank_alive && x {
         match quick_squads(&inf, paused, |s| heard(&inf, s)) {
             None => view.status = Some(("Nessuna squadra in portata radio".into(), 0.0)),
-            Some(ts) if u => {
-                // U: off the transports and out of the tank (js `quickOut`, `unloadSelected`)
-                for &s in &ts {
-                    follow.set(s, false);
-                    tasks.0.push(TaskRequest { squad: s, cmd: Command::Unload });
-                }
-            }
-            Some(ts) if z => {
-                // "Seguimi", through `orders::give` like every order (the recon drops it as the squad's order changes)
-                for &s in &ts {
-                    follow.set(s, true);
-                    tasks.0.push(TaskRequest { squad: s, cmd: Command::Follow });
-                }
-            }
             Some(ts) => {
                 if let Some(&first) = ts.first() {
                     let next = inf.squads[first].posture.next();
@@ -1510,6 +1566,48 @@ mod tests {
         assert!(out.iter().any(|r| r.label == "Esci dall'edificio" && r.act == OrderAct::Task(Command::Unload)), "{:?}", out.iter().map(|r| &r.label).collect::<Vec<_>>());
         // the ground under a picked squad on its feet is not a house when no house is there
         assert_eq!(on_building(&inf, &bl, &c, Under::Ground, Vec2::new(11.0, 11.0), &[1]), Under::Ground);
+    }
+
+    #[test]
+    fn the_keys_give_the_tables_orders_and_u_and_backspace_are_free() {
+        // Arrange: the shipped table (design/orders.md section 5)
+        let t = OrderTable::builtin();
+        let on = |k: KeyCode| keyed(&t, |p| p == k).map(|r| r.id.as_str());
+        // Act / Assert
+        assert_eq!(on(KeyCode::KeyG), Some("follow"));
+        assert_eq!(on(KeyCode::KeyZ), Some("hold"));
+        assert_eq!(on(KeyCode::KeyR), Some("ambush"));
+        assert_eq!(on(KeyCode::KeyC), Some("move_cover"));
+        assert_eq!(on(KeyCode::KeyB), Some("board"));
+        for free in [KeyCode::KeyU, KeyCode::Backspace, KeyCode::KeyF, KeyCode::KeyX, KeyCode::KeyV] {
+            assert_eq!(on(free), None, "{free:?} gives no order of the table");
+        }
+        assert_eq!(keys_help(&t), ["G seguimi   Z fermi   R imboscata", "C al riparo   B sali o scendi   E speciale"]);
+    }
+
+    #[test]
+    fn a_key_order_goes_where_the_squad_stands() {
+        // Arrange: squad 0, its men round (1.5, 1); no vehicle
+        let inf = three();
+        let tr = Transports::default();
+        let at = {
+            let men: Vec<Vec2> = inf.squads[0].soldiers.iter().filter(|m| m.alive()).map(|m| m.pos).collect();
+            men.iter().copied().sum::<Vec2>() / men.len() as f32
+        };
+        // Act / Assert
+        assert_eq!(key_command("follow", &inf, 0, &tr), Some(Command::Follow));
+        assert_eq!(key_command("hold", &inf, 0, &tr), Some(Command::Hold));
+        assert_eq!(key_command("ambush", &inf, 0, &tr), Some(Command::Ambush { at, face: None }));
+        assert_eq!(key_command("move_cover", &inf, 0, &tr), Some(Command::Ground { kind: OrderKind::Cover, at, face: None, quiet: false, append: false }));
+        assert_eq!(key_command("board", &inf, 0, &tr), None, "no seat in the tank and no transport");
+        let mut bay = Transports::default();
+        bay.bay = 4;
+        assert_eq!(key_command("board", &inf, 0, &bay), Some(Command::Board));
+        // the letters give orders only in the pause (or with F) and with a squad picked
+        let mut picked = three();
+        assert!(!orders_keys(true, &picked));
+        picked.pick(Some(0), false);
+        assert!(orders_keys(true, &picked) && !orders_keys(false, &picked));
     }
 
     #[test]

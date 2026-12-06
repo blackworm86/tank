@@ -25,8 +25,7 @@
 //!   look (up to four eyes): rays over the arc out to the squad's reach, each square of ground or roof an eye sees
 //!   tinted in the squad's colour and fading with the distance, and the faces of the walls turned to the eyes. While a
 //!   bearing is dragged, the same from the spots the men will take.
-//! - **Halt** (row 14, js `quickStop`): Backspace stops the squads a quick order goes to where they stand, their
-//!   stops and any plan dropped.
+//! - **Halt** (row 14, js `quickStop`): "Fermi qui" is the orders' table's (Z, squad_view.rs `key_command`).
 
 use bevy::{
     camera::visibility::NoFrustumCulling,
@@ -232,7 +231,7 @@ impl Plugin for AidsPlugin {
                 RunFixedMainLoop,
                 radio_hold.after(super::tank_view::read_controls).in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
             )
-            .add_systems(Update, (go_key, halt_key).after(super::squad_view::squad_input).run_if(resource_exists::<Infantry>))
+            .add_systems(Update, go_key.after(super::squad_view::squad_input).run_if(resource_exists::<Infantry>))
             .add_systems(
                 Update,
                 (draw_order_aids, draw_cover_shields, draw_radio_aids).chain().after(super::paint::begin_paint).before(super::paint::flush_paint),
@@ -818,35 +817,6 @@ pub fn go_key(
     }
 }
 
-/// Backspace (js `quickStop`): the squads a quick order goes to halt where they stand, their plan dropped.
-#[allow(clippy::too_many_arguments)]
-pub fn halt_key(
-    cfg: Res<GameConfig>,
-    mode: Res<RunMode>,
-    keys: Res<ButtonInput<KeyCode>>,
-    vt: Res<Time<Virtual>>,
-    inf: Res<Infantry>,
-    mut radio: ResMut<RadioHold>,
-    mut tasks: ResMut<SquadTasks>,
-    mut follow: ResMut<Following>,
-    (tanks, mut view): (Query<&Tank>, ResMut<CommandView>),
-) {
-    if !matches!(*mode, RunMode::Play) || !keys.just_pressed(KeyCode::Backspace) {
-        return;
-    }
-    let Ok(tank) = tanks.single() else { return };
-    match super::squad_view::quick_squads(&inf, orders_on(&vt), |s| inf.in_radio(s, tank.pos, &cfg.infantry)) {
-        None => view.status = Some(("Nessuna squadra in portata radio".into(), 0.0)),
-        Some(ts) => {
-            for s in ts {
-                radio.wait.retain(|w| w.0 != s);
-                follow.set(s, false);
-                tasks.0.push(TaskRequest { squad: s, cmd: Command::Hold });
-            }
-        }
-    }
-}
-
 /// The radio banner's type size (js 13 px; the port's font runs wider, so a little smaller to clear the panels).
 const BANNER_FONT: f32 = 12.0;
 
@@ -859,7 +829,8 @@ pub fn draw_radio_aids(cfg: Res<GameConfig>, vt: Res<Time<Virtual>>, radio: Res<
     let p = &mut *paint;
     if radio_on(&vt) {
         let w = p.w;
-        let line = format!("RADIO · tempo {}% · F+1-9 squadra · V tenuto: al mio via · Backspace: alt", (cfg.aids.radio_slow * 100.0).round());
+        let hold = cfg.infantry.orders.row("hold");
+        let line = format!("RADIO · tempo {}% · F+1-9 squadra · V tenuto: al mio via · {}: {}", (cfg.aids.radio_slow * 100.0).round(), hold.key, hold.short.to_lowercase());
         let bw = Paint::measure(&line, BANNER_FONT, false) + 24.0;
         p.rrect(w / 2.0 - bw / 2.0, 10.0, bw, 26.0, 6.0, Some(rgba(18, 56, 58, 0.92)), Some(hex("#4fe3e0")));
         p.text(line, w / 2.0, 23.0, BANNER_FONT, hex("#bff6f4"), Align::Center);
