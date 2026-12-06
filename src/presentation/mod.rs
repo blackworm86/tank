@@ -101,7 +101,8 @@ impl Plugin for PresentationPlugin {
             // The controls go in before the fixed steps that read them.
             .add_systems(
                 RunFixedMainLoop,
-                (tank_view::read_controls, tank_view::script_controls)
+                (tank_view::read_controls, tank_view::script_controls, tank_view::slope_shot)
+                    .chain()
                     .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop)
                     .run_if(resource_exists::<VoxelMap>),
             )
@@ -162,7 +163,8 @@ impl Plugin for PresentationPlugin {
         app.add_plugins(camera::ShakePlugin);
         app.add_systems(Last, map_view::drive_map_run)
             .add_systems(Update, (map_view::destroy_for_closeup, map_view::blow_span_for_closeup, map_view::scorch_for_closeup, map_view::fire_for_closeup, map_view::garrison_for_closeup, map_view::shoot_loading))
-            .add_systems(PostUpdate, (map_view::place_map_camera, map_view::hide_ui_for_t12).before(bevy::transform::TransformSystems::Propagate));
+            .add_systems(PostUpdate, (map_view::place_map_camera, map_view::hide_ui_for_t12, tank_view::slope_shot_hide).before(bevy::transform::TransformSystems::Propagate))
+            .add_systems(Update, tank_view::slope_shot_view.before(camera::rts_apply).after(camera::follow_tank));
         if let Some(render) = app.get_sub_app_mut(RenderApp) {
             render
                 .insert_resource(uploads)
