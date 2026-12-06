@@ -360,7 +360,15 @@ pub fn relay(hulls: Option<ResMut<Hulls>>, battle: Option<ResMut<Battle>>, mut b
     bursts.write_batch(std::mem::take(&mut hulls.bursts));
     let Some(mut b) = battle else { return };
     smalls.write_batch(b.hull_hits.drain(..).map(|h| SmallHit { id: h.id, from: h.from, damage: h.damage }));
-    b.hulls = hulls.marks.iter().map(|m| HullMark { id: m.id, at: Vec3::new(m.pos.x, m.y + m.aim, m.pos.y), moving: m.moving }).collect();
+    b.hulls = targets(&hulls.marks);
+}
+
+/// The bodies our side picks to fire at by itself (`Battle::hulls`: the men, the coax, the transports' guns, the
+/// retreat's count of the foes): the Horde's vehicles only. An obstacle of the map ([`PROP_BASE`] up: cheval-de-frise,
+/// a barrel, a wreck) is never a target of its own (the director, 6 December 2026: "i target sono sempre i nemici");
+/// a round that meets one on its way still bursts on it.
+pub fn targets(marks: &[Mark]) -> Vec<HullMark> {
+    marks.iter().filter(|m| m.id < PROP_BASE).map(|m| HullMark { id: m.id, at: Vec3::new(m.pos.x, m.y + m.aim, m.pos.y), moving: m.moving }).collect()
 }
 
 /// The obstacles' side, each frame: the hits on them, their fire, their deaths ([`Destroyed`]); the live ones marked.

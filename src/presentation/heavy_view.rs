@@ -344,7 +344,8 @@ pub fn auto_heavy(
                     take(Vec3::new(m.pos.x, m.y, m.pos.y));
                 }
             }
-            for m in hulls.iter().flat_map(|h| h.marks.iter()) {
+            // the Horde's vehicles, never an obstacle of the map (crate::systems::hittable::targets)
+            for m in hulls.iter().flat_map(|h| h.marks.iter()).filter(|m| m.id < crate::systems::hittable::PROP_BASE) {
                 take(Vec3::new(m.pos.x, m.y, m.pos.y));
             }
             // none: a point on screen 35 m (past the least distance) from the tank
