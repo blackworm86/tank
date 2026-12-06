@@ -61,6 +61,19 @@ pub struct Checks {
     pub steep_branch_m: f32,
     /// T4: the stretches of road steeper than their class's grade.
     pub steep_runs: usize,
+    /// T4 (road revision): the main roads' turns a kilometre (bends tighter than `turn_radius_m`) ...
+    pub main_turns_km: f32,
+    /// ... and the share of their length within `axis_tol_deg` of 0 or 90 degrees.
+    pub main_axis_share: f32,
+    /// T4: the other roads' abrupt changes of curvature a kilometre: from straight to their class's tightest bend (or
+    /// back, or one way to the other) within 6 m.
+    pub bends_abrupt_km: f32,
+    /// T4: the bends under their class's tightest radius (`road_arc_min_m`): the main roads', the others'.
+    pub arcs_tight: [usize; 2],
+    /// T4: the junctions whose roads meet at less than `junction_min_deg` (no T, no cross), and where.
+    pub junctions_acute: usize,
+    /// See `junctions_acute`.
+    pub junction_acute_at: Vec<[i32; 2]>,
     /// T4: the pairs of roads closer than `parallel_m` for more than `parallel_len_m` (a road with itself where it
     /// comes back, `parallel_len_m` off their junction), and where each starts.
     pub parallel_pairs: usize,
@@ -459,6 +472,88 @@ fn scarps(land: &MapLand, q: &QualityCfg, c: &mut Checks) {
     }
 }
 
+/// T4 (road revision): the roads' shapes along their 1 m stations: each station's heading (over 4 m) and curvature
+/// (over 2 m, eased over 5); the main roads' turns and their share on the map's axes, the others' abrupt changes of
+/// curvature, the bends under each class's radius, and the junctions at less than `junction_min_deg`.
+fn road_shapes(land: &MapLand, q: &QualityCfg, c: &mut Checks) {
+    use std::f32::consts::{FRAC_PI_2, PI, TAU};
+    let wrap = |a: f32| (a + PI).rem_euclid(TAU) - PI;
+    let lines = &land.roads.lines;
+    let (mut main_len, mut main_turns, mut main_axis, mut other_len, mut abrupt) = (0.0f32, 0usize, 0.0f32, 0.0f32, 0usize);
+    // the runs of `on` (at least `min` stations long), counted
+    let runs = |on: &[bool], min: usize| {
+        let (mut k, mut n) = (0, 0);
+        while k < on.len() {
+            if !on[k] {
+                k += 1;
+                continue;
+            }
+            let s = k;
+            while k < on.len() && on[k] {
+                k += 1;
+            }
+            n += usize::from(k - s >= min);
+        }
+        n
+    };
+    for l in lines {
+        let p = &l.pts;
+        let m = p.len();
+        if m < 12 {
+            continue;
+        }
+        let head: Vec<f32> = (0..m).map(|k| {
+            let (a, z) = (k.saturating_sub(2), (k + 2).min(m - 1));
+            (p[z][1] - p[a][1]).atan2(p[z][0] - p[a][0])
+        }).collect();
+        let raw: Vec<f32> = (0..m).map(|k| if k == 0 || k + 1 >= m { 0.0 } else { wrap(head[k + 1] - head[k - 1]) / 2.0 }).collect();
+        let kap: Vec<f32> = (0..m).map(|k| {
+            let (a, z) = (k.saturating_sub(2), (k + 2).min(m - 1));
+            raw[a..=z].iter().sum::<f32>() / (z - a + 1) as f32
+        }).collect();
+        let inner = 3..m - 3;
+        let len = (m - 1) as f32;
+        let class = (l.class as usize).min(2);
+        let tight: Vec<bool> = (0..m).map(|k| inner.contains(&k) && kap[k].abs() > 1.0 / q.road_arc_min_m[class]).collect();
+        let slot = usize::from(l.class != super::roads::MAIN);
+        c.arcs_tight[slot] += runs(&tight, 3);
+        if l.class == super::roads::MAIN {
+            main_len += len;
+            let turning: Vec<bool> = (0..m).map(|k| inner.contains(&k) && kap[k].abs() > 1.0 / q.turn_radius_m).collect();
+            main_turns += runs(&turning, 3);
+            let tol = q.road_axis_tol_deg.to_radians();
+            main_axis += (0..m).filter(|&k| {
+                let r = head[k].rem_euclid(FRAC_PI_2);
+                r.min(FRAC_PI_2 - r) <= tol
+            }).count() as f32;
+        } else {
+            other_len += len;
+            let jerk = 1.0 / q.road_arc_min_m[class];
+            let sharp: Vec<bool> = (0..m).map(|k| k >= 6 && k + 6 < m && (kap[k + 3] - kap[k - 3]).abs() > jerk).collect();
+            abrupt += runs(&sharp, 1);
+        }
+        // its junction with the road it meets: the angle between their axes there
+        if let Some((h, hk)) = l.join
+            && let Some(host) = lines.get(h)
+            && host.pts.len() > 2
+        {
+            let e = p[m - 1];
+            let b = p[m.saturating_sub(9)];
+            let (ha, hz) = (hk.saturating_sub(5), (hk + 5).min(host.pts.len() - 1));
+            let u = [e[0] - b[0], e[1] - b[1]];
+            let v = [host.pts[hz][0] - host.pts[ha][0], host.pts[hz][1] - host.pts[ha][1]];
+            let cos = (u[0] * v[0] + u[1] * v[1]).abs() / (u[0].hypot(u[1]) * v[0].hypot(v[1])).max(1e-6);
+            if cos.clamp(0.0, 1.0).acos().to_degrees() < q.junction_min_deg {
+                c.junctions_acute += 1;
+                c.junction_acute_at.push([e[0] as i32, e[1] as i32]);
+            }
+        }
+    }
+    c.main_turns_km = if main_len > 0.0 { main_turns as f32 * 1000.0 / main_len } else { 0.0 };
+    c.main_axis_share = if main_len > 0.0 { main_axis / (main_len + 1.0) } else { 0.0 };
+    c.bends_abrupt_km = if other_len > 0.0 { abrupt as f32 * 1000.0 / other_len } else { 0.0 };
+}
+
 fn dist2(a: [f32; 2], b: [f32; 2]) -> f32 {
     (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)
 }
@@ -724,6 +819,7 @@ pub fn run(land: &MapLand, q: &QualityCfg) -> Checks {
     // + 0.0: an empty sum of floats is -0.0
     c.steep_trunk_m = lines.iter().zip(&cells).filter(|(l, _)| l.trunk).map(|(l, w)| grades(w, l.grade, 0)).sum::<f32>() + 0.0;
     c.steep_branch_m = lines.iter().zip(&cells).filter(|(l, _)| !l.trunk).map(|(l, w)| grades(w, l.grade, 1)).sum::<f32>() + 0.0;
+    road_shapes(land, q, &mut c);
     // the parallel roads (T4): two roads, or one with itself where it comes back, closer than `parallel_m` for more
     // than `parallel_len_m`, past `parallel_len_m` of their junction
     let (pm2, pl) = (q.parallel_m * q.parallel_m, q.parallel_len_m);

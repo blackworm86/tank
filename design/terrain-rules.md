@@ -78,19 +78,48 @@ Dentro il tipo cambiano i dettagli. Una verifica controlla che, su 50 semi, esca
 
 ## T4. La rete stradale
 
-- **Grafo con classi:** strada principale, strade secondarie, piste (Galin 2011). Si traccia prima il tronco fra
-  i luoghi principali (partenza, uscita, caposaldi), poi i rami verso i luoghi minori. Ogni ramo parte da una strada
-  che esiste già.
+- **Grafo con classi:** strada principale, strade secondarie, piste e sentieri (Galin 2011). Si traccia prima il
+  tronco fra i luoghi principali (partenza, uscita, caposaldi), poi i rami verso i luoghi minori. Ogni ramo parte da
+  una strada che esiste già.
+- **Gerarchia visibile** (revisione del direttore, 6 dicembre 2026). Larghezze e materiali stanno nei dati.
+  - **Strada principale:** asfalto, carreggiata di **7-9 m**, mezzeria tratteggiata e bordi chiari. È la stessa
+    strada che porta il ponte, e non cambia aspetto quando ci sale.
+  - **Secondaria:** asfalto consumato o brecciato, **5-6 m**, senza mezzeria o con una mezzeria sbiadita a tratti.
+  - **Pista:** terra battuta, **3-4 m**.
+  - **Incroci:** si vede chi ha la precedenza. La strada minore si innesta sulla maggiore, e la maggiore resta
+    continua.
+  - **Usura:** crepe, buche e toppe vengono dalla fazione e dallo stato di guerra, ma non cancellano mai la classe.
+- **Forma, secondo la classe.** Le strade sono opere dell'uomo, ma solo la principale è geometrica.
+  - **Strade principali in asfalto:** geometriche.
+    - Ogni strada è una spezzata di rettilinei lunghi, con pochi cambi di direzione.
+    - Le direzioni preferite sono 0° e 90°, sugli assi della mappa; 45° solo quando la strada attraversa la mappa.
+    - Le curve sono archi di raggio fisso (per esempio **30 m**, *da provare*), mai serpentine.
+    - Il percorso: A* a 8 vicini con un costo forte per ogni svolta, poi semplificato in rettilinei e raccordato con
+      gli archi.
+  - **Secondarie, piste, sentieri e camminamenti:** seguono il terreno.
+    - Seguono le curve di livello, con curve morbide e continue, senza zig-zag né serpentine nervose.
+    - Hanno un raggio minimo (per esempio **15 m** le secondarie e **8 m** le piste, *da provare*) e una curvatura
+      che cambia con continuità: la curva è armoniosa, non tremolante.
+- **Borghi e città.** Le vie interne sono in asfalto e formano una griglia ortogonale di isolati da 24 o 48 m, cioè
+  i lotti di T7. I lotti si affacciano sulle vie, e la strada principale attraversa il borgo come via maestra.
 - **Percorso:** ogni strada è un percorso a costo (A*) che somma pendenza, curvatura, acqua e vegetazione. Oltre i
   limiti il costo è infinito (Galin 2010).
 - **Pendenze massime:** strada principale **8%**, secondarie **10%**, piste **15%** (*da provare*). I tratti sopra
-  il 6% sono brevi. Sui pendii la strada segue le curve di livello.
+  il 6% sono brevi.
+- **Pendii:**
+  - La strada principale resta dritta e il terreno si adatta a lei: trincea e rilevato lungo l'asse, con le scarpate
+    dritte e i muri di sostegno geometrici dove serve.
+  - Dove il pendio è troppo forte, la principale sale a tornanti: bracci dritti e paralleli, distanti almeno una
+    larghezza e mezza più le scarpate, e curve strette ad arco. Il tornante è un'opera leggibile, non un'ansa.
+  - Le secondarie e le piste salgono seguendo le curve di livello, entro la loro pendenza.
 - **Destinazioni:** ogni strada finisce su un luogo, su un incrocio o sul bordo della mappa. Un nodo con un solo
   collegamento è ammesso solo se è una destinazione. Le soste vicino ai campi diventano accessi veri ai campi.
 - **Tratto fallito:** un ramo che non raggiunge il bersaglio viene scartato e non lascia monconi. Un tratto del
   tronco che fallisce fa fallire la fase (T11), non si salta.
 - **Posa sul terreno:** prima il profilo lungo l'asse con la sua pendenza, poi la sezione trasversale, con una
   spalla sfumata di 2-4 m. Mai colonna per colonna.
+- **Non cambia:** ponti e guadi sull'asse, con i rettilinei di P4; nessuna strada che finisce nel nulla; incroci
+  lontani dalle teste dei ponti.
 
 ## T5. Gli attraversamenti
 
@@ -174,6 +203,10 @@ fase 0.
   - un nodo di grado uno che non è una destinazione;
   - una destinazione fuori dalla componente connessa della partenza;
   - un tratto sopra la pendenza della sua classe.
+  - strade principali: svolte per km e quota di lunghezza a 0° e 90°;
+  - secondarie, piste e sentieri: cambi di curvatura bruschi per km;
+  - archi sotto il raggio minimo della classe;
+  - incroci non a T o a croce (angolo sotto 60°).
 - **Ponti:** un ponte fuori dall'asse della strada, o toccato da una strada laterale.
 - **Rive:** celle di riva naturale sopra il tetto di pendenza.
 - **Conche:** conche chiuse non dichiarate dopo ogni fase (Priority-Flood).

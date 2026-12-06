@@ -113,6 +113,21 @@ fn t12_spot(land: &MapLand, which: &str) -> Option<Vec2> {
             .map(|f| Vec2::new((f.a[0] + f.b[0]) / 2.0, (f.a[1] + f.b[1]) / 2.0))
             .min_by(|a, b| a.distance(mid).total_cmp(&b.distance(mid)))
             .or_else(|| l.crossings.iter().find(|c| !c.bridge).map(|c| Vec2::from(c.at))),
+        // T4 (road revision): where a secondary road meets the main road (the minor joining the major), else any junction
+        "incrocio" => {
+            let lines = &land.roads.lines;
+            let at = |l: &crate::world::roads::Line| l.join.and_then(|(h, k)| lines.get(h).and_then(|hl| hl.pts.get(k)).map(|p| (Vec2::new(p[0], p[1]), lines[h].class)));
+            lines.iter().filter_map(at).max_by_key(|x| x.1).map(|x| x.0)
+        }
+        // T4 (road revision): a village's grid of streets, the middle of the lots round the one with most lots near it
+        "borgo" => {
+            let c: Vec<Vec2> = land.village_lots.iter().map(|r| Vec2::new((r[0] + r[2]) as f32 / 2.0, (r[1] + r[3]) as f32 / 2.0)).collect();
+            let near = |a: Vec2| c.iter().filter(|b| a.distance(**b) < 50.0).copied().collect::<Vec<_>>();
+            c.iter().copied().max_by_key(|a| near(*a).len()).map(|a| {
+                let v = near(a);
+                v.iter().fold(Vec2::ZERO, |s, b| s + *b) / v.len() as f32
+            })
+        }
         // T8 (phase 9): the start's pad, the fixed case of the foundations
         "partenza" => land.sites.iter().find(|s| matches!(s.kind, crate::world::plot::SiteKind::Start)).map(|s| Vec2::new(s.x as f32 + 0.5, s.z as f32 + 0.5)),
         "abitato" => land.made.settle.map(|s| Vec2::new(s.at[0] as f32, s.at[1] as f32) / 10.0).or_else(|| {

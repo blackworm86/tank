@@ -1114,9 +1114,82 @@ pub fn village(p: &mut Plot) -> bool {
         return reserve.is_some() && village_lots(p);
     };
     p.block = p.last_lot;
+    p.village_lots.extend(p.last_lot);
     let built = village_round(p, c);
     p.block = None;
     built
+}
+
+/// T4 (road revision, director 6 December 2026): a village's streets, asphalt, an orthogonal grid round its blocks (its
+/// lots of 24 or 48 m, phase 8): the strip round each of its lots paved where nothing stands, no road runs and no water
+/// lies, so the lots face their streets; then from the street nearest the road network a straight lane, one turn at
+/// most, the strip's width, to it.
+pub fn village_streets(p: &mut Plot) {
+    let Some(gap) = p.lots.as_ref().map(|l| l.gap) else { return };
+    let rects = p.village_lots.clone();
+    if rects.is_empty() {
+        return;
+    }
+    let n = p.n;
+    let mut street = vec![false; (n * n) as usize];
+    for r in &rects {
+        for z in r[1] - gap..r[3] + gap {
+            for x in r[0] - gap..r[2] + gap {
+                let inside = x >= r[0] && x < r[2] && z >= r[1] && z < r[3];
+                if inside || !p.in_map(x, z) || x < 2 || z < 2 || x >= n - 2 || z >= n - 2 {
+                    continue;
+                }
+                let i = p.idx(x, z);
+                if p.road[i] != 0 || p.bld[i] {
+                    continue;
+                }
+                if p.pave_col(x, z, true) {
+                    street[i] = true;
+                    // nothing grows on a street
+                    p.keep[i] = true;
+                }
+            }
+        }
+    }
+    // the lane to the network: from the street cell nearest a road cell (within `LANE_MAX_M`), along x then along z
+    const LANE_MAX_M: i32 = 48;
+    let mut best: Option<(i32, [i32; 2], [i32; 2])> = None;
+    for z in 0..n {
+        for x in 0..n {
+            if !street[p.idx(x, z)] || (x + z) % 2 != 0 {
+                continue;
+            }
+            for dz in (-LANE_MAX_M..=LANE_MAX_M).step_by(2) {
+                for dx in (-LANE_MAX_M..=LANE_MAX_M).step_by(2) {
+                    let (rx, rz) = (x + dx, z + dz);
+                    if !p.in_map(rx, rz) || p.road[p.idx(rx, rz)] == 0 {
+                        continue;
+                    }
+                    let d = dx.abs() + dz.abs();
+                    if best.is_none_or(|b| d < b.0) {
+                        best = Some((d, [x, z], [rx, rz]));
+                    }
+                }
+            }
+        }
+    }
+    let Some((_, a, b)) = best else { return };
+    let half = gap / 2;
+    let lay = |p: &mut Plot, x: i32, z: i32, along_x: bool| {
+        for k in -half..=half {
+            let (cx, cz) = if along_x { (x, z + k) } else { (x + k, z) };
+            if p.in_map(cx, cz) && p.road[p.idx(cx, cz)] == 0 && !p.bld[p.idx(cx, cz)] && p.pave_col(cx, cz, true) {
+                let i = p.idx(cx, cz);
+                p.keep[i] = true;
+            }
+        }
+    };
+    for x in a[0].min(b[0])..=a[0].max(b[0]) {
+        lay(p, x, a[1], true);
+    }
+    for z in a[1].min(b[1])..=a[1].max(b[1]) {
+        lay(p, b[0], z, false);
+    }
 }
 
 /// The houses round a village's square (js `village`'s seven).
@@ -1130,6 +1203,7 @@ fn village_lots(p: &mut Plot) -> bool {
         return false;
     };
     let Some(sq) = p.last_lot else { return false };
+    p.village_lots.push(sq);
     p.block = Some(sq);
     let (cx, cz, lived, pm) = village_square(p, c);
     p.block = None;
@@ -1170,6 +1244,7 @@ fn village_lots(p: &mut Plot) -> bool {
             if let Some(l) = p.lots.as_mut() {
                 l.take(i, j, 1, 1);
             }
+            p.village_lots.push(q);
             n += 1;
         }
         p.block = None;

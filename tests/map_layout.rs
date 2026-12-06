@@ -42,7 +42,9 @@ fn floating(m: &VoxelMap, lo: [i32; 3], hi: [i32; 3]) -> usize {
                 if !built(x, y, z) {
                     continue;
                 }
-                let side = x == lo[0] || x == hi[0] - 1 || z == lo[2] || z == hi[2] - 1;
+                // (the bottom layer too, on a built voxel under the box: since the road revision a neighbour's wall can
+                // stand on a city's paving a voxel under a sidewalk's box)
+                let side = x == lo[0] || x == hi[0] - 1 || z == lo[2] || z == hi[2] - 1 || (y == lo[1] && built(x, y - 1, z));
                 let ground = [(0, -1, 0), (1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1), (0, 1, 0)]
                     .iter()
                     .any(|&(dx, dy, dz)| w.kind(w.get(x + dx, y + dy, z + dz).0) == VoxelKind::Natural);
@@ -185,9 +187,10 @@ fn a_road_climbs_no_more_than_a_metre_a_cell_and_its_fords_can_be_waded() {
 #[test]
 fn each_building_has_its_own_shade_of_its_walls_and_it_is_built_like_its_material() {
     let cfg = cfg();
-    // (seed 1957 since the foundations' limits of T8, phase 9: 1956's village keeps one plastered house; 1956 since the
-    // road network of phase 6, 1955's villages laying out two paints)
-    let (m, _) = map(&cfg, "forest", "villages", 1957);
+    // (seed 1958 since the road revision, 1957's village keeping one plastered house; 1957 since the foundations' limits
+    // of T8, phase 9: 1956's village keeps one plastered house; 1956 since the road network of phase 6, 1955's villages
+    // laying out two paints)
+    let (m, _) = map(&cfg, "forest", "villages", 1958);
     let mut plaster = std::collections::HashSet::new();
     for id in 1..=255u8 {
         let Some(d) = m.materials.get(id) else { continue };

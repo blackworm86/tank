@@ -78,7 +78,8 @@ pub fn weights(map: &VoxelMap, land: &MapLand, cfg: &BuildCfg) -> Vec<[f32; 4]> 
     let road = |x: i32, z: i32| x >= 0 && z >= 0 && x < n && z < n && land.roads.mask.get((x + n * z) as usize).is_some_and(|&r| r != 0);
     let f = (1.0 / map.voxel_m).round() as i32;
     let ids = map.ids;
-    let road_id = map.materials.id_of("ROAD");
+    // T4 (road revision): every class's surface and the markings read as road
+    let road_ids: Vec<u8> = ["ROAD", "ASPHALT", "ASPHALT_WORN", "LINE_Y", "LINE_W"].iter().filter_map(|m| map.materials.id_of(m)).collect();
     let soft: Vec<u8> = ["GRASS", "GRASS_THIN"].iter().filter_map(|m| map.materials.id_of(m)).chain([ids.sand, ids.dirt]).collect();
     let mud_k = land.land.spec.biome.as_ref().map_or(1.0, |b| b.mud_k);
     let mut out = vec![[0.0f32; 4]; (n * n) as usize];
@@ -91,7 +92,7 @@ pub fn weights(map: &VoxelMap, land: &MapLand, cfg: &BuildCfg) -> Vec<[f32; 4]> 
             let (vx, vz) = (x * f + f / 2, z * f + f / 2);
             let gy = (g / map.voxel_m).round() as i32 - 1;
             let m = map.world.get(vx, gy.max(0), vz).0;
-            let t = if Some(m) == road_id {
+            let t = if road_ids.contains(&m) {
                 Top::Road
             } else if m == ids.rock || m == ids.red {
                 Top::Stony
