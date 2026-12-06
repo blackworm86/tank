@@ -44,7 +44,10 @@ pub enum Screen {
 /// `state.confirm`, `state.help`, `state.dev`).
 #[derive(Resource, Clone, Debug, Default)]
 pub struct UiState {
-    /// The workshop's tab (0: Mezzo, 1: Riparazioni).
+    /// The workshop opened at the sector's exit (js `state.leaving`): Enter or Esc leaves for the campaign's map,
+    /// Backspace stays in the sector.
+    pub leaving: bool,
+    /// The workshop's tab (0: Mezzo, 1: Caserma, 2: Riparazioni).
     pub tab: usize,
     /// The tank screen's choice open in the workshop: the main weapon or the systems' store.
     pub pick: Option<Pick>,
@@ -60,6 +63,19 @@ pub struct UiState {
     pub paused_by_us: bool,
     /// The detail card's hover target, the frame before (js/systems/tankscreen.js `TSZ.last`).
     pub hot: Option<String>,
+}
+
+/// Leaving the sector in a campaign goes through the field workshop first (js/campaign.js `leaveSector`): `gate` is up
+/// while a campaign's mission is played, and then Enter at the exit (tank_view.rs `read_controls`) or a mission done
+/// (campaign/sector.rs) only asks; [`screen_keys`] opens the workshop on the ask.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct LeaveAsk {
+    /// A campaign's mission is played: leaving asks for the workshop.
+    pub gate: bool,
+    /// Asked this frame: at the exit (`exit`) or from anywhere, the mission done.
+    pub asked: bool,
+    /// The ask came at the exit (Enter there): the workshop opens only if the tank is still in its reach.
+    pub exit: bool,
 }
 
 /// The tank screen's choice (js/systems/tankscreen.js `state.tsPick`).
@@ -258,6 +274,7 @@ impl Plugin for InterfacePlugin {
             .init_resource::<paint::PaintPool>()
             .init_resource::<Screen>()
             .init_resource::<UiState>()
+            .init_resource::<LeaveAsk>()
             .init_resource::<RadioLog>()
             .init_resource::<Floats>()
             .init_resource::<HudError>()
@@ -550,11 +567,12 @@ pub fn screen_keys(
     mut screen: ResMut<Screen>,
     mut ui: ResMut<UiState>,
     mut vt: ResMut<Time<Virtual>>,
-    mission: Option<Res<Mission>>,
+    mut mission: Option<ResMut<Mission>>,
     mut overlay: Query<(&mut Node, &mut Visibility), With<super::OverlayText>>,
     mut campaign: Option<ResMut<crate::campaign::CampaignRun>>,
     (inf, view): (Option<Res<crate::systems::infantry::Infantry>>, Option<Res<super::squad_view::CommandView>>),
     (menu, enc): (Option<Res<super::ordermenu::OrderMenu>>, Option<Res<crate::campaign::encounters::Encounters>>),
+    (mut ask, tanks): (ResMut<LeaveAsk>, Query<&Tank>),
 ) {
     use crate::campaign::ScreenMode;
     // Esc is the pause's only when nothing else on the field takes it (index.html: not with the order menu open): the
@@ -586,6 +604,16 @@ pub fn screen_keys(
     }
     let ended = mission.as_ref().is_some_and(|m| m.outcome != Outcome::Playing);
     let won = mission.as_ref().is_some_and(|m| m.outcome == Outcome::Won);
+    // Leaving the sector (js `leaveSector`): the field workshop first, on what the run carries out.
+    let asked = std::mem::take(&mut ask.asked);
+    let at_exit = matches!((mission.as_deref(), tanks.single()), (Some(m), Ok(t)) if m.at_exit(t.pos));
+    ask.gate = campaign.as_deref().is_some_and(|r| r.screen == ScreenMode::Shut && r.auto.is_none()) && !ended;
+    if asked && *screen == Screen::Play && !ended && (!ask.exit || at_exit) {
+        open(Screen::Workshop, &mut screen, &mut ui, &mut vt);
+        ui.leaving = true;
+        ui.tab = 0;
+        return;
+    }
     // The region opened from a sector (index.html `bigmap`, iteration 161): G or Esc back to play.
     if let Some(run) = campaign.as_deref_mut()
         && run.screen == ScreenMode::View
@@ -607,8 +635,6 @@ pub fn screen_keys(
                 open(Screen::Tank, &mut screen, &mut ui, &mut vt);
             } else if keys.just_pressed(KeyCode::KeyG) && !ended && !ordering && campaign.as_deref().is_none_or(|r| r.screen == ScreenMode::Shut) {
                 open(Screen::SectorMap, &mut screen, &mut ui, &mut vt);
-            } else if keys.just_pressed(KeyCode::KeyO) {
-                open(Screen::Workshop, &mut screen, &mut ui, &mut vt);
             } else if !ended && (keys.just_pressed(KeyCode::KeyP) || (keys.just_pressed(KeyCode::Escape) && esc_free)) {
                 open(Screen::Pause, &mut screen, &mut ui, &mut vt);
             }
@@ -640,7 +666,17 @@ pub fn screen_keys(
             }
         }
         Screen::Workshop => {
-            if keys.just_pressed(KeyCode::Escape) {
+            if ui.leaving && keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Escape]) {
+                // off to the campaign's map: the mission won, what the run carries is taken as the workshop left it
+                ui.leaving = false;
+                close(&mut screen, &mut ui, &mut vt, ended);
+                if let Some(m) = mission.as_deref_mut() {
+                    m.outcome = Outcome::Won;
+                }
+            } else if ui.leaving && keys.just_pressed(KeyCode::Backspace) {
+                ui.leaving = false;
+                close(&mut screen, &mut ui, &mut vt, ended);
+            } else if !ui.leaving && keys.just_pressed(KeyCode::Escape) {
                 close(&mut screen, &mut ui, &mut vt, ended);
             } else {
                 for (i, k) in [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3].into_iter().enumerate() {
@@ -838,7 +874,7 @@ pub fn drive_hud_run(
         }
         5 if t - st.t0 >= wait => {
             shot(&mut commands, "porting-interfaccia-d-workshop.png");
-            ui.tab = 1;
+            ui.tab = 2;
             ui.pick = None;
             battle.tank_hp = (battle.tank_max * 0.55).round();
             st.t0 = t;
@@ -846,7 +882,7 @@ pub fn drive_hud_run(
         }
         6 if t - st.t0 >= wait => {
             shot(&mut commands, "porting-interfaccia-d-repairs.png");
-            ui.tab = 2;
+            ui.tab = 1;
             st.t0 = t;
             st.phase = 8;
         }

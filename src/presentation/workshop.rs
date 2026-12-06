@@ -1,6 +1,7 @@
-//! The field workshop (porting phase 5, sub-phase d): js/systems/workshop.js at commit 35266ce. Between missions the
-//! player spends scrap on the vehicle: the "Mezzo" tab is the tank screen live (it buys and mounts), the
-//! "Riparazioni" tab brings the integrity back, the "Caserma" tab shows the squads: each man's Job, level and
+//! The field workshop (porting phase 5, sub-phase d): js/systems/workshop.js at commit 35266ce. It opens at the
+//! sector's exit, before the campaign's map (js/campaign.js `leaveSector`; interface.rs `LeaveAsk`), so what is bought
+//! here is what the run carries out: the "Mezzo" tab is the tank screen live (it buys and mounts), the "Caserma" tab
+//! shows the squads, the "Riparazioni" tab brings the integrity back. The "Caserma" tab shows the squads: each man's Job, level and
 //! experience (js/systems/barracks.js `registerShopTab('barracks')`). The port buys men and vehicles in the campaign's
 //! barracks on the region map (C, between sectors, `crate::campaign::field`): the carry is what crosses into the next
 //! sector, so the tab in the field sends the player there.
@@ -26,7 +27,7 @@ use crate::{
 };
 
 /// The tabs' names (keys 1, 2 and 3).
-pub const TABS: [&str; 3] = ["Mezzo", "Riparazioni", "Caserma"];
+pub const TABS: [&str; 3] = ["Mezzo", "Caserma", "Riparazioni"];
 
 /// This garage's stock: the first two advanced systems in the catalogue the player does not own (the JS draws them
 /// at random per garage; with one field workshop the port keeps them fixed until the campaign brings garages).
@@ -81,7 +82,7 @@ pub fn draw_workshop(
             _ => Vec::new(),
         };
         with_panel(p, &cfg, content.as_deref(), &mut ui, res, battle.as_deref(), &mut gun, true, stock, |p, c| draw_tank_panel(p, c, x0, pw, top, bottom))?;
-    } else if ui.tab == 2 {
+    } else if ui.tab == 1 {
         draw_barracks(p, &cfg, inf.as_deref(), jobs.as_deref(), campaign, x0 + 24.0, top, pw - 48.0);
     } else {
         let (Some(cat), Some(mut scrap)) = (res.0, res.3) else { return Err(crate::hud_err!("il carico del carro non è pronto")) };
@@ -92,7 +93,8 @@ pub fn draw_workshop(
     if !ui.msg.is_empty() {
         p.text(ui.msg.clone(), x0 + pw / 2.0, y0 + ph - 34.0, 14.0, hex("#ffe08a"), Align::Center);
     }
-    p.text("Esc: torna al campo   ·   1-3: schede   ·   il gioco è in pausa", x0 + pw / 2.0, y0 + ph - 14.0, 13.0, hc::DIM, Align::Center);
+    let keys = if ui.leaving { "Invio o Esc: parti per la mappa della campagna   ·   Backspace: resta nel settore   ·   1-3: schede" } else { "Esc: torna al campo   ·   1-3: schede   ·   il gioco è in pausa" };
+    p.text(keys, x0 + pw / 2.0, y0 + ph - 14.0, 13.0, hc::DIM, Align::Center);
     Ok(())
 }
 

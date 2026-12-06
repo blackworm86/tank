@@ -521,7 +521,7 @@ pub fn step(
     mission: Option<ResMut<Mission>>,
     tanks: Query<&Tank>,
     mut link: ResMut<SquadLink>,
-    (mut fleet, mut sfx): (ResMut<crate::horde::Fleet>, ResMut<super::CampaignSfx>),
+    (mut fleet, mut sfx, ask): (ResMut<crate::horde::Fleet>, ResMut<super::CampaignSfx>, Option<ResMut<crate::presentation::interface::LeaveAsk>>),
 ) {
     let (Some(map), Some(mut inf), Some(mut b), Some(mut m)) = (map, inf, battle, mission) else { return };
     if !play.ready || m.outcome != Outcome::Playing || run.screen != ScreenMode::Shut {
@@ -771,7 +771,14 @@ pub fn step(
     }
     let exit_only = run.cat.mission(&o.kind).is_some_and(|x| x.exit_only);
     if o.done && !exit_only && !o.missing && keys.just_pressed(KeyCode::Enter) && !m.at_exit(t.pos) {
-        m.outcome = Outcome::Won; // a mission done: Enter leaves the sector from anywhere (`leaveOK`)
+        // a mission done: Enter leaves the sector from anywhere (`leaveOK`), through the field workshop (`leaveSector`)
+        match ask {
+            Some(mut a) if a.gate => {
+                a.asked = true;
+                a.exit = false;
+            }
+            _ => m.outcome = Outcome::Won,
+        }
     }
     play.obj = o;
     play.dice = Some(d);

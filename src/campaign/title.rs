@@ -332,6 +332,63 @@ pub fn play_shot(mut commands: Commands, run: Res<CampaignRun>, real: Res<Time<R
     }
 }
 
+/// The proof of leaving through the workshop (`RUSTLINE_LEAVE_SHOT=<file.png>`, with `RUSTLINE_NO_TITLE=1`): 8 s
+/// into the field the sector is left as a mission done leaves it (Enter from anywhere); the field workshop must open
+/// (a screenshot); then Enter, and the campaign's map must follow with what the run carries (on the console). The
+/// save is written as a real departure writes it: keep a copy.
+#[allow(clippy::too_many_arguments)]
+pub fn leave_shot(
+    mut commands: Commands,
+    run: Res<CampaignRun>,
+    mut keys: ResMut<ButtonInput<KeyCode>>,
+    real: Res<Time<Real>>,
+    mut ask: Option<ResMut<crate::presentation::interface::LeaveAsk>>,
+    screen: Res<crate::presentation::interface::Screen>,
+    game: Option<Res<State<crate::core::GameState>>>,
+    mut st: Local<(u8, f32)>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+    let Some(path) = std::env::var_os("RUSTLINE_LEAVE_SHOT") else { return };
+    let now = real.elapsed_secs();
+    let state = game.map(|g| *g.get());
+    match st.0 {
+        0 if run.screen == ScreenMode::Shut => *st = (1, now),
+        1 if now - st.1 > 8.0 => {
+            if let Some(a) = ask.as_deref_mut() {
+                a.asked = true;
+                a.exit = false;
+            }
+            *st = (2, now);
+        }
+        2 if now - st.1 > 3.0 => {
+            println!("rustline officina: chiesta l'uscita: schermo {:?}, stato {state:?}", *screen);
+            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(std::path::PathBuf::from(path)));
+            *st = (3, now);
+        }
+        3 if now - st.1 > 2.0 => {
+            keys.press(KeyCode::Enter);
+            *st = (4, now);
+        }
+        4 => {
+            keys.release(KeyCode::Enter);
+            if now - st.1 > 4.0 {
+                let c = run.carry();
+                println!(
+                    "rustline officina: dopo Invio: campagna {:?}, stato {state:?}, carico: {} rottami, integrità {:.0}%, arma {}",
+                    run.screen,
+                    c.scrap,
+                    c.hp * 100.0,
+                    c.loadout.as_ref().map_or("nessuna".to_string(), |l| l.weapon.clone())
+                );
+                exit.write(AppExit::Success);
+                *st = (5, now);
+            }
+        }
+        _ => {}
+    }
+}
+
 /// Draws the title again when it changed (`drawTitle`).
 pub fn draw_title(mut commands: Commands, mut run: ResMut<CampaignRun>, roots: Query<Entity, With<TitleScreen>>, windows: Query<&Window, With<PrimaryWindow>>) {
     let open = run.screen == ScreenMode::Title;
