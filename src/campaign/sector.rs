@@ -1679,6 +1679,92 @@ pub fn auto_sector(
     }
 }
 
+/// The automatic look at our vehicles' orders (`--campaign` with `RUSTLINE_AUTO_VEHICLES` set; design/orders.md step
+/// f): once the sector is in play, a half-track for our first squad, set down beside it; the squad put on it; the
+/// half-track alone picked and sent 25 m ahead to watch a sector (dragged), the time let run 4 s so it drives with
+/// them, then the pause with the pointer on the ground beside it; a photo (`ordini-mezzi.png`) and where the
+/// half-track and its riders are printed.
+#[allow(clippy::too_many_arguments)]
+pub fn auto_vehicles(
+    mut commands: Commands,
+    real: Res<Time<Real>>,
+    run: Res<CampaignRun>,
+    play: Res<SectorPlay>,
+    map: Option<Res<VoxelMap>>,
+    mut inf: Option<ResMut<Infantry>>,
+    mut controls: ResMut<crate::systems::PlayerControls>,
+    (mut view, mut tr, mut vtasks): (ResMut<crate::presentation::squad_view::CommandView>, ResMut<crate::systems::transport::Transports>, ResMut<crate::systems::transport::VehTasks>),
+    mut vt: ResMut<Time<Virtual>>,
+    mut st: Local<(u8, f32, Vec2, usize, u32)>,
+) {
+    use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+
+    use crate::systems::{
+        infantry::{Aboard, OrderKind},
+        orders::Command,
+    };
+    let Some(dir) = run.auto.clone() else { return };
+    if std::env::var_os("RUSTLINE_AUTO_VEHICLES").is_none() || !play.ready || run.screen != ScreenMode::Shut || st.0 == 9 {
+        return;
+    }
+    let (Some(inf), Some(map)) = (inf.as_deref_mut(), map.as_deref()) else { return };
+    let now = real.elapsed_secs();
+    let centre = |inf: &Infantry, s: usize| {
+        let men: Vec<Vec2> = inf.squads[s].soldiers.iter().filter(|m| m.alive()).map(|m| m.pos).collect();
+        men.iter().copied().sum::<Vec2>() / men.len().max(1) as f32
+    };
+    if st.0 >= 3 {
+        controls.mouse = Some(Vec3::new(st.2.x, crate::systems::infantry::ground_y(map, st.2), st.2.y));
+    }
+    match st.0 {
+        0 if now > 3.0 => {
+            let Some(&a) = inf.ours().first() else { return };
+            vt.pause();
+            tr.ask(a, "htrack");
+            (st.0, st.1, st.3) = (1, now, a);
+        }
+        1 => {
+            let a = st.3;
+            let Some(id) = tr.of_squad(a).map(|t| t.d.id) else {
+                if now - st.1 > 5.0 {
+                    println!("rustline campagna: nessun semicingolato");
+                    st.0 = 9;
+                }
+                return;
+            };
+            let seats = tr.by_id(id).map_or(0, |t| tr.def(t).seats_at.len());
+            for (k, m) in inf.squads[a].soldiers.iter_mut().filter(|m| m.alive()).take(seats).enumerate() {
+                (m.aboard, m.dest, m.fdest) = (Aboard::Seat { veh: id, seat: k }, None, None);
+                m.path.clear();
+            }
+            let at = centre(inf, a) + Vec2::new(0.0, 25.0);
+            vtasks.0.push((id, Command::Ground { kind: OrderKind::Cover, at, face: Some(0.3), quiet: false, append: false }));
+            inf.pick(None, false);
+            view.vehicles = vec![id];
+            vt.unpause();
+            (st.0, st.1, st.4) = (2, now, id);
+        }
+        2 if now - st.1 > 9.0 => {
+            vt.pause();
+            let p = tr.by_id(st.4).map_or(Vec2::ZERO, |t| t.d.pos);
+            (st.0, st.1, st.2) = (3, now, p + Vec2::new(9.0, 6.0));
+        }
+        3 if now - st.1 > 1.5 => {
+            let path = dir.join("ordini-mezzi.png");
+            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path.clone()));
+            println!("rustline campagna: screenshot {}", path.display());
+            if let Some(t) = tr.by_id(st.4) {
+                let riders = crate::systems::transport::riders(inf, t.d.id);
+                let near = inf.squads[st.3].soldiers.iter().filter(|m| m.riding() == Some(t.d.id)).all(|m| m.pos.distance(t.d.pos) < 4.0);
+                println!("rustline campagna: {} a ({:.1}, {:.1}), ordine {:?}, {riders} a bordo, con il mezzo: {near}", tr.def(t).name, t.d.pos.x, t.d.pos.y, t.order);
+            }
+            println!("rustline campagna: mezzi scelti {:?}, mirino {:?}", view.vehicles, view.aim);
+            st.0 = 9;
+        }
+        _ => {}
+    }
+}
+
 /// The automatic look at the roles' specials (`--campaign` with `RUSTLINE_AUTO_SPECIALS` set; design/orders.md step
 /// e): once the sector is in play, the pause; our first squad made snipers, the second (if any) anti-tank men lying in
 /// wait for vehicles 12 m ahead; the first picked, E pressed and the pointer held ahead of it, so the cursor shows the

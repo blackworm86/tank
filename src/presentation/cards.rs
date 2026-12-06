@@ -231,6 +231,7 @@ pub fn card_input(
         Option<ResMut<Battle>>,
         Option<ResMut<crate::campaign::squads::SquadLink>>,
     ),
+    (tr, mut view): (Option<Res<crate::systems::transport::Transports>>, ResMut<super::squad_view::CommandView>),
 ) {
     let Some(mut inf) = inf else { return };
     if !matches!(*mode, RunMode::Play | RunMode::Aids { .. }) {
@@ -339,6 +340,14 @@ pub fn card_input(
             if !add {
                 inf.pick(None, false);
                 cards.men.clear();
+                view.vehicles.clear();
+            }
+            // our vehicles inside it too (design/orders.md section 6)
+            for t in tr.as_deref().into_iter().flat_map(|tr| tr.list.iter()).filter(|t| t.hit.alive()) {
+                let on = super::interface::to_screen(cam, gt, Vec3::new(t.d.pos.x, t.vy + 1.0, t.d.pos.y), paint.scale).is_some_and(|p| r.contains(p));
+                if on && !view.vehicles.contains(&t.d.id) {
+                    view.vehicles.push(t.d.id);
+                }
             }
             for &s in &ours {
                 let inside: Vec<usize> = inf.squads[s]

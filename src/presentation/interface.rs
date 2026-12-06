@@ -546,11 +546,11 @@ pub fn screen_keys(
     mission: Option<Res<Mission>>,
     mut overlay: Query<(&mut Node, &mut Visibility), With<super::OverlayText>>,
     mut campaign: Option<ResMut<crate::campaign::CampaignRun>>,
-    inf: Option<Res<crate::systems::infantry::Infantry>>,
+    (inf, view): (Option<Res<crate::systems::infantry::Infantry>>, Option<Res<super::squad_view::CommandView>>),
 ) {
     use crate::campaign::ScreenMode;
     // G is "Seguimi" while the letters give orders (squad_view.rs `orders_keys`), the maps otherwise
-    let ordering = inf.is_some_and(|i| super::squad_view::orders_keys(super::aids::orders_on(&vt), &i));
+    let ordering = super::squad_view::letters_order(super::aids::orders_on(&vt), inf.as_deref(), view.as_deref());
     // The development overlay sits on the right under the minimap and its exit line, clear of the squads' cards and
     // of the radio log at the bottom; F2 shows or hides it in play.
     if keys.just_pressed(KeyCode::F2) {

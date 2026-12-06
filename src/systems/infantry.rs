@@ -1370,6 +1370,9 @@ mod tests {
                 place_m: 5.0,
                 aim_tol_deg: 10.0,
                 thrown_hurt: 0.0,
+                attack_close: 0.8,
+                follow_back_m: 6.0,
+                follow_side_m: 6.0,
             },
             garrison: GarrisonCfg::js(),
         }

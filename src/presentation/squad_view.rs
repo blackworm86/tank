@@ -98,6 +98,11 @@ pub struct CommandView {
     pub aim: Option<Command>,
     /// A role's special armed with E (design/orders.md table 3): the table row the next right click or drag gives.
     pub armed: Option<String>,
+    /// Our vehicles picked (design/orders.md section 6), by id: ordered as the squads are, with the orders the table
+    /// admits for vehicles.
+    pub vehicles: Vec<u32>,
+    /// `aim` is the order for our vehicles alone (the cursor says it as theirs).
+    pub aim_vehicles: bool,
 }
 
 /// The squad run's orders shot: the camera this many times farther than `cam_dist_m`.
@@ -155,6 +160,11 @@ pub fn quick_squads(inf: &Infantry, paused: bool, heard: impl Fn(usize) -> bool)
 /// is picked. Otherwise G opens the maps and E turns the camera, as ever.
 pub fn orders_keys(orders_on: bool, inf: &Infantry) -> bool {
     orders_on && inf.squads.iter().any(|q| q.picked)
+}
+
+/// [`orders_keys`], or our vehicles picked (`view`): the letters give orders (design/orders.md section 6).
+pub fn letters_order(orders_on: bool, inf: Option<&Infantry>, view: Option<&CommandView>) -> bool {
+    inf.is_some_and(|i| orders_keys(orders_on, i)) || (orders_on && view.is_some_and(|v| !v.vehicles.is_empty()))
 }
 
 /// The keys' lines of the help (F1) from the orders' table: each order's key and short name in the order of
@@ -397,6 +407,29 @@ pub fn primary(t: &OrderTable, inf: &Infantry, what: Under, at: Vec2, face: Opti
     })
 }
 
+/// The order a right click on `what` at `at` gives our vehicles picked, `face` the dragged bearing (design/orders.md
+/// section 6): on a raider attack him, on the tank follow it, on a transport nothing, elsewhere drive there (and with a
+/// bearing watch the sector); only what the table's `vehicles` column admits.
+pub fn vehicle_command(t: &OrderTable, what: Under, at: Vec2, face: Option<f32>) -> Option<Command> {
+    let cmd = match what {
+        Under::Foe(f) => Command::Attack(f),
+        Under::Tank | Under::Post { .. } => Command::Follow,
+        Under::Transport(_) => return None,
+        Under::Friend(_) | Under::Building { .. } | Under::Ground => Command::Ground { kind: OrderKind::Cover, at, face, quiet: false, append: false },
+    };
+    t.row(cmd.id()).vehicles.then_some(cmd)
+}
+
+/// The order of key `id` (the table's row on a key) to our vehicles: hold, follow the tank; none for the others.
+pub fn vehicle_key(t: &OrderTable, id: &str) -> Option<Command> {
+    let cmd = match id {
+        "hold" => Command::Hold,
+        "follow" => Command::Follow,
+        _ => return None,
+    };
+    t.row(id).vehicles.then_some(cmd)
+}
+
 /// A menu row from the table's row `r`: its name with the detail `x`, its colour, what it does, the order.
 pub fn item(r: &OrderRow, x: &str, cmd: Command) -> OrderItem {
     OrderItem { key: String::new(), label: r.label(x), col: hex(&r.color), desc: r.desc.clone(), act: OrderAct::Task(cmd) }
@@ -602,13 +635,14 @@ pub fn squad_input(
     mut view: ResMut<CommandView>,
     (real, mut menu, mut follow): (Res<Time<Real>>, ResMut<super::ordermenu::OrderMenu>, ResMut<super::ordermenu::Following>),
     (mut battle, mut recon, enc, bl): (Option<ResMut<Battle>>, Option<ResMut<Recon>>, Option<Res<Encounters>>, Option<Res<Buildings>>),
-    (mut tasks, form, paint, tr, run, mut radio): (
+    (mut tasks, form, paint, tr, run, mut radio, mut vtasks): (
         ResMut<SquadTasks>,
         Res<TankFormation>,
         Res<super::paint::Paint>,
         Option<Res<Transports>>,
         Option<Res<crate::campaign::CampaignRun>>,
         ResMut<super::aids::RadioHold>,
+        ResMut<transport::VehTasks>,
     ),
 ) {
     if !matches!(*mode, RunMode::Play) {
@@ -621,6 +655,7 @@ pub fn squad_input(
         return;
     }
     view.aim = None;
+    view.aim_vehicles = false;
     // The order menu has the mouse and the keys while open, and until the buttons that worked it are up.
     if menu.busy() {
         if menu.swallow && !buttons.pressed(MouseButton::Left) && !buttons.pressed(MouseButton::Right) {
@@ -664,6 +699,9 @@ pub fn squad_input(
             view.status = Some((format!("{name}: nessuno risponde"), 0.0));
         } else if heard(inf, s) {
             inf.pick(Some(s), add);
+            if !add {
+                view.vehicles.clear();
+            }
             view.status = Some((format!("{name} ai tuoi ordini"), 0.0));
         } else {
             inf.squads[s].picked = false;
@@ -746,15 +784,62 @@ pub fn squad_input(
     let at = mouse.xz();
     // A click on the tank formation's button over the cards is the button's (hud.rs).
     let on_button = form.button.is_some_and(|r| r.contains(paint.mouse)) || paint.cards.iter().any(|r| r.contains(paint.mouse));
+    view.vehicles.retain(|&id| tr.by_id(id).is_some_and(|t| t.hit.alive()));
     if paused && buttons.just_pressed(MouseButton::Left) && !on_button {
         let hit = inf.squads.iter().enumerate().find_map(|(si, s)| {
             (s.side == Side::Player && s.soldiers.iter().any(|m| m.alive() && m.pos.distance(at) <= cfg.command.select_m)).then_some(si)
         });
-        match hit {
-            Some(s) => pick(&mut inf, &mut view, s, shift),
-            None if !shift => inf.pick(None, false),
-            None => {}
+        // one of our vehicles (design/orders.md section 6): on its body before the men riding it, then near it
+        let body = tr.at_point(at, 0.0).map(|t| t.d.id);
+        let veh = body.or_else(|| hit.is_none().then(|| tr.at_point(at, cfg.infantry.ride.pick_m).map(|t| t.d.id)).flatten());
+        match (hit, veh) {
+            (_, Some(id)) if body.is_some() || hit.is_none() => {
+                if !shift {
+                    inf.pick(None, false);
+                    view.vehicles.clear();
+                }
+                if !view.vehicles.contains(&id) {
+                    view.vehicles.push(id);
+                }
+                view.status = Some((format!("{} ai tuoi ordini", transport::call_sign(tr, &inf, id)), 0.0));
+            }
+            (Some(s), _) => pick(&mut inf, &mut view, s, shift),
+            (None, _) if !shift => {
+                inf.pick(None, false);
+                view.vehicles.clear();
+            }
+            (None, _) => {}
         }
+    }
+    // Our vehicles picked alone: the right click, or the drag, gives them the order there; Z holds, G follows the
+    // tank (design/orders.md section 6). With squads picked too they take the squads' order where it fits theirs.
+    if paused && inf.selected.is_none() && !view.vehicles.is_empty() {
+        let t = &cfg.infantry.orders;
+        let key = keyed(t, |k| keys.just_pressed(k), &[]).and_then(|r| vehicle_key(t, &r.id));
+        if let Some(cmd) = key {
+            vtasks.0.extend(view.vehicles.iter().map(|&id| (id, cmd)));
+        }
+        if buttons.just_pressed(MouseButton::Right) {
+            menu.hold = Some((real.elapsed_secs(), at));
+            view.arrow = None;
+        }
+        let pt = menu.hold.map_or(at, |(_, p)| p);
+        if menu.hold.is_some() && at.distance(pt) > cfg.command.drag_m {
+            view.arrow = Some((pt, at));
+        }
+        let face = view.arrow.map(|(a, b)| (b - a).x.atan2((b - a).y));
+        let what = what_under(&cfg, &inf, pt, tanks.single().ok(), tr, bl.as_deref(), form.form, &[]);
+        view.aim = vehicle_command(t, what, pt, face);
+        view.aim_vehicles = true;
+        if menu.hold.is_some() && !buttons.pressed(MouseButton::Right) {
+            menu.hold = None;
+            view.arrow = None;
+            if let Some(cmd) = view.aim {
+                vtasks.0.extend(view.vehicles.iter().map(|&id| (id, cmd)));
+                view.marker = Some((Vec3::new(pt.x, mouse.y, pt.y), OrderKind::Move, 0.0));
+            }
+        }
+        return;
     }
     let Some(s) = inf.selected.filter(|_| paused) else {
         menu.hold = None;
@@ -878,6 +963,10 @@ pub fn squad_input(
                     follow.set(q, matches!(cmd, Command::Post { .. } | Command::Follow));
                 }
             }
+            // our vehicles picked beside the squads: theirs where it is (design/orders.md section 6)
+            if let Some(vc) = vehicle_command(&cfg.infantry.orders, what, p, face) {
+                vtasks.0.extend(view.vehicles.iter().map(|&id| (id, vc)));
+            }
             let kind = match cmd {
                 Command::Ground { kind, .. } => kind,
                 _ => OrderKind::Move,
@@ -955,11 +1044,34 @@ pub fn draw_squad_gizmos(
     real: Res<Time<Real>>,
     mut view: ResMut<CommandView>,
     mut gizmos: Gizmos,
-    (vt, tanks, form): (Res<Time<Virtual>>, Query<&Tank>, Option<Res<TankFormation>>),
+    (vt, tanks, form, tr): (Res<Time<Virtual>>, Query<&Tank>, Option<Res<TankFormation>>, Option<Res<Transports>>),
 ) {
     let flat = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
     let lift = Vec3::Y * 0.08;
     let y_at = |p: Vec2| rustline_ground(&map, p) + 0.08;
+    // our vehicles picked: a ring round each, and the point it drives to (design/orders.md section 6)
+    if let Some(tr) = tr.as_deref() {
+        let ring = Color::srgb(1.0, 0.85, 0.2);
+        for t in view.vehicles.iter().filter_map(|&id| tr.by_id(id)) {
+            let at = Vec3::new(t.d.pos.x, y_at(t.d.pos), t.d.pos.y) + lift;
+            gizmos.circle(Isometry3d::new(at, flat), t.d.rad + 0.6, ring);
+            if let Some(g) = t.goal.filter(|g| g.distance(t.d.pos) > t.d.rad) {
+                gizmos.line(at, Vec3::new(g.x, y_at(g), g.y) + lift, Color::srgba(1.0, 1.0, 1.0, 0.7));
+            }
+            // the sector it watches: its two edges and its far arc
+            if let Some(transport::VehOrder::Move { sector: Some(s), .. }) = t.order {
+                let p3 = |a: f32, r: f32| {
+                    let p = s.at + Vec2::new(a.sin(), a.cos()) * r;
+                    Vec3::new(p.x, y_at(p) + ORDER_LIFT_M, p.y)
+                };
+                let col = Color::srgba(1.0, 0.85, 0.2, 0.8);
+                let (a0, a1) = (s.face - s.arc / 2.0, s.face + s.arc / 2.0);
+                gizmos.line(p3(0.0, 0.0), p3(a0, s.depth), col);
+                gizmos.line(p3(0.0, 0.0), p3(a1, s.depth), col);
+                gizmos.linestrip((0..=16).map(|k| p3(a0 + (a1 - a0) * k as f32 / 16.0, s.depth)), col);
+            }
+        }
+    }
     if let Some(s) = inf.selected.and_then(|s| inf.squads.get(s)) {
         let ring = Color::srgb(1.0, 0.85, 0.2);
         for m in s.soldiers.iter().filter(|m| m.alive()) {

@@ -258,14 +258,14 @@ pub fn rig_transform(cfg: &CameraCfg, rig: &RtsCamera) -> Transform {
 pub fn rts_control(
     cfg: Res<crate::config::GameConfig>,
     time: Res<Time>,
-    (vt, inf): (Res<Time<Virtual>>, Option<Res<crate::systems::infantry::Infantry>>),
+    (vt, inf, view): (Res<Time<Virtual>>, Option<Res<crate::systems::infantry::Infantry>>, Option<Res<super::squad_view::CommandView>>),
     keys: Res<ButtonInput<KeyCode>>,
     scroll: Res<AccumulatedMouseScroll>,
     mut q: Query<&mut RtsCamera>,
 ) {
     let c = &cfg.camera;
     let step = c.turn_step_deg.to_radians();
-    let ordering = inf.is_some_and(|i| super::squad_view::orders_keys(super::aids::orders_on(&vt), &i));
+    let ordering = super::squad_view::letters_order(super::aids::orders_on(&vt), inf.as_deref(), view.as_deref());
     let turn = f32::from(u8::from(keys.just_pressed(KeyCode::KeyE) && !ordering)) - f32::from(u8::from(keys.just_pressed(KeyCode::KeyQ)));
     for mut rig in &mut q {
         rig.zoom(scroll.delta.y, c);
