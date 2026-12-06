@@ -204,9 +204,11 @@ fn a_fallen_span_leaves_a_ford_of_wreckage_a_man_and_every_hull_wades() {
     assert_eq!(fell, 1, "the middle span is down");
     let grid = NavGrid::from_map(&m, &cfg.pathing);
     let u = Vec2::new(-(b.b[1] - b.a[1]), b.b[0] - b.a[0]).normalize();
+    // across the middle of the span blown out (the bridge's own middle is a joint when it has an even count of spans)
+    let at = Vec2::new((z.lo[0] + z.hi[0]) as f32 / 2.0 * vm, (z.lo[2] + z.hi[2]) as f32 / 2.0 * vm);
     let mut wet = 0;
     for k in -6..=6 {
-        let q = mid + u * (k as f32 * 0.5);
+        let q = at + u * (k as f32 * 0.5);
         let i = grid.idx_of(grid.cell_at(q).expect("on the map"));
         assert!(grid.water[i] <= cfg.build.bridge_rubble as f32 + 0.3, "{} m of water over the rubble at {q} (was {deep0})", grid.water[i]);
         wet += usize::from(grid.water[i] > 0.0);

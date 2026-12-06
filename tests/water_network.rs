@@ -179,15 +179,18 @@ fn print_the_river_maps_bridges() {
 
 #[test]
 fn no_bridge_piece_breaks_into_loose_voxels_at_any_of_the_four_directions() {
-    // Arrange: wooden and concrete bridges square to the grid and at 45 degrees (rule B8 v2, P4), and the quality
-    // sample's map 28, whose wooden bridge at 135 degrees once left 34 voxels touching only at their corners
+    // Arrange: wooden and concrete bridges square to the grid and at 45 degrees (rule B8 v2, P4), the quality sample's
+    // map 28, whose wooden bridge at 135 degrees once left 34 voxels touching only at their corners, and its map 24,
+    // with a wooden bridge at 45 degrees since crossings run 16 m straight onto each bank (phase 7b)
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let cfg = cfg();
     let content = rustline::content::data::load(&root.join("data")).expect("data/ loads").0;
     let factions: Vec<String> = content.of_kind("faction").map(|(id, _)| id.clone()).collect();
     let mut maps = vec![map(&cfg, "forest", "hills", 4), map(&cfg, "forest", "hills", 5), map(&cfg, "desert", "river", 4), map(&cfg, "forest", "river", 2)];
-    let (seed, pick) = rustline::world::quality::sample(&cfg.map, &factions, 28);
-    maps.push(generate_map_with(&cfg, seed, &pick).expect("the map generates"));
+    for k in [28, 24] {
+        let (seed, pick) = rustline::world::quality::sample(&cfg.map, &factions, k);
+        maps.push(generate_map_with(&cfg, seed, &pick).expect("the map generates"));
+    }
     let mut axes = std::collections::BTreeSet::new();
     for (m, land) in &maps {
         axes.extend(land.bridges.iter().map(|b| b.axis_deg % 90));

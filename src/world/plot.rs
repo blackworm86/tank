@@ -116,6 +116,8 @@ pub struct BuildCfg {
     pub road_near: f64,
     /// See `road_near`.
     pub road_near_k: f64,
+    /// T5: a branch meets a road no nearer the water than this, metres, unless no other junction is left.
+    pub road_junction_water: f64,
     /// A road keeps this far off the pads of the places it does not serve, metres.
     pub road_pad_clear: f64,
     /// T5: a crossing runs straight along its axis this far onto each bank, metres.

@@ -1045,6 +1045,7 @@ axis_m = 2.0                 # T5: a declared ford within 2 m of a stretch of ro
 axis_deg = 22.5              # P4: a through road carries a bridge within 22.5 degrees of its axis
 reach_m = 4.0                # T4: a place is on the network when a road comes within its pad and 4 m
 touch_m = 6.0                # T5: a road end within 6 m of a bridgehead (past the deck's half width) or a ford touches it
+junction_water_m = 12.0      # T5: a junction within 12 m of the water stands in it (world.toml road_junction_water)
 grade_base_m = 4.0           # T4: grades measured over 4 m of road
 grade_short = 0.06           # T4: above 6 % the stretches are short (each road's own grade is its class's, world.toml)
 parallel_m = 15.0            # T4: two roads closer than 15 m ...

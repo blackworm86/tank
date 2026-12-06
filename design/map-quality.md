@@ -1069,6 +1069,85 @@ Restano aperti:
 - I ruscelli di montagna scendono ancora a gradini di 1,1-1,4 m (WSTEP), ammessi. I ruscelli pensili sono tolti e
   lasciano un solco asciutto.
 
+### Fase 7b, i guadi come i ponti (6 dicembre 2026)
+
+Dopo il push di c18f8d6 il coordinatore ha visto nelle foto nuove cinque difetti.
+
+1. **Guadi a X in s2.** Un ramo saltava il tronco con il suo attraversamento: la mossa di un attraversamento salta i
+   nodi fra le due rive, e non guardava le strade già posate.
+   - Un attraversamento di un ramo non passa più sopra una strada posata.
+   - Il tratto diritto di un guado è chiuso ai rami come quello di un ponte.
+   - Un ramo non incontra una strada entro `road_junction_water` (12 m, un modulo di ponte e poco più) dall'acqua. Se non resta altro incrocio lo fa
+     comunque, per non lasciare un luogo fuori rete, e T11 lo conta.
+   - Quadratura: la via più corta sull'acqua passa per il suo mezzo e sta entro 20° (22,5° meno un passo di scansione).
+     Prima il guado era confrontato con le traverse a ±45°, che lasciavano passare un guado a 28°.
+   - Canale diritto: il mezzo dell'acqua, letto a 1, 5 e 8 m oltre i bordi della strada, sta su una retta in squadra
+     entro 20°. Un'ansa proprio sull'attraversamento lascia un lato obliquo e ora è scartata.
+   - Nuove righe T11 «incroci in acqua o entro un modulo dalle sponde» e «guadi obliqui oltre 22,5°». Il secondo misura
+     il mezzo dell'acqua ai due lati della strada, fuori dal letto e dalle rampe allagate del guado.
+2. **Massi sulle strade.** Gli affioramenti di roccia sono tirati da `kit::rock_outcrop` per un raggio di circa 11 m,
+   oltre il riquadro che `free_spot` controlla. Ora non mettono roccia su una cella di strada né a un metro da essa.
+   - Nuova riga T11 «oggetti sulla carreggiata»: le chiazze di celle di strada, fuori dai ponti, con qualcosa di solido
+     fra 0,5 e 1,5 m sopra la strada, più gli oggetti su una cella di strada.
+   - Non conta le piazzole, che sono il terreno del luogo, e nemmeno lo sbarramento dei predoni sul tronco, che è
+     voluto.
+3. **Rami che si fermano prima della casa.** Un ramo ora entra nella piazzola, in squadra al lato da cui arriva, fino
+   all'aia: a 5 m dal centro per un campo (la baracca è di 5 m), a `pad_r − 6` per gli altri luoghi.
+4. **Pendenze.**
+   - Una piazzola cede il suo bordo dove la quota fissa successiva lungo la strada (fondo di guado, impalcato, strada
+     incontrata) è troppo vicina per la pendenza della classe. La strada entra nella piazzola in rampa. Era il caso di
+     1022 (tronco) e di 1041 (ramo).
+   - Un ramo il cui profilo supera la sua pendenza è cercato di nuovo con gli incroci entro 20 m dal suo vietati, fino a
+     tre volte. Si posa il più dolce.
+   - `relay` parte dalla strada com'è già posata: le rampe del secondo ponte non abbassano più quelle del primo
+     (1043).
+5. **1031.** Il ruscello senza guado era lo stesso caso del punto 1: un ramo passava sopra il tronco dentro il guado.
+6. **Teste dei ponti.** Il tratto diritto di un attraversamento passa da 14 a 16 m (`road_span_straight`). Un impalcato
+   fatto di moduli sporge fino a circa 6 m oltre l'acqua, e a 14 m restava meno di un modulo diritto oltre la spalla
+   (P4). A 16 m nessuna spalla ne resta senza, e nessuna strada in più fallisce.
+7. **Misura dell'obliquità.** `skew` prendeva, fra le direzioni entro 0,3 m dalla più corta, quella più vicina
+   all'asse. Il fondo della curva è piatto, e su 8 m d'acqua questo vuol dire ±15°: un guado obliquo passava per
+   quadrato. Ora prende il mezzo di quelle direzioni (test di unità).
+8. **La X di s2 era un guado asciutto.** Il ponte del ramo non entrava e il ramo è stato riposato a guado, ma
+   `Roads::unbridged` alzava il fondo sopra il fiume. Prendeva come «altra acqua» da scavalcare il fiume stesso, che a
+   monte, entro 7 m dalle rampe, sta qualche centimetro più alto. La carreggiata attraversava il fiume come una diga, e
+   dall'alto la striscia asciutta sul fiume si leggeva come una seconda strada a X. Ora conta solo l'acqua almeno 0,5 m
+   più alta di quella dell'attraversamento (`OTHER_WATER_M`), e il guado sta sott'acqua.
+9. **Rive oblique sotto la carreggiata.** Il bordo della carreggiata incontra una riva obliqua prima dell'asse: quelle
+   celle d'acqua erano rialzate a 5 cm sopra il fiume, come l'argine di una strada che entra in acqua fuori da un
+   attraversamento. Ora l'acqua sotto la carreggiata, per 4 stazioni da ogni lato del tratto in acqua, è il fondo del
+   guado. Il test `water_network` sui letti dei fiumi l'ha preso.
+
+T11 su 50 semi, da c18f8d6 a dopo la fase 7b (media, e il massimo dove conta):
+
+| Verifica | c18f8d6 | Ora |
+|---|---|---|
+| incroci in acqua o entro un modulo dalle sponde | (nuova) | 0 |
+| guadi obliqui oltre 22,5° | (nuova) | 0,04 (1025, 1026: i tronchi falliti sui canali) |
+| oggetti sulla carreggiata | (nuova) | 0 |
+| celle d'acqua più alte del terreno vicino | 0,06, max 2 | 0 |
+| spalle di ponte senza un modulo diritto oltre | 0,04 | 0 |
+| pendenza massima del tronco | max 0,18 (pista al 15 %) | max 0,15 (pista al 15 %) |
+| pendenza massima delle altre strade | max 0,64 (1049) | max 0,14 (piste al 15 %) |
+| metri del tronco sopra la sua pendenza | 3,23, max 92 (1022) | 0,02, max 1 (1042, tronco fallito) |
+| metri delle altre strade sopra la loro | 4,98 | 0 |
+| tratti sopra la pendenza della loro classe | 0,44 | 0,02 (1042) |
+| coppie di strade parallele | 3 mappe | 2 mappe (1028, 1049) |
+| tronco fallito | 2 mappe (1026, 1042) | 3 mappe (1025, 1026, 1042: canali) |
+| luoghi fuori rete | 0,02 | 0,02 (1026, canali) |
+| ponti / guadi delle strade | 0,52 / 0,36 | 0,46 / 0,32 |
+| celle di strada in acqua senza ponte né guado sull'asse | 0 | 0 |
+| tempo di generazione (ms) | 281 | 250 |
+
+Restano aperti:
+- I canali (1025, 1026, 1042): il tronco non trova un attraversamento in squadra e diritto, fallisce e guada di
+  traverso. Con la quadratura misurata bene si aggiunge 1025. Resta per la fase del tipo di mappa: un canale murato
+  vuole un ponticello di cemento corto.
+- In s2 il ramo verso il campo a est del fiume è lungo 352 m: il tronco a est passa quasi tutto nella piazzola della
+  fortezza e sulle rampe del ponte, e il ramo va a cercare un incrocio dall'altra parte del fiume. Prima di 7b era già
+  di 257 m per la stessa ragione.
+- Lo sbarramento dei predoni e la sbarra del pedaggio stanno sulla strada di proposito: T11 non li conta come oggetti.
+
 ## Dettaglio per seme (valori di partenza)
 
 | Seme | Mappa | Lato | Piedi | Scafo | Via m | Cop. via | Disg. | Strozz. m | Morto | Alti/vedono | Scafo nasc. | Accessi | Edifici | ms | Sospesi |

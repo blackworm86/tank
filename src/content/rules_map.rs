@@ -303,6 +303,7 @@ pub const LINKS: &[(&str, Src)] = &[
     ("build.road_earth_k", Rule("world.road_earth_k")),
     ("build.road_near", Rule("world.road_near")),
     ("build.road_near_k", Rule("world.road_near_k")),
+    ("build.road_junction_water", Rule("world.road_junction_water")),
     ("build.road_pad_clear", Rule("world.road_pad_clear")),
     ("build.road_span_straight", Rule("world.road_span_straight")),
     ("build.road_span_bank", Rule("world.road_span_bank")),

@@ -96,6 +96,15 @@ pub struct Checks {
     /// P4: the bridges' ends past which their road does not run straight along the axis for one module (each end
     /// once).
     pub head_bent: usize,
+    /// T5: the roads' junctions and crossings within `junction_water_m` of the water, a ford's bed included (none:
+    /// a crossing runs straight a module past each bank, its road's alone).
+    pub water_junctions: usize,
+    /// Where they are.
+    pub water_junction_at: Vec<[i32; 2]>,
+    /// T5: the roads' fords lying more than 22.5 degrees off square to their water ([`super::roads::skew`]).
+    pub fords_skew: usize,
+    /// Each ford's angle off square to its water, degrees (NaN where its water could not be read beside it).
+    pub ford_skew_deg: Vec<f32>,
     /// Road ends within `touch_m` of a ford (a declared crossing that is no bridge).
     pub ford_side_ends: usize,
     /// Natural cells within `bank_m` of the declared water, on dry ground.
@@ -144,7 +153,7 @@ pub struct Checks {
 impl Checks {
     /// Whether each check observed anything on this map, in the order of [`FLAGS`].
     #[must_use]
-    pub fn flags(&self) -> [bool; 14] {
+    pub fn flags(&self) -> [bool; 16] {
         [
             self.wet_bare > 0,
             self.trunk_unbridged > 0,
@@ -160,12 +169,14 @@ impl Checks {
             self.water_standing > 0,
             self.head_junctions > 0,
             self.head_bent > 0,
+            self.water_junctions > 0,
+            self.fords_skew > 0,
         ]
     }
 }
 
 /// The names of [`Checks::flags`], in order.
-pub const FLAGS: [&str; 14] = [
+pub const FLAGS: [&str; 16] = [
     "strada in acqua senza ponte né guado dichiarato",
     "tronco in acqua senza ponte",
     "celle di strada in acqua senza ponte né guado sull'asse",
@@ -180,6 +191,8 @@ pub const FLAGS: [&str; 14] = [
     "acqua più alta del terreno vicino",
     "incrocio entro un modulo dalla testa di un ponte",
     "ponte senza un modulo diritto oltre una spalla",
+    "incrocio in acqua o entro un modulo dalle sponde",
+    "guado obliquo oltre 22,5°",
 ];
 
 /// T1.2: the neighbours each way a rim's edge is smoothed over before it is measured ([`rim_stray`]).
@@ -412,6 +425,11 @@ impl PartialOrd for H {
     fn partial_cmp(&self, o: &Self) -> Option<Ordering> {
         Some(self.cmp(o))
     }
+}
+
+/// A cell of each patch of `on` cells, 8-connected.
+pub fn patch_cells(n: usize, on: &[bool]) -> Vec<usize> {
+    components(n, on).1.iter().map(|c| c[0]).collect()
 }
 
 /// The 8-connected components of the cells `on` marks: each cell's label (`u32::MAX` off), and the cells of each.
@@ -732,6 +750,71 @@ pub fn run(land: &MapLand, q: &QualityCfg) -> Checks {
                     c.bridge_side_ends += 1;
                 }
             }
+        }
+    }
+    // T5: the junctions and crossings by the water, a ford's bed included
+    let water_at = |p: [f32; 2]| {
+        let (x, z) = (p[0].floor() as i32, p[1].floor() as i32);
+        inside([x, z]) && {
+            let i = idx([x, z]);
+            wet(i) || in_ford([x as f32 + 0.5, z as f32 + 0.5])
+        }
+    };
+    let near_water = |p: [f32; 2]| {
+        let r = q.junction_water_m.ceil() as i32;
+        (-r..=r).any(|dz| (-r..=r).any(|dx| ((dx * dx + dz * dz) as f32) < q.junction_water_m * q.junction_water_m && water_at([p[0] + dx as f32, p[1] + dz as f32])))
+    };
+    let all = &land.roads.lines;
+    let mut meets: Vec<[f32; 2]> = all.iter().filter_map(|x| x.join.and_then(|(h, k)| all.get(h).and_then(|y| y.pts.get(k)).copied())).collect();
+    for a in 0..all.len() {
+        for b in a..all.len() {
+            let joined = all[a].join.is_some_and(|j| j.0 == b) || all[b].join.is_some_and(|j| j.0 == a);
+            let hit = all[a].pts.iter().enumerate().find_map(|(i, p)| {
+                all[b].pts.iter().enumerate().any(|(j, o)| (a != b || i.abs_diff(j) > 30) && dist2(*o, *p) <= 4.0).then_some(*p)
+            });
+            if let Some(p) = hit
+                && !(joined && meets.iter().any(|m| dist2(*m, p) <= 64.0))
+            {
+                meets.push(p);
+            }
+        }
+    }
+    c.water_junction_at = meets.iter().filter(|p| near_water(**p)).map(|p| [p[0] as i32, p[1] as i32]).collect();
+    c.water_junctions = c.water_junction_at.len();
+    // T5: each ford square to its water: the water's middle along the ford's axis, beside the road on both sides (off
+    // its flooded bed and ramps), drifts along the axis no more than tan 22.5 degrees of the distance across it
+    let open_water = |p: [f32; 2]| {
+        let (x, z) = (p[0].floor() as i32, p[1].floor() as i32);
+        inside([x, z]) && wet(idx([x, z])) && mask.get(idx([x, z])).is_none_or(|m| *m == 0)
+    };
+    for f in &land.roads.fords {
+        let v = [f.b[0] - f.a[0], f.b[1] - f.a[1]];
+        let vl = v[0].hypot(v[1]);
+        if vl < 1e-3 {
+            continue;
+        }
+        let (e, m) = ([v[0] / vl, v[1] / vl], [(f.a[0] + f.b[0]) / 2.0, (f.a[1] + f.b[1]) / 2.0]);
+        let pe = [-e[1], e[0]];
+        let reach = vl / 2.0 + 10.0;
+        let mids: Vec<(f32, f32)> = [-8.0f32, -3.0, 3.0, 8.0]
+            .iter()
+            .filter_map(|&k| {
+                let o = (f.half_w + k.abs()) * k.signum();
+                let at: Vec<f32> = (0..=(4.0 * reach) as i32).map(|j| j as f32 * 0.5 - reach).filter(|&t| open_water([m[0] + pe[0] * o + e[0] * t, m[1] + pe[1] * o + e[1] * t])).collect();
+                (at.len() >= 2).then(|| (o, (at[0] + at[at.len() - 1]) / 2.0))
+            })
+            .collect();
+        // read on both sides of the road (a ford by the map's edge has water on one side only: too short a base)
+        if !(mids.iter().any(|x| x.0 < 0.0) && mids.iter().any(|x| x.0 > 0.0)) {
+            c.ford_skew_deg.push(f32::NAN);
+            continue;
+        }
+        let (mo, mt) = (mids.iter().map(|x| x.0).sum::<f32>() / mids.len() as f32, mids.iter().map(|x| x.1).sum::<f32>() / mids.len() as f32);
+        let (sxy, sxx) = mids.iter().fold((0.0, 0.0), |(a, b), x| (a + (x.0 - mo) * (x.1 - mt), b + (x.0 - mo).powi(2)));
+        let deg = if sxx > 0.0 { (sxy / sxx).abs().atan().to_degrees() } else { 0.0 };
+        c.ford_skew_deg.push(deg);
+        if deg > super::roads::SQUARE_DEG + 0.01 {
+            c.fords_skew += 1;
         }
     }
     for f in &fords {
