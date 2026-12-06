@@ -5,7 +5,9 @@ Qui il direttore raccoglie le idee di gameplay non ancora fatte. Ogni idea ha:
 - lo stato: **da fare**, **in corso** o **fatto (commit)**;
 - i sistemi che esistono già e da cui partire.
 
-Quando un'idea entra in lavorazione, si scrivono le regole precise e i numeri nei dati.
+**Le idee qui sono spunti, non progetti finiti.** Prima di scrivere codice, ogni idea si sviluppa con il direttore, una
+domanda alla volta: regole, numeri, casi limite, interfaccia. Il risultato va in un documento di design suo. Solo dopo
+si implementa, e i numeri vanno nei dati.
 
 ## 1. I «?»: mini-eventi negli edifici e in campo aperto
 
