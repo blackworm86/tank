@@ -387,8 +387,12 @@ pub fn setup(
     // the camps: on the map's camp sites, each round its bunker (js run.js, world.js wgSites), the nearest the start
     // first; with none, along the way to the exit, off to alternate sides
     let n = if node.fin { 0 } else { spec.camps as usize };
-    let sites: Vec<Site> = land.as_ref().map(|l| l.sites.iter().filter(|s| s.kind == SiteKind::Camp).copied().collect()).unwrap_or_default();
+    let mut sites: Vec<Site> = land.as_ref().map(|l| l.sites.iter().filter(|s| s.kind == SiteKind::Camp).copied().collect()).unwrap_or_default();
+    // nearest the start first (js world.js:253), so the grade climbs on the way
+    sites.sort_by(|a, b| Vec2::new(a.x as f32, a.z as f32).distance(t.pos).total_cmp(&Vec2::new(b.x as f32, b.z as f32).distance(t.pos)));
     for i in 0..n {
+        // the camps nearer the start first, each a grade higher than the last as the JS's (world.js:254)
+        let tier = camp_tier(tier, i, n);
         let k = 0.35 + 0.5 * (i as f32 + 0.5) / n as f32;
         let side = if i % 2 == 0 { 22.0 } else { -22.0 } + (d.next() as f32 - 0.5) * 8.0;
         let site = sites.get(i);
@@ -417,16 +421,12 @@ pub fn setup(
             fleet.ask(crate::horde::Spawn { kind: kind.into(), at: centre, spread, tier, band: Some(band), wps: vec![centre], alert: None, hp_k: 1.0, title: None });
         }
     }
-    // a bike gang roaming the way, without men (`patrolKinds`)
-    if !node.fin {
-        let (gang, _) = crate::horde::patrol_vehicles(tier, d.next(), false);
-        if !gang.is_empty() {
-            let wps: Vec<Vec2> = [0.3, 0.55, 0.8].iter().enumerate().map(|(k, &f)| along(t.pos, m.exit, f, if k % 2 == 0 { 18.0 } else { -18.0 }, side_m)).collect();
-            for kind in gang {
-                fleet.ask(crate::horde::Spawn { kind: kind.into(), at: wps[1], spread: 10.0, tier, band: None, wps: wps.clone(), alert: None, hp_k: 1.0, title: None });
-            }
-            println!("rustline campagna: una banda di moto sulla strada");
-        }
+    // the roaming patrols' vehicles (`patrolKinds`: a bike gang, a scrap tank with its riflemen)
+    for v in &m.vehicles {
+        fleet.ask(crate::horde::Spawn { kind: v.kind.into(), at: v.at, spread: 10.0, tier: v.tier, band: v.band, wps: v.wps.clone(), alert: None, hp_k: 1.0, title: None });
+    }
+    if !m.vehicles.is_empty() {
+        println!("rustline campagna: pattuglie con mezzi: {}", m.vehicles.iter().map(|v| v.kind).collect::<Vec<_>>().join(", "));
     }
     // the mission
     // an automatic run may ask for a mission (`RUSTLINE_AUTO_MISSION=<id>`, to look at it)
@@ -785,6 +785,20 @@ pub fn step(
     if scrap.0 > scrap0 {
         sfx.0.push(crate::presentation::sound::SfxKind::Coin);
     }
+}
+
+/// The grade of camp `i` of `n` in a sector of grade `sector` (js world.js:254: `min(3, S.tier + floor(i x 2 / max(2,
+/// n)))`): the camps are taken nearest the start first, and the later ones are stronger, so the second camp of the
+/// first sector already has its bikes or its buggy.
+///
+/// ```
+/// use rustline::campaign::sector::camp_tier;
+/// assert_eq!((camp_tier(1, 0, 2), camp_tier(1, 1, 2)), (1, 2));
+/// assert_eq!((camp_tier(1, 0, 3), camp_tier(1, 1, 3), camp_tier(1, 2, 3)), (1, 1, 2));
+/// assert_eq!(camp_tier(3, 1, 2), 3);
+/// ```
+pub fn camp_tier(sector: u8, i: usize, n: usize) -> u8 {
+    (sector as usize + i * 2 / n.max(2)).min(3) as u8
 }
 
 /// The vehicles wave `k` of `waves` brings from the gate (`finalUpdate`): a technical from the third, 6 m aside; the

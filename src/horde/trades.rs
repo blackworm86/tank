@@ -312,6 +312,48 @@ pub fn camp_extras(tier: u8, roll: &mut impl FnMut() -> f32) -> Vec<&'static str
     out
 }
 
+/// A roaming patrol's men and their quality (js enemies.js `patrolKinds`, its vehicles apart:
+/// [`crate::horde::patrol_vehicles`] with the same `r`): the first patrol plain riflemen; else by `r` a bike gang (no men),
+/// a rifleman and a pack of dogs or a mob of rabble (quality 1), from tier 2 an assault squad, from tier 3 two riflemen
+/// with their scrap tank; else a squad of the tier's quality, one man more than `n`.
+///
+/// ```
+/// use rustline::horde::trades::patrol_kinds;
+/// let mut roll = || 0.5_f32;
+/// assert!(patrol_kinds(1, 0.1, false, 2, &mut roll).0.is_empty(), "a bike gang goes without men");
+/// assert_eq!(patrol_kinds(1, 0.2, false, 2, &mut roll), (vec!["r_rifle", "dog", "dog", "dog", "dog"], 1));
+/// assert_eq!(patrol_kinds(2, 0.5, false, 2, &mut roll).0, vec!["r_rifle", "r_rifle", "r_flame", "r_bomber", "r_rpg"]);
+/// assert_eq!(patrol_kinds(3, 0.65, false, 2, &mut roll).0, vec!["r_rifle", "r_rifle"]);
+/// assert_eq!(patrol_kinds(1, 0.9, false, 2, &mut roll).0.len(), 3);
+/// assert_eq!(patrol_kinds(1, 0.1, true, 3, &mut roll).0, vec!["r_rifle"; 3]);
+/// ```
+pub fn patrol_kinds(tier: u8, r: f64, first: bool, n: usize, roll: &mut impl FnMut() -> f32) -> (Vec<&'static str>, u8) {
+    let t = tier.max(1) as usize;
+    if first {
+        return (vec!["r_rifle"; n], tier);
+    }
+    if r < 0.18 {
+        return (Vec::new(), tier);
+    }
+    if r < 0.34 {
+        let mut v = vec!["r_rifle"];
+        v.extend(std::iter::repeat_n("dog", 3 + t));
+        return (v, 1);
+    }
+    if r < 0.48 {
+        let mut v = vec!["r_rifle"];
+        v.extend(std::iter::repeat_n("r_rabble", 4 + 2 * t));
+        return (v, 1);
+    }
+    if r < 0.62 && tier >= 2 {
+        return (vec!["r_rifle", "r_rifle", "r_flame", "r_bomber", "r_rpg"], tier);
+    }
+    if r < 0.7 && tier >= 3 {
+        return (vec!["r_rifle", "r_rifle"], tier);
+    }
+    (squad_kinds(tier, "orda", n + 1, roll), tier)
+}
+
 /// A hunter wave's men (js enemies.js `waveKinds`, its vehicles apart: `crate::horde::wave_vehicles` with the same
 /// `r`): a squad of its quality, and by the wave's flavour a pack of dogs, a mob of rabble or, from tier 2, a flamer.
 pub fn wave_kinds(q: u8, doc: &str, n: usize, wave_n: u32, tier: u8, r: f64, roll: &mut impl FnMut() -> f32) -> Vec<&'static str> {

@@ -389,6 +389,64 @@ pub fn leave_shot(
     }
 }
 
+/// The proof of a Horde vehicle's wreck (`RUSTLINE_SCRAP_SHOT=<file.png>`, with `RUSTLINE_NO_TITLE=1`): 8 s into the
+/// field the first Horde vehicle on the map is destroyed (its hit points taken), the tank set 3 m from where it stood;
+/// the scrap before and after on the console (a wreck pays `scrap_vehicle`, not a man's), a screenshot, the game
+/// shuts. The save is not touched.
+#[allow(clippy::too_many_arguments)]
+pub fn scrap_shot(
+    mut commands: Commands,
+    run: Res<CampaignRun>,
+    real: Res<Time<Real>>,
+    scrap: Res<super::economy::Scrap>,
+    mut fleet: ResMut<crate::horde::Fleet>,
+    intel: Res<super::intel::Intel>,
+    mut tanks: Query<(&mut crate::systems::tank::Tank, &mut crate::systems::TankPrev)>,
+    mut st: Local<(u8, f32, i32, Option<Vec2>)>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+    let Some(path) = std::env::var_os("RUSTLINE_SCRAP_SHOT") else { return };
+    let now = real.elapsed_secs();
+    match st.0 {
+        0 if run.screen == ScreenMode::Shut => *st = (1, now, 0, None),
+        1 if now - st.1 > 8.0 => {
+            let kinds: Vec<String> = fleet.vehs.iter().filter(|v| v.hit.alive()).map(|v| fleet.defs[v.kind].id.clone()).collect();
+            println!("rustline rottami: mezzi dell'Orda nel settore: {}", if kinds.is_empty() { "nessuno".into() } else { kinds.join(", ") });
+            let Some(v) = fleet.vehs.iter_mut().find(|v| v.hit.alive()) else {
+                exit.write(AppExit::Success);
+                st.0 = 9;
+                return;
+            };
+            v.hit.hp = 0.0;
+            *st = (2, now, scrap.0, Some(v.d.pos));
+        }
+        2 if now - st.1 > 2.0 => {
+            let at = st.3.unwrap_or_default();
+            println!("rustline rottami: distrutto, rottami {} -> {}, relitti da spogliare {}", st.2, scrap.0, intel.wrecks.iter().filter(|w| !w.stripped).count());
+            if let Ok((mut t, mut prev)) = tanks.single_mut() {
+                let to = (at - t.pos).normalize_or(Vec2::X);
+                t.pos = at - to * 3.0;
+                t.speed = 0.0;
+                prev.0 = t.clone();
+            }
+            st.0 = 3;
+            st.1 = now;
+        }
+        3 if now - st.1 > 3.0 => {
+            println!("rustline rottami: carro sul relitto, rottami {} (prima della distruzione {})", scrap.0, st.2);
+            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(std::path::PathBuf::from(path)));
+            st.0 = 4;
+            st.1 = now;
+        }
+        4 if now - st.1 > 2.0 => {
+            exit.write(AppExit::Success);
+            st.0 = 5;
+        }
+        _ => {}
+    }
+}
+
 /// Draws the title again when it changed (`drawTitle`).
 pub fn draw_title(mut commands: Commands, mut run: ResMut<CampaignRun>, roots: Query<Entity, With<TitleScreen>>, windows: Query<&Window, With<PrimaryWindow>>) {
     let open = run.screen == ScreenMode::Title;
