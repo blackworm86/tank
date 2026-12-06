@@ -1330,7 +1330,8 @@ pub fn free_spot(p: &mut Plot, min_site: f64, flat_max: i32) -> Option<(i32, i32
                 if p.road[i] != 0 {
                     near_road = true;
                 }
-                if p.sown[i] != 0 || p.keep[i] {
+                // nothing of it stands in water, a river's bed above all (T3): the spot's centre alone is not enough
+                if p.sown[i] != 0 || p.keep[i] || (dx >= 0 && dz >= 0 && p.wet(i, p.ground(x + dx, z + dz), 1.0)) {
                     bad = true;
                 }
             }
