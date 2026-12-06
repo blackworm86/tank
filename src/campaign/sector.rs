@@ -1544,6 +1544,78 @@ pub fn auto_numbers(
     }
 }
 
+/// The automatic look at our men beside a cheval-de-frise (`--campaign` with `RUSTLINE_AUTO_SCENERY` set): once the
+/// sector is in play, our first squad is set 6-9 m round the cheval-de-frise farthest from the raiders, the tank
+/// beside it; for 8 s the rounds our side fires are counted (none should go: the obstacle is no target, hittable.rs
+/// `targets`), and a photo at 6 s (`ordini-niente-scenario.png`).
+#[allow(clippy::too_many_arguments)]
+pub fn auto_scenery(
+    mut commands: Commands,
+    real: Res<Time<Real>>,
+    time: Res<Time>,
+    run: Res<CampaignRun>,
+    play: Res<SectorPlay>,
+    blockers: Option<Res<crate::systems::obstacles::Blockers>>,
+    (mut inf, battle): (Option<ResMut<Infantry>>, Option<Res<Battle>>),
+    mut tanks: Query<&mut Tank>,
+    mut cams: Query<&mut crate::presentation::camera::RtsCamera>,
+    mut st: Local<(u8, f32, usize, Vec2, f32)>,
+) {
+    use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+    let Some(dir) = run.auto.clone() else { return };
+    if std::env::var_os("RUSTLINE_AUTO_SCENERY").is_none() || !play.ready || run.screen != ScreenMode::Shut || st.0 == 9 {
+        return;
+    }
+    let (Some(inf), Some(b), Some(bl), Ok(mut t)) = (inf.as_deref_mut(), battle, blockers, tanks.single_mut()) else { return };
+    let now = real.elapsed_secs();
+    let raiders: Vec<Vec2> = inf.squads.iter().filter(|q| q.side == Side::Raider).flat_map(|q| q.soldiers.iter().filter(|m| m.alive()).map(|m| m.pos)).collect();
+    let far = |p: Vec2| raiders.iter().map(|r| r.distance(p)).fold(f32::INFINITY, f32::min);
+    if st.0 == 0 {
+        let hogs: Vec<Vec2> = bl.list.iter().filter(|o| o.kind == crate::world::plot::PropKind::Hedgehog).map(|o| o.at.xz()).collect();
+        let Some(at) = hogs.iter().copied().max_by(|a, c| far(*a).total_cmp(&far(*c))) else {
+            println!("rustline campagna: prova scenario, nessun cavallo di frisia sulla mappa");
+            st.0 = 9;
+            return;
+        };
+        let Some(s) = inf.ours().first().copied() else { return };
+        // no enemy anywhere near: the raiders within 60 m of it are taken off (their camps stand behind such obstacles)
+        let mut gone = 0;
+        for q in inf.squads.iter_mut().filter(|q| q.side == Side::Raider) {
+            for m in q.soldiers.iter_mut().filter(|m| m.alive() && m.pos.distance(at) < 60.0) {
+                m.hp = 0.0;
+                gone += 1;
+            }
+        }
+        println!("rustline campagna: prova scenario, tolti {gone} predoni entro 60 m dal cavallo di frisia");
+        for (k, m) in inf.squads[s].soldiers.iter_mut().filter(|m| m.afoot()).enumerate() {
+            let a = k as f32 * 0.7;
+            let p = at + Vec2::new(a.cos(), a.sin()) * (6.0 + k as f32);
+            m.drop_way();
+            (m.pos, m.prev) = (p, p);
+        }
+        (t.pos, t.speed) = (at + Vec2::new(-14.0, 6.0), 0.0);
+        for mut cam in &mut cams {
+            cam.dist = 40.0;
+        }
+        println!("rustline campagna: prova scenario, squadra {} accanto al cavallo di frisia a {:.0} {:.0}, il predone più vicino a {:.0} m", inf.number(s), at.x, at.y, far(at));
+        (st.0, st.1, st.2, st.3) = (1, now, s, at);
+        return;
+    }
+    // our side's rounds fired since the last frame
+    let dt = time.delta_secs().max(1.0 / 60.0);
+    st.4 += b.tracers.iter().filter(|r| r.side == Side::Player && r.age <= dt).count() as f32;
+    if st.0 == 1 && now - st.1 > 6.0 {
+        let path = dir.join("ordini-niente-scenario.png");
+        commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path.clone()));
+        println!("rustline campagna: screenshot {}", path.display());
+        st.0 = 2;
+    }
+    if now - st.1 > 8.0 {
+        println!("rustline campagna: prova scenario, in 8 s la nostra parte ha sparato {} colpi, il predone più vicino a {:.0} m", st.4, far(st.3));
+        st.0 = 9;
+    }
+}
+
 /// The automatic look at a camp's bunker (`--campaign` with `RUSTLINE_AUTO_BUNKER` set): once the camps stand, the
 /// tank is set 14 m off the first camp's bunker facing it, a photo (`porting-campagna-bunker.png`) at 3 s; from 4 s a
 /// heavy round's crater on the house each second until the camp falls, and a photo of it destroyed

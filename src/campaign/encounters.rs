@@ -739,7 +739,7 @@ pub fn auto_scheda(mut commands: Commands, real: Res<Time<Real>>, mut enc: ResMu
     use bevy::render::view::screenshot::{Screenshot, save_to_disk};
     let Some(dir) = ctx.run.auto.clone() else { return };
     // the look at an ambush (sector.rs auto_ambush) wants the time running
-    if ctx.run.screen != super::ScreenMode::Shut || !enc.ready || std::env::var_os("RUSTLINE_AUTO_AMBUSH").is_some() || std::env::var_os("RUSTLINE_AUTO_GARRISON").is_some() {
+    if ctx.run.screen != super::ScreenMode::Shut || !enc.ready || std::env::var_os("RUSTLINE_AUTO_AMBUSH").is_some() || std::env::var_os("RUSTLINE_AUTO_GARRISON").is_some() || std::env::var_os("RUSTLINE_AUTO_SCENERY").is_some() {
         return;
     }
     let now = real.elapsed_secs();
