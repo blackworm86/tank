@@ -212,6 +212,10 @@ const AXIS_ST: usize = 25;
 /// steeper.
 const PROFILE_K: f32 = 0.9;
 
+/// T8 (phase 9): the share of its class's grade a road may spread between a pad and the next height it holds before
+/// the pad gives up its edge (a little short of the class, for the metres the cells add).
+const PAD_HOLD_K: f32 = 0.95;
+
 /// The angle between two of the 16 directions, degrees (0 from [`NO_DIR`]).
 fn turn_deg(a: usize, b: usize) -> f32 {
     if a == NO_DIR {
@@ -1523,8 +1527,11 @@ fn shape(land: &Relief, g: &Grid, lines: &mut [Line], li: usize, squares: &[([f3
         }
     }
     // T4: a pad gives up its edge where the next height held along the road (a ford's bed, a deck, the road met) lies
-    // nearer than the class's grade allows: the road ramps into the place's yard instead of a step out of it
-    let gk = lines[li].grade * PROFILE_K;
+    // nearer than the class's grade allows: the road ramps into the place's yard instead of a step out of it. T8 (phase
+    // 9): measured at `PAD_HOLD_K` of the class's grade, not the planning margin (`PROFILE_K`): between the two the
+    // profile spreads the least grade that joins them, within the class, and the pad stays flat with the road at its
+    // level (s2's trunk gave up its start's pad for 0.3 m over 170 m and crossed it 3 m under its level)
+    let gk = lines[li].grade * PAD_HOLD_K;
     let cum: Vec<f32> = std::iter::once(0.0).chain(lines[li].pts.windows(2).scan(0.0, |s, w| {
         *s += dist(w[0], w[1]);
         Some(*s)

@@ -1385,6 +1385,92 @@ della città, ogni casa alla sua quota.
 
 Il test dei colori dei villaggi passa al seme 1957: nel villaggio del 1956 resta una sola casa intonacata.
 
+### Fase 9, le correzioni dopo la foto della partenza di s2 (6 dicembre 2026)
+
+1. **Il cuneo di gradini nella piazzola.** Era il tronco, che dalla partenza (20 m) scende al ponte (7,5 m) in circa
+   170 m.
+   - Al 90 % della pendenza di classe (`PROFILE_K`), cioè il margine di progetto, il tratto non bastava per 0,3 m.
+   - Per questo la regola della fase 7b («la piazzola cede il bordo») rinunciava a tutta la piazzola, e la strada la
+     attraversava a 17 m, 3 m sotto la sua quota.
+   - Ora la prova si fa al 95 % della pendenza di classe (`PAD_HOLD_K`). Fra i due punti fissi il profilo distribuisce
+     la pendenza minima, entro la classe.
+   - La piazzola resta piana, la strada ci entra a quota e scende fuori dal cerchio, lungo il suo asse.
+   - Con la classe piena (100 %) la mappa 1043 aveva 22 m sopra la pendenza: le celle di 1 m aggiungono qualcosa.
+2. **Il disco rosso.** È un piccolo poggio naturale in (16,101): 0,7 m sopra il terreno intorno, largo 5 m, colorato
+   come pendio. Non c'è niente di costruito, quindi non è un orto né una rovina mancata.
+3. **La buca conica.** È uno stagno dichiarato (T2, fase 3) in (14,110). L'acqua è a 13,84 m, un metro sopra il
+   fondo e appena sotto il bordo verso valle (14,1 m). A sud il pendio sale a 16,4 m in 6 m: da quel lato si legge
+   come una buca. Non è un cratere né una conca chiusa.
+
+Nella fase 9 la sostituzione nel documento aveva tolto il titolo «Dettaglio per seme»: ora è di nuovo al suo posto.
+
+## Regole del territorio v3, fase 10: natura e rovine (6 dicembre 2026)
+
+La regola è T9 di design/terrain-rules.md.
+
+1. **Il bosco segue il terreno** (`trees::plant`).
+   - La soglia del rumore del bosco si sposta con il terreno:
+     - scende vicino all'acqua (`tree_water_k` 0,08), su una maschera dell'acqua sfumata per circa 16 m
+       (`tree_water_m`);
+     - scende nelle valli, di `tree_valley_k` 0,02 per metro sotto la media del terreno su 32 m (`tree_valley_m`);
+     - sale sui crinali, della stessa misura.
+   - Gli alberi si diradano oltre metà di `tree_steep` (0,8) e restano al 15 % sulle pareti.
+   - La distanza a 4 vicini delle mappe del luogo dà curve di livello a rombo, a 45°. Per questo l'acqua si legge da
+     una sfocatura a tre passate, che dà contorni tondi.
+   - Il rumore del bosco si legge in un riferimento ruotato di 37° e deformato da un rumore lento di ±7 m. Il rumore
+     a valori, sulla sua griglia, lascia bordi lungo gli assi.
+2. **Spazio libero** (`trees::kept_clear`). Nessun albero entro 3 m dai muri di un edificio, dove ci sono le finestre
+   e le feritoie (`tree_wall_m`), né entro 5 m dalla porta (`tree_door_m`). Le strade restavano già libere per 2 m.
+3. **Terreno calmo vicino alle strade** (`Plot::calm_road_sides`).
+   - Da 3 m (oltre la spalla) a 10 m dalla carreggiata (`road_calm_m`), il terreno è tirato verso la sua media su
+     pochi metri: del 70 % (`road_calm_k`) alla spalla, a zero verso l'esterno.
+   - Il peso è sfumato, quindi il suo bordo è tondo.
+   - Restano come sono l'acqua e le sue rive (3 m), le opere e le piazzole.
+   - Il campo `terrain_grain` di world.toml non è usato dal codice Rust.
+4. **Le rovine hanno un evento** (`house::ruin`, `fine::RuinEvent`). Ogni casa con un danno oltre 0,2 ha il suo
+   evento, scelto dal seme della rovina e non da un'estrazione del piano, così il resto della mappa non cambia
+   (`ruin_fire_p` 0,25, `ruin_collapse_p` 0,15, `ruin_neglect_p` 0,2):
+   - **Bombardamento** (il resto): com'era, brecce e fori di granata peggiori dal lato che guardava i cannoni, il
+     tetto crollato da quel lato.
+   - **Incendio**: il tetto sparisce tutto; legni, tegole e stoffe bruciano; le brecce sono al 40 % e i solai bucati
+     al 135 %; nessun foro di granata; la tinta B6 scende al 55 % (`ruin_soot`).
+   - **Crollo**: cede sempre un angolo, più grande del 30 %; nessun lato colpito, nessun foro di granata.
+   - **Abbandono**: il tetto cade dal mezzo; le cime dei muri sono consumate in modo uniforme, di un corso o due;
+     brecce al 30 % e solai al 70 %; il legno marcisce.
+5. **Il decadimento dipende dal materiale** (`house::decay` e il profilo dei muri):
+   - l'intonaco si stacca a chiazze e lascia vedere il mattone (il 30 % del danno, il 60 % con l'abbandono);
+   - il mattone si rompe a gradini di due celle fini, per corsi;
+   - l'adobe si consuma in curve morbide;
+   - il cemento tiene i ferri d'armatura, come già faceva.
+
+Righe T11 nuove (T9):
+
+| Verifica | Alberi di prima | Fase 10 |
+|---|---|---|
+| alberi su strade, davanti a porte o feritoie | 35,5 (min 4) | 0 |
+| contorni del bosco allineati a 0°, 45° o 90° (quota) | 0,34 | 0,33 (senza griglia 0,33) |
+| alberi per mille celle, quarto di quota più basso / più alto | 35,0 / 42,0 | 45,1 / 18,3 |
+| ... pendenza sotto il 10 % / oltre il 60 % | 34,7 / 33,2 | 36,9 / 9,9 |
+| ... entro 12 m dall'acqua / più lontano | 32,9 / 36,3 | 44,5 / 29,9 |
+| rovine bombardate / bruciate / crollate / abbandonate | (nuova) | 7,1 / 4,0 / 2,3 / 3,4 |
+
+I contorni del bosco di prima non erano già allineati agli assi più del caso: il rumore a 3 ottave lo nascondeva. Il
+riferimento ruotato ne fa una regola invece di una fortuna. La densità per fascia è un'osservazione, non un verdetto.
+
+Il resto di T11, da 1756791 (fase 9) a oggi:
+
+| Verifica | 1756791 | Fase 10 |
+|---|---|---|
+| edifici abitabili | 17,24 (mediana 15) | 16,88 (mediana 15) |
+| metri delle altre strade sopra la loro | 0,04 | 0,04 |
+| metri del tronco sopra la sua pendenza | 0,03 (1042) | 0,03 (1042) |
+| bordi di piazzola dritti oltre 4 m | 4,92 | 5,12 |
+| gradini allineati alla griglia vicino alle opere | 2,72 | 2,50 |
+| conche nuove dopo le fondazioni, sul terreno aperto | 0 | 0 |
+| pendii naturali in asse o a 45° | 0,34 | 0,34 |
+| tempo di generazione (ms) | 252 | 260 (la vegetazione e il terreno calmo 10-13 ms) |
+
+## Dettaglio per seme (valori di partenza)
 
 | Seme | Mappa | Lato | Piedi | Scafo | Via m | Cop. via | Disg. | Strozz. m | Morto | Alti/vedono | Scafo nasc. | Accessi | Edifici | ms | Sospesi |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|

@@ -455,6 +455,7 @@ pub fn generate(cfg: &GameConfig, pack: &GisPack, seed: u32, stage: &mut dyn FnM
         lots: plan.lots,
         founds: plan.founds,
         found_hollows: plan.hollows,
+        ruin_events: plan.ruin_events,
     };
     Ok((map, out))
 }
@@ -555,6 +556,7 @@ fn plan_gis(
         lots: None,
         founds: std::mem::take(&mut p.founds),
         hollows: [0, 0, 0],
+        ruin_events: [0; 4],
     })
 }
 

@@ -433,3 +433,25 @@ fn the_tank_starts_on_the_start_site_facing_the_road_away_from_the_camps() {
         assert!(d >= 49.0, "a camp {d} m from the start");
     }
 }
+
+#[test]
+fn the_woods_keep_off_the_roads_doors_and_windows_and_every_ruin_has_its_event() {
+    // Arrange (T9, phase 10): the quality report's first maps, every layout
+    let cfg = cfg();
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let content = rustline::content::data::load(&root.join("data")).expect("data/ loads").0;
+    let factions: Vec<String> = content.of_kind("faction").map(|(id, _)| id.clone()).collect();
+    let mut events = [0u32; 4];
+    for k in 0..8 {
+        // Act
+        let (seed, pick) = rustline::world::quality::sample(&cfg.map, &factions, k);
+        let (_, land) = rustline::world::generate_map_with(&cfg, seed, &pick).expect("the map generates");
+        // Assert: no tree in the way, the ruins counted by their events
+        let way = rustline::world::quality::trees_in_the_way(&land, &cfg.quality);
+        assert!(way.is_empty(), "seed {seed}: trees in the way at {:?}", &way[..way.len().min(5)]);
+        for (e, n) in events.iter_mut().zip(land.ruin_events) {
+            *e += n;
+        }
+    }
+    assert!(events.iter().all(|&n| n > 0), "every event among the sample's ruins: {events:?}");
+}

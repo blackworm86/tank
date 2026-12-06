@@ -227,6 +227,32 @@ pub struct BuildCfg {
     pub forest_density: f64,
     /// See `forest_amount`.
     pub tree_scatter: f64,
+    /// T9 (phase 10): how far the water draws the woods to it, metres (the reach of its blurred mask) ...
+    pub tree_water_m: f64,
+    /// ... and how much it lowers the forest noise's threshold at the water's edge.
+    pub tree_water_k: f64,
+    /// T9 (phase 10): the reach of the ground's mean a valley or a ridge is read against, metres ...
+    pub tree_valley_m: f64,
+    /// ... and how much each metre under that mean lowers the threshold (over it, raises it).
+    pub tree_valley_k: f64,
+    /// T9 (phase 10): the slope (rise over run) at which the trees are thinnest; they start thinning at half of it.
+    pub tree_steep: f64,
+    /// T9 (phase 10): no tree within this many metres of a building's walls (its windows, its loopholes) ...
+    pub tree_wall_m: f64,
+    /// ... nor within this many of its door.
+    pub tree_door_m: f64,
+    /// T9 (phase 10): the share of the ruined houses burnt out ...
+    pub ruin_fire_p: f64,
+    /// ... fallen in ...
+    pub ruin_collapse_p: f64,
+    /// ... and abandoned to the weather; the rest were shelled.
+    pub ruin_neglect_p: f64,
+    /// T9 (phase 10): a burnt-out house's shade, this share of its colour (soot).
+    pub ruin_soot: f64,
+    /// T9 (phase 10): the ground within this many metres of a road keeps little detail ...
+    pub road_calm_m: f64,
+    /// ... drawn this far (0 to 1) toward its mean over a few metres at the road's shoulder, less farther out.
+    pub road_calm_k: f64,
     /// 9d: clusters of hedgehogs beside the roads a map.
     pub trap_clusters: f64,
     /// 9d (B7): a wooden power pole's height, metres, and the road cells between two poles (0: none).
@@ -728,6 +754,31 @@ impl<'a> Plot<'a> {
         self.sdr = r;
     }
 
+    /// T9 (phase 10): the ground beside the roads keeps little detail, so the small units stand out on it (Company of
+    /// Heroes 3): from 3 m off a carriageway (past its shoulder) out to `road_calm_m` the land is drawn toward its mean
+    /// over a few metres, by `road_calm_k` at the shoulder fading to nothing, the weight itself blurred so its edge is
+    /// round. The water and its banks (3 m), what stands, the roads and the sites' pads are left as they are.
+    pub fn calm_road_sides(&mut self) {
+        let (k, reach) = (self.cfg.road_calm_k as f32, self.cfg.road_calm_m as f32);
+        let n = self.n as usize;
+        if k <= 0.0 || reach <= 3.0 || self.sdr.len() != n * n {
+            return;
+        }
+        let w0: Vec<f32> = (0..n * n).map(|i| k * (1.0 - super::roads::blend((f32::from(self.sdr[i]) - 3.0) / (reach - 3.0)))).collect();
+        let w = super::trees::box_blur(&w0, n, 2, 2);
+        let mean = super::trees::box_blur(&self.land.hf, n, 2, 2);
+        for i in 0..n * n {
+            let (x, z) = ((i % n) as i32, (i / n) as i32);
+            if self.sdr[i] < 3 || self.sdw[i] < 3 || self.road[i] != 0 || self.stand[i] || self.bld[i] || w[i] <= 0.0 {
+                continue;
+            }
+            if self.sites.iter().any(|s| (s.x - x).pow(2) + (s.z - z).pow(2) < (s.core_r() + 15).pow(2)) {
+                continue;
+            }
+            self.land.hf[i] += (mean[i] - self.land.hf[i]) * w[i].min(1.0);
+        }
+    }
+
     /// A distance map's value at (x, z), 99 off the map (js/settle.js `sdAt`).
     pub fn sd_at(&self, water: bool, x: f64, z: f64) -> f64 {
         let (x, z) = (jround(x), jround(z));
@@ -1194,6 +1245,7 @@ impl<'a> Plot<'a> {
             slabs: Vec::new(),
             tint: None,
             tough: None,
+            event: None,
         });
         id
     }
