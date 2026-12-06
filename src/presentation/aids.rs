@@ -1182,11 +1182,12 @@ pub fn draw_order_cursor(
     };
     let row = cfg.infantry.orders.row(cmd.id());
     let col = hex(&row.color);
-    let w = Paint::measure(&row.short, 13.0, true) * 1.1 + 40.0;
+    let short = row.short_for(view.aim_vehicles).to_owned();
+    let w = Paint::measure(&short, 13.0, true) * 1.1 + 40.0;
     let (x, y) = (mx + 16.0, my + 8.0);
     p.rrect(x, y, w, 24.0, 5.0, Some(rgba(12, 10, 8, 0.88)), Some(col));
     order_icon(p, row.icon, x + 13.0, y + 12.0, col);
-    p.text_b(row.short.clone(), x + 28.0, y + 12.0, 13.0, col, Align::Left);
+    p.text_b(short, x + 28.0, y + 12.0, 13.0, col, Align::Left);
 }
 
 /// The sectors' fans outlined on the ground while orders are given (design/orders.md section 4): each squad's sector

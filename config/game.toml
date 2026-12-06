@@ -1171,6 +1171,9 @@ goal_move_m = 3.0            # port: its squad's point moved 3 m, it is sent aga
 place_m = 5.0                # port: set down 5 m from its squad's men
 aim_tol_deg = 10.0           # port: its gunner fires within 10 degrees of the bearing (js turretRate, no tolerance)
 thrown_hurt = 0.0            # unitstep.js:17: a rider whose vehicle is gone only gets down (kill: blastFx, no blast)
+attack_close = 0.8           # design/orders.md section 6: told to attack, it closes to 0.8 of its gun's reach
+follow_back_m = 6.0          # design/orders.md section 6: told to follow the tank, 6 m behind its tail...
+follow_side_m = 6.0          # ... and 6 m apart from the next vehicle following, side to side
 
 [infantry.ride.seats_at]     # ride.js RIDE_SEATS (iteration 145): metres right, forward of the centre
 jeep = [[0.32, 0.02], [-0.4, -1.15], [0.4, -1.15], [-0.32, 0.02]]

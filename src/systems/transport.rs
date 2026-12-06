@@ -17,6 +17,11 @@
 //!   ([`Battle::carriers`]) and every burst near it (the Horde's and the tank's own), and is a burning wreck when
 //!   destroyed.
 //!
+//! - **A vehicle's own orders** (design/orders.md section 6, schema step f): a transport is picked and ordered as a
+//!   squad is, with the orders of the table its `vehicles` column admits ([`give`]): move, move and watch a sector,
+//!   attack a raider, follow the tank, hold. Its riders go with it. Without an order of its own, or once its squad
+//!   riding it is ordered, it serves its squad as above.
+//!
 //! The numbers are the kinds' `unit.<id>`, `weapon.<id>` and rules entries in data/; what the JS writes in its code
 //! (the seats' places, the floor, the offsets) is `[infantry.ride]`.
 
@@ -34,7 +39,7 @@ use super::{
     infantry::{Aboard, Infantry, InfantryCfg, Roe, Side},
     mission::{Mission, Outcome},
     obstacles::{Blockers, Over},
-    orders::Task,
+    orders::{Command, Sector, Task},
     pathing::{NavGrid, PathCfg, TOP_HARD},
     tank::Tank,
 };
@@ -88,6 +93,13 @@ pub struct RideCfg {
     pub aim_tol_deg: f32,
     /// A transport destroyed hurts each of its riders by this much as they are thrown off.
     pub thrown_hurt: f32,
+    /// A vehicle told to attack closes to this share of its gun's reach of the raider (design/orders.md section 6).
+    pub attack_close: f32,
+    /// A vehicle told to follow the tank keeps this far behind its tail, metres, and this far apart from the next one
+    /// following, side to side.
+    pub follow_back_m: f32,
+    /// See `follow_back_m`.
+    pub follow_side_m: f32,
 }
 
 /// One kind of transport, from its `unit.<id>`, `weapon.<id>` and rules entries.
@@ -184,7 +196,38 @@ pub struct Transport {
     /// Fight seconds it waits for before it leaves: sent with others at the same step, each leaves `veh_convoy_gap`
     /// after the one before, the shortest way first (js squads.js issueOrder `departT`, iteration 144).
     pub depart_t: f32,
+    /// Its own order, given to it picked (design/orders.md section 6); `None`: it serves its squad.
+    pub order: Option<VehOrder>,
 }
+
+/// An order given to one of our vehicles itself (design/orders.md section 6).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum VehOrder {
+    /// Drive to `at`; with a sector, its gun fires only into it.
+    Move {
+        /// Where, metres.
+        at: Vec2,
+        /// The sector dragged, held there.
+        sector: Option<Sector>,
+    },
+    /// Fire on raider (squad, man) first, closing to within reach of him.
+    Attack((usize, usize)),
+    /// Keep a post behind the tank: `at`, set each drive step from the tank's place.
+    Follow {
+        /// The post, metres.
+        at: Option<Vec2>,
+    },
+    /// Stand at `at`.
+    Hold {
+        /// Where, metres.
+        at: Vec2,
+    },
+}
+
+/// The orders waiting to be given to our vehicles: (id, order), written by the presentation layer, given in `Update`
+/// ([`give`]).
+#[derive(Resource, Clone, Debug, Default, PartialEq)]
+pub struct VehTasks(pub Vec<(u32, Command)>);
 
 /// Our transports, the kinds, the tank's bay.
 #[derive(Resource, Clone, Debug, Default)]
@@ -241,7 +284,7 @@ impl Transports {
         let top = self.plates.get(k).map_or(1.5, |p| p.height);
         let hit = Hittable::new(id, &def.armour, false, def.hp, def.rad, top);
         let d = Drive { id, pos: at, heading, rad: def.rad, ..Default::default() };
-        self.list.push(Transport { kind: k, squad: s, d, y, vy: y, pitch: 0.0, roll: 0.0, turret_yaw: heading, hit, cool: 0.0, aim: None, goal: None, path_t: 0.0, depart_t: 0.0 });
+        self.list.push(Transport { kind: k, squad: s, d, y, vy: y, pitch: 0.0, roll: 0.0, turret_yaw: heading, hit, cool: 0.0, aim: None, goal: None, path_t: 0.0, depart_t: 0.0, order: None });
         id
     }
 
@@ -279,6 +322,47 @@ impl Transports {
             .iter()
             .filter(|t| t.hit.alive() && t.d.pos.distance(at) < t.d.rad + pick_m)
             .min_by(|a, b| a.d.pos.distance(at).total_cmp(&b.d.pos.distance(at)))
+    }
+}
+
+/// Gives order `cmd` to our vehicle `id` (design/orders.md section 6): only an order whose table row admits vehicles
+/// (move, move and watch, attack, follow, hold), the sector as wide and deep as the move-and-watch row says. Returns
+/// its answer, or `None` when it does not take it (gone, or an order of the infantry's).
+pub fn give(tr: &mut Transports, inf: &Infantry, id: u32, cmd: Command, table: &super::order_table::OrderTable) -> Option<String> {
+    let row = table.row(cmd.id());
+    if !row.vehicles {
+        return None;
+    }
+    let t = tr.list.iter_mut().find(|t| t.d.id == id && t.hit.alive())?;
+    let (order, line) = match cmd {
+        Command::Ground { at, face, .. } => {
+            let sector = face.map(|face| Sector { at, face, arc: row.arc_deg.to_radians(), depth: row.depth_m });
+            (VehOrder::Move { at, sector }, if sector.is_some() { "In posizione, guardiamo il settore." } else { "Ricevuto, ci spostiamo." })
+        }
+        Command::Attack(f) if inf.squads.get(f.0).and_then(|q| q.soldiers.get(f.1)).is_some_and(|m| m.alive()) => (VehOrder::Attack(f), "Lo prendiamo di mira."),
+        Command::Follow => (VehOrder::Follow { at: None }, "Seguiamo il carro."),
+        Command::Hold => (VehOrder::Hold { at: t.d.pos }, "Fermi qui."),
+        _ => return None,
+    };
+    t.order = Some(order);
+    t.depart_t = 0.0;
+    Some(line.to_owned())
+}
+
+/// The name a vehicle answers the radio with: its kind and its squad's ("Jeep (Squadra 1)").
+pub fn call_sign(tr: &Transports, inf: &Infantry, id: u32) -> String {
+    tr.by_id(id).map_or_else(String::new, |t| match inf.squads.get(t.squad) {
+        Some(q) => format!("{} ({})", tr.def(t).name, q.name),
+        None => tr.def(t).name.clone(),
+    })
+}
+
+/// Squad `s` was given an order: its own vehicle, if the squad rides it, drops its own order and carries them.
+pub fn squad_ordered(tr: &mut Transports, inf: &Infantry, s: usize) {
+    for t in tr.list.iter_mut().filter(|t| t.squad == s && t.order.is_some()) {
+        if inf.squads.get(s).is_some_and(|q| q.soldiers.iter().any(|m| m.alive() && m.riding() == Some(t.d.id))) {
+            t.order = None;
+        }
     }
 }
 
@@ -617,6 +701,21 @@ pub fn seat_all(inf: &mut Infantry, tr: &Transports, tank: Option<(TankAt, f32)>
 /// squad has no point, or is boarding the tank, or is in it.
 pub fn goal_of(inf: &Infantry, tr: &Transports, i: usize, posts: &[(usize, Vec2)], cfg: &RideCfg) -> Option<Vec2> {
     let t = &tr.list[i];
+    // its own order first (design/orders.md section 6)
+    match t.order {
+        Some(VehOrder::Move { at, .. } | VehOrder::Hold { at } | VehOrder::Follow { at: Some(at) }) => return Some(at),
+        Some(VehOrder::Follow { at: None }) => return None,
+        Some(VehOrder::Attack((fs, fi))) => {
+            let Some(p) = inf.squads.get(fs).and_then(|q| q.soldiers.get(fi)).filter(|m| m.alive()).map(|m| m.pos) else { return t.goal };
+            let reach = tr.def(t).range;
+            // within reach of him it stands; else it closes to `attack_close` of its reach
+            if p.distance(t.d.pos) <= reach * cfg.attack_close {
+                return Some(t.goal.unwrap_or(t.d.pos));
+            }
+            return Some(p + (t.d.pos - p).normalize_or(Vec2::Y) * reach * cfg.attack_close * 0.75);
+        }
+        None => {}
+    }
     let q = inf.squads.get(t.squad)?;
     if matches!(q.task, Task::Board { .. } | Task::Inside) {
         return None;
@@ -627,6 +726,21 @@ pub fn goal_of(inf: &Infantry, tr: &Transports, i: usize, posts: &[(usize, Vec2)
     }
     let away = (t.d.pos - base).normalize_or(Vec2::new(-t.d.heading.sin(), -t.d.heading.cos()));
     Some(base + away * (t.d.rad + cfg.park_m))
+}
+
+/// The posts of the vehicles told to follow the tank (design/orders.md section 6): in a row `follow_back_m` behind its
+/// tail, the first on its axis, the next ones `follow_side_m` apart to either side, by id.
+pub fn follow_posts(tr: &mut Transports, tank: TankAt, cfg: &RideCfg) {
+    let fwd = Vec2::new(tank.heading.sin(), tank.heading.cos());
+    let side = Vec2::new(fwd.y, -fwd.x);
+    let mut ids: Vec<u32> = tr.list.iter().filter(|t| t.hit.alive() && matches!(t.order, Some(VehOrder::Follow { .. }))).map(|t| t.d.id).collect();
+    ids.sort_unstable();
+    for (k, id) in ids.into_iter().enumerate() {
+        let Some(t) = tr.list.iter_mut().find(|t| t.d.id == id) else { continue };
+        let lane = k.div_ceil(2) as f32 * if k % 2 == 1 { 1.0 } else { -1.0 };
+        let at = tank.pos - fwd * (tank.half + t.d.rad + cfg.follow_back_m) + side * lane * cfg.follow_side_m;
+        t.order = Some(VehOrder::Follow { at: Some(at) });
+    }
 }
 
 /// The drive's view of every hull: our transports, the Horde's vehicles and the command tank (id 0).
@@ -777,6 +891,9 @@ fn drive_step(cfg: &GameConfig, tr: &mut Transports, w: &World, inf: &mut Infant
         }
         _ => Vec::new(),
     };
+    if let Some(t) = w.tank {
+        follow_posts(tr, TankAt { pos: t.pos, heading: t.heading, half: tank_rad, gun: t.turret_yaw }, rc);
+    }
     let ground = Over(w.map, w.blockers);
     let mut backs = Vec::new();
     let mut sent = Vec::new();
@@ -879,6 +996,19 @@ fn drive_step(cfg: &GameConfig, tr: &mut Transports, w: &World, inf: &mut Infant
     }
 }
 
+/// Each frame: the orders asked for our vehicles given ([`give`]), their answers on the radio.
+pub fn give_vehicles(cfg: Res<GameConfig>, mut asks: ResMut<VehTasks>, mut tr: ResMut<Transports>, inf: Option<Res<Infantry>>, mut battle: Option<ResMut<Battle>>) {
+    let Some(inf) = inf else { return };
+    for (id, cmd) in std::mem::take(&mut asks.0) {
+        if let Some(line) = give(&mut tr, &inf, id, cmd, &cfg.infantry.orders) {
+            let who = call_sign(&tr, &inf, id);
+            if let Some(b) = battle.as_mut() {
+                b.say(&who, &line);
+            }
+        }
+    }
+}
+
 /// Each frame: the bays' and the rides' upkeep, on the radio.
 pub fn keep_rides(cfg: Res<GameConfig>, time: Res<Time>, tr: Res<Transports>, inf: Option<ResMut<Infantry>>, mut battle: Option<ResMut<Battle>>, tanks: Query<&Tank>) {
     let Some(mut inf) = inf else { return };
@@ -910,25 +1040,37 @@ pub fn fire_all(time: Res<Time>, cfg: Res<GameConfig>, mut tr: ResMut<Transports
         t.cool -= dt;
         let Some(q) = inf.squads.get(t.squad) else { continue };
         let from = Vec3::new(t.d.pos.x, t.vy + def.floor + 1.2, t.d.pos.y);
+        // told to watch a sector, it fires only into it; told to attack a raider, on him first (its own orders)
+        let sector = match t.order {
+            Some(VehOrder::Move { sector, .. }) => sector,
+            _ => None,
+        };
+        let told = match t.order {
+            Some(VehOrder::Attack(f)) => Some(f),
+            _ => None,
+        };
         // the nearest raider on the field or Horde vehicle in reach and in sight
         let mut best: Option<(f32, Target, Vec3, bool, u8, bool)> = None;
         for (fs, fq) in inf.squads.iter().enumerate().filter(|(_, fq)| fq.side == Side::Raider) {
             for (fi, f) in fq.soldiers.iter().enumerate().filter(|(_, f)| f.on_field()) {
                 let d = f.pos.distance(t.d.pos);
                 let at = Vec3::new(f.pos.x, f.y + c.eye_m, f.pos.y);
-                if d <= def.range && best.is_none_or(|bb| d < bb.0) && sees(&inf.nav, from, at) {
+                let first = told == Some((fs, fi));
+                let locked = best.is_some_and(|bb| told.is_some_and(|tf| bb.1 == Target::Man(tf.0, tf.1)));
+                if d <= def.range && !locked && (first || sector.is_none_or(|s| s.holds(f.pos))) && (first || best.is_none_or(|bb| d < bb.0)) && sees(&inf.nav, from, at) {
                     let cover = inf.nav.cell_at(f.pos).map_or(0, |cell| inf.nav.cover_at(cell, Some((t.d.pos - f.pos).normalize_or_zero()), &cfg.pathing));
                     best = Some((d, Target::Man(fs, fi), at, f.moving(), cover, false));
                 }
             }
         }
-        for h in &b.hulls {
+        let on_told = told.is_some() && matches!(best, Some((_, Target::Man(fs, fi), ..)) if told == Some((fs, fi)));
+        for h in b.hulls.iter().filter(|_| !on_told) {
             let d = h.at.xz().distance(t.d.pos);
-            if d <= def.range && best.is_none_or(|bb| d < bb.0) && sees(&inf.nav, from, h.at) {
+            if d <= def.range && sector.is_none_or(|s| s.holds(h.at.xz())) && best.is_none_or(|bb| d < bb.0) && sees(&inf.nav, from, h.at) {
                 best = Some((d, Target::Hull(h.id), h.at, h.moving, 0, true));
             }
         }
-        let allowed = match q.posture.roe() {
+        let allowed = on_told || match q.posture.roe() {
             Roe::Free => true,
             Roe::Return => b.attacked_within(t.squad, cfg.infantry.posture_memory_s),
             Roe::Hold => false,
@@ -1032,9 +1174,9 @@ impl Plugin for TransportPlugin {
         if !app.is_plugin_added::<super::hittable::HittablePlugin>() {
             app.add_plugins(super::hittable::HittablePlugin);
         }
-        app.init_resource::<Transports>().add_systems(
+        app.init_resource::<Transports>().init_resource::<VehTasks>().add_systems(
             Update,
-            ((read_bay, spawn_asked, drive_all, keep_rides, fire_all).chain().before(HitSet::Relay), take_hits.in_set(HitSet::Take)).run_if(resource_exists::<Infantry>),
+            ((read_bay, spawn_asked, give_vehicles, drive_all, keep_rides, fire_all).chain().before(HitSet::Relay), take_hits.in_set(HitSet::Take)).run_if(resource_exists::<Infantry>),
         );
     }
 }

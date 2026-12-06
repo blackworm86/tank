@@ -411,6 +411,7 @@ impl Plugin for CampaignPlugin {
         app.add_systems(Update, sector::auto_table.after(sector::step).run_if(resource_exists::<CampaignRun>));
         app.add_systems(Update, sector::auto_sector.after(sector::step).before(crate::presentation::squad_view::squad_input).run_if(resource_exists::<CampaignRun>));
         app.add_systems(Update, sector::auto_marks.after(sector::step).before(crate::presentation::squad_view::squad_input).run_if(resource_exists::<CampaignRun>));
+        app.add_systems(Update, sector::auto_vehicles.after(sector::step).before(crate::presentation::squad_view::squad_input).run_if(resource_exists::<CampaignRun>));
         app.add_systems(Update, sector::auto_specials.after(sector::step).before(crate::presentation::squad_view::squad_input).run_if(resource_exists::<CampaignRun>));
         app.add_systems(Update, sector::auto_keys.after(sector::step).before(crate::presentation::squad_view::squad_input).run_if(resource_exists::<CampaignRun>));
         app.add_systems(Update, sector::auto_escort.after(sector::step).run_if(resource_exists::<CampaignRun>));

@@ -302,7 +302,7 @@ pub fn auto_recon(
     let Some(dir) = run.auto.clone() else { return };
     let (Some(tac), Some(map), Some(mut inf), Ok(t)) = (tac, map, inf, tanks.single()) else { return };
     // the look at a squad going into a house (sector.rs auto_garrison) wants the squad to itself
-    if run.screen != ScreenMode::Shut || !play.ready || std::env::var_os("RUSTLINE_AUTO_GARRISON").is_some() || std::env::var_os("RUSTLINE_AUTO_SCENERY").is_some() || std::env::var_os("RUSTLINE_AUTO_TABLE").is_some() || std::env::var_os("RUSTLINE_AUTO_KEYS").is_some() || std::env::var_os("RUSTLINE_AUTO_MARKS").is_some() || std::env::var_os("RUSTLINE_AUTO_SECTOR").is_some() || std::env::var_os("RUSTLINE_AUTO_SPECIALS").is_some() {
+    if run.screen != ScreenMode::Shut || !play.ready || std::env::var_os("RUSTLINE_AUTO_GARRISON").is_some() || std::env::var_os("RUSTLINE_AUTO_SCENERY").is_some() || std::env::var_os("RUSTLINE_AUTO_TABLE").is_some() || std::env::var_os("RUSTLINE_AUTO_KEYS").is_some() || std::env::var_os("RUSTLINE_AUTO_MARKS").is_some() || std::env::var_os("RUSTLINE_AUTO_SECTOR").is_some() || std::env::var_os("RUSTLINE_AUTO_SPECIALS").is_some() || std::env::var_os("RUSTLINE_AUTO_VEHICLES").is_some() {
         return;
     }
     let now = real.elapsed_secs();

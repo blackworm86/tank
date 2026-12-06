@@ -142,6 +142,10 @@ pub struct OrderRow {
     pub roles: Vec<String>,
     /// Whether our support vehicles can receive it.
     pub vehicles: bool,
+    /// The short name the cursor shows when it goes to our vehicles alone, where theirs differs ("Vai qui" for a
+    /// squad's "Al riparo"); empty: `short`.
+    #[serde(default)]
+    pub vehicle_short: String,
     /// Its key, a letter A-Z ([`RESERVED`] excepted), empty for none.
     pub key: String,
     /// A sector order's width, degrees (0: no sector).
@@ -155,6 +159,11 @@ pub struct OrderRow {
 }
 
 impl OrderRow {
+    /// The short name for our vehicles alone (`vehicle_short`, else `short`).
+    pub fn short_for(&self, vehicles: bool) -> &str {
+        if vehicles && !self.vehicle_short.is_empty() { &self.vehicle_short } else { &self.short }
+    }
+
     /// Its name with the detail `x` filled in.
     pub fn label(&self, x: &str) -> String {
         self.name.replace("{x}", x)

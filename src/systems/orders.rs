@@ -760,7 +760,7 @@ fn apply_tasks(
     mut asks: ResMut<SquadTasks>,
     mut inf: ResMut<Infantry>,
     mut battle: Option<ResMut<Battle>>,
-    tr: Option<Res<transport::Transports>>,
+    mut tr: Option<ResMut<transport::Transports>>,
     mut bl: Option<ResMut<Buildings>>,
     tanks: Query<&Tank>,
 ) {
@@ -778,9 +778,15 @@ fn apply_tasks(
     let now = battle.as_ref().map_or(0.0, |b| b.t);
     for ask in std::mem::take(&mut asks.0) {
         let mut f = Field { tank, at, tr: tr.as_deref(), bl: bl.as_deref_mut(), map: map.as_deref(), cfg: Some(&cfg), now, radio: Vec::new() };
-        give(&mut inf, ask.squad, ask.cmd, &r, &mut f);
+        let taken = give(&mut inf, ask.squad, ask.cmd, &r, &mut f).is_some();
+        let said = std::mem::take(&mut f.radio);
+        drop(f);
+        // a squad riding its own vehicle ordered: the vehicle drops an order of its own and carries them
+        if taken && let Some(tr) = tr.as_deref_mut() {
+            transport::squad_ordered(tr, &inf, ask.squad);
+        }
         if let Some(b) = battle.as_mut() {
-            for (who, line) in f.radio {
+            for (who, line) in said {
                 b.say(&who, &line);
             }
         }

@@ -13,7 +13,8 @@
 #   targets   what is under the cursor: "ground", "enemy", "building" (free or ours), "enemy_building", "tank",
 #             "transport", "post", "mate"; "none" for a key's order (the squad where it stands)
 #   roles     the roles that can receive it ([[role]] ids in game.toml), the squad needs one of them; ["all"]: any
-#   vehicles  whether our support vehicles can receive it (design/orders.md section 6)
+#   vehicles  whether our support vehicles can receive it (design/orders.md section 6); vehicle_short (optional)
+#             the cursor's short name when the order goes to our vehicles alone, where it differs from short
 #   key       its key, "" for none (several rows share one only when their roles are apart: E, the specials): a letter A-Z, not one the game keeps (W A S D drive and pan, F the radio, Q the
 #             camera, X the posture, V the plan, K the tank, O the workshop, M the sound). In the pause or with F held,
 #             with a squad picked, it goes to the squads picked (design/orders.md section 5): G follow the tank, Z hold
@@ -54,6 +55,7 @@ gesture = "click"
 targets = ["ground", "mate"]
 roles = ["all"]
 vehicles = true
+vehicle_short = "Vai qui"
 key = "C"
 arc_deg = 0.0
 depth_m = 0.0
