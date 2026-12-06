@@ -11,7 +11,7 @@ use super::paint::{self, Paint};
 use crate::{
     config::GameConfig,
     content::data::Content,
-    core::RunMode,
+    core::{GameState, RunMode},
     systems::{
         combat::Battle,
         fog::{Eye, Fog, FogCfg},
@@ -268,7 +268,9 @@ impl Plugin for InterfacePlugin {
             .add_systems(Startup, (paint::load_fonts, paint::spawn_paint_root))
             .add_systems(Update, (setup_loadout, apply_loadout).chain())
             .add_systems(Update, (update_fog, hide_unseen_raiders.after(squad_view::draw_soldiers)).run_if(resource_exists::<Infantry>))
-            .add_systems(Update, (screen_keys, hud::watch_events, super::minimap::auto_bigmap.before(screen_keys)))
+            .init_state::<GameState>()
+            .add_systems(PreUpdate, sync_game_state)
+            .add_systems(Update, (screen_keys.run_if(crate::core::field_keys), hud::watch_events, super::minimap::auto_bigmap.before(screen_keys)))
             .add_systems(Last, drive_hud_run)
             .add_systems(Update, super::reticle::hide_pointer)
             .init_resource::<super::reticle::ScriptCursor>()
@@ -634,6 +636,57 @@ pub fn screen_keys(
                 }
             }
         }
+    }
+}
+
+/// The game's state from the screens on show: the campaign's title and map first, then the screens over the field
+/// (the workshop; the tank screen and the maps, where the game waits), else the field.
+///
+/// ```
+/// use rustline::campaign::ScreenMode;
+/// use rustline::core::GameState;
+/// use rustline::presentation::interface::{Screen, game_state_of};
+/// assert_eq!(game_state_of(Some(ScreenMode::Title), Screen::Play), GameState::Title);
+/// assert_eq!(game_state_of(Some(ScreenMode::Travel), Screen::Play), GameState::Travel);
+/// assert_eq!(game_state_of(Some(ScreenMode::View), Screen::Play), GameState::Pause);
+/// assert_eq!(game_state_of(None, Screen::Workshop), GameState::Workshop);
+/// assert_eq!(game_state_of(Some(ScreenMode::Shut), Screen::Tank), GameState::Pause);
+/// assert_eq!(game_state_of(None, Screen::Play), GameState::Play);
+/// ```
+pub fn game_state_of(campaign: Option<crate::campaign::ScreenMode>, screen: Screen) -> GameState {
+    use crate::campaign::ScreenMode as M;
+    match (campaign, screen) {
+        (Some(M::Title), _) => GameState::Title,
+        (Some(M::Travel), _) => GameState::Travel,
+        (Some(M::View), _) | (_, Screen::Tank | Screen::SectorMap) => GameState::Pause,
+        (_, Screen::Workshop) => GameState::Workshop,
+        _ => GameState::Play,
+    }
+}
+
+/// Every frame, before the game's systems: the state from the screens. Off the field the game's time is held still
+/// (a run resumed on the campaign's map built its sector live, and nothing else stopped it); back on the field from
+/// the title or the map it runs again, unless the mission is over. The screens over the field give the time back
+/// themselves on closing ([`close`]), as they took it.
+pub fn sync_game_state(
+    campaign: Option<Res<crate::campaign::CampaignRun>>,
+    screen: Res<Screen>,
+    mission: Option<Res<Mission>>,
+    state: Res<State<GameState>>,
+    mut next: ResMut<NextState<GameState>>,
+    mut vt: ResMut<Time<Virtual>>,
+) {
+    let now = game_state_of(campaign.map(|r| r.screen), *screen);
+    let was = *state.get();
+    if now != GameState::Play {
+        if !vt.is_paused() {
+            vt.pause();
+        }
+    } else if matches!(was, GameState::Title | GameState::Travel) && mission.is_none_or(|m| m.outcome == Outcome::Playing) {
+        vt.unpause();
+    }
+    if now != was {
+        next.set(now);
     }
 }
 

@@ -271,7 +271,7 @@ pub struct OwnDamagePlugin;
 
 impl Plugin for OwnDamagePlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(OwnDamage { gun_said: -99.0, ..Default::default() }).add_systems(FixedUpdate, own_step.before(PlaySet::Tank));
+        app.insert_resource(OwnDamage { gun_said: -99.0, ..Default::default() }).add_systems(FixedUpdate, own_step.before(PlaySet::Tank).run_if(crate::core::battle_runs));
     }
 }
 

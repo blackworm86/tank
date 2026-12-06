@@ -663,10 +663,11 @@ impl Plugin for SoundPlugin {
             .add_systems(
                 FixedUpdate,
                 (hear_rounds, hear_flashbangs)
+                    .run_if(crate::core::battle_runs)
                     .after(crate::systems::PlaySet::Combat)
                     .before(crate::systems::PlaySet::Shells),
             )
             .init_resource::<FallsHeard>()
-            .add_systems(Update, (toggle_mute, hear_gun_and_blasts, hear_falls, play).chain());
+            .add_systems(Update, (toggle_mute, (hear_gun_and_blasts, hear_falls).run_if(crate::core::battle_runs), play).chain());
     }
 }

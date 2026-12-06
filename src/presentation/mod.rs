@@ -122,7 +122,7 @@ impl Plugin for PresentationPlugin {
             )
             .init_resource::<squad_view::CommandView>()
             .add_systems(Startup, squad_view::spawn_pause_frame)
-            .add_systems(Update, (squad_view::toggle_pause, squad_view::pause_pan, squad_view::show_pause_frame))
+            .add_systems(Update, (squad_view::toggle_pause.run_if(crate::core::battle_runs), squad_view::pause_pan, squad_view::show_pause_frame))
             .add_systems(
                 Update,
                 (squad_view::squad_input, squad_view::draw_soldiers, squad_view::draw_squad_gizmos)
@@ -149,7 +149,7 @@ impl Plugin for PresentationPlugin {
         app.add_plugins(fog_view::FogViewPlugin);
         app.add_plugins(glow::GlowPlugin)
             .init_resource::<tracer_view::Streaks>()
-            .add_systems(FixedUpdate, tracer_view::catch_rounds.after(crate::systems::PlaySet::Combat).before(crate::systems::PlaySet::Shells))
+            .add_systems(FixedUpdate, tracer_view::catch_rounds.run_if(crate::core::battle_runs).after(crate::systems::PlaySet::Combat).before(crate::systems::PlaySet::Shells))
             .add_systems(Update, (tracer_view::age_streaks, tracer_view::draw_tracers).chain())
             .add_systems(Last, tracer_view::tracer_shot);
         // Visual parity V4b: fire and smoke from the flipbooks baked in Blender.
