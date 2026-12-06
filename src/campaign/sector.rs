@@ -887,9 +887,22 @@ pub fn objective_line(play: &SectorPlay, cat: &super::catalog::Catalog, tank: Ve
     }
 }
 
-/// The rings on the ground: each camp (its capture, gold taking, red contested, grey fallen), the spot to hold, the
-/// cache.
-pub fn draw(play: Res<SectorPlay>, run: Res<CampaignRun>, map: Option<Res<VoxelMap>>, mut gizmos: Gizmos) {
+/// The rings on the ground: a camp's capture ring only while one of our men on foot is within `cap_r` + 12 m of it or
+/// it is being taken (js/systems/camps.js `drawCampCapture`: gold taking, red contested), the spot to hold, the cache.
+/// On the minimap (js/hud.js `drawMinimap`, js/campaign.js `minimapMarks`): each camp once found or known, red, grey
+/// when fallen; the mission's target, a ring.
+#[allow(clippy::too_many_arguments)]
+pub fn draw(
+    play: Res<SectorPlay>,
+    run: Res<CampaignRun>,
+    map: Option<Res<VoxelMap>>,
+    inf: Option<Res<Infantry>>,
+    fog: Option<Res<crate::systems::fog::Fog>>,
+    enc: Option<Res<super::encounters::Encounters>>,
+    marks: Option<ResMut<crate::presentation::minimap::MiniMarks>>,
+    mut gizmos: Gizmos,
+) {
+    use crate::presentation::minimap::MiniMark;
     let Some(map) = map else { return };
     if !play.ready || run.screen != ScreenMode::Shut {
         return;
@@ -899,15 +912,19 @@ pub fn draw(play: Res<SectorPlay>, run: Res<CampaignRun>, map: Option<Res<VoxelM
         g.circle(Isometry3d::new(Vec3::new(c.x, ground_y(&map, c) + 0.15, c.y), flat), r, col);
     };
     let r = run.cat.r("horde.cap_r") as f32;
-    for c in &play.camps {
-        let col = match (c.how, c.st) {
-            (Some(_), _) => Color::srgba(0.6, 0.6, 0.6, 0.5),
-            (None, Cap::Taking) => Color::srgb(1.0, 0.83, 0.42),
-            (None, Cap::Contested) => Color::srgb(1.0, 0.45, 0.35),
-            _ => Color::srgb(1.0, 0.55, 0.42),
+    let near = |c: Vec2| {
+        inf.as_ref().is_some_and(|inf| {
+            inf.squads.iter().filter(|q| q.side == Side::Player).flat_map(|q| q.soldiers.iter()).any(|m| m.alive() && m.aboard == crate::systems::infantry::Aboard::Foot && m.pos.distance(c) < r + 12.0)
+        })
+    };
+    for c in play.camps.iter().filter(|c| c.how.is_none() && (c.cap > 0.0 || near(c.at))) {
+        let col = match c.st {
+            Cap::Taking => Color::srgb(1.0, 0.83, 0.42),
+            Cap::Contested => Color::srgb(1.0, 0.45, 0.35),
+            _ => Color::srgba(0.91, 0.86, 0.77, 0.55),
         };
         ring(&mut gizmos, c.at, r, col);
-        if c.cap > 0.0 && c.how.is_none() {
+        if c.cap > 0.0 {
             ring(&mut gizmos, c.at, r * c.cap, Color::srgb(1.0, 0.83, 0.42));
         }
     }
@@ -917,6 +934,16 @@ pub fn draw(play: Res<SectorPlay>, run: Res<CampaignRun>, map: Option<Res<VoxelM
     {
         let (rr, col) = if o.kind == "hold" { (run.cat.r("campaign.hold_radius") as f32, if o.started { Color::srgb(1.0, 0.83, 0.42) } else { Color::srgb(1.0, 0.54, 0.42) }) } else { (4.5, Color::srgb(1.0, 0.83, 0.42)) };
         ring(&mut gizmos, p, rr, col);
+    }
+    let Some(mut marks) = marks else { return };
+    let known = enc.as_ref().is_some_and(|e| e.camps_known);
+    for c in play.camps.iter().filter(|c| known || fog.as_ref().is_none_or(|f| f.explored(c.at))) {
+        marks.next.push(MiniMark::Flag { at: c.at, col: if c.how.is_some() { Color::srgb(0.54, 0.51, 0.47) } else { Color::srgb(0.82, 0.25, 0.18) } });
+    }
+    if !o.done
+        && let Some(p) = o.target
+    {
+        marks.next.push(MiniMark::Ring { at: p, r: 7.0, col: Color::srgb(1.0, 0.54, 0.42) });
     }
 }
 

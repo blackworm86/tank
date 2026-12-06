@@ -36,6 +36,8 @@ pub enum Act {
     Vehicle(usize),
     /// 50 points of the tank, or all.
     Repair(bool),
+    /// Out to the title, the run saved (js campaign.js:538 "Salva ed esci al menu  (Esc)").
+    Title,
 }
 
 /// The buttons on screen now: where each is and what it does (drawn by the screen, read by [`shop_input`]).
@@ -53,7 +55,7 @@ pub fn apply(run: &mut CampaignRun, act: Act, max_hp: f64) -> String {
     let cat = run.cat.clone();
     let mut c = run.carry();
     let line = match act {
-        Act::Toggle => return String::new(),
+        Act::Toggle | Act::Title => return String::new(),
         Act::Fewer => {
             run.recruit_n = run.recruit_n.saturating_sub(1).max(1);
             return String::new();
@@ -99,9 +101,10 @@ fn button(p: &mut ChildSpawnerCommands, hits: &mut Vec<(Rect, Act)>, x: f32, y: 
     });
 }
 
-/// The button on the map that opens the barracks.
-pub fn draw_open_button(p: &mut ChildSpawnerCommands, hits: &mut Vec<(Rect, Act)>, h: f32) {
+/// The button on the map that opens the barracks, and the one out to the title at the top right.
+pub fn draw_open_button(p: &mut ChildSpawnerCommands, hits: &mut Vec<(Rect, Act)>, w: f32, h: f32) {
     button(p, hits, 852.0, h - 140.0, 190.0, 44.0, "Caserma e officina (C)", 14.0, Act::Toggle, false);
+    button(p, hits, w - 250.0, 12.0, 230.0, 32.0, "Salva ed esci al menu  (Esc)", 13.0, Act::Title, false);
 }
 
 /// The barracks over the region (`drawBarracks` and the repair tab).
@@ -194,6 +197,7 @@ pub fn shop_input(
     hits: Res<Hits>,
     mut run: ResMut<CampaignRun>,
     (mut scrap, mut sfx): (ResMut<Scrap>, ResMut<super::CampaignSfx>),
+    mut exit: MessageWriter<AppExit>,
 ) {
     if run.screen != ScreenMode::Travel || run.enter.is_some() {
         return;
@@ -207,6 +211,15 @@ pub fn shop_input(
     }
     if keys.just_pressed(KeyCode::KeyC) || (run.shop && keys.just_pressed(KeyCode::Escape)) {
         acts.push(Act::Toggle);
+    } else if !run.shop && keys.just_pressed(KeyCode::Escape) {
+        acts.push(Act::Title);
+    }
+    // out to the title: the run is saved on the map already (`departSector`); the automatic run has no title
+    if acts.contains(&Act::Title) {
+        if run.auto.is_none() {
+            super::relaunch_title(&mut exit);
+        }
+        return;
     }
     let before = run.carry().scrap;
     for act in acts {

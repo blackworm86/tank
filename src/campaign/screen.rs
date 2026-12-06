@@ -510,7 +510,7 @@ fn draw_region(p: &mut ChildSpawnerCommands, hits: &mut Vec<(Rect, super::field:
     text_w(p, cx + 16.0, cy + 92.0, 505.0, "I feriti guariscono in marcia. Il carro si ripara solo all'officina, all'uscita da un settore, o dai mercanti.", 11.0, hex(DIM, 1.0));
     // the field barracks (C), over everything
     if run.screen == ScreenMode::Travel {
-        super::field::draw_open_button(p, hits, h);
+        super::field::draw_open_button(p, hits, w, h);
         if run.shop {
             super::field::draw_shop(p, hits, run, w, h);
         }

@@ -1108,12 +1108,15 @@ pub fn draw_squad_gizmos(
         // the sector it holds is painted from its men's eyes (aids.rs `paint_sights`)
     }
     // Each order's mark on the ground while it lasts (design/orders.md section 1, the table's `mark`), in its squad's
-    // colour: a point, an arrow to whom it is about, or the sector's fan; the picked squads' brighter.
+    // colour: a point, an arrow to whom it is about, or the sector's fan; only for the squads picked, so the field is
+    // not covered with every squad's marks (production/stato-gioco-2026-12-06.md problem 1).
     for s in inf.ours() {
         let q = &inf.squads[s];
+        if !q.picked {
+            continue;
+        }
         let (Some(mark), Some(c)) = (q.mark, centre_of(q)) else { continue };
-        let k = if q.picked { 0.95 } else { 0.55 };
-        let col = super::hud::sq_color(inf.number(s) - 1).with_alpha(k);
+        let col = super::hud::sq_color(inf.number(s) - 1).with_alpha(0.95);
         draw_mark(&mut gizmos, &inf, mark, c, col, &at3);
     }
     // Phase 6, slice 3 (js hud.js drawEscortPosts): while orders are given every post of the tank's formation shows, an

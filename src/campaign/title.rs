@@ -311,6 +311,27 @@ pub fn state_shot(
     }
 }
 
+/// The proof of a field (`RUSTLINE_PLAY_SHOT=<file.png>`, with `RUSTLINE_NO_TITLE=1`): `RUSTLINE_PLAY_SHOT_S` seconds
+/// (10 by default) after the sector's field is on, a screenshot, then the game shuts. The save is not touched.
+pub fn play_shot(mut commands: Commands, run: Res<CampaignRun>, real: Res<Time<Real>>, mut st: Local<(u8, f32)>, mut exit: MessageWriter<AppExit>) {
+    use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+    let Some(path) = std::env::var_os("RUSTLINE_PLAY_SHOT") else { return };
+    let wait = std::env::var("RUSTLINE_PLAY_SHOT_S").ok().and_then(|s| s.parse::<f32>().ok()).unwrap_or(10.0);
+    let now = real.elapsed_secs();
+    match st.0 {
+        0 if run.screen == ScreenMode::Shut => *st = (1, now),
+        1 if now - st.1 > wait => {
+            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(std::path::PathBuf::from(path)));
+            *st = (2, now);
+        }
+        2 if now - st.1 > 2.0 => {
+            exit.write(AppExit::Success);
+            *st = (3, now);
+        }
+        _ => {}
+    }
+}
+
 /// Draws the title again when it changed (`drawTitle`).
 pub fn draw_title(mut commands: Commands, mut run: ResMut<CampaignRun>, roots: Query<Entity, With<TitleScreen>>, windows: Query<&Window, With<PrimaryWindow>>) {
     let open = run.screen == ScreenMode::Title;

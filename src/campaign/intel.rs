@@ -240,12 +240,13 @@ pub fn step(
     intel.hints.retain(|_| k.next().unwrap_or(false));
 }
 
-/// The "?" of what was heard, on the ground: a gold ring where the voices came from.
-pub fn draw(intel: Res<Intel>, map: Option<Res<VoxelMap>>, mut gizmos: Gizmos) {
-    let Some(map) = map else { return };
+/// The "?" of what was heard, on the minimap (js/systems/intel.js `intelMinimap`): orange when sure, gold when not.
+pub fn draw(intel: Res<Intel>, marks: Option<ResMut<crate::presentation::minimap::MiniMarks>>) {
+    use crate::presentation::minimap::MiniMark;
+    let Some(mut marks) = marks else { return };
     for h in &intel.hints {
-        let g = ground_y(&map, h.at);
-        gizmos.circle(Isometry3d::new(Vec3::new(h.at.x, g + 0.3, h.at.y), Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)), 6.0, Color::srgba(1.0, 0.83, 0.42, 0.6));
+        let col = if h.sure { Color::srgb(1.0, 0.6, 0.42) } else { Color::srgb(1.0, 0.83, 0.42) };
+        marks.next.push(MiniMark::Tag { at: h.at, text: "?", col });
     }
 }
 
@@ -666,29 +667,48 @@ pub fn field_step(
     }
 }
 
-/// On the ground: the overlooks near or explored (a blue triangle), the caches near or found (a gold diamond), the
-/// mines seen (a red cross in a ring).
-pub fn field_draw(intel: Res<Intel>, run: Res<CampaignRun>, tac: Option<Res<TacMap>>, map: Option<Res<VoxelMap>>, fog: Option<Res<Fog>>, tanks: Query<&Tank>, mut gizmos: Gizmos) {
+/// On the minimap (js/systems/intel.js `intelMinimap`): the hidden trail where it is explored, the overlooks near or
+/// explored (a triangle), the caches near (a "?") or found (a diamond), the mines seen (a cross). On the ground only
+/// the mines seen, a red cross in a ring, as the JS also marked them there.
+#[allow(clippy::too_many_arguments)]
+pub fn field_draw(
+    intel: Res<Intel>,
+    run: Res<CampaignRun>,
+    tac: Option<Res<TacMap>>,
+    map: Option<Res<VoxelMap>>,
+    fog: Option<Res<Fog>>,
+    tanks: Query<&Tank>,
+    marks: Option<ResMut<crate::presentation::minimap::MiniMarks>>,
+    mut gizmos: Gizmos,
+) {
+    use crate::presentation::minimap::MiniMark;
     let (Some(tac), Some(map), Ok(t)) = (tac, map, tanks.single()) else { return };
     let flat = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
-    let explored = |p: Vec2| fog.as_ref().is_none_or(|f| f.explored(p));
-    let (o_hint, c_hint) = (run.cat.r("world.overlook_hint") as f32, run.cat.r("world.cache_hint") as f32);
-    for (oi, o) in tac.overlooks.iter().enumerate() {
-        let p = Vec2::new(o.x, o.z);
-        if intel.used.get(oi).copied().unwrap_or(true) || !(explored(p) || p.distance(t.pos) < o_hint) {
-            continue;
-        }
-        gizmos.circle(Isometry3d::new(Vec3::new(p.x, ground_y(&map, p) + 0.4, p.y), flat), 3.0, Color::srgba(0.75, 0.91, 1.0, 0.8)).resolution(3);
-    }
-    for c in intel.caches.iter().filter(|c| !c.taken && (c.found || c.at.distance(t.pos) < c_hint)) {
-        gizmos.circle(Isometry3d::new(Vec3::new(c.at.x, ground_y(&map, c.at) + 0.4, c.at.y), flat), 1.5, Color::srgba(1.0, 0.88, 0.54, 0.9)).resolution(4);
-    }
     let red = Color::srgb(1.0, 0.35, 0.25);
     for mn in intel.mines.iter().filter(|mn| mn.seen && !mn.dead) {
         let g = Vec3::new(mn.at.x, ground_y(&map, mn.at) + 0.3, mn.at.y);
         gizmos.line(g + Vec3::new(-1.0, 0.0, -1.0), g + Vec3::new(1.0, 0.0, 1.0), red);
         gizmos.line(g + Vec3::new(-1.0, 0.0, 1.0), g + Vec3::new(1.0, 0.0, -1.0), red);
         gizmos.circle(Isometry3d::new(g, flat), 1.8, red);
+    }
+    let Some(mut marks) = marks else { return };
+    let explored = |p: Vec2| fog.as_ref().is_none_or(|f| f.explored(p));
+    for p in tac.trail.iter().step_by(2).map(|p| Vec2::new(p[0], p[1])).filter(|&p| explored(p)) {
+        marks.next.push(MiniMark::Dot { at: p, r: 0.8, col: Color::srgba(0.75, 0.9, 0.59, 0.8) });
+    }
+    let (o_hint, c_hint) = (run.cat.r("world.overlook_hint") as f32, run.cat.r("world.cache_hint") as f32);
+    for (oi, o) in tac.overlooks.iter().enumerate() {
+        let p = Vec2::new(o.x, o.z);
+        if !intel.used.get(oi).copied().unwrap_or(true) && (explored(p) || p.distance(t.pos) < o_hint) {
+            marks.next.push(MiniMark::Tri { at: p, col: Color::srgb(0.75, 0.91, 1.0) });
+        }
+    }
+    let gold = Color::srgb(1.0, 0.88, 0.54);
+    for c in intel.caches.iter().filter(|c| !c.taken && (c.found || c.at.distance(t.pos) < c_hint)) {
+        marks.next.push(if c.found { MiniMark::Diamond { at: c.at, col: gold } } else { MiniMark::Tag { at: c.at, text: "?", col: gold } });
+    }
+    for mn in intel.mines.iter().filter(|mn| mn.seen && !mn.dead) {
+        marks.next.push(MiniMark::Cross { at: mn.at, col: Color::srgb(1.0, 0.35, 0.25) });
     }
 }
 
