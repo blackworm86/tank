@@ -54,6 +54,8 @@ pub struct Plan {
     /// T8 (phase 9): the closed hollows the foundations left, those still closed after the fill on open ground,
     /// and those left under works.
     pub hollows: [u32; 3],
+    /// T9 (phase 10): the ruined houses by the event behind their damage: shelled, burnt out, fallen in, abandoned.
+    pub ruin_events: [u32; 4],
 }
 
 /// Places the sites and flattens their pads (js `wgSites`; T6 and T8 by `m`'s `place_*`): before the hollows fill. `camps` the campaign sector's
@@ -85,6 +87,8 @@ pub fn plan(land: &mut Relief, b: &BuildCfg, seed: u32, sites_in: Vec<Site>, roa
         p.road = road;
         p.settle_maps(); // how far each cell lies from a road, now that the roads are laid (js/settle.js)
     }
+    // T9 (phase 10): the ground beside the roads calmed before anything is built on it
+    p.calm_road_sides();
     // T8 (phase 9): the hollows before the foundations, so the fill after takes only the new ones
     let before = super::drain::deep(p.land, FOUND_HOLLOW_M);
     sites::build_all(&mut p, sector.is_some());
@@ -141,7 +145,17 @@ pub fn plan(land: &mut Relief, b: &BuildCfg, seed: u32, sites_in: Vec<Site>, roa
         super::drain::refill_new(p.land, &before, fillable, FOUND_HOLLOW_M)
     };
     let trees = super::trees::plant(&p, spec.forest, ns);
-    Plan { sites: p.sites, buildings: p.buildings, made, structs: p.structs, marks: p.marks, road: p.road, trees, props: p.props, wires: p.wires, first_wall, wrecks: p.wrecks, bridges, unbridged, lots: p.lots, founds: p.founds, hollows }
+    let mut ruin_events = [0u32; 4];
+    for e in p.structs.iter().filter_map(|s| s.event) {
+        use super::fine::RuinEvent as E;
+        ruin_events[match e {
+            E::Shelling => 0,
+            E::Fire => 1,
+            E::Collapse => 2,
+            E::Neglect => 3,
+        }] += 1;
+    }
+    Plan { sites: p.sites, buildings: p.buildings, made, structs: p.structs, marks: p.marks, road: p.road, trees, props: p.props, wires: p.wires, first_wall, wrecks: p.wrecks, bridges, unbridged, lots: p.lots, founds: p.founds, hollows, ruin_events }
 }
 
 /// T8 (phase 9): a hollow shallower than this (m) is no hollow: a voxel's rounding, not a pool.

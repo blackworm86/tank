@@ -6092,6 +6092,84 @@ max = 1
 step = 0.05
 desc = "share of the map under woods and forests"
 
+["rules.world.tree_water_m"]
+type = "float"
+min = 0
+max = 64
+desc = "T9: how far the water draws the woods to it (the reach of its blurred mask), metres"
+
+["rules.world.tree_water_k"]
+type = "float"
+min = 0
+max = 0.5
+desc = "T9: how much the water's edge lowers the forest noise's threshold"
+
+["rules.world.tree_valley_m"]
+type = "float"
+min = 2
+max = 128
+desc = "T9: the reach of the ground's mean a valley or a ridge is read against, metres"
+
+["rules.world.tree_valley_k"]
+type = "float"
+min = 0
+max = 0.2
+desc = "T9: how much each metre under that mean lowers the forest threshold (over it, raises it)"
+
+["rules.world.tree_steep"]
+type = "float"
+min = 0.05
+max = 4
+desc = "T9: the slope at which the trees are thinnest (they start thinning at half of it)"
+
+["rules.world.tree_wall_m"]
+type = "float"
+min = 0
+max = 10
+desc = "T9: no tree within this many metres of a building's walls (windows, loopholes)"
+
+["rules.world.tree_door_m"]
+type = "float"
+min = 0
+max = 15
+desc = "T9: nor within this many metres of its door"
+
+["rules.world.ruin_fire_p"]
+type = "float"
+min = 0
+max = 1
+desc = "T9: the share of the ruined houses burnt out (roof and timbers gone, walls standing, blackened)"
+
+["rules.world.ruin_collapse_p"]
+type = "float"
+min = 0
+max = 1
+desc = "T9: the share of the ruined houses fallen in (a corner down, slabs sagging)"
+
+["rules.world.ruin_neglect_p"]
+type = "float"
+min = 0
+max = 1
+desc = "T9: the share of the ruined houses abandoned to the weather (roof in from the middle, plaster spalled); the rest shelled"
+
+["rules.world.ruin_soot"]
+type = "float"
+min = 0.1
+max = 1
+desc = "T9: a burnt-out house's shade, this share of its colour"
+
+["rules.world.road_calm_m"]
+type = "float"
+min = 0
+max = 30
+desc = "T9: the ground within this many metres of a road keeps little detail (0 or 3: none)"
+
+["rules.world.road_calm_k"]
+type = "float"
+min = 0
+max = 1
+desc = "T9: how far the ground at a road's shoulder is drawn toward its mean over a few metres, fading outward"
+
 ["rules.world.forest_density"]
 type = "float"
 min = 0.05

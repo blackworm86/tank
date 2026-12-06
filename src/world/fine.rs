@@ -134,6 +134,22 @@ pub struct Fine {
     /// A bridge's kind (design/bridge-rules.md P8): its materials stand hits this many times their own integrity, each
     /// stamped as a variant of its own.
     pub tough: Option<f32>,
+    /// T9 (phase 10): what ruined it, for a ruined house (None: whole, or no house).
+    pub event: Option<RuinEvent>,
+}
+
+/// T9 (phase 10): the event that explains a ruin's damage (The Last of Us Part II: every ruin has its story).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum RuinEvent {
+    /// Shelled: breaches and shell holes, worst on the side that faced the guns, the roof in from that end.
+    Shelling,
+    /// Burnt out: roof, timbers and shutters gone, the floors burnt through, the walls standing and blackened.
+    Fire,
+    /// Fallen in (a pillar or a footing gave way): a corner down, slabs sagging, no shell holes.
+    Collapse,
+    /// Abandoned to the weather: the roof in from the middle, the walls' tops worn down evenly, plaster spalled,
+    /// timber rotted.
+    Neglect,
 }
 
 impl Fine {

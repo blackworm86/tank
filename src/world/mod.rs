@@ -250,6 +250,8 @@ pub struct MapLand {
     /// T8 (phase 9): the closed hollows the foundations left, those still closed after the fill on open ground,
     /// and those left under works (a floor or a road a few centimetres into the land).
     pub found_hollows: [u32; 3],
+    /// T9 (phase 10): the ruined houses by the event behind their damage: shelled, burnt out, fallen in, abandoned.
+    pub ruin_events: [u32; 4],
 }
 
 impl MapLand {
@@ -406,7 +408,7 @@ pub fn generate_map_staged(cfg: &GameConfig, seed: u32, pick: &MapPick, stage: &
         seed,
         gen_ms: t0.elapsed().as_secs_f64() * 1000.0,
     };
-    Ok((map, MapLand { land, drain: drained, places, basins, sites: plan.sites, buildings: plan.buildings, made: plan.made, roads, trees: plan.trees, props: plan.props, wires: plan.wires, first_wall: plan.first_wall, wrecks: plan.wrecks, bridges: plan.bridges, lots: plan.lots, founds: plan.founds, found_hollows: plan.hollows }))
+    Ok((map, MapLand { land, drain: drained, places, basins, sites: plan.sites, buildings: plan.buildings, made: plan.made, roads, trees: plan.trees, props: plan.props, wires: plan.wires, first_wall: plan.first_wall, wrecks: plan.wrecks, bridges: plan.bridges, lots: plan.lots, founds: plan.founds, found_hollows: plan.hollows, ruin_events: plan.ruin_events }))
 }
 
 /// Fills `out`, `width` cells a row, the rows shared out among the cores (km-2): `f(z, row)` writes row `z`. Each row

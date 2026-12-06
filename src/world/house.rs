@@ -15,7 +15,7 @@
 //! out: the 1 m doorstep's clearing (the plan holds no 1 m voxels there).
 
 use super::{
-    fine::{Fine, fm, jround},
+    fine::{Fine, RuinEvent, fm, jround},
     noise::{fbm, hash2, vnoise},
     plot::Plot,
 };
@@ -941,6 +941,31 @@ fn ruin(p: &mut Plot, s: usize, h: &RuinH) {
     let (w, d, fl, mm) = (h.w, h.d, h.fl, h.m);
     let dmg = h.ruin.clamp(0.0, 1.0);
     let ns = (p.r() * 99999.0).floor() as i32;
+    // T9 (phase 10): the event behind the damage, drawn from the ruin's own seed (no draw of the plan's: the rest of
+    // the map stays as it was); only shelling has a side that faced the guns
+    let ev = {
+        let q = hash2(ns, s as i32, 4441);
+        let (a, b, cc) = (c.ruin_fire_p, c.ruin_fire_p + c.ruin_collapse_p, c.ruin_fire_p + c.ruin_collapse_p + c.ruin_neglect_p);
+        if dmg <= EVENT_MIN {
+            RuinEvent::Shelling
+        } else if q < a {
+            RuinEvent::Fire
+        } else if q < b {
+            RuinEvent::Collapse
+        } else if q < cc {
+            RuinEvent::Neglect
+        } else {
+            RuinEvent::Shelling
+        }
+    };
+    p.structs[s].event = (dmg > EVENT_MIN).then_some(ev);
+    let hit = if ev == RuinEvent::Shelling { h.hit } else { None };
+    // how hard each kind of damage falls, by the event: the walls' breaches, the floors' holes
+    let (breach_k, floor_k) = match ev {
+        RuinEvent::Shelling | RuinEvent::Collapse => (1.0, 1.0),
+        RuinEvent::Fire => (0.4, 1.35),
+        RuinEvent::Neglect => (0.3, 0.7),
+    };
     let sh = 3 * f;
     let (sx, sy, sz, sg, syb) = {
         let st = &p.structs[s];
@@ -956,7 +981,7 @@ fn ruin(p: &mut Plot, s: usize, h: &RuinH) {
     let t = (f >> 1).max(1);
     let outside = |fx: i32, fz: i32| fx < 0 || fz < 0 || fx >= ww || fz >= dd;
     let in_core = |fx: i32, fz: i32| !outside(fx, fz) && h.core[((fx / f) + w * (fz / f)) as usize];
-    let hit_k = |sd: usize| match h.hit {
+    let hit_k = |sd: usize| match hit {
         None => 1.0,
         Some(hs) if hs == sd => 1.7,
         Some(_) => 0.75,
@@ -977,9 +1002,16 @@ fn ruin(p: &mut Plot, s: usize, h: &RuinH) {
             st.set(x, y, z, fm::RUST);
         }
     }
+    // (the same draws as before whatever the event: off shelling the biased side is any side, by a hash)
     let side = |p: &mut Plot| -> usize {
         match h.hit {
-            Some(hs) if p.r() < c.shell_bias => hs,
+            Some(hs) if p.r() < c.shell_bias => {
+                if hit.is_some() {
+                    hs
+                } else {
+                    ((hash2(hs as i32, ns, 77) * 4.0) as usize).min(3)
+                }
+            }
             _ => (p.r() * 4.0).floor() as usize,
         }
     };
@@ -1005,9 +1037,17 @@ fn ruin(p: &mut Plot, s: usize, h: &RuinH) {
         };
         let lr = if h.along_x { ww } else { dd };
         let share = ((dmg - 0.2) * 1.5 * (0.6 + p.r() * 0.6)).min(1.0);
+        // a fire takes the whole roof (its rafters and boards burn); time brings it in from the middle
+        let share = if ev == RuinEvent::Fire { 1.0 } else { share };
         let cut = jround(f64::from(lr) * share);
         let lo = if hx >= 0 && p.r() < 0.8 { hx == 1 } else { p.r() < 0.5 };
-        let (a0, a1) = if lo { (-1_000_000_000, cut) } else { (lr - cut, 1_000_000_000) };
+        let (a0, a1) = if ev == RuinEvent::Neglect {
+            ((lr - cut) / 2, (lr + cut) / 2)
+        } else if lo {
+            (-1_000_000_000, cut)
+        } else {
+            (lr - cut, 1_000_000_000)
+        };
         for fz in bz0..bz1 {
             for fx in bx0..bx1 {
                 if in_core(fx, fz) {
@@ -1020,7 +1060,7 @@ fn ruin(p: &mut Plot, s: usize, h: &RuinH) {
                 }
             }
         }
-        if cut > f {
+        if cut > f && ev != RuinEvent::Neglect {
             holes.push(if h.along_x {
                 [
                     f64::from(if lo { fx0 } else { fx0 + ww - 1 }),
@@ -1045,12 +1085,20 @@ fn ruin(p: &mut Plot, s: usize, h: &RuinH) {
             *v = jround(dmg * 2.2 * hit_k(sd) * vnoise(a as f64 / (1.2 * f64::from(f)), sd as f64 * 3.7, ns + 11));
         }
     }
+    // time wears the tops down evenly, a course or two all round
+    if ev == RuinEvent::Neglect {
+        for (sd, pr) in prof.iter_mut().enumerate() {
+            for (a, v) in pr.iter_mut().enumerate() {
+                *v += jround(dmg * f64::from(f) * (0.5 + vnoise(a as f64 / (3.0 * f64::from(f)), sd as f64 * 5.3, ns + 17)));
+            }
+        }
+    }
     let nb = jround(dmg * (1.5 + f64::from(fl)) * (0.6 + p.r() * 0.8));
     for _ in 0..nb {
         let sd = side(p);
         let l = prof[sd].len() as f64;
         let cc = p.r() * l;
-        let depth = jround(dmg * f64::from(fl * sh) * (0.3 + p.r() * 0.8) * hit_k(sd).min(1.25));
+        let depth = jround(dmg * f64::from(fl * sh) * (0.3 + p.r() * 0.8) * hit_k(sd).min(1.25) * breach_k);
         let half = jround(f64::from(f) * (0.4 + p.r() * 1.4));
         for (a, v) in prof[sd].iter_mut().enumerate() {
             *v = (*v).max(depth - 0.max(jround((a as f64 + 0.5 - cc).abs()) - half));
@@ -1062,6 +1110,27 @@ fn ruin(p: &mut Plot, s: usize, h: &RuinH) {
             } else {
                 [f64::from(if sd == 2 { fx0 } else { fx0 + ww - 1 }), f64::from(fz0) + cc, r, sd as f64]
             });
+        }
+    }
+    // T9 (phase 10): brick breaks along its courses, a stepped edge two fine cells a step; adobe washes round
+    if h.wall_m == fm::BRICK {
+        for pr in &mut prof {
+            for a in (0..pr.len()).step_by(2) {
+                let v = pr[a].max(pr.get(a + 1).copied().unwrap_or(0));
+                let v = (v + 1) / 2 * 2;
+                pr[a] = v;
+                if let Some(b) = pr.get_mut(a + 1) {
+                    *b = v;
+                }
+            }
+        }
+    } else if h.wall_m == fm::ADOBE {
+        for pr in &mut prof {
+            let src = pr.clone();
+            for a in 0..pr.len() {
+                let (l, r) = (a.saturating_sub(2), (a + 2).min(src.len() - 1));
+                pr[a] = jround(f64::from(src[l..=r].iter().sum::<i32>()) / (r - l + 1) as f64);
+            }
         }
     }
     let eb = t + 1;
@@ -1097,7 +1166,7 @@ fn ruin(p: &mut Plot, s: usize, h: &RuinH) {
     // 3. the floors
     for st in 0..fl {
         let y0 = gy + (st + 1) * sh - sl;
-        let lim = dmg * (0.25 + 0.4 * f64::from(st + 1) / f64::from(fl));
+        let lim = dmg * (0.25 + 0.4 * f64::from(st + 1) / f64::from(fl)) * floor_k;
         let mut gone = vec![false; (ww * dd) as usize];
         // a bay hanging from one edge onto the floor under it (never over the ground floor's rooms)
         if st >= 1 && ww > 4 * f && dd > 4 * f && p.r() < dmg * 0.9 {
@@ -1132,7 +1201,7 @@ fn ruin(p: &mut Plot, s: usize, h: &RuinH) {
         }
         // holed more near the side that faced the guns
         let near = |fx: i32, fz: i32| -> f64 {
-            match h.hit {
+            match hit {
                 None => 1.0,
                 Some(hs) => {
                     let v = [f64::from(fz) / f64::from(dd), f64::from(dd - 1 - fz) / f64::from(dd), f64::from(fx) / f64::from(ww), f64::from(ww - 1 - fx) / f64::from(ww)];
@@ -1185,7 +1254,7 @@ fn ruin(p: &mut Plot, s: usize, h: &RuinH) {
         let on_hit: Vec<(i32, i32)> = pil
             .iter()
             .copied()
-            .filter(|&(mx, mz)| match h.hit {
+            .filter(|&(mx, mz)| match hit {
                 None => true,
                 Some(hs) => [mz == 0, mz == d - 1, mx == 0, mx == w - 1][hs],
             })
@@ -1264,11 +1333,16 @@ fn ruin(p: &mut Plot, s: usize, h: &RuinH) {
         } else {
             f64::from(fz0) + tt * f64::from(dd)
         };
-        p.structs[s].carve_sphere(hx, hy, hz, r, true);
-        holes.push([hx, hz, r, sd as f64]);
+        // (the draws made whatever the event: only shells hole the walls)
+        if ev == RuinEvent::Shelling {
+            p.structs[s].carve_sphere(hx, hy, hz, r, true);
+            holes.push([hx, hz, r, sd as f64]);
+        }
     }
-    if p.r() < dmg * 1.1 {
-        let hs2: i32 = h.hit.map_or(-1, |v| v as i32);
+    // a fallen corner: always where the house fell in, never from a fire or from time alone
+    let fall = p.r() < dmg * 1.1;
+    if (fall && matches!(ev, RuinEvent::Shelling | RuinEvent::Collapse)) || (ev == RuinEvent::Collapse && dmg > 0.2) {
+        let hs2: i32 = hit.map_or(-1, |v| v as i32);
         let (lx, lz) = (p.r() < 0.5, p.r() < 0.5);
         let cx = match hs2 {
             2 => fx0,
@@ -1292,7 +1366,7 @@ fn ruin(p: &mut Plot, s: usize, h: &RuinH) {
                 }
             }
         };
-        let r = f64::from(f) * (1.8 + p.r() * 1.6) * (0.6 + dmg * 0.6);
+        let r = f64::from(f) * (1.8 + p.r() * 1.6) * (0.6 + dmg * 0.6) * if ev == RuinEvent::Collapse { 1.3 } else { 1.0 };
         let cy = f64::from(top) - p.r() * f64::from(sh);
         p.structs[s].carve_sphere(f64::from(cx), cy, f64::from(cz), r, true);
         holes.push([f64::from(cx), f64::from(cz), r * 1.2, if cx == fx0 { 2.0 } else { 3.0 }]);
@@ -1350,7 +1424,7 @@ fn ruin(p: &mut Plot, s: usize, h: &RuinH) {
                     if stc.get(cur_x, fy, cur_z) == 0 {
                         let q = hash2(cur_x * 3, cur_z + fy * 5, ns);
                         let q2 = hash2(cur_x, fy * 7 + cur_z, ns + 1);
-                        let m = if q < 0.07 {
+                        let m = if q < 0.07 && ev != RuinEvent::Fire {
                             fm::BEAM
                         } else if q < 0.1 {
                             fm::RUST
@@ -1367,5 +1441,52 @@ fn ruin(p: &mut Plot, s: usize, h: &RuinH) {
             }
             fz += 1;
         }
+    }
+    if dmg > EVENT_MIN {
+        decay(p, s, ev, dmg, h.wall_m, ns, c.ruin_soot);
+    }
+}
+
+/// T9 (phase 10): a house damaged this much or less is no ruin: worn by the fighting round it, no event of its own
+/// (the roof stays on under 0.2 too).
+const EVENT_MIN: f64 = 0.2;
+
+/// T9 (phase 10): what the event and the years leave on a ruin's materials. A fire takes every timber, board, tile
+/// and cloth and blackens the building's shade (`soot` of its colour); time rots the timber. Plaster spalls off the
+/// faces in patches, the brick under it showing (more with time); brick, adobe and concrete keep their own breaks
+/// (stepped courses, washed rounds, bars: in the walls' profile and the slabs' holes).
+fn decay(p: &mut Plot, s: usize, ev: RuinEvent, dmg: f64, wall_m: u8, ns: i32, soot: f64) {
+    let st = &mut p.structs[s];
+    let f = f64::from(st.f.max(1));
+    let (sx, sy, sz) = (st.sx, st.sy, st.sz);
+    let spall = dmg * if ev == RuinEvent::Neglect { 0.6 } else { 0.3 };
+    for y in 0..sy {
+        for z in 0..sz {
+            for x in 0..sx {
+                let m = st.get(x, y, z);
+                if m == 0 {
+                    continue;
+                }
+                let burnt = ev == RuinEvent::Fire && matches!(m, fm::WOOD | fm::BEAM | fm::TILE | fm::CLOTH);
+                let rotten = ev == RuinEvent::Neglect && matches!(m, fm::WOOD | fm::BEAM) && hash2(x * 7 + z, y, ns + 31) < dmg * 0.5;
+                if burnt || rotten {
+                    st.set(x, y, z, 0);
+                    continue;
+                }
+                if m == fm::PLAST && wall_m == fm::PLAST && spall > 0.0 {
+                    let face = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|&(a, b)| st.get(x + a, y, z + b) == 0);
+                    if face && fbm(f64::from(x + z) / (1.5 * f), f64::from(y) / (1.5 * f), ns + 21, 2) < spall {
+                        st.set(x, y, z, fm::BRICK);
+                    }
+                }
+            }
+        }
+    }
+    if ev == RuinEvent::Fire {
+        st.tint = st.tint.map(|(m, col)| {
+            let k = soot.clamp(0.0, 1.0);
+            let ch = |sh: u32| ((f64::from((col >> sh) & 0xff) * k).round() as u32).min(255) << sh;
+            (m, ch(16) | ch(8) | ch(0))
+        });
     }
 }

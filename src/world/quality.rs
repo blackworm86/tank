@@ -94,6 +94,10 @@ pub struct QualityCfg {
     pub junction_water_m: f32,
     /// T7: a strip between two lots narrower than this, metres, is too narrow (the strips are 4-6 m).
     pub strip_min_m: f64,
+    /// T9 (phase 10): a tree within this many metres of a building's walls stands before its windows or loopholes ...
+    pub tree_wall_m: i32,
+    /// ... and within this many of its door, in its way (world.toml `tree_wall_m`, `tree_door_m`).
+    pub tree_door_m: i32,
     /// The roads' grades are measured over this many metres of road.
     pub grade_base_m: f32,
     /// Above this the stretches are to be short (T4).
@@ -243,6 +247,17 @@ pub struct Quality {
     /// T8 (phase 9): the straight edges of a pad's or a footprint's flat longer than [`PAD_EDGE_M`] (see
     /// [`pad_edge_runs`]).
     pub pad_edges: usize,
+    /// T9 (phase 10): the trees on a road or beside one (1 m), before a building's windows or loopholes, or in front
+    /// of its door ([`trees_in_the_way`]).
+    pub trees_in_way: usize,
+    /// T9 (phase 10): of the woods' edges, the share facing 0, 45 or 90 degrees within `axis_tol_deg`, and what a
+    /// ground drawn with no grid gives (`4 tol / 90`) ([`wood_edges`]).
+    pub wood_axis: [f32; 2],
+    /// T9 (phase 10), an observation: trees per thousand dry cells by quarter of the map's height (low to high), by
+    /// slope (under 10 %, 10-30 %, 30-60 %, over 60 %) and within 12 m of water or farther ([`tree_bands`]).
+    pub tree_bands: [f32; 10],
+    /// T9 (phase 10), an observation: the ruined houses by event (shelled, burnt out, fallen in, abandoned).
+    pub ruin_events: [u32; 4],
     /// Metric 15, the director's rule (nature curved, works geometric): of the natural ground's slopes, the share facing an
     /// axis within `axis_tol_deg` (a ground drawn with no grid gives `2 tol / 90`) ...
     pub axis_slope: f32,
@@ -704,6 +719,119 @@ pub fn grid_step_runs(map: &VoxelMap, land: &MapLand) -> Vec<[i32; 6]> {
 }
 
 /// T5: the things on the roads' carriageways off the bridges ([`Quality::props_road`]).
+/// T9 (phase 10): the trees in the way: on a road or beside one (1 m), within `tree_wall_m` of a building's walls
+/// (before its windows and loopholes), within `tree_door_m` of its door.
+#[must_use]
+pub fn trees_in_the_way(land: &MapLand, q: &QualityCfg) -> Vec<[i32; 2]> {
+    let n = land.land.n as i32;
+    let road = |x: i32, z: i32| x >= 0 && z >= 0 && x < n && z < n && land.roads.mask.get((x + n * z) as usize).is_some_and(|&r| r != 0);
+    land.trees
+        .iter()
+        .filter(|t| {
+            let (x, z) = (t[0], t[1]);
+            let on_road = (-1..=1).any(|dz| (-1..=1).any(|dx| road(x + dx, z + dz)));
+            let by = |x0: i32, z0: i32, x1: i32, z1: i32| x >= x0 && z >= z0 && x < x1 && z < z1;
+            let (w, d) = (q.tree_wall_m, q.tree_door_m);
+            on_road
+                || land.buildings.iter().any(|b| by(b.x0 - w, b.z0 - w, b.x0 + b.w + w, b.z0 + b.d + w) || by(b.door[0] - d, b.door[1] - d, b.door[0] + d + 1, b.door[1] + d + 1))
+        })
+        .copied()
+        .collect()
+}
+
+/// T9 (phase 10): the woods' edges and which way they face. The trees' cells are blurred into a density (three
+/// passes of 4 m, round); where it changes fastest is the woods' edge, and its gradient faces across it. Returns the
+/// share of those edge cells facing 0, 45 or 90 degrees within `axis_tol_deg`, and the share a ground drawn with no
+/// grid gives (`4 tol / 90`).
+#[must_use]
+pub fn wood_edges(land: &MapLand, q: &QualityCfg) -> [f32; 2] {
+    let n = land.land.n;
+    let tol = q.axis_tol_deg;
+    let chance = (4.0 * tol / 90.0).min(1.0);
+    if n < 3 || land.trees.is_empty() {
+        return [0.0, chance];
+    }
+    let mut mask = vec![0.0f32; n * n];
+    for t in &land.trees {
+        if let Some(m) = mask.get_mut(t[0] as usize + n * t[1] as usize) {
+            *m = 1.0;
+        }
+    }
+    let d = super::trees::box_blur(&mask, n, 4, 3);
+    let g: Vec<f32> = (0..n * n)
+        .map(|i| {
+            let (x, z) = (i % n, i / n);
+            if x == 0 || z == 0 || x == n - 1 || z == n - 1 {
+                return 0.0;
+            }
+            ((d[i + 1] - d[i - 1]) / 2.0).hypot((d[i + n] - d[i - n]) / 2.0)
+        })
+        .collect();
+    let top = g.iter().copied().fold(0.0f32, f32::max);
+    if top <= 0.0 {
+        return [0.0, chance];
+    }
+    let (mut all, mut lined) = (0u32, 0u32);
+    for z in 1..n - 1 {
+        for x in 1..n - 1 {
+            let i = x + n * z;
+            // an edge: the density changing at a third of its fastest or more
+            if g[i] < top / 3.0 {
+                continue;
+            }
+            let a = ((d[i + n] - d[i - n]).atan2(d[i + 1] - d[i - 1])).to_degrees().rem_euclid(90.0);
+            all += 1;
+            let to_axis = a.min(90.0 - a);
+            lined += u32::from(to_axis <= tol || (a - 45.0).abs() <= tol);
+        }
+    }
+    [if all == 0 { 0.0 } else { lined as f32 / all as f32 }, chance]
+}
+
+/// T9 (phase 10), an observation: trees per thousand dry cells by quarter of the map's height, by slope band and by
+/// nearness to water (within 12 m of it, the water's mask blurred, or farther); see [`Quality::tree_bands`].
+#[must_use]
+pub fn tree_bands(land: &MapLand) -> [f32; 10] {
+    let l = &land.land;
+    let n = l.n;
+    let mut out = [0.0f32; 10];
+    if n < 3 {
+        return out;
+    }
+    let wet = |i: usize| l.wt[i] >= 0.0 && l.wt[i] > l.hf[i];
+    let water: Vec<f32> = (0..n * n).map(|i| f32::from(wet(i))).collect();
+    let near = super::trees::box_blur(&water, n, 4, 3);
+    let mut tree = vec![false; n * n];
+    for t in &land.trees {
+        if let Some(c) = tree.get_mut(t[0] as usize + n * t[1] as usize) {
+            *c = true;
+        }
+    }
+    let (lo, hi) = (0..n * n).filter(|&i| !wet(i)).fold((f32::MAX, f32::MIN), |(a, b), i| (a.min(l.hf[i]), b.max(l.hf[i])));
+    let mut cells = [0u32; 10];
+    let mut trees = [0u32; 10];
+    for z in 1..n - 1 {
+        for x in 1..n - 1 {
+            let i = x + n * z;
+            if wet(i) || land.roads.mask.get(i).is_some_and(|&r| r != 0) {
+                continue;
+            }
+            let hq = if hi > lo { (((l.hf[i] - lo) / (hi - lo)) * 4.0).min(3.0) as usize } else { 0 };
+            let s = ((l.hf[i + 1] - l.hf[i - 1]) / 2.0).hypot((l.hf[i + n] - l.hf[i - n]) / 2.0);
+            let sq = if s < 0.1 { 0 } else if s < 0.3 { 1 } else if s < 0.6 { 2 } else { 3 };
+            let wq = if near[i] > 0.01 { 8 } else { 9 };
+            for b in [hq, 4 + sq, wq] {
+                cells[b] += 1;
+                trees[b] += u32::from(tree[i]);
+            }
+        }
+    }
+    for b in 0..10 {
+        out[b] = if cells[b] == 0 { 0.0 } else { trees[b] as f32 * 1000.0 / cells[b] as f32 };
+    }
+    out
+}
+
 /// T8 (phase 9): a straight pad edge longer than this (m) is a square plate's side.
 pub const PAD_EDGE_M: i32 = 4;
 
@@ -1326,6 +1454,10 @@ pub fn measure(map: &VoxelMap, land: &MapLand, path: &PathCfg, q: &QualityCfg, h
         found_hollows_seen: land.found_hollows[0],
         found_hollows_under: land.found_hollows[2],
         pad_edges: pad_edge_runs(land, map.voxel_m).len(),
+        trees_in_way: trees_in_the_way(land, q).len(),
+        wood_axis: wood_edges(land, q),
+        tree_bands: tree_bands(land),
+        ruin_events: land.ruin_events,
         axis_slope: straight.0,
         axis_diag: straight.1,
         checks,
@@ -1476,6 +1608,15 @@ pub fn report(qs: &[Quality]) -> String {
     row("T8", "... trovate e colmate", &|q| f64::from(q.found_hollows_seen));
     row("T8", "... rimaste sotto un edificio o una strada (pavimento pochi cm sotto il terreno)", &|q| f64::from(q.found_hollows_under));
     row("T8", "bordi di piazzola dritti più lunghi di 4 m", &|q| q.pad_edges as f64);
+    for (k, name) in ["rovine per evento: bombardate", "... bruciate", "... crollate", "... abbandonate"].into_iter().enumerate() {
+        row("T9", name, &move |q| f64::from(q.ruin_events[k]));
+    }
+    row("T9", "alberi su strade, davanti a porte o feritoie", &|q| q.trees_in_way as f64);
+    row("T9", "contorni del bosco allineati a 0°, 45° o 90° (quota)", &|q| f64::from(q.wood_axis[0]));
+    row("T9", "... la quota di un terreno senza griglia", &|q| f64::from(q.wood_axis[1]));
+    for (k, name) in ["alberi per mille celle, quota nel primo quarto (bassa)", "... secondo quarto", "... terzo quarto", "... ultimo quarto (alta)", "... pendenza sotto il 10 %", "... pendenza 10-30 %", "... pendenza 30-60 %", "... pendenza oltre il 60 %", "... entro circa 12 m dall'acqua", "... più lontano dall'acqua"].into_iter().enumerate() {
+        row("T9", name, &move |q| f64::from(q.tree_bands[k]));
+    }
     row("P4", "spalle di ponte senza un modulo diritto oltre", &|q| q.checks.head_bent as f64);
     row("T5", "capi di strada laterali a un guado", &|q| q.checks.ford_side_ends as f64);
     row("T3", "celle di riva naturale", &|q| q.checks.bank_cells as f64);
