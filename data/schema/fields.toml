@@ -6246,6 +6246,34 @@ max = 1.0
 step = 0.25
 desc = "T3: a canal's walls' thickness (m)"
 
+["rules.world.place_cut"]
+type = "float"
+min = 0.25
+max = 4.0
+step = 0.25
+desc = "T8: the most earth cut away under a site's pad, uphill (m)"
+
+["rules.world.place_base"]
+type = "float"
+min = 0.25
+max = 4.0
+step = 0.25
+desc = "T8: the most a site's stone base raises its pad, downhill (m)"
+
+["rules.world.place_end_r"]
+type = "int"
+min = 0
+max = 40
+step = 2
+desc = "T6: how far the start and the exit may move off their corner to find level ground (m)"
+
+["rules.world.place_flat_k"]
+type = "float"
+min = 0.0
+max = 4.0
+step = 0.25
+desc = "T6: how much a place's score likes level ground"
+
 ["rules.world.drain_breach"]
 type = "float"
 min = 0.5

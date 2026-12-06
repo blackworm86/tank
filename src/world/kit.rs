@@ -1655,6 +1655,7 @@ pub fn road_poles(p: &mut Plot, path: &[[i32; 2]]) -> u32 {
     let sd = if p.r() < 0.5 { -1.0 } else { 1.0 };
     let mut n = 0;
     let mut prev: Option<Vec<WireEnd>> = None;
+    let mut last: Option<[i32; 2]> = None;
     let mut i = 4;
     while i + 4 < path.len() {
         let (a, b) = (path[i - 3], path[i + 3]);
@@ -1663,8 +1664,14 @@ pub fn road_poles(p: &mut Plot, path: &[[i32; 2]]) -> u32 {
         let (dx, dz) = (f64::from(b[0] - a[0]) / l, f64::from(b[1] - a[1]) / l);
         let x = (f64::from(path[i][0]) - dz * off * sd).round() as i32;
         let z = (f64::from(path[i][1]) + dx * off * sd).round() as i32;
+        // where the road turns back on itself the next pole along it may stand a few metres from the last: it waits
+        if last.is_some_and(|q| f64::from(q[0] - x).hypot(f64::from(q[1] - z)) < p.cfg.pole_gap * 0.5) {
+            i += 1;
+            continue;
+        }
         if !(x < 3 || z < 3 || x > p.n - 4 || z > p.n - 4) && p.area_ok(x - 1, z - 1, 3, 3, 0, 3, 1) {
             let g = p.ground(x, z);
+            last = Some([x, z]);
             let ends = power_pole(p, x, z, g, -dz, dx);
             p.keep_area(x - 1, z - 1, 3, 3, 0);
             n += 1;

@@ -136,17 +136,121 @@ fn ok_spot(land: &Relief, cx: f64, cz: f64, avoid: &[Site], min_d: f64, stream_d
     avoid.iter().all(|a| (cx - a.cx).hypot(cz - a.cz) >= min_d)
 }
 
-/// Places the map's sites and flattens their pads into the relief (js/world.js `wgSites`). Returns them, the start
-/// first, then the exit or the fortress, the outposts, the camps (nearest the start first).
-pub fn place(land: &mut Relief, c: &SiteCounts, rng: &mut LandRng, water_level_m: f64) -> Vec<Site> {
+/// T6 and T8 (phase 5): how a site's place is chosen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlaceRules {
+    /// The most earth cut away under a pad, uphill, metres (T8) ...
+    pub cut_m: f64,
+    /// ... and the most a stone base raises it, downhill, metres (T8): a pad's ground ranging more than both is vetoed.
+    pub base_m: f64,
+    /// How far the start and the exit may move off their corner of the way to find level ground, metres.
+    pub end_r_m: f64,
+    /// How much the score likes level ground: this times the share of the T8 limits the pad's ground uses.
+    pub flat_k: f64,
+}
+
+/// What the choice of the sites' places did (T6, T11): the observations, not a verdict.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PlaceStats {
+    /// Candidate places vetoed because their ground ranges more than T8's cut and base.
+    pub vetoed_slope: u32,
+    /// Candidate places vetoed for anything else: water, walls, ridges, the map's edge, other sites.
+    pub vetoed_other: u32,
+    /// Outposts and camps left out: every candidate was vetoed.
+    pub left_out: u32,
+    /// Sites standing on ground beyond T8's limits all the same: the start or the exit, which every map has.
+    pub steep: u32,
+}
+
+/// The lowest, the highest and the mean of the ground under a pad, `r` cells each side of (x, z).
+fn footprint(land: &Relief, x: i32, z: i32, r: i32) -> (f64, f64, f64) {
+    let n = land.n as i32;
+    let (mut lo, mut hi, mut sum, mut cnt) = (f64::INFINITY, f64::NEG_INFINITY, 0.0, 0.0);
+    for zz in (z - r).max(0)..=(z + r).min(n - 1) {
+        for xx in (x - r).max(0)..=(x + r).min(n - 1) {
+            let h = f64::from(land.hf[(xx + n * zz) as usize]);
+            lo = lo.min(h);
+            hi = hi.max(h);
+            sum += h;
+            cnt += 1.0;
+        }
+    }
+    (lo, hi, sum / f64::max(cnt, 1.0))
+}
+
+/// The share of T8's limits a pad at canonical (cx, cz) uses, and its level, the ground's mean kept within the cut
+/// above and the base below: `None` when the ground ranges more than both together (the veto).
+fn fit(land: &Relief, cx: f64, cz: f64, pad: i32, pr: &PlaceRules) -> (f64, Option<f64>) {
+    let (x, z) = land.frame.real(cx, cz);
+    let (lo, hi, mean) = footprint(land, x as i32, z as i32, pad);
+    let span = pr.cut_m + pr.base_m;
+    let used = (hi - lo) / span.max(0.01);
+    (used, (hi - lo <= span).then(|| mean.clamp(hi - pr.cut_m, lo + pr.base_m)))
+}
+
+/// The start's or the exit's place (T6): its corner of the way if its ground is level enough for T8, else the most
+/// level spot within `end_r_m` that is, nearer the corner first; with none, the most level one, counted as steep.
+fn end_spot(land: &Relief, corner: [f64; 2], pad: i32, pr: &PlaceRules, st: &mut PlaceStats) -> [f64; 2] {
+    let n = land.n as i32;
+    let mut cands = vec![corner];
+    let rings = (pr.end_r_m / 4.0).floor() as i32;
+    for k in 1..=rings {
+        let r = f64::from(k) * 4.0;
+        let m = 6 * k;
+        for j in 0..m {
+            let a = f64::from(j) / f64::from(m) * std::f64::consts::TAU;
+            cands.push([corner[0] + a.cos() * r, corner[1] + a.sin() * r]);
+        }
+    }
+    let (mut best, mut bs) = (None, f64::NEG_INFINITY);
+    let (mut flat, mut fu) = (corner, f64::INFINITY);
+    for c in cands {
+        let (x, z) = land.frame.real(c[0], c[1]);
+        let (x, z) = (x as i32, z as i32);
+        // on the map, off the walls, no water under the pad
+        let dry = ((z - pad - 3).max(0)..=(z + pad + 3).min(n - 1)).all(|zz| ((x - pad - 3).max(0)..=(x + pad + 3).min(n - 1)).all(|xx| land.wt[(xx + n * zz) as usize] < 0.0));
+        if x < 2 || z < 2 || x > n - 3 || z > n - 3 || land.wall[x as usize + land.n * z as usize] > 0.0 || !dry {
+            st.vetoed_other += 1;
+            continue;
+        }
+        let (used, lv) = fit(land, c[0], c[1], pad, pr);
+        if used < fu {
+            (flat, fu) = (c, used);
+        }
+        if lv.is_none() {
+            st.vetoed_slope += 1;
+            continue;
+        }
+        let s = -used * pr.flat_k - (c[0] - corner[0]).hypot(c[1] - corner[1]) / pr.end_r_m.max(1.0);
+        if s > bs {
+            (best, bs) = (Some(c), s);
+        }
+    }
+    best.unwrap_or_else(|| {
+        st.steep += 1;
+        flat
+    })
+}
+
+/// Places the map's sites and flattens their pads into the relief (js/world.js `wgSites`; T6 and T8, phase 5). Every
+/// candidate place is vetoed when it fails `ok_spot` or when its ground ranges more than T8's cut and base allow, and
+/// the rest are ranked by their score: the JS's (water for an outpost, high ground and the way for a camp) and level
+/// ground. Returns them, the start first, then the exit or the fortress, the outposts, the camps (nearest the start
+/// first), and what the choice did.
+pub fn place(land: &mut Relief, c: &SiteCounts, rng: &mut LandRng, water_level_m: f64, pr: &PlaceRules) -> (Vec<Site>, PlaceStats) {
     let n = land.n as i32;
     let fr = land.frame;
+    let mut st = PlaceStats::default();
     let place_at = |cx: f64, cz: f64, kind: SiteKind| {
         let (x, z) = fr.real(cx.round(), cz.round());
         Site { kind, x: x as i32, z: z as i32, cx, cz, g: 0 }
     };
+    let end_kind = if c.exit { SiteKind::Exit } else { SiteKind::Fortress };
+    let pad_of = |k: SiteKind| Site { kind: k, x: 0, z: 0, cx: 0.0, cz: 0.0, g: 0 }.pad_r();
+    let s0 = end_spot(land, fr.sc, pad_of(SiteKind::Start), pr, &mut st);
+    let e0 = end_spot(land, fr.ec, pad_of(end_kind), pr, &mut st);
+    let mut placed = vec![place_at(s0[0], s0[1], SiteKind::Start), place_at(e0[0], e0[1], end_kind)];
     let (sc, ec) = (fr.sc, fr.ec);
-    let mut placed = vec![place_at(sc[0], sc[1], SiteKind::Start), place_at(ec[0], ec[1], if c.exit { SiteKind::Exit } else { SiteKind::Fortress })];
     // outposts along the way, near water on dry level ground
     let ts: &[f64] = match c.outposts {
         0 => &[],
@@ -157,6 +261,7 @@ pub fn place(land: &mut Relief, c: &SiteCounts, rng: &mut LandRng, water_level_m
         let mut k = 0;
         let land_r: &Relief = land;
         let avoid = placed.clone();
+        let (mut vs, mut vo) = (0u32, 0u32);
         let try_one = |rng: &mut LandRng| {
             while k < 200 {
                 let off = (rng.next_f64() - 0.5) * (60.0 + f64::from(k));
@@ -164,7 +269,11 @@ pub fn place(land: &mut Relief, c: &SiteCounts, rng: &mut LandRng, water_level_m
                 let cx = sc[0] + (ec[0] - sc[0]) * t + off * 0.7 + along;
                 let cz = sc[1] + (ec[1] - sc[1]) * t - off * 0.7 + along;
                 k += 1;
-                if ok_spot(land_r, cx, cz, &avoid, 26.0, OUTPOST_STREAM_CLEAR, OUTPOST_PAD) {
+                if !ok_spot(land_r, cx, cz, &avoid, 26.0, OUTPOST_STREAM_CLEAR, OUTPOST_PAD) {
+                    vo += 1;
+                } else if fit(land_r, cx, cz, OUTPOST_PAD, pr).1.is_none() {
+                    vs += 1;
+                } else {
                     return Some((cx, cz));
                 }
             }
@@ -175,10 +284,13 @@ pub fn place(land: &mut Relief, c: &SiteCounts, rng: &mut LandRng, water_level_m
             for l in &land_r.lakes {
                 dw = dw.min((cx - l.x).hypot(cz - l.z) - l.r);
             }
-            -(dw.min(60.0) - 24.0).abs() / 12.0 - rise_at(land_r, cx, cz).abs() * 0.3
+            -(dw.min(60.0) - 24.0).abs() / 12.0 - rise_at(land_r, cx, cz).abs() * 0.3 - fit(land_r, cx, cz, OUTPOST_PAD, pr).0 * pr.flat_k
         };
-        if let Some((cx, cz)) = site_best(rng, 8, try_one, score) {
-            placed.push(place_at(cx, cz, SiteKind::Outpost));
+        let got = site_best(rng, 8, try_one, score);
+        (st.vetoed_slope, st.vetoed_other) = (st.vetoed_slope + vs, st.vetoed_other + vo);
+        match got {
+            Some((cx, cz)) => placed.push(place_at(cx, cz, SiteKind::Outpost)),
+            None => st.left_out += 1,
         }
     }
     // camps, the first close to the start: raiders hold the high ground that looks down on the way through
@@ -186,6 +298,7 @@ pub fn place(land: &mut Relief, c: &SiteCounts, rng: &mut LandRng, water_level_m
     for k in 0..c.camps {
         let land_r: &Relief = land;
         let avoid: Vec<Site> = placed.iter().chain(camps.iter()).copied().collect();
+        let (vs, vo) = (std::cell::Cell::new(0u32), std::cell::Cell::new(0u32));
         let camp_try = |rng: &mut LandRng, first: bool| -> Option<(f64, f64)> {
             for _ in 0..40 {
                 let (cx, cz) = if first {
@@ -198,41 +311,39 @@ pub fn place(land: &mut Relief, c: &SiteCounts, rng: &mut LandRng, water_level_m
                     (q[0], q[1])
                 };
                 if (cx - sc[0]).hypot(cz - sc[1]) < 50.0 || (cx - ec[0]).hypot(cz - ec[1]) < 30.0 || !ok_spot(land_r, cx, cz, &avoid, 24.0, CAMP_STREAM_CLEAR, CAMP_PAD) {
+                    vo.set(vo.get() + 1);
+                    continue;
+                }
+                if fit(land_r, cx, cz, CAMP_PAD, pr).1.is_none() {
+                    vs.set(vs.get() + 1);
                     continue;
                 }
                 return Some((cx, cz));
             }
             None
         };
-        let score = |cx: f64, cz: f64| rise_at(land_r, cx, cz) * c.camp_high_k - off_way(land_r, cx, cz) / 25.0;
+        let score = |cx: f64, cz: f64| rise_at(land_r, cx, cz) * c.camp_high_k - off_way(land_r, cx, cz) / 25.0 - fit(land_r, cx, cz, CAMP_PAD, pr).0 * pr.flat_k;
         let got = site_best(rng, if k > 0 { 14 } else { 8 }, |rng| camp_try(rng, k == 0), score).or_else(|| site_best(rng, 8, |rng| camp_try(rng, false), score));
-        if let Some((cx, cz)) = got {
-            camps.push(place_at(cx, cz, SiteKind::Camp));
+        (st.vetoed_slope, st.vetoed_other) = (st.vetoed_slope + vs.get(), st.vetoed_other + vo.get());
+        match got {
+            Some((cx, cz)) => camps.push(place_at(cx, cz, SiteKind::Camp)),
+            None => st.left_out += 1,
         }
     }
     // the camps nearest the start first
     camps.sort_by(|a, b| (a.cx - sc[0]).hypot(a.cz - sc[1]).total_cmp(&(b.cx - sc[0]).hypot(b.cz - sc[1])));
     placed.extend(camps);
-    // flatten each site: its pad at the mean of the ground under it (high ground stays high), the land round it eased
-    // onto it
+    // flatten each site: its pad at the ground's mean kept within T8's cut and base (high ground stays high), the land
+    // round it eased onto it
     for s in &mut placed {
         let r = match s.kind {
             SiteKind::Fortress => 18,
             SiteKind::Camp => 9,
             _ => 11,
         };
-        let (mut sum, mut cnt) = (0.0f64, 0.0f64);
-        for dz in -r..=r {
-            for dx in -r..=r {
-                let (x, z) = (s.x + dx, s.z + dz);
-                if x < 0 || z < 0 || x >= n || z >= n || dx * dx + dz * dz > r * r {
-                    continue;
-                }
-                sum += f64::from(land.hf[(x + n * z) as usize]);
-                cnt += 1.0;
-            }
-        }
-        let target = (sum / cnt.max(1.0)).min(24.0).max(water_level_m + 2.0);
+        let (lo, hi, mean) = footprint(land, s.x, s.z, s.pad_r());
+        let level = if hi - lo <= pr.cut_m + pr.base_m { mean.clamp(hi - pr.cut_m, lo + pr.base_m) } else { mean };
+        let target = level.min(24.0).max(water_level_m + 2.0);
         for dz in -r - 7..=r + 7 {
             for dx in -r - 7..=r + 7 {
                 let (x, z) = (s.x + dx, s.z + dz);
@@ -246,7 +357,7 @@ pub fn place(land: &mut Relief, c: &SiteCounts, rng: &mut LandRng, water_level_m
         }
         s.g = jround(target);
     }
-    placed
+    (placed, st)
 }
 
 /// A friendly outpost: three ruined houses in its corners, their doors to the yard (js `buildOutpost`).
@@ -433,4 +544,76 @@ pub fn first_wall(p: &mut Plot, rm: &[[i32; 2]], fin: bool) -> Option<FirstWall>
     super::kit::rock_outcrop(p, jround(f64::from(r[0]) + px * 7.0), jround(f64::from(r[1]) + pz * 7.0), 3.0, 3.0);
     let patrol = [(f64::from(q[0]) + 0.5 + px * 3.0) as f32, (f64::from(q[1]) + 0.5 + pz * 3.0) as f32];
     Some(FirstWall { at: a, patrol })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// T8's limits as the data has them.
+    const RULES: PlaceRules = PlaceRules { cut_m: 1.0, base_m: 1.5, end_r_m: 16.0, flat_k: 1.0 };
+
+    /// The shipped relief on 96 m, its ground replaced by a ramp rising `grade` metres a metre along x, and no water.
+    fn ramp(grade: f32) -> Relief {
+        let all: toml::Table = toml::from_str(include_str!("../../config/game.toml")).unwrap();
+        let mut c: super::super::relief::ReliefCfg = all["relief"].clone().try_into().unwrap();
+        c.map_size_m = 96;
+        let mut land = super::super::relief::generate(&c, 7);
+        let n = land.n;
+        for i in 0..n * n {
+            land.hf[i] = 5.0 + (i % n) as f32 * grade;
+            land.wt[i] = -1.0;
+            land.wall[i] = 0.0;
+        }
+        land
+    }
+
+    #[test]
+    fn a_place_on_ground_steeper_than_t8_allows_is_vetoed() {
+        // Arrange: a camp's pad, 19 cells across, on a 20 % ramp (3.6 m across it, over the 1 + 1.5 m)
+        let land = ramp(0.2);
+        let mid = land.frame.canon(48, 48);
+        // Act
+        let (used, level) = fit(&land, mid[0], mid[1], CAMP_PAD, &RULES);
+        // Assert
+        assert!(level.is_none() && used > 1.0, "used {used}");
+    }
+
+    #[test]
+    fn a_place_within_t8_is_levelled_within_the_cut_and_the_base() {
+        // Arrange: the same pad on a 10 % ramp (1.8 m across it)
+        let land = ramp(0.1);
+        let mid = land.frame.canon(48, 48);
+        let (x, z) = land.frame.real(mid[0], mid[1]);
+        let (lo, hi, _) = footprint(&land, x as i32, z as i32, CAMP_PAD);
+        // Act
+        let (used, level) = fit(&land, mid[0], mid[1], CAMP_PAD, &RULES);
+        // Assert: cut no more than a metre above, a base no more than 1.5 m below
+        let g = level.expect("a level");
+        assert!(used < 1.0 && hi - g <= RULES.cut_m + 1e-9 && g - lo <= RULES.base_m + 1e-9, "level {g} on {lo}-{hi}");
+    }
+
+    #[test]
+    fn the_start_on_steep_ground_moves_to_level_ground_or_is_counted_steep() {
+        // Arrange: a 30 % ramp everywhere, then the same with a level shelf near the start's corner
+        let steep = ramp(0.3);
+        let mut shelf = ramp(0.3);
+        let corner = shelf.frame.sc;
+        let (cx, cz) = shelf.frame.real(corner[0] + 8.0, corner[1]);
+        let n = shelf.n as i32;
+        for z in (cz as i32 - 20).max(0)..(cz as i32 + 21).min(n) {
+            for x in (cx as i32 - 20).max(0)..(cx as i32 + 21).min(n) {
+                shelf.hf[(x + n * z) as usize] = 9.0;
+            }
+        }
+        // Act
+        let (mut a, mut b) = (PlaceStats::default(), PlaceStats::default());
+        let _ = end_spot(&steep, corner, 17, &RULES, &mut a);
+        let at = end_spot(&shelf, corner, 17, &RULES, &mut b);
+        // Assert: no level ground, so the start stays and is counted; with the shelf it moves onto it, nothing steep
+        assert_eq!(a.steep, 1);
+        assert!(a.vetoed_slope > 0);
+        assert_eq!(b.steep, 0);
+        assert!(fit(&shelf, at[0], at[1], 17, &RULES).1.is_some());
+    }
 }

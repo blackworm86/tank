@@ -103,6 +103,8 @@ pub struct Checks {
     pub scarp_plumb: f32,
     /// T1 phase 3: what the drainage did to the natural land (filled, opened by a notch, declared ponds).
     pub drained: [u32; 3],
+    /// T6 (phase 5): what the choice of the sites' places did.
+    pub places: super::sites::PlaceStats,
     /// T1.2: the map's shape id ("open", "valley", "basin").
     pub rim_shape: &'static str,
     /// T1.2: how far the rim strays from the circle or the straight lines that best fit it ([`rim_stray`]).
@@ -425,6 +427,7 @@ pub fn run(land: &MapLand, q: &QualityCfg) -> Checks {
     c.rim_stray = rim_stray(&edge, l.spec.shape == super::geography::Shape::Basin) as f32;
     scarps(land, q, &mut c);
     c.drained = [land.drain.filled, land.drain.breached, land.drain.ponds];
+    c.places = land.places;
     c.water = if !l.river.is_empty() {
         "fiume"
     } else if !l.canals.is_empty() {

@@ -1138,6 +1138,10 @@ pub fn report(qs: &[Quality]) -> String {
     row("T1", "fase 3: conche della natura riempite", &|q| f64::from(q.checks.drained[0]));
     row("T1", "fase 3: ... aperte da una gola", &|q| f64::from(q.checks.drained[1]));
     row("T1", "fase 3: ... dichiarate stagni", &|q| f64::from(q.checks.drained[2]));
+    row("T6", "luoghi esclusi per veto: posti candidati, pendenza oltre T8", &|q| f64::from(q.checks.places.vetoed_slope));
+    row("T6", "... posti candidati, altro (acqua, pareti, bordo, distanze)", &|q| f64::from(q.checks.places.vetoed_other));
+    row("T6", "... luoghi lasciati fuori (ogni posto escluso)", &|q| f64::from(q.checks.places.left_out));
+    row("T6", "luoghi su pendenza oltre i limiti di T8", &|q| f64::from(q.checks.places.steep));
     row("T1", "celle di scarpata naturale", &|q| q.checks.scarp_cells as f64);
     row("T1", "... col bordo in asse con la griglia (quota; a caso 0,13)", &|q| f64::from(q.checks.scarp_axis));
     row("T1", "... col bordo rettilineo (quota)", &|q| f64::from(q.checks.scarp_straight));
