@@ -51,10 +51,10 @@ pub struct Plan {
     pub lots: Option<super::lots::Lots>,
 }
 
-/// Places the sites and flattens their pads (js `wgSites`): before the hollows fill. `camps` the campaign sector's
+/// Places the sites and flattens their pads (js `wgSites`; T6 and T8 by `m`'s `place_*`): before the hollows fill. `camps` the campaign sector's
 /// camps (`world.camp_count` when `None`), `sector` its other counts: its own outposts (two with none) and an exit at
 /// the far end (the Horde's fortress with none, or on the last sector).
-pub fn place_sites(land: &mut Relief, b: &BuildCfg, seed: u32, water_level_m: f64, camps: Option<u32>, sector: Option<&SectorSites>) -> Vec<Site> {
+pub fn place_sites(land: &mut Relief, b: &BuildCfg, m: &super::geography::MapCfg, seed: u32, water_level_m: f64, camps: Option<u32>, sector: Option<&SectorSites>) -> (Vec<Site>, sites::PlaceStats) {
     let mut rng = LandRng::new(seed ^ 0x0051_73e5);
     let counts = SiteCounts {
         outposts: sector.map_or(2, |s| s.outposts),
@@ -62,7 +62,8 @@ pub fn place_sites(land: &mut Relief, b: &BuildCfg, seed: u32, water_level_m: f6
         exit: sector.is_some_and(|s| !s.fin),
         camp_high_k: b.camp_high_k,
     };
-    sites::place(land, &counts, &mut rng, water_level_m)
+    let pr = sites::PlaceRules { cut_m: m.place_cut_m, base_m: m.place_base_m, end_r_m: m.place_end_r_m, flat_k: m.place_flat_k };
+    sites::place(land, &counts, &mut rng, water_level_m, &pr)
 }
 
 /// Plans the sites' buildings and the layout's (js `wgStructures`, `buildLayout`, `wgScatter`), levelling the relief

@@ -402,7 +402,7 @@ pub fn generate(cfg: &GameConfig, pack: &GisPack, seed: u32, stage: &mut dyn FnM
     let wl = cfg.relief.water_level_m;
     // phase 9c: the game's own sites, placed and built on the real ground
     stage(1);
-    let placed_sites = layout::place_sites(&mut land, &cfg.build, seed, wl, None, None);
+    let (placed_sites, places) = layout::place_sites(&mut land, &cfg.build, &cfg.map, seed, wl, None, None);
     let roads = roads_of(pack, &land.hf, &land.wt);
     stage(2);
     // the real water is the water: no hollows are filled, the lakes are the pack's
@@ -440,6 +440,7 @@ pub fn generate(cfg: &GameConfig, pack: &GisPack, seed: u32, stage: &mut dyn FnM
     let out = MapLand {
         land,
         drain: super::drain::DrainStats::default(),
+        places,
         basins,
         sites: plan.sites.clone(),
         buildings: plan.buildings.clone(),

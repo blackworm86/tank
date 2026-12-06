@@ -212,6 +212,14 @@ pub struct MapCfg {
     pub drain_notch_side: f64,
     /// ... and a filled hollow falls this much a metre toward its way out, so the rain runs off it, metres.
     pub drain_eps_m: f64,
+    /// T8 (phase 5): the most earth cut away under a site's pad, uphill, metres ...
+    pub place_cut_m: f64,
+    /// ... and the most its stone base raises it, downhill, metres: a place whose ground ranges more is vetoed (T6).
+    pub place_base_m: f64,
+    /// T6: how far the start and the exit may move off their corner of the way to find level ground, metres.
+    pub place_end_r_m: f64,
+    /// T6: how much a place's score likes level ground.
+    pub place_flat_k: f64,
     /// config.js `river_chance`: the chance a map without the river geography has a river.
     pub river_chance: f64,
     /// The streams that drain the land (map redesign, phase 1).
@@ -832,6 +840,10 @@ pub(crate) mod tests {
             drain_breach_m: 1.5,
             drain_notch_side: 0.15,
             drain_eps_m: 0.002,
+            place_cut_m: 1.0,
+            place_base_m: 1.5,
+            place_end_r_m: 32.0,
+            place_flat_k: 1.0,
             river_chance: 0.65,
             hydro: crate::world::hydro::HydroCfg {
                 stream_area_m2: 1800.0,

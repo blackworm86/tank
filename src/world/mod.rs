@@ -218,6 +218,8 @@ pub struct MapLand {
     pub land: relief::Relief,
     /// What the drainage did (T1 phase 3; zero on the P1 test map).
     pub drain: drain::DrainStats,
+    /// What the choice of the sites' places did (T1 phase 5, T6; zero on the P1 test map).
+    pub places: sites::PlaceStats,
     /// What the hollows step did (zero on the P1 test map).
     pub basins: basins::BasinStats,
     /// The map's sites (phase 9c; none on the P1 test map).
@@ -318,7 +320,8 @@ pub fn generate_map_staged(cfg: &GameConfig, seed: u32, pick: &MapPick, stage: &
     // phase 9c: the sites and their pads before the hollows fill, the buildings' plan after (it levels their ground)
     let wl = cfg.relief.water_level_m;
     stage(1);
-    let sites = if pick.is_test() { Vec::new() } else { layout::place_sites(&mut land, &cfg.build, seed, wl, pick.camps, pick.sector.as_ref()) };
+    // T1 phase 5: the places, by their score and their veto (T6, T8)
+    let (sites, places) = if pick.is_test() { (Vec::new(), sites::PlaceStats::default()) } else { layout::place_sites(&mut land, &cfg.build, &cfg.map, seed, wl, pick.camps, pick.sector.as_ref()) };
     let dims = cfg.world.dims(land.n as u32);
     let fine_f = (1.0 / cfg.world.voxel_m).round() as i32;
     // phase 9d: the roads and their fords after the sites, before the hollows (which leave roads and pads dry)
@@ -379,7 +382,7 @@ pub fn generate_map_staged(cfg: &GameConfig, seed: u32, pick: &MapPick, stage: &
         seed,
         gen_ms: t0.elapsed().as_secs_f64() * 1000.0,
     };
-    Ok((map, MapLand { land, drain: drained, basins, sites: plan.sites, buildings: plan.buildings, made: plan.made, roads, trees: plan.trees, props: plan.props, wires: plan.wires, first_wall: plan.first_wall, wrecks: plan.wrecks, bridges: plan.bridges, lots: plan.lots }))
+    Ok((map, MapLand { land, drain: drained, places, basins, sites: plan.sites, buildings: plan.buildings, made: plan.made, roads, trees: plan.trees, props: plan.props, wires: plan.wires, first_wall: plan.first_wall, wrecks: plan.wrecks, bridges: plan.bridges, lots: plan.lots }))
 }
 
 /// Fills `out`, `width` cells a row, the rows shared out among the cores (km-2): `f(z, row)` writes row `z`. Each row

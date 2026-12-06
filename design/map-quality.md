@@ -729,6 +729,65 @@ Il set T12 della fase 4 è in `production/qa/evidence/t12-fase4-s{1,2,3}-*.png`,
 - **Una pianura con canali** (foresta, villaggi, seme 4) è in `t12-fase4-canali-{alto,attraversamento}.png`: canali
   diritti, acqua piatta, muri sulle due sponde, salvo dove passa una strada.
 
+## Regole del territorio v3, fase 5: i luoghi (6 dicembre 2026)
+
+T6, fase 5: i siti si scelgono con un punteggio sul terreno e un veto, e il veto viene dai limiti di T8.
+
+I siti sono la partenza, l'uscita o la fortezza, gli avamposti e i campi. Cosa cambia (`src/world/sites.rs`; i numeri
+sono in `data/base/rules/world.toml`):
+- **Il veto (T8).** Un posto candidato si esclude se il terreno sotto la sua piazzola chiede:
+  - più di `place_cut` = 1 m di scavo a monte;
+  - più di `place_base` = 1,5 m di basamento a valle.
+
+  In pratica si esclude quando il terreno varia più di 2,5 m dentro l'impronta. Restano anche i veti di prima:
+  acqua, pareti, creste, bordo, distanze dagli altri siti.
+- **Il punteggio (T6).** Fra i posti rimasti vince il punteggio:
+  - per l'avamposto conta l'acqua vicina;
+  - per il campo contano il posto alto e la via;
+  - per tutti conta il terreno piano, con peso `place_flat_k`.
+- **Il livello della piazzola** è la media del terreno, tenuta fra scavo e basamento. Prima era la media e basta, e su
+  un pendio lasciava una parete.
+- **Avamposti e campi** senza nessun posto valido non si mettono (T8: «se non lo trova, non si mette»).
+- **La partenza e l'uscita** ci sono su ogni mappa:
+  - prendono il posto piano più vicino all'angolo, entro `place_end_r` = 32 m;
+  - se non c'è, prendono il più piano e la verifica lo conta.
+- **Le paline lungo la strada** non stanno più a meno di metà passo l'una dall'altra. Dove la strada tornava su se
+  stessa, un filo andava fra due pali a 3,4 m.
+
+T11 sui 50 semi, fase 4 → fase 5 (le righe T6 sono nuove):
+
+| Verifica | Fase 4 | Fase 5 |
+|---|---|---|
+| luoghi esclusi per veto: posti candidati, pendenza oltre T8 | - | 393 |
+| ... posti candidati, altro (acqua, pareti, bordo, distanze) | - | 653 |
+| ... luoghi lasciati fuori, ogni posto escluso (avamposti, campi) | - | 0,14 (7 in tutto) |
+| luoghi su pendenza oltre i limiti di T8 (partenza o uscita) | - | 0,62 |
+| luoghi fuori dalla rete della partenza | 1,68 | 1,54 |
+| celle di strada sotto l'acqua | 95,6 | 90,2 |
+| tronco in acqua senza ponte (mappe) | 0,84 (36) | 0,74 (33) |
+| ponti | 0,48 | 0,52 |
+| strade che finiscono nel nulla | 0,96 | 1,04 |
+| rive sopra il tetto | 0,20 | 0,20 |
+| conche chiuse non dichiarate | 4,7 | 4,6 |
+| raggiunta a piedi e da ogni scafo | 1,00 | 1,00 |
+| edifici abitabili | 28,7 | 28,2 |
+
+Che cosa dicono:
+- **I candidati esclusi** sono tanti perché un tentativo costa poco: ne servono uno o due validi per sito.
+- **La partenza o l'uscita fuori limite**, 0,62 per mappa: la piazzola larga 35 m non trova 2,5 m di dislivello entro
+  32 m dall'angolo. Con 16 m erano 1,04.
+- **Avamposti e campi** lasciati fuori in tutto: 7 su 50 mappe.
+- **Strade, acqua e conche** si muovono poco: seguono i posti nuovi.
+
+Il set T12 della fase 5 è in `production/qa/evidence/t12-fase5-s{1,2,3}-*.png`:
+- **s2:** la partenza si sposta verso il centro del lato sinistro, su un terreno che sta nei limiti. I due avamposti
+  sono lasciati fuori, perché nessun posto lungo la via sta nei limiti.
+- **Le spianate arancioni** di s2 non sono piazzole. Sono le pedate delle terrazze del rilievo (`relief::terraces`):
+  ogni livello sopra il primo sta a quota esatta (`low(th0) + k × terrace_step`). La fase 2b ha reso naturali i bordi
+  e le facce, ma non le pedate. L'arancione è la fascia rossa degli strati che cade su quella quota.
+- **La piazzola quadrata** della partenza, spianata dalla strada, è il resto delle opere. La sfuma la fase 9
+  (impronta sfumata, scavo ≤ 1 m, basamento ≤ 1,5 m).
+
 ## Dettaglio per seme (valori di partenza)
 
 | Seme | Mappa | Lato | Piedi | Scafo | Via m | Cop. via | Disg. | Strozz. m | Morto | Alti/vedono | Scafo nasc. | Accessi | Edifici | ms | Sospesi |
