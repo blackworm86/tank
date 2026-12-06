@@ -36,8 +36,12 @@ pub struct Cli {
     /// `--map <dir>` with its picks (porting phase 9): generate a big map by the JS's rules, two screenshots of it into
     /// the folder (from high up and from the start's corner), exit. The picks work in play too.
     pub map: MapArgs,
-    /// `--run`: play the campaign (porting P7-P8): the saved run picked up where it was saved, or a new one.
+    /// Play the campaign (porting P7-P8) from the title screen: the saved run picked up where it was saved, or a new
+    /// one. What a start without arguments does (a double click on the executable); `--run` says it too.
     pub run: bool,
+    /// `--test`: the test scene played straight, without title or campaign (the map's picks, `--gis` and `--hull`
+    /// play it too).
+    pub test: bool,
     /// `--campaign <dir>`: start a new campaign in that folder (its save there), take screenshots of the region and of
     /// the first sector entered, print the save checked back, exit (porting P7-P8).
     pub campaign: Option<PathBuf>,
@@ -92,11 +96,11 @@ impl MapArgs {
 
 impl Cli {
     /// How to call the game.
-    pub const USAGE: &'static str = "usage: rustline [--config <file>] [--smoke | --shot <file.png> | --collapse <folder> [--case <name>] | --squad <folder> | --mission <folder> | --fx <folder> | --ai <folder> | --map <folder> | --run | --campaign <folder> | --hud <folder> | --aids <folder> | --sight <folder>] [--biome <id>] [--layout <id>] [--geo <id>[,<id>]] [--shape <id>] [--type <id>] [--size <m>] [--seed <n>] [--quality <0-3>] [--hull <apc|light|mbt>]";
+    pub const USAGE: &'static str = "usage: rustline [--config <file>] [--smoke | --shot <file.png> | --collapse <folder> [--case <name>] | --squad <folder> | --mission <folder> | --fx <folder> | --ai <folder> | --map <folder> | --run | --test | --campaign <folder> | --hud <folder> | --aids <folder> | --sight <folder>] [--biome <id>] [--layout <id>] [--geo <id>[,<id>]] [--shape <id>] [--type <id>] [--size <m>] [--seed <n>] [--quality <0-3>] [--hull <apc|light|mbt>]";
 
     /// Reads the arguments after the program name.
     pub fn parse(args: &[String]) -> Result<Self, String> {
-        let mut cli = Cli { config_path: None, smoke: false, shot: None, collapse: None, case: None, squad: None, mission: None, fx: None, ai: None, map: MapArgs::default(), run: false, campaign: None, hud: None, aids: None, sight: None, gis: None, quality: None, hull: None };
+        let mut cli = Cli { config_path: None, smoke: false, shot: None, collapse: None, case: None, squad: None, mission: None, fx: None, ai: None, map: MapArgs::default(), run: false, test: false, campaign: None, hud: None, aids: None, sight: None, gis: None, quality: None, hull: None };
         let mut it = args.iter();
         while let Some(a) = it.next() {
             match a.as_str() {
@@ -118,6 +122,7 @@ impl Cli {
                 "--size" => cli.map.size = Some(it.next().ok_or("--size needs metres")?.parse().map_err(|_| "--size needs whole metres")?),
                 "--seed" => cli.map.seed = Some(it.next().ok_or("--seed needs a number")?.parse().map_err(|_| "--seed needs a whole number")?),
                 "--run" => cli.run = true,
+                "--test" => cli.test = true,
                 "--gis" => cli.gis = Some(it.next().ok_or("--gis needs a folder")?.into()),
                 "--campaign" => cli.campaign = Some(it.next().ok_or("--campaign needs a folder")?.into()),
                 "--hud" => cli.hud = Some(it.next().ok_or("--hud needs a folder")?.into()),
@@ -140,11 +145,16 @@ impl Cli {
                 other => return Err(format!("unknown argument '{other}'")),
             }
         }
-        if u8::from(cli.smoke) + u8::from(cli.shot.is_some()) + u8::from(cli.collapse.is_some()) + u8::from(cli.squad.is_some()) + u8::from(cli.mission.is_some()) + u8::from(cli.fx.is_some()) + u8::from(cli.ai.is_some()) + u8::from(cli.map.dir.is_some()) + u8::from(cli.run) + u8::from(cli.campaign.is_some()) + u8::from(cli.hud.is_some()) + u8::from(cli.aids.is_some()) + u8::from(cli.sight.is_some()) > 1 {
-            return Err("--smoke, --shot, --collapse, --squad, --mission, --fx and --ai are different runs: pick one".into());
+        if u8::from(cli.smoke) + u8::from(cli.shot.is_some()) + u8::from(cli.collapse.is_some()) + u8::from(cli.squad.is_some()) + u8::from(cli.mission.is_some()) + u8::from(cli.fx.is_some()) + u8::from(cli.ai.is_some()) + u8::from(cli.map.dir.is_some()) + u8::from(cli.run) + u8::from(cli.campaign.is_some()) + u8::from(cli.hud.is_some()) + u8::from(cli.aids.is_some()) + u8::from(cli.sight.is_some()) + u8::from(cli.test) > 1 {
+            return Err("--smoke, --shot, --collapse, --squad, --mission, --fx, --ai, --map, --run, --test, --campaign, --hud, --aids and --sight are different runs: pick one".into());
         }
         if cli.case.is_some() && cli.collapse.is_none() {
             return Err("--case goes with --collapse".into());
+        }
+        // No run asked for, no map picked: the game as the player starts it, on the title screen.
+        let other = cli.smoke || cli.shot.is_some() || cli.collapse.is_some() || cli.squad.is_some() || cli.mission.is_some() || cli.fx.is_some() || cli.ai.is_some() || cli.campaign.is_some() || cli.hud.is_some() || cli.aids.is_some() || cli.sight.is_some();
+        if !cli.test && !other && !cli.map.any() && cli.gis.is_none() && cli.hull.is_none() {
+            cli.run = true;
         }
         Ok(cli)
     }
@@ -300,10 +310,23 @@ mod tests {
     }
 
     #[test]
-    fn no_arguments_is_play_with_the_values_file_left_to_find() {
+    fn no_arguments_is_the_campaign_on_the_title_with_the_values_file_left_to_find() {
         let cli = Cli::parse(&[]).unwrap();
         assert_eq!(cli.config_path, None);
+        assert!(cli.run && !cli.test, "a double click opens the title screen");
         assert_eq!(RunMode::from_cli(&cli, &run_cfg()), RunMode::Play);
+        assert!(Cli::parse(&args(&["--config", "x.toml", "--quality", "bassa"])).unwrap().run);
+    }
+
+    #[test]
+    fn the_test_scene_is_asked_for() {
+        let cli = Cli::parse(&args(&["--test"])).unwrap();
+        assert!(cli.test && !cli.run);
+        assert_eq!(RunMode::from_cli(&cli, &run_cfg()), RunMode::Play);
+        assert!(!Cli::parse(&args(&["--seed", "4"])).unwrap().run, "a map's pick plays the test scene");
+        assert!(!Cli::parse(&args(&["--hull", "mbt"])).unwrap().run);
+        assert!(!Cli::parse(&args(&["--smoke"])).unwrap().run);
+        assert!(Cli::parse(&args(&["--test", "--run"])).is_err());
     }
 
     #[test]

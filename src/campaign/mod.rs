@@ -840,11 +840,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_run_without_the_flags_is_no_campaign() {
+    fn the_test_scene_is_no_campaign() {
         let (content, _) = crate::content::data::load(Path::new("data")).unwrap();
         let mut cfg = GameConfig::load(Path::new("config/game.toml")).unwrap();
         let mut seed = GameSeed(5);
-        let cli = Cli::parse(&[]).unwrap();
+        let cli = Cli::parse(&["--test".to_string()]).unwrap();
         assert!(prepare_run(&cli, Path::new("."), &content, &mut cfg, &mut seed).unwrap().is_none());
         assert_eq!(seed, GameSeed(5));
     }

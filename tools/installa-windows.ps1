@@ -166,9 +166,10 @@ try {
     if ($NonAvviare) {
         Write-Host ''
         Write-Host "Pronto. Per giocare: apri PowerShell in $Cartella e scrivi:  cargo run --release" -ForegroundColor White
+        Write-Host "Si apre la schermata del titolo; la scena di prova:  cargo run --release -- --test" -ForegroundColor White
     } else {
         Write-Host ''
-        Write-Host 'Avvio il gioco...' -ForegroundColor White
+        Write-Host 'Avvio il gioco (schermata del titolo)...' -ForegroundColor White
         & cargo run --release
     }
 } finally {

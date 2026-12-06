@@ -20,6 +20,7 @@ try {
     New-Item -ItemType Directory -Force $out | Out-Null
     Copy-Item 'target\release\rustline.exe' $out
     Copy-Item -Recurse 'config' (Join-Path $out 'config')
+    Copy-Item -Recurse 'data' (Join-Path $out 'data')
     if (Test-Path 'assets') { Copy-Item -Recurse 'assets' (Join-Path $out 'assets') }
 
     $commit = (git rev-parse --short HEAD).Trim()
@@ -27,9 +28,13 @@ try {
     @"
 Rustline Commander, build $commit$dirty of $(Get-Date -Format 'yyyy-MM-dd HH:mm').
 
-Start: double click rustline.exe. Close the window to quit.
-The game values are in config\game.toml: change them and start again.
-Automatic runs from a terminal in this folder:
+Start: double click rustline.exe. It opens on the title screen: pick the hull with the arrows or a click,
+Enter for a new campaign, C to go on with the saved one. Close the window to quit.
+The game values are in config\game.toml and data\: change them and start again. The campaign is saved in saves\.
+From a terminal in this folder:
+  .\rustline.exe                    the title screen, as the double click
+  .\rustline.exe --test             the test scene, played straight (no title, no campaign)
+  .\rustline.exe --test --hull mbt  the test scene with another hull (apc, light, mbt)
   .\rustline.exe --smoke            draws a few frames and prints the frame numbers
   .\rustline.exe --shot shot.png    takes one screenshot and exits
 "@ | Set-Content -Encoding utf8 (Join-Path $out 'LEGGIMI.txt')
