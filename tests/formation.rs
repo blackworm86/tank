@@ -43,7 +43,7 @@ fn tank_at(cfg: &GameConfig) -> TankAt {
 
 fn go(cfg: &GameConfig, inf: &mut Infantry, s: usize, at: Vec2) {
     let cmd = Command::Ground { kind: OrderKind::Move, at, face: None, quiet: false, append: false };
-    orders::give(inf, s, cmd, &rules(cfg), None);
+    orders::give(inf, s, cmd, &rules(cfg), &mut orders::Field::tank(None));
 }
 
 /// `secs` of the orders' upkeep and the men walking.
@@ -159,7 +159,7 @@ fn a_post_order_puts_the_squad_there_and_the_others_keep_the_posts_they_hold() {
         formation::set_follow(&mut inf, s, true);
     }
     // Act: squad 2 to the rear post.
-    let said = orders::give(&mut inf, 1, Command::Post { j: 2, n: 5, form: Formation::Free }, &rules(&cfg), None);
+    let said = orders::give(&mut inf, 1, Command::Post { j: 2, n: 5, form: Formation::Free }, &rules(&cfg), &mut orders::Field::tank(None));
     // Assert (js assignPost): squad 2 on post 2, still following; squad 1 keeps post 0.
     assert_eq!(said.as_deref(), Some("Ricevuto, scorta dietro."));
     assert_eq!((inf.squads[1].post, inf.squads[1].follows), (Some(2), true));

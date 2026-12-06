@@ -1,7 +1,7 @@
 # Schema degli ordini (versione 1, 6 dicembre 2026)
 
 Questa è la bozza che il direttore e il coordinatore costruiscono una domanda alla volta. Ogni ordine sta in una
-tabella di dati (`config/orders.toml`, da creare), non nel codice: per aggiungere un ordine si aggiunge una riga.
+tabella di dati (`config/orders.toml`, letta da `src/systems/order_table.rs`; un solo `orders::give` applica ogni ordine), non nel codice: per aggiungere un ordine si aggiunge una riga.
 Le righe segnate **[?]** aspettano una decisione.
 
 Questa bozza parte da quello che il gioco fa oggi. L'inventario del 6 dicembre ha trovato:

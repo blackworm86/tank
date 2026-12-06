@@ -1,0 +1,371 @@
+# The orders' table (design/orders.md, schema v1 of 6 December 2026): one row per order. The game reads it at start
+# (src/systems/order_table.rs) and builds from it the right click's order, the menu's rows and the keys; one `give`
+# (src/systems/orders.rs) applies every order. To add an order, add a row here and its case in `orders::give`.
+#
+# Each row:
+#   id        the order's name in the code (unique; the code knows each id: a row it does not know is refused)
+#   name      what the menu and the cursor say; {x} is the detail the game fills in (a foe, a building's places...)
+#   desc      what the order does, at the menu's foot; {r} {s} {n} are numbers the game fills in
+#   color     the row's colour, #rrggbb
+#   gesture   how it is given: "click" (the right click), "drag" (click, drag, release: a point and a bearing),
+#             "hold" (the menu held open), "key" (a key, no target), "queue" (with Shift, a stop on the path)
+#   targets   what is under the cursor: "ground", "enemy", "building" (free or ours), "enemy_building", "tank",
+#             "transport", "post", "mate"; "none" for a key's order (the squad where it stands)
+#   roles     the roles that can receive it ([[role]] ids in game.toml), the squad needs one of them; ["all"]: any
+#   vehicles  whether our support vehicles can receive it (design/orders.md section 6)
+#   key       its key, "" for none (a letter A-Z, or "Backspace")
+#   arc_deg   a sector order's width, degrees; depth_m its depth, metres (both 0 for an order with no sector)
+
+# --- the ground ----------------------------------------------------------------------------------------------------
+
+[[order]]
+id = "move_cover"
+name = "Vai qui, al riparo"
+desc = "Ci vanno e si mettono dietro la copertura migliore lì vicino, rivolti verso la freccia trascinata o verso il nemico."
+color = "#b9f59a"
+gesture = "click"
+targets = ["ground", "mate"]
+roles = ["all"]
+vehicles = true
+key = ""
+arc_deg = 0.0
+depth_m = 0.0
+
+[[order]]
+id = "move_watch"
+name = "Presidia il settore"
+desc = "Ci vanno e tengono il settore della freccia: sparano a chi ci entra, mirando meglio; a chi arriva vicino rispondono comunque."
+color = "#b9f59a"
+gesture = "drag"
+targets = ["ground", "mate"]
+roles = ["all"]
+vehicles = true
+key = ""
+arc_deg = 90.0
+depth_m = 60.0
+
+[[order]]
+id = "move_quiet"
+name = "Vai senza sparare"
+desc = "Ci vanno senza sparare un colpo, qualunque siano le regole d'ingaggio: per passare senza farsi notare. Arrivati, tornano alle regole d'ingaggio."
+color = "#b8b0a0"
+gesture = "hold"
+targets = ["ground", "mate"]
+roles = ["all"]
+vehicles = false
+key = ""
+arc_deg = 0.0
+depth_m = 0.0
+
+[[order]]
+id = "assault"
+name = "Assalto fin qui"
+desc = "Avanzano fin qui sparando a ciò che incontrano, senza fermarsi né cercare riparo. Rapido ma esposto."
+color = "#ff8a6a"
+gesture = "hold"
+targets = ["ground", "mate"]
+roles = ["all"]
+vehicles = false
+key = ""
+arc_deg = 0.0
+depth_m = 0.0
+
+[[order]]
+id = "ambush"
+name = "Imboscata qui"
+desc = "Si appostano al coperto e restano nascosti (il nemico li vede solo da vicino). Aprono il fuoco tutti insieme quando il nemico arriva a tiro, con mira migliore per qualche secondo."
+color = "#9fd8ff"
+gesture = "hold"
+targets = ["ground", "mate"]
+roles = ["all"]
+vehicles = false
+key = ""
+arc_deg = 0.0
+depth_m = 0.0
+
+[[order]]
+id = "supp_area"
+name = "Soppressione sul settore"
+desc = "Ci vanno e tengono un fuoco continuo sulla punta della freccia, anche senza vedere nessuno: chi è entro {r} m resta inchiodato a terra."
+color = "#9fd8ff"
+gesture = "drag"
+targets = ["ground"]
+roles = ["all"]
+vehicles = false
+key = ""
+arc_deg = 45.0
+depth_m = 80.0
+
+[[order]]
+id = "escort"
+name = "Scorta: {x}"
+desc = "Restano alle spalle di quell'unità e la seguono dove va."
+color = "#9fe3a0"
+gesture = "hold"
+targets = ["mate"]
+roles = ["all"]
+vehicles = false
+key = ""
+arc_deg = 0.0
+depth_m = 0.0
+
+# --- a stop on the path, with Shift (the menu of a path's stop) ----------------------------------------------------
+
+[[order]]
+id = "stop_move"
+name = "Tappa {x}: vai"
+desc = "Ci vanno per la via più rapida, senza cercare riparo; in marcia sparano secondo le regole d'ingaggio."
+color = "#e8dcc4"
+gesture = "queue"
+targets = ["ground"]
+roles = ["all"]
+vehicles = false
+key = ""
+arc_deg = 0.0
+depth_m = 0.0
+
+[[order]]
+id = "stop_quiet"
+name = "Tappa {x}: vai senza sparare"
+desc = "Ci vanno senza sparare un colpo, qualunque siano le regole d'ingaggio: per passare senza farsi notare. Arrivati, tornano alle regole d'ingaggio."
+color = "#b8b0a0"
+gesture = "queue"
+targets = ["ground"]
+roles = ["all"]
+vehicles = false
+key = ""
+arc_deg = 0.0
+depth_m = 0.0
+
+[[order]]
+id = "stop_cover"
+name = "Tappa {x}: vai al riparo"
+desc = "Ci vanno e si mettono dietro la copertura migliore lì vicino, rivolti verso la freccia trascinata o verso il nemico."
+color = "#b9f59a"
+gesture = "queue"
+targets = ["ground"]
+roles = ["all"]
+vehicles = false
+key = ""
+arc_deg = 0.0
+depth_m = 0.0
+
+[[order]]
+id = "stop_assault"
+name = "Tappa {x}: assalto"
+desc = "Avanzano fin qui sparando a ciò che incontrano, senza fermarsi né cercare riparo. Rapido ma esposto."
+color = "#ff8a6a"
+gesture = "queue"
+targets = ["ground"]
+roles = ["all"]
+vehicles = false
+key = ""
+arc_deg = 0.0
+depth_m = 0.0
+
+# --- an enemy ------------------------------------------------------------------------------------------------------
+
+[[order]]
+id = "attack"
+name = "Attacca: {x}"
+desc = "Si avvicinano finché il bersaglio è a tiro e in vista, poi gli sparano anche se le regole d'ingaggio dicono di non sparare. Abbattuto, si fermano."
+color = "#ff8a6a"
+gesture = "click"
+targets = ["enemy"]
+roles = ["all"]
+vehicles = true
+key = ""
+arc_deg = 0.0
+depth_m = 0.0
+
+[[order]]
+id = "suppress"
+name = "Soppressione su: {x}"
+desc = "Se serve si portano appena a tiro, poi restano lì e tengono il bersaglio sotto fuoco continuo, anche senza vederlo: ogni colpo, a segno o no, lo sopprime. Abbattuto, smettono."
+color = "#9fd8ff"
+gesture = "hold"
+targets = ["enemy"]
+roles = ["all"]
+vehicles = false
+key = ""
+arc_deg = 0.0
+depth_m = 0.0
+
+# --- a building ----------------------------------------------------------------------------------------------------
+
+[[order]]
+id = "enter"
+name = "Entra nell'edificio ({x})"
+desc = "Entrano e sparano dalle finestre: l'edificio li protegge finché non crolla."
+color = "#b9f59a"
+gesture = "click"
+targets = ["building"]
+roles = ["all"]
+vehicles = false
+key = ""
+arc_deg = 0.0
+depth_m = 0.0
+
+[[order]]
+id = "enter_watch"
+name = "Entra e guarda quel lato ({x})"
+desc = "Entrano e tengono il lato dell'edificio verso la freccia trascinata, sparando dalle sue finestre."
+color = "#b9f59a"
+gesture = "drag"
+targets = ["building"]
+roles = ["all"]
+vehicles = false
+key = ""
+arc_deg = 90.0
+depth_m = 60.0
+
+[[order]]
+id = "storm"
+name = "Assalta l'edificio{x}"
+desc = "Vanno alla porta, lanciano dentro un flashbang (i nemici restano storditi {s} s) ed entrano: dentro si combatte da vicino. {n} flashbang per squadra a settore."
+color = "#ff8a6a"
+gesture = "click"
+targets = ["enemy_building"]
+roles = ["all"]
+vehicles = false
+key = ""
+arc_deg = 0.0
+depth_m = 0.0
+
+[[order]]
+id = "leave"
+name = "Esci dall'edificio"
+desc = "Escono dalla porta e si fermano fuori."
+color = "#4fe3e0"
+gesture = "hold"
+targets = ["building", "ground", "tank", "enemy", "mate"]
+roles = ["all"]
+vehicles = false
+key = ""
+arc_deg = 0.0
+depth_m = 0.0
+
+[[order]]
+id = "leave_and_off"
+name = "Esci e scendi"
+desc = "Chi è a bordo scende accanto al mezzo e si ferma lì."
+color = "#4fe3e0"
+gesture = "hold"
+targets = ["building", "ground", "tank", "enemy", "mate"]
+roles = ["all"]
+vehicles = false
+key = ""
+arc_deg = 0.0
+depth_m = 0.0
+
+# --- the command tank ----------------------------------------------------------------------------------------------
+
+[[order]]
+id = "follow"
+name = "Seguimi"
+desc = "Seguono il carro comando restandogli dietro; se ingaggiati si fermano a combattere al riparo."
+color = "#e8dcc4"
+gesture = "click"
+targets = ["tank"]
+roles = ["all"]
+vehicles = true
+key = "Z"
+arc_deg = 0.0
+depth_m = 0.0
+
+[[order]]
+id = "board"
+name = "Sali sul carro ({x} posti)"
+desc = "La fanteria sale nel carro comando: viaggia al sicuro e scende dove serve."
+color = "#e8dcc4"
+gesture = "hold"
+targets = ["tank", "ground", "enemy", "building", "mate"]
+roles = ["all"]
+vehicles = false
+key = ""
+arc_deg = 0.0
+depth_m = 0.0
+
+[[order]]
+id = "out_of_tank"
+name = "Scendi dal carro"
+desc = "Chi è a bordo scende accanto al carro comando."
+color = "#e8dcc4"
+gesture = "hold"
+targets = ["tank", "ground", "enemy", "building", "mate"]
+roles = ["all"]
+vehicles = false
+key = ""
+arc_deg = 0.0
+depth_m = 0.0
+
+[[order]]
+id = "retreat"
+name = "Ripiega sul carro"
+desc = "Corrono al carro senza fermarsi a sparare e si mettono dietro lo scafo, dal lato lontano dal nemico."
+color = "#ff9a7a"
+gesture = "hold"
+targets = ["tank", "ground", "enemy", "building", "enemy_building", "mate"]
+roles = ["all"]
+vehicles = false
+key = ""
+arc_deg = 0.0
+depth_m = 0.0
+
+# --- a transport ---------------------------------------------------------------------------------------------------
+
+[[order]]
+id = "ride"
+name = "Sali su {x}"
+desc = "La fanteria raggiunge il mezzo (jeep, half track) e sale finché ci sono posti. A bordo va dove va il mezzo e spara con le sue armi dai finestrini, meno precisa in corsa. Sul mezzo della sua squadra, gli ordini alla squadra li porta il mezzo."
+color = "#4fe3e0"
+gesture = "click"
+targets = ["transport", "ground", "tank", "enemy", "building", "mate"]
+roles = ["all"]
+vehicles = false
+key = ""
+arc_deg = 0.0
+depth_m = 0.0
+
+[[order]]
+id = "get_off"
+name = "Scendi dal mezzo"
+desc = "Chi è a bordo scende accanto al mezzo e si ferma lì."
+color = "#4fe3e0"
+gesture = "click"
+targets = ["transport", "ground", "tank", "enemy", "building", "mate"]
+roles = ["all"]
+vehicles = false
+key = "U"
+arc_deg = 0.0
+depth_m = 0.0
+
+# --- a post round the tank -----------------------------------------------------------------------------------------
+
+[[order]]
+id = "post"
+name = "Scorta: {x}"
+desc = "Seguono il carro comando restandogli dietro; se ingaggiati si fermano a combattere al riparo."
+color = "#4fe3e0"
+gesture = "click"
+targets = ["post"]
+roles = ["all"]
+vehicles = false
+key = ""
+arc_deg = 0.0
+depth_m = 0.0
+
+# --- no target: the squad where it stands --------------------------------------------------------------------------
+
+[[order]]
+id = "hold"
+name = "Fermi qui"
+desc = "Si fermano dove sono e tengono la posizione; in un edificio restano dentro."
+color = "#e8dcc4"
+gesture = "key"
+targets = ["none"]
+roles = ["all"]
+vehicles = true
+key = "Backspace"
+arc_deg = 0.0
+depth_m = 0.0

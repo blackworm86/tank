@@ -220,6 +220,74 @@ pub enum Command {
     Garrison(usize, Option<f32>),
     /// Storm building `b` the enemy holds (js `orderStorm`). Given by garrison.rs.
     Storm(usize),
+    /// "Seguimi": back in the tank's formation, on the posts round it (formation.rs `set_follow`).
+    Follow,
+}
+
+impl Command {
+    /// Its row in the orders' table (config/orders.toml, [`crate::systems::order_table::IDS`]).
+    pub fn id(&self) -> &'static str {
+        match *self {
+            Command::Ground { append: true, kind, quiet, .. } => match (kind, quiet) {
+                (OrderKind::Assault, _) => "stop_assault",
+                (OrderKind::Cover, _) => "stop_cover",
+                (OrderKind::Move, true) => "stop_quiet",
+                (OrderKind::Move, false) => "stop_move",
+            },
+            Command::Ground { kind, face, quiet, .. } => match (kind, face, quiet) {
+                (OrderKind::Assault, ..) => "assault",
+                (_, _, true) => "move_quiet",
+                (_, Some(_), _) => "move_watch",
+                (OrderKind::Move, None, _) => "stop_move",
+                (OrderKind::Cover, None, _) => "move_cover",
+            },
+            Command::Attack(_) => "attack",
+            Command::Suppress(_) => "suppress",
+            Command::Retreat => "retreat",
+            Command::Escort(_) => "escort",
+            Command::SuppArea { .. } => "supp_area",
+            Command::Ambush { .. } => "ambush",
+            Command::Hold => "hold",
+            Command::Post { .. } => "post",
+            Command::Board => "board",
+            Command::Ride(_) => "ride",
+            Command::Unload => "get_off",
+            Command::Garrison(_, None) => "enter",
+            Command::Garrison(_, Some(_)) => "enter_watch",
+            Command::Storm(_) => "storm",
+            Command::Follow => "follow",
+        }
+    }
+}
+
+/// What an order may need beside the squads: the tank (position, heading, half length; and as the formation reads it,
+/// when it is alive), our transports, the buildings and the map, the game's values, the fight's clock. The lines said
+/// on the radio besides the squad's answer land in `radio`.
+#[derive(Default)]
+pub struct Field<'a> {
+    /// The tank's position, heading and half length.
+    pub tank: Option<(Vec2, f32, f32)>,
+    /// The tank alive, as the formation reads it.
+    pub at: Option<TankAt>,
+    /// Our transports.
+    pub tr: Option<&'a transport::Transports>,
+    /// The buildings.
+    pub bl: Option<&'a mut Buildings>,
+    /// The map.
+    pub map: Option<&'a VoxelMap>,
+    /// The game's values (going into a building, storming it, firing from it).
+    pub cfg: Option<&'a GameConfig>,
+    /// The fight's clock, seconds.
+    pub now: f32,
+    /// The lines said on the radio (who, what), the squad's answer last.
+    pub radio: Vec<(String, String)>,
+}
+
+impl Field<'_> {
+    /// Only the tank: what the squad orders need.
+    pub fn tank(tank: Option<(Vec2, f32, f32)>) -> Self {
+        Self { tank, ..Self::default() }
+    }
 }
 
 /// An order for a squad.
@@ -284,12 +352,93 @@ pub fn clear(inf: &mut Infantry, s: usize) {
     }
 }
 
-/// Gives order `cmd` to squad `s` (js `issueOrder` for one squad): the task, the men's ways, the stops, the sector.
-/// `tank` is the tank's position, heading and half length. Returns the squad's answer on the radio.
-pub fn give(inf: &mut Infantry, s: usize, cmd: Command, r: &Rules, tank: Option<(Vec2, f32, f32)>) -> Option<String> {
-    let (cfg, pc) = (r.inf, r.pc);
-    if !inf.squads.get(s).is_some_and(|q| q.side == Side::Player && !q.ward && q.soldiers.iter().any(|m| m.alive())) {
+/// Whether squad `s` takes orders: ours, not a ward, someone alive, and with a role the order's row admits (the
+/// orders' table, `r.inf.orders`).
+fn takes(inf: &Infantry, s: usize, cmd: Command, r: &Rules) -> bool {
+    let Some(q) = inf.squads.get(s).filter(|q| q.side == Side::Player && !q.ward && q.soldiers.iter().any(|m| m.alive())) else { return false };
+    let roles = q.soldiers.iter().filter(|m| m.alive()).filter_map(|m| r.roles.get(m.role)).map(|d| d.id.as_str());
+    r.inf.orders.row(cmd.id()).for_roles(roles)
+}
+
+/// Gives order `cmd` to squad `s`: the one place an order is applied (design/orders.md; js `issueOrder` for one
+/// squad). Out of a building first unless going into one or holding; into a building or storming it; on and off the
+/// vehicles; "Seguimi"; the rest the squad's own ([`squad_order`]): the task, the men's ways, the stops, the sector.
+/// What the order needs beside the squads is in `f`; the lines said land in `f.radio`. Returns the squad's answer.
+pub fn give(inf: &mut Infantry, s: usize, cmd: Command, r: &Rules, f: &mut Field) -> Option<String> {
+    if !takes(inf, s, cmd, r) {
         return None;
+    }
+    let name = inf.squads[s].name.clone();
+    let said = |f: &mut Field, line: Option<String>| -> Option<String> {
+        if let Some(l) = &line {
+            f.radio.push((name.clone(), l.clone()));
+        }
+        line
+    };
+    // An attack given to a squad inside a building: hit him from the windows when one of them can (js
+    // `fireFromBuilding`).
+    if let (Command::Attack(foe), Some(bl), Some(cfg)) = (cmd, f.bl.as_deref_mut(), f.cfg)
+        && let Some(line) = garrison::fire_from_building(inf, bl, cfg, s, foe)
+    {
+        formation::set_follow(inf, s, false);
+        return said(f, Some(line));
+    }
+    // Any order but going into a building or holding brings them out of the one they hold first (js `leaveBuilding`
+    // in the orders, `orderHold` keeps them in); "Esci dall'edificio" is Unload's.
+    if let Some(bl) = f.bl.as_deref_mut()
+        && !matches!(cmd, Command::Garrison(..) | Command::Hold)
+        && garrison::leave(inf, bl, r.pc, r.inf, s) > 0
+    {
+        said(f, Some("Usciamo!".into()));
+    }
+    if let (Command::Garrison(..) | Command::Storm(_), Some(bl), Some(map), Some(cfg)) = (cmd, f.bl.as_deref_mut(), f.map, f.cfg) {
+        // going in or storming wipes the old order first, as every order does
+        formation::set_follow(inf, s, false);
+        clear(inf, s);
+        let line = match cmd {
+            Command::Garrison(b, face) => garrison::order_garrison_facing(inf, bl, map, cfg, s, b, face),
+            Command::Storm(b) => garrison::order_storm(inf, bl, cfg, s, b, f.now),
+            _ => None,
+        };
+        return said(f, line);
+    }
+    let none = transport::Transports::default();
+    let tr = f.tr.unwrap_or(&none);
+    let (ic, pc) = (r.inf, r.pc);
+    let lines = match cmd {
+        Command::Board => {
+            let mut l = transport::before_order(inf, tr, s, None, ic, pc);
+            l.extend(transport::board(inf, s, tr.bay));
+            l
+        }
+        Command::Ride(id) => transport::order_ride(inf, tr, s, id, f.at, ic, pc),
+        Command::Unload => transport::get_off(inf, tr, s, f.at, ic, pc),
+        _ => transport::before_order(inf, tr, s, f.at, ic, pc),
+    };
+    f.radio.extend(lines);
+    if matches!(cmd, Command::Board | Command::Ride(_) | Command::Unload) {
+        // getting on or off ends "Seguimi" and nothing else (the vehicles' own rules keep the rest)
+        formation::set_follow(inf, s, false);
+        return f.radio.last().map(|l| l.1.clone());
+    }
+    let held = inf.squads[s].soldiers.iter().find_map(|m| m.held.filter(|_| m.alive()).map(|h| h.b));
+    let line = squad_order(inf, s, cmd, r, f.tank);
+    // "Fermi qui" inside a building: they hold it still.
+    if let (Command::Hold, Some(b)) = (cmd, held) {
+        inf.squads[s].task = Task::Garrisoned { b, focus: None };
+    }
+    said(f, line)
+}
+
+/// The squad's own part of an order (js `issueOrder` for one squad): the task, the men's ways, the stops, the sector.
+/// `tank` is the tank's position, heading and half length. Returns the squad's answer on the radio.
+fn squad_order(inf: &mut Infantry, s: usize, cmd: Command, r: &Rules, tank: Option<(Vec2, f32, f32)>) -> Option<String> {
+    let (cfg, pc) = (r.inf, r.pc);
+    // "Seguimi": the old order wiped, back on the posts round the tank.
+    if cmd == Command::Follow {
+        clear(inf, s);
+        formation::set_follow(inf, s, true);
+        return Some("Ricevuto, vi seguiamo.".into());
     }
     // Seguimi on a post: the others following keep the posts they hold (js assignPost).
     if let Command::Post { j, n, form } = cmd {
@@ -366,7 +515,7 @@ pub fn give(inf: &mut Infantry, s: usize, cmd: Command, r: &Rules, tank: Option<
         }
         // they stand where they are: `clear` dropped every man's way and spot
         Command::Hold => "Teniamo la posizione.".into(),
-        Command::Post { .. } | Command::Board | Command::Ride(_) | Command::Unload | Command::Garrison(..) | Command::Storm(_) => return None,
+        Command::Post { .. } | Command::Board | Command::Ride(_) | Command::Unload | Command::Garrison(..) | Command::Storm(_) | Command::Follow => return None,
     };
     Some(line)
 }
@@ -495,81 +644,12 @@ fn apply_tasks(
     let t = tanks.single().ok();
     let tank = t.map(|t| (t.pos, t.heading, cfg.tank.half_length_m));
     let at = t.filter(|_| alive).map(|t| TankAt { pos: t.pos, heading: t.heading, half: cfg.tank.half_length_m, gun: t.turret_yaw });
-    let none = transport::Transports::default();
-    let tr = tr.as_deref().unwrap_or(&none);
-    let (ic, pc) = (&cfg.infantry, &cfg.pathing);
+    let now = battle.as_ref().map_or(0.0, |b| b.t);
     for ask in std::mem::take(&mut asks.0) {
-        let s = ask.squad;
-        if !inf.squads.get(s).is_some_and(|q| q.side == Side::Player) {
-            continue;
-        }
-        // An attack given to a squad inside a building: hit him from the windows when one of them can (js
-        // `fireFromBuilding`).
-        if let (Command::Attack(foe), Some(bl)) = (ask.cmd, bl.as_deref_mut())
-            && let Some(line) = garrison::fire_from_building(&mut inf, bl, &cfg, s, foe)
-        {
-            formation::set_follow(&mut inf, s, false);
-            if let Some(b) = battle.as_mut() {
-                b.say(&inf.squads[s].name, &line);
-            }
-            continue;
-        }
-        // Any order but going into a building or holding brings them out of the one they hold first (js
-        // `leaveBuilding` in the orders, `orderHold` keeps them in); "Esci dall'edificio" is the U key's (js `quickOut`).
-        let mut lines: Vec<(String, String)> = Vec::new();
-        if let Some(bl) = bl.as_deref_mut()
-            && !matches!(ask.cmd, Command::Garrison(..) | Command::Hold)
-            && garrison::leave(&mut inf, bl, pc, ic, s) > 0
-        {
-            lines.push((inf.squads[s].name.clone(), "Usciamo!".into()));
-        }
-        if let (Some(bl), Some(map)) = (bl.as_deref_mut(), map.as_deref()) {
-            let now = battle.as_ref().map_or(0.0, |b| b.t);
-            // going in or storming wipes the old order first, as `give` does
-            if matches!(ask.cmd, Command::Garrison(..) | Command::Storm(_)) {
-                formation::set_follow(&mut inf, s, false);
-                clear(&mut inf, s);
-            }
-            let line = match ask.cmd {
-                Command::Garrison(b, face) => Some(garrison::order_garrison_facing(&mut inf, bl, map, &cfg, s, b, face)),
-                Command::Storm(b) => Some(garrison::order_storm(&mut inf, bl, &cfg, s, b, now)),
-                _ => None,
-            };
-            if let Some(line) = line {
-                lines.extend(line.map(|l| (inf.squads[s].name.clone(), l)));
-                if let Some(b) = battle.as_mut() {
-                    for (who, line) in lines {
-                        b.say(&who, &line);
-                    }
-                }
-                continue;
-            }
-        }
-        lines.extend(match ask.cmd {
-            Command::Board => {
-                let mut l = transport::before_order(&mut inf, tr, s, None, ic, pc);
-                l.extend(transport::board(&mut inf, s, tr.bay));
-                l
-            }
-            Command::Ride(id) => transport::order_ride(&mut inf, tr, s, id, at, ic, pc),
-            Command::Unload => transport::get_off(&mut inf, tr, s, at, ic, pc),
-            _ => transport::before_order(&mut inf, tr, s, at, ic, pc),
-        });
-        let held = inf.squads[s].soldiers.iter().find_map(|m| m.held.filter(|_| m.alive()).map(|h| h.b));
-        if !matches!(ask.cmd, Command::Board | Command::Ride(_) | Command::Unload)
-            && let Some(line) = give(&mut inf, s, ask.cmd, &r, tank)
-        {
-            lines.push((inf.squads[s].name.clone(), line));
-        }
-        // "Fermi qui" inside a building: they hold it still.
-        if let (Command::Hold, Some(b)) = (ask.cmd, held) {
-            inf.squads[s].task = Task::Garrisoned { b, focus: None };
-        }
-        if matches!(ask.cmd, Command::Board | Command::Ride(_) | Command::Unload) {
-            formation::set_follow(&mut inf, s, false);
-        }
+        let mut f = Field { tank, at, tr: tr.as_deref(), bl: bl.as_deref_mut(), map: map.as_deref(), cfg: Some(&cfg), now, radio: Vec::new() };
+        give(&mut inf, ask.squad, ask.cmd, &r, &mut f);
         if let Some(b) = battle.as_mut() {
-            for (who, line) in lines {
+            for (who, line) in f.radio {
                 b.say(&who, &line);
             }
         }
@@ -645,7 +725,7 @@ pub fn retreat_sense(
         let lost = (left <= r.inf.retreat_alive && hp < 0.6) || foes >= n * r.inf.retreat_odds;
         if lost && c.distance(tank.0) > tank.2 + RETREAT_BEYOND_M {
             sensed.insert(s, now);
-            give(inf, s, Command::Retreat, r, Some(tank));
+            give(inf, s, Command::Retreat, r, &mut Field::tank(Some(tank)));
             sent.push(s);
         }
     }

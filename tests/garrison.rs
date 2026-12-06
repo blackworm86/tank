@@ -12,11 +12,11 @@ use rustline::{
     config::GameConfig,
     content::data::load,
     systems::{
-        combat::{Battle, sees},
+        combat::{Battle, Rules, sees},
         garrison::{self, Buildings},
         infantry::{Infantry, Side, Soldier, Squad, ground_y},
         jobs::JobRules,
-        orders::{Command, Task},
+        orders::{self, Command, Field, Task},
         pathing::NavGrid,
     },
     presentation::squad_view::{Under, on_building, primary},
@@ -378,10 +378,13 @@ fn on_a_generated_map_a_click_on_any_wall_of_a_house_sends_the_squad_in_and_up()
     let at = Vec2::new(hit.x, hit.z) * vm;
     inf.pick(Some(0), false);
     let what = on_building(&inf, &bl, &cfg.infantry.garrison, Under::Ground, at, &[0]);
-    let cmd = primary(&inf, what, at, None, &[0]);
+    let cmd = primary(&cfg.infantry.orders, &inf, what, at, None, &[0]);
     // the order as the orders' system gives it (orders.rs: Command::Garrison)
     let Some(Command::Garrison(got, face)) = cmd else { panic!("a click on the wall at {at} is not an order to go in: {what:?}, {cmd:?}") };
-    let line = garrison::order_garrison_facing(&mut inf, &mut bl, &map, &cfg, 0, got, face);
+    // through the one `give` every order goes through (orders.rs), as the game gives it
+    let r = Rules { combat: &cfg.combat, enemy: &cfg.enemy, ai: &cfg.ai, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, tank: &cfg.tank };
+    let mut f = Field { bl: Some(&mut bl), map: Some(&map), cfg: Some(&cfg), ..Field::tank(None) };
+    let line = orders::give(&mut inf, 0, Command::Garrison(got, face), &r, &mut f);
     run(&cfg, &map, &mut inf, &mut bl, &mut battle, 40.0, |inf| matches!(inf.squads[0].task, Task::Garrisoned { .. }));
     // Assert: the point lies just outside the footprint, yet the house is picked; all in, up off the ground floor
     assert_eq!(bl.at(at), None, "the ray stops on the wall's outer face: {at}");
