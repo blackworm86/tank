@@ -629,6 +629,67 @@ pub fn sidewalk(p: &mut Plot, x0: i32, z0: i32, w: i32, d: i32) {
     }
 }
 
+/// T6 (director, 6 December 2026): the quays of a city's river. Where the river's water lies more than `QUAY_STEP_M`
+/// under the city's level ([`super::relief::Relief::quay`]), the city's edge cell is a wall of concrete from the low
+/// side's ground to a parapet `QUAY_PARAPET_M` over the street, works of man, straight in its section; the roads pass
+/// through. One structure a `QUAY_TILE` square of the map, so none is larger than that.
+pub fn quay_walls(p: &mut Plot) {
+    const QUAY_STEP_M: f32 = 1.0;
+    const QUAY_PARAPET_M: f64 = 0.75;
+    const QUAY_TILE: i32 = 32;
+    if p.land.quay.is_empty() {
+        return;
+    }
+    let n = p.n;
+    let mut cells: Vec<(i32, i32, f64, f64)> = Vec::new();
+    for z in 1..n - 1 {
+        for x in 1..n - 1 {
+            let i = p.idx(x, z);
+            let lv = p.land.quay[i];
+            if !lv.is_finite() || p.road[i] != 0 || p.sown[i] != 0 || p.bld[i] || p.keep[i] {
+                continue;
+            }
+            let hi = p.land.hf[i];
+            if p.land.wt[i] >= 0.0 && p.land.wt[i] > hi {
+                continue;
+            }
+            let low = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().map(|&(dx, dz)| p.land.hf[p.idx(x + dx, z + dz)]).fold(f32::MAX, f32::min);
+            if hi - low < QUAY_STEP_M {
+                continue;
+            }
+            cells.push((x, z, f64::from(low).floor(), f64::from(hi) + QUAY_PARAPET_M));
+        }
+    }
+    let ff = f64::from(p.f);
+    let mut tiles: Vec<((i32, i32), Vec<(i32, i32, f64, f64)>)> = Vec::new();
+    for c in cells {
+        let t = (c.0 / QUAY_TILE, c.1 / QUAY_TILE);
+        match tiles.iter_mut().find(|x| x.0 == t) {
+            Some(x) => x.1.push(c),
+            None => tiles.push((t, vec![c])),
+        }
+    }
+    for (_, cs) in tiles {
+        let (x0, z0) = cs.iter().fold((i32::MAX, i32::MAX), |a, c| (a.0.min(c.0), a.1.min(c.1)));
+        let (x1, z1) = cs.iter().fold((i32::MIN, i32::MIN), |a, c| (a.0.max(c.0), a.1.max(c.1)));
+        let foot = cs.iter().fold(f64::MAX, |a, c| a.min(c.2)).max(0.0) as i32;
+        let top = cs.iter().fold(f64::MIN, |a, c| a.max(c.3)).ceil() as i32;
+        let cols: Vec<usize> = cs.iter().map(|c| p.idx(c.0, c.1)).collect();
+        let s = p.new_struct("muro di sponda", x0, z0, x1 - x0 + 1, z1 - z0 + 1, foot, (top - foot).max(1), 0, Some(&cols));
+        p.structs[s].obj = true;
+        for &(x, z, lo, hi) in &cs {
+            for iz in 0..p.f {
+                for ix in 0..p.f {
+                    let (fx, fz) = (f64::from(x) + (f64::from(ix) + 0.5) / ff, f64::from(z) + (f64::from(iz) + 0.5) / ff);
+                    for k in (lo * ff).round() as i32..(hi * ff).round() as i32 {
+                        p.fput(fx, (f64::from(k) + 0.5) / ff, fz, fm::CONC);
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// T3: a canal's walls (works of man): along each side of every run, concrete `wall_m` thick from the voxel ground
 /// of its bed up to `bank_h_m` over its water, the face toward the water straight; none where a road crosses it. Each
 /// side of a run is one structure, so a blown stretch falls as a wall does.
@@ -1196,7 +1257,7 @@ pub fn city_grid(p: &mut Plot, ns: i32) -> u32 {
     let (sxs, szs) = (bx + 2 + sw, bz + 2 + sw);
     let ox = 6 + (p.r() * 6.0).floor() as i32;
     let oz = 6 + (p.r() * 6.0).floor() as i32;
-    let district = |x: i32, z: i32| fbm(f64::from(x) / 60.0, f64::from(z) / 60.0, ns + 91, 2) > 0.36;
+    let district = |x: i32, z: i32| super::relief::city_district(x, z, ns);
     let mut lots = Vec::new();
     let mut kz = 0;
     while oz + kz * szs + bz < n - 6 {
@@ -1434,6 +1495,8 @@ pub struct Scatter<'s> {
     /// km-3: how many times the JS's map the map's area is (at least 1): the layout's villages, farmsteads and huts
     /// come that many times over.
     pub area_k: f64,
+    /// T6: the layout's farmsteads, villages and huts on a map the JS's size, each times the map type's `houses_k`.
+    pub houses: [f64; 3],
     /// The biome's hut is adobe (the desert's) rather than a tin shack.
     pub adobe: bool,
     /// The map's noise seed.
@@ -1495,30 +1558,21 @@ fn garden(p: &mut Plot) -> bool {
 /// (js/biomes.js `buildLayout` and js/world.js `wgScatter`, without what needs the roads).
 pub fn build_layout(p: &mut Plot, sc: Scatter) -> Made {
     let mut made = Made::default();
-    let times = |n: i32| (f64::from(n) * sc.area_k).round() as i32;
-    let tried = match sc.layout {
-        "rural" => times(6),
-        "villages" => times(5),
-        "city" => 0,
-        _ => times(4),
-    };
-    match sc.layout {
-        "rural" => {
-            for _ in 0..times(6) {
-                made.places += u32::from(farmstead(p));
-            }
+    let times = |n: f64| (n * sc.area_k).round() as i32;
+    // T6 (director, 6 December 2026): how many of each the data give, by layout and map type
+    let [farms, villages, huts] = sc.houses;
+    let tried = if sc.layout == "city" { 0 } else { times(farms + villages + huts) };
+    if sc.layout == "city" {
+        made.places += city_grid(p, sc.ns);
+    } else {
+        for _ in 0..times(villages) {
+            made.places += u32::from(village(p));
         }
-        "villages" => {
-            for _ in 0..times(3) {
-                made.places += u32::from(village(p));
-            }
-            for _ in 0..times(2) {
-                made.places += u32::from(farmstead(p));
-            }
+        for _ in 0..times(farms) {
+            made.places += u32::from(farmstead(p));
         }
-        "city" => made.places += city_grid(p, sc.ns),
-        _ => {
-            for _ in 0..times(4) {
+        {
+            for _ in 0..times(huts) {
                 let a = p.find_area(6, 6, Find { score: Score::Hut, ..Default::default() });
                 let face = [p.r() - 0.5, p.r() - 0.5];
                 let adobe = sc.adobe;

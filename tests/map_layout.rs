@@ -455,3 +455,24 @@ fn the_woods_keep_off_the_roads_doors_and_windows_and_every_ruin_has_its_event()
     }
     assert!(events.iter().all(|&n| n > 0), "every event among the sample's ruins: {events:?}");
 }
+
+#[test]
+fn a_city_on_hills_stands_on_level_districts_and_its_river_between_quays() {
+    // Arrange: a ruined city drawn with its river and its hills (T6, director 6 December 2026)
+    let cfg = cfg();
+    let pick = MapPick::from_ids(Some("forest"), Some("city"), Some("river,hills"), Some("open"), None).expect("pick");
+    // Act: the relief alone, then the whole map
+    let relief = rustline::world::relief::generate_with(&cfg.relief, 1017, &pick, &cfg.map);
+    let (_, land) = generate_map_with(&cfg, 1017, &pick).expect("the map generates");
+    // Assert: the relief leaves every district at one level (no slope, no rise), held for the quays ...
+    let [slope, rise, districts] = rustline::world::quality::city_flat(&relief);
+    assert!(districts >= 1.0, "the city has a district");
+    assert!(slope < 0.01 && rise < 0.01, "the districts' ground: slope {slope} %, rise {rise} m");
+    assert!(relief.quay.iter().any(|q| q.is_finite()), "the districts' level is kept for the quays");
+    // ... and where the river runs through it, the city keeps its level to the water's edge: a quay, no valley
+    assert!(!relief.river.is_empty(), "the sample has its river");
+    let n = relief.n;
+    let quay_edge = (n + 1..n * n - n - 1).filter(|&i| relief.quay[i].is_finite() && relief.hf[i] >= relief.quay[i] && [i - 1, i + 1, i - n, i + n].iter().any(|&j| relief.wriv[j] != 0)).count();
+    assert!(quay_edge > 20, "city cells at their level beside the river: {quay_edge}");
+    assert!(land.buildings.len() >= 30, "a city on level ground keeps its blocks: {}", land.buildings.len());
+}

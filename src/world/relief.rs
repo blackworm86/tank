@@ -163,6 +163,10 @@ pub struct Relief {
     pub frame: Frame,
     /// The canals (T3, a plain of canals): works of man, their walls built by the layout (`kit::canal_walls`).
     pub canals: Vec<Canal>,
+    /// T6 (director, 6 December 2026): a city's level over each cell its district holds in full (NaN elsewhere; empty
+    /// off a city): the river runs between quays there, its valley never cut into the city ([`city_flatten`]), and the
+    /// layout builds their walls (`kit::quay_walls`).
+    pub quay: Vec<f32>,
 }
 
 impl Relief {
@@ -585,6 +589,16 @@ fn build(base: &ReliefCfg, seed: u32, pick: Option<(&MapPick, &MapCfg)>) -> Reli
     let roll = if t3 { cfg.terrace_tread_roll_m } else { 0.0 };
     let terrace_th = if cfg.terrace_on { terraces(cfg, &frame, ns, &mut hf, &wt, &wall, roll, t3) } else { Vec::new() };
 
+    let mut quay = Vec::new();
+    // 6b. T6 (director, 6 December 2026): a city stands only on level ground; where the relief does not give it, its
+    // districts are flattened before the water, the places and the roads, each to one level, blended softly to the land
+    if t3
+        && let Some((_, m)) = pick
+        && spec.layout.as_ref().is_some_and(|l| l.id == "city")
+    {
+        quay = city_flatten(&mut hf, &wt, &wall, n, ns, m);
+    }
+
     // 7. the water (T1 phase 4, T3): on a game map the river is cut into the finished relief as a profile, the land
     // the lower of itself and the profile, so it runs in from one edge and out by another through walls and terraces
     if t3
@@ -598,6 +612,14 @@ fn build(base: &ReliefCfg, seed: u32, pick: Option<(&MapPick, &MapCfg)>) -> Reli
         Some((_, m)) if t3 && spec.kind.as_ref().is_some_and(|k| k.canals) => canals_t3(&mut hf, &mut wt, &mut wriv, &frame, &m.hydro, ns),
         _ => Vec::new(),
     };
+    // T6: in the city the river runs between quays: what its profile took from the city's level beside its water is
+    // given back, a wall's face down to it (`kit::quay_walls`)
+    for (i, &q) in quay.iter().enumerate() {
+        let dry = !(wt[i] >= 0.0 && wt[i] > hf[i]) && wriv[i] == 0;
+        if q.is_finite() && dry && hf[i] < q {
+            hf[i] = q;
+        }
+    }
     let ford_depth = pick.map_or(0.7, |(_, m)| m.hydro.river_ford_depth_m as f32);
     // 7b. the streams (map redesign, phase 1): where the rain runs off the land into the river, the lakes or off the
     // map; the river's fords and the streams' shallow stretches are the crossings
@@ -635,7 +657,94 @@ fn build(base: &ReliefCfg, seed: u32, pick: Option<(&MapPick, &MapCfg)>) -> Reli
 
 
     let mesa = if cfg.mesa { mesa } else { Vec::new() };
-    Relief { n, hf, wt, wriv, river, fords, streams, crossings, lakes, mesa, terrace_th, ns, wlake, wall, spec, frame, canals }
+    Relief { n, hf, wt, wriv, river, fords, streams, crossings, lakes, mesa, terrace_th, ns, wlake, wall, spec, frame, canals, quay }
+}
+
+/// The ruined city's districts (B1, js `cityGrid`): where its street grid is laid, the cells whose slow noise passes
+/// `CITY_DISTRICT`. Shared by the relief, which flattens them (T6), the city's grid and the quality report.
+#[must_use]
+pub fn city_district(x: i32, z: i32, ns: i32) -> bool {
+    fbm(f64::from(x) / 60.0, f64::from(z) / 60.0, ns + 91, 2) > CITY_DISTRICT
+}
+
+/// The district noise's threshold (js `cityGrid`'s 0.36).
+const CITY_DISTRICT: f64 = 0.36;
+
+/// T6 (director, 6 December 2026): the city's districts flattened, each connected district to one whole level (the
+/// median of the ground under it), in full up to `city_flat_pad_m` past the district (its blocks reach out of it)
+/// plus a wandering of up to `city_flat_wobble_m`, then given back to the land over `city_flat_blend_m`, so no step
+/// and no straight edge is left; the water and the shape's walls are left as they are. Returns each cell's level where
+/// it is held in full (NaN elsewhere), for the quays.
+fn city_flatten(hf: &mut [f32], wt: &[f32], wall: &[f32], n: usize, ns: i32, m: &MapCfg) -> Vec<f32> {
+    let core: Vec<bool> = (0..n * n).map(|i| city_district((i % n) as i32, (i / n) as i32, ns)).collect();
+    // the connected districts and the level of each
+    let mut label = vec![u32::MAX; n * n];
+    let mut levels = Vec::new();
+    for s in 0..n * n {
+        if !core[s] || label[s] != u32::MAX {
+            continue;
+        }
+        let id = levels.len() as u32;
+        let (mut stack, mut hs) = (vec![s], Vec::new());
+        label[s] = id;
+        while let Some(i) = stack.pop() {
+            hs.push(hf[i]);
+            let (x, z) = (i % n, i / n);
+            for (dx, dz) in [(-1i32, 0i32), (1, 0), (0, -1), (0, 1)] {
+                let (xx, zz) = (x as i32 + dx, z as i32 + dz);
+                if xx < 0 || zz < 0 || xx >= n as i32 || zz >= n as i32 {
+                    continue;
+                }
+                let j = xx as usize + n * zz as usize;
+                if core[j] && label[j] == u32::MAX {
+                    label[j] = id;
+                    stack.push(j);
+                }
+            }
+        }
+        hs.sort_by(f32::total_cmp);
+        levels.push(hs[hs.len() / 2].round());
+    }
+    let mut held = vec![f32::NAN; n * n];
+    if levels.is_empty() {
+        return held;
+    }
+    // how far each cell lies from the nearest district, and which (a two-pass chamfer distance)
+    let mut dist: Vec<f32> = core.iter().map(|&c| if c { 0.0 } else { f32::MAX }).collect();
+    let steps = [(-1i32, 0i32, 1.0f32), (0, -1, 1.0), (-1, -1, std::f32::consts::SQRT_2), (1, -1, std::f32::consts::SQRT_2)];
+    for pass in 0..2 {
+        let order: Box<dyn Iterator<Item = usize>> = if pass == 0 { Box::new(0..n * n) } else { Box::new((0..n * n).rev()) };
+        for i in order {
+            let (x, z) = ((i % n) as i32, (i / n) as i32);
+            for &(dx, dz, w) in &steps {
+                let (dx, dz) = if pass == 0 { (dx, dz) } else { (-dx, -dz) };
+                let (xx, zz) = (x + dx, z + dz);
+                if xx < 0 || zz < 0 || xx >= n as i32 || zz >= n as i32 {
+                    continue;
+                }
+                let j = xx as usize + n * zz as usize;
+                if dist[j] + w < dist[i] {
+                    dist[i] = dist[j] + w;
+                    label[i] = label[j];
+                }
+            }
+        }
+    }
+    let (pad, blend_m, wobble) = (m.city_flat_pad_m as f32, m.city_flat_blend_m.max(1.0) as f32, m.city_flat_wobble_m as f32);
+    for i in 0..n * n {
+        if label[i] == u32::MAX || wt[i] >= 0.0 {
+            continue;
+        }
+        let (x, z) = ((i % n) as f64, (i / n) as f64);
+        let e = (dist[i] - pad - wobble * vnoise(x / 9.0, z / 9.0, ns + 93) as f32).max(0.0);
+        let k = (1.0 - super::roads::blend(e / blend_m)) * (1.0 - wall[i]);
+        let g = levels[label[i] as usize];
+        hf[i] += (g - hf[i]) * k;
+        if k >= 1.0 {
+            held[i] = g;
+        }
+    }
+    held
 }
 
 /// T3 (phase 4): the river as a profile cut into the finished relief (Génevaux et al. 2013). Its surface falls along

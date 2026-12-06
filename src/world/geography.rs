@@ -103,6 +103,12 @@ pub struct LayoutDef {
     /// Its roads' class (design/bridge-rules.md P3): 0 a track, 1 a road, 2 a main road; a bridge's width and kind
     /// follow it.
     pub road_class: u32,
+    /// T6 (director, 6 December 2026): its farmsteads on a map the JS's size (more on a bigger one, by its area) ...
+    pub farms: f64,
+    /// ... its villages ...
+    pub villages: f64,
+    /// ... and its lone huts; each times its map type's `houses_k`.
+    pub huts: f64,
 }
 
 /// A map type (design/terrain-rules.md T2, terrain rules v3 phase 1): what kind of land and water a map is, chosen
@@ -132,6 +138,9 @@ pub struct MapTypeDef {
     pub mountain_k: f64,
     /// The low ground's rolling capped at this many metres (0: not capped).
     pub relief_max_m: f64,
+    /// T6 (director, 6 December 2026): its layout's farmsteads, villages and huts, times this (few, scattered houses
+    /// in the hills).
+    pub houses_k: f64,
     /// The geographies it fits; a pick naming none draws one of these.
     pub geos: Vec<String>,
     /// The map shapes it fits.
@@ -220,6 +229,12 @@ pub struct MapCfg {
     pub place_end_r_m: f64,
     /// T6: how much a place's score likes level ground.
     pub place_flat_k: f64,
+    /// T6 (director, 6 December 2026): a city district's level kept in full this far past it, metres ...
+    pub city_flat_pad_m: f64,
+    /// ... its edge wandering out up to this much more by a slow noise, metres ...
+    pub city_flat_wobble_m: f64,
+    /// ... then given back to the land over this, metres.
+    pub city_flat_blend_m: f64,
     /// config.js `river_chance`: the chance a map without the river geography has a river.
     pub river_chance: f64,
     /// The streams that drain the land (map redesign, phase 1).
@@ -816,7 +831,15 @@ pub(crate) mod tests {
             snow: false,
             adobe_hut: id == "desert",
         };
-        let l = |id: &str, forest_k, ruins_k, rocks_k| LayoutDef { id: id.into(), forest_k, ruins_k, rocks_k, road_class: 1 };
+        let l = |id: &str, forest_k, ruins_k, rocks_k| {
+            let (farms, villages, huts) = match id {
+                "rural" => (6.0, 0.0, 0.0),
+                "villages" => (2.0, 3.0, 0.0),
+                "wild" => (0.0, 0.0, 4.0),
+                _ => (0.0, 0.0, 0.0),
+            };
+            LayoutDef { id: id.into(), forest_k, ruins_k, rocks_k, road_class: 1, farms, villages, huts }
+        };
         MapCfg {
             wall_height_m: 14.0,
             valley_width: 0.24,
@@ -844,6 +867,9 @@ pub(crate) mod tests {
             place_base_m: 1.5,
             place_end_r_m: 32.0,
             place_flat_k: 1.0,
+            city_flat_pad_m: 12.0,
+            city_flat_wobble_m: 6.0,
+            city_flat_blend_m: 30.0,
             river_chance: 0.65,
             hydro: crate::world::hydro::HydroCfg {
                 stream_area_m2: 1800.0,
