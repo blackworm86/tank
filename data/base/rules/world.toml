@@ -10,7 +10,6 @@ map_size = 192  # voxels per side
 water_level = 4  # water surface height, voxels
 mountain_amount = 1  # how tall the ridges grow
 land_relief = 11  # iteration 148: the rolling of the low ground (m; was fixed at 11)
-road_camp_gap = 18  # iteration 148: the road passes this far off a camp's pad, under its eyes, never through it
 # iteration 149: the tactical map (js/systems/tacmap.js)
 tac_high_q = 0.75  # the dry land above this share of heights, standing over its round, is high ground
 tac_overlook_prom = 2.5  # how far an overlook stands over the land 24 m round it (m)
@@ -58,7 +57,24 @@ grass_tufts = 1.4  # dry grass tufts per grassy cell (looks only)
 stone_density = 0.04  # loose stones and boulders (looks only)
 terrain_smooth = 3  # blur passes over the hills: more = gentler ramps (cliffs stay)
 road_half_width = 3  # road is 2*this+1 voxels wide (map rule M4: 7 wide)
-road_shoulder = 6  # how far the 1-per-voxel ramp beside a road reaches
+# T4, the road network (design/terrain-rules.md, terrain rules v3 phase 6; src/world/roads.rs)
+road_grade_main = 0.08  # T4: the main road (the trunk) climbs at most 8 % along its axis ...
+road_grade_road = 0.1  # ... a secondary road (a branch to a camp or an outpost) 10 % ...
+road_grade_track = 0.15  # ... a track (every road of a wild map) 15 % ("to try")
+road_grade_hard = 0.35  # the search never takes ground steeper than this (smoothed over 5 m): past it the cut would be a trench
+road_node = 2  # metres between the search's nodes (16 directions from each)
+road_turn_k = 10  # the search's cost of a 45 degree turn (squared with the angle): roads bend, never zigzag
+road_slope_k = 2  # the cost of ground at the class's grade, a metre (squared with the grade)
+road_earth_k = 100  # the cost of each metre of height the axis must cut or fill past the class's grade
+road_near = 15  # T4: a new road keeps this far off the roads laid (no parallel roads) ...
+road_near_k = 2  # ... at this cost a metre at its nearest
+road_pad_clear = 5  # a road keeps this far off the pads of the places it does not serve (m)
+road_span_straight = 10  # T5: a crossing runs straight along its axis this far onto each bank (m) ...
+road_span_bank = 0.25  # ... over banks no steeper than this (stable banks) ...
+road_span_k = 4  # ... at this cost a metre over the water ...
+road_span_ford_k = 40  # ... and the trunk's crossing of a river pays this when no river ford lies bridge_ford_min..max off it
+road_feather_min = 2  # T4: a road's shoulder blends into the ground over 2 m ...
+road_feather_max = 4  # ... up to 4 m where the axis cuts or fills more
 camp_count = 5  # raider camps per run
 patrol_count = 8  # roaming raider patrols
 ruin_count = 10  # ruined buildings and walls

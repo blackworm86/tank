@@ -832,6 +832,95 @@ Il set T12 della fase 2c è in `production/qa/evidence/t12-fase2c-s{1,2,3}-*.png
 - **La piazzola della partenza di s2** è larga, con bordi dritti e una parete sul lato destro: è il **caso di prova
   fisso della fase 9**.
 
+## Regole del territorio v3, fase 6: la rete stradale (6 dicembre 2026)
+
+T4, fase 6: le strade sono un grafo connesso, posato con il profilo lungo l'asse e poi la sezione. Il direttore aveva
+bocciato due strade parallele a pochi metri, una delle quali entrava in acqua.
+
+Cosa cambia (`roads::lay`; i numeri sono in `world.toml`, chiavi `road_*`):
+- **Il grafo.** Il tronco va dalla partenza alla fortezza o all'uscita. È principale, o pista sulle mappe selvagge.
+  - I rami vanno agli altri luoghi, prima i più vicini al tronco. Ciascuno parte a 1-2,5 m dalla piazzola, in una
+    sola direzione, e finisce sul nodo più vicino di una strada già posata: lì nasce un incrocio.
+  - Non c'è più una strada propria per ogni ponte, né i quattro accessi alla piazzola: la piazzola resta alla fase 9.
+  - Un ramo non cerca una strada che non può raggiungere alla pendenza della sua classe.
+  - `road_camp_gap` è tolto: i rami entrano anche negli accampamenti.
+- **La ricerca (A\*)** usa nodi ogni `road_node` = 2 m su 16 direzioni.
+  - Nessuna svolta supera 50°, e ogni svolta costa `road_turn_k` × (gradi/45)².
+  - La pendenza del terreno costa fino a quella della classe: 8 % la principale, 10 % la secondaria, 15 % la pista.
+    Oltre costa terra spostata, e oltre `road_grade_hard` = 35 % non si passa.
+  - Un ramo paga la vicinanza a un'altra strada entro `road_near` = 15 m, così si unisce invece di correrle accanto.
+  - Le piazzole degli altri luoghi sono vietate, con `road_pad_clear` = 5 m di margine.
+- **L'acqua** si attraversa solo con un salto apposito, dove il fiume è adatto a un ponte:
+  - diritto, cioè gli attraversamenti a ±4 m e ±8 m hanno la stessa lunghezza e lo stesso centro;
+  - ad angolo retto ±22,5°, cioè non più lungo che a 45°;
+  - con rive stabili, cioè l'accesso entro `road_span_bank` e asciutto a lato.
+
+  Sul tronco, fuori dalla finestra dei guadi del fiume, il salto costa in più `road_span_ford_k`.
+- **Se il tronco non trova via** la fase fallisce: T11 lo conta. La ricerca si ripete allora senza limite di
+  pendenza e con il guado ovunque, perché la mappa resti giocabile.
+- **L'asse** è smussato (Chaikin) tra i punti fermi, con gli attraversamenti diritti, e diviso in stazioni ogni 1 m.
+- **Il profilo** sta a metà tra l'inviluppo alto e quello basso del terreno, alla pendenza della classe × 0,9. Lo
+  tengono le piazzole, il fondo dei guadi e, per un ramo, la quota della strada che incontra.
+  - Due punti fermi troppo distanti in quota si uniscono con la pendenza minima, distribuita uniforme. T11 lo conta.
+  - Accanto all'acqua la strada resta sopra il pelo dove la pendenza lo permette.
+- **La sezione** porta ogni cella della carreggiata al profilo. Le spalle si sfumano in 2-4 m
+  (`road_feather_min`/`max`), più larghe dove il salto è maggiore. Le piazzole tengono il loro terreno.
+- **Il vecchio taglio M4b è tolto.** Tagliava ogni gradino oltre 1 m entro 2 celle, e si propagava da una piazzola o
+  da una strada più bassa alla strada accanto, facendone una scala da 1 m ogni 2 celle. Era la causa dei tratti
+  ripidi di 1029, 1035 e 1049: ora i gradini lungo le strade sono quelli del profilo. Restano il pavimento dei guadi
+  e l'adattamento delle spalle.
+- **I ponti** stanno sui salti di fiume delle strade, il tronco per primo, nella finestra dei guadi.
+  - Prima di costruire, il fiume riprende il suo letto sotto l'impalcato.
+  - Dopo, la linea si riprofila con l'impalcato come punto fermo.
+- **Le celle in acqua** restano finché la fase 7 non fa gli attraversamenti.
+
+Nuove righe T11:
+- nodi di grado uno che non sono destinazioni;
+- tratti sopra la pendenza della loro classe;
+- coppie di strade parallele a meno di `parallel_m` = 15 m per più di `parallel_len_m` = 30 m, lontano dagli
+  incroci;
+- celle di strada in acqua senza ponte;
+- tronco fallito e rami scartati.
+
+T11 sui 50 semi, fase 2c → fase 6:
+
+| Verifica | Fase 2c | Fase 6 |
+|---|---|---|
+| strade che finiscono nel nulla / nodi di grado uno non destinazioni | 1,00 | 0 |
+| luoghi fuori dalla rete della partenza | 1,42 | 0,06 |
+| metri del tronco sopra la sua pendenza | 83,0 | 3,2 |
+| metri delle altre strade sopra la loro | 0 | 0,7 |
+| pendenza massima del tronco / delle altre | 0,45 / – | 0,09 / 0,09 |
+| tratti sopra la pendenza della loro classe (mappe) | – | 0,26 (10) |
+| coppie di strade parallele (mappe) | – | 0,06 (3) |
+| tronco fallito / rami scartati | – | 0,06 / 0,06 |
+| tronco in acqua senza ponte | 0,72 | 0,34 |
+| ponti / fuori dall'asse di una strada | 0,50 / 0,50 | 0,34 / 0 |
+| celle di strada sotto l'acqua / senza ponte | 77,7 / – | 65,9 / 28,2 |
+| conche chiuse non dichiarate | 4,4 | 4,2 |
+| tempo di generazione (ms) | 196 | 227 |
+
+Che cosa dicono:
+- **La rete è connessa.** Nessuna strada muore fuori da un luogo o dal bordo, e quasi ogni luogo è in rete. I 3
+  luoghi fuori (0,06) sono i rami scartati.
+- **Le pendenze** stanno nelle classi quasi ovunque. I tratti oltre sono:
+  - punti fermi in conflitto, distribuiti uniformi;
+  - il rumore della misura sulle celle da 1 m, perché un profilo al 14 % si legge fino al 17 %.
+
+  Il tratto più lungo sopra il 6 % cresce (28 → 44 m), perché ora le strade salgono alla pendenza della loro classe.
+- **I ponti** stanno tutti sull'asse di una strada. Sono meno di prima, perché la strada propria di ogni ponte non
+  c'è più, e il tronco passa a guado dove il fiume è nella finestra dei guadi.
+- **Le parallele rimaste** sono il tronco che torna su sé stesso in 3 mappe.
+
+Test riseminati: il test delle tinte di `map_layout` usa il seme 1956, perché al 1955 il villaggio ha due sole tinte.
+
+Il set T12 della fase 6 è in `production/qa/evidence/t12-fase6-s{1,2,3}-*.png`:
+- **s1:** il tronco passa il fiume su un ponte unico, diritto e ad angolo retto, senza strada parallela. La rampa a
+  zigzag è sostituita da un tornante largo sotto il villaggio.
+- **s2:** il ponte è sul tronco, in alto, ad angolo retto. A ovest due strade corrono a circa 25 m l'una
+  dall'altra, sopra la soglia di 15 m.
+- **s3:** il tronco gira largo sul pianoro e segue il pendio senza gradini.
+
 ## Dettaglio per seme (valori di partenza)
 
 | Seme | Mappa | Lato | Piedi | Scafo | Via m | Cop. via | Disg. | Strozz. m | Morto | Alti/vedono | Scafo nasc. | Accessi | Edifici | ms | Sospesi |

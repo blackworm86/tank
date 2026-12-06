@@ -6,8 +6,10 @@
 //! What is observed, by the rule:
 //! - **roads (T4, T5):** each stretch of road under water, and whether a bridge or a declared crossing stands on it
 //!   (the river's fords and the streams' shallow stretches, `Relief::crossings`) or only the road's own carved ford;
-//!   the trunk's stretches under water with no bridge (the main road always has one); the road ends that reach no
-//!   place, no junction and no edge; the places off the start's network; the metres steeper than their class;
+//!   the trunk's stretches under water with no bridge (the main road always has one); the road cells in water under no
+//!   deck; the nodes of degree one that are no destination (a road's end on no place, no junction, no edge); the places
+//!   off the start's network; the stretches and metres steeper than their road's class; the pairs of roads running
+//!   side by side (phase 6); the trunk that failed and the branches left out;
 //! - **bridges (T5, P4):** a bridge no through road carries, or carries off its axis, and the road ends that touch a
 //!   bridge or a ford from the side;
 //! - **banks (T3):** the natural cells beside the water steeper than the banks' roof;
@@ -44,8 +46,7 @@ pub struct Checks {
     pub wet_bare_at: Vec<[i32; 2]>,
     /// The trunk's stretches under water with no bridge (T5: the main road always has its bridge).
     pub trunk_unbridged: usize,
-    /// Road ends that reach no place, no other road, no bridge and no map edge, and the bridgeheads no road reaches
-    /// (T4: no stubs).
+    /// T4: the nodes of degree one that are no destination: a road's end on no place, no other road and no map edge.
     pub dead_ends: usize,
     /// Where they are.
     pub dead_end_at: Vec<[i32; 2]>,
@@ -54,10 +55,23 @@ pub struct Checks {
     /// ... of them with no road of the start's network within their pad and `reach_m` (T4: the stops beside the camps
     /// become ways into them).
     pub dests_off: usize,
-    /// Metres of the trunk steeper than `grade_trunk`, measured over `grade_base_m`.
+    /// Metres of the trunk steeper than its class's grade, measured over `grade_base_m`.
     pub steep_trunk_m: f32,
-    /// Metres of the other roads steeper than `grade_branch`.
+    /// Metres of the other roads steeper than their class's grade.
     pub steep_branch_m: f32,
+    /// T4: the stretches of road steeper than their class's grade.
+    pub steep_runs: usize,
+    /// T4: the pairs of roads closer than `parallel_m` for more than `parallel_len_m` (a road with itself where it
+    /// comes back, `parallel_len_m` off their junction), and where each starts.
+    pub parallel_pairs: usize,
+    /// See `parallel_pairs`.
+    pub parallel_at: Vec<[i32; 2]>,
+    /// T4: the road cells under water and under no bridge's deck (until phase 7 lays the crossings).
+    pub road_wet_cells: usize,
+    /// T4: the trunk found no way within the rules and was laid unbounded: the phase failed.
+    pub trunk_failed: u32,
+    /// T4: the branches that found no way, left out whole.
+    pub branches_failed: u32,
     /// The steepest grade on the trunk and on the other roads.
     pub grade_max: [f32; 2],
     /// The longest run steeper than `grade_short`, metres (T4: short).
@@ -116,13 +130,16 @@ pub struct Checks {
 impl Checks {
     /// Whether each check observed anything on this map, in the order of [`FLAGS`].
     #[must_use]
-    pub fn flags(&self) -> [bool; 8] {
+    pub fn flags(&self) -> [bool; 11] {
         [
             self.wet_bare > 0,
             self.trunk_unbridged > 0,
+            self.road_wet_cells > 0,
             self.dead_ends > 0,
             self.dests_off > 0,
-            self.steep_trunk_m + self.steep_branch_m > 0.0,
+            self.steep_runs > 0,
+            self.parallel_pairs > 0,
+            self.trunk_failed > 0,
             self.bridges_off_axis > 0,
             self.bridge_side_ends > 0,
             self.pits > 0,
@@ -131,12 +148,15 @@ impl Checks {
 }
 
 /// The names of [`Checks::flags`], in order.
-pub const FLAGS: [&str; 8] = [
+pub const FLAGS: [&str; 11] = [
     "strada in acqua senza ponte né guado dichiarato",
     "tronco in acqua senza ponte",
-    "strada che finisce nel nulla",
+    "celle di strada in acqua",
+    "nodo di grado uno che non è una destinazione",
     "luogo fuori dalla rete",
-    "strada sopra la pendenza della classe",
+    "tratto sopra la pendenza della sua classe",
+    "coppia di strade parallele",
+    "tronco fallito",
     "ponte fuori dall'asse di una strada",
     "strada laterale che tocca un ponte",
     "conca chiusa non dichiarata",
@@ -441,8 +461,7 @@ pub fn run(land: &MapLand, q: &QualityCfg) -> Checks {
     };
     let on_bridge = |p: [f32; 2]| land.bridges.iter().any(|b| to_segment(p, b.a, b.b) <= b.half_w + 1.0);
     let mask = &land.roads.mask;
-    // each bridge with its approaches (B8 v2: a ramp straight on along the axis, road under it, then the roads back to
-    // the chain): its two heads are where the road on its axis ends, at most `APPROACH_MAX` metres past the deck
+    // each bridge's two heads: where the road on its axis leaves it, at most `APPROACH_MAX` metres past the deck
     const APPROACH_MAX: f32 = 60.0;
     let heads: Vec<[[f32; 2]; 2]> = land
         .bridges
@@ -466,25 +485,30 @@ pub fn run(land: &MapLand, q: &QualityCfg) -> Checks {
             [walk(b.a, -1.0), walk(b.b, 1.0)]
         })
         .collect();
-    // a road of one cell is none: a bridge's road back to the chain that found the bridge's own ramp nearest
-    let trunk: Vec<&Vec<[i32; 2]>> = land.roads.paths.iter().filter(|p| p.len() >= 2).collect();
-    let branch: Vec<&Vec<[i32; 2]>> = land.roads.branches.iter().filter(|p| p.len() >= 2).collect();
+    // the network's roads (T4), the trunk first; a road of one cell is none
+    let lines: Vec<&super::roads::Line> = land.roads.lines.iter().filter(|l| l.pts.len() >= 2).collect();
+    let cells: Vec<Vec<[i32; 2]>> = lines.iter().map(|l| l.cells()).collect();
     let mut on_trunk = vec![false; n * n];
-    for p in &trunk {
-        for &cc in p.iter() {
-            if inside(cc) {
-                on_trunk[idx(cc)] = true;
+    for (l, w) in lines.iter().zip(&cells) {
+        if l.trunk {
+            for &cc in w {
+                if inside(cc) {
+                    on_trunk[idx(cc)] = true;
+                }
             }
         }
     }
+    c.trunk_failed = land.roads.stats.trunk_failed;
+    c.branches_failed = land.roads.stats.branches_failed;
     let fords: Vec<[f32; 2]> = l.crossings.iter().filter(|x| !x.bridge).map(|x| x.at).collect();
     // roads under water (T5)
     if mask.len() == n * n {
         let road_wet: Vec<bool> = (0..n * n).map(|i| mask[i] != 0 && wet(i)).collect();
+        let at = |i: usize| [(i % n) as f32 + 0.5, (i / n) as f32 + 0.5];
+        c.road_wet_cells = (0..n * n).filter(|&i| road_wet[i] && !on_bridge(at(i))).count();
         let (_, stretches) = components(n, &road_wet);
         for s in &stretches {
             c.wet_stretches += 1;
-            let at = |i: usize| [(i % n) as f32 + 0.5, (i / n) as f32 + 0.5];
             let bridged = s.iter().any(|&i| on_bridge(at(i)));
             let near = s.iter().any(|&i| fords.iter().any(|f| dist2(*f, at(i)) <= q.axis_m * q.axis_m));
             if bridged {
@@ -501,28 +525,19 @@ pub fn run(land: &MapLand, q: &QualityCfg) -> Checks {
             }
         }
     }
-    // the road ends (T4): each must reach a place, another road, a bridge or the map's edge
+    // the nodes of degree one (T4): each road's end on a place, another road or the map's edge
     let sites: Vec<([f32; 2], f32, SiteKind)> = land.sites.iter().map(|s| ([s.x as f32 + 0.5, s.z as f32 + 0.5], s.pad_r() as f32, s.kind)).collect();
-    let ways: Vec<&Vec<[i32; 2]>> = trunk.iter().chain(branch.iter()).copied().collect();
+    let ways: Vec<&Vec<[i32; 2]>> = cells.iter().collect();
     let touch2 = 2.5f32 * 2.5;
-    for (k, w) in ways.iter().enumerate() {
-        for e in [w[0], w[w.len() - 1]] {
-            let p = centre(e);
-            let at_place = sites.iter().any(|s| dist2(s.0, p) <= (s.1 + q.reach_m).powi(2));
+    for (k, l) in lines.iter().enumerate() {
+        for p in [l.pts[0], l.pts[l.pts.len() - 1]] {
+            let at_place = sites.iter().any(|s| (s.0[0] - p[0]).abs() <= s.1 + 0.5 + q.reach_m && (s.0[1] - p[1]).abs() <= s.1 + 0.5 + q.reach_m);
+            let e = [p[0].floor() as i32, p[1].floor() as i32];
             let at_edge = e[0] < 3 || e[1] < 3 || e[0] >= ni - 3 || e[1] >= ni - 3;
-            let at_road = ways.iter().enumerate().any(|(j, o)| j != k && o.iter().any(|cc| dist2(centre(*cc), p) <= touch2));
-            let at_bridge = land.bridges.iter().zip(&heads).any(|(b, h)| to_segment(p, h[0], h[1]) <= b.half_w + 2.5);
-            if !(at_place || at_edge || at_road || at_bridge) {
+            let at_road = lines.iter().enumerate().any(|(j, o)| j != k && o.pts.iter().any(|cc| dist2(*cc, p) <= touch2));
+            if !(at_place || at_edge || at_road) {
                 c.dead_ends += 1;
                 c.dead_end_at.push(e);
-            }
-        }
-    }
-    for (b, hh) in land.bridges.iter().zip(&heads) {
-        for h in *hh {
-            if !ways.iter().any(|w| w.iter().any(|cc| dist2(centre(*cc), h) <= (b.half_w + 3.0).powi(2))) {
-                c.dead_ends += 1;
-                c.dead_end_at.push([h[0] as i32, h[1] as i32]);
             }
         }
     }
@@ -553,13 +568,14 @@ pub fn run(land: &MapLand, q: &QualityCfg) -> Checks {
             }
         }
     }
-    // the grades (T4), along each road's cells over `grade_base_m`; a stretch over a bridge's deck is the deck's
+    // the grades (T4), along each road's cells over `grade_base_m`, each road against its class's; a stretch over a
+    // bridge's deck is the deck's
     let mut grades = |w: &[[i32; 2]], limit: f32, slot: usize| -> f32 {
         let mut cum = vec![0.0f32; w.len()];
         for j in 1..w.len() {
             cum[j] = cum[j - 1] + dist2(centre(w[j]), centre(w[j - 1])).sqrt();
         }
-        let (mut over, mut run, mut j2) = (0.0, 0.0, 0);
+        let (mut over, mut run, mut j2, mut steep) = (0.0, 0.0, 0, false);
         for j in 0..w.len() {
             while j2 < w.len() && cum[j2] - cum[j] < q.grade_base_m {
                 j2 += 1;
@@ -570,12 +586,19 @@ pub fn run(land: &MapLand, q: &QualityCfg) -> Checks {
             let step = if j + 1 < w.len() { cum[j + 1] - cum[j] } else { 0.0 };
             if w[j..=j2].iter().any(|cc| !inside(*cc) || on_bridge(centre(*cc))) {
                 run = 0.0;
+                steep = false;
                 continue;
             }
             let g = (l.hf[idx(w[j2])] - l.hf[idx(w[j])]).abs() / (cum[j2] - cum[j]).max(1e-3);
             c.grade_max[slot] = c.grade_max[slot].max(g);
-            if g > limit {
+            if g > limit + 1e-3 {
                 over += step;
+                if !steep {
+                    c.steep_runs += 1;
+                }
+                steep = true;
+            } else {
+                steep = false;
             }
             if g > q.grade_short {
                 run += step;
@@ -587,8 +610,42 @@ pub fn run(land: &MapLand, q: &QualityCfg) -> Checks {
         over
     };
     // + 0.0: an empty sum of floats is -0.0
-    c.steep_trunk_m = trunk.iter().map(|w| grades(w, q.grade_trunk, 0)).sum::<f32>() + 0.0;
-    c.steep_branch_m = branch.iter().map(|w| grades(w, q.grade_branch, 1)).sum::<f32>() + 0.0;
+    c.steep_trunk_m = lines.iter().zip(&cells).filter(|(l, _)| l.trunk).map(|(l, w)| grades(w, l.grade, 0)).sum::<f32>() + 0.0;
+    c.steep_branch_m = lines.iter().zip(&cells).filter(|(l, _)| !l.trunk).map(|(l, w)| grades(w, l.grade, 1)).sum::<f32>() + 0.0;
+    // the parallel roads (T4): two roads, or one with itself where it comes back, closer than `parallel_m` for more
+    // than `parallel_len_m`, past `parallel_len_m` of their junction
+    let (pm2, pl) = (q.parallel_m * q.parallel_m, q.parallel_len_m);
+    for a in 0..lines.len() {
+        for b in a..lines.len() {
+            let (la, lb) = (lines[a], lines[b]);
+            let mut joins: Vec<[f32; 2]> = Vec::new();
+            for (x, y) in [(la, lb), (lb, la)] {
+                if let Some((h, k)) = x.join
+                    && std::ptr::eq(&land.roads.lines[h], y)
+                {
+                    joins.push(y.pts[k]);
+                }
+            }
+            let mut run = 0.0;
+            for (i, p) in la.pts.iter().enumerate() {
+                if joins.iter().any(|e| dist2(*e, *p) <= pl * pl) {
+                    run = 0.0;
+                    continue;
+                }
+                let close = lb.pts.iter().enumerate().any(|(j, o)| (a != b || i.abs_diff(j) as f32 > 3.0 * q.parallel_m) && dist2(*o, *p) <= pm2);
+                if !close {
+                    run = 0.0;
+                    continue;
+                }
+                run += 1.0;
+                if run > pl {
+                    c.parallel_pairs += 1;
+                    c.parallel_at.push([p[0] as i32, p[1] as i32]);
+                    break;
+                }
+            }
+        }
+    }
     // the bridges (T5, P4): carried by a through road on its axis, and no road end beside it
     for (b, hh) in land.bridges.iter().zip(&heads) {
         let ax = [b.b[0] - b.a[0], b.b[1] - b.a[1]];

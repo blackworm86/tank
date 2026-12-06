@@ -92,12 +92,12 @@ pub struct QualityCfg {
     pub touch_m: f32,
     /// The roads' grades are measured over this many metres of road.
     pub grade_base_m: f32,
-    /// The steepest the trunk (the main road) climbs (T4, to try).
-    pub grade_trunk: f32,
-    /// The steepest the other roads climb (T4, the secondary roads', to try).
-    pub grade_branch: f32,
     /// Above this the stretches are to be short (T4).
     pub grade_short: f32,
+    /// T4: two roads closer than this, metres ...
+    pub parallel_m: f32,
+    /// ... for longer than this are a parallel pair.
+    pub parallel_len_m: f32,
     /// A bank: the natural dry cells this near the declared water, metres ...
     pub bank_m: f32,
     /// ... and their steepest grade (T3, 10-20 % to try).
@@ -1117,9 +1117,14 @@ pub fn report(qs: &[Quality]) -> String {
     row("T5", "... con il solo guado scavato dalla strada", &|q| q.checks.wet_bare as f64);
     row("T5", "celle di quei tratti", &|q| q.checks.wet_bare_cells as f64);
     row("T5", "tratti del tronco in acqua senza ponte", &|q| q.checks.trunk_unbridged as f64);
-    row("T4", "strade che finiscono nel nulla", &|q| q.checks.dead_ends as f64);
+    row("T4", "celle di strada in acqua (senza ponte)", &|q| q.checks.road_wet_cells as f64);
+    row("T4", "nodi di grado uno che non sono destinazioni", &|q| q.checks.dead_ends as f64);
     row("T4", "luoghi da raggiungere", &|q| q.checks.dests as f64);
     row("T4", "... fuori dalla rete della partenza", &|q| q.checks.dests_off as f64);
+    row("T4", "tratti sopra la pendenza della loro classe", &|q| q.checks.steep_runs as f64);
+    row("T4", "coppie di strade parallele (meno di 15 m per più di 30 m)", &|q| q.checks.parallel_pairs as f64);
+    row("T4", "tronco fallito (fase fallita)", &|q| f64::from(q.checks.trunk_failed));
+    row("T4", "rami scartati (nessuna via)", &|q| f64::from(q.checks.branches_failed));
     row("T4", "metri del tronco sopra la sua pendenza", &|q| f64::from(q.checks.steep_trunk_m));
     row("T4", "metri delle altre strade sopra la loro", &|q| f64::from(q.checks.steep_branch_m));
     row("T4", "pendenza massima del tronco", &|q| f64::from(q.checks.grade_max[0]));
@@ -1206,8 +1211,8 @@ pub fn report(qs: &[Quality]) -> String {
         let _ = writeln!(o, "| {b} | {} | {mean:.2} | {lo:.2} | {hi:.2} |", of.len());
     }
     let _ = writeln!(o, "\n**T11 per mappa** (dove: la prima cella di ogni osservazione, x,z in metri)\n");
-    let _ = writeln!(o, "| Seme | Mappa | Tipo, acqua | In acqua nudi | Tronco senza ponte | Monconi | Luoghi fuori | Ripido tronco/altre m | Ponti fuori asse | Laterali ai ponti | Rive ripide | Conche | Dove |");
-    let _ = writeln!(o, "|---|---|---|---|---|---|---|---|---|---|---|---|---|");
+    let _ = writeln!(o, "| Seme | Mappa | Tipo, acqua | In acqua nudi | Tronco senza ponte | Celle in acqua | Grado uno | Luoghi fuori | Ripido tratti, tronco/altre m | Parallele | Ponti fuori asse | Laterali ai ponti | Rive ripide | Conche | Dove |");
+    let _ = writeln!(o, "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
     for q in qs {
         let c = &q.checks;
         let at = |v: &[[i32; 2]]| v.iter().take(4).map(|p| format!("{},{}", p[0], p[1])).collect::<Vec<_>>().join(" ");
@@ -1216,25 +1221,31 @@ pub fn report(qs: &[Quality]) -> String {
             dove.push(format!("acqua {}", at(&c.wet_bare_at)));
         }
         if !c.dead_end_at.is_empty() {
-            dove.push(format!("monconi {}", at(&c.dead_end_at)));
+            dove.push(format!("grado uno {}", at(&c.dead_end_at)));
+        }
+        if !c.parallel_at.is_empty() {
+            dove.push(format!("parallele {}", at(&c.parallel_at)));
         }
         if !c.pit_at.is_empty() {
             dove.push(format!("conche {}", at(&c.pit_at)));
         }
         let _ = writeln!(
             o,
-            "| {} | {} | {}, {} | {} | {} | {} | {}/{} | {:.0}/{:.0} | {}/{} | {} | {:.2} | {} | {} |",
+            "| {} | {} | {}, {} | {} | {} | {} | {} | {}/{} | {}, {:.0}/{:.0} | {} | {}/{} | {} | {:.2} | {} | {} |",
             q.seed,
             q.spec,
             c.kind,
             c.water,
             c.wet_bare,
             c.trunk_unbridged,
+            c.road_wet_cells,
             c.dead_ends,
             c.dests_off,
             c.dests,
+            c.steep_runs,
             c.steep_trunk_m,
             c.steep_branch_m,
+            c.parallel_pairs,
             c.bridges_off_axis,
             c.bridges,
             c.bridge_side_ends,

@@ -1651,7 +1651,7 @@ pub fn road_poles(p: &mut Plot, path: &[[i32; 2]]) -> u32 {
     if path.len() < 30 || p.cfg.pole_gap <= 0.0 {
         return 0;
     }
-    let off = p.cfg.road_half_width + p.cfg.road_shoulder + 2.0;
+    let off = p.cfg.road_half_width + p.cfg.road_feather_max + 2.0;
     let gap = (p.cfg.pole_gap.round() as usize).max(1);
     let sd = if p.r() < 0.5 { -1.0 } else { 1.0 };
     let mut n = 0;

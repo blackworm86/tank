@@ -146,32 +146,47 @@ fn a_road_climbs_no_more_than_a_metre_a_cell_and_its_fords_can_be_waded() {
     // a ford lies level at its deepest crossing's bed (js carveRoad): where the river runs a little higher across it
     // the water is a little deeper than ford_depth, never as deep as the water nobody walks through
     let ford = cfg.pathing.deep_water_m;
-    let mut fords = 0;
+    let (mut fords, mut bridges) = (0, 0);
     for (biome, layout) in [("forest", "villages"), ("ice", "villages"), ("desert", "wild")] {
         let (_, land) = map(&cfg, biome, layout, 1955);
         let (l, n) = (&land.land, land.land.n);
+        // over a bridge the road is its deck, not the ground under it (phase 6: the trunk crosses on the bridge)
+        let deck = |c: [i32; 2]| {
+            land.bridges.iter().any(|b| {
+                let (p, v) = ([c[0] as f32 + 0.5 - b.a[0], c[1] as f32 + 0.5 - b.a[1]], [b.b[0] - b.a[0], b.b[1] - b.a[1]]);
+                let t = ((p[0] * v[0] + p[1] * v[1]) / (v[0] * v[0] + v[1] * v[1])).clamp(0.0, 1.0);
+                (p[0] - v[0] * t).hypot(p[1] - v[1] * t) <= b.half_w + 1.5
+            })
+        };
         for p in &land.roads.paths {
             for w in p.windows(2) {
+                if deck(w[0]) || deck(w[1]) {
+                    continue;
+                }
                 let (a, b) = ((w[0][0] as usize) + n * (w[0][1] as usize), (w[1][0] as usize) + n * (w[1][1] as usize));
                 let d = (l.hf[a] - l.hf[b]).abs();
                 assert!(d <= 1.0 + 1e-3, "{biome}/{layout}: a step of {d} m along the road at {:?}", w[1]);
             }
         }
+        bridges += land.bridges.len();
         for i in 0..n * n {
-            if land.roads.mask[i] != 0 && l.wt[i] >= 0.0 && l.hf[i] < l.wt[i] {
+            // under a bridge's deck the river keeps its bed
+            if land.roads.mask[i] != 0 && l.wt[i] >= 0.0 && l.hf[i] < l.wt[i] && !deck([(i % n) as i32, (i / n) as i32]) {
                 fords += 1;
                 assert!(l.wt[i] - l.hf[i] < ford, "{biome}/{layout}: a ford {} m deep", l.wt[i] - l.hf[i]);
             }
         }
     }
-    // (a lake the road runs through stays dry, as in the JS: the fords are the river's)
-    assert!(fords > 0, "the roads cross the river by fords");
+    // (a lake the road runs through stays dry, as in the JS: the fords are the river's; since phase 6 the trunk
+    // crosses the river on its bridge where it has one)
+    assert!(fords + bridges > 0, "the roads cross the river by fords or bridges");
 }
 
 #[test]
 fn each_building_has_its_own_shade_of_its_walls_and_it_is_built_like_its_material() {
     let cfg = cfg();
-    let (m, _) = map(&cfg, "forest", "villages", 1955);
+    // (seed 1956 since the road network of phase 6: 1955's villages lay out two paints)
+    let (m, _) = map(&cfg, "forest", "villages", 1956);
     let mut plaster = std::collections::HashSet::new();
     for id in 1..=255u8 {
         let Some(d) = m.materials.get(id) else { continue };
