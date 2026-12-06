@@ -7434,6 +7434,11 @@ desc = "iteration 136: towers on a city map at most (landmarks)"
 type = "int"
 min = 0
 max = 10
+
+["rules.world.cover_clusters"]
+type = "int"
+min = 0
+max = 40
 step = 1
 desc = "clusters of hedgehogs beside the roads a map"
 

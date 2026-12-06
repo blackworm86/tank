@@ -119,6 +119,7 @@ struct_settle = 0.3  # seconds between the chipped walls' updates (what falls, c
 industry_p = 0.6  # the chance a map holds an industrial zone (hangar, containers, steel water tower, walls, hedgehogs)
 pylon_gap = 30  # metres between the pylons of the power line across the map (0: none)
 trap_clusters = 2  # clusters of hedgehogs beside the roads a map
+cover_clusters = 8  # groups of cover in the open ground a map: low walls, sandbags, fences (2 to 4 pieces each)
 city_tower = 0.2  # the chance a wide city lot holds a tower of 8 to 15 storeys (40% of them shot to a skeleton)
 statics_span = 1  # how far each material may reach out from what bears it (concrete 6 m, metal 4, wood 3, brick 1.5), times
 statics_load = 1  # the load a post or a wall carries before it is crushed, times

@@ -282,6 +282,8 @@ pub struct BuildCfg {
     pub road_calm_k: f64,
     /// 9d: clusters of hedgehogs beside the roads a map.
     pub trap_clusters: f64,
+    /// Groups of cover (low walls, sandbags, fences) in the open ground a map ([`super::kit::cover_clusters`]).
+    pub cover_clusters: f64,
     /// 9d (B7): a wooden power pole's height, metres, and the road cells between two poles (0: none).
     pub pole_h: f64,
     /// See `pole_h`.
@@ -652,6 +654,10 @@ pub struct Plot<'a> {
     pub last_lot: Option<super::lots::Rect>,
     /// T4 (road revision): the villages' lots, their square's and their houses'.
     pub village_lots: Vec<super::lots::Rect>,
+    /// The lone ruins' footprints (corner and far corner, metres): in the open, off the lots (js `scatterRuins`).
+    pub lone_ruins: Vec<super::lots::Rect>,
+    /// The groups of cover in the open ground, each its middle, metres ([`crate::world::kit::cover_clusters`]).
+    pub cover: Vec<[i32; 2]>,
     /// T4 (road revision): the villages' streets, each a rect of a lot strip from its first house to its last.
     pub village_streets: Vec<super::lots::Rect>,
     /// T8 (phase 9): the footprints levelled, with their cut and base.
@@ -698,6 +704,8 @@ impl<'a> Plot<'a> {
             block: None,
             last_lot: None,
             village_lots: Vec::new(),
+            lone_ruins: Vec::new(),
+            cover: Vec::new(),
             village_streets: Vec::new(),
             founds: Vec::new(),
             rng: LandRng::new(seed),

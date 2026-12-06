@@ -59,6 +59,10 @@ pub struct Plan {
     pub ruin_events: [u32; 4],
     /// T4 (road revision): the villages' lots, their streets round them.
     pub village_lots: Vec<super::lots::Rect>,
+    /// The lone ruins' footprints (corner and far corner, metres): in the open, off the lots (js `scatterRuins`).
+    pub lone_ruins: Vec<super::lots::Rect>,
+    /// The groups of cover in the open ground, each its middle, metres ([`crate::world::kit::cover_clusters`]).
+    pub cover: Vec<[i32; 2]>,
 }
 
 /// Places the sites and flattens their pads (js `wgSites`; T6 and T8 by `m`'s `place_*`): before the hollows fill. `camps` the campaign sector's
@@ -169,7 +173,7 @@ pub fn plan(land: &mut Relief, b: &BuildCfg, seed: u32, sites_in: Vec<Site>, roa
             E::Neglect => 3,
         }] += 1;
     }
-    Plan { sites: p.sites, buildings: p.buildings, made, structs: p.structs, marks: p.marks, road: p.road, trees, props: p.props, wires: p.wires, first_wall, wrecks: p.wrecks, bridges, unbridged, lots: p.lots, founds: p.founds, hollows, ruin_events, village_lots: p.village_lots }
+    Plan { sites: p.sites, buildings: p.buildings, made, structs: p.structs, marks: p.marks, road: p.road, trees, props: p.props, wires: p.wires, first_wall, wrecks: p.wrecks, bridges, unbridged, lots: p.lots, founds: p.founds, hollows, ruin_events, village_lots: p.village_lots, lone_ruins: p.lone_ruins, cover: p.cover }
 }
 
 /// T8 (phase 9): a hollow shallower than this (m) is no hollow: a voxel's rounding, not a pool.

@@ -531,6 +531,84 @@ pub fn camp_shot(
     }
 }
 
+/// The proof of the cover in the open ground (`RUSTLINE_COVER_SHOT=<file.png>`, with `RUSTLINE_NO_TITLE=1`): 5 s into
+/// the field the tank is set 12 m short of the group of cover nearest it, the camera over the group; on the console how
+/// many groups and lone ruins the map holds and how many cells round the group give a man cover, a screenshot, the game
+/// shuts. The save is not touched.
+#[allow(clippy::too_many_arguments)]
+pub fn cover_shot(
+    mut commands: Commands,
+    run: Res<CampaignRun>,
+    real: Res<Time<Real>>,
+    land: Option<Res<crate::world::MapLand>>,
+    inf: Option<Res<crate::systems::infantry::Infantry>>,
+    cfg: Res<crate::config::GameConfig>,
+    mut tanks: Query<(&mut crate::systems::tank::Tank, &mut crate::systems::TankPrev)>,
+    mut cams: Query<&mut crate::presentation::camera::RtsCamera>,
+    ui: Option<ResMut<crate::presentation::interface::UiState>>,
+    mut st: Local<(u8, f32, Vec2)>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+    let Some(path) = std::env::var_os("RUSTLINE_COVER_SHOT") else { return };
+    let (Some(land), Some(inf)) = (land, inf) else { return };
+    let now = real.elapsed_secs();
+    let Ok((mut t, mut prev)) = tanks.single_mut() else { return };
+    match st.0 {
+        0 if run.screen == ScreenMode::Shut => *st = (1, now, Vec2::ZERO),
+        1 if now - st.1 > 5.0 => {
+            let Some(g) = land.cover.iter().map(|c| Vec2::new(c[0] as f32 + 0.5, c[1] as f32 + 0.5)).min_by(|a, b| a.distance(t.pos).total_cmp(&b.distance(t.pos))) else {
+                println!("rustline ripari: nessun gruppo sulla mappa");
+                exit.write(AppExit::Success);
+                st.0 = 9;
+                return;
+            };
+            let to = (t.pos - g).normalize_or(Vec2::X);
+            t.pos = g + to * 12.0;
+            t.heading = (-to.x).atan2(-to.y);
+            t.speed = 0.0;
+            prev.0 = t.clone();
+            let nav = &inf.nav;
+            let mut cells = 0;
+            for dz in -6..=6 {
+                for dx in -6..=6 {
+                    let p = g + Vec2::new(dx as f32, dz as f32);
+                    if nav.cover_from(p, t.pos, &cfg.pathing) > 0 {
+                        cells += 1;
+                    }
+                }
+            }
+            println!(
+                "rustline ripari: {} gruppi di ripari, {} rovine isolate; il gruppo a {:.0} {:.0}: {cells} celle entro 6 m al riparo dal carro",
+                land.cover.len(),
+                land.lone_ruins.len(),
+                g.x,
+                g.y
+            );
+            *st = (2, now, g);
+        }
+        2 if now - st.1 > 3.0 => {
+            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(std::path::PathBuf::from(path)));
+            st.0 = 3;
+            st.1 = now;
+        }
+        3 if now - st.1 > 2.0 => {
+            exit.write(AppExit::Success);
+            st.0 = 4;
+        }
+        _ => {}
+    }
+    if st.0 >= 2 && st.0 < 9 {
+        for mut cam in &mut cams {
+            cam.focus = st.2;
+            cam.dist = 30.0;
+        }
+        if let Some(mut ui) = ui {
+            ui.help = false;
+        }
+    }
+}
+
 /// Draws the title again when it changed (`drawTitle`).
 pub fn draw_title(mut commands: Commands, mut run: ResMut<CampaignRun>, roots: Query<Entity, With<TitleScreen>>, windows: Query<&Window, With<PrimaryWindow>>) {
     let open = run.screen == ScreenMode::Title;

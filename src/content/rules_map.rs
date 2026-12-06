@@ -392,6 +392,7 @@ pub const LINKS: &[(&str, Src)] = &[
     ("build.road_calm_k", Rule("world.road_calm_k")),
     ("build.tree_scatter", Rule("world.tree_scatter")),
     ("build.trap_clusters", Rule("world.trap_clusters")),
+    ("build.cover_clusters", Rule("world.cover_clusters")),
     ("build.pole_h", Rule("world.pole_h")),
     ("build.pole_gap", Rule("world.pole_gap")),
     // [fx]: the bloom, the tracers and the lights of blasts and fires (visual parity V4, js/post.js, js/view.js,

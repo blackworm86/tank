@@ -530,7 +530,8 @@ pub fn plot_fence(p: &mut Plot, x0: i32, z0: i32, len: i32, ax: bool, wall: bool
                 panel(st, ax, xf, zf, 0.0, gf, 1.0, top, 0.25, 0.75, if m == fm::BRICK { fm::RUBB } else { fm::RUBC });
                 continue;
             }
-            let top = if h < 0.22 { gf + 0.75 } else { gf + 1.25 };
+            // broken down to a metre at the least, still cover for a man crouched (`cover_min_m`)
+            let top = if h < 0.22 { gf + 1.0 } else { gf + 1.25 };
             panel(st, ax, xf, zf, 0.0, gf, 1.0, top - 0.25, 0.25, 0.75, m);
             panel(st, ax, xf, zf, 0.0, top - 0.25, 1.0, top, 0.25, 0.75, fm::CONC);
         } else {
@@ -1748,6 +1749,8 @@ pub struct Made {
     pub stations: u32,
     /// Hedgehogs beside the roads (9d).
     pub traps: u32,
+    /// Groups of cover in the open (`cover_clusters`).
+    pub cover: u32,
     /// Power poles along the roads (9d, B7).
     pub poles: u32,
     /// The settlement of the faction holding the sector (js `sites.settle`).
@@ -1832,15 +1835,16 @@ pub fn build_layout(p: &mut Plot, sc: Scatter) -> Made {
         made.stations += u32::from(p.on_area(a, 9, 10, petrol_station));
     }
     for _ in 0..sc.ruins {
-        // phase 8 (T7): a ruin is a catalogue piece and takes its own lot in a built zone (its house is up to 7 m and its
-        // structure a metre more); in the city, a free spot
-        let spot = if p.lots.is_some() {
-            p.find_area(9, 9, Find { flat: 2, margin: 1, road: 2, ..Default::default() }).map(|a| (a.x + 1, a.z + 1, p.area_g(a.x, a.z, 9, 9)))
-        } else {
-            (0..8).find_map(|_| free_spot(p, 18.0, 2))
-        };
+        // a lone ruin stands anywhere off the roads, 18 m from the sites, in the open as on the lots (js `scatterRuins`;
+        // production/stato-gioco-2026-12-06.md, problem 3: on the lots alone the open ground had no cover)
+        // its footprint (up to 7 m, its structure a metre more) within the foundations' limits
+        let spot = (0..12).find_map(|_| {
+            let (x, z, _) = free_spot(p, 18.0, 2)?;
+            p.area_ok(x, z, 8, 8, 0, 2, 2).then(|| (x, z, p.area_g(x, z, 8, 8)))
+        });
         if let Some((x, z, h)) = spot {
             build_ruin(p, x, z, h);
+            p.lone_ruins.push([x, z, x + 8, z + 8]);
             made.ruins += 1;
         }
     }
@@ -1851,6 +1855,7 @@ pub fn build_layout(p: &mut Plot, sc: Scatter) -> Made {
     p.feather_strips();
     made.pylons = power_line(p);
     made.traps = trap_clusters(p);
+    made.cover = cover_clusters(p);
     if matches!(sc.layout, "rural" | "villages") {
         for path in sc.road_paths {
             made.poles += road_poles(p, path);
@@ -1992,6 +1997,46 @@ fn trap_spot(p: &Plot, x: i32, z: i32) -> bool {
         }
     }
     true
+}
+
+/// `cover_clusters` groups of cover in the open ground, off the roads and 16 m from the sites, each of two to four
+/// pieces within 8 m: a stretch of low wall (1.25 m, broken no lower than a metre), a line of sandbags a metre high or
+/// a stretch of fence (production/stato-gioco-2026-12-06.md, problem 3: the open ground had nowhere to take cover; the
+/// wrecks are the sector's own count). Returns how many groups stand.
+pub fn cover_clusters(p: &mut Plot) -> u32 {
+    let mut n = 0;
+    for _ in 0..p.cfg.cover_clusters.round() as i32 {
+        let Some((x, z, _)) = free_spot(p, 16.0, 2) else { continue };
+        let pieces = 2 + (p.r() * 3.0).floor() as i32;
+        for _ in 0..pieces {
+            let (ox, oz) = ((p.r() * 4.0).floor() as i32, (p.r() * 4.0).floor() as i32);
+            let (px, pz, ax) = (x + ox, z + oz, p.r() < 0.5);
+            let len = 3 + i32::from(p.r() < 0.5);
+            let k = p.r();
+            if k < 0.35 {
+                plot_fence(p, px, pz, len, ax, true, (0, 0));
+            } else if k < 0.65 {
+                for s in 0..len {
+                    let (cx, cz) = if ax { (px + s, pz) } else { (px, pz + s) };
+                    if !p.in_map(cx, cz) {
+                        continue;
+                    }
+                    let i = p.idx(cx, cz);
+                    let g = p.col_top(cx, cz);
+                    if p.road[i] != 0 || p.bld[i] || p.stand[i] || p.sown[i] != 0 || p.wet(i, g, 0.5) {
+                        continue;
+                    }
+                    p.put(cx, g, cz, fm::BAG);
+                }
+            } else {
+                plot_fence(p, px, pz, len + 1, ax, false, (0, 0));
+            }
+        }
+        p.keep_area(x - 1, z - 1, 10, 10, 0);
+        p.cover.push([x + 3, z + 3]);
+        n += 1;
+    }
+    n
 }
 
 /// 9d: `trap_clusters` clusters of three to five hedgehogs a few metres off the roads (js `trapClusters`).
