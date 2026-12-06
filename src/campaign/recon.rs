@@ -261,19 +261,12 @@ fn flush(b: &mut Battle, lines: Vec<(String, String)>) {
     }
 }
 
-/// On the ground: a ring over each marked enemy (gold a contact, red a call for fire, pulsing), a blue one on each
-/// squad on recon's point ahead.
-pub fn draw(recon: Res<Recon>, map: Option<Res<VoxelMap>>, inf: Option<Res<Infantry>>, battle: Option<Res<Battle>>, mut gizmos: Gizmos) {
-    let (Some(map), Some(inf), Some(b)) = (map, inf, battle) else { return };
-    let flat = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
-    for k in &recon.marks {
-        let Some(x) = inf.squads.get(k.foe.0).and_then(|q| q.soldiers.get(k.foe.1)) else { continue };
-        let (col, r) = if k.fire { (Color::srgb(1.0, 0.42, 0.29), 2.0 + (b.t * 8.0).sin() * 0.5) } else { (Color::srgb(1.0, 0.83, 0.42), 2.0) };
-        gizmos.circle(Isometry3d::new(Vec3::new(x.pos.x, x.y + 0.2, x.pos.y), flat), r, col);
-    }
-    for o in recon.on.iter().flatten() {
-        let Some(p) = o.ahead.filter(|_| !o.halt) else { continue };
-        gizmos.circle(Isometry3d::new(Vec3::new(p.x, ground_y(&map, p) + 0.3, p.y), flat), 3.0, Color::srgba(0.62, 0.85, 1.0, 0.6));
+/// On the minimap: a red ring, pulsing, on each enemy a squad called fire on (js/systems/recon.js `callFireMinimap`).
+pub fn draw(recon: Res<Recon>, inf: Option<Res<Infantry>>, battle: Option<Res<Battle>>, marks: Option<ResMut<crate::presentation::minimap::MiniMarks>>) {
+    let (Some(inf), Some(b), Some(mut marks)) = (inf, battle, marks) else { return };
+    for k in recon.marks.iter().filter(|k| k.fire) {
+        let Some(x) = inf.squads.get(k.foe.0).and_then(|q| q.soldiers.get(k.foe.1)).filter(|x| x.alive()) else { continue };
+        marks.next.push(crate::presentation::minimap::MiniMark::Ring { at: x.pos, r: 5.0 + (b.t * 8.0).sin() * 1.5, col: Color::srgb(1.0, 0.42, 0.29) });
     }
 }
 

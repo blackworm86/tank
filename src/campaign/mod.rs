@@ -350,6 +350,17 @@ pub fn relaunch(exit: &mut MessageWriter<AppExit>) {
     }
 }
 
+/// Out to the title (js `goTitle`): the game started again in a new process on its title, the run saved as it is (it
+/// takes up again from the entry of the sector, or from the campaign's map).
+pub fn relaunch_title(exit: &mut MessageWriter<AppExit>) {
+    match std::env::current_exe().and_then(|exe| std::process::Command::new(exe).args(std::env::args_os().skip(1)).env_remove("RUSTLINE_NO_TITLE").spawn()) {
+        Ok(_) => {
+            exit.write(AppExit::Success);
+        }
+        Err(e) => eprintln!("rustline campagna: il titolo non parte, {e}"),
+    }
+}
+
 /// The land of sector `n` as the world builds it (`startNode` hands the sector's biome, layout, geographies, shape and
 /// size to `newMap`).
 pub fn sector_pick(camp: &Camp, n: usize) -> Result<MapPick, String> {
@@ -417,6 +428,7 @@ impl Plugin for CampaignPlugin {
         app.add_systems(Update, sector::auto_escort.after(sector::step).run_if(resource_exists::<CampaignRun>));
         app.add_systems(Update, play_sounds.after(watch_mission).run_if(resource_exists::<CampaignRun>));
         app.add_systems(PreUpdate, title::state_shot.after(bevy::input::InputSystems).run_if(resource_exists::<CampaignRun>));
+        app.add_systems(Update, title::play_shot.run_if(resource_exists::<CampaignRun>));
         app.init_resource::<screen::Hover>().init_resource::<economy::Scrap>().init_resource::<squads::SquadLink>().init_resource::<field::Hits>().init_resource::<Welcome>().init_resource::<sector::SectorPlay>().init_resource::<encounters::Encounters>().init_resource::<trails::SideTrail>().init_resource::<intel::Intel>().init_resource::<recon::Recon>().init_resource::<CampaignSfx>().add_systems(
             Update,
             (title::title_input, title::draw_title, title::title_shot, apply_carry, restore_tank, squads::place_squads, sector_welcome, sector::setup, sector::step, sector::draw, pay_kills, horde_clock, watch_mission, screen::screen_input, field::shop_input, enter_sector, screen::draw_screen, screen::sector_line, screen::auto_run)

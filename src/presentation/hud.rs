@@ -1028,19 +1028,24 @@ pub fn draw_cards_and_log(
     let lines: &[&str] = if cmd {
         &cmd_lines
     } else {
+        // js/hud.js drawHUD's lines (the workshop opens at the sector's exit, F3 is a development key: neither here)
         &[
             "WASD: guida   Bloc Maiusc: passo fanteria / massima",
             "Mouse: punta   Click: cannone   Destro: coassiale",
             "Maiusc tenuto + click: segna bersagli (destro toglie)",
-            "Tab: proiettile",
+            "Tab: proiettile   1-6: sistemi attivi",
+            "X: cambia postura (tutte le squadre)",
+            "F tenuto: radio, ordini senza fermarsi (F + 1-9 squadra)",
+            "V tenuto + ordine: al mio via, V da solo: via",
             "Spazio: modo comando (pausa, ordini)",
-            "F tenuto: radio (ordini guidando, tempo rallentato)",
             "Q/E: ruota camera   Rotella: zoom   K: carro",
-            "G: mappa del settore   O: officina   F3: IA dei predoni",
+            "G: mappa del settore, poi della regione   P o Esc: pausa",
         ]
     };
     if !ui.help {
-        p.text("F1 comandi · F2 sviluppo", w - 16.0, h - 14.0, 11.0, rgba(201, 183, 154, 0.75), Align::Right);
+        // the way to the keys, where the eye finds it (production/stato-gioco-2026-12-06.md problem 6)
+        p.rrect(w - 214.0, h - 38.0, 200.0, 26.0, 5.0, Some(rgba(24, 18, 14, 0.82)), Some(hc::EDGE));
+        p.text("F1: comandi   P: pausa", w - 114.0, h - 25.0, 14.0, hc::TEXT, Align::Center);
     } else {
         // the measure runs a little short of the drawn line: a tenth more, so the longest line stays in the panel
         let pw = lines.iter().map(|l| Paint::measure(l, 13.0, false) * 1.1 + 20.0).fold(286.0, f32::max);

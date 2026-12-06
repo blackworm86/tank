@@ -36,6 +36,8 @@ pub enum Screen {
     Workshop,
     /// The sector from above (iteration 161); the game waits.
     SectorMap,
+    /// P or Esc (index.html scene `pause`): the game stops, P or Esc goes on, Q goes out to the title.
+    Pause,
 }
 
 /// What the screens remember between frames (the JS's `state.shopTab`, `state.tsPick`, `state.shopMsg`,
@@ -269,9 +271,11 @@ impl Plugin for InterfacePlugin {
             .add_systems(Update, (setup_loadout, apply_loadout).chain())
             .add_systems(Update, (update_fog, hide_unseen_raiders.after(squad_view::draw_soldiers)).run_if(resource_exists::<Infantry>))
             .init_state::<GameState>()
-            .add_systems(PreUpdate, sync_game_state)
-            .add_systems(Update, (screen_keys.run_if(crate::core::field_keys), hud::watch_events, super::minimap::auto_bigmap.before(screen_keys)))
+            .add_systems(PreUpdate, (sync_game_state, minimap::clear_marks))
+            .init_resource::<minimap::MiniMarks>()
+            .add_systems(Update, (screen_keys.run_if(crate::core::field_keys).before(squad_view::squad_input), hud::watch_events, super::minimap::auto_bigmap.before(screen_keys)))
             .add_systems(Last, drive_hud_run)
+            .add_systems(Update, open_help_first)
             .add_systems(Update, super::reticle::hide_pointer)
             .init_resource::<super::reticle::ScriptCursor>()
             .add_systems(Last, super::reticle::drive_sight_run)
@@ -282,9 +286,9 @@ impl Plugin for InterfacePlugin {
                 Update,
                 (
                     paint::begin_paint,
-                    hud::draw_world_marks.pipe(report),
-                    super::aids::draw_site_markers,
-                    super::aids::draw_order_fans,
+                    hud::draw_world_marks.pipe(report).run_if(crate::core::field_keys),
+                    super::aids::draw_site_markers.run_if(crate::core::field_keys),
+                    super::aids::draw_order_fans.run_if(crate::core::field_keys),
                     hud::draw_panels.pipe(report),
                     minimap::draw_minimap_hud.pipe(report),
                     hud::draw_cards_and_log.pipe(report),
@@ -295,6 +299,7 @@ impl Plugin for InterfacePlugin {
                     minimap::draw_sector_map.pipe(report),
                     tankscreen::draw_tank_screen.pipe(report),
                     workshop::draw_workshop.pipe(report),
+                    draw_pause,
                     draw_error_line,
                     paint::flush_paint,
                 )
@@ -549,8 +554,12 @@ pub fn screen_keys(
     mut overlay: Query<(&mut Node, &mut Visibility), With<super::OverlayText>>,
     mut campaign: Option<ResMut<crate::campaign::CampaignRun>>,
     (inf, view): (Option<Res<crate::systems::infantry::Infantry>>, Option<Res<super::squad_view::CommandView>>),
+    (menu, enc): (Option<Res<super::ordermenu::OrderMenu>>, Option<Res<crate::campaign::encounters::Encounters>>),
 ) {
     use crate::campaign::ScreenMode;
+    // Esc is the pause's only when nothing else on the field takes it (index.html: not with the order menu open): the
+    // order menu, a special armed, the window of the people met
+    let esc_free = menu.as_ref().is_none_or(|m| m.open.is_none()) && view.as_ref().is_none_or(|v| v.armed.is_none()) && enc.as_ref().is_none_or(|e| e.open.is_none());
     // G is "Seguimi" while the letters give orders (squad_view.rs `orders_keys`), the maps otherwise
     let ordering = super::squad_view::letters_order(super::aids::orders_on(&vt), inf.as_deref(), view.as_deref());
     // The development overlay sits on the right under the minimap and its exit line, clear of the squads' cards and
@@ -600,9 +609,18 @@ pub fn screen_keys(
                 open(Screen::SectorMap, &mut screen, &mut ui, &mut vt);
             } else if keys.just_pressed(KeyCode::KeyO) {
                 open(Screen::Workshop, &mut screen, &mut ui, &mut vt);
+            } else if !ended && (keys.just_pressed(KeyCode::KeyP) || (keys.just_pressed(KeyCode::Escape) && esc_free)) {
+                open(Screen::Pause, &mut screen, &mut ui, &mut vt);
             }
         }
         Screen::Play => {}
+        Screen::Pause => {
+            if keys.any_just_pressed([KeyCode::KeyP, KeyCode::Escape]) {
+                close(&mut screen, &mut ui, &mut vt, ended);
+            } else if !vt.is_paused() {
+                vt.pause();
+            }
+        }
         Screen::Tank | Screen::SectorMap => {
             let again = match *screen {
                 Screen::Tank => KeyCode::KeyK,
@@ -658,7 +676,7 @@ pub fn game_state_of(campaign: Option<crate::campaign::ScreenMode>, screen: Scre
     match (campaign, screen) {
         (Some(M::Title), _) => GameState::Title,
         (Some(M::Travel), _) => GameState::Travel,
-        (Some(M::View), _) | (_, Screen::Tank | Screen::SectorMap) => GameState::Pause,
+        (Some(M::View), _) | (_, Screen::Tank | Screen::SectorMap | Screen::Pause) => GameState::Pause,
         (_, Screen::Workshop) => GameState::Workshop,
         _ => GameState::Play,
     }
@@ -675,6 +693,7 @@ pub fn sync_game_state(
     state: Res<State<GameState>>,
     mut next: ResMut<NextState<GameState>>,
     mut vt: ResMut<Time<Virtual>>,
+    mut gizmos: ResMut<GizmoConfigStore>,
 ) {
     let now = game_state_of(campaign.map(|r| r.screen), *screen);
     let was = *state.get();
@@ -687,6 +706,44 @@ pub fn sync_game_state(
     }
     if now != was {
         next.set(now);
+    }
+    // nothing of the field's marks on the title or the campaign's map (the field behind is not the game's there)
+    let marks = !matches!(now, GameState::Title | GameState::Travel);
+    let (gc, _) = gizmos.config_mut::<DefaultGizmoConfigGroup>();
+    if gc.enabled != marks {
+        gc.enabled = marks;
+    }
+}
+
+/// The keys' panel (F1) opens by itself on the first sector of a run, so the player meets the keys at once; F1 shuts
+/// it. Once a process.
+pub fn open_help_first(campaign: Option<Res<crate::campaign::CampaignRun>>, mission: Option<Res<Mission>>, mut ui: ResMut<UiState>, mut done: Local<bool>) {
+    if *done || mission.is_none() {
+        return;
+    }
+    *done = true;
+    if campaign.is_some_and(|r| r.save.camp.sector <= 1) {
+        ui.help = true;
+    }
+}
+
+/// The pause (index.html scene `pause`): the field dimmed under "Pausa", P or Esc to go on, and in a campaign the way
+/// out to the title (Q or the button), the run taken up again from the entry of the sector.
+pub fn draw_pause(mut p: ResMut<Paint>, screen: Res<Screen>, keys: Res<ButtonInput<KeyCode>>, campaign: Option<Res<crate::campaign::CampaignRun>>, mut exit: MessageWriter<AppExit>) {
+    use super::paint::{Align, ButtonOpts, hc, hex, rgba};
+    if *screen != Screen::Pause {
+        return;
+    }
+    let (w, h) = (p.w, p.h);
+    p.fill_rect(0.0, 0.0, w, h, rgba(14, 10, 8, 0.55));
+    p.text("Pausa", w / 2.0, h / 2.0 - 40.0, 52.0, hex("#fff2d8"), Align::Center);
+    p.text("P o Esc per riprendere", w / 2.0, h / 2.0 + 10.0, 20.0, hex("#e8dcc8"), Align::Center);
+    if let Some(run) = campaign.filter(|r| r.auto.is_none()) {
+        let out = p.button(w / 2.0 - 170.0, h / 2.0 + 40.0, 340.0, 42.0, "Salva ed esci al menu  (Q)", ButtonOpts::size(15.0));
+        p.text(format!("La run riprenderà dall'ingresso del settore {}/8.", run.save.camp.sector), w / 2.0, h / 2.0 + 102.0, 14.0, hc::DIM, Align::Center);
+        if out || keys.just_pressed(KeyCode::KeyQ) {
+            crate::campaign::relaunch_title(&mut exit);
+        }
     }
 }
 

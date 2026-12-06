@@ -350,7 +350,7 @@ fn draw_pick(p: &mut Paint, c: &mut PanelCtx, hot: &mut Option<String>, cc: (f32
     p.rrect(cx, cy, cw, main_b - cy, 6.0, Some(rgba(20, 14, 10, 0.92)), Some(hex("#8a6a40")));
     let wpn = c.ui.pick == Some(Pick::Weapon);
     p.text(if wpn { "Scegli l'arma principale" } else { "Sistemi avanzati: magazzino e vendita" }, cx + 14.0, cy + 16.0, 16.0, hex("#ffd9a0"), Align::Left);
-    if p.button(cx + cw - 104.0, cy + 6.0, 96.0, 22.0, "Indietro", ButtonOpts::size(13.0)) {
+    if p.button(cx + cw - 128.0, cy + 6.0, 120.0, 22.0, "Indietro  (Esc)", ButtonOpts::size(13.0)) {
         c.ui.pick = None;
         return;
     }

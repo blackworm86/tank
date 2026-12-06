@@ -39,7 +39,7 @@ use crate::{
         ai::{BandState, Contact},
         combat::Battle,
         gunnery::Gun,
-        infantry::{Infantry, Side, ground_y},
+        infantry::{Infantry, Side},
         loadout::{Catalog as LCatalog, Loadout, STD_IDS},
         mission::{Mission, Outcome},
         tank::Tank,
@@ -692,33 +692,20 @@ fn choice(p: &mut ChildSpawnerCommands, hits: &mut Vec<(Rect, usize)>, x: f32, y
     }
 }
 
-/// The people and the jobs' places on the ground: a ring and a post where people stand (the settlement's in its
-/// faction's colour, red when hostile), a gold ring on a job's place, the camps in red once they are known.
-pub fn draw(run: Res<CampaignRun>, enc: Res<Encounters>, play: Res<SectorPlay>, map: Option<Res<VoxelMap>>, mut gizmos: Gizmos) {
-    let Some(map) = map else { return };
-    let flat = |p: Vec2| Isometry3d::new(Vec3::new(p.x, ground_y(&map, p) + 0.3, p.y), Quat::from_rotation_x(std::f32::consts::FRAC_PI_2));
-    for p in enc.npcs.iter().filter(|p| !p.spent) {
-        let col = match &p.fac {
-            Some(_) if p.hostile => hex("#ff7a6a", 1.0),
-            Some(f) => run.cat.colours.get(&format!("faction.{f}")).map_or(hex("#cfd8e0", 1.0), |c| hex(c, 1.0)),
-            None => hex("#cfd8e0", 1.0),
-        };
-        let col = if p.done { col.with_alpha(0.35) } else { col };
-        gizmos.circle(flat(p.at), 2.5, col);
-        let g = ground_y(&map, p.at);
-        for k in 0..p.n.min(4) {
-            let o = p.at + Vec2::new(k as f32 * 0.9 - 1.2, 0.0);
-            gizmos.line(Vec3::new(o.x, g, o.y), Vec3::new(o.x, g + 1.8, o.y), col);
-        }
+/// The people and the jobs' places on the minimap, as the JS had them there and not on the ground (js/campaign.js
+/// `minimapMarks`): a green dot where people were seen, a gold ring on a job's place, the camps in red once known.
+pub fn draw(enc: Res<Encounters>, play: Res<SectorPlay>, marks: Option<ResMut<crate::presentation::minimap::MiniMarks>>) {
+    use crate::presentation::minimap::MiniMark;
+    let Some(mut marks) = marks else { return };
+    for p in enc.npcs.iter().filter(|p| p.seen && !p.done) {
+        marks.next.push(MiniMark::Dot { at: p.at, r: 2.6, col: hex("#b9f59a", 1.0) });
     }
-    for j in enc.jobs.iter().filter(|j| !j.done) {
-        if let Some(s) = j.site {
-            gizmos.circle(flat(s), 9.0, hex(GOLD, 1.0));
-        }
+    for s in enc.jobs.iter().filter(|j| !j.done).filter_map(|j| j.site) {
+        marks.next.push(MiniMark::Ring { at: s, r: 9.0, col: hex(GOLD, 1.0) });
     }
     if enc.camps_known {
         for c in play.camps.iter().filter(|c| c.how.is_none()) {
-            gizmos.circle(flat(c.at), 11.0, hex("#ff5a40", 1.0));
+            marks.next.push(MiniMark::Ring { at: c.at, r: 11.0, col: hex("#ff5a40", 1.0) });
         }
     }
 }

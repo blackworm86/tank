@@ -37,7 +37,7 @@ use crate::{
     systems::{
         combat::Battle,
         gunnery::Gun,
-        infantry::{Infantry, ground_y},
+        infantry::Infantry,
         loadout::{Catalog as LCatalog, Loadout},
         mission::{Mission, Outcome},
         tank::Tank,
@@ -346,13 +346,12 @@ pub fn trail_line(st: &SideTrail, cat: &Catalog, tank: Vec2) -> Option<String> {
     Some(format!("Pista {}/{n}: {}{d}", s.step + 1, s.text))
 }
 
-/// The trail's mark on the ground: a gold ring and a post on its spot.
-pub fn draw(st: Res<SideTrail>, map: Option<Res<VoxelMap>>, mut gizmos: Gizmos) {
-    let (Some(map), Some(s)) = (map, st.side.as_ref()) else { return };
-    let Some(p) = s.target.filter(|_| !s.done) else { return };
-    let g = ground_y(&map, p);
-    gizmos.circle(Isometry3d::new(Vec3::new(p.x, g + 0.3, p.y), Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)), 8.0, hex(GOLD, 1.0));
-    gizmos.line(Vec3::new(p.x, g, p.y), Vec3::new(p.x, g + 6.0, p.y), hex(GOLD, 1.0));
+/// The trail's spot on the minimap, a gold ring (js/content/base/missions.js `minimapMarks`).
+pub fn draw(st: Res<SideTrail>, marks: Option<ResMut<crate::presentation::minimap::MiniMarks>>) {
+    let (Some(mut marks), Some(s)) = (marks, st.side.as_ref()) else { return };
+    if let Some(p) = s.target.filter(|_| !s.done) {
+        marks.next.push(crate::presentation::minimap::MiniMark::Ring { at: p, r: 8.0, col: hex(GOLD, 1.0) });
+    }
 }
 
 #[cfg(test)]

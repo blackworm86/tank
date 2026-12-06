@@ -132,9 +132,10 @@ pub fn draw_ai(
     let (Some(b), Some(inf)) = (battle, inf) else { return };
     let Ok(cam) = cams.single() else { return };
     let (right, up) = (cam.right().as_vec3(), cam.up().as_vec3());
-    // Over every man under fire, ours and theirs (§9): his meter, yellow suppressed, red pinned.
+    // With F3 (the JS drew them only in its debug view): over every man under fire, ours and theirs (§9), his meter,
+    // yellow suppressed, red pinned.
     let sc = &cfg.ai.sup;
-    for m in inf.squads.iter().flat_map(|q| q.soldiers.iter()).filter(|m| m.alive() && m.sup > 1.0) {
+    for m in inf.squads.iter().flat_map(|q| q.soldiers.iter()).filter(|m| debug.0 && m.alive() && m.sup > 1.0) {
         let a = Vec3::new(m.pos.x, m.y + cfg.ai_view.bar_y_m, m.pos.y) - right * cfg.ai_view.bar_m * 0.5;
         let col = match sc.level(m.sup) {
             crate::systems::ai::SupLevel::Pinned => Color::srgb(1.0, 0.2, 0.15),

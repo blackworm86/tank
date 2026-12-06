@@ -39,6 +39,44 @@ use crate::{
 };
 
 /// The minimap's images: the map and the fog, and when each was last made.
+/// A mark the campaign puts on the minimap, in world metres (js/campaign.js `minimapMarks`, js/systems/intel.js
+/// `intelMinimap`, js/systems/recon.js `callFireMinimap`, the trail of js/content/base/missions.js): what the JS showed
+/// there and not on the ground.
+#[derive(Clone, Debug)]
+pub enum MiniMark {
+    /// A ring of `r` metres.
+    Ring { at: Vec2, r: f32, col: Color },
+    /// A filled dot of `r` metres (at least a pixel and a half).
+    Dot { at: Vec2, r: f32, col: Color },
+    /// A square flag in a dark frame, 4 m a half side (a camp found).
+    Flag { at: Vec2, col: Color },
+    /// A letter, upright (the "?" of what was heard, of a cache near).
+    Tag { at: Vec2, text: &'static str, col: Color },
+    /// An overlook: a small triangle.
+    Tri { at: Vec2, col: Color },
+    /// A cache found: a small diamond.
+    Diamond { at: Vec2, col: Color },
+    /// A mine seen: a small cross.
+    Cross { at: Vec2, col: Color },
+}
+
+/// The minimap's marks: the campaign's systems fill `next` during a frame, and at the start of the next frame they
+/// become `shown`, the ones the maps draw (a frame late, so no system has to run before the maps).
+#[derive(Resource, Default)]
+pub struct MiniMarks {
+    /// Filled this frame.
+    pub next: Vec<MiniMark>,
+    /// Drawn this frame (last frame's).
+    pub shown: Vec<MiniMark>,
+}
+
+/// The frame's start: last frame's marks are shown, the new ones begin empty.
+pub fn clear_marks(mut marks: ResMut<MiniMarks>) {
+    let m = &mut *marks;
+    std::mem::swap(&mut m.next, &mut m.shown);
+    m.next.clear();
+}
+
 #[derive(Resource, Default)]
 pub struct MinimapImages {
     /// The map, a pixel a metre.
@@ -214,6 +252,46 @@ pub struct MiniView<'a> {
     pub blip_age: f32,
     /// See `blips`.
     pub radar: f32,
+    /// The campaign's marks.
+    pub marks: &'a [MiniMark],
+}
+
+/// One campaign mark on the minimap, `k` pixels a metre.
+fn draw_mark(p: &mut Paint, m: &MiniMark, to_mini: &dyn Fn(Vec2) -> Vec2, k: f32) {
+    const S: f32 = 4.5; // the symbols' half size, pixels (the JS's 13 px letters)
+    match *m {
+        MiniMark::Ring { at, r, col } => {
+            let q = to_mini(at);
+            p.circle(q.x, q.y, r * k, None, Some((col, 2.0)));
+        }
+        MiniMark::Dot { at, r, col } => {
+            let q = to_mini(at);
+            p.circle(q.x, q.y, (r * k).max(1.5), Some(col), None);
+        }
+        MiniMark::Flag { at, col } => {
+            let (q, s2) = (to_mini(at), 4.0 * k);
+            p.fill_rect(q.x - s2 - 1.0, q.y - s2 - 1.0, s2 * 2.0 + 2.0, s2 * 2.0 + 2.0, hex("#1d1b1a"));
+            p.fill_rect(q.x - s2, q.y - s2, s2 * 2.0, s2 * 2.0, col);
+        }
+        MiniMark::Tag { at, text, col } => {
+            let q = to_mini(at);
+            p.text_b(text, q.x, q.y, 13.0, col, Align::Center);
+        }
+        MiniMark::Tri { at, col } => {
+            let q = to_mini(at);
+            p.triangle(q + Vec2::new(0.0, -S), q + Vec2::new(S, S * 0.8), q + Vec2::new(-S, S * 0.8), col);
+        }
+        MiniMark::Diamond { at, col } => {
+            let q = to_mini(at);
+            p.triangle(q + Vec2::new(0.0, -S), q + Vec2::new(S * 0.8, 0.0), q + Vec2::new(-S * 0.8, 0.0), col);
+            p.triangle(q + Vec2::new(0.0, S), q + Vec2::new(S * 0.8, 0.0), q + Vec2::new(-S * 0.8, 0.0), col);
+        }
+        MiniMark::Cross { at, col } => {
+            let q = to_mini(at);
+            p.line(q.x - S, q.y - S, q.x + S, q.y + S, col, 2.0);
+            p.line(q.x - S, q.y + S, q.x + S, q.y - S, col, 2.0);
+        }
+    }
 }
 
 /// What a map of side `n` shows in a window of `span` metres (js `drawMinimap` shows the whole: `n * 1.05`): the whole
@@ -269,6 +347,10 @@ pub fn draw_minimap(p: &mut Paint, v: &MiniView, x0: f32, y0: f32, sz: f32) {
         let q = to_mini(m.exit);
         p.stroke_rect(q.x - 7.0 * k, q.y - 7.0 * k, 14.0 * k, 14.0 * k, hc::GOLD, 2.4);
         p.fill_rect(q.x - 3.0 * k, q.y - 3.0 * k, 6.0 * k, 6.0 * k, hc::GOLD);
+    }
+    // The campaign's marks (the people, the jobs, the camps, what intel found, the trail, the calls for fire).
+    for m in v.marks {
+        draw_mark(p, m, &to_mini, k);
     }
     // The radio ring, dashed.
     if let Some(t) = v.tank {
@@ -413,6 +495,7 @@ fn gather<'a>(
         blips: Vec::new(),
         blip_age: 0.0,
         radar: 0.0,
+        marks: &[],
     }
 }
 
@@ -430,7 +513,7 @@ pub fn draw_minimap_hud(
     tanks: Query<&Tank>,
     cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
     mut seen: Local<Vec<Vec<bool>>>,
-    (play, radar, start): (Option<Res<crate::campaign::sector::SectorPlay>>, Option<Res<crate::systems::active::Passives>>, Option<Res<crate::systems::StartPos>>),
+    (play, radar, start, marks): (Option<Res<crate::campaign::sector::SectorPlay>>, Option<Res<crate::systems::active::Passives>>, Option<Res<crate::systems::StartPos>>, Option<Res<MiniMarks>>),
     mut blasts: MessageReader<crate::systems::Blast>,
 ) -> Result<(), String> {
     let Some(map) = map else { return Ok(()) };
@@ -449,6 +532,9 @@ pub fn draw_minimap_hud(
     let mut v = gather(&cfg, content.as_deref(), cat.as_deref(), lo.as_deref(), &map, &mi, fog.as_deref(), inf.as_deref(), tank, mission.as_deref(), cam, &mut seen, cfg.hud.minimap_span_m, start.map(|s| s.0));
     if let Some(r) = radar.as_deref() {
         (v.blips, v.blip_age, v.radar) = (r.blips.clone(), r.age, r.radar);
+    }
+    if let Some(m) = marks.as_deref() {
+        v.marks = &m.shown;
     }
     let msz = 180.0;
     let w = paint.w;
@@ -493,7 +579,7 @@ pub fn draw_sector_map(
     cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
     mut seen: Local<Vec<Vec<bool>>>,
     (scroll, mut zoom): (Res<bevy::input::mouse::AccumulatedMouseScroll>, Local<Option<f32>>),
-    (campaign, start): (Option<Res<crate::campaign::CampaignRun>>, Option<Res<crate::systems::StartPos>>),
+    (campaign, start, marks): (Option<Res<crate::campaign::CampaignRun>>, Option<Res<crate::systems::StartPos>>, Option<Res<MiniMarks>>),
 ) -> Result<(), String> {
     if *screen != Screen::SectorMap {
         *zoom = None;
@@ -513,7 +599,10 @@ pub fn draw_sector_map(
     let span = zoom.get_or_insert(whole);
     *span = sector_zoom(*span, scroll.delta.y, cfg.hud.sector_zoom_min_m, whole);
     let span = *span;
-    let v = gather(&cfg, content.as_deref(), cat.as_deref(), lo.as_deref(), &map, &mi, fog.as_deref(), inf.as_deref(), tanks.single().ok(), mission.as_deref(), cam, &mut seen, span, start.map(|s| s.0));
+    let mut v = gather(&cfg, content.as_deref(), cat.as_deref(), lo.as_deref(), &map, &mi, fog.as_deref(), inf.as_deref(), tanks.single().ok(), mission.as_deref(), cam, &mut seen, span, start.map(|s| s.0));
+    if let Some(m) = marks.as_deref() {
+        v.marks = &m.shown;
+    }
     draw_minimap(&mut paint, &v, x0, y0, sz);
     if whole > cfg.hud.sector_zoom_min_m * 1.5 {
         paint.text(format!("Rotella: zoom sul carro · {span:.0} m"), w / 2.0, y0 + sz + 18.0, 12.0, hc::DIM, Align::Center);
