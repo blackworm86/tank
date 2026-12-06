@@ -490,16 +490,23 @@ pub fn update_fog(
     time: Res<Time>,
 ) {
     let (Some(map), Some(content)) = (map, content) else { return };
+    // The ground the fog sees over is the raiders' own: the walkable tops of the infantry's grid, and its buildings
+    // (problem 8 of production/stato-gioco-2026-12-06.md); the voxel columns before the grid is read.
+    let nav = &inf.nav;
+    let top = |x: f32, z: f32| nav.cell_at(Vec2::new(x, z)).map_or_else(|| map.height_at(x, z), |c| nav.top_at(c));
+    let bld = |x: f32, z: f32| nav.cell_at(Vec2::new(x, z)).map_or(0, |c| nav.bld_at(c));
     let Some(mut fog) = fog else {
         let mut f = Fog::new(map.side_m());
-        f.set_heights(|x, z| map.height_at(x, z));
+        f.set_heights(top);
+        f.set_blds(bld);
         commands.insert_resource(f);
         return;
     };
     fog.heights_wait_s -= time.delta_secs();
     if fog.heights_wait_s <= 0.0 {
         fog.heights_wait_s = 1.0;
-        fog.set_heights(|x, z| map.height_at(x, z));
+        fog.set_heights(top);
+        fog.set_blds(bld);
     }
     fog.wait_s -= time.delta_secs();
     if fog.wait_s > 0.0 && fog.looks > 0 {

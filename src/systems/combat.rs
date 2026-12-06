@@ -34,6 +34,7 @@ use super::{
     infantry::{Core, FireOnly, Gait, Infantry, InfantryCfg, RoleDef, Roe, Side, Squad, claim_spot},
     orders::{self, Task},
     pathing::{NavGrid, PathCfg},
+    tactics::{Field, Opts, Threat, best_spot, score_spot},
     tank::{Tank, TankCfg, ang_diff},
 };
 
@@ -151,6 +152,20 @@ pub struct EnemyCfg {
     pub rethink_s: f32,
     /// See `cover_cells`.
     pub cover_margin_m: f32,
+    /// An alert raider on foot looks for the best spot within this many metres of where his role sends him (js
+    /// tactics.js `raiderRole`, `foe_cover_r`), scored as [`crate::systems::tactics::score_spot`] scores it ...
+    pub cover_r_m: f32,
+    /// ... a metre of height worth this (`foe_high_k`) ...
+    pub high_k: f32,
+    /// ... and moves only to one this much better than where he stands (`cover_margin`), unless it takes him on.
+    pub spot_margin: f32,
+    /// The elite's fighting distance, times the others' (`q5_band`; the rabble's is 0.55).
+    pub q5_band: f32,
+    /// A camp's riflemen hold their own posts, cover within `guard_r_m` of them, while the enemy stays farther than
+    /// `guard_counter_m` from the camp's middle (js tactics.js `guard`, iteration 151).
+    pub guard_counter_m: f32,
+    /// See `guard_counter_m`.
+    pub guard_r_m: f32,
     /// A hull driving at a raider within `flee_m` + its speed × `flee_v_k`, its nose within `acos(flee_cos)` of him,
     /// makes him dive `flee_side_m` aside (config.js `raider_flee`).
     pub flee_m: f32,
@@ -187,6 +202,62 @@ pub struct Rules<'a> {
 
 /// The best aim a man can have (js unitstep.js `Math.min(0.97, ...)`).
 const MAX_AIM: f32 = 0.97;
+
+/// A band hears each kind of noise at most this often, seconds (js bandai.js `bandNoise`).
+const HEAR_EVERY_S: f32 = 0.5;
+
+/// How far a raider minds foes, metres, and how many of them, the nearest (js tactics.js `threatsFor(e, 50)`).
+const THREAT_M: f32 = 50.0;
+/// See [`THREAT_M`].
+const THREATS: usize = 4;
+
+/// The foes a raider at `pos` minds (js tactics.js `threatsFor`): those of `foes` within [`THREAT_M`] and their own
+/// reach, nearest first, at most [`THREATS`]; the tank a hull.
+fn threats_of(r: &Rules, foes: &[(Vec3, bool, f32)], tank: &Tank, tank_alive: bool, pos: Vec2) -> Vec<Threat> {
+    let mut near: Vec<(f32, Threat)> = foes
+        .iter()
+        .filter_map(|&(f, _, reach)| {
+            let d = f.xz().distance(pos);
+            let veh = tank_alive && f.xz() == tank.pos;
+            let y = if veh { tank.y } else { f.y - r.combat.eye_m };
+            (d <= THREAT_M && d <= reach).then_some((d, Threat { at: f.xz(), y, veh, heading: if veh { tank.heading } else { 0.0 } }))
+        })
+        .collect();
+    near.sort_by(|a, b| a.0.total_cmp(&b.0));
+    near.into_iter().take(THREATS).map(|x| x.1).collect()
+}
+
+/// Where an alert raider on foot at `pos` (his feet at `me_h`) moves against the foe at `tp` (js tactics.js
+/// `raiderRole`, a pinner's part): the best spot by [`score_spot`] within `cover_r_m` of a point a bound toward his
+/// fighting distance (his `range` × `band_k`, the rabble's 0.55 of it, the elite's `q5_band`), or back from it when too
+/// close; on guard (`guard`: his own post and the camp's middle) within `guard_r_m` of his post. A spot only when it
+/// beats where he stands by `spot_margin`, or takes him on; suppressed, the nearest cover will do. `ring` keeps every
+/// spot within the band's leash.
+#[allow(clippy::too_many_arguments)]
+fn raider_spot(e: &EnemyCfg, f: &Field, pos: Vec2, me_h: f32, tp: Vec2, range: f32, q: u8, guard: Option<(Vec2, Vec2)>, ring: Option<(Vec2, f32)>, suppressed: bool, threats: &[Threat]) -> Option<Vec2> {
+    let band = range * e.band_k * if q <= 1 { 0.55 } else if q >= 5 { e.q5_band } else { 1.0 };
+    let mut o = Opts { range: range * 0.85, min_d: band * 0.7, walk_k: 0.2, high_k: e.high_k, leash: ring, ..Default::default() };
+    let l = pos.distance(tp);
+    let u = (tp - pos).normalize_or(Vec2::Y);
+    let (mut c, mut rr) = (pos, e.cover_r_m);
+    if let Some((home, mid)) = guard {
+        (c, rr) = (home, e.guard_r_m);
+        o.min_d = 0.0;
+        o.leash = Some((mid, e.guard_r_m + 6.0));
+    } else if l > band + 3.0 {
+        c += u * (l - band).min(9.0);
+        o.toward = Some(tp - u * band);
+        o.prog_k = 0.5;
+    } else if l < band * 0.6 {
+        c -= u * (band - l).min(6.0);
+    }
+    if suppressed {
+        (o.prog_k, o.walk_k, o.toward) = (0.0, 0.6, None);
+    }
+    let here = score_spot(f, pos, me_h, pos, threats, &o).unwrap_or(f32::NEG_INFINITY);
+    let (sp, s) = best_spot(f, pos, me_h, c, rr, threats, &o)?;
+    ((s > here + e.spot_margin || o.toward.is_some()) && sp.distance(pos) > 1.0).then_some(sp)
+}
 
 /// What a round is fired at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -268,6 +339,12 @@ pub struct Band {
     pub task: &'static str,
     /// The area its fire base fires on blind, and when it last did (the fan on screen).
     pub fan: Option<(Vec2, f32)>,
+    /// Each man's own post (js `homeSpot`): where he was set down; a camp's men hold it on guard and go back to it at
+    /// ease. Empty: the band's first waypoint.
+    pub homes: Vec<Vec2>,
+    /// When the band last heard each kind of noise (gun, coax, engine): at most once every half second (js bandai.js
+    /// `bandNoise`, `heardT`).
+    heard_t: [f32; 3],
     charge_said: bool,
     doctrine_t: f32,
     think: Vec<f32>,
@@ -576,6 +653,8 @@ impl Battle {
             parts: vec![Part::Pin; men],
             task: "",
             fan: None,
+            homes: Vec::new(),
+            heard_t: [f32::NEG_INFINITY; 3],
             charge_said: false,
             doctrine_t: 0.0,
             think,
@@ -943,12 +1022,22 @@ impl Battle {
         if tank_alive {
             foes.push((Vec3::new(tank.pos.x, tank.y + r.combat.tank_mid_m, tank.pos.y), tank.speed.abs() <= r.tank.march_m_s, f32::INFINITY));
         }
-        // What was heard since the last step: a point off by the noise's error, for each band with a man in earshot.
+        // What was heard since the last step: a point off by the noise's error, for each band whose representative (its
+        // leader, else its first living man) is in earshot, each kind at most every half second (js bandai.js
+        // `bandNoise`, `bandRep`).
         for noise in std::mem::take(&mut self.noises) {
             let (reach, err) = r.ai.hearing(noise.kind);
+            let k = match noise.kind {
+                NoiseKind::Gun => 0,
+                NoiseKind::Mg => 1,
+                NoiseKind::Engine => 2,
+            };
             for b in 0..self.bands.len() {
-                let near = inf.squads.get(self.bands[b].squad).is_some_and(|q| q.soldiers.iter().any(|m| m.alive() && m.pos.distance(noise.at) <= reach));
+                let band = &self.bands[b];
+                let rep = inf.squads.get(band.squad).and_then(|q| q.soldiers.get(band.leader).filter(|m| m.alive()).or_else(|| q.soldiers.iter().find(|m| m.alive())));
+                let near = rep.is_some_and(|m| m.pos.distance(noise.at) <= reach) && self.t - band.heard_t[k] >= HEAR_EVERY_S;
                 if near {
+                    self.bands[b].heard_t[k] = self.t;
                     let at = noise.at + self.scatter(err);
                     let t = self.t;
                     self.sense(r.ai, b, Contact { at, err_m: err, t, seen: false });
@@ -1040,7 +1129,20 @@ impl Battle {
             let reach = r.ai.slot_m * (n.div_ceil(2) as f32 + 3.0) + r.inf.ring_m;
             let mut goal = None;
             let mut regrouped = false;
-            if band.state == BandState::Calm && !band.wps.is_empty() {
+            if band.state == BandState::Calm && band.post == Post::Camp && !band.homes.is_empty() {
+                // A camp at ease: each man on his own post, back to it after a fight (js bandai.js:127).
+                if band.target.is_none() {
+                    band.target = band.wps.first().copied();
+                    for (k, &h) in band.homes.iter().enumerate() {
+                        let Some(m) = inf.squads[s].soldiers.get_mut(k).filter(|m| m.alive()) else { continue };
+                        if m.pos.distance(h) > r.inf.ring_m {
+                            band.spots[k] = Some(h);
+                            let Infantry { squads, nav, .. } = &mut *inf;
+                            squads[s].soldiers[k].go_to(nav, r.pc, h);
+                        }
+                    }
+                }
+            } else if band.state == BandState::Calm && !band.wps.is_empty() {
                 let wp = band.wps[band.wp];
                 let men = || inf.squads[s].soldiers.iter().filter(|m| m.alive());
                 let still = men().all(|m| !m.moving());
@@ -1052,8 +1154,11 @@ impl Battle {
                 }
                 goal = Some(band.wps[band.wp]);
             } else if band.state == BandState::Searching {
+                // a camp searches only a point within `guard_counter_m` of its middle: farther, its men keep their
+                // posts (js tactics.js `guard`: "non escono tutti di corsa")
                 let leash = band.post.leash(r.ai);
-                goal = band.contact.map(|c| leashed(&band.wps, leash, c.at));
+                let guard = band.post == Post::Camp && band.contact.zip(band.wps.first()).is_some_and(|(c, m)| c.at.distance(*m) > e.guard_counter_m);
+                goal = band.contact.filter(|_| !guard).map(|c| leashed(&band.wps, leash, c.at));
             } else if band.state == BandState::Retreating {
                 // The retreat ends (§8): at the rally point, `regroup_s` without a round, the band regroups and defends
                 // it, on a fort's leash (js bandai.js bandTick 'rally': `g.defend`, `bandLeash`); a foe seen within
@@ -1194,8 +1299,6 @@ impl Battle {
         } else if known.is_some() && r.roles.get(inf.squads[s].soldiers[i].role).is_some_and(|d| d.own_moves) {
             // His trade moves him in the fight (crate::horde::trades: he charges, closes, perches or stays).
         } else if let Some(tp) = known {
-            let keep = range * e.band_k;
-            let d = pos.distance(tp);
             let dir = (pos - tp).normalize_or(Vec2::X);
             let sup = r.ai.sup.level(inf.squads[s].soldiers[i].sup);
             let doc = &r.ai.doctrine;
@@ -1231,17 +1334,24 @@ impl Battle {
                 } else if moving && dest.is_some_and(|p| p.distance(pos) > doc.wait_cells as f32 + 1.0) {
                     stop = true;
                 }
-            } else if sup == SupLevel::Normal && (d > keep + e.close_extra_m || d < keep * e.back_k) {
-                let want = leashed(&self.bands[b].wps, leash, tp + dir * keep);
-                if !moving || dest.is_none_or(|p| p.distance(want) > e.close_extra_m) {
-                    to = go(want);
-                    self.bands[b].rethink[i] = e.rethink_s;
-                }
-            } else if (!moving || sup > SupLevel::Normal) && inf.squads[s].soldiers[i].cover == 0 && self.bands[b].rethink[i] <= 0.0 {
-                // At rest in the open, or suppressed: the nearest free cover (a pinned man crawls there).
+            } else if self.bands[b].rethink[i] <= 0.0 || (!moving && sup > SupLevel::Normal && inf.squads[s].soldiers[i].cover == 0) {
+                // From cover to cover, every `rethink_s` (js tactics.js `raiderRole`): the spot that scores best
+                // against the foes he knows of, near where his part sends him, no comrade's spot within 1.4 m.
                 self.bands[b].rethink[i] = e.rethink_s;
-                let spots = nav.cover_spots(pos, Some(-dir), e.cover_cells, r.inf.cover_gap_m, 4, r.pc);
-                to = spots.iter().map(|s| s.0).filter(|p| p.distance(tp) <= range - e.cover_margin_m).find(free);
+                let mut mates: Vec<Vec2> = taken.clone();
+                mates.extend(inf.squads[s].soldiers.iter().enumerate().filter(|&(k, m)| k != i && m.alive()).map(|(_, m)| m.dest.unwrap_or(m.pos)));
+                let threats = threats_of(r, foes, tank, tank_alive, pos);
+                let band = &self.bands[b];
+                let home = band.homes.get(i).copied().or(band.wps.first().copied()).unwrap_or(pos);
+                let centre = band.wps.first().copied().unwrap_or(pos);
+                let guard = (band.post == Post::Camp && part == Part::Pin && tp.distance(centre) > e.guard_counter_m).then_some((home, centre));
+                let ring = match band.post {
+                    Post::Free => None,
+                    p => p.leash(r.ai).map(|l| (leashed(&band.wps, Some(0.0), pos), l)),
+                };
+                let me_h = inf.squads[s].soldiers[i].y;
+                let f = Field { nav, pc: r.pc, eye_m: r.combat.eye_m, mates: &mates };
+                to = raider_spot(e, &f, pos, me_h, tp, range, band.quality, guard, ring, sup > SupLevel::Normal, &threats).filter(free);
             }
         }
         if stop {

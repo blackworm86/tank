@@ -74,6 +74,9 @@ pub struct Fog {
     pub looks: u32,
     /// The ground's height on a 1 m grid, metres.
     heights: Vec<f32>,
+    /// The building standing on each metre (0 none): a man inside sees and is seen through its walls' windows, as
+    /// in the raiders' sight ([`crate::systems::combat::sees`]).
+    blds: Vec<u16>,
     n: usize,
     /// Seconds to the next look and to the next reading of the heights.
     pub wait_s: f32,
@@ -109,6 +112,7 @@ impl Fog {
             exp_t: vec![0; g * g],
             looks: 0,
             heights: vec![0.0; n * n],
+            blds: vec![0; n * n],
             n,
             wait_s: 0.0,
             heights_wait_s: 0.0,
@@ -125,6 +129,19 @@ impl Fog {
                 self.heights[x + self.n * z] = h(x as f32 + 0.5, z as f32 + 0.5);
             }
         }
+    }
+
+    /// Reads the building standing at every metre (x + 0.5, z + 0.5), 0 for none.
+    pub fn set_blds(&mut self, b: impl Fn(f32, f32) -> u16) {
+        for z in 0..self.n {
+            for x in 0..self.n {
+                self.blds[x + self.n * z] = b(x as f32 + 0.5, z as f32 + 0.5);
+            }
+        }
+    }
+
+    fn bld(&self, x: i32, z: i32) -> u16 {
+        if x >= 0 && z >= 0 && (x as usize) < self.n && (z as usize) < self.n { self.blds[x as usize + self.n * z as usize] } else { 0 }
     }
 
     fn h(&self, x: i32, z: i32) -> Option<f32> {
@@ -217,7 +234,9 @@ impl Fog {
     }
 
     /// Whether an eye sees a man standing at `p` whose head is at `y` (`updateFog`: within its reach and with the
-    /// line to his head over the ground; js `canSee`).
+    /// line to his head over the ground; js `canSee`). The line is measured as the raiders' sight measures it
+    /// ([`crate::systems::combat::sees`]): every half metre, the two ends' own cells and the buildings they stand in
+    /// apart, so a man is seen by us exactly when we would be seen by him.
     pub fn sees(&self, eyes: &[Eye], p: Vec2, y: f32) -> bool {
         if self.pinged.iter().any(|&(c, r)| c.distance_squared(p) < r * r) {
             return true;
@@ -227,12 +246,23 @@ impl Fog {
             if d > f.r || self.smokes.iter().any(|&(c, r)| seg_dist(f.pos, p, c) < r) {
                 return false;
             }
-            let n = d.ceil() as i32;
+            let cell = |v: Vec2| (v.x.floor() as i32, v.y.floor() as i32);
+            let (ca, cb) = (cell(f.pos), cell(p));
+            let (ba, bb) = (self.bld(ca.0, ca.1), self.bld(cb.0, cb.1));
+            let n = (d / 0.5).ceil() as i32;
             (1..n).all(|k| {
                 let t = k as f32 / n as f32;
                 let q = f.pos.lerp(p, t);
+                let c = cell(q);
+                if c == ca || c == cb {
+                    return true;
+                }
+                let bc = self.bld(c.0, c.1);
+                if bc != 0 && (bc == ba || bc == bb) {
+                    return true;
+                }
                 let ly = f.y + (y - f.y) * t;
-                self.h(q.x.floor() as i32, q.y.floor() as i32).is_none_or(|h| h <= ly)
+                self.h(c.0, c.1).is_none_or(|h| h <= ly)
             })
         })
     }

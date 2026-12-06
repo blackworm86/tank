@@ -128,6 +128,8 @@ pub struct Opts {
     pub side: Option<(Vec2, Vec2, f32)>,
     /// The anti-tank man's hull: off its front, the rear best.
     pub flank: Option<Threat>,
+    /// No spot farther than this many metres from this point (js tactics.js `bestSpot`, `o.leash`).
+    pub leash: Option<(Vec2, f32)>,
 }
 
 /// What a spot is weighed on: the grid, the eye's height and where the other men of ours stand or go.
@@ -210,6 +212,9 @@ pub fn best_spot(f: &Field, me: Vec2, me_h: f32, centre: Vec2, r: f32, threats: 
             }
             let Some(c) = f.nav.cell_at(centre + Vec2::new(dx as f32, dz as f32) * cm) else { continue };
             let p = f.nav.centre(c);
+            if o.leash.is_some_and(|(at, lr)| p.distance(at) > lr) {
+                continue;
+            }
             if let Some(s) = score_spot(f, me, me_h, p, threats, o)
                 && best.is_none_or(|b| s > b.1)
             {

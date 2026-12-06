@@ -403,6 +403,29 @@ pub fn setup(
         let mut kinds = squad_kinds(q, &run.doc, camp_men(cat, tier), &mut || d.next() as f32);
         kinds.extend(camp_extras(tier, &mut || d.next() as f32));
         let Some((band, s)) = horde_band(&cfg, cat, &map, &mut inf, &mut b, centre, &kinds, q, tier, vec![centre], None) else { continue };
+        // each man on a post of the camp's ring, the i x 3rd (js run.js:43), or the nearest he can stand on along its
+        // ray (a wall or a ditch where the ring runs), never on another's; his own post, to guard
+        let spots = camp_spots(centre);
+        let mut homes: Vec<Vec2> = Vec::new();
+        for k in 0..inf.squads[s].soldiers.len() {
+            let nav = &inf.nav;
+            let ok = |p: Vec2, homes: &[Vec2]| {
+                nav.cell_at(p).is_some_and(|c| nav.standable(c, &cfg.pathing) && nav.water[nav.idx_of(c)] <= cfg.pathing.ford_m && !nav.perch(c))
+                    && homes.iter().all(|h| h.distance(p) >= cfg.infantry.separation_m)
+            };
+            let post = (0..spots.len()).flat_map(|j| [0.0, -1.0, 1.0, -2.0, 2.0, 3.0].map(move |dr| (j, dr))).find_map(|(j, dr)| {
+                let p = centre + (spots[(k * 3 + j) % spots.len()] - centre) * (1.0 + dr / 5.2);
+                ok(p, &homes).then_some(p)
+            });
+            let m = &mut inf.squads[s].soldiers[k];
+            if let Some(p) = post {
+                m.pos = p;
+                m.y = ground_y(&map, p);
+            }
+            homes.push(m.pos);
+        }
+        b.bands[band].post = crate::systems::ai::Post::Camp;
+        b.bands[band].homes = homes;
         // its lookout on the lookout's place, 3.5 m east and 6.5 m north of the middle (js biomes.js `c.tower`, run.js
         // `addRaider(..., fixed)`): a machine gunner from tier 2, a rifleman below, holding his post
         let look = centre + Vec2::new(3.0, -7.0);
@@ -785,6 +808,26 @@ pub fn step(
     if scrap.0 > scrap0 {
         sfx.0.push(crate::presentation::sound::SfxKind::Coin);
     }
+}
+
+/// A camp's men's posts round its middle `centre` (js biomes.js `buildCamp`, `c.spots`): every fifth of 64 points on
+/// a ring of 5.2 m, but for the four ways in (the first three of each sixteen).
+///
+/// ```
+/// use bevy::math::Vec2;
+/// use rustline::campaign::sector::camp_spots;
+/// let s = camp_spots(Vec2::new(50.0, 50.0));
+/// assert_eq!(s.len(), 10);
+/// assert!(s.iter().all(|p| (p.distance(Vec2::new(50.0, 50.0)) - 5.2).abs() < 1e-3));
+/// ```
+pub fn camp_spots(centre: Vec2) -> Vec<Vec2> {
+    (0..64)
+        .filter(|a| a % 16 >= 3 && a % 5 == 0)
+        .map(|a| {
+            let ang = a as f32 / 64.0 * std::f32::consts::TAU;
+            centre + Vec2::new(ang.cos(), ang.sin()) * 5.2
+        })
+        .collect()
 }
 
 /// The grade of camp `i` of `n` in a sector of grade `sector` (js world.js:254: `min(3, S.tier + floor(i x 2 / max(2,
