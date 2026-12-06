@@ -457,6 +457,8 @@ pub fn generate(cfg: &GameConfig, pack: &GisPack, seed: u32, stage: &mut dyn FnM
         found_hollows: plan.hollows,
         ruin_events: plan.ruin_events,
         village_lots: plan.village_lots,
+        lone_ruins: plan.lone_ruins,
+        cover: plan.cover,
     };
     Ok((map, out))
 }
@@ -559,6 +561,8 @@ fn plan_gis(
         hollows: [0, 0, 0],
         ruin_events: [0; 4],
         village_lots: Vec::new(),
+        lone_ruins: Vec::new(),
+        cover: Vec::new(),
     })
 }
 

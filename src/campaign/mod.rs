@@ -431,6 +431,7 @@ impl Plugin for CampaignPlugin {
         app.add_systems(Update, title::play_shot.run_if(resource_exists::<CampaignRun>));
         app.add_systems(Update, title::scrap_shot.run_if(resource_exists::<CampaignRun>));
         app.add_systems(Update, title::camp_shot.run_if(resource_exists::<CampaignRun>));
+        app.add_systems(Update, title::cover_shot.run_if(resource_exists::<CampaignRun>));
         // a Horde vehicle destroyed leaves its wreck and is not paid as a man
         app.add_systems(Update, intel::vehicle_wrecks.after(crate::systems::hittable::HitSet::Take).before(pay_kills).run_if(resource_exists::<CampaignRun>));
         app.add_systems(PreUpdate, title::leave_shot.after(bevy::input::InputSystems).run_if(resource_exists::<CampaignRun>));

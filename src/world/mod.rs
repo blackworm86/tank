@@ -254,13 +254,17 @@ pub struct MapLand {
     pub ruin_events: [u32; 4],
     /// T4 (road revision): the villages' lots, their streets round them.
     pub village_lots: Vec<lots::Rect>,
+    /// The lone ruins' footprints (corner and far corner, metres): in the open, off the lots (js `scatterRuins`).
+    pub lone_ruins: Vec<lots::Rect>,
+    /// The groups of cover in the open ground, each its middle, metres ([`crate::world::kit::cover_clusters`]).
+    pub cover: Vec<[i32; 2]>,
 }
 
 impl MapLand {
     /// One line with what the map is, for the console.
     pub fn summary_line(&self) -> String {
         format!(
-            "rustline mappa: {}, {} m, {} laghi, fiume {}, {} stagni e laghi pieni, {} buche colmate, {} siti, {} luoghi, {} rovine, {} zone industriali, {} tralicci, {} edifici abitabili, {} tratti di strada ({} m, {} celle di guado), {} distributori, {} ricci, {} pali, {} alberi",
+            "rustline mappa: {}, {} m, {} laghi, fiume {}, {} stagni e laghi pieni, {} buche colmate, {} siti, {} luoghi, {} rovine, {} zone industriali, {} tralicci, {} edifici abitabili, {} tratti di strada ({} m, {} celle di guado), {} distributori, {} ricci, {} gruppi di ripari, {} pali, {} alberi",
             self.land.spec.line(),
             self.land.n,
             self.land.lakes.len(),
@@ -278,6 +282,7 @@ impl MapLand {
             self.roads.ford_cells,
             self.made.stations,
             self.made.traps,
+            self.made.cover,
             self.made.poles,
             self.trees.len()
         )
@@ -410,7 +415,7 @@ pub fn generate_map_staged(cfg: &GameConfig, seed: u32, pick: &MapPick, stage: &
         seed,
         gen_ms: t0.elapsed().as_secs_f64() * 1000.0,
     };
-    Ok((map, MapLand { land, drain: drained, places, basins, sites: plan.sites, buildings: plan.buildings, made: plan.made, roads, trees: plan.trees, props: plan.props, wires: plan.wires, first_wall: plan.first_wall, wrecks: plan.wrecks, bridges: plan.bridges, lots: plan.lots, founds: plan.founds, found_hollows: plan.hollows, ruin_events: plan.ruin_events, village_lots: plan.village_lots }))
+    Ok((map, MapLand { land, drain: drained, places, basins, sites: plan.sites, buildings: plan.buildings, made: plan.made, roads, trees: plan.trees, props: plan.props, wires: plan.wires, first_wall: plan.first_wall, wrecks: plan.wrecks, bridges: plan.bridges, lots: plan.lots, founds: plan.founds, found_hollows: plan.hollows, ruin_events: plan.ruin_events, village_lots: plan.village_lots, lone_ruins: plan.lone_ruins, cover: plan.cover }))
 }
 
 /// Fills `out`, `width` cells a row, the rows shared out among the cores (km-2): `f(z, row)` writes row `z`. Each row

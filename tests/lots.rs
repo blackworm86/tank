@@ -58,7 +58,9 @@ fn every_block_outside_the_city_stands_in_its_lots_and_no_building_touches_anoth
                 f64::from(cx - s.x).hypot(f64::from(cz - s.z)) < f64::from(s.pad_r() + 6)
             })
         };
-        for h in b.iter().filter(|h| !on_site(h)) {
+        // a lone ruin stands in the open, off the lots (js `scatterRuins`)
+        let lone = |h: &Building| land.lone_ruins.iter().any(|r| within(r, h.x0, h.z0, h.w, h.d));
+        for h in b.iter().filter(|h| !on_site(h) && !lone(h)) {
             let inside = lots.taken.iter().any(|r| within(r, h.x0, h.z0, h.w, h.d)) || lots.inside_one(h.x0, h.z0, h.w, h.d);
             assert!(inside, "seed {seed}: {h:?} stands on a strip");
         }
