@@ -688,8 +688,8 @@ pub fn sector_line(
             });
         return;
     }
-    // hidden under the region and the sector map (G), as under the region's screen
-    let shown = run.screen == ScreenMode::Shut && big.is_none_or(|b| *b != crate::presentation::interface::Screen::SectorMap);
+    // shown on the field only: hidden under the region, the sector map (G), the tank screen, the workshop, the pause
+    let shown = run.screen == ScreenMode::Shut && big.is_none_or(|b| *b == crate::presentation::interface::Screen::Play);
     for mut v in &mut bars {
         *v = if shown { Visibility::Inherited } else { Visibility::Hidden };
     }

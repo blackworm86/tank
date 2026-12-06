@@ -1079,10 +1079,6 @@ pub fn draw_cards_and_log(
             let by = 436.0;
             p.rrect(w / 2.0 - 330.0, by, 320.0, 46.0, 5.0, Some(rgba(70, 46, 32, 0.92)), Some(hc::EDGE));
             p.text("Nuova partita  (R / Invio)", w / 2.0 - 170.0, by + 23.0, 15.0, hc::TEXT, Align::Center);
-            if win {
-                p.rrect(w / 2.0 + 10.0, by, 320.0, 46.0, 5.0, Some(rgba(70, 46, 32, 0.92)), Some(hc::EDGE));
-                p.text("Officina da campo  (O)", w / 2.0 + 170.0, by + 23.0, 15.0, hc::TEXT, Align::Center);
-            }
         }
     }
     Ok(())

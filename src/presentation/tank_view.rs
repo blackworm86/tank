@@ -127,7 +127,7 @@ pub fn read_controls(
     map: Res<VoxelMap>,
     vt: Res<Time<Virtual>>,
     mut c: ResMut<PlayerControls>,
-    (form, mut block): (Option<Res<crate::systems::formation::TankFormation>>, Local<bool>),
+    (form, mut block, ask): (Option<Res<crate::systems::formation::TankFormation>>, Local<bool>, Option<ResMut<super::interface::LeaveAsk>>),
 ) {
     if !matches!(*mode, RunMode::Play) {
         return;
@@ -136,7 +136,14 @@ pub fn read_controls(
     let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
     c.coax = !vt.is_paused() && !shift && buttons.pressed(MouseButton::Right);
     if !vt.is_paused() && keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]) {
-        c.leaves += 1;
+        match ask {
+            // a campaign: leaving opens the field workshop first (js `leaveSector`)
+            Some(mut a) if a.gate => {
+                a.asked = true;
+                a.exit = true;
+            }
+            _ => c.leaves += 1,
+        }
     }
     let axis = |pos: [KeyCode; 2], neg: [KeyCode; 2]| f32::from(u8::from(keys.any_pressed(pos))) - f32::from(u8::from(keys.any_pressed(neg)));
     c.drive.fwd = axis([KeyCode::KeyW, KeyCode::ArrowUp], [KeyCode::KeyS, KeyCode::ArrowDown]);
