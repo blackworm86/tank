@@ -2,8 +2,10 @@
 //! prototype at commit 35266ce.
 //!
 //! - **X-ray** (row 1, js/view.js `addXray`): every unit has a see-through twin of each of its meshes, drawn in a flat
-//!   colour only where something stands in front of it (a hill, a tree, a wall), green for the player's units and red
-//!   for the raiders, so a man behind a house still shows. The twin goes out when the unit dies.
+//!   colour only where the map stands in front of it (the voxel ground and buildings, a tree, a prop), green for the
+//!   player's units and red for the raiders, so a man behind a house still shows. Units, vehicles, weapons and the
+//!   unit's own parts never light it: the twins are drawn after the map and before any unit (the units' materials go
+//!   to the transmissive pass, [`units_after_twins`]). The twin goes out when the unit dies.
 //! - **Radio hold** (row 2, js/systems/play.js `radioUpkeep`, iteration 182): F held while driving gives orders as in
 //!   the tactical pause (the mouse, F+1-9 picks a squad), WASD still drives, the turret holds its bearing, the gun
 //!   does not fire, and time runs at `radio_slow`. The radio is the only thing that slows time: [`radio_on`] reads it
@@ -73,8 +75,8 @@ pub struct AidsCfg {
     pub xray_ours: u32,
     /// See `xray_ours`.
     pub xray_foes: u32,
-    /// How far a twin is pulled toward the camera for its depth test, metres, for a man and for a vehicle: about the
-    /// unit's own depth (js polygonOffset gave a little slack too: a hull dipping into a slope is not hidden).
+    /// How far a twin is pulled toward the camera for its depth test against the map, metres, for a man and for a
+    /// vehicle (js polygonOffset gave a little slack too: a hull dipping into a slope is not hidden).
     pub xray_pull_man: f32,
     /// See `xray_pull_man`.
     pub xray_pull_veh: f32,
@@ -145,8 +147,8 @@ const XRAY_SHADER: &str = "shaders/spatial_unit_xray.wesl";
 pub struct XrayParams {
     /// The flat colour, linear.
     pub color: LinearRgba,
-    /// Metres the twin is pulled toward the camera for the depth test: the unit's own far side and inner parts are not
-    /// taken for hidden (the JS drew the twins before the figures; here the figures' depth is in already).
+    /// Metres the twin is pulled toward the camera for the depth test against the map: feet and tracks sunk a little in
+    /// the ground are not taken for hidden.
     pub pull: f32,
 }
 
@@ -163,9 +165,10 @@ impl Material for XrayMaterial {
         ShaderRef::Path(XRAY_SHADER.into())
     }
 
-    /// In the transparent pass, after every solid thing has written its depth.
+    /// In the alpha-mask pass: after the map's solid things have written their depth (the opaque pass), before any
+    /// unit (theirs is the transmissive pass, [`units_after_twins`]), so only the map's depth is in the buffer.
     fn alpha_mode(&self) -> AlphaMode {
-        AlphaMode::Blend
+        AlphaMode::Mask(0.5)
     }
 
     fn enable_prepass() -> bool {
@@ -222,7 +225,7 @@ impl Plugin for AidsPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(MaterialPlugin::<XrayMaterial>::default())
             .add_systems(Startup, make_xray_mats)
-            .add_systems(Update, (tint_units, twin_meshes, switch_twins).chain())
+            .add_systems(Update, (tint_units, twin_meshes, switch_twins, units_after_twins).chain())
             .init_resource::<RadioHold>()
             .init_resource::<FigGrowth>()
             .add_systems(
@@ -321,6 +324,37 @@ fn twin_meshes(
                 _ => {}
             }
         });
+    }
+}
+
+/// How much light a unit's material lets through: none to see, but enough for Bevy to draw it in the transmissive
+/// pass, after the twins (bevy_pbr `reads_view_transmission_texture`).
+const UNIT_TRANSMISSION: f32 = 1e-4;
+
+/// Each solid mesh of a unit (a man, the tank, a transport, a Horde vehicle, their weapons and kit) drawn after the
+/// twins: its material set to let a trace of light through ([`UNIT_TRANSMISSION`]), so Bevy draws it in the
+/// transmissive pass (the camera has `ScreenSpaceTransmission`, voxel_render.rs). The twins then meet only the map's
+/// depth, so a unit's own parts or another unit in front never light them (the director, 2026-12-06). The units'
+/// materials are theirs alone (the vehicles' shared one, the soldiers' model's, the stand-ins'), so each is set once,
+/// in place; a material given later (a wreck charred) is set when it comes.
+#[allow(clippy::type_complexity)]
+pub fn units_after_twins(
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut done: Local<std::collections::HashSet<AssetId<StandardMaterial>>>,
+    meshes: Query<(Entity, &MeshMaterial3d<StandardMaterial>), (Changed<MeshMaterial3d<StandardMaterial>>, Without<XrayTwin>)>,
+    parents: Query<&ChildOf>,
+    roots: Query<(), With<Xray>>,
+) {
+    for (e, mat) in &meshes {
+        let id = mat.0.id();
+        if done.contains(&id) || !parents.iter_ancestors(e).chain(std::iter::once(e)).any(|a| roots.contains(a)) {
+            continue;
+        }
+        let Some(mut m) = materials.get_mut(id) else { continue };
+        done.insert(id);
+        if m.alpha_mode == AlphaMode::Opaque && m.specular_transmission <= 0.0 {
+            m.specular_transmission = UNIT_TRANSMISSION;
+        }
     }
 }
 

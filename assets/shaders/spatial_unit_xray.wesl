@@ -4,11 +4,12 @@
 // js/view.js addXray @35266ce (a MeshBasicMaterial with depthFunc GreaterDepth, no fog, no depth write).
 // Purpose: a flat colour, green for the player's units and red for the raiders. The depth test that keeps it to the
 // hidden parts is set on the pipeline (src/presentation/aids.rs XrayMaterial::specialize: drawn only behind what is
-// already in the depth buffer). The JS drew the twins before the figures, so a figure never hid its own twin; here
-// the figures are in the depth buffer already, so each fragment of the twin is taken no farther than its mesh's origin
-// and then pulled `pull` metres toward the camera: the unit's own far side and inner parts are then not "behind" it,
-// while a wall, a roof or a hill more than `pull` in front still is.
-// Pipeline: Bevy 0.20 forward, transparent pass, Bevy's mesh vertex shader (skinned soldiers bend with their bones);
+// already in the depth buffer). As the JS, the twins are drawn before the figures: in the alpha-mask pass, when only
+// the map (voxel ground and buildings, trees, props) has written its depth, the units coming after in the
+// transmissive pass (aids.rs units_after_twins). So a unit's own parts and the other units never light a twin. Each
+// fragment of the twin is still taken no farther than its mesh's origin and pulled `pull` metres toward the camera:
+// feet and tracks sunk a little in the ground are not "behind" it, while a wall, a roof or a hill in front still is.
+// Pipeline: Bevy 0.20 forward, alpha-mask pass, Bevy's mesh vertex shader (skinned soldiers bend with their bones);
 // writes its own depth (no early depth test for the twins). Perspective camera only.
 // Target and budget: no texture reads, a handful of ALU a pixel; a few hundred figures. No variants.
 
