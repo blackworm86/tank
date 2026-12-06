@@ -33,6 +33,11 @@ pub const IDS: &[&str] = &[
     "get_off",
     "post",
     "hold",
+    "storm_flash",
+    "overwatch",
+    "recon",
+    "heal",
+    "ambush_vehicles",
 ];
 
 /// The letters the game keeps for itself: driving and panning, the radio, the camera, the posture, the plan, the
@@ -257,7 +262,9 @@ impl OrderTable {
                 if RESERVED.contains(&r.key.as_str()) {
                     return Err(at(format!("key {} is the game's own", r.key)));
                 }
-                if t.rows[..i].iter().any(|o| o.key == r.key) {
+                // a key on several rows only for roles apart (E, the roles' specials)
+                let apart = |o: &OrderRow| !o.roles.iter().any(|x| x == "all") && !r.roles.iter().any(|x| x == "all") && !o.roles.iter().any(|x| r.roles.contains(x));
+                if t.rows[..i].iter().any(|o| o.key == r.key && !apart(o)) {
                     return Err(at(format!("key {} already taken", r.key)));
                 }
             }
@@ -300,9 +307,14 @@ impl OrderTable {
         best.map_or((row.arc_deg.to_radians(), row.depth_m), |b| (b.arc_deg.to_radians(), b.depth_m))
     }
 
-    /// The order on key `key` (a letter).
+    /// The order on key `key` (a letter); for a key several rows share (E), the first.
     pub fn by_key(&self, key: &str) -> Option<&OrderRow> {
         self.rows.iter().find(|r| !r.key.is_empty() && r.key == key)
+    }
+
+    /// The order on key `key` for a squad with the roles `roles`: the first row on that key that admits them.
+    pub fn by_key_for<'a>(&self, key: &str, roles: impl Iterator<Item = &'a str> + Clone) -> Option<&OrderRow> {
+        self.rows.iter().find(|r| !r.key.is_empty() && r.key == key && r.for_roles(roles.clone()))
     }
 }
 
@@ -316,7 +328,11 @@ mod tests {
         assert_eq!(t.rows.len(), IDS.len());
         assert_eq!(t.first(Target::Enemy, Gesture::Click).map(|r| r.id.as_str()), Some("attack"));
         let keys: Vec<(&str, &str)> = t.rows.iter().filter(|r| !r.key.is_empty()).map(|r| (r.key.as_str(), r.id.as_str())).collect();
-        assert_eq!(keys, [("C", "move_cover"), ("R", "ambush"), ("G", "follow"), ("B", "board"), ("Z", "hold")], "design/orders.md section 5");
+        let base: Vec<(&str, &str)> = keys.iter().copied().filter(|(k, _)| *k != "E").collect();
+        assert_eq!(base, [("C", "move_cover"), ("R", "ambush"), ("G", "follow"), ("B", "board"), ("Z", "hold")], "design/orders.md section 5");
+        // E: the role's special, one row for each of the six roles (table 3)
+        let e: Vec<&str> = keys.iter().filter(|(k, _)| *k == "E").map(|(_, id)| *id).collect();
+        assert_eq!(e, ["supp_area", "storm_flash", "overwatch", "recon", "heal", "ambush_vehicles"], "design/orders.md table 3");
     }
 
     #[test]

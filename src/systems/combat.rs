@@ -31,7 +31,7 @@ use serde::Deserialize;
 
 use super::{
     ai::{AiCfg, BandState, Contact, FlankPoint, Noise, NoiseKind, Part, Phase, Post, SupLevel, band_morale, flank_bearings, flank_score, cores, in_view, lead_wait, leashed, noticed, timed, to_world, wedge_slot},
-    infantry::{Core, Gait, Infantry, InfantryCfg, RoleDef, Roe, Side, Squad, claim_spot},
+    infantry::{Core, FireOnly, Gait, Infantry, InfantryCfg, RoleDef, Roe, Side, Squad, claim_spot},
     orders::{self, Task},
     pathing::{NavGrid, PathCfg},
     tank::{Tank, TankCfg, ang_diff},
@@ -1486,6 +1486,8 @@ impl Battle {
             let set = q.stops.is_empty();
             let sector = q.sector.filter(|_| ours && set);
             let lurk = ours && orders::lurking(q);
+            // a role's special narrows what they fire at by themselves (design/orders.md table 3)
+            let only = if ours { q.only } else { FireOnly::Any };
             // an ambush of the Horde not yet fighting holds its fire till a foe is ambush_kill close, then all fire
             // (js unitstep.js, iteration 151)
             let hold_m = if ours { f32::INFINITY } else { self.ambush_hold(r, s) };
@@ -1507,18 +1509,20 @@ impl Battle {
                 if ours && (task == Task::Retreat || (inf.squads[s].quiet_leg && moving)) {
                     continue;
                 }
-                // Set in a sector, he fires only on who is in it or close (js `inWatch`).
-                let watching = sector.filter(|_| !moving);
+                // Set in a sector, he fires only on who is in it or close (js `inWatch`); covering it (the sniper's
+                // special), on his way to his spot too.
+                let watching = sector.filter(|_| !moving || only == FireOnly::Sector);
                 // The nearest foe in range and in sight; ours weigh a raider called for fire nearer: his squared
                 // distance × callfire_k (js unitstep.js targetK).
                 let mut best: Option<(f32, Target, Vec3, bool, u8, bool)> = None;
                 let mut key = f32::INFINITY;
-                for (fs, q) in inf.squads.iter().enumerate().filter(|(_, q)| q.side != side) {
+                for (fs, q) in inf.squads.iter().enumerate().filter(|(_, q)| q.side != side && only != FireOnly::Vehicles) {
                     for (fi, f) in q.soldiers.iter().enumerate().filter(|(_, f)| f.on_field()) {
                         let at = Vec3::new(f.pos.x, f.y + c.eye_m, f.pos.y);
                         let d = f.pos.distance(pos);
                         let k = if side == Side::Player && self.called.contains(&(fs, fi)) { c.callfire_k } else { 1.0 };
-                        let out = watching.is_some_and(|sec| !sec.holds(f.pos) && d >= r.inf.sector_close_m);
+                        // covering a sector (the sniper's special) he answers no one out of it, however close
+                        let out = watching.is_some_and(|sec| !sec.holds(f.pos) && (d >= r.inf.sector_close_m || only == FireOnly::Sector));
                         // a raider does not see our man of an ambush set, or a stealthy one, beyond ambush_reveal
                         // (js unitstep.js:466)
                         let hid = side == Side::Raider && d > r.inf.ambush_reveal_m && (orders::lurking(q) || self.stealthy(r, q, fs, fi));
@@ -1537,7 +1541,10 @@ impl Battle {
                         best = Some((d, Target::Tank, at, tank.speed.abs() > 0.5, 0, true));
                     }
                 }
-                if side == Side::Player && let Some((d, id, at, moving)) = self.hull_in_sight(&inf.nav, eye, w.range_m, best.map(|b| b.0)) {
+                if side == Side::Player
+                    && let Some((d, id, at, moving)) = self.hull_in_sight(&inf.nav, eye, w.range_m, best.map(|b| b.0))
+                    && (only == FireOnly::Any || sector.is_none_or(|sec| sec.holds(at.xz())))
+                {
                     best = Some((d, Target::Hull(id), at, moving, 0, true));
                 }
                 // the raiders fire at our transports too (phase 6, slice 4)

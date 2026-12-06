@@ -827,12 +827,14 @@ fn at_fire(commands: &mut Commands, cfg: &GameConfig, tr: &TradeRules, inf: &mut
     let Some((role, w)) = cfg.role.iter().enumerate().find(|(_, r)| r.id == "at") else { return lines };
     let Infantry { squads, nav, .. } = inf;
     for (s, q) in squads.iter_mut().enumerate().filter(|(_, q)| q.side == Side::Player) {
+        // lying in wait for vehicles (the anti-tank's special, design/orders.md table 3): only at one in its sector
+        let sector = q.sector.filter(|_| q.only == super::infantry::FireOnly::Vehicles && q.stops.is_empty());
         for m in q.soldiers.iter_mut().filter(|m| m.role == role && m.alive() && m.on_field() && m.cool <= 0.0 && !m.moving()) {
             let eye = Vec3::new(m.pos.x, m.y + 1.5, m.pos.y);
             let Some(t) = hl
                 .marks
                 .iter()
-                .filter(|k| k.id < super::hittable::PROP_BASE && k.pos.distance(m.pos) <= w.range_m)
+                .filter(|k| k.id < super::hittable::PROP_BASE && k.pos.distance(m.pos) <= w.range_m && sector.is_none_or(|sec| sec.holds(k.pos)))
                 .map(|k| Vec3::new(k.pos.x, k.y + k.aim, k.pos.y))
                 .filter(|&at| super::combat::sees(nav, eye, at))
                 .min_by(|a, b| a.distance_squared(eye).total_cmp(&b.distance_squared(eye)))
@@ -1192,6 +1194,43 @@ mod tests {
         assert!(w.resource::<Infantry>().squads[0].soldiers[0].cool > 5.0, "then he reloads");
         w.run_system_once(f).unwrap();
         assert_eq!(w.query::<&HeavyRound>().iter(&w).count(), 1, "not again while he reloads");
+    }
+
+    #[test]
+    fn an_anti_tank_ambush_fires_only_at_a_vehicle_in_its_sector() {
+        use crate::systems::{
+            heavy::HeavyRound,
+            hittable::{Hulls, Mark},
+            infantry::{FireOnly, Soldier, Squad},
+            orders::Sector,
+        };
+        use bevy::ecs::system::RunSystemOnce;
+        // Arrange: lying in wait for vehicles, his sector 60 degrees toward +z; a vehicle behind him, nearer
+        let cfg = crate::config::GameConfig::load(std::path::Path::new("config/game.toml")).unwrap();
+        let at = cfg.role.iter().position(|r| r.id == "at").unwrap();
+        let tr = TradeRules { at_blast: 1.2, at_speed: 26.0, ..Default::default() };
+        let mut q = Squad::new(Side::Player, vec![Soldier::new(at, Vec2::new(40.0, 40.0), 0.0, 0.0, 30.0)]);
+        q.only = FireOnly::Vehicles;
+        q.sector = Some(Sector { at: Vec2::new(40.0, 40.0), face: 0.0, arc: 60f32.to_radians(), depth: 60.0 });
+        let inf = Infantry { squads: vec![q], nav: crate::systems::pathing::NavGrid::flat(80, 1.0), selected: None, links: Default::default() };
+        let mark = |id: u32, z: f32| Mark { id, pos: Vec2::new(40.0, z), y: 0.0, rad: 1.5, top: 2.0, aim: 1.0, moving: false };
+        let mut hl = Hulls::default();
+        hl.marks = vec![mark(3, 25.0)];
+        let mut w = World::new();
+        w.insert_resource(inf);
+        w.insert_resource(hl);
+        let f = move |mut c: Commands, mut inf: ResMut<Infantry>, hl: Res<Hulls>| {
+            at_fire(&mut c, &cfg, &tr, &mut inf, &hl, (None, 0.0, &mut Vec::new()));
+        };
+        // Act / Assert: behind him, he lets it go
+        w.run_system_once(f.clone()).unwrap();
+        assert_eq!(w.query::<&HeavyRound>().iter(&w).count(), 0, "a rocket at a vehicle out of the sector");
+        // a second one comes into the sector
+        w.resource_mut::<Hulls>().marks.push(mark(4, 65.0));
+        w.run_system_once(f).unwrap();
+        let rounds: Vec<HeavyRound> = w.query::<&HeavyRound>().iter(&w).cloned().collect();
+        assert_eq!(rounds.len(), 1);
+        assert!((rounds[0].to.z - 65.0).abs() < 1e-3, "at the one in the sector");
     }
 
     #[test]

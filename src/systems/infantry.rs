@@ -528,6 +528,9 @@ pub struct Squad {
     /// The mark its order leaves on the ground while it lasts (design/orders.md section 1; the orders' table's
     /// `mark`), set by [`crate::systems::orders::give`] and wiped with the order.
     pub mark: Option<OrderMark>,
+    /// What its men fire at by themselves under the order (a role's special, design/orders.md table 3): anyone,
+    /// only who is in its sector, only vehicles. Wiped with the order.
+    pub only: FireOnly,
 }
 
 impl Squad {
@@ -557,6 +560,7 @@ impl Squad {
             num: 0,
             orders_n: 0,
             mark: None,
+            only: FireOnly::Any,
         }
     }
 }
@@ -568,6 +572,18 @@ pub fn number_new_squads(inf: Option<ResMut<Infantry>>) {
     if inf.squads.iter().any(|q| q.side == Side::Player && !q.ward && q.num == 0) {
         inf.number_squads();
     }
+}
+
+/// What a squad's men fire at by themselves under its order ([`Squad::only`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FireOnly {
+    /// Anyone, as their posture says.
+    #[default]
+    Any,
+    /// Only who is in the squad's sector, however close (the sniper's "Copri il settore").
+    Sector,
+    /// Only vehicles (the anti-tank's "Agguato ai mezzi").
+    Vehicles,
 }
 
 /// Whom an order's arrow points at.
