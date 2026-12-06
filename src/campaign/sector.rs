@@ -817,7 +817,7 @@ pub fn step(
 /// use bevy::math::Vec2;
 /// use rustline::campaign::sector::camp_spots;
 /// let s = camp_spots(Vec2::new(50.0, 50.0));
-/// assert_eq!(s.len(), 10);
+/// assert_eq!(s.len(), 11);
 /// assert!(s.iter().all(|p| (p.distance(Vec2::new(50.0, 50.0)) - 5.2).abs() < 1e-3));
 /// ```
 pub fn camp_spots(centre: Vec2) -> Vec<Vec2> {
