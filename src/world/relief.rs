@@ -91,6 +91,17 @@ pub struct ReliefCfg {
     pub terrace_cliff_k: f64,
     /// T1.2: how much the foot of a face is filled in toward its neighbours, a soft fillet (0 none).
     pub terrace_toe: f64,
+    /// The director's rule, nature curved: how much a face's steepness swells and shrinks either way on a slow noise
+    /// (0.3: from 0.7 to 1.3 of it), so no face lies flat along a line.
+    #[serde(default = "face_vary")]
+    pub terrace_face_vary: f64,
+    /// ... over swells of about this many metres.
+    #[serde(default = "face_scale")]
+    pub terrace_face_scale_m: f64,
+    /// The director's rule, nature curved: how far a terrace's edge is pushed sideways either way by a noise, metres:
+    /// the levels are read from the ground that far off, so an edge bends even over a straight flank.
+    #[serde(default = "edge_shift")]
+    pub terrace_edge_shift_m: f64,
 }
 
 /// A polyline in canonical space: `[x, z, t]` with t from 0 to 1 along it.
@@ -554,7 +565,7 @@ fn build(base: &ReliefCfg, seed: u32, pick: Option<(&MapPick, &MapCfg)>) -> Reli
 
     // 6. the high land settles on terrace_levels levels terrace_step apart (iterations 136 and 148 of the JS).
     let roll = if t3 { cfg.terrace_tread_roll_m } else { 0.0 };
-    let terrace_th = if cfg.terrace_on { terraces(cfg, &frame, ns, &mut hf, &wt, &wall, roll) } else { Vec::new() };
+    let terrace_th = if cfg.terrace_on { terraces(cfg, &frame, ns, &mut hf, &wt, &wall, roll, t3) } else { Vec::new() };
 
     // 7. the water (T1 phase 4, T3): on a game map the river is cut into the finished relief as a profile, the land
     // the lower of itself and the profile, so it runs in from one edge and out by another through walls and terraces
@@ -777,6 +788,38 @@ fn tread_scale() -> f64 {
     40.0
 }
 
+/// The default swell of a face's steepness either way (serde): none where a config leaves it out.
+fn face_vary() -> f64 {
+    0.0
+}
+
+/// The default sideways push of a terrace's edge, metres (serde): 0 where a config leaves it out (the P1 test
+/// maps and the doc example keep their land).
+fn edge_shift() -> f64 {
+    0.0
+}
+
+/// The default size of a face's swells, metres (serde).
+fn face_scale() -> f64 {
+    14.0
+}
+
+/// The cells within `r` of a cell, each with its distance: the faces are held to their slope over a round
+/// neighbourhood, so that a face drawn over the grid is no octagon with long straight sides along the axes and the
+/// diagonals (the director's rule, nature curved).
+fn disc(r: i32) -> Vec<(i32, i32, f32)> {
+    let mut v = Vec::new();
+    for dz in -r..=r {
+        for dx in -r..=r {
+            let d = ((dx * dx + dz * dz) as f32).sqrt();
+            if d > 0.0 && d <= r as f32 + 0.01 {
+                v.push((dx, dz, d));
+            }
+        }
+    }
+    v
+}
+
 /// The long lines: the river's course, the mesa and its canyon, the fords (js/land.js `wgWater`).
 fn water_lines(cfg: &ReliefCfg, fr: &Frame, ns: i32, rng: &mut LandRng) -> (Line, Vec<[f64; 3]>, Line, Line) {
     let nf = fr.n as f64;
@@ -918,7 +961,8 @@ fn erode(h: &mut [f32], n: usize, seed: u32, amount: f64, max_m: f64) {
 /// that the second, and so on; the low ground under the first level is pressed toward its middle height; between two
 /// levels a ramp where the slow noise says so, a clean step elsewhere; never a cliff of two levels. Returns the
 /// thresholds.
-fn terraces(cfg: &ReliefCfg, fr: &Frame, ns: i32, hf: &mut [f32], wt: &[f32], wall: &[f32], roll_m: f64) -> Vec<f64> {
+#[allow(clippy::too_many_arguments)]
+fn terraces(cfg: &ReliefCfg, fr: &Frame, ns: i32, hf: &mut [f32], wt: &[f32], wall: &[f32], roll_m: f64, curved: bool) -> Vec<f64> {
     let n = fr.n;
     let mut land: Vec<f64> = (0..n * n).filter(|&i| wt[i] < 0.0).map(|i| f64::from(hf[i])).collect();
     if land.is_empty() {
@@ -935,6 +979,16 @@ fn terraces(cfg: &ReliefCfg, fr: &Frame, ns: i32, hf: &mut [f32], wt: &[f32], wa
     }
     let lo = q(0.3);
     let low = |v: f64| lo + (v - lo) * cfg.terrace_low_k;
+    // the ground the levels are read from: each cell's own, pushed sideways by a noise (bilinear)
+    let src = hf.to_vec();
+    let at = |x: f64, z: f64| {
+        let (x, z) = (x.clamp(0.0, (n - 1) as f64), z.clamp(0.0, (n - 1) as f64));
+        let (x0, z0) = (x.floor() as usize, z.floor() as usize);
+        let (x1, z1) = ((x0 + 1).min(n - 1), (z0 + 1).min(n - 1));
+        let (fx, fz) = (x - x0 as f64, z - z0 as f64);
+        let g = |a: usize, b: usize| f64::from(src[a + n * b]);
+        (g(x0, z0) * (1.0 - fx) + g(x1, z0) * fx) * (1.0 - fz) + (g(x0, z1) * (1.0 - fx) + g(x1, z1) * fx) * fz
+    };
     for z in 0..n {
         for x in 0..n {
             let i = x + n * z;
@@ -958,7 +1012,19 @@ fn terraces(cfg: &ReliefCfg, fr: &Frame, ns: i32, hf: &mut [f32], wt: &[f32], wa
             // T1.2: the edges are pushed up and down by a noise at two sizes, so none follows a contour of the land
             // below (or a wall's straight run)
             let sc = cfg.terrace_edge_scale_m.max(1.0);
-            let he = h + ((fbm(cx / sc, cz / sc, ns + 92, 3) - 0.5) * 2.0 + (fbm(cx / sc * 3.0, cz / sc * 3.0, ns + 94, 2) - 0.5) * 0.8) * cfg.terrace_edge_warp_m;
+            let sh = if curved { cfg.terrace_edge_shift_m } else { 0.0 };
+            let hs = if sh > 0.0 {
+                let ss = sc * 0.7;
+                let dx = (fbm(cx / ss, cz / ss, ns + 102, 2) - 0.5) * 2.0 * sh;
+                let dz = (fbm(cx / ss, cz / ss, ns + 103, 2) - 0.5) * 2.0 * sh;
+                // only where the shifted ground is dry land too, so no level is read off a river's bed
+                let (xs, zs) = (x as f64 + dx, z as f64 + dz);
+                let j = (xs.round().clamp(0.0, (n - 1) as f64) as usize) + n * (zs.round().clamp(0.0, (n - 1) as f64) as usize);
+                if wt[j] < 0.0 { at(xs, zs) } else { h }
+            } else {
+                h
+            };
+            let he = hs + ((fbm(cx / sc, cz / sc, ns + 92, 3) - 0.5) * 2.0 + (fbm(cx / sc * 3.0, cz / sc * 3.0, ns + 94, 2) - 0.5) * 0.8) * cfg.terrace_edge_warp_m;
             let levels = l + usize::from(wall[i] > 0.5); // a valley's or basin's rock wall: one more level
             let ramp = smooth(0.42, 0.62, fbm(cx / 38.0, cz / 38.0, ns + 91, 2)); // 0: a step; 1: a long ramp
             let mut up = 0.0;
@@ -999,7 +1065,7 @@ fn terraces(cfg: &ReliefCfg, fr: &Frame, ns: i32, hf: &mut [f32], wt: &[f32], wa
             break;
         }
     }
-    faces(cfg, fr, ns, hf, wt);
+    faces(cfg, fr, ns, hf, wt, curved);
     th
 }
 
@@ -1007,17 +1073,25 @@ fn terraces(cfg: &ReliefCfg, fr: &Frame, ns: i32, hf: &mut [f32], wt: &[f32], wa
 /// a plumb wall), or `terrace_cliff_face` in the patches where a small noise rises over `terrace_cliff_k` (short,
 /// ragged cliffs); a steeper drop is shared out, the top worn back and the foot built up, until none is left. Then the
 /// foot is filled in toward its neighbours by `terrace_toe`, a soft fillet. Water and its beds are left as they are.
-fn faces(cfg: &ReliefCfg, fr: &Frame, ns: i32, hf: &mut [f32], wt: &[f32]) {
+/// `curved` (the terrain rules v3 maps, the director's rule that nature is curved): the slope is held over a round
+/// neighbourhood instead of the eight cells round each, and it swells and shrinks by `terrace_face_vary` on a slow
+/// noise, so a face is never a long straight side along an axis or a diagonal of the grid.
+fn faces(cfg: &ReliefCfg, fr: &Frame, ns: i32, hf: &mut [f32], wt: &[f32], curved: bool) {
     let n = fr.n;
     let ni = n as i32;
     let lim: Vec<f32> = (0..n * n)
         .map(|i| {
             let [cx, cz] = fr.canon(i % n, i / n);
             let cliff = smooth(cfg.terrace_cliff_k, cfg.terrace_cliff_k + 0.05, fbm(cx / 14.0, cz / 14.0, ns + 93, 2));
-            (cfg.terrace_face + (cfg.terrace_cliff_face - cfg.terrace_face) * cliff) as f32
+            let fs = cfg.terrace_face_scale_m.max(1.0);
+            let vary = if curved { cfg.terrace_face_vary } else { 0.0 };
+            let swell = 1.0 + vary * ((fbm(cx / fs, cz / fs, ns + 101, 2) - 0.5) * 2.0).clamp(-1.0, 1.0);
+            ((cfg.terrace_face * swell).min(cfg.terrace_cliff_face) + (cfg.terrace_cliff_face - (cfg.terrace_face * swell).min(cfg.terrace_cliff_face)) * cliff) as f32
         })
         .collect();
     const NB: [(i32, i32, f32); 8] = [(1, 0, 1.0), (-1, 0, 1.0), (0, 1, 1.0), (0, -1, 1.0), (1, 1, 1.414), (-1, 1, 1.414), (1, -1, 1.414), (-1, -1, 1.414)];
+    // the terrain rules v3 maps over a round neighbourhood; the P1 test map keeps its eight neighbours
+    let round = if curved { disc(3) } else { NB.to_vec() };
     for _ in 0..24 {
         let mut moved = 0f32;
         for z in 0..ni {
@@ -1026,7 +1100,7 @@ fn faces(cfg: &ReliefCfg, fr: &Frame, ns: i32, hf: &mut [f32], wt: &[f32]) {
                 if wt[i] >= 0.0 {
                     continue;
                 }
-                for (dx, dz, d) in NB {
+                for &(dx, dz, d) in &round {
                     let (xx, zz) = (x + dx, z + dz);
                     if xx < 0 || zz < 0 || xx >= ni || zz >= ni {
                         continue;

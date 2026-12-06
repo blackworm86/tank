@@ -95,6 +95,9 @@ terrace_face = 1.0           # T1.2: a terrace's face drops at most 1 m per metr
 terrace_cliff_face = 2.6     # ... or 2.6 where the rock stands as a short cliff ...
 terrace_cliff_k = 0.64       # ... in the patches where a small noise is over 0.64 (about one face in eight)
 terrace_toe = 0.5            # T1.2: the foot of a face filled in halfway toward its neighbours, twice: a soft fillet
+terrace_face_vary = 0.3      # nature curved: a face's steepness swells and shrinks 30 % either way ...
+terrace_face_scale_m = 14.0  # ... over swells of about 14 m, and is held over a round neighbourhood, so no face lies flat
+terrace_edge_shift_m = 5.0   # nature curved: a terrace's edge pushed up to 5 m sideways by a noise, bending over a straight flank
 
 # The voxel columns: the rules of js/world.js wgColumns @2d9cd4d in metres (src/world/columns.rs).
 [columns]
