@@ -189,13 +189,18 @@ pub enum Under {
     Ground,
 }
 
+/// How far outside a building's footprint the pointer's point still picks it, metres: the eaves (two fine cells) and
+/// the face of a wall the ray stops on.
+pub const PICK_PAD_M: f32 = 0.75;
+
 /// A building standing at `at` for the picked squads with men on their feet, else `what` as it is (js
 /// ordermenu.js `buildingAt`, checked after the raiders, the tank, the posts and the transports).
 pub fn on_building(inf: &Infantry, bl: &Buildings, c: &garrison::GarrisonCfg, what: Under, at: Vec2, picked: &[usize]) -> Under {
     if !matches!(what, Under::Friend(_) | Under::Ground) || !picked.iter().any(|&s| inf.squads[s].soldiers.iter().any(|m| m.afoot())) {
         return what;
     }
-    let Some(b) = bl.at(at).filter(|&b| !bl.list[b].ruined) else { return what };
+    // the pointer's point on a wall facing away or on the eaves lies a little outside the footprint (garrison.rs `near`)
+    let Some(b) = bl.near(at, PICK_PAD_M).filter(|&b| !bl.list[b].ruined) else { return what };
     let flashes = picked.iter().map(|&s| garrison::flashes_left(bl, c, s)).sum();
     Under::Building { b, occ: bl.list[b].occ.len(), cap: bl.list[b].cap, foes: garrison::foes_in(inf, bl, b, Side::Player), flashes }
 }
