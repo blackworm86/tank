@@ -194,6 +194,11 @@ pub struct VoxelParams {
     /// A4, scorched ground: how black a wall over it goes (x, `struct_soot`), the scorch texture's texel in metres (y);
     /// snow on what is built, 1 in the lands that have it (z, js/view.js snowTop).
     pub soot: Vec4,
+    /// The fog of war's look (design/fog-of-war.md, [`super::fog_view::FogParams`]): cell metres (x), memory dim (y),
+    /// memory desaturation (z), how black the never seen (w) ...
+    pub war: Vec4,
+    /// ... the memory's tint (rgb), the edge line's lightening (w).
+    pub war_tint: Vec4,
 }
 
 /// The palette's tag (w) of a material (visual parity V5): `TAG_NATURAL` for natural ground; for what is built,
@@ -315,6 +320,9 @@ pub struct VoxelMaterial {
     /// How burnt the ground is, a texel a metre (A4, [`crate::world::scorch::Scorch`]), written by changed rows.
     #[texture(4, sample_type = "float", filterable = false)]
     pub scorch: Handle<Image>,
+    /// The fog of war, a texel a fog cell ([`super::fog_view::FogView`]), read nearest.
+    #[texture(5, sample_type = "float", filterable = false)]
+    pub war: Handle<Image>,
 }
 
 impl Material for VoxelMaterial {
@@ -469,6 +477,9 @@ pub fn voxel_params(map: &VoxelMap, cfg: &RenderCfg, ad: UVec3, lights: &Lights,
         brick_under: linear_rgb(BRICK_UNDER).extend(0.0),
         soot: Vec4::new(cfg.struct_soot, FOOT_M, 0.0, 0.0),
         dust: linear_rgb(DUST).extend(0.0),
+        // all seen until the fog's look is set (spawn_world_view)
+        war: Vec4::new(crate::systems::fog::CELL_M, 1.0, 0.0, 0.0),
+        war_tint: Vec4::new(1.0, 1.0, 1.0, 0.0),
     }
 }
 
@@ -496,6 +507,7 @@ pub fn spawn_world_view(
     cfg: Res<GameConfig>,
     map: Res<VoxelMap>,
     land: Option<Res<crate::world::MapLand>>,
+    content: Option<Res<crate::content::data::Content>>,
     mut images: ResMut<Assets<Image>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<VoxelMaterial>>,
@@ -519,6 +531,7 @@ pub fn spawn_world_view(
         u.textures = Some(VoxelTextures { grid: grid.id(), atlas: atlas.id(), atlas_bricks: ad });
         u.fill = 0..(map.world.brick_slots() as u32).div_ceil(ad.x * ad.y);
         u.max_bricks_per_frame = r.max_bricks_per_frame;
+        u.gpu_grid = map.world.grid().to_vec();
     }
     let fog = fog_range(r, cfg.camera.start_dist_m);
     let (fd, feet) = foot_heights(&map, land.as_ref().map(|l| (l.land.n, &l.land.hf[..])));
@@ -542,7 +555,15 @@ pub fn spawn_world_view(
     let mut params = voxel_params(&map, r, ad, &lights, cfg.relief.water_level_m as f32, fog);
     // snow on what is built in the lands that have it (js/view.js snowTop)
     params.soot.z = if land.as_ref().and_then(|l| l.land.spec.biome.as_ref()).is_some_and(|b| b.snow) { 1.0 } else { 0.0 };
-    let material = materials.add(VoxelMaterial { grid, atlas, params, foot, scorch });
+    // the fog of war painted on the voxels (design/fog-of-war.md): its cells' states, a texel each
+    let war_view = super::fog_view::FogView::new(map.side_m(), &mut images);
+    let look = super::fog_view::FogLook::from_content(content.as_deref()).params();
+    params.war = look.a;
+    params.war_tint = look.tint;
+    let war = war_view.image.clone();
+    commands.insert_resource(war_view);
+    commands.insert_resource(super::fog_view::HeldCells::default());
+    let material = materials.add(VoxelMaterial { grid, atlas, params, foot, scorch, war });
     let size = Vec3::from_array(map.world.dims().map(|d| d as f32)) * map.voxel_m;
     commands.spawn((
         Mesh3d(meshes.add(Cuboid::from_size(size))),
@@ -663,6 +684,9 @@ pub struct Uploads {
     pub layers: VecDeque<(u32, Vec<u8>)>,
     /// The textures, once the world's view is spawned.
     pub textures: Option<VoxelTextures>,
+    /// The grid as the GPU has it (the cells sent last), so a cell held under the fog of war keeps its brick: a brick
+    /// slot it still shows is not written over by another cell's brick while it is held.
+    pub gpu_grid: Vec<u32>,
     /// The scorch texture (A4), and its rows changed and not yet written: the first row and their bytes.
     pub scorch: Option<AssetId<Image>>,
     pub scorch_rows: VecDeque<(u32, Vec<u8>)>,
@@ -702,10 +726,35 @@ pub fn cell_uploads(world: &VoxelWorld, changed: &[u32], ad: UVec3) -> Vec<CellU
         .collect()
 }
 
+/// Whether a grid cell's footprint has a fog cell seen now (no fog view: all seen).
+fn cell_in_view(view: Option<&super::fog_view::FogView>, world: &VoxelWorld, voxel_m: f32, c: u32) -> bool {
+    let Some(v) = view else { return true };
+    let cd = world.cdims();
+    let (cx, cz) = (c as usize % cd[0], c as usize / (cd[0] * cd[1]));
+    let side = B as f32 * voxel_m;
+    let lo = Vec2::new(cx as f32 * side, cz as f32 * side);
+    v.any_seen(lo, lo + Vec2::splat(side))
+}
+
+/// The brick a grid value points at, if any.
+fn brick_of(value: u32) -> Option<u32> {
+    match Cell::decode(value) {
+        Cell::Brick(b) => Some(b),
+        _ => None,
+    }
+}
+
 /// Main world, every frame: the atlas's next layers while its first fill lasts (up to
 /// [`ATLAS_FILL_BYTES_PER_FRAME`], each from the bricks as they are now), then the cells the world changed go to the
-/// queue.
-pub fn queue_voxel_uploads(mut map: ResMut<VoxelMap>, uploads: Res<UploadQueue>) {
+/// queue. Under the fog of war (design/fog-of-war.md) a cell changed where no fog cell of its footprint is seen is
+/// held ([`super::fog_view::HeldCells`]) and goes up, as it is then, once one is seen; a held cell whose brick slot
+/// another cell going up now takes goes up with it (its slot is about to show something else).
+pub fn queue_voxel_uploads(
+    mut map: ResMut<VoxelMap>,
+    uploads: Res<UploadQueue>,
+    view: Option<Res<super::fog_view::FogView>>,
+    held: Option<ResMut<super::fog_view::HeldCells>>,
+) {
     {
         let mut u = uploads.lock();
         if let Some(t) = u.textures
@@ -723,12 +772,47 @@ pub fn queue_voxel_uploads(mut map: ResMut<VoxelMap>, uploads: Res<UploadQueue>)
         }
     }
     let changed = map.world.take_changed();
-    if changed.is_empty() {
+    let fresh = view.as_ref().is_some_and(|v| v.fresh);
+    if changed.is_empty() && !fresh {
         return;
     }
+    let (world, vm) = (&map.world, map.voxel_m);
+    let in_view = |c: u32| cell_in_view(view.as_deref(), world, vm, c);
+    let mut now = match held {
+        Some(mut h) => {
+            let mut now = h.sift(changed, in_view);
+            if fresh {
+                now.extend(h.release(in_view));
+            }
+            // a held cell's brick slot taken by a cell going up: the held one goes up too
+            if !h.cells.is_empty() && !now.is_empty() {
+                let u = uploads.lock();
+                let slots: std::collections::HashMap<u32, u32> =
+                    h.cells.iter().filter_map(|&c| u.gpu_grid.get(c as usize).and_then(|&g| brick_of(g)).map(|b| (b, c))).collect();
+                drop(u);
+                let taken: Vec<u32> = now.iter().filter_map(|&c| brick_of(world.grid()[c as usize])).filter_map(|b| slots.get(&b).copied()).collect();
+                for c in taken {
+                    h.cells.remove(&c);
+                    now.push(c);
+                }
+            }
+            now
+        }
+        None => changed,
+    };
+    if now.is_empty() {
+        return;
+    }
+    now.sort_unstable();
+    now.dedup();
     let mut u = uploads.lock();
     let Some(t) = u.textures else { return };
-    let items = cell_uploads(&map.world, &changed, t.atlas_bricks);
+    for &c in &now {
+        if let Some(g) = u.gpu_grid.get_mut(c as usize) {
+            *g = world.grid()[c as usize];
+        }
+    }
+    let items = cell_uploads(world, &now, t.atlas_bricks);
     u.items.extend(items);
 }
 

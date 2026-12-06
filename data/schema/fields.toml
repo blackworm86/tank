@@ -2930,19 +2930,33 @@ max = 1
 step = 1
 desc = "1: fog of war, raiders shown only while seen by the tank or a friend in radio reach"
 
-["rules.sight.fog_dark"]
+["rules.sight.fog_edge"]
 type = "float"
 min = 0
-max = 0.9
-step = 0.02
-desc = "how thick the grey veil over ground seen before but watched by nobody now"
+max = 1
+step = 0.05
+desc = "the light line one voxel wide on the seen side of the edge with the memory: how much it lightens (0: none)"
 
-["rules.sight.fog_lid"]
-type = "int"
+["rules.sight.fog_mem_cool"]
+type = "float"
 min = 0
-max = 30
-step = 1
-desc = "how high the unexplored black sits over the highest tree trunk or roof near it (iteration 154: over a smoothed top, not the ground; 4 m clears the crowns)"
+max = 0.5
+step = 0.01
+desc = "ground seen before but watched by nobody now: how cold (red x (1 - this), green x (1 - 0.4 this))"
+
+["rules.sight.fog_mem_desat"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "ground seen before but watched by nobody now: the share of its colour gone to its grey"
+
+["rules.sight.fog_mem_dim"]
+type = "float"
+min = 0.1
+max = 1
+step = 0.05
+desc = "ground seen before but watched by nobody now: its colour x this"
 
 ["rules.sight.fog_shot_reveal"]
 type = "float"
@@ -2956,7 +2970,7 @@ type = "float"
 min = 0
 max = 1
 step = 0.01
-desc = "how black the ground nobody has explored yet (1: solid, as in a classic RTS)"
+desc = "how black the ground nobody has explored yet, painted on the voxels themselves (1: solid, as in a classic RTS)"
 
 ["rules.sight.posture_memory"]
 type = "int"

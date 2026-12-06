@@ -80,13 +80,24 @@ fn base_at_zero(m: Mesh) -> Mesh {
 }
 
 /// The trees felled since the last frame lie down (js trees.js `treeFell`, the drawing's fallen trunk): every part of
-/// each turned a quarter about the trunk's foot, toward the bearing it fell along.
-pub fn lay_felled(trees: Option<ResMut<crate::systems::trees::Trees>>, mut parts: Query<(&TreePart, &mut Transform)>) {
+/// each turned a quarter about the trunk's foot, toward the bearing it fell along. A tree felled where nobody looks
+/// stands in the memory until its cell is seen (design/fog-of-war.md): it waits in the list.
+pub fn lay_felled(
+    trees: Option<ResMut<crate::systems::trees::Trees>>,
+    view: Option<Res<super::fog_view::FogView>>,
+    mut parts: Query<(&TreePart, &mut Transform)>,
+) {
     let Some(mut trees) = trees else { return };
     if trees.felled.is_empty() {
         return;
     }
-    let felled: HashMap<[i32; 2], f32> = std::mem::take(&mut trees.felled).into_iter().collect();
+    let seen = |c: [i32; 2]| view.as_ref().is_none_or(|v| v.at(Vec2::new(c[0] as f32 + 0.5, c[1] as f32 + 0.5)) == super::fog_view::SEEN);
+    let (now, wait): (Vec<_>, Vec<_>) = std::mem::take(&mut trees.felled).into_iter().partition(|(c, _)| seen(*c));
+    trees.felled = wait;
+    if now.is_empty() {
+        return;
+    }
+    let felled: HashMap<[i32; 2], f32> = now.into_iter().collect();
     // the foot of each: its lowest part's place
     let mut foot: HashMap<[i32; 2], Vec3> = HashMap::new();
     for (p, tf) in &parts {
@@ -259,7 +270,7 @@ pub fn spawn_decor(
             }
         }
         let nor = vec![[0.0, 1.0, 0.0]; pos.len()]; // lit like the ground under it
-        commands.spawn((Mesh3d(meshes.add(tri_mesh(pos, nor, col))), MeshMaterial3d(white.clone()), Transform::default()));
+        commands.spawn((Mesh3d(meshes.add(tri_mesh(pos, nor, col))), MeshMaterial3d(white.clone()), Transform::default(), super::fog_view::DecorPart));
     }
     if !stones.is_empty() {
         let rock = jitter(Sphere::new(1.0).mesh().ico(0).unwrap_or_else(|_| Sphere::new(1.0).mesh().build()), 0.45, 5).with_duplicated_vertices().with_computed_flat_normals();
@@ -280,6 +291,6 @@ pub fn spawn_decor(
                 col.push(c);
             }
         }
-        commands.spawn((Mesh3d(meshes.add(tri_mesh(pos, nor, col))), MeshMaterial3d(white), Transform::default()));
+        commands.spawn((Mesh3d(meshes.add(tri_mesh(pos, nor, col))), MeshMaterial3d(white), Transform::default(), super::fog_view::DecorPart));
     }
 }

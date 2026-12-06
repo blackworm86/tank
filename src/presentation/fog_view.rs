@@ -1,216 +1,524 @@
-//! The fog of war over the 3D view, as in a classic real-time strategy game (js/view.js `updateFogMesh`, iteration
-//! 154; the director: "la mappa non ancora esplorata sia completamente nera, e quella esplorata ma non attualmente
-//! visibile sia grigiata"): a sheet with one corner per 2 m fog cell. Land nobody has reached is solid black
-//! (`sight.fog_unknown`), the sheet raised on a lid `sight.fog_lid` m over the highest top within 4 m (smoothed twice,
-//! so it lies soft over trees and roofs); land seen before but watched by nobody now lies under a grey veil
-//! (`sight.fog_dark`) just over its tops. The edges blend over a cell or two. The lid is made once a map; the corners
-//! move and take their colours again after each of the fog's looks.
+//! The fog of war painted on the world itself (design/fog-of-war.md; the director, 2026-12-06: the old sheet over the
+//! map was "molto brutta a vedersi e difficile da leggere"). Each 1 m cell of the fog ([`Fog`]) is in one of three
+//! states, kept in [`FogView`] and in a texture of one texel a cell that the voxels' shader and the map's meshes read
+//! nearest, so every edge steps along the grid:
+//!
+//! - **seen** now: full colour;
+//! - **memory**, seen before and watched by nobody now: the same voxels and props desaturated, darker and a little cold
+//!   (`sight.fog_mem_*`), and as they were when last seen: the voxels changed there wait to be drawn
+//!   ([`HeldCells`], used by voxel_render.rs), a prop destroyed there stays drawn as a ghost ([`FogGhost`]), a wreck
+//!   burns and a tree falls only when the cell is seen again. The Horde's units are not drawn there (the fog's own
+//!   rule, systems/fog.rs);
+//! - **never** seen: solid black (`sight.fog_unknown`), nothing of what stands there drawn, up to the stepped edge.
+//!
+//! The map's meshes (props, trees, grass and stones, wires) take a [`FogMat`] in place of their `StandardMaterial`:
+//! the same material, with the fog's look applied after Bevy's lighting.
+
+use std::collections::{HashMap, HashSet};
 
 use bevy::{
     asset::RenderAssetUsages,
-    camera::visibility::NoFrustumCulling,
-    light::{NotShadowCaster, NotShadowReceiver},
-    mesh::{Indices, PrimitiveTopology},
+    image::ImageSampler,
+    pbr::{ExtendedMaterial, MaterialExtension, MaterialPlugin},
     prelude::*,
+    render::render_resource::{AsBindGroup, Extent3d, ShaderType, TextureDimension, TextureFormat},
+    shader::ShaderRef,
 };
 
 use crate::{
     content::data::Content,
-    systems::fog::Fog,
-    world::{MapLand, VoxelMap},
+    systems::{
+        fog::{CELL_M, Fog},
+        hittable::{Destroyed, HitSet, Hittable},
+    },
 };
 
-/// How high a tree's crown reaches over its ground, metres (the tallest conifer `trees_view` draws).
-const TREE_TOP_M: f32 = 7.0;
-/// The grey of the veil (js `uGrey`).
-const GREY: [f32; 3] = [0.09, 0.092, 0.097];
-/// The veil lies this far over the tops it covers, metres.
-const VEIL_LIFT_M: f32 = 0.15;
+/// A cell nobody has seen.
+pub const NEVER: u8 = 0;
+/// A cell seen before, watched by nobody now.
+pub const MEMORY: u8 = 1;
+/// A cell seen now.
+pub const SEEN: u8 = 2;
+/// The texture's byte for each state (R8 unorm: 0, one half, one).
+const TEXEL: [u8; 3] = [0, 128, 255];
 
-/// The sheet: its mesh and entity, the lid's heights by corner, the tops on the 1 m grid, the fog's look it last took.
-#[derive(Resource, Default)]
-pub struct FogLid {
-    mesh: Option<Handle<Mesh>>,
-    entity: Option<Entity>,
-    g: usize,
-    lid: Vec<f32>,
-    top: Vec<f32>,
-    n: usize,
+/// The map meshes' shader.
+const FOG_MESH_SHADER: &str = "shaders/spatial_map_fog.wesl";
+
+/// The fog's look (`rules/sight.toml`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FogLook {
+    /// How black the never seen ground is (1: solid).
+    pub unknown: f32,
+    /// Memory: the colour × this.
+    pub dim: f32,
+    /// Memory: this share of the colour goes to its grey.
+    pub desat: f32,
+    /// Memory: how cold (red × 1 − this, green × 1 − 0.4 this, blue as it is).
+    pub cool: f32,
+    /// The light line one voxel wide on the seen side of the edge with memory: how much it lightens (0: none).
+    pub edge: f32,
+}
+
+impl FogLook {
+    /// The look from the data, the shipped values where a rule is missing.
+    pub fn from_content(c: Option<&Content>) -> Self {
+        let rule = |k: &str, d: f32| {
+            c.and_then(|c| c.rule("sight", k)).and_then(|v| v.as_float().or_else(|| v.as_integer().map(|i| i as f64))).map_or(d, |v| v as f32)
+        };
+        Self { unknown: rule("fog_unknown", 1.0), dim: rule("fog_mem_dim", 0.55), desat: rule("fog_mem_desat", 0.7), cool: rule("fog_mem_cool", 0.12), edge: rule("fog_edge", 0.35) }
+    }
+
+    /// The memory's tint, a multiplier per channel.
+    pub fn tint(&self) -> Vec3 {
+        Vec3::new(1.0 - self.cool, 1.0 - 0.4 * self.cool, 1.0)
+    }
+
+    /// A colour in memory: towards its grey by `desat`, × `dim`, × the cold tint.
+    ///
+    /// ```
+    /// use bevy::math::Vec3;
+    /// use rustline::presentation::fog_view::FogLook;
+    /// let l = FogLook { unknown: 1.0, dim: 0.5, desat: 1.0, cool: 0.0, edge: 0.0 };
+    /// let c = l.remembered(Vec3::new(1.0, 0.0, 0.0));
+    /// assert!((c.x - c.y).abs() < 1e-6 && c.x < 0.5);
+    /// ```
+    pub fn remembered(&self, c: Vec3) -> Vec3 {
+        let grey = Vec3::splat(c.dot(Vec3::new(0.299, 0.587, 0.114)));
+        c.lerp(grey, self.desat) * self.dim * self.tint()
+    }
+
+    /// The shaders' block: cell metres, dim, desat, unknown (x, y, z, w); the tint (rgb) and the edge (w).
+    pub fn params(&self) -> FogParams {
+        FogParams { a: Vec4::new(CELL_M, self.dim, self.desat, self.unknown), tint: self.tint().extend(self.edge) }
+    }
+}
+
+/// The fog block the voxels' shader and the meshes' shader read (same order as theirs).
+#[derive(ShaderType, Clone, Copy, Debug, Default, PartialEq, Reflect)]
+pub struct FogParams {
+    /// Cell metres (x), memory dim (y), memory desaturation (z), how black the never seen (w).
+    pub a: Vec4,
+    /// Memory tint (rgb), the edge line (w).
+    pub tint: Vec4,
+}
+
+/// The state of each fog cell as drawn, and its texture.
+#[derive(Resource, Clone, Debug)]
+pub struct FogView {
+    /// Cells a side.
+    pub g: usize,
+    /// [`NEVER`], [`MEMORY`] or [`SEEN`] by cell.
+    pub state: Vec<u8>,
+    /// One texel a cell, R8 unorm, nearest.
+    pub image: Handle<Image>,
+    /// The fog's look last drawn; `None` before the first.
     looks: Option<u32>,
+    /// Changed this frame (the held voxels and the ghosts look again).
+    pub fresh: bool,
 }
 
-/// The tops on the 1 m grid: the voxels' column, and a tree's crown over its ground.
-fn tops(map: &VoxelMap, land: Option<&MapLand>) -> (Vec<f32>, usize) {
-    let n = map.side_m().ceil().max(1.0) as usize;
-    let mut t = vec![0.0; n * n];
-    for z in 0..n {
-        for x in 0..n {
-            t[x + n * z] = map.height_at(x as f32 + 0.5, z as f32 + 0.5);
-        }
+impl FogView {
+    /// A view over a map `side_m` metres a side, all never seen, and its texture.
+    pub fn new(side_m: f32, images: &mut Assets<Image>) -> Self {
+        let g = (side_m.ceil().max(1.0) / CELL_M).ceil() as usize;
+        let mut img = Image::new_fill(
+            Extent3d { width: g as u32, height: g as u32, depth_or_array_layers: 1 },
+            TextureDimension::D2,
+            &[TEXEL[NEVER as usize]],
+            TextureFormat::R8Unorm,
+            RenderAssetUsages::default(),
+        );
+        img.sampler = ImageSampler::nearest();
+        Self { g, state: vec![NEVER; g * g], image: images.add(img), looks: None, fresh: true }
     }
-    if let Some(l) = land {
-        for &[x, z] in &l.trees {
-            if x >= 0 && z >= 0 && (x as usize) < n && (z as usize) < n {
-                let i = x as usize + n * z as usize;
-                t[i] = t[i].max(map.height_at(x as f32 + 0.5, z as f32 + 0.5) + TREE_TOP_M);
+
+    /// The state of the cell under `p` (metres); outside the map, never seen.
+    pub fn at(&self, p: Vec2) -> u8 {
+        let (x, z) = ((p.x / CELL_M).floor(), (p.y / CELL_M).floor());
+        if x < 0.0 || z < 0.0 || x as usize >= self.g || z as usize >= self.g {
+            return NEVER;
+        }
+        self.state[x as usize + self.g * z as usize]
+    }
+
+    /// Whether any cell of the rectangle from `lo` to `hi` (metres) is seen now.
+    pub fn any_seen(&self, lo: Vec2, hi: Vec2) -> bool {
+        let g = self.g as i64;
+        let (x0, z0) = (((lo.x / CELL_M).floor() as i64).clamp(0, g - 1), ((lo.y / CELL_M).floor() as i64).clamp(0, g - 1));
+        let (x1, z1) = (((hi.x / CELL_M).ceil() as i64 - 1).clamp(0, g - 1), ((hi.y / CELL_M).ceil() as i64 - 1).clamp(0, g - 1));
+        (z0..=z1).any(|z| (x0..=x1).any(|x| self.state[(x + g * z) as usize] == SEEN))
+    }
+}
+
+/// The drawn states from the fog's last look: seen where an eye saw it, or where 6 of its 8 neighbours were seen (no
+/// pinholes of memory inside what is seen, where two rays passed either side of a cell); memory where it was ever
+/// explored; never elsewhere.
+///
+/// ```
+/// use rustline::presentation::fog_view::{MEMORY, NEVER, SEEN, view_states};
+/// let g = 3;
+/// let mut vis = vec![1u8; 9];
+/// vis[4] = 0;
+/// let exp = vec![1u8; 9];
+/// assert_eq!(view_states(&vis, &exp, g)[4], SEEN, "a pinhole is filled");
+/// assert_eq!(view_states(&[0; 9], &exp, g)[0], MEMORY);
+/// assert_eq!(view_states(&[0; 9], &[0; 9], g)[0], NEVER);
+/// ```
+pub fn view_states(vis_t: &[u8], exp_t: &[u8], g: usize) -> Vec<u8> {
+    let mut s: Vec<u8> = (0..g * g).map(|i| if vis_t[i] == 1 { SEEN } else if exp_t[i] == 1 { MEMORY } else { NEVER }).collect();
+    for z in 1..g.saturating_sub(1) {
+        for x in 1..g - 1 {
+            let i = x + g * z;
+            if vis_t[i] == 1 {
+                continue;
+            }
+            let k = [i - 1, i + 1, i - g, i + g, i - g - 1, i - g + 1, i + g - 1, i + g + 1].iter().filter(|&&j| vis_t[j] == 1).count();
+            if k >= 6 {
+                s[i] = SEEN;
             }
         }
     }
-    (t, n)
+    s
 }
 
-/// The lid by corner (js `R3.fogLid`): over each of the `g + 1` x `g + 1` corners the highest of the 1 m `top`s
-/// within 4 m, smoothed twice over 5 x 5 corners and never more than 1.5 m under the top it came from.
-pub fn lid(top: &[f32], n: usize, g: usize) -> Vec<f32> {
-    let c = g + 1;
-    let at = |x: i32, z: i32| top[(x.clamp(0, n as i32 - 1)) as usize + n * (z.clamp(0, n as i32 - 1)) as usize];
-    let mut l = vec![0.0f32; c * c];
-    for z in 0..=g {
-        for x in 0..=g {
-            let mut m = f32::MIN;
-            for dz in (-4..=4).step_by(2) {
-                for dx in (-4..=4).step_by(2) {
-                    m = m.max(at(x as i32 * 2 + dx, z as i32 * 2 + dz));
-                }
-            }
-            l[x + c * z] = m;
-        }
-    }
-    let mut t2 = vec![0.0f32; c * c];
-    for _ in 0..2 {
-        for z in 0..=g {
-            for x in 0..=g {
-                let (mut s, mut k) = (0.0, 0.0);
-                for dz in -2i32..=2 {
-                    for dx in -2i32..=2 {
-                        let (xx, zz) = (x as i32 + dx, z as i32 + dz);
-                        if xx < 0 || zz < 0 || xx > g as i32 || zz > g as i32 {
-                            continue;
-                        }
-                        s += l[xx as usize + c * zz as usize];
-                        k += 1.0;
-                    }
-                }
-                t2[x + c * z] = (l[x + c * z] - 1.5).max(s / k);
+/// A building is drawn as its best seen cell: the fog's rays stop on its walls, so the cells inside it (its roof from
+/// above) are never reached; a wall seen shows it all, a wall remembered remembers it all. `boxes` are the buildings'
+/// footprints, metres.
+///
+/// ```
+/// use bevy::math::Vec2;
+/// use rustline::presentation::fog_view::{MEMORY, NEVER, SEEN, whole_buildings};
+/// let mut s = vec![NEVER; 16];
+/// s[1 + 4] = SEEN;
+/// whole_buildings(&mut s, 4, &[[Vec2::new(1.0, 1.0), Vec2::new(3.0, 3.0)]]);
+/// assert_eq!(&s[5..7], &[SEEN, SEEN]);
+/// assert_eq!(&s[9..11], &[SEEN, SEEN]);
+/// assert_eq!(s[0], NEVER, "outside it, as it was");
+/// let _ = MEMORY;
+/// ```
+pub fn whole_buildings(s: &mut [u8], g: usize, boxes: &[[Vec2; 2]]) {
+    for [lo, hi] in boxes {
+        let (x0, z0) = ((lo.x / CELL_M).floor().max(0.0) as usize, (lo.y / CELL_M).floor().max(0.0) as usize);
+        let (x1, z1) = (((hi.x / CELL_M).ceil() as usize).min(g), ((hi.y / CELL_M).ceil() as usize).min(g));
+        let best = (z0..z1).flat_map(|z| (x0..x1).map(move |x| x + g * z)).map(|i| s[i]).max().unwrap_or(NEVER);
+        for z in z0..z1 {
+            for x in x0..x1 {
+                s[x + g * z] = best;
             }
         }
-        std::mem::swap(&mut l, &mut t2);
     }
-    l
 }
 
-/// How much of a corner is the unexplored black, 0-1, from how explored it is (js `FOG_FS` `unk`).
-pub fn unknown_share(e: f32) -> f32 {
-    let s = ((e - 0.1) / 0.8).clamp(0.0, 1.0);
-    1.0 - s * s * (3.0 - 2.0 * s)
-}
-
-/// A corner's colour (js `FOG_FS`): `e` how explored, `v` how seen, both 0-1 averaged over its four cells; `unknown`
-/// the black's alpha, `dark` the veil's.
-pub fn corner_colour(e: f32, v: f32, unknown: f32, dark: f32) -> [f32; 4] {
-    let unk = unknown_share(e);
-    let veil = (1.0 - v) * dark;
-    [GREY[0] * (1.0 - unk), GREY[1] * (1.0 - unk), GREY[2] * (1.0 - unk), veil + (unknown - veil) * unk]
-}
-
-/// Each frame: the sheet made for a new map, its corners laid again after a look of the fog.
-#[allow(clippy::too_many_arguments)]
-fn fog_lid(
-    mut commands: Commands,
-    mut lidr: ResMut<FogLid>,
-    fog: Option<Res<Fog>>,
-    map: Option<Res<VoxelMap>>,
-    land: Option<Res<MapLand>>,
-    content: Option<Res<Content>>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-    mut vis: Query<&mut Visibility>,
-) {
-    let (Some(fog), Some(map), Some(c)) = (fog, map, content) else { return };
-    let rule = |k: &str| c.rule("sight", k).and_then(|v| v.as_float().or_else(|| v.as_integer().map(|i| i as f64))).unwrap_or(0.0) as f32;
-    let on = rule("fog") > 0.5;
-    if let Some(e) = lidr.entity
-        && let Ok(mut v) = vis.get_mut(e)
-    {
-        let want = if on { Visibility::Inherited } else { Visibility::Hidden };
-        if *v != want {
-            *v = want;
+/// Each frame: the states and the texture again after each look of the fog; with no fog, all seen.
+fn update_fog_view(fog: Option<Res<Fog>>, view: Option<ResMut<FogView>>, map: Option<Res<crate::world::VoxelMap>>, mut images: ResMut<Assets<Image>>) {
+    let Some(mut view) = view else { return };
+    view.fresh = false;
+    let state = match fog.as_deref() {
+        Some(f) if f.g == view.g => {
+            if view.looks == Some(f.looks) {
+                return;
+            }
+            view.looks = Some(f.looks);
+            let mut s = view_states(&f.vis_t, &f.exp_t, f.g);
+            if let Some(m) = map.as_deref() {
+                let vm = m.voxel_m;
+                let boxes: Vec<[Vec2; 2]> = m.zones.iter().map(|z| [Vec2::new(z.lo[0] as f32, z.lo[2] as f32) * vm, Vec2::new(z.hi[0] as f32, z.hi[2] as f32) * vm]).collect();
+                whole_buildings(&mut s, f.g, &boxes);
+            }
+            s
         }
-    }
-    if !on {
+        _ => {
+            if view.looks == Some(u32::MAX) {
+                return;
+            }
+            view.looks = Some(u32::MAX);
+            vec![SEEN; view.g * view.g]
+        }
+    };
+    if state == view.state {
         return;
     }
-    let g = fog.g;
-    let new_land = land.as_ref().is_some_and(|l| l.is_changed());
-    // a new map (a new sector, a reload): the tops, the lid and the mesh again
-    if lidr.mesh.is_none() || lidr.g != g || new_land {
-        if let Some(e) = lidr.entity.take() {
-            commands.entity(e).despawn();
+    view.state = state;
+    view.fresh = true;
+    if let Some(mut img) = images.get_mut(&view.image)
+        && let Some(d) = img.data.as_mut()
+    {
+        for (t, s) in d.iter_mut().zip(&view.state) {
+            *t = TEXEL[*s as usize];
         }
-        let (top, n) = tops(&map, land.as_deref());
-        let l = lid(&top, n, g);
-        let cn = g + 1;
-        let mut idx = Vec::with_capacity(g * g * 6);
+    }
+}
+
+/// The voxels' grid cells changed where nobody looks: drawn as they were until a cell of their footprint is seen
+/// (design/fog-of-war.md). The renderer asks [`HeldCells::sift`] which of the cells just changed go up now, and
+/// [`HeldCells::release`] which of those held may go up.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct HeldCells {
+    /// The grid indices held back.
+    pub cells: HashSet<u32>,
+}
+
+impl HeldCells {
+    /// Of the cells just changed, those that go up now (`in_view` true for them); the others are held.
+    pub fn sift(&mut self, changed: Vec<u32>, in_view: impl Fn(u32) -> bool) -> Vec<u32> {
+        let mut now = Vec::with_capacity(changed.len());
+        for c in changed {
+            if in_view(c) {
+                self.cells.remove(&c);
+                now.push(c);
+            } else {
+                self.cells.insert(c);
+            }
+        }
+        now
+    }
+
+    /// The held cells now in view, taken out to go up.
+    pub fn release(&mut self, in_view: impl Fn(u32) -> bool) -> Vec<u32> {
+        let out: Vec<u32> = self.cells.iter().copied().filter(|&c| in_view(c)).collect();
+        for c in &out {
+            self.cells.remove(c);
+        }
+        out
+    }
+}
+
+/// The fog's extension of the map meshes' material: the fog texture and its look.
+#[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
+pub struct FogExt {
+    /// One texel a fog cell (NEVER 0, MEMORY one half, SEEN one).
+    #[texture(100, sample_type = "float", filterable = false)]
+    pub fog: Handle<Image>,
+    /// The look.
+    #[uniform(101)]
+    pub look: FogParams,
+}
+
+impl MaterialExtension for FogExt {
+    fn fragment_shader() -> ShaderRef {
+        ShaderRef::Path(FOG_MESH_SHADER.into())
+    }
+}
+
+/// A map mesh's material under the fog.
+pub type FogMat = ExtendedMaterial<StandardMaterial, FogExt>;
+
+/// The map's meshes that the fog paints (besides the props' [`super::props_view::PropPart`], the trees'
+/// [`super::trees_view::TreePart`] and the wires' [`super::props_view::WirePart`]): the grass and the stones.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct DecorPart;
+
+/// Each map mesh gets the fog's material in place of its own, one for each material it had.
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
+fn paint_map_meshes(
+    mut commands: Commands,
+    view: Option<Res<FogView>>,
+    content: Option<Res<Content>>,
+    std: Res<Assets<StandardMaterial>>,
+    mut fogmats: ResMut<Assets<FogMat>>,
+    mut made: Local<HashMap<AssetId<StandardMaterial>, Handle<FogMat>>>,
+    mut wait: Local<HashSet<Entity>>,
+    meshes: Query<(Entity, Ref<MeshMaterial3d<StandardMaterial>>)>,
+    parents: Query<&ChildOf>,
+    marked: Query<(), Or<(With<super::props_view::PropPart>, With<super::trees_view::TreePart>, With<super::props_view::WirePart>, With<DecorPart>)>>,
+) {
+    let Some(view) = view else { return };
+    if view.is_added() {
+        made.clear();
+    }
+    let look = FogLook::from_content(content.as_deref()).params();
+    let all = view.is_added();
+    for (e, m) in &meshes {
+        // a mesh looked at once, when it gets its material (or the view is new)
+        if !(all || m.is_added() || wait.remove(&e)) || !std::iter::once(e).chain(parents.iter_ancestors(e)).any(|a| marked.contains(a)) {
+            continue;
+        }
+        let id = m.0.id();
+        let h = match made.get(&id) {
+            Some(h) => h.clone(),
+            None => {
+                let Some(base) = std.get(id) else {
+                    wait.insert(e); // its material not loaded yet: again next frame
+                    continue;
+                };
+                let h = fogmats.add(FogMat { base: base.clone(), extension: FogExt { fog: view.image.clone(), look } });
+                made.insert(id, h.clone());
+                h
+            }
+        };
+        commands.entity(e).try_remove::<MeshMaterial3d<StandardMaterial>>().try_insert(MeshMaterial3d(h));
+    }
+}
+
+/// A destroyed prop still drawn where nobody saw it go: its cell, metres; it goes when the cell is seen.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct FogGhost(pub Vec2);
+
+/// A prop destroyed where nobody looks leaves a ghost of its meshes, so the memory keeps it whole until its cell is
+/// seen (before the obstacles' own system takes the prop away).
+#[allow(clippy::type_complexity)]
+fn ghost_destroyed(
+    mut commands: Commands,
+    view: Option<Res<FogView>>,
+    mut dead: MessageReader<Destroyed>,
+    props: Query<(Entity, &Hittable, &GlobalTransform, Option<&crate::systems::obstacles::Obstacle>), With<super::props_view::PropPart>>,
+    children: Query<&Children>,
+    parts: Query<(&Mesh3d, &MeshMaterial3d<FogMat>, &GlobalTransform)>,
+) {
+    let ids: Vec<u32> = dead.read().map(|d| d.id).collect();
+    let Some(view) = view else { return };
+    if ids.is_empty() {
+        return;
+    }
+    for (e, h, gt, o) in &props {
+        let at = gt.translation().xz();
+        // a wreck stays as it is, burnt only once seen (props_view.rs burn_wrecks)
+        let stays = o.is_some_and(|o| o.def.dies == crate::systems::obstacles::Dies::Wreck);
+        if stays || !ids.contains(&h.id) || view.at(at) == SEEN {
+            continue;
+        }
+        for p in std::iter::once(e).chain(children.iter_descendants(e)) {
+            if let Ok((m, mat, pgt)) = parts.get(p) {
+                commands.spawn((Mesh3d(m.0.clone()), MeshMaterial3d(mat.0.clone()), pgt.compute_transform(), FogGhost(at)));
+            }
+        }
+    }
+}
+
+/// The ghosts whose cell is seen again go.
+fn clear_ghosts(mut commands: Commands, view: Option<Res<FogView>>, ghosts: Query<(Entity, &FogGhost)>) {
+    let Some(view) = view else { return };
+    if !view.fresh {
+        return;
+    }
+    for (e, g) in &ghosts {
+        if view.at(g.0) == SEEN {
+            commands.entity(e).try_despawn();
+        }
+    }
+}
+
+/// The fog's proof (`RUSTLINE_FOG_SHOT` with `--shot`, the evidence of production/qa/evidence/nebbia-*.png): where the
+/// camera looks, set once the fog has looked.
+#[derive(Resource, Default)]
+pub struct FogShot {
+    /// The camera's focus, metres.
+    pub focus: Option<Vec2>,
+    stage: u8,
+}
+
+/// The fog's proof: `vista` the edge of what the tank sees, `ricordo` the edge of what it remembers, `crollo` a
+/// building in memory emptied of its voxels, still drawn whole, `crollo-visto` the same with the tank then set 14 m
+/// from it, so it is seen and drawn as it is. Once the fog has looked: a ring 40 m past the tank's
+/// sight marked explored (memory between the sight and the ring, never seen beyond), then the focus.
+pub fn fog_shot(
+    mut shot: ResMut<FogShot>,
+    fog: Option<ResMut<Fog>>,
+    view: Option<Res<FogView>>,
+    mut map: Option<ResMut<crate::world::VoxelMap>>,
+    mut tanks: Query<(&mut crate::systems::tank::Tank, &mut crate::systems::TankPrev)>,
+) {
+    let Ok(which) = std::env::var("RUSTLINE_FOG_SHOT") else { return };
+    let (Some(mut fog), Some(view), Ok((mut t, mut prev))) = (fog, view, tanks.single_mut()) else { return };
+    if !view.state.contains(&SEEN) {
+        return;
+    }
+    // towards the map's middle, so the ring stays on the map
+    let d = (Vec2::splat(fog.side_m / 2.0) - t.pos).normalize_or(Vec2::new(t.heading.sin(), t.heading.cos()));
+    let mut b = 0.0;
+    while b < 400.0 && view.at(t.pos + d * b) == SEEN {
+        b += 0.5;
+    }
+    // 40 m past the farthest cell seen
+    let far = (0..view.g * view.g)
+        .filter(|&i| view.state[i] == SEEN)
+        .map(|i| (Vec2::new((i % view.g) as f32 + 0.5, (i / view.g) as f32 + 0.5) * CELL_M).distance(t.pos))
+        .fold(b, f32::max);
+    let ring = far + 40.0;
+    if shot.stage == 0 {
+        shot.stage = 1;
+        let g = fog.g;
         for z in 0..g {
             for x in 0..g {
-                let a = (x + cn * z) as u32;
-                let (b, cc) = (a + 1, a + cn as u32);
-                idx.extend_from_slice(&[a, cc, b, b, cc, cc + 1]);
+                let c = Vec2::new(x as f32 + 0.5, z as f32 + 0.5) * CELL_M;
+                if c.distance(t.pos) < ring {
+                    fog.exp_t[x + g * z] = 1;
+                }
             }
         }
-        let mut m = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD | RenderAssetUsages::MAIN_WORLD);
-        m.insert_attribute(Mesh::ATTRIBUTE_POSITION, vec![[0.0f32; 3]; cn * cn]);
-        m.insert_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0f32, 1.0, 0.0]; cn * cn]);
-        m.insert_attribute(Mesh::ATTRIBUTE_COLOR, vec![[0.0f32, 0.0, 0.0, 1.0]; cn * cn]);
-        m.insert_indices(Indices::U32(idx));
-        let h = meshes.add(m);
-        let mat = materials.add(StandardMaterial {
-            base_color: Color::WHITE,
-            unlit: true,
-            alpha_mode: AlphaMode::Blend,
-            cull_mode: None,
-            double_sided: true,
-            fog_enabled: false,
-            ..default()
-        });
-        let e = commands.spawn((Mesh3d(h.clone()), MeshMaterial3d(mat), Transform::default(), NotShadowCaster, NotShadowReceiver, NoFrustumCulling, Name::new("fog lid"))).id();
-        *lidr = FogLid { mesh: Some(h), entity: Some(e), g, lid: l, top, n, looks: None };
-    }
-    if lidr.looks == Some(fog.looks) {
+        fog.wait_s = 0.0;
         return;
     }
-    lidr.looks = Some(fog.looks);
-    let (unknown, lift, dark) = (rule("fog_unknown"), rule("fog_lid"), rule("fog_dark"));
-    let (cn, n) = (g + 1, lidr.n);
-    let cell = |a: &[f32], x: i32, z: i32| a[(x.clamp(0, g as i32 - 1)) as usize + g * (z.clamp(0, g as i32 - 1)) as usize];
-    let top = |x: i32, z: i32| lidr.top[(x.clamp(0, n as i32 - 1)) as usize + n * (z.clamp(0, n as i32 - 1)) as usize];
-    let mut pos = Vec::with_capacity(cn * cn);
-    let mut col = Vec::with_capacity(cn * cn);
-    for z in 0..=g as i32 {
-        for x in 0..=g as i32 {
-            let v = (cell(&fog.vis, x - 1, z - 1) + cell(&fog.vis, x, z - 1) + cell(&fog.vis, x - 1, z) + cell(&fog.vis, x, z)) / 4.0;
-            let e = (cell(&fog.exp, x - 1, z - 1) + cell(&fog.exp, x, z - 1) + cell(&fog.exp, x - 1, z) + cell(&fog.exp, x, z)) / 4.0;
-            let (wx, wz) = (x * 2, z * 2);
-            let h = top(wx - 1, wz - 1).max(top(wx, wz - 1)).max(top(wx - 1, wz)).max(top(wx, wz));
-            // known land: the veil lies on it; unknown land: the sheet stands on its lid, so the black never slices
-            // through a roof or a tree; between, it comes down as the black thins (the JS keeps the edge up on the lid
-            // until the land is fully known, and from the slanted camera that floats a dark band over land already seen)
-            let y = h + VEIL_LIFT_M + (lidr.lid[x as usize + cn * z as usize] + lift - h - VEIL_LIFT_M).max(0.0) * unknown_share(e);
-            pos.push([wx as f32, y, wz as f32]);
-            col.push(corner_colour(e, v, unknown, dark));
+    match which.as_str() {
+        "vista" => shot.focus = Some(t.pos + d * b),
+        "ricordo" => shot.focus = Some(t.pos + d * ring),
+        "crollo" | "crollo-visto" if shot.stage == 1 => {
+            let Some(map) = map.as_deref_mut() else { return };
+            let vm = map.voxel_m;
+            let pick = map
+                .zones
+                .iter()
+                .filter(|z| !z.slabs.is_empty())
+                .map(|z| (z, Vec2::new(z.lo[0] as f32, z.lo[2] as f32) * vm, Vec2::new(z.hi[0] as f32, z.hi[2] as f32) * vm))
+                .filter(|(_, lo, hi)| {
+                    let r = ((*lo + *hi) / 2.0).distance(t.pos);
+                    r < ring - 6.0 && !view.any_seen(*lo - 2.0, *hi + 2.0)
+                })
+                // the tallest, then the nearest
+                .min_by(|a, b| b.0.slabs.len().cmp(&a.0.slabs.len()).then(((a.1 + a.2) / 2.0).distance(t.pos).total_cmp(&((b.1 + b.2) / 2.0).distance(t.pos))))
+                .map(|(z, lo, hi)| (z.lo, z.hi, z.base, (lo + hi) / 2.0, z.name.clone()));
+            let Some((lo, hi, base, c, name)) = pick else {
+                if shot.focus.is_none() {
+                    let near: Vec<String> = map.zones.iter().map(|z| format!("{} {:.0} m {}", z.name, (Vec2::new((z.lo[0] + z.hi[0]) as f32, (z.lo[2] + z.hi[2]) as f32) * vm / 2.0).distance(t.pos), z.slabs.len())).collect();
+                    info!("fog shot: no building between {b} and {ring} m: {near:?}");
+                    shot.focus = Some(t.pos);
+                }
+                return;
+            };
+            let _ = map.world.fill_box([lo[0], base, lo[2]], hi, 0);
+            info!("fog shot: {name} emptied out of view at {c}");
+            shot.focus = Some(c);
+            shot.stage = 2;
         }
+        // the control: the tank driven up to the emptied building, seen now, drawn as it is
+        "crollo-visto" if (2..120).contains(&shot.stage) => {
+            shot.stage += 1;
+            if shot.stage == 120
+                && let Some(c) = shot.focus
+            {
+                let to = (c - t.pos).normalize_or_zero();
+                t.pos = c - to * 14.0;
+                t.speed = 0.0;
+                prev.0 = t.clone();
+            }
+        }
+        _ => {}
     }
-    let Some(mut m) = lidr.mesh.as_ref().and_then(|h| meshes.get_mut(h)) else { return };
-    m.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
-    m.insert_attribute(Mesh::ATTRIBUTE_COLOR, col);
 }
 
-/// The fog of war's sheet over the 3D view.
+/// The fog's proof, the view: the camera at the game's distance on the focus.
+pub fn fog_shot_view(shot: Res<FogShot>, cfg: Res<crate::config::GameConfig>, map: Option<Res<crate::world::VoxelMap>>, mut cams: Query<&mut super::camera::RtsCamera>) {
+    let (Some(f), Some(map)) = (shot.focus, map) else { return };
+    for mut c in &mut cams {
+        c.dist = cfg.camera.start_dist_m;
+        c.focus = f;
+        c.focus_y = map.height_at(f.x, f.y);
+    }
+}
+
+/// The fog painted on the world.
 pub struct FogViewPlugin;
 
 impl Plugin for FogViewPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<FogLid>().add_systems(Update, fog_lid);
+        app.add_plugins(MaterialPlugin::<FogMat>::default())
+            .init_resource::<HeldCells>()
+            .init_resource::<FogShot>()
+            .add_systems(Update, fog_shot.after(update_fog_view))
+            .add_systems(Update, fog_shot_view.before(super::camera::rts_apply).after(super::camera::follow_tank))
+            .add_systems(Update, (update_fog_view, clear_ghosts, paint_map_meshes).chain())
+            .add_systems(Update, ghost_destroyed.after(HitSet::Take).before(crate::systems::obstacles::obstacles_destroyed));
     }
 }
 
@@ -219,23 +527,38 @@ mod tests {
     use super::*;
 
     #[test]
-    fn unexplored_is_solid_black_seen_is_clear_and_known_unseen_is_veiled() {
-        assert_eq!(corner_colour(0.0, 0.0, 1.0, 0.72), [0.0, 0.0, 0.0, 1.0]);
-        assert!(corner_colour(1.0, 1.0, 1.0, 0.72)[3].abs() < 1e-6, "seen now: no veil");
-        let veil = corner_colour(1.0, 0.0, 1.0, 0.72);
-        assert!((veil[3] - 0.72).abs() < 1e-6 && (veil[0] - GREY[0]).abs() < 1e-6);
+    fn a_cell_in_memory_keeps_its_old_look_until_it_is_seen_again() {
+        // cell 7 changes while nobody looks at it: it is held, and only goes up once it is seen
+        let mut held = HeldCells::default();
+        let mut seen: HashSet<u32> = [1, 2, 3].into_iter().collect();
+        let up = held.sift(vec![2, 7], |c| seen.contains(&c));
+        assert_eq!(up, vec![2], "the seen cell goes up at once");
+        assert!(held.cells.contains(&7));
+        assert!(held.release(|c| seen.contains(&c)).is_empty(), "still in memory: still drawn as it was");
+        // changed again while held: still held, once
+        assert!(held.sift(vec![7], |c| seen.contains(&c)).is_empty());
+        seen.insert(7);
+        assert_eq!(held.release(|c| seen.contains(&c)), vec![7], "seen again: drawn as it is now");
+        assert!(held.cells.is_empty());
     }
 
     #[test]
-    fn the_lid_stands_over_the_highest_top_near_and_is_smooth() {
-        // 40 m of flat ground 1 m high with one 9 m tower at (20, 20)
-        let n = 40;
-        let mut top = vec![1.0; n * n];
-        top[20 + n * 20] = 9.0;
-        let l = lid(&top, n, n / 2);
-        let c = n / 2 + 1;
-        assert!(l[10 + c * 10] > 2.0, "{}", l[10 + c * 10]);
-        assert!((l[0] - 1.0).abs() < 1e-4);
-        assert!((l[10 + c * 10] - l[11 + c * 10]).abs() < 8.0);
+    fn the_view_steps_along_the_cells_and_reads_outside_as_never() {
+        let mut images = Assets::<Image>::default();
+        let mut v = FogView::new(4.0, &mut images);
+        v.state[1 + 4] = SEEN;
+        assert_eq!(v.at(Vec2::new(1.5, 1.5)), SEEN);
+        assert_eq!(v.at(Vec2::new(2.01, 1.5)), NEVER, "the next cell, a metre on");
+        assert_eq!(v.at(Vec2::new(-1.0, 1.0)), NEVER);
+        assert!(v.any_seen(Vec2::new(0.0, 0.0), Vec2::new(2.0, 2.0)));
+        assert!(!v.any_seen(Vec2::new(2.0, 2.0), Vec2::new(4.0, 4.0)));
+    }
+
+    #[test]
+    fn memory_is_grey_dark_and_cold() {
+        let l = FogLook { unknown: 1.0, dim: 0.55, desat: 0.7, cool: 0.12, edge: 0.0 };
+        let c = l.remembered(Vec3::new(0.8, 0.6, 0.3));
+        assert!(c.x < 0.8 * 0.6, "darker");
+        assert!(c.z / c.x > 0.3 / 0.8, "greyer and colder than it was");
     }
 }
