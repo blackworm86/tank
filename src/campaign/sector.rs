@@ -1598,6 +1598,65 @@ pub fn auto_table(
     }
 }
 
+/// The automatic look at the orders' keys (`--campaign` with `RUSTLINE_AUTO_KEYS` set; design/orders.md step b): once
+/// the sector is in play, the pause, our first squad picked, the keys' help (F1) open, and R pressed: the squad lies
+/// in ambush where it stands; a photo (`ordini-tasti.png`) and the squad's task printed. Then Z: it holds.
+#[allow(clippy::too_many_arguments)]
+pub fn auto_keys(
+    mut commands: Commands,
+    real: Res<Time<Real>>,
+    run: Res<CampaignRun>,
+    play: Res<SectorPlay>,
+    mut inf: Option<ResMut<Infantry>>,
+    mut keys: ResMut<ButtonInput<KeyCode>>,
+    mut ui: ResMut<crate::presentation::interface::UiState>,
+    mut vt: ResMut<Time<Virtual>>,
+    mut st: Local<(u8, f32, usize)>,
+) {
+    use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+    let Some(dir) = run.auto.clone() else { return };
+    if std::env::var_os("RUSTLINE_AUTO_KEYS").is_none() || !play.ready || run.screen != ScreenMode::Shut || st.0 == 9 {
+        return;
+    }
+    let Some(inf) = inf.as_deref_mut() else { return };
+    let now = real.elapsed_secs();
+    let task = |inf: &Infantry, s: usize| format!("{:?}, segue {}", inf.squads[s].task, inf.squads[s].follows);
+    match st.0 {
+        0 if now > 3.0 => {
+            let Some(&s) = inf.ours().first() else { return };
+            vt.pause();
+            inf.pick(Some(s), false);
+            ui.help = true;
+            (st.0, st.1, st.2) = (1, now, s);
+        }
+        1 if now - st.1 > 0.5 => {
+            keys.press(KeyCode::KeyR);
+            (st.0, st.1) = (2, now);
+        }
+        2 => {
+            keys.release(KeyCode::KeyR);
+            (st.0, st.1) = (3, now);
+        }
+        3 if now - st.1 > 1.5 => {
+            let path = dir.join("ordini-tasti.png");
+            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path.clone()));
+            println!("rustline campagna: screenshot {}", path.display());
+            println!("rustline campagna: tasti, dopo R: {}", task(inf, st.2));
+            keys.press(KeyCode::KeyZ);
+            (st.0, st.1) = (4, now);
+        }
+        4 => {
+            keys.release(KeyCode::KeyZ);
+            (st.0, st.1) = (5, now);
+        }
+        5 if now - st.1 > 0.5 => {
+            println!("rustline campagna: tasti, dopo Z: {}", task(inf, st.2));
+            st.0 = 9;
+        }
+        _ => {}
+    }
+}
+
 /// The automatic look at our men beside a cheval-de-frise (`--campaign` with `RUSTLINE_AUTO_SCENERY` set): once the
 /// sector is in play, our first squad is set 6-9 m round the cheval-de-frise farthest from the raiders, the tank
 /// beside it; for 8 s the rounds our side fires are counted (none should go: the obstacle is no target, hittable.rs

@@ -35,6 +35,10 @@ pub const IDS: &[&str] = &[
     "hold",
 ];
 
+/// The letters the game keeps for itself: driving and panning, the radio, the camera, the posture, the plan, the
+/// tank's and the workshop's screens, the sound.
+pub const RESERVED: &[&str] = &["W", "A", "S", "D", "F", "Q", "X", "V", "K", "O", "M"];
+
 /// How an order is given.
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -81,8 +85,10 @@ pub enum Target {
 pub struct OrderRow {
     /// Its name in the code ([`IDS`]).
     pub id: String,
-    /// What the menu and the cursor say; `{x}` is the detail the game fills in.
+    /// What the menu says; `{x}` is the detail the game fills in.
     pub name: String,
+    /// Its short name, for the cursor and the keys' help.
+    pub short: String,
     /// What it does, at the menu's foot.
     pub desc: String,
     /// The row's colour, `#rrggbb`.
@@ -95,7 +101,7 @@ pub struct OrderRow {
     pub roles: Vec<String>,
     /// Whether our support vehicles can receive it.
     pub vehicles: bool,
-    /// Its key, empty for none.
+    /// Its key, a letter A-Z ([`RESERVED`] excepted), empty for none.
     pub key: String,
     /// A sector order's width, degrees (0: no sector).
     pub arc_deg: f32,
@@ -149,7 +155,7 @@ impl OrderTable {
     }
 
     /// Reads and checks a table: every id known and given once, every row with a target, a colour `#rrggbb`, a sector
-    /// with both width (up to 360 degrees) and depth or neither, a key a letter or Backspace and on one row only, and
+    /// with both width (up to 360 degrees) and depth or neither, a key a letter not [`RESERVED`] and on one row only, and
     /// roles among `roles` (when not empty) or `all`.
     pub fn parse(text: &str, roles: &[&str]) -> Result<Self, String> {
         let f: File = toml::from_str(text).map_err(|e| e.to_string())?;
@@ -162,8 +168,8 @@ impl OrderTable {
             if t.rows[..i].iter().any(|o| o.id == r.id) {
                 return Err(at("given twice".into()));
             }
-            if r.name.trim().is_empty() || r.targets.is_empty() || r.roles.is_empty() {
-                return Err(at("a name, a target and a role are needed".into()));
+            if r.name.trim().is_empty() || r.short.trim().is_empty() || r.targets.is_empty() || r.roles.is_empty() {
+                return Err(at("a name, a short name, a target and a role are needed".into()));
             }
             let hex = r.color.len() == 7 && r.color.starts_with('#') && r.color[1..].chars().all(|c| c.is_ascii_hexdigit());
             if !hex {
@@ -178,8 +184,11 @@ impl OrderTable {
             }
             if !r.key.is_empty() {
                 let letter = r.key.len() == 1 && r.key.chars().all(|c| c.is_ascii_uppercase());
-                if !letter && r.key != "Backspace" {
-                    return Err(at(format!("key {} is not a letter A-Z or Backspace", r.key)));
+                if !letter {
+                    return Err(at(format!("key {} is not a letter A-Z", r.key)));
+                }
+                if RESERVED.contains(&r.key.as_str()) {
+                    return Err(at(format!("key {} is the game's own", r.key)));
                 }
                 if t.rows[..i].iter().any(|o| o.key == r.key) {
                     return Err(at(format!("key {} already taken", r.key)));
@@ -210,7 +219,7 @@ impl OrderTable {
         self.rows_on(t, g).next()
     }
 
-    /// The order on key `key` (a letter, or Backspace).
+    /// The order on key `key` (a letter).
     pub fn by_key(&self, key: &str) -> Option<&OrderRow> {
         self.rows.iter().find(|r| !r.key.is_empty() && r.key == key)
     }
@@ -225,12 +234,13 @@ mod tests {
         let t = OrderTable::builtin();
         assert_eq!(t.rows.len(), IDS.len());
         assert_eq!(t.first(Target::Enemy, Gesture::Click).map(|r| r.id.as_str()), Some("attack"));
-        assert_eq!(t.by_key("Backspace").map(|r| r.id.as_str()), Some("hold"));
+        let keys: Vec<(&str, &str)> = t.rows.iter().filter(|r| !r.key.is_empty()).map(|r| (r.key.as_str(), r.id.as_str())).collect();
+        assert_eq!(keys, [("C", "move_cover"), ("R", "ambush"), ("G", "follow"), ("B", "board"), ("Z", "hold")], "design/orders.md section 5");
     }
 
     #[test]
     fn a_row_the_game_does_not_know_or_a_missing_one_is_refused() {
-        let extra = format!("{SHIPPED}\n[[order]]\nid = \"fly\"\nname = \"Vola\"\ndesc = \"\"\ncolor = \"#ffffff\"\ngesture = \"click\"\ntargets = [\"ground\"]\nroles = [\"all\"]\nvehicles = false\nkey = \"\"\narc_deg = 0.0\ndepth_m = 0.0\n");
+        let extra = format!("{SHIPPED}\n[[order]]\nid = \"fly\"\nname = \"Vola\"\nshort = \"Vola\"\ndesc = \"\"\ncolor = \"#ffffff\"\ngesture = \"click\"\ntargets = [\"ground\"]\nroles = [\"all\"]\nvehicles = false\nkey = \"\"\narc_deg = 0.0\ndepth_m = 0.0\n");
         assert!(OrderTable::parse(&extra, &[]).unwrap_err().contains("fly"));
         let cut = SHIPPED.replace("id = \"hold\"", "id = \"attack\"");
         assert!(OrderTable::parse(&cut, &[]).is_err());
@@ -240,8 +250,10 @@ mod tests {
     fn a_bad_colour_key_or_sector_is_refused() {
         let colour = SHIPPED.replacen("color = \"#b9f59a\"", "color = \"green\"", 1);
         assert!(OrderTable::parse(&colour, &[]).unwrap_err().contains("colour"));
-        let key = SHIPPED.replacen("key = \"U\"", "key = \"Z\"", 1);
+        let key = SHIPPED.replacen("key = \"R\"", "key = \"C\"", 1);
         assert!(OrderTable::parse(&key, &[]).unwrap_err().contains("taken"));
+        let own = SHIPPED.replacen("key = \"R\"", "key = \"F\"", 1);
+        assert!(OrderTable::parse(&own, &[]).unwrap_err().contains("game's own"), "F stays the radio");
         let sector = SHIPPED.replacen("arc_deg = 90.0", "arc_deg = 400.0", 1);
         assert!(OrderTable::parse(&sector, &[]).unwrap_err().contains("sector"));
         let role = SHIPPED.replacen("roles = [\"all\"]", "roles = [\"pilot\"]", 1);

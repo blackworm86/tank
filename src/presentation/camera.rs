@@ -253,17 +253,20 @@ pub fn rig_transform(cfg: &CameraCfg, rig: &RtsCamera) -> Transform {
     Transform::from_translation(focus + back * rig.dist).looking_at(focus, Vec3::Y)
 }
 
-/// The wheel zooms; Q and E turn the view a quarter, eased.
+/// The wheel zooms; Q and E turn the view a quarter, eased (E not while the letters give orders: it is the role's
+/// special then, squad_view.rs `orders_keys`).
 pub fn rts_control(
     cfg: Res<crate::config::GameConfig>,
     time: Res<Time>,
+    (vt, inf): (Res<Time<Virtual>>, Option<Res<crate::systems::infantry::Infantry>>),
     keys: Res<ButtonInput<KeyCode>>,
     scroll: Res<AccumulatedMouseScroll>,
     mut q: Query<&mut RtsCamera>,
 ) {
     let c = &cfg.camera;
     let step = c.turn_step_deg.to_radians();
-    let turn = f32::from(u8::from(keys.just_pressed(KeyCode::KeyE))) - f32::from(u8::from(keys.just_pressed(KeyCode::KeyQ)));
+    let ordering = inf.is_some_and(|i| super::squad_view::orders_keys(super::aids::orders_on(&vt), &i));
+    let turn = f32::from(u8::from(keys.just_pressed(KeyCode::KeyE) && !ordering)) - f32::from(u8::from(keys.just_pressed(KeyCode::KeyQ)));
     for mut rig in &mut q {
         rig.zoom(scroll.delta.y, c);
         rig.yaw_target += turn * step;

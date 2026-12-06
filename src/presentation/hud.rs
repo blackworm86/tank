@@ -1019,13 +1019,14 @@ pub fn draw_cards_and_log(
         }
     }
     // The keys (F1).
+    let keys_lines = super::squad_view::keys_help(&cfg.infantry.orders);
+    let cmd_lines: Vec<&str> = ["WASD vista   Q/E ruota   Rotella zoom   Spazio riprende", "1-9 squadra   Click sinistro: scegli   Click destro: ordina", "Destro tenuto: menu   Maiusc + destro: tappa"]
+        .into_iter()
+        .chain(keys_lines.iter().map(String::as_str))
+        .chain(["X postura   V tenuto: ordini al mio via (V: via!)"])
+        .collect();
     let lines: &[&str] = if cmd {
-        &[
-            "WASD vista   Q/E ruota   Rotella zoom   Spazio riprende",
-            "1 squadra   Click sinistro: scegli",
-            "Click destro: al riparo   Maiusc + click destro: vai",
-            "V tenuto: ordini al mio via (V: via!)   Backspace: alt",
-        ]
+        &cmd_lines
     } else {
         &[
             "WASD: guida   Bloc Maiusc: passo fanteria / massima",
@@ -1041,11 +1042,12 @@ pub fn draw_cards_and_log(
     if !ui.help {
         p.text("F1 comandi · F2 sviluppo", w - 16.0, h - 14.0, 11.0, rgba(201, 183, 154, 0.75), Align::Right);
     } else {
-        let pw = lines.iter().map(|l| Paint::measure(l, 13.0, false) + 20.0).fold(286.0, f32::max);
+        // the measure runs a little short of the drawn line: a tenth more, so the longest line stays in the panel
+        let pw = lines.iter().map(|l| Paint::measure(l, 13.0, false) * 1.1 + 20.0).fold(286.0, f32::max);
         let ph = lines.len() as f32 * 18.0 + 14.0;
         p.panel(w - pw - 14.0, h - ph - 14.0, pw, ph);
         for (i, l) in lines.iter().enumerate() {
-            p.text(*l, w - pw - 4.0, h - ph + 3.0 + i as f32 * 18.0, 13.0, hc::DIM, Align::Left);
+            p.text(l.to_string(), w - pw - 4.0, h - ph + 3.0 + i as f32 * 18.0, 13.0, hc::DIM, Align::Left);
         }
     }
     // The end screen (drawEnd): the fight's numbers, R or Enter starts again.

@@ -545,8 +545,11 @@ pub fn screen_keys(
     mission: Option<Res<Mission>>,
     mut overlay: Query<(&mut Node, &mut Visibility), With<super::OverlayText>>,
     mut campaign: Option<ResMut<crate::campaign::CampaignRun>>,
+    inf: Option<Res<crate::systems::infantry::Infantry>>,
 ) {
     use crate::campaign::ScreenMode;
+    // G is "Seguimi" while the letters give orders (squad_view.rs `orders_keys`), the maps otherwise
+    let ordering = inf.is_some_and(|i| super::squad_view::orders_keys(super::aids::orders_on(&vt), &i));
     // The development overlay sits on the right under the minimap and its exit line, clear of the squads' cards and
     // of the radio log at the bottom; F2 shows or hides it in play.
     if keys.just_pressed(KeyCode::F2) {
@@ -590,7 +593,7 @@ pub fn screen_keys(
         Screen::Play if !ended || won => {
             if keys.just_pressed(KeyCode::KeyK) && !ended {
                 open(Screen::Tank, &mut screen, &mut ui, &mut vt);
-            } else if keys.just_pressed(KeyCode::KeyG) && !ended && campaign.as_deref().is_none_or(|r| r.screen == ScreenMode::Shut) {
+            } else if keys.just_pressed(KeyCode::KeyG) && !ended && !ordering && campaign.as_deref().is_none_or(|r| r.screen == ScreenMode::Shut) {
                 open(Screen::SectorMap, &mut screen, &mut ui, &mut vt);
             } else if keys.just_pressed(KeyCode::KeyO) {
                 open(Screen::Workshop, &mut screen, &mut ui, &mut vt);
