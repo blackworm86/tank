@@ -6366,6 +6366,27 @@ max = 4.0
 step = 0.25
 desc = "T6: how much a place's score likes level ground"
 
+["rules.world.city_flat_pad"]
+type = "int"
+min = 0
+max = 30
+step = 1
+desc = "T6: a city district's level kept in full this far past it (m)"
+
+["rules.world.city_flat_wobble"]
+type = "int"
+min = 0
+max = 20
+step = 1
+desc = "T6: a flattened city district's edge wandering out up to this much more (m)"
+
+["rules.world.city_flat_blend"]
+type = "int"
+min = 1
+max = 80
+step = 1
+desc = "T6: a flattened city district given back to the land over this (m)"
+
 ["rules.world.drain_breach"]
 type = "float"
 min = 0.5
@@ -8217,6 +8238,27 @@ max = 2
 step = 0.05
 desc = "lone ruins, times ruin_count"
 
+["layout.farms"]
+type = "float"
+min = 0
+max = 12
+step = 1
+desc = "T6: the layout's farmsteads on a map the JS's size (more by area), times the map type's houses_k"
+
+["layout.villages"]
+type = "float"
+min = 0
+max = 8
+step = 1
+desc = "T6: the layout's villages on a map the JS's size"
+
+["layout.huts"]
+type = "float"
+min = 0
+max = 12
+step = 1
+desc = "T6: the layout's lone huts on a map the JS's size"
+
 ["layout.road_class"]
 type = "int"
 min = 0
@@ -8284,6 +8326,13 @@ min = 0
 max = 30
 step = 0.5
 desc = "the low ground's rolling capped at this many metres (0: not capped)"
+
+["maptype.houses_k"]
+type = "float"
+min = 0
+max = 2
+step = 0.05
+desc = "T6: the layout's farmsteads, villages and huts, times this (few, scattered houses in the hills)"
 
 ["maptype.geos"]
 type = "list"

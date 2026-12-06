@@ -36,7 +36,7 @@ Ogni fase rispetta quello che le fasi prima hanno deciso, e nessuna rifà il lav
 
 0. **Misura:** metriche e verifiche su 50 semi, senza cambiare il gioco.
 1. **Tipo di mappa:** scelto dalla tappa e dalla fazione (T2).
-2. **Rilievo:** rumore frattale deformato da altro rumore (domain warp).
+2. **Rilievo:** rumore frattale deformato da altro rumore (domain warp); la zona della città spianata (T6).
 3. **Conche e drenaggio:** si riempiono le conche chiuse (Priority-Flood); restano solo i laghi dichiarati.
 4. **Acqua:** fiumi, canali o niente, secondo il tipo (T3).
 5. **Luoghi:** scelti con un punteggio sul terreno e un veto (T6).
@@ -57,7 +57,7 @@ tiene il settore:
 - **pianura** con un tratto di fiume lento;
 - **pianura con una rete di canali** (opere dell'uomo, quindi geometriche);
 - **collina** con un piccolo canale o niente acqua;
-- **città in rovina**;
+- **città in rovina**, sempre in pianura (T6);
 - **nessuna acqua**.
 
 Dentro il tipo cambiano i dettagli. Una verifica controlla che, su 50 semi, escano tutti i tipi previsti.
@@ -116,6 +116,15 @@ Dentro il tipo cambiano i dettagli. Una verifica controlla che, su 50 semi, esca
   - borghi lungo le strade e agli attraversamenti;
   - fattorie in pianura;
   - posti di blocco alle strettoie e alle teste dei ponti.
+- **Città, solo in pianura** (decisione del direttore, 6 dicembre 2026):
+  - La città sta solo dove l'area costruita ha pendenze minime: pendenza media sotto il **3%** e dislivello sull'area
+    sotto **2-3 m** (*da provare*).
+  - Se il rilievo non lo permette, la fase 2 spiana la zona della città prima di tutto il resto (acqua, luoghi,
+    strade). Ogni zona prende una sola quota e si raccorda al rilievo intorno con un bordo morbido, mosso dal rumore.
+  - Niente città sui pendii e niente gradoni.
+- **Collina e campagna:** poche case, sparse: fattorie isolate, piccoli borghi di poche case, rovine. Il numero va
+  nei dati per tipo di mappa. Che in collina le case calino per i limiti di fondazione (T8) va bene: non si
+  recuperano.
 
 ## T7. I lotti
 
@@ -124,6 +133,8 @@ Dentro il tipo cambiano i dettagli. Una verifica controlla che, su 50 semi, esca
   Kelly 2014). Taglie da XCOM 2: 24 m e 48 m.
 - **Contenuto:** ogni lotto è un **pezzo pronto** scelto da un catalogo (casa, fattoria, officina, rovina), come in
   XCOM 2. Le varianti si generano: danni, materiali della fazione, oggetti.
+- **Città:** i lotti della città stanno sulla zona spianata della fase 2 (T6), quindi stanno tutti dentro i limiti di
+  fondazione senza gradoni.
 - **Fasce:** fra due lotti resta una fascia di **4-6 m** di terreno sfumato, dove passa anche il carro: aia, orto,
   passaggio. Non è mai una linea dritta incisa nel terreno.
 
@@ -169,6 +180,8 @@ fase 0.
 - **Natura geometrica:** la quota di contorni naturali allineati a 0°, 45° o 90°.
 - **Raggiungibilità:** l'uscita è raggiungibile dalla partenza da ogni scafo, per strada, per guado o per ponte.
 - **Varietà:** su 50 semi escono tutti i tipi di mappa previsti (T2).
+- **Città:** pendenza media e dislivello delle aree di città (T6).
+- **Edifici per tipo di mappa:** un'osservazione, non un obiettivo.
 - **Mappa che non passa:** si rigenera la fase sbagliata con un altro seme, per pochi tentativi. Se non basta, si
   corregge localmente e il caso si annota per migliorare le regole. Il tasso di scarto si misura.
 

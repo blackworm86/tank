@@ -97,6 +97,8 @@ pub fn plan(land: &mut Relief, b: &BuildCfg, seed: u32, sites_in: Vec<Site>, roa
     let (bridges, unbridged) = super::bridges::build(&mut p, roads);
     // T3: the canals' walls, works of man, after the roads that cross them
     kit::canal_walls(&mut p);
+    // T6: a city's river between its quays
+    kit::quay_walls(&mut p);
     let layout = spec.layout.as_ref().map_or("wild", |l| l.id.as_str());
     // phase 2: the lots outside the city, those under the sites' pads taken
     if b.lots_on > 0 && layout != "city" {
@@ -129,6 +131,10 @@ pub fn plan(land: &mut Relief, b: &BuildCfg, seed: u32, sites_in: Vec<Site>, roa
         rocks: (b.rock_count * rocks_k * area_k).round() as i32,
         wrecks: (f64::from(sector.map_or(9, |s| s.wrecks)) * area_k).round() as i32,
         area_k,
+        houses: spec.layout.as_ref().map_or([0.0, 0.0, 4.0], |l| {
+            let k = spec.kind.as_ref().map_or(1.0, |t| t.houses_k);
+            [l.farms * k, l.villages * k, l.huts * k]
+        }),
         adobe: spec.biome.as_ref().is_some_and(|b| b.adobe_hut),
         ns,
         road_main: &roads.main,

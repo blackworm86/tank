@@ -210,6 +210,12 @@ pub struct Quality {
     pub site_open: f32,
     /// 10. The buildings soldiers enter.
     pub buildings: usize,
+    /// T6: the zone layout's id (wild, rural, villages, city): the buildings are told by layout and map type.
+    pub layout: String,
+    /// T6 (director, 6 December 2026): over a city's districts (none: 0), their ground's mean slope (%) and the worst
+    /// district's rise (metres, the 2nd to the 98th percentile of its height, past the water and its banks), and how
+    /// many districts.
+    pub city_flat: [f32; 3],
     /// 10. Those with more than one storey.
     pub upper_buildings: usize,
     /// 10. Their upper floors a soldier reaches (none yet: no stairs, phase 5).
@@ -1438,6 +1444,8 @@ pub fn measure(map: &VoxelMap, land: &MapLand, path: &PathCfg, q: &QualityCfg, h
         site_ways,
         site_open,
         buildings: land.buildings.len(),
+        layout: land.land.spec.layout.as_ref().map_or("wild", |l| l.id.as_str()).to_owned(),
+        city_flat: city_flat(&land.land),
         upper_buildings: land.buildings.iter().filter(|b| b.floors > 1).count(),
         upper_reached: 0,
         occ,
@@ -1487,6 +1495,77 @@ pub fn hulls(cfg: &crate::config::GameConfig, content: &crate::content::data::Co
             Some(Hull { id: (*id).to_owned(), height_m: h, step_m: cfg.tank.step_max_m, deep_m: def.deep_water_m, swims: def.swims, half_width_m: cfg.tank.half_width_m })
         })
         .collect()
+}
+
+/// T6 (director, 6 December 2026): how level a city's districts are (see [`Quality::city_flat`]): the districts each
+/// a connected set of the cells [`super::relief::city_district`] marks, at least a city lot's worth (240 cells), the
+/// cells under water or within `CITY_WATER_M` of it left out.
+#[must_use]
+pub fn city_flat(l: &super::relief::Relief) -> [f32; 3] {
+    const CITY_WATER_M: i32 = 6;
+    const LOT_CELLS: usize = 240;
+    if l.spec.layout.as_ref().is_none_or(|x| x.id != "city") {
+        return [0.0; 3];
+    }
+    let n = l.n;
+    let ni = n as i32;
+    let wet = |i: usize| l.wt[i] >= 0.0 && l.wt[i] > l.hf[i];
+    let near_water: Vec<bool> = (0..n * n)
+        .map(|i| {
+            let (x, z) = ((i % n) as i32, (i / n) as i32);
+            (-CITY_WATER_M..=CITY_WATER_M).any(|dz| (-CITY_WATER_M..=CITY_WATER_M).any(|dx| {
+                let (xx, zz) = (x + dx, z + dz);
+                xx >= 0 && zz >= 0 && xx < ni && zz < ni && wet(xx as usize + n * zz as usize)
+            }))
+        })
+        .collect();
+    let core: Vec<bool> = (0..n * n).map(|i| super::relief::city_district((i % n) as i32, (i / n) as i32, l.ns)).collect();
+    let mut seen = vec![false; n * n];
+    let (mut slope_sum, mut cells, mut worst, mut districts) = (0.0f64, 0usize, 0.0f32, 0.0f32);
+    for s in 0..n * n {
+        if !core[s] || seen[s] {
+            continue;
+        }
+        seen[s] = true;
+        let (mut stack, mut part) = (vec![s], Vec::new());
+        while let Some(i) = stack.pop() {
+            part.push(i);
+            let (x, z) = ((i % n) as i32, (i / n) as i32);
+            for (dx, dz) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+                let (xx, zz) = (x + dx, z + dz);
+                if xx >= 0 && zz >= 0 && xx < ni && zz < ni {
+                    let j = xx as usize + n * zz as usize;
+                    if core[j] && !seen[j] {
+                        seen[j] = true;
+                        stack.push(j);
+                    }
+                }
+            }
+        }
+        if part.len() < LOT_CELLS {
+            continue;
+        }
+        let mut hs: Vec<f32> = Vec::new();
+        for &i in &part {
+            let (x, z) = (i % n, i / n);
+            if near_water[i] || x == 0 || z == 0 || x + 1 >= n || z + 1 >= n {
+                continue;
+            }
+            hs.push(l.hf[i]);
+            let g = (l.hf[i + 1] - l.hf[i - 1]).hypot(l.hf[i + n] - l.hf[i - n]) / 2.0;
+            slope_sum += f64::from(g);
+            cells += 1;
+        }
+        if hs.len() < LOT_CELLS {
+            continue;
+        }
+        hs.sort_by(f32::total_cmp);
+        let at = |p: f32| hs[((hs.len() - 1) as f32 * p) as usize];
+        worst = worst.max(at(0.98) - at(0.02));
+        districts += 1.0;
+    }
+    let slope = if cells == 0 { 0.0 } else { (slope_sum / cells as f64 * 100.0) as f32 };
+    [slope, worst, districts]
 }
 
 /// The map of the `k`-th sample of a report: biomes, layouts and shapes in turn, a campaign sector's sites (1-3 camps,
@@ -1660,6 +1739,26 @@ pub fn report(qs: &[Quality]) -> String {
     }
     let any = qs.iter().filter(|q| q.checks.flags().iter().any(|f| *f)).count();
     let _ = writeln!(o, "| **almeno una** | {any} | {:.2} |", any as f64 / n);
+    // T6 (director, 6 December 2026): the cities on level ground, and the buildings by layout and map type
+    let cities: Vec<&Quality> = qs.iter().filter(|q| q.city_flat[2] > 0.0).collect();
+    if !cities.is_empty() {
+        let m = cities.len() as f64;
+        let mean = |k: usize| cities.iter().map(|q| f64::from(q.city_flat[k])).sum::<f64>() / m;
+        let max = |k: usize| cities.iter().map(|q| q.city_flat[k]).fold(0.0f32, f32::max);
+        let _ = writeln!(o, "\n**T6. Le città** ({} mappe, {:.1} quartieri in media): pendenza media del terreno dei quartieri {:.2} % (la peggiore {:.2} %), dislivello del quartiere peggiore {:.2} m in media (il massimo {:.2} m), fuori dall'acqua e dalle sue rive.", cities.len(), mean(2), mean(0), max(0), mean(1), max(1));
+    }
+    let _ = writeln!(o, "\n**T6. Edifici abitabili per disposizione e tipo di mappa** (osservazione):\n");
+    let _ = writeln!(o, "| Disposizione | Tipo | Mappe | Media | Mediana | Min | Max |");
+    let _ = writeln!(o, "|---|---|---|---|---|---|---|");
+    let mut groups: Vec<(&str, &str)> = qs.iter().map(|q| (q.layout.as_str(), q.checks.kind.as_str())).collect();
+    groups.sort_unstable();
+    groups.dedup();
+    for (lay, kind) in groups {
+        let mut b: Vec<usize> = qs.iter().filter(|q| q.layout == lay && q.checks.kind == kind).map(|q| q.buildings).collect();
+        b.sort_unstable();
+        let mean = b.iter().sum::<usize>() as f64 / b.len().max(1) as f64;
+        let _ = writeln!(o, "| {lay} | {kind} | {} | {mean:.1} | {} | {} | {} |", b.len(), b[b.len() / 2], b[0], b[b.len() - 1]);
+    }
     let _ = writeln!(o, "\n**T2. I tipi di mappa e la loro acqua** (fiume / laghi / ruscelli / nessuna):\n");
     let _ = writeln!(o, "| Tipo | Mappe | Fiume | Laghi | Ruscelli | Nessuna |");
     let _ = writeln!(o, "|---|---|---|---|---|---|");

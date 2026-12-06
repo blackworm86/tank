@@ -1470,6 +1470,72 @@ Il resto di T11, da 1756791 (fase 9) a oggi:
 | pendii naturali in asse o a 45° | 0,34 | 0,34 |
 | tempo di generazione (ms) | 252 | 260 (la vegetazione e il terreno calmo 10-13 ms) |
 
+## Regole del territorio v3, le città in pianura (6 dicembre 2026)
+
+Il direttore ha fermato la città a gradoni (fase 9b): «le città devono SEMPRE essere in pianura, con rilievi minimi;
+in collina e campagna le case devono essere limitate». La regola è in T6 e T7 di design/terrain-rules.md. Il lavoro
+dei gradoni è messo da parte (stash `rustline-9b-gradoni-fermata-2026-12-06`), mai committato.
+
+1. **La città spianata nella fase 2** (`relief::city_flatten`).
+   - I quartieri sono le celle che il rumore della città marca (`relief::city_district`, lo stesso di
+     `kit::city_grid`).
+   - Ogni quartiere connesso prende una sola quota, la mediana del terreno sotto di lui.
+   - La quota resta piena fino a 12 m oltre il quartiere (`city_flat_pad`), dove arrivano i suoi isolati, più un bordo
+     che il rumore sposta fino a 6 m (`city_flat_wobble`). Poi torna al terreno in 30 m (`city_flat_blend`): niente
+     gradino e niente bordo dritto.
+   - Lo spianamento avviene prima dell'acqua, dei luoghi e delle strade. L'acqua e le pareti della mappa restano come
+     sono.
+2. **Il fiume in città scorre fra muri di sponda.**
+   - Il profilo del fiume scavava una valle attraverso la città spianata, fino a 5-6 m di dislivello.
+   - Ora il fiume taglia solo il suo letto. Il terreno della città torna alla sua quota fino all'acqua (`Relief::quay`).
+   - Dove la quota della città sta più di 1 m sopra l'acqua, la cella di bordo è un muro di cemento con un parapetto
+     di 0,75 m (`kit::quay_walls`, «muro di sponda»). Le strade ci passano, e ogni struttura copre al massimo 32 m.
+3. **Case per tipo di mappa nei dati.**
+   - Fattorie, borghi e capanne di ogni disposizione stanno in lands.toml (`farms`, `villages`, `huts`), con gli
+     stessi numeri di prima.
+   - Ogni tipo di mappa li moltiplica per `houses_k`: 0,75 per la collina (*da provare*), 1 per gli altri.
+   - Le case che in collina calano per i limiti di fondazione non si recuperano: i limiti restano 1 m e 1,5 m.
+
+Righe T11 nuove (T6, 50 semi):
+
+| Verifica | Fase 10 | Città in pianura |
+|---|---|---|
+| pendenza media del terreno dei quartieri, subito dopo lo spianamento | (nuova) | 0 % |
+| ... sulla mappa finita, strade e fondazioni comprese | (nuova) | 3,0 % (la peggiore 9,7 %, la 1017) |
+| dislivello del quartiere peggiore, sulla mappa finita | (nuova) | 1,85 m in media (il massimo 5,4 m, la 1017) |
+| edifici della città | 27,6 (mediana 28) | 67,4 (mediana 67) |
+| edifici abitabili, tutte le mappe | 16,9 (mediana 15) | 28,4 (mediana 16) |
+
+Il dislivello e la pendenza rimasti sulla mappa finita vengono dalle strade: il tronco e i rami scendono nella città
+dalle piazzole dei luoghi in collina, e salgono ai ponti o scendono ai guadi, con tagli e riporti fino a 5 m. Nella
+1017 un ramo scende in trincea a un guado attraverso il lungofiume: è il ramo che passa di 65 m la sua pendenza (T4,
+«metri delle altre strade sopra la loro» da 0,04 a 1,36). La revisione delle strade lo sistema: in città il fiume si
+attraversa solo sui ponti.
+
+Edifici abitabili per disposizione e tipo di mappa (osservazione):
+
+| Disposizione | Tipo | Mappe | Media | Mediana | Min | Max |
+|---|---|---|---|---|---|---|
+| città | città in rovina | 14 | 67,4 | 67 | 38 | 99 |
+| campagna | secco | 4 | 16,5 | 16 | 15 | 20 |
+| campagna | collina | 5 | 14,6 | 15 | 10 | 17 |
+| campagna | valle con fiume | 3 | 8,3 | 9 | 5 | 11 |
+| borghi | secco | 1 | 22 | 22 | 22 | 22 |
+| borghi | collina | 1 | 18 | 18 | 18 | 18 |
+| borghi | pianura con canali | 5 | 16 | 13 | 12 | 21 |
+| borghi | pianura con fiume | 2 | 6,5 | 9 | 4 | 9 |
+| borghi | valle con fiume | 3 | 11 | 13 | 6 | 14 |
+| selvaggia | secco | 3 | 16 | 16 | 15 | 17 |
+| selvaggia | collina | 4 | 12,2 | 13 | 9 | 16 |
+| selvaggia | valle con fiume | 5 | 9,8 | 10 | 5 | 15 |
+
+Fuori città cambiano solo le 9 mappe di collina del campione, per `houses_k` 0,75: da 137 a 127 edifici in tutto,
+circa uno in meno per mappa. Qualcuna ne ha uno o due in più, perché con meno tentativi il resto del piano estrae
+altri posti. In collina i limiti di fondazione ne lasciavano già meno di quante se ne cercano.
+
+Il resto di T11 non cambia fuori città. Il tempo di generazione è salito da 260 a 368 ms anche sulle mappe che non
+cambiano (da 255 a 356 ms): è il carico della macchina. Le città, con più edifici, stanno a 397 ms.
+
 ## Dettaglio per seme (valori di partenza)
 
 | Seme | Mappa | Lato | Piedi | Scafo | Via m | Cop. via | Disg. | Strozz. m | Morto | Alti/vedono | Scafo nasc. | Accessi | Edifici | ms | Sospesi |
