@@ -8874,6 +8874,30 @@ min = 0
 max = 12
 desc = "the strip between two lots (m), kept clear of buildings"
 
+["rules.world.lot_zone_m"]
+type = "float"
+min = 0
+max = 99
+desc = "T7: a lot is in the built zone when a road passes within this many metres of it"
+
+["rules.world.lot_road_m"]
+type = "float"
+min = 0
+max = 20
+desc = "T7: no lot with a road within this many metres of its interior"
+
+["rules.world.lot_bank_m"]
+type = "float"
+min = 0
+max = 40
+desc = "T7: no lot with water within this many metres of its interior"
+
+["rules.world.lot_run_m"]
+type = "float"
+min = 0
+max = 40
+desc = "T7: no lot within this many metres of a crossing's straight run before a bridge or a ford"
+
 ["rules.world.stream_smooth"]
 type = "float"
 min = 0

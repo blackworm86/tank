@@ -105,6 +105,19 @@ pub struct Checks {
     pub fords_skew: usize,
     /// Each ford's angle off square to its water, degrees (NaN where its water could not be read beside it).
     pub ford_skew_deg: Vec<f32>,
+    /// T7 (phase 8): the buildings standing outside the built zones, off every block's lots (a site's own buildings on
+    /// its pad apart; none counted in the city, which keeps its own grid), and where each stands.
+    pub buildings_off_lots: usize,
+    /// See `buildings_off_lots`.
+    pub buildings_off_at: Vec<[i32; 2]>,
+    /// T7: the blocks' lots a road comes within a metre of, and the pairs of lots touching or overlapping.
+    pub lots_touching: usize,
+    /// See `lots_touching`.
+    pub lots_touching_at: Vec<[i32; 2]>,
+    /// T7: the pairs of blocks' lots facing each other across a strip narrower than `strip_min_m`.
+    pub strips_narrow: usize,
+    /// The narrowest strip between two facing lots, metres (None without two facing lots).
+    pub strip_min: Option<i32>,
     /// Road ends within `touch_m` of a ford (a declared crossing that is no bridge).
     pub ford_side_ends: usize,
     /// Natural cells within `bank_m` of the declared water, on dry ground.
@@ -153,7 +166,7 @@ pub struct Checks {
 impl Checks {
     /// Whether each check observed anything on this map, in the order of [`FLAGS`].
     #[must_use]
-    pub fn flags(&self) -> [bool; 16] {
+    pub fn flags(&self) -> [bool; 19] {
         [
             self.wet_bare > 0,
             self.trunk_unbridged > 0,
@@ -171,12 +184,15 @@ impl Checks {
             self.head_bent > 0,
             self.water_junctions > 0,
             self.fords_skew > 0,
+            self.buildings_off_lots > 0,
+            self.lots_touching > 0,
+            self.strips_narrow > 0,
         ]
     }
 }
 
 /// The names of [`Checks::flags`], in order.
-pub const FLAGS: [&str; 16] = [
+pub const FLAGS: [&str; 19] = [
     "strada in acqua senza ponte né guado dichiarato",
     "tronco in acqua senza ponte",
     "celle di strada in acqua senza ponte né guado sull'asse",
@@ -193,7 +209,54 @@ pub const FLAGS: [&str; 16] = [
     "ponte senza un modulo diritto oltre una spalla",
     "incrocio in acqua o entro un modulo dalle sponde",
     "guado obliquo oltre 22,5°",
+    "edificio fuori dalle zone costruite",
+    "lotto che tocca una strada o un altro lotto",
+    "fascia fra due lotti sotto i 4 m",
 ];
+
+/// A checkpoint's bunker stands within this many metres of its barrier pole: a work of the road, as the barrier is
+/// (the coordinator's decision on phase 7b: the checkpoints stay on the road).
+const CHECKPOINT_M: f64 = 16.0;
+
+/// T7 (phase 8): the lots. Each building inside a block's lots (or on a site's pad, or a checkpoint's bunker by its
+/// barrier), no road within a metre of a
+/// block's lots and no two blocks' lots touching, the strips between facing lots at least `strip_min_m` wide.
+fn lots(land: &MapLand, q: &QualityCfg, c: &mut Checks) {
+    let Some(lots) = &land.lots else { return };
+    let n = land.land.n as i32;
+    let on_pad = |b: &super::plot::Building| {
+        land.sites.iter().any(|s| {
+            let (cx, cz) = (s.x.clamp(b.x0, b.x0 + b.w), s.z.clamp(b.z0, b.z0 + b.d));
+            f64::from(cx - s.x).hypot(f64::from(cz - s.z)) <= f64::from(s.pad_r() + 4)
+        })
+    };
+    let post = land.made.settle.and_then(|s| s.barrier).map(|t| (f64::from(t[0]) / 10.0, f64::from(t[1]) / 10.0));
+    let by_post = |b: &super::plot::Building| post.is_some_and(|(x, z)| (f64::from(b.x0) + f64::from(b.w) / 2.0 - x).hypot(f64::from(b.z0) + f64::from(b.d) / 2.0 - z) <= CHECKPOINT_M);
+    for b in &land.buildings {
+        if !lots.taken.iter().any(|r| super::lots::within(r, b.x0, b.z0, b.w, b.d)) && !on_pad(b) && !by_post(b) {
+            c.buildings_off_at.push([b.x0 + b.w / 2, b.z0 + b.d / 2]);
+        }
+    }
+    c.buildings_off_lots = c.buildings_off_at.len();
+    let mask = &land.roads.mask;
+    for (k, r) in lots.taken.iter().enumerate() {
+        let road = mask.len() == (n * n) as usize
+            && ((r[1] - 1).max(0)..(r[3] + 1).min(n)).any(|z| ((r[0] - 1).max(0)..(r[2] + 1).min(n)).any(|x| mask[(x + n * z) as usize] != 0));
+        let other = lots.taken.iter().enumerate().any(|(j, o)| j != k && super::lots::facing_gap(r, o) == Some(0));
+        if road || other {
+            c.lots_touching_at.push([(r[0] + r[2]) / 2, (r[1] + r[3]) / 2]);
+        }
+        for o in &lots.taken[k + 1..] {
+            if let Some(g) = super::lots::facing_gap(r, o).filter(|g| *g > 0) {
+                c.strip_min = Some(c.strip_min.map_or(g, |m| m.min(g)));
+                if f64::from(g) < q.strip_min_m {
+                    c.strips_narrow += 1;
+                }
+            }
+        }
+    }
+    c.lots_touching = c.lots_touching_at.len();
+}
 
 /// T1.2: the neighbours each way a rim's edge is smoothed over before it is measured ([`rim_stray`]).
 pub const RIM_SMOOTH: usize = 6;
@@ -781,6 +844,7 @@ pub fn run(land: &MapLand, q: &QualityCfg) -> Checks {
     }
     c.water_junction_at = meets.iter().filter(|p| near_water(**p)).map(|p| [p[0] as i32, p[1] as i32]).collect();
     c.water_junctions = c.water_junction_at.len();
+    lots(land, q, &mut c);
     // T5: each ford square to its water: the water's middle along the ford's axis, beside the road on both sides (off
     // its flooded bed and ramps), drifts along the axis no more than tan 22.5 degrees of the distance across it
     let open_water = |p: [f32; 2]| {

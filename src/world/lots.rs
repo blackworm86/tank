@@ -4,6 +4,10 @@
 //! two side by side or a square of four: 24, 24 x 48 and 48 x 48 m with the rule's numbers. Nothing built stands in a
 //! strip, so the wall of one block never is the wall of another and a shot that breaks one does not open its neighbour.
 //!
+//! Phase 8 (T7): lots only in the built zones, a road near but none on them, off the banks and off a crossing's
+//! straight run ([`Lots::close`]); each block a square of one lot or four, 24 or 48 m with their strips, a piece of
+//! the catalogue; the strips 4-6 m wide.
+//!
 //! The city keeps its own grid of blocks and streets (src/world/kit.rs `city_grid`), lots of the same kind already.
 //! The sites (start, exit, outposts, camps, fortress) stand where the route puts them: the lots under their pads are
 //! taken before the blocks are placed.
@@ -32,6 +36,8 @@ pub struct Lots {
     pub used: Vec<bool>,
     /// The blocks placed, each its lots' interior.
     pub taken: Vec<Rect>,
+    /// Phase 8: the lots closed as off the built zones, `i + nx * j`.
+    pub closed: Vec<bool>,
 }
 
 impl Lots {
@@ -41,7 +47,36 @@ impl Lots {
         let pitch = pitch.max(gap + 4);
         let k = ((n - 2 * edge) / pitch).max(0);
         let ox = (n - k * pitch) / 2;
-        Self { pitch, gap, ox, oz: ox, nx: k, nz: k, used: vec![false; (k * k) as usize], taken: Vec::new() }
+        Self { pitch, gap, ox, oz: ox, nx: k, nz: k, used: vec![false; (k * k) as usize], taken: Vec::new(), closed: vec![false; (k * k) as usize] }
+    }
+
+    /// The free lots, and the free squares of four (the blocks of 48 m).
+    #[must_use]
+    pub fn open(&self) -> (usize, usize) {
+        (self.used.iter().filter(|u| !**u).count(), self.groups(2, 2).len())
+    }
+
+    /// Phase 8 (T7): the grid moved by (`dx`, `dz`) metres from [`Self::new`]'s, its lots still `edge` metres off the
+    /// map's edge (a lot fewer a side where the move pushes the last one out).
+    #[must_use]
+    pub fn shifted(n: i32, pitch: i32, gap: i32, edge: i32, dx: i32, dz: i32) -> Self {
+        let mut l = Self::new(n, pitch, gap, edge);
+        let (ox, oz) = (l.ox + dx, l.oz + dz);
+        let fit = |o: i32| {
+            let mut o = o;
+            while o - l.pitch >= edge {
+                o -= l.pitch;
+            }
+            (o, ((n - edge - o) / l.pitch).max(0))
+        };
+        let ((ox, nx), (oz, nz)) = (fit(ox), fit(oz));
+        l.ox = ox;
+        l.oz = oz;
+        l.nx = nx;
+        l.nz = nz;
+        l.used = vec![false; (nx * nz) as usize];
+        l.closed = l.used.clone();
+        l
     }
 
     /// How many lots a side `len` metres long needs: one, two, or none fits it.
@@ -90,6 +125,22 @@ impl Lots {
         }
     }
 
+    /// Phase 8 (T7): closes every free lot whose interior `open` refuses (off the built zones); returns how many.
+    pub fn close(&mut self, open: impl Fn(&Rect) -> bool) -> usize {
+        let mut k = 0;
+        for j in 0..self.nz {
+            for i in 0..self.nx {
+                let c = (i + self.nx * j) as usize;
+                if !self.used[c] && !open(&self.rect(i, j, 1, 1)) {
+                    self.used[c] = true;
+                    self.closed[c] = true;
+                    k += 1;
+                }
+            }
+        }
+        k
+    }
+
     /// The groups of `si` x `sj` free lots, by their first lot.
     #[must_use]
     pub fn groups(&self, si: i32, sj: i32) -> Vec<(i32, i32)> {
@@ -116,6 +167,20 @@ impl Lots {
             return false;
         }
         within(&self.rect(i, j, 1, 1), x, z, w, d)
+    }
+}
+
+/// The gap between two rects, metres: across the strip where they face each other, 0 where they touch or overlap,
+/// None where they do not face each other (corner to corner).
+#[must_use]
+pub fn facing_gap(a: &Rect, b: &Rect) -> Option<i32> {
+    let gx = (b[0] - a[2]).max(a[0] - b[2]);
+    let gz = (b[1] - a[3]).max(a[1] - b[3]);
+    match (gx > 0, gz > 0) {
+        (true, true) => None,
+        (true, false) => Some(gx),
+        (false, true) => Some(gz),
+        (false, false) => Some(0),
     }
 }
 
@@ -153,5 +218,41 @@ mod tests {
         assert!(!l.free(1, 1, 1, 1) && !l.free(2, 2, 1, 1) && !l.free(0, 0, 2, 2));
         assert!(l.free(3, 1, 1, 1) && l.free(0, 0, 1, 1));
         assert_eq!(l.taken.len(), 1);
+    }
+
+    #[test]
+    fn the_rules_strip_of_five_metres_leaves_lots_of_nineteen_and_forty_three() {
+        // Arrange: phase 8's 5 m strips on the 24 m pitch
+        let l = Lots::new(192, 24, 5, 5);
+        // Act
+        let (one, four) = (l.rect(0, 0, 1, 1), l.rect(2, 0, 2, 2));
+        let next = l.rect(1, 0, 1, 1);
+        // Assert: 19 and 43 m inside, 5 m of strip between two neighbours
+        assert_eq!((one[2] - one[0], four[2] - four[0]), (19, 43));
+        assert_eq!(facing_gap(&one, &next), Some(5));
+        assert_eq!(facing_gap(&one, &l.rect(1, 1, 1, 1)), None, "corner to corner");
+    }
+
+    #[test]
+    fn a_shifted_grid_keeps_its_lots_on_the_map_and_its_pitch() {
+        // Arrange, act: the grid moved 12 m east and 20 m north on a 192 m map
+        let l = Lots::shifted(192, 24, 5, 5, 12, 20);
+        // Assert: every lot inside the edge, the pitch kept
+        let last = l.rect(l.nx - 1, l.nz - 1, 1, 1);
+        assert!(l.ox >= 5 && l.oz >= 5 && last[2] <= 187 && last[3] <= 187, "{:?} {:?}", (l.ox, l.oz), last);
+        assert_eq!(l.rect(1, 0, 1, 1)[0] - l.rect(0, 0, 1, 1)[0], 24);
+        assert_eq!(l.used.len(), (l.nx * l.nz) as usize);
+    }
+
+    #[test]
+    fn a_closed_lot_takes_no_block() {
+        // Arrange
+        let mut l = Lots::new(192, 24, 5, 5);
+        // Act: every lot west of x = 60 closed
+        let k = l.close(|r| r[0] >= 60);
+        // Assert: those lots are neither free nor taken
+        assert!(k > 0 && !l.free(0, 0, 1, 1) && l.closed[0]);
+        assert!(l.free(l.nx - 1, 0, 1, 1));
+        assert!(l.taken.is_empty());
     }
 }

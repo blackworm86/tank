@@ -387,6 +387,10 @@ fn water_dist(n: usize, wet: &[bool]) -> Vec<f32> {
 /// from the pad's edge, before their buildings.
 const YARD_CAMP_M: f32 = 3.5;
 const YARD_IN_M: f32 = 8.0;
+/// Phase 8: a larger place's branch comes in at the middle of the pad's side, within this many metres of it, between
+/// the buildings at its corners (an outpost's stand at the pad's corners, the one a road reached left out): one that
+/// came in at a corner ended in an empty corner, 13 m from the nearest house.
+const YARD_SIDE_M: f32 = 1.0;
 
 /// T5: how much higher than a crossing's own water another water must stand to hold an unbridged ford's road over it.
 const OTHER_WATER_M: f32 = 0.5;
@@ -1357,12 +1361,14 @@ pub fn lay(land: &mut Relief, sites: &[Site], b: &BuildCfg, vh: f32) -> Roads {
                     Step::Node(u) | Step::Portal(u) => g.c(u),
                 };
                 let sc = centre(&s);
-                let yard = if s.kind == SiteKind::Camp { YARD_CAMP_M } else { s.pad_r() as f32 - YARD_IN_M };
+                let camp = s.kind == SiteKind::Camp;
+                let yard = if camp { YARD_CAMP_M } else { s.pad_r() as f32 - YARD_IN_M };
+                let side = if camp { yard } else { YARD_SIDE_M };
                 let d = [c[0] - sc[0], c[1] - sc[1]];
                 if d[0].abs() >= d[1].abs() {
-                    [sc[0] + yard * d[0].signum(), sc[1] + d[1].clamp(-yard, yard)]
+                    [sc[0] + yard * d[0].signum(), sc[1] + d[1].clamp(-side, side)]
                 } else {
-                    [sc[0] + d[0].clamp(-yard, yard), sc[1] + yard * d[1].signum()]
+                    [sc[0] + d[0].clamp(-side, side), sc[1] + yard * d[1].signum()]
                 }
             });
             let (pts, runs) = axis(&g, &ports, &steps, head, Some(tail));
