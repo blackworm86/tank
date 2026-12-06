@@ -1598,6 +1598,80 @@ pub fn auto_table(
     }
 }
 
+/// The automatic look at the orders' marks and the cursor (`--campaign` with `RUSTLINE_AUTO_MARKS` set; design/orders.md
+/// step c): once the sector is in play, the pause; our first squad sent 14 m off to hold a sector dragged ahead, the
+/// second (if any) on the nearest raider, else into cover; the first picked and the pointer held on the ground beside
+/// it, so the cursor shows the order a click would give; a photo (`ordini-cursore-segni.png`) and the marks printed.
+#[allow(clippy::too_many_arguments)]
+pub fn auto_marks(
+    mut commands: Commands,
+    real: Res<Time<Real>>,
+    run: Res<CampaignRun>,
+    play: Res<SectorPlay>,
+    map: Option<Res<VoxelMap>>,
+    mut inf: Option<ResMut<Infantry>>,
+    (mut tasks, mut controls): (ResMut<crate::systems::orders::SquadTasks>, ResMut<crate::systems::PlayerControls>),
+    mut vt: ResMut<Time<Virtual>>,
+    mut st: Local<(u8, f32, Vec2)>,
+) {
+    use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+
+    use crate::systems::{
+        infantry::OrderKind,
+        orders::{Command, TaskRequest},
+    };
+    let Some(dir) = run.auto.clone() else { return };
+    if std::env::var_os("RUSTLINE_AUTO_MARKS").is_none() || !play.ready || run.screen != ScreenMode::Shut || st.0 == 9 {
+        return;
+    }
+    let (Some(inf), Some(map)) = (inf.as_deref_mut(), map.as_deref()) else { return };
+    let now = real.elapsed_secs();
+    let centre = |inf: &Infantry, s: usize| {
+        let men: Vec<Vec2> = inf.squads[s].soldiers.iter().filter(|m| m.alive()).map(|m| m.pos).collect();
+        men.iter().copied().sum::<Vec2>() / men.len().max(1) as f32
+    };
+    // the pointer held on the ground beside the first squad, every frame (read_controls writes it before)
+    if st.0 >= 1 {
+        controls.mouse = Some(Vec3::new(st.2.x, crate::systems::infantry::ground_y(map, st.2), st.2.y));
+    }
+    match st.0 {
+        0 if now > 3.0 => {
+            let ours = inf.ours();
+            let Some(&a) = ours.first() else { return };
+            vt.pause();
+            let c = centre(inf, a);
+            tasks.0.push(TaskRequest { squad: a, cmd: Command::Ground { kind: OrderKind::Cover, at: c + Vec2::new(14.0, 0.0), face: Some(0.6), quiet: false, append: false } });
+            if let Some(&b) = ours.get(1) {
+                let cb = centre(inf, b);
+                let foe = inf
+                    .squads
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, q)| q.side == Side::Raider)
+                    .flat_map(|(s, q)| q.soldiers.iter().enumerate().filter(|(_, m)| m.alive()).map(move |(i, m)| ((s, i), m.pos)))
+                    .min_by(|x, y| x.1.distance(cb).total_cmp(&y.1.distance(cb)));
+                let cmd = match foe {
+                    Some((f, _)) => Command::Attack(f),
+                    None => Command::Ground { kind: OrderKind::Cover, at: cb + Vec2::new(-10.0, 6.0), face: None, quiet: false, append: false },
+                };
+                tasks.0.push(TaskRequest { squad: b, cmd });
+            }
+            inf.pick(Some(a), false);
+            (st.0, st.1, st.2) = (1, now, c + Vec2::new(-8.0, 6.0));
+        }
+        1 if now - st.1 > 2.0 => {
+            let path = dir.join("ordini-cursore-segni.png");
+            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path.clone()));
+            println!("rustline campagna: screenshot {}", path.display());
+            for s in inf.ours() {
+                println!("rustline campagna: segno di {}: {:?}", inf.squads[s].name, inf.squads[s].mark);
+            }
+            st.0 = 9;
+        }
+        _ => {}
+    }
+}
+
 /// The automatic look at the orders' keys (`--campaign` with `RUSTLINE_AUTO_KEYS` set; design/orders.md step b): once
 /// the sector is in play, the pause, our first squad picked, the keys' help (F1) open, and R pressed: the squad lies
 /// in ambush where it stands; a photo (`ordini-tasti.png`) and the squad's task printed. Then Z: it holds.
