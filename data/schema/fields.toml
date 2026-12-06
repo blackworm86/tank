@@ -6806,6 +6806,83 @@ max = 4
 step = 1
 desc = "road is 2*this+1 voxels wide (map rule M4: 7 wide)"
 
+["rules.world.road_w_main"]
+type = "float"
+min = 5
+max = 10
+step = 1
+desc = "T4: a main road's carriageway (m), asphalt with its markings"
+
+["rules.world.road_w_road"]
+type = "float"
+min = 3
+max = 8
+step = 1
+desc = "T4: a secondary road's carriageway (m), worn asphalt"
+
+["rules.world.road_w_track"]
+type = "float"
+min = 2
+max = 6
+step = 1
+desc = "T4: a track's carriageway (m), beaten earth"
+
+["rules.world.road_wear"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "T4: how worn the roads' asphalt is (patches, potholes, broken stretches)"
+
+["rules.world.road_turn_main"]
+type = "float"
+min = 0
+max = 300
+step = 10
+desc = "T4: a main road's search pays this many metres for each turn"
+
+["rules.world.road_diag_main"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "T4: a main road's search pays this share more a metre on the diagonals"
+
+["rules.world.road_slope_main_k"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "T4: a main road pays the ground's grade at this share of a lesser road's"
+
+["rules.world.road_scarp"]
+type = "float"
+min = 0.2
+max = 2
+step = 0.05
+desc = "T4: a main road's scarps are planes rising this many metres a metre"
+
+["rules.world.road_arc_main"]
+type = "float"
+min = 5
+max = 80
+step = 5
+desc = "T4: a main road's turns are arcs of this radius (m)"
+
+["rules.world.road_arc_road"]
+type = "float"
+min = 3
+max = 50
+step = 1
+desc = "T4: a secondary road's bends no tighter than about this radius (m)"
+
+["rules.world.road_arc_track"]
+type = "float"
+min = 2
+max = 40
+step = 1
+desc = "T4: a track's bends no tighter than about this radius (m)"
+
 ["rules.world.road_near"]
 type = "int"
 min = 0

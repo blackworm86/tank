@@ -531,6 +531,37 @@ color = 0x7c6652
 hp = 6.0
 armor_mm = 8.0
 
+# Road revision (design/terrain-rules.md T4, director 6 Dec 2026): the classes' surfaces, natural ground as ROAD is:
+# the main road's asphalt (the bridge's ASPH colour, so the road looks the same on its deck), its markings (the bridge's
+# yellow centre line, light edges), and the secondary roads' worn asphalt; a track stays ROAD, beaten earth.
+[[material]]
+id = 11
+name = "ASPHALT"
+color = 0x4a4743
+hp = 10.0
+armor_mm = 12.0
+
+[[material]]
+id = 12
+name = "ASPHALT_WORN"
+color = 0x6b665d
+hp = 8.0
+armor_mm = 10.0
+
+[[material]]
+id = 13
+name = "LINE_Y"
+color = 0xe4bc32
+hp = 10.0
+armor_mm = 12.0
+
+[[material]]
+id = 14
+name = "LINE_W"
+color = 0xd4d0c4
+hp = 10.0
+armor_mm = 12.0
+
 [[material]]
 id = 20
 name = "ADOBE"
@@ -1051,6 +1082,10 @@ junction_water_m = 12.0      # T5: a junction within 12 m of the water stands in
 strip_min_m = 4.0            # T7: a strip between two lots under 4 m is too narrow (world.toml lot_gap)
 tree_wall_m = 3              # T9: a tree within 3 m of a building's walls stands before its windows (world.toml tree_wall_m)
 tree_door_m = 5              # T9: a tree within 5 m of a door stands in its way (world.toml tree_door_m)
+road_arc_min_m = [6.0, 12.0, 25.0]  # T4 (road revision): the tightest bend of a track, a road, a main road (m; world.toml road_arc_* less a margin)
+turn_radius_m = 150.0        # T4: a main road bending tighter than this (m) is turning ...
+road_axis_tol_deg = 5.0      # ... and one within 5 degrees of 0 or 90 runs on the map's axes
+junction_min_deg = 60.0      # T4: a junction under 60 degrees is no T and no cross
 grade_base_m = 4.0           # T4: grades measured over 4 m of road
 grade_short = 0.06           # T4: above 6 % the stretches are short (each road's own grade is its class's, world.toml)
 parallel_m = 15.0            # T4: two roads closer than 15 m ...

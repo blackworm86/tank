@@ -31,7 +31,8 @@ pub struct Plan {
     pub structs: Vec<Fine>,
     /// The 1 m things.
     pub marks: Vec<Mark>,
-    /// The road cells (phase 9d), 1 m each: their ground is ROAD, under a ford's water too.
+    /// The road cells (phase 9d), 1 m each, by class (1 a track, 2 a secondary road, 3 the main road; T4, road
+    /// revision): their ground is the class's surface ([`RoadLook`]), under a ford's water too.
     pub road: Vec<u8>,
     /// The trees' cells (phase 9d, js `plantTrees`).
     pub trees: Vec<[i32; 2]>,
@@ -56,6 +57,8 @@ pub struct Plan {
     pub hollows: [u32; 3],
     /// T9 (phase 10): the ruined houses by the event behind their damage: shelled, burnt out, fallen in, abandoned.
     pub ruin_events: [u32; 4],
+    /// T4 (road revision): the villages' lots, their streets round them.
+    pub village_lots: Vec<super::lots::Rect>,
 }
 
 /// Places the sites and flattens their pads (js `wgSites`; T6 and T8 by `m`'s `place_*`): before the hollows fill. `camps` the campaign sector's
@@ -143,6 +146,8 @@ pub fn plan(land: &mut Relief, b: &BuildCfg, seed: u32, sites_in: Vec<Site>, roa
         settle_ruins: sector.is_some_and(|s| s.ruins),
     };
     let made = kit::build_layout(&mut p, sc);
+    // T4 (road revision): the villages' streets round their blocks, and their lane to the network
+    kit::village_streets(&mut p);
     // T8 (phase 9): the drainage again after the foundations: no new closed hollow, the earth filled to its lip
     let hollows = {
         let (bld, stand, road) = (&p.bld, &p.stand, &p.road);
@@ -161,7 +166,7 @@ pub fn plan(land: &mut Relief, b: &BuildCfg, seed: u32, sites_in: Vec<Site>, roa
             E::Neglect => 3,
         }] += 1;
     }
-    Plan { sites: p.sites, buildings: p.buildings, made, structs: p.structs, marks: p.marks, road: p.road, trees, props: p.props, wires: p.wires, first_wall, wrecks: p.wrecks, bridges, unbridged, lots: p.lots, founds: p.founds, hollows, ruin_events }
+    Plan { sites: p.sites, buildings: p.buildings, made, structs: p.structs, marks: p.marks, road: p.road, trees, props: p.props, wires: p.wires, first_wall, wrecks: p.wrecks, bridges, unbridged, lots: p.lots, founds: p.founds, hollows, ruin_events, village_lots: p.village_lots }
 }
 
 /// T8 (phase 9): a hollow shallower than this (m) is no hollow: a voxel's rounding, not a pool.
@@ -234,29 +239,131 @@ fn close_lots(lots: &mut super::lots::Lots, p: &Plot, roads: &Roads, b: &BuildCf
     }
 }
 
-/// Writes a plan into the world after its columns: the paved tops (ROAD, or DIRT where the asphalt broke), the 1 m
-/// cubes, then the structures. Returns the structures' zones.
+/// T4 (road revision, director 6 December 2026): how the roads' classes look: each class's surface, the main road's
+/// markings along its axes, and how worn the asphalt is.
+pub struct RoadLook<'a> {
+    /// A track's beaten earth (ROAD), also where the asphalt broke.
+    pub track: u8,
+    /// A secondary road's worn asphalt (ASPHALT_WORN).
+    pub road: u8,
+    /// The main road's asphalt (ASPHALT), as its bridge's deck; also the city's streets.
+    pub main: u8,
+    /// The main road's dashed centre line (LINE_Y, the bridge's yellow) ...
+    pub line_y: u8,
+    /// ... and its light edges (LINE_W).
+    pub line_w: u8,
+    /// The roads' axes: the main ones' markings follow them.
+    pub lines: &'a [super::roads::Line],
+    /// `road_wear`, 0-1.
+    pub wear: f64,
+}
+
+impl<'a> RoadLook<'a> {
+    /// The classes' materials from the table; an error names one it lacks.
+    pub fn resolve(t: &MaterialTable, lines: &'a [super::roads::Line], wear: f64) -> Result<Self, String> {
+        let id = |m: &str| t.id_of(m).ok_or_else(|| format!("no material named {m}"));
+        Ok(Self { track: id("ROAD")?, road: id("ASPHALT_WORN")?, main: id("ASPHALT")?, line_y: id("LINE_Y")?, line_w: id("LINE_W")?, lines, wear })
+    }
+
+    /// The surface of a road cell of mask value `m` (1 a track, 2 a secondary road, 3 the main road) at (x, z): the
+    /// class's, worn by `wear` into patches and potholes on the main road, broken stretches on a secondary one.
+    fn surface(&self, m: u8, x: i32, z: i32) -> u8 {
+        use super::noise::{fbm, hash2};
+        let w = self.wear;
+        match m {
+            3 => {
+                if hash2(x, z, 711) < w * 0.04 {
+                    self.track
+                } else if fbm(f64::from(x) / 3.0, f64::from(z) / 3.0, 712, 2) < 0.25 + w * 0.15 && hash2(x / 3, z / 3, 713) < w {
+                    self.road
+                } else {
+                    self.main
+                }
+            }
+            2 => {
+                if fbm(f64::from(x) / 9.0, f64::from(z) / 9.0, 714, 2) < 0.2 + w * 0.35 || hash2(x, z, 715) < w * 0.08 {
+                    self.track
+                } else {
+                    self.road
+                }
+            }
+            _ => self.track,
+        }
+    }
+}
+
+/// Writes a plan into the world after its columns: the roads' tops (each class's surface, the main road's markings;
+/// [`RoadLook`]), the paved tops (the city's asphalt, or DIRT where it broke), the 1 m cubes, then the structures.
+/// Returns the structures' zones.
 #[allow(clippy::too_many_arguments)]
-pub fn stamp(w: &mut VoxelWorld, plan: &Plan, g: GroundIds, road: u8, ids: &FineIds, shades: &[Vec<(u8, u8)>], f: i32) -> Result<Vec<Zone>, BrickmapError> {
+pub fn stamp(w: &mut VoxelWorld, plan: &Plan, g: GroundIds, look: &RoadLook, ids: &FineIds, shades: &[Vec<(u8, u8)>], f: i32) -> Result<Vec<Zone>, BrickmapError> {
     let [nx, _, _] = w.dims();
-    // the roads: the top of the ground (under a ford's water too) is ROAD, 1 m cell by cell (js wgColumns)
+    // the roads: the top of the ground (under a ford's water too) is the class's surface, 1 m cell by cell (js
+    // wgColumns)
     let n = (plan.road.len() as f64).sqrt() as i32;
+    let road = look.main;
+    let top_at = |w: &VoxelWorld, vx: i32, vz: i32| {
+        let mut top = i32::from(w.heights()[vx as usize + nx * vz as usize]) - 1;
+        while top >= 1 && w.get(vx, top, vz).0 == g.water {
+            top -= 1;
+        }
+        top
+    };
     for z in 0..n {
         for x in 0..n {
-            if plan.road[(x + n * z) as usize] == 0 {
+            let m = plan.road[(x + n * z) as usize];
+            if m == 0 {
                 continue;
             }
+            let s = look.surface(m, x, z);
             for vz in z * f..(z + 1) * f {
                 for vx in x * f..(x + 1) * f {
-                    let mut top = i32::from(w.heights()[vx as usize + nx * vz as usize]) - 1;
-                    while top >= 1 && w.get(vx, top, vz).0 == g.water {
-                        top -= 1;
-                    }
+                    let top = top_at(w, vx, vz);
                     if top >= 1 {
-                        w.set(vx, top, vz, road, 0)?;
+                        w.set(vx, top, vz, s, 0)?;
                     }
                 }
             }
+        }
+    }
+    // the main road's markings (T4): the bridge's dashed yellow centre line, 3 m on and 3 off, and a light line a
+    // quarter metre in from each edge, fine voxel by fine voxel along its axis, on its own cells and dry
+    let ff = f as f32;
+    for l in look.lines.iter().filter(|l| l.class == super::roads::MAIN && l.hw > 0.0) {
+        let edge = l.hw + 0.5;
+        let mut along = 0.0f32;
+        for k in 0..l.pts.len().saturating_sub(1) {
+            let (a, c) = (l.pts[k], l.pts[k + 1]);
+            let ab = [c[0] - a[0], c[1] - a[1]];
+            let len = ab[0].hypot(ab[1]).max(1e-4);
+            let (u, v) = ([ab[0] / len, ab[1] / len], [-ab[1] / len, ab[0] / len]);
+            let r = edge + 0.5;
+            let (x0, x1) = (((a[0].min(c[0]) - r) * ff).floor() as i32, ((a[0].max(c[0]) + r) * ff).ceil() as i32);
+            let (z0, z1) = (((a[1].min(c[1]) - r) * ff).floor() as i32, ((a[1].max(c[1]) + r) * ff).ceil() as i32);
+            for vz in z0.max(0)..z1.min(n * f) {
+                for vx in x0.max(0)..x1.min(n * f) {
+                    let q = [(vx as f32 + 0.5) / ff - a[0], (vz as f32 + 0.5) / ff - a[1]];
+                    let t = q[0] * u[0] + q[1] * u[1];
+                    if t < 0.0 || t >= len {
+                        continue;
+                    }
+                    let off = (q[0] * v[0] + q[1] * v[1]).abs();
+                    let centre = off < 0.5 / ff && (along + t).rem_euclid(6.0) < 3.0;
+                    let side = off >= edge - 0.5 && off < edge - 0.5 + 1.0 / ff;
+                    if !centre && !side {
+                        continue;
+                    }
+                    if plan.road[(vx / f + n * (vz / f)) as usize] != 3 {
+                        continue;
+                    }
+                    let top = i32::from(w.heights()[vx as usize + nx * vz as usize]) - 1;
+                    if top < 1 || w.get(vx, top, vz).0 == g.water {
+                        continue;
+                    }
+                    w.set(vx, top, vz, if centre { look.line_y } else { look.line_w }, 0)?;
+                }
+            }
+            along += len;
         }
     }
     for m in &plan.marks {

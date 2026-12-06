@@ -418,8 +418,8 @@ pub fn generate(cfg: &GameConfig, pack: &GisPack, seed: u32, stage: &mut dyn FnM
     let mut world: VoxelWorld = columns::build(&land, &cfg.columns, ids, dims, cfg.world.voxel_m, cfg.world.brick_capacity, None).map_err(|e| e.to_string())?;
     world.set_kinds(materials.kinds(ids.water));
     stage(5);
-    let road = materials.id_of("ROAD").ok_or("no material named ROAD")?;
-    let zones = layout::stamp(&mut world, &plan, ids, road, &fine_ids, &shades, fine_f).map_err(|e| e.to_string())?;
+    let look = layout::RoadLook::resolve(&materials, &roads.lines, cfg.build.road_wear)?;
+    let zones = layout::stamp(&mut world, &plan, ids, &look, &fine_ids, &shades, fine_f).map_err(|e| e.to_string())?;
     stage(6);
     world.settle();
     world.rebuild();
@@ -456,6 +456,7 @@ pub fn generate(cfg: &GameConfig, pack: &GisPack, seed: u32, stage: &mut dyn FnM
         founds: plan.founds,
         found_hollows: plan.hollows,
         ruin_events: plan.ruin_events,
+        village_lots: plan.village_lots,
     };
     Ok((map, out))
 }
@@ -557,6 +558,7 @@ fn plan_gis(
         founds: std::mem::take(&mut p.founds),
         hollows: [0, 0, 0],
         ruin_events: [0; 4],
+        village_lots: Vec::new(),
     })
 }
 

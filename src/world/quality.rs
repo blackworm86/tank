@@ -98,6 +98,15 @@ pub struct QualityCfg {
     pub tree_wall_m: i32,
     /// ... and within this many of its door, in its way (world.toml `tree_wall_m`, `tree_door_m`).
     pub tree_door_m: i32,
+    /// T4 (road revision): the tightest bend of a track, a secondary road and a main road, metres: a bend tighter is an
+    /// arc under its class's radius (world.toml `road_arc_*`, less a margin for the 1 m stations).
+    pub road_arc_min_m: [f32; 3],
+    /// T4: a main road bending tighter than this radius, metres, is turning (its turns a kilometre) ...
+    pub turn_radius_m: f32,
+    /// ... and one running within this many degrees of 0 or 90 runs on the map's axes.
+    pub road_axis_tol_deg: f32,
+    /// T4: a junction whose roads meet at less than this many degrees is no T and no cross.
+    pub junction_min_deg: f32,
     /// The roads' grades are measured over this many metres of road.
     pub grade_base_m: f32,
     /// Above this the stretches are to be short (T4).
@@ -1662,6 +1671,12 @@ pub fn report(qs: &[Quality]) -> String {
     row("T4", "tratti sopra la pendenza della loro classe", &|q| q.checks.steep_runs as f64);
     row("T4", "coppie di strade parallele (meno di 15 m per più di 30 m)", &|q| q.checks.parallel_pairs as f64);
     row("T4", "tronco fallito o senza ponte (fase fallita)", &|q| f64::from(q.checks.trunk_failed));
+    row("T4", "strade principali: svolte per km", &|q| f64::from(q.checks.main_turns_km));
+    row("T4", "strade principali: quota di lunghezza a 0° o 90°", &|q| f64::from(q.checks.main_axis_share));
+    row("T4", "altre strade: cambi di curvatura bruschi per km", &|q| f64::from(q.checks.bends_abrupt_km));
+    row("T4", "archi sotto il raggio minimo, strade principali", &|q| q.checks.arcs_tight[0] as f64);
+    row("T4", "... altre strade", &|q| q.checks.arcs_tight[1] as f64);
+    row("T4", "incroci non a T o a croce (sotto 60°)", &|q| q.checks.junctions_acute as f64);
     row("T4", "rami scartati (nessuna via)", &|q| f64::from(q.checks.branches_failed));
     row("T4", "metri del tronco sopra la sua pendenza", &|q| f64::from(q.checks.steep_trunk_m));
     row("T4", "metri delle altre strade sopra la loro", &|q| f64::from(q.checks.steep_branch_m));

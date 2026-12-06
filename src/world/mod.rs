@@ -252,6 +252,8 @@ pub struct MapLand {
     pub found_hollows: [u32; 3],
     /// T9 (phase 10): the ruined houses by the event behind their damage: shelled, burnt out, fallen in, abandoned.
     pub ruin_events: [u32; 4],
+    /// T4 (road revision): the villages' lots, their streets round them.
+    pub village_lots: Vec<lots::Rect>,
 }
 
 impl MapLand {
@@ -385,8 +387,8 @@ pub fn generate_map_staged(cfg: &GameConfig, seed: u32, pick: &MapPick, stage: &
         structures::build(&mut world, ids, built_ids, &cfg.structures, cfg.world.voxel_m, cfg.relief.water_level_m as f32, seed)
             .map_err(|e| e.to_string())?
     } else {
-        let road = materials.id_of("ROAD").ok_or("no material named ROAD")?;
-        let zones = layout::stamp(&mut world, &plan, ids, road, &fine_ids, &shades, fine_f).map_err(|e| e.to_string())?;
+        let look = layout::RoadLook::resolve(&materials, &roads.lines, cfg.build.road_wear)?;
+        let zones = layout::stamp(&mut world, &plan, ids, &look, &fine_ids, &shades, fine_f).map_err(|e| e.to_string())?;
         structures::Built { zones, ..Default::default() }
     };
     stage(6);
@@ -408,7 +410,7 @@ pub fn generate_map_staged(cfg: &GameConfig, seed: u32, pick: &MapPick, stage: &
         seed,
         gen_ms: t0.elapsed().as_secs_f64() * 1000.0,
     };
-    Ok((map, MapLand { land, drain: drained, places, basins, sites: plan.sites, buildings: plan.buildings, made: plan.made, roads, trees: plan.trees, props: plan.props, wires: plan.wires, first_wall: plan.first_wall, wrecks: plan.wrecks, bridges: plan.bridges, lots: plan.lots, founds: plan.founds, found_hollows: plan.hollows, ruin_events: plan.ruin_events }))
+    Ok((map, MapLand { land, drain: drained, places, basins, sites: plan.sites, buildings: plan.buildings, made: plan.made, roads, trees: plan.trees, props: plan.props, wires: plan.wires, first_wall: plan.first_wall, wrecks: plan.wrecks, bridges: plan.bridges, lots: plan.lots, founds: plan.founds, found_hollows: plan.hollows, ruin_events: plan.ruin_events, village_lots: plan.village_lots }))
 }
 
 /// Fills `out`, `width` cells a row, the rows shared out among the cores (km-2): `f(z, row)` writes row `z`. Each row

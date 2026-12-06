@@ -1536,6 +1536,75 @@ altri posti. In collina i limiti di fondazione ne lasciavano già meno di quante
 Il resto di T11 non cambia fuori città. Il tempo di generazione è salito da 260 a 368 ms anche sulle mappe che non
 cambiano (da 255 a 356 ms): è il carico della macchina. Le città, con più edifici, stanno a 397 ms.
 
+## Regole del territorio v3, la revisione delle strade (6 dicembre 2026)
+
+La regola è il nuovo T4 di design/terrain-rules.md: una gerarchia di strade, le principali geometriche, le altre
+che seguono il terreno.
+
+1. **Tre classi, con larghezze e materiali nei dati** (world.toml e game.toml).
+   - La **strada principale** è d'asfalto, larga 8 m (`road_w_main`), con la mezzeria tratteggiata gialla e le linee
+     bianche di bordo, come sul ponte.
+   - La **secondaria** è d'asfalto consumato, larga 6 m (`road_w_road`).
+   - La **pista** è di terra battuta, larga 4 m (`road_w_track`).
+   - L'usura (`road_wear`) sporca il manto, ma non cancella mai la classe.
+   - Dove due strade si incrociano, la cella prende la classe più alta. La minore si innesta sulla maggiore, e la
+     maggiore resta continua.
+2. **La principale è geometrica** (`roads::straights_and_arcs`).
+   - Va a rettilinei a 0° e 90°. I 45° costano il 25 % in più al metro (`road_diag_main`), quindi li prende solo
+     quando deve attraversare la mappa.
+   - Ogni svolta costa come 120 m di strada (`road_turn_main`), e gli angoli diventano archi di raggio fisso (30 m,
+     `road_arc_main`).
+   - Paga la pendenza del terreno al 30 % di una strada minore (`road_slope_main_k`): tiene il rettilineo, in
+     trincea o su rilevato.
+   - Le scarpate sono piani a 0,67 (`road_scarp`), lunghe al massimo 10 m oltre la carreggiata.
+3. **Le altre seguono il terreno** (`roads::smooth_curve`). Sono curve lisce a curvatura continua, con raggio minimo
+   15 m per la secondaria e 8 m per la pista, sempre entro la loro pendenza.
+4. **Borghi a griglia** (`kit::village_streets`). Attorno ai lotti di un borgo c'è un anello di strada asfaltata, più
+   un vicolo fino alla rete. Sulle strade non cresce niente.
+5. **In città il fiume si attraversa solo sui ponti.**
+   - Un ramo cerca prima una via con le uscite lontane dai guadi e con un ponte possibile.
+   - Se non la trova entro la pendenza, rifà la ricerca come altrove e tiene la più dolce delle due.
+   - Così il ramo della 1017 che passava 65 m oltre la sua pendenza ora passa sul ponte.
+
+Righe T11 nuove (T4, 50 semi):
+
+| Verifica | Media | Mediana | Max |
+|---|---|---|---|
+| strade principali: svolte per km | 16,2 | 18,5 | 30,8 |
+| strade principali: quota di lunghezza a 0° o 90° | 0,31 | 0,31 | 0,76 |
+| altre strade: cambi di curvatura bruschi per km | 7,8 | 0 | 58,8 |
+| archi sotto il raggio minimo, strade principali | 2,3 | 2 | 9 |
+| ... altre strade | 0,78 | 1 | 3 |
+| incroci sotto 60° | 0,28 | 0 | 2 |
+
+Le righe vecchie, città in pianura → strade:
+
+| Verifica | Prima | Dopo |
+|---|---|---|
+| tratti sopra la pendenza della loro classe | 0,14 | 0,20 |
+| metri del tronco sopra la sua pendenza | 0,07 | 0,14 |
+| metri delle altre strade sopra la loro | 1,36 | 1,60 |
+| celle di strada sotto l'acqua | 27,7 | 19,2 |
+| ponti / guadi delle strade | 0,46 / 0,32 | 0,48 / 0,34 |
+| capi di strada laterali a un ponte | 0,04 | 0,10 |
+| edifici abitabili | 28,4 (mediana 16) | 28,7 (mediana 17) |
+| tempo di generazione (ms) | 368 | 256 |
+
+Il resto di T11 (fondazioni, lotti, rovine, bosco) si muove di poco. Le strade più larghe spostano qualche albero e
+qualche conca colmata.
+
+La suite ha due test da aggiornare:
+- Le pitture dell'intonaco ora si contano sul seme 1958: il borgo del 1957 ha una sola casa intonacata.
+- Nella città 1955 un voxel di muro di una casa sta sul selciato un voxel sotto la scatola di un marciapiede. Il test
+  ora lo conta appoggiato, come già i voxel ai lati della scatola.
+
+**Problemi noti.**
+- Sui pendii la principale fa ancora qualche S a 45°.
+- La quota a 0°/90° è bassa (0,31). Le strade principali di una mappa da 192 m sono corte (160-200 m), quindi poche
+  svolte fanno molte svolte per km.
+- Gli archi sotto il raggio minimo vengono da svolte più strette di quanto l'arco riesca a raccordare.
+- Non ci sono ancora muri di sostegno lungo le strade: le scarpate sono solo piani dritti.
+
 ## Dettaglio per seme (valori di partenza)
 
 | Seme | Mappa | Lato | Piedi | Scafo | Via m | Cop. via | Disg. | Strozz. m | Morto | Alti/vedono | Scafo nasc. | Accessi | Edifici | ms | Sospesi |

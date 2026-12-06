@@ -70,6 +70,9 @@ pub struct Line {
     pub fixed: Vec<f32>,
     /// Its class ([`TRACK`], [`ROAD`], [`MAIN`]).
     pub class: u32,
+    /// T4 (road revision): its carriageway's half width less half a cell, metres (`2 hw + 1` wide), by its class
+    /// (`road_w_main`, `road_w_road`, `road_w_track`); 0 takes `road_half_width`.
+    pub hw: f32,
     /// The steepest it climbs along its axis (its class's).
     pub grade: f32,
     /// The trunk.
@@ -215,6 +218,22 @@ const PROFILE_K: f32 = 0.9;
 /// T8 (phase 9): the share of its class's grade a road may spread between a pad and the next height it holds before
 /// the pad gives up its edge (a little short of the class, for the metres the cells add).
 const PAD_HOLD_K: f32 = 0.95;
+
+/// T4 (road revision): a class's carriageway half width less half a cell, metres (`road_w_main`, `road_w_road`,
+/// `road_w_track` are the whole widths).
+fn class_half(b: &BuildCfg, class: u32) -> f32 {
+    let w = match class {
+        MAIN => b.road_w_main,
+        ROAD => b.road_w_road,
+        _ => b.road_w_track,
+    } as f32;
+    (w / 2.0 - 0.5).max(0.5)
+}
+
+/// A line's carriageway half width ([`Line::hw`], or `road_half_width` where it has none).
+fn line_half(b: &BuildCfg, l: &Line) -> f32 {
+    if l.hw > 0.0 { l.hw } else { b.road_half_width as f32 }
+}
 
 /// The angle between two of the 16 directions, degrees (0 from [`NO_DIR`]).
 fn turn_deg(a: usize, b: usize) -> f32 {
@@ -646,6 +665,9 @@ struct Ask<'a> {
     wade: bool,
     /// The crossings it may take (none: all): the main road's, where its bridge fits.
     ports_ok: Option<&'a [bool]>,
+    /// T4 (road revision): a main road's search, geometric: the 8 axes and diagonals only, and `road_turn_main` metres
+    /// for every turn, so its way is a few long straights.
+    main: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -687,6 +709,11 @@ fn search(g: &Grid, ports: &[Portal], by_from: &[Vec<usize>], sources: &[usize],
     let (turn_k, slope_k, earth_k) = (b.road_turn_k as f32, b.road_slope_k as f32, b.road_earth_k as f32);
     let span_k = b.road_span_k as f32;
     let near_cost = |v: usize, l: f32| ask.near.iter().map(|&(f, r, k)| if r > 0.0 { k * l * (1.0 - f[v] / r).max(0.0) } else { 0.0 }).sum::<f32>();
+    let turn_each = if ask.main { b.road_turn_main as f32 } else { 0.0 };
+    // T4 (road revision): a main road keeps straight and the land gives way to it, in cuttings and on embankments: it
+    // pays the ground's grade at this share of a lesser road's
+    let slope_k = if ask.main { slope_k * b.road_slope_main_k as f32 } else { slope_k };
+    let turn_cost = |tdeg: f32| turn_k * (tdeg / 45.0).powi(2) + if tdeg > 1.0 { turn_each } else { 0.0 };
     let mut found = None;
     let mut it = 0;
     while let Some(Open { s, .. }) = heap.pop() {
@@ -709,7 +736,7 @@ fn search(g: &Grid, ports: &[Portal], by_from: &[Vec<usize>], sources: &[usize],
         let mut moves: Vec<(usize, usize, f32, u32)> = Vec::with_capacity(20);
         for (k, &(dx, dz)) in DIRS.iter().enumerate() {
             let tdeg = turns[d * 16 + k];
-            if tdeg > MAX_TURN_DEG {
+            if tdeg > MAX_TURN_DEG || (ask.main && k % 2 == 1) {
                 continue;
             }
             let (ix, iz) = (u as i32 % g.nn + dx, u as i32 / g.nn + dz);
@@ -731,7 +758,9 @@ fn search(g: &Grid, ports: &[Portal], by_from: &[Vec<usize>], sources: &[usize],
                 continue;
             }
             let q = gr / ask.gmax;
-            let c = l * (1.0 + slope_k * q * q) + earth_k * (gr - ask.gmax).max(0.0) * l + turn_k * (tdeg / 45.0).powi(2) + span_k * 4.0 * wl + near_cost(v, l);
+            // T4 (road revision): a main road runs on the map's axes, on the diagonals only where it must cross the map
+            let diag = if ask.main && k % 4 == 2 { 1.0 + b.road_diag_main as f32 } else { 1.0 };
+            let c = l * (diag + slope_k * q * q) + earth_k * (gr - ask.gmax).max(0.0) * l + turn_cost(tdeg) + span_k * 4.0 * wl + near_cost(v, l);
             moves.push((v, k, c, u32::MAX));
         }
         for &pi in &by_from[u] {
@@ -740,7 +769,7 @@ fn search(g: &Grid, ports: &[Portal], by_from: &[Vec<usize>], sources: &[usize],
             if tdeg > MAX_TURN_DEG || ask.blocked[p.to] || ask.ports_ok.is_some_and(|ok| !ok[pi]) {
                 continue;
             }
-            let c = p.cost + turn_k * (tdeg / 45.0).powi(2) + near_cost(p.to, p.len);
+            let c = p.cost + turn_cost(tdeg) + near_cost(p.to, p.len);
             moves.push((p.to, p.dir, c, pi as u32));
         }
         for (v, k, c, port) in moves {
@@ -871,7 +900,7 @@ fn spread(g: &Grid, ports: &[Portal], by_from: &[Vec<usize>], sources: &[usize],
         if let Some(f) = &field {
             near.push((f.as_slice(), gap, k));
         }
-        let a = Ask { blocked: ask.blocked, goal: ask.goal, heur: ask.heur, near, gmax: ask.gmax, hard: ask.hard, wade: ask.wade, ports_ok: ask.ports_ok };
+        let a = Ask { blocked: ask.blocked, goal: ask.goal, heur: ask.heur, near, gmax: ask.gmax, hard: ask.hard, wade: ask.wade, ports_ok: ask.ports_ok, main: ask.main };
         let Some(steps) = search(g, ports, by_from, sources, &a, b) else { break };
         let (m, hit) = doubled(g, ports, &steps, gap, others);
         if best.as_ref().is_none_or(|x| m < x.0) {
@@ -923,7 +952,7 @@ fn node_dist(g: &Grid, src: &[bool], k: f32) -> Vec<f32> {
 /// A found way's axis: its points smoothed (Chaikin, twice) between the crossings, which stay straight, then cut into
 /// stations 1 m apart. Returns the stations and each crossing's straight run: its first and last station and the
 /// crossing.
-fn axis(g: &Grid, ports: &[Portal], steps: &[Step], head: Option<[f32; 2]>, tail: Option<[f32; 2]>) -> (Vec<[f32; 2]>, Vec<Run>) {
+fn axis(g: &Grid, ports: &[Portal], steps: &[Step], head: Option<[f32; 2]>, tail: Option<[f32; 2]>, bend: Bend) -> (Vec<[f32; 2]>, Vec<Run>) {
     // the points, each with whether it is held (an end, a crossing's end), and the crossings by their first point
     let mut v: Vec<([f32; 2], bool)> = Vec::new();
     let mut straight: Vec<(usize, usize)> = Vec::new();
@@ -964,16 +993,11 @@ fn axis(g: &Grid, ports: &[Portal], steps: &[Step], head: Option<[f32; 2]>, tail
             runs_at.push((pts.len() - 1, pi));
             pts.push(v[j].0);
         } else {
-            let mut piece: Vec<[f32; 2]> = v[i..=j].iter().map(|p| p.0).collect();
-            for _ in 0..2 {
-                let mut out = vec![piece[0]];
-                for w in piece.windows(2) {
-                    out.push(lerp2(w[0], w[1], 0.25));
-                    out.push(lerp2(w[0], w[1], 0.75));
-                }
-                out.push(piece[piece.len() - 1]);
-                piece = out;
-            }
+            let piece: Vec<[f32; 2]> = v[i..=j].iter().map(|p| p.0).collect();
+            let piece = match bend {
+                Bend::Arcs(r) => straights_and_arcs(&piece, r, g),
+                Bend::Smooth(r) => smooth_curve(&piece, r),
+            };
             pts.extend_from_slice(&piece[1..]);
         }
         i = j;
@@ -1000,6 +1024,127 @@ fn axis(g: &Grid, ports: &[Portal], steps: &[Step], head: Option<[f32; 2]>, tail
     let runs = runs_at.iter().map(|&(k, pi)| ((cum[k].ceil() as usize).min(last), (cum[k + 1].floor() as usize).min(last), pi)).collect();
     (stations, runs)
 }
+
+/// How a road's axis bends between its held points (T4, road revision).
+#[derive(Clone, Copy, Debug)]
+enum Bend {
+    /// A main road: straights between its turns, each turn an arc of this radius (metres) or the largest its straights
+    /// leave room for.
+    Arcs(f32),
+    /// A secondary road or a track: a smooth curve, its curvature changing continuously, no bend tighter than about this
+    /// radius (metres) where its way lets it.
+    Smooth(f32),
+}
+
+/// T4 (road revision): a main road's way through its nodes as straights and arcs: the nodes along one direction merged
+/// into one straight, each corner rounded by an arc of radius `r` (smaller where the straights either side are too short
+/// for it: its tangents take at most half of each), the arc never over the water where a smaller one keeps it dry.
+fn straights_and_arcs(piece: &[[f32; 2]], r: f32, g: &Grid) -> Vec<[f32; 2]> {
+    // the corners: the points where the direction changes
+    let mut c: Vec<[f32; 2]> = vec![piece[0]];
+    for k in 1..piece.len().saturating_sub(1) {
+        let (a, b, z) = (c[c.len() - 1], piece[k], piece[k + 1]);
+        let (u, v) = ([b[0] - a[0], b[1] - a[1]], [z[0] - b[0], z[1] - b[1]]);
+        let cross = u[0] * v[1] - u[1] * v[0];
+        let dot = u[0] * v[0] + u[1] * v[1];
+        if cross.abs() > 1e-3 * (dist(a, b) * dist(b, z)).max(1e-6) || dot < 0.0 {
+            c.push(b);
+        }
+    }
+    if piece.len() > 1 {
+        c.push(piece[piece.len() - 1]);
+    }
+    if c.len() < 3 {
+        return c;
+    }
+    let mut out = vec![c[0]];
+    for k in 1..c.len() - 1 {
+        let (a, b, z) = (c[k - 1], c[k], c[k + 1]);
+        let (la, lz) = (dist(a, b), dist(b, z));
+        let (u, v) = ([(b[0] - a[0]) / la, (b[1] - a[1]) / la], [(z[0] - b[0]) / lz, (z[1] - b[1]) / lz]);
+        let th = (u[0] * v[0] + u[1] * v[1]).clamp(-1.0, 1.0).acos();
+        if th < 0.01 {
+            out.push(b);
+            continue;
+        }
+        let half = (th / 2.0).tan();
+        let mut rr = r.min(0.5 * la / half).min(0.5 * lz / half);
+        // the arc's points from the tangent point on the way in to the one on the way out
+        let arc = |rr: f32| -> Vec<[f32; 2]> {
+            let t = rr * half;
+            let (p0, p1) = ([b[0] - u[0] * t, b[1] - u[1] * t], [b[0] + v[0] * t, b[1] + v[1] * t]);
+            let side = if u[0] * v[1] - u[1] * v[0] > 0.0 { 1.0 } else { -1.0 };
+            let nrm = [-u[1] * side, u[0] * side];
+            let o = [p0[0] + nrm[0] * rr, p0[1] + nrm[1] * rr];
+            let (a0, a1) = ((p0[1] - o[1]).atan2(p0[0] - o[0]), (p1[1] - o[1]).atan2(p1[0] - o[0]));
+            let mut da = a1 - a0;
+            while da > std::f32::consts::PI {
+                da -= std::f32::consts::TAU;
+            }
+            while da < -std::f32::consts::PI {
+                da += std::f32::consts::TAU;
+            }
+            let steps = ((rr * da.abs()).ceil() as usize).max(2);
+            (0..=steps).map(|s| {
+                let a = a0 + da * s as f32 / steps as f32;
+                [o[0] + rr * a.cos(), o[1] + rr * a.sin()]
+            }).collect()
+        };
+        let mut pts = arc(rr);
+        while rr > 2.0 && pts.iter().any(|p| g.wet_at(*p)) {
+            rr *= 0.7;
+            pts = arc(rr);
+        }
+        out.extend(pts);
+    }
+    out.push(c[c.len() - 1]);
+    out
+}
+
+/// T4 (road revision): a secondary road's or a track's way through its nodes as a smooth curve: cut into points a metre
+/// or so apart (Chaikin, three times), then eased toward the mean of its neighbours a radius `r` along (a few passes),
+/// its ends held, so its bends follow the land without zigzags and its curvature changes continuously.
+fn smooth_curve(piece: &[[f32; 2]], r: f32) -> Vec<[f32; 2]> {
+    let mut p = piece.to_vec();
+    for _ in 0..3 {
+        let mut out = vec![p[0]];
+        for w in p.windows(2) {
+            out.push(lerp2(w[0], w[1], 0.25));
+            out.push(lerp2(w[0], w[1], 0.75));
+        }
+        out.push(p[p.len() - 1]);
+        p = out;
+    }
+    if p.len() < 5 {
+        return p;
+    }
+    // the points' mean spacing, and the window that spans about `r` along the curve
+    let total: f32 = p.windows(2).map(|w| dist(w[0], w[1])).sum();
+    let gap = (total / (p.len() - 1) as f32).max(0.1);
+    let h = ((r * 0.5 / gap).round() as usize).clamp(1, (p.len() - 1) / 2);
+    for _ in 0..SMOOTH_PASSES {
+        let src = p.clone();
+        for k in 1..p.len() - 1 {
+            let (a, z) = (k.saturating_sub(h), (k + h).min(p.len() - 1));
+            // the window shrinks near the ends, which stay held
+            let w = (k - a).min(z - k);
+            if w == 0 {
+                continue;
+            }
+            let (a, z) = (k - w, k + w);
+            let n = (z - a + 1) as f32;
+            let m = src[a..=z].iter().fold([0.0, 0.0], |s, q| [s[0] + q[0], s[1] + q[1]]);
+            p[k] = [m[0] / n, m[1] / n];
+        }
+    }
+    p
+}
+
+/// How far past its carriageway a main road's scarp may reach, metres (deeper cuts end there in a step).
+const SCARP_REACH_M: f32 = 10.0;
+
+/// How many times [`smooth_curve`] eases a curve.
+const SMOOTH_PASSES: usize = 3;
 
 /// The profile along an axis (T4): the terrain `t` between its upper and lower envelopes at `grade` a station, the
 /// middle of the two (as much cut as fill), then held within reach of the `fixed` heights (NaN: free) and at them, and
@@ -1168,6 +1313,7 @@ pub fn lay(land: &mut Relief, sites: &[Site], b: &BuildCfg, vh: f32) -> Roads {
         ROAD => b.road_grade_road,
         _ => b.road_grade_track,
     } as f32;
+    let half = |c: u32| class_half(b, c);
     let centre = |s: &Site| [s.x as f32 + 0.5, s.z as f32 + 0.5];
     // a node on a site's pad and `clear` metres round it
     let near_pad = |s: &Site, clear: f32, u: usize| {
@@ -1197,7 +1343,7 @@ pub fn lay(land: &mut Relief, sites: &[Site], b: &BuildCfg, vh: f32) -> Roads {
     let decks: Vec<Option<f32>> = ports.iter().map(|p| bridge_deck(land, sites, b, p, MAIN).filter(|_| off_fords(p))).collect();
     let fits: Vec<bool> = decks.iter().map(Option::is_some).collect();
     let ok = (trunk_class == MAIN).then_some(fits.as_slice());
-    let mut ask = Ask { blocked: &blocked, goal: &goal, heur: &heur, near: Vec::new(), gmax: grade(trunk_class), hard: b.road_grade_hard as f32, wade: false, ports_ok: ok };
+    let mut ask = Ask { blocked: &blocked, goal: &goal, heur: &heur, near: Vec::new(), gmax: grade(trunk_class), hard: b.road_grade_hard as f32, wade: false, ports_ok: ok, main: trunk_class == MAIN };
     let mut found = spread(&g, &ports, &by_from, &src, &ask, b, None);
     if found.is_none() {
         // T4: a trunk that fails fails the phase (T11 counts it); it is laid all the same, unbounded, so the map plays
@@ -1214,12 +1360,15 @@ pub fn lay(land: &mut Relief, sites: &[Site], b: &BuildCfg, vh: f32) -> Roads {
     let ford_span = b.road_ford_span_max as f32;
     let fmin = b.bridge_ford_min as f32;
     let mut planned: Vec<([f32; 2], bool)> = Vec::new();
+    // T6, T4 (road revision): in a city every road crosses its river on a bridge, between the quays
+    let city = land.spec.layout.as_ref().is_some_and(|l| l.id == "city");
     let mut plan_runs = |class: u32, runs: &[Run]| -> Vec<(usize, usize, usize, f32)> {
         runs.iter()
             .map(|&(r0, r1, pi)| {
                 let p = &ports[pi];
                 let deck = match class {
                     MAIN => decks[pi].and_then(|_| bridge_deck(land, sites, b, p, layout_class)),
+                    ROAD if city && off_fords(p) && planned.iter().all(|x| dist(x.0, p.mid) >= 2.0 * fmin) => bridge_deck(land, sites, b, p, ROAD),
                     ROAD if p.w > ford_span && off_fords(p) && planned.iter().filter(|x| !x.1).count() < b.bridges_max as usize && planned.iter().all(|x| dist(x.0, p.mid) >= 2.0 * fmin) => bridge_deck(land, sites, b, p, ROAD),
                     _ => None,
                 };
@@ -1232,16 +1381,21 @@ pub fn lay(land: &mut Relief, sites: &[Site], b: &BuildCfg, vh: f32) -> Roads {
     };
     let mut lines: Vec<Line> = Vec::new();
     let mut spans: Vec<(usize, usize, usize, usize, f32)> = Vec::new(); // line, first station, last station, crossing, deck (NaN: a ford)
-    let (pts, runs) = axis(&g, &ports, &steps, Some(centre(&s0)), Some(target));
+    let bend = |c: u32| match c {
+        MAIN => Bend::Arcs(b.road_arc_main as f32),
+        ROAD => Bend::Smooth(b.road_arc_road as f32),
+        _ => Bend::Smooth(b.road_arc_track as f32),
+    };
+    let (pts, runs) = axis(&g, &ports, &steps, Some(centre(&s0)), Some(target), bend(trunk_class));
     let runs = plan_runs(trunk_class, &runs);
     spans.extend(runs.iter().map(|r| (0, r.0, r.1, r.2, r.3)));
-    lines.push(Line { pts, class: trunk_class, grade: grade(trunk_class), trunk: true, ..Default::default() });
+    lines.push(Line { pts, class: trunk_class, grade: grade(trunk_class), trunk: true, hw: half(trunk_class), ..Default::default() });
     let mut laid = vec![false; n * n];
     let fd = b.ford_depth as f32;
     // T8 (phase 9): a road holds a pad's level within its round core only
     let squares: Vec<([f32; 2], f32, f32)> = sites.iter().map(|s| (centre(s), s.core_r() as f32, s.g as f32)).collect();
-    shape(land, &g, &mut lines, 0, &squares, &runs, hw, fd);
-    mark(&mut laid, ni, &lines[0], hw);
+    shape(land, &g, &mut lines, 0, &squares, &runs, half(trunk_class), fd);
+    mark(&mut laid, ni, &lines[0], half(trunk_class));
     // the branches, to the places nearest the trunk first
     let branch_class = if wild { TRACK } else { ROAD };
     let mut dests: Vec<usize> = (0..sites.len()).filter(|&k| k != si && k != ei).collect();
@@ -1336,7 +1490,11 @@ pub fn lay(land: &mut Relief, sites: &[Site], b: &BuildCfg, vh: f32) -> Roads {
             let k = (dist(a, z) * 2.0).ceil().max(1.0) as i32;
             (0..=k).any(|j| g.cell(lerp2(a, z, j as f32 / k as f32)).is_some_and(|i| laid[i]))
         };
-        let apart: Vec<bool> = ports.iter().map(|p| spans.iter().all(|&(_, _, _, q, _)| dist(ports[q].mid, p.mid) >= fmin) && !over_road(p)).collect();
+        // ... and in a city only where a bridge fits (T6: no ford down through the quays)
+        // (failing a way within the grade, as anywhere else: the gentlest of the two searches is laid)
+        let loose: Vec<bool> = ports.iter().map(|p| spans.iter().all(|&(_, _, _, q, _)| dist(ports[q].mid, p.mid) >= fmin) && !over_road(p)).collect();
+        let strict: Vec<bool> = ports.iter().zip(&loose).map(|(p, ok)| *ok && (!city || (off_fords(p) && bridge_deck(land, sites, b, p, branch_class).is_some()))).collect();
+        let passes: Vec<&Vec<bool>> = if city { vec![&strict, &loose] } else { vec![&loose] };
         // T4: a way whose profile cannot keep the class's grade (a ford's bed and the road met held too near, a pad's
         // level and the road met) is searched again, the junctions within `RETRY_M` of its own barred, up to `RETRY`
         // times; the gentlest found is laid
@@ -1345,6 +1503,11 @@ pub fn lay(land: &mut Relief, sites: &[Site], b: &BuildCfg, vh: f32) -> Roads {
         // failing all, a junction by the water rather than a place off the network (T11 counts it)
         let goals = [goal_for(true, true), goal_for(false, true), goal_for(false, false)];
         let mut best: Option<(f32, Vec<[f32; 2]>, Vec<Run>, usize, usize)> = None;
+        for apart in passes {
+        if best.as_ref().is_some_and(|x| x.0 <= 0.005) {
+            break;
+        }
+        banned.iter_mut().for_each(|x| *x = false);
         for _ in 0..RETRY {
             let mut found = None;
             for gl in &goals {
@@ -1357,7 +1520,7 @@ pub fn lay(land: &mut Relief, sites: &[Site], b: &BuildCfg, vh: f32) -> Roads {
                 // a road laid is crossed nowhere but at the junction: there is no bridge of one road over another, so
                 // a branch passing over a road at another height would leave a step in it (T4)
                 let blocked: Vec<bool> = (0..nodes).map(|u| blocked[u] || (road_node[u] && !goal[u])).collect();
-                let ask = Ask { blocked: &blocked, goal: &goal, heur: &heur, near: vec![(&near, b.road_near as f32, b.road_near_k as f32)], gmax: grade(branch_class), hard: b.road_grade_hard as f32, wade: false, ports_ok: Some(&apart) };
+                let ask = Ask { blocked: &blocked, goal: &goal, heur: &heur, near: vec![(&near, b.road_near as f32, b.road_near_k as f32)], gmax: grade(branch_class), hard: b.road_grade_hard as f32, wade: false, ports_ok: Some(apart), main: false };
                 found = spread(&g, &ports, &by_from, &sources, &ask, b, Some((&near, b.road_near as f32)));
                 if found.is_some() {
                     break;
@@ -1392,11 +1555,11 @@ pub fn lay(land: &mut Relief, sites: &[Site], b: &BuildCfg, vh: f32) -> Roads {
                     [sc[0] + d[0].clamp(-side, side), sc[1] + yard * d[1].signum()]
                 }
             });
-            let (pts, runs) = axis(&g, &ports, &steps, head, Some(tail));
+            let (pts, runs) = axis(&g, &ports, &steps, head, Some(tail), bend(branch_class));
             // its profile as fords: how far past the grade
             let trial: Vec<(usize, usize, usize, f32)> = runs.iter().map(|&(a, z, pi)| (a, z, pi, f32::NAN)).collect();
-            lines.push(Line { pts: pts.clone(), class: branch_class, grade: grade(branch_class), join: Some((host, hk)), ..Default::default() });
-            shape(land, &g, &mut lines, li, &squares, &trial, hw, fd);
+            lines.push(Line { pts: pts.clone(), class: branch_class, grade: grade(branch_class), join: Some((host, hk)), hw: half(branch_class), ..Default::default() });
+            shape(land, &g, &mut lines, li, &squares, &trial, half(branch_class), fd);
             let over = steepest(&lines[li]) - grade(branch_class);
             lines.pop();
             if best.as_ref().is_none_or(|x| over < x.0) {
@@ -1409,15 +1572,16 @@ pub fn lay(land: &mut Relief, sites: &[Site], b: &BuildCfg, vh: f32) -> Roads {
                 *x |= dist(g.c(u), lc) <= RETRY_M;
             }
         }
+        }
         let Some((_, pts, runs, host, hk)) = best else {
             roads.stats.branches_failed += 1;
             continue;
         };
         let runs = plan_runs(branch_class, &runs);
         spans.extend(runs.iter().map(|r| (li, r.0, r.1, r.2, r.3)));
-        lines.push(Line { pts, class: branch_class, grade: grade(branch_class), join: Some((host, hk)), ..Default::default() });
-        shape(land, &g, &mut lines, li, &squares, &runs, hw, fd);
-        mark(&mut laid, ni, &lines[li], hw);
+        lines.push(Line { pts, class: branch_class, grade: grade(branch_class), join: Some((host, hk)), hw: half(branch_class), ..Default::default() });
+        shape(land, &g, &mut lines, li, &squares, &runs, half(branch_class), fd);
+        mark(&mut laid, ni, &lines[li], half(branch_class));
         roads.stats.branches += 1;
     }
     // the crossings the search took, each a bridge's or a ford's (T5)
@@ -1447,7 +1611,7 @@ pub fn lay(land: &mut Relief, sites: &[Site], b: &BuildCfg, vh: f32) -> Roads {
             if roads.spans.iter().any(|s| s.bridge && s.line == li && s.s0 <= z && s.s1 >= k) {
                 continue;
             }
-            roads.fords.push(Ford { line: li, w0: k, w1: z, a: l.pts[k], b: l.pts[z], half_w: hw + 0.5 + wide, depth_m: fd });
+            roads.fords.push(Ford { line: li, w0: k, w1: z, a: l.pts[k], b: l.pts[z], half_w: line_half(b, l) + 0.5 + wide, depth_m: fd });
             land.crossings.push(Crossing { at: lerp2(l.pts[k], l.pts[z], 0.5), depth_m: fd, stream: None, bridge: false });
             for (q, x) in lays[li].extra.iter_mut().enumerate() {
                 let dk = if q < k { k - q } else { q.saturating_sub(z) } as f32;
@@ -1592,10 +1756,14 @@ struct Lay<'a> {
 /// marks the cells left as they are, and the carriageway's cells are kept (`keep`) when given.
 fn lay_section(land: &mut Relief, mask: &mut [u8], lines: &[Lay], pad: &[bool], b: &BuildCfg, guard: &dyn Fn(usize) -> bool, mut keep: Option<&mut [bool]>) -> Vec<(usize, f32)> {
     let n = land.n as i32;
-    let hw = b.road_half_width as f32 + 0.5;
+    // T4 (road revision): each line's own carriageway, by its class
+    let widest = lines.iter().map(|z| line_half(b, z.l)).fold(0.0f32, f32::max) + 0.5;
     let (fmin, fmax) = (b.road_feather_min as f32, b.road_feather_max.max(b.road_feather_min) as f32);
     let most = lines.iter().flat_map(|z| z.extra.iter()).fold(0.0f32, |a, x| a.max(*x));
-    let reach = hw + fmax + most;
+    // T4 (road revision): a main road's scarps are planes at `road_scarp` (rise a metre), as far as `SCARP_REACH_M`
+    let scarp = b.road_scarp.max(0.1) as f32;
+    let has_main = lines.iter().any(|z| z.l.class == MAIN && z.l.hw > 0.0);
+    let reach = widest + if has_main { fmax.max(SCARP_REACH_M) } else { fmax } + most;
     let fd = b.ford_depth as f32;
     let mut bd = vec![f32::INFINITY; (n * n) as usize];
     let mut bp = vec![0.0f32; (n * n) as usize];
@@ -1605,8 +1773,15 @@ fn lay_section(land: &mut Relief, mask: &mut [u8], lines: &[Lay], pad: &[bool], 
     let mut bs = vec![false; (n * n) as usize];
     // which road and station each cell has, to tell a far stretch of the same road from the next segment
     let mut bw = vec![(usize::MAX, 0usize); (n * n) as usize];
+    // the half width of the nearest line's carriageway, and the highest class whose carriageway holds the cell (T4:
+    // the major road stays whole where the minor one meets it)
+    let mut bh = vec![0.0f32; (n * n) as usize];
+    // the nearest line is a main road (its scarps straight)
+    let mut bm = vec![false; (n * n) as usize];
+    let mut cls = vec![0u8; (n * n) as usize];
     let mut touched = Vec::new();
     for (li, Lay { l, skip, extra, cross }) in lines.iter().enumerate() {
+        let hw = line_half(b, l) + 0.5;
         for k in 0..l.pts.len().saturating_sub(1) {
             let (a, c) = (l.pts[k], l.pts[k + 1]);
             let ab = [c[0] - a[0], c[1] - a[1]];
@@ -1626,7 +1801,10 @@ fn lay_section(land: &mut Relief, mask: &mut [u8], lines: &[Lay], pad: &[bool], 
                     // stretch's: that one keeps its whole width, the lower meets it at its edge; at a junction of two
                     // roads the nearer axis's, as everywhere
                     let apart = bw[i].0 == li && bw[i].1.abs_diff(k) > SHARED_ST;
-                    let better = if d <= hw && bd[i] <= hw && apart { p > bp[i] } else { d < bd[i] };
+                    let better = if d <= hw && bd[i] <= bh[i] && apart { p > bp[i] } else { d < bd[i] };
+                    if d <= hw && !skip[k] {
+                        cls[i] = cls[i].max(l.class as u8 + 1);
+                    }
                     if d <= reach && better {
                         if bd[i].is_infinite() {
                             touched.push(i);
@@ -1634,6 +1812,8 @@ fn lay_section(land: &mut Relief, mask: &mut [u8], lines: &[Lay], pad: &[bool], 
                         bd[i] = d;
                         bp[i] = p;
                         bw[i] = (li, k);
+                        bh[i] = hw;
+                        bm[i] = l.class == MAIN && l.hw > 0.0;
                         bx[i] = extra[k] + (extra[k + 1] - extra[k]) * t;
                         bc[i] = cross[k] || cross[k + 1];
                         bs[i] = skip[k] || skip[k + 1];
@@ -1649,9 +1829,9 @@ fn lay_section(land: &mut Relief, mask: &mut [u8], lines: &[Lay], pad: &[bool], 
         if guard(i) || bs[i] {
             continue;
         }
-        let (d, p, x) = (bd[i], bp[i], bx[i]);
+        let (d, p, x, hw) = (bd[i], bp[i], bx[i], bh[i]);
         if d <= hw {
-            mask[i] = 1;
+            mask[i] = mask[i].max(cls[i].max(1));
             if let Some(k) = keep.as_deref_mut() {
                 k[i] = true;
             }
@@ -1690,13 +1870,24 @@ fn lay_section(land: &mut Relief, mask: &mut [u8], lines: &[Lay], pad: &[bool], 
             continue;
         }
         let orig = land.hf[i];
-        let fw = (fmin + (orig - p).abs() * 0.5).min(fmax);
-        let xs = (d - hw - x) / fw;
-        if xs >= 1.0 {
-            continue;
-        }
-        let w = xs * xs * (3.0 - 2.0 * xs);
-        let mut nh = p + (orig - p) * w;
+        let mut nh = if bm[i] {
+            // a main road's scarp: a plane from the carriageway's edge at `road_scarp`, cut down or built up to the land,
+            // straight along a straight road (T4: the land gives way to the road)
+            let e = d - hw - x;
+            let lim = e * scarp;
+            if (orig - p).abs() <= lim || e >= SCARP_REACH_M {
+                continue;
+            }
+            if orig > p { p + lim } else { p - lim }
+        } else {
+            let fw = (fmin + (orig - p).abs() * 0.5).min(fmax);
+            let xs = (d - hw - x) / fw;
+            if xs >= 1.0 {
+                continue;
+            }
+            let w = xs * xs * (3.0 - 2.0 * xs);
+            p + (orig - p) * w
+        };
         if wet(land, i) && x <= 0.0 {
             nh = nh.min(orig);
         } else if land.wt[i] >= 0.0 && orig >= land.wt[i] + 0.05 {
@@ -1887,7 +2078,7 @@ impl Roads {
             self.lines[sp.line] = line;
             let l = &self.lines[sp.line];
             let (a, z) = (l.pts[r0], l.pts[r1]);
-            self.fords.push(Ford { line: sp.line, w0: r0, w1: r1, a, b: z, half_w: b.road_half_width as f32 + 0.5, depth_m: fd });
+            self.fords.push(Ford { line: sp.line, w0: r0, w1: r1, a, b: z, half_w: line_half(b, l) + 0.5, depth_m: fd });
             land.crossings.push(Crossing { at: lerp2(a, z, 0.5), depth_m: fd, stream: None, bridge: false });
             if l.class == MAIN {
                 self.stats.trunk_unbridged += 1;

@@ -94,8 +94,31 @@ pub struct BuildCfg {
     pub ramp_run: f64,
     /// 9d: metres of water over a ford's bed.
     pub ford_depth: f64,
-    /// 9d: a road's half width, metres (2 × this + 1 wide).
+    /// 9d: a road's half width, metres (2 × this + 1 wide): the clearances round the roads.
     pub road_half_width: f64,
+    /// T4 (road revision): a main road's carriageway, metres (7-9) ...
+    pub road_w_main: f64,
+    /// ... a secondary road's (5-6) ...
+    pub road_w_road: f64,
+    /// ... a track's (3-4).
+    pub road_w_track: f64,
+    /// T4 (road revision): how worn the roads' asphalt is, 0-1: the main road's patches and potholes, the secondary
+    /// roads' broken stretches (the faction and the war wear it; the class always reads).
+    pub road_wear: f64,
+    /// T4 (road revision): a main road's search pays this many metres for each turn: a few long straights ...
+    pub road_turn_main: f64,
+    /// ... and this share more a metre on the diagonals (45 degrees only where it must cross the map) ...
+    pub road_diag_main: f64,
+    /// ... and the ground's grade at this share of a lesser road's: it keeps straight, in cuttings and on embankments ...
+    pub road_slope_main_k: f64,
+    /// ... whose scarps are planes rising this many metres a metre.
+    pub road_scarp: f64,
+    /// ... and its turns are arcs of this radius, metres (smaller where its straights leave no room) ...
+    pub road_arc_main: f64,
+    /// ... a secondary road's bends no tighter than about this radius where its way lets them ...
+    pub road_arc_road: f64,
+    /// ... and a track's.
+    pub road_arc_track: f64,
     /// T4: the steepest a main road (the trunk), a secondary road and a track climb along their axis.
     pub road_grade_main: f64,
     /// See `road_grade_main`.
@@ -611,6 +634,8 @@ pub struct Plot<'a> {
     pub block: Option<super::lots::Rect>,
     /// The lots the last area found took.
     pub last_lot: Option<super::lots::Rect>,
+    /// T4 (road revision): the villages' lots, each a block its streets run round ([`super::kit::village_streets`]).
+    pub village_lots: Vec<super::lots::Rect>,
     /// T8 (phase 9): the footprints levelled, with their cut and base.
     pub founds: Vec<Found>,
     /// The draws.
@@ -654,6 +679,7 @@ impl<'a> Plot<'a> {
             lots: None,
             block: None,
             last_lot: None,
+            village_lots: Vec::new(),
             founds: Vec::new(),
             rng: LandRng::new(seed),
             cfg,
