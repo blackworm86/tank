@@ -145,12 +145,17 @@ pub struct Sector {
     pub face: f32,
     /// Its width, radians.
     pub arc: f32,
+    /// Its depth, metres (design/orders.md section 4): beyond it is out of the sector.
+    pub depth: f32,
 }
 
 impl Sector {
-    /// Whether `p` lies in it (js `inSector`).
+    /// Whether `p` lies in it (js `inSector`, and within its depth).
     pub fn holds(&self, p: Vec2) -> bool {
         let d = p - self.at;
+        if d.length() > self.depth {
+            return false;
+        }
         let diff = (d.x.atan2(d.y) - self.face + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
         diff.abs() <= self.arc / 2.0
     }
@@ -353,10 +358,19 @@ pub fn clear(inf: &mut Infantry, s: usize) {
     }
 }
 
+/// The sector order `id` holds for squad `s` (design/orders.md section 4): the width (radians) and depth (metres) of its
+/// living men's narrowest role in the orders' table, else the order's row's own.
+pub fn squad_sector(inf: &Infantry, s: usize, r: &Rules, id: &str) -> (f32, f32) {
+    let t = &r.inf.orders;
+    let roles = inf.squads.get(s).into_iter().flat_map(|q| q.soldiers.iter()).filter(|m| m.alive()).filter_map(|m| r.roles.get(m.role)).map(|d| d.id.as_str());
+    t.sector_for(t.row(id), roles)
+}
+
 /// The mark order `cmd` leaves on the ground, as its row `row` says (design/orders.md section 1): its point, the arrow
 /// to whom it is about, or its sector of the row's width and depth; `centre` is the building's centre for an order on
 /// one. None for an order that leaves none.
-pub fn mark_of(cmd: Command, row: &OrderRow, centre: Option<Vec2>) -> Option<OrderMark> {
+/// `sector` is the squad's width and depth for a sector ([`squad_sector`]).
+pub fn mark_of(cmd: Command, row: &OrderRow, centre: Option<Vec2>, sector: (f32, f32)) -> Option<OrderMark> {
     let (at, face) = match cmd {
         Command::Ground { at, face, .. } | Command::Ambush { at, face } => (Some(at), face),
         Command::SuppArea { at, face, .. } => (Some(at), Some(face)),
@@ -367,7 +381,7 @@ pub fn mark_of(cmd: Command, row: &OrderRow, centre: Option<Vec2>) -> Option<Ord
     match (row.mark, cmd) {
         (MarkKind::Point, _) => at.map(OrderMark::Point),
         (MarkKind::Sector, _) => match (at, face) {
-            (Some(at), Some(face)) => Some(OrderMark::Sector { at, face, arc: row.arc_deg.to_radians(), depth: row.depth_m }),
+            (Some(at), Some(face)) => Some(OrderMark::Sector { at, face, arc: sector.0, depth: sector.1 }),
             (at, _) => at.map(OrderMark::Point),
         },
         (MarkKind::Arrow, Command::Attack(foe) | Command::Suppress(foe)) => Some(OrderMark::Arrow(MarkTo::Foe(foe))),
@@ -429,7 +443,8 @@ pub fn give(inf: &mut Infantry, s: usize, cmd: Command, r: &Rules, f: &mut Field
             _ => None,
         };
         if line.is_some() {
-            inf.squads[s].mark = mark_of(cmd, r.inf.orders.row(cmd.id()), centre);
+            let sector = squad_sector(inf, s, r, cmd.id());
+            inf.squads[s].mark = mark_of(cmd, r.inf.orders.row(cmd.id()), centre, sector);
         }
         return said(f, line);
     }
@@ -456,7 +471,8 @@ pub fn give(inf: &mut Infantry, s: usize, cmd: Command, r: &Rules, f: &mut Field
     let line = squad_order(inf, s, cmd, r, f.tank);
     // its mark on the ground while it lasts (a stop on the path keeps the order's own)
     if line.is_some() && !matches!(cmd, Command::Ground { append: true, .. }) {
-        inf.squads[s].mark = mark_of(cmd, r.inf.orders.row(cmd.id()), None);
+        let sector = squad_sector(inf, s, r, cmd.id());
+        inf.squads[s].mark = mark_of(cmd, r.inf.orders.row(cmd.id()), None, sector);
     }
     // "Fermi qui" inside a building: they hold it still.
     if let (Command::Hold, Some(b)) = (cmd, held) {
@@ -499,9 +515,11 @@ fn squad_order(inf: &mut Infantry, s: usize, cmd: Command, r: &Rules, tank: Opti
         }
     }
     clear(inf, s);
+    // a sector as wide and deep as the squad's narrowest role says (design/orders.md section 4)
+    let (arc, depth) = squad_sector(inf, s, r, cmd.id());
     let ground = |inf: &mut Infantry, kind: OrderKind, at: Vec2, face: Option<f32>| {
         let n = inf.order_on_grid(s, kind, at, face.map(|f| Vec2::new(f.sin(), f.cos())), cfg, pc);
-        inf.squads[s].sector = face.map(|face| Sector { at, face, arc: cfg.watch_arc_deg.to_radians() });
+        inf.squads[s].sector = face.map(|face| Sector { at, face, arc, depth });
         n
     };
     let line = match cmd {
@@ -822,13 +840,13 @@ mod tests {
     #[test]
     fn a_sector_holds_what_lies_within_half_its_arc_of_its_bearing() {
         // A sector facing +z, 90° wide, from the origin (js inSector).
-        let sec = Sector { at: Vec2::ZERO, face: 0.0, arc: 90f32.to_radians() };
+        let sec = Sector { at: Vec2::ZERO, face: 0.0, arc: 90f32.to_radians(), depth: f32::INFINITY };
         assert!(sec.holds(Vec2::new(0.0, 10.0)), "straight ahead");
         assert!(sec.holds(Vec2::new(9.9, 10.0)), "just inside 45°");
         assert!(!sec.holds(Vec2::new(10.1, 10.0)), "just outside");
         assert!(!sec.holds(Vec2::new(0.0, -10.0)), "behind");
         // Across the ±180° seam.
-        let back = Sector { at: Vec2::ZERO, face: std::f32::consts::PI, arc: 90f32.to_radians() };
+        let back = Sector { at: Vec2::ZERO, face: std::f32::consts::PI, arc: 90f32.to_radians(), depth: f32::INFINITY };
         assert!(back.holds(Vec2::new(-1.0, -10.0)) && back.holds(Vec2::new(1.0, -10.0)));
     }
 

@@ -166,10 +166,23 @@ impl OrderRow {
     }
 }
 
+/// A role's sector (design/orders.md section 4): how wide and deep a sector dragged for a squad with it is.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct SectorRow {
+    /// The role (`[[role]]` id).
+    pub role: String,
+    /// The width, degrees.
+    pub arc_deg: f32,
+    /// The depth, metres.
+    pub depth_m: f32,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct File {
     order: Vec<OrderRow>,
+    sector: Vec<SectorRow>,
 }
 
 /// The table, in the file's order.
@@ -177,6 +190,8 @@ struct File {
 pub struct OrderTable {
     /// The rows.
     pub rows: Vec<OrderRow>,
+    /// The sector by role.
+    pub sectors: Vec<SectorRow>,
 }
 
 /// The table shipped with the game, built in: what the tests and a missing file read.
@@ -199,7 +214,16 @@ impl OrderTable {
     /// roles among `roles` (when not empty) or `all`.
     pub fn parse(text: &str, roles: &[&str]) -> Result<Self, String> {
         let f: File = toml::from_str(text).map_err(|e| e.to_string())?;
-        let t = Self { rows: f.order };
+        let t = Self { rows: f.order, sectors: f.sector };
+        for (i, sr) in t.sectors.iter().enumerate() {
+            let at = |m: String| format!("sector {}: {m}", sr.role);
+            if !(sr.arc_deg > 0.0 && sr.arc_deg <= 360.0 && sr.depth_m > 0.0 && sr.depth_m.is_finite()) {
+                return Err(at(format!("{} degrees, {} m: both above 0, at most 360 degrees", sr.arc_deg, sr.depth_m)));
+            }
+            if t.sectors[..i].iter().any(|o| o.role == sr.role) || (!roles.is_empty() && !roles.contains(&sr.role.as_str())) {
+                return Err(at("given twice, or no such role".into()));
+            }
+        }
         for (i, r) in t.rows.iter().enumerate() {
             let at = |m: String| format!("order {}: {m}", r.id);
             if !IDS.contains(&r.id.as_str()) {
@@ -262,6 +286,20 @@ impl OrderTable {
         self.rows_on(t, g).next()
     }
 
+    /// The sector order `row` holds for a squad with the roles `roles` (design/orders.md section 4): the width
+    /// (radians) and depth (metres) of its narrowest role in the table's sectors, else the row's own.
+    pub fn sector_for<'a>(&self, row: &OrderRow, roles: impl Iterator<Item = &'a str>) -> (f32, f32) {
+        let mut best: Option<&SectorRow> = None;
+        for r in roles {
+            if let Some(sr) = self.sectors.iter().find(|x| x.role == r)
+                && best.is_none_or(|b| sr.arc_deg < b.arc_deg)
+            {
+                best = Some(sr);
+            }
+        }
+        best.map_or((row.arc_deg.to_radians(), row.depth_m), |b| (b.arc_deg.to_radians(), b.depth_m))
+    }
+
     /// The order on key `key` (a letter).
     pub fn by_key(&self, key: &str) -> Option<&OrderRow> {
         self.rows.iter().find(|r| !r.key.is_empty() && r.key == key)
@@ -282,6 +320,20 @@ mod tests {
     }
 
     #[test]
+    fn a_sector_is_as_wide_as_the_squads_narrowest_role() {
+        let t = OrderTable::builtin();
+        let row = t.row("move_watch");
+        let deg = |roles: &[&str]| {
+            let (a, d) = t.sector_for(row, roles.iter().copied());
+            (a.to_degrees().round(), d)
+        };
+        assert_eq!(deg(&["rifle", "rifle"]), (90.0, 50.0));
+        assert_eq!(deg(&["rifle", "mg", "scout"]), (45.0, 80.0));
+        assert_eq!(deg(&["sniper", "scout"]), (30.0, 150.0));
+        assert_eq!(deg(&["scout", "medic"]), (90.0, 60.0), "no role listed: the order's own");
+    }
+
+    #[test]
     fn a_row_the_game_does_not_know_or_a_missing_one_is_refused() {
         let extra = format!("{SHIPPED}\n[[order]]\nid = \"fly\"\nname = \"Vola\"\nshort = \"Vola\"\ndesc = \"\"\ncolor = \"#ffffff\"\ngesture = \"click\"\ntargets = [\"ground\"]\nroles = [\"all\"]\nvehicles = false\nkey = \"\"\narc_deg = 0.0\ndepth_m = 0.0\nmark = \"none\"\nicon = \"square\"\n");
         assert!(OrderTable::parse(&extra, &[]).unwrap_err().contains("fly"));
@@ -295,11 +347,14 @@ mod tests {
         assert!(OrderTable::parse(&colour, &[]).unwrap_err().contains("colour"));
         let key = SHIPPED.replacen("key = \"R\"", "key = \"C\"", 1);
         assert!(OrderTable::parse(&key, &[]).unwrap_err().contains("taken"));
+        // the sectors by role come first in the file: the first 45 degrees is the machine gunner's
+        let narrow = SHIPPED.replacen("arc_deg = 45.0", "arc_deg = 0.0", 1);
+        assert!(OrderTable::parse(&narrow, &[]).unwrap_err().contains("sector mg"));
         let own = SHIPPED.replacen("key = \"R\"", "key = \"F\"", 1);
         assert!(OrderTable::parse(&own, &[]).unwrap_err().contains("game's own"), "F stays the radio");
         let sector = SHIPPED.replacen("arc_deg = 90.0", "arc_deg = 400.0", 1);
         assert!(OrderTable::parse(&sector, &[]).unwrap_err().contains("sector"));
         let role = SHIPPED.replacen("roles = [\"all\"]", "roles = [\"pilot\"]", 1);
-        assert!(OrderTable::parse(&role, &["rifle", "mg"]).unwrap_err().contains("pilot"));
+        assert!(OrderTable::parse(&role, &["rifle", "mg", "sniper"]).unwrap_err().contains("pilot"));
     }
 }
