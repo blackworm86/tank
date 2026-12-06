@@ -354,6 +354,15 @@ pub fn generate_map_staged(cfg: &GameConfig, seed: u32, pick: &MapPick, stage: &
         })
     };
     roads.unbridged(&mut land, &plan.unbridged, &cfg.build, &on_bridge);
+    // after every cut and fill: no water stands over its lowest bank (a still pond sinks whole to it; beside running
+    // water a cut bank is raised, a ford's ramp under the surface goes under water)
+    if !pick.is_test() {
+        let n = land.n;
+        let ford = roads.ford_ways(n, cfg.build.road_span_straight as f32, cfg.build.road_feather_max as f32);
+        let walled = land.walled();
+        basins::hold(&mut land.wt, &mut land.hf, &land.wriv, n, &ford, &walled);
+        roads.refit_fords(&land);
+    }
     // phase 9e (B6): each building's shade of its material, a material of its own before the kinds are read
     let fine_ids = fine::FineIds::resolve(&materials)?;
     let shades = layout::shades(&mut materials, &plan, &fine_ids)?;

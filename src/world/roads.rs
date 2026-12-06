@@ -692,8 +692,13 @@ fn search(g: &Grid, ports: &[Portal], by_from: &[Vec<usize>], sources: &[usize],
 }
 
 /// How far a found way comes back alongside itself (T4): the metres of it within `gap` of a part of it at least `2 gap`
-/// metres farther along, and the nodes of those parts.
-fn doubled(g: &Grid, ports: &[Portal], steps: &[Step], gap: f32) -> (f32, Vec<usize>) {
+/// metres farther along, and `TOUCH_COST` for each node within `TOUCH_M` of a part of it more than `TOUCH_ALONG`
+/// metres farther along (a road brushing past itself, whose two carriageways would share their cells); and, given
+/// `others` (each node's distance to the roads already laid, and the reach that counts), the metres of its runs longer
+/// than `ALONG_M` within that reach of them, and `TOUCH_COST` for each node on them, but for the last `ALONG_END`
+/// metres where it comes to its junction (T4: two roads parallel, or one crossing another short of its junction); and
+/// the nodes of all those parts.
+fn doubled(g: &Grid, ports: &[Portal], steps: &[Step], gap: f32, others: Option<(&[f32], f32)>) -> (f32, Vec<usize>) {
     let us: Vec<usize> = steps
         .iter()
         .map(|s| match *s {
@@ -708,23 +713,75 @@ fn doubled(g: &Grid, ports: &[Portal], steps: &[Step], gap: f32) -> (f32, Vec<us
         cum[i] = cum[i - 1] + dist(cs[i], cs[i - 1]);
     }
     let mut hit = vec![false; m];
+    let mut touch = vec![false; m];
     for i in 0..m {
         for j in i + 1..m {
             if cum[j] - cum[i] > 2.0 * gap && dist(cs[i], cs[j]) < gap {
                 hit[i] = true;
                 hit[j] = true;
             }
+            if cum[j] - cum[i] > TOUCH_ALONG && dist(cs[i], cs[j]) < TOUCH_M {
+                touch[i] = true;
+                touch[j] = true;
+            }
         }
     }
-    let metres = (1..m).filter(|&i| hit[i] && hit[i - 1]).map(|i| cum[i] - cum[i - 1]).sum::<f32>();
-    (metres, (0..m).filter(|&i| hit[i]).map(|i| us[i]).collect())
+    let mut metres = (1..m).filter(|&i| hit[i] && hit[i - 1]).map(|i| cum[i] - cum[i - 1]).sum::<f32>();
+    metres += touch.iter().filter(|t| **t).count() as f32 * TOUCH_COST;
+    let mut alongside = vec![false; m];
+    if let Some((d, reach)) = others {
+        let total = cum.last().copied().unwrap_or(0.0);
+        let end = |i: usize| total - cum[i] <= ALONG_END;
+        let near: Vec<bool> = (0..m).map(|i| d.get(us[i]).is_some_and(|x| *x < reach) && !end(i)).collect();
+        for i in 0..m {
+            if !end(i) && d.get(us[i]).is_some_and(|x| *x < 1.0) {
+                metres += TOUCH_COST;
+                alongside[i] = true;
+            }
+        }
+        let mut i = 0;
+        while i < m {
+            if !near[i] {
+                i += 1;
+                continue;
+            }
+            let s = i;
+            while i + 1 < m && near[i + 1] {
+                i += 1;
+            }
+            if cum[i] - cum[s] > ALONG_M {
+                metres += cum[i] - cum[s];
+                alongside[s..=i].iter_mut().for_each(|x| *x = true);
+            }
+            i += 1;
+        }
+    }
+    (metres, (0..m).filter(|&i| hit[i] || touch[i] || alongside[i]).map(|i| us[i]).collect())
 }
+
+/// A road brushing past itself (`doubled`): two of its nodes closer than this, metres ...
+const TOUCH_M: f32 = 10.0;
+/// ... with more than this of the road between them ...
+const TOUCH_ALONG: f32 = 25.0;
+/// ... counts as this many metres doubled back, a node.
+const TOUCH_COST: f32 = 15.0;
+/// Two fords of one road at most this many stations apart are one (`Roads::refit_fords`).
+const FORD_JOIN_ST: usize = 3;
+
+/// Stations of one road farther apart than this are two stretches of it (`lay_section`: a cell on both carriageways
+/// is the higher one's).
+const SHARED_ST: usize = 15;
+
+/// A branch running beside the roads laid (`doubled`) for more than this, metres ...
+const ALONG_M: f32 = 20.0;
+/// ... away from the last this many metres before its junction.
+const ALONG_END: f32 = 10.0;
 
 /// The road search ([`search`]) again while the way it finds comes back alongside itself (T4: a road doubling back
 /// within `road_double_gap` metres for more than `road_double_len`, a hairpin that reads as two roads): up to
 /// `road_double_tries` times, each paying `road_double_k` a metre near where the ways found so far doubled back. Returns
 /// the way that doubles back least.
-fn spread(g: &Grid, ports: &[Portal], by_from: &[Vec<usize>], sources: &[usize], ask: &Ask, b: &BuildCfg) -> Option<Vec<Step>> {
+fn spread(g: &Grid, ports: &[Portal], by_from: &[Vec<usize>], sources: &[usize], ask: &Ask, b: &BuildCfg, others: Option<(&[f32], f32)>) -> Option<Vec<Step>> {
     let (gap, len, k) = (b.road_double_gap as f32, b.road_double_len as f32, b.road_double_k as f32);
     let mut avoid = vec![false; (g.nn * g.nn) as usize];
     let mut best: Option<(f32, Vec<Step>)> = None;
@@ -736,7 +793,7 @@ fn spread(g: &Grid, ports: &[Portal], by_from: &[Vec<usize>], sources: &[usize],
         }
         let a = Ask { blocked: ask.blocked, goal: ask.goal, heur: ask.heur, near, gmax: ask.gmax, hard: ask.hard, wade: ask.wade, ports_ok: ask.ports_ok };
         let Some(steps) = search(g, ports, by_from, sources, &a, b) else { break };
-        let (m, hit) = doubled(g, ports, &steps, gap);
+        let (m, hit) = doubled(g, ports, &steps, gap, others);
         if best.as_ref().is_none_or(|x| m < x.0) {
             best = Some((m, steps));
         }
@@ -1043,14 +1100,14 @@ pub fn lay(land: &mut Relief, sites: &[Site], b: &BuildCfg, vh: f32) -> Roads {
     let fits: Vec<bool> = decks.iter().map(Option::is_some).collect();
     let ok = (trunk_class == MAIN).then_some(fits.as_slice());
     let mut ask = Ask { blocked: &blocked, goal: &goal, heur: &heur, near: Vec::new(), gmax: grade(trunk_class), hard: b.road_grade_hard as f32, wade: false, ports_ok: ok };
-    let mut found = spread(&g, &ports, &by_from, &src, &ask, b);
+    let mut found = spread(&g, &ports, &by_from, &src, &ask, b, None);
     if found.is_none() {
         // T4: a trunk that fails fails the phase (T11 counts it); it is laid all the same, unbounded, so the map plays
         roads.stats.trunk_failed = 1;
         ask.hard = f32::INFINITY;
         ask.wade = true;
         ask.ports_ok = None;
-        found = spread(&g, &ports, &by_from, &src, &ask, b);
+        found = spread(&g, &ports, &by_from, &src, &ask, b, None);
     }
     let Some(steps) = found else { return roads };
     // each crossing a bridge or a ford by the road's class (T5): the main road's always a bridge (the search took only
@@ -1152,9 +1209,28 @@ pub fn lay(land: &mut Relief, sites: &[Site], b: &BuildCfg, vh: f32) -> Roads {
                 *bl |= near_pad(o, cl, u);
             }
         }
+        // P4, T5: a bridge's straight run, its approaches on the axis included, is its road's alone: no branch
+        // passes over it or beside it (it may join the road past it)
+        let rb = hw + 3.0;
+        for &(li, a, z, _, deck) in &spans {
+            if deck.is_nan() {
+                continue;
+            }
+            for p in &lines[li].pts[a..=z.max(a)] {
+                for (u, bl) in blocked.iter_mut().enumerate() {
+                    if !*bl && dist(g.c(u), *p) <= rb {
+                        *bl = true;
+                    }
+                }
+            }
+        }
         // from the pad's edge: the nodes 1 to 4 m off its square
-        let sources: Vec<usize> = (0..nodes).filter(|&u| near_pad(&s, 2.5, u) && !near_pad(&s, 0.5, u) && g.inside(u) && g.cell(g.c(u)).is_some_and(|i| !g.wet[i]) && !blocked[u]).collect();
         let near = node_dist(&g, &road_node, 1.0);
+        let all: Vec<usize> = (0..nodes).filter(|&u| near_pad(&s, 2.5, u) && !near_pad(&s, 0.5, u) && g.inside(u) && g.cell(g.c(u)).is_some_and(|i| !g.wet[i]) && !blocked[u]).collect();
+        // off the carriageways laid: a branch that starts on another road's edge runs over it (T4), so it leaves its
+        // pad by a side clear of them, if it has one
+        let clear_of: Vec<usize> = all.iter().copied().filter(|&u| near[u] > 2.0 * hw + 2.0).collect();
+        let sources = if clear_of.is_empty() { all } else { clear_of };
         // no crossing beside another: `bridge_ford_min` metres off every crossing laid (T5: never two parallel roads
         // over the water, one of them beside a bridge)
         let apart: Vec<bool> = ports.iter().map(|p| spans.iter().all(|&(_, _, _, q, _)| dist(ports[q].mid, p.mid) >= fmin)).collect();
@@ -1166,8 +1242,11 @@ pub fn lay(land: &mut Relief, sites: &[Site], b: &BuildCfg, vh: f32) -> Roads {
             }
             let to_goal = node_dist(&g, &goal, 0.92);
             let heur = |u: usize| to_goal[u];
+            // a road laid is crossed nowhere but at the junction: there is no bridge of one road over another, so a
+            // branch passing over a road at another height would leave a step in it (T4)
+            let blocked: Vec<bool> = (0..nodes).map(|u| blocked[u] || (road_node[u] && !goal[u])).collect();
             let ask = Ask { blocked: &blocked, goal: &goal, heur: &heur, near: vec![(&near, b.road_near as f32, b.road_near_k as f32)], gmax: grade(branch_class), hard: b.road_grade_hard as f32, wade: false, ports_ok: Some(&apart) };
-            found = spread(&g, &ports, &by_from, &sources, &ask, b);
+            found = spread(&g, &ports, &by_from, &sources, &ask, b, Some((&near, b.road_near as f32)));
             if found.is_some() {
                 break;
             }
@@ -1338,8 +1417,10 @@ fn lay_section(land: &mut Relief, mask: &mut [u8], lines: &[Lay], pad: &[bool], 
     let mut bc = vec![false; (n * n) as usize];
     // the cells nearest a station left out stay as they are
     let mut bs = vec![false; (n * n) as usize];
+    // which road and station each cell has, to tell a far stretch of the same road from the next segment
+    let mut bw = vec![(usize::MAX, 0usize); (n * n) as usize];
     let mut touched = Vec::new();
-    for Lay { l, skip, extra, cross } in lines {
+    for (li, Lay { l, skip, extra, cross }) in lines.iter().enumerate() {
         for k in 0..l.pts.len().saturating_sub(1) {
             let (a, c) = (l.pts[k], l.pts[k + 1]);
             let ab = [c[0] - a[0], c[1] - a[1]];
@@ -1354,12 +1435,19 @@ fn lay_section(land: &mut Relief, mask: &mut [u8], lines: &[Lay], pad: &[bool], 
                     let t = (((q[0] - a[0]) * ab[0] + (q[1] - a[1]) * ab[1]) / l2).clamp(0.0, 1.0);
                     let d = dist(q, lerp2(a, c, t));
                     let i = (x + n * z) as usize;
-                    if d <= reach && d < bd[i] {
+                    let p = l.h[k] + (l.h[k + 1] - l.h[k]) * t;
+                    // a cell on the carriageways of two stretches of one road (brushing past itself) is the higher
+                    // stretch's: that one keeps its whole width, the lower meets it at its edge; at a junction of two
+                    // roads the nearer axis's, as everywhere
+                    let apart = bw[i].0 == li && bw[i].1.abs_diff(k) > SHARED_ST;
+                    let better = if d <= hw && bd[i] <= hw && apart { p > bp[i] } else { d < bd[i] };
+                    if d <= reach && better {
                         if bd[i].is_infinite() {
                             touched.push(i);
                         }
                         bd[i] = d;
-                        bp[i] = l.h[k] + (l.h[k + 1] - l.h[k]) * t;
+                        bp[i] = p;
+                        bw[i] = (li, k);
                         bx[i] = extra[k] + (extra[k + 1] - extra[k]) * t;
                         bc[i] = cross[k] || cross[k + 1];
                         bs[i] = skip[k] || skip[k + 1];
@@ -1474,6 +1562,73 @@ pub fn relay(land: &mut Relief, mask: &mut [u8], roads: &Roads, k: usize, mid: [
 }
 
 impl Roads {
+    /// The road cells that are a ford's way down into the water: within its band of the ford's axis and `b_feather`
+    /// metres more (its shoulders), from `reach` metres before the water to as far after (`basins::hold` lets them go
+    /// under the water's surface).
+    #[must_use]
+    pub fn ford_ways(&self, n: usize, reach: f32, b_feather: f32) -> Vec<bool> {
+        let mut out = vec![false; n * n];
+        for f in &self.fords {
+            let d = [f.b[0] - f.a[0], f.b[1] - f.a[1]];
+            let l = d[0].hypot(d[1]).max(1e-3);
+            let u = [d[0] / l, d[1] / l];
+            let (a, b) = ([f.a[0] - u[0] * reach, f.a[1] - u[1] * reach], [f.b[0] + u[0] * reach, f.b[1] + u[1] * reach]);
+            // the band and its shoulders, feathered down to it
+            let r = f.half_w + 1.5 + b_feather;
+            let (x0, x1) = ((a[0].min(b[0]) - r).floor().max(0.0) as usize, ((a[0].max(b[0]) + r).ceil() as usize).min(n));
+            let (z0, z1) = ((a[1].min(b[1]) - r).floor().max(0.0) as usize, ((a[1].max(b[1]) + r).ceil() as usize).min(n));
+            for z in z0..z1 {
+                for x in x0..x1 {
+                    let q = [x as f32 + 0.5, z as f32 + 0.5];
+                    let ab = [b[0] - a[0], b[1] - a[1]];
+                    let t = (((q[0] - a[0]) * ab[0] + (q[1] - a[1]) * ab[1]) / (ab[0] * ab[0] + ab[1] * ab[1]).max(1e-6)).clamp(0.0, 1.0);
+                    if (q[0] - a[0] - ab[0] * t).hypot(q[1] - a[1] - ab[1] * t) <= r && self.mask.get(x + n * z).is_some_and(|m| *m != 0) {
+                        out[x + n * z] = true;
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// Each ford stretched along its line over the stations under water next to it: its ramp, where it runs under the
+    /// water's surface (after `basins::hold`); then the fords of one line that touch merged into one, and a ford of no
+    /// length left out (a canal's lip beside its crossing).
+    pub fn refit_fords(&mut self, land: &Relief) {
+        let n = land.n;
+        let wet = |p: [f32; 2]| {
+            let (x, z) = (p[0].floor(), p[1].floor());
+            x >= 0.0 && z >= 0.0 && (x as usize) < n && (z as usize) < n && {
+                let i = x as usize + n * z as usize;
+                land.wt[i] >= 0.0 && land.hf[i] < land.wt[i]
+            }
+        };
+        for f in &mut self.fords {
+            let l = &self.lines[f.line];
+            while f.w0 > 0 && wet(l.pts[f.w0 - 1]) {
+                f.w0 -= 1;
+            }
+            while f.w1 + 1 < l.pts.len() && wet(l.pts[f.w1 + 1]) {
+                f.w1 += 1;
+            }
+            (f.a, f.b) = (l.pts[f.w0], l.pts[f.w1]);
+        }
+        self.fords.sort_by_key(|f| (f.line, f.w0));
+        let mut kept: Vec<Ford> = Vec::new();
+        for f in self.fords.drain(..) {
+            match kept.last_mut() {
+                Some(k) if k.line == f.line && f.w0 <= k.w1 + FORD_JOIN_ST => {
+                    k.w1 = k.w1.max(f.w1);
+                    k.b = self.lines[k.line].pts[k.w1];
+                    k.half_w = k.half_w.max(f.half_w);
+                }
+                _ => kept.push(f),
+            }
+        }
+        kept.retain(|f| f.w1 > f.w0);
+        self.fords = kept;
+    }
+
     /// The crossings `spans` (their indices) wanted a bridge that did not fit (src/world/bridges.rs): each becomes a
     /// ford, declared on its axis, its line's profile laid again down to the ford's bed at the class's grade where it
     /// was held at the deck it did not get (`guard` marks the cells left as they are: the bridges'); the main road's
@@ -1865,6 +2020,30 @@ mod tests {
     }
 
     #[test]
+    fn a_way_brushing_past_itself_or_running_beside_another_road_counts_as_doubled() {
+        // Arrange: on flat dry ground (2 m nodes) a loop out 16 m, across 8 m and back past its start 6 m off it; and a
+        // straight way 40 m long, 8 m beside a road laid along it
+        let g = Grid::from_parts(64, vec![5.0; 64 * 64], vec![false; 64 * 64], vec![false; 64 * 64], 2.0);
+        let node = |x: usize, z: usize| Step::Node(x + 32 * z);
+        let mut lp: Vec<Step> = (2..=10).map(|x| node(x, 5)).collect();
+        lp.extend((6..=9).map(|z| node(10, z)));
+        lp.extend((3..10).rev().map(|x| node(x, 8)));
+        let beside: Vec<Step> = (2..=22).map(|x| node(x, 9)).collect();
+        let mut road = vec![false; 32 * 32];
+        (0..32).for_each(|x| road[x + 32 * 5] = true);
+        let d = node_dist(&g, &road, 1.0);
+        // Act
+        let (m_loop, hit) = doubled(&g, &[], &lp, 15.0, None);
+        let (m_beside, _) = doubled(&g, &[], &beside, 15.0, Some((&d, 15.0)));
+        let (m_alone, _) = doubled(&g, &[], &beside, 15.0, None);
+        // Assert
+        assert!(m_loop >= TOUCH_COST, "the loop brushes past itself: {m_loop}");
+        assert!(!hit.is_empty());
+        assert!(m_beside > ALONG_M, "the way beside the road: {m_beside}");
+        assert!(m_alone.abs() < 1e-6, "the same way with no road beside it: {m_alone}");
+    }
+
+    #[test]
     fn a_way_coming_back_alongside_itself_is_doubled_and_a_straight_one_is_not() {
         // Arrange: on flat dry ground, a way out along x and back 10 m beside itself, and a straight one
         let g = Grid::from_parts(64, vec![5.0; 64 * 64], vec![false; 64 * 64], vec![false; 64 * 64], 2.0);
@@ -1874,8 +2053,8 @@ mod tests {
         back.extend((1..24).rev().map(|x| node(x, 10)));
         let straight: Vec<Step> = (1..=30).map(|x| node(x, 5)).collect();
         // Act
-        let (m_back, hit) = doubled(&g, &[], &back, 15.0);
-        let (m_straight, _) = doubled(&g, &[], &straight, 15.0);
+        let (m_back, hit) = doubled(&g, &[], &back, 15.0, None);
+        let (m_straight, _) = doubled(&g, &[], &straight, 15.0, None);
         // Assert: its two legs doubled, from the turn on
         assert!(m_back > 30.0, "{m_back}");
         assert!(!hit.is_empty());

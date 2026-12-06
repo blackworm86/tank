@@ -80,12 +80,22 @@ pub struct Checks {
     pub over_short_m: f32,
     /// Bridges.
     pub bridges: usize,
+    /// The water's cells standing higher than the ground beside them, the whole map (none: the water never stands
+    /// over its lowest bank).
+    pub water_standing: usize,
     /// T5: the roads' fords (each a road's run over the water no bridge carries).
     pub road_fords: usize,
     /// ... no through road carries within `axis_deg` of its axis (T5: never a structure apart).
     pub bridges_off_axis: usize,
     /// Road ends within `touch_m` of a bridgehead, the through road's apart (T5: no side road touches a bridge).
     pub bridge_side_ends: usize,
+    /// P4, T5: the roads other than a bridge's own that come within one of its modules of either end of its deck (each
+    /// road once a bridge): a junction on a bridge's head, where the straight run of a module each side belongs to the
+    /// bridge's road alone.
+    pub head_junctions: usize,
+    /// P4: the bridges' ends past which their road does not run straight along the axis for one module (each end
+    /// once).
+    pub head_bent: usize,
     /// Road ends within `touch_m` of a ford (a declared crossing that is no bridge).
     pub ford_side_ends: usize,
     /// Natural cells within `bank_m` of the declared water, on dry ground.
@@ -134,7 +144,7 @@ pub struct Checks {
 impl Checks {
     /// Whether each check observed anything on this map, in the order of [`FLAGS`].
     #[must_use]
-    pub fn flags(&self) -> [bool; 11] {
+    pub fn flags(&self) -> [bool; 14] {
         [
             self.wet_bare > 0,
             self.trunk_unbridged > 0,
@@ -147,12 +157,15 @@ impl Checks {
             self.bridges_off_axis > 0,
             self.bridge_side_ends > 0,
             self.pits > 0,
+            self.water_standing > 0,
+            self.head_junctions > 0,
+            self.head_bent > 0,
         ]
     }
 }
 
 /// The names of [`Checks::flags`], in order.
-pub const FLAGS: [&str; 11] = [
+pub const FLAGS: [&str; 14] = [
     "strada in acqua senza ponte né guado dichiarato",
     "tronco in acqua senza ponte",
     "celle di strada in acqua senza ponte né guado sull'asse",
@@ -164,6 +177,9 @@ pub const FLAGS: [&str; 11] = [
     "ponte fuori dall'asse di una strada",
     "strada laterale che tocca un ponte",
     "conca chiusa non dichiarata",
+    "acqua più alta del terreno vicino",
+    "incrocio entro un modulo dalla testa di un ponte",
+    "ponte senza un modulo diritto oltre una spalla",
 ];
 
 /// T1.2: the neighbours each way a rim's edge is smoothed over before it is measured ([`rim_stray`]).
@@ -505,6 +521,7 @@ pub fn run(land: &MapLand, q: &QualityCfg) -> Checks {
     }
     c.trunk_failed = land.roads.stats.trunk_failed + land.roads.stats.trunk_unbridged;
     c.road_fords = land.roads.fords.len();
+    c.water_standing = super::basins::standing(&l.wt, &l.hf, n, &l.walled());
     // a road's ford: its band across its axis
     let in_ford = |q: [f32; 2]| {
         land.roads.fords.iter().any(|f| {
@@ -683,10 +700,32 @@ pub fn run(land: &MapLand, q: &QualityCfg) -> Checks {
         if through.is_empty() {
             c.bridges_off_axis += 1;
         }
+        // P4: past each end of the deck the bridge's road keeps to its axis for a module
+        let u = [ax[0] / al, ax[1] / al];
+        for (end, s) in [(b.a, -1.0f32), (b.b, 1.0)] {
+            let carried = lines.iter().any(|l| {
+                let Some(k) = (0..l.pts.len()).min_by(|&x, &y| dist2(l.pts[x], end).total_cmp(&dist2(l.pts[y], end))) else { return false };
+                if dist2(l.pts[k], end) > (b.half_w + 1.0).powi(2) {
+                    return false;
+                }
+                // the stations past the end, outward, within a module of it along the axis
+                let outward = |p: [f32; 2]| ((p[0] - end[0]) * u[0] + (p[1] - end[1]) * u[1]) * s;
+                let off = |p: [f32; 2]| ((p[0] - end[0]) * -u[1] + (p[1] - end[1]) * u[0]).abs();
+                let span: Vec<[f32; 2]> = l.pts.iter().copied().filter(|p| outward(*p) > 0.0 && outward(*p) <= b.module_m && dist2(*p, end) <= (b.module_m + 2.0).powi(2)).collect();
+                !span.is_empty() && span.iter().all(|p| off(*p) <= 1.0) && span.iter().any(|p| outward(*p) >= b.module_m - 1.5)
+            });
+            if !carried {
+                c.head_bent += 1;
+            }
+        }
         let t2 = (b.half_w + q.touch_m).powi(2);
+        let m2 = (b.half_w + b.module_m).powi(2);
         for (k, w) in ways.iter().enumerate() {
             if through.contains(&k) {
                 continue;
+            }
+            if w.iter().any(|cc| dist2(centre(*cc), b.a) <= m2 || dist2(centre(*cc), b.b) <= m2) {
+                c.head_junctions += 1;
             }
             for e in [w[0], w[w.len() - 1]] {
                 if hh.iter().chain([&b.a, &b.b]).any(|h| dist2(centre(e), *h) <= t2) {

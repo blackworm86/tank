@@ -999,10 +999,75 @@ Il set T12 della fase 7 è in `production/qa/evidence/t12-fase7-s{1,2,3}-*.png`.
   Nella stessa foto, in basso a sinistra, l'acqua di uno stagno sta in piedi più alta del terreno accanto. Viene
   dalle fasi dell'acqua, non dai guadi.
 
-Ancora aperto: il test `natural_ground` fallisce al seme 1009 (0,30 contro il limite di 0,30). La causa è una
-scarpata diritta a 1 m/m lungo l'asse z, a x 4-36, z 121-129, già presente nel rilievo prima delle strade: sono le
-facce delle terrazze (fase 2b, `relief::faces`), che dividono il salto sui quattro vicini. Nella fase 6 la copriva
-una strada.
+### Fase 7, le correzioni dopo le foto (6 dicembre 2026)
+
+Il coordinatore ha chiesto sette correzioni prima del push.
+
+1. **Facce delle terrazze curve** (commit `fix:` a parte, 3100e9b). Il test `natural_ground` falliva al seme 1009:
+   una scarpata diritta di 7 m lungo l'asse z, sul fianco di una cresta, già nel rilievo prima delle strade.
+   - La causa: `relief::faces` teneva la pendenza sugli otto vicini. L'ottagono che ne viene ha lati lunghi e diritti
+     lungo gli assi e le diagonali, e allarga ogni bordo ondulato in una faccia piana.
+   - Ora, sulle sole mappe delle regole v3, la pendenza si tiene su un intorno tondo di 3 m. La ripidità della faccia
+     cresce e cala del 30 % su un rumore lento (`terrace_face_vary`, `terrace_face_scale_m`). Il bordo di ogni
+     terrazza si legge dal terreno spostato di lato fino a 5 m da un rumore (`terrace_edge_shift_m`), così piega anche
+     sopra un fianco diritto.
+   - La mappa di prova P1 resta com'era.
+   - T11: pendii naturali in asse 0,17 di media e 0,28 al massimo, contro 0,30.
+2. **L'acqua non sta mai sopra la sua riva più bassa** (`basins::hold`, dopo ogni scavo e riporto).
+   - Uno stagno o un lago scende tutto alla riva più bassa intorno; le celle che ne escono si asciugano.
+   - Accanto all'acqua che scorre (fiumi, ruscelli: le celle segnate in `wriv`), il livello resta. Il terreno asciutto
+     più basso della superficie è un taglio nella riva e si rialza appena sopra.
+   - Fa eccezione la discesa di un guado di strada, che va sott'acqua e tiene il suo fondo. Il guado si allunga poi su
+     di essa (`Roads::refit_fords`).
+   - I canali restano ai loro muri.
+   - Nuova riga T11 «celle d'acqua più alte del terreno vicino», su tutta la mappa: 0.
+3. **Teste dei ponti.**
+   - Il tratto diritto di un attraversamento sale da 10 a 14 m (`road_span_straight`), così resta un modulo diritto
+     oltre la spalla.
+   - Il tratto diritto di un ponte, rampe comprese, è chiuso ai rami. Un ramo non passa sopra una strada già posata se
+     non dove la incontra, e parte dal lato della sua piazzola lontano dalle strade.
+   - Nuove righe T11: «incroci entro un modulo dalla testa di un ponte», a 0; «spalle di ponte senza un modulo diritto
+     oltre».
+4. **Pendenza del tronco.** I gradini venivano da una strada che passa accanto a sé stessa o sopra un'altra a quota
+   diversa.
+   - Una cella sulle carreggiate di due tratti della stessa strada va al tratto più alto.
+   - La riparazione dei tornanti conta anche una strada che si sfiora (due nodi a meno di 10 m, con più di 25 m di
+     strada fra loro).
+   - Il picco di 0,66 della 1030 non c'è più; quello di 1049 scende da 0,55 a 0,08.
+5. **Strade parallele.** La riparazione conta anche un ramo che corre per più di 20 m a meno di `road_near` da una
+   strada posata, lontano dal suo incrocio, e ricerca una via che non lo fa.
+6. **Guadi di lunghezza zero.** I guadi di una strada che si toccano diventano uno solo; quelli senza lunghezza sono
+   tolti.
+7. **Il tronco fallito sui canali** resta aperto, per la fase del tipo di mappa. Un canale murato vuole un ponticello
+   di cemento corto, non un guado.
+
+T11 su 50 semi, da 29a1e1a a dopo le correzioni (media, e il massimo dove conta):
+
+| Verifica | 29a1e1a | Ora |
+|---|---|---|
+| pendii naturali in asse (quota) | 0,17, max 0,30 (1009) | 0,17, max 0,28 |
+| celle d'acqua più alte del terreno vicino | (nuova) | 0,06, max 2 |
+| incroci entro un modulo dalla testa di un ponte | (nuova) | 0 |
+| spalle di ponte senza un modulo diritto oltre | (nuova) | 0,04 (1002, 1049) |
+| pendenza massima del tronco | max 0,66 (1030) | max 0,18 (1029, una pista al 15 %) |
+| pendenza massima delle altre strade | max 0,42 | max 0,64 (1049) |
+| metri del tronco sopra la sua pendenza | 0,65, max 19 | 3,23, max 92 (1022) |
+| tratti sopra la pendenza della loro classe | 0,28 | 0,44 |
+| coppie di strade parallele | 4 mappe | 3 mappe (1028, 1031, 1049) |
+| tronco fallito | 3 mappe | 2 mappe (canali 1026, 1042) |
+| luoghi fuori rete | 0,02 | 0,02 |
+| ponti / guadi delle strade | 0,54 / 0,34 | 0,52 / 0,36 |
+| conche chiuse non dichiarate | 3,56 | 4,00 |
+| tempo di generazione (ms) | 241 | 281 |
+
+Restano aperti:
+- 1022: il tronco sopra l'8 % per 92 m, fra due punti fissi (la piazzola di partenza e l'impalcato). Vuole una via più
+  lunga o un impalcato a un'altra quota.
+- 1043: un picco di 0,15 del tronco, dalle celle di strada rialzate accanto al fiume.
+- Rami ripidi: 1041 (0,36) e 1049 (0,64).
+- Acqua più alta del terreno: 3 mappe con 1-2 celle; a 1031 una strada che attraversa un ruscello senza guado.
+- I ruscelli di montagna scendono ancora a gradini di 1,1-1,4 m (WSTEP), ammessi. I ruscelli pensili sono tolti e
+  lasciano un solco asciutto.
 
 ## Dettaglio per seme (valori di partenza)
 

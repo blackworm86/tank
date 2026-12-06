@@ -165,6 +165,24 @@ pub struct Relief {
     pub canals: Vec<Canal>,
 }
 
+impl Relief {
+    /// The cells of the canals' water and walls (T3: works of man, their water held up by concrete walls, not by the
+    /// ground): `basins::hold` leaves them as they are.
+    #[must_use]
+    pub fn walled(&self) -> Vec<bool> {
+        let n = self.n;
+        if self.canals.is_empty() {
+            return vec![false; n * n];
+        }
+        (0..n * n)
+            .map(|i| {
+                let [cx, cz] = self.frame.canon(i % n, i / n);
+                self.canals.iter().any(|c| c.dist(cx, cz) <= c.half_m + 1.5)
+            })
+            .collect()
+    }
+}
+
 /// A canal (T3): a work of man, a straight run of flat water between walls; the network's runs meet at right angles.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Canal {
