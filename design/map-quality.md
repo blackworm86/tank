@@ -1156,7 +1156,7 @@ strade, sui loro tratti diritti davanti ai ponti e ai guadi, né sulle rive. Gli
 restano sulla strada.
 
 1. **Zone costruite** (`layout::close_lots`, `Lots::close`). Dopo le piazzole dei luoghi, un lotto si chiude se:
-   - nessuna strada passa entro `lot_zone_m` (40 m, due file di lotti lungo la strada);
+   - nessuna strada passa entro `lot_zone_m` (40 m, due file di lotti lungo la strada; 60 m dopo le correzioni);
    - una strada passa entro `lot_road_m` (2 m) dal suo interno;
    - l'acqua sta entro `lot_bank_m` (6 m, la riva di T3);
    - sta entro `lot_run_m` (8 m) dal tratto diritto di un attraversamento, ponte o guado.
@@ -1219,6 +1219,81 @@ Restano aperti:
   diviso dal suo scheletro» di T7).
 - Le varianti generate di ogni pezzo del catalogo (casa, fattoria, officina, rovina) sono quelle che i generatori
   già fanno. Un catalogo dichiarato in dati resta per la fase degli edifici.
+
+### Fase 8, le correzioni dopo le foto (6 dicembre 2026)
+
+Il coordinatore ha visto nelle foto sottili linee scure, dritte e ad angolo retto, e una mediana di edifici troppo bassa.
+
+1. **Che cosa erano le linee.** Una nuova misura (`quality::grid_step_runs`) disegna sulla mappa i gradini di un
+   voxel diritti lungo la griglia. Le linee erano quasi tutte i lati delle piazzole quadrate dei luoghi (campi,
+   avamposti). Fuori dal quadrato il terreno poteva restare fino a 0,6-1,5 m dalla quota della piazzola, e lungo il
+   lato dritto la curva di livello cadeva sempre sullo stesso bordo di cella. Le altre venivano da tre punti:
+   - l'anello di margine attorno alle impronte livellate, lasciato naturale entro 1 m dalla quota: un solco o una
+     cresta larghi una cella lungo il lato;
+   - la rampa della gonna attorno all'impronta, una scala di gradini paralleli al lato;
+   - il piede della sfumatura delle fasce, dove la media 5 x 5 m smette di spostare il terreno, circa 6 m fuori dal
+     lotto.
+2. **Le correzioni.**
+   - Piazzole (`roads::lay_pads`): il piano resta intatto fino a 4 m dal bordo. Oltre, il limite del piano ondeggia
+     con un rumore a scala di 3 m, e lo scarto del terreno dal piano cresce da zero su 4 m (`roads::blend`).
+   - Impronte livellate: con i lotti anche il margine si livella, tranne le celle di strada. La gonna
+     (`Plot::soft_skirt`, ora 9 m) parte da un bordo che il rumore sposta fino a 3,5 m fuori; da lì il limite di
+     pendenza e lo scarto crescono da zero su 3 m.
+   - Fasce (`Plot::feather_strips`): il peso è pieno nelle fasce e va a zero su 4 m dentro i lotti, verso ciò che sta
+     in piedi e verso il terreno livellato intorno. Fuori dai lotti si esaurisce entro la larghezza della fascia,
+     prima del piede della media; ogni distanza è mossa da un rumore di ±2,5 m.
+3. **Riga T11 «gradini di un voxel allineati alla griglia per più di 4 m fuori dalle opere».** Conta un confine fra
+   due colonne di voxel dove il terreno scende di un voxel, piano per 2 m da ciascun lato (`STEP_FLAT_M`), per più di
+   4 m lungo la griglia, su terreno naturale, piazzole e cortili compresi. Una scala di gradini fitti è un pendio, e
+   non conta. La riga si divide in due:
+   - entro 12 m da un lotto, una piazzola o un edificio (`STEP_WORKS_M`; in città solo le piazzole, perché la sua
+     griglia è un'opera geometrica): sono i bordi delle opere;
+   - oltre, sul terreno aperto: sono curve di livello naturali in asse (T1.2), già misurate da «pendii naturali in
+     asse».
+
+   Su 0bb92ac, con la stessa misura (gli edifici della città contati), la media era 7,6 vicino alle opere e 3,4 sul
+   terreno aperto. Ora è 3,8 vicino alle opere e 3,4 sul terreno aperto: vicino alle opere la densità è vicina a quella
+   della natura. Le foto di s3 non mostrano più le righe intorno alle case.
+4. **Edifici.**
+
+   | Variante | Mediana | Media | Lotti chiusi |
+   |---|---|---|---|
+   | `lot_zone_m` 40, lotti tagliati dalla strada | 15,5 | 25,0 | 22,1 su 52 |
+   | `lot_zone_m` 60, senza tagli | 18 | 25,7 | 22,3 su 52 |
+   | `lot_zone_m` 60 e lotti tagliati dalla strada (scelta) | 19 | 26,7 | 17,1 su 52 |
+
+   Prima della fase 8 la mediana era 20. Tutte le varianti hanno anche le due correzioni che seguono, che da sole non
+   bastavano: con le due leve senza di esse la mediana era 17,5.
+   - Un villaggio di lotti singoli prende le case anche dalla seconda corona di lotti, fino a 7 come quello di prima.
+   - Un blocco più largo di metà lotto (una fattoria, un insediamento) che nessun lotto singolo tiene, perché il
+     terreno è irregolare, prova un quadrato di quattro.
+
+   Il lotto tagliato (`lot_cut_min_m`, 12 m) si accorcia da un lato o da due che si incontrano, un metro alla volta,
+   fino al rettangolo più grande libero da strade, rive e tratti diritti. Non entra mai in un quadrato di quattro. Con i
+   tagli si chiudono 17 lotti su 52 invece di 22.
+5. **Il cartello del pedaggio**, a 8,6 m dalla sua sbarra sulla mappa 1042, è del posto di blocco come la sbarra:
+   «oggetti sulla carreggiata» non lo conta.
+
+Le piazzole cambiate spostano la ricerca delle strade, quindi le reti di s1, s2 e s3 non sono più quelle delle foto di
+prima.
+
+T11 su 50 semi, da 0bb92ac a dopo le correzioni (media, e il massimo dove conta):
+
+| Verifica | 0bb92ac | Ora |
+|---|---|---|
+| edifici fuori dalle zone costruite | (nuova) | 0 |
+| lotti che toccano una strada o un altro lotto | (nuova) | 0 |
+| fasce sotto i 4 m | (nuova) | 0 |
+| gradini allineati alla griglia, entro 12 m dalle opere | (7,6 con la stessa misura) | 3,8 |
+| ... sul terreno aperto | (3,4) | 3,4 |
+| edifici abitabili | 27,08 (mediana 20) | 26,60 (mediana 19) |
+| edifici a più piani | 17,94 | 18,04 |
+| celle scafo nascosto, light | 271,7 | 258,8 |
+| oggetti sulla carreggiata | 0 | 0 |
+| metri delle altre strade sopra la loro | 0 | 0,04 (1041: 2 m dove il ramo passa sulle celle di un'altra strada più alta) |
+| guadi obliqui oltre 22,5° | 0,04 | 0,06 (1025, 1026, 1042: i tronchi falliti sui canali) |
+| coppie di strade parallele | 2 mappe | 2 mappe |
+| tempo di generazione (ms) | 250 | 247 |
 
 ## Dettaglio per seme (valori di partenza)
 

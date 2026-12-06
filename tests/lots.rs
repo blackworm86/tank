@@ -1,6 +1,6 @@
-//! The lots (map redesign, phase 2; src/world/lots.rs): outside the city every block takes a lot of 24 m, two side by
-//! side or four in a square, with a strip between lots where nothing is built; no building touches another anywhere,
-//! the city's row houses included.
+//! The lots (map redesign, phase 2; src/world/lots.rs): outside the city every block takes a lot of 24 m or four in a
+//! square (phase 8: two side by side no more, a lot a road cuts shortened), with a strip between lots where nothing is
+//! built; no building touches another anywhere, the city's row houses included.
 
 use std::path::PathBuf;
 
@@ -42,11 +42,14 @@ fn every_block_outside_the_city_stands_in_its_lots_and_no_building_touches_anoth
             continue;
         };
         with_lots += 1;
-        // each block is one lot, two or four: 22 or 46 m inside
+        // each block is one lot or four, 19 or 43 m inside, or a lot a road cuts, shortened to `lot_cut_min_m` a side at
+        // least (phase 8)
+        let cut_min = cfg.build.lot_cut_min_m.round() as i32;
         for r in &lots.taken {
-            for side in [r[2] - r[0], r[3] - r[1]] {
-                assert!(side == pitch - strip || side == 2 * pitch - strip, "seed {seed}: a block {side} m a side");
-            }
+            let sides = [r[2] - r[0], r[3] - r[1]];
+            let whole = sides.iter().all(|&s| s == pitch - strip) || sides.iter().all(|&s| s == 2 * pitch - strip);
+            let cut = sides.iter().all(|&s| s >= cut_min && s <= pitch - strip);
+            assert!(whole || cut, "seed {seed}: a block {sides:?} m");
         }
         // every building off the sites' pads stands inside its block's lots or one lot, never on a strip
         let on_site = |h: &Building| {

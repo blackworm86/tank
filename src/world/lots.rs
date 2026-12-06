@@ -38,6 +38,9 @@ pub struct Lots {
     pub taken: Vec<Rect>,
     /// Phase 8: the lots closed as off the built zones, `i + nx * j`.
     pub closed: Vec<bool>,
+    /// Phase 8: the lots a road cuts, shortened to the interior left clear of it (taken alone, never in a square of
+    /// four), `i + nx * j`.
+    pub cut: Vec<Option<Rect>>,
 }
 
 impl Lots {
@@ -47,7 +50,19 @@ impl Lots {
         let pitch = pitch.max(gap + 4);
         let k = ((n - 2 * edge) / pitch).max(0);
         let ox = (n - k * pitch) / 2;
-        Self { pitch, gap, ox, oz: ox, nx: k, nz: k, used: vec![false; (k * k) as usize], taken: Vec::new(), closed: vec![false; (k * k) as usize] }
+        Self { pitch, gap, ox, oz: ox, nx: k, nz: k, used: vec![false; (k * k) as usize], taken: Vec::new(), closed: vec![false; (k * k) as usize], cut: vec![None; (k * k) as usize] }
+    }
+
+    /// The interior a block of `si` x `sj` lots from (i, j) is drawn in: a cut lot's shortened interior when it is one
+    /// lot, [`Self::rect`] otherwise.
+    #[must_use]
+    pub fn interior(&self, i: i32, j: i32, si: i32, sj: i32) -> Rect {
+        if si == 1 && sj == 1 && i >= 0 && j >= 0 && i < self.nx && j < self.nz {
+            if let Some(r) = self.cut[(i + self.nx * j) as usize] {
+                return r;
+            }
+        }
+        self.rect(i, j, si, sj)
     }
 
     /// The free lots, and the free squares of four (the blocks of 48 m).
@@ -76,6 +91,7 @@ impl Lots {
         l.nz = nz;
         l.used = vec![false; (nx * nz) as usize];
         l.closed = l.used.clone();
+        l.cut = vec![None; (nx * nz) as usize];
         l
     }
 
@@ -92,10 +108,15 @@ impl Lots {
         [self.ox + i * self.pitch + h, self.oz + j * self.pitch + h, self.ox + (i + si) * self.pitch - (self.gap - h), self.oz + (j + sj) * self.pitch - (self.gap - h)]
     }
 
-    /// Whether the `si` x `sj` lots from (i, j) are on the grid and all free.
+    /// Whether the `si` x `sj` lots from (i, j) are on the grid and all free (a cut lot only alone).
     #[must_use]
     pub fn free(&self, i: i32, j: i32, si: i32, sj: i32) -> bool {
-        i >= 0 && j >= 0 && i + si <= self.nx && j + sj <= self.nz && (j..j + sj).all(|b| (i..i + si).all(|a| !self.used[(a + self.nx * b) as usize]))
+        let alone = si == 1 && sj == 1;
+        i >= 0
+            && j >= 0
+            && i + si <= self.nx
+            && j + sj <= self.nz
+            && (j..j + sj).all(|b| (i..i + si).all(|a| !self.used[(a + self.nx * b) as usize] && (alone || self.cut[(a + self.nx * b) as usize].is_none())))
     }
 
     /// Takes the `si` x `sj` lots from (i, j) for a block.
@@ -105,7 +126,7 @@ impl Lots {
                 self.used[(a + self.nx * b) as usize] = true;
             }
         }
-        let r = self.rect(i, j, si, sj);
+        let r = self.interior(i, j, si, sj);
         self.taken.push(r);
         r
     }
@@ -134,6 +155,26 @@ impl Lots {
                 if !self.used[c] && !open(&self.rect(i, j, 1, 1)) {
                     self.used[c] = true;
                     self.closed[c] = true;
+                    k += 1;
+                }
+            }
+        }
+        k
+    }
+
+    /// Phase 8 (T7): opens again each closed lot `shorten` finds a shorter interior for (a lot a road cuts, kept
+    /// clear of it); returns how many.
+    pub fn shorten(&mut self, shorten: impl Fn(&Rect) -> Option<Rect>) -> usize {
+        let mut k = 0;
+        for j in 0..self.nz {
+            for i in 0..self.nx {
+                let c = (i + self.nx * j) as usize;
+                if self.closed[c]
+                    && let Some(r) = shorten(&self.rect(i, j, 1, 1))
+                {
+                    self.used[c] = false;
+                    self.closed[c] = false;
+                    self.cut[c] = Some(r);
                     k += 1;
                 }
             }
@@ -254,5 +295,23 @@ mod tests {
         assert!(k > 0 && !l.free(0, 0, 1, 1) && l.closed[0]);
         assert!(l.free(l.nx - 1, 0, 1, 1));
         assert!(l.taken.is_empty());
+    }
+
+    #[test]
+    fn a_cut_lot_is_taken_alone_by_its_shorter_interior() {
+        // Arrange: every lot closed, then the first one cut to its east part
+        let mut l = Lots::new(192, 24, 5, 5);
+        l.close(|_| false);
+        let r = l.rect(0, 0, 1, 1);
+        // Act
+        let k = l.shorten(|q| (q == &r).then_some([r[0] + 6, r[1], r[2], r[3]]));
+        // Assert: open alone, never in a square of four, and taken by its cut interior
+        assert_eq!(k, 1);
+        assert!(l.free(0, 0, 1, 1));
+        l.used[1] = false;
+        l.used[l.nx as usize] = false;
+        l.used[l.nx as usize + 1] = false;
+        assert!(!l.free(0, 0, 2, 2), "a cut lot in a square of four");
+        assert_eq!(l.take(0, 0, 1, 1), [r[0] + 6, r[1], r[2], r[3]]);
     }
 }

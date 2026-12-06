@@ -213,6 +213,8 @@ pub struct BuildCfg {
     pub lot_bank_m: f64,
     /// ... and none within this many metres of a crossing's straight run before a bridge or a ford.
     pub lot_run_m: f64,
+    /// T7: a lot a road cuts is shortened to the interior clear of it, its sides this many metres at least (0: closed).
+    pub lot_cut_min_m: f64,
     /// 9d: the map's share under woods, the trees a cell in a wood, the lone trees a cell elsewhere.
     pub forest_amount: f64,
     /// See `forest_amount`.
@@ -691,10 +693,16 @@ impl<'a> Plot<'a> {
                     continue;
                 }
                 let edge = dx < 0 || dz < 0 || dx >= w || dz >= d;
-                if edge && (self.ground(x, z) - g).abs() <= 1 {
+                // (phase 8: with the lots the margin is levelled too and the soft skirt meets the land from it; a
+                // margin left as it was stood a cell wide along the box's straight sides, a trench or a ridge)
+                if edge && self.lots.is_none() && (self.ground(x, z) - g).abs() <= 1 {
                     continue;
                 }
                 let i = self.idx(x, z);
+                // (a margin reaching a road leaves the carriageway as it was laid)
+                if edge && self.lots.is_some() && self.road[i] != 0 {
+                    continue;
+                }
                 self.land.hf[i] = g as f32;
                 // a footprint levelled under the level a stream's bank kept (a pad raised it dry, the levelling took it
                 // down again) holds no water: a building never stands in a stream (map redesign, phase 1)
@@ -710,10 +718,14 @@ impl<'a> Plot<'a> {
 
     /// The director's rule (nature curved, design/map-quality.md): the earth round a levelled box falls to the land
     /// round it as a slope of irregular width with rounded corners, not a straight step along the box's sides. The
-    /// ground within `SKIRT` metres of the box is held within a metre a metre of `g`, the metres stretched by noise;
-    /// what stands, the roads and the water are left as they are.
+    /// ground within `SKIRT` metres of the box is held within a metre a metre of `g`, the metres stretched by noise,
+    /// and (phase 8) its offset from `g` grows from nothing over `SKIRT_BLEND_M` from a start `SKIRT_WOBBLE_M` out at
+    /// most, wandering by noise, so no contour runs along the box's straight sides; what stands, the roads and the
+    /// water are left as they are.
     fn soft_skirt(&mut self, x0: i32, z0: i32, w: i32, d: i32, g: i32) {
-        const SKIRT: i32 = 5;
+        const SKIRT: i32 = 9;
+        const SKIRT_BLEND_M: f32 = 3.0;
+        const SKIRT_WOBBLE_M: f32 = 3.5;
         let gf = g as f32;
         for z in z0 - SKIRT..z0 + d + SKIRT {
             for x in x0 - SKIRT..x0 + w + SKIRT {
@@ -729,67 +741,120 @@ impl<'a> Plot<'a> {
                     continue;
                 }
                 let k = 0.6 + 0.9 * super::noise::vnoise(f64::from(x) / 5.0, f64::from(z) / 5.0, 977) as f32;
-                let r = (ex as f32).hypot(ez as f32) * k;
+                let start = SKIRT_WOBBLE_M * super::noise::vnoise(f64::from(x) / 3.0, f64::from(z) / 3.0, 1201) as f32;
+                let e = ((ex as f32).hypot(ez as f32) - 0.5 - start).max(0.0);
+                let r = e * k;
+                // phase 8: the land's offset from the flat grows from nothing over `SKIRT_BLEND_M`, its reach wandering
+                // by noise, so no contour falls along the box's straight side
                 let h = &mut self.land.hf[i];
-                *h = h.clamp(gf - r, gf + r);
+                *h = gf + (h.clamp(gf - r, gf + r) - gf) * super::roads::blend(e / SKIRT_BLEND_M);
             }
         }
     }
 
-    /// Phase 8 (T7): the strips between the taken lots are feathered ground, never a straight incised line: the ground
-    /// in a strip (and a metre into the lots' edges) is eased toward its neighbours' mean over 5 x 5 m, by a share a
-    /// slow noise swells and shrinks, three times. What stands and the metre round it, the roads, the water and the
-    /// fields are left as they are.
+    /// Phase 8 (T7): the strips between the taken lots are feathered ground, never a straight incised line. The ground
+    /// is eased toward a smoothed copy of itself (a 5 x 5 m mean, three times) by a weight that is whole in the strips
+    /// and falls to nothing over `FEATHER_FADE_M` into the lots, out past the strips and toward what stands and the
+    /// levelled ground kept round it, the roads, the water and the fields (left as they are), each distance swelled and shrunk by a slow noise: the change never
+    /// stops along a lot's straight edge, where it left a one-voxel step (the photos of phase 8).
     pub fn feather_strips(&mut self) {
+        const FEATHER_FADE_M: f32 = 4.0;
         let Some(lots) = self.lots.as_ref() else { return };
         if lots.taken.is_empty() {
             return;
         }
         let n = self.n;
-        let reach = lots.gap + 1;
-        let mut strip = vec![false; (n * n) as usize];
-        for r in &lots.taken {
-            for z in (r[1] - reach).max(1)..(r[3] + reach).min(n - 1) {
-                for x in (r[0] - reach).max(1)..(r[2] + reach).min(n - 1) {
-                    let inner = x >= r[0] + 1 && z >= r[1] + 1 && x < r[2] - 1 && z < r[3] - 1;
-                    if !inner {
-                        strip[(x + n * z) as usize] = true;
+        let gap = lots.gap as f32;
+        let taken = lots.taken.clone();
+        let reach = lots.gap + FEATHER_FADE_M as i32 + 3;
+        let nn = (n * n) as usize;
+        // what is left as it is, and how far each cell lies from it (8 neighbours, up to the fade)
+        let mut fixed_d = vec![f32::MAX; nn];
+        let mut q = std::collections::VecDeque::new();
+        for z in 0..n {
+            for x in 0..n {
+                let i = self.idx(x, z);
+                if self.road[i] != 0 || self.sown[i] != 0 || self.land.wt[i] >= 0.0 || self.bld[i] || self.stand[i] || self.keep[i] {
+                    fixed_d[i] = 0.0;
+                    q.push_back((x, z));
+                }
+            }
+        }
+        while let Some((x, z)) = q.pop_front() {
+            let d = fixed_d[self.idx(x, z)] + 1.0;
+            if d > FEATHER_FADE_M + 2.0 {
+                continue;
+            }
+            for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)] {
+                let (a, b) = (x + dx, z + dz);
+                if self.in_map(a, b) && fixed_d[self.idx(a, b)] > d {
+                    fixed_d[self.idx(a, b)] = d;
+                    q.push_back((a, b));
+                }
+            }
+        }
+        let fade = |d: f32| {
+            let t = (d / FEATHER_FADE_M).clamp(0.0, 1.0);
+            1.0 - t * t * (3.0 - 2.0 * t)
+        };
+        let mut w = vec![0.0f32; nn];
+        let mut cells = Vec::new();
+        for z in 1..n - 1 {
+            for x in 1..n - 1 {
+                let i = self.idx(x, z);
+                if fixed_d[i] == 0.0 {
+                    continue;
+                }
+                let (cx, cz) = (x as f32 + 0.5, z as f32 + 0.5);
+                // outside every lot: the distance to the nearest; inside one: the depth into it
+                let (mut out, mut depth) = (f32::MAX, 0.0f32);
+                for r in &taken {
+                    if x < r[0] - reach || z < r[1] - reach || x >= r[2] + reach || z >= r[3] + reach {
+                        continue;
+                    }
+                    let ex = (r[0] as f32 - cx).max(cx - r[2] as f32).max(0.0);
+                    let ez = (r[1] as f32 - cz).max(cz - r[3] as f32).max(0.0);
+                    if ex == 0.0 && ez == 0.0 {
+                        depth = depth.max((cx - r[0] as f32).min(r[2] as f32 - cx).min(cz - r[1] as f32).min(r[3] as f32 - cz));
+                    } else {
+                        out = out.min(ex.hypot(ez));
                     }
                 }
-            }
-        }
-        // a strip cell inside another lot's interior is that lot's yard, not a strip
-        for r in &lots.taken {
-            for z in (r[1] + 1).max(0)..(r[3] - 1).min(n) {
-                for x in (r[0] + 1).max(0)..(r[2] - 1).min(n) {
-                    strip[(x + n * z) as usize] = false;
+                if out == f32::MAX && depth == 0.0 {
+                    continue;
+                }
+                let wob = 2.5 * (2.0 * super::noise::vnoise(f64::from(x) / 4.0, f64::from(z) / 4.0, 5309) as f32 - 1.0);
+                // (outside, the weight is gone by the strip's width: the smoothed copy moves the land up to 6 m out from
+                // a lot's edge, and a weight reaching past that left the change's straight toe there)
+                let k = if depth > 0.0 { fade(depth + wob) } else { fade(out - gap + FEATHER_FADE_M + wob) };
+                let k = k * (1.0 - fade(fixed_d[i] - 1.0 + wob.abs()));
+                if k > 0.0 {
+                    w[i] = k;
+                    cells.push((x, z));
                 }
             }
         }
-        let fixed = |p: &Self, x: i32, z: i32| {
-            let i = p.idx(x, z);
-            if p.road[i] != 0 || p.sown[i] != 0 || p.land.wt[i] >= 0.0 {
-                return true;
-            }
-            (-1..=1).any(|dz| (-1..=1).any(|dx| p.in_map(x + dx, z + dz) && { let j = p.idx(x + dx, z + dz); p.bld[j] || p.stand[j] }))
-        };
-        let cells: Vec<(i32, i32)> = (1..n - 1).flat_map(|z| (1..n - 1).map(move |x| (x, z))).filter(|&(x, z)| strip[(x + n * z) as usize] && !fixed(self, x, z)).collect();
+        // the smoothed copy
+        let mut sm = self.land.hf.clone();
         for _ in 0..3 {
-            let hf = self.land.hf.clone();
+            let prev = sm.clone();
             for &(x, z) in &cells {
                 let (mut s, mut k) = (0.0f32, 0.0f32);
                 for dz in -2..=2 {
                     for dx in -2..=2 {
                         if self.in_map(x + dx, z + dz) {
-                            s += hf[self.idx(x + dx, z + dz)];
+                            s += prev[self.idx(x + dx, z + dz)];
                             k += 1.0;
                         }
                     }
                 }
-                let t = 0.35 + 0.5 * super::noise::vnoise(f64::from(x) / 6.0, f64::from(z) / 6.0, 4111) as f32;
-                let i = self.idx(x, z);
-                self.land.hf[i] += (s / k - hf[i]) * t;
+                sm[self.idx(x, z)] = s / k;
             }
+        }
+        for &(x, z) in &cells {
+            let i = self.idx(x, z);
+            let t = 0.5 + 0.4 * super::noise::vnoise(f64::from(x) / 6.0, f64::from(z) / 6.0, 4111) as f32;
+            self.land.hf[i] += (sm[i] - self.land.hf[i]) * t * w[i];
         }
     }
 
@@ -919,15 +984,24 @@ impl<'a> Plot<'a> {
     /// group of the area chosen is taken. None when no free group holds a good area, or the block is larger than two
     /// lots a side. Phase 8 (T7): a block is a catalogue piece, a square of one lot or four (24 or 48 m with their
     /// strips); the footprint decides it, the margin kept where the lot has room, the strips round it free anyway.
+    /// A block wider than half a lot's interior that no single lot holds (a farm on uneven ground) is tried on a square
+    /// of four.
     fn find_in_lots(&mut self, w: i32, d: i32, o: Find) -> Option<Area> {
         let lots = self.lots.as_ref()?;
         let (bw, bd) = o.reserve.unwrap_or((w, d));
         let s = lots.span(bw.max(w))?.max(lots.span(bd.max(d))?);
+        let half = (lots.pitch - lots.gap) / 2;
+        self.find_in_lots_of(w, d, o, s).or_else(|| (s == 1 && w.max(d) > half).then(|| self.find_in_lots_of(w, d, o, 2)).flatten())
+    }
+
+    /// [`Self::find_in_lots`] on the free squares of `s` x `s` lots.
+    fn find_in_lots_of(&mut self, w: i32, d: i32, o: Find, s: i32) -> Option<Area> {
+        let lots = self.lots.as_ref()?;
         let (si, sj) = (s, s);
         let mut groups = lots.groups(si, sj);
         if let Some((cx, cz, r)) = o.near {
             groups.retain(|&(i, j)| {
-                let q = lots.rect(i, j, si, sj);
+                let q = lots.interior(i, j, si, sj);
                 let (px, pz) = (cx.clamp(f64::from(q[0]), f64::from(q[2])), cz.clamp(f64::from(q[1]), f64::from(q[3])));
                 (px - cx).hypot(pz - cz) <= r
             });
@@ -935,7 +1009,7 @@ impl<'a> Plot<'a> {
         if groups.is_empty() {
             return None;
         }
-        let rects: Vec<super::lots::Rect> = groups.iter().map(|&(i, j)| lots.rect(i, j, si, sj)).collect();
+        let rects: Vec<super::lots::Rect> = groups.iter().map(|&(i, j)| lots.interior(i, j, si, sj)).collect();
         let (mut best, mut bs, mut got) = (None, -1e9, 0);
         for _ in 0..o.tries {
             let k = ((self.r() * groups.len() as f64) as usize).min(groups.len() - 1);
