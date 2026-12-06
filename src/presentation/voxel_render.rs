@@ -563,6 +563,9 @@ pub fn spawn_world_view(
         // The voxel pass writes depth per pixel: one sample a pixel.
         Msaa::Off,
         bevy::core_pipeline::tonemapping::Tonemapping::None,
+        // The transmissive pass on: the units are drawn there, after the x-ray twins have met the map's depth alone
+        // (aids.rs units_after_twins). No copy of the screen: nothing is seen through them.
+        bevy::pbr::ScreenSpaceTransmission { steps: 0, ..default() },
         // No tonemapping, so no dithering either (Bevy dithers in its tonemapping pass).
         bevy::core_pipeline::tonemapping::DebandDither::Disabled,
         // Exposure 1 (Bevy divides by 1.2 × 2^ev100): light values are three.js's.
