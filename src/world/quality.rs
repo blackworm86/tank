@@ -1138,8 +1138,11 @@ pub fn report(qs: &[Quality]) -> String {
     row("T4", "tratto più lungo sopra il 6 % (m)", &|q| f64::from(q.checks.over_short_m));
     row("T5", "ponti", &|q| q.checks.bridges as f64);
     row("T5", "guadi delle strade", &|q| q.checks.road_fords as f64);
+    row("T3", "celle d'acqua più alte del terreno vicino", &|q| q.checks.water_standing as f64);
     row("T5", "... fuori dall'asse di una strada", &|q| q.checks.bridges_off_axis as f64);
     row("T5", "capi di strada laterali a un ponte", &|q| q.checks.bridge_side_ends as f64);
+    row("T5", "incroci entro un modulo dalla testa di un ponte", &|q| q.checks.head_junctions as f64);
+    row("P4", "spalle di ponte senza un modulo diritto oltre", &|q| q.checks.head_bent as f64);
     row("T5", "capi di strada laterali a un guado", &|q| q.checks.ford_side_ends as f64);
     row("T3", "celle di riva naturale", &|q| q.checks.bank_cells as f64);
     row("T3", "... sopra il tetto di pendenza (quota)", &|q| if q.checks.bank_cells == 0 { 0.0 } else { q.checks.bank_steep as f64 / q.checks.bank_cells as f64 });
