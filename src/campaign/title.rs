@@ -447,6 +447,90 @@ pub fn scrap_shot(
     }
 }
 
+/// The proof of a camp's guard (`RUSTLINE_CAMP_SHOT=<file.png>`, with `RUSTLINE_NO_TITLE=1`): 6 s into the field
+/// the tank is set 30 m from the nearest camp, outside `guard_counter`, and the camp alerted on it; on the console where each of its men stands at
+/// once and 12 s later (from the camp's middle, from his own post, from the nearest comrade), a screenshot, the game
+/// shuts. The save is not touched.
+#[allow(clippy::too_many_arguments)]
+pub fn camp_shot(
+    mut commands: Commands,
+    run: Res<CampaignRun>,
+    real: Res<Time<Real>>,
+    play: Res<super::sector::SectorPlay>,
+    battle: Option<ResMut<crate::systems::combat::Battle>>,
+    inf: Option<Res<crate::systems::infantry::Infantry>>,
+    mut tanks: Query<(&mut crate::systems::tank::Tank, &mut crate::systems::TankPrev)>,
+    mut cams: Query<&mut crate::presentation::camera::RtsCamera>,
+    ui: Option<ResMut<crate::presentation::interface::UiState>>,
+    mut st: Local<(u8, f32)>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+    let Some(path) = std::env::var_os("RUSTLINE_CAMP_SHOT") else { return };
+    let (Some(mut b), Some(inf)) = (battle, inf) else { return };
+    let now = real.elapsed_secs();
+    let Ok((mut t, mut prev)) = tanks.single_mut() else { return };
+    let Some(camp) = play.camps.iter().min_by(|a, c| a.at.distance(t.pos).total_cmp(&c.at.distance(t.pos))) else { return };
+    if st.0 == 1 && now - st.1 > 6.0 {
+        let mid = b.bands[camp.band].wps.first().copied().unwrap_or(camp.at);
+        let to = (t.pos - mid).normalize_or(Vec2::X);
+        t.pos = mid + to * 30.0;
+        t.heading = (-to.x).atan2(-to.y);
+        t.speed = 0.0;
+        prev.0 = t.clone();
+        let now_b = b.t;
+        let band = &mut b.bands[camp.band];
+        band.state = crate::systems::ai::BandState::Engaged;
+        band.since = now_b;
+        band.seen_t = now_b;
+        band.contact = Some(crate::systems::ai::Contact { at: t.pos, err_m: 0.0, t: now_b, seen: true });
+    }
+    if st.0 >= 2 {
+        // the camera over the camp, the keys' panel shut
+        let mid = b.bands[camp.band].wps.first().copied().unwrap_or(camp.at);
+        for mut cam in &mut cams {
+            cam.focus = mid;
+            cam.dist = 40.0;
+        }
+        if let Some(mut ui) = ui {
+            ui.help = false;
+        }
+    }
+    let band = &b.bands[camp.band];
+    let report = |when: &str, tp: Vec2| {
+        let men: Vec<Vec2> = inf.squads[band.squad].soldiers.iter().filter(|m| m.alive()).map(|m| m.pos).collect();
+        let line: Vec<String> = inf.squads[band.squad]
+            .soldiers
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| m.alive())
+            .map(|(k, m)| {
+                let post = band.homes.get(k).map_or(-1.0, |h| h.distance(m.pos));
+                let mate = men.iter().filter(|p| **p != m.pos).map(|p| p.distance(m.pos)).fold(f32::INFINITY, f32::min);
+                format!("{:.1}/{:.1}/{:.1}{}", m.pos.distance(camp.at), post, mate, if m.cover > 0 { "R" } else { "" })
+            })
+            .collect();
+        println!("rustline campo {when}: stato {:?}, carro a {:.0} m; uomini (dal centro/dal posto/dal compagno, R al riparo): {}", band.state, tp.distance(camp.at), line.join("  "));
+    };
+    match st.0 {
+        0 if run.screen == ScreenMode::Shut => *st = (1, now),
+        1 if now - st.1 > 6.0 => {
+            report("subito", t.pos);
+            *st = (2, now);
+        }
+        2 if now - st.1 > 12.0 => {
+            report("dopo 12 s", t.pos);
+            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(std::path::PathBuf::from(path)));
+            *st = (3, now);
+        }
+        3 if now - st.1 > 2.0 => {
+            exit.write(AppExit::Success);
+            st.0 = 4;
+        }
+        _ => {}
+    }
+}
+
 /// Draws the title again when it changed (`drawTitle`).
 pub fn draw_title(mut commands: Commands, mut run: ResMut<CampaignRun>, roots: Query<Entity, With<TitleScreen>>, windows: Query<&Window, With<PrimaryWindow>>) {
     let open = run.screen == ScreenMode::Title;

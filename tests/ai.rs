@@ -146,13 +146,19 @@ fn the_gun_is_heard_at_90_m_at_a_point_off_by_up_to_12_m() {
     let cfg = shipped_config();
     let (reach, err) = (cfg.ai.hear_gun_m, cfg.ai.hear_gun_err_m);
     assert_eq!((reach, err), (90.0, 12.0), "design §4.2");
-    // The nearest of the band is BAND[1], at x = 101.
-    let gun = Vec2::new(101.0 + reach - 0.5, 100.0);
+    // The band hears through its representative, its leader at BAND[0] (js bandai.js `bandRep`), not its nearest man:
+    // a gun within reach of BAND[1] (x = 101) but not of the leader is not heard.
+    let (mut inf, mut b, tank) = setup(&cfg, AWAY);
+    b.hear(NoiseKind::Gun, Vec2::new(101.0 + reach - 0.5, 100.0));
+    run(&cfg, &mut inf, &mut b, &tank, 0.5);
+    assert_eq!(b.bands[0].state, BandState::Calm, "out of the leader's earshot");
+    let gun = Vec2::new(100.0 + reach - 0.5, 100.0);
     let (mut inf, mut b, tank) = setup(&cfg, AWAY);
     let mut offs = Vec::new();
     for _ in 0..5 {
         b.hear(NoiseKind::Gun, gun);
-        run(&cfg, &mut inf, &mut b, &tank, 0.1);
+        // a band hears each kind at most every half second
+        run(&cfg, &mut inf, &mut b, &tank, 0.5);
         assert_eq!(b.bands[0].state, BandState::Suspicious, "heard at {} m: a suspicion, not a contact", reach - 0.5);
         let c = b.bands[0].contact.expect("a point heard");
         assert!(!c.seen && c.err_m == err);
