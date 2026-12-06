@@ -1293,6 +1293,11 @@ pub fn rock_outcrop(p: &mut Plot, x0: i32, z0: i32, r: f64, h: f64) {
             if t < 1 || !p.in_map(x, z) {
                 continue;
             }
+            // nothing on a carriageway, a bridge's or a ford's included, nor a metre beside it (T5)
+            let by_road = (-1..=1).any(|ez| (-1..=1).any(|ex| p.in_map(x + ex, z + ez) && p.road[p.idx(x + ex, z + ez)] != 0));
+            if by_road {
+                continue;
+            }
             let g = p.ground(x, z);
             for y in 0..t {
                 let red = vnoise(f64::from(x) * 0.35, f64::from(g + y) * 0.5 + f64::from(z) * 0.35, ns + 7) < 0.33;

@@ -36,7 +36,7 @@ use serde::Deserialize;
 use super::{
     MapLand, VoxelMap,
     brickmap::VoxelKind,
-    plot::{Building, SiteKind},
+    plot::{Building, PropKind, SiteKind},
     tacmap::{self, TacInput, TacRules},
 };
 use crate::systems::pathing::{NavGrid, PathCfg};
@@ -90,6 +90,8 @@ pub struct QualityCfg {
     pub reach_m: f32,
     /// A road end this near a bridgehead or a ford touches it from the side, metres past the deck's half width.
     pub touch_m: f32,
+    /// T5: a junction this near the water, metres, stands in it (a crossing's straight run past the banks).
+    pub junction_water_m: f32,
     /// The roads' grades are measured over this many metres of road.
     pub grade_base_m: f32,
     /// Above this the stretches are to be short (T4).
@@ -216,6 +218,9 @@ pub struct Quality {
     pub floating: usize,
     /// 14. Props standing in water deeper than a ford.
     pub props_wet: usize,
+    /// T5: the things standing on a carriageway off the bridges (rocks, rubble, props): each patch of road cells
+    /// with something solid between half a metre and a metre and a half over the road, and each prop on a road cell.
+    pub props_road: usize,
     /// Metric 15, the director's rule (nature curved, works geometric): of the natural ground's slopes, the share facing an
     /// axis within `axis_tol_deg` (a ground drawn with no grid gives `2 tol / 90`) ...
     pub axis_slope: f32,
@@ -583,6 +588,68 @@ pub fn natural(land: &MapLand) -> Vec<bool> {
 
 /// How far past a canal's water its works reach, metres: the towpath and the cut down to it.
 const CANAL_WORKS_M: f64 = 12.0;
+
+/// T5: the things on the roads' carriageways off the bridges ([`Quality::props_road`]).
+fn on_road(map: &VoxelMap, land: &MapLand) -> usize {
+    road_things(map, land).len()
+}
+
+/// T5: where the things on the roads' carriageways off the bridges stand: a cell of each patch of road cells with
+/// something solid between 0.5 and 1.5 m over the road, then each prop on a road cell. A place's pad, the raiders' wall
+/// and a toll's barrier pole are not counted: the place's own ground and two obstacles laid there on purpose.
+pub fn road_things(map: &VoxelMap, land: &MapLand) -> Vec<[i32; 2]> {
+    let n = land.land.n;
+    let mask = &land.roads.mask;
+    if mask.len() != n * n {
+        return Vec::new();
+    }
+    let on_bridge = |p: [f32; 2]| {
+        land.bridges.iter().any(|b| {
+            let ab = [b.b[0] - b.a[0], b.b[1] - b.a[1]];
+            let t = (((p[0] - b.a[0]) * ab[0] + (p[1] - b.a[1]) * ab[1]) / (ab[0] * ab[0] + ab[1] * ab[1]).max(1e-6)).clamp(0.0, 1.0);
+            (p[0] - b.a[0] - ab[0] * t).hypot(p[1] - b.a[1] - ab[1] * t) <= b.half_w + 1.0
+        })
+    };
+    // a place's pad is its own ground, the raiders' wall across the road a declared obstacle
+    let aside = |x: i32, z: i32| {
+        land.sites.iter().any(|s| (x - s.x).abs() <= s.pad_r() && (z - s.z).abs() <= s.pad_r()) || land.first_wall.as_ref().is_some_and(|w| (x - w.at[0]).abs() <= 5 && (z - w.at[1]).abs() <= 5)
+    };
+    let per = (1.0 / map.voxel_m).round() as i32;
+    let water = map.ids.water;
+    let hit: Vec<bool> = (0..n * n)
+        .map(|i| {
+            let (x, z) = ((i % n) as i32, (i / n) as i32);
+            if mask[i] == 0 || on_bridge([x as f32 + 0.5, z as f32 + 0.5]) {
+                return false;
+            }
+            if aside(x, z) {
+                return false;
+            }
+            // the foot of a step in the ground is no thing on the road
+            let h = land.land.hf[i];
+            let step = (-1..=1).any(|dz| (-1..=1).any(|dx| {
+                let (a, b) = (x + dx, z + dz);
+                a >= 0 && b >= 0 && (a as usize) < n && (b as usize) < n && land.land.hf[a as usize + n * b as usize] > h + 1.0
+            }));
+            if step {
+                return false;
+            }
+            let (vx, vz) = (x * per + per / 2, z * per + per / 2);
+            let (y0, y1) = (((land.land.hf[i] + 0.5) / map.voxel_m) as i32, ((land.land.hf[i] + 1.5) / map.voxel_m) as i32);
+            (y0..y1).any(|y| {
+                let m = map.world.get(vx, y, vz).0;
+                m != 0 && m != water
+            })
+        })
+        .collect();
+    let props = land.props.iter().filter(|p| {
+        let (x, z) = (p.at[0].floor() as i64, p.at[2].floor() as i64);
+        p.kind != PropKind::Barrier && x >= 0 && z >= 0 && (x as usize) < n && (z as usize) < n && mask[x as usize + n * z as usize] != 0 && !on_bridge([p.at[0] as f32, p.at[2] as f32]) && !aside(x as i32, z as i32)
+    });
+    let mut out: Vec<[i32; 2]> = super::checks::patch_cells(n, &hit).iter().map(|&i| [(i % n) as i32, (i / n) as i32]).collect();
+    out.extend(props.map(|p| [p.at[0].floor() as i32, p.at[2].floor() as i32]));
+    out
+}
 
 /// Metric 15: of the natural cells sloping more than `slope_min` (metres a metre), the share whose slope faces an axis within
 /// `axis_tol_deg`, and the share facing an axis or a diagonal. Ground made with no grid gives about `2 tol / 90` and
@@ -1006,6 +1073,7 @@ pub fn measure(map: &VoxelMap, land: &MapLand, path: &PathCfg, q: &QualityCfg, h
         gen_ms: map.gen_ms,
         floating: floating_n,
         props_wet,
+        props_road: on_road(map, land),
         axis_slope: straight.0,
         axis_diag: straight.1,
         checks,
@@ -1115,6 +1183,7 @@ pub fn report(qs: &[Quality]) -> String {
     row("12", "tempo di generazione (ms)", &|q| q.gen_ms);
     row("14", "voxel costruiti sospesi", &|q| q.floating as f64);
     row("14", "oggetti in acqua", &|q| q.props_wet as f64);
+    row("T5", "oggetti sulla carreggiata", &|q| q.props_road as f64);
     row("15", "pendii naturali in asse (quota; senza griglia 0,17)", &|q| f64::from(q.axis_slope));
     row("15", "pendii naturali in asse o a 45° (quota; senza griglia 0,33)", &|q| f64::from(q.axis_diag));
     row("T5", "tratti di strada in acqua", &|q| q.checks.wet_stretches as f64);
@@ -1142,6 +1211,8 @@ pub fn report(qs: &[Quality]) -> String {
     row("T5", "... fuori dall'asse di una strada", &|q| q.checks.bridges_off_axis as f64);
     row("T5", "capi di strada laterali a un ponte", &|q| q.checks.bridge_side_ends as f64);
     row("T5", "incroci entro un modulo dalla testa di un ponte", &|q| q.checks.head_junctions as f64);
+    row("T5", "incroci in acqua o entro un modulo dalle sponde", &|q| q.checks.water_junctions as f64);
+    row("T5", "guadi obliqui oltre 22,5°", &|q| q.checks.fords_skew as f64);
     row("P4", "spalle di ponte senza un modulo diritto oltre", &|q| q.checks.head_bent as f64);
     row("T5", "capi di strada laterali a un guado", &|q| q.checks.ford_side_ends as f64);
     row("T3", "celle di riva naturale", &|q| q.checks.bank_cells as f64);

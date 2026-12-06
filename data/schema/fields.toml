@@ -6714,6 +6714,13 @@ max = 4
 step = 1
 desc = "metres between the road search's nodes"
 
+["rules.world.road_junction_water"]
+type = "int"
+min = 0
+max = 30
+step = 1
+desc = "T5: a branch meets a road no nearer the water than this (m), unless no other junction is left"
+
 ["rules.world.road_pad_clear"]
 type = "int"
 min = 0
