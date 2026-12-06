@@ -297,7 +297,8 @@ pub fn auto_recon(
     use bevy::render::view::screenshot::{Screenshot, save_to_disk};
     let Some(dir) = run.auto.clone() else { return };
     let (Some(tac), Some(map), Some(mut inf), Ok(t)) = (tac, map, inf, tanks.single()) else { return };
-    if run.screen != ScreenMode::Shut || !play.ready {
+    // the look at a squad going into a house (sector.rs auto_garrison) wants the squad to itself
+    if run.screen != ScreenMode::Shut || !play.ready || std::env::var_os("RUSTLINE_AUTO_GARRISON").is_some() {
         return;
     }
     let now = real.elapsed_secs();

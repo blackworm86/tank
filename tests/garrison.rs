@@ -16,10 +16,11 @@ use rustline::{
         garrison::{self, Buildings},
         infantry::{Infantry, Side, Soldier, Squad, ground_y},
         jobs::JobRules,
-        orders::Task,
+        orders::{Command, Task},
         pathing::NavGrid,
     },
-    world::{MapLand, VoxelMap, generate_map_with, geography::MapPick},
+    presentation::squad_view::{Under, on_building, primary},
+    world::{MapLand, VoxelMap, damage::ray_hit, generate_map_with, geography::MapPick},
 };
 
 const DT: f32 = 1.0 / 60.0;
@@ -351,4 +352,49 @@ fn a_rocket_man_inside_takes_a_window_his_rocket_goes_out_of() {
     let with = garrison::slot_for(&mut bl, &map, &inf.nav, c, b, m, "at", 0, Some(t), &[], 0.0);
     // Assert: with rocket_window he takes a place his rocket goes out of
     assert!(clear(&bl.list[b], with, t), "his rocket goes out of his window: {with:?} (without the bonus {without:?})");
+}
+
+#[test]
+fn on_a_generated_map_a_click_on_any_wall_of_a_house_sends_the_squad_in_and_up() {
+    // Arrange: the map of seed 1001 (design/map-quality.md: desert, city, hills, open), a house of two storeys or more
+    // that holds the squad, the squad set down out of its door
+    let cfg = GameConfig::load(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("config/game.toml")).expect("config");
+    let pick = MapPick::from_ids(Some("desert"), Some("city"), Some("hills"), Some("open"), None).expect("pick");
+    let (map, land) = generate_map_with(&cfg, 1001, &pick).expect("the map generates");
+    let mut bl = Buildings::new(&map, &land.buildings, &cfg.infantry.garrison);
+    let nav = NavGrid::from_map(&map, &cfg.pathing);
+    let b = (0..bl.list.len())
+        .find(|&b| bl.list[b].h > 3.5 && bl.list[b].cap >= 3 && nav.cell_at(bl.list[b].out).is_some_and(|c| nav.standable(c, &cfg.pathing)))
+        .expect("a house of two storeys to go into");
+    let mut inf = squad_by(&cfg, &map, &bl, b);
+    let mut battle = Battle::new(&cfg.combat, 7);
+    let n = inf.squads[0].soldiers.len();
+    // Act: the right button on the middle of its wall facing +x, as the pointer's ray meets it from 40 m off and 30 m up
+    let h = &bl.list[b];
+    let aim = Vec3::new((h.x0 + h.w) as f32, h.g + 1.5, h.centre().y);
+    let eye = aim + Vec3::new(40.0, 30.0, 0.0);
+    let vm = map.voxel_m;
+    let (_, hit) = ray_hit(&map.world, eye / vm, aim - eye, 80.0 / vm, |_| true).expect("the ray meets the wall");
+    let at = Vec2::new(hit.x, hit.z) * vm;
+    inf.pick(Some(0), false);
+    let what = on_building(&inf, &bl, &cfg.infantry.garrison, Under::Ground, at, &[0]);
+    let cmd = primary(&inf, what, at, None, &[0]);
+    // the order as the orders' system gives it (orders.rs: Command::Garrison)
+    let Some(Command::Garrison(got, face)) = cmd else { panic!("a click on the wall at {at} is not an order to go in: {what:?}, {cmd:?}") };
+    let line = garrison::order_garrison_facing(&mut inf, &mut bl, &map, &cfg, 0, got, face);
+    run(&cfg, &map, &mut inf, &mut bl, &mut battle, 40.0, |inf| matches!(inf.squads[0].task, Task::Garrisoned { .. }));
+    // Assert: the point lies just outside the footprint, yet the house is picked; all in, up off the ground floor
+    assert_eq!(bl.at(at), None, "the ray stops on the wall's outer face: {at}");
+    assert_eq!(got, b, "the house clicked");
+    assert_eq!(line.as_deref(), Some("Entriamo nell'edificio!"));
+    assert_eq!(inf.squads[0].task, Task::Garrisoned { b, focus: None }, "the squad holds the house");
+    assert_eq!(bl.list[b].occ.len(), n);
+    let h = &bl.list[b];
+    for m in &inf.squads[0].soldiers {
+        let held = m.held.expect("inside");
+        assert_eq!(held.b, b);
+        assert_eq!(bl.at(m.pos), Some(b), "inside its footprint: {}", m.pos);
+        assert!(m.y >= h.g && m.y <= h.g + h.h, "on a floor of the house: {} (ground floor {})", m.y, h.g);
+    }
+    assert!(inf.squads[0].soldiers.iter().any(|m| m.y > h.g + 1.0), "some of them up on a storey: {:?}", inf.squads[0].soldiers.iter().map(|m| m.y - h.g).collect::<Vec<_>>());
 }

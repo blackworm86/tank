@@ -1372,6 +1372,119 @@ pub fn auto_ambush(
     }
 }
 
+/// The automatic look at a squad going into a house (`--campaign` with `RUSTLINE_AUTO_GARRISON` set): once the sector
+/// is in play, our first squad is picked and the house nearest it that holds it all is read under the pointer as the
+/// order gesture reads it (`squad_view::on_building`, `primary`); the order goes through the orders' queue as a click
+/// sends it. Each half second the squad's task and its men inside are printed, for 40 s at most; a photo
+/// (`porting-presidio.png`) 2 s after all are in, the camera on the house.
+#[allow(clippy::too_many_arguments)]
+pub fn auto_garrison(
+    mut commands: Commands,
+    real: Res<Time<Real>>,
+    cfg: Res<GameConfig>,
+    run: Res<CampaignRun>,
+    play: Res<SectorPlay>,
+    (mut inf, bl, mut tasks): (Option<ResMut<Infantry>>, Option<Res<crate::systems::garrison::Buildings>>, ResMut<crate::systems::orders::SquadTasks>),
+    (mut battle, mut follow): (Option<ResMut<Battle>>, ResMut<crate::presentation::ordermenu::Following>),
+    mut tanks: Query<&mut Tank>,
+    mut cams: Query<&mut crate::presentation::camera::RtsCamera>,
+    mut st: Local<(u8, f32, u32, u32, usize, usize)>,
+) {
+    use crate::presentation::squad_view::{Under, on_building, primary};
+    use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+    let Some(dir) = run.auto.clone() else { return };
+    if std::env::var_os("RUSTLINE_AUTO_GARRISON").is_none() || !play.ready || run.screen != ScreenMode::Shut || st.0 == 9 {
+        return;
+    }
+    let (Some(inf), Some(bl), Ok(mut t)) = (inf.as_deref_mut(), bl, tanks.single_mut()) else { return };
+    // the tank kept whole while the squad goes in: the look is at the house, not at the fight round it
+    if let Some(b) = battle.as_deref_mut() {
+        b.tank_hp = b.tank_max;
+    }
+    // and the squad: the look is at its men going in, not at them falling on the way
+    if st.0 == 1 {
+        for m in inf.squads[st.4].soldiers.iter_mut().filter(|m| m.alive()) {
+            m.hp = m.max_hp;
+        }
+    }
+    let now = real.elapsed_secs();
+    if st.0 == 0 {
+        let Some(s) = inf.ours().into_iter().find(|&s| inf.squads[s].soldiers.iter().any(|m| m.alive())) else { return };
+        let men = inf.squads[s].soldiers.iter().filter(|m| m.alive()).count();
+        let afoot = inf.squads[s].soldiers.iter().filter(|m| m.alive() && m.afoot()).count();
+        let at = inf.squads[s].soldiers.iter().filter(|m| m.alive()).map(|m| m.pos).sum::<Vec2>() / men.max(1) as f32;
+        println!("rustline campagna: prova presidio, il carro e la squadra tenuti interi per la prova");
+        println!("rustline campagna: prova presidio, {} edifici, squadra {s} di {men} uomini ({afoot} a piedi) presso {:.0} {:.0}", bl.list.len(), at.x, at.y);
+        // a quiet house: no raider within 45 m of its door
+        let foes: Vec<Vec2> = inf.squads.iter().filter(|q| q.side == Side::Raider).flat_map(|q| q.soldiers.iter().filter(|m| m.alive()).map(|m| m.pos)).collect();
+        let quiet = |b: usize| foes.iter().all(|f| f.distance(bl.list[b].out) > 45.0);
+        let Some(b) = (0..bl.list.len()).filter(|&b| !bl.list[b].ruined && bl.list[b].cap >= men && bl.list[b].h > 3.5 && quiet(b)).min_by(|&a, &c| bl.list[a].out.distance(at).total_cmp(&bl.list[c].out.distance(at))) else {
+            println!("rustline campagna: prova presidio, nessun edificio che tenga la squadra");
+            st.0 = 9;
+            return;
+        };
+        inf.pick(Some(s), false);
+        let picked = inf.picked();
+        // the point the pointer meets on the wall facing +x (or +z), just outside the footprint, as the pointer's ray reads it
+        let hb = &bl.list[b];
+        let on_wall = Vec2::new((hb.x0 + hb.w) as f32 + 0.01, hb.centre().y);
+        let what = on_building(inf, &bl, &cfg.infantry.garrison, Under::Ground, on_wall, &picked);
+        let cmd = primary(inf, what, on_wall, None, &picked);
+        println!("rustline campagna: prova presidio, edificio {b} a {:.0} m (porta {:.0} {:.0}, {} piani, posti {}): sotto il puntatore {what:?}, ordine {cmd:?}", bl.list[b].out.distance(at), bl.list[b].door.x, bl.list[b].door.y, (bl.list[b].h / 3.0).round(), bl.list[b].cap);
+        // the tank beside the house, so the camera that follows it frames the house
+        let off = (bl.list[b].out - bl.list[b].centre()).normalize_or(Vec2::Y);
+        t.pos = bl.list[b].out + off * 14.0 + Vec2::new(-off.y, off.x) * 6.0;
+        t.speed = 0.0;
+        for mut cam in &mut cams {
+            cam.dist = 48.0;
+        }
+        match cmd {
+            Some(cmd) => {
+                // as the click sends it (squad_view.rs): the order, and "Seguimi" off
+                tasks.0.push(crate::systems::orders::TaskRequest { squad: s, cmd });
+                follow.set(s, false);
+            }
+            None => println!("rustline campagna: prova presidio, il gesto non dà alcun ordine"),
+        }
+        (st.0, st.1, st.4, st.5) = (1, now, s, b);
+        return;
+    }
+    if now - st.1 < 0.5 {
+        return;
+    }
+    st.1 = now;
+    st.2 += 1;
+    let (s, b) = (st.4, st.5);
+    let q = &inf.squads[s];
+    let inside: Vec<f32> = q.soldiers.iter().filter_map(|m| m.held.filter(|h| h.b == b).map(|h| h.y - bl.list[b].g)).collect();
+    let near = q.soldiers.iter().filter(|m| m.alive()).map(|m| m.pos.distance(bl.list[b].out)).fold(f32::INFINITY, f32::min);
+    println!("rustline campagna: prova presidio, {:.1} s: {:?}, dentro {} (altezze {:?}), il più vicino a {near:.1} m dalla porta", st.2 as f32 * 0.5, q.task, inside.len(), inside.iter().map(|y| (y * 10.0).round() / 10.0).collect::<Vec<_>>());
+    for (i, m) in q.soldiers.iter().enumerate() {
+        println!("rustline campagna: prova presidio,   uomo {i}: vivo {} {:?} dentro {:?} a {:.1} {:.1} y {:.1}, percorso {}", m.alive(), m.aboard, m.held.map(|h| (h.b, h.y)), m.pos.x, m.pos.y, m.y, m.path.len());
+    }
+    if let Some(b) = battle.as_deref() {
+        for r in b.radio.iter().rev().take(3) {
+            println!("rustline campagna: prova presidio,   radio {}: {}", r.who, r.text);
+        }
+    }
+    let all = matches!(q.task, crate::systems::orders::Task::Garrisoned { .. });
+    if all && st.3 == 0 {
+        st.3 = st.2;
+        println!("rustline campagna: prova presidio, tutti dentro dopo {:.1} s, {} sopra il piano terra", st.2 as f32 * 0.5, inside.iter().filter(|&&y| y > 1.0).count());
+    }
+    if st.3 > 0 && st.2 == st.3 + 4 {
+        let path = dir.join("porting-presidio.png");
+        commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path.clone()));
+        println!("rustline campagna: screenshot {}", path.display());
+    }
+    if st.2 >= 80 || (st.3 > 0 && st.2 >= st.3 + 6) {
+        if st.3 == 0 {
+            println!("rustline campagna: prova presidio, la squadra non è entrata in 40 s");
+        }
+        st.0 = 9;
+    }
+}
+
 /// The automatic look at a camp's bunker (`--campaign` with `RUSTLINE_AUTO_BUNKER` set): once the camps stand, the
 /// tank is set 14 m off the first camp's bunker facing it, a photo (`porting-campagna-bunker.png`) at 3 s; from 4 s a
 /// heavy round's crater on the house each second until the camp falls, and a photo of it destroyed

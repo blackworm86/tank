@@ -395,6 +395,22 @@ impl Buildings {
         (k > 0).then(|| k as usize - 1)
     }
 
+    /// The building under a point the pointer picked on it (js `buildingAt` on the voxel hit): the one whose footprint
+    /// holds `p`, else the nearest whose footprint is within `pad` metres of it. The pointer's ray stops on the face of
+    /// the voxel it meets, so a click on a wall facing +x or +z, or on the eaves past the walls, lands just outside the
+    /// footprint.
+    pub fn near(&self, p: Vec2, pad: f32) -> Option<usize> {
+        if let Some(b) = self.at(p) {
+            return Some(b);
+        }
+        let gap = |b: &Bld| {
+            let lo = Vec2::new(b.x0 as f32, b.z0 as f32);
+            let hi = lo + Vec2::new(b.w as f32, b.d as f32);
+            (p - p.clamp(lo, hi)).length()
+        };
+        (0..self.list.len()).filter(|&b| gap(&self.list[b]) <= pad).min_by(|&a, &b| gap(&self.list[a]).total_cmp(&gap(&self.list[b])))
+    }
+
     /// Marks each cell of the walkable grid with the building it stands in (`NavGrid::bld`).
     pub fn mark(&self, nav: &mut NavGrid) {
         let (w, d) = (nav.n[0], nav.n[1]);
