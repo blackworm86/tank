@@ -101,9 +101,11 @@ fn the_river_has_a_bridge_beside_its_ford_dry_on_top_and_breakable() {
             // a man walks from one end to the other
             let (path, reached) = grid.search(Vec2::from(b.a), Vec2::from(b.b), &cfg.pathing).expect("a search");
             assert!(reached && !path.is_empty(), "seed {seed}: the deck is no way across");
-            // the ford is beside it (P: decision 5), the module never stretched (P2), the axis one of four (P4)
+            // no ford under it (P: decision 5; since phase 7 the main road crosses on its bridge wherever one fits, T5,
+            // so the river's fords lie anywhere past `bridge_ford_min`), the module never stretched (P2), the axis one
+            // of four (P4)
             let nf = land.land.crossings.iter().filter(|c| c.stream.is_none() && !c.bridge).map(|f| Vec2::from(f.at).distance(mid)).fold(f32::INFINITY, f32::min);
-            assert!(nf >= cfg.build.bridge_ford_min as f32 - 1.0 && nf <= cfg.build.bridge_ford_max as f32 + 1.0, "seed {seed}: the ford {nf} m from the bridge");
+            assert!(nf >= cfg.build.bridge_ford_min as f32 - 1.0, "seed {seed}: the ford {nf} m from the bridge");
             assert!((Vec2::from(b.a).distance(Vec2::from(b.b)) - b.len_m()).abs() < 0.1, "seed {seed}: the deck is not its modules end to end");
             assert!(b.len_m() >= b.span_m && b.len_m() < b.span_m + b.module_m, "seed {seed}: {} modules for {} m", b.modules, b.span_m);
             assert!([0, 45, 90, 135].contains(&b.axis_deg), "seed {seed}: axis {}", b.axis_deg);

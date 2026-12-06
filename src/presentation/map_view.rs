@@ -15,7 +15,8 @@
 //!
 //! The terrain rules' approval set (design/terrain-rules.md T12): `t12:alto` frames the whole map straight down;
 //! `t12:attraversamento`, `t12:abitato` and `t12:pendio` frame a crossing (the first bridge, else the road's ford
-//! nearest the middle, else a stream's shallow stretch), a settled place (the faction's settlement, else the thickest
+//! nearest the middle, else a stream's shallow stretch; `t12:guado` a road's ford nearest the middle, else a natural
+//! one), a settled place (the faction's settlement, else the thickest
 //! cluster of buildings) and the steepest natural slope, each as the game's camera starts (`[camera] start_dist_m`,
 //! `start_yaw_deg`, the game's lens). `RUSTLINE_NO_UI=1` hides the interface and the gizmos for the whole run.
 
@@ -83,7 +84,7 @@ pub fn hide_ui_for_t12(
     }
 }
 
-/// The ground point a T12 view frames (`t12:attraversamento`, `t12:abitato`, `t12:pendio`), map metres.
+/// The ground point a T12 view frames (`t12:attraversamento`, `t12:guado`, `t12:abitato`, `t12:pendio`), map metres.
 fn t12_spot(land: &MapLand, which: &str) -> Option<Vec2> {
     let l = &land.land;
     let n = l.n;
@@ -102,6 +103,14 @@ fn t12_spot(land: &MapLand, which: &str) -> Option<Vec2> {
                 .min_by(|a, b| a.distance(mid).total_cmp(&b.distance(mid)))
                 .or_else(|| l.crossings.first().map(|c| Vec2::from(c.at)))
         }
+        // a road's ford nearest the middle (T5), else a natural one
+        "guado" => land
+            .roads
+            .fords
+            .iter()
+            .map(|f| Vec2::new((f.a[0] + f.b[0]) / 2.0, (f.a[1] + f.b[1]) / 2.0))
+            .min_by(|a, b| a.distance(mid).total_cmp(&b.distance(mid)))
+            .or_else(|| l.crossings.iter().find(|c| !c.bridge).map(|c| Vec2::from(c.at))),
         "abitato" => land.made.settle.map(|s| Vec2::new(s.at[0] as f32, s.at[1] as f32) / 10.0).or_else(|| {
             let c = |b: &crate::world::plot::Building| Vec2::new(b.x0 as f32 + b.w as f32 / 2.0, b.z0 as f32 + b.d as f32 / 2.0);
             land.buildings.iter().max_by_key(|a| land.buildings.iter().filter(|b| c(a).distance(c(b)) < 30.0).count()).map(c)

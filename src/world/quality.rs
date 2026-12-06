@@ -563,6 +563,12 @@ pub fn natural(land: &MapLand) -> Vec<bool> {
         let r = (b.len_m() / 2.0 + 20.0) as i32;
         off(cx - r, cz - r, cx + r + 1, cz + r + 1);
     }
+    // a road's ford is a work as a bridge is (phase 7): its band and the ramps down to it along the axis
+    for f in &land.roads.fords {
+        let (cx, cz) = (((f.a[0] + f.b[0]) / 2.0) as i32, ((f.a[1] + f.b[1]) / 2.0) as i32);
+        let r = ((f.b[0] - f.a[0]).hypot(f.b[1] - f.a[1]) / 2.0 + 20.0) as i32;
+        off(cx - r, cz - r, cx + r + 1, cz + r + 1);
+    }
     // the canals are works (T3): straight, with their towpaths and the cut down to them
     if !l.canals.is_empty() {
         for (i, v) in nat.iter_mut().enumerate() {
@@ -1117,13 +1123,13 @@ pub fn report(qs: &[Quality]) -> String {
     row("T5", "... con il solo guado scavato dalla strada", &|q| q.checks.wet_bare as f64);
     row("T5", "celle di quei tratti", &|q| q.checks.wet_bare_cells as f64);
     row("T5", "tratti del tronco in acqua senza ponte", &|q| q.checks.trunk_unbridged as f64);
-    row("T4", "celle di strada in acqua (senza ponte)", &|q| q.checks.road_wet_cells as f64);
+    row("T5", "celle di strada in acqua senza ponte né guado sull'asse", &|q| q.checks.road_wet_cells as f64);
     row("T4", "nodi di grado uno che non sono destinazioni", &|q| q.checks.dead_ends as f64);
     row("T4", "luoghi da raggiungere", &|q| q.checks.dests as f64);
     row("T4", "... fuori dalla rete della partenza", &|q| q.checks.dests_off as f64);
     row("T4", "tratti sopra la pendenza della loro classe", &|q| q.checks.steep_runs as f64);
     row("T4", "coppie di strade parallele (meno di 15 m per più di 30 m)", &|q| q.checks.parallel_pairs as f64);
-    row("T4", "tronco fallito (fase fallita)", &|q| f64::from(q.checks.trunk_failed));
+    row("T4", "tronco fallito o senza ponte (fase fallita)", &|q| f64::from(q.checks.trunk_failed));
     row("T4", "rami scartati (nessuna via)", &|q| f64::from(q.checks.branches_failed));
     row("T4", "metri del tronco sopra la sua pendenza", &|q| f64::from(q.checks.steep_trunk_m));
     row("T4", "metri delle altre strade sopra la loro", &|q| f64::from(q.checks.steep_branch_m));
@@ -1131,6 +1137,7 @@ pub fn report(qs: &[Quality]) -> String {
     row("T4", "pendenza massima delle altre strade", &|q| f64::from(q.checks.grade_max[1]));
     row("T4", "tratto più lungo sopra il 6 % (m)", &|q| f64::from(q.checks.over_short_m));
     row("T5", "ponti", &|q| q.checks.bridges as f64);
+    row("T5", "guadi delle strade", &|q| q.checks.road_fords as f64);
     row("T5", "... fuori dall'asse di una strada", &|q| q.checks.bridges_off_axis as f64);
     row("T5", "capi di strada laterali a un ponte", &|q| q.checks.bridge_side_ends as f64);
     row("T5", "capi di strada laterali a un guado", &|q| q.checks.ford_side_ends as f64);

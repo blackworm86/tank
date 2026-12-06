@@ -43,8 +43,10 @@ pub struct Plan {
     pub first_wall: Option<sites::FirstWall>,
     /// The wrecks to strip for scrap, metres (js `sites.wrecks`).
     pub wrecks: Vec<[f32; 2]>,
-    /// The bridges over the river (rule B8 reopened, map redesign phase 1).
+    /// The bridges over the water (rule B8 reopened, map redesign phase 1; T5).
     pub bridges: Vec<super::bridges::Bridge>,
+    /// The road crossings (indices into the roads' spans) that wanted a bridge none fitted: they stay fords (T5).
+    pub unbridged: Vec<usize>,
     /// Phase 2: the lot grid and the blocks' lots (src/world/lots.rs); None in the city.
     pub lots: Option<super::lots::Lots>,
 }
@@ -81,7 +83,7 @@ pub fn plan(land: &mut Relief, b: &BuildCfg, seed: u32, sites_in: Vec<Site>, roa
     sites::build_all(&mut p, sector.is_some());
     let first_wall = sites::first_wall(&mut p, &roads.main, sector.is_some_and(|s| s.fin));
     // the bridges before the layout's buildings, which keep off their ends
-    let bridges = super::bridges::build(&mut p, roads);
+    let (bridges, unbridged) = super::bridges::build(&mut p, roads);
     // T3: the canals' walls, works of man, after the roads that cross them
     kit::canal_walls(&mut p);
     let layout = spec.layout.as_ref().map_or("wild", |l| l.id.as_str());
@@ -110,7 +112,7 @@ pub fn plan(land: &mut Relief, b: &BuildCfg, seed: u32, sites_in: Vec<Site>, roa
     };
     let made = kit::build_layout(&mut p, sc);
     let trees = super::trees::plant(&p, spec.forest, ns);
-    Plan { sites: p.sites, buildings: p.buildings, made, structs: p.structs, marks: p.marks, road: p.road, trees, props: p.props, wires: p.wires, first_wall, wrecks: p.wrecks, bridges, lots: p.lots }
+    Plan { sites: p.sites, buildings: p.buildings, made, structs: p.structs, marks: p.marks, road: p.road, trees, props: p.props, wires: p.wires, first_wall, wrecks: p.wrecks, bridges, unbridged, lots: p.lots }
 }
 
 /// Writes a plan into the world after its columns: the paved tops (ROAD, or DIRT where the asphalt broke), the 1 m

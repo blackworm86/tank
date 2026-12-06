@@ -124,8 +124,20 @@ pub struct BuildCfg {
     pub road_span_bank: f64,
     /// ... at this cost a metre over the water ...
     pub road_span_k: f64,
-    /// ... and the trunk's crossing of a river pays this when no river ford lies `bridge_ford_min`..`max` off it.
-    pub road_span_ford_k: f64,
+    /// T5: a secondary road fords water no longer than this along it, metres; a bridge beyond (the main road always
+    /// crosses on a bridge, a track always fords).
+    pub road_ford_span_max: f64,
+    /// T5: a ford's bed and its ramps reach this far past the carriageway each side, metres.
+    pub road_ford_wide: f64,
+    /// T4: a road coming back within this of itself, metres, for more than `road_double_len`, is searched again
+    /// paying `road_double_k` a metre near where it doubled back, at most `road_double_tries` times.
+    pub road_double_gap: f64,
+    /// See `road_double_gap`.
+    pub road_double_len: f64,
+    /// See `road_double_gap`.
+    pub road_double_k: f64,
+    /// See `road_double_gap`.
+    pub road_double_tries: u32,
     /// T4: a road's shoulder blends into the ground over this many metres, up to `road_feather_max` where the axis
     /// cuts or fills more.
     pub road_feather_min: f64,
