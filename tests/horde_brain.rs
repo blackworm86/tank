@@ -111,7 +111,7 @@ fn world(cfg: &GameConfig, c: &Content, kind: &str, at: Vec2, tank_at: Vec2) -> 
     w.insert_resource(inf);
     w.insert_resource(m);
     w.insert_resource(Battle::new(&cfg.combat, 3));
-    w.insert_resource(Mission { exit: Vec2::ZERO, exit_r: 1.0, patrol: Vec2::ZERO, outcome: Outcome::Playing, t: 0.0 });
+    w.insert_resource(Mission { exit: Vec2::ZERO, exit_r: 1.0, patrol: Vec2::ZERO, outcome: Outcome::Playing, t: 0.0, vehicles: Vec::new() });
     w.insert_resource(cfg.clone());
     w.insert_resource(c.clone());
     w.insert_resource(Time::<()>::default());

@@ -359,7 +359,7 @@ pub fn build_tac(
         .map(|w| {
             let loot = (d.next() < p_loot && !pool.is_empty()).then(|| pool.remove(d.below(pool.len())));
             let rounds = if d.next() < p_ammo { 4 } else { 0 };
-            Wreck { at: Vec2::from(*w), stripped: false, loot, rounds }
+            Wreck { at: Vec2::from(*w), stripped: false, loot, rounds, scrap: run.cat.r("economy.scrap_wreck").round() as i32 }
         })
         .collect();
     intel.caches = tac.caches.iter().map(|c| Cache { at: Vec2::new(c[0], c[1]), found: false, taken: false }).collect();
@@ -387,6 +387,42 @@ pub struct Wreck {
     pub loot: Option<String>,
     /// The rounds hidden by it, not yet taken (they stay while the racks are full).
     pub rounds: u32,
+    /// Its scrap, stripped by the tank driven up to it: `scrap_wreck` for the map's wrecks, `scrap_vehicle` for a Horde
+    /// vehicle destroyed (js combat.js `kill`: the pickup of `scrap_vehicle`).
+    pub scrap: i32,
+}
+
+/// A Horde vehicle destroyed leaves its wreck (js combat.js `kill`, :66-70): `scrap_vehicle` to strip, three rounds
+/// by it at `ammo_drop_veh`, a system at `loot_technical`; and it is paid as a wreck, not as a man (the kill already
+/// counted in the battle is marked paid, so `pay_kills` does not pay it as infantry).
+pub fn vehicle_wrecks(
+    mut dead: MessageReader<crate::systems::hittable::Destroyed>,
+    mut run: ResMut<CampaignRun>,
+    mut intel: ResMut<Intel>,
+    lo: Option<Res<Loadout>>,
+    lcat: Option<Res<LCatalog>>,
+    fleet: Option<Res<crate::horde::Fleet>>,
+) {
+    for d in dead.read() {
+        // the Horde's vehicles only (a barrel or a cheval-de-frise sends its end too)
+        if !fleet.as_ref().is_some_and(|f| f.vehs.iter().any(|v| v.hit.id == d.id)) {
+            continue;
+        }
+        let roll = |k: u32| super::dice::Dice::new(run.save.sector_seed() as u32 ^ d.id.wrapping_mul(0x9e37_79b9) ^ k).next();
+        let (p_ammo, p_loot) = (run.cat.r("tank_weapons.ammo_drop_veh"), run.cat.r("economy.loot_technical"));
+        let taken: Vec<&String> = intel.wrecks.iter().filter_map(|w| w.loot.as_ref()).collect();
+        let pool: Vec<String> = match (lo.as_deref(), lcat.as_deref()) {
+            (Some(lo), Some(lc)) => lc.systems.iter().map(|s| s.id.clone()).filter(|id| !lo.owned.contains(id) && !taken.contains(&id)).collect(),
+            _ => Vec::new(),
+        };
+        let loot = (roll(1) < p_loot && !pool.is_empty()).then(|| pool[((roll(2) * pool.len() as f64) as usize).min(pool.len() - 1)].clone());
+        let rounds = if roll(3) < p_ammo { 3 } else { 0 };
+        let scrap = run.cat.r("economy.scrap_vehicle").round() as i32;
+        let has_loot = loot.is_some();
+        intel.wrecks.push(Wreck { at: Vec2::new(d.at.x, d.at.z), stripped: false, loot, rounds, scrap });
+        run.kills_paid += 1;
+        println!("rustline campagna: {} distrutto, relitto da {scrap} rottami{}{}", d.kind, if rounds > 0 { ", colpi" } else { "" }, if has_loot { ", un sistema" } else { "" });
+    }
 }
 
 /// One of ours for the overlooks, the caches and the mines: the tank, or a man.
@@ -537,7 +573,7 @@ pub fn field_step(
     for w in intel.wrecks.iter_mut().filter(|w| w.at.distance(tank_at) < 3.6) {
         if !w.stripped {
             w.stripped = true;
-            let v = cat.r("economy.scrap_wreck").round() as i32;
+            let v = w.scrap;
             scrap.0 += v;
             sfx.0.push(crate::presentation::sound::SfxKind::Coin);
             lines.push(("Radio".into(), format!("Relitto smontato: {v} rottami.")));

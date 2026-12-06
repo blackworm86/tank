@@ -11,7 +11,7 @@
 //! The JS's sectors have many sites, groups and mission kinds; the vertical slice has one patrol of raiders on the way
 //! to the exit, placed by `[mission]`.
 
-use crate::horde::trades::{assign, squad_kinds};
+use crate::horde::trades::{assign, patrol_kinds, squad_kinds};
 use bevy::prelude::*;
 use serde::Deserialize;
 
@@ -95,6 +95,24 @@ pub struct Mission {
     pub outcome: Outcome,
     /// Game seconds it has been under way.
     pub t: f32,
+    /// The roaming patrols' vehicles (js enemies.js `patrolKinds`: a bike gang, a scrap tank), for the Horde to set
+    /// down (campaign/sector.rs `setup`; a map without the Horde has none of them).
+    pub vehicles: Vec<PatrolVehicle>,
+}
+
+/// A roaming patrol's vehicle: its kind, where, its tier, its patrol's band (none: a gang on its own) and its round.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PatrolVehicle {
+    /// The kind (`bike`).
+    pub kind: &'static str,
+    /// Where, metres.
+    pub at: Vec2,
+    /// Its tier.
+    pub tier: u8,
+    /// Its band in the battle, with the patrol's men.
+    pub band: Option<usize>,
+    /// The patrol's round.
+    pub wps: Vec<Vec2>,
 }
 
 /// The values the mission's start reads.
@@ -191,6 +209,7 @@ pub fn start(map: &VoxelMap, inf: &mut Infantry, tank_pos: Vec2, s: &Setup, seed
         assign(s.roles, inf, squad, &kinds);
         battle.add_band(s.ai, squad, bc.men, bc.quality, wps);
     }
+    let mut vehicles = Vec::new();
     // The roaming patrols, away from the start (js world.js `wgPatrols`): 40 tries each for dry ground a man stands
     // on, the tier by the distance from the start over 1.2 sides.
     if let Some((start_at, n)) = at.roam {
@@ -209,15 +228,26 @@ pub fn start(map: &VoxelMap, inf: &mut Infantry, tank_pos: Vec2, s: &Setup, seed
                 break;
             }
         }
+        // each rolls what it is (js enemies.js `patrolKinds`): riflemen, a bike gang, dogs, rabble, an assault
+        // squad, a scrap tank
         for (p, tier, men) in spots {
             let wps = round(inf, p, m.patrol_r_m);
-            let squad = inf.spawn_band(map, s.inf, s.roles, s.pc, p, &s.enemy.role, men, s.enemy.hp, Side::Raider)?;
-            let kinds = squad_kinds(tier, "orda", men, &mut roll);
-            assign(s.roles, inf, squad, &kinds);
-            battle.add_band(s.ai, squad, men, tier, wps);
+            let r = f64::from(roll());
+            let (kinds, q) = patrol_kinds(tier, r, false, men, &mut roll);
+            let band = if kinds.is_empty() {
+                None
+            } else {
+                let squad = inf.spawn_band(map, s.inf, s.roles, s.pc, p, &s.enemy.role, kinds.len(), s.enemy.hp, Side::Raider)?;
+                assign(s.roles, inf, squad, &kinds);
+                battle.add_band(s.ai, squad, kinds.len(), q, wps.clone());
+                Some(battle.bands.len() - 1)
+            };
+            for kind in crate::horde::patrol_vehicles(tier, r, false).0 {
+                vehicles.push(PatrolVehicle { kind, at: p, tier, band, wps: wps.clone() });
+            }
         }
     }
-    Ok((Mission { exit, exit_r: m.exit_radius_m, patrol, outcome: Outcome::Playing, t: 0.0 }, battle))
+    Ok((Mission { exit, exit_r: m.exit_radius_m, patrol, outcome: Outcome::Playing, t: 0.0, vehicles }, battle))
 }
 
 impl Mission {
@@ -245,7 +275,7 @@ mod tests {
     use super::*;
 
     fn mission() -> Mission {
-        Mission { exit: Vec2::new(100.0, 100.0), exit_r: 10.0, patrol: Vec2::ZERO, outcome: Outcome::Playing, t: 0.0 }
+        Mission { exit: Vec2::new(100.0, 100.0), exit_r: 10.0, patrol: Vec2::ZERO, outcome: Outcome::Playing, t: 0.0, vehicles: Vec::new() }
     }
 
     fn battle(hp: f32) -> Battle {

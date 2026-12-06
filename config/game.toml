@@ -1306,12 +1306,8 @@ roam_clear_m = 50.0          # world.js wgPatrols: no roaming patrol within 50 m
 roam_men = 2                 # ... 2 men ...
 roam_men_more = 2            # ... and up to 2 more (2 + floor(rng * 3))
 
-# A2: a second band on the map, a fire base and a manoeuvre, off to the right of the way to the exit.
-[[mission.band]]
-along = 0.72
-side_m = 22.0
-men = 5
-quality = 3
+# A2's second band ([[mission.band]], 5 men of quality 3 by the way to the exit) is gone: the JS had no such band
+# (production/stato-gioco-2026-12-06.md problem 2); the bands come from the camps, the patrols and the Horde.
 
 # ---- P5: the HUD (src/presentation/hud.rs) ---------------------------------------------------------------------------
 [hud]
