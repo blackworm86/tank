@@ -788,6 +788,50 @@ Il set T12 della fase 5 è in `production/qa/evidence/t12-fase5-s{1,2,3}-*.png`:
 - **La piazzola quadrata** della partenza, spianata dalla strada, è il resto delle opere. La sfuma la fase 9
   (impronta sfumata, scavo ≤ 1 m, basamento ≤ 1,5 m).
 
+## Regole del territorio v3, fase 2c: le pedate delle terrazze (6 dicembre 2026)
+
+T1.2, fase 2c: le pedate delle terrazze ondulano, così nessuna quota esatta si legge come un piano. Si fa prima
+della fase 6, perché le strade si tracciano sul rilievo definitivo.
+
+Cosa cambia (`relief::terraces`; i numeri sono in `[relief]` di `config/game.toml`):
+- **Prima:** ogni livello sopra il primo stava a `low(th0) + k × terrace_step`, cioè a quota esatta. In s2 il 9,8 %
+  della terra asciutta stava entro 5 cm da 20,75 m: sono le spianate arancioni della fase 5.
+- **Ora le pedate ondulano** di circa `terrace_tread_roll_m` = 1 m per parte, su un rumore a bassa frequenza con onde
+  di circa `terrace_tread_scale_m` = 40 m.
+- **La terra bassa** compressa da `terrace_low_k` ondula della metà.
+- **Nessuna quota** raccoglie più del 3,3 % della terra entro 5 cm; prima arrivavano al 9,8 %.
+- **Le facce** passano ancora da `faces()`, quindi restano nelle regole della fase 2b, che i test legano.
+- **Il drenaggio della fase 3** gira dopo tutto il rilievo, quindi riempie le conche nuove delle pedate.
+- **Il fiume della fase 4** si taglia dopo, sul rilievo nuovo.
+- **La mappa di prova P1** tiene le pedate piatte del JS.
+- **Una rovina** non si mette più dove una parte della sua impronta sta in acqua. Prima `free_spot` guardava solo la
+  cella centrale, e una rovina riempiva il letto del fiume.
+
+T11 sui 50 semi, fase 5 → fase 2c:
+
+| Verifica | Fase 5 | Fase 2c |
+|---|---|---|
+| conche della natura riempite / aperte da una gola / stagni | 24,4 / 1,1 / 0,9 | 40,4 / 1,2 / 1,0 |
+| conche chiuse non dichiarate (celle) | 4,6 (689) | 4,4 (569) |
+| ... vicino a: natura | 0,9 | 0,8 |
+| rive sopra il tetto (quota) | 0,20 | 0,21 |
+| rive, 95° percentile | 0,49 | 0,49 |
+| pendii naturali in asse / in asse o a 45° | 0,17 / 0,34 | 0,17 / 0,34 |
+| scarpate in asse / rettilinee / a piombo | 0,14 / 0,10 / 0,03 | 0,14 / 0,10 / 0,03 |
+| raggiunta a piedi e da ogni scafo | 1,00 | 1,00 |
+| luoghi lasciati fuori / oltre T8 | 0,14 / 0,62 | 0,24 / 0,62 |
+
+Che cosa dicono:
+- **Le pedate ondulate fanno conche**, e il drenaggio le riempie (16 per mappa in più). Le conche chiuse che restano
+  calano.
+- **Rive, assi e raggiungibilità** non cambiano.
+- **I luoghi lasciati fuori** crescono un poco, perché c'è meno terra piana.
+
+Il set T12 della fase 2c è in `production/qa/evidence/t12-fase2c-s{1,2,3}-*.png`:
+- **s2, pendio:** la pedata alta ora ha curve di livello.
+- **La piazzola della partenza di s2** è larga, con bordi dritti e una parete sul lato destro: è il **caso di prova
+  fisso della fase 9**.
+
 ## Dettaglio per seme (valori di partenza)
 
 | Seme | Mappa | Lato | Piedi | Scafo | Via m | Cop. via | Disg. | Strozz. m | Morto | Alti/vedono | Scafo nasc. | Accessi | Edifici | ms | Sospesi |

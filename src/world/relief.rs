@@ -76,6 +76,13 @@ pub struct ReliefCfg {
     pub terrace_edge_warp_m: f64,
     /// T1.2: the size of that noise's lumps, metres.
     pub terrace_edge_scale_m: f64,
+    /// T1.2 (phase 2c): how far a terrace's tread rolls up and down, metres (about this either way): no level lies at
+    /// an exact height and reads as a plane. Only on a game map; the P1 test map keeps the JS's flat treads.
+    #[serde(default)]
+    pub terrace_tread_roll_m: f64,
+    /// ... over swells of about this many metres (a low frequency, gentle under a road).
+    #[serde(default = "tread_scale")]
+    pub terrace_tread_scale_m: f64,
     /// T1.2: the steepest a terrace's face drops, metres per metre (1 = 45 degrees): a slope, not a plumb wall.
     pub terrace_face: f64,
     /// T1.2: the steepest where the rock stands as a short cliff, metres per metre.
@@ -310,6 +317,8 @@ fn river_level(up: f64, down: f64, flip: bool, t: f64) -> f64 {
 ///     mesa_warp_m = 10.0
 ///     terrace_edge_warp_m = 2.0
 ///     terrace_edge_scale_m = 26.0
+///     terrace_tread_roll_m = 1.0
+///     terrace_tread_scale_m = 40.0
 ///     terrace_face = 1.0
 ///     terrace_cliff_face = 2.6
 ///     terrace_cliff_k = 0.64
@@ -544,7 +553,8 @@ fn build(base: &ReliefCfg, seed: u32, pick: Option<(&MapPick, &MapCfg)>) -> Reli
     }
 
     // 6. the high land settles on terrace_levels levels terrace_step apart (iterations 136 and 148 of the JS).
-    let terrace_th = if cfg.terrace_on { terraces(cfg, &frame, ns, &mut hf, &wt, &wall) } else { Vec::new() };
+    let roll = if t3 { cfg.terrace_tread_roll_m } else { 0.0 };
+    let terrace_th = if cfg.terrace_on { terraces(cfg, &frame, ns, &mut hf, &wt, &wall, roll) } else { Vec::new() };
 
     // 7. the water (T1 phase 4, T3): on a game map the river is cut into the finished relief as a profile, the land
     // the lower of itself and the profile, so it runs in from one edge and out by another through walls and terraces
@@ -762,6 +772,11 @@ fn canals_t3(hf: &mut [f32], wt: &mut [f32], wriv: &mut [u8], fr: &Frame, h: &su
 /// start's pad (17 m) and room for its road to come down to a ford at the roads' grade.
 const RIVER_CLEAR_M: f64 = 45.0;
 
+/// The default size of a tread's swells, metres (serde).
+fn tread_scale() -> f64 {
+    40.0
+}
+
 /// The long lines: the river's course, the mesa and its canyon, the fords (js/land.js `wgWater`).
 fn water_lines(cfg: &ReliefCfg, fr: &Frame, ns: i32, rng: &mut LandRng) -> (Line, Vec<[f64; 3]>, Line, Line) {
     let nf = fr.n as f64;
@@ -903,7 +918,7 @@ fn erode(h: &mut [f32], n: usize, seed: u32, amount: f64, max_m: f64) {
 /// that the second, and so on; the low ground under the first level is pressed toward its middle height; between two
 /// levels a ramp where the slow noise says so, a clean step elsewhere; never a cliff of two levels. Returns the
 /// thresholds.
-fn terraces(cfg: &ReliefCfg, fr: &Frame, ns: i32, hf: &mut [f32], wt: &[f32], wall: &[f32]) -> Vec<f64> {
+fn terraces(cfg: &ReliefCfg, fr: &Frame, ns: i32, hf: &mut [f32], wt: &[f32], wall: &[f32], roll_m: f64) -> Vec<f64> {
     let n = fr.n;
     let mut land: Vec<f64> = (0..n * n).filter(|&i| wt[i] < 0.0).map(|i| f64::from(hf[i])).collect();
     if land.is_empty() {
@@ -927,11 +942,19 @@ fn terraces(cfg: &ReliefCfg, fr: &Frame, ns: i32, hf: &mut [f32], wt: &[f32], wa
                 continue;
             }
             let h = f64::from(hf[i]);
+            let [cx, cz] = fr.canon(x, z);
+            // phase 2c (the director's rule, nature curved): the treads roll about `roll_m` either way on a low noise,
+            // the low ground pressed by terrace_low_k half as much, so no level lies at one exact height
+            let rs = cfg.terrace_tread_scale_m.max(1.0);
+            let roll = if roll_m > 0.0 {
+                ((fbm(cx / rs, cz / rs, ns + 96, 3) - 0.5) * 4.0 + (fbm(cx / rs * 2.3, cz / rs * 2.3, ns + 97, 2) - 0.5) * 1.2) * roll_m * (0.5 + 0.5 * smooth(th[0] - 3.0, th[0], h))
+            } else {
+                0.0
+            };
             if h <= th[0] - 3.0 {
-                hf[i] = low(h) as f32;
+                hf[i] = (low(h) + roll) as f32;
                 continue;
             }
-            let [cx, cz] = fr.canon(x, z);
             // T1.2: the edges are pushed up and down by a noise at two sizes, so none follows a contour of the land
             // below (or a wall's straight run)
             let sc = cfg.terrace_edge_scale_m.max(1.0);
@@ -944,7 +967,7 @@ fn terraces(cfg: &ReliefCfg, fr: &Frame, ns: i32, hf: &mut [f32], wt: &[f32], wa
                 let w = ((0.06 + ramp * 0.44) * gap.min(6.0)).max(0.15);
                 up += smooth(th[k] - w, th[k] + w, he);
             }
-            hf[i] = (low(h.min(th[0])) + up * s) as f32;
+            hf[i] = (low(h.min(th[0])) + up * s + roll) as f32;
         }
     }
     // where the old slope crossed two levels in one cell, the lower cell is raised to a ledge
