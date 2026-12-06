@@ -15,7 +15,7 @@ use super::{
     combat::{Battle, Rules, sees},
     formation::{self, Formation, TankAt, TankFormation},
     garrison::{self, Buildings},
-    infantry::{Infantry, InfantryCfg, MarkTo, OrderKind, OrderMark, RoleDef, Side, Squad},
+    infantry::{FireOnly, Infantry, InfantryCfg, MarkTo, OrderKind, OrderMark, RoleDef, Side, Squad},
     order_table::{MarkKind, OrderRow},
     tank::Tank,
     transport,
@@ -32,6 +32,13 @@ pub enum Task {
     Attack {
         /// The raider.
         foe: (usize, usize),
+    },
+    /// The scout's recon: to the point without firing, then (`back`) back to `from`.
+    Recon {
+        /// Where it set out from.
+        from: Vec2,
+        /// On the way back.
+        back: bool,
     },
     /// Keep him under fire, seen or not, from just within reach (js `orderSuppress`).
     Suppress {
@@ -228,6 +235,30 @@ pub enum Command {
     Storm(usize),
     /// "Seguimi": back in the tank's formation, on the posts round it (formation.rs `set_follow`).
     Follow,
+    /// The sniper's "Copri il settore": into cover at `at`, firing only into the sector along `face`.
+    Overwatch {
+        /// Where, metres.
+        at: Vec2,
+        /// The dragged bearing.
+        face: f32,
+    },
+    /// The scout's "Ricognizione": to `at` without firing, then back.
+    Recon {
+        /// Where, metres.
+        at: Vec2,
+    },
+    /// The medic's "Cura qui": to `at` into cover, the medic tending whoever is there.
+    Heal {
+        /// Where, metres.
+        at: Vec2,
+    },
+    /// The anti-tank's "Agguato ai mezzi": in ambush at `at`, firing only at vehicles in the sector along `face`.
+    AmbushVehicles {
+        /// Where, metres.
+        at: Vec2,
+        /// The dragged bearing.
+        face: f32,
+    },
 }
 
 impl Command {
@@ -262,6 +293,10 @@ impl Command {
             Command::Garrison(_, Some(_)) => "enter_watch",
             Command::Storm(_) => "storm",
             Command::Follow => "follow",
+            Command::Overwatch { .. } => "overwatch",
+            Command::Recon { .. } => "recon",
+            Command::Heal { .. } => "heal",
+            Command::AmbushVehicles { .. } => "ambush_vehicles",
         }
     }
 }
@@ -350,7 +385,7 @@ pub fn retreat_spot(inf: &Infantry, s: usize, cfg: &InfantryCfg, tank: (Vec2, f3
 /// soldiers' sense, crate::systems::tactics) drops it. "Seguimi" is the caller's (formation::set_follow).
 pub fn clear(inf: &mut Infantry, s: usize) {
     let Some(q) = inf.squads.get_mut(s) else { return };
-    (q.task, q.sector, q.order, q.quiet_leg, q.tick, q.bounding, q.mark) = (Task::Free, None, None, false, 0.0, false, None);
+    (q.task, q.sector, q.order, q.quiet_leg, q.tick, q.bounding, q.mark, q.only) = (Task::Free, None, None, false, 0.0, false, None, FireOnly::Any);
     q.stops.clear();
     q.orders_n = q.orders_n.wrapping_add(1);
     for m in q.soldiers.iter_mut().filter(|m| m.alive()) {
@@ -373,7 +408,8 @@ pub fn squad_sector(inf: &Infantry, s: usize, r: &Rules, id: &str) -> (f32, f32)
 pub fn mark_of(cmd: Command, row: &OrderRow, centre: Option<Vec2>, sector: (f32, f32)) -> Option<OrderMark> {
     let (at, face) = match cmd {
         Command::Ground { at, face, .. } | Command::Ambush { at, face } => (Some(at), face),
-        Command::SuppArea { at, face, .. } => (Some(at), Some(face)),
+        Command::SuppArea { at, face, .. } | Command::Overwatch { at, face } | Command::AmbushVehicles { at, face } => (Some(at), Some(face)),
+        Command::Recon { at } | Command::Heal { at } => (Some(at), None),
         Command::Garrison(_, face) => (centre, face),
         Command::Storm(_) => (centre, None),
         _ => (None, None),
@@ -568,6 +604,29 @@ fn squad_order(inf: &mut Infantry, s: usize, cmd: Command, r: &Rules, tank: Opti
         }
         // they stand where they are: `clear` dropped every man's way and spot
         Command::Hold => "Teniamo la posizione.".into(),
+        Command::Overwatch { at, face } => {
+            ground(inf, OrderKind::Cover, at, Some(face));
+            inf.squads[s].only = FireOnly::Sector;
+            "Copriamo il settore: tiriamo solo lì.".into()
+        }
+        Command::Recon { at } => {
+            let men: Vec<Vec2> = inf.squads[s].soldiers.iter().filter(|m| m.alive()).map(|m| m.pos).collect();
+            let from = men.iter().copied().sum::<Vec2>() / men.len().max(1) as f32;
+            ground(inf, OrderKind::Move, at, None);
+            inf.squads[s].quiet_leg = true;
+            inf.squads[s].task = Task::Recon { from, back: false };
+            "In ricognizione, in silenzio.".into()
+        }
+        Command::Heal { at } => {
+            ground(inf, OrderKind::Cover, at, None);
+            "Arriviamo: curiamo chi è lì.".into()
+        }
+        Command::AmbushVehicles { at, face } => {
+            ground(inf, OrderKind::Cover, at, Some(face));
+            inf.squads[s].task = Task::Ambush { set: false, sprung: None };
+            inf.squads[s].only = FireOnly::Vehicles;
+            "Agguato ai mezzi: spariamo solo ai veicoli.".into()
+        }
         Command::Post { .. } | Command::Board | Command::Ride(_) | Command::Unload | Command::Garrison(..) | Command::Storm(_) | Command::Follow => return None,
     };
     Some(line)
@@ -611,7 +670,7 @@ pub fn upkeep(inf: &mut Infantry, r: &Rules, dt: f32) -> Vec<(String, String)> {
         }
         // On the way somewhere the squad marches as one body (formation.rs); otherwise every man at his own pace.
         let q = &mut inf.squads[s];
-        if !arrived(q) && matches!(q.task, Task::Free | Task::Retreat | Task::Ambush { set: false, .. }) {
+        if !arrived(q) && matches!(q.task, Task::Free | Task::Retreat | Task::Ambush { set: false, .. } | Task::Recon { .. }) {
             formation::march(inf, s, cfg, pc);
         } else {
             for m in &mut q.soldiers {
@@ -623,6 +682,21 @@ pub fn upkeep(inf: &mut Infantry, r: &Rules, dt: f32) -> Vec<(String, String)> {
             Task::Retreat => {
                 if arrived(&inf.squads[s]) {
                     inf.squads[s].task = Task::Free;
+                }
+            }
+            // the scout's recon: there, a look round (its men see as they always do), then back where it set out from
+            Task::Recon { from, back } => {
+                if arrived(&inf.squads[s]) {
+                    if back {
+                        inf.squads[s].task = Task::Free;
+                        inf.squads[s].mark = None;
+                        lines.push((name, "Rientrati dalla ricognizione.".into()));
+                    } else {
+                        inf.order_on_grid(s, OrderKind::Move, from, None, cfg, pc);
+                        inf.squads[s].quiet_leg = true;
+                        inf.squads[s].task = Task::Recon { from, back: true };
+                        lines.push((name, "Ricognizione fatta: rientriamo.".into()));
+                    }
                 }
             }
             Task::Ambush { set: false, sprung } => {

@@ -96,6 +96,8 @@ pub struct CommandView {
     /// The order a right click would give where the pointer is, shown by the cursor before the click (design/orders.md
     /// section 1): set each frame while orders are given with a squad picked.
     pub aim: Option<Command>,
+    /// A role's special armed with E (design/orders.md table 3): the table row the next right click or drag gives.
+    pub armed: Option<String>,
 }
 
 /// The squad run's orders shot: the camera this many times farther than `cam_dist_m`.
@@ -159,7 +161,7 @@ pub fn orders_keys(orders_on: bool, inf: &Infantry) -> bool {
 /// design/orders.md section 5 (G, Z, R, C, B), then E, the role's special; three to a line.
 pub fn keys_help(t: &OrderTable) -> Vec<String> {
     const ORDER: &str = "GZRCB";
-    let mut rows: Vec<&OrderRow> = t.rows.iter().filter(|r| !r.key.is_empty()).collect();
+    let mut rows: Vec<&OrderRow> = t.rows.iter().filter(|r| !r.key.is_empty() && r.key != "E").collect();
     rows.sort_by_key(|r| ORDER.find(r.key.as_str()).unwrap_or(ORDER.len()));
     let mut parts: Vec<String> = rows.iter().map(|r| format!("{} {}", r.key, r.short.to_lowercase())).collect();
     parts.push("E speciale".into());
@@ -174,9 +176,26 @@ pub fn key_code(k: &str) -> Option<KeyCode> {
     c.is_ascii_uppercase().then(|| LETTERS[(c - b'A') as usize])
 }
 
-/// The table's order on a key `pressed` says is down, if any.
-pub fn keyed(t: &OrderTable, pressed: impl Fn(KeyCode) -> bool) -> Option<&OrderRow> {
-    t.rows.iter().find(|r| key_code(&r.key).is_some_and(&pressed))
+/// The table's order on a key `pressed` says is down for a squad with the roles `roles`, if any (E: the special of
+/// its role).
+pub fn keyed<'a>(t: &'a OrderTable, pressed: impl Fn(KeyCode) -> bool, roles: &[&str]) -> Option<&'a OrderRow> {
+    t.rows.iter().find(|r| key_code(&r.key).is_some_and(&pressed) && r.for_roles(roles.iter().copied()))
+}
+
+/// The role ids of squad `s`'s living men.
+pub fn squad_roles<'a>(cfg: &'a GameConfig, inf: &Infantry, s: usize) -> Vec<&'a str> {
+    inf.squads.get(s).into_iter().flat_map(|q| q.soldiers.iter()).filter(|m| m.alive()).filter_map(|m| cfg.role.get(m.role)).map(|d| d.id.as_str()).collect()
+}
+
+/// A role's special `id` (the table's rows on E) given on `what` at `at`: with `face` and `tip` the drag's bearing and
+/// end. None where it does not fit (design/orders.md table 3).
+pub fn special_command(id: &str, inf: &Infantry, what: Under, at: Vec2, face: Option<f32>, tip: Option<Vec2>, picked: &[usize]) -> Option<Command> {
+    match id {
+        "supp_area" => Some(Command::SuppArea { at, tip: tip?, face: face? }),
+        "overwatch" if matches!(what, Under::Ground | Under::Friend(_)) => Some(Command::Overwatch { at, face: face? }),
+        "ambush_vehicles" if matches!(what, Under::Ground | Under::Friend(_)) => Some(Command::AmbushVehicles { at, face: face? }),
+        _ => command(id, inf, what, at, face, picked),
+    }
 }
 
 /// The order a key gives squad `s` where it stands (design/orders.md section 2, "Ordini senza bersaglio"): "Seguimi",
@@ -335,6 +354,9 @@ pub fn command(id: &str, inf: &Infantry, what: Under, at: Vec2, face: Option<f32
         ("enter_watch", Under::Building { b, foes: 0, .. }) => Command::Garrison(b, Some(face?)),
         ("storm", Under::Building { b, .. }) => Command::Storm(b),
         ("follow", _) => Command::Follow,
+        ("storm_flash", Under::Building { b, foes, .. }) if foes > 0 => Command::Storm(b),
+        ("recon", Under::Ground | Under::Friend(_)) => Command::Recon { at },
+        ("heal", Under::Ground | Under::Friend(_)) => Command::Heal { at },
         ("post", Under::Post { j, n, form }) => Command::Post { j, n, form },
         ("ride", Under::Transport(id)) if !rides(id) => Command::Ride(id),
         ("get_off", Under::Transport(id)) if rides(id) => Command::Unload,
@@ -382,8 +404,10 @@ pub fn item(r: &OrderRow, x: &str, cmd: Command) -> OrderItem {
 
 /// The numbers a row's description fills in: a building's stun seconds `{s}` and flashbangs `{n}`, a sector's reach
 /// `{r}`.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Fill {
+    /// The roles of the squads picked: their specials join the menu where they fit (design/orders.md table 3).
+    pub roles: Vec<String>,
     /// The flashbang's stun, seconds (`[infantry.garrison] flash_time_s`).
     pub flash_s: f32,
     /// Flashbangs a squad has a sector (`[infantry.garrison] flashes`).
@@ -451,7 +475,7 @@ pub fn renumber(mut rows: Vec<OrderItem>) -> Vec<OrderItem> {
 /// orders' table `t`: the obvious order, then the table's rows held open on what is there that fit it, in the table's
 /// order ("Ripiega sul carro" last). `name` gives a raider's role name.
 pub fn menu_rows(t: &OrderTable, inf: &Infantry, what: Under, at: Vec2, face: Option<f32>, picked: &[usize], name: impl Fn((usize, usize)) -> String) -> Vec<OrderItem> {
-    menu_rows_fill(t, inf, what, at, face, picked, name, Fill { flash_s: 4.0, flashes: 2, area_r: 12.0 })
+    menu_rows_fill(t, inf, what, at, face, picked, name, Fill { flash_s: 4.0, flashes: 2, area_r: 12.0, roles: Vec::new() })
 }
 
 /// [`menu_rows`] with the numbers its descriptions fill in.
@@ -466,17 +490,24 @@ pub fn menu_rows_fill(t: &OrderTable, inf: &Infantry, what: Under, at: Vec2, fac
         _ => String::new(),
     };
     let first = primary(t, inf, what, at, face, picked);
-    let held = t.rows_on(target(what), Gesture::Hold).filter_map(|r| command(&r.id, inf, what, at, face, picked));
-    let mut cmds: Vec<Command> = Vec::new();
-    for c in first.into_iter().chain(held) {
-        if !cmds.contains(&c) {
-            cmds.push(c);
+    let tg = target(what);
+    // the picked squads' specials that fit there with a click, after the obvious order
+    let specials = t
+        .rows
+        .iter()
+        .filter(|r| r.key == "E" && r.gesture == Gesture::Click && r.on(tg) && r.for_roles(fill.roles.iter().map(String::as_str)))
+        .filter_map(|r| command(&r.id, inf, what, at, face, picked).map(|c| (r.id.as_str(), c)));
+    let held = t.rows_on(tg, Gesture::Hold).filter_map(|r| command(&r.id, inf, what, at, face, picked).map(|c| (c.id(), c)));
+    let mut cmds: Vec<(&str, Command)> = Vec::new();
+    for (id, c) in first.map(|c| (c.id(), c)).into_iter().chain(specials).chain(held) {
+        if !cmds.iter().any(|x| x.1 == c && x.0 == id) && !(id == "storm" && cmds.iter().any(|x| x.1 == c)) {
+            cmds.push((id, c));
         }
     }
     let rows = cmds
         .into_iter()
-        .map(|c| {
-            let mut it = item(t.row(c.id()), &detail(c), c);
+        .map(|(id, c)| {
+            let mut it = item(t.row(id), &detail(c), c);
             it.desc = fill.desc(&it.desc);
             it
         })
@@ -667,7 +698,14 @@ pub fn squad_input(
     // pause or with F held, to the squads picked in radio reach, through `orders::give` like every order (with V held
     // they wait for the go).
     if tank_alive && orders_keys(paused, &inf) {
-        if let Some(row) = keyed(&cfg.infantry.orders, |k| keys.just_pressed(k)) {
+        let roles = inf.selected.map(|s| squad_roles(&cfg, &inf, s)).unwrap_or_default();
+        let row = keyed(&cfg.infantry.orders, |k| keys.just_pressed(k), &roles);
+        if let Some(row) = row.filter(|r| matches!(r.gesture, Gesture::Click | Gesture::Drag)) {
+            // a role's special: armed, the next right click or drag gives it (the cursor shows it)
+            let how = if row.gesture == Gesture::Drag { "trascina il settore" } else { "clicca dove" };
+            view.status = Some((format!("{}: {how} (Esc annulla)", row.short), 0.0));
+            view.armed = Some(row.id.clone());
+        } else if let Some(row) = row {
             let (id, short) = (row.id.clone(), row.short.clone());
             let mut who = Vec::new();
             for q in inf.picked().into_iter().filter(|&q| heard(&inf, q)) {
@@ -721,6 +759,7 @@ pub fn squad_input(
     let Some(s) = inf.selected.filter(|_| paused) else {
         menu.hold = None;
         view.arrow = None;
+        view.armed = None;
         return;
     };
     // what a right click would give here, for the cursor (aids.rs `draw_order_aids`): at the point held, or the pointer's
@@ -729,7 +768,20 @@ pub fn squad_input(
         let face = view.arrow.map(|(a, b)| (b - a).x.atan2((b - a).y));
         let picked = inf.picked();
         let what = what_under(&cfg, &inf, pt, tanks.single().ok(), tr, bl.as_deref(), form.form, &picked);
-        view.aim = primary(&cfg.infantry.orders, &inf, what, pt, face, &picked);
+        let tip = view.arrow.map(|(_, b)| b);
+        view.aim = match &view.armed {
+            Some(id) => special_command(id, &inf, what, pt, face, tip, &picked).or(match id.as_str() {
+                // a sector special before the drag: shown as it will be
+                "supp_area" => Some(Command::SuppArea { at: pt, tip: pt, face: 0.0 }),
+                "overwatch" => Some(Command::Overwatch { at: pt, face: 0.0 }),
+                "ambush_vehicles" => Some(Command::AmbushVehicles { at: pt, face: 0.0 }),
+                _ => None,
+            }),
+            None => primary(&cfg.infantry.orders, &inf, what, pt, face, &picked),
+        };
+    }
+    if keys.just_pressed(KeyCode::Escape) && view.armed.take().is_some() {
+        view.status = Some(("Speciale annullato".into(), 0.0));
     }
     // The order gesture (js play.js): the right button down on a point; dragged past `drag_m`, a bearing; held still
     // `menu_hold_s`, the menu for what is there; let go, the obvious order (with Shift, the menu of a path's stop).
@@ -758,7 +810,8 @@ pub fn squad_input(
                 roles.get(r).map_or_else(|| "nemico".to_string(), |d| d.name.to_lowercase())
             };
             let gc = &cfg.infantry.garrison;
-            let fill = Fill { flash_s: gc.flash_time_s, flashes: gc.flashes, area_r: cfg.ai.doctrine.area_r_m };
+            let roles = picked.iter().flat_map(|&q| squad_roles(&cfg, &inf, q)).map(str::to_owned).collect();
+            let fill = Fill { flash_s: gc.flash_time_s, flashes: gc.flashes, area_r: cfg.ai.doctrine.area_r_m, roles };
             let mut rows = menu_rows_fill(table, &inf, what, p, None, &picked, name, fill);
             let last = rows.pop();
             rows.extend(carry);
@@ -783,6 +836,26 @@ pub fn squad_input(
         menu.want = Some(s);
         return;
     }
+    // A role's special armed with E: given here, on what is there, or said not to fit.
+    if let Some(id) = view.armed.take() {
+        let row = cfg.infantry.orders.row(&id);
+        match special_command(&id, &inf, what, p, face, tip, &picked) {
+            Some(cmd) => {
+                for &q in picked.iter().filter(|&&q| heard(&inf, q)) {
+                    if super::aids::send(&mut tasks, &mut radio, q, cmd) {
+                        follow.set(q, false);
+                    }
+                }
+                view.marker = Some((ground, OrderKind::Cover, 0.0));
+                view.plan = radio.go.is_some();
+            }
+            None => {
+                let how = if row.gesture == Gesture::Drag { "va trascinato un settore" } else { "non qui" };
+                view.status = Some((format!("{}: {how}", row.short), 0.0));
+            }
+        }
+        return;
+    }
     // A sector dragged on open ground with a machine gunner among the squads picked: hold it, or keep it under fire
     // (js sectors.js `sectorMenuFor`, `sectorItems`; porting-gaps/ui-comandi.md row 19).
     let gunner = |q: usize| inf.squads[q].soldiers.iter().any(|m| m.alive() && cfg.role.get(m.role).is_some_and(|r| cfg.ai.sup.mg_roles.contains(&r.id)));
@@ -791,7 +864,7 @@ pub fn squad_input(
         && let Some(hold) = primary(&cfg.infantry.orders, &inf, what, p, face, &picked)
     {
         let t = &cfg.infantry.orders;
-        let fill = Fill { flash_s: 0.0, flashes: 0, area_r: cfg.ai.doctrine.area_r_m };
+        let fill = Fill { flash_s: 0.0, flashes: 0, area_r: cfg.ai.doctrine.area_r_m, roles: Vec::new() };
         let mut supp = item(t.row("supp_area"), "", Command::SuppArea { at: p, tip, face: f });
         supp.desc = fill.desc(&supp.desc);
         menu.want_items = Some(renumber(vec![item(t.row(hold.id()), "", hold), supp]));
@@ -1656,7 +1729,7 @@ mod tests {
     fn the_keys_give_the_tables_orders_and_u_and_backspace_are_free() {
         // Arrange: the shipped table (design/orders.md section 5)
         let t = OrderTable::builtin();
-        let on = |k: KeyCode| keyed(&t, |p| p == k).map(|r| r.id.as_str());
+        let on = |k: KeyCode| keyed(&t, |p| p == k, &["rifle"]).map(|r| r.id.as_str());
         // Act / Assert
         assert_eq!(on(KeyCode::KeyG), Some("follow"));
         assert_eq!(on(KeyCode::KeyZ), Some("hold"));

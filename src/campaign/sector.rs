@@ -1575,7 +1575,7 @@ pub fn auto_table(
             inf.pick(Some(s), false);
             let at = inf.squads[s].soldiers.iter().find(|m| m.alive()).map_or(Vec2::ZERO, |m| m.pos) + Vec2::new(10.0, 7.0);
             let gc = &cfg.infantry.garrison;
-            let fill = Fill { flash_s: gc.flash_time_s, flashes: gc.flashes, area_r: cfg.ai.doctrine.area_r_m };
+            let fill = Fill { flash_s: gc.flash_time_s, flashes: gc.flashes, area_r: cfg.ai.doctrine.area_r_m, roles: Vec::new() };
             let picked = inf.picked();
             menu.want_items = Some(menu_rows_fill(&cfg.infantry.orders, inf, Under::Ground, at, None, &picked, |_| String::new(), fill));
             menu.want = Some(s);
@@ -1672,6 +1672,88 @@ pub fn auto_sector(
                 let q = &inf.squads[s];
                 let sec = q.sector.map(|x| format!("{:.0} gradi, {:.0} m", x.arc.to_degrees(), x.depth)).unwrap_or_else(|| "nessuno".into());
                 println!("rustline campagna: settore di {} ({} uomini): {sec}", q.name, q.soldiers.iter().filter(|m| m.alive()).count());
+            }
+            st.0 = 9;
+        }
+        _ => {}
+    }
+}
+
+/// The automatic look at the roles' specials (`--campaign` with `RUSTLINE_AUTO_SPECIALS` set; design/orders.md step
+/// e): once the sector is in play, the pause; our first squad made snipers, the second (if any) anti-tank men lying in
+/// wait for vehicles 12 m ahead; the first picked, E pressed and the pointer held ahead of it, so the cursor shows the
+/// special armed; a photo (`ordini-speciali.png`), then the special given (its sector) and what each squad does printed.
+#[allow(clippy::too_many_arguments)]
+pub fn auto_specials(
+    mut commands: Commands,
+    real: Res<Time<Real>>,
+    run: Res<CampaignRun>,
+    play: Res<SectorPlay>,
+    map: Option<Res<VoxelMap>>,
+    mut inf: Option<ResMut<Infantry>>,
+    (cfg, mut tasks, mut controls): (Res<GameConfig>, ResMut<crate::systems::orders::SquadTasks>, ResMut<crate::systems::PlayerControls>),
+    (mut keys, view): (ResMut<ButtonInput<KeyCode>>, Res<crate::presentation::squad_view::CommandView>),
+    mut vt: ResMut<Time<Virtual>>,
+    mut st: Local<(u8, f32, Vec2, usize)>,
+) {
+    use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+
+    use crate::systems::orders::{Command, TaskRequest};
+    let Some(dir) = run.auto.clone() else { return };
+    if std::env::var_os("RUSTLINE_AUTO_SPECIALS").is_none() || !play.ready || run.screen != ScreenMode::Shut || st.0 == 9 {
+        return;
+    }
+    let (Some(inf), Some(map)) = (inf.as_deref_mut(), map.as_deref()) else { return };
+    let now = real.elapsed_secs();
+    let centre = |inf: &Infantry, s: usize| {
+        let men: Vec<Vec2> = inf.squads[s].soldiers.iter().filter(|m| m.alive()).map(|m| m.pos).collect();
+        men.iter().copied().sum::<Vec2>() / men.len().max(1) as f32
+    };
+    // the pointer held on the ground ahead of the first squad, every frame (read_controls writes it before)
+    if st.0 >= 1 {
+        controls.mouse = Some(Vec3::new(st.2.x, crate::systems::infantry::ground_y(map, st.2), st.2.y));
+    }
+    match st.0 {
+        0 if now > 3.0 => {
+            let ours = inf.ours();
+            let Some(&a) = ours.first() else { return };
+            vt.pause();
+            for (k, id) in ["sniper", "at"].iter().enumerate() {
+                let r = cfg.role.iter().position(|d| d.id == *id);
+                if let (Some(&s), Some(r)) = (ours.get(k), r) {
+                    for m in inf.squads[s].soldiers.iter_mut().filter(|m| m.alive()) {
+                        m.role = r;
+                    }
+                }
+            }
+            if let Some(&b) = ours.get(1) {
+                let cb = centre(inf, b);
+                tasks.0.push(TaskRequest { squad: b, cmd: Command::AmbushVehicles { at: cb + Vec2::new(0.0, 12.0), face: 0.0 } });
+            }
+            inf.pick(Some(a), false);
+            (st.0, st.1, st.2, st.3) = (1, now, centre(inf, a) + Vec2::new(-6.0, 14.0), a);
+        }
+        1 if now - st.1 > 0.5 => {
+            keys.press(KeyCode::KeyE);
+            (st.0, st.1) = (2, now);
+        }
+        2 => {
+            keys.release(KeyCode::KeyE);
+            if now - st.1 > 1.5 {
+                let path = dir.join("ordini-speciali.png");
+                commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path.clone()));
+                println!("rustline campagna: screenshot {}", path.display());
+                println!("rustline campagna: armato {:?}, mirino {:?}", view.armed, view.aim);
+                let a = st.3;
+                tasks.0.push(TaskRequest { squad: a, cmd: Command::Overwatch { at: st.2, face: 0.3 } });
+                (st.0, st.1) = (3, now);
+            }
+        }
+        3 if now - st.1 > 0.5 => {
+            for s in inf.ours() {
+                let q = &inf.squads[s];
+                let sec = q.sector.map(|x| format!("{:.0} gradi, {:.0} m", x.arc.to_degrees(), x.depth)).unwrap_or_else(|| "nessuno".into());
+                println!("rustline campagna: {}: {:?}, spara a {:?}, settore {sec}", q.name, q.task, q.only);
             }
             st.0 = 9;
         }
