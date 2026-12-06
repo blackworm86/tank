@@ -191,6 +191,91 @@ pub fn script_controls(
     c.trigger = time.elapsed_secs() > r.script_fire_after_s;
 }
 
+/// The slope's proof (`RUSTLINE_TANK_SLOPE=1` with `--shot`, the evidence of production/qa/evidence): once, the tank set
+/// on the steepest dry ground within 40 m of where it starts, its nose 45 degrees off the fall line so it both pitches
+/// and rolls; then the turret held 90 degrees to the right of the hull and the trigger off.
+pub fn slope_shot(map: Res<VoxelMap>, mut tanks: Query<(&mut Tank, &mut TankPrev)>, mut c: ResMut<PlayerControls>, mut done: Local<bool>) {
+    if std::env::var_os("RUSTLINE_TANK_SLOPE").is_none() {
+        return;
+    }
+    let Ok((mut t, mut prev)) = tanks.single_mut() else { return };
+    if !*done {
+        *done = true;
+        let [nx, _, nz] = map.world.dims();
+        let dry = |x: f32, z: f32| {
+            let (ix, iz) = ((x / map.voxel_m) as isize, (z / map.voxel_m) as isize);
+            ix >= 0 && iz >= 0 && (ix as usize) < nx && (iz as usize) < nz && {
+                let (g, top) = map.column(ix as usize, iz as usize);
+                g == top
+            }
+        };
+        let fall = |p: Vec2| Vec2::new(map.height_at(p.x + 4.0, p.y) - map.height_at(p.x - 4.0, p.y), map.height_at(p.x, p.y + 4.0) - map.height_at(p.x, p.y - 4.0)) / 8.0;
+        // the ground 12 m round a plane within 0.6 m: an open slope, no wall, building or bank in it
+        let even = |p: Vec2, g: Vec2| {
+            let h0 = map.height_at(p.x, p.y);
+            (-4..=4).all(|i| {
+                (-4..=4).all(|j| {
+                    let d = Vec2::new(i as f32, j as f32) * 1.5;
+                    dry(p.x + d.x, p.y + d.y) && (map.height_at(p.x + d.x, p.y + d.y) - h0 - g.dot(d)).abs() < 0.6
+                })
+            })
+        };
+        let mut best: Option<(f32, Vec2, Vec2)> = None;
+        for i in -40..=40 {
+            for j in -40..=40 {
+                let p = t.pos + Vec2::new(i as f32, j as f32);
+                let g = fall(p);
+                // a slope the tank stands on (under 23 degrees)
+                let steep = g.length();
+                if steep > 0.42 || best.is_some_and(|b| steep <= b.0) || !even(p, g) {
+                    continue;
+                }
+                if best.is_none_or(|b| steep > b.0) {
+                    best = Some((steep, p, g));
+                }
+            }
+        }
+        if let Some((_, p, g)) = best {
+            t.pos = p;
+            t.heading = g.x.atan2(g.y) + std::f32::consts::FRAC_PI_4;
+            t.speed = 0.0;
+            prev.0 = t.clone();
+        }
+    }
+    let a = t.heading + std::f32::consts::FRAC_PI_2;
+    let p = t.pos + Vec2::new(a.sin(), a.cos()) * 30.0;
+    c.mouse = Some(Vec3::new(p.x, map.height_at(p.x, p.y), p.y));
+    c.trigger = false;
+}
+
+/// The slope's proof, the view: the camera close on the tank from its left rear quarter and the interface hidden, so the
+/// hull, the turret turned across it and its ring are seen.
+pub fn slope_shot_view(cfg: Res<GameConfig>, tanks: Query<&Tank>, mut cams: Query<&mut super::camera::RtsCamera>) {
+    if std::env::var_os("RUSTLINE_TANK_SLOPE").is_none() {
+        return;
+    }
+    let Ok(t) = tanks.single() else { return };
+    for mut c in &mut cams {
+        c.dist = cfg.camera.dist_min_m; // the closest the game's camera comes
+        c.focus = t.pos;
+        c.focus_y = t.vy;
+        c.yaw = t.heading + 2.4;
+        c.yaw_target = c.yaw;
+    }
+}
+
+/// The slope's proof: the interface hidden, after the game's own systems have set it.
+pub fn slope_shot_hide(mut roots: Query<&mut Visibility, (With<Node>, Without<ChildOf>)>) {
+    if std::env::var_os("RUSTLINE_TANK_SLOPE").is_none() {
+        return;
+    }
+    for mut v in &mut roots {
+        if *v != Visibility::Hidden {
+            *v = Visibility::Hidden;
+        }
+    }
+}
+
 /// Marks the drawn tank's parts.
 #[derive(Component)]
 pub struct TankModel;

@@ -505,11 +505,14 @@ pub fn fit_tank_model(
     let s = m.model_scale;
     let weapon = Some(m.weapon_tag.as_str()).filter(|t| p.parts.contains_key(&format!("UPG.{t}.0")));
     let mesh_of = |part: &Part, at: Transform| part.mesh.clone().map(|h| (Mesh3d(h), MeshMaterial3d(mat.clone()), at));
-    // The hull: its own frame scaled; the turret and the gun on the moving frames, at the model's places.
+    // The hull: its own frame scaled; the turret and the gun on the moving frames, at the model's places. The turret
+    // rides on the hull's frame, so it lifts, pitches and rolls with the hull settling on its wheels (rig_tank) and
+    // turns only round the hull's own up: it sits on its ring on any slope.
     let hull = commands.spawn((Transform::from_scale(Vec3::splat(s)), Visibility::default())).id();
     commands.entity(root).add_child(hull);
-    ttr.translation = hull_part.at.transform_point(tur_part.at.translation) * s;
-    ttr.scale = Vec3::splat(s);
+    commands.entity(hull).add_child(turret);
+    ttr.translation = hull_part.at.transform_point(tur_part.at.translation);
+    ttr.scale = Vec3::ONE;
     gtr.translation = gun_part.at.translation;
     btr.translation = Vec3::ZERO;
     rest.0 = 0.0;
@@ -596,6 +599,7 @@ pub fn fit_tank_model(
         TankRig {
             hull,
             turret,
+            gun,
             turret_at: Transform::from_translation(ttr.translation).with_scale(ttr.scale),
             running,
             th,
@@ -650,7 +654,7 @@ pub struct Fly {
     pub v: Vec3,
     pub w: Vec3,
     pub rest: bool,
-    /// On the hull's frame (debris) or the tank's (the turret).
+    /// On the hull's frame (hull units: the debris and the turret) or the tank's (metres).
     pub on_hull: bool,
 }
 
@@ -660,6 +664,9 @@ pub struct Fly {
 pub struct TankRig {
     pub hull: Entity,
     pub turret: Entity,
+    /// The gun's pivot (its elevation): the hull's own tilt on its wheels taken off it, so the barrel points where
+    /// the gun aims.
+    pub gun: Entity,
     pub turret_at: Transform,
     pub running: Running,
     pub th: f32,
@@ -875,9 +882,17 @@ pub fn rig_tank(
         let adj = rig.adj.get_or_insert(want);
         *adj += (want - *adj) * (dt * SETTLE_RATE).min(1.0);
         let adj = *adj;
+        let settle = Quat::from_rotation_x(-adj.y.atan()) * Quat::from_rotation_z(adj.z.atan());
         if let Ok(mut h) = parts.get_mut(rig.hull) {
             h.translation.y = adj.x * s;
-            h.rotation = Quat::from_rotation_x(-adj.y.atan()) * Quat::from_rotation_z(adj.z.atan());
+            h.rotation = settle;
+        }
+        // The turret rides on the settled hull: its tilt along the turret comes off the gun's elevation (the gun's
+        // rotation was set this frame by pose_tank_model, so this is not piled up).
+        let yaw = parts.get(rig.turret).map_or(0.0, |t| t.rotation.to_euler(EulerRot::YXZ).0);
+        let lift = gun_lift(settle, yaw);
+        if let Ok(mut g) = parts.get_mut(rig.gun) {
+            g.rotation *= Quat::from_rotation_x(lift);
         }
         let kw = (dt * WHEEL_RATE).min(1.0);
         let track = |side: f32| dist[if side > 0.0 { 0 } else { 1 }];
@@ -930,6 +945,11 @@ pub fn rig_tank(
     }
 }
 
+/// How far the hull settled by `settle` lifts a turret turned `yaw` round the hull's up (radians, nose up positive).
+pub fn gun_lift(settle: Quat, yaw: f32) -> f32 {
+    (settle * Vec3::new(yaw.sin(), 0.0, yaw.cos())).y.clamp(-1.0, 1.0).asin()
+}
+
 /// The tank blows up (js/assets.js rigBlast): once, the turret thrown with chance `toss` and the loose pieces with it,
 /// each with its own push and spin from a sequence fixed by where the tank stood; then they fly, fall and land.
 fn blast(rig: &mut TankRig, root: &Transform, ground: &dyn Fn(Vec3) -> f32, dt: f32, s: f32, toss: f32, parts: &mut Query<&mut Transform, Without<TankRig>>) {
@@ -954,7 +974,8 @@ fn blast(rig: &mut TankRig, root: &Transform, ground: &dyn Fn(Vec3) -> f32, dt: 
         let mut fly = Vec::new();
         if rnd() < toss {
             let at = parts.get(rig.turret).map_or(rig.turret_at, |t| *t);
-            fly.push(throw(rig.turret, at, TURRET_THROW, false, &mut rnd));
+            // the turret rides on the hull's frame: its throw in hull units
+            fly.push(throw(rig.turret, at, (TURRET_THROW.0 / s, TURRET_THROW.1 / s), true, &mut rnd));
         }
         for &(e, at) in &rig.debris {
             fly.push(throw(e, at, DEBRIS_THROW, true, &mut rnd));
@@ -1096,6 +1117,71 @@ mod tests {
         assert!(turn(1) < 0.2 || turn(1) > 2.0 * PI - 0.2, "{}", turn(1));
         let under = shoes.iter().position(|s| (s.0.y - (0.36 - 0.3 - 0.03)).abs() < 1e-4).expect("a shoe under the wheels");
         assert!((turn(under) - PI).abs() < 0.2, "{}", turn(under));
+    }
+
+    /// The world frame of `e`: its transform under each parent's, as the propagation makes it.
+    fn global(w: &World, e: Entity) -> Transform {
+        let t = *w.get::<Transform>(e).unwrap();
+        match w.get::<ChildOf>(e) {
+            Some(c) => global(w, c.parent()).mul_transform(t),
+            None => t,
+        }
+    }
+
+    #[test]
+    fn the_turret_sits_on_its_ring_and_turns_round_the_hull_on_a_slope() {
+        use bevy::ecs::system::RunSystemOnce;
+        let mut world = World::new();
+        let mut cfg = GameConfig::load(std::path::Path::new("config/game.toml")).unwrap();
+        cfg.tank_model.model = "t.glb".into();
+        cfg.tank_model.model_scale = 1.0;
+        let part = |at: Transform, parent: Option<&str>| Part { mesh: None, at, parent: parent.map(str::to_string) };
+        let hull_at = Transform::from_xyz(0.0, 0.9, 0.1);
+        let ring = Vec3::new(0.0, 1.1, -0.4);
+        let mut parts = HashMap::new();
+        parts.insert("HULL".to_string(), part(hull_at, None));
+        parts.insert("TURRET".to_string(), part(Transform::from_translation(ring), Some("HULL")));
+        parts.insert("GUN".to_string(), part(Transform::from_xyz(0.0, 0.3, 1.2), Some("TURRET")));
+        let mut models = VehicleModels::default();
+        models.built.insert("t.glb".into(), VehicleParts { parts, running: None, shoe_half: 0.0, sockets: vec![] });
+        models.material = Some(Handle::default());
+        world.insert_resource(cfg);
+        world.insert_resource(models);
+        let barrel = world.spawn((BarrelModel, BarrelRest(0.0), Transform::default())).id();
+        let gun = world.spawn((GunModel, Transform::default())).add_child(barrel).id();
+        let turret = world.spawn((TurretModel, Transform::default())).add_child(gun).id();
+        let root = world.spawn((TankModel, Transform::default())).add_child(turret).id();
+        world.run_system_once(fit_tank_model).unwrap();
+        let hull = world.get::<TankRig>(root).unwrap().hull;
+        // The tank 15 degrees nose up and 15 degrees rolled on a slope, the hull settled on its wheels over that (lifted,
+        // pitched, rolled as rig_tank does), the turret turned 90 degrees.
+        let slope = Quat::from_rotation_y(0.7) * Quat::from_rotation_x(-15f32.to_radians()) * Quat::from_rotation_z(15f32.to_radians());
+        *world.get_mut::<Transform>(root).unwrap() = Transform::from_xyz(5.0, 2.0, -3.0).with_rotation(slope);
+        {
+            let mut h = world.get_mut::<Transform>(hull).unwrap();
+            h.translation.y = 0.4;
+            h.rotation = Quat::from_rotation_x(-0.2) * Quat::from_rotation_z(0.15);
+        }
+        world.get_mut::<Transform>(turret).unwrap().rotation = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
+        let (h, t) = (global(&world, hull), global(&world, turret));
+        let on_ring = h.transform_point(hull_at.transform_point(ring));
+        assert!(t.translation.distance(on_ring) < 0.01, "the turret's base {} off its ring {}", t.translation, on_ring);
+        let (hu, tu) = (h.rotation * Vec3::Y, t.rotation * Vec3::Y);
+        assert!(hu.angle_between(tu) < 1e-3, "the turret turns round the hull's up: {hu} {tu}");
+        // the base stays on the ring whichever way the turret is turned
+        for yaw in [0.0f32, 1.0, 2.5, -2.0] {
+            world.get_mut::<Transform>(turret).unwrap().rotation = Quat::from_rotation_y(yaw);
+            assert!(global(&world, turret).translation.distance(on_ring) < 0.01);
+        }
+    }
+
+    #[test]
+    fn the_hull_settling_comes_off_the_gun_along_the_turret_only() {
+        let nose_up = Quat::from_rotation_x(-0.2);
+        assert!((gun_lift(nose_up, 0.0) - 0.2).abs() < 1e-4, "facing the nose: all of it");
+        assert!(gun_lift(nose_up, std::f32::consts::FRAC_PI_2).abs() < 1e-4, "across: none");
+        assert!((gun_lift(nose_up, std::f32::consts::PI) + 0.2).abs() < 1e-4, "facing back: the other way");
+        assert_eq!(gun_lift(Quat::IDENTITY, 1.3), 0.0);
     }
 
     #[test]
