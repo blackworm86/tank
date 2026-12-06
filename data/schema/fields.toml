@@ -6595,12 +6595,54 @@ max = 3
 step = 1
 desc = "fords on a river that is not the wide one (the wide river always has 2)"
 
-["rules.world.road_camp_gap"]
-type = "int"
-min = 6
-max = 40
+["rules.world.road_earth_k"]
+type = "float"
+min = 0
+max = 100
 step = 1
-desc = "iteration 148: the road passes this far off a camp's pad, under its eyes, never through it"
+desc = "the cost of each metre of height the axis must cut or fill past the class's grade"
+
+["rules.world.road_feather_max"]
+type = "int"
+min = 2
+max = 8
+step = 1
+desc = "T4: up to this where the axis cuts or fills more (m)"
+
+["rules.world.road_feather_min"]
+type = "int"
+min = 1
+max = 4
+step = 1
+desc = "T4: a road's shoulder blends into the ground over this (m)"
+
+["rules.world.road_grade_hard"]
+type = "float"
+min = 0.15
+max = 1
+step = 0.05
+desc = "the search never takes ground steeper than this (smoothed over 5 m)"
+
+["rules.world.road_grade_main"]
+type = "float"
+min = 0.04
+max = 0.2
+step = 0.01
+desc = "T4: the main road (the trunk) climbs at most this along its axis"
+
+["rules.world.road_grade_road"]
+type = "float"
+min = 0.04
+max = 0.2
+step = 0.01
+desc = "T4: a secondary road climbs at most this"
+
+["rules.world.road_grade_track"]
+type = "float"
+min = 0.04
+max = 0.3
+step = 0.01
+desc = "T4: a track climbs at most this"
 
 ["rules.world.road_half_width"]
 type = "int"
@@ -6609,12 +6651,75 @@ max = 4
 step = 1
 desc = "road is 2*this+1 voxels wide (map rule M4: 7 wide)"
 
-["rules.world.road_shoulder"]
+["rules.world.road_near"]
 type = "int"
-min = 2
-max = 10
+min = 0
+max = 40
 step = 1
-desc = "how far the 1-per-voxel ramp beside a road reaches"
+desc = "T4: a new road keeps this far off the roads laid (no parallel roads)"
+
+["rules.world.road_near_k"]
+type = "float"
+min = 0
+max = 10
+step = 0.5
+desc = "the cost a metre of a new road at its nearest to a road laid"
+
+["rules.world.road_node"]
+type = "int"
+min = 1
+max = 4
+step = 1
+desc = "metres between the road search's nodes"
+
+["rules.world.road_pad_clear"]
+type = "int"
+min = 0
+max = 12
+step = 1
+desc = "a road keeps this far off the pads of the places it does not serve (m)"
+
+["rules.world.road_slope_k"]
+type = "float"
+min = 0
+max = 10
+step = 0.5
+desc = "the cost of ground at the class's grade, a metre"
+
+["rules.world.road_span_bank"]
+type = "float"
+min = 0.05
+max = 0.6
+step = 0.05
+desc = "T5: a crossing's straight approaches run over banks no steeper than this"
+
+["rules.world.road_span_ford_k"]
+type = "float"
+min = 0
+max = 200
+step = 5
+desc = "the trunk's crossing of a river pays this when no river ford lies bridge_ford_min..max off it"
+
+["rules.world.road_span_k"]
+type = "float"
+min = 1
+max = 20
+step = 0.5
+desc = "the cost a metre over the water"
+
+["rules.world.road_span_straight"]
+type = "int"
+min = 4
+max = 30
+step = 1
+desc = "T5: a crossing runs straight along its axis this far onto each bank (m)"
+
+["rules.world.road_turn_k"]
+type = "float"
+min = 0
+max = 20
+step = 0.5
+desc = "the road search's cost of a 45 degree turn (squared with the angle)"
 
 ["rules.world.rock_count"]
 type = "int"

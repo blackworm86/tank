@@ -90,16 +90,47 @@ pub struct BuildCfg {
     pub map_cliff: f64,
     /// How much raiders want the high ground for a camp (js/settle.js `campScore`).
     pub camp_high_k: f64,
-    /// 9d: how far a road passes off a camp's pad, metres.
-    pub road_camp_gap: f64,
     /// 9d: cells a ramp takes to climb 1 m (M1).
     pub ramp_run: f64,
     /// 9d: metres of water over a ford's bed.
     pub ford_depth: f64,
     /// 9d: a road's half width, metres (2 × this + 1 wide).
     pub road_half_width: f64,
-    /// 9d: how far the 1-a-metre ramp beside a road reaches, metres.
-    pub road_shoulder: f64,
+    /// T4: the steepest a main road (the trunk), a secondary road and a track climb along their axis.
+    pub road_grade_main: f64,
+    /// See `road_grade_main`.
+    pub road_grade_road: f64,
+    /// See `road_grade_main`.
+    pub road_grade_track: f64,
+    /// The road search never takes ground steeper than this, smoothed over 5 m.
+    pub road_grade_hard: f64,
+    /// Metres between the road search's nodes.
+    pub road_node: f64,
+    /// The search's cost of a 45 degree turn (squared with the angle).
+    pub road_turn_k: f64,
+    /// The cost of a metre of ground at the class's grade (squared with the grade).
+    pub road_slope_k: f64,
+    /// The cost of each metre of height the axis must cut or fill past the class's grade.
+    pub road_earth_k: f64,
+    /// T4: a new road keeps this far off the roads laid (no parallel roads), at `road_near_k` a metre at its nearest.
+    pub road_near: f64,
+    /// See `road_near`.
+    pub road_near_k: f64,
+    /// A road keeps this far off the pads of the places it does not serve, metres.
+    pub road_pad_clear: f64,
+    /// T5: a crossing runs straight along its axis this far onto each bank, metres.
+    pub road_span_straight: f64,
+    /// ... over banks no steeper than this ...
+    pub road_span_bank: f64,
+    /// ... at this cost a metre over the water ...
+    pub road_span_k: f64,
+    /// ... and the trunk's crossing of a river pays this when no river ford lies `bridge_ford_min`..`max` off it.
+    pub road_span_ford_k: f64,
+    /// T4: a road's shoulder blends into the ground over this many metres, up to `road_feather_max` where the axis
+    /// cuts or fills more.
+    pub road_feather_min: f64,
+    /// See `road_feather_min`.
+    pub road_feather_max: f64,
     /// Rule B8 reopened (the director, 2026-12-05), second version (design/bridge-rules.md): bridges a river has.
     pub bridges_max: u32,
     /// A bridge stands between these distances from a ford of the river, metres.

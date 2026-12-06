@@ -339,11 +339,10 @@ pub fn generate_map_staged(cfg: &GameConfig, seed: u32, pick: &MapPick, stage: &
     } else {
         layout::plan(&mut land, &cfg.build, seed, sites, &roads, dims[1] as i32 / fine_f, fine_f, wl, pick.sector.as_ref())
     };
-    // the bridges' roads (rule B8 v2) joined the chain in the plan: the map's road mask is the plan's
+    // the bridges laid their roads again up to their decks in the plan: the map's road mask is the plan's
     if plan.road.len() == roads.mask.len() {
         roads.mask.clone_from(&plan.road);
     }
-    roads.branches.clone_from(&plan.bridge_roads);
     // phase 9e (B6): each building's shade of its material, a material of its own before the kinds are read
     let fine_ids = fine::FineIds::resolve(&materials)?;
     let shades = layout::shades(&mut materials, &plan, &fine_ids)?;

@@ -365,7 +365,7 @@ fn roads_of(pack: &GisPack, hf: &[f32], wt: &[f32]) -> Roads {
     let main = paths.iter().max_by_key(|p| p.len()).cloned().unwrap_or_default();
     let n = pack.side;
     let ford_cells = (0..n * n).filter(|&i| pack.road[i] != 0 && wt[i] >= 0.0 && wt[i] > hf[i]).count() as u32;
-    Roads { mask: pack.road.clone(), paths, main, ford_cells, branches: Vec::new() }
+    Roads { mask: pack.road.clone(), paths, main, ford_cells, ..Default::default() }
 }
 
 /// Makes the map of a pack (the big maps' pipeline with the pack's land): `stage(k)` as stage `k` of
@@ -549,7 +549,6 @@ fn plan_gis(
         first_wall: None,
         wrecks: Vec::new(),
         bridges: Vec::new(),
-        bridge_roads: Vec::new(),
         lots: None,
     })
 }

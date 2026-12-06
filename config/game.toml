@@ -1035,17 +1035,17 @@ high_q = 0.75                # a coarse cell is high ground above this share of 
 slope_min = 0.3              # 15: the director's rule (nature curved): a natural slope counts from this steepness (m a m) ...
 axis_tol_deg = 7.5           # ... and faces an axis within this many degrees (no grid: 2 x 7.5 / 90 = 0.17 of them) ...
 blur_m = 2                   # ... the heights blurred 2 m each side (twice) first: the shape the eye reads, not the 1 m steps
-# T11, the terrain rules' checks (design/terrain-rules.md, src/world/checks.rs): observations, not verdicts. The road
-# grades and the banks' roof are the rules' numbers "to try"; when phase 6 lays the roads by class they move to
-# data/base/rules/world.toml and the checks read them there.
+# T11, the terrain rules' checks (design/terrain-rules.md, src/world/checks.rs): observations, not verdicts. The banks'
+# roof is the rules' number "to try"; the road grades are the classes' (data/base/rules/world.toml, phase 6), each road
+# carries its own.
 axis_m = 2.0                 # T5: a declared ford within 2 m of a stretch of road under water stands on its axis
 axis_deg = 22.5              # P4: a through road carries a bridge within 22.5 degrees of its axis
 reach_m = 4.0                # T4: a place is on the network when a road comes within its pad and 4 m
 touch_m = 6.0                # T5: a road end within 6 m of a bridgehead (past the deck's half width) or a ford touches it
 grade_base_m = 4.0           # T4: grades measured over 4 m of road
-grade_trunk = 0.08           # T4: the main road's steepest, 8 % ...
-grade_branch = 0.10          # ... the secondary roads', 10 % (the tracks' 15 % when there are tracks) ...
-grade_short = 0.06           # ... and above 6 % the stretches are short
+grade_short = 0.06           # T4: above 6 % the stretches are short (each road's own grade is its class's, world.toml)
+parallel_m = 15.0            # T4: two roads closer than 15 m ...
+parallel_len_m = 30.0        # ... for more than 30 m are a parallel pair (a road with itself too), 30 m off their junction
 bank_m = 6.0                 # T3: the banks are the natural dry cells within 6 m of the declared water ...
 bank_max = 0.20              # ... and climb at most 20 % (10-20 % to try)
 pit_m = 0.25                 # T1/T8: a closed hollow deeper than 0.25 m ...
