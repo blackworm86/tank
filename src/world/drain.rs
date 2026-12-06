@@ -120,6 +120,44 @@ pub fn hollows(l: &Relief, fill: &[f32], min_m: f32) -> Vec<Vec<usize>> {
     out
 }
 
+/// T8 (phase 9): the cells standing in a closed hollow more than `min_m` deep, for [`refill_new`]'s `before`.
+#[must_use]
+pub fn deep(l: &Relief, min_m: f32) -> Vec<bool> {
+    let (fill, _) = flood(l, 0.0);
+    (0..l.n * l.n).map(|i| fill[i] - l.hf[i] > min_m).collect()
+}
+
+/// T8 (phase 9): after the foundations, every closed hollow with a cell that was not in one `before` (a levelled
+/// footprint or its skirt damming the land's run-off) fills with earth to its lip on the cells `fillable` allows (never
+/// under what stands, a road or water). Returns the new hollows found, those still closed after the fill on open
+/// ground, and those left under works (a building's floor or a road set a few centimetres into the land round it,
+/// whose cells the fill may not raise).
+pub fn refill_new(l: &mut Relief, before: &[bool], fillable: impl Fn(usize) -> bool, min_m: f32) -> [u32; 3] {
+    if l.n < 5 || before.len() != l.n * l.n {
+        return [0, 0, 0];
+    }
+    let new_ones = |l: &Relief| {
+        let (fill, _) = flood(l, 0.0);
+        let found = hollows(l, &fill, min_m);
+        (found.into_iter().filter(|c| c.iter().any(|&i| !before[i])).collect::<Vec<_>>(), fill)
+    };
+    let (found, fill) = new_ones(l);
+    let n0 = found.len() as u32;
+    for comp in &found {
+        for &i in comp {
+            if fillable(i) && !(l.wt[i] >= 0.0 && l.wt[i] > l.hf[i]) {
+                l.hf[i] = fill[i];
+            }
+        }
+    }
+    if n0 == 0 {
+        return [0, 0, 0];
+    }
+    let (left, _) = new_ones(l);
+    let under = left.iter().filter(|c| c.iter().all(|&i| !fillable(i))).count() as u32;
+    [n0, left.len() as u32 - under, under]
+}
+
 /// Drains the closed hollows of `land` (its `hf`, `wt` and `wlake`): see the module.
 pub fn drain(land: &mut Relief, m: &MapCfg) -> DrainStats {
     let mut st = DrainStats::default();
@@ -286,6 +324,28 @@ mod tests {
     fn closed(l: &Relief) -> usize {
         let (fill, _) = flood(l, 0.0);
         hollows(l, &fill, 0.01).iter().filter(|c| c.iter().all(|&i| l.wlake[i] == 0)).count()
+    }
+
+    #[test]
+    fn a_hollow_the_foundations_dam_fills_and_an_old_one_is_left_to_its_phase() {
+        // Arrange: an old hollow, and a dam of footprints round a patch of level land beside it
+        let mut land = bowl(4.0, 1.2, 0.0);
+        let before = deep(&land, 0.05);
+        let n = land.n;
+        let ring = |x: usize, z: usize| (2..=8).contains(&x) && (2..=8).contains(&z) && (x == 2 || x == 8 || z == 2 || z == 8);
+        for z in 0..n {
+            for x in 0..n {
+                if ring(x, z) {
+                    land.hf[x + n * z] += 1.0;
+                }
+            }
+        }
+        let old = closed(&land);
+        // Act
+        let s = refill_new(&mut land, &before, |i| !ring(i % n, i / n), 0.05);
+        // Assert
+        assert_eq!(s, [1, 0, 0], "the dammed patch is found and filled to the dam's lip");
+        assert_eq!(closed(&land), old - 1, "the old hollow stays for its own phase");
     }
 
     #[test]

@@ -385,6 +385,8 @@ pub fn build_outpost(p: &mut Plot, s: Site) {
             ruin: Some(ruin),
             ..Default::default()
         };
+        // T8 (phase 9): the corner houses stand past the pad's round core, each on its own levelled footprint
+        p.level_ground(s.x + a, s.z + b, 5, 4, s.g, 1);
         house::build(p, s.x + a, s.z + b, 5, 4, s.g, &o);
     }
     // barrels and crates in the yard

@@ -453,6 +453,8 @@ pub fn generate(cfg: &GameConfig, pack: &GisPack, seed: u32, stage: &mut dyn FnM
         wrecks: plan.wrecks,
         bridges: plan.bridges,
         lots: plan.lots,
+        founds: plan.founds,
+        found_hollows: plan.hollows,
     };
     Ok((map, out))
 }
@@ -551,6 +553,8 @@ fn plan_gis(
         bridges: Vec::new(),
         unbridged: Vec::new(),
         lots: None,
+        founds: std::mem::take(&mut p.founds),
+        hollows: [0, 0, 0],
     })
 }
 

@@ -65,3 +65,26 @@ fn every_block_outside_the_city_stands_in_its_lots_and_no_building_touches_anoth
     }
     assert!(with_lots >= 8, "maps with lots: {with_lots}");
 }
+
+#[test]
+fn every_footprint_keeps_its_cut_and_its_base_within_the_limits_and_leaves_no_new_hollow_on_open_ground() {
+    // Arrange: the quality report's sample, every layout (T8, phase 9)
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let cfg = GameConfig::load(&root.join("config/game.toml")).expect("config");
+    let content = rustline::content::data::load(&root.join("data")).expect("data/ loads").0;
+    let factions: Vec<String> = content.of_kind("faction").map(|(id, _)| id.clone()).collect();
+    let (cut, base) = (cfg.build.found_cut_m as f32, cfg.build.found_base_m as f32);
+    let mut founds = 0;
+    for k in 0..16 {
+        // Act
+        let (seed, pick) = quality::sample(&cfg.map, &factions, k);
+        let (_, land) = generate_map_with(&cfg, seed, &pick).expect("the map generates");
+        // Assert: each footprint off the sites' pads within the limits, and the foundations' hollows filled
+        for f in land.founds.iter().filter(|f| !f.site) {
+            founds += 1;
+            assert!(f.cut_m <= cut + 0.01 && f.base_m <= base + 0.01, "seed {seed}: {f:?} past the limits");
+        }
+        assert_eq!(land.found_hollows[1], 0, "seed {seed}: a closed hollow the foundations left on open ground");
+    }
+    assert!(founds > 100, "the sample levels footprints: {founds}");
+}

@@ -351,6 +351,8 @@ pub const LINKS: &[(&str, Src)] = &[
     ("build.lot_bank_m", Rule("world.lot_bank_m")),
     ("build.lot_run_m", Rule("world.lot_run_m")),
     ("build.lot_cut_min_m", Rule("world.lot_cut_min_m")),
+    ("build.found_cut_m", Rule("world.found_cut_m")),
+    ("build.found_base_m", Rule("world.found_base_m")),
     ("build.forest_amount", Rule("world.forest_amount")),
     ("build.forest_density", Rule("world.forest_density")),
     ("build.tree_scatter", Rule("world.tree_scatter")),

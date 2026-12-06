@@ -245,6 +245,11 @@ pub struct MapLand {
     pub bridges: Vec<bridges::Bridge>,
     /// Phase 2: the lot grid and the blocks' lots (src/world/lots.rs); None in the city.
     pub lots: Option<lots::Lots>,
+    /// T8 (phase 9): each levelled footprint, with how far it cut into the land and stood over it.
+    pub founds: Vec<plot::Found>,
+    /// T8 (phase 9): the closed hollows the foundations left, those still closed after the fill on open ground,
+    /// and those left under works (a floor or a road a few centimetres into the land).
+    pub found_hollows: [u32; 3],
 }
 
 impl MapLand {
@@ -401,7 +406,7 @@ pub fn generate_map_staged(cfg: &GameConfig, seed: u32, pick: &MapPick, stage: &
         seed,
         gen_ms: t0.elapsed().as_secs_f64() * 1000.0,
     };
-    Ok((map, MapLand { land, drain: drained, places, basins, sites: plan.sites, buildings: plan.buildings, made: plan.made, roads, trees: plan.trees, props: plan.props, wires: plan.wires, first_wall: plan.first_wall, wrecks: plan.wrecks, bridges: plan.bridges, lots: plan.lots }))
+    Ok((map, MapLand { land, drain: drained, places, basins, sites: plan.sites, buildings: plan.buildings, made: plan.made, roads, trees: plan.trees, props: plan.props, wires: plan.wires, first_wall: plan.first_wall, wrecks: plan.wrecks, bridges: plan.bridges, lots: plan.lots, founds: plan.founds, found_hollows: plan.hollows }))
 }
 
 /// Fills `out`, `width` cells a row, the rows shared out among the cores (km-2): `f(z, row)` writes row `z`. Each row
