@@ -113,6 +113,22 @@ fn t12_spot(land: &MapLand, which: &str) -> Option<Vec2> {
             .map(|f| Vec2::new((f.a[0] + f.b[0]) / 2.0, (f.a[1] + f.b[1]) / 2.0))
             .min_by(|a, b| a.distance(mid).total_cmp(&b.distance(mid)))
             .or_else(|| l.crossings.iter().find(|c| !c.bridge).map(|c| Vec2::from(c.at))),
+        // T4 (road revision): the main road's sharpest bend, its heading turning most over 15 m either way (at least 100
+        // degrees: a hairpin)
+        "tornante" => {
+            const ARM: usize = 15;
+            let mut best: Option<(f32, Vec2)> = None;
+            for l in land.roads.lines.iter().filter(|l| l.class == crate::world::roads::MAIN && l.pts.len() > 2 * ARM) {
+                for k in ARM..l.pts.len() - ARM {
+                    let (a, b, c) = (Vec2::from(l.pts[k - ARM]), Vec2::from(l.pts[k]), Vec2::from(l.pts[k + ARM]));
+                    let turn = (b - a).angle_to(c - b).abs().to_degrees();
+                    if turn >= 100.0 && best.is_none_or(|x| turn > x.0) {
+                        best = Some((turn, b));
+                    }
+                }
+            }
+            best.map(|x| x.1)
+        }
         // T4 (road revision): where a secondary road meets the main road (the minor joining the major), else any junction
         "incrocio" => {
             let lines = &land.roads.lines;

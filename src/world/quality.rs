@@ -239,9 +239,12 @@ pub struct Quality {
     pub floating: usize,
     /// 14. Props standing in water deeper than a ford.
     pub props_wet: usize,
-    /// T5: the things standing on a carriageway off the bridges (rocks, rubble, props): each patch of road cells
-    /// with something solid between half a metre and a metre and a half over the road, and each prop on a road cell.
+    /// T5: the things standing on a carriageway off the bridges (rocks, rubble, a ruin's walls, props): each patch of
+    /// road cells with something solid between a quarter metre and a metre and a half over the road in any of its
+    /// columns, and each prop on a road cell.
     pub props_road: usize,
+    /// T4 (road revision): the main roads' retaining walls, metres (the cells by a carriageway with a wall).
+    pub road_walls: usize,
     /// T7 (phase 8): the one-voxel steps running straight along the grid for more than `GRID_STEP_M` metres on the
     /// natural ground within [`STEP_WORKS_M`] of a work, the ground flat on both sides: a line incised in the terrain
     /// by a work's edge ...
@@ -978,7 +981,8 @@ fn on_road(map: &VoxelMap, land: &MapLand) -> usize {
 }
 
 /// T5: where the things on the roads' carriageways off the bridges stand: a cell of each patch of road cells with
-/// something solid between 0.5 and 1.5 m over the road, then each prop on a road cell. A place's pad, the raiders' wall
+/// something solid between 0.25 and 1.5 m over the road in any of its columns (a ruin's rubble or a broken wall as
+/// well as a wreck: T5, road revision), then each prop on a road cell. A place's pad, the raiders' wall
 /// and a toll's barrier pole are not counted: the place's own ground and two obstacles laid there on purpose.
 pub fn road_things(map: &VoxelMap, land: &MapLand) -> Vec<[i32; 2]> {
     let n = land.land.n;
@@ -1017,11 +1021,15 @@ pub fn road_things(map: &VoxelMap, land: &MapLand) -> Vec<[i32; 2]> {
             if step {
                 return false;
             }
-            let (vx, vz) = (x * per + per / 2, z * per + per / 2);
-            let (y0, y1) = (((land.land.hf[i] + 0.5) / map.voxel_m) as i32, ((land.land.hf[i] + 1.5) / map.voxel_m) as i32);
-            (y0..y1).any(|y| {
-                let m = map.world.get(vx, y, vz).0;
-                m != 0 && m != water
+            // each column from its own ground (the cell's slope lifts a column's road surface over the cell's mean)
+            (0..per * per).any(|c| {
+                let (vx, vz) = (x * per + c % per, z * per + c / per);
+                let g = super::columns::ground_at(&land.land, (vx as f32 + 0.5) * map.voxel_m, (vz as f32 + 0.5) * map.voxel_m);
+                let (y0, y1) = (((g + 0.25) / map.voxel_m).ceil() as i32, ((g + 1.5) / map.voxel_m) as i32);
+                (y0..y1).any(|y| {
+                    let m = map.world.get(vx, y, vz).0;
+                    m != 0 && m != water
+                })
             })
         })
         .collect();
@@ -1463,6 +1471,10 @@ pub fn measure(map: &VoxelMap, land: &MapLand, path: &PathCfg, q: &QualityCfg, h
         floating: floating_n,
         props_wet,
         props_road: on_road(map, land),
+        road_walls: {
+            let cells: std::collections::HashSet<usize> = land.land.road_walls.iter().map(|w| w.0).filter(|&i| land.roads.mask.get(i).is_some_and(|m| *m == 0)).collect();
+            cells.len()
+        },
         grid_steps: steps.iter().filter(|r| r[5] == 1).count(),
         grid_steps_land: steps.iter().filter(|r| r[5] == 0).count(),
         founds_over: land.founds.iter().filter(|f| f.over && !f.site).count(),
@@ -1655,7 +1667,8 @@ pub fn report(qs: &[Quality]) -> String {
     row("12", "tempo di generazione (ms)", &|q| q.gen_ms);
     row("14", "voxel costruiti sospesi", &|q| q.floating as f64);
     row("14", "oggetti in acqua", &|q| q.props_wet as f64);
-    row("T5", "oggetti sulla carreggiata", &|q| q.props_road as f64);
+    row("T5", "oggetti sulla carreggiata (anche rovine e macerie)", &|q| q.props_road as f64);
+    row("T4", "muri di sostegno delle strade principali (m)", &|q| q.road_walls as f64);
     row("15", "pendii naturali in asse (quota; senza griglia 0,17)", &|q| f64::from(q.axis_slope));
     row("15", "pendii naturali in asse o a 45° (quota; senza griglia 0,33)", &|q| f64::from(q.axis_diag));
     row("T5", "tratti di strada in acqua", &|q| q.checks.wet_stretches as f64);

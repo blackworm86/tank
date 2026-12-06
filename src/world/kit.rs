@@ -25,7 +25,7 @@ use super::{
     fine::{Fine, fm, jround},
     house::{self, House, Lived, Roof, Shape},
     noise::{fbm, hash2, vnoise},
-    plot::{Area, Find, Plot, Prop, PropKind, Score, Sign, WireEnd},
+    plot::{Area, Find, Mark, Pave, Plot, Prop, PropKind, Score, Sign, WireEnd},
 };
 
 /// Punches a hole of radius `r` in structure `s` round world point c (js `fhole`), drawing from the plan's rng.
@@ -636,7 +636,6 @@ pub fn sidewalk(p: &mut Plot, x0: i32, z0: i32, w: i32, d: i32) {
 pub fn quay_walls(p: &mut Plot) {
     const QUAY_STEP_M: f32 = 1.0;
     const QUAY_PARAPET_M: f64 = 0.75;
-    const QUAY_TILE: i32 = 32;
     if p.land.quay.is_empty() {
         return;
     }
@@ -660,6 +659,38 @@ pub fn quay_walls(p: &mut Plot) {
             cells.push((x, z, f64::from(low).floor(), f64::from(hi) + QUAY_PARAPET_M));
         }
     }
+    concrete_walls(p, "muro di sponda", cells);
+}
+
+/// T4 (road revision): a main road's retaining walls ([`super::relief::Relief::road_walls`]), concrete from the lower
+/// side's ground to the higher, with a parapet over a fill; each cell's last wall counts, and only where its ground
+/// still lies at the wall's foot and nothing else took the cell.
+pub fn road_walls(p: &mut Plot) {
+    let mut last: std::collections::HashMap<usize, (f32, f32)> = std::collections::HashMap::new();
+    for &(i, lo, hi) in &p.land.road_walls {
+        last.insert(i, (lo, hi));
+    }
+    let n = p.n;
+    let mut cells: Vec<(i32, i32, f64, f64)> = last
+        .into_iter()
+        .filter(|&(i, (lo, hi))| {
+            let dry = p.land.wt[i] < 0.0 || p.land.wt[i] < p.land.hf[i];
+            dry && p.road[i] == 0 && !p.bld[i] && p.sown[i] == 0 && (p.land.hf[i] - lo).abs() <= 0.3 && hi - lo > 0.5
+        })
+        // its foot a metre into the ground as it lies now, so it stands on it
+        .map(|(i, (_, hi))| ((i % n as usize) as i32, (i / n as usize) as i32, (f64::from(p.land.hf[i]) - 1.0).floor().max(0.0), f64::from(hi)))
+        .collect();
+    cells.sort_by_key(|c| (c.1, c.0));
+    for c in &cells {
+        let i = p.idx(c.0, c.1);
+        p.keep[i] = true;
+    }
+    concrete_walls(p, "muro di sostegno", cells);
+}
+
+/// Walls of concrete, one structure a `QUAY_TILE` square of the map, each cell a column from its foot to its top.
+fn concrete_walls(p: &mut Plot, name: &'static str, cells: Vec<(i32, i32, f64, f64)>) {
+    const QUAY_TILE: i32 = 32;
     let ff = f64::from(p.f);
     let mut tiles: Vec<((i32, i32), Vec<(i32, i32, f64, f64)>)> = Vec::new();
     for c in cells {
@@ -675,7 +706,7 @@ pub fn quay_walls(p: &mut Plot) {
         let foot = cs.iter().fold(f64::MAX, |a, c| a.min(c.2)).max(0.0) as i32;
         let top = cs.iter().fold(f64::MIN, |a, c| a.max(c.3)).ceil() as i32;
         let cols: Vec<usize> = cs.iter().map(|c| p.idx(c.0, c.1)).collect();
-        let s = p.new_struct("muro di sponda", x0, z0, x1 - x0 + 1, z1 - z0 + 1, foot, (top - foot).max(1), 0, Some(&cols));
+        let s = p.new_struct(name, x0, z0, x1 - x0 + 1, z1 - z0 + 1, foot, (top - foot).max(1), 0, Some(&cols));
         p.structs[s].obj = true;
         for &(x, z, lo, hi) in &cs {
             for iz in 0..p.f {
@@ -1060,7 +1091,10 @@ pub fn power_line(p: &mut Plot) -> u32 {
     while t <= n {
         let (ox, oz) = (jround(cx + dx * t), jround(cz + dz * t));
         t += gap;
-        if ox < 7 || oz < 7 || ox > p.n - 11 || oz > p.n - 11 || !p.area_ok(ox - 1, oz - 1, 6, 6, 0, 2, 1) {
+        // (and the square its arms reach free of any other structure: a cell another owns keeps the pylon's voxels
+        // out, and its wires would hang on nothing)
+        let reach_free = (-4..8).all(|dz| (-4..8).all(|dx| !p.in_map(ox + dx, oz + dz) || (p.sown[p.idx(ox + dx, oz + dz)] == 0 && !p.bld[p.idx(ox + dx, oz + dz)])));
+        if ox < 7 || oz < 7 || ox > p.n - 11 || oz > p.n - 11 || !p.area_ok(ox - 1, oz - 1, 6, 6, 0, 2, 1) || !reach_free {
             prev = None;
             continue;
         }
@@ -1108,16 +1142,154 @@ pub fn farmstead(p: &mut Plot) -> bool {
 /// A village: a church and its bell tower (or a well) on a paved square, houses round it on their plots with their
 /// doors to the square (js `village`).
 pub fn village(p: &mut Plot) -> bool {
-    // phase 2: the village takes a square of four lots, its square in their middle and its houses inside them
-    let reserve = p.lots.as_ref().map(|l| (2 * l.pitch - l.gap, 2 * l.pitch - l.gap));
-    let Some(c) = p.find_area(12, 12, Find { flat: 3, margin: 3, tries: 160, score: Score::Village, reserve, ..Default::default() }) else {
-        return reserve.is_some() && village_lots(p);
+    // T4 (road revision, director 6 December 2026): on the lots, two streets crossing with the houses facing them
+    if p.lots.is_some() {
+        return village_cross(p);
+    }
+    let Some(c) = p.find_area(12, 12, Find { flat: 3, margin: 3, tries: 160, score: Score::Village, ..Default::default() }) else {
+        return false;
     };
-    p.block = p.last_lot;
-    p.village_lots.extend(p.last_lot);
-    let built = village_round(p, c);
-    p.block = None;
-    built
+    village_round(p, c)
+}
+
+/// T4 (road revision, director 6 December 2026): a village on the lot grid, two streets crossing on the strips between
+/// its lots, its square (the church or the well) on a lot's corner at the crossing, its houses on the lots along the
+/// streets, each against its street with its door to it. A street is laid only from its first house to its last, so
+/// where the hills leave few houses the village is a row along one street, never a ring round nothing. The crossing is
+/// the one with the most free lots along its two streets; up to [`VILLAGE_HOUSES`] houses, the nearest lots first.
+fn village_cross(p: &mut Plot) -> bool {
+    let Some(l) = p.lots.clone() else { return false };
+    let (pitch, gap) = (l.pitch, l.gap);
+    let h = gap / 2;
+    // the strip before lot k along an axis from `o`: [lo, hi)
+    let strip = |o: i32, k: i32| (o + k * pitch - (gap - h), o + k * pitch + h);
+    // the lots along the two streets of the crossing (ci, cj): the street along x between rows cj-1 and cj, the one
+    // along z between columns ci-1 and ci; each with the side its street is on (0 +z, 1 -z, 2 +x, 3 -x)
+    let arms = |ci: i32, cj: i32| -> Vec<(i32, i32, u8)> {
+        let mut v = Vec::new();
+        for a in ci - 2..=ci + 1 {
+            v.push((a, cj - 1, 0));
+            v.push((a, cj, 1));
+        }
+        for b in (cj - 2..=cj + 1).filter(|b| *b != cj - 1 && *b != cj) {
+            v.push((ci - 1, b, 2));
+            v.push((ci, b, 3));
+        }
+        v
+    };
+    let mut best: Option<(f64, i32, i32)> = None;
+    for cj in 1..l.nz {
+        for ci in 1..l.nx {
+            let lots = arms(ci, cj);
+            let free = lots.iter().filter(|&&(i, j, _)| l.free(i, j, 1, 1)).count();
+            let centre = [(ci - 1, cj - 1), (ci, cj - 1), (ci - 1, cj), (ci, cj)].iter().filter(|&&(i, j)| l.free(i, j, 1, 1)).count();
+            if centre < 2 || free < 4 {
+                continue;
+            }
+            let s = free as f64 + p.r();
+            if best.is_none_or(|b| s > b.0) {
+                best = Some((s, ci, cj));
+            }
+        }
+    }
+    let Some((_, ci, cj)) = best else { return false };
+    let (sx, sz) = (strip(l.ox, ci), strip(l.oz, cj));
+    let (mx, mz) = ((sx.0 + sx.1) / 2, (sz.0 + sz.1) / 2);
+    // the square on the corner of a central lot at the crossing
+    let mut corners = vec![(ci - 1, cj - 1), (ci, cj - 1), (ci - 1, cj), (ci, cj)];
+    for k in (1..corners.len()).rev() {
+        let s = ((p.r() * (k + 1) as f64) as usize).min(k);
+        corners.swap(k, s);
+    }
+    let mut square = None;
+    for (i, j) in corners {
+        if !l.free(i, j, 1, 1) {
+            continue;
+        }
+        let r = l.interior(i, j, 1, 1);
+        let x = if i == ci - 1 { r[2] - 12 } else { r[0] };
+        let z = if j == cj - 1 { r[3] - 12 } else { r[1] };
+        p.block = Some(r);
+        let ok = p.area_ok(x, z, 12, 12, 1, 3, 2);
+        p.block = None;
+        if ok {
+            let g = p.area_g(x, z, 12, 12);
+            square = Some((i, j, Area { x, z, g }));
+            break;
+        }
+    }
+    let (lived, pm) = if let Some((i, j, c)) = square {
+        if let Some(l) = p.lots.as_mut() {
+            l.take(i, j, 1, 1);
+        }
+        p.village_lots.push(l.interior(i, j, 1, 1));
+        let (_, _, lived, pm) = village_square(p, c);
+        (lived, pm)
+    } else {
+        (if p.r() < p.cfg.village_lived { Some(Lived::Folk) } else { None }, jround(p.cfg.plot_margin))
+    };
+    // each street's reach along its axis: from its first house (or the square) to its last
+    let mut reach = [(i32::MAX, i32::MIN); 2];
+    if let Some((_, _, c)) = square {
+        reach[0] = (c.x.min(mx), (c.x + 12).max(mx));
+        reach[1] = (c.z.min(mz), (c.z + 12).max(mz));
+    }
+    let mut lots = arms(ci, cj);
+    lots.sort_by_key(|&(i, j, _)| {
+        let r = l.rect(i, j, 1, 1);
+        ((r[0] + r[2]) / 2 - mx).abs() + ((r[1] + r[3]) / 2 - mz).abs()
+    });
+    let mut n = 0;
+    for (i, j, side) in lots {
+        if n >= VILLAGE_HOUSES {
+            break;
+        }
+        if !p.lots.as_ref().is_some_and(|l| l.free(i, j, 1, 1)) {
+            continue;
+        }
+        let q = l.interior(i, j, 1, 1);
+        let w = 5 + (p.r() * 3.0).floor() as i32;
+        let d = 5 + (p.r() * 2.0).floor() as i32;
+        // against its street, along it at the lot's middle or a few metres either way
+        let along_x = side < 2;
+        let mut placed = None;
+        for shift in [0, -4, 4] {
+            let (hx, hz) = if along_x {
+                ((q[0] + q[2]) / 2 - w / 2 + shift, if side == 0 { q[3] - pm - 1 - d } else { q[1] + pm + 1 })
+            } else {
+                (if side == 2 { q[2] - pm - 1 - w } else { q[0] + pm + 1 }, (q[1] + q[3]) / 2 - d / 2 + shift)
+            };
+            p.block = Some(q);
+            let ok = p.area_ok(hx, hz, w, d, 1 + pm, 3, 2);
+            p.block = None;
+            if ok {
+                placed = Some((hx, hz));
+                break;
+            }
+        }
+        let Some((hx, hz)) = placed else { continue };
+        // its door to the street in front of it
+        let front = if along_x { (hx + w / 2, mz) } else { (mx, hz + d / 2) };
+        p.block = Some(q);
+        village_house(p, hx, hz, w, d, front, lived, pm);
+        p.block = None;
+        if let Some(l) = p.lots.as_mut() {
+            l.take(i, j, 1, 1);
+        }
+        p.village_lots.push(q);
+        let k = usize::from(!along_x);
+        let (a0, a1) = if along_x { (hx, hx + w) } else { (hz, hz + d) };
+        reach[k] = (reach[k].0.min(a0.min(if along_x { mx } else { mz })), reach[k].1.max(a1.max(if along_x { mx } else { mz })));
+        n += 1;
+    }
+    // the streets: the strip along x from its first house to its last, and the one along z
+    if reach[0].0 < reach[0].1 {
+        p.village_streets.push([reach[0].0 - 2, sz.0, reach[0].1 + 2, sz.1]);
+    }
+    if reach[1].0 < reach[1].1 {
+        p.village_streets.push([sx.0, reach[1].0 - 2, sx.1, reach[1].1 + 2]);
+    }
+    n > 0 || square.is_some()
 }
 
 /// T4 (road revision, director 6 December 2026): a village's streets, asphalt, an orthogonal grid round its blocks (its
@@ -1126,24 +1298,23 @@ pub fn village(p: &mut Plot) -> bool {
 /// most, the strip's width, to it.
 pub fn village_streets(p: &mut Plot) {
     let Some(gap) = p.lots.as_ref().map(|l| l.gap) else { return };
-    let rects = p.village_lots.clone();
+    let rects = p.village_streets.clone();
     if rects.is_empty() {
         return;
     }
     let n = p.n;
     let mut street = vec![false; (n * n) as usize];
     for r in &rects {
-        for z in r[1] - gap..r[3] + gap {
-            for x in r[0] - gap..r[2] + gap {
-                let inside = x >= r[0] && x < r[2] && z >= r[1] && z < r[3];
-                if inside || !p.in_map(x, z) || x < 2 || z < 2 || x >= n - 2 || z >= n - 2 {
+        for z in r[1]..r[3] {
+            for x in r[0]..r[2] {
+                if !p.in_map(x, z) || x < 2 || z < 2 || x >= n - 2 || z >= n - 2 {
                     continue;
                 }
                 let i = p.idx(x, z);
                 if p.road[i] != 0 || p.bld[i] {
                     continue;
                 }
-                if p.pave_col(x, z, true) {
+                if p.pave_col(x, z, Pave::Worn) {
                     street[i] = true;
                     // nothing grows on a street
                     p.keep[i] = true;
@@ -1178,7 +1349,7 @@ pub fn village_streets(p: &mut Plot) {
     let lay = |p: &mut Plot, x: i32, z: i32, along_x: bool| {
         for k in -half..=half {
             let (cx, cz) = if along_x { (x, z + k) } else { (x + k, z) };
-            if p.in_map(cx, cz) && p.road[p.idx(cx, cz)] == 0 && !p.bld[p.idx(cx, cz)] && p.pave_col(cx, cz, true) {
+            if p.in_map(cx, cz) && p.road[p.idx(cx, cz)] == 0 && !p.bld[p.idx(cx, cz)] && p.pave_col(cx, cz, Pave::Worn) {
                 let i = p.idx(cx, cz);
                 p.keep[i] = true;
             }
@@ -1194,63 +1365,6 @@ pub fn village_streets(p: &mut Plot) {
 
 /// The houses round a village's square (js `village`'s seven).
 const VILLAGE_HOUSES: usize = 7;
-
-/// Phase 8 (T7): where no square of four free lots is left in the built zones, a village of single lots, each a piece
-/// of the catalogue: its square on one lot, a house on each free lot round it (the eight that share a strip or a
-/// corner with it, then the ring past them), up to [`VILLAGE_HOUSES`], its door to the square.
-fn village_lots(p: &mut Plot) -> bool {
-    let Some(c) = p.find_area(12, 12, Find { flat: 3, margin: 3, tries: 160, score: Score::Village, ..Default::default() }) else {
-        return false;
-    };
-    let Some(sq) = p.last_lot else { return false };
-    p.village_lots.push(sq);
-    p.block = Some(sq);
-    let (cx, cz, lived, pm) = village_square(p, c);
-    p.block = None;
-    let Some(l) = p.lots.as_ref() else { return true };
-    let (i0, j0) = ((sq[0] - l.ox).div_euclid(l.pitch), (sq[1] - l.oz).div_euclid(l.pitch));
-    // the lots round it, the eight beside it first and then the ring past them, each ring in a drawn order
-    let ring = |r: i32| -> Vec<(i32, i32)> { (-r..=r).flat_map(|dj| (-r..=r).map(move |di| (di, dj))).filter(|&(di, dj)| di.abs().max(dj.abs()) == r).map(|(di, dj)| (i0 + di, j0 + dj)).collect() };
-    let mut round = Vec::new();
-    for r in 1..=2 {
-        let mut ring = ring(r);
-        for k in (1..ring.len()).rev() {
-            let s = ((p.r() * (k + 1) as f64) as usize).min(k);
-            ring.swap(k, s);
-        }
-        round.extend(ring);
-    }
-    let mut n = 0;
-    for (i, j) in round {
-        if n >= VILLAGE_HOUSES {
-            break;
-        }
-        let Some(q) = p.lots.as_ref().filter(|l| l.free(i, j, 1, 1)).map(|l| l.interior(i, j, 1, 1)) else { continue };
-        let w = 5 + (p.r() * 3.0).floor() as i32;
-        let d = 5 + (p.r() * 2.0).floor() as i32;
-        // the house in its lot's middle, pulled toward the square as far as its plot lets it
-        let (mx, mz) = ((q[0] + q[2]) / 2, (q[1] + q[3]) / 2);
-        let room = |lo: i32, hi: i32, s: i32| (lo + pm + 1, hi - pm - 1 - s);
-        let ((x0, x1), (z0, z1)) = (room(q[0], q[2], w), room(q[1], q[3], d));
-        if x1 < x0 || z1 < z0 {
-            continue;
-        }
-        let hx = (mx - w / 2 + (cx - mx).signum() * 3).clamp(x0, x1);
-        let hz = (mz - d / 2 + (cz - mz).signum() * 3).clamp(z0, z1);
-        p.block = Some(q);
-        let ok = p.area_ok(hx, hz, w, d, 1 + pm, 3, 2);
-        if ok {
-            village_house(p, hx, hz, w, d, (cx, cz), lived, pm);
-            if let Some(l) = p.lots.as_mut() {
-                l.take(i, j, 1, 1);
-            }
-            p.village_lots.push(q);
-            n += 1;
-        }
-        p.block = None;
-    }
-    true
-}
 
 /// The village round its square at `c`: the church or the well, then its houses.
 fn village_round(p: &mut Plot, c: Area) -> bool {
@@ -1304,7 +1418,7 @@ fn village_square(p: &mut Plot, c: Area) -> (i32, i32, Option<Lived>, i32) {
     p.level_ground(c.x, c.z, 12, 12, c.g, 1);
     for dz in 0..12 {
         for dx in 0..12 {
-            p.pave_col(c.x + dx, c.z + dz, true);
+            p.pave_col(c.x + dx, c.z + dz, Pave::Asphalt);
         }
     }
     p.keep_area(c.x, c.z, 12, 12, 1);
@@ -1334,6 +1448,7 @@ pub fn city_grid(p: &mut Plot, ns: i32) -> u32 {
     let oz = 6 + (p.r() * 6.0).floor() as i32;
     let district = |x: i32, z: i32| super::relief::city_district(x, z, ns);
     let mut lots = Vec::new();
+    let mut ks: (Vec<i32>, Vec<i32>) = (Vec::new(), Vec::new());
     let mut kz = 0;
     while oz + kz * szs + bz < n - 6 {
         let mut kx = 0;
@@ -1341,12 +1456,24 @@ pub fn city_grid(p: &mut Plot, ns: i32) -> u32 {
             let (x, z) = (ox + kx * sxs, oz + kz * szs);
             if district(x + bx / 2, z + bz / 2) {
                 lots.push((x, z));
+                ks.0.push(kx);
+                ks.1.push(kz);
             }
             kx += 1;
         }
         kz += 1;
     }
-    // the carriageways round every lot of the district: asphalt, broken in patches to the gravel under it
+    // T4 (road revision): the main streets, one along each axis through the district's middle (the strips past its
+    // median lot), fresh asphalt with a dashed yellow centre line; the others worn asphalt without markings, never
+    // earth; the patches where the asphalt broke worn on a main street too
+    let median = |v: &mut Vec<i32>| {
+        v.sort_unstable();
+        v.get(v.len() / 2).copied()
+    };
+    let (mx0, mz0) = (median(&mut ks.0).map(|k| ox + k * sxs + bx + 1), median(&mut ks.1).map(|k| oz + k * szs + bz + 1));
+    let main_z = |x: i32| mx0.is_some_and(|m| x >= m && x < m + sw);
+    let main_x = |z: i32| mz0.is_some_and(|m| z >= m && z < m + sw);
+    let f = p.f;
     let asph_broken = p.cfg.asph_broken;
     for &(x, z) in &lots {
         for dz in -1 - sw..bz + 1 + sw {
@@ -1361,8 +1488,21 @@ pub fn city_grid(p: &mut Plot, ns: i32) -> u32 {
                 if p.sites.iter().any(|s| f64::from(xx - s.x).hypot(f64::from(zz - s.z)) < f64::from(s.pad_r() + 1)) {
                     continue;
                 }
-                let asphalt = fbm(f64::from(xx) / 3.5, f64::from(zz) / 3.5, ns + 17, 2) >= asph_broken;
-                p.pave_col(xx, zz, asphalt);
+                let (on_z, on_x) = (main_z(xx), main_x(zz));
+                let fresh = (on_z || on_x) && fbm(f64::from(xx) / 3.5, f64::from(zz) / 3.5, ns + 17, 2) >= asph_broken;
+                if !p.pave_col(xx, zz, if fresh { Pave::Asphalt } else { Pave::Worn }) || on_z == on_x {
+                    continue;
+                }
+                // the centre line, a fine voxel wide in the street's middle, dashed 3 m on and 3 m off
+                let along = if on_z { zz } else { xx };
+                if along.rem_euclid(6) >= 3 {
+                    continue;
+                }
+                let mid = if on_z { mx0.unwrap_or(0) } else { mz0.unwrap_or(0) } * f + sw * f / 2;
+                for k in 0..f {
+                    let (vx, vz) = if on_z { (mid, zz * f + k) } else { (xx * f + k, mid) };
+                    p.marks.push(Mark::Paint([vx, vz]));
+                }
             }
         }
     }
@@ -1424,12 +1564,17 @@ pub fn build_ruin(p: &mut Plot, sx: i32, sz: i32, sh: i32) {
         let o = House { name: "rovina", wall: if conc { fm::CONC } else { fm::BRICK }, floors, face, ruin: Some(ruin), ..Default::default() };
         house::build(p, sx, sz, w, d, sh, &o);
     } else {
-        let len = 5 + (p.r() * 7.0).floor() as i32;
+        // (T5, road revision: at most 7 m, inside its area, and it ends short of any road: no wall on a carriageway)
+        let len = (5 + (p.r() * 7.0).floor() as i32).min(7);
         let h = 2 + (p.r() * 2.0).floor() as i32;
         let ax = p.r() < 0.5;
         let m = if conc { fm::CONC } else { fm::RUST };
         for k in 0..len {
             let (x, z) = if ax { (sx + k, sz) } else { (sx, sz + k) };
+            let near_road = (-2..=2).any(|dz| (-2..=2).any(|dx| p.in_map(x + dx, z + dz) && p.road[p.idx(x + dx, z + dz)] != 0));
+            if !p.in_map(x, z) || near_road {
+                break;
+            }
             let g = p.col_top(x, z);
             for y in 0..h - i32::from(k % 4 == 3) {
                 p.put(x, g + y, z, m);

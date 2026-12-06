@@ -1605,6 +1605,74 @@ La suite ha due test da aggiornare:
 - Gli archi sotto il raggio minimo vengono da svolte più strette di quanto l'arco riesca a raccordare.
 - Non ci sono ancora muri di sostegno lungo le strade: le scarpate sono solo piani dritti.
 
+## Revisione delle strade, le quattro correzioni del coordinatore (6 dicembre 2026)
+
+Le correzioni vengono dalle foto della revisione. Le regole sono in T4 di design/terrain-rules.md.
+
+1. **Vie della città e dei borghi in asfalto.**
+   - La terra battuta marrone della foto della città era la vecchia foto, scattata prima della revisione, più le
+     toppe dove l'asfalto si rompeva in terra.
+   - Ora le vie maestre della città, una per asse attraverso il suo mezzo, sono in asfalto con la mezzeria gialla
+     tratteggiata. Le altre sono in asfalto consumato, senza segnaletica e senza terra.
+   - Anche le vie dei borghi sono in asfalto consumato.
+2. **La principale senza S.**
+   - Gli angoli si fondono in un rettilineo dove la via se ne scosta di 8 m al massimo (`road_jog_m`), restando
+     asciutta per tutta la larghezza, entro la pendenza e senza tagli o riporti oltre i 6 m.
+   - Dove il terreno sta più di 2,5 m sopra o sotto la carreggiata (`road_wall_m`), c'è un muro di sostegno in
+     cemento («muro di sostegno», `kit::road_walls`) con le stesse tessere da 32 m dei muri di sponda.
+   - Nuova vista `t12:tornante`: la curva più stretta della principale, almeno 100° su 15 m per lato.
+3. **La carreggiata libera.**
+   - La riga «oggetti sulla carreggiata» ora guarda ogni colonna della cella, da 0,25 m sopra il suo terreno, quindi
+     vede anche rovine e macerie basse.
+   - Il muro rotto di una rovina è al massimo di 7 m e finisce a 2 m dalle strade.
+   - I bordi bianchi della principale prendono la distanza dal punto più vicino di tutto l'asse, non da ogni tratto
+     da solo, quindi seguono l'arco senza zig-zag.
+   - Il mucchio di mattoni rossi della foto dell'incrocio (1040) è il muro dei predoni: un ostacolo messo apposta
+     sulla principale, che T11 esclude. Non è una rovina.
+4. **I borghi a croce** (`kit::village_cross`).
+   - Due vie si incrociano sulle fasce fra i lotti, nel punto con più lotti liberi lungo le due vie.
+   - La piazza sta sull'angolo di un lotto all'incrocio. Fino a 7 case stanno sui lotti lungo le vie, contro la
+     via, con la porta sulla via.
+   - Una via va dalla prima casa all'ultima, quindi con poche case il borgo è una fila.
+   - Il vecchio borgo di lotti singoli e il blocco di quattro con le case in cerchio non ci sono più. Fuori dai lotti
+     resta il borgo in cerchio.
+
+**Difetti trovati lungo la strada e corretti.**
+- **Muro dei predoni sul ponte.** Nella 1049 (deserto, città in collina) era finito di traverso sull'unico ponte,
+  dopo che lo spianamento aveva cambiato l'ordine delle estrazioni. Nessuno scafo arrivava all'uscita.
+  - Ora sta a 12 m da ogni ponte o guado e dalla loro rampa.
+  - Si posa dopo i ponti, che abbassano le rampe.
+  - È fatto di voxel fini dal terreno vero. I cubi da 1 m sul metro intero della cella restavano sospesi sopra
+    l'asfalto: erano i 384 voxel sospesi di prima.
+  - Un test sulla 1049 controlla tutto questo, e senza la correzione fallisce.
+- **Tralicci sui lotti dei borghi.** Un traliccio guardava solo la sua base di 6 m. Il braccio di un traliccio su un
+  lotto di borgo cadeva su una cella di una casa e non veniva disegnato, così il cavo restava appeso al nulla. Ora
+  il quadrato dei suoi bracci dev'essere libero.
+
+Le righe T11 cambiate rispetto al commit delle strade (50 semi):
+
+| Verifica | Strade | Correzioni |
+|---|---|---|
+| strade principali: svolte per km | 16,2 | 11,3 |
+| strade principali: quota di lunghezza a 0° o 90° | 0,31 | 0,28 |
+| archi sotto il raggio minimo, strade principali | 2,3 | 1,7 |
+| muri di sostegno delle strade principali (m) | (nuova) | 40,5 (mediana 20, max 344) |
+| oggetti sulla carreggiata, anche rovine e macerie | 0 (vecchia misura) | 0 |
+| voxel costruiti sospesi | 7,7 (max 384) | 0 |
+| metri del tronco sopra la sua pendenza | 0,14 | 0,22 |
+| metri delle altre strade sopra la loro | 1,6 | 2,1 |
+| edifici abitabili | 28,7 (mediana 17) | 31,5 (mediana 16) |
+| tempo di generazione (ms) | 256 | 299 |
+
+**Problemi noti.**
+- **La S dopo il ponte di s1** non è sparita. La principale esce dal ponte e 20 m più avanti passa un affluente a
+  guado. Ponte e guado sono punti fissi della via, e il tratto fra loro è troppo corto per bracci dritti e un arco.
+  Serve una regola nella ricerca: due attraversamenti della principale lontani almeno 40 m.
+- **Nessuna mappa del campione ha un vero tornante.** La vista `t12:tornante` mostra la curva più stretta, che su
+  s1 è quella S.
+- **I muri di sostegno** lungo una principale a 45° stanno su celle a scaletta e si leggono come pilastri vicini.
+- **Nel borgo a croce** una via con poche case fa un angolo a L con l'altra, invece di passarla.
+
 ## Dettaglio per seme (valori di partenza)
 
 | Seme | Mappa | Lato | Piedi | Scafo | Via m | Cop. via | Disg. | Strozz. m | Morto | Alti/vedono | Scafo nasc. | Accessi | Edifici | ms | Sospesi |

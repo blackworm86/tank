@@ -102,6 +102,13 @@ Dentro il tipo cambiano i dettagli. Una verifica controlla che, su 50 semi, esca
       che cambia con continuità: la curva è armoniosa, non tremolante.
 - **Borghi e città.** Le vie interne sono in asfalto e formano una griglia ortogonale di isolati da 24 o 48 m, cioè
   i lotti di T7. I lotti si affacciano sulle vie, e la strada principale attraversa il borgo come via maestra.
+  - **Mai terra battuta** (coordinatore, 6 dicembre 2026). In città le vie maestre, una per asse attraverso il mezzo
+    della città, sono in asfalto con la mezzeria gialla tratteggiata. Le altre vie sono in asfalto consumato, senza
+    segnaletica.
+  - **Un borgo ha almeno due vie che si incrociano** sulle fasce fra i lotti. La piazza (chiesa o pozzo) sta
+    sull'angolo dell'incrocio, e le case sono sui lotti lungo le vie, contro la via, con la porta sulla via.
+  - Una via si posa solo dalla prima casa all'ultima. Dove la collina lascia poche case, il borgo è una fila lungo
+    una via sola, mai un anello attorno al nulla.
 - **Percorso:** ogni strada è un percorso a costo (A*) che somma pendenza, curvatura, acqua e vegetazione. Oltre i
   limiti il costo è infinito (Galin 2010).
 - **Pendenze massime:** strada principale **8%**, secondarie **10%**, piste **15%** (*da provare*). I tratti sopra
@@ -109,6 +116,13 @@ Dentro il tipo cambiano i dettagli. Una verifica controlla che, su 50 semi, esca
 - **Pendii:**
   - La strada principale resta dritta e il terreno si adatta a lei: trincea e rilevato lungo l'asse, con le scarpate
     dritte e i muri di sostegno geometrici dove serve.
+    - Le scarpate sono piani a 0,67.
+    - Dove il terreno sta più di **2,5 m** sopra o sotto la carreggiata (`road_wall_m`) c'è un muro di sostegno in
+      cemento nel primo metro oltre il bordo: dalla strada al terreno in trincea, dal terreno alla strada più un
+      parapetto di 0,75 m sul rilevato.
+    - Gli angoli della principale si fondono in un solo rettilineo quando la via si scosta da lui di **8 m** al
+      massimo (`road_jog_m`), resta asciutta per tutta la larghezza, sta nella pendenza della classe e non taglia o
+      riporta più di 6 m. Così una S di svolte corte diventa un rettilineo, e un tornante resta.
   - Dove il pendio è troppo forte, la principale sale a tornanti: bracci dritti e paralleli, distanti almeno una
     larghezza e mezza più le scarpate, e curve strette ad arco. Il tornante è un'opera leggibile, non un'ansa.
   - Le secondarie e le piste salgono seguendo le curve di livello, entro la loro pendenza.
@@ -120,6 +134,10 @@ Dentro il tipo cambiano i dettagli. Una verifica controlla che, su 50 semi, esca
   spalla sfumata di 2-4 m. Mai colonna per colonna.
 - **Non cambia:** ponti e guadi sull'asse, con i rettilinei di P4; nessuna strada che finisce nel nulla; incroci
   lontani dalle teste dei ponti.
+- **La carreggiata è libera.** Nessuna rovina, maceria o muro rotto ci sta sopra.
+  - Il muro rotto di una rovina isolata è lungo al massimo 7 m e finisce prima di ogni strada.
+  - Il muro dei predoni è l'unico ostacolo messo apposta. Sta lontano almeno 12 m da ogni ponte o guado e dalla
+    loro rampa, dove c'è una spalla per girargli attorno.
 
 ## T5. Gli attraversamenti
 

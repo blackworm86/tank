@@ -479,3 +479,36 @@ fn a_city_on_hills_stands_on_level_districts_and_its_river_between_quays() {
     assert!(quay_edge > 20, "city cells at their level beside the river: {quay_edge}");
     assert!(land.buildings.len() >= 30, "a city on level ground keeps its blocks: {}", land.buildings.len());
 }
+
+#[test]
+fn the_raiders_wall_stands_on_dry_land_off_any_bridge() {
+    // Arrange: the 50-seed report's last sample, a desert city on hills whose raiders' wall once fell across the deck of
+    // its only bridge, so no hull reached the exit (T11, road revision)
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let cfg = cfg();
+    let content = rustline::content::data::load(&root.join("data")).expect("data/ loads").0;
+    let factions: Vec<String> = content.of_kind("faction").map(|(id, _)| id.clone()).collect();
+    let (seed, pick) = rustline::world::quality::sample(&cfg.map, &factions, 49);
+    // Act
+    let (_, land) = generate_map_with(&cfg, seed, &pick).expect("the map generates");
+    // Assert: no water within 8 cells of the wall's middle, and no bridge's deck under it
+    let w = land.first_wall.expect("a raiders' wall on the trunk");
+    let (l, n) = (&land.land, land.land.n as i32);
+    let wet = (-8..=8).any(|dz| {
+        (-8..=8).any(|dx| {
+            let (x, z) = (w.at[0] + dx, w.at[1] + dz);
+            x >= 0 && z >= 0 && x < n && z < n && {
+                let i = (x + n * z) as usize;
+                l.wt[i] >= 0.0 && l.wt[i] > l.hf[i]
+            }
+        })
+    });
+    assert!(!wet, "seed {seed}: the raiders' wall at {:?} stands by the water", w.at);
+    let p = [w.at[0] as f32 + 0.5, w.at[1] as f32 + 0.5];
+    for b in &land.bridges {
+        let ab = [b.b[0] - b.a[0], b.b[1] - b.a[1]];
+        let t = (((p[0] - b.a[0]) * ab[0] + (p[1] - b.a[1]) * ab[1]) / (ab[0] * ab[0] + ab[1] * ab[1]).max(1e-6)).clamp(0.0, 1.0);
+        let d = (p[0] - b.a[0] - ab[0] * t).hypot(p[1] - b.a[1] - ab[1] * t);
+        assert!(d > b.half_w + 1.0, "seed {seed}: the raiders' wall at {:?} stands on a bridge's deck", w.at);
+    }
+}
