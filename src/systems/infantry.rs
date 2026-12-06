@@ -525,6 +525,9 @@ pub struct Squad {
     /// Bumped by every order given to it ([`crate::systems::orders::clear`]): what remembers an order of the squad
     /// (the recon under way, the soldiers' sense) drops it when this moves on.
     pub orders_n: u32,
+    /// The mark its order leaves on the ground while it lasts (design/orders.md section 1; the orders' table's
+    /// `mark`), set by [`crate::systems::orders::give`] and wiped with the order.
+    pub mark: Option<OrderMark>,
 }
 
 impl Squad {
@@ -553,6 +556,7 @@ impl Squad {
             named: false,
             num: 0,
             orders_n: 0,
+            mark: None,
         }
     }
 }
@@ -564,6 +568,35 @@ pub fn number_new_squads(inf: Option<ResMut<Infantry>>) {
     if inf.squads.iter().any(|q| q.side == Side::Player && !q.ward && q.num == 0) {
         inf.number_squads();
     }
+}
+
+/// Whom an order's arrow points at.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum MarkTo {
+    /// A raider (squad, man).
+    Foe((usize, usize)),
+    /// A squad of ours.
+    Squad(usize),
+}
+
+/// The mark an order leaves on the ground while it lasts (the orders' table's `mark`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum OrderMark {
+    /// Where they go, metres.
+    Point(Vec2),
+    /// From the squad to whom the order is about.
+    Arrow(MarkTo),
+    /// The fan they hold: its apex, bearing, width (radians) and depth (metres).
+    Sector {
+        /// The apex, where they go.
+        at: Vec2,
+        /// The bearing (0 along +z, as the dragged arrow).
+        face: f32,
+        /// The width, radians.
+        arc: f32,
+        /// The depth, metres.
+        depth: f32,
+    },
 }
 
 /// The infantry on the map: the squads, the grid they walk on, the squad the player has selected.

@@ -19,6 +19,9 @@
 #             with a squad picked, it goes to the squads picked (design/orders.md section 5): G follow the tank, Z hold
 #             here, R ambush here, C into cover here, B get on or off (the tank's bay, else the squad's transport)
 #   arc_deg   a sector order's width, degrees; depth_m its depth, metres (both 0 for an order with no sector)
+#   mark      the mark on the ground while the order lasts: "point" (where they go), "arrow" (from the squad to whom
+#             it is about, while that lasts), "sector" (the fan from where they go), "none"
+#   icon      the cursor's icon before the click: "arrow", "cross", "house", "chevron", "wheel", "square", "fan", "eye"
 
 # --- the ground ----------------------------------------------------------------------------------------------------
 
@@ -35,6 +38,8 @@ vehicles = true
 key = "C"
 arc_deg = 0.0
 depth_m = 0.0
+mark = "point"
+icon = "arrow"
 
 [[order]]
 id = "move_watch"
@@ -49,6 +54,8 @@ vehicles = true
 key = ""
 arc_deg = 90.0
 depth_m = 60.0
+mark = "sector"
+icon = "fan"
 
 [[order]]
 id = "move_quiet"
@@ -63,6 +70,8 @@ vehicles = false
 key = ""
 arc_deg = 0.0
 depth_m = 0.0
+mark = "point"
+icon = "arrow"
 
 [[order]]
 id = "assault"
@@ -77,6 +86,8 @@ vehicles = false
 key = ""
 arc_deg = 0.0
 depth_m = 0.0
+mark = "point"
+icon = "cross"
 
 [[order]]
 id = "ambush"
@@ -91,6 +102,8 @@ vehicles = false
 key = "R"
 arc_deg = 0.0
 depth_m = 0.0
+mark = "point"
+icon = "eye"
 
 [[order]]
 id = "supp_area"
@@ -105,6 +118,8 @@ vehicles = false
 key = ""
 arc_deg = 45.0
 depth_m = 80.0
+mark = "sector"
+icon = "fan"
 
 [[order]]
 id = "escort"
@@ -119,6 +134,8 @@ vehicles = false
 key = ""
 arc_deg = 0.0
 depth_m = 0.0
+mark = "arrow"
+icon = "chevron"
 
 # --- a stop on the path, with Shift (the menu of a path's stop) ----------------------------------------------------
 
@@ -135,6 +152,8 @@ vehicles = false
 key = ""
 arc_deg = 0.0
 depth_m = 0.0
+mark = "none"
+icon = "arrow"
 
 [[order]]
 id = "stop_quiet"
@@ -149,6 +168,8 @@ vehicles = false
 key = ""
 arc_deg = 0.0
 depth_m = 0.0
+mark = "none"
+icon = "arrow"
 
 [[order]]
 id = "stop_cover"
@@ -163,6 +184,8 @@ vehicles = false
 key = ""
 arc_deg = 0.0
 depth_m = 0.0
+mark = "none"
+icon = "arrow"
 
 [[order]]
 id = "stop_assault"
@@ -177,6 +200,8 @@ vehicles = false
 key = ""
 arc_deg = 0.0
 depth_m = 0.0
+mark = "none"
+icon = "cross"
 
 # --- an enemy ------------------------------------------------------------------------------------------------------
 
@@ -193,6 +218,8 @@ vehicles = true
 key = ""
 arc_deg = 0.0
 depth_m = 0.0
+mark = "arrow"
+icon = "cross"
 
 [[order]]
 id = "suppress"
@@ -207,6 +234,8 @@ vehicles = false
 key = ""
 arc_deg = 0.0
 depth_m = 0.0
+mark = "arrow"
+icon = "cross"
 
 # --- a building ----------------------------------------------------------------------------------------------------
 
@@ -223,6 +252,8 @@ vehicles = false
 key = ""
 arc_deg = 0.0
 depth_m = 0.0
+mark = "point"
+icon = "house"
 
 [[order]]
 id = "enter_watch"
@@ -237,6 +268,8 @@ vehicles = false
 key = ""
 arc_deg = 90.0
 depth_m = 60.0
+mark = "sector"
+icon = "house"
 
 [[order]]
 id = "storm"
@@ -251,6 +284,8 @@ vehicles = false
 key = ""
 arc_deg = 0.0
 depth_m = 0.0
+mark = "point"
+icon = "house"
 
 [[order]]
 id = "leave"
@@ -265,6 +300,8 @@ vehicles = false
 key = ""
 arc_deg = 0.0
 depth_m = 0.0
+mark = "none"
+icon = "house"
 
 [[order]]
 id = "leave_and_off"
@@ -279,6 +316,8 @@ vehicles = false
 key = ""
 arc_deg = 0.0
 depth_m = 0.0
+mark = "none"
+icon = "wheel"
 
 # --- the command tank ----------------------------------------------------------------------------------------------
 
@@ -295,6 +334,8 @@ vehicles = true
 key = "G"
 arc_deg = 0.0
 depth_m = 0.0
+mark = "none"
+icon = "chevron"
 
 [[order]]
 id = "board"
@@ -309,6 +350,8 @@ vehicles = false
 key = "B"
 arc_deg = 0.0
 depth_m = 0.0
+mark = "none"
+icon = "wheel"
 
 [[order]]
 id = "out_of_tank"
@@ -323,6 +366,8 @@ vehicles = false
 key = ""
 arc_deg = 0.0
 depth_m = 0.0
+mark = "none"
+icon = "wheel"
 
 [[order]]
 id = "retreat"
@@ -337,6 +382,8 @@ vehicles = false
 key = ""
 arc_deg = 0.0
 depth_m = 0.0
+mark = "none"
+icon = "chevron"
 
 # --- a transport ---------------------------------------------------------------------------------------------------
 
@@ -353,6 +400,8 @@ vehicles = false
 key = ""
 arc_deg = 0.0
 depth_m = 0.0
+mark = "none"
+icon = "wheel"
 
 [[order]]
 id = "get_off"
@@ -367,6 +416,8 @@ vehicles = false
 key = ""
 arc_deg = 0.0
 depth_m = 0.0
+mark = "none"
+icon = "wheel"
 
 # --- a post round the tank -----------------------------------------------------------------------------------------
 
@@ -383,6 +434,8 @@ vehicles = false
 key = ""
 arc_deg = 0.0
 depth_m = 0.0
+mark = "none"
+icon = "chevron"
 
 # --- no target: the squad where it stands --------------------------------------------------------------------------
 
@@ -399,3 +452,5 @@ vehicles = true
 key = "Z"
 arc_deg = 0.0
 depth_m = 0.0
+mark = "none"
+icon = "square"

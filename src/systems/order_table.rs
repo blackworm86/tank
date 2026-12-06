@@ -55,6 +55,42 @@ pub enum Gesture {
     Queue,
 }
 
+/// The mark an order leaves on the ground while it lasts (design/orders.md section 1).
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum MarkKind {
+    /// Where they go.
+    Point,
+    /// From the squad to whom the order is about, while that lasts.
+    Arrow,
+    /// The fan from where they go along the dragged bearing.
+    Sector,
+    /// None.
+    None,
+}
+
+/// The cursor's icon before the click.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Icon {
+    /// Going somewhere.
+    Arrow,
+    /// Firing at someone.
+    Cross,
+    /// A building.
+    House,
+    /// Along with someone.
+    Chevron,
+    /// A vehicle.
+    Wheel,
+    /// Staying.
+    Square,
+    /// A sector.
+    Fan,
+    /// Lying in wait.
+    Eye,
+}
+
 /// What is under the cursor.
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -107,6 +143,10 @@ pub struct OrderRow {
     pub arc_deg: f32,
     /// A sector order's depth, metres (0: no sector).
     pub depth_m: f32,
+    /// The mark it leaves on the ground while it lasts.
+    pub mark: MarkKind,
+    /// The cursor's icon before the click.
+    pub icon: Icon,
 }
 
 impl OrderRow {
@@ -182,6 +222,9 @@ impl OrderTable {
             if sector && !(r.arc_deg > 0.0 && r.arc_deg <= 360.0 && r.depth_m > 0.0 && r.depth_m.is_finite()) {
                 return Err(at(format!("sector {} degrees, {} m: both above 0, at most 360 degrees", r.arc_deg, r.depth_m)));
             }
+            if r.mark == MarkKind::Sector && !sector {
+                return Err(at("a sector mark needs a sector's width and depth".into()));
+            }
             if !r.key.is_empty() {
                 let letter = r.key.len() == 1 && r.key.chars().all(|c| c.is_ascii_uppercase());
                 if !letter {
@@ -240,7 +283,7 @@ mod tests {
 
     #[test]
     fn a_row_the_game_does_not_know_or_a_missing_one_is_refused() {
-        let extra = format!("{SHIPPED}\n[[order]]\nid = \"fly\"\nname = \"Vola\"\nshort = \"Vola\"\ndesc = \"\"\ncolor = \"#ffffff\"\ngesture = \"click\"\ntargets = [\"ground\"]\nroles = [\"all\"]\nvehicles = false\nkey = \"\"\narc_deg = 0.0\ndepth_m = 0.0\n");
+        let extra = format!("{SHIPPED}\n[[order]]\nid = \"fly\"\nname = \"Vola\"\nshort = \"Vola\"\ndesc = \"\"\ncolor = \"#ffffff\"\ngesture = \"click\"\ntargets = [\"ground\"]\nroles = [\"all\"]\nvehicles = false\nkey = \"\"\narc_deg = 0.0\ndepth_m = 0.0\nmark = \"none\"\nicon = \"square\"\n");
         assert!(OrderTable::parse(&extra, &[]).unwrap_err().contains("fly"));
         let cut = SHIPPED.replace("id = \"hold\"", "id = \"attack\"");
         assert!(OrderTable::parse(&cut, &[]).is_err());

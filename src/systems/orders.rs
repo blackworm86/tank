@@ -15,7 +15,8 @@ use super::{
     combat::{Battle, Rules, sees},
     formation::{self, Formation, TankAt, TankFormation},
     garrison::{self, Buildings},
-    infantry::{Infantry, InfantryCfg, OrderKind, RoleDef, Side, Squad},
+    infantry::{Infantry, InfantryCfg, MarkTo, OrderKind, OrderMark, RoleDef, Side, Squad},
+    order_table::{MarkKind, OrderRow},
     tank::Tank,
     transport,
 };
@@ -344,11 +345,34 @@ pub fn retreat_spot(inf: &Infantry, s: usize, cfg: &InfantryCfg, tank: (Vec2, f3
 /// soldiers' sense, crate::systems::tactics) drops it. "Seguimi" is the caller's (formation::set_follow).
 pub fn clear(inf: &mut Infantry, s: usize) {
     let Some(q) = inf.squads.get_mut(s) else { return };
-    (q.task, q.sector, q.order, q.quiet_leg, q.tick, q.bounding) = (Task::Free, None, None, false, 0.0, false);
+    (q.task, q.sector, q.order, q.quiet_leg, q.tick, q.bounding, q.mark) = (Task::Free, None, None, false, 0.0, false, None);
     q.stops.clear();
     q.orders_n = q.orders_n.wrapping_add(1);
     for m in q.soldiers.iter_mut().filter(|m| m.alive()) {
         m.drop_way();
+    }
+}
+
+/// The mark order `cmd` leaves on the ground, as its row `row` says (design/orders.md section 1): its point, the arrow
+/// to whom it is about, or its sector of the row's width and depth; `centre` is the building's centre for an order on
+/// one. None for an order that leaves none.
+pub fn mark_of(cmd: Command, row: &OrderRow, centre: Option<Vec2>) -> Option<OrderMark> {
+    let (at, face) = match cmd {
+        Command::Ground { at, face, .. } | Command::Ambush { at, face } => (Some(at), face),
+        Command::SuppArea { at, face, .. } => (Some(at), Some(face)),
+        Command::Garrison(_, face) => (centre, face),
+        Command::Storm(_) => (centre, None),
+        _ => (None, None),
+    };
+    match (row.mark, cmd) {
+        (MarkKind::Point, _) => at.map(OrderMark::Point),
+        (MarkKind::Sector, _) => match (at, face) {
+            (Some(at), Some(face)) => Some(OrderMark::Sector { at, face, arc: row.arc_deg.to_radians(), depth: row.depth_m }),
+            (at, _) => at.map(OrderMark::Point),
+        },
+        (MarkKind::Arrow, Command::Attack(foe) | Command::Suppress(foe)) => Some(OrderMark::Arrow(MarkTo::Foe(foe))),
+        (MarkKind::Arrow, Command::Escort(o)) => Some(OrderMark::Arrow(MarkTo::Squad(o))),
+        _ => None,
     }
 }
 
@@ -395,11 +419,18 @@ pub fn give(inf: &mut Infantry, s: usize, cmd: Command, r: &Rules, f: &mut Field
         // going in or storming wipes the old order first, as every order does
         formation::set_follow(inf, s, false);
         clear(inf, s);
+        let centre = match cmd {
+            Command::Garrison(b, _) | Command::Storm(b) => bl.list.get(b).map(garrison::Bld::centre),
+            _ => None,
+        };
         let line = match cmd {
             Command::Garrison(b, face) => garrison::order_garrison_facing(inf, bl, map, cfg, s, b, face),
             Command::Storm(b) => garrison::order_storm(inf, bl, cfg, s, b, f.now),
             _ => None,
         };
+        if line.is_some() {
+            inf.squads[s].mark = mark_of(cmd, r.inf.orders.row(cmd.id()), centre);
+        }
         return said(f, line);
     }
     let none = transport::Transports::default();
@@ -423,6 +454,10 @@ pub fn give(inf: &mut Infantry, s: usize, cmd: Command, r: &Rules, f: &mut Field
     }
     let held = inf.squads[s].soldiers.iter().find_map(|m| m.held.filter(|_| m.alive()).map(|h| h.b));
     let line = squad_order(inf, s, cmd, r, f.tank);
+    // its mark on the ground while it lasts (a stop on the path keeps the order's own)
+    if line.is_some() && !matches!(cmd, Command::Ground { append: true, .. }) {
+        inf.squads[s].mark = mark_of(cmd, r.inf.orders.row(cmd.id()), None);
+    }
     // "Fermi qui" inside a building: they hold it still.
     if let (Command::Hold, Some(b)) = (cmd, held) {
         inf.squads[s].task = Task::Garrisoned { b, focus: None };
@@ -528,6 +563,10 @@ pub fn upkeep(inf: &mut Infantry, r: &Rules, dt: f32) -> Vec<(String, String)> {
     let mut lines = Vec::new();
     for s in 0..inf.squads.len() {
         let q = &mut inf.squads[s];
+        // an arrow lasts as long as what it is about: the attack, the suppression, the escort
+        if matches!(q.mark, Some(OrderMark::Arrow(_))) && !matches!(q.task, Task::Attack { .. } | Task::Suppress { .. } | Task::Escort { .. }) {
+            q.mark = None;
+        }
         // On "Seguimi" the posts look after it (formation.rs); boarding the tank or a transport, or in the tank,
         // transport.rs.
         if q.side != Side::Player || q.ward || q.follows || !q.soldiers.iter().any(|m| m.alive()) || matches!(q.task, Task::Board { .. } | Task::Inside | Task::Ride { done: false, .. } | Task::Garrison { .. } | Task::Garrisoned { .. } | Task::Storm { .. }) {

@@ -93,6 +93,9 @@ pub struct CommandView {
     pub arrow: Option<(Vec2, Vec2)>,
     /// The marker is a plan's, laid with V held: grey (js `mark` keeps its grey, iteration 184).
     pub plan: bool,
+    /// The order a right click would give where the pointer is, shown by the cursor before the click (design/orders.md
+    /// section 1): set each frame while orders are given with a squad picked.
+    pub aim: Option<Command>,
 }
 
 /// The squad run's orders shot: the camera this many times farther than `cam_dist_m`.
@@ -283,6 +286,23 @@ pub fn under(inf: &Infantry, at: Vec2, tank: Option<Vec2>, c: &CommandCfg, tank_
         .filter(|s| !picked.contains(s))
         .find(|&s| inf.squads[s].soldiers.iter().any(|m| m.alive() && m.pos.distance(at) <= c.select_m))
         .map_or(Under::Ground, Under::Friend)
+}
+
+/// What lies under point `p` for the squads `picked`: [`under`] (a raider, a post, the tank, a man of ours), then one of
+/// our transports (js `rideAt`), then a building standing (js `buildingAt`).
+#[allow(clippy::too_many_arguments)]
+pub fn what_under(cfg: &GameConfig, inf: &Infantry, p: Vec2, tank: Option<&Tank>, tr: &Transports, bl: Option<&Buildings>, form: Formation, picked: &[usize]) -> Under {
+    let spots = post_spots(cfg, form, inf, tank);
+    let mut what = under(inf, p, tank.map(|t| t.pos), &cfg.command, cfg.tank.half_length_m, picked, (&spots, form));
+    if matches!(what, Under::Friend(_) | Under::Ground)
+        && let Some(t) = tr.at_point(p, cfg.infantry.ride.pick_m)
+    {
+        what = Under::Transport(t.d.id);
+    }
+    if let Some(bl) = bl {
+        what = on_building(inf, bl, &cfg.infantry.garrison, what, p, picked);
+    }
+    what
 }
 
 /// What the orders' table (config/orders.toml) calls what is under the cursor.
@@ -569,6 +589,7 @@ pub fn squad_input(
     if enc.is_some_and(|e| e.open.is_some()) {
         return;
     }
+    view.aim = None;
     // The order menu has the mouse and the keys while open, and until the buttons that worked it are up.
     if menu.busy() {
         if menu.swallow && !buttons.pressed(MouseButton::Left) && !buttons.pressed(MouseButton::Right) {
@@ -702,6 +723,14 @@ pub fn squad_input(
         view.arrow = None;
         return;
     };
+    // what a right click would give here, for the cursor (aids.rs `draw_order_aids`): at the point held, or the pointer's
+    {
+        let pt = menu.hold.map_or(at, |(_, p)| p);
+        let face = view.arrow.map(|(a, b)| (b - a).x.atan2((b - a).y));
+        let picked = inf.picked();
+        let what = what_under(&cfg, &inf, pt, tanks.single().ok(), tr, bl.as_deref(), form.form, &picked);
+        view.aim = primary(&cfg.infantry.orders, &inf, what, pt, face, &picked);
+    }
     // The order gesture (js play.js): the right button down on a point; dragged past `drag_m`, a bearing; held still
     // `menu_hold_s`, the menu for what is there; let go, the obvious order (with Shift, the menu of a path's stop).
     if buttons.just_pressed(MouseButton::Right) {
@@ -714,19 +743,7 @@ pub fn squad_input(
     }
     let face = view.arrow.map(|(a, b)| (b - a).x.atan2((b - a).y));
     let picked = inf.picked();
-    let tank_r = cfg.tank.half_length_m;
-    let spots = post_spots(&cfg, form.form, &inf, tanks.single().ok());
-    let mut what = under(&inf, p, tank_pos, &cfg.command, tank_r, &picked, (&spots, form.form));
-    // one of our transports under the point (js `rideAt`)
-    if matches!(what, Under::Friend(_) | Under::Ground)
-        && let Some(t) = tr.at_point(p, cfg.infantry.ride.pick_m)
-    {
-        what = Under::Transport(t.d.id);
-    }
-    // a building standing under the point (js `buildingAt`)
-    if let Some(bl) = bl.as_deref() {
-        what = on_building(&inf, bl, &cfg.infantry.garrison, what, p, &picked);
-    }
+    let what = what_under(&cfg, &inf, p, tanks.single().ok(), tr, bl.as_deref(), form.form, &picked);
     let held = buttons.pressed(MouseButton::Right);
     let ground = Vec3::new(p.x, mouse.y, p.y);
     if held && face.is_none() && real.elapsed_secs() - t0 >= cfg.command.menu_hold_s {
@@ -905,6 +922,15 @@ pub fn draw_squad_gizmos(
         }
         // the sector it holds is painted from its men's eyes (aids.rs `paint_sights`)
     }
+    // Each order's mark on the ground while it lasts (design/orders.md section 1, the table's `mark`), in its squad's
+    // colour: a point, an arrow to whom it is about, or the sector's fan; the picked squads' brighter.
+    for s in inf.ours() {
+        let q = &inf.squads[s];
+        let (Some(mark), Some(c)) = (q.mark, centre_of(q)) else { continue };
+        let k = if q.picked { 0.95 } else { 0.55 };
+        let col = super::hud::sq_color(inf.number(s) - 1).with_alpha(k);
+        draw_mark(&mut gizmos, &inf, mark, c, col, &at3);
+    }
     // Phase 6, slice 3 (js hud.js drawEscortPosts): while orders are given every post of the tank's formation shows, an
     // empty one grey, each squad on a post in its colour, a second one further out.
     if let (true, Some(form), Ok(t)) = (super::aids::orders_on(&vt), form.as_deref(), tanks.single()) {
@@ -949,6 +975,49 @@ pub fn draw_squad_gizmos(
         *t += dt;
         if *t > cfg.command.status_s {
             view.status = None;
+        }
+    }
+}
+
+/// Where squad `q`'s living men are, on average.
+fn centre_of(q: &crate::systems::infantry::Squad) -> Option<Vec2> {
+    let men: Vec<Vec2> = q.soldiers.iter().filter(|m| m.alive()).map(|m| m.pos).collect();
+    (!men.is_empty()).then(|| men.iter().copied().sum::<Vec2>() / men.len() as f32)
+}
+
+/// Sector fans are drawn with this many segments along their arc.
+const FAN_SEGS: usize = 16;
+
+/// An order's mark (design/orders.md section 1) for a squad standing at `from`, in `col`; `at3` lifts a point of the
+/// ground to where the marks are drawn.
+fn draw_mark(gizmos: &mut Gizmos, inf: &Infantry, mark: crate::systems::infantry::OrderMark, from: Vec2, col: Color, at3: &impl Fn(Vec2) -> Vec3) {
+    use crate::systems::infantry::{MarkTo, OrderMark};
+    let flat = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
+    match mark {
+        OrderMark::Point(p) => {
+            gizmos.circle(Isometry3d::new(at3(p), flat), 1.0, col);
+            gizmos.circle(Isometry3d::new(at3(p), flat), 0.45, col);
+            gizmos.line(at3(from), at3(p), col.with_alpha(col.alpha() * 0.35));
+        }
+        OrderMark::Arrow(to) => {
+            let to = match to {
+                MarkTo::Foe((s, i)) => inf.squads.get(s).and_then(|q| q.soldiers.get(i)).filter(|m| m.alive()).map(|m| m.pos),
+                MarkTo::Squad(o) => inf.squads.get(o).and_then(centre_of),
+            };
+            if let Some(to) = to {
+                gizmos.arrow(at3(from), at3(to), col);
+            }
+        }
+        OrderMark::Sector { at, face, arc, depth } => {
+            let dir = |a: f32| Vec2::new(a.sin(), a.cos());
+            let (a0, a1) = (face - arc / 2.0, face + arc / 2.0);
+            gizmos.line(at3(at), at3(at + dir(a0) * depth), col);
+            gizmos.line(at3(at), at3(at + dir(a1) * depth), col);
+            for ring in [depth, depth * 0.5] {
+                let pts: Vec<Vec3> = (0..=FAN_SEGS).map(|i| at3(at + dir(a0 + arc * i as f32 / FAN_SEGS as f32) * ring)).collect();
+                gizmos.linestrip(pts, if ring < depth { col.with_alpha(col.alpha() * 0.5) } else { col });
+            }
+            gizmos.circle(Isometry3d::new(at3(at), flat), 0.6, col);
         }
     }
 }

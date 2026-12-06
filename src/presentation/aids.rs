@@ -234,7 +234,7 @@ impl Plugin for AidsPlugin {
             .add_systems(Update, go_key.after(super::squad_view::squad_input).run_if(resource_exists::<Infantry>))
             .add_systems(
                 Update,
-                (draw_order_aids, draw_cover_shields, draw_radio_aids).chain().after(super::paint::begin_paint).before(super::paint::flush_paint),
+                (draw_order_aids, draw_order_cursor, draw_cover_shields, draw_radio_aids).chain().after(super::paint::begin_paint).before(super::paint::flush_paint),
             )
             .add_systems(Update, (draw_plans, draw_radio_rings, grow_figures))
             .add_systems(Update, paint_sights.run_if(resource_exists::<Infantry>))
@@ -1147,6 +1147,92 @@ fn threat_from(inf: &Infantry, at: Vec2, r: f32) -> Option<Vec2> {
 /// with each spot's cover, the cover map round the point while the button is held, the badge of the point's own cover
 /// before it.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
+/// The cursor shows the order a right click would give before the click (design/orders.md section 1): its icon and
+/// short name from the orders' table, by the pointer (with the pointer off the window, the automatic runs, by the
+/// point on the ground).
+#[allow(clippy::too_many_arguments)]
+pub fn draw_order_cursor(
+    cfg: Res<GameConfig>,
+    vt: Res<Time<Virtual>>,
+    screen: Option<Res<Screen>>,
+    map: Option<Res<VoxelMap>>,
+    controls: Res<PlayerControls>,
+    (radio, view, menu): (Res<RadioHold>, Res<CommandView>, Res<super::ordermenu::OrderMenu>),
+    cards: Res<super::cards::Cards>,
+    cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
+    mut paint: ResMut<Paint>,
+) {
+    let Some(cmd) = view.aim else { return };
+    if !orders_on(&vt) || screen.is_some_and(|s| *s != Screen::Play) || menu.open.is_some() || cards.drag.is_some() || cards.boxsel.is_some() {
+        return;
+    }
+    let p = &mut *paint;
+    if menu.hold.is_none() && p.cards.iter().any(|r| r.contains(p.mouse)) {
+        return;
+    }
+    let off = p.mouse.x < 0.0 || p.mouse.y < 0.0 || p.mouse.x > p.w || p.mouse.y > p.h;
+    let (mx, my) = if off {
+        let mouse = if radio.on { radio.mouse } else { controls.mouse };
+        let (Some(m), Some(map), Some((cam, gt))) = (mouse, map, cams.iter().next()) else { return };
+        let q = m.xz();
+        let Some(g) = super::interface::to_screen(cam, gt, Vec3::new(q.x, crate::systems::infantry::ground_y(&map, q), q.y), p.scale) else { return };
+        (g.x, g.y)
+    } else {
+        (p.mouse.x, p.mouse.y)
+    };
+    let row = cfg.infantry.orders.row(cmd.id());
+    let col = hex(&row.color);
+    let w = Paint::measure(&row.short, 13.0, true) * 1.1 + 40.0;
+    let (x, y) = (mx + 16.0, my + 8.0);
+    p.rrect(x, y, w, 24.0, 5.0, Some(rgba(12, 10, 8, 0.88)), Some(col));
+    order_icon(p, row.icon, x + 13.0, y + 12.0, col);
+    p.text_b(row.short.clone(), x + 28.0, y + 12.0, 13.0, col, Align::Left);
+}
+
+/// A table order's icon (config/orders.toml `icon`), 14 px, centred on (`x`, `y`).
+pub fn order_icon(p: &mut Paint, icon: crate::systems::order_table::Icon, x: f32, y: f32, col: Color) {
+    use crate::systems::order_table::Icon;
+    let lw = 2.0;
+    match icon {
+        Icon::Arrow => {
+            p.line(x - 6.0, y + 5.0, x + 5.0, y - 5.0, col, lw);
+            p.triangle(Vec2::new(x + 7.0, y - 7.0), Vec2::new(x + 0.5, y - 5.5), Vec2::new(x + 5.5, y - 0.5), col);
+        }
+        Icon::Cross => {
+            p.circle(x, y, 5.5, None, Some((col, lw)));
+            p.line(x - 8.0, y, x + 8.0, y, col, lw);
+            p.line(x, y - 8.0, x, y + 8.0, col, lw);
+        }
+        Icon::House => {
+            p.triangle(Vec2::new(x - 7.0, y - 1.0), Vec2::new(x, y - 7.0), Vec2::new(x + 7.0, y - 1.0), col);
+            p.rrect(x - 5.0, y - 1.0, 10.0, 7.0, 0.0, None, Some(col));
+        }
+        Icon::Chevron => {
+            for dy in [-3.0, 3.0] {
+                p.line(x - 6.0, y + dy + 3.0, x, y + dy - 3.0, col, lw);
+                p.line(x, y + dy - 3.0, x + 6.0, y + dy + 3.0, col, lw);
+            }
+        }
+        Icon::Wheel => {
+            p.circle(x, y, 6.0, None, Some((col, lw)));
+            p.circle(x, y, 2.0, Some(col), None);
+        }
+        Icon::Square => p.rrect(x - 5.0, y - 5.0, 10.0, 10.0, 1.0, Some(col), None),
+        Icon::Fan => {
+            p.line(x - 6.0, y + 6.0, x - 1.0, y - 7.0, col, lw);
+            p.line(x - 6.0, y + 6.0, x + 7.0, y + 1.0, col, lw);
+            p.line(x - 1.0, y - 7.0, x + 7.0, y + 1.0, col, lw);
+        }
+        Icon::Eye => {
+            p.line(x - 7.0, y, x, y - 4.0, col, lw);
+            p.line(x, y - 4.0, x + 7.0, y, col, lw);
+            p.line(x - 7.0, y, x, y + 4.0, col, lw);
+            p.line(x, y + 4.0, x + 7.0, y, col, lw);
+            p.circle(x, y, 1.8, Some(col), None);
+        }
+    }
+}
+
 pub fn draw_order_aids(
     cfg: Res<GameConfig>,
     vt: Res<Time<Virtual>>,
