@@ -2,7 +2,7 @@
 //! `exploreUpdate`, `explored`, `sightOf` at commit 35266ce).
 //!
 //! Every `every_s` (0.2 s, js/systems/unitstep.js) rays go out from the eyes of the tank and of each of our men inside
-//! the radio ring; a 2 m cell is seen while no ground on the way rises over the line to it. What is seen eases into
+//! the radio ring; a 1 m cell is seen while no ground on the way rises over the line to it. What is seen eases into
 //! [`Fog::vis`]; a cell seen once is explored for good ([`Fog::exp`]), and a pocket with 6 of its 8 neighbours
 //! explored counts as explored (iteration 154). A raider is drawn only while an eye sees him.
 //!
@@ -58,7 +58,7 @@ pub struct Eye {
 /// ```
 #[derive(Resource, Clone, Debug)]
 pub struct Fog {
-    /// Cells a side (2 m each).
+    /// Cells a side ([`CELL_M`] each).
     pub g: usize,
     /// The map's side, metres.
     pub side_m: f32,
@@ -88,14 +88,18 @@ pub struct Fog {
     pub smokes: Vec<(Vec2, f32)>,
 }
 
-/// The fog's cell, metres.
-pub const CELL_M: f32 = 2.0;
+/// The fog's cell, metres: one column of the world's 1 m grid, so the edge of what is seen steps as the voxels do
+/// (design/fog-of-war.md; the JS had 2 m).
+pub const CELL_M: f32 = 1.0;
+/// The arc between two of an eye's rays at the end of its reach, metres: under a cell, so no cell at the edge is
+/// missed between two rays (the JS's 1.3 m went with its 2 m cells).
+const RAY_ARC_M: f32 = 0.8;
 
 impl Fog {
     /// A fog over a map `side_m` metres a side, all unexplored.
     pub fn new(side_m: f32) -> Self {
         let n = side_m.ceil().max(1.0) as usize;
-        let g = n.div_ceil(2);
+        let g = (n as f32 / CELL_M).ceil() as usize;
         Self {
             g,
             side_m,
@@ -141,7 +145,7 @@ impl Fog {
         if on {
             for f in eyes {
                 let r = f.r.round().max(1.0) as i32;
-                let nr = (std::f32::consts::TAU * r as f32 / 1.3).ceil() as usize;
+                let nr = (std::f32::consts::TAU * r as f32 / RAY_ARC_M).ceil() as usize;
                 let c = self.cell(f.pos);
                 self.vis_t[c] = 1;
                 for a in 0..nr {
@@ -154,7 +158,8 @@ impl Fog {
                         let Some(h) = self.h(ix, iz) else { break };
                         let ang = (h - f.y) / s as f32;
                         if ang >= max_a - 0.05 {
-                            self.vis_t[(ix as usize >> 1) + g * (iz as usize >> 1)] = 1;
+                            let c = self.cell(Vec2::new(ix as f32 + 0.5, iz as f32 + 0.5));
+                            self.vis_t[c] = 1;
                         }
                         max_a = max_a.max(ang);
                     }

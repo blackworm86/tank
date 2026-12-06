@@ -8,7 +8,10 @@
 // voxels (a hemisphere and a sun, with a shadow ray here) and shaded per face as js/view.js buildChunkGeo bakes its
 // vertex colours (visual parity V1); what is built weathers as js/structs.js structWeatherShader weathers it (visual
 // parity V5, rules A4/A7: plaster flaking, rust, grey wood, streaks, dust, dirt at the foot, from where the point is and
-// what it is made of); under water the bottom shows through; fog by distance. Colour and depth are written, so Bevy
+// what it is made of); under water the bottom shows through; fog by distance; then the fog of war from a texture of
+// one texel a 1 m cell, read nearest (design/fog-of-war.md): never seen solid black, what is built there not even
+// met by the ray (no black silhouette over land behind it), memory desaturated, darker and cold, a light line one
+// voxel wide on the seen side of the edge with memory when `fog_edge` asks for it. Colour and depth are written, so Bevy
 // meshes in the same pass hide the voxels and are hidden by them. The weathering costs about 110 hashes a pixel of
 // something built, once per hit (not per step of the ray).
 // Pipeline: Bevy 0.20 forward, main opaque pass; Vulkan or DX12. WESL: the view, the lights and the directional shadow
@@ -49,12 +52,16 @@ struct VoxelParams {
     dust: vec4<f32>,        // the dust on what faces up, linear (rgb)
     soot: vec4<f32>,        // A4: how black a wall over scorched ground goes (x), the scorch texel in metres (y);
                             // snow on what is built (z, 1 in the lands that have it)
+    war: vec4<f32>,         // the fog of war (fog_view.rs FogParams): cell metres (x), memory dim (y), memory
+                            // desaturation (z), how black the never seen (w)
+    war_tint: vec4<f32>,    // memory tint (rgb), the edge line's lightening (w, 0: none)
 };
 @group(3) @binding(0) var grid: texture_3d<u32>;   // one encoded cell a texel: tag in the top 2 bits
 @group(3) @binding(1) var atlas: texture_3d<u32>;  // bricks: material (r), damage (g)
 @group(3) @binding(2) var<uniform> p: VoxelParams;
 @group(3) @binding(3) var foot: texture_2d<f32>;   // where the foot of what is built stands, metres (V5)
 @group(3) @binding(4) var scorch: texture_2d<f32>; // how burnt the ground is, 0..1 (A4, js/world.js world.scorch)
+@group(3) @binding(5) var war: texture_2d<f32>;    // the fog of war by 1 m cell: never 0, memory one half, seen 1
 
 struct FragIn {
     @builtin(position) frag_coord: vec4<f32>,
@@ -113,6 +120,9 @@ const SIDE_BUILT_BASE: f32 = 0.8;
 const COLUMN_M: f32 = 1.0;
 // Distance given to a ray that leaves the world under the water: the bottom is out of sight.
 const NO_BOTTOM: f32 = 1.0e4;
+// The fog of war texture's values (fog_view.rs TEXEL): under the first never seen, under the second memory.
+const WAR_NEVER_BELOW: f32 = 0.25;
+const WAR_MEMORY_BELOW: f32 = 0.75;
 
 struct Hit {
     hit: bool,
@@ -203,7 +213,7 @@ fn march_brick(ro: vec3<f32>, rd: vec3<f32>, inv: vec3<f32>, t_in: f32, cell: ve
     var axis = axis_in;
     for (var k = 0; k < BRICK_STEPS; k++) {
         let texel = textureLoad(atlas, slot + (vox - lo), 0);
-        if (texel.r != 0u && texel.r != skip) {
+        if (texel.r != 0u && texel.r != skip && !war_hidden(texel.r, vox)) {
             return Hit(true, t, texel.r, texel.g, axis, vox);
         }
         axis = argmin3(tmax);
@@ -254,8 +264,8 @@ fn trace(ro: vec3<f32>, rd: vec3<f32>, skip: u32) -> Hit {
             lo -= vec3<f32>(s);
             hi += vec3<f32>(s);
         } else if (tag == TAG_UNIFORM) {
-            if ((v & LOW) != skip) {
-                let vox = clamp(vec3<i32>(floor(pos)), cell * BRICK_I, cell * BRICK_I + vec3<i32>(BRICK_I - 1));
+            let vox = clamp(vec3<i32>(floor(pos)), cell * BRICK_I, cell * BRICK_I + vec3<i32>(BRICK_I - 1));
+            if ((v & LOW) != skip && !war_hidden(v & LOW, vox)) {
                 return Hit(true, t, v & LOW, 0u, axis, vox);
             }
             // A cell all of the skipped material: crossed like air, without a leap.
@@ -569,6 +579,52 @@ fn shade(ro: vec3<f32>, rd: vec3<f32>, h: Hit, frag_xy: vec2<f32>) -> vec3<f32> 
     return c * light;
 }
 
+// The fog of war under a point, metres: the texel of its cell (0 outside the map: never seen).
+fn war_at(xz: vec2<f32>) -> f32 {
+    let size = vec2<i32>(textureDimensions(war));
+    let c = vec2<i32>(floor(xz / p.war.x));
+    if (any(c < vec2<i32>(0)) || any(c >= size)) {
+        return 0.0;
+    }
+    return textureLoad(war, c, 0).r;
+}
+
+// The fog of war at a voxel's column.
+fn war_voxel(v: vec3<i32>) -> f32 {
+    return war_at((vec2<f32>(v.xz) + 0.5) * p.scale.x);
+}
+
+// What is built where nobody has looked is not there for the eye's ray: no black silhouette of it over land behind.
+fn war_hidden(mat: u32, v: vec3<i32>) -> bool {
+    return p.palette[mat].w > TAG_BUILT - 0.5 && war_voxel(v) < WAR_NEVER_BELOW;
+}
+
+// The fog of war on a hit's colour: never seen black, memory grey, dark and cold, seen as it is with the light line
+// on the voxels of the cell's rim that border a cell in memory.
+fn war_look(c: vec3<f32>, v: vec3<i32>) -> vec3<f32> {
+    let s = war_voxel(v);
+    if (s < WAR_NEVER_BELOW) {
+        return c * (1.0 - p.war.w);
+    }
+    if (s < WAR_MEMORY_BELOW) {
+        return mix(c, vec3<f32>(dot(c, LUMA)), p.war.z) * p.war.y * p.war_tint.rgb;
+    }
+    if (p.war_tint.w <= 0.0) {
+        return c;
+    }
+    // the voxel's place in its cell, and whether the cell beyond that side is in memory
+    let n = max(i32(round(p.war.x / p.scale.x)), 1);
+    let local = ((v.xz % vec2<i32>(n)) + vec2<i32>(n)) % vec2<i32>(n);
+    let vm = p.scale.x;
+    let mid = (vec2<f32>(v.xz) + 0.5) * vm;
+    var rim = false;
+    rim = rim || (local.x == 0 && war_at(mid - vec2<f32>(p.war.x, 0.0)) < WAR_MEMORY_BELOW);
+    rim = rim || (local.x == n - 1 && war_at(mid + vec2<f32>(p.war.x, 0.0)) < WAR_MEMORY_BELOW);
+    rim = rim || (local.y == 0 && war_at(mid - vec2<f32>(0.0, p.war.x)) < WAR_MEMORY_BELOW);
+    rim = rim || (local.y == n - 1 && war_at(mid + vec2<f32>(0.0, p.war.x)) < WAR_MEMORY_BELOW);
+    return select(c, c + (vec3<f32>(1.0) - c) * p.war_tint.w, rim);
+}
+
 @fragment
 fn fragment(in: FragIn) -> FragOut {
     let vm = p.scale.x;
@@ -595,6 +651,7 @@ fn fragment(in: FragIn) -> FragOut {
         c = mix(under, c, a);
     }
     c = mix(c, p.fog.rgb, smoothstep(p.fog.w, p.fog_end.x, h.t));
+    c = war_look(c, h.vox);
     let clip = view.clip_from_world * vec4<f32>((ro + rd * h.t) * vm, 1.0);
     var out: FragOut;
     out.color = vec4<f32>(c, 1.0);

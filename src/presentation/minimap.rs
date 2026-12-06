@@ -9,7 +9,8 @@
 //! On a map bigger than `minimap_span_m` the minimap shows that many metres round the tank, not the whole map (at
 //! 1 km the whole would leave the explored part a few pixels wide); the sector map (G) opens on the whole map and the
 //! mouse wheel zooms it in on the tank.
-//! Over it the fog of war ([`Fog`]): the unknown solid black, the known but unseen under a grey veil (iteration 154).
+//! Over it the fog of war ([`Fog`]) by the 3D view's rule (design/fog-of-war.md): a pixel a 1 m cell, nearest, the
+//! never seen solid black, the known but unseen under a grey veil, the edges stepped as the voxels'.
 //! The map turns with the view, its top where the camera looks.
 
 use bevy::{
@@ -152,15 +153,16 @@ pub fn refresh_images(map: &VoxelMap, map_changed: bool, fog: Option<&Fog>, mi: 
     }
     mi.fog_looks = fog.looks;
     let g = fog.g as u32;
-    let mut img = new_image(g, false);
+    let mut img = new_image(g, true);
+    let states = super::fog_view::view_states(&fog.vis_t, &fog.exp_t, fog.g);
     if let Some(d) = img.data.as_mut() {
-        for i in 0..(g * g) as usize {
-            let (e, vis) = (fog.exp[i], fog.vis[i]);
-            let u = 1.0 - e;
-            d[i * 4] = (e * 70.0).round() as u8;
-            d[i * 4 + 1] = (e * 70.0).round() as u8;
-            d[i * 4 + 2] = (e * 76.0).round() as u8;
-            d[i * 4 + 3] = (u * 255.0 + e * (1.0 - vis) * 150.0).round().min(255.0) as u8;
+        for (i, s) in states.iter().enumerate() {
+            let px: [u8; 4] = match *s {
+                super::fog_view::NEVER => [0, 0, 0, 255],
+                super::fog_view::MEMORY => [70, 70, 76, 150],
+                _ => [0, 0, 0, 0],
+            };
+            d[i * 4..i * 4 + 4].copy_from_slice(&px);
         }
     }
     match &mi.fog {
@@ -244,10 +246,10 @@ pub fn draw_minimap(p: &mut Paint, v: &MiniView, x0: f32, y0: f32, sz: f32) {
         p.image(h, mc.x - side / 2.0, mc.y - side / 2.0, side, side, Color::WHITE, rot);
     }
     if let (Some(h), Some(fog)) = (&v.mi.fog, v.fog) {
-        let fs = fog.g as f32 * 2.0 * k;
+        let fs = fog.g as f32 * crate::systems::fog::CELL_M * k;
         let off = (fs - side) / 2.0;
-        // The fog's image covers g * 2 m from the corner: its centre is off the map's by half the extra.
-        let fc = to_mini(Vec2::splat(fog.g as f32)) - Vec2::splat(0.0);
+        // The fog's image covers g cells from the corner: its centre is off the map's by half the extra.
+        let fc = to_mini(Vec2::splat(fog.g as f32 * crate::systems::fog::CELL_M / 2.0));
         let _ = off;
         p.image(h, fc.x - fs / 2.0, fc.y - fs / 2.0, fs, fs, Color::WHITE, rot);
     }

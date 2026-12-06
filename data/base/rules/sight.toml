@@ -8,9 +8,11 @@
 fog = 1  # 1: fog of war, raiders shown only while seen by the tank or a friend in radio reach
 tank_sight = 50  # how far the command tank's crew spots enemies
 fog_shot_reveal = 1.5  # seconds a raider's shot gives its place away (near the radio ring)
-fog_unknown = 1  # how black the ground nobody has explored yet (1: solid, as in a classic RTS)
-fog_lid = 4  # how high the unexplored black sits over the highest tree trunk or roof near it (iteration 154: over a smoothed top, not the ground; 4 m clears the crowns)
-fog_dark = 0.72  # how thick the grey veil over ground seen before but watched by nobody now
+fog_unknown = 1  # how black the ground nobody has explored yet, painted on the voxels themselves (1: solid, as in a classic RTS; design/fog-of-war.md)
+fog_mem_dim = 0.55  # ground seen before but watched by nobody now: its colour x this (the director, 2026-12-06: the memory darker)
+fog_mem_desat = 0.7  # ... this share of its colour gone to its grey
+fog_mem_cool = 0.12  # ... and this cold: red x (1 - this), green x (1 - 0.4 this)
+fog_edge = 0.35  # the light line one voxel wide on the seen side of the edge with the memory: how much it lightens (0: none). Tried against none (nebbia-vista.png, nebbia-vista-senza-linea.png): it reads better, the pockets of memory behind buildings stand off brown roads of the same darkness
 posture_memory = 8  # seconds a squad counts as 'shot at' (the Rispondi al fuoco rule of engagement)
 stealth_speed = 0.7  # a soldier's speed in the Furtiva gait
 run_speed = 1.25  # a soldier's speed in the Di corsa gait, the usual one (iteration 114: was 1.4 and held fire on the move; now it fires, worse: run_acc)

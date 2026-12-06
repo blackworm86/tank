@@ -7,9 +7,10 @@
 //! The wires between the power poles and the pylons (js `wiresView`): each a line of ten pieces sagging between its two
 //! ends, gone when the cell of either support that holds it is.
 //!
-//! A prop goes when the 1 m voxel it stands on or hangs from is blown away (checked every 0.4 s, as the JS). Left out
-//! for their systems: the tank crushing what it drives over, the fog of what is not explored, the props' weathering
-//! (js `propWeatherShader`, with the voxels' own).
+//! A prop goes when the 1 m voxel it stands on or hangs from is blown away (checked every 0.4 s, as the JS), a wreck
+//! blackens when destroyed; where nobody looks, both wait until the prop's cell is seen (the fog of war's memory,
+//! design/fog-of-war.md; the fog's look is painted on the props by fog_view.rs). Left out for their systems: the tank
+//! crushing what it drives over, the props' weathering (js `propWeatherShader`, with the voxels' own).
 
 use std::collections::HashMap;
 
@@ -21,7 +22,10 @@ use bevy::{
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
 
-use super::tank_view::rgb;
+use super::{
+    fog_view::{FogMat, FogView, SEEN},
+    tank_view::rgb,
+};
 use crate::{
     content::data::Content,
     systems::{
@@ -429,25 +433,41 @@ pub fn spawn_props(
     }
 }
 
-/// A destroyed obstacle that leaves a wreck (js: none; the director's rule): blackened and sunk to two thirds.
+/// A destroyed obstacle that leaves a wreck (js: none; the director's rule): blackened and sunk to two thirds, once
+/// its cell is seen (until then the memory keeps it whole).
 fn burn_wrecks(
     mut dead: MessageReader<Destroyed>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-    mut q: Query<(&Hittable, &Obstacle, &mut Transform, &mut MeshMaterial3d<StandardMaterial>)>,
+    mut waiting: Local<Vec<u32>>,
+    view: Option<Res<FogView>>,
+    mut materials: ResMut<Assets<FogMat>>,
+    mut q: Query<(&Hittable, &Obstacle, &mut Transform, &mut MeshMaterial3d<FogMat>)>,
 ) {
-    let ids: Vec<u32> = dead.read().filter(|d| d.id >= PROP_BASE).map(|d| d.id).collect();
-    if ids.is_empty() {
+    waiting.extend(dead.read().filter(|d| d.id >= PROP_BASE).map(|d| d.id));
+    if waiting.is_empty() {
         return;
     }
+    let mut done = Vec::new();
     for (h, o, mut tf, mut mat) in &mut q {
-        if o.def.dies != Dies::Wreck || !ids.contains(&h.id) {
+        if !waiting.contains(&h.id) {
             continue;
         }
-        let was = materials.get(&mat.0).map_or(Color::WHITE, |m| m.base_color).to_linear();
+        if o.def.dies != Dies::Wreck {
+            done.push(h.id);
+            continue;
+        }
+        if view.as_ref().is_some_and(|v| v.at(o.at.xz()) != SEEN) {
+            continue;
+        }
+        done.push(h.id);
+        let Some(old) = materials.get(&mat.0).cloned() else { continue };
+        let was = old.base.base_color.to_linear();
         let burnt = Color::LinearRgba(LinearRgba::rgb(was.red * 0.12 + 0.01, was.green * 0.1 + 0.008, was.blue * 0.09 + 0.006));
-        mat.0 = materials.add(StandardMaterial { base_color: burnt, perceptual_roughness: 1.0, ..default() });
+        mat.0 = materials.add(FogMat { base: StandardMaterial { base_color: burnt, perceptual_roughness: 1.0, ..default() }, extension: old.extension });
         tf.scale.y = 0.66;
     }
+    // what is gone or burnt waits no more
+    let alive: Vec<u32> = q.iter().map(|(h, ..)| h.id).collect();
+    waiting.retain(|id| !done.contains(id) && alive.contains(id));
 }
 
 /// One drawn wire: the support cells that hold it, metres.
@@ -507,7 +527,10 @@ fn drop_props(
     mut props: Query<(Entity, &PropPart, Option<ObstacleMut>)>,
     mut dead: MessageWriter<Destroyed>,
     wires: Query<(Entity, &WirePart)>,
+    view: Option<Res<FogView>>,
 ) {
+    // a drawn prop or wire goes only where its cell is seen: the memory keeps it (design/fog-of-war.md)
+    let seen = |p: [f64; 3]| view.as_ref().is_none_or(|v| v.at(Vec2::new(p[0] as f32, p[2] as f32)) == SEEN);
     let Some(map) = map else { return };
     if time.elapsed_secs() < *next {
         return;
@@ -526,12 +549,14 @@ fn drop_props(
                 }
             }
             None => {
-                commands.entity(e).despawn();
+                if seen([f64::from(p.anchor[0]) + 0.5, 0.0, f64::from(p.anchor[2]) + 0.5]) {
+                    commands.entity(e).despawn();
+                }
             }
         }
     }    // a support shot away: its wires go
     for (e, w) in &wires {
-        if !w.held.iter().all(|&h| solid_at(&map, h)) {
+        if !w.held.iter().all(|&h| solid_at(&map, h)) && w.held.iter().any(|&h| seen(h)) {
             commands.entity(e).despawn();
         }
     }
