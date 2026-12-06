@@ -2,8 +2,7 @@
 //! `design/bridge-rules.md` (P1-P5). "Qualche ponte sui fiumi principali, accanto ai guadi. I ponti si possono
 //! distruggere."
 //!
-//! A bridge stands on the river `bridge_ford_min`..`bridge_ford_max` metres from one of its fords, so a blown bridge
-//! leaves a way across. It is one of three kinds, picked by its span (the water and 1 m of bearing on each bank, P1):
+//! It is one of three kinds, picked by its span (the water and 1 m of bearing on each bank, P1):
 //! - wood up to `bridge_wood_len` (never for a main road, so never in the city), spans of `bridge_mod_wood` on trestles of five posts with crossed braces, planks
 //!   across, an edge log each side, crib abutments;
 //! - concrete up to `bridge_steel_len`, spans of `bridge_mod_conc` on two-column piers with a cap beam, asphalt with
@@ -15,20 +14,22 @@
 //! Its axis is one of four directions, 0, 45, 90 or 135 degrees, and the river passes under it square within
 //! `bridge_angle` (P4); its carriageway is the road's (P3, the class "strada"), with `bridge_edge` each side. Its deck
 //! stands `bridge_clear_*` over the water and at least at the higher bank, at most `bridge_high` over the lower (P5).
-//! Terrain rules v3, phase 6 (design/terrain-rules.md T4, T5): a bridge stands on a road's crossing of the river, the
-//! trunk's first, never on a road of its own beside it (two parallel roads, one of them in the water, were the defect
-//! the director rejected). The road reaches the crossing straight along one of the four axes, the water square to it,
-//! so the axis is the road's; the road's profile is laid again with the deck held at its height, so the approaches climb
-//! to it at the road's grade ([`roads::relay`]), and the ford the road laid stays under the deck (P6: a blown bridge
-//! leaves a way across).
+//! Terrain rules v3, phases 6 and 7 (design/terrain-rules.md T4, T5): a bridge stands on a road's crossing of water,
+//! never on a road of its own beside it (two parallel roads, one of them in the water, were the defect the director
+//! rejected). The main road crosses every water on a bridge; a secondary road on one where the water is wider than
+//! `road_ford_span_max` (within `bridges_max` and `2 bridge_ford_min` apart), elsewhere on a ford; a track always
+//! fords. A main road's crossing no bridge fits stays a ford, the phase's failure (T11). The road reaches the
+//! crossing straight along one of the four axes, the water square to it, so the axis is the road's; the river gets its
+//! bed back under the deck ([`roads::give_bed`]) and the road's profile is laid again with the deck held at its height,
+//! so the approaches climb to it at the road's grade ([`roads::relay`]).
 //!
 //! Each module over the water is a structure of its own ("ponte"), so a broken module falls alone (P6); the parts on
 //! the banks are the abutments ("spalla"). Every hull crosses every bridge (P8); the kinds stand hits differently, their
 //! materials `bridge_tough_*` times their own integrity, and the wooden bridge's wood burns as any wood does
 //! (src/systems/fire.rs): the fire goes plank to plank from span to span, and a span burnt through falls. A span down
 //! (`bridge_down`) leaves its rubble in the river `bridge_rubble` under the water: a ford of wreckage ([`rubble_ford`]).
-//! The carriageway is the road's class's (P3, `road_class` of the layout). Faction wear (P7) comes with the factions'
-//! phase.
+//! The carriageway is the road's class's (P3): a main road's crossing carries the layout's roads' class (`road_class`),
+//! any other road its own. Faction wear (P7) comes with the factions' phase.
 
 use super::{
     fine::fm,
@@ -102,6 +103,8 @@ struct Spot {
     kind: Kind,
     class: u32,
     score: f32,
+    /// The height the road already holds over the water (its profile's, T5): the deck never lower.
+    floor: f32,
 }
 
 /// The numbers of one kind for a road of class `class` (P3: 0 a track, 1 a road, 2 a main road): module, carriageway,
@@ -161,78 +164,83 @@ fn snap(v: [f32; 2]) -> ([f32; 2], u32) {
 }
 
 /// Builds the map's bridges into the plan (before the layout's buildings, which keep off them) on the roads' crossings
-/// of the river, the trunk's first, lays each one's road again to its deck and records each as a crossing on the land.
-pub fn build(p: &mut Plot, roads: &Roads) -> Vec<Bridge> {
+/// a bridge carries (T5: the main road's always, a secondary road's over wide water), the main road's first, lays each
+/// one's road again to its deck and records each as a crossing on the land. Returns the bridges and the crossings
+/// (indices into `roads.spans`) a bridge did not fit: they stay fords ([`Roads::unbridged`]).
+pub fn build(p: &mut Plot, roads: &Roads) -> (Vec<Bridge>, Vec<usize>) {
     let max = p.cfg.bridges_max as usize;
-    if max == 0 || p.land.river.is_empty() {
-        return Vec::new();
-    }
     let n = p.n;
-    let (fmin, fmax) = (p.cfg.bridge_ford_min as f32, p.cfg.bridge_ford_max as f32);
+    let fmin = p.cfg.bridge_ford_min as f32;
     let high = p.cfg.bridge_high as f32;
     let (wood_len, steel_len, steel_max) = (p.cfg.bridge_wood_len as f32, p.cfg.bridge_steel_len as f32, p.cfg.bridge_steel_max as f32);
-    let class = p.land.spec.layout.as_ref().map_or(1, |l| l.road_class);
-    // the river's fords (B8 v2: a bridge beside a ford)
-    let fords: Vec<[f32; 2]> = p.land.crossings.iter().filter(|c| c.stream.is_none() && !c.bridge).map(|c| c.at).collect();
     let mut spots: Vec<Spot> = Vec::new();
+    let mut unfit: Vec<usize> = Vec::new();
     for (k, sp) in roads.spans.iter().enumerate() {
-        if !sp.river {
+        if !sp.bridge {
             continue;
         }
         let line = &roads.lines[sp.line];
+        // P3: a main road's crossing carries the layout's roads' class (a rural main road crosses a narrow river on
+        // wood), any other road its own
+        let main = line.class == roads::MAIN;
+        let class = if main { p.land.spec.layout.as_ref().map_or(roads::MAIN, |l| l.road_class) } else { line.class };
         let c0 = [(line.pts[sp.w0][0] + line.pts[sp.w1][0]) / 2.0, (line.pts[sp.w0][1] + line.pts[sp.w1][1]) / 2.0];
-        let nf = fords.iter().map(|f| dist(*f, c0)).fold(f32::INFINITY, f32::min);
-        if !fords.is_empty() && !(fmin..=fmax).contains(&nf) {
-            continue;
-        }
         let (v, _) = snap(sp.dir);
-        // the water across the axis: wet at the middle, the banks the first dry cell each way
-        let Some(c0) = (0..=8).map(|i| if i % 2 == 0 { i as f32 * 0.25 } else { -(i as f32 + 1.0) * 0.25 }).map(|o| [c0[0] + v[0] * o, c0[1] + v[1] * o]).find(|q| wet_at(p, *q).is_some_and(|(w, _)| w)) else {
-            continue;
-        };
-        let bank = |s: f32| -> Option<(f32, f32)> {
-            let mut d = 0.5;
-            while d < 2.0 * steel_max {
-                match wet_at(p, [c0[0] + v[0] * d * s, c0[1] + v[1] * d * s])? {
-                    (false, h) => return Some((d, h)),
-                    _ => d += 0.5,
+        // the road held the water at its deck from the first: the river gets its bed back under it before the bridge
+        // measures its span
+        roads::give_bed(p.land, roads, c0, v, sp.water_m / 2.0 + 3.0, p.cfg.road_half_width as f32 + 3.0);
+        let spot = (|| {
+            // the water across the axis: wet at the middle, the banks the first dry cell each way
+            let c0 = (0..=8).map(|i| if i % 2 == 0 { i as f32 * 0.25 } else { -(i as f32 + 1.0) * 0.25 }).map(|o| [c0[0] + v[0] * o, c0[1] + v[1] * o]).find(|q| wet_at(p, *q).is_some_and(|(w, _)| w))?;
+            let bank = |s: f32| -> Option<(f32, f32)> {
+                let mut d = 0.5;
+                while d < 2.0 * steel_max {
+                    match wet_at(p, [c0[0] + v[0] * d * s, c0[1] + v[1] * d * s])? {
+                        (false, h) => return Some((d, h)),
+                        _ => d += 0.5,
+                    }
                 }
+                None
+            };
+            let ((da, ha), (db, hb)) = (bank(-1.0)?, bank(1.0)?);
+            let span = da + db + 2.0;
+            if span > 2.0 * steel_max {
+                return None;
             }
-            None
-        };
-        let (Some((da, ha)), Some((db, hb))) = (bank(-1.0), bank(1.0)) else { continue };
-        let span = da + db + 2.0;
-        if span > 2.0 * steel_max {
-            continue;
+            let kind = kind_for(span, class, wood_len, steel_len);
+            let (m, w, clear) = kit(p, kind, class);
+            let c = [c0[0] + v[0] * (db - da) / 2.0, c0[1] + v[1] * (db - da) / 2.0];
+            let level = p.land.wt[p.idx(c0[0] as i32, c0[1] as i32)];
+            let deck = (level + clear).max(ha.max(hb));
+            if deck - ha.min(hb) > high {
+                return None;
+            }
+            // the deck clear of the map's edge and the sites
+            let half = (span / m).ceil() * m / 2.0;
+            let edge = 6.0 + w;
+            let ends = [[c[0] - v[0] * half, c[1] - v[1] * half], [c[0] + v[0] * half, c[1] + v[1] * half]];
+            if ends.iter().chain([&c]).any(|e| e[0] < edge || e[1] < edge || e[0] > n as f32 - edge || e[1] > n as f32 - edge) {
+                return None;
+            }
+            if p.sites.iter().any(|s| ends.iter().chain([&c]).any(|e| dist([s.x as f32, s.z as f32], *e) < s.pad_r() as f32 + 8.0)) {
+                return None;
+            }
+            let score = if main { 0.0 } else { 100.0 } + span * 0.3;
+            let floor = line.fixed.get(sp.w0).copied().filter(|f| !f.is_nan()).unwrap_or(f32::NEG_INFINITY);
+            Some(Spot { span: k, c, v, half_wet: (da + db) / 2.0, ha, hb, level, kind, class, score, floor })
+        })();
+        match spot {
+            Some(s) => spots.push(s),
+            None => unfit.push(k),
         }
-        let kind = kind_for(span, class, wood_len, steel_len);
-        let (m, w, clear) = kit(p, kind, class);
-        let c = [c0[0] + v[0] * (db - da) / 2.0, c0[1] + v[1] * (db - da) / 2.0];
-        let level = p.land.wt[p.idx(c0[0] as i32, c0[1] as i32)];
-        let deck = (level + clear).max(ha.max(hb));
-        if deck - ha.min(hb) > high {
-            continue;
-        }
-        // the deck clear of the map's edge and the sites
-        let half = (span / m).ceil() * m / 2.0;
-        let edge = 6.0 + w;
-        let ends = [[c[0] - v[0] * half, c[1] - v[1] * half], [c[0] + v[0] * half, c[1] + v[1] * half]];
-        if ends.iter().chain([&c]).any(|e| e[0] < edge || e[1] < edge || e[0] > n as f32 - edge || e[1] > n as f32 - edge) {
-            continue;
-        }
-        if p.sites.iter().any(|s| ends.iter().chain([&c]).any(|e| dist([s.x as f32, s.z as f32], *e) < s.pad_r() as f32 + 8.0)) {
-            continue;
-        }
-        let score = if line.trunk { 0.0 } else { 100.0 } + (nf - (fmin + fmax) / 2.0).abs().min(100.0) * 0.5 + span * 0.3;
-        spots.push(Spot { span: k, c, v, half_wet: (da + db) / 2.0, ha, hb, level, kind, class, score });
     }
     spots.sort_by(|a, b| a.score.total_cmp(&b.score));
     let mut out: Vec<Bridge> = Vec::new();
     for s in spots {
-        if out.len() >= max {
-            break;
-        }
-        if out.iter().any(|b| dist(b.mid(), s.c) < 2.0 * fmin) {
+        // the main road's crossings all; a secondary road's within the map's count, a ford's spacing from the others
+        let main = roads.lines[roads.spans[s.span].line].class == roads::MAIN;
+        if !main && (out.len() >= max || out.iter().any(|b| dist(b.mid(), s.c) < 2.0 * fmin)) {
+            unfit.push(s.span);
             continue;
         }
         out.push(raise(p, &s, roads));
@@ -240,7 +248,8 @@ pub fn build(p: &mut Plot, roads: &Roads) -> Vec<Bridge> {
     for b in &out {
         p.land.crossings.push(Crossing { at: b.mid(), depth_m: 0.0, stream: None, bridge: true });
     }
-    out
+    unfit.sort_unstable();
+    (out, unfit)
 }
 
 /// What one fine column of a bridge holds: the spans of material up from the ground, by the kind's kit.
@@ -413,7 +422,7 @@ fn raise(p: &mut Plot, s: &Spot, roads: &Roads) -> Bridge {
     let (m, w, clear) = kit(p, s.kind, s.class);
     let edge = p.cfg.bridge_edge as f32;
     let (half_road, hw) = (w / 2.0, w / 2.0 + edge);
-    let deck = ((s.level + clear).max(s.ha.max(s.hb)) * 4.0).ceil() / 4.0;
+    let deck = ((s.level + clear).max(s.ha.max(s.hb)).max(s.floor) * 4.0).ceil() / 4.0;
     let span = 2.0 * s.half_wet + 2.0;
     let nmod = (span / m).ceil() as u32;
     let len = nmod as f32 * m;

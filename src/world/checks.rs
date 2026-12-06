@@ -66,9 +66,11 @@ pub struct Checks {
     pub parallel_pairs: usize,
     /// See `parallel_pairs`.
     pub parallel_at: Vec<[i32; 2]>,
-    /// T4: the road cells under water and under no bridge's deck (until phase 7 lays the crossings).
+    /// T5: the road cells under water, under no bridge's deck and off every ford's band on a road's axis (none, since
+    /// phase 7).
     pub road_wet_cells: usize,
-    /// T4: the trunk found no way within the rules and was laid unbounded: the phase failed.
+    /// T4, T5: the trunk found no way within the rules and was laid unbounded, or a main road's crossing no bridge
+    /// fitted stayed a ford: the phase failed.
     pub trunk_failed: u32,
     /// T4: the branches that found no way, left out whole.
     pub branches_failed: u32,
@@ -78,6 +80,8 @@ pub struct Checks {
     pub over_short_m: f32,
     /// Bridges.
     pub bridges: usize,
+    /// T5: the roads' fords (each a road's run over the water no bridge carries).
+    pub road_fords: usize,
     /// ... no through road carries within `axis_deg` of its axis (T5: never a structure apart).
     pub bridges_off_axis: usize,
     /// Road ends within `touch_m` of a bridgehead, the through road's apart (T5: no side road touches a bridge).
@@ -151,7 +155,7 @@ impl Checks {
 pub const FLAGS: [&str; 11] = [
     "strada in acqua senza ponte né guado dichiarato",
     "tronco in acqua senza ponte",
-    "celle di strada in acqua",
+    "celle di strada in acqua senza ponte né guado sull'asse",
     "nodo di grado uno che non è una destinazione",
     "luogo fuori dalla rete",
     "tratto sopra la pendenza della sua classe",
@@ -490,7 +494,8 @@ pub fn run(land: &MapLand, q: &QualityCfg) -> Checks {
     let cells: Vec<Vec<[i32; 2]>> = lines.iter().map(|l| l.cells()).collect();
     let mut on_trunk = vec![false; n * n];
     for (l, w) in lines.iter().zip(&cells) {
-        if l.trunk {
+        // the main road's (a wild map's trunk is a track, and tracks ford: T5)
+        if l.trunk && l.class == super::roads::MAIN {
             for &cc in w {
                 if inside(cc) {
                     on_trunk[idx(cc)] = true;
@@ -498,14 +503,23 @@ pub fn run(land: &MapLand, q: &QualityCfg) -> Checks {
             }
         }
     }
-    c.trunk_failed = land.roads.stats.trunk_failed;
+    c.trunk_failed = land.roads.stats.trunk_failed + land.roads.stats.trunk_unbridged;
+    c.road_fords = land.roads.fords.len();
+    // a road's ford: its band across its axis
+    let in_ford = |q: [f32; 2]| {
+        land.roads.fords.iter().any(|f| {
+            let ab = [f.b[0] - f.a[0], f.b[1] - f.a[1]];
+            let t = (((q[0] - f.a[0]) * ab[0] + (q[1] - f.a[1]) * ab[1]) / (ab[0] * ab[0] + ab[1] * ab[1]).max(1e-6)).clamp(0.0, 1.0);
+            dist2(q, [f.a[0] + ab[0] * t, f.a[1] + ab[1] * t]) <= (f.half_w + 1.5).powi(2)
+        })
+    };
     c.branches_failed = land.roads.stats.branches_failed;
     let fords: Vec<[f32; 2]> = l.crossings.iter().filter(|x| !x.bridge).map(|x| x.at).collect();
     // roads under water (T5)
     if mask.len() == n * n {
         let road_wet: Vec<bool> = (0..n * n).map(|i| mask[i] != 0 && wet(i)).collect();
         let at = |i: usize| [(i % n) as f32 + 0.5, (i / n) as f32 + 0.5];
-        c.road_wet_cells = (0..n * n).filter(|&i| road_wet[i] && !on_bridge(at(i))).count();
+        c.road_wet_cells = (0..n * n).filter(|&i| road_wet[i] && !on_bridge(at(i)) && !in_ford(at(i))).count();
         let (_, stretches) = components(n, &road_wet);
         for s in &stretches {
             c.wet_stretches += 1;

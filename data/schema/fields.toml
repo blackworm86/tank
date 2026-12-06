@@ -6595,6 +6595,34 @@ max = 3
 step = 1
 desc = "fords on a river that is not the wide one (the wide river always has 2)"
 
+["rules.world.road_double_gap"]
+type = "int"
+min = 10
+max = 80
+step = 5
+desc = "T4: a road coming back within this of itself (m) is searched again"
+
+["rules.world.road_double_k"]
+type = "float"
+min = 0
+max = 20
+step = 0.5
+desc = "the cost a metre near where a road doubled back, in its search again"
+
+["rules.world.road_double_len"]
+type = "int"
+min = 10
+max = 100
+step = 5
+desc = "a road coming back alongside itself for more than this (m) is searched again"
+
+["rules.world.road_double_tries"]
+type = "int"
+min = 0
+max = 6
+step = 1
+desc = "at most this many searches again of a road doubling back"
+
 ["rules.world.road_earth_k"]
 type = "float"
 min = 0
@@ -6615,6 +6643,20 @@ min = 1
 max = 4
 step = 1
 desc = "T4: a road's shoulder blends into the ground over this (m)"
+
+["rules.world.road_ford_span_max"]
+type = "int"
+min = 0
+max = 40
+step = 1
+desc = "T5: a secondary road fords water no longer than this along it, a bridge beyond (m)"
+
+["rules.world.road_ford_wide"]
+type = "int"
+min = 0
+max = 10
+step = 1
+desc = "T5: a ford's bed and ramps reach this far past the carriageway each side (m)"
 
 ["rules.world.road_grade_hard"]
 type = "float"
@@ -6693,12 +6735,6 @@ max = 0.6
 step = 0.05
 desc = "T5: a crossing's straight approaches run over banks no steeper than this"
 
-["rules.world.road_span_ford_k"]
-type = "float"
-min = 0
-max = 200
-step = 5
-desc = "the trunk's crossing of a river pays this when no river ford lies bridge_ford_min..max off it"
 
 ["rules.world.road_span_k"]
 type = "float"
@@ -8677,7 +8713,7 @@ type = "int"
 min = 0
 max = 4
 step = 1
-desc = "rule B8 reopened: bridges over the river beside its fords (the road keeps its ford)"
+desc = "terrain rules v3 phase 7: bridges the secondary roads have on a map (the main road always bridges)"
 
 
 

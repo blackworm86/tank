@@ -15,14 +15,21 @@
 //!   way in, so a turn costs its angle squared (`road_turn_k`) and none passes 50 degrees: a road bends, it never
 //!   zigzags. The ground's grade (smoothed over 5 m) costs as the class's grade squared (`road_slope_k`) and, past it,
 //!   the height the axis must cut or fill (`road_earth_k`); past `road_grade_hard` the cost is infinite.
-//! - **The crossings** (T5). Water is never waded: a road crosses it on a span, straight along one of the four axes,
-//!   the water square to it within 22.5 degrees (the shortest of the crossings 45 degrees either way), the channel
-//!   straight (the crossings 4 and 8 m to each side as long and in line), the banks stable (`road_span_straight` metres
-//!   of dry approach on each side, no steeper than `road_span_bank`). The trunk's crossing of the river pays
-//!   `road_span_ford_k` unless a river ford lies `bridge_ford_min`..`max` off it (B8 v2: a blown bridge leaves a way
-//!   across). Until phase 7 a span is a ford at its deepest crossing's bed, `ford_depth` under the water; the river's
-//!   bridge stands on the trunk's span (src/world/bridges.rs), gives the river its bed back under its deck and lays the
-//!   approaches again at the deck ([`relay`]).
+//! - **The crossings** (T5, phase 7). Water is never waded off a crossing: a road crosses it straight along one of the
+//!   four axes, the water square to it within 22.5 degrees (the shortest of the crossings 45 degrees either way), the
+//!   channel straight (the crossings 4 and 8 m to each side as long and in line), the banks stable (`road_span_straight`
+//!   metres of dry approach on each side, no steeper than `road_span_bank` end to end nor 2.5 times it over 2 m). By
+//!   the road's class a crossing is a bridge or a ford: the main road always crosses on a bridge, and only where one
+//!   fits (src/world/bridges.rs: [`bridge_fits`]); a secondary road on a bridge over water longer than
+//!   `road_ford_span_max`, on a ford otherwise; a track always fords. A ford is laid low and wide: its bed
+//!   `ford_depth` under the water, `road_ford_wide` metres past the carriageway each side, its ramps down along the
+//!   axis at the class's grade, declared on its axis ([`Ford`], a crossing of the land). A bridge gives the river its
+//!   bed back under its deck and lays its ramps again up to the deck ([`relay`]); a main road's crossing no bridge fits
+//!   stays a ford, the phase's failure ([`Roads::unbridged`], T11). Where the carriageway's edge runs into the water off
+//!   a crossing it is a little embankment over it.
+//! - **No hairpins** (T4): a road whose way comes back within `road_double_gap` metres of itself for more than
+//!   `road_double_len` is searched again, paying `road_double_k` a metre near where it doubled back, up to
+//!   `road_double_tries` times; the way that doubles back least is laid.
 //! - **The laying** (T4). First the profile along the axis: the terrain (smoothed over 7 m) between its upper and
 //!   lower envelopes at the class's grade, the middle of the two (as much cut as fill), held at the pads' levels, the
 //!   fords' beds and the junctions' heights. Then the section: the carriageway `2 road_half_width + 1` metres wide at
@@ -32,6 +39,7 @@
 use std::{cmp::Ordering, collections::BinaryHeap};
 
 use super::{
+    hydro::Crossing,
     plot::{BuildCfg, Site, SiteKind},
     relief::Relief,
 };
@@ -60,6 +68,8 @@ pub struct Line {
     pub trunk: bool,
     /// Where it ends on another road: that road and its station.
     pub join: Option<(usize, usize)>,
+    /// Its axis's runs over the water, first and last station: each a crossing, a bridge's or a ford's (T5).
+    pub runs: Vec<(usize, usize)>,
 }
 
 impl Line {
@@ -94,6 +104,31 @@ pub struct Span {
     pub dir: [f32; 2],
     /// Over the river's water (not a stream's, a canal's or a lake's).
     pub river: bool,
+    /// A bridge carries it (T5, by the road's class): the main road always, a secondary road over water wider than
+    /// `road_ford_span_max`; otherwise it is a ford.
+    pub bridge: bool,
+    /// The water's length along it, metres.
+    pub water_m: f32,
+}
+
+/// A road's ford (T5): a run of a road's axis over the water, its bed `ford_depth` under the surface and
+/// `road_ford_wide` metres wider than the carriageway each side, its ramps down along the axis at the class's grade.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Ford {
+    /// The line it is on.
+    pub line: usize,
+    /// Its first and last stations over the water.
+    pub w0: usize,
+    /// See `w0`.
+    pub w1: usize,
+    /// Its axis over the water, from end to end, map metres.
+    pub a: [f32; 2],
+    /// See `a`.
+    pub b: [f32; 2],
+    /// Half its width across the axis, metres.
+    pub half_w: f32,
+    /// The water over its bed, metres.
+    pub depth_m: f32,
 }
 
 /// What laying the network did (T11).
@@ -105,6 +140,8 @@ pub struct NetStats {
     pub branches: u32,
     /// Branches that found no way, left out whole.
     pub branches_failed: u32,
+    /// The main road's crossings no bridge fitted, left fords (T5: the phase failed).
+    pub trunk_unbridged: u32,
 }
 
 /// The roads of a map.
@@ -122,8 +159,10 @@ pub struct Roads {
     pub branches: Vec<Vec<[i32; 2]>>,
     /// Every road's axis and profile, the trunk first.
     pub lines: Vec<Line>,
-    /// The crossings of water.
+    /// The crossings of water the search took.
     pub spans: Vec<Span>,
+    /// The fords (T5): the runs over the water no bridge carries.
+    pub fords: Vec<Ford>,
     /// The beds the fords changed: each cell under water the carriageway laid, and its height before (a bridge's deck
     /// gives the river its bed back, [`relay`]).
     pub beds: Vec<(usize, f32)>,
@@ -158,6 +197,9 @@ type Run = (usize, usize, usize);
 const MAX_TURN_DEG: f32 = 50.0;
 /// The stations past a crossing's straight run a side road keeps off too: a bridge's ramps climb there.
 const APPROACH_ST: usize = 15;
+/// How far past a crossing's straight run the road may stay on its axis and still be the crossing's head, stations (no
+/// side road touches it, T5).
+const AXIS_ST: usize = 25;
 /// The profile is laid at this share of its class's grade: on the 1 m cells, off the axis's stations, it reads a little
 /// steeper.
 const PROFILE_K: f32 = 0.9;
@@ -280,8 +322,12 @@ struct Portal {
     dir: usize,
     len: f32,
     cost: f32,
-    mid: [f32; 2],
     river: bool,
+    w: f32,
+    /// The middle of the water on its axis.
+    mid: [f32; 2],
+    /// The dry banks' heights just past the water, before and after it.
+    banks: [f32; 2],
 }
 
 /// The metres from each cell to the nearest water, by two chamfer passes.
@@ -432,11 +478,15 @@ fn portals(g: &Grid, b: &BuildCfg, hw: f32) -> Vec<Portal> {
                     _ => continue 'dirs,
                 }
             }
-            // stable banks: the approaches gentle, and dry to the road's edge and a metre past it
+            // stable banks: the approaches gentle (no steeper than `bank` end to end, nowhere more than 2.5 times it over
+            // 2 m: a canal's towpath steps down to its wall), and dry to the road's edge and a metre past it
             for (s0, s1) in [(t0 - a, t0 - 1.5), (t1 + 1.0, t1 + a)] {
+                if (g.hraw(at(s1)) - g.hraw(at(s0))).abs() / (s1 - s0) > bank {
+                    continue 'dirs;
+                }
                 let mut s = s0;
                 while s + 2.0 <= s1 + 0.01 {
-                    if (g.hraw(at(s + 2.0)) - g.hraw(at(s))).abs() / 2.0 > bank {
+                    if (g.hraw(at(s + 2.0)) - g.hraw(at(s))).abs() / 2.0 > 2.5 * bank {
                         continue 'dirs;
                     }
                     for side in [-1.0f32, 1.0] {
@@ -454,10 +504,40 @@ fn portals(g: &Grid, b: &BuildCfg, hw: f32) -> Vec<Portal> {
                 river |= g.cell(at(s)).is_some_and(|i| g.riv[i]);
                 s += 0.5;
             }
-            out.push(Portal { from: u, to: v, dir: k, len: tv, cost: tv + b.road_span_k as f32 * w, mid: m, river });
+            out.push(Portal { from: u, to: v, dir: k, len: tv, cost: tv + b.road_span_k as f32 * w, river, w, mid: m, banks: [g.hraw(at(t0 - 0.5)), g.hraw(at(t1 + 0.5))] });
         }
     }
     out
+}
+
+/// The deck of a bridge of a road of class `class` on the crossing, if one fits (src/world/bridges.rs: its kind by the
+/// span (P1), its deck over the water and the higher bank, at most `bridge_high` over the lower (P5); its ends clear of
+/// the map's edge and the places' pads). The span is the bridge's as it measures it, with a margin.
+fn bridge_deck(land: &Relief, sites: &[Site], b: &BuildCfg, p: &Portal, class: u32) -> Option<f32> {
+    let n = land.n as f32;
+    let span = p.w + 4.0;
+    let (m, w, clear) = if span <= b.bridge_wood_len as f32 && class < MAIN {
+        (b.bridge_mod_wood, if class == TRACK { b.bridge_w_track_wood } else { b.bridge_w_wood }, b.bridge_clear_wood)
+    } else if span <= b.bridge_steel_len as f32 {
+        (b.bridge_mod_conc, if class >= MAIN { b.bridge_w_main_conc } else { b.bridge_w_conc }, b.bridge_clear_conc)
+    } else {
+        (b.bridge_mod_steel, if class >= MAIN { b.bridge_w_main_steel } else { b.bridge_w_steel }, b.bridge_clear_steel)
+    };
+    let (m, w, clear) = (m as f32, w as f32, clear as f32);
+    let mi = (p.mid[0].floor().clamp(0.0, n - 1.0) + n * p.mid[1].floor().clamp(0.0, n - 1.0)) as usize;
+    let deck = (land.wt[mi] + clear).max(p.banks[0].max(p.banks[1]));
+    if span > 2.0 * b.bridge_steel_max as f32 || deck - p.banks[0].min(p.banks[1]) > b.bridge_high as f32 {
+        return None;
+    }
+    let (dx, dz) = DIRS[p.dir];
+    let el = ((dx * dx + dz * dz) as f32).sqrt();
+    let v = [dx as f32 / el, dz as f32 / el];
+    let half = (span / m).ceil() * m / 2.0;
+    let edge = 8.0 + w;
+    let ends = [p.mid, [p.mid[0] - v[0] * half, p.mid[1] - v[1] * half], [p.mid[0] + v[0] * half, p.mid[1] + v[1] * half]];
+    let clear_of = ends.iter().all(|e| e[0] >= edge && e[1] >= edge && e[0] <= n - edge && e[1] <= n - edge)
+        && !sites.iter().any(|s| ends.iter().any(|e| dist([s.x as f32, s.z as f32], *e) < s.pad_r() as f32 + 8.0));
+    clear_of.then_some(deck)
 }
 
 /// One step of a found way: a node reached by a step of the search, or by a crossing.
@@ -475,16 +555,17 @@ struct Ask<'a> {
     goal: &'a [bool],
     /// Its estimate of the cost left from a node (never above the true cost, or nearly).
     heur: &'a dyn Fn(usize) -> f32,
-    /// The metres from each node to the roads laid, for a branch (no parallel roads).
-    near: Option<&'a [f32]>,
+    /// Fields of metres from each node to what a road keeps off, each with its reach and its cost a metre at its
+    /// nearest: the roads laid, for a branch (no parallel roads); where the last ways came back alongside themselves.
+    near: Vec<(&'a [f32], f32, f32)>,
     /// The class's grade.
     gmax: f32,
     /// The steepest ground it takes (infinite: any).
     hard: f32,
     /// It may wade (the trunk's search unbounded).
     wade: bool,
-    /// Each crossing's extra cost (the trunk's river crossing far from a ford).
-    extra: &'a [f32],
+    /// The crossings it may take (none: all): the main road's, where its bridge fits.
+    ports_ok: Option<&'a [bool]>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -524,8 +605,8 @@ fn search(g: &Grid, ports: &[Portal], by_from: &[Vec<usize>], sources: &[usize],
     }
     let turns: Vec<f32> = (0..17 * 16).map(|k| turn_deg(k / 16, k % 16)).collect();
     let (turn_k, slope_k, earth_k) = (b.road_turn_k as f32, b.road_slope_k as f32, b.road_earth_k as f32);
-    let (near_m, near_k, span_k) = (b.road_near as f32, b.road_near_k as f32, b.road_span_k as f32);
-    let near_cost = |v: usize, l: f32| ask.near.map_or(0.0, |nr| if near_m > 0.0 { near_k * l * (1.0 - nr[v] / near_m).max(0.0) } else { 0.0 });
+    let span_k = b.road_span_k as f32;
+    let near_cost = |v: usize, l: f32| ask.near.iter().map(|&(f, r, k)| if r > 0.0 { k * l * (1.0 - f[v] / r).max(0.0) } else { 0.0 }).sum::<f32>();
     let mut found = None;
     let mut it = 0;
     while let Some(Open { s, .. }) = heap.pop() {
@@ -576,10 +657,10 @@ fn search(g: &Grid, ports: &[Portal], by_from: &[Vec<usize>], sources: &[usize],
         for &pi in &by_from[u] {
             let p = &ports[pi];
             let tdeg = turns[d * 16 + p.dir];
-            if tdeg > MAX_TURN_DEG || ask.blocked[p.to] {
+            if tdeg > MAX_TURN_DEG || ask.blocked[p.to] || ask.ports_ok.is_some_and(|ok| !ok[pi]) {
                 continue;
             }
-            let c = p.cost + ask.extra[pi] + turn_k * (tdeg / 45.0).powi(2) + near_cost(p.to, p.len);
+            let c = p.cost + turn_k * (tdeg / 45.0).powi(2) + near_cost(p.to, p.len);
             moves.push((p.to, p.dir, c, pi as u32));
         }
         for (v, k, c, port) in moves {
@@ -608,6 +689,65 @@ fn search(g: &Grid, ports: &[Portal], by_from: &[Vec<usize>], sources: &[usize],
     }
     steps.reverse();
     Some(steps)
+}
+
+/// How far a found way comes back alongside itself (T4): the metres of it within `gap` of a part of it at least `2 gap`
+/// metres farther along, and the nodes of those parts.
+fn doubled(g: &Grid, ports: &[Portal], steps: &[Step], gap: f32) -> (f32, Vec<usize>) {
+    let us: Vec<usize> = steps
+        .iter()
+        .map(|s| match *s {
+            Step::Node(u) => u,
+            Step::Portal(pi) => ports[pi].to,
+        })
+        .collect();
+    let cs: Vec<[f32; 2]> = us.iter().map(|&u| g.c(u)).collect();
+    let m = cs.len();
+    let mut cum = vec![0.0f32; m];
+    for i in 1..m {
+        cum[i] = cum[i - 1] + dist(cs[i], cs[i - 1]);
+    }
+    let mut hit = vec![false; m];
+    for i in 0..m {
+        for j in i + 1..m {
+            if cum[j] - cum[i] > 2.0 * gap && dist(cs[i], cs[j]) < gap {
+                hit[i] = true;
+                hit[j] = true;
+            }
+        }
+    }
+    let metres = (1..m).filter(|&i| hit[i] && hit[i - 1]).map(|i| cum[i] - cum[i - 1]).sum::<f32>();
+    (metres, (0..m).filter(|&i| hit[i]).map(|i| us[i]).collect())
+}
+
+/// The road search ([`search`]) again while the way it finds comes back alongside itself (T4: a road doubling back
+/// within `road_double_gap` metres for more than `road_double_len`, a hairpin that reads as two roads): up to
+/// `road_double_tries` times, each paying `road_double_k` a metre near where the ways found so far doubled back. Returns
+/// the way that doubles back least.
+fn spread(g: &Grid, ports: &[Portal], by_from: &[Vec<usize>], sources: &[usize], ask: &Ask, b: &BuildCfg) -> Option<Vec<Step>> {
+    let (gap, len, k) = (b.road_double_gap as f32, b.road_double_len as f32, b.road_double_k as f32);
+    let mut avoid = vec![false; (g.nn * g.nn) as usize];
+    let mut best: Option<(f32, Vec<Step>)> = None;
+    for t in 0..=b.road_double_tries {
+        let field = (t > 0).then(|| node_dist(g, &avoid, 1.0));
+        let mut near = ask.near.clone();
+        if let Some(f) = &field {
+            near.push((f.as_slice(), gap, k));
+        }
+        let a = Ask { blocked: ask.blocked, goal: ask.goal, heur: ask.heur, near, gmax: ask.gmax, hard: ask.hard, wade: ask.wade, ports_ok: ask.ports_ok };
+        let Some(steps) = search(g, ports, by_from, sources, &a, b) else { break };
+        let (m, hit) = doubled(g, ports, &steps, gap);
+        if best.as_ref().is_none_or(|x| m < x.0) {
+            best = Some((m, steps));
+        }
+        if m <= len {
+            break;
+        }
+        for u in hit {
+            avoid[u] = true;
+        }
+    }
+    best.map(|x| x.1)
 }
 
 /// The metres from each node to the nearest of `src` (8 neighbours over all the nodes), times `k`.
@@ -865,6 +1005,9 @@ pub fn lay(land: &mut Relief, sites: &[Site], b: &BuildCfg, vh: f32) -> Roads {
         by_from[p.from].push(k);
     }
     let wild = land.spec.layout.as_ref().is_some_and(|l| l.road_class == 0);
+    // the bridges' class (P3): a main road's crossing carries the layout's roads' class (a rural main road crosses a
+    // narrow river on wood, the city's on concrete), any other road its own
+    let layout_class = land.spec.layout.as_ref().map_or(MAIN, |l| l.road_class);
     let grade = |c: u32| match c {
         MAIN => b.road_grade_main,
         ROAD => b.road_grade_road,
@@ -891,80 +1034,117 @@ pub fn lay(land: &mut Relief, sites: &[Site], b: &BuildCfg, vh: f32) -> Roads {
     let goal: Vec<bool> = (0..nodes).map(|u| near_pad(&e0, -1.5, u)).collect();
     let target = centre(&e0);
     let heur = |u: usize| (dist(g.c(u), target) - e0.pad_r() as f32).max(0.0);
-    // the trunk's crossing of the river far from the river's fords pays (B8 v2)
-    let fords: Vec<[f32; 2]> = land.crossings.iter().filter(|c| c.stream.is_none() && !c.bridge).map(|c| c.at).collect();
-    let (fmin, fmax) = (b.bridge_ford_min as f32, b.bridge_ford_max as f32);
-    let extra_trunk: Vec<f32> = ports
-        .iter()
-        .map(|p| {
-            let nf = fords.iter().map(|f| dist(*f, p.mid)).fold(f32::INFINITY, f32::min);
-            if p.river && !fords.is_empty() && !(fmin..=fmax).contains(&nf) { b.road_span_ford_k as f32 } else { 0.0 }
-        })
-        .collect();
     let src = [g.node_of(centre(&s0))];
-    let mut ask = Ask { blocked: &blocked, goal: &goal, heur: &heur, near: None, gmax: grade(trunk_class), hard: b.road_grade_hard as f32, wade: false, extra: &extra_trunk };
-    let mut found = search(&g, &ports, &by_from, &src, &ask, b);
+    // the main road crosses only where its bridge fits (T5; the checks of src/world/bridges.rs, for a main road's kinds)
+    // ... and `bridge_ford_min` off the river's own fords (B8 v2: a blown bridge leaves a ford across, not under it)
+    let natural: Vec<[f32; 2]> = land.crossings.iter().filter(|c| c.stream.is_none() && !c.bridge).map(|c| c.at).collect();
+    let off_fords = |p: &Portal| natural.iter().all(|f| dist(*f, p.mid) >= b.bridge_ford_min as f32);
+    let decks: Vec<Option<f32>> = ports.iter().map(|p| bridge_deck(land, sites, b, p, MAIN).filter(|_| off_fords(p))).collect();
+    let fits: Vec<bool> = decks.iter().map(Option::is_some).collect();
+    let ok = (trunk_class == MAIN).then_some(fits.as_slice());
+    let mut ask = Ask { blocked: &blocked, goal: &goal, heur: &heur, near: Vec::new(), gmax: grade(trunk_class), hard: b.road_grade_hard as f32, wade: false, ports_ok: ok };
+    let mut found = spread(&g, &ports, &by_from, &src, &ask, b);
     if found.is_none() {
         // T4: a trunk that fails fails the phase (T11 counts it); it is laid all the same, unbounded, so the map plays
         roads.stats.trunk_failed = 1;
         ask.hard = f32::INFINITY;
         ask.wade = true;
-        found = search(&g, &ports, &by_from, &src, &ask, b);
+        ask.ports_ok = None;
+        found = spread(&g, &ports, &by_from, &src, &ask, b);
     }
     let Some(steps) = found else { return roads };
+    // each crossing a bridge or a ford by the road's class (T5): the main road's always a bridge (the search took only
+    // crossings where one fits), a secondary road's over water longer than `road_ford_span_max` where one fits, within
+    // `bridges_max` and `2 bridge_ford_min` off the others; a bridge's crossing is held at its deck from the first
+    let ford_span = b.road_ford_span_max as f32;
+    let fmin = b.bridge_ford_min as f32;
+    let mut planned: Vec<([f32; 2], bool)> = Vec::new();
+    let mut plan_runs = |class: u32, runs: &[Run]| -> Vec<(usize, usize, usize, f32)> {
+        runs.iter()
+            .map(|&(r0, r1, pi)| {
+                let p = &ports[pi];
+                let deck = match class {
+                    MAIN => decks[pi].and_then(|_| bridge_deck(land, sites, b, p, layout_class)),
+                    ROAD if p.w > ford_span && off_fords(p) && planned.iter().filter(|x| !x.1).count() < b.bridges_max as usize && planned.iter().all(|x| dist(x.0, p.mid) >= 2.0 * fmin) => bridge_deck(land, sites, b, p, ROAD),
+                    _ => None,
+                };
+                if deck.is_some() {
+                    planned.push((p.mid, class == MAIN));
+                }
+                (r0, r1, pi, deck.unwrap_or(f32::NAN))
+            })
+            .collect()
+    };
     let mut lines: Vec<Line> = Vec::new();
-    let mut spans: Vec<(usize, usize, usize, usize)> = Vec::new(); // line, first station, last station, crossing
+    let mut spans: Vec<(usize, usize, usize, usize, f32)> = Vec::new(); // line, first station, last station, crossing, deck (NaN: a ford)
     let (pts, runs) = axis(&g, &ports, &steps, Some(centre(&s0)), Some(target));
-    spans.extend(runs.iter().map(|r| (0, r.0, r.1, r.2)));
+    let runs = plan_runs(trunk_class, &runs);
+    spans.extend(runs.iter().map(|r| (0, r.0, r.1, r.2, r.3)));
     lines.push(Line { pts, class: trunk_class, grade: grade(trunk_class), trunk: true, ..Default::default() });
     let mut laid = vec![false; n * n];
     let fd = b.ford_depth as f32;
     let squares: Vec<([f32; 2], f32, f32)> = sites.iter().map(|s| (centre(s), s.pad_r() as f32 + 0.5, s.g as f32)).collect();
-    shape(land, &g, &mut lines, 0, &squares, hw, fd);
+    shape(land, &g, &mut lines, 0, &squares, &runs, hw, fd);
     mark(&mut laid, ni, &lines[0], hw);
     // the branches, to the places nearest the trunk first
     let branch_class = if wild { TRACK } else { ROAD };
     let mut dests: Vec<usize> = (0..sites.len()).filter(|&k| k != si && k != ei).collect();
     let to_trunk = |s: &Site| lines[0].pts.iter().map(|p| dist(*p, centre(s))).fold(f32::INFINITY, f32::min);
     dests.sort_by(|&a, &c| to_trunk(&sites[a]).total_cmp(&to_trunk(&sites[c])));
-    let no_extra = vec![0.0; ports.len()];
     for di in dests {
         let s = sites[di];
-        // the goal: a node on a road laid, off every pad and off the crossings' straight runs (T5: no side road)
-        let mut off = vec![false; n * n];
-        let r = (hw + 6.0).ceil() as i32;
-        for &(li, a, z, _) in &spans {
-            // the straight run and the ramps beyond it, where a bridge's approaches climb (P4, P5)
-            let (a, z) = (a.saturating_sub(APPROACH_ST), (z + APPROACH_ST).min(lines[li].pts.len() - 1));
-            for p in &lines[li].pts[a..=z.max(a)] {
-                for dz in -r..=r {
-                    for dx in -r..=r {
-                        let (x, zz) = (p[0].floor() as i32 + dx, p[1].floor() as i32 + dz);
-                        if x >= 0 && zz >= 0 && x < ni && zz < ni {
-                            off[(x + ni * zz) as usize] = true;
+        // the goal: a node on a road laid, off every pad and off the crossings' heads (T5: no side road touches a
+        // crossing); failing that, off their straight runs only (a place on the network rather than none)
+        let road_node: Vec<bool> = (0..nodes).map(|u| g.cell(g.c(u)).is_some_and(|i| laid[i])).collect();
+        let goal_for = |head: bool| -> Vec<bool> {
+            let mut off = vec![false; n * n];
+            let r = (hw + 6.0).ceil() as i32;
+            for &(li, a, z, pi, _) in &spans {
+                // the straight run, the road on its axis past it (up to `AXIS_ST` stations: the crossing's head), and
+                // the ramps beyond, where a bridge's approaches climb (P4, P5)
+                let l = &lines[li];
+                let last = l.pts.len() - 1;
+                let (dx, dz) = DIRS[ports[pi].dir];
+                let el = ((dx * dx + dz * dz) as f32).sqrt();
+                let (v, o) = ([dx as f32 / el, dz as f32 / el], l.pts[a]);
+                let on_axis = |q: usize| ((l.pts[q][0] - o[0]) * -v[1] + (l.pts[q][1] - o[1]) * v[0]).abs() <= hw + 0.5;
+                let (mut a2, mut z2) = (a, z);
+                if head {
+                    while a2 > 0 && a - a2 < AXIS_ST && on_axis(a2 - 1) {
+                        a2 -= 1;
+                    }
+                    while z2 < last && z2 - z < AXIS_ST && on_axis(z2 + 1) {
+                        z2 += 1;
+                    }
+                    (a2, z2) = (a2.saturating_sub(APPROACH_ST), (z2 + APPROACH_ST).min(last));
+                }
+                for p in &l.pts[a2..=z2.max(a2)] {
+                    for dz in -r..=r {
+                        for dx in -r..=r {
+                            let (x, zz) = (p[0].floor() as i32 + dx, p[1].floor() as i32 + dz);
+                            if x >= 0 && zz >= 0 && x < ni && zz < ni {
+                                off[(x + ni * zz) as usize] = true;
+                            }
                         }
                     }
                 }
             }
-        }
-        let road_node: Vec<bool> = (0..nodes).map(|u| g.cell(g.c(u)).is_some_and(|i| laid[i])).collect();
-        let mut goal: Vec<bool> = (0..nodes).map(|u| road_node[u] && g.cell(g.c(u)).is_some_and(|i| !off[i] && !pad[i]) && !sites.iter().any(|o| near_pad(o, 0.0, u))).collect();
-        // ... and one the branch can climb to from the pad at its grade, as the crow flies at least
-        let (sc, sr) = (centre(&s), s.pad_r() as f32 + 0.5);
-        let reach: Vec<bool> = (0..nodes)
-            .map(|u| {
-                if !goal[u] {
-                    return false;
-                }
-                let c = g.c(u);
-                let d = ((c[0] - sc[0]).abs() - sr).max(0.0).hypot(((c[1] - sc[1]).abs() - sr).max(0.0));
-                let hh = lines.iter().flat_map(|l| l.pts.iter().zip(&l.h)).min_by(|a, z| dist(*a.0, c).total_cmp(&dist(*z.0, c))).map_or(s.g as f32, |x| *x.1);
-                (hh - s.g as f32).abs() <= grade(branch_class) * PROFILE_K * d
-            })
-            .collect();
-        if reach.iter().any(|x| *x) {
-            goal = reach;
-        }
+            let goal: Vec<bool> = (0..nodes).map(|u| road_node[u] && g.cell(g.c(u)).is_some_and(|i| !off[i] && !pad[i]) && !sites.iter().any(|o| near_pad(o, 0.0, u))).collect();
+            // ... and one the branch can climb to from the pad at its grade, as the crow flies at least
+            let (sc, sr) = (centre(&s), s.pad_r() as f32 + 0.5);
+            let reach: Vec<bool> = (0..nodes)
+                .map(|u| {
+                    if !goal[u] {
+                        return false;
+                    }
+                    let c = g.c(u);
+                    let d = ((c[0] - sc[0]).abs() - sr).max(0.0).hypot(((c[1] - sc[1]).abs() - sr).max(0.0));
+                    let hh = lines.iter().flat_map(|l| l.pts.iter().zip(&l.h)).min_by(|a, z| dist(*a.0, c).total_cmp(&dist(*z.0, c))).map_or(s.g as f32, |x| *x.1);
+                    (hh - s.g as f32).abs() <= grade(branch_class) * PROFILE_K * d
+                })
+                .collect();
+            if reach.iter().any(|x| *x) { reach } else { goal }
+        };
         let mut blocked = vec![false; nodes];
         for (k, o) in sites.iter().enumerate() {
             let cl = if k == di { -0.5 } else { clear };
@@ -974,15 +1154,25 @@ pub fn lay(land: &mut Relief, sites: &[Site], b: &BuildCfg, vh: f32) -> Roads {
         }
         // from the pad's edge: the nodes 1 to 4 m off its square
         let sources: Vec<usize> = (0..nodes).filter(|&u| near_pad(&s, 2.5, u) && !near_pad(&s, 0.5, u) && g.inside(u) && g.cell(g.c(u)).is_some_and(|i| !g.wet[i]) && !blocked[u]).collect();
-        if !goal.iter().any(|x| *x) || sources.is_empty() {
-            roads.stats.branches_failed += 1;
-            continue;
-        }
-        let to_goal = node_dist(&g, &goal, 0.92);
         let near = node_dist(&g, &road_node, 1.0);
-        let heur = |u: usize| to_goal[u];
-        let ask = Ask { blocked: &blocked, goal: &goal, heur: &heur, near: Some(&near), gmax: grade(branch_class), hard: b.road_grade_hard as f32, wade: false, extra: &no_extra };
-        let Some(steps) = search(&g, &ports, &by_from, &sources, &ask, b) else {
+        // no crossing beside another: `bridge_ford_min` metres off every crossing laid (T5: never two parallel roads
+        // over the water, one of them beside a bridge)
+        let apart: Vec<bool> = ports.iter().map(|p| spans.iter().all(|&(_, _, _, q, _)| dist(ports[q].mid, p.mid) >= fmin)).collect();
+        let mut found = None;
+        for head in [true, false] {
+            let goal = goal_for(head);
+            if !goal.iter().any(|x| *x) || sources.is_empty() {
+                continue;
+            }
+            let to_goal = node_dist(&g, &goal, 0.92);
+            let heur = |u: usize| to_goal[u];
+            let ask = Ask { blocked: &blocked, goal: &goal, heur: &heur, near: vec![(&near, b.road_near as f32, b.road_near_k as f32)], gmax: grade(branch_class), hard: b.road_grade_hard as f32, wade: false, ports_ok: Some(&apart) };
+            found = spread(&g, &ports, &by_from, &sources, &ask, b);
+            if found.is_some() {
+                break;
+            }
+        }
+        let Some(steps) = found else {
             roads.stats.branches_failed += 1;
             continue;
         };
@@ -1006,14 +1196,46 @@ pub fn lay(land: &mut Relief, sites: &[Site], b: &BuildCfg, vh: f32) -> Roads {
             [c[0].clamp(sc[0] - r, sc[0] + r), c[1].clamp(sc[1] - r, sc[1] + r)]
         });
         let (pts, runs) = axis(&g, &ports, &steps, head, Some(tail));
-        spans.extend(runs.iter().map(|r| (li, r.0, r.1, r.2)));
+        let runs = plan_runs(branch_class, &runs);
+        spans.extend(runs.iter().map(|r| (li, r.0, r.1, r.2, r.3)));
         lines.push(Line { pts, class: branch_class, grade: grade(branch_class), join: Some((host, hk)), ..Default::default() });
-        shape(land, &g, &mut lines, li, &squares, hw, fd);
+        shape(land, &g, &mut lines, li, &squares, &runs, hw, fd);
         mark(&mut laid, ni, &lines[li], hw);
         roads.stats.branches += 1;
     }
-    let all: Vec<(&Line, Vec<bool>)> = lines.iter().map(|l| (l, vec![false; l.pts.len()])).collect();
-    roads.beds = lay_section(land, &mut roads.mask, &all, &pad, b, &|_| false, None);
+    // the crossings the search took, each a bridge's or a ford's (T5)
+    roads.spans = spans
+        .iter()
+        .filter_map(|&(li, a, z, pi, deck)| {
+            let l = &lines[li];
+            let wets: Vec<usize> = (a..=z.max(a)).filter(|&k| g.cell(l.pts[k]).is_some_and(|i| g.wet[i])).collect();
+            let (&w0, &w1) = (wets.first()?, wets.last()?);
+            let (dx, dz) = DIRS[ports[pi].dir];
+            let el = ((dx * dx + dz * dz) as f32).sqrt();
+            let bridge = !deck.is_nan();
+            Some(Span { line: li, s0: a, s1: z, w0, w1, dir: [dx as f32 / el, dz as f32 / el], river: ports[pi].river, bridge, water_m: ports[pi].w })
+        })
+        .collect();
+    // every other run over the water a ford: low and wide, its ramps along the axis, declared where it lies
+    let wide = b.road_ford_wide as f32;
+    let taper = b.road_span_straight as f32 + 5.0;
+    let mut lays: Vec<Lay> = lines.iter().map(|l| Lay { l, skip: vec![false; l.pts.len()], extra: vec![0.0; l.pts.len()], cross: vec![false; l.pts.len()] }).collect();
+    for (li, l) in lines.iter().enumerate() {
+        for &(k, z) in &l.runs {
+            lays[li].cross[k..=z].iter_mut().for_each(|x| *x = true);
+            // a bridge's whole straight run is its own: a puddle on its approach is no ford beside it
+            if roads.spans.iter().any(|s| s.bridge && s.line == li && s.s0 <= z && s.s1 >= k) {
+                continue;
+            }
+            roads.fords.push(Ford { line: li, w0: k, w1: z, a: l.pts[k], b: l.pts[z], half_w: hw + 0.5 + wide, depth_m: fd });
+            land.crossings.push(Crossing { at: lerp2(l.pts[k], l.pts[z], 0.5), depth_m: fd, stream: None, bridge: false });
+            for (q, x) in lays[li].extra.iter_mut().enumerate() {
+                let dk = if q < k { k - q } else { q.saturating_sub(z) } as f32;
+                *x = x.max(wide * (1.0 - dk / taper).max(0.0));
+            }
+        }
+    }
+    roads.beds = lay_section(land, &mut roads.mask, &lays, &pad, b, &|_| false, None);
     relax(land, &roads.mask, sites);
     // the water over a road stands at most ford_depth deep, a weir across a stream: a stream falls more along its
     // course than the river, and a road cut into its bank or across it lies under its level (map redesign, phase 1)
@@ -1026,24 +1248,15 @@ pub fn lay(land: &mut Relief, sites: &[Site], b: &BuildCfg, vh: f32) -> Roads {
     roads.main = lines[0].cells();
     roads.paths = vec![roads.main.clone()];
     roads.branches = lines[1..].iter().map(Line::cells).collect();
-    roads.spans = spans
-        .iter()
-        .filter_map(|&(li, a, z, pi)| {
-            let l = &lines[li];
-            let wets: Vec<usize> = (a..=z.max(a)).filter(|&k| g.cell(l.pts[k]).is_some_and(|i| g.wet[i])).collect();
-            let (&w0, &w1) = (wets.first()?, wets.last()?);
-            let (dx, dz) = DIRS[ports[pi].dir];
-            let el = ((dx * dx + dz * dz) as f32).sqrt();
-            Some(Span { line: li, s0: a, s1: z, w0, w1, dir: [dx as f32 / el, dz as f32 / el], river: ports[pi].river })
-        })
-        .collect();
     roads.lines = lines;
     roads
 }
 
-/// The profile of the line `li` (T4): held at the pads' levels it crosses, at its fords' beds and, for a branch, at
-/// the road it meets over its last metres; a dry bank by the water stays over it where the grade lets it.
-fn shape(land: &Relief, g: &Grid, lines: &mut [Line], li: usize, squares: &[([f32; 2], f32, f32)], hw: f32, fd: f32) {
+/// The profile of the line `li` (T4): held at the pads' levels it crosses, at its fords' beds, at its bridges' decks
+/// (`runs_planned`: each crossing's straight run, its crossing and its deck, NaN for a ford) and, for a branch, at the
+/// road it meets over its last metres; a dry bank by the water stays over it where the grade lets it.
+#[allow(clippy::too_many_arguments)]
+fn shape(land: &Relief, g: &Grid, lines: &mut [Line], li: usize, squares: &[([f32; 2], f32, f32)], runs_planned: &[(usize, usize, usize, f32)], hw: f32, fd: f32) {
     let cells: Vec<usize> = lines[li].pts.iter().map(|p| g.cell(*p).unwrap_or(0)).collect();
     let m = cells.len();
     let raw: Vec<f32> = cells.iter().map(|&i| land.hf[i]).collect();
@@ -1059,7 +1272,8 @@ fn shape(land: &Relief, g: &Grid, lines: &mut [Line], li: usize, squares: &[([f3
             fixed[k] = sq.2;
         }
     }
-    // each run over the water a ford at its deepest crossing's bed (never a dam)
+    // each run over the water a ford at its deepest crossing's bed (never a dam); a bridge's deck replaces it later
+    let mut runs = Vec::new();
     let mut k = 0;
     while k < m {
         if !wet(land, cells[k]) {
@@ -1070,8 +1284,11 @@ fn shape(land: &Relief, g: &Grid, lines: &mut [Line], li: usize, squares: &[([f3
         while z + 1 < m && wet(land, cells[z + 1]) {
             z += 1;
         }
-        let f = (k..=z).map(|q| (land.wt[cells[q]] - fd).max(1.0)).fold(f32::INFINITY, f32::min);
+        // over a bridge's water its deck, from the first: the ramps climb to it at the class's grade
+        let deck = runs_planned.iter().find(|r| r.0 <= z && r.1 >= k && !r.3.is_nan()).map(|r| r.3);
+        let f = deck.unwrap_or_else(|| (k..=z).map(|q| (land.wt[cells[q]] - fd).max(1.0)).fold(f32::INFINITY, f32::min));
         fixed[k..=z].iter_mut().for_each(|x| *x = f);
+        runs.push((k, z));
         k = z + 1;
     }
     // a branch's last metres on the road it meets: that road's height
@@ -1090,26 +1307,40 @@ fn shape(land: &Relief, g: &Grid, lines: &mut [Line], li: usize, squares: &[([f3
     let floor: Vec<f32> = cells.iter().map(|&i| if !wet(land, i) && land.wt[i] >= 0.0 { land.wt[i] + 0.05 } else { f32::NEG_INFINITY }).collect();
     lines[li].h = profile(&t, lines[li].grade * PROFILE_K, &fixed, &floor);
     lines[li].fixed = fixed;
+    lines[li].runs = runs;
+}
+
+/// One line as the section lays it: the stations left out (a bridge's deck), how much wider than the carriageway each
+/// station's ground is laid (a ford's band and ramps), and the stations over a crossing's water.
+struct Lay<'a> {
+    l: &'a Line,
+    skip: Vec<bool>,
+    extra: Vec<f32>,
+    cross: Vec<bool>,
 }
 
 /// The section of the roads (T4): each cell takes the nearest axis's height there; on the carriageway it is that
 /// height, on the shoulder it blends into the ground over 2 to 4 m (`road_feather_*`, wider where the axis cuts or
-/// fills more). The pads keep their ground. Each line comes with the stations left out (a bridge's deck); `guard`
+/// fills more). The pads keep their ground. A ford's band and ramps are laid at the axis's height as wide as the line
+/// asks (T5: low and wide, no funnel cut into the bank); the carriageway's edge where it runs into the water off a
+/// crossing is a little embankment over it. Each line comes with the stations left out (a bridge's deck); `guard`
 /// marks the cells left as they are, and the carriageway's cells are kept (`keep`) when given.
-fn lay_section(land: &mut Relief, mask: &mut [u8], lines: &[(&Line, Vec<bool>)], pad: &[bool], b: &BuildCfg, guard: &dyn Fn(usize) -> bool, mut keep: Option<&mut [bool]>) -> Vec<(usize, f32)> {
+fn lay_section(land: &mut Relief, mask: &mut [u8], lines: &[Lay], pad: &[bool], b: &BuildCfg, guard: &dyn Fn(usize) -> bool, mut keep: Option<&mut [bool]>) -> Vec<(usize, f32)> {
     let n = land.n as i32;
     let hw = b.road_half_width as f32 + 0.5;
     let (fmin, fmax) = (b.road_feather_min as f32, b.road_feather_max.max(b.road_feather_min) as f32);
-    let reach = hw + fmax;
+    let most = lines.iter().flat_map(|z| z.extra.iter()).fold(0.0f32, |a, x| a.max(*x));
+    let reach = hw + fmax + most;
     let fd = b.ford_depth as f32;
     let mut bd = vec![f32::INFINITY; (n * n) as usize];
     let mut bp = vec![0.0f32; (n * n) as usize];
+    let mut bx = vec![0.0f32; (n * n) as usize];
+    let mut bc = vec![false; (n * n) as usize];
+    // the cells nearest a station left out stay as they are
+    let mut bs = vec![false; (n * n) as usize];
     let mut touched = Vec::new();
-    for (l, skip) in lines {
+    for Lay { l, skip, extra, cross } in lines {
         for k in 0..l.pts.len().saturating_sub(1) {
-            if skip[k] || skip[k + 1] {
-                continue;
-            }
             let (a, c) = (l.pts[k], l.pts[k + 1]);
             let ab = [c[0] - a[0], c[1] - a[1]];
             let l2 = (ab[0] * ab[0] + ab[1] * ab[1]).max(1e-6);
@@ -1129,6 +1360,9 @@ fn lay_section(land: &mut Relief, mask: &mut [u8], lines: &[(&Line, Vec<bool>)],
                         }
                         bd[i] = d;
                         bp[i] = l.h[k] + (l.h[k + 1] - l.h[k]) * t;
+                        bx[i] = extra[k] + (extra[k + 1] - extra[k]) * t;
+                        bc[i] = cross[k] || cross[k + 1];
+                        bs[i] = skip[k] || skip[k + 1];
                     }
                 }
             }
@@ -1138,10 +1372,10 @@ fn lay_section(land: &mut Relief, mask: &mut [u8], lines: &[(&Line, Vec<bool>)],
     touched.sort_by(|&a, &c| bd[a].total_cmp(&bd[c]));
     let mut beds = Vec::new();
     for i in touched {
-        if guard(i) {
+        if guard(i) || bs[i] {
             continue;
         }
-        let (d, p) = (bd[i], bp[i]);
+        let (d, p, x) = (bd[i], bp[i], bx[i]);
         if d <= hw {
             mask[i] = 1;
             if let Some(k) = keep.as_deref_mut() {
@@ -1153,23 +1387,42 @@ fn lay_section(land: &mut Relief, mask: &mut [u8], lines: &[(&Line, Vec<bool>)],
             if wet(land, i) {
                 beds.push((i, land.hf[i]));
             }
-            // under the water the road's bed is the profile's (a ford's bed where it is one; where the carriageway's
-            // edge runs into the water beside the road, a little embankment), never deeper than a ford
-            land.hf[i] = if wet(land, i) { p.max((land.wt[i] - fd).max(1.0)) } else { p };
+            // under the water the road's bed is the profile's, never deeper than a ford, over a crossing; where the
+            // carriageway's edge runs into the water off one, a little embankment over it
+            land.hf[i] = if !wet(land, i) {
+                p
+            } else if bc[i] {
+                p.max((land.wt[i] - fd).max(1.0))
+            } else {
+                p.max(land.wt[i] + 0.05)
+            };
             continue;
         }
         if pad[i] || mask[i] != 0 {
             continue;
         }
-        let orig = land.hf[i];
-        let fw = (fmin + (orig - p).abs() * 0.5).min(fmax);
-        let x = (d - hw) / fw;
-        if x >= 1.0 {
+        if d <= hw + x {
+            // a ford's band and its ramps, as low as the axis
+            if wet(land, i) {
+                beds.push((i, land.hf[i]));
+                land.hf[i] = p.max(1.0);
+            } else {
+                land.hf[i] = p;
+            }
+            if let Some(k) = keep.as_deref_mut() {
+                k[i] = true;
+            }
             continue;
         }
-        let w = x * x * (3.0 - 2.0 * x);
+        let orig = land.hf[i];
+        let fw = (fmin + (orig - p).abs() * 0.5).min(fmax);
+        let xs = (d - hw - x) / fw;
+        if xs >= 1.0 {
+            continue;
+        }
+        let w = xs * xs * (3.0 - 2.0 * xs);
         let mut nh = p + (orig - p) * w;
-        if wet(land, i) {
+        if wet(land, i) && x <= 0.0 {
             nh = nh.min(orig);
         } else if land.wt[i] >= 0.0 && orig >= land.wt[i] + 0.05 {
             nh = nh.max(land.wt[i] + 0.05);
@@ -1188,9 +1441,25 @@ pub fn relay(land: &mut Relief, mask: &mut [u8], roads: &Roads, k: usize, mid: [
     let sp = roads.spans[k];
     let l = &roads.lines[sp.line];
     let along = |q: usize| (l.pts[q][0] - mid[0]) * sp.dir[0] + (l.pts[q][1] - mid[1]) * sp.dir[1];
-    let on_deck: Vec<bool> = (0..l.pts.len()).map(|q| q >= sp.s0 && q <= sp.s1 && along(q).abs() <= half + 0.5).collect();
-    let fixed: Vec<f32> = (0..l.pts.len()).map(|q| if on_deck[q] { deck } else if q >= sp.w0 && q <= sp.w1 { f32::NAN } else { l.fixed.get(q).copied().unwrap_or(f32::NAN) }).collect();
-    let h = profile(&l.h, l.grade * PROFILE_K, &fixed, &vec![f32::NEG_INFINITY; l.pts.len()]);
+    let m = l.pts.len();
+    let on_deck: Vec<bool> = (0..m).map(|q| q >= sp.s0 && q <= sp.s1 && along(q).abs() <= half + 0.5).collect();
+    // the ramps climb to the deck at the class's grade; the rest of the profile stays as it was, never lower (a road
+    // laid again lower would sink under the water it kept clear of)
+    let decks: Vec<usize> = (0..m).filter(|&q| on_deck[q]).collect();
+    let g = l.grade * PROFILE_K;
+    let h: Vec<f32> = (0..m)
+        .map(|q| {
+            if on_deck[q] {
+                return deck;
+            }
+            let d = decks.iter().map(|&e| e.abs_diff(q)).min().unwrap_or(usize::MAX) as f32;
+            l.h[q].max(deck - g * d)
+        })
+        .collect();
+    // only the stations it raised are laid again (the rest of the section stays as `lay` left it: its embankments by the
+    // water among them)
+    let up: Vec<bool> = (0..m).map(|q| h[q] > l.h[q] + 1e-4).collect();
+    let skip: Vec<bool> = (0..m).map(|q| on_deck[q] || !(up[q] || (q > 0 && up[q - 1]) || (q + 1 < m && up[q + 1]))).collect();
     let line = Line { h, ..l.clone() };
     let pad = vec![false; land.n * land.n];
     let n = land.n;
@@ -1201,16 +1470,88 @@ pub fn relay(land: &mut Relief, mask: &mut [u8], roads: &Roads, k: usize, mid: [
         (dx * sp.dir[0] + dz * sp.dir[1]).abs() <= half && (-dx * sp.dir[1] + dz * sp.dir[0]).abs() <= hw
     };
     let g2 = |i: usize| under(i) || guard(i);
-    let _ = lay_section(land, mask, &[(&line, on_deck)], &pad, b, &g2, Some(keep));
+    let _ = lay_section(land, mask, &[Lay { l: &line, skip, extra: vec![0.0; m], cross: vec![false; m] }], &pad, b, &g2, Some(keep));
 }
 
-/// The river's bed back under a bridge's deck, `half` metres either side of `mid` along `dir` and `hw` across: the ford
-/// the road laid there is the bridge's now (src/world/bridges.rs, before it raises its piers).
+impl Roads {
+    /// The crossings `spans` (their indices) wanted a bridge that did not fit (src/world/bridges.rs): each becomes a
+    /// ford, declared on its axis, its line's profile laid again down to the ford's bed at the class's grade where it
+    /// was held at the deck it did not get (`guard` marks the cells left as they are: the bridges'); the main road's
+    /// count as the phase's failure (T5, T11).
+    pub fn unbridged(&mut self, land: &mut Relief, spans: &[usize], b: &BuildCfg, guard: &dyn Fn(usize) -> bool) {
+        let fd = b.ford_depth as f32;
+        let n = land.n;
+        for &k in spans {
+            let Some(sp) = self.spans.get(k).copied() else { continue };
+            // the run over the water: the ford's bed, its deepest crossing's
+            let l = &self.lines[sp.line];
+            let m = l.pts.len();
+            let cell = |q: usize| (l.pts[q][0].floor().clamp(0.0, (n - 1) as f32) as usize) + n * (l.pts[q][1].floor().clamp(0.0, (n - 1) as f32) as usize);
+            let (r0, r1) = l.runs.iter().copied().find(|r| r.0 <= sp.s1 && r.1 >= sp.s0).unwrap_or((sp.w0, sp.w1));
+            // the water's own level about the run (a dry cell has none: the road held at the deck kept its own cells dry)
+            let near = |q: usize| {
+                let (cx, cz) = (cell(q) % n, cell(q) / n);
+                let r = 6usize;
+                (cz.saturating_sub(r)..=(cz + r).min(n - 1)).flat_map(move |z| (cx.saturating_sub(r)..=(cx + r).min(n - 1)).map(move |x| x + n * z))
+            };
+            let bed = (r0..=r1).flat_map(near).map(|i| land.wt[i]).filter(|&w| w >= 0.0).map(|w| (w - fd).max(1.0)).fold(f32::INFINITY, f32::min);
+            if !bed.is_finite() {
+                continue;
+            }
+            // off the ford the road stays above any other water it passed over (a pond on its embankment)
+            let floor: Vec<f32> = (0..m)
+                .map(|q| {
+                    if (r0..=r1).contains(&q) {
+                        return f32::NEG_INFINITY;
+                    }
+                    let (cx, cz) = (cell(q) % n, cell(q) / n);
+                    let r = 7usize;
+                    let w = (cz.saturating_sub(r)..=(cz + r).min(n - 1)).flat_map(|z| (cx.saturating_sub(r)..=(cx + r).min(n - 1)).map(move |x| x + n * z)).map(|i| land.wt[i]).fold(f32::NEG_INFINITY, f32::max);
+                    if w >= 0.0 && w > bed + fd { w + 0.05 } else { f32::NEG_INFINITY }
+                })
+                .collect();
+            // the bed as low as the water asks, raised a quarter metre at a time while the grade from it would take the
+            // road under that other water (never above where the run was held)
+            let top = (r0..=r1).map(|q| l.h[q]).fold(bed, f32::max);
+            let mut lift = bed;
+            let (h, fixed) = loop {
+                let mut fixed = l.fixed.clone();
+                fixed.resize(m, f32::NAN);
+                fixed[r0..=r1].iter_mut().for_each(|x| *x = lift);
+                let h = profile(&l.h, l.grade * PROFILE_K, &fixed, &floor);
+                if lift >= top || (0..m).all(|q| h[q] >= floor[q] - 1e-3) {
+                    break (h, fixed);
+                }
+                lift = (lift + 0.25).min(top);
+            };
+            let moved: Vec<bool> = (0..m).map(|q| (h[q] - l.h[q]).abs() > 1e-4).collect();
+            let skip: Vec<bool> = (0..m).map(|q| !(moved[q] || (q > 0 && moved[q - 1]) || (q + 1 < m && moved[q + 1]))).collect();
+            let cross: Vec<bool> = (0..m).map(|q| q >= r0 && q <= r1).collect();
+            let line = Line { h, fixed, ..l.clone() };
+            let pad = vec![false; n * n];
+            let beds = lay_section(land, &mut self.mask, &[Lay { l: &line, skip, extra: vec![0.0; m], cross }], &pad, b, guard, None);
+            self.beds.extend(beds);
+            self.lines[sp.line] = line;
+            let l = &self.lines[sp.line];
+            let (a, z) = (l.pts[r0], l.pts[r1]);
+            self.fords.push(Ford { line: sp.line, w0: r0, w1: r1, a, b: z, half_w: b.road_half_width as f32 + 0.5, depth_m: fd });
+            land.crossings.push(Crossing { at: lerp2(a, z, 0.5), depth_m: fd, stream: None, bridge: false });
+            if l.class == MAIN {
+                self.stats.trunk_unbridged += 1;
+            }
+        }
+    }
+}
+
+/// The river's bed back under a bridge's deck, `half` metres either side of `mid` along `dir` and `hw` across: what the
+/// road laid over the water there is the bridge's now (src/world/bridges.rs, before it measures its span and raises
+/// its piers).
 pub fn give_bed(land: &mut Relief, roads: &Roads, mid: [f32; 2], dir: [f32; 2], half: f32, hw: f32) {
     let n = land.n;
     for &(i, h) in &roads.beds {
         let (dx, dz) = ((i % n) as f32 + 0.5 - mid[0], (i / n) as f32 + 0.5 - mid[1]);
-        if (dx * dir[0] + dz * dir[1]).abs() <= half && (-dx * dir[1] + dz * dir[0]).abs() <= hw && wet(land, i) {
+        // every cell the road laid over the water there, a ford's bed or a bridge's road held at its deck
+        if (dx * dir[0] + dz * dir[1]).abs() <= half && (-dx * dir[1] + dz * dir[0]).abs() <= hw {
             land.hf[i] = h;
         }
     }
@@ -1498,5 +1839,46 @@ mod tests {
         let p = portals(&g, &cfg(), 3.0);
         // Assert
         assert!(p.iter().all(|q| q.dir != 0 && q.dir != 8), "{:?}", p.iter().map(|q| q.dir).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_canals_towpath_stepping_down_to_its_wall_is_a_stable_bank() {
+        // Arrange: a straight channel 8 m wide, a towpath 3 m wide 0.8 m under the plain on each side (2 m of it 0.4
+        // a metre: past the old 0.25, within 2.5 times it), the plain flat beyond
+        let n = 64usize;
+        let mut wet = vec![false; n * n];
+        let mut h = vec![6.0f32; n * n];
+        for z in 0..n {
+            for x in 0..n {
+                let d = (x as f32 + 0.5 - 32.0).abs();
+                let i = x + n * z;
+                wet[i] = d < 4.0;
+                h[i] = if d < 4.0 { 3.0 } else if d < 7.0 { 5.2 } else { 6.0 };
+            }
+        }
+        let g = Grid::from_parts(n, h, wet, vec![false; n * n], 2.0);
+        // Act
+        let p = portals(&g, &cfg(), 3.0);
+        // Assert: crossings over it, square to it
+        assert!(!p.is_empty(), "a crossing over a canal");
+        assert!(p.iter().all(|q| q.dir == 0 || q.dir == 8));
+    }
+
+    #[test]
+    fn a_way_coming_back_alongside_itself_is_doubled_and_a_straight_one_is_not() {
+        // Arrange: on flat dry ground, a way out along x and back 10 m beside itself, and a straight one
+        let g = Grid::from_parts(64, vec![5.0; 64 * 64], vec![false; 64 * 64], vec![false; 64 * 64], 2.0);
+        let node = |x: usize, z: usize| Step::Node(x + 32 * z);
+        let mut back: Vec<Step> = (1..=24).map(|x| node(x, 5)).collect();
+        back.extend((6..=10).map(|z| node(24, z)));
+        back.extend((1..24).rev().map(|x| node(x, 10)));
+        let straight: Vec<Step> = (1..=30).map(|x| node(x, 5)).collect();
+        // Act
+        let (m_back, hit) = doubled(&g, &[], &back, 15.0);
+        let (m_straight, _) = doubled(&g, &[], &straight, 15.0);
+        // Assert: its two legs doubled, from the turn on
+        assert!(m_back > 30.0, "{m_back}");
+        assert!(!hit.is_empty());
+        assert!(m_straight.abs() < 1e-6, "{m_straight}");
     }
 }

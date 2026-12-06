@@ -385,7 +385,7 @@ Il set si produce così:
 2. Lanciare, per ognuno dei tre semi:
 
    ```
-   RUSTLINE_NO_UI=1 RUSTLINE_CLOSEUPS="t12:alto,t12:attraversamento,t12:abitato,t12:pendio"      cargo run --features dev -- --map <cartella> --biome forest --layout rural --geo river --shape valley --seed 3
+   RUSTLINE_NO_UI=1 RUSTLINE_CLOSEUPS="t12:alto,t12:attraversamento,t12:abitato,t12:pendio,t12:guado" cargo run --features dev -- --map <cartella> --biome forest --layout rural --geo river --shape valley --seed 3
    ```
 
    (s2: `--biome desert --layout villages --geo hills --shape open --seed 10`; s3: `--biome ice --layout villages
@@ -920,6 +920,89 @@ Il set T12 della fase 6 è in `production/qa/evidence/t12-fase6-s{1,2,3}-*.png`:
 - **s2:** il ponte è sul tronco, in alto, ad angolo retto. A ovest due strade corrono a circa 25 m l'una
   dall'altra, sopra la soglia di 15 m.
 - **s3:** il tronco gira largo sul pianoro e segue il pendio senza gradini.
+
+## Regole del territorio v3, fase 7: gli attraversamenti (6 dicembre 2026)
+
+T5 e bridge-rules P1-P5, fase 7: ogni attraversamento d'acqua di una strada è un ponte o un guado vero, sul suo asse.
+Il direttore aveva chiesto che il tronco passi sempre su un ponte e che un guado sia un tratto basso e largo, non un
+taglio a imbuto nella riva.
+
+Cosa cambia (`roads::lay`, `bridges::build`, `Roads::unbridged`; i numeri sono in `world.toml`):
+- **Ponte o guado si decide nella posa**, attraversamento per attraversamento:
+  - **la principale** (il tronco sulle mappe non selvagge) ha sempre il ponte. La ricerca del tronco prende solo i
+    salti dove un impalcato della sua classe sta, ad almeno `bridge_ford_min` dai guadi naturali del fiume;
+  - **la secondaria** ha il ponte dove l'acqua è più lunga di `road_ford_span_max` = 12 m, il ponte sta, è lontana
+    dai guadi naturali e dagli altri ponti, entro `bridges_max` = 1 ponte secondario per mappa. Altrimenti guada;
+  - **la pista** guada sempre. Il tronco delle mappe selvagge è una pista, quindi guada.
+- **Il ponte prende il tipo dalla classe** (P3): per la principale vale la classe della disposizione (rurale: legno
+  fino a 12 m), per le altre quella della strada.
+- **La rampa sale all'impalcato fin dalla posa.** Il profilo tiene il tratto da pontare alla quota stimata
+  dell'impalcato, e il fiume riprende il suo letto sotto prima della misura. Poi il profilo si alza soltanto, dove
+  l'impalcato vero lo chiede: una strada non scende più sotto l'acqua accanto al ponte.
+- **Il guado vero** è il tratto in acqua dell'asse, con il fondo a `ford_depth` sotto il pelo:
+  - largo quanto la carreggiata più `road_ford_wide` = 4 m, allargamento che sfuma in `road_span_straight` + 5 m;
+  - con le rampe lungo l'asse alla pendenza della classe;
+  - dichiarato come attraversamento (`Ford`, `land.crossings`), così ogni scafo lo legge con la sua profondità.
+- **Un ponte che non sta** (impalcato senza appoggi) diventa guado. La linea si riprofila fino al fondo del guado,
+  alzato a passi di 25 cm finché la strada resta sopra l'altra acqua che attraversava su un argine. Se è il tronco,
+  T11 lo conta come fallito.
+- **Niente tornanti doppi.** Il tronco che torna su sé stesso, a meno di `road_double_gap` = 30 m per più di
+  `road_double_len` = 30 m, si ricerca fino a `road_double_tries` = 3 volte. Ogni volta la vicinanza al tratto
+  doppio costa `road_double_k` = 3 in più, e si tiene la via che si raddoppia meno.
+- **Rami lontani dagli attraversamenti.** Un ramo non attraversa entro `bridge_ford_min` da un altro attraversamento,
+  e non si innesta sulla testa di un ponte: il tratto diritto e i 25 + 15 m dell'asse oltre.
+- **Le celle di carreggiata in acqua** fuori da un attraversamento si alzano su un argine.
+
+Righe T11 nuove o cambiate:
+- «celle di strada in acqua senza ponte né guado sull'asse» al posto di «senza ponte»;
+- «tronco fallito o senza ponte»;
+- «guadi delle strade».
+
+T11 sui 50 semi, fase 6 → fase 7:
+
+| Verifica | Fase 6 | Fase 7 |
+|---|---|---|
+| celle di strada in acqua senza ponte né guado sull'asse | 28,2 | 0 |
+| celle di strada sotto l'acqua (guadi compresi) | 65,9 | 21,0 |
+| ponti / guadi delle strade | 0,34 / – | 0,54 / 0,34 |
+| capi di strada laterali a un ponte / a un guado | 0 / 0,02 | 0 / 0,02 |
+| luoghi fuori dalla rete della partenza | 0,06 | 0,02 |
+| tronco fallito o senza ponte (mappe) | 0,06 (3) | 0,06 (3) |
+| coppie di strade parallele (mappe) | 0,06 (3) | 0,08 (4) |
+| metri del tronco / delle altre sopra la pendenza | 3,2 / 0,7 | 0,65 / 1,4 |
+| pendenza massima del tronco / delle altre | 0,36 / 0,29 | 0,66 / 0,42 |
+| conche chiuse non dichiarate | 4,2 | 3,6 |
+| tempo di generazione (ms) | 227 | 241 |
+
+Che cosa dicono:
+- **Nessuna cella di strada è in acqua fuori da un ponte o da un guado sull'asse.**
+- **I tre tronchi falliti** sono i canali di 1026, 1041 e 1042: il ponte non trova un salto adatto, quindi la strada
+  guada, e T11 lo conta.
+- **Le pendenze massime** sono picchi di pochi metri, le punte di 1030 e 1049, dove una rampa di ponte incontra un
+  punto fermo. A 1049 il tronco passa accanto a sé stesso e lascia un avvallamento di una cella.
+- **Le parallele rimaste** sono rami o tronchi che la riparazione dei tornanti non riesce a separare del tutto
+  (1011, 1029, 1038, 1049).
+
+Test riseminati: il test del fuoco di `bridge_destruction` usa il seme 2. Al seme 1 la campata centrale ora poggia su
+cavalletti più alti e non prende fuoco. Nel test di `water_network` il guado naturale resta almeno a
+`bridge_ford_min` dal ponte; il limite superiore è tolto.
+
+Il set T12 della fase 7 è in `production/qa/evidence/t12-fase7-s{1,2,3}-*.png`. In più ci sono due foto di guado
+(`t12:guado`): il guado di strada più vicino al centro, altrimenti un guado naturale.
+- **s1:** il tronco passa il fiume su un ponte unico, ad angolo retto, con la barricata dei predoni in testa. Il
+  tornante a nord-est della fase 6 è tolto: era il tronco che risaliva dal ponte e tornava a 8-10 m da sé stesso.
+- **s2:** il ponte è sul tronco. A ovest il tronco non torna più su sé stesso: la via scelta non ha tratti doppi
+  (109 passi contro 117). `t12-fase7-s2-guado-naturale.png` mostra il guado naturale del fiume accanto al ponte.
+- **s3:** non ha acqua. Il tronco gira largo sul pianoro, come nella fase 6.
+- **`t12-fase7-guado-strada.png`** (bosco, selvaggia, conca, seme 1030, `--biome forest --layout wild --shape basin
+  --seed 1030`): la pista attraversa il fiume bassa e larga sul suo asse, ad angolo retto, con le rampe lungo l'asse.
+  Nella stessa foto, in basso a sinistra, l'acqua di uno stagno sta in piedi più alta del terreno accanto. Viene
+  dalle fasi dell'acqua, non dai guadi.
+
+Ancora aperto: il test `natural_ground` fallisce al seme 1009 (0,30 contro il limite di 0,30). La causa è una
+scarpata diritta a 1 m/m lungo l'asse z, a x 4-36, z 121-129, già presente nel rilievo prima delle strade: sono le
+facce delle terrazze (fase 2b, `relief::faces`), che dividono il salto sui quattro vicini. Nella fase 6 la copriva
+una strada.
 
 ## Dettaglio per seme (valori di partenza)
 

@@ -339,10 +339,21 @@ pub fn generate_map_staged(cfg: &GameConfig, seed: u32, pick: &MapPick, stage: &
     } else {
         layout::plan(&mut land, &cfg.build, seed, sites, &roads, dims[1] as i32 / fine_f, fine_f, wl, pick.sector.as_ref())
     };
-    // the bridges laid their roads again up to their decks in the plan: the map's road mask is the plan's
+    // the bridges laid their roads again up to their decks in the plan: the map's road mask is the plan's; the
+    // crossings no bridge fitted stay fords, declared (T5)
     if plan.road.len() == roads.mask.len() {
         roads.mask.clone_from(&plan.road);
     }
+    let ln = land.n;
+    let on_bridge = |i: usize| {
+        let q = [(i % ln) as f32 + 0.5, (i / ln) as f32 + 0.5];
+        plan.bridges.iter().any(|br| {
+            let ab = [br.b[0] - br.a[0], br.b[1] - br.a[1]];
+            let t = (((q[0] - br.a[0]) * ab[0] + (q[1] - br.a[1]) * ab[1]) / (ab[0] * ab[0] + ab[1] * ab[1]).max(1e-6)).clamp(0.0, 1.0);
+            (q[0] - br.a[0] - ab[0] * t).hypot(q[1] - br.a[1] - ab[1] * t) <= br.half_w + 1.0
+        })
+    };
+    roads.unbridged(&mut land, &plan.unbridged, &cfg.build, &on_bridge);
     // phase 9e (B6): each building's shade of its material, a material of its own before the kinds are read
     let fine_ids = fine::FineIds::resolve(&materials)?;
     let shades = layout::shades(&mut materials, &plan, &fine_ids)?;

@@ -549,6 +549,7 @@ fn plan_gis(
         first_wall: None,
         wrecks: Vec::new(),
         bridges: Vec::new(),
+        unbridged: Vec::new(),
         lots: None,
     })
 }
