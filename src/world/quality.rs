@@ -223,6 +223,12 @@ pub struct Quality {
     /// T5: the things standing on a carriageway off the bridges (rocks, rubble, props): each patch of road cells
     /// with something solid between half a metre and a metre and a half over the road, and each prop on a road cell.
     pub props_road: usize,
+    /// T7 (phase 8): the one-voxel steps running straight along the grid for more than `GRID_STEP_M` metres on the
+    /// natural ground within [`STEP_WORKS_M`] of a work, the ground flat on both sides: a line incised in the terrain
+    /// by a work's edge ...
+    pub grid_steps: usize,
+    /// ... and those farther off, on the open land: the land's own contours running along the grid (T1.2).
+    pub grid_steps_land: usize,
     /// Metric 15, the director's rule (nature curved, works geometric): of the natural ground's slopes, the share facing an
     /// axis within `axis_tol_deg` (a ground drawn with no grid gives `2 tol / 90`) ...
     pub axis_slope: f32,
@@ -537,6 +543,12 @@ fn disjoint_routes(m: usize, open: &[bool], link: impl Fn(usize, usize) -> bool,
 /// natural ground and count.
 #[must_use]
 pub fn natural(land: &MapLand) -> Vec<bool> {
+    natural_with(land, true)
+}
+
+/// [`natural`], with the blocks' yards and the sites' pads counted as works or (`yards` false) as ground: a pad or a
+/// yard is flat, and what [`grid_steps`] looks for is the step along its edge.
+fn natural_with(land: &MapLand, yards: bool) -> Vec<bool> {
     let l = &land.land;
     let n = l.n as i32;
     let mut nat = vec![true; l.n * l.n];
@@ -556,12 +568,12 @@ pub fn natural(land: &MapLand) -> Vec<bool> {
     for b in &land.buildings {
         off(b.x0 - 3, b.z0 - 3, b.x0 + b.w + 3, b.z0 + b.d + 3);
     }
-    if let Some(lots) = &land.lots {
+    if let Some(lots) = land.lots.as_ref().filter(|_| yards) {
         for r in &lots.taken {
             off(r[0] + 3, r[1] + 3, r[2] - 3, r[3] - 3);
         }
     }
-    for s in &land.sites {
+    for s in land.sites.iter().filter(|_| yards) {
         let r = s.pad_r() + 1;
         off(s.x - r, s.z - r, s.x + r + 1, s.z + r + 1);
     }
@@ -590,6 +602,92 @@ pub fn natural(land: &MapLand) -> Vec<bool> {
 
 /// How far past a canal's water its works reach, metres: the towpath and the cut down to it.
 const CANAL_WORKS_M: f64 = 12.0;
+
+/// A step this long, metres, running straight along the grid is a line incised in the terrain (T7: never one).
+pub const GRID_STEP_M: f32 = 4.0;
+
+/// T7 ([`Quality::grid_steps`]): where the one-voxel steps incised along the grid start, metres: a boundary between
+/// two voxel columns where the ground drops one voxel with the ground flat [`STEP_FLAT_M`] each side, repeated along the
+/// boundary for more than [`GRID_STEP_M`], every column off the works ([`natural`], the yards and the pads, flat
+/// themselves, counted as ground: their edges are where such steps were seen).
+#[must_use]
+pub fn grid_steps(map: &VoxelMap, land: &MapLand) -> Vec<[i32; 2]> {
+    grid_step_runs(map, land).iter().filter(|r| r[5] == 1).map(|r| [r[0] / r[4], r[1] / r[4]]).collect()
+}
+
+/// How near a work, metres, a step on the ground is the work's own edge ([`grid_steps`]): the blocks' lots, the sites'
+/// pads and the buildings (the city's apart, its grid geometric by the rule); farther, a step is the land's (T1.2,
+/// [`Quality::grid_steps_land`]).
+pub const STEP_WORKS_M: i32 = 12;
+
+/// A step counted by [`grid_steps`] has flat ground this many metres on each side: a line between two flats, as a
+/// work's edge leaves it; a slope's contours, a step every few metres, are the land's.
+pub const STEP_FLAT_M: f32 = 2.0;
+
+/// [`grid_steps`]' runs in voxel columns: the first column's x and z, the run's length, its axis (0: the step
+/// faces x, the run goes along z), the voxel columns a metre, and 1 where the run lies within [`STEP_WORKS_M`] of a
+/// work (0 on the open land).
+#[must_use]
+pub fn grid_step_runs(map: &VoxelMap, land: &MapLand) -> Vec<[i32; 6]> {
+    let [nx, _, nz] = map.world.dims();
+    let h = map.world.heights();
+    let n = land.land.n;
+    if nx != nz || n == 0 || nx % n != 0 {
+        return Vec::new();
+    }
+    let f = nx / n;
+    let nat = natural_with(land, false);
+    // the works' reach, metre cells
+    let ni = n as i32;
+    let mut near = vec![false; n * n];
+    let mut by = |x0: i32, z0: i32, x1: i32, z1: i32| {
+        for z in (z0 - STEP_WORKS_M).max(0)..(z1 + STEP_WORKS_M).min(ni) {
+            for x in (x0 - STEP_WORKS_M).max(0)..(x1 + STEP_WORKS_M).min(ni) {
+                near[(x + ni * z) as usize] = true;
+            }
+        }
+    };
+    for r in land.lots.iter().flat_map(|l| l.taken.iter()) {
+        by(r[0], r[1], r[2], r[3]);
+    }
+    for s in &land.sites {
+        let r = s.pad_r();
+        by(s.x - r, s.z - r, s.x + r + 1, s.z + r + 1);
+    }
+    // (the city's blocks and streets are its own grid, geometric works by the rule: only its pads count there)
+    for b in land.buildings.iter().filter(|_| land.lots.is_some()) {
+        by(b.x0, b.z0, b.x0 + b.w, b.z0 + b.d);
+    }
+    let on_nat = |x: usize, z: usize| nat[x / f + n * (z / f)];
+    let run_min = (GRID_STEP_M * f as f32).ceil() as usize + 1;
+    // the ground flat this many columns each side (`STEP_FLAT_M`): a step between two flats, not one of a slope's
+    let flat = ((STEP_FLAT_M * f as f32).round() as usize).max(2);
+    let mut out = Vec::new();
+    // `at(u, v)`: the height at column u across the boundaries, v along them; both ways of the grid
+    for axis in 0..2 {
+        let at = |u: usize, v: usize| if axis == 0 { h[u + nx * v] } else { h[v + nx * u] };
+        let natural_at = |u: usize, v: usize| if axis == 0 { on_nat(u, v) } else { on_nat(v, u) };
+        for u in flat..nx - flat - 1 {
+            let mut run = 0;
+            for v in 0..=nx {
+                let step = v < nx && {
+                    let (b, c) = (at(u, v), at(u + 1, v));
+                    b.abs_diff(c) == 1 && (1..flat).all(|k| at(u - k, v) == b && at(u + 1 + k, v) == c) && natural_at(u, v) && natural_at(u + 1, v)
+                };
+                if step {
+                    run += 1;
+                } else {
+                    if run >= run_min {
+                        let (x, z) = if axis == 0 { (u, v - run) } else { (v - run, u) };
+                        out.push([x as i32, z as i32, run as i32, axis, f as i32, i32::from(near[x / f + n * (z / f)])]);
+                    }
+                    run = 0;
+                }
+            }
+        }
+    }
+    out
+}
 
 /// T5: the things on the roads' carriageways off the bridges ([`Quality::props_road`]).
 fn on_road(map: &VoxelMap, land: &MapLand) -> usize {
@@ -644,9 +742,12 @@ pub fn road_things(map: &VoxelMap, land: &MapLand) -> Vec<[i32; 2]> {
             })
         })
         .collect();
+    // the toll's sign beside its barrier pole is the checkpoint's, as the pole is (phase 8)
+    let poles: Vec<[f64; 3]> = land.props.iter().filter(|p| p.kind == PropKind::Barrier).map(|p| p.at).collect();
+    let toll_sign = |p: &&super::plot::Prop| p.kind == PropKind::Sign && poles.iter().any(|b| (b[0] - p.at[0]).hypot(b[2] - p.at[2]) <= 12.0);
     let props = land.props.iter().filter(|p| {
         let (x, z) = (p.at[0].floor() as i64, p.at[2].floor() as i64);
-        p.kind != PropKind::Barrier && x >= 0 && z >= 0 && (x as usize) < n && (z as usize) < n && mask[x as usize + n * z as usize] != 0 && !on_bridge([p.at[0] as f32, p.at[2] as f32]) && !aside(x as i32, z as i32)
+        p.kind != PropKind::Barrier && !toll_sign(p) && x >= 0 && z >= 0 && (x as usize) < n && (z as usize) < n && mask[x as usize + n * z as usize] != 0 && !on_bridge([p.at[0] as f32, p.at[2] as f32]) && !aside(x as i32, z as i32)
     });
     let mut out: Vec<[i32; 2]> = super::checks::patch_cells(n, &hit).iter().map(|&i| [(i % n) as i32, (i / n) as i32]).collect();
     out.extend(props.map(|p| [p.at[0].floor() as i32, p.at[2].floor() as i32]));
@@ -1032,6 +1133,7 @@ pub fn measure(map: &VoxelMap, land: &MapLand, path: &PathCfg, q: &QualityCfg, h
     let straight = straightness(land, q, &natural(land));
     let checks = super::checks::run(land, q);
     let props_wet = land.props.iter().filter(|p| map.ground_at(p.at[0] as f32, p.at[2] as f32).is_some_and(|s| s.water_m > path.ford_m)).count();
+    let steps = grid_step_runs(map, land);
     Quality {
         seed: map.seed,
         spec: land.land.spec.line(),
@@ -1076,6 +1178,8 @@ pub fn measure(map: &VoxelMap, land: &MapLand, path: &PathCfg, q: &QualityCfg, h
         floating: floating_n,
         props_wet,
         props_road: on_road(map, land),
+        grid_steps: steps.iter().filter(|r| r[5] == 1).count(),
+        grid_steps_land: steps.iter().filter(|r| r[5] == 0).count(),
         axis_slope: straight.0,
         axis_diag: straight.1,
         checks,
@@ -1218,6 +1322,8 @@ pub fn report(qs: &[Quality]) -> String {
     row("T7", "edifici fuori dalle zone costruite", &|q| q.checks.buildings_off_lots as f64);
     row("T7", "lotti che toccano una strada o un altro lotto", &|q| q.checks.lots_touching as f64);
     row("T7", "fasce sotto i 4 m", &|q| q.checks.strips_narrow as f64);
+    row("T7", "gradini di un voxel allineati alla griglia per più di 4 m fuori dalle opere, entro 12 m da esse", &|q| q.grid_steps as f64);
+    row("T1", "... gli stessi sul terreno aperto, oltre 12 m dalle opere (curve di livello in asse)", &|q| q.grid_steps_land as f64);
     row("P4", "spalle di ponte senza un modulo diritto oltre", &|q| q.checks.head_bent as f64);
     row("T5", "capi di strada laterali a un guado", &|q| q.checks.ford_side_ends as f64);
     row("T3", "celle di riva naturale", &|q| q.checks.bank_cells as f64);

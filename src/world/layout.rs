@@ -96,14 +96,17 @@ pub fn plan(land: &mut Relief, b: &BuildCfg, seed: u32, sites_in: Vec<Site>, roa
             for dx in (0..pitch.max(1)).step_by(4) {
                 let mut lots = super::lots::Lots::shifted(p.n, pitch, gap, 5, dx, dz);
                 lots.take_sites(&p.sites, 4);
-                close_lots(&mut lots, &p, roads, b);
+                close_lots(&mut lots, &p, roads, b, false);
                 let (one, four) = lots.open();
                 if best.as_ref().is_none_or(|(s, _)| one + 3 * four > *s) {
                     best = Some((one + 3 * four, lots));
                 }
             }
         }
-        p.lots = best.map(|b| b.1);
+        p.lots = best.map(|(_, mut l)| {
+            close_lots(&mut l, &p, roads, b, true);
+            l
+        });
     }
     let (ruins_k, rocks_k) = spec.layout.as_ref().map_or((1.0, 1.0), |l| (l.ruins_k, l.rocks_k));
     // km-3: a map bigger than the JS's holds as many more of each as its area does (the city's districts already cover
@@ -130,7 +133,7 @@ pub fn plan(land: &mut Relief, b: &BuildCfg, seed: u32, sites_in: Vec<Site>, roa
 /// Phase 8 (T7): closes the lots off the built zones: those no road passes within `lot_zone_m` of, those a road
 /// comes within `lot_road_m` of (no lot on a road), those water comes within `lot_bank_m` of (no lot on a bank), and
 /// those within `lot_run_m` of a crossing's straight run before its bridge or ford.
-fn close_lots(lots: &mut super::lots::Lots, p: &Plot, roads: &Roads, b: &BuildCfg) {
+fn close_lots(lots: &mut super::lots::Lots, p: &Plot, roads: &Roads, b: &BuildCfg, cut: bool) {
     let n = p.n;
     if p.sdr.len() != (n * n) as usize {
         return;
@@ -153,7 +156,7 @@ fn close_lots(lots: &mut super::lots::Lots, p: &Plot, roads: &Roads, b: &BuildCf
         }
     }
     let (zone, near, bank) = (b.lot_zone_m, b.lot_road_m, b.lot_bank_m);
-    lots.close(|r| {
+    let open = |r: &super::lots::Rect| {
         let (mut dr, mut dw, mut on_run) = (u8::MAX, u8::MAX, false);
         for z in r[1].max(0)..r[3].min(n) {
             for x in r[0].max(0)..r[2].min(n) {
@@ -164,7 +167,34 @@ fn close_lots(lots: &mut super::lots::Lots, p: &Plot, roads: &Roads, b: &BuildCf
             }
         }
         f64::from(dr) <= zone && f64::from(dr) > near && f64::from(dw) > bank && !on_run
-    });
+    };
+    lots.close(open);
+    // a lot a road cuts is shortened to the largest interior clear of it, its sides `lot_cut_min_m` at least: trimmed
+    // from one side or from two that meet, a metre at a time
+    let min = b.lot_cut_min_m.round() as i32;
+    if cut && min > 0 {
+        lots.shorten(|r| {
+            let (w, d) = (r[2] - r[0], r[3] - r[1]);
+            let mut best: Option<(i32, super::lots::Rect)> = None;
+            for tx in 0..=(w - min) {
+                for tz in 0..=(d - min) {
+                    for (east, north) in [(false, false), (true, false), (false, true), (true, true)] {
+                        let q = [
+                            if east { r[0] } else { r[0] + tx },
+                            if north { r[1] } else { r[1] + tz },
+                            if east { r[2] - tx } else { r[2] },
+                            if north { r[3] - tz } else { r[3] },
+                        ];
+                        let area = (q[2] - q[0]) * (q[3] - q[1]);
+                        if best.is_none_or(|(a, _)| area > a) && open(&q) {
+                            best = Some((area, q));
+                        }
+                    }
+                }
+            }
+            best.map(|(_, q)| q)
+        });
+    }
 }
 
 /// Writes a plan into the world after its columns: the paved tops (ROAD, or DIRT where the asphalt broke), the 1 m

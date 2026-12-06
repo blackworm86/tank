@@ -1069,8 +1069,13 @@ fn pad_cells(n: usize, sites: &[Site]) -> Vec<bool> {
 }
 
 /// The sites' pads at their levels, each with a skirt ramping 1 a cell into the land (M9): its slope's corners round,
-/// its width wandering (nature curved); the pad itself, a work, keeps its square (phase 9 feathers it).
+/// its width wandering (nature curved). Phase 8: the pad is flat out to `PAD_INSET_M` short of its square, what
+/// stands on it inside that; past it the flat's edge wanders by noise and the skirt starts from nothing at that edge,
+/// so the land meets the pad with no step along the square's straight sides (they left one-voxel lines in the snow
+/// round the camps and the outposts).
 fn lay_pads(land: &mut Relief, sites: &[Site]) {
+    const PAD_INSET_M: f32 = 4.0;
+    const PAD_BLEND_M: f32 = 4.0;
     let ni = land.n as i32;
     for s in sites {
         let (r, kk) = (s.pad_r(), 9);
@@ -1082,7 +1087,8 @@ fn lay_pads(land: &mut Relief, sites: &[Site]) {
                     continue;
                 }
                 let i = (x + ni * z) as usize;
-                let (ex, ez) = ((dx.abs() - r).max(0) as f32, (dz.abs() - r).max(0) as f32);
+                let half = r as f32 - PAD_INSET_M * super::noise::vnoise(f64::from(x) / 3.0, f64::from(z) / 3.0, 733) as f32;
+                let (ex, ez) = ((dx.abs() as f32 - half).max(0.0), (dz.abs() as f32 - half).max(0.0));
                 let k = 0.6 + 0.9 * super::noise::vnoise(f64::from(x) / 6.0, f64::from(z) / 6.0, 401) as f32;
                 let d = if ex == 0.0 && ez == 0.0 { 0.0 } else { ex.hypot(ez) * k };
                 let h = &mut land.hf[i];
@@ -1094,9 +1100,22 @@ fn lay_pads(land: &mut Relief, sites: &[Site]) {
                     // the skirt fills dry ground only: a river's or a lake's bed beside a pad stays under its water
                     *h = g - d;
                 }
+                // phase 8: within `PAD_BLEND_M` of the flat the land's offset from the pad grows from nothing, so the
+                // contours bend with the flat's wandering edge instead of falling on a cell's straight side
+                if d > 0.0 && (*h <= g || land.wt[i] < 0.0) {
+                    *h = g + (*h - g) * blend(ex.hypot(ez) / PAD_BLEND_M);
+                }
             }
         }
     }
+}
+
+/// A smoothstep from 0 at `t` = 0 to 1 at `t` = 1 and past: how much of the land's own height is kept as it leaves a
+/// levelled flat.
+#[must_use]
+pub fn blend(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
 }
 
 /// Marks the cells of a line's carriageway.

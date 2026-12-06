@@ -1058,9 +1058,12 @@ pub fn village(p: &mut Plot) -> bool {
     built
 }
 
+/// The houses round a village's square (js `village`'s seven).
+const VILLAGE_HOUSES: usize = 7;
+
 /// Phase 8 (T7): where no square of four free lots is left in the built zones, a village of single lots, each a piece
 /// of the catalogue: its square on one lot, a house on each free lot round it (the eight that share a strip or a
-/// corner with it), its door to the square.
+/// corner with it, then the ring past them), up to [`VILLAGE_HOUSES`], its door to the square.
 fn village_lots(p: &mut Plot) -> bool {
     let Some(c) = p.find_area(12, 12, Find { flat: 3, margin: 3, tries: 160, score: Score::Village, ..Default::default() }) else {
         return false;
@@ -1071,14 +1074,23 @@ fn village_lots(p: &mut Plot) -> bool {
     p.block = None;
     let Some(l) = p.lots.as_ref() else { return true };
     let (i0, j0) = ((sq[0] - l.ox).div_euclid(l.pitch), (sq[1] - l.oz).div_euclid(l.pitch));
-    let mut round: Vec<(i32, i32)> = (-1..=1).flat_map(|dj| (-1..=1).map(move |di| (i0 + di, j0 + dj))).filter(|&(i, j)| (i, j) != (i0, j0)).collect();
-    // the order the lots are tried in, drawn
-    for k in (1..round.len()).rev() {
-        let s = ((p.r() * (k + 1) as f64) as usize).min(k);
-        round.swap(k, s);
+    // the lots round it, the eight beside it first and then the ring past them, each ring in a drawn order
+    let ring = |r: i32| -> Vec<(i32, i32)> { (-r..=r).flat_map(|dj| (-r..=r).map(move |di| (di, dj))).filter(|&(di, dj)| di.abs().max(dj.abs()) == r).map(|(di, dj)| (i0 + di, j0 + dj)).collect() };
+    let mut round = Vec::new();
+    for r in 1..=2 {
+        let mut ring = ring(r);
+        for k in (1..ring.len()).rev() {
+            let s = ((p.r() * (k + 1) as f64) as usize).min(k);
+            ring.swap(k, s);
+        }
+        round.extend(ring);
     }
+    let mut n = 0;
     for (i, j) in round {
-        let Some(q) = p.lots.as_ref().filter(|l| l.free(i, j, 1, 1)).map(|l| l.rect(i, j, 1, 1)) else { continue };
+        if n >= VILLAGE_HOUSES {
+            break;
+        }
+        let Some(q) = p.lots.as_ref().filter(|l| l.free(i, j, 1, 1)).map(|l| l.interior(i, j, 1, 1)) else { continue };
         let w = 5 + (p.r() * 3.0).floor() as i32;
         let d = 5 + (p.r() * 2.0).floor() as i32;
         // the house in its lot's middle, pulled toward the square as far as its plot lets it
@@ -1097,6 +1109,7 @@ fn village_lots(p: &mut Plot) -> bool {
             if let Some(l) = p.lots.as_mut() {
                 l.take(i, j, 1, 1);
             }
+            n += 1;
         }
         p.block = None;
     }
@@ -1108,7 +1121,7 @@ fn village_round(p: &mut Plot, c: Area) -> bool {
     let (cx, cz, lived, pm) = village_square(p, c);
     let mut n = 0;
     for _ in 0..40 {
-        if n >= 7 {
+        if n >= VILLAGE_HOUSES {
             break;
         }
         let a = p.r() * 6.283;

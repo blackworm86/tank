@@ -8892,6 +8892,12 @@ min = 0
 max = 40
 desc = "T7: no lot with water within this many metres of its interior"
 
+["rules.world.lot_cut_min_m"]
+type = "float"
+min = 0
+max = 24
+desc = "T7: a lot a road cuts is shortened to the interior clear of it, its sides this many metres at least (0: closed)"
+
 ["rules.world.lot_run_m"]
 type = "float"
 min = 0
