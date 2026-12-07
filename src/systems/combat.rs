@@ -1693,7 +1693,13 @@ impl Battle {
                 // Set on a suppressed sector (js sectors.js `areaFireStep`, ui-comandi.md row 19): the raider nearest the
                 // arrow's tip within `area_r_m` is the target, seen or not; with nobody there a blind round round the
                 // tip. Only once there, standing, the tip within reach.
-                if let Task::Area { tip } = task
+                // on foot (`Task::Area`), or from the windows of the building it holds (`Squad::area`)
+                let area = match task {
+                    Task::Area { tip } => Some(tip),
+                    Task::Garrisoned { .. } if inf.squads[s].soldiers[i].held.is_some() => inf.squads[s].area,
+                    _ => None,
+                };
+                if let Some(tip) = area
                     && ours
                     && set
                     && !moving

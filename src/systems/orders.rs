@@ -385,7 +385,7 @@ pub fn retreat_spot(inf: &Infantry, s: usize, cfg: &InfantryCfg, tank: (Vec2, f3
 /// soldiers' sense, crate::systems::tactics) drops it. "Seguimi" is the caller's (formation::set_follow).
 pub fn clear(inf: &mut Infantry, s: usize) {
     let Some(q) = inf.squads.get_mut(s) else { return };
-    (q.task, q.sector, q.order, q.quiet_leg, q.tick, q.bounding, q.mark, q.only) = (Task::Free, None, None, false, 0.0, false, None, FireOnly::Any);
+    (q.task, q.sector, q.order, q.quiet_leg, q.tick, q.bounding, q.mark, q.only, q.area) = (Task::Free, None, None, false, 0.0, false, None, FireOnly::Any, None);
     q.stops.clear();
     q.orders_n = q.orders_n.wrapping_add(1);
     for m in q.soldiers.iter_mut().filter(|m| m.alive()) {
@@ -456,6 +456,36 @@ pub fn give(inf: &mut Infantry, s: usize, cmd: Command, r: &Rules, f: &mut Field
     {
         formation::set_follow(inf, s, false);
         return said(f, Some(line));
+    }
+    // "Sopprimi settore" and "Copri settore" given to a squad inside a building: they stay in and hold that side from
+    // the windows, suppressing the arrow's tip or firing only into the sector (the director, 2026-12-07).
+    if let Command::SuppArea { face, .. } | Command::Overwatch { face, .. } = cmd
+        && f.bl.is_some()
+        && let Some(b) = inf.squads[s].soldiers.iter().filter(|m| m.alive()).find_map(|m| m.held.map(|h| h.b))
+    {
+        give(inf, s, Command::Garrison(b, Some(face)), r, f)?;
+        let q = &mut inf.squads[s];
+        let line = match cmd {
+            Command::SuppArea { tip, .. } => {
+                q.area = Some(tip);
+                "Ricevuto: fuoco di soppressione sul settore dalle finestre."
+            }
+            _ => {
+                q.only = FireOnly::Sector;
+                "Copriamo il settore dalle finestre: tiriamo solo lì."
+            }
+        };
+        let sector = squad_sector(inf, s, r, cmd.id());
+        let row = r.inf.orders.row(cmd.id());
+        let centre = inf.squads[s].sector.map(|w| w.at);
+        inf.squads[s].mark = mark_of(cmd, row, None, sector).map(|m| match (m, centre) {
+            (OrderMark::Sector { face, arc, depth, .. }, Some(at)) => OrderMark::Sector { at, face, arc, depth },
+            (m, _) => m,
+        });
+        if let Some(radio) = f.radio.last_mut() {
+            radio.1 = line.into();
+        }
+        return Some(line.into());
     }
     // Any order but going into a building or holding brings them out of the one they hold first (js `leaveBuilding`
     // in the orders, `orderHold` keeps them in); "Esci dall'edificio" is Unload's.

@@ -531,6 +531,9 @@ pub struct Squad {
     /// What its men fire at by themselves under the order (a role's special, design/orders.md table 3): anyone,
     /// only who is in its sector, only vehicles. Wiped with the order.
     pub only: FireOnly,
+    /// "Sopprimi settore" given to it inside a building: the arrow's tip its men suppress from the windows (as
+    /// `Task::Area` does on foot) while it holds the building. Wiped with the order.
+    pub area: Option<Vec2>,
 }
 
 impl Squad {
@@ -561,6 +564,7 @@ impl Squad {
             orders_n: 0,
             mark: None,
             only: FireOnly::Any,
+            area: None,
         }
     }
 }

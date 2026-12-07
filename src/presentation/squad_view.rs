@@ -202,7 +202,8 @@ pub fn squad_roles<'a>(cfg: &'a GameConfig, inf: &Infantry, s: usize) -> Vec<&'a
 pub fn special_command(id: &str, inf: &Infantry, what: Under, at: Vec2, face: Option<f32>, tip: Option<Vec2>, picked: &[usize]) -> Option<Command> {
     match id {
         "supp_area" => Some(Command::SuppArea { at, tip: tip?, face: face? }),
-        "overwatch" if matches!(what, Under::Ground | Under::Friend(_)) => Some(Command::Overwatch { at, face: face? }),
+        // on a building too: a squad inside holds the sector from its windows (orders::give)
+        "overwatch" if matches!(what, Under::Ground | Under::Friend(_) | Under::Building { .. }) => Some(Command::Overwatch { at, face: face? }),
         "ambush_vehicles" if matches!(what, Under::Ground | Under::Friend(_)) => Some(Command::AmbushVehicles { at, face: face? }),
         _ => command(id, inf, what, at, face, picked),
     }
