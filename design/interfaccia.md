@@ -5,8 +5,25 @@ pixel Silkscreen (SIL OFL, `assets/fonts/`). La finestra standard è 1280 × 720
 dell'interfaccia: il carattere si disegna 1:1 ed è nitido a 8 e 16 px. Il resto si aggiunge mano a mano, per esempio
 i tasti dei moduli avanzati.
 
-Codice: `src/presentation/hud.rs`, modulo `ftl` (palette, misure, pezzi di disegno), `draw_panels` (carro) e
-`draw_cards_and_log` (squadre).
+Codice: `src/presentation/hud.rs`, modulo `ftl` (pezzi di disegno), `draw_panels` (carro) e `draw_cards_and_log`
+(squadre).
+
+## Editor visuale
+
+Misure, angoli, bordi, caratteri e colori del pannello stanno in `config/interfaccia.json`
+(`src/presentation/ui_layout.rs`). Si cambiano con l'editor `tools/ui-editor/index.html`, da aprire in Chrome o Edge:
+
+1. **Apri interfaccia.json** e scegli il file in `config/` del gioco.
+2. Clicca un elemento sulla tela o nella lista; trascinalo; il quadratino in basso a destra lo ridimensiona. Le frecce
+   lo spostano di 1 px, con Maiusc di 8 px. La calamita lo aggancia ai bordi e ai centri degli altri (Alt la spegne).
+3. A destra, i numeri dell'elemento: raggio degli angoli, bordo, carattere, spazi, margini; sotto, i colori.
+4. **Riferimento**: carica un'immagine (il prototipo) sotto o sopra il pannello, con opacità, scala e spostamento.
+5. **Salva**, o spunta «salva a ogni modifica»: il gioco aperto rilegge il file entro mezzo secondo. Un file rotto
+   non viene preso e resta l'interfaccia di prima.
+
+Le posizioni contano dall'angolo del gruppo: il fondo del carro, il fondo della scheda della squadra, la scheda del
+soldato. I testi allineati a destra (andatura, ordine, postura) hanno x sul bordo destro. Il carattere pixel è nitido
+a 8, 16 e 24.
 
 ## Palette
 

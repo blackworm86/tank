@@ -168,6 +168,16 @@ impl Paint {
         self.push(Shape::Rect { x: x - lw / 2.0, y: y - lw / 2.0, w: w + lw, h: h + lw, fill: Color::NONE, stroke: col, lw, r: 0.0, rot: 0.0 });
     }
 
+    /// A box with corners of radius `r`, filled, and framed `lw` wide inside its edge (the interface layout's boxes,
+    /// src/presentation/ui_layout.rs).
+    #[allow(clippy::too_many_arguments)]
+    pub fn boxed(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, fill: Color, edge: Color, lw: f32) {
+        if w <= 0.0 || h <= 0.0 {
+            return;
+        }
+        self.push(Shape::Rect { x, y, w, h, fill, stroke: if lw > 0.0 { edge } else { Color::NONE }, lw: lw.max(0.0), r: r.max(0.0), rot: 0.0 });
+    }
+
     /// A box with rounded corners, filled and edged (js/hud.js `rrect`: the edge 1.5 px).
     pub fn rrect(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, fill: Option<Color>, stroke: Option<Color>) {
         self.push(Shape::Rect {

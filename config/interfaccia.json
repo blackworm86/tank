@@ -1,0 +1,48 @@
+{
+  "colors": {
+    "bg": "#000000eb",
+    "text": "#ffffff",
+    "dim": "#8a8a8a",
+    "empty": "#1f1f1f",
+    "ok": "#7cff5a",
+    "xp": "#e8e04a",
+    "level": "#ff9a2a",
+    "bad": "#ff2a2a",
+    "morale": "#ffffff",
+    "gold": "#ffd36a",
+    "form": "#9a7cff"
+  },
+  "tank": {
+    "panel": { "x": 8, "y": 8, "w": 318, "r": 0, "pad": 12 },
+    "title": { "x": 6, "y": 14, "size": 16 },
+    "scrap": { "x": 184, "y": 14, "size": 16 },
+    "k": { "x": 236, "y": 5, "w": 40, "h": 18, "r": 0, "border": 2, "size": 16 },
+    "integrity": { "x": 6, "y": 26, "w": 270, "h": 22, "r": 0, "border": 2, "pad": 2, "gap": 2, "n": 20 },
+    "reload": { "x": 6, "y": 54, "w": 44, "h": 20, "r": 0, "border": 2, "pad": 2 },
+    "rounds": { "x": 54, "y": 54, "w": 222, "h": 20, "r": 0, "border": 1, "gap": 4, "pad": 5, "size": 16 },
+    "speed": { "x": 6, "y": 80, "w": 132, "h": 22, "r": 0, "border": 2, "size": 16 },
+    "formation": { "x": 144, "y": 80, "w": 132, "h": 22, "r": 0, "border": 2, "size": 16 },
+    "systems": { "x": 6, "y": 108, "w": 270, "h": 18, "r": 0, "border": 1, "gap": 4, "size": 8 }
+  },
+  "card": {
+    "panel": { "x": 8, "y": 0, "w": 318, "h": 84, "r": 0, "gap": 2 },
+    "frame": { "x": 6, "y": 3, "w": 270, "h": 78, "r": 0, "border": 2 },
+    "strip": { "x": 9, "y": 6, "w": 7, "h": 72, "r": 0 },
+    "name": { "x": 22, "y": 16, "size": 16 },
+    "posture": { "x": 268, "y": 8, "h": 13, "r": 0, "border": 1, "pad": 5, "size": 8 },
+    "gait": { "x": 268, "y": 28, "size": 8 },
+    "status": { "x": 268, "y": 71, "size": 8 },
+    "men": { "x": 38, "y": 49, "step": 34, "size": 18, "border": 2, "r": 0, "bar_w": 3, "bar_gap": 2, "xp_h": 3, "xp_gap": 3, "pip": 3, "pip_step": 5, "pip_gap": 3 },
+    "side": { "x": 280, "y": 3, "w": 32, "h": 37, "r": 0, "border": 2, "gap": 4, "size": 14 }
+  },
+  "soldier": {
+    "panel": { "x": 2, "y": -26, "w": 200, "h": 52, "r": 0, "border": 2 },
+    "icon": { "x": 24, "y": 30, "w": 26, "border": 2, "r": 0 },
+    "pips": { "x": 11, "y": 6, "w": 4, "gap": 2 },
+    "name": { "x": 44, "y": 12, "size": 8 },
+    "health": { "x": 100, "y": 21, "w": 90, "h": 6, "r": 0 },
+    "morale": { "x": 100, "y": 31, "w": 90, "h": 6, "r": 0 },
+    "xp": { "x": 100, "y": 41, "w": 90, "h": 6, "r": 0 },
+    "labels": { "x": 44, "size": 8 }
+  }
+}
