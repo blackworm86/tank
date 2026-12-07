@@ -344,3 +344,17 @@ fn the_raiders_fire_at_a_transport_they_see() {
     // Assert
     assert!(at_hull > 0, "the raiders' rounds strike the jeep");
 }
+
+#[test]
+fn with_no_transport_the_tank_bay_s_rules_are_read_so_a_squad_can_board() {
+    // Arrange: the game's systems as they run in play, no jeep or half-track ever set down (the director's playtest,
+    // 2026-12-07: the squad gave up at once, "Non riusciamo a salire")
+    let cfg = shipped_config();
+    let mut app = App::new();
+    app.insert_resource(cfg).insert_resource(content()).init_resource::<Transports>().add_systems(Update, transport::read_bay);
+    // Act
+    app.update();
+    // Assert: board_radius and order_walk_max, as data/ gives them
+    let tr = app.world().resource::<Transports>();
+    assert!((tr.board_r - 3.0).abs() < 1e-6 && (tr.walk_max - 40.0).abs() < 1e-6, "board_r {}, walk_max {}", tr.board_r, tr.walk_max);
+}

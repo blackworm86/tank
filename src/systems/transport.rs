@@ -255,6 +255,8 @@ pub struct Transports {
     /// The fight's seconds at the last drive (a wreck's age).
     pub now: f32,
     next: u32,
+    /// The content read ([`Transports::read`]): the rules of boarding the tank hold with no transport too.
+    loaded: bool,
 }
 
 impl Transports {
@@ -265,9 +267,10 @@ impl Transports {
 
     /// Reads the kinds and the rules from the content (once).
     pub fn read(&mut self, c: &Content, cfg: &RideCfg) {
-        if !self.defs.is_empty() {
+        if self.loaded {
             return;
         }
+        self.loaded = true;
         self.defs = cfg.kinds.iter().filter_map(|k| TDef::from_content(c, cfg, k)).collect();
         self.plates = self.defs.iter().map(|d| Plates::of(c, &d.armour, false)).collect();
         self.rules = Some(crate::horde::drive_rules(c));
@@ -825,8 +828,15 @@ pub fn spawn_asked(cfg: Res<GameConfig>, content: Option<Res<Content>>, map: Opt
     }
 }
 
-/// The tank's seats from the loadout (its hull's and its bay's).
-pub fn read_bay(cat: Option<Res<super::loadout::Catalog>>, lo: Option<Res<super::loadout::Loadout>>, cfg: Res<GameConfig>, mut tr: ResMut<Transports>) {
+/// The tank's seats from the loadout (its hull's and its bay's), and the rules of boarding it from the content: read
+/// here, not only at a transport's first set-down, or with no transport the squads give up boarding at once (the
+/// director's playtest, 2026-12-07).
+pub fn read_bay(cat: Option<Res<super::loadout::Catalog>>, lo: Option<Res<super::loadout::Loadout>>, cfg: Res<GameConfig>, content: Option<Res<Content>>, mut tr: ResMut<Transports>) {
+    if let Some(c) = content
+        && !tr.loaded
+    {
+        tr.read(&c, &cfg.infantry.ride);
+    }
     if let (Some(cat), Some(lo)) = (cat, lo) {
         let seats = lo.stats(&super::loadout::Base::from_config(&cfg), &cat).seats;
         if tr.bay != seats {
