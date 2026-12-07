@@ -40,6 +40,8 @@ pub fn build_app(config: GameConfig, mode: RunMode, seed: GameSeed, root: &Path)
             .set(AssetPlugin { file_path: root.join("assets").to_string_lossy().into_owned(), ..default() }),
     );
     add_simulation(&mut app, config, mode, seed);
+    // The FTL-like panel's layout, read again when the visual editor saves it (tools/ui-editor).
+    app.insert_resource(presentation::ui_layout::UiLayout::watch(&root.join("config/interfaccia.json")));
     app.add_plugins(presentation::PresentationPlugin);
     app.add_plugins(campaign::CampaignPlugin);
     app

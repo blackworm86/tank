@@ -8,6 +8,7 @@ pub mod camera;
 pub mod debris_view;
 pub mod fx_view;
 pub mod hud;
+pub mod ui_layout;
 pub mod map_view;
 pub mod pieces_view;
 pub mod squad_view;
