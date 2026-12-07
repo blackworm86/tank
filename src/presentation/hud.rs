@@ -85,8 +85,189 @@ pub struct MissionRunCfg {
     pub cam_yaw_deg: f32,
 }
 
-/// js/systems/squads.js `SQ_COLORS`: the squads' colours, by squad index.
-pub const SQ_COLORS: [&str; 6] = ["#4fe3e0", "#ffd36a", "#ff8ad8", "#9fe35a", "#b48cff", "#ff9a4a"];
+/// The squads' colours, by squad index (design/interfaccia.md, the palette of 2026-12-07): blues, magentas and
+/// violets only, so no squad shares a colour with a state (health green, experience yellow, level orange, harm red).
+pub const SQ_COLORS: [&str; 6] = ["#3fa9f5", "#e05ae0", "#3fe0c8", "#9a7cff", "#ff7ab8", "#c0c8ff"];
+
+/// The FTL-like panel (design/interfaccia.md, the director's prototype of 2026-12-07): its palette, its sizes and
+/// the few pieces it is drawn with. Three families of colour that never cross: the interface (black, white, grey),
+/// the squads ([`SQ_COLORS`]), the states (below).
+pub mod ftl {
+    use super::{Align, Color, Paint, Vec2, hex};
+
+    /// The panel's background.
+    pub const BG: Color = Color::srgba(0.0, 0.0, 0.0, 0.92);
+    /// Frames and text.
+    pub const TEXT: Color = Color::WHITE;
+    /// What is off, empty or waiting.
+    pub const DIM: Color = Color::srgb(0.54, 0.54, 0.54);
+    /// Health and the tank's integrity.
+    pub const OK: Color = Color::srgb(124.0 / 255.0, 1.0, 90.0 / 255.0);
+    /// Experience; the loaded round's frame; an armed system.
+    pub const XP: Color = Color::srgb(232.0 / 255.0, 224.0 / 255.0, 74.0 / 255.0);
+    /// A soldier's level; the pace.
+    pub const LEVEL: Color = Color::srgb(1.0, 154.0 / 255.0, 42.0 / 255.0);
+    /// Harm: low health or integrity, a man shaken, a man dead.
+    pub const BAD: Color = Color::srgb(1.0, 42.0 / 255.0, 42.0 / 255.0);
+    /// Morale while it holds.
+    pub const MORALE: Color = Color::WHITE;
+    /// The scrap.
+    pub const GOLD: Color = Color::srgb(1.0, 211.0 / 255.0, 106.0 / 255.0);
+    /// The formation's button.
+    pub const FORM: Color = Color::srgb(154.0 / 255.0, 124.0 / 255.0, 1.0);
+    /// The panel's left edge and width (the squads' buttons go to the right of it).
+    pub const X: f32 = 14.0;
+    /// See `X`.
+    pub const W: f32 = 270.0;
+    /// The pixel letters' sizes: the window is 1280 x 720 by default, the canvas' own size, so Silkscreen is drawn
+    /// one to one and is sharp at multiples of 8.
+    pub const BIG: f32 = 16.0;
+    /// See `BIG`.
+    pub const SMALL: f32 = 8.0;
+    /// The reload's cell, left of the rounds.
+    pub const RELOAD_W: f32 = 44.0;
+    /// The squads' buttons' width.
+    pub const SIDE: f32 = 32.0;
+    /// The integrity bar's segments.
+    pub const SEGMENTS: usize = 20;
+    /// The most kinds of round a vehicle carries (the director: four at most).
+    pub const ROUNDS: usize = 4;
+    /// The row of the pace and formation buttons.
+    pub const BUTTONS_Y: f32 = 88.0;
+
+    /// The tank block's height, with `nsys` advanced systems.
+    pub fn tank_h(nsys: usize) -> f32 {
+        BUTTONS_Y + 22.0 + if nsys > 0 { 28.0 } else { 0.0 }
+    }
+
+    /// The round's letters' colour, by round (the director's prototype: HE orange, AP blue, IN red, FR green).
+    pub fn shell_color(id: &str) -> Color {
+        match id {
+            "he" => LEVEL,
+            "ap" => hex("#3fa9f5"),
+            "inc" => BAD,
+            "frag" => OK,
+            _ => TEXT,
+        }
+    }
+
+    /// A bar of `n` segments, `k` of it lit, in a white frame.
+    #[allow(clippy::too_many_arguments)]
+    pub fn seg_bar(p: &mut Paint, x: f32, y: f32, w: f32, h: f32, k: f32, n: usize, col: Color) {
+        p.fill_rect(x, y, w, h, BG);
+        p.stroke_rect(x + 1.0, y + 1.0, w - 2.0, h - 2.0, TEXT, 2.0);
+        let gap = 2.0;
+        let sw = (w - 8.0 - gap * (n as f32 - 1.0)) / n as f32;
+        let lit = (k.clamp(0.0, 1.0) * n as f32).ceil() as usize;
+        for i in 0..n {
+            p.fill_rect(x + 4.0 + i as f32 * (sw + gap), y + 4.0, sw, h - 8.0, if i < lit { col } else { Color::srgb(0.12, 0.12, 0.12) });
+        }
+    }
+
+    /// A framed button: black, its frame and label in `col`, filled with it when `on`; dim when not `live`. True on a
+    /// click (taken).
+    #[allow(clippy::too_many_arguments)]
+    pub fn button(p: &mut Paint, x: f32, y: f32, w: f32, h: f32, label: &str, col: Color, on: bool, live: bool) -> bool {
+        let hover = live && p.hover(x, y, w, h);
+        let c = if live { col } else { DIM };
+        p.fill_rect(x, y, w, h, if on { c } else { BG });
+        p.stroke_rect(x + 1.0, y + 1.0, w - 2.0, h - 2.0, if hover { TEXT } else { c }, 2.0);
+        if !label.is_empty() {
+            p.text_px(label, x + w / 2.0, y + h / 2.0, 16.0, if on { Color::BLACK } else { c }, Align::Center);
+        }
+        if hover && p.click {
+            p.click = false;
+            return true;
+        }
+        false
+    }
+
+    /// A triangle pointing up, down or right (`dir` 0, 1, 2), outlined, in a box of side `s` round (cx, cy).
+    pub fn arrow(p: &mut Paint, cx: f32, cy: f32, s: f32, dir: u8, col: Color) {
+        let h = s / 2.0;
+        let pts = match dir {
+            0 => [Vec2::new(cx, cy - h), Vec2::new(cx + h, cy + h * 0.8), Vec2::new(cx - h, cy + h * 0.8)],
+            1 => [Vec2::new(cx, cy + h), Vec2::new(cx - h, cy - h * 0.8), Vec2::new(cx + h, cy - h * 0.8)],
+            _ => [Vec2::new(cx + h, cy), Vec2::new(cx - h * 0.8, cy - h), Vec2::new(cx - h * 0.8, cy + h)],
+        };
+        for i in 0..3 {
+            let (a, b) = (pts[i], pts[(i + 1) % 3]);
+            p.line(a.x, a.y, b.x, b.y, col, 2.0);
+        }
+    }
+
+    /// A role's symbol after the NATO ones, as the director drew them (2026-12-07): scout `\\`, rifle X, medic +,
+    /// engineer, sniper's sight, machine gun, anti-tank Λ; the rest an X.
+    pub fn role_glyph(p: &mut Paint, kind: &str, cx: f32, cy: f32, s: f32, ink: Color) {
+        let a = s * 0.32;
+        let w = 2.0;
+        match kind {
+            "scout" => p.line(cx - a, cy - a, cx + a, cy + a, ink, w),
+            "medic" => {
+                p.line(cx, cy - a, cx, cy + a, ink, w + 1.0);
+                p.line(cx - a, cy, cx + a, cy, ink, w + 1.0);
+            }
+            "eng" => {
+                p.line(cx - a, cy - a * 0.6, cx + a, cy - a * 0.6, ink, w);
+                for dx in [-a, 0.0, a] {
+                    p.line(cx + dx, cy - a * 0.6, cx + dx, cy + a, ink, w);
+                }
+            }
+            "sniper" => {
+                p.circle(cx, cy, a * 0.7, None, Some((ink, w)));
+                p.fill_rect(cx - 1.0, cy - 1.0, 2.0, 2.0, ink);
+            }
+            "mg" => {
+                p.line(cx, cy - a, cx, cy + a, ink, w);
+                p.line(cx - a, cy + a, cx + a, cy + a, ink, w);
+                p.line(cx - a * 0.4, cy - a, cx + a * 0.4, cy - a, ink, w);
+            }
+            "at" => {
+                p.line(cx - a, cy + a, cx, cy - a, ink, w);
+                p.line(cx, cy - a, cx + a, cy + a, ink, w);
+            }
+            _ => {
+                p.line(cx - a, cy - a, cx + a, cy + a, ink, w);
+                p.line(cx + a, cy - a, cx - a, cy + a, ink, w);
+            }
+        }
+    }
+
+    /// A soldier's square: black, framed in his squad's colour, his role's symbol; dead, red with a dark X.
+    pub fn soldier_icon(p: &mut Paint, kind: &str, cx: f32, cy: f32, s: f32, col: Color, dead: bool) {
+        let h = s / 2.0;
+        if dead {
+            p.fill_rect(cx - h, cy - h, s, s, BAD);
+            let d = Color::srgb(0.35, 0.0, 0.0);
+            p.line(cx - h + 3.0, cy - h + 3.0, cx + h - 3.0, cy + h - 3.0, d, 2.0);
+            p.line(cx + h - 3.0, cy - h + 3.0, cx - h + 3.0, cy + h - 3.0, d, 2.0);
+            return;
+        }
+        p.fill_rect(cx - h, cy - h, s, s, BG);
+        p.stroke_rect(cx - h + 1.0, cy - h + 1.0, s - 2.0, s - 2.0, col, 2.0);
+        role_glyph(p, kind, cx, cy, s, col);
+    }
+
+    /// A soldier's marks round his square (the director's prototype): his level as orange squares over it, his morale
+    /// a bar on the left, his health a bar on the right, his experience a yellow bar under it.
+    #[allow(clippy::too_many_arguments)]
+    pub fn soldier_marks(p: &mut Paint, cx: f32, cy: f32, s: f32, level: u32, morale: f32, shaken: bool, health: f32, xp: Option<f32>) {
+        let h = s / 2.0;
+        for k in 0..level {
+            p.fill_rect(cx - h + k as f32 * 5.0, cy - h - 6.0, 3.0, 3.0, LEVEL);
+        }
+        let bar = |p: &mut Paint, x: f32, k: f32, col: Color| {
+            p.fill_rect(x, cy - h, 3.0, s, Color::srgb(0.12, 0.12, 0.12));
+            p.fill_rect(x, cy + h - s * k.clamp(0.0, 1.0), 3.0, s * k.clamp(0.0, 1.0), col);
+        };
+        bar(p, cx - h - 5.0, morale, if shaken { BAD } else { MORALE });
+        bar(p, cx + h + 2.0, health, if health > 0.3 { OK } else { BAD });
+        if let Some(f) = xp {
+            p.fill_rect(cx - h, cy + h + 3.0, s, 3.0, Color::srgb(0.12, 0.12, 0.12));
+            p.fill_rect(cx - h, cy + h + 3.0, s * f.clamp(0.0, 1.0), 3.0, XP);
+        }
+    }
+}
 
 /// The colour of squad `i` (`sqColor`).
 pub fn sq_color(i: usize) -> Color {
@@ -607,112 +788,92 @@ pub fn draw_panels(
     screen: Res<Screen>,
     cfg: Res<GameConfig>,
     vt: Res<Time<Virtual>>,
-    (content, pick): (Option<Res<Content>>, Option<Res<crate::systems::hull::HullPick>>),
     (cat, lo, link, scrap): (Option<Res<Catalog>>, Option<Res<Loadout>>, Option<Res<super::interface::LoadoutLink>>, Option<Res<Scrap>>),
     battle: Option<Res<Battle>>,
     mission: Option<Res<Mission>>,
-    controls: Res<PlayerControls>,
+    mut controls: ResMut<PlayerControls>,
+    mut ui: ResMut<UiState>,
     tanks: Query<(&Tank, &Gun, Option<&Sight>)>,
     enc: Option<Res<crate::campaign::encounters::Encounters>>,
-    (heavy, hcfg, own, actives): TankParts,
-    inf: Option<Res<Infantry>>,
+    (heavy, hcfg, _, actives): TankParts,
 ) -> Result<(), String> {
     if *screen != Screen::Play {
         return Ok(());
     }
-    let Ok((tank, gun, sight)) = tanks.single() else { return Ok(()) };
+    let Ok((_, gun, _)) = tanks.single() else { return Ok(()) };
     let (Some(cat), Some(lo)) = (cat, lo) else { return Ok(()) };
     let base = link.as_ref().map_or_else(|| Base::from_config(&cfg), |l| l.base);
     let st = lo.stats(&base, &cat);
     let cmd = command_mode(&vt, *screen, mission.as_deref());
     let p = &mut *paint;
-    // STATO CARRO beside the tank's panel.
-    let mm = content.as_ref().and_then(|c| {
-        let id = pick.as_ref().map_or(crate::systems::hull::CONFIG_HULL, |p| p.0.as_str());
-        let e = c.entry("armour", c.entry("hull", id).and_then(|h| h.text("armour")).unwrap_or(id))?;
-        let scale = c.rule("damage", "arm_scale").and_then(|v| v.as_float().or_else(|| v.as_integer().map(|i| i as f64))).unwrap_or(1.0) as f32;
-        let first = |f: &str| e.fields.get(f).and_then(|v| v.as_array()).and_then(|a| a.first()).and_then(|v| v.as_float().or_else(|| v.as_integer().map(|i| i as f64))).map(|v| v as f32 * scale);
-        Some((first("hull_front")?, first("hull_rear")?))
-    });
-    // the men in the bay (phase 6, slice 4, js hud.js passengers)
-    let aboard = inf.as_ref().map_or(0, |i| crate::systems::transport::inside(i));
-    draw_armor(p, 252.0, 14.0, tank, mm, st.seats, own.as_deref(), aboard);
-    let nsys = lo.systems.len();
-    let pb = if nsys > 0 { 110.0 } else { 88.0 };
-    p.panel(14.0, 14.0, 230.0, pb + 18.0);
-    // The pace (iteration 58): infantry or full speed; Caps Lock switches.
-    let fast = controls.drive.fast;
-    let py = 14.0 + pb + 6.0;
-    p.text("Andatura", 24.0, py, 11.0, hc::DIM, Align::Left);
-    p.rrect(80.0, py - 8.0, 78.0, 16.0, 4.0, Some(if fast { rgba(90, 60, 20, 0.85) } else { rgba(40, 70, 30, 0.85) }), Some(if fast { hex("#ffb040") } else { hex("#a8d870") }));
-    p.text(if fast { "MASSIMA" } else { "FANTERIA" }, 119.0, py, 10.0, if fast { hex("#ffd27a") } else { hex("#cfeeb0") }, Align::Center);
-    p.text("Bloc Maiusc", 234.0, py, 10.0, hc::DIM, Align::Right);
-    p.text(cat.hull_short.to_uppercase(), 24.0, 29.0, 12.0, hc::DIM, Align::Left);
-    gear_icon(p, 184.0, 29.0, 6.0, hc::GOLD);
-    p.text(scrap.map_or(0, |s| s.0).to_string(), 194.0, 29.0, 13.0, hc::GOLD, Align::Left);
+    // The tank's block of the FTL-like panel (design/interfaccia.md, the director's prototype of 2026-12-07): its
+    // name and scrap, the segmented integrity, the reload and up to four rounds, the pace button, the systems.
+    let (x, w) = (ftl::X, ftl::W);
+    p.fill_rect(x - 6.0, 8.0, w + ftl::SIDE + 16.0, ftl::tank_h(lo.systems.len()) + 4.0, ftl::BG);
+    p.text_px(cat.hull_short.to_uppercase(), x, 22.0, 16.0, ftl::TEXT, Align::Left);
+    gear_icon(p, x + w - 92.0, 22.0, 6.0, ftl::GOLD);
+    p.text_px(scrap.map_or(0, |s| s.0).to_string(), x + w - 82.0, 22.0, 16.0, ftl::GOLD, Align::Left);
+    // the tank's screen (K), as a button
+    if ftl::button(p, x + w - 40.0, 13.0, 40.0, 18.0, "K", ftl::TEXT, false, true) {
+        ui.want_tank = true;
+    }
     let (hp, max) = battle.as_ref().map_or((st.live.hp, st.live.hp), |b| (b.tank_hp, b.tank_max));
     let k = hp / max.max(1.0);
-    p.bar(24.0, 40.0, 210.0, 13.0, k, if k > cfg.hud.low_k { hex("#8fd86a") } else { hex("#e0503a") }, None);
-    p.text(format!("{} / {}", hp.max(0.0).ceil(), max.round()), 129.0, 47.0, 11.0, hex("#10140c"), Align::Center);
+    ftl::seg_bar(p, x, 34.0, w, 22.0, k, ftl::SEGMENTS, if k > cfg.hud.low_k { ftl::OK } else { ftl::BAD });
+    // the reload, and the coax's heat under it (it locks when full)
     let reload = cfg.gun.reload_s;
-    p.bar(24.0, 58.0, 210.0, 13.0, if gun.reload > 0.0 { 1.0 - gun.reload / reload } else { 1.0 }, if gun.reload > 0.0 { hex("#c9a35a") } else { hex("#ffe08a") }, None);
-    let out = sight.and_then(|s| s.aim.as_ref()).is_some_and(|a| a.out_of_range);
-    let state = if gun.reload > 0.0 {
-        "RICARICA".to_string()
-    } else if cmd {
-        st.wname.clone()
-    } else {
-        format!("{}{}", st.wname, if out { " · FUORI GITTATA" } else if tank.aligned { " · IN LINEA" } else { " · ALLINEA" })
-    };
-    p.text(state, 129.0, 65.0, 11.0, hex("#1a120c"), Align::Center);
-    // A heavy weapon: its charge, heat, battery or rockets (js/systems/heavyweapons.js `heavyHudLine`).
+    let rk = if gun.reload > 0.0 { 1.0 - gun.reload / reload } else { 1.0 };
+    let (ht, jam) = battle.as_deref().map_or((0.0, false), |b| (b.coax_heat, b.coax_jam));
+    let rw = ftl::RELOAD_W;
+    p.fill_rect(x, 62.0, rw, 20.0, ftl::BG);
+    p.stroke_rect(x + 1.0, 63.0, rw - 2.0, 18.0, ftl::TEXT, 2.0);
+    p.fill_rect(x + 4.0, 66.0, (rw - 8.0) * rk, 10.0, if gun.reload > 0.0 { ftl::DIM } else { ftl::OK });
+    p.fill_rect(x + 4.0, 77.0, (rw - 8.0) * ht, 2.0, if jam { ftl::BAD } else { ftl::LEVEL });
+    // A heavy weapon: its charge, heat, battery or rockets (js/systems/heavyweapons.js `heavyHudLine`) in place of the
+    // rounds; else the rounds, up to four kinds, the loaded one framed in yellow (Tab).
     let heavy_line = heavy.as_deref().zip(hcfg.as_deref()).filter(|(h, _)| h.kind.is_some()).and_then(|(h, c)| crate::systems::heavy::hud_line(h, c, gun.reload));
     if let Some((s, col, f, bc)) = heavy_line {
-        let tw = Paint::measure(&s, 12.0, true);
-        p.text(s, 24.0, 86.0, 12.0, hex(col), Align::Left);
+        p.text(s, x + rw + 8.0, 72.0, 12.0, hex(col), Align::Left);
         if let Some(f) = f {
-            p.bar((30.0 + tw).min(150.0), 81.0, 60.0, 9.0, f.clamp(0.0, 1.0), hex(bc), None);
+            p.bar(x + w - 60.0, 67.0, 60.0, 9.0, f.clamp(0.0, 1.0), hex(bc), None);
+        }
+    } else {
+        let kinds: Vec<usize> = (0..cfg.shell.len()).filter(|&i| gun.ammo.get(i).copied().unwrap_or(0) > 0 || gun.loaded == i || cfg.shell[i].id != "inc").take(ftl::ROUNDS).collect();
+        let cw = (w - rw - 4.0) / ftl::ROUNDS as f32;
+        for (j, &i) in kinds.iter().enumerate() {
+            let sh = &cfg.shell[i];
+            let n = gun.ammo.get(i).copied().unwrap_or(0);
+            let cx = x + rw + 4.0 + j as f32 * cw;
+            let on = gun.loaded == i;
+            p.fill_rect(cx, 62.0, cw - 4.0, 20.0, ftl::BG);
+            p.stroke_rect(cx + 1.0, 63.0, cw - 6.0, 18.0, if on { ftl::XP } else { ftl::TEXT }, if on { 2.0 } else { 1.0 });
+            let tag: String = sh.short.chars().filter(|c| c.is_alphanumeric()).take(2).collect::<String>().to_uppercase();
+            p.text_px(tag, cx + 5.0, 72.0, ftl::BIG, if n > 0 { ftl::shell_color(&sh.id) } else { ftl::DIM }, Align::Left);
+            p.text_px(format!("{n:02}"), cx + cw - 8.0, 72.0, ftl::BIG, if n > 0 { ftl::TEXT } else { ftl::DIM }, Align::Right);
         }
     }
-    // The rounds by kind (Tab changes the loaded one), the coax on the right button.
-    let mut tx = 24.0;
-    for (i, sh) in cfg.shell.iter().enumerate().filter(|_| heavy.as_deref().is_none_or(|h| h.kind.is_none())) {
-        let n = gun.ammo.get(i).copied().unwrap_or(0);
-        if sh.id == "inc" && n == 0 && gun.loaded != i {
-            continue;
-        }
-        let s = format!("{} {n}", sh.short);
-        let on = gun.loaded == i;
-        let tw = Paint::measure(&s, 12.0, true);
-        if on {
-            p.rrect(tx - 3.0, 78.0, tw + 6.0, 16.0, 3.0, Some(rgba(255, 224, 138, 0.18)), Some(hex("#ffe08a")));
-        }
-        p.text_b(s, tx, 86.0, 12.0, if on { hex("#ffe08a") } else if n > 0 { hc::TEXT } else { hex("#7a6a58") }, Align::Left);
-        tx += tw + 10.0;
+    // the pace: walking with the infantry or full speed (Caps Lock), a click switches it
+    let fast = controls.drive.fast;
+    if ftl::button(p, x, ftl::BUTTONS_Y, (w - 6.0) / 2.0, 22.0, if fast { "MASSIMA" } else { "PASSO" }, ftl::LEVEL, false, true) {
+        controls.drive.fast = !fast;
     }
-    if heavy.as_deref().is_none_or(|h| h.kind.is_none()) {
-        p.text("Tab", tx + 2.0, 86.0, 11.0, hc::DIM, Align::Left);
-    }
-    // The coax's heat (hud.js): it locks when full.
-    let (ht, jam) = battle.as_deref().map_or((0.0, false), |b| (b.coax_heat, b.coax_jam));
-    p.text(if jam { "COASS. CALDA" } else { "Dx coass." }, 234.0, 82.0, 10.0, if jam { hex("#ff7a5a") } else { hex("#8fe0ff") }, Align::Right);
-    p.fill_rect(184.0, 89.0, 50.0, 4.0, rgba(255, 255, 255, 0.14));
-    p.fill_rect(184.0, 89.0, 50.0 * ht, 4.0, if jam { hex("#ff5a3a") } else if ht > 0.7 { hex("#ffb040") } else { hex("#8fe0ff") });
     // The advanced systems: key, name, recharge (an active one fills as it gets ready again, js `sysWait`).
     for (i, id) in lo.systems.iter().enumerate() {
         let Some(sd) = cat.system(id) else { continue };
-        let bx = 24.0 + i as f32 * 42.0;
+        let bw = (w - 4.0 * 5.0) / 6.0;
+        let bx = x + i as f32 * (bw + 4.0);
+        let by = ftl::BUTTONS_Y + 28.0;
         let wait = if sd.active { actives.as_deref().map_or(0.0, |a| a.wait(id)) } else { 0.0 };
         let armed = actives.as_deref().is_some_and(|a| a.armed.as_ref().is_some_and(|x| &x.0 == id));
-        let fill = if wait > 0.0 { rgba(60, 40, 30, 0.9) } else if sd.active { rgba(30, 70, 80, 0.9) } else { rgba(40, 40, 36, 0.8) };
-        p.rrect(bx, 96.0, 39.0, 16.0, 3.0, Some(fill), Some(if armed { hex("#ffe08a") } else if sd.active { hex("#8fe0ff") } else { hex("#6a6458") }));
+        p.fill_rect(bx, by, bw, 18.0, ftl::BG);
         if wait > 0.0 && sd.cd > 0.0 {
-            p.fill_rect(bx, 96.0, 39.0 * (1.0 - wait / sd.cd), 16.0, rgba(143, 224, 255, 0.35));
+            p.fill_rect(bx, by, bw * (1.0 - wait / sd.cd), 18.0, ftl::DIM);
         }
+        p.stroke_rect(bx + 1.0, by + 1.0, bw - 2.0, 16.0, if armed { ftl::XP } else if sd.active { ftl::TEXT } else { ftl::DIM }, if armed { 2.0 } else { 1.0 });
         let key = if sd.active { lo.sys_key(&cat, id) } else { None };
-        let short: String = sd.short.chars().take(if key.is_some() { 4 } else { 6 }).collect();
-        let label = key.map_or(short.clone(), |k| format!("{k} {short}"));
-        p.text(label, bx + 19.5, 104.0, 9.0, if sd.active { hex("#eaf7ff") } else { hex("#b8b0a0") }, Align::Center);
+        let short: String = sd.short.chars().take(if key.is_some() { 3 } else { 4 }).collect::<String>().to_uppercase();
+        let label = key.map_or(short.clone(), |k| format!("{k}{short}"));
+        p.text_px(label, bx + bw / 2.0, by + 9.0, 8.0, if sd.active { ftl::TEXT } else { ftl::DIM }, Align::Center);
     }
     // The mode tag: none while an encounter's window is open (the game is paused but Space does not resume).
     let w = p.w;
@@ -728,6 +889,11 @@ pub fn draw_panels(
     }
     Ok(())
 }
+
+/// The orders the squads' card buttons give, read by [`super::squad_view::card_orders`]: (squad, the order's id in
+/// the orders' table: `board` gets on or off, `follow` follows the tank).
+#[derive(Resource, Clone, Debug, Default)]
+pub struct CardAsk(pub Vec<(usize, &'static str)>);
 
 /// The fight the cards show and change: the men (a new Job), the mission, the radio, the scrap.
 type CardsFight<'w> = (Option<ResMut<'w, Infantry>>, Option<Res<'w, Mission>>, Option<ResMut<'w, Battle>>, Option<Res<'w, Scrap>>);
@@ -757,7 +923,7 @@ pub fn draw_cards_and_log(
     tanks: Query<&Tank>,
     mut form: Option<ResMut<TankFormation>>,
     mut pick: Option<ResMut<crate::systems::jobs::JobPick>>,
-    (recon, following): (Option<Res<crate::campaign::recon::Recon>>, Option<Res<super::ordermenu::Following>>),
+    (recon, following, mut ask): (Option<Res<crate::campaign::recon::Recon>>, Option<Res<super::ordermenu::Following>>, Option<ResMut<CardAsk>>),
 ) -> Result<(), String> {
     if *screen != Screen::Play {
         return Ok(());
@@ -773,27 +939,26 @@ pub fn draw_cards_and_log(
     let (mut cycle, mut choose): (Option<usize>, Option<(usize, bool, bool)>) = (None, None);
     let mut cards: Vec<Rect> = Vec::new();
     let pulse = 0.6 + 0.4 * (real.elapsed_secs() * 1000.0 / 180.0).sin();
-    // The squads' cards, under the tank's panel and its pace row.
+    // The squads' cards of the FTL-like panel (design/interfaccia.md, the director's prototype of 2026-12-07), under
+    // the tank's block: the formation's button beside the pace's, then a card a squad with its buttons on the right.
+    let mut hot: Option<(usize, usize, f32)> = None;
     if let Some(inf) = inf.as_deref() {
+        let (x, w) = (ftl::X, ftl::W);
         let nsys = lo.as_ref().map_or(0, |l| l.systems.len());
-        let mut y = if nsys > 0 { 134.0 } else { 112.0 } + 18.0;
+        let mut y = ftl::tank_h(nsys) + 14.0;
         // Phase 6, slice 3 (js hud.js:417-420): the formation of the squads following the tank; a click, the next.
         if let Some(f) = form.as_mut() {
             f.button = None;
         }
         if let Some(f) = form.as_mut().filter(|_| !inf.ours().is_empty()) {
-            let col = hex(f.form.names().1);
-            let lab = format!("Col carro: {} ›", f.name(cfg.infantry.form.posts > 0));
-            let fw = Paint::measure(&lab, 11.0, true) + 20.0;
-            p.rrect(14.0, y, fw, 18.0, 4.0, Some(rgba(24, 18, 14, 0.8)), Some(col));
-            p.text_b(lab, 24.0, y + 9.0, 11.0, col, Align::Left);
-            if p.hover(14.0, y, fw, 18.0) && p.click {
-                p.click = false;
+            let lab = f.name(cfg.infantry.form.posts > 0).to_uppercase();
+            let (bx, bw) = (x + (w - 6.0) / 2.0 + 6.0, (w - 6.0) / 2.0);
+            if ftl::button(p, bx, ftl::BUTTONS_Y, bw, 22.0, &lab, ftl::FORM, false, true) {
                 f.cycle();
             }
-            f.button = Some(Rect::new(14.0, y, 14.0 + fw, y + 18.0));
-            y += 24.0;
+            f.button = Some(Rect::new(bx, ftl::BUTTONS_Y, bx + bw, ftl::BUTTONS_Y + 22.0));
         }
+        let orders = super::aids::orders_on(&vt);
         for (si, sq) in inf.squads.iter().enumerate() {
             // a squad emptied by a regroup keeps its place in the list and shows no card
             if sq.side != Side::Player || sq.ward || sq.soldiers.is_empty() {
@@ -805,35 +970,36 @@ pub fn draw_cards_and_log(
             let heard = tank.is_none_or(|t| inf.in_radio(si, t.pos, &cfg.infantry));
             let alive = sq.soldiers.iter().filter(|m| m.alive()).count();
             let sel = sq.picked || inf.selected == Some(si);
-            let ch = 52.0;
-            p.rrect(14.0, y, 230.0, ch, 6.0, Some(if sel { rgba(32, 36, 32, 0.92) } else { rgba(24, 18, 14, 0.72) }), Some(if sel { col } else { rgba(142, 75, 39, 0.55) }));
-            p.fill_rect(15.0, y + 4.0, 4.0, ch - 8.0, col);
-            p.text(k.to_string(), 29.0, y + 14.0, 13.0, if heard { col } else { hex("#8a7a68") }, Align::Center);
-            p.text_b(sq.name.clone(), 44.0, y + 14.0, 13.0, if alive > 0 { hc::TEXT } else { hex("#8a7a68") }, Align::Left);
+            let ch = 78.0;
+            p.fill_rect(x - 6.0, y - 3.0, w + ftl::SIDE + 16.0, ch + 6.0, ftl::BG);
+            p.stroke_rect(x + 1.0, y + 1.0, w - 2.0, ch - 2.0, col, 2.0);
+            if sel {
+                p.fill_rect(x + 3.0, y + 3.0, 7.0, ch - 6.0, col);
+            }
+            let ink = if heard && alive > 0 { col } else { ftl::DIM };
+            p.text_px(format!("{k} {}", sq.name.to_uppercase()), x + 16.0, y + 13.0, 16.0, ink, Align::Left);
             let tag = posture_tags(p, sq, y);
             if p.click && tag.contains(p.mouse) {
                 p.click = false;
                 cycle = Some(si);
             }
             for (j, m) in sq.soldiers.iter().enumerate() {
-                let (ix, iy) = (32.0 + j as f32 * 25.0, y + 36.0);
+                let (ix, iy) = (x + 32.0 + j as f32 * 34.0, y + 46.0);
                 let role = cfg.role.get(m.role).map_or("rifle", |r| r.id.as_str());
-                unit_icon(p, role, ix, iy, 20.0, if m.alive() { hex("#a8d870") } else { hex("#5a3a32") }, col, !m.alive());
-                if m.alive() {
-                    rank_pips(p, ix, iy - 11.5, m.job.rank.max(soldier_rank(run.as_deref(), link.as_deref(), si, j)).min(3) * u32::from(role != "recruit"), 0.9);
+                ftl::soldier_icon(p, role, ix, iy, 18.0, col, !m.alive());
+                if !m.alive() {
+                    continue;
                 }
+                let level = m.job.rank.max(soldier_rank(run.as_deref(), link.as_deref(), si, j)).min(3) * u32::from(role != "recruit");
                 // experience toward the next level, gold when a new Job waits; the gold corner opens the choice
-                if m.alive()
-                    && !m.inside()
-                    && let Some(jb) = jobs.as_deref()
-                    && let Some((f, ready, line)) = jb.rules.progress(role, cfg.role.get(m.role).map_or("", |r| r.name.as_str()), &m.job)
-                {
-                    p.fill_rect(ix - 8.0, iy + 14.0, 16.0, 2.0, rgba(0, 0, 0, 0.5));
-                    p.fill_rect(ix - 8.0, iy + 14.0, 16.0 * f, 2.0, if ready { hex("#ffd36a") } else { hex("#e0b860") });
+                let prog = (!m.inside()).then(|| jobs.as_deref().and_then(|jb| jb.rules.progress(role, cfg.role.get(m.role).map_or("", |r| r.name.as_str()), &m.job))).flatten();
+                let f = (m.hp / m.max_hp).max(0.0);
+                ftl::soldier_marks(p, ix, iy, 18.0, level, m.morale / 100.0, m.morale < cfg.ai.morale.shaken, f, prog.as_ref().map(|g| g.0));
+                if let Some((_, ready, line)) = prog {
                     if ready {
-                        p.triangle(Vec2::new(ix + 10.0, iy - 10.0), Vec2::new(ix + 10.0, iy - 1.0), Vec2::new(ix + 1.0, iy - 10.0), rgba(255, 211, 106, pulse));
+                        p.triangle(Vec2::new(ix + 9.0, iy - 9.0), Vec2::new(ix + 9.0, iy - 2.0), Vec2::new(ix + 2.0, iy - 9.0), ftl::XP.with_alpha(pulse));
                     }
-                    if p.hover(ix - 10.0, iy - 11.0, 20.0, 22.0) {
+                    if p.hover(ix - 11.0, iy - 11.0, 22.0, 22.0) {
                         tip = Some((line, ready, iy));
                         if ready
                             && p.click
@@ -844,21 +1010,12 @@ pub fn draw_cards_and_log(
                         }
                     }
                 }
-                if m.alive() && m.sup >= cfg.ai.sup.suppressed {
-                    p.fill_rect(ix - 10.0, iy - 10.0, 20.0, 20.0, if m.sup >= cfg.ai.sup.pinned { rgba(255, 90, 60, 0.4) } else { rgba(240, 192, 64, 0.3) });
+                if p.hover(ix - 11.0, iy - 11.0, 22.0, 22.0) {
+                    hot = Some((si, j, iy));
                 }
-                if m.alive() {
-                    let f = (m.hp / m.max_hp).max(0.0);
-                    p.fill_rect(ix - 13.5, iy - 10.0, 3.0, 20.0, rgba(0, 0, 0, 0.6));
-                    p.fill_rect(ix - 13.5, iy + 10.0 - 20.0 * f, 3.0, 20.0 * f, if f > 0.6 { hex("#7bd36a") } else if f > 0.3 { hex("#f0c040") } else { hex("#e0503a") });
-                    // Morale (iteration 117): a thin bar at the right, blue, amber when shaken.
-                    let fm = (m.morale / 100.0).clamp(0.0, 1.0);
-                    p.fill_rect(ix + 10.0, iy - 10.0, 2.0, 20.0, rgba(0, 0, 0, 0.6));
-                    p.fill_rect(ix + 10.0, iy + 10.0 - 20.0 * fm, 2.0, 20.0 * fm, if m.morale < cfg.ai.morale.shaken { hex("#f0a040") } else { hex("#6ab0ff") });
-                } else {
-                    let red = hex("#ff4a3a");
-                    p.line(ix - 7.0, iy - 8.0, ix + 7.0, iy + 8.0, red, 3.0);
-                    p.line(ix + 7.0, iy - 8.0, ix - 7.0, iy + 8.0, red, 3.0);
+                // under fire: soppresso yellow, inchiodato red, over the square
+                if m.sup >= cfg.ai.sup.suppressed {
+                    p.fill_rect(ix - 9.0, iy - 9.0, 18.0, 18.0, if m.sup >= cfg.ai.sup.pinned { ftl::BAD.with_alpha(0.4) } else { ftl::XP.with_alpha(0.3) });
                 }
             }
             let moving = sq.soldiers.iter().any(|m| m.alive() && !m.path.is_empty());
@@ -866,15 +1023,61 @@ pub fn draw_cards_and_log(
             let on_recon = recon.as_deref().and_then(|r| r.on.get(si)).and_then(|o| o.as_ref()).map(|o| o.halt);
             let follows = following.as_deref().is_some_and(|f| f.on(si));
             let ord = super::cards::order_label(sq, follows, on_recon, moving);
-            p.text(if heard { ord } else { "Fuori portata" }, 238.0, y + 39.0, 11.0, if heard { hc::DIM } else { hc::WARN }, Align::Right);
-            let card = Rect::new(14.0, y, 244.0, y + ch);
+            p.text_px(if heard { ord.to_uppercase() } else { "FUORI PORTATA".to_owned() }, x + w - 8.0, y + ch - 10.0, 8.0, if heard { ftl::DIM } else { ftl::BAD }, Align::Right);
+            // its buttons (the director's prototype): ▲ get on, ▼ get off with anyone aboard; ▶ follow the tank. They
+            // give the orders as their keys do, in the pause or with the radio (F), to a squad in reach.
+            let bx = x + w + 4.0;
+            let bh = (ch - 4.0) / 2.0;
+            let live = orders && heard && alive > 0;
+            let aboard = sq.soldiers.iter().any(|m| m.alive() && !m.afoot());
+            for (b, (dir, id, on)) in [(if aboard { 1 } else { 0 }, "board", false), (2, "follow", follows)].into_iter().enumerate() {
+                let by = y + b as f32 * (bh + 4.0);
+                if ftl::button(p, bx, by, ftl::SIDE, bh, "", col, on, live) {
+                    if let Some(a) = ask.as_deref_mut() {
+                        a.0.push((si, id));
+                    }
+                }
+                ftl::arrow(p, bx + ftl::SIDE / 2.0, by + bh / 2.0, 14.0, dir, if on { Color::BLACK } else if live { ftl::TEXT } else { ftl::DIM });
+            }
+            let card = Rect::new(x, y, x + w, y + ch);
             if p.click && card.contains(p.mouse) {
                 p.click = false;
                 choose = Some((si, heard, alive > 0));
             }
             cards.push(card);
-            y += ch + 5.0;
+            y += ch + 8.0;
         }
+        // the soldier under the mouse: his card (the director's prototype), his line under it
+        if let Some((si, j, iy)) = hot.filter(|_| pick.as_deref().is_none_or(|k| k.0.is_none()))
+            && let Some(m) = inf.squads.get(si).and_then(|q| q.soldiers.get(j))
+        {
+            let k = inf.number(si);
+            let col = sq_color(k - 1);
+            let role = cfg.role.get(m.role);
+            let kind = role.map_or("rifle", |r| r.id.as_str());
+            let (cx, cy, cw) = (ftl::X + ftl::W + ftl::SIDE + 12.0, iy - 26.0, 200.0);
+            p.fill_rect(cx, cy, cw, 52.0, ftl::BG);
+            p.stroke_rect(cx + 1.0, cy + 1.0, cw - 2.0, 50.0, col, 2.0);
+            ftl::soldier_icon(p, kind, cx + 24.0, cy + 30.0, 26.0, col, false);
+            let level = m.job.rank.max(soldier_rank(run.as_deref(), link.as_deref(), si, j)).min(3) * u32::from(kind != "recruit");
+            for l in 0..level {
+                p.fill_rect(cx + 11.0 + l as f32 * 6.0, cy + 6.0, 4.0, 4.0, ftl::LEVEL);
+            }
+            p.text_px(role.map_or(String::new(), |r| r.name.to_uppercase()), cx + 44.0, cy + 12.0, 8.0, ftl::TEXT, Align::Left);
+            let line = |p: &mut Paint, row: f32, label: &str, k: f32, c: Color| {
+                p.text_px(label, cx + 44.0, cy + 24.0 + row * 10.0, 8.0, ftl::DIM, Align::Left);
+                p.fill_rect(cx + 100.0, cy + 21.0 + row * 10.0, 90.0, 6.0, Color::srgb(0.12, 0.12, 0.12));
+                p.fill_rect(cx + 100.0, cy + 21.0 + row * 10.0, 90.0 * k.clamp(0.0, 1.0), 6.0, c);
+            };
+            let hk = (m.hp / m.max_hp).max(0.0);
+            line(p, 0.0, "SALUTE", hk, if hk > 0.3 { ftl::OK } else { ftl::BAD });
+            line(p, 1.0, "MORALE", m.morale / 100.0, if m.morale < cfg.ai.morale.shaken { ftl::BAD } else { ftl::MORALE });
+            if let Some((f, ..)) = jobs.as_deref().and_then(|jb| jb.rules.progress(kind, role.map_or("", |r| r.name.as_str()), &m.job)) {
+                line(p, 2.0, "ESPER.", f, ftl::XP);
+            }
+        }
+    }
+    if let Some(inf) = inf.as_deref() {
         // the open choice: a row per Job it offers, with what it does or why not (js `drawJobPick`)
         if let Some((si, j, py)) = pick.as_deref().and_then(|k| k.0)
             && let Some(jb) = jobs.as_deref()
@@ -890,7 +1093,7 @@ pub fn draw_cards_and_log(
                 let name_of = |k: &str| cfg.role.iter().find(|r| r.id == k).map_or(k.to_owned(), |r| r.name.clone());
                 let (pw, rh) = (330.0, 40.0);
                 let ph = 30.0 + opts.len() as f32 * rh;
-                let (px, py) = (252.0, (py - 20.0).min(h - ph - 8.0).max(8.0));
+                let (px, py) = (ftl::X + ftl::W + ftl::SIDE + 12.0, (py - 20.0).min(h - ph - 8.0).max(8.0));
                 p.rrect(px, py, pw, ph, 6.0, Some(rgba(24, 18, 14, 0.96)), Some(hex("#ffd36a")));
                 p.text(format!("{} {}: scegli il nuovo incarico", name_of(kind), crate::systems::jobs::JOB_LEVELS[m.job.rank.min(3) as usize]), px + 12.0, py + 15.0, 12.0, hex("#ffd9a0"), Align::Left);
                 let kinds: Vec<String> = inf.squads[si].soldiers.iter().enumerate().filter(|(i, o)| *i != j && o.alive()).map(|(_, o)| cfg.role.get(o.role).map_or(String::new(), |r| r.id.clone())).collect();
@@ -936,8 +1139,10 @@ pub fn draw_cards_and_log(
             }
         } else if let Some((line, ready, iy)) = tip {
             let tw = Paint::measure(&line, 12.0, false) + 20.0;
-            p.rrect(252.0, iy - 12.0, tw, 24.0, 5.0, Some(rgba(24, 18, 14, 0.94)), Some(if ready { hex("#ffd36a") } else { hex("#8a7050") }));
-            p.text(line, 262.0, iy, 12.0, hc::TEXT, Align::Left);
+            let tx = ftl::X + ftl::W + ftl::SIDE + 12.0;
+            p.fill_rect(tx, iy + 30.0, tw, 22.0, ftl::BG);
+            p.stroke_rect(tx + 1.0, iy + 31.0, tw - 2.0, 20.0, if ready { ftl::XP } else { ftl::DIM }, 2.0);
+            p.text(line, tx + 10.0, iy + 41.0, 12.0, ftl::TEXT, Align::Left);
         }
     }
     p.cards = cards;
@@ -1263,15 +1468,15 @@ pub fn drive_mission_run(
 /// iterations 115 and 121; phase 6, the squads' session).
 fn posture_tags(p: &mut Paint, sq: &crate::systems::infantry::Squad, y: f32) -> Rect {
     let (_, short, col) = sq.posture.names();
-    let pw = Paint::measure(short, 10.0, true) + 12.0;
-    let px = 238.0 - pw;
-    p.rrect(px, y + 5.0, pw, 17.0, 4.0, Some(rgba(0, 0, 0, 0.45)), Some(hex(col)));
-    p.text_b(short, px + pw / 2.0, y + 14.0, 10.0, hex(col), Align::Center);
+    let right = ftl::X + ftl::W - 8.0;
+    let pw = Paint::measure_px(short, 8.0) + 10.0;
+    let px = right - pw;
+    p.fill_rect(px, y + 5.0, pw, 13.0, ftl::BG);
+    p.stroke_rect(px + 0.5, y + 5.5, pw - 1.0, 12.0, hex(col), 1.0);
+    p.text_px(short.to_uppercase(), px + pw / 2.0, y + 11.5, 8.0, hex(col), Align::Center);
     let (gs, gcol) = sq.posture.gait().tag();
-    let gw = Paint::measure(gs, 10.0, true) + 10.0;
-    p.rrect(px - gw - 4.0, y + 5.0, gw, 17.0, 4.0, Some(rgba(0, 0, 0, 0.3)), None);
-    p.text_b(gs, px - gw / 2.0 - 4.0, y + 14.0, 10.0, hex(gcol), Align::Center);
-    Rect::new(px, y + 5.0, px + pw, y + 22.0)
+    p.text_px(gs.to_uppercase(), right, y + 25.0, 8.0, hex(gcol), Align::Right);
+    Rect::new(px, y + 5.0, px + pw, y + 18.0)
 }
 
 #[cfg(test)]

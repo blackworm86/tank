@@ -622,6 +622,34 @@ pub fn post_spots(cfg: &GameConfig, form: Formation, inf: &Infantry, tank: Optio
     (0..n).map(|j| formation::escort_point(j, 0, at, form, n, cfg.infantry.radio_range_m, &cfg.infantry.form).at).collect()
 }
 
+/// The orders of the squads' card buttons (hud.rs [`super::hud::CardAsk`], the director's prototype of
+/// 2026-12-07): ▲/▼ as B, ▶ as G, through the same way the keys give them (`key_command`, `aids::send`).
+#[allow(clippy::too_many_arguments)]
+pub fn card_orders(
+    mut ask: ResMut<super::hud::CardAsk>,
+    inf: Res<Infantry>,
+    tr: Option<Res<Transports>>,
+    mut tasks: ResMut<SquadTasks>,
+    mut radio: ResMut<super::aids::RadioHold>,
+    mut follow: ResMut<super::ordermenu::Following>,
+    mut view: ResMut<CommandView>,
+) {
+    if ask.0.is_empty() {
+        return;
+    }
+    let none = Transports::default();
+    let tr = tr.as_deref().unwrap_or(&none);
+    for (s, id) in std::mem::take(&mut ask.0) {
+        let Some(cmd) = key_command(id, &inf, s, tr) else {
+            view.status = Some((format!("{}: non può", inf.squads.get(s).map_or("Squadra", |q| q.name.as_str())), 0.0));
+            continue;
+        };
+        if super::aids::send(&mut tasks, &mut radio, s, cmd) {
+            follow.set(s, cmd == Command::Follow);
+        }
+    }
+}
+
 /// Selection and orders from the mouse and the keys, in play.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn squad_input(

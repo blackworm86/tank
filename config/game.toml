@@ -4,8 +4,8 @@
 
 [window]
 title = "Rustline Commander"
-width = 1920                 # the budget machine's screen, 1080p (SPIKE-NOTE.md)
-height = 1080
+width = 1280                 # the director, 2026-12-07: the standard window is 1280 x 720 (the HUD draws on a 720-high canvas)
+height = 720
 vsync = false                # measured without vsync, as in the spike; a player setting comes with the options menu
 
 [sim]

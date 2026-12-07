@@ -63,6 +63,8 @@ pub struct UiState {
     pub paused_by_us: bool,
     /// The detail card's hover target, the frame before (js/systems/tankscreen.js `TSZ.last`).
     pub hot: Option<String>,
+    /// The panel's K button was clicked: the tank's screen opens as with K.
+    pub want_tank: bool,
 }
 
 /// Leaving the sector in a campaign goes through the field workshop first (js/campaign.js `leaveSector`): `gate` is up
@@ -282,6 +284,8 @@ impl Plugin for InterfacePlugin {
             .init_resource::<hud::HudWatch>()
             .init_resource::<super::ordermenu::OrderMenu>()
             .init_resource::<super::ordermenu::Following>()
+            .init_resource::<hud::CardAsk>()
+            .add_systems(Update, squad_view::card_orders.before(squad_view::squad_input).run_if(resource_exists::<Infantry>))
             .add_systems(Update, (super::ordermenu::follow_tank, super::ordermenu::auto_menu))
             .add_systems(Update, (super::heavy_view::draw_beams, super::heavy_view::draw_landings, super::heavy_view::draw_marks, super::heavy_view::draw_blips, super::heavy_view::auto_heavy, super::heavy_view::auto_damage, super::heavy_view::auto_jobs, super::heavy_view::auto_active, super::heavy_view::salvo_input.after(super::tank_view::read_controls), super::heavy_view::active_input.after(super::tank_view::read_controls)))
             .add_systems(Startup, (paint::load_fonts, paint::spawn_paint_root))
@@ -638,7 +642,7 @@ pub fn screen_keys(
     let region = campaign.as_deref().is_some_and(|r| r.screen == ScreenMode::Shut && !r.camp().nodes.is_empty());
     match *screen {
         Screen::Play if !ended || won => {
-            if keys.just_pressed(KeyCode::KeyK) && !ended {
+            if (keys.just_pressed(KeyCode::KeyK) || std::mem::take(&mut ui.want_tank)) && !ended {
                 open(Screen::Tank, &mut screen, &mut ui, &mut vt);
             } else if keys.just_pressed(KeyCode::KeyG) && !ended && !ordering && campaign.as_deref().is_none_or(|r| r.screen == ScreenMode::Shut) {
                 open(Screen::SectorMap, &mut screen, &mut ui, &mut vt);
