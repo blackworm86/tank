@@ -30,6 +30,9 @@ pub struct HudFonts {
     pub regular: Handle<Font>,
     /// Fira Sans Bold.
     pub bold: Handle<Font>,
+    /// Silkscreen (SIL OFL, Google Fonts): the pixel letters of the FTL-like panel (the director's prototype,
+    /// 2026-12-07), drawn with no smoothing.
+    pub pixel: Handle<Font>,
 }
 
 /// Loads [`HudFonts`].
@@ -37,6 +40,7 @@ pub fn load_fonts(mut commands: Commands, assets: Res<AssetServer>) {
     commands.insert_resource(HudFonts {
         regular: assets.load("fonts/FiraSans-Regular.ttf"),
         bold: assets.load("fonts/FiraSans-Bold.ttf"),
+        pixel: assets.load("fonts/Silkscreen-Regular.ttf"),
     });
 }
 
@@ -58,7 +62,7 @@ enum Shape {
     /// A box: fill, border colour and width, corner radius, turned by `rot` radians clockwise round its centre.
     Rect { x: f32, y: f32, w: f32, h: f32, fill: Color, stroke: Color, lw: f32, r: f32, rot: f32 },
     /// A line of text.
-    Text { x: f32, y: f32, s: String, size: f32, col: Color, align: Align, bold: bool },
+    Text { x: f32, y: f32, s: String, size: f32, col: Color, align: Align, bold: bool, pixel: bool },
     /// An image stretched over a box, turned by `rot` radians clockwise round its centre.
     Image { x: f32, y: f32, w: f32, h: f32, img: Handle<Image>, tint: Color, rot: f32 },
 }
@@ -258,12 +262,22 @@ impl Paint {
 
     /// A line of text, its middle at y (index.html `text`).
     pub fn text(&mut self, s: impl Into<String>, x: f32, y: f32, size: f32, col: Color, align: Align) {
-        self.push(Shape::Text { x, y, s: s.into(), size, col, align, bold: false });
+        self.push(Shape::Text { x, y, s: s.into(), size, col, align, bold: false, pixel: false });
     }
 
     /// A line of bold text (`ctx.font = 'bold ...'`).
     pub fn text_b(&mut self, s: impl Into<String>, x: f32, y: f32, size: f32, col: Color, align: Align) {
-        self.push(Shape::Text { x, y, s: s.into(), size, col, align, bold: true });
+        self.push(Shape::Text { x, y, s: s.into(), size, col, align, bold: true, pixel: false });
+    }
+
+    /// A line in the pixel letters (Silkscreen, no smoothing): `size` a multiple of 8 keeps them sharp.
+    pub fn text_px(&mut self, s: impl Into<String>, x: f32, y: f32, size: f32, col: Color, align: Align) {
+        self.push(Shape::Text { x, y, s: s.into(), size, col, align, bold: false, pixel: true });
+    }
+
+    /// The width of a line in the pixel letters: Silkscreen's capitals take about 0.75 of the size each, a space 0.5.
+    pub fn measure_px(s: &str, size: f32) -> f32 {
+        s.chars().map(|c| if c == ' ' { 0.5 } else { 0.75 }).sum::<f32>() * size
     }
 
     /// An image over a box, turned by `rot` radians clockwise round its centre.
@@ -622,12 +636,17 @@ pub fn flush_paint(
                         set(&mut bc, BorderColor::all(*stroke));
                     }
                 }
-                Shape::Text { s: st, size, col, align, bold, .. } => {
+                Shape::Text { s: st, size, col, align, bold, pixel, .. } => {
                     if let Ok((mut tx, mut tf, mut tc, mut tl)) = texts.get_mut(e) {
                         if tx.0 != *st {
                             tx.0.clone_from(st);
                         }
-                        let font = TextFont { font: if *bold { fonts.bold.clone() } else { fonts.regular.clone() }.into(), font_size: FontSize::Px(size * s), ..default() };
+                        let (face, smooth) = if *pixel {
+                            (fonts.pixel.clone(), bevy::text::FontSmoothing::None)
+                        } else {
+                            (if *bold { fonts.bold.clone() } else { fonts.regular.clone() }, bevy::text::FontSmoothing::AntiAliased)
+                        };
+                        let font = TextFont { font: face.into(), font_size: FontSize::Px(size * s), font_smoothing: smooth, ..default() };
                         set(&mut tf, font);
                         set(&mut tc, TextColor(*col));
                         let j = match align {
