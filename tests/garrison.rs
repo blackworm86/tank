@@ -16,6 +16,7 @@ use rustline::{
         garrison::{self, Buildings},
         infantry::{Infantry, Side, Soldier, Squad, ground_y},
         jobs::JobRules,
+        infantry::FireOnly,
         orders::{self, Command, Field, Task},
         pathing::NavGrid,
     },
@@ -400,4 +401,37 @@ fn on_a_generated_map_a_click_on_any_wall_of_a_house_sends_the_squad_in_and_up()
         assert!(m.y >= h.g && m.y <= h.g + h.h, "on a floor of the house: {} (ground floor {})", m.y, h.g);
     }
     assert!(inf.squads[0].soldiers.iter().any(|m| m.y > h.g + 1.0), "some of them up on a storey: {:?}", inf.squads[0].soldiers.iter().map(|m| m.y - h.g).collect::<Vec<_>>());
+}
+
+#[test]
+fn a_sector_suppressed_or_covered_from_inside_a_house_keeps_the_squad_in_at_the_windows() {
+    // Arrange: the squad inside the house, a sector dragged from it out of its door, 20 m long
+    let (cfg, map, land) = setup();
+    let mut bl = Buildings::new(&map, &land.buildings, &cfg.infantry.garrison);
+    let b = house(&cfg, &map, &bl);
+    let mut inf = squad_by(&cfg, &map, &bl, b);
+    let battle = Battle::new(&cfg.combat, 7);
+    inside(&cfg, &map, &mut inf, &mut bl, &battle, b);
+    let away = (bl.list[b].out - bl.list[b].centre()).normalize_or(Vec2::Y);
+    let at = bl.list[b].centre();
+    let tip = bl.list[b].out + away * 20.0;
+    let face = away.x.atan2(away.y);
+    let r = Rules { combat: &cfg.combat, enemy: &cfg.enemy, ai: &cfg.ai, inf: &cfg.infantry, roles: &cfg.role, pc: &cfg.pathing, tank: &cfg.tank };
+    // Act: suppress the sector
+    let mut f = Field { bl: Some(&mut bl), map: Some(&map), cfg: Some(&cfg), ..Field::tank(None) };
+    let line = orders::give(&mut inf, 0, Command::SuppArea { at, tip, face }, &r, &mut f);
+    // Assert: they stay in, holding that side, the tip theirs to suppress
+    assert_eq!(line.as_deref(), Some("Ricevuto: fuoco di soppressione sul settore dalle finestre."));
+    assert_eq!(inf.squads[0].task, Task::Garrisoned { b, focus: None });
+    assert!(inf.squads[0].soldiers.iter().all(|m| m.held.is_some_and(|h| h.b == b)), "nobody came out");
+    assert_eq!(inf.squads[0].area, Some(tip));
+    assert!(inf.squads[0].sector.is_some_and(|w| (w.face - face).abs() < 1e-4), "the side dragged");
+    // Act: cover the sector instead (the sniper's special: one of them a sniper)
+    inf.squads[0].soldiers[0].role = cfg.role.iter().position(|d| d.id == "sniper").expect("sniper");
+    let mut f = Field { bl: Some(&mut bl), map: Some(&map), cfg: Some(&cfg), ..Field::tank(None) };
+    let line = orders::give(&mut inf, 0, Command::Overwatch { at, face }, &r, &mut f);
+    // Assert: still in, firing only into the sector, the suppression over
+    assert_eq!(line.as_deref(), Some("Copriamo il settore dalle finestre: tiriamo solo lì."));
+    assert!(inf.squads[0].soldiers.iter().all(|m| m.held.is_some_and(|h| h.b == b)), "nobody came out");
+    assert_eq!((inf.squads[0].only, inf.squads[0].area), (FireOnly::Sector, None));
 }

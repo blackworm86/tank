@@ -177,9 +177,13 @@ impl Plugin for PresentationPlugin {
 #[derive(Component)]
 pub struct OverlayText;
 
-fn spawn_overlay(mut commands: Commands, cfg: Res<GameConfig>) {
+/// The overlay starts hidden when the player plays (F2 shows it, interface.rs `screen_keys`), on the title too; the
+/// automatic runs show it.
+fn spawn_overlay(mut commands: Commands, cfg: Res<GameConfig>, mode: Res<RunMode>) {
     let c = cfg.overlay.color;
+    let shown = if matches!(*mode, RunMode::Play) { Visibility::Hidden } else { Visibility::Inherited };
     commands.spawn((
+        shown,
         Text::new(""),
         TextFont { font_size: FontSize::Px(cfg.overlay.font_size), ..default() },
         TextColor(Color::srgb(c[0], c[1], c[2])),
