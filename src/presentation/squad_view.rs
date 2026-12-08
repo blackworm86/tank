@@ -812,7 +812,7 @@ pub fn squad_input(
     let Some(mouse) = (if radio.on { radio.mouse } else { controls.mouse }) else { return };
     let at = mouse.xz();
     // A click on the tank formation's button over the cards is the button's (hud.rs).
-    let on_button = form.button.is_some_and(|r| r.contains(paint.mouse)) || paint.cards.iter().any(|r| r.contains(paint.mouse));
+    let on_button = form.button.is_some_and(|r| r.contains(paint.mouse)) || paint.over_ui();
     view.vehicles.retain(|&id| tr.by_id(id).is_some_and(|t| t.hit.alive()));
     if paused && buttons.just_pressed(MouseButton::Left) && !on_button {
         let hit = inf.squads.iter().enumerate().find_map(|(si, s)| {
@@ -899,7 +899,7 @@ pub fn squad_input(
     }
     // The order gesture (js play.js): the right button down on a point; dragged past `drag_m`, a bearing; held still
     // `menu_hold_s`, the menu for what is there; let go, the obvious order (with Shift, the menu of a path's stop).
-    if buttons.just_pressed(MouseButton::Right) {
+    if buttons.just_pressed(MouseButton::Right) && !paint.over_ui() {
         menu.hold = Some((real.elapsed_secs(), at));
         view.arrow = None;
     }

@@ -1167,7 +1167,7 @@ pub fn draw_order_cursor(
         return;
     }
     let p = &mut *paint;
-    if menu.hold.is_none() && p.cards.iter().any(|r| r.contains(p.mouse)) {
+    if menu.hold.is_none() && p.over_ui() {
         return;
     }
     let off = p.mouse.x < 0.0 || p.mouse.y < 0.0 || p.mouse.x > p.w || p.mouse.y > p.h;
@@ -1309,7 +1309,7 @@ pub fn draw_order_aids(
         return;
     }
     // a card or a soldier dragged, the box, the mouse over the cards: no order is being aimed
-    let on_cards = menu.hold.is_none() && paint.cards.iter().any(|r| r.contains(paint.mouse));
+    let on_cards = menu.hold.is_none() && paint.over_ui();
     if cards.drag.is_some() || cards.boxsel.is_some() || cards.rename.is_some() || on_cards {
         return;
     }

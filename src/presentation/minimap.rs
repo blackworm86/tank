@@ -536,9 +536,12 @@ pub fn draw_minimap_hud(
     if let Some(m) = marks.as_deref() {
         v.marks = &m.shown;
     }
+    // the director's drawing: a 184 px square 18 px from the right edge, 22 from the top
     let msz = 180.0;
     let w = paint.w;
-    draw_minimap(&mut paint, &v, w - msz - 20.0, 20.0, msz);
+    paint.frame2(w - 202.0, 22.0, 184.0, 184.0, Color::WHITE, Color::BLACK);
+    paint.solid(w - 202.0, 22.0, 184.0, 184.0);
+    draw_minimap(&mut paint, &v, w - 200.0, 24.0, msz);
     // The objective: the exit and how far.
     if let (Some(m), Some(t)) = (mission.as_deref(), tank) {
         let last_stand = play.as_ref().is_some_and(|p| p.last.is_some());

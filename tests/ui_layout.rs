@@ -18,8 +18,10 @@ fn write(path: &std::path::Path, text: &str, secs: u64) {
 #[test]
 fn the_shipped_layout_reads() {
     let l = Layout::parse(DEFAULT_JSON).unwrap();
-    assert_eq!(l.tank.integrity.n, 20.0);
-    assert!(l.tank_h(true) > l.tank_h(false));
+    assert_eq!(l.tank.integrity.n, 25.0, "the director's drawing: 25 segments");
+    assert!(l.cards_y(true) > l.cards_y(false));
+    assert_eq!(l.colors.squads.len(), 4, "four squads at most");
+    assert_eq!(l.colors.forms.len(), 6, "a colour for each formation");
 }
 
 #[test]
@@ -27,14 +29,14 @@ fn a_saved_change_is_taken_and_a_broken_one_is_not() {
     let path = std::env::temp_dir().join(format!("rustline-ui-layout-{}.json", std::process::id()));
     write(&path, DEFAULT_JSON, 1);
     let mut lay = UiLayout::watch(&path);
-    let k = lay.l.tank.k.x;
+    let k = lay.l.tank.options.x;
     assert!(!lay.reload(), "nothing changed");
-    write(&path, &DEFAULT_JSON.replacen("\"k\": { \"x\": 236", "\"k\": { \"x\": 200", 1), 2);
+    write(&path, &DEFAULT_JSON.replacen("\"options\": { \"x\": 394", "\"options\": { \"x\": 300", 1), 2);
     assert!(lay.reload());
-    assert_eq!(lay.l.tank.k.x, 200.0);
-    assert_ne!(k, 200.0);
+    assert_eq!(lay.l.tank.options.x, 300.0);
+    assert_ne!(k, 300.0);
     write(&path, "{ \"tank\": ", 3);
     assert!(!lay.reload(), "a broken file is not taken");
-    assert_eq!(lay.l.tank.k.x, 200.0);
+    assert_eq!(lay.l.tank.options.x, 300.0);
     fs::remove_file(&path).ok();
 }

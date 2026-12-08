@@ -178,12 +178,12 @@ pub struct RetMemory {
 
 /// Whether the field is in command mode (js `ordersOn() || state.menu`): the tactical pause, the radio held (F), or
 /// the order menu.
-fn command_cursor(vt: &Time<Virtual>, menu: Option<&OrderMenu>) -> bool {
+pub fn command_cursor(vt: &Time<Virtual>, menu: Option<&OrderMenu>) -> bool {
     super::aids::orders_on(vt) || menu.is_some_and(|m| m.open.is_some())
 }
 
 /// Whether the game's state is the field (no state: a run without screens, always the field).
-fn on_field(state: Option<&State<GameState>>) -> bool {
+pub fn on_field(state: Option<&State<GameState>>) -> bool {
     state.is_none_or(|s| *s.get() == GameState::Play)
 }
 
@@ -313,8 +313,8 @@ pub fn draw_reticle(
     if mouse.x < -1e5 {
         return Ok(());
     }
-    if command_cursor(&vt, menu.as_deref()) {
-        arrow(p, mouse);
+    // over the interface, and in the tactical pause, the director's pointer (hud.rs `draw_pointer`), not the sight
+    if command_cursor(&vt, menu.as_deref()) || (scripted.is_none() && p.over_ui()) {
         return Ok(());
     }
     let tm = &cfg.tank_model;

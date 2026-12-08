@@ -5,55 +5,52 @@ pixel Silkscreen (SIL OFL, `assets/fonts/`). La finestra standard è 1280 × 720
 dell'interfaccia: il carattere si disegna 1:1 ed è nitido a 8 e 16 px. Il resto si aggiunge mano a mano, per esempio
 i tasti dei moduli avanzati.
 
-Codice: `src/presentation/hud.rs`, modulo `ftl` (pezzi di disegno), `draw_panels` (carro) e `draw_cards_and_log`
-(squadre).
+Codice: `src/presentation/hud.rs`, modulo `ftl` (pezzi di disegno), `draw_panels` (carro), `draw_cards_and_log`
+(squadre, radio) e `draw_pointer` (cursore, tooltip).
 
-## Editor visuale
+## Dal disegno al gioco
 
-Misure, angoli, bordi, caratteri e colori del pannello stanno in `config/interfaccia.json`
-(`src/presentation/ui_layout.rs`). Si cambiano con l'editor `tools/ui-editor/index.html`, da aprire in Chrome o Edge:
+Il direttore disegna l'interfaccia in Aseprite (`Interface.aseprite`, `Units.aseprite`, `Tanks.aseprite`, sul
+Desktop). `python tools/ui-import/importa.py` ne porta nel gioco i pixel: le icone dei soldati e dei mezzi
+(`assets/ui/units.png`, `vehicles.png`, con le varianti dei morti), i tre cursori, l'ingranaggio e la chiave inglese, e
+converte il carattere di Aseprite in `assets/fonts/AsepriteFont.ttf` (David Capello, CC BY 4.0). Le misure del disegno
+stanno in `config/interfaccia.json`, che il gioco rilegge da solo quando cambia; cornici e angoli a gradini (3-2-1
+pixel) li disegna `Paint::frame2`. `python tools/ui-import/palette.py` rifà l'immagine e la palette di Aseprite dai
+colori del file.
 
-1. **Apri interfaccia.json** e scegli il file in `config/` del gioco.
-2. Clicca un elemento sulla tela o nella lista; trascinalo; il quadratino in basso a destra lo ridimensiona. Le frecce
-   lo spostano di 1 px, con Maiusc di 8 px. La calamita lo aggancia ai bordi e ai centri degli altri (Alt la spegne).
-3. A destra, i numeri dell'elemento: raggio degli angoli, bordo, carattere, spazi, margini; sotto, i colori.
-4. **Riferimento**: carica un'immagine (il prototipo) sotto o sopra il pannello, con opacità, scala e spostamento.
-5. **Salva**, o spunta «salva a ogni modifica»: il gioco aperto rilegge il file entro mezzo secondo. Un file rotto
-   non viene preso e resta l'interfaccia di prima.
-
-Le posizioni contano dall'angolo del gruppo: il fondo del carro, il fondo della scheda della squadra, la scheda del
-soldato. I testi allineati a destra (andatura, ordine, postura) hanno x sul bordo destro. Il carattere pixel è nitido
-a 8, 16 e 24.
+- **Cursore:** sopra l'interfaccia e in pausa tattica la freccia del direttore: normale, bianca sopra un comando, rossa
+  sopra un nemico (l'ordine lì è attaccare). In combattimento, sul mondo, resta il mirino del cannone.
+- **Tooltip:** sopra ogni comando, accanto, con il suo tasto.
+- **Clic:** un clic o un tasto destro premuto sull'interfaccia non spara né dà ordini nel mondo finché non si rilascia.
 
 ## Palette
 
-Quattro famiglie; ogni colore ha un solo significato e nessuno somiglia a un altro (distanza OKLab minima fra due
-colori qualsiasi 0,13). Immagine: `design/palette-interfaccia.png`; palette per Aseprite: `design/palette-interfaccia.gpl`
-(Palette → Load Palette).
+Ogni colore ha un solo significato e nessuno somiglia a un altro (distanza OKLab minima 0,115). Immagine:
+`design/palette-interfaccia.png`; per Aseprite: `design/palette-interfaccia.gpl`. I valori sono in
+`config/interfaccia.json`.
 
-| Famiglia | Nome | Colore | Uso |
-|---|---|---|---|
-| Interfaccia | BG | `#000000` (92%) | fondo dei pannelli |
-| | TEXT | `#FFFFFF` | cornici, testo |
-| | DIM | `#8A8A8A` | spento, in attesa |
-| | EMPTY | `#262626` | parte vuota delle barre |
-| Squadre (al massimo 4) | 1 | `#2E7BFF` blu | solo cornici, numeri e nomi delle squadre |
-| | 2 | `#FF3FD0` magenta | |
-| | 3 | `#16D9C5` turchese | |
-| | 4 | `#A35CFF` viola | |
-| Stato | OK | `#4DFF3D` | salute, integrità del carro |
-| | XP | `#FFF23D` | esperienza, colpo caricato, sistema armato |
-| | LEVEL | `#FF7A14` | livello del soldato, pulsante della velocità |
-| | BAD | `#FF2424` | danno: salute o integrità bassa, morale scosso, morto |
-| | MORALE | `#BCDCFC` | morale saldo |
-| | GOLD | `#B8A048` | rottami |
-| | FORM | `#58A420` | pulsante della formazione |
-| Colpi | HE | `#F8BC88` | esplosivo |
-| | AP | `#80A8FC` | perforante |
-| | IN | `#CC6080` | incendiario |
-| | FR | `#A4FCB8` | frammentazione |
-
-Ogni mezzo ha al massimo quattro tipi di colpo.
+- **Interfaccia:** nero `#000000` dentro i pulsanti, nero al 50% sotto schede e radio, bianco `#FFFFFF`, grigio
+  `#8A8A8A` spento, `#262626` barra vuota.
+- **Squadre, al massimo 4:** `#2E7BFF` `#FF3FD0` `#16D9C5` `#A35CFF`.
+- **Stato:**
+  - salute e integrità `#4DFF3D`;
+  - esperienza e soldato pronto a salire di livello `#FFF23D`;
+  - livello e velocità `#FF7A14`;
+  - danno `#FF2424`;
+  - morale `#BCDCFC`;
+  - rottami `#B8A048`.
+- **Squadra:**
+  - postura `#C46410`;
+  - passo `#1494C8`;
+  - soppresso `#D07CDC`;
+  - inchiodato `#CC14D4`. Per soppresso e inchiodato arriverà anche un'icona.
+- **Formazioni:** protezione `#8CC818`, colonna `#689C00`, riga `#ECB4FC`, cuneo `#D0A0A8`, scaglione dx `#8878C8`,
+  scaglione sx `#08A48C`.
+- **Colpi:**
+  - AP `#80A8FC`, perforante, forte contro le corazze;
+  - HE `#F8BC88`, HEAT, contro carri leggeri e veicoli;
+  - FR `#A4FCB8`, frammentazione, contro la fanteria, demolisce gli edifici;
+  - IN `#CC6080`, incendiario, passa le pareti leggere e incendia l'interno o il terreno.
 
 ## Blocco del carro
 
