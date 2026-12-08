@@ -27,23 +27,33 @@ a 8, 16 e 24.
 
 ## Palette
 
-Tre famiglie di colori che non si incrociano mai.
+Quattro famiglie; ogni colore ha un solo significato e nessuno somiglia a un altro (distanza OKLab minima fra due
+colori qualsiasi 0,13). Immagine: `design/palette-interfaccia.png`; palette per Aseprite: `design/palette-interfaccia.gpl`
+(Palette → Load Palette).
 
-| Famiglia | Colore | Uso |
-|---|---|---|
-| Interfaccia | nero `#000000` (92%) | fondo dei pannelli |
-| | bianco `#FFFFFF` | cornici, testo, morale |
-| | grigio `#8A8A8A` | spento, vuoto, in attesa |
-| Squadre | `#3FA9F5` `#E05AE0` `#3FE0C8` `#9A7CFF` `#FF7AB8` `#C0C8FF` | solo cornici, numeri e nomi delle squadre |
-| Stato | verde `#7CFF5A` | salute, integrità del carro |
-| | giallo `#E8E04A` | esperienza, colpo caricato, sistema armato |
-| | arancio `#FF9A2A` | livello del soldato, velocità del carro |
-| | rosso `#FF2A2A` | danno: salute o integrità bassa, morale scosso, morto |
-| | oro `#FFD36A` | rottami |
-| | viola `#9A7CFF` | pulsante della formazione |
+| Famiglia | Nome | Colore | Uso |
+|---|---|---|---|
+| Interfaccia | BG | `#000000` (92%) | fondo dei pannelli |
+| | TEXT | `#FFFFFF` | cornici, testo |
+| | DIM | `#8A8A8A` | spento, in attesa |
+| | EMPTY | `#262626` | parte vuota delle barre |
+| Squadre (al massimo 4) | 1 | `#2E7BFF` blu | solo cornici, numeri e nomi delle squadre |
+| | 2 | `#FF3FD0` magenta | |
+| | 3 | `#16D9C5` turchese | |
+| | 4 | `#A35CFF` viola | |
+| Stato | OK | `#4DFF3D` | salute, integrità del carro |
+| | XP | `#FFF23D` | esperienza, colpo caricato, sistema armato |
+| | LEVEL | `#FF7A14` | livello del soldato, pulsante della velocità |
+| | BAD | `#FF2424` | danno: salute o integrità bassa, morale scosso, morto |
+| | MORALE | `#BCDCFC` | morale saldo |
+| | GOLD | `#B8A048` | rottami |
+| | FORM | `#58A420` | pulsante della formazione |
+| Colpi | HE | `#F8BC88` | esplosivo |
+| | AP | `#80A8FC` | perforante |
+| | IN | `#CC6080` | incendiario |
+| | FR | `#A4FCB8` | frammentazione |
 
-Le sigle dei colpi hanno il colore del prototipo: HE arancio, AP blu, IN rosso, FR verde. Ogni mezzo ha al massimo
-quattro tipi di colpo.
+Ogni mezzo ha al massimo quattro tipi di colpo.
 
 ## Blocco del carro
 
