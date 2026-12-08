@@ -30,17 +30,69 @@ pub struct HudFonts {
     pub regular: Handle<Font>,
     /// Fira Sans Bold.
     pub bold: Handle<Font>,
-    /// Silkscreen (SIL OFL, Google Fonts): the pixel letters of the FTL-like panel (the director's prototype,
-    /// 2026-12-07), drawn with no smoothing.
+    /// The Aseprite font (David Capello, CC BY 4.0, made a TrueType font by tools/ui-import): the interface's pixel
+    /// letters, as the director draws them; 7 px a pixel of the font a pixel of the screen, 14 px two. No smoothing.
     pub pixel: Handle<Font>,
 }
 
-/// Loads [`HudFonts`].
-pub fn load_fonts(mut commands: Commands, assets: Res<AssetServer>) {
+/// The Aseprite font's advance, in its pixels, of the codes 32 to 255 (tools/ui-import writes the file).
+static PIXEL_WIDTHS: std::sync::LazyLock<Vec<u32>> =
+    std::sync::LazyLock::new(|| include_str!("../../assets/fonts/AsepriteFont.widths").split_whitespace().filter_map(|w| w.parse().ok()).collect());
+
+/// The director's pictures (assets/ui, from tools/ui-import): the soldiers' and vehicles' icons, white on black, and
+/// their dead variants (black on white), the three pointers, the gear and the wrench.
+#[derive(Clone, Debug, Default)]
+pub struct UiArt {
+    /// Soldiers, 24 x 24 each, four a row: recruit, scout, rifle, medic / machine gun, sniper, anti-tank, engineer.
+    pub units: Handle<Image>,
+    /// The same, dead.
+    pub units_dead: Handle<Image>,
+    /// Vehicles, 36 x 24 each: support tank, tank destroyer.
+    pub vehicles: Handle<Image>,
+    /// The same, destroyed.
+    pub vehicles_dead: Handle<Image>,
+    /// Pointers, 16 x 24 each, 24 apart: normal, over a command, attack.
+    pub cursors: Handle<Image>,
+    /// The scrap's gear.
+    pub gear: Handle<Image>,
+    /// The options' wrench.
+    pub wrench: Handle<Image>,
+}
+
+/// Where a kind's icon sits: (vehicle sheet, cell). The soldiers by their role, the raiders by theirs, the armoured
+/// vehicles on the vehicles' sheet; None for what has no icon yet (dogs, civilians, soft vehicles).
+pub fn icon_cell(kind: &str) -> Option<(bool, u32)> {
+    let k = kind.strip_prefix("r_").unwrap_or(kind);
+    Some(match k {
+        "recruit" | "rabble" => (false, 0),
+        "scout" => (false, 1),
+        "rifle" | "radio" | "bomber" | "flame" | "mortar" | "boss" => (false, 2),
+        "medic" => (false, 3),
+        "mg" => (false, 4),
+        "sniper" => (false, 5),
+        "at" | "rpg" => (false, 6),
+        "eng" => (false, 7),
+        "ltank" | "tank" | "htrack" => (true, 0),
+        "td" | "spg" => (true, 1),
+        _ => return None,
+    })
+}
+
+/// Loads [`HudFonts`] and the director's pictures into [`Paint::art`].
+pub fn load_fonts(mut commands: Commands, assets: Res<AssetServer>, mut paint: ResMut<Paint>) {
+    paint.art = Some(UiArt {
+        units: assets.load("ui/units.png"),
+        units_dead: assets.load("ui/units-dead.png"),
+        vehicles: assets.load("ui/vehicles.png"),
+        vehicles_dead: assets.load("ui/vehicles-dead.png"),
+        cursors: assets.load("ui/cursors.png"),
+        gear: assets.load("ui/gear.png"),
+        wrench: assets.load("ui/wrench.png"),
+    });
     commands.insert_resource(HudFonts {
         regular: assets.load("fonts/FiraSans-Regular.ttf"),
         bold: assets.load("fonts/FiraSans-Bold.ttf"),
-        pixel: assets.load("fonts/Silkscreen-Regular.ttf"),
+        pixel: assets.load("fonts/AsepriteFont.ttf"),
     });
 }
 
@@ -64,7 +116,7 @@ enum Shape {
     /// A line of text.
     Text { x: f32, y: f32, s: String, size: f32, col: Color, align: Align, bold: bool, pixel: bool },
     /// An image stretched over a box, turned by `rot` radians clockwise round its centre.
-    Image { x: f32, y: f32, w: f32, h: f32, img: Handle<Image>, tint: Color, rot: f32 },
+    Image { x: f32, y: f32, w: f32, h: f32, img: Handle<Image>, tint: Color, rot: f32, src: Option<Rect> },
 }
 
 /// A group of shapes clipped to a box (the canvas' `clip()`), drawn after the groups before it.
@@ -103,6 +155,14 @@ pub struct Paint {
     pub cards: Vec<Rect>,
     /// A modal question is open: only the buttons drawn after [`Paint::modal`] answer.
     modal: bool,
+    solid: Vec<Rect>,
+    solid_was: Vec<Rect>,
+    hot: bool,
+    hot_was: bool,
+    /// The tooltip of the command under the mouse: its words and the command's box.
+    pub tip: Option<(String, Rect)>,
+    /// The director's pictures, once loaded.
+    pub art: Option<UiArt>,
 }
 
 impl Paint {
@@ -115,6 +175,9 @@ impl Paint {
         self.mouse = cursor.map_or(Vec2::splat(-1e6), |c| to_logical(win_h, c));
         self.click = click;
         self.modal = false;
+        self.solid_was = std::mem::take(&mut self.solid);
+        self.hot_was = std::mem::take(&mut self.hot);
+        self.tip = None;
         for l in &mut self.layers {
             l.shapes.clear();
             l.clip = None;
@@ -280,20 +343,123 @@ impl Paint {
         self.push(Shape::Text { x, y, s: s.into(), size, col, align, bold: true, pixel: false });
     }
 
-    /// A line in the pixel letters (Silkscreen, no smoothing): `size` a multiple of 8 keeps them sharp.
+    /// A line in the pixel letters (the Aseprite font, no smoothing): `size` a multiple of 7 keeps them sharp.
     pub fn text_px(&mut self, s: impl Into<String>, x: f32, y: f32, size: f32, col: Color, align: Align) {
         self.push(Shape::Text { x, y, s: s.into(), size, col, align, bold: false, pixel: true });
     }
 
-    /// The width of a line in the pixel letters: Silkscreen's capitals take about 0.75 of the size each, a space 0.5.
+    /// The width of a line in the pixel letters (the Aseprite font's own widths).
     pub fn measure_px(s: &str, size: f32) -> f32 {
-        s.chars().map(|c| if c == ' ' { 0.5 } else { 0.75 }).sum::<f32>() * size
+        let w: u32 = s.chars().map(|c| PIXEL_WIDTHS.get((c as usize).wrapping_sub(32)).copied().unwrap_or(5)).sum();
+        w as f32 * size / 7.0
     }
 
     /// An image over a box, turned by `rot` radians clockwise round its centre.
     #[allow(clippy::too_many_arguments)]
     pub fn image(&mut self, img: &Handle<Image>, x: f32, y: f32, w: f32, h: f32, tint: Color, rot: f32) {
-        self.push(Shape::Image { x, y, w, h, img: img.clone(), tint, rot });
+        self.push(Shape::Image { x, y, w, h, img: img.clone(), tint, rot, src: None });
+    }
+
+    /// The part `src` (in the image's pixels) of a sheet over a box, its white tinted `tint` (the director's icons and
+    /// cursors, assets/ui).
+    #[allow(clippy::too_many_arguments)]
+    pub fn sprite(&mut self, img: &Handle<Image>, src: Rect, x: f32, y: f32, w: f32, h: f32, tint: Color) {
+        self.push(Shape::Image { x, y, w, h, img: img.clone(), tint, rot: 0.0, src: Some(src) });
+    }
+
+    /// A kind's icon (the director's, assets/ui) with its corner at (x, y), `w` wide (24 a soldier, 36 a vehicle at
+    /// one to one), its white tinted `tint`; dead, the filled variant. False when the kind has none.
+    #[allow(clippy::too_many_arguments)]
+    pub fn icon(&mut self, kind: &str, x: f32, y: f32, w: f32, tint: Color, dead: bool) -> bool {
+        let (Some(art), Some((veh, i))) = (self.art.clone(), icon_cell(kind)) else { return false };
+        let (cw, ch, cols) = if veh { (36.0, 24.0, 2) } else { (24.0, 24.0, 4) };
+        let src = Rect::new((i % cols) as f32 * cw, (i / cols) as f32 * ch, (i % cols + 1) as f32 * cw, (i / cols + 1) as f32 * ch);
+        let img = match (veh, dead) {
+            (false, false) => &art.units,
+            (false, true) => &art.units_dead,
+            (true, false) => &art.vehicles,
+            (true, true) => &art.vehicles_dead,
+        };
+        self.sprite(img, src, x.round(), y.round(), w.round(), (w * ch / cw).round(), tint);
+        true
+    }
+
+    /// A box with pixel corners, as the director draws them: `lw` pixels of `edge` round a `fill`; the outer edge
+    /// steps in by `outer[r]` pixels on row r from the top (and the bottom), the fill by `lw + inner[r - lw]`. The
+    /// pieces never overlap, so a see-through fill shows no edge under it.
+    #[allow(clippy::too_many_arguments)]
+    pub fn pframe(&mut self, x: f32, y: f32, w: f32, h: f32, lw: f32, outer: &[f32], inner: &[f32], edge: Color, fill: Color) {
+        let (x, y, w, h) = (x.round(), y.round(), w.round(), h.round());
+        if w <= 0.0 || h <= 0.0 {
+            return;
+        }
+        let rows = h as usize;
+        let lwi = lw.max(0.0) as usize;
+        let step = |v: &[f32], i: usize| v.get(i).copied().unwrap_or(0.0);
+        // per row: the outer span's inset, the fill's inset (None: all edge)
+        let row = |r: usize| -> (f32, Option<f32>) {
+            let m = r.min(rows - 1 - r);
+            let o = step(outer, m);
+            if m < lwi { (o, None) } else { (o, Some(lw + step(inner, m - lwi))) }
+        };
+        let mut r = 0;
+        while r < rows {
+            let cur = row(r);
+            let mut n = 1;
+            while r + n < rows && row(r + n) == cur {
+                n += 1;
+            }
+            let (yy, hh) = (y + r as f32, n as f32);
+            let (o, f) = cur;
+            match f {
+                None => self.fill_rect(x + o, yy, w - 2.0 * o, hh, edge),
+                Some(fi) => {
+                    if fi > o {
+                        self.fill_rect(x + o, yy, fi - o, hh, edge);
+                        self.fill_rect(x + w - fi, yy, fi - o, hh, edge);
+                    }
+                    self.fill_rect(x + fi, yy, w - 2.0 * fi, hh, fill);
+                }
+            }
+            r += n;
+        }
+    }
+
+    /// The director's usual frame: 2 pixels of `edge`, corners stepped 3-2-1, the fill inside.
+    pub fn frame2(&mut self, x: f32, y: f32, w: f32, h: f32, edge: Color, fill: Color) {
+        self.pframe(x, y, w, h, 2.0, &[3.0, 2.0, 1.0], &[2.0, 1.0], edge, fill);
+    }
+
+    /// The thin frame (tooltips, rounds): 1 pixel of `edge`, the corner pixel cut.
+    pub fn frame1(&mut self, x: f32, y: f32, w: f32, h: f32, edge: Color, fill: Color) {
+        self.pframe(x, y, w, h, 1.0, &[1.0], &[], edge, fill);
+    }
+
+    /// A box of the interface: a click there is the interface's, not the world's (it fires nothing).
+    pub fn solid(&mut self, x: f32, y: f32, w: f32, h: f32) {
+        self.solid.push(Rect::new(x, y, x + w, y + h));
+    }
+
+    /// The mouse is over the interface (the boxes of the frame before).
+    pub fn over_ui(&self) -> bool {
+        self.solid_was.iter().chain(self.cards.iter()).any(|r| r.contains(self.mouse))
+    }
+
+    /// The mouse is over a command of the interface (the frame before): the pointer turns white.
+    pub fn hot_ui(&self) -> bool {
+        self.hot_was
+    }
+
+    /// Marks the mouse over a command this frame, with its tooltip (words and hotkey).
+    pub fn command(&mut self, x: f32, y: f32, w: f32, h: f32, tip: impl Into<String>) {
+        self.solid(x, y, w, h);
+        if self.hover(x, y, w, h) {
+            self.hot = true;
+            let t = tip.into();
+            if !t.is_empty() {
+                self.tip = Some((t, Rect::new(x, y, x + w, y + h)));
+            }
+        }
     }
 
     /// js/hud.js `panel`: the dark box with the rust edge and its thin top stripe.
@@ -534,7 +700,7 @@ pub fn flush_paint(
     mut commands: Commands,
     mut nodes: Query<(&mut Node, &mut UiTransform, &mut ZIndex), With<PaintNode>>,
     mut rects: Query<(&mut BackgroundColor, &mut BorderColor), With<PaintNode>>,
-    mut texts: Query<(&mut Text, &mut TextFont, &mut TextColor, &mut TextLayout), With<PaintNode>>,
+    mut texts: Query<(&mut Text, &mut TextFont, &mut TextColor, &mut TextLayout, &mut bevy::text::LineHeight), With<PaintNode>>,
     mut images: Query<&mut ImageNode, With<PaintNode>>,
     mut layer_nodes: Query<&mut Node, (With<PaintLayer>, Without<PaintNode>)>,
     (run, mut hidden): (Option<Res<crate::campaign::CampaignRun>>, Local<bool>),
@@ -599,6 +765,17 @@ pub fn flush_paint(
                     *rot,
                     0.0,
                 ),
+                // The pixel letters on whole pixels: the box from its measured left end, the capitals' middle on y
+                // (their 6 rows over the baseline, the line exactly one size high).
+                Shape::Text { x, y, size, align, pixel: true, s: st, .. } => {
+                    let lw = Paint::measure_px(st, *size);
+                    let lx = match align {
+                        Align::Left => 0.0,
+                        Align::Center => (lw / 2.0).floor(),
+                        Align::Right => lw,
+                    };
+                    (Node { position_type: PositionType::Absolute, left: px((x - ox - lx).round()), top: px((y - oy - size * 3.0 / 7.0).round()), ..default() }, 0.0, 0.0)
+                }
                 Shape::Text { x, y, size, align, .. } => {
                     // The box as wide as its line, from x, then moved back by half or all its own width (Bevy's
                     // `Justify` aligns the lines within the block, not within the box); the line's middle on y.
@@ -647,7 +824,7 @@ pub fn flush_paint(
                     }
                 }
                 Shape::Text { s: st, size, col, align, bold, pixel, .. } => {
-                    if let Ok((mut tx, mut tf, mut tc, mut tl)) = texts.get_mut(e) {
+                    if let Ok((mut tx, mut tf, mut tc, mut tl, mut lh)) = texts.get_mut(e) {
                         if tx.0 != *st {
                             tx.0.clone_from(st);
                         }
@@ -658,6 +835,7 @@ pub fn flush_paint(
                         };
                         let font = TextFont { font: face.into(), font_size: FontSize::Px(size * s), font_smoothing: smooth, ..default() };
                         set(&mut tf, font);
+                        set(&mut lh, if *pixel { bevy::text::LineHeight::Px(size * s) } else { bevy::text::LineHeight::default() });
                         set(&mut tc, TextColor(*col));
                         let j = match align {
                             Align::Left => Justify::Left,
@@ -669,11 +847,12 @@ pub fn flush_paint(
                         }
                     }
                 }
-                Shape::Image { img, tint, .. } => {
+                Shape::Image { img, tint, src, .. } => {
                     if let Ok(mut im) = images.get_mut(e) {
-                        if im.image != *img || im.color != *tint {
+                        if im.image != *img || im.color != *tint || im.rect != *src {
                             im.image = img.clone();
                             im.color = *tint;
+                            im.rect = *src;
                         }
                     }
                 }
@@ -695,6 +874,27 @@ pub fn flush_paint(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_command_holds_the_mouse_for_the_next_frame_and_shows_its_tooltip() {
+        let mut p = Paint::default();
+        p.begin(1280.0, 720.0, Some(Vec2::new(20.0, 20.0)), true);
+        p.command(10.0, 10.0, 30.0, 30.0, "Prova (K)");
+        assert_eq!(p.tip.as_ref().map(|t| t.0.as_str()), Some("Prova (K)"));
+        // the next frame: the mouse there is the interface's (no shot, no order) and the pointer white
+        p.begin(1280.0, 720.0, Some(Vec2::new(20.0, 20.0)), false);
+        assert!(p.over_ui() && p.hot_ui());
+        // off it, the world's again
+        p.begin(1280.0, 720.0, Some(Vec2::new(200.0, 200.0)), false);
+        assert!(!p.over_ui() && !p.hot_ui());
+    }
+
+    #[test]
+    fn the_pixel_letters_measure_by_their_own_widths() {
+        // the Aseprite font: "I" is 2 pixels with its gap, "M" 6, at 7 px one pixel each
+        assert!(Paint::measure_px("M", 7.0) > Paint::measure_px("I", 7.0));
+        assert_eq!(Paint::measure_px("II", 14.0), 2.0 * Paint::measure_px("I", 14.0));
+    }
 
     #[test]
     fn the_canvas_is_720_high_and_as_wide_as_the_window_allows() {

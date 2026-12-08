@@ -1,10 +1,10 @@
 //! The FTL-like panel's layout (design/interfaccia.md): every box, letter size, corner and colour of the tank's block,
 //! the squads' cards and the soldier's card, read from `config/interfaccia.json`. The director draws them in the
-//! visual editor (`tools/ui-editor/index.html`), which writes the same file; the game reads it again when it changes,
+//! drawing (Interface.aseprite) and the numbers go here; the game reads it again when it changes,
 //! so a saved edit shows in play within half a second.
 //!
-//! Positions are in the interface's logical pixels (1280 x 720): the tank's elements from the panel's corner, the
-//! cards' from the card's corner, the soldier card's from its own corner.
+//! Positions are in the interface's logical pixels (1280 x 720), measured on the director's drawing
+//! (Interface.aseprite): the tank's rows from the window's corner, the cards' pieces from the card's corner.
 
 use std::{
     path::{Path, PathBuf},
@@ -46,78 +46,78 @@ pub struct Bx {
     pub pad: f32,
     /// How many pieces in a row (the integrity's segments).
     pub n: f32,
+    /// From one line or piece to the next.
+    pub step: f32,
 }
 
-/// The panel's colours, as `#rrggbb` or `#rrggbbaa`.
-#[derive(Deserialize, Serialize, Clone, Debug, PartialEq)]
+/// The interface's colours, as `#rrggbb` or `#rrggbbaa` (design/interfaccia.md: one meaning each, none alike). A
+/// colour missing from the file shows magenta.
+#[derive(Deserialize, Serialize, Clone, Debug, Default, PartialEq)]
 #[serde(default)]
 pub struct Palette {
-    /// Background of panels and buttons.
+    /// Inside buttons and boxes.
     pub bg: String,
+    /// Inside the squads' cards and the radio (see-through).
+    pub card_bg: String,
     /// Frames and text.
     pub text: String,
-    /// Off, empty, waiting.
+    /// Off, waiting.
     pub dim: String,
     /// The empty part of a bar.
     pub empty: String,
-    /// Health, integrity.
+    /// Health, integrity, the reload done.
     pub ok: String,
-    /// Experience, the loaded round.
+    /// Experience; a man ready for a new level; the loaded round's frame; an armed system.
     pub xp: String,
-    /// Level, pace.
+    /// The pace button; a soldier's level.
     pub level: String,
-    /// Harm.
+    /// Harm: low health or integrity, morale broken, dead.
     pub bad: String,
     /// Morale while it holds.
     pub morale: String,
     /// Scrap.
     pub gold: String,
-    /// The formation's button.
-    pub form: String,
+    /// The squads, four at most.
+    pub squads: Vec<String>,
+    /// The rounds' letters: HEAT.
+    pub he: String,
+    /// Armour piercing.
+    pub ap: String,
+    /// Incendiary.
+    pub inc: String,
+    /// Fragmentation.
+    pub frag: String,
+    /// The tank's formations, in the game's order: protection (free), column, line, wedge, echelon right, left.
+    pub forms: Vec<String>,
+    /// The squads' posture tag.
+    pub posture: String,
+    /// The squads' gait.
+    pub gait: String,
+    /// A man suppressed.
+    pub suppressed: String,
+    /// A man pinned.
+    pub pinned: String,
 }
 
-impl Default for Palette {
-    fn default() -> Self {
-        let s = |v: &str| v.to_owned();
-        Self {
-            bg: s("#000000eb"),
-            text: s("#ffffff"),
-            dim: s("#8a8a8a"),
-            empty: s("#1f1f1f"),
-            ok: s("#7cff5a"),
-            xp: s("#e8e04a"),
-            level: s("#ff9a2a"),
-            bad: s("#ff2a2a"),
-            morale: s("#ffffff"),
-            gold: s("#ffd36a"),
-            form: s("#9a7cff"),
-        }
-    }
-}
-
-/// The tank's block.
+/// The tank's rows (the director's drawing, assets in config/interfaccia.json).
 #[derive(Deserialize, Serialize, Clone, Debug, Default, PartialEq)]
 #[serde(default)]
 pub struct TankBlock {
-    /// The block's background: x, y, w on screen; its height follows the lowest row plus `pad`.
-    pub panel: Bx,
-    /// The vehicle's name.
-    pub title: Bx,
-    /// The scrap: the gear and the number.
-    pub scrap: Bx,
-    /// The tank's screen button (K).
-    pub k: Bx,
-    /// The integrity's segmented bar.
+    /// The integrity: `n` segments `gap` apart in a white frame.
     pub integrity: Bx,
-    /// The reload's cell (the coax's heat a thin line at its bottom).
+    /// The scrap: a white button, the gear and the number; it opens the tank's screen (K).
+    pub scrap: Bx,
+    /// The options button (the wrench).
+    pub options: Bx,
+    /// The reload.
     pub reload: Bx,
-    /// The rounds' row: up to four cells across `w`.
+    /// The first round's cell; the next ones `gap` apart.
     pub rounds: Bx,
     /// The pace button.
     pub speed: Bx,
     /// The formation button.
     pub formation: Bx,
-    /// The advanced systems' row: six cells across `w`.
+    /// The advanced systems' row: six cells across `w`; when there is one, the cards go under it.
     pub systems: Bx,
 }
 
@@ -125,18 +125,14 @@ pub struct TankBlock {
 #[derive(Deserialize, Serialize, Clone, Copy, Debug, Default, PartialEq)]
 #[serde(default)]
 pub struct Men {
-    /// The first square's middle, from the card's corner.
+    /// The first square's corner, from the card's corner.
     pub x: f32,
     /// See `x`.
     pub y: f32,
-    /// From one square's middle to the next.
+    /// From one square to the next.
     pub step: f32,
-    /// The square's side.
+    /// The square's side (the icons are 24).
     pub size: f32,
-    /// The square's frame.
-    pub border: f32,
-    /// The square's corners.
-    pub r: f32,
     /// The morale and health bars' width.
     pub bar_w: f32,
     /// Their distance from the square.
@@ -157,13 +153,11 @@ pub struct Men {
 #[derive(Deserialize, Serialize, Clone, Debug, Default, PartialEq)]
 #[serde(default)]
 pub struct Card {
-    /// The card's background: x on screen, y the space under the tank's block, w and h, `gap` to the next card.
+    /// The first card on screen: x, y (under the tank's rows), w, h; `gap` to the next one.
     pub panel: Bx,
-    /// The frame in the squad's colour.
-    pub frame: Bx,
     /// The selection's strip.
     pub strip: Bx,
-    /// The number and name.
+    /// The number and name: x, the letters' middle y.
     pub name: Bx,
     /// The posture's tag: `x` its right edge, `pad` round the word.
     pub posture: Bx,
@@ -181,12 +175,10 @@ pub struct Card {
 #[derive(Deserialize, Serialize, Clone, Debug, Default, PartialEq)]
 #[serde(default)]
 pub struct SoldierCard {
-    /// The card: x from the squad card's right edge, y from the hovered square's middle; w, h, r, border.
+    /// The card: x from the squad's buttons' right edge, w, h; it stands level with the soldier.
     pub panel: Bx,
-    /// The big square: x, y its middle, w its side.
+    /// The icon's corner.
     pub icon: Bx,
-    /// The level squares: the first at x, y; `w` their side, `gap` between them.
-    pub pips: Bx,
     /// The role's name.
     pub name: Bx,
     /// The experience bar.
@@ -205,19 +197,25 @@ pub struct SoldierCard {
 pub struct Layout {
     /// The colours.
     pub colors: Palette,
-    /// The tank's block.
+    /// The tank's rows.
     pub tank: TankBlock,
     /// A squad's card.
     pub card: Card,
     /// The soldier's card.
     pub soldier: SoldierCard,
+    /// A command's tooltip: `pad` round the words, `h` high, `gap` from the command, letters `size`.
+    pub tooltip: Bx,
+    /// The radio's box: lines `step` apart, `pad` from its edge.
+    pub radio: Bx,
 }
 
 /// The colours, parsed.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Pal {
     /// See [`Palette`].
     pub bg: Color,
+    /// See [`Palette`].
+    pub card_bg: Color,
     /// See [`Palette`].
     pub text: Color,
     /// See [`Palette`].
@@ -237,7 +235,48 @@ pub struct Pal {
     /// See [`Palette`].
     pub gold: Color,
     /// See [`Palette`].
-    pub form: Color,
+    pub squads: Vec<Color>,
+    /// See [`Palette`].
+    pub he: Color,
+    /// See [`Palette`].
+    pub ap: Color,
+    /// See [`Palette`].
+    pub inc: Color,
+    /// See [`Palette`].
+    pub frag: Color,
+    /// See [`Palette`].
+    pub forms: Vec<Color>,
+    /// See [`Palette`].
+    pub posture: Color,
+    /// See [`Palette`].
+    pub gait: Color,
+    /// See [`Palette`].
+    pub suppressed: Color,
+    /// See [`Palette`].
+    pub pinned: Color,
+}
+
+impl Pal {
+    /// Squad `i`'s colour (round the four).
+    pub fn squad(&self, i: usize) -> Color {
+        self.squads.get(i % self.squads.len().max(1)).copied().unwrap_or(self.text)
+    }
+
+    /// Formation `i`'s colour.
+    pub fn form(&self, i: usize) -> Color {
+        self.forms.get(i).copied().unwrap_or(self.text)
+    }
+
+    /// A round's colour, by its id in config/game.toml.
+    pub fn shell(&self, id: &str) -> Color {
+        match id {
+            "he" => self.he,
+            "ap" => self.ap,
+            "inc" => self.inc,
+            "frag" => self.frag,
+            _ => self.text,
+        }
+    }
 }
 
 impl Layout {
@@ -247,6 +286,7 @@ impl Layout {
     /// use rustline::presentation::ui_layout::{Layout, DEFAULT_JSON};
     /// let l = Layout::parse(DEFAULT_JSON).unwrap();
     /// assert!(l.tank.integrity.n >= 1.0);
+    /// assert_eq!(l.colors.squads.len(), 4);
     /// assert!(Layout::parse("{ not json").is_err());
     /// ```
     pub fn parse(s: &str) -> Result<Self, String> {
@@ -258,6 +298,7 @@ impl Layout {
         let c = &self.colors;
         Pal {
             bg: hex(&c.bg),
+            card_bg: hex(&c.card_bg),
             text: hex(&c.text),
             dim: hex(&c.dim),
             empty: hex(&c.empty),
@@ -267,15 +308,23 @@ impl Layout {
             bad: hex(&c.bad),
             morale: hex(&c.morale),
             gold: hex(&c.gold),
-            form: hex(&c.form),
+            squads: c.squads.iter().map(|s| hex(s)).collect(),
+            he: hex(&c.he),
+            ap: hex(&c.ap),
+            inc: hex(&c.inc),
+            frag: hex(&c.frag),
+            forms: c.forms.iter().map(|s| hex(s)).collect(),
+            posture: hex(&c.posture),
+            gait: hex(&c.gait),
+            suppressed: hex(&c.suppressed),
+            pinned: hex(&c.pinned),
         }
     }
 
-    /// The tank block's height, with or without the systems' row.
-    pub fn tank_h(&self, systems: bool) -> f32 {
+    /// Where the first squad card starts: under the systems' row when the tank has systems.
+    pub fn cards_y(&self, systems: bool) -> f32 {
         let t = &self.tank;
-        let low = if systems { t.systems.y + t.systems.h } else { (t.speed.y + t.speed.h).max(t.formation.y + t.formation.h) };
-        low + t.panel.pad
+        if systems { self.card.panel.y.max(t.systems.y + t.systems.h + self.card.panel.gap) } else { self.card.panel.y }
     }
 }
 

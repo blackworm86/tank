@@ -127,7 +127,7 @@ pub fn read_controls(
     map: Res<VoxelMap>,
     vt: Res<Time<Virtual>>,
     mut c: ResMut<PlayerControls>,
-    (form, mut block, ask): (Option<Res<crate::systems::formation::TankFormation>>, Local<bool>, Option<ResMut<super::interface::LeaveAsk>>),
+    (form, mut block, ask, paint): (Option<Res<crate::systems::formation::TankFormation>>, Local<bool>, Option<ResMut<super::interface::LeaveAsk>>, Res<super::paint::Paint>),
 ) {
     if !matches!(*mode, RunMode::Play) {
         return;
@@ -160,14 +160,17 @@ pub fn read_controls(
     };
     // A left click on the tank formation's button over the cards (hud.rs) is the button's, not the gun's, till the
     // button is up (js `state.menuBlock`).
-    let on_button = on_formation_button(form.as_ref().and_then(|f| f.button), window.cursor_position(), window.height());
-    if buttons.just_pressed(MouseButton::Left) && on_button {
+    // A press on the interface (the panel, the cards, the radio: hud.rs `Paint::solid`) is the interface's: neither the
+    // cannon nor the coax fires till both buttons are up (the director, 2026-12-08).
+    let on_button = on_formation_button(form.as_ref().and_then(|f| f.button), window.cursor_position(), window.height()) || paint.over_ui();
+    if buttons.any_just_pressed([MouseButton::Left, MouseButton::Right]) && on_button {
         *block = true;
     }
-    if !buttons.pressed(MouseButton::Left) {
+    if !buttons.any_pressed([MouseButton::Left, MouseButton::Right]) {
         *block = false;
     }
     c.trigger = !shift && buttons.pressed(MouseButton::Left) && !*block;
+    c.coax = c.coax && !*block;
     let Some(cursor) = window.cursor_position() else { return };
     let Ok(ray) = camera.viewport_to_world(at, cursor) else { return };
     let vm = map.voxel_m;

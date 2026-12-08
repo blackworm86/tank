@@ -87,85 +87,70 @@ pub struct MissionRunCfg {
 
 /// The squads' colours, by squad index (design/interfaccia.md, the palette of 2026-12-07): blues, magentas and
 /// violets only, so no squad shares a colour with a state (health green, experience yellow, level orange, harm red).
-pub const SQ_COLORS: [&str; 6] = ["#3fa9f5", "#e05ae0", "#3fe0c8", "#9a7cff", "#ff7ab8", "#c0c8ff"];
+pub const SQ_COLORS: [&str; 4] = ["#2e7bff", "#ff3fd0", "#16d9c5", "#a35cff"];
 
 /// The FTL-like panel (design/interfaccia.md, the director's prototype of 2026-12-07): its palette, its sizes and
 /// the few pieces it is drawn with. Three families of colour that never cross: the interface (black, white, grey),
 /// the squads ([`SQ_COLORS`]), the states (below).
 pub mod ftl {
-    use super::{Align, Color, Paint, Vec2, hex};
-    use crate::presentation::ui_layout::{Bx, Men, Pal};
+    use super::{Align, Color, Paint, Vec2};
+    use crate::presentation::ui_layout::{Men, Pal};
 
-    /// The panel's background.
-    pub const BG: Color = Color::srgba(0.0, 0.0, 0.0, 0.92);
-    /// Frames and text.
-    pub const TEXT: Color = Color::WHITE;
-    /// What is off, empty or waiting.
-    pub const DIM: Color = Color::srgb(0.54, 0.54, 0.54);
-    /// Health and the tank's integrity.
-    pub const OK: Color = Color::srgb(124.0 / 255.0, 1.0, 90.0 / 255.0);
-    /// Experience; the loaded round's frame; an armed system.
-    pub const XP: Color = Color::srgb(232.0 / 255.0, 224.0 / 255.0, 74.0 / 255.0);
-    /// A soldier's level; the pace.
-    pub const LEVEL: Color = Color::srgb(1.0, 154.0 / 255.0, 42.0 / 255.0);
-    /// Harm: low health or integrity, a man shaken, a man dead.
-    pub const BAD: Color = Color::srgb(1.0, 42.0 / 255.0, 42.0 / 255.0);
-    /// Morale while it holds.
-    pub const MORALE: Color = Color::WHITE;
-    /// The scrap.
-    pub const GOLD: Color = Color::srgb(1.0, 211.0 / 255.0, 106.0 / 255.0);
-    /// The formation's button.
-    pub const FORM: Color = Color::srgb(154.0 / 255.0, 124.0 / 255.0, 1.0);
     /// The most kinds of round a vehicle carries (the director: four at most).
     pub const ROUNDS: usize = 4;
 
-    /// The box `b` of the layout, its group's corner at (ox, oy): filled with `fill`, framed in `edge`.
-    pub fn bx(p: &mut Paint, b: &Bx, ox: f32, oy: f32, fill: Color, edge: Color) {
-        p.boxed(ox + b.x, oy + b.y, b.w, b.h, b.r, fill, edge, b.border);
-    }
-
-    /// The round's letters' colour, by round (the director's prototype: HE orange, AP blue, IN red, FR green).
-    pub fn shell_color(id: &str, pal: &Pal) -> Color {
-        match id {
-            "he" => pal.level,
-            "ap" => hex("#3fa9f5"),
-            "inc" => pal.bad,
-            "frag" => pal.ok,
-            _ => pal.text,
-        }
-    }
-
-    /// A bar of `b.n` segments, `k` of it lit, in a white frame; the segments `b.pad` inside the frame, `b.gap` apart.
-    pub fn seg_bar(p: &mut Paint, b: &Bx, ox: f32, oy: f32, k: f32, col: Color, pal: &Pal) {
-        bx(p, b, ox, oy, pal.bg, pal.text);
-        let n = b.n.max(1.0) as usize;
-        let i = b.border + b.pad;
-        let sw = (b.w - 2.0 * i - b.gap * (n as f32 - 1.0)) / n as f32;
-        let lit = (k.clamp(0.0, 1.0) * n as f32).ceil() as usize;
-        for s in 0..n {
-            p.fill_rect(ox + b.x + i + s as f32 * (sw + b.gap), oy + b.y + i, sw, b.h - 2.0 * i, if s < lit { col } else { pal.empty });
-        }
-    }
-
-    /// A framed button: black, its frame and label in `col`, filled with it when `on`; dim when not `live`. True on a
-    /// click (taken).
+    /// A framed button (the director's frame: 2 pixels, stepped corners): black, its frame and label in `col`, filled
+    /// with it when `on`; grey when not `live`. Its tooltip shows under the mouse. True on a click (taken).
     #[allow(clippy::too_many_arguments)]
-    pub fn button(p: &mut Paint, b: &Bx, ox: f32, oy: f32, label: &str, col: Color, on: bool, live: bool, pal: &Pal) -> bool {
-        let (x, y) = (ox + b.x, oy + b.y);
-        let hover = live && p.hover(x, y, b.w, b.h);
+    pub fn button(p: &mut Paint, x: f32, y: f32, w: f32, h: f32, label: &str, size: f32, col: Color, on: bool, live: bool, pal: &Pal, tip: &str) -> bool {
         let c = if live { col } else { pal.dim };
-        p.boxed(x, y, b.w, b.h, b.r, if on { c } else { pal.bg }, if hover { pal.text } else { c }, b.border);
+        p.frame2(x, y, w, h, c, if on { c } else { pal.bg });
         if !label.is_empty() {
-            p.text_px(label, x + b.w / 2.0, y + b.h / 2.0, b.size, if on { Color::BLACK } else { c }, Align::Center);
+            p.text_px(label, (x + w / 2.0).round(), (y + h / 2.0).round(), size, if on { Color::BLACK } else { c }, Align::Center);
         }
-        if hover && p.click {
+        if live {
+            p.command(x, y, w, h, tip);
+        } else {
+            p.solid(x, y, w, h);
+        }
+        if live && p.hover(x, y, w, h) && p.click {
             p.click = false;
             return true;
         }
         false
     }
 
-    /// A triangle pointing up, down or right (`dir` 0, 1, 2), outlined, in a box of side `s` round (cx, cy).
+    /// The white button (scrap, options): a white frame, a black ring, white inside.
+    pub fn white_box(p: &mut Paint, x: f32, y: f32, w: f32, h: f32, pal: &Pal) {
+        p.frame2(x, y, w, h, pal.text, pal.bg);
+        p.pframe(x + 3.0, y + 3.0, w - 6.0, h - 6.0, 0.0, &[2.0, 1.0], &[], pal.text, pal.text);
+    }
+
+    /// A bar of `n` segments `gap` apart, `k` of it lit, in the white frame; the end segments' outer corners cut.
+    #[allow(clippy::too_many_arguments)]
+    pub fn seg_bar(p: &mut Paint, x: f32, y: f32, w: f32, h: f32, n: usize, gap: f32, k: f32, col: Color, pal: &Pal) {
+        p.frame2(x, y, w, h, pal.text, pal.bg);
+        let n = n.max(1);
+        let (ix, iy, iw, ih) = (x + 3.0, y + 3.0, w - 6.0, h - 6.0);
+        let sw = ((iw - gap * (n as f32 - 1.0)) / n as f32).floor();
+        let lit = (k.clamp(0.0, 1.0) * n as f32).ceil() as usize;
+        for s in 0..n {
+            p.fill_rect(ix + s as f32 * (sw + gap), iy, sw, ih, if s < lit { col } else { pal.empty });
+        }
+        corners(p, ix, iy, iw, ih, pal.bg);
+    }
+
+    /// The inside corners of a framed box, cut 2-1 pixels in `bg` (the director's rounding inside the frame).
+    pub fn corners(p: &mut Paint, x: f32, y: f32, w: f32, h: f32, bg: Color) {
+        for (dy, n) in [(0.0, 2.0), (1.0, 1.0)] {
+            p.fill_rect(x, y + dy, n, 1.0, bg);
+            p.fill_rect(x + w - n, y + dy, n, 1.0, bg);
+            p.fill_rect(x, y + h - 1.0 - dy, n, 1.0, bg);
+            p.fill_rect(x + w - n, y + h - 1.0 - dy, n, 1.0, bg);
+        }
+    }
+
+    /// A filled triangle pointing up, down or right (`dir` 0, 1, 2) in a box of side `s` round (cx, cy).
     pub fn arrow(p: &mut Paint, cx: f32, cy: f32, s: f32, dir: u8, col: Color) {
         let h = s / 2.0;
         let pts = match dir {
@@ -173,83 +158,76 @@ pub mod ftl {
             1 => [Vec2::new(cx, cy + h), Vec2::new(cx - h, cy - h * 0.8), Vec2::new(cx + h, cy - h * 0.8)],
             _ => [Vec2::new(cx + h, cy), Vec2::new(cx - h * 0.8, cy - h), Vec2::new(cx - h * 0.8, cy + h)],
         };
-        for i in 0..3 {
-            let (a, b) = (pts[i], pts[(i + 1) % 3]);
-            p.line(a.x, a.y, b.x, b.y, col, 2.0);
-        }
+        p.triangle(pts[0], pts[1], pts[2], col);
     }
 
-    /// A role's symbol after the NATO ones, as the director drew them (2026-12-07): scout `\\`, rifle X, medic +,
-    /// engineer, sniper's sight, machine gun, anti-tank Λ; the rest an X.
-    pub fn role_glyph(p: &mut Paint, kind: &str, cx: f32, cy: f32, s: f32, ink: Color) {
-        let a = s * 0.32;
-        let w = 2.0;
-        match kind {
-            "scout" => p.line(cx - a, cy - a, cx + a, cy + a, ink, w),
-            "medic" => {
-                p.line(cx, cy - a, cx, cy + a, ink, w + 1.0);
-                p.line(cx - a, cy, cx + a, cy, ink, w + 1.0);
-            }
-            "eng" => {
-                p.line(cx - a, cy - a * 0.6, cx + a, cy - a * 0.6, ink, w);
-                for dx in [-a, 0.0, a] {
-                    p.line(cx + dx, cy - a * 0.6, cx + dx, cy + a, ink, w);
-                }
-            }
-            "sniper" => {
-                p.circle(cx, cy, a * 0.7, None, Some((ink, w)));
-                p.fill_rect(cx - 1.0, cy - 1.0, 2.0, 2.0, ink);
-            }
-            "mg" => {
-                p.line(cx, cy - a, cx, cy + a, ink, w);
-                p.line(cx - a, cy + a, cx + a, cy + a, ink, w);
-                p.line(cx - a * 0.4, cy - a, cx + a * 0.4, cy - a, ink, w);
-            }
-            "at" => {
-                p.line(cx - a, cy + a, cx, cy - a, ink, w);
-                p.line(cx, cy - a, cx + a, cy + a, ink, w);
-            }
-            _ => {
-                p.line(cx - a, cy - a, cx + a, cy + a, ink, w);
-                p.line(cx + a, cy - a, cx - a, cy + a, ink, w);
-            }
-        }
+    /// How a soldier shows on his card, in order of weight: dead, pinned, suppressed, ready for a new level, well.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum ManState {
+        /// Fallen: the filled red icon.
+        Dead,
+        /// Pinned down.
+        Pinned,
+        /// Suppressed.
+        Suppressed,
+        /// Enough experience for a new level or Job.
+        Ready,
+        /// None of those.
+        Well,
     }
 
-    /// A soldier's square of side `s`: black, framed `border` wide in his squad's colour, his role's symbol; dead,
-    /// red with a dark X.
+    /// A soldier on his card (the director's drawing): his icon with its corner at (x, y), its white tinted by his
+    /// state; his level as squares over it, morale a bar on the left, health on the right, experience under it.
     #[allow(clippy::too_many_arguments)]
-    pub fn soldier_icon(p: &mut Paint, kind: &str, cx: f32, cy: f32, s: f32, border: f32, r: f32, col: Color, dead: bool, pal: &Pal) {
-        let h = s / 2.0;
-        if dead {
-            p.boxed(cx - h, cy - h, s, s, r, pal.bad, Color::NONE, 0.0);
-            let d = Color::srgb(0.35, 0.0, 0.0);
-            p.line(cx - h + 3.0, cy - h + 3.0, cx + h - 3.0, cy + h - 3.0, d, 2.0);
-            p.line(cx + h - 3.0, cy - h + 3.0, cx - h + 3.0, cy + h - 3.0, d, 2.0);
+    pub fn soldier(p: &mut Paint, m: &Men, kind: &str, x: f32, y: f32, st: ManState, level: u32, morale: f32, shaken: bool, health: f32, xp: Option<f32>, pal: &Pal) {
+        let s = m.size;
+        let tint = match st {
+            ManState::Dead => pal.bad,
+            ManState::Pinned => pal.pinned,
+            ManState::Suppressed => pal.suppressed,
+            ManState::Ready => pal.xp,
+            ManState::Well => pal.text,
+        };
+        if st == ManState::Dead {
+            // the dead one: a red frame round his place, his icon filled red
+            let e = m.bar_gap + m.bar_w;
+            p.frame2(x - e + 2.0, y - 3.0, s + 2.0 * e - 4.0, s + 6.0, pal.bad, Color::NONE);
+            if !p.icon(kind, x + 1.0, y + 1.0, s - 2.0, pal.bad, true) {
+                p.fill_rect(x, y, s, s, pal.bad);
+            }
             return;
         }
-        p.boxed(cx - h, cy - h, s, s, r, pal.bg, col, border);
-        role_glyph(p, kind, cx, cy, s, col);
+        if !p.icon(kind, x, y, s, tint, false) {
+            p.frame2(x, y, s, s, tint, pal.bg);
+        }
+        for k in 0..level {
+            p.fill_rect(x + k as f32 * m.pip_step, y - m.pip_gap - m.pip, m.pip, m.pip, pal.level);
+        }
+        let bar = |p: &mut Paint, bx: f32, k: f32, col: Color| {
+            let lit = (s * k.clamp(0.0, 1.0)).round();
+            p.fill_rect(bx, y, m.bar_w, s - lit, pal.empty);
+            p.fill_rect(bx, y + s - lit, m.bar_w, lit, col);
+        };
+        bar(p, x - m.bar_gap - m.bar_w, morale, if shaken { pal.bad } else { pal.morale });
+        bar(p, x + s + m.bar_gap, health, if health > 0.3 { pal.ok } else { pal.bad });
+        if let Some(f) = xp {
+            let lit = (s * f.clamp(0.0, 1.0)).round();
+            p.fill_rect(x, y + s + m.xp_gap, lit, m.xp_h, pal.xp);
+            p.fill_rect(x + lit, y + s + m.xp_gap, s - lit, m.xp_h, pal.empty);
+        }
     }
 
-    /// A soldier's marks round his square (the director's prototype): his level as orange squares over it, his morale
-    /// a bar on the left, his health a bar on the right, his experience a yellow bar under it.
-    #[allow(clippy::too_many_arguments)]
-    pub fn soldier_marks(p: &mut Paint, m: &Men, cx: f32, cy: f32, level: u32, morale: f32, shaken: bool, health: f32, xp: Option<f32>, pal: &Pal) {
-        let (s, h) = (m.size, m.size / 2.0);
-        for k in 0..level {
-            p.fill_rect(cx - h + k as f32 * m.pip_step, cy - h - m.pip_gap - m.pip, m.pip, m.pip, pal.level);
+    /// The tooltip (the director's: black, a thin white frame, small pixel letters) to the right of the command's box,
+    /// or to its left when it would leave the screen.
+    pub fn tooltip(p: &mut Paint, text: &str, at: bevy::math::Rect, t: &crate::presentation::ui_layout::Bx, pal: &Pal) {
+        let w = Paint::measure_px(text, t.size) + 2.0 * t.pad + 2.0;
+        let mut x = at.max.x + t.gap;
+        if x + w > p.w - 4.0 {
+            x = at.min.x - t.gap - w;
         }
-        let bar = |p: &mut Paint, x: f32, k: f32, col: Color| {
-            p.fill_rect(x, cy - h, m.bar_w, s, pal.empty);
-            p.fill_rect(x, cy + h - s * k.clamp(0.0, 1.0), m.bar_w, s * k.clamp(0.0, 1.0), col);
-        };
-        bar(p, cx - h - m.bar_gap - m.bar_w, morale, if shaken { pal.bad } else { pal.morale });
-        bar(p, cx + h + m.bar_gap, health, if health > 0.3 { pal.ok } else { pal.bad });
-        if let Some(f) = xp {
-            p.fill_rect(cx - h, cy + h + m.xp_gap, s, m.xp_h, pal.empty);
-            p.fill_rect(cx - h, cy + h + m.xp_gap, s * f.clamp(0.0, 1.0), m.xp_h, pal.xp);
-        }
+        let y = (at.center().y - t.h / 2.0).round().clamp(2.0, p.h - t.h - 2.0);
+        p.frame1(x.round(), y, w.round(), t.h, pal.text, pal.bg);
+        p.text_px(text, (x + t.pad + 1.0).round(), (y + t.h / 2.0).round(), t.size, pal.text, Align::Left);
     }
 }
 
@@ -437,6 +415,12 @@ pub fn rank_pips(p: &mut Paint, x: f32, y: f32, n: u32, s: f32) {
 /// js/hud.js `unitIcon`: a square after the NATO symbols, its frame in the squad's colour, the role's symbol inside;
 /// fallen: greyed and crossed out.
 pub fn unit_icon(p: &mut Paint, kind: &str, x: f32, y: f32, s: f32, col: Color, frame: Color, dead: bool) {
+    // the director's icons (assets/ui) wherever they cover the kind, at their own shape: a vehicle is wider
+    let veh = super::paint::icon_cell(kind).is_some_and(|c| c.0);
+    let w = if veh { s * 1.5 } else { s };
+    if p.icon(kind, x - w / 2.0, y - s / 2.0, w, if dead { hex("#ff2424") } else { col }, dead) {
+        return;
+    }
     let h = s / 2.0;
     let lw = (s * 0.09).max(1.2);
     let a = h * 0.6;
@@ -791,77 +775,108 @@ pub fn draw_panels(
     let st = lo.stats(&base, &cat);
     let cmd = command_mode(&vt, *screen, mission.as_deref());
     let p = &mut *paint;
-    // The tank's block of the FTL-like panel (design/interfaccia.md, the director's prototype of 2026-12-07): its
-    // name and scrap, the segmented integrity, the reload and up to four rounds, the pace button, the systems.
-    // Every box from config/interfaccia.json (tools/ui-editor), the tank's from the panel's corner.
+    // The tank's rows (the director's drawing, Interface.aseprite; the numbers in config/interfaccia.json): the
+    // integrity, the scrap (it opens the tank's screen) and the options; the reload and up to four rounds; the pace and
+    // the formation; the systems, if any.
     let (t, pal) = (&lay.l.tank, &lay.pal);
-    let (ox, oy) = (t.panel.x, t.panel.y);
-    p.boxed(ox, oy, t.panel.w, lay.l.tank_h(!lo.systems.is_empty()), t.panel.r, pal.bg, pal.text, t.panel.border);
-    p.text_px(cat.hull_short.to_uppercase(), ox + t.title.x, oy + t.title.y, t.title.size, pal.text, Align::Left);
-    gear_icon(p, ox + t.scrap.x, oy + t.scrap.y, t.scrap.size * 0.375, pal.gold);
-    p.text_px(scrap.map_or(0, |s| s.0).to_string(), ox + t.scrap.x + t.scrap.size * 0.625, oy + t.scrap.y, t.scrap.size, pal.gold, Align::Left);
-    // the tank's screen (K), as a button
-    if ftl::button(p, &t.k, ox, oy, "K", pal.text, false, true, pal) {
-        ui.want_tank = true;
-    }
     let (hp, max) = battle.as_ref().map_or((st.live.hp, st.live.hp), |b| (b.tank_hp, b.tank_max));
     let k = hp / max.max(1.0);
-    ftl::seg_bar(p, &t.integrity, ox, oy, k, if k > cfg.hud.low_k { pal.ok } else { pal.bad }, pal);
-    // the reload, and the coax's heat at its bottom (it locks when full)
+    let ig = &t.integrity;
+    ftl::seg_bar(p, ig.x, ig.y, ig.w, ig.h, ig.n as usize, ig.gap, k, if k > cfg.hud.low_k { pal.ok } else { pal.bad }, pal);
+    p.command(ig.x, ig.y, ig.w, ig.h, format!("Integrità del carro: {:.0} su {:.0}", hp.max(0.0), max));
+    let sc = &t.scrap;
+    ftl::white_box(p, sc.x, sc.y, sc.w, sc.h, pal);
+    if let Some(art) = p.art.clone() {
+        p.image(&art.gear, sc.x + 3.0, sc.y + 3.0, 20.0, 22.0, Color::WHITE, 0.0);
+    }
+    p.text_px(scrap.map_or(0, |s| s.0).to_string(), sc.x + sc.w - sc.pad, (sc.y + sc.h / 2.0).round(), sc.size, Color::BLACK, Align::Right);
+    p.command(sc.x, sc.y, sc.w, sc.h, "Apri il pannello di modifica del carro (K)");
+    if p.hover(sc.x, sc.y, sc.w, sc.h) && p.click {
+        p.click = false;
+        ui.want_tank = true;
+    }
+    let op = &t.options;
+    ftl::white_box(p, op.x, op.y, op.w, op.h, pal);
+    if let Some(art) = p.art.clone() {
+        p.image(&art.wrench, op.x + 3.0, op.y + 3.0, 22.0, 22.0, Color::WHITE, 0.0);
+    }
+    p.command(op.x, op.y, op.w, op.h, "Apri il menù delle opzioni (Esc)");
+    if p.hover(op.x, op.y, op.w, op.h) && p.click {
+        p.click = false;
+        ui.want_pause = true;
+    }
+    // the reload: a bar filling in the white frame, the coax's heat a thin line at its foot
     let reload = cfg.gun.reload_s;
     let rk = if gun.reload > 0.0 { 1.0 - gun.reload / reload } else { 1.0 };
     let (ht, jam) = battle.as_deref().map_or((0.0, false), |b| (b.coax_heat, b.coax_jam));
     let r = &t.reload;
-    ftl::bx(p, r, ox, oy, pal.bg, pal.text);
-    let i = r.border + r.pad;
-    let (iw, ih) = (r.w - 2.0 * i, r.h - 2.0 * i);
-    p.fill_rect(ox + r.x + i, oy + r.y + i, iw * rk, (ih - 3.0).max(1.0), if gun.reload > 0.0 { pal.dim } else { pal.ok });
-    p.fill_rect(ox + r.x + i, oy + r.y + i + ih - 2.0, iw * ht, 2.0, if jam { pal.bad } else { pal.level });
+    p.frame2(r.x, r.y, r.w, r.h, pal.text, pal.bg);
+    let (ix, iy, iw, ih) = (r.x + 3.0, r.y + 3.0, r.w - 6.0, r.h - 6.0);
+    p.fill_rect(ix, iy, (iw * rk).round(), ih, if gun.reload > 0.0 { pal.dim } else { pal.ok });
+    if ht > 0.0 {
+        p.fill_rect(ix, iy + ih - 2.0, (iw * ht).round(), 2.0, if jam { pal.bad } else { pal.level });
+    }
+    ftl::corners(p, ix, iy, iw, ih, pal.bg);
+    p.command(r.x, r.y, r.w, r.h, if gun.reload > 0.0 { "Cannone in ricarica" } else { "Cannone carico" });
     // A heavy weapon: its charge, heat, battery or rockets (js/systems/heavyweapons.js `heavyHudLine`) in place of the
-    // rounds; else the rounds, up to four kinds, the loaded one framed in yellow (Tab).
+    // rounds; else the rounds, up to four kinds: the loaded one filled with its colour (Tab changes it).
     let rd = &t.rounds;
     let heavy_line = heavy.as_deref().zip(hcfg.as_deref()).filter(|(h, _)| h.kind.is_some()).and_then(|(h, c)| crate::systems::heavy::hud_line(h, c, gun.reload));
     if let Some((s, col, f, bc)) = heavy_line {
-        p.text(s, ox + rd.x + 4.0, oy + rd.y + rd.h / 2.0, 12.0, hex(col), Align::Left);
+        p.text(s, rd.x + 4.0, rd.y + rd.h / 2.0, 12.0, hex(col), Align::Left);
         if let Some(f) = f {
-            p.bar(ox + rd.x + rd.w - 60.0, oy + rd.y + rd.h / 2.0 - 4.0, 60.0, 9.0, f.clamp(0.0, 1.0), hex(bc), None);
+            p.bar(rd.x + 4.0 * (rd.w + rd.gap) - rd.gap - 60.0, rd.y + rd.h / 2.0 - 4.0, 60.0, 9.0, f.clamp(0.0, 1.0), hex(bc), None);
         }
     } else {
         let kinds: Vec<usize> = (0..cfg.shell.len()).filter(|&i| gun.ammo.get(i).copied().unwrap_or(0) > 0 || gun.loaded == i || cfg.shell[i].id != "inc").take(ftl::ROUNDS).collect();
-        let cw = (rd.w + rd.gap) / ftl::ROUNDS as f32;
         for (j, &i) in kinds.iter().enumerate() {
             let sh = &cfg.shell[i];
             let n = gun.ammo.get(i).copied().unwrap_or(0);
-            let (cx, cy, cell) = (ox + rd.x + j as f32 * cw, oy + rd.y, cw - rd.gap);
-            let on = gun.loaded == i;
-            p.boxed(cx, cy, cell, rd.h, rd.r, pal.bg, if on { pal.xp } else { pal.text }, if on { rd.border.max(2.0) } else { rd.border });
+            let col = if n > 0 { pal.shell(&sh.id) } else { pal.dim };
+            let (cx, cy) = (rd.x + j as f32 * (rd.w + rd.gap), rd.y);
             let tag: String = sh.short.chars().filter(|c| c.is_alphanumeric()).take(2).collect::<String>().to_uppercase();
-            p.text_px(tag, cx + rd.pad, cy + rd.h / 2.0, rd.size, if n > 0 { ftl::shell_color(&sh.id, pal) } else { pal.dim }, Align::Left);
-            p.text_px(format!("{n:02}"), cx + cell - rd.pad, cy + rd.h / 2.0, rd.size, if n > 0 { pal.text } else { pal.dim }, Align::Right);
+            let mid = (cy + rd.h / 2.0).round();
+            if gun.loaded == i {
+                // loaded: a pixel bigger all round, filled with its colour, the count on black
+                p.pframe(cx - 1.0, cy - 1.0, rd.w + 2.0, rd.h + 2.0, 0.0, &[3.0, 2.0, 1.0], &[], col, col);
+                let nw = Paint::measure_px("00", rd.size) + 2.0 * rd.pad;
+                p.pframe(cx + rd.w - nw - 2.0, cy + 1.0, nw, rd.h - 2.0, 0.0, &[1.0], &[], pal.bg, pal.bg);
+                p.text_px(tag, cx + rd.pad, mid, rd.size, Color::BLACK, Align::Left);
+            } else {
+                p.pframe(cx, cy, rd.w, rd.h, 1.0, &[2.0, 1.0], &[1.0], col, pal.bg);
+                p.text_px(tag, cx + rd.pad, mid, rd.size, col, Align::Left);
+            }
+            p.text_px(format!("{n:02}"), cx + rd.w - rd.pad - 2.0, mid, rd.size, if n > 0 { pal.text } else { pal.dim }, Align::Right);
+            p.command(cx, cy, rd.w, rd.h, format!("{}: {} colpi (Tab cambia)", sh.name, n));
         }
     }
     // the pace: walking with the infantry or full speed (Caps Lock), a click switches it
     let fast = controls.drive.fast;
-    if ftl::button(p, &t.speed, ox, oy, if fast { "MASSIMA" } else { "PASSO" }, pal.level, false, true, pal) {
+    let sp = &t.speed;
+    if ftl::button(p, sp.x, sp.y, sp.w, sp.h, if fast { "MASSIMA" } else { "PASSO" }, sp.size, pal.level, false, true, pal, "Velocità del carro: passo della fanteria o massima (Bloc Maiusc)") {
         controls.drive.fast = !fast;
     }
     // The advanced systems: key, name, recharge (an active one fills as it gets ready again, js `sysWait`).
     let sy = &t.systems;
     for (i, id) in lo.systems.iter().enumerate() {
         let Some(sd) = cat.system(id) else { continue };
-        let bw = (sy.w - sy.gap * 5.0) / 6.0;
-        let (bx, by) = (ox + sy.x + i as f32 * (bw + sy.gap), oy + sy.y);
+        let bw = ((sy.w - sy.gap * 5.0) / 6.0).floor();
+        let (bx, by) = (sy.x + i as f32 * (bw + sy.gap), sy.y);
         let wait = if sd.active { actives.as_deref().map_or(0.0, |a| a.wait(id)) } else { 0.0 };
         let armed = actives.as_deref().is_some_and(|a| a.armed.as_ref().is_some_and(|x| &x.0 == id));
-        p.boxed(bx, by, bw, sy.h, sy.r, pal.bg, Color::NONE, 0.0);
+        let edge = if armed { pal.xp } else if sd.active { pal.text } else { pal.dim };
+        p.frame1(bx, by, bw, sy.h, edge, pal.bg);
         if wait > 0.0 && sd.cd > 0.0 {
-            p.fill_rect(bx, by, bw * (1.0 - wait / sd.cd), sy.h, pal.dim);
+            p.fill_rect(bx + 1.0, by + 1.0, ((bw - 2.0) * (1.0 - wait / sd.cd)).round(), sy.h - 2.0, pal.empty);
         }
-        p.boxed(bx, by, bw, sy.h, sy.r, Color::NONE, if armed { pal.xp } else if sd.active { pal.text } else { pal.dim }, if armed { sy.border.max(2.0) } else { sy.border });
         let key = if sd.active { lo.sys_key(&cat, id) } else { None };
         let short: String = sd.short.chars().take(if key.is_some() { 3 } else { 4 }).collect::<String>().to_uppercase();
         let label = key.map_or(short.clone(), |k| format!("{k}{short}"));
-        p.text_px(label, bx + bw / 2.0, by + sy.h / 2.0, sy.size, if sd.active { pal.text } else { pal.dim }, Align::Center);
+        p.text_px(label, (bx + bw / 2.0).round(), (by + sy.h / 2.0).round(), sy.size, edge, Align::Center);
+        p.command(bx, by, bw, sy.h, match key {
+            Some(k) => format!("{} ({k})", sd.name),
+            None => sd.name.clone(),
+        });
     }
     // The mode tag: none while an encounter's window is open (the game is paused but Space does not resume).
     let w = p.w;
@@ -927,15 +942,17 @@ pub fn draw_cards_and_log(
     // a click on a card: its posture tag cycles the posture, the rest selects the squad (js squads.js:1060)
     let (mut cycle, mut choose): (Option<usize>, Option<(usize, bool, bool)>) = (None, None);
     let mut cards: Vec<Rect> = Vec::new();
-    let pulse = 0.6 + 0.4 * (real.elapsed_secs() * 1000.0 / 180.0).sin();
     // The squads' cards of the FTL-like panel (design/interfaccia.md, the director's prototype of 2026-12-07), under
     // the tank's block: the formation's button beside the pace's, then a card a squad with its buttons on the right.
     let mut hot: Option<(usize, usize, f32)> = None;
     if let Some(inf) = inf.as_deref() {
-        // Every box from config/interfaccia.json (tools/ui-editor), the card's from the card's corner.
+        // The squads' cards (the director's drawing; the numbers in config/interfaccia.json), the card's pieces from
+        // its corner; the formation's button sits in the tank's rows.
         let (lt, c, pal) = (&lay.l.tank, &lay.l.card, &lay.pal);
         let nsys = lo.as_ref().map_or(0, |l| l.systems.len());
-        let mut y = lt.panel.y + lay.l.tank_h(nsys > 0) + c.panel.y;
+        let mut y = lay.l.cards_y(nsys > 0);
+        let key = |id: &str| cfg.infantry.orders.rows.iter().find(|r| r.id == id).map(|r| r.key.clone()).filter(|k| !k.is_empty());
+        let hint = |text: &str, k: Option<String>| k.map_or(text.to_owned(), |k| format!("{text} ({k})"));
         // Phase 6, slice 3 (js hud.js:417-420): the formation of the squads following the tank; a click, the next.
         if let Some(f) = form.as_mut() {
             f.button = None;
@@ -943,11 +960,11 @@ pub fn draw_cards_and_log(
         if let Some(f) = form.as_mut().filter(|_| !inf.ours().is_empty()) {
             let lab = f.name(cfg.infantry.form.posts > 0).to_uppercase();
             let b = &lt.formation;
-            if ftl::button(p, b, lt.panel.x, lt.panel.y, &lab, pal.form, false, true, pal) {
+            let fi = crate::systems::formation::Formation::ALL.iter().position(|x| *x == f.form).unwrap_or(0);
+            if ftl::button(p, b.x, b.y, b.w, b.h, &lab, b.size, pal.form(fi), false, true, pal, "Formazione delle squadre che seguono il carro: un clic la cambia") {
                 f.cycle();
             }
-            let (bx, by) = (lt.panel.x + b.x, lt.panel.y + b.y);
-            f.button = Some(Rect::new(bx, by, bx + b.w, by + b.h));
+            f.button = Some(Rect::new(b.x, b.y, b.x + b.w, b.y + b.h));
         }
         let orders = super::aids::orders_on(&vt);
         for (si, sq) in inf.squads.iter().enumerate() {
@@ -957,59 +974,60 @@ pub fn draw_cards_and_log(
             }
             // its own number (Infantry::number): another squad gone does not change it
             let k = inf.number(si);
-            let col = sq_color(k - 1);
+            let col = pal.squad(k - 1);
             let heard = tank.is_none_or(|t| inf.in_radio(si, t.pos, &cfg.infantry));
             let alive = sq.soldiers.iter().filter(|m| m.alive()).count();
             let sel = sq.picked || inf.selected == Some(si);
             let (ox, oy) = (c.panel.x, y);
-            p.boxed(ox, oy, c.panel.w, c.panel.h, c.panel.r, pal.bg, pal.text, c.panel.border);
-            ftl::bx(p, &c.frame, ox, oy, Color::NONE, col);
-            if sel {
-                ftl::bx(p, &c.strip, ox, oy, col, Color::NONE);
-            }
             let ink = if heard && alive > 0 { col } else { pal.dim };
+            p.frame2(ox, oy, c.panel.w, c.panel.h, ink, pal.card_bg);
+            if sel {
+                p.pframe(ox + c.strip.x, oy + c.strip.y, c.strip.w, c.strip.h, 0.0, &[1.0], &[], col, col);
+            }
             p.text_px(format!("{k} {}", sq.name.to_uppercase()), ox + c.name.x, oy + c.name.y, c.name.size, ink, Align::Left);
             let tag = posture_tags(p, sq, ox, oy, c, pal);
+            p.command(tag.min.x, tag.min.y, tag.width(), tag.height(), "Postura della squadra: un clic la cambia (X)");
             if p.click && tag.contains(p.mouse) {
                 p.click = false;
                 cycle = Some(si);
             }
             let mm = &c.men;
-            let hs = mm.size / 2.0 + 2.0;
             for (j, m) in sq.soldiers.iter().enumerate() {
                 let (ix, iy) = (ox + mm.x + j as f32 * mm.step, oy + mm.y);
                 let role = cfg.role.get(m.role).map_or("rifle", |r| r.id.as_str());
-                ftl::soldier_icon(p, role, ix, iy, mm.size, mm.border, mm.r, col, !m.alive(), pal);
+                let level = m.job.rank.max(soldier_rank(run.as_deref(), link.as_deref(), si, j)).min(3) * u32::from(role != "recruit");
+                // experience toward the next level, gold when a new Job waits; a click on him opens the choice
+                let prog = (m.alive() && !m.inside()).then(|| jobs.as_deref().and_then(|jb| jb.rules.progress(role, cfg.role.get(m.role).map_or("", |r| r.name.as_str()), &m.job))).flatten();
+                let ready = prog.as_ref().is_some_and(|g| g.1);
+                let st = if !m.alive() {
+                    ftl::ManState::Dead
+                } else if m.sup >= cfg.ai.sup.pinned {
+                    ftl::ManState::Pinned
+                } else if m.sup >= cfg.ai.sup.suppressed {
+                    ftl::ManState::Suppressed
+                } else if ready {
+                    ftl::ManState::Ready
+                } else {
+                    ftl::ManState::Well
+                };
+                let f = (m.hp / m.max_hp).max(0.0);
+                ftl::soldier(p, mm, role, ix, iy, st, level, m.morale / 100.0, m.morale < cfg.ai.morale.shaken, f, prog.as_ref().map(|g| g.0), pal);
                 if !m.alive() {
                     continue;
                 }
-                let level = m.job.rank.max(soldier_rank(run.as_deref(), link.as_deref(), si, j)).min(3) * u32::from(role != "recruit");
-                // experience toward the next level, gold when a new Job waits; the gold corner opens the choice
-                let prog = (!m.inside()).then(|| jobs.as_deref().and_then(|jb| jb.rules.progress(role, cfg.role.get(m.role).map_or("", |r| r.name.as_str()), &m.job))).flatten();
-                let f = (m.hp / m.max_hp).max(0.0);
-                ftl::soldier_marks(p, mm, ix, iy, level, m.morale / 100.0, m.morale < cfg.ai.morale.shaken, f, prog.as_ref().map(|g| g.0), pal);
-                let h2 = mm.size / 2.0;
-                if let Some((_, ready, line)) = prog {
-                    if ready {
-                        p.triangle(Vec2::new(ix + h2, iy - h2), Vec2::new(ix + h2, iy - h2 + 7.0), Vec2::new(ix + h2 - 7.0, iy - h2), pal.xp.with_alpha(pulse));
-                    }
-                    if p.hover(ix - hs, iy - hs, hs * 2.0, hs * 2.0) {
-                        tip = Some((line, ready, iy));
+                let mid = iy + mm.size / 2.0;
+                if p.hover(ix, iy, mm.size, mm.size) {
+                    hot = Some((si, j, mid));
+                    if let Some((_, ready, line)) = prog {
+                        tip = Some((line, ready, mid));
                         if ready
                             && p.click
                             && let Some(pk) = pick.as_deref_mut()
                         {
                             p.click = false;
-                            pk.0 = Some((si, j, iy));
+                            pk.0 = Some((si, j, mid));
                         }
                     }
-                }
-                if p.hover(ix - hs, iy - hs, hs * 2.0, hs * 2.0) {
-                    hot = Some((si, j, iy));
-                }
-                // under fire: soppresso yellow, inchiodato red, over the square
-                if m.sup >= cfg.ai.sup.suppressed {
-                    p.fill_rect(ix - h2, iy - h2, mm.size, mm.size, if m.sup >= cfg.ai.sup.pinned { pal.bad.with_alpha(0.4) } else { pal.xp.with_alpha(0.3) });
                 }
             }
             let moving = sq.soldiers.iter().any(|m| m.alive() && !m.path.is_empty());
@@ -1018,20 +1036,30 @@ pub fn draw_cards_and_log(
             let follows = following.as_deref().is_some_and(|f| f.on(si));
             let ord = super::cards::order_label(sq, follows, on_recon, moving);
             p.text_px(if heard { ord.to_uppercase() } else { "FUORI PORTATA".to_owned() }, ox + c.status.x, oy + c.status.y, c.status.size, if heard { pal.dim } else { pal.bad }, Align::Right);
-            // its buttons (the director's prototype): ▲ get on, ▼ get off with anyone aboard; ▶ follow the tank. They
+            // its buttons (the director's drawing): ▲ get on, ▼ get off with anyone aboard; ▶ follow the tank. They
             // give the orders as their keys do, in the pause or with the radio (F), to a squad in reach.
             let live = orders && heard && alive > 0;
             let aboard = sq.soldiers.iter().any(|m| m.alive() && !m.afoot());
-            for (b, (dir, id, on)) in [(if aboard { 1 } else { 0 }, "board", false), (2, "follow", follows)].into_iter().enumerate() {
-                let sb = super::ui_layout::Bx { y: c.side.y + b as f32 * (c.side.h + c.side.gap), ..c.side };
-                if ftl::button(p, &sb, ox, oy, "", col, on, live, pal) {
+            let sd = &c.side;
+            let buttons = [
+                (if aboard { 1 } else { 0 }, "board", false, hint(if aboard { "Scendi dal mezzo" } else { "Sali sul mezzo" }, key("board"))),
+                (2, "follow", follows, hint("Segui il carro", key("follow"))),
+            ];
+            for (b, (dir, id, on, why)) in buttons.into_iter().enumerate() {
+                let (bx, by) = (ox + sd.x, oy + sd.y + b as f32 * (sd.h + sd.gap));
+                let why = if live { why } else if !heard { "Fuori portata radio".to_owned() } else { format!("{why}: in pausa tattica o tenendo F") };
+                if ftl::button(p, bx, by, sd.w, sd.h, "", 0.0, col, on, live, pal, &why) {
                     if let Some(a) = ask.as_deref_mut() {
                         a.0.push((si, id));
                     }
                 }
-                ftl::arrow(p, ox + sb.x + sb.w / 2.0, oy + sb.y + sb.h / 2.0, sb.size, dir, if on { Color::BLACK } else if live { pal.text } else { pal.dim });
+                if !live {
+                    p.command(bx, by, sd.w, sd.h, why);
+                }
+                ftl::arrow(p, bx + sd.w / 2.0, by + sd.h / 2.0, sd.size, dir, if on { Color::BLACK } else if live { col } else { pal.dim });
             }
-            let card = Rect::new(ox + c.frame.x, oy + c.frame.y, ox + c.frame.x + c.frame.w, oy + c.frame.y + c.frame.h);
+            let card = Rect::new(ox, oy, ox + c.panel.w, oy + c.panel.h);
+            p.solid(ox, oy, c.panel.w, c.panel.h);
             if p.click && card.contains(p.mouse) {
                 p.click = false;
                 choose = Some((si, heard, alive > 0));
@@ -1039,35 +1067,31 @@ pub fn draw_cards_and_log(
             cards.push(card);
             y += c.panel.h + c.panel.gap;
         }
-        // the soldier under the mouse: his card (the director's prototype), his line under it
-        if let Some((si, j, iy)) = hot.filter(|_| pick.as_deref().is_none_or(|k| k.0.is_none()))
+        // the soldier under the mouse: his card, level with him, right of the card's buttons
+        if let Some((si, j, mid)) = hot.filter(|_| pick.as_deref().is_none_or(|k| k.0.is_none()))
             && let Some(m) = inf.squads.get(si).and_then(|q| q.soldiers.get(j))
         {
             let sc = &lay.l.soldier;
-            let k = inf.number(si);
-            let col = sq_color(k - 1);
+            let col = pal.squad(inf.number(si) - 1);
             let role = cfg.role.get(m.role);
             let kind = role.map_or("rifle", |r| r.id.as_str());
-            let (cx, cy) = (c.panel.x + c.panel.w + sc.panel.x, iy + sc.panel.y);
-            p.boxed(cx, cy, sc.panel.w, sc.panel.h, sc.panel.r, pal.bg, col, sc.panel.border);
-            ftl::soldier_icon(p, kind, cx + sc.icon.x, cy + sc.icon.y, sc.icon.w, sc.icon.border, sc.icon.r, col, false, pal);
-            let level = m.job.rank.max(soldier_rank(run.as_deref(), link.as_deref(), si, j)).min(3) * u32::from(kind != "recruit");
-            for l in 0..level {
-                p.fill_rect(cx + sc.pips.x + l as f32 * (sc.pips.w + sc.pips.gap), cy + sc.pips.y, sc.pips.w, sc.pips.w, pal.level);
-            }
+            let (cx, cy) = (c.panel.x + c.side.x + c.side.w + sc.panel.x, (mid - sc.panel.h / 2.0).round());
+            p.frame2(cx, cy, sc.panel.w, sc.panel.h, col, pal.bg);
+            p.icon(kind, cx + sc.icon.x, cy + sc.icon.y, 24.0, pal.text, false);
             p.text_px(role.map_or(String::new(), |r| r.name.to_uppercase()), cx + sc.name.x, cy + sc.name.y, sc.name.size, pal.text, Align::Left);
             let line = |p: &mut Paint, b: &super::ui_layout::Bx, label: &str, k: f32, c: Color| {
                 if sc.labels.size > 0.0 {
-                    p.text_px(label, cx + sc.labels.x, cy + b.y + b.h / 2.0, sc.labels.size, pal.dim, Align::Left);
+                    p.text_px(label, cx + sc.labels.x, (cy + b.y + b.h / 2.0).round(), sc.labels.size, pal.dim, Align::Left);
                 }
-                p.boxed(cx + b.x, cy + b.y, b.w, b.h, b.r, pal.empty, Color::NONE, 0.0);
-                p.boxed(cx + b.x, cy + b.y, b.w * k.clamp(0.0, 1.0), b.h, b.r, c, Color::NONE, 0.0);
+                let lit = (b.w * k.clamp(0.0, 1.0)).round();
+                p.fill_rect(cx + b.x, cy + b.y, lit, b.h, c);
+                p.fill_rect(cx + b.x + lit, cy + b.y, b.w - lit, b.h, pal.empty);
             };
             let hk = (m.hp / m.max_hp).max(0.0);
             line(p, &sc.health, "SALUTE", hk, if hk > 0.3 { pal.ok } else { pal.bad });
             line(p, &sc.morale, "MORALE", m.morale / 100.0, if m.morale < cfg.ai.morale.shaken { pal.bad } else { pal.morale });
             if let Some((f, ..)) = jobs.as_deref().and_then(|jb| jb.rules.progress(kind, role.map_or("", |r| r.name.as_str()), &m.job)) {
-                line(p, &sc.xp, "ESPER.", f, pal.xp);
+                line(p, &sc.xp, "ESPERIENZA", f, pal.xp);
             }
         }
     }
@@ -1087,7 +1111,7 @@ pub fn draw_cards_and_log(
                 let name_of = |k: &str| cfg.role.iter().find(|r| r.id == k).map_or(k.to_owned(), |r| r.name.clone());
                 let (pw, rh) = (330.0, 40.0);
                 let ph = 30.0 + opts.len() as f32 * rh;
-                let (px, py) = (lay.l.card.panel.x + lay.l.card.panel.w + lay.l.soldier.panel.x, (py - 20.0).min(h - ph - 8.0).max(8.0));
+                let (px, py) = (lay.l.card.panel.x + lay.l.card.side.x + lay.l.card.side.w + lay.l.soldier.panel.x, (py - 20.0).min(h - ph - 8.0).max(8.0));
                 p.rrect(px, py, pw, ph, 6.0, Some(rgba(24, 18, 14, 0.96)), Some(hex("#ffd36a")));
                 p.text(format!("{} {}: scegli il nuovo incarico", name_of(kind), crate::systems::jobs::JOB_LEVELS[m.job.rank.min(3) as usize]), px + 12.0, py + 15.0, 12.0, hex("#ffd9a0"), Align::Left);
                 let kinds: Vec<String> = inf.squads[si].soldiers.iter().enumerate().filter(|(i, o)| *i != j && o.alive()).map(|(_, o)| cfg.role.get(o.role).map_or(String::new(), |r| r.id.clone())).collect();
@@ -1133,7 +1157,7 @@ pub fn draw_cards_and_log(
             }
         } else if let Some((line, ready, iy)) = tip {
             let tw = Paint::measure(&line, 12.0, false) + 20.0;
-            let tx = lay.l.card.panel.x + lay.l.card.panel.w + lay.l.soldier.panel.x;
+            let tx = lay.l.card.panel.x + lay.l.card.side.x + lay.l.card.side.w + lay.l.soldier.panel.x;
             p.fill_rect(tx, iy + 30.0, tw, 22.0, lay.pal.bg);
             p.stroke_rect(tx + 1.0, iy + 31.0, tw - 2.0, 20.0, if ready { lay.pal.xp } else { lay.pal.dim }, 2.0);
             p.text(line, tx + 10.0, iy + 41.0, 12.0, lay.pal.text, Align::Left);
@@ -1196,26 +1220,29 @@ pub fn draw_cards_and_log(
             }
         }
     }
-    // The radio log: the last three lines of the last 8 s.
+    // The radio (the director's drawing): a box at the foot of the screen, the last lines that fit, the caller in his
+    // colour; a line older than 8 s fades.
+    let rb = &lay.l.radio;
+    let (rx, ry) = (((w - rb.w) / 2.0).round(), rb.y.min(h - rb.h - 8.0));
+    p.frame2(rx, ry, rb.w, rb.h, lay.pal.text, lay.pal.card_bg);
+    p.solid(rx, ry, rb.w, rb.h);
     let now = real.elapsed_secs();
-    let msgs: Vec<_> = log.0.iter().filter(|m| now - m.t < 8.0).collect();
-    let msgs = &msgs[msgs.len().saturating_sub(3)..];
-    if !msgs.is_empty() {
-        let bw = 560.0;
-        let bx0 = (w - bw) / 2.0;
-        let by = h - 24.0 - msgs.len() as f32 * 22.0;
-        p.rrect(bx0, by - 12.0, bw, msgs.len() as f32 * 22.0 + 14.0, 6.0, Some(rgba(20, 14, 10, 0.78)), None);
-        for (i, m) in msgs.iter().enumerate() {
-            let a = ((8.0 - (now - m.t)) / 2.0).clamp(0.15, 1.0);
-            let yy = by + 3.0 + i as f32 * 22.0;
-            let who = format!("{}:", m.who);
-            p.text_b(who.clone(), bx0 + 12.0, yy, 14.0, alpha(m.col, a), Align::Left);
-            let ww = Paint::measure(&format!("{who} "), 14.0, true);
-            let lines = Paint::wrap(&m.text, bw - 30.0 - ww, 14.0);
-            let line = lines.first().cloned().unwrap_or_default();
-            let more = line.len() < m.text.len();
-            p.text(format!("{line}{}", if more { "..." } else { "" }), bx0 + 12.0 + ww, yy, 14.0, alpha(hc::TEXT, a), Align::Left);
+    let fit = (((rb.h - 2.0 * rb.pad) / rb.step).floor() as usize + 1).max(1);
+    let msgs: Vec<_> = log.0.iter().collect();
+    let msgs = &msgs[msgs.len().saturating_sub(fit)..];
+    for (i, m) in msgs.iter().enumerate() {
+        let a = if now - m.t < 8.0 { 1.0 } else { 0.55 };
+        let yy = (ry + rb.pad + i as f32 * rb.step).round();
+        let who = format!("{}:", m.who);
+        p.text_px(who.clone(), rx + rb.pad, yy, rb.size, alpha(m.col, a), Align::Left);
+        let ww = Paint::measure_px(&format!("{who} "), rb.size);
+        let room = rb.w - 2.0 * rb.pad - ww;
+        let mut line = m.text.clone();
+        while Paint::measure_px(&line, rb.size) > room && line.pop().is_some() {}
+        if line.len() < m.text.len() {
+            line.push_str("...");
         }
+        p.text_px(line, rx + rb.pad + ww, yy, rb.size, alpha(lay.pal.text, a), Align::Left);
     }
     // The keys (F1).
     let keys_lines = super::squad_view::keys_help(&cfg.infantry.orders);
@@ -1460,16 +1487,52 @@ pub fn drive_mission_run(
 
 /// A squad card's posture tag at the top right, and its gait's to the left of it for men on foot (js hud.js:434-438,
 /// iterations 115 and 121; phase 6, the squads' session).
+/// The pointer and the tooltip (the director's drawing, 2026-12-08). Over the interface and in the tactical pause his
+/// arrow: white over a command, red over an enemy (an order there attacks), else the plain one; in the fight over the
+/// world the gun's sight stays (reticle.rs). The tooltip of the command under the mouse beside it, with its key.
+#[allow(clippy::too_many_arguments)]
+pub fn draw_pointer(
+    mut paint: ResMut<Paint>,
+    screen: Res<Screen>,
+    vt: Res<Time<Virtual>>,
+    (menu, state, mission): (Option<Res<super::ordermenu::OrderMenu>>, Option<Res<State<crate::core::GameState>>>, Option<Res<Mission>>),
+    lay: Res<super::ui_layout::UiLayout>,
+    (controls, inf, fleet): (Res<PlayerControls>, Option<Res<Infantry>>, Option<Res<crate::horde::Fleet>>),
+) {
+    let p = &mut *paint;
+    if let Some((text, at)) = p.tip.clone() {
+        ftl::tooltip(p, &text, at, &lay.l.tooltip, &lay.pal);
+    }
+    let field = *screen == Screen::Play && super::reticle::on_field(state.as_deref()) && mission.as_deref().is_none_or(|m| m.outcome == Outcome::Playing);
+    let command = super::reticle::command_cursor(&vt, menu.as_deref());
+    if !field || p.mouse.x < -1e5 || !(command || p.over_ui()) {
+        return;
+    }
+    // an enemy under the mouse, in the world: a raider within a metre and a half, a Horde vehicle within its size
+    let enemy = !p.over_ui()
+        && controls.mouse.is_some_and(|at| {
+            let at = at.xz();
+            inf.as_deref().is_some_and(|i| i.squads.iter().filter(|q| q.side == Side::Raider).any(|q| q.soldiers.iter().any(|m| m.alive() && m.pos.distance(at) < 1.5)))
+                || fleet.as_deref().is_some_and(|f| f.vehs.iter().any(|v| v.hit.alive() && v.d.pos.distance(at) < v.d.rad + 0.5))
+        });
+    let cell = if enemy { 2.0 } else if p.hot_ui() { 1.0 } else { 0.0 };
+    let (x, y) = (p.mouse.x.round(), p.mouse.y.round());
+    match p.art.clone() {
+        Some(art) => p.sprite(&art.cursors, Rect::new(cell * 24.0, 0.0, cell * 24.0 + 17.0, 24.0), x, y, 17.0, 24.0, Color::WHITE),
+        None => super::reticle::arrow(p, Vec2::new(x, y)),
+    }
+}
+
 fn posture_tags(p: &mut Paint, sq: &crate::systems::infantry::Squad, ox: f32, oy: f32, c: &super::ui_layout::Card, pal: &super::ui_layout::Pal) -> Rect {
-    let (_, short, col) = sq.posture.names();
+    // the director's drawing: the posture a filled tag, black letters; the gait under it
+    let (_, short, _) = sq.posture.names();
     let t = &c.posture;
-    let right = ox + t.x;
-    let pw = Paint::measure_px(short, t.size) + 2.0 * t.pad;
-    let (px, py) = (right - pw, oy + t.y);
-    p.boxed(px, py, pw, t.h, t.r, pal.bg, hex(col), t.border);
-    p.text_px(short.to_uppercase(), px + pw / 2.0, py + t.h / 2.0, t.size, hex(col), Align::Center);
-    let (gs, gcol) = sq.posture.gait().tag();
-    p.text_px(gs.to_uppercase(), ox + c.gait.x, oy + c.gait.y, c.gait.size, hex(gcol), Align::Right);
+    let pw = Paint::measure_px(short, t.size) + 2.0 * t.pad + 1.0;
+    let (px, py) = ((ox + t.x - pw).round(), oy + t.y);
+    p.pframe(px, py, pw, t.h, 0.0, &[1.0], &[], pal.posture, pal.posture);
+    p.text_px(short.to_uppercase(), (px + t.pad + 1.0).round(), (py + t.h / 2.0).round(), t.size, Color::BLACK, Align::Left);
+    let (gs, _) = sq.posture.gait().tag();
+    p.text_px(gs.to_uppercase(), ox + c.gait.x, oy + c.gait.y, c.gait.size, pal.gait, Align::Right);
     Rect::new(px, py, px + pw, py + t.h)
 }
 

@@ -123,6 +123,7 @@ pub fn draw_beams(
 pub fn salvo_input(
     keys: Res<ButtonInput<KeyCode>>,
     buttons: Res<ButtonInput<MouseButton>>,
+    paint: Res<super::paint::Paint>,
     vt: Res<Time<Virtual>>,
     mut controls: ResMut<crate::systems::PlayerControls>,
     mut heavy: ResMut<Heavy>,
@@ -140,6 +141,7 @@ pub fn salvo_input(
     }
     controls.coax = false;
     if buttons.just_pressed(MouseButton::Left)
+        && !paint.over_ui()
         && let Some(m) = controls.mouse
     {
         heavy.clicks.push(m);
@@ -194,6 +196,7 @@ pub fn draw_blips(radar: Option<Res<crate::systems::active::Passives>>, map: Opt
 pub fn active_input(
     keys: Res<ButtonInput<KeyCode>>,
     buttons: Res<ButtonInput<MouseButton>>,
+    paint: Res<super::paint::Paint>,
     vt: Res<Time<Virtual>>,
     screen: Res<super::interface::Screen>,
     menu: Option<Res<super::ordermenu::OrderMenu>>,
@@ -226,6 +229,7 @@ pub fn active_input(
         controls.trigger = false;
         controls.coax = false;
         if buttons.just_pressed(MouseButton::Left)
+            && !paint.over_ui()
             && let (Some(m), Ok(tk)) = (controls.mouse, tanks.single())
         {
             let p = crate::systems::active::within(tk.pos, m.xz(), a.rules.reach(&id));

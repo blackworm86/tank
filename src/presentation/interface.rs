@@ -65,6 +65,8 @@ pub struct UiState {
     pub hot: Option<String>,
     /// The panel's K button was clicked: the tank's screen opens as with K.
     pub want_tank: bool,
+    /// The options button was clicked: the pause opens as with Esc.
+    pub want_pause: bool,
 }
 
 /// Leaving the sector in a campaign goes through the field workshop first (js/campaign.js `leaveSector`): `gate` is up
@@ -324,6 +326,7 @@ impl Plugin for InterfacePlugin {
                     workshop::draw_workshop.pipe(report),
                     draw_pause,
                     draw_error_line,
+                    hud::draw_pointer,
                     paint::flush_paint,
                 )
                     .chain(),
@@ -648,7 +651,7 @@ pub fn screen_keys(
                 open(Screen::Tank, &mut screen, &mut ui, &mut vt);
             } else if keys.just_pressed(KeyCode::KeyG) && !ended && !ordering && campaign.as_deref().is_none_or(|r| r.screen == ScreenMode::Shut) {
                 open(Screen::SectorMap, &mut screen, &mut ui, &mut vt);
-            } else if !ended && (keys.just_pressed(KeyCode::KeyP) || (keys.just_pressed(KeyCode::Escape) && esc_free)) {
+            } else if !ended && (keys.just_pressed(KeyCode::KeyP) || (keys.just_pressed(KeyCode::Escape) && esc_free) || std::mem::take(&mut ui.want_pause)) {
                 open(Screen::Pause, &mut screen, &mut ui, &mut vt);
             }
         }

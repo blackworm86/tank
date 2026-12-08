@@ -116,12 +116,12 @@ impl Formation {
     /// Its name, its colour (hex) and its description (js `FORMS`).
     pub fn names(self) -> (&'static str, &'static str, &'static str) {
         match self {
-            Formation::Free => ("Libera", "#d8ccb4", "Nessuna formazione: all'arrivo cercano copertura, come sempre."),
-            Formation::Column => ("Colonna", "#9fd8ff", "Uno dietro l'altro: più veloci in marcia, ottima per strade e gole."),
-            Formation::Line => ("Riga", "#ffb070", "Affiancati: più fuoco in avanti, ma più esposti sui fianchi."),
-            Formation::Wedge => ("Cuneo", "#b9f59a", "A V dietro al capo: equilibrata, mira un po' migliore."),
-            Formation::EchR => ("Scaglione dx", "#ffd36a", "In diagonale indietro a destra: copre il fianco destro, mira un po' migliore."),
-            Formation::EchL => ("Scaglione sx", "#ffd36a", "In diagonale indietro a sinistra: copre il fianco sinistro, mira un po' migliore."),
+            Formation::Free => ("Libera", "#8cc818", "Nessuna formazione: all'arrivo cercano copertura, come sempre."),
+            Formation::Column => ("Colonna", "#689c00", "Uno dietro l'altro: più veloci in marcia, ottima per strade e gole."),
+            Formation::Line => ("Riga", "#ecb4fc", "Affiancati: più fuoco in avanti, ma più esposti sui fianchi."),
+            Formation::Wedge => ("Cuneo", "#d0a0a8", "A V dietro al capo: equilibrata, mira un po' migliore."),
+            Formation::EchR => ("Scaglione dx", "#8878c8", "In diagonale indietro a destra: copre il fianco destro, mira un po' migliore."),
+            Formation::EchL => ("Scaglione sx", "#08a48c", "In diagonale indietro a sinistra: copre il fianco sinistro, mira un po' migliore."),
         }
     }
 
