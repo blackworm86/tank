@@ -1,0 +1,869 @@
+v = 2
+at = "sector"
+when = 1796474111
+node = 14
+carry_t = 0.0
+hull = "apc"
+
+[camp]
+seed = 3265849173
+cur = 14
+dest = 14
+visited = [0, 14]
+lost = 0
+sector = 2
+played = 2
+moves = 1
+front = -0.29857142857142854
+front_step = 0.13428571428571429
+jag = [1.1586939712520687, 4.425923760398291]
+hops = 7
+news = []
+wars = []
+toll = false
+
+[camp.dice]
+state = 496064893
+
+[[camp.nodes]]
+id = 0
+u = 0.03
+v = 0.4439114159345627
+next = [14, 9]
+col = 0
+enemy = 1
+scrap = 2
+faction = "coloni"
+outpost = false
+biome = "desert"
+layout = "rural"
+geo = "hills"
+shape = "valley"
+size = 224
+mission = "rescue"
+road = true
+city = false
+wells = false
+pass = false
+final = false
+st = "tranquillo"
+orig = "coloni"
+crisis_t = 0
+lost = false
+caught = false
+volunteers = false
+
+[[camp.nodes]]
+id = 1
+u = 0.8386611938476563
+v = 0.44303740782663226
+next = [23, 17, 20, 7]
+col = 6
+enemy = 3
+scrap = 1
+outpost = true
+biome = "forest"
+layout = "villages"
+geo = "ridges"
+shape = "basin"
+size = 160
+mission = "exit"
+road = false
+city = false
+wells = false
+pass = false
+final = false
+crisis_t = 0
+lost = false
+caught = false
+volunteers = false
+
+[[camp.nodes]]
+id = 2
+u = 0.487725430354476
+v = 0.5604381451383234
+next = [21, 12, 15, 4]
+col = 3
+enemy = 3
+scrap = 1
+faction = "ratti"
+outpost = false
+biome = "ash"
+layout = "rural"
+geo = "ridges"
+geo2 = "river"
+shape = "basin"
+size = 160
+mission = "rescue"
+road = false
+city = false
+wells = false
+pass = false
+final = false
+st = "tranquillo"
+orig = "ratti"
+crisis_t = 0
+lost = false
+caught = false
+volunteers = false
+
+[[camp.nodes]]
+id = 3
+u = 0.6652063531801105
+v = 0.3752431993931532
+next = [12, 21, 16, 18]
+col = 5
+enemy = 3
+scrap = 1
+faction = "ratti"
+outpost = false
+biome = "forest"
+layout = "wild"
+geo = "hills"
+shape = "valley"
+size = 224
+mission = "exit"
+road = false
+city = false
+wells = false
+pass = false
+final = false
+st = "tranquillo"
+orig = "ratti"
+crisis_t = 0
+lost = false
+caught = false
+volunteers = false
+
+[[camp.nodes]]
+id = 4
+u = 0.3983454506844283
+v = 0.2623343195207417
+next = [22, 21, 8, 2]
+col = 3
+enemy = 3
+scrap = 2
+faction = "coloni"
+outpost = true
+biome = "forest"
+layout = "villages"
+geo = "plateau"
+shape = "valley"
+size = 224
+mission = "escort"
+road = false
+city = false
+wells = true
+pass = false
+final = false
+st = "tranquillo"
+orig = "coloni"
+crisis_t = 0
+lost = false
+caught = false
+volunteers = false
+
+[[camp.nodes]]
+id = 5
+u = 0.3196385925635695
+v = 0.9036750457063318
+next = [19, 15, 13]
+col = 2
+enemy = 1
+scrap = 2
+outpost = false
+biome = "forest"
+layout = "city"
+geo = "hills"
+shape = "open"
+size = 160
+mission = "hold"
+road = false
+city = true
+wells = false
+pass = false
+final = false
+crisis_t = 0
+lost = false
+caught = false
+volunteers = false
+chain = ["colonnello", 0]
+
+[[camp.nodes]]
+id = 6
+u = 0.6131907181814313
+v = 0.8695017080008984
+next = [12, 15, 11]
+col = 4
+enemy = 2
+scrap = 3
+faction = "disertori"
+outpost = true
+biome = "ash"
+layout = "rural"
+geo = "hills"
+geo2 = "river"
+shape = "valley"
+size = 224
+mission = "rescue"
+road = false
+city = false
+wells = false
+pass = true
+final = false
+st = "tranquillo"
+orig = "disertori"
+crisis_t = 0
+lost = false
+caught = false
+volunteers = false
+
+[[camp.nodes]]
+id = 7
+u = 0.8644930317997933
+v = 0.12428947571665049
+next = [18, 1, 23]
+col = 6
+enemy = 3
+scrap = 1
+faction = "mercanti"
+outpost = true
+biome = "forest"
+layout = "rural"
+geo = "river"
+shape = "open"
+size = 192
+mission = "hold"
+road = true
+city = false
+wells = false
+pass = false
+final = false
+st = "tranquillo"
+orig = "mercanti"
+crisis_t = 0
+lost = false
+caught = false
+volunteers = false
+
+[[camp.nodes]]
+id = 8
+u = 0.23302521947771312
+v = 0.37331954203546047
+next = [13, 10, 14, 4]
+col = 2
+enemy = 1
+scrap = 3
+faction = "coloni"
+outpost = false
+biome = "desert"
+layout = "city"
+geo = "river"
+geo2 = "hills"
+shape = "open"
+size = 192
+mission = "hold"
+road = false
+city = true
+wells = false
+pass = false
+final = false
+st = "tranquillo"
+orig = "coloni"
+crisis_t = 0
+lost = false
+caught = false
+volunteers = false
+
+[[camp.nodes]]
+id = 9
+u = 0.11729479674249887
+v = 0.7211822483316064
+next = [19, 0, 13]
+col = 1
+enemy = 1
+scrap = 3
+outpost = false
+biome = "forest"
+layout = "city"
+geo = "ridges"
+shape = "valley"
+size = 224
+mission = "camp"
+road = false
+city = true
+wells = false
+pass = false
+final = false
+crisis_t = 0
+lost = false
+caught = false
+volunteers = false
+
+[[camp.nodes]]
+id = 10
+u = 0.2317221097648144
+v = 0.09368389170616864
+next = [22, 14, 8]
+col = 2
+enemy = 2
+scrap = 2
+faction = "culto"
+outpost = false
+biome = "desert"
+layout = "rural"
+geo = "river"
+geo2 = "ridges"
+shape = "basin"
+size = 192
+mission = "sabotage"
+road = true
+city = false
+wells = false
+pass = false
+final = false
+st = "tranquillo"
+orig = "culto"
+crisis_t = 0
+lost = false
+caught = false
+volunteers = false
+
+[[camp.nodes]]
+id = 11
+u = 0.7977016983553767
+v = 0.9383498542569577
+next = [20, 17, 6]
+col = 6
+enemy = 2
+scrap = 2
+faction = "disertori"
+outpost = true
+biome = "ash"
+layout = "rural"
+geo = "river"
+shape = "valley"
+size = 224
+mission = "rescue"
+road = false
+city = false
+wells = false
+pass = true
+final = false
+st = "tranquillo"
+orig = "disertori"
+crisis_t = 0
+lost = false
+caught = false
+volunteers = false
+
+[[camp.nodes]]
+id = 12
+u = 0.6326092494651675
+v = 0.6172917426936328
+next = [3, 6, 2, 17]
+col = 4
+enemy = 2
+scrap = 2
+faction = "disertori"
+outpost = true
+biome = "ash"
+layout = "villages"
+geo = "river"
+shape = "valley"
+size = 224
+mission = "exit"
+road = false
+city = false
+wells = false
+pass = true
+final = false
+st = "tranquillo"
+orig = "disertori"
+crisis_t = 0
+lost = false
+caught = false
+volunteers = false
+
+[[camp.nodes]]
+id = 13
+u = 0.301213214173913
+v = 0.6218259363435208
+next = [8, 5, 19, 9]
+col = 2
+enemy = 1
+scrap = 2
+faction = "coloni"
+outpost = false
+biome = "forest"
+layout = "city"
+geo = "river"
+shape = "open"
+size = 160
+mission = "rescue"
+road = false
+city = true
+wells = false
+pass = false
+final = false
+st = "tranquillo"
+orig = "coloni"
+crisis_t = 0
+lost = false
+caught = false
+volunteers = false
+
+[[camp.nodes]]
+id = 14
+u = 0.10176172088831664
+v = 0.16182871714234354
+next = [10, 0, 8]
+col = 1
+enemy = 2
+scrap = 3
+faction = "culto"
+outpost = false
+biome = "desert"
+layout = "rural"
+geo = "plateau"
+shape = "basin"
+size = 160
+mission = "cache"
+road = true
+city = false
+wells = true
+pass = false
+final = false
+st = "tranquillo"
+orig = "culto"
+crisis_t = 0
+lost = false
+caught = false
+volunteers = false
+
+[[camp.nodes]]
+id = 15
+u = 0.46837893482297666
+v = 0.8865259457565844
+next = [6, 5, 2]
+col = 3
+enemy = 3
+scrap = 3
+outpost = true
+biome = "forest"
+layout = "wild"
+geo = "river"
+geo2 = "plateau"
+shape = "open"
+size = 192
+mission = "hunt"
+road = false
+city = false
+wells = false
+pass = false
+final = false
+crisis_t = 0
+lost = false
+caught = false
+volunteers = false
+
+[[camp.nodes]]
+id = 16
+u = 0.5772044351324439
+v = 0.15290214594453572
+next = [21, 18, 3, 22]
+col = 4
+enemy = 3
+scrap = 3
+faction = "mercanti"
+outpost = false
+biome = "forest"
+layout = "city"
+geo = "ridges"
+shape = "open"
+size = 208
+mission = "cache"
+road = true
+city = true
+wells = false
+pass = false
+final = false
+st = "tranquillo"
+orig = "mercanti"
+crisis_t = 0
+lost = false
+caught = false
+volunteers = false
+
+[[camp.nodes]]
+id = 17
+u = 0.7799716114997864
+v = 0.6630760107189417
+next = [20, 1, 12, 11]
+col = 5
+enemy = 2
+scrap = 2
+outpost = false
+biome = "ash"
+layout = "villages"
+geo = "ridges"
+geo2 = "plateau"
+shape = "open"
+size = 160
+mission = "escort"
+road = false
+city = false
+wells = true
+pass = false
+final = false
+crisis_t = 0
+lost = false
+caught = false
+volunteers = false
+
+[[camp.nodes]]
+id = 18
+u = 0.7201629713177681
+v = 0.08134276665747166
+next = [7, 16, 3]
+col = 5
+enemy = 2
+scrap = 1
+faction = "mercanti"
+outpost = false
+biome = "forest"
+layout = "city"
+geo = "plateau"
+shape = "open"
+size = 160
+mission = "camp"
+road = true
+city = true
+wells = false
+pass = false
+final = false
+st = "tranquillo"
+orig = "mercanti"
+crisis_t = 0
+lost = false
+caught = false
+volunteers = false
+
+[[camp.nodes]]
+id = 19
+u = 0.20301059652119877
+v = 0.8709368120692671
+next = [5, 9, 13]
+col = 1
+enemy = 1
+scrap = 2
+outpost = false
+biome = "forest"
+layout = "wild"
+geo = "ridges"
+shape = "open"
+size = 208
+mission = "camp"
+road = false
+city = false
+wells = false
+pass = false
+final = false
+crisis_t = 0
+lost = false
+caught = false
+volunteers = false
+chain = ["mappa", 0]
+
+[[camp.nodes]]
+id = 20
+u = 0.8832354538142682
+v = 0.7483026236854493
+next = [17, 11, 23, 1]
+col = 6
+enemy = 3
+scrap = 2
+outpost = true
+biome = "ash"
+layout = "rural"
+geo = "ridges"
+shape = "open"
+size = 208
+mission = "camp"
+road = false
+city = false
+wells = false
+pass = false
+final = false
+crisis_t = 0
+lost = false
+caught = false
+volunteers = false
+
+[[camp.nodes]]
+id = 21
+u = 0.5243765059858561
+v = 0.3709430360980332
+next = [2, 16, 4, 3]
+col = 4
+enemy = 2
+scrap = 2
+faction = "ratti"
+outpost = true
+biome = "forest"
+layout = "city"
+geo = "ridges"
+shape = "open"
+size = 208
+mission = "escort"
+road = false
+city = true
+wells = false
+pass = false
+final = false
+st = "tranquillo"
+orig = "ratti"
+crisis_t = 0
+lost = false
+caught = false
+volunteers = false
+
+[[camp.nodes]]
+id = 22
+u = 0.34183147791773083
+v = 0.07675760801881551
+next = [10, 4, 16]
+col = 2
+enemy = 1
+scrap = 3
+faction = "mercanti"
+outpost = true
+biome = "desert"
+layout = "city"
+geo = "ridges"
+shape = "open"
+size = 192
+mission = "sabotage"
+road = true
+city = true
+wells = false
+pass = false
+final = false
+st = "tranquillo"
+orig = "mercanti"
+crisis_t = 0
+lost = false
+caught = false
+volunteers = false
+
+[[camp.nodes]]
+id = 23
+u = 0.97
+v = 0.4962386093568057
+next = [1, 20, 7]
+col = 7
+enemy = 3
+scrap = 2
+outpost = true
+biome = "ash"
+layout = "villages"
+geo = "river"
+shape = "open"
+size = 208
+mission = "defend"
+road = true
+city = false
+wells = false
+pass = false
+final = true
+crisis_t = 0
+lost = false
+caught = false
+volunteers = false
+
+[[camp.seeds]]
+u = 0.7631121480371803
+v = 0.2258066029753536
+b = "forest"
+
+[[camp.seeds]]
+u = 0.793176474282518
+v = 0.7564067312050611
+b = "ash"
+
+[[camp.seeds]]
+u = 0.22198754642158747
+v = 0.972778390860185
+b = "forest"
+
+[[camp.seeds]]
+u = 0.025981776416301727
+v = 0.029268121114000678
+b = "desert"
+
+[[camp.seeds]]
+u = 0.8643023001495749
+v = 0.7517369964625686
+b = "ash"
+
+[camp.rep]
+culto = -40
+
+[camp.fac.coloni]
+str = 4
+alive = true
+lost = 0
+
+[camp.fac.culto]
+str = 2
+alive = true
+lost = 0
+
+[camp.fac.disertori]
+str = 2
+alive = true
+lost = 0
+
+[camp.fac.mercanti]
+str = 2
+alive = true
+lost = 0
+
+[camp.fac.ratti]
+str = 3
+alive = true
+lost = 0
+
+[camp.clocks.coloni]
+stage = 0
+seg = 0
+max = 4
+
+[camp.clocks.culto]
+stage = 0
+seg = 1
+max = 4
+
+[camp.clocks.disertori]
+stage = 0
+seg = 1
+max = 4
+
+[camp.clocks.mercanti]
+stage = 0
+seg = 0
+max = 5
+
+[camp.clocks.ratti]
+stage = 0
+seg = 1
+max = 4
+
+[camp.deeds]
+
+[camp.chains.colonnello]
+step = 0
+done = false
+
+[camp.chains.mappa]
+step = 0
+done = false
+
+[camp.q]
+
+[carry]
+hp = 0.7166666666666667
+scrap = 135
+kills = 0
+camps = 0
+lost = 0
+time = 0.0
+ammo = [6, 4]
+
+[[carry.squads]]
+name = "Squadra"
+named = false
+slots = ["rifle", "scout", "recruit"]
+fallen = []
+
+[[carry.squads.mem]]
+kind = "rifle"
+rank = 1
+xp = 12.0
+hp = 1.0
+name = ""
+
+[[carry.squads.mem]]
+kind = "scout"
+rank = 1
+xp = 12.0
+hp = 1.0
+name = ""
+
+[[carry.squads.mem]]
+kind = "recruit"
+rank = 0
+xp = 0.0
+hp = 1.0
+name = ""
+
+[[carry.squads]]
+name = "Reclute"
+named = false
+slots = ["recruit", "recruit", "recruit", "recruit"]
+fallen = []
+
+[[carry.squads.mem]]
+kind = "recruit"
+rank = 0
+xp = 0.0
+hp = 1.0
+name = ""
+
+[[carry.squads.mem]]
+kind = "recruit"
+rank = 0
+xp = 0.0
+hp = 1.0
+name = ""
+
+[[carry.squads.mem]]
+kind = "recruit"
+rank = 0
+xp = 0.0
+hp = 1.0
+name = ""
+
+[[carry.squads.mem]]
+kind = "recruit"
+rank = 0
+xp = 0.0
+hp = 1.0
+name = ""
+
+[[carry.squads]]
+name = "Carro leggero"
+named = false
+slots = ["ltank"]
+fallen = []
+
+[[carry.squads.mem]]
+kind = "ltank"
+rank = 0
+xp = 0.0
+hp = 1.0
+name = ""
+
+[carry.loadout]
+lv = [0, 0, 0, 0, 1, 0, 0, 0, 0]
+weapon = "c75"
+weapons_owned = ["c75"]
+systems = ["smoke"]
+owned = ["smoke"]
+
+[sum]
+sector = 2
+hull = "apc"
+scrap = 135
+men = 8
+at = "sector"
