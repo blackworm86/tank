@@ -1,0 +1,97 @@
+# Soldati e mezzi
+
+Ripartenza dai fondamentali (vedi `loop.md` e `carro.md`). Qui ci sono solo le decisioni prese con il direttore, una alla volta.
+
+## Decisioni
+
+### 1. Si comandano squadre (2026-12-09)
+
+- Gli ordini si danno a una squadra intera.
+- Ogni uomo della squadra ha il suo mestiere e lo svolge da solo, dentro l'ordine ricevuto.
+
+### 2. Squadre miste (2026-12-09)
+
+- **Il giocatore compone ogni squadra mescolando i mestieri**, e può ridefinirla in qualsiasi momento.
+- **Gli specialisti aggiungono alla squadra comandi e abilità**, quelli del loro mestiere.
+- **Più uomini dello stesso mestiere rafforzano la sua abilità.** Per esempio, quattro fucilieri sono molto più efficaci negli assalti, e una squadra di mitraglieri tiene soppressa un'area con più efficacia.
+- La scelta è tra un insieme di abilità diverse (squadra mista) e un'abilità molto forte (squadra omogenea).
+
+### 3. Le dimensioni (2026-12-09)
+
+- **Al massimo 4 squadre, di al massimo 4 uomini ciascuna**: 16 uomini in campo.
+- Ogni uomo conta e ogni posto nella squadra è una scelta.
+
+### 4. Il mestiere cresce sul campo (2026-12-09)
+
+- Il soldato fa esperienza e sale di grado. A certi gradi il giocatore sceglie la sua specializzazione.
+- Chi viene trovato in una tappa, per esempio liberato da un campo, può avere già un mestiere, ma può comunque specializzarsi di più.
+- Tenere in vita un veterano è un investimento sulla corsa.
+
+### 5. I mestieri: la bozza del direttore (2026-12-09)
+
+Dalla bozza `RUSTLINE_Soldati.xlsx` (foglio UNITA). Il radiofonista è eliminato; il medico non ha evoluzioni.
+
+| Mestiere | Parole chiave | Liv. 1 | Liv. 2 | Liv. 3 |
+|---|---|---|---|---|
+| **Recluta** | spendibile, apprendimento | (liv. 0) +50% esperienza da ogni fonte | — | — |
+| **Fuciliere** | assalto, medio raggio, coesione | comando *Assalta l'edificio*: la squadra entra in un edificio occupato e cerca di eliminare i nemici | equip. *Flashbang* prima dell'irruzione: −50% morale ai nemici nell'edificio | equip. *Granate*: danneggiano i nemici e l'edificio |
+| **Esploratore** | velocità, stealth, connessione | comando *Ricognizione*: va al punto alla massima velocità, al 50% di visibilità, senza ingaggiare; se il punto è un edificio vuoto ci entra e trattiene il fuoco | equip. *Binocolo*: +50% raggio di visione | equip. *Visore termico*: vede i nemici nascosti entro il raggio di visione |
+| **Geniere** | demolire, riparare, preparazione | comando *Satchel charge*: carica da 10 m di raggio, antifanteria e antiedificio come un FRAG | ? | ? |
+| **Medico** | cura, resistenza, morale | ? | ? | ? |
+| **Mitragliere** | soppressione, difesa, corto raggio | — | comando *Sopprimi*: cono tracciato trascinando; precisione −50%, ma i nemici nel cono perdono il 50% di morale | equip. *Munizioni antifanteria*: calo di morale al 75% |
+| **Cecchino** | copertura, lunghissimo raggio, stealth | — | comando *Colpo antimateriale*: rallenta del 50% per 10 s un mezzo non corazzato | equip. *Munizioni .50*: ignora i ripari leggeri e distrugge un voxel di riparo a ogni colpo |
+| **Anticarro** | anticarro, campo minato | — | comando *RPG*: colpo anticarro, più efficace secondo il lato colpito; la squadra cerca la posizione migliore | comando *Mine*: campo minato nascosto di 10 m di raggio, danno anticarro e antifanteria |
+
+**Evoluzione della recluta:** sceglie sempre tra il fuciliere e uno dei tre mestieri base. L'altro mestiere offerto è l'esploratore nel 50% dei casi, il geniere o il medico nel 25% ciascuno.
+
+**Comandi base** (foglio COMANDI):
+- con un clic: *Muovi qui*, *Attacca*, *Entra nell'edificio*, *Entra nel mezzo*;
+- con clic e trascina: ancora da definire.
+
+**Il medico (2026-12-09).** Non ha evoluzioni e cresce nel suo mestiere:
+
+| Liv. 1 | Liv. 2 | Liv. 3 |
+|---|---|---|
+| passivo *Cura*: quando la squadra non è sotto il fuoco, cura lentamente i feriti | comando *Stimolanti*: per qualche secondo la squadra ignora la soppressione (il cono non si allarga, nessuno si inchioda); finito l'effetto, il morale cala un po' | passivo *Sangue freddo*: la squadra recupera il morale più in fretta e lo perde più lentamente |
+
+Il medico è il controaltare del mitragliere: uno inchioda, l'altro rimette in piedi. Le proposte scartate, cioè *Posto di medicazione*, *Soccorso* e *Ripiegamento ordinato*, restano idee per altri mestieri o per i potenziamenti del carro.
+
+**Il geniere (2026-12-09).** Segue la struttura degli altri mestieri: un comando speciale, poi equipaggiamenti.
+
+| Liv. 1 | Liv. 2 | Liv. 3 |
+|---|---|---|
+| comando *Satchel charge*: carica da 10 m, antifanteria e antiedificio, come un FRAG | equip. *Cassetta attrezzi*: se la squadra è accanto al carro fermo, gli ripara la vita; ha un tempo di ricarica | equip. *Cariche cave*: la satchel fa anche danno anticarro e apre varchi più grandi nei muri |
+
+**Radio (2026-12-09).**
+- Una squadra con un esploratore ha copertura radio completa: i suoi uomini non hanno bisogno di essere in portata del carro.
+- L'esploratore non fa da ripetitore per le altre squadre.
+- La copertura si allarga potenziando la radio del carro, oppure con mezzi dedicati, per esempio la jeep e il semicingolato.
+
+**Squadre omogenee: ogni uomo conta (2026-12-09).** Il comando di un mestiere lo eseguono tutti gli uomini di quel mestiere nella squadra, e l'effetto si somma da solo. Nel *Sopprimi*, 4 mitraglieri sono 4 armi nel cono; con l'*RPG*, ogni anticarro spara il suo razzo. Non ci sono regole aggiuntive.
+
+**Albero dei mestieri (2026-12-09).** Arrivato al livello 2, un soldato può restare nel suo mestiere e prenderne il livello 2, oppure passare al mestiere avanzato:
+
+- fuciliere → mitragliere;
+- esploratore → cecchino;
+- geniere → anticarro.
+
+Il medico non ha evoluzioni.
+
+### 6. I mezzi alleati (2026-12-09)
+
+- **Un mezzo lo guida la squadra che ci sale**: da solo non si muove.
+- La squadra porta i suoi mestieri, il mezzo la mobilità e le sue armi. Per esempio, un semicingolato con una squadra di mitraglieri è una base di fuoco mobile.
+- Si comanda la squadra, e il mezzo la segue. Il limite resta di 4 squadre.
+- **Le armi dei mezzi alleati hanno munizioni infinite**, cannoni compresi. Il loro costo è trovarli, oppure comprarli a caro prezzo.
+
+| Mezzo | Come si trova | Ruolo | Arma | Radio | Corazza |
+|---|---|---|---|---|---|
+| **Jeep** | relitto, villaggio | esplorazione rapida | mitragliatrice leggera | allarga la copertura | nessuna |
+| **Semicingolato** | relitto, campo nemico | trasporto protetto | mitragliatrice pesante | allarga molto la copertura | leggera |
+| **Tecnica** | catturata ai predoni | fuoco mobile | mitragliatrice o cannone senza rinculo | — | nessuna |
+| **Camion** | relitto, insediamento | logistica: porta Colpi e rottami | — | — | nessuna |
+| **Carro di supporto** | relitto da riparare, catturato | appoggio alla fanteria, contro fanteria ed edifici | cannone corto | — | media |
+| **Cacciacarri** | catturato, accordo con una fazione | caccia ai corazzati | cannone lungo ad alta penetrazione, brandeggio limitato | — | forte di fronte, debole ai lati |
+
+## Da decidere
+- Cosa fa il clic con trascinamento (foglio COMANDI).

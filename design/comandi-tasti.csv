@@ -1,0 +1,42 @@
+﻿Gruppo;Comando;Guida;Pausa;Tasto;Note
+Carro;Avanti;sì;—;;
+Carro;Indietro;sì;—;;
+Carro;Ruota lo scafo a sinistra;sì;—;;
+Carro;Ruota lo scafo a destra;sì;—;;
+Carro;Mira (la torretta segue con ritardo);sì;—;;di solito il movimento del mouse
+Carro;Spara l'arma principale;sì;—;;
+Carro;Coassiale (finché premuto);sì;—;;mai automatica
+Carro;Colpo AP;sì;—;;
+Carro;Colpo HEAT;sì;—;;
+Carro;Colpo FRAG;sì;—;;
+Carro;Colpo INC;sì;—;;
+Carro;Prossimo Colpo (a ciclo);sì;—;;facoltativo, se si vuole anche il ciclo
+Carro;Abilità dello scafo (Sbarco / Mordi e fuggi / Fortezza);sì;—;;
+Carro;Potenziamento speciale, slot 1;sì;—;;
+Carro;Potenziamento speciale, slot 2;sì;—;;
+Carro;Potenziamento speciale, slot 3;sì;—;;
+Carro;Potenziamento speciale, slot 4 (solo APC);sì;—;;
+Pausa tattica;Entra / esci dalla pausa tattica;sì;sì;;
+Squadre;Seleziona la squadra 1;sì;sì;;
+Squadre;Seleziona la squadra 2;sì;sì;;
+Squadre;Seleziona la squadra 3;sì;sì;;
+Squadre;Seleziona la squadra 4;sì;sì;;
+Squadre;Aggiungi una squadra alla selezione;sì;sì;;modificatore + squadra
+Squadre;Seleziona una squadra o un mezzo col puntatore;—;sì;;di solito un clic
+Squadre;Ordine secondo il bersaglio: muovi / attacca / entra nell'edificio / entra nel mezzo;—;sì;;di solito un clic
+Squadre;Ordine con direzione: muovi e guarda / cono di Sopprimi / settore di guardia;—;sì;;clic e trascina (foglio COMANDI)
+Squadre;Accoda un ordine dopo il precedente;—;sì;;modificatore + ordine
+Squadre;Comando speciale 1 della squadra selezionata;—;sì;;nell'ordine della scheda: Assalta, Ricognizione, Satchel, Stimolanti, Sopprimi, Colpo antimateriale, RPG, Mine
+Squadre;Comando speciale 2 della squadra selezionata;—;sì;;
+Squadre;Comando speciale 3 della squadra selezionata;—;sì;;
+Squadre;Comando speciale 4 della squadra selezionata;—;sì;;
+Squadre;Annulla l'ordine in corso della squadra (fermati);—;sì;;
+Visuale;Sposta la visuale;sì;sì;;
+Visuale;Ruota la visuale;sì;sì;;
+Visuale;Zoom;sì;sì;;
+Visuale;Centra la visuale sul carro;sì;sì;;
+Visuale;Centra la visuale sulla squadra selezionata;sì;sì;;
+Schermate;Mappa della tappa;sì;sì;;
+Schermate;Schermata del carro (fuori dal combattimento);sì;sì;;
+Schermate;Cambia arma principale dal magazzino (fuori dal combattimento);sì;sì;;
+Schermate;"Annulla / chiudi; se non c'è niente da annullare, menu";sì;sì;;
