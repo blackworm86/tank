@@ -1,0 +1,237 @@
+<title>Rustline · Stato dei lavori</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a situation board. The phase strip of the port on top, then one column of collapsible work streams grouped by area. */
+:root {
+  --bg: #f1efe8; --panel: #fbfaf6; --line: #d9d5c7; --fg: #23251f; --muted: #6b6d60; --accent: #5d6b2f;
+  --ok: #3f7a3a; --ok-bg: #e2eedb; --run: #a5670d; --run-bg: #f8ead2; --wait: #4d6782; --wait-bg: #dde6ef;
+  --todo: #7a7a6e; --todo-bg: #e9e7df; --bad: #a8362b; --bad-bg: #f5dedb;
+  --f-display: "Barlow Condensed", "Arial Narrow", "Segoe UI", sans-serif;
+  --f-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #171814; --panel: #20211c; --line: #34362d; --fg: #e8e6dc; --muted: #9c9d8f; --accent: #a9bb63;
+  --ok: #8cc47f; --ok-bg: #22331f; --run: #e3a64a; --run-bg: #3a2a12; --wait: #8fb0d2; --wait-bg: #1f2a36;
+  --todo: #a3a395; --todo-bg: #2a2b25; --bad: #ec8a7e; --bad-bg: #3b1f1b; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #171814; --panel: #20211c; --line: #34362d; --fg: #e8e6dc; --muted: #9c9d8f; --accent: #a9bb63;
+  --ok: #8cc47f; --ok-bg: #22331f; --run: #e3a64a; --run-bg: #3a2a12; --wait: #8fb0d2; --wait-bg: #1f2a36;
+  --todo: #a3a395; --todo-bg: #2a2b25; --bad: #ec8a7e; --bad-bg: #3b1f1b; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font-family: var(--f-body); font-size: 15px; line-height: 1.5; }
+.wrap { max-width: 980px; margin: 0 auto; padding-block: 28px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 28px; }
+h1, h2, h3 { font-family: var(--f-display); font-weight: 600; letter-spacing: .01em; text-wrap: balance; margin: 0; }
+h1 { font-size: 2.3rem; line-height: 1.05; }
+h2 { font-size: 1.35rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.mono { font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+.eyebrow { font-family: var(--f-mono); font-size: .75rem; text-transform: uppercase; letter-spacing: .08em; color: var(--accent); }
+header { display: grid; gap: 10px; }
+.headline { max-width: 68ch; margin: 0; }
+.stamp { font-size: .8rem; color: var(--muted); }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.kpis:empty { display: none; }
+.kpi { background: var(--panel); padding: 12px 14px; display: grid; gap: 2px; min-width: 0; }
+.kpi b { font-family: var(--f-display); font-size: 1.6rem; font-weight: 600; line-height: 1.1; }
+.kpi span { font-size: .78rem; color: var(--muted); }
+.strip { display: grid; gap: 10px; }
+.track { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 4px; }
+.seg { min-width: 0; border-radius: 3px; padding: 6px 8px 7px; display: grid; gap: 1px; border: 1px solid transparent; cursor: pointer; text-align: left; font: inherit; color: inherit; }
+.seg:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.seg .c { font-family: var(--f-mono); font-size: .72rem; font-weight: 500; }
+.seg .n { font-size: .78rem; line-height: 1.2; }
+.s-fatto { background: var(--ok-bg); color: var(--ok); }
+.s-incorso { background: var(--run-bg); color: var(--run); border-color: var(--run); }
+.s-inattesa { background: var(--wait-bg); color: var(--wait); }
+.s-dafare { background: var(--todo-bg); color: var(--todo); }
+.s-bloccato { background: var(--bad-bg); color: var(--bad); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .78rem; color: var(--muted); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.chip { font: 500 .82rem var(--f-body); padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; }
+.chip[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.spacer { flex: 1; }
+.filters { display: grid; gap: 8px; }
+.flab { font: 600 .72rem var(--f-mono); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); min-width: 44px; }
+.shown { font-size: .82rem; color: var(--muted); }
+.ghost { font: 500 .82rem var(--f-body); background: none; border: 0; color: var(--accent); cursor: pointer; padding: 5px 4px; }
+main { display: grid; gap: 26px; }
+.area { display: grid; gap: 10px; }
+.area-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.area-head .count { font-size: .8rem; color: var(--muted); }
+.list { display: grid; gap: 6px; }
+details.st { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; min-width: 0; }
+details.st[open] { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+summary { list-style: none; cursor: pointer; padding: 11px 14px; display: grid; grid-template-columns: auto 1fr auto; gap: 4px 12px; align-items: center; }
+summary::-webkit-details-marker { display: none; }
+.pill { font: 600 .7rem var(--f-mono); text-transform: uppercase; letter-spacing: .05em; padding: 3px 8px; border-radius: 3px; white-space: nowrap; }
+.title { font-weight: 600; min-width: 0; }
+.title .code { font-family: var(--f-mono); font-weight: 500; color: var(--muted); margin-right: 6px; }
+.meter { display: flex; align-items: center; gap: 8px; font-size: .78rem; color: var(--muted); }
+.meter .m { width: 70px; height: 5px; background: var(--todo-bg); border-radius: 3px; overflow: hidden; }
+.meter .m i { display: block; height: 100%; background: var(--accent); }
+.sum { grid-column: 2 / -1; font-size: .88rem; color: var(--muted); min-width: 0; }
+.chev { width: 8px; height: 8px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); transition: transform .15s; margin-left: 4px; }
+details[open] .chev { transform: rotate(45deg); }
+.body { padding: 12px 14px 14px; display: grid; gap: 12px; border-top: 1px dashed var(--line); min-width: 0; }
+.body h3 { font-size: .95rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-bottom: 6px; }
+.items { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.items li { display: grid; grid-template-columns: 18px 1fr; gap: 8px; font-size: .9rem; min-width: 0; }
+.items li .dot { width: 12px; height: 12px; border-radius: 50%; margin-top: 4px; border: 2px solid currentColor; box-sizing: border-box; }
+.items li.d-fatto .dot { background: currentColor; color: var(--ok); }
+.items li.d-incorso .dot { color: var(--run); background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+.items li.d-dafare .dot, .items li.d-inattesa .dot { color: var(--todo); }
+.items li.d-bloccato .dot { color: var(--bad); background: currentColor; }
+.items .note { color: var(--muted); font-size: .84rem; display: block; }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; font-size: .86rem; margin: 0; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.next { background: var(--bg); border-radius: 4px; padding: 8px 10px; font-size: .88rem; }
+.next b { font-family: var(--f-mono); font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); margin-right: 6px; }
+.empty { padding: 28px; border: 1px dashed var(--line); border-radius: 6px; color: var(--muted); text-align: center; }
+@media (max-width: 560px) {
+  h1 { font-size: 1.9rem; }
+  summary { grid-template-columns: auto 1fr; }
+  .meter { grid-column: 1 / -1; }
+  .sum { grid-column: 1 / -1; }
+  .kv { grid-template-columns: 1fr; }
+  .kv dd { margin-bottom: 4px; }
+}
+@media (prefers-reduced-motion: reduce) { .chev { transition: none; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Rustline Commander · porting a Rust + Bevy e lavori in corso</span>
+    <h1>Stato dei lavori</h1>
+    <p class="headline" id="headline">Il tabellone si sta caricando.</p>
+    <span class="stamp mono" id="stamp"></span>
+  </header>
+
+  <section class="kpis" id="kpis" aria-label="Numeri principali"></section>
+
+  <section class="strip" aria-labelledby="strip-h">
+    <h2 id="strip-h">Le fasi del porting</h2>
+    <div class="track" id="track"></div>
+    <div class="legend">
+      <span><i class="s-fatto"></i>fatto</span><span><i class="s-incorso"></i>in corso</span>
+      <span><i class="s-inattesa"></i>in attesa</span><span><i class="s-dafare"></i>da fare</span><span><i class="s-bloccato"></i>bloccato</span>
+    </div>
+  </section>
+
+  <div class="filters" role="toolbar" aria-label="Filtri">
+    <div class="bar"><span class="flab">Area</span><div id="chips" class="bar"></div></div>
+    <div class="bar"><span class="flab">Stato</span><div id="schips" class="bar"></div></div>
+    <div class="bar"><span id="shown" class="shown"></span><button class="ghost" id="reset" type="button" hidden>Mostra tutto</button>
+    <span class="spacer"></span>
+    <button class="ghost" id="openAll" type="button">Apri tutto</button>
+    <button class="ghost" id="closeAll" type="button">Chiudi tutto</button></div>
+  </div>
+
+  <main id="areas"><div class="empty">Il tabellone si sta caricando. Le voci arrivano dal registro dei lavori, aggiornato a ogni iterazione.</div></main>
+</div>
+
+<script>
+(() => {
+  const STATUS = { fatto: 'fatto', incorso: 'in corso', inattesa: 'in attesa', dafare: 'da fare', bloccato: 'bloccato' };
+  const key = s => String(s || 'dafare').replace(/\s+/g, '').toLowerCase();
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const store = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+                  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+  let streams = [], meta = null, filter = 'tutte', sfilter = 'tutti', open = new Set(store.get('sb.open', []));
+
+  function when(t) {
+    if (!t) return '';
+    const d = new Date(t); if (isNaN(d)) return String(t);
+    return d.toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  }
+  function renderMeta() {
+    if (!meta) return;
+    document.getElementById('headline').textContent = meta.headline || '';
+    document.getElementById('stamp').textContent = meta.updated ? 'Aggiornato ' + when(meta.updated) + (meta.by ? ' · ' + meta.by : '') : '';
+    document.getElementById('kpis').innerHTML = arr(meta.kpis).map(x => `<div class="kpi"><b class="mono">${esc(x.v)}</b><span>${esc(x.k)}</span></div>`).join('');
+  }
+  function renderTrack() {
+    const t = document.getElementById('track');
+    const phases = streams.filter(s => s.strip).sort((a, b) => (a.order || 0) - (b.order || 0));
+    t.innerHTML = phases.map(s => `<button type="button" class="seg s-${key(s.status)}" data-id="${esc(s.id)}" title="${esc(s.title)}: ${esc(STATUS[key(s.status)] || s.status)}"><span class="c">${esc(s.code || '')}</span><span class="n">${esc(s.short || s.title)}</span></button>`).join('');
+    t.querySelectorAll('.seg').forEach(b => b.addEventListener('click', () => {
+      filter = 'tutte'; sfilter = 'tutti'; open.add(b.dataset.id); saveOpen(); renderAll();
+      const el = document.getElementById('st-' + b.dataset.id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }));
+  }
+  function areasOf() {
+    const order = (meta && meta.areas) || [];
+    const seen = [...new Set(streams.map(s => s.area))];
+    return [...order.filter(a => seen.includes(a)), ...seen.filter(a => !order.includes(a))];
+  }
+  function renderChips() {
+    const c = document.getElementById('chips');
+    const all = ['tutte', ...areasOf()];
+    if (!all.includes(filter)) filter = 'tutte';
+    c.innerHTML = all.map(a => `<button type="button" class="chip" aria-pressed="${a === filter}" data-a="${esc(a)}">${esc(a === 'tutte' ? 'Tutte' : a)}</button>`).join('');
+    c.querySelectorAll('.chip').forEach(b => b.addEventListener('click', () => { filter = b.dataset.a; renderAll(); }));
+    const sc = document.getElementById('schips'), SF = [['tutti', 'Tutti'], ['aperti', 'Aperti'], ['fatti', 'Fatti']];
+    sc.innerHTML = SF.map(([k, l]) => `<button type="button" class="chip" aria-pressed="${k === sfilter}" data-s="${k}">${l}</button>`).join('');
+    sc.querySelectorAll('.chip').forEach(b => b.addEventListener('click', () => { sfilter = b.dataset.s; renderAll(); }));
+  }
+  const itemHtml = it => `<li class="d-${key(it.s)}"><span class="dot" aria-label="${esc(STATUS[key(it.s)] || it.s)}"></span><span>${esc(it.t)}${it.note ? `<span class="note">${esc(it.note)}</span>` : ''}</span></li>`;
+  const arr = v => Array.isArray(v) ? v : (v == null || v === '') ? [] : [v]; // a field written as text instead of a list must not stop the page
+  function streamHtml(s) {
+    try { return streamCard(s); }
+    catch (e) { return `<div class="empty">La voce ${esc(s.id)} ha dati che la pagina non sa leggere (${esc(e.message)}).</div>`; }
+  }
+  function streamCard(s) {
+    const k = key(s.status), items = arr(s.items).filter(i => i && typeof i === 'object');
+    const done = items.filter(i => key(i.s) === 'fatto').length;
+    const pct = s.progress != null ? s.progress : items.length ? Math.round(done / items.length * 100) : (k === 'fatto' ? 100 : 0);
+    const facts = [['Chi', s.owner], ['Commit', s.commit], ['Prove', arr(s.evidence).join(', ')], ['Fonte', s.source], ['Aggiornato', when(s.updated)]].filter(r => r[1]);
+    return `<details class="st" id="st-${esc(s.id)}" data-id="${esc(s.id)}"${open.has(s.id) ? ' open' : ''}>
+      <summary>
+        <span class="pill s-${k}">${esc(STATUS[k] || s.status)}</span>
+        <span class="title">${s.code ? `<span class="code">${esc(s.code)}</span>` : ''}${esc(s.title)}</span>
+        <span class="meter"><span class="m"><i style="width:${Math.max(0, Math.min(100, +pct || 0))}%"></i></span><span class="mono">${+pct || 0}%</span><span class="chev" aria-hidden="true"></span></span>
+        ${s.summary ? `<span class="sum">${esc(s.summary)}</span>` : ''}
+      </summary>
+      <div class="body">
+        ${items.length ? `<div><h3>Voci · ${done} di ${items.length} fatte</h3><ul class="items">${items.map(itemHtml).join('')}</ul></div>` : ''}
+        ${s.next ? `<div class="next"><b>Prossimo</b>${esc(s.next)}</div>` : ''}
+        ${facts.length ? `<dl class="kv">${facts.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl>` : ''}
+      </div>
+    </details>`;
+  }
+  function renderAreas() {
+    const m = document.getElementById('areas');
+    if (!streams.length) { m.innerHTML = '<div class="empty">Ancora nessuna voce nel tabellone. Le scrive Claude alla fine di ogni iterazione.</div>'; return; }
+    const isOpenWork = s => ['incorso', 'inattesa', 'bloccato', 'dafare'].includes(key(s.status));
+    const pass = s => (filter === 'tutte' || s.area === filter) && (sfilter === 'tutti' || (sfilter === 'aperti') === isOpenWork(s));
+    const shownN = streams.filter(pass).length, sh = document.getElementById('shown'), rs = document.getElementById('reset');
+    sh.textContent = shownN === streams.length ? `${streams.length} lavori, tutti mostrati` : `Mostrati ${shownN} di ${streams.length} lavori: ${streams.length - shownN} nascosti dai filtri`;
+    rs.hidden = shownN === streams.length;
+    const areas = areasOf().filter(a => filter === 'tutte' || a === filter);
+    m.innerHTML = areas.map(a => {
+      const list = streams.filter(s => s.area === a && pass(s)).sort((x, y) => (x.order || 0) - (y.order || 0));
+      if (!list.length) return '';
+      const n = c => list.filter(s => key(s.status) === c).length;
+      return `<section class="area"><div class="area-head"><h2>${esc(a)}</h2><span class="count mono">${n('fatto')} fatti · ${n('incorso')} in corso · ${n('dafare') + n('inattesa')} da fare${n('bloccato') ? ' · ' + n('bloccato') + ' bloccati' : ''}</span></div><div class="list">${list.map(streamHtml).join('')}</div></section>`;
+    }).join('') || '<div class="empty">Nessun lavoro in questo filtro. <button class="ghost" type="button" onclick="document.getElementById(&quot;reset&quot;).click()">Mostra tutto</button></div>';
+    m.querySelectorAll('details.st').forEach(d => d.addEventListener('toggle', () => { if (d.open) open.add(d.dataset.id); else open.delete(d.dataset.id); saveOpen(); }));
+  }
+  function saveOpen() { store.set('sb.open', [...open]); }
+  function renderAll() { for (const f of [renderMeta, renderTrack, renderChips, renderAreas]) { try { f(); } catch (e) { console.error(f.name, e); } } } // one broken part must not blank the others
+  document.getElementById('reset').addEventListener('click', () => { filter = 'tutte'; sfilter = 'tutti'; renderAll(); });
+  try { localStorage.removeItem('sb.filter'); } catch (e) {} // the old filter, kept between visits, hid streams for good
+  document.getElementById('openAll').addEventListener('click', () => { document.querySelectorAll('details.st').forEach(d => { d.open = true; open.add(d.dataset.id); }); saveOpen(); });
+  document.getElementById('closeAll').addEventListener('click', () => { document.querySelectorAll('details.st').forEach(d => { d.open = false; }); open.clear(); saveOpen(); });
+
+  const fail = setTimeout(() => { if (!streams.length) document.getElementById('areas').innerHTML = '<div class="empty">Il tabellone non risponde. Ricarica la pagina tra poco.</div>'; }, 10000);
+  (async () => {
+    const db = window.claude && window.claude.use ? await window.claude.use('db') : null;
+    if (!db) { clearTimeout(fail); document.getElementById('areas').innerHTML = '<div class="empty">Accedi a claude.ai per vedere il tabellone: le voci stanno nel suo archivio condiviso.</div>'; return; }
+    db.doc('board/meta').onSnapshot(s => { meta = s.exists ? s.data() : null; renderAll(); }, () => {});
+    db.collection('streams').onSnapshot(q => { clearTimeout(fail); streams = q.docs.map(d => Object.assign({ id: d.id }, d.data())); renderAll(); },
+      () => { clearTimeout(fail); document.getElementById('areas').innerHTML = '<div class="empty">Non riesco a leggere il tabellone. Ricarica la pagina.</div>'; });
+  })();
+})();
+</script>
