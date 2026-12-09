@@ -1,0 +1,103 @@
+# Il carro
+
+Ripartenza dai fondamentali (vedi `loop.md`). Qui ci sono solo le decisioni prese con il direttore, una alla volta.
+
+## Decisioni
+
+### 1. Lo scafo è fisso per tutta la corsa (2026-12-09)
+
+- Lo scafo si sceglie all'inizio della corsa e resta lo stesso fino al ricongiungimento, come la nave in FTL.
+- Armi e moduli si trovano e si cambiano, dentro i limiti dello scafo.
+
+### 2. Ogni scafo è un ruolo di gioco (2026-12-09)
+
+- Ogni scafo cambia il *modo* di giocare la corsa, non solo i numeri.
+- Ogni scafo ha un'abilità propria, che gli altri non hanno.
+
+### 3. Gli scafi (2026-12-09)
+
+L'obiettivo è arrivare a **8 scafi**, ciascuno con un twist legato alle meccaniche del gioco; alcuni magari legati alle fazioni. Per partire bastano questi tre:
+
+| Scafo | Ruolo | Forza | Debolezza |
+|---|---|---|---|
+| **APC** | comandante di fanteria | molti posti, nuota, spara spesso | arma leggera, corazza media |
+| **Leggero** | cacciatore | veloce, gira in fretta | fragile, pochi posti |
+| **Pesante** | sfondatore | corazza e cannone pesanti | lento, quasi senza posti, guada a fatica |
+
+Idee per i successivi: un hovercraft, un mech bipede.
+
+### 4. Come si monta (2026-12-09)
+
+Resta la struttura attuale:
+
+- **Uno slot per l'arma principale.**
+- **Slot per i potenziamenti speciali**, in numero diverso per scafo: APC 4, leggero 3, pesante 2.
+- **Caratteristiche del carro migliorabili a livelli, da 0 a 3**: torretta, cingoli, corazza, radio, eccetera.
+- **La mitragliatrice coassiale non spara mai in automatico**, a nessun livello e con nessun potenziamento.
+
+- **Migliorare una caratteristica costa solo rottami, senza contropartite.**
+  - Il costo però cambia da una caratteristica all'altra: oggi è 50/100/150 per tutte, che sia la radio o la corazza.
+  - La scelta difficile è dove spendere, come in FTL tra scudi, motori e il resto.
+  - I costi si fissano con i numeri.
+
+### 5. I Colpi (2026-12-09)
+
+Quattro tipi. Nessuno va bene per tutto: per ogni bersaglio c'è il colpo giusto.
+
+| Colpo | Contro | Effetto |
+|---|---|---|
+| **AP** (perforante) | corazzati | perfora le piastre, poco effetto sulla fanteria |
+| **HEAT** (carica cava) | veicoli leggeri e medi | perfora bene a ogni distanza, esplosione contenuta |
+| **FRAG** (frammentazione) | fanteria | schegge ad ampio raggio, demolisce gli edifici |
+| **INC** (incendiario) | ripari e aree | attraversa i muri leggeri, incendia l'interno o il terreno |
+
+### 6. Le abilità degli scafi (2026-12-09)
+
+**Le abilità degli scafi sono passive**: non hanno un tasto (direttore, 2026-12-10).
+
+| Scafo | Abilità | Effetto |
+|---|---|---|
+| **APC** | Sbarco | le squadre salgono e scendono all'istante; chi è a bordo spara dai portelli |
+| **Leggero** | Mordi e fuggi | spara in movimento senza perdere precisione |
+| **Pesante** | Fortezza | da fermo prende meno danni e la torretta gira più veloce |
+
+La versione attiva di "Mordi e fuggi" (qualche secondo di tiro preciso in corsa, poi uno scatto) è stata resa passiva.
+
+### 7. Un unico modello di danno, semplice (2026-12-09)
+
+Vale per tutti i veicoli, nostri e nemici.
+
+- **Corazza**: ogni veicolo ha quattro valori, fronte, fianco, retro e sopra. L'inclinazione è già compresa nel valore.
+- **Penetrazione**: ogni Colpo ne ha un valore. Il lato colpito si decide dall'angolo d'impatto.
+- **Esito del colpo**:
+
+| Confronto | Esito |
+|---|---|
+| penetrazione ≥ corazza del lato | **perfora**: danno pieno, con la possibilità di colpire un modulo (cingoli, torretta, radio, equipaggio, incendio) |
+| penetrazione < corazza del lato | **non perfora**: danno minimo, con suono e scintilla ben visibili |
+| angolo molto radente | **rimbalzo** |
+
+- **Reticolo**: colora il bersaglio per il colpo caricato, verde se perfora, giallo se è al limite, rosso se non perfora. La minaccia in arrivo sul nostro carro usa gli stessi colori.
+
+### 8. Danni ai moduli e riparazioni (2026-12-09)
+
+- **I moduli non si riparano a mano.** Gli effetti su cingoli, torretta, capocarro e gli altri moduli sono momentanei: dopo un tempo di ricarica si riparano da soli.
+- Devono mettere in difficoltà durante lo scontro, non bloccare il giocatore. Un cingolo rotto rallenta o fa girare male per qualche secondo; non lascia il carro fermo in mezzo alla mappa.
+- **Si ripara solo la vita del carro**, e costa cara.
+
+- **La vita del carro si ripara tra una tappa e l'altra, pagando rottami.**
+- Durante la tappa la possono riparare l'abilità del geniere, che ha un tempo di ricarica, oppure eventi e fazioni.
+
+### 9. Le armi principali trovate (2026-12-09)
+
+- **Si collezionano, ma con un limite.** Ogni scafo ha un numero limitato di magazzini per le armi principali.
+- Si possono cambiare in qualunque momento, purché non si sia in combattimento.
+
+- **I Colpi sono comuni a tutti i cannoni**, dal 25 al 105. Il calibro cambia danno e penetrazione.
+- Le armi speciali hanno un limite proprio: il laser si scalda, il railgun si carica, il lanciarazzi usa i suoi razzi.
+
+## Da decidere (più avanti)
+
+- L'elenco delle armi principali e il twist di ciascuna.
+- L'elenco dei potenziamenti speciali.
+- Il numero di magazzini per scafo.
