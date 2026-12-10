@@ -7,6 +7,8 @@
 //! - The workshop free (`UiState::sandbox`), the Colpi never run out, the sector never ends.
 //! - F5 enemies still / acting, F6 a new range, F7 the tank put back at its start whole, F8 the next hull (the tank
 //!   put back with it), F9 the tank that cannot be hurt.
+//! - F4 the squads' panel: a new squad by the tank, a man more or less, each man's trade changed with a click, a
+//!   squad sent away, the formation.
 
 use bevy::prelude::*;
 
@@ -15,7 +17,7 @@ use super::{
     combat::Battle,
     gunnery::{Gun, Sight},
     hull::{HULL_IDS, HullPick},
-    infantry::{Infantry, Side},
+    infantry::{Infantry, Side, Soldier},
     mission::{Mission, Outcome},
     tank::Tank,
 };
@@ -34,6 +36,8 @@ pub struct Sandbox {
     pub active: bool,
     /// The tank cannot be hurt (F9).
     pub god: bool,
+    /// The squads' panel is open (F4).
+    pub panel: bool,
     /// The range is to be put down (at the start, and after F6).
     pub range: bool,
     /// The values file before any hull was applied: a hull is applied on a copy of it (F8).
@@ -47,7 +51,7 @@ pub struct Sandbox {
 impl Sandbox {
     /// A sandbox on the values file `base` (before `--hull` is applied), its enemies still.
     pub fn new(base: GameConfig) -> Self {
-        Self { active: false, god: false, range: true, base, refill: 0, told: false }
+        Self { active: false, god: false, panel: true, range: true, base, refill: 0, told: false }
     }
 }
 
@@ -116,7 +120,7 @@ fn put_range(
     b.raiders_still = !sb.active;
     if !sb.told {
         sb.told = true;
-        b.say("Prova", "F5 nemici fermi/attivi · F6 nuovo poligono · F7 carro di nuovo · F8 scafo · F9 invulnerabile · K officina gratis");
+        b.say("Prova", "F4 squadre · F5 nemici fermi/attivi · F6 nuovo poligono · F7 carro di nuovo · F8 scafo · F9 invulnerabile · K officina gratis");
     }
     println!("rustline prova: poligono a 30, 60 e 120 m ({} squadre, {} mezzi)", RANGE_BANDS.len(), RANGE_HULLS.len());
 }
@@ -172,6 +176,9 @@ fn keys(
 ) {
     if !ui.sandbox {
         ui.sandbox = true;
+    }
+    if keys.just_pressed(KeyCode::F4) {
+        sb.panel = !sb.panel;
     }
     if keys.just_pressed(KeyCode::F5) {
         sb.active = !sb.active;
@@ -232,12 +239,247 @@ fn tell(battle: &mut Option<ResMut<Battle>>, text: &str) {
     println!("rustline prova: {text}");
 }
 
+/// The trades a man of ours can be given in the sandbox, in the order a click cycles them, with their names.
+pub const TRADES: [(&str, &str); 8] = [
+    ("rifle", "Fuciliere"),
+    ("mg", "Mitragliere"),
+    ("scout", "Esploratore"),
+    ("sniper", "Cecchino"),
+    ("medic", "Medico"),
+    ("eng", "Geniere"),
+    ("at", "Anticarro"),
+    ("recruit", "Recluta"),
+];
+
+/// The most squads of ours, and men a squad (design/soldati.md: up to 4 squads of 4).
+pub const MAX_SQUADS: usize = 4;
+/// See [`MAX_SQUADS`].
+pub const MAX_MEN: usize = 4;
+
+/// The trade after `id` in [`TRADES`] (the first after the last, or after one not in the list).
+///
+/// ```
+/// use rustline::systems::sandbox::next_trade;
+/// assert_eq!(next_trade("rifle"), "mg");
+/// assert_eq!(next_trade("recruit"), "rifle");
+/// assert_eq!(next_trade("r_rifle"), "rifle");
+/// ```
+pub fn next_trade(id: &str) -> &'static str {
+    TRADES.iter().position(|(t, _)| *t == id).map_or(TRADES[0].0, |i| TRADES[(i + 1) % TRADES.len()].0)
+}
+
+/// What a click on the squads' panel asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SquadEdit {
+    /// A new squad of four riflemen by the tank.
+    NewSquad,
+    /// Squad `s` sent away (emptied: the other systems keep their indices into the squads).
+    Remove(usize),
+    /// A man more in squad `s`.
+    AddMan(usize),
+    /// The last man of squad `s` sent away.
+    DropMan(usize),
+    /// Man `m` of squad `s` to the next trade.
+    Trade(usize, usize),
+}
+
+/// Does `e` to our squads (the sandbox's panel): `at` and `heading` are the tank's, for a new squad behind it.
+pub fn edit_squads(inf: &mut Infantry, cfg: &GameConfig, map: &VoxelMap, e: SquadEdit, at: Vec2, heading: f32) -> Result<String, String> {
+    let role_of = |id: &str| cfg.role.iter().position(|r| r.id == id).ok_or_else(|| format!("nessun ruolo {id}"));
+    match e {
+        SquadEdit::NewSquad => {
+            if inf.ours().len() >= MAX_SQUADS {
+                return Err(format!("Al massimo {MAX_SQUADS} squadre."));
+            }
+            let behind = at - Vec2::new(heading.sin(), heading.cos()) * 7.0;
+            let s = inf.spawn_band(map, &cfg.infantry, &cfg.role, &cfg.pathing, behind, TRADES[0].0, MAX_MEN, cfg.infantry.hp, Side::Player)?;
+            Ok(format!("Squadra {} pronta dietro al carro.", inf.squads[s].num))
+        }
+        SquadEdit::Remove(s) => {
+            let q = inf.squads.get_mut(s).ok_or("nessuna squadra")?;
+            q.soldiers.clear();
+            (q.picked, q.follows) = (false, false);
+            if inf.selected == Some(s) {
+                inf.selected = None;
+            }
+            Ok("Squadra congedata.".into())
+        }
+        SquadEdit::AddMan(s) => {
+            let q = inf.squads.get_mut(s).ok_or("nessuna squadra")?;
+            if q.soldiers.len() >= MAX_MEN {
+                return Err(format!("Al massimo {MAX_MEN} uomini per squadra."));
+            }
+            let lead = q.soldiers.first().ok_or("squadra vuota")?;
+            let (pos, y, h) = (lead.pos + Vec2::new(1.2, -1.2) * q.soldiers.len() as f32, lead.y, lead.heading);
+            let man = Soldier::new(role_of(TRADES[0].0)?, pos, y, h, cfg.infantry.hp);
+            q.soldiers.push(man);
+            Ok("Un uomo in più.".into())
+        }
+        SquadEdit::DropMan(s) => {
+            let n = inf.squads.get(s).map_or(0, |q| q.soldiers.len());
+            if n <= 1 {
+                return edit_squads(inf, cfg, map, SquadEdit::Remove(s), at, heading);
+            }
+            inf.squads[s].soldiers.pop();
+            Ok("Un uomo in meno.".into())
+        }
+        SquadEdit::Trade(s, m) => {
+            let man = inf.squads.get_mut(s).and_then(|q| q.soldiers.get_mut(m)).ok_or("nessun uomo")?;
+            let now = cfg.role.get(man.role).map_or("", |r| r.id.as_str());
+            let to = next_trade(now);
+            let share = (man.hp / man.max_hp.max(1.0)).clamp(0.0, 1.0);
+            man.role = role_of(to)?;
+            man.job = super::jobs::JobState::default();
+            man.max_hp = cfg.infantry.hp;
+            man.hp = (man.max_hp * share).max(1.0);
+            Ok(format!("Ora è {}.", TRADES.iter().find(|(t, _)| *t == to).map_or(to, |t| t.1)))
+        }
+    }
+}
+
+/// The squads' panel (F4), on the right under the minimap: a row a squad, a button a man (a click: his next trade), a man more or less,
+/// the squad sent away; a new squad; the formation.
+#[allow(clippy::too_many_arguments)]
+fn draw_squad_panel(
+    mut paint: ResMut<crate::presentation::paint::Paint>,
+    sb: Res<Sandbox>,
+    screen: Res<crate::presentation::interface::Screen>,
+    cfg: Res<GameConfig>,
+    map: Option<Res<VoxelMap>>,
+    inf: Option<ResMut<Infantry>>,
+    tanks: Query<&Tank>,
+    form: Option<ResMut<super::formation::TankFormation>>,
+    mut battle: Option<ResMut<Battle>>,
+) {
+    use crate::presentation::paint::{Align, ButtonOpts, hc};
+    if !sb.panel || *screen != crate::presentation::interface::Screen::Play {
+        return;
+    }
+    let (Some(map), Some(mut inf), Ok(t)) = (map, inf, tanks.single()) else { return };
+    let p = &mut *paint;
+    let ours = inf.ours();
+    let (x, y, w) = (750.0, 262.0, 520.0);
+    let h = 76.0 + ours.len() as f32 * 34.0 + 40.0;
+    p.panel(x, y, w, h);
+    p.solid(x, y, w, h);
+    p.text("Squadre di prova  (F4 chiude)", x + 12.0, y + 18.0, 15.0, hc::GOLD, Align::Left);
+    let mut edit = None;
+    if let Some(mut f) = form {
+        let label = format!("Formazione: {}", f.form.names().0);
+        if p.button(x + w - 200.0, y + 6.0, 190.0, 26.0, &label, ButtonOpts::size(13.0)) {
+            f.cycle();
+            f.changed = true;
+        }
+    }
+    p.text("Un clic su un uomo: il mestiere dopo.", x + 12.0, y + 46.0, 12.0, hc::DIM, Align::Left);
+    for (row, &s) in ours.iter().enumerate() {
+        let ry = y + 64.0 + row as f32 * 34.0;
+        let q = &inf.squads[s];
+        p.text(format!("Squadra {}", q.num), x + 12.0, ry + 14.0, 13.0, hc::TEXT, Align::Left);
+        for (m, man) in q.soldiers.iter().enumerate() {
+            let id = cfg.role.get(man.role).map_or("", |r| r.id.as_str());
+            let name = TRADES.iter().find(|(t, _)| *t == id).map_or(id, |t| t.1);
+            if p.button(x + 96.0 + m as f32 * 88.0, ry, 84.0, 28.0, name, ButtonOpts::size(11.0).off(!man.alive())) {
+                edit = Some(SquadEdit::Trade(s, m));
+            }
+        }
+        let bx = x + 96.0 + MAX_MEN as f32 * 88.0;
+        if p.button(bx, ry, 22.0, 28.0, "+", ButtonOpts::size(14.0).off(q.soldiers.len() >= MAX_MEN)) {
+            edit = Some(SquadEdit::AddMan(s));
+        }
+        if p.button(bx + 24.0, ry, 22.0, 28.0, "-", ButtonOpts::size(14.0)) {
+            edit = Some(SquadEdit::DropMan(s));
+        }
+    }
+    let by = y + h - 36.0;
+    if p.button(x + 12.0, by, 200.0, 28.0, "+ Nuova squadra", ButtonOpts::size(13.0).off(ours.len() >= MAX_SQUADS)) {
+        edit = Some(SquadEdit::NewSquad);
+    }
+    if let Some(&last) = ours.last()
+        && p.button(x + 220.0, by, 200.0, 28.0, "Congeda l'ultima", ButtonOpts::size(13.0))
+    {
+        edit = Some(SquadEdit::Remove(last));
+    }
+    if let Some(e) = edit {
+        let said = edit_squads(&mut inf, &cfg, &map, e, t.pos, t.heading).unwrap_or_else(|e| e);
+        tell(&mut battle, &said);
+    }
+}
+
+/// The sandbox's proof (`RUSTLINE_SANDBOX_SHOT=<folder>`, the evidence of production/qa/evidence): the range still
+/// with the squads' panel open and a second squad added (`panel.png`); then F5, the enemies acting for 4 s
+/// (`attivi.png`); then F8, the next hull put back at the start (`scafo.png`); then the game shuts.
+#[allow(clippy::too_many_arguments)]
+fn sandbox_shot(
+    mut commands: Commands,
+    real: Res<Time<Real>>,
+    mut keys: ResMut<ButtonInput<KeyCode>>,
+    cfg: Res<GameConfig>,
+    map: Option<Res<VoxelMap>>,
+    inf: Option<ResMut<Infantry>>,
+    tanks: Query<&Tank>,
+    mut st: Local<(u8, f32)>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+    let Some(dir) = std::env::var_os("RUSTLINE_SANDBOX_SHOT").map(std::path::PathBuf::from) else { return };
+    let now = real.elapsed_secs();
+    let mut shot = |name: &str| {
+        let _ = std::fs::create_dir_all(&dir);
+        commands.spawn(Screenshot::primary_window()).observe(save_to_disk(dir.join(name)));
+        println!("rustline prova: {}", dir.join(name).display());
+    };
+    match st.0 {
+        0 if now > 8.0 => {
+            if let (Some(map), Some(mut inf), Ok(t)) = (map, inf, tanks.single()) {
+                let _ = edit_squads(&mut inf, &cfg, &map, SquadEdit::NewSquad, t.pos, t.heading);
+                let s = inf.ours().last().copied().unwrap_or(0);
+                let _ = edit_squads(&mut inf, &cfg, &map, SquadEdit::Trade(s, 1), t.pos, t.heading);
+            }
+            *st = (1, now);
+        }
+        1 if now - st.1 > 2.0 => {
+            shot("panel.png");
+            keys.press(KeyCode::F5);
+            *st = (2, now);
+        }
+        2 => {
+            keys.release(KeyCode::F5);
+            if now - st.1 > 4.0 {
+                shot("attivi.png");
+                keys.press(KeyCode::F8);
+                *st = (3, now);
+            }
+        }
+        3 => {
+            keys.release(KeyCode::F8);
+            if now - st.1 > 4.0 {
+                shot("scafo.png");
+                *st = (4, now);
+            }
+        }
+        4 if now - st.1 > 2.0 => {
+            exit.write(AppExit::Success);
+            *st = (5, now);
+        }
+        _ => {}
+    }
+}
+
 /// The sandbox's systems; they run only when [`Sandbox`] is present.
 pub struct SandboxPlugin;
 
 impl Plugin for SandboxPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, (keys, put_range).chain().run_if(resource_exists::<Sandbox>))
+        app.add_systems(
+            Update,
+            draw_squad_panel
+                .run_if(resource_exists::<Sandbox>)
+                .run_if(resource_exists::<crate::presentation::paint::Paint>)
+                .after(crate::presentation::interface::draw_pause)
+                .before(crate::presentation::paint::flush_paint),
+        )
+        .add_systems(Update, (sandbox_shot, keys, put_range).chain().run_if(resource_exists::<Sandbox>))
             .add_systems(FixedUpdate, hold.after(super::PlaySet::Combat).run_if(resource_exists::<Sandbox>));
     }
 }

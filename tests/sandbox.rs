@@ -141,3 +141,35 @@ fn still_raiders_hold_their_fire_and_acting_ones_fire_at_the_tank() {
     assert_eq!(raider_shots(true), 0, "still: not a shot");
     assert!(raider_shots(false) > 0, "acting: he fires at the tank 15 m off");
 }
+
+#[test]
+fn the_panel_adds_squads_up_to_four_changes_trades_and_sends_men_and_squads_away() {
+    use rustline::systems::sandbox::{MAX_SQUADS, SquadEdit, edit_squads};
+    // Arrange: the test map, our first squad by the tank
+    let (cfg, _) = shipped();
+    let map = generate_map(&cfg, 1955).expect("the test map generates");
+    let at = Vec2::from(cfg.tank.spawn_at) * map.side_m();
+    let mut inf = Infantry::spawn(&map, &cfg.infantry, &cfg.role, &cfg.pathing, at, 0.0).expect("our first squad");
+    let ed = |inf: &mut Infantry, e| edit_squads(inf, &cfg, &map, e, at, 0.0);
+    // Act, assert: new squads up to the limit, then a refusal
+    while inf.ours().len() < MAX_SQUADS {
+        ed(&mut inf, SquadEdit::NewSquad).expect("a new squad");
+    }
+    assert!(ed(&mut inf, SquadEdit::NewSquad).is_err(), "never a fifth");
+    let s = *inf.ours().last().unwrap();
+    assert_eq!(inf.squads[s].soldiers.len(), 4);
+    // a click on a man: rifleman -> machine gunner, whole
+    let role = |inf: &Infantry| cfg.role[inf.squads[s].soldiers[0].role].id.clone();
+    assert_eq!(role(&inf), "rifle");
+    ed(&mut inf, SquadEdit::Trade(s, 0)).unwrap();
+    assert_eq!(role(&inf), "mg");
+    // a man less, a man more, never past four
+    ed(&mut inf, SquadEdit::DropMan(s)).unwrap();
+    assert_eq!(inf.squads[s].soldiers.len(), 3);
+    ed(&mut inf, SquadEdit::AddMan(s)).unwrap();
+    assert!(ed(&mut inf, SquadEdit::AddMan(s)).is_err());
+    // the squad sent away: emptied in its place, no longer ours
+    let n = inf.squads.len();
+    ed(&mut inf, SquadEdit::Remove(s)).unwrap();
+    assert_eq!((inf.squads.len(), inf.ours().len()), (n, MAX_SQUADS - 1));
+}
