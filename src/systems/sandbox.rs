@@ -416,9 +416,10 @@ fn sandbox_shot(
     real: Res<Time<Real>>,
     mut keys: ResMut<ButtonInput<KeyCode>>,
     cfg: Res<GameConfig>,
-    map: Option<Res<VoxelMap>>,
+    mut map: Option<ResMut<VoxelMap>>,
     inf: Option<ResMut<Infantry>>,
     tanks: Query<&Tank>,
+    cams: Query<&GlobalTransform, With<Camera3d>>,
     mut st: Local<(u8, f32)>,
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -432,7 +433,7 @@ fn sandbox_shot(
     };
     match st.0 {
         0 if now > 8.0 => {
-            if let (Some(map), Some(mut inf), Ok(t)) = (map, inf, tanks.single()) {
+            if let (Some(map), Some(mut inf), Ok(t)) = (map.as_deref(), inf, tanks.single()) {
                 let _ = edit_squads(&mut inf, &cfg, &map, SquadEdit::NewSquad, t.pos, t.heading);
                 let s = inf.ours().last().copied().unwrap_or(0);
                 let _ = edit_squads(&mut inf, &cfg, &map, SquadEdit::Trade(s, 1), t.pos, t.heading);
@@ -464,15 +465,63 @@ fn sandbox_shot(
             keys.release(KeyCode::KeyK);
             if now - st.1 > 2.0 {
                 shot("officina.png");
+                keys.press(KeyCode::KeyK);
                 *st = (5, now);
             }
         }
-        5 if now - st.1 > 2.0 => {
+        // The charge model (production/piano-armi.md C2): a brick wall 12 m before the tank, and the gun's AP, HEAT
+        // and FRAG bursting on its face, left to right.
+        5 => {
+            keys.release(KeyCode::KeyK);
+            if now - st.1 > 1.0
+                && let (Some(map), Ok(t), Some(cam)) = (map.as_deref_mut(), tanks.single(), cams.iter().next())
+            {
+                let f = cam.forward().as_vec3();
+                colpi_wall(map, &cfg, t.pos, Vec2::new(f.x, f.z).normalize_or(Vec2::Y));
+                *st = (6, now);
+            }
+        }
+        6 if now - st.1 > 2.0 => {
+            shot("colpi.png");
+            *st = (7, now);
+        }
+        7 if now - st.1 > 2.0 => {
             exit.write(AppExit::Success);
-            *st = (6, now);
+            *st = (8, now);
         }
         _ => {}
     }
+}
+
+/// The evidence of the charge model: beside the tank (across the camera's look `fwd` on the ground), a slab of brick
+/// 9 m by 3 m and 1 m thick on the ground and, nearer the camera, bare ground; the gun's AP, HEAT and FRAG burst on
+/// each from above, left to right, 3 m apart.
+fn colpi_wall(map: &mut VoxelMap, cfg: &GameConfig, pos: Vec2, fwd: Vec2) {
+    let Some(brick) = map.materials.id_of("BRICK") else { return };
+    let vm = map.voxel_m;
+    let side = Vec2::new(fwd.y, -fwd.x);
+    let mid = pos + side * 9.0;
+    let y0 = map.height_at(mid.x, mid.y);
+    let n = |m: f32| (m / vm).round() as i32;
+    for a in -n(4.5)..n(4.5) {
+        for d in -n(1.5)..n(1.5) {
+            let p = mid + side * (a as f32 * vm) + fwd * (d as f32 * vm);
+            for y in n(y0 - 1.0)..n(y0 + 1.0) {
+                let _ = map.world.set((p.x / vm) as i32, y, (p.y / vm) as i32, brick, 0);
+            }
+        }
+    }
+    let mut gone = Vec::new();
+    for (row, top) in [(0.0, y0 + 1.0), (-5.0, -1.0)] {
+        for (i, id) in ["ap", "heat", "frag"].iter().enumerate() {
+            let Some(def) = cfg.shell.iter().find(|s| s.id == *id) else { continue };
+            let at = mid + side * ((i as f32 - 1.0) * 3.0) + fwd * row;
+            let y = if top < 0.0 { map.height_at(at.x, at.y) } else { top };
+            super::gunnery::explode(map, &cfg.damage, &cfg.gun, def, Vec3::new(at.x, y, at.y), Vec3::NEG_Y, 12.0, &mut gone);
+            println!("rustline prova: {} del {} mm, carica {:.2} kg", def.short, cfg.gun.calibre_mm, def.kg(cfg.gun.calibre_mm, cfg.damage.charge_shell_k));
+        }
+    }
+    map.world.commit(0);
 }
 
 /// The sandbox's systems; they run only when [`Sandbox`] is present.

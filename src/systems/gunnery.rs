@@ -3,8 +3,10 @@
 //! what its blast does to the voxels. The rules of js/systems/tank.js (`updateTank`, `lineOfFire`, `fireCannon`,
 //! `launch`) and js/systems/combat.js (the shells' flight) @2d9cd4d; the numbers are `[gun]` of config/game.toml.
 //!
-//! The blast uses the voxel damage of the spike's S3 ([`crate::world::damage`]): an HE round digs a sphere of the
-//! gun's blast times the round's `ground_k`; an AP round tunnels with the gun's penetration, which falls with range.
+//! The blast uses the voxel damage of the spike's S3 ([`crate::world::damage`]) and the charge model
+//! (production/piano-armi.md C2): a round bursts with its charge, kg (the gun's shell by its calibre, times the
+//! Colpo's `fill`), which removes each voxel by its material's integrity; an AP round tunnels with the gun's
+//! penetration, which falls with range, and bursts with its small charge where it stops.
 //! Rounds hurt no unit yet: units come with the infantry and the enemies (P4, P5).
 
 use bevy::prelude::*;
@@ -15,7 +17,7 @@ use crate::{
     content::shells::{ShellDef, rack},
     world::{
         VoxelMap,
-        damage::{ApRound, BlastOut, DamageCfg, ap_tunnel, he_sphere, strength},
+        damage::{ApRound, BlastOut, DamageCfg, ap_tunnel, charge_sphere, hole_r_m, strength},
         noise::LandRng,
     },
 };
@@ -30,6 +32,8 @@ pub struct GunCfg {
     pub damage: f32,
     pub blast_m: f32,
     pub pen_mm: f32,
+    /// Calibre, mm: the shell's weight and so its Colpi's charges (production/piano-armi.md C2).
+    pub calibre_mm: f32,
     /// AP penetration falls with range: times max(`ap_falloff_min`, 1 - range / `ap_falloff_m`).
     pub ap_falloff_m: f32,
     pub ap_falloff_min: f32,
@@ -550,27 +554,28 @@ pub fn explode(
     gone: &mut Vec<(IVec3, u8)>,
 ) -> BlastOut {
     let vm = map.voxel_m;
-    let k = strength(dmg_cfg, gun.damage * def.bld_k);
-    let rad = gun.blast_m * def.ground_k / vm;
+    let kg = def.kg(gun.calibre_mm, dmg_cfg.charge_shell_k);
     let c = at / vm;
     if def.pierce {
-        let pen = gun.pen_mm * (1.0 - range / gun.ap_falloff_m).max(gun.ap_falloff_min);
+        let pen = def.pen(gun.pen_mm, range, gun.ap_falloff_min);
         let u = dir.normalize_or_zero();
-        // From a voxel before the hit, so the voxel it entered is the first it crosses.
-        let round = ApRound { pen_mm: pen, rad, k };
+        // From a voxel before the hit, so the voxel it entered is the first it crosses; its rim the hole its charge
+        // would dig in the ground, its strength the gun's damage.
+        let rad = hole_r_m(dmg_cfg, kg, dmg_cfg.charge_ground_hp) / vm;
+        let round = ApRound { pen_mm: pen, rad, k: strength(dmg_cfg, gun.damage * def.damage_k), kg };
         ap_tunnel(&mut map.world, &map.props, dmg_cfg, c - u, u, round, vm, gone).hit
     } else {
-        blast_crater(map, dmg_cfg, at, gun.blast_m * def.ground_k, gun.damage * def.bld_k, gone)
+        blast_crater(map, dmg_cfg, at, kg, gone)
     }
 }
 
-/// The crater of a blast at `at` (metres): `ground_r_m` metres round on the ground, dug with the strength of `damage`,
-/// as an HE round digs its own; the voxels it removes are added to `gone`. A round's ([`explode`]) and a mine's or a
-/// bomb's on the road (js/systems/intel.js: `explode` with its `groundR`).
-pub fn blast_crater(map: &mut VoxelMap, dmg_cfg: &DamageCfg, at: Vec3, ground_r_m: f32, damage: f32, gone: &mut Vec<(IVec3, u8)>) -> BlastOut {
+/// The blast of `kg` of explosive at `at` (metres): each voxel goes by its material's integrity
+/// ([`charge_sphere`], production/piano-armi.md C2); the voxels it removes are added to `gone`. A round's
+/// ([`explode`]), a mine's or a bomb's, the Horde's and the heavy weapons' (theirs from the crater they dig in the
+/// ground, [`crate::world::damage::kg_for_ground_r`], until their steps give them a charge of their own).
+pub fn blast_crater(map: &mut VoxelMap, dmg_cfg: &DamageCfg, at: Vec3, kg: f32, gone: &mut Vec<(IVec3, u8)>) -> BlastOut {
     let vm = map.voxel_m;
-    let k = strength(dmg_cfg, damage);
-    he_sphere(&mut map.world, &map.props, dmg_cfg, at / vm, ground_r_m / vm * dmg_cfg.struct_he_r, k, gone)
+    charge_sphere(&mut map.world, &map.props, dmg_cfg, at / vm, kg, vm, gone)
 }
 
 #[cfg(test)]
@@ -775,9 +780,9 @@ mod tests {
     #[test]
     fn he_digs_a_crater_and_ap_a_deep_narrow_hole() {
         let (cfg, mut m, _) = setup();
-        // the JS's HE (round.he: ground and walls 1), out of the rack since the four Colpi (piano-armi.md C)
+        // the HE (round.he: fill 0.15), out of the rack since the four Colpi (piano-armi.md C)
         let ap = cfg.shell.iter().find(|s| s.pierce).unwrap();
-        let he = &ShellDef { ground_k: 1.0, bld_k: 1.0, pierce: false, dtype: "he".into(), ..ap.clone() };
+        let he = &ShellDef { fill: 0.15, frag: 0.0, pierce: false, dtype: "he".into(), ..ap.clone() };
         let at = Vec3::new(20.0, 4.0, 20.0);
         let down = Vec3::new(0.0, -1.0, 0.5);
         let a = explode(&mut m, &cfg.damage, &cfg.gun, he, at, down, 20.0, &mut Vec::new());
@@ -790,21 +795,21 @@ mod tests {
     }
 
     #[test]
-    fn a_mine_digs_its_crater_as_an_he_round_of_its_radius_and_strength_does() {
+    fn a_mine_digs_its_crater_as_a_round_of_its_charge_does() {
         // Arrange: two copies of the flat map, the blast 0.3 m over the ground as a mine's (js intel.js).
         let (cfg, mut round, _) = setup();
         let (_, mut mine, _) = setup();
         let he = cfg.shell.iter().find(|s| !s.pierce).unwrap();
         let at = Vec3::new(20.0, 4.3, 20.0);
-        let (r, dmg) = (cfg.gun.blast_m * he.ground_k, cfg.gun.damage * he.bld_k);
+        let kg = he.kg(cfg.gun.calibre_mm, cfg.damage.charge_shell_k);
         let (mut by_round, mut by_mine) = (Vec::new(), Vec::new());
         // Act
         explode(&mut round, &cfg.damage, &cfg.gun, he, at, Vec3::NEG_Y, 20.0, &mut by_round);
-        let out = blast_crater(&mut mine, &cfg.damage, at, r, dmg, &mut by_mine);
+        let out = blast_crater(&mut mine, &cfg.damage, at, kg, &mut by_mine);
         // Assert: the same voxels go, and none beyond the crater's reach.
         assert!(out.gone > 0, "a crater");
-        assert_eq!(by_round, by_mine, "a round's crater and a mine's of its radius and strength are one");
-        let reach = r * cfg.damage.struct_he_r + cfg.world.voxel_m * 2.0;
+        assert_eq!(by_round, by_mine, "a round's crater and a mine's of its charge are one");
+        let reach = hole_r_m(&cfg.damage, kg, cfg.damage.charge_hp_floor) + cfg.world.voxel_m * 2.0;
         let far = by_mine.iter().map(|(v, _)| (v.as_vec3() + 0.5) * cfg.world.voxel_m).map(|p| p.distance(at)).fold(0.0, f32::max);
         assert!(far <= reach, "the farthest voxel gone {far:.2} m, the reach {reach:.2} m");
     }

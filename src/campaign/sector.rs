@@ -2192,7 +2192,7 @@ pub fn auto_bunker(
             let corner = [(-1.6, -1.6), (1.6, -1.6), (1.6, 1.6), (-1.6, 1.6)][(st.2 % 4) as usize];
             let at = mid + Vec3::new(corner.0, 0.0, corner.1);
             let mut gone = Vec::new();
-            crate::systems::gunnery::blast_crater(&mut map, &cfg.damage, at, 3.0, 400.0, &mut gone);
+            crate::systems::gunnery::blast_crater(&mut map, &cfg.damage, at, crate::world::damage::kg_for_ground_r(&cfg.damage, 3.0), &mut gone);
             map.world.commit(cfg.world.skip_boxes_per_commit);
         }
         if c.how.is_some() && st.3 == 0 {

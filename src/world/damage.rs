@@ -27,8 +27,22 @@ pub struct DamageCfg {
     /// Strength of a hit: `struct_dmg x damage^struct_dmg_exp`.
     pub struct_dmg: f32,
     pub struct_dmg_exp: f32,
-    /// HE: the blast's radius is the round's radius times this.
-    pub struct_he_r: f32,
+    /// The charge model (production/piano-armi.md step C2): a voxel `d` metres from `W` kg of explosive takes
+    /// `charge_a x W / d^3` (never nearer than `charge_core_m`); it goes when that reaches its integrity. The hole in
+    /// a material of integrity `hp` is so `cbrt(charge_a x W / hp)` metres round.
+    pub charge_a: f32,
+    /// See `charge_a`.
+    pub charge_core_m: f32,
+    /// The weakest integrity a blast still scratches: it reaches no farther than its hole in this.
+    pub charge_hp_floor: f32,
+    /// The ground's integrity (dirt): the weapons with no charge of their own yet dig the crater of today in it.
+    pub charge_ground_hp: f32,
+    /// A gun's shell weighs `charge_shell_k x (calibre / 100 mm)^3` kg.
+    pub charge_shell_k: f32,
+    /// A charge's reach on men: `charge_men_k x cbrt(W) x (1 + frag)` metres.
+    pub charge_men_k: f32,
+    /// Its blast wave's penetration on a vehicle near it: `charge_pen_k x cbrt(W)` mm.
+    pub charge_pen_k: f32,
     /// Rough edge: each voxel's share is multiplied by `edge_min + hash x edge_span`.
     pub edge_min: f32,
     pub edge_span: f32,
@@ -39,10 +53,6 @@ pub struct DamageCfg {
     pub struct_ap_hole: f32,
     pub ap_rim_min: f32,
     pub ap_rim_k: f32,
-    /// AP: the burst where it stops: radius the round's radius x `struct_he_r`, never under `ap_burst_min_m`;
-    /// `ap_burst_k` of the strength.
-    pub ap_burst_min_m: f32,
-    pub ap_burst_k: f32,
     /// AP: steps of half a voxel before it gives up.
     pub ap_steps: u32,
 }
@@ -165,6 +175,63 @@ pub fn he_sphere(world: &mut VoxelWorld, p: &DamageProps, cfg: &DamageCfg, c: Ve
     out
 }
 
+/// The radius, metres, of the hole `kg` of explosive blows in a material of integrity `hp` (piano-armi.md C2).
+///
+/// ```
+/// use rustline::world::damage::hole_r_m;
+/// let cfg = rustline::config::GameConfig::load("config/game.toml".as_ref()).unwrap();
+/// let (dirt, brick) = (hole_r_m(&cfg.damage, 2.6, 6.0), hole_r_m(&cfg.damage, 2.6, 40.0));
+/// assert!((dirt - 2.2).abs() < 0.05 && brick < dirt, "the 105's FRAG: {dirt} m in dirt, {brick} m in brick");
+/// ```
+pub fn hole_r_m(cfg: &DamageCfg, kg: f32, hp: f32) -> f32 {
+    (cfg.charge_a * kg.max(0.0) / hp.max(1e-3)).cbrt()
+}
+
+/// The charge that digs a crater `r_m` metres round in the ground: what the weapons with no charge of their own yet
+/// (the Horde's, the heavy ones, the mines) burst with.
+pub fn kg_for_ground_r(cfg: &DamageCfg, r_m: f32) -> f32 {
+    r_m.max(0.0).powi(3) * cfg.charge_ground_hp / cfg.charge_a
+}
+
+/// The reach, metres, of `kg` of explosive on men, `frag` its fragments (0 none, 1 twice the reach).
+pub fn men_reach_m(cfg: &DamageCfg, kg: f32, frag: f32) -> f32 {
+    cfg.charge_men_k * kg.max(0.0).cbrt() * (1.0 + frag)
+}
+
+/// The penetration, mm, of the blast wave of `kg` on a vehicle near it.
+pub fn shock_pen_mm(cfg: &DamageCfg, kg: f32) -> f32 {
+    cfg.charge_pen_k * kg.max(0.0).cbrt()
+}
+
+/// The blast of `kg` of explosive at `c` (voxels; `vm` the voxel side, metres): each voxel `d` metres away takes
+/// `charge_a x kg / d^3` with a rough edge, so it goes where that passes its material's integrity and is only hurt
+/// farther out. The voxels removed are added to `gone`.
+#[allow(clippy::too_many_arguments)]
+pub fn charge_sphere(world: &mut VoxelWorld, p: &DamageProps, cfg: &DamageCfg, c: Vec3, kg: f32, vm: f32, gone: &mut Vec<(IVec3, u8)>) -> BlastOut {
+    let mut out = BlastOut::default();
+    if kg <= 0.0 {
+        return out;
+    }
+    let rad = hole_r_m(cfg, kg, cfg.charge_hp_floor) / vm;
+    let lo = (c - Vec3::splat(rad)).floor().as_ivec3();
+    let hi = (c + Vec3::splat(rad)).floor().as_ivec3();
+    let a = cfg.charge_a * kg;
+    for z in lo.z..=hi.z {
+        for y in lo.y..=hi.y {
+            for x in lo.x..=hi.x {
+                let d = (Vec3::new(x as f32 + 0.5, y as f32 + 0.5, z as f32 + 0.5) - c).length();
+                if d >= rad {
+                    continue;
+                }
+                let dm = (d * vm).max(cfg.charge_core_m);
+                let f = cfg.edge_min + hash01(x, y, z) * cfg.edge_span;
+                out += hurt(world, p, IVec3::new(x, y, z), a / (dm * dm * dm) * f, gone);
+            }
+        }
+    }
+    out
+}
+
 /// What an AP round did.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ApOut {
@@ -189,6 +256,8 @@ pub struct ApRound {
     pub rad: f32,
     /// Strength ([`strength`]).
     pub k: f32,
+    /// Its charge, kg: the burst where it stops ([`charge_sphere`]).
+    pub kg: f32,
 }
 
 /// An AP round from `start` along `dir` (voxels); `voxel_m` is the voxel side in metres. The voxels removed are added
@@ -250,8 +319,7 @@ pub fn ap_tunnel(
         out.hit += hurt(world, p, v, a, gone);
         out.hit += he_sphere(world, p, cfg, v.as_vec3() + Vec3::splat(0.5), rim, a * cfg.ap_rim_k, gone);
     }
-    let burst = (round.rad * cfg.struct_he_r).max(cfg.ap_burst_min_m / voxel_m);
-    out.hit += he_sphere(world, p, cfg, pos, burst, round.k * cfg.ap_burst_k, gone);
+    out.hit += charge_sphere(world, p, cfg, pos, round.kg, voxel_m, gone);
     out
 }
 
@@ -329,29 +397,29 @@ mod tests {
         (3.0 * n as f32 / (4.0 * std::f32::consts::PI)).cbrt()
     }
 
-    /// The 366.7-damage (the JS 110 x10/3), 2.1 m cannon shell bursting inside material `name`: the equivalent radius removed (voxels).
+    /// The 105 mm's FRAG (2.6 kg, piano-armi.md C2) bursting inside material `name`: the equivalent radius removed (voxels).
     fn crater(name: &str) -> (f32, BlastOut) {
         let s = setup();
         let mut w = block(s.mats.id_of(name).unwrap());
-        let rad = 2.1 * s.dc.struct_he_r / s.vm;
         let mut gone = Vec::new();
-        let out = he_sphere(&mut w, &s.p, &s.dc, Vec3::splat(32.0), rad, strength(&s.dc, 366.7), &mut gone);
+        let out = charge_sphere(&mut w, &s.p, &s.dc, Vec3::splat(32.0), 2.6, s.vm, &mut gone);
         assert_eq!(gone.len(), out.gone, "every voxel removed is listed");
         (equivalent_radius(out.gone), out)
     }
 
     #[test]
-    fn dirt_takes_a_crater_of_8_4_voxels() {
-        // DESIGN.md section 9 of the spike: the JS's crater of 2.1 m kept at 25 cm.
+    fn dirt_takes_the_105_frags_crater_of_2_2_metres() {
+        // piano-armi.md C2: cbrt(24.6 x 2.6 / 6) = 2.2 m, 8.8 voxels of 25 cm.
         let (r, out) = crater("DIRT");
-        assert!((r - 8.4).abs() <= 1.0, "dirt radius {r}");
+        assert!((r - 8.8).abs() <= 1.0, "dirt radius {r}");
         assert!(out.touched >= out.gone);
     }
 
     #[test]
     fn rock_takes_a_smaller_crater() {
+        // cbrt(24.6 x 2.6 / 63) = 1.0 m, 4 voxels
         let (r, _) = crater("ROCK");
-        assert!((r - 4.6).abs() <= 1.0, "rock radius {r}");
+        assert!((r - 4.0).abs() <= 1.0, "rock radius {r}");
     }
 
     #[test]
@@ -372,7 +440,7 @@ mod tests {
                 }
             }
         }
-        let round = ApRound { pen_mm: 110.0, rad: 2.1 / s.vm, k: strength(&s.dc, 110.0) };
+        let round = ApRound { pen_mm: 110.0, rad: 2.1 / s.vm, k: strength(&s.dc, 110.0), kg: 0.06 };
         let o = ap_tunnel(&mut w, &s.p, &s.dc, Vec3::new(10.25, 30.5, 30.5), Vec3::X, round, s.vm, &mut Vec::new());
         let arm = s.p.armor_mm(rock);
         assert!((o.depth - 110.0 / arm).abs() < 1e-3, "depth {} voxels", o.depth);

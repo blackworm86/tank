@@ -2,8 +2,9 @@
 # Units are in the field names: _m metres, _s seconds, _deg degrees, _mm millimetres, _mps metres a second, _k a multiplier.
 # The command tank's rounds, the Colpi every cannon fires (design/carro.md decision 5); [content] shells picks them.
 # Their multipliers on the gun's numbers: the COLPI sheet of design/armi-principali.xlsx (production/piano-armi.md
-# step C): damage_k its damage, pen_k its penetration, blast_k its blast's reach, inf_k its damage on men, pen_drop_k
-# the share of penetration it loses every 100 m. What they dig: rules/damage.toml shell_<id>_ground, _bld.
+# step C): damage_k its damage, pen_k its penetration, inf_k its damage on men, pen_drop_k the share of penetration it
+# loses every 100 m. The charge model (step C2): fill the share of the gun's shell that is explosive (its charge, kg,
+# digs the holes, by the material's integrity, and reaches men and vehicles), frag its fragments (reach on men x 1 + frag).
 
 [round.he]
 pierce = false
@@ -11,7 +12,8 @@ rack_share = 0.5
 damage_type = "he"
 damage_k = 1
 pen_k = 1
-blast_k = 1
+fill = 0.15
+frag = 0
 inf_k = 1.1
 pen_drop_k = 0
 cost = 5
@@ -24,7 +26,8 @@ rack_share = 0.3
 damage_type = "ap"
 damage_k = 1
 pen_k = 1
-blast_k = 0.3
+fill = 0.01
+frag = 0
 inf_k = 0.5
 pen_drop_k = 0.1
 cost = 7
@@ -37,7 +40,8 @@ rack_share = 0.3
 damage_type = "heat"
 damage_k = 0.8
 pen_k = 0.9
-blast_k = 0.5
+fill = 0.04
+frag = 0
 inf_k = 0.7
 pen_drop_k = 0
 cost = 7
@@ -50,7 +54,8 @@ rack_share = 0.2
 damage_type = "frag"
 damage_k = 1
 pen_k = 0.25
-blast_k = 2
+fill = 0.15
+frag = 1
 inf_k = 1.5
 pen_drop_k = 0
 cost = 7
@@ -63,7 +68,8 @@ rack_share = 0.2
 damage_type = "fire"
 damage_k = 0.5
 pen_k = 0.2
-blast_k = 1
+fill = 0.05
+frag = 0
 inf_k = 1
 pen_drop_k = 0
 cost = 7

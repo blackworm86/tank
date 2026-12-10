@@ -136,6 +136,9 @@ pub struct Burst {
     /// The gun's round (a Colpo, production/piano-armi.md step C): its damage type and penetration on the body it
     /// struck; its damage and blast are `dmg` and `blast`. `None` for the others.
     pub shot: Option<(DType, f32)>,
+    /// A Colpo's blast wave: its penetration, mm, on a vehicle near it (production/piano-armi.md C2); `None`: the
+    /// splash's `pen_he`.
+    pub shock: Option<f32>,
     /// A heavy weapon's direct hit (js/systems/heavyweapons.js): its own damage, penetration and type in place of the
     /// gun's, and no splash on the others. `None` for the gun's rounds.
     pub own: Option<OwnHit>,
@@ -231,19 +234,23 @@ pub fn shell_meets(hulls: Option<&mut Hulls>, cfg: &GameConfig, from: Vec3, shel
     let def = cfg.shell.get(shell.kind);
     let pierce = def.is_some_and(|d| d.pierce);
     let range = |p: Vec3| (p.xz() - shell.origin).length();
-    // the Colpo's multipliers on the gun's damage, blast and penetration (the COLPI sheet)
-    let (dmg, blast) = (def.map(|d| cfg.gun.damage * d.damage_k), def.map(|d| cfg.gun.blast_m * d.blast_k));
+    // the Colpo's multipliers on the gun's damage and penetration (the COLPI sheet), its charge's reach on men and
+    // vehicles and its blast wave's penetration (production/piano-armi.md C2)
+    let kg = def.map(|d| d.kg(cfg.gun.calibre_mm, cfg.damage.charge_shell_k));
+    let dmg = def.map(|d| cfg.gun.damage * d.damage_k);
+    let blast = def.zip(kg).map(|(d, kg)| crate::world::damage::men_reach_m(&cfg.damage, kg, d.frag));
+    let shock = kg.map(|kg| crate::world::damage::shock_pen_mm(&cfg.damage, kg));
     let shot = |p: Vec3| def.map(|d| colpo(d, &cfg.gun, range(p)));
     let n = ((end - from).length() / 0.25).ceil().max(1.0) as usize;
     for i in 1..=n {
         let p = from.lerp(end, i as f32 / n as f32);
         if let Some(m) = h.marks.iter().find(|m| m.pos.distance_squared(p.xz()) < m.rad * m.rad && p.y > m.y - 0.2 && p.y < m.y + m.top) {
-            h.bursts.push(Burst { at: p, on: Some(m.id), vel: shell.vel, range: range(p), pierce, dmg, blast, horde: false, shot: shot(p), own: None });
+            h.bursts.push(Burst { at: p, on: Some(m.id), vel: shell.vel, range: range(p), pierce, dmg, blast, horde: false, shot: shot(p), shock, own: None });
             return Flight::Hit(p);
         }
     }
     if let Flight::Hit(p) = flight {
-        h.bursts.push(Burst { at: p, on: None, vel: shell.vel, range: range(p), pierce, dmg, blast, horde: false, shot: shot(p), own: None });
+        h.bursts.push(Burst { at: p, on: None, vel: shell.vel, range: range(p), pierce, dmg, blast, horde: false, shot: shot(p), shock, own: None });
     }
     flight
 }
@@ -339,16 +346,20 @@ pub fn hit_body(cx: &HitCtx, h: &mut Hittable, body: &Body, hit: &HitIn, now: f3
             (b.at, b.vel, dt, pen, 75.0, b.dmg.unwrap_or(gun.damage), Some(b.at.xz() - b.vel.xz().normalize_or_zero() * b.range))
         }
         HitIn::Burst(b) => {
-            // a Colpo's blast is its own already (blast_k); another piercing round's the AP share
+            // a Colpo's reach is its charge's already (piano-armi.md C2); another piercing round's the AP share
             let ap = b.pierce && b.shot.is_none();
-            let reach = b.blast.unwrap_or(gun.blast_m) * cx.combat.blast_k * if ap { cx.combat.ap_blast_k } else { 1.0 };
+            let reach = if b.shot.is_some() {
+                b.blast.unwrap_or(gun.blast_m)
+            } else {
+                b.blast.unwrap_or(gun.blast_m) * cx.combat.blast_k * if ap { cx.combat.ap_blast_k } else { 1.0 }
+            };
             let centre = body.at + Vec3::Y * 0.9;
             let (dd, rr) = (centre.distance(b.at), reach + h.rad * 0.6);
             if dd >= rr {
                 return None;
             }
             let a = b.dmg.unwrap_or(gun.damage) * (1.0 - dd / rr) * r.splash_veh * if ap { r.splash_pierce } else { 1.0 };
-            (centre, centre - b.at, DType::He, r.pen_he, 75.0, a, None)
+            (centre, centre - b.at, DType::He, b.shock.unwrap_or(r.pen_he), 75.0, a, None)
         }
         HitIn::Bullet { from, damage, k } => {
             let aim = body.silhouette(k);
@@ -491,7 +502,7 @@ mod tests {
         let plates = Plates::of(&c, "r_tank", true);
         let body = Body { at: Vec3::ZERO, heading: 0.0, turret_yaw: 0.0, rad: 2.0, plates: &plates };
         let own = OwnHit { damage: 270.0, pen: 320.0, dtype: DType::Ap };
-        let hit = HitIn::Burst(Burst { at: Vec3::new(0.0, 1.0, -1.5), on: Some(3), vel: Vec3::Z * 600.0, range: 20.0, pierce: true, dmg: None, blast: None, horde: false, shot: None, own: Some(own) });
+        let hit = HitIn::Burst(Burst { at: Vec3::new(0.0, 1.0, -1.5), on: Some(3), vel: Vec3::Z * 600.0, range: 20.0, pierce: true, dmg: None, blast: None, horde: false, shot: None, shock: None, own: Some(own) });
         let mut roll = || 0.5;
         let mut a = Hittable::new(3, "x", false, 500.0, 2.0, 2.8);
         let o = hit_body(&cx, &mut a, &body, &hit, 0.0, &mut roll).expect("struck");

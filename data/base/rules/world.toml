@@ -127,7 +127,6 @@ statics_moment = 1  # the overhang (weight times metres) a post or a wall holds 
 statics_tip = 0.3  # metres the centre of what stands on a floor may lie outside what bears it before it tips over
 struct_dmg = 3.444  # a hit's strength on structures: this times its damage to struct_dmg_exp (cell integrity FMHP: concrete 60, brick 40, plaster 30, wood 30)
 struct_dmg_exp = 0.7  # how a bigger gun's damage counts on walls (1: in proportion)
-struct_he_r = 1.2  # a blast's reach on structures, times its radius (the damage falls off with the square of the distance)
 struct_ap_k = 1.6  # a piercing round's or a shaped charge's strength on each cell it crosses, times
 struct_ap_hole = 0.6  # the rim of a piercing round's hole, times its blast radius (a 105 makes a wider hole than a 25)
 struct_bullet = 6  # a bullet's damage on a wall cell, times its softness (heavy machine gun: 3 times)

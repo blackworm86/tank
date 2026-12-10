@@ -562,7 +562,10 @@ fn fly_shells(
                 debris.spawn(&cfg.debris, &gone, at, map.voxel_m);
                 // Its fireball, smoke and sparks (P6, js/systems/combat.js blastFx); in the water a column of spray
                 // instead (js combat.js:95, fxplus.js waterSplash).
-                let burst_r = cfg.gun.blast_m * def.ground_k.max(cfg.fx.blast_min_k);
+                // its charge (production/piano-armi.md C2): the fireball the size of the crater it digs in the ground
+                let kg = def.kg(cfg.gun.calibre_mm, cfg.damage.charge_shell_k);
+                let ground_r = crate::world::damage::hole_r_m(&cfg.damage, kg, cfg.damage.charge_ground_hp);
+                let burst_r = ground_r.max(cfg.gun.blast_m * cfg.fx.blast_min_k);
                 if let Some(wl) = wet {
                     fx.water_splash(&cfg.fx, Vec3::new(at.x, wl, at.z), (burst_r / 1.8).clamp(0.4, 2.5));
                 } else {
@@ -590,12 +593,11 @@ fn fly_shells(
                 stats.voxels_gone += out.gone;
                 stats.refused += out.refused;
                 stats.worst_edit_ms = stats.worst_edit_ms.max(ms);
-                blasts.write(Blast { at, radius_m: cfg.gun.blast_m * def.ground_k, pierce: def.pierce });
-                // The blast on the raiders (P5): the round's blast x blast_k, the Colpo's reach and its damage on men
-                // (the COLPI sheet, production/piano-armi.md step C).
+                blasts.write(Blast { at, radius_m: ground_r, pierce: def.pierce });
+                // The blast on the raiders (P5): its charge's reach, fragments and all, and the Colpo's damage on men
+                // (production/piano-armi.md C, C2).
                 if let (Some(b), Some(i), Ok(t)) = (battle.as_deref_mut(), inf.as_deref_mut(), tanks.single()) {
-                    let c = &cfg.combat;
-                    let r = cfg.gun.blast_m * c.blast_k * def.blast_k;
+                    let r = crate::world::damage::men_reach_m(&cfg.damage, kg, def.frag);
                     b.blast(&cfg.ai, i, at, r, cfg.gun.damage * def.damage_k * def.inf_k, t.pos);
                 }
             }

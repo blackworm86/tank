@@ -189,12 +189,19 @@ max = 5
 step = 0.05
 desc = "its penetration, times the gun's"
 
-["round.blast_k"]
+["round.fill"]
 type = "float"
 min = 0
-max = 5
-step = 0.05
-desc = "its blast's reach, times the gun's"
+max = 0.6
+step = 0.01
+desc = "the share of the shell that is explosive: its charge, kg (production/piano-armi.md C2)"
+
+["round.frag"]
+type = "float"
+min = 0
+max = 3
+step = 0.1
+desc = "its fragments: its reach on men times 1 + this"
 
 ["round.inf_k"]
 type = "float"
@@ -1495,20 +1502,6 @@ max = 1
 step = 0.05
 desc = "a piercing round under this share of the plate glances off"
 
-["rules.damage.shell_ap_bld"]
-type = "float"
-min = 0
-max = 3
-step = 0.05
-desc = "TODO: describe"
-
-["rules.damage.shell_ap_ground"]
-type = "float"
-min = 0
-max = 3
-step = 0.05
-desc = "TODO: describe"
-
 ["rules.damage.shell_ap_unit"]
 type = "float"
 min = 0.1
@@ -1516,26 +1509,12 @@ max = 3
 step = 0.05
 desc = "piercing: armour; a narrow hole through a wall, next to no blast"
 
-["rules.damage.shell_frag_bld"]
-type = "float"
-min = 0
-max = 3
-step = 0.05
-desc = "TODO: describe"
-
 ["rules.damage.shell_frag_cover"]
 type = "float"
 min = 0
 max = 1
 step = 0.05
 desc = "splinters over cover: how much of the cover's protection still counts (light cover none)"
-
-["rules.damage.shell_frag_ground"]
-type = "float"
-min = 0
-max = 3
-step = 0.05
-desc = "TODO: describe"
 
 ["rules.damage.shell_frag_unit"]
 type = "float"
@@ -1551,54 +1530,12 @@ max = 3
 step = 0.05
 desc = "a shaped charge's blast on men"
 
-["rules.damage.shell_heat_ground"]
-type = "float"
-min = 0
-max = 3
-step = 0.05
-desc = "a shaped charge's crater"
-
-["rules.damage.shell_heat_bld"]
-type = "float"
-min = 0
-max = 3
-step = 0.05
-desc = "a shaped charge on walls"
-
-["rules.damage.shell_he_bld"]
-type = "float"
-min = 0
-max = 3
-step = 0.05
-desc = "TODO: describe"
-
-["rules.damage.shell_he_ground"]
-type = "float"
-min = 0
-max = 3
-step = 0.05
-desc = "TODO: describe"
-
 ["rules.damage.shell_he_unit"]
 type = "float"
 min = 0.1
 max = 3
 step = 0.05
 desc = "explosive: the all-rounder, breaches walls and cover"
-
-["rules.damage.shell_inc_bld"]
-type = "float"
-min = 0
-max = 3
-step = 0.05
-desc = "TODO: describe"
-
-["rules.damage.shell_inc_ground"]
-type = "float"
-min = 0
-max = 3
-step = 0.05
-desc = "TODO: describe"
 
 ["rules.damage.shell_inc_unit"]
 type = "float"
@@ -7262,13 +7199,6 @@ max = 0.8
 step = 0.05
 desc = "A4: damp and dirt at the foot of the walls (the first 1.8 m)"
 
-["rules.world.struct_he_r"]
-type = "float"
-min = 0.5
-max = 3
-step = 0.05
-desc = "a blast's reach on structures, times its radius (the damage falls off with the square of the distance)"
-
 ["rules.world.struct_mesh_ms"]
 type = "int"
 min = 1
@@ -7980,6 +7910,13 @@ desc = "accuracy kept on the move"
 ["weapon.no_vehicles"]
 type = "bool"
 desc = "cannot hurt vehicles"
+
+["weapon.calibre_mm"]
+type = "float"
+min = 0
+max = 300
+step = 1
+desc = "calibre, mm: its shell weighs 15 kg x (calibre / 100)^3, its Colpi's charges a share of it"
 
 ["weapon.pen_mm"]
 type = "float"

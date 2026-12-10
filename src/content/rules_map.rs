@@ -700,8 +700,8 @@ pub fn roles(c: &Content, ids: &[String], infantry_speed: f64) -> Result<Vec<Val
     if errors.is_empty() { Ok(out) } else { Err(errors) }
 }
 
-/// `[[shell]]` from the rounds `ids`, in that order: the label and the name (locale `round.<id>.short`, `.name`), what it digs out of ground
-/// and buildings (`rules.damage.shell_<id>_ground`, `_bld`), whether it pierces, its share of the rack and, for one that
+/// `[[shell]]` from the rounds `ids`, in that order: the label and the name (locale `round.<id>.short`, `.name`), its charge
+/// and fragments (`fill`, `frag`: what it digs and whom it reaches, production/piano-armi.md C2), whether it pierces, its share of the rack and, for one that
 /// sets fires, how far its flames reach (`rules.fire.fire_<id>_r`).
 pub fn shells(c: &Content, ids: &[String]) -> Result<Vec<Value>, Vec<String>> {
     let mut out = Vec::new();
@@ -711,13 +711,6 @@ pub fn shells(c: &Content, ids: &[String]) -> Result<Vec<Value>, Vec<String>> {
             errors.push(format!("[content] shells: manca [round.{id}] in data/"));
             continue;
         };
-        let mut rule = |key: String| {
-            c.rule("damage", &key).and_then(num).unwrap_or_else(|| {
-                errors.push(format!("manca rules.damage.{key} in data/ (serve al colpo {id})"));
-                0.0
-            })
-        };
-        let (ground_k, bld_k) = (rule(format!("shell_{id}_ground")), rule(format!("shell_{id}_bld")));
         let pierce = r.fields.get("pierce").and_then(Value::as_bool);
         let share = r.num("rack_share");
         if pierce.is_none() || share.is_none() {
@@ -728,8 +721,6 @@ pub fn shells(c: &Content, ids: &[String]) -> Result<Vec<Value>, Vec<String>> {
         t.insert("id".into(), Value::String(id.clone()));
         t.insert("short".into(), Value::String(c.text(&format!("round.{id}.short")).map_or_else(|| id.to_uppercase(), str::to_owned)));
         t.insert("name".into(), Value::String(c.text(&format!("round.{id}.name")).unwrap_or(id).to_owned()));
-        t.insert("ground_k".into(), Value::Float(ground_k));
-        t.insert("bld_k".into(), Value::Float(bld_k));
         t.insert("pierce".into(), Value::Boolean(pierce.unwrap_or(false)));
         t.insert("rack_share".into(), Value::Float(share.unwrap_or(0.0)));
         if let Some(f) = c.rule("fire", &format!("fire_{id}_r")).and_then(num) {
@@ -739,7 +730,7 @@ pub fn shells(c: &Content, ids: &[String]) -> Result<Vec<Value>, Vec<String>> {
         if let Some(d) = r.text("damage_type") {
             t.insert("dtype".into(), Value::String(d.to_owned()));
         }
-        for k in ["damage_k", "pen_k", "blast_k", "inf_k", "pen_drop_k"] {
+        for k in ["damage_k", "pen_k", "inf_k", "pen_drop_k", "fill", "frag"] {
             if let Some(v) = r.num(k) {
                 t.insert(k.into(), Value::Float(v));
             }

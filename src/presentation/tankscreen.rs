@@ -54,6 +54,17 @@ pub struct PanelCtx<'a> {
     pub live: bool,
     /// This garage's stock: two advanced systems the player lacks.
     pub stock: Vec<String>,
+    /// The charge model (production/piano-armi.md C2) and the integrity of dirt, brick and concrete: the holes a Colpo
+    /// digs, in its card.
+    pub charge: (&'a crate::world::damage::DamageCfg, [f32; 3]),
+}
+
+/// A Colpo's charge from the gun mounted and the holes it digs in dirt, brick and concrete (piano-armi.md C2).
+fn colpo_line(c: &PanelCtx, sh: &ShellDef) -> String {
+    let (d, hp) = c.charge;
+    let kg = sh.kg(c.lo.stats(&c.base, c.cat).live.calibre, d.charge_shell_k);
+    let r = |h: f32| crate::world::damage::hole_r_m(d, kg, h);
+    format!("Carica {kg:.2} kg · foro: terra {:.1} m, mattoni {:.1}, cemento {:.1}", r(hp[0]), r(hp[1]), r(hp[2]))
 }
 
 /// The rows of [label, now, next] for standard system `id` (`stdPreview`; next `None` at the top level).
@@ -182,7 +193,7 @@ fn draw_weapon_col(p: &mut Paint, c: &mut PanelCtx, hot: &mut Option<String>, l:
                 }
             }
         } else {
-            p.text(format!("Muri x{} · Terreno x{}", sh.bld_k, sh.ground_k), lx + 10.0, yy + 30.0, 13.0, hc::DIM, Align::Left);
+            p.text(colpo_line(c, &sh), lx + 10.0, yy + 30.0, 13.0, hc::DIM, Align::Left);
         }
     }
 }
@@ -497,7 +508,7 @@ fn draw_detail(p: &mut Paint, c: &PanelCtx, it: Option<&str>, x: f32, y: f32, w:
                 } else {
                     ""
                 };
-                lines.push(format!("Muri x{} · cratere nel terreno x{}{extra}", sh.bld_k, sh.ground_k));
+                lines.push(format!("{}{extra}", colpo_line(c, sh)));
                 foot = format!("Un colpo: {} rottami. In marcia Tab cambia il tipo caricato.", c.cat.round_cost(&sh.id));
             }
         }
@@ -597,6 +608,7 @@ pub fn with_panel(
         ui,
         live,
         stock,
+        charge: (&cfg.damage, ["DIRT", "BRICK", "CONC"].map(|n| cfg.material.iter().find(|m| m.name == n).map_or(1.0, |m| m.hp))),
     };
     draw(p, &mut c);
     if lo_v != *lo {

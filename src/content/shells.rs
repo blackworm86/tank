@@ -14,10 +14,13 @@ pub struct ShellDef {
     pub short: String,
     /// The name the HUD shows (locale `round.<id>.name`).
     pub name: String,
-    /// The crater's radius as a share of the gun's blast (config.js shell_<kind>_ground).
-    pub ground_k: f32,
-    /// The strength on voxels as a share of the gun's damage (config.js shell_<kind>_bld).
-    pub bld_k: f32,
+    /// The share of the gun's shell that is explosive: its charge, kg, which digs its holes by the material's
+    /// integrity and reaches men and vehicles (production/piano-armi.md C2).
+    #[serde(default)]
+    pub fill: f32,
+    /// Its fragments: its reach on men times `1 + frag`.
+    #[serde(default)]
+    pub frag: f32,
     /// An armour-piercing round: it tunnels with the gun's penetration instead of bursting.
     pub pierce: bool,
     /// Its share of a full rack (js/loadout.js: 60 % HE, 40 % AP).
@@ -36,9 +39,6 @@ pub struct ShellDef {
     /// See `damage_k`.
     #[serde(default = "one")]
     pub pen_k: f32,
-    /// See `damage_k`.
-    #[serde(default = "one")]
-    pub blast_k: f32,
     /// See `damage_k`.
     #[serde(default = "one")]
     pub inf_k: f32,
@@ -61,7 +61,7 @@ impl ShellDef {
     ///
     /// ```
     /// use rustline::content::shells::ShellDef;
-    /// let ap = ShellDef { id: "ap".into(), short: "AP".into(), name: "ap".into(), ground_k: 1.0, bld_k: 1.0, pierce: true, rack_share: 0.3, fire_k: 0.0, dtype: "ap".into(), damage_k: 1.0, pen_k: 1.0, blast_k: 0.3, inf_k: 0.5, pen_drop_k: 0.1 };
+    /// let ap = ShellDef { id: "ap".into(), short: "AP".into(), name: "ap".into(), fill: 0.01, frag: 0.0, pierce: true, rack_share: 0.3, fire_k: 0.0, dtype: "ap".into(), damage_k: 1.0, pen_k: 1.0, inf_k: 0.5, pen_drop_k: 0.1 };
     /// assert_eq!(ap.pen(90.0, 0.0, 0.4), 90.0);
     /// assert!((ap.pen(90.0, 200.0, 0.4) - 72.0).abs() < 1e-3, "-10 % a 100 m");
     /// assert!((ap.pen(90.0, 900.0, 0.4) - 36.0).abs() < 1e-3, "never under 40 %");
@@ -69,13 +69,25 @@ impl ShellDef {
     pub fn pen(&self, gun_pen: f32, range: f32, floor: f32) -> f32 {
         gun_pen * self.pen_k * (1.0 - self.pen_drop_k * range / 100.0).max(floor)
     }
+
+    /// Its charge, kg, from a gun of `calibre_mm`: the shell's `shell_k x (calibre / 100)^3` kg times `fill`
+    /// (production/piano-armi.md C2).
+    ///
+    /// ```
+    /// use rustline::content::shells::ShellDef;
+    /// let frag = ShellDef { id: "frag".into(), short: "FR".into(), name: "frag".into(), fill: 0.15, frag: 1.0, pierce: false, rack_share: 0.2, fire_k: 0.0, dtype: "frag".into(), damage_k: 1.0, pen_k: 0.25, inf_k: 1.5, pen_drop_k: 0.0 };
+    /// assert!((frag.kg(105.0, 15.0) - 2.6).abs() < 0.01, "the 105's FRAG: 2.6 kg");
+    /// ```
+    pub fn kg(&self, calibre_mm: f32, shell_k: f32) -> f32 {
+        shell_k * (calibre_mm / 100.0).powi(3) * self.fill
+    }
 }
 
 /// How many of each kind a full rack of `ammo` rounds holds: each kind its share, rounded down, the rest to the first.
 ///
 /// ```
 /// use rustline::content::shells::{rack, ShellDef};
-/// let k = |s: f32| ShellDef { id: "x".into(), short: "X".into(), name: "x".into(), ground_k: 1.0, bld_k: 1.0, pierce: false, rack_share: s, fire_k: 0.0, dtype: "he".into(), damage_k: 1.0, pen_k: 1.0, blast_k: 1.0, inf_k: 1.0, pen_drop_k: 0.0 };
+/// let k = |s: f32| ShellDef { id: "x".into(), short: "X".into(), name: "x".into(), fill: 0.15, frag: 0.0, pierce: false, rack_share: s, fire_k: 0.0, dtype: "he".into(), damage_k: 1.0, pen_k: 1.0, inf_k: 1.0, pen_drop_k: 0.0 };
 /// assert_eq!(rack(&[k(0.6), k(0.4)], 30), vec![18, 12]);
 /// assert_eq!(rack(&[k(0.6), k(0.4)], 31), vec![19, 12]);
 /// ```
