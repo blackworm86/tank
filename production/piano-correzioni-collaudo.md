@@ -4,7 +4,8 @@
 
 - «Voglio che prima elabori un piano per risolvere le incoerenze e i problemi, dettagliato e completo, facile da capire per me»;
 - «Aggiungi anche un piano per un sistema coerente ed espandibile per la gestione di colpi, calibri, proiettili, danni, esplosioni, e anche per la coassiale»;
-- «La demolizione degli edifici dovrebbe trattarli come edifici, non come blocchi di voxel casuali».
+- «La demolizione degli edifici dovrebbe trattarli come edifici, non come blocchi di voxel casuali»;
+- «Aggiungo un limite agli edifici; imponi massimo 5 piani fuori terra, con i grattacieli "tagliati" dalla guerra atomica; in questo modo la mappa é più leggibile, il numero di voxel viene ridotto e i calcoli sono più semplici».
 
 Il piano ha tre parti:
 
@@ -20,7 +21,7 @@ In fondo ci sono l'ordine dei lavori e le **decisioni che spettano a te**.
 
 | Problema visto nel collaudo | Perché succede (verificato nel codice) | Dove si risolve |
 |---|---|---|
-| I 12 piani crollano interi al primo colpo; gli edifici bassi non crollano mai | Nessun edificio ha una struttura. I muri non sono dimensionati per l'altezza: i 12 piani sono **già sovraccarichi da intatti** (carico/portata circa 1,15-1,2), così il primo controllo li fa cadere qualunque cosa li abbia colpiti. Gli edifici bassi sono al 10-50% e i buchi a quote diverse non si sommano mai | A |
+| I 12 piani crollano interi al primo colpo; gli edifici bassi non crollano mai | Nessun edificio ha una struttura. I muri non sono dimensionati per l'altezza: i 12 piani sono **già sovraccarichi da intatti** (carico/portata circa 1,15-1,2), così il primo controllo li fa cadere qualunque cosa li abbia colpiti. Gli edifici bassi sono al 10-50% e i buchi a quote diverse non si sommano mai | A0 (massimo 5 piani, grattacieli tagliati), poi A |
 | Macerie a piramide a gradini | La regola che versa le macerie sposta ogni voxel solo verso un vicino più basso in croce: pendenza fissa a 45°, gradini da 25 cm, nessuna diagonale né casualità. I mucchi partono da una griglia di punti ogni 4 m: coni sovrapposti, cioè creste a dente di sega | A |
 | Il proiettile del cannone attraversa l'uomo; l'AP non uccide mai un fante | **I proiettili non possono colpire gli uomini**: si fermano solo su voxel, alberi e mezzi. Dopo il punto mirato frenano e cadono ("overfly"), e scoppiano 2-3 m dietro | B |
 | Coassiale: spara sul più vicino alla linea, attraversa i muri, si ferma a 46 m in aria | Non è un'arma che spara proiettili: è un tiro di dado su un bersaglio scelto. Lo stesso vale per i fucili della fanteria. Solo le raffiche dell'Orda volano davvero | B |
@@ -81,7 +82,24 @@ Ogni elemento ha:
 
 Ogni voxel sa a quale elemento appartiene. Basta una griglia per edificio: non serve memoria per voxel.
 
-**Il generatore dimensiona.** Ogni elemento portante nasce con la portata pari a circa **2 volte il carico** (`margine`, un numero solo). Così un edificio di 12 piani ha muri più spessi o pilastri più fitti di uno di 2, come nella realtà, e da intatto non è mai al limite.
+**Il generatore dimensiona.** Ogni elemento portante nasce con la portata pari a circa **2 volte il carico** (`margine`, un numero solo). Così un edificio di 5 piani ha muri più spessi o pilastri più fitti di uno di 2, come nella realtà, e da intatto non è mai al limite.
+
+### Il limite: 5 piani fuori terra
+
+Decisione del direttore, 2026-12-10. **Nessun edificio supera 5 piani fuori terra**: circa 15-17 m più il tetto o il parapetto.
+
+Un edificio che nei dati (OSM o mappa disegnata) ne ha di più è un **grattacielo tagliato dalla guerra atomica**. Si costruisce solo fino al quinto piano, e il quinto è il moncone:
+
+- **la cima è spezzata e irregolare**: il solaio del quinto piano è rotto e in parte crollato, i pilastri e i ferri sporgono di 1-3 m a altezze diverse, i tamponamenti sono strappati in alto;
+- **è bruciato e annerito** verso la cima, come le rovine di oggi (`RuinEvent::Fire`), e si legge subito come diverso dagli edifici bassi intatti;
+- **ai piedi c'è un campo di macerie** della parte che è caduta: blocchi di c.a. e lastre intorno all'impronta, dal lato dello scoppio, con la stessa regola del cumulo di A.4;
+- **è sempre a telaio in c.a.**: un vero grattacielo lo era, e il moncone si demolisce tagliando i pilastri, come gli altri edifici a telaio.
+
+Cosa se ne guadagna:
+- **Mappa più leggibile**: niente torri che coprono strade e unità alla vista isometrica.
+- **Meno voxel**: un 12 piani da 16×18 m ne contava circa 150.000; a 5 piani al massimo sono meno della metà.
+- **Calcoli più semplici**: al più 5 livelli di elementi da propagare, e crolli a catena brevi.
+- **L'altezza del mondo non cambia di molto**: resta 64 m. Il rilievo arriva a 37 m, e un 5 piani in cima a una collina tocca circa 56 m. Il risparmio vero è nei voxel degli edifici, e l'altezza del mondo non costa memoria dove è aria.
 
 ### Le tipologie
 
@@ -90,7 +108,7 @@ Il `kind` della mappa sceglie la tipologia, non solo il colore del muro:
 | Tipologia | Da quali `kind` | Struttura | Come si demolisce |
 |---|---|---|---|
 | **Muratura** | house, residential, church, "yes" fino a 4 piani | muri portanti perimetrali **e uno o due muri di spina interni**, solai in campi da muro a muro | si buca il muro; quando un tratto di muro portante cede, cade **la campata di solaio** che vi appoggiava, e sopra ciò che vi stava |
-| **Telaio in c.a.** | apartments, office, hospital, school, commercial, ogni edificio da 5 piani in su | pilastri ogni 4-5 m, travi, solai, tamponamenti non portanti, vano scala | i tamponamenti si sfondano senza crolli; per far cadere qualcosa bisogna **tagliare i pilastri**; un pilastro perso fa cedere i campi intorno, due o tre allineati fanno cedere una fascia |
+| **Telaio in c.a.** | apartments, office, hospital, school, commercial, ogni edificio di 5 piani e ogni grattacielo tagliato | pilastri ogni 4-5 m, travi, solai, tamponamenti non portanti, vano scala | i tamponamenti si sfondano senza crolli; per far cadere qualcosa bisogna **tagliare i pilastri**; un pilastro perso fa cedere i campi intorno, due o tre allineati fanno cedere una fascia |
 | **Acciaio e lamiera** | warehouse, industrial, hangar, barn, shed | portali d'acciaio, lamiera di tamponamento e copertura | la lamiera si strappa a ogni colpo; il portale si piega quando ne cedono le colonne, e la copertura cala da quel lato |
 | **Legno** (nuovo) | cabin, hut, shack, barn di legno, ricoveri | pali o pareti di tronchi, solaio e tetto di tavole | si sfonda e brucia facilmente; tre o quattro colpi la riducono a tavole |
 
@@ -118,7 +136,7 @@ Tutto questo è un calcolo su poche decine o centinaia di elementi per edificio,
   - c.a. in lastre e blocchi, con i ferri che sporgono (il codice li ha già per le rovine);
   - lamiera in fogli piegati;
   - legno in tavole e travi.
-- **Il cumulo.** Il volume caduto × 1,4 (rigonfiamento delle macerie, il numero c'è già) si distribuisce sull'impronta e intorno, con un **angolo di riposo per materiale**: cocci circa 35°, blocchi di c.a. circa 40° ma irregolari, tavole basse e sparse. La regola di versamento guarda anche le diagonali, aggiunge una piccola casualità e parte dal punto dove ogni pezzo è arrivato, non da una griglia. Un edificio di 3 piani crollato del tutto lascia un cumulo di circa un metro e mezzo, uno di 12 piani di circa 4-5 m, irregolare.
+- **Il cumulo.** Il volume caduto × 1,4 (rigonfiamento delle macerie, il numero c'è già) si distribuisce sull'impronta e intorno, con un **angolo di riposo per materiale**: cocci circa 35°, blocchi di c.a. circa 40° ma irregolari, tavole basse e sparse. La regola di versamento guarda anche le diagonali, aggiunge una piccola casualità e parte dal punto dove ogni pezzo è arrivato, non da una griglia. Un edificio di 3 piani crollato del tutto lascia un cumulo di circa un metro e mezzo, uno di 5 piani di circa 2-3 m, irregolare.
 
 ## A.5 Bersagli di taratura (da approvare, poi diventano test)
 
@@ -129,11 +147,11 @@ Col 105 FRAG, carro fermo a 30 m:
 | Casa in muratura di 2 piani | 4-6 colpi sullo stesso angolo fanno cadere quell'angolo; 12-18 colpi ben distribuiti la riducono a cumulo |
 | Chiesa in muratura di 3 piani | 8-10 colpi per aprire una campata; 25-35 per il crollo |
 | Edificio a telaio di 5 piani | i colpi sui tamponamenti non fanno crollare nulla; 2-3 colpi su un pilastro lo tagliano; 3 pilastri allineati fanno cedere una fascia |
-| Grattacielo a telaio di 12 piani | **nessun crollo per un colpo solo**; 15-25 colpi mirati ai pilastri del piano terra da un lato lo fanno cedere da quel lato, poi il crollo a catena |
+| Grattacielo tagliato (moncone di 5 piani a telaio) | **nessun crollo per un colpo solo**; il moncone in cima perde pezzi a ogni colpo; 8-12 colpi mirati ai pilastri del piano terra da un lato lo fanno cedere da quel lato, poi il crollo a catena |
 | Capannone in acciaio e lamiera | la lamiera si strappa a ogni colpo; 4-6 colpi su una colonna abbassano la copertura da quel lato |
 | Baracca di legno | 2-4 colpi |
 
-Il giocatore automatico (`RUSTLINE_SANDBOX_QA_SCENARIO=demolizione`) diventa il test di questi bersagli. Ogni edificio della mappa sandbox ne ha uno, e ci si aggiungono un grattacielo e una baracca di legno.
+Il giocatore automatico (`RUSTLINE_SANDBOX_QA_SCENARIO=demolizione`) diventa il test di questi bersagli. Ogni edificio della mappa sandbox ne ha uno, e ci si aggiungono un grattacielo tagliato e una baracca di legno.
 
 ## A.6 Passi della parte A
 
@@ -141,8 +159,9 @@ Ogni passo si chiude con test verdi, una prova in gioco con foto e un commit.
 
 | Passo | Contenuto | Fatto quando |
 |---|---|---|
-| **A1. Distinta** | Il generatore scrive gli elementi e i loro appoggi accanto ai voxel. Muratura con muri di spina; telaio con pilastri, travi e tamponamenti per gli edifici alti; tipologia dal `kind`. Il comportamento non cambia ancora | ogni edificio della sandbox ha la sua distinta; un tasto di debug colora gli elementi per tipo |
-| **A2. Dimensionamento** | Carichi dall'alto in basso; muri e pilastri dimensionati col margine 2 | nessun edificio intatto oltre il 50% della portata, 12 piani compresi |
+| **A0. Limite di 5 piani** | Nessun edificio oltre 5 piani fuori terra; quelli più alti nei dati diventano grattacieli tagliati: moncone a telaio, cima spezzata e bruciata, campo di macerie ai piedi. Si può fare subito, prima della distinta, perché toglie da sola i crolli interi dei 12 piani | la torre e l'ufficio a 12 piani della prova escono come monconi di 5; nessun edificio della mappa supera il quinto piano |
+| **A1. Distinta** | Il generatore scrive gli elementi e i loro appoggi accanto ai voxel. Muratura con muri di spina; telaio con pilastri, travi e tamponamenti; tipologia dal `kind`. Il comportamento non cambia ancora | ogni edificio della sandbox ha la sua distinta; un tasto di debug colora gli elementi per tipo |
+| **A2. Dimensionamento** | Carichi dall'alto in basso; muri e pilastri dimensionati col margine 2 | nessun edificio intatto oltre il 50% della portata |
 | **A3. Danno sugli elementi** | Sezione residua per elemento; cedimento quando la portata scende sotto il carico; propagazione lungo la distinta; carico d'urto | i bersagli di A.5 nei test del motore del crollo |
 | **A4. Pezzi e macerie** | Cadono gli elementi; si rompono per materiale; nuova regola del cumulo con angolo di riposo | il cumulo di un 12 piani è irregolare e basso; nessun dente di sega |
 | **A5. Legno** | Materiale, tipologia, una baracca nella sandbox | si demolisce in 2-4 colpi e brucia |
@@ -257,7 +276,7 @@ Il punto dove rimettere il carro deve stare sul **terreno**, non su un edificio 
 
 ## Ordine dei lavori proposto
 
-1. **C1, C4, C5**: piccoli e subito visibili (morti a terra, carro a terra, radio pulita). Mezza giornata.
+1. **C1, C4, C5 e A0**: piccoli e subito visibili (morti a terra, carro a terra, radio pulita, nessun edificio oltre 5 piani con i grattacieli tagliati). Circa una giornata.
 2. **B1**: il volo comune per i cannoni, senza frenata, con gli uomini colpibili. È la base di tutto il resto della parte B.
 3. **B3**: la coassiale vera, il difetto che il giocatore nota per primo.
 4. **A1 → A2 → A3 → A4**: gli edifici come edifici. È il lavoro più grande; ogni passo si vede col tasto di debug e col giocatore automatico.
@@ -274,7 +293,7 @@ Una alla volta; per ciascuna c'è la mia proposta.
 |---|---|---|
 | **D1** | **Velocità dei proiettili.** Il foglio dice 750-900 m/s: a quella velocità non si vedono. Oggi volano a 70 m/s | Velocità di gioco: cannoni 180-250 m/s, pallottole 400 m/s, con una scia luminosa che resta visibile un attimo. Il colpo arriva quasi subito ma si vede partire e arrivare |
 | **D2** | **Dove spara la coassiale.** (a) Coassiale vera: spara dove punta il cannone, quindi segue la torretta e il suo ritardo. (b) Libera: spara al cursore, dalla torretta | (a): è realistica e rende la torretta una scelta tattica; il cursore mostra dove andranno le pallottole |
-| **D3** | **Tipologie.** Ogni edificio da 5 piani in su a telaio in c.a.; muratura fino a 4; capannoni in acciaio; legno nuovo | Sì, come in tabella A.2 |
+| **D3** | **Tipologie.** Edifici di 5 piani e grattacieli tagliati a telaio in c.a.; muratura fino a 4; capannoni in acciaio; legno nuovo. Il limite di 5 piani è già deciso | Sì, come in tabella A.2 |
 | **D4** | **Quanti colpi per demolire**: i bersagli della tabella A.5 | Approvarli o correggerli |
 | **D5** | **Aggressività dei predoni attivi** quando hanno un bersaglio: tenere la posizione o avanzare fino alla loro gittata | Avanzare a sbalzi da riparo a riparo fino alla gittata, tranne cecchini e mortai |
 | **D6** | **Nebbia ed edifici**: mostrare solo le parti viste, oppure l'edificio intero più il terreno intorno | Solo le parti viste: la nebbia resta coerente |
