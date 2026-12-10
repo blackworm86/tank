@@ -53,16 +53,16 @@ dmg_numbers = 1  # 1: damage numbers over the units hit
 dmg_merge = 0.35  # seconds within which hits on a unit add up into one number
 
 # ---- Directional armour, hull turning and arcs of fire (js/systems/combat.js, js/systems/entities.js, js/systems/units.js) ----
-armor_front = 0.5
+armor_front = 1  # our tank: damage taken x per face, the modules and levels only; its plates are armour.toml apc/light/mbt (production/piano-armi.md step B)
 armor_side = 1
-armor_rear = 1.7
+armor_rear = 1
 armor_top = 1.4  # mortar rounds and plunging hits
 armor_front_arc = 45  # half-angle of the front face, degrees
 armor_rear_arc = 45  # half-angle of the rear face, degrees
 # iteration 193 (design/armour-model.md; the director: "Approvo, (b), ma voglio provare il nuovo sistema di danni in JS"):
 # one armour rule for every vehicle, ours too (js/armour.js): plates with a slope, the angle, ricochets, components
 arm_scale = 1  # every plate's thickness, x
-arm_pen_var = 0.08  # a round's penetration varies this much shot to shot, ±
+arm_pen_var = 0  # a round's penetration varies this much shot to shot, ±
 arm_norm_ap = 5  # degrees a piercing round straightens as it bites the plate
 arm_ric_ap = 70  # impact angle (from the plate's normal) a piercing round glances off at
 arm_ric_heat = 80  # the same for a shaped charge (its fuze fails)
@@ -80,8 +80,8 @@ arm_engine_fire = 0.25  # chance a hit engine catches fire
 arm_fuel_fire = 0.6  # the same for the fuel tank
 arm_burn_s = 8  # seconds a vehicle burns
 arm_burn_dps = 20  # damage a second while it burns
-arm_ammo_boom = 0.2  # chance a hit on the ammunition blows the vehicle up
-arm_ammo_boom_own = 0.05  # the same on our tank (its racks are wet stowed)
+arm_ammo_boom = 0  # chance a hit on the ammunition blows the vehicle up
+arm_ammo_boom_own = 0  # the same on our tank (its racks are wet stowed)
 arm_crew_k = 0.6  # a wounded crewman does his job this well
 # iteration 195 (the director, road B): our tank's components are gentler and always on show; the Horde's vehicles keep the full rule
 arm_own_ext = 0  # 1: a round that does not get through can still break our tracks or gun (0: only one that does)

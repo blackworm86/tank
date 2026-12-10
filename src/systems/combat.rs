@@ -30,6 +30,7 @@ use bevy::prelude::*;
 use serde::Deserialize;
 
 use super::{
+    armour,
     ai::{AiCfg, BandState, Contact, FlankPoint, Noise, NoiseKind, Part, Phase, Post, SupLevel, band_morale, flank_bearings, flank_score, cores, in_view, lead_wait, leashed, noticed, timed, to_world, wedge_slot},
     infantry::{Core, FireOnly, Gait, Infantry, InfantryCfg, RoleDef, Roe, Side, Squad, claim_spot},
     orders::{self, Task},
@@ -72,9 +73,14 @@ pub struct CombatCfg {
     pub tank_hp: f32,
     /// See `tank_hp`.
     pub tank_mid_m: f32,
-    /// Share of a rifle round's damage that gets through the tank's armour (config.js `small_arms_vs_tank`).
-    pub small_arms_vs_tank: f32,
-    /// The tank's faces: damage factors and the half-angles of the front and rear faces, degrees.
+    /// Our hull's plates, front, side, rear, mm (`armour.<hull>`, written by [`crate::systems::hull::apply`]).
+    pub own_mm: [f32; 3],
+    /// A bullet's penetration, mm, and the least share any hit does (`rules.damage.pen_bullet`, `arm_graze`).
+    pub pen_bullet: f32,
+    /// See `pen_bullet`.
+    pub arm_graze: f32,
+    /// The tank's faces: damage factors (the modules and levels) and the half-angles of the front and rear faces,
+    /// degrees.
     pub armor_front: f32,
     /// See `armor_front`.
     pub armor_side: f32,
@@ -530,15 +536,28 @@ pub fn hit_chance(c: &CombatCfg, acc: f32, d: f32, range: f32, shooter_moving: b
 /// The damage factor of the tank's face a round from `from` (metres) strikes: front, side or rear of a hull at `pos`
 /// heading `heading`.
 pub fn armour_k(c: &CombatCfg, pos: Vec2, heading: f32, from: Vec2) -> f32 {
+    [c.armor_front, c.armor_side, c.armor_rear][own_face(c, pos, heading, from)]
+}
+
+/// The face of our hull at `pos` heading `heading` a round from `from` meets: 0 front, 1 side, 2 rear.
+pub fn own_face(c: &CombatCfg, pos: Vec2, heading: f32, from: Vec2) -> usize {
     let to = from - pos;
     let rel = ang_diff(heading, to.x.atan2(to.y)).abs();
     if rel < c.armor_front_arc_deg.to_radians() {
-        c.armor_front
+        0
     } else if rel > std::f32::consts::PI - c.armor_rear_arc_deg.to_radians() {
-        c.armor_rear
+        2
     } else {
-        c.armor_side
+        1
     }
+}
+
+/// The share of a round's damage our tank takes, by the one simple model every vehicle takes: the plate of the face
+/// it meets ([`own_face`], `own_mm`) against its penetration `pen` ([`armour::pass_k`]), times that face's modules
+/// and levels ([`armour_k`]). The damage type's share on a vehicle (`dk_*_veh`) is the caller's.
+pub fn own_take(c: &CombatCfg, r: &armour::ArmRules, pos: Vec2, heading: f32, from: Vec2, dt: armour::DType, pen: f32) -> f32 {
+    let f = own_face(c, pos, heading, from);
+    armour::pass_k(r, dt, pen, c.own_mm[f]) * [c.armor_front, c.armor_side, c.armor_rear][f]
 }
 
 /// The distance from `p` to the segment `a`-`b`, metres.
@@ -1956,8 +1975,10 @@ impl Battle {
             Target::Hull(id) => self.hull_hits.push(HullHit { id, from: round.from, to: round.to, damage: round.damage }),
             Target::Tank => {
                 if self.tank_hp > 0.0 {
-                    let k = armour_k(c, tank.pos, tank.heading, round.from.xz());
-                    self.tank_hp = (self.tank_hp - round.damage * c.small_arms_vs_tank * k).max(0.0);
+                    // a bullet on our plates: the one simple model (production/piano-armi.md step B)
+                    let ar = armour::ArmRules { graze: c.arm_graze, ..Default::default() };
+                    let k = own_take(c, &ar, tank.pos, tank.heading, round.from.xz(), armour::DType::Bullet, c.pen_bullet);
+                    self.tank_hp = (self.tank_hp - round.damage * k).max(0.0);
                 }
             }
             Target::Man(s, i) => {
@@ -2181,10 +2202,12 @@ mod tests {
             eye_m: 1.5,
             tank_hp: 300.0,
             tank_mid_m: 1.6,
-            small_arms_vs_tank: 0.12,
-            armor_front: 0.5,
+            own_mm: [60.0, 30.0, 20.0],
+            pen_bullet: 4.0,
+            arm_graze: 0.05,
+            armor_front: 1.0,
             armor_side: 1.0,
-            armor_rear: 1.7,
+            armor_rear: 1.0,
             armor_front_arc_deg: 45.0,
             armor_rear_arc_deg: 45.0,
             crush_speed: 2.0,
@@ -2227,11 +2250,17 @@ mod tests {
     #[test]
     fn the_tank_takes_least_on_its_front_and_most_on_its_rear() {
         let c = cc();
+        let r = armour::ArmRules { graze: 0.05, nopen_ap: 0.05, he_k: 0.3, ..Default::default() };
         let pos = Vec2::new(10.0, 10.0);
-        // Heading 0 looks toward +z.
-        assert_eq!(armour_k(&c, pos, 0.0, pos + Vec2::new(0.0, 20.0)), 0.5);
-        assert_eq!(armour_k(&c, pos, 0.0, pos + Vec2::new(20.0, 0.0)), 1.0);
-        assert_eq!(armour_k(&c, pos, 0.0, pos + Vec2::new(-3.0, -20.0)), 1.7);
+        // Heading 0 looks toward +z: the front faces +z, the rear -z.
+        let (front, side, rear) = (pos + Vec2::new(0.0, 20.0), pos + Vec2::new(20.0, 0.0), pos + Vec2::new(-3.0, -20.0));
+        assert_eq!([front, side, rear].map(|f| own_face(&c, pos, 0.0, f)), [0, 1, 2]);
+        // a 25 mm AP round (pen 35) stops on the 60 mm front, gets through the 30 mm side and the 20 mm rear
+        let ap = |f| own_take(&c, &r, pos, 0.0, f, armour::DType::Ap, 35.0);
+        assert_eq!((ap(front), ap(side), ap(rear)), (0.05, 1.0, 1.0));
+        // a bullet (pen 4) only scratches every plate: the graze
+        let b = |f| own_take(&c, &r, pos, 0.0, f, armour::DType::Bullet, 4.0);
+        assert_eq!((b(front), b(side), b(rear)), (0.05, 0.05, 0.05));
     }
 
     #[test]

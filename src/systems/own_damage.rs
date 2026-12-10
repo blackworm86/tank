@@ -1,6 +1,6 @@
 //! Our tank's components and crew (js/armour.js `armourComp`, `cmpSpeedK`, `applyTankCmp`, `gunJamSay`, iteration
-//! 195), kept small: the damage our tank takes stays the per-face share of `combat.armor_*` (the director,
-//! 2026-12-04: "No, danno di oggi", the damage system is redesigned after the port). Only a direct hit of a Horde
+//! 195), kept small: the damage our tank takes is the one simple model on its hull's plates
+//! ([`crate::systems::combat::own_take`], production/piano-armi.md step B). Only a direct hit of a Horde
 //! vehicle's round rolls a component, with chance `arm_crit`, from the zone the face and the height pick
 //! (`COMP_ZONES`); its effect is the prototype's on our tank:
 //! - a broken track: speed x `arm_own_track_k` until the crew puts it back on (`arm_own_track_fix_s`);
@@ -8,7 +8,7 @@
 //!   (`arm_fuel_fire`): `arm_burn_dps` for `arm_burn_s`;
 //! - a hit gun: jammed for `arm_own_gun_jam_s` (the trigger does nothing, the gunner says so);
 //! - a wounded driver, gunner or commander: steering, turret or radio at `arm_crew_k` (its square when grave);
-//! - the ammunition: blows up with `arm_ammo_boom_own`, else a third of the rounds lost.
+//! - the ammunition: a third of the rounds lost (`arm_ammo_boom_own` is 0: no vehicle blows up).
 //!
 //! With `arm_own_wreck` 0 our engine and gun are only damaged, never wrecked. The commander's radio share is kept for
 //! the panel; the radio's reach does not read it yet.
@@ -325,10 +325,10 @@ mod tests {
     }
 
     #[test]
-    fn a_hit_on_the_ammunition_loses_rounds_and_rarely_blows_us_up() {
+    fn a_hit_on_the_ammunition_loses_rounds_and_never_blows_us_up() {
         let mut d = od();
         assert_eq!(d.hit(Comp::Ammo, &mut || 0.9).0, Outcome::AmmoLost);
-        assert_eq!(d.hit(Comp::Ammo, &mut || 0.0).0, Outcome::Boom);
+        assert_eq!(d.hit(Comp::Ammo, &mut || 0.0).0, Outcome::AmmoLost, "arm_ammo_boom_own 0 (production/piano-armi.md B)");
     }
 
     #[test]

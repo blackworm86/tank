@@ -18,7 +18,6 @@ tank_step_max = 1.5  # max rise between two neighbouring points of the hull on t
 tank_glance = 70  # deg/s the hull steers itself off a corner it is caught on
 tank_hp = 1400  # base integrity
 tank_armor = 0.3  # fraction of heavy damage blocked
-small_arms_vs_tank = 0.12  # share of rifle/MG damage that gets through
 raider_flee = 10  # raiders on foot dive aside from a hull driving at them within this
 rpg_flank_angle = 70  # a rocket man fires once this far off a vehicle's nose (degrees): its flank or rear
 crush_speed = 2  # speed above which the tank crushes infantry

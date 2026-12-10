@@ -22,7 +22,7 @@ use crate::{
     content::data::Content,
     systems::{
         ai::BandState,
-        combat::{Battle, ForeignRound, Target, armour_k, hit_chance, sees},
+        combat::{Battle, ForeignRound, Target, hit_chance, sees},
         debris::Debris,
         fire::{Fires, burn_tables},
         fx::Fx,
@@ -480,8 +480,20 @@ pub fn fly_rounds(
         if let Some(t) = tank
             && b.tank_hp > 0.0
         {
-            let k = armour_k(cc, t.pos, t.heading, r.origin.xz());
-            let dk = if fire { rule(&c, "damage", "dk_fire_veh") } else { 1.0 };
+            // the one simple model on our plates (production/piano-armi.md step B): a direct hit by its own type and
+            // penetration, a burst near the hull by its blast
+            use crate::systems::armour::{ArmRules, DType};
+            let ar = ArmRules::from_content(&c);
+            let (dt, pen) = match r.kind {
+                WKind::Molotov => (DType::Fire, 0.0),
+                _ if !on_tank => (DType::He, ar.pen_he),
+                WKind::Bullet => (DType::Bullet, ar.pen_bullet),
+                WKind::Shell => (DType::Ap, rule(&c, "damage", "pen_ap")),
+                WKind::Rocket => (DType::Heat, ar.pen_heat),
+                WKind::Mortar | WKind::Howitzer => (DType::He, ar.pen_he),
+            };
+            let k = crate::systems::combat::own_take(cc, &ar, t.pos, t.heading, r.origin.xz(), dt, pen);
+            let dk = ar.dk(dt);
             // standing hull-down toward the shooter, a direct hit takes `hd_taken` (js/systems/hulldown.js; the
             // director, P15 (d): "A, sì"); the first time the radio says what it gains
             let hd = on_tank
@@ -502,7 +514,7 @@ pub fn fly_rounds(
             // the cage on our tank stops part of a rocket (`mod_cage`; active.rs)
             let lost = if on_tank && r.kind == WKind::Rocket { lost * (1.0 - own.as_deref().map_or(0.0, |o| o.cage)) } else { lost };
             b.tank_hp = (b.tank_hp - lost).max(0.0);
-            // a direct hit may break a part or hurt the crew (own_damage.rs; the damage stays the per-face share)
+            // a direct hit may break a part or hurt the crew for a while (own_damage.rs)
             if on_tank
                 && !fire
                 && let Some(o) = own.as_deref_mut()

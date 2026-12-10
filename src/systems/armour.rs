@@ -3,10 +3,11 @@
 //! - A vehicle is two boxes: the hull (turned by its heading) and, on the armed tanks, the turret (by its turret's
 //!   bearing), sized from the body's radius and `hull_height_m` of its `armour.<id>` entry.
 //! - A hit comes along a direction (the round's own flight, or from the shooter's eye to a point on the silhouette);
-//!   the first face it enters sets the plate: its mm and slope (`hull_front = [mm, slope]` ...), the angle to its
-//!   normal, the effective thickness `mm / cos(angle)`.
-//! - A piercing round (AP, a shaped charge) may glance off at a steep angle, else gets through or not by its
-//!   penetration (± `arm_pen_var`); blast and bullets get through thin plate only, else a scratch.
+//!   the first face it enters sets the plate: its mm (`hull_front = [mm, slope]` ...) and the angle to its normal.
+//! - The one simple model (production/piano-armi.md step B, the director: "Sì, unico semplice"): the plate counts
+//!   its mm, no slope thickening; penetration at least the plate gets through with the whole damage, less does a
+//!   share ([`pass_k`]). A piercing round (AP, a shaped charge) may glance off at a grazing angle. Our tank takes
+//!   the same rule on its hull's plates.
 //! - What got through may break a component behind the plate (`COMP_ZONES`): tracks (the vehicle stops for
 //!   `arm_track_fix_s`), engine (slower, may burn), fuel (burns), gun (jams), ammunition (may blow up), crew.
 
@@ -450,43 +451,67 @@ pub fn strike(r: &ArmRules, g: &Geom, dt: DType, pen: f32, cal: f32, roll: &mut 
     }
     let mm = g.mm;
     let pierce = matches!(dt, DType::Ap | DType::Heat);
-    let norm = if dt == DType::Ap { r.norm_ap.to_radians() } else { 0.0 };
-    let eff = mm / (g.theta - norm).max(0.0).cos().max(0.1);
-    out.eff = eff;
     if pierce {
-        let ang = if dt == DType::Ap { r.ric_ap } else { r.ric_heat }.to_radians();
-        let w = 5f32.to_radians();
-        let pr = if cal >= 3.0 * mm { 0.0 } else { ((g.theta - (ang - w)) / (2.0 * w)).clamp(0.0, 1.0) };
+        let pr = p_glance(r, g, dt, cal);
         if pr > 0.0 && roll() < pr {
             out.res = Res::Ricochet;
             out.k = 0.0;
             return out;
         }
         let pe = pen * (1.0 + (roll() - 0.5) * 2.0 * r.pen_var);
-        if pe >= eff {
-            out.k = 0.6 + 0.4 * ((pe - eff) / eff).min(1.0);
+        out.k = pass_k(r, dt, pe, mm);
+        if pe >= mm {
             out.comp = roll_comp(r, g, out.k, roll);
             return out;
         }
         out.res = Res::NoPen;
-        out.k = if dt == DType::Ap { r.nopen_ap } else { r.nopen_heat };
         if roll() < r.ext_ap {
             out.comp = ext_comp(g);
         }
         return out;
     }
-    let q = pen / eff;
-    if q >= 1.0 {
-        out.k = 0.6 + 0.4 * (q - 1.0).min(1.0);
-        out.comp = roll_comp(r, g, out.k * if dt == DType::He { 1.0 } else { 0.4 }, roll);
+    out.k = pass_k(r, dt, pen, mm);
+    if pen >= mm {
+        out.comp = roll_comp(r, g, if dt == DType::He { 1.0 } else { 0.4 }, roll);
         return out;
     }
     out.res = Res::NoPen;
-    out.k = if dt == DType::He { r.graze.max(r.he_k * q) } else { r.graze.max(q * q) };
     if dt == DType::He && roll() < r.ext_he {
         out.comp = ext_comp(g);
     }
     out
+}
+
+/// The share of a hit's damage a plate of `mm` lets through, by the one simple model: penetration `pen` at least the
+/// plate, all of it; less, a piercing round `arm_nopen_*`, a blast `arm_he_k` times its bite over the plate, a
+/// bullet the square of that bite, never under `arm_graze`. Fire is not stopped by plate (its share is `dk_fire_veh`).
+///
+/// ```
+/// use rustline::systems::armour::{ArmRules, DType, pass_k};
+/// let r = ArmRules { nopen_ap: 0.05, graze: 0.05, he_k: 0.3, ..Default::default() };
+/// assert_eq!(pass_k(&r, DType::Ap, 90.0, 60.0), 1.0);
+/// assert_eq!(pass_k(&r, DType::Ap, 90.0, 100.0), 0.05);
+/// assert!((pass_k(&r, DType::He, 15.0, 30.0) - 0.15).abs() < 1e-6);
+/// ```
+pub fn pass_k(r: &ArmRules, dt: DType, pen: f32, mm: f32) -> f32 {
+    if dt == DType::Fire || pen >= mm {
+        return 1.0;
+    }
+    let q = pen / mm;
+    match dt {
+        DType::Ap => r.nopen_ap,
+        DType::Heat => r.nopen_heat,
+        DType::He => r.graze.max(r.he_k * q),
+        _ => r.graze.max(q * q),
+    }
+}
+
+/// The chance a piercing round of calibre `cal` glances off plate `g`: none square on, all of it past `arm_ric_*`
+/// (± 5°), none when the round is three times the plate.
+fn p_glance(r: &ArmRules, g: &Geom, dt: DType, cal: f32) -> f32 {
+    let ang = if dt == DType::Ap { r.ric_ap } else { r.ric_heat }.to_radians();
+    let w = 5f32.to_radians();
+    if cal >= 3.0 * g.mm { 0.0 } else { ((g.theta - (ang - w)) / (2.0 * w)).clamp(0.0, 1.0) }
 }
 
 /// What a round would do to a plate before it is fired (js/armour.js `armourOdds`, iteration 193): the plate's
@@ -505,14 +530,11 @@ pub struct Odds {
 /// rules as [`strike`], without the dice.
 pub fn odds(r: &ArmRules, g: &Geom, dt: DType, pen: f32, cal: f32) -> Odds {
     let pierce = matches!(dt, DType::Ap | DType::Heat);
-    let norm = if dt == DType::Ap { r.norm_ap.to_radians() } else { 0.0 };
-    let eff = g.mm / (g.theta - norm).max(0.0).cos().max(0.1);
+    let eff = g.mm;
     if !pierce {
         return Odds { eff, p_ric: 0.0, p_pen: if pen >= eff { 1.0 } else { 0.0 } };
     }
-    let ang = if dt == DType::Ap { r.ric_ap } else { r.ric_heat }.to_radians();
-    let w = 5f32.to_radians();
-    let p_ric = if cal >= 3.0 * g.mm { 0.0 } else { ((g.theta - (ang - w)) / (2.0 * w)).clamp(0.0, 1.0) };
+    let p_ric = p_glance(r, g, dt, cal);
     let v = r.pen_var;
     let p = if v > 0.0 { ((pen * (1.0 + v) - eff) / (2.0 * v * pen)).clamp(0.0, 1.0) } else if pen >= eff { 1.0 } else { 0.0 };
     Odds { eff, p_ric, p_pen: (1.0 - p_ric) * p }
@@ -703,8 +725,9 @@ mod tests {
     fn the_plates_are_read_and_a_kind_without_any_falls_back_on_its_class() {
         let c = data();
         let t = Plates::of(&c, "r_tank", true);
-        assert_eq!(t.hull[0], [70.0, 55.0]);
-        assert_eq!(t.turret.unwrap()[0], [80.0, 30.0]);
+        // the SCALA sheet's medium tank, no slope (production/piano-armi.md step B)
+        assert_eq!(t.hull[0], [100.0, 0.0]);
+        assert_eq!(t.turret.unwrap()[0], [100.0, 0.0]);
         assert_eq!(t.turret.unwrap()[4], [10.0, 0.0], "no turret_bottom: 10 mm, as the JS's [10, 0]");
         assert!(Plates::of(&c, "bike", false).turret.is_none());
         let none = Plates::of(&c, "nothing", true);
@@ -713,7 +736,7 @@ mod tests {
     }
 
     #[test]
-    fn a_round_meets_the_face_it_flies_into_and_a_slope_thickens_the_plate() {
+    fn a_round_meets_the_face_it_flies_into_square_on_a_plate_without_slope() {
         let c = data();
         let p = Plates::of(&c, "r_tank", true);
         // heading 0: the hull's front looks along +z; turret turned away so a level shot meets the hull
@@ -721,7 +744,7 @@ mod tests {
         let mid = body.centre(false);
         let front = geom(&body, mid, Vec3::NEG_Z, 1.0);
         assert_eq!((front.face, front.turret), (Face::Front, false));
-        assert!((front.theta.to_degrees() - 55.0).abs() < 0.5, "a level round on a 55° plate: {}", front.theta.to_degrees());
+        assert!(front.theta < 0.01, "a level round on an upright plate: {}", front.theta.to_degrees());
         let side = geom(&body, mid, Vec3::X, 1.0);
         assert_eq!(side.face, Face::Side);
         assert!(side.theta < 0.01);
@@ -731,19 +754,19 @@ mod tests {
         assert!(top.turret && top.face == Face::Top);
         // the turret's front when the round comes high from ahead
         let tf = geom(&body, body.centre(true), Vec3::NEG_Z, 1.0);
-        assert!(tf.turret && tf.face == Face::Front && (tf.mm - 80.0).abs() < 1e-3);
+        assert!(tf.turret && tf.face == Face::Front && (tf.mm - 100.0).abs() < 1e-3);
     }
 
     #[test]
-    fn piercing_rounds_get_through_thin_plate_glance_off_steep_and_bullets_only_scratch_a_tank() {
+    fn piercing_rounds_get_through_plate_under_their_pen_glance_off_grazing_and_bullets_only_scratch_a_tank() {
         let r = ArmRules::from_content(&data());
         let g = |mm: f32, deg: f32| Geom { turret: false, face: Face::Side, mm, slope: 0.0, theta: deg.to_radians(), y: 0.6 };
         // AP 110 mm on a 35 mm side, square on: through, and cleanly
         let s = strike(&r, &g(35.0, 0.0), DType::Ap, 110.0, 75.0, &mut fixed(0.5));
         assert_eq!(s.res, Res::Pen);
         assert!((s.k - 1.0).abs() < 1e-4);
-        // on 100 mm at 60°: 200 mm effective, it does not
-        let s = strike(&r, &g(100.0, 60.0), DType::Ap, 110.0, 75.0, &mut fixed(0.99));
+        // on 120 mm it does not, at any angle short of a glance: the plate counts its mm, no slope
+        let s = strike(&r, &g(120.0, 40.0), DType::Ap, 110.0, 75.0, &mut fixed(0.99));
         assert_eq!(s.res, Res::NoPen);
         assert!((s.k - r.nopen_ap).abs() < 1e-4);
         // at 85° from the normal it glances off
@@ -770,9 +793,11 @@ mod tests {
         // Act, assert: AP 110 mm on a 35 mm side square on: surely through
         let o = odds(&r, &g(35.0, 0.0), DType::Ap, 110.0, 75.0);
         assert_eq!((o.p_ric, o.p_pen), (0.0, 1.0));
-        // on 100 mm at 60°: past what any roll of the pen reaches
-        let o = odds(&r, &g(100.0, 60.0), DType::Ap, 110.0, 75.0);
-        assert!(o.eff > 150.0 && o.p_pen == 0.0, "{o:?}");
+        // on 120 mm: never, and the plate counts its own mm at any angle
+        let o = odds(&r, &g(120.0, 40.0), DType::Ap, 110.0, 75.0);
+        assert!(o.eff == 120.0 && o.p_pen == 0.0, "{o:?}");
+        // on 100 mm at 40°: through, no slope thickening
+        assert_eq!(odds(&r, &g(100.0, 40.0), DType::Ap, 110.0, 75.0).p_pen, 1.0);
         // at 85° from the normal it glances off
         let o = odds(&r, &g(70.0, 85.0), DType::Ap, 110.0, 75.0);
         assert_eq!(o.p_ric, 1.0);
@@ -800,6 +825,6 @@ mod tests {
         assert!(cm.burning(43.0) && !cm.burning(42.0 + r.burn_s + 0.1));
         cm.hit(&r, Comp::Gun, 50.0, &mut fixed(0.5));
         assert!(cm.gun_down(51.0) && !cm.gun_down(50.0 + r.gun_jam_s + 0.1));
-        assert!(cm.hit(&r, Comp::Ammo, 60.0, &mut fixed(0.01)), "the ammunition goes up under arm_ammo_boom");
+        assert!(!cm.hit(&r, Comp::Ammo, 60.0, &mut fixed(0.0)), "arm_ammo_boom 0: no vehicle blows up (production/piano-armi.md B)");
     }
 }
