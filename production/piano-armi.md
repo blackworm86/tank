@@ -36,3 +36,21 @@ Il percorso di oggi, in ordine:
 
 - Molti test descrivono il modello di oggi, per esempio `the_tank_takes_least_on_its_front_and_most_on_its_rear` e i test delle piastre inclinate. Vanno riscritti sulle regole nuove: non si cancellano, si sostituiscono.
 - Cambiare la scala (passo A) tocca l'equilibrio della fanteria. L'obiettivo è che i tempi degli scontri restino quelli di oggi; balistica, soppressione e morale nuovi arriveranno dopo.
+
+## Stato (2026-12-10)
+
+- **A. Scala**: fatto (df0a29f). I muri e i crateri prendono la stessa forza di prima.
+- **B. Modello unico**: fatto (eddc9f6).
+  - Il nostro carro prende i colpi sulle piastre del suo scafo: APC 30/15/10, leggero 60/30/20, pesante 160/90/40.
+  - I proiettili fanno solo il graffio (5%).
+  - Nessun mezzo esplode più.
+- **C. Colpi**: fatto (d079289). Nella rastrelliera ci sono AP, HEAT, FRAG e INC.
+  - Da sistemare: la barra in alto mostra solo due lettere, quindi HEAT compare come «HE».
+  - Non fatto: l'incendio di 10 s dell'INC usa ancora la durata del fuoco di oggi.
+- **D. Armi base**: da fare.
+  - I numeri del foglio: 25 mm 40×3, pen 35, ricarica 1 s; 75 mm 180, pen 90, ricarica 3 s; 105 mm 300, pen 120, ricarica 5 s; gittata 120 m.
+  - Le tre particolarità, che servono codice nuovo:
+    - la raffica di 3 del 25 mm;
+    - la ricarica di 1,5 s del 75 mm dopo un colpo a segno;
+    - l'AP del 105 mm che passa oltre il primo bersaglio a metà danno.
+  - Da decidere: la velocità del foglio (750-900 m/s) renderebbe il proiettile invisibile; per ora resta quella di oggi.
