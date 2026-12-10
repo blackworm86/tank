@@ -335,7 +335,9 @@ fn fight(
     // gun's line (js loadout.js `tankSystems`); the fixed step runs only while driving, never in the pause
     let lvl = lo.as_deref().map_or(0, |l| l.lvl("coax"));
     battle.coax_auto = (!controls.coax && lvl >= cfg.combat.coax_auto_level && battle.tank_hp > 0.0).then(|| battle.coax_target(&rules, &inf, tank, cfg.combat.coax_auto_deg)).flatten();
-    let coax = if controls.coax { controls.mouse } else { battle.coax_auto };
+    // the mouse marks the ground: the gunner aims a man's chest over it (B3)
+    let coax = if controls.coax { controls.mouse.map(|p| p + Vec3::Y * cfg.infantry.body_h_m * 0.6) } else { battle.coax_auto };
+    battle.coax_from = Some(crate::systems::gunnery::coax_muzzle(&cfg.gun, tank));
     battle.step(&rules, &mut inf, tank, coax, dt);
     mission.update(&battle, tank.pos, leave, dt);
 }
@@ -471,7 +473,7 @@ fn drive_tank(
     gun.tick(&cfg.gun, &cfg.tank, &tank, dt);
     let dist = controls.mouse.map_or(0.0, |m| (m.xz() - tank.pos).length().clamp(cfg.gun.min_range_m, cfg.gun.range_m));
     let path = weapon_path(heavy.as_deref(), hcfg.as_deref(), dist);
-    gun.sight_path(&cfg.gun, &map, &tank, controls.mouse, dt, path, Some(cfg.combat.coax_range_m), &mut sight);
+    gun.sight_path(&cfg.gun, &map, &tank, controls.mouse, dt, path, Some(cfg.combat.coax_max_m), &mut sight);
     for _ in 0..std::mem::take(&mut controls.cycles) {
         gun.cycle(&cfg.gun);
     }

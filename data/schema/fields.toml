@@ -8042,10 +8042,25 @@ type = "float"
 min = 0
 desc = "unitstep.js:134: the hull's box + 0.35"
 
-["rules.combat.coax_pick_m"]
+["rules.combat.coax_spread_mrad"]
 type = "float"
 min = 0
-desc = "P5: a raider within 2.5 m of the line to the mouse is the coax's target"
+desc = "B3: the coax's cone, half-width in milliradians"
+
+["rules.combat.coax_move_k"]
+type = "float"
+min = 1
+desc = "B3: the coax's cone on the move, x this"
+
+["rules.combat.coax_max_m"]
+type = "float"
+min = 1
+desc = "B3: how far a coax round flies"
+
+["rules.combat.coax_hull_r_m"]
+type = "float"
+min = 0
+desc = "B3: a coax round within this of a vehicle's middle strikes its hull"
 
 ["rules.combat.blast_k"]
 type = "float"

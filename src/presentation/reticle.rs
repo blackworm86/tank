@@ -468,17 +468,22 @@ pub fn draw_reticle(
         let (heat, jam) = battle.as_deref().map_or((0.0, false), |b| (b.coax_heat, b.coax_jam));
         let blink = (t * 6.0).floor() as i64 % 2 == 1;
         let s_hit = s.line.obstructed().is_some();
+        let c2 = s.surface.c;
+        let d2 = (c2.xz() - tk.pos).length();
+        // past its useful range the rounds still fly but hit weaker (B3): the ring goes grey and says so
+        let far = d2 > cfg.combat.coax_range_m;
         let cc = if jam {
             ret::bad()
         } else if s_hit {
             hex("#ff9a7a")
-        } else if s.short {
+        } else if s.short || far {
             hex("#b0a090")
         } else {
             ret::cream()
         };
-        let c2 = s.surface.c;
-        let r2 = gun.spread * (1.0 + heat * cfg.combat.mg_heat_spread) * (c2.xz() - tk.pos).length() + 0.25;
+        // the ring is the coax's own cone at that distance (B3): wider hot and on the move
+        let moving = if tk.speed.abs() > 0.5 { cfg.combat.coax_move_k } else { 1.0 };
+        let r2 = cfg.combat.coax_spread_mrad * 0.001 * (1.0 + heat * cfg.combat.mg_heat_spread) * moving * d2 + 0.25;
         stroke(p, &projs(&mut s.surface.ellipse(r2, r2, 0.25, 40, 0.0, TAU)), cc, 1.8, Some([4.0, 4.0]), true);
         let hcol = if jam {
             if blink { ret::bad() } else { hex("#7a2a1a") }
@@ -496,6 +501,8 @@ pub fn draw_reticle(
                 p.text("INCEPPATA", q.x, q.y - 14.0, 12.0, ret::bad(), Align::Center);
             } else if s.short {
                 p.text("MG fuori portata", q.x, q.y - 14.0, 11.0, hex("#d8c8a8"), Align::Center);
+            } else if far {
+                p.text("MG lontana: colpi deboli", q.x, q.y - 14.0, 11.0, hex("#d8c8a8"), Align::Center);
             }
         }
     }
