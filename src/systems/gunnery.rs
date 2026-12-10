@@ -28,6 +28,23 @@ use crate::{
 pub struct GunCfg {
     /// Seconds between rounds.
     pub reload_s: f32,
+    /// B6 (production/piano-correzioni-collaudo.md): rounds a pull of the trigger fires (0 or 1: one) and the seconds
+    /// between them; the reload after a round that struck a man or a vehicle (0: the usual one); the damage an AP round
+    /// keeps after going through a man (0: it stops on him). The main weapon's own, from `weapons.toml`.
+    #[serde(default)]
+    pub burst: u32,
+    /// See `burst`.
+    #[serde(default)]
+    pub burst_gap_s: f32,
+    /// See `burst`.
+    #[serde(default)]
+    pub hit_reload_s: f32,
+    /// See `burst`.
+    #[serde(default)]
+    pub overpen_k: f32,
+    /// B2: how far its round flies before it falls unseen, metres (0: the flight's time plus `life_extra_s`).
+    #[serde(default)]
+    pub range_max_m: f32,
     /// Damage of a round; the blast's radius, metres; penetration of an AP round, mm.
     pub damage: f32,
     pub blast_m: f32,
@@ -245,6 +262,8 @@ pub struct Gun {
     pub loaded: usize,
     /// Rounds fired.
     pub shots: u32,
+    /// Rounds of the burst still to go (B6): they fire on their own, `burst_gap_s` apart.
+    pub burst_left: u32,
     rng: LandRng,
 }
 
@@ -266,6 +285,8 @@ pub struct Shell {
     pub life: f32,
     /// The kind of round (`[[shell]]` index).
     pub kind: usize,
+    /// Its damage as a part of a fresh round's: an AP round that went through a man keeps `overpen_k` (B6).
+    pub dmg_k: f32,
 }
 
 /// What a flight step did.
@@ -371,6 +392,7 @@ impl Gun {
             ammo: rack(shells, cfg.ammo),
             loaded: 0,
             shots: 0,
+            burst_left: 0,
             rng: LandRng::new(seed),
         }
     }
@@ -482,7 +504,11 @@ impl Gun {
         let from = muzzle(cfg, tank);
         let to = Vec3::new(tx, ty, tz);
         let (vel, t) = launch_velocity(cfg, from, to);
-        self.reload = cfg.reload_s;
+        // a burst's next round comes on its own after `burst_gap_s`; the last one, the reload (B6)
+        if cfg.burst > 1 {
+            self.burst_left = if self.burst_left == 0 { cfg.burst - 1 } else { self.burst_left - 1 };
+        }
+        self.reload = if self.burst_left > 0 { cfg.burst_gap_s } else { cfg.reload_s };
         self.recoil = cfg.recoil_kick;
         self.spread += cfg.spread_fire * cfg.spread_k;
         self.shots += 1;
@@ -490,8 +516,10 @@ impl Gun {
             pos: from,
             vel,
             origin: from.xz(),
-            life: t + cfg.life_extra_s,
+            // it flies on past the point to its longest reach (B2: the weapon's `range_max_m`; 0: the old life)
+            life: if cfg.range_max_m > 0.0 { (cfg.range_max_m / cfg.shell_speed.max(1.0)).max(t + 0.1) } else { t + cfg.life_extra_s },
             kind: self.loaded,
+            dmg_k: 1.0,
         })
     }
 }
@@ -548,7 +576,13 @@ pub fn explode(
         // would dig in the ground, its strength the gun's damage.
         let rad = hole_r_m(dmg_cfg, kg, dmg_cfg.charge_ground_hp) / vm;
         let round = ApRound { pen_mm: pen, rad, k: strength(dmg_cfg, gun.damage * def.damage_k), kg };
-        ap_tunnel(&mut map.world, &map.props, dmg_cfg, c - u, u, round, vm, gone).hit
+        let out = ap_tunnel(&mut map.world, &map.props, dmg_cfg, c - u, u, round, vm, gone);
+        // a delay fuze bursts its charge where the tunnel ends, inside what it broke through (B2)
+        if def.fuze == "delay" && out.crossed > 0 {
+            let inner = charge_sphere(&mut map.world, &map.props, dmg_cfg, out.end, kg, vm, gone);
+            return BlastOut { touched: out.hit.touched + inner.touched, gone: out.hit.gone + inner.gone, refused: out.hit.refused + inner.refused };
+        }
+        out.hit
     } else {
         blast_crater(map, dmg_cfg, at, kg, gone)
     }

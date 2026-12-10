@@ -68,6 +68,17 @@ pub struct WeaponDef {
     pub speed_k: f32,
     /// See `speed_k`.
     pub g_k: f32,
+    /// B6: rounds a pull fires and the seconds between them, the reload after a round on target (0: the usual), the
+    /// damage its AP keeps through a man (0: none).
+    pub burst: u32,
+    /// See `burst`.
+    pub burst_gap_s: f32,
+    /// See `burst`.
+    pub hit_reload_s: f32,
+    /// See `burst`.
+    pub overpen_k: f32,
+    /// B2: how far its round flies before it falls unseen, metres (0: the flight's time plus the usual margin).
+    pub range_max_m: f32,
 }
 
 impl WeaponDef {
@@ -211,6 +222,11 @@ impl Catalog {
                 barrel_m: e.num("barrel_m").map_or(2.6, |v| v as f32),
                 speed_k: e.num("speed_k").map_or(1.0, |v| v as f32),
                 g_k: e.num("g_k").map_or(1.0, |v| v as f32),
+                burst: e.num("burst").map_or(1, |v| v as u32),
+                burst_gap_s: n("burst_gap_s"),
+                hit_reload_s: n("hit_reload_s"),
+                overpen_k: n("overpen_k"),
+                range_max_m: n("range_max_m"),
             });
         }
         // The JS's order (js/content/base/arsenal.js registers them so): the cheap guns first.
@@ -335,6 +351,16 @@ pub struct Base {
     pub shell_gravity: f32,
     /// See `shell_speed`.
     pub min_range: f32,
+    /// The main weapon's burst, its gap, its reload on target and its AP's through a man (B6; see [`WeaponDef`]).
+    pub burst: u32,
+    /// See `burst`.
+    pub burst_gap: f32,
+    /// See `burst`.
+    pub hit_reload: f32,
+    /// See `burst`.
+    pub overpen: f32,
+    /// B2: its round's longest flight, metres.
+    pub range_max: f32,
     /// The coax's seconds between rounds.
     pub coax_rate: f32,
     /// The radio's reach, metres.
@@ -367,6 +393,11 @@ impl Base {
             shell_speed: cfg.gun.shell_speed,
             shell_gravity: cfg.gun.shell_gravity,
             min_range: cfg.gun.min_range_m,
+            burst: cfg.gun.burst,
+            burst_gap: cfg.gun.burst_gap_s,
+            hit_reload: cfg.gun.hit_reload_s,
+            overpen: cfg.gun.overpen_k,
+            range_max: cfg.gun.range_max_m,
             coax_rate: cfg.combat.coax_rate_s,
             radio: cfg.infantry.radio_range_m,
             armor: [cfg.combat.armor_front, cfg.combat.armor_side, cfg.combat.armor_rear],
@@ -395,6 +426,11 @@ impl Base {
         cfg.gun.shell_speed = self.shell_speed;
         cfg.gun.shell_gravity = self.shell_gravity;
         cfg.gun.min_range_m = self.min_range;
+        cfg.gun.burst = self.burst;
+        cfg.gun.burst_gap_s = self.burst_gap;
+        cfg.gun.hit_reload_s = self.hit_reload;
+        cfg.gun.overpen_k = self.overpen;
+        cfg.gun.range_max_m = self.range_max;
         cfg.combat.coax_rate_s = self.coax_rate;
         cfg.infantry.radio_range_m = self.radio;
         cfg.combat.armor_front = self.armor[0];
@@ -503,6 +539,11 @@ impl Loadout {
                 s.shell_speed = base.shell_speed * w.speed_k;
                 s.shell_gravity = base.shell_gravity * w.g_k;
                 s.min_range = base.min_range.max(w.min_m);
+                s.burst = w.burst;
+                s.burst_gap = w.burst_gap_s;
+                s.hit_reload = w.hit_reload_s;
+                s.overpen = w.overpen_k;
+                s.range_max = w.range_max_m;
                 let dw = (w.weight_k - w0.weight_k) * cat.hull_weight_k;
                 s.speed = (base.speed - dw).max(2.0);
                 s.reverse = (base.reverse - dw * 0.5).max(1.0);
@@ -736,6 +777,11 @@ mod tests {
             barrel_m: 2.6,
             speed_k: 1.0,
             g_k: 1.0,
+            burst: 1,
+            burst_gap_s: 0.0,
+            hit_reload_s: 0.0,
+            overpen_k: 0.0,
+            range_max_m: 0.0,
         };
         let sys = |id: &str, active: bool, cost: i32| SystemDef { id: id.into(), name: id.into(), short: id.into(), desc: String::new(), active, cost, ..Default::default() };
         Catalog {
@@ -785,6 +831,11 @@ mod tests {
             shell_speed: 55.0,
             shell_gravity: 14.0,
             min_range: 5.0,
+            burst: 1,
+            burst_gap: 0.0,
+            hit_reload: 0.0,
+            overpen: 0.0,
+            range_max: 0.0,
             coax_rate: 0.1,
             radio: 28.0,
             armor: [0.5, 0.8, 1.2],

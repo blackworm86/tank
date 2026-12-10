@@ -381,7 +381,8 @@ pub fn fly_rounds(
     let tank = tanks.single().ok();
     let tank_rad = cfg.tank.half_length_m;
     let side = map.side_m();
-    let mut bursts: Vec<(Vec3, Round, Option<u32>, bool)> = Vec::new();
+    // where, the round, the hull it struck, on our tank, the man of ours it struck (B5)
+    let mut bursts: Vec<(Vec3, Round, Option<u32>, bool, Option<(usize, usize)>)> = Vec::new();
     let carriers = b.carriers.clone();
     volley.rounds.retain_mut(|r| {
         // what it leaves in flight (js combat.js projTrail): a rocket's thick trail, a mortar's or a howitzer's wisp
@@ -406,7 +407,7 @@ pub fn fly_rounds(
             let v = (p / map.voxel_m).floor().as_ivec3();
             // a solid voxel, or a standing trunk (crate::systems::trees)
             if map.world.get(v.x, v.y, v.z).0 != 0 || trees.as_deref().is_some_and(|t| t.stands(p)) {
-                bursts.push((p - r.vel * h * 0.5, *r, None, false));
+                bursts.push((p - r.vel * h * 0.5, *r, None, false, None));
                 return false;
             }
             // a lobbed round meets nobody on its way up
@@ -419,30 +420,34 @@ pub fn fly_rounds(
                 && p.y > t.y - 0.2
                 && p.y < t.y + 2.8
             {
-                bursts.push((p, *r, None, true));
+                bursts.push((p, *r, None, true, None));
                 return false;
             }
             // one of our transports: on its hull (transport.rs takes the burst)
             if let Some(h) = carriers.iter().find(|h| h.at.xz().distance_squared(p.xz()) < CARRIER_R * CARRIER_R && (p.y - h.at.y).abs() < 1.3) {
-                bursts.push((p, *r, Some(h.id), false));
+                bursts.push((p, *r, Some(h.id), false, None));
                 return false;
             }
-            let man = inf.squads.iter().filter(|q| q.side == Side::Player).flat_map(|q| q.soldiers.iter()).any(|m| m.on_field() && Vec3::new(m.pos.x, m.y + 0.9, m.pos.y).distance_squared(p) < 0.55);
-            if man {
-                bursts.push((p, *r, None, false));
+            // one of our men: his body, as every round's (B5)
+            if let Some((ms, mi)) = inf.struck_at_but(p, &cfg.infantry, Some(Side::Raider)) {
+                bursts.push((p, *r, None, false, Some((ms, mi))));
                 return false;
             }
             if let Some(hl) = hulls.as_deref()
                 && let Some(m) = hl.marks.iter().find(|m| m.id >= PROP_BASE && m.pos.distance_squared(p.xz()) < m.rad * m.rad && p.y > m.y - 0.2 && p.y < m.y + m.top)
             {
-                bursts.push((p, *r, Some(m.id), false));
+                bursts.push((p, *r, Some(m.id), false, None));
                 return false;
             }
         }
         r.life -= dt;
         r.life > 0.0
     });
-    for (at, r, on, on_tank) in bursts {
+    for (at, r, on, on_tank, man) in bursts {
+        // a man struck takes the round itself, before its burst (B5: as the tank's rounds do)
+        if let Some((ms, mi)) = man {
+            b.strike_man(&cfg.ai, &mut inf, ms, mi, r.damage, r.origin.xz());
+        }
         // its blast fells the trees round it (js trees.js treeBlast: HE and HEAT); a bullet only stops
         if let Some(t) = trees.as_deref_mut()
             && r.blast > 0.0

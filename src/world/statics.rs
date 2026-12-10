@@ -59,6 +59,8 @@ pub struct StaticsParams {
     /// A snapped plate gives way at its root only (section 6): the voxels reaching out within 1.5 of the section with
     /// the highest moment ratio fail, the sections stand. Set for a zone with storeys by the analysis.
     pub root_snap: bool,
+    /// The rules of a house's elements (production/piano-correzioni-collaudo.md A2-A3), from `[storeys]`.
+    pub elem: crate::world::elements::ElemRules,
 }
 
 impl StaticsParams {
@@ -103,12 +105,14 @@ impl StaticsParams {
             dif_sudden: 1.0,
             storey_mode: false,
             root_snap: false,
+            elem: crate::world::elements::ElemRules { margin: 2.0, keep: 0.34, gone: 0.25 },
         }
     }
 
     /// These tables with the storey check of `[storeys]`.
     pub fn with_storeys(self, c: &super::storeys::StoreysCfg) -> Self {
-        Self { storey_iter: c.storey_iter, dif_sudden: c.dif_sudden, ..self }
+        let elem = crate::world::elements::ElemRules { margin: c.elem_margin, keep: c.elem_keep, gone: c.elem_gone };
+        Self { storey_iter: c.storey_iter, dif_sudden: c.dif_sudden, elem, ..self }
     }
 }
 

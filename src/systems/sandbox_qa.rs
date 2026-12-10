@@ -119,7 +119,7 @@ pub(super) struct Qa {
     target: Option<(usize, usize)>,
     men0: usize,
     /// The ground and the voxels over 3 m of each building when its demolition began.
-    bases: HashMap<usize, (f32, usize)>,
+    bases: HashMap<usize, (f32, usize, usize)>,
     /// The anomalies seen in the last scan (seen twice in a row: told), and those told.
     seen: HashSet<String>,
     told: HashSet<String>,
@@ -296,7 +296,7 @@ fn demolition(n_bld: usize) -> Vec<Step> {
     use Step::*;
     let mut s = vec![Wait(7.0), Key(KeyCode::F8), Wait(3.0), View(90.0), Note("demolizione; carro da battaglia, 105 mm, FRAG".into())];
     // the tallest first (their fall reaches the others), then brick, plaster, concrete, metal
-    for (b, max) in [(6, 40), (3, 40), (5, 30), (4, 25), (0, 25), (1, 30), (2, 25), (7, 25)] {
+    for (b, max) in [(10, 8), (6, 40), (3, 40), (5, 30), (4, 25), (0, 25), (1, 30), (2, 25), (7, 25)] {
         if b < n_bld {
             s.push(Demolish(b, "frag", 0, max));
         }
@@ -351,6 +351,41 @@ fn veh(fleet: &Fleet, k: &str) -> Option<(Vec2, f32, f32)> {
 
 fn kind_of(fleet: &Fleet, k: usize) -> &str {
     fleet.defs.get(k).map_or("?", |d| d.id.as_str())
+}
+
+/// The elements of the house over building `b` (A6's log): per kind, the most used and how many past 0.7 and 1.
+fn elems(d: &Destruction, b: [f32; 4], vm: f32) -> String {
+    let c = [((b[0] + b[2]) * 0.5 / vm) as i32, ((b[1] + b[3]) * 0.5 / vm) as i32];
+    let Some(s) = d.col.zones.list.iter().find(|s| s.zone.plan.is_some() && (s.zone.lo[0]..s.zone.hi[0]).contains(&c[0]) && (s.zone.lo[2]..s.zone.hi[2]).contains(&c[1]))
+    else {
+        return "nessuna distinta".into();
+    };
+    let (Some(plan), Some(bill)) = (s.zone.plan.as_deref(), s.bill.as_deref()) else { return "distinta non misurata".into() };
+    let np = crate::world::elements::Reader::new(plan).pil.len();
+    let mut by: std::collections::BTreeMap<String, (f32, usize, usize, usize)> = std::collections::BTreeMap::new();
+    for (e, &u) in s.elem_util.iter().enumerate() {
+        if bill.at0.n.get(e).copied().unwrap_or(0) == 0 {
+            continue;
+        }
+        let k = by.entry(format!("{:?}", plan.kind(e as u32, np).0)).or_default();
+        k.0 = k.0.max(u);
+        k.1 += usize::from(u > 0.7);
+        k.2 += usize::from(u > 1.0);
+        k.3 += 1;
+    }
+    let parts: Vec<String> = by.iter().map(|(k, v)| format!("{k} {} max {:.2} >0.7:{} >1:{}", v.3, v.0, v.1, v.2)).collect();
+    // what is past its capacity: kind, storey, and the share of its section left
+    let over: Vec<String> = s
+        .elem_util
+        .iter()
+        .enumerate()
+        .filter(|&(e, &u)| u > 1.0 && bill.at0.n.get(e).copied().unwrap_or(0) > 0)
+        .map(|(e, _)| {
+            let (k, st, rest) = plan.kind(e as u32, np);
+            format!("{k:?}{st}.{rest}")
+        })
+        .collect();
+    format!("{} {} | oltre: {}", if plan.frame { "telaio" } else { "muratura" }, parts.join(" | "), over.join(" "))
 }
 
 /// The bounding box of building `i` of the pack: west, north, east, south (x, z), and its kind and storeys.
@@ -857,11 +892,11 @@ pub(super) fn run(
         Step::Demolish(i, colpo, done, max) => {
             if let Some((b, kind, levels)) = gis.as_ref().and_then(|g| bld(g, i)) {
                 let base = match qa.bases.get(&i) {
-                    Some(&(b0, _)) => b0,
+                    Some(&(b0, _, _)) => b0,
                     None => {
                         let b0 = base_of(&map, b);
-                        let (_, n3, _, _) = standing(&map, b, b0);
-                        qa.bases.insert(i, (b0, n3));
+                        let (n05, n3, _, _) = standing(&map, b, b0);
+                        qa.bases.insert(i, (b0, n3, n05));
                         println!(
                             "rustline qa: --- demolizione edificio {i} «{kind}», {levels} piani, {:.0}x{:.0} m, muro {:?}",
                             b[2] - b[0],
@@ -873,15 +908,22 @@ pub(super) fn run(
                 };
                 let n30 = qa.bases[&i].1.max(1);
                 let (n05, n3, top, mid) = standing(&map, b, base);
+                // a one-storey building (the shack) is down when what stood half a metre up is mostly gone
+                let low_down = levels <= 1 && n05 * 4 < qa.bases[&i].2;
                 println!(
                     "rustline qa:   edificio {i} dopo {done} colpi: {n3} voxel sopra 3 m ({:.0}% di prima), {n05} sopra 0,5 m, cima a {top:.1} m, crolli finora {}",
                     n3 as f32 * 100.0 / n30 as f32,
                     falls()
                 );
-                if top < 3.5 || n3 * 100 < n30 || done >= max {
+                if let Some(d) = destr.as_ref() {
+                    println!("rustline qa:     elementi: {}", elems(d, b, map.voxel_m));
+                }
+                // down: under a tenth of what stood above 3 m (a heap's top may still stand over it)
+                let down = if levels <= 1 { low_down } else { top < 3.5 || n3 * 10 < n30 };
+                if down || done >= max {
                     println!(
                         "rustline qa: EDIFICIO {i} «{kind}»: {} dopo {done} colpi {colpo} (resta {:.0}% sopra 3 m, cima a {top:.1} m)",
-                        if top < 3.5 || n3 * 100 < n30 { "demolito" } else { "NON demolito" },
+                        if down { "demolito" } else { "NON demolito" },
                         n3 as f32 * 100.0 / n30 as f32
                     );
                     let j = qa.i;
@@ -893,8 +935,20 @@ pub(super) fn run(
                     }
                 } else {
                     let mut add = Vec::new();
+                    let c = Vec2::new((b[0] + b[2]) * 0.5, (b[1] + b[3]) * 0.5);
+                    // a frame (its pillars bear): the automatic player goes round it; masonry it keeps at from its first
+                    // side (A.5's targets: a corner first, then the rest spread on that front)
+                    let frame = destr.as_ref().is_some_and(|d| {
+                        let vm = map.voxel_m;
+                        let cc = [(c.x / vm) as i32, (c.y / vm) as i32];
+                        d.col.zones.list.iter().any(|s| {
+                            s.zone.plan.as_ref().is_some_and(|pl| pl.frame)
+                                && (s.zone.lo[0]..s.zone.hi[0]).contains(&cc[0])
+                                && (s.zone.lo[2]..s.zone.hi[2]).contains(&cc[1])
+                        })
+                    });
                     if done % 6 == 0 {
-                        add.push(Step::FaceSide(i, ((done / 6) % 4) as u8, 30.0));
+                        add.push(Step::FaceSide(i, if frame { ((done / 12) % 4) as u8 } else { 0 }, 30.0));
                         add.push(Step::Wait(1.0));
                         add.push(Step::Look(i, 60.0));
                         add.push(Step::Wait(0.6));
@@ -902,7 +956,30 @@ pub(super) fn run(
                         add.push(Step::Wait(0.3));
                         add.push(Step::Resume);
                     }
-                    add.push(Step::Fire("demolizione", colpo, At::Pt(mid)));
+                    // as a player brings a building down (A6): at the ground floor of the side the tank faces, along it
+                    // left, middle, right; the middle of what stands once the ground floor is gone
+                    let near = tank.pos.clamp(Vec2::new(b[0], b[1]), Vec2::new(b[2], b[3]));
+                    let d = (tank.pos - c).normalize_or_zero();
+                    let x_side = d.x.abs() >= d.y.abs();
+                    let half = if x_side { b[3] - b[1] } else { b[2] - b[0] } * 0.5;
+                    // masonry: its first six at a corner (a metre and a half in), then left, middle, right
+                    let k = if done < 6 { -(half - 1.5).max(0.0) / 2.5 } else { (done % 3) as f32 - 1.0 };
+                    let along = Vec2::new(-d.y, d.x) * k * 2.5;
+                    let p = (near - d * 0.6 + along).clamp(Vec2::new(b[0], b[1]), Vec2::new(b[2], b[3]));
+                    // a frame: at its pillars along the side it faces, three rounds each (the target: 2-3 cut one)
+                    let p = if frame {
+                        let (lo, hi) = if x_side { (b[1], b[3]) } else { (b[0], b[2]) };
+                        let mut lines: Vec<f32> = (0..).map(|k| lo + 0.5 + 4.0 * k as f32).take_while(|v| *v < hi - 0.5).collect();
+                        lines.push(hi - 0.5);
+                        let at = lines[(done as usize / 3) % lines.len()];
+                        let edge = near - d * 0.5;
+                        if x_side { Vec2::new(edge.x, at) } else { Vec2::new(at, edge.y) }
+                    } else {
+                        p
+                    };
+                    let ground_floor = Vec3::new(p.x, base + 1.5, p.y);
+                    let at = if n05 > 0 && n3 * 100 < n30 * 15 { mid } else { ground_floor };
+                    add.push(Step::Fire("demolizione", colpo, At::Pt(at)));
                     add.push(Step::Demolish(i, colpo, done + 1, max));
                     let j = qa.i;
                     for (k, s) in add.into_iter().enumerate() {

@@ -219,6 +219,9 @@ pub struct Veh {
     pub wp_i: usize,
     /// The foe it knows of (its own sighting, for a gang).
     pub alert: Option<Vec2>,
+    /// When it last learned of that foe, seen or heard (fight seconds): with nothing new for `lose_s` + `search_s`
+    /// it forgets it and goes back to its patrol (C3).
+    pub alert_t: f32,
     /// Where it was sent.
     pub dest: Option<Vec2>,
     /// When it was sent (fight seconds).
@@ -510,6 +513,7 @@ pub fn spawn_asked(content: Option<Res<Content>>, map: Option<Res<VoxelMap>>, mu
             crest_at: None,
             title: s.title.clone(),
             last_foe: None,
+            alert_t: 0.0,
         });
     }
 }
@@ -667,6 +671,19 @@ pub fn think(
             None => {
                 if let Some(t) = seen_tank {
                     v.alert = Some(t.pos);
+                    v.alert_t = now;
+                } else if let Some((n, _)) = b.heard.iter().rev().find(|(n, t)| *t >= v.alert_t.max(now - 1.0) && n.at.distance(v.d.pos) <= cfg.ai.hearing(n.kind).0) {
+                    // it heard a gun or an engine (C3): it goes to see, the point off by the noise's error
+                    let err = cfg.ai.hearing(n.kind).1;
+                    let k = rolls[i * 2 + 1] * std::f32::consts::TAU;
+                    v.alert = Some(n.at + Vec2::new(k.sin(), k.cos()) * err * 0.5);
+                    v.alert_t = now;
+                } else if v.alert.is_some() && now - v.alert_t > cfg.ai.lose_s + cfg.ai.search_s {
+                    // nothing new for long: it forgets and goes back to its patrol
+                    v.alert = None;
+                    if matches!(v.foe, Some(fire::Foe::Point(_))) {
+                        v.foe = None;
+                    }
                 }
                 v.alert
             }
@@ -726,7 +743,7 @@ pub fn think(
             // `veh_retarget_s` or when there (js unitstep.js:522-528, `bandLeash`, `bandAnchor`)
             if repath(v, retarget_s) {
                 let (route, leash) = match v.band.and_then(|bi| b.bands.get(bi)) {
-                    Some(band) => (band.wps.as_slice(), band.post.leash(&cfg.ai)),
+                    Some(band) => (band.wps.as_slice(), band.leash(&cfg.ai)),
                     None => (&[][..], None),
                 };
                 let id = v.d.id as i64;
@@ -1029,7 +1046,7 @@ mod tests {
         hit.hp = hp;
         Veh {
             kind: 0, d: Drive { id, ..Default::default() }, y: 0.0, vy: 0.0, pitch: 0.0, roll: 0.0, turret_yaw: 0.0, hit, cool: 0.0, foe: None, tier: 3, band,
-            wps: Vec::new(), wp_i: 0, alert: None, dest: None, path_t: 0.0, think: 0.0, unloaded: false, hd_t: 0.0, hd_go: false, crest_at: None, title: title.map(str::to_owned), last_foe: None,
+            wps: Vec::new(), wp_i: 0, alert: None, dest: None, path_t: 0.0, think: 0.0, unloaded: false, hd_t: 0.0, hd_go: false, crest_at: None, title: title.map(str::to_owned), last_foe: None, alert_t: 0.0,
         }
     }
 

@@ -248,26 +248,31 @@ pub fn pour(world: &mut VoxelWorld, zones: &mut Zones, tile: i32, x: i32, y: i32
         top[k] = Some(t);
         t
     };
+    // production/piano-correzioni-collaudo.md A4: the rubble finds its angle of repose, not a stepped pyramid. It
+    // slides to the lowest of its eight neighbours (a diagonal one lower is a 35° slope), ties picked at random, and
+    // onto a side neighbour as high as itself now and then (`POUR_SPREAD`): heaps of 35-40°, uneven.
+    let mut seed = (x as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ (z as u64).wrapping_mul(0xC2B2_AE3D_27D4_EB4F) ^ (y as u64);
     for &m in mats {
         let (mut dx, mut dz) = (0, 0);
         for _ in 0..4 * r {
             let h = top_of(world, &mut top, dx, dz);
-            let mut best = (h, dx, dz);
-            for (ax, az) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+            // the lowest neighbour it may slide to, among equals the one with the highest roll
+            let mut best: Option<(i32, u64, i32, i32)> = None;
+            for (ax, az) in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)] {
                 let (nx, nz) = (dx + ax, dz + az);
                 if nx.abs() > r || nz.abs() > r {
                     continue;
                 }
                 let nh = top_of(world, &mut top, nx, nz);
-                if nh < best.0 {
-                    best = (nh, nx, nz);
+                let roll = crate::world::collapse::splitmix(&mut seed);
+                let level = nh == h && ax * az == 0 && (roll % 1000) as f32 / 1000.0 < POUR_SPREAD;
+                if (nh < h || level) && best.is_none_or(|b| nh < b.0 || (nh == b.0 && roll > b.1)) {
+                    best = Some((nh, roll, nx, nz));
                 }
             }
-            // Placed here it would stand h + 1: it slides on while a neighbour would then be more than one lower.
-            if best.0 < h {
-                (dx, dz) = (best.1, best.2);
-            } else {
-                break;
+            match best {
+                Some((_, _, nx, nz)) => (dx, dz) = (nx, nz),
+                None => break,
             }
         }
         let k = ((dx + r) + n * (dz + r)) as usize;
@@ -292,6 +297,10 @@ pub fn pour(world: &mut VoxelWorld, zones: &mut Zones, tile: i32, x: i32, y: i32
     }
     out
 }
+
+/// How often a poured voxel slides on onto a side neighbour as high as the column it is on (A4): 0 gives 45°
+/// heaps, more gives lower ones.
+pub const POUR_SPREAD: f32 = 0.3;
 
 /// The most voxels a set-down is moved down onto what is under it (16 m at 25 cm).
 pub const DROP_MAX: i32 = 64;
@@ -558,6 +567,24 @@ mod tests {
             }
         }
         assert!(zones.at(32, 32).is_some(), "a rubble zone holds the heap");
+    }
+
+    #[test]
+    fn a_poured_heap_lies_under_45_degrees_and_round_not_a_stepped_diamond() {
+        // Arrange: 600 voxels of rubble poured on a flat floor (its top at y 3)
+        let mut w = floor();
+        let mut zones = Zones::new(64, 64);
+        // Act
+        pour(&mut w, &mut zones, 32, 32, 10, 32, &[RUBB; 600], 14);
+        // Assert: its height over the floor against how far it reaches, along an axis and a diagonal
+        let top = |x: i32, z: i32| (0..32).rev().find(|&y| w.get(x, y, z).0 != 0).unwrap_or(-1) - 3;
+        let h = top(32, 32);
+        let reach = |dx: i32, dz: i32| (1..20).take_while(|&k| top(32 + dx * k, 32 + dz * k) > 0).count() as f32;
+        let (axis, diag) = (reach(1, 0), reach(1, 1) * std::f32::consts::SQRT_2);
+        let slope = (h as f32 / axis.max(diag)).atan().to_degrees();
+        println!("heap: height {h}, reach {axis} along x, {diag:.1} along the diagonal, slope {slope:.0}°");
+        assert!((25.0..42.0).contains(&slope), "slope {slope:.0}°");
+        assert!(diag > axis * 0.85, "round, not a diamond: {diag:.1} on the diagonal vs {axis} on the axis");
     }
 
     #[test]

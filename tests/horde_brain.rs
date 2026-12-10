@@ -100,6 +100,7 @@ fn world(cfg: &GameConfig, c: &Content, kind: &str, at: Vec2, tank_at: Vec2) -> 
         crest_at: None,
         title: None,
         last_foe: None,
+        alert_t: 0.0,
     };
     let mut fleet = Fleet::default();
     (fleet.defs, fleet.vehs, fleet.rules) = (vec![def], vec![v], Some(drive_rules(c)));

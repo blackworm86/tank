@@ -321,7 +321,7 @@ impl Builder<'_> {
         let top = g + floors as i32 * st;
         self.fill([x0, top, z0], [x1, top + sl, z1], slab_mat)?;
         slabs.push([top, top + sl]);
-        Ok(Zone { name, lo: [x0, lo, z0], hi: [x1, top + sl, z1], base: g, slabs })
+        Ok(Zone { name, lo: [x0, lo, z0], hi: [x1, top + sl, z1], base: g, slabs, plan: None })
     }
 
     /// The 12-storey tower of S4: a concrete frame (pillars and slabs) with brick infill and ribbon windows.
@@ -354,7 +354,7 @@ impl Builder<'_> {
         let top = g + c.tower_floors as i32 * st;
         self.fill([x0, top, z0], [x1, top + sl, z1], id.conc)?;
         slabs.push([top, top + sl]);
-        Ok(Zone { name: "torre 12 piani".into(), lo: [x0, lo, z0], hi: [x1, top + sl, z1], base: g, slabs })
+        Ok(Zone { name: "torre 12 piani".into(), lo: [x0, lo, z0], hi: [x1, top + sl, z1], base: g, slabs, plan: None })
     }
 
     /// The brick house of S4: two storeys, wooden floors, a stepped tiled gable roof on brick gable ends.
@@ -431,7 +431,7 @@ impl Builder<'_> {
             }
         }
         let e = ri.max(dk / 2);
-        Ok(Zone { name: "torre dell'acqua".into(), lo: [cx - e, lo, cz - e], hi: [cx + e + 1, top + 1 + th, cz + e + 1], base: g, slabs: Vec::new() })
+        Ok(Zone { name: "torre dell'acqua".into(), lo: [cx - e, lo, cz - e], hi: [cx + e + 1, top + 1 + th, cz + e + 1], base: g, slabs: Vec::new(), plan: None })
     }
 }
 

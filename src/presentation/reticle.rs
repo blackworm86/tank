@@ -200,7 +200,7 @@ pub fn hide_pointer(screen: Res<Screen>, state: Option<Res<State<GameState>>>, m
 }
 
 /// The world's things the sight reads besides the tank.
-type RetWorld<'w> = (Option<Res<'w, VoxelMap>>, Option<Res<'w, Mission>>, Option<Res<'w, OrderMenu>>, Option<Res<'w, Battle>>, Option<Res<'w, Fleet>>);
+type RetWorld<'w> = (Option<Res<'w, VoxelMap>>, Option<Res<'w, Mission>>, Option<Res<'w, OrderMenu>>, Option<Res<'w, Battle>>, Option<Res<'w, Fleet>>, Option<Res<'w, super::interface::SeenVehs>>);
 /// The weapon mounted: the heavy weapon and its rules, the catalogue and the loadout (the least range).
 type RetWeapon<'w> = (Option<Res<'w, Heavy>>, Option<Res<'w, HeavyCfg>>, Option<Res<'w, Catalog>>, Option<Res<'w, Loadout>>);
 
@@ -208,13 +208,14 @@ type RetWeapon<'w> = (Option<Res<'w, Heavy>>, Option<Res<'w, HeavyCfg>>, Option<
 /// `retFaces`): its four faces round it, the one this shot meets lit, the plate, its thickness and the odds of the
 /// loaded round (js `retRoundOn`, `armourOdds`, iteration 193). The gun's rounds only: a heavy weapon shows none.
 #[allow(clippy::too_many_arguments)]
-fn draw_faces(p: &mut Paint, proj: &dyn Fn(Vec3) -> Option<Vec2>, map: &VoxelMap, cfg: &GameConfig, tk: &Tank, gun: &Gun, fleet: &Fleet, c: Vec3, flat: bool) {
+fn draw_faces(p: &mut Paint, proj: &dyn Fn(Vec3) -> Option<Vec2>, map: &VoxelMap, cfg: &GameConfig, tk: &Tank, gun: &Gun, fleet: &Fleet, seen: Option<&super::interface::SeenVehs>, c: Vec3, flat: bool) {
     let Some(r) = fleet.arm.as_ref() else { return };
     let p0 = tk.pos;
     let l = c.xz() - p0;
     let l2 = l.length_squared().max(1.0);
     let mut best: Option<(f32, usize)> = None;
-    for (i, v) in fleet.vehs.iter().enumerate().filter(|(_, v)| v.hit.alive()) {
+    // one the fog hides shows nothing (C2)
+    for (i, v) in fleet.vehs.iter().enumerate().filter(|(_, v)| v.hit.alive() && seen.is_none_or(|sv| sv.shows(v.d.id))) {
         let d = v.d.pos.distance(c.xz());
         let score = if d < v.d.rad + 0.8 {
             d - 1e3
@@ -301,7 +302,7 @@ pub fn draw_reticle(
     cfg: Res<GameConfig>,
     vt: Res<Time<Virtual>>,
     controls: Res<PlayerControls>,
-    (map, mission, menu, battle, fleet): RetWorld,
+    (map, mission, menu, battle, fleet, seen_vehs): RetWorld,
     (heavy, hcfg, cat, lo): RetWeapon,
     tanks: Query<(&Tank, &Gun, &Sight)>,
     cams: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
@@ -461,7 +462,7 @@ pub fn draw_reticle(
         && h.is_none()
         && let Some(f) = fleet.as_deref()
     {
-        draw_faces(p, &proj, &map, &cfg, tk, gun, f, surf.c, !line.curved);
+        draw_faces(p, &proj, &map, &cfg, tk, gun, f, seen_vehs.as_deref(), surf.c, !line.curved);
     }
     // the coax held: its own dashed ring and its heat round it
     if coax && let Some(s) = &sight.coax {

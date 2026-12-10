@@ -1231,6 +1231,7 @@ pub fn auto_fleet_b(
             let kind = if st.2.is_multiple_of(2) { 0 } else { ap };
             println!("rustline orda: prova b, colpo {} ({}) al {} a {:.0} m", st.2 + 1, cfg.shell[kind].id, fleet.defs[v.kind].id, d.length());
             commands.spawn(crate::systems::gunnery::Shell {
+                dmg_k: 1.0,
                 pos: from,
                 vel: Vec3::new(d.x / tt, vy, d.y / tt),
                 origin: from.xz(),

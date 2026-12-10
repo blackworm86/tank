@@ -113,6 +113,10 @@ pub struct CombatCfg {
     pub coax_max_m: f32,
     /// See `coax_damage`.
     pub coax_hull_r_m: f32,
+    /// A man's bullet flies this far past the man it was aimed at (B4), metres.
+    pub bullet_past_m: f32,
+    /// A bullet within this of our tank's middle strikes its hull (B4), metres.
+    pub tank_body_r_m: f32,
     /// The coax's heat (js/loadout.js `tankSystems`): seconds of steady fire from cold to locked, heat shed a second
     /// once it has rested `mg_cool_wait`, the heat a locked coax must cool to before it fires again, the extra
     /// scatter at full heat.
@@ -302,6 +306,16 @@ pub struct Tracer {
     pub age: f32,
 }
 
+impl Band {
+    /// How far it follows a foe from its anchor (its post's leash; a camp's or a patrol's band engaged, `hunt_k`
+    /// times that; C3). `None`: anywhere.
+    pub fn leash(&self, ai: &AiCfg) -> Option<f32> {
+        let l = self.post.leash(ai)?;
+        let hunting = self.state == BandState::Engaged && matches!(self.post, Post::Patrol | Post::Camp);
+        Some(if hunting { l * ai.leash_m.hunt_k } else { l })
+    }
+}
+
 /// A raider band's mind.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Band {
@@ -483,6 +497,8 @@ pub struct Battle {
     pub carried: Vec<ForeignRound>,
     pinned_said: Vec<bool>,
     noises: Vec<Noise>,
+    /// The noises of the last seconds, with when (fight seconds): the Horde's vehicles on their own hear them too (C3).
+    pub heard: Vec<(Noise, f32)>,
     coax_cool: f32,
     /// The coax's heat, 0 cold to 1 locked, and whether it is locked until it cools to `mg_unjam`.
     pub coax_heat: f32,
@@ -522,6 +538,8 @@ struct Round {
     hit: bool,
     damage: f32,
     sup: f32,
+    /// A bullet really flown (B3-B4): a miss ends where it stopped, not scattered round the target.
+    exact: bool,
 }
 
 /// The chance a rifle round hits: `acc` the weapon's, `d` metres to the target of a weapon of `range` metres; whether
@@ -642,6 +660,7 @@ impl Battle {
             },
             pinned_said: Vec::new(),
             noises: Vec::new(),
+            heard: Vec::new(),
             coax_cool: 0.0,
             coax_heat: 0.0,
             coax_jam: false,
@@ -1000,9 +1019,15 @@ impl Battle {
         m.hp -= damage;
         m.morale -= ai.morale.hit * (damage / m.max_hp.max(1.0));
         m.calm = 0.0;
-        if !m.alive() {
-            m.path.clear();
-            if inf.squads[s].side == Side::Raider {
+        let ours = inf.squads[s].side == Side::Player;
+        if ours {
+            self.attacked.insert(s, self.t);
+        }
+        if !inf.squads[s].soldiers[i].alive() {
+            inf.squads[s].soldiers[i].path.clear();
+            if ours {
+                self.losses += 1;
+            } else {
                 self.kills += 1;
             }
             self.fallen(ai, inf, s, i);
@@ -1087,7 +1112,10 @@ impl Battle {
         // What was heard since the last step: a point off by the noise's error, for each band whose representative (its
         // leader, else its first living man) is in earshot, each kind at most every half second (js bandai.js
         // `bandNoise`, `bandRep`).
+        let now_t = self.t;
+        self.heard.retain(|h| now_t - h.1 < 2.0);
         for noise in std::mem::take(&mut self.noises) {
+            self.heard.push((noise, now_t));
             let (reach, err) = r.ai.hearing(noise.kind);
             let k = match noise.kind {
                 NoiseKind::Gun => 0,
@@ -1218,7 +1246,7 @@ impl Battle {
             } else if band.state == BandState::Searching {
                 // a camp searches only a point within `guard_counter_m` of its middle: farther, its men keep their
                 // posts (js tactics.js `guard`: "non escono tutti di corsa")
-                let leash = band.post.leash(r.ai);
+                let leash = band.leash(r.ai);
                 let guard = band.post == Post::Camp && band.contact.zip(band.wps.first()).is_some_and(|(c, m)| c.at.distance(*m) > e.guard_counter_m);
                 goal = band.contact.filter(|_| !guard).map(|c| leashed(&band.wps, leash, c.at));
             } else if band.state == BandState::Retreating {
@@ -1319,7 +1347,7 @@ impl Battle {
             return;
         }
         let band = &self.bands[b];
-        let leash = band.post.leash(r.ai);
+        let leash = band.leash(r.ai);
         let known = band.contact.map(|c| leashed(&band.wps, leash, c.at));
         // His rank among the living men: the first `scouts` go to look. A band without a leader holds.
         let rank = inf.squads[s].soldiers[..i].iter().filter(|m| m.alive()).count();
@@ -1478,7 +1506,7 @@ impl Battle {
         let front = (bc.x - tp.x).atan2(bc.y - tp.y);
         let range = man.first().and_then(|&i| r.roles.get(men[i].role)).map_or(20.0, |w| w.range_m);
         let dist = (range * r.enemy.band_k).clamp(d.flank_r_m[0], d.flank_r_m[1]);
-        let leash = band.post.leash(r.ai);
+        let leash = band.leash(r.ai);
         let nav = &inf.nav;
         let mut best: Option<FlankPoint> = None;
         for (ang, left) in flank_bearings(d, front) {
@@ -1516,7 +1544,7 @@ impl Battle {
         let sc = &r.ai.sup;
         let band = &self.bands[b];
         let Some(c) = band.contact else { return };
-        let tp = leashed(&band.wps, band.post.leash(r.ai), c.at);
+        let tp = leashed(&band.wps, band.leash(r.ai), c.at);
         let s = band.squad;
         let alive: Vec<usize> = inf.squads[s].soldiers.iter().enumerate().filter(|(_, m)| m.alive()).map(|(i, _)| i).collect();
         let target = Self::target_squad(inf, c.at);
@@ -1751,7 +1779,7 @@ impl Battle {
                         let j = self.roll();
                         inf.squads[s].soldiers[i].cool = w.rate_s * (1.0 + c.rate_jitter * (2.0 * j - 1.0)) * (1.0 - inf.squads[s].soldiers[i].job.rate_b);
                         let sup = if sc.mg_roles.contains(&w.id) { sc.mg } else { sc.rifle };
-                        rounds.push(Round { side, by: (s, i), from: eye, target: Target::Area, to: Vec3::new(fp.x, fy + 0.3, fp.y), hit: false, damage: 0.0, sup });
+                        rounds.push(Round { side, by: (s, i), from: eye, target: Target::Area, to: Vec3::new(fp.x, fy + 0.3, fp.y), hit: false, damage: 0.0, sup, exact: false });
                         self.fired.insert((s, i), self.t);
                         continue;
                     }
@@ -1794,7 +1822,7 @@ impl Battle {
                         let y = inf.nav.cell_at(to).map_or(eye.y - c.eye_m, |q| inf.nav.top[q.x as usize + inf.nav.n[0] * q.y as usize]) + 0.3;
                         inf.squads[s].soldiers[i].cool = w.rate_s * (d.blind_k[0] + (d.blind_k[1] - d.blind_k[0]) * j) * (1.0 - inf.squads[s].soldiers[i].job.rate_b);
                         let sup = if sc.mg_roles.iter().any(|id| *id == w.id) { sc.mg } else { sc.rifle };
-                        rounds.push(Round { side, by: (s, i), from: eye, target: Target::Area, to: Vec3::new(to.x, y, to.y), hit: false, damage: 0.0, sup });
+                        rounds.push(Round { side, by: (s, i), from: eye, target: Target::Area, to: Vec3::new(to.x, y, to.y), hit: false, damage: 0.0, sup, exact: false });
                         self.fired.insert((s, i), self.t);
                         continue;
                     }
@@ -1813,7 +1841,7 @@ impl Battle {
                         if let Some(b) = self.band_of(s) {
                             self.bands[b].fan = Some((to, self.t));
                         }
-                        rounds.push(Round { side, by: (s, i), from: eye, target: Target::Area, to: Vec3::new(at.x, y, at.y), hit: false, damage: 0.0, sup });
+                        rounds.push(Round { side, by: (s, i), from: eye, target: Target::Area, to: Vec3::new(at.x, y, at.y), hit: false, damage: 0.0, sup, exact: false });
                     }
                     continue;
                 };
@@ -1879,7 +1907,28 @@ impl Battle {
                 let (k, j) = (self.roll(), self.roll());
                 inf.squads[s].soldiers[i].cool = w.rate_s * (1.0 + c.rate_jitter * (2.0 * j - 1.0)) * (1.0 - inf.squads[s].soldiers[i].job.rate_b);
                 let sup = if sc.mg_roles.iter().any(|id| *id == w.id) { sc.mg } else { sc.rifle };
-                rounds.push(Round { side, by: (s, i), from: eye, target, to: at, hit: k < p, damage: w.damage, sup });
+                // the bullet flies (B4): aimed at him on a good roll, off him by a metre or two on a bad one, it stops
+                // on the first wall, man of the other side, hull or tank in its way
+                let off = if k < p {
+                    Vec3::ZERO
+                } else {
+                    let (a, b) = (self.roll() * 2.0 - 1.0, self.roll() - 0.5);
+                    let along = (at - eye).normalize_or_zero();
+                    let across = Vec3::new(along.z, 0.0, -along.x).normalize_or_zero();
+                    across * a.signum() * (0.7 + a.abs() * 1.3) + Vec3::Y * b * 1.2
+                };
+                let dir = (at + off - eye).normalize_or_zero();
+                let tank_body = (side == Side::Raider && tank_alive).then_some((tank.pos, tank.y));
+                // ours strike the Horde's hulls, theirs our transports
+                let hulls: &[HullMark] = if side == Side::Player { &self.hulls } else { &self.carriers };
+                let fly = Flight { spare: Some(side), through: Some(at), tank: tank_body, max_m: eye.distance(at) + c.bullet_past_m };
+                let (target, to, hit) = match bullet_flight(c, r.inf, inf, hulls, &fly, eye, dir) {
+                    CoaxHit::Man(fs, fi, q) => (Target::Man(fs, fi), q, true),
+                    CoaxHit::Hull(id, q) => (Target::Hull(id), q, true),
+                    CoaxHit::Tank(q) => (Target::Tank, q, true),
+                    CoaxHit::Wall(q) | CoaxHit::Nothing(q) => (target, q, false),
+                };
+                rounds.push(Round { side, by: (s, i), from: eye, target, to, hit, damage: w.damage, sup, exact: true });
                 if side == Side::Player {
                     self.fired.insert((s, i), self.t);
                 }
@@ -1965,12 +2014,12 @@ impl Battle {
         };
         match coax_flight(c, r.inf, inf, &self.hulls, from, dir) {
             CoaxHit::Man(s, i, p) => {
-                rounds.push(Round { side: Side::Player, by: (usize::MAX, 0), from, target: Target::Man(s, i), to: p, hit: true, damage: c.coax_damage * range(p), sup: r.ai.sup.mg });
+                rounds.push(Round { side: Side::Player, by: (usize::MAX, 0), from, target: Target::Man(s, i), to: p, hit: true, damage: c.coax_damage * range(p), sup: r.ai.sup.mg, exact: true });
             }
             CoaxHit::Hull(id, p) => {
-                rounds.push(Round { side: Side::Player, by: (usize::MAX, 0), from, target: Target::Hull(id), to: p, hit: true, damage: c.coax_damage * range(p), sup: r.ai.sup.mg });
+                rounds.push(Round { side: Side::Player, by: (usize::MAX, 0), from, target: Target::Hull(id), to: p, hit: true, damage: c.coax_damage * range(p), sup: r.ai.sup.mg, exact: true });
             }
-            CoaxHit::Wall(p) | CoaxHit::Nothing(p) => {
+            CoaxHit::Wall(p) | CoaxHit::Nothing(p) | CoaxHit::Tank(p) => {
                 self.shots += 1;
                 self.tracers.push(Tracer { from, to: p, side: Side::Player, by: (usize::MAX, 0), age: 0.0 });
             }
@@ -1983,12 +2032,17 @@ impl Battle {
         self.shots += 1;
         let miss = |k: f32| Vec3::new((k - 0.5) * 3.0, (k - 0.5) * 1.2, (0.5 - k) * 3.0);
         let k = self.roll();
-        let end = if round.hit { round.to } else { round.to + miss(k) };
+        let end = if round.hit || round.exact { round.to } else { round.to + miss(k) };
         self.tracers.push(Tracer { from: round.from, to: end, side: round.side, by: round.by, age: 0.0 });
-        // Hit or not, it suppresses whoever it passes near (§7.1).
-        if let Target::Man(s, _) = round.target {
+        // Hit or not, it suppresses whoever it passes near (§7.1): where it passed nearest the man it was fired at
+        if let Target::Man(s, i) = round.target {
             let side = inf.squads[s].side;
-            self.suppress(r.ai, inf, side, end.xz(), round.sup, r.ai.sup.near_m, false);
+            let near = inf.squads[s].soldiers.get(i).map_or(end, |m| {
+                let p = Vec3::new(m.pos.x, m.y + 1.0, m.pos.y);
+                let (a, ab) = (round.from, end - round.from);
+                a + ab * ((p - a).dot(ab) / ab.length_squared().max(1e-6)).clamp(0.0, 1.0)
+            });
+            self.suppress(r.ai, inf, side, near.xz(), round.sup, r.ai.sup.near_m, false);
         }
         if round.target == Target::Area {
             let foe = if round.side == Side::Raider { Side::Player } else { Side::Raider };
@@ -2147,6 +2201,59 @@ pub enum CoaxHit {
     Wall(Vec3),
     /// Nothing: where it ends, at its longest flight.
     Nothing(Vec3),
+    /// Our tank's hull.
+    Tank(Vec3),
+}
+
+/// How a bullet flies (B4): the side whose men it passes, the point it was aimed through (the walls of the building
+/// there, and of the one it leaves, do not stop it: a man at a window fires out and is fired at), our tank's body if
+/// it can strike it (where it stands, its ground), and how far it flies, metres.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Flight {
+    /// See the type.
+    pub spare: Option<Side>,
+    /// See the type.
+    pub through: Option<Vec3>,
+    /// See the type.
+    pub tank: Option<(Vec2, f32)>,
+    /// See the type.
+    pub max_m: f32,
+}
+
+/// A bullet's flight from `from` along `dir` (pure over the soldiers' grid): the first wall or ground (a cell's top
+/// over it), man's body, hull or our tank it meets, out to `fly.max_m` (B3-B4).
+pub fn bullet_flight(c: &CombatCfg, ic: &InfantryCfg, inf: &Infantry, hulls: &[HullMark], fly: &Flight, from: Vec3, dir: Vec3) -> CoaxHit {
+    let nav = &inf.nav;
+    let step = (nav.cell_m * 0.25).max(0.1);
+    let n = (fly.max_m / step).ceil() as i32;
+    let home = nav.cell_at(from.xz()).map_or(0, |q| nav.bld_at(q));
+    let there = fly.through.and_then(|p| nav.cell_at(p.xz())).map_or(0, |q| nav.bld_at(q));
+    for k in 1..=n {
+        let p = from + dir * (k as f32 * step);
+        let Some(cell) = nav.cell_at(p.xz()) else { return CoaxHit::Nothing(p) };
+        let b = nav.bld_at(cell);
+        let passes = b != 0 && (b == home || b == there);
+        // clear of the shooter first
+        if k as f32 * step > 1.0 && !passes && nav.top[cell.x as usize + nav.n[0] * cell.y as usize] > p.y {
+            return CoaxHit::Wall(p);
+        }
+        if k as f32 * step > 0.6
+            && let Some((s, i)) = inf.struck_at_but(p, ic, fly.spare)
+        {
+            return CoaxHit::Man(s, i, p);
+        }
+        if let Some(h) = hulls.iter().find(|h| h.at.xz().distance_squared(p.xz()) < c.coax_hull_r_m * c.coax_hull_r_m && (p.y - h.at.y).abs() < 1.2) {
+            return CoaxHit::Hull(h.id, p);
+        }
+        if let Some((tp, ty)) = fly.tank
+            && tp.distance_squared(p.xz()) < c.tank_body_r_m * c.tank_body_r_m
+            && p.y >= ty
+            && p.y <= ty + c.tank_mid_m * 1.6
+        {
+            return CoaxHit::Tank(p);
+        }
+    }
+    CoaxHit::Nothing(from + dir * fly.max_m)
 }
 
 /// The direction a coax round leaves its muzzle `from` (pure): along the gun's line (`turret_yaw`) down or up to the
@@ -2174,24 +2281,7 @@ pub fn coax_dir(from: Vec3, at: Vec3, turret_yaw: f32, cone: f32, rolls: (f32, f
 /// A coax round's flight from `from` along `dir` (pure over the world as the soldiers' grid holds it): the first wall
 /// or ground (a cell's top over the round), man's body or hull it meets, out to `coax_max_m`.
 pub fn coax_flight(c: &CombatCfg, ic: &InfantryCfg, inf: &Infantry, hulls: &[HullMark], from: Vec3, dir: Vec3) -> CoaxHit {
-    let nav = &inf.nav;
-    let step = (nav.cell_m * 0.25).max(0.1);
-    let n = (c.coax_max_m / step).ceil() as i32;
-    for k in 1..=n {
-        let p = from + dir * (k as f32 * step);
-        let Some(cell) = nav.cell_at(p.xz()) else { return CoaxHit::Nothing(p) };
-        // clear of the tank's own hull first
-        if k as f32 * step > 1.0 && nav.top[cell.x as usize + nav.n[0] * cell.y as usize] > p.y {
-            return CoaxHit::Wall(p);
-        }
-        if let Some((s, i)) = inf.struck_at(p, ic) {
-            return CoaxHit::Man(s, i, p);
-        }
-        if let Some(h) = hulls.iter().find(|h| h.at.xz().distance_squared(p.xz()) < c.coax_hull_r_m * c.coax_hull_r_m && (p.y - h.at.y).abs() < 1.2) {
-            return CoaxHit::Hull(h.id, p);
-        }
-    }
-    CoaxHit::Nothing(from + dir * c.coax_max_m)
+    bullet_flight(c, ic, inf, hulls, &Flight { spare: None, through: None, tank: None, max_m: c.coax_max_m }, from, dir)
 }
 
 /// A round one of the Horde's vehicles fired (P15 (c), its turret machine gun): from its muzzle at one of the player's
@@ -2215,8 +2305,8 @@ pub struct ForeignRound {
 impl Battle {
     /// The vehicles' rounds of this step join the men's, as a raider's from no man of a band; our transports' as ours.
     fn take_foreign(&mut self, rounds: &mut Vec<Round>) {
-        rounds.extend(self.foreign.drain(..).map(|f| Round { side: Side::Raider, by: (usize::MAX, 0), from: f.from, target: f.target, to: f.to, hit: f.hit, damage: f.damage, sup: f.sup }));
-        rounds.extend(self.carried.drain(..).map(|f| Round { side: Side::Player, by: (usize::MAX, 0), from: f.from, target: f.target, to: f.to, hit: f.hit, damage: f.damage, sup: f.sup }));
+        rounds.extend(self.foreign.drain(..).map(|f| Round { side: Side::Raider, by: (usize::MAX, 0), from: f.from, target: f.target, to: f.to, hit: f.hit, damage: f.damage, sup: f.sup, exact: false }));
+        rounds.extend(self.carried.drain(..).map(|f| Round { side: Side::Player, by: (usize::MAX, 0), from: f.from, target: f.target, to: f.to, hit: f.hit, damage: f.damage, sup: f.sup, exact: false }));
     }
 
     /// Whether a man of squad `s` of ours was hit by the foe within `within` seconds (js `attackedT`).
@@ -2300,6 +2390,8 @@ mod tests {
             coax_move_k: 2.0,
             coax_max_m: 150.0,
             coax_hull_r_m: 1.6,
+            bullet_past_m: 30.0,
+            tank_body_r_m: 2.2,
             mg_heat_time: 3.2,
             mg_cool: 0.28,
             mg_cool_wait: 0.35,
@@ -2408,6 +2500,24 @@ mod tests {
             CoaxHit::Nothing(p) | CoaxHit::Wall(p) => assert!(p.distance(from) > 70.0, "it flies on to the field's edge, stopped at {p}"),
             h => panic!("nothing there to hit, got {h:?}"),
         }
+    }
+
+    #[test]
+    fn a_raider_behind_a_wall_is_not_hit_by_a_rifle_fired_straight_at_him_and_a_squad_fires_past_its_own_men() {
+        let (c, ic) = (cc(), crate::systems::infantry::tests::shipped_cfg());
+        let mut inf = coax_field(Some(Vec2::new(40.0, 30.0)));
+        let (from, at) = (Vec3::new(10.0, 1.5, 30.0), Vec3::new(40.0, 1.2, 30.0));
+        let fly = Flight { spare: Some(Side::Player), through: Some(at), tank: None, max_m: 60.0 };
+        let dir = (at - from).normalize();
+        assert!(matches!(bullet_flight(&c, &ic, &inf, &[], &fly, from, dir), CoaxHit::Man(0, 0, _)), "in the open he is hit");
+        for z in 0..240 {
+            inf.nav.top[78 + 240 * z] = 1.8; // a 1.8 m wall a metre in front of him (x 39-39.5)
+        }
+        assert!(matches!(bullet_flight(&c, &ic, &inf, &[], &fly, from, dir), CoaxHit::Wall(p) if (p.x - 39.0).abs() < 0.5));
+        // his own side's bullets pass him
+        let own = Flight { spare: Some(Side::Raider), ..fly };
+        inf.nav.top.iter_mut().for_each(|t| *t = 0.0);
+        assert!(!matches!(bullet_flight(&c, &ic, &inf, &[], &own, from, dir), CoaxHit::Man(..)));
     }
 
     #[test]

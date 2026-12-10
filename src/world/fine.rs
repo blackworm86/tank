@@ -128,6 +128,9 @@ pub struct Fine {
     pub obj: bool,
     /// Its slabs as bands of fine heights in the box, bottom to top (a house's floors; empty for an object).
     pub slabs: Vec<[i32; 2]>,
+    /// A house's plan of elements (production/piano-correzioni-collaudo.md A1), in its own fine cells (the stamp
+    /// moves it into the world).
+    pub plan: Option<crate::world::elements::Plan>,
     /// B6 (js/structs.js `S.tint`): the building's own shade of one material, its fine material and 0xRRGGBB; the
     /// cells of that material are stamped as that shade.
     pub tint: Option<(u8, u32)>,
@@ -384,6 +387,10 @@ impl Fine {
         let slabs = self.slabs.iter().map(|s| [oy + s[0], oy + s[1]]).filter(|s| s[1] <= hi[1]).collect();
         // its ground floor, inside what was written (an object's lowest columns may be another structure's)
         let base = (self.g * self.f).clamp(lo[1], hi[1]);
-        Ok(Some(Zone { name: self.name.clone(), lo, hi, base, slabs }))
+        let plan = self.plan.clone().map(|mut p| {
+            p.org = [ox, oy, oz];
+            std::sync::Arc::new(p)
+        });
+        Ok(Some(Zone { name: self.name.clone(), lo, hi, base, slabs, plan }))
     }
 }

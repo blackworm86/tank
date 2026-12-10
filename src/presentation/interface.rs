@@ -323,7 +323,8 @@ impl Plugin for InterfacePlugin {
             .add_systems(Update, (super::heavy_view::draw_beams, super::heavy_view::draw_landings, super::heavy_view::draw_marks, super::heavy_view::draw_blips, super::heavy_view::auto_heavy, super::heavy_view::auto_damage, super::heavy_view::auto_jobs, super::heavy_view::auto_active, super::heavy_view::salvo_input.after(super::tank_view::read_controls), super::heavy_view::active_input.after(super::tank_view::read_controls)))
             .add_systems(Startup, (paint::load_fonts, paint::spawn_paint_root))
             .add_systems(Update, (setup_loadout, apply_loadout).chain())
-            .add_systems(Update, (update_fog, hide_unseen_raiders.after(squad_view::draw_soldiers)).run_if(resource_exists::<Infantry>))
+            .add_systems(Update, (update_fog, hide_unseen_raiders.after(squad_view::draw_soldiers), hide_unseen_vehicles.after(update_fog).after(crate::horde::view::sync)).run_if(resource_exists::<Infantry>))
+            .init_resource::<SeenVehs>()
             .init_state::<GameState>()
             .add_systems(PreUpdate, (sync_game_state, minimap::clear_marks))
             .init_resource::<minimap::MiniMarks>()
@@ -598,6 +599,59 @@ pub fn hide_unseen_raiders(
         let shown = seen.get(key.0).and_then(|s| s.get(key.1)).copied().unwrap_or(true);
         if !shown && *v != Visibility::Hidden {
             *v = Visibility::Hidden;
+        }
+    }
+}
+
+/// The Horde's vehicles an eye of ours sees now, by id (C2: the fog hides them as it hides the raiders afoot). With
+/// the fog off, all of them; a wreck is "seen" where its cell was ever explored, so the remembered zones keep it.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct SeenVehs {
+    /// Whether the fog is on at all.
+    pub fog: bool,
+    /// The ids seen.
+    pub ids: std::collections::HashSet<u32>,
+}
+
+impl SeenVehs {
+    /// Whether vehicle `id` is shown: always with the fog off.
+    pub fn shows(&self, id: u32) -> bool {
+        !self.fog || self.ids.contains(&id)
+    }
+}
+
+/// Each frame after the vehicles are placed: which the fog lets us see ([`SeenVehs`]), and the others' models hidden
+/// (their see-through twins are their children and go with them).
+#[allow(clippy::too_many_arguments)]
+pub fn hide_unseen_vehicles(
+    cfg: Res<GameConfig>,
+    (content, cat, lo): (Option<Res<Content>>, Option<Res<Catalog>>, Option<Res<Loadout>>),
+    inf: Res<Infantry>,
+    fog: Option<Res<Fog>>,
+    fleet: Option<Res<crate::horde::Fleet>>,
+    tanks: Query<&Tank>,
+    mut seen: ResMut<SeenVehs>,
+    mut boxes: Query<(&crate::horde::view::VehBox, &mut Visibility)>,
+) {
+    let Some(fleet) = fleet else { return };
+    let fc = content.as_deref().map(|c| fog_cfg(c, cat.as_deref(), lo.as_deref()));
+    let on = fc.is_some_and(|f| f.on) && fog.is_some();
+    seen.fog = on;
+    seen.ids.clear();
+    if !on {
+        return;
+    }
+    let (Some(fc), Some(fog)) = (fc, fog.as_deref()) else { return };
+    let eyes = fog_eyes(&cfg, &fc, &inf, tanks.single().ok());
+    for v in &fleet.vehs {
+        let shown = if v.hit.alive() { fog.sees(&eyes, v.d.pos, v.y + 2.0) } else { fog.explored(v.d.pos) };
+        if shown {
+            seen.ids.insert(v.d.id);
+        }
+    }
+    for (b, mut vis) in &mut boxes {
+        if !seen.ids.contains(&b.0) && *vis != Visibility::Hidden {
+            *vis = Visibility::Hidden;
         }
     }
 }

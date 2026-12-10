@@ -328,6 +328,8 @@ pub enum Wall {
     Plaster,
     /// Steel (sheds, warehouses, industry).
     Metal,
+    /// A5: planks and posts (shacks, cabins, huts): it breaks in a few rounds and burns.
+    Wood,
 }
 
 /// The wall of a kind (pure).
@@ -336,9 +338,11 @@ pub enum Wall {
 /// use rustline::world::gis::{Wall, wall_of};
 /// assert_eq!(wall_of("warehouse"), Wall::Metal);
 /// assert_eq!(wall_of("house"), Wall::Plaster);
+/// assert_eq!(wall_of("shack"), Wall::Wood);
 /// ```
 pub fn wall_of(kind: &str) -> Wall {
     match kind {
+        "shack" | "cabin" | "hut" | "shelter" => Wall::Wood,
         "warehouse" | "industrial" | "hangar" | "shed" | "barn" | "garage" => Wall::Metal,
         "commercial" | "retail" | "office" | "hospital" | "school" | "public" | "civic" => Wall::Concrete,
         "house" | "residential" | "detached" | "terrace" | "apartments" | "semidetached_house" => Wall::Plaster,
@@ -411,7 +415,9 @@ pub fn generate(cfg: &GameConfig, pack: &GisPack, seed: u32, stage: &mut dyn FnM
     land.wall = vec![0.0; n * n];
     land.canals.clear();
     apply_water(&mut land.hf, &mut land.wt, &pack.water, g.water_depth_m as f32);
-    let wl = cfg.relief.water_level_m;
+    // a pack's water is its own (its rivers and lakes, carved above): no sea at the generator's level. With that level
+    // (4 m) every building on land lower than 5 m stood on a levelled mound up to it, an artificial hill.
+    let wl = (g.base_m - 1.0).min(cfg.relief.water_level_m);
     // phase 9c: the game's own sites, placed and built on the real ground
     stage(1);
     let (placed_sites, places) = if pack.meta.sites { layout::place_sites(&mut land, &cfg.build, &cfg.map, seed, wl, None, None) } else { (Vec::new(), Default::default()) };
@@ -526,12 +532,15 @@ fn plan_gis(
             Wall::Concrete => fm::CONC,
             Wall::Plaster => fm::PLAST,
             Wall::Metal => fm::METAL,
+            Wall::Wood => fm::WOOD,
         };
         let residential = wall_of(&r.kind) == Wall::Plaster;
         let o = House {
             name: "edificio",
             wall,
-            roof: if residential { Roof::Gable } else { Roof::Flat },
+            roof: if residential || wall == fm::WOOD { Roof::Gable } else { Roof::Flat },
+            // the typologies (A.2): flats, offices, hospitals, schools and shops are concrete frames
+            frame: matches!(r.kind.as_str(), "apartments" | "office" | "hospital" | "school" | "commercial" | "retail"),
             floors: r.floors,
             chimney: residential,
             lived: if residential { Some(Lived::Folk) } else { None },

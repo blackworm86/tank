@@ -204,6 +204,9 @@ pub struct Zone {
     /// storeys (the water tower, rubble). Storey k runs from the bottom of slab k to the bottom of slab k + 1, the last
     /// one up to the roof (design/collapse-progressive.md section 3.1).
     pub slabs: Vec<[i32; 2]>,
+    /// A house's plan, its elements (production/piano-correzioni-collaudo.md A1): with one the analysis checks the
+    /// elements instead of the storeys.
+    pub plan: Option<std::sync::Arc<crate::world::elements::Plan>>,
 }
 
 /// When a zone is due for analysis.
@@ -248,6 +251,12 @@ pub struct ZoneState {
     pub held: bool,
     /// Impact loads on it (section 5): the voxel hit, the load in weight units, until when (the solver's clock).
     pub impact: Vec<(IVec3, f32, f32)>,
+    /// A house's bill of elements as measured on the intact map ([`Zones::record_c0`]; A2).
+    pub bill: Option<std::sync::Arc<crate::world::elements::Bill>>,
+    /// Its elements' use after the last analysis (1 at the limit), for the debug view (F11).
+    pub elem_util: Vec<f32>,
+    /// A3: the elements that gave way, by id: they never bear again.
+    pub elem_failed: Vec<bool>,
 }
 
 /// A column that belongs to no zone.
@@ -303,6 +312,9 @@ impl Zones {
             c0: Vec::new(),
             held: false,
             impact: Vec::new(),
+            bill: None,
+            elem_util: Vec::new(),
+            elem_failed: Vec::new(),
         });
         Some((i, got))
     }
@@ -310,6 +322,19 @@ impl Zones {
     /// Records C0 of every zone with storeys from `world` as it stands (the intact map; section 3.1).
     pub fn record_c0(&mut self, world: &VoxelWorld, p: &StaticsParams) {
         for s in &mut self.list {
+            // a house: its bill of elements, measured as it stands (A2)
+            if let Some(plan) = s.zone.plan.clone() {
+                let r = crate::world::elements::Reader::new(&plan);
+                let get = |x: i32, y: i32, z: i32| {
+                    let m = world.get(x, y, z).0;
+                    world.is_built(m).then_some(m)
+                };
+                let t = r.tally(s.zone.lo, s.zone.hi, get, &p.weight, None);
+                let bill = crate::world::elements::Bill::measure(&r, t, &p.elem);
+                s.elem_util = bill.l0.iter().zip(&bill.cap).map(|(l, c)| if *c > 0.0 { l / c } else { 0.0 }).collect();
+                s.bill = Some(std::sync::Arc::new(bill));
+                continue;
+            }
             s.c0 = storeys::read(world, &s.zone, p).iter().map(|st| st.c0).collect();
         }
     }
@@ -330,6 +355,7 @@ impl Zones {
             hi: [(tx + tile).min(self.nx as i32), lo_y + 1, (tz + tile).min(self.nz as i32)],
             base: lo_y,
             slabs: Vec::new(),
+            plan: None,
         };
         let i = self.add(zone)?.0;
         self.list[i].rubble = true;
@@ -348,7 +374,7 @@ impl Zones {
         }
         let y = (lo.y - 8).max(0);
         let name = format!("macerie {}", self.list.len());
-        let i = self.add(Zone { name, lo: [x0, y, z0], hi: [x1, y + 1, z1], base: y, slabs: Vec::new() })?.0;
+        let i = self.add(Zone { name, lo: [x0, y, z0], hi: [x1, y + 1, z1], base: y, slabs: Vec::new(), plan: None })?.0;
         self.list[i].rubble = true;
         Some(i)
     }
@@ -470,6 +496,10 @@ pub struct ZoneCopy {
     pub c0: Vec<f32>,
     /// The impact loads on the zone when copied (section 5): the voxel hit, the load in weight units.
     pub impact: Vec<(IVec3, f32)>,
+    /// A house's bill of elements (A2).
+    pub bill: Option<std::sync::Arc<crate::world::elements::Bill>>,
+    /// A3: the elements that gave way before (see [`ZoneState::elem_failed`]).
+    pub elem_failed: Vec<bool>,
     /// ms the copy took.
     pub copy_ms: f64,
 }
@@ -556,6 +586,8 @@ pub fn copy_zone(world: &VoxelWorld, zones: &Zones, zi: usize) -> ZoneCopy {
         shape: z.clone(),
         c0: zs.c0.clone(),
         impact: zs.impact.iter().map(|&(at, w, _)| (at, w)).collect(),
+        bill: zs.bill.clone(),
+        elem_failed: zs.elem_failed.clone(),
         copy_ms: t0.elapsed().as_secs_f64() * 1000.0,
     }
 }
@@ -634,6 +666,10 @@ pub struct Analysis {
     pub copy_ms: f64,
     /// See `round_ms`.
     pub analysis_ms: f64,
+    /// A house's elements that gave way (A3), and every element's use (1 at its limit).
+    pub elem_fail: Vec<u32>,
+    /// See `elem_fail`.
+    pub elem_util: Vec<f32>,
 }
 
 impl Analysis {
@@ -658,14 +694,31 @@ const ST_ANCHOR: u8 = statics::ST_ANCHOR;
 const ST_LOOSE: u8 = 2;
 const ST_HELD: u8 = statics::ST_HELD;
 const ST_FREE: u8 = 4;
+/// A voxel of a house's element that gave way (A3): the flood does not pass through it.
+const ST_CUT: u8 = 5;
 
 /// The analysis of a zone copy: the flood fill of S4-SOLVER.md section 4, then the rounds of statics of section 5,
 /// then the recipes of what falls.
 pub fn analyse(c: &ZoneCopy, p: &StaticsParams, rc: &RecipeCfg) -> Analysis {
     let t0 = Instant::now();
     let (mut st, members) = states(c);
-    let components = flood(&mut st, c.n, c.org);
-    let storeys = if c.rubble || p.storey_iter == 0 { Vec::new() } else { storey_check(c, p) };
+    // a house's elements first (A3): the voxels of those that give way are cut off the flood, then fall as pieces
+    let (elem_fail, elem_util, cut) = if c.rubble { (Vec::new(), Vec::new(), Vec::new()) } else { elem_check(c, p) };
+    for &i in &cut {
+        if st[i as usize] == ST_LOOSE {
+            st[i as usize] = ST_CUT;
+        }
+    }
+    let mut components = flood(&mut st, c.n, c.org);
+    if !cut.is_empty() {
+        for &i in &cut {
+            if st[i as usize] == ST_CUT {
+                st[i as usize] = ST_LOOSE;
+            }
+        }
+        components.extend(free_parts(&mut st, c.n, c.org));
+    }
+    let storeys = if c.rubble || p.storey_iter == 0 || c.shape.plan.is_some() { Vec::new() } else { storey_check(c, p) };
     // A zone with storeys (section 6): no tipping layer here, the storey check decides; plates snap at the root.
     let storeyed = p.storey_mode && !c.rubble && c.shape.slabs.len() >= 3;
     let ps = storeyed.then(|| StaticsParams { tip: f32::INFINITY, root_snap: true, ..p.clone() });
@@ -708,10 +761,58 @@ pub fn analyse(c: &ZoneCopy, p: &StaticsParams, rc: &RecipeCfg) -> Analysis {
         round_ms,
         copy_ms: c.copy_ms,
         analysis_ms: 0.0,
+        elem_fail,
+        elem_util,
     };
     recipes(&mut a, c, p, rc);
     a.analysis_ms = t0.elapsed().as_secs_f64() * 1000.0;
     a
+}
+
+/// A house's elements over the copy (A3): those that give way, every element's use, and the copy's voxels of those
+/// that give way.
+fn elem_check(c: &ZoneCopy, p: &StaticsParams) -> (Vec<u32>, Vec<f32>, Vec<u32>) {
+    let (Some(plan), Some(bill)) = (c.shape.plan.as_deref(), c.bill.as_deref()) else { return (Vec::new(), Vec::new(), Vec::new()) };
+    let r = crate::world::elements::Reader::new(plan);
+    let [nx, ny, nz] = c.n;
+    let idx = |x: i32, y: i32, z: i32| (x - c.org[0]) as usize + nx * ((y - c.org[1]) as usize + ny * (z - c.org[2]) as usize);
+    let get = |x: i32, y: i32, z: i32| {
+        let m = c.vox[2 * idx(x, y, z)];
+        c.built[m as usize].then_some(m)
+    };
+    let hi = [c.org[0] + nx as i32, c.org[1] + ny as i32, c.org[2] + nz as i32];
+    let now = r.tally(c.org, hi, get, &p.weight, Some(&bill.at0));
+    let mut extra = vec![0.0f32; r.count()];
+    for &(at, w) in &c.impact {
+        let id = [0, 1, 2].iter().map(|&k| r.id_of(at.x, at.y - k, at.z)).find(|&id| id != crate::world::elements::NONE);
+        if let Some(id) = id {
+            extra[id as usize] += w;
+        }
+    }
+    let v = crate::world::elements::check_after(&r, bill, &now, &extra, &p.elem, &c.elem_failed);
+    if v.fail.is_empty() {
+        return (v.fail, v.util, Vec::new());
+    }
+    let mut failed = vec![false; r.count()];
+    for &e in &v.fail {
+        failed[e as usize] = true;
+    }
+    let mut cut = Vec::new();
+    for z in 0..nz {
+        for y in 0..ny {
+            for x in 0..nx {
+                let i = x + nx * (y + ny * z);
+                if !c.built[c.vox[2 * i] as usize] {
+                    continue;
+                }
+                let id = r.id_of(c.org[0] + x as i32, c.org[1] + y as i32, c.org[2] + z as i32);
+                if id != crate::world::elements::NONE && failed[id as usize] {
+                    cut.push(i as u32);
+                }
+            }
+        }
+    }
+    (v.fail, v.util, cut)
 }
 
 /// The storey check of every storey of the copy's zone (design/collapse-progressive.md sections 3.2-3.3), over the
@@ -786,7 +887,6 @@ fn states(c: &ZoneCopy) -> (Vec<u8>, u32) {
 fn flood(st: &mut [u8], n: [usize; 3], org: [i32; 3]) -> Vec<Component> {
     let [nx, ny, nz] = n;
     let (sy, sz) = (nx, nx * ny);
-    let len = nx * ny * nz;
     // Seeds: zone voxels with an anchor under them or beside them (not over them).
     let mut stack: Vec<u32> = Vec::new();
     for z in 0..nz {
@@ -837,6 +937,34 @@ fn flood(st: &mut [u8], n: [usize; 3], org: [i32; 3]) -> Vec<Component> {
             }
         }
     }
+    free_parts(st, n, org)
+}
+
+/// One component for each group of loose zone voxels left in `st` (they become free).
+fn free_parts(st: &mut [u8], n: [usize; 3], org: [i32; 3]) -> Vec<Component> {
+    let [nx, ny, nz] = n;
+    let sz = nx * ny;
+    let len = nx * ny * nz;
+    let neighbours = |i: usize, out: &mut [usize; 6]| -> usize {
+        let (x, y, z) = (i % nx, (i / nx) % ny, i / sz);
+        let mut k = 0;
+        for (ok, j) in [
+            (x > 0, i.wrapping_sub(1)),
+            (x + 1 < nx, i + 1),
+            (y > 0, i.wrapping_sub(nx)),
+            (y + 1 < ny, i + nx),
+            (z > 0, i.wrapping_sub(sz)),
+            (z + 1 < nz, i + sz),
+        ] {
+            if ok {
+                out[k] = j;
+                k += 1;
+            }
+        }
+        k
+    };
+    let mut nb = [0usize; 6];
+    let mut stack: Vec<u32> = Vec::new();
     let mut components = Vec::new();
     for start in 0..len {
         if st[start] != ST_LOOSE {
@@ -1348,6 +1476,15 @@ impl Collapse {
                 self.thrown += 1;
                 continue;
             }
+            if !a.elem_util.is_empty() {
+                s.elem_util.clone_from(&a.elem_util);
+            }
+            for &e in &a.elem_fail {
+                if s.elem_failed.len() <= e as usize {
+                    s.elem_failed.resize(e as usize + 1, false);
+                }
+                s.elem_failed[e as usize] = true;
+            }
             out.push(a);
         }
         out
@@ -1418,7 +1555,7 @@ mod tests {
     }
 
     fn zone(name: &str, lo: [i32; 3], hi: [i32; 3]) -> Zone {
-        Zone { name: name.into(), lo, hi, base: lo[1], slabs: Vec::new() }
+        Zone { name: name.into(), lo, hi, base: lo[1], slabs: Vec::new(), plan: None }
     }
 
     fn rc(min: u32) -> RecipeCfg {
@@ -1461,7 +1598,7 @@ mod tests {
         w.fill_box([10, 30, 10], [30, 31, 30], CONC).unwrap();
         slabs.push([30, 31]);
         let mut zs = Zones::new(64, 64);
-        zs.add(Zone { name: "telaio".into(), lo: [10, 8, 10], hi: [30, 31, 30], base: 9, slabs: slabs.clone() }).unwrap();
+        zs.add(Zone { name: "telaio".into(), lo: [10, 8, 10], hi: [30, 31, 30], base: 9, slabs: slabs.clone(), plan: None }).unwrap();
         w.commit(1);
         let mut p = StaticsParams::off(0.25);
         p.storey_mode = true;

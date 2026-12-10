@@ -17,5 +17,7 @@ coax_spread_mrad = 15.0  # B3: the coax's cone, half-width in milliradians (abou
 coax_move_k = 2.0  # B3: the cone on the move, x this
 coax_max_m = 150.0  # B3: how far a coax round flies; past its useful range its damage falls to half here
 coax_hull_r_m = 1.6  # B3: a coax round within this of a vehicle's middle strikes its hull
+bullet_past_m = 30.0  # B4: a man's bullet flies this far past the man it was aimed at
+tank_body_r_m = 2.2  # B4: a bullet within this of our tank's middle strikes its hull
 blast_k = 1.8  # porting: combat.blast_k; combat.js: blast radius = cannon_blast x 1.8
 ap_blast_k = 0.4  # porting: combat.ap_blast_k; an AP round's small burst

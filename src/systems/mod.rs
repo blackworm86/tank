@@ -479,7 +479,8 @@ fn drive_tank(
     }
     let jammed = controls.trigger && own.as_deref_mut().is_some_and(|o| o.gun_jam_say(battle.as_deref_mut()));
     let mut fired = false;
-    if controls.trigger
+    // a burst goes on by itself once begun (B6)
+    if (controls.trigger || gun.burst_left > 0)
         && !jammed
         && let Some(aim) = sight.aim
         && let Some(shell) = gun.try_fire(&cfg.gun, &map, &tank, &aim)
@@ -531,7 +532,7 @@ fn fly_shells(
     mut fx: ResMut<fx::Fx>,
     (mut gone, lo, trees): (Local<Vec<(IVec3, u8)>>, Option<Res<crate::systems::loadout::Loadout>>, Option<Res<trees::Trees>>),
     mut hulls: Option<ResMut<crate::systems::hittable::Hulls>>,
-    tanks: Query<&Tank>,
+    (tanks, mut guns): (Query<&Tank>, Query<&mut Gun>),
     mut q: Query<(Entity, &mut Shell)>,
 ) {
     let dt = time.delta_secs();
@@ -548,7 +549,10 @@ fn fly_shells(
             dt,
         );
         // P15: a round passing through a vehicle or an obstacle bursts on it (crate::systems::hittable)
-        match crate::systems::hittable::shell_meets(hulls.as_deref_mut(), &cfg, from, &shell, flight) {
+        let bursts0 = hulls.as_deref().map_or(0, |h| h.bursts.len());
+        let met = crate::systems::hittable::shell_meets(hulls.as_deref_mut(), &cfg, from, &shell, flight);
+        let on_hull = hulls.as_deref().is_some_and(|h| h.bursts.len() > bursts0 && h.bursts.last().is_some_and(|b| b.on.is_some()));
+        match met {
             // An incendiary throws sparks behind it as it flies (V4c, js projTrail).
             Flight::Flying => {
                 if rocket {
@@ -559,15 +563,34 @@ fn fly_shells(
             }
             Flight::Gone => commands.entity(e).despawn(),
             Flight::Hit(at) => {
-                commands.entity(e).despawn();
-                let Some(def) = cfg.shell.get(shell.kind) else { continue };
+                let Some(def) = cfg.shell.get(shell.kind) else {
+                    commands.entity(e).despawn();
+                    continue;
+                };
                 // a man struck square takes the round itself, then its burst (B1)
+                let mut man = false;
                 if let (Some(b), Some(i), Ok(t)) = (battle.as_deref_mut(), inf.as_deref_mut(), tanks.single()) {
                     let probe = at + shell.vel.normalize_or_zero() * cfg.infantry.body_r_m;
                     if let Some((s, m)) = i.struck_at(probe, &cfg.infantry).or_else(|| i.struck_at(at, &cfg.infantry)) {
-                        b.strike_man(&cfg.ai, i, s, m, cfg.gun.damage * def.damage_k, t.pos);
+                        b.strike_man(&cfg.ai, i, s, m, cfg.gun.damage * def.damage_k * shell.dmg_k, t.pos);
+                        man = true;
                     }
                 }
+                // a round on target: the crew's next one comes sooner (B6, the 75 mm's quick reload)
+                if (man || on_hull)
+                    && cfg.gun.hit_reload_s > 0.0
+                    && let Ok(mut g) = guns.single_mut()
+                {
+                    g.reload = g.reload.min(cfg.gun.hit_reload_s);
+                }
+                // an AP round goes through the man and flies on, weaker (B6, the 105's)
+                if man && def.pierce && cfg.gun.overpen_k > 0.0 && shell.dmg_k >= 1.0 {
+                    let d = shell.vel.normalize_or_zero();
+                    shell.pos = at + d * (cfg.infantry.body_r_m * 2.0 + 0.3);
+                    shell.dmg_k = cfg.gun.overpen_k;
+                    continue;
+                }
+                commands.entity(e).despawn();
                 let t0 = Instant::now();
                 let range = (at.xz() - shell.origin).length();
                 // the ground's colour before the crater takes it, for the high explosive's dust ring (V4c)

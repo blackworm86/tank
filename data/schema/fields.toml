@@ -410,6 +410,12 @@ max = 60
 step = 1
 desc = "TODO: describe"
 
+["rules.ai.ai_leash_hunt_k"]
+type = "float"
+min = 1
+max = 10
+desc = "C3: a camp's or a patrol's band engaged follows its foe this many times farther"
+
 ["rules.ai.ai_leash_patrol"]
 type = "int"
 min = 5
@@ -7874,6 +7880,44 @@ desc = "damage a hit (a flamer or a laser: a second)"
 type = "string"
 desc = "damage type (js/damage.js): he, ap, heat, frag, inc"
 
+["weapon.burst"]
+type = "int"
+min = 1
+max = 10
+desc = "B6: rounds a pull of the trigger fires"
+
+["weapon.burst_gap_s"]
+type = "float"
+min = 0
+max = 2
+desc = "B6: seconds between the rounds of a burst"
+
+["weapon.hit_reload_s"]
+type = "float"
+min = 0
+max = 10
+desc = "B6: the reload after a round that struck a man or a vehicle"
+
+["weapon.class"]
+type = "string"
+desc = "B2: its family: autocannon, cannon, grenade_launcher, rocket, rifle, mg..."
+
+["weapon.range_max_m"]
+type = "float"
+min = 0
+max = 5000
+desc = "B2: how far its round flies before it falls unseen (0: the flight's time plus life_extra_s)"
+
+["round.fuze"]
+type = "string"
+desc = "B2: impact bursts where it strikes, delay at the end of an AP tunnel, none never"
+
+["weapon.overpen_k"]
+type = "float"
+min = 0
+max = 1
+desc = "B6: the damage an AP round keeps after going through a man"
+
 ["weapon.fires_moving"]
 type = "bool"
 desc = "fires while it moves"
@@ -8056,6 +8100,16 @@ desc = "B3: the coax's cone on the move, x this"
 type = "float"
 min = 1
 desc = "B3: how far a coax round flies"
+
+["rules.combat.bullet_past_m"]
+type = "float"
+min = 0
+desc = "B4: a man's bullet flies this far past the man it was aimed at"
+
+["rules.combat.tank_body_r_m"]
+type = "float"
+min = 0
+desc = "B4: a bullet within this of our tank's middle strikes its hull"
 
 ["rules.combat.coax_hull_r_m"]
 type = "float"

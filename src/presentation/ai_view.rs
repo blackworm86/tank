@@ -77,6 +77,47 @@ pub struct AiRunCfg {
 #[derive(Resource, Default, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AiDebug(pub bool);
 
+/// The F11 view of the buildings' elements is on (production/piano-correzioni-collaudo.md A1).
+#[derive(Resource, Default, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ElemDebug(pub bool);
+
+/// F11 turns the elements' view on and off.
+pub fn toggle_elem_debug(keys: Res<ButtonInput<KeyCode>>, mut debug: ResMut<ElemDebug>) {
+    if keys.just_pressed(KeyCode::F11) {
+        debug.0 = !debug.0;
+    }
+}
+
+/// With F11 on, every element of every house standing as a box: grey the foundation, its colour by its use (green
+/// at half its capacity, yellow nearer, red at the limit), the gone left out.
+pub fn draw_elements(debug: Res<ElemDebug>, d: Option<Res<crate::systems::destruction::Destruction>>, map: Option<Res<crate::world::VoxelMap>>, mut gizmos: Gizmos) {
+    let (true, Some(d), Some(map)) = (debug.0, d, map) else { return };
+    let vm = map.voxel_m;
+    for s in &d.col.zones.list {
+        let (Some(bill), Some(plan)) = (s.bill.as_deref(), s.zone.plan.as_deref()) else { continue };
+        let r = crate::world::elements::Reader::new(plan);
+        for e in 0..bill.at0.n.len() {
+            if bill.at0.n[e] == 0 {
+                continue;
+            }
+            let u = s.elem_util.get(e).copied().unwrap_or(0.5);
+            if u <= 0.0 && e != 0 {
+                continue;
+            }
+            let (lo, hi) = (bill.at0.lo[e].as_vec3() * vm, bill.at0.hi[e].as_vec3() * vm);
+            let kind = plan.kind(e as u32, r.pil.len()).0;
+            let col = if kind == crate::world::elements::Kind::Foundation {
+                Color::srgb(0.5, 0.5, 0.5)
+            } else {
+                let k = ((u - 0.5) / 0.5).clamp(0.0, 1.0);
+                Color::srgb(0.2 + 0.8 * k, 0.9 - 0.7 * k, 0.2)
+            };
+            let c = (lo + hi) * 0.5;
+            gizmos.cube(Transform::from_translation(c).with_scale((hi - lo - Vec3::splat(0.04)).max(Vec3::splat(0.05))), col);
+        }
+    }
+}
+
 /// F3 turns the spheres on and off.
 pub fn toggle_ai_debug(keys: Res<ButtonInput<KeyCode>>, mut debug: ResMut<AiDebug>) {
     if keys.just_pressed(KeyCode::F3) {
