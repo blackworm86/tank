@@ -561,6 +561,14 @@ impl Plugin for SandboxPlugin {
                 .before(crate::presentation::paint::flush_paint),
         )
         .add_systems(Update, (sandbox_shot, keys, put_range).chain().run_if(resource_exists::<Sandbox>))
-            .add_systems(FixedUpdate, hold.after(super::PlaySet::Combat).run_if(resource_exists::<Sandbox>));
+            .add_systems(FixedUpdate, hold.after(super::PlaySet::Combat).run_if(resource_exists::<Sandbox>))
+            // the automatic player (RUSTLINE_SANDBOX_QA), after the window's reading of the controls
+            .add_systems(
+                RunFixedMainLoop,
+                super::sandbox_qa::run
+                    .after(crate::presentation::tank_view::read_controls)
+                    .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop)
+                    .run_if(resource_exists::<Sandbox>),
+            );
     }
 }
