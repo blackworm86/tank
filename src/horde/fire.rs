@@ -454,7 +454,8 @@ pub fn fly_rounds(
         println!("rustline orda: scoppio ({:?}) a {:.0} {:.0}{}", r.kind, at.x, at.z, if on_tank { ", sul carro" } else { "" });
         if !fire {
             let mut gone = Vec::new();
-            blast_crater(&mut map, &cfg.damage, at, r.blast, r.damage, &mut gone);
+            // its charge the one that digs its crater of today (production/piano-armi.md C2, until step E-H)
+            blast_crater(&mut map, &cfg.damage, at, crate::world::damage::kg_for_ground_r(&cfg.damage, r.blast), &mut gone);
             if let Some(d) = debris.as_deref_mut() {
                 d.spawn(&cfg.debris, &gone, at, map.voxel_m);
             }
@@ -524,7 +525,7 @@ pub fn fly_rounds(
             }
         }
         if let Some(hl) = hulls.as_deref_mut() {
-            hl.bursts.push(Burst { at, on, vel: r.vel, range: (at - r.origin).xz().length(), pierce: false, dmg: Some(r.damage), blast: Some(r.blast), horde: true, shot: None, own: None });
+            hl.bursts.push(Burst { at, on, vel: r.vel, range: (at - r.origin).xz().length(), pierce: false, dmg: Some(r.damage), blast: Some(r.blast), horde: true, shot: None, shock: None, own: None });
         }
     }
 }

@@ -70,15 +70,15 @@ fn the_roles_and_rounds_built_from_data_are_the_ones_the_port_played_with() {
         }
     }
     let shells: Vec<(&str, &str, f32, f32, bool, f32, f32)> =
-        cfg.shell.iter().map(|s| (s.short.as_str(), s.id.as_str(), s.ground_k, s.bld_k, s.pierce, s.rack_share, s.fire_k)).collect();
+        cfg.shell.iter().map(|s| (s.short.as_str(), s.id.as_str(), s.fill, s.frag, s.pierce, s.rack_share, s.fire_k)).collect();
     assert_eq!(
         shells,
-        // the four Colpi (design/carro.md decision 5) with the COLPI sheet's walls (production/piano-armi.md step C)
+        // the four Colpi (design/carro.md decision 5) with their charges and fragments (production/piano-armi.md C2)
         [
-            ("AP", "ap", 0.35, 0.7, true, 0.3, 0.0),
-            ("HEAT", "heat", 0.5, 0.8, false, 0.3, 0.0),
-            ("FRAG", "frag", 0.3, 1.5, false, 0.2, 0.0),
-            ("INC", "inc", 0.25, 0.5, false, 0.2, 0.9)
+            ("AP", "ap", 0.01, 0.0, true, 0.3, 0.0),
+            ("HEAT", "heat", 0.04, 0.0, false, 0.3, 0.0),
+            ("FRAG", "frag", 0.15, 1.0, false, 0.2, 0.0),
+            ("INC", "inc", 0.05, 0.0, false, 0.2, 0.9)
         ]
     );
     assert_eq!(cfg.ai.suspect_s, 12.0, "the port's value, written in data/ over the JS's 10");

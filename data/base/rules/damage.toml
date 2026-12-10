@@ -32,24 +32,14 @@ dk_heat_inf = 0.6
 dk_heat_veh = 1.3
 dk_fire_inf = 1
 dk_fire_veh = 0.15
-# the main gun's rounds (iteration 74): unit, the blast's reach on men and vehicles; ground, the crater it digs in earth
-# and rock; bld, its strength on walls (times the hit's damage); all times the weapon's own blast and damage
+# the main gun's rounds (iteration 74): unit, the blast's reach on men and vehicles (the JS's; the Rust port reads the
+# charge model, data/base/rounds.toml fill and frag, production/piano-armi.md C2)
 shell_he_unit = 1  # explosive: the all-rounder, breaches walls and cover
-shell_he_ground = 1
-shell_he_bld = 1
 shell_ap_unit = 0.4  # piercing: armour; a narrow hole through a wall, next to no blast
-shell_ap_ground = 0.35
-shell_ap_bld = 0.7
 shell_heat_unit = 0.7  # shaped charge (the COLPI sheet): armour at any range, a small blast
-shell_heat_ground = 0.5
-shell_heat_bld = 0.8
 shell_frag_unit = 2  # fragmentation: a wide hail on men, scarcely a scratch on walls and ground
-shell_frag_ground = 0.3
-shell_frag_bld = 1.5  # the COLPI sheet: vs buildings 1.5
 shell_frag_cover = 0.5  # splinters over cover: how much of the cover's protection still counts (light cover none)
 shell_inc_unit = 1.1  # incendiary: fire on what burns, no crater
-shell_inc_ground = 0.25
-shell_inc_bld = 0.5  # the COLPI sheet: vs buildings 0.5
 splash_veh = 0.45  # share of a blast's splash a vehicle takes (then its armour)
 splash_pierce = 0.4  # a piercing or shaped-charge round's splash, a share of a blast's
 dmg_numbers = 1  # 1: damage numbers over the units hit

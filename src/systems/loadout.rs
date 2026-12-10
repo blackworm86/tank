@@ -48,6 +48,9 @@ pub struct WeaponDef {
     pub min_m: f32,
     /// See `damage`.
     pub blast_m: f32,
+    /// Its calibre, mm: its shell's weight and so its Colpi's charges (production/piano-armi.md C2); 0 for a weapon
+    /// that fires no Colpi.
+    pub calibre_mm: f32,
     /// See `damage`.
     pub pen_mm: f32,
     /// See `damage`.
@@ -199,6 +202,7 @@ impl Catalog {
                 range_m: n("range_m"),
                 min_m: n("min_range_m"),
                 blast_m: n("blast_m"),
+                calibre_mm: n("calibre_mm"),
                 pen_mm: n("pen_mm"),
                 ammo: n("ammo") as u32,
                 spread_k: n("spread_k"),
@@ -311,6 +315,8 @@ pub struct Base {
     pub damage: f32,
     /// See `reload`.
     pub blast: f32,
+    /// The gun's calibre, mm (its Colpi's charges).
+    pub calibre: f32,
     /// See `reload`.
     pub range: f32,
     /// See `reload`.
@@ -351,6 +357,7 @@ impl Base {
             reload: cfg.gun.reload_s,
             damage: cfg.gun.damage,
             blast: cfg.gun.blast_m,
+            calibre: cfg.gun.calibre_mm,
             range: cfg.gun.range_m,
             pen: cfg.gun.pen_mm,
             ammo: cfg.gun.ammo,
@@ -378,6 +385,7 @@ impl Base {
         cfg.gun.reload_s = self.reload;
         cfg.gun.damage = self.damage;
         cfg.gun.blast_m = self.blast;
+        cfg.gun.calibre_mm = self.calibre;
         cfg.gun.range_m = self.range;
         cfg.gun.pen_mm = self.pen;
         cfg.gun.ammo = self.ammo;
@@ -486,6 +494,7 @@ impl Loadout {
                 s.reload = w.reload_s;
                 s.damage = w.damage;
                 s.blast = w.blast_m;
+                s.calibre = w.calibre_mm;
                 s.range = w.range_m;
                 s.pen = w.pen_mm;
                 s.ammo = w.ammo;
@@ -718,6 +727,7 @@ mod tests {
             range_m: 55.0,
             min_m: 0.0,
             blast_m: 2.1,
+            calibre_mm: 75.0,
             pen_mm: 110.0,
             ammo,
             spread_k: 1.0,
@@ -765,6 +775,7 @@ mod tests {
             reload: 2.2,
             damage: 110.0,
             blast: 2.1,
+            calibre: 75.0,
             range: 55.0,
             pen: 110.0,
             ammo: 30,

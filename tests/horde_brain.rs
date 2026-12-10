@@ -200,7 +200,7 @@ fn a_scrap_tank_at_its_standoff_drives_behind_the_crest_where_a_shell_from_beyon
     let pl = Plates::of(&c, "r_tank", true);
     let cx = HitCtx { r: &ar, gun: &cfg.gun, combat: &cfg.combat };
     let body = Body { at: Vec3::new(to.x, GROUND, to.y), heading: 0.0, turret_yaw: 0.0, rad: v.d.rad, plates: &pl };
-    let b0 = Burst { at: Vec3::new(to.x, GROUND + 1.0, to.y + 2.0), on: Some(4), vel: Vec3::new(0.0, 0.0, -60.0), range: 20.0, pierce: true, dmg: None, blast: None, horde: false, shot: None, own: None };
+    let b0 = Burst { at: Vec3::new(to.x, GROUND + 1.0, to.y + 2.0), on: Some(4), vel: Vec3::new(0.0, 0.0, -60.0), range: 20.0, pierce: true, dmg: None, blast: None, horde: false, shot: None, shock: None, own: None };
     let mut covered = v.hit.clone();
     let o = hit_body(&cx, &mut covered, &body, &HitIn::Burst(b0), 1.0, &mut || 0.5).unwrap();
     assert!(o.turret, "the turret takes it");

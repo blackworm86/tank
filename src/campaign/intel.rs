@@ -677,14 +677,15 @@ pub fn field_step(
             // ground it throws up as chips
             let ground_r = if mn.anti_tank { 1.8 } else { 1.2 };
             let mut gone = Vec::new();
-            gunnery::blast_crater(&mut map, &cfg.damage, at, ground_r, dmg, &mut gone);
+            // its charge the one that digs that crater (production/piano-armi.md C2)
+            gunnery::blast_crater(&mut map, &cfg.damage, at, crate::world::damage::kg_for_ground_r(&cfg.damage, ground_r), &mut gone);
             if let Some(d) = debris.as_deref_mut() {
                 d.spawn(&cfg.debris, &gone, at, map.voxel_m);
             }
             // its blast on the vehicles and the obstacles round it, with the mine's own damage (P15 (c); js intel.js
             // explode passes mine_dmg / ied_dmg to the hulls too)
             if let Some(h) = hulls.as_deref_mut() {
-                h.bursts.push(crate::systems::hittable::Burst { at, on: None, vel: Vec3::ZERO, range: 0.0, pierce: false, dmg: Some(dmg), blast: Some(r / cfg.combat.blast_k.max(0.1)), horde: false, shot: None, own: None });
+                h.bursts.push(crate::systems::hittable::Burst { at, on: None, vel: Vec3::ZERO, range: 0.0, pierce: false, dmg: Some(dmg), blast: Some(r / cfg.combat.blast_k.max(0.1)), horde: false, shot: None, shock: None, own: None });
             }
             map.world.commit(cfg.world.skip_boxes_per_commit);
             if let Some(f) = fx.as_deref_mut() {
