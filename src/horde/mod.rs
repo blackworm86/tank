@@ -835,6 +835,19 @@ pub fn tank_crest(content: Option<Res<Content>>, inf: Option<Res<Infantry>>, mut
     }
 }
 
+/// Each fixed step, the enemies acting or not: a wreck goes down with the ground under it (the crater of its own
+/// blast, a slab under it that gave way), as the dead do ([`crate::systems::infantry::InfantryCfg::corpse_fall_m_s`]).
+pub fn settle_wrecks(time: Res<Time>, cfg: Res<GameConfig>, mut fleet: ResMut<Fleet>, map: Option<Res<VoxelMap>>) {
+    let Some(map) = map else { return };
+    let dt = time.delta_secs();
+    for v in fleet.vehs.iter_mut().filter(|v| !v.hit.alive()) {
+        if let Some(g) = drive::ride_height(&*map, v.d.pos, v.d.heading, v.d.rad) {
+            v.y = if g < v.y { (v.y - cfg.infantry.corpse_fall_m_s * dt).max(g) } else { g };
+            v.vy += (v.y - v.vy) * (dt * 12.0).min(1.0);
+        }
+    }
+}
+
 /// Each frame the vehicles drive, push apart where their hulls overlap, and shove the men out from under them.
 #[allow(clippy::too_many_arguments)]
 pub fn drive_all(
@@ -986,6 +999,7 @@ impl Plugin for HordePlugin {
                     crews_report.run_if(enemies_act),
                     unload_trucks.run_if(enemies_act),
                     drive_all.run_if(enemies_act),
+                    settle_wrecks,
                     tank_crest,
                     fire::aim_fire.run_if(enemies_act),
                 )

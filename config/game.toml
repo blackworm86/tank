@@ -1114,6 +1114,7 @@ plumb_m = 2.0                # T1.2: a scarp dropping more than 2 m to a neighbo
 squad = ["rifle", "mg", "scout"]   # vehicle.js:15 the APC's kit
 hp = 100.0                   # config.js inf_hp x10/3 (production/piano-armi.md, step A)
 speed = 4.2                  # config.js inf_speed
+corpse_fall_m_s = 9.0        # the director's test 2026-12-10: the dead of a blast hung in the air over its crater; they go down with the ground
 ford_k = 0.55                # unitstep.js:373: x 0.55 in a ford
 spawn_behind_m = 6.0         # run.js:34: 6 m behind the tank
 spawn_ring_m = 1.5           # entities.js:123 spotNear: radius 1.5 + i x 0.3 ...

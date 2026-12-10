@@ -274,6 +274,8 @@ pub const LINKS: &[(&str, Src)] = &[
     ("build.city_tower", Rule("world.city_tower")),
     ("build.tower_floors_min", Rule("world.tower_floors_min")),
     ("build.tower_floors_max", Rule("world.tower_floors_max")),
+    ("build.max_floors", Rule("world.max_floors")),
+    ("build.cut_ruin", Rule("world.cut_ruin")),
     ("build.wtower_h", Rule("world.wtower_h")),
     ("build.pylon_h", Rule("world.pylon_h")),
     ("build.pylon_gap", Rule("world.pylon_gap")),

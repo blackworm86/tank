@@ -60,6 +60,11 @@ pub struct BuildCfg {
     pub tower_floors_min: f64,
     /// See `tower_max`.
     pub tower_floors_max: f64,
+    /// The most storeys a building has above ground (the director, 2026-12-10); a footprint asking for more is built as
+    /// a stump of this many, cut by the war ([`crate::world::house::build`]). 0: no cap.
+    pub max_floors: f64,
+    /// How ruined such a stump stands, 0 to 1.
+    pub cut_ruin: f64,
     /// B9: a water tower's legs, metres.
     pub wtower_h: f64,
     /// B9: a pylon's height and the metres between pylons.

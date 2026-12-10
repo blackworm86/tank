@@ -198,6 +198,10 @@ impl<G: Ground> Ground for Over<'_, G> {
     fn top(&self, x: f32, z: f32) -> Option<f32> {
         Some(self.0.top(x, z)? + self.1.map_or(0.0, |b| b.rise(x, z)))
     }
+
+    fn built_top(&self, x: f32, z: f32) -> bool {
+        self.0.built_top(x, z)
+    }
 }
 
 /// Each frame: the standing obstacles that block are the [`Blockers`], a wall to a hull.

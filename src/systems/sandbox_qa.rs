@@ -94,6 +94,10 @@ enum Step {
     Demolish(usize, &'static str, u32, u32),
     /// Where the dead lie and the wrecks stand.
     Scan,
+    /// The game paused and the camera on building `i` from the tank's side, `dist` metres off, for a photo.
+    Look(usize, f32),
+    /// The game going again after a [`Step::Look`].
+    Resume,
 }
 
 /// The script's state.
@@ -138,6 +142,7 @@ fn script(scenario: &str, n_bld: usize) -> Vec<Step> {
         "passivi" => passive(),
         "attivi" => active(),
         "demolizione" => demolition(n_bld),
+        "edifici" => buildings(n_bld),
         _ => first(n_bld),
     }
 }
@@ -297,6 +302,25 @@ fn demolition(n_bld: usize) -> Vec<Step> {
         }
     }
     s.push(Scan);
+    s.push(Wait(2.0));
+    s
+}
+
+/// Every building photographed from its north side, then from its south side (`edifici`): how they stand.
+fn buildings(n_bld: usize) -> Vec<Step> {
+    use Step::*;
+    let mut s = vec![Wait(7.0), View(75.0)];
+    for b in 0..n_bld {
+        for side in [0u8, 2] {
+            s.push(FaceSide(b, side, 30.0));
+            s.push(Wait(1.5));
+            s.push(Look(b, 55.0));
+            s.push(Wait(0.6));
+            s.push(Shot(format!("edificio-{b}-{side}.png")));
+            s.push(Wait(0.3));
+            s.push(Resume);
+        }
+    }
     s.push(Wait(2.0));
     s
 }
@@ -517,6 +541,7 @@ pub(super) fn run(
     mut blasts: MessageReader<Blast>,
     mut tanks: Query<(&mut Tank, &mut TankPrev, &mut Gun)>,
     mut cams: Query<&mut RtsCamera>,
+    mut vt: ResMut<Time<Virtual>>,
     mut exit: MessageWriter<AppExit>,
 ) {
     let Some(dir) = std::env::var_os("RUSTLINE_SANDBOX_QA").map(std::path::PathBuf::from) else { return };
@@ -859,14 +884,22 @@ pub(super) fn run(
                         n3 as f32 * 100.0 / n30 as f32
                     );
                     let j = qa.i;
-                    qa.steps.insert(j + 1, Step::Wait(3.0));
-                    qa.steps.insert(j + 2, Step::Shot(format!("demo-{i}-fine.png")));
+                    for (k, st) in [Step::Wait(3.0), Step::Look(i, 60.0), Step::Wait(0.6), Step::Shot(format!("demo-{i}-fine.png")), Step::Wait(0.3), Step::Resume]
+                        .into_iter()
+                        .enumerate()
+                    {
+                        qa.steps.insert(j + 1 + k, st);
+                    }
                 } else {
                     let mut add = Vec::new();
                     if done % 6 == 0 {
                         add.push(Step::FaceSide(i, ((done / 6) % 4) as u8, 30.0));
                         add.push(Step::Wait(1.0));
+                        add.push(Step::Look(i, 60.0));
+                        add.push(Step::Wait(0.6));
                         add.push(Step::Shot(format!("demo-{i}-{done:02}.png")));
+                        add.push(Step::Wait(0.3));
+                        add.push(Step::Resume);
                     }
                     add.push(Step::Fire("demolizione", colpo, At::Pt(mid)));
                     add.push(Step::Demolish(i, colpo, done + 1, max));
@@ -876,6 +909,23 @@ pub(super) fn run(
                     }
                 }
             }
+            advance = true;
+        }
+        Step::Look(i, dist) => {
+            if let Some((b, _, _)) = gis.as_ref().and_then(|g| bld(g, i)) {
+                let c = Vec2::new((b[0] + b[2]) * 0.5, (b[1] + b[3]) * 0.5);
+                vt.pause();
+                look(&mut cams, c - tank.pos);
+                for mut cam in cams.iter_mut() {
+                    cam.focus = c;
+                    cam.focus_y = map.height_at(c.x, c.y).min(base_of(&map, b) + 4.0);
+                    cam.dist = dist.clamp(cfg.camera.dist_min_m, cfg.camera.dist_max_m);
+                }
+            }
+            advance = true;
+        }
+        Step::Resume => {
+            vt.unpause();
             advance = true;
         }
         Step::Scan => {
