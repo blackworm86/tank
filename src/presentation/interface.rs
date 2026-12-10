@@ -573,7 +573,7 @@ pub fn hide_unseen_raiders(
     }
 }
 
-/// The screens' keys (index.html scenes): K the tank screen, G the sector map, O the field workshop, Esc back, 1-2
+/// The screens' keys (index.html scenes): K the tank screen (the free workshop in the sandbox), G the sector map, O the field workshop, Esc back, 1-2
 /// the workshop's tabs, F1 the keys' panel, F2 the development overlay. A screen stops the game's time and gives it
 /// back on closing.
 #[allow(clippy::too_many_arguments)]
@@ -648,7 +648,13 @@ pub fn screen_keys(
     match *screen {
         Screen::Play if !ended || won => {
             if (keys.just_pressed(KeyCode::KeyK) || std::mem::take(&mut ui.want_tank)) && !ended {
-                open(Screen::Tank, &mut screen, &mut ui, &mut vt);
+                // the sandbox (src/systems/sandbox.rs): K opens the free workshop, where weapons and levels change
+                if ui.sandbox {
+                    open(Screen::Workshop, &mut screen, &mut ui, &mut vt);
+                    ui.tab = 0;
+                } else {
+                    open(Screen::Tank, &mut screen, &mut ui, &mut vt);
+                }
             } else if keys.just_pressed(KeyCode::KeyG) && !ended && !ordering && campaign.as_deref().is_none_or(|r| r.screen == ScreenMode::Shut) {
                 open(Screen::SectorMap, &mut screen, &mut ui, &mut vt);
             } else if !ended && (keys.just_pressed(KeyCode::KeyP) || (keys.just_pressed(KeyCode::Escape) && esc_free) || std::mem::take(&mut ui.want_pause)) {
@@ -692,7 +698,7 @@ pub fn screen_keys(
             } else if ui.leaving && keys.just_pressed(KeyCode::Backspace) {
                 ui.leaving = false;
                 close(&mut screen, &mut ui, &mut vt, ended);
-            } else if !ui.leaving && keys.just_pressed(KeyCode::Escape) {
+            } else if !ui.leaving && (keys.just_pressed(KeyCode::Escape) || (ui.sandbox && keys.just_pressed(KeyCode::KeyK))) {
                 close(&mut screen, &mut ui, &mut vt, ended);
             } else {
                 for (i, k) in [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3].into_iter().enumerate() {

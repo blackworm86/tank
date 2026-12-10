@@ -408,7 +408,8 @@ fn draw_squad_panel(
 
 /// The sandbox's proof (`RUSTLINE_SANDBOX_SHOT=<folder>`, the evidence of production/qa/evidence): the range still
 /// with the squads' panel open and a second squad added (`panel.png`); then F5, the enemies acting for 4 s
-/// (`attivi.png`); then F8, the next hull put back at the start (`scafo.png`); then the game shuts.
+/// (`attivi.png`); then F8, the next hull put back at the start (`scafo.png`); then K, the free workshop
+/// (`officina.png`); then the game shuts.
 #[allow(clippy::too_many_arguments)]
 fn sandbox_shot(
     mut commands: Commands,
@@ -455,12 +456,20 @@ fn sandbox_shot(
             keys.release(KeyCode::F8);
             if now - st.1 > 4.0 {
                 shot("scafo.png");
+                keys.press(KeyCode::KeyK);
                 *st = (4, now);
             }
         }
-        4 if now - st.1 > 2.0 => {
+        4 => {
+            keys.release(KeyCode::KeyK);
+            if now - st.1 > 2.0 {
+                shot("officina.png");
+                *st = (5, now);
+            }
+        }
+        5 if now - st.1 > 2.0 => {
             exit.write(AppExit::Success);
-            *st = (5, now);
+            *st = (6, now);
         }
         _ => {}
     }
