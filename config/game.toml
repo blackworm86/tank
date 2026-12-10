@@ -165,7 +165,7 @@ turn_ease = 9.75             # view.js: 0.15 of the way a frame at 60 fps, as a 
 # The voxel damage every shot uses: spike.toml [damage], which follows js/structs.js structHurt @fc9b0d0 (the same at
 # 2d9cd4d). src/world/damage.rs.
 [damage]
-struct_dmg = 8.0             # config.js struct_dmg
+struct_dmg = 3.444           # config.js struct_dmg 8, x(10/3)^-0.7 since damage is x10/3 (production/piano-armi.md, step A)
 struct_dmg_exp = 0.7         # config.js struct_dmg_exp
 struct_he_r = 1.2            # config.js struct_he_r
 edge_min = 0.85              # structs.js structHurt: the rough edge, 0.85 ...
@@ -219,7 +219,7 @@ spawn_search_m = 80.0        # ... up to 80 m out
 # The 75 mm gun: js/loadout.js and config.js @2d9cd4d; the flight from js/systems/combat.js. src/systems/gunnery.rs.
 [gun]
 reload_s = 2.2               # config.js c75_reload
-damage = 110.0               # config.js cannon_damage (the spike's S3: strength 215)
+damage = 366.7               # config.js cannon_damage x10/3 (production/piano-armi.md, step A)
 blast_m = 2.1                # config.js cannon_blast
 pen_mm = 110.0               # config.js pen_c75
 ap_falloff_m = 400.0         # config.js ap_falloff
@@ -1105,7 +1105,7 @@ plumb_m = 2.0                # T1.2: a scarp dropping more than 2 m to a neighbo
 # rifle, mg, scout); the slice's light tank brings it here, so P4 has one squad.
 [infantry]
 squad = ["rifle", "mg", "scout"]   # vehicle.js:15 the APC's kit
-hp = 30.0                    # config.js inf_hp
+hp = 100.0                   # config.js inf_hp x10/3 (production/piano-armi.md, step A)
 speed = 4.2                  # config.js inf_speed
 ford_k = 0.55                # unitstep.js:373: x 0.55 in a ford
 spawn_behind_m = 6.0         # run.js:34: 6 m behind the tank
@@ -1365,7 +1365,7 @@ fade = 0.9                   # play.js: cam.shake *= 0.9 a frame at 60 fps
 gun_k = 0.6                  # tank.js:265: the gun's shot, tune.shake x 0.6
 blast_near_m = 60.0          # combat.js:102: a burst x max(0, 1 - d / 60) from the tank ...
 small_k = 0.6                # ... x 0.6 when not a shell (a rocket)
-hurt_per = 30.0              # combat.js:45: the tank hit, tune.shake x min(1.6, damage / 30)
+hurt_per = 100.0             # combat.js:45: the tank hit, tune.shake x min(1.6, damage / 30)
 hurt_max = 1.6
 storey_k = 0.4               # structs.js:772: a storey crushed, tune.shake x 0.4 ...
 storey_near_m = 40.0         # ... x max(0, 1 - d / 40) from the tank

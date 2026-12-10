@@ -2,7 +2,7 @@
 //! the voxel spike's S3 (`damage.rs`, DESIGN.md section 9), which follows js/structs.js `structHurt` @fc9b0d0; the
 //! rules did not change up to 2d9cd4d.
 //!
-//! The strength of a hit is `struct_dmg x damage^struct_dmg_exp` (215 for the 110-damage cannon). A voxel hurt by an
+//! The strength of a hit is `struct_dmg x damage^struct_dmg_exp` (215 for the 366.7-damage cannon, the JS 110 x10/3). A voxel hurt by an
 //! amount adds `255 x amount / integrity` to its damage byte; at 255 it goes. Integrity 0 (bedrock, water) never
 //! breaks.
 //! - HE: every voxel within the radius is hurt by `strength x (1 - d)^2 x a rough-edge factor`, d the distance as a
@@ -102,7 +102,7 @@ impl DamageProps {
 /// ```
 /// use rustline::world::damage::strength;
 /// let cfg = rustline::config::GameConfig::load("config/game.toml".as_ref()).unwrap();
-/// assert!((strength(&cfg.damage, 110.0) - 215.0).abs() < 0.5, "the cannon of the spike's S3");
+/// assert!((strength(&cfg.damage, 366.7) - 215.0).abs() < 0.5, "the cannon of the spike's S3, its damage x10/3");
 /// ```
 pub fn strength(cfg: &DamageCfg, dmg: f32) -> f32 {
     cfg.struct_dmg * dmg.max(1.0).powf(cfg.struct_dmg_exp)
@@ -329,13 +329,13 @@ mod tests {
         (3.0 * n as f32 / (4.0 * std::f32::consts::PI)).cbrt()
     }
 
-    /// The 110-damage, 2.1 m cannon shell bursting inside material `name`: the equivalent radius removed (voxels).
+    /// The 366.7-damage (the JS 110 x10/3), 2.1 m cannon shell bursting inside material `name`: the equivalent radius removed (voxels).
     fn crater(name: &str) -> (f32, BlastOut) {
         let s = setup();
         let mut w = block(s.mats.id_of(name).unwrap());
         let rad = 2.1 * s.dc.struct_he_r / s.vm;
         let mut gone = Vec::new();
-        let out = he_sphere(&mut w, &s.p, &s.dc, Vec3::splat(32.0), rad, strength(&s.dc, 110.0), &mut gone);
+        let out = he_sphere(&mut w, &s.p, &s.dc, Vec3::splat(32.0), rad, strength(&s.dc, 366.7), &mut gone);
         assert_eq!(gone.len(), out.gone, "every voxel removed is listed");
         (equivalent_radius(out.gone), out)
     }

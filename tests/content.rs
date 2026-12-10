@@ -44,17 +44,17 @@ fn shipped() -> (String, rustline::content::data::Content) {
 fn the_roles_and_rounds_built_from_data_are_the_ones_the_port_played_with() {
     let (text, c) = shipped();
     let cfg = rustline::config::GameConfig::from_toml_str(&text, "game.toml", &c).expect("the config with data/");
-    // The [[role]] and [[shell]] config/game.toml held until D3 (2026-12-02).
+    // The [[role]] and [[shell]] config/game.toml held until D3 (2026-12-02); damage x10/3 since production/piano-armi.md step A.
     let roles: Vec<(&str, f32, f32, f32, f32, f32, u32)> = cfg
         .role
         .iter()
         .map(|r| (r.id.as_str(), r.speed_k, r.range_m, r.damage, r.rate_s, r.acc, r.color))
         .collect();
     let was = [
-        ("rifle", 1.0, 22.0, 6.0, 1.2, 0.5, 0x5b6b3a),
-        ("mg", 0.85, 25.0, 4.0, 0.16, 0.3, 0x4b5732),
-        ("scout", 1.25, 20.9, 5.1, 1.2, 0.5, 0x6f7d4a),
-        ("r_rifle", 0.92, 20.9, 6.0, 1.4, 0.4, 0x7a4a32),
+        ("rifle", 1.0, 22.0, 20.0, 1.2, 0.5, 0x5b6b3a),
+        ("mg", 0.85, 25.0, 13.3, 0.16, 0.3, 0x4b5732),
+        ("scout", 1.25, 20.9, 17.0, 1.2, 0.5, 0x6f7d4a),
+        ("r_rifle", 0.92, 20.9, 20.0, 1.4, 0.4, 0x7a4a32),
     ];
     // the four the port played with first; the Horde's trades follow them (P15, crate::horde::trades), then our
     // soldiers' other jobs (js/systems/jobs.js) and the refugee we escort (unit.civ, js missions.js escort)
