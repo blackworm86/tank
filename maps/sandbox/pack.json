@@ -1,0 +1,11 @@
+{
+ "format": "rustline-gis-pack/1",
+ "name": "sandbox",
+ "side_m": 256,
+ "cell_m": 1.0,
+ "axes": "x east from the square's west edge, z south from its north edge; cell (x, z) at index x + side_m * z",
+ "attributions": [],
+ "sites": false,
+ "biome": "forest",
+ "generator": "tools/sandbox-map/make_pack.py"
+}
