@@ -589,11 +589,12 @@ fn fly_shells(
                 stats.refused += out.refused;
                 stats.worst_edit_ms = stats.worst_edit_ms.max(ms);
                 blasts.write(Blast { at, radius_m: cfg.gun.blast_m * def.ground_k, pierce: def.pierce });
-                // The blast on the raiders (P5): the round's blast x blast_k, smaller for AP.
+                // The blast on the raiders (P5): the round's blast x blast_k, the Colpo's reach and its damage on men
+                // (the COLPI sheet, production/piano-armi.md step C).
                 if let (Some(b), Some(i), Ok(t)) = (battle.as_deref_mut(), inf.as_deref_mut(), tanks.single()) {
                     let c = &cfg.combat;
-                    let r = cfg.gun.blast_m * c.blast_k * if def.pierce { c.ap_blast_k } else { 1.0 };
-                    b.blast(&cfg.ai, i, at, r, cfg.gun.damage * c.he_inf_k, t.pos);
+                    let r = cfg.gun.blast_m * c.blast_k * def.blast_k;
+                    b.blast(&cfg.ai, i, at, r, cfg.gun.damage * def.damage_k * def.inf_k, t.pos);
                 }
             }
         }

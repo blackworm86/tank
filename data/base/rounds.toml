@@ -1,33 +1,71 @@
 # Rustline Commander - game data (ADR-0002). Edit by hand or with tools/balance/ (python tools/balance/server.py).
 # Units are in the field names: _m metres, _s seconds, _deg degrees, _mm millimetres, _mps metres a second, _k a multiplier.
-# The command tank's rounds. Their effect by damage type: rules/damage.toml.
+# The command tank's rounds, the Colpi every cannon fires (design/carro.md decision 5); [content] shells picks them.
+# Their multipliers on the gun's numbers: the COLPI sheet of design/armi-principali.xlsx (production/piano-armi.md
+# step C): damage_k its damage, pen_k its penetration, blast_k its blast's reach, inf_k its damage on men, pen_drop_k
+# the share of penetration it loses every 100 m. What they dig: rules/damage.toml shell_<id>_ground, _bld.
 
 [round.he]
-pierce = false  # porting: it goes through what it hits
-rack_share = 0.5  # porting: its share of a fresh rack
+pierce = false
+rack_share = 0.5
 damage_type = "he"
-cost = 5  # ammo_cost
+damage_k = 1
+pen_k = 1
+blast_k = 1
+inf_k = 1.1
+pen_drop_k = 0
+cost = 5
 status = "tested"
 source = "JS @d96207a"
 
 [round.ap]
-pierce = true  # porting: it goes through what it hits
-rack_share = 0.3  # porting: its share of a fresh rack
+pierce = true
+rack_share = 0.3
 damage_type = "ap"
+damage_k = 1
+pen_k = 1
+blast_k = 0.3
+inf_k = 0.5
+pen_drop_k = 0.1
 cost = 7
-status = "tested"
-source = "JS @d96207a"
+status = "draft"
+source = "design/armi-principali.xlsx COLPI"
+
+[round.heat]
+pierce = false
+rack_share = 0.3
+damage_type = "heat"
+damage_k = 0.8
+pen_k = 0.9
+blast_k = 0.5
+inf_k = 0.7
+pen_drop_k = 0
+cost = 7
+status = "draft"
+source = "design/armi-principali.xlsx COLPI"
 
 [round.frag]
+pierce = false
+rack_share = 0.2
 damage_type = "frag"
+damage_k = 1
+pen_k = 0.25
+blast_k = 2
+inf_k = 1.5
+pen_drop_k = 0
 cost = 7
-status = "tested"
-source = "JS @d96207a"
+status = "draft"
+source = "design/armi-principali.xlsx COLPI"
 
 [round.inc]
-pierce = false  # porting: it goes through what it hits
-rack_share = 0.2  # porting: its share of a fresh rack
+pierce = false
+rack_share = 0.2
 damage_type = "fire"
+damage_k = 0.5
+pen_k = 0.2
+blast_k = 1
+inf_k = 1
+pen_drop_k = 0
 cost = 7
-status = "tested"
-source = "JS @d96207a"
+status = "draft"
+source = "design/armi-principali.xlsx COLPI"

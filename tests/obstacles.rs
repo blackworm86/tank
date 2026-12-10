@@ -98,7 +98,7 @@ fn a_wreck_stops_the_tank_and_the_men_until_a_shell_burns_it_out() {
     assert_eq!(Over(&Flat, Some(b)).sample(34.0, 30.0), Some((1.0, 0.0)));
     // HE rounds on it, as the gun's flight queues them
     for _ in 0..8 {
-        w.resource_mut::<Hulls>().bursts.push(Burst { at: Vec3::new(28.0, 1.8, 30.0), on: Some(PROP_BASE), vel: Vec3::new(300.0, 0.0, 0.0), range: 50.0, pierce: false, dmg: None, blast: None, horde: false, own: None });
+        w.resource_mut::<Hulls>().bursts.push(Burst { at: Vec3::new(28.0, 1.8, 30.0), on: Some(PROP_BASE), vel: Vec3::new(300.0, 0.0, 0.0), range: 50.0, pierce: false, dmg: None, blast: None, horde: false, shot: None, own: None });
         frame(&mut w);
     }
     let h = w.get::<Hittable>(car).expect("a wreck stays");

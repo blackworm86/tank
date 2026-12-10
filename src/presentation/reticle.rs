@@ -248,8 +248,13 @@ fn draw_faces(p: &mut Paint, proj: &dyn Fn(Vec3) -> Option<Vec2>, map: &VoxelMap
         }
     }
     let range = (v.d.pos - p0).length();
-    let pierce = cfg.shell.get(gun.loaded).is_some_and(|s| s.pierce);
-    let (dt, pen) = if pierce { (DType::Ap, cfg.gun.pen_mm * (1.0 - range / cfg.gun.ap_falloff_m.max(1.0)).max(cfg.gun.ap_falloff_min)) } else { (DType::He, r.pen_he) };
+    // the loaded Colpo's type and penetration (production/piano-armi.md step C)
+    let (dt, pen) = match cfg.shell.get(gun.loaded).map(|s| crate::systems::hittable::colpo(s, &cfg.gun, range)) {
+        Some((dt, pen)) if pen >= 0.0 => (dt, pen),
+        Some((dt, _)) => (dt, r.pen_he),
+        None => (DType::He, r.pen_he),
+    };
+    let pierce = matches!(dt, DType::Ap | DType::Heat);
     let o = odds(r, &g, dt, pen, 75.0);
     let col = if o.p_pen >= 0.8 {
         hex("#8fd18a")
@@ -282,7 +287,7 @@ fn draw_faces(p: &mut Paint, proj: &dyn Fn(Vec3) -> Option<Vec2>, map: &VoxelMap
         } else {
             "non perfora, graffia".to_string()
         };
-        p.text(format!("{}{} {} mm ({} effettivi)", if g.turret { "torretta, " } else { "" }, face_name(g.face), g.mm.round(), o.eff.round()), q.x, q.y - 16.0, 13.0, col, Align::Center);
+        p.text(format!("{}{} {} mm", if g.turret { "torretta, " } else { "" }, face_name(g.face), g.mm.round()), q.x, q.y - 16.0, 13.0, col, Align::Center);
         p.text(line, q.x, q.y, 14.0, col, Align::Center);
     }
 }
