@@ -568,7 +568,8 @@ impl Plugin for SandboxPlugin {
                 super::sandbox_qa::run
                     .after(crate::presentation::tank_view::read_controls)
                     .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop)
-                    .run_if(resource_exists::<Sandbox>),
+                    .run_if(resource_exists::<Sandbox>)
+                    .run_if(|| std::env::var_os("RUSTLINE_SANDBOX_QA").is_some()),
             );
     }
 }
