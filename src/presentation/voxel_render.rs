@@ -933,7 +933,7 @@ mod tests {
         let n = (8.0 / vm) as usize;
         let world = VoxelWorld::new([n, 8, n], 64).unwrap();
         let v = |m: f32| (m / vm) as i32;
-        let zone = Zone { name: "house".into(), lo: [v(2.0), 0, v(2.0)], hi: [v(4.0), 8, v(4.0)], base: v(1.5), slabs: Vec::new() };
+        let zone = Zone { name: "house".into(), lo: [v(2.0), 0, v(2.0)], hi: [v(4.0), 8, v(4.0)], base: v(1.5), slabs: Vec::new(), plan: None };
         let props = DamageProps::new(&materials);
         VoxelMap { world, voxel_m: vm, materials, ids, props, zones: vec![zone], missing: Vec::new(), seed: 0, gen_ms: 0.0 }
     }

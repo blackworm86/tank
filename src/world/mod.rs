@@ -10,6 +10,7 @@ pub mod brickmap;
 pub mod bridges;
 pub mod checks;
 pub mod drain;
+pub mod elements;
 pub mod collapse;
 pub mod columns;
 pub mod damage;

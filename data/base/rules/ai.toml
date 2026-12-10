@@ -27,6 +27,7 @@ ai_leash_camp = 30  # how far each kind of band follows from its anchor (one tab
 ai_leash_fort = 15
 ai_leash_ambush = 18
 ai_leash_patrol = 40  # from the nearest point of its round (hunts and reinforcements: none)
+ai_leash_hunt_k = 3.0  # C3: a camp's or a patrol's band engaged follows its foe this many times farther
 ai_hunt_rumor_s = 15  # a hunt with no report gets a rumour of the tank every this many seconds
 ai_hunt_err = 25  # off by up to this
 ai_report_s = 30  # a report on the Horde's board is good this long

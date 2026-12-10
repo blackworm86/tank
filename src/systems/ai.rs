@@ -26,6 +26,9 @@ pub struct LeashCfg {
     pub ambush: f32,
     /// A patrol's, from its route.
     pub patrol: f32,
+    /// A camp's or a patrol's band engaged with a foe follows it this many times farther (C3: the raiders push on
+    /// past their anchor when they have a target).
+    pub hunt_k: f32,
 }
 
 /// The Horde's perception, `[ai]` in config/game.toml (design/enemy-ai.md §4.2, §11).

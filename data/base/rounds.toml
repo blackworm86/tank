@@ -22,6 +22,7 @@ source = "JS @d96207a"
 
 [round.ap]
 pierce = true
+fuze = "delay"  # B2: it bursts at the end of the tunnel, inside the wall it broke through
 rack_share = 0.3
 damage_type = "ap"
 damage_k = 1

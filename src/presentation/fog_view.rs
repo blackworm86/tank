@@ -182,18 +182,22 @@ pub fn view_states(vis_t: &[u8], exp_t: &[u8], g: usize) -> Vec<u8> {
     s
 }
 
-/// A building is drawn as its best seen cell: the fog's rays stop on its walls, so the cells inside it (its roof from
-/// above) are never reached; a wall seen shows it all, a wall remembered remembers it all. `boxes` are the buildings'
-/// footprints, metres.
+/// A building is drawn by its walls (C2, production/piano-correzioni-collaudo.md): the fog's rays stop on its walls,
+/// so the cells inside it (its roof from above) are never reached; each inside cell takes the state of the nearest
+/// of the four wall cells straight across from it (the best of those as near), so a facade seen shows the roof's
+/// half behind it, not the whole building from one corner. `boxes` are the buildings' footprints, metres.
 ///
 /// ```
 /// use bevy::math::Vec2;
 /// use rustline::presentation::fog_view::{MEMORY, NEVER, SEEN, whole_buildings};
-/// let mut s = vec![NEVER; 16];
-/// s[1 + 4] = SEEN;
-/// whole_buildings(&mut s, 4, &[[Vec2::new(1.0, 1.0), Vec2::new(3.0, 3.0)]]);
-/// assert_eq!(&s[5..7], &[SEEN, SEEN]);
-/// assert_eq!(&s[9..11], &[SEEN, SEEN]);
+/// // a 6 x 6 building on an 8 x 8 grid, its south wall (row 1) seen
+/// let mut s = vec![NEVER; 64];
+/// for x in 1..7 {
+///     s[x + 8] = SEEN;
+/// }
+/// whole_buildings(&mut s, 8, &[[Vec2::new(1.0, 1.0), Vec2::new(7.0, 7.0)]]);
+/// assert_eq!(s[3 + 8 * 2], SEEN, "the roof just behind the seen wall");
+/// assert_eq!(s[3 + 8 * 5], NEVER, "the far half of the roof stays dark");
 /// assert_eq!(s[0], NEVER, "outside it, as it was");
 /// let _ = MEMORY;
 /// ```
@@ -201,10 +205,16 @@ pub fn whole_buildings(s: &mut [u8], g: usize, boxes: &[[Vec2; 2]]) {
     for [lo, hi] in boxes {
         let (x0, z0) = ((lo.x / CELL_M).floor().max(0.0) as usize, (lo.y / CELL_M).floor().max(0.0) as usize);
         let (x1, z1) = (((hi.x / CELL_M).ceil() as usize).min(g), ((hi.y / CELL_M).ceil() as usize).min(g));
-        let best = (z0..z1).flat_map(|z| (x0..x1).map(move |x| x + g * z)).map(|i| s[i]).max().unwrap_or(NEVER);
-        for z in z0..z1 {
-            for x in x0..x1 {
-                s[x + g * z] = best;
+        if x1 <= x0 + 2 || z1 <= z0 + 2 {
+            continue;
+        }
+        let edge = s.to_vec();
+        for z in z0 + 1..z1 - 1 {
+            for x in x0 + 1..x1 - 1 {
+                let near = [(x - x0, x0 + g * z), (x1 - 1 - x, x1 - 1 + g * z), (z - z0, x + g * z0), (z1 - 1 - z, x + g * (z1 - 1))];
+                let d = near.iter().map(|n| n.0).min().unwrap_or(0);
+                let best = near.iter().filter(|n| n.0 == d).map(|n| edge[n.1]).max().unwrap_or(NEVER);
+                s[x + g * z] = s[x + g * z].max(best);
             }
         }
     }

@@ -139,7 +139,8 @@ impl Plugin for PresentationPlugin {
             .add_plugins(props_view::PropsViewPlugin)
             .add_plugins(loading_view::LoadingViewPlugin)
             .init_resource::<ai_view::AiDebug>()
-            .add_systems(Update, (ai_view::toggle_ai_debug, ai_view::draw_ai, ai_view::relay_radio))
+            .init_resource::<ai_view::ElemDebug>()
+            .add_systems(Update, (ai_view::toggle_ai_debug, ai_view::draw_ai, ai_view::relay_radio, ai_view::toggle_elem_debug, ai_view::draw_elements))
             .add_systems(Last, ai_view::drive_ai_run)
             .add_systems(Update, update_overlay)
             .add_systems(Last, (drive_shot_run, report_shots, drive_collapse_run, drive_fx_run));
@@ -530,6 +531,7 @@ fn drive_fx_run(
     let kind = |fire: bool| cfg.shell.iter().position(|s| (s.fire_k > 0.0) == fire && !s.pierce);
     // A round fired from a metre away, so no ground on the way stops it.
     let shell = |at: Vec3, vel: Vec3, kind: usize| crate::systems::gunnery::Shell {
+        dmg_k: 1.0,
         pos: at - vel.normalize_or_zero(),
         vel,
         origin: (at - vel.normalize_or_zero()).xz(),

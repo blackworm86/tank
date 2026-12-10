@@ -62,6 +62,18 @@ fn setup(cfg: &GameConfig, ours: &[Vec2], tank_at: Vec2) -> (Infantry, Battle, T
 }
 
 /// Our side's rounds fired in the last step (a tracer lives tracer_s: caught as fired).
+/// How near a round's line (from, to) passes `p`, metres: a bullet flies on past a man it misses (B4), so whom it was
+/// fired at is told by its line, not by where it stopped.
+fn passes(line: (Vec2, Vec2), p: Vec2) -> f32 {
+    let (a, ab) = (line.0, line.1 - line.0);
+    p.distance(a + ab * ((p - a).dot(ab) / ab.length_squared().max(1e-6)).clamp(0.0, 1.0))
+}
+
+/// Our side's rounds fired since `before`, their lines.
+fn ours_lines(b: &Battle, before: usize) -> Vec<(Vec2, Vec2)> {
+    b.tracers[before.min(b.tracers.len())..].iter().filter(|t| t.side == Side::Player).map(|t| (t.from.xz(), t.to.xz())).collect()
+}
+
 fn ours_fired(b: &Battle, before: usize) -> Vec<Vec2> {
     b.tracers[before.min(b.tracers.len())..].iter().filter(|t| t.side == Side::Player).map(|t| t.to.xz()).collect()
 }
@@ -102,7 +114,7 @@ fn an_attack_fires_on_its_raider_even_from_a_squad_told_not_to_fire() {
         orders::upkeep(&mut inf, &r, DT);
         let before = b.tracers.len();
         b.step(&r, &mut inf, &tank, None, DT);
-        shots.extend(ours_fired(&b, before));
+        shots.extend(ours_lines(&b, before));
         for m in &mut inf.squads[1].soldiers {
             m.path.clear();
         }
@@ -111,7 +123,7 @@ fn an_attack_fires_on_its_raider_even_from_a_squad_told_not_to_fire() {
     assert!(said.is_some_and(|l| l.starts_with("Bersaglio ricevuto")));
     assert!(!shots.is_empty(), "the attack overrides Non sparare");
     let to = inf.squads[1].soldiers[2].pos;
-    assert!(shots.iter().all(|s| s.distance(to) < 3.0), "all on the raider ordered: {shots:?}");
+    assert!(shots.iter().all(|&s| passes(s, to) < 3.0), "all on the raider ordered: {shots:?}");
 }
 
 #[test]

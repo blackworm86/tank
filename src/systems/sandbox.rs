@@ -138,7 +138,11 @@ fn put_range(
     }
     for (ahead, right, kind) in RANGE_HULLS {
         let at = spot(start.0, heading, ahead, right, side, 10.0);
-        fleet.ask(Spawn { kind: kind.into(), at, spread: 0.0, tier: 1, band: None, wps: Vec::new(), alert: None, hp_k: 1.0, title: None });
+        // a round of its own, a square of 24 m beside where it stands (C3: with the enemies active they patrol)
+        let (f, r) = (Vec2::new(heading.sin(), heading.cos()), Vec2::new(heading.cos(), -heading.sin()));
+        let lim = |p: Vec2| p.clamp(Vec2::splat(10.0), Vec2::splat(side - 10.0));
+        let wps = vec![at, lim(at + r * 24.0), lim(at + r * 24.0 - f * 24.0), lim(at - f * 24.0)];
+        fleet.ask(Spawn { kind: kind.into(), at, spread: 0.0, tier: 1, band: None, wps, alert: None, hp_k: 1.0, title: None });
     }
     b.raiders_still = !sb.active;
     if !sb.told {

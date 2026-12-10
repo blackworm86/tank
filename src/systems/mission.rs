@@ -313,6 +313,8 @@ mod tests {
                 coax_move_k: 2.0,
                 coax_max_m: 150.0,
                 coax_hull_r_m: 1.6,
+                bullet_past_m: 30.0,
+                tank_body_r_m: 2.2,
                 mg_heat_time: 3.2,
                 mg_cool: 0.28,
                 mg_cool_wait: 0.35,

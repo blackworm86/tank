@@ -225,6 +225,7 @@ spawn_search_m = 80.0        # ... up to 80 m out
 # The 75 mm gun: js/loadout.js and config.js @2d9cd4d; the flight from js/systems/combat.js. src/systems/gunnery.rs.
 [gun]
 reload_s = 2.2               # config.js c75_reload
+hit_reload_s = 1.2           # B6: the 75 mm on target loads again sooner (weapons.toml c75)
 damage = 366.7               # config.js cannon_damage x10/3 (production/piano-armi.md, step A)
 blast_m = 2.1                # config.js cannon_blast
 calibre_mm = 75.0            # its shell 6.3 kg, its Colpi's charges (production/piano-armi.md C2)
@@ -447,7 +448,7 @@ weight = 0.35
 load = 80.0
 moment = 130.0
 span_m = 3.0
-hp = 30.0
+hp = 12.0                    # A5: planks and posts, a 105 round's hole in them wider than in plaster (was 30, FMHP)
 armor_mm = 12.0
 soft = 0.8
 rubble = "BEAM"
@@ -967,6 +968,9 @@ block_heap_r = 40            # proposta: colonne di cui si allarga il cumulo del
 pour_per_step = 4000         # proposta: voxel di macerie versati al più per passo dal blocco (gonna e cumulo), poi si aspetta il passo dopo
 impact_tc_s = 0.05           # proposta: durata del contatto di un urto per il carico d'impatto F = m (g + Δv / t_c) (§5); gli urti fra calcestruzzi durano centesimi di secondo
 impact_load_s = 0.5          # proposta: per quanto un carico d'impatto resta nella statica della zona (§5)
+elem_margin = 2.0            # piano-correzioni-collaudo A2: ogni elemento portante nasce con la portata pari a 2 volte il carico che porta
+elem_keep = 0.34             # A3: un tamponamento con meno di un terzo della sua fila più bucata cade a pezzi
+elem_gone = 0.25             # A3: un elemento con meno di un quarto dei suoi voxel è perso e non porta più nulla
 
 # ---- P3: the automatic collapse run (--collapse <folder>; src/presentation/mod.rs) -------------------------------------
 # The proof of P3 on screen: the spike's tower and house scenarios (s4/tower-fall.toml, s4/brick-house.toml) as cuts.

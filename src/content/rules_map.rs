@@ -59,6 +59,8 @@ pub const LINKS: &[(&str, Src)] = &[
     ("combat.coax_move_k", Rule("combat.coax_move_k")),
     ("combat.coax_max_m", Rule("combat.coax_max_m")),
     ("combat.coax_hull_r_m", Rule("combat.coax_hull_r_m")),
+    ("combat.bullet_past_m", Rule("combat.bullet_past_m")),
+    ("combat.tank_body_r_m", Rule("combat.tank_body_r_m")),
     ("combat.mg_heat_time", Rule("tank_weapons.mg_heat_time")),
     ("combat.mg_cool", Rule("tank_weapons.mg_cool")),
     ("combat.mg_cool_wait", Rule("tank_weapons.mg_cool_wait")),
@@ -114,6 +116,7 @@ pub const LINKS: &[(&str, Src)] = &[
     ("ai.leash_m.fort", Rule("ai.ai_leash_fort")),
     ("ai.leash_m.ambush", Rule("ai.ai_leash_ambush")),
     ("ai.leash_m.patrol", Rule("ai.ai_leash_patrol")),
+    ("ai.leash_m.hunt_k", Rule("ai.ai_leash_hunt_k")),
     ("ai.ambush_kill_m", Rule("tactics.foe_ambush_kill")),
     ("ai.ambush_seen_m", Rule("tactics.foe_ambush_seen")),
     // [ai.sup]: suppression (A3).
@@ -734,6 +737,9 @@ pub fn shells(c: &Content, ids: &[String]) -> Result<Vec<Value>, Vec<String>> {
         // the COLPI sheet's multipliers (production/piano-armi.md step C)
         if let Some(d) = r.text("damage_type") {
             t.insert("dtype".into(), Value::String(d.to_owned()));
+        }
+        if let Some(f) = r.text("fuze") {
+            t.insert("fuze".into(), Value::String(f.to_owned()));
         }
         for k in ["damage_k", "pen_k", "inf_k", "pen_drop_k", "fill", "frag"] {
             if let Some(v) = r.num(k) {

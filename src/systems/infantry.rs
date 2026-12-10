@@ -956,8 +956,13 @@ impl Infantry {
     /// The man on his feet whose body (a capsule, [`InfantryCfg::body_r_m`]) holds the point `p` (metres), of either
     /// side: squad and index. What flies through the field stops on him (production/piano-correzioni-collaudo.md B1).
     pub fn struck_at(&self, p: Vec3, cfg: &InfantryCfg) -> Option<(usize, usize)> {
+        self.struck_at_but(p, cfg, None)
+    }
+
+    /// [`Self::struck_at`], the men of side `spare` left out (a squad's bullets pass its own men: B4).
+    pub fn struck_at_but(&self, p: Vec3, cfg: &InfantryCfg, spare: Option<Side>) -> Option<(usize, usize)> {
         let r2 = cfg.body_r_m * cfg.body_r_m;
-        for (s, q) in self.squads.iter().enumerate() {
+        for (s, q) in self.squads.iter().enumerate().filter(|(_, q)| Some(q.side) != spare) {
             for (i, m) in q.soldiers.iter().enumerate() {
                 if !m.afoot() || m.pos.distance_squared(p.xz()) > r2 {
                     continue;

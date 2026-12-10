@@ -1301,6 +1301,7 @@ impl<'a> Plot<'a> {
             own,
             obj: false,
             slabs: Vec::new(),
+            plan: None,
             tint: None,
             tough: None,
             event: None,

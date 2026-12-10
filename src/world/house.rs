@@ -195,7 +195,8 @@ pub fn build(p: &mut Plot, x0: i32, z0: i32, w: i32, d: i32, g: i32, o: &House) 
     let f = p.f;
     let (mm, below) = (1, 1);
     let sh = 3 * f;
-    let frame = o.frame || cut;
+    // the typologies (A.2): every building of 5 storeys, and every cut skyscraper, is a concrete frame
+    let frame = o.frame || cut || (fl >= 5 && !o.hall);
     let t = (f >> 1).max(1);
     let sl = if frame { 1 } else { (f >> 1).max(1) };
     let pr = (f >> 1).max(1) + 1;
@@ -942,6 +943,23 @@ pub fn build(p: &mut Plot, x0: i32, z0: i32, w: i32, d: i32, g: i32, o: &House) 
         slabs.push([y0, y0 + sl]);
     }
     p.structs[s].slabs = slabs;
+    // its bill of elements (production/piano-correzioni-collaudo.md A1): walls, pillars, slab bays and roof, read off
+    // this layout
+    p.structs[s].plan = Some(crate::world::elements::Plan {
+        org: [0, 0, 0],
+        f,
+        off: fx0,
+        gy,
+        sh,
+        sl,
+        fl,
+        w,
+        d,
+        t,
+        fp: fp.clone(),
+        frame,
+        slab_at: (0..fl).map(|st| !(o.hall && (st < fl - 1 || trussed))).collect(),
+    });
     p.register_building(x0, z0, w, d, g, fl, [dxc, dzc]);
     s
 }
@@ -1539,7 +1557,10 @@ fn decay(p: &mut Plot, s: usize, ev: RuinEvent, dmg: f64, wall_m: u8, ns: i32, s
                 if m == 0 {
                     continue;
                 }
-                let burnt = ev == RuinEvent::Fire && matches!(m, fm::WOOD | fm::BEAM | fm::TILE | fm::CLOTH);
+                // a house of wood (A5) keeps the charred stumps of its walls: the fire takes part of them, not all
+                // (all of it left a bare pad); a house of stone loses its timbers, roof and shutters whole
+                let wood_wall = wall_m == fm::WOOD && m == fm::WOOD && hash2(x * 5 + z * 3, y, ns + 57) >= dmg * 0.6;
+                let burnt = ev == RuinEvent::Fire && matches!(m, fm::WOOD | fm::BEAM | fm::TILE | fm::CLOTH) && !wood_wall;
                 let rotten = ev == RuinEvent::Neglect && matches!(m, fm::WOOD | fm::BEAM) && hash2(x * 7 + z, y, ns + 31) < dmg * 0.5;
                 if burnt || rotten {
                     st.set(x, y, z, 0);

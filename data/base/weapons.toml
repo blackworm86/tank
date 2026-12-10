@@ -308,6 +308,8 @@ source = "JS @d96207a"
 
 [weapon.ac25]
 mount = "tank"
+class = "autocannon"  # B2
+range_max_m = 400  # B2: the round flies on to here before it falls unseen
 cost = 0
 kind = "shell"
 damage = 73.3  # tank_ac_damage
@@ -317,6 +319,8 @@ blast_m = 0.75  # tank_ac_blast
 calibre_mm = 25  # its Colpi's charges (production/piano-armi.md C2)
 spread_k = 0.25
 barrel_m = 1.6
+burst = 3  # B6: a burst of three a pull
+burst_gap_s = 0.12  # B6
 ammo = 60  # ammo_ac
 pen_mm = 30  # pen_ac25
 weight_k = 0
@@ -326,6 +330,8 @@ source = "JS @d96207a"
 
 [weapon.gl]
 mount = "tank"
+class = "grenade_launcher"  # B2
+range_max_m = 250  # B2: the round flies on to here before it falls unseen
 cost = 180
 kind = "shell"
 damage = 183.3
@@ -347,6 +353,8 @@ source = "JS @d96207a"
 
 [weapon.c75]
 mount = "tank"
+class = "cannon"  # B2
+range_max_m = 600  # B2: the round flies on to here before it falls unseen
 cost = 280
 kind = "shell"
 damage = 366.7  # cannon_damage
@@ -356,6 +364,7 @@ blast_m = 2.1  # cannon_blast
 calibre_mm = 75  # its Colpi's charges (production/piano-armi.md C2)
 spread_k = 1
 barrel_m = 2.6
+hit_reload_s = 1.2  # B6: on target, the crew loads again sooner
 ammo = 30  # ammo_c75
 pen_mm = 110  # pen_c75
 weight_k = 0.7  # c75_weight
@@ -365,6 +374,8 @@ source = "JS @d96207a"
 
 [weapon.c105]
 mount = "tank"
+class = "cannon"  # B2
+range_max_m = 800  # B2: the round flies on to here before it falls unseen
 cost = 460
 kind = "shell"
 damage = 623.3
@@ -374,6 +385,7 @@ blast_m = 3.591
 calibre_mm = 105  # its Colpi's charges (production/piano-armi.md C2)
 spread_k = 1.15
 barrel_m = 3.8
+overpen_k = 0.5  # B6: its AP goes through the first man at half damage
 ammo = 20  # ammo_c105
 pen_mm = 140  # pen_c105
 weight_k = 1  # c105_weight
@@ -383,6 +395,8 @@ source = "JS @d96207a"
 
 [weapon.rl]
 mount = "tank"
+class = "rocket"  # B2
+range_max_m = 500  # B2: the round flies on to here before it falls unseen
 cost = 380
 kind = "shell"
 damage_type = "heat"

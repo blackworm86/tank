@@ -79,6 +79,14 @@ fn run(cfg: &GameConfig, inf: &mut Infantry, b: &mut Battle, tank: &Tank, secs: 
     }
 }
 
+
+/// How near a round's line (from, to) passes `p`, metres: a bullet flies on past a man it misses (B4), so whom it was
+/// fired at is told by its line, not by where it stopped.
+fn passes(line: (Vec2, Vec2), p: Vec2) -> f32 {
+    let (a, ab) = (line.0, line.1 - line.0);
+    p.distance(a + ab * ((p - a).dot(ab) / ab.length_squared().max(1e-6)).clamp(0.0, 1.0))
+}
+
 #[test]
 fn the_band_notices_a_man_at_32_m_and_not_at_33() {
     let cfg = shipped_config();
@@ -578,14 +586,14 @@ fn our_men_fire_on_the_raider_called_for_fire_before_a_nearer_one() {
         let r = rules(&cfg);
         (0..60).find_map(|_| {
             b.step(&r, inf, tank, None, DT);
-            b.tracers.iter().find(|t| t.side == Side::Player).map(|t| t.to.xz())
+            b.tracers.iter().find(|t| t.side == Side::Player).map(|t| (t.from.xz(), t.to.xz()))
         })
     };
 
     // Act: nobody called.
     let to = first_shot(&mut inf, &mut b, &tank).expect("he fires");
     // Assert: he fires on the nearest.
-    assert!(to.distance(BAND[0]) < 3.0, "the nearest first: {to}");
+    assert!(passes(to, BAND[0]) < 3.0, "the nearest first: {to:?}");
 
     // Arrange: raider 2 called.
     let (mut inf, mut b, tank) = setup(&cfg, ours);
@@ -600,7 +608,7 @@ fn our_men_fire_on_the_raider_called_for_fire_before_a_nearer_one() {
         ours.distance(called).powi(2) * cfg.combat.callfire_k < ours.distance(BAND[0]).powi(2),
         "the shipped callfire_k makes him the nearer"
     );
-    assert!(to.distance(called) < 3.0, "the called raider first: {to}");
+    assert!(passes(to, called) < 3.0, "the called raider first: {to:?}");
 }
 
 /// Seconds into the fight of our side's first round, stepping up to `secs` (a tracer lives tracer_s: caught as fired).

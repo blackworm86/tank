@@ -549,7 +549,7 @@ pub fn draw_world_marks(
     real: Res<Time<Real>>,
     (content, cat, lo): (Option<Res<Content>>, Option<Res<Catalog>>, Option<Res<Loadout>>),
     (inf, mission, fog): (Option<Res<Infantry>>, Option<Res<Mission>>, Option<Res<Fog>>),
-    (fleet, battle): (Option<Res<crate::horde::Fleet>>, Option<Res<crate::systems::combat::Battle>>),
+    (fleet, battle, seen_vehs): (Option<Res<crate::horde::Fleet>>, Option<Res<crate::systems::combat::Battle>>, Option<Res<super::interface::SeenVehs>>),
     floats: Res<Floats>,
     watch: Res<HudWatch>,
     (run, link): RankSrc,
@@ -612,7 +612,7 @@ pub fn draw_world_marks(
         // Bars over the Horde's vehicles (P15 (e), hud.js): a hurt one's, 36 px; the Chief's long bar, 80 px, once his
         // band is alert; a warlord's name over his.
         if let Some(fleet) = &fleet {
-            for v in fleet.vehs.iter().filter(|v| v.hit.alive()) {
+            for v in fleet.vehs.iter().filter(|v| v.hit.alive() && seen_vehs.as_deref().is_none_or(|sv| sv.shows(v.d.id))) {
                 let big = fleet.defs.get(v.kind).is_some_and(|d| d.has("big_bar"));
                 let alert = v.band.and_then(|bi| battle.as_ref().and_then(|b| b.bands.get(bi))).is_some_and(|b| b.state != crate::systems::ai::BandState::Calm) || v.foe.is_some();
                 if !(v.hit.hp < v.hit.max_hp - 0.5 || (big && alert) || v.title.is_some()) {
@@ -1541,7 +1541,7 @@ fn posture_tags(p: &mut Paint, sq: &crate::systems::infantry::Squad, ox: f32, oy
 ///
 /// ```
 /// use rustline::{content::shells::ShellDef, presentation::hud::round_tag};
-/// let d = |id: &str, short: &str| ShellDef { id: id.into(), short: short.into(), name: id.into(), fill: 0.1, frag: 0.0, pierce: false, rack_share: 0.2, fire_k: 0.0, dtype: id.into(), damage_k: 1.0, pen_k: 1.0, inf_k: 1.0, pen_drop_k: 0.0 };
+/// let d = |id: &str, short: &str| ShellDef { id: id.into(), short: short.into(), name: id.into(), fill: 0.1, frag: 0.0, pierce: false, rack_share: 0.2, fire_k: 0.0, dtype: id.into(), damage_k: 1.0, pen_k: 1.0, inf_k: 1.0, pen_drop_k: 0.0, fuze: "impact".into() };
 /// let shells = [d("he", "HE"), d("ap", "AP"), d("heat", "HEAT"), d("frag", "FRAG")];
 /// assert_eq!((round_tag(&shells, 0).as_str(), round_tag(&shells, 2).as_str(), round_tag(&shells, 3).as_str()), ("HE", "HT", "FR"));
 /// ```

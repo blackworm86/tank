@@ -74,6 +74,13 @@ pub struct StoreysCfg {
     pub impact_tc_s: f32,
     /// How long an impact load stays in its zone's analysis, seconds (section 5).
     pub impact_load_s: f32,
+    /// A house's bearing element is built for this many times the load it carries (production/piano-correzioni-
+    /// collaudo.md A2).
+    pub elem_margin: f32,
+    /// An infill wall crumbles with less than this part of its weakest row left (A3).
+    pub elem_keep: f32,
+    /// An element with less than this part of its voxels left is gone, it carries nothing (A3).
+    pub elem_gone: f32,
 }
 
 /// The load of an impact (section 5), in weight units: a body of `kg` whose speed jumped by `dv` m/s in a contact of
@@ -183,7 +190,7 @@ impl Storey {
 ///
 /// ```
 /// use rustline::world::{collapse::Zone, storeys::bands};
-/// let z = Zone { name: "casa".into(), lo: [0, 0, 0], hi: [10, 30, 10], base: 2, slabs: vec![[2, 3], [14, 15], [26, 27]] };
+/// let z = Zone { name: "casa".into(), lo: [0, 0, 0], hi: [10, 30, 10], base: 2, slabs: vec![[2, 3], [14, 15], [26, 27]], plan: None };
 /// assert_eq!(bands(&z), vec![[2, 14], [14, 30]]);
 /// ```
 pub fn bands(zone: &Zone) -> Vec<[i32; 2]> {
@@ -821,7 +828,7 @@ mod tests {
         fill(&mut w, [2, 3, 20], [22, 14, 22], CONC);
         fill(&mut w, [2, 14, 2], [22, 15, 22], CONC);
         w.commit(0);
-        (w, Zone { name: "blocco".into(), lo: [2, 0, 2], hi: [22, 15, 22], base: 2, slabs: vec![[2, 3], [14, 15]] })
+        (w, Zone { name: "blocco".into(), lo: [2, 0, 2], hi: [22, 15, 22], base: 2, slabs: vec![[2, 3], [14, 15]], plan: None })
     }
 
     fn half(z: &Zone) -> [f32; 2] {
@@ -855,7 +862,7 @@ mod tests {
         fill(&mut w, [2, top, 2], [22, top + 1, 22]);
         slabs.push([top, top + 1]);
         w.commit(0);
-        (w, Zone { name: "telaio".into(), lo: [2, 0, 2], hi: [22, top + 1, 22], base: 2, slabs })
+        (w, Zone { name: "telaio".into(), lo: [2, 0, 2], hi: [22, top + 1, 22], base: 2, slabs, plan: None })
     }
 
     #[test]

@@ -96,6 +96,7 @@ def main():
         ("warehouse", 1, 172, 150, 200, 168),
         ("barn", 1, 206, 150, 220, 164),
         ("hospital", 2, 30, 149, 46, 163),
+        ("shack", 1, 140, 151, 146, 156),  # A5: planks and posts, 2-4 rounds
     ]
     buildings = []
     for i, (kind, lv, w, n, e, s) in enumerate(bld):
