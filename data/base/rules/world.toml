@@ -319,7 +319,9 @@ terrace_low_k = 0.2  # iteration 148: how much of its rolling the low ground kee
 terrace_share = 0.4  # the share of the dry land on the first level or above (half of it on the second, and so on)
 tower_max = 2  # iteration 136: towers on a city map at most (landmarks)
 tower_floors_min = 6  # a tower's storeys, least
-tower_floors_max = 8  # and most
+tower_floors_max = 8  # and most (built as a stump of max_floors, cut by the war)
+max_floors = 5  # the director 2026-12-10: no building above 5 storeys; a taller one is a skyscraper cut by the atomic war
+cut_ruin = 0.75  # how ruined such a stump stands (its top broken and burnt, a rubble field at its foot)
 
 # ---- Iteration 138, the director's building rules (B1-B7, B9: design/vehicle-modules-v2.md) ----
 building_tint = 1  # B6: each building's wall material in its own shade (1) or all alike (0)

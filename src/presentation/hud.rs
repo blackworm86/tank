@@ -834,7 +834,7 @@ pub fn draw_panels(
             let n = gun.ammo.get(i).copied().unwrap_or(0);
             let col = if n > 0 { pal.shell(&sh.id) } else { pal.dim };
             let (cx, cy) = (rd.x + j as f32 * (rd.w + rd.gap), rd.y);
-            let tag: String = sh.short.chars().filter(|c| c.is_alphanumeric()).take(2).collect::<String>().to_uppercase();
+            let tag = round_tag(&cfg.shell, i);
             let mid = (cy + rd.h / 2.0).round();
             if gun.loaded == i {
                 // loaded: a pixel bigger all round, filled with its colour, the count on black
@@ -1534,6 +1534,23 @@ fn posture_tags(p: &mut Paint, sq: &crate::systems::infantry::Squad, ox: f32, oy
     let (gs, _) = sq.posture.gait().tag();
     p.text_px(gs.to_uppercase(), ox + c.gait.x, oy + c.gait.y, c.gait.size, pal.gait, Align::Right);
     Rect::new(px, py, px + pw, py + t.h)
+}
+
+/// A round's two letters on the rack: the first two of its short name, or its first and last when another round's
+/// first two are the same (HEAT beside HE reads "HT", not a second "HE").
+///
+/// ```
+/// use rustline::{content::shells::ShellDef, presentation::hud::round_tag};
+/// let d = |id: &str, short: &str| ShellDef { id: id.into(), short: short.into(), name: id.into(), fill: 0.1, frag: 0.0, pierce: false, rack_share: 0.2, fire_k: 0.0, dtype: id.into(), damage_k: 1.0, pen_k: 1.0, inf_k: 1.0, pen_drop_k: 0.0 };
+/// let shells = [d("he", "HE"), d("ap", "AP"), d("heat", "HEAT"), d("frag", "FRAG")];
+/// assert_eq!((round_tag(&shells, 0).as_str(), round_tag(&shells, 2).as_str(), round_tag(&shells, 3).as_str()), ("HE", "HT", "FR"));
+/// ```
+pub fn round_tag(shells: &[crate::content::shells::ShellDef], i: usize) -> String {
+    let letters = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_uppercase();
+    let me = letters(&shells[i].short);
+    let two: String = me.chars().take(2).collect();
+    let clash = shells.iter().enumerate().any(|(j, o)| j != i && letters(&o.short).chars().take(2).collect::<String>() == two && letters(&o.short).len() <= me.len() && letters(&o.short) != me);
+    if clash && me.len() > 2 { format!("{}{}", me.chars().next().unwrap_or(' '), me.chars().last().unwrap_or(' ')) } else { two }
 }
 
 #[cfg(test)]

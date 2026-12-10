@@ -98,6 +98,8 @@ pub struct InfantryCfg {
     pub squad: Vec<String>,
     /// A soldier's integrity.
     pub hp: f32,
+    /// How fast the dead go down with the ground under them (a crater dug under a body, a slab that gave way), m/s.
+    pub corpse_fall_m_s: f32,
     /// Walking speed (m/s) and the share of it a soldier runs at.
     pub speed: f32,
     /// See `speed`.
@@ -933,6 +935,12 @@ impl Infantry {
                     man.crouch = false;
                 }
             }
+            // the dead lie where they fell and go down with the ground under them (the crater of the blast that
+            // killed them, a slab that gave way); rubble poured over one leaves him on top of it
+            for man in squad.soldiers.iter_mut().filter(|m| !m.alive() && m.aboard == Aboard::Foot && m.held.is_none()) {
+                let g = ground(man.pos);
+                man.y = if g < man.y { (man.y - cfg.corpse_fall_m_s * dt).max(g) } else { g };
+            }
         }
     }
 }
@@ -1274,6 +1282,7 @@ mod tests {
             orders: crate::systems::order_table::OrderTable::builtin(),
             squad: vec!["rifle".into()],
             hp: 30.0,
+            corpse_fall_m_s: 9.0,
             speed: 4.2,
             run_k: 1.25,
             stealth_k: 0.7,

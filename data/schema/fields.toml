@@ -7388,6 +7388,20 @@ max = 5
 step = 1
 desc = "blur passes over the hills: more = gentler ramps (cliffs stay)"
 
+["rules.world.max_floors"]
+type = "int"
+min = 1
+max = 5
+step = 1
+desc = "most storeys above ground: a taller footprint is a stump cut by the war"
+
+["rules.world.cut_ruin"]
+type = "float"
+min = 0.0
+max = 1.0
+step = 0.05
+desc = "how ruined a cut skyscraper's stump stands"
+
 ["rules.world.tower_floors_max"]
 type = "int"
 min = 3

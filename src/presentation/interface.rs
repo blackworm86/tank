@@ -102,16 +102,45 @@ pub struct RadioMsg {
     pub t: f32,
     /// The speaker's colour.
     pub col: Color,
+    /// The line as said, and how many times in a row (the director's test 2026-12-10: "Coassiale surriscaldata!" five
+    /// times one under the other): `text` shows it with "×n".
+    pub said: String,
+    /// See `said`.
+    pub n: u32,
 }
+
+/// Seconds within which the same line said again by the same speaker joins the last one ("×2") instead of a new line.
+pub const RADIO_SAME_S: f32 = 30.0;
 
 /// The radio log: the last lines (at most 7, js `say`).
 #[derive(Resource, Clone, Debug, Default)]
 pub struct RadioLog(pub Vec<RadioMsg>);
 
 impl RadioLog {
-    /// Adds a line (js `say`).
+    /// Adds a line (js `say`); the same line from the same speaker within [`RADIO_SAME_S`] counts on the last one.
+    ///
+    /// ```
+    /// use bevy::color::Color;
+    /// use rustline::presentation::interface::RadioLog;
+    /// let mut log = RadioLog::default();
+    /// for t in 0..3 {
+    ///     log.say("Equipaggio", "Coassiale surriscaldata!", Color::WHITE, t as f32 * 5.0);
+    /// }
+    /// assert_eq!(log.0.len(), 1);
+    /// assert_eq!(log.0[0].text, "Coassiale surriscaldata! ×3");
+    /// ```
     pub fn say(&mut self, who: &str, text: &str, col: Color, t: f32) {
-        self.0.push(RadioMsg { who: who.into(), text: text.into(), t, col });
+        if let Some(last) = self.0.last_mut()
+            && last.who == who
+            && last.said == text
+            && t - last.t <= RADIO_SAME_S
+        {
+            last.n += 1;
+            last.text = format!("{text} ×{}", last.n);
+            last.t = t;
+            return;
+        }
+        self.0.push(RadioMsg { who: who.into(), text: text.into(), t, col, said: text.into(), n: 1 });
         if self.0.len() > 7 {
             self.0.remove(0);
         }

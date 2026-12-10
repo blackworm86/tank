@@ -163,6 +163,9 @@ struct RuinH {
     frame: bool,
     pillar: Vec<bool>,
     core: Vec<bool>,
+    /// A skyscraper cut by the war: its top storey broken off unevenly, the pillars' stubs and bars standing, burnt,
+    /// a rubble field round its foot.
+    cut: bool,
 }
 
 /// Sets the cells of the outer face's courses (B3 `outC`): beside (fx, ly, fz) out of the wall by (ox, oz).
@@ -184,11 +187,15 @@ fn out_c(st: &mut Fine, fx0: i32, fz0: i32, gy: i32, fx: i32, ly: i32, fz: i32, 
 #[allow(clippy::too_many_lines, clippy::cognitive_complexity)]
 pub fn build(p: &mut Plot, x0: i32, z0: i32, w: i32, d: i32, g: i32, o: &House) -> usize {
     let c = p.cfg.clone();
-    let fl = o.floors.max(1);
+    // the director, 2026-12-10: no building above `max_floors`; a taller one is a skyscraper cut by the war, a stump
+    // of that many storeys on a concrete frame, its top broken and burnt
+    let max_fl = if c.max_floors >= 1.0 { c.max_floors as i32 } else { i32::MAX };
+    let cut = o.floors > max_fl && !o.hall;
+    let fl = o.floors.clamp(1, max_fl);
     let f = p.f;
     let (mm, below) = (1, 1);
     let sh = 3 * f;
-    let frame = o.frame;
+    let frame = o.frame || cut;
     let t = (f >> 1).max(1);
     let sl = if frame { 1 } else { (f >> 1).max(1) };
     let pr = (f >> 1).max(1) + 1;
@@ -236,7 +243,7 @@ pub fn build(p: &mut Plot, x0: i32, z0: i32, w: i32, d: i32, g: i32, o: &House) 
         }
     }
     let inn = |mx: i32, mz: i32| mx >= 0 && mz >= 0 && mx < w && mz < d && fp[(mx + w * mz) as usize];
-    let roof = if shape == Shape::Rect && o.roof != Roof::Flat { o.roof } else { Roof::Flat };
+    let roof = if shape == Shape::Rect && o.roof != Roof::Flat && !cut { o.roof } else { Roof::Flat };
     // the roof's height over the top slab, a fine column at a time: ridge along the long side
     let (ww_f, dd_f) = (w * f, d * f);
     let along_x = w >= d;
@@ -293,7 +300,13 @@ pub fn build(p: &mut Plot, x0: i32, z0: i32, w: i32, d: i32, g: i32, o: &House) 
         Some(r) => r,
         None => c.struct_ruin * (0.6 + p.r() * 0.8),
     };
-    let ruin_v = if o.lived.is_some() { ruin_v0.min(c.lived_ruin) } else { ruin_v0 };
+    let ruin_v = if cut {
+        ruin_v0.max(c.cut_ruin)
+    } else if o.lived.is_some() {
+        ruin_v0.min(c.lived_ruin)
+    } else {
+        ruin_v0
+    };
     let bay = 4;
     let pillar_at = |mx: i32, mz: i32| frame && (mx % bay == 0 || mx == w - 1) && (mz % bay == 0 || mz == d - 1);
     // B3: a composed front
@@ -813,6 +826,7 @@ pub fn build(p: &mut Plot, x0: i32, z0: i32, w: i32, d: i32, g: i32, o: &House) 
             frame,
             pillar,
             core,
+            cut,
         },
     );
     // A6: where people live the house is patched up with whatever was to hand
@@ -958,6 +972,7 @@ fn ruin(p: &mut Plot, s: usize, h: &RuinH) {
             RuinEvent::Shelling
         }
     };
+    let ev = if h.cut { RuinEvent::Fire } else { ev };
     p.structs[s].event = (dmg > EVENT_MIN).then_some(ev);
     let hit = if ev == RuinEvent::Shelling { h.hit } else { None };
     // how hard each kind of damage falls, by the event: the walls' breaches, the floors' holes
@@ -1370,6 +1385,63 @@ fn ruin(p: &mut Plot, s: usize, h: &RuinH) {
         let cy = f64::from(top) - p.r() * f64::from(sh);
         p.structs[s].carve_sphere(f64::from(cx), cy, f64::from(cz), r, true);
         holes.push([f64::from(cx), f64::from(cz), r * 1.2, if cx == fx0 { 2.0 } else { 3.0 }]);
+    }
+    // 4b. a skyscraper cut by the war: the top storey broken off unevenly (from a quarter of a storey to more than one
+    // down), the pillars standing a little over it with their bars bent out, the rest of it fallen round the foot
+    if h.cut {
+        let is_pillar = |fx: i32, fz: i32| !outside(fx, fz) && h.pillar[((fx / f) + w * (fz / f)) as usize];
+        for fz in 0..dd {
+            for fx in 0..ww {
+                if is_pillar(fx, fz) {
+                    continue;
+                }
+                // the stair core, stiffer, keeps more of its height, but nothing over the cut
+                let n = vnoise(f64::from(fx) / (2.5 * f64::from(f)), f64::from(fz) / (2.5 * f64::from(f)), ns + 71);
+                let drop = if in_core(fx, fz) { jround(f64::from(sh) * 0.3 * n) } else { jround(f64::from(sh) * (0.25 + 1.15 * n)) };
+                clear(p, fx, fz, wall_top - drop);
+            }
+        }
+        let mut done = std::collections::HashSet::new();
+        for fz in 0..dd {
+            for fx in 0..ww {
+                if !is_pillar(fx, fz) {
+                    continue;
+                }
+                // each pillar broken at a height of its own, from a little over the top slab to most of a storey
+                // under it, its bars bent out of the break
+                let cell = (fx / f, fz / f);
+                let n = hash2(cell.0 * 13 + 7, cell.1 * 29 + 3, ns + 91);
+                let p_top = wall_top + jround(f64::from(f) * 1.2 * n) - jround(f64::from(sh) * 0.7 * (1.0 - n));
+                clear(p, fx, fz, p_top);
+                if !done.insert(cell) {
+                    continue;
+                }
+                let stub = 0;
+                let (px, pz) = (fx0 + fx, fz0 + fz);
+                let wall_top = p_top;
+                let n_bars = 1 + (p.r() * 3.0) as i32;
+                for b in 0..n_bars {
+                    let (dx, dz) = [(1, 0), (-1, 0), (0, 1), (0, -1)][((b as usize) + (p.r() * 4.0) as usize) % 4];
+                    let len = 2 + (p.r() * f64::from(f)) as i32;
+                    let (bx, bz) = (if p.r() < 0.4 { dx } else { 0 }, if p.r() < 0.4 { dz } else { 0 });
+                    rebar(&mut p.structs[s], px, wall_top + stub - 1, pz, bx, 1, bz, len);
+                }
+            }
+        }
+        // the fallen part round the foot: a mound on every side, the most on the side the guns faced
+        for sd in 0..4usize {
+            let n = if Some(sd) == h.hit { 3 } else { 2 };
+            for k in 0..n {
+                let tt = (f64::from(k) + 0.5 + (p.r() - 0.5) * 0.6) / f64::from(n);
+                let (hx, hz) = match sd {
+                    0 => (f64::from(fx0) + tt * f64::from(ww), f64::from(fz0)),
+                    1 => (f64::from(fx0) + tt * f64::from(ww), f64::from(fz0 + dd - 1)),
+                    2 => (f64::from(fx0), f64::from(fz0) + tt * f64::from(dd)),
+                    _ => (f64::from(fx0 + ww - 1), f64::from(fz0) + tt * f64::from(dd)),
+                };
+                holes.push([hx, hz, f64::from(f) * (2.2 + p.r() * 1.4), sd as f64]);
+            }
+        }
     }
     // (what hangs on nothing goes when the structure is written: Fine::stamp)
     // 5. the rubble: never in the rooms, the door or its step

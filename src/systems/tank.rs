@@ -124,9 +124,25 @@ pub trait Ground {
     fn top(&self, x: f32, z: f32) -> Option<f32> {
         self.sample(x, z).map(|s| s.0)
     }
+
+    /// Whether the top of the column at (x, z) is built (a roof, a slab, rubble) rather than the land. By default not.
+    fn built_top(&self, _x: f32, _z: f32) -> bool {
+        false
+    }
 }
 
 impl Ground for VoxelMap {
+    fn built_top(&self, x: f32, z: f32) -> bool {
+        let side = self.side_m();
+        if !(0.0..side).contains(&x) || !(0.0..side).contains(&z) {
+            return false;
+        }
+        let [nx, _, _] = self.world.dims();
+        let (ix, iz) = ((x / self.voxel_m) as usize, (z / self.voxel_m) as usize);
+        let h = i32::from(self.world.heights()[ix + nx * iz]);
+        h > 0 && self.world.is_built(self.world.get(ix as i32, h - 1, iz as i32).0)
+    }
+
     fn sample(&self, x: f32, z: f32) -> Option<(f32, f32)> {
         self.ground_at(x, z).map(|g| (g.ground_m, g.water_m))
     }
@@ -285,11 +301,25 @@ impl Tank {
 
     /// The first pose at `heading` that fits, searched in rings round `centre` (metres) out to `spawn_search_m`.
     pub fn spawn_near(cfg: &TankCfg, ground: &impl Ground, centre: Vec2, heading: f32) -> Option<Self> {
+        // the director's test 2026-12-10: the tank was set on roofs and rubble heaps; a spot raised more than a step
+        // over the ground round it, on something built, is no place to put it
+        let raised = |p: Vec2, hs: &[f32]| {
+            let mid = hs.iter().sum::<f32>() / hs.len().max(1) as f32;
+            let r = cfg.half_length_m + 3.0;
+            let low = (0..16)
+                .filter_map(|k| {
+                    let a = k as f32 / 16.0 * std::f32::consts::TAU;
+                    ground.sample(p.x + a.sin() * r, p.y + a.cos() * r).map(|g| g.0)
+                })
+                .fold(f32::INFINITY, f32::min);
+            mid - low > cfg.step_max_m
+                && footprint(cfg, p, heading, cfg.points_across, cfg.points_along).any(|f| ground.built_top(f.at.x, f.at.y))
+        };
         let flat = |p: Vec2| {
             let hs: Option<Vec<f32>> = footprint(cfg, p, heading, cfg.points_across, cfg.points_along)
                 .map(|f| ground.sample(f.at.x, f.at.y).filter(|g| g.1 <= cfg.ford_depth_m).map(|g| g.0))
                 .collect();
-            hs.filter(|h| spread(h) <= cfg.step_max_m)
+            hs.filter(|h| spread(h) <= cfg.step_max_m && !raised(p, h))
         };
         let rings = (cfg.spawn_search_m / cfg.spawn_ring_m).ceil() as u32;
         for r in 0..=rings {
