@@ -38,6 +38,7 @@ pub mod solo;
 pub mod tactics;
 pub mod trees;
 pub mod sandbox;
+mod sandbox_qa;
 
 use std::time::Instant;
 
