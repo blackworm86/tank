@@ -735,6 +735,15 @@ pub fn shells(c: &Content, ids: &[String]) -> Result<Vec<Value>, Vec<String>> {
         if let Some(f) = c.rule("fire", &format!("fire_{id}_r")).and_then(num) {
             t.insert("fire_k".into(), Value::Float(f));
         }
+        // the COLPI sheet's multipliers (production/piano-armi.md step C)
+        if let Some(d) = r.text("damage_type") {
+            t.insert("dtype".into(), Value::String(d.to_owned()));
+        }
+        for k in ["damage_k", "pen_k", "blast_k", "inf_k", "pen_drop_k"] {
+            if let Some(v) = r.num(k) {
+                t.insert(k.into(), Value::Float(v));
+            }
+        }
         out.push(Value::Table(t));
     }
     if errors.is_empty() { Ok(out) } else { Err(errors) }

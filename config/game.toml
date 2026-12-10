@@ -34,7 +34,7 @@ reload_s = 1.0               # in development (--features dev) the data are look
 # (round.<id>), in the order Tab cycles them. Their numbers are in data/; src/content/rules_map.rs says where.
 [content]
 roles = ["rifle", "mg", "scout", "r_rifle", "r_mg", "r_rpg", "r_bomber", "r_sniper", "r_mortar", "r_flame", "r_rabble", "dog", "recruit", "medic", "eng", "radio", "sniper", "at", "civ"]
-shells = ["he", "ap", "inc"]
+shells = ["ap", "heat", "frag", "inc"]
 
 [overlay]
 font_size = 18.0

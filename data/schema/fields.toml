@@ -175,6 +175,41 @@ max = 50
 step = 1
 desc = "price of one round"
 
+["round.damage_k"]
+type = "float"
+min = 0
+max = 5
+step = 0.05
+desc = "its damage, times the gun's (the COLPI sheet)"
+
+["round.pen_k"]
+type = "float"
+min = 0
+max = 5
+step = 0.05
+desc = "its penetration, times the gun's"
+
+["round.blast_k"]
+type = "float"
+min = 0
+max = 5
+step = 0.05
+desc = "its blast's reach, times the gun's"
+
+["round.inf_k"]
+type = "float"
+min = 0
+max = 5
+step = 0.05
+desc = "its damage on men, times its damage"
+
+["round.pen_drop_k"]
+type = "float"
+min = 0
+max = 1
+step = 0.05
+desc = "share of penetration lost every 100 m"
+
 ["round.damage_type"]
 type = "string"
 desc = "damage type (js/damage.js)"
@@ -1508,6 +1543,27 @@ min = 0.1
 max = 3
 step = 0.05
 desc = "fragmentation: a wide hail on men, scarcely a scratch on walls and ground"
+
+["rules.damage.shell_heat_unit"]
+type = "float"
+min = 0
+max = 3
+step = 0.05
+desc = "a shaped charge's blast on men"
+
+["rules.damage.shell_heat_ground"]
+type = "float"
+min = 0
+max = 3
+step = 0.05
+desc = "a shaped charge's crater"
+
+["rules.damage.shell_heat_bld"]
+type = "float"
+min = 0
+max = 3
+step = 0.05
+desc = "a shaped charge on walls"
 
 ["rules.damage.shell_he_bld"]
 type = "float"

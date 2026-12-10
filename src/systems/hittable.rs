@@ -22,7 +22,10 @@ use super::{
     combat::{Battle, CombatCfg, HullMark},
     gunnery::{Flight, GunCfg, Shell},
 };
-use crate::{config::GameConfig, content::data::Content};
+use crate::{
+    config::GameConfig,
+    content::{data::Content, shells::ShellDef},
+};
 
 /// The first id of an obstacle: the vehicles' ids stay under it.
 pub const PROP_BASE: u32 = 1 << 20;
@@ -130,6 +133,9 @@ pub struct Burst {
     pub blast: Option<f32>,
     /// Fired by the Horde: its own vehicles take none of it (no friendly fire, `friendly_fire` 0).
     pub horde: bool,
+    /// The gun's round (a Colpo, production/piano-armi.md step C): its damage type and penetration on the body it
+    /// struck; its damage and blast are `dmg` and `blast`. `None` for the others.
+    pub shot: Option<(DType, f32)>,
     /// A heavy weapon's direct hit (js/systems/heavyweapons.js): its own damage, penetration and type in place of the
     /// gun's, and no splash on the others. `None` for the gun's rounds.
     pub own: Option<OwnHit>,
@@ -222,20 +228,38 @@ pub fn shell_meets(hulls: Option<&mut Hulls>, cfg: &GameConfig, from: Vec3, shel
         Flight::Hit(p) => p,
         _ => shell.pos,
     };
-    let pierce = cfg.shell.get(shell.kind).is_some_and(|d| d.pierce);
+    let def = cfg.shell.get(shell.kind);
+    let pierce = def.is_some_and(|d| d.pierce);
     let range = |p: Vec3| (p.xz() - shell.origin).length();
+    // the Colpo's multipliers on the gun's damage, blast and penetration (the COLPI sheet)
+    let (dmg, blast) = (def.map(|d| cfg.gun.damage * d.damage_k), def.map(|d| cfg.gun.blast_m * d.blast_k));
+    let shot = |p: Vec3| def.map(|d| colpo(d, &cfg.gun, range(p)));
     let n = ((end - from).length() / 0.25).ceil().max(1.0) as usize;
     for i in 1..=n {
         let p = from.lerp(end, i as f32 / n as f32);
         if let Some(m) = h.marks.iter().find(|m| m.pos.distance_squared(p.xz()) < m.rad * m.rad && p.y > m.y - 0.2 && p.y < m.y + m.top) {
-            h.bursts.push(Burst { at: p, on: Some(m.id), vel: shell.vel, range: range(p), pierce, dmg: None, blast: None, horde: false, own: None });
+            h.bursts.push(Burst { at: p, on: Some(m.id), vel: shell.vel, range: range(p), pierce, dmg, blast, horde: false, shot: shot(p), own: None });
             return Flight::Hit(p);
         }
     }
     if let Flight::Hit(p) = flight {
-        h.bursts.push(Burst { at: p, on: None, vel: shell.vel, range: range(p), pierce, dmg: None, blast: None, horde: false, own: None });
+        h.bursts.push(Burst { at: p, on: None, vel: shell.vel, range: range(p), pierce, dmg, blast, horde: false, shot: shot(p), own: None });
     }
     flight
+}
+
+/// A Colpo's damage type and penetration from the gun `gun` at `range` metres (production/piano-armi.md step C): AP
+/// and HEAT pierce with the gun's penetration times theirs (AP losing `pen_drop_k` a 100 m), FRAG bursts with its
+/// share of it, INC burns; an HE round bursts with `rules.damage.pen_he` (`None`: the caller's).
+pub fn colpo(def: &ShellDef, gun: &GunCfg, range: f32) -> (DType, f32) {
+    let pen = def.pen(gun.pen_mm, range, gun.ap_falloff_min);
+    match def.dtype.as_str() {
+        "ap" => (DType::Ap, pen),
+        "heat" => (DType::Heat, pen),
+        "fire" => (DType::Fire, 0.0),
+        "frag" => (DType::He, pen),
+        _ => (DType::He, -1.0),
+    }
 }
 
 /// What hits a body.
@@ -306,17 +330,24 @@ pub fn hit_body(cx: &HitCtx, h: &mut Hittable, body: &Body, hit: &HitIn, now: f3
             (at, vel, o.dtype, o.pen, 75.0, o.damage, Some(at.xz() - vel.xz().normalize_or_zero() * range.max(1.0)))
         }
         HitIn::Burst(b) if b.on == Some(h.id) => {
-            let (dt, pen) = if b.pierce { (DType::Ap, gun.pen_mm * (1.0 - b.range / gun.ap_falloff_m.max(1.0)).max(gun.ap_falloff_min)) } else { (DType::He, r.pen_he) };
+            let (dt, pen) = match b.shot {
+                Some((dt, pen)) if pen >= 0.0 => (dt, pen),
+                Some((dt, _)) => (dt, r.pen_he),
+                None if b.pierce => (DType::Ap, gun.pen_mm * (1.0 - b.range / gun.ap_falloff_m.max(1.0)).max(gun.ap_falloff_min)),
+                None => (DType::He, r.pen_he),
+            };
             (b.at, b.vel, dt, pen, 75.0, b.dmg.unwrap_or(gun.damage), Some(b.at.xz() - b.vel.xz().normalize_or_zero() * b.range))
         }
         HitIn::Burst(b) => {
-            let reach = b.blast.unwrap_or(gun.blast_m) * cx.combat.blast_k * if b.pierce { cx.combat.ap_blast_k } else { 1.0 };
+            // a Colpo's blast is its own already (blast_k); another piercing round's the AP share
+            let ap = b.pierce && b.shot.is_none();
+            let reach = b.blast.unwrap_or(gun.blast_m) * cx.combat.blast_k * if ap { cx.combat.ap_blast_k } else { 1.0 };
             let centre = body.at + Vec3::Y * 0.9;
             let (dd, rr) = (centre.distance(b.at), reach + h.rad * 0.6);
             if dd >= rr {
                 return None;
             }
-            let a = b.dmg.unwrap_or(gun.damage) * (1.0 - dd / rr) * r.splash_veh * if b.pierce { r.splash_pierce } else { 1.0 };
+            let a = b.dmg.unwrap_or(gun.damage) * (1.0 - dd / rr) * r.splash_veh * if ap { r.splash_pierce } else { 1.0 };
             (centre, centre - b.at, DType::He, r.pen_he, 75.0, a, None)
         }
         HitIn::Bullet { from, damage, k } => {
@@ -460,7 +491,7 @@ mod tests {
         let plates = Plates::of(&c, "r_tank", true);
         let body = Body { at: Vec3::ZERO, heading: 0.0, turret_yaw: 0.0, rad: 2.0, plates: &plates };
         let own = OwnHit { damage: 270.0, pen: 320.0, dtype: DType::Ap };
-        let hit = HitIn::Burst(Burst { at: Vec3::new(0.0, 1.0, -1.5), on: Some(3), vel: Vec3::Z * 600.0, range: 20.0, pierce: true, dmg: None, blast: None, horde: false, own: Some(own) });
+        let hit = HitIn::Burst(Burst { at: Vec3::new(0.0, 1.0, -1.5), on: Some(3), vel: Vec3::Z * 600.0, range: 20.0, pierce: true, dmg: None, blast: None, horde: false, shot: None, own: Some(own) });
         let mut roll = || 0.5;
         let mut a = Hittable::new(3, "x", false, 500.0, 2.0, 2.8);
         let o = hit_body(&cx, &mut a, &body, &hit, 0.0, &mut roll).expect("struck");

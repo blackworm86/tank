@@ -775,8 +775,9 @@ mod tests {
     #[test]
     fn he_digs_a_crater_and_ap_a_deep_narrow_hole() {
         let (cfg, mut m, _) = setup();
-        let he = cfg.shell.iter().find(|s| !s.pierce).unwrap();
+        // the JS's HE (round.he: ground and walls 1), out of the rack since the four Colpi (piano-armi.md C)
         let ap = cfg.shell.iter().find(|s| s.pierce).unwrap();
+        let he = &ShellDef { ground_k: 1.0, bld_k: 1.0, pierce: false, dtype: "he".into(), ..ap.clone() };
         let at = Vec3::new(20.0, 4.0, 20.0);
         let down = Vec3::new(0.0, -1.0, 0.5);
         let a = explode(&mut m, &cfg.damage, &cfg.gun, he, at, down, 20.0, &mut Vec::new());

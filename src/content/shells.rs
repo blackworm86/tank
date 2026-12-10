@@ -26,13 +26,56 @@ pub struct ShellDef {
     /// round that lights nothing.
     #[serde(default)]
     pub fire_k: f32,
+    /// Its damage type (`round.<id>.damage_type`: he, ap, heat, frag, fire).
+    #[serde(default = "he")]
+    pub dtype: String,
+    /// The COLPI sheet's multipliers on the gun's numbers (production/piano-armi.md step C): its damage, its
+    /// penetration, its blast's reach, its damage on men (times its damage).
+    #[serde(default = "one")]
+    pub damage_k: f32,
+    /// See `damage_k`.
+    #[serde(default = "one")]
+    pub pen_k: f32,
+    /// See `damage_k`.
+    #[serde(default = "one")]
+    pub blast_k: f32,
+    /// See `damage_k`.
+    #[serde(default = "one")]
+    pub inf_k: f32,
+    /// The share of its penetration it loses every 100 m (an AP round's; never under the gun's `ap_falloff_min`).
+    #[serde(default)]
+    pub pen_drop_k: f32,
+}
+
+fn one() -> f32 {
+    1.0
+}
+
+fn he() -> String {
+    "he".to_owned()
+}
+
+impl ShellDef {
+    /// Its penetration, mm, from the gun's `gun_pen` at `range` metres: times `pen_k`, less `pen_drop_k` a 100 m,
+    /// never under `floor` of it.
+    ///
+    /// ```
+    /// use rustline::content::shells::ShellDef;
+    /// let ap = ShellDef { id: "ap".into(), short: "AP".into(), name: "ap".into(), ground_k: 1.0, bld_k: 1.0, pierce: true, rack_share: 0.3, fire_k: 0.0, dtype: "ap".into(), damage_k: 1.0, pen_k: 1.0, blast_k: 0.3, inf_k: 0.5, pen_drop_k: 0.1 };
+    /// assert_eq!(ap.pen(90.0, 0.0, 0.4), 90.0);
+    /// assert!((ap.pen(90.0, 200.0, 0.4) - 72.0).abs() < 1e-3, "-10 % a 100 m");
+    /// assert!((ap.pen(90.0, 900.0, 0.4) - 36.0).abs() < 1e-3, "never under 40 %");
+    /// ```
+    pub fn pen(&self, gun_pen: f32, range: f32, floor: f32) -> f32 {
+        gun_pen * self.pen_k * (1.0 - self.pen_drop_k * range / 100.0).max(floor)
+    }
 }
 
 /// How many of each kind a full rack of `ammo` rounds holds: each kind its share, rounded down, the rest to the first.
 ///
 /// ```
 /// use rustline::content::shells::{rack, ShellDef};
-/// let k = |s: f32| ShellDef { id: "x".into(), short: "X".into(), name: "x".into(), ground_k: 1.0, bld_k: 1.0, pierce: false, rack_share: s, fire_k: 0.0 };
+/// let k = |s: f32| ShellDef { id: "x".into(), short: "X".into(), name: "x".into(), ground_k: 1.0, bld_k: 1.0, pierce: false, rack_share: s, fire_k: 0.0, dtype: "he".into(), damage_k: 1.0, pen_k: 1.0, blast_k: 1.0, inf_k: 1.0, pen_drop_k: 0.0 };
 /// assert_eq!(rack(&[k(0.6), k(0.4)], 30), vec![18, 12]);
 /// assert_eq!(rack(&[k(0.6), k(0.4)], 31), vec![19, 12]);
 /// ```

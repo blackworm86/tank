@@ -154,7 +154,7 @@ fn a_shell_on_a_bike_destroys_it_a_wreck_and_a_kill_and_the_chiefs_tank_is_on_th
     let (cfg, c) = shipped();
     let mut w = world_with(&cfg, &c, "bike");
     // a HE round flying +x into the bike's side
-    burst(&mut w, Burst { at: Vec3::new(99.0, 0.9, 100.0), on: Some(4), vel: Vec3::new(300.0, -5.0, 0.0), range: 60.0, pierce: false, dmg: None, blast: None, horde: false, own: None });
+    burst(&mut w, Burst { at: Vec3::new(99.0, 0.9, 100.0), on: Some(4), vel: Vec3::new(300.0, -5.0, 0.0), range: 60.0, pierce: false, dmg: None, blast: None, horde: false, shot: None, own: None });
     let f = w.resource::<Fleet>();
     let h = &f.vehs[0].hit;
     assert!(!h.alive() && h.dead_t.is_some(), "{} hp left", h.hp);
@@ -166,7 +166,7 @@ fn a_shell_on_a_bike_destroys_it_a_wreck_and_a_kill_and_the_chiefs_tank_is_on_th
     // the Chief's tank: its front shrugs a HE round off
     let mut w = world_with(&cfg, &c, "boss");
     let hp0 = w.resource::<Fleet>().vehs[0].hit.hp;
-    burst(&mut w, Burst { at: Vec3::new(100.0, 1.0, 104.0), on: Some(4), vel: Vec3::new(0.0, -2.0, -300.0), range: 60.0, pierce: false, dmg: None, blast: None, horde: false, own: None });
+    burst(&mut w, Burst { at: Vec3::new(100.0, 1.0, 104.0), on: Some(4), vel: Vec3::new(0.0, -2.0, -300.0), range: 60.0, pierce: false, dmg: None, blast: None, horde: false, shot: None, own: None });
     let left = w.resource::<Fleet>().vehs[0].hit.hp;
     assert!(left > hp0 * 0.9, "a HE round on 100 mm sloped: a scratch ({hp0} -> {left})");
     w.run_system_once(relay).unwrap();
@@ -188,7 +188,7 @@ fn an_obstacle_of_the_map_is_hit_the_same_way_and_its_end_is_sent() {
     let ids: Vec<u32> = w.resource::<Hulls>().marks.iter().map(|m| m.id).collect();
     assert!(ids.contains(&PROP_BASE) && ids.contains(&(PROP_BASE + 1)), "both marked for the gun: {ids:?}");
     // a HE round on the barrel
-    w.resource_mut::<Hulls>().bursts.push(Burst { at: Vec3::new(129.6, 0.5, 100.0), on: Some(PROP_BASE), vel: Vec3::new(300.0, 0.0, 0.0), range: 50.0, pierce: false, dmg: None, blast: None, horde: false, own: None });
+    w.resource_mut::<Hulls>().bursts.push(Burst { at: Vec3::new(129.6, 0.5, 100.0), on: Some(PROP_BASE), vel: Vec3::new(300.0, 0.0, 0.0), range: 50.0, pierce: false, dmg: None, blast: None, horde: false, shot: None, own: None });
     w.run_system_once(relay).unwrap();
     w.run_system_once(props_take_hits).unwrap();
     assert!(!w.get::<Hittable>(barrel).unwrap().alive(), "the barrel is gone");

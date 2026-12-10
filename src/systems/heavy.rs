@@ -1184,7 +1184,7 @@ pub fn fire_heavy(
             let hit: Vec<(u32, Vec3)> = hl.marks.iter().filter(|v| v.id < super::hittable::PROP_BASE && in_flame(tank.pos, yaw, reach, half, v.pos, v.rad)).map(|v| (v.id, Vec3::new(v.pos.x, v.y + 1.0, v.pos.y))).collect();
             for (id, at) in hit {
                 let own = OwnHit { damage: amt, pen: 0.0, dtype: DType::Fire };
-                hl.bursts.push(Burst { at, on: Some(id), vel: d * RAIL_SPEED, range: (at.xz() - tank.pos).length(), pierce: false, dmg: None, blast: None, horde: false, own: Some(own) });
+                hl.bursts.push(Burst { at, on: Some(id), vel: d * RAIL_SPEED, range: (at.xz() - tank.pos).length(), pierce: false, dmg: None, blast: None, horde: false, shot: None, own: Some(own) });
             }
         }
         let end = Vec3::new(tank.pos.x + yaw.sin() * reach, 0.0, tank.pos.y + yaw.cos() * reach);
@@ -1238,7 +1238,7 @@ pub fn fire_heavy(
                         Tgt::Body(id) => {
                             if let Some(hl) = hulls.as_deref_mut() {
                                 let own = OwnHit { damage: amt, pen: cfg.gun.pen_mm * k * att, dtype: DType::Heat };
-                                hl.bursts.push(Burst { at: b, on: Some(id), vel: d * RAIL_SPEED, range: end, pierce: false, dmg: None, blast: None, horde: false, own: Some(own) });
+                                hl.bursts.push(Burst { at: b, on: Some(id), vel: d * RAIL_SPEED, range: end, pierce: false, dmg: None, blast: None, horde: false, shot: None, own: Some(own) });
                             }
                         }
                         Tgt::Man(s, n) => {
@@ -1331,7 +1331,7 @@ pub fn fire_heavy(
             if let Some(hl) = hulls.as_deref_mut() {
                 for &(id, at) in &tr.bodies {
                     let own = OwnHit { damage: dmg, pen, dtype: DType::Ap };
-                    hl.bursts.push(Burst { at, on: Some(id), vel: d * RAIL_SPEED, range: (at - m).length(), pierce: true, dmg: None, blast: None, horde: false, own: Some(own) });
+                    hl.bursts.push(Burst { at, on: Some(id), vel: d * RAIL_SPEED, range: (at - m).length(), pierce: true, dmg: None, blast: None, horde: false, shot: None, own: Some(own) });
                 }
             }
             if let (Some(b), Some(i)) = (battle.as_deref_mut(), inf.as_deref_mut()) {
@@ -1436,7 +1436,7 @@ pub fn fly_heavy(
         blasts.write(super::Blast { at, radius_m: r.blast * r.ground_k, pierce: false });
         burst_any = true;
         if let Some(hl) = hulls.as_deref_mut() {
-            hl.bursts.push(Burst { at, on, vel: r.vel, range: (at - r.from).xz().length(), pierce: false, dmg: Some(r.dmg), blast: Some(r.blast), horde: false, own: None });
+            hl.bursts.push(Burst { at, on, vel: r.vel, range: (at - r.from).xz().length(), pierce: false, dmg: Some(r.dmg), blast: Some(r.blast), horde: false, shot: None, own: None });
         }
         if let (Some(b), Some(i), Ok(t)) = (battle.as_deref_mut(), inf.as_deref_mut(), tanks.single()) {
             let c = &cfg.combat;

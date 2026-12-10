@@ -524,7 +524,7 @@ pub fn fly_rounds(
             }
         }
         if let Some(hl) = hulls.as_deref_mut() {
-            hl.bursts.push(Burst { at, on, vel: r.vel, range: (at - r.origin).xz().length(), pierce: false, dmg: Some(r.damage), blast: Some(r.blast), horde: true, own: None });
+            hl.bursts.push(Burst { at, on, vel: r.vel, range: (at - r.origin).xz().length(), pierce: false, dmg: Some(r.damage), blast: Some(r.blast), horde: true, shot: None, own: None });
         }
     }
 }
