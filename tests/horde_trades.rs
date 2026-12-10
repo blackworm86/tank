@@ -133,9 +133,9 @@ fn each_trade_reads_its_weapon_and_moves_from_data_and_only_the_guns_are_left_to
     let (cfg, c) = shipped();
     let t = |id: &str| Trade::of(&c, id).unwrap_or_else(|| panic!("unit.{id} in data/"));
     let (rpg, mortar, bomb, flame, dog, sniper, mg) = (t("r_rpg"), t("r_mortar"), t("r_bomber"), t("r_flame"), t("dog"), t("r_sniper"), t("r_mg"));
-    assert_eq!((rpg.arm, rpg.range, rpg.damage, rpg.own_moves()), (Arm::Rocket, 24.0, 70.0, false));
+    assert_eq!((rpg.arm, rpg.range, rpg.damage, rpg.own_moves()), (Arm::Rocket, 24.0, 233.3, false));
     assert_eq!((mortar.arm, mortar.min, mortar.range, mortar.stay), (Arm::Mortar, 8.0, 44.0, true));
-    assert_eq!((bomb.arm, bomb.range, bomb.damage, bomb.charge, bomb.fires_moving), (Arm::Bomb, 2.4, 120.0, true, true));
+    assert_eq!((bomb.arm, bomb.range, bomb.damage, bomb.charge, bomb.fires_moving), (Arm::Bomb, 2.4, 400.0, true, true));
     assert_eq!((flame.arm, flame.close), (Arm::Flame, Some(6.5)));
     assert_eq!((dog.arm, dog.charge, dog.beast, dog.no_vehicles), (Arm::Bite, true, true, true));
     assert_eq!((sniper.arm, sniper.perch), (Arm::Gun, true));
@@ -186,7 +186,7 @@ fn a_kamikaze_runs_at_our_tank_and_goes_off_by_its_hull_and_one_killed_still_goe
     f.run(60 * 6);
     assert!(f.tr.fired[0] >= 1, "a charge went off");
     assert!(!f.raider(0).alive(), "on him");
-    let r = f.volley.rounds.iter().find(|r| r.damage == 120.0).expect("the charge's blast, bomb_damage");
+    let r = f.volley.rounds.iter().find(|r| r.damage == 400.0).expect("the charge's blast, bomb_damage");
     assert!(r.pos.xz().distance(f.tank.pos) < 2.4 + f.cfg.tank.half_width_m + 0.5, "by the hull: {}", r.pos);
     assert_eq!((r.kind, r.blast), (WKind::Rocket, 2.3));
     // the other one is shot dead where he stands: his charge still goes off, 0.6 of it in 1.8 m
@@ -210,7 +210,7 @@ fn a_rocket_man_standing_fires_at_our_tank_before_a_nearer_man_and_not_on_the_mo
     f.inf.squads[1].soldiers[0].path.clear();
     f.run(1);
     let r = f.volley.rounds.first().expect("a rocket");
-    assert_eq!((r.kind, r.damage, r.blast), (WKind::Rocket, 70.0, 1.5));
+    assert_eq!((r.kind, r.damage, r.blast), (WKind::Rocket, 233.3, 1.5));
     let to = r.vel.xz().normalize();
     let tank_dir = (f.tank.pos - f.raider(0).pos).normalize();
     assert!(to.dot(tank_dir) > 0.97, "at the tank (18 m) before the man (8 m): {to} vs {tank_dir}");
@@ -225,7 +225,7 @@ fn a_mortar_stays_home_and_lobs_on_a_foe_its_band_sees_never_within_its_least_ra
     let mut f = Fight::new(&[Vec2::new(48.0, 60.0)], &[(Vec2::new(48.0, 30.0), "r_mortar")], Vec2::new(10.0, 90.0));
     f.run(2);
     let r = f.volley.rounds.first().expect("a bomb");
-    assert_eq!((r.kind, r.g, r.damage), (WKind::Mortar, 14.0, 36.0));
+    assert_eq!((r.kind, r.g, r.damage), (WKind::Mortar, 14.0, 120.0));
     assert!(r.vel.y > 0.0, "lobbed");
     assert!(f.tr.sounds.iter().any(|(k, _)| *k == SfxKind::Mortar), "the mortar heard (js unitstep.js:733)");
     assert!(!f.raider(0).moving(), "he stays");
@@ -263,7 +263,7 @@ fn a_flamethrower_closes_to_his_range_and_burns_whoever_is_in_his_cone_and_scorc
     let hp = f.b.tank_hp;
     f.run(2);
     let lost = hp - f.b.tank_hp;
-    let dmg = 11.0 * (1.0 - 5.0 / 7.5 * 0.4) * 0.3;
+    let dmg = 36.7 * (1.0 - 5.0 / 7.5 * 0.4) * 0.3;
     assert!((lost - dmg).abs() < 0.05, "{lost} vs {dmg}");
 }
 

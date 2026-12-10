@@ -94,10 +94,10 @@ fn the_kinds_are_the_js_jeep_and_half_track() {
     let cfg = shipped_config();
     let (.., tr) = setup(&cfg, &[], &[], Vec2::splat(50.0), 1e9);
     let jeep = &tr.defs[0];
-    assert_eq!((jeep.id.as_str(), jeep.name.as_str(), jeep.seats_at.len(), jeep.rad, jeep.hp), ("jeep", "Jeep", 4, 1.75, 90.0));
+    assert_eq!((jeep.id.as_str(), jeep.name.as_str(), jeep.seats_at.len(), jeep.rad, jeep.hp), ("jeep", "Jeep", 4, 1.75, 250.0));
     assert!((jeep.floor - 0.53).abs() < 1e-6 && jeep.range > 20.0 && jeep.rate > 0.0, "{jeep:?}");
     let ht = &tr.defs[1];
-    assert_eq!((ht.name.as_str(), ht.seats_at.len(), ht.rad, ht.hp), ("Half Track", 6, 2.4, 200.0));
+    assert_eq!((ht.name.as_str(), ht.seats_at.len(), ht.rad, ht.hp), ("Half Track", 6, 2.4, 600.0));
     assert!(ht.damage > jeep.damage, "the heavy machine gun hits harder: {} vs {}", ht.damage, jeep.damage);
     assert!((tr.board_r - 3.0).abs() < 1e-6 && (tr.walk_max - 40.0).abs() < 1e-6, "board_radius, order_walk_max");
 }

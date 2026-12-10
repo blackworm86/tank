@@ -5005,7 +5005,7 @@ desc = "the charge takes this many times longer on the move"
 ["rules.tank_weapons.rail_damage"]
 type = "int"
 min = 20
-max = 800
+max = 5000
 step = 10
 desc = "railgun: damage of a full charge on each unit along the line // iteration 112 balance (design/vehicle-modules-v2.md, \"Bilanciamento\"): was 240"
 
@@ -6481,7 +6481,7 @@ desc = "seconds to make a mine safe"
 ["rules.world.mine_dmg"]
 type = "int"
 min = 0
-max = 400
+max = 2000
 step = 10
 desc = "an anti-tank mine on a hull"
 
@@ -7873,7 +7873,7 @@ desc = "price in scrap"
 ["weapon.damage"]
 type = "float"
 min = 1
-max = 800
+max = 5000
 step = 1
 desc = "damage a hit (a flamer or a laser: a second)"
 

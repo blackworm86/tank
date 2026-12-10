@@ -5,8 +5,8 @@
 [tank_weapons]
 
 # ---- Main weapons, coax and rounds (js/loadout.js) ----
-tank_mg_damage = 5  # light hull's machine gun // iteration 112 balance (design/vehicle-modules-v2.md, "Bilanciamento"): was 7
-tank_hmg_damage = 11  # APC heavy machine gun
+tank_mg_damage = 17  # light hull's machine gun // iteration 112 balance (design/vehicle-modules-v2.md, "Bilanciamento"): was 7
+tank_hmg_damage = 37  # APC heavy machine gun
 tank_hmg_rate = 0.13
 mg_heat_time = 3.2  # seconds of steady coax fire from cold to locked (base barrel)
 mg_cool = 0.28  # heat shed per second once it stops firing
@@ -30,7 +30,7 @@ flamer_ignite = 0.25  # seconds between the fires the stream lights where it end
 # iteration 106: each gun's own range (metres; aiming past it the shot falls at the range, the ring greys);
 # iteration 109: every range fits in the widest view (about 72 m ahead at cam_dist_max, so at most 70), set by the weapon's role
 # iteration 105: the four new main weapons (design/vehicle-modules-v2.md, section F)
-rail_damage = 270  # railgun: damage of a full charge on each unit along the line // iteration 112 balance (design/vehicle-modules-v2.md, "Bilanciamento"): was 240
+rail_damage = 900  # railgun: damage of a full charge on each unit along the line // iteration 112 balance (design/vehicle-modules-v2.md, "Bilanciamento"): was 240
 rail_pen = 320  # mm it gets through: any armour
 rail_charge = 1.5  # seconds to a full charge standing still // iteration 112 balance (design/vehicle-modules-v2.md, "Bilanciamento"): was 2
 rail_charge_move = 2.3  # the charge takes this many times longer on the move
@@ -42,7 +42,7 @@ rail_bore = 0.75  # radius of the tunnel it leaves
 rail_reveal = 70  # metres: raiders this near are alerted by the flash
 rail_l1 = 0.75  # Arma principale level 1 (cooling fins): charge time x
 rail_l2 = 1.4  # level 2 (long rails): solid bored x (iteration 109: not the range)
-laser_dps = 26  # laser: damage a second on first touch
+laser_dps = 87  # laser: damage a second on first touch
 laser_build = 1.6  # the damage factor grows this much a second on the same target
 laser_build_max = 3  # up to this many times the first touch
 laser_pen = 45  # mm it burns through at the first touch (x the factor)
@@ -95,7 +95,7 @@ salvo_loft = 0.4  # the arc's top over the pod, a share of the distance
 salvo_apex_min = 10  # the arc's top at least this many metres up
 salvo_reload = 12  # seconds standing still to reload an empty pod
 salvo_back = 7  # metres behind the pod the blast reaches
-salvo_back_dmg = 10  # damage it does to your own soldiers there
+salvo_back_dmg = 33  # damage it does to your own soldiers there
 salvo_reveal = 60
 salvo_l1 = 0.65  # level 1 (reload rack): reload x
 salvo_turn = 2.2  # level 3 (guided): how hard a rocket marked on a vehicle steers to it

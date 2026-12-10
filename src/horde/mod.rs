@@ -1058,7 +1058,7 @@ mod tests {
         let defs: Vec<VehDef> = KINDS.iter().filter_map(|k| VehDef::from_content(&c, k)).collect();
         assert_eq!(defs.len(), 8, "{defs:?}");
         let bike = &defs[0];
-        assert_eq!((bike.rad, bike.hp, bike.speed), (1.25, 50.0, 11.0));
+        assert_eq!((bike.rad, bike.hp, bike.speed), (1.25, 150.0, 11.0));
         assert!(bike.has("circle") && !bike.tracked());
         assert!(defs[4].tracked() && defs[4].standoff == 26.0, "the scrap tank");
         let r = drive_rules(&c);

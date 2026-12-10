@@ -8,7 +8,7 @@
 fire_burn = 0.12  # share of a burning cell's integrity gone a second (a plank lasts about 8 s)
 fire_spread = 0.08  # chance a half second a fire catches a burnable neighbour, times how readily it burns (upward twice)
 fire_max = 400  # fires burning at once at most
-fire_dps = 14  # damage a second to whoever stands within fire_r of a fire (fire type: dk_fire_*)
+fire_dps = 47  # damage a second to whoever stands within fire_r of a fire (fire type: dk_fire_*)
 fire_r = 1.3
 fire_ground_spread = 0.16  # chance (fire_ground_tries times a half second) a burning patch catches the ground next to it, times how readily it burns (iteration 79)
 fire_ground_gens = 3  # how far a ground fire creeps: spreads from where it was lit, at most

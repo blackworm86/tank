@@ -144,7 +144,7 @@ const LASER_ROD: Rod = Rod { w: 1.0, gc: 0xff1a08, hc: 0xff3018, cc: 0xffd0b0, r
 /// js `laserBeam`: a cut is a blast of 0.6 m, fire, 40 damage, 0.35 m into the cell.
 const LASER_CUT_R: f32 = 0.6;
 /// See [`LASER_CUT_R`].
-const LASER_CUT_DMG: f32 = 40.0;
+const LASER_CUT_DMG: f32 = 133.3;
 /// See [`LASER_CUT_R`].
 const LASER_CUT_IN: f32 = 0.35;
 /// js `laserBeam`: the fires it lights are 0.9 m round; a ground fire 1.2 m from its line dims it.

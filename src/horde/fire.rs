@@ -553,7 +553,7 @@ mod tests {
     fn the_vehicles_weapons_are_read_from_the_data() {
         let c = crate::content::data::load("data".as_ref()).unwrap().0;
         let m = Weapon::of(&c, "horde_r_mount").unwrap();
-        assert_eq!((m.kind, m.range, m.damage), (WKind::Bullet, 27.0, 4.0));
+        assert_eq!((m.kind, m.range, m.damage), (WKind::Bullet, 27.0, 13.3));
         let h = Weapon::of(&c, "horde_howitzer").unwrap();
         assert_eq!((h.kind, h.min, h.range), (WKind::Howitzer, 22.0, 95.0));
         assert_eq!(Weapon::of(&c, "horde_molotov").unwrap().kind, WKind::Molotov);
