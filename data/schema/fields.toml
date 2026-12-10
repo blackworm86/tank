@@ -4505,13 +4505,6 @@ max = 150
 step = 5
 desc = "units/s"
 
-["rules.tank.small_arms_vs_tank"]
-type = "float"
-min = 0
-max = 1
-step = 0.01
-desc = "share of rifle/MG damage that gets through"
-
 ["rules.tank.spread_fire"]
 type = "float"
 min = 0

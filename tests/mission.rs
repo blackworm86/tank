@@ -196,8 +196,10 @@ fn raiders_wear_the_tank_down_through_its_armour_and_dive_from_its_nose() {
     play(&cfg, &map, &tank, &mut inf, &mut b, 40.0);
     let lost = b.tank_max - b.tank_hp;
     assert!(lost > 0.0, "the raiders hit the tank");
-    // Each hit at most a rifle round x small arms x the rear face.
-    let worst = cfg.role.iter().map(|r| r.damage).fold(0.0, f32::max) * cfg.combat.small_arms_vs_tank * cfg.combat.armor_rear;
+    // Each hit at most a rifle round x what a bullet gets through the thinnest plate (the one simple model).
+    let c = &cfg.combat;
+    let thin = c.own_mm.iter().copied().fold(f32::MAX, f32::min);
+    let worst = cfg.role.iter().map(|r| r.damage).fold(0.0, f32::max) * (c.pen_bullet / thin).powi(2).max(c.arm_graze).min(1.0) * c.armor_rear.max(c.armor_side).max(c.armor_front);
     assert!(lost <= worst * b.hits as f32 + 1e-3, "{lost} lost in {} hits", b.hits);
     assert!(b.tank_hp > 0.0, "rifles alone do not kill the tank in 40 s");
 }

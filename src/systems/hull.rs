@@ -6,7 +6,8 @@
 //! (`rules/tank.toml`) times the hull's `hull_<id>_*` multipliers, less the factory 75 mm's weight times the hull's
 //! `weight_k`; the loadout then swaps the 75 mm for the hull's own weapon as it swaps any weapon
 //! ([`crate::systems::loadout::Loadout::stats`]). Its fords and whether it swims are its own (`hull.<id>`, the director,
-//! 2026-12-05). The plates of `armour.<id>` scale the damage the hull takes on each face against the light hull's.
+//! 2026-12-05). The plates of `armour.<id>` are the hull's own (`combat.own_mm`): the Horde's rounds meet them by the
+//! one simple model every vehicle takes ([`crate::systems::armour::pass_k`]).
 //!
 //! The unlocks between runs (js/loadout.js `ACHIEVEMENTS`, js/systems/vehicle.js `meta`) are [`Meta`], kept in
 //! `saves/meta.toml`.
@@ -148,17 +149,10 @@ pub fn apply(cfg: &mut GameConfig, c: &Content, id: &str) -> Result<HullDef, Str
     t.swim_slow = h.swim_slow;
     t.swim_draft_m = h.swim_draft_m;
     cfg.combat.tank_hp = hp * h.k_hp;
-    // each face's damage taken by its plate against the light hull's (the values file's arcs were set for it)
-    for (k, face) in [(0, "hull_front"), (1, "hull_side"), (2, "hull_rear")] {
-        if let (Some(base), Some(mine)) = (plate_mm(c, CONFIG_HULL, face), plate_mm(c, &h.armour, face))
-            && mine > 0.0
-        {
-            let a = match k {
-                0 => &mut cfg.combat.armor_front,
-                1 => &mut cfg.combat.armor_side,
-                _ => &mut cfg.combat.armor_rear,
-            };
-            *a *= base / mine;
+    // the hull's own plates: our tank takes the one simple model on them (armour::pass_k, production/piano-armi.md B)
+    for (k, face) in ["hull_front", "hull_side", "hull_rear"].into_iter().enumerate() {
+        if let Some(mm) = plate_mm(c, &h.armour, face) {
+            cfg.combat.own_mm[k] = mm;
         }
     }
     let m = &mut cfg.tank_model;
