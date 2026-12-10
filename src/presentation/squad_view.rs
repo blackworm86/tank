@@ -1009,7 +1009,7 @@ pub fn squad_input(
 }
 
 /// The men: a model each (body and head in the role's colour), posed between the fixed steps, lower when they crouch,
-/// hidden when dead.
+/// hidden when dead. A man whose role changed (the sandbox's squads, src/systems/sandbox.rs) gets his model again.
 #[allow(clippy::too_many_arguments)]
 pub fn draw_soldiers(
     mut commands: Commands,
@@ -1018,7 +1018,7 @@ pub fn draw_soldiers(
     fixed: Res<Time<Fixed>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    mut made: Local<HashMap<SoldierModel, Entity>>,
+    mut made: Local<HashMap<SoldierModel, (Entity, usize)>>,
     mut q: Query<(&mut Transform, &mut Visibility, Option<&super::soldier_model::SoldierFitted>), With<SoldierModel>>,
 ) {
     let c = &cfg.command;
@@ -1026,12 +1026,18 @@ pub fn draw_soldiers(
     for (si, squad) in inf.squads.iter().enumerate() {
         for (mi, m) in squad.soldiers.iter().enumerate() {
             let key = SoldierModel(si, mi);
-            let e = *made.entry(key).or_insert_with(|| {
+            if let Some(&(old, role)) = made.get(&key)
+                && role != m.role
+            {
+                commands.entity(old).despawn();
+                made.remove(&key);
+            }
+            let (e, _) = *made.entry(key).or_insert_with(|| {
                 let col = cfg.role.get(m.role).map_or(0x5b6b3a, |r| r.color);
                 let mat = materials.add(StandardMaterial { base_color: super::tank_view::rgb(col), perceptual_roughness: 0.9, ..default() });
                 let skin = materials.add(StandardMaterial { base_color: Color::srgb(0.78, 0.62, 0.48), perceptual_roughness: 0.9, ..default() });
                 let [w, h, d] = c.body_m;
-                commands
+                let id = commands
                     .spawn((Transform::default(), Visibility::default(), key))
                     .with_children(|p| {
                         p.spawn((super::tank_view::StandIn, Mesh3d(meshes.add(Cuboid::new(w, h, d))), MeshMaterial3d(mat), Transform::from_xyz(0.0, h * 0.5, 0.0)));
@@ -1042,7 +1048,8 @@ pub fn draw_soldiers(
                             Transform::from_xyz(0.0, h + c.head_m * 0.5, 0.0),
                         ));
                     })
-                    .id()
+                    .id();
+                (id, m.role)
             });
             let Ok((mut t, mut vis, fitted)) = q.get_mut(e) else { continue };
             // A man drawn from his model lies where he fell, his death played (src/presentation/soldier_model.rs);
@@ -1055,7 +1062,7 @@ pub fn draw_soldiers(
         }
     }
     // a place no man holds any more (one left his squad for his own, crate::systems::solo): its model is not seen
-    for (key, &e) in made.iter() {
+    for (key, &(e, _)) in made.iter() {
         if inf.squads.get(key.0).is_none_or(|q| q.soldiers.get(key.1).is_none())
             && let Ok((_, mut vis, _)) = q.get_mut(e)
         {

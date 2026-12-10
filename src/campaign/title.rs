@@ -790,8 +790,9 @@ fn draw(p: &mut ChildSpawnerCommands, hits: &mut Vec<(Rect, TitleAct)>, t: &Titl
     }
     let start = if t.saved.is_some() { "Invio: nuova run (sovrascrive quella salvata)" } else { "Invio per iniziare" };
     button(p, hits, cx - 280.0, h - 160.0, 560.0, 50.0, start, if t.saved.is_some() { 16.0 } else { 24.0 }, TitleAct::Start, true);
-    // the sandbox: hulls, weapons, upgrades and soldiers on the test map, its enemies still till F5
-    button(p, hits, cx + 300.0, h - 160.0, 170.0, 50.0, "Prova  (T)", 20.0, TitleAct::Prova, false);
+    // the sandbox: hulls, weapons, upgrades and soldiers on the test map, its enemies still till F5 (the director,
+    // 2026-12-10: "un tasto apposta nel menu principale")
+    button(p, hits, 16.0, 16.0, 300.0, 40.0, "Sandbox di prova  (T)", 18.0, TitleAct::Prova, true);
     let foot = if t.msg.is_empty() { "Fuggi per 8 settori fino all'esercito e resisti all'ultimo assalto dell'Orda. Nuovi mezzi solo con gli achievement." } else { t.msg.as_str() };
     text_c(p, cx, h - 96.0, foot, 12.0, hex(if t.msg.is_empty() { TEXT } else { GOLD }, 1.0));
     // development only: wipes achievements and unlocked hulls; opens every hull
