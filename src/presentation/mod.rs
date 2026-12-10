@@ -533,8 +533,6 @@ fn drive_fx_run(
         pos: at - vel.normalize_or_zero(),
         vel,
         origin: (at - vel.normalize_or_zero()).xz(),
-        end_d: 1.0e6,
-        overflown: false,
         life: 5.0,
         kind,
     };

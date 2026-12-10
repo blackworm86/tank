@@ -53,11 +53,6 @@ pub struct GunCfg {
     pub shell_gravity: f32,
     pub substep_m: f32,
     pub life_extra_s: f32,
-    /// Past the aim point by `overfly_m`, a shell keeps `overfly_keep` of its speed across and falls at least
-    /// `overfly_fall_m_s`: it lands inside its circle.
-    pub overfly_m: f32,
-    pub overfly_keep: f32,
-    pub overfly_fall_m_s: f32,
     /// Spread (a share of the distance): its floor; what speed and turning add; this gun's factors on them.
     pub spread_min: f32,
     pub spread_move: f32,
@@ -267,9 +262,6 @@ pub struct Shell {
     pub vel: Vec3,
     /// Where it was fired from (x, z), for the AP's range.
     pub origin: Vec2,
-    /// Horizontal distance after which it overflies and drops.
-    pub end_d: f32,
-    pub overflown: bool,
     /// Seconds it has left.
     pub life: f32,
     /// The kind of round (`[[shell]]` index).
@@ -498,8 +490,6 @@ impl Gun {
             pos: from,
             vel,
             origin: from.xz(),
-            end_d: (to - from).xz().length() + cfg.overfly_m,
-            overflown: false,
             life: t + cfg.life_extra_s,
             kind: self.loaded,
         })
@@ -507,8 +497,9 @@ impl Gun {
 }
 
 impl Shell {
-    /// One step of flight in substeps of at most `substep_m`: gravity, the overfly drop, and the first solid voxel
-    /// or water met (the hit is half a substep back, outside it).
+    /// One step of flight in substeps of at most `substep_m`: gravity and the first solid voxel or water met (the hit
+    /// is half a substep back, outside it). Past the point it was aimed at it flies on till it meets something: no
+    /// brake (the director's test 2026-12-10, production/piano-correzioni-collaudo.md B1).
     pub fn fly(&mut self, cfg: &GunCfg, map: &VoxelMap, dt: f32) -> Flight {
         self.fly_past(cfg, map, |_| false, dt)
     }
@@ -521,12 +512,6 @@ impl Shell {
         for _ in 0..n as u32 {
             self.vel.y -= cfg.shell_gravity * h;
             self.pos += self.vel * h;
-            if !self.overflown && (self.pos.xz() - self.origin).length() > self.end_d {
-                self.overflown = true;
-                self.vel.x *= cfg.overfly_keep;
-                self.vel.z *= cfg.overfly_keep;
-                self.vel.y = self.vel.y.min(-cfg.overfly_fall_m_s);
-            }
             let p = self.pos;
             if p.x < 0.0 || p.z < 0.0 || p.x > side || p.z > side || p.y < 0.0 {
                 return Flight::Gone;
@@ -740,6 +725,56 @@ mod tests {
         }
         let p = hit.expect("it lands");
         assert!(p.distance(aim.p) < 0.5, "landed at {p:?}");
+    }
+
+    #[test]
+    fn a_shell_aimed_at_a_point_in_the_air_flies_on_past_it_till_it_meets_the_ground() {
+        // the director's test 2026-12-10: past the aim the shell braked and dropped (B1)
+        let (cfg, m, mut t) = setup();
+        t.aligned = true;
+        let mut gun = Gun::new(&cfg.gun, &cfg.shell, 7);
+        gun.spread = 0.0;
+        // the chest of a man 14 m ahead, nobody there
+        let aim = AimPoint { p: Vec3::new(32.0, 5.0, 34.0), dist: 14.0, out_of_range: false };
+        let mut s = gun.try_fire(&cfg.gun, &m, &t, &aim).expect("loaded");
+        let mut hit = None;
+        for _ in 0..600 {
+            match s.fly(&cfg.gun, &m, 1.0 / 60.0) {
+                Flight::Hit(p) => {
+                    hit = Some(p);
+                    break;
+                }
+                Flight::Gone => break,
+                Flight::Flying => {}
+            }
+        }
+        // it meets the rock ridge at z = 40, 6 m on: braked, it fell within 1.5 m of the aim
+        let p = hit.expect("it meets the ridge");
+        assert!(p.z > 39.0, "it stopped at {p:?}, short of the ridge");
+    }
+
+    #[test]
+    fn a_shell_stops_on_the_body_of_a_man_in_its_way() {
+        use crate::systems::infantry::{Infantry, Side, Soldier, Squad};
+        let (cfg, m, mut t) = setup();
+        t.aligned = true;
+        let mut inf = Infantry::spawn(&m, &cfg.infantry, &cfg.role, &cfg.pathing, Vec2::new(32.0, 8.0), 0.0).expect("a squad");
+        inf.squads.clear();
+        inf.squads.push(Squad::new(Side::Raider, vec![Soldier::new(0, Vec2::new(32.0, 34.0), 4.0, 0.0, 100.0)]));
+        let mut gun = Gun::new(&cfg.gun, &cfg.shell, 7);
+        gun.spread = 0.0;
+        let aim = AimPoint { p: Vec3::new(32.0, 5.0, 34.0), dist: 14.0, out_of_range: false };
+        let mut s = gun.try_fire(&cfg.gun, &m, &t, &aim).expect("loaded");
+        let mut hit = None;
+        for _ in 0..600 {
+            if let Flight::Hit(p) = s.fly_past(&cfg.gun, &m, |p| inf.struck_at(p, &cfg.infantry).is_some(), 1.0 / 60.0) {
+                hit = Some(p);
+                break;
+            }
+        }
+        let p = hit.expect("it meets him");
+        assert!(p.xz().distance(Vec2::new(32.0, 34.0)) < 0.8, "it stopped at {p:?}, not on him");
+        assert!(inf.struck_at(p + s.vel.normalize_or_zero() * cfg.infantry.body_r_m, &cfg.infantry).is_some(), "the man is found where it stopped");
     }
 
     #[test]

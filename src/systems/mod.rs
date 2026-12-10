@@ -537,7 +537,14 @@ fn fly_shells(
     let rocket = lo.as_ref().is_some_and(|l| gunnery::fires_rockets(&l.weapon));
     for (e, mut shell) in &mut q {
         let from = shell.pos;
-        let flight = shell.fly_past(&cfg.gun, &map, |p| trees.as_deref().is_some_and(|t| t.stands(p)), dt);
+        // a trunk or a man's body stops it as a wall does (B1: what flies through the field stops on the first thing)
+        let men = inf.as_deref();
+        let flight = shell.fly_past(
+            &cfg.gun,
+            &map,
+            |p| trees.as_deref().is_some_and(|t| t.stands(p)) || men.is_some_and(|m| m.struck_at(p, &cfg.infantry).is_some()),
+            dt,
+        );
         // P15: a round passing through a vehicle or an obstacle bursts on it (crate::systems::hittable)
         match crate::systems::hittable::shell_meets(hulls.as_deref_mut(), &cfg, from, &shell, flight) {
             // An incendiary throws sparks behind it as it flies (V4c, js projTrail).
@@ -552,6 +559,13 @@ fn fly_shells(
             Flight::Hit(at) => {
                 commands.entity(e).despawn();
                 let Some(def) = cfg.shell.get(shell.kind) else { continue };
+                // a man struck square takes the round itself, then its burst (B1)
+                if let (Some(b), Some(i), Ok(t)) = (battle.as_deref_mut(), inf.as_deref_mut(), tanks.single()) {
+                    let probe = at + shell.vel.normalize_or_zero() * cfg.infantry.body_r_m;
+                    if let Some((s, m)) = i.struck_at(probe, &cfg.infantry).or_else(|| i.struck_at(at, &cfg.infantry)) {
+                        b.strike_man(&cfg.ai, i, s, m, cfg.gun.damage * def.damage_k, t.pos);
+                    }
+                }
                 let t0 = Instant::now();
                 let range = (at.xz() - shell.origin).length();
                 // the ground's colour before the crater takes it, for the high explosive's dust ring (V4c)

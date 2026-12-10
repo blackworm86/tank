@@ -1234,8 +1234,6 @@ pub fn auto_fleet_b(
                 pos: from,
                 vel: Vec3::new(d.x / tt, vy, d.y / tt),
                 origin: from.xz(),
-                end_d: d.length() + cfg.gun.overfly_m,
-                overflown: false,
                 life: tt + cfg.gun.life_extra_s,
                 kind,
             });
