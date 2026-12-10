@@ -39,6 +39,31 @@ In una tappa ci sono due tipi di presenza.
 - Quello che si fa a una fazione cambia le tappe successive: ostilità, prezzi, offerte di uomini e mezzi, accordi per rallentare l'Orda.
 - Sulla carta del viaggio si vede quali fazioni controllano quali tappe, quindi la reputazione pesa anche sulla scelta della strada.
 
+### 6. Le fazioni: prime idee del direttore (2026-12-10)
+
+- **L'Esercito del giocatore.** Per ora senza nome: militarizzato, professionale, efficiente. Nei suoi viaggi il giocatore può incontrare piccolissime unità dell'Esercito. Possono unirsi a lui, oppure attaccarlo se lo credono un disertore.
+- **L'Orda.** Una massa gigantesca di "punk" del Wasteland, il cui cuore però è fatto di soldati abili e ben organizzati.
+- **Il filo conduttore.** Esercito e Orda sembrano opposti, ma giocando ci si accorge che sono praticamente la stessa cosa. L'Esercito si crede e si presenta come la forza del bene, ma è a tutti gli effetti una forza coloniale, dominante e spietata.
+- **Popoli Liberi.** Una rete semi-anarchica di sopravvissuti al Disastro, di seconda e terza generazione, che cerca di sopravvivere e ricostruire frammenti di civiltà nelle terre martoriate dalla guerra nucleare. Stanziali, con poca tecnologia; la loro forza sono le persone e la solidarietà. Disprezzano i Mercanti.
+- **Mercanti del Wasteland.** Anarco-capitalisti fino al midollo, sempre in viaggio sui loro convogli corazzati. Hanno un prezzo per tutto e difendono con forza quello che possiedono. Sono guidati dal Board of Stakeholders, un'oligarchia decentrata che accumula capitale quasi fine a sé stesso. Disprezzano i Popoli Liberi: per loro il mondo si ricostruisce per gentile concessione di pochi individui straordinari, gli Stakeholder, non per la "marmaglia" che crede nel bene comune.
+- **Ratti del Deserto.** Discendono da unità di ricerca ad alta tecnologia dell'Esercito e da scienziati vissuti prima del Disastro. Credono che la tecnologia possa salvare il mondo, e che il potere spetti a chi sa come funziona il mondo: non agli oligarchi, non al popolo bue, non ai culti fanatici. Vivono in piccole enclavi difesissime, con tecnologie quasi miracolose. Odiano il Culto della Ruggine.
+- **Culto della Ruggine.** Il culto più diffuso del Wasteland. Crede che il mondo si salvi con la scomparsa della tecnologia e il ritorno allo stato di natura, in un transumanesimo per cui è l'uomo che deve adattarsi al pianeta, non il contrario. Potrebbe aver sviluppato poteri psionici e abilità sovrumane. Odia i Ratti del Deserto.
+- **Disertori.** Soldati dell'Esercito o dell'Orda che hanno abbandonato la lotta. Sono i più imprevedibili: possono unirsi alle squadre del giocatore per ricongiungersi all'Esercito, cercare una vita nuova in un'altra fazione, oppure attaccare il giocatore a vista. Disprezzati da tutti, cacciati dall'Esercito e dall'Orda.
+
+### 7. Ogni fazione ha un'offerta propria (2026-12-10)
+
+- Ogni fazione offre cose che le altre non danno. La reputazione diventa così una scelta di build: per avere il railgun servono i Ratti, e allora il Culto ti odierà.
+- Proposta di partenza, da rifinire con gli elenchi:
+
+| Fazione | Offerta |
+|---|---|
+| Esercito | rinforzi veterani, rifornimenti, mezzi militari (cacciacarri, semicingolato) |
+| Popoli Liberi | uomini da reclutare, cure, riparo, informazioni sulle tappe |
+| Mercanti | tutto, ma a caro prezzo: Colpi, armi, mezzi, riparazioni; convogli-negozio |
+| Ratti del Deserto | armi a energia (railgun, laser, EMP), scafi rari |
+| Culto della Ruggine | poteri psionici e abilità sovrumane per i soldati, armi senza tecnologia |
+| Disertori | veterani dell'Esercito o dell'Orda, con il mestiere già formato |
+
 ## Da decidere (più avanti)
 
 - Le unità speciali dell'Orda, e come l'Orda cresce di tappa in tappa (numero, qualità, mezzi, abilità del comandante).

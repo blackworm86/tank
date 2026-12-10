@@ -96,8 +96,23 @@ Vale per tutti i veicoli, nostri e nemici.
 - **I Colpi sono comuni a tutti i cannoni**, dal 25 al 105. Il calibro cambia danno e penetrazione.
 - Le armi speciali hanno un limite proprio: il laser si scalda, il railgun si carica, il lanciarazzi usa i suoi razzi.
 
+### 10. Le armi principali (2026-12-10)
+
+- La fonte è `armi-principali.xlsx`: 20 armi, rivedute dal direttore. Ha quattro fogli:
+  - **ARMI**: twist, livelli e fazioni;
+  - **PARAMETRI**: danno, penetrazione, ricarica, gittata, DPS;
+  - **COLPI**: i moltiplicatori di AP, HEAT, FRAG e INC;
+  - **SCALA**: vita e corazze dei bersagli.
+- Le fazioni e i parametri sono proposte mie, approvate dal direttore per provarle in gioco ("proviamo a implementare così"). Sono numeri provvisori, da regolare giocando.
+- Le famiglie:
+  - cannoni: 25, 75 e 105 di base; Super Gatling 40, 120 liscia, doppia canna, tamburo, alta velocità;
+  - tiro curvo e indiretto: lanciagranate, obice, mortaio, lancia-mine;
+  - razzi e missili: lanciarazzi multiplo, filoguidato, a ricerca;
+  - energia: railgun, laser, arco elettrico;
+  - fiamma e chimica: lanciafiamme (al livello 3 lascia pozze di napalm), cannone a gas.
+
 ## Da decidere (più avanti)
 
-- L'elenco delle armi principali e il twist di ciascuna.
+- I livelli 2 e 3 delle armi che non li hanno ancora.
 - L'elenco dei potenziamenti speciali.
 - Il numero di magazzini per scafo.
