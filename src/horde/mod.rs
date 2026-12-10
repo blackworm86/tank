@@ -960,6 +960,8 @@ pub fn drive_all(
     }
 }
 
+use crate::systems::sandbox::enemies_act;
+
 /// The Horde's vehicles: their spawn, thought and drive, each frame of play, and their drawing.
 pub struct HordePlugin;
 
@@ -976,14 +978,24 @@ impl Plugin for HordePlugin {
             // in Update a low frame rate slowed them); after the men's trades, before the rounds fly
             .add_systems(
                 FixedUpdate,
-                (fortress::garrison, spawn_asked, think, crews_report, unload_trucks, drive_all, tank_crest, fire::aim_fire)
+                // the sandbox's still enemies (systems/sandbox.rs): no thought, drive or fire till F5; spawned and hit as ever
+                (
+                    fortress::garrison,
+                    spawn_asked,
+                    think.run_if(enemies_act),
+                    crews_report.run_if(enemies_act),
+                    unload_trucks.run_if(enemies_act),
+                    drive_all.run_if(enemies_act),
+                    tank_crest,
+                    fire::aim_fire.run_if(enemies_act),
+                )
                     .chain()
                     .run_if(crate::core::battle_runs)
                     .after(trades::work)
                     .before(fire::burst_inert),
             )
             .add_systems(FixedUpdate, (fire::burst_inert, fire::fly_rounds).chain().run_if(crate::core::battle_runs))
-            .add_systems(FixedUpdate, trades::work.run_if(crate::core::battle_runs).after(crate::systems::PlaySet::Combat).before(fire::burst_inert))
+            .add_systems(FixedUpdate, trades::work.run_if(crate::core::battle_runs).run_if(enemies_act).after(crate::systems::PlaySet::Combat).before(fire::burst_inert))
             .add_systems(Update, fortress::auto_fort.after(fortress::garrison))
             .add_systems(Update, (trades::auto_trades, trades::auto_climb))
             .add_systems(Update, (hit::take_hits.in_set(HitSet::Take), hit::crush_props, view::sync, view::rounds).chain());

@@ -411,6 +411,9 @@ pub struct Battle {
     pub tank_max: f32,
     /// The raider bands.
     pub bands: Vec<Band>,
+    /// The sandbox's still enemies (src/systems/sandbox.rs): the raiders neither think nor fire, and they still take
+    /// hits and die.
+    pub raiders_still: bool,
     /// By squad: whether it moves quietly, a squad on recon (js/systems/squads.js `stealthy`), set by the campaign
     /// (`campaign::recon`): a calm band notices its men only within `notice_k` of its sight.
     pub quiet_squads: Vec<bool>,
@@ -602,6 +605,7 @@ impl Battle {
             tank_hp: c.tank_hp,
             tank_max: c.tank_hp,
             bands: Vec::new(),
+            raiders_still: false,
             quiet_squads: Vec::new(),
             called: Vec::new(),
             fired: HashMap::new(),
@@ -959,7 +963,9 @@ impl Battle {
             self.hear(NoiseKind::Engine, tank.pos);
         }
         self.nerves(r.ai, inf, dt);
-        self.think(r, inf, tank, tank_alive, dt);
+        if !self.raiders_still {
+            self.think(r, inf, tank, tank_alive, dt);
+        }
         let mut rounds = self.aim(r, inf, tank, tank_alive, dt);
         if tank_alive {
             self.coax(r, inf, tank, coax_at, dt, &mut rounds);
@@ -1607,6 +1613,10 @@ impl Battle {
         let mut rounds = Vec::new();
         for s in 0..inf.squads.len() {
             let side = inf.squads[s].side;
+            // the sandbox's still enemies hold their fire
+            if self.raiders_still && side == Side::Raider {
+                continue;
+            }
             // The squad's order (phase 6, slice 2, orders.rs): the raider it was told to fire on, a retreat or a leg
             // without firing, its sector once set, an ambush waiting.
             let q = &inf.squads[s];

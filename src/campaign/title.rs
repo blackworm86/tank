@@ -50,6 +50,8 @@ pub enum TitleAct {
     Reset,
     /// Development: open every hull.
     UnlockAll,
+    /// The sandbox with the hull picked (src/systems/sandbox.rs): the test map, outside the campaign.
+    Prova,
 }
 
 /// The title's state, while it is open.
@@ -134,6 +136,9 @@ pub fn title_input(
     if keys.just_pressed(KeyCode::KeyC) && t.saved.is_some() {
         acts.push(TitleAct::Resume);
     }
+    if keys.just_pressed(KeyCode::KeyT) {
+        acts.push(TitleAct::Prova);
+    }
     for a in acts {
         act(&mut run, a, &mut vt, &mut exit);
     }
@@ -173,6 +178,16 @@ fn act(run: &mut CampaignRun, a: TitleAct, vt: &mut Time<Virtual>, exit: &mut Me
         TitleAct::Start => {
             start(run, vt, exit);
             return;
+        }
+        TitleAct::Prova => {
+            // a new process on the test map: the campaign's arguments would refuse `--sandbox` (one run at a time)
+            let hull = t.pick.clone();
+            match std::env::current_exe().and_then(|exe| std::process::Command::new(exe).args(["--sandbox", "--hull", hull.as_str()]).env_remove("RUSTLINE_NO_TITLE").spawn()) {
+                Ok(_) => {
+                    exit.write(AppExit::Success);
+                }
+                Err(e) => t.msg = format!("La prova non parte: {e}"),
+            }
         }
     }
     t.dirty = true;
@@ -775,6 +790,8 @@ fn draw(p: &mut ChildSpawnerCommands, hits: &mut Vec<(Rect, TitleAct)>, t: &Titl
     }
     let start = if t.saved.is_some() { "Invio: nuova run (sovrascrive quella salvata)" } else { "Invio per iniziare" };
     button(p, hits, cx - 280.0, h - 160.0, 560.0, 50.0, start, if t.saved.is_some() { 16.0 } else { 24.0 }, TitleAct::Start, true);
+    // the sandbox: hulls, weapons, upgrades and soldiers on the test map, its enemies still till F5
+    button(p, hits, cx + 300.0, h - 160.0, 170.0, 50.0, "Prova  (T)", 20.0, TitleAct::Prova, false);
     let foot = if t.msg.is_empty() { "Fuggi per 8 settori fino all'esercito e resisti all'ultimo assalto dell'Orda. Nuovi mezzi solo con gli achievement." } else { t.msg.as_str() };
     text_c(p, cx, h - 96.0, foot, 12.0, hex(if t.msg.is_empty() { TEXT } else { GOLD }, 1.0));
     // development only: wipes achievements and unlocked hulls; opens every hull

@@ -37,6 +37,7 @@ pub mod transport;
 pub mod solo;
 pub mod tactics;
 pub mod trees;
+pub mod sandbox;
 
 use std::time::Instant;
 
@@ -163,7 +164,8 @@ impl Plugin for SystemsPlugin {
             .add_plugins(trees::TreesPlugin)
             .add_plugins(orders::OrdersPlugin)
             .add_plugins(transport::TransportPlugin)
-            .add_plugins(garrison::GarrisonPlugin);
+            .add_plugins(garrison::GarrisonPlugin)
+            .add_plugins(sandbox::SandboxPlugin);
     }
 }
 
