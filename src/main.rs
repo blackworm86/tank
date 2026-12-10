@@ -106,6 +106,8 @@ fn main() -> ExitCode {
         Ok(c) => c,
         Err(e) => return fail(&e, interactive),
     };
+    // The sandbox (src/systems/sandbox.rs) applies a hull on the values file as it was before `--hull`.
+    let sandbox = cli.sandbox.then(|| rustline::systems::sandbox::Sandbox::new(config.clone()));
     // The command vehicle: the campaign's (applied with its run), or `--hull` outside one; else the values file's light hull.
     let hull = match (&campaign, &cli.hull) {
         (Some(c), _) => c.save.hull.clone(),
@@ -145,6 +147,9 @@ fn main() -> ExitCode {
         app.insert_resource(c);
     }
     app.insert_resource(rustline::systems::hull::HullPick(hull));
+    if let Some(sb) = sandbox {
+        app.insert_resource(sb);
+    }
     app.insert_resource(content);
     // P14: `--quality` fixes the graphics quality; without it the game picks it by itself.
     app.insert_resource(rustline::presentation::quality::QualityFixed(cli.quality.as_deref().and_then(rustline::presentation::quality::parse_level)));

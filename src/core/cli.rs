@@ -42,6 +42,9 @@ pub struct Cli {
     /// `--test`: the test scene played straight, without title or campaign (the map's picks, `--gis` and `--hull`
     /// play it too).
     pub test: bool,
+    /// `--sandbox`: the test scene as the sandbox (src/systems/sandbox.rs): the enemies' range, held still until
+    /// asked, the workshop free, the tank put back and its hull changed without leaving. Plays the test scene too.
+    pub sandbox: bool,
     /// `--campaign <dir>`: start a new campaign in that folder (its save there), take screenshots of the region and of
     /// the first sector entered, print the save checked back, exit (porting P7-P8).
     pub campaign: Option<PathBuf>,
@@ -96,11 +99,11 @@ impl MapArgs {
 
 impl Cli {
     /// How to call the game.
-    pub const USAGE: &'static str = "usage: rustline [--config <file>] [--smoke | --shot <file.png> | --collapse <folder> [--case <name>] | --squad <folder> | --mission <folder> | --fx <folder> | --ai <folder> | --map <folder> | --run | --test | --campaign <folder> | --hud <folder> | --aids <folder> | --sight <folder>] [--biome <id>] [--layout <id>] [--geo <id>[,<id>]] [--shape <id>] [--type <id>] [--size <m>] [--seed <n>] [--quality <0-3>] [--hull <apc|light|mbt>]";
+    pub const USAGE: &'static str = "usage: rustline [--config <file>] [--smoke | --shot <file.png> | --collapse <folder> [--case <name>] | --squad <folder> | --mission <folder> | --fx <folder> | --ai <folder> | --map <folder> | --run | --test | --sandbox | --campaign <folder> | --hud <folder> | --aids <folder> | --sight <folder>] [--biome <id>] [--layout <id>] [--geo <id>[,<id>]] [--shape <id>] [--type <id>] [--size <m>] [--seed <n>] [--quality <0-3>] [--hull <apc|light|mbt>]";
 
     /// Reads the arguments after the program name.
     pub fn parse(args: &[String]) -> Result<Self, String> {
-        let mut cli = Cli { config_path: None, smoke: false, shot: None, collapse: None, case: None, squad: None, mission: None, fx: None, ai: None, map: MapArgs::default(), run: false, test: false, campaign: None, hud: None, aids: None, sight: None, gis: None, quality: None, hull: None };
+        let mut cli = Cli { config_path: None, smoke: false, shot: None, collapse: None, case: None, squad: None, mission: None, fx: None, ai: None, map: MapArgs::default(), run: false, test: false, sandbox: false, campaign: None, hud: None, aids: None, sight: None, gis: None, quality: None, hull: None };
         let mut it = args.iter();
         while let Some(a) = it.next() {
             match a.as_str() {
@@ -123,6 +126,7 @@ impl Cli {
                 "--seed" => cli.map.seed = Some(it.next().ok_or("--seed needs a number")?.parse().map_err(|_| "--seed needs a whole number")?),
                 "--run" => cli.run = true,
                 "--test" => cli.test = true,
+                "--sandbox" => (cli.test, cli.sandbox) = (true, true),
                 "--gis" => cli.gis = Some(it.next().ok_or("--gis needs a folder")?.into()),
                 "--campaign" => cli.campaign = Some(it.next().ok_or("--campaign needs a folder")?.into()),
                 "--hud" => cli.hud = Some(it.next().ok_or("--hud needs a folder")?.into()),
@@ -320,6 +324,7 @@ mod tests {
 
     #[test]
     fn the_test_scene_is_asked_for() {
+        assert!(Cli::parse(&args(&["--sandbox"])).is_ok_and(|c| c.test && c.sandbox && !c.run), "the sandbox plays the test scene");
         let cli = Cli::parse(&args(&["--test"])).unwrap();
         assert!(cli.test && !cli.run);
         assert_eq!(RunMode::from_cli(&cli, &run_cfg()), RunMode::Play);
