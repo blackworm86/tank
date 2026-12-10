@@ -1,17 +1,27 @@
 //! The sandbox's automatic player (`RUSTLINE_SANDBOX_QA=<folder>`, the director 2026-12-10: "Esegui un test accurato
 //! anche tu, provando scafi, armi e nemici"): a script that plays the sandbox as a player would, with the mouse and
-//! the buttons (it writes [`PlayerControls`] after the window's own reading), and measures what happens:
+//! the buttons (it writes [`PlayerControls`] after the window's own reading), and measures what happens.
 //!
-//! - the coax: where its tracers end against where the cursor is (empty ground, a cursor short of, beside and past a
-//!   raider, a vehicle, behind a wall);
-//! - the cannon: where each Colpo bursts against the aim point, on open ground;
-//! - every Horde vehicle hit by AP, HEAT and FRAG from 25 m (the hit points it lost);
-//! - every building of the sandbox's map hit by FRAG, HEAT and AP from 30 m with the 105 (voxels gone, collapses),
-//!   a photo before and after each;
-//! - FRAG on a band of raiders (men down), then the enemies let act for a while.
+//! `RUSTLINE_SANDBOX_QA_SCENARIO` picks the script (the director: "un test solo contro i nemici passivi, uno con
+//! nemici attivi, uno concentrandoti sulla demolizione completa di vari tipi di edifici"):
 //!
-//! Each line it prints starts with `rustline qa:`. To save time it empties the gun's reload before each shot and
-//! moves the tank by hand (the drive is not what it tests). It quits when done.
+//! - unset: the first round (the coax against the cursor, the cannon on open ground, every Horde vehicle and every
+//!   building hit once, a band of raiders);
+//! - `passivi`: the enemies held still; the cannon on single men, the coax on every man till he falls, shots on the
+//!   move, every Horde vehicle shot till it is a wreck, the other hulls' guns;
+//! - `attivi`: the enemies let act; the tank first waits, then fights by itself, then drives into them, the field
+//!   logged every 5 s;
+//! - `demolizione`: the 105's FRAG on each building till nothing stands over its ground floor, the tank moving
+//!   round it; best with a pack holding the 12-storey buildings (`--gis`).
+//!
+//! In every script, once a second it looks for what is visibly wrong: a man or a vehicle inside a wall, hanging in
+//! the air or sunk in the ground, the dead too.
+//!
+//! Each line it prints starts with `rustline qa:`. To save time it empties the gun's reload before each aimed shot
+//! (not in the fights) and moves the tank by hand (the drive is not what it tests, but on the move). It quits when
+//! done.
+
+use std::collections::{HashMap, HashSet};
 
 use bevy::prelude::*;
 
@@ -26,6 +36,7 @@ use super::{
 use crate::{
     config::GameConfig,
     horde::Fleet,
+    presentation::camera::RtsCamera,
     world::{VoxelMap, gis::GisMap},
 };
 
@@ -43,6 +54,8 @@ enum At {
     /// The building `i` of the map's pack: its face toward the tank, `dx` metres from its middle, 2 m up; `behind`
     /// metres inside it.
     Bld(usize, f32, f32),
+    /// A point.
+    Pt(Vec3),
 }
 
 /// One step of the script.
@@ -55,6 +68,8 @@ enum Step {
     Home,
     /// In front of building `i`, `back` metres off its face, facing it.
     FaceBld(usize, f32),
+    /// Off side `s` of building `i` (0 north, 1 east, 2 south, 3 west), `back` metres, facing it, the camera behind.
+    FaceSide(usize, u8, f32),
     /// 25 m from the vehicle of this kind (on the side toward the map's start), facing it.
     FaceVeh(&'static str),
     Coax(&'static str, At, f32),
@@ -63,6 +78,22 @@ enum Step {
     /// What a shot did, written once its effects have had time: what, Colpo, voxels and falls and raiders before,
     /// the vehicle's kind and hit points before.
     Report(&'static str, &'static str, usize, u32, usize, Option<(&'static str, f32)>),
+    /// The drive held from now on (forward, turn; full speed); (0, 0) stops.
+    Drive(f32, f32),
+    /// The camera's distance, metres.
+    View(f32),
+    /// The coax on the nearest live raider till he falls (5 s at most), `n` men in turn.
+    CoaxKill(u32),
+    /// The Colpo on the vehicle of this kind till it is a wreck: shots so far, at most.
+    KillVeh(&'static str, &'static str, u32, u32),
+    /// The enemies watched for `secs`, the field logged every 5 s and photographed every 10 s.
+    Watch(f32),
+    /// The tank fights by itself for `secs`: the nearest vehicle (AP) or man (FRAG), the coax on men close.
+    Fight(f32),
+    /// The Colpo on building `i` till nothing stands over its ground floor: shots so far, at most.
+    Demolish(usize, &'static str, u32, u32),
+    /// Where the dead lie and the wrecks stand.
+    Scan,
 }
 
 /// The script's state.
@@ -71,16 +102,48 @@ pub(super) struct Qa {
     steps: Vec<Step>,
     i: usize,
     t: f32,
+    clock: f32,
     started: bool,
     mouse: Option<Vec3>,
+    drive: (f32, f32),
     tracers: Vec<Vec3>,
     fired: bool,
     shots0: u32,
     aim: Vec3,
     done: bool,
+    /// The coax's man: squad, man; the raiders alive when it began.
+    target: Option<(usize, usize)>,
+    men0: usize,
+    /// The ground and the voxels over 3 m of each building when its demolition began.
+    bases: HashMap<usize, (f32, usize)>,
+    /// The anomalies seen in the last scan (seen twice in a row: told), and those told.
+    seen: HashSet<String>,
+    told: HashSet<String>,
+    scan_t: f32,
+    /// The field's log: when, the men's places and the vehicles' at the last line, the enemy's tracers since.
+    watch: bool,
+    log_t: f32,
+    shot_t: f32,
+    men_at: HashMap<(usize, usize), Vec2>,
+    veh_at: HashMap<u32, Vec2>,
+    enemy_tracers: u32,
+    hp_log: f32,
+    fight_shots: u32,
+    tank_dead: bool,
+    key_up: Option<KeyCode>,
 }
 
-fn script(n_bld: usize) -> Vec<Step> {
+fn script(scenario: &str, n_bld: usize) -> Vec<Step> {
+    match scenario {
+        "passivi" => passive(),
+        "attivi" => active(),
+        "demolizione" => demolition(n_bld),
+        _ => first(n_bld),
+    }
+}
+
+/// The first round (see the module's doc).
+fn first(n_bld: usize) -> Vec<Step> {
     use Step::*;
     let mut s = vec![Wait(7.0), Note("scafo leggero, 75 mm".into())];
     // the coax
@@ -138,17 +201,119 @@ fn script(n_bld: usize) -> Vec<Step> {
     s.push(Key(KeyCode::F5));
     s.push(Wait(15.0));
     s.push(Shot("qa-attivi.png".into()));
+    s.push(Wait(2.0));
     s
+}
+
+/// The enemies held still (see the module's doc).
+fn passive() -> Vec<Step> {
+    use Step::*;
+    let mut s = vec![Wait(7.0), View(70.0), Note("nemici fermi; scafo leggero, 75 mm".into()), Shot("pas-inizio.png".into())];
+    // the cannon on single men of the near bands
+    for c in ["frag", "heat", "ap"] {
+        s.push(Fire("un uomo", c, At::LineToRaider(1.0)));
+    }
+    s.push(Shot("pas-cannone-uomini.png".into()));
+    // the coax on every man left
+    s.push(CoaxKill(14));
+    s.push(Shot("pas-coax.png".into()));
+    s.push(Scan);
+    // on the move: full speed down the road, three AP at the ground 40 m ahead
+    s.push(Home);
+    s.push(Wait(0.5));
+    s.push(Drive(1.0, 0.0));
+    s.push(Wait(2.0));
+    for _ in 0..3 {
+        s.push(Fire("in corsa", "ap", At::Ground(40.0, 0.0)));
+    }
+    s.push(Drive(1.0, 0.6));
+    s.push(Fire("in curva", "ap", At::Ground(35.0, 0.0)));
+    s.push(Drive(0.0, 0.0));
+    s.push(Wait(1.0));
+    s.push(Shot("pas-in-corsa.png".into()));
+    // every vehicle till it is a wreck, AP and HEAT in turn
+    for (k, c, max) in [
+        ("bike", "ap", 6),
+        ("buggy", "heat", 6),
+        ("technical", "ap", 8),
+        ("truck", "heat", 8),
+        ("r_spg", "ap", 10),
+        ("r_tank", "heat", 10),
+        ("boss", "ap", 30),
+        ("depot", "heat", 12),
+    ] {
+        s.push(FaceVeh(k));
+        s.push(Wait(0.5));
+        s.push(KillVeh(k, c, 0, max));
+        s.push(Wait(2.0));
+        s.push(Shot(format!("pas-relitto-{k}.png")));
+    }
+    s.push(Scan);
+    // the other hulls' guns, from a standstill on the ground 40 m ahead
+    for (hull, c) in [("carro da battaglia, 105 mm", "ap"), ("APC, 25 mm", "frag")] {
+        s.push(Key(KeyCode::F8));
+        s.push(Wait(3.0));
+        s.push(Note(hull.into()));
+        for r in [-10.0, 10.0] {
+            s.push(Fire("da fermo", c, At::Ground(40.0, r)));
+        }
+    }
+    s.push(Shot("pas-fine.png".into()));
+    s.push(Wait(2.0));
+    s
+}
+
+/// The enemies let act (see the module's doc).
+fn active() -> Vec<Step> {
+    use Step::*;
+    vec![
+        Wait(7.0),
+        View(110.0),
+        Note("nemici attivi; scafo leggero, 75 mm; il carro fermo".into()),
+        Key(KeyCode::F5),
+        Watch(40.0),
+        Note("il carro combatte da fermo".into()),
+        Fight(60.0),
+        Note("il carro avanza combattendo".into()),
+        Drive(1.0, 0.0),
+        Fight(12.0),
+        Drive(0.0, 0.0),
+        Fight(20.0),
+        Note("il carro si ferma e guarda".into()),
+        Watch(20.0),
+        Scan,
+        Wait(2.0),
+    ]
+}
+
+/// Every kind of wall brought down (see the module's doc): the pack's index, the shots at most.
+fn demolition(n_bld: usize) -> Vec<Step> {
+    use Step::*;
+    let mut s = vec![Wait(7.0), Key(KeyCode::F8), Wait(3.0), View(90.0), Note("demolizione; carro da battaglia, 105 mm, FRAG".into())];
+    // the tallest first (their fall reaches the others), then brick, plaster, concrete, metal
+    for (b, max) in [(6, 40), (3, 40), (5, 30), (4, 25), (0, 25), (1, 30), (2, 25), (7, 25)] {
+        if b < n_bld {
+            s.push(Demolish(b, "frag", 0, max));
+        }
+    }
+    s.push(Scan);
+    s.push(Wait(2.0));
+    s
+}
+
+/// The nearest live raider to `p`: his squad and man, position and ground height.
+fn nearest_man(inf: &Infantry, p: Vec2) -> Option<(usize, usize, Vec2, f32)> {
+    inf.squads
+        .iter()
+        .enumerate()
+        .filter(|(_, q)| q.side == Side::Raider)
+        .flat_map(|(s, q)| q.soldiers.iter().enumerate().filter(|(_, m)| m.alive()).map(move |(i, m)| (s, i, m.pos, m.y)))
+        .min_by(|a, b| a.2.distance(p).total_cmp(&b.2.distance(p)))
 }
 
 /// The nearest live raider to `p`: his position and ground height.
 fn nearest_raider(inf: &Infantry, p: Vec2) -> Option<(Vec2, f32)> {
-    inf.squads
-        .iter()
-        .filter(|q| q.side == Side::Raider)
-        .flat_map(|q| q.soldiers.iter().filter(|m| m.alive()))
-        .map(|m| (m.pos, m.y))
-        .min_by(|a, b| a.0.distance(p).total_cmp(&b.0.distance(p)))
+    nearest_man(inf, p).map(|(_, _, p, y)| (p, y))
 }
 
 fn raiders_alive(inf: &Infantry) -> usize {
@@ -160,9 +325,64 @@ fn veh(fleet: &Fleet, k: &str) -> Option<(Vec2, f32, f32)> {
     fleet.vehs.iter().find(|v| v.hit.alive() && fleet.defs.get(v.kind).is_some_and(|d| d.id == k)).map(|v| (v.d.pos, v.y + v.hit.top * 0.5, v.hit.hp))
 }
 
-/// The bounding box of building `i` of the pack: west, north, east, south (x, z), and its kind.
-fn bld(gis: &GisMap, i: usize) -> Option<([f32; 4], String)> {
-    gis.0.vectors.buildings.get(i).map(|b| (b.bbox.map(|v| v as f32), b.kind.clone()))
+fn kind_of(fleet: &Fleet, k: usize) -> &str {
+    fleet.defs.get(k).map_or("?", |d| d.id.as_str())
+}
+
+/// The bounding box of building `i` of the pack: west, north, east, south (x, z), and its kind and storeys.
+fn bld(gis: &GisMap, i: usize) -> Option<([f32; 4], String, i32)> {
+    gis.0.vectors.buildings.get(i).map(|b| (b.bbox.map(|v| v as f32), b.kind.clone(), b.levels.unwrap_or(0)))
+}
+
+/// A voxel that is not air nor water at `p`, metres.
+fn solid(map: &VoxelMap, p: Vec3) -> bool {
+    let v = map.voxel_m;
+    let m = map.world.get((p.x / v).floor() as i32, (p.y / v).floor() as i32, (p.z / v).floor() as i32).0;
+    m != 0 && m != map.ids.water
+}
+
+/// Anything (water too) at `p`, metres.
+fn filled(map: &VoxelMap, p: Vec3) -> bool {
+    let v = map.voxel_m;
+    map.world.get((p.x / v).floor() as i32, (p.y / v).floor() as i32, (p.z / v).floor() as i32).0 != 0
+}
+
+/// What stands on a building's box over its ground `base`: voxels over 0.5 m, voxels over 3 m, the top over the
+/// ground, and the middle of what stands over 3 m.
+fn standing(map: &VoxelMap, b: [f32; 4], base: f32) -> (usize, usize, f32, Vec3) {
+    let v = map.voxel_m;
+    let [nx, _, _] = map.world.dims();
+    let hs = map.world.heights();
+    let (x0, x1, z0, z1) = ((b[0] / v) as i32, (b[2] / v) as i32, (b[1] / v) as i32, (b[3] / v) as i32);
+    let (y05, y3) = (((base + 0.5) / v) as i32, ((base + 3.0) / v) as i32);
+    let (mut n05, mut n3, mut top, mut sum) = (0usize, 0usize, 0i32, Vec3::ZERO);
+    for z in z0..z1 {
+        for x in x0..x1 {
+            let h = i32::from(hs[x as usize + nx * z as usize]);
+            for y in y05..h {
+                let m = map.world.get(x, y, z).0;
+                if m != 0 && m != map.ids.water {
+                    n05 += 1;
+                    top = top.max(y + 1);
+                    if y >= y3 {
+                        n3 += 1;
+                        sum += Vec3::new(x as f32 + 0.5, y as f32 + 0.5, z as f32 + 0.5) * v;
+                    }
+                }
+            }
+        }
+    }
+    let mid = if n3 > 0 { sum / n3 as f32 } else { Vec3::new((b[0] + b[2]) * 0.5, base + 1.5, (b[1] + b[3]) * 0.5) };
+    (n05, n3, (top as f32 * v - base).max(0.0), mid)
+}
+
+/// The lowest ground on a ring 3 m round a building's box: its ground floor's level.
+fn base_of(map: &VoxelMap, b: [f32; 4]) -> f32 {
+    let (cx, cz) = ((b[0] + b[2]) * 0.5, (b[1] + b[3]) * 0.5);
+    [(b[0] - 3.0, cz), (b[2] + 3.0, cz), (cx, b[1] - 3.0), (cx, b[3] + 3.0), (b[0] - 3.0, b[1] - 3.0), (b[2] + 3.0, b[3] + 3.0)]
+        .iter()
+        .map(|&(x, z)| map.height_at(x, z))
+        .fold(f32::MAX, f32::min)
 }
 
 /// Puts the tank at `p` facing `face` (radians), on the first pose that fits.
@@ -171,6 +391,108 @@ fn put(cfg: &GameConfig, map: &VoxelMap, tank: &mut Tank, prev: &mut TankPrev, p
         *tank = t.clone();
         prev.0 = t;
     }
+}
+
+/// The camera looking along `d` (x, z).
+fn look(cams: &mut Query<&mut RtsCamera>, d: Vec2) {
+    if d.length_squared() < 1e-6 {
+        return;
+    }
+    for mut cam in cams.iter_mut() {
+        cam.yaw = (-d.x).atan2(-d.y);
+        cam.yaw_target = cam.yaw;
+    }
+}
+
+/// Once a second: a man, a corpse, a vehicle or a wreck inside a wall, hanging in the air or sunk; told when seen in
+/// two scans in a row, once each.
+fn scan(qa: &mut Qa, map: &VoxelMap, inf: &Infantry, fleet: &Fleet, tank: &Tank, cfg: &GameConfig) {
+    let mut now = HashSet::new();
+    for (s, q) in inf.squads.iter().enumerate() {
+        for (i, m) in q.soldiers.iter().enumerate() {
+            let side = if q.side == Side::Raider { "predone" } else { "nostro" };
+            let who = format!("{side} {s}.{i} ({}{})", cfg.role.get(m.role).map_or("?", |r| r.id.as_str()), if m.alive() { "" } else { ", morto" });
+            let p = Vec3::new(m.pos.x, m.y, m.pos.y);
+            if m.alive() && solid(map, p + Vec3::Y * 1.0) && solid(map, p + Vec3::Y * 1.5) {
+                now.insert(format!("{who} dentro un muro a ({:.1}, {:.1}, {:.1})", p.x, p.y, p.z));
+            }
+            if !filled(map, p - Vec3::Y * 0.15) && !filled(map, p - Vec3::Y * 0.4) {
+                now.insert(format!("{who} sospeso in aria a ({:.1}, {:.1}, {:.1}), suolo sotto a {:.1} m", p.x, p.y, p.z, map.height_at(p.x, p.z)));
+            }
+            if solid(map, p + Vec3::Y * 0.3) && solid(map, p + Vec3::Y * 0.8) && solid(map, p + Vec3::Y * 1.6) {
+                now.insert(format!("{who} sepolto a ({:.1}, {:.1}, {:.1})", p.x, p.y, p.z));
+            }
+        }
+    }
+    for v in &fleet.vehs {
+        let who = format!("mezzo {} #{}{}", kind_of(fleet, v.kind), v.d.id, if v.hit.alive() { "" } else { " (relitto)" });
+        let p = Vec3::new(v.d.pos.x, v.y, v.d.pos.y);
+        if solid(map, p + Vec3::Y * (v.hit.top * 0.5)) && solid(map, p + Vec3::Y * (v.hit.top * 0.9)) {
+            now.insert(format!("{who} dentro il terreno o un muro a ({:.1}, {:.1}, {:.1})", p.x, p.y, p.z));
+        }
+        if !filled(map, p - Vec3::Y * 0.3) && !filled(map, p - Vec3::Y * 0.8) {
+            now.insert(format!("{who} sospeso a ({:.1}, {:.1}, {:.1}), suolo sotto a {:.1} m", p.x, p.y, p.z, map.height_at(p.x, p.z)));
+        }
+    }
+    let tp = Vec3::new(tank.pos.x, tank.y, tank.pos.y);
+    if !filled(map, tp - Vec3::Y * 0.3) && !filled(map, tp - Vec3::Y * 0.8) {
+        now.insert(format!("il carro sospeso a ({:.1}, {:.1}, {:.1}), suolo sotto a {:.1} m", tp.x, tp.y, tp.z, map.height_at(tp.x, tp.z)));
+    }
+    if solid(map, tp + Vec3::Y * 1.2) && solid(map, tp + Vec3::Y * 2.0) {
+        now.insert(format!("il carro dentro un muro a ({:.1}, {:.1}, {:.1})", tp.x, tp.y, tp.z));
+    }
+    // a key without coordinates, so a thing that stays put is told once
+    let key = |a: &String| a.split(" a (").next().unwrap_or(a).to_string();
+    for a in &now {
+        let k = key(a);
+        if qa.seen.iter().any(|s| key(s) == k) && qa.told.insert(k) {
+            println!("rustline qa: ANOMALIA {a}");
+        }
+    }
+    qa.seen = now;
+}
+
+/// Every 5 s while watching: the field in one line.
+fn log_field(qa: &mut Qa, inf: &Infantry, fleet: &Fleet, tank: &Tank, battle: &Battle, cfg: &GameConfig) {
+    let mut alive = 0;
+    let mut moved = 0;
+    let mut dsum = 0.0;
+    let mut covered = 0;
+    let mut at = HashMap::new();
+    for (s, q) in inf.squads.iter().enumerate().filter(|(_, q)| q.side == Side::Raider) {
+        for (i, m) in q.soldiers.iter().enumerate().filter(|(_, m)| m.alive()) {
+            alive += 1;
+            dsum += m.pos.distance(tank.pos);
+            covered += usize::from(m.cover > 0);
+            if qa.men_at.get(&(s, i)).is_some_and(|p| p.distance(m.pos) > 1.0) {
+                moved += 1;
+            }
+            at.insert((s, i), m.pos);
+        }
+    }
+    qa.men_at = at;
+    let mut vs = Vec::new();
+    let mut vat = HashMap::new();
+    for v in fleet.vehs.iter().filter(|v| v.hit.alive()) {
+        let sp = qa.veh_at.get(&v.d.id).map_or(0.0, |p| p.distance(v.d.pos) / 5.0);
+        vs.push(format!("{} {:.0} m {:.1} m/s {:.0} pv", kind_of(fleet, v.kind), v.d.pos.distance(tank.pos), sp, v.hit.hp));
+        vat.insert(v.d.id, v.d.pos);
+    }
+    qa.veh_at = vat;
+    let mean = if alive > 0 { dsum / alive as f32 } else { 0.0 };
+    println!(
+        "rustline qa: [{:>5.1} s] predoni vivi {alive} (mossi {moved}, al coperto {covered}, a {mean:.0} m in media); traccianti nemici {} ; carro {:.0}/{:.0} pv ({:+.0}); colpi del carro {}; mezzi: {}",
+        qa.clock,
+        qa.enemy_tracers,
+        battle.tank_hp,
+        battle.tank_max,
+        battle.tank_hp - qa.hp_log,
+        qa.fight_shots,
+        if vs.is_empty() { "nessuno".into() } else { vs.join(" · ") }
+    );
+    let _ = cfg;
+    qa.enemy_tracers = 0;
+    qa.hp_log = battle.tank_hp;
 }
 
 /// The script, one frame: after the window's reading of the controls, before the fixed step.
@@ -194,6 +516,7 @@ pub(super) fn run(
     mut keys: ResMut<ButtonInput<KeyCode>>,
     mut blasts: MessageReader<Blast>,
     mut tanks: Query<(&mut Tank, &mut TankPrev, &mut Gun)>,
+    mut cams: Query<&mut RtsCamera>,
     mut exit: MessageWriter<AppExit>,
 ) {
     let Some(dir) = std::env::var_os("RUSTLINE_SANDBOX_QA").map(std::path::PathBuf::from) else { return };
@@ -205,16 +528,58 @@ pub(super) fn run(
     let Ok((mut tank, mut prev, mut gun)) = tanks.single_mut() else { return };
     if !qa.started {
         qa.started = true;
-        qa.steps = script(gis.as_ref().map_or(0, |g| g.0.vectors.buildings.len()));
+        let scenario = std::env::var("RUSTLINE_SANDBOX_QA_SCENARIO").unwrap_or_default();
+        qa.steps = script(&scenario, gis.as_ref().map_or(0, |g| g.0.vectors.buildings.len()));
+        qa.hp_log = battle.tank_hp;
         let _ = std::fs::create_dir_all(&dir);
+        println!("rustline qa: copione «{}»", if scenario.is_empty() { "primo giro" } else { &scenario });
     }
     let dt = real.delta_secs();
     let first = qa.t == 0.0;
     qa.t += dt;
+    qa.clock += dt;
     c.trigger = false;
     c.coax = false;
+    if let Some(k) = qa.key_up.take() {
+        keys.release(k);
+    }
+    if qa.drive != (0.0, 0.0) {
+        c.drive.fwd = qa.drive.0;
+        c.drive.turn = qa.drive.1;
+        c.drive.fast = true;
+    }
     if let Some(m) = qa.mouse {
         c.mouse = Some(m);
+    }
+    // what the enemy fires, the anomalies, the field
+    qa.enemy_tracers += battle.tracers.iter().filter(|t| t.side != Side::Player && t.age < dt * 0.999).count() as u32;
+    qa.scan_t += dt;
+    if qa.scan_t >= 1.0 {
+        qa.scan_t = 0.0;
+        scan(&mut qa, &map, &inf, &fleet, &tank, &cfg);
+    }
+    if battle.tank_hp <= 0.0 && !qa.tank_dead {
+        qa.tank_dead = true;
+        println!("rustline qa: [{:.1} s] IL CARRO È DISTRUTTO; lo rimetto alla partenza (F7)", qa.clock);
+        keys.press(KeyCode::F7);
+        qa.key_up = Some(KeyCode::F7);
+    } else if battle.tank_hp > 0.0 {
+        qa.tank_dead = false;
+    }
+    if qa.watch {
+        qa.log_t += dt;
+        qa.shot_t += dt;
+        if qa.log_t >= 5.0 {
+            qa.log_t = 0.0;
+            log_field(&mut qa, &inf, &fleet, &tank, &battle, &cfg);
+        }
+        if qa.shot_t >= 10.0 {
+            use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+            qa.shot_t = 0.0;
+            let name = format!("att-{:03.0}s.png", qa.clock);
+            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(dir.join(&name)));
+            println!("rustline qa: foto {name}");
+        }
     }
     let Some(step) = qa.steps.get(qa.i).cloned() else {
         qa.done = true;
@@ -237,10 +602,11 @@ pub(super) fn run(
                 ground(p + Vec2::new(-d.y, d.x) * m)
             }),
             At::Veh(k) => veh(&fleet, k).map(|(p, y, _)| Vec3::new(p.x, y, p.y)),
-            At::Bld(i, dx, behind) => gis.as_ref().and_then(|g| bld(g, i)).map(|(b, _)| {
+            At::Bld(i, dx, behind) => gis.as_ref().and_then(|g| bld(g, i)).map(|(b, _, _)| {
                 let cx = (b[0] + b[2]) * 0.5 + dx;
                 Vec3::new(cx, map.height_at(cx, b[1] - 1.0) + 2.0, b[1] + behind)
             }),
+            At::Pt(p) => Some(p),
         }
     };
     let mut advance = false;
@@ -268,10 +634,40 @@ pub(super) fn run(
             put(&cfg, &map, &mut tank, &mut prev, start.0, 0.0);
             advance = true;
         }
+        Step::Drive(f, t) => {
+            qa.drive = (f, t);
+            if (f, t) == (0.0, 0.0) {
+                c.drive.fwd = 0.0;
+                c.drive.turn = 0.0;
+                c.drive.fast = false;
+            }
+            advance = true;
+        }
+        Step::View(d) => {
+            for mut cam in cams.iter_mut() {
+                cam.dist = d.clamp(cfg.camera.dist_min_m, cfg.camera.dist_max_m);
+            }
+            advance = true;
+        }
         Step::FaceBld(i, back) => {
-            if let Some((b, kind)) = gis.as_ref().and_then(|g| bld(g, i)) {
+            if let Some((b, kind, _)) = gis.as_ref().and_then(|g| bld(g, i)) {
                 put(&cfg, &map, &mut tank, &mut prev, Vec2::new((b[0] + b[2]) * 0.5, b[1] - back), 0.0);
                 println!("rustline qa: edificio {i} «{kind}» {:.0}x{:.0} m, il carro a {back:.0} m dalla facciata", b[2] - b[0], b[3] - b[1]);
+            }
+            advance = true;
+        }
+        Step::FaceSide(i, side, back) => {
+            if let Some((b, _, _)) = gis.as_ref().and_then(|g| bld(g, i)) {
+                let (cx, cz) = ((b[0] + b[2]) * 0.5, (b[1] + b[3]) * 0.5);
+                let (p, h, name) = match side {
+                    0 => (Vec2::new(cx, b[1] - back), 0.0, "nord"),
+                    1 => (Vec2::new(b[2] + back, cz), -std::f32::consts::FRAC_PI_2, "est"),
+                    2 => (Vec2::new(cx, b[3] + back), std::f32::consts::PI, "sud"),
+                    _ => (Vec2::new(b[0] - back, cz), std::f32::consts::FRAC_PI_2, "ovest"),
+                };
+                put(&cfg, &map, &mut tank, &mut prev, p, h);
+                look(&mut cams, Vec2::new(cx, cz) - tank.pos);
+                println!("rustline qa:   il carro sul lato {name}, a {:.0} m dal centro (chiesto {p:.0}, messo {:.0})", tank.pos.distance(Vec2::new(cx, cz)), tank.pos);
             }
             advance = true;
         }
@@ -280,6 +676,7 @@ pub(super) fn run(
                 Some((p, _, hp)) => {
                     let d = (start.0 - p).normalize_or(Vec2::NEG_Y);
                     put(&cfg, &map, &mut tank, &mut prev, p + d * 25.0, (-d.x).atan2(-d.y));
+                    look(&mut cams, -d);
                     println!("rustline qa: mezzo {k}: {hp:.0} pv");
                 }
                 None => println!("rustline qa: mezzo {k}: non c'è (già distrutto o mai nato)"),
@@ -296,7 +693,6 @@ pub(super) fn run(
                 }
             } else {
                 c.coax = true;
-                // the coax's new tracers (from the hull's middle, fired by nobody)
                 // a tracer is new while younger than this frame (the fixed steps age it)
                 let new = battle.tracers.iter().filter(|t| t.side == Side::Player && t.by.0 == usize::MAX && t.age < dt * 0.999).map(|t| t.to);
                 qa.tracers.extend(new);
@@ -319,6 +715,195 @@ pub(super) fn run(
                     advance = true;
                 }
             }
+        }
+        Step::CoaxKill(n) => {
+            if first {
+                match nearest_man(&inf, tank.pos) {
+                    Some((s, m, _, _)) => {
+                        qa.target = Some((s, m));
+                        qa.tracers.clear();
+                        qa.men0 = raiders_alive(&inf);
+                    }
+                    None => {
+                        println!("rustline qa: coassiale: nessun predone vivo");
+                        advance = true;
+                    }
+                }
+            } else if let Some((s, i)) = qa.target {
+                let man = &inf.squads[s].soldiers[i];
+                let chest = Vec3::new(man.pos.x, man.y + 1.0, man.pos.y);
+                qa.mouse = Some(chest);
+                c.mouse = Some(chest);
+                c.coax = true;
+                let new = battle.tracers.iter().filter(|t| t.side == Side::Player && t.by.0 == usize::MAX && t.age < dt * 0.999).map(|t| t.to);
+                qa.tracers.extend(new);
+                if !man.alive() || qa.t > 5.0 {
+                    let d = man.pos.distance(tank.pos);
+                    let n_t = qa.tracers.len();
+                    let near = qa.tracers.iter().filter(|t| t.xz().distance(man.pos) < 1.5).count();
+                    let others = (qa.men0 - raiders_alive(&inf)).saturating_sub(usize::from(!man.alive()));
+                    let role = cfg.role.get(man.role).map_or("?", |r| r.id.as_str());
+                    println!(
+                        "rustline qa: coassiale su {role} a {d:.0} m: {} in {:.1} s, {n_t} traccianti ({near} finiti entro 1,5 m da lui), altri predoni caduti {others}",
+                        if man.alive() { format!("ANCORA VIVO ({:.0}/{:.0} pv)", man.hp, man.max_hp) } else { "morto".into() },
+                        qa.t
+                    );
+                    qa.mouse = None;
+                    qa.target = None;
+                    if n > 1 {
+                        let i = qa.i;
+                        qa.steps.insert(i + 1, Step::CoaxKill(n - 1));
+                    }
+                    advance = true;
+                }
+            }
+        }
+        Step::KillVeh(k, colpo, done, max) => {
+            match veh(&fleet, k) {
+                Some(_) if done < max => {
+                    let i = qa.i;
+                    qa.steps.insert(i + 1, Step::Fire("per distruggere", colpo, At::Veh(k)));
+                    qa.steps.insert(i + 2, Step::KillVeh(k, colpo, done + 1, max));
+                }
+                Some((_, _, hp)) => println!("rustline qa: MEZZO {k}: ancora vivo dopo {done} colpi {colpo} ({hp:.0} pv)"),
+                None => {
+                    let wreck = fleet.vehs.iter().filter(|v| !v.hit.alive() && kind_of(&fleet, v.kind) == k).last();
+                    let w = wreck.map_or("nessun relitto".to_string(), |v| {
+                        format!("relitto a ({:.1}, {:.1}), {:.2} m sopra il suolo", v.d.pos.x, v.d.pos.y, v.y - map.height_at(v.d.pos.x, v.d.pos.y))
+                    });
+                    println!("rustline qa: mezzo {k}: distrutto con {done} colpi {colpo}; {w}");
+                }
+            }
+            advance = true;
+        }
+        Step::Watch(secs) => {
+            if first {
+                qa.watch = true;
+                qa.log_t = 5.0;
+            }
+            if qa.t >= secs {
+                qa.watch = false;
+                advance = true;
+            }
+        }
+        Step::Fight(secs) => {
+            if first {
+                qa.watch = true;
+                qa.log_t = 5.0;
+                qa.shots0 = gun.shots;
+            }
+            let tp = tank.pos;
+            let vt = fleet
+                .vehs
+                .iter()
+                .filter(|v| v.hit.alive() && v.d.pos.distance(tp) < 130.0)
+                .min_by(|a, b| a.d.pos.distance(tp).total_cmp(&b.d.pos.distance(tp)))
+                .map(|v| Vec3::new(v.d.pos.x, v.y + v.hit.top * 0.5, v.d.pos.y));
+            let rt = nearest_man(&inf, tp).filter(|m| m.2.distance(tp) < 110.0).map(|(_, _, p, y)| Vec3::new(p.x, y + 1.0, p.y));
+            let close = rt.is_some_and(|r| r.xz().distance(tp) < 45.0);
+            let pick = match (vt, rt) {
+                (_, Some(r)) if close => Some((r, "frag")),
+                (Some(v), _) => Some((v, "ap")),
+                (None, Some(r)) => Some((r, "frag")),
+                _ => None,
+            };
+            if let Some((aim, colpo)) = pick {
+                qa.mouse = Some(aim);
+                c.mouse = Some(aim);
+                if let Some(i) = cfg.shell.iter().position(|s| s.id == colpo)
+                    && gun.loaded != i
+                {
+                    gun.loaded = i;
+                }
+                c.trigger = tank.aligned;
+                c.coax = close;
+            }
+            if gun.shots > qa.shots0 {
+                qa.fight_shots += gun.shots - qa.shots0;
+                qa.shots0 = gun.shots;
+            }
+            if qa.t >= secs {
+                qa.watch = false;
+                qa.mouse = None;
+                advance = true;
+            }
+        }
+        Step::Demolish(i, colpo, done, max) => {
+            if let Some((b, kind, levels)) = gis.as_ref().and_then(|g| bld(g, i)) {
+                let base = match qa.bases.get(&i) {
+                    Some(&(b0, _)) => b0,
+                    None => {
+                        let b0 = base_of(&map, b);
+                        let (_, n3, _, _) = standing(&map, b, b0);
+                        qa.bases.insert(i, (b0, n3));
+                        println!(
+                            "rustline qa: --- demolizione edificio {i} «{kind}», {levels} piani, {:.0}x{:.0} m, muro {:?}",
+                            b[2] - b[0],
+                            b[3] - b[1],
+                            crate::world::gis::wall_of(&kind)
+                        );
+                        b0
+                    }
+                };
+                let n30 = qa.bases[&i].1.max(1);
+                let (n05, n3, top, mid) = standing(&map, b, base);
+                println!(
+                    "rustline qa:   edificio {i} dopo {done} colpi: {n3} voxel sopra 3 m ({:.0}% di prima), {n05} sopra 0,5 m, cima a {top:.1} m, crolli finora {}",
+                    n3 as f32 * 100.0 / n30 as f32,
+                    falls()
+                );
+                if top < 3.5 || n3 * 100 < n30 || done >= max {
+                    println!(
+                        "rustline qa: EDIFICIO {i} «{kind}»: {} dopo {done} colpi {colpo} (resta {:.0}% sopra 3 m, cima a {top:.1} m)",
+                        if top < 3.5 || n3 * 100 < n30 { "demolito" } else { "NON demolito" },
+                        n3 as f32 * 100.0 / n30 as f32
+                    );
+                    let j = qa.i;
+                    qa.steps.insert(j + 1, Step::Wait(3.0));
+                    qa.steps.insert(j + 2, Step::Shot(format!("demo-{i}-fine.png")));
+                } else {
+                    let mut add = Vec::new();
+                    if done % 6 == 0 {
+                        add.push(Step::FaceSide(i, ((done / 6) % 4) as u8, 30.0));
+                        add.push(Step::Wait(1.0));
+                        add.push(Step::Shot(format!("demo-{i}-{done:02}.png")));
+                    }
+                    add.push(Step::Fire("demolizione", colpo, At::Pt(mid)));
+                    add.push(Step::Demolish(i, colpo, done + 1, max));
+                    let j = qa.i;
+                    for (k, s) in add.into_iter().enumerate() {
+                        qa.steps.insert(j + 1 + k, s);
+                    }
+                }
+            }
+            advance = true;
+        }
+        Step::Scan => {
+            let mut dead = 0;
+            let mut off = Vec::new();
+            for q in inf.squads.iter().filter(|q| q.side == Side::Raider) {
+                for m in q.soldiers.iter().filter(|m| !m.alive()) {
+                    dead += 1;
+                    let g = map.height_at(m.pos.x, m.pos.y);
+                    if (m.y - g).abs() > 0.4 {
+                        off.push(format!("({:.0}, {:.0}) {:+.1} m", m.pos.x, m.pos.y, m.y - g));
+                    }
+                }
+            }
+            let wrecks: Vec<String> = fleet
+                .vehs
+                .iter()
+                .filter(|v| !v.hit.alive())
+                .map(|v| format!("{} {:+.2} m", kind_of(&fleet, v.kind), v.y - map.height_at(v.d.pos.x, v.d.pos.y)))
+                .collect();
+            println!(
+                "rustline qa: rassegna: {dead} predoni morti, {} non sul suolo ({}); relitti {} ({})",
+                off.len(),
+                off.join(", "),
+                wrecks.len(),
+                wrecks.join(", ")
+            );
+            advance = true;
         }
         Step::Fire(what, colpo, at) => {
             if first {

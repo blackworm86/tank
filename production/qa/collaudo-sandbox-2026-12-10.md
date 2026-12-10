@@ -143,3 +143,87 @@ In 15 s, con quasi tutti i mezzi già distrutti dalle prove precedenti, si è re
 2. **Togliere la "frenata" del proiettile del cannone**, insieme alla decisione sulla velocità dei colpi, prima del passo D.
 3. **Escludere i tetti** dai punti dove può comparire il carro.
 4. **Passo D**: con i numeri del foglio, il bilanciamento contro il boss e i mezzi leggeri va rivisto.
+
+---
+
+# Seconda serie di prove — nemici fermi, nemici attivi, demolizione
+
+Il giocatore automatico ha ora tre copioni, scelti con `RUSTLINE_SANDBOX_QA_SCENARIO=passivi|attivi|demolizione`. In tutti e tre, una volta al secondo cerca le cose visibilmente sbagliate:
+- uomini o mezzi dentro un muro, sospesi o sepolti, anche morti;
+- il carro sospeso o dentro un muro.
+
+Il codice del gioco non è stato toccato. Le foto sono in `production/qa/evidence/collaudo2/{passivi,attivi,demolizione}/`.
+
+Per la demolizione ho usato una copia della mappa sandbox con l'ufficio (cemento) e la torre (mattoni) portati a **12 piani**, il massimo che il mondo regge (64 m di altezza). Si rifà copiando `maps/sandbox` e mettendo `levels: 12` agli edifici 3 e 6 di `vectors.json`, poi lanciando con `--gis <copia>`. La mappa sandbox vera non è cambiata.
+
+**Legno: non provabile.** Nelle mappe disegnate (`wall_of`) non esiste un edificio di legno: ci sono solo mattoni, cemento, intonaco e metallo. Il legno compare solo negli infissi, nelle assi delle finestre e nei ponti. Per provarlo serve prima un tipo di edificio "legno", per esempio baracca o fienile di legno.
+
+## A. Nemici fermi (scafo leggero 75 mm, poi 105 e 25 mm)
+
+| Prova | Risultato |
+|---|---|
+| Cannone su un singolo uomo a 31 m (mira al petto) | FRAG: 3 giù · HEAT: 1 giù · **AP: 0 giù**. Ogni colpo scoppia 2-3 m **oltre** l'uomo e 1 m più in basso: il proiettile gli passa attraverso e scoppia a terra dietro di lui |
+| Coassiale fino alla morte, uomini a 31-34 m | Muoiono in 0,9-1,1 s. Uno ha retto 5 s (38/126 pv) |
+| Coassiale sul cecchino a 61 m | **11 raffiche da 5 s, nessun tracciante vicino a lui, 0 danni.** La coassiale arriva solo a 46 m (`coax_range_m`): i traccianti si spengono a mezz'aria 15 m prima, senza nessun avviso. La coassiale si surriscalda e la radio ripete 5 volte di fila "Coassiale surriscaldata!" |
+| Cannone in corsa a 33 m | Da 2,3 a 4 m dal punto mirato (da fermo, col 105 a 41 m: 1,5 m). Plausibile |
+| Mezzi fino alla distruzione, da 25 m | Bike 1 AP · buggy 1 HEAT · technical 1 AP · truck 2 HEAT · r_spg 2 AP · r_tank 3 HEAT · deposito 4 HEAT · **boss: dopo 30 AP ancora 2230/3000** (26 pv a colpo: ne servirebbero circa 115) |
+| Relitti | Tutti appoggiati al suolo, tranne il **deposito: dopo l'esplosione il relitto resta 0,75 m sopra il fondo del suo cratere** (foto `pas-relitto-depot.png`) |
+| Morti per esplosione | **Il cadavere resta sospeso**: un mitragliere ucciso dal FRAG fluttua 0,8 m sopra il cratere che il colpo ha scavato sotto di lui |
+| APC 25 mm FRAG a 41 m | 11-21 voxel, scarto 1-3,7 m. Coerente con la carica piccola |
+
+## B. Nemici attivi (F5), carro fermo 40 s, poi combatte, poi avanza
+
+Registro ogni 5 s (`attivi.log`, riassunto):
+
+- **I mezzi dell'Orda non si muovono mai** finché il carro non arriva a circa 40 m: 0,0 m/s per 110 s, con i nemici "attivi". Bike e buggy si sono fatti distruggere da fermi. Solo quando il carro avanza, technical, truck e i due cingolati partono: il truck scarica 6 uomini, l'r_tank spara una volta (−242 pv, il 17% del carro) e l'r_spg tira l'obice.
+- **I predoni attivi restano a circa 60 m e combattono poco**: in 40 s di carro fermo e bersaglio facile hanno fatto 20 pv di danno su 1400. Si spostano un po' e si coprono, ma non avanzano.
+- **L'r_spg continua a sparare sullo stesso punto** (127,5; 123,3), poi su un altro fisso, per 20 s: il carro non è più lì e i colpi non fanno danno. Sembra un bersaglio vecchio mai aggiornato.
+- Fra 57 e 107 s il carro ha tirato **20 colpi AP contro il technical a 75 m senza togliergli un punto**. Sulla linea di tiro c'erano i relitti di bike e buggy, a 45 m e a 1,2 m dalla linea: probabilmente i colpi finiscono sui relitti. È corretto che un relitto ripari, ma va verificato a occhio (vedi "Da guardare").
+- **Sei morti per esplosione sospesi da 0,5 a 1 m sopra il suolo** (kamikaze, FRAG, obice). È sistematico: chi muore di arma da fuoco sta a terra, chi muore per scoppio resta in aria.
+- **La nebbia di guerra mostra i nemici dove non dovrebbe**: oltre la zona esplorata il terreno è nero (giusto), ma i mezzi dell'Orda ci sono disegnati sopra e galleggiano sul nero (`att-077s.png`, in alto). Lo stesso succede per gli edifici (`demo-3-fine.png`). `fog_view.rs` dice che nelle zone mai viste non si disegna nulla.
+
+## C. Demolizione completa (105 mm FRAG, il carro gira attorno all'edificio ogni 6 colpi)
+
+| Edificio | Muro | Piani | Colpi | Rimasto sopra 3 m | Esito |
+|---|---|---|---|---|---|
+| torre 10x10 m | mattoni | 12 | **1** | 0% | crolla tutta con un colpo alla base (99 voxel tolti) |
+| ufficio 16x18 m | cemento | 12 | **1** | 0% | crolla tutto con un colpo (70 voxel tolti) |
+| chiesa 16x21 m | mattoni | 3 | 30 | 89% | in piedi |
+| "yes" 14x14 m | mattoni | 2 | 25 | 97% | in piedi |
+| casa 12x13 m | intonaco | 2 | 25 | 94% | in piedi |
+| condominio 16x19 m | intonaco | 5 | 30 | 76% | in piedi |
+| negozio 16x15 m | cemento | 1 | 25 | 95% | in piedi |
+| capannone 28x18 m | metallo | 1 | 25 | 90% | in piedi |
+
+Ogni FRAG del 105 toglie in media 565 voxel (mediana 586, massimo 1620): circa 9 m³, un buco grande. Eppure:
+
+1. **Incoerenza grave fra alti e bassi.** I due edifici da 12 piani crollano per intero col primo colpo. Gli edifici da 1 a 5 piani, dopo 25-30 colpi da quattro lati, sono ancora in piedi al 76-97%: sono gusci bucati che non cedono mai. Il giocatore vede un grattacielo venire giù da un solo colpo e un capannone di lamiera resistere a 25 granate.
+2. **Le macerie del crollo sono piramidi a gradini**: creste regolari di mattoni o cemento, alte quasi quanto un edificio basso (`demo-6-fine.png`, `demo-3-fine.png`, `demo-5-fine.png`). Sembrano geometriche, non macerie, e restano così.
+3. **Il carro viene messo sul tetto del negozio** (`demo-3-fine.png`) e su un mucchio di macerie della chiesa, sospeso 1,6 m. Conferma il problema 5 della prima serie.
+4. **Buchi neri nella nebbia** dentro la zona già vista, sul tetto di un edificio (`demo-0-fine.png`, in alto): rettangoli neri sopra ciò che si vede.
+5. La casa "residenziale" (intonaco, che dovrebbe avere il tetto a due falde) appare ancora come un blocco a tetto piatto con merli (`demo-0-fine.png`). Già notato nella prima serie.
+6. 5 colpi su 162 non sono scoppiati entro 6 s: il proiettile è uscito dalla mappa o volato via, mirando al centro della parte in piedi.
+
+---
+
+## Elenco dei problemi da sistemare a prove finite
+
+In ordine di gravità per il giocatore (1-6 vengono dalla prima serie, gli altri da questa):
+
+1. **Coassiale**: spara su chi è vicino alla linea e non dove punta il cursore, attraversa i muri e non ha dispersione. In più si ferma a 46 m con i traccianti che si spengono in aria senza avviso. Va rifatta come arma vera, con la gittata visibile.
+2. **Crolli incoerenti**: i 12 piani cadono interi al primo colpo, gli edifici bassi non cadono mai. Rivedere la statica (il carico che fa cedere i piani bucati) e la soglia dei grattacieli.
+3. **Macerie a piramide a gradini**: il mucchio dopo un crollo deve essere basso e irregolare.
+4. **Morti per esplosione sospesi in aria** (0,5-1 m) e relitto del deposito sospeso sul suo cratere: chi muore e i relitti devono ricadere sul suolo scavato.
+5. **Nebbia di guerra**: i mezzi e gli edifici si vedono sul nero delle zone mai esplorate, e ci sono buchi neri dentro le zone viste.
+6. **Mezzi dell'Orda inerti** finché il carro non è a circa 40 m; predoni attivi poco aggressivi a 60 m; l'r_spg spara su un punto vecchio.
+7. **Il proiettile del cannone attraversa l'uomo mirato** e scoppia 2-3 m dietro: l'AP non colpisce mai un uomo. Anche la "frenata" dopo il punto mirato (problema 2 della prima serie).
+8. **Il carro su tetti e macerie** quando lo si rimette (F7, spawn_near).
+9. **Bilanciamento** (passo D): boss quasi immune al 75, un AP distrugge quasi tutto il resto.
+10. **Manca il legno** come muro degli edifici: serve per provare la demolizione del legno.
+11. Radio: "Coassiale surriscaldata!" ripetuto 5 volte di fila; da raggruppare.
+
+## Da guardare tu, a occhio
+
+1. **Grattacielo**: con la mappa a 12 piani, un FRAG alla base della torre, e guarda il crollo e la piramide di macerie.
+2. **Relitti come riparo**: tira un AP al technical con il relitto della bike sulla linea, e guarda se il colpo si ferma sul relitto.
+3. **Morti in aria**: un FRAG su una squadra ferma, poi avvicina la camera ai corpi.
