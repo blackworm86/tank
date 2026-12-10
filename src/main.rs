@@ -62,7 +62,13 @@ fn main() -> ExitCode {
     // Porting phase 9: a map picked on the command line (`--map`, `--biome`, ...), checked before the window opens.
     let mut config = config;
     // --gis: the map of a real place (tools/gis-import). Its size is the pack's; the picks of the map do not go with it.
-    let gis_pack = match &cli.gis {
+    // The sandbox plays on its own drawn map (maps/sandbox, tools/sandbox-map/make_pack.py) unless --gis names one,
+    // the tank at its start facing the range.
+    let gis_dir = cli.gis.clone().or_else(|| cli.sandbox.then(|| PathBuf::from(rustline::systems::sandbox::MAP_DIR)));
+    if cli.sandbox {
+        rustline::systems::sandbox::place_start(&mut config);
+    }
+    let gis_pack = match &gis_dir {
         Some(dir) => {
             if cli.map.biome.is_some() || cli.map.layout.is_some() || cli.map.geo.is_some() || cli.map.shape.is_some() || cli.map.size.is_some() {
                 return fail("--gis non va con --biome, --layout, --geo, --shape o --size: la mappa è quella del pacco", interactive);

@@ -72,6 +72,18 @@ pub struct PackMeta {
     /// The attributions (OSM ODbL, the terrain sources), kept with the pack.
     #[serde(default)]
     pub attributions: Vec<serde_json::Value>,
+    /// Whether the game places its own sites (start, outposts, camps) on it: a real place yes, the sandbox's drawn
+    /// map (tools/sandbox-map/make_pack.py) no.
+    #[serde(default = "yes")]
+    pub sites: bool,
+    /// The biome whose ground it wears (`[biome.<id>]` of data/base/lands.toml): its grass patches over the soil and
+    /// its mud under the water. `None`: bare soil, sand and rock.
+    #[serde(default)]
+    pub biome: Option<String>,
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// A building of `vectors.json`: its footprint, its bounding box `[x0, z0, x1, z1]` in metres and its height.
@@ -402,7 +414,7 @@ pub fn generate(cfg: &GameConfig, pack: &GisPack, seed: u32, stage: &mut dyn FnM
     let wl = cfg.relief.water_level_m;
     // phase 9c: the game's own sites, placed and built on the real ground
     stage(1);
-    let (placed_sites, places) = layout::place_sites(&mut land, &cfg.build, &cfg.map, seed, wl, None, None);
+    let (placed_sites, places) = if pack.meta.sites { layout::place_sites(&mut land, &cfg.build, &cfg.map, seed, wl, None, None) } else { (Vec::new(), Default::default()) };
     let roads = roads_of(pack, &land.hf, &land.wt);
     stage(2);
     // the real water is the water: no hollows are filled, the lakes are the pack's
@@ -415,7 +427,15 @@ pub fn generate(cfg: &GameConfig, pack: &GisPack, seed: u32, stage: &mut dyn FnM
     let fine_ids = fine::FineIds::resolve(&materials)?;
     let shades = layout::shades(&mut materials, &plan, &fine_ids)?;
     stage(4);
-    let mut world: VoxelWorld = columns::build(&land, &cfg.columns, ids, dims, cfg.world.voxel_m, cfg.world.brick_capacity, None).map_err(|e| e.to_string())?;
+    // the pack's biome, if it names one: grass in patches, mud under the water
+    let bground = match &pack.meta.biome {
+        Some(id) => {
+            let b = cfg.map.biome.iter().find(|b| b.id == *id).ok_or_else(|| format!("pack.json: il bioma «{id}» non c'è"))?;
+            Some(super::biome::tint(&mut materials, ids, b)?)
+        }
+        None => None,
+    };
+    let mut world: VoxelWorld = columns::build(&land, &cfg.columns, ids, dims, cfg.world.voxel_m, cfg.world.brick_capacity, bground).map_err(|e| e.to_string())?;
     world.set_kinds(materials.kinds(ids.water));
     stage(5);
     let look = layout::RoadLook::resolve(&materials, &roads.lines, cfg.build.road_wear)?;

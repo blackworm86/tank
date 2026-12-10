@@ -28,6 +28,7 @@ production/session-state/
 # === Local sandboxes and scratch work ===
 examples/
 sandbox/
+!maps/sandbox/
 sandboxes/
 tests/sandboxes/
 

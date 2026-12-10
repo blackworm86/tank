@@ -2,7 +2,7 @@
 //! (the director, 2026-12-10: "una modalità sandbox in cui testare scafi, armi, upgrade e soldati/formazioni con una
 //! mappa di prova e nemici non reattivi").
 //!
-//! - A range of the enemies ahead of the tank's start, at 30, 60 and 120 m: raiders of every trade and the Horde's
+//! - A range of the enemies ahead of the tank's start, from 30 to 150 m on its own drawn map (maps/sandbox): raiders of every trade and the Horde's
 //!   vehicles, held still (they neither think, drive nor fire) until F5 lets them act; they take hits and die as ever.
 //! - The workshop free (`UiState::sandbox`), the Colpi never run out, the sector never ends.
 //! - F5 enemies still / acting, F6 a new range, F7 the tank put back at its start whole, F8 the next hull (the tank
@@ -60,13 +60,36 @@ pub fn enemies_act(sb: Option<Res<Sandbox>>) -> bool {
     sb.is_none_or(|s| s.active)
 }
 
-/// The range: what stands where, as (metres ahead, metres to the right) of the tank's start. Raider bands by their
-/// trades, the Horde's vehicles by kind.
-pub const RANGE_BANDS: [(f32, f32, &[&str]); 2] =
-    [(30.0, -12.0, &["r_rifle", "r_mg", "r_rpg", "r_sniper"]), (60.0, -14.0, &["r_rifle", "r_bomber", "r_flame", "r_mortar"])];
+/// The range: what stands where, as (metres ahead, metres to the right) of the tank's start, each side of the main
+/// road. Every raider trade (units.toml r_*, the dog) in bands, every Horde vehicle ([`crate::horde::KINDS`]).
+pub const RANGE_BANDS: [(f32, f32, &[&str]); 4] = [
+    (30.0, -14.0, &["r_rifle", "r_mg", "r_rpg"]),
+    (30.0, 14.0, &["r_bomber", "r_flame", "r_rabble"]),
+    (60.0, -14.0, &["r_sniper", "r_mortar"]),
+    (60.0, 14.0, &["dog", "dog"]),
+];
 /// See [`RANGE_BANDS`].
-pub const RANGE_HULLS: [(f32, f32, &str); 7] =
-    [(30.0, 2.0, "bike"), (30.0, 10.0, "buggy"), (30.0, 18.0, "technical"), (60.0, 2.0, "truck"), (60.0, 14.0, "r_spg"), (120.0, -10.0, "r_tank"), (120.0, 10.0, "boss")];
+pub const RANGE_HULLS: [(f32, f32, &str); 8] = [
+    (45.0, -6.0, "bike"),
+    (45.0, 6.0, "buggy"),
+    (75.0, -8.0, "technical"),
+    (75.0, 8.0, "truck"),
+    (105.0, -10.0, "r_spg"),
+    (105.0, 10.0, "r_tank"),
+    (150.0, 0.0, "boss"),
+    (150.0, -25.0, "depot"),
+];
+
+/// The sandbox's map pack, under the repo root (tools/sandbox-map/make_pack.py).
+pub const MAP_DIR: &str = "maps/sandbox";
+/// Where the tank starts on it, a share of the side (x, z), and its heading, degrees (0: south, down the main road
+/// toward the range, up the screen as the camera looks).
+pub const START: ([f32; 2], f32) = ([0.5, 0.094], 0.0);
+
+/// Puts the tank's start on the sandbox's map ([`START`]).
+pub fn place_start(cfg: &mut GameConfig) {
+    (cfg.tank.spawn_at, cfg.tank.spawn_heading_deg) = START;
+}
 
 /// A spot `ahead` metres along `heading` from `at` and `right` metres to its right, kept `margin` inside a map of
 /// side `side`.
@@ -122,7 +145,7 @@ fn put_range(
         sb.told = true;
         b.say("Prova", "F4 squadre · F5 nemici fermi/attivi · F6 nuovo poligono · F7 carro di nuovo · F8 scafo · F9 invulnerabile · K officina gratis");
     }
-    println!("rustline prova: poligono a 30, 60 e 120 m ({} squadre, {} mezzi)", RANGE_BANDS.len(), RANGE_HULLS.len());
+    println!("rustline prova: poligono da 30 a 150 m ({} squadre, {} mezzi)", RANGE_BANDS.len(), RANGE_HULLS.len());
 }
 
 /// Each fixed step after the fight: the raiders held still or let act, the sector never ends, the Colpi never run
