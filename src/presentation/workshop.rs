@@ -93,7 +93,9 @@ pub fn draw_workshop(
     if !ui.msg.is_empty() {
         p.text(ui.msg.clone(), x0 + pw / 2.0, y0 + ph - 34.0, 14.0, hex("#ffe08a"), Align::Center);
     }
-    let keys = if ui.leaving { "Invio o Esc: parti per la mappa della campagna   ·   Backspace: resta nel settore   ·   1-3: schede" } else { "Esc: torna al campo   ·   1-3: schede   ·   il gioco è in pausa" };
+    let keys = if ui.sandbox {
+        "K o Esc: torna al campo   ·   1-3: schede   ·   tutto gratis, i livelli scendono con −   ·   F8 in campo: scafo"
+    } else if ui.leaving { "Invio o Esc: parti per la mappa della campagna   ·   Backspace: resta nel settore   ·   1-3: schede" } else { "Esc: torna al campo   ·   1-3: schede   ·   il gioco è in pausa" };
     p.text(keys, x0 + pw / 2.0, y0 + ph - 14.0, 13.0, hc::DIM, Align::Center);
     Ok(())
 }
