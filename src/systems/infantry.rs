@@ -100,6 +100,13 @@ pub struct InfantryCfg {
     pub hp: f32,
     /// How fast the dead go down with the ground under them (a crater dug under a body, a slab that gave way), m/s.
     pub corpse_fall_m_s: f32,
+    /// A man's body to what flies at him (production/piano-correzioni-collaudo.md B1): a capsule of this radius from
+    /// his feet to this height, this share of it when he crouches, metres.
+    pub body_r_m: f32,
+    /// See `body_r_m`.
+    pub body_h_m: f32,
+    /// See `body_r_m`.
+    pub crouch_k: f32,
     /// Walking speed (m/s) and the share of it a soldier runs at.
     pub speed: f32,
     /// See `speed`.
@@ -945,6 +952,26 @@ impl Infantry {
     }
 }
 
+impl Infantry {
+    /// The man on his feet whose body (a capsule, [`InfantryCfg::body_r_m`]) holds the point `p` (metres), of either
+    /// side: squad and index. What flies through the field stops on him (production/piano-correzioni-collaudo.md B1).
+    pub fn struck_at(&self, p: Vec3, cfg: &InfantryCfg) -> Option<(usize, usize)> {
+        let r2 = cfg.body_r_m * cfg.body_r_m;
+        for (s, q) in self.squads.iter().enumerate() {
+            for (i, m) in q.soldiers.iter().enumerate() {
+                if !m.afoot() || m.pos.distance_squared(p.xz()) > r2 {
+                    continue;
+                }
+                let h = cfg.body_h_m * if m.crouch { cfg.crouch_k } else { 1.0 };
+                if p.y >= m.y - 0.05 && p.y <= m.y + h {
+                    return Some((s, i));
+                }
+            }
+        }
+        None
+    }
+}
+
 impl Soldier {
     /// A man of role `role` (an index in `[[role]]`) standing at `pos`, feet at `y`, facing `heading`, with `hp`.
     pub fn new(role: usize, pos: Vec2, y: f32, heading: f32, hp: f32) -> Self {
@@ -1283,6 +1310,9 @@ mod tests {
             squad: vec!["rifle".into()],
             hp: 30.0,
             corpse_fall_m_s: 9.0,
+            body_r_m: 0.4,
+            body_h_m: 1.8,
+            crouch_k: 0.65,
             speed: 4.2,
             run_k: 1.25,
             stealth_k: 0.7,

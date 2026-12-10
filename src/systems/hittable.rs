@@ -515,7 +515,7 @@ mod tests {
     fn a_round_flying_through_a_body_bursts_on_it_and_one_on_the_ground_only_splashes() {
         let cfg = GameConfig::load("config/game.toml".as_ref()).unwrap();
         let mut h = Hulls { marks: vec![Mark { id: 7, pos: Vec2::new(10.0, 0.0), y: 0.0, rad: 2.0, top: 2.8, aim: 1.0, moving: false }], ..Default::default() };
-        let shell = Shell { pos: Vec3::new(14.0, 1.0, 0.0), vel: Vec3::new(400.0, 0.0, 0.0), origin: Vec2::ZERO, end_d: 500.0, overflown: false, life: 3.0, kind: 0 };
+        let shell = Shell { pos: Vec3::new(14.0, 1.0, 0.0), vel: Vec3::new(400.0, 0.0, 0.0), origin: Vec2::ZERO, life: 3.0, kind: 0 };
         let f = shell_meets(Some(&mut h), &cfg, Vec3::new(4.0, 1.0, 0.0), &shell, Flight::Flying);
         let Flight::Hit(p) = f else { panic!("no burst: {f:?}") };
         assert!((p.x - 8.0).abs() < 0.3, "at the body's near edge: {p}");

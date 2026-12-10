@@ -979,6 +979,32 @@ impl Battle {
         }
     }
 
+    /// A round that struck man `i` of squad `s` square (production/piano-correzioni-collaudo.md B1): `damage` on him,
+    /// whatever his side; a raider's band hears the gun as from a blast.
+    pub fn strike_man(&mut self, ai: &AiCfg, inf: &mut Infantry, s: usize, i: usize, damage: f32, tank_pos: Vec2) {
+        let Some(m) = inf.squads.get_mut(s).and_then(|q| q.soldiers.get_mut(i)) else { return };
+        if !m.alive() {
+            return;
+        }
+        m.hp -= damage;
+        m.morale -= ai.morale.hit * (damage / m.max_hp.max(1.0));
+        m.calm = 0.0;
+        if !m.alive() {
+            m.path.clear();
+            if inf.squads[s].side == Side::Raider {
+                self.kills += 1;
+            }
+            self.fallen(ai, inf, s, i);
+        }
+        if inf.squads[s].side == Side::Raider
+            && let Some(b) = self.band_of(s)
+        {
+            let at = tank_pos + self.scatter(ai.hear_gun_err_m);
+            let t = self.t;
+            self.sense(ai, b, Contact { at, err_m: ai.hear_gun_err_m, t, seen: true });
+        }
+    }
+
     /// A shell's blast at `at` (metres) of radius `radius_m`, `damage` at its middle: the raiders within it are hurt,
     /// and their band engaged — toward where it heard the gun, `tank_pos` give or take `hear_gun_err_m`, not the
     /// tank's own spot (design/enemy-ai.md §1.2).
