@@ -1271,7 +1271,7 @@ pub(crate) fn tests_pc() -> PathCfg {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     pub(super) fn pc() -> PathCfg {
@@ -1304,7 +1304,7 @@ mod tests {
         tests_cfg()
     }
 
-    pub(super) fn shipped_cfg() -> InfantryCfg {
+    pub(crate) fn shipped_cfg() -> InfantryCfg {
         InfantryCfg {
             orders: crate::systems::order_table::OrderTable::builtin(),
             squad: vec!["rifle".into()],

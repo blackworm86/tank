@@ -756,7 +756,8 @@ pub(super) fn run(
                 }
             } else if let Some((s, i)) = qa.target {
                 let man = &inf.squads[s].soldiers[i];
-                let chest = Vec3::new(man.pos.x, man.y + 1.0, man.pos.y);
+                // the mouse on the ground at his feet, as a player points him (the gunner aims his chest, B3)
+                let chest = Vec3::new(man.pos.x, man.y, man.pos.y);
                 qa.mouse = Some(chest);
                 c.mouse = Some(chest);
                 c.coax = true;
