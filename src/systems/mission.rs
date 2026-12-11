@@ -312,6 +312,7 @@ mod tests {
                 coax_spread_mrad: 15.0,
                 coax_move_k: 2.0,
                 coax_max_m: 150.0,
+                coax_snap_m: 1.5,
                 coax_hull_r_m: 1.6,
                 bullet_past_m: 30.0,
                 tank_body_r_m: 2.2,

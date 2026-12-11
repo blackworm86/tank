@@ -303,7 +303,8 @@ pub enum Flight {
 /// The muzzle of a tank, metres.
 pub fn muzzle(cfg: &GunCfg, tank: &Tank) -> Vec3 {
     let off = cfg.muzzle_ahead_m + cfg.barrel_m;
-    Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + cfg.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off)
+    let c = tank.pivot();
+    Vec3::new(c.x + tank.turret_yaw.sin() * off, tank.vy + cfg.muzzle_y_m, c.y + tank.turret_yaw.cos() * off)
 }
 
 /// The launch velocity of a shell from `from` to land at `to`: constant across, an arc up and down (launch).
@@ -341,10 +342,20 @@ pub fn line_of_fire_into(cfg: &GunCfg, map: &VoxelMap, tank: &Tank, to: Vec3, ou
     path_into(cfg, map, tank, muzzle(cfg, tank), to, Path::Shell, out);
 }
 
-/// The coax's muzzle (js `tankMuzzle(tk, 2.2)` without a model).
+/// The coax's muzzle: where the model has it beside the gun ([`Tank::coax_at`], turned with the turret round its
+/// ring), or `coax_muzzle_m` ahead of the ring on the gun's line before the model is read (js `tankMuzzle(tk, 2.2)`).
 pub fn coax_muzzle(cfg: &GunCfg, tank: &Tank) -> Vec3 {
-    let off = cfg.coax_muzzle_m;
-    Vec3::new(tank.pos.x + tank.turret_yaw.sin() * off, tank.vy + cfg.muzzle_y_m, tank.pos.y + tank.turret_yaw.cos() * off)
+    let c = tank.pivot();
+    match tank.coax_at {
+        Some(m) => {
+            let p = c + crate::systems::tank::turn(Vec2::new(m.x, m.z), tank.turret_yaw);
+            Vec3::new(p.x, tank.vy + m.y, p.y)
+        }
+        None => {
+            let off = cfg.coax_muzzle_m;
+            Vec3::new(c.x + tank.turret_yaw.sin() * off, tank.vy + cfg.muzzle_y_m, c.y + tank.turret_yaw.cos() * off)
+        }
+    }
 }
 
 /// The line of fire from `m` to `to` for a round flying `path` (js lineOfFire), into `out`.

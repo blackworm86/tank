@@ -15,6 +15,7 @@ tank_mid_m = 1.6  # porting: combat.tank_mid_m; P5: the hull's middle and its co
 crush_pad_m = 0.35  # porting: combat.crush_pad_m; unitstep.js:134: the hull's box + 0.35
 coax_spread_mrad = 15.0  # B3: the coax's cone, half-width in milliradians (about 1 m wide at 30 m, 3 m at 100 m)
 coax_move_k = 2.0  # B3: the cone on the move, x this
+coax_snap_m = 1.5  # the coax aims a raider's chest when he stands within this of the mouse, else the ground under it
 coax_max_m = 150.0  # B3: how far a coax round flies; past its useful range its damage falls to half here
 coax_hull_r_m = 1.6  # B3: a coax round within this of a vehicle's middle strikes its hull
 bullet_past_m = 30.0  # B4: a man's bullet flies this far past the man it was aimed at

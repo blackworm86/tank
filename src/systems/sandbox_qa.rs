@@ -112,6 +112,11 @@ pub(super) struct Qa {
     mouse: Option<Vec3>,
     drive: (f32, f32),
     tracers: Vec<Vec3>,
+    /// Where the first coax round of a step left from.
+    coax_from: Option<Vec3>,
+    /// The coax's photo taken in this step; how many taken.
+    coax_shot: bool,
+    coax_n: u32,
     fired: bool,
     shots0: u32,
     aim: Vec3,
@@ -154,8 +159,9 @@ fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
 /// The first round (see the module's doc).
 fn first(n_bld: usize) -> Vec<Step> {
     use Step::*;
-    let mut s = vec![Wait(7.0), Note("scafo leggero, 75 mm".into())];
+    let mut s = vec![Wait(7.0), Key(KeyCode::F4), Note("scafo leggero, 75 mm".into())];
     // the coax
+    s.push(Coax("terreno libero 20 m avanti, 8 m a destra", At::Ground(20.0, 8.0), 3.0));
     s.push(Coax("terreno vuoto 15 m avanti, 25 m a destra", At::Ground(15.0, 25.0), 3.0));
     s.push(Shot("qa-coax-vuoto.png".into()));
     s.push(Coax("cursore a metà strada verso un predone", At::LineToRaider(0.4), 3.0));
@@ -790,10 +796,44 @@ pub(super) fn run(
                 }
             } else {
                 c.coax = true;
-                // a tracer is new while younger than this frame (the fixed steps age it)
-                let new = battle.tracers.iter().filter(|t| t.side == Side::Player && t.by.0 == usize::MAX && t.age < dt * 0.999).map(|t| t.to);
-                qa.tracers.extend(new);
+                // the camera close on the tank and the mouse, as a player looks at them
+                if let Some(m) = qa.mouse {
+                    for mut cam in cams.iter_mut() {
+                        cam.focus = tank.pos.lerp(m.xz(), 0.4);
+                        cam.focus_y = tank.vy;
+                        cam.dist = 22.0_f32.clamp(cfg.camera.dist_min_m, cfg.camera.dist_max_m);
+                    }
+                }
+                // a tracer is new while younger than this frame (the fixed steps age it); counted once the turret is
+                // on the mouse (while it swings the coax fires along its line, wherever that is)
+                let new: Vec<_> = battle.tracers.iter().filter(|t| t.side == Side::Player && t.by == crate::systems::combat::COAX_BY && t.age < dt * 0.999).collect();
+                if let Some(t) = new.first().filter(|_| qa.coax_from.is_none()) {
+                    qa.coax_from = Some(t.from);
+                }
+                if tank.aligned {
+                    qa.tracers.extend(new.iter().map(|t| t.to));
+                }
+                // a photo while it fires
+                if qa.t >= secs * 0.8 && !qa.coax_shot {
+                    use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+                    qa.coax_shot = true;
+                    qa.coax_n += 1;
+                    let name = format!("qa-coax-{}-fuoco.png", qa.coax_n);
+                    commands.spawn(Screenshot::primary_window()).observe(save_to_disk(dir.join(&name)));
+                    println!("rustline qa: foto {name}");
+                }
                 if qa.t >= secs {
+                    if let Some(f) = qa.coax_from.take() {
+                        let mouth = crate::systems::gunnery::coax_muzzle(&cfg.gun, &tank);
+                        println!(
+                            "rustline qa: coassiale: bocca a {:.2} m dal centro dello scafo, {:.2} m su; perno della torretta {:?}, bocca sulla torretta {:?}; primo tracciante da {:.2} m dalla bocca",
+                            (f.xz() - tank.pos).length(),
+                            f.y - tank.vy,
+                            tank.turret_at,
+                            tank.coax_at,
+                            f.distance(mouth)
+                        );
+                    }
                     let m = qa.mouse.unwrap_or_default();
                     let from = Vec3::new(tank.pos.x, tank.y + cfg.combat.tank_mid_m, tank.pos.y);
                     let dm = (m.xz() - from.xz()).length();
@@ -809,6 +849,7 @@ pub(super) fn run(
                         qa.tracers.len()
                     );
                     qa.mouse = None;
+                    qa.coax_shot = false;
                     advance = true;
                 }
             }
@@ -833,7 +874,7 @@ pub(super) fn run(
                 qa.mouse = Some(chest);
                 c.mouse = Some(chest);
                 c.coax = true;
-                let new = battle.tracers.iter().filter(|t| t.side == Side::Player && t.by.0 == usize::MAX && t.age < dt * 0.999).map(|t| t.to);
+                let new = battle.tracers.iter().filter(|t| t.side == Side::Player && t.by == crate::systems::combat::COAX_BY && t.age < dt * 0.999).map(|t| t.to);
                 qa.tracers.extend(new);
                 if !man.alive() || qa.t > 5.0 {
                     let d = man.pos.distance(tank.pos);
