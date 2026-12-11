@@ -22,6 +22,12 @@ pub struct ReliefCfg {
     pub wave_amp_m: [f32; 2],
     pub hill_top: f32,
     pub hill_slope: f32,
+    /// Rv3: the tallest hills' flanks this steep (a hill's slope runs from `hill_slope` at 4 m to this at 12 m), but
+    /// for one gentle side.
+    pub hill_slope_steep: f32,
+    /// Rv3: an escarpment's face this steep on average, and its gaps' ramps this gentle.
+    pub scarp_steep: f32,
+    pub gap_grade: f32,
     pub hill_aspect: [f32; 2],
     pub fiume_depth_m: [f32; 2],
     pub ruscello_depth_m: [f32; 2],
@@ -90,7 +96,7 @@ pub struct Ground {
     /// The water's surface where there is water, else `NEG_INFINITY`.
     pub water: Vec<f32>,
     /// What each node is: 0 land, 1 roadway, 2 hamlet, 3 the water's bed or bank, 4 a road's shoulder, 5 a hamlet's
-    /// margin (only 0 is natural ground for the curves' measure).
+    /// margin, 6 an escarpment's face (only 0 is natural ground for the curves' measure).
     pub kind: Vec<u8>,
     /// How deep the valley is cut here (0 off it), for the banks' measure.
     pub cut: Vec<f32>,
@@ -172,19 +178,60 @@ pub fn build(c: &ReliefCfg, s: &Scheme, seed: u64) -> Ground {
             g.z[i] += amp * value_noise(q, salt);
         }
     }
-    // the hills: an oval flat top and flanks that fall as a cosine, never steeper than hill_slope
+    // the escarpments and the ridge: a steep natural step, its face `h / scarp_steep` wide, the side left of its line
+    // raised; in a gap the face widens to a gentle ramp
+    // how far each node lies from the water (up to 60 m): a corridor's flank sinks to nothing by the water
+    let mut wet_d = vec![f32::INFINITY; n];
+    if let Some(w) = &s.water {
+        for (pts, wid) in w.channels() {
+            for (p, wd) in pts.iter().zip(wid) {
+                stamp(&g, *p, 60.0, |i, d| wet_d[i] = wet_d[i].min((d - wd * 0.5).max(0.0)));
+            }
+        }
+    }
+    for sc in &s.scarps {
+        let f = scarp_field(sc, g.nx, g.ny, cell);
+        let face = sc.h / c.scarp_steep;
+        for i in 0..n {
+            let (d, along) = f[i];
+            if !d.is_finite() {
+                continue;
+            }
+            let open = if sc.flank { 40.0 } else { 6.0 };
+            let gap = sc.gaps.iter().map(|q| 1.0 - smoothstep(((along - q).abs() - open) / 12.0)).fold(0.0, f32::max);
+            let tw = face + (sc.h / c.gap_grade - face) * gap;
+            let up = match sc.band {
+                None => smoothstep((d + tw * 0.5) / tw),
+                Some(b) => smoothstep((d + b * 0.5 + tw * 0.5) / tw) * smoothstep((b * 0.5 - d + tw * 0.5) / tw),
+            };
+            let by_water = if sc.flank { smoothstep((wet_d[i] - 12.0) / 36.0) } else { 1.0 };
+            g.z[i] += sc.h * up * by_water;
+            // the face of a step (not a gap's ramp): rough ground by design, not a bank and not undulation
+            if up > 0.02 && up < 0.98 && gap < 0.5 && by_water > 0.5 {
+                g.kind[i] = 6;
+            }
+        }
+    }
+    // the hills: an oval flat top and flanks that fall as a cosine; the taller the hill the steeper its flanks, but
+    // for one gentle side the tank can climb
     for h in &s.hills {
         let aspect = r.range(c.hill_aspect);
         let turn = r.range([0.0, std::f32::consts::PI]);
+        let gentle = Vec2::from_angle(r.range([0.0, std::f32::consts::TAU]));
         let (sn, cs) = turn.sin_cos();
         let top = h.r * c.hill_top;
-        let skirt = (h.h * std::f32::consts::PI / (2.0 * c.hill_slope)).max(h.r - top);
+        let k = ((h.h - 4.0) / 8.0).clamp(0.0, 1.0);
+        let slope = c.hill_slope + (c.hill_slope_steep - c.hill_slope) * k;
+        let skirt = (h.h * std::f32::consts::PI / (2.0 * slope)).max(h.r - top);
+        let soft = h.h * std::f32::consts::PI / (2.0 * c.hill_slope);
         for i in 0..n {
             let v = g.pos(i) - h.at;
             let q = Vec2::new((v.x * cs + v.y * sn) / aspect, -v.x * sn + v.y * cs);
             let d = q.length();
-            if d < top + skirt {
-                let t = ((d - top) / skirt).clamp(0.0, 1.0);
+            let face = v.normalize_or(Vec2::X).dot(gentle).max(0.0).powi(2);
+            let sk = skirt + (soft.max(skirt) - skirt) * face;
+            if d < top + sk {
+                let t = ((d - top) / sk).clamp(0.0, 1.0);
                 g.z[i] += h.h * 0.5 * (1.0 + (std::f32::consts::PI * t).cos());
             }
         }
@@ -198,13 +245,15 @@ pub fn build(c: &ReliefCfg, s: &Scheme, seed: u64) -> Ground {
             WaterKind::Ruscello => (r.range(c.ruscello_depth_m), r.range(c.ruscello_water_m)),
             WaterKind::Canale => (c.canale_depth_m, c.canale_water_m),
         };
-        let half = w.width * 0.5;
+        let half = w.wid.iter().copied().fold(w.width, f32::max) * 0.5;
         // the banks rise from the bed at one slope (within bank_max): the land is cut only where it stands above
         // that line, softly; a canal has walls
         let slope = r.range(c.bank_slope);
-        let bank = if w.kind == WaterKind::Canale { 0.0 } else { (c.limits.relief_m + depth) / slope };
+        let bank = if w.kind == WaterKind::Canale { 0.0 } else { (c.limits.relief_m.min(8.0) + depth) / slope };
         water_level = Some((half, depth, wdepth, bank.min(12.0)));
-        let reach = half + bank + cell;
+        // the valley reaches at most 40 m past the water, its cut fading over the last 15 m: a hill or an escarpment
+        // farther off keeps its height
+        let reach = half + bank.min(40.0) + cell;
         // the water's level along its course: the ground averaged over 40 m, never rising downstream (a river flows)
         let raw: Vec<f32> = w.pts.iter().map(|p| g.at(*p)).collect();
         let m = raw.len();
@@ -224,16 +273,27 @@ pub fn build(c: &ReliefCfg, s: &Scheme, seed: u64) -> Ground {
         if down {
             lev.reverse();
         }
+        // every channel: the main one, the branch at the level of the main one's nearest point
+        let mut lines: Vec<(Vec2, f32, f32)> = w.pts.iter().zip(&w.wid).zip(&lev).map(|((p, wd), l)| (*p, *wd * 0.5, *l)).collect();
+        if let Some((bp, bw)) = &w.branch {
+            for (p, wd) in bp.iter().zip(bw) {
+                let (_, sp) = super::scheme::poly_nearest(&w.pts, *p, 2.0);
+                let k = ((sp / 2.0).round() as usize).min(m - 1);
+                lines.push((*p, *wd * 0.5, lev[k]));
+            }
+        }
         // the lowest the land may stand at each node: the bed, then the bank's line
         let mut cap = vec![f32::INFINITY; n];
         let mut surf = vec![f32::NEG_INFINITY; n];
-        for (p, &base) in w.pts.iter().zip(&lev) {
-            stamp(&g, *p, reach, |i, d| {
+        let mut near = vec![f32::INFINITY; n];
+        for &(p, half, base) in &lines {
+            stamp(&g, p, reach, |i, d| {
                 let line = base - depth + slope * (d - half).max(0.0);
                 if w.kind == WaterKind::Canale && d > half {
                     return;
                 }
                 cap[i] = cap[i].min(line);
+                near[i] = near[i].min(d - half);
                 if d <= half {
                     surf[i] = surf[i].max(base - depth + wdepth);
                 }
@@ -246,11 +306,15 @@ pub fn build(c: &ReliefCfg, s: &Scheme, seed: u64) -> Ground {
             // a soft minimum: no crease where the bank meets the land
             let (z, k) = (g.z[i], 0.6);
             let h = (0.5 + 0.5 * (cap[i] - z) / k).clamp(0.0, 1.0);
-            let nz = cap[i] + (z - cap[i]) * h - k * h * (1.0 - h);
+            let fade = 1.0 - smoothstep((near[i] - (reach - half - 15.0)) / 15.0);
+            let nz = z + (cap[i] + (z - cap[i]) * h - k * h * (1.0 - h) - z) * fade;
             if nz < z - 0.01 {
                 g.cut[i] = z - nz;
                 g.z[i] = nz;
-                g.kind[i] = 3;
+                // the bank proper: the band by the water (farther off, a cut into a rise is a bluff, not a bank)
+                if near[i] <= 25.0 && g.kind[i] != 6 {
+                    g.kind[i] = 3;
+                }
             }
             if surf[i].is_finite() {
                 g.water[i] = surf[i];
@@ -302,6 +366,7 @@ pub fn build(c: &ReliefCfg, s: &Scheme, seed: u64) -> Ground {
             (Some(i), ro.pts.clone(), ro.step, half, grade)
         })
         .chain(s.traverses.iter().map(|t| (None, t.pts.clone(), 2.0, c.half_traverse_m, c.grade)))
+        .chain(s.spurs.iter().map(|p| (None, p.clone(), 2.0, c.half_traverse_m, c.grade)))
         .collect();
     for (route, pts, step, half, grade) in lines {
         lay_road(c, s, &mut g, route, &pts, step, half, grade, water_level, &flats);
@@ -403,7 +468,9 @@ fn lay_road(c: &ReliefCfg, s: &Scheme, g: &mut Ground, route: Option<usize>, pts
     }
     for i in 0..g.z.len() {
         let (d, k) = best[i];
-        if !d.is_finite() || spans.iter().any(|&(a, b)| k >= a && k <= b) || (route.is_none() && g.kind[i] == 1) {
+        // under a bridge only the water stays open: up to its edge the road runs on an embankment at the deck's level,
+        // where the bridge's abutments stand
+        if !d.is_finite() || (g.water[i].is_finite() && spans.iter().any(|&(a, b)| k >= a && k <= b)) || (route.is_none() && g.kind[i] == 1) {
             continue;
         }
         let w = if d <= half { 1.0 } else { 1.0 - smoothstep(((d - half) / c.shoulder_m).clamp(0.0, 1.0)) };
@@ -496,14 +563,17 @@ pub fn measure(c: &ReliefCfg, s: &Scheme, g: &Ground) -> Vec<Check> {
     let mut hv = Vec::new();
     for &(at, top, h) in &g.hills {
         let peak = (0..g.z.len()).filter(|&i| g.pos(i).distance(at) <= top).map(|i| g.z[i]).fold(f32::NEG_INFINITY, f32::max);
-        let skirt = (h * std::f32::consts::PI / (2.0 * c.hill_slope)).max(0.0);
-        let ring: Vec<f32> = (0..64).map(|k| at + Vec2::from_angle(k as f32 * std::f32::consts::TAU / 64.0) * (top + skirt * c.hill_aspect[1] + 6.0)).filter(|p| p.x >= 0.0 && p.y >= 0.0 && p.x <= (g.nx - 1) as f32 * g.cell && p.y <= (g.ny - 1) as f32 * g.cell).map(|p| g.at(p)).collect();
-        let base = if ring.is_empty() { 0.0 } else { ring.iter().sum::<f32>() / ring.len() as f32 };
+        let k = ((h - 4.0) / 8.0).clamp(0.0, 1.0);
+        let skirt = (h * std::f32::consts::PI / (2.0 * (c.hill_slope + (c.hill_slope_steep - c.hill_slope) * k))).max(0.0);
+        let mut ring: Vec<f32> = (0..64).map(|k| at + Vec2::from_angle(k as f32 * std::f32::consts::TAU / 64.0) * (top + skirt * c.hill_aspect[1] + 6.0)).filter(|p| p.x >= 0.0 && p.y >= 0.0 && p.x <= (g.nx - 1) as f32 * g.cell && p.y <= (g.ny - 1) as f32 * g.cell).map(|p| g.at(p)).collect();
+        // the median of the ring: the gentle side's longer slope, a road or a valley on one side do not move it
+        ring.sort_by(f32::total_cmp);
+        let base = if ring.is_empty() { 0.0 } else { ring[ring.len() / 2] };
         let got = peak - base;
-        hills_ok &= got >= s_hill_min(c) - lim.hill_tol_m && got <= s_hill_max(c) + lim.hill_tol_m;
-        hv.push(format!("{got:.1} m"));
+        hills_ok &= (got - h).abs() <= lim.hill_tol_m;
+        hv.push(format!("{got:.1} m su {h:.1}"));
     }
-    add("alture sul terreno", if hv.is_empty() { "nessuna".into() } else { hv.join(", ") }, "4-5 m sul terreno intorno".into(), hills_ok);
+    add("alture sul terreno", if hv.is_empty() { "nessuna".into() } else { hv.join(", ") }, format!("l'altezza chiesta ± {:.1} m sul terreno intorno", lim.hill_tol_m), hills_ok);
     // R4: the crossings
     let mut cross_ok = true;
     let mut cv = Vec::new();
@@ -539,12 +609,48 @@ pub fn measure(c: &ReliefCfg, s: &Scheme, g: &Ground) -> Vec<Check> {
     card
 }
 
-fn s_hill_min(c: &ReliefCfg) -> f32 {
-    c.limits.relief_m.min(4.0)
-}
-
-fn s_hill_max(c: &ReliefCfg) -> f32 {
-    c.limits.relief_m.min(5.0)
+/// For each node, its signed distance across an escarpment's line (positive on the raised side, left of the line's
+/// direction) and how far along the line it lies. The line runs mostly along one axis (across the travel, or along it
+/// for a corridor's flank): it is read as a function of that axis.
+fn scarp_field(sc: &super::scheme::Scarp, nx: usize, ny: usize, cell: f32) -> Vec<(f32, f32)> {
+    let (a, b) = (sc.pts[0], sc.pts[sc.pts.len() - 1]);
+    let along_x = (b.x - a.x).abs() >= (b.y - a.y).abs();
+    let dir = if along_x { (b.x - a.x).signum() } else { (b.y - a.y).signum() };
+    // the line as v(u): across coordinate and arc length at each metre of the main axis
+    let (u0, u1) = if along_x { (a.x.min(b.x), a.x.max(b.x)) } else { (a.y.min(b.y), a.y.max(b.y)) };
+    let steps = (u1 - u0).ceil().max(1.0) as usize + 1;
+    let mut v = vec![0.0f32; steps];
+    let mut arc = vec![0.0f32; steps];
+    let (mut k, mut acc) = (0usize, 0.0f32);
+    let pts: Vec<Vec2> = if dir > 0.0 { sc.pts.clone() } else { sc.pts.iter().rev().copied().collect() };
+    let uv = |p: Vec2| if along_x { (p.x, p.y) } else { (p.y, p.x) };
+    for (j, vj) in v.iter_mut().enumerate() {
+        let u = u0 + j as f32;
+        while k + 2 < pts.len() && uv(pts[k + 1]).0 < u {
+            acc += pts[k].distance(pts[k + 1]);
+            k += 1;
+        }
+        let (p0, p1) = (uv(pts[k]), uv(pts[(k + 1).min(pts.len() - 1)]));
+        let t = if (p1.0 - p0.0).abs() > 1e-4 { ((u - p0.0) / (p1.0 - p0.0)).clamp(0.0, 1.0) } else { 0.0 };
+        *vj = p0.1 + (p1.1 - p0.1) * t;
+        arc[j] = acc + pts[k].distance(pts[(k + 1).min(pts.len() - 1)]) * t;
+    }
+    let total = arc[steps - 1];
+    let mut out = vec![(f32::NAN, 0.0); nx * ny];
+    for y in 0..ny {
+        for x in 0..nx {
+            let p = Vec2::new(x as f32 * cell, y as f32 * cell);
+            let (u, w) = uv(p);
+            let j = ((u - u0).round().max(0.0) as usize).min(steps - 1);
+            let slope = (v[(j + 1).min(steps - 1)] - v[j.saturating_sub(1)]) / 2.0;
+            let d = (w - v[j]) / (1.0 + slope * slope).sqrt();
+            // left of the line's direction: +y for a line drawn along +x, -x for one drawn along +y
+            let d = if along_x { d * dir } else { -d * dir };
+            let s = if dir > 0.0 { arc[j] } else { total - arc[j] };
+            out[x + nx * y] = (d, s);
+        }
+    }
+    out
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -776,6 +882,20 @@ mod tests {
             let Err((g, _)) = generate(&c.relief, &s) else { continue };
             for k in measure(&c.relief, &s, &g).iter().filter(|k| !k.ok) {
                 println!("seed {seed} {:?} {} | {}", s.water.as_ref().map(|w| w.kind), k.name, k.value);
+                if k.name == "pendenza lungo le vie" {
+                    for (ri, ro) in s.routes.iter().enumerate() {
+                        let mut sp = 0.0;
+                        while sp + 6.0 <= ro.len() {
+                            let gr = (g.at(ro.at(sp + 6.0)) - g.at(ro.at(sp))).abs() / 6.0;
+                            if gr > 0.105 {
+                                let p = ro.at(sp + 3.0);
+                                let i = (p.y.round() as usize) * g.nx + p.x.round() as usize;
+                                println!("   via {ri} {:?} a {sp:.0} m su {:.0}: {:.1}% tipo {} ponti {:?}", ro.kind, ro.len(), gr * 100.0, g.kind[i], g.spans);
+                            }
+                            sp += 2.0;
+                        }
+                    }
+                }
             }
         }
     }

@@ -35,6 +35,8 @@ pub struct SchemeCfg {
     pub hills: HillsCfg,
     /// R2.6: the watercourse.
     pub water: WaterCfg,
+    /// Rv3: the escarpments and the ridge.
+    pub scarps: ScarpsCfg,
     /// R9: the measures' thresholds.
     pub limits: Limits,
     /// R3-R4: the ground under the scheme (step G2).
@@ -58,9 +60,18 @@ pub struct ShapeCfg {
 #[serde(deny_unknown_fields)]
 pub struct RoutesCfg {
     pub three_p: f32,
-    pub inner: [u32; 2],
-    pub sway: f32,
-    pub fan_m: f32,
+    /// Rv2: the sideways shifts of a route (a 45° leg or a 90° elbow), the Strada at most one.
+    pub legs: [u32; 2],
+    /// How far a shift moves the route across, metres.
+    pub leg_m: [f32; 2],
+    /// The chance a shift is a 90° elbow rather than a 45° leg (not on the Strada).
+    pub turn90_p: f32,
+    /// The bends' radii: main road, secondary road, track.
+    pub arc_m: [f32; 3],
+    /// The chance of a side road from an outer route to the side edge.
+    pub spur_p: f32,
+    /// Rv2: how worn the roads are, 0-1 (patches, potholes, broken stretches, faded markings).
+    pub wear: f32,
     pub edge_m: f32,
     pub traverses: [u32; 2],
     pub traverse_at: [f32; 2],
@@ -114,7 +125,8 @@ pub struct HordeCfg {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HillsCfg {
-    pub count_p: [f32; 3],
+    /// The chance of 0, 1, 2, ... hills.
+    pub count_p: Vec<f32>,
     pub radius_m: [f32; 2],
     pub height_m: [f32; 2],
     pub off_m: [f32; 2],
@@ -131,7 +143,33 @@ pub struct WaterCfg {
     pub fiume_m: [f32; 2],
     pub ruscello_m: [f32; 2],
     pub canale_m: [f32; 2],
+    /// Rv4: a bend every this many metres across ...
+    pub bend_m: [f32; 2],
+    /// ... the width swelling and narrowing by this share ...
+    pub wid_var: f32,
+    /// ... and the chance of a second channel round an island, its length and how far it swings from the first.
+    pub branch_p: f32,
+    pub branch_len_m: [f32; 2],
+    pub branch_off_m: [f32; 2],
     pub p: WaterP,
+}
+
+/// Rv3: the escarpments and the ridge, see `config/biomes/campagna.toml`.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScarpsCfg {
+    pub count: [u32; 2],
+    pub h_m: [f32; 2],
+    pub wiggle_m: [f32; 2],
+    pub bend_m: [f32; 2],
+    pub gaps: [u32; 2],
+    pub gap_w_m: [f32; 2],
+    pub ridge_p: f32,
+    pub ridge_h_m: [f32; 2],
+    pub ridge_w_m: [f32; 2],
+    pub corridor_h_m: [f32; 2],
+    pub clear_borgo_m: f32,
+    pub clear_water_m: f32,
 }
 
 /// The chance of each kind of water.
@@ -164,6 +202,8 @@ pub struct Limits {
     pub hill_h_m: [f32; 2],
     pub crossing_clear_m: f32,
     pub watch_m: f32,
+    /// Rv3: the least passages an escarpment has.
+    pub scarp_passes: u32,
 }
 
 /// A route's character (R2.1).
@@ -387,9 +427,48 @@ pub enum Crossing {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Water {
     pub kind: WaterKind,
+    /// The mean width, metres.
     pub width: f32,
     pub pts: Vec<Vec2>,
+    /// Rv4: the width at each point.
+    pub wid: Vec<f32>,
+    /// Rv4: a second channel round an island, its line and widths.
+    pub branch: Option<(Vec<Vec2>, Vec<f32>)>,
     pub crossings: Vec<(usize, Vec2, f32, Crossing)>,
+}
+
+impl Water {
+    /// Its channels: the main one, then the branch.
+    pub fn channels(&self) -> Vec<(&[Vec2], &[f32])> {
+        let mut v: Vec<(&[Vec2], &[f32])> = vec![(&self.pts, &self.wid)];
+        if let Some((p, w)) = &self.branch {
+            v.push((p, w));
+        }
+        v
+    }
+
+    /// The crossings of a line with every channel.
+    pub fn hits(&self, line: &[Vec2]) -> Vec<(Vec2, f32)> {
+        self.channels().iter().flat_map(|(p, _)| poly_hits(line, p)).collect()
+    }
+
+    /// How far `p` lies from the nearest channel's edge.
+    pub fn clear_of(&self, p: Vec2) -> f32 {
+        self.channels().iter().map(|(pts, _)| poly_nearest(pts, p, 2.0).0).fold(f32::INFINITY, f32::min) - self.width * 0.5
+    }
+}
+
+/// Rv3: an escarpment (or, with `band`, a ridge): its line, its height, the side it raises (left of its direction), the
+/// gaps where it falls to a natural ramp (metres along it).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Scarp {
+    pub pts: Vec<Vec2>,
+    pub h: f32,
+    /// A ridge: its width; the band about the line is raised.
+    pub band: Option<f32>,
+    pub gaps: Vec<f32>,
+    /// One of the corridor's flanks (an elongated stage): no passages needed.
+    pub flank: bool,
 }
 
 /// A stage's tactical scheme.
@@ -409,6 +488,12 @@ pub struct Scheme {
     pub posts: Vec<Post>,
     pub hills: Vec<Hill>,
     pub water: Option<Water>,
+    /// Rv1: an elongated stage's corridor across (from, to); None on a square one.
+    pub corridor: Option<(f32, f32)>,
+    /// Rv3: the escarpments, the ridge and the corridor's flanks.
+    pub scarps: Vec<Scarp>,
+    /// Rv2: the side roads from an outer route to the side edge.
+    pub spurs: Vec<Vec<Vec2>>,
     /// How many drafts it took.
     pub tries: u32,
 }
@@ -447,30 +532,42 @@ pub fn generate(c: &SchemeCfg, seed: u64) -> Result<Scheme, (Scheme, Vec<Check>)
 // The draft
 
 fn draft(c: &SchemeCfg, r: &mut Rng) -> Option<Scheme> {
-    let sh = &c.shape;
-    let square = r.chance(sh.square_p);
-    let snap = |v: f32| (v / sh.step_m).round() * sh.step_m;
-    let (w, l) = if square {
-        let s = snap(r.range(sh.square_m));
-        (s, s)
-    } else {
-        (snap(r.range(sh.long_w_m)), snap(r.range(sh.long_l_m)))
-    };
-    let gate_in = w * (0.5 + r.range([-0.12, 0.12]));
-    let gate_out = w * (0.5 + r.range([-0.12, 0.12]));
-    let mut s = Scheme { w, l, square, gate_in, gate_out, ..Default::default() };
-    s.water = water(c, r, w, l);
+    let mut s = frame(c, r);
+    s.water = water(c, r, s.w, s.l);
     lay_routes(c, r, &mut s)?;
     cross(c, r, &mut s)?;
     lay_zones(c, r, &mut s)?;
     lay_traverses(c, r, &mut s)?;
+    lay_scarps(c, r, &mut s)?;
     lay_hills(c, r, &mut s);
     lay_pois(c, r, &mut s)?;
     lay_posts(c, r, &mut s)?;
     Some(s)
 }
 
-/// R2.6: the watercourse, from one long side to the other, or none.
+/// Rv1: the square the stage fills, its side a multiple of 16 m (the world's); an elongated stage is a corridor in it.
+fn frame(c: &SchemeCfg, r: &mut Rng) -> Scheme {
+    let sh = &c.shape;
+    let square = r.chance(sh.square_p);
+    let snap = |v: f32| (v / 16.0).round() * 16.0;
+    let (side, corridor) = if square {
+        (snap(r.range(sh.square_m)), None)
+    } else {
+        let side = snap(r.range(sh.long_l_m));
+        let cw = (r.range(sh.long_w_m) / sh.step_m).round() * sh.step_m;
+        let x0 = ((side - cw) * 0.5).floor();
+        (side, Some((x0, x0 + cw)))
+    };
+    Scheme { w: side, l: side, square, corridor, ..Default::default() }
+}
+
+/// The span across the routes take: the corridor, or the square less its edges.
+fn lanes_span(c: &SchemeCfg, s: &Scheme) -> (f32, f32) {
+    s.corridor.map_or((c.routes.edge_m, s.w - c.routes.edge_m), |(a, b)| (a + 14.0, b - 14.0))
+}
+
+/// R2.6, Rv4: the watercourse from one side edge to the other, or none: a river or a stream bends in marked loops, its
+/// width swells and narrows, and it may split round an island; a canal runs straight.
 fn water(c: &SchemeCfg, r: &mut Rng, w: f32, l: f32) -> Option<Water> {
     let p = &c.water.p;
     let sum = (p.fiume + p.ruscello + p.canale + p.nessuna).max(1e-6);
@@ -490,74 +587,153 @@ fn water(c: &SchemeCfg, r: &mut Rng, w: f32, l: f32) -> Option<Water> {
         WaterKind::Ruscello => c.water.ruscello_m,
         WaterKind::Canale => c.water.canale_m,
     });
-    let pts = if kind == WaterKind::Canale {
+    if kind == WaterKind::Canale {
         let tilt = r.range([-1.0, 1.0]) * c.water.canal_tilt_deg.to_radians();
         let a = Vec2::new(-4.0, y0 - (w * 0.5 + 4.0) * tilt.tan());
         let b = Vec2::new(w + 4.0, y0 + (w * 0.5 + 4.0) * tilt.tan());
-        resample(&[a, b], 2.0)
-    } else {
-        // the bends: a control point every 40-60 m across, swinging up and down the travel
-        let mut ctrl = vec![Vec2::new(-4.0, y0)];
-        let mut x = 0.0;
-        while x < w {
-            x = (x + r.range([40.0, 60.0])).min(w + 4.0);
-            ctrl.push(Vec2::new(x, y0 + r.range([-1.0, 1.0]) * r.range(c.water.sway_m)));
+        let pts = resample(&[a, b], 2.0);
+        let wid = vec![width; pts.len()];
+        return Some(Water { kind, width, pts, wid, branch: None, crossings: Vec::new() });
+    }
+    // the loops: a control point every bend, swinging to alternate sides of the course
+    let mut ctrl = vec![Vec2::new(-8.0, y0)];
+    let mut x = -8.0;
+    let mut side = r.sign();
+    while x < w + 8.0 {
+        x = (x + r.range(c.water.bend_m)).min(w + 8.0);
+        side = -side;
+        ctrl.push(Vec2::new(x, y0 + side * r.range(c.water.sway_m)));
+    }
+    let pts = resample(&catmull(&ctrl, 16), 2.0);
+    let (f1, f2, ph1, ph2) = (r.range([30.0, 50.0]), r.range([14.0, 22.0]), r.f() * 6.3, r.f() * 6.3);
+    let var = c.water.wid_var;
+    let wid: Vec<f32> = pts.iter().map(|q| width * (1.0 + var * (0.6 * (q.x / f1 + ph1).sin() + 0.4 * (q.x / f2 + ph2).sin()))).collect();
+    // an island: a second channel leaves the first and comes back to it, bowing to one side
+    let mut branch = None;
+    if r.chance(c.water.branch_p) {
+        let len = r.range(c.water.branch_len_m);
+        let x0 = r.range([w * 0.2, (w * 0.8 - len).max(w * 0.2 + 1.0)]);
+        let i0 = pts.iter().position(|q| q.x >= x0)?;
+        let i1 = pts.iter().position(|q| q.x >= x0 + len)?;
+        let off = r.range(c.water.branch_off_m) * r.sign();
+        let mut bp = Vec::new();
+        let mut bw = Vec::new();
+        for i in i0..=i1 {
+            let t = (i - i0) as f32 / (i1 - i0).max(1) as f32;
+            let d = (pts[(i + 1).min(pts.len() - 1)] - pts[i.saturating_sub(1)]).normalize_or(Vec2::X);
+            bp.push(pts[i] + Vec2::new(-d.y, d.x) * off * (std::f32::consts::PI * t).sin());
+            bw.push(wid[i] * 0.55);
         }
-        resample(&catmull(&ctrl, 12), 2.0)
-    };
-    Some(Water { kind, width, pts, crossings: Vec::new() })
+        let line = resample(&bp, 2.0);
+        let n = line.len().max(1);
+        let lw = (0..n).map(|k| bw[(k * bw.len() / n).min(bw.len() - 1)]).collect();
+        branch = Some((line, lw));
+    }
+    Some(Water { kind, width, pts, wid, branch, crossings: Vec::new() })
 }
 
-/// R2.1: the routes, fanned out of the entry to their lanes and back into the exit.
+/// Rv2: the routes, each a road from the entry edge to the exit edge on its own lane: straight runs along the travel,
+/// shifted across by 45° legs or 90° elbows, the corners rounded to its class's radius.
 fn lay_routes(c: &SchemeCfg, r: &mut Rng, s: &mut Scheme) -> Option<()> {
     let rc = &c.routes;
     let n = if r.chance(rc.three_p) { 3 } else { 2 };
     let mut kinds = if n == 3 { vec![RouteKind::Strada, RouteKind::Borgo, RouteKind::Bosco] } else { vec![RouteKind::Strada, if r.chance(0.5) { RouteKind::Borgo } else { RouteKind::Bosco }] };
     r.shuffle(&mut kinds);
-    let (w, l) = (s.w, s.l);
-    let lanes: Vec<f32> = if n == 2 { vec![w * 0.3, w * 0.7] } else { (0..n).map(|i| rc.edge_m + (w - 2.0 * rc.edge_m) * i as f32 / (n - 1) as f32).collect() };
-    let spacing = if n == 2 { w * 0.4 } else { (w - 2.0 * rc.edge_m) / (n - 1) as f32 };
-    let swing = rc.sway * spacing;
-    let lo = rc.edge_m * 0.6;
-    let fan = rc.fan_m + 10.0;
+    let (lo, hi) = lanes_span(c, s);
+    let lane = (hi - lo) / n as f32;
+    let half_gap = c.limits.route_gap_m * 0.5 + 2.0;
+    let l = s.l;
     for (i, kind) in kinds.into_iter().enumerate() {
-        let spread = (i as f32 - (n - 1) as f32 * 0.5) * 6.0;
-        let lane = lanes[i];
-        let mut ctrl = vec![Vec2::new(s.gate_in + spread, 0.0), Vec2::new(lane + r.range([-0.4, 0.4]) * swing, fan)];
-        let inner = r.int(rc.inner);
-        for k in 0..inner {
-            let y = fan + (l - 2.0 * fan) * (k + 1) as f32 / (inner + 1) as f32;
-            ctrl.push(Vec2::new((lane + r.range([-1.0, 1.0]) * swing).clamp(lo, w - lo), y));
+        let band = (lo + lane * i as f32 + half_gap, lo + lane * (i + 1) as f32 - half_gap);
+        let band = if band.1 < band.0 { ((band.0 + band.1) * 0.5, (band.0 + band.1) * 0.5) } else { band };
+        let mut x = r.range([band.0, band.1]);
+        let mut v = vec![Vec2::new(x, 0.0)];
+        let legs = if kind == RouteKind::Strada { r.int([0, 1]) } else { r.int(rc.legs) };
+        let mut y_min = 40.0;
+        for k in 0..legs {
+            let y = (l * (0.15 + 0.7 * (k as f32 + r.f()) / legs.max(1) as f32)).max(y_min);
+            let want = (x + r.sign() * r.range(rc.leg_m)).clamp(band.0, band.1);
+            let dx = want - x;
+            if dx.abs() < 10.0 {
+                continue;
+            }
+            let elbow = kind != RouteKind::Strada && r.chance(rc.turn90_p);
+            let rise = if elbow { 0.0 } else { dx.abs() };
+            if y + rise > l - 40.0 {
+                break;
+            }
+            v.push(Vec2::new(x, y));
+            v.push(Vec2::new(want, y + rise));
+            x = want;
+            y_min = y + rise + 40.0;
         }
-        ctrl.push(Vec2::new(lane + r.range([-0.4, 0.4]) * swing, l - fan));
-        ctrl.push(Vec2::new(s.gate_out + spread, l));
-        let pts = resample(&catmull(&ctrl, 16), rc.sample_m);
+        v.push(Vec2::new(x, l));
+        let radius = match kind {
+            RouteKind::Strada => rc.arc_m[0],
+            RouteKind::Borgo => rc.arc_m[1],
+            RouteKind::Bosco => rc.arc_m[2],
+        };
+        let pts = resample(&fillet(&v, radius), rc.sample_m);
+        if kind == RouteKind::Strada {
+            s.gate_in = pts[0].x;
+            s.gate_out = pts[pts.len() - 1].x;
+        }
         s.routes.push(Route { kind, pts, step: rc.sample_m, zones: Vec::new(), covers: Vec::new(), screens: Vec::new() });
     }
     Some(())
 }
 
-/// R4: where each route crosses the water, once, and how.
+/// A polyline's corners rounded (Rv2): each vertex becomes a curve tangent to both its sides, as round as `radius`
+/// lets it within half of each side.
+pub fn fillet(v: &[Vec2], radius: f32) -> Vec<Vec2> {
+    if v.len() < 3 {
+        return v.to_vec();
+    }
+    let mut out = vec![v[0]];
+    for i in 1..v.len() - 1 {
+        let (a, b, c) = (v[i - 1], v[i], v[i + 1]);
+        let (u1, u2) = ((b - a).normalize_or(Vec2::Y), (c - b).normalize_or(Vec2::Y));
+        let turn = u1.angle_to(u2).abs();
+        if turn < 1e-3 {
+            out.push(b);
+            continue;
+        }
+        let t = (radius * (turn * 0.5).tan()).min(a.distance(b) * 0.5).min(b.distance(c) * 0.5);
+        let (p1, p2) = (b - u1 * t, b + u2 * t);
+        for k in 0..=10 {
+            let f = k as f32 / 10.0;
+            out.push(p1 * (1.0 - f) * (1.0 - f) + b * 2.0 * f * (1.0 - f) + p2 * f * f);
+        }
+    }
+    out.push(v[v.len() - 1]);
+    out
+}
+
+/// R4, Rv4: where each route crosses each channel of the water, once, and how.
 fn cross(c: &SchemeCfg, r: &mut Rng, s: &mut Scheme) -> Option<()> {
     let Some(wat) = s.water.as_mut() else { return Some(()) };
+    let chans: Vec<Vec<Vec2>> = wat.channels().iter().map(|(p, _)| p.to_vec()).collect();
     for (i, ro) in s.routes.iter().enumerate() {
-        let hits = poly_hits(&ro.pts, &wat.pts);
-        if hits.len() != 1 {
-            return None;
-        }
-        let (p, k) = hits[0];
-        let how = match (wat.kind, ro.kind) {
-            (WaterKind::Canale, _) | (_, RouteKind::Strada) => Crossing::Ponte,
-            (_, RouteKind::Borgo) => {
-                if r.chance(c.water.borgo_ponte_p) {
-                    Crossing::Ponte
-                } else {
-                    Crossing::Guado
-                }
+        for (ci, ch) in chans.iter().enumerate() {
+            let hits = poly_hits(&ro.pts, ch);
+            if hits.len() != usize::from(ci == 0 || !hits.is_empty()) {
+                return None;
             }
-            (_, RouteKind::Bosco) => Crossing::Guado,
-        };
-        wat.crossings.push((i, p, k * ro.step, how));
+            for (p, k) in hits {
+                let how = match (wat.kind, ro.kind) {
+                    (WaterKind::Canale, _) | (_, RouteKind::Strada) => Crossing::Ponte,
+                    (_, RouteKind::Borgo) => {
+                        if r.chance(c.water.borgo_ponte_p) {
+                            Crossing::Ponte
+                        } else {
+                            Crossing::Guado
+                        }
+                    }
+                    (_, RouteKind::Bosco) => Crossing::Guado,
+                };
+                wat.crossings.push((i, p, k * ro.step, how));
+            }
+        }
     }
     Some(())
 }
@@ -704,7 +880,8 @@ fn cover_kind(zone: ZoneKind, r: &mut Rng) -> &'static str {
     }
 }
 
-/// R2.1: the links between neighbouring routes, about the middle, clear of the water and of the crossings.
+/// R2.1, Rv2: the links between neighbouring routes, straight across (90° to the travel) about the middle, clear of
+/// the water and of the crossings; and now and then a side road from an outer route to the side edge.
 fn lay_traverses(c: &SchemeCfg, r: &mut Rng, s: &mut Scheme) -> Option<()> {
     let n = s.routes.len();
     if n < 2 {
@@ -715,12 +892,13 @@ fn lay_traverses(c: &SchemeCfg, r: &mut Rng, s: &mut Scheme) -> Option<()> {
     order.sort_by(|&a, &b| s.routes[a].at(s.routes[a].len() * 0.5).x.total_cmp(&s.routes[b].at(s.routes[b].len() * 0.5).x));
     let count = r.int(c.routes.traverses);
     let clear = c.limits.crossing_clear_m;
+    let dry = |s: &Scheme, pts: &[Vec2]| s.water.as_ref().is_none_or(|w| w.hits(pts).is_empty() && pts.iter().all(|p| w.clear_of(*p) > 4.0) && w.crossings.iter().all(|x| x.1.distance(pts[0]) >= clear && x.1.distance(pts[pts.len() - 1]) >= clear));
     let mut taken: Vec<(usize, f32)> = Vec::new();
     for k in 0..count {
         let pair = if n == 3 { if k == 0 { (r.int([0, 1])) as usize } else { 1 - taken.first().map_or(0, |t| t.0) } } else { 0 };
         let (ia, ib) = (order[pair], order[pair + 1]);
         let mut done = false;
-        for _ in 0..8 {
+        for _ in 0..12 {
             let y = s.l * r.range(c.routes.traverse_at);
             if taken.iter().any(|t| t.0 == pair && (t.1 - y).abs() < 60.0) {
                 continue;
@@ -728,10 +906,12 @@ fn lay_traverses(c: &SchemeCfg, r: &mut Rng, s: &mut Scheme) -> Option<()> {
             let sa = s_at_y(&s.routes[ia], y);
             let sb = s_at_y(&s.routes[ib], y);
             let (a, b) = (s.routes[ia].at(sa), s.routes[ib].at(sb));
-            let bow = (b - a).perp().normalize_or_zero() * r.range([-8.0, 8.0]);
-            let pts = resample(&catmull(&[a, (a + b) * 0.5 + bow, b], 12), 2.0);
-            let wet = s.water.as_ref().is_some_and(|w| !poly_hits(&pts, &w.pts).is_empty() || w.crossings.iter().any(|x| x.1.distance(a) < clear || x.1.distance(b) < clear));
-            if wet {
+            // straight across: both ends at the same y (a route on a 45° leg there would skew it)
+            if (a.y - b.y).abs() > 1.0 {
+                continue;
+            }
+            let pts = resample(&[a, b], 2.0);
+            if !dry(s, &pts) {
                 continue;
             }
             s.traverses.push(Traverse { a: (ia, sa), b: (ib, sb), pts });
@@ -743,20 +923,131 @@ fn lay_traverses(c: &SchemeCfg, r: &mut Rng, s: &mut Scheme) -> Option<()> {
             return None;
         }
     }
+    // a side road off the outer route of a square stage, to the side edge
+    if s.corridor.is_none() && r.chance(c.routes.spur_p) {
+        let left = r.chance(0.5);
+        let io = if left { order[0] } else { order[n - 1] };
+        for _ in 0..8 {
+            let y = s.l * r.range([0.25, 0.75]);
+            let sa = s_at_y(&s.routes[io], y);
+            let a = s.routes[io].at(sa);
+            let b = Vec2::new(if left { -2.0 } else { s.w + 2.0 }, a.y);
+            let pts = resample(&[a, b], 2.0);
+            if dry(s, &pts) && s.traverses.iter().all(|t| (t.pts[0].y - a.y).abs() > 40.0) {
+                s.spurs.push(pts);
+                break;
+            }
+        }
+    }
+    Some(())
+}
+
+/// Rv3: 1-3 escarpments across the travel, each raising the side toward the exit by 2-4 m, curving naturally from edge
+/// to edge, clear of the hamlets and the water, with 0-2 gaps away from the roads; sometimes a ridge; on an elongated
+/// stage the corridor's two flanks.
+fn lay_scarps(c: &SchemeCfg, r: &mut Rng, s: &mut Scheme) -> Option<()> {
+    let sc = &c.scarps;
+    let natural = |r: &mut Rng, a: Vec2, b: Vec2, wiggle: f32| -> Vec<Vec2> {
+        let len = a.distance(b);
+        let d = (b - a).normalize_or(Vec2::X);
+        let nrm = Vec2::new(-d.y, d.x);
+        let mut ctrl = vec![a];
+        let mut t = 0.0;
+        while t < len {
+            t = (t + r.range(sc.bend_m)).min(len);
+            let off = if t >= len { 0.0 } else { r.range([-1.0, 1.0]) * wiggle };
+            ctrl.push(a + d * t + nrm * off);
+        }
+        resample(&catmull(&ctrl, 12), 2.0)
+    };
+    if let Some((x0, x1)) = s.corridor {
+        // the flanks: the left one drawn up the travel raises its left (outside), the right one drawn down raises its
+        let h = r.range(sc.corridor_h_m);
+        let wg = r.range(sc.wiggle_m) * 0.5;
+        let left = natural(r, Vec2::new(x0, -8.0), Vec2::new(x0, s.l + 8.0), wg);
+        let right = natural(r, Vec2::new(x1, s.l + 8.0), Vec2::new(x1, -8.0), wg);
+        for pts in [left, right] {
+            // where the water runs out through a flank, the flank opens to its valley
+            let gaps = s.water.as_ref().map_or(Vec::new(), |w| w.hits(&pts).iter().map(|(_, k)| k * 2.0).collect());
+            s.scarps.push(Scarp { pts, h, band: None, gaps, flank: true });
+        }
+    }
+    let borgo_far = |s: &Scheme, pts: &[Vec2], clear: f32| {
+        s.routes.iter().all(|ro| {
+            ro.zones.iter().filter(|z| matches!(z.kind, ZoneKind::Borgo | ZoneKind::Fattoria)).all(|z| {
+                let mut sp = z.s.0;
+                while sp <= z.s.1 {
+                    if poly_nearest(pts, ro.at(sp), 2.0).0 < z.half + clear {
+                        return false;
+                    }
+                    sp += 6.0;
+                }
+                true
+            })
+        })
+    };
+    let (xa, xb) = s.corridor.map_or((-10.0, s.w + 10.0), |(a, b)| (a - 6.0, b + 6.0));
+    let want = r.int(sc.count);
+    let mut ys: Vec<f32> = Vec::new();
+    for k in 0..want {
+        for _ in 0..12 {
+            let y = s.l * (0.18 + 0.64 * (k as f32 + r.f()) / want.max(1) as f32);
+            if ys.iter().any(|q| (q - y).abs() < 45.0) {
+                continue;
+            }
+            let (dy, wg) = (r.range([-12.0, 12.0]), r.range(sc.wiggle_m));
+            let pts = natural(r, Vec2::new(xa, y), Vec2::new(xb, y + dy), wg);
+            let wet_ok = s.water.as_ref().is_none_or(|w| pts.iter().all(|p| w.clear_of(*p) > sc.clear_water_m));
+            if !wet_ok || !borgo_far(s, &pts, sc.clear_borgo_m) {
+                continue;
+            }
+            // the gaps: natural ramps away from where the roads cross
+            let roads: Vec<f32> = s.routes.iter().map(|ro| &ro.pts).chain(s.traverses.iter().map(|t| &t.pts)).chain(s.spurs.iter()).flat_map(|line| poly_hits(&pts, line)).map(|(_, k)| k * 2.0).collect();
+            let len = (pts.len() - 1) as f32 * 2.0;
+            let mut gaps = Vec::new();
+            for _ in 0..r.int(sc.gaps) {
+                for _ in 0..10 {
+                    let g = r.range([20.0, len - 20.0]);
+                    if roads.iter().chain(gaps.iter()).all(|q| (q - g).abs() > 30.0) {
+                        gaps.push(g);
+                        break;
+                    }
+                }
+            }
+            s.scarps.push(Scarp { pts, h: r.range(sc.h_m), band: None, gaps, flank: false });
+            ys.push(y);
+            break;
+        }
+    }
+    if r.chance(sc.ridge_p) {
+        for _ in 0..12 {
+            let y = s.l * r.range([0.3, 0.7]);
+            if ys.iter().any(|q| (q - y).abs() < 50.0) {
+                continue;
+            }
+            let wdt = r.range(sc.ridge_w_m);
+            let (dy, wg) = (r.range([-20.0, 20.0]), r.range(sc.wiggle_m));
+            let pts = natural(r, Vec2::new(xa, y), Vec2::new(xb, y + dy), wg);
+            let wet_ok = s.water.as_ref().is_none_or(|w| pts.iter().all(|p| w.clear_of(*p) > sc.clear_water_m + wdt * 0.5));
+            if !wet_ok || !borgo_far(s, &pts, sc.clear_borgo_m + wdt * 0.5) {
+                continue;
+            }
+            s.scarps.push(Scarp { pts, h: r.range(sc.ridge_h_m), band: Some(wdt), gaps: Vec::new(), flank: false });
+            break;
+        }
+    }
     Some(())
 }
 
 /// R2.5: 0-2 hills, each overlooking a junction or an open stretch of the second half.
 fn lay_hills(c: &SchemeCfg, r: &mut Rng, s: &mut Scheme) {
     let hc = &c.hills;
-    let k = r.f();
-    let want = if k < hc.count_p[0] {
-        0
-    } else if k < hc.count_p[0] + hc.count_p[1] {
-        1
-    } else {
-        2
-    };
+    let k = r.f() * hc.count_p.iter().sum::<f32>().max(1e-6);
+    let mut acc = 0.0;
+    let want = hc.count_p.iter().position(|p| {
+        acc += p;
+        k < acc
+    }).unwrap_or(hc.count_p.len().saturating_sub(1));
     let mut targets: Vec<(Vec2, Purpose)> = s.traverses.iter().flat_map(|t| [t.pts[0], *t.pts.last().unwrap_or(&t.pts[0])]).map(|p| (p, Purpose::Crossroad)).collect();
     for ro in &s.routes {
         for z in ro.zones.iter().filter(|z| !z.kind.dense()) {
@@ -776,8 +1067,8 @@ fn lay_hills(c: &SchemeCfg, r: &mut Rng, s: &mut Scheme) {
             let at = t + Vec2::new(a.cos(), a.sin()) * r.range(hc.off_m);
             let rad = r.range(hc.radius_m);
             let inside = at.x > 15.0 && at.x < s.w - 15.0 && at.y > 40.0 && at.y < s.l - 40.0;
-            let dry = s.water.as_ref().is_none_or(|w| poly_nearest(&w.pts, at, 2.0).0 > rad + 8.0);
-            let apart = s.hills.iter().all(|h| h.at.distance(at) > h.r + rad);
+            let dry = s.water.as_ref().is_none_or(|w| w.clear_of(at) > rad + 8.0);
+            let apart = s.hills.iter().all(|h| h.at.distance(at) > h.r + rad) && s.scarps.iter().all(|sc| poly_nearest(&sc.pts, at, 2.0).0 > rad + 12.0 + sc.band.unwrap_or(0.0) * 0.5);
             let no_borgo = s.routes.iter().all(|ro| ro.zones.iter().filter(|z| z.kind == ZoneKind::Borgo).all(|z| ro.at((z.s.0 + z.s.1) * 0.5).distance(at) > rad + z.half));
             if inside && dry && apart && no_borgo {
                 s.hills.push(Hill { at, r: rad, h: r.range(hc.height_m), purpose });
@@ -808,7 +1099,7 @@ fn lay_pois(c: &SchemeCfg, r: &mut Rng, s: &mut Scheme) -> Option<()> {
             let a1 = ro.at((sp - along).max(0.0));
             let a2 = ro.at((sp + along).min(ro.len()));
             let access = vec![[a1, at], [a2, at]];
-            let wet = s.water.as_ref().is_some_and(|w| access.iter().any(|p| !poly_hits(&[p[0], p[1]], &w.pts).is_empty()) || poly_nearest(&w.pts, at, 2.0).0 < w.width * 0.5 + 8.0);
+            let wet = s.water.as_ref().is_some_and(|w| access.iter().any(|p| !w.hits(&[p[0], p[1]]).is_empty()) || w.clear_of(at) < 8.0);
             let on_road = s.routes.iter().any(|q| q.nearest(at).0 < 6.0);
             let apart = s.pois.iter().all(|p| p.at.distance(at) >= c.limits.poi_apart_m);
             let inside = at.x > 8.0 && at.x < s.w - 8.0 && at.y > 30.0 && at.y < s.l - 30.0;
@@ -917,14 +1208,16 @@ pub fn measure(c: &SchemeCfg, s: &Scheme) -> Vec<Check> {
     // R1: the shape
     let sh = &c.shape;
     let within = |v: f32, r: [f32; 2]| v >= r[0] - 0.5 && v <= r[1] + 0.5;
-    let shape_ok = if s.square { s.w == s.l && within(s.w, sh.square_m) } else { within(s.w, sh.long_w_m) && within(s.l, sh.long_l_m) };
-    add("forma", format!("{} {:.0} × {:.0} m", if s.square { "quadrata" } else { "allungata" }, s.w, s.l), "R1".into(), shape_ok);
+    let snapped = |v: [f32; 2]| [(v[0] / 16.0).round() * 16.0, (v[1] / 16.0).round() * 16.0];
+    let cw = s.corridor.map_or(s.w, |(a, b)| b - a);
+    let shape_ok = s.w == s.l && s.w % 16.0 == 0.0 && if s.square { within(s.w, snapped(sh.square_m)) } else { within(cw, sh.long_w_m) && within(s.l, snapped(sh.long_l_m)) };
+    let what = if s.square { format!("quadrata {:.0} × {:.0} m", s.w, s.l) } else { format!("allungata: corridoio di {cw:.0} m in {:.0} × {:.0} m", s.w, s.l) };
+    add("forma", what, "R1, Rv1".into(), shape_ok);
     // R2.1: the routes, apart past the fan
     let n = s.routes.len();
     add("vie", format!("{n} ({})", s.routes.iter().map(|r| r.kind.name()).collect::<Vec<_>>().join(", ")), "2-3".into(), (2..=3).contains(&n));
-    let fan = c.routes.fan_m;
     let mut gap = f32::INFINITY;
-    let band = |ro: &Route| -> Vec<Vec2> { ro.pts.iter().copied().filter(|p| p.y >= fan && p.y <= s.l - fan).collect() };
+    let band = |ro: &Route| -> Vec<Vec2> { ro.pts.clone() };
     for i in 0..n {
         for j in (i + 1)..n {
             let (a, b) = (band(&s.routes[i]), band(&s.routes[j]));
@@ -975,22 +1268,40 @@ pub fn measure(c: &SchemeCfg, s: &Scheme) -> Vec<Check> {
     match &s.water {
         None => add("acqua", "nessuna".into(), "≤ 1 corso".into(), true),
         Some(w) => {
-            let once = (0..n).all(|i| w.crossings.iter().filter(|x| x.0 == i).count() == 1 && poly_hits(&s.routes[i].pts, &w.pts).len() == 1);
+            let chans = w.channels().len();
+            let once = (0..n).all(|i| {
+                let hits = w.hits(&s.routes[i].pts).len();
+                (1..=chans).contains(&hits) && w.crossings.iter().filter(|x| x.0 == i).count() == hits
+            });
             let bridge = w.crossings.iter().any(|x| x.3 == Crossing::Ponte);
             let two = w.kind != WaterKind::Fiume || w.crossings.len() >= 2;
             let clear = lim.crossing_clear_m;
             let junction_clear = s.traverses.iter().all(|t| w.crossings.iter().all(|x| x.1.distance(t.pts[0]) >= clear && x.1.distance(*t.pts.last().unwrap_or(&t.pts[0])) >= clear));
             let borgo_clear = w.crossings.iter().all(|x| s.routes[x.0].zones.iter().filter(|z| z.kind == ZoneKind::Borgo).all(|z| x.2 < z.s.0 - clear || x.2 > z.s.1 + clear));
-            let links_dry = s.traverses.iter().all(|t| poly_hits(&t.pts, &w.pts).is_empty());
+            let links_dry = s.traverses.iter().all(|t| w.hits(&t.pts).is_empty()) && s.spurs.iter().all(|p| w.hits(p).is_empty());
             let bridges = w.crossings.iter().filter(|x| x.3 == Crossing::Ponte).count();
             add(
                 "acqua",
-                format!("{} di {:.0} m; {} ponti, {} guadi", w.kind.name(), w.width, bridges, w.crossings.len() - bridges),
+                format!("{} di {:.0} m{}; {} ponti, {} guadi", w.kind.name(), w.width, if w.branch.is_some() { ", con un'isola" } else { "" }, bridges, w.crossings.len() - bridges),
                 "ogni via la passa una volta, su ponte o guado; un ponte per ogni scafo; due passaggi su un fiume".into(),
                 once && bridge && two && junction_clear && borgo_clear && links_dry,
             );
         }
     }
+    // Rv3: the escarpments, each with its passages (the roads through it and its gaps)
+    let mut passes = Vec::new();
+    for sc in s.scarps.iter().filter(|sc| !sc.flank) {
+        let roads = s.routes.iter().map(|ro| &ro.pts).chain(s.traverses.iter().map(|t| &t.pts)).chain(s.spurs.iter()).map(|line| poly_hits(&sc.pts, line).len()).sum::<usize>();
+        passes.push(roads + sc.gaps.len());
+    }
+    let few = passes.iter().copied().min().unwrap_or(usize::MAX);
+    let ridges = s.scarps.iter().filter(|sc| sc.band.is_some()).count();
+    add(
+        "scarpate e crinali",
+        if passes.is_empty() { "nessuna".into() } else { format!("{} scarpate, {} crinali; passaggi {:?}", passes.len() - ridges, ridges, passes) },
+        format!("≥ {} passaggi ciascuna", lim.scarp_passes),
+        few >= lim.scarp_passes as usize,
+    );
     // R2.4: the Horde's posts
     let posts_ok = s.posts.len() == n
         && (0..n).all(|i| s.posts.iter().filter(|p| p.route == i).count() == 1)
@@ -1064,7 +1375,7 @@ pub fn accesses(s: &Scheme, p: &Poi, turn: f32) -> u32 {
     let ok: Vec<Vec2> = p
         .access
         .iter()
-        .filter(|a| s.water.as_ref().is_none_or(|w| poly_hits(&[a[0], a[1]], &w.pts).is_empty()))
+        .filter(|a| s.water.as_ref().is_none_or(|w| w.hits(&[a[0], a[1]]).is_empty()))
         .map(|a| (a[0] - a[1]).normalize_or_zero())
         .collect();
     let mut kept: Vec<Vec2> = Vec::new();
@@ -1437,23 +1748,14 @@ mod tests {
     }
 
     fn step_failed(c: &SchemeCfg, r: &mut Rng) -> &'static str {
-        let sh = &c.shape;
-        let square = r.chance(sh.square_p);
-        let snap = |v: f32| (v / sh.step_m).round() * sh.step_m;
-        let (w, l) = if square {
-            let s = snap(r.range(sh.square_m));
-            (s, s)
-        } else {
-            (snap(r.range(sh.long_w_m)), snap(r.range(sh.long_l_m)))
-        };
-        let gate_in = w * (0.5 + r.range([-0.12, 0.12]));
-        let gate_out = w * (0.5 + r.range([-0.12, 0.12]));
-        let mut s = Scheme { w, l, square, gate_in, gate_out, ..Default::default() };
+        let mut s = frame(c, r);
+        let (w, l) = (s.w, s.l);
         s.water = water(c, r, w, l);
         if lay_routes(c, r, &mut s).is_none() { return "passo: vie"; }
         if cross(c, r, &mut s).is_none() { return "passo: attraversamenti"; }
         if lay_zones(c, r, &mut s).is_none() { return "passo: zone"; }
         if lay_traverses(c, r, &mut s).is_none() { return "passo: traverse"; }
+        if lay_scarps(c, r, &mut s).is_none() { return "passo: scarpate"; }
         lay_hills(c, r, &mut s);
         if lay_pois(c, r, &mut s).is_none() { return "passo: punti d'interesse"; }
         if lay_posts(c, r, &mut s).is_none() { return "passo: Orda"; }
