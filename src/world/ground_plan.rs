@@ -263,6 +263,7 @@ pub fn build(c: &ReliefCfg, s: &Scheme, seed: u64) -> Ground {
     }
     // the watercourse: a valley with soft banks (as steep as bank_slope at most) or a walled canal
     let mut water_level: Option<(f32, f32, f32, f32)> = None; // half width, depth, water depth, bank width
+    let mut fill: Option<(f32, Vec<f32>)> = None; // the surface, each node's distance from a channel
     if let Some(w) = &s.water {
         let (depth, wdepth) = match w.kind {
             WaterKind::Fiume => (r.range(c.fiume_depth_m), r.range(c.fiume_water_m)),
@@ -294,6 +295,10 @@ pub fn build(c: &ReliefCfg, s: &Scheme, seed: u64) -> Ground {
         if down {
             lev.reverse();
         }
+        // one level for the whole stretch: a lowland river falls a few centimetres over a few hundred metres, and a
+        // surface stepping down a voxel at a time reads as terraces, not water (the playtest of 2026-12-11)
+        let flat = lev.iter().copied().fold(f32::INFINITY, f32::min);
+        lev.iter_mut().for_each(|l| *l = flat);
         // every channel: the main one, then the branch and the oxbows at the level of the main one's nearest point;
         // each (where, half width, the floor within it, whether it holds water)
         let level_near = |p: Vec2| {
@@ -363,6 +368,8 @@ pub fn build(c: &ReliefCfg, s: &Scheme, seed: u64) -> Ground {
                 g.kind[i] = 3;
             }
         }
+        // the water fills its bed to the shore (done once the roads are laid, which keep their own ground)
+        fill = Some((flat - depth + wdepth, near_ch));
     }
     // the hamlets levelled (R3: within 1 m), blended into the land over borgo_margin
     let mut flats: Vec<(Vec2, Vec2, f32, f32, f32)> = Vec::new(); // middle, axis, half length, half width, level
@@ -412,6 +419,15 @@ pub fn build(c: &ReliefCfg, s: &Scheme, seed: u64) -> Ground {
         .collect();
     for (route, pts, step, half, grade) in lines {
         lay_road(c, s, &mut g, route, &pts, step, half, grade, water_level, &flats);
+    }
+    // every node by a channel lower than the water's surface holds water too, but a road's and its shoulders'
+    if let Some((level, near_ch)) = fill {
+        for i in 0..n {
+            if !g.water[i].is_finite() && near_ch[i] <= 14.0 && g.z[i] < level - 0.05 && g.kind[i] != 1 && g.kind[i] != 4 {
+                g.water[i] = level;
+                g.kind[i] = 3;
+            }
+        }
     }
     g
 }

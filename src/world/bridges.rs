@@ -212,35 +212,43 @@ pub fn build(p: &mut Plot, roads: &Roads) -> (Vec<Bridge>, Vec<usize>) {
             // each line across the carriageway's width: a river crossed askew reaches past the axis's bank on one
             // side, and the deck must reach past it there too
             let half_road = kit(p, kind_for(10.0, class, wood_len, steel_len), class).1 / 2.0 + 0.5;
+            // the axis's bank: its first dry ground; a line off it: its last water within 8 m past that (a river
+            // crossed askew runs on past the axis's bank there)
+            let last_wet = |o: [f32; 2], s: f32, upto: f32| -> Option<f32> {
+                let mut d = 0.5;
+                let mut last = None;
+                while d <= upto {
+                    match wet_at(p, [o[0] + v[0] * d * s, o[1] + v[1] * d * s]) {
+                        Some((true, _)) => last = Some(d),
+                        Some(_) => {}
+                        None => break,
+                    }
+                    d += 0.5;
+                }
+                last
+            };
             let bank = |s: f32| -> Option<(f32, f32)> {
+                let mut d = 0.5;
+                let axis = loop {
+                    if d >= 2.0 * steel_max {
+                        return None;
+                    }
+                    match wet_at(p, [c0[0] + v[0] * d * s, c0[1] + v[1] * d * s])? {
+                        (false, _) => break d,
+                        _ => d += 0.5,
+                    }
+                };
                 let k = half_road.ceil() as i32;
-                let mut far: Option<(f32, f32)> = None;
+                let mut far = axis;
                 for j in -k..=k {
                     let t = j as f32 * half_road / k.max(1) as f32;
                     let o = [c0[0] - v[1] * t, c0[1] + v[0] * t];
-                    let mut d = 0.5;
-                    let mut hit = None;
-                    while d < 2.0 * steel_max {
-                        match wet_at(p, [o[0] + v[0] * d * s, o[1] + v[1] * d * s]) {
-                            Some((false, h)) => {
-                                hit = Some((d, h));
-                                break;
-                            }
-                            Some(_) => d += 0.5,
-                            None => break,
-                        }
-                    }
-                    // the axis must find its bank; a line off it that runs off the map adds nothing
-                    if j == 0 && hit.is_none() {
-                        return None;
-                    }
-                    if let Some(h) = hit
-                        && far.is_none_or(|f| h.0 > f.0)
-                    {
-                        far = Some(h);
+                    if let Some(w) = last_wet(o, s, axis + 8.0) {
+                        far = far.max(w + 0.5);
                     }
                 }
-                far
+                let q = [c0[0] + v[0] * far * s, c0[1] + v[1] * far * s];
+                Some((far, p.land.hf[p.idx(q[0] as i32, q[1] as i32)]))
             };
             let ((da, ha), (db, hb)) = (bank(-1.0)?, bank(1.0)?);
             let span = da + db + 2.0;
@@ -568,6 +576,45 @@ fn raise(p: &mut Plot, s: &Spot, roads: &Roads) -> Bridge {
     let sown = p.sown.clone();
     let cfg = p.cfg.clone();
     roads::relay(p.land, &mut p.road, roads, s.span, s.c, len / 2.0, deck, &cfg, &|i| sown[i] != 0, &mut p.keep);
+    // past each end the road's shoulders stand at the road's own height across the deck's whole width (parapets and
+    // edges included), their sides falling 1:1 to the land: the deck goes on into the road with no gap at its edges
+    let pad = 6.0;
+    let side = 3.0;
+    let axis_h = |p: &Plot, sv: f32| -> Option<f32> {
+        let q = at(sv, 0.0);
+        let (x, z) = (q[0].floor() as i32, q[1].floor() as i32);
+        p.in_map(x, z).then(|| p.land.hf[p.idx(x, z)])
+    };
+    let reach = (pad + side + hw) as i32 + 2;
+    let (cx, cz) = (s.c[0] as i32, s.c[1] as i32);
+    let r = (len / 2.0) as i32 + reach;
+    let mut sets: Vec<(usize, f32)> = Vec::new();
+    for z in cz - r..=cz + r {
+        for x in cx - r..=cx + r {
+            if !p.in_map(x, z) {
+                continue;
+            }
+            let (sv, t) = local(x as f32 + 0.5, z as f32 + 0.5);
+            let past = if sv > sb { sv - sb } else if sv < sa { sa - sv } else { continue };
+            if past > pad || t.abs() <= half_road || t.abs() > hw + side {
+                continue;
+            }
+            let i = p.idx(x, z);
+            if p.land.wt[i] >= 0.0 && p.land.wt[i] > p.land.hf[i] {
+                continue;
+            }
+            // the road's height at this station: at the deck's end, the deck; farther, the relaid road's axis
+            let Some(road) = (if past < 1.0 { Some(deck) } else { axis_h(p, sv).map(|h| h.min(deck)) }) else { continue };
+            let want = road - (t.abs() - hw).max(0.0);
+            if t.abs() <= hw || p.land.hf[i] < want {
+                sets.push((i, if t.abs() <= hw { road } else { want }));
+            }
+        }
+    }
+    for (i, h) in sets {
+        p.land.hf[i] = h;
+        p.keep[i] = true;
+    }
     let (_, axis_deg) = snap(v);
     Bridge { a: at(sa, 0.0), b: at(sb, 0.0), deck_m: deck, half_w: hw, half_road, kind: s.kind, modules: nmod, module_m: m, span_m: span, axis_deg, class: s.class }
 }
