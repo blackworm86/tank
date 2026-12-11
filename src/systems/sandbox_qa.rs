@@ -972,8 +972,9 @@ pub(super) fn run(
                 } else {
                     let mut add = Vec::new();
                     let c = Vec2::new((b[0] + b[2]) * 0.5, (b[1] + b[3]) * 0.5);
-                    // a frame (its pillars bear): the automatic player goes round it; masonry it keeps at from its first
-                    // side (A.5's targets: a corner first, then the rest spread on that front)
+                    // a frame (its pillars bear): the automatic player goes round it a side every twelve rounds;
+                    // masonry a side every six, its first six at a corner (A.5's targets): in a city a side may stand
+                    // behind another house
                     let frame = destr.as_ref().is_some_and(|d| {
                         let vm = map.voxel_m;
                         let cc = [(c.x / vm) as i32, (c.y / vm) as i32];
@@ -984,7 +985,7 @@ pub(super) fn run(
                         })
                     });
                     if done % 6 == 0 {
-                        add.push(Step::FaceSide(i, if frame { ((done / 12) % 4) as u8 } else { 0 }, 14.0));
+                        add.push(Step::FaceSide(i, if frame { ((done / 12) % 4) as u8 } else { ((done / 6) % 4) as u8 }, 14.0));
                         add.push(Step::Wait(1.0));
                         add.push(Step::Look(i, 60.0));
                         add.push(Step::Wait(0.6));
