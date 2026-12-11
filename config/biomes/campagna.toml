@@ -59,19 +59,35 @@ radius_m = [25.0, 50.0]
 height_m = [4.0, 12.0]        # Rv3: from low rises to hills a tank cannot climb from every side
 off_m = [14.0, 30.0]          # a hill this far from what it overlooks
 
-[water]                       # R2.6, R4
-at = [0.3, 0.7]               # where the watercourse crosses, share of the length
-sway_m = [14.0, 34.0]         # Rv4: a river's and a stream's loops swing this far either side
-bend_m = [34.0, 56.0]         # a loop's control point every so many metres across
-wid_var = 0.35                # the width swells and narrows by this share
-branch_p = 0.35               # chance of a second channel round an island ...
-branch_len_m = [60.0, 110.0]  # ... this long ...
-branch_off_m = [18.0, 28.0]   # ... bowing this far from the first
+[water]                       # R2.6, R4, Rv4
+at = [0.3, 0.7]               # where the valley crosses, share of the length
 canal_tilt_deg = 8.0          # a canal crosses straight, tilted at most this
 borgo_ponte_p = 0.5           # the Borgo route's crossing is a bridge (else a ford)
 fiume_m = [8.0, 14.0]         # widths
 ruscello_m = [2.0, 4.0]
 canale_m = [4.0, 6.0]
+tilt_deg = 15.0               # Rv4 (second revision): the valley tilts at most this across the stage ...
+valley_sway_m = [0.0, 25.0]   # ... and bows this far either side
+belt_max = 0.17               # the meander belt: at most this share of the stage's length either side of the axis
+wid_var = 0.3                 # the width swells and narrows by this share, irregularly
+plain_margin_m = 8.0          # the flood plain reaches this far past the belt ...
+plain_h_m = [0.6, 1.2]        # ... this high over the water
+branch_p = 0.3                # chance of a chute across a bend's neck: an island
+branch_len_m = [50.0, 130.0]  # the bend it cuts, along the channel
+oxbows = 2                    # at most this many oxbows of the bends cut off
+
+[water.meander]               # Rv4 (second revision): the course grown by bank erosion (Howard-Knutson), see src/world/meander.rs
+sinuosity = [1.5, 2.4]        # the channel's length over its valley's
+belt_w = [3.0, 6.0]           # the meander belt's half width, in channel widths
+omega = -1.0                  # the local curvature's weight (the outer bank erodes) ...
+gamma = 2.5                   # ... the upstream curvature's ...
+decay_w = 0.75                # ... fading by this much per channel width upstream
+step_w = 0.08                 # a bank's move per iteration at unit rate, in widths
+iters = 1500                  # at most
+cutoff_w = 1.3                # a bend's neck narrower than this many widths is cut off: an oxbow
+patch_w = 8.0                 # the plain's erodibility in patches this many widths across ...
+patch_var = 0.7               # ... varying by this share either way
+mature_p = 0.6                # a mature course grows on until a bend in sight is cut off: an oxbow
 
 [water.p]                     # what water the stage has
 fiume = 0.35
@@ -116,6 +132,7 @@ scarp_passes = 2              # Rv3: an escarpment's passages at least (roads th
 [relief]                      # R3, R4: the ground under the scheme (step G2)
 cell_m = 1.0                  # the relief's grid (R3: 1 m)
 tries = 6                     # R0.2: a ground that fails a measure is drawn again
+redraws = 6                   # ... and a scheme whose ground fails every draw is itself drawn again
 wave_m = [90.0, 150.0]        # the soft undulations' wavelengths (at least 80 m) ...
 wave_amp_m = [0.4, 0.3]       # ... and their heights (together at most 1.5 m)
 hill_top = 0.35               # a hill's flat top, share of its radius
@@ -128,6 +145,7 @@ fiume_depth_m = [1.5, 2.5]    # the valley's depth under the ground about it
 ruscello_depth_m = [1.5, 2.0]
 canale_depth_m = 1.5          # a canal: walled, no valley
 bank_slope = [0.10, 0.14]     # natural banks this steep (R3: 10-20%)
+bluff_slope = 0.35            # Rv4: the flood plain's bluffs up to the land round it
 fiume_water_m = [0.8, 1.2]    # water depth in the bed
 ruscello_water_m = [0.4, 0.7]
 canale_water_m = 1.0

@@ -137,20 +137,29 @@ pub struct HillsCfg {
 #[serde(deny_unknown_fields)]
 pub struct WaterCfg {
     pub at: [f32; 2],
-    pub sway_m: [f32; 2],
     pub canal_tilt_deg: f32,
     pub borgo_ponte_p: f32,
     pub fiume_m: [f32; 2],
     pub ruscello_m: [f32; 2],
     pub canale_m: [f32; 2],
-    /// Rv4: a bend every this many metres across ...
-    pub bend_m: [f32; 2],
-    /// ... the width swelling and narrowing by this share ...
+    /// Rv4 (second revision): the valley's axis tilts at most this across the stage ...
+    pub tilt_deg: f32,
+    /// ... and bows this far either side;
+    pub valley_sway_m: [f32; 2],
+    /// the meander belt is at most this share of the stage's length either side of it;
+    pub belt_max: f32,
+    /// the width swells and narrows by this share;
     pub wid_var: f32,
-    /// ... and the chance of a second channel round an island, its length and how far it swings from the first.
+    /// the flood plain reaches this far past the belt, this high over the water;
+    pub plain_margin_m: f32,
+    pub plain_h_m: [f32; 2],
+    /// the chance of a chute across a bend's neck (an island), the bend's length along the channel;
     pub branch_p: f32,
     pub branch_len_m: [f32; 2],
-    pub branch_off_m: [f32; 2],
+    /// at most this many oxbows are left of the bends cut off.
+    pub oxbows: u32,
+    /// Rv4 (second revision): how a river's or a stream's course grows.
+    pub meander: super::meander::MeanderCfg,
     pub p: WaterP,
 }
 
@@ -432,9 +441,17 @@ pub struct Water {
     pub pts: Vec<Vec2>,
     /// Rv4: the width at each point.
     pub wid: Vec<f32>,
-    /// Rv4: a second channel round an island, its line and widths.
+    /// Rv4: a second channel round an island (a chute across a bend's neck), its line and widths.
     pub branch: Option<(Vec<Vec2>, Vec<f32>)>,
     pub crossings: Vec<(usize, Vec2, f32, Crossing)>,
+    /// Rv4 (second revision): the valley's axis, the meanders' belt round it ...
+    pub axis: Vec<Vec2>,
+    /// ... and the flood plain's half width at each of its points (a canal: its own half width; the bluffs wander,
+    /// natural ground never runs straight along a map axis) and its height over the water;
+    pub plain: Vec<f32>,
+    pub plain_h: f32,
+    /// the oxbows left of the bends cut off: standing water, their lines and widths.
+    pub lakes: Vec<(Vec<Vec2>, Vec<f32>)>,
 }
 
 impl Water {
@@ -450,6 +467,12 @@ impl Water {
     /// The crossings of a line with every channel.
     pub fn hits(&self, line: &[Vec2]) -> Vec<(Vec2, f32)> {
         self.channels().iter().flat_map(|(p, _)| poly_hits(line, p)).collect()
+    }
+
+    /// How far `p` lies past the flood plain's edge (negative inside it).
+    pub fn plain_clear(&self, p: Vec2) -> f32 {
+        let (d, along) = poly_nearest(&self.axis, p, 4.0);
+        d - self.plain[((along / 4.0).round() as usize).min(self.plain.len().saturating_sub(1))]
     }
 
     /// How far `p` lies from the nearest channel's edge.
@@ -542,7 +565,18 @@ fn draft(c: &SchemeCfg, r: &mut Rng) -> Option<Scheme> {
     lay_hills(c, r, &mut s);
     lay_pois(c, r, &mut s)?;
     lay_posts(c, r, &mut s)?;
+    prune_lakes(&mut s);
     Some(s)
+}
+
+/// Rv4: an oxbow no road, link or point of interest may touch: one that does is left silted up (dropped).
+fn prune_lakes(s: &mut Scheme) {
+    let Some(w) = s.water.as_mut() else { return };
+    let lines: Vec<&[Vec2]> = s.routes.iter().map(|r| &r.pts[..]).chain(s.traverses.iter().map(|t| &t.pts[..])).chain(s.spurs.iter().map(|p| &p[..])).collect();
+    w.lakes.retain(|(lk, wd)| {
+        let half = wd.first().copied().unwrap_or(0.0) * 0.5;
+        lk.iter().all(|p| lines.iter().all(|l| poly_nearest(l, *p, 2.0).0 > half + 8.0) && s.pois.iter().all(|q| q.at.distance(*p) > half + 20.0))
+    });
 }
 
 /// Rv1: the square the stage fills, its side a multiple of 16 m (the world's); an elongated stage is a corridor in it.
@@ -593,43 +627,109 @@ fn water(c: &SchemeCfg, r: &mut Rng, w: f32, l: f32) -> Option<Water> {
         let b = Vec2::new(w + 4.0, y0 + (w * 0.5 + 4.0) * tilt.tan());
         let pts = resample(&[a, b], 2.0);
         let wid = vec![width; pts.len()];
-        return Some(Water { kind, width, pts, wid, branch: None, crossings: Vec::new() });
+        return Some(Water { kind, width, axis: pts.clone(), plain: vec![width * 0.5; pts.len()], plain_h: 0.0, pts, wid, branch: None, crossings: Vec::new(), lakes: Vec::new() });
     }
-    // the loops: a control point every bend, swinging to alternate sides of the course
-    let mut ctrl = vec![Vec2::new(-8.0, y0)];
-    let mut x = -8.0;
-    let mut side = r.sign();
-    while x < w + 8.0 {
-        x = (x + r.range(c.water.bend_m)).min(w + 8.0);
-        side = -side;
-        ctrl.push(Vec2::new(x, y0 + side * r.range(c.water.sway_m)));
+    // Rv4 (second revision): a valley across the stage, tilted and gently bowed; the course grown in it by bank
+    // erosion (src/world/meander.rs), its bends kept in a belt that fits the stage
+    let wc = &c.water;
+    let sway = r.range(wc.valley_sway_m);
+    let room = y0.min(l - y0) - 12.0 - width * 0.5 - sway;
+    let half = w * 0.5 + 30.0;
+    let tilt_max = wc.tilt_deg.to_radians().min((room * 0.5 / half).max(0.0).atan());
+    let tilt = r.range([-1.0, 1.0]) * tilt_max;
+    let belt = (r.range(wc.meander.belt_w) * width).min(l * wc.belt_max).min(room - half * tilt.abs().tan()).max(width * 1.5);
+    let span = half / tilt.cos();
+    let ctrl: Vec<Vec2> = (0..=4).map(|k| Vec2::new(-span + span * 0.5 * k as f32, if k == 0 || k == 4 { 0.0 } else { r.range([-1.0, 1.0]) * sway })).collect();
+    let axis_local = resample(&catmull(&ctrl, 12), 8.0);
+    let course = super::meander::grow(&axis_local, width, belt, r.range(wc.meander.sinuosity), &wc.meander, r.next());
+    let (cs, sn) = (tilt.cos(), tilt.sin());
+    let mid = Vec2::new(w * 0.5, y0);
+    let place = |v: &[Vec2]| -> Vec<Vec2> { v.iter().map(|p| mid + Vec2::new(p.x * cs - p.y * sn, p.x * sn + p.y * cs)).collect() };
+    let mut pts = resample(&place(&course.pts), 2.0);
+    // which way it flows: either
+    if r.chance(0.5) {
+        pts.reverse();
     }
-    let pts = resample(&catmull(&ctrl, 16), 2.0);
-    let (f1, f2, ph1, ph2) = (r.range([30.0, 50.0]), r.range([14.0, 22.0]), r.f() * 6.3, r.f() * 6.3);
-    let var = c.water.wid_var;
-    let wid: Vec<f32> = pts.iter().map(|q| width * (1.0 + var * (0.6 * (q.x / f1 + ph1).sin() + 0.4 * (q.x / f2 + ph2).sin()))).collect();
-    // an island: a second channel leaves the first and comes back to it, bowing to one side
-    let mut branch = None;
-    if r.chance(c.water.branch_p) {
-        let len = r.range(c.water.branch_len_m);
-        let x0 = r.range([w * 0.2, (w * 0.8 - len).max(w * 0.2 + 1.0)]);
-        let i0 = pts.iter().position(|q| q.x >= x0)?;
-        let i1 = pts.iter().position(|q| q.x >= x0 + len)?;
-        let off = r.range(c.water.branch_off_m) * r.sign();
-        let mut bp = Vec::new();
-        let mut bw = Vec::new();
-        for i in i0..=i1 {
-            let t = (i - i0) as f32 / (i1 - i0).max(1) as f32;
-            let d = (pts[(i + 1).min(pts.len() - 1)] - pts[i.saturating_sub(1)]).normalize_or(Vec2::X);
-            bp.push(pts[i] + Vec2::new(-d.y, d.x) * off * (std::f32::consts::PI * t).sin());
-            bw.push(wid[i] * 0.55);
+    let axis = resample(&place(&axis_local), 4.0);
+    // the width swells and narrows irregularly, over some five widths
+    let salt = r.next();
+    let wid: Vec<f32> = (0..pts.len()).map(|k| width * (1.0 + wc.wid_var * super::meander::noise1(k as f32 * 2.0 / (5.0 * width), salt))).collect();
+    let inside = |p: &Vec2| p.x > 6.0 && p.x < w - 6.0 && p.y > 6.0 && p.y < l - 6.0;
+    // the oxbows: the latest bends cut off, their ends silted up, clear of the channel
+    let mut lakes = Vec::new();
+    for o in course.oxbows.iter().rev() {
+        if lakes.len() >= wc.oxbows as usize {
+            break;
         }
-        let line = resample(&bp, 2.0);
-        let n = line.len().max(1);
-        let lw = (0..n).map(|k| bw[(k * bw.len() / n).min(bw.len() - 1)]).collect();
-        branch = Some((line, lw));
+        let line = resample(&place(o), 2.0);
+        let cut = line.len() * 15 / 100;
+        if line.len() < 12 {
+            continue;
+        }
+        let line = line[cut..line.len() - cut].to_vec();
+        if line.iter().all(inside) && line.iter().all(|p| poly_nearest(&pts, *p, 2.0).0 > width * 1.5) {
+            let n = line.len();
+            lakes.push((line, vec![width * 0.8; n]));
+        }
     }
-    Some(Water { kind, width, pts, wid, branch, crossings: Vec::new() })
+    let branch = if r.chance(wc.branch_p) { chute(&pts, width, wc.branch_len_m, r, &inside) } else { None };
+    let (base, salt) = (belt + width * 0.5 + wc.plain_margin_m, r.next());
+    let plain = (0..axis.len()).map(|k| base + wc.plain_margin_m * 1.5 * super::meander::noise1(k as f32 * 4.0 / 45.0, salt)).collect();
+    Some(Water { kind, width, pts, wid, branch, crossings: Vec::new(), axis, plain, plain_h: r.range(wc.plain_h_m), lakes })
+}
+
+/// Rv4: an island: a chute across the neck of a bend `len` metres long (along the channel), bowing a little toward the
+/// bend's apex, clear of the channel but where it leaves and rejoins it.
+fn chute(pts: &[Vec2], width: f32, len: [f32; 2], r: &mut Rng, inside: &dyn Fn(&Vec2) -> bool) -> Option<(Vec<Vec2>, Vec<f32>)> {
+    let n = pts.len();
+    for _ in 0..40 {
+        let arc = (r.range(len) / 2.0) as usize;
+        if arc + 4 >= n {
+            return None;
+        }
+        let i = (r.f() * (n - arc - 1) as f32) as usize;
+        let j = i + arc;
+        let (a, b) = (pts[i], pts[j]);
+        let chord = a.distance(b);
+        if !inside(&a) || !inside(&b) || chord < width * 3.0 || chord > arc as f32 * 2.0 * 0.7 || chord < arc as f32 * 2.0 * 0.15 {
+            continue;
+        }
+        let dv = (b - a) / chord;
+        let apex = pts[i..=j].iter().copied().max_by(|p, q| (*p - a).perp_dot(dv).abs().total_cmp(&(*q - a).perp_dot(dv).abs()))?;
+        let m = (a + b) * 0.5;
+        let line = resample(&catmull(&[a, m + (apex - m) * 0.3, b], 12), 2.0);
+        let ends = (width * 2.0 / 2.0).ceil() as usize + 1;
+        if line.len() <= ends * 2 + 2 {
+            continue;
+        }
+        if line[ends..line.len() - ends].iter().all(|p| poly_nearest(pts, *p, 2.0).0 > width * 1.5) && line.iter().all(inside) {
+            let k = line.len();
+            return Some((line, vec![width * 0.5; k]));
+        }
+    }
+    None
+}
+
+/// Whether a road line crosses the water as a road may (Rv4): the main channel once and a branch at most once, each
+/// at 50° or more.
+fn crosses_well(w: &Water, line: &[Vec2]) -> bool {
+    for (ci, (ch, _)) in w.channels().iter().enumerate() {
+        let hits = poly_hits(line, ch);
+        if hits.len() != usize::from(ci == 0 || !hits.is_empty()) || hits.len() > 1 {
+            return false;
+        }
+        for (p, k) in hits {
+            let ki = (k as usize).min(line.len() - 2);
+            let rd = (line[ki + 1] - line[ki]).normalize_or(Vec2::Y);
+            let (_, along) = poly_nearest(ch, p, 2.0);
+            let ci = ((along / 2.0) as usize).min(ch.len() - 2);
+            let cd = (ch[ci + 1] - ch[ci]).normalize_or(Vec2::X);
+            if rd.dot(cd).abs() > 50f32.to_radians().cos() {
+                return false;
+            }
+        }
+    }
+    true
 }
 
 /// Rv2: the routes, each a road from the entry edge to the exit edge on its own lane: straight runs along the travel,
@@ -646,34 +746,43 @@ fn lay_routes(c: &SchemeCfg, r: &mut Rng, s: &mut Scheme) -> Option<()> {
     for (i, kind) in kinds.into_iter().enumerate() {
         let band = (lo + lane * i as f32 + half_gap, lo + lane * (i + 1) as f32 - half_gap);
         let band = if band.1 < band.0 { ((band.0 + band.1) * 0.5, (band.0 + band.1) * 0.5) } else { band };
-        let mut x = r.range([band.0, band.1]);
-        let mut v = vec![Vec2::new(x, 0.0)];
-        let legs = if kind == RouteKind::Strada { r.int([0, 1]) } else { r.int(rc.legs) };
-        let mut y_min = 40.0;
-        for k in 0..legs {
-            let y = (l * (0.15 + 0.7 * (k as f32 + r.f()) / legs.max(1) as f32)).max(y_min);
-            let want = (x + r.sign() * r.range(rc.leg_m)).clamp(band.0, band.1);
-            let dx = want - x;
-            if dx.abs() < 10.0 {
-                continue;
+        // Rv4: a road crosses the river once, square enough for a bridge: a few tries for a lane that does
+        let mut found = None;
+        for _ in 0..24 {
+            let mut x = r.range([band.0, band.1]);
+            let mut v = vec![Vec2::new(x, 0.0)];
+            let legs = if kind == RouteKind::Strada { r.int([0, 1]) } else { r.int(rc.legs) };
+            let mut y_min = 40.0;
+            for k in 0..legs {
+                let y = (l * (0.15 + 0.7 * (k as f32 + r.f()) / legs.max(1) as f32)).max(y_min);
+                let want = (x + r.sign() * r.range(rc.leg_m)).clamp(band.0, band.1);
+                let dx = want - x;
+                if dx.abs() < 10.0 {
+                    continue;
+                }
+                let elbow = kind != RouteKind::Strada && r.chance(rc.turn90_p);
+                let rise = if elbow { 0.0 } else { dx.abs() };
+                if y + rise > l - 40.0 {
+                    break;
+                }
+                v.push(Vec2::new(x, y));
+                v.push(Vec2::new(want, y + rise));
+                x = want;
+                y_min = y + rise + 40.0;
             }
-            let elbow = kind != RouteKind::Strada && r.chance(rc.turn90_p);
-            let rise = if elbow { 0.0 } else { dx.abs() };
-            if y + rise > l - 40.0 {
+            v.push(Vec2::new(x, l));
+            let radius = match kind {
+                RouteKind::Strada => rc.arc_m[0],
+                RouteKind::Borgo => rc.arc_m[1],
+                RouteKind::Bosco => rc.arc_m[2],
+            };
+            let pts = resample(&fillet(&v, radius), rc.sample_m);
+            if s.water.as_ref().is_none_or(|w| crosses_well(w, &pts)) {
+                found = Some(pts);
                 break;
             }
-            v.push(Vec2::new(x, y));
-            v.push(Vec2::new(want, y + rise));
-            x = want;
-            y_min = y + rise + 40.0;
         }
-        v.push(Vec2::new(x, l));
-        let radius = match kind {
-            RouteKind::Strada => rc.arc_m[0],
-            RouteKind::Borgo => rc.arc_m[1],
-            RouteKind::Bosco => rc.arc_m[2],
-        };
-        let pts = resample(&fillet(&v, radius), rc.sample_m);
+        let pts = found?;
         if kind == RouteKind::Strada {
             s.gate_in = pts[0].x;
             s.gate_out = pts[pts.len() - 1].x;
@@ -997,7 +1106,7 @@ fn lay_scarps(c: &SchemeCfg, r: &mut Rng, s: &mut Scheme) -> Option<()> {
             }
             let (dy, wg) = (r.range([-12.0, 12.0]), r.range(sc.wiggle_m));
             let pts = natural(r, Vec2::new(xa, y), Vec2::new(xb, y + dy), wg);
-            let wet_ok = s.water.as_ref().is_none_or(|w| pts.iter().all(|p| w.clear_of(*p) > sc.clear_water_m));
+            let wet_ok = s.water.as_ref().is_none_or(|w| pts.iter().all(|p| w.plain_clear(*p) > sc.clear_water_m));
             if !wet_ok || !borgo_far(s, &pts, sc.clear_borgo_m) {
                 continue;
             }
@@ -1028,7 +1137,7 @@ fn lay_scarps(c: &SchemeCfg, r: &mut Rng, s: &mut Scheme) -> Option<()> {
             let wdt = r.range(sc.ridge_w_m);
             let (dy, wg) = (r.range([-20.0, 20.0]), r.range(sc.wiggle_m));
             let pts = natural(r, Vec2::new(xa, y), Vec2::new(xb, y + dy), wg);
-            let wet_ok = s.water.as_ref().is_none_or(|w| pts.iter().all(|p| w.clear_of(*p) > sc.clear_water_m + wdt * 0.5));
+            let wet_ok = s.water.as_ref().is_none_or(|w| pts.iter().all(|p| w.plain_clear(*p) > sc.clear_water_m + wdt * 0.5));
             if !wet_ok || !borgo_far(s, &pts, sc.clear_borgo_m + wdt * 0.5) {
                 continue;
             }
@@ -1067,7 +1176,7 @@ fn lay_hills(c: &SchemeCfg, r: &mut Rng, s: &mut Scheme) {
             let at = t + Vec2::new(a.cos(), a.sin()) * r.range(hc.off_m);
             let rad = r.range(hc.radius_m);
             let inside = at.x > 15.0 && at.x < s.w - 15.0 && at.y > 40.0 && at.y < s.l - 40.0;
-            let dry = s.water.as_ref().is_none_or(|w| w.clear_of(at) > rad + 8.0);
+            let dry = s.water.as_ref().is_none_or(|w| w.plain_clear(at) > rad + 8.0);
             let apart = s.hills.iter().all(|h| h.at.distance(at) > h.r + rad) && s.scarps.iter().all(|sc| poly_nearest(&sc.pts, at, 2.0).0 > rad + 12.0 + sc.band.unwrap_or(0.0) * 0.5);
             let no_borgo = s.routes.iter().all(|ro| ro.zones.iter().filter(|z| z.kind == ZoneKind::Borgo).all(|z| ro.at((z.s.0 + z.s.1) * 0.5).distance(at) > rad + z.half));
             if inside && dry && apart && no_borgo {

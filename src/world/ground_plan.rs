@@ -18,6 +18,8 @@ use super::scheme::{Check, Crossing, RouteKind, Scheme, WaterKind, ZoneKind};
 pub struct ReliefCfg {
     pub cell_m: f32,
     pub tries: u32,
+    /// A scheme whose ground fails every draw is itself drawn again from the next sub-seed, at most this often.
+    pub redraws: u32,
     pub wave_m: [f32; 2],
     pub wave_amp_m: [f32; 2],
     pub hill_top: f32,
@@ -33,6 +35,8 @@ pub struct ReliefCfg {
     pub ruscello_depth_m: [f32; 2],
     pub canale_depth_m: f32,
     pub bank_slope: [f32; 2],
+    /// Rv4 (second revision): the flood plain's bluffs, up to the land round it, this steep.
+    pub bluff_slope: f32,
     pub fiume_water_m: [f32; 2],
     pub ruscello_water_m: [f32; 2],
     pub canale_water_m: f32,
@@ -161,6 +165,26 @@ pub fn generate(c: &ReliefCfg, s: &Scheme) -> Result<Ground, (Ground, Vec<Check>
     Err(last.expect("at least one try"))
 }
 
+/// A stage's scheme and its ground, both passing every measure (R0.2): a scheme whose ground fails all its draws is
+/// drawn again from the next sub-seed (the stage's own seed first), at most `relief.redraws` times. On failure, the
+/// last pair and the ground's failed card.
+pub fn stage_pair(c: &super::scheme::SchemeCfg, seed: u64) -> Result<(Scheme, Ground), (Scheme, Ground, Vec<Check>)> {
+    let mut last = None;
+    for t in 0..=u64::from(c.relief.redraws) {
+        let sub = if t == 0 { seed } else { seed ^ (t << 40) };
+        let (s, scheme_ok) = match super::scheme::generate(c, sub) {
+            Ok(s) => (s, true),
+            Err((s, _)) => (s, false),
+        };
+        match generate(&c.relief, &s) {
+            Ok(g) if scheme_ok => return Ok((s, g)),
+            Ok(g) => last = Some((s, g, Vec::new())),
+            Err((g, card)) => last = Some((s, g, card)),
+        }
+    }
+    Err(last.expect("at least one draw"))
+}
+
 /// Builds the ground of `s` from the draw `seed`.
 pub fn build(c: &ReliefCfg, s: &Scheme, seed: u64) -> Ground {
     let cell = c.cell_m;
@@ -180,13 +204,11 @@ pub fn build(c: &ReliefCfg, s: &Scheme, seed: u64) -> Ground {
     }
     // the escarpments and the ridge: a steep natural step, its face `h / scarp_steep` wide, the side left of its line
     // raised; in a gap the face widens to a gentle ramp
-    // how far each node lies from the water (up to 60 m): a corridor's flank sinks to nothing by the water
+    // how far each node lies from the flood plain (up to 60 m): a corridor's flank sinks to nothing by the water
     let mut wet_d = vec![f32::INFINITY; n];
     if let Some(w) = &s.water {
-        for (pts, wid) in w.channels() {
-            for (p, wd) in pts.iter().zip(wid) {
-                stamp(&g, *p, 60.0, |i, d| wet_d[i] = wet_d[i].min((d - wd * 0.5).max(0.0)));
-            }
+        for (p, pl) in w.axis.iter().zip(&w.plain) {
+            stamp(&g, *p, pl + 60.0, |i, d| wet_d[i] = wet_d[i].min((d - pl).max(0.0)));
         }
     }
     for sc in &s.scarps {
@@ -251,9 +273,6 @@ pub fn build(c: &ReliefCfg, s: &Scheme, seed: u64) -> Ground {
         let slope = r.range(c.bank_slope);
         let bank = if w.kind == WaterKind::Canale { 0.0 } else { (c.limits.relief_m.min(8.0) + depth) / slope };
         water_level = Some((half, depth, wdepth, bank.min(12.0)));
-        // the valley reaches at most 40 m past the water, its cut fading over the last 15 m: a hill or an escarpment
-        // farther off keeps its height
-        let reach = half + bank.min(40.0) + cell;
         // the water's level along its course: the ground averaged over 40 m, never rising downstream (a river flows)
         let raw: Vec<f32> = w.pts.iter().map(|p| g.at(*p)).collect();
         let m = raw.len();
@@ -273,29 +292,50 @@ pub fn build(c: &ReliefCfg, s: &Scheme, seed: u64) -> Ground {
         if down {
             lev.reverse();
         }
-        // every channel: the main one, the branch at the level of the main one's nearest point
-        let mut lines: Vec<(Vec2, f32, f32)> = w.pts.iter().zip(&w.wid).zip(&lev).map(|((p, wd), l)| (*p, *wd * 0.5, *l)).collect();
-        if let Some((bp, bw)) = &w.branch {
-            for (p, wd) in bp.iter().zip(bw) {
-                let (_, sp) = super::scheme::poly_nearest(&w.pts, *p, 2.0);
-                let k = ((sp / 2.0).round() as usize).min(m - 1);
-                lines.push((*p, *wd * 0.5, lev[k]));
+        // every channel: the main one, then the branch and the oxbows at the level of the main one's nearest point;
+        // each (where, half width, the floor within it, whether it holds water)
+        let level_near = |p: Vec2| {
+            let (_, sp) = super::scheme::poly_nearest(&w.pts, p, 2.0);
+            lev[((sp / 2.0).round() as usize).min(m - 1)]
+        };
+        let mut lines: Vec<(Vec2, f32, f32, bool, f32)> = w.pts.iter().zip(&w.wid).zip(&lev).map(|((p, wd), l)| (*p, *wd * 0.5, *l - depth, true, slope)).collect();
+        for (pts, wid) in w.branch.iter().chain(w.lakes.iter()) {
+            for (p, wd) in pts.iter().zip(wid) {
+                lines.push((*p, *wd * 0.5, level_near(*p) - depth, true, slope));
             }
         }
-        // the lowest the land may stand at each node: the bed, then the bank's line
+        // Rv4 (second revision): the flood plain, flat a little over the water across the meanders' belt
+        if w.kind != WaterKind::Canale {
+            for (p, pl) in w.axis.iter().zip(&w.plain) {
+                lines.push((*p, *pl, level_near(*p) - depth + wdepth + w.plain_h, false, c.bluff_slope));
+            }
+        }
+        // the lowest the land may stand at each node: the floor, then the bank's line
         let mut cap = vec![f32::INFINITY; n];
         let mut surf = vec![f32::NEG_INFINITY; n];
         let mut near = vec![f32::INFINITY; n];
-        for &(p, half, base) in &lines {
-            stamp(&g, p, reach, |i, d| {
-                let line = base - depth + slope * (d - half).max(0.0);
+        let mut near_ch = vec![f32::INFINITY; n];
+        // the plain's own line: where the water's lies well under it, the slope is a bank; elsewhere a bluff
+        let mut cap_plain = vec![f32::INFINITY; n];
+        // the valley reaches at most 40 m past the water or the plain, its cut fading over the last 15 m: a hill or an
+        // escarpment farther off keeps its height
+        let reach_past = bank.min(40.0) + cell;
+        for &(p, half, floor, wet, rise) in &lines {
+            stamp(&g, p, half + reach_past, |i, d| {
+                let line = floor + rise * (d - half).max(0.0);
                 if w.kind == WaterKind::Canale && d > half {
                     return;
                 }
                 cap[i] = cap[i].min(line);
+                if !wet {
+                    cap_plain[i] = cap_plain[i].min(line);
+                }
                 near[i] = near[i].min(d - half);
-                if d <= half {
-                    surf[i] = surf[i].max(base - depth + wdepth);
+                if wet {
+                    near_ch[i] = near_ch[i].min(d - half);
+                    if d <= half {
+                        surf[i] = surf[i].max(floor + wdepth);
+                    }
                 }
             });
         }
@@ -306,13 +346,13 @@ pub fn build(c: &ReliefCfg, s: &Scheme, seed: u64) -> Ground {
             // a soft minimum: no crease where the bank meets the land
             let (z, k) = (g.z[i], 0.6);
             let h = (0.5 + 0.5 * (cap[i] - z) / k).clamp(0.0, 1.0);
-            let fade = 1.0 - smoothstep((near[i] - (reach - half - 15.0)) / 15.0);
+            let fade = 1.0 - smoothstep((near[i] - (reach_past - cell - 15.0)) / 15.0);
             let nz = z + (cap[i] + (z - cap[i]) * h - k * h * (1.0 - h) - z) * fade;
             if nz < z - 0.01 {
                 g.cut[i] = z - nz;
                 g.z[i] = nz;
                 // the bank proper: the band by the water (farther off, a cut into a rise is a bluff, not a bank)
-                if near[i] <= 25.0 && g.kind[i] != 6 {
+                if near_ch[i] <= 25.0 && cap[i] < cap_plain[i] - 0.5 && g.kind[i] != 6 {
                     g.kind[i] = 3;
                 }
             }
@@ -834,8 +874,7 @@ mod tests {
     fn the_ground_of_thirty_schemes_passes_every_measure_of_r3_and_r4() {
         let c = cfg();
         for seed in 1..=30 {
-            let s = scheme(&c, seed).expect("the scheme passes");
-            if let Err((_, card)) = generate(&c.relief, &s) {
+            if let Err((_, _, card)) = stage_pair(&c, seed) {
                 panic!("seed {seed}: {:?}", card.iter().filter(|k| !k.ok).collect::<Vec<_>>());
             }
         }
@@ -846,8 +885,7 @@ mod tests {
         let c = cfg();
         let (mut decks, mut fords) = (0, 0);
         for seed in 1..=40 {
-            let s = scheme(&c, seed).expect("the scheme passes");
-            let g = generate(&c.relief, &s).expect("the ground passes");
+            let (_, g) = stage_pair(&c, seed).expect("the stage passes");
             for d in &g.decks {
                 assert!(d.z - d.water >= c.relief.deck_clear_m - 0.05, "seed {seed}: a deck {:.2} m over the water", d.z - d.water);
                 decks += 1;
@@ -863,8 +901,7 @@ mod tests {
     #[test]
     fn ground_stepped_along_the_maps_axes_fails_the_curves_measure() {
         let c = cfg();
-        let s = scheme(&c, 1).expect("the scheme passes");
-        let mut g = generate(&c.relief, &s).expect("the ground passes");
+        let (s, mut g) = stage_pair(&c, 1).expect("the stage passes");
         // terraces with straight edges along x: what R0.3 forbids in natural ground
         for i in 0..g.z.len() {
             g.z[i] = ((i / g.nx) as f32 / 12.0).floor() * 0.8 + (i / g.nx) as f32 * 0.002;
@@ -907,5 +944,20 @@ mod tests {
         assert_eq!(u32::from_be_bytes([b[16], b[17], b[18], b[19]]), 3);
         assert_eq!(base64(b"Man"), "TWFu");
         assert_eq!(base64(b"Ma"), "TWE=");
+    }
+}
+#[cfg(test)]
+mod survey_pairs {
+    #[test]
+    #[ignore = "a survey, run by hand"]
+    fn survey_pairs() {
+        let c: super::super::scheme::SchemeCfg = toml::from_str(include_str!("../../config/biomes/campagna.toml")).unwrap();
+        for seed in 1..=30 {
+            if let Ok((s, _)) = super::stage_pair(&c, seed) {
+                if let Some(w) = &s.water {
+                    println!("seed {seed}: {} {:.0} m, lakes {}, island {}", w.kind.name(), w.width, w.lakes.len(), w.branch.is_some());
+                }
+            }
+        }
     }
 }

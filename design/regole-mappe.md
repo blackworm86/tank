@@ -71,6 +71,24 @@ Le regole sotto sostituiscono le parti di R1-R5 che contraddicono.
 - Corre da bordo a bordo, mai interrotto. Ogni via attraversa ogni ramo una volta, su un ponte o un guado.
 - **I ponti sono a quota della strada:** la strada sale all'impalcato con le sue rampe, senza gradini.
 
+**Seconda revisione (2026-12-11: «sembrano curve seno/coseno»).** Il corso non si disegna più con anse alternate: si
+fa crescere.
+- **Valle:** un asse che attraversa la tappa, inclinato fino a 15° e piegato dolcemente (0-25 m).
+- **Meandri per erosione** (regola di Howard e Knutson, la stessa di meanderpy): un canale quasi diritto lungo l'asse
+  migra per qualche centinaio di passi. Ogni sponda arretra secondo la curvatura locale e, di più, secondo quella a
+  monte, che pesa sempre meno con la distanza. Ne vengono anse di misura diversa, asimmetriche, tratti quasi diritti
+  e anse a collo d'oca. Il terreno è più o meno erodibile a chiazze, così alcuni tratti divagano e altri no.
+- **Fascia dei meandri:** larga da 3 a 6 volte il canale per parte, mai oltre il 17% della tappa.
+- **Lanche:** un'ansa il cui collo si stringe sotto 1,3 larghezze viene tagliata e resta come acqua ferma, con i
+  capi interrati. Circa un corso su cinque ne lascia una in vista (su 100 tappe di prova: 11 lanche su 58 corsi).
+- **Isola:** a volte un canale secondario taglia il collo di un'ansa.
+- **Golena:** la fascia dei meandri è una piana quasi orizzontale, 0,6-1,2 m sopra l'acqua. Le scarpate della golena
+  (fino al 35%) salgono al terreno intorno con un bordo irregolare. Colline e scarpate restano fuori dalla golena.
+- **Larghezza:** varia di ±30% in modo irregolare, su tratti di circa cinque larghezze.
+- **Strade:** ogni via cerca una corsia che attraversi il canale una volta sola, ad almeno 50°. Nessuna strada tocca
+  una lanca.
+- **Misure:** se il terreno di uno schema fallisce tutte le sue prove, si ridisegna lo schema (fino a 6 volte).
+
 ---
 
 ## R0. Principi
