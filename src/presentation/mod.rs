@@ -26,6 +26,8 @@ pub mod vehicle_model;
 pub mod soldier_model;
 pub mod trees_view;
 pub mod glow;
+pub mod plumes;
+pub mod plumes_pass;
 pub mod tracer_view;
 pub mod props_view;
 pub mod flipbook;
@@ -149,7 +151,7 @@ impl Plugin for PresentationPlugin {
         // Visual parity V4: the bloom, the shoulder, the lights of blasts and fires, the tracers and the muzzle flashes.
         app.add_plugins(quality::QualityPlugin);
         app.add_plugins(fog_view::FogViewPlugin);
-        app.add_plugins(glow::GlowPlugin)
+        app.add_plugins(glow::GlowPlugin).add_plugins(plumes::PlumesPlugin).add_plugins(plumes_pass::PlumesPassPlugin)
             .init_resource::<tracer_view::Streaks>()
             .add_systems(FixedUpdate, tracer_view::catch_rounds.run_if(crate::core::battle_runs).after(crate::systems::PlaySet::Combat).before(crate::systems::PlaySet::Shells))
             .add_systems(Update, (tracer_view::age_streaks, tracer_view::draw_tracers).chain())
