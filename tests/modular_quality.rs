@@ -1,0 +1,51 @@
+//! The maps of modules measured (step M1, reports/Mappe tattiche modulari procedurali.md): the gates of
+//! src/world/quality.rs on the stages of `--moduli` as built, before any retry. The report over many seeds is the
+//! ignored test: `cargo test --profile fast --test modular_quality -- --ignored --nocapture` (`QUALITY_SEEDS` sets
+//! the count).
+
+use std::path::PathBuf;
+
+use rustline::{
+    config::GameConfig,
+    world::{
+        modular::{self, ModCfg},
+        quality,
+    },
+};
+
+#[test]
+#[ignore = "the report over the seeds: run by hand"]
+fn the_report_over_the_seeds_counts_the_stages_the_gates_turn_down() {
+    // Arrange
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let cfg = GameConfig::load(&root.join("config/game.toml")).expect("config");
+    let mc: ModCfg = toml::from_str(&std::fs::read_to_string(root.join("config/modules.toml")).expect("modules.toml")).expect("parses");
+    let count: u32 = std::env::var("QUALITY_SEEDS").ok().and_then(|v| v.parse().ok()).unwrap_or(30);
+    let hull = modular::gate_hull(&cfg);
+    println!("seme | carro | senza ciascun attraversamento | obiettivi a piedi | scoperto m (dove) | sulla strada | ms");
+    // Act: each seed built without the gates and measured by them
+    let mut failed = 0;
+    for seed in 1..=count {
+        let t = std::time::Instant::now();
+        let (map, land) = modular::build(&cfg, &mc, seed, &mut |_| {}).expect("the stage generates");
+        let (cuts, goals) = modular::gate_marks(&mc, seed, &land);
+        let g = quality::gates(&map, &land, &cfg.pathing, &cfg.quality, &hull, &cuts, &goals);
+        let ms = t.elapsed().as_millis();
+        let fail = g.failures(mc.open_max_m);
+        failed += usize::from(!fail.is_empty());
+        println!(
+            "{seed} | {} | {:?} | {}/{} | {:.0} {:?} | {} | {ms} {}",
+            g.hull_reach,
+            g.hull_without,
+            g.foot_goals.iter().filter(|x| **x).count(),
+            g.foot_goals.len(),
+            g.open_run_m,
+            g.open_run_at.map(|v| v as i32),
+            g.on_road,
+            fail.join("; ")
+        );
+    }
+    // Assert: the report is a count; the gates themselves are tested in src/world/modular.rs
+    println!("scartate {failed} su {count}");
+    assert!(failed as u32 <= count);
+}
