@@ -66,6 +66,12 @@ pub struct Cli {
     /// `--hull <apc | light | mbt>`: the command vehicle outside a campaign (a campaign's hull is its save's, picked on
     /// the title).
     pub hull: Option<String>,
+    /// `--atlas <dir>`: the tactical schemes of the map generator drawn into `<dir>/atlante.html` (step G1,
+    /// design/piano-generatore-mappe.md), from `--seed` (1) for `--count` seeds (10), of the biome `--biome`
+    /// (`campagna`, `config/biomes/<biome>.toml`); exit.
+    pub atlas: Option<PathBuf>,
+    /// `--count <n>`: how many seeds the atlas draws.
+    pub count: Option<u32>,
 }
 
 /// `--map <dir>` and the picks of the map: `--biome <id>`, `--layout <id>`, `--geo <id>[,<id>]`, `--shape <id>`,
@@ -99,11 +105,11 @@ impl MapArgs {
 
 impl Cli {
     /// How to call the game.
-    pub const USAGE: &'static str = "usage: rustline [--config <file>] [--smoke | --shot <file.png> | --collapse <folder> [--case <name>] | --squad <folder> | --mission <folder> | --fx <folder> | --ai <folder> | --map <folder> | --run | --test | --sandbox | --campaign <folder> | --hud <folder> | --aids <folder> | --sight <folder>] [--biome <id>] [--layout <id>] [--geo <id>[,<id>]] [--shape <id>] [--type <id>] [--size <m>] [--seed <n>] [--quality <0-3>] [--hull <apc|light|mbt>]";
+    pub const USAGE: &'static str = "usage: rustline [--config <file>] [--smoke | --shot <file.png> | --collapse <folder> [--case <name>] | --squad <folder> | --mission <folder> | --fx <folder> | --ai <folder> | --map <folder> | --run | --test | --sandbox | --campaign <folder> | --hud <folder> | --aids <folder> | --sight <folder> | --atlas <folder> [--count <n>]] [--biome <id>] [--layout <id>] [--geo <id>[,<id>]] [--shape <id>] [--type <id>] [--size <m>] [--seed <n>] [--quality <0-3>] [--hull <apc|light|mbt>]";
 
     /// Reads the arguments after the program name.
     pub fn parse(args: &[String]) -> Result<Self, String> {
-        let mut cli = Cli { config_path: None, smoke: false, shot: None, collapse: None, case: None, squad: None, mission: None, fx: None, ai: None, map: MapArgs::default(), run: false, test: false, sandbox: false, campaign: None, hud: None, aids: None, sight: None, gis: None, quality: None, hull: None };
+        let mut cli = Cli { config_path: None, smoke: false, shot: None, collapse: None, case: None, squad: None, mission: None, fx: None, ai: None, map: MapArgs::default(), run: false, test: false, sandbox: false, campaign: None, hud: None, aids: None, sight: None, gis: None, quality: None, hull: None, atlas: None, count: None };
         let mut it = args.iter();
         while let Some(a) = it.next() {
             match a.as_str() {
@@ -124,6 +130,8 @@ impl Cli {
                 "--type" => cli.map.kind = Some(it.next().ok_or("--type needs a name")?.clone()),
                 "--size" => cli.map.size = Some(it.next().ok_or("--size needs metres")?.parse().map_err(|_| "--size needs whole metres")?),
                 "--seed" => cli.map.seed = Some(it.next().ok_or("--seed needs a number")?.parse().map_err(|_| "--seed needs a whole number")?),
+                "--atlas" => cli.atlas = Some(it.next().ok_or("--atlas needs a folder")?.into()),
+                "--count" => cli.count = Some(it.next().ok_or("--count needs a number")?.parse().map_err(|_| "--count needs a whole number")?),
                 "--run" => cli.run = true,
                 "--test" => cli.test = true,
                 "--sandbox" => (cli.test, cli.sandbox) = (true, true),

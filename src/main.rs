@@ -46,6 +46,10 @@ fn main() -> ExitCode {
     {
         return fail(&format!("in [collapse_run] non c'è il caso «{c}»"), interactive);
     }
+    // Step G1: the atlas of the tactical schemes, without the game
+    if let Some(dir) = &cli.atlas {
+        return atlas(&game_root(&config_path), dir, cli.map.biome.as_deref().unwrap_or("campagna"), cli.map.seed.unwrap_or(1), cli.count.unwrap_or(10));
+    }
     // The game's data (ADR-0002): wrong data do not start the game, and the reason names file, entry and field.
     let root = game_root(&config_path);
     let data_dir = root.join(&config.data.dir);
@@ -210,6 +214,22 @@ fn locate_config() -> Option<PathBuf> {
 
 /// Prints why the game cannot start. Started with a double click (no arguments), the console would close at once:
 /// it waits for Enter so the reason can be read.
+/// `--atlas <dir>`: the biome's tactical schemes drawn into `<dir>/atlante.html` (rustline::world::atlas).
+fn atlas(root: &Path, dir: &Path, biome: &str, seed: u64, count: u32) -> ExitCode {
+    let file = root.join("config").join("biomes").join(format!("{biome}.toml"));
+    let cfg: rustline::world::scheme::SchemeCfg = match std::fs::read_to_string(&file).map_err(|e| e.to_string()).and_then(|t| toml::from_str(&t).map_err(|e| e.to_string())) {
+        Ok(c) => c,
+        Err(e) => return fail(&format!("{}: {e}", file.display()), false),
+    };
+    match rustline::world::atlas::write(dir, &cfg, seed, count.max(1)) {
+        Ok(n) => {
+            println!("rustline atlante: {} schemi in {}, {n} passano tutte le misure", count.max(1), dir.join("atlante.html").display());
+            ExitCode::SUCCESS
+        }
+        Err(e) => fail(&format!("l'atlante in {}: {e}", dir.display()), false),
+    }
+}
+
 fn fail(message: &str, interactive: bool) -> ExitCode {
     eprintln!("Rustline Commander non parte: {message}");
     if interactive {

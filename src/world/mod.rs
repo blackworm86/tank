@@ -4,6 +4,7 @@
 //! ([`relief`] and [`columns`], ported at commit 2d9cd4d) into a brickmap ([`brickmap`]), rewritten from the voxel
 //! spike's design (ADR-0001, Decision 4). The presentation layer draws it; the systems of later phases read it.
 
+pub mod atlas;
 pub mod basins;
 pub mod biome;
 pub mod brickmap;
@@ -30,6 +31,7 @@ pub mod noise;
 pub mod quality;
 pub mod relief;
 pub mod roads;
+pub mod scheme;
 pub mod scorch;
 pub mod settle;
 pub mod settlements;
