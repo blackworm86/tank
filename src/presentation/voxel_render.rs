@@ -199,6 +199,11 @@ pub struct VoxelParams {
     pub war: Vec4,
     /// ... the memory's tint (rgb), the edge line's lightening (w).
     pub war_tint: Vec4,
+    /// The plumes of fire and smoke ([`super::plumes`]), three rows each: foot or middle (xyz) and radius (w); height
+    /// (x), a ball 1 / a column 0 (y), heat (z), albedo (w); wind at the top (xy), density (z), seed (w).
+    pub plumes: [Vec4; 96],
+    /// How many plumes (x).
+    pub plume_n: Vec4,
 }
 
 /// The palette's tag (w) of a material (visual parity V5): `TAG_NATURAL` for natural ground; for what is built,
@@ -480,6 +485,8 @@ pub fn voxel_params(map: &VoxelMap, cfg: &RenderCfg, ad: UVec3, lights: &Lights,
         // all seen until the fog's look is set (spawn_world_view)
         war: Vec4::new(crate::systems::fog::CELL_M, 1.0, 0.0, 0.0),
         war_tint: Vec4::new(1.0, 1.0, 1.0, 0.0),
+        plumes: [Vec4::ZERO; 96],
+        plume_n: Vec4::ZERO,
     }
 }
 
@@ -579,7 +586,13 @@ pub fn spawn_world_view(
     let fog_color = Color::LinearRgba(LinearRgba::from_vec3(linear_rgb(r.fog_color)));
     let hemi = linear_rgb(lights.hemi_sky).lerp(linear_rgb(lights.hemi_ground), 0.5);
     let mut cam = commands.spawn((
-        Camera3d::default(),
+        // the depth readable: the smoke's pass reads how far each pixel's ray goes (plumes_pass.rs)
+        Camera3d {
+            depth_texture_usages: (bevy::render::render_resource::TextureUsages::RENDER_ATTACHMENT
+                | bevy::render::render_resource::TextureUsages::TEXTURE_BINDING)
+                .into(),
+            ..default()
+        },
         Projection::Perspective(PerspectiveProjection { fov: cfg.camera.fov_deg.to_radians(), ..default() }),
         // The voxel pass writes depth per pixel: one sample a pixel.
         Msaa::Off,

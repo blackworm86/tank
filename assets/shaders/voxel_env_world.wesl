@@ -55,6 +55,8 @@ struct VoxelParams {
     war: vec4<f32>,         // the fog of war (fog_view.rs FogParams): cell metres (x), memory dim (y), memory
                             // desaturation (z), how black the never seen (w)
     war_tint: vec4<f32>,    // memory tint (rgb), the edge line's lightening (w, 0: none)
+    plumes: array<vec4<f32>, 96>, // presentation/plumes.rs: three rows a plume (see plume_at)
+    plume_n: vec4<f32>,     // how many plumes (x)
 };
 @group(3) @binding(0) var grid: texture_3d<u32>;   // one encoded cell a texel: tag in the top 2 bits
 @group(3) @binding(1) var atlas: texture_3d<u32>;  // bricks: material (r), damage (g)
@@ -547,6 +549,9 @@ fn shade(ro: vec3<f32>, rd: vec3<f32>, h: Hit, frag_xy: vec2<f32>) -> vec3<f32> 
     if (lambert > 0.0) {
         lambert *= mesh_shadow((ro + rd * h.t) * p.scale.x, n, frag_xy);
     }
+    if (lambert > 0.0 && p.plume_n.x > 0.5) {
+        lambert *= plumes_shadow((ro + rd * h.t) * p.scale.x);
+    }
     let hemi = mix(p.hemi_ground.rgb, p.hemi_sky.rgb, 0.5 * n.y + 0.5);
     var light = hemi + p.sun_light.rgb * lambert;
     // The lights of blasts and fires (visual parity V4): three.js point lights with decay 1.6 and a cut-off at their
@@ -704,6 +709,69 @@ fn water_look(ro: vec3<f32>, rd: vec3<f32>, h: Hit, lit: vec3<f32>, frag_xy: vec
     return c;
 }
 
+// Fire and smoke (presentation/plumes.rs): the plumes themselves are drawn over everything by plumes.wesl; here only
+// their shadow on the ground (plumes_shadow), from their shape without its noise.
+const PLUME_EXT: f32 = 1.6;        // extinction a metre of smoke at density 1
+const MAX_PLUMES: u32 = 32u;
+
+// A plume's bounding sphere: middle (xyz) and radius (w), metres.
+fn plume_bound(i: u32) -> vec4<f32> {
+    let a = p.plumes[i * 3u];
+    let b = p.plumes[i * 3u + 1u];
+    let c = p.plumes[i * 3u + 2u];
+    if (b.y > 0.5) {
+        return a;
+    }
+    let side = a.w * 4.6 + length(c.xy) * 0.5;
+    return vec4<f32>(a.xyz + vec3<f32>(c.x * 0.5, b.x * 0.5, c.y * 0.5), sqrt(b.x * b.x * 0.25 + side * side));
+}
+
+// A plume's smoke at a point without its noise (the shadow's cheap measure).
+fn plume_shape(i: u32, x: vec3<f32>) -> f32 {
+    let a = p.plumes[i * 3u];
+    let b = p.plumes[i * 3u + 1u];
+    let c = p.plumes[i * 3u + 2u];
+    if (b.y > 0.5) {
+        return c.z * 0.5 * (1.0 - smoothstep(a.w * 0.35, a.w, length(x - a.xyz)));
+    }
+    let hh = x.y - a.y;
+    let tall = max(b.x, 0.1);
+    if (hh < 0.0 || hh > tall) {
+        return 0.0;
+    }
+    let up = hh / tall;
+    let rr = a.w * (1.0 + select(2.8, -0.6, b.z > 0.5) * up);
+    let d = length(x.xz - (a.xz + c.xy * up * up));
+    return c.z * 0.5 * (1.0 - smoothstep(rr * 0.3, rr, d)) * (1.0 - smoothstep(0.7, 1.0, up));
+}
+
+// How much sun reaches a point (metres) through the plumes: their smoke between it and the sun, three samples a plume.
+fn plumes_shadow(at_m: vec3<f32>) -> f32 {
+    let n = min(u32(p.plume_n.x), MAX_PLUMES);
+    let sd = safe_dir(p.sun.xyz);
+    var od = 0.0;
+    for (var i = 0u; i < n; i++) {
+        let s = plume_bound(i);
+        let oc = at_m - s.xyz;
+        let bb = dot(oc, sd);
+        let disc = bb * bb - (dot(oc, oc) - s.w * s.w);
+        if (disc <= 0.0) {
+            continue;
+        }
+        let sq = sqrt(disc);
+        let a = max(-bb - sq, 0.0);
+        let b = -bb + sq;
+        if (b <= a) {
+            continue;
+        }
+        let seg = (b - a) / 3.0;
+        for (var k = 0; k < 3; k++) {
+            od += plume_shape(i, at_m + sd * (a + seg * (f32(k) + 0.5))) * PLUME_EXT * seg;
+        }
+    }
+    return exp(-od);
+}
+
 @fragment
 fn fragment(in: FragIn) -> FragOut {
     let vm = p.scale.x;
@@ -712,7 +780,7 @@ fn fragment(in: FragIn) -> FragOut {
     let ro = cam / vm;
     let h = trace(ro, rd, 0u);
     if (!h.hit) {
-        discard; // the sky: the clear colour shows
+        discard; // the sky: the clear colour shows (the smoke before it is plumes.wesl's)
     }
     var c = shade(ro, rd, h, in.frag_coord.xy);
     // Water: a moving surface over what lies under it (water_look).
