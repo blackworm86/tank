@@ -1286,6 +1286,15 @@ bar_y_m = 2.1                # a man's suppression bar, over his head ...
 bar_m = 1.2                  # ... 1.2 m long at 100
 
 # The automatic run of A1 (`--ai <folder>`): a gun heard, the squad sent, the squad gone.
+[sandbox]
+# The sandbox's map (`--sandbox`): a procedural map as the game makes them, the same every time (the director,
+# 2026-12-11: "le mappe del gioco devono essere generate proceduralmente"; no GIS). A ruined city has houses of
+# every kind to bring down: masonry of one to four storeys, frames, skyscrapers cut to five.
+biome = "desert"
+map_type = "ruined_city"
+size_m = 256
+seed = 1955
+
 [ai_run]
 start_s = 3.0                # real seconds: the map drawn, the camera settled
 noise_m = 60.0               # the gun 60 m from the band: inside its 90 m of hearing, outside its 32 m of sight

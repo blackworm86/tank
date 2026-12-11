@@ -61,13 +61,9 @@ fn main() -> ExitCode {
     let mode = RunMode::from_cli(&cli, &config.run);
     // Porting phase 9: a map picked on the command line (`--map`, `--biome`, ...), checked before the window opens.
     let mut config = config;
-    // --gis: the map of a real place (tools/gis-import). Its size is the pack's; the picks of the map do not go with it.
-    // The sandbox plays on its own drawn map (maps/sandbox, tools/sandbox-map/make_pack.py) unless --gis names one,
-    // the tank at its start facing the range.
-    let gis_dir = cli.gis.clone().or_else(|| cli.sandbox.then(|| PathBuf::from(rustline::systems::sandbox::MAP_DIR)));
-    if cli.sandbox {
-        rustline::systems::sandbox::place_start(&mut config);
-    }
+    // --gis: the map of a real place (tools/gis-import, a test the director rejected: the game's maps are procedural).
+    // Its size is the pack's; the picks of the map do not go with it.
+    let gis_dir = cli.gis.clone();
     let gis_pack = match &gis_dir {
         Some(dir) => {
             if cli.map.biome.is_some() || cli.map.layout.is_some() || cli.map.geo.is_some() || cli.map.shape.is_some() || cli.map.size.is_some() {
@@ -83,6 +79,18 @@ fn main() -> ExitCode {
     };
     let pick = if gis_pack.is_some() {
         None
+    } else if cli.sandbox && {
+        let mut m = cli.map.clone();
+        m.seed = None;
+        !m.any()
+    } {
+        // the sandbox's own procedural map, the same every time unless --seed picks another
+        let p = config.sandbox.pick();
+        if let Err(e) = p.check(&config.map) {
+            return fail(&format!("[sandbox]: {e}"), interactive);
+        }
+        config.sim.seed = cli.map.seed.unwrap_or(config.sandbox.seed);
+        Some(p)
     } else if cli.map.any() {
         let m = &cli.map;
         let p = match rustline::world::geography::MapPick::from_ids(m.biome.as_deref(), m.layout.as_deref(), m.geo.as_deref(), m.shape.as_deref(), m.size) {

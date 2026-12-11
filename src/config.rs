@@ -176,6 +176,8 @@ pub struct GameConfig {
     pub ai_view: crate::presentation::ai_view::AiViewCfg,
     /// The automatic run of A1 (`--ai`).
     pub ai_run: crate::presentation::ai_view::AiRunCfg,
+    /// The sandbox's procedural map (`--sandbox`).
+    pub sandbox: crate::systems::sandbox::SandboxCfg,
     /// The soldiers from their Blender models (visual parity V3b, src/presentation/soldier_model.rs).
     pub soldier_model: crate::presentation::soldier_model::SoldierModelCfg,
     /// The sound (js/systems/sound.js, src/presentation/sound.rs).

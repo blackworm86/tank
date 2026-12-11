@@ -2,8 +2,11 @@
 //! (the director, 2026-12-10: "una modalità sandbox in cui testare scafi, armi, upgrade e soldati/formazioni con una
 //! mappa di prova e nemici non reattivi").
 //!
-//! - A range of the enemies ahead of the tank's start, from 30 to 150 m on its own drawn map (maps/sandbox): raiders of every trade and the Horde's
-//!   vehicles, held still (they neither think, drive nor fire) until F5 lets them act; they take hits and die as ever.
+//! - The map is the game's own, made by the procedural generator from `[sandbox]` (its type, biome, size and seed: the
+//!   same map every time unless `--seed` or the map's options say otherwise); the director, 2026-12-11: no GIS maps.
+//! - A range of the enemies ahead of the tank's start, from 30 to 150 m down its road: raiders of every trade and the
+//!   Horde's vehicles, held still (they neither think, drive nor fire) until F5 lets them act; they take hits and die
+//!   as ever.
 //! - The workshop free (`UiState::sandbox`), the Colpi never run out, the sector never ends.
 //! - F5 enemies still / acting, F6 a new range, F7 the tank put back at its start whole, F8 the next hull (the tank
 //!   put back with it), F9 the tank that cannot be hurt.
@@ -12,8 +15,10 @@
 
 use bevy::prelude::*;
 
+use serde::Deserialize;
+
 use super::{
-    StartPos, TankPrev,
+    StartPos, TankPrev, start_pose,
     combat::Battle,
     gunnery::{Gun, Sight},
     hull::{HULL_IDS, HullPick},
@@ -26,8 +31,34 @@ use crate::{
     content::{data::Content, shells::rack},
     horde::{Fleet, Spawn},
     presentation::{interface::UiState, tank_view::TankModel},
-    world::VoxelMap,
+    world::{MapLand, VoxelMap},
 };
+
+/// The sandbox's map, `[sandbox]` in config/game.toml: a procedural map like the game's.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct SandboxCfg {
+    /// Its biome's id.
+    pub biome: String,
+    /// Its map type's id (data/base/lands.toml `[maptype.*]`): one with houses of every kind.
+    pub map_type: String,
+    /// Its side, metres.
+    pub size_m: u32,
+    /// Its seed (the same map every time; `--seed` picks another).
+    pub seed: u64,
+}
+
+impl SandboxCfg {
+    /// The map pick of the sandbox.
+    pub fn pick(&self) -> crate::world::geography::MapPick {
+        crate::world::geography::MapPick {
+            biome: Some(self.biome.clone()),
+            size_m: Some(self.size_m),
+            kind: Some(self.map_type.clone()),
+            ..Default::default()
+        }
+    }
+}
 
 /// The sandbox's state; present only in the sandbox.
 #[derive(Resource, Clone, Debug)]
@@ -46,12 +77,14 @@ pub struct Sandbox {
     refill: u32,
     /// The keys said on the radio.
     told: bool,
+    /// The heading of the tank's start (down the map's main road), radians, once the range is put down.
+    heading: Option<f32>,
 }
 
 impl Sandbox {
     /// A sandbox on the values file `base` (before `--hull` is applied), its enemies still.
     pub fn new(base: GameConfig) -> Self {
-        Self { active: false, god: false, panel: true, range: true, base, refill: 0, told: false }
+        Self { active: false, god: false, panel: true, range: true, base, refill: 0, told: false, heading: None }
     }
 }
 
@@ -80,17 +113,6 @@ pub const RANGE_HULLS: [(f32, f32, &str); 8] = [
     (150.0, -25.0, "depot"),
 ];
 
-/// The sandbox's map pack, under the repo root (tools/sandbox-map/make_pack.py).
-pub const MAP_DIR: &str = "maps/sandbox";
-/// Where the tank starts on it, a share of the side (x, z), and its heading, degrees (0: south, down the main road
-/// toward the range, up the screen as the camera looks).
-pub const START: ([f32; 2], f32) = ([0.5, 0.094], 0.0);
-
-/// Puts the tank's start on the sandbox's map ([`START`]).
-pub fn place_start(cfg: &mut GameConfig) {
-    (cfg.tank.spawn_at, cfg.tank.spawn_heading_deg) = START;
-}
-
 /// A spot `ahead` metres along `heading` from `at` and `right` metres to its right, kept `margin` inside a map of
 /// side `side`.
 ///
@@ -117,14 +139,16 @@ fn put_range(
     inf: Option<ResMut<Infantry>>,
     battle: Option<ResMut<Battle>>,
     fleet: Option<ResMut<Fleet>>,
+    land: Option<Res<MapLand>>,
 ) {
     if !sb.range || mission.is_none() {
         return;
     }
     let (Some(map), Some(start), Some(mut inf), Some(mut b), Some(mut fleet)) = (map, start, inf, battle, fleet) else { return };
     sb.range = false;
-    let heading = cfg.tank.spawn_heading_deg.to_radians();
     let side = map.side_m();
+    // down the road the tank starts on, as the game's start faces
+    let heading = *sb.heading.get_or_insert_with(|| start_pose(&cfg.tank, land.as_deref(), side).1);
     for (ahead, right, kinds) in RANGE_BANDS {
         let at = spot(start.0, heading, ahead, right, side, 10.0);
         let n = kinds.len();
@@ -240,7 +264,7 @@ fn keys(
         }
     }
     // the tank put back at its start, whole: a new tank entity (its model, parts and crew are reset on `Added<Tank>`)
-    let heading = cfg.tank.spawn_heading_deg.to_radians();
+    let heading = sb.heading.unwrap_or_else(|| cfg.tank.spawn_heading_deg.to_radians());
     let Some(tank) = Tank::spawn_near(&cfg.tank, &*map, start.0, heading) else {
         tell(&mut battle, "Nessun punto libero per rimettere il carro.");
         return;

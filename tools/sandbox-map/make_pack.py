@@ -1,5 +1,9 @@
-"""The sandbox's map (the director, 2026-12-10: "la mappa di test è troppo complessa, disegnane una più semplice, con
-ogni tipo di nemico, edificio, strada, terreno, con dislivelli limitati").
+"""A drawn test map, once the sandbox's (the director, 2026-12-10: "la mappa di test è troppo complessa, disegnane una
+più semplice, con ogni tipo di nemico, edificio, strada, terreno, con dislivelli limitati").
+
+Since 2026-12-11 the sandbox plays on a procedural map (`[sandbox]` in config/game.toml; the director: "le mappe del
+gioco devono essere generate proceduralmente"). This pack is left only as a fixture for the tests that read a pack
+(tests/building_cap.rs, tests/elements_fall.rs).
 
 Writes a map pack (the format of tools/gis-import/convert.py, read by src/world/gis.rs) to maps/sandbox/: a square of
 256 m, x east and z south, 1 m cells. Run from the repo root:
