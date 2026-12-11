@@ -36,6 +36,7 @@ pub mod scheme;
 pub mod scorch;
 pub mod settle;
 pub mod settlements;
+pub mod stage;
 pub mod sites;
 pub mod statics;
 pub mod storeys;
@@ -544,7 +545,14 @@ fn generate_at_startup(world: &mut World) {
     let seed = map_seed(world.resource::<GameSeed>().0);
     let pick = world.get_resource::<MapChoice>().map(|c| c.0.clone()).unwrap_or_default();
     let gis = world.get_resource::<gis::GisMap>().map(|g| g.0.clone());
+    let tappa = world.get_resource::<stage::StageMap>().map(|s| s.0.clone());
     let side = pick.size_m.unwrap_or(cfg.relief.map_size_m);
+    if let Some(st) = tappa {
+        // a stage of the procedural generator (--tappa): made here, it is small enough
+        let made = stage::generate(&cfg, &st, seed, &mut |_| {});
+        map_made(world, made);
+        return;
+    }
     if side < cfg.world.background_from_m {
         let made = make_map(&cfg, seed, &pick, gis.as_deref(), &mut |_| {});
         map_made(world, made);

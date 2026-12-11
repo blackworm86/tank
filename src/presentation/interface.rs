@@ -469,7 +469,8 @@ pub fn fog_cfg(content: &Content, cat: Option<&Catalog>, lo: Option<&Loadout>) -
         _ => n("sight", "tank_sight", 50.0),
     };
     FogCfg {
-        on: n("sight", "fog", 1.0) > 0.5,
+        // `RUSTLINE_FOG=0`: off for the map's pictures from above (the overview of a stage, `--map --tappa`)
+        on: n("sight", "fog", 1.0) > 0.5 && std::env::var("RUSTLINE_FOG").map_or(true, |v| v != "0"),
         tank_sight,
         sight: n("sight", "sight_range", 34.0),
         scout_sight: n("jobs", "scout_sight", 54.0),

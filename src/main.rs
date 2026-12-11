@@ -154,7 +154,30 @@ fn main() -> ExitCode {
     if gis_pack.is_some() && matches!(mode, RunMode::Map { .. }) {
         rustline::presentation::map_view::overview_config(&mut config);
     }
+    // --tappa: a stage of the procedural map generator (src/world/stage.rs) on the biome's rules, its seed the run's
+    let tappa = if cli.tappa {
+        let path = root.join("config/biomes/campagna.toml");
+        let c: rustline::world::scheme::SchemeCfg = match std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| toml::from_str(&t).map_err(|e| e.to_string())) {
+            Ok(c) => c,
+            Err(e) => return fail(&format!("{}: {e}", path.display()), interactive),
+        };
+        let st = rustline::world::stage::plan(&c, seed.0);
+        println!("rustline tappa: {} seme {}, {} × {} m in un quadrato di {} m, {} vie", c.name, seed.0, st.scheme.w, st.scheme.l, st.side, st.scheme.routes.len());
+        Some(st)
+    } else {
+        None
+    };
+    let pick = match &tappa {
+        Some(st) => Some(rustline::world::geography::MapPick { size_m: Some(st.side as u32), ..Default::default() }),
+        None => pick,
+    };
+    if tappa.is_some() && matches!(mode, RunMode::Map { .. }) {
+        rustline::presentation::map_view::overview_config(&mut config);
+    }
     let mut app = build_app(config, mode, seed, &root);
+    if let Some(st) = tappa {
+        app.insert_resource(rustline::world::stage::StageMap(std::sync::Arc::new(st)));
+    }
     if let Some(p) = gis_pack {
         app.insert_resource(rustline::world::gis::GisMap(std::sync::Arc::new(p)));
     }
