@@ -198,12 +198,33 @@ pub struct Tank {
     /// The bearing the turret is swinging to, radians (js `tk.aimWant`, the sight's traverse arc); `None` with no
     /// target.
     pub aim_want: Option<f32>,
+    /// Where the turret turns on the hull, off the hull's middle in the hull's frame (x across, y forward), metres:
+    /// the model's turret ring, set by the view once the model is read (zero until then).
+    pub turret_at: Vec2,
+    /// The coax's muzzle in the turret's frame (x across, y over the hull's ride height, z forward), metres: the
+    /// model's coaxial gun, set by the view; `None` until then (the gun's `coax_muzzle_m` stands in).
+    pub coax_at: Option<Vec3>,
     /// Seconds the driver has pushed without the hull moving.
     stuck_s: f32,
     /// Times the hull was set free by the unstick search.
     pub unsticks: u32,
     /// The other hulls alive on the field, centre and radius (metres), set before each step: they stop it.
     pub hulls: Vec<(Vec2, f32)>,
+}
+
+/// A point `p` of a frame turned `yaw` (x across, y forward) in the world's (x, z), metres: the frame's forward is
+/// (sin yaw, cos yaw), as the hull's and the turret's.
+///
+/// ```
+/// use bevy::math::Vec2;
+/// use rustline::systems::tank::turn;
+/// // a metre ahead of a hull facing east (+x) is a metre east
+/// let p = turn(Vec2::new(0.0, 1.0), std::f32::consts::FRAC_PI_2);
+/// assert!((p.x - 1.0).abs() < 1e-5 && p.y.abs() < 1e-5);
+/// ```
+pub fn turn(p: Vec2, yaw: f32) -> Vec2 {
+    let (s, c) = yaw.sin_cos();
+    Vec2::new(p.x * c + p.y * s, -p.x * s + p.y * c)
 }
 
 /// The signed difference b - a between two angles, in (-pi, pi].
@@ -284,6 +305,8 @@ impl Tank {
             hull_rate: 0.0,
             turret_rate: 0.0,
             aim_want: None,
+            turret_at: Vec2::ZERO,
+            coax_at: None,
             stuck_s: 0.0,
             unsticks: 0,
             hulls: Vec::new(),
@@ -494,14 +517,20 @@ impl Tank {
         self.roll += ((left - right) / 3.0 / (2.0 * cfg.half_width_m) - self.roll) * k;
     }
 
-    /// The turret turns toward `target` (a point in the world, metres) at its own speed; with none it comes back to
-    /// the front. `aligned` is set when it is on target.
+    /// Where the turret turns, on the ground (x, z), metres: [`Tank::turret_at`] off the hull's middle.
+    pub fn pivot(&self) -> Vec2 {
+        self.pos + turn(self.turret_at, self.heading)
+    }
+
+    /// The turret turns toward `target` (a point in the world, metres) at its own speed, round its own ring
+    /// ([`Tank::pivot`]); with none it comes back to the front. `aligned` is set when it is on target.
     pub fn aim_turret(&mut self, cfg: &TankCfg, target: Option<Vec3>, dt: f32) {
         let prev = self.turret_yaw;
         let rate = cfg.turret_deg_s.to_radians() * dt;
+        let c = self.pivot();
         match target {
             Some(m) => {
-                let want = (m.x - self.pos.x).atan2(m.z - self.pos.y);
+                let want = (m.x - c.x).atan2(m.z - c.y);
                 self.aim_want = Some(want);
                 self.turret_yaw = turn_toward(self.turret_yaw, want, rate);
                 self.aligned = ang_diff(self.turret_yaw, want).abs() < cfg.aligned_deg.to_radians();

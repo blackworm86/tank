@@ -335,8 +335,8 @@ fn fight(
     // gun's line (js loadout.js `tankSystems`); the fixed step runs only while driving, never in the pause
     let lvl = lo.as_deref().map_or(0, |l| l.lvl("coax"));
     battle.coax_auto = (!controls.coax && lvl >= cfg.combat.coax_auto_level && battle.tank_hp > 0.0).then(|| battle.coax_target(&rules, &inf, tank, cfg.combat.coax_auto_deg)).flatten();
-    // the mouse marks the ground: the gunner aims a man's chest over it (B3)
-    let coax = if controls.coax { controls.mouse.map(|p| p + Vec3::Y * cfg.infantry.body_h_m * 0.6) } else { battle.coax_auto };
+    // the mouse marks the ground: the gunner lays the coax on it, on a raider's chest if one stands by it (B3)
+    let coax = if controls.coax { controls.mouse.map(|p| crate::systems::combat::coax_mark(&cfg.combat, &inf, p)) } else { battle.coax_auto };
     battle.coax_from = Some(crate::systems::gunnery::coax_muzzle(&cfg.gun, tank));
     battle.step(&rules, &mut inf, tank, coax, dt);
     mission.update(&battle, tank.pos, leave, dt);

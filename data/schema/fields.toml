@@ -8096,6 +8096,11 @@ type = "float"
 min = 1
 desc = "B3: the coax's cone on the move, x this"
 
+["rules.combat.coax_snap_m"]
+type = "float"
+min = 0
+desc = "the coax aims a raider's chest within this of the mouse, else the ground under it"
+
 ["rules.combat.coax_max_m"]
 type = "float"
 min = 1

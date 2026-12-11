@@ -23,6 +23,7 @@ use std::{
 use bevy::{
     asset::RenderAssetUsages,
     gltf::{Gltf, GltfMaterial, GltfMesh, GltfNode},
+    camera::primitives::Aabb,
     mesh::{PrimitiveTopology, VertexAttributeValues},
     prelude::*,
 };
@@ -30,6 +31,7 @@ use serde::Deserialize;
 
 use crate::{
     config::GameConfig,
+    systems::tank::Tank,
     presentation::tank_view::{BarrelModel, BarrelRest, GunModel, StandIn, TankModel, TurretModel},
 };
 
@@ -41,7 +43,8 @@ impl Plugin for VehicleModelPlugin {
         app.init_resource::<VehicleModels>()
             .add_systems(Update, (load_vehicle_models, build_vehicle_models, fit_tank_model).chain())
             .add_systems(Update, (dress_tank, mount_looks).after(fit_tank_model))
-            .add_systems(Update, rig_tank.after(fit_tank_model).after(super::tank_view::pose_tank_model));
+            .add_systems(Update, rig_tank.after(fit_tank_model).after(super::tank_view::pose_tank_model))
+            .add_systems(Update, mark_mounts.after(fit_tank_model));
     }
 }
 
@@ -625,6 +628,47 @@ pub fn fit_tank_model(
         },
     ));
     let _ = gun;
+}
+
+/// Each frame, where the model has the turret's ring on the hull and the coax's muzzle on the turret, told to the
+/// tank ([`Tank::turret_at`], [`Tank::coax_at`], metres): the turret turns round its own ring and the coax fires
+/// from its own muzzle, as drawn (the director, 2026-12-11: the rounds came from the hull's middle). Read from last
+/// frame's placed parts; the coax's muzzle is the front of the coaxial gun shown (the loadout's level).
+fn mark_mounts(
+    rigs: Query<(&TankRig, &GlobalTransform), With<TankModel>>,
+    parts: Query<(&GlobalTransform, Option<&Aabb>, &InheritedVisibility)>,
+    mut tanks: Query<&mut Tank>,
+) {
+    let (Ok((rig, root)), Ok(mut tank)) = (rigs.single(), tanks.single_mut()) else { return };
+    let Ok((tur, _, _)) = parts.get(rig.turret) else { return };
+    if rig.blast.is_some() {
+        return;
+    }
+    let yaw = |g: &GlobalTransform| {
+        let f = g.rotation() * Vec3::Z;
+        f.x.atan2(f.z)
+    };
+    let (r, t) = (root.translation(), tur.translation());
+    let at = crate::systems::tank::turn((t - r).xz(), -yaw(root));
+    let coax = rig
+        .upg
+        .iter()
+        .filter(|(n, _)| n.starts_with("UPG.COAX."))
+        .filter_map(|(_, e)| parts.get(*e).ok())
+        .find(|(_, b, v)| v.get() && b.is_some())
+        .and_then(|(g, b, _)| b.map(|b| g.transform_point(Vec3::new(b.center.x, b.center.y, b.center.z + b.half_extents.z))))
+        .map(|w| {
+            let p = crate::systems::tank::turn((w - t).xz(), -yaw(tur));
+            Vec3::new(p.x, w.y - r.y, p.y)
+        });
+    if !at.is_finite() || coax.is_some_and(|c| !c.is_finite()) {
+        return;
+    }
+    let moved = tank.turret_at.distance(at) > 1e-3 || tank.coax_at.zip(coax).map_or(tank.coax_at.is_some() != coax.is_some(), |(a, b)| a.distance(b) > 1e-3);
+    if moved {
+        tank.turret_at = at;
+        tank.coax_at = coax;
+    }
 }
 
 /// A wheel of the rig: its entity, side (1 left, -1 right), place at rest, radius, how far its spring has it off its
