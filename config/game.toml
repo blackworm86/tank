@@ -920,7 +920,6 @@ wind = [0.7, 0.35]           # config.js fx_wind_x, fx_wind_z
 smoke_alpha = 0.62           # config.js fx_smoke_alpha
 black_smoke = 0.85           # config.js fx_black_smoke
 embers = 1.0                 # config.js fx_embers
-flame_size = 1.0             # config.js fx_flame_size
 glow = 1.0                   # config.js fx_glow
 fire_cluster_m = 3.0         # config.js fx_fire_cluster
 fire_puffs = 40.0            # js/fire.js updateFires: fxP = min(1, 40 / fires)

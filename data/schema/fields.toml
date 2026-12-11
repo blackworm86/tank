@@ -1858,13 +1858,6 @@ max = 8
 step = 0.5
 desc = "fires closer than this (metres) are drawn as one blaze"
 
-["rules.fire.fx_fire_hdr"]
-type = "float"
-min = 0.5
-max = 12
-step = 0.1
-desc = "how much brighter than white the fire's core burns (it blooms)"
-
 ["rules.fire.fx_fire_occlude"]
 type = "float"
 min = 0
@@ -1878,20 +1871,6 @@ min = 0.3
 max = 3
 step = 0.05
 desc = "flames' size"
-
-["rules.fire.fx_flip"]
-type = "int"
-min = 0
-max = 1
-step = 1
-desc = "fire, smoke and the napalm stream from fluid simulations baked in Blender (iteration 94, js/fxfire.js); 0: the sprites"
-
-["rules.fire.fx_flip_fps"]
-type = "int"
-min = 8
-max = 48
-step = 1
-desc = "frames a second the baked fire plays at"
 
 ["rules.fire.fx_glow"]
 type = "float"

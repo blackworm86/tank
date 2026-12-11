@@ -1514,23 +1514,16 @@ fn laser_look(h: &mut Heavy, hc: &HeavyCfg, cfg: &GameConfig, fx: &mut Fx, (m, b
     }
 }
 
-/// The stream's look this step (js `napalmEmit`, simpler: no drops nor pools): tongues of flame thrown along the arc
-/// from the nozzle to where it ends, sparks, and a flicker at the nozzle every other step.
+/// The stream's look this step (js `napalmEmit`): the stream from the nozzle to where it comes down, drawn as a
+/// burning jet by the plumes (presentation/plumes.rs), and now and then a spark off it.
 fn flame_look(h: &mut Heavy, cfg: &GameConfig, fx: &mut Fx, m: Vec3, end: Vec3, yaw: f32) {
     use super::fx::{Kind, Puff};
-    let dir = Vec2::new(yaw.sin(), yaw.cos());
-    for i in 0..4 {
-        let f = (i as f32 + h.roll()) / 4.0;
+    fx.jet(m, end);
+    if h.roll() < 0.3 && fx.puffs.len() < cfg.fx.max {
+        let f = h.roll();
         let at = m.lerp(end, f) + Vec3::Y * (f * (1.0 - f) * 1.6);
-        let (kind, life, s) = if i % 2 == 0 { (Kind::Flame, 0.3 + h.roll() * 0.3, 0.35 + f * 0.6) } else { (Kind::Ember, 0.25 + h.roll() * 0.3, 0.07) };
-        let side = (h.roll() - 0.5) * 1.2;
-        let p = Puff { kind, at, t: 0.0, life, s, rise: 0.8 + h.roll() * 1.2, col: 0, heat: 1.0, v: dir * 4.0 + Vec2::new(dir.y, -dir.x) * side };
-        if fx.puffs.len() < cfg.fx.max {
-            fx.puffs.push(p);
-        }
-    }
-    if h.roll() < 0.5 {
-        fx.flash(&cfg.fx, m, 0.12, 0.35, 0xff8a30);
+        let dir = Vec2::new(yaw.sin(), yaw.cos());
+        fx.puffs.push(Puff { kind: Kind::Ember, at, t: 0.0, life: 0.25 + h.roll() * 0.3, s: 0.07, rise: 0.8 + h.roll() * 1.2, col: 0, heat: 1.0, v: dir * 4.0 });
     }
 }
 

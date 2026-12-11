@@ -1,5 +1,6 @@
-//! Smoke, flames and sparks on screen (P6, visual parity V4b; js/particles.js @35266ce draws them as soft sprites in
-//! two layers). Each frame the sprites of `systems::fx` (the puffs and the fires' glows) become two meshes of squares
+//! Sparks, flashes, dust and spray on screen (P6, visual parity V4b; js/particles.js @35266ce draws them as soft sprites
+//! in two layers; fire and smoke are volumes now, presentation/plumes.rs). Each frame the sprites of `systems::fx`
+//! become two meshes of squares
 //! facing the camera, each turned by its spin: the smoke laid over what is behind it, far to near, lit as a volume (a
 //! lumpy ball whose normal comes from its round shape and the bumps of its picture, the light from above and the side,
 //! a fire under it glowing orange on its belly); the flames premultiplied, adding their light and dimming what is
@@ -23,10 +24,7 @@ use bevy::{
 use crate::{
     config::GameConfig,
     presentation::camera::RtsCamera,
-    systems::{
-        fire::Fires,
-        fx::{Fx, Sprite},
-    },
+    systems::fx::{Fx, Sprite},
 };
 
 /// The sprites' shader.
@@ -205,13 +203,12 @@ fn quads(sprites: &[Sprite], right: Vec3, up: Vec3) -> Mesh {
         .with_inserted_indices(Indices::U32(idx))
 }
 
-/// Each frame: the puffs' and the fires' sprites into the two meshes, the smoke far to near; the fog's values to both.
+/// Each frame: the puffs' sprites (sparks, flashes, dust, spray; fire and smoke are the plumes', plumes.rs) into the two meshes, the smoke far to near; the fog's values to both.
 #[allow(clippy::too_many_arguments)]
 pub fn draw_fx(
     mut commands: Commands,
     cfg: Res<GameConfig>,
     fx: Res<Fx>,
-    fires: Res<Fires>,
     cams: Query<(&GlobalTransform, Option<&DistanceFog>), With<RtsCamera>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<SpriteMaterial>>,
@@ -244,7 +241,6 @@ pub fn draw_fx(
     }
     buf.clear();
     fx.sprites(&cfg.fx, &mut buf);
-    Fx::fire_sprites(&cfg.fx, &fires.list, fires.t, &mut buf);
     let eye = cam.translation();
     let (right, up) = (cam.right().as_vec3(), cam.up().as_vec3());
     let (mut smoke, fire): (Vec<Sprite>, Vec<Sprite>) = buf.iter().partition(|s| !s.add);
