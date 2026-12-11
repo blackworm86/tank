@@ -9,7 +9,7 @@ use std::fmt::Write as _;
 use bevy::math::Vec2;
 
 use super::ground_plan;
-use super::scheme::{Crossing, Grid, PoiKind, Purpose, RouteKind, Scheme, SchemeCfg, WaterKind, ZoneKind, generate, measure};
+use super::scheme::{Crossing, Grid, PoiKind, Purpose, RouteKind, Scheme, SchemeCfg, WaterKind, ZoneKind, measure};
 
 /// Pixels per metre on a board.
 const PX: f32 = 1.6;
@@ -20,11 +20,10 @@ pub fn write(dir: &std::path::Path, c: &SchemeCfg, seed: u64, count: u32) -> std
     let mut boards = String::new();
     let mut passed = 0;
     for k in 0..u64::from(count) {
-        let (s, ok) = match generate(c, seed + k) {
-            Ok(s) => (s, true),
-            Err((s, _)) => (s, false),
+        let (s, ok) = match ground_plan::stage_pair(c, seed + k) {
+            Ok((s, _)) => (s, true),
+            Err((s, _, _)) => (s, false),
         };
-        let ok = ok && ground_plan::generate(&c.relief, &s).is_ok();
         passed += u32::from(ok);
         boards.push_str(&board(c, &s));
     }
@@ -151,9 +150,23 @@ fn svg(c: &SchemeCfg, s: &Scheme) -> String {
     if let Some(wt) = &s.water {
         let col = if wt.kind == WaterKind::Canale { "#3d6f9e" } else { "#5d93c4" };
         let _ = write!(o, "<polyline points='{}' stroke='{col}' stroke-width='{:.1}' fill='none' stroke-linejoin='round'/>", line(&wt.pts), wt.width.max(2.0) * PX);
-        // Rv4: the island branch, thinner
+        // Rv4: the island's chute, thinner; the oxbows, still water; the flood plain's edges, dotted
         if let Some((pts, _)) = &wt.branch {
             let _ = write!(o, "<polyline points='{}' stroke='{col}' stroke-width='{:.1}' fill='none' stroke-linejoin='round'/>", line(pts), (wt.width * 0.6).max(2.0) * PX);
+        }
+        for (pts, _) in &wt.lakes {
+            let _ = write!(o, "<polyline points='{}' stroke='#7fb0d8' stroke-width='{:.1}' fill='none' stroke-linejoin='round'/>", line(pts), (wt.width * 0.8).max(2.0) * PX);
+        }
+        if wt.kind != WaterKind::Canale && wt.axis.len() > 2 {
+            for side in [-1.0f32, 1.0] {
+                let edge: Vec<Vec2> = (0..wt.axis.len())
+                    .map(|k| {
+                        let (a, b) = (wt.axis[k.saturating_sub(1)], wt.axis[(k + 1).min(wt.axis.len() - 1)]);
+                        wt.axis[k] + (b - a).normalize_or(Vec2::X).perp() * side * wt.plain[k]
+                    })
+                    .collect();
+                let _ = write!(o, "<polyline points='{}' stroke='#5d93c4' stroke-width='1.5' fill='none' stroke-dasharray='2 4'/>", line(&edge));
+            }
         }
         for (ri, at, sp, how) in &wt.crossings {
             let dv = s.routes[*ri].dir(*sp);

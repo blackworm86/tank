@@ -52,13 +52,9 @@ pub struct Stage {
 /// The stage of `seed` for the biome `c`: its scheme and ground drawn until every measure passes (the last draft if
 /// none does, as the atlas shows it).
 pub fn plan(c: &SchemeCfg, seed: u64) -> Stage {
-    let scheme = match scheme::generate(c, seed) {
-        Ok(s) => s,
-        Err((s, _)) => s,
-    };
-    let ground = match ground_plan::generate(&c.relief, &scheme) {
-        Ok(g) => g,
-        Err((g, _)) => g,
+    let (scheme, ground) = match ground_plan::stage_pair(c, seed) {
+        Ok(p) => p,
+        Err((s, g, _)) => (s, g),
     };
     // Rv1: the scheme fills the square world (its side a multiple of 16 m)
     let side = ((scheme.w.max(scheme.l) / 16.0).ceil() as usize * 16).clamp(192, 992);

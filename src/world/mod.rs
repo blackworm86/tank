@@ -32,6 +32,7 @@ pub mod quality;
 pub mod relief;
 pub mod roads;
 pub mod ground_plan;
+pub mod meander;
 pub mod scheme;
 pub mod scorch;
 pub mod settle;
