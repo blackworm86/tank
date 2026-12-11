@@ -171,12 +171,34 @@ fn main() -> ExitCode {
         Some(st) => Some(rustline::world::geography::MapPick { size_m: Some(st.side as u32), ..Default::default() }),
         None => pick,
     };
+    // --moduli: a stage of modules (src/world/modular.rs) on config/modules.toml, its seed the run's
+    let moduli = if cli.moduli {
+        let path = root.join("config/modules.toml");
+        let c: rustline::world::modular::ModCfg = match std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| toml::from_str(&t).map_err(|e| e.to_string())) {
+            Ok(c) => c,
+            Err(e) => return fail(&format!("{}: {e}", path.display()), interactive),
+        };
+        println!("rustline moduli: {} seme {}, {} m di lato", c.name, seed.0, c.tile_m * c.tiles);
+        Some(c)
+    } else {
+        None
+    };
+    let pick = match &moduli {
+        Some(c) => Some(rustline::world::geography::MapPick { size_m: Some((c.tile_m * c.tiles) as u32), ..Default::default() }),
+        None => pick,
+    };
+    if moduli.is_some() && matches!(mode, RunMode::Map { .. }) {
+        rustline::presentation::map_view::overview_config(&mut config);
+    }
     if tappa.is_some() && matches!(mode, RunMode::Map { .. }) {
         rustline::presentation::map_view::overview_config(&mut config);
     }
     let mut app = build_app(config, mode, seed, &root);
     if let Some(st) = tappa {
         app.insert_resource(rustline::world::stage::StageMap(std::sync::Arc::new(st)));
+    }
+    if let Some(c) = moduli {
+        app.insert_resource(rustline::world::modular::ModuleMap(std::sync::Arc::new(c)));
     }
     if let Some(p) = gis_pack {
         app.insert_resource(rustline::world::gis::GisMap(std::sync::Arc::new(p)));

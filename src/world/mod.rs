@@ -38,6 +38,7 @@ pub mod scorch;
 pub mod settle;
 pub mod settlements;
 pub mod stage;
+pub mod modular;
 pub mod sites;
 pub mod statics;
 pub mod storeys;
@@ -547,6 +548,12 @@ fn generate_at_startup(world: &mut World) {
     let pick = world.get_resource::<MapChoice>().map(|c| c.0.clone()).unwrap_or_default();
     let gis = world.get_resource::<gis::GisMap>().map(|g| g.0.clone());
     let tappa = world.get_resource::<stage::StageMap>().map(|s| s.0.clone());
+    if let Some(mc) = world.get_resource::<modular::ModuleMap>().map(|m| m.0.clone()) {
+        // a stage of modules (--moduli): made here, it is small enough
+        let made = modular::generate(&cfg, &mc, seed, &mut |_| {});
+        map_made(world, made);
+        return;
+    }
     let side = pick.size_m.unwrap_or(cfg.relief.map_size_m);
     if let Some(st) = tappa {
         // a stage of the procedural generator (--tappa): made here, it is small enough

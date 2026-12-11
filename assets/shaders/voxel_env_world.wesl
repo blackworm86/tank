@@ -25,7 +25,7 @@
 // texture reads that stops at the first hit; the loops are bounded (MAX cell steps from the uniform, BRICK_STEPS per
 // brick) and the branches follow the data the ray meets.
 
-import bevy_pbr::render::mesh_view_bindings::{view, lights};
+import bevy_pbr::render::mesh_view_bindings::{view, lights, globals};
 import bevy_pbr::render::mesh_view_types::DIRECTIONAL_LIGHT_FLAGS_SHADOWS_ENABLED_BIT;
 import bevy_pbr::render::shadows::fetch_directional_shadow;
 
@@ -625,6 +625,85 @@ fn war_look(c: vec3<f32>, v: vec3<i32>) -> vec3<f32> {
     return select(c, c + (vec3<f32>(1.0) - c) * p.war_tint.w, rim);
 }
 
+// Water as a surface, not as coloured blocks (reports/Mappe tattiche modulari procedurali.md, "Per l'acqua"): the
+// water voxels' top is the level; on it a normal from two layers of scrolled value noise makes the waves; what lies
+// under shows through, each colour lost by its own rate along the ray (Beer-Lambert, red first), the deep water
+// taking the water's own lit colour; the sky and the sun reflect by Schlick's Fresnel; foam where the bottom comes
+// within a few hands of the surface (banks, fords, piers). Costs one more ray (the bottom) a water pixel, as before.
+const WATER_ABSORB: vec3<f32> = vec3<f32>(0.62, 0.2, 0.11); // per metre of water crossed
+const WATER_F0: f32 = 0.02;
+const WAVE_BIG_M: f32 = 2.6;      // the long waves' size, metres
+const WAVE_SMALL_M: f32 = 0.7;    // the ripples'
+const WAVE_BIG_H: f32 = 0.07;     // their slopes' weight
+const WAVE_SMALL_H: f32 = 0.03;
+const WAVE_SPEED: f32 = 0.35;     // metres a second the patterns drift
+const GLINT_POW: f32 = 220.0;
+const GLINT_K: f32 = 0.9;
+const FOAM_M: f32 = 0.55;         // foam where the water is shallower than this
+const FOAM_COL: vec3<f32> = vec3<f32>(0.82, 0.86, 0.85);
+const SKY_UP: vec3<f32> = vec3<f32>(0.32, 0.45, 0.62); // the sky the surface mirrors, linear
+
+fn wave_h(xz: vec2<f32>, t: f32) -> f32 {
+    let a = vnoise(xz.x / WAVE_BIG_M + t * WAVE_SPEED * 0.6, xz.y / WAVE_BIG_M + t * WAVE_SPEED * 0.35, 91);
+    let b = vnoise(xz.x / WAVE_SMALL_M - t * WAVE_SPEED * 0.9, xz.y / WAVE_SMALL_M + t * WAVE_SPEED * 0.7, 92);
+    return a * WAVE_BIG_H * WAVE_BIG_M + b * WAVE_SMALL_H * WAVE_SMALL_M;
+}
+
+fn wave_n(xz: vec2<f32>, t: f32) -> vec3<f32> {
+    let e = 0.12;
+    let h0 = wave_h(xz, t);
+    let hx = wave_h(xz + vec2<f32>(e, 0.0), t);
+    let hz = wave_h(xz + vec2<f32>(0.0, e), t);
+    return normalize(vec3<f32>(-(hx - h0) / e, 1.0, -(hz - h0) / e));
+}
+
+fn water_look(ro: vec3<f32>, rd: vec3<f32>, h: Hit, lit: vec3<f32>, frag_xy: vec2<f32>) -> vec3<f32> {
+    let vm = p.scale.x;
+    let water = u32(p.water.x);
+    let at_m = (ro + rd * h.t) * vm;
+    let t = globals.time;
+    let top = h.axis == 1u && rd.y < 0.0;
+    var n = vec3<f32>(0.0, 1.0, 0.0);
+    if (top) {
+        n = wave_n(at_m.xz, t);
+    } else {
+        let sgn = -sign(rd);
+        n = vec3<f32>(select(0.0, sgn.x, h.axis == 0u), 0.0, select(0.0, sgn.z, h.axis == 2u));
+    }
+    // what lies under, seen a little bent by the waves
+    let bend = vec3<f32>(n.x, 0.0, n.z) * 0.35;
+    let rd2 = safe_dir(normalize(rd + bend));
+    let o2 = ro + rd * (h.t + EPS);
+    let below = trace(o2, rd2, water);
+    var depth_m = 60.0;
+    var under = lit;
+    var natural_bed = false;
+    if (below.hit) {
+        natural_bed = abs(p.palette[below.mat].w - TAG_NATURAL) < 0.5;
+        under = shade(o2, rd2, below, frag_xy);
+        depth_m = below.t * vm;
+    }
+    let trans = exp(-WATER_ABSORB * depth_m);
+    var c = under * trans + lit * (vec3<f32>(1.0) - trans);
+    if (top) {
+        // foam: the bottom near the surface, broken by a drifting noise
+        let depth_v = depth_m * abs(rd2.y);
+        let ripple = vnoise(at_m.x * 1.7 + t * 0.4, at_m.z * 1.7 - t * 0.3, 93);
+        let foam = select(0.0, 1.0, natural_bed) * (1.0 - smoothstep(0.0, FOAM_M, depth_v)) * smoothstep(0.3, 0.6, ripple + (1.0 - depth_v / FOAM_M) * 0.4);
+        let hemi = mix(p.hemi_ground.rgb, p.hemi_sky.rgb, 0.75) + p.sun_light.rgb * max(p.sun.y, 0.0);
+        c = mix(c, FOAM_COL * hemi, clamp(foam, 0.0, 0.85));
+        // the sky and the sun on the surface
+        let cos_v = clamp(dot(-rd, n), 0.0, 1.0);
+        let fres = WATER_F0 + (1.0 - WATER_F0) * pow(1.0 - cos_v, 5.0);
+        let r = reflect(rd, n);
+        let sky = mix(p.fog.rgb, SKY_UP, clamp(r.y, 0.0, 1.0));
+        c = mix(c, sky, fres);
+        let glint = pow(max(dot(r, p.sun.xyz), 0.0), GLINT_POW) * GLINT_K;
+        c += p.sun_light.rgb * glint * (1.0 - foam);
+    }
+    return c;
+}
+
 @fragment
 fn fragment(in: FragIn) -> FragOut {
     let vm = p.scale.x;
@@ -636,19 +715,10 @@ fn fragment(in: FragIn) -> FragOut {
         discard; // the sky: the clear colour shows
     }
     var c = shade(ro, rd, h, in.frag_coord.xy);
-    // Water: its surface over what lies under it, more opaque the deeper the water.
+    // Water: a moving surface over what lies under it (water_look).
     let water = u32(p.water.x);
     if (water != 0u && h.mat == water) {
-        let o2 = ro + rd * (h.t + EPS);
-        let below = trace(o2, rd, water);
-        var under = p.fog.rgb;
-        var depth = NO_BOTTOM;
-        if (below.hit) {
-            under = shade(o2, rd, below, in.frag_coord.xy);
-            depth = below.t;
-        }
-        let a = max(p.water.y, 1.0 - exp(-depth * p.water.z));
-        c = mix(under, c, a);
+        c = water_look(ro, rd, h, c, in.frag_coord.xy);
     }
     c = mix(c, p.fog.rgb, smoothstep(p.fog.w, p.fog_end.x, h.t));
     c = war_look(c, h.vox);
