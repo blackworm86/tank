@@ -26,9 +26,7 @@ pub struct FxCfg {
     pub black_smoke: f32,
     /// Sparks from fires and blasts, times.
     pub embers: f32,
-    /// Flames' size, times; the glow round them.
-    pub flame_size: f32,
-    /// See `flame_size`.
+    /// The glow round flashes, times.
     pub glow: f32,
     /// Fires closer than this, metres, are drawn as one blaze.
     pub fire_cluster_m: f32,
@@ -55,12 +53,6 @@ pub struct FxCfg {
     pub tracer_hdr: f32,
     /// The flickering light a fire or a blast throws on the ground and the models (fire_light).
     pub fire_light: f32,
-    /// Fire and smoke from the flipbooks baked in Blender, 1; 0 the sprites alone (fx_flip, js/fxfire.js).
-    pub flip: f32,
-    /// How much brighter than white the flipbooks' fire burns, so it blooms (fx_fire_hdr).
-    pub fire_hdr: f32,
-    /// Frames a second the flipbooks play at (fx_flip_fps).
-    pub flip_fps: f32,
     /// How much a flame dims what is behind it, so it still reads on pale sand (fx_fire_occlude; 0: pure glow).
     pub fire_occlude: f32,
     /// The chance a bullet that strikes the ground or a wall throws a puff of what it struck (fx_bullet_puff).
@@ -131,37 +123,6 @@ pub const GROUND_COL: u32 = 0x8a7b6c;
 /// js waterSplash: the drops' white.
 pub const SPRAY_COL: u32 = 0xe6eef0;
 
-/// Which baked fire a flipbook flame plays (js/fxfire.js: the atlases of assets/fx/fx.js).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Flip {
-    /// A big fire's blaze.
-    Blaze,
-    /// A tongue of flame.
-    Flame,
-}
-
-/// A flipbook flame this frame (js/fxfire.js fxfFlame): standing at `at`, `w` wide and `h` tall, leaning `lean` on
-/// screen, at `phase` of its loop, its fire and its smoke this strong (0-1).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct FlipFlame {
-    /// Which baked fire.
-    pub kind: Flip,
-    /// Its foot, metres.
-    pub at: Vec3,
-    /// Its width and height, metres.
-    pub w: f32,
-    /// See `w`.
-    pub h: f32,
-    /// Its lean on screen (sideways per unit up).
-    pub lean: f32,
-    /// Where in its loop it starts, 0-1.
-    pub phase: f32,
-    /// Its fire's and its smoke's strength, 0-1.
-    pub fire: f32,
-    /// See `fire`.
-    pub smoke: f32,
-}
-
 /// The lights the blasts and fires throw at most (js/particles.js: four pooled point lights).
 pub const LAMPS: usize = 4;
 
@@ -183,8 +144,6 @@ pub enum Kind {
     Flash,
     /// A billow of smoke or dust.
     Smoke,
-    /// A tongue of flame.
-    Flame,
     /// A spark.
     Ember,
     /// A drop of water thrown up (js fxplus.js `spray`): `rise` is its speed up, m/s, `v` sideways; it falls as the
@@ -255,6 +214,35 @@ fn hash(x: f32, z: f32) -> f32 {
     s - s.floor()
 }
 
+/// How long a blast's fireball and smoke live, seconds (presentation/plumes.rs draws them from the marks).
+pub const BLAST_LIFE: f32 = 3.0;
+/// How long a blast lights its surroundings, seconds (its old fireball's flash half-life, 0.28 / 2 s doubled).
+const BLAST_FLASH_S: f32 = 0.3;
+/// A flamethrower's stream is drawn while it was fed within this many seconds.
+pub const JET_HOLD: f32 = 0.15;
+
+/// A shell's burst, for its fireball and smoke (presentation/plumes.rs `blast`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BlastMark {
+    /// Where, metres.
+    pub at: Vec3,
+    /// Its blast's radius, metres.
+    pub r: f32,
+    /// When, on the effects' clock.
+    pub t: f32,
+}
+
+/// A flamethrower's stream, for its look (presentation/plumes.rs `jet`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct JetMark {
+    /// The nozzle, and where the stream comes down, metres.
+    pub from: Vec3,
+    /// See `from`.
+    pub to: Vec3,
+    /// When it was last fed, on the effects' clock.
+    pub t: f32,
+}
+
 /// The puffs alive and their dice.
 #[derive(bevy::prelude::Resource, Clone, Debug, Default)]
 pub struct Fx {
@@ -263,6 +251,10 @@ pub struct Fx {
     rng: u32,
     /// The effects' clock, seconds.
     pub t: f32,
+    /// The bursts of the last [`BLAST_LIFE`] seconds.
+    pub blasts: Vec<BlastMark>,
+    /// The flamethrowers' streams fed in the last [`JET_HOLD`] seconds.
+    pub jets: Vec<JetMark>,
 }
 
 impl Fx {
@@ -311,25 +303,10 @@ impl Fx {
         self.smoke(cfg, at, 0.0, 0.9, s * 0.7, 1.2, 0xb8ab9c, 0.0);
     }
 
-    /// A shell bursts at `at` with a blast of `r` metres (js/systems/combat.js blastFx): a fireball, a brown billow,
-    /// a dark column that lingers, a hot core of flame and a spray of sparks.
+    /// A shell bursts at `at` with a blast of `r` metres (js/systems/combat.js blastFx): its fireball and its smoke
+    /// are a mark the plumes draw (presentation/plumes.rs); here only its spray of sparks.
     pub fn blast(&mut self, cfg: &FxCfg, at: Vec3, r: f32) {
-        self.push(cfg, Puff { kind: Kind::Flash, at, t: 0.0, life: 0.28, s: r * 1.3, rise: 0.0, col: 0, heat: 0.0, v: Vec2::ZERO });
-        for i in 0..5 {
-            let p = at + Vec3::new(self.half() * r, self.roll(), self.half() * r);
-            let (life, rise) = (1.6 + self.roll(), 3.0 + self.roll() * 2.0);
-            self.smoke(cfg, p, -(i as f32) * 0.05, life, 0.8 + r * 0.4, rise, if i % 2 == 1 { 0x6f6259 } else { 0x8a7b6c }, 0.0);
-        }
-        for i in 0..3 {
-            let p = at + Vec3::new(self.half() * r * 0.5, 0.5, self.half() * r * 0.5);
-            let life = 3.2 + self.roll();
-            self.smoke(cfg, p, -0.1 - i as f32 * 0.12, life, 0.7 + r * 0.4, 4.5 + r, 0x221d1a, 0.7);
-        }
-        for i in 0..4 {
-            let p = at + Vec3::new(self.half() * r * 0.6, 0.2, self.half() * r * 0.6);
-            let life = 0.45 + self.roll() * 0.2;
-            self.push(cfg, Puff { kind: Kind::Flame, at: p, t: -(i as f32) * 0.03, life, s: 0.4 + r * 0.3, rise: 1.5 + r * 0.6, col: 0xffa030, heat: 0.0, v: Vec2::ZERO });
-        }
+        self.blasts.push(BlastMark { at, r, t: self.t });
         let n = ((4.0 + r * 4.0).min(18.0) * cfg.embers).round() as usize;
         for _ in 0..n {
             let a = self.roll() * std::f32::consts::TAU;
@@ -339,21 +316,10 @@ impl Fx {
         }
     }
 
-    /// A fire ticked at `at`, one of `n` burning (js/fire.js updateFires): a tongue of flame, thick black smoke rising
-    /// high and lit orange from below, now and then a spark; fewer of each when many fires burn.
+    /// A fire ticked at `at`, one of `n` burning (js/fire.js updateFires): now and then a spark; fewer when many fires
+    /// burn. Its flames and smoke are the plumes' (presentation/plumes.rs).
     pub fn fire_tick(&mut self, cfg: &FxCfg, at: Vec3, n: usize) {
         let p = (cfg.fire_puffs / n.max(1) as f32).min(1.0);
-        if self.roll() < p {
-            let q = at + Vec3::new(self.half() * 0.4, 0.2, self.half() * 0.4);
-            let col = if self.roll() < 0.5 { 0xff7a1a } else { 0xffb030 };
-            self.push(cfg, Puff { kind: Kind::Flame, at: q, t: 0.0, life: 0.7, s: 0.45, rise: 2.2, col, heat: 0.0, v: Vec2::ZERO });
-        }
-        if self.roll() < p * 0.8 {
-            let q = at + Vec3::new(self.half() * 0.8, 1.2, self.half() * 0.8);
-            let (life, s, rise) = (4.5 + self.roll() * 2.5, 1.0 + self.roll() * 0.7, 7.0 + self.roll() * 4.0);
-            let col = if self.roll() < 0.5 { 0x141110 } else { 0x1e1916 };
-            self.smoke(cfg, q, 0.0, life, s, rise, col, 1.0);
-        }
         if self.roll() < p * 0.35 * cfg.embers {
             let q = at + Vec3::new(self.half() * 0.6, 0.3, self.half() * 0.6);
             let (life, s, rise) = (1.0 + self.roll() * 1.2, 0.09 + self.roll() * 0.06, 2.5 + self.roll() * 2.5);
@@ -522,13 +488,26 @@ impl Fx {
         self.smoke(cfg, at, t, life, s, 1.2, 0x9a8e80, 0.0);
     }
 
-    /// Ages every puff by `dt`; the ones past their life go.
+    /// A flamethrower's stream from the nozzle `from` to where it comes down, `to`, fed this step: the stream of the
+    /// same nozzle is moved, not doubled.
+    pub fn jet(&mut self, from: Vec3, to: Vec3) {
+        let t = self.t;
+        match self.jets.iter_mut().find(|j| j.from.distance_squared(from) < 4.0) {
+            Some(j) => *j = JetMark { from, to, t },
+            None => self.jets.push(JetMark { from, to, t }),
+        }
+    }
+
+    /// Ages every puff by `dt`; the ones past their life go, and the blasts and streams past theirs.
     pub fn step(&mut self, dt: f32) {
         self.t += dt;
         for p in &mut self.puffs {
             p.t += dt;
         }
         self.puffs.retain(|p| p.t < p.life);
+        let now = self.t;
+        self.blasts.retain(|b| now - b.t < BLAST_LIFE);
+        self.jets.retain(|j| now - j.t < JET_HOLD);
     }
 
     /// The sprites of the puffs born (js/particles.js drawParticles), into `out`.
@@ -575,13 +554,6 @@ impl Fx {
                     let a = (k * 10.0).min(1.0) * (1.0 - k) * 0.85;
                     out.push(Sprite { at, size: f.s * (0.7 + k * 1.4), rgba: [c[0], c[1], c[2], a], add: false, rot: h * std::f32::consts::TAU + t, heat: 0.0 });
                 }
-                Kind::Flame => {
-                    let up = f.rise * (k * 0.6 + k * k * 0.2);
-                    let wd = f.s * cfg.flame_size * 1.7 * (1.1 - k * 0.5);
-                    let c = flame_col(k * 0.8);
-                    let at = f.at + w * f.t * 0.3 + Vec3::Y * (up + wd * 0.3);
-                    out.push(Sprite { at, size: wd * 1.4, rgba: [c[0], c[1], c[2], (k * 8.0).min(1.0) * (1.0 - k * k)], add: true, rot: 0.0, heat: 0.0 });
-                }
                 Kind::Smoke => {
                     // The colour as the JS gives it to its shader: the sRGB numbers taken as they are.
                     let c = [(f.col >> 16 & 255) as f32 / 255.0, (f.col >> 8 & 255) as f32 / 255.0, (f.col & 255) as f32 / 255.0];
@@ -604,11 +576,12 @@ impl Fx {
     /// (bigger than 0.6 m), then one light a fire, none within 8 m of another, at most [`LAMPS`] in all. A flash
     /// throws three times its weight and reaches 10 m and 4 m a unit of it; a fire flickers and reaches 12 m.
     pub fn lamps(&self, fires: &[Fire], now: f32) -> Vec<Lamp> {
+        // a burst lights its surroundings for its first 0.3 s, as its old fireball's flash did
         let mut flashes: Vec<(Vec3, f32)> = self
-            .puffs
+            .blasts
             .iter()
-            .filter(|f| f.kind == Kind::Flash && f.t >= 0.0 && f.s > 0.6 && f.t / f.life < 0.5)
-            .map(|f| (f.at, f.s * (1.0 - f.t / f.life * 2.0)))
+            .filter(|b| self.t - b.t < BLAST_FLASH_S)
+            .map(|b| (b.at, b.r * 1.3 * (1.0 - (self.t - b.t) / BLAST_FLASH_S)))
             .collect();
         flashes.sort_by(|a, b| b.1.total_cmp(&a.1));
         let mut out: Vec<Lamp> = flashes.iter().take(2).map(|&(at, w)| {
@@ -648,89 +621,6 @@ impl Fx {
             .collect()
     }
 
-    /// The flipbook flames of the fires (where and how strongly, [`Fx::fire_lives`]; js/fxfire.js fxfDraw): fires closer than `fire_cluster_m`
-    /// gather; a big gathering (its weight's root over 1.3) burns with a blaze, and each gathers up to four flames of
-    /// their own phase and size round its foot, all leaning with the wind.
-    pub fn flip_flames(cfg: &FxCfg, fires: &[(Vec3, f32)]) -> Vec<FlipFlame> {
-        let cs = cfg.fire_cluster_m.max(0.5);
-        let mut clusters: Vec<(i64, Vec3, f32, Vec<(Vec3, f32)>)> = Vec::new();
-        for &(at, life) in fires {
-            if life <= 0.05 {
-                continue;
-            }
-            let key = ((at.x / cs).floor() as i64) << 32 | (((at.z / cs).floor() as i64) & 0xFFFF_FFFF);
-            match clusters.iter_mut().find(|c| c.0 == key) {
-                Some(c) => {
-                    c.1 += at * life;
-                    c.2 += life;
-                    if c.3.len() < 4 {
-                        c.3.push((at, life));
-                    }
-                }
-                None => clusters.push((key, at * life, life, vec![(at, life)])),
-            }
-        }
-        let (fs, lean) = (cfg.flame_size, -cfg.wind[0] * 0.12);
-        let mut out = Vec::new();
-        for (_, sum, w, pts) in clusters {
-            let c = sum / w;
-            let s = w.sqrt();
-            let h0 = (c.x * 0.137 + c.z * 0.311).rem_euclid(1.0);
-            if s > 1.3 {
-                let k = (0.7 + s * 0.25).min(1.6) * fs;
-                out.push(FlipFlame { kind: Flip::Blaze, at: c - Vec3::Y * 0.15, w: 3.0 * k, h: 4.5 * k, lean, phase: h0, fire: w.min(1.0), smoke: (0.6 + s * 0.2).min(1.0) });
-            }
-            for (j, (p, pw)) in pts.iter().enumerate() {
-                let hj = (h0 + j as f32 * 0.37).rem_euclid(1.0);
-                let k = (1.0 + hj * 0.6) * fs;
-                let at = *p + Vec3::new((hj - 0.5) * 0.4, -0.1, (hj - 0.5) * 0.3);
-                out.push(FlipFlame { kind: Flip::Flame, at, w: 1.6 * k, h: 3.2 * k, lean: lean * 0.7, phase: hj, fire: (pw * 1.3).min(1.0), smoke: 0.8 * pw });
-            }
-        }
-        out
-    }
-
-    /// The flames of the fires burning at time `now` (js/fxfire.js fxfDraw): fires closer than `fire_cluster_m` burn
-    /// as one blaze, a few flickering tongues of different phases and sizes round their middle; a patch of ground
-    /// grows in its first seconds and dies down in its last.
-    pub fn fire_sprites(cfg: &FxCfg, fires: &[Fire], now: f32, out: &mut Vec<Sprite>) {
-        let cs = cfg.fire_cluster_m.max(0.5);
-        let mut clusters: Vec<(i64, Vec3, f32, usize)> = Vec::new();
-        for f in fires {
-            let life = if f.voxel.is_none() { ((f.until - now) / 2.0).min(1.0).min(0.25 + (now - f.t0).max(0.0) / 1.8).max(0.0) } else { 1.0 };
-            if life <= 0.05 {
-                continue;
-            }
-            let key = ((f.at.x / cs).floor() as i64) << 32 | (((f.at.z / cs).floor() as i64) & 0xFFFF_FFFF);
-            match clusters.iter_mut().find(|c| c.0 == key) {
-                Some(c) => {
-                    c.1 += f.at * life;
-                    c.2 += life;
-                    c.3 += 1;
-                }
-                None => clusters.push((key, f.at * life, life, 1)),
-            }
-        }
-        for (_, sum, w, n) in clusters {
-            let at = sum / w;
-            let h = hash(at.x, at.z);
-            let big = (0.75 + 0.6 * h) * cfg.flame_size * w.sqrt().min(2.0);
-            let wob = 0.85 + 0.15 * (now * 11.0 + h * 40.0).sin();
-            out.push(Sprite { at: at + Vec3::Y * 0.6 * big, size: 3.0 * big * cfg.glow, rgba: [0.55 * wob, 0.2 * wob, 0.04, 0.5], add: true, rot: 0.0, heat: 0.0 });
-            for j in 0..n.clamp(2, 4) {
-                let ph = (h + j as f32 * 0.37).fract();
-                #[allow(clippy::approx_constant)] // the JS's own 6.28, not TAU: the flames' phases stay the JS's
-                let lick = (now * (2.3 + ph) + ph * 6.28).fract();
-                let c = flame_col(lick * 0.7);
-                let r = 0.35 * big;
-                #[allow(clippy::approx_constant)] // the JS's own 6.28, not TAU: the flames' phases stay the JS's
-                let side = Vec3::new((ph * 6.28).cos() * r, 0.0, (ph * 6.28).sin() * r);
-                let at = at + side + Vec3::new(cfg.wind[0], 0.0, cfg.wind[1]) * lick * 0.3 + Vec3::Y * (0.3 + lick * 1.6) * big;
-                let a = (lick * 6.0).min(1.0) * (1.0 - lick * lick);
-                out.push(Sprite { at, size: (1.2 - lick * 0.5) * big, rgba: [c[0], c[1], c[2], a], add: true, rot: 0.0, heat: 0.0 });
-            }
-        }
-    }
 }
 
 /// What a bullet ending at `to` along `dir` struck (js bulletPuff: the voxel there, else half a metre below, else
@@ -794,7 +684,6 @@ mod tests {
             smoke_alpha: 0.62,
             black_smoke: 0.85,
             embers: 1.0,
-            flame_size: 1.0,
             glow: 1.0,
             fire_cluster_m: 3.0,
             fire_puffs: 40.0,
@@ -807,9 +696,6 @@ mod tests {
             tracer_px: 3.5,
             tracer_hdr: 2.6,
             fire_light: 30.0,
-            flip: 1.0,
-            fire_hdr: 6.0,
-            flip_fps: 24.0,
             fire_occlude: 0.35,
             bullet_puff: 1.0,
             he_ring: 1.0,
@@ -818,22 +704,6 @@ mod tests {
             puff_soft: vec!["WOOD".into()],
             water: 1.0,
         }
-    }
-
-    #[test]
-    fn a_patch_of_fires_burns_with_its_flames_and_a_big_one_with_a_blaze() {
-        let c = cfg();
-        // One fire: one flame, no blaze. Four fires on voxels within a cluster: four flames and a blaze (weight 4, root 2).
-        let one = Fx::flip_flames(&c, &[(Vec3::new(10.0, 2.0, 10.0), 1.0)]);
-        assert_eq!(one.len(), 1);
-        assert_eq!(one[0].kind, Flip::Flame);
-        let four: Vec<(Vec3, f32)> = (0..4).map(|i| (Vec3::new(10.0 + i as f32 * 0.3, 2.0, 10.0), 1.0)).collect();
-        let fl = Fx::flip_flames(&c, &four);
-        assert_eq!(fl.iter().filter(|f| f.kind == Flip::Blaze).count(), 1);
-        assert_eq!(fl.iter().filter(|f| f.kind == Flip::Flame).count(), 4);
-        let b = fl.iter().find(|f| f.kind == Flip::Blaze).expect("blaze");
-        assert!((b.w - 3.0 * 1.2).abs() < 1e-4 && (b.h - 4.5 * 1.2).abs() < 1e-4, "k = 0.7 + 2 x 0.25: {b:?}");
-        assert!(b.lean < 0.0, "leans away from the wind");
     }
 
     #[test]
@@ -848,39 +718,49 @@ mod tests {
     }
 
     #[test]
-    fn the_two_biggest_young_flashes_light_the_ground_before_the_fires() {
+    fn the_two_biggest_young_blasts_light_the_ground_before_the_fires() {
         let c = cfg();
         let mut fx = Fx::new(3);
-        fx.flash(&c, Vec3::ZERO, 0.28, 2.0, 0);
-        fx.flash(&c, Vec3::X * 20.0, 0.28, 4.0, 0);
-        fx.flash(&c, Vec3::X * 40.0, 0.28, 1.0, 0);
-        fx.flash(&c, Vec3::X * 60.0, 0.28, 0.5, 0);
+        fx.blast(&c, Vec3::ZERO, 1.5);
+        fx.blast(&c, Vec3::X * 20.0, 3.0);
+        fx.blast(&c, Vec3::X * 40.0, 1.0);
         let lamps = fx.lamps(&[], 0.0);
-        assert_eq!(lamps.len(), 2, "two flashes at most, none under 0.6 m");
-        assert_eq!(lamps[0], Lamp { at: Vec3::new(20.0, 1.0, 0.0), k: 9.0, range: 22.0 }, "weight 4 capped at 3");
-        assert_eq!(lamps[1].k, 6.0);
-        for _ in 0..10 {
+        assert_eq!(lamps.len(), 2, "two blasts at most");
+        assert_eq!(lamps[0].at, Vec3::new(20.0, 1.0, 0.0), "the biggest first");
+        assert_eq!(lamps[0].k, 9.0, "weight 3.9 capped at 3");
+        for _ in 0..20 {
             fx.step(1.0 / 60.0);
         }
-        assert!(fx.lamps(&[], 0.0).is_empty(), "past half its life a flash throws no light");
+        assert!(fx.lamps(&[], 0.0).is_empty(), "past 0.3 s a blast throws no light");
     }
 
     #[test]
-    fn a_blast_flares_billows_and_sparks_then_everything_goes() {
+    fn a_blast_leaves_a_mark_for_its_fireball_and_sparks_then_goes() {
         // Arrange
         let c = cfg();
         let mut fx = Fx::new(5);
         // Act
         fx.blast(&c, Vec3::new(10.0, 2.0, 10.0), 2.1);
-        let born = fx.puffs.len();
-        let kinds = [Kind::Flash, Kind::Smoke, Kind::Flame, Kind::Ember].map(|k| fx.puffs.iter().filter(|p| p.kind == k).count());
+        let (marks, sparks) = (fx.blasts.len(), fx.puffs.iter().filter(|p| p.kind == Kind::Ember).count());
+        let others = fx.puffs.len() - sparks;
         for _ in 0..600 {
             fx.step(1.0 / 60.0);
         }
-        // Assert: 1 flash, 8 smoke, 4 flames, 12 sparks (4 + 2.1 x 4, rounded), all gone within 10 s.
-        assert_eq!(kinds, [1, 8, 4, 12]);
-        assert_eq!(born, 25);
+        // Assert: one mark, 12 sparks (4 + 2.1 x 4, rounded) and nothing else; all gone within 10 s.
+        assert_eq!((marks, sparks, others, fx.blasts.len()), (1, 12, 0, 0));
         assert!(fx.puffs.is_empty());
+    }
+
+    #[test]
+    fn a_stream_fed_again_moves_and_goes_out_when_no_longer_fed() {
+        let mut fx = Fx::new(1);
+        fx.jet(Vec3::ZERO, Vec3::X * 10.0);
+        fx.step(0.05);
+        fx.jet(Vec3::X * 0.5, Vec3::X * 12.0);
+        assert_eq!(fx.jets.len(), 1, "the same nozzle");
+        assert_eq!(fx.jets[0].to, Vec3::X * 12.0);
+        fx.step(JET_HOLD + 0.01);
+        assert!(fx.jets.is_empty());
     }
 
     #[test]

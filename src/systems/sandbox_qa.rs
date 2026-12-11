@@ -11,6 +11,8 @@
 //!   move, every Horde vehicle shot till it is a wreck, the other hulls' guns;
 //! - `attivi`: the enemies let act; the tank first waits, then fights by itself, then drives into them, the field
 //!   logged every 5 s;
+//! - `fuoco`: two Horde vehicles burnt to wrecks, two FRAG on the ground, the flamethrower held 5 s: what burns, for
+//!   the fire and smoke (filmed with `RUSTLINE_PLUME_VIDEO`);
 //! - `demolizione`: the 105's FRAG on each building till nothing stands over its ground floor, the tank moving
 //!   round it: the houses of the sandbox's procedural map nearest its start, one of each typology (masonry or frame,
 //!   by storeys), the tallest first.
@@ -99,6 +101,10 @@ enum Step {
     Look(usize, f32),
     /// The game going again after a [`Step::Look`].
     Resume,
+    /// The flamethrower mounted and held on the point for `secs`, then the gun mounted before put back.
+    Flame(f32, At),
+    /// The film (`RUSTLINE_PLUME_VIDEO`) rolling or stopped.
+    Film(bool),
 }
 
 /// The script's state.
@@ -143,6 +149,10 @@ pub(super) struct Qa {
     fight_shots: u32,
     tank_dead: bool,
     key_up: Option<KeyCode>,
+    /// The weapon mounted before a [`Step::Flame`].
+    prev_weapon: Option<String>,
+    /// Each frame's real duration (ms) once the script is past its first step, for the line at the end.
+    frame_ms: Vec<f32>,
 }
 
 fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
@@ -150,6 +160,7 @@ fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
     match scenario {
         "passivi" => passive(),
         "attivi" => active(),
+        "fuoco" => fire(),
         "demolizione" => demolition(levels),
         "edifici" => buildings(n_bld),
         _ => first(n_bld),
@@ -221,6 +232,29 @@ fn first(n_bld: usize) -> Vec<Step> {
 }
 
 /// The enemies held still (see the module's doc).
+/// What burns (see the module's doc).
+fn fire() -> Vec<Step> {
+    use Step::*;
+    let mut s = vec![Wait(7.0), Key(KeyCode::F4), View(40.0), Note("fuoco e fumo: relitti, esplosioni, lanciafiamme".into())];
+    for (k, c) in [("truck", "heat"), ("r_spg", "ap")] {
+        s.push(FaceVeh(k));
+        s.push(Wait(0.5));
+        s.push(Film(true));
+        s.push(KillVeh(k, c, 0, 10));
+        s.push(Wait(2.5));
+        s.push(Film(false));
+    }
+    s.push(Film(true));
+    s.push(Fire("a terra", "frag", At::Ground(26.0, 7.0)));
+    s.push(Fire("a terra", "frag", At::Ground(32.0, -6.0)));
+    s.push(Wait(1.0));
+    s.push(Flame(5.0, At::Ground(15.0, 2.0)));
+    s.push(Wait(6.0));
+    s.push(Film(false));
+    s.push(Wait(3.0));
+    s
+}
+
 fn passive() -> Vec<Step> {
     use Step::*;
     let mut s = vec![Wait(7.0), View(70.0), Note("nemici fermi; scafo leggero, 75 mm".into()), Shot("pas-inizio.png".into())];
@@ -615,6 +649,11 @@ pub(super) fn run(
     mut cams: Query<&mut RtsCamera>,
     mut vt: ResMut<Time<Virtual>>,
     mut exit: MessageWriter<AppExit>,
+    (mut lo, mut heavy, mut film): (
+        Option<ResMut<crate::systems::loadout::Loadout>>,
+        ResMut<super::heavy::Heavy>,
+        Option<ResMut<crate::presentation::plumes::FilmGate>>,
+    ),
 ) {
     let Some(dir) = std::env::var_os("RUSTLINE_SANDBOX_QA").map(std::path::PathBuf::from) else { return };
     let bursts: Vec<Vec3> = blasts.read().map(|b| b.at).collect();
@@ -641,6 +680,9 @@ pub(super) fn run(
     let first = qa.t == 0.0;
     qa.t += dt;
     qa.clock += dt;
+    if qa.i > 0 {
+        qa.frame_ms.push(dt * 1000.0);
+    }
     c.trigger = false;
     c.coax = false;
     if let Some(k) = qa.key_up.take() {
@@ -686,6 +728,13 @@ pub(super) fn run(
     }
     let Some(step) = qa.steps.get(qa.i).cloned() else {
         qa.done = true;
+        let mut ms = std::mem::take(&mut qa.frame_ms);
+        ms.sort_by(f32::total_cmp);
+        if let Some(&worst) = ms.last() {
+            let mean = ms.iter().sum::<f32>() / ms.len() as f32;
+            let p99 = ms[(ms.len() * 99 / 100).min(ms.len() - 1)];
+            println!("rustline qa: fotogramma medio {mean:.2} ms, p99 {p99:.2}, peggiore {worst:.2} ({} fotogrammi)", ms.len());
+        }
         println!("rustline qa: fine");
         exit.write(AppExit::Success);
         return;
@@ -715,6 +764,34 @@ pub(super) fn run(
     let mut advance = false;
     match step {
         Step::Wait(s) => advance = qa.t >= s,
+        Step::Film(on) => {
+            if let Some(f) = film.as_mut() {
+                f.0 = on;
+            }
+            advance = true;
+        }
+        Step::Flame(secs, ref at) => {
+            if let Some(lo) = lo.as_mut()
+                && lo.weapon != "flamer"
+            {
+                qa.prev_weapon = Some(std::mem::replace(&mut lo.weapon, "flamer".into()));
+                if !lo.weapons_owned.iter().any(|w| w == "flamer") {
+                    lo.weapons_owned.push("flamer".into());
+                }
+                println!("rustline qa: lanciafiamme montato");
+            }
+            heavy.auto_aim = resolve(at, &tank);
+            heavy.auto_hold = qa.t > 1.0;
+            if qa.t >= secs + 1.0 {
+                heavy.auto_aim = None;
+                heavy.auto_hold = false;
+                if let (Some(lo), Some(w)) = (lo.as_mut(), qa.prev_weapon.take()) {
+                    lo.weapon = w;
+                }
+                println!("rustline qa: lanciafiamme tenuto {secs:.0} s");
+                advance = true;
+            }
+        }
         Step::Note(n) => {
             println!("rustline qa: --- {n}");
             advance = true;

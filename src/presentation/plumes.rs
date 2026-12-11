@@ -1,13 +1,26 @@
-//! Fire and smoke as volumes (prototype, reports/Fuoco e fumo realistici.md): each burning thing is a plume, a
-//! column or a ball of density and heat the voxel shader ray-marches (voxel_env_world.wesl `plumes_march`): the heat
-//! glows with a blackbody colour, the smoke is black or white by its albedo, lit by the sun on one side and dark on
-//! the other, and shades the ground under it.
+//! Fire and smoke as volumes (reports/Fuoco e fumo realistici.md): each burning thing is a plume, a column or a
+//! ball of density and heat ray-marched over the finished picture (post_fx_plumes.wesl, drawn by plumes_pass.rs after
+//! the units): the heat glows with a blackbody colour, the smoke is black or white by its albedo, lit by the sun on
+//! one side and dark on the other, and shades the ground under it (voxel_env_world.wesl `plumes_shadow`).
 //!
-//! This first step is a lab: `RUSTLINE_PLUME_LAB=fusto|napalm|getto|mezzo|fienile|esplosioni|peggiore` lays the plumes of one
-//! case a few metres from where the camera looks, so they can be seen and their cost measured against the same run
-//! without them. The game's own fires do not feed it yet.
+//! [`gather`] makes the plumes each frame from what burns in the game: the map's fires (wood, grass, napalm, the
+//! flamethrower's pools, clustered), the Horde's vehicles and the transports burning or lying as wrecks, the blasts
+//! ([`Fx::blasts`]), the flamethrower's stream ([`Fx::jets`]) and the fire drums; the nearest to the camera's focus
+//! are kept up to [`MAX_PLUMES`]. The sparks, flashes and dust stay particles (fx_view.rs).
+//!
+//! `RUSTLINE_PLUME_LAB=fusto|napalm|getto|mezzo|fienile|esplosioni|peggiore` lays the plumes of one case where the
+//! camera looks instead, to see and measure them alone. `RUSTLINE_PLUME_VIDEO=<folder>` films the run (the lab or
+//! the game) frame by frame; `RUSTLINE_PLUME_VIDEO_WARM` and `RUSTLINE_PLUME_VIDEO_FRAMES` set the frames skipped
+//! before and the frames filmed.
 
 use bevy::prelude::*;
+
+use crate::{
+    config::GameConfig,
+    horde::Fleet,
+    presentation::props_view::FireDrum,
+    systems::{fire::Fires, fx::Fx, transport::Transports},
+};
 
 use super::{
     aids::{SmokeXrayMat, SmokeXrayMaterial},
@@ -16,6 +29,16 @@ use super::{
     voxel_render::VoxelMaterial,
 };
 use crate::world::VoxelMap;
+
+/// Seconds of the wind's drift a smoke column's top shows (`[fx] wind` is metres a second).
+const WIND_DRIFT_S: f32 = 6.0;
+/// A ground fire's or napalm's smoke, and a burning building's or wood's (0 black, 1 white).
+const FIRE_SMOKE_DARK: f32 = 0.12;
+const FIRE_SMOKE_GREY: f32 = 0.55;
+/// The least a wreck's flames keep of their heat while it smokes.
+const WRECK_EMBERS: f32 = 0.15;
+/// A blast of this radius, metres, has the full fireball (a bigger one more, a smaller one less).
+const BLAST_R_FULL: f32 = 2.2;
 
 /// The most plumes the shader takes (three rows each in `VoxelParams::plumes`).
 pub const MAX_PLUMES: usize = 64;
@@ -118,10 +141,10 @@ fn jet(out: &mut Vec<Plume>, from: Vec3, to: Vec3, t: f32, seed: f32) {
 
 /// An explosion `age` seconds old: a fireball swelling, rising and cooling into black smoke, four puffs bursting out
 /// of it so it is not a sphere, and three of dust rolling out along the ground and settling.
-fn blast(out: &mut Vec<Plume>, at: Vec3, age: f32, seed: f32) {
-    let r = 4.5 * (1.0 - (-age * 3.5).exp()) + 0.3;
+fn blast(out: &mut Vec<Plume>, at: Vec3, age: f32, seed: f32, k: f32) {
+    let r = (4.5 * (1.0 - (-age * 3.5).exp()) + 0.3) * k;
     let heat = (1.6 - age * 1.3).max(0.0);
-    let mid = at + Vec3::Y * (1.0 + age * 2.5);
+    let mid = at + Vec3::Y * (1.0 + age * 2.5) * k.sqrt();
     let ball = |base: Vec3, r: f32, heat: f32, albedo: f32, density: f32, seed: f32| Plume {
         base,
         r,
@@ -135,17 +158,17 @@ fn blast(out: &mut Vec<Plume>, at: Vec3, age: f32, seed: f32) {
         seed,
     };
     out.push(ball(mid, r, heat, 0.12, 0.5 + age * 0.3, seed));
-    for k in 0..4 {
-        let a = seed * 2.4 + k as f32 * 1.57 + (seed * 7.1 + k as f32).sin() * 0.5;
-        let dir = Vec3::new(a.cos(), 0.45 + 0.35 * (seed + k as f32 * 1.3).sin(), a.sin()).normalize();
-        out.push(ball(mid + dir * r * 0.45, r * 0.7, heat * 0.5, 0.12, 0.55 + age * 0.3, seed + 1.0 + k as f32));
+    for i in 0..4 {
+        let a = seed * 2.4 + i as f32 * 1.57 + (seed * 7.1 + i as f32).sin() * 0.5;
+        let dir = Vec3::new(a.cos(), 0.45 + 0.35 * (seed + i as f32 * 1.3).sin(), a.sin()).normalize();
+        out.push(ball(mid + dir * r * 0.45, r * 0.7, heat * 0.5, 0.12, 0.55 + age * 0.3, seed + 1.0 + i as f32));
     }
     let settle = (1.0 - age / 3.0).max(0.0);
-    for k in 0..3 {
-        let b = seed * 1.7 + k as f32 * 2.09;
+    for i in 0..3 {
+        let b = seed * 1.7 + i as f32 * 2.09;
         let reach = r * (0.9 + 0.5 * age.min(1.0));
         let q = at + Vec3::new(b.cos() * reach, 0.6, b.sin() * reach);
-        out.push(ball(q, 0.8 + 2.5 * (1.0 - (-age * 2.0).exp()), 0.0, 0.55, 0.22 * settle, seed + 10.0 + k as f32));
+        out.push(ball(q, (0.8 + 2.5 * (1.0 - (-age * 2.0).exp())) * k, 0.0, 0.55, 0.22 * settle, seed + 10.0 + i as f32));
     }
 }
 
@@ -169,7 +192,7 @@ fn lab_plumes(case: &str, at: Vec3, t: f32, g: &dyn Fn(Vec2) -> f32) -> Vec<Plum
         "nessuno" => {}
         "esplosioni" => {
             for (k, (dx, dz)) in [(6.0, 0.0), (-6.0, 7.0), (9.0, -8.0)].into_iter().enumerate() {
-                blast(&mut out, p(dx, dz), (t + k as f32) % 3.0, 50.0 + k as f32);
+                blast(&mut out, p(dx, dz), (t + k as f32) % 3.0, 50.0 + k as f32, 1.0);
             }
         }
         _ => {
@@ -184,7 +207,7 @@ fn lab_plumes(case: &str, at: Vec3, t: f32, g: &dyn Fn(Vec2) -> f32) -> Vec<Plum
             napalm(&mut out, p(15.0, 12.0), 18.0);
             for k in 0..3 {
                 let age = (t + k as f32) % 3.0;
-                blast(&mut out, p(-3.0 + k as f32 * 5.0, -4.0 + k as f32 * 2.0), age, 30.0 + k as f32);
+                blast(&mut out, p(-3.0 + k as f32 * 5.0, -4.0 + k as f32 * 2.0), age, 30.0 + k as f32, 1.0);
             }
             let mut j = Vec::new();
             jet(&mut j, p(-6.0, 2.0) + Vec3::Y * 1.4, p(4.0, 7.0), t, 40.0);
@@ -194,6 +217,129 @@ fn lab_plumes(case: &str, at: Vec3, t: f32, g: &dyn Fn(Vec2) -> f32) -> Vec<Plum
     }
     out.truncate(MAX_PLUMES);
     out
+}
+
+/// A stable seed for a place, so a fire keeps its look from frame to frame.
+fn seed_at(at: Vec3) -> f32 {
+    ((at.x * 0.371 + at.z * 0.713).sin() * 437.58).fract().abs() * 97.0
+}
+
+/// One source's plumes and how far it is from where the camera looks (the nearest are kept when there are too many).
+struct Source {
+    d2: f32,
+    plumes: Vec<Plume>,
+}
+
+/// The game's fires as plumes, each frame: the fires burning on the map (gathered as `fire_cluster_m` says; ground
+/// fires and napalm black, buildings and wood grey), the Horde's and our transports' vehicles burning and their wrecks
+/// smoking, the bursts of the last seconds, the flamethrowers' streams and the fire drums. With more than the shader
+/// takes, the nearest to where the camera looks win.
+#[allow(clippy::too_many_arguments)]
+fn gather(
+    cfg: Res<GameConfig>,
+    time: Res<Time>,
+    fires: Option<Res<Fires>>,
+    fx: Option<Res<Fx>>,
+    fleet: Option<Res<Fleet>>,
+    transports: Option<Res<Transports>>,
+    drums: Query<&GlobalTransform, With<FireDrum>>,
+    rigs: Query<&RtsCamera>,
+    mut plumes: ResMut<Plumes>,
+) {
+    let look = rigs.single().map_or(Vec2::ZERO, |r| r.focus);
+    let wind = Vec2::from(cfg.fx.wind) * WIND_DRIFT_S;
+    let mut sources: Vec<Source> = Vec::new();
+    let mut add = |at: Vec3, plumes: Vec<Plume>| {
+        if !plumes.is_empty() {
+            sources.push(Source { d2: at.xz().distance_squared(look), plumes });
+        }
+    };
+    // the fires on the map, gathered
+    if let Some(f) = fires.as_deref() {
+        let cs = cfg.fx.fire_cluster_m.max(0.5);
+        // (cell, sum of places by weight, weight, how many, how many on a voxel)
+        let mut groups: Vec<((i32, i32), Vec3, f32, f32, f32)> = Vec::new();
+        for (fire, (at, life)) in f.list.iter().zip(Fx::fire_lives(&f.list, f.t)) {
+            if life <= 0.05 {
+                continue;
+            }
+            let key = ((at.x / cs).floor() as i32, (at.z / cs).floor() as i32);
+            let wood = if fire.voxel.is_some() { 1.0 } else { 0.0 };
+            match groups.iter_mut().find(|g| g.0 == key) {
+                Some(g) => {
+                    g.1 += at * life;
+                    g.2 += life;
+                    g.3 += 1.0;
+                    g.4 += wood;
+                }
+                None => groups.push((key, at * life, life, 1.0, wood)),
+            }
+        }
+        for (_, sum, w, n, wood) in groups {
+            let at = sum / w;
+            let s = w.sqrt();
+            let mut out = Vec::new();
+            let albedo = FIRE_SMOKE_DARK + (FIRE_SMOKE_GREY - FIRE_SMOKE_DARK) * (wood / n);
+            fire(&mut out, at - Vec3::Y * 0.2, (0.45 + 0.4 * s).min(2.6), (1.2 + 0.7 * s).min(4.0), w / n, (8.0 + 5.0 * s).min(26.0), albedo, 0.7 + 0.15 * s.min(3.0), wind, seed_at(at));
+            add(at, out);
+        }
+    }
+    // vehicles burning, wrecks smoking: the Horde's and our transports'
+    let mut vehicle = |pos: Vec2, y: f32, hit: &crate::systems::hittable::Hittable, now: f32, wreck_s: f32| {
+        let at = Vec3::new(pos.x, y + 1.2, pos.y);
+        let heat = if hit.alive() {
+            if !hit.comps.burning(now) {
+                return;
+            }
+            0.95
+        } else if hit.wreck(now, wreck_s) {
+            let age = now - hit.dead_t.unwrap_or(now);
+            0.9 * (1.0 - age / wreck_s.max(1.0)).max(WRECK_EMBERS)
+        } else {
+            return;
+        };
+        let mut out = Vec::new();
+        fire(&mut out, at, 1.3, 2.8, heat, 26.0, 0.05, 1.3, wind * 1.5, seed_at(at));
+        add(at, out);
+    };
+    if let Some(fl) = fleet.as_deref() {
+        for v in &fl.vehs {
+            vehicle(v.d.pos, v.y, &v.hit, fl.now, fl.wreck_s);
+        }
+    }
+    if let Some(tr) = transports.as_deref() {
+        for v in &tr.list {
+            vehicle(v.d.pos, v.y, &v.hit, tr.now, tr.wreck_s);
+        }
+    }
+    if let Some(fx) = fx.as_deref() {
+        // the bursts: their fireball and smoke, as big as their blast
+        for b in &fx.blasts {
+            let mut out = Vec::new();
+            blast(&mut out, b.at, fx.t - b.t, seed_at(b.at), (b.r / BLAST_R_FULL).clamp(0.35, 1.6));
+            add(b.at, out);
+        }
+        // the flamethrowers' streams
+        for j in &fx.jets {
+            let mut out = Vec::new();
+            jet(&mut out, j.from, j.to, time.elapsed_secs(), seed_at(j.from));
+            add(j.from, out);
+        }
+    }
+    for at in &drums {
+        let q = at.translation();
+        let mut out = Vec::new();
+        fire(&mut out, q + Vec3::Y * 0.9, 0.35, 1.6, 1.0, 10.0, 0.12, 0.6, wind * 0.5, seed_at(q));
+        add(q, out);
+    }
+    sources.sort_by(|a, b| a.d2.total_cmp(&b.d2));
+    plumes.0.clear();
+    for s in sources {
+        if plumes.0.len() + s.plumes.len() > MAX_PLUMES {
+            continue;
+        }
+        plumes.0.extend(s.plumes);
+    }
 }
 
 /// The lab, from `RUSTLINE_PLUME_LAB`: its plumes laid where the camera looks once the map stands.
@@ -275,34 +421,56 @@ fn feed(
     }
 }
 
-/// The lab's film (`RUSTLINE_PLUME_VIDEO=<folder>`): time steps a fixed 1/30 s a frame, the camera comes close, and
-/// after a warm-up each frame goes to `<folder>/f0000.png`...; the run ends when the last is written.
+/// The film (`RUSTLINE_PLUME_VIDEO=<folder>`): time steps a fixed 1/30 s a frame (in the lab the camera comes
+/// close), and after `warm` frames each of the next `frames` goes to `<folder>/f0000.png`...; the run ends when the
+/// last is written.
 #[derive(Resource, Debug)]
 struct Film {
     dir: std::path::PathBuf,
     frame: u32,
+    warm: u32,
+    frames: u32,
+    /// Frames written so far, and frames gone by since the last.
+    shot: u32,
+    tail: u32,
 }
 
-/// Frames of warm-up (the map stands, the fires catch), then frames filmed (30 a second), then frames to let the last
-/// screenshots reach the disk.
+/// Whether the film rolls (`RUSTLINE_PLUME_VIDEO` on): a script running the game (the sandbox's automatic player)
+/// turns it on for what it wants filmed; absent, the film rolls once its warm-up is past.
+#[derive(Resource, Debug, Default)]
+pub struct FilmGate(pub bool);
+
+/// Frames of warm-up by default (the map stands, the fires catch), frames filmed by default (30 a second), then frames
+/// to let the last screenshots reach the disk.
 const FILM_WARM: u32 = 90;
 const FILM_FRAMES: u32 = 240;
 const FILM_TAIL: u32 = 40;
 
-fn film(mut commands: Commands, film: Option<ResMut<Film>>, mut rigs: Query<&mut RtsCamera>, mut exit: MessageWriter<AppExit>) {
+fn film(
+    mut commands: Commands,
+    film: Option<ResMut<Film>>,
+    (lab, gate): (Option<Res<Lab>>, Option<Res<FilmGate>>),
+    mut rigs: Query<&mut RtsCamera>,
+    mut exit: MessageWriter<AppExit>,
+) {
     use bevy::render::view::screenshot::{Screenshot, save_to_disk};
     let Some(mut film) = film else { return };
     film.frame += 1;
-    if let Ok(mut rig) = rigs.single_mut() {
+    if lab.is_some()
+        && let Ok(mut rig) = rigs.single_mut()
+    {
         rig.dist = 34.0;
     }
-    let k = film.frame.saturating_sub(FILM_WARM);
-    if film.frame > FILM_WARM && k <= FILM_FRAMES {
-        let path = film.dir.join(format!("f{:04}.png", k - 1));
+    let rolling = film.frame > film.warm && gate.is_none_or(|g| g.0);
+    if rolling && film.shot < film.frames {
+        let path = film.dir.join(format!("f{:04}.png", film.shot));
         commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
-    }
-    if k > FILM_FRAMES + FILM_TAIL {
-        exit.write(AppExit::Success);
+        film.shot += 1;
+    } else if film.shot >= film.frames {
+        film.tail += 1;
+        if film.tail > FILM_TAIL {
+            exit.write(AppExit::Success);
+        }
     }
 }
 
@@ -314,15 +482,21 @@ impl Plugin for PlumesPlugin {
         app.init_resource::<Plumes>();
         if let Ok(case) = std::env::var("RUSTLINE_PLUME_LAB") {
             app.insert_resource(Lab { case, at: None, frames: Vec::new() });
-            if let Some(dir) = std::env::var_os("RUSTLINE_PLUME_VIDEO") {
-                let dir = std::path::PathBuf::from(dir);
-                let _ = std::fs::create_dir_all(&dir);
-                app.insert_resource(Film { dir, frame: 0 })
-                    .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(std::time::Duration::from_secs_f64(1.0 / 30.0)))
-                    .add_systems(Update, film);
-            }
         }
-        app.add_systems(Update, (run_lab, feed).chain().after(super::glow::light_lamps));
+        if let Some(dir) = std::env::var_os("RUSTLINE_PLUME_VIDEO") {
+            let dir = std::path::PathBuf::from(dir);
+            let _ = std::fs::create_dir_all(&dir);
+            let n = |k: &str, d: u32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
+            let (warm, frames) = (n("RUSTLINE_PLUME_VIDEO_WARM", FILM_WARM), n("RUSTLINE_PLUME_VIDEO_FRAMES", FILM_FRAMES));
+            // the sandbox's automatic player says when to roll
+            if std::env::var_os("RUSTLINE_SANDBOX_QA").is_some() {
+                app.insert_resource(FilmGate(false));
+            }
+            app.insert_resource(Film { dir, frame: 0, warm, frames, shot: 0, tail: 0 })
+                .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(std::time::Duration::from_secs_f64(1.0 / 30.0)))
+                .add_systems(Update, film);
+        }
+        app.add_systems(Update, (gather.run_if(not(resource_exists::<Lab>)), run_lab, feed).chain().after(super::glow::light_lamps));
     }
 }
 
@@ -344,8 +518,8 @@ mod tests {
     #[test]
     fn a_blast_swells_and_cools() {
         let (mut a, mut b) = (Vec::new(), Vec::new());
-        blast(&mut a, Vec3::ZERO, 0.1, 0.0);
-        blast(&mut b, Vec3::ZERO, 1.5, 0.0);
+        blast(&mut a, Vec3::ZERO, 0.1, 0.0, 1.0);
+        blast(&mut b, Vec3::ZERO, 1.5, 0.0, 1.0);
         assert!(b[0].r > a[0].r && b[0].heat < a[0].heat);
     }
 }

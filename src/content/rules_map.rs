@@ -426,10 +426,7 @@ pub const LINKS: &[(&str, Src)] = &[
     ("build.tint_conc", Rule("world.tint_conc")),
     ("build.tint_adobe", Rule("world.tint_adobe")),
     ("build.tint_bin", Rule("world.tint_bin")),
-    // [fx]: the fire flipbooks baked in Blender (visual parity V4b, js/fxfire.js).
-    ("fx.flip", Rule("fire.fx_flip")),
-    ("fx.fire_hdr", Rule("fire.fx_fire_hdr")),
-    ("fx.flip_fps", Rule("fire.fx_flip_fps")),
+    // [fx]: how much an additive spark dims what is behind it.
     ("fx.fire_occlude", Rule("fire.fx_fire_occlude")),
     // [fx]: the bullets' puffs, the high explosive's dust ring, the rockets' trails (visual parity V4c, js/systems/combat.js).
     ("fx.bullet_puff", Rule("fire.fx_bullet_puff")),

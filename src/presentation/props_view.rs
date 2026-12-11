@@ -51,8 +51,6 @@ enum Part {
     Ring([f32; 2]),
     /// A square beam `t` thick from one point to another (its foot field is the first point).
     Beam([f32; 3], f32),
-    /// A cone sx across at its foot, sy tall.
-    Cone([f32; 2]),
     /// A wheel sx across of a tube sz thick, standing upright along x.
     Wheel([f32; 2]),
 }
@@ -131,12 +129,8 @@ fn parts(k: PropKind, variant: u8) -> Vec<(Part, [f32; 3], u32)> {
             }
             v
         }
-        // js/biomes.js propModels `fire`: a drum, the flames over it
-        PropKind::Fire => vec![
-            (Cyl([0.62, 0.86]), [0.0, 0.0, 0.0], 0x5a3a2a),
-            (Cone([0.5, 0.7]), [0.0, 0.86, 0.0], 0xff8a2a),
-            (Cone([0.3, 0.5]), [0.1, 0.9, 0.05], 0xffd34a),
-        ],
+        // js/biomes.js propModels `fire`: a drum; its flames and smoke are a plume over it (plumes.rs, [`FireDrum`])
+        PropKind::Fire => vec![(Cyl([0.62, 0.86]), [0.0, 0.0, 0.0], 0x5a3a2a)],
         PropKind::Beacon => vec![(Cyl([0.5, 0.4]), [0.0, 0.0, 0.0], 0x8cff6a)],
         // `bike`: two wheels, the frame in its paint, the bars
         PropKind::Bike => vec![
@@ -155,9 +149,9 @@ fn parts(k: PropKind, variant: u8) -> Vec<(Part, [f32; 3], u32)> {
     }
 }
 
-/// Whether a kind glows (js `propGlow`: the fires and the beacons, drawn unlit).
+/// Whether a kind glows (js `propGlow`: the beacons, drawn unlit; a fire drum's glow is its plume's).
 pub fn glows(k: PropKind) -> bool {
-    matches!(k, PropKind::Fire | PropKind::Beacon)
+    matches!(k, PropKind::Beacon)
 }
 
 /// The JS's colour as three.js gives it to a vertex (its sRGB hex, in linear light).
@@ -176,7 +170,6 @@ pub fn model(k: PropKind, variant: u8) -> Mesh {
             Part::Cuboid([x, y, z]) => (Cuboid::new(x, y, z).mesh().build(), y / 2.0),
             Part::Cyl([d, h]) => (CylinderMeshBuilder::new(d / 2.0, h, 10).build(), h / 2.0),
             Part::Ring([d, t]) => (TorusMeshBuilder::new(d / 2.0 - t, d / 2.0 + t).minor_resolution(6).major_resolution(12).build(), 0.0),
-            Part::Cone([d, h]) => (Cone::new(d / 2.0, h).mesh().resolution(10).build(), h / 2.0),
             Part::Wheel([d, t]) => (
                 TorusMeshBuilder::new(d / 2.0 - t, d / 2.0 + t).minor_resolution(6).major_resolution(12).build().rotated_by(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
                 0.0,
@@ -306,6 +299,10 @@ pub fn sign_pixels(tex: &str) -> (usize, usize, Vec<u8>) {
     (w, h, data)
 }
 
+/// A drum with a fire in it: the plumes burn a small fire over its top while it stands (plumes.rs).
+#[derive(Component, Clone, Copy, Debug)]
+pub struct FireDrum;
+
 /// The deserters' barrier pole: it lifts once the toll is paid.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct BarrierPole;
@@ -426,6 +423,9 @@ pub fn spawn_props(
         let mut e = commands.spawn((Mesh3d(mesh), MeshMaterial3d(mat), tf, tag));
         if let Some((h, o)) = obstacle {
             e.insert((h, o));
+        }
+        if p.kind == PropKind::Fire {
+            e.insert(FireDrum);
         }
         if p.kind == PropKind::Barrier {
             e.insert(BarrierPole);

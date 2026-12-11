@@ -30,7 +30,6 @@ pub mod plumes;
 pub mod plumes_pass;
 pub mod tracer_view;
 pub mod props_view;
-pub mod flipbook;
 pub mod loading_view;
 pub mod quality;
 pub mod transport_view;
@@ -156,8 +155,6 @@ impl Plugin for PresentationPlugin {
             .add_systems(FixedUpdate, tracer_view::catch_rounds.run_if(crate::core::battle_runs).after(crate::systems::PlaySet::Combat).before(crate::systems::PlaySet::Shells))
             .add_systems(Update, (tracer_view::age_streaks, tracer_view::draw_tracers).chain())
             .add_systems(Last, tracer_view::tracer_shot);
-        // Visual parity V4b: fire and smoke from the flipbooks baked in Blender.
-        app.add_plugins(flipbook::FlipbookPlugin);
         app.add_plugins(fx_view::FxViewPlugin);
         app.add_plugins(transport_view::TransportViewPlugin);
         // The command aids the port first left out (production/porting-gaps/ui-comandi.md).
