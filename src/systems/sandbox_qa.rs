@@ -978,7 +978,9 @@ pub(super) fn run(
                         p
                     };
                     let ground_floor = Vec3::new(p.x, base + 1.5, p.y);
-                    let at = if n05 > 0 && n3 * 100 < n30 * 15 { mid } else { ground_floor };
+                    // a one-storey building: every other round at the middle of what still stands (the front is soon
+                    // open, and the rounds fly through it)
+                    let at = if n05 > 0 && (n3 * 100 < n30 * 15 || (levels <= 1 && done % 2 == 1)) { mid } else { ground_floor };
                     add.push(Step::Fire("demolizione", colpo, At::Pt(at)));
                     add.push(Step::Demolish(i, colpo, done + 1, max));
                     let j = qa.i;
