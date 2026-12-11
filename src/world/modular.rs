@@ -14,6 +14,11 @@
 //!
 //! The values are in config/modules.toml. What is checked (the hard gates of the report): the river deeper than any
 //! hull wades except at its ford, no tree or building on a road, the main road crossing the river once.
+//!
+//! Step M1: a stage built is measured ([`crate::world::quality::gates`]) and, if it fails, built again from another
+//! seed, `gate_tries` times at most: the tank reaches the exit, and again with the bridge fallen and with the ford
+//! closed; every goal (the raiders' camp, the trench, the ruins, the farms) is reached on foot; the way on foot has
+//! no open stretch longer than `open_max_m` without cover; nothing stands on a carriageway.
 
 use std::time::Instant;
 
@@ -81,6 +86,8 @@ pub struct ModCfg {
     pub hedge_density: f64,
     pub road_clear_m: i32,
     pub roadside_every_m: [f32; 2],
+    pub gate_tries: u32,
+    pub open_max_m: f32,
     pub lots: LotWeights,
 }
 
@@ -934,8 +941,8 @@ fn fill_lots(p: &mut Plot, lay: &Layout, c: &ModCfg, seed: u64, wood: &mut [u8],
                             }
                         }
                     }
-                    if let Some((x0, z0, g)) = spot(p, lay, col, row, 8, 2, 1, 10) {
-                        let k = 3 + (p.r() * 4.0) as i32;
+                    let k = 3 + (p.r() * 4.0) as i32;
+                    if let Some((x0, z0, g)) = spot(p, lay, col, row, 2 * k, 2, c.road_clear_m, 10) {
                         for j in 0..k {
                             p.props.push(Prop::new(PropKind::Hay, f64::from(x0 + j * 2) + 0.5, f64::from(g), f64::from(z0) + 0.5));
                         }
@@ -961,43 +968,47 @@ fn fill_lots(p: &mut Plot, lay: &Layout, c: &ModCfg, seed: u64, wood: &mut [u8],
             }
         }
     }
-    // along the roads: a wreck on the verge, a pair of hedgehogs, a sandbag nest, never on the roadway
+    // along the roads: a wreck on the verge, a pair of hedgehogs, a sandbag nest, never on the roadway; the sides
+    // taken in turn, and when the spot is not free the other side, then a few metres on (R6: cover every 40 m at most)
     let clear = c.road_clear_m;
     for (wi, w) in lay.ways.iter().enumerate() {
         if w.class == roads::TRACK || w.pts.len() < 3 {
             continue;
         }
-        let mut s = c.roadside_every_m[0];
+        let mut s = c.roadside_every_m[0] * 0.5;
         let len = (w.pts.len() as f32 - 1.0) * 2.0;
         let mut k = 0u32;
         while s < len - 10.0 {
-            let i = ((s / 2.0) as usize).min(w.pts.len() - 2);
-            let (a, bb) = (w.pts[i], w.pts[i + 1]);
-            let dir = (bb - a).normalize_or(Vec2::Y);
-            let side = if hash2(wi as i32, k as i32, 77) < 0.5 { 1.0 } else { -1.0 };
-            let off = a + dir.perp() * side * (5.5 + clear as f32);
-            let (x, z) = (off.x as i32, off.y as i32);
-            let ax = dir.x.abs() > dir.y.abs();
-            match k % 3 {
-                0 if free(p, x - 2, z - 2, 5, 5, 0) => {
-                    let g = p.ground(x, z);
-                    kit::fine_car(p, x - 1, z - 1, g, ax, fm::METAL);
-                    p.wrecks.push([x as f32, z as f32]);
-                    p.cover.push([x, z]);
+            let first = if (k + wi as u32) % 2 == 0 { 1.0 } else { -1.0 };
+            'tries: for (shift, side) in [(0.0, first), (0.0, -first), (4.0, first), (4.0, -first), (-4.0, first), (-4.0, -first)] {
+                let i = (((s + shift).max(0.0) / 2.0) as usize).min(w.pts.len() - 2);
+                let (a, bb) = (w.pts[i], w.pts[i + 1]);
+                let dir = (bb - a).normalize_or(Vec2::Y);
+                let off = a + dir.perp() * side * (5.5 + clear as f32);
+                let (x, z) = (off.x as i32, off.y as i32);
+                let ax = dir.x.abs() > dir.y.abs();
+                match k % 3 {
+                    0 if free(p, x - 2, z - 2, 5, 5, 0) => {
+                        let g = p.ground(x, z);
+                        kit::fine_car(p, x - 1, z - 1, g, ax, fm::METAL);
+                        p.wrecks.push([x as f32, z as f32]);
+                        p.cover.push([x, z]);
+                    }
+                    1 if free(p, x - 1, z - 1, 6, 6, 0) => {
+                        let g = p.ground(x, z);
+                        kit::hedgehog(p, x, z, g);
+                        let (x2, z2) = if ax { (x + 3, z) } else { (x, z + 3) };
+                        let g2 = p.ground(x2, z2);
+                        kit::hedgehog(p, x2, z2, g2);
+                    }
+                    2 if free(p, x - 1, z - 1, 5, 5, 0) => {
+                        let g = p.ground(x, z);
+                        sandbags(p, x - 1, z - 1, 4, true, g);
+                        sandbags(p, x - 1, z, 3, false, g);
+                    }
+                    _ => continue 'tries,
                 }
-                1 if free(p, x - 1, z - 1, 6, 6, 0) => {
-                    let g = p.ground(x, z);
-                    kit::hedgehog(p, x, z, g);
-                    let (x2, z2) = if ax { (x + 3, z) } else { (x, z + 3) };
-                    let g2 = p.ground(x2, z2);
-                    kit::hedgehog(p, x2, z2, g2);
-                }
-                2 if free(p, x - 1, z - 1, 5, 5, 0) => {
-                    let g = p.ground(x, z);
-                    sandbags(p, x - 1, z - 1, 4, true, g);
-                    sandbags(p, x - 1, z, 3, false, g);
-                }
-                _ => {}
+                break;
             }
             k += 1;
             let span = c.roadside_every_m[1] - c.roadside_every_m[0];
@@ -1007,7 +1018,69 @@ fn fill_lots(p: &mut Plot, lay: &Layout, c: &ModCfg, seed: u64, wood: &mut [u8],
 }
 
 /// Makes the map of a stage of modules: `stage(k)` as stage `k` of [`super::GEN_STAGES`] begins.
+/// The seed of the `k`th try of a stage (the first is the stage's own).
+pub fn try_seed(seed: u32, k: u32) -> u32 {
+    if k == 0 { seed } else { seed.wrapping_mul(2_654_435_761).wrapping_add(k.wrapping_mul(40_503)) | 1 }
+}
+
+/// What the gates of step M1 close and look for on a stage built from `seed`: the crossings, each a segment and a
+/// reach (each bridge along its deck; the ford across the river's width), and the goals on foot, metres.
+pub fn gate_marks(c: &ModCfg, seed: u32, land: &MapLand) -> (Vec<[f32; 5]>, Vec<[f32; 2]>) {
+    let lay = plan(c, u64::from(seed));
+    let mut cuts: Vec<[f32; 5]> = land.bridges.iter().map(|b| [b.a[0], b.a[1], b.b[0], b.b[1], b.half_w + 2.0]).collect();
+    if let Some(f) = lay.ford_at {
+        cuts.push([f.x, f.y, f.x, f.y, c.river_w_m[1] * 0.5 + c.ford_half_m + 2.0]);
+    }
+    let mut goals = Vec::new();
+    for row in 0..lay.g {
+        for col in 0..lay.g {
+            if matches!(lay.lot[lay.tile(col, row)], Lot::Outpost | Lot::Trench | Lot::Ruins | Lot::Farm) {
+                let m = lay.mid(col, row);
+                goals.push([m.x, m.y]);
+            }
+        }
+    }
+    (cuts, goals)
+}
+
+/// The hull the gates drive: the tank's footprint and limits (`[tank]` in config/game.toml), no swimming.
+pub fn gate_hull(cfg: &GameConfig) -> super::quality::Hull {
+    super::quality::Hull { id: "carro".into(), height_m: 2.0, step_m: cfg.tank.step_max_m, deep_m: cfg.tank.deep_water_m, swims: false, half_width_m: cfg.tank.half_width_m }
+}
+
+/// The gates of step M1 on a stage built from `seed`: what it fails, in words (empty: it passes).
+pub fn gate_failures(cfg: &GameConfig, c: &ModCfg, seed: u32, map: &VoxelMap, land: &MapLand) -> Vec<String> {
+    let (cuts, goals) = gate_marks(c, seed, land);
+    super::quality::gates(map, land, &cfg.pathing, &cfg.quality, &gate_hull(cfg), &cuts, &goals).failures(c.open_max_m)
+}
+
+/// A stage of modules and the seed it was built from at last: built from `seed` and measured; if a gate fails, built
+/// again from [`try_seed`], `gate_tries` times at most (the last built is kept, with what it failed written out).
+pub fn generate_tried(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usize)) -> Result<(VoxelMap, MapLand, u32), String> {
+    let mut last = None;
+    for k in 0..c.gate_tries.max(1) {
+        let s = try_seed(seed, k);
+        let (map, land) = build(cfg, c, s, stage)?;
+        let fail = gate_failures(cfg, c, s, &map, &land);
+        if fail.is_empty() {
+            if k > 0 {
+                println!("rustline moduli: tappa {seed} costruita al tentativo {} (seme {s})", k + 1);
+            }
+            return Ok((map, land, s));
+        }
+        println!("rustline moduli: tappa {seed}, tentativo {} (seme {s}) scartato: {}", k + 1, fail.join("; "));
+        last = Some((map, land, s));
+    }
+    last.ok_or_else(|| "nessuna tappa costruita".to_string())
+}
+
+/// A stage of modules, past the gates of step M1 ([`generate_tried`]).
 pub fn generate(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usize)) -> Result<(VoxelMap, MapLand), String> {
+    generate_tried(cfg, c, seed, stage).map(|(m, l, _)| (m, l))
+}
+
+/// A stage of modules built from `seed`, without the gates.
+pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usize)) -> Result<(VoxelMap, MapLand), String> {
     let t0 = Instant::now();
     stage(0);
     let lay = plan(c, u64::from(seed));
@@ -1236,6 +1309,49 @@ mod tests {
             });
             assert_eq!(crossings.count(), 2, "seme {seed}: la strada principale entra ed esce dal fiume una volta");
         }
+    }
+
+    /// Step M1 on the stages as built, before any retry (seeds 1-12): nothing on a carriageway (the bales of a field
+    /// once rolled onto the main road) and no stretch of the way on foot longer than `open_max_m` without cover (the
+    /// roadside cover once left 60-90 m of the main road bare).
+    #[test]
+    fn stages_as_built_keep_the_roads_clear_and_cover_on_the_way() {
+        // Arrange
+        let (c, gc) = (cfg(), game());
+        for seed in 1..=12u32 {
+            // Act
+            let (map, land) = build(&gc, &c, seed, &mut |_| {}).expect("the stage builds");
+            let (cuts, goals) = gate_marks(&c, seed, &land);
+            let g = super::super::quality::gates(&map, &land, &gc.pathing, &gc.quality, &gate_hull(&gc), &cuts, &goals);
+            // Assert
+            assert_eq!(g.on_road, 0, "seme {seed}: cose sulla carreggiata");
+            assert!(g.open_run_m <= c.open_max_m, "seme {seed}: {:.0} m allo scoperto a {:?}", g.open_run_m, g.open_run_at);
+        }
+    }
+
+    /// Step M1: every stage given (seeds 1-6) passes all the gates after its tries; on a stage with a river each
+    /// crossing stands for the other, and closing both at once stops the tank.
+    #[test]
+    fn every_stage_passes_the_gates_and_its_crossings_stand_for_each_other() {
+        // Arrange
+        let (c, gc) = (cfg(), game());
+        let mut rivers = 0;
+        for seed in 1..=6u32 {
+            // Act
+            let (map, land, used) = generate_tried(&gc, &c, seed, &mut |_| {}).expect("the stage builds");
+            // Assert
+            assert_eq!(gate_failures(&gc, &c, used, &map, &land), Vec::<String>::new(), "seme {seed}");
+            let (cuts, goals) = gate_marks(&c, used, &land);
+            if cuts.len() >= 2 {
+                rivers += 1;
+                // the bridge and the ford closed together: one cut from one to the other, as wide as the river
+                let (a, b) = (cuts[0], cuts[cuts.len() - 1]);
+                let both = [[(a[0] + a[2]) * 0.5, (a[1] + a[3]) * 0.5, b[0], b[1], a[4].max(b[4])]];
+                let g = super::super::quality::gates(&map, &land, &gc.pathing, &gc.quality, &gate_hull(&gc), &both, &goals);
+                assert_eq!(g.hull_without, vec![false], "seme {seed}: senza ponte e guado il carro passa ancora");
+            }
+        }
+        assert!(rivers > 0, "a stage with a river among the seeds");
     }
 }
 

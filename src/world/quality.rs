@@ -1927,3 +1927,155 @@ mod tests {
         assert_eq!(disjoint_routes(m, &one, |_, _| true, &src, &dst, 8), 1);
     }
 }
+
+/// The side of the footprint [`gates`] stamps for a prop, metres (the obstacles' own sizes are in data/: a stand-in).
+const GATE_PROP_M: f32 = 1.5;
+
+/// The hard gates of a stage (step M1 of reports/Mappe tattiche modulari procedurali.md), what [`gates`] finds.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Gates {
+    /// The hull reaches the exit from the start.
+    pub hull_reach: bool,
+    /// For each cut given, whether the hull still reaches the exit with that stretch closed (a bridge fallen, a ford
+    /// held): two crossings that stand for each other.
+    pub hull_without: Vec<bool>,
+    /// For each goal given, whether a man reaches it on foot from the start.
+    pub foot_goals: Vec<bool>,
+    /// The longest stretch of the way on foot from the start to the exit with no cover within `move_m`, metres.
+    pub open_run_m: f32,
+    /// Where that stretch begins and ends, metres.
+    pub open_run_at: [f32; 4],
+    /// The things standing on a carriageway ([`road_things`]), the retaining walls of a road cut down a terrace apart.
+    pub on_road: usize,
+}
+
+impl Gates {
+    /// What fails, in words (empty: the stage passes): the hull's way, each crossing that does not stand for the
+    /// other, each goal not reached on foot, an open stretch longer than `open_max_m`, a thing on a road.
+    pub fn failures(&self, open_max_m: f32) -> Vec<String> {
+        let mut v = Vec::new();
+        if !self.hull_reach {
+            v.push("il carro non arriva all'uscita".to_string());
+        }
+        for (k, ok) in self.hull_without.iter().enumerate() {
+            if !ok {
+                v.push(format!("senza l'attraversamento {k} il carro non arriva all'uscita"));
+            }
+        }
+        for (k, ok) in self.foot_goals.iter().enumerate() {
+            if !ok {
+                v.push(format!("l'obiettivo {k} non si raggiunge a piedi"));
+            }
+        }
+        if self.open_run_m > open_max_m {
+            v.push(format!("{:.0} m allo scoperto sul cammino", self.open_run_m));
+        }
+        if self.on_road > 0 {
+            v.push(format!("{} cose sulla carreggiata", self.on_road));
+        }
+        v
+    }
+}
+
+/// The hard gates of a stage: the hull's way from the start to the exit, and again with each of `cuts` closed (a
+/// segment `[ax, az, bx, bz, r]`, metres: the cells within `r` of it stop the hull); each of `goals` (metres) reached
+/// on foot from the start (the ground within `q.move_m` of it); the longest open stretch of the way on foot (no covered cell within `q.move_m`); the things
+/// on the roads.
+pub fn gates(map: &VoxelMap, land: &MapLand, path: &PathCfg, q: &QualityCfg, hull: &Hull, cuts: &[[f32; 5]], goals: &[[f32; 2]]) -> Gates {
+    let mut g = NavGrid::from_map(map, path);
+    // what the game stamps on the soldiers' grid (src/systems/trees.rs, obstacles.rs): the trunks hard cover, the
+    // props drawn as models (wrecks, hay, hedgehogs, sandbags) as a light cover a metre and a half wide
+    for t in &land.trees {
+        g.stamp(Vec2::new(t[0] as f32 + 0.5, t[1] as f32 + 0.5), Vec2::splat(0.9), 0.0, crate::systems::trees::TRUNK_M, 2);
+    }
+    for p in &land.props {
+        g.stamp(Vec2::new(p.at[0] as f32, p.at[2] as f32), Vec2::splat(GATE_PROP_M), p.yaw as f32, 1.0, 1);
+    }
+    let g = g;
+    let n = g.n[0].min(g.n[1]);
+    let gr = Ground { g: &g, p: path, n };
+    let cell = g.cell_m;
+    let to_cell = |x: f32, z: f32| IVec2::new((x / cell) as i32, (z / cell) as i32);
+    let site = |k: SiteKind| land.sites.iter().find(|s| s.kind == k).map(|s| to_cell(s.x as f32 + 0.5, s.z as f32 + 0.5));
+    let stand = |c: IVec2| g.nearest_standable(c, 8, path);
+    let (sc, ec) = (site(SiteKind::Start).and_then(stand), site(SiteKind::Exit).and_then(stand));
+    // the hull, whole and with each cut closed
+    let (hok, _) = hull_cells(&gr, hull);
+    let near_hull = |ok: &[bool], c: IVec2| {
+        let mut best: Option<(i32, IVec2)> = None;
+        for dz in -12..=12 {
+            for dx in -12..=12 {
+                let p = c + IVec2::new(dx, dz);
+                if gr.inside(p) && ok[gr.i(p)] && best.is_none_or(|(d, _)| dx * dx + dz * dz < d) {
+                    best = Some((dx * dx + dz * dz, p));
+                }
+            }
+        }
+        best.map(|b| b.1)
+    };
+    let reach = |ok: &[bool]| match (sc.and_then(|c| near_hull(ok, c)), ec.and_then(|c| near_hull(ok, c))) {
+        (Some(a), Some(b)) => gr.flood(a, |p, r| ok[gr.i(r)] && (g.top[gr.i(r)] - g.top[gr.i(p)]).abs() <= hull.step_m)[gr.i(b)] != u32::MAX,
+        _ => false,
+    };
+    let hull_reach = reach(&hok);
+    let hull_without = cuts
+        .iter()
+        .map(|s| {
+            let (a, b) = (Vec2::new(s[0], s[1]), Vec2::new(s[2], s[3]));
+            let ok: Vec<bool> = (0..n * n)
+                .map(|i| {
+                    let p = (gr.c(i).as_vec2() + Vec2::splat(0.5)) * cell;
+                    let ab = b - a;
+                    let t = ((p - a).dot(ab) / ab.length_squared().max(1e-6)).clamp(0.0, 1.0);
+                    hok[i] && p.distance(a + ab * t) > s[4]
+                })
+                .collect();
+            reach(&ok)
+        })
+        .collect();
+    // on foot: the goals, and the open stretches of the way to the exit
+    let foot = sc.map_or_else(|| vec![u32::MAX; n * n], |s| gr.flood(s, |a, b| gr.foot_step(a, b)));
+    // a goal is reached when a man reaches the ground within `move_m` of it (its middle may be a roof or a yard)
+    let r = (q.move_m / cell).ceil() as i32;
+    let foot_goals = goals
+        .iter()
+        .map(|p| {
+            let c = to_cell(p[0], p[1]);
+            (-r..=r).any(|dz| (-r..=r).any(|dx| dx * dx + dz * dz <= r * r && gr.inside(c + IVec2::new(dx, dz)) && foot[gr.i(c + IVec2::new(dx, dz))] != u32::MAX))
+        })
+        .collect();
+    let way = ec.map(|e| way_back(&gr, &foot, e)).unwrap_or_default();
+    let covered: Vec<bool> = (0..n * n).map(|i| g.standable(gr.c(i), path) && g.cover_at(gr.c(i), None, path) > 0).collect();
+    let to_cover = clearance(n, &covered);
+    let (mut run, mut open_run_m, mut from, mut open_run_at) = (0.0_f32, 0.0_f32, IVec2::ZERO, [0.0_f32; 4]);
+    for w in way.windows(2) {
+        if to_cover[gr.i(w[1])] * cell <= q.move_m {
+            run = 0.0;
+        } else {
+            if run == 0.0 {
+                from = w[0];
+            }
+            run += (w[1] - w[0]).as_vec2().length() * cell;
+            if run > open_run_m {
+                open_run_m = run;
+                open_run_at = [from.x as f32 * cell, from.y as f32 * cell, w[1].x as f32 * cell, w[1].y as f32 * cell];
+            }
+        }
+    }
+    if way.is_empty() && ec.is_some() {
+        open_run_m = f32::INFINITY;
+    }
+    // a road cut down a terrace keeps its retaining wall by its edge: no thing on it
+    let ln = land.land.n;
+    let by_step = |c: &[i32; 2]| {
+        let h = land.land.hf[c[0] as usize + ln * c[1] as usize];
+        (-2..=2).any(|dz: i32| {
+            (-2..=2).any(|dx: i32| {
+                let (x, z) = (c[0] + dx, c[1] + dz);
+                x >= 0 && z >= 0 && (x as usize) < ln && (z as usize) < ln && (land.land.hf[x as usize + ln * z as usize] - h).abs() > 0.9
+            })
+        })
+    };
+    let on_road = road_things(map, land).iter().filter(|c| !by_step(c)).count();
+    Gates { hull_reach, hull_without, foot_goals, open_run_m, open_run_at, on_road }
+}

@@ -37,7 +37,11 @@ soil_col = 0x7f8a45           # ... and the ground between its patches
 wood_density = 0.13           # trees a cell in a wood
 hedge_density = 0.85          # ... along a hedge
 road_clear_m = 3              # no tree, cover or wreck nearer the roadway than this
-roadside_every_m = [34.0, 58.0] # a wreck, hedgehogs or a sandbag nest along the roads this often
+roadside_every_m = [12.0, 20.0] # a wreck, hedgehogs or a sandbag nest along the roads this often, the sides in turn
+
+# step M1, the hard gates (src/world/quality.rs gates): a stage that fails one is built again from another seed
+gate_tries = 6                # tries at most (the last is kept, its failures written out)
+open_max_m = 40.0             # the longest stretch of the way on foot with no cover within one move (R6, 40 m)
 
 [lots]                        # the weights of the lots the rules leave free
 ruins = 0.06
