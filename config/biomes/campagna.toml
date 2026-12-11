@@ -89,3 +89,41 @@ hills_max = 2
 hill_h_m = [4.0, 5.0]
 crossing_clear_m = 15.0       # no junction and no hamlet this near a crossing
 watch_m = 60.0                # a Horde post at most this far from the open ground it watches
+
+[relief]                      # R3, R4: the ground under the scheme (step G2)
+cell_m = 1.0                  # the relief's grid (R3: 1 m)
+tries = 6                     # R0.2: a ground that fails a measure is drawn again
+wave_m = [90.0, 150.0]        # the soft undulations' wavelengths (at least 80 m) ...
+wave_amp_m = [0.4, 0.3]       # ... and their heights (together at most 1.5 m)
+hill_top = 0.35               # a hill's flat top, share of its radius
+hill_slope = 0.15             # a hill's flanks at most this steep
+hill_aspect = [1.0, 1.4]      # oval: the long axis this much longer
+fiume_depth_m = [1.5, 2.5]    # the valley's depth under the ground about it
+ruscello_depth_m = [1.5, 2.0]
+canale_depth_m = 1.5          # a canal: walled, no valley
+bank_slope = [0.10, 0.14]     # natural banks this steep (R3: 10-20%)
+fiume_water_m = [0.8, 1.2]    # water depth in the bed
+ruscello_water_m = [0.4, 0.7]
+canale_water_m = 1.0
+ford_depth_m = 0.5            # a ford's water over the road
+deck_clear_m = 0.5            # a bridge deck at least this over the water
+grade_strada = 0.08           # R5: the main road's steepest grade
+grade = 0.10                  # the other roads'
+half_strada_m = 4.0           # half widths of the roadway (R5: 7-9, 5-6, 3-4 m)
+half_borgo_m = 2.75
+half_bosco_m = 1.75
+half_traverse_m = 2.75
+shoulder_m = 4.0              # the road is blended into the ground over this (R3: 2-4 m shoulders, never column by column)
+smooth_m = 30.0               # a road's profile follows the ground averaged over this
+borgo_margin_m = 8.0          # a hamlet's flat ground blends into the land over this
+
+[relief.limits]               # R9 on the ground
+relief_m = 8.0                # total relief of the dry ground
+grade = 0.105                 # along any route (a grid's rounding over)
+grade_strada = 0.085
+borgo_flat_m = 1.0
+bank_max = 0.20
+hill_tol_m = 0.75             # a hill's measured height within its range +- this (the undulations under it)
+axis_share = 0.12             # natural ground: at most this share of its slopes facing the map's axes ...
+axis_deg = 3.0                # ... within this many degrees
+slope_min = 0.003             # slopes gentler than this are not counted

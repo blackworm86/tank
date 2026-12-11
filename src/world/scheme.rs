@@ -37,6 +37,8 @@ pub struct SchemeCfg {
     pub water: WaterCfg,
     /// R9: the measures' thresholds.
     pub limits: Limits,
+    /// R3-R4: the ground under the scheme (step G2).
+    pub relief: super::ground_plan::ReliefCfg,
 }
 
 /// R1, see `config/biomes/campagna.toml`.

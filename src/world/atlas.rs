@@ -1,12 +1,14 @@
 //! The atlas of the tactical schemes (design/piano-generatore-mappe.md section 6, design/regole-mappe.md R10): one
 //! board per seed with the scheme drawn from above (routes, zones, covers, links, points of interest, the Horde's
 //! posts with what they see, hills, water and crossings), the heat map of the distance to cover, and the card of the
-//! measures, green or red. One HTML page, for the director to judge the schemes without playing every seed.
+//! measures, green or red; beside it the ground under the scheme (step G2: height tint, shading, a contour every
+//! metre, roads, water) and the ground's card. One HTML page, for the director to judge without playing every seed.
 
 use std::fmt::Write as _;
 
 use bevy::math::Vec2;
 
+use super::ground_plan;
 use super::scheme::{Crossing, Grid, PoiKind, Purpose, RouteKind, Scheme, SchemeCfg, WaterKind, ZoneKind, generate, measure};
 
 /// Pixels per metre on a board.
@@ -22,14 +24,17 @@ pub fn write(dir: &std::path::Path, c: &SchemeCfg, seed: u64, count: u32) -> std
             Ok(s) => (s, true),
             Err((s, _)) => (s, false),
         };
+        let ok = ok && ground_plan::generate(&c.relief, &s).is_ok();
         passed += u32::from(ok);
         boards.push_str(&board(c, &s));
     }
     let html = format!(
         "<!doctype html><html lang=it><head><meta charset=utf-8><title>Atlante degli schemi: {name}</title><style>{CSS}</style></head><body>\
          <h1>Atlante degli schemi tattici — {name}</h1>\
-         <p class=sub>Passo G1 (design/regole-mappe.md R1-R2). Semi {a}-{b}: {passed} su {count} passano tutte le misure. \
-         L'ingresso è in basso, l'uscita in alto.</p>{LEGEND}<div class=boards>{boards}</div></body></html>",
+         <p class=sub>Passi G1 e G2 (design/regole-mappe.md R1-R4). Semi {a}-{b}: {passed} su {count} passano tutte le misure, \
+         dello schema e del terreno. L'ingresso è in basso, l'uscita in alto. Accanto a ogni schema il terreno: \
+         tinta per quota (verde in basso, ocra in alto), luce da nord-ovest, una curva ogni metro, strade grigie, \
+         borghi spianati beige, acqua azzurra.</p>{LEGEND}<div class=boards>{boards}</div></body></html>",
         name = c.name,
         a = seed,
         b = seed + u64::from(count) - 1,
@@ -40,12 +45,31 @@ pub fn write(dir: &std::path::Path, c: &SchemeCfg, seed: u64, count: u32) -> std
 
 /// One board: the drawing and the card.
 fn board(c: &SchemeCfg, s: &Scheme) -> String {
-    let card = measure(c, s);
-    let ok = card.iter().all(|k| k.ok);
+    let ground = match ground_plan::generate(&c.relief, s) {
+        Ok(g) => g,
+        Err((g, _)) => g,
+    };
+    let gcard = ground_plan::measure(&c.relief, s, &ground);
+    let mut card = measure(c, s);
+    let ok = card.iter().chain(&gcard).all(|k| k.ok);
     let mut rows = String::new();
-    for k in &card {
+    let split = card.len();
+    card.extend(gcard);
+    for (n, k) in card.iter().enumerate() {
+        if n == 0 {
+            rows.push_str("<tr><th colspan=3>Schema (R1-R2)</th></tr>");
+        } else if n == split {
+            rows.push_str("<tr><th colspan=3>Terreno (R3-R4)</th></tr>");
+        }
         let _ = write!(rows, "<tr class={}><td>{}</td><td>{}</td><td>{}</td></tr>", if k.ok { "ok" } else { "ko" }, esc(k.name), esc(&k.value), esc(&k.limit));
     }
+    let (pw, ph, rgb) = ground_plan::picture(&ground, 2.0);
+    let img = format!(
+        "<img class=relief width='{:.0}' height='{:.0}' alt='terreno' src='data:image/png;base64,{}'>",
+        s.w * PX,
+        s.l * PX,
+        ground_plan::base64(&ground_plan::png(pw, ph, &rgb))
+    );
     format!(
         "<section class=board><h2>Seme {} <span class={}>{}</span></h2><p class=sub>{} × {} m, {} vie, bozza {}</p><div class=row>{}<table>{}</table></div></section>",
         s.seed,
@@ -55,7 +79,7 @@ fn board(c: &SchemeCfg, s: &Scheme) -> String {
         s.l,
         s.routes.len(),
         s.tries,
-        svg(c, s),
+        svg(c, s) + &img,
         rows
     )
 }
@@ -226,7 +250,7 @@ fn esc(s: &str) -> String {
 const CSS: &str = "body{font:14px system-ui,sans-serif;background:#f6f3ea;color:#222;margin:20px}h1{font-size:22px;margin:0 0 4px}\
 h2{font-size:17px;margin:0 0 2px}.sub{color:#666;margin:0 0 10px}.boards{display:flex;flex-direction:column;gap:28px}\
 .board{background:#fff;border:1px solid #ddd;border-radius:8px;padding:14px}.row{display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap}\
-table{border-collapse:collapse;font-size:13px;max-width:560px}td{border-bottom:1px solid #eee;padding:4px 6px;vertical-align:top}\
+img.relief{border:1px solid #ccc}th{text-align:left;padding:8px 6px 2px;font-size:13px}table{border-collapse:collapse;font-size:13px;max-width:560px}td{border-bottom:1px solid #eee;padding:4px 6px;vertical-align:top}\
 tr.ok td:first-child{border-left:4px solid #2e8b57}tr.ko td:first-child{border-left:4px solid #c0392b}tr.ko{background:#fdecea}\
 span.ok{color:#2e8b57}span.ko{color:#c0392b}.t{font-size:10px;fill:#5a4a3a}.r{font-size:13px;font-weight:700;fill:#222;paint-order:stroke;stroke:#fff;stroke-width:3px}\
 .p{font-size:11px;font-weight:600;fill:#222;paint-order:stroke;stroke:#fff;stroke-width:3px}.g{font-size:11px;font-weight:700;fill:#1e8449}\
