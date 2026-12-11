@@ -105,6 +105,12 @@ pub enum Lot {
     Wood,
     Field,
     Meadow,
+    /// A depot of stores behind a wall with two gates (R7, the director's D3).
+    Depot,
+    /// A convoy's wreck in the open, off a road (R7, D3).
+    Wreck,
+    /// A checkpoint across the main road (M2).
+    Checkpoint,
 }
 
 /// A road of the stage: its points every 2 m, its class, whether it crosses the river at a ford.
@@ -136,6 +142,12 @@ pub struct Layout {
     pub camp: Option<Vec2>,
     /// The ford's middle, if the stage has one.
     pub ford_at: Option<Vec2>,
+    /// The depot's tile middle, the wreck's, and the checkpoint's place on the main road with the road's way there.
+    pub depot: Option<Vec2>,
+    /// See `depot`.
+    pub wreck: Option<Vec2>,
+    /// See `depot`; and the class of the road it stands on.
+    pub checkpoint: Option<(Vec2, Vec2, u32)>,
 }
 
 impl Layout {
@@ -409,10 +421,64 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
             lot[i] = Lot::Ruins;
         }
     }
-    // an outpost on the highest terrace if none stands yet, woods on the other tops
+    // the points of interest (R7, the director's D3): a depot beside a road, a wreck in the open off one, apart from
+    // each other and from the camp, never by the start or the exit
+    let beside_road = |i: usize| {
+        let (x, z) = ((i % g) as i32, (i / g) as i32);
+        !road_tile[i]
+            && [(1i32, 0i32), (-1, 0), (0, 1), (0, -1)].iter().any(|(dx, dz)| {
+                let (a, b) = (x + dx, z + dz);
+                a >= 0 && b >= 0 && (a as usize) < g && (b as usize) < g && road_tile[a as usize + g * b as usize]
+            })
+    };
+    let apart = |i: usize, j: usize| ((i % g) as i32 - (j % g) as i32).abs().max((i / g) as i32 - (j / g) as i32).abs() >= 2;
+    let camp_tile = camp.map(|v| (v.x as usize / t).min(g - 1) + g * (v.y as usize / t).min(g - 1));
+    let mut pois: Vec<usize> = camp_tile.into_iter().collect();
+    let mut depot = None;
+    let mut wreck = None;
+    for which in [Lot::Depot, Lot::Wreck] {
+        let cands: Vec<usize> = (0..g * g).filter(|&i| free(&lot, i) && beside_road(i) && i / g >= 2 && i / g + 2 < g && pois.iter().all(|&j| apart(i, j))).collect();
+        if let Some(&i) = cands.get((r() * cands.len() as f64) as usize) {
+            lot[i] = which;
+            pois.push(i);
+            let m = Vec2::new(xc(i % g), zc(i / g));
+            if which == Lot::Depot {
+                depot = Some(m);
+            } else {
+                wreck = Some(m);
+            }
+        }
+    }
+    // the checkpoint: on a straight of the main road, a row off the water, off the start's and the exit's rows, apart
+    // from the camp and the other points
+    // (the secondary road when the main one has no such straight)
+    let mut checkpoint = None;
+    for wi in 0..ways.len().min(2) {
+        let pts = &ways[wi].pts;
+        let ok: Vec<usize> = (2..pts.len().saturating_sub(2))
+            .filter(|&k| {
+                let q = pts[k];
+                let (col, row) = ((q.x as usize / t).min(g - 1), (q.y as usize / t).min(g - 1));
+                let along = (pts[k + 2] - pts[k - 2]).normalize_or_zero();
+                let straight = along.x.abs() < 0.01 || along.y.abs() < 0.01;
+                let mid = if along.x.abs() < 0.01 { (q.y - zc(row)).abs() < 6.0 } else { (q.x - xc(col)).abs() < 6.0 };
+                straight && mid && row >= 1 && row + 2 <= g && col >= 1 && col + 2 <= g && path.iter().all(|pq| pq.1.abs_diff(row) >= 2 || pq.0.abs_diff(col) >= 2) && pois.iter().all(|&j| apart(col + g * row, j))
+            })
+            .collect();
+        if let Some(&k) = ok.get((r() * ok.len() as f64) as usize) {
+            let q = pts[k];
+            let i = (q.x as usize / t).min(g - 1) + g * (q.y as usize / t).min(g - 1);
+            lot[i] = Lot::Checkpoint;
+            checkpoint = Some((q, (pts[k + 2] - pts[k - 2]).normalize_or(Vec2::Y), ways[wi].class));
+            break;
+        }
+    }
+    // an outpost on the highest terrace if none stands yet (two tiles from the depot, the wreck and the checkpoint),
+    // woods on the other tops
+    let block = checkpoint.map(|(q, _, _)| (q.x as usize / t).min(g - 1) + g * (q.y as usize / t).min(g - 1));
     for i in 0..g * g {
         if level[i] == 2 && free(&lot, i) {
-            lot[i] = if camp.is_none() {
+            lot[i] = if camp.is_none() && pois.iter().chain(block.iter()).all(|&j| apart(i, j)) {
                 camp = Some(Vec2::new(xc(i % g), zc(i / g)));
                 Lot::Outpost
             } else {
@@ -439,7 +505,7 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
     }
     let start = Vec2::new(xc(start_col) + 12.0, 16.0);
     let exit = Vec2::new(xc(exit_col) + 12.0, side as f32 - 16.0);
-    Layout { g, t, side, level, lot, road_tile, river, half, bend, ways, start, exit, camp, ford_at }
+    Layout { g, t, side, level, lot, road_tile, river, half, bend, ways, start, exit, camp, ford_at, depot, wreck, checkpoint }
 }
 
 /// The heights the stage's level 0 and its water stand at, metres.
@@ -796,6 +862,165 @@ fn watchtower(p: &mut Plot, x: i32, z: i32, g: i32) {
     }
 }
 
+/// A crate or a drum on the ground at (x, z) metres.
+fn stores(p: &mut Plot, kind: PropKind, x: f64, z: f64) {
+    let g = p.ground(x as i32, z as i32);
+    p.props.push(Prop::new(kind, x, f64::from(g), z));
+}
+
+/// The depot (R7): a yard walled round with a gate toward the road and one opposite (the tank drives through), a
+/// warehouse along one side, a container in a corner, crates and drums by the warehouse's door; its stores are taken
+/// as a wreck's are (a point of [`Plot::wrecks`]), its guards' camp stands in the yard (a site).
+fn depot(p: &mut Plot, tx: i32, tz: i32, t: i32, made: &mut Made) {
+    let (x0, z0, w, d) = (tx + 3, tz + 3, t - 6, t - 6);
+    let g = p.area_g(x0, z0, w, d);
+    p.level_ground(x0, z0, w, d, g, 1);
+    let face = face_road(p, x0, z0, w, d);
+    let ns = face[1].abs() > face[0].abs();
+    let (gx, gz) = ((w / 2 - 3, w / 2 + 2), (d / 2 - 4, d / 2 + 1));
+    let none = (-1, -1);
+    kit::plot_fence(p, x0, z0, w, true, true, if ns { gx } else { none });
+    kit::plot_fence(p, x0, z0 + d - 1, w, true, true, if ns { gx } else { none });
+    kit::plot_fence(p, x0, z0 + 1, d - 2, false, true, if ns { none } else { gz });
+    kit::plot_fence(p, x0 + w - 1, z0 + 1, d - 2, false, true, if ns { none } else { gz });
+    // the warehouse along the side the drive leaves free, its door toward the yard
+    let (hx, hz, hw, hd, door) = if ns { (x0 + 2, z0 + 5, 8, 14, [1.0, 0.0]) } else { (x0 + 5, z0 + 2, 14, 8, [0.0, 1.0]) };
+    if free(p, hx, hz, hw, hd, 0) {
+        let o = House {
+            name: "magazzino",
+            lived: Some(Lived::Raid),
+            wall: fm::CONC,
+            corner: Some(fm::CONC),
+            roof: Roof::Gable,
+            roof_t: Some(fm::METAL),
+            win: false,
+            door_w: 3,
+            door_h: 3.0,
+            face: door,
+            ..Default::default()
+        };
+        house::build(p, hx, hz, hw, hd, g, &o);
+    }
+    // the stores before its door, the container in the far corner
+    let (sx, sz) = if ns { (f64::from(hx + hw) + 1.5, f64::from(hz + 3)) } else { (f64::from(hx + 3), f64::from(hz + hd) + 1.5) };
+    for k in 0..4 {
+        let o = f64::from(k) * 1.5;
+        let (x, z) = if ns { (sx, sz + o) } else { (sx + o, sz) };
+        stores(p, if k % 2 == 0 { PropKind::Crate } else { PropKind::Barrel }, x + 0.5, z + 0.5);
+    }
+    p.wrecks.push([sx as f32, sz as f32]);
+    p.cover.push([sx as i32, sz as i32]);
+    let (cx, cz, ax) = if ns { (x0 + w - 5, z0 + 2, false) } else { (x0 + 2, z0 + d - 5, true) };
+    if free(p, cx, cz, if ax { 6 } else { 3 }, if ax { 3 } else { 6 }, 0) {
+        kit::container(p, cx, cz, g, ax, true);
+    }
+    made.places += 1;
+}
+
+/// The wreck (R7): a convoy caught in the open, a container thrown off its truck, two cars burnt, crates and tyres
+/// strewn round; a sandbag row and a stretch of broken wall the only cover near. Each car is a wreck to strip.
+fn convoy_wreck(p: &mut Plot, tx: i32, tz: i32, t: i32, made: &mut Made) {
+    let (cx, cz) = (tx + t / 2, tz + t / 2);
+    let g = p.ground(cx, cz);
+    if free(p, cx - 3, cz - 2, 7, 4, 0) {
+        kit::container(p, cx - 3, cz - 1, g, true, false);
+    }
+    for (x, z, ax) in [(cx - 9, cz + 3, false), (cx + 5, cz - 6, true)] {
+        if free(p, x - 2, z - 2, 6, 6, 0) {
+            let gz = p.ground(x, z);
+            kit::fine_car(p, x - 1, z - 1, gz, ax, fm::METAL);
+            p.wrecks.push([x as f32, z as f32]);
+            p.cover.push([x, z]);
+        }
+    }
+    for k in 0..6 {
+        let a = f64::from(k) * 1.1 + 0.4;
+        let r = 4.5 + f64::from(k % 3);
+        let (x, z) = (f64::from(cx) + a.cos() * r, f64::from(cz) + a.sin() * r);
+        if p.in_map(x as i32, z as i32) && p.road[p.idx(x as i32, z as i32)] == 0 {
+            stores(p, if k % 2 == 0 { PropKind::Crate } else { PropKind::Tyres }, x, z);
+        }
+    }
+    if free(p, cx - 13, cz - 9, 5, 1, 0) {
+        let gs = p.ground(cx - 13, cz - 9);
+        sandbags(p, cx - 13, cz - 9, 5, true, gs);
+    }
+    if free(p, cx + 9, cz + 6, 1, 6, 0) {
+        let gw = p.ground(cx + 9, cz + 6);
+        kit::perim_wall(p, cx + 9, cz + 6, 6, false, gw, fm::BRICK);
+        p.cover.push([cx + 9, cz + 8]);
+    }
+    made.places += 1;
+}
+
+/// The checkpoint (M2) at `at` on a road of class `class`, the road running along `dir`: a striped pole across it
+/// (the road stays open), a sandbag nest on each verge, a container behind each, hedgehogs funnelling in to the pole,
+/// a guard hut and a watchtower off the verges.
+fn checkpoint(p: &mut Plot, at: Vec2, dir: Vec2, class: u32, made: &mut Made) {
+    let half = if class == roads::MAIN { p.cfg.road_w_main } else { p.cfg.road_w_road } as f32 / 2.0;
+    let perp = dir.perp();
+    let (ax, az) = (at.x.floor() as i32, at.y.floor() as i32);
+    let along_x = dir.x.abs() > dir.y.abs();
+    let top = p.col_top(ax, az);
+    let mut bar = Prop::new(PropKind::Barrier, f64::from(ax) + 0.5, f64::from(top), f64::from(az) + 0.5);
+    bar.yaw = f64::from(-perp.y).atan2(f64::from(perp.x));
+    bar.anchor = [ax, -1, az];
+    p.props.push(bar);
+    let cell = |v: Vec2| (v.x.floor() as i32, v.y.floor() as i32);
+    for side in [1.0f32, -1.0] {
+        // the nest: a row along the verge and a short return, facing up the road
+        let (x, z) = cell(at + perp * side * (half + 1.5) - dir * 4.0);
+        let (rx, rz) = cell(at + perp * side * (half + 2.5) - dir * 4.0);
+        let (w, d) = if along_x { (4, 1) } else { (1, 4) };
+        let (rw, rd) = if along_x { (1, 2) } else { (2, 1) };
+        if free(p, x, z, w, d, 1) && free(p, rx, rz, rw, rd, 1) {
+            let g = p.ground(x, z);
+            sandbags(p, x, z, 4, along_x, g);
+            sandbags(p, rx, rz, 2, !along_x, g);
+        }
+        // the container behind it
+        let (x, z) = cell(at + perp * side * (half + 4.5) + dir * 3.0);
+        let (w, d) = if along_x { (6, 3) } else { (3, 6) };
+        if free(p, x, z, w, d, 1) {
+            let gc = p.ground(x, z);
+            kit::container(p, x, z, gc, along_x, false);
+        }
+        // hedgehogs on the verge, before and after
+        for k in [-12.0f32, -8.0, 8.0] {
+            let (x, z) = cell(at + perp * side * (half + 1.0) + dir * k);
+            if free(p, x - 1, z - 1, 3, 3, 0) {
+                let gh = p.ground(x, z);
+                kit::hedgehog(p, x, z, gh);
+            }
+        }
+    }
+    // the guard hut on one side, the watchtower on the other: the first spots free of the road, the hedges and
+    // what stands, across the road and along it
+    let mut hut_side = 0.0f32;
+    for (side, k) in [(1.0f32, 2.0f32), (-1.0, 2.0), (1.0, -6.0), (-1.0, -6.0), (1.0, 10.0), (-1.0, 10.0)] {
+        let (hx, hz) = cell(at + perp * side * (half + 7.0) + dir * k);
+        if free(p, hx - 2, hz - 2, 4, 4, 2) {
+            let g = p.area_g(hx - 2, hz - 2, 4, 4);
+            p.level_ground(hx - 2, hz - 2, 4, 4, g, 0);
+            let face = -perp * side;
+            let o = House { name: "posto di blocco", wall: fm::CONC, roof: Roof::Flat, roof_t: Some(fm::CONC), face: [f64::from(face.x), f64::from(face.y)], ..Default::default() };
+            house::build(p, hx - 2, hz - 2, 4, 4, g, &o);
+            hut_side = side;
+            break;
+        }
+    }
+    let other = if hut_side == 0.0 { 1.0 } else { -hut_side };
+    for k in [-2.0f32, 6.0, -10.0] {
+        let (wx, wz) = cell(at + perp * other * (half + 7.0) + dir * k);
+        if free(p, wx - 2, wz - 2, 4, 4, 2) {
+            let gw = p.ground(wx, wz);
+            watchtower(p, wx - 2, wz - 2, gw);
+            break;
+        }
+    }
+    made.places += 1;
+}
+
 /// Tries `n` times to place a `w` × `d` footprint at random in a tile, off the roads; its corner and ground.
 #[allow(clippy::too_many_arguments)]
 fn spot(p: &mut Plot, lay: &Layout, col: usize, row: usize, w: i32, d: i32, clear: i32, n: u32) -> Option<(i32, i32, i32)> {
@@ -881,6 +1106,13 @@ fn fill_lots(p: &mut Plot, lay: &Layout, c: &ModCfg, seed: u64, wood: &mut [u8],
                     }
                     if free(p, cx + 3, cz + 9, 4, 4, 0) {
                         watchtower(p, cx + 3, cz + 9, g);
+                    }
+                }
+                Lot::Depot => depot(p, tx, tz, t, made),
+                Lot::Wreck => convoy_wreck(p, tx, tz, t, made),
+                Lot::Checkpoint => {
+                    if let Some((at, dir, class)) = lay.checkpoint {
+                        checkpoint(p, at, dir, class, made);
                     }
                 }
                 Lot::Trench => {
@@ -969,10 +1201,12 @@ fn fill_lots(p: &mut Plot, lay: &Layout, c: &ModCfg, seed: u64, wood: &mut [u8],
         }
     }
     // along the roads: a wreck on the verge, a pair of hedgehogs, a sandbag nest, never on the roadway; the sides
-    // taken in turn, and when the spot is not free the other side, then a few metres on (R6: cover every 40 m at most)
+    // taken in turn, and when the spot is not free the other side, then a few metres on (R6: cover every 40 m at most);
+    // the ford's track too, short of the river's tiles (its way on foot once ran 102 m bare, seed 4)
     let clear = c.road_clear_m;
+    let tile_of = |x: i32, z: i32| (x.max(0) as usize / lay.t).min(lay.g - 1) + lay.g * (z.max(0) as usize / lay.t).min(lay.g - 1);
     for (wi, w) in lay.ways.iter().enumerate() {
-        if w.class == roads::TRACK || w.pts.len() < 3 {
+        if w.pts.len() < 3 {
             continue;
         }
         let mut s = c.roadside_every_m[0] * 0.5;
@@ -987,6 +1221,9 @@ fn fill_lots(p: &mut Plot, lay: &Layout, c: &ModCfg, seed: u64, wood: &mut [u8],
                 let off = a + dir.perp() * side * (5.5 + clear as f32);
                 let (x, z) = (off.x as i32, off.y as i32);
                 let ax = dir.x.abs() > dir.y.abs();
+                if lay.lot[tile_of(x, z)] == Lot::River {
+                    continue 'tries;
+                }
                 match k % 3 {
                     0 if free(p, x - 2, z - 2, 5, 5, 0) => {
                         let g = p.ground(x, z);
@@ -1034,7 +1271,7 @@ pub fn gate_marks(c: &ModCfg, seed: u32, land: &MapLand) -> (Vec<[f32; 5]>, Vec<
     let mut goals = Vec::new();
     for row in 0..lay.g {
         for col in 0..lay.g {
-            if matches!(lay.lot[lay.tile(col, row)], Lot::Outpost | Lot::Trench | Lot::Ruins | Lot::Farm) {
+            if matches!(lay.lot[lay.tile(col, row)], Lot::Outpost | Lot::Trench | Lot::Ruins | Lot::Farm | Lot::Depot | Lot::Wreck | Lot::Checkpoint) {
                 let m = lay.mid(col, row);
                 goals.push([m.x, m.y]);
             }
@@ -1139,11 +1376,39 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
         if let Some(cp) = lay.camp {
             sites.push(site(&p, SiteKind::Camp, cp));
         }
+        // the depot's guards: a camp site in its yard (the sector mans the camps it wants, nearest the start first)
+        if let Some(d) = lay.depot {
+            sites.push(site(&p, SiteKind::Camp, d + Vec2::new(4.0, 4.0)));
+        }
         p.sites = sites;
         super::sites::build_all(&mut p, false);
         let mut made = Made::default();
         let mut wood = vec![0u8; n * n];
         fill_lots(&mut p, &lay, c, u64::from(seed), &mut wood, &mut made);
+        // willows on the banks: a clump every 18-26 m, the sides in turn, past the water's edge (R6: the way on foot
+        // along and over the river once ran 81 m bare, seed 4)
+        let mut s = 0.0f32;
+        let mut next = 9.0f32;
+        let mut side = 1.0f32;
+        for j in 1..lay.river.len().saturating_sub(1) {
+            s += lay.river[j].distance(lay.river[j - 1]);
+            if s < next {
+                continue;
+            }
+            let dir = (lay.river[j + 1] - lay.river[j - 1]).normalize_or_zero();
+            let at = lay.river[j] + dir.perp() * side * (lay.half[j] + 4.0);
+            let (cx, cz) = (at.x as i32, at.y as i32);
+            for dz in -3..=3i32 {
+                for dx in -3..=3i32 {
+                    let (x, z) = (cx + dx, cz + dz);
+                    if dx * dx + dz * dz <= 9 && p.in_map(x, z) && wood[x as usize + n * z as usize] == 0 {
+                        wood[x as usize + n * z as usize] = 2;
+                    }
+                }
+            }
+            side = -side;
+            next = s + 18.0 + 8.0 * hash2(j as i32, seed as i32, 91) as f32;
+        }
         // the trees: off the roads by `road_clear_m`, the buildings, the water and the sites' pads
         let mut keep = vec![0u8; n * n];
         let clear = c.road_clear_m;
@@ -1326,6 +1591,42 @@ mod tests {
             // Assert
             assert_eq!(g.on_road, 0, "seme {seed}: cose sulla carreggiata");
             assert!(g.open_run_m <= c.open_max_m, "seme {seed}: {:.0} m allo scoperto a {:?}", g.open_run_m, g.open_run_at);
+        }
+    }
+
+    /// Step M2, group 1 (rules R7): every stage (seeds 1-12) holds a depot, a wreck and a checkpoint, each two tiles or
+    /// more from the camp and from each other, and the depot and the wreck leave loot within half a tile of their place.
+    #[test]
+    fn every_stage_holds_a_depot_a_wreck_and_a_checkpoint_apart() {
+        // Arrange
+        let (c, gc) = (cfg(), game());
+        let tile = c.tile_m as f32;
+        for seed in 1..=12u32 {
+            // Act
+            let lay = plan(&c, u64::from(seed));
+            let (map_, land) = build(&gc, &c, seed, &mut |_| {}).expect("the stage builds");
+            // Assert
+            let depot = lay.depot.expect("a depot");
+            let wreck = lay.wreck.expect("a wreck");
+            let (block, _, _) = lay.checkpoint.expect("a checkpoint");
+            let apart = |a: Vec2, b: Vec2| (a - b).abs().max_element() >= 2.0 * tile - 0.5;
+            let mut places = vec![depot, wreck, block];
+            places.extend(lay.camp);
+            for (i, a) in places.iter().enumerate() {
+                for b in &places[i + 1..] {
+                    assert!(apart(*a, *b), "seme {seed}: {a:?} e {b:?} a meno di due lotti");
+                }
+            }
+            let map = &map_;
+            for (name, at) in [("magazzino", depot), ("posto di blocco", block)] {
+                let per = (1.0 / map.voxel_m).round() as i32;
+                let near = map.zones.iter().any(|z| z.name == name && Vec2::new(((z.lo[0] + z.hi[0]) / (2 * per)) as f32, ((z.lo[2] + z.hi[2]) / (2 * per)) as f32).distance(at) <= tile);
+                assert!(near, "seme {seed}: nessun «{name}» vicino a {at:?}");
+            }
+            for at in [depot, wreck] {
+                let near = land.wrecks.iter().any(|w| Vec2::new(w[0], w[1]).distance(at) <= tile * 0.5);
+                assert!(near, "seme {seed}: nessun bottino a {at:?}");
+            }
         }
     }
 
