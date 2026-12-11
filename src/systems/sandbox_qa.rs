@@ -12,7 +12,8 @@
 //! - `attivi`: the enemies let act; the tank first waits, then fights by itself, then drives into them, the field
 //!   logged every 5 s;
 //! - `demolizione`: the 105's FRAG on each building till nothing stands over its ground floor, the tank moving
-//!   round it; best with a pack holding the 12-storey buildings (`--gis`).
+//!   round it: the houses of the sandbox's procedural map nearest its start, one of each typology (masonry or frame,
+//!   by storeys), the tallest first.
 //!
 //! In every script, once a second it looks for what is visibly wrong: a man or a vehicle inside a wall, hanging in
 //! the air or sunk in the ground, the dead too.
@@ -37,7 +38,7 @@ use crate::{
     config::GameConfig,
     horde::Fleet,
     presentation::camera::RtsCamera,
-    world::{VoxelMap, gis::GisMap},
+    world::VoxelMap,
 };
 
 /// What the script aims at; resolved when its step begins.
@@ -118,6 +119,8 @@ pub(super) struct Qa {
     /// The coax's man: squad, man; the raiders alive when it began.
     target: Option<(usize, usize)>,
     men0: usize,
+    /// The houses the scripts use ([`houses`]).
+    blds: Vec<Bld>,
     /// The ground and the voxels over 3 m of each building when its demolition began.
     bases: HashMap<usize, (f32, usize, usize)>,
     /// The anomalies seen in the last scan (seen twice in a row: told), and those told.
@@ -137,11 +140,12 @@ pub(super) struct Qa {
     key_up: Option<KeyCode>,
 }
 
-fn script(scenario: &str, n_bld: usize) -> Vec<Step> {
+fn script(scenario: &str, levels: &[i32]) -> Vec<Step> {
+    let n_bld = levels.len();
     match scenario {
         "passivi" => passive(),
         "attivi" => active(),
-        "demolizione" => demolition(n_bld),
+        "demolizione" => demolition(levels),
         "edifici" => buildings(n_bld),
         _ => first(n_bld),
     }
@@ -292,14 +296,19 @@ fn active() -> Vec<Step> {
 }
 
 /// Every kind of wall brought down (see the module's doc): the pack's index, the shots at most.
-fn demolition(n_bld: usize) -> Vec<Step> {
+fn demolition(levels: &[i32]) -> Vec<Step> {
     use Step::*;
     let mut s = vec![Wait(7.0), Key(KeyCode::F8), Wait(3.0), View(90.0), Note("demolizione; carro da battaglia, 105 mm, FRAG".into())];
-    // the tallest first (their fall reaches the others), then brick, plaster, concrete, metal
-    for (b, max) in [(10, 8), (6, 40), (3, 40), (5, 30), (4, 25), (0, 25), (1, 30), (2, 25), (7, 25)] {
-        if b < n_bld {
-            s.push(Demolish(b, "frag", 0, max));
-        }
+    // the houses in their order (the tallest first: their fall reaches the others), as many rounds at most as A.5
+    // asks for their kind and more
+    for (b, &lv) in levels.iter().enumerate() {
+        let max = match lv {
+            ..=1 => 8,
+            2 => 25,
+            3..=4 => 35,
+            _ => 40,
+        };
+        s.push(Demolish(b, "frag", 0, max));
     }
     s.push(Scan);
     s.push(Wait(2.0));
@@ -388,9 +397,32 @@ fn elems(d: &Destruction, b: [f32; 4], vm: f32) -> String {
     format!("{} {} | oltre: {}", if plan.frame { "telaio" } else { "muratura" }, parts.join(" | "), over.join(" "))
 }
 
-/// The bounding box of building `i` of the pack: west, north, east, south (x, z), and its kind and storeys.
-fn bld(gis: &GisMap, i: usize) -> Option<([f32; 4], String, i32)> {
-    gis.0.vectors.buildings.get(i).map(|b| (b.bbox.map(|v| v as f32), b.kind.clone(), b.levels.unwrap_or(0)))
+/// A house the scripts use: its footprint's box, metres (west, north, east, south: x, z), its name and typology, its
+/// storeys.
+type Bld = ([f32; 4], String, i32);
+
+/// The houses of the map the scripts use: of those with a bill of elements, the nearest to `start` of each typology
+/// (masonry or frame, and their storeys), at most eight, the tallest first (their fall reaches the others).
+fn houses(map: &VoxelMap, start: Vec2) -> Vec<Bld> {
+    let vm = map.voxel_m;
+    let mut all: Vec<(f32, bool, Bld)> = map
+        .zones
+        .iter()
+        .filter_map(|z| {
+            let pl = z.plan.as_deref()?;
+            let x0 = (pl.org[0] + pl.off) as f32 * vm;
+            let z0 = (pl.org[2] + pl.off) as f32 * vm;
+            let b = [x0, z0, x0 + (pl.w * pl.f) as f32 * vm, z0 + (pl.d * pl.f) as f32 * vm];
+            let c = Vec2::new((b[0] + b[2]) * 0.5, (b[1] + b[3]) * 0.5);
+            let typ = if pl.frame { "telaio" } else { "muratura" };
+            Some((c.distance(start), pl.frame, (b, format!("{} ({typ})", z.name), pl.fl)))
+        })
+        .collect();
+    all.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut seen = HashSet::new();
+    let mut out: Vec<Bld> = all.into_iter().filter(|(_, frame, b)| seen.insert((*frame, b.2))).map(|(_, _, b)| b).take(8).collect();
+    out.sort_by_key(|b| -b.2);
+    out
 }
 
 /// A voxel that is not air nor water at `p`, metres.
@@ -561,9 +593,8 @@ pub(super) fn run(
     mut commands: Commands,
     real: Res<Time<Real>>,
     cfg: Res<GameConfig>,
-    (map, gis, inf, fleet, battle, destr, start): (
+    (map, inf, fleet, battle, destr, start): (
         Option<Res<VoxelMap>>,
-        Option<Res<GisMap>>,
         Option<Res<Infantry>>,
         Option<Res<Fleet>>,
         Option<Res<Battle>>,
@@ -589,11 +620,17 @@ pub(super) fn run(
     if !qa.started {
         qa.started = true;
         let scenario = std::env::var("RUSTLINE_SANDBOX_QA_SCENARIO").unwrap_or_default();
-        qa.steps = script(&scenario, gis.as_ref().map_or(0, |g| g.0.vectors.buildings.len()));
+        qa.blds = houses(&map, start.0);
+        for (i, b) in qa.blds.iter().enumerate() {
+            println!("rustline qa: edificio {i}: «{}», {} piani, {:.0}x{:.0} m", b.1, b.2, b.0[2] - b.0[0], b.0[3] - b.0[1]);
+        }
+        let levels: Vec<i32> = qa.blds.iter().map(|b| b.2).collect();
+        qa.steps = script(&scenario, &levels);
         qa.hp_log = battle.tank_hp;
         let _ = std::fs::create_dir_all(&dir);
         println!("rustline qa: copione «{}»", if scenario.is_empty() { "primo giro" } else { &scenario });
     }
+    let blds = qa.blds.clone();
     let dt = real.delta_secs();
     let first = qa.t == 0.0;
     qa.t += dt;
@@ -662,7 +699,7 @@ pub(super) fn run(
                 ground(p + Vec2::new(-d.y, d.x) * m)
             }),
             At::Veh(k) => veh(&fleet, k).map(|(p, y, _)| Vec3::new(p.x, y, p.y)),
-            At::Bld(i, dx, behind) => gis.as_ref().and_then(|g| bld(g, i)).map(|(b, _, _)| {
+            At::Bld(i, dx, behind) => blds.get(i).cloned().map(|(b, _, _)| {
                 let cx = (b[0] + b[2]) * 0.5 + dx;
                 Vec3::new(cx, map.height_at(cx, b[1] - 1.0) + 2.0, b[1] + behind)
             }),
@@ -710,14 +747,14 @@ pub(super) fn run(
             advance = true;
         }
         Step::FaceBld(i, back) => {
-            if let Some((b, kind, _)) = gis.as_ref().and_then(|g| bld(g, i)) {
+            if let Some((b, kind, _)) = blds.get(i).cloned() {
                 put(&cfg, &map, &mut tank, &mut prev, Vec2::new((b[0] + b[2]) * 0.5, b[1] - back), 0.0);
                 println!("rustline qa: edificio {i} «{kind}» {:.0}x{:.0} m, il carro a {back:.0} m dalla facciata", b[2] - b[0], b[3] - b[1]);
             }
             advance = true;
         }
         Step::FaceSide(i, side, back) => {
-            if let Some((b, _, _)) = gis.as_ref().and_then(|g| bld(g, i)) {
+            if let Some((b, _, _)) = blds.get(i).cloned() {
                 let (cx, cz) = ((b[0] + b[2]) * 0.5, (b[1] + b[3]) * 0.5);
                 let (p, h, name) = match side {
                     0 => (Vec2::new(cx, b[1] - back), 0.0, "nord"),
@@ -890,7 +927,7 @@ pub(super) fn run(
             }
         }
         Step::Demolish(i, colpo, done, max) => {
-            if let Some((b, kind, levels)) = gis.as_ref().and_then(|g| bld(g, i)) {
+            if let Some((b, kind, levels)) = blds.get(i).cloned() {
                 let base = match qa.bases.get(&i) {
                     Some(&(b0, _, _)) => b0,
                     None => {
@@ -898,10 +935,9 @@ pub(super) fn run(
                         let (n05, n3, _, _) = standing(&map, b, b0);
                         qa.bases.insert(i, (b0, n3, n05));
                         println!(
-                            "rustline qa: --- demolizione edificio {i} «{kind}», {levels} piani, {:.0}x{:.0} m, muro {:?}",
+                            "rustline qa: --- demolizione edificio {i} «{kind}», {levels} piani, {:.0}x{:.0} m",
                             b[2] - b[0],
-                            b[3] - b[1],
-                            crate::world::gis::wall_of(&kind)
+                            b[3] - b[1]
                         );
                         b0
                     }
@@ -948,7 +984,7 @@ pub(super) fn run(
                         })
                     });
                     if done % 6 == 0 {
-                        add.push(Step::FaceSide(i, if frame { ((done / 12) % 4) as u8 } else { 0 }, 30.0));
+                        add.push(Step::FaceSide(i, if frame { ((done / 12) % 4) as u8 } else { 0 }, 14.0));
                         add.push(Step::Wait(1.0));
                         add.push(Step::Look(i, 60.0));
                         add.push(Step::Wait(0.6));
@@ -992,7 +1028,7 @@ pub(super) fn run(
             advance = true;
         }
         Step::Look(i, dist) => {
-            if let Some((b, _, _)) = gis.as_ref().and_then(|g| bld(g, i)) {
+            if let Some((b, _, _)) = blds.get(i).cloned() {
                 let c = Vec2::new((b[0] + b[2]) * 0.5, (b[1] + b[3]) * 0.5);
                 vt.pause();
                 look(&mut cams, c - tank.pos);
