@@ -1,0 +1,1280 @@
+//! Maps of modules (step M0 of reports/Mappe tattiche modulari procedurali.md): a stage is a square of tiles, each
+//! tile one lot, and the stage is laid in the order the research gives, each layer bound by the one before:
+//!
+//! 1. the river, tile by tile from one side to the other (at most one bend in a row), its line straying inside the
+//!    tiles and smoothed, its width varying;
+//! 2. the roads on the tiles' grid, at 0, 45 or 90 degrees: the main road from the start's side to the exit's,
+//!    crossing the river once on a straight reach (a bridge on its own axis); a secondary road along the river two
+//!    tiles off it, edge to edge; a track from it across the river at a ford, on another straight reach;
+//! 3. the terraces: each tile a level (hills of one or two terraces off the river and the roads), the steps' edges
+//!    wandering off the grid; a flight of steps up each terrace now and then; the roads cut and filled to their grade;
+//! 4. the lots: ruins round the crossroads, an outpost (the raiders' camp) over the bridge on the far bank, a trench
+//!    over the ford, the rest woods, fields, meadows and farms by weight;
+//! 5. what stands on them, off the roads: no tree, cover or wreck nearer the roadway than `road_clear_m`.
+//!
+//! The values are in config/modules.toml. What is checked (the hard gates of the report): the river deeper than any
+//! hull wades except at its ford, no tree or building on a road, the main road crossing the river once.
+
+use std::time::Instant;
+
+use bevy::math::Vec2;
+use serde::Deserialize;
+
+use super::{
+    MapLand, VoxelMap,
+    brickmap::VoxelWorld,
+    bridges, columns,
+    damage::DamageProps,
+    fine::{self, fm},
+    geography::MapPick,
+    gis::tree_cells,
+    house::{self, House, Lived, Roof},
+    kit::{self, Made},
+    layout::{self, Plan},
+    materials::{GroundIds, MaterialTable},
+    noise::{LandRng, fbm, hash2},
+    plot::{Plot, Prop, PropKind, Site, SiteKind},
+    relief::{self, Relief},
+    roads::{self, Line, Roads, Span},
+};
+use crate::config::GameConfig;
+
+/// The weights of the lots the rules leave free.
+#[derive(Clone, Debug, Deserialize)]
+pub struct LotWeights {
+    pub ruins: f64,
+    pub farm: f64,
+    pub wood: f64,
+    pub field: f64,
+    pub meadow: f64,
+}
+
+/// config/modules.toml: the values of the maps of modules.
+#[derive(Clone, Debug, Deserialize)]
+pub struct ModCfg {
+    pub name: String,
+    pub tile_m: usize,
+    pub tiles: usize,
+    pub level_m: f32,
+    pub hills: [u32; 2],
+    pub hill_r: [f32; 2],
+    pub warp_m: f32,
+    pub warp_scale_m: f32,
+    pub stairs_every_m: f32,
+    pub river_p: f64,
+    pub bend_p: f64,
+    pub sway_m: f32,
+    pub river_w_m: [f32; 2],
+    pub river_depth_m: f32,
+    pub lip_m: f32,
+    pub bank_m: f32,
+    pub bank_steps: u32,
+    pub beach_m: f32,
+    pub ford_depth_m: f32,
+    pub ford_half_m: f32,
+    pub wear: f64,
+    pub water_col: u32,
+    pub grass_col: u32,
+    pub grass_thin_col: u32,
+    pub soil_col: u32,
+    pub wood_density: f64,
+    pub hedge_density: f64,
+    pub road_clear_m: i32,
+    pub roadside_every_m: [f32; 2],
+    pub lots: LotWeights,
+}
+
+/// What a tile holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lot {
+    Open,
+    River,
+    Start,
+    Exit,
+    Ruins,
+    Farm,
+    Outpost,
+    Trench,
+    Wood,
+    Field,
+    Meadow,
+}
+
+/// A road of the stage: its points every 2 m, its class, whether it crosses the river at a ford.
+#[derive(Clone, Debug)]
+pub struct Way {
+    pub pts: Vec<Vec2>,
+    pub class: u32,
+    pub ford: bool,
+}
+
+/// A stage's plan on its tiles, before anything is built.
+#[derive(Clone, Debug)]
+pub struct Layout {
+    /// Tiles a side, a tile's side in metres, the stage's side in metres.
+    pub g: usize,
+    pub t: usize,
+    pub side: usize,
+    /// Each tile's terrace level and lot, row by row (index `col + g * row`; row 0 the start's side).
+    pub level: Vec<i32>,
+    pub lot: Vec<Lot>,
+    pub road_tile: Vec<bool>,
+    /// The river's line every metre, its half width and its bend (signed curvature) at each point; empty: no river.
+    pub river: Vec<Vec2>,
+    pub half: Vec<f32>,
+    pub bend: Vec<f32>,
+    pub ways: Vec<Way>,
+    pub start: Vec2,
+    pub exit: Vec2,
+    pub camp: Option<Vec2>,
+    /// The ford's middle, if the stage has one.
+    pub ford_at: Option<Vec2>,
+}
+
+impl Layout {
+    fn tile(&self, col: usize, row: usize) -> usize {
+        col + self.g * row
+    }
+    /// A tile's middle, metres.
+    pub fn mid(&self, col: usize, row: usize) -> Vec2 {
+        Vec2::new((col * self.t) as f32 + self.t as f32 / 2.0, (row * self.t) as f32 + self.t as f32 / 2.0)
+    }
+}
+
+/// Points every `step` metres along a polyline through `corners`.
+fn resample(corners: &[Vec2], step: f32) -> Vec<Vec2> {
+    let mut out = vec![corners[0]];
+    let mut carry = 0.0;
+    for w in corners.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        let len = a.distance(b);
+        let mut s = step - carry;
+        while s <= len {
+            out.push(a + (b - a) * (s / len));
+            s += step;
+        }
+        carry = len - (s - step);
+    }
+    if out.last().is_some_and(|l| l.distance(*corners.last().expect("corners")) > 0.2) {
+        out.push(*corners.last().expect("corners"));
+    }
+    out
+}
+
+/// Chaikin's corner cutting, `k` times, the ends kept.
+fn chaikin(pts: &[Vec2], k: u32) -> Vec<Vec2> {
+    let mut p = pts.to_vec();
+    for _ in 0..k {
+        let mut q = vec![p[0]];
+        for w in p.windows(2) {
+            q.push(w[0] * 0.75 + w[1] * 0.25);
+            q.push(w[0] * 0.25 + w[1] * 0.75);
+        }
+        q.push(*p.last().expect("points"));
+        p = q;
+    }
+    p
+}
+
+/// The stage of `seed`: its river, its roads, its terraces and its lots on the tiles.
+pub fn plan(c: &ModCfg, seed: u64) -> Layout {
+    let g = c.tiles.max(5);
+    let t = c.tile_m;
+    let side = g * t;
+    let mut rng = LandRng::new((seed as u32) ^ 0x6d0d_1e55);
+    let mut r = move || rng.next_f64();
+    let zc = |row: usize| (row * t) as f32 + t as f32 / 2.0;
+    let xc = zc;
+    // 1. the river: west to east, one tile a column, a bend now and then (never two in a row)
+    let mut path: Vec<(usize, usize)> = Vec::new();
+    if r() < c.river_p {
+        let mut row = g / 2 - 1 + (r() * 3.0) as usize;
+        let mut bent = false;
+        for col in 0..g {
+            path.push((col, row));
+            if col >= 1 && col + 2 < g && !bent && r() < c.bend_p {
+                let nr = if r() < 0.5 { row + 1 } else { row - 1 };
+                if nr >= 2 && nr + 3 <= g {
+                    row = nr;
+                    path.push((col, row));
+                    bent = true;
+                    continue;
+                }
+            }
+            bent = false;
+        }
+    }
+    let straight = |k: usize| {
+        let (c0, r0) = path[k];
+        (k == 0 || path[k - 1] == (c0.wrapping_sub(1), r0)) && (k + 1 == path.len() || path[k + 1] == (c0 + 1, r0))
+    };
+    // the columns the river crosses on one straight tile: where a road may bridge or ford it
+    let reaches: Vec<(usize, usize)> = (0..path.len()).filter(|&k| straight(k) && path.iter().filter(|q| q.0 == path[k].0).count() == 1).map(|k| path[k]).collect();
+    let (rmin, rmax) = (path.iter().map(|q| q.1).min().unwrap_or(g / 2), path.iter().map(|q| q.1).max().unwrap_or(g / 2));
+    // 2. the roads: the main road's column on a straight reach near the middle
+    let mut cands: Vec<(usize, usize)> = reaches.iter().copied().filter(|q| q.0 >= 2 && q.0 + 3 <= g).collect();
+    cands.sort_by_key(|q| (q.0 as i32 - g as i32 / 2).abs());
+    let main_reach = cands.first().copied();
+    let cm = main_reach.map_or(g / 2, |q| q.0);
+    let fords: Vec<(usize, usize)> = reaches.iter().copied().filter(|q| q.0.abs_diff(cm) >= 2 && q.0 >= 1 && q.0 + 2 <= g).collect();
+    let ford_reach = if fords.is_empty() { None } else { Some(fords[(r() * fords.len() as f64) as usize % fords.len()]) };
+    // the secondary road two tiles off the river, on the side with room (the start's side first)
+    let rs = if path.is_empty() {
+        g / 2 - 1
+    } else if rmin >= 3 && (rmax + 2 > g - 2 || r() < 0.6) {
+        rmin - 2
+    } else {
+        rmax + 2
+    };
+    let south = rs < rmin;
+    let mut ways = Vec::new();
+    // the main road, a 45-degree jog in the half the secondary road leaves free
+    let mut main_c = vec![Vec2::new(xc(cm), 0.0), Vec2::new(xc(cm), side as f32)];
+    let mut start_col = cm;
+    let mut exit_col = cm;
+    if !path.is_empty() && r() < 0.6 {
+        let d: i32 = if r() < 0.5 { 1 } else { -1 };
+        let cj = (cm as i32 + d) as usize;
+        let ok_col = cj >= 1 && cj + 2 <= g && ford_reach.is_none_or(|f| f.0 != cj);
+        if ok_col && south && rmax + 4 <= g - 1 {
+            // north half: from the bridge's column up to a jog, then on in the next column
+            let jr = rmax + 2;
+            main_c = vec![Vec2::new(xc(cm), 0.0), Vec2::new(xc(cm), zc(jr)), Vec2::new(xc(cj), zc(jr + 1)), Vec2::new(xc(cj), side as f32)];
+            exit_col = cj;
+        } else if ok_col && !south && rmin >= 4 {
+            let jr = rmin - 3;
+            main_c = vec![Vec2::new(xc(cj), 0.0), Vec2::new(xc(cj), zc(jr)), Vec2::new(xc(cm), zc(jr + 1)), Vec2::new(xc(cm), side as f32)];
+            start_col = cj;
+        }
+    }
+    ways.push(Way { pts: resample(&main_c, 2.0), class: roads::MAIN, ford: false });
+    ways.push(Way { pts: resample(&[Vec2::new(0.0, zc(rs)), Vec2::new(side as f32, zc(rs))], 2.0), class: roads::ROAD, ford: false });
+    let mut ford_at = None;
+    if let Some((cf, rf)) = ford_reach {
+        let end = if south { side as f32 } else { 0.0 };
+        ways.push(Way { pts: resample(&[Vec2::new(xc(cf), zc(rs)), Vec2::new(xc(cf), end)], 2.0), class: roads::TRACK, ford: true });
+        ford_at = Some(Vec2::new(xc(cf), zc(rf)));
+    }
+    let mut road_tile = vec![false; g * g];
+    for w in &ways {
+        for p in &w.pts {
+            let (col, row) = ((p.x / t as f32) as usize, (p.y / t as f32) as usize);
+            road_tile[col.min(g - 1) + g * row.min(g - 1)] = true;
+        }
+    }
+    // the river's line: tile middles strayed (not on the reaches the roads cross), the edges between tiles, smoothed
+    let mut river = Vec::new();
+    let (mut half, mut bend) = (Vec::new(), Vec::new());
+    if !path.is_empty() {
+        let crossed = |q: (usize, usize)| main_reach == Some(q) || ford_reach == Some(q);
+        // a bend's two tiles give no middle of their own: the line cuts across them at 45 degrees, from edge to edge
+        let in_bend = |k: usize| (k + 1 < path.len() && path[k + 1].0 == path[k].0) || (k > 0 && path[k - 1].0 == path[k].0);
+        let mut corners = vec![Vec2::new(0.0, zc(path[0].1))];
+        for (k, &q) in path.iter().enumerate() {
+            let m = Vec2::new(xc(q.0), zc(q.1));
+            let mut stray = || if crossed(q) { Vec2::ZERO } else { Vec2::new((r() as f32 - 0.5) * 2.0 * c.sway_m, (r() as f32 - 0.5) * 2.0 * c.sway_m) };
+            if !in_bend(k) {
+                corners.push(m + stray());
+            }
+            if k + 1 < path.len() {
+                let nx = path[k + 1];
+                let edge = (m + Vec2::new(xc(nx.0), zc(nx.1))) / 2.0;
+                let quiet = crossed(q) || crossed(nx);
+                corners.push(edge + if quiet { Vec2::ZERO } else { stray() * 0.5 });
+            }
+        }
+        corners.push(Vec2::new(side as f32, zc(path.last().expect("a river").1)));
+        river = resample(&chaikin(&corners, 4), 1.0);
+        let ns = (seed as i32) ^ 0x51;
+        let (w0, w1) = (c.river_w_m[0], c.river_w_m[1]);
+        for (k, p) in river.iter().enumerate() {
+            let v = fbm(f64::from(p.x) / 34.0, f64::from(p.y) / 34.0, ns, 2) as f32;
+            half.push((w0 + (w1 - w0) * v.clamp(0.0, 1.0)) / 2.0);
+            let a = river[k.saturating_sub(3)];
+            let b = river[(k + 3).min(river.len() - 1)];
+            let d0 = (*p - a).normalize_or_zero();
+            let d1 = (b - *p).normalize_or_zero();
+            bend.push(d0.perp_dot(d1));
+        }
+    }
+    // 3. the terraces: level 0 along the river and its neighbours, hills elsewhere, never two levels at once
+    let mut level = vec![0i32; g * g];
+    let mut flat = vec![false; g * g];
+    for &(col, row) in &path {
+        for dz in -1i32..=1 {
+            for dx in -1i32..=1 {
+                let (x, z) = (col as i32 + dx, row as i32 + dz);
+                if x >= 0 && z >= 0 && (x as usize) < g && (z as usize) < g {
+                    flat[x as usize + g * z as usize] = true;
+                }
+            }
+        }
+    }
+    let hills = c.hills[0] + (r() * f64::from(c.hills[1] - c.hills[0] + 1)) as u32;
+    for _ in 0..hills {
+        for _try in 0..30 {
+            let (hx, hz) = ((r() * g as f64) as usize, 1 + (r() * (g - 2) as f64) as usize);
+            let i = hx.min(g - 1) + g * hz.min(g - 2);
+            if flat[i] || road_tile[i] {
+                continue;
+            }
+            let rad = c.hill_r[0] + (c.hill_r[1] - c.hill_r[0]) * r() as f32;
+            for z in 0..g {
+                for x in 0..g {
+                    let d = ((x as f32 - hx as f32).powi(2) + (z as f32 - hz as f32).powi(2)).sqrt();
+                    let j = x + g * z;
+                    if flat[j] || d > rad {
+                        continue;
+                    }
+                    let top = if d < 0.75 && rad >= 1.6 && !road_tile[j] { 2 } else { 1 };
+                    level[j] = level[j].max(top);
+                }
+            }
+            break;
+        }
+    }
+    for i in 0..g * g {
+        if road_tile[i] {
+            level[i] = level[i].min(1);
+        }
+    }
+    for _ in 0..4 {
+        for z in 0..g {
+            for x in 0..g {
+                let i = x + g * z;
+                let mut lo = level[i];
+                for (dx, dz) in [(1i32, 0i32), (-1, 0), (0, 1), (0, -1)] {
+                    let (a, b) = (x as i32 + dx, z as i32 + dz);
+                    if a >= 0 && b >= 0 && (a as usize) < g && (b as usize) < g {
+                        lo = lo.min(level[a as usize + g * b as usize] + 1);
+                    }
+                }
+                level[i] = lo;
+            }
+        }
+    }
+    // 4. the lots
+    let mut lot = vec![Lot::Open; g * g];
+    for &(col, row) in &path {
+        lot[col + g * row] = Lot::River;
+    }
+    lot[start_col] = Lot::Start;
+    lot[exit_col + g * (g - 1)] = Lot::Exit;
+    let free = |lot: &[Lot], i: usize| lot[i] == Lot::Open;
+    // the raiders' outpost over the bridge on the far bank, on a tile beside the main road
+    let far_row = |col: usize| -> Option<usize> {
+        let rows = path.iter().filter(|q| q.0 == col).map(|q| q.1);
+        let v = if south { rows.max()? + 1 } else { rows.min()?.checked_sub(1)? };
+        (v < g).then_some(v)
+    };
+    let mut camp = None;
+    if let Some(row) = far_row(cm) {
+        for dc in [1i32, -1] {
+            let col = cm as i32 + dc;
+            if col < 0 || col as usize >= g {
+                continue;
+            }
+            let i = col as usize + g * row;
+            if free(&lot, i) && !road_tile[i] {
+                lot[i] = Lot::Outpost;
+                camp = Some(Vec2::new(xc(col as usize), zc(row)));
+                break;
+            }
+        }
+    }
+    if let (Some((cf, _)), Some(row)) = (ford_reach, ford_reach.and_then(|f| far_row(f.0))) {
+        for dc in [1i32, -1] {
+            let col = cf as i32 + dc;
+            if col >= 0 && (col as usize) < g && free(&lot, col as usize + g * row) {
+                lot[col as usize + g * row] = Lot::Trench;
+                break;
+            }
+        }
+    }
+    // ruins round the crossroads of the main and the secondary road
+    for (dc, dr) in [(1i32, 0i32), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1), (1, -1), (-1, 1)] {
+        let (col, row) = (cm as i32 + dc, rs as i32 + dr);
+        if col < 0 || row < 0 || col as usize >= g || row as usize >= g {
+            continue;
+        }
+        let i = col as usize + g * row as usize;
+        if free(&lot, i) && r() < if dc == 0 || dr == 0 { 0.85 } else { 0.4 } {
+            lot[i] = Lot::Ruins;
+        }
+    }
+    // an outpost on the highest terrace if none stands yet, woods on the other tops
+    for i in 0..g * g {
+        if level[i] == 2 && free(&lot, i) {
+            lot[i] = if camp.is_none() {
+                camp = Some(Vec2::new(xc(i % g), zc(i / g)));
+                Lot::Outpost
+            } else {
+                Lot::Wood
+            };
+        }
+    }
+    let w = &c.lots;
+    let total = w.ruins + w.farm + w.wood + w.field + w.meadow;
+    for i in 0..g * g {
+        if !free(&lot, i) {
+            continue;
+        }
+        let mut v = r() * total;
+        let mut pick = Lot::Meadow;
+        for (k, l) in [(w.ruins, Lot::Ruins), (w.farm, Lot::Farm), (w.wood, Lot::Wood), (w.field, Lot::Field), (w.meadow, Lot::Meadow)] {
+            if v < k {
+                pick = l;
+                break;
+            }
+            v -= k;
+        }
+        lot[i] = pick;
+    }
+    let start = Vec2::new(xc(start_col) + 12.0, 16.0);
+    let exit = Vec2::new(xc(exit_col) + 12.0, side as f32 - 16.0);
+    Layout { g, t, side, level, lot, road_tile, river, half, bend, ways, start, exit, camp, ford_at }
+}
+
+/// The heights the stage's level 0 and its water stand at, metres.
+pub fn heights(c: &ModCfg, base_m: f32) -> (f32, f32) {
+    let g0 = (base_m + c.river_depth_m + c.lip_m + 0.25).ceil();
+    (g0, g0 - c.lip_m)
+}
+
+/// The class's whole road width and grade.
+fn width_grade(b: &super::plot::BuildCfg, class: u32) -> (f32, f32) {
+    match class {
+        roads::MAIN => (b.road_w_main as f32, b.road_grade_main as f32),
+        roads::ROAD => (b.road_w_road as f32, b.road_grade_road as f32),
+        _ => (b.road_w_track as f32, b.road_grade_track as f32),
+    }
+}
+
+/// For each cell near a polyline: the distance to it and the nearest point's index (within `reach`).
+fn near_line(n: usize, pts: &[Vec2], reach: f32) -> (Vec<f32>, Vec<u32>) {
+    let mut d = vec![f32::INFINITY; n * n];
+    let mut k = vec![0u32; n * n];
+    for (j, p) in pts.iter().enumerate() {
+        let (x0, x1) = ((p.x - reach).floor().max(0.0) as usize, ((p.x + reach).ceil().max(0.0) as usize).min(n - 1));
+        let (z0, z1) = ((p.y - reach).floor().max(0.0) as usize, ((p.y + reach).ceil().max(0.0) as usize).min(n - 1));
+        for z in z0..=z1 {
+            for x in x0..=x1 {
+                let i = x + n * z;
+                let e = Vec2::new(x as f32 + 0.5, z as f32 + 0.5).distance(*p);
+                if e < d[i] {
+                    d[i] = e;
+                    k[i] = j as u32;
+                }
+            }
+        }
+    }
+    (d, k)
+}
+
+/// The ground and the water of a stage on its 1 m cells (`hf`, `wt`), and each way's profile.
+pub fn ground(c: &ModCfg, lay: &Layout, b: &super::plot::BuildCfg, base_m: f32, seed: u64) -> (Vec<f32>, Vec<f32>, Vec<Vec<f32>>) {
+    let n = lay.side;
+    let (g0, wl) = heights(c, base_m);
+    let q = |h: f32| (h * 4.0).round() / 4.0;
+    let mut hf = vec![g0; n * n];
+    let mut wt = vec![-1.0f32; n * n];
+    // the terraces, their edges wandering
+    let (s1, s2) = ((seed as i32) ^ 0x71, (seed as i32) ^ 0x72);
+    let ws = f64::from(c.warp_scale_m);
+    for z in 0..n {
+        for x in 0..n {
+            let (xf, zf) = (x as f64 + 0.5, z as f64 + 0.5);
+            let wx = (fbm(xf / ws, zf / ws, s1, 2) as f32 - 0.5) * 2.0 * c.warp_m;
+            let wz = (fbm(xf / ws, zf / ws, s2, 2) as f32 - 0.5) * 2.0 * c.warp_m;
+            let col = ((x as f32 + 0.5 + wx) / lay.t as f32).floor().clamp(0.0, (lay.g - 1) as f32) as usize;
+            let row = ((z as f32 + 0.5 + wz) / lay.t as f32).floor().clamp(0.0, (lay.g - 1) as f32) as usize;
+            hf[x + n * z] = g0 + lay.level[lay.tile(col, row)] as f32 * c.level_m;
+        }
+    }
+    // a flight of steps up a terrace now and then: landings a metre apart down from the cliff, two cells wide
+    let landings = ((c.level_m / 0.95).ceil() as i32 - 1).max(1);
+    let mut flights: Vec<Vec2> = Vec::new();
+    let mut order: Vec<usize> = (0..n * n).collect();
+    order.sort_by(|&a, &bb| hash2((a % n) as i32, (a / n) as i32, 401).total_cmp(&hash2((bb % n) as i32, (bb / n) as i32, 401)));
+    let lim = n as i32 - 4 - landings;
+    for i in order {
+        let (x, z) = ((i % n) as i32, (i / n) as i32);
+        if x < 4 + landings || z < 4 + landings || x >= lim || z >= lim {
+            continue;
+        }
+        for (dx, dz) in [(1i32, 0i32), (-1, 0), (0, 1), (0, -1)] {
+            let j = (x + dx) as usize + n * (z + dz) as usize;
+            if (hf[j] - hf[i] - c.level_m).abs() > 0.01 {
+                continue;
+            }
+            let at = Vec2::new(x as f32, z as f32);
+            if flights.iter().any(|f| f.distance(at) < c.stairs_every_m) {
+                continue;
+            }
+            // the cells of the flight: `landings` deep on the low side, two wide, all on the low terrace
+            let (px, pz) = (dz.abs(), dx.abs());
+            let low = hf[i];
+            let cells: Vec<(usize, i32)> = (0..landings).flat_map(|s| [(x - s * dx, z - s * dz, s), (x - s * dx + px, z - s * dz + pz, s)]).map(|(a, b2, s)| (a as usize + n * b2 as usize, s)).collect();
+            let k = (x + px) as usize + n * (z + pz) as usize;
+            let kj = (x + px + dx) as usize + n * (z + pz + dz) as usize;
+            if cells.iter().any(|&(ci, _)| (hf[ci] - low).abs() > 0.01) || (hf[kj] - hf[k] - c.level_m).abs() > 0.01 {
+                continue;
+            }
+            for (ci, s) in cells {
+                hf[ci] = low + c.level_m * (landings - s) as f32 / (landings + 1) as f32;
+            }
+            flights.push(at);
+            break;
+        }
+    }
+    // the river: terraced banks under the water, a lip over it, sand on the inside of its bends
+    if !lay.river.is_empty() {
+        let wmax = lay.half.iter().copied().fold(0.0, f32::max);
+        let (d, k) = near_line(n, &lay.river, wmax + c.beach_m + 2.0);
+        let depth = c.river_depth_m;
+        for i in 0..n * n {
+            if !d[i].is_finite() {
+                continue;
+            }
+            let j = k[i] as usize;
+            let hw = lay.half[j];
+            let p = Vec2::new((i % n) as f32 + 0.5, (i / n) as f32 + 0.5);
+            let dir = (lay.river[(j + 1).min(lay.river.len() - 1)] - lay.river[j.saturating_sub(1)]).normalize_or_zero();
+            let side = dir.perp_dot(p - lay.river[j]);
+            let inner = lay.bend[j] * side > 0.0 && lay.bend[j].abs() > 0.02;
+            let e = d[i];
+            if e < hw {
+                wt[i] = wl;
+                let bank = if inner { c.bank_m * 1.8 } else { c.bank_m };
+                let edge = hw - bank;
+                let h = if e <= edge {
+                    wl - depth
+                } else if inner {
+                    // a shelving bed toward the beach
+                    wl - depth + (depth - 0.25) * ((e - edge) / bank)
+                } else {
+                    let steps = c.bank_steps.max(1) as f32;
+                    let s = (((e - edge) / bank) * steps).floor().min(steps - 1.0);
+                    wl - depth + (depth - 0.25) * (s + 1.0) / steps
+                };
+                hf[i] = q(h).min(wl - 0.25);
+            } else if inner && e < hw + c.beach_m {
+                wt[i] = wl;
+                hf[i] = q(wl + 0.25 + (g0 - wl - 0.25) * (e - hw) / c.beach_m);
+            } else if e < hw + 1.0 {
+                hf[i] = q(wl + c.lip_m / 2.0);
+            }
+        }
+    }
+    // the roads: each a profile cut and filled to its grade, the land under it laid to it, its sides 1:1
+    let mut profiles = Vec::new();
+    for w in &lay.ways {
+        let m = w.pts.len();
+        let at = |p: Vec2| (p.x.floor().clamp(0.0, (n - 1) as f32) as usize) + n * (p.y.floor().clamp(0.0, (n - 1) as f32) as usize);
+        let wet: Vec<bool> = w.pts.iter().map(|p| wt[at(*p)] >= 0.0 && hf[at(*p)] < wl).collect();
+        let mut raw: Vec<f32> = w.pts.iter().map(|p| hf[at(*p)]).collect();
+        if w.ford {
+            for k in 0..m {
+                if wet[k] {
+                    raw[k] = wl - c.ford_depth_m;
+                }
+            }
+        } else {
+            // over the water the road keeps its banks' height (the bridge's deck)
+            let mut k = 0;
+            while k < m {
+                if !wet[k] {
+                    k += 1;
+                    continue;
+                }
+                let k0 = k;
+                while k < m && wet[k] {
+                    k += 1;
+                }
+                let a = if k0 > 0 { raw[k0 - 1] } else { g0 };
+                let bb = if k < m { raw[k] } else { g0 };
+                for v in raw.iter_mut().take(k).skip(k0) {
+                    *v = a.max(bb).max(g0);
+                }
+            }
+        }
+        let (_, grade) = width_grade(b, w.class);
+        let gs = grade * 2.0;
+        let (mut cut, mut fill) = (raw.clone(), raw.clone());
+        for k in 1..m {
+            cut[k] = cut[k].min(cut[k - 1] + gs);
+            fill[k] = fill[k].max(fill[k - 1] - gs);
+        }
+        for k in (0..m - 1).rev() {
+            cut[k] = cut[k].min(cut[k + 1] + gs);
+            fill[k] = fill[k].max(fill[k + 1] - gs);
+        }
+        let mut prof: Vec<f32> = (0..m).map(|k| q((cut[k] + fill[k]) / 2.0)).collect();
+        if w.ford {
+            for k in 0..m {
+                if wet[k] {
+                    prof[k] = wl - c.ford_depth_m;
+                }
+            }
+        }
+        profiles.push(prof);
+    }
+    // laid in order, the main road last: it wins where roads meet
+    for (wi, w) in lay.ways.iter().enumerate().rev() {
+        let (wd, _) = width_grade(b, w.class);
+        let hw = wd / 2.0;
+        let (d, k) = near_line(n, &w.pts, hw + 6.0);
+        let prof = &profiles[wi];
+        for i in 0..n * n {
+            if !d[i].is_finite() {
+                continue;
+            }
+            let channel = wt[i] >= 0.0 && hf[i] < wl;
+            if channel && !w.ford {
+                continue; // the bridge spans it
+            }
+            let h = prof[k[i] as usize];
+            let e = d[i] - (hw + 1.0);
+            if e <= 0.0 {
+                hf[i] = h;
+                if !channel && h >= wl {
+                    wt[i] = -1.0;
+                }
+            } else if !channel {
+                hf[i] = hf[i].clamp(h - e, h + e);
+            }
+        }
+        if w.ford {
+            // the ford: a shelf across the bed on the track's axis, stepping stones beside it
+            let (fd, _) = near_line(n, &w.pts, c.ford_half_m + 3.0);
+            for i in 0..n * n {
+                if !fd[i].is_finite() || wt[i] < 0.0 || hf[i] >= wl {
+                    continue;
+                }
+                if fd[i] <= c.ford_half_m {
+                    hf[i] = hf[i].max(wl - c.ford_depth_m);
+                } else if fd[i] > c.ford_half_m + 1.0 && fd[i] <= c.ford_half_m + 2.0 && ((i % n) + (i / n)) % 2 == 0 {
+                    hf[i] = wl + 0.25;
+                }
+            }
+        }
+    }
+    (hf, wt, profiles)
+}
+
+/// The stage's roads as the game's: the mask, a line per way with its profile, a span for each bridge.
+fn roads_of(lay: &Layout, hf: &[f32], wt: &[f32], wl: f32, profiles: &[Vec<f32>], b: &super::plot::BuildCfg) -> Roads {
+    let n = lay.side;
+    let mut mask = vec![0u8; n * n];
+    let mut lines = Vec::new();
+    let mut spans = Vec::new();
+    let wet = |p: Vec2| {
+        let i = (p.x.floor().clamp(0.0, (n - 1) as f32) as usize) + n * (p.y.floor().clamp(0.0, (n - 1) as f32) as usize);
+        wt[i] >= 0.0 && hf[i] < wl
+    };
+    for (li, w) in lay.ways.iter().enumerate() {
+        let (wd, grade) = width_grade(b, w.class);
+        let hw = (wd / 2.0 - 0.5).max(0.5);
+        let m = w.pts.len();
+        let mut runs = Vec::new();
+        if !w.ford {
+            let mut k = 0;
+            while k < m {
+                if !wet(w.pts[k]) {
+                    k += 1;
+                    continue;
+                }
+                let w0 = k;
+                while k + 1 < m && wet(w.pts[k + 1]) {
+                    k += 1;
+                }
+                let w1 = k;
+                let reach = 4;
+                let (s0, s1) = (w0.saturating_sub(reach), (w1 + reach).min(m - 1));
+                let dir = (w.pts[s1] - w.pts[s0]).normalize_or(Vec2::Y);
+                runs.push((w0, w1));
+                spans.push(Span { line: li, s0, s1, w0, w1, dir: dir.into(), river: true, bridge: true, water_m: (w1 - w0 + 1) as f32 * 2.0, long: false });
+                k += 1;
+            }
+        }
+        lines.push(Line { pts: w.pts.iter().map(|p| [p.x, p.y]).collect(), h: profiles[li].clone(), fixed: vec![f32::NAN; m], class: w.class, hw, grade, trunk: w.class == roads::MAIN, join: None, runs });
+    }
+    for l in &lines {
+        let r = l.hw + 1.0;
+        for p in &l.pts {
+            let (x0, x1) = ((p[0] - r).floor().max(0.0) as usize, ((p[0] + r).ceil() as usize).min(n - 1));
+            let (z0, z1) = ((p[1] - r).floor().max(0.0) as usize, ((p[1] + r).ceil() as usize).min(n - 1));
+            for z in z0..=z1 {
+                for x in x0..=x1 {
+                    let i = x + n * z;
+                    if (x as f32 + 0.5 - p[0]).hypot(z as f32 + 0.5 - p[1]) <= r {
+                        mask[i] = mask[i].max(l.class as u8 + 1);
+                    }
+                }
+            }
+        }
+    }
+    let paths: Vec<Vec<[i32; 2]>> = lines.iter().map(Line::cells).collect();
+    let main = paths.first().cloned().unwrap_or_default();
+    let ford_cells = (0..n * n).filter(|&i| mask[i] != 0 && wt[i] > hf[i]).count() as u32;
+    Roads { mask, paths, main, ford_cells, lines, spans, ..Default::default() }
+}
+
+/// Whether the rectangle is on the map, off the roads (with `clear` cells to spare), the water and the buildings,
+/// and on one terrace.
+fn free(p: &Plot, x0: i32, z0: i32, w: i32, d: i32, clear: i32) -> bool {
+    let mut lo = i32::MAX;
+    let mut hi = i32::MIN;
+    for z in z0 - clear..z0 + d + clear {
+        for x in x0 - clear..x0 + w + clear {
+            if !p.in_map(x, z) || x < 2 || z < 2 || x >= p.n - 2 || z >= p.n - 2 {
+                return false;
+            }
+            let i = p.idx(x, z);
+            if p.road[i] != 0 || p.bld[i] || p.land.wt[i] >= 0.0 {
+                return false;
+            }
+            if x >= x0 && x < x0 + w && z >= z0 && z < z0 + d {
+                let g = p.ground(x, z);
+                lo = lo.min(g);
+                hi = hi.max(g);
+            }
+        }
+    }
+    hi - lo <= 1
+}
+
+/// The way toward the nearest road from a rectangle, one of the four axes.
+fn face_road(p: &Plot, x0: i32, z0: i32, w: i32, d: i32) -> [f64; 2] {
+    let at = |x: i32, z: i32| if p.in_map(x, z) { p.sdr[p.idx(x, z)] } else { 99 };
+    let sides = [([0.0, -1.0], at(x0 + w / 2, z0 - 2)), ([0.0, 1.0], at(x0 + w / 2, z0 + d + 1)), ([-1.0, 0.0], at(x0 - 2, z0 + d / 2)), ([1.0, 0.0], at(x0 + w + 1, z0 + d / 2))];
+    sides.iter().min_by_key(|s| s.1).map_or([0.0, -1.0], |s| s.0)
+}
+
+/// A row of sandbags, `len` metres from (x, z) along x (`ax`) or z, 1 m tall, two bags thick.
+fn sandbags(p: &mut Plot, x: i32, z: i32, len: i32, ax: bool, g: i32) {
+    let (w, d) = if ax { (len, 1) } else { (1, len) };
+    let s = p.obj_struct("sacchi di sabbia", x, z, w, d, g, 2);
+    let (xf, zf, gf) = (f64::from(x), f64::from(z), f64::from(g));
+    let (bx, bz) = if ax { (xf + f64::from(len), zf + 0.75) } else { (xf + 0.75, zf + f64::from(len)) };
+    p.structs[s].fbox(xf, gf, zf, bx, gf + 0.75, bz, fm::BAG);
+    // the top course a little in from the ends
+    let (ax0, az0, ax1, az1) = if ax { (xf + 0.25, zf, bx - 0.25, bz) } else { (xf, zf + 0.25, bx, bz - 0.25) };
+    p.structs[s].fbox(ax0, gf + 0.75, az0, ax1, gf + 1.0, az1, fm::BAG);
+    p.cover.push([x, z]);
+}
+
+/// A watchtower: four wooden legs, a platform at 4.5 m with a sandbag parapet, a sheet roof.
+fn watchtower(p: &mut Plot, x: i32, z: i32, g: i32) {
+    let s = p.obj_struct("torre di guardia", x, z, 4, 4, g, 9);
+    let (xf, zf, gf) = (f64::from(x), f64::from(z), f64::from(g));
+    let top = gf + 4.5;
+    for (a, b) in [(0.25, 0.25), (3.5, 0.25), (0.25, 3.5), (3.5, 3.5)] {
+        p.structs[s].fbox(xf + a, gf, zf + b, xf + a + 0.25, top + 2.5, zf + b + 0.25, fm::WOOD);
+    }
+    for ry in [gf + 1.5, gf + 3.0] {
+        p.structs[s].fbeam(xf + 0.375, ry, zf + 0.375, xf + 3.625, ry + 1.25, zf + 3.625, 0.25, fm::WOOD);
+        p.structs[s].fbeam(xf + 3.625, ry, zf + 0.375, xf + 0.375, ry + 1.25, zf + 3.625, 0.25, fm::WOOD);
+    }
+    p.structs[s].fbox(xf, top, zf, xf + 4.0, top + 0.25, zf + 4.0, fm::DECK);
+    for (a0, b0, a1, b1) in [(0.0, 0.0, 4.0, 0.5), (0.0, 3.5, 4.0, 4.0), (0.0, 0.5, 0.5, 3.5), (3.5, 0.5, 4.0, 3.5)] {
+        p.structs[s].fbox(xf + a0, top + 0.25, zf + b0, xf + a1, top + 1.0, zf + b1, fm::BAG);
+    }
+    p.structs[s].fbox(xf - 0.25, top + 2.5, zf - 0.25, xf + 4.25, top + 2.75, zf + 4.25, fm::RUST);
+    // a ladder up one side
+    let mut y = gf + 0.5;
+    while y < top {
+        p.structs[s].fbox(xf + 1.5, y, zf - 0.25, xf + 2.5, y + 0.25, zf, fm::WOOD);
+        y += 0.5;
+    }
+}
+
+/// Tries `n` times to place a `w` × `d` footprint at random in a tile, off the roads; its corner and ground.
+#[allow(clippy::too_many_arguments)]
+fn spot(p: &mut Plot, lay: &Layout, col: usize, row: usize, w: i32, d: i32, clear: i32, n: u32) -> Option<(i32, i32, i32)> {
+    let t = lay.t as i32;
+    let (tx, tz) = (col as i32 * t, row as i32 * t);
+    for _ in 0..n {
+        let x0 = tx + 2 + (p.r() * f64::from((t - w - 4).max(1))) as i32;
+        let z0 = tz + 2 + (p.r() * f64::from((t - d - 4).max(1))) as i32;
+        if free(p, x0, z0, w, d, clear) {
+            let g = p.area_g(x0, z0, w, d);
+            return Some((x0, z0, g));
+        }
+    }
+    None
+}
+
+/// What stands on each tile, by its lot; the trees' masks (1 a wood, 2 a hedge).
+fn fill_lots(p: &mut Plot, lay: &Layout, c: &ModCfg, seed: u64, wood: &mut [u8], made: &mut Made) {
+    let n = lay.side;
+    let t = lay.t as i32;
+    for row in 0..lay.g {
+        for col in 0..lay.g {
+            let (tx, tz) = (col as i32 * t, row as i32 * t);
+            match lay.lot[lay.tile(col, row)] {
+                Lot::Ruins => {
+                    let k = 2 + (p.r() * 2.5) as u32;
+                    for _ in 0..k {
+                        let (w, d) = (6 + (p.r() * 4.0) as i32, 6 + (p.r() * 3.0) as i32);
+                        if let Some((x0, z0, g)) = spot(p, lay, col, row, w, d, 3, 25) {
+                            p.level_ground(x0 - 1, z0 - 1, w + 2, d + 2, g, 1);
+                            let face = face_road(p, x0, z0, w, d);
+                            let brick = p.r() < 0.7;
+                            let floors = 1 + (p.r() * 1.7) as i32;
+                            let ruin = 0.45 + p.r() * 0.4;
+                            let h = House {
+                                name: "rudere",
+                                wall: if brick { fm::BRICK } else { fm::PLAST },
+                                corner: Some(fm::BRICK),
+                                roof: Roof::Gable,
+                                roof_t: Some(fm::TILE),
+                                floors,
+                                lived: Some(Lived::Folk),
+                                ruin: Some(ruin),
+                                face,
+                                ..Default::default()
+                            };
+                            house::build(p, x0, z0, w, d, g, &h);
+                            made.places += 1;
+                        }
+                    }
+                    if let Some((x0, z0, _)) = spot(p, lay, col, row, 5, 5, 2, 15) {
+                        kit::build_ruin(p, x0 + 2, z0 + 2, 4);
+                        p.cover.push([x0 + 2, z0 + 2]);
+                    }
+                }
+                Lot::Farm => {
+                    if let Some((x0, z0, g)) = spot(p, lay, col, row, 22, 16, 2, 25) {
+                        p.level_ground(x0, z0, 22, 16, g, 1);
+                        let face = face_road(p, x0, z0, 22, 16);
+                        kit::farmhouse(p, x0, z0, g, face);
+                        kit::barn(p, x0 + 11, z0 + 1, g, face);
+                        kit::silo(p, x0 + 2, z0 + 11, g);
+                        for k in 0..4 {
+                            p.props.push(Prop::new(PropKind::Hay, f64::from(x0 + 8 + k) + 0.5, f64::from(g), f64::from(z0 + 13) + 0.5));
+                        }
+                        made.places += 1;
+                    }
+                }
+                Lot::Outpost => {
+                    // the raiders' camp (a site) in the middle; containers and sandbags round it, a watchtower
+                    let (cx, cz) = (tx + t / 2, tz + t / 2);
+                    let g = p.ground(cx, cz);
+                    let ring = [(cx - 12, cz - 12, true), (cx + 6, cz - 12, true), (cx - 12, cz + 10, true), (cx + 9, cz + 8, false)];
+                    for (k, (x, z, ax)) in ring.into_iter().enumerate() {
+                        if free(p, x, z, if ax { 6 } else { 3 }, if ax { 3 } else { 6 }, 0) {
+                            kit::container(p, x, z, g, ax, k == 1);
+                        }
+                    }
+                    for (x, z, len, ax) in [(cx - 4, cz - 13, 5, true), (cx - 13, cz - 3, 5, false), (cx + 12, cz - 3, 5, false)] {
+                        if free(p, x, z, if ax { len } else { 1 }, if ax { 1 } else { len }, 0) {
+                            sandbags(p, x, z, len, ax, g);
+                        }
+                    }
+                    if free(p, cx + 3, cz + 9, 4, 4, 0) {
+                        watchtower(p, cx + 3, cz + 9, g);
+                    }
+                }
+                Lot::Trench => {
+                    // a trench facing the river, sandbags on its lip, hedgehogs before it
+                    let toward = lay.ford_at.map_or(Vec2::Y, |f| (f - lay.mid(col, row)).normalize_or(Vec2::Y));
+                    let along_x = toward.y.abs() >= toward.x.abs();
+                    let (cx, cz) = (tx + t / 2, tz + t / 2);
+                    let sgn = if along_x { toward.y.signum() as i32 } else { toward.x.signum() as i32 };
+                    let front = sgn * 6;
+                    let g = p.ground(cx, cz);
+                    for k in -9..=9 {
+                        // zigzag every 6 m
+                        let jog = if (k + 9) / 6 % 2 == 0 { 0 } else { 1 };
+                        for wdt in 0..2 {
+                            let (x, z) = if along_x { (cx + k, cz + front + jog + wdt) } else { (cx + front + jog + wdt, cz + k) };
+                            if p.in_map(x, z) {
+                                let i = p.idx(x, z);
+                                if p.road[i] == 0 && p.land.wt[i] < 0.0 {
+                                    p.land.hf[i] = g as f32 - 1.25;
+                                    p.keep[i] = true;
+                                }
+                            }
+                        }
+                    }
+                    let lip = front + sgn * 3;
+                    for k in [-9, -3, 3] {
+                        let (x, z) = if along_x { (cx + k, cz + lip) } else { (cx + lip, cz + k) };
+                        if free(p, x, z, if along_x { 5 } else { 1 }, if along_x { 1 } else { 5 }, 0) {
+                            sandbags(p, x, z, 5, along_x, g);
+                        }
+                    }
+                    for k in [-8, -4, 0, 4, 8] {
+                        let (x, z) = if along_x { (cx + k, cz + lip + sgn * 4) } else { (cx + lip + sgn * 4, cz + k) };
+                        if free(p, x - 1, z - 1, 3, 3, 0) {
+                            let gz = p.ground(x, z);
+                            kit::hedgehog(p, x, z, gz);
+                        }
+                    }
+                }
+                Lot::Wood => {
+                    let s = (seed as i32) ^ 0x3d;
+                    for z in tz..tz + t {
+                        for x in tx..tx + t {
+                            // frayed edges: the wood thins toward its tile's rim, by a noise
+                            let e = f64::from((x - tx).min(tx + t - 1 - x).min(z - tz).min(tz + t - 1 - z)) / 8.0;
+                            if p.in_map(x, z) && fbm(f64::from(x) / 11.0, f64::from(z) / 11.0, s, 2) * 0.8 + e.min(1.0) * 0.5 > 0.62 {
+                                wood[x as usize + n * z as usize] = 1;
+                            }
+                        }
+                    }
+                }
+                Lot::Field => {
+                    // hedgerows on two sides, bales in a row
+                    for k in 0..t {
+                        for (x, z) in [(tx + k, tz + 1), (tx + 1, tz + k)] {
+                            if p.in_map(x, z) {
+                                wood[x as usize + n * z as usize] = 2;
+                            }
+                        }
+                    }
+                    if let Some((x0, z0, g)) = spot(p, lay, col, row, 8, 2, 1, 10) {
+                        let k = 3 + (p.r() * 4.0) as i32;
+                        for j in 0..k {
+                            p.props.push(Prop::new(PropKind::Hay, f64::from(x0 + j * 2) + 0.5, f64::from(g), f64::from(z0) + 0.5));
+                        }
+                    }
+                }
+                Lot::Meadow => {
+                    // one lone cover: a wreck, a rock or a broken wall
+                    let what = p.r();
+                    if let Some((x0, z0, g)) = spot(p, lay, col, row, 6, 6, 2, 10) {
+                        if what < 0.4 {
+                            let ax = p.r() < 0.5;
+                            kit::fine_car(p, x0 + 1, z0 + 2, g, ax, fm::METAL);
+                            p.wrecks.push([x0 as f32 + 1.0, z0 as f32 + 2.0]);
+                        } else if what < 0.7 {
+                            kit::rock_outcrop(p, x0 + 3, z0 + 3, 2.5, 1.5);
+                        } else {
+                            kit::perim_wall(p, x0, z0 + 3, 5, true, g, fm::BRICK);
+                        }
+                        p.cover.push([x0 + 3, z0 + 3]);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    // along the roads: a wreck on the verge, a pair of hedgehogs, a sandbag nest, never on the roadway
+    let clear = c.road_clear_m;
+    for (wi, w) in lay.ways.iter().enumerate() {
+        if w.class == roads::TRACK || w.pts.len() < 3 {
+            continue;
+        }
+        let mut s = c.roadside_every_m[0];
+        let len = (w.pts.len() as f32 - 1.0) * 2.0;
+        let mut k = 0u32;
+        while s < len - 10.0 {
+            let i = ((s / 2.0) as usize).min(w.pts.len() - 2);
+            let (a, bb) = (w.pts[i], w.pts[i + 1]);
+            let dir = (bb - a).normalize_or(Vec2::Y);
+            let side = if hash2(wi as i32, k as i32, 77) < 0.5 { 1.0 } else { -1.0 };
+            let off = a + dir.perp() * side * (5.5 + clear as f32);
+            let (x, z) = (off.x as i32, off.y as i32);
+            let ax = dir.x.abs() > dir.y.abs();
+            match k % 3 {
+                0 if free(p, x - 2, z - 2, 5, 5, 0) => {
+                    let g = p.ground(x, z);
+                    kit::fine_car(p, x - 1, z - 1, g, ax, fm::METAL);
+                    p.wrecks.push([x as f32, z as f32]);
+                    p.cover.push([x, z]);
+                }
+                1 if free(p, x - 1, z - 1, 6, 6, 0) => {
+                    let g = p.ground(x, z);
+                    kit::hedgehog(p, x, z, g);
+                    let (x2, z2) = if ax { (x + 3, z) } else { (x, z + 3) };
+                    let g2 = p.ground(x2, z2);
+                    kit::hedgehog(p, x2, z2, g2);
+                }
+                2 if free(p, x - 1, z - 1, 5, 5, 0) => {
+                    let g = p.ground(x, z);
+                    sandbags(p, x - 1, z - 1, 4, true, g);
+                    sandbags(p, x - 1, z, 3, false, g);
+                }
+                _ => {}
+            }
+            k += 1;
+            let span = c.roadside_every_m[1] - c.roadside_every_m[0];
+            s += c.roadside_every_m[0] + span * hash2(wi as i32, k as i32, 78) as f32;
+        }
+    }
+}
+
+/// Makes the map of a stage of modules: `stage(k)` as stage `k` of [`super::GEN_STAGES`] begins.
+pub fn generate(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usize)) -> Result<(VoxelMap, MapLand), String> {
+    let t0 = Instant::now();
+    stage(0);
+    let lay = plan(c, u64::from(seed));
+    let n = lay.side;
+    let mut materials = MaterialTable::new(&cfg.material)?;
+    let ids = GroundIds::resolve(&materials)?;
+    let mut rc = cfg.relief.clone();
+    rc.map_size_m = n as u32;
+    let pick = MapPick { size_m: Some(n as u32), ..MapPick::test() };
+    let mut land: Relief = relief::generate_with(&rc, seed, &pick, &cfg.map);
+    if land.n != n {
+        return Err(format!("il rilievo ha {} celle, la tappa {n}", land.n));
+    }
+    let base = cfg.gis.base_m as f32;
+    let (_, wl) = heights(c, base);
+    let (hf, wt, profiles) = ground(c, &lay, &cfg.build, base, u64::from(seed));
+    land.hf = hf;
+    land.wt = wt;
+    land.wriv = land.wt.iter().map(|&w| u8::from(w >= 0.0)).collect();
+    land.wlake = vec![0; n * n];
+    land.lakes.clear();
+    land.river.clear();
+    land.fords.clear();
+    land.streams.clear();
+    land.crossings.clear();
+    land.terrace_th.clear();
+    land.wall = vec![0.0; n * n];
+    land.canals.clear();
+    stage(1);
+    let mut roads = roads_of(&lay, &land.hf, &land.wt, wl, &profiles, &cfg.build);
+    stage(2);
+    stage(3);
+    let dims = cfg.world.dims(n as u32);
+    let fine_f = (1.0 / cfg.world.voxel_m).round() as i32;
+    let vh = dims[1] as i32 / fine_f;
+    // a bridge's carriageway is its road's
+    let mut build = cfg.build.clone();
+    (build.bridge_w_main_conc, build.bridge_w_main_steel) = (build.road_w_main, build.road_w_main);
+    (build.bridge_w_conc, build.bridge_w_steel, build.bridge_w_wood) = (build.road_w_road, build.road_w_road, build.road_w_road);
+    build.bridge_w_track_wood = build.road_w_track;
+    // the deck at the banks' height, the road's: a bridge of these maps stands its lip over the water, no higher, so
+    // the road goes on over it with no ramp and no step (the director's playtests, 2026-12-11)
+    let lip = f64::from(c.lip_m);
+    (build.bridge_clear_wood, build.bridge_clear_conc, build.bridge_clear_steel) = (lip, lip, lip);
+    let plan = {
+        let mut p = Plot::new(&mut land, vh, fine_f, wl.floor() as i32, build, seed ^ 0x57a6_e000);
+        p.road = roads.mask.clone();
+        p.settle_maps();
+        let (bridges, _) = bridges::build(&mut p, &roads);
+        let ni = n as i32;
+        let site = |p: &Plot, kind: SiteKind, at: Vec2| {
+            let (x, z) = ((at.x as i32).clamp(20, ni - 21), (at.y as i32).clamp(20, ni - 21));
+            Site { kind, x, z, cx: f64::from(x), cz: f64::from(z), g: p.ground(x, z) }
+        };
+        let mut sites = vec![site(&p, SiteKind::Start, lay.start), site(&p, SiteKind::Exit, lay.exit)];
+        if let Some(cp) = lay.camp {
+            sites.push(site(&p, SiteKind::Camp, cp));
+        }
+        p.sites = sites;
+        super::sites::build_all(&mut p, false);
+        let mut made = Made::default();
+        let mut wood = vec![0u8; n * n];
+        fill_lots(&mut p, &lay, c, u64::from(seed), &mut wood, &mut made);
+        // the trees: off the roads by `road_clear_m`, the buildings, the water and the sites' pads
+        let mut keep = vec![0u8; n * n];
+        let clear = c.road_clear_m;
+        for z in 0..ni {
+            for x in 0..ni {
+                let i = p.idx(x, z);
+                if p.bld[i] || p.land.wt[i] >= 0.0 || p.keep[i] || p.stand[i] {
+                    keep[i] = 1;
+                }
+                if p.road[i] != 0 {
+                    for dz in -clear..=clear {
+                        for dx in -clear..=clear {
+                            if p.in_map(x + dx, z + dz) {
+                                let j = p.idx(x + dx, z + dz);
+                                keep[j] = 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for st in &p.sites {
+            let r = st.pad_r() + 2;
+            for z in (st.z - r).max(0)..(st.z + r).min(ni) {
+                for x in (st.x - r).max(0)..(st.x + r).min(ni) {
+                    keep[x as usize + n * z as usize] = 1;
+                }
+            }
+        }
+        let woods: Vec<u8> = wood.iter().map(|&w| u8::from(w == 1)).collect();
+        let hedges: Vec<u8> = wood.iter().map(|&w| u8::from(w == 2)).collect();
+        let mut trees = tree_cells(&woods, &keep, n, c.wood_density, seed as i32 ^ 0x5a5a);
+        trees.extend(tree_cells(&hedges, &keep, n, c.hedge_density, seed as i32 ^ 0x5a5b));
+        Plan {
+            sites: p.sites.clone(),
+            buildings: p.buildings.clone(),
+            made,
+            structs: std::mem::take(&mut p.structs),
+            marks: std::mem::take(&mut p.marks),
+            road: p.road.clone(),
+            trees,
+            props: std::mem::take(&mut p.props),
+            wires: std::mem::take(&mut p.wires),
+            first_wall: None,
+            wrecks: std::mem::take(&mut p.wrecks),
+            bridges,
+            unbridged: Vec::new(),
+            lots: None,
+            founds: std::mem::take(&mut p.founds),
+            hollows: [0, 0, 0],
+            ruin_events: [0; 4],
+            village_lots: Vec::new(),
+            lone_ruins: Vec::new(),
+            cover: std::mem::take(&mut p.cover),
+        }
+    };
+    if plan.road.len() == roads.mask.len() {
+        roads.mask.clone_from(&plan.road);
+    }
+    let fine_ids = fine::FineIds::resolve(&materials)?;
+    let shades = layout::shades(&mut materials, &plan, &fine_ids)?;
+    stage(4);
+    let green = cfg.map.biome.iter().find(|b| b.id == "forest").cloned();
+    let bground = match &green {
+        Some(b) => {
+            let bg = super::biome::tint(&mut materials, ids, b)?;
+            materials.set_color(bg.grass, c.grass_col);
+            materials.set_color(bg.grass_thin, c.grass_thin_col);
+            materials.set_color(ids.dirt, c.soil_col);
+            Some(bg)
+        }
+        None => None,
+    };
+    materials.set_color(ids.water, c.water_col);
+    land.spec.biome = green;
+    let mut cols = cfg.columns.clone();
+    cols.rock_above_m = f32::INFINITY;
+    // sand only on the beaches, not in patches over the fields
+    cols.sandy_below = -1.0;
+    let mut world: VoxelWorld = columns::build(&land, &cols, ids, dims, cfg.world.voxel_m, cfg.world.brick_capacity, bground).map_err(|e| e.to_string())?;
+    world.set_kinds(materials.kinds(ids.water));
+    stage(5);
+    let look = layout::RoadLook::resolve(&materials, &roads.lines, c.wear)?;
+    let zones = layout::stamp(&mut world, &plan, ids, &look, &fine_ids, &shades, fine_f).map_err(|e| e.to_string())?;
+    stage(6);
+    world.settle();
+    world.rebuild();
+    world.fit_capacity(cfg.world.brick_margin, cfg.world.brick_margin_min);
+    world.set_tracking(true);
+    let props_model = DamageProps::new(&materials);
+    let map = VoxelMap { world, voxel_m: cfg.world.voxel_m, materials, ids, props: props_model, zones, missing: Vec::new(), seed, gen_ms: t0.elapsed().as_secs_f64() * 1000.0 };
+    let out = MapLand {
+        land,
+        drain: super::drain::DrainStats::default(),
+        places: Default::default(),
+        basins: super::basins::BasinStats::default(),
+        sites: plan.sites.clone(),
+        buildings: plan.buildings.clone(),
+        made: plan.made,
+        roads,
+        trees: plan.trees,
+        props: plan.props,
+        wires: plan.wires,
+        first_wall: None,
+        wrecks: plan.wrecks,
+        bridges: plan.bridges,
+        lots: None,
+        founds: plan.founds,
+        found_hollows: plan.hollows,
+        ruin_events: plan.ruin_events,
+        village_lots: Vec::new(),
+        lone_ruins: Vec::new(),
+        cover: plan.cover,
+    };
+    Ok((map, out))
+}
+
+/// The world's resource for a run on a stage of modules (`--moduli`).
+#[derive(bevy::prelude::Resource, Clone, Debug)]
+pub struct ModuleMap(pub std::sync::Arc<ModCfg>);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cfg() -> ModCfg {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/config/modules.toml");
+        toml::from_str(&std::fs::read_to_string(path).expect("config/modules.toml")).expect("modules.toml parses")
+    }
+
+    fn game() -> GameConfig {
+        GameConfig::load(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/config/game.toml"))).expect("game.toml")
+    }
+
+    /// Hard gates of the report on seeds 1-12: the river deeper than a hull wades away from its ford, the main road
+    /// entering and leaving the river once (one bridge, on its axis).
+    #[test]
+    fn the_hard_gates_hold() {
+        let c = cfg();
+        let gc = game();
+        let base = gc.gis.base_m as f32;
+        let (_, wl) = heights(&c, base);
+        for seed in 1..=12u64 {
+            let lay = plan(&c, seed);
+            let (hf, wt, _) = ground(&c, &lay, &gc.build, base, seed);
+            let n = lay.side;
+            if lay.river.is_empty() {
+                continue;
+            }
+            for p in &lay.river {
+                if lay.ford_at.is_some_and(|f| f.distance(*p) < 12.0) || p.x < 2.0 || p.y < 2.0 || p.x > n as f32 - 2.0 || p.y > n as f32 - 2.0 {
+                    continue;
+                }
+                let i = p.x as usize + n * p.y as usize;
+                let depth = wt[i] - hf[i];
+                assert!(depth > gc.tank.deep_water_m as f32, "seme {seed}: acqua di {depth} m a {p:?}");
+            }
+            let main = &lay.ways[0];
+            let cell = |p: Vec2| (p.x as usize).min(n - 1) + n * (p.y as usize).min(n - 1);
+            let crossings = main.pts.windows(2).filter(|w| {
+                let (a, b) = (cell(w[0]), cell(w[1]));
+                (wt[a] >= 0.0 && hf[a] < wl) != (wt[b] >= 0.0 && hf[b] < wl)
+            });
+            assert_eq!(crossings.count(), 2, "seme {seed}: la strada principale entra ed esce dal fiume una volta");
+        }
+    }
+}
+
+#[cfg(test)]
+mod bridge_ends {
+    use super::*;
+
+    /// The director's playtest (2026-12-11, again): the road goes on over its bridge with no step and no slot. Just
+    /// past each end of every bridge, across the carriageway, the voxel ground the hull rides is at the deck's height.
+    #[test]
+    fn every_bridge_meets_its_road_flush() {
+        let game = GameConfig::load(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/config/game.toml"))).expect("game.toml");
+        let c: ModCfg = toml::from_str(include_str!("../../config/modules.toml")).expect("modules.toml");
+        let mut seen = 0;
+        let mut worst = 0.0f32;
+        let mut report = Vec::new();
+        for seed in 1..=8u32 {
+            let (map, land) = generate(&game, &c, seed, &mut |_| {}).expect("the stage builds");
+            for b in &land.bridges {
+                let u = (Vec2::from(b.b) - Vec2::from(b.a)).normalize_or(Vec2::Y);
+                for (end, out) in [(Vec2::from(b.a), -u), (Vec2::from(b.b), u)] {
+                    for along in [0.25f32, 0.5, 1.0, 1.5, 2.0, 3.0] {
+                        for across in [-0.9f32, -0.5, 0.0, 0.5, 0.9] {
+                            let q = end + out * along + u.perp() * across * b.half_road;
+                            let g = map.ground_at(q.x, q.y).expect("on the map");
+                            let step = b.deck_m - g.ground_m;
+                            if step.abs() > worst.abs() {
+                                worst = step;
+                            }
+                            if step.abs() > 0.3 {
+                                report.push(format!("seme {seed}: {step:+.2} m a {along} m oltre la testata, {across} della carreggiata ({q:?})"));
+                            }
+                        }
+                    }
+                }
+                seen += 1;
+            }
+        }
+        assert!(seen > 0, "nessun ponte");
+        assert!(report.is_empty(), "{} gradini, il peggiore {worst:+.2} m:\n{}", report.len(), report[..report.len().min(20)].join("\n"));
+    }
+}

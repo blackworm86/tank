@@ -189,6 +189,8 @@ fn voxel(c: Column, y: usize, voxel_m: f32, cfg: &ColumnsCfg, ids: GroundIds, bi
             biome.map_or(ids.dirt, |b| b.mud) // under the water
         } else if rocky {
             strata(ym)
+        } else if wet && h <= c.wt + cfg.beach_m && top {
+            ids.sand // a beach's top: sand, not the grass patches
         } else if let (true, 1.., Some(b)) = (top, c.grass, biome) {
             if c.grass == 2 { b.grass } else { b.grass_thin }
         } else if wet && h <= c.wt + cfg.beach_m {
