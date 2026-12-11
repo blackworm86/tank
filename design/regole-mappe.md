@@ -90,6 +90,11 @@ fa crescere.
 - **Misure:** se il terreno di uno schema fallisce tutte le sue prove, si ridisegna lo schema (fino a 6 volte).
 - **Profondità (prova del 2026-12-11):** un fiume ha 1,8-2,4 m d'acqua, più di quanto qualsiasi scafo guadi (1,3 m):
   si passa solo sui ponti e sui guadi delle strade. Un ruscello resta guadabile (0,4-0,7 m).
+- **Superficie:** l'acqua ha un solo livello su tutto il tratto della tappa (un fiume di pianura scende di pochi
+  centimetri in qualche centinaio di metri) e riempie il letto fino alla riva: nessuna fascia asciutta sotto il pelo
+  dell'acqua, nessun gradino sulla superficie.
+- **Raccordo:** la carreggiata del ponte è larga quanto la sua strada; oltre le testate le banchine stanno alla quota
+  della strada per tutta la larghezza dell'impalcato, parapetti compresi, e scendono al terreno con fianchi 1:1.
 - **Ponti:** l'impalcato copre l'acqua su tutta la larghezza della carreggiata, anche quando il fiume passa di sbieco;
   la strada lo raggiunge a filo, senza gradini né fessure. Due attraversamenti della stessa strada a meno di 45 m
   (un fiume attorno a un'isola, o il collo di un'ansa) sono un solo ponte lungo a travatura d'acciaio.

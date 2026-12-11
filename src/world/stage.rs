@@ -314,7 +314,12 @@ fn plan_stage(land: &mut Relief, cfg: &GameConfig, seed: u32, st: &Stage, roads:
     let ni = n as i32;
     let s = &st.scheme;
     let o = st.off;
-    let mut p = Plot::new(land, vh, f, wl, cfg.build.clone(), seed ^ 0x57a6_e000);
+    // a bridge's carriageway is its road's: the road goes on over the deck at its own width, never narrower or wider
+    let mut build = cfg.build.clone();
+    (build.bridge_w_main_conc, build.bridge_w_main_steel) = (build.road_w_main, build.road_w_main);
+    (build.bridge_w_conc, build.bridge_w_steel, build.bridge_w_wood) = (build.road_w_road, build.road_w_road, build.road_w_road);
+    build.bridge_w_track_wood = build.road_w_track;
+    let mut p = Plot::new(land, vh, f, wl, build, seed ^ 0x57a6_e000);
     p.road = roads.mask.clone();
     p.settle_maps();
     // the bridges on the crossings the scheme gave a bridge; the others stay the ground's fords
