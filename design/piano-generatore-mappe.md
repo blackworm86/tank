@@ -114,11 +114,23 @@ Ogni tappa di lavoro finisce con qualcosa da guardare o da giocare.
 | **G6** | Integrazione con l'Orda: posizioni difensive, ingresso a ondate, tappa invasa | la tappa giocata col timer |
 | **G7** | Verifica della distruzione: mappe percorribili dopo una battaglia lunga | una partita di prova con il report delle misure prima e dopo |
 
-## 8. Da decidere prima di partire
+## 8. Decisi prima di partire (2026-12-11)
 
-Una domanda alla volta:
+Le quattro decisioni, prese con il direttore una alla volta. Le regole che ne nascono sono in
+[regole-mappe.md](regole-mappe.md).
 
-1. Il primo bioma da costruire.
-2. Forma della tappa: quadrata (~300 × 300) o allungata nel senso del viaggio (~250 × 400).
-3. L'elenco dei tipi di punto d'interesse (fa parte degli "elenchi").
-4. Le soglie delle misure (fanno parte dei "numeri"). Per G1 servono valori provvisori, che si regolano guardando l'atlante.
+1. **Primo bioma:** la campagna temperata (borghi, fattorie, siepi, boschi, un fiume o un fosso).
+2. **Forma della tappa:** entrambe, con misure variabili da una tappa all'altra. Quadrata (circa 260-320 m di lato) o
+   allungata nel senso del viaggio (circa 220-280 × 360-440 m).
+3. **Primi punti d'interesse:** deposito, relitto, campo nemico.
+4. **Soglie provvisorie:**
+   - dislivello ≤ 8 m;
+   - 0-2 alture di 4-5 m, ognuna su un incrocio o su un punto d'interesse;
+   - pendenza lungo le vie ≤ 10%;
+   - 2-3 vie distanti ≥ 60 m;
+   - zona aperta ≤ 40 m senza riparo;
+   - nelle zone fitte un riparo ogni ≤ 8 m;
+   - vista lungo una via ≤ 120 m;
+   - campagna circa 40% fitta e 60% aperta lungo le vie;
+   - 3-5 punti d'interesse a < 40 m da una via, con ≥ 2 accessi;
+   - al massimo un corso d'acqua, che non blocca mai una via.
