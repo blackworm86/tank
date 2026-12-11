@@ -82,6 +82,9 @@ pub struct AidsCfg {
     /// The twins' colour times this, over white for the bloom (the JS's flat colour read brighter than the port's
     /// tone mapping leaves it).
     pub xray_gain: f32,
+    /// Our units hidden in smoke show green too (the director, 2026-12-11): the smoke's opacity between the eye and the
+    /// unit at which the green is full (it starts at a quarter).
+    pub xray_smoke_full: f32,
     /// F held while driving is the radio (js `radio_hold`, on).
     pub radio_hold: bool,
     /// How fast time runs while F is held, of the normal (js `radio_slow` 0.4). Below 1: the radio is told from the
@@ -194,6 +197,65 @@ impl Material for XrayMaterial {
     }
 }
 
+/// The smoke twins' shader.
+const SMOKE_XRAY_SHADER: &str = "shaders/spatial_unit_smoke_xray.wesl";
+/// A smoke twin's values (the shader's `SmokeXrayParams`).
+#[derive(Clone, Copy, Debug, ShaderType)]
+pub struct SmokeXrayParams {
+    /// The flat colour, linear (our units' twins' green).
+    pub color: LinearRgba,
+    /// How many plumes (x); the smoke's opacity that gives the full colour (y, `xray_smoke_full`).
+    pub count: Vec4,
+    /// The plumes, three rows each (plumes.rs `Plume::rows`).
+    pub plumes: [Vec4; 192],
+}
+
+/// The material of our units' smoke twins: the green as strong as the smoke between the eye and the unit is thick.
+#[derive(Asset, TypePath, AsBindGroup, Clone)]
+pub struct SmokeXrayMaterial {
+    /// The values.
+    #[uniform(0)]
+    pub p: SmokeXrayParams,
+}
+
+impl Material for SmokeXrayMaterial {
+    fn fragment_shader() -> ShaderRef {
+        ShaderRef::Path(SMOKE_XRAY_SHADER.into())
+    }
+
+    /// In the transparent pass: after the plumes' pass (plumes_pass.rs), so the green lies over the smoke.
+    fn alpha_mode(&self) -> AlphaMode {
+        AlphaMode::Blend
+    }
+
+    fn enable_prepass() -> bool {
+        false
+    }
+
+    fn enable_shadows() -> bool {
+        false
+    }
+
+    /// Drawn where the unit itself is seen (its own depth or nearer: Bevy's depth is reversed, nearer is greater), and
+    /// writing no depth.
+    fn specialize(
+        _pipeline: &MaterialPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        _layout: &MeshVertexBufferLayoutRef,
+        _key: MaterialPipelineKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        if let Some(ds) = descriptor.depth_stencil.as_mut() {
+            ds.depth_write_enabled = Some(false);
+            ds.depth_compare = Some(CompareFunction::GreaterEqual);
+        }
+        Ok(())
+    }
+}
+
+/// Our units' smoke twins' one material, its plumes refreshed each frame (plumes.rs `feed`).
+#[derive(Resource, Clone)]
+pub struct SmokeXrayMat(pub Handle<SmokeXrayMaterial>);
+
 /// A unit's root: its twins' colour (a raider's red) and whether they show (not once it is dead).
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Xray {
@@ -223,6 +285,7 @@ pub struct AidsPlugin;
 impl Plugin for AidsPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(MaterialPlugin::<XrayMaterial>::default())
+            .add_plugins(MaterialPlugin::<SmokeXrayMaterial>::default())
             .add_systems(Startup, make_xray_mats)
             .add_systems(Update, (tint_units, twin_meshes, switch_twins, units_after_twins).chain())
             .init_resource::<RadioHold>()
@@ -247,7 +310,7 @@ fn linear(hex: u32) -> LinearRgba {
     Color::srgb_u8((hex >> 16) as u8, (hex >> 8) as u8, hex as u8).to_linear()
 }
 
-fn make_xray_mats(mut commands: Commands, cfg: Res<GameConfig>, mut mats: ResMut<Assets<XrayMaterial>>) {
+fn make_xray_mats(mut commands: Commands, cfg: Res<GameConfig>, mut mats: ResMut<Assets<XrayMaterial>>, mut smoke: ResMut<Assets<SmokeXrayMaterial>>) {
     let a = &cfg.aids;
     let mut make = |hex: u32, pull: f32| {
         let c = linear(hex) * a.xray_gain;
@@ -258,6 +321,9 @@ fn make_xray_mats(mut commands: Commands, cfg: Res<GameConfig>, mut mats: ResMut
         [make(a.xray_foes, a.xray_pull_man), make(a.xray_foes, a.xray_pull_veh)],
     ];
     commands.insert_resource(XrayMats(set));
+    let green = linear(a.xray_ours) * a.xray_gain;
+    let p = SmokeXrayParams { color: LinearRgba { alpha: 1.0, ..green }, count: Vec4::new(0.0, a.xray_smoke_full, 0.0, 0.0), plumes: [Vec4::ZERO; 192] };
+    commands.insert_resource(SmokeXrayMat(smoke.add(SmokeXrayMaterial { p })));
 }
 
 /// Marks each unit's root as it comes, with its side: the men by their squad's side, the tank and our transports
@@ -288,39 +354,40 @@ fn tint_units(
 fn twin_meshes(
     mut commands: Commands,
     mats: Option<Res<XrayMats>>,
+    smoke: Option<Res<SmokeXrayMat>>,
     new: Query<(Entity, &Mesh3d, Option<&SkinnedMesh>), (With<MeshMaterial3d<StandardMaterial>>, Without<XrayChecked>, Without<XrayTwin>)>,
     parents: Query<&ChildOf>,
     roots: Query<&Xray>,
 ) {
-    let Some(mats) = mats else { return };
+    let (Some(mats), Some(smoke)) = (mats, smoke) else { return };
     for (e, mesh, skin) in &new {
         let root = std::iter::once(e).chain(parents.iter_ancestors(e)).find(|a| roots.contains(*a));
         let twin = root.map(|root| {
             let x = roots.get(root).copied().unwrap_or(Xray { raider: false, veh: false, on: true });
             let mat = mats.0[usize::from(x.raider)][usize::from(x.veh)].clone();
-            (
-                Mesh3d(mesh.0.clone()),
-                MeshMaterial3d(mat),
-                Transform::IDENTITY,
-                Visibility::Inherited,
-                NotShadowCaster,
-                NotShadowReceiver,
-                NoFrustumCulling,
-                XrayTwin(root),
-            )
+            let base = (Mesh3d(mesh.0.clone()), Transform::IDENTITY, Visibility::Inherited, NotShadowCaster, NotShadowReceiver, NoFrustumCulling, XrayTwin(root));
+            // ours get a second twin, green where the smoke hides them
+            let in_smoke = (!x.raider).then(|| (base.clone(), MeshMaterial3d(smoke.0.clone())));
+            ((base, MeshMaterial3d(mat)), in_smoke)
         });
         let skin = skin.cloned();
         // a stand-in may be gone by the time the commands run (its model came): then nothing is done
         commands.entity(e).queue_silenced(move |mut ew: EntityWorldMut| {
             ew.insert(XrayChecked);
-            match (twin, skin) {
-                (Some(t), Some(s)) => {
-                    ew.with_child((t, s));
+            let Some((t, in_smoke)) = twin else { return };
+            match skin {
+                Some(s) => {
+                    ew.with_child((t, s.clone()));
+                    if let Some(m) = in_smoke {
+                        ew.with_child((m, s));
+                    }
                 }
-                (Some(t), None) => {
+                None => {
                     ew.with_child(t);
+                    if let Some(m) = in_smoke {
+                        ew.with_child(m);
+                    }
                 }
-                _ => {}
             }
         });
     }

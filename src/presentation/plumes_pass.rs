@@ -1,5 +1,7 @@
-//! Fire and smoke drawn over everything (assets/shaders/plumes.wesl): a fullscreen pass after the main transparent
-//! pass, when the map, the units (the transmissive pass) and the transparent things have written their depth. Each
+//! Fire and smoke drawn over the map and the units (assets/shaders/post_fx_plumes.wesl): a fullscreen pass between the
+//! transmissive pass (the units) and the transparent one, when the map and the units have written their depth. The
+//! transparent things come after it: among them the green twins of our units hidden in the smoke (aids.rs
+//! `SmokeXrayMaterial`). Each
 //! pixel reads how far its ray goes and marches the plumes up to there, so the smoke in front of a tank or a man covers
 //! him and the smoke behind him stays behind. With no plume the pass is skipped.
 //!
@@ -7,6 +9,7 @@
 
 use bevy::{
     core_pipeline::{Core3d, Core3dSystems, FullscreenShader, core_3d::main_transparent_pass_3d},
+    pbr::main_transmissive_pass_3d,
     prelude::*,
     render::{
         Render, RenderApp, RenderStartup, RenderSystems,
@@ -24,9 +27,9 @@ use bevy::{
 };
 
 /// The pass's shader.
-const PLUME_SHADER: &str = "shaders/plumes.wesl";
+const PLUME_SHADER: &str = "shaders/post_fx_plumes.wesl";
 
-/// What the pass needs of the view and the plumes this frame, on the camera (plumes.wesl `PlumeView`, same order).
+/// What the pass needs of the view and the plumes this frame, on the camera (post_fx_plumes.wesl `PlumeView`, same order).
 #[derive(Component, ExtractComponent, Clone, Copy, ShaderType)]
 #[extract_app(RenderApp)]
 pub struct PlumeView {
@@ -43,7 +46,7 @@ pub struct PlumeView {
     /// How many plumes (x).
     pub count: Vec4,
     /// Three rows a plume (plumes.rs `Plume::rows`).
-    pub plumes: [Vec4; 96],
+    pub plumes: [Vec4; 192],
 }
 
 impl Default for PlumeView {
@@ -55,7 +58,7 @@ impl Default for PlumeView {
             sun_light: Vec4::ONE,
             hemi_sky: Vec4::ONE,
             count: Vec4::ZERO,
-            plumes: [Vec4::ZERO; 96],
+            plumes: [Vec4::ZERO; 192],
         }
     }
 }
@@ -116,7 +119,7 @@ fn prepare_pipelines(
     }
 }
 
-/// After the main transparent pass: the plumes over what each pixel shows.
+/// After the units, before the transparent things: the plumes over what each pixel shows.
 fn plumes_pass(
     view: ViewQuery<(&ViewTarget, &ViewDepthStencilTexture, &PlumeView, &DynamicUniformIndex<PlumeView>, &PlumePipelineId)>,
     base: Res<PlumePipeline>,
@@ -160,6 +163,6 @@ impl Plugin for PlumesPassPlugin {
             .init_resource::<SpecializedRenderPipelines<PlumePipeline>>()
             .add_systems(RenderStartup, init_pipeline)
             .add_systems(Render, prepare_pipelines.in_set(RenderSystems::Prepare))
-            .add_systems(Core3d, plumes_pass.after(main_transparent_pass_3d).in_set(Core3dSystems::MainPass));
+            .add_systems(Core3d, plumes_pass.after(main_transmissive_pass_3d).before(main_transparent_pass_3d).in_set(Core3dSystems::MainPass));
     }
 }

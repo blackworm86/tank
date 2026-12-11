@@ -3,17 +3,22 @@
 //! glows with a blackbody colour, the smoke is black or white by its albedo, lit by the sun on one side and dark on
 //! the other, and shades the ground under it.
 //!
-//! This first step is a lab: `RUSTLINE_PLUME_LAB=fusto|napalm|getto|mezzo|fienile|peggiore` lays the plumes of one
+//! This first step is a lab: `RUSTLINE_PLUME_LAB=fusto|napalm|getto|mezzo|fienile|esplosioni|peggiore` lays the plumes of one
 //! case a few metres from where the camera looks, so they can be seen and their cost measured against the same run
 //! without them. The game's own fires do not feed it yet.
 
 use bevy::prelude::*;
 
-use super::{camera::RtsCamera, plumes_pass::PlumeView, voxel_render::VoxelMaterial};
+use super::{
+    aids::{SmokeXrayMat, SmokeXrayMaterial},
+    camera::RtsCamera,
+    plumes_pass::PlumeView,
+    voxel_render::VoxelMaterial,
+};
 use crate::world::VoxelMap;
 
 /// The most plumes the shader takes (three rows each in `VoxelParams::plumes`).
-pub const MAX_PLUMES: usize = 32;
+pub const MAX_PLUMES: usize = 64;
 
 /// A column (rising from `base`) or a ball (around `base`) of smoke and heat.
 #[derive(Clone, Copy, Debug)]
@@ -78,14 +83,17 @@ fn fire(out: &mut Vec<Plume>, at: Vec3, r: f32, h: f32, heat: f32, smoke_h: f32,
 
 /// The flamethrower's jet from `from` toward `to`: a stream of burning fuel along its ballistic arc, strokes from knot
 /// to knot, thin and white-hot at the nozzle, wider, cooler and smokier as it flies; a pool burning where it lands.
-/// The fuel's flow is the noise running along each stroke (plumes.wesl).
-fn jet(out: &mut Vec<Plume>, from: Vec3, to: Vec3, _t: f32, seed: f32) {
+/// The fuel's flow is the noise running along each stroke (post_fx_plumes.wesl).
+fn jet(out: &mut Vec<Plume>, from: Vec3, to: Vec3, t: f32, seed: f32) {
     let flight = 0.9;
     let g = Vec3::new(0.0, -9.8, 0.0);
     let v = (to - from - 0.5 * g * flight * flight) / flight;
+    // the stream sways as the nozzle is swung and the fuel breaks up: more toward its end
+    let side = (to - from).cross(Vec3::Y).normalize_or_zero();
     let at = |f: f32| {
         let s = f * flight;
-        from + v * s + 0.5 * g * s * s
+        let sway = side * (t * 7.0 + f * 6.0).sin() * 0.35 * f + Vec3::Y * (t * 5.0 + f * 9.0).cos() * 0.2 * f;
+        from + v * s + 0.5 * g * s * s + sway
     };
     let n = 7;
     for k in 0..n {
@@ -108,10 +116,37 @@ fn jet(out: &mut Vec<Plume>, from: Vec3, to: Vec3, _t: f32, seed: f32) {
     fire(out, to, 1.6, 1.4, 1.1, 12.0, 0.08, 1.0, Vec2::new(2.0, 1.0), seed + 20.0);
 }
 
-/// An explosion `age` seconds old: a fireball swelling, rising and cooling into black smoke.
+/// An explosion `age` seconds old: a fireball swelling, rising and cooling into black smoke, four puffs bursting out
+/// of it so it is not a sphere, and three of dust rolling out along the ground and settling.
 fn blast(out: &mut Vec<Plume>, at: Vec3, age: f32, seed: f32) {
     let r = 4.5 * (1.0 - (-age * 3.5).exp()) + 0.3;
-    out.push(Plume { base: at + Vec3::Y * (1.0 + age * 2.5), r, h: 0.0, ball: true, seg: Vec3::ZERO, heat: (1.6 - age * 1.3).max(0.0), albedo: 0.15, density: 0.5 + age * 0.25, wind: Vec2::ZERO, seed });
+    let heat = (1.6 - age * 1.3).max(0.0);
+    let mid = at + Vec3::Y * (1.0 + age * 2.5);
+    let ball = |base: Vec3, r: f32, heat: f32, albedo: f32, density: f32, seed: f32| Plume {
+        base,
+        r,
+        h: 0.0,
+        ball: true,
+        seg: Vec3::ZERO,
+        heat,
+        albedo,
+        density,
+        wind: Vec2::ZERO,
+        seed,
+    };
+    out.push(ball(mid, r, heat, 0.12, 0.5 + age * 0.3, seed));
+    for k in 0..4 {
+        let a = seed * 2.4 + k as f32 * 1.57 + (seed * 7.1 + k as f32).sin() * 0.5;
+        let dir = Vec3::new(a.cos(), 0.45 + 0.35 * (seed + k as f32 * 1.3).sin(), a.sin()).normalize();
+        out.push(ball(mid + dir * r * 0.45, r * 0.7, heat * 0.5, 0.12, 0.55 + age * 0.3, seed + 1.0 + k as f32));
+    }
+    let settle = (1.0 - age / 3.0).max(0.0);
+    for k in 0..3 {
+        let b = seed * 1.7 + k as f32 * 2.09;
+        let reach = r * (0.9 + 0.5 * age.min(1.0));
+        let q = at + Vec3::new(b.cos() * reach, 0.6, b.sin() * reach);
+        out.push(ball(q, 0.8 + 2.5 * (1.0 - (-age * 2.0).exp()), 0.0, 0.55, 0.22 * settle, seed + 10.0 + k as f32));
+    }
 }
 
 /// The lab's plumes for its case at `at` (the ground's height `g` at each place), at time `t`.
@@ -132,6 +167,11 @@ fn lab_plumes(case: &str, at: Vec3, t: f32, g: &dyn Fn(Vec2) -> f32) -> Vec<Plum
         "mezzo" => vehicle(&mut out, p(4.0, -2.0), 4.0),
         "fienile" => barn(&mut out, p(5.0, 3.0), 5.0),
         "nessuno" => {}
+        "esplosioni" => {
+            for (k, (dx, dz)) in [(6.0, 0.0), (-6.0, 7.0), (9.0, -8.0)].into_iter().enumerate() {
+                blast(&mut out, p(dx, dz), (t + k as f32) % 3.0, 50.0 + k as f32);
+            }
+        }
         _ => {
             // the worst case: eight fires of every kind, three blasts one after another, the jet
             barrel(&mut out, p(-10.0, -8.0), 11.0);
@@ -185,6 +225,8 @@ fn feed(
     boxes: Query<&MeshMaterial3d<VoxelMaterial>>,
     mut materials: ResMut<Assets<VoxelMaterial>>,
     mut cams: Query<(Entity, &Camera, &GlobalTransform, Option<&mut PlumeView>), With<RtsCamera>>,
+    smoke: Option<Res<SmokeXrayMat>>,
+    mut smoke_mats: ResMut<Assets<SmokeXrayMaterial>>,
     mut was: Local<usize>,
 ) {
     let n = plumes.0.len().min(MAX_PLUMES);
@@ -198,6 +240,12 @@ fn feed(
         m.params.plumes[i * 3..i * 3 + 3].copy_from_slice(&p.rows());
     }
     m.params.plume_n = Vec4::new(n as f32, 0.0, 0.0, 0.0);
+    // our units' green twins where the smoke hides them (aids.rs SmokeXrayMaterial)
+    if let Some(sm) = smoke.as_ref().and_then(|h| smoke_mats.get_mut(&h.0)) {
+        let mut sm = sm;
+        sm.p.count.x = n as f32;
+        sm.p.plumes = m.params.plumes;
+    }
     // the fullscreen pass's view of them (plumes_pass.rs): drawn over the units too
     for (e, cam, at, view) in &mut cams {
         let clip_from_world = cam.clip_from_view() * at.to_matrix().inverse();
@@ -284,7 +332,7 @@ mod tests {
 
     #[test]
     fn every_case_fits_the_shader() {
-        for case in ["fusto", "napalm", "getto", "mezzo", "fienile", "peggiore"] {
+        for case in ["fusto", "napalm", "getto", "mezzo", "fienile", "esplosioni", "peggiore"] {
             for t in [0.0, 1.3, 2.9] {
                 let v = lab_plumes(case, Vec3::ZERO, t, &|_| 0.0);
                 assert!(!v.is_empty() && v.len() <= MAX_PLUMES, "{case}: {}", v.len());

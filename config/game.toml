@@ -1226,6 +1226,7 @@ xray_foes = 0xff4030         # ... red for the raiders
 xray_pull_man = 0.4          # port: a twin pulled 0.4 m toward the camera (feet sunk in the ground), see aids.rs; only the map's depth is met
 xray_pull_veh = 1.0          # ... and 1 m for a vehicle (a hull dipping into a slope)
 xray_gain = 1.5              # port: the flat colour half again, so it reads through the tone mapping as bright as the JS's
+xray_smoke_full = 0.8        # the director, 2026-12-11: our units hidden in smoke show green too; full green where the smoke between eye and unit hides 80% of it (from 25%)
 radio_hold = true            # config.js radio_hold @35266ce: F held while driving is the radio (iteration 182)
 radio_slow = 0.4             # config.js radio_slow: time runs at 40% while F is held
 cover_shields = true         # config.js cover_shields: a shield of the cover each man has (one per squad while driving)
