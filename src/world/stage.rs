@@ -113,7 +113,11 @@ pub fn generate(cfg: &GameConfig, st: &Stage, seed: u32, stage: &mut dyn FnMut(u
         None => None,
     };
     land.spec.biome = green;
-    let mut world: VoxelWorld = columns::build(&land, &cfg.columns, ids, dims, cfg.world.voxel_m, cfg.world.brick_capacity, bground).map_err(|e| e.to_string())?;
+    // the countryside's hills are earth to their tops: no rock by height (the old maps' mountains began at 17 m, and
+    // a 12 m hill on an escarpment's raised side reaches that); steep faces still show rock
+    let mut cols = cfg.columns.clone();
+    cols.rock_above_m = f32::INFINITY;
+    let mut world: VoxelWorld = columns::build(&land, &cols, ids, dims, cfg.world.voxel_m, cfg.world.brick_capacity, bground).map_err(|e| e.to_string())?;
     world.set_kinds(materials.kinds(ids.water));
     stage(5);
     let look = layout::RoadLook::resolve(&materials, &roads.lines, st.wear)?;
@@ -217,7 +221,7 @@ fn roads_of(st: &Stage, land: &Relief, b: &super::plot::BuildCfg) -> Roads {
         let (x, z) = (q.x.floor() as i32, q.y.floor() as i32);
         x >= 0 && z >= 0 && (x as usize) < n && (z as usize) < n && land.wt[x as usize + n * z as usize] >= 0.0
     };
-    let mut add = |pts: Vec<Vec2>, class: u32, trunk: bool, crossings: Vec<f32>, step: f32| {
+    let mut add = |pts: Vec<Vec2>, class: u32, trunk: bool, crossings: Vec<Vec<f32>>, step: f32| {
         let li = lines.len();
         // the carriageway's half width less half a cell (`Line::hw`) from its class's whole width
         let hw = (match class {
@@ -236,9 +240,13 @@ fn roads_of(st: &Stage, land: &Relief, b: &super::plot::BuildCfg) -> Roads {
         let h: Vec<f32> = pts.iter().map(|p| land.hf[(p.x.floor().clamp(0.0, (n - 1) as f32) as usize) + n * (p.y.floor().clamp(0.0, (n - 1) as f32) as usize)]).collect();
         let m = pts.len();
         let mut runs = Vec::new();
-        for sp in crossings {
-            let k = ((sp / step).round() as usize).min(m.saturating_sub(1));
-            let (mut w0, mut w1) = (k, k);
+        // each group of crossings is one bridge: one alone over its water, two close together (Rv4: round an island)
+        // one long span from the first's near bank to the last's far bank
+        for group in crossings {
+            let (Some(&first), Some(&last)) = (group.first(), group.last()) else { continue };
+            let k0 = ((first / step).round() as usize).min(m.saturating_sub(1));
+            let k1 = ((last / step).round() as usize).min(m.saturating_sub(1));
+            let (mut w0, mut w1) = (k0, k1);
             while w0 > 0 && wet(pts[w0 - 1]) {
                 w0 -= 1;
             }
@@ -249,14 +257,26 @@ fn roads_of(st: &Stage, land: &Relief, b: &super::plot::BuildCfg) -> Roads {
             let (s0, s1) = (w0.saturating_sub(reach), (w1 + reach).min(m - 1));
             let dir = (pts[s1] - pts[s0]).normalize_or(Vec2::Y);
             runs.push((w0, w1));
-            spans.push(Span { line: li, s0, s1, w0, w1, dir: dir.into(), river: true, bridge: true, water_m: (w1 - w0 + 1) as f32 * step });
+            spans.push(Span { line: li, s0, s1, w0, w1, dir: dir.into(), river: true, bridge: true, water_m: (w1 - w0 + 1) as f32 * step, long: group.len() > 1 });
         }
         lines.push(Line { pts: pts.iter().map(|p| [p.x, p.y]).collect(), h, fixed: vec![f32::NAN; m], class, hw, grade, trunk, join: None, runs });
     };
     let s = &st.scheme;
     for (ri, ro) in s.routes.iter().enumerate() {
-        let bridges: Vec<f32> = s.water.as_ref().map_or(Vec::new(), |w| w.crossings.iter().filter(|x| x.0 == ri && x.3 == Crossing::Ponte).map(|x| x.2).collect());
-        add(ro.pts.iter().map(|p| *p + st.off).collect(), class_of(ro.kind), ro.kind == RouteKind::Strada, bridges, ro.step);
+        let mut bridges: Vec<f32> = s.water.as_ref().map_or(Vec::new(), |w| w.crossings.iter().filter(|x| x.0 == ri && x.3 == Crossing::Ponte).map(|x| x.2).collect());
+        bridges.sort_by(f32::total_cmp);
+        // grouped as the ground laid their decks: the crossings under one deck are one bridge
+        let mut groups: Vec<Vec<f32>> = Vec::new();
+        for b in bridges {
+            let deck = g.spans.iter().find(|d| d.0 == ri && b >= d.1 && b <= d.2).map(|d| d.1);
+            let same = groups.last().and_then(|gp| gp.last()).is_some_and(|&prev| deck.is_some() && g.spans.iter().any(|d| d.0 == ri && Some(d.1) == deck && prev >= d.1 && prev <= d.2));
+            if same {
+                groups.last_mut().expect("a group").push(b);
+            } else {
+                groups.push(vec![b]);
+            }
+        }
+        add(ro.pts.iter().map(|p| *p + st.off).collect(), class_of(ro.kind), ro.kind == RouteKind::Strada, groups, ro.step);
     }
     for t in &s.traverses {
         add(t.pts.iter().map(|p| *p + st.off).collect(), roads::ROAD, false, Vec::new(), 2.0);
@@ -561,17 +581,22 @@ mod tests {
         let game = crate::config::GameConfig::load(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/config/game.toml"))).expect("the values file reads");
         let c = cfg();
         let mut seen = 0;
-        for seed in 1..=8u64 {
+        for seed in 1..=12u64 {
             let st = plan(&c, seed);
             let (_, land) = generate(&game, &st, seed as u32, &mut |_| {}).expect("the stage builds");
             for b in &land.bridges {
                 let v = Vec2::from(b.b) - Vec2::from(b.a);
                 let u = v.normalize_or(Vec2::Y);
+                // just past each end, across the carriageway: no step and no slot between the deck and the road
                 for (end, out) in [(Vec2::from(b.a), -u), (Vec2::from(b.b), u)] {
-                    let q = end + out * 1.5;
-                    let i = q.x as usize + land.land.n * q.y as usize;
-                    let step = b.deck_m - land.land.hf[i];
-                    assert!(step.abs() <= 0.6, "seed {seed}: the road {step:.2} m under the deck at {q:?}");
+                    for along in [0.25f32, 0.5, 0.75, 1.0, 1.5, 2.0] {
+                        for across in [-0.5f32, 0.0, 0.5] {
+                            let q = end + out * along + u.perp() * across * (b.half_road - 0.5);
+                            let i = q.x as usize + land.land.n * q.y as usize;
+                            let step = b.deck_m - land.land.hf[i];
+                            assert!(step.abs() <= 0.3, "seed {seed}: the road {step:.2} m under the deck {along} m past its end at {q:?}");
+                        }
+                    }
                 }
                 seen += 1;
             }
