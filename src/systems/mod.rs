@@ -317,7 +317,6 @@ fn fight(
     mut battle: ResMut<Battle>,
     mut mission: ResMut<Mission>,
     mut gun_heard: Local<u32>,
-    lo: Option<Res<loadout::Loadout>>,
 ) {
     let Ok((tank, gun)) = tanks.single() else { return };
     let dt = time.delta_secs();
@@ -331,12 +330,10 @@ fn fight(
         battle.hear(crate::systems::ai::NoiseKind::Gun, tank.pos);
     }
     *gun_heard = gun.shots;
-    // the right button free, from the Coassiale's coax_auto_level up, the gunner fires it on his own at a man near the
-    // gun's line (js loadout.js `tankSystems`); the fixed step runs only while driving, never in the pause
-    let lvl = lo.as_deref().map_or(0, |l| l.lvl("coax"));
-    battle.coax_auto = (!controls.coax && lvl >= cfg.combat.coax_auto_level && battle.tank_hp > 0.0).then(|| battle.coax_target(&rules, &inf, tank, cfg.combat.coax_auto_deg)).flatten();
-    // the mouse marks the ground: the gunner lays the coax on it, on a raider's chest if one stands by it (B3)
-    let coax = if controls.coax { controls.mouse.map(|p| crate::systems::combat::coax_mark(&cfg.combat, &inf, p)) } else { battle.coax_auto };
+    // the coax fires only while the right button is held, laid on the mouse (the director, 2026-12-11: no fire of
+    // its own at any level)
+    battle.coax_auto = None;
+    let coax = if controls.coax { controls.mouse.map(|p| crate::systems::combat::coax_mark(&cfg.combat, &inf, p)) } else { None };
     battle.coax_from = Some(crate::systems::gunnery::coax_muzzle(&cfg.gun, tank));
     battle.step(&rules, &mut inf, tank, coax, dt);
     mission.update(&battle, tank.pos, leave, dt);

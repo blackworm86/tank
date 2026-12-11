@@ -117,7 +117,7 @@
 "system.cage.desc" = "Passivo: -45% danni da razzi."
 "system.cage.name" = "Gabbia antirazzo"
 "system.cage.short" = "Gabbia"
-"system.coax.desc" = "La mitragliatrice del click destro: regge più a lungo prima di scaldarsi e spara più in fretta. Dal livello 2 il cannoniere la usa da solo sulla fanteria davanti alla canna."
+"system.coax.desc" = "La mitragliatrice del click destro: regge più a lungo prima di scaldarsi e spara più in fretta."
 "system.coax.name" = "Mitragliatrice coassiale"
 "system.coax.short" = "Coassiale"
 "system.engine.desc" = "Più velocità di punta e molta più accelerazione."
