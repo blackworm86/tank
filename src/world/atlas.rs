@@ -151,6 +151,10 @@ fn svg(c: &SchemeCfg, s: &Scheme) -> String {
     if let Some(wt) = &s.water {
         let col = if wt.kind == WaterKind::Canale { "#3d6f9e" } else { "#5d93c4" };
         let _ = write!(o, "<polyline points='{}' stroke='{col}' stroke-width='{:.1}' fill='none' stroke-linejoin='round'/>", line(&wt.pts), wt.width.max(2.0) * PX);
+        // Rv4: the island branch, thinner
+        if let Some((pts, _)) = &wt.branch {
+            let _ = write!(o, "<polyline points='{}' stroke='{col}' stroke-width='{:.1}' fill='none' stroke-linejoin='round'/>", line(pts), (wt.width * 0.6).max(2.0) * PX);
+        }
         for (ri, at, sp, how) in &wt.crossings {
             let dv = s.routes[*ri].dir(*sp);
             match how {
@@ -185,9 +189,18 @@ fn svg(c: &SchemeCfg, s: &Scheme) -> String {
         }
         let _ = write!(o, "<polygon points='{}' fill='#c0392b' opacity='0.10'/>", line(&fan));
     }
-    // the routes, the links, the hedges, the lone covers
-    for t in &s.traverses {
-        let _ = write!(o, "<polyline points='{}' stroke='#7a7a7a' stroke-width='3' fill='none' stroke-dasharray='6 4'/>", line(&t.pts));
+    // Rv3: the escarpments (raised side hatched) and ridges, their passages left open
+    for sc in &s.scarps {
+        let col = if sc.band.is_some() { "#6b4f2a" } else { "#8a5a2a" };
+        let _ = write!(o, "<polyline points='{}' stroke='{col}' stroke-width='3' fill='none' stroke-dasharray='10 3'/>", line(&sc.pts));
+        if let Some(p) = sc.pts.get(sc.pts.len() / 2) {
+            let what = if sc.band.is_some() { "crinale" } else { "scarpata" };
+            let _ = write!(o, "<text x='{:.1}' y='{:.1}' class=t>{what} {:.1} m</text>", p.x * PX + 6.0, (s.l - p.y) * PX - 6.0, sc.h);
+        }
+    }
+    // the routes, the links, the spurs, the hedges, the lone covers
+    for t in s.traverses.iter().map(|t| &t.pts).chain(s.spurs.iter()) {
+        let _ = write!(o, "<polyline points='{}' stroke='#7a7a7a' stroke-width='3' fill='none' stroke-dasharray='6 4'/>", line(t));
     }
     for ro in &s.routes {
         let (col, wd, dash) = match ro.kind {

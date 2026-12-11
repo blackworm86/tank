@@ -369,6 +369,10 @@ pub fn stamp(w: &mut VoxelWorld, plan: &Plan, g: GroundIds, look: &RoadLook, ids
             if (!centre && !side) || plan.road[(vx / f + n * (vz / f)) as usize] == 0 {
                 continue;
             }
+            // the paint worn off in patches, the more the more worn the road
+            if super::noise::hash2(vx / (2 * f), vz / (2 * f), 716) < look.wear * 0.5 {
+                continue;
+            }
             let top = i32::from(w.heights()[vx as usize + nx * vz as usize]) - 1;
             if top < 1 || w.get(vx, top, vz).0 == g.water {
                 continue;

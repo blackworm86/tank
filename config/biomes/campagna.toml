@@ -6,19 +6,22 @@
 name = "campagna temperata"
 tries = 8                     # R0.2: a scheme that fails a measure is drawn again with a new seed, at most this often
 
-[shape]                       # R1
+[shape]                       # R1, Rv1: the world is square, its side a multiple of 16 m
 square_p = 0.5                # chance of a square stage
 square_m = [260.0, 320.0]     # its side
-long_w_m = [220.0, 280.0]     # an elongated stage's width ...
-long_l_m = [360.0, 440.0]     # ... and length, along the travel
+long_w_m = [220.0, 280.0]     # an elongated stage's corridor, its width ...
+long_l_m = [360.0, 440.0]     # ... in a square this big
 gate_m = 40.0                 # the entry and the exit: a strip of the edge this wide
 step_m = 4.0                  # the sides are rounded to this
 
-[routes]                      # R2.1
+[routes]                      # R2.1, Rv2: roads from edge to edge, straight runs at 0, 45 and 90 degrees
 three_p = 0.6                 # chance of three routes (else two: the Strada and one other)
-inner = [2, 3]                # control points between the fan-out and the fan-in
-sway = 0.15                   # a control point's sideways swing, share of the distance between the lanes
-fan_m = 50.0                  # the routes open out of the entry and close into the exit within this
+legs = [1, 3]                 # a route's sideways shifts (the Strada at most one)
+leg_m = [20.0, 60.0]          # how far a shift moves it across
+turn90_p = 0.35               # a shift is a 90-degree elbow rather than a 45-degree leg
+arc_m = [26.0, 14.0, 8.0]     # bends' radii: main road, secondary road, track
+spur_p = 0.5                  # a side road from an outer route to the side edge
+wear = 0.8                    # Rv2: the roads after the war: patched, holed, broken, their markings faded (0-1)
 edge_m = 28.0                 # the outer lanes this far from the side edges
 traverses = [1, 2]            # links between neighbouring routes ...
 traverse_at = [0.38, 0.62]    # ... at this share of the length
@@ -51,14 +54,19 @@ off_m = [4.0, 12.0]           # a defensive post this far off its route ...
 into_m = [3.0, 12.0]          # ... and this far into the dense zone that faces the open ground
 
 [hills]                       # R2.5
-count_p = [0.3, 0.45, 0.25]   # chance of 0, 1, 2 hills
-radius_m = [25.0, 45.0]
-height_m = [4.0, 5.0]
+count_p = [0.2, 0.4, 0.3, 0.1] # chance of 0, 1, 2, 3 hills (Rv3)
+radius_m = [25.0, 50.0]
+height_m = [4.0, 12.0]        # Rv3: from low rises to hills a tank cannot climb from every side
 off_m = [14.0, 30.0]          # a hill this far from what it overlooks
 
 [water]                       # R2.6, R4
 at = [0.3, 0.7]               # where the watercourse crosses, share of the length
-sway_m = [6.0, 18.0]          # a river's and a stream's bends
+sway_m = [14.0, 34.0]         # Rv4: a river's and a stream's loops swing this far either side
+bend_m = [34.0, 56.0]         # a loop's control point every so many metres across
+wid_var = 0.35                # the width swells and narrows by this share
+branch_p = 0.35               # chance of a second channel round an island ...
+branch_len_m = [60.0, 110.0]  # ... this long ...
+branch_off_m = [18.0, 28.0]   # ... bowing this far from the first
 canal_tilt_deg = 8.0          # a canal crosses straight, tilted at most this
 borgo_ponte_p = 0.5           # the Borgo route's crossing is a bridge (else a ford)
 fiume_m = [8.0, 14.0]         # widths
@@ -70,6 +78,20 @@ fiume = 0.35
 ruscello = 0.3
 canale = 0.15
 nessuna = 0.2
+
+[scarps]                      # Rv3: escarpments and ridges that stop the vehicles
+count = [1, 3]                # escarpments across the travel
+h_m = [2.0, 4.0]              # their step
+wiggle_m = [8.0, 22.0]        # their natural curve, this far either side of straight
+bend_m = [30.0, 50.0]         # a control point every so many metres along
+gaps = [0, 2]                 # natural ramps through one, away from the roads
+gap_w_m = [14.0, 22.0]        # a gap this wide
+ridge_p = 0.3                 # chance of a ridge
+ridge_h_m = [3.0, 6.0]
+ridge_w_m = [15.0, 40.0]
+corridor_h_m = [3.0, 5.0]     # an elongated stage's flanks rise this much
+clear_borgo_m = 15.0          # no escarpment this near a hamlet or a farm
+clear_water_m = 20.0          # nor the water
 
 [limits]                      # R9: the measures' thresholds
 route_gap_m = 60.0            # two routes at least this apart, past the fan-out
@@ -85,10 +107,11 @@ poi_route_m = 40.0            # a point of interest at most this far from a rout
 poi_access = 2                # its accesses ...
 access_turn_deg = 60.0        # ... arriving from directions at least this far apart
 poi_apart_m = 60.0
-hills_max = 2
-hill_h_m = [4.0, 5.0]
+hills_max = 3
+hill_h_m = [4.0, 12.0]
 crossing_clear_m = 15.0       # no junction and no hamlet this near a crossing
 watch_m = 60.0                # a Horde post at most this far from the open ground it watches
+scarp_passes = 2              # Rv3: an escarpment's passages at least (roads through it and gaps)
 
 [relief]                      # R3, R4: the ground under the scheme (step G2)
 cell_m = 1.0                  # the relief's grid (R3: 1 m)
@@ -97,6 +120,9 @@ wave_m = [90.0, 150.0]        # the soft undulations' wavelengths (at least 80 m
 wave_amp_m = [0.4, 0.3]       # ... and their heights (together at most 1.5 m)
 hill_top = 0.35               # a hill's flat top, share of its radius
 hill_slope = 0.15             # a hill's flanks at most this steep
+hill_slope_steep = 0.45       # Rv3: a 12 m hill's flanks this steep (the tank does not climb them), but for one gentle side
+scarp_steep = 1.0             # Rv3: an escarpment's face this steep on average (the tank does not climb it)
+gap_grade = 0.12              # ... and a gap through it a ramp this gentle
 hill_aspect = [1.0, 1.4]      # oval: the long axis this much longer
 fiume_depth_m = [1.5, 2.5]    # the valley's depth under the ground about it
 ruscello_depth_m = [1.5, 2.0]
@@ -106,7 +132,8 @@ fiume_water_m = [0.8, 1.2]    # water depth in the bed
 ruscello_water_m = [0.4, 0.7]
 canale_water_m = 1.0
 ford_depth_m = 0.5            # a ford's water over the road
-deck_clear_m = 0.5            # a bridge deck at least this over the water
+deck_clear_m = 3.0            # a bridge deck this over the water: the bridges' own clearance (bridge_clear_conc), so the
+                              # road meets the deck the bridge rules raise
 grade_strada = 0.08           # R5: the main road's steepest grade
 grade = 0.10                  # the other roads'
 half_strada_m = 4.0           # half widths of the roadway (R5: 7-9, 5-6, 3-4 m)
@@ -118,12 +145,12 @@ smooth_m = 30.0               # a road's profile follows the ground averaged ove
 borgo_margin_m = 8.0          # a hamlet's flat ground blends into the land over this
 
 [relief.limits]               # R9 on the ground
-relief_m = 8.0                # total relief of the dry ground
+relief_m = 16.0               # total relief of the dry ground (Rv3)
 grade = 0.105                 # along any route (a grid's rounding over)
 grade_strada = 0.085
 borgo_flat_m = 1.0
 bank_max = 0.20
-hill_tol_m = 0.75             # a hill's measured height within its range +- this (the undulations under it)
+hill_tol_m = 1.5              # a hill's measured height within its asked height +- this (the ground under it)
 axis_share = 0.12             # natural ground: at most this share of its slopes facing the map's axes ...
 axis_deg = 3.0                # ... within this many degrees
 slope_min = 0.003             # slopes gentler than this are not counted

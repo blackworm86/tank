@@ -13,6 +13,66 @@ di dati, non nel codice. Si regolano guardando le tavole dell'atlante (passo G1)
 
 ---
 
+## Revisione 1 (2026-12-11, dopo la prima prova di G3)
+
+Il direttore ha giocato le prime tappe (commit fd6ede1) e le ha giudicate irrealistiche, piatte e schematiche: le mappe
+devono essere **realistiche, piacevoli da vedere e piene di spunti tattici**. Le sue decisioni (2026-12-11):
+
+- **rilievo:** scarpate e crinali che bloccano i mezzi, e anche colline più alte, non tutte, con un intervallo di
+  altezze;
+- **strade:** su una griglia più stretta, ortogonali o a 45°; possono essere asfaltate, ma l'ambientazione è
+  post-apocalittica, quindi rovinate, sbiadite, danneggiate in vari punti;
+- **fiume:** può non esserci; se c'è, può biforcarsi, cambiare sezione e fare anse.
+
+Le regole sotto sostituiscono le parti di R1-R5 che contraddicono.
+
+### Rv1. La tappa riempie la mappa (sostituisce parte di R1)
+
+- Il mondo del gioco è quadrato: la tappa ne occupa **tutto** il quadrato, da bordo a bordo. Niente fasce vuote.
+- La tappa **allungata** è un corridoio nel quadrato: ai lati il terreno sale dietro una scarpata o un crinale lungo il
+  viaggio, con boschi e campi. Si vede e si raggiunge a piedi, ma i mezzi restano nel corridoio.
+
+### Rv2. Le vie sono strade vere, da bordo a bordo (sostituisce parte di R2.1 e R5)
+
+- Ogni via entra dal **bordo d'ingresso** ed esce dal **bordo d'uscita**, ognuna nel suo punto: niente ventaglio da un
+  solo ingresso. La via Strada è quella da cui entra il carro.
+- Ogni strada è fatta di **rettilinei a 0°, 45° o 90°** rispetto al viaggio, raccordati da **archi** (raggio 20-30 m la
+  principale, 10-15 m la secondaria, 6-10 m la pista). È un'opera dell'uomo: geometrica.
+- La **strada principale è continua** da bordo a bordo, sempre in asfalto; le altre si innestano su di lei con incroci a
+  T o a croce. Le **traverse** sono rettilinei a 90° (o 45°) fra due vie; alcune proseguono fino al bordo laterale.
+- **Strade rovinate:** l'asfalto è sbiadito, la mezzeria a tratti cancellata; ci sono buche, crepe, rattoppi, tratti
+  senza asfalto, crateri, e ai bordi l'erba che avanza. Il danno varia lungo la strada, a chiazze. La carreggiata resta
+  percorribile (R5).
+- **Misure:** ogni strada tocca due bordi o un bordo e un incrocio; segmenti entro 2° da 0, 45 o 90; distanza fra le vie
+  ≥ 60 m (ora anche ai bordi).
+
+### Rv3. Rilievo che blocca (sostituisce R2.5 e R3)
+
+- **Scarpate:** gradini naturali di **2-4 m**, curvi, troppo ripidi per i mezzi (pendenza ≥ 70%), lunghi da un bordo
+  all'altro o che si esauriscono dolcemente. Da **1 a 3** per tappa, di traverso al viaggio. Si passano solo dove una
+  strada le taglia in trincea o dove hanno un **varco** (una rampa naturale). Ogni scarpata ha **almeno 2 passaggi**: ogni
+  passaggio è un punto di controllo.
+- **Crinali:** una fascia rialzata di **3-6 m**, larga 15-40 m, con fianchi ripidi; le strade la tagliano in trincea.
+  Al massimo 1 per tappa.
+- **Colline:** da **0 a 3**, alte da **4 a 12 m** (intervallo nel file del bioma). Le più alte hanno fianchi che il
+  carro non sale da tutti i lati. Ognuna ha uno scopo (R2.5 resta valida su questo).
+- **Fondo:** le ondulazioni dolci restano.
+- Il **dislivello totale** sale a **16 m** al massimo. Lungo le vie la pendenza resta entro il **10%**: dove una via
+  incontra una scarpata, la strada scende in trincea o sale in rilevato.
+- **Borghi in pianura** (resta valido): nessuna scarpata attraversa un borgo.
+- **Misure:** dislivello ≤ 16 m; pendenza lungo le vie ≤ 10%; ogni scarpata con ≥ 2 passaggi; colline nell'intervallo;
+  borghi spianati entro 1 m; natura curva.
+
+### Rv4. Il fiume (sostituisce parte di R2.6 e R4)
+
+- **Facoltativo**, come prima (probabilità nel file del bioma).
+- Se c'è: **anse** marcate, **sezione variabile** (si stringe e si allarga lungo il corso, ±35%), e a volte un **ramo**:
+  si biforca e si riunisce attorno a un'isola, oppure riceve un affluente da un lato.
+- Corre da bordo a bordo, mai interrotto. Ogni via attraversa ogni ramo una volta, su un ponte o un guado.
+- **I ponti sono a quota della strada:** la strada sale all'impalcato con le sue rampe, senza gradini.
+
+---
+
 ## R0. Principi
 
 1. **Prima il gioco, poi il paesaggio.** Ogni strato riceve lo schema tattico e lo rispetta. Nessuno strato può

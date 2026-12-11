@@ -45,6 +45,8 @@ pub struct Stage {
     pub side: usize,
     /// The stage's corner in the world, metres (the scheme's x across, its y along the world's z).
     pub off: Vec2,
+    /// Rv2: how worn its roads are, 0-1.
+    pub wear: f64,
 }
 
 /// The stage of `seed` for the biome `c`: its scheme and ground drawn until every measure passes (the last draft if
@@ -58,9 +60,10 @@ pub fn plan(c: &SchemeCfg, seed: u64) -> Stage {
         Ok(g) => g,
         Err((g, _)) => g,
     };
+    // Rv1: the scheme fills the square world (its side a multiple of 16 m)
     let side = ((scheme.w.max(scheme.l) / 16.0).ceil() as usize * 16).clamp(192, 992);
-    let off = Vec2::new(((side as f32 - scheme.w) / 2.0).floor(), ((side as f32 - scheme.l) / 2.0).floor());
-    Stage { scheme, ground, side, off }
+    let off = Vec2::ZERO;
+    Stage { scheme, ground, side, off, wear: f64::from(c.routes.wear) }
 }
 
 /// The world's resource for a run on a stage (`--tappa`).
@@ -117,7 +120,7 @@ pub fn generate(cfg: &GameConfig, st: &Stage, seed: u32, stage: &mut dyn FnMut(u
     let mut world: VoxelWorld = columns::build(&land, &cfg.columns, ids, dims, cfg.world.voxel_m, cfg.world.brick_capacity, bground).map_err(|e| e.to_string())?;
     world.set_kinds(materials.kinds(ids.water));
     stage(5);
-    let look = layout::RoadLook::resolve(&materials, &roads.lines, cfg.build.road_wear)?;
+    let look = layout::RoadLook::resolve(&materials, &roads.lines, st.wear)?;
     let zones = layout::stamp(&mut world, &plan, ids, &look, &fine_ids, &shades, fine_f).map_err(|e| e.to_string())?;
     stage(6);
     world.settle();
@@ -261,6 +264,25 @@ fn roads_of(st: &Stage, land: &Relief, b: &super::plot::BuildCfg) -> Roads {
     }
     for t in &s.traverses {
         add(t.pts.iter().map(|p| *p + st.off).collect(), roads::ROAD, false, Vec::new(), 2.0);
+    }
+    for sp in &s.spurs {
+        add(sp.iter().map(|p| (*p + st.off).clamp(Vec2::ZERO, Vec2::splat(n as f32 - 0.5))).collect(), roads::ROAD, false, Vec::new(), 2.0);
+    }
+    // each road cell takes its road's class (1 a track, 2 a secondary road, 3 the main road), the highest where two meet
+    for l in &lines {
+        let r = l.hw + 1.0;
+        for p in &l.pts {
+            let (x0, x1) = ((p[0] - r).floor().max(0.0) as usize, ((p[0] + r).ceil() as usize).min(n - 1));
+            let (z0, z1) = ((p[1] - r).floor().max(0.0) as usize, ((p[1] + r).ceil() as usize).min(n - 1));
+            for z in z0..=z1 {
+                for x in x0..=x1 {
+                    let i = x + n * z;
+                    if mask[i] != 0 && (x as f32 + 0.5 - p[0]).hypot(z as f32 + 0.5 - p[1]) <= r {
+                        mask[i] = mask[i].max(l.class as u8 + 1);
+                    }
+                }
+            }
+        }
     }
     let paths: Vec<Vec<[i32; 2]>> = lines.iter().map(Line::cells).collect();
     let main = s.routes.iter().position(|r| r.kind == RouteKind::Strada).map_or_else(|| paths.first().cloned().unwrap_or_default(), |i| paths[i].clone());
@@ -536,6 +558,29 @@ mod tests {
 
     fn cfg() -> SchemeCfg {
         toml::from_str(include_str!("../../config/biomes/campagna.toml")).expect("the countryside's file reads")
+    }
+
+    #[test]
+    fn every_bridge_meets_its_road_without_a_step() {
+        let game = crate::config::GameConfig::load(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/config/game.toml"))).expect("the values file reads");
+        let c = cfg();
+        let mut seen = 0;
+        for seed in 1..=8u64 {
+            let st = plan(&c, seed);
+            let (_, land) = generate(&game, &st, seed as u32, &mut |_| {}).expect("the stage builds");
+            for b in &land.bridges {
+                let v = Vec2::from(b.b) - Vec2::from(b.a);
+                let u = v.normalize_or(Vec2::Y);
+                for (end, out) in [(Vec2::from(b.a), -u), (Vec2::from(b.b), u)] {
+                    let q = end + out * 1.5;
+                    let i = q.x as usize + land.land.n * q.y as usize;
+                    let step = b.deck_m - land.land.hf[i];
+                    assert!(step.abs() <= 0.6, "seed {seed}: the road {step:.2} m under the deck at {q:?}");
+                }
+                seen += 1;
+            }
+        }
+        assert!(seen > 0, "no bridge in eight stages");
     }
 
     #[test]
