@@ -1,4 +1,4 @@
-// plumes.wesl: fire and smoke drawn over everything (presentation/plumes_pass.rs; reports/Fuoco e fumo realistici.md).
+// post_fx_plumes.wesl: fire and smoke drawn over the map and the units (presentation/plumes_pass.rs; reports/Fuoco e fumo realistici.md).
 //
 // Author: Rustline Commander (fire and smoke prototype).
 // Purpose: after the map, the units and the transparent things are drawn, a fullscreen pass reads the depth of what
@@ -6,7 +6,8 @@
 // behind him stays behind. Each plume a column widening as it rises and bent by the wind, or a ball; its smoke a 3D
 // noise scrolled upward as fast as it is hot, black or white by its albedo, lit by the sun through the thickness of the
 // plume on the sun's side and by its own fire from below; its heat glowing with a blackbody colour.
-// Pipeline: Core3d, after the main transparent pass; blends light + what is behind × transmittance.
+// Pipeline: Core3d, after the transmissive pass (the units) and before the transparent one (our units' green twins in
+// the smoke, spatial_unit_smoke_xray.wesl, come after); blends light + what is behind × transmittance.
 // Target and budget: only the pixels whose ray meets a plume's bounding sphere march; the lab's worst case (8 fires,
 // 3 blasts, the jet) stays under 1 ms at 1280x720 on a GTX 1080 Ti.
 
@@ -20,7 +21,7 @@ struct PlumeView {
     sun_light: vec4<f32>,  // the sun's light, linear (rgb)
     hemi_sky: vec4<f32>,   // the light from the sky, linear (rgb)
     count: vec4<f32>,      // how many plumes (x)
-    plumes: array<vec4<f32>, 96>, // three rows a plume (see plume_at)
+    plumes: array<vec4<f32>, 192>, // three rows a plume (see plume_at)
 };
 @group(0) @binding(0) var depth_tex: texture_depth_2d;
 @group(0) @binding(1) var<uniform> pv: PlumeView;
@@ -31,8 +32,13 @@ const HASH_PS: u32 = 1442695041u;
 const HASH_MIX: u32 = 1274126177u;
 const PLUME_EXT: f32 = 1.6;        // extinction a metre of smoke at density 1
 const PLUME_STEP_M: f32 = 0.8;
-const PLUME_STEPS: i32 = 32;
-const MAX_PLUMES: u32 = 32u;
+const IGN_K: vec3<f32> = vec3<f32>(0.06711056, 0.00583715, 52.9829189);
+const BALL_LUMP_MIN: f32 = 0.7;     // a ball's radius, its smallest and largest share where its surface sinks and swells
+const BALL_LUMP_MAX: f32 = 1.45;
+const PLUME_STEPS: i32 = 48;        // the most samples a ray takes
+const PLUME_STEP_MIN_M: f32 = 0.1;  // the finest step, for the jet's thin stream
+const PLUME_STEP_PER_R: f32 = 0.45; // a ball's or a stroke's step: this share of its radius
+const MAX_PLUMES: u32 = 64u;
 const FIRE_GLOW: f32 = 4.5;        // the flames' light a metre at heat 1
 const SMOKE_BLACK: vec3<f32> = vec3<f32>(0.03, 0.028, 0.026);
 const SMOKE_WHITE: vec3<f32> = vec3<f32>(0.8, 0.8, 0.78);
@@ -98,7 +104,7 @@ fn plume_bound(i: u32) -> vec4<f32> {
         return vec4<f32>(a.xyz + e * 0.5, length(e) * 0.5 + a.w);
     }
     if (b.y > 0.5) {
-        return a;
+        return vec4<f32>(a.xyz, a.w * BALL_LUMP_MAX);
     }
     let side = a.w * 4.6 + length(c.xy) * 0.5;
     return vec4<f32>(a.xyz + vec3<f32>(c.x * 0.5, b.x * 0.5, c.y * 0.5), sqrt(b.x * b.x * 0.25 + side * side));
@@ -140,12 +146,14 @@ fn plume_at(i: u32, x: vec3<f32>, t: f32) -> vec4<f32> {
     if (b.y > 0.5) {
         let r = a.w;
         let rel = x - a.xyz;
-        let d = length(rel);
+        // a cauliflower, not a sphere: the radius swells and sinks with a slow noise over the ball's surface
+        let lump = mix(BALL_LUMP_MIN, BALL_LUMP_MAX, vnoise3(rel / max(r, 0.5) * 1.3 + vec3<f32>(c.w * 5.1, -t * 0.4, 0.0), i32(c.w * 3.0)));
+        let d = length(rel) / lump;
         if (d > r) {
             return vec4<f32>(0.0);
         }
-        shape = 1.0 - smoothstep(r * 0.35, r, d);
-        core = 1.0 - smoothstep(0.0, r * 0.85, d);
+        shape = 1.0 - smoothstep(r * 0.4, r, d);
+        core = 1.0 - smoothstep(0.0, r * 0.7, d);
         let o = dot(rel, pv.sun.xyz);
         thick = max(sqrt(max(r * r - (d * d - o * o), 0.0)) - o, 0.0);
         q = rel / max(r, 0.5) * 1.7 + vec3<f32>(0.0, -t * 0.7, 0.0);
@@ -179,7 +187,11 @@ fn plume_at(i: u32, x: vec3<f32>, t: f32) -> vec4<f32> {
     }
     let n = fbm3(q + vec3<f32>(c.w * 3.7), i32(c.w * 7.0));
     let dens = c.z * shape * smoothstep(0.38, 0.62, n + shape * 0.22);
-    let temp = heat * core * smoothstep(0.25, 0.75, n + core * 0.35) * 1.25;
+    var temp = heat * core * smoothstep(0.25, 0.75, n + core * 0.35) * 1.25;
+    if (b.y > 0.5) {
+        // a fireball burns through its whole body, in turbulent tongues, not only at its middle
+        temp = heat * shape * smoothstep(0.35, 0.75, n + core * 0.3) * 1.3;
+    }
     return vec4<f32>(dens, temp, thick, up);
 }
 
@@ -191,8 +203,9 @@ fn plumes_march(ro_m: vec3<f32>, rd: vec3<f32>, t_end: f32, frag_xy: vec2<f32>) 
         return vec4<f32>(0.0, 0.0, 0.0, 1.0);
     }
     // only the plumes this ray passes through: their index and their stretch of the ray
-    var hit: array<u32, 32>;
-    var span: array<vec2<f32>, 32>;
+    var hit: array<u32, 64>;
+    var span: array<vec2<f32>, 64>;
+    var fine: array<f32, 64>;      // the step this plume wants
     var m = 0u;
     var t0 = 1.0e9;
     var t1 = -1.0e9;
@@ -206,6 +219,9 @@ fn plumes_march(ro_m: vec3<f32>, rd: vec3<f32>, t_end: f32, frag_xy: vec2<f32>) 
             if (-bb + sq > 0.0 && -bb - sq < t_end) {
                 hit[m] = i;
                 span[m] = vec2<f32>(-bb - sq, -bb + sq);
+                // balls and strokes are small: step a share of their radius; a column the usual step
+                let kind = pv.plumes[i * 3u + 1u].y;
+                fine[m] = select(PLUME_STEP_M, clamp(pv.plumes[i * 3u].w * PLUME_STEP_PER_R, PLUME_STEP_MIN_M, PLUME_STEP_M), kind > 0.5);
                 m++;
                 t0 = min(t0, -bb - sq);
                 t1 = max(t1, -bb + sq);
@@ -217,13 +233,41 @@ fn plumes_march(ro_m: vec3<f32>, rd: vec3<f32>, t_end: f32, frag_xy: vec2<f32>) 
     if (t1 <= t0) {
         return vec4<f32>(0.0, 0.0, 0.0, 1.0);
     }
-    let steps = clamp(i32(ceil((t1 - t0) / PLUME_STEP_M)), 6, PLUME_STEPS);
-    let ds = (t1 - t0) / f32(steps);
-    var tt = t0 + ds * hash2(i32(frag_xy.x), i32(frag_xy.y), 911);
+    // the march skips the gaps between the plumes and steps as finely as the plumes it is in want
+    // interleaved gradient noise: an even spread of the first step from pixel to pixel, which reads as a fine
+    // texture rather than as grain (Jimenez 2014)
+    let jitter = fract(IGN_K.z * fract(dot(frag_xy, IGN_K.xy)));
+    var tt = t0;
+    var first = true;
     var tr = 1.0;
     var light = vec3<f32>(0.0);
     let time = pv.cam.w;
-    for (var k = 0; k < steps; k++) {
+    for (var k = 0; k < PLUME_STEPS; k++) {
+        var ds = PLUME_STEP_M;
+        var inside = false;
+        var next = 1.0e9;
+        for (var j = 0u; j < m; j++) {
+            if (tt >= span[j].x && tt <= span[j].y) {
+                inside = true;
+                ds = min(ds, fine[j]);
+            } else if (span[j].x > tt) {
+                next = min(next, span[j].x);
+            }
+        }
+        if (!inside) {
+            if (next >= t1) {
+                break;
+            }
+            tt = next;
+            continue;
+        }
+        if (first) {
+            tt += ds * jitter;
+            first = false;
+        }
+        if (tt >= t1) {
+            break;
+        }
         let x = ro_m + rd * tt;
         var dens = 0.0;
         var temp = 0.0;

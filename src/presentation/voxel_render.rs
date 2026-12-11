@@ -201,7 +201,7 @@ pub struct VoxelParams {
     pub war_tint: Vec4,
     /// The plumes of fire and smoke ([`super::plumes`]), three rows each: foot or middle (xyz) and radius (w); height
     /// (x), a ball 1 / a column 0 (y), heat (z), albedo (w); wind at the top (xy), density (z), seed (w).
-    pub plumes: [Vec4; 96],
+    pub plumes: [Vec4; 192],
     /// How many plumes (x).
     pub plume_n: Vec4,
 }
@@ -485,7 +485,7 @@ pub fn voxel_params(map: &VoxelMap, cfg: &RenderCfg, ad: UVec3, lights: &Lights,
         // all seen until the fog's look is set (spawn_world_view)
         war: Vec4::new(crate::systems::fog::CELL_M, 1.0, 0.0, 0.0),
         war_tint: Vec4::new(1.0, 1.0, 1.0, 0.0),
-        plumes: [Vec4::ZERO; 96],
+        plumes: [Vec4::ZERO; 192],
         plume_n: Vec4::ZERO,
     }
 }

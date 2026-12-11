@@ -55,7 +55,7 @@ struct VoxelParams {
     war: vec4<f32>,         // the fog of war (fog_view.rs FogParams): cell metres (x), memory dim (y), memory
                             // desaturation (z), how black the never seen (w)
     war_tint: vec4<f32>,    // memory tint (rgb), the edge line's lightening (w, 0: none)
-    plumes: array<vec4<f32>, 96>, // presentation/plumes.rs: three rows a plume (see plume_at)
+    plumes: array<vec4<f32>, 192>, // presentation/plumes.rs: three rows a plume (see plume_at)
     plume_n: vec4<f32>,     // how many plumes (x)
 };
 @group(3) @binding(0) var grid: texture_3d<u32>;   // one encoded cell a texel: tag in the top 2 bits
@@ -709,10 +709,10 @@ fn water_look(ro: vec3<f32>, rd: vec3<f32>, h: Hit, lit: vec3<f32>, frag_xy: vec
     return c;
 }
 
-// Fire and smoke (presentation/plumes.rs): the plumes themselves are drawn over everything by plumes.wesl; here only
+// Fire and smoke (presentation/plumes.rs): the plumes themselves are drawn over everything by post_fx_plumes.wesl; here only
 // their shadow on the ground (plumes_shadow), from their shape without its noise.
 const PLUME_EXT: f32 = 1.6;        // extinction a metre of smoke at density 1
-const MAX_PLUMES: u32 = 32u;
+const MAX_PLUMES: u32 = 64u;
 
 // A plume's bounding sphere: middle (xyz) and radius (w), metres.
 fn plume_bound(i: u32) -> vec4<f32> {
@@ -780,7 +780,7 @@ fn fragment(in: FragIn) -> FragOut {
     let ro = cam / vm;
     let h = trace(ro, rd, 0u);
     if (!h.hit) {
-        discard; // the sky: the clear colour shows (the smoke before it is plumes.wesl's)
+        discard; // the sky: the clear colour shows (the smoke before it is post_fx_plumes.wesl's)
     }
     var c = shade(ro, rd, h, in.frag_coord.xy);
     // Water: a moving surface over what lies under it (water_look).
