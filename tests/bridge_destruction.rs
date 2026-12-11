@@ -128,11 +128,12 @@ fn the_carriageway_and_the_kind_follow_the_roads_class() {
 
 #[test]
 fn a_wooden_bridge_set_alight_burns_from_span_to_span_and_a_burnt_span_comes_down() {
-    // Arrange: a wooden bridge of three spans, its first span lit by an incendiary on its deck (seed 2 since phase 7
+    // Arrange: a wooden bridge of three spans, its first span lit by an incendiary on its deck (seed 11 since the bridges
+    // reach past a river crossed askew across the whole carriageway, 2026-12-11; seed 2 since phase 7
     // laid the main road's ramps to the deck from the first: seed 1's middle span stands on taller trestles and does
     // not catch)
     let cfg = cfg();
-    let (mut m, land) = map(&cfg, "desert", "rural", "plateau", "plain_river", 2);
+    let (mut m, land) = map(&cfg, "desert", "rural", "plateau", "plain_river", 11);
     let b = *land.bridges.first().expect("a bridge");
     assert_eq!(b.kind, Kind::Wood);
     let order = spans(&m, &b);
@@ -220,3 +221,4 @@ fn a_fallen_span_leaves_a_ford_of_wreckage_a_man_and_every_hull_wades() {
         assert!(h.swims || (cfg.build.bridge_rubble as f32) < h.deep_m, "{} does not wade {} m", h.id, cfg.build.bridge_rubble);
     }
 }
+

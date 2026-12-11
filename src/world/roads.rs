@@ -120,6 +120,9 @@ pub struct Span {
     pub bridge: bool,
     /// The water's length along it, metres.
     pub water_m: f32,
+    /// Rv4: one bridge over two channels close together (a river round an island): its banks are the line's first and
+    /// last stations over the water, not the first dry ground, and it is a steel truss.
+    pub long: bool,
 }
 
 /// A road's ford (T5): a run of a road's axis over the water, its bed `ford_depth` under the surface and
@@ -1646,7 +1649,7 @@ pub fn lay(land: &mut Relief, sites: &[Site], b: &BuildCfg, vh: f32) -> Roads {
             let (dx, dz) = DIRS[ports[pi].dir];
             let el = ((dx * dx + dz * dz) as f32).sqrt();
             let bridge = !deck.is_nan();
-            Some(Span { line: li, s0: a, s1: z, w0, w1, dir: [dx as f32 / el, dz as f32 / el], river: ports[pi].river, bridge, water_m: ports[pi].w })
+            Some(Span { line: li, s0: a, s1: z, w0, w1, dir: [dx as f32 / el, dz as f32 / el], river: ports[pi].river, bridge, water_m: ports[pi].w, long: false })
         })
         .collect();
     // every other run over the water a ford: low and wide, its ramps along the axis, declared where it lies

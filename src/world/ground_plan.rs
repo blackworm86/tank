@@ -37,6 +37,8 @@ pub struct ReliefCfg {
     pub bank_slope: [f32; 2],
     /// Rv4 (second revision): the flood plain's bluffs, up to the land round it, this steep.
     pub bluff_slope: f32,
+    /// Rv4: two bridges of a road closer than this (metres between the crossings) are one long steel span.
+    pub bridge_merge_m: f32,
     pub fiume_water_m: [f32; 2],
     pub ruscello_water_m: [f32; 2],
     pub canale_water_m: f32,
@@ -441,31 +443,45 @@ fn lay_road(c: &ReliefCfg, s: &Scheme, g: &mut Ground, route: Option<usize>, pts
             }
         }
     }
-    // the crossings of this route: a bridge's span level between its ends, over the water
+    // the crossings of this route: a bridge's span level between its ends, over the water; two bridges closer than
+    // bridge_merge_m (a river round an island) are one long span, the island left as it is under it
     let mut spans: Vec<(usize, usize)> = Vec::new();
+    let mut opens: Vec<(usize, usize)> = Vec::new();
     let mut fords: Vec<(usize, f32, f32)> = Vec::new();
     if let (Some(ri), Some(w), Some((wh, depth, wdepth, bank))) = (route, &s.water, water) {
+        let mut bridges: Vec<(usize, f32)> = Vec::new();
         for (_, at, sp, how) in w.crossings.iter().filter(|x| x.0 == ri) {
             let surface = g.at(*at).min(raw[((sp / step) as usize).min(m - 1)]) + 0.0;
             let surface = g.water[g.i(((at.x / g.cell).round() as usize).min(g.nx - 1), ((at.y / g.cell).round() as usize).min(g.ny - 1))].max(surface - depth + wdepth);
             let k = ((sp / step).round() as usize).min(m - 1);
             match how {
-                Crossing::Ponte => {
-                    let reach = ((wh + bank + 2.0) / step).ceil() as usize;
-                    let (a, b) = (k.saturating_sub(reach), (k + reach).min(m - 1));
-                    let deck = (p[a] + p[b]) * 0.5;
-                    let deck = deck.max(surface + c.deck_clear_m);
-                    for q in p.iter_mut().take(b + 1).skip(a) {
-                        *q = deck;
-                    }
-                    spans.push((a, b));
-                    g.decks.push(Deck { a: pts[a], b: pts[b], z: deck, water: surface, half });
-                    if let Some(ri) = route {
-                        g.spans.push((ri, a as f32 * step, b as f32 * step));
-                    }
-                }
+                Crossing::Ponte => bridges.push((k, surface)),
                 Crossing::Guado => fords.push((k, surface - c.ford_depth_m, surface)),
             }
+        }
+        bridges.sort_by_key(|b| b.0);
+        let merge = (c.bridge_merge_m / step).round() as usize;
+        let mut groups: Vec<(usize, usize, f32)> = Vec::new();
+        for (k, sfc) in bridges {
+            match groups.last_mut() {
+                Some(gp) if k - gp.1 <= merge => {
+                    gp.1 = k;
+                    gp.2 = gp.2.max(sfc);
+                }
+                _ => groups.push((k, k, sfc)),
+            }
+        }
+        let reach = ((wh + bank + 2.0) / step).ceil() as usize;
+        for (k0, k1, surface) in groups {
+            let (a, b) = (k0.saturating_sub(reach), (k1 + reach).min(m - 1));
+            let deck = ((p[a] + p[b]) * 0.5).max(surface + c.deck_clear_m);
+            for q in p.iter_mut().take(b + 1).skip(a) {
+                *q = deck;
+            }
+            spans.push((a, b));
+            opens.push((k0, k1));
+            g.decks.push(Deck { a: pts[a], b: pts[b], z: deck, water: surface, half });
+            g.spans.push((ri, a as f32 * step, b as f32 * step));
         }
     }
     // within the grade: forward and back, the bridges' decks held
@@ -510,7 +526,7 @@ fn lay_road(c: &ReliefCfg, s: &Scheme, g: &mut Ground, route: Option<usize>, pts
         let (d, k) = best[i];
         // under a bridge only the water stays open: up to its edge the road runs on an embankment at the deck's level,
         // where the bridge's abutments stand
-        if !d.is_finite() || (g.water[i].is_finite() && spans.iter().any(|&(a, b)| k >= a && k <= b)) || (route.is_none() && g.kind[i] == 1) {
+        if !d.is_finite() || (g.water[i].is_finite() && spans.iter().any(|&(a, b)| k >= a && k <= b)) || opens.iter().any(|&(a, b)| k > a && k < b) || (route.is_none() && g.kind[i] == 1) {
             continue;
         }
         let w = if d <= half { 1.0 } else { 1.0 - smoothstep(((d - half) / c.shoulder_m).clamp(0.0, 1.0)) };
@@ -625,8 +641,19 @@ pub fn measure(c: &ReliefCfg, s: &Scheme, g: &Ground) -> Vec<Check> {
         cross_ok &= f.water - f.road <= c.ford_depth_m + 0.05;
         cv.push(format!("guado {:.1} m d'acqua", f.water - f.road));
     }
-    let want = s.water.as_ref().map_or(0, |w| w.crossings.len());
-    cross_ok &= g.decks.len() + g.fords.len() == want;
+    // every crossing under a deck (one long deck may carry two, Rv4) or at a ford
+    if let Some(w) = &s.water {
+        for (_, at, _, how) in &w.crossings {
+            cross_ok &= match how {
+                Crossing::Ponte => g.decks.iter().any(|d| {
+                    let (ab, ap) = (d.b - d.a, *at - d.a);
+                    let t = (ap.dot(ab) / ab.length_squared().max(1e-6)).clamp(0.0, 1.0);
+                    (d.a + ab * t).distance(*at) < 3.0
+                }),
+                Crossing::Guado => g.fords.iter().any(|f| f.at.distance(*at) < 3.0),
+            };
+        }
+    }
     add("ponti e guadi", if cv.is_empty() { "nessuna acqua".into() } else { cv.join(", ") }, format!("ponte ≥ {:.1} m sull'acqua, guado ≤ {:.1} m", c.deck_clear_m, c.ford_depth_m), cross_ok);
     // R0.3: natural ground has no slopes facing the map's axes more than chance would
     let (mut axis, mut all) = (0u32, 0u32);
@@ -952,8 +979,12 @@ mod survey_pairs {
     #[ignore = "a survey, run by hand"]
     fn survey_pairs() {
         let c: super::super::scheme::SchemeCfg = toml::from_str(include_str!("../../config/biomes/campagna.toml")).unwrap();
-        for seed in 1..=30 {
-            if let Ok((s, _)) = super::stage_pair(&c, seed) {
+        for seed in 1..=300 {
+            if let Ok((s, g)) = super::stage_pair(&c, seed) {
+                let bridges = s.water.as_ref().map_or(0, |w| w.crossings.iter().filter(|x| x.3 == super::Crossing::Ponte).count());
+                if bridges > g.decks.len() {
+                    println!("seed {seed}: {bridges} bridges under {} decks", g.decks.len());
+                }
                 if let Some(w) = &s.water {
                     println!("seed {seed}: {} {:.0} m, lakes {}, island {}", w.kind.name(), w.width, w.lakes.len(), w.branch.is_some());
                 }

@@ -88,6 +88,11 @@ fa crescere.
 - **Strade:** ogni via cerca una corsia che attraversi il canale una volta sola, ad almeno 50°. Nessuna strada tocca
   una lanca.
 - **Misure:** se il terreno di uno schema fallisce tutte le sue prove, si ridisegna lo schema (fino a 6 volte).
+- **Profondità (prova del 2026-12-11):** un fiume ha 1,8-2,4 m d'acqua, più di quanto qualsiasi scafo guadi (1,3 m):
+  si passa solo sui ponti e sui guadi delle strade. Un ruscello resta guadabile (0,4-0,7 m).
+- **Ponti:** l'impalcato copre l'acqua su tutta la larghezza della carreggiata, anche quando il fiume passa di sbieco;
+  la strada lo raggiunge a filo, senza gradini né fessure. Due attraversamenti della stessa strada a meno di 45 m
+  (un fiume attorno a un'isola, o il collo di un'ansa) sono un solo ponte lungo a travatura d'acciaio.
 
 ---
 

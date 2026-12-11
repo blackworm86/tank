@@ -189,18 +189,58 @@ pub fn build(p: &mut Plot, roads: &Roads) -> (Vec<Bridge>, Vec<usize>) {
         // the road held the water at its deck from the first: the river gets its bed back under it before the bridge
         // measures its span
         roads::give_bed(p.land, roads, c0, v, sp.water_m / 2.0 + 3.0, p.cfg.road_half_width as f32 + 3.0);
-        let spot = (|| {
+        // Rv4: one long span over two channels (a river round an island): its banks are the line's stations just
+        // before and after the water, the island under it left as it is, a steel truss
+        let long = sp.long.then(|| {
+            let (pa, pb) = (line.pts[sp.w0], line.pts[sp.w1]);
+            let c = [(pa[0] + pb[0]) / 2.0, (pa[1] + pb[1]) / 2.0];
+            let half = dist(pa, pb) / 2.0 + 0.5;
+            let span = 2.0 * half + 2.0;
+            if span > 2.0 * steel_max {
+                return None;
+            }
+            let ground = |q: [f32; 2]| p.land.hf[p.idx(q[0] as i32, q[1] as i32)];
+            let (ha, hb) = (ground(line.pts[sp.w0.saturating_sub(1)]), ground(line.pts[(sp.w1 + 1).min(line.pts.len() - 1)]));
+            let level = (sp.w0..=sp.w1).map(|k| p.land.wt[p.idx(line.pts[k][0] as i32, line.pts[k][1] as i32)]).fold(f32::NEG_INFINITY, f32::max);
+            let kind = Kind::Steel;
+            let floor = line.fixed.get(sp.w0).copied().filter(|f| !f.is_nan()).unwrap_or(f32::NEG_INFINITY);
+            Some(Spot { span: k, c, v, half_wet: half, ha, hb, level, kind, class, score: if main { 0.0 } else { 100.0 } + span * 0.3, floor })
+        });
+        let spot = long.unwrap_or_else(|| (|| {
             // the water across the axis: wet at the middle, the banks the first dry cell each way
             let c0 = (0..=8).map(|i| if i % 2 == 0 { i as f32 * 0.25 } else { -(i as f32 + 1.0) * 0.25 }).map(|o| [c0[0] + v[0] * o, c0[1] + v[1] * o]).find(|q| wet_at(p, *q).is_some_and(|(w, _)| w))?;
+            // each line across the carriageway's width: a river crossed askew reaches past the axis's bank on one
+            // side, and the deck must reach past it there too
+            let half_road = kit(p, kind_for(10.0, class, wood_len, steel_len), class).1 / 2.0 + 0.5;
             let bank = |s: f32| -> Option<(f32, f32)> {
-                let mut d = 0.5;
-                while d < 2.0 * steel_max {
-                    match wet_at(p, [c0[0] + v[0] * d * s, c0[1] + v[1] * d * s])? {
-                        (false, h) => return Some((d, h)),
-                        _ => d += 0.5,
+                let k = half_road.ceil() as i32;
+                let mut far: Option<(f32, f32)> = None;
+                for j in -k..=k {
+                    let t = j as f32 * half_road / k.max(1) as f32;
+                    let o = [c0[0] - v[1] * t, c0[1] + v[0] * t];
+                    let mut d = 0.5;
+                    let mut hit = None;
+                    while d < 2.0 * steel_max {
+                        match wet_at(p, [o[0] + v[0] * d * s, o[1] + v[1] * d * s]) {
+                            Some((false, h)) => {
+                                hit = Some((d, h));
+                                break;
+                            }
+                            Some(_) => d += 0.5,
+                            None => break,
+                        }
+                    }
+                    // the axis must find its bank; a line off it that runs off the map adds nothing
+                    if j == 0 && hit.is_none() {
+                        return None;
+                    }
+                    if let Some(h) = hit
+                        && far.is_none_or(|f| h.0 > f.0)
+                    {
+                        far = Some(h);
                     }
                 }
-                None
+                far
             };
             let ((da, ha), (db, hb)) = (bank(-1.0)?, bank(1.0)?);
             let span = da + db + 2.0;
@@ -228,7 +268,7 @@ pub fn build(p: &mut Plot, roads: &Roads) -> (Vec<Bridge>, Vec<usize>) {
             let score = if main { 0.0 } else { 100.0 } + span * 0.3;
             let floor = line.fixed.get(sp.w0).copied().filter(|f| !f.is_nan()).unwrap_or(f32::NEG_INFINITY);
             Some(Spot { span: k, c, v, half_wet: (da + db) / 2.0, ha, hb, level, kind, class, score, floor })
-        })();
+        })());
         match spot {
             Some(s) => spots.push(s),
             None => unfit.push(k),
@@ -462,9 +502,11 @@ fn raise(p: &mut Plot, s: &Spot, roads: &Roads) -> Bridge {
                 continue;
             }
             let i = p.idx(x, z);
-            // a bank rising past the deck is cut down to the abutment's top
+            // a bank rising past the deck is cut down to the abutment's top: only a cell wholly under the deck (a
+            // ground cell is a metre wide, the bridge's voxels a quarter: a cell the deck's end only half covers, cut,
+            // would leave a slot across the road)
             let dry = p.land.wt[i] < 0.0 || p.land.hf[i] >= p.land.wt[i];
-            if dry && p.land.hf[i] > deck - 0.75 {
+            if dry && p.land.hf[i] > deck - 0.75 && sv >= sa + 0.75 && sv <= sb - 0.75 {
                 p.land.hf[i] = deck - 0.75;
             }
             bed = bed.min(p.land.hf[i]);
