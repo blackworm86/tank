@@ -49,6 +49,20 @@ stone_chance = 0.4            # the ford's track crosses on an old stone bridge 
 fallen_chance = 0.5           # a track on another reach runs to a bridge fallen long ago from both banks
 foot_chance = 0.7             # a path from the road to a footbridge on a third reach: men cross, no hull does
 
+# step M2, group 3: the waters
+branch_p = 0.6                # a branch from the river to the near edge, across the secondary road (on a bridge) ...
+branch_deep_p = 0.35          # ... a second river (no hull wades it), else a stream
+branch_w_m = [6.0, 9.0]       # the second river's width
+stream_w_m = [3.0, 4.5]       # the stream's width ...
+stream_depth_m = 0.7          # ... and water: the tank wades it, men wade it slowly (over ford_m), dry over its stones
+pond_p = 0.5                  # a pond in a lot: a deep middle no hull crosses, a marsh round it, reeds
+pond_r_m = 10.0               # its radius
+pond_depth_m = 1.8            # its middle's water
+marsh_depth_m = 0.35          # its marsh's
+canal_p = 0.5                 # an irrigation canal from the river on the far bank, walled: no hull and no man crosses it
+canal_depth_m = 1.0           # its water (its floor 2 m under the bank: too high to climb out of)
+canal_half_m = 1.0            # half its width
+
 [lots]                        # the weights of the lots the rules leave free
 ruins = 0.06
 farm = 0.08
