@@ -88,6 +88,12 @@ pub struct ModCfg {
     pub roadside_every_m: [f32; 2],
     pub gate_tries: u32,
     pub open_max_m: f32,
+    /// M2: chances of an old stone bridge on the ford's track, of a fallen bridge, of a footbridge.
+    pub stone_chance: f64,
+    /// See `stone_chance`.
+    pub fallen_chance: f64,
+    /// See `stone_chance`.
+    pub foot_chance: f64,
     pub lots: LotWeights,
 }
 
@@ -119,6 +125,18 @@ pub struct Way {
     pub pts: Vec<Vec2>,
     pub class: u32,
     pub ford: bool,
+    /// M2: it crosses the river on an old stone bridge ...
+    pub stone: bool,
+    /// ... on a footbridge (a path for men) ...
+    pub foot: bool,
+    /// ... or up to a bridge fallen long ago from both banks.
+    pub fallen: bool,
+}
+
+impl Way {
+    fn new(pts: Vec<Vec2>, class: u32) -> Self {
+        Self { pts, class, ford: false, stone: false, foot: false, fallen: false }
+    }
 }
 
 /// A stage's plan on its tiles, before anything is built.
@@ -148,6 +166,12 @@ pub struct Layout {
     pub wreck: Option<Vec2>,
     /// See `depot`; and the class of the road it stands on.
     pub checkpoint: Option<(Vec2, Vec2, u32)>,
+    /// M2: the ford's track crosses on an old stone bridge (and `ford_at` is none).
+    pub stone: bool,
+    /// M2: where a fallen bridge's track meets the river, and a footbridge's path.
+    pub fallen_at: Option<Vec2>,
+    /// See `fallen_at`.
+    pub foot_at: Option<Vec2>,
 }
 
 impl Layout {
@@ -237,6 +261,20 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
     let cm = main_reach.map_or(g / 2, |q| q.0);
     let fords: Vec<(usize, usize)> = reaches.iter().copied().filter(|q| q.0.abs_diff(cm) >= 2 && q.0 >= 1 && q.0 + 2 <= g).collect();
     let ford_reach = if fords.is_empty() { None } else { Some(fords[(r() * fords.len() as f64) as usize % fords.len()]) };
+    // M2 group 2: the ford's track on an old stone bridge on some stages; on two more reaches, two tiles from the
+    // others, a bridge fallen long ago (its track runs to the water from both banks) and a footbridge for the men
+    let stone = ford_reach.is_some() && r() < c.stone_chance;
+    let mut taken: Vec<usize> = vec![cm];
+    taken.extend(ford_reach.map(|f| f.0));
+    let spare = |taken: &[usize], roll: f64, pick: f64| -> Option<(usize, usize)> {
+        let ok: Vec<(usize, usize)> = reaches.iter().copied().filter(|q| q.0 >= 1 && q.0 + 2 <= g && taken.iter().all(|&t| t.abs_diff(q.0) >= 2)).collect();
+        (roll < 1.0 && !ok.is_empty()).then(|| ok[(pick * ok.len() as f64) as usize % ok.len()])
+    };
+    let (roll, pick) = (r(), r());
+    let fallen_reach = spare(&taken, if roll < c.fallen_chance { 0.0 } else { 1.0 }, pick);
+    taken.extend(fallen_reach.map(|f| f.0));
+    let (roll, pick) = (r(), r());
+    let foot_reach = spare(&taken, if roll < c.foot_chance { 0.0 } else { 1.0 }, pick);
     // the secondary road two tiles off the river, on the side with room (the start's side first)
     let rs = if path.is_empty() {
         g / 2 - 1
@@ -266,14 +304,33 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
             start_col = cj;
         }
     }
-    ways.push(Way { pts: resample(&main_c, 2.0), class: roads::MAIN, ford: false });
-    ways.push(Way { pts: resample(&[Vec2::new(0.0, zc(rs)), Vec2::new(side as f32, zc(rs))], 2.0), class: roads::ROAD, ford: false });
+    ways.push(Way::new(resample(&main_c, 2.0), roads::MAIN));
+    ways.push(Way::new(resample(&[Vec2::new(0.0, zc(rs)), Vec2::new(side as f32, zc(rs))], 2.0), roads::ROAD));
     let mut ford_at = None;
+    let end = if south { side as f32 } else { 0.0 };
     if let Some((cf, rf)) = ford_reach {
-        let end = if south { side as f32 } else { 0.0 };
-        ways.push(Way { pts: resample(&[Vec2::new(xc(cf), zc(rs)), Vec2::new(xc(cf), end)], 2.0), class: roads::TRACK, ford: true });
-        ford_at = Some(Vec2::new(xc(cf), zc(rf)));
+        let mut w = Way::new(resample(&[Vec2::new(xc(cf), zc(rs)), Vec2::new(xc(cf), end)], 2.0), roads::TRACK);
+        w.ford = !stone;
+        w.stone = stone;
+        ways.push(w);
+        if !stone {
+            ford_at = Some(Vec2::new(xc(cf), zc(rf)));
+        }
     }
+    let fallen_at = fallen_reach.map(|(cx, rx)| {
+        let mut w = Way::new(resample(&[Vec2::new(xc(cx), zc(rs)), Vec2::new(xc(cx), end)], 2.0), roads::TRACK);
+        w.fallen = true;
+        ways.push(w);
+        Vec2::new(xc(cx), zc(rx))
+    });
+    let foot_at = foot_reach.map(|(cx, rx)| {
+        // the path from the road over the footbridge into the tile past the river
+        let far = if south { zc((rx + 1).min(g - 1)) } else { zc(rx.saturating_sub(1)) };
+        let mut w = Way::new(resample(&[Vec2::new(xc(cx), zc(rs)), Vec2::new(xc(cx), far)], 2.0), roads::TRACK);
+        w.foot = true;
+        ways.push(w);
+        Vec2::new(xc(cx), zc(rx))
+    });
     let mut road_tile = vec![false; g * g];
     for w in &ways {
         for p in &w.pts {
@@ -285,7 +342,7 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
     let mut river = Vec::new();
     let (mut half, mut bend) = (Vec::new(), Vec::new());
     if !path.is_empty() {
-        let crossed = |q: (usize, usize)| main_reach == Some(q) || ford_reach == Some(q);
+        let crossed = |q: (usize, usize)| main_reach == Some(q) || ford_reach == Some(q) || fallen_reach == Some(q) || foot_reach == Some(q);
         // a bend's two tiles give no middle of their own: the line cuts across them at 45 degrees, from edge to edge
         let in_bend = |k: usize| (k + 1 < path.len() && path[k + 1].0 == path[k].0) || (k > 0 && path[k - 1].0 == path[k].0);
         let mut corners = vec![Vec2::new(0.0, zc(path[0].1))];
@@ -431,13 +488,14 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
                 a >= 0 && b >= 0 && (a as usize) < g && (b as usize) < g && road_tile[a as usize + g * b as usize]
             })
     };
-    let apart = |i: usize, j: usize| ((i % g) as i32 - (j % g) as i32).abs().max((i / g) as i32 - (j / g) as i32).abs() >= 2;
+    let apart = |i: usize, j: usize| ((i % g) as i32 - (j % g) as i32).abs().max(((i / g) as i32 - (j / g) as i32).abs()) >= 2;
     let camp_tile = camp.map(|v| (v.x as usize / t).min(g - 1) + g * (v.y as usize / t).min(g - 1));
     let mut pois: Vec<usize> = camp_tile.into_iter().collect();
     let mut depot = None;
     let mut wreck = None;
     for which in [Lot::Depot, Lot::Wreck] {
-        let cands: Vec<usize> = (0..g * g).filter(|&i| free(&lot, i) && beside_road(i) && i / g >= 2 && i / g + 2 < g && pois.iter().all(|&j| apart(i, j))).collect();
+        // off the map's edge columns too: a yard on the edge once had no room for its warehouse (seed 12)
+        let cands: Vec<usize> = (0..g * g).filter(|&i| free(&lot, i) && beside_road(i) && i / g >= 2 && i / g + 2 < g && i % g >= 1 && i % g + 1 < g && pois.iter().all(|&j| apart(i, j))).collect();
         if let Some(&i) = cands.get((r() * cands.len() as f64) as usize) {
             lot[i] = which;
             pois.push(i);
@@ -505,7 +563,7 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
     }
     let start = Vec2::new(xc(start_col) + 12.0, 16.0);
     let exit = Vec2::new(xc(exit_col) + 12.0, side as f32 - 16.0);
-    Layout { g, t, side, level, lot, road_tile, river, half, bend, ways, start, exit, camp, ford_at, depot, wreck, checkpoint }
+    Layout { g, t, side, level, lot, road_tile, river, half, bend, ways, start, exit, camp, ford_at, depot, wreck, checkpoint, stone, fallen_at, foot_at }
 }
 
 /// The heights the stage's level 0 and its water stand at, metres.
@@ -762,7 +820,9 @@ fn roads_of(lay: &Layout, hf: &[f32], wt: &[f32], wl: f32, profiles: &[Vec<f32>]
                     k += 1;
                 }
                 let w1 = k;
-                let reach = 4;
+                // the stations the deck may cover past the water: 16 m each side (a stone bridge's whole arches reach
+                // up to 6 m past its span, and the road is laid up to the deck only on these)
+                let reach = 8;
                 let (s0, s1) = (w0.saturating_sub(reach), (w1 + reach).min(m - 1));
                 let dir = (w.pts[s1] - w.pts[s0]).normalize_or(Vec2::Y);
                 runs.push((w0, w1));
@@ -790,7 +850,8 @@ fn roads_of(lay: &Layout, hf: &[f32], wt: &[f32], wl: f32, profiles: &[Vec<f32>]
     let paths: Vec<Vec<[i32; 2]>> = lines.iter().map(Line::cells).collect();
     let main = paths.first().cloned().unwrap_or_default();
     let ford_cells = (0..n * n).filter(|&i| mask[i] != 0 && wt[i] > hf[i]).count() as u32;
-    Roads { mask, paths, main, ford_cells, lines, spans, ..Default::default() }
+    let named = |f: fn(&Way) -> bool| -> Vec<usize> { lay.ways.iter().enumerate().filter(|(_, w)| f(w)).map(|(i, _)| i).collect() };
+    Roads { mask, paths, main, ford_cells, lines, spans, stone_lines: named(|w| w.stone), foot_lines: named(|w| w.foot), fallen_lines: named(|w| w.fallen), ..Default::default() }
 }
 
 /// Whether the rectangle is on the map, off the roads (with `clear` cells to spare), the water and the buildings,
@@ -1195,6 +1256,20 @@ fn fill_lots(p: &mut Plot, lay: &Layout, c: &ModCfg, seed: u64, wood: &mut [u8],
                         }
                         p.cover.push([x0 + 3, z0 + 3]);
                     }
+                    // R6: lone trees, three small clumps in the grass (a meadow's way once ran 47 m bare, seed 8)
+                    let (tx, tz) = (col as i32 * t, row as i32 * t);
+                    for _ in 0..3 {
+                        let cx = tx + 5 + (p.r() * f64::from(t - 10)) as i32;
+                        let cz = tz + 5 + (p.r() * f64::from(t - 10)) as i32;
+                        for dz in -2..=2i32 {
+                            for dx in -2..=2i32 {
+                                let (x, z) = (cx + dx, cz + dz);
+                                if dx * dx + dz * dz <= 4 && p.in_map(x, z) && wood[x as usize + n * z as usize] == 0 {
+                                    wood[x as usize + n * z as usize] = 2;
+                                }
+                            }
+                        }
+                    }
                 }
                 _ => {}
             }
@@ -1202,9 +1277,8 @@ fn fill_lots(p: &mut Plot, lay: &Layout, c: &ModCfg, seed: u64, wood: &mut [u8],
     }
     // along the roads: a wreck on the verge, a pair of hedgehogs, a sandbag nest, never on the roadway; the sides
     // taken in turn, and when the spot is not free the other side, then a few metres on (R6: cover every 40 m at most);
-    // the ford's track too, short of the river's tiles (its way on foot once ran 102 m bare, seed 4)
+    // the tracks too, never in the water (the ford's way on foot once ran 102 m bare, seed 4)
     let clear = c.road_clear_m;
-    let tile_of = |x: i32, z: i32| (x.max(0) as usize / lay.t).min(lay.g - 1) + lay.g * (z.max(0) as usize / lay.t).min(lay.g - 1);
     for (wi, w) in lay.ways.iter().enumerate() {
         if w.pts.len() < 3 {
             continue;
@@ -1221,9 +1295,6 @@ fn fill_lots(p: &mut Plot, lay: &Layout, c: &ModCfg, seed: u64, wood: &mut [u8],
                 let off = a + dir.perp() * side * (5.5 + clear as f32);
                 let (x, z) = (off.x as i32, off.y as i32);
                 let ax = dir.x.abs() > dir.y.abs();
-                if lay.lot[tile_of(x, z)] == Lot::River {
-                    continue 'tries;
-                }
                 match k % 3 {
                     0 if free(p, x - 2, z - 2, 5, 5, 0) => {
                         let g = p.ground(x, z);
@@ -1385,6 +1456,25 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
         let mut made = Made::default();
         let mut wood = vec![0u8; n * n];
         fill_lots(&mut p, &lay, c, u64::from(seed), &mut wood, &mut made);
+        // a sandbag nest at each head of every bridge, beside its road: the deck is the way's longest bare stretch
+        // (seed 3: 45 m from the ramp over the deck)
+        for (k, br) in bridges.iter().enumerate() {
+            let u = (Vec2::from(br.b) - Vec2::from(br.a)).normalize_or(Vec2::Y);
+            let ax = u.x.abs() < u.y.abs();
+            for (e, (end, out)) in [(Vec2::from(br.a), -u), (Vec2::from(br.b), u)].into_iter().enumerate() {
+                let first = if (k + e) % 2 == 0 { 1.0 } else { -1.0 };
+                'spots: for (side, ahead) in [(first, 4.0f32), (-first, 4.0), (first, 8.0), (-first, 8.0)] {
+                    let at = end + out * ahead + u.perp() * side * (br.half_w + 3.5);
+                    let (x, z) = (at.x as i32, at.y as i32);
+                    if free(&p, x - 1, z - 1, 4, 4, 0) {
+                        let g = p.ground(x, z);
+                        sandbags(&mut p, x - 1, z - 1, 4, ax, g);
+                        p.cover.push([x, z]);
+                        break 'spots;
+                    }
+                }
+            }
+        }
         // willows on the banks: a clump every 18-26 m, the sides in turn, past the water's edge (R6: the way on foot
         // along and over the river once ran 81 m bare, seed 4)
         let mut s = 0.0f32;
@@ -1609,7 +1699,8 @@ mod tests {
             let depot = lay.depot.expect("a depot");
             let wreck = lay.wreck.expect("a wreck");
             let (block, _, _) = lay.checkpoint.expect("a checkpoint");
-            let apart = |a: Vec2, b: Vec2| (a - b).abs().max_element() >= 2.0 * tile - 0.5;
+            // two tiles apart, tile to tile (the checkpoint stands on its road, off its tile's middle)
+            let apart = |a: Vec2, b: Vec2| ((a / tile).floor() - (b / tile).floor()).abs().max_element() >= 2.0;
             let mut places = vec![depot, wreck, block];
             places.extend(lay.camp);
             for (i, a) in places.iter().enumerate() {
@@ -1628,6 +1719,51 @@ mod tests {
                 assert!(near, "seme {seed}: nessun bottino a {at:?}");
             }
         }
+    }
+
+    /// Step M2, group 2: among seeds 1-12 an old stone bridge, a fallen bridge and a footbridge each stand somewhere;
+    /// on every stage with a river the tank stays on its bank with the road's bridges and the ford closed at once (a
+    /// fallen bridge and a footbridge carry no hull), and a man stands on the footbridge over every cell of water
+    /// under its path, half a metre and more over the water.
+    #[test]
+    fn the_new_crossings_carry_whom_they_should() {
+        // Arrange
+        let (c, gc) = (cfg(), game());
+        let (mut stones, mut fallen, mut foot) = (0, 0, 0);
+        for seed in 1..=12u32 {
+            // Act
+            let lay = plan(&c, u64::from(seed));
+            if lay.river.is_empty() {
+                continue;
+            }
+            let (map, land) = build(&gc, &c, seed, &mut |_| {}).expect("the stage builds");
+            let (cuts, goals) = gate_marks(&c, seed, &land);
+            let g = super::super::quality::gates(&map, &land, &gc.pathing, &gc.quality, &gate_hull(&gc), &cuts, &goals);
+            // Assert
+            assert!(!g.hull_without_all, "seme {seed}: con i ponti della strada e il guado chiusi il carro passa ancora");
+            stones += i32::from(lay.stone);
+            fallen += i32::from(lay.fallen_at.is_some());
+            if let Some(f) = lay.foot_at {
+                foot += 1;
+                let nav = crate::systems::pathing::NavGrid::from_map(&map, &gc.pathing);
+                let n = land.land.n;
+                let x = f.x.floor() as usize;
+                let mut wet = 0;
+                for z in (f.y as usize).saturating_sub(16)..(f.y as usize + 16).min(n) {
+                    let i = x + n * z;
+                    if land.land.wt[i] < 0.0 || land.land.hf[i] >= land.land.wt[i] {
+                        continue;
+                    }
+                    wet += 1;
+                    let cz = ((z as f32 + 0.5) / nav.cell_m) as i32;
+                    let cx = ((x as f32 + 0.5) / nav.cell_m) as i32;
+                    let k = cx as usize + nav.n[0] * cz as usize;
+                    assert!(nav.standable(bevy::math::IVec2::new(cx, cz), &gc.pathing) && nav.top[k] >= land.land.wt[i] + 0.5, "seme {seed}: sulla passerella a ({x}, {z}) non si sta in piedi");
+                }
+                assert!(wet > 0, "seme {seed}: la passerella non passa sull'acqua");
+            }
+        }
+        assert!(stones > 0 && fallen > 0 && foot > 0, "pietra {stones}, crollati {fallen}, passerelle {foot}");
     }
 
     /// Step M1: every stage given (seeds 1-6) passes all the gates after its tries; on a stage with a river each

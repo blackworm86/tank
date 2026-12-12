@@ -47,6 +47,8 @@ pub enum Kind {
     Conc,
     /// A steel truss.
     Steel,
+    /// M2: an old stone bridge, round arches of masonry on piers, one lane between parapets.
+    Stone,
 }
 
 /// A bridge: its two ends on the banks, its deck's height and width, its kind and modules.
@@ -105,6 +107,10 @@ struct Spot {
     score: f32,
     /// The height the road already holds over the water (its profile's, T5): the deck never lower.
     floor: f32,
+    /// M2: a footbridge, its walk `bridge_w_foot` wide.
+    foot: bool,
+    /// M2: fallen long ago, its middle gone.
+    fallen: bool,
 }
 
 /// The numbers of one kind for a road of class `class` (P3: 0 a track, 1 a road, 2 a main road): module, carriageway,
@@ -115,6 +121,7 @@ fn kit(p: &Plot, k: Kind, class: u32) -> (f32, f32, f32) {
         Kind::Wood => (c.bridge_mod_wood as f32, if class == 0 { c.bridge_w_track_wood } else { c.bridge_w_wood } as f32, c.bridge_clear_wood as f32),
         Kind::Conc => (c.bridge_mod_conc as f32, if class >= 2 { c.bridge_w_main_conc } else { c.bridge_w_conc } as f32, c.bridge_clear_conc as f32),
         Kind::Steel => (c.bridge_mod_steel as f32, if class >= 2 { c.bridge_w_main_steel } else { c.bridge_w_steel } as f32, c.bridge_clear_steel as f32),
+        Kind::Stone => (c.bridge_mod_stone as f32, c.bridge_w_stone as f32, c.bridge_clear_stone as f32),
     }
 }
 
@@ -137,6 +144,7 @@ fn tough(p: &Plot, k: Kind) -> f32 {
         Kind::Wood => p.cfg.bridge_tough_wood,
         Kind::Conc => p.cfg.bridge_tough_conc,
         Kind::Steel => p.cfg.bridge_tough_steel,
+        Kind::Stone => p.cfg.bridge_tough_stone,
     };
     t as f32
 }
@@ -180,6 +188,8 @@ pub fn build(p: &mut Plot, roads: &Roads) -> (Vec<Bridge>, Vec<usize>) {
             continue;
         }
         let line = &roads.lines[sp.line];
+        // M2: the crossings a stage of modules asks for by name
+        let (stone, foot, fallen) = (roads.stone_lines.contains(&sp.line), roads.foot_lines.contains(&sp.line), roads.fallen_lines.contains(&sp.line));
         // P3: a main road's crossing carries the layout's roads' class (a rural main road crosses a narrow river on
         // wood), any other road its own
         let main = line.class == roads::MAIN;
@@ -204,7 +214,7 @@ pub fn build(p: &mut Plot, roads: &Roads) -> (Vec<Bridge>, Vec<usize>) {
             let level = (sp.w0..=sp.w1).map(|k| p.land.wt[p.idx(line.pts[k][0] as i32, line.pts[k][1] as i32)]).fold(f32::NEG_INFINITY, f32::max);
             let kind = Kind::Steel;
             let floor = line.fixed.get(sp.w0).copied().filter(|f| !f.is_nan()).unwrap_or(f32::NEG_INFINITY);
-            Some(Spot { span: k, c, v, half_wet: half, ha, hb, level, kind, class, score: if main { 0.0 } else { 100.0 } + span * 0.3, floor })
+            Some(Spot { span: k, c, v, half_wet: half, ha, hb, level, kind, class, score: if main { 0.0 } else { 100.0 } + span * 0.3, floor, foot: false, fallen: false })
         });
         let spot = long.unwrap_or_else(|| (|| {
             // the water across the axis: wet at the middle, the banks the first dry cell each way
@@ -255,7 +265,15 @@ pub fn build(p: &mut Plot, roads: &Roads) -> (Vec<Bridge>, Vec<usize>) {
             if span > 2.0 * steel_max {
                 return None;
             }
-            let kind = kind_for(span, class, wood_len, steel_len);
+            let kind = if stone {
+                Kind::Stone
+            } else if foot {
+                Kind::Wood
+            } else if fallen {
+                Kind::Conc
+            } else {
+                kind_for(span, class, wood_len, steel_len)
+            };
             let (m, w, clear) = kit(p, kind, class);
             let c = [c0[0] + v[0] * (db - da) / 2.0, c0[1] + v[1] * (db - da) / 2.0];
             let level = p.land.wt[p.idx(c0[0] as i32, c0[1] as i32)];
@@ -275,7 +293,7 @@ pub fn build(p: &mut Plot, roads: &Roads) -> (Vec<Bridge>, Vec<usize>) {
             }
             let score = if main { 0.0 } else { 100.0 } + span * 0.3;
             let floor = line.fixed.get(sp.w0).copied().filter(|f| !f.is_nan()).unwrap_or(f32::NEG_INFINITY);
-            Some(Spot { span: k, c, v, half_wet: (da + db) / 2.0, ha, hb, level, kind, class, score, floor })
+            Some(Spot { span: k, c, v, half_wet: (da + db) / 2.0, ha, hb, level, kind, class, score, floor, foot, fallen })
         })());
         match spot {
             Some(s) => spots.push(s),
@@ -286,12 +304,18 @@ pub fn build(p: &mut Plot, roads: &Roads) -> (Vec<Bridge>, Vec<usize>) {
     let mut out: Vec<Bridge> = Vec::new();
     for s in spots {
         // the main road's crossings all; a secondary road's within the map's count, a ford's spacing from the others
-        let main = roads.lines[roads.spans[s.span].line].class == roads::MAIN;
-        if !main && (out.len() >= max || out.iter().any(|b| dist(b.mid(), s.c) < 2.0 * fmin)) {
+        let line = roads.spans[s.span].line;
+        let main = roads.lines[line].class == roads::MAIN;
+        let named = roads.stone_lines.contains(&line) || s.foot || s.fallen;
+        if !main && !named && (out.len() >= max || out.iter().any(|b| dist(b.mid(), s.c) < 2.0 * fmin)) {
             unfit.push(s.span);
             continue;
         }
-        out.push(raise(p, &s, roads));
+        let b = raise(p, &s, roads);
+        // a footbridge and a fallen bridge carry no hull: they are no crossing of the roads'
+        if !s.foot && !s.fallen {
+            out.push(b);
+        }
     }
     for b in &out {
         p.land.crossings.push(Crossing { at: b.mid(), depth_m: 0.0, stream: None, bridge: true });
@@ -324,6 +348,8 @@ struct Kit {
     edge: f32,
     truss: f32,
     pier: Option<f32>,
+    /// M2: the stretch along the deck that fell long ago (nothing left of it over its piers).
+    gap: Option<(f32, f32)>,
     /// Half the thinnest piece, metres: a quarter metre square to the grid, more at 45 degrees, so no piece breaks into
     /// voxels touching only at their corners (P4).
     thin: f32,
@@ -342,6 +368,9 @@ impl Kit {
         let rim = t >= self.hw - self.edge;
         let j = self.joint(u);
         let low = c.ground - 1.0;
+        if self.gap.is_some_and(|(a, b)| u > a && u < b) && y >= d - if self.kind == Kind::Stone { 3.5 } else { 1.5 } {
+            return None;
+        }
         match self.kind {
             Kind::Wood => {
                 if (d - 0.25..d).contains(&y) {
@@ -461,6 +490,27 @@ impl Kit {
                 }
                 None
             }
+            Kind::Stone => {
+                // parapets of masonry, a paved deck, round arches springing from piers in the water
+                if rim && (d..d + 1.0).contains(&y) {
+                    return Some(fm::BRICK);
+                }
+                if (d - 0.25..d).contains(&y) {
+                    return Some(fm::PAVE);
+                }
+                if c.land {
+                    return (low..d - 0.25).contains(&y).then_some(fm::BRICK);
+                }
+                if y < low {
+                    return None;
+                }
+                let r = self.m / 2.0;
+                let f = u.rem_euclid(self.m) / self.m;
+                let crown = d - 1.0;
+                let intrados = crown - r + r * (1.0 - (2.0 * f - 1.0).powi(2)).max(0.0).sqrt();
+                let pier = u.rem_euclid(self.m).min(self.m - u.rem_euclid(self.m)) < 0.75;
+                (y >= intrados || pier).then_some(fm::BRICK)
+            }
         }
     }
 }
@@ -468,6 +518,7 @@ impl Kit {
 /// Raises one bridge at the spot: its modules and abutments, then its road laid again up to its deck.
 fn raise(p: &mut Plot, s: &Spot, roads: &Roads) -> Bridge {
     let (m, w, clear) = kit(p, s.kind, s.class);
+    let w = if s.foot { p.cfg.bridge_w_foot as f32 } else { w };
     let edge = p.cfg.bridge_edge as f32;
     let (half_road, hw) = (w / 2.0, w / 2.0 + edge);
     let deck = ((s.level + clear).max(s.ha.max(s.hb)).max(s.floor) * 4.0).ceil() / 4.0;
@@ -485,7 +536,8 @@ fn raise(p: &mut Plot, s: &Spot, roads: &Roads) -> Bridge {
     let truss = if s.kind == Kind::Steel { p.cfg.bridge_truss_h as f32 } else { 1.0 };
     let pier = (s.kind == Kind::Steel && len > p.cfg.bridge_steel_max as f32).then_some((nmod / 2) as f32 * m);
     let thin = if snap(v).1.is_multiple_of(90) { 0.25 } else { 0.36 };
-    let kit = Kit { kind: s.kind, deck, len, m, n: nmod, half_road, hw, edge, truss, pier, thin };
+    let gap = s.fallen.then_some((len * 0.3, len * 0.7));
+    let kit = Kit { kind: s.kind, deck, len, m, n: nmod, half_road, hw, edge, truss, pier, gap, thin };
     // the box it stands in, and which part holds each column: an abutment on a bank, else its module
     let corners = [at(sa, -hw), at(sa, hw), at(sb, -hw), at(sb, hw)];
     let x0 = corners.iter().map(|q| q[0]).fold(f32::INFINITY, f32::min).floor() as i32 - 1;
@@ -540,7 +592,13 @@ fn raise(p: &mut Plot, s: &Spot, roads: &Roads) -> Bridge {
         let zs = c.iter().map(|&i| i as i32 / p.n);
         let (bx0, bx1) = (xs.clone().min().unwrap_or(x0), xs.max().unwrap_or(x0) + 1);
         let (bz0, bz1) = (zs.clone().min().unwrap_or(z0), zs.max().unwrap_or(z0) + 1);
-        let id = p.new_struct(if k < 2 { "spalla" } else { "ponte" }, bx0, bz0, bx1 - bx0, bz1 - bz0, g, h, 1, Some(c));
+        // a fallen bridge's modules wholly in its gap hold nothing
+        if k >= 2 && gap.is_some_and(|(a, b)| (k - 2) as f32 * m >= a && (k - 1) as f32 * m <= b) {
+            continue;
+        }
+        // (a footbridge's and a fallen bridge's parts are no spans of P6: shot down, they leave no ford of wreckage)
+        let name = if s.foot { "passerella" } else if s.fallen { "ponte crollato" } else if k < 2 { "spalla" } else { "ponte" };
+        let id = p.new_struct(name, bx0, bz0, bx1 - bx0, bz1 - bz0, g, h, 1, Some(c));
         p.structs[id].tough = Some(k_tough);
     }
     let step = 1.0 / p.f as f32;
@@ -595,8 +653,20 @@ fn raise(p: &mut Plot, s: &Spot, roads: &Roads) -> Bridge {
                 continue;
             }
             let (sv, t) = local(x as f32 + 0.5, z as f32 + 0.5);
-            let past = if sv > sb { sv - sb } else if sv < sa { sa - sv } else { continue };
-            if past > pad || t.abs() <= half_road || t.abs() > hw + side {
+            if sv >= sa && sv <= sb {
+                // an abutment's ground on a bank is the deck's: the bed given back under the bridge reaches it, and
+                // the land must not dip under the deck's last metre
+                let i = p.idx(x, z);
+                if (sv < bank_a || sv > bank_b) && t.abs() <= hw && !(p.land.wt[i] >= 0.0 && p.land.wt[i] > p.land.hf[i]) {
+                    sets.push((i, deck));
+                }
+                continue;
+            }
+            let past = if sv > sb { sv - sb } else { sa - sv };
+            // the carriageway is the relaid road's, but for its first metre and a half: the river's bed given back
+            // under the deck reaches past its ends, and a road already at the deck's height is not laid again (an old
+            // stone bridge low over its banks once left a trench 1.4 m deep across its ends)
+            if past > pad || (t.abs() <= half_road && past > 1.5) || t.abs() > hw + side {
                 continue;
             }
             let i = p.idx(x, z);
@@ -604,7 +674,7 @@ fn raise(p: &mut Plot, s: &Spot, roads: &Roads) -> Bridge {
                 continue;
             }
             // the road's height at this station: at the deck's end, the deck; farther, the relaid road's axis
-            let Some(road) = (if past < 1.0 { Some(deck) } else { axis_h(p, sv).map(|h| h.min(deck)) }) else { continue };
+            let Some(road) = (if past <= 1.5 { Some(deck) } else { axis_h(p, sv).map(|h| h.min(deck)) }) else { continue };
             let want = road - (t.abs() - hw).max(0.0);
             if t.abs() <= hw || p.land.hf[i] < want {
                 sets.push((i, if t.abs() <= hw { road } else { want }));

@@ -9146,6 +9146,36 @@ min = 0
 max = 1
 desc = "share of a span's voxels left under which it is down and its rubble makes a ford"
 
+["rules.world.bridge_mod_stone"]
+type = "float"
+min = 3
+max = 20
+desc = "an old stone bridge's arch, pier to pier (m)"
+
+["rules.world.bridge_w_stone"]
+type = "float"
+min = 3
+max = 10
+desc = "an old stone bridge's carriageway, one lane (m)"
+
+["rules.world.bridge_clear_stone"]
+type = "float"
+min = 0.5
+max = 10
+desc = "an old stone bridge's deck over the water (m)"
+
+["rules.world.bridge_tough_stone"]
+type = "float"
+min = 0.1
+max = 10
+desc = "an old stone bridge's masonry's integrity, times its own"
+
+["rules.world.bridge_w_foot"]
+type = "float"
+min = 0.5
+max = 3
+desc = "a footbridge's walk between its rails (m): men cross it, no hull does"
+
 ["rules.world.lots_on"]
 type = "int"
 min = 0

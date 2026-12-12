@@ -37,11 +37,17 @@ soil_col = 0x7f8a45           # ... and the ground between its patches
 wood_density = 0.13           # trees a cell in a wood
 hedge_density = 0.85          # ... along a hedge
 road_clear_m = 3              # no tree, cover or wreck nearer the roadway than this
-roadside_every_m = [12.0, 20.0] # a wreck, hedgehogs or a sandbag nest along the roads this often, the sides in turn
+roadside_every_m = [9.0, 15.0] # a wreck, hedgehogs or a sandbag nest along the roads this often, the sides in turn
+                              # (one side sees one every 18-30 m: a man walking its edge once had 45 m bare, seed 3)
 
 # step M1, the hard gates (src/world/quality.rs gates): a stage that fails one is built again from another seed
 gate_tries = 6                # tries at most (the last is kept, its failures written out)
 open_max_m = 40.0             # the longest stretch of the way on foot with no cover within one move (R6, 40 m)
+
+# step M2, group 2: the crossings (src/world/bridges.rs Stone, footbridge, fallen)
+stone_chance = 0.4            # the ford's track crosses on an old stone bridge instead (one lane: a narrow place)
+fallen_chance = 0.5           # a track on another reach runs to a bridge fallen long ago from both banks
+foot_chance = 0.7             # a path from the road to a footbridge on a third reach: men cross, no hull does
 
 [lots]                        # the weights of the lots the rules leave free
 ruins = 0.06
