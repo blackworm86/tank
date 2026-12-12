@@ -159,6 +159,12 @@ pub struct OrderRow {
 }
 
 impl OrderRow {
+    /// Whether it is a role's special (design/orders.md table 3): the only rows for some roles, not `all`. They have
+    /// no key for now (the director, 2026-12-12): the order menu gives them.
+    pub fn is_special(&self) -> bool {
+        !self.roles.iter().any(|r| r == "all")
+    }
+
     /// The short name for our vehicles alone (`vehicle_short`, else `short`).
     pub fn short_for(&self, vehicles: bool) -> &str {
         if vehicles && !self.vehicle_short.is_empty() { &self.vehicle_short } else { &self.short }
@@ -271,7 +277,7 @@ impl OrderTable {
                 if RESERVED.contains(&r.key.as_str()) {
                     return Err(at(format!("key {} is the game's own", r.key)));
                 }
-                // a key on several rows only for roles apart (E, the roles' specials)
+                // a key on several rows only for roles apart (the roles' specials once had one)
                 let apart = |o: &OrderRow| !o.roles.iter().any(|x| x == "all") && !r.roles.iter().any(|x| x == "all") && !o.roles.iter().any(|x| r.roles.contains(x));
                 if t.rows[..i].iter().any(|o| o.key == r.key && !apart(o)) {
                     return Err(at(format!("key {} already taken", r.key)));
@@ -316,7 +322,7 @@ impl OrderTable {
         best.map_or((row.arc_deg.to_radians(), row.depth_m), |b| (b.arc_deg.to_radians(), b.depth_m))
     }
 
-    /// The order on key `key` (a letter); for a key several rows share (E), the first.
+    /// The order on key `key` (a letter); for a key several rows share, the first.
     pub fn by_key(&self, key: &str) -> Option<&OrderRow> {
         self.rows.iter().find(|r| !r.key.is_empty() && r.key == key)
     }
@@ -337,11 +343,12 @@ mod tests {
         assert_eq!(t.rows.len(), IDS.len());
         assert_eq!(t.first(Target::Enemy, Gesture::Click).map(|r| r.id.as_str()), Some("attack"));
         let keys: Vec<(&str, &str)> = t.rows.iter().filter(|r| !r.key.is_empty()).map(|r| (r.key.as_str(), r.id.as_str())).collect();
-        let base: Vec<(&str, &str)> = keys.iter().copied().filter(|(k, _)| *k != "E").collect();
-        assert_eq!(base, [("C", "move_cover"), ("R", "ambush"), ("G", "follow"), ("B", "board"), ("Z", "hold")], "design/orders.md section 5");
-        // E: the role's special, one row for each of the six roles (table 3)
-        let e: Vec<&str> = keys.iter().filter(|(k, _)| *k == "E").map(|(_, id)| *id).collect();
+        assert_eq!(keys, [("C", "move_cover"), ("R", "ambush"), ("G", "follow"), ("B", "board"), ("Z", "hold")], "design/orders.md section 5");
+        // the roles' specials, one row for each of the six roles (table 3), keyless: the order menu gives them (the
+        // director, 2026-12-12)
+        let e: Vec<&str> = t.rows.iter().filter(|r| r.is_special()).map(|r| r.id.as_str()).collect();
         assert_eq!(e, ["supp_area", "storm_flash", "overwatch", "recon", "heal", "ambush_vehicles"], "design/orders.md table 3");
+        assert!(t.rows.iter().filter(|r| r.is_special()).all(|r| r.key.is_empty()), "no key for a special yet");
     }
 
     #[test]

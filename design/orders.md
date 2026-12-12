@@ -60,7 +60,7 @@ destro ordina.
 
 ## 3. Ordini del ruolo
 
-L'ordine speciale entra nel menu e prende un tasto suo (proposta: **E**, «speciale») quando nella squadra scelta c'è
+L'ordine speciale entra nel menu contestuale (destro tenuto; per ora senza tasto: dal 12 dicembre E gira la vista anche in pausa, il tasto dello speciale si deciderà poi; uno speciale a settore non trascinato guarda dalla squadra verso il punto) quando nella squadra scelta c'è
 quel ruolo.
 
 | Ruolo | Ordine speciale | Gesto | Effetto |
@@ -94,7 +94,7 @@ Decisi il 6 dicembre (vedi il punto 7.4). Nessun tasto attacca: «attacca» si d
 | R | imboscata |
 | C | al riparo |
 | B | sali o scendi |
-| E | speciale del ruolo |
+| — | speciale del ruolo: solo dal menu contestuale, tasto da decidere |
 | X | postura |
 | V | piano |
 | 1-9, Alt+1-9, Shift | scegli la squadra, riforma, coda |
@@ -128,13 +128,13 @@ Click destro su un mezzo nostro con una squadra scelta: **sali**. Chi è a bordo
 4. ~~Tasti~~ **Deciso (6 dicembre):** quelli del brief, cioè G segui, Z fermi, R imboscata, C riparo, F attacca,
    B sali. **Correzione del direttore:** «attacca» si dà solo con il mouse, su un bersaglio, quindi **F resta la
    radio** (tenuto premuto). Gli altri tasti:
-   - E speciale del ruolo;
+   - speciale del ruolo: dal 12 dicembre solo dal menu contestuale, tasto da decidere (E gira la vista);
    - X postura;
    - V piano;
    - B sali o scendi, secondo che la squadra sia a terra o a bordo;
    - U si libera.
 
-   Tabella completa: G segui, Z fermi, R imboscata, C riparo, B sali o scendi, E speciale, X postura, V piano,
+   Tabella completa: G segui, Z fermi, R imboscata, C riparo, B sali o scendi, X postura, V piano,
    F radio, Spazio pausa tattica, 1-9 squadre, Alt+1-9 riforma, Shift coda.
 5. ~~Mezzi di supporto~~ **Deciso (6 dicembre):** trasporti e tecniche si scelgono e si ordinano come una squadra.
    Possono muovere, attaccare, tenere un settore e seguire il carro, e chi è a bordo va con loro. Non hanno ordini

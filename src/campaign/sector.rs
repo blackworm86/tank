@@ -1868,7 +1868,7 @@ pub fn auto_specials(
     map: Option<Res<VoxelMap>>,
     mut inf: Option<ResMut<Infantry>>,
     (cfg, mut tasks, mut controls): (Res<GameConfig>, ResMut<crate::systems::orders::SquadTasks>, ResMut<crate::systems::PlayerControls>),
-    (mut keys, view): (ResMut<ButtonInput<KeyCode>>, Res<crate::presentation::squad_view::CommandView>),
+    view: Res<crate::presentation::squad_view::CommandView>,
     mut vt: ResMut<Time<Virtual>>,
     mut st: Local<(u8, f32, Vec2, usize)>,
 ) {
@@ -1910,11 +1910,12 @@ pub fn auto_specials(
             (st.0, st.1, st.2, st.3) = (1, now, centre(inf, a) + Vec2::new(-6.0, 14.0), a);
         }
         1 if now - st.1 > 0.5 => {
-            keys.press(KeyCode::KeyE);
+            // the specials have no key: the order menu held on the ground ahead gives them
+            let rows = crate::presentation::squad_view::menu_rows(&cfg.infantry.orders, inf, crate::presentation::squad_view::Under::Ground, st.2, None, &[st.3], |_| String::new());
+            println!("rustline campagna: menu {:?}", rows.iter().map(|r| r.label.as_str()).collect::<Vec<_>>());
             (st.0, st.1) = (2, now);
         }
         2 => {
-            keys.release(KeyCode::KeyE);
             if now - st.1 > 1.5 {
                 let path = dir.join("ordini-speciali.png");
                 commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path.clone()));

@@ -1,5 +1,5 @@
-//! The roles' specials (design/orders.md table 3, schema step e): E arms the special of the squad picked's role, from
-//! the orders' table; the sniper covers its sector and fires only into it, however close a raider out of it is; the
+//! The roles' specials (design/orders.md table 3, schema step e): each role's special in the orders' table, given by
+//! the order menu (no key for now); the sniper covers its sector and fires only into it, however close a raider out of it is; the
 //! anti-tank lies in wait for vehicles and lets the infantry go by (the rocket into its sector: jobs.rs's unit test); the scout goes quietly and comes back; a special is
 //! refused to a squad without its role.
 
@@ -13,7 +13,7 @@ use rustline::{
         combat::{Battle, Rules},
         hittable::targets,
         infantry::{FireOnly, Infantry, Side, Soldier, Squad},
-        order_table::{OrderTable, SHIPPED},
+        order_table::OrderTable,
         orders::{self, Command, Field, Task},
         pathing::NavGrid,
         tank::{Ground, Tank},
@@ -84,21 +84,22 @@ fn fight(cfg: &GameConfig, inf: &mut Infantry, hulls: &[rustline::systems::hitta
 }
 
 #[test]
-fn e_arms_the_special_of_the_squads_role() {
+fn each_role_has_its_special_and_no_key_gives_one() {
     // Arrange: the shipped table
     let t = OrderTable::builtin();
-    let e = |roles: &[&str]| keyed(&t, |k| k == KeyCode::KeyE, roles).map(|r| r.id.as_str());
+    let special = |role: &str| t.rows.iter().find(|r| r.is_special() && r.for_roles([role].into_iter())).map(|r| r.id.as_str());
     // Act / Assert (design/orders.md table 3)
-    assert_eq!(e(&["rifle"]), Some("storm_flash"));
-    assert_eq!(e(&["mg"]), Some("supp_area"));
-    assert_eq!(e(&["sniper"]), Some("overwatch"));
-    assert_eq!(e(&["scout"]), Some("recon"));
-    assert_eq!(e(&["medic"]), Some("heal"));
-    assert_eq!(e(&["at"]), Some("ambush_vehicles"));
-    assert_eq!(e(&["recruit"]), None, "no special for a role without one");
-    // one key on two rows only for roles apart
-    let clash = SHIPPED.replacen("roles = [\"scout\"]", "roles = [\"scout\", \"rifle\"]", 1);
-    assert!(OrderTable::parse(&clash, &[]).unwrap_err().contains("key E"));
+    assert_eq!(special("rifle"), Some("storm_flash"));
+    assert_eq!(special("mg"), Some("supp_area"));
+    assert_eq!(special("sniper"), Some("overwatch"));
+    assert_eq!(special("scout"), Some("recon"));
+    assert_eq!(special("medic"), Some("heal"));
+    assert_eq!(special("at"), Some("ambush_vehicles"));
+    assert_eq!(special("recruit"), None, "no special for a role without one");
+    // the director, 2026-12-12: no key for a special for now (E turns the view), the order menu gives them
+    for k in [KeyCode::KeyE, KeyCode::KeyT] {
+        assert!(keyed(&t, |p| p == k, &["rifle", "mg", "sniper", "scout", "medic", "at"]).is_none(), "{k:?} gives no order");
+    }
 }
 
 #[test]
