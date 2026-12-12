@@ -1246,7 +1246,7 @@ pub fn draw_cards_and_log(
     }
     // The keys (F1).
     let keys_lines = super::squad_view::keys_help(&cfg.infantry.orders);
-    let cmd_lines: Vec<&str> = ["WASD vista   Q/E ruota   Rotella zoom   Spazio riprende", "1-9 squadra   Click sinistro: scegli   Click destro: ordina", "Destro tenuto: menu   Maiusc + destro: tappa"]
+    let cmd_lines: Vec<&str> = ["WASD vista   Q/E ruota   Rotella zoom   Spazio riprende", "Tasto centrale tenuto: ruota la vista libera", "1-9 squadra   Click sinistro: scegli   Click destro: ordina", "Destro tenuto: menu   Maiusc + destro: tappa"]
         .into_iter()
         .chain(keys_lines.iter().map(String::as_str))
         .chain(["X postura   V tenuto: ordini al mio via (V: via!)"])
@@ -1265,6 +1265,7 @@ pub fn draw_cards_and_log(
             "V tenuto + ordine: al mio via, V da solo: via",
             "Spazio: modo comando (pausa, ordini)",
             "Q/E: ruota camera   Rotella: zoom   K: carro",
+            "Tasto centrale tenuto: ruota la vista libera",
             "G: mappa del settore, poi della regione   P o Esc: pausa",
         ]
     };

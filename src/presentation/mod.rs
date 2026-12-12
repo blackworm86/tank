@@ -268,7 +268,7 @@ fn update_overlay(
             d.last_step.step_ms
         );
     }
-    let _ = write!(t, "\nWASD guida, Bloc Maiusc passo/veloce, mouse mira, clic spara, Tab colpo, Q/E ruota, rotella zoom");
+    let _ = write!(t, "\nWASD guida, Bloc Maiusc passo/veloce, mouse mira, clic spara, Tab colpo, Q/E ruota, centrale tenuto ruota libera, rotella zoom");
 }
 
 /// The smoothed value of a diagnostic, 0 before it has one.
