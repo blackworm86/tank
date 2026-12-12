@@ -1,5 +1,8 @@
 //! Maps of modules (step M0 of reports/Mappe tattiche modulari procedurali.md): a stage is a square of tiles, each
-//! tile one lot, and the stage is laid in the order the research gives, each layer bound by the one before:
+//! tile one lot, and the stage is laid in the order the research gives, each layer bound by the one before. An
+//! elongated stage (M2 group 6, the director's D2) is a valley 7-8 tiles wide down the middle of a square of its
+//! length, walled by bluffs (the river's gorge and the secondary road's cutting through them): the game's maps stay
+//! square, and everything the stage holds stands in the valley. The layers:
 //!
 //! 1. the river, tile by tile from one side to the other (at most one bend in a row), its line straying inside the
 //!    tiles and smoothed, its width varying;
@@ -177,6 +180,16 @@ pub struct ModCfg {
     pub canal_depth_m: f32,
     /// See `canal_p`.
     pub canal_half_m: f32,
+    /// M2 group 6 (the director's D2): an elongated stage's chance, its length and its width in tiles; the map stays a
+    /// square of its length and the valley runs down its middle, walled on both sides by bluffs this many terraces high
+    /// (with the river's gorge and the secondary road's cutting through them).
+    pub long_p: f64,
+    /// See `long_p`.
+    pub long_tiles: [usize; 2],
+    /// See `long_p`.
+    pub long_wide: [usize; 2],
+    /// See `long_p`.
+    pub bluff_levels: i32,
     pub lots: LotWeights,
 }
 
@@ -210,6 +223,8 @@ pub enum Lot {
     Quarry,
     /// A village's quarter round its square (M2 group 5): four tiles, the square at their shared corner.
     Borgo,
+    /// A bluff walling an elongated stage's valley (M2 group 6): high ground no hull and no man climbs, wooded in patches.
+    Bluff,
     /// A ruined petrol station by the crossroads (M2 group 5): its canopy, its shop, wrecks and fuel drums.
     Fuel,
 }
@@ -268,6 +283,10 @@ pub struct Layout {
     pub g: usize,
     pub t: usize,
     pub side: usize,
+    /// The valley's columns, `c0..c1` (the whole grid on a square stage; bluffs outside them on an elongated one).
+    pub c0: usize,
+    /// See `c0`.
+    pub c1: usize,
     /// Each tile's terrace level and lot, row by row (index `col + g * row`; row 0 the start's side).
     pub level: Vec<i32>,
     pub lot: Vec<Lot>,
@@ -362,7 +381,20 @@ fn chaikin(pts: &[Vec2], k: u32) -> Vec<Vec2> {
 
 /// The stage of `seed`: its river, its roads, its terraces and its lots on the tiles.
 pub fn plan(c: &ModCfg, seed: u64) -> Layout {
-    let g = c.tiles.max(5);
+    // the stage's shape (its own roll, so a square stage's plan is the same as before): square, or elongated as a
+    // valley down the middle of a square of its length
+    let (g, c0, c1) = {
+        let mut sr = LandRng::new((seed as u32) ^ 0x10a6_7a11);
+        if sr.next_f64() < c.long_p {
+            let g = c.long_tiles[0] + (sr.next_f64() * (c.long_tiles[1] - c.long_tiles[0] + 1) as f64) as usize;
+            let w = (c.long_wide[0] + (sr.next_f64() * (c.long_wide[1] - c.long_wide[0] + 1) as f64) as usize).min(g);
+            let c0 = (g - w) / 2 + usize::from((g - w) % 2 == 1 && sr.next_f64() < 0.5);
+            (g, c0, c0 + w)
+        } else {
+            let g = c.tiles.max(5);
+            (g, 0, g)
+        }
+    };
     let t = c.tile_m;
     let side = g * t;
     let mut rng = LandRng::new((seed as u32) ^ 0x6d0d_1e55);
@@ -376,7 +408,7 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
         let mut bent = false;
         for col in 0..g {
             path.push((col, row));
-            if col >= 1 && col + 2 < g && !bent && r() < c.bend_p {
+            if col >= c0 + 1 && col + 2 < c1 && !bent && r() < c.bend_p {
                 let nr = if r() < 0.5 { row + 1 } else { row - 1 };
                 if nr >= 2 && nr + 3 <= g {
                     row = nr;
@@ -396,11 +428,11 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
     let reaches: Vec<(usize, usize)> = (0..path.len()).filter(|&k| straight(k) && path.iter().filter(|q| q.0 == path[k].0).count() == 1).map(|k| path[k]).collect();
     let (rmin, rmax) = (path.iter().map(|q| q.1).min().unwrap_or(g / 2), path.iter().map(|q| q.1).max().unwrap_or(g / 2));
     // 2. the roads: the main road's column on a straight reach near the middle
-    let mut cands: Vec<(usize, usize)> = reaches.iter().copied().filter(|q| q.0 >= 2 && q.0 + 3 <= g).collect();
-    cands.sort_by_key(|q| (q.0 as i32 - g as i32 / 2).abs());
+    let mut cands: Vec<(usize, usize)> = reaches.iter().copied().filter(|q| q.0 >= c0 + 2 && q.0 + 3 <= c1).collect();
+    cands.sort_by_key(|q| (q.0 as i32 - (c0 + c1) as i32 / 2).abs());
     let main_reach = cands.first().copied();
-    let cm = main_reach.map_or(g / 2, |q| q.0);
-    let fords: Vec<(usize, usize)> = reaches.iter().copied().filter(|q| q.0.abs_diff(cm) >= 2 && q.0 >= 1 && q.0 + 2 <= g).collect();
+    let cm = main_reach.map_or((c0 + c1) / 2, |q| q.0);
+    let fords: Vec<(usize, usize)> = reaches.iter().copied().filter(|q| q.0.abs_diff(cm) >= 2 && q.0 >= c0 + 1 && q.0 + 2 <= c1).collect();
     let ford_reach = if fords.is_empty() { None } else { Some(fords[(r() * fords.len() as f64) as usize % fords.len()]) };
     // M2 group 2: the ford's track on an old stone bridge on some stages; on two more reaches, two tiles from the
     // others, a bridge fallen long ago (its track runs to the water from both banks) and a footbridge for the men
@@ -408,7 +440,7 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
     let mut taken: Vec<usize> = vec![cm];
     taken.extend(ford_reach.map(|f| f.0));
     let spare = |taken: &[usize], roll: f64, pick: f64| -> Option<(usize, usize)> {
-        let ok: Vec<(usize, usize)> = reaches.iter().copied().filter(|q| q.0 >= 1 && q.0 + 2 <= g && taken.iter().all(|&t| t.abs_diff(q.0) >= 2)).collect();
+        let ok: Vec<(usize, usize)> = reaches.iter().copied().filter(|q| q.0 >= c0 + 1 && q.0 + 2 <= c1 && taken.iter().all(|&t| t.abs_diff(q.0) >= 2)).collect();
         (roll < 1.0 && !ok.is_empty()).then(|| ok[(pick * ok.len() as f64) as usize % ok.len()])
     };
     let (roll, pick) = (r(), r());
@@ -433,7 +465,7 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
     if !path.is_empty() && r() < 0.6 {
         let d: i32 = if r() < 0.5 { 1 } else { -1 };
         let cj = (cm as i32 + d) as usize;
-        let ok_col = cj >= 1 && cj + 2 <= g && ford_reach.is_none_or(|f| f.0 != cj);
+        let ok_col = cj >= c0 + 1 && cj + 2 <= c1 && ford_reach.is_none_or(|f| f.0 != cj);
         if ok_col && south && rmax + 4 <= g - 1 {
             // north half: from the bridge's column up to a jog, then on in the next column
             let jr = rmax + 2;
@@ -479,6 +511,17 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
             road_tile[col.min(g - 1) + g * row.min(g - 1)] = true;
         }
     }
+    // the tiles a road crosses askew (the main road's 45-degree jog): no village round a square on them
+    let mut askew = vec![false; g * g];
+    for w in &ways {
+        for pq in w.pts.windows(2) {
+            let d = pq[1] - pq[0];
+            if d.x.abs() > 0.1 && d.y.abs() > 0.1 {
+                let (col, row) = ((pq[0].x / t as f32) as usize, (pq[0].y / t as f32) as usize);
+                askew[col.min(g - 1) + g * row.min(g - 1)] = true;
+            }
+        }
+    }
     // the river's line: tile middles strayed (not on the reaches the roads cross), the edges between tiles, smoothed
     let mut river = Vec::new();
     let (mut half, mut bend) = (Vec::new(), Vec::new());
@@ -522,7 +565,7 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
         busy.extend(ford_reach.map(|f| f.0));
         busy.extend(fallen_reach.map(|f| f.0));
         busy.extend(foot_reach.map(|f| f.0));
-        let cols: Vec<usize> = (1..g - 1).filter(|&cx| !busy.contains(&cx)).collect();
+        let cols: Vec<usize> = (c0 + 1..c1 - 1).filter(|&cx| !busy.contains(&cx)).collect();
         let pick = r();
         if let Some(&bc) = cols.get((pick * cols.len() as f64) as usize % cols.len().max(1)) {
             let rows: Vec<usize> = path.iter().filter(|q| q.0 == bc).map(|q| q.1).collect();
@@ -578,7 +621,7 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
     let hills = c.hills[0] + (r() * f64::from(c.hills[1] - c.hills[0] + 1)) as u32;
     for _ in 0..hills {
         for _try in 0..30 {
-            let (hx, hz) = ((r() * g as f64) as usize, 1 + (r() * (g - 2) as f64) as usize);
+            let (hx, hz) = (c0 + (r() * (c1 - c0) as f64) as usize, 1 + (r() * (g - 2) as f64) as usize);
             let i = hx.min(g - 1) + g * hz.min(g - 2);
             if flat[i] || road_tile[i] {
                 continue;
@@ -626,6 +669,17 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
     for &i in &branch_tiles {
         lot[i] = Lot::River;
     }
+    // M2 group 6: an elongated stage's bluffs on both sides of the valley, but where the river's gorge and the roads'
+    // cuttings go through them
+    for row in 0..g {
+        for col in (0..c0).chain(c1..g) {
+            let i = col + g * row;
+            if lot[i] == Lot::Open && !road_tile[i] {
+                lot[i] = Lot::Bluff;
+                level[i] = c.bluff_levels;
+            }
+        }
+    }
     // M2 group 3: a canal from the river on the far bank, along a tile edge between two columns no road takes, on the
     // river's terrace (level 0) as far as it goes, two tiles at most
     let mut canal = None;
@@ -634,7 +688,7 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
         busy.extend(ford_reach.map(|f| f.0));
         busy.extend(fallen_reach.map(|f| f.0));
         busy.extend(foot_reach.map(|f| f.0));
-        let edges: Vec<usize> = (2..g - 1).filter(|&e| !busy.contains(&(e - 1)) && !busy.contains(&e)).collect();
+        let edges: Vec<usize> = (c0 + 2..c1 - 1).filter(|&e| !busy.contains(&(e - 1)) && !busy.contains(&e)).collect();
         let pick = r();
         if let Some(&e) = edges.get((pick * edges.len() as f64) as usize % edges.len().max(1)) {
             let rows: Vec<usize> = path.iter().filter(|q| q.0 == e - 1 || q.0 == e).map(|q| q.1).collect();
@@ -657,6 +711,8 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
     lot[start_col] = Lot::Start;
     lot[exit_col + g * (g - 1)] = Lot::Exit;
     let free = |lot: &[Lot], i: usize| lot[i] == Lot::Open;
+    // M2 group 6: a tile not against an elongated stage's bluffs (a square stage has none: every tile is)
+    let off_bluff = |i: usize| (c0 == 0 || i % g > c0) && (c1 == g || i % g + 1 < c1);
     // the raiders' outpost over the bridge on the far bank, on a tile beside the main road
     let far_row = |col: usize| -> Option<usize> {
         let rows = path.iter().filter(|q| q.0 == col).map(|q| q.1);
@@ -715,7 +771,7 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
     let mut wreck = None;
     for which in [Lot::Depot, Lot::Wreck] {
         // off the map's edge columns too: a yard on the edge once had no room for its warehouse (seed 12)
-        let cands: Vec<usize> = (0..g * g).filter(|&i| free(&lot, i) && beside_road(i) && i / g >= 2 && i / g + 2 < g && i % g >= 1 && i % g + 1 < g && pois.iter().all(|&j| apart(i, j))).collect();
+        let cands: Vec<usize> = (0..g * g).filter(|&i| free(&lot, i) && beside_road(i) && i / g >= 2 && i / g + 2 < g && i % g >= c0 + 1 && i % g + 1 < c1 && pois.iter().all(|&j| apart(i, j))).collect();
         if let Some(&i) = cands.get((r() * cands.len() as f64) as usize) {
             lot[i] = which;
             pois.push(i);
@@ -740,7 +796,7 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
                 let along = (pts[k + 2] - pts[k - 2]).normalize_or_zero();
                 let straight = along.x.abs() < 0.01 || along.y.abs() < 0.01;
                 let mid = if along.x.abs() < 0.01 { (q.y - zc(row)).abs() < 6.0 } else { (q.x - xc(col)).abs() < 6.0 };
-                straight && mid && row >= 1 && row + 2 <= g && col >= 1 && col + 2 <= g && path.iter().all(|pq| pq.1.abs_diff(row) >= 2 || pq.0.abs_diff(col) >= 2) && pois.iter().all(|&j| apart(col + g * row, j))
+                straight && mid && row >= 1 && row + 2 <= g && col >= c0 + 1 && col + 2 <= c1 && path.iter().all(|pq| pq.1.abs_diff(row) >= 2 || pq.0.abs_diff(col) >= 2) && pois.iter().all(|&j| apart(col + g * row, j))
             })
             .collect();
         if let Some(&k) = ok.get((r() * ok.len() as f64) as usize) {
@@ -759,7 +815,7 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
         let mut rr = LandRng::new((seed as u32) ^ 0x4155_0e5e);
         let mut r2 = move || rr.next_f64();
         let block_tile = checkpoint.map(|(q, _, _)| (q.x as usize / t).min(g - 1) + g * (q.y as usize / t).min(g - 1));
-        let ok = |lot: &[Lot], i: usize| free(lot, i) && !road_tile[i] && !flat[i] && i / g >= 1 && i / g + 1 < g && pois.iter().chain(block_tile.iter()).all(|&j| apart(i, j));
+        let ok = |lot: &[Lot], i: usize| free(lot, i) && off_bluff(i) && !road_tile[i] && !flat[i] && i / g >= 1 && i / g + 1 < g && pois.iter().chain(block_tile.iter()).all(|&j| apart(i, j));
         let pick = |cands: Vec<Vec<usize>>, v: f64| -> Option<Vec<usize>> { (!cands.is_empty()).then(|| cands[(v * cands.len() as f64) as usize % cands.len()].clone()) };
         let even = |tiles: &[usize]| tiles.iter().all(|&i| level[i] == level[tiles[0]]);
         // the hill
@@ -788,14 +844,25 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
                     }
                 }
             }
-            cands.retain(|b| b.iter().all(|&i| ok(&lot, i)) && even(b) && rises.iter().all(|rz: &Rise| b.iter().all(|&i| Vec2::new(xc(i % g), zc(i / g)).distance(rz.at) > 1.5 * t as f32)));
+            // the ramp comes down past one end onto the tile beyond it: that tile on the ridge's own terrace (a terrace's
+            // step at the ramp's foot leaves the hulls no way up), not the river's, not a bluff's
+            let foot_ok = |lot: &[Lot], end: usize, prev: usize| {
+                let (x, z) = (2 * (end % g) as i32 - (prev % g) as i32, 2 * (end / g) as i32 - (prev / g) as i32);
+                x >= 0 && z >= 0 && (x as usize) < g && (z as usize) < g && {
+                    let j = x as usize + g * z as usize;
+                    level[j] == level[end] && !matches!(lot[j], Lot::River | Lot::Bluff | Lot::Hill | Lot::Quarry)
+                }
+            };
+            cands.retain(|b| b.iter().all(|&i| ok(&lot, i)) && even(b) && (foot_ok(&lot, b[2], b[1]) || foot_ok(&lot, b[0], b[1])) && rises.iter().all(|rz: &Rise| b.iter().all(|&i| Vec2::new(xc(i % g), zc(i / g)).distance(rz.at) > 1.5 * t as f32)));
             if let Some(b) = pick(cands, r2()) {
+                let (to_e, to_a) = (foot_ok(&lot, b[2], b[1]), foot_ok(&lot, b[0], b[1]));
                 for &i in &b {
                     lot[i] = Lot::Ridge;
                 }
                 let (a, e) = (Vec2::new(xc(b[0] % g), zc(b[0] / g)), Vec2::new(xc(b[2] % g), zc(b[2] / g)));
                 let h = c.ridge_h_m[0] + (c.ridge_h_m[1] - c.ridge_h_m[0]) * r2() as f32;
-                let axis = if r2() < 0.5 { (e - a).normalize() } else { (a - e).normalize() };
+                let toward_e = if to_e && to_a { r2() < 0.5 } else { to_e };
+                let axis = if toward_e { (e - a).normalize() } else { (a - e).normalize() };
                 rises.push(Rise { kind: RiseKind::Ridge, at: (a + e) / 2.0, h, dir: axis, len: 3.0 * t as f32 - 2.0 * c.ridge_end_m });
             }
         }
@@ -807,7 +874,7 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
                 let (x, z) = ((i % g) as i32 + dx, (i / g) as i32 + dz);
                 x < 0 || z < 0 || x as usize >= g || z as usize >= g || level[x as usize + g * z as usize] == level[i]
             }));
-            let cands: Vec<Vec<usize>> = (0..g * g).filter(|&i| ok(&lot, i) && level_round(i) && i % g >= 1 && i % g + 1 < g && rises.iter().all(|rz: &Rise| Vec2::new(xc(i % g), zc(i / g)).distance(rz.at) > 1.5 * t as f32)).map(|i| vec![i]).collect();
+            let cands: Vec<Vec<usize>> = (0..g * g).filter(|&i| ok(&lot, i) && level_round(i) && i % g >= c0 + 1 && i % g + 1 < c1 && rises.iter().all(|rz: &Rise| Vec2::new(xc(i % g), zc(i / g)).distance(rz.at) > 1.5 * t as f32)).map(|i| vec![i]).collect();
             if let Some(b) = pick(cands, r2()) {
                 lot[b[0]] = Lot::Quarry;
                 let h = c.quarry_depth_m[0] + (c.quarry_depth_m[1] - c.quarry_depth_m[0]) * r2() as f32;
@@ -841,7 +908,7 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
         if r3() < c.borgo_p {
             let block_tile = checkpoint.map(|(q, _, _)| (q.x as usize / t).min(g - 1) + g * (q.y as usize / t).min(g - 1));
             // a road may cross its quarters (a village stands on its road): its houses keep off the carriageway
-            let ok = |i: usize| free(&lot, i) && !flat[i] && i / g >= 1 && i / g + 1 < g && pois.iter().chain(block_tile.iter()).all(|&j| apart(i, j)) && rises.iter().all(|rz: &Rise| Vec2::new(xc(i % g), zc(i / g)).distance(rz.at) > 1.5 * t as f32);
+            let ok = |i: usize| free(&lot, i) && off_bluff(i) && !askew[i] && !flat[i] && i / g >= 1 && i / g + 1 < g && pois.iter().chain(block_tile.iter()).all(|&j| apart(i, j)) && rises.iter().all(|rz: &Rise| Vec2::new(xc(i % g), zc(i / g)).distance(rz.at) > 1.5 * t as f32);
             let cands: Vec<[usize; 4]> = (0..g - 1)
                 .flat_map(|z| (0..g - 1).map(move |x| [x + g * z, x + 1 + g * z, x + g * (z + 1), x + 1 + g * (z + 1)]))
                 .filter(|b| b.iter().all(|&i| ok(i) && level[i] == level[b[0]]) && b.iter().any(|&i| road_tile[i] || beside_road(i)))
@@ -877,7 +944,7 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
                 a >= 0 && b >= 0 && (a as usize) < g && (b as usize) < g && lot[a as usize + g * b as usize] == Lot::River
             }))
         };
-        let cands: Vec<usize> = (0..g * g).filter(|&i| free(&lot, i) && !road_tile[i] && !near_water(i) && i % g >= 1 && i % g + 1 < g && i / g >= 1 && i / g + 1 < g).collect();
+        let cands: Vec<usize> = (0..g * g).filter(|&i| free(&lot, i) && !road_tile[i] && !near_water(i) && i % g >= c0 + 1 && i % g + 1 < c1 && i / g >= 1 && i / g + 1 < g).collect();
         let pick = r();
         if let Some(&i) = cands.get((pick * cands.len() as f64) as usize % cands.len().max(1)) {
             lot[i] = Lot::Pond;
@@ -903,7 +970,7 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
     }
     let start = Vec2::new(xc(start_col) + 12.0, 16.0);
     let exit = Vec2::new(xc(exit_col) + 12.0, side as f32 - 16.0);
-    Layout { g, t, side, level, lot, road_tile, river, half, bend, ways, start, exit, camp, ford_at, depot, wreck, checkpoint, stone, fallen_at, foot_at, branch, branch_half, branch_deep, stones_at, canal, pond, rises, borgo, fuel }
+    Layout { g, t, side, c0, c1, level, lot, road_tile, river, half, bend, ways, start, exit, camp, ford_at, depot, wreck, checkpoint, stone, fallen_at, foot_at, branch, branch_half, branch_deep, stones_at, canal, pond, rises, borgo, fuel }
 }
 
 /// How high the ground of rise `rz` stands over its tiles' terraces at `p` (a quarry: negative, its depth), metres,
@@ -1009,6 +1076,17 @@ fn paint_quarry(world: &mut VoxelWorld, c: &ModCfg, rz: &Rise, voxel_m: f32, sof
 }
 
 /// A point's distance along a rise's `dir` from its middle, metres.
+/// A rise's top where a man or a hull stands on it: the hill's and the quarry's middle, the point on the ridge's winding
+/// crest `u` metres along its axis from its middle.
+pub fn rise_top(c: &ModCfg, rz: &Rise, u: f32, seed: u64) -> Vec2 {
+    if rz.kind == RiseKind::Ridge {
+        let at = rz.at + rz.dir * u;
+        at + rz.dir.perp() * ridge_bend(c, u, rz.len / 2.0, (seed as i32) ^ 0x4162)
+    } else {
+        rz.at
+    }
+}
+
 fn u_of(v: Vec2, rz: &Rise) -> f32 {
     v.dot(rz.dir)
 }
@@ -1790,7 +1868,8 @@ fn spot(p: &mut Plot, lay: &Layout, col: usize, row: usize, w: i32, d: i32, clea
     None
 }
 
-/// What stands on each tile, by its lot; the trees' masks (1 a wood, 2 a hedge).
+/// What stands on each tile, by its lot; the trees' masks (1 a wood, 2 a hedge, 3 bushes with a few trees, 4 bushes
+/// alone).
 fn fill_lots(p: &mut Plot, lay: &Layout, c: &ModCfg, seed: u64, wood: &mut [u8], made: &mut Made) {
     let n = lay.side;
     let t = lay.t as i32;
@@ -1911,6 +1990,17 @@ fn fill_lots(p: &mut Plot, lay: &Layout, c: &ModCfg, seed: u64, wood: &mut [u8],
                         if free(p, x - 1, z - 1, 3, 3, 0) {
                             let gz = p.ground(x, z);
                             kit::hedgehog(p, x, z, gz);
+                        }
+                    }
+                }
+                Lot::Bluff => {
+                    // the bluffs' tops wooded in patches, their rims left bare so the wall reads from the valley
+                    let s = (seed as i32) ^ 0x3e;
+                    for z in tz..tz + t {
+                        for x in tx..tx + t {
+                            if p.in_map(x, z) && fbm(f64::from(x) / 17.0, f64::from(z) / 17.0, s, 2) > 0.56 {
+                                wood[x as usize + n * z as usize] = 1;
+                            }
                         }
                     }
                 }
@@ -2085,7 +2175,7 @@ pub fn gate_failures(cfg: &GameConfig, c: &ModCfg, seed: u32, map: &VoxelMap, la
     // M2 group 4: the hill's top, the ridge's crest and the quarry's floor reached on foot and by the hull
     let lay = plan(c, u64::from(seed));
     if !lay.rises.is_empty() {
-        let tops: Vec<[f32; 2]> = lay.rises.iter().map(|rz| [rz.at.x, rz.at.y]).collect();
+        let tops: Vec<[f32; 2]> = lay.rises.iter().map(|rz| rise_top(c, rz, 0.0, u64::from(seed)).to_array()).collect();
         let got = super::quality::tops(map, land, &cfg.pathing, &gate_hull(cfg), &tops, TOP_REACH_M);
         for (rz, [foot, hull]) in lay.rises.iter().zip(got) {
             let what = match rz.kind {
@@ -2277,7 +2367,7 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
         for (k, rz) in lay.rises.iter().enumerate() {
             match rz.kind {
                 RiseKind::Hill | RiseKind::Ridge => {
-                    let nest = if rz.kind == RiseKind::Hill { rz.at + rz.dir * 4.0 } else { rz.at - rz.dir * 10.0 };
+                    let nest = if rz.kind == RiseKind::Hill { rz.at + rz.dir * 4.0 } else { rise_top(c, rz, -10.0, u64::from(seed)) };
                     let (nx, nz) = (nest.x as i32, nest.y as i32);
                     let g = p.ground(nx, nz);
                     let ax = rz.dir.x.abs() < rz.dir.y.abs();
@@ -2294,7 +2384,9 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
                             let patch = fbm(f64::from(x) / 7.0, f64::from(z) / 7.0, (seed as i32) ^ (0x4170 + k as i32), 2);
                             let gentle = rz.kind == RiseKind::Ridge || (q - rz.at).dot(rz.dir) < 0.0;
                             if h > 0.5 && gentle && patch > 0.58 && q.distance(rz.at) > 5.0 && q.distance(nest) > 4.0 {
-                                wood[x as usize + n * z as usize] = 3;
+                                // 4: bushes alone (3 would bring the hedgerows' few trees, whose trunks stop the hull on a
+                                // narrow crest, seed 14)
+                                wood[x as usize + n * z as usize] = 4;
                             }
                         }
                     }
@@ -2351,6 +2443,11 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
         trees.extend(tree_cells(&shrubs, &keep, n, c.bush_tree_density, seed as i32 ^ 0x5a5c));
         let at = |x: i32, z: i32| if x >= 0 && z >= 0 && x < ni && z < ni { wood[x as usize + n * z as usize] } else { 0 };
         let mut low = shrubs;
+        for (l, &w) in low.iter_mut().zip(wood.iter()) {
+            if w == 4 {
+                *l = 1;
+            }
+        }
         for z in 0..ni {
             for x in 0..ni {
                 if at(x, z) == 1 && (-2..=2).any(|dz| (-2..=2).any(|dx| at(x + dx, z + dz) == 0)) {
@@ -2556,7 +2653,7 @@ mod tests {
             // Act
             let (hf, _, _) = ground(&c, &lay, &gc.build, base, u64::from(seed));
             let (map, land) = build(&gc, &c, seed, &mut |_| {}).expect("the stage builds");
-            let tops: Vec<[f32; 2]> = lay.rises.iter().map(|r| [r.at.x, r.at.y]).collect();
+            let tops: Vec<[f32; 2]> = lay.rises.iter().map(|r| rise_top(&c, r, 0.0, u64::from(seed)).to_array()).collect();
             let got = super::super::quality::tops(&map, &land, &gc.pathing, &gate_hull(&gc), &tops, TOP_REACH_M);
             let (map2, land2) = build(&gc, &no_ramps, seed, &mut |_| {}).expect("the stage builds without ramps");
             let bare = super::super::quality::tops(&map2, &land2, &gc.pathing, &gate_hull(&gc), &tops, TOP_REACH_M);
@@ -2564,7 +2661,8 @@ mod tests {
             for (k, rz) in lay.rises.iter().enumerate() {
                 let i = lay.tile((rz.at.x as usize / lay.t).min(lay.g - 1), (rz.at.y as usize / lay.t).min(lay.g - 1));
                 let terrace = g0 + lay.level[i] as f32 * c.level_m;
-                let at = hf[rz.at.x as usize + lay.side * rz.at.y as usize];
+                let top = rise_top(&c, rz, 0.0, u64::from(seed));
+                let at = hf[top.x as usize + lay.side * top.y as usize];
                 let (range, rise) = match rz.kind {
                     RiseKind::Hill => (c.hill_h_m, at - terrace),
                     RiseKind::Ridge => (c.ridge_h_m, at - terrace),
@@ -2662,6 +2760,50 @@ mod tests {
             assert!(open >= 3, "seme {seed}: lo stagno ha solo {open} direzioni libere da alberi");
         }
         assert!(ponds > 0, "nessuno stagno nei semi 1-16");
+    }
+
+    /// M2 group 6 (the director's D2): some stages are elongated, a valley 7-8 tiles wide and 12-13 long down the middle
+    /// of a square of its length, walled by bluffs that no hull and no man climbs; everything the stage holds stands in
+    /// the valley.
+    #[test]
+    fn elongated_stages_run_down_a_valley_walled_by_bluffs_that_nobody_climbs() {
+        // Arrange
+        let (c, gc) = (cfg(), game());
+        let mut long = 0;
+        for seed in 1..=20u32 {
+            let lay = plan(&c, u64::from(seed));
+            if lay.c0 == 0 && lay.c1 == lay.g {
+                continue;
+            }
+            long += 1;
+            assert!((c.long_tiles[0]..=c.long_tiles[1]).contains(&lay.g), "seme {seed}: lunga {} lotti", lay.g);
+            assert!((c.long_wide[0]..=c.long_wide[1]).contains(&(lay.c1 - lay.c0)), "seme {seed}: larga {} lotti", lay.c1 - lay.c0);
+            let inside = |v: Vec2| (lay.c0..lay.c1).contains(&(v.x as usize / lay.t));
+            let mut things = vec![("partenza", lay.start), ("uscita", lay.exit)];
+            things.extend(lay.camp.map(|v| ("campo", v)));
+            things.extend(lay.depot.map(|v| ("deposito", v)));
+            things.extend(lay.wreck.map(|v| ("relitto", v)));
+            things.extend(lay.checkpoint.map(|q| ("posto di blocco", q.0)));
+            things.extend(lay.borgo.map(|v| ("borgo", v)));
+            things.extend(lay.rises.iter().map(|r| ("altura", r.at)));
+            for (what, v) in things {
+                assert!(inside(v), "seme {seed}: {what} a {v} fuori dalla valle");
+            }
+            // Act
+            let (map, land) = build(&gc, &c, seed, &mut |_| {}).expect("the stage builds");
+            let rows: Vec<usize> = (1..lay.g - 1).filter(|&row| (0..lay.c0).chain(lay.c1..lay.g).all(|col| lay.lot[lay.tile(col, row)] == Lot::Bluff)).collect();
+            let row = rows[rows.len() / 2];
+            let tops = [lay.mid(lay.c0 - 1, row), lay.mid(lay.c1, row)];
+            let got = super::super::quality::tops(&map, &land, &gc.pathing, &gate_hull(&gc), &tops.map(|v| v.to_array()), 4.0);
+            // Assert
+            for (k, top) in tops.iter().enumerate() {
+                assert_eq!(got[k], [false, false], "seme {seed}: la scarpata a {top} si raggiunge [a piedi, carro]");
+                let beside = lay.mid(if k == 0 { lay.c0 } else { lay.c1 - 1 }, row);
+                let (h, low) = (map.ground_at(top.x, top.y).expect("on the map").ground_m, map.ground_at(beside.x, beside.y).expect("on the map").ground_m);
+                assert!(h - low >= (c.bluff_levels - 2) as f32 * c.level_m, "seme {seed}: la scarpata a {top} alta solo {:.1} m sulla valle", h - low);
+            }
+        }
+        assert!(long >= 4, "solo {long} tappe allungate su 20");
     }
 
     /// Step M2, group 5: where the plan lays a village, at least six houses stand round its square, their doors within

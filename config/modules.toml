@@ -5,6 +5,13 @@ name = "campagna a moduli"
 
 tile_m = 32                   # a tile's side, metres (XCOM 2's parcels are 24-48 m)
 tiles = 9                     # tiles a side: a 288 m stage
+# M2 group 6, the director's D2: some stages elongated, a valley 7-8 tiles wide (224-256 m) and 12-13 long (384-416 m)
+# down the middle of a square of its length, walled by bluffs; the river cuts a gorge through them, the secondary
+# road a cutting
+long_p = 0.4
+long_tiles = [12, 13]
+long_wide = [7, 8]
+bluff_levels = 4              # the bluffs this many terraces (level_m each) over the valley's floor
 
 # terraces: each tile a level, each level this many metres over the last; the steps' edges wander so no edge runs
 # along the grid (nature curved, works geometric)
