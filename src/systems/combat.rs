@@ -57,6 +57,21 @@ pub struct CombatCfg {
     pub cover_heavy_k: f32,
     /// See `cover_heavy_k`.
     pub cover_light_k: f32,
+    /// S2 (design/montagna.md), the high ground: a shooter's aim gains this much a metre he stands over his target ...
+    #[serde(default)]
+    pub high_aim_per_m: f32,
+    /// ... up to this factor (0 or 1: no gain) ...
+    #[serde(default)]
+    pub high_aim_max: f32,
+    /// ... and from this many metres over it he fires over low cover: its cover one level less (0: never).
+    #[serde(default)]
+    pub plunge_m: f32,
+    /// S2: an eye sees this much farther a metre it stands over what it looks at ...
+    #[serde(default)]
+    pub high_sight_per_m: f32,
+    /// ... up to this factor of its sight (0 or 1: no gain).
+    #[serde(default)]
+    pub high_sight_max: f32,
     /// Hit chance factor against a vehicle (at most 1).
     pub vs_vehicle_k: f32,
     /// A weapon's time between rounds varies by up to this share either way.
@@ -567,6 +582,30 @@ pub fn hit_chance(c: &CombatCfg, acc: f32, d: f32, range: f32, shooter_moving: b
         a = (a * c.vs_vehicle_k).min(1.0);
     }
     a
+}
+
+/// S2 (design/montagna.md): a shooter's aim `dh` metres over his target (negative: under it), a factor of his hit
+/// chance; under or level, none.
+///
+/// ```
+/// let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("config/game.toml");
+/// let c = rustline::config::GameConfig::load(&path).unwrap().combat;
+/// assert_eq!(rustline::systems::combat::high_aim(&c, -5.0), 1.0);
+/// assert!(rustline::systems::combat::high_aim(&c, 10.0) > 1.2);
+/// ```
+pub fn high_aim(c: &CombatCfg, dh: f32) -> f32 {
+    (1.0 + c.high_aim_per_m * dh.max(0.0)).min(c.high_aim_max.max(1.0))
+}
+
+/// S2: a target's cover against a shooter `dh` metres over it: one level less from `plunge_m` up (fire over low
+/// cover from above).
+pub fn plunge(c: &CombatCfg, dh: f32, cover: u8) -> u8 {
+    if c.plunge_m > 0.0 && dh >= c.plunge_m { cover.saturating_sub(1) } else { cover }
+}
+
+/// S2: an eye's sight `dh` metres over what it looks at, a factor of its sight.
+pub fn high_sight(c: &CombatCfg, dh: f32) -> f32 {
+    (1.0 + c.high_sight_per_m * dh.max(0.0)).min(c.high_sight_max.max(1.0))
 }
 
 /// The damage factor of the tank's face a round from `from` (metres) strikes: front, side or rear of a hull at `pos`
@@ -1349,7 +1388,11 @@ impl Battle {
         let look = if lookout { BandState::Engaged } else { state };
         let seen = foes
             .iter()
-            .filter(|(f, _, reach)| f.xz().distance(pos) <= *reach && in_view(r.ai, look, heading, f.xz() - pos) && sees(&inf.nav, eye, *f))
+            .filter(|(f, _, reach)| {
+                // S2: from above he sees farther
+                let k = high_sight(r.combat, eye.y - f.y);
+                f.xz().distance(pos) <= *reach * k && in_view(r.ai, look, heading, (f.xz() - pos) / k) && sees(&inf.nav, eye, *f)
+            })
             .min_by(|a, b| a.0.xz().distance(pos).total_cmp(&b.0.xz().distance(pos)));
         if let Some(&(f, quiet, _)) = seen {
             let t = self.t;
@@ -1890,7 +1933,9 @@ impl Battle {
                 // a level's better aim (js unitstep.js:701, `rankK(e, 'rank_acc')`, at most 0.97)
                 let acc_b = inf.squads[s].soldiers[i].job.acc_b;
                 let acc = if acc_b > 0.0 { (w.acc * (1.0 + acc_b)).min(0.97) } else { w.acc };
-                let mut p = hit_chance(c, acc, d, w.range_m, moving, t_moving, cover, vehicle);
+                // S2: from above he aims better and fires over low cover
+                let dh = eye.y - at.y;
+                let mut p = (hit_chance(c, acc, d, w.range_m, moving, t_moving, plunge(c, dh, cover), vehicle) * high_aim(c, dh)).min(1.0);
                 // at a window, braced; a man behind a window is a small target (js unitstep.js:697, 700)
                 if inf.squads[s].soldiers[i].held.is_some() {
                     p *= r.inf.garrison.acc;
@@ -2390,6 +2435,25 @@ impl Battle {
 mod tests {
     use super::*;
 
+    /// S2 (design/montagna.md): from above a shooter aims better (at most 30 %), fires over low cover from 4 m up and
+    /// sees farther (at most half again); from below or level nothing changes. A man behind heavy cover 20 m off is
+    /// hit more than twice as often from 6 m over him.
+    #[test]
+    fn the_high_ground_aims_better_fires_over_low_cover_and_sees_farther() {
+        // Arrange
+        let c = crate::config::GameConfig::load(concat!(env!("CARGO_MANIFEST_DIR"), "/config/game.toml").as_ref()).expect("game.toml").combat;
+        // Act
+        let level = hit_chance(&c, 0.5, 20.0, 22.0, false, false, 2, false);
+        let above = hit_chance(&c, 0.5, 20.0, 22.0, false, false, plunge(&c, 6.0, 2), false) * high_aim(&c, 6.0);
+        // Assert
+        assert_eq!((high_aim(&c, 0.0), high_aim(&c, -8.0)), (1.0, 1.0));
+        assert!((high_aim(&c, 5.0) - 1.15).abs() < 1e-5);
+        assert_eq!(high_aim(&c, 30.0), 1.3);
+        assert_eq!([plunge(&c, 3.9, 2), plunge(&c, 4.0, 2), plunge(&c, 6.0, 1), plunge(&c, 6.0, 0)], [2, 1, 0, 0]);
+        assert_eq!((high_sight(&c, -3.0), high_sight(&c, 30.0)), (1.0, 1.5));
+        assert!(above > level * 2.0, "da 6 m sopra {above:.3}, in piano {level:.3}");
+    }
+
     fn cc() -> CombatCfg {
         CombatCfg {
             near_k: 1.25,
@@ -2399,6 +2463,11 @@ mod tests {
             target_moving_k: 0.8,
             cover_heavy_k: 0.35,
             cover_light_k: 0.65,
+            high_aim_per_m: 0.0,
+            high_aim_max: 0.0,
+            plunge_m: 0.0,
+            high_sight_per_m: 0.0,
+            high_sight_max: 0.0,
             vs_vehicle_k: 1.7,
             rate_jitter: 0.15,
             callfire_k: 0.4,

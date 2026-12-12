@@ -29,6 +29,8 @@ fn main() -> ExitCode {
     };
     // with --moduli, --biome names the stage's look (config/modules.toml), not a biome of the game's own maps
     let look_id = if cli.moduli { cli.map.biome.take() } else { None };
+    // ... and --layout the mountain's impianto (altura, passo: design/montagna.md M1)
+    let layout_id = if cli.moduli { cli.map.layout.take() } else { None };
     let Some(config_path) = cli.config_path.clone().or_else(locate_config) else {
         return fail(
             &format!("non trovo {DEFAULT_CONFIG_PATH} né qui, né accanto all'eseguibile, né sopra; indicalo con --config"),
@@ -168,6 +170,17 @@ fn main() -> ExitCode {
                 return fail(&format!("--biome {id}: aspetti {}", c.looks.iter().map(|l| l.id.as_str()).collect::<Vec<_>>().join(", ")), interactive);
             }
             c.force_look = Some(id.clone());
+        }
+        if let Some(id) = &layout_id {
+            let k = match id.as_str() {
+                "altura" => rustline::world::mountain::ALTURA,
+                "passo" => rustline::world::mountain::PASS,
+                _ => return fail(&format!("--layout {id}: impianti della montagna altura, passo"), interactive),
+            };
+            match c.mountain.as_mut() {
+                Some(m) => m.force_layout = Some(k),
+                None => return fail("--layout: config/modules.toml non ha la montagna ([mountain])", interactive),
+            }
         }
         let look = &c.looks[rustline::world::modular::look_of(&c, u64::from(seed.0))];
         println!("rustline moduli: {} seme {}, aspetto {}", c.name, seed.0, look.name);
