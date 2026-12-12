@@ -33,6 +33,16 @@ pub enum Task {
         /// The raider.
         foe: (usize, usize),
     },
+    /// The engineer's charge (S5): to `at`, the charge set there (crate::systems::charges), then (`set`) back to
+    /// `from` before it goes off.
+    Charge {
+        /// Where the charge goes.
+        at: Vec2,
+        /// Where it set out from.
+        from: Vec2,
+        /// Set: on the way back.
+        set: bool,
+    },
     /// The scout's recon: to the point without firing, then (`back`) back to `from`.
     Recon {
         /// Where it set out from.
@@ -247,6 +257,11 @@ pub enum Command {
         /// Where, metres.
         at: Vec2,
     },
+    /// The engineer's "Carica da demolizione": to `at`, a charge set there, then back.
+    Charge {
+        /// Where, metres.
+        at: Vec2,
+    },
     /// The medic's "Cura qui": to `at` into cover, the medic tending whoever is there.
     Heal {
         /// Where, metres.
@@ -295,6 +310,7 @@ impl Command {
             Command::Follow => "follow",
             Command::Overwatch { .. } => "overwatch",
             Command::Recon { .. } => "recon",
+            Command::Charge { .. } => "charge",
             Command::Heal { .. } => "heal",
             Command::AmbushVehicles { .. } => "ambush_vehicles",
         }
@@ -409,7 +425,7 @@ pub fn mark_of(cmd: Command, row: &OrderRow, centre: Option<Vec2>, sector: (f32,
     let (at, face) = match cmd {
         Command::Ground { at, face, .. } | Command::Ambush { at, face } => (Some(at), face),
         Command::SuppArea { at, face, .. } | Command::Overwatch { at, face } | Command::AmbushVehicles { at, face } => (Some(at), Some(face)),
-        Command::Recon { at } | Command::Heal { at } => (Some(at), None),
+        Command::Recon { at } | Command::Heal { at } | Command::Charge { at } => (Some(at), None),
         Command::Garrison(_, face) => (centre, face),
         Command::Storm(_) => (centre, None),
         _ => (None, None),
@@ -647,6 +663,13 @@ fn squad_order(inf: &mut Infantry, s: usize, cmd: Command, r: &Rules, tank: Opti
             inf.squads[s].task = Task::Recon { from, back: false };
             "In ricognizione, in silenzio.".into()
         }
+        Command::Charge { at } => {
+            let men: Vec<Vec2> = inf.squads[s].soldiers.iter().filter(|m| m.alive()).map(|m| m.pos).collect();
+            let from = men.iter().copied().sum::<Vec2>() / men.len().max(1) as f32;
+            ground(inf, OrderKind::Move, at, None);
+            inf.squads[s].task = Task::Charge { at, from, set: false };
+            "Andiamo a piazzare la carica.".into()
+        }
         Command::Heal { at } => {
             ground(inf, OrderKind::Cover, at, None);
             "Arriviamo: curiamo chi è lì.".into()
@@ -700,7 +723,7 @@ pub fn upkeep(inf: &mut Infantry, r: &Rules, dt: f32) -> Vec<(String, String)> {
         }
         // On the way somewhere the squad marches as one body (formation.rs); otherwise every man at his own pace.
         let q = &mut inf.squads[s];
-        if !arrived(q) && matches!(q.task, Task::Free | Task::Retreat | Task::Ambush { set: false, .. } | Task::Recon { .. }) {
+        if !arrived(q) && matches!(q.task, Task::Free | Task::Retreat | Task::Ambush { set: false, .. } | Task::Recon { .. } | Task::Charge { .. }) {
             formation::march(inf, s, cfg, pc);
         } else {
             for m in &mut q.soldiers {
@@ -708,7 +731,15 @@ pub fn upkeep(inf: &mut Infantry, r: &Rules, dt: f32) -> Vec<(String, String)> {
             }
         }
         match inf.squads[s].task {
-            Task::Free | Task::Ambush { set: true, .. } | Task::Area { .. } | Task::Board { .. } | Task::Inside | Task::Ride { .. } | Task::Garrison { .. } | Task::Garrisoned { .. } | Task::Storm { .. } => {}
+            // the charge set there (crate::systems::charges), then back out of its blast
+            Task::Free | Task::Ambush { set: true, .. } | Task::Area { .. } | Task::Board { .. } | Task::Inside | Task::Ride { .. } | Task::Garrison { .. } | Task::Garrisoned { .. } | Task::Storm { .. } | Task::Charge { set: false, .. } => {}
+            Task::Charge { set: true, .. } => {
+                if arrived(&inf.squads[s]) {
+                    inf.squads[s].task = Task::Free;
+                    inf.squads[s].mark = None;
+                    lines.push((name, "Al riparo.".into()));
+                }
+            }
             Task::Retreat => {
                 if arrived(&inf.squads[s]) {
                     inf.squads[s].task = Task::Free;

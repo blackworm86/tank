@@ -447,6 +447,31 @@ impl Flood {
         let (cx, cz) = (x / self.cell.max(1), z / self.cell.max(1));
         (cx < self.n && cz < self.n).then(|| cx + self.n * cz).filter(|&i| self.wet(i)).map(|i| self.level(i))
     }
+
+    /// The current over the voxel column (x, z), metres a second along x and z, if wet: the flow through the cell's
+    /// two sides each way (the mean of what leaves by one side and comes in by the other) over the depth it holds.
+    pub fn current_at(&self, x: usize, z: usize) -> Option<bevy::math::Vec2> {
+        let (cx, cz) = (x / self.cell.max(1), z / self.cell.max(1));
+        let n = self.n;
+        if cx >= n || cz >= n || self.flow.len() != n * n {
+            return None;
+        }
+        let i = cx + n * cz;
+        if !self.wet(i) {
+            return None;
+        }
+        let f = &self.flow;
+        let side = |k: usize, back: usize, j: Option<usize>, out: bool| match (j, out) {
+            (Some(j), true) => f[i][k] - f[j][back],
+            (Some(j), false) => f[j][k] - f[i][back],
+            (None, true) => f[i][k],
+            (None, false) => -f[i][back],
+        };
+        let qx = 0.5 * (side(0, 1, (cx + 1 < n).then(|| i + 1), true) + side(0, 1, (cx > 0).then(|| i - 1), false));
+        let qz = 0.5 * (side(2, 3, (cz + 1 < n).then(|| i + n), true) + side(2, 3, (cz > 0).then(|| i - n), false));
+        let depth = (self.vol[i] / self.col_a() / (self.cell * self.cell) as f32).max(0.05);
+        Some(bevy::math::Vec2::new(qx, qz) / depth)
+    }
 }
 
 #[cfg(test)]

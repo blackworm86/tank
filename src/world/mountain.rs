@@ -19,6 +19,7 @@ use bevy::math::Vec2;
 use serde::{Deserialize, Serialize};
 
 use super::{
+    fine::fm,
     kit,
     modular::{self, Layout, Lot, ModCfg, Way},
     noise::{LandRng, fbm},
@@ -67,9 +68,9 @@ pub struct MountCfg {
     pub plateau_roll_m: f32,
     /// Boulders (heavy cover): in the valley, at the cliff's foot, on the shoulder.
     pub boulders: [u32; 3],
-    /// M1: the impianti's weights, «Altura fortificata» and «Salita al passo» ...
-    pub layouts: [f64; 2],
-    /// ... or the one every seed takes ([`ALTURA`], [`PASS`]; for the tests and `--impianto`).
+    /// M1: the impianti's weights, «Altura fortificata», «Salita al passo» and «Gola e diga» ...
+    pub layouts: Vec<f64>,
+    /// ... or the one every seed takes ([`ALTURA`], [`PASS`], [`DAM`]; for the tests and `--layout`).
     #[serde(default)]
     pub force_layout: Option<usize>,
     /// «Salita al passo»: the saddle's height over the valley's mouth ...
@@ -82,6 +83,32 @@ pub struct MountCfg {
     pub massif_m: [f32; 2],
     /// ... and how far the valley's sides wander, metres.
     pub side_wander_m: f32,
+    /// «Gola e diga» (M7): the gorge's floor under the valley's level, metres ...
+    pub gorge_d_m: [f32; 2],
+    /// ... its half width ...
+    pub gorge_half_m: [f32; 2],
+    /// ... its floor's length ...
+    pub gorge_len_m: [f32; 2],
+    /// ... and its ends' grade (the road's ramps down into it and out).
+    pub gorge_ramp: f32,
+    /// The lake's floor over the gorge's, metres (M7: 15-25).
+    pub dam_drop_m: [f32; 2],
+    /// The lake's radius ...
+    pub lake_r_m: [f32; 2],
+    /// ... and its depth at the dam, metres.
+    pub lake_d_m: f32,
+    /// The dam's thickness, whole metres (the water's 1 m cells: a thinner wall lets it through).
+    pub dam_w_m: f32,
+    /// The sluice gate at the dam's foot: its width and height, metres, in a niche 1 m deep in the dam's face.
+    pub gate_w_m: f32,
+    /// See `gate_w_m`.
+    pub gate_h_m: f32,
+    /// The ledge at the dam's foot, metres wide (where the engineers set their charge).
+    pub ledge_m: f32,
+    /// The flood must leave the camp under this much water, metres, or the stage is built again (M7).
+    pub flood_camp_m: f32,
+    /// The gate gives way when this share of its steel is gone (S4: the lake's push does the rest).
+    pub gate_breach: f32,
 }
 
 /// The escarpment the plan lays, for [`ground`] and [`dress`].
@@ -105,8 +132,102 @@ pub struct Mount {
     pub climb: (usize, usize),
     /// How much the valley's floor rises from the start to the face's foot, metres.
     pub floor_rise: f32,
-    /// The massifs walling the valley in («Salita al passo»).
+    /// The massifs walling the valley in («Salita al passo», «Gola e diga»).
     pub walls: Option<Walls>,
+    /// «Gola e diga»: the gorge along the valley, `[ramp's top, floor's start, floor's end, ramp's top, depth]`, metres.
+    pub gorge: Option<[f32; 5]>,
+    /// «Gola e diga»: the lake and its dam.
+    pub dam: Option<Dam>,
+}
+
+/// The lake up on a massif and the concrete dam holding it over the gorge (M7), metres; heights over the valley's
+/// level 0. Across the dam `u = (x - x) * side`: under 0 the ledge at its foot, `[0, w)` the dam, past `w` the lake.
+#[derive(Clone, Debug)]
+pub struct Dam {
+    /// The lake's middle and radius.
+    pub lake: Vec2,
+    /// See `lake`.
+    pub r: f32,
+    /// The lake's floor (the dam's foot and the ledge too), its water's level and the dam's crest.
+    pub floor: f32,
+    /// See `floor`.
+    pub level: f32,
+    /// See `floor`.
+    pub crest: f32,
+    /// The dam's downstream face's x, on a whole metre ...
+    pub x: f32,
+    /// ... the side the lake lies on (+1: toward +x) ...
+    pub side: f32,
+    /// ... its thickness ...
+    pub w: f32,
+    /// ... and its length along z, from and to.
+    pub z: [f32; 2],
+    /// The sluice gate: its z from and to, and its height over the dam's foot.
+    pub gate_z: [f32; 2],
+    /// See `gate_z`.
+    pub gate_h: f32,
+    /// The ledge's width, and the point on it the gully comes out at (the engineers' way up).
+    pub ledge_w: f32,
+    /// See `ledge_w`.
+    pub ledge: Vec2,
+}
+
+impl Dam {
+    /// Where a cell's middle `p` lies across the dam (see [`Dam`]).
+    pub fn across(&self, p: Vec2) -> f32 {
+        (p.x - self.x) * self.side
+    }
+    /// The gate's middle on the dam's face, metres (y over the dam's foot).
+    pub fn gate_mid(&self) -> Vec2 {
+        Vec2::new(self.x + self.side * 1.0, (self.gate_z[0] + self.gate_z[1]) / 2.0)
+    }
+}
+
+/// What the game keeps of a stage's dam (S4: it tells the dam has given way when water stands on the ledge),
+/// metres.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DamMark {
+    /// A point on the ledge at the dam's foot, the gate's middle (x, y, z) and the camp under it.
+    pub ledge: [f32; 2],
+    /// See `ledge`.
+    pub gate: [f32; 3],
+    /// See `ledge`.
+    pub camp: [f32; 2],
+    /// Where a charge against the gate goes: in its niche, half a metre over the floor (x, y, z).
+    pub niche: [f32; 3],
+    /// The gate's slot through the dam, foot to crest: `[x0, y0, z0, x1, y1, z1]`, metres.
+    pub slot: [f32; 6],
+    /// The share of the gate's steel gone past which it gives way ([`MountCfg::gate_breach`]).
+    pub breach: f32,
+}
+
+impl DamMark {
+    /// Whether a gate of `full` voxels with `now` left has given way.
+    pub fn gives_way(&self, full: u32, now: u32) -> bool {
+        full > 0 && (full - now.min(full)) as f32 > full as f32 * self.breach
+    }
+}
+
+/// The steel in the gate's slot: its voxels (the gate and its frame; the niche is empty).
+pub fn gate_voxels(world: &super::brickmap::VoxelWorld, vm: f32, mark: &DamMark) -> u32 {
+    let [x0, y0, z0, x1, y1, z1] = mark.slot.map(|v| (v / vm).round() as i32);
+    let mut k = 0;
+    for y in y0..y1 {
+        for z in z0..z1 {
+            for x in x0..x1 {
+                k += u32::from(world.get(x, y, z).0 != 0);
+            }
+        }
+    }
+    k
+}
+
+/// The gate gives way (S4): the lake's push tears out what a charge or a shell left of it, the whole slot from the
+/// dam's foot to its crest, so the water runs out through it (the water's cells are columns: a hole under steel still
+/// standing over it would hold the lake).
+pub fn open_gate(world: &mut super::brickmap::VoxelWorld, vm: f32, mark: &DamMark) {
+    let [x0, y0, z0, x1, y1, z1] = mark.slot.map(|v| (v / vm).round() as i32);
+    let _ = world.fill_box([x0, y0, z0], [x1, y1, z1], 0);
 }
 
 /// The massifs on either side of a valley: per row z, its sides' x; their tops over the stage's level 0 and their
@@ -140,16 +261,27 @@ fn smooth(e0: f32, e1: f32, x: f32) -> f32 {
 pub fn plan(c: &ModCfg, mc: &MountCfg, seed: u64, look: usize) -> Layout {
     let pick = mc.force_layout.unwrap_or_else(|| {
         let total: f64 = mc.layouts.iter().sum();
-        let v = LandRng::new((seed as u32) ^ 0x1a70_7e5d).next_f64() * total;
-        usize::from(v >= mc.layouts[0])
+        let mut v = LandRng::new((seed as u32) ^ 0x1a70_7e5d).next_f64() * total;
+        let mut k = 0;
+        while k + 1 < mc.layouts.len() && v >= mc.layouts[k] {
+            v -= mc.layouts[k];
+            k += 1;
+        }
+        k
     });
-    if pick == PASS { plan_pass(c, mc, seed, look) } else { plan_altura(c, mc, seed, look) }
+    match pick {
+        PASS => plan_pass(c, mc, seed, look),
+        DAM => plan_dam(c, mc, seed, look),
+        _ => plan_altura(c, mc, seed, look),
+    }
 }
 
 /// «Altura fortificata».
 pub const ALTURA: usize = 0;
 /// «Salita al passo».
 pub const PASS: usize = 1;
+/// «Gola e diga».
+pub const DAM: usize = 2;
 
 /// Where a tile's middle stands, for its lot.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -363,7 +495,162 @@ pub fn plan_pass(c: &ModCfg, mc: &MountCfg, seed: u64, look: usize) -> Layout {
     };
     let (lot, road_tile) = lots_of(c, look, seed, g, t, &pts, fort, start, exit, &at);
     let mut lay = Layout::bare(g, t, look, lot, road_tile, vec![Way::bare(pts, roads::ROAD)], start, exit, Some(fort));
-    lay.mount = Some(Mount { h, floor_rise: rise, rim, run, sector, fort, spur: (fort.x, 30.0, head), gullies, climb: (c0, c1), walls: Some(walls) });
+    lay.mount = Some(Mount { h, floor_rise: rise, rim, run, sector, fort, spur: (fort.x, 30.0, head), gullies, climb: (c0, c1), walls: Some(walls), gorge: None, dam: None });
+    lay
+}
+
+/// «Gola e diga» (M7): an elongated stage, a valley between massifs narrowing into a gorge sunk under it, the raiders'
+/// camp on the gorge's floor; up on the massif beside the camp a lake held by a concrete dam over the gorge, its sluice
+/// gate in a niche at the dam's foot, on a ledge a gully climbs to from the valley. The gate blown (an engineer's charge,
+/// S5, or a well-placed HE shell), the lake runs down the face into the gorge and over the camp. The road runs down
+/// into the gorge and out of it, the hulls' one way; the valley's floor rises toward the start and the exit, so the
+/// flood stays in the gorge.
+pub fn plan_dam(c: &ModCfg, mc: &MountCfg, seed: u64, look: usize) -> Layout {
+    let t = c.tile_m;
+    let mut rng = LandRng::new((seed as u32) ^ 0xd4a3_9e11);
+    let mut r = move || rng.next_f64() as f32;
+    let pick_in = |a: [usize; 2], v: f32| a[0] + ((a[1] - a[0] + 1) as f32 * v).floor().min((a[1] - a[0]) as f32) as usize;
+    let g = pick_in(c.long_tiles, r()).max(9);
+    let wide = pick_in(c.long_wide, r()).min(g - 2);
+    let n = g * t;
+    let (nf, tf) = (n as f32, t as f32);
+    let flip = r() < 0.5;
+    // the gorge's middle on a tile's edge: the camp's tile on the lake's side of it, the road's on the other
+    let gx = (nf / 2.0 / tf).round() * tf;
+    let half = wide as f32 * tf / 2.0;
+    let depth = lerp(mc.gorge_d_m, r());
+    let gw = lerp(mc.gorge_half_m, r());
+    let glen = lerp(mc.gorge_len_m, r());
+    let ramp = depth / mc.gorge_ramp;
+    let zm = (nf * 0.52 / tf).floor() * tf + tf / 2.0;
+    let (zg0, zg1) = (zm - glen / 2.0, zm + glen / 2.0);
+    let (zr0, zr1) = (zg0 - ramp, zg1 + ramp);
+    // the valley's sides: wandering, closing in to the gorge's walls over its ramps
+    let pinch = |zf: f32| smooth(zr0 - 30.0, zr0 + 10.0, zf) * (1.0 - smooth(zr1 - 10.0, zr1 + 30.0, zf));
+    let (sl, sr) = ((seed as i32) ^ 0x6a1d, (seed as i32) ^ 0x6a1e);
+    let side = |z: usize, s: i32, sign: f32| {
+        let zf = z as f32 + 0.5;
+        let p = pinch(zf);
+        let wander = (fbm(f64::from(zf) / 55.0, 1.7, s, 3) as f32 - 0.5) * 2.0 * mc.side_wander_m * (1.0 - 0.8 * p);
+        gx + sign * (half + (gw - half) * p) + wander
+    };
+    let left: Vec<f32> = (0..n).map(|z| side(z, sl, -1.0)).collect();
+    let right: Vec<f32> = (0..n).map(|z| side(z, sr, 1.0)).collect();
+    // the heights over the valley's level 0: the lake's floor 15-25 m over the gorge's, the crest over its water, the
+    // massif over the crest
+    let floor = lerp(mc.dam_drop_m, r()) - depth;
+    let level = floor + mc.lake_d_m;
+    let crest = level + 1.5;
+    let top = crest + lerp(mc.massif_m, r());
+    let run = top / mc.cliff_grade;
+    // the dam on the face of the massif on the lake's side (east, then mirrored), where the face stands at the lake's
+    // floor plus the ledge; the lake behind it, a disc whose chord it closes
+    let zi = (zm as usize).min(n - 1);
+    let ledge_x0 = right[zi] + floor / top * run;
+    let xd = (ledge_x0 + mc.ledge_m).round();
+    let dw = mc.dam_w_m.round().max(1.0);
+    let rad = lerp(mc.lake_r_m, r());
+    let lake = Vec2::new(xd + dw + rad * 0.5, zm);
+    let half_z = rad * 0.87 + 3.0;
+    let gh = mc.gate_w_m / 2.0;
+    let ledge = Vec2::new(xd - mc.ledge_m + 2.5, zm - half_z * 0.6);
+    // the gully: from the top of the gorge's ramp by its wall, cut up the massif to the ledge, zigzagging (from the
+    // valley short of the ramp the flood ran down it to a hollow there, seed 1)
+    let za = zr0 + 5.0;
+    let a = Vec2::new(right[(za as usize).min(n - 1)] - 8.0, za);
+    let d = ledge - a;
+    let s = d.perp().normalize_or_zero() * 4.0;
+    let corners = [a, a + d * 0.3 + s, a + d * 0.6 - s, a + d * 0.85 + s * 0.5, ledge];
+    let gully = modular::resample(&modular::chaikin(&corners, 2), 1.0);
+    // the road: up the valley, down the ramp, through the gorge beside the camp, up and out
+    let rx = gx - tf / 2.0;
+    let start = Vec2::new(rx, tf / 2.0);
+    let exit = Vec2::new(rx, nf - tf / 2.0);
+    let corners = [
+        start,
+        Vec2::new(rx + 8.0, (zr0 * 0.5).max(start.y + 12.0)),
+        Vec2::new(rx, zr0 - 4.0),
+        Vec2::new(rx, zr1 + 4.0),
+        Vec2::new(rx - 8.0, (zr1 + nf) * 0.5),
+        exit,
+    ];
+    let pts = modular::resample(&corners, 2.0);
+    let fort = Vec2::new(gx + tf / 2.0, zm);
+    // mirrored: the lake's side
+    let mx = |v: Vec2| if flip { Vec2::new(nf - v.x, v.y) } else { v };
+    let pts: Vec<Vec2> = pts.into_iter().map(mx).collect();
+    let (left, right) = if flip { (right.iter().map(|x| nf - x).collect(), left.iter().map(|x| nf - x).collect()) } else { (left, right) };
+    let (fort, start, exit, ledge, lake) = (mx(fort), mx(start), mx(exit), mx(ledge), mx(lake));
+    let gully: Vec<Vec2> = gully.into_iter().map(mx).collect();
+    let dam = Dam {
+        lake,
+        r: rad,
+        floor,
+        level,
+        crest,
+        x: if flip { nf - xd } else { xd },
+        side: if flip { -1.0 } else { 1.0 },
+        w: dw,
+        z: [(zm - half_z).floor(), (zm + half_z).ceil()],
+        gate_z: [(zm - gh).floor(), (zm + gh).ceil()],
+        gate_h: mc.gate_h_m,
+        ledge_w: mc.ledge_m,
+        ledge,
+    };
+    let walls = Walls { left, right, top, run };
+    let row_of = |p: Vec2| (p.y.max(0.0) as usize).min(n - 1);
+    let at = |p: Vec2| {
+        let z = row_of(p);
+        let out = (walls.left[z] - p.x).max(p.x - walls.right[z]);
+        if out > walls.run + 4.0 {
+            Ground::Massif
+        } else if out > -4.0 {
+            Ground::Face
+        } else {
+            Ground::Valley
+        }
+    };
+    let (mut lot, road_tile) = lots_of(c, look, seed, g, t, &pts, fort, start, exit, &at);
+    // nothing built or planted on the lake, the dam or its ledge
+    for row in 0..g {
+        for col in 0..g {
+            let (x0, z0) = ((col * t) as f32, (row * t) as f32);
+            let mut hit = false;
+            let mut z = z0;
+            while z <= z0 + tf {
+                let mut x = x0;
+                while x <= x0 + tf {
+                    let q = Vec2::new(x, z);
+                    let u = dam.across(q);
+                    let lake_side = q.distance(dam.lake) < dam.r + 6.0 && u > -2.0;
+                    let by_dam = u >= -dam.ledge_w - 2.0 && u < dam.w + 2.0 && q.y >= dam.z[0] - 2.0 && q.y < dam.z[1] + 2.0;
+                    hit |= lake_side || by_dam;
+                    x += 4.0;
+                }
+                z += 4.0;
+            }
+            // (and none in the gully: trees on the massif's woods stood in it, the ledge out of reach)
+            hit |= gully.iter().any(|q| q.x >= x0 - 3.0 && q.x < x0 + tf + 3.0 && q.y >= z0 - 3.0 && q.y < z0 + tf + 3.0);
+            if hit {
+                lot[col + g * row] = Lot::Open;
+            }
+        }
+    }
+    let mut lay = Layout::bare(g, t, look, lot, road_tile, vec![Way::bare(pts, roads::ROAD)], start, exit, Some(fort));
+    lay.mount = Some(Mount {
+        h: top,
+        floor_rise: 0.0,
+        rim: vec![nf + 40.0; n],
+        run: vec![1.0; n],
+        sector: vec![CLIFF; n],
+        fort,
+        spur: (fort.x, 0.0, zm),
+        gullies: vec![gully],
+        climb: (0, 0),
+        walls: Some(walls),
+        gorge: Some([zr0, zg0, zg1, zr1, depth]),
+        dam: Some(dam),
+    });
     lay
 }
 
@@ -481,7 +768,7 @@ pub fn plan_altura(c: &ModCfg, mc: &MountCfg, seed: u64, look: usize) -> Layout 
     };
     let (lot, road_tile) = lots_of(c, look, seed, g, t, &pts, fort, start, exit, &at);
     let mut lay = Layout::bare(g, t, look, lot, road_tile, vec![Way::bare(pts, roads::ROAD)], start, exit, Some(fort));
-    lay.mount = Some(Mount { h, floor_rise: 1.5, rim, run, sector, fort, spur: (sxm, spur_half, tip), gullies: vec![gully], climb: (c0, c1), walls: None });
+    lay.mount = Some(Mount { h, floor_rise: 1.5, rim, run, sector, fort, spur: (sxm, spur_half, tip), gullies: vec![gully], climb: (c0, c1), walls: None, gorge: None, dam: None });
     lay
 }
 
@@ -491,6 +778,9 @@ pub fn plan_altura(c: &ModCfg, mc: &MountCfg, seed: u64, look: usize) -> Layout 
 pub fn ground(c: &ModCfg, lay: &Layout, m: &Mount, b: &BuildCfg, base_m: f32, seed: u64) -> (Vec<f32>, Vec<f32>, Vec<Vec<f32>>) {
     let n = lay.side;
     let (g0, _) = modular::heights(c, base_m);
+    // (the gorge sunk under the valley: the whole stage lifted by its depth, its floor a metre over the world's bed;
+    // under it the floor stood on the bed, seed 1)
+    let g0 = g0 + m.gorge.map_or(0.0, |gz| gz[4] + 1.0);
     let no_water = vec![-1.0f32; n * n];
     let Some(mc) = c.mountain.as_ref() else {
         return (vec![g0; n * n], no_water, lay.ways.iter().map(|w| vec![g0; w.pts.len()]).collect());
@@ -512,7 +802,15 @@ pub fn ground(c: &ModCfg, lay: &Layout, m: &Mount, b: &BuildCfg, base_m: f32, se
                 hf[i] = q(top + roll);
                 continue;
             }
-            let valley = g0 + mc.valley_roll_m * fbm(xf / 46.0, zf / 46.0, s ^ 0x7a11, 3) as f32 + m.floor_rise * smooth(0.0, m.rim[x], z as f32);
+            // («Gola e diga»: the gorge sunk under the valley, its floor calm; the valley rising 3 m from the gorge's
+            // ramps to the start and to the exit, so the flood keeps to the gorge)
+            let (dip, calm, tilt) = m.gorge.map_or((0.0, 1.0, 0.0), |[r0, f0, f1, r1, d]| {
+                let zf = z as f32 + 0.5;
+                let k = ((zf - r0) / (f0 - r0)).clamp(0.0, 1.0).min(((r1 - zf) / (r1 - f1)).clamp(0.0, 1.0));
+                let tilt = 3.0 * ((r0 - zf) / r0.max(1.0)).clamp(0.0, 1.0) + 3.0 * ((zf - r1) / (n as f32 - r1).max(1.0)).clamp(0.0, 1.0);
+                (d * k, 1.0 - 0.9 * k, tilt)
+            });
+            let valley = g0 + mc.valley_roll_m * calm * fbm(xf / 46.0, zf / 46.0, s ^ 0x7a11, 3) as f32 + m.floor_rise * smooth(0.0, m.rim[x], z as f32) - dip + tilt;
             let run = m.run[x];
             let d = dist[i];
             if d >= run {
@@ -554,6 +852,12 @@ pub fn ground(c: &ModCfg, lay: &Layout, m: &Mount, b: &BuildCfg, base_m: f32, se
             }
         }
     }
+    // «Gola e diga»: the lake, the dam and its ledge (again after the gullies: the gully's walls by its end stood on
+    // the ledge, seed 3)
+    let mut wt = no_water;
+    if let Some(dm) = &m.dam {
+        carve_dam(&mut hf, &mut wt, n, dm, g0, mc.cliff_grade, g0 - m.gorge.map_or(0.0, |gz| gz[4]));
+    }
     // the gullies: channels up the face, their floors in steps from the valley to the plateau, their walls the
     // slope's or raised over their floors (open at both ends)
     let half_w = mc.gully_w_m * 0.5;
@@ -579,6 +883,9 @@ pub fn ground(c: &ModCfg, lay: &Layout, m: &Mount, b: &BuildCfg, base_m: f32, se
                 hf[i] = hf[i].max(q(ahead + mc.gully_wall_m));
             }
         }
+    }
+    if let Some(dm) = &m.dam {
+        carve_dam(&mut hf, &mut wt, n, dm, g0, mc.cliff_grade, g0 - m.gorge.map_or(0.0, |gz| gz[4]));
     }
     // the road: its profile from the ground, the switchbacks a steady climb from the first leg to the rim; then laid,
     // each cell to its nearest point's height (the legs' shelves cut into the slope, a wall between each and the next)
@@ -630,7 +937,44 @@ pub fn ground(c: &ModCfg, lay: &Layout, m: &Mount, b: &BuildCfg, base_m: f32, se
             hf[i] = if e <= 0.0 { h } else { hf[i].clamp(h - e, h + e) };
         }
     }
-    (hf, no_water, profiles)
+    (hf, wt, profiles)
+}
+
+/// «Gola e diga»: the lake's bed cut into the massif (banks of 4 m), its rim at the crest, the dam's footing and its
+/// abutments, the ledge at its foot and under it a chute at `grade` down the face to the gorge (so the flood leaves the
+/// ledge for the gorge, not for the gully: seed 1) in front of the gate, down to the gorge's floor `low`, and the lake's
+/// water in `wt`.
+#[allow(clippy::too_many_arguments)]
+fn carve_dam(hf: &mut [f32], wt: &mut [f32], n: usize, dm: &Dam, g0: f32, grade: f32, low: f32) {
+    let q = |h: f32| (h * 4.0).round() / 4.0;
+    let (fl, cr, lv) = (q(g0 + dm.floor), q(g0 + dm.crest), g0 + dm.level);
+    for z in 0..n {
+        for x in 0..n {
+            let p = Vec2::new(x as f32 + 0.5, z as f32 + 0.5);
+            let (u, dl) = (dm.across(p), p.distance(dm.lake));
+            let along = p.y >= dm.z[0] && p.y < dm.z[1];
+            let i = x + n * z;
+            if u >= dm.w && dl < dm.r {
+                let bank = ((dl - (dm.r - 4.0)) / 4.0).clamp(0.0, 1.0);
+                hf[i] = q(fl + bank * (cr - fl));
+                if hf[i] < lv {
+                    wt[i] = lv;
+                }
+            } else if u >= dm.w && dl < dm.r + 5.0 {
+                hf[i] = hf[i].max(cr);
+            } else if (0.0..dm.w).contains(&u) {
+                if along {
+                    hf[i] = fl;
+                } else if dl < dm.r + 5.0 {
+                    hf[i] = hf[i].max(cr);
+                }
+            } else if along && (-dm.ledge_w..0.0).contains(&u) {
+                hf[i] = fl;
+            } else if u < 0.0 && u > -dm.ledge_w - (fl - low) / grade - 2.0 && p.y >= dm.gate_z[0] - 5.0 && p.y < dm.gate_z[1] + 5.0 {
+                hf[i] = hf[i].min(q((fl - grade * (-u - dm.ledge_w)).max(low)));
+            }
+        }
+    }
 }
 
 /// The distance of each cell to the nearest cell of `inside`, metres (a chamfer of 1 and √2: within 8 % of the true one).
@@ -684,6 +1028,9 @@ fn chamfer(n: usize, inside: &[bool]) -> Vec<f32> {
 pub fn dress(p: &mut Plot, lay: &Layout, m: &Mount, c: &ModCfg, seed: u64) {
     let Some(mc) = c.mountain.as_ref() else { return };
     let n = lay.side;
+    if let Some(dm) = &m.dam {
+        build_dam(p, dm);
+    }
     let mut rng = LandRng::new((seed as u32) ^ 0x3a0b_d4e5);
     let mut r = move || rng.next_f64() as f32;
     let (sx, half, _) = m.spur;
@@ -762,6 +1109,10 @@ pub fn dress(p: &mut Plot, lay: &Layout, m: &Mount, c: &ModCfg, seed: u64) {
     for gully in &m.gullies {
         if let (Some(&a), Some(&e)) = (gully.first(), gully.last()) {
             way(p, lay.start, a, &mut r);
+            // (the dam's gully ends on the ledge over the gorge: no way on from it but back down)
+            if m.dam.is_some() {
+                continue;
+            }
             way(p, e, m.fort, &mut r);
             // (and on to the exit: from the pass's gullies the men's way runs straight over the saddle, 54-71 m bare,
             // seeds 30 and 40)
@@ -792,9 +1143,144 @@ pub fn dress(p: &mut Plot, lay: &Layout, m: &Mount, c: &ModCfg, seed: u64) {
     for (&a, &e) in m.gullies.iter().filter_map(|gl| gl.first().zip(gl.last())) {
         boulder(p, a.x - 5.0, a.y - 5.0, 1.7);
         boulder(p, a.x + 5.0, a.y - 6.0, 1.6);
+        if m.dam.is_some() {
+            continue;
+        }
         for f in [0.35f32, 0.65] {
             let at = e + (m.fort - e) * f + (m.fort - e).perp().normalize_or_zero() * 3.0;
             boulder(p, at.x, at.y, 1.5);
         }
     }
+}
+
+/// The dam (M7): concrete from a metre under its foot to its crest; its sluice gate a slot of rusty steel through it
+/// from foot to crest, a niche 1 m deep at its foot in the downstream face (where a charge goes), hazard stripes over
+/// the niche (the weak point reads from above).
+/// One structure, so the blast that opens the gate lets the lake through (src/world/flood.rs wakes on the edits) and
+/// what the gate held up may fall.
+fn build_dam(p: &mut Plot, dm: &Dam) {
+    let li = p.idx(dm.ledge.x as i32, dm.ledge.y as i32);
+    let foot = f64::from(p.land.hf[li]);
+    let crest = foot + f64::from(dm.crest - dm.floor);
+    let gate_top = foot + f64::from(dm.gate_h);
+    let x0 = (if dm.side > 0.0 { dm.x } else { dm.x - dm.w }).round() as i32;
+    let (z0, z1) = (dm.z[0] as i32, dm.z[1] as i32);
+    let w = dm.w.round() as i32;
+    let g = foot.floor() as i32;
+    let s = p.new_struct("diga", x0, z0, w, z1 - z0, g, (crest.ceil() as i32 - g).max(1) + 1, 1, None);
+    p.structs[s].obj = true;
+    let f = f64::from(p.f);
+    let step = 1.0 / f;
+    let mut y = foot - 1.0 + step / 2.0;
+    while y < crest {
+        let mut z = f64::from(z0) + step / 2.0;
+        while z < f64::from(z1) {
+            let mut x = f64::from(x0) + step / 2.0;
+            while x < f64::from(x0 + w) {
+                let u = (x - f64::from(dm.x)) * f64::from(dm.side);
+                let on_gate = z >= f64::from(dm.gate_z[0]) && z < f64::from(dm.gate_z[1]);
+                let m = if on_gate && y >= foot {
+                    if u < 1.0 && y < gate_top {
+                        0
+                    } else if u < 0.5 && y < gate_top + 0.5 {
+                        fm::STRIPE
+                    } else {
+                        fm::RUST
+                    }
+                } else {
+                    fm::CONC
+                };
+                if m != 0 {
+                    p.fput(x, y, z, m);
+                }
+                x += step;
+            }
+            z += step;
+        }
+        y += step;
+    }
+    for z in z0..z1 {
+        for x in x0..x0 + w {
+            if p.in_map(x, z) {
+                let i = p.idx(x, z);
+                p.bld[i] = true;
+            }
+        }
+    }
+    p.keep_area(x0, z0, w, z1 - z0, 1);
+}
+
+/// What the lake does when its gate gives way, on the stage's 1 m ground `hf` and water `wt` (M7's test in the
+/// generator): its water, poured at `from` (the ledge), runs down to the lowest ground it reaches and fills up from
+/// there. Returns the level it settles at and the cells under it; `None` if it spills over somewhere lower before the
+/// lake is spent (the flood would run off, not stand). `held` marks the cells it cannot go into (the lake, the dam).
+pub fn flood_pour(hf: &[f32], wt: &[f32], n: usize, from: Vec2, held: &dyn Fn(usize) -> bool) -> Option<(f32, Vec<bool>)> {
+    use std::cmp::Reverse;
+    use std::collections::BinaryHeap;
+    let volume: f32 = (0..n * n).filter(|&i| wt[i] >= 0.0).map(|i| (wt[i] - hf[i]).max(0.0)).sum();
+    let at = |p: Vec2| (p.x.max(0.0) as usize).min(n - 1) + n * (p.y.max(0.0) as usize).min(n - 1);
+    let next = |i: usize| {
+        let (x, z) = (i % n, i / n);
+        [(x > 0).then(|| i - 1), (x + 1 < n).then(|| i + 1), (z > 0).then(|| i - n), (z + 1 < n).then(|| i + n)]
+    };
+    // down: every cell it reaches going no higher, and the lowest of them
+    let mut seen = vec![false; n * n];
+    let first = at(from);
+    let mut stack = vec![first];
+    seen[first] = true;
+    let mut low = first;
+    while let Some(i) = stack.pop() {
+        if hf[i] < hf[low] {
+            low = i;
+        }
+        for j in next(i).into_iter().flatten() {
+            if !seen[j] && !held(j) && hf[j] <= hf[i] + 0.05 {
+                seen[j] = true;
+                stack.push(j);
+            }
+        }
+    }
+    // up: from the lowest cell, the cells it covers in the order of their height, the level rising with the volume
+    let key = |h: f32| (h * 1000.0) as i64;
+    let mut under = vec![false; n * n];
+    let mut queued = vec![false; n * n];
+    let mut heap = BinaryHeap::new();
+    heap.push(Reverse((key(hf[low]), low)));
+    queued[low] = true;
+    let (mut level, mut count, mut left) = (hf[low], 0usize, volume);
+    while let Some(Reverse((_, i))) = heap.pop() {
+        let h = hf[i];
+        // (a hollow under the level past a low lip is the same pool, the floor's roll: seed 3; a drop past 0.6 m is
+        // the water running off somewhere lower)
+        if h < level - 0.6 {
+            return None;
+        }
+        if h < level {
+            left -= level - h;
+            if left <= 0.0 {
+                return Some((level, under));
+            }
+        }
+        if count > 0 && h > level {
+            let need = (h - level) * count as f32;
+            if need >= left {
+                return Some((level + left / count as f32, under));
+            }
+            left -= need;
+        }
+        level = level.max(h);
+        under[i] = true;
+        count += 1;
+        let (x, z) = (i % n, i / n);
+        if x == 0 || z == 0 || x + 1 == n || z + 1 == n {
+            return None;
+        }
+        for j in next(i).into_iter().flatten() {
+            if !queued[j] && !held(j) {
+                queued[j] = true;
+                heap.push(Reverse((key(hf[j]), j)));
+            }
+        }
+    }
+    Some((level + left / count.max(1) as f32, under))
 }

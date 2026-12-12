@@ -95,10 +95,11 @@ fn each_role_has_its_special_and_no_key_gives_one() {
     assert_eq!(special("scout"), Some("recon"));
     assert_eq!(special("medic"), Some("heal"));
     assert_eq!(special("at"), Some("ambush_vehicles"));
+    assert_eq!(special("eng"), Some("charge"));
     assert_eq!(special("recruit"), None, "no special for a role without one");
     // the director, 2026-12-12: no key for a special for now (E turns the view), the order menu gives them
     for k in [KeyCode::KeyE, KeyCode::KeyT] {
-        assert!(keyed(&t, |p| p == k, &["rifle", "mg", "sniper", "scout", "medic", "at"]).is_none(), "{k:?} gives no order");
+        assert!(keyed(&t, |p| p == k, &["rifle", "mg", "sniper", "scout", "medic", "at", "eng"]).is_none(), "{k:?} gives no order");
     }
 }
 

@@ -203,7 +203,7 @@ points_along = 7
 step_max_m = 1.5             # config.js tank_step_max
 slope_span_m = 5.5           # config.js tank_slope_span
 pitch_max = 0.6              # S1 (design/montagna.md): a tank climbs 60 % nose up or down ...
-roll_max = 0.4               # ... and 40 % leaning to a side: no slope over about 72 % in any direction
+roll_max = 0.45              # ... and 45 % leaning to a side (40 % and the 25 cm voxels' steps across a 2.6 m hull): no slope over about 75 % in any direction
 slope_free = 0.10            # S1: uphill the hull keeps its speed to 10 % ...
 slope_k = 1.2                # ... then loses 1.2 of it a unit of grade (at 40 %: x 0.64) ...
 slope_min_k = 0.35           # ... never under 0.35
@@ -954,9 +954,25 @@ fire_shot_s = 3.0            # the beams caught and the black smoke risen
 burnt_shot_s = 14.0          # a plank lasts about 8 s: the first beams burnt out
 seed = 1796381497401864600   # a world where the bank floods and the tower's leg burns (both checks pass)
 
+[charge]                      # the engineers' demolition charge (S5, design/montagna.md), from the order menu
+kg = 8.0                      # its explosive: a crater as a shell's of this mass (in the dam's niche it takes 11 % of the gate's steel)
+fuse_s = 10.0                 # from set to blast: the squad has this long to get back out of it
+reach_m = 3.0                 # set at the point if a man got this near it, else where the nearest stands
+men_dmg = 160.0               # to a man at its middle, less to 0 at its reach (3.8 m × cube root of the kg: 7.6 m)
+hull_dmg = 220.0              # to a vehicle or an obstacle at its middle
+
+[flood_men]                   # what a flood's water does to the men in it (S4, design/montagna.md M7)
+wade_m = 0.5                  # over this depth over his feet ...
+carry_mps = 0.5               # ... a current faster than this carries him off ...
+carry_k = 0.7                 # ... at this share of its speed ...
+carry_hp_s = 8.0              # ... hurting him this much a second
+drown_m = 1.3                 # over this depth (over his head, crouched in the current) he drowns ...
+drown_hp_s = 20.0             # ... this much a second
+check_s = 0.25                # the dam's gate looked at this often
+
 # The water that runs into a crater joined to a river or a lake (src/world/flood.rs; P6, the director's playtest).
 [water]
-write_m3_s = 40.0            # the most water the voxels follow the simulation by, a second (the rewrite's cap; js/water.js moves the water itself, here its voxels are rewritten behind it)
+write_m3_s = 400.0           # the most water the voxels follow the simulation by, a second (the rewrite's cap; js/water.js moves the water itself, here its voxels are rewritten behind it); 40 showed a dam's flood of 8000 m3 minutes behind the water (M7)
 
 [storeys]
 storey_iter = 4              # §3.2: giri della regola della leva (ogni giro toglie le sezioni schiacciate); 4 bastano per 3 file di pilastri

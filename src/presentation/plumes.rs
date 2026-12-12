@@ -11,7 +11,9 @@
 //! `RUSTLINE_PLUME_LAB=fusto|napalm|getto|mezzo|fienile|esplosioni|peggiore` lays the plumes of one case where the
 //! camera looks instead, to see and measure them alone. `RUSTLINE_PLUME_VIDEO=<folder>` films the run (the lab or
 //! the game) frame by frame; `RUSTLINE_PLUME_VIDEO_WARM` and `RUSTLINE_PLUME_VIDEO_FRAMES` set the frames skipped
-//! before and the frames filmed.
+//! before and the frames filmed, `RUSTLINE_PLUME_VIDEO_STEP` the game's seconds a frame (1/30 by default; more makes a
+//! time-lapse). `RUSTLINE_DAM_DEMO=<s>` on a stage of «Gola e diga» frames the dam and the camp under it and sets a
+//! charge in the gate's niche with that fuse (design/montagna.md M7: the flood, filmed).
 
 use bevy::prelude::*;
 
@@ -474,6 +476,34 @@ fn film(
     }
 }
 
+/// `RUSTLINE_DAM_DEMO`: the charge's fuse, and whether it is set.
+#[derive(Resource, Debug)]
+struct DamDemo {
+    fuse: f32,
+    set: bool,
+}
+
+/// The dam's demo: the camera on the dam and the camp under it (from the gorge's far side, the dam's face to the
+/// camera), and once a charge in the gate's niche.
+fn dam_demo(mut demo: ResMut<DamDemo>, land: Option<Res<crate::world::MapLand>>, charges: Option<ResMut<crate::systems::charges::Charges>>, mut rigs: Query<&mut RtsCamera>) {
+    let Some(mark) = land.as_ref().and_then(|l| l.dam.as_ref()) else { return };
+    let (niche, camp) = (Vec2::new(mark.niche[0], mark.niche[2]), Vec2::from(mark.camp));
+    let toward = (niche - camp).normalize_or(Vec2::X);
+    for mut rig in &mut rigs {
+        rig.focus = camp.lerp(niche, 0.45);
+        rig.dist = 105.0;
+        // 0 looks north (-z): the camera on the camp's side, looking toward the dam
+        let yaw = toward.x.atan2(-toward.y);
+        (rig.yaw, rig.yaw_target) = (yaw, yaw);
+    }
+    if !demo.set
+        && let Some(mut c) = charges
+    {
+        c.0.push(crate::systems::charges::Charge { at: Vec3::from(mark.niche), left_s: demo.fuse });
+        demo.set = true;
+    }
+}
+
 /// The plumes, and the lab when `RUSTLINE_PLUME_LAB` names a case.
 pub struct PlumesPlugin;
 
@@ -492,9 +522,14 @@ impl Plugin for PlumesPlugin {
             if std::env::var_os("RUSTLINE_SANDBOX_QA").is_some() {
                 app.insert_resource(FilmGate(false));
             }
+            let step = std::env::var("RUSTLINE_PLUME_VIDEO_STEP").ok().and_then(|v| v.parse::<f64>().ok()).unwrap_or(1.0 / 30.0);
             app.insert_resource(Film { dir, frame: 0, warm, frames, shot: 0, tail: 0 })
-                .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(std::time::Duration::from_secs_f64(1.0 / 30.0)))
+                .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(std::time::Duration::from_secs_f64(step)))
                 .add_systems(Update, film);
+        }
+        if let Some(fuse) = std::env::var("RUSTLINE_DAM_DEMO").ok().and_then(|v| v.parse::<f32>().ok()) {
+            app.insert_resource(DamDemo { fuse, set: false })
+                .add_systems(Update, dam_demo.after(super::camera::follow_tank).before(super::camera::rts_apply));
         }
         app.add_systems(Update, (gather.run_if(not(resource_exists::<Lab>)), run_lab, feed).chain().after(super::glow::light_lamps));
     }

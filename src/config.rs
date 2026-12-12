@@ -168,6 +168,10 @@ pub struct GameConfig {
     pub water: WaterCfg,
     /// Fire (P6).
     pub fire: crate::systems::fire::FireCfg,
+    /// The engineers' demolition charge (S5, design/montagna.md).
+    pub charge: crate::systems::charges::ChargeCfg,
+    /// What the water of a flood does to the men in it (S4, design/montagna.md M7).
+    pub flood_men: crate::systems::dam::FloodMenCfg,
     /// Smoke, flames and sparks (P6).
     pub fx: crate::systems::fx::FxCfg,
     /// The automatic effects run (`--fx`, P6).

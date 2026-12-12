@@ -38,6 +38,7 @@ pub const IDS: &[&str] = &[
     "recon",
     "heal",
     "ambush_vehicles",
+    "charge",
 ];
 
 /// The letters the game keeps for itself: driving and panning, the radio, the camera, the posture, the plan, the
@@ -347,7 +348,7 @@ mod tests {
         // the roles' specials, one row for each of the six roles (table 3), keyless: the order menu gives them (the
         // director, 2026-12-12)
         let e: Vec<&str> = t.rows.iter().filter(|r| r.is_special()).map(|r| r.id.as_str()).collect();
-        assert_eq!(e, ["supp_area", "storm_flash", "overwatch", "recon", "heal", "ambush_vehicles"], "design/orders.md table 3");
+        assert_eq!(e, ["supp_area", "storm_flash", "overwatch", "recon", "heal", "ambush_vehicles", "charge"], "design/orders.md table 3");
         assert!(t.rows.iter().filter(|r| r.is_special()).all(|r| r.key.is_empty()), "no key for a special yet");
     }
 

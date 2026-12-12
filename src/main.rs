@@ -29,7 +29,7 @@ fn main() -> ExitCode {
     };
     // with --moduli, --biome names the stage's look (config/modules.toml), not a biome of the game's own maps
     let look_id = if cli.moduli { cli.map.biome.take() } else { None };
-    // ... and --layout the mountain's impianto (altura, passo: design/montagna.md M1)
+    // ... and --layout the mountain's impianto (altura, passo, diga: design/montagna.md M1)
     let layout_id = if cli.moduli { cli.map.layout.take() } else { None };
     let Some(config_path) = cli.config_path.clone().or_else(locate_config) else {
         return fail(
@@ -175,7 +175,8 @@ fn main() -> ExitCode {
             let k = match id.as_str() {
                 "altura" => rustline::world::mountain::ALTURA,
                 "passo" => rustline::world::mountain::PASS,
-                _ => return fail(&format!("--layout {id}: impianti della montagna altura, passo"), interactive),
+                "diga" => rustline::world::mountain::DAM,
+                _ => return fail(&format!("--layout {id}: impianti della montagna altura, passo, diga"), interactive),
             };
             match c.mountain.as_mut() {
                 Some(m) => m.force_layout = Some(k),
