@@ -84,6 +84,10 @@ pub struct ModCfg {
     pub soil_col: u32,
     pub wood_density: f64,
     pub hedge_density: f64,
+    /// Bushes a cell in a hedgerow, a clump's rim, the reeds and a wood's edge.
+    pub bush_density: f64,
+    /// Trees a cell among those bushes.
+    pub bush_tree_density: f64,
     pub road_clear_m: i32,
     pub roadside_every_m: [f32; 2],
     pub gate_tries: u32,
@@ -104,6 +108,8 @@ pub struct ModCfg {
     pub stream_w_m: [f32; 2],
     /// See `branch_p`.
     pub stream_depth_m: f32,
+    /// See `branch_p`: how far the branch wanders from its column's middle, metres.
+    pub branch_wander_m: f32,
     /// M2 group 3: the pond's chance, radius and waters.
     pub pond_p: f64,
     /// See `pond_p`.
@@ -429,17 +435,33 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
             branch_deep = r() < c.branch_deep_p;
             let w = if branch_deep { c.branch_w_m } else { c.stream_w_m };
             branch_half = (w[0] + (w[1] - w[0]) * r() as f32) / 2.0;
-            let mut corners = vec![Vec2::new(xc(bc), zc(rr))];
+            // it springs from the river's own line, then winds to the edge: a smooth sideways wander (two scales of
+            // noise, up to `branch_wander_m`) that dies away at the road so the bridge takes it square (the director,
+            // 2026-12-12: a stream that does not leave the river and runs straight along the grid is a canal)
+            let from = Vec2::new(xc(bc), zc(rr));
+            let spring = river.iter().copied().min_by(|a, b| a.distance(from).total_cmp(&b.distance(from))).unwrap_or(from);
             for &row in &span {
                 branch_tiles.push(bc + g * row);
-                let quiet = row == rs;
-                let sway = if quiet { 0.0 } else { (r() as f32 - 0.5) * 2.0 * c.sway_m * 0.6 };
-                corners.push(Vec2::new(xc(bc) + sway, zc(row)));
             }
-            corners.push(Vec2::new(xc(bc), if south { 0.0 } else { side as f32 }));
+            let end_z = if south { 0.0 } else { side as f32 };
+            let road_z = zc(rs);
+            let (n1, n2) = ((seed as i32) ^ 0x3b1, (seed as i32) ^ 0x3b2);
+            let mut corners = vec![spring];
+            let steps = ((end_z - spring.y).abs() / 4.0).ceil() as usize;
+            for k in 1..=steps {
+                let z = spring.y + (end_z - spring.y) * k as f32 / steps as f32;
+                let wander = (fbm(f64::from(z) / 46.0, 3.7, n1, 2) as f32 - 0.5) * 2.0 + 0.45 * (fbm(f64::from(z) / 17.0, 9.1, n2, 2) as f32 - 0.5) * 2.0;
+                let calm = ((z - road_z).abs() / 14.0).clamp(0.0, 1.0);
+                let calm = calm * calm * (3.0 - 2.0 * calm);
+                // from the spring the line eases out of the river's own place into its column
+                let leave = ((z - spring.y).abs() / 24.0).clamp(0.0, 1.0);
+                let x = spring.x + (xc(bc) + wander * c.branch_wander_m * calm - spring.x) * leave;
+                corners.push(Vec2::new(x, z));
+            }
             branch = resample(&chaikin(&corners, 4), 1.0);
             if !branch_deep {
-                let row = span.iter().copied().find(|&row| row.abs_diff(rs) == 1 && row.abs_diff(rr) >= 1).or_else(|| span.iter().copied().find(|&row| row != rs));
+                // a tile off the road and two off the river (its wide water must not reach the stones' line)
+                let row = span.iter().copied().find(|&row| row.abs_diff(rs) == 1 && row.abs_diff(rr) >= 2).or_else(|| span.iter().copied().find(|&row| row != rs && row.abs_diff(rr) >= 2));
                 stones_at = row.and_then(|row| branch.iter().copied().min_by(|a, b| a.distance(Vec2::new(xc(bc), zc(row))).total_cmp(&b.distance(Vec2::new(xc(bc), zc(row))))));
             }
         }
@@ -843,12 +865,15 @@ pub fn ground(c: &ModCfg, lay: &Layout, b: &super::plot::BuildCfg, base_m: f32, 
             let across = dir.perp();
             let mut s = -hw - 1.0;
             while s <= hw + 1.0 {
+                // the cells round each point, so a line askew to the grid has no gap a man would step into
                 let p = at + across * s;
-                let (x, z) = (p.x.floor() as usize, p.y.floor() as usize);
-                if x < n && z < n {
-                    let i = x + n * z;
-                    if wt[i] >= 0.0 && hf[i] < wt[i] {
-                        hf[i] = wt[i] + if (x + z) % 2 == 0 { 0.25 } else { 0.5 };
+                for (ox, oz) in [(-0.35f32, -0.35f32), (0.35, -0.35), (-0.35, 0.35), (0.35, 0.35)] {
+                    let (x, z) = ((p.x + ox).floor() as usize, (p.y + oz).floor() as usize);
+                    if x < n && z < n {
+                        let i = x + n * z;
+                        if wt[i] >= 0.0 && hf[i] < wt[i] {
+                            hf[i] = wt[i] + if (x + z) % 2 == 0 { 0.25 } else { 0.5 };
+                        }
                     }
                 }
                 s += 0.5;
@@ -1419,11 +1444,11 @@ fn fill_lots(p: &mut Plot, lay: &Layout, c: &ModCfg, seed: u64, wood: &mut [u8],
                     }
                 }
                 Lot::Field => {
-                    // hedgerows on two sides, bales in a row
+                    // hedgerows on two sides, two metres thick: bushes with a few trees, bales in a row
                     for k in 0..t {
-                        for (x, z) in [(tx + k, tz + 1), (tx + 1, tz + k)] {
+                        for (x, z) in [(tx + k, tz + 1), (tx + k, tz + 2), (tx + 1, tz + k), (tx + 2, tz + k)] {
                             if p.in_map(x, z) {
-                                wood[x as usize + n * z as usize] = 2;
+                                wood[x as usize + n * z as usize] = 3;
                             }
                         }
                     }
@@ -1435,15 +1460,19 @@ fn fill_lots(p: &mut Plot, lay: &Layout, c: &ModCfg, seed: u64, wood: &mut [u8],
                     }
                 }
                 Lot::Pond => {
-                    // reeds and willows round the marsh, on the dry ground (R6: cover for men by the water)
+                    // reeds round the marsh, on the dry ground, with gaps a hull drives through to the water (R6:
+                    // cover for men by the water; the director, 2026-12-12: the pond must not be walled by trees)
                     let m = lay.mid(col, row);
+                    let turn = hash2(col as i32, row as i32, 78) as f32 * std::f32::consts::TAU;
                     let r0 = c.pond_r_m;
                     let (tx, tz) = (col as i32 * t, row as i32 * t);
                     for z in tz..tz + t {
                         for x in tx..tx + t {
                             let d = Vec2::new(x as f32 + 0.5, z as f32 + 0.5).distance(m);
-                            if d > r0 * 0.9 && d < r0 * 1.45 && hash2(x, z, 77) < 0.55 && p.in_map(x, z) && wood[x as usize + n * z as usize] == 0 {
-                                wood[x as usize + n * z as usize] = 2;
+                            let a = (z as f32 + 0.5 - m.y).atan2(x as f32 + 0.5 - m.x);
+                            let gap = (a * 3.0 + turn).sin() > 0.45;
+                            if d > r0 * 0.9 && d < r0 * 1.45 && !gap && hash2(x, z, 77) < 0.8 && p.in_map(x, z) && wood[x as usize + n * z as usize] == 0 {
+                                wood[x as usize + n * z as usize] = 3;
                             }
                         }
                     }
@@ -1472,7 +1501,7 @@ fn fill_lots(p: &mut Plot, lay: &Layout, c: &ModCfg, seed: u64, wood: &mut [u8],
                             for dx in -2..=2i32 {
                                 let (x, z) = (cx + dx, cz + dz);
                                 if dx * dx + dz * dz <= 4 && p.in_map(x, z) && wood[x as usize + n * z as usize] == 0 {
-                                    wood[x as usize + n * z as usize] = 2;
+                                    wood[x as usize + n * z as usize] = if dx * dx + dz * dz <= 1 { 2 } else { 3 };
                                 }
                             }
                         }
@@ -1726,7 +1755,7 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
                 for dx in -3..=3i32 {
                     let (x, z) = (cx + dx, cz + dz);
                     if dx * dx + dz * dz <= 9 && p.in_map(x, z) && wood[x as usize + n * z as usize] == 0 {
-                        wood[x as usize + n * z as usize] = 2;
+                        wood[x as usize + n * z as usize] = if dx * dx + dz * dz <= 2 { 2 } else { 3 };
                     }
                 }
             }
@@ -1766,6 +1795,21 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
         let hedges: Vec<u8> = wood.iter().map(|&w| u8::from(w == 2)).collect();
         let mut trees = tree_cells(&woods, &keep, n, c.wood_density, seed as i32 ^ 0x5a5a);
         trees.extend(tree_cells(&hedges, &keep, n, c.hedge_density, seed as i32 ^ 0x5a5b));
+        // the bushes: the hedgerows, the clumps' rims and the reeds (mask 3, with a few trees), and the undergrowth
+        // along a wood's edge (its cells within two metres of open ground)
+        let shrubs: Vec<u8> = wood.iter().map(|&w| u8::from(w == 3)).collect();
+        trees.extend(tree_cells(&shrubs, &keep, n, c.bush_tree_density, seed as i32 ^ 0x5a5c));
+        let at = |x: i32, z: i32| if x >= 0 && z >= 0 && x < ni && z < ni { wood[x as usize + n * z as usize] } else { 0 };
+        let mut low = shrubs;
+        for z in 0..ni {
+            for x in 0..ni {
+                if at(x, z) == 1 && (-2..=2).any(|dz| (-2..=2).any(|dx| at(x + dx, z + dz) == 0)) {
+                    low[x as usize + n * z as usize] = 1;
+                }
+            }
+        }
+        let tree_at: std::collections::HashSet<[i32; 2]> = trees.iter().copied().collect();
+        let bushes: Vec<[i32; 2]> = tree_cells(&low, &keep, n, c.bush_density, seed as i32 ^ 0x5a5d).into_iter().filter(|b| !tree_at.contains(b)).collect();
         Plan {
             sites: p.sites.clone(),
             buildings: p.buildings.clone(),
@@ -1774,6 +1818,7 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
             marks: std::mem::take(&mut p.marks),
             road: p.road.clone(),
             trees,
+            bushes,
             props: std::mem::take(&mut p.props),
             wires: std::mem::take(&mut p.wires),
             first_wall: None,
@@ -1834,6 +1879,7 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
         made: plan.made,
         roads,
         trees: plan.trees,
+        bushes: plan.bushes,
         props: plan.props,
         wires: plan.wires,
         first_wall: None,
@@ -1916,6 +1962,51 @@ mod tests {
             assert_eq!(g.on_road, 0, "seme {seed}: cose sulla carreggiata");
             assert!(g.open_run_m <= c.open_max_m, "seme {seed}: {:.0} m allo scoperto a {:?}", g.open_run_m, g.open_run_at);
         }
+    }
+
+    /// Prints where a stage's pond, stream and first field are, for the close-up photos (`punto:x,z,r`).
+    #[test]
+    #[ignore]
+    fn where_the_waters_are() {
+        let c = cfg();
+        for seed in [4u32, 13] {
+            let lay = plan(&c, u64::from(seed));
+            let pond = lay.pond.map(|i| lay.mid(i % lay.g, i / lay.g));
+            let field = lay.lot.iter().position(|l| *l == Lot::Field).map(|i| lay.mid(i % lay.g, i / lay.g));
+            let stream = lay.branch.get(lay.branch.len() / 2).copied();
+            println!("seme {seed}: stagno {pond:?} campo {field:?} ruscello {stream:?} profondo {}", lay.branch_deep);
+        }
+    }
+
+    /// The director's playtest, 2026-12-12: a pond walled by trees kept the tank from the water, and the maps held
+    /// only trees no hull crosses. Every stage (seeds 1-16) has bushes along its hedgerows, and every pond's rim is
+    /// reeds with gaps: at least three of its twelve bearings hold no tree.
+    #[test]
+    fn ponds_open_to_the_hull_and_hedges_are_bushes() {
+        // Arrange
+        let (c, gc) = (cfg(), game());
+        let mut ponds = 0;
+        for seed in 1..=16u32 {
+            // Act
+            let lay = plan(&c, u64::from(seed));
+            let (_map, land) = build(&gc, &c, seed, &mut |_| {}).expect("the stage builds");
+            // Assert
+            assert!(land.bushes.len() > 300, "seme {seed}: solo {} cespugli", land.bushes.len());
+            let Some(i) = lay.pond else { continue };
+            ponds += 1;
+            let m = lay.mid(i % lay.g, i / lay.g);
+            let mut walled = [false; 12];
+            for t in &land.trees {
+                let d = Vec2::new(t[0] as f32 + 0.5, t[1] as f32 + 0.5) - m;
+                if d.length() > c.pond_r_m * 0.8 && d.length() < c.pond_r_m * 1.6 {
+                    let a = (d.y.atan2(d.x) / std::f32::consts::TAU + 1.0).fract();
+                    walled[(a * 12.0) as usize % 12] = true;
+                }
+            }
+            let open = walled.iter().filter(|w| !**w).count();
+            assert!(open >= 3, "seme {seed}: lo stagno ha solo {open} direzioni libere da alberi");
+        }
+        assert!(ponds > 0, "nessuno stagno nei semi 1-16");
     }
 
     /// Step M2, group 1 (rules R7): every stage (seeds 1-12) holds a depot, a wreck and a checkpoint, each two tiles or
@@ -2036,7 +2127,8 @@ mod tests {
                     // across the stream at the stones, as the stones were laid
                     let j = lay.branch.iter().enumerate().min_by(|a, b| a.1.distance(at).total_cmp(&b.1.distance(at))).map_or(0, |(j, _)| j);
                     let across = (lay.branch[(j + 2).min(lay.branch.len() - 1)] - lay.branch[j.saturating_sub(2)]).normalize_or(Vec2::Y).perp();
-                    let dry = (-6..=6).map(|k| at + across * k as f32 * 0.5).filter(|q| {
+                    let reach = ((lay.branch_half + 1.0) * 2.0).floor() as i32;
+                    let dry = (-reach..=reach).map(|k| at + across * k as f32 * 0.5).filter(|q| {
                         let (_, i) = depth_at(*q);
                         wt[i] >= 0.0
                     });

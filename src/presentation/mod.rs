@@ -2,6 +2,7 @@
 //! the gunner's sight, the measurement overlay and the screenshot run.
 
 pub mod aids;
+pub mod bushes_view;
 pub mod cards;
 pub mod ai_view;
 pub mod camera;
@@ -137,6 +138,7 @@ impl Plugin for PresentationPlugin {
             .add_systems(Last, hud::drive_mission_run)
             .add_plugins(interface::InterfacePlugin)
             .add_plugins(trees_view::TreesViewPlugin)
+            .add_plugins(bushes_view::BushesViewPlugin)
             .add_plugins(props_view::PropsViewPlugin)
             .add_plugins(loading_view::LoadingViewPlugin)
             .init_resource::<ai_view::AiDebug>()

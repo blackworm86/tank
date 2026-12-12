@@ -644,7 +644,7 @@ const WAVE_SMALL_H: f32 = 0.03;
 const WAVE_SPEED: f32 = 0.35;     // metres a second the patterns drift
 const GLINT_POW: f32 = 220.0;
 const GLINT_K: f32 = 0.9;
-const FOAM_M: f32 = 0.55;         // foam where the water is shallower than this
+const FOAM_M: f32 = 0.25;         // foam where the water is shallower than this: a line at the shore, never a shallow marsh
 const FOAM_COL: vec3<f32> = vec3<f32>(0.82, 0.86, 0.85);
 const SKY_UP: vec3<f32> = vec3<f32>(0.32, 0.45, 0.62); // the sky the surface mirrors, linear
 

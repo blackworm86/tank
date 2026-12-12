@@ -1286,6 +1286,11 @@ bar_y_m = 2.1                # a man's suppression bar, over his head ...
 bar_m = 1.2                  # ... 1.2 m long at 100
 
 # The automatic run of A1 (`--ai <folder>`): a gun heard, the squad sent, the squad gone.
+[bushes]                       # hedgerows, undergrowth, reeds (src/systems/bushes.rs): they hide men, a hull crushes them
+height_m = 2.0                # over the ground: a standing man (1.8 m) in one is hidden
+see_through_m = 7.0           # an eye this close sees through them
+crush_pad_m = 0.3             # a hull crushes those within its half length plus this
+
 [sandbox]
 # The sandbox's map (`--sandbox`): a procedural map as the game makes them, the same every time (the director,
 # 2026-12-11: "le mappe del gioco devono essere generate proceduralmente"; no GIS). A ruined city has houses of

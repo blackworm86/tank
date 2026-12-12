@@ -36,6 +36,8 @@ soil_col = 0x7f8a45           # ... and the ground between its patches
 
 wood_density = 0.13           # trees a cell in a wood
 hedge_density = 0.85          # ... along a hedge
+bush_density = 0.6            # bushes a cell in a hedgerow, a clump's rim, the reeds and a wood's edge
+bush_tree_density = 0.06      # ... and trees a cell among them
 road_clear_m = 3              # no tree, cover or wreck nearer the roadway than this
 roadside_every_m = [9.0, 15.0] # a wreck, hedgehogs or a sandbag nest along the roads this often, the sides in turn
                               # (one side sees one every 18-30 m: a man walking its edge once had 45 m bare, seed 3)
@@ -55,6 +57,7 @@ branch_deep_p = 0.35          # ... a second river (no hull wades it), else a st
 branch_w_m = [6.0, 9.0]       # the second river's width
 stream_w_m = [3.0, 4.5]       # the stream's width ...
 stream_depth_m = 0.7          # ... and water: the tank wades it, men wade it slowly (over ford_m), dry over its stones
+branch_wander_m = 15.0        # how far the branch winds from its column's middle (never near a road's column)
 pond_p = 0.5                  # a pond in a lot: a deep middle no hull crosses, a marsh round it, reeds
 pond_r_m = 10.0               # its radius
 pond_depth_m = 1.8            # its middle's water

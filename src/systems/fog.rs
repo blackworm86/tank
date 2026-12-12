@@ -89,6 +89,12 @@ pub struct Fog {
     /// The smoke screens standing, centre and reach, metres: nobody sees a man through one (js entities.js `canSee`,
     /// loadout.js `smokeBlocks`).
     pub smokes: Vec<(Vec2, f32)>,
+    /// The bushes' height over the ground at every metre (0 none; empty before they are read): a man in a bush or
+    /// behind one is hidden from an eye farther than `veil_see_m`, as in the raiders' sight. The ground's own look
+    /// ignores them.
+    veils: Vec<f32>,
+    /// See `veils`.
+    pub veil_see_m: f32,
 }
 
 /// The fog's cell, metres: one column of the world's 1 m grid, so the edge of what is seen steps as the voxels do
@@ -119,6 +125,8 @@ impl Fog {
             pinged: Vec::new(),
             sensor: None,
             smokes: Vec::new(),
+            veils: Vec::new(),
+            veil_see_m: 0.0,
         }
     }
 
@@ -138,6 +146,20 @@ impl Fog {
                 self.blds[x + self.n * z] = b(x as f32 + 0.5, z as f32 + 0.5);
             }
         }
+    }
+
+    /// Reads the bushes' height at every metre (x + 0.5, z + 0.5), 0 for none (see `veils`).
+    pub fn set_veils(&mut self, v: impl Fn(f32, f32) -> f32) {
+        self.veils.resize(self.n * self.n, 0.0);
+        for z in 0..self.n {
+            for x in 0..self.n {
+                self.veils[x + self.n * z] = v(x as f32 + 0.5, z as f32 + 0.5);
+            }
+        }
+    }
+
+    fn veil(&self, x: i32, z: i32) -> f32 {
+        if !self.veils.is_empty() && x >= 0 && z >= 0 && (x as usize) < self.n && (z as usize) < self.n { self.veils[x as usize + self.n * z as usize] } else { 0.0 }
     }
 
     fn bld(&self, x: i32, z: i32) -> u16 {
@@ -249,6 +271,10 @@ impl Fog {
             let cell = |v: Vec2| (v.x.floor() as i32, v.y.floor() as i32);
             let (ca, cb) = (cell(f.pos), cell(p));
             let (ba, bb) = (self.bld(ca.0, ca.1), self.bld(cb.0, cb.1));
+            let veiled = d > self.veil_see_m;
+            if veiled && cb != ca && self.veil(cb.0, cb.1) > 0.0 && self.h(cb.0, cb.1).is_some_and(|h| h + self.veil(cb.0, cb.1) > y) {
+                return false;
+            }
             let n = (d / 0.5).ceil() as i32;
             (1..n).all(|k| {
                 let t = k as f32 / n as f32;
@@ -262,7 +288,8 @@ impl Fog {
                     return true;
                 }
                 let ly = f.y + (y - f.y) * t;
-                self.h(c.0, c.1).is_none_or(|h| h <= ly)
+                let v = if veiled { self.veil(c.0, c.1) } else { 0.0 };
+                self.h(c.0, c.1).is_none_or(|h| h + v <= ly)
             })
         })
     }

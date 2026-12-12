@@ -239,6 +239,8 @@ pub struct MapLand {
     pub roads: roads::Roads,
     /// The trees' cells (phase 9d).
     pub trees: Vec<[i32; 2]>,
+    /// The bushes' cells ([`crate::systems::bushes`]): they hide men, a hull crushes them.
+    pub bushes: Vec<[i32; 2]>,
     /// The props (phase 9e): barrels, pumps, lamps, signs, wells.
     pub props: Vec<plot::Prop>,
     /// The wires between the power poles and the pylons (phase 9e).
@@ -422,7 +424,7 @@ pub fn generate_map_staged(cfg: &GameConfig, seed: u32, pick: &MapPick, stage: &
         seed,
         gen_ms: t0.elapsed().as_secs_f64() * 1000.0,
     };
-    Ok((map, MapLand { land, drain: drained, places, basins, sites: plan.sites, buildings: plan.buildings, made: plan.made, roads, trees: plan.trees, props: plan.props, wires: plan.wires, first_wall: plan.first_wall, wrecks: plan.wrecks, bridges: plan.bridges, lots: plan.lots, founds: plan.founds, found_hollows: plan.hollows, ruin_events: plan.ruin_events, village_lots: plan.village_lots, lone_ruins: plan.lone_ruins, cover: plan.cover }))
+    Ok((map, MapLand { land, drain: drained, places, basins, sites: plan.sites, buildings: plan.buildings, made: plan.made, roads, trees: plan.trees, bushes: plan.bushes, props: plan.props, wires: plan.wires, first_wall: plan.first_wall, wrecks: plan.wrecks, bridges: plan.bridges, lots: plan.lots, founds: plan.founds, found_hollows: plan.hollows, ruin_events: plan.ruin_events, village_lots: plan.village_lots, lone_ruins: plan.lone_ruins, cover: plan.cover }))
 }
 
 /// Fills `out`, `width` cells a row, the rows shared out among the cores (km-2): `f(z, row)` writes row `z`. Each row

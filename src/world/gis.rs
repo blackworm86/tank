@@ -473,6 +473,7 @@ pub fn generate(cfg: &GameConfig, pack: &GisPack, seed: u32, stage: &mut dyn FnM
         made: Made::default(),
         roads,
         trees: plan.trees,
+        bushes: plan.bushes,
         props: plan.props,
         wires: plan.wires,
         first_wall: plan.first_wall,
@@ -578,6 +579,7 @@ fn plan_gis(
         marks: std::mem::take(&mut p.marks),
         road: p.road.clone(),
         trees,
+        bushes: Vec::new(),
         props: std::mem::take(&mut p.props),
         wires: std::mem::take(&mut p.wires),
         // a real place has no old raider wall across its roads
