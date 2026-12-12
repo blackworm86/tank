@@ -168,13 +168,12 @@ pub fn letters_order(orders_on: bool, inf: Option<&Infantry>, view: Option<&Comm
 }
 
 /// The keys' lines of the help (F1) from the orders' table: each order's key and short name in the order of
-/// design/orders.md section 5 (G, Z, R, C, B), then E, the role's special; three to a line.
+/// design/orders.md section 5 (G, Z, R, C, B), three to a line (the roles' specials have no key: the order menu gives them).
 pub fn keys_help(t: &OrderTable) -> Vec<String> {
     const ORDER: &str = "GZRCB";
-    let mut rows: Vec<&OrderRow> = t.rows.iter().filter(|r| !r.key.is_empty() && r.key != "E").collect();
+    let mut rows: Vec<&OrderRow> = t.rows.iter().filter(|r| !r.key.is_empty() && !r.is_special()).collect();
     rows.sort_by_key(|r| ORDER.find(r.key.as_str()).unwrap_or(ORDER.len()));
-    let mut parts: Vec<String> = rows.iter().map(|r| format!("{} {}", r.key, r.short.to_lowercase())).collect();
-    parts.push("E speciale".into());
+    let parts: Vec<String> = rows.iter().map(|r| format!("{} {}", r.key, r.short.to_lowercase())).collect();
     parts.chunks(3).map(|c| c.join("   ")).collect()
 }
 
@@ -197,7 +196,7 @@ pub fn squad_roles<'a>(cfg: &'a GameConfig, inf: &Infantry, s: usize) -> Vec<&'a
     inf.squads.get(s).into_iter().flat_map(|q| q.soldiers.iter()).filter(|m| m.alive()).filter_map(|m| cfg.role.get(m.role)).map(|d| d.id.as_str()).collect()
 }
 
-/// A role's special `id` (the table's rows on E) given on `what` at `at`: with `face` and `tip` the drag's bearing and
+/// A role's special `id` (the table's rows for some roles only) given on `what` at `at`: with `face` and `tip` the drag's bearing and
 /// end. None where it does not fit (design/orders.md table 3).
 pub fn special_command(id: &str, inf: &Infantry, what: Under, at: Vec2, face: Option<f32>, tip: Option<Vec2>, picked: &[usize]) -> Option<Command> {
     match id {
@@ -525,12 +524,22 @@ pub fn menu_rows_fill(t: &OrderTable, inf: &Infantry, what: Under, at: Vec2, fac
     };
     let first = primary(t, inf, what, at, face, picked);
     let tg = target(what);
-    // the picked squads' specials that fit there with a click, after the obvious order
+    // the picked squads' specials that fit there, after the obvious order (they have no key: the director,
+    // 2026-12-12); a sector's special not dragged looks from the squads toward the point, as deep as its row says
+    let from = {
+        let cs: Vec<Vec2> = picked.iter().filter_map(|&q| inf.squads.get(q).and_then(centre_of)).collect();
+        (!cs.is_empty()).then(|| cs.iter().copied().sum::<Vec2>() / cs.len() as f32)
+    };
     let specials = t
         .rows
         .iter()
-        .filter(|r| r.key == "E" && r.gesture == Gesture::Click && r.on(tg) && r.for_roles(fill.roles.iter().map(String::as_str)))
-        .filter_map(|r| command(&r.id, inf, what, at, face, picked).map(|c| (r.id.as_str(), c)));
+        .filter(|r| r.is_special() && matches!(r.gesture, Gesture::Click | Gesture::Drag) && r.on(tg) && r.for_roles(fill.roles.iter().map(String::as_str)))
+        .filter_map(|r| {
+            let dir = from.map_or(Vec2::Y, |f| (at - f).normalize_or(Vec2::Y));
+            let face = face.or_else(|| (r.gesture == Gesture::Drag).then(|| dir.x.atan2(dir.y)));
+            let tip = face.map(|f| at + Vec2::new(f.sin(), f.cos()) * r.depth_m.max(10.0));
+            special_command(&r.id, inf, what, at, face, tip, picked).map(|c| (r.id.as_str(), c))
+        });
     let held = t.rows_on(tg, Gesture::Hold).filter_map(|r| command(&r.id, inf, what, at, face, picked).map(|c| (c.id(), c)));
     let mut cmds: Vec<(&str, Command)> = Vec::new();
     for (id, c) in first.map(|c| (c.id(), c)).into_iter().chain(specials).chain(held) {
@@ -785,8 +794,6 @@ pub fn squad_input(
             }
             let line = if who.is_empty() { format!("{short}: nessuna squadra scelta può") } else { format!("{short}: {}", who.join(", ")) };
             view.status = Some((line, 0.0));
-        } else if keys.just_pressed(KeyCode::KeyE) {
-            view.status = Some(("Nessun ordine speciale per le squadre scelte".into(), 0.0));
         }
     }
     let x = keys.just_pressed(KeyCode::KeyX);
@@ -1848,6 +1855,40 @@ mod tests {
         assert_eq!(under(&inf, Vec2::new(11.0, 10.0), Some(Vec2::new(11.0, 11.0)), &c, 2.0, &picked, (&[], Formation::Free)), Under::Tank);
     }
 
+    /// The director, 2026-12-12: the roles' specials have no key for now, the order menu gives them, the sectors'
+    /// ones too (looking from the squad toward the point when nothing was dragged).
+    #[test]
+    fn the_roles_specials_come_from_the_menu_and_from_no_key() {
+        // Arrange: squad 0 picked, the menu held on open ground north of it
+        let t = OrderTable::builtin();
+        let mut inf = three();
+        inf.pick(Some(0), false);
+        let picked = inf.picked();
+        let ground = Vec2::new(4.0, 9.0);
+        let fill = |role: &str| Fill { flash_s: 4.0, flashes: 2, area_r: 12.0, roles: vec![role.to_string()] };
+        let acts = |role: &str| menu_rows_fill(&t, &inf, Under::Ground, ground, None, &picked, |_| String::new(), fill(role)).into_iter().map(|r| r.act).collect::<Vec<_>>();
+        // Act
+        let sniper = acts("sniper");
+        let mg = acts("mg");
+        let rifle = acts("rifle");
+        // Assert: the sniper's overwatch and the gunner's fire on a sector, facing away from the squad
+        let from = centre_of(&inf.squads[0]).expect("squad 0 stands");
+        let away = (ground - from).normalize();
+        let watch = sniper.iter().find_map(|a| match a {
+            OrderAct::Task(Command::Overwatch { at, face }) => Some((*at, *face)),
+            _ => None,
+        });
+        let (at, face) = watch.expect("the sniper's special in the menu");
+        assert_eq!(at, ground);
+        assert!((Vec2::new(face.sin(), face.cos()) - away).length() < 1e-3, "the sector looks from the squad toward the point");
+        assert!(mg.iter().any(|a| matches!(a, OrderAct::Task(Command::SuppArea { .. }))), "the gunner's special in the menu");
+        assert!(!rifle.iter().any(|a| matches!(a, OrderAct::Task(Command::Overwatch { .. } | Command::SuppArea { .. }))), "no one else's special");
+        // no key gives a special
+        for k in [KeyCode::KeyE, KeyCode::KeyT, KeyCode::KeyQ] {
+            assert!(keyed(&t, |p| p == k, &["sniper", "mg", "rifle", "at", "medic", "scout"]).is_none_or(|r| !r.is_special()), "{k:?}");
+        }
+    }
+
     #[test]
     fn a_house_under_the_point_is_entered_or_stormed_and_those_inside_can_come_out() {
         let t = OrderTable::builtin();
@@ -1890,7 +1931,7 @@ mod tests {
         for free in [KeyCode::KeyU, KeyCode::Backspace, KeyCode::KeyF, KeyCode::KeyX, KeyCode::KeyV] {
             assert_eq!(on(free), None, "{free:?} gives no order of the table");
         }
-        assert_eq!(keys_help(&t), ["G seguimi   Z fermi   R imboscata", "C al riparo   B sali o scendi   E speciale"]);
+        assert_eq!(keys_help(&t), ["G seguimi   Z fermi   R imboscata", "C al riparo   B sali o scendi"]);
     }
 
     #[test]

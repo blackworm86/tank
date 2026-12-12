@@ -273,14 +273,13 @@ pub fn rig_transform(cfg: &CameraCfg, rig: &RtsCamera) -> Transform {
     Transform::from_translation(focus + back * rig.dist).looking_at(focus, Vec3::Y)
 }
 
-/// The wheel zooms; Q and E turn the view a quarter, eased (E not while the letters give orders: it is the role's
-/// special then, squad_view.rs `orders_keys`); the middle button held turns it freely with the mouse
+/// The wheel zooms; Q and E turn the view a quarter, eased, always (the role's special is T: the director,
+/// 2026-12-12); the middle button held turns it freely with the mouse
 /// ([`RtsCamera::drag`]). All of it on the real clock, so the view turns in the tactical pause too.
 #[allow(clippy::too_many_arguments)]
 pub fn rts_control(
     cfg: Res<crate::config::GameConfig>,
     real: Res<Time<Real>>,
-    (vt, inf, view): (Res<Time<Virtual>>, Option<Res<crate::systems::infantry::Infantry>>, Option<Res<super::squad_view::CommandView>>),
     keys: Res<ButtonInput<KeyCode>>,
     buttons: Res<ButtonInput<MouseButton>>,
     motion: Res<bevy::input::mouse::AccumulatedMouseMotion>,
@@ -289,8 +288,7 @@ pub fn rts_control(
 ) {
     let c = &cfg.camera;
     let step = c.turn_step_deg.to_radians();
-    let ordering = super::squad_view::letters_order(super::aids::orders_on(&vt), inf.as_deref(), view.as_deref());
-    let turn = f32::from(u8::from(keys.just_pressed(KeyCode::KeyE) && !ordering)) - f32::from(u8::from(keys.just_pressed(KeyCode::KeyQ)));
+    let turn = f32::from(u8::from(keys.just_pressed(KeyCode::KeyE))) - f32::from(u8::from(keys.just_pressed(KeyCode::KeyQ)));
     let drag = if buttons.pressed(MouseButton::Middle) { motion.delta.x } else { 0.0 };
     for mut rig in &mut q {
         rig.zoom(scroll.delta.y, c);
