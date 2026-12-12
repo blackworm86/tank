@@ -21,7 +21,8 @@ use super::{
     combat::Battle,
     debris::Debris,
     fire::Fires,
-    hittable::{Destroyed, HitSet, Hittable, HittablePlugin, PROP_BASE},
+    fx::Fx,
+    hittable::{Burst, Destroyed, HitSet, Hittable, HittablePlugin, Hulls, PROP_BASE},
     infantry::Infantry,
     pathing::NavStamp,
     tank::{Ground, Tank, footprint},
@@ -62,6 +63,12 @@ pub struct ObstacleDef {
     pub crush: bool,
     /// What it leaves.
     pub dies: Dies,
+    /// The radius of the blast it bursts in when destroyed, metres (a fuel drum); 0 none.
+    pub blast_m: f32,
+    /// That blast's damage at its middle.
+    pub blast_dmg: f32,
+    /// The crater it digs in the ground, metres.
+    pub crater_m: f32,
 }
 
 impl ObstacleDef {
@@ -81,6 +88,9 @@ impl ObstacleDef {
             blocks: flag("blocks")?,
             crush: flag("crush")?,
             dies,
+            blast_m: e.num("blast_m").unwrap_or(0.0) as f32,
+            blast_dmg: e.num("blast_dmg").unwrap_or(0.0) as f32,
+            crater_m: e.num("crater_m").unwrap_or(0.0) as f32,
         })
     }
 }
@@ -93,6 +103,7 @@ pub fn kind_id(k: PropKind) -> Option<&'static str> {
         PropKind::Hay => "hay",
         PropKind::Dumpster => "dumpster",
         PropKind::Barrel => "barrel",
+        PropKind::FuelDrum => "fuel_drum",
         PropKind::Pump => "pump",
         PropKind::Lamp => "lamp",
         PropKind::Sign => "sign",
@@ -108,7 +119,7 @@ pub fn body(p: &Prop) -> (Vec2, f32) {
         return (Vec2::new(p.size[0] as f32, p.size[2] as f32), p.size[1] as f32);
     }
     match p.kind {
-        PropKind::Barrel => (Vec2::splat(0.6), 0.9),
+        PropKind::Barrel | PropKind::FuelDrum => (Vec2::splat(0.6), 0.9),
         PropKind::Pump => (Vec2::new(0.6, 0.45), 1.6),
         PropKind::Lamp => (Vec2::splat(0.25), 5.0),
         PropKind::Well => (Vec2::splat(1.6), 2.4),
@@ -327,6 +338,7 @@ pub fn obstacles_destroyed(
     map: Option<Res<VoxelMap>>,
     mut debris: Option<ResMut<Debris>>,
     mut q: Query<(Entity, &Hittable, &mut Obstacle)>,
+    mut drums: ResMut<DrumBlasts>,
 ) {
     let ids: Vec<u32> = dead.read().filter(|d| d.id >= PROP_BASE).map(|d| d.id).collect();
     if ids.is_empty() {
@@ -345,10 +357,67 @@ pub fn obstacles_destroyed(
         {
             d.spawn(&cfg.debris, &chips(&o, map.voxel_m, f.0[o.fm as usize]), o.at + Vec3::Y * o.height * 0.5, map.voxel_m);
         }
+        if o.def.blast_m > 0.0 {
+            drums.0.push((o.at + Vec3::Y * o.height * 0.5, o.def.blast_m, o.def.blast_dmg, o.def.crater_m));
+        }
         if o.def.dies != Dies::Wreck {
             commands.entity(e).despawn();
         }
     }
+}
+
+/// The fuel drums destroyed this frame, waiting to burst: where, their blast's radius and damage, their crater's
+/// radius.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct DrumBlasts(pub Vec<(Vec3, f32, f32, f32)>);
+
+/// The fuel drums destroyed burst (M2 group 5): a crater in the voxels, the debris, a fireball, the blast on the men
+/// and on the bodies round it (the other drums too, which may burst in turn), and the spilt fuel burning on the ground.
+#[allow(clippy::too_many_arguments)]
+pub fn blow_drums(
+    cfg: Res<GameConfig>,
+    mut drums: ResMut<DrumBlasts>,
+    map: Option<ResMut<VoxelMap>>,
+    mut parts: (Option<ResMut<Debris>>, Option<ResMut<Fx>>, Option<ResMut<Fires>>, MessageWriter<super::Blast>),
+    mut foes: (Option<ResMut<Battle>>, Option<ResMut<Infantry>>, Option<ResMut<Hulls>>),
+    tanks: Query<&Tank>,
+    mut gone: Local<Vec<(IVec3, u8)>>,
+) {
+    if drums.0.is_empty() {
+        return;
+    }
+    let Some(mut map) = map else {
+        drums.0.clear();
+        return;
+    };
+    let (debris, fx, fires, blasts) = &mut parts;
+    let (battle, inf, hulls) = &mut foes;
+    let tank = tanks.iter().next().map_or(Vec2::ZERO, |t| t.pos);
+    for (at, r, dmg, crater) in std::mem::take(&mut drums.0) {
+        gone.clear();
+        let kg = crate::world::damage::kg_for_ground_r(&cfg.damage, crater);
+        super::gunnery::blast_crater(&mut map, &cfg.damage, at, kg, &mut gone);
+        if let Some(d) = debris.as_mut() {
+            d.spawn(&cfg.debris, &gone, at, map.voxel_m);
+        }
+        if let Some(f) = fx.as_mut() {
+            f.blast(&cfg.fx, at, r);
+        }
+        blasts.write(super::Blast { at, radius_m: r, pierce: false });
+        if let Some(h) = hulls.as_mut() {
+            h.bursts.push(Burst { at, on: None, vel: Vec3::ZERO, range: 0.0, pierce: false, dmg: Some(dmg), blast: Some(r), horde: false, shot: None, shock: None, own: None });
+        }
+        if let (Some(b), Some(i)) = (battle.as_mut(), inf.as_mut()) {
+            b.blast(&cfg.ai, i, at, r, dmg, tank);
+        }
+        if let Some(f) = fires.as_mut() {
+            for k in 0..3 {
+                let a = k as f32 * 2.1;
+                f.ground(&map, &cfg.fire, at.x + a.cos() * r * 0.3, at.z + a.sin() * r * 0.3, 0);
+            }
+        }
+    }
+    map.world.commit(cfg.world.skip_boxes_per_commit);
 }
 
 /// The voxels a destroyed obstacle's debris is thrown from: its body filled every half metre, in its material.
@@ -379,9 +448,10 @@ impl Plugin for ObstaclesPlugin {
             app.add_plugins(HittablePlugin);
         }
         app.init_resource::<Blockers>()
+            .init_resource::<DrumBlasts>()
             .add_systems(
                 Update,
-                (crush_obstacles.in_set(HitSet::Take), obstacles_catch_fire.before(HitSet::Take), (obstacles_destroyed, stamp_obstacles, track_blockers).chain().after(HitSet::Take)),
+                (crush_obstacles.in_set(HitSet::Take), obstacles_catch_fire.before(HitSet::Take), (obstacles_destroyed, blow_drums, stamp_obstacles, track_blockers).chain().after(HitSet::Take)),
             );
     }
 }
@@ -391,7 +461,7 @@ mod tests {
     use super::*;
 
     fn wreck() -> Obstacle {
-        let def = ObstacleDef { hp: 100.0, armour: "a".into(), cover: 2, blocks: true, crush: false, dies: Dies::Wreck };
+        let def = ObstacleDef { hp: 100.0, armour: "a".into(), cover: 2, blocks: true, crush: false, dies: Dies::Wreck, blast_m: 0.0, blast_dmg: 0.0, crater_m: 0.0 };
         Obstacle { kind: PropKind::Wreck, def, at: Vec3::new(10.0, 1.0, 10.0), size: Vec2::new(4.0, 2.0), height: 1.75, yaw: std::f32::consts::FRAC_PI_2, fm: 7, stamp: None }
     }
 

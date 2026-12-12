@@ -60,7 +60,7 @@ enum Part {
 fn parts(k: PropKind, variant: u8) -> Vec<(Part, [f32; 3], u32)> {
     use Part::*;
     match k {
-        PropKind::Barrel => vec![
+        PropKind::Barrel | PropKind::FuelDrum => vec![
             (Cyl([0.62, 0.86]), [0.0, 0.0, 0.0], 0xffffff),
             (Cyl([0.66, 0.06]), [0.0, 0.2, 0.0], 0xcccccc),
             (Cyl([0.66, 0.06]), [0.0, 0.62, 0.0], 0xcccccc),
@@ -342,7 +342,7 @@ impl Plugin for PropsViewPlugin {
 
 /// The bearing a prop is drawn at: its own, a barrel or crate turned by the hash of its place (js `updatePropsView`).
 pub fn drawn_yaw(p: &Prop) -> f32 {
-    let turn = if matches!(p.kind, PropKind::Barrel | PropKind::Crate) {
+    let turn = if matches!(p.kind, PropKind::Barrel | PropKind::FuelDrum | PropKind::Crate) {
         #[allow(clippy::approx_constant)] // the JS's own 6.28, not TAU
         let full = 6.28;
         hash2((p.at[0] * 9.0) as i32, (p.at[2] * 9.0) as i32, 3) * full
