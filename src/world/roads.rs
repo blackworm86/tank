@@ -181,6 +181,9 @@ pub struct Roads {
     pub foot_lines: Vec<usize>,
     /// ... a bridge fallen long ago, its middle gone (no way over).
     pub fallen_lines: Vec<usize>,
+    /// M2: the lines all of whose crossings are bridges, whatever the map's count (a stage of modules' roads: a road
+    /// over the second river or a stream never ends in the water).
+    pub always_lines: Vec<usize>,
     /// The fords (T5): the runs over the water no bridge carries.
     pub fords: Vec<Ford>,
     /// The beds the fords changed: each cell under water the carriageway laid, and its height before (a bridge's deck

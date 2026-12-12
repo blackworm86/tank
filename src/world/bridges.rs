@@ -306,7 +306,7 @@ pub fn build(p: &mut Plot, roads: &Roads) -> (Vec<Bridge>, Vec<usize>) {
         // the main road's crossings all; a secondary road's within the map's count, a ford's spacing from the others
         let line = roads.spans[s.span].line;
         let main = roads.lines[line].class == roads::MAIN;
-        let named = roads.stone_lines.contains(&line) || s.foot || s.fallen;
+        let named = roads.stone_lines.contains(&line) || roads.always_lines.contains(&line) || s.foot || s.fallen;
         if !main && !named && (out.len() >= max || out.iter().any(|b| dist(b.mid(), s.c) < 2.0 * fmin)) {
             unfit.push(s.span);
             continue;

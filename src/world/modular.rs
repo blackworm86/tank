@@ -94,6 +94,30 @@ pub struct ModCfg {
     pub fallen_chance: f64,
     /// See `stone_chance`.
     pub foot_chance: f64,
+    /// M2 group 3: the branch's chances, widths and the stream's water.
+    pub branch_p: f64,
+    /// See `branch_p`.
+    pub branch_deep_p: f64,
+    /// See `branch_p`.
+    pub branch_w_m: [f32; 2],
+    /// See `branch_p`.
+    pub stream_w_m: [f32; 2],
+    /// See `branch_p`.
+    pub stream_depth_m: f32,
+    /// M2 group 3: the pond's chance, radius and waters.
+    pub pond_p: f64,
+    /// See `pond_p`.
+    pub pond_r_m: f32,
+    /// See `pond_p`.
+    pub pond_depth_m: f32,
+    /// See `pond_p`.
+    pub marsh_depth_m: f32,
+    /// M2 group 3: the canal's chance, water and half width.
+    pub canal_p: f64,
+    /// See `canal_p`.
+    pub canal_depth_m: f32,
+    /// See `canal_p`.
+    pub canal_half_m: f32,
     pub lots: LotWeights,
 }
 
@@ -117,6 +141,8 @@ pub enum Lot {
     Wreck,
     /// A checkpoint across the main road (M2).
     Checkpoint,
+    /// A pond with a marsh round it (M2 group 3).
+    Pond,
 }
 
 /// A road of the stage: its points every 2 m, its class, whether it crosses the river at a ford.
@@ -172,6 +198,19 @@ pub struct Layout {
     pub fallen_at: Option<Vec2>,
     /// See `fallen_at`.
     pub foot_at: Option<Vec2>,
+    /// M2 group 3: the branch's line (a second river or a stream), its half width, whether it is deep, and where its
+    /// stepping stones cross a stream.
+    pub branch: Vec<Vec2>,
+    /// See `branch`.
+    pub branch_half: f32,
+    /// See `branch`.
+    pub branch_deep: bool,
+    /// See `branch`.
+    pub stones_at: Option<Vec2>,
+    /// M2 group 3: the canal along a tile edge, `[x, z from, z to]`, metres.
+    pub canal: Option<[f32; 3]>,
+    /// M2 group 3: the pond's tile.
+    pub pond: Option<usize>,
 }
 
 impl Layout {
@@ -373,10 +412,42 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
             bend.push(d0.perp_dot(d1));
         }
     }
+    // M2 group 3: a branch from the river to the near edge in a column of its own, across the secondary road (which
+    // bridges it): a second river or a stream, its stepping stones a tile off the road
+    let (mut branch, mut branch_tiles, mut branch_half, mut branch_deep, mut stones_at) = (Vec::new(), Vec::new(), 0.0f32, false, None);
+    if !path.is_empty() && r() < c.branch_p {
+        let mut busy = vec![cm, start_col, exit_col];
+        busy.extend(ford_reach.map(|f| f.0));
+        busy.extend(fallen_reach.map(|f| f.0));
+        busy.extend(foot_reach.map(|f| f.0));
+        let cols: Vec<usize> = (1..g - 1).filter(|&cx| !busy.contains(&cx)).collect();
+        let pick = r();
+        if let Some(&bc) = cols.get((pick * cols.len() as f64) as usize % cols.len().max(1)) {
+            let rows: Vec<usize> = path.iter().filter(|q| q.0 == bc).map(|q| q.1).collect();
+            let rr = if south { *rows.iter().min().expect("the river crosses every column") } else { *rows.iter().max().expect("the river crosses every column") };
+            let span: Vec<usize> = if south { (0..rr).rev().collect() } else { (rr + 1..g).collect() };
+            branch_deep = r() < c.branch_deep_p;
+            let w = if branch_deep { c.branch_w_m } else { c.stream_w_m };
+            branch_half = (w[0] + (w[1] - w[0]) * r() as f32) / 2.0;
+            let mut corners = vec![Vec2::new(xc(bc), zc(rr))];
+            for &row in &span {
+                branch_tiles.push(bc + g * row);
+                let quiet = row == rs;
+                let sway = if quiet { 0.0 } else { (r() as f32 - 0.5) * 2.0 * c.sway_m * 0.6 };
+                corners.push(Vec2::new(xc(bc) + sway, zc(row)));
+            }
+            corners.push(Vec2::new(xc(bc), if south { 0.0 } else { side as f32 }));
+            branch = resample(&chaikin(&corners, 4), 1.0);
+            if !branch_deep {
+                let row = span.iter().copied().find(|&row| row.abs_diff(rs) == 1 && row.abs_diff(rr) >= 1).or_else(|| span.iter().copied().find(|&row| row != rs));
+                stones_at = row.and_then(|row| branch.iter().copied().min_by(|a, b| a.distance(Vec2::new(xc(bc), zc(row))).total_cmp(&b.distance(Vec2::new(xc(bc), zc(row))))));
+            }
+        }
+    }
     // 3. the terraces: level 0 along the river and its neighbours, hills elsewhere, never two levels at once
     let mut level = vec![0i32; g * g];
     let mut flat = vec![false; g * g];
-    for &(col, row) in &path {
+    for &(col, row) in path.iter().chain(branch_tiles.iter().map(|&i| (i % g, i / g)).collect::<Vec<_>>().iter()) {
         for dz in -1i32..=1 {
             for dx in -1i32..=1 {
                 let (x, z) = (col as i32 + dx, row as i32 + dz);
@@ -433,6 +504,37 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
     let mut lot = vec![Lot::Open; g * g];
     for &(col, row) in &path {
         lot[col + g * row] = Lot::River;
+    }
+    for &i in &branch_tiles {
+        lot[i] = Lot::River;
+    }
+    // M2 group 3: a canal from the river on the far bank, along a tile edge between two columns no road takes, on the
+    // river's terrace (level 0) as far as it goes, two tiles at most
+    let mut canal = None;
+    if !path.is_empty() && r() < c.canal_p {
+        let mut busy = vec![cm, start_col, exit_col];
+        busy.extend(ford_reach.map(|f| f.0));
+        busy.extend(fallen_reach.map(|f| f.0));
+        busy.extend(foot_reach.map(|f| f.0));
+        let edges: Vec<usize> = (2..g - 1).filter(|&e| !busy.contains(&(e - 1)) && !busy.contains(&e)).collect();
+        let pick = r();
+        if let Some(&e) = edges.get((pick * edges.len() as f64) as usize % edges.len().max(1)) {
+            let rows: Vec<usize> = path.iter().filter(|q| q.0 == e - 1 || q.0 == e).map(|q| q.1).collect();
+            let (rlo, rhi) = (*rows.iter().min().expect("rows"), *rows.iter().max().expect("rows"));
+            let mut len = 0usize;
+            for k in 1..=2usize {
+                let row = if south { rhi + k } else { rlo.wrapping_sub(k) };
+                if row >= g || level[e - 1 + g * row] != 0 || level[e + g * row] != 0 || lot[e - 1 + g * row] != Lot::Open || lot[e + g * row] != Lot::Open {
+                    break;
+                }
+                len = k;
+            }
+            if len > 0 {
+                let x = (e * t) as f32;
+                let (z0, z1) = if south { (zc(rhi), zc(rhi + len) + t as f32 * 0.3) } else { (zc(rlo - len) - t as f32 * 0.3, zc(rlo)) };
+                canal = Some([x, z0, z1]);
+            }
+        }
     }
     lot[start_col] = Lot::Start;
     lot[exit_col + g * (g - 1)] = Lot::Exit;
@@ -544,6 +646,23 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
             };
         }
     }
+    // M2 group 3: a pond on a lot off the roads and the water, off the map's edge
+    let mut pond = None;
+    if r() < c.pond_p {
+        let near_water = |i: usize| {
+            let (x, z) = ((i % g) as i32, (i / g) as i32);
+            (-1..=1).any(|dz| (-1..=1).any(|dx| {
+                let (a, b) = (x + dx, z + dz);
+                a >= 0 && b >= 0 && (a as usize) < g && (b as usize) < g && lot[a as usize + g * b as usize] == Lot::River
+            }))
+        };
+        let cands: Vec<usize> = (0..g * g).filter(|&i| free(&lot, i) && !road_tile[i] && !near_water(i) && i % g >= 1 && i % g + 1 < g && i / g >= 1 && i / g + 1 < g).collect();
+        let pick = r();
+        if let Some(&i) = cands.get((pick * cands.len() as f64) as usize % cands.len().max(1)) {
+            lot[i] = Lot::Pond;
+            pond = Some(i);
+        }
+    }
     let w = &c.lots;
     let total = w.ruins + w.farm + w.wood + w.field + w.meadow;
     for i in 0..g * g {
@@ -563,7 +682,7 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
     }
     let start = Vec2::new(xc(start_col) + 12.0, 16.0);
     let exit = Vec2::new(xc(exit_col) + 12.0, side as f32 - 16.0);
-    Layout { g, t, side, level, lot, road_tile, river, half, bend, ways, start, exit, camp, ford_at, depot, wreck, checkpoint, stone, fallen_at, foot_at }
+    Layout { g, t, side, level, lot, road_tile, river, half, bend, ways, start, exit, camp, ford_at, depot, wreck, checkpoint, stone, fallen_at, foot_at, branch, branch_half, branch_deep, stones_at, canal, pond }
 }
 
 /// The heights the stage's level 0 and its water stand at, metres.
@@ -694,6 +813,80 @@ pub fn ground(c: &ModCfg, lay: &Layout, b: &super::plot::BuildCfg, base_m: f32, 
                 hf[i] = q(wl + 0.25 + (g0 - wl - 0.25) * (e - hw) / c.beach_m);
             } else if e < hw + 1.0 {
                 hf[i] = q(wl + c.lip_m / 2.0);
+            }
+        }
+    }
+    // M2 group 3: the branch, its banks shelving to its bed (a stream's gentle enough for the tank to wade out of)
+    if !lay.branch.is_empty() {
+        let hw = lay.branch_half;
+        let depth = if lay.branch_deep { c.river_depth_m } else { c.stream_depth_m };
+        let bank = (hw * 0.6).min(c.bank_m);
+        let (d, _) = near_line(n, &lay.branch, hw + 2.0);
+        for i in 0..n * n {
+            let e = d[i];
+            if !e.is_finite() {
+                continue;
+            }
+            if e < hw {
+                wt[i] = wl;
+                let edge = hw - bank;
+                let h = if e <= edge { wl - depth } else { wl - depth + (depth - 0.25) * ((e - edge) / bank) };
+                hf[i] = hf[i].min(q(h).min(wl - 0.25));
+            } else if e < hw + 1.0 && wt[i] < 0.0 {
+                hf[i] = hf[i].min(q(wl + c.lip_m / 2.0));
+            }
+        }
+        // the stepping stones across a stream: a line of stones a cell wide, all over the water, uneven
+        if let Some(at) = lay.stones_at {
+            let j = lay.branch.iter().enumerate().min_by(|a, b| a.1.distance(at).total_cmp(&b.1.distance(at))).map_or(0, |(j, _)| j);
+            let dir = (lay.branch[(j + 2).min(lay.branch.len() - 1)] - lay.branch[j.saturating_sub(2)]).normalize_or(Vec2::Y);
+            let across = dir.perp();
+            let mut s = -hw - 1.0;
+            while s <= hw + 1.0 {
+                let p = at + across * s;
+                let (x, z) = (p.x.floor() as usize, p.y.floor() as usize);
+                if x < n && z < n {
+                    let i = x + n * z;
+                    if wt[i] >= 0.0 && hf[i] < wt[i] {
+                        hf[i] = wt[i] + if (x + z) % 2 == 0 { 0.25 } else { 0.5 };
+                    }
+                }
+                s += 0.5;
+            }
+        }
+    }
+    // the canal: a walled channel along a tile edge from the river, its floor deep under the bank
+    if let Some([cx, z0, z1]) = lay.canal {
+        for z in (z0.max(0.0) as usize)..(z1.min(n as f32) as usize) {
+            for x in ((cx - c.canal_half_m - 1.0).max(0.0) as usize)..((cx + c.canal_half_m + 1.0).min(n as f32) as usize) {
+                if (x as f32 + 0.5 - cx).abs() < c.canal_half_m {
+                    let i = x + n * z;
+                    wt[i] = wl;
+                    hf[i] = hf[i].min(wl - c.canal_depth_m);
+                }
+            }
+        }
+    }
+    // the pond: a deep middle, a marsh round it, its water a little under its lot's ground; its edge wandering
+    if let Some(pi) = lay.pond {
+        let m = lay.mid(pi % lay.g, pi / lay.g);
+        let top = g0 + lay.level[pi] as f32 * c.level_m;
+        let wp = top - 0.4;
+        let r0 = c.pond_r_m;
+        let ns = (seed as i32) ^ 0x90;
+        for z in ((m.y - r0 * 1.5).max(0.0) as usize)..((m.y + r0 * 1.5).min(n as f32) as usize) {
+            for x in ((m.x - r0 * 1.5).max(0.0) as usize)..((m.x + r0 * 1.5).min(n as f32) as usize) {
+                let p = Vec2::new(x as f32 + 0.5, z as f32 + 0.5);
+                let wob = 0.75 + 0.5 * fbm(f64::from(p.x) / 9.0, f64::from(p.y) / 9.0, ns, 2) as f32;
+                let e = p.distance(m) / (r0 * wob);
+                let i = x + n * z;
+                if e < 0.55 {
+                    wt[i] = wp;
+                    hf[i] = q(wp - c.pond_depth_m);
+                } else if e < 1.0 {
+                    wt[i] = wp;
+                    hf[i] = q(wp - c.marsh_depth_m);
+                }
             }
         }
     }
@@ -851,7 +1044,7 @@ fn roads_of(lay: &Layout, hf: &[f32], wt: &[f32], wl: f32, profiles: &[Vec<f32>]
     let main = paths.first().cloned().unwrap_or_default();
     let ford_cells = (0..n * n).filter(|&i| mask[i] != 0 && wt[i] > hf[i]).count() as u32;
     let named = |f: fn(&Way) -> bool| -> Vec<usize> { lay.ways.iter().enumerate().filter(|(_, w)| f(w)).map(|(i, _)| i).collect() };
-    Roads { mask, paths, main, ford_cells, lines, spans, stone_lines: named(|w| w.stone), foot_lines: named(|w| w.foot), fallen_lines: named(|w| w.fallen), ..Default::default() }
+    Roads { mask, paths, main, ford_cells, lines, spans, stone_lines: named(|w| w.stone), foot_lines: named(|w| w.foot), fallen_lines: named(|w| w.fallen), always_lines: named(|w| !w.ford), ..Default::default() }
 }
 
 /// Whether the rectangle is on the map, off the roads (with `clear` cells to spare), the water and the buildings,
@@ -1241,6 +1434,20 @@ fn fill_lots(p: &mut Plot, lay: &Layout, c: &ModCfg, seed: u64, wood: &mut [u8],
                         }
                     }
                 }
+                Lot::Pond => {
+                    // reeds and willows round the marsh, on the dry ground (R6: cover for men by the water)
+                    let m = lay.mid(col, row);
+                    let r0 = c.pond_r_m;
+                    let (tx, tz) = (col as i32 * t, row as i32 * t);
+                    for z in tz..tz + t {
+                        for x in tx..tx + t {
+                            let d = Vec2::new(x as f32 + 0.5, z as f32 + 0.5).distance(m);
+                            if d > r0 * 0.9 && d < r0 * 1.45 && hash2(x, z, 77) < 0.55 && p.in_map(x, z) && wood[x as usize + n * z as usize] == 0 {
+                                wood[x as usize + n * z as usize] = 2;
+                            }
+                        }
+                    }
+                }
                 Lot::Meadow => {
                     // one lone cover: a wreck, a rock or a broken wall
                     let what = p.r();
@@ -1438,6 +1645,33 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
         p.road = roads.mask.clone();
         p.settle_maps();
         let (bridges, _) = bridges::build(&mut p, &roads);
+        // M2 group 3: the canal's walls, concrete from its floor to a lip over the bank; nothing is built on them
+        if let Some([cx, z0, z1]) = lay.canal {
+            let (g0, wl) = heights(c, base);
+            let step = 1.0 / f64::from(p.f);
+            for side in [-1.0f64, 1.0] {
+                let mut x = f64::from(cx) + side * f64::from(c.canal_half_m) + if side < 0.0 { -0.5 } else { 0.0 } + step / 2.0;
+                let x_end = x + 0.5;
+                while x < x_end {
+                    let mut z = f64::from(z0.max(0.0)) + step / 2.0;
+                    while z < f64::from(z1.min(n as f32)) {
+                        let (ix, iz) = (x.floor() as i32, z.floor() as i32);
+                        // (none in the river at its mouth)
+                        if p.in_map(ix, iz) && p.land.wt[p.idx(ix, iz)] < 0.0 {
+                            let mut y = f64::from(wl - c.canal_depth_m) + step / 2.0;
+                            while y < f64::from(g0) + 0.25 {
+                                p.fput(x, y, z, fm::CONC);
+                                y += step;
+                            }
+                            let i = p.idx(ix, iz);
+                            p.bld[i] = true;
+                        }
+                        z += step;
+                    }
+                    x += step;
+                }
+            }
+        }
         let ni = n as i32;
         let site = |p: &Plot, kind: SiteKind, at: Vec2| {
             let (x, z) = ((at.x as i32).clamp(20, ni - 21), (at.y as i32).clamp(20, ni - 21));
@@ -1764,6 +1998,66 @@ mod tests {
             }
         }
         assert!(stones > 0 && fallen > 0 && foot > 0, "pietra {stones}, crollati {fallen}, passerelle {foot}");
+    }
+
+    /// Step M2, group 3: among seeds 1-30 a second river, a stream with its stepping stones, a pond and a canal each
+    /// stand somewhere; the second river is deeper than any hull wades, the stream shallower (but over `ford_m`, so men
+    /// wade it slowly) and its stones dry over its water, the pond's middle deeper than any hull wades, and the canal's
+    /// floor further under its banks than the tank climbs.
+    #[test]
+    fn the_new_waters_are_as_deep_as_they_should() {
+        // Arrange
+        let (c, gc) = (cfg(), game());
+        let base = gc.gis.base_m as f32;
+        let (g0, _) = heights(&c, base);
+        let deep = gc.tank.deep_water_m as f32;
+        let (mut rivers, mut streams, mut ponds, mut canals) = (0, 0, 0, 0);
+        for seed in 1..=30u32 {
+            // Act
+            let lay = plan(&c, u64::from(seed));
+            let (hf, wt, _) = ground(&c, &lay, &gc.build, base, u64::from(seed));
+            let n = lay.side;
+            let depth_at = |p: Vec2| {
+                let i = (p.x as usize).min(n - 1) + n * (p.y as usize).min(n - 1);
+                (wt[i] - hf[i], i)
+            };
+            // Assert
+            if !lay.branch.is_empty() {
+                // the branch's middle, away from the river and the map's edge
+                let mid = lay.branch[lay.branch.len() / 2];
+                let (d, _) = depth_at(mid);
+                if lay.branch_deep {
+                    rivers += 1;
+                    assert!(d > deep, "seme {seed}: il ramo ha {d} m d'acqua a {mid:?}");
+                } else {
+                    streams += 1;
+                    assert!(d < deep && d > gc.pathing.ford_m as f32, "seme {seed}: il ruscello ha {d} m d'acqua a {mid:?}");
+                    let at = lay.stones_at.expect("a stream has its stones");
+                    // across the stream at the stones, as the stones were laid
+                    let j = lay.branch.iter().enumerate().min_by(|a, b| a.1.distance(at).total_cmp(&b.1.distance(at))).map_or(0, |(j, _)| j);
+                    let across = (lay.branch[(j + 2).min(lay.branch.len() - 1)] - lay.branch[j.saturating_sub(2)]).normalize_or(Vec2::Y).perp();
+                    let dry = (-6..=6).map(|k| at + across * k as f32 * 0.5).filter(|q| {
+                        let (_, i) = depth_at(*q);
+                        wt[i] >= 0.0
+                    });
+                    for q in dry {
+                        let (d, _) = depth_at(q);
+                        assert!(d <= 0.0, "seme {seed}: una pietra del guado sott'acqua a {q:?}");
+                    }
+                }
+            }
+            if let Some(pi) = lay.pond {
+                ponds += 1;
+                let (d, _) = depth_at(lay.mid(pi % lay.g, pi / lay.g));
+                assert!(d > deep, "seme {seed}: lo stagno ha {d} m d'acqua nel mezzo");
+            }
+            if let Some([x, z0, z1]) = lay.canal {
+                canals += 1;
+                let (_, i) = depth_at(Vec2::new(x, (z0 + z1) / 2.0 + 8.0));
+                assert!(g0 - hf[i] > gc.tank.step_max_m as f32, "seme {seed}: dal canale il carro risale ({} m)", g0 - hf[i]);
+            }
+        }
+        assert!(rivers > 0 && streams > 0 && ponds > 0 && canals > 0, "rami {rivers}, ruscelli {streams}, stagni {ponds}, canali {canals}");
     }
 
     /// Step M1: every stage given (seeds 1-6) passes all the gates after its tries; on a stage with a river each

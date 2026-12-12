@@ -42,7 +42,12 @@ fn the_report_over_the_seeds_counts_the_stages_the_gates_turn_down() {
             at(lay.camp),
             if lay.stone { "pietra " } else if lay.ford_at.is_some() { "guado " } else { "" },
             if lay.fallen_at.is_some() { "crollato " } else { "" },
-            if lay.foot_at.is_some() { "passerella" } else { "" }
+            if lay.foot_at.is_some() { "passerella " } else { "" }
+        ) + &format!(
+            "{}{}{}",
+            if lay.branch.is_empty() { "" } else if lay.branch_deep { "ramo " } else if lay.stones_at.is_some() { "ruscello+pietre " } else { "ruscello " },
+            if lay.pond.is_some() { "stagno " } else { "" },
+            if lay.canal.is_some() { "canale" } else { "" }
         );
         failed += usize::from(!fail.is_empty());
         println!(
