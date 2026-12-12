@@ -594,6 +594,16 @@ fn war_at(xz: vec2<f32>) -> f32 {
     return textureLoad(war, c, 0).r;
 }
 
+// The fog of war beside a cell for its rim line: outside the map counts as seen, so the map's own sides (its section
+// in earth, the diorama's edge) take no line.
+fn war_beside(xz: vec2<f32>) -> f32 {
+    let size = vec2<f32>(textureDimensions(war)) * p.war.x;
+    if (any(xz < vec2<f32>(0.0)) || any(xz >= size)) {
+        return 1.0;
+    }
+    return war_at(xz);
+}
+
 // The fog of war at a voxel's column.
 fn war_voxel(v: vec3<i32>) -> f32 {
     return war_at((vec2<f32>(v.xz) + 0.5) * p.scale.x);
@@ -623,10 +633,10 @@ fn war_look(c: vec3<f32>, v: vec3<i32>) -> vec3<f32> {
     let vm = p.scale.x;
     let mid = (vec2<f32>(v.xz) + 0.5) * vm;
     var rim = false;
-    rim = rim || (local.x == 0 && war_at(mid - vec2<f32>(p.war.x, 0.0)) < WAR_MEMORY_BELOW);
-    rim = rim || (local.x == n - 1 && war_at(mid + vec2<f32>(p.war.x, 0.0)) < WAR_MEMORY_BELOW);
-    rim = rim || (local.y == 0 && war_at(mid - vec2<f32>(0.0, p.war.x)) < WAR_MEMORY_BELOW);
-    rim = rim || (local.y == n - 1 && war_at(mid + vec2<f32>(0.0, p.war.x)) < WAR_MEMORY_BELOW);
+    rim = rim || (local.x == 0 && war_beside(mid - vec2<f32>(p.war.x, 0.0)) < WAR_MEMORY_BELOW);
+    rim = rim || (local.x == n - 1 && war_beside(mid + vec2<f32>(p.war.x, 0.0)) < WAR_MEMORY_BELOW);
+    rim = rim || (local.y == 0 && war_beside(mid - vec2<f32>(0.0, p.war.x)) < WAR_MEMORY_BELOW);
+    rim = rim || (local.y == n - 1 && war_beside(mid + vec2<f32>(0.0, p.war.x)) < WAR_MEMORY_BELOW);
     return select(c, c + (vec3<f32>(1.0) - c) * p.war_tint.w, rim);
 }
 

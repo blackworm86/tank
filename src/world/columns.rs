@@ -29,6 +29,9 @@ pub struct ColumnsCfg {
     pub rock_slope_m: f32,
     /// Ground at least this high shows rock.
     pub rock_above_m: f32,
+    /// The diorama's section (M2): a cliff low enough to be soil at its top keeps its grass and this much soil under
+    /// its rim before the rock strata show, so a terrace reads as a cut bank of earth, not a wall of brick.
+    pub face_soil_m: f32,
     /// Ground this close above the water is a beach.
     pub beach_m: f32,
     /// The strata repeat every band (metres) ...
@@ -52,6 +55,8 @@ struct Column {
     grass: u8,
     /// The water level here, metres (negative: none).
     wt: f32,
+    /// No neighbour a metre away stands higher: a cliff's rim, not a step down its face.
+    rim: bool,
 }
 
 /// Ground height of the relief at (x, z) metres, bilinear between the 1 m cells' centres.
@@ -65,6 +70,9 @@ pub(crate) fn ground_at(r: &Relief, x: f32, z: f32) -> f32 {
     let b = h(ix, iz + 1) + (h(ix + 1, iz + 1) - h(ix, iz + 1)) * tx;
     a + (b - a) * tz
 }
+
+/// A neighbour higher than this (metres) makes a column a step down a cliff's face rather than its rim.
+const RIM_UP_M: f32 = 0.5;
 
 /// Writes the voxel world of a relief: `dims` voxels of `voxel_m` metres, at most `capacity` bricks.
 ///
@@ -93,7 +101,7 @@ pub fn build(
     // One row of cells (all cx at one cz): the cells that hold anything, each (cx, cy) and its B³ materials.
     let row = |cz: usize| -> Vec<(usize, usize, Box<[u8; B * B * B]>)> {
         let mut out = Vec::new();
-        let mut cols = [Column { ground: 0, water: 0, slope_m: 0.0, sandy: false, grass: 0, wt: -1.0 }; B * B];
+        let mut cols = [Column { ground: 0, water: 0, slope_m: 0.0, sandy: false, grass: 0, wt: -1.0, rim: true }; B * B];
         for cx in 0..cd[0] {
             // The 64 columns of this cell column.
             let (mut lowest, mut highest) = (usize::MAX, 0);
@@ -102,10 +110,9 @@ pub fn build(
                     let (x, z) = (cx * B + lx, cz * B + lz);
                     let (xm, zm) = ((x as f32 + 0.5) * voxel_m, (z as f32 + 0.5) * voxel_m);
                     let h = ground_at(r, xm, zm);
-                    let slope_m = [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)]
-                        .iter()
-                        .map(|(dx, dz)| (ground_at(r, xm + dx, zm + dz) - h).abs())
-                        .fold(0.0, f32::max);
+                    let around = [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)].map(|(dx, dz)| ground_at(r, xm + dx, zm + dz) - h);
+                    let slope_m = around.iter().map(|d| d.abs()).fold(0.0, f32::max);
+                    let rim = around.iter().all(|&d| d < RIM_UP_M);
                     let cell = ((xm as usize).min(r.n - 1)) + r.n * ((zm as usize).min(r.n - 1));
                     let wt = r.wt[cell];
                     let ground = to_vox(h).max(1);
@@ -114,7 +121,7 @@ pub fn build(
                         < cfg.sandy_below;
                     let patch = if biome.is_some() { smooth(0.42, 0.62, fbm(f64::from(xm) / 9.0, f64::from(zm) / 9.0, 502, 3)) } else { 0.0 };
                     let grass = if patch > 0.6 { 2 } else { u8::from(patch > 0.2) };
-                    cols[lx + B * lz] = Column { ground, water, slope_m, sandy, grass, wt };
+                    cols[lx + B * lz] = Column { ground, water, slope_m, sandy, grass, wt, rim };
                     lowest = lowest.min(ground);
                     highest = highest.max(ground.max(water));
                 }
@@ -180,7 +187,13 @@ fn voxel(c: Column, y: usize, voxel_m: f32, cfg: &ColumnsCfg, ids: GroundIds, bi
     let ym = (y as f32 + 0.5) * voxel_m;
     let h = c.ground as f32 * voxel_m;
     let wet = c.wt >= 0.0;
-    let rocky = c.slope_m >= cfg.rock_slope_m || h >= cfg.rock_above_m;
+    let high = h >= cfg.rock_above_m;
+    // a cliff's rim keeps its grass and a band of soil (the diorama's section); its face lower down, the steps of the
+    // face and high ground stay rock
+    let rocky = high || (c.slope_m >= cfg.rock_slope_m && (!c.rim || ym < h - cfg.face_soil_m));
+    if !rocky && c.slope_m >= cfg.rock_slope_m && y + 1 < c.ground && ym >= h - cfg.face_soil_m && ym >= cfg.bed_m {
+        return biome.map_or(ids.dirt, |b| b.mud); // the soil under the rim's grass, darker than the grass's dirt
+    }
     if ym < cfg.bed_m {
         ids.bed
     } else if ym >= h - cfg.top_m {
@@ -287,6 +300,26 @@ mod tests {
     fn ground_just_above_the_water_is_a_beach() {
         let w = world(&flat(4.5, 4.0));
         assert_eq!(w.get(10, 4 * VPM + 1, 10).0, IDS.sand);
+    }
+
+    /// The diorama's section (M2): a 6 m bank keeps soil under its rim, then shows its rock strata lower down.
+    #[test]
+    fn a_cliff_shows_soil_under_its_rim_and_rock_strata_below() {
+        // Arrange: ground at 10 m for x < 8 m, 4 m beyond
+        let mut r = flat(10.0, -1.0);
+        for z in 0..r.n {
+            for x in 8..r.n {
+                r.hf[x + r.n * z] = 4.0;
+            }
+        }
+        // Act
+        let w = world(&r);
+        // Assert: the column at 7.125 m stands on the bank's rim (its ground 10 m, 6.25 m a metre on)
+        let top = 10 * VPM - 1;
+        let under = w.get(28, top - 2, 10).0;
+        assert!(under != IDS.rock && under != IDS.red, "soil half a metre under the rim, got {under}");
+        let deep = w.get(28, top - 12, 10).0;
+        assert!(deep == IDS.rock || deep == IDS.red, "rock strata 3 m under the rim, got {deep}");
     }
 
     #[test]
