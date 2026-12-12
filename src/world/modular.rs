@@ -110,6 +110,47 @@ pub struct ModCfg {
     pub stream_depth_m: f32,
     /// See `branch_p`: how far the branch wanders from its column's middle, metres.
     pub branch_wander_m: f32,
+    /// M2 group 4: the tall hill's chance, its height's range, its gentle and its steep side's reach, the height of its
+    /// rock steps.
+    pub hill_p: f64,
+    /// See `hill_p`.
+    pub hill_h_m: [f32; 2],
+    /// See `hill_p`.
+    pub hill_r_m: [f32; 2],
+    /// See `hill_p`.
+    pub hill_step_m: f32,
+    /// M2 group 4: the ridge's chance, its height's range, its crest's half width, its ramp's length, how far its
+    /// crest stops short of its tiles' ends, its sides' fall (metres a metre), its flights of steps' spacing.
+    pub ridge_p: f64,
+    /// See `ridge_p`.
+    pub ridge_h_m: [f32; 2],
+    /// See `ridge_p`.
+    pub ridge_half_m: f32,
+    /// See `ridge_p`: how far its axis bends aside at most.
+    pub ridge_bend_m: f32,
+    /// See `ridge_p`.
+    pub ridge_ramp_m: f32,
+    /// See `ridge_p`.
+    pub ridge_end_m: f32,
+    /// See `ridge_p`.
+    pub ridge_fall: f32,
+    /// See `ridge_p`.
+    pub ridge_stairs_m: f32,
+    /// M2 group 4: the quarry's chance, its depth's range, its half side, its rim's fall, its benches' height and width,
+    /// its ramp's width.
+    pub quarry_p: f64,
+    /// See `quarry_p`.
+    pub quarry_depth_m: [f32; 2],
+    /// See `quarry_p`.
+    pub quarry_half_m: f32,
+    /// See `quarry_p`.
+    pub quarry_rim_m: f32,
+    /// See `quarry_p`.
+    pub quarry_bench_m: f32,
+    /// See `quarry_p`.
+    pub quarry_bench_w_m: f32,
+    /// See `quarry_p`.
+    pub quarry_ramp_w_m: f32,
     /// M2 group 3: the pond's chance, radius and waters.
     pub pond_p: f64,
     /// See `pond_p`.
@@ -149,6 +190,39 @@ pub enum Lot {
     Checkpoint,
     /// A pond with a marsh round it (M2 group 3).
     Pond,
+    /// A tall hill's ground (M2 group 4): a gentle side the tank climbs, a stepped rock face it does not.
+    Hill,
+    /// A ridge's ground (M2 group 4): sheer sides with flights of steps for the infantry, one ramp for the hulls.
+    Ridge,
+    /// A quarry (M2 group 4): a pit in benches, a haul ramp down to its floor.
+    Quarry,
+}
+
+/// What a rise of the ground is (M2 group 4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RiseKind {
+    /// A tall hill on a block of two by two tiles.
+    Hill,
+    /// A ridge along three tiles in a line.
+    Ridge,
+    /// A quarry in one tile.
+    Quarry,
+}
+
+/// A rise or a pit of the ground (M2 group 4, rules R2 and R3 as the director revised them: "scarpate e crinali, ma
+/// anche colline più alte", the heights in a range).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rise {
+    /// What it is.
+    pub kind: RiseKind,
+    /// Its middle, metres: the hill's top, the ridge's crest midway, the quarry's floor.
+    pub at: Vec2,
+    /// Its height over the ground round it (a quarry: its depth), metres.
+    pub h: f32,
+    /// The hill's steep side, the ridge's axis toward its ramp's end, the quarry's ramp from its rim down.
+    pub dir: Vec2,
+    /// The ridge's crest from end to end, metres (the hill and the quarry: 0).
+    pub len: f32,
 }
 
 /// A road of the stage: its points every 2 m, its class, whether it crosses the river at a ford.
@@ -217,6 +291,8 @@ pub struct Layout {
     pub canal: Option<[f32; 3]>,
     /// M2 group 3: the pond's tile.
     pub pond: Option<usize>,
+    /// M2 group 4: the tall hill, the ridge and the quarry the stage has.
+    pub rises: Vec<Rise>,
 }
 
 impl Layout {
@@ -655,6 +731,71 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
             break;
         }
     }
+    // M2 group 4: a tall hill on two by two tiles, a ridge on three in a line, a quarry in one: off the water's flat,
+    // the roads, the start's and the exit's rows, the points of interest, each on tiles of one level (their own dice,
+    // so the stages before them keep their draws)
+    let mut rises = Vec::new();
+    {
+        let mut rr = LandRng::new((seed as u32) ^ 0x4155_0e5e);
+        let mut r2 = move || rr.next_f64();
+        let block_tile = checkpoint.map(|(q, _, _)| (q.x as usize / t).min(g - 1) + g * (q.y as usize / t).min(g - 1));
+        let ok = |lot: &[Lot], i: usize| free(lot, i) && !road_tile[i] && !flat[i] && i / g >= 1 && i / g + 1 < g && pois.iter().chain(block_tile.iter()).all(|&j| apart(i, j));
+        let pick = |cands: Vec<Vec<usize>>, v: f64| -> Option<Vec<usize>> { (!cands.is_empty()).then(|| cands[(v * cands.len() as f64) as usize % cands.len()].clone()) };
+        let even = |tiles: &[usize]| tiles.iter().all(|&i| level[i] == level[tiles[0]]);
+        // the hill
+        if r2() < c.hill_p {
+            let cands: Vec<Vec<usize>> = (0..g - 1).flat_map(|z| (0..g - 1).map(move |x| vec![x + g * z, x + 1 + g * z, x + g * (z + 1), x + 1 + g * (z + 1)])).filter(|b| b.iter().all(|&i| ok(&lot, i)) && even(b)).collect();
+            if let Some(b) = pick(cands, r2()) {
+                for &i in &b {
+                    lot[i] = Lot::Hill;
+                }
+                let at = Vec2::new(((b[0] % g + 1) * t) as f32, ((b[0] / g + 1) * t) as f32);
+                let h = c.hill_h_m[0] + (c.hill_h_m[1] - c.hill_h_m[0]) * r2() as f32;
+                let a = (r2() * 8.0).floor() as f32 * std::f32::consts::FRAC_PI_4;
+                rises.push(Rise { kind: RiseKind::Hill, at, h, dir: Vec2::new(a.sin(), a.cos()), len: 0.0 });
+            }
+        }
+        // the ridge
+        if r2() < c.ridge_p {
+            let mut cands: Vec<Vec<usize>> = Vec::new();
+            for z in 0..g {
+                for x in 0..g {
+                    if x + 2 < g {
+                        cands.push(vec![x + g * z, x + 1 + g * z, x + 2 + g * z]);
+                    }
+                    if z + 2 < g {
+                        cands.push(vec![x + g * z, x + g * (z + 1), x + g * (z + 2)]);
+                    }
+                }
+            }
+            cands.retain(|b| b.iter().all(|&i| ok(&lot, i)) && even(b) && rises.iter().all(|rz: &Rise| b.iter().all(|&i| Vec2::new(xc(i % g), zc(i / g)).distance(rz.at) > 1.5 * t as f32)));
+            if let Some(b) = pick(cands, r2()) {
+                for &i in &b {
+                    lot[i] = Lot::Ridge;
+                }
+                let (a, e) = (Vec2::new(xc(b[0] % g), zc(b[0] / g)), Vec2::new(xc(b[2] % g), zc(b[2] / g)));
+                let h = c.ridge_h_m[0] + (c.ridge_h_m[1] - c.ridge_h_m[0]) * r2() as f32;
+                let axis = if r2() < 0.5 { (e - a).normalize() } else { (a - e).normalize() };
+                rises.push(Rise { kind: RiseKind::Ridge, at: (a + e) / 2.0, h, dir: axis, len: 3.0 * t as f32 - 2.0 * c.ridge_end_m });
+            }
+        }
+        // the quarry
+        if r2() < c.quarry_p {
+            // its tile's neighbours on its own terrace: a lower one beside it once left its floor 1.2 m under the
+            // ground round it, a step out for a hull (seed 13)
+            let level_round = |i: usize| (-1i32..=1).all(|dz| (-1i32..=1).all(|dx| {
+                let (x, z) = ((i % g) as i32 + dx, (i / g) as i32 + dz);
+                x < 0 || z < 0 || x as usize >= g || z as usize >= g || level[x as usize + g * z as usize] == level[i]
+            }));
+            let cands: Vec<Vec<usize>> = (0..g * g).filter(|&i| ok(&lot, i) && level_round(i) && i % g >= 1 && i % g + 1 < g && rises.iter().all(|rz: &Rise| Vec2::new(xc(i % g), zc(i / g)).distance(rz.at) > 1.5 * t as f32)).map(|i| vec![i]).collect();
+            if let Some(b) = pick(cands, r2()) {
+                lot[b[0]] = Lot::Quarry;
+                let h = c.quarry_depth_m[0] + (c.quarry_depth_m[1] - c.quarry_depth_m[0]) * r2() as f32;
+                let a = (r2() * 4.0).floor() as f32 * std::f32::consts::FRAC_PI_2;
+                rises.push(Rise { kind: RiseKind::Quarry, at: Vec2::new(xc(b[0] % g), zc(b[0] / g)), h, dir: Vec2::new(a.sin(), a.cos()).round(), len: 0.0 });
+            }
+        }
+    }
     // an outpost on the highest terrace if none stands yet (two tiles from the depot, the wreck and the checkpoint),
     // woods on the other tops
     let block = checkpoint.map(|(q, _, _)| (q.x as usize / t).min(g - 1) + g * (q.y as usize / t).min(g - 1));
@@ -704,7 +845,145 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
     }
     let start = Vec2::new(xc(start_col) + 12.0, 16.0);
     let exit = Vec2::new(xc(exit_col) + 12.0, side as f32 - 16.0);
-    Layout { g, t, side, level, lot, road_tile, river, half, bend, ways, start, exit, camp, ford_at, depot, wreck, checkpoint, stone, fallen_at, foot_at, branch, branch_half, branch_deep, stones_at, canal, pond }
+    Layout { g, t, side, level, lot, road_tile, river, half, bend, ways, start, exit, camp, ford_at, depot, wreck, checkpoint, stone, fallen_at, foot_at, branch, branch_half, branch_deep, stones_at, canal, pond, rises }
+}
+
+/// How high the ground of rise `rz` stands over its tiles' terraces at `p` (a quarry: negative, its depth), metres,
+/// and whether `p` is on it at all.
+pub fn rise_height(c: &ModCfg, rz: &Rise, p: Vec2, seed: u64) -> Option<f32> {
+    let v = p - rz.at;
+    match rz.kind {
+        RiseKind::Hill => {
+            // a dome, gentle on one side (the tank climbs it), stepped rock on the side `dir` (nobody climbs a step)
+            let d = v.length();
+            let s = if d > 1e-3 { v.dot(rz.dir) / d } else { 0.0 };
+            let k = ((s + 0.2) / 0.8).clamp(0.0, 1.0);
+            let k = k * k * (3.0 - 2.0 * k);
+            let wob = 1.0 + 0.16 * (fbm(f64::from(p.x) / 13.0, f64::from(p.y) / 13.0, (seed as i32) ^ 0x4161, 2) as f32 - 0.5) * 2.0;
+            let r = (c.hill_r_m[0] + (c.hill_r_m[1] - c.hill_r_m[0]) * k) * wob;
+            if d >= r {
+                return None;
+            }
+            let mut h = (rz.h * 0.5 * (1.0 + (std::f32::consts::PI * d / r).cos()) * 1.15).min(rz.h);
+            if k > 0.5 {
+                // the steps counted down from the top, so its plateau stays whole and its first fall is a full step
+                h = (rz.h - ((rz.h - h) / c.hill_step_m).ceil() * c.hill_step_m).max(0.0);
+            }
+            Some(h)
+        }
+        RiseKind::Ridge => {
+            // a crest of `h` along `dir`, winding (nature curved: its axis bends, its width swells and narrows), its
+            // sides and its rounded far end falling sheer, a ramp down its `dir` end
+            let side = rz.dir.perp();
+            let s = (seed as i32) ^ 0x4162;
+            let half = rz.len / 2.0;
+            let (u, w) = (v.dot(rz.dir), v.dot(side) - ridge_bend(c, u_of(v, rz), half, s));
+            let wide = ridge_wide(c, u, s);
+            let crest = if u > half - c.ridge_ramp_m { rz.h * ((half - u) / c.ridge_ramp_m).clamp(0.0, 1.0) } else { rz.h };
+            let h = crest - (w.abs() - wide).max(0.0).hypot((-half - u).max(0.0)) * c.ridge_fall;
+            // a flight of steps for the infantry down each side now and then, two metres wide, landings under a metre
+            let landings = ((rz.h / 0.95).ceil() - 1.0).max(1.0);
+            let mut uk = -half + 10.0;
+            while uk + 2.0 < half - c.ridge_ramp_m - 4.0 {
+                let wk = ridge_wide(c, uk, s);
+                let j = (w.abs() - wk).floor();
+                if u >= uk && u < uk + 2.0 && j >= 0.0 && j < landings {
+                    return Some(rz.h * (landings - j) / (landings + 1.0));
+                }
+                uk += c.ridge_stairs_m;
+            }
+            (h > 0.0).then_some(h)
+        }
+        RiseKind::Quarry => {
+            // a square pit in benches, its floor at `h`; a haul ramp down along one side, from its rim at `-dir`
+            let side = rz.dir.perp();
+            let (a, b) = (v.dot(rz.dir), v.dot(side));
+            let (pp, rw, bw) = (c.quarry_half_m, c.quarry_ramp_w_m, c.quarry_bench_w_m);
+            if a.abs() > pp || b.abs() > pp {
+                return None;
+            }
+            // the rim falls `quarry_rim_m` (sheer to a hull and to a man climbing out, the ground's cells blended), the
+            // benches below it lower, down to the floor
+            let benches = ((rz.h - c.quarry_rim_m) / c.quarry_bench_m).ceil().max(1.0);
+            let inner = benches * bw;
+            let bench = |inset: f32| (c.quarry_rim_m + c.quarry_bench_m * (inset / bw).floor()).min(rz.h);
+            let depth = if b < -pp + rw {
+                let a_floor = pp - inner - rw;
+                if a <= a_floor { rz.h * ((a + pp) / (a_floor + pp)).clamp(0.0, 1.0) } else { bench(pp - a.abs()) }
+            } else {
+                bench((pp - a.abs()).min(pp - b).min(b + pp - rw + inner))
+            };
+            Some(-depth)
+        }
+    }
+}
+
+/// Repaints quarry `rz`'s ground in `world`: the top voxel of each column inside its pit, if `soft` (soil, sand,
+/// grass), turns `rock`, and `track` on its haul ramp's strip, so the one way down for a hull shows from above.
+fn paint_quarry(world: &mut VoxelWorld, c: &ModCfg, rz: &Rise, voxel_m: f32, soft: &[Option<u8>], rock: u8, track: u8) -> Result<(), super::brickmap::BrickmapError> {
+    let side = rz.dir.perp();
+    let pp = c.quarry_half_m;
+    let [dx, dy, dz] = world.dims();
+    let (lo, hi) = (rz.at - Vec2::splat(pp * 1.5), rz.at + Vec2::splat(pp * 1.5));
+    let (x0, x1) = (((lo.x / voxel_m) as i32).max(0), ((hi.x / voxel_m) as i32).min(dx as i32 - 1));
+    let (z0, z1) = (((lo.y / voxel_m) as i32).max(0), ((hi.y / voxel_m) as i32).min(dz as i32 - 1));
+    for z in z0..=z1 {
+        for x in x0..=x1 {
+            let v = Vec2::new((x as f32 + 0.5) * voxel_m, (z as f32 + 0.5) * voxel_m) - rz.at;
+            let (a, b) = (v.dot(rz.dir), v.dot(side));
+            if a.abs() > pp - 0.1 || b.abs() > pp - 0.1 {
+                continue;
+            }
+            let ramp = b < -pp + c.quarry_ramp_w_m;
+            for y in (0..dy as i32).rev() {
+                let (m, _) = world.get(x, y, z);
+                if m == 0 {
+                    continue;
+                }
+                if soft.contains(&Some(m)) {
+                    world.set(x, y, z, if ramp { track } else { rock }, 0)?;
+                }
+                break;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A point's distance along a rise's `dir` from its middle, metres.
+fn u_of(v: Vec2, rz: &Rise) -> f32 {
+    v.dot(rz.dir)
+}
+
+/// How far a ridge's axis bends aside at `u` metres along it: a slow wander of `ridge_bend_m` at most, none at its
+/// middle's ends so it stays inside its tiles.
+fn ridge_bend(c: &ModCfg, u: f32, half: f32, s: i32) -> f32 {
+    let taper = (1.0 - (u / half.max(1.0)).powi(2)).max(0.0);
+    (fbm(f64::from(u) / 34.0, 1.5, s, 2) as f32 - 0.5) * 2.0 * c.ridge_bend_m * taper
+}
+
+/// A ridge's crest's half width at `u` metres along it: `ridge_half_m`, swelling and narrowing by a third.
+fn ridge_wide(c: &ModCfg, u: f32, s: i32) -> f32 {
+    c.ridge_half_m * (1.0 + 0.33 * (fbm(f64::from(u) / 11.0, 0.5, s, 2) as f32 - 0.5) * 2.0)
+}
+
+/// Raises (or digs) rise `rz` from `base_m`, its tiles' terrace: on its ground the terraces' wandering edges give way
+/// (a neighbour's terrace reaching into a quarry once left a 1.2 m step out of it, seed 13).
+fn shape_rise(c: &ModCfg, rz: &Rise, hf: &mut [f32], n: usize, base_m: f32, seed: u64) {
+    let reach = match rz.kind {
+        RiseKind::Hill => c.hill_r_m[0].max(c.hill_r_m[1]) * 1.2,
+        RiseKind::Ridge => rz.len / 2.0 + c.ridge_half_m * 2.0 + rz.h,
+        RiseKind::Quarry => c.quarry_half_m * 1.5,
+    };
+    let lo = |v: f32| (v - reach).max(0.0) as usize;
+    let hi = |v: f32| ((v + reach).ceil() as usize).min(n);
+    for z in lo(rz.at.y)..hi(rz.at.y) {
+        for x in lo(rz.at.x)..hi(rz.at.x) {
+            if let Some(h) = rise_height(c, rz, Vec2::new(x as f32 + 0.5, z as f32 + 0.5), seed) {
+                hf[x + n * z] = base_m + (h * 4.0).round() / 4.0;
+            }
+        }
+    }
 }
 
 /// The heights the stage's level 0 and its water stand at, metres.
@@ -798,6 +1077,11 @@ pub fn ground(c: &ModCfg, lay: &Layout, b: &super::plot::BuildCfg, base_m: f32, 
             flights.push(at);
             break;
         }
+    }
+    // M2 group 4: the tall hill, the ridge and the quarry over (or into) the terraces
+    for rz in &lay.rises {
+        let tile = lay.tile((rz.at.x as usize / lay.t).min(lay.g - 1), (rz.at.y as usize / lay.t).min(lay.g - 1));
+        shape_rise(c, rz, &mut hf, n, g0 + lay.level[tile] as f32 * c.level_m, seed);
     }
     // the river: terraced banks under the water, a lip over it, sand on the inside of its bends
     if !lay.river.is_empty() {
@@ -1595,8 +1879,31 @@ pub fn gate_hull(cfg: &GameConfig) -> super::quality::Hull {
 /// The gates of step M1 on a stage built from `seed`: what it fails, in words (empty: it passes).
 pub fn gate_failures(cfg: &GameConfig, c: &ModCfg, seed: u32, map: &VoxelMap, land: &MapLand) -> Vec<String> {
     let (cuts, goals) = gate_marks(c, seed, land);
-    super::quality::gates(map, land, &cfg.pathing, &cfg.quality, &gate_hull(cfg), &cuts, &goals).failures(c.open_max_m)
+    let mut out = super::quality::gates(map, land, &cfg.pathing, &cfg.quality, &gate_hull(cfg), &cuts, &goals).failures(c.open_max_m);
+    // M2 group 4: the hill's top, the ridge's crest and the quarry's floor reached on foot and by the hull
+    let lay = plan(c, u64::from(seed));
+    if !lay.rises.is_empty() {
+        let tops: Vec<[f32; 2]> = lay.rises.iter().map(|rz| [rz.at.x, rz.at.y]).collect();
+        let got = super::quality::tops(map, land, &cfg.pathing, &gate_hull(cfg), &tops, TOP_REACH_M);
+        for (rz, [foot, hull]) in lay.rises.iter().zip(got) {
+            let what = match rz.kind {
+                RiseKind::Hill => "la cima della collina",
+                RiseKind::Ridge => "il crinale",
+                RiseKind::Quarry => "il fondo della cava",
+            };
+            if !foot {
+                out.push(format!("{what} non si raggiunge a piedi"));
+            }
+            if !hull {
+                out.push(format!("{what} non si raggiunge col carro"));
+            }
+        }
+    }
+    out
 }
+
+/// A rise's top (or floor) is reached when the ground this near its middle is, metres.
+pub const TOP_REACH_M: f32 = 2.5;
 
 /// A stage of modules and the seed it was built from at last: built from `seed` and measured; if a gate fails, built
 /// again from [`try_seed`], `gate_tries` times at most (the last built is kept, with what it failed written out).
@@ -1762,6 +2069,47 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
             side = -side;
             next = s + 18.0 + 8.0 * hash2(j as i32, seed as i32, 91) as f32;
         }
+        // M2 group 4: the rises dressed: a sandbag nest on the hill's top over its steep side and on the ridge's crest
+        // toward its sheer end, bushes in patches on their ground (no tree: the hulls climb through them), a wreck and
+        // a rock on the quarry's floor
+        for (k, rz) in lay.rises.iter().enumerate() {
+            match rz.kind {
+                RiseKind::Hill | RiseKind::Ridge => {
+                    let nest = if rz.kind == RiseKind::Hill { rz.at + rz.dir * 4.0 } else { rz.at - rz.dir * 10.0 };
+                    let (nx, nz) = (nest.x as i32, nest.y as i32);
+                    let g = p.ground(nx, nz);
+                    let ax = rz.dir.x.abs() < rz.dir.y.abs();
+                    sandbags(&mut p, nx - 2, nz, 4, ax, g);
+                    let reach = if rz.kind == RiseKind::Hill { c.hill_r_m[0] } else { rz.len / 2.0 + c.ridge_half_m };
+                    let (cx, cz) = (rz.at.x as i32, rz.at.y as i32);
+                    for z in (cz - reach as i32)..=(cz + reach as i32) {
+                        for x in (cx - reach as i32)..=(cx + reach as i32) {
+                            if !p.in_map(x, z) || wood[x as usize + n * z as usize] != 0 {
+                                continue;
+                            }
+                            let q = Vec2::new(x as f32 + 0.5, z as f32 + 0.5);
+                            let Some(h) = rise_height(c, rz, q, u64::from(seed)) else { continue };
+                            let patch = fbm(f64::from(x) / 7.0, f64::from(z) / 7.0, (seed as i32) ^ (0x4170 + k as i32), 2);
+                            let gentle = rz.kind == RiseKind::Ridge || (q - rz.at).dot(rz.dir) < 0.0;
+                            if h > 0.5 && gentle && patch > 0.58 && q.distance(rz.at) > 5.0 && q.distance(nest) > 4.0 {
+                                wood[x as usize + n * z as usize] = 3;
+                            }
+                        }
+                    }
+                }
+                RiseKind::Quarry => {
+                    let (cx, cz) = (rz.at.x as i32, rz.at.y as i32);
+                    let g = p.ground(cx, cz);
+                    let off = rz.dir.perp() * 4.5;
+                    let (wx, wz) = ((rz.at.x + off.x) as i32, (rz.at.y + off.y) as i32);
+                    kit::fine_car(&mut p, wx, wz, g, rz.dir.x.abs() > rz.dir.y.abs(), fm::METAL);
+                    p.wrecks.push([wx as f32, wz as f32]);
+                    let (rx, rzz) = ((rz.at.x + rz.dir.x * 4.5) as i32, (rz.at.y + rz.dir.y * 4.5) as i32);
+                    kit::rock_outcrop(&mut p, rx, rzz, 1.6, 1.2);
+                    p.cover.push([cx, cz]);
+                }
+            }
+        }
         // the trees: off the roads by `road_clear_m`, the buildings, the water and the sites' pads
         let mut keep = vec![0u8; n * n];
         let clear = c.road_clear_m;
@@ -1862,6 +2210,11 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
     stage(5);
     let look = layout::RoadLook::resolve(&materials, &roads.lines, c.wear)?;
     let zones = layout::stamp(&mut world, &plan, ids, &look, &fine_ids, &shades, fine_f).map_err(|e| e.to_string())?;
+    // the quarries read as quarries from above: their benches bare rock, their haul ramp a dirt track
+    let soft = [Some(ids.dirt), Some(ids.sand), bground.as_ref().map(|b| b.grass), bground.as_ref().map(|b| b.grass_thin)];
+    for rz in lay.rises.iter().filter(|r| r.kind == RiseKind::Quarry) {
+        paint_quarry(&mut world, c, rz, cfg.world.voxel_m, &soft, ids.rock, look.track).map_err(|e| e.to_string())?;
+    }
     stage(6);
     world.settle();
     world.rebuild();
@@ -1975,6 +2328,106 @@ mod tests {
             let field = lay.lot.iter().position(|l| *l == Lot::Field).map(|i| lay.mid(i % lay.g, i / lay.g));
             let stream = lay.branch.get(lay.branch.len() / 2).copied();
             println!("seme {seed}: stagno {pond:?} campo {field:?} ruscello {stream:?} profondo {}", lay.branch_deep);
+        }
+    }
+
+    /// Step M2, group 4: among seeds 1-20 a tall hill, a ridge and a quarry each stand as tall (deep) as their range
+    /// says over their terraces, and a man and the hull reach the hill's top, the ridge's crest and the quarry's floor.
+    /// The ridge's ramp is the hulls' only way up (without it a man still climbs its steps, the hull does not), the
+    /// quarry's ramp the hulls' only way down to its floor (a man drops in), and the hill's steep side holds a step
+    /// no hull and no man climbs.
+    #[test]
+    fn the_rises_stand_as_tall_as_they_should_and_their_ramps_are_the_way_up() {
+        // Arrange
+        let (c, gc) = (cfg(), game());
+        let base = gc.gis.base_m as f32;
+        let (g0, _) = heights(&c, base);
+        let mut no_ramps = c.clone();
+        no_ramps.ridge_ramp_m = 0.0;
+        no_ramps.quarry_ramp_w_m = 0.0;
+        let mut seen = [0; 3];
+        for seed in 1..=20u32 {
+            let lay = plan(&c, u64::from(seed));
+            if lay.rises.is_empty() {
+                continue;
+            }
+            // Act
+            let (hf, _, _) = ground(&c, &lay, &gc.build, base, u64::from(seed));
+            let (map, land) = build(&gc, &c, seed, &mut |_| {}).expect("the stage builds");
+            let tops: Vec<[f32; 2]> = lay.rises.iter().map(|r| [r.at.x, r.at.y]).collect();
+            let got = super::super::quality::tops(&map, &land, &gc.pathing, &gate_hull(&gc), &tops, TOP_REACH_M);
+            let (map2, land2) = build(&gc, &no_ramps, seed, &mut |_| {}).expect("the stage builds without ramps");
+            let bare = super::super::quality::tops(&map2, &land2, &gc.pathing, &gate_hull(&gc), &tops, TOP_REACH_M);
+            // Assert
+            for (k, rz) in lay.rises.iter().enumerate() {
+                let i = lay.tile((rz.at.x as usize / lay.t).min(lay.g - 1), (rz.at.y as usize / lay.t).min(lay.g - 1));
+                let terrace = g0 + lay.level[i] as f32 * c.level_m;
+                let at = hf[rz.at.x as usize + lay.side * rz.at.y as usize];
+                let (range, rise) = match rz.kind {
+                    RiseKind::Hill => (c.hill_h_m, at - terrace),
+                    RiseKind::Ridge => (c.ridge_h_m, at - terrace),
+                    RiseKind::Quarry => (c.quarry_depth_m, terrace - at),
+                };
+                assert!(rise >= range[0] - 0.3 && rise <= range[1] + 0.3, "seme {seed}: {:?} alto {rise:.2} m, fuori da {range:?}", rz.kind);
+                assert_eq!(got[k], [true, true], "seme {seed}: {:?} a {:?} non raggiunto [a piedi, carro]", rz.kind, rz.at);
+                match rz.kind {
+                    RiseKind::Hill => {
+                        seen[0] += 1;
+                        // straight down its steep side: a step up no hull and no man climbs
+                        let nav = crate::systems::pathing::NavGrid::from_map(&map, &gc.pathing);
+                        let top = |t: f32| nav.top_at((rz.at + rz.dir * t).floor().as_ivec2());
+                        let steepest = (0..(c.hill_r_m[1] as i32 + 4)).map(|t| top(t as f32) - top(t as f32 + 1.0)).fold(0.0f32, f32::max);
+                        assert!(steepest > gc.tank.step_max_m && steepest > gc.pathing.max_step_m, "seme {seed}: il fianco ripido sale al massimo {steepest:.2} m a cella");
+                    }
+                    RiseKind::Ridge => {
+                        seen[1] += 1;
+                        assert_eq!(bare[k], [true, false], "seme {seed}: crinale senza rampa [a piedi dalle scale, carro mai]");
+                    }
+                    RiseKind::Quarry => {
+                        seen[2] += 1;
+                        assert_eq!(bare[k], [true, false], "seme {seed}: cava senza rampa [a piedi ci si cala, carro mai]");
+                    }
+                }
+            }
+        }
+        assert!(seen.iter().all(|&k| k > 0), "colline, crinali, cave: {seen:?}");
+    }
+
+    #[test]
+    #[ignore]
+    fn quarry_section_probe() {
+        let (c, gc) = (cfg(), game());
+        let mut nr = c.clone();
+        nr.quarry_ramp_w_m = 0.0;
+        let base = gc.gis.base_m as f32;
+        let sd: u32 = std::env::var("PROBE_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
+        let lay = plan(&nr, u64::from(sd));
+        let rz = *lay.rises.iter().find(|r| r.kind == RiseKind::Quarry).expect("a quarry");
+        let (hf, _, _) = ground(&nr, &lay, &gc.build, base, u64::from(sd));
+        println!("dir {:?} at {:?} h {}", rz.dir, rz.at, rz.h);
+        let (map, _land) = build(&gc, &nr, sd, &mut |_| {}).expect("builds");
+        let nav = crate::systems::pathing::NavGrid::from_map(&map, &gc.pathing);
+        println!("nav cell {} n {:?}", nav.cell_m, nav.n);
+        for dz in (-18..=18).step_by(2) {
+            let row: Vec<String> = (-18..=18).step_by(2).map(|dx| format!("{:5.1}", nav.top_at(bevy::math::IVec2::new(rz.at.x as i32 + dx, rz.at.y as i32 + dz)))).collect();
+            println!("{}", row.join(""));
+        }
+        for dz in (-18..=18).step_by(2) {
+            let row: Vec<String> = (-18..=18).step_by(2).map(|dx| format!("{:5.1}", hf[(rz.at.x as i32 + dx) as usize + lay.side * (rz.at.y as i32 + dz) as usize])).collect();
+            println!("{}", row.join(""));
+        }
+    }
+
+    /// Prints each stage's rises and what its gates fail (seeds 1-20), for tuning.
+    #[test]
+    #[ignore]
+    fn the_rises_probe() {
+        let (c, gc) = (cfg(), game());
+        for seed in 1..=20u32 {
+            let lay = plan(&c, u64::from(seed));
+            let (map, land) = build(&gc, &c, seed, &mut |_| {}).expect("the stage builds");
+            let kinds: Vec<String> = lay.rises.iter().map(|r| format!("{:?} {:.1} m a {:.0},{:.0}", r.kind, r.h, r.at.x, r.at.y)).collect();
+            println!("seme {seed}: {kinds:?} -> {:?}", gate_failures(&gc, &c, seed, &map, &land));
         }
     }
 

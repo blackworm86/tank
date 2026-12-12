@@ -1983,11 +1983,9 @@ impl Gates {
     }
 }
 
-/// The hard gates of a stage: the hull's way from the start to the exit, and again with each of `cuts` closed (a
-/// segment `[ax, az, bx, bz, r]`, metres: the cells within `r` of it stop the hull); each of `goals` (metres) reached
-/// on foot from the start (the ground within `q.move_m` of it); the longest open stretch of the way on foot (no covered cell within `q.move_m`); the things
-/// on the roads.
-pub fn gates(map: &VoxelMap, land: &MapLand, path: &PathCfg, q: &QualityCfg, hull: &Hull, cuts: &[[f32; 5]], goals: &[[f32; 2]]) -> Gates {
+/// The soldiers' grid the gates measure: the map's, with what the game stamps on it (src/systems/trees.rs,
+/// obstacles.rs, bushes.rs).
+fn gate_grid(map: &VoxelMap, land: &MapLand, path: &PathCfg) -> NavGrid {
     let mut g = NavGrid::from_map(map, path);
     // what the game stamps on the soldiers' grid (src/systems/trees.rs, obstacles.rs): the trunks hard cover, the
     // props drawn as models (wrecks, hay, hedgehogs, sandbags) as a light cover a metre and a half wide
@@ -2001,7 +1999,52 @@ pub fn gates(map: &VoxelMap, land: &MapLand, path: &PathCfg, q: &QualityCfg, hul
     for b in &land.bushes {
         g.stamp(Vec2::new(b[0] as f32 + 0.5, b[1] as f32 + 0.5), Vec2::splat(0.9), 0.0, 0.0, 1);
     }
-    let g = g;
+    g
+}
+
+/// Step M2, group 4: whether a man and the hull each reach every point of `to` (metres) from the start, on the gates'
+/// grid ([`gates`]): a point is reached when its ground within `r_m` is (a hill's top, a ridge's crest, a quarry's
+/// floor), so the slopes round it do not count. `[on foot, the hull]` for each point.
+pub fn tops(map: &VoxelMap, land: &MapLand, path: &PathCfg, hull: &Hull, to: &[[f32; 2]], r_m: f32) -> Vec<[bool; 2]> {
+    let g = gate_grid(map, land, path);
+    let n = g.n[0].min(g.n[1]);
+    let gr = Ground { g: &g, p: path, n };
+    let cell = g.cell_m;
+    let to_cell = |x: f32, z: f32| IVec2::new((x / cell) as i32, (z / cell) as i32);
+    let Some(sc) = land.sites.iter().find(|s| s.kind == SiteKind::Start).and_then(|s| g.nearest_standable(to_cell(s.x as f32 + 0.5, s.z as f32 + 0.5), 8, path)) else {
+        return vec![[false, false]; to.len()];
+    };
+    let foot = gr.flood(sc, |a, b| gr.foot_step(a, b));
+    let (hok, _) = hull_cells(&gr, hull);
+    let mut hs = None;
+    'find: for k in 0..=12i32 {
+        for dz in -k..=k {
+            for dx in -k..=k {
+                let p = sc + IVec2::new(dx, dz);
+                if (dx.abs() == k || dz.abs() == k) && gr.inside(p) && hok[gr.i(p)] {
+                    hs = Some(p);
+                    break 'find;
+                }
+            }
+        }
+    }
+    let hullf = hs.map_or_else(|| vec![u32::MAX; n * n], |h| gr.flood(h, |p, r| hok[gr.i(r)] && (g.top[gr.i(r)] - g.top[gr.i(p)]).abs() <= hull.step_m));
+    let r = (r_m / cell).ceil() as i32;
+    to.iter()
+        .map(|p| {
+            let c = to_cell(p[0], p[1]);
+            let near = |f: &[u32]| (-r..=r).any(|dz| (-r..=r).any(|dx| dx * dx + dz * dz <= r * r && gr.inside(c + IVec2::new(dx, dz)) && f[gr.i(c + IVec2::new(dx, dz))] != u32::MAX));
+            [near(&foot), near(&hullf)]
+        })
+        .collect()
+}
+
+/// The hard gates of a stage: the hull's way from the start to the exit, and again with each of `cuts` closed (a
+/// segment `[ax, az, bx, bz, r]`, metres: the cells within `r` of it stop the hull); each of `goals` (metres) reached
+/// on foot from the start (the ground within `q.move_m` of it); the longest open stretch of the way on foot (no covered cell within `q.move_m`); the things
+/// on the roads.
+pub fn gates(map: &VoxelMap, land: &MapLand, path: &PathCfg, q: &QualityCfg, hull: &Hull, cuts: &[[f32; 5]], goals: &[[f32; 2]]) -> Gates {
+    let g = gate_grid(map, land, path);
     let n = g.n[0].min(g.n[1]);
     let gr = Ground { g: &g, p: path, n };
     let cell = g.cell_m;

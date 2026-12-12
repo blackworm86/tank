@@ -15,6 +15,28 @@ warp_m = 7.0                  # how far the terraces' edges wander from the tile
 warp_scale_m = 26.0           # ... over this length
 stairs_every_m = 26.0         # a flight of steps for the infantry up a terrace this far apart at least
 
+# M2 group 4: the relief's modules (the director: "scarpate e crinali, ma anche colline più alte", in a range)
+hill_p = 0.6                  # a tall hill on two by two tiles ...
+hill_h_m = [8.0, 12.0]        # ... this tall over its tiles
+hill_r_m = [29.0, 15.0]       # ... reaching this far on its gentle side (the tank climbs it) and on its steep one
+hill_step_m = 3.5             # ... the steep side in rock steps this tall (no hull, no man climbs one: the ground's
+                              #     1 m cells are blended, so a step blocks a hull only past twice its 1.5 m)
+ridge_p = 0.5                 # a ridge along three tiles in a line ...
+ridge_h_m = [6.0, 9.0]        # ... this tall
+ridge_half_m = 6.0            # ... its crest this wide each side of its axis
+ridge_bend_m = 6.0            # ... its axis winding this far aside (nature curved), its width swelling and narrowing
+ridge_ramp_m = 30.0           # ... one ramp up its crest at one end, this long: the hulls' only way up
+ridge_end_m = 6.0             # ... its crest stops this short of its tiles' ends
+ridge_fall = 4.0              # ... its sides falling this many metres a metre (sheer to a hull and a man)
+ridge_stairs_m = 24.0         # ... a flight of steps for the infantry up each side this often
+quarry_p = 0.5                # a quarry in one tile ...
+quarry_depth_m = [4.0, 6.0]   # ... this deep
+quarry_half_m = 14.0          # ... its pit this far each side of its middle
+quarry_rim_m = 3.5            # ... its rim falling this far (no hull drives, no man climbs out but by the ramp) ...
+quarry_bench_m = 1.5          # ... then benches this tall ...
+quarry_bench_w_m = 3.5        # ... and this wide
+quarry_ramp_w_m = 5.0         # ... a haul ramp this wide down to its floor
+
 # the river: across the stage tile by tile, at most one bend in a row; laid before everything else
 river_p = 0.85                # the chance a stage has one
 bend_p = 0.4                  # the chance it turns at a tile
