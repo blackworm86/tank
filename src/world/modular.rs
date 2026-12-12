@@ -57,6 +57,60 @@ pub struct LotWeights {
     pub meadow: f64,
 }
 
+/// A stage's look (M2 group 7, the director's references: green, desert, flooded): the game's biome it borrows its sky,
+/// light and trees from, its ground's and water's colours, how often it falls, and what it changes in the stage's
+/// waters and lots (each `None` keeps the stage's own value).
+#[derive(Clone, Debug, Deserialize)]
+pub struct Look {
+    /// Its id, for `--biome` (verde, deserto, allagato).
+    pub id: String,
+    /// Its name, for the log.
+    pub name: String,
+    /// The biome of data/base/lands.toml it borrows the sky, the light and the trees from.
+    pub biome: String,
+    /// Its weight among the looks a seed picks from.
+    pub weight: f64,
+    /// The water's colour, sRGB.
+    pub water_col: u32,
+    /// The grass's colour ...
+    pub grass_col: u32,
+    /// ... where it is thin ...
+    pub grass_thin_col: u32,
+    /// ... and the ground's between its patches.
+    pub soil_col: u32,
+    /// The bed under the water, if not the biome's mud (the flooded look's pools read as water over a dark bed).
+    #[serde(default)]
+    pub mud_col: Option<u32>,
+    /// The chance of a river, if not the stage's.
+    #[serde(default)]
+    pub river_p: Option<f64>,
+    /// The river's width, if not the stage's.
+    #[serde(default)]
+    pub river_w_m: Option<[f32; 2]>,
+    /// The chance of a branch, if not the stage's.
+    #[serde(default)]
+    pub branch_p: Option<f64>,
+    /// The chance of a pond, if not the stage's.
+    #[serde(default)]
+    pub pond_p: Option<f64>,
+    /// The chance of a canal, if not the stage's.
+    #[serde(default)]
+    pub canal_p: Option<f64>,
+    /// The share of the meadows flooded into a marsh: shallow water in pools, reeds.
+    #[serde(default)]
+    pub marsh_p: f64,
+    /// The lots' weights, if not the stage's.
+    #[serde(default)]
+    pub lots: Option<LotWeights>,
+    /// Woods on the bluffs' tops (bare in the desert).
+    #[serde(default = "yes")]
+    pub bluff_wood: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
 /// config/modules.toml: the values of the maps of modules.
 #[derive(Clone, Debug, Deserialize)]
 pub struct ModCfg {
@@ -81,10 +135,6 @@ pub struct ModCfg {
     pub ford_depth_m: f32,
     pub ford_half_m: f32,
     pub wear: f64,
-    pub water_col: u32,
-    pub grass_col: u32,
-    pub grass_thin_col: u32,
-    pub soil_col: u32,
     pub wood_density: f64,
     pub hedge_density: f64,
     /// Bushes a cell in a hedgerow, a clump's rim, the reeds and a wood's edge.
@@ -191,6 +241,43 @@ pub struct ModCfg {
     /// See `long_p`.
     pub bluff_levels: i32,
     pub lots: LotWeights,
+    /// M2 group 7: the stages' looks; a seed picks one by weight unless `force_look` names one (`--biome`).
+    pub looks: Vec<Look>,
+    /// See `looks`.
+    #[serde(default)]
+    pub force_look: Option<String>,
+}
+
+/// The look a stage of `seed` takes: the one `force_look` names, or one by weight on a roll of its own (so a stage's
+/// plan under its look is the same whatever the others' weights).
+pub fn look_of(c: &ModCfg, seed: u64) -> usize {
+    if let Some(i) = c.force_look.as_ref().and_then(|id| c.looks.iter().position(|l| &l.id == id)) {
+        return i;
+    }
+    let total: f64 = c.looks.iter().map(|l| l.weight).sum();
+    let mut v = LandRng::new((seed as u32) ^ 0x100c_5eed).next_f64() * total;
+    for (i, l) in c.looks.iter().enumerate() {
+        if v < l.weight {
+            return i;
+        }
+        v -= l.weight;
+    }
+    0
+}
+
+/// The stage's values under look `i`: its waters and lots as the look changes them.
+pub fn with_look(c: &ModCfg, i: usize) -> ModCfg {
+    let mut o = c.clone();
+    let Some(l) = c.looks.get(i) else { return o };
+    o.river_p = l.river_p.unwrap_or(c.river_p);
+    o.river_w_m = l.river_w_m.unwrap_or(c.river_w_m);
+    o.branch_p = l.branch_p.unwrap_or(c.branch_p);
+    o.pond_p = l.pond_p.unwrap_or(c.pond_p);
+    o.canal_p = l.canal_p.unwrap_or(c.canal_p);
+    if let Some(w) = &l.lots {
+        o.lots = w.clone();
+    }
+    o
 }
 
 /// What a tile holds.
@@ -223,6 +310,8 @@ pub enum Lot {
     Quarry,
     /// A village's quarter round its square (M2 group 5): four tiles, the square at their shared corner.
     Borgo,
+    /// A meadow flooded into a marsh (M2 group 7, the flooded look): shallow pools a hull wades, reeds.
+    Marsh,
     /// A bluff walling an elongated stage's valley (M2 group 6): high ground no hull and no man climbs, wooded in patches.
     Bluff,
     /// A ruined petrol station by the crossroads (M2 group 5): its canopy, its shop, wrecks and fuel drums.
@@ -283,6 +372,8 @@ pub struct Layout {
     pub g: usize,
     pub t: usize,
     pub side: usize,
+    /// The look the stage takes (an index into `ModCfg::looks`).
+    pub look: usize,
     /// The valley's columns, `c0..c1` (the whole grid on a square stage; bluffs outside them on an elongated one).
     pub c0: usize,
     /// See `c0`.
@@ -381,6 +472,9 @@ fn chaikin(pts: &[Vec2], k: u32) -> Vec<Vec2> {
 
 /// The stage of `seed`: its river, its roads, its terraces and its lots on the tiles.
 pub fn plan(c: &ModCfg, seed: u64) -> Layout {
+    let look = look_of(c, seed);
+    let looked = with_look(c, look);
+    let c = &looked;
     // the stage's shape (its own roll, so a square stage's plan is the same as before): square, or elongated as a
     // valley down the middle of a square of its length
     let (g, c0, c1) = {
@@ -909,9 +1003,10 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
             let block_tile = checkpoint.map(|(q, _, _)| (q.x as usize / t).min(g - 1) + g * (q.y as usize / t).min(g - 1));
             // a road may cross its quarters (a village stands on its road): its houses keep off the carriageway
             let ok = |i: usize| free(&lot, i) && off_bluff(i) && !askew[i] && !flat[i] && i / g >= 1 && i / g + 1 < g && pois.iter().chain(block_tile.iter()).all(|&j| apart(i, j)) && rises.iter().all(|rz: &Rise| Vec2::new(xc(i % g), zc(i / g)).distance(rz.at) > 1.5 * t as f32);
+            // one road through the village at most (two crossing in it left it five houses, seed 3 flooded)
             let cands: Vec<[usize; 4]> = (0..g - 1)
                 .flat_map(|z| (0..g - 1).map(move |x| [x + g * z, x + 1 + g * z, x + g * (z + 1), x + 1 + g * (z + 1)]))
-                .filter(|b| b.iter().all(|&i| ok(i) && level[i] == level[b[0]]) && b.iter().any(|&i| road_tile[i] || beside_road(i)))
+                .filter(|b| b.iter().all(|&i| ok(i) && level[i] == level[b[0]]) && b.iter().any(|&i| road_tile[i] || beside_road(i)) && b.iter().filter(|&&i| road_tile[i]).count() <= 2)
                 .collect();
             if let Some(b) = cands.get((r3() * cands.len() as f64) as usize) {
                 for &i in b {
@@ -966,11 +1061,14 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
             }
             v -= k;
         }
+        if pick == Lot::Meadow && !road_tile[i] && c.looks.get(look).is_some_and(|l| l.marsh_p > 0.0) && r() < c.looks[look].marsh_p {
+            pick = Lot::Marsh;
+        }
         lot[i] = pick;
     }
     let start = Vec2::new(xc(start_col) + 12.0, 16.0);
     let exit = Vec2::new(xc(exit_col) + 12.0, side as f32 - 16.0);
-    Layout { g, t, side, c0, c1, level, lot, road_tile, river, half, bend, ways, start, exit, camp, ford_at, depot, wreck, checkpoint, stone, fallen_at, foot_at, branch, branch_half, branch_deep, stones_at, canal, pond, rises, borgo, fuel }
+    Layout { g, t, side, look, c0, c1, level, lot, road_tile, river, half, bend, ways, start, exit, camp, ford_at, depot, wreck, checkpoint, stone, fallen_at, foot_at, branch, branch_half, branch_deep, stones_at, canal, pond, rises, borgo, fuel }
 }
 
 /// How high the ground of rise `rz` stands over its tiles' terraces at `p` (a quarry: negative, its depth), metres,
@@ -1158,6 +1256,16 @@ fn near_line(n: usize, pts: &[Vec2], reach: f32) -> (Vec<f32>, Vec<u32>) {
     (d, k)
 }
 
+/// A marsh's pools where its noise passes this (M2 group 7): about half its lot under water.
+const MARSH_POOL: f64 = 0.5;
+
+/// A marsh's noise at (x, z) metres on its tile at (tx, tz), `t` metres a side: lowered toward the tile's rim, so the
+/// pools round off inside it (nature curved) and the next lot's ground stays dry.
+fn marsh_v(x: i32, z: i32, tx: i32, tz: i32, t: i32, seed: u64) -> f64 {
+    let rim = f64::from((x - tx).min(tx + t - 1 - x).min(z - tz).min(tz + t - 1 - z));
+    fbm(f64::from(x) / 8.0, f64::from(z) / 8.0, (seed as i32) ^ 0x91, 2) - ((8.0 - rim) / 8.0).clamp(0.0, 1.0) * 0.35
+}
+
 /// The ground and the water of a stage on its 1 m cells (`hf`, `wt`), and each way's profile.
 pub fn ground(c: &ModCfg, lay: &Layout, b: &super::plot::BuildCfg, base_m: f32, seed: u64) -> (Vec<f32>, Vec<f32>, Vec<Vec<f32>>) {
     let n = lay.side;
@@ -1331,6 +1439,28 @@ pub fn ground(c: &ModCfg, lay: &Layout, b: &super::plot::BuildCfg, base_m: f32, 
                 } else if e < 1.0 {
                     wt[i] = wp;
                     hf[i] = q(wp - c.marsh_depth_m);
+                }
+            }
+        }
+    }
+    // M2 group 7: a marsh's pools, shallow (a hull wades them, a man walks), their water a hand under the ground,
+    // their edges wandering, none within a few metres of the tile's rim (the next lot's ground stays dry)
+    for (i, l) in lay.lot.iter().enumerate() {
+        if *l != Lot::Marsh {
+            continue;
+        }
+        let (tx, tz) = ((i % lay.g) * lay.t, (i / lay.g) * lay.t);
+        let wp = g0 + lay.level[i] as f32 * c.level_m - 0.15;
+        for z in tz..tz + lay.t {
+            for x in tx..tx + lay.t {
+                if x < n && z < n && marsh_v(x as i32, z as i32, tx as i32, tz as i32, lay.t as i32, seed) > MARSH_POOL {
+                    let k = x + n * z;
+                    // only on the lot's own flat ground: never over another water (a canal along the tile's edge kept
+                    // its bed, seed 10), never into a bank already lower (a river's, 2.85 m deep, seed 2)
+                    if wt[k] < 0.0 && (hf[k] - (wp + 0.15)).abs() < 0.5 {
+                        wt[k] = wp;
+                        hf[k] = q(wp - c.marsh_depth_m);
+                    }
                 }
             }
         }
@@ -1993,6 +2123,18 @@ fn fill_lots(p: &mut Plot, lay: &Layout, c: &ModCfg, seed: u64, wood: &mut [u8],
                         }
                     }
                 }
+                Lot::Marsh => {
+                    // reeds along the pools' edges (bushes: they hide a man, a hull crushes them), gaps to the water
+                    for z in tz..tz + t {
+                        for x in tx..tx + t {
+                            let v = marsh_v(x, z, tx, tz, t, seed);
+                            if v > MARSH_POOL - 0.06 && v <= MARSH_POOL && hash2(x, z, 79) < 0.55 && p.in_map(x, z) && wood[x as usize + n * z as usize] == 0 {
+                                wood[x as usize + n * z as usize] = 4;
+                            }
+                        }
+                    }
+                }
+                Lot::Bluff if !c.looks.get(lay.look).is_none_or(|l| l.bluff_wood) => {}
                 Lot::Bluff => {
                     // the bluffs' tops wooded in patches, their rims left bare so the wall reads from the valley
                     let s = (seed as i32) ^ 0x3e;
@@ -2487,18 +2629,22 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
     let fine_ids = fine::FineIds::resolve(&materials)?;
     let shades = layout::shades(&mut materials, &plan, &fine_ids)?;
     stage(4);
-    let green = cfg.map.biome.iter().find(|b| b.id == "forest").cloned();
+    let look = c.looks.get(lay.look).ok_or_else(|| format!("nessun aspetto {}", lay.look))?;
+    let green = cfg.map.biome.iter().find(|b| b.id == look.biome).cloned();
     let bground = match &green {
         Some(b) => {
             let bg = super::biome::tint(&mut materials, ids, b)?;
-            materials.set_color(bg.grass, c.grass_col);
-            materials.set_color(bg.grass_thin, c.grass_thin_col);
-            materials.set_color(ids.dirt, c.soil_col);
+            materials.set_color(bg.grass, look.grass_col);
+            materials.set_color(bg.grass_thin, look.grass_thin_col);
+            materials.set_color(ids.dirt, look.soil_col);
+            if let Some(m) = look.mud_col {
+                materials.set_color(bg.mud, m);
+            }
             Some(bg)
         }
         None => None,
     };
-    materials.set_color(ids.water, c.water_col);
+    materials.set_color(ids.water, look.water_col);
     land.spec.biome = green;
     let mut cols = cfg.columns.clone();
     cols.rock_above_m = f32::INFINITY;
@@ -2804,6 +2950,53 @@ mod tests {
             }
         }
         assert!(long >= 4, "solo {long} tappe allungate su 20");
+    }
+
+    /// M2 group 7: the looks (green, desert, flooded) each fall among seeds 1-30 and `--biome` forces one; a flooded
+    /// stage's marshes hold pools a hand to a few hands deep (a hull wades them); a desert stage takes the desert's
+    /// biome.
+    #[test]
+    fn the_looks_fall_by_seed_marshes_stay_shallow_and_the_desert_is_a_desert() {
+        // Arrange
+        let (c, gc) = (cfg(), game());
+        let base = gc.gis.base_m as f32;
+        let ids: Vec<&str> = c.looks.iter().map(|l| l.id.as_str()).collect();
+        let mut seen = vec![0; c.looks.len()];
+        let mut marshes = 0;
+        // Act
+        for seed in 1..=30u64 {
+            let lay = plan(&c, seed);
+            seen[lay.look] += 1;
+            if !lay.lot.contains(&Lot::Marsh) {
+                continue;
+            }
+            let (hf, wt, _) = ground(&c, &lay, &gc.build, base, seed);
+            let (g0, _) = heights(&c, base);
+            for (i, _) in lay.lot.iter().enumerate().filter(|(_, l)| **l == Lot::Marsh) {
+                let (tx, tz) = ((i % lay.g) * lay.t, (i / lay.g) * lay.t);
+                // the marsh's own pools: their water at its level (a river's or a pond's beside it is theirs)
+                let wp = g0 + lay.level[i] as f32 * c.level_m - 0.15;
+                for z in tz..tz + lay.t {
+                    for x in tx..tx + lay.t {
+                        let k = x + lay.side * z;
+                        if (wt[k] - wp).abs() < 0.01 && wt[k] - hf[k] > 0.0 {
+                            marshes += 1;
+                            // Assert
+                            assert!(wt[k] - hf[k] <= c.marsh_depth_m + 0.15, "seme {seed}: palude profonda {:.2} m a {x},{z}", wt[k] - hf[k]);
+                        }
+                    }
+                }
+            }
+        }
+        // Assert
+        assert!(seen.iter().all(|&n| n > 0), "aspetti {ids:?} visti {seen:?}");
+        assert!(marshes > 0, "nessuna pozza di palude nei semi 1-30");
+        let mut forced = c.clone();
+        forced.force_look = Some("deserto".into());
+        let d = ids.iter().position(|&i| i == "deserto").expect("a desert look");
+        assert!((1..=10).all(|s| plan(&forced, s).look == d), "--biome deserto non forzato");
+        let (_, land) = build(&gc, &forced, 2, &mut |_| {}).expect("the desert stage builds");
+        assert_eq!(land.land.spec.biome.as_ref().map(|b| b.id.as_str()), Some("desert"));
     }
 
     /// Step M2, group 5: where the plan lays a village, at least six houses stand round its square, their doors within

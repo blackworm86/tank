@@ -65,10 +65,6 @@ ford_depth_m = 0.45           # the water over a ford's stones
 ford_half_m = 3.0             # half a ford's width
 
 wear = 0.85                   # how worn the asphalt is, 0-1 (post-apocalyptic: patched, faded, broken)
-water_col = 0x2c7db8          # the water's colour (the diorama's saturated blue)
-grass_col = 0x6e9e3c          # the grass (the diorama's fresh green) ...
-grass_thin_col = 0x86a84a     # ... where it is thin
-soil_col = 0x7f8a45           # ... and the ground between its patches
 
 wood_density = 0.13           # trees a cell in a wood
 hedge_density = 0.85          # ... along a hedge
@@ -108,3 +104,52 @@ farm = 0.08
 wood = 0.3
 field = 0.28
 meadow = 0.28
+
+# M2 group 7: the stages' looks (the director's references: green, desert, flooded). A seed picks one by weight;
+# `--moduli --biome <id>` forces one. `biome` is the entry of data/base/lands.toml the sky, the light and the trees come
+# from; what a look leaves out keeps the stage's values above.
+[[looks]]
+id = "verde"
+name = "campagna verde"
+biome = "forest"
+weight = 0.5
+water_col = 0x2c7db8          # the diorama's saturated blue
+grass_col = 0x6e9e3c          # the diorama's fresh green ...
+grass_thin_col = 0x86a84a     # ... where it is thin
+soil_col = 0x7f8a45           # ... and the ground between its patches
+
+[[looks]]
+id = "deserto"
+name = "deserto"
+biome = "desert"
+weight = 0.25
+water_col = 0x3f8f8c          # a green-blue river in the sand
+grass_col = 0xb99a5c          # dry scrub ...
+grass_thin_col = 0xcdb07a
+soil_col = 0xd2b47e           # ... over sand
+river_p = 0.5                 # water is rare: half the stages have a river, narrower ...
+river_w_m = [6.0, 11.0]
+branch_p = 0.15               # ... seldom a branch or a pond ...
+pond_p = 0.1
+canal_p = 0.8                 # ... but the fields are irrigated
+bluff_wood = false            # bare bluffs
+lots = { ruins = 0.16, farm = 0.1, wood = 0.04, field = 0.2, meadow = 0.5 }
+
+[[looks]]
+id = "allagato"
+name = "pianura allagata"
+biome = "forest"
+weight = 0.25
+water_col = 0x356f86          # grey-blue flood water
+grass_col = 0x5d8a38          # wet green ...
+grass_thin_col = 0x6f9443
+soil_col = 0x66733c           # ... over dark soil
+mud_col = 0x34483c            # a dark green bed under the flood: the shallow pools read as water, not mud
+river_p = 1.0                 # always a river, broad ...
+river_w_m = [13.0, 20.0]
+branch_p = 0.9                # ... nearly always a branch, a pond, a canal ...
+pond_p = 1.0
+canal_p = 0.7
+marsh_p = 0.6                 # ... and most meadows flooded into marshes
+lots = { ruins = 0.06, farm = 0.06, wood = 0.2, field = 0.2, meadow = 0.48 }
+
