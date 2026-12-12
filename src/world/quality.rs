@@ -1003,10 +1003,13 @@ pub fn road_things(map: &VoxelMap, land: &MapLand) -> Vec<[i32; 2]> {
     };
     let per = (1.0 / map.voxel_m).round() as i32;
     let water = map.ids.water;
+    // M2: a footbridge and a fallen bridge carry their path and track as a bridge carries its road
+    let spans: Vec<([i32; 3], [i32; 3])> = map.zones.iter().filter(|z| z.name == "passerella" || z.name == "ponte crollato").map(|z| (z.lo, z.hi)).collect();
+    let on_span = |x: i32, z: i32| spans.iter().any(|(lo, hi)| x * per + per > lo[0] && x * per < hi[0] && z * per + per > lo[2] && z * per < hi[2]);
     let hit: Vec<bool> = (0..n * n)
         .map(|i| {
             let (x, z) = ((i % n) as i32, (i / n) as i32);
-            if mask[i] == 0 || on_bridge([x as f32 + 0.5, z as f32 + 0.5]) {
+            if mask[i] == 0 || on_bridge([x as f32 + 0.5, z as f32 + 0.5]) || on_span(x, z) {
                 return false;
             }
             if aside(x, z) {
@@ -1939,6 +1942,9 @@ pub struct Gates {
     /// For each cut given, whether the hull still reaches the exit with that stretch closed (a bridge fallen, a ford
     /// held): two crossings that stand for each other.
     pub hull_without: Vec<bool>,
+    /// Whether the hull still reaches the exit with every cut closed at once (M2: a footbridge or a fallen bridge
+    /// carries no hull, so with the road's bridges and the ford closed it stays on its bank).
+    pub hull_without_all: bool,
     /// For each goal given, whether a man reaches it on foot from the start.
     pub foot_goals: Vec<bool>,
     /// The longest stretch of the way on foot from the start to the exit with no cover within `move_m`, metres.
@@ -2033,6 +2039,21 @@ pub fn gates(map: &VoxelMap, land: &MapLand, path: &PathCfg, q: &QualityCfg, hul
             reach(&ok)
         })
         .collect();
+    let hull_without_all = {
+        let ok: Vec<bool> = (0..n * n)
+            .map(|i| {
+                let p = (gr.c(i).as_vec2() + Vec2::splat(0.5)) * cell;
+                hok[i]
+                    && cuts.iter().all(|s| {
+                        let (a, b) = (Vec2::new(s[0], s[1]), Vec2::new(s[2], s[3]));
+                        let ab = b - a;
+                        let t = ((p - a).dot(ab) / ab.length_squared().max(1e-6)).clamp(0.0, 1.0);
+                        p.distance(a + ab * t) > s[4]
+                    })
+            })
+            .collect();
+        reach(&ok)
+    };
     // on foot: the goals, and the open stretches of the way to the exit
     let foot = sc.map_or_else(|| vec![u32::MAX; n * n], |s| gr.flood(s, |a, b| gr.foot_step(a, b)));
     // a goal is reached when a man reaches the ground within `move_m` of it (its middle may be a roof or a yard)
@@ -2077,5 +2098,5 @@ pub fn gates(map: &VoxelMap, land: &MapLand, path: &PathCfg, q: &QualityCfg, hul
         })
     };
     let on_road = road_things(map, land).iter().filter(|c| !by_step(c)).count();
-    Gates { hull_reach, hull_without, foot_goals, open_run_m, open_run_at, on_road }
+    Gates { hull_reach, hull_without, hull_without_all, foot_goals, open_run_m, open_run_at, on_road }
 }

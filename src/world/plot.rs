@@ -229,6 +229,16 @@ pub struct BuildCfg {
     pub bridge_tough_steel: f64,
     /// P6: a span with less than this share of its voxels left is down, and its rubble lies in the river.
     pub bridge_down: f64,
+    /// M2: an old stone bridge's arch, pier to pier, metres.
+    pub bridge_mod_stone: f64,
+    /// M2: its carriageway, one lane between parapets, metres.
+    pub bridge_w_stone: f64,
+    /// M2: its deck over the water, metres.
+    pub bridge_clear_stone: f64,
+    /// M2: its masonry stands hits this many times its own integrity.
+    pub bridge_tough_stone: f64,
+    /// M2: a footbridge's walk between its rails, metres: men cross it, no hull does.
+    pub bridge_w_foot: f64,
     /// P6: a fallen span's rubble lies this far under the water, metres: a ford of wreckage.
     pub bridge_rubble: f64,
     /// Map redesign, phase 2 (src/world/lots.rs): 1 cuts the land outside the city into lots ...

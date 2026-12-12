@@ -246,6 +246,12 @@ bridge_tough_wood = 0.6  # P8: a bridge's materials stand hits this many times t
 bridge_tough_conc = 1.5  # ... concrete holds more ...
 bridge_tough_steel = 2.5  # ... steel most (to be set by playtest)
 bridge_down = 0.4  # P6: a span with less than this share of its voxels left is down, and its rubble lies in the river
+# M2 group 2 (stages of modules, src/world/modular.rs): the old stone bridge, the footbridge, the fallen bridge
+bridge_mod_stone = 6  # an old stone bridge's arch, pier to pier (m): round arches of masonry
+bridge_w_stone = 4  # its carriageway, one lane between parapets: a narrow place for one hull at a time (m)
+bridge_clear_stone = 2.5  # its deck over the water (m)
+bridge_tough_stone = 2  # its masonry stands hits this many times its own integrity
+bridge_w_foot = 1.2  # a footbridge's walk between its rails (m): men cross it, no hull does
 # map redesign, phase 2 (src/world/lots.rs): XCOM 2's lots, the land outside the city cut into blocks with strips between
 lots_on = 1  # 1: farms, villages, settlements, huts and yards each take one lot, two or four; 0: anywhere, as the JS
 lot_m = 24  # a lot's side with its strip (m): blocks of 24, 24 x 48 and 48 x 48 m (XCOM 2's 16, 16 x 32 and 32 x 32 tiles)

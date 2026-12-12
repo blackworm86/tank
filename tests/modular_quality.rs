@@ -34,7 +34,16 @@ fn the_report_over_the_seeds_counts_the_stages_the_gates_turn_down() {
         let fail = g.failures(mc.open_max_m);
         let lay = modular::plan(&mc, u64::from(seed));
         let at = |v: Option<bevy::math::Vec2>| v.map_or("-".to_owned(), |v| format!("{:.0},{:.0}", v.x, v.y));
-        let pois = format!("D{} R{} B{} C{}", at(lay.depot), at(lay.wreck), at(lay.checkpoint.map(|c| c.0)), at(lay.camp));
+        let pois = format!(
+            "D{} R{} B{} C{} | {}{}{}",
+            at(lay.depot),
+            at(lay.wreck),
+            at(lay.checkpoint.map(|c| c.0)),
+            at(lay.camp),
+            if lay.stone { "pietra " } else if lay.ford_at.is_some() { "guado " } else { "" },
+            if lay.fallen_at.is_some() { "crollato " } else { "" },
+            if lay.foot_at.is_some() { "passerella" } else { "" }
+        );
         failed += usize::from(!fail.is_empty());
         println!(
             "{seed} {pois} | {} | {:?} | {}/{} | {:.0} {:?} | {} | {ms} {}",
@@ -58,3 +67,4 @@ fn the_report_over_the_seeds_counts_the_stages_the_gates_turn_down() {
     println!("scartate {failed} su {count}");
     assert!(failed as u32 <= count);
 }
+

@@ -175,6 +175,12 @@ pub struct Roads {
     pub lines: Vec<Line>,
     /// The crossings of water the search took.
     pub spans: Vec<Span>,
+    /// M2 (stages of modules): the lines whose crossing is an old stone bridge ...
+    pub stone_lines: Vec<usize>,
+    /// ... a footbridge (men only) ...
+    pub foot_lines: Vec<usize>,
+    /// ... a bridge fallen long ago, its middle gone (no way over).
+    pub fallen_lines: Vec<usize>,
     /// The fords (T5): the runs over the water no bridge carries.
     pub fords: Vec<Ford>,
     /// The beds the fords changed: each cell under water the carriageway laid, and its height before (a bridge's deck
