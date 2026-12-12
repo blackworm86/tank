@@ -113,6 +113,9 @@ pub struct RenderCfg {
     pub fog_color: u32,
     /// Sky (clear) colour, sRGB 0xRRGGBB.
     pub sky_color: u32,
+    /// The diorama's base under the map (M2): its bands from the top down, each `[thickness in metres, sRGB colour]`,
+    /// so the map stands as a block of earth cut square (the director's reference); empty: none.
+    pub plinth_bands: Vec<[f32; 2]>,
     /// The water's surface keeps at least this share of its own colour.
     pub water_clear: f32,
     /// How fast depth hides the bottom under the water, per metre.
@@ -518,6 +521,7 @@ pub fn spawn_world_view(
     mut images: ResMut<Assets<Image>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<VoxelMaterial>>,
+    mut plain: ResMut<Assets<StandardMaterial>>,
     uploads: Res<UploadQueue>,
 ) {
     let r = &cfg.render;
@@ -579,6 +583,19 @@ pub fn spawn_world_view(
         NotShadowCaster,
         NotShadowReceiver,
     ));
+    // the diorama's base: bands of earth under the map, the map's own section running on down into them
+    let mut y = 0.0f32;
+    for [h, rgb] in &r.plinth_bands {
+        let rgb = *rgb as u32;
+        let c = Color::srgb_u8((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8);
+        commands.spawn((
+            Mesh3d(meshes.add(Cuboid::new(size.x, *h, size.z))),
+            MeshMaterial3d(plain.add(StandardMaterial { base_color: c, perceptual_roughness: 1.0, reflectance: 0.0, ..default() })),
+            Transform::from_xyz(size.x * 0.5, y - h * 0.5, size.z * 0.5),
+            NotShadowCaster,
+        ));
+        y -= h;
+    }
     commands.insert_resource(ClearColor(Color::LinearRgba(LinearRgba::from_vec3(linear_rgb(r.sky_color)))));
     let mut rig = RtsCamera::start(&cfg.camera, map.side_m());
     rig.focus_y = map.height_at(rig.focus.x, rig.focus.y);

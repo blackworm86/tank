@@ -106,6 +106,7 @@ top_m = 1.0                  # wgColumns: y === h - 1, the top 1 m voxel
 dirt_depth_m = 3.0           # wgColumns: y >= h - 3
 rock_slope_m = 2.0           # wgColumns: slope >= 2
 rock_above_m = 17.0          # wgColumns: h >= 17
+face_soil_m = 1.25           # M2 diorama: a cliff's rim keeps its grass and 1.25 m of soil before its rock strata
 beach_m = 1.0                # wgColumns: h <= WT + 1
 strata_band_m = 5            # wgColumns: y % 5 < 2
 strata_red_m = 2
@@ -132,6 +133,7 @@ fog_far_k = 3.4              # ... far = distance x 3.4 + 60 m
 fog_far_add_m = 60.0
 fog_color = 0xd9c9a8         # js/view.js:27-28: the background and the fog (a biome map sets its sky)
 sky_color = 0xd9c9a8
+plinth_bands = [[1.5, 0x5b4636], [2.0, 0x7a5c45], [1.0, 0x5e4a3c], [0.5, 0x2e2622]] # M2 diorama: earth under the map, top down, then its dark board
 smaa = true                  # the JS's 4x MSAA (js/post.js:47); the voxel pass writes one depth a pixel, so SMAA
 mesh_shadows = true          # V2: the tank and the men cast their shadow on the ground (js/view.js:33 castShadow)
 shadow_map_px = 2048         # js/quality.js 'alta': a 2048 map (js/view.js:34)

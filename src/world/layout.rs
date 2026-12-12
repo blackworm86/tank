@@ -299,6 +299,48 @@ impl<'a> RoadLook<'a> {
             _ => self.track,
         }
     }
+
+    /// The diorama's ruined asphalt (M2), voxel by voxel over a cell's surface `s` (a main or a secondary road's): the
+    /// repairs in rectangles of the other asphalt, cracks in a dark net, potholes down to the earth with a dark rim,
+    /// and the edges crumbling into the verge (`edge_m`, how far the voxel lies from the road's edge), all the more the
+    /// more worn the road. `dark` is the cracks' and the rims' material.
+    fn ruin(&self, s: u8, xm: f64, zm: f64, edge_m: f64, dark: u8) -> u8 {
+        use super::noise::{fbm, hash2};
+        if s != self.main && s != self.road {
+            return s;
+        }
+        let w = self.wear;
+        let bx = (xm / 1.0).floor() as i32;
+        // the verge eating the edge: earth in a ragged band up to 0.8 m in
+        if edge_m < 0.8 && fbm(xm / 1.3, zm / 1.3, 741, 2) * 0.8 + edge_m / 0.8 * 0.6 < 0.35 + w * 0.3 {
+            return self.track;
+        }
+        // potholes, one at most in each 4 m block, 0.4-1 m across, earth inside a dark rim
+        let (px, pz) = ((xm / 4.0).floor() as i32, (zm / 4.0).floor() as i32);
+        if hash2(px, pz, 742) < w * 0.35 {
+            let cx = f64::from(px) * 4.0 + 1.0 + 2.0 * hash2(px, pz, 743);
+            let cz = f64::from(pz) * 4.0 + 1.0 + 2.0 * hash2(px, pz, 744);
+            let r = 0.4 + 0.6 * hash2(px, pz, 745);
+            let d = (xm - cx).hypot(zm - cz) * (1.0 + 0.35 * (fbm(xm * 2.0, zm * 2.0, 746, 1) - 0.5));
+            if d < r - 0.25 {
+                return self.track;
+            }
+            if d < r {
+                return dark;
+            }
+        }
+        // cracks: the ridges of a noise, a few centimetres wide, branching
+        let c = fbm(xm / 5.0, zm / 5.0, 747, 3);
+        if (c - 0.5).abs() < 0.01 + w * 0.012 {
+            return dark;
+        }
+        // repairs: rectangles of the other asphalt, longer along the road than across
+        let (rx, rz) = (bx.div_euclid(3), (zm / 2.0).floor() as i32);
+        if hash2(rx, rz, 748) < w * 0.12 {
+            return if s == self.main { self.road } else { self.main };
+        }
+        s
+    }
 }
 
 /// Writes a plan into the world after its columns: the roads' tops (each class's surface, the main road's markings;
@@ -325,11 +367,25 @@ pub fn stamp(w: &mut VoxelWorld, plan: &Plan, g: GroundIds, look: &RoadLook, ids
                 continue;
             }
             let s = look.surface(m, x, z);
+            // the sides of this cell on the road's edge (a neighbour off the road), for the crumbling verge
+            let off = |dx: i32, dz: i32| {
+                let (a, b) = (x + dx, z + dz);
+                a < 0 || b < 0 || a >= n || b >= n || plan.road[(a + n * b) as usize] == 0
+            };
+            let (wl, wr, wn, ws) = (off(-1, 0), off(1, 0), off(0, -1), off(0, 1));
             for vz in z * f..(z + 1) * f {
                 for vx in x * f..(x + 1) * f {
                     let top = top_at(w, vx, vz);
                     if top >= 1 {
-                        w.set(vx, top, vz, s, 0)?;
+                        let (xm, zm) = ((f64::from(vx) + 0.5) / f64::from(f), (f64::from(vz) + 0.5) / f64::from(f));
+                        let (fx, fz) = (xm - f64::from(x), zm - f64::from(z));
+                        let mut edge = f64::INFINITY;
+                        for (on, d) in [(wl, fx), (wr, 1.0 - fx), (wn, fz), (ws, 1.0 - fz)] {
+                            if on {
+                                edge = edge.min(d);
+                            }
+                        }
+                        w.set(vx, top, vz, look.ruin(s, xm, zm, edge, g.bed), 0)?;
                     }
                 }
             }
@@ -445,4 +501,34 @@ pub fn shades(t: &mut MaterialTable, plan: &Plan, ids: &FineIds) -> Result<Vec<V
             Ok(own)
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The diorama's ruined asphalt (M2): a worn main road shows its asphalt broken by repairs, cracks, potholes down to
+    /// the earth and a crumbling edge, yet stays a road (most of it asphalt).
+    #[test]
+    fn a_worn_main_road_is_patched_cracked_and_holed_but_still_asphalt() {
+        // Arrange: a main road 8 m wide along x, 60 m of it, its edges at z 0 and 8
+        let (track, road, main, dark) = (6u8, 12u8, 11u8, 1u8);
+        let look = RoadLook { track, road, main, line_y: 13, line_w: 14, lines: &[], wear: 0.85 };
+        let mut count = std::collections::HashMap::new();
+        // Act
+        for vz in 0..32 {
+            for vx in 0..240 {
+                let (xm, zm) = ((f64::from(vx) + 0.5) / 4.0, (f64::from(vz) + 0.5) / 4.0);
+                let m = look.ruin(main, xm, zm, zm.min(8.0 - zm), dark);
+                *count.entry(m).or_insert(0usize) += 1;
+            }
+        }
+        // Assert
+        let all = 240 * 32;
+        let share = |m: u8| *count.get(&m).unwrap_or(&0) as f64 / f64::from(all);
+        assert!(share(main) > 0.5, "asphalt {:.2}", share(main));
+        assert!(share(road) > 0.02, "repairs {:.3}", share(road));
+        assert!(share(dark) > 0.005, "cracks and rims {:.3}", share(dark));
+        assert!(share(track) > 0.02, "potholes and the edge {:.3}", share(track));
+    }
 }
