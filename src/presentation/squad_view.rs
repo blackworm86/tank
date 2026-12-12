@@ -366,6 +366,7 @@ pub fn command(id: &str, inf: &Infantry, what: Under, at: Vec2, face: Option<f32
         ("follow", _) => Command::Follow,
         ("storm_flash", Under::Building { b, foes, .. }) if foes > 0 => Command::Storm(b),
         ("recon", Under::Ground | Under::Friend(_)) => Command::Recon { at },
+        ("charge", Under::Ground | Under::Building { .. }) => Command::Charge { at },
         ("heal", Under::Ground | Under::Friend(_)) => Command::Heal { at },
         ("post", Under::Post { j, n, form }) => Command::Post { j, n, form },
         ("ride", Under::Transport(id)) if !rides(id) => Command::Ride(id),

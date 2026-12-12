@@ -22,6 +22,10 @@ fn the_report_over_the_seeds_counts_the_stages_the_gates_turn_down() {
     let mut mc: ModCfg = toml::from_str(&std::fs::read_to_string(root.join("config/modules.toml")).expect("modules.toml")).expect("parses");
     // `QUALITY_LOOK` measures every seed under one look (verde, deserto, allagato, montagna)
     mc.force_look = std::env::var("QUALITY_LOOK").ok();
+    // `QUALITY_LAYOUT` one mountain impianto (0 altura, 1 passo, 2 diga)
+    if let (Some(k), Some(m)) = (std::env::var("QUALITY_LAYOUT").ok().and_then(|v| v.parse().ok()), mc.mountain.as_mut()) {
+        m.force_layout = Some(k);
+    }
     let count: u32 = std::env::var("QUALITY_SEEDS").ok().and_then(|v| v.parse().ok()).unwrap_or(30);
     let hull = modular::gate_hull(&cfg);
     println!("seme | carro | senza ciascun attraversamento | obiettivi a piedi | scoperto m (dove) | sulla strada | ms");
@@ -52,9 +56,24 @@ fn the_report_over_the_seeds_counts_the_stages_the_gates_turn_down() {
             if lay.pond.is_some() { "stagno " } else { "" },
             if lay.canal.is_some() { "canale" } else { "" }
         );
+        // M7: how deep the dam's flood stands over the camp
+        let flood = lay.mount.as_ref().and_then(|m| m.dam.as_ref()).map_or(String::new(), |dm| {
+            let n = lay.side;
+            let (hf, wt) = (&land.land.hf, &land.land.wt);
+            let held = |i: usize| {
+                let p = bevy::math::Vec2::new((i % n) as f32 + 0.5, (i / n) as f32 + 0.5);
+                wt[i] >= 0.0 || dm.across(p) >= 0.0 && p.distance(dm.lake) < dm.r + 6.0
+            };
+            let camp = lay.camp.map_or(0, |c| c.x as usize + n * c.y as usize);
+            let vol: f32 = (0..n * n).filter(|&i| wt[i] >= 0.0).map(|i| wt[i] - hf[i]).sum();
+            match rustline::world::mountain::flood_pour(hf, wt, n, dm.ledge, &held) {
+                Some((l, under)) => format!(" lago {vol:.0} m3, piena {:.2} m sul campo su {} m2", l - hf[camp], under.iter().filter(|u| **u).count()),
+                None => format!(" lago {vol:.0} m3, piena dispersa"),
+            }
+        });
         failed += usize::from(!fail.is_empty());
         println!(
-            "{seed} {pois} | {} | {:?} | {}/{} | {:.0} {:?} | {} | {ms} {}",
+            "{seed} {pois}{flood} | {} | {:?} | {}/{} | {:.0} {:?} | {} | {ms} {}",
             g.hull_reach,
             g.hull_without,
             g.foot_goals.iter().filter(|x| **x).count(),

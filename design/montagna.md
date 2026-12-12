@@ -1,6 +1,6 @@
 # Montagna: la mappa e i sistemi che la rendono giocabile
 
-**Stato:** bozza del 2026-12-12; **M0-M3 approvati** dal direttore il 2026-12-12 («Approvo, non fermarti finché non c'è un prototipo che io possa testare»); M4-M10 e S1-S6 in prova nel prototipo. **Passi 1 e 2 costruiti** il 2026-12-12 (vedi «Stato del prototipo» in fondo).
+**Stato:** bozza del 2026-12-12; **M0-M3 approvati** dal direttore il 2026-12-12 («Approvo, non fermarti finché non c'è un prototipo che io possa testare»); M4-M10 e S1-S6 in prova nel prototipo. **Passi 1 e 2 costruiti** il 2026-12-12, **passo 3** il 2026-12-13 (vedi «Stato del prototipo» in fondo).
 **Fonti:** il direttore il 2026-12-12 («le mappe di montagna mi sembrano molto "piatte"… ogni bioma dovrebbe proporre
 delle sfide tattiche diverse… la montagna colline e montagne, pendii, cercare di assumere una posizione sopraelevata,
 oppure trovare il modo di assaltare un nemico che si trova più in alto, o demolire una diga per travolgere il campo
@@ -224,5 +224,24 @@ Passo 1 costruito: `--moduli --biome montagna` (src/world/mountain.rs, `[mountai
 - **S2**: chi spara da più in alto mira meglio (+3 % al metro, al massimo +30 %); da 4 m più in alto il riparo del
   bersaglio vale un livello in meno; chi guarda dall'alto vede più lontano (+3 % al metro, al massimo +50 %), per
   l'Orda, per la nostra fanteria, i nostri mezzi e la nebbia di guerra. Valori in `[combat]` di config/game.toml.
-- **Non ancora**: gli impianti «Gola e diga» e «Altopiano a gradoni», la diga e la piena (S4, S5), le frane (S6),
-  edifici di montagna; in «Altura fortificata» lo sperone cade quasi sempre nella stessa colonna.
+- **Passo 3, impianto «Gola e diga»** (`--layout diga`; il seme sceglie un terzo ciascuno), 2026-12-13: tappa
+  allungata; la valle si stringe in una gola larga 68-80 m, 5-7 m sotto il fondovalle, con rampe al 8,5 % per la
+  strada; il campo dei predoni sul fondo della gola. Sul massiccio accanto, un lago di raggio 26-30 m e profondo 5 m,
+  il fondo 15-22 m sopra la gola, chiuso da una diga di cemento di 2 m. La paratoia è una fascia d'acciaio arrugginito
+  larga 4 m dal piede alla cresta, con una nicchia di 1 m al piede e una banda a strisce sopra. Davanti alla diga una
+  cengia di 6 m, raggiunta da un canalone che parte dalla rampa della gola; sotto la cengia, davanti alla paratoia,
+  uno scivolo porta l'acqua nella gola. Il fondovalle sale di 3 m verso la partenza e l'uscita, così la piena resta
+  nella gola.
+- **Prova della piena nel generatore** (M7): il lago versato dalla cengia scende fino al punto più basso e lo riempie;
+  la tappa viene rifatta se il campo resta sotto 0,6 m d'acqua o se l'acqua arriva alla partenza. Il collaudo con
+  l'acqua vera del gioco (tests/dam_flood.rs) sul seme 1: 0,6 m sul campo dopo 26 s, 1,06 m dopo 2 minuti, partenza
+  asciutta.
+- **S5, carica da demolizione**: speciale del geniere dal menu contestuale (nessun tasto). La squadra va al punto,
+  piazza la carica (8 kg) e torna da dove è partita; esplode dopo 10 s. Valori in `[charge]` di config/game.toml.
+- **S4, la piena**: la paratoia cede quando le manca più dell'8 % dell'acciaio (una carica nella nicchia ne toglie
+  l'11 %; un colpo HE ben piazzato basta), la spinta del lago strappa il resto e la radio avvisa. Nell'acqua più
+  profonda di 0,5 m con corrente oltre 0,5 m/s un uomo è trascinato e ferito; oltre 1,3 m annega. Vale per tutte e
+  due le parti. Valori in `[flood_men]`.
+- **Non ancora**: l'impianto «Altopiano a gradoni», le frane (S6), edifici di montagna; la piena non danneggia ancora
+  i mezzi, non spegne i fuochi e non porta via tende e casse; la carica non si vede piazzata; in «Altura
+  fortificata» lo sperone cade quasi sempre nella stessa colonna.

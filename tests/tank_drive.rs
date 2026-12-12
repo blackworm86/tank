@@ -37,18 +37,26 @@ fn the_tank_drives_over_generated_maps_and_keeps_moving() {
         // 30 s of a simple driver: full speed ahead with a turn every 4 s; when the hull has been stopped for 1 s
         // (a river bank, a cliff), it backs off turning for 1.5 s, as a player would. Driving blindly into a river is
         // refused, as in the JS: a hull whose bow touches deep water can neither go on nor swing its bow deeper.
-        let (mut stopped_s, mut backing_s) = (0.0, 0.0);
+        // Since S1 (design/montagna.md) a slope over 60 % stops the hull, so after backing off the driver swings its bow
+        // away for a further second in place, as a player turns from a bank, before it drives on.
+        let (mut stopped_s, mut backing_s, mut pivot_s) = (0.0, 0.0, 0.0);
         for step in 0..(30.0 / DT) as usize {
             let turn = if (step / 240) % 2 == 0 { 0.0 } else if (step / 480) % 2 == 0 { 1.0 } else { -1.0 };
             let input = if backing_s > 0.0 {
                 backing_s -= DT;
+                if backing_s <= 0.0 {
+                    pivot_s = 1.0;
+                }
                 DriveInput { fwd: -1.0, turn: 1.0, fast: true }
+            } else if pivot_s > 0.0 {
+                pivot_s -= DT;
+                DriveInput { fwd: 0.0, turn: 1.0, fast: true }
             } else {
                 DriveInput { fwd: 1.0, turn, fast: true }
             };
             let before = t.pos;
             t.drive(&cfg.tank, &m, input, DT);
-            stopped_s = if t.pos.distance(before) < 0.01 { stopped_s + DT } else { 0.0 };
+            stopped_s = if input.fwd > 0.0 && t.pos.distance(before) < 0.01 { stopped_s + DT } else { 0.0 };
             // Sooner than the unstick search (0.8 s), or it keeps nudging the hull along the obstacle instead.
             if stopped_s > 0.5 {
                 stopped_s = 0.0;
@@ -103,3 +111,4 @@ fn a_shell_lands_on_a_generated_map_and_digs_it() {
     assert!(!m.world.take_changed().is_empty(), "the changed cells wait for the GPU");
     println!("landed {:.1} m from where the line said, {} voxels gone, bricks {before} -> {}", at.distance(expected), out.gone, m.world.bricks_in_use());
 }
+

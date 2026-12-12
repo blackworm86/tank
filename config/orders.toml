@@ -541,6 +541,22 @@ depth_m = 60.0
 mark = "sector"
 icon = "eye"
 
+[[order]]
+id = "charge"
+name = "Carica da demolizione"
+short = "Carica"
+desc = "Speciale del geniere (dal menu del destro tenuto su un punto). Vanno dove si preme, piazzano una carica e tornano da dove sono partiti: esplode dopo pochi secondi. Apre un muro, un pilastro, la paratoia di una diga."
+color = "#ff6a5a"
+gesture = "click"
+targets = ["ground", "building", "enemy_building"]
+roles = ["eng"]
+vehicles = false
+key = ""
+arc_deg = 0.0
+depth_m = 0.0
+mark = "point"
+icon = "square"
+
 # --- no target: the squad where it stands --------------------------------------------------------------------------
 
 [[order]]

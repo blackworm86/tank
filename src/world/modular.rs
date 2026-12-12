@@ -2562,6 +2562,34 @@ pub fn gate_failures(cfg: &GameConfig, c: &ModCfg, seed: u32, map: &VoxelMap, la
             }
         }
     }
+    // M7: the dam's ledge reached on foot (the engineers' way to the gate), and the lake let down over the camp and not
+    // over the start
+    if let Some(dm) = lay.mount.as_ref().and_then(|m| m.dam.as_ref()) {
+        let got = super::quality::tops(map, land, &cfg.pathing, &gate_hull(cfg), &[dm.ledge.to_array()], TOP_REACH_M);
+        if !got.first().is_some_and(|g| g[0]) {
+            out.push("la cengia della diga non si raggiunge a piedi".into());
+        }
+        let n = lay.side;
+        let (hf, wt) = (&land.land.hf, &land.land.wt);
+        let held = |i: usize| {
+            let p = Vec2::new((i % n) as f32 + 0.5, (i / n) as f32 + 0.5);
+            wt[i] >= 0.0 || dm.across(p) >= 0.0 && p.distance(dm.lake) < dm.r + 6.0 || (0.0..dm.w).contains(&dm.across(p))
+        };
+        let need = c.mountain.as_ref().map_or(0.6, |mc| mc.flood_camp_m);
+        let cell = |p: Vec2| (p.x.max(0.0) as usize).min(n - 1) + n * (p.y.max(0.0) as usize).min(n - 1);
+        match super::mountain::flood_pour(hf, wt, n, dm.ledge, &held) {
+            None => out.push("la piena della diga scorre via e non allaga la gola".into()),
+            Some((level, under)) => {
+                let camp = cell(lay.camp.unwrap_or(dm.ledge));
+                if !under[camp] || level - hf[camp] < need {
+                    out.push(format!("la piena lascia il campo sotto {:.2} m d'acqua", (level - hf[camp]).max(0.0)));
+                }
+                if under[cell(lay.start)] {
+                    out.push("la piena arriva alla partenza".into());
+                }
+            }
+        }
+    }
     out
 }
 
@@ -2917,6 +2945,24 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
     world.set_tracking(true);
     let props_model = DamageProps::new(&materials);
     let map = VoxelMap { world, voxel_m: cfg.world.voxel_m, materials, ids, props: props_model, zones, missing: Vec::new(), seed, gen_ms: t0.elapsed().as_secs_f64() * 1000.0 };
+    // M7: the dam's ledge, gate and camp, for the flood's warning (S4)
+    let dam = lay.mount.as_ref().and_then(|m| m.dam.as_ref()).map(|dm| {
+        let li = dm.ledge.x as usize + n * dm.ledge.y as usize;
+        let foot = land.hf.get(li).copied().unwrap_or(0.0);
+        let gm = dm.gate_mid();
+        super::mountain::DamMark {
+            ledge: dm.ledge.to_array(),
+            gate: [gm.x, foot + dm.gate_h / 2.0, gm.y],
+            camp: lay.camp.unwrap_or(dm.ledge).to_array(),
+            niche: [dm.x + dm.side * 0.5, foot + 0.5, gm.y],
+            slot: {
+                let (xa, xb) = (dm.x, dm.x + dm.side * dm.w);
+                let crest = foot + (dm.crest - dm.floor);
+                [xa.min(xb), foot, dm.gate_z[0], xa.max(xb), crest.ceil() + 1.0, dm.gate_z[1]]
+            },
+            breach: c.mountain.as_ref().map_or(0.08, |mc| mc.gate_breach),
+        }
+    });
     let out = MapLand {
         land,
         drain: super::drain::DrainStats::default(),
@@ -2932,6 +2978,7 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
         wires: plan.wires,
         first_wall: None,
         wrecks: plan.wrecks,
+        dam,
         bridges: plan.bridges,
         lots: None,
         founds: plan.founds,
@@ -3252,6 +3299,40 @@ mod tests {
         assert!((1..=10).all(|s| plan(&forced, s).look == d), "--biome deserto non forzato");
         let (_, land) = build(&gc, &forced, 2, &mut |_| {}).expect("the desert stage builds");
         assert_eq!(land.land.spec.biome.as_ref().map(|b| b.id.as_str()), Some("desert"));
+    }
+
+    /// design/montagna.md M7, «Gola e diga»: the gorge sunk under the valley with the camp on its floor, the lake on
+    /// the massif held by a dam whose gate is steel in a slot from its foot to its crest, the ledge at its foot reached
+    /// on foot; the lake let down (the generator's reckoning) stands 0.6 m or more over the camp and not at the start;
+    /// the stage passes the gates. (The water the game runs is tests/dam_flood.rs.)
+    #[test]
+    fn the_dam_holds_a_lake_over_the_gorge_and_its_flood_stands_over_the_camp() {
+        // Arrange
+        let (mut c, gc) = (cfg(), game());
+        c.force_look = Some("montagna".into());
+        c.mountain.as_mut().expect("the mountain").force_layout = Some(super::super::mountain::DAM);
+        for seed in [1u32, 2, 4] {
+            // Act
+            let (map, land) = build(&gc, &c, seed, &mut |_| {}).expect("the stage builds");
+            let lay = plan(&looked(&c, u64::from(seed)), u64::from(seed));
+            let m = lay.mount.as_ref().expect("a mountain's plan");
+            let (dm, gz) = (m.dam.as_ref().expect("a dam"), m.gorge.expect("a gorge"));
+            let mark = land.dam.as_ref().expect("the dam's mark");
+            let n = lay.side;
+            let h = |p: Vec2| land.land.hf[(p.x as usize).min(n - 1) + n * (p.y as usize).min(n - 1)];
+            // Assert: the camp down in the gorge, the start up in the valley
+            let camp = lay.camp.expect("a camp");
+            assert!(h(lay.start) - h(camp) >= gz[4], "seme {seed}: il campo {:.1} m sotto la partenza", h(lay.start) - h(camp));
+            // the lake's water, its floor 15 m or more over the camp's
+            let lake = (0..n * n).filter(|&i| land.land.wt[i] >= 0.0).count();
+            assert!(lake as f32 > dm.r * dm.r, "seme {seed}: {lake} m2 di lago");
+            assert!(h(dm.ledge) - h(camp) >= 14.0, "seme {seed}: la cengia {:.1} m sopra il campo", h(dm.ledge) - h(camp));
+            // the gate: steel through the dam, more than a charge's crater
+            let steel = super::super::mountain::gate_voxels(&map.world, map.voxel_m, mark);
+            assert!(steel > 1500, "seme {seed}: paratoia di {steel} voxel");
+            let fail = gate_failures(&gc, &c, seed, &map, &land);
+            assert!(fail.is_empty(), "seme {seed}: {}", fail.join("; "));
+        }
     }
 
     /// design/montagna.md, «Altura fortificata» and «Salita al passo»: the mountain is its own grammar, not the
