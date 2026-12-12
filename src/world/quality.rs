@@ -1997,6 +1997,10 @@ pub fn gates(map: &VoxelMap, land: &MapLand, path: &PathCfg, q: &QualityCfg, hul
     for p in &land.props {
         g.stamp(Vec2::new(p.at[0] as f32, p.at[2] as f32), Vec2::splat(GATE_PROP_M), p.yaw as f32, 1.0, 1);
     }
+    // the bushes hide a man (src/systems/bushes.rs): for the open stretch they count as a light cover, none higher
+    for b in &land.bushes {
+        g.stamp(Vec2::new(b[0] as f32 + 0.5, b[1] as f32 + 0.5), Vec2::splat(0.9), 0.0, 0.0, 1);
+    }
     let g = g;
     let n = g.n[0].min(g.n[1]);
     let gr = Ground { g: &g, p: path, n };

@@ -36,6 +36,8 @@ pub struct Plan {
     pub road: Vec<u8>,
     /// The trees' cells (phase 9d, js `plantTrees`).
     pub trees: Vec<[i32; 2]>,
+    /// The bushes' cells: hedges, undergrowth and reeds that hide men and that a hull crushes.
+    pub bushes: Vec<[i32; 2]>,
     /// The props (phase 9e, js `world.props`).
     pub props: Vec<Prop>,
     /// The wires (phase 9e, js `world.wires`).
@@ -173,7 +175,7 @@ pub fn plan(land: &mut Relief, b: &BuildCfg, seed: u32, sites_in: Vec<Site>, roa
             E::Neglect => 3,
         }] += 1;
     }
-    Plan { sites: p.sites, buildings: p.buildings, made, structs: p.structs, marks: p.marks, road: p.road, trees, props: p.props, wires: p.wires, first_wall, wrecks: p.wrecks, bridges, unbridged, lots: p.lots, founds: p.founds, hollows, ruin_events, village_lots: p.village_lots, lone_ruins: p.lone_ruins, cover: p.cover }
+    Plan { sites: p.sites, buildings: p.buildings, made, structs: p.structs, marks: p.marks, road: p.road, trees, bushes: Vec::new(), props: p.props, wires: p.wires, first_wall, wrecks: p.wrecks, bridges, unbridged, lots: p.lots, founds: p.founds, hollows, ruin_events, village_lots: p.village_lots, lone_ruins: p.lone_ruins, cover: p.cover }
 }
 
 /// T8 (phase 9): a hollow shallower than this (m) is no hollow: a voxel's rounding, not a pool.

@@ -113,6 +113,12 @@ pub struct NavGrid {
     /// A man within this many metres past a hull's radius, with it between him and the shooter, is in heavy cover (js
     /// `veh_cover_reach`).
     pub hull_reach_m: f32,
+    /// The bushes' height over each cell's top, metres (empty: no bushes; [`crate::systems::bushes`] sets it): a
+    /// bush hides what stands in it or behind it from an eye farther than [`Self::veil_see_m`], stops no bullet and
+    /// no man, and a hull crushes it.
+    pub veil: Vec<f32>,
+    /// Within this many metres an eye sees through the bushes.
+    pub veil_see_m: f32,
 }
 
 /// A hull on the field, for cover (see [`NavGrid::hulls`]).
@@ -146,6 +152,8 @@ impl NavGrid {
             props: Default::default(),
             hulls: Vec::new(),
             hull_reach_m: 0.0,
+            veil: Vec::new(),
+            veil_see_m: 0.0,
         };
         g.read(map, cfg, [0, 0], n);
         g
@@ -154,7 +162,7 @@ impl NavGrid {
     /// A flat, dry grid of `n` x `n` cells of `cell_m` metres, 1 m high, bare ground: for tests and tools. It follows
     /// no map ([`Self::refresh`] does nothing).
     pub fn flat(n: usize, cell_m: f32) -> Self {
-        Self { n: [n, n], cell_m, top: vec![1.0; n * n], water: vec![0.0; n * n], made: vec![TOP_GROUND; n * n], k: 1, gens: Vec::new(), smokes: Vec::new(), bld: Vec::new(), props: Default::default(), hulls: Vec::new(), hull_reach_m: 0.0 }
+        Self { n: [n, n], cell_m, top: vec![1.0; n * n], water: vec![0.0; n * n], made: vec![TOP_GROUND; n * n], k: 1, gens: Vec::new(), smokes: Vec::new(), bld: Vec::new(), props: Default::default(), hulls: Vec::new(), hull_reach_m: 0.0, veil: Vec::new(), veil_see_m: 0.0 }
     }
 
     /// Reads the cells [lo, hi) from the map.
@@ -409,6 +417,14 @@ impl NavGrid {
     /// The index of cell `c` in [`Self::top`], [`Self::water`], [`Self::made`] (`c` on the grid).
     pub fn idx_of(&self, c: IVec2) -> usize {
         self.idx(c)
+    }
+
+    /// The bushes' height over cell `c`'s top, metres (0 none or outside; see [`Self::veil`]).
+    pub fn veil_at(&self, c: IVec2) -> f32 {
+        if self.veil.is_empty() || !self.inside(c) {
+            return 0.0;
+        }
+        self.veil[self.idx(c)]
     }
 
     /// The height of cell `c`'s top, metres (0 off the grid).

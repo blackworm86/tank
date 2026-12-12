@@ -7,6 +7,7 @@
 
 pub mod ai;
 pub mod armour;
+pub mod bushes;
 pub mod combat;
 pub mod debris;
 pub mod destruction;
@@ -163,6 +164,7 @@ impl Plugin for SystemsPlugin {
             .init_resource::<tactics::Tactics>()
             .add_systems(FixedUpdate, tactics::soldier_sense.after(march).after(orders::keep_orders).in_set(PlaySet::Infantry).run_if(resource_exists::<Infantry>))
             .add_plugins(trees::TreesPlugin)
+            .add_plugins(bushes::BushesPlugin)
             .add_plugins(orders::OrdersPlugin)
             .add_plugins(transport::TransportPlugin)
             .add_plugins(garrison::GarrisonPlugin)

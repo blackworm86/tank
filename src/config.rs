@@ -178,6 +178,9 @@ pub struct GameConfig {
     pub ai_run: crate::presentation::ai_view::AiRunCfg,
     /// The sandbox's procedural map (`--sandbox`).
     pub sandbox: crate::systems::sandbox::SandboxCfg,
+    /// The bushes: how tall, how far they hide, how wide a hull crushes them (src/systems/bushes.rs).
+    #[serde(default)]
+    pub bushes: crate::systems::bushes::BushCfg,
     /// The soldiers from their Blender models (visual parity V3b, src/presentation/soldier_model.rs).
     pub soldier_model: crate::presentation::soldier_model::SoldierModelCfg,
     /// The sound (js/systems/sound.js, src/presentation/sound.rs).

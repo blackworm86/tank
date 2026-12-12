@@ -613,12 +613,21 @@ pub fn sees(nav: &NavGrid, a: Vec3, b: Vec3) -> bool {
     }
     let (ca, cb) = (nav.cell_at(a.xz()), nav.cell_at(b.xz()));
     let (ba, bb) = (ca.map_or(0, |c| nav.bld_at(c)), cb.map_or(0, |c| nav.bld_at(c)));
-    let n = ((b - a).xz().length() / (nav.cell_m * 0.5)).ceil() as i32;
+    let len = (b - a).xz().length();
+    // a bush hides the man in it, and what is behind it, from an eye beyond `veil_see_m` (the eye's own bush apart)
+    let veiled = len > nav.veil_see_m;
+    if veiled && cb.is_some_and(|c| Some(c) != ca && nav.veil_at(c) > 0.0 && nav.top_at(c) + nav.veil_at(c) > b.y) {
+        return false;
+    }
+    let n = (len / (nav.cell_m * 0.5)).ceil() as i32;
     for k in 1..n {
         let p = a.lerp(b, k as f32 / n as f32);
         let Some(c) = nav.cell_at(p.xz()) else { return false };
         if Some(c) == ca || Some(c) == cb {
             continue;
+        }
+        if veiled && nav.veil_at(c) > 0.0 && nav.top[c.x as usize + nav.n[0] * c.y as usize] + nav.veil_at(c) > p.y {
+            return false;
         }
         let bc = nav.bld_at(c);
         if bc != 0 && (bc == ba || bc == bb) {

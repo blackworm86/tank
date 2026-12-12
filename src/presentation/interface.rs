@@ -535,10 +535,13 @@ pub fn update_fog(
     let nav = &inf.nav;
     let top = |x: f32, z: f32| nav.cell_at(Vec2::new(x, z)).map_or_else(|| map.height_at(x, z), |c| nav.top_at(c));
     let bld = |x: f32, z: f32| nav.cell_at(Vec2::new(x, z)).map_or(0, |c| nav.bld_at(c));
+    let veil = |x: f32, z: f32| nav.cell_at(Vec2::new(x, z)).map_or(0.0, |c| nav.veil_at(c));
     let Some(mut fog) = fog else {
         let mut f = Fog::new(map.side_m());
         f.set_heights(top);
         f.set_blds(bld);
+        f.set_veils(veil);
+        f.veil_see_m = nav.veil_see_m;
         commands.insert_resource(f);
         return;
     };
@@ -547,6 +550,8 @@ pub fn update_fog(
         fog.heights_wait_s = 1.0;
         fog.set_heights(top);
         fog.set_blds(bld);
+        fog.set_veils(veil);
+        fog.veil_see_m = nav.veil_see_m;
     }
     fog.wait_s -= time.delta_secs();
     if fog.wait_s > 0.0 && fog.looks > 0 {
