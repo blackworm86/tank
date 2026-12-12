@@ -23,10 +23,12 @@ use rustline::{
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let interactive = args.is_empty();
-    let cli = match Cli::parse(&args) {
+    let mut cli = match Cli::parse(&args) {
         Ok(c) => c,
         Err(e) => return fail(&format!("{e}\n{}", Cli::USAGE), interactive),
     };
+    // with --moduli, --biome names the stage's look (config/modules.toml), not a biome of the game's own maps
+    let look_id = if cli.moduli { cli.map.biome.take() } else { None };
     let Some(config_path) = cli.config_path.clone().or_else(locate_config) else {
         return fail(
             &format!("non trovo {DEFAULT_CONFIG_PATH} né qui, né accanto all'eseguibile, né sopra; indicalo con --config"),
@@ -174,11 +176,19 @@ fn main() -> ExitCode {
     // --moduli: a stage of modules (src/world/modular.rs) on config/modules.toml, its seed the run's
     let moduli = if cli.moduli {
         let path = root.join("config/modules.toml");
-        let c: rustline::world::modular::ModCfg = match std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| toml::from_str(&t).map_err(|e| e.to_string())) {
+        let mut c: rustline::world::modular::ModCfg = match std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| toml::from_str(&t).map_err(|e| e.to_string())) {
             Ok(c) => c,
             Err(e) => return fail(&format!("{}: {e}", path.display()), interactive),
         };
-        println!("rustline moduli: {} seme {}, {} m di lato", c.name, seed.0, c.tile_m * c.tiles);
+        // --biome names the stage's look (verde, deserto, allagato); without it the seed picks one
+        if let Some(id) = &look_id {
+            if !c.looks.iter().any(|l| &l.id == id) {
+                return fail(&format!("--biome {id}: aspetti {}", c.looks.iter().map(|l| l.id.as_str()).collect::<Vec<_>>().join(", ")), interactive);
+            }
+            c.force_look = Some(id.clone());
+        }
+        let look = &c.looks[rustline::world::modular::look_of(&c, u64::from(seed.0))];
+        println!("rustline moduli: {} seme {}, aspetto {}", c.name, seed.0, look.name);
         Some(c)
     } else {
         None
