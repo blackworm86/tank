@@ -19,7 +19,9 @@ fn the_report_over_the_seeds_counts_the_stages_the_gates_turn_down() {
     // Arrange
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let cfg = GameConfig::load(&root.join("config/game.toml")).expect("config");
-    let mc: ModCfg = toml::from_str(&std::fs::read_to_string(root.join("config/modules.toml")).expect("modules.toml")).expect("parses");
+    let mut mc: ModCfg = toml::from_str(&std::fs::read_to_string(root.join("config/modules.toml")).expect("modules.toml")).expect("parses");
+    // `QUALITY_LOOK` measures every seed under one look (verde, deserto, allagato, montagna)
+    mc.force_look = std::env::var("QUALITY_LOOK").ok();
     let count: u32 = std::env::var("QUALITY_SEEDS").ok().and_then(|v| v.parse().ok()).unwrap_or(30);
     let hull = modular::gate_hull(&cfg);
     println!("seme | carro | senza ciascun attraversamento | obiettivi a piedi | scoperto m (dove) | sulla strada | ms");
@@ -31,7 +33,8 @@ fn the_report_over_the_seeds_counts_the_stages_the_gates_turn_down() {
         let (cuts, goals) = modular::gate_marks(&mc, seed, &land);
         let g = quality::gates(&map, &land, &cfg.pathing, &cfg.quality, &hull, &cuts, &goals);
         let ms = t.elapsed().as_millis();
-        let fail = g.failures(mc.open_max_m);
+        // the gates the game turns a stage down for, the rises' tops reached included
+        let fail = modular::gate_failures(&cfg, &mc, seed, &map, &land);
         let lay = modular::plan(&mc, u64::from(seed));
         let at = |v: Option<bevy::math::Vec2>| v.map_or("-".to_owned(), |v| format!("{:.0},{:.0}", v.x, v.y));
         let pois = format!(

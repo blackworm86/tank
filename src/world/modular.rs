@@ -48,7 +48,7 @@ use super::{
 use crate::config::GameConfig;
 
 /// The weights of the lots the rules leave free.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, serde::Serialize)]
 pub struct LotWeights {
     pub ruins: f64,
     pub farm: f64,
@@ -60,7 +60,7 @@ pub struct LotWeights {
 /// A stage's look (M2 group 7, the director's references: green, desert, flooded): the game's biome it borrows its sky,
 /// light and trees from, its ground's and water's colours, how often it falls, and what it changes in the stage's
 /// waters and lots (each `None` keeps the stage's own value).
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, serde::Serialize)]
 pub struct Look {
     /// Its id, for `--biome` (verde, deserto, allagato).
     pub id: String,
@@ -105,14 +105,35 @@ pub struct Look {
     /// Woods on the bluffs' tops (bare in the desert).
     #[serde(default = "yes")]
     pub bluff_wood: bool,
+    /// The mountain look: snow over the ground this many metres over the stage's level 0 (its line wandering a metre
+    /// and a half), in `snow_col` (white when left out).
+    #[serde(default)]
+    pub snow_above_m: Option<f32>,
+    /// See `snow_above_m`.
+    #[serde(default)]
+    pub snow_col: Option<u32>,
+    /// The rock's colour and its strata's, if not the biome's (the mountain's walls grey rock, not red bands).
+    #[serde(default)]
+    pub rock_col: Option<u32>,
+    /// See `rock_col`.
+    #[serde(default)]
+    pub strata_col: Option<u32>,
+    /// Any other value of the stage the look changes, by its name in config/modules.toml (the mountain's taller
+    /// terraces, hills and ridges); checked by `check_looks`.
+    #[serde(default)]
+    pub set: toml::Table,
 }
 
 fn yes() -> bool {
     true
 }
 
+fn two() -> i32 {
+    2
+}
+
 /// config/modules.toml: the values of the maps of modules.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, serde::Serialize)]
 pub struct ModCfg {
     pub name: String,
     pub tile_m: usize,
@@ -120,6 +141,10 @@ pub struct ModCfg {
     pub level_m: f32,
     pub hills: [u32; 2],
     pub hill_r: [f32; 2],
+    /// The terraces' highest level: 2 (a hill of terraces is two at most), 3 in the mountain (its widest hills one
+    /// more terrace in their middle).
+    #[serde(default = "two")]
+    pub terrace_max: i32,
     pub warp_m: f32,
     pub warp_scale_m: f32,
     pub stairs_every_m: f32,
@@ -277,7 +302,45 @@ pub fn with_look(c: &ModCfg, i: usize) -> ModCfg {
     if let Some(w) = &l.lots {
         o.lots = w.clone();
     }
+    if !l.set.is_empty() {
+        if let Ok(v) = set_values(&o, &l.set) {
+            o = v;
+        }
+    }
     o
+}
+
+/// `c` with the values `set` names put in.
+fn set_values(c: &ModCfg, set: &toml::Table) -> Result<ModCfg, String> {
+    let mut v = serde_json::to_value(c).map_err(|e| e.to_string())?;
+    let m = v.as_object_mut().ok_or("i valori della tappa non sono una tabella")?;
+    for (k, x) in set {
+        if !m.contains_key(k) || k == "looks" || k == "force_look" {
+            return Err(format!("«{k}» non è un valore della tappa"));
+        }
+        m.insert(k.clone(), serde_json::to_value(x).map_err(|e| e.to_string())?);
+    }
+    serde_json::from_value(v).map_err(|e| e.to_string())
+}
+
+/// Every look's `set` names values the stage has, of the right kind: a wrong one stops the game at its start.
+///
+/// ```
+/// let mut c: rustline::world::modular::ModCfg = toml::from_str(&std::fs::read_to_string("config/modules.toml").unwrap()).unwrap();
+/// assert!(rustline::world::modular::check_looks(&c).is_ok());
+/// c.looks[0].set.insert("livello".into(), toml::Value::Float(4.0));
+/// assert!(rustline::world::modular::check_looks(&c).is_err());
+/// ```
+pub fn check_looks(c: &ModCfg) -> Result<(), String> {
+    for l in &c.looks {
+        set_values(c, &l.set).map_err(|e| format!("aspetto {}: {e}", l.id))?;
+    }
+    Ok(())
+}
+
+/// The stage's values under the look a stage of `seed` takes.
+fn looked(c: &ModCfg, seed: u64) -> ModCfg {
+    with_look(c, look_of(c, seed))
 }
 
 /// What a tile holds.
@@ -728,7 +791,17 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
                     if flat[j] || d > rad {
                         continue;
                     }
-                    let top = if d < 0.75 && rad >= 1.6 && !road_tile[j] { 2 } else { 1 };
+                    // the mountain's hills in rings, a terrace a tile in from their rim; elsewhere a second terrace
+                    // only in a wide hill's middle tile
+                    let top = if road_tile[j] {
+                        1
+                    } else if c.terrace_max >= 3 {
+                        (1 + i32::from(d < rad - 0.9) + i32::from(d < rad - 1.9)).min(c.terrace_max)
+                    } else if d < 0.75 && rad >= 1.6 {
+                        2
+                    } else {
+                        1
+                    };
                     level[j] = level[j].max(top);
                 }
             }
@@ -905,6 +978,25 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
     // the roads, the start's and the exit's rows, the points of interest, each on tiles of one level (their own dice,
     // so the stages before them keep their draws)
     let mut rises = Vec::new();
+    // the tiles a hull reaches: from the roads (which ramp from terrace to terrace) over tiles of one level, never
+    // across the water or up a bluff; a rise stands only where a hull gets to its foot (the mountain's 4 m terraces left
+    // hills on plateaus no hull reaches, seeds 4, 28, 31, 33, 39)
+    let mut reach = road_tile.clone();
+    let mut todo: Vec<usize> = (0..g * g).filter(|&i| reach[i]).collect();
+    while let Some(i) = todo.pop() {
+        let (x, z) = ((i % g) as i32, (i / g) as i32);
+        for (dx, dz) in [(1i32, 0i32), (-1, 0), (0, 1), (0, -1)] {
+            let (a, b) = (x + dx, z + dz);
+            if a < 0 || b < 0 || a as usize >= g || b as usize >= g {
+                continue;
+            }
+            let j = a as usize + g * b as usize;
+            if !reach[j] && level[j] == level[i] && !matches!(lot[j], Lot::River | Lot::Bluff) {
+                reach[j] = true;
+                todo.push(j);
+            }
+        }
+    }
     {
         let mut rr = LandRng::new((seed as u32) ^ 0x4155_0e5e);
         let mut r2 = move || rr.next_f64();
@@ -914,7 +1006,7 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
         let even = |tiles: &[usize]| tiles.iter().all(|&i| level[i] == level[tiles[0]]);
         // the hill
         if r2() < c.hill_p {
-            let cands: Vec<Vec<usize>> = (0..g - 1).flat_map(|z| (0..g - 1).map(move |x| vec![x + g * z, x + 1 + g * z, x + g * (z + 1), x + 1 + g * (z + 1)])).filter(|b| b.iter().all(|&i| ok(&lot, i)) && even(b)).collect();
+            let cands: Vec<Vec<usize>> = (0..g - 1).flat_map(|z| (0..g - 1).map(move |x| vec![x + g * z, x + 1 + g * z, x + g * (z + 1), x + 1 + g * (z + 1)])).filter(|b| b.iter().all(|&i| ok(&lot, i)) && even(b) && b.iter().all(|&i| reach[i])).collect();
             if let Some(b) = pick(cands, r2()) {
                 for &i in &b {
                     lot[i] = Lot::Hill;
@@ -944,7 +1036,7 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
                 let (x, z) = (2 * (end % g) as i32 - (prev % g) as i32, 2 * (end / g) as i32 - (prev / g) as i32);
                 x >= 0 && z >= 0 && (x as usize) < g && (z as usize) < g && {
                     let j = x as usize + g * z as usize;
-                    level[j] == level[end] && !matches!(lot[j], Lot::River | Lot::Bluff | Lot::Hill | Lot::Quarry)
+                    level[j] == level[end] && reach[j] && !matches!(lot[j], Lot::River | Lot::Bluff | Lot::Hill | Lot::Quarry)
                 }
             };
             cands.retain(|b| b.iter().all(|&i| ok(&lot, i)) && even(b) && (foot_ok(&lot, b[2], b[1]) || foot_ok(&lot, b[0], b[1])) && rises.iter().all(|rz: &Rise| b.iter().all(|&i| Vec2::new(xc(i % g), zc(i / g)).distance(rz.at) > 1.5 * t as f32)));
@@ -1173,6 +1265,42 @@ fn paint_quarry(world: &mut VoxelWorld, c: &ModCfg, rz: &Rise, voxel_m: f32, sof
     Ok(())
 }
 
+/// The snow over `line` metres (wandering a metre and a half on a noise): the top voxel of every column of ground over
+/// it, if it is one of `lands`, turns `snow`. `hf` is the stage's ground, a metre a cell, `n` cells a side.
+#[allow(clippy::too_many_arguments)]
+fn paint_snow(world: &mut VoxelWorld, hf: &[f32], n: usize, line: f32, voxel_m: f32, lands: &[Option<u8>], snow: u8, seed: u64) -> Result<(), super::brickmap::BrickmapError> {
+    let per = (1.0 / voxel_m).round().max(1.0) as i32;
+    let [dx, dy, dz] = world.dims();
+    for cz in 0..n {
+        for cx in 0..n {
+            let h = hf[cx + n * cz];
+            let wob = (fbm(cx as f64 / 17.0, cz as f64 / 17.0, (seed as i32) ^ 0x5e0e, 3) as f32 - 0.5) * 3.0;
+            if h < line + wob {
+                continue;
+            }
+            for vz in cz as i32 * per..(cz as i32 + 1) * per {
+                for vx in cx as i32 * per..(cx as i32 + 1) * per {
+                    if vx >= dx as i32 || vz >= dz as i32 {
+                        continue;
+                    }
+                    let top = (((h + 3.0) / voxel_m) as i32).min(dy as i32 - 1);
+                    for y in (0..=top).rev() {
+                        let (m, _) = world.get(vx, y, vz);
+                        if m == 0 {
+                            continue;
+                        }
+                        if lands.contains(&Some(m)) {
+                            world.set(vx, y, vz, snow, 0)?;
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// A point's distance along a rise's `dir` from its middle, metres.
 /// A rise's top where a man or a hull stands on it: the hill's and the quarry's middle, the point on the ridge's winding
 /// crest `u` metres along its axis from its middle.
@@ -1268,6 +1396,9 @@ fn marsh_v(x: i32, z: i32, tx: i32, tz: i32, t: i32, seed: u64) -> f64 {
 
 /// The ground and the water of a stage on its 1 m cells (`hf`, `wt`), and each way's profile.
 pub fn ground(c: &ModCfg, lay: &Layout, b: &super::plot::BuildCfg, base_m: f32, seed: u64) -> (Vec<f32>, Vec<f32>, Vec<Vec<f32>>) {
+    // under the look the plan was laid with (the mountain's 4 m terraces)
+    let looked = with_look(c, lay.look);
+    let c = &looked;
     let n = lay.side;
     let (g0, wl) = heights(c, base_m);
     let q = |h: f32| (h * 4.0).round() / 4.0;
@@ -1345,7 +1476,9 @@ pub fn ground(c: &ModCfg, lay: &Layout, b: &super::plot::BuildCfg, base_m: f32, 
             let e = d[i];
             if e < hw {
                 wt[i] = wl;
-                let bank = if inner { c.bank_m * 1.8 } else { c.bank_m };
+                // a channel of full depth 3 m wide down the middle however narrow the river (a desert river 6 m wide
+                // shelved to 1.25 m on a bend's inside, seed 4: a hull waded it)
+                let bank = (if inner { c.bank_m * 1.8 } else { c.bank_m }).min((hw - 1.5).max(0.5));
                 let edge = hw - bank;
                 let h = if e <= edge {
                     wl - depth
@@ -1509,6 +1642,38 @@ pub fn ground(c: &ModCfg, lay: &Layout, b: &super::plot::BuildCfg, base_m: f32, 
             fill[k] = fill[k].max(fill[k + 1] - gs);
         }
         let mut prof: Vec<f32> = (0..m).map(|k| q((cut[k] + fill[k]) / 2.0)).collect();
+        if !w.ford {
+            // a bridge's deck stands at the banks' lip: the road held at it five points past each end, then to its own
+            // profile no steeper than its grade (a terrace near the bank pulled it 0.4-0.5 m off the deck, seed 2)
+            let mut pin = vec![false; m];
+            let mut k = 0;
+            while k < m {
+                if !wet[k] {
+                    k += 1;
+                    continue;
+                }
+                let k0 = k;
+                while k < m && wet[k] {
+                    k += 1;
+                }
+                for j in k0.saturating_sub(5)..(k + 5).min(m) {
+                    pin[j] = true;
+                    prof[j] = g0;
+                }
+            }
+            if pin.contains(&true) {
+                for k in 1..m {
+                    if !pin[k] {
+                        prof[k] = q(prof[k].clamp(prof[k - 1] - gs, prof[k - 1] + gs));
+                    }
+                }
+                for k in (0..m - 1).rev() {
+                    if !pin[k] {
+                        prof[k] = q(prof[k].clamp(prof[k + 1] - gs, prof[k + 1] + gs));
+                    }
+                }
+            }
+        }
         if w.ford {
             for k in 0..m {
                 if wet[k] {
@@ -2285,6 +2450,8 @@ pub fn try_seed(seed: u32, k: u32) -> u32 {
 /// What the gates of step M1 close and look for on a stage built from `seed`: the crossings, each a segment and a
 /// reach (each bridge along its deck; the ford across the river's width), and the goals on foot, metres.
 pub fn gate_marks(c: &ModCfg, seed: u32, land: &MapLand) -> (Vec<[f32; 5]>, Vec<[f32; 2]>) {
+    let looked = looked(c, u64::from(seed));
+    let c = &looked;
     let lay = plan(c, u64::from(seed));
     let mut cuts: Vec<[f32; 5]> = land.bridges.iter().map(|b| [b.a[0], b.a[1], b.b[0], b.b[1], b.half_w + 2.0]).collect();
     if let Some(f) = lay.ford_at {
@@ -2312,6 +2479,8 @@ pub fn gate_hull(cfg: &GameConfig) -> super::quality::Hull {
 
 /// The gates of step M1 on a stage built from `seed`: what it fails, in words (empty: it passes).
 pub fn gate_failures(cfg: &GameConfig, c: &ModCfg, seed: u32, map: &VoxelMap, land: &MapLand) -> Vec<String> {
+    let looked = looked(c, u64::from(seed));
+    let c = &looked;
     let (cuts, goals) = gate_marks(c, seed, land);
     let mut out = super::quality::gates(map, land, &cfg.pathing, &cfg.quality, &gate_hull(cfg), &cuts, &goals).failures(c.open_max_m);
     // M2 group 4: the hill's top, the ridge's crest and the quarry's floor reached on foot and by the hull
@@ -2368,6 +2537,9 @@ pub fn generate(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(u
 pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usize)) -> Result<(VoxelMap, MapLand), String> {
     let t0 = Instant::now();
     stage(0);
+    // the values the stage's look changes (the mountain's terraces, hills and ridges) hold in the building too
+    let looked = looked(c, u64::from(seed));
+    let c = &looked;
     let lay = plan(c, u64::from(seed));
     let n = lay.side;
     let mut materials = MaterialTable::new(&cfg.material)?;
@@ -2409,7 +2581,8 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
     // the deck at the banks' height, the road's: a bridge of these maps stands its lip over the water, no higher, so
     // the road goes on over it with no ramp and no step (the director's playtests, 2026-12-11)
     let lip = f64::from(c.lip_m);
-    (build.bridge_clear_wood, build.bridge_clear_conc, build.bridge_clear_steel) = (lip, lip, lip);
+    // (the old stone bridge's too: over the banks it left the road a step of 1.1 m past its ends, seed 4)
+    (build.bridge_clear_wood, build.bridge_clear_conc, build.bridge_clear_steel, build.bridge_clear_stone) = (lip, lip, lip, lip);
     let plan = {
         let mut p = Plot::new(&mut land, vh, fine_f, wl.floor() as i32, build, seed ^ 0x57a6_e000);
         p.road = roads.mask.clone();
@@ -2640,6 +2813,12 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
             if let Some(m) = look.mud_col {
                 materials.set_color(bg.mud, m);
             }
+            if let Some(m) = look.rock_col {
+                materials.set_color(ids.rock, m);
+            }
+            if let Some(m) = look.strata_col {
+                materials.set_color(ids.red, m);
+            }
             Some(bg)
         }
         None => None,
@@ -2659,6 +2838,14 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
     let soft = [Some(ids.dirt), Some(ids.sand), bground.as_ref().map(|b| b.grass), bground.as_ref().map(|b| b.grass_thin)];
     for rz in lay.rises.iter().filter(|r| r.kind == RiseKind::Quarry) {
         paint_quarry(&mut world, c, rz, cfg.world.voxel_m, &soft, ids.rock, look.track).map_err(|e| e.to_string())?;
+    }
+    // the mountain's snow over its line: the ground's tops, grass, soil and the rock's steps alike
+    let lk = &c.looks[lay.look];
+    if let (Some(above), Some(bg)) = (lk.snow_above_m, bground.as_ref()) {
+        let snow = materials.shade(bg.grass, lk.snow_col.unwrap_or(0xe9edf1))?;
+        let (g0, _) = heights(c, base);
+        let lands = [Some(ids.dirt), Some(ids.rock), Some(ids.sand), Some(bg.grass), Some(bg.grass_thin)];
+        paint_snow(&mut world, &land.hf, n, g0 + above, cfg.world.voxel_m, &lands, snow, u64::from(seed)).map_err(|e| e.to_string())?;
     }
     stage(6);
     world.settle();
@@ -2783,8 +2970,9 @@ mod tests {
     /// no hull and no man climbs.
     #[test]
     fn the_rises_stand_as_tall_as_they_should_and_their_ramps_are_the_way_up() {
-        // Arrange
-        let (c, gc) = (cfg(), game());
+        // Arrange: under the green look (the mountain's own values, its ramps among them, are its own test's)
+        let (mut c, gc) = (cfg(), game());
+        c.force_look = Some("verde".into());
         let base = gc.gis.base_m as f32;
         let (g0, _) = heights(&c, base);
         let mut no_ramps = c.clone();
@@ -2999,13 +3187,58 @@ mod tests {
         assert_eq!(land.land.spec.biome.as_ref().map(|b| b.id.as_str()), Some("desert"));
     }
 
+    /// The director (2026-12-12): a mountain look, under snow and more mountainous. Its values lift the terraces to
+    /// 4 m and the valley's walls to 28 m; the ground over its snow line is white and none under it; its hills and ridges
+    /// stand only where a hull reaches their foot (on 4 m terraces they stood on plateaus no hull reached: the gates
+    /// turned down seeds 4, 28 and 31).
+    #[test]
+    fn the_mountain_lifts_its_terraces_lies_under_snow_and_keeps_its_rises_within_a_hulls_reach() {
+        // Arrange
+        let (mut c, gc) = (cfg(), game());
+        c.force_look = Some("montagna".into());
+        let m = c.looks.iter().position(|l| l.id == "montagna").expect("a mountain look");
+        let looked = with_look(&c, m);
+        let (g0, _) = heights(&looked, gc.gis.base_m as f32);
+        let line = g0 + c.looks[m].snow_above_m.expect("a snow line");
+        // Act
+        let (map, land) = build(&gc, &c, 4, &mut |_| {}).expect("the mountain builds");
+        let snow = map.materials.id_of("GRASS~e9edf1").expect("a snow material");
+        let (n, v) = (land.land.n, map.voxel_m);
+        let (mut high, mut white, mut low_white) = (0, 0, 0);
+        for z in (0..n).step_by(3) {
+            for x in (0..n).step_by(3) {
+                let h = land.land.hf[x + n * z];
+                let (vx, vz) = (((x as f32 + 0.5) / v) as i32, ((z as f32 + 0.5) / v) as i32);
+                let top = ((h + 3.0) / v) as i32;
+                let mat = (0..=top).rev().map(|y| map.world.get(vx, y, vz).0).find(|&k| k != 0).unwrap_or(0);
+                if h > line + 2.0 {
+                    high += 1;
+                    white += usize::from(mat == snow);
+                }
+                low_white += usize::from(h < line - 2.0 && mat == snow);
+            }
+        }
+        // Assert
+        assert_eq!((looked.level_m, looked.bluff_levels), (4.0, 7));
+        assert_eq!(land.land.spec.biome.as_ref().map(|b| b.id.as_str()), Some("ice"));
+        assert!(high > 100, "solo {high} punti sopra la linea della neve");
+        assert!(white * 10 >= high * 7, "neve su {white} dei {high} punti sopra la linea");
+        assert_eq!(low_white, 0, "neve sotto la linea");
+        for seed in [4u32, 28, 31] {
+            let (map, land) = build(&gc, &c, seed, &mut |_| {}).expect("the mountain builds");
+            let fails = gate_failures(&gc, &c, seed, &map, &land);
+            assert!(fails.is_empty(), "seme {seed}: {fails:?}");
+        }
+    }
+
     /// Step M2, group 5: where the plan lays a village, at least six houses stand round its square, their doors within
     /// a quarter's reach of it, and a well in its middle; where it lays a petrol station, its tile holds the pumps and
     /// at least three fuel drums. Both turn up in seeds 1-20.
     #[test]
     fn the_villages_stand_round_their_square_and_the_petrol_stations_hold_their_drums() {
-        // Arrange
-        let (c, gc) = (cfg(), game());
+        // Arrange: under the green look (the others have fewer villages: the mountain's are rarer)
+        let (mut c, gc) = (cfg(), game());
+        c.force_look = Some("verde".into());
         let t = c.tile_m as f32;
         let (mut villages, mut stations) = (0, 0);
         for seed in 1..=20u32 {

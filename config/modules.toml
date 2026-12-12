@@ -153,3 +153,24 @@ canal_p = 0.7
 marsh_p = 0.6                 # ... and most meadows flooded into marshes
 lots = { ruins = 0.06, farm = 0.06, wood = 0.2, field = 0.2, meadow = 0.48 }
 
+
+[[looks]]
+id = "montagna"
+name = "montagna innevata"
+biome = "ice"                 # cold light, conifers, snow on the roofs
+weight = 0.25
+water_col = 0x4a8ea6          # a cold torrent ...
+grass_col = 0x6d8a58          # ... alpine grass in the valley ...
+grass_thin_col = 0x86977a
+soil_col = 0x7c7566           # ... over stony soil
+snow_above_m = 7.0            # snow over the second terrace, on the hills' and ridges' tops and the walls
+rock_col = 0x7f858c           # grey rock in the walls ...
+strata_col = 0x676c73         # ... its strata a darker grey
+river_p = 0.8                 # a torrent, narrow, often with a stream down from the slopes
+river_w_m = [7.0, 11.0]
+branch_p = 0.6
+pond_p = 0.35                 # now and then a tarn
+canal_p = 0.1
+lots = { ruins = 0.06, farm = 0.06, wood = 0.42, field = 0.08, meadow = 0.38 }
+# the director (2026-12-12): "la montagna con la neve e con orografia più montanara"
+set = { level_m = 4.0, hills = [4, 6], hill_r = [1.4, 2.8], terrace_max = 3, long_p = 0.75, bluff_levels = 7, hill_p = 1.0, hill_h_m = [12.0, 16.0], hill_r_m = [34.0, 16.0], ridge_p = 0.85, ridge_h_m = [9.0, 12.0], ridge_ramp_m = 38.0, quarry_p = 0.35, borgo_p = 0.45, fuel_p = 0.3 }
