@@ -472,6 +472,8 @@ pub fn wobble(x: i32, z: i32, scale: f64, seed: i32) -> f32 {
 pub enum PropKind {
     /// An oil drum, in its colour.
     Barrel,
+    /// A drum of fuel (M2 group 5, the petrol station): it bursts into a fireball when it is destroyed.
+    FuelDrum,
     /// A wooden crate.
     Crate,
     /// A stack of three tyres.

@@ -8831,6 +8831,24 @@ desc = "a vehicle drives it flat"
 type = "string"
 desc = "what it leaves: wreck, debris or none"
 
+["obstacle.blast_m"]
+type = "float"
+min = 0
+max = 20
+desc = "M2 group 5: the reach of the fireball it bursts in when destroyed (a fuel drum), metres; absent none"
+
+["obstacle.blast_dmg"]
+type = "float"
+min = 0
+max = 500
+desc = "that fireball's damage at its middle"
+
+["obstacle.crater_m"]
+type = "float"
+min = 0
+max = 5
+desc = "the hole that burst leaves in the ground, metres"
+
 ["rules.ai.ai_thinks"]
 type = "int"
 min = 1

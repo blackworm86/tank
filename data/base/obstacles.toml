@@ -54,6 +54,19 @@ dies = "debris"
 status = "draft"
 source = "proposta porting-mappe 2026-12-04: nel JS erano voxel, nessun numero"
 
+[obstacle.fuel_drum]  # a drum of fuel at a petrol station (M2 group 5): it bursts into a fireball
+hp = 40
+armour = "obstacle_steel_thin"
+cover = 1
+blocks = false
+crush = true
+dies = "debris"
+blast_m = 5.0     # its fireball's reach: a man inside it is caught, a hull scorched
+blast_dmg = 45    # at its middle, as a light HE round's
+crater_m = 1.0    # the hole it leaves in the ground
+status = "draft"
+source = "proposta M2 gruppo 5 2026-12-12: distributore in rovina, pericolo d'esplosione"
+
 [obstacle.pump]  # a petrol pump (js addProp pump)
 hp = 100
 armour = "obstacle_steel_thin"

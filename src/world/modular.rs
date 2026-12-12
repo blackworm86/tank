@@ -151,6 +151,18 @@ pub struct ModCfg {
     pub quarry_bench_w_m: f32,
     /// See `quarry_p`.
     pub quarry_ramp_w_m: f32,
+    /// M2 group 5: a village round a square's chance, its square's half side and its houses' storeys.
+    pub borgo_p: f64,
+    /// See `borgo_p`.
+    pub borgo_square_m: i32,
+    /// See `borgo_p`.
+    pub borgo_floors: [i32; 2],
+    /// See `borgo_p`: the share of its houses left in ruins.
+    pub borgo_ruin_p: f64,
+    /// M2 group 5: a petrol station by the crossroads' chance and its fuel drums.
+    pub fuel_p: f64,
+    /// See `fuel_p`.
+    pub fuel_drums: u32,
     /// M2 group 3: the pond's chance, radius and waters.
     pub pond_p: f64,
     /// See `pond_p`.
@@ -196,6 +208,10 @@ pub enum Lot {
     Ridge,
     /// A quarry (M2 group 4): a pit in benches, a haul ramp down to its floor.
     Quarry,
+    /// A village's quarter round its square (M2 group 5): four tiles, the square at their shared corner.
+    Borgo,
+    /// A ruined petrol station by the crossroads (M2 group 5): its canopy, its shop, wrecks and fuel drums.
+    Fuel,
 }
 
 /// What a rise of the ground is (M2 group 4).
@@ -293,6 +309,10 @@ pub struct Layout {
     pub pond: Option<usize>,
     /// M2 group 4: the tall hill, the ridge and the quarry the stage has.
     pub rises: Vec<Rise>,
+    /// M2 group 5: the village's square's middle, metres, if the stage has a village.
+    pub borgo: Option<Vec2>,
+    /// M2 group 5: the petrol station's tile, if the stage has one.
+    pub fuel: Option<usize>,
 }
 
 impl Layout {
@@ -796,6 +816,44 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
             }
         }
     }
+    // M2 group 5 (its own dice, so the stages before it keep their draws): a petrol station on a corner of the
+    // crossroads; a village of four tiles round a square, beside a road, on one terrace
+    let (mut borgo, mut fuel) = (None, None);
+    {
+        let mut rr = LandRng::new((seed as u32) ^ 0x8040_6070);
+        let mut r3 = move || rr.next_f64();
+        if r3() < c.fuel_p {
+            // a corner of the crossroads, between its two roads: the tiles beside it have a road down their middle
+            // and no room for the forecourt (seed 1)
+            let by: Vec<usize> = [(1i32, 1i32), (-1, -1), (1, -1), (-1, 1)]
+                .iter()
+                .filter_map(|&(dc, dr)| {
+                    let (col, row) = (cm as i32 + dc, rs as i32 + dr);
+                    (col >= 0 && row >= 0 && (col as usize) < g && (row as usize) < g).then(|| col as usize + g * row as usize)
+                })
+                .filter(|&i| lot[i] == Lot::Ruins || (free(&lot, i) && !road_tile[i]))
+                .collect();
+            if let Some(&i) = by.get((r3() * by.len() as f64) as usize) {
+                lot[i] = Lot::Fuel;
+                fuel = Some(i);
+            }
+        }
+        if r3() < c.borgo_p {
+            let block_tile = checkpoint.map(|(q, _, _)| (q.x as usize / t).min(g - 1) + g * (q.y as usize / t).min(g - 1));
+            // a road may cross its quarters (a village stands on its road): its houses keep off the carriageway
+            let ok = |i: usize| free(&lot, i) && !flat[i] && i / g >= 1 && i / g + 1 < g && pois.iter().chain(block_tile.iter()).all(|&j| apart(i, j)) && rises.iter().all(|rz: &Rise| Vec2::new(xc(i % g), zc(i / g)).distance(rz.at) > 1.5 * t as f32);
+            let cands: Vec<[usize; 4]> = (0..g - 1)
+                .flat_map(|z| (0..g - 1).map(move |x| [x + g * z, x + 1 + g * z, x + g * (z + 1), x + 1 + g * (z + 1)]))
+                .filter(|b| b.iter().all(|&i| ok(i) && level[i] == level[b[0]]) && b.iter().any(|&i| road_tile[i] || beside_road(i)))
+                .collect();
+            if let Some(b) = cands.get((r3() * cands.len() as f64) as usize) {
+                for &i in b {
+                    lot[i] = Lot::Borgo;
+                }
+                borgo = Some(Vec2::new(((b[0] % g + 1) * t) as f32, ((b[0] / g + 1) * t) as f32));
+            }
+        }
+    }
     // an outpost on the highest terrace if none stands yet (two tiles from the depot, the wreck and the checkpoint),
     // woods on the other tops
     let block = checkpoint.map(|(q, _, _)| (q.x as usize / t).min(g - 1) + g * (q.y as usize / t).min(g - 1));
@@ -845,7 +903,7 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
     }
     let start = Vec2::new(xc(start_col) + 12.0, 16.0);
     let exit = Vec2::new(xc(exit_col) + 12.0, side as f32 - 16.0);
-    Layout { g, t, side, level, lot, road_tile, river, half, bend, ways, start, exit, camp, ford_at, depot, wreck, checkpoint, stone, fallen_at, foot_at, branch, branch_half, branch_deep, stones_at, canal, pond, rises }
+    Layout { g, t, side, level, lot, road_tile, river, half, bend, ways, start, exit, camp, ford_at, depot, wreck, checkpoint, stone, fallen_at, foot_at, branch, branch_half, branch_deep, stones_at, canal, pond, rises, borgo, fuel }
 }
 
 /// How high the ground of rise `rz` stands over its tiles' terraces at `p` (a quarry: negative, its depth), metres,
@@ -1434,6 +1492,138 @@ fn stores(p: &mut Plot, kind: PropKind, x: f64, z: f64) {
 /// The depot (R7): a yard walled round with a gate toward the road and one opposite (the tank drives through), a
 /// warehouse along one side, a container in a corner, crates and drums by the warehouse's door; its stores are taken
 /// as a wreck's are (a point of [`Plot::wrecks`]), its guards' camp stands in the yard (a site).
+/// M2 group 5: a village round its square at `at`: the square paved, a well in its middle; four alleys out of it; in
+/// each quarter a house facing the square across each of its sides and one walled in its yard at the corner, of one to
+/// three storeys, some in ruins; in one quarter the church and its bell tower in place of a house, half the time; a
+/// wreck and a barricade of sandbags in the square.
+fn borgo(p: &mut Plot, c: &ModCfg, at: Vec2, made: &mut Made) {
+    use super::plot::Pave;
+    let (cx, cz) = (at.x as i32, at.y as i32);
+    let s = c.borgo_square_m;
+    let g = p.area_g(cx - s, cz - s, 2 * s, 2 * s);
+    p.level_ground(cx - s - 1, cz - s - 1, 2 * s + 2, 2 * s + 2, g, 1);
+    for dz in -s..s {
+        for dx in -s..s {
+            p.pave_col(cx + dx, cz + dz, Pave::Worn);
+        }
+    }
+    // the alleys: 4 m wide, out of the square's sides to the quarters' far edges
+    for (ax, az) in [(1i32, 0i32), (-1, 0), (0, 1), (0, -1)] {
+        for k in s..s + 20 {
+            for w in -2..2 {
+                let (x, z) = if ax != 0 { (cx + ax * k, cz + w) } else { (cx + w, cz + az * k) };
+                p.pave_col(x, z, Pave::Worn);
+            }
+        }
+    }
+    p.keep_area(cx - s, cz - s, 2 * s, 2 * s, 1);
+    kit::fine_cylinder(p, f64::from(cx), f64::from(cz), 1.6, f64::from(g), 1.0, fm::CONC, None, None, None);
+    let mut well = Prop::new(PropKind::Well, f64::from(cx) + 0.5, f64::from(g) + 1.0, f64::from(cz) + 0.5);
+    well.anchor[1] = g;
+    p.props.push(well);
+    let church = p.r() < 0.5;
+    let mut church_built = false;
+    let floors = |p: &mut Plot| c.borgo_floors[0] + (p.r() * f64::from(c.borgo_floors[1] - c.borgo_floors[0] + 1)) as i32;
+    let mut house_at = |p: &mut Plot, x0: i32, z0: i32, w: i32, d: i32, face: [f64; 2], yard: bool| {
+        if !free(p, x0, z0, w, d, 0) {
+            return;
+        }
+        p.level_ground(x0 - 1, z0 - 1, w + 2, d + 2, g, 1);
+        let ruin = (p.r() < c.borgo_ruin_p).then(|| 0.4 + p.r() * 0.4);
+        let brick = p.r() < 0.6;
+        let h = House {
+            name: "casa del borgo",
+            wall: if brick { fm::BRICK } else { fm::PLAST },
+            corner: Some(fm::BRICK),
+            roof: Roof::Gable,
+            roof_t: Some(fm::TILE),
+            floors: floors(p).min(if ruin.is_some() { 2 } else { 3 }),
+            lived: Some(Lived::Folk),
+            ruin,
+            face,
+            ..Default::default()
+        };
+        house::build(p, x0, z0, w, d, g, &h);
+        if yard && p.r() < 0.7 {
+            kit::plot_ring(p, x0 - 2, z0 - 2, w + 4, d + 4, face, true);
+        }
+        made.places += 1;
+    };
+    for (sx, sz) in [(1i32, 1i32), (-1, 1), (1, -1), (-1, -1)] {
+        // across the square's side along x, then along z, then walled at the corner
+        let (wa, da) = (7, 7 + (p.r() * 2.5) as i32);
+        let (xa, za) = (if sx > 0 { cx + 2 } else { cx - 2 - wa }, if sz > 0 { cz + s + 1 } else { cz - s - 1 - da });
+        if church && (sx, sz) == (-1, -1) {
+            if free(p, cx - 8, cz - s - 11, 6, 10, 0) {
+                p.level_ground(cx - 9, cz - s - 12, 8, 12, g, 1);
+                kit::church(p, cx - 8, cz - s - 11, g);
+                church_built = true;
+            }
+            if free(p, cx - s - 6, cz - s - 6, 3, 3, 0) {
+                p.level_ground(cx - s - 7, cz - s - 7, 5, 5, g, 1);
+                kit::belltower(p, cx - s - 6, cz - s - 6, g);
+            }
+        } else {
+            house_at(p, xa, za, wa, da, [0.0, -f64::from(sz)], false);
+        }
+        let (wb, db) = (7 + (p.r() * 2.5) as i32, 7);
+        let (xb, zb) = (if sx > 0 { cx + s + 1 } else { cx - s - 1 - wb }, if sz > 0 { cz + 2 } else { cz - 2 - db });
+        house_at(p, xb, zb, wb, db, [-f64::from(sx), 0.0], false);
+        if !(church && (sx, sz) == (-1, -1)) {
+            let (xc, zc) = (if sx > 0 { cx + s + 4 } else { cx - s - 4 - 7 }, if sz > 0 { cz + s + 4 } else { cz - s - 4 - 7 });
+            house_at(p, xc, zc, 7, 7, [-f64::from(sx), 0.0], true);
+        }
+    }
+    // a wreck in a corner of the square, a barricade of sandbags across one alley's mouth
+    let (wx, wz) = (cx + s - 5, cz - s + 2);
+    if free(p, wx, wz, 4, 2, 0) {
+        kit::fine_car(p, wx, wz, g, true, fm::METAL);
+        p.wrecks.push([wx as f32, wz as f32]);
+    }
+    let side = (p.r() * 4.0) as i32;
+    let (bx, bz, ax) = match side {
+        0 => (cx + s + 1, cz - 2, false),
+        1 => (cx - s - 2, cz - 2, false),
+        2 => (cx - 2, cz + s + 1, true),
+        _ => (cx - 2, cz - s - 2, true),
+    };
+    sandbags(p, bx, bz, 4, ax, g);
+    p.cover.push([cx, cz]);
+    made.places += u32::from(church_built);
+}
+
+/// M2 group 5: a ruined petrol station on tile (`col`, `row`) by the crossroads: its canopy, pumps and shop, two
+/// wrecks by its forecourt and `fuel_drums` drums of fuel about it, which burst when they are hit.
+fn fuel_station(p: &mut Plot, lay: &Layout, c: &ModCfg, col: usize, row: usize, made: &mut Made) {
+    let Some((x0, z0, g)) = spot(p, lay, col, row, 12, 12, 2, 30) else { return };
+    p.level_ground(x0 - 1, z0 - 1, 14, 14, g, 1);
+    kit::petrol_station(p, x0, z0, g);
+    made.places += 1;
+    for (k, (dx, dz)) in [(-3, 1), (8, 9)].into_iter().enumerate() {
+        let (wx, wz) = (x0 + dx, z0 + dz);
+        if free(p, wx, wz, if k == 0 { 2 } else { 4 }, if k == 0 { 4 } else { 2 }, 0) {
+            kit::fine_car(p, wx, wz, g, k == 1, fm::METAL);
+            p.wrecks.push([wx as f32, wz as f32]);
+        }
+    }
+    for k in 0..c.fuel_drums {
+        let a = k as f64 * 1.1 + p.r() * 0.5;
+        let (x, z) = (f64::from(x0) + 6.0 + a.cos() * (5.0 + p.r() * 2.0), f64::from(z0) + 5.0 + a.sin() * (5.0 + p.r() * 2.0));
+        if !free(p, x as i32, z as i32, 1, 1, 0) {
+            continue;
+        }
+        let mut d = Prop::new(PropKind::FuelDrum, x + 0.5, f64::from(g), z + 0.5);
+        d.anchor[1] = g - 1;
+        d.crush = true;
+        d.col = Some(0x9a2a1e);
+        p.props.push(d);
+    }
+    let mut fire = Prop::new(PropKind::Fire, f64::from(x0) + 11.5, f64::from(g), f64::from(z0) + 1.5);
+    fire.anchor[1] = g - 1;
+    p.props.push(fire);
+    p.cover.push([x0 + 6, z0 + 5]);
+}
+
 fn depot(p: &mut Plot, tx: i32, tz: i32, t: i32, made: &mut Made) {
     let (x0, z0, w, d) = (tx + 3, tz + 3, t - 6, t - 6);
     let g = p.area_g(x0, z0, w, d);
@@ -1672,6 +1862,15 @@ fn fill_lots(p: &mut Plot, lay: &Layout, c: &ModCfg, seed: u64, wood: &mut [u8],
                     }
                 }
                 Lot::Depot => depot(p, tx, tz, t, made),
+                Lot::Borgo => {
+                    // the village once, from the tile at its square's lower corner
+                    if let Some(at) = lay.borgo
+                        && (at.x as i32, at.y as i32) == (tx + t, tz + t)
+                    {
+                        borgo(p, c, at, made);
+                    }
+                }
+                Lot::Fuel => fuel_station(p, lay, c, col, row, made),
                 Lot::Wreck => convoy_wreck(p, tx, tz, t, made),
                 Lot::Checkpoint => {
                     if let Some((at, dir, class)) = lay.checkpoint {
@@ -1862,11 +2061,14 @@ pub fn gate_marks(c: &ModCfg, seed: u32, land: &MapLand) -> (Vec<[f32; 5]>, Vec<
     let mut goals = Vec::new();
     for row in 0..lay.g {
         for col in 0..lay.g {
-            if matches!(lay.lot[lay.tile(col, row)], Lot::Outpost | Lot::Trench | Lot::Ruins | Lot::Farm | Lot::Depot | Lot::Wreck | Lot::Checkpoint) {
+            if matches!(lay.lot[lay.tile(col, row)], Lot::Outpost | Lot::Trench | Lot::Ruins | Lot::Farm | Lot::Depot | Lot::Wreck | Lot::Checkpoint | Lot::Fuel) {
                 let m = lay.mid(col, row);
                 goals.push([m.x, m.y]);
             }
         }
+    }
+    if let Some(b) = lay.borgo {
+        goals.push([b.x + 3.0, b.y + 3.0]);
     }
     (cuts, goals)
 }
@@ -2460,6 +2662,41 @@ mod tests {
             assert!(open >= 3, "seme {seed}: lo stagno ha solo {open} direzioni libere da alberi");
         }
         assert!(ponds > 0, "nessuno stagno nei semi 1-16");
+    }
+
+    /// Step M2, group 5: where the plan lays a village, at least six houses stand round its square, their doors within
+    /// a quarter's reach of it, and a well in its middle; where it lays a petrol station, its tile holds the pumps and
+    /// at least three fuel drums. Both turn up in seeds 1-20.
+    #[test]
+    fn the_villages_stand_round_their_square_and_the_petrol_stations_hold_their_drums() {
+        // Arrange
+        let (c, gc) = (cfg(), game());
+        let t = c.tile_m as f32;
+        let (mut villages, mut stations) = (0, 0);
+        for seed in 1..=20u32 {
+            // Act
+            let lay = plan(&c, u64::from(seed));
+            if lay.borgo.is_none() && lay.fuel.is_none() {
+                continue;
+            }
+            let (_map, land) = build(&gc, &c, seed, &mut |_| {}).expect("the stage builds");
+            // Assert
+            if let Some(b) = lay.borgo {
+                villages += 1;
+                let round = land.buildings.iter().filter(|h| Vec2::new(h.x0 as f32 + h.w as f32 / 2.0, h.z0 as f32 + h.d as f32 / 2.0).distance(b) < t).count();
+                assert!(round >= 6, "seme {seed}: solo {round} case attorno alla piazza");
+                let well = land.props.iter().any(|q| q.kind == PropKind::Well && Vec2::new(q.at[0] as f32, q.at[2] as f32).distance(b) < 2.0);
+                assert!(well, "seme {seed}: nessun pozzo in mezzo alla piazza");
+            }
+            if let Some(i) = lay.fuel {
+                stations += 1;
+                let m = lay.mid(i % lay.g, i / lay.g);
+                let near = |k: PropKind| land.props.iter().filter(|q| q.kind == k && Vec2::new(q.at[0] as f32, q.at[2] as f32).distance(m) < t * 0.75).count();
+                assert!(near(PropKind::Pump) >= 2, "seme {seed}: il distributore non ha le pompe");
+                assert!(near(PropKind::FuelDrum) >= 3, "seme {seed}: solo {} fusti di carburante", near(PropKind::FuelDrum));
+            }
+        }
+        assert!(villages >= 3 && stations >= 3, "borghi {villages}, distributori {stations} nei semi 1-20");
     }
 
     /// Step M2, group 1 (rules R7): every stage (seeds 1-12) holds a depot, a wreck and a checkpoint, each two tiles or
