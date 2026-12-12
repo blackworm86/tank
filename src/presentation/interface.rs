@@ -542,6 +542,7 @@ pub fn update_fog(
         f.set_blds(bld);
         f.set_veils(veil);
         f.veil_see_m = nav.veil_see_m;
+        (f.high_per_m, f.high_max) = (cfg.combat.high_sight_per_m, cfg.combat.high_sight_max);
         commands.insert_resource(f);
         return;
     };

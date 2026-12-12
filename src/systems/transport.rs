@@ -32,7 +32,7 @@ use serde::Deserialize;
 
 use super::{
     armour::{Body, Plates},
-    combat::{Battle, ForeignRound, HullMark, Target, hit_chance, sees},
+    combat::{Battle, ForeignRound, HullMark, Target, high_aim, hit_chance, plunge, sees},
     formation::{self, TankAt, TankFormation},
     fx::Fx,
     hittable::{Burst, HitCtx, HitIn, HitSet, Hittable, Hulls, SmallHit, hit_body},
@@ -1095,7 +1095,9 @@ pub fn fire_all(time: Res<Time>, cfg: Res<GameConfig>, mut tr: ResMut<Transports
         if t.cool > 0.0 || super::tank::ang_diff(t.turret_yaw, want).abs() > cfg.infantry.ride.aim_tol_deg.to_radians() {
             continue;
         }
-        let p = hit_chance(c, def.acc, d, def.range, t.d.moving && t.d.vs.abs() > 0.5, t_moving, cover, vehicle);
+        // S2: from above it aims better and fires over low cover
+        let dh = from.y - at.y;
+        let p = (hit_chance(c, def.acc, d, def.range, t.d.moving && t.d.vs.abs() > 0.5, t_moving, plunge(c, dh, cover), vehicle) * high_aim(c, dh)).min(1.0);
         let (k, j) = (super::hittable::next(&mut dice), super::hittable::next(&mut dice));
         t.cool = def.rate * (1.0 + c.rate_jitter * (2.0 * j - 1.0));
         b.carried.push(ForeignRound { from, to: at, target, hit: k < p, damage: def.damage, sup: cfg.ai.sup.mg });

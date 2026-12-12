@@ -95,6 +95,10 @@ pub struct Fog {
     veils: Vec<f32>,
     /// See `veils`.
     pub veil_see_m: f32,
+    /// S2 (design/montagna.md): an eye sees this much farther a metre it stands over what it looks at ...
+    pub high_per_m: f32,
+    /// ... up to this factor of its reach (1: no gain).
+    pub high_max: f32,
 }
 
 /// The fog's cell, metres: one column of the world's 1 m grid, so the edge of what is seen steps as the voxels do
@@ -127,6 +131,8 @@ impl Fog {
             smokes: Vec::new(),
             veils: Vec::new(),
             veil_see_m: 0.0,
+            high_per_m: 0.0,
+            high_max: 1.0,
         }
     }
 
@@ -265,7 +271,8 @@ impl Fog {
         }
         eyes.iter().any(|f| {
             let d = f.pos.distance(p);
-            if d > f.r || self.smokes.iter().any(|&(c, r)| seg_dist(f.pos, p, c) < r) {
+            let reach = f.r * (1.0 + self.high_per_m * (f.y - y).max(0.0)).min(self.high_max.max(1.0));
+            if d > reach || self.smokes.iter().any(|&(c, r)| seg_dist(f.pos, p, c) < r) {
                 return false;
             }
             let cell = |v: Vec2| (v.x.floor() as i32, v.y.floor() as i32);
@@ -320,6 +327,21 @@ mod tests {
         assert!(f.seen_at(Vec2::new(69.0, 50.0)) && f.seen_at(Vec2::new(50.0, 31.5)));
         assert!(!f.seen_at(Vec2::new(73.0, 50.0)) && !f.seen_at(Vec2::new(50.0, 90.0)));
         assert!(f.explored(Vec2::new(69.0, 50.0)) && !f.explored(Vec2::new(90.0, 90.0)));
+    }
+
+    /// S2 (design/montagna.md): an eye 20 m over a man sees him half as far again as its reach; level, no farther.
+    #[test]
+    fn an_eye_high_over_a_man_sees_him_farther() {
+        // Arrange
+        let mut f = flat(100.0);
+        (f.high_per_m, f.high_max) = (0.03, 1.5);
+        let (low, high) = (Eye { pos: Vec2::new(50.0, 50.0), y: 1.5, r: 20.0 }, Eye { pos: Vec2::new(50.0, 50.0), y: 21.5, r: 20.0 });
+        // Act
+        let (low_far, high_far, high_beyond) = (f.sees(&[low], Vec2::new(78.0, 50.0), 1.8), f.sees(&[high], Vec2::new(78.0, 50.0), 1.8), f.sees(&[high], Vec2::new(82.0, 50.0), 1.8));
+        // Assert
+        assert!(!low_far, "level: 28 m is past its 20 m");
+        assert!(high_far, "20 m over him: 28 m is within its 30 m");
+        assert!(!high_beyond, "but not 32 m");
     }
 
     #[test]

@@ -67,6 +67,21 @@ pub struct MountCfg {
     pub plateau_roll_m: f32,
     /// Boulders (heavy cover): in the valley, at the cliff's foot, on the shoulder.
     pub boulders: [u32; 3],
+    /// M1: the impianti's weights, «Altura fortificata» and «Salita al passo» ...
+    pub layouts: [f64; 2],
+    /// ... or the one every seed takes ([`ALTURA`], [`PASS`]; for the tests and `--impianto`).
+    #[serde(default)]
+    pub force_layout: Option<usize>,
+    /// «Salita al passo»: the saddle's height over the valley's mouth ...
+    pub pass_h_m: [f32; 2],
+    /// ... the valley's floor's rise to the head wall's foot ...
+    pub floor_rise_m: f32,
+    /// ... the head wall's rim, a share of the stage's length from the start ...
+    pub head_at: [f32; 2],
+    /// ... the massifs on either side over the saddle ...
+    pub massif_m: [f32; 2],
+    /// ... and how far the valley's sides wander, metres.
+    pub side_wander_m: f32,
 }
 
 /// The escarpment the plan lays, for [`ground`] and [`dress`].
@@ -84,10 +99,24 @@ pub struct Mount {
     pub fort: Vec2,
     /// The spur's middle x, half width and tip z, metres.
     pub spur: (f32, f32, f32),
-    /// The gully's line every metre, from its foot in the valley to its top on the spur.
-    pub gully: Vec<Vec2>,
+    /// The gullies' lines every metre, each from its foot in the valley to its top on the plateau.
+    pub gullies: Vec<Vec<Vec2>>,
     /// The switchbacks on the road: the indices of the way's points from the first leg's start to the last's end.
     pub climb: (usize, usize),
+    /// How much the valley's floor rises from the start to the face's foot, metres.
+    pub floor_rise: f32,
+    /// The massifs walling the valley in («Salita al passo»).
+    pub walls: Option<Walls>,
+}
+
+/// The massifs on either side of a valley: per row z, its sides' x; their tops over the stage's level 0 and their
+/// faces' run, metres.
+#[derive(Clone, Debug)]
+pub struct Walls {
+    pub left: Vec<f32>,
+    pub right: Vec<f32>,
+    pub top: f32,
+    pub run: f32,
 }
 
 /// The cliff's kind of face.
@@ -106,8 +135,240 @@ fn smooth(e0: f32, e1: f32, x: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
-/// The plan of a mountain stage from `seed`, under look `look` (its lots' weights), on the stage's values `c`.
+/// The plan of a mountain stage from `seed`, under look `look` (its lots' weights), on the stage's values `c`: one of
+/// the impianti of M1 by the weights `layouts` (or `force_layout`).
 pub fn plan(c: &ModCfg, mc: &MountCfg, seed: u64, look: usize) -> Layout {
+    let pick = mc.force_layout.unwrap_or_else(|| {
+        let total: f64 = mc.layouts.iter().sum();
+        let v = LandRng::new((seed as u32) ^ 0x1a70_7e5d).next_f64() * total;
+        usize::from(v >= mc.layouts[0])
+    });
+    if pick == PASS { plan_pass(c, mc, seed, look) } else { plan_altura(c, mc, seed, look) }
+}
+
+/// «Altura fortificata».
+pub const ALTURA: usize = 0;
+/// «Salita al passo».
+pub const PASS: usize = 1;
+
+/// Where a tile's middle stands, for its lot.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Ground {
+    Valley,
+    Face,
+    Plateau,
+    Massif,
+}
+
+/// The tiles' lots and which tiles a road crosses: the fort's tile its outpost, the faces bare, the plateau firs and
+/// pastures (a field of fire round the fort), the massifs' tops firs, the valley by the look's weights.
+#[allow(clippy::too_many_arguments)]
+fn lots_of(c: &ModCfg, look: usize, seed: u64, g: usize, t: usize, pts: &[Vec2], fort: Vec2, start: Vec2, exit: Vec2, at: &dyn Fn(Vec2) -> Ground) -> (Vec<Lot>, Vec<bool>) {
+    let tf = t as f32;
+    let tile_of = |p: Vec2| ((p.x.max(0.0) as usize) / t).min(g - 1) + g * ((p.y.max(0.0) as usize) / t).min(g - 1);
+    let mut road_tile = vec![false; g * g];
+    for p in pts {
+        road_tile[tile_of(*p)] = true;
+    }
+    let w = c.looks.get(look).and_then(|l| l.lots.clone()).unwrap_or_else(|| c.lots.clone());
+    let mut lr = LandRng::new((seed as u32) ^ 0x3a0b_1075);
+    let mut lot = vec![Lot::Open; g * g];
+    for row in 0..g {
+        for col in 0..g {
+            let i = col + g * row;
+            let m = Vec2::new(col as f32 * tf + tf / 2.0, row as f32 * tf + tf / 2.0);
+            let v = lr.next_f64();
+            let near = [m, m + Vec2::new(0.0, 10.0), m - Vec2::new(0.0, 10.0), m + Vec2::new(10.0, 0.0), m - Vec2::new(10.0, 0.0)];
+            lot[i] = if i == tile_of(fort) {
+                Lot::Outpost
+            } else if near.iter().any(|&p| at(p) == Ground::Face) {
+                Lot::Open
+            } else if at(m) == Ground::Massif {
+                if v < 0.55 { Lot::Wood } else { Lot::Open }
+            } else if at(m) == Ground::Plateau {
+                if m.distance(fort) < 48.0 || road_tile[i] || v >= 0.45 { Lot::Meadow } else { Lot::Wood }
+            } else if road_tile[i] {
+                Lot::Meadow
+            } else {
+                let total = w.ruins + w.farm + w.wood + w.field + w.meadow;
+                let mut x = v * total;
+                let mut pick = Lot::Meadow;
+                for (k, l) in [(w.ruins, Lot::Ruins), (w.farm, Lot::Farm), (w.wood, Lot::Wood), (w.field, Lot::Field), (w.meadow, Lot::Meadow)] {
+                    if x < k {
+                        pick = l;
+                        break;
+                    }
+                    x -= k;
+                }
+                pick
+            };
+        }
+    }
+    lot[tile_of(start)] = Lot::Start;
+    lot[tile_of(exit)] = Lot::Exit;
+    (lot, road_tile)
+}
+
+/// The switchbacks from `xa` to `xb` and back, `legs` of them, `gap` metres apart up the slope, the last at `z_top`,
+/// joined by hairpins out past their ends; `east`: the first leg runs toward `xb`.
+fn switchbacks(xa: f32, xb: f32, z_top: f32, legs: usize, gap: f32) -> Vec<Vec2> {
+    let mut climb: Vec<Vec2> = Vec::new();
+    for k in 0..legs {
+        let z = z_top - (legs - 1 - k) as f32 * gap;
+        let east = k % 2 == 0;
+        let (from, to) = if east { (xa, xb) } else { (xb, xa) };
+        climb.push(Vec2::new(from, z));
+        climb.push(Vec2::new(to, z));
+        if k + 1 < legs {
+            let rr = gap / 2.0;
+            let out = if east { 1.0 } else { -1.0 };
+            for s in 1..12 {
+                let a = std::f32::consts::PI * s as f32 / 12.0;
+                climb.push(Vec2::new(to + out * rr * a.sin(), z + rr * (1.0 - a.cos())));
+            }
+        }
+    }
+    climb
+}
+
+/// The face's run per column from its kinds, blended over 12 m where the kinds meet.
+fn runs(sector: &[u8], cliff_run: f32, climb_h: f32, mc: &MountCfg) -> Vec<f32> {
+    let n = sector.len();
+    let raw: Vec<f32> = sector
+        .iter()
+        .map(|&s| match s {
+            CLIFF => cliff_run,
+            HILLSIDE => climb_h / mc.slope_grade,
+            _ => climb_h / mc.shoulder_grade,
+        })
+        .collect();
+    (0..n)
+        .map(|x| {
+            let (a, b) = (x.saturating_sub(6), (x + 6).min(n - 1));
+            raw[a..=b].iter().sum::<f32>() / (b - a + 1) as f32
+        })
+        .collect()
+}
+
+/// «Salita al passo» (M1): an elongated stage, a valley between massifs rising from the start to the foot of its head
+/// wall, the head wall climbed by the road in switchbacks across its middle (the hulls' one way) and by two gullies
+/// near its sides (the men's, covered), the saddle on top held by the raiders' fort over the switchbacks, the exit
+/// beyond it. The massifs stand over the saddle; their faces are rock benches nobody climbs but the climbers.
+pub fn plan_pass(c: &ModCfg, mc: &MountCfg, seed: u64, look: usize) -> Layout {
+    let t = c.tile_m;
+    let mut rng = LandRng::new((seed as u32) ^ 0x9a55_0b1e);
+    let mut r = move || rng.next_f64() as f32;
+    let pick_in = |a: [usize; 2], v: f32| a[0] + ((a[1] - a[0] + 1) as f32 * v).floor().min((a[1] - a[0]) as f32) as usize;
+    let g = pick_in(c.long_tiles, r()).max(9);
+    let wide = pick_in(c.long_wide, r()).min(g - 2);
+    let n = g * t;
+    let (nf, tf) = (n as f32, t as f32);
+    let h = lerp(mc.pass_h_m, r());
+    let flip = r() < 0.5;
+    let rise = mc.floor_rise_m;
+    let massif = lerp(mc.massif_m, r());
+    let head = lerp(mc.head_at, r()) * nf;
+    let cx = nf / 2.0;
+    let half = wide as f32 * tf / 2.0;
+    // the valley's sides: wandering, closing in toward the saddle
+    let (sl, sr) = ((seed as i32) ^ 0x51de, (seed as i32) ^ 0x51df);
+    let side = |z: usize, s: i32, sign: f32| {
+        let zf = z as f32 + 0.5;
+        let narrow = half * (1.0 - 0.4 * smooth(head - 50.0, head + 40.0, zf));
+        let wander = (fbm(f64::from(zf) / 55.0, 1.3, s, 3) as f32 - 0.5) * 2.0 * mc.side_wander_m;
+        cx + sign * narrow + wander
+    };
+    let left: Vec<f32> = (0..n).map(|z| side(z, sl, -1.0)).collect();
+    let right: Vec<f32> = (0..n).map(|z| side(z, sr, 1.0)).collect();
+    // the head wall: the road's hillside across its middle, rock benches toward the sides
+    let climb_h = (h - rise - 1.5).max(1.0);
+    let head_half = half * 0.75;
+    let leg_max = mc.leg_max_m.min(head_half * 2.0 - 70.0).max(40.0);
+    let legs = (climb_h / mc.road_grade / leg_max).ceil().clamp(2.0, 5.0) as usize;
+    let leg_len = climb_h / legs as f32 / mc.road_grade;
+    let (xa, xb) = (cx - leg_len / 2.0, cx + leg_len / 2.0);
+    let sector: Vec<u8> = (0..n).map(|x| if (xa - 12.0..=xb + 12.0).contains(&(x as f32 + 0.5)) { HILLSIDE } else { CLIFF }).collect();
+    let cliff_run = climb_h / mc.cliff_grade;
+    let run = runs(&sector, cliff_run, climb_h, mc);
+    let ws = (seed as i32) ^ 0x3a0c;
+    let rim: Vec<f32> = (0..n)
+        .map(|x| {
+            let xf = x as f32 + 0.5;
+            let calm = if sector[x] == HILLSIDE { 0.2 } else { 1.0 };
+            head + (fbm(f64::from(xf) / 50.0, 2.9, ws, 3) as f32 - 0.5) * 2.0 * mc.rim_wander_m * calm
+        })
+        .collect();
+    // the switchbacks, their last leg just under the rim
+    let z_top = (xa as usize..xb as usize).map(|x| rim[x.min(n - 1)]).sum::<f32>() / (xb - xa).max(1.0) - 4.0;
+    let climb = switchbacks(xa, xb, z_top, legs, mc.leg_gap_m);
+    let first = climb[0];
+    let last = *climb.last().expect("the climb");
+    // the fort on the saddle, beside the road over the switchbacks; the exit beyond it
+    let fort_x = cx + if last.x > cx { -1.0 } else { 1.0 } * 36.0;
+    let fort = Vec2::new((fort_x / tf).floor() * tf + tf / 2.0, ((head + 24.0) / tf).floor() * tf + tf / 2.0);
+    let start = Vec2::new((cx / tf).floor() * tf + tf / 2.0, tf / 2.0);
+    let exit = Vec2::new((cx / tf).floor() * tf + tf / 2.0, nf - tf / 2.0);
+    // two gullies up the head wall between the switchbacks and the massifs, zigzagging
+    let gully = |gx: f32, s: f32| {
+        let foot = rim[(gx.max(0.0) as usize).min(n - 1)] - cliff_run;
+        // (bends of 3 m: at bends of 6 m a wall beside the floor met the floor of the next reach, 1 m higher, seed 4)
+        let corners = [
+            Vec2::new(gx, foot - 20.0),
+            Vec2::new(gx + s * 3.0, foot + cliff_run * 0.25),
+            Vec2::new(gx - s * 3.0, foot + cliff_run * 0.6),
+            Vec2::new(gx + s * 3.0, foot + cliff_run * 0.95),
+            Vec2::new(gx, foot + cliff_run + 14.0),
+        ];
+        modular::resample(&modular::chaikin(&corners, 2), 1.0)
+    };
+    // (each halfway between the road's hillside and the massif's foot at the rim: by the massif its top on the massif's
+    // face made a gully of steps of 1.5 m, seed 4)
+    let hr = (head.max(0.0) as usize).min(n - 1);
+    let gullies = vec![gully((left[hr] + 8.0 + xa - 14.0) / 2.0, 1.0), gully((right[hr] - 8.0 + xb + 14.0) / 2.0, -1.0)];
+    // the road: up the valley, the switchbacks, past the fort over the saddle to the exit
+    let valley = modular::resample(&[start, Vec2::new(start.x, first.y * 0.5), Vec2::new(first.x, first.y - 24.0), first], 2.0);
+    let up = modular::resample(&climb, 2.0);
+    let top = modular::resample(&[last, Vec2::new(last.x, z_top + 20.0), Vec2::new(exit.x, (z_top + exit.y) * 0.5 + 10.0), exit], 2.0);
+    let mut pts: Vec<Vec2> = valley;
+    let c0 = pts.len() - 1;
+    pts.extend(up.into_iter().skip(1));
+    let c1 = pts.len() - 1;
+    pts.extend(top.into_iter().skip(1));
+    // mirrored: the first leg's way and the fort's side
+    let mx = |v: Vec2| if flip { Vec2::new(nf - v.x, v.y) } else { v };
+    let pts: Vec<Vec2> = pts.into_iter().map(mx).collect();
+    let rev = |v: Vec<f32>| if flip { v.into_iter().rev().collect() } else { v };
+    let (rim, run) = (rev(rim), rev(run));
+    let sector: Vec<u8> = if flip { sector.into_iter().rev().collect() } else { sector };
+    let (left, right) = if flip { (right.iter().map(|x| nf - x).collect(), left.iter().map(|x| nf - x).collect()) } else { (left, right) };
+    let (fort, start, exit) = (mx(fort), mx(start), mx(exit));
+    let gullies: Vec<Vec<Vec2>> = gullies.into_iter().map(|gl| gl.into_iter().map(mx).collect()).collect();
+    let walls = Walls { left, right, top: h + massif, run: (h + massif) / mc.cliff_grade };
+    let col_of = |p: Vec2| (p.x.max(0.0) as usize).min(n - 1);
+    let row_of = |p: Vec2| (p.y.max(0.0) as usize).min(n - 1);
+    let at = |p: Vec2| {
+        let (x, z) = (col_of(p), row_of(p));
+        let out = (walls.left[z] - p.x).max(p.x - walls.right[z]);
+        if out > walls.run + 4.0 {
+            Ground::Massif
+        } else if out > -4.0 {
+            Ground::Face
+        } else if p.y >= rim[x] {
+            Ground::Plateau
+        } else if p.y >= rim[x] - run[x] {
+            Ground::Face
+        } else {
+            Ground::Valley
+        }
+    };
+    let (lot, road_tile) = lots_of(c, look, seed, g, t, &pts, fort, start, exit, &at);
+    let mut lay = Layout::bare(g, t, look, lot, road_tile, vec![Way::bare(pts, roads::ROAD)], start, exit, Some(fort));
+    lay.mount = Some(Mount { h, floor_rise: rise, rim, run, sector, fort, spur: (fort.x, 30.0, head), gullies, climb: (c0, c1), walls: Some(walls) });
+    lay
+}
+
+/// «Altura fortificata» (M1): a square stage, the valley at the start's side, the plateau with the spur and its fort.
+pub fn plan_altura(c: &ModCfg, mc: &MountCfg, seed: u64, look: usize) -> Layout {
     let g = c.tiles.max(7);
     let t = c.tile_m;
     let n = g * t;
@@ -156,20 +417,7 @@ pub fn plan(c: &ModCfg, mc: &MountCfg, seed: u64, look: usize) -> Layout {
     // (the slopes' runs on what they climb: the valley's floor stands about 3 m over its level 0 at their foot, and
     // a shoulder laid on the plateau's whole height came out at 69 %, under the hull's 72 %, seed 4)
     let climb_h = (h - 3.0).max(1.0);
-    let raw: Vec<f32> = sector
-        .iter()
-        .map(|&s| match s {
-            CLIFF => cliff_run,
-            HILLSIDE => climb_h / mc.slope_grade,
-            _ => climb_h / mc.shoulder_grade,
-        })
-        .collect();
-    let run: Vec<f32> = (0..n)
-        .map(|x| {
-            let (a, b) = (x.saturating_sub(6), (x + 6).min(n - 1));
-            raw[a..=b].iter().sum::<f32>() / (b - a + 1) as f32
-        })
-        .collect();
+    let run = runs(&sector, cliff_run, climb_h, mc);
     // the rim: wandering, straighter along the hillside (its switchbacks follow it), the spur a lobe out of it
     let ws = (seed as i32) ^ 0x3a0b;
     let rim: Vec<f32> = (0..n)
@@ -198,24 +446,7 @@ pub fn plan(c: &ModCfg, mc: &MountCfg, seed: u64, look: usize) -> Layout {
     // apart, joined by hairpins), over the plateau to the exit
     let (xa, xb) = (road_a + 4.0, road_b - 6.0);
     let z_top = (xa as usize..xb as usize).map(|x| rim[x.min(n - 1)]).sum::<f32>() / (xb - xa).max(1.0) - 4.0;
-    let gap = mc.leg_gap_m;
-    let mut climb: Vec<Vec2> = Vec::new();
-    for k in 0..legs {
-        let z = z_top - (legs - 1 - k) as f32 * gap;
-        let east = k % 2 == 0;
-        let (from, to) = if east { (xa, xb) } else { (xb, xa) };
-        climb.push(Vec2::new(from, z));
-        climb.push(Vec2::new(to, z));
-        if k + 1 < legs {
-            // the hairpin: a half turn out past the leg's end onto the next leg
-            let rr = gap / 2.0;
-            let out = if east { 1.0 } else { -1.0 };
-            for s in 1..12 {
-                let a = std::f32::consts::PI * s as f32 / 12.0;
-                climb.push(Vec2::new(to + out * rr * a.sin(), z + rr * (1.0 - a.cos())));
-            }
-        }
-    }
+    let climb = switchbacks(xa, xb, z_top, legs, mc.leg_gap_m);
     let first = climb[0];
     let last = *climb.last().expect("the climb");
     let start = Vec2::new((((road_a - 40.0).max(nf * 0.3)) / tf).floor() * tf + tf / 2.0, tf / 2.0);
@@ -237,51 +468,20 @@ pub fn plan(c: &ModCfg, mc: &MountCfg, seed: u64, look: usize) -> Layout {
     let (fort, start, exit) = (mx(fort), mx(start), mx(exit));
     let gully: Vec<Vec2> = gully.into_iter().map(mx).collect();
     let sxm = if flip { nf - sx } else { sx };
-    // the tiles' lots: the plateau's (firs and pastures, a field of fire round the fort), the face's (bare), the
-    // valley's by the look's weights
     let col_of = |p: Vec2| (p.x.max(0.0) as usize).min(n - 1);
-    let inside = |p: Vec2| p.y >= rim[col_of(p)];
-    let on_face = |p: Vec2| !inside(p) && p.y >= rim[col_of(p)] - run[col_of(p)];
-    let tile_of = |p: Vec2| ((p.x.max(0.0) as usize) / t).min(g - 1) + g * ((p.y.max(0.0) as usize) / t).min(g - 1);
-    let mut road_tile = vec![false; g * g];
-    for p in &pts {
-        road_tile[tile_of(*p)] = true;
-    }
-    let w = c.looks.get(look).and_then(|l| l.lots.clone()).unwrap_or_else(|| c.lots.clone());
-    let mut lr = LandRng::new((seed as u32) ^ 0x3a0b_1075);
-    let mut lot = vec![Lot::Open; g * g];
-    for row in 0..g {
-        for col in 0..g {
-            let i = col + g * row;
-            let m = Vec2::new(col as f32 * tf + tf / 2.0, row as f32 * tf + tf / 2.0);
-            let v = lr.next_f64();
-            lot[i] = if i == tile_of(fort) {
-                Lot::Outpost
-            } else if on_face(m) || on_face(m + Vec2::new(0.0, 10.0)) || on_face(m - Vec2::new(0.0, 10.0)) {
-                Lot::Open
-            } else if inside(m) {
-                if m.distance(fort) < 48.0 || road_tile[i] || v >= 0.45 { Lot::Meadow } else { Lot::Wood }
-            } else if road_tile[i] {
-                Lot::Meadow
-            } else {
-                let total = w.ruins + w.farm + w.wood + w.field + w.meadow;
-                let mut x = v * total;
-                let mut pick = Lot::Meadow;
-                for (k, l) in [(w.ruins, Lot::Ruins), (w.farm, Lot::Farm), (w.wood, Lot::Wood), (w.field, Lot::Field), (w.meadow, Lot::Meadow)] {
-                    if x < k {
-                        pick = l;
-                        break;
-                    }
-                    x -= k;
-                }
-                pick
-            };
+    let at = |p: Vec2| {
+        let x = col_of(p);
+        if p.y >= rim[x] {
+            Ground::Plateau
+        } else if p.y >= rim[x] - run[x] {
+            Ground::Face
+        } else {
+            Ground::Valley
         }
-    }
-    lot[tile_of(start)] = Lot::Start;
-    lot[tile_of(exit)] = Lot::Exit;
+    };
+    let (lot, road_tile) = lots_of(c, look, seed, g, t, &pts, fort, start, exit, &at);
     let mut lay = Layout::bare(g, t, look, lot, road_tile, vec![Way::bare(pts, roads::ROAD)], start, exit, Some(fort));
-    lay.mount = Some(Mount { h, rim, run, sector, fort, spur: (sxm, spur_half, tip), gully, climb: (c0, c1) });
+    lay.mount = Some(Mount { h, floor_rise: 1.5, rim, run, sector, fort, spur: (sxm, spur_half, tip), gullies: vec![gully], climb: (c0, c1), walls: None });
     lay
 }
 
@@ -312,7 +512,7 @@ pub fn ground(c: &ModCfg, lay: &Layout, m: &Mount, b: &BuildCfg, base_m: f32, se
                 hf[i] = q(top + roll);
                 continue;
             }
-            let valley = g0 + mc.valley_roll_m * fbm(xf / 46.0, zf / 46.0, s ^ 0x7a11, 3) as f32 + 1.5 * smooth(0.0, m.rim[x], z as f32);
+            let valley = g0 + mc.valley_roll_m * fbm(xf / 46.0, zf / 46.0, s ^ 0x7a11, 3) as f32 + m.floor_rise * smooth(0.0, m.rim[x], z as f32);
             let run = m.run[x];
             let d = dist[i];
             if d >= run {
@@ -334,24 +534,50 @@ pub fn ground(c: &ModCfg, lay: &Layout, m: &Mount, b: &BuildCfg, base_m: f32, se
             hf[i] = q(h);
         }
     }
-    // the gully: a channel up the spur's flank, its floor in steps from the valley to the plateau, its walls the
-    // slope's or raised over its floor (open at both its ends)
-    let half_w = mc.gully_w_m * 0.5;
-    let (gd, gk) = modular::near_line(n, &m.gully, half_w + 1.6);
-    let at = |p: Vec2| (p.x.floor().clamp(0.0, (n - 1) as f32) as usize) + n * (p.y.floor().clamp(0.0, (n - 1) as f32) as usize);
-    let len = (m.gully.len().max(2) - 1) as f32;
-    let (ha, he) = (hf[at(m.gully[0])], hf[at(*m.gully.last().expect("a gully"))]);
-    let last = m.gully.len().saturating_sub(1) as u32;
-    for i in 0..n * n {
-        if !gd[i].is_finite() {
-            continue;
+    // the massifs walling the valley in: rock benches from its sides up to their tops, rolling a little up there
+    if let Some(w) = &m.walls {
+        let nb = (w.top / mc.bench_m).ceil().max(1.0);
+        for z in 0..n {
+            for x in 0..n {
+                let xf = x as f32 + 0.5;
+                let out = (w.left[z] - xf).max(xf - w.right[z]);
+                if out <= 0.0 {
+                    continue;
+                }
+                let (xd, zd) = (x as f64, z as f64);
+                let wob = (fbm(xd / 9.0, zd / 9.0, s ^ 0xbe0d, 2) as f32 - 0.5) * 0.12;
+                let u = ((out / w.run) + wob).clamp(0.0, 0.999) * nb;
+                let k = u.floor() + if u.fract() > 0.72 { 1.0 } else { 0.0 };
+                let roll = if out > w.run { (fbm(xd / 30.0, zd / 30.0, s ^ 0x3a55, 3) as f32 - 0.5) * 4.0 } else { 0.0 };
+                let i = x + n * z;
+                hf[i] = hf[i].max(q(g0 + w.top * (k / nb).min(1.0) + roll));
+            }
         }
-        let f = gk[i] as f32 / len;
-        let floor = ha + ((he - ha) * f / mc.gully_step_m).floor() * mc.gully_step_m;
-        if gd[i] <= half_w {
-            hf[i] = q(floor);
-        } else if gk[i] > 2 && gk[i] + 3 < last {
-            hf[i] = hf[i].max(q(floor + mc.gully_wall_m));
+    }
+    // the gullies: channels up the face, their floors in steps from the valley to the plateau, their walls the
+    // slope's or raised over their floors (open at both ends)
+    let half_w = mc.gully_w_m * 0.5;
+    let at = |p: Vec2| (p.x.floor().clamp(0.0, (n - 1) as f32) as usize) + n * (p.y.floor().clamp(0.0, (n - 1) as f32) as usize);
+    for gully in m.gullies.iter().filter(|gl| gl.len() > 8) {
+        let (gd, gk) = modular::near_line(n, gully, half_w + 1.6);
+        let len = (gully.len() - 1) as f32;
+        let (ha, he) = (hf[at(gully[0])], hf[at(*gully.last().expect("a gully"))]);
+        let last = (gully.len() - 1) as u32;
+        for i in 0..n * n {
+            if !gd[i].is_finite() {
+                continue;
+            }
+            let f = gk[i] as f32 / len;
+            let floor = ha + ((he - ha) * f / mc.gully_step_m).floor() * mc.gully_step_m;
+            if gd[i] <= half_w {
+                hf[i] = q(floor);
+            } else if gk[i] > 2 && gk[i] + 3 < last {
+                // over the floor a few metres on (at a bend a wall's nearest point lies a little back, its floor lower:
+                // the wall stood 1 m over the floor beside it, seed 4)
+                let f3 = (gk[i] + 3) as f32 / len;
+                let ahead = ha + ((he - ha) * f3 / mc.gully_step_m).floor() * mc.gully_step_m;
+                hf[i] = hf[i].max(q(ahead + mc.gully_wall_m));
+            }
         }
     }
     // the road: its profile from the ground, the switchbacks a steady climb from the first leg to the rim; then laid,
@@ -483,18 +709,25 @@ pub fn dress(p: &mut Plot, lay: &Layout, m: &Mount, c: &ModCfg, seed: u64) {
     let col = |x: f32| (x.max(0.0) as usize).min(n - 1);
     let foot_z = |x: f32| m.rim[col(x)] - m.run[col(x)];
     let nf = n as f32;
+    // inside the valley (between the massifs, if any)
+    let in_valley = |x: f32, z: f32| m.walls.as_ref().is_none_or(|w| {
+        let zi = (z.max(0.0) as usize).min(n - 1);
+        x > w.left[zi] + 6.0 && x < w.right[zi] - 6.0
+    });
     // the valley's boulders (free() keeps them off the roads)
     for _ in 0..mc.boulders[0] {
         let x = 8.0 + r() * (nf - 16.0);
         let z = 36.0 + r() * (foot_z(x) - 42.0).max(1.0);
         let big = 1.6 + r() * 0.9;
-        boulder(p, x, z, big);
+        if in_valley(x, z) {
+            boulder(p, x, z, big);
+        }
     }
     // the scree at the cliff's foot
     for _ in 0..mc.boulders[1] {
         let x = 8.0 + r() * (nf - 16.0);
         let (dz, big) = (2.0 + r() * 6.0, 1.5 + r() * 1.0);
-        if m.sector[col(x)] == CLIFF {
+        if m.sector[col(x)] == CLIFF && in_valley(x, foot_z(x) - dz) {
             boulder(p, x, foot_z(x) - dz, big);
         }
     }
@@ -526,11 +759,16 @@ pub fn dress(p: &mut Plot, lay: &Layout, m: &Mount, c: &ModCfg, seed: u64) {
             d += 14.0 + 6.0 * r();
         }
     };
-    if let (Some(&a), Some(&e)) = (m.gully.first(), m.gully.last()) {
-        way(p, lay.start, a, &mut r);
-        way(p, e, m.fort, &mut r);
-        way(p, m.fort, lay.exit, &mut r);
+    for gully in &m.gullies {
+        if let (Some(&a), Some(&e)) = (gully.first(), gully.last()) {
+            way(p, lay.start, a, &mut r);
+            way(p, e, m.fort, &mut r);
+            // (and on to the exit: from the pass's gullies the men's way runs straight over the saddle, 54-71 m bare,
+            // seeds 30 and 40)
+            way(p, e, lay.exit, &mut r);
+        }
     }
+    way(p, m.fort, lay.exit, &mut r);
     // and along the road over the plateau, past the switchbacks (seed 33: 55 m bare on it to the exit)
     if let Some(w) = lay.ways.first() {
         let pts = &w.pts[m.climb.1.min(w.pts.len() - 1)..];
@@ -551,7 +789,7 @@ pub fn dress(p: &mut Plot, lay: &Layout, m: &Mount, c: &ModCfg, seed: u64) {
         }
     }
     // two at the gully's mouth (cover for the men gathering to go up it), two between its top and the fort
-    if let (Some(&a), Some(&e)) = (m.gully.first(), m.gully.last()) {
+    for (&a, &e) in m.gullies.iter().filter_map(|gl| gl.first().zip(gl.last())) {
         boulder(p, a.x - 5.0, a.y - 5.0, 1.7);
         boulder(p, a.x + 5.0, a.y - 6.0, 1.6);
         for f in [0.35f32, 0.65] {

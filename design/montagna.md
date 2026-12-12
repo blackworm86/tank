@@ -1,6 +1,6 @@
 # Montagna: la mappa e i sistemi che la rendono giocabile
 
-**Stato:** bozza del 2026-12-12; **M0-M3 approvati** dal direttore il 2026-12-12 («Approvo, non fermarti finché non c'è un prototipo che io possa testare»); M4-M10 e S1-S6 in prova nel prototipo. **Passo 1 costruito** il 2026-12-12 (vedi «Stato del prototipo» in fondo).
+**Stato:** bozza del 2026-12-12; **M0-M3 approvati** dal direttore il 2026-12-12 («Approvo, non fermarti finché non c'è un prototipo che io possa testare»); M4-M10 e S1-S6 in prova nel prototipo. **Passi 1 e 2 costruiti** il 2026-12-12 (vedi «Stato del prototipo» in fondo).
 **Fonti:** il direttore il 2026-12-12 («le mappe di montagna mi sembrano molto "piatte"… ogni bioma dovrebbe proporre
 delle sfide tattiche diverse… la montagna colline e montagne, pendii, cercare di assumere una posizione sopraelevata,
 oppure trovare il modo di assaltare un nemico che si trova più in alto, o demolire una diga per travolgere il campo
@@ -216,5 +216,13 @@ Passo 1 costruito: `--moduli --biome montagna` (src/world/mountain.rs, `[mountai
 - **S1**: il carro sale fino al 60 % di muso e al 40 % di fianco e rallenta in salita; la fanteria rallenta in
   salita. Il controllo automatico misura la pendenza cella per cella.
 - **S3**: un gradino di terreno da 1 m in su è riparo pesante.
-- **Non ancora**: S2 (vantaggio dell'altura), gli altri tre impianti, la diga, la varietà fra semi (lo sperone
-  cade quasi sempre nella stessa colonna), edifici di montagna.
+- **Passo 2, impianto «Salita al passo»** (`--layout passo`; il seme sceglie metà e metà): tappa allungata di
+  384-416 m, valle larga 224-256 m fra due massicci di roccia a gradoni 6-10 m più alti della sella; il fondovalle
+  sale di 8 m fino alla parete di testata; la strada la sale a tornanti nel mezzo; due canaloni ai lati, fra i
+  tornanti e i massicci; sulla sella, 25-35 m sopra l'ingresso, il fortino accanto alla strada; massi dalla partenza
+  ai canaloni e dai canaloni al fortino e all'uscita.
+- **S2**: chi spara da più in alto mira meglio (+3 % al metro, al massimo +30 %); da 4 m più in alto il riparo del
+  bersaglio vale un livello in meno; chi guarda dall'alto vede più lontano (+3 % al metro, al massimo +50 %), per
+  l'Orda, per la nostra fanteria, i nostri mezzi e la nebbia di guerra. Valori in `[combat]` di config/game.toml.
+- **Non ancora**: gli impianti «Gola e diga» e «Altopiano a gradoni», la diga e la piena (S4, S5), le frane (S6),
+  edifici di montagna; in «Altura fortificata» lo sperone cade quasi sempre nella stessa colonna.

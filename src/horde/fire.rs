@@ -22,7 +22,7 @@ use crate::{
     content::data::Content,
     systems::{
         ai::BandState,
-        combat::{Battle, ForeignRound, Target, hit_chance, sees},
+        combat::{Battle, ForeignRound, Target, high_aim, hit_chance, plunge, sees},
         debris::Debris,
         fire::{Fires, burn_tables},
         fx::Fx,
@@ -311,7 +311,9 @@ pub fn aim_fire(
                     Foe::Hull(id) => (Target::Hull(id), b.carriers.iter().any(|h| h.id == id && h.moving), 0, true),
                     Foe::Point(_) => continue,
                 };
-                let p = hit_chance(cc, w.acc.max(rr.acc * 0.75), d, w.range, v.d.moving, t_moving, cover, vehicle);
+                // S2: from above it aims better and fires over low cover
+                let dh = from.y - at.y;
+                let p = (hit_chance(cc, w.acc.max(rr.acc * 0.75), d, w.range, v.d.moving, t_moving, plunge(cc, dh, cover), vehicle) * high_aim(cc, dh)).min(1.0);
                 b.foreign.push(ForeignRound { from, target, to: at, hit: roll() < p, damage: w.damage, sup: cfg.ai.sup.mg });
             }
             WKind::Shell => {

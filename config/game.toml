@@ -1278,6 +1278,11 @@ cam_yaw_deg = 180.0          # the camera north of the house, looking south at t
 # ---- P5: fire and damage (src/systems/combat.rs) ---------------------------------------------------------------------
 # The rest of [combat] is read from data/ (D3, src/content/rules_map.rs); here what only draws.
 [combat]
+high_aim_per_m = 0.03        # S2 (design/montagna.md): a shooter aims 3 % better a metre he stands over his target ...
+high_aim_max = 1.3            # ... at most 30 % better (10 m over it)
+plunge_m = 4.0                # S2: from 4 m over his target he fires over low cover: its cover one level less
+high_sight_per_m = 0.03       # S2: an eye sees 3 % farther a metre it stands over what it looks at ...
+high_sight_max = 1.5          # ... at most half as far again (32 m sight: 48 m from 17 m up)
 tracer_s = 0.12              # P5: a round's streak on screen
 own_mm = [60.0, 30.0, 20.0]  # our hull's plates, front, side, rear (the light hull's, armour.light); hull::apply writes the hull's own
 fired_seen_s = 3.0           # a man who fired within this is seen at full sight, quiet or not (js bandai.js bandQuietK, squads.js stealthy: 3 s)

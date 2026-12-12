@@ -3254,11 +3254,11 @@ mod tests {
         assert_eq!(land.land.spec.biome.as_ref().map(|b| b.id.as_str()), Some("desert"));
     }
 
-    /// design/montagna.md, «Altura fortificata»: the mountain is its own grammar, not the plain's terraces. The fort
-    /// stands on its spur 18 m or more over the start; the gully climbs to it in steps a man takes, between walls a
-    /// hull does not get over; the hull goes up only by the switchbacks (with a leg of them closed it does not reach
-    /// the exit, and it did with no limit to its pitch and roll: S1); the men reach the fort; the heights are white
-    /// and the valley is not; the stage passes the gates.
+    /// design/montagna.md, «Altura fortificata» and «Salita al passo»: the mountain is its own grammar, not the
+    /// plain's terraces. The fort stands 18 m or more over the start; the gullies climb in steps a man takes, between
+    /// walls a hull does not get over; the hull goes up only by the switchbacks (with a leg of them closed it does not
+    /// reach the exit, and it did with no limit to its pitch and roll: S1); the men reach the fort; the heights are
+    /// white and the valley is not; the stage passes the gates.
     #[test]
     fn the_mountain_stands_its_fort_on_a_spur_and_the_hull_goes_up_only_by_the_switchbacks() {
         // Arrange
@@ -3269,10 +3269,12 @@ mod tests {
         let looked = with_look(&c, m);
         let (g0, _) = heights(&looked, gc.gis.base_m as f32);
         let line = g0 + c.looks[m].snow_above_m.expect("a snow line");
-        for seed in [4u32, 9] {
+        for (layout, seed) in [(super::super::mountain::ALTURA, 4u32), (super::super::mountain::ALTURA, 9), (super::super::mountain::PASS, 4), (super::super::mountain::PASS, 7)] {
             // Act
+            c.mountain.as_mut().expect("the mountain's values").force_layout = Some(layout);
             let lay = plan(&c, u64::from(seed));
             let mt = lay.mount.clone().expect("a mountain's plan");
+            assert_eq!(mt.walls.is_some(), layout == super::super::mountain::PASS);
             let (map, land) = build(&gc, &c, seed, &mut |_| {}).expect("the mountain builds");
             let n = land.land.n;
             let hf = &land.land.hf;
@@ -3281,20 +3283,23 @@ mod tests {
             let off_road = |p: Vec2| road.iter().all(|r| r.distance(p) > 8.0);
             // Assert: the fort over the start
             assert!(at(mt.fort) - at(lay.start) >= 18.0, "seme {seed}: il fortino {} m sopra la partenza", at(mt.fort) - at(lay.start));
-            // the gully: steps a man climbs, walls a hull does not get over
-            let k = mt.gully.len();
-            for j in 4..k - 4 {
-                let (a, b) = (mt.gully[j - 1], mt.gully[j]);
-                if off_road(a) && off_road(b) {
-                    assert!((at(b) - at(a)).abs() <= 1.0, "seme {seed}: gradino di {} m nel canalone", (at(b) - at(a)).abs());
+            // the gullies: steps a man climbs, walls a hull does not get over
+            assert!(!mt.gullies.is_empty());
+            for gully in &mt.gullies {
+                let k = gully.len();
+                for j in 4..k - 4 {
+                    let (a, b) = (gully[j - 1], gully[j]);
+                    if off_road(a) && off_road(b) {
+                        assert!((at(b) - at(a)).abs() <= 1.0, "seme {seed}: gradino di {} m nel canalone", (at(b) - at(a)).abs());
+                    }
                 }
-            }
-            for j in k / 4..3 * k / 4 {
-                let side = (mt.gully[j + 1] - mt.gully[j - 1]).normalize_or_zero().perp() * 2.3;
-                let p = mt.gully[j];
-                if off_road(p) {
-                    for w in [p + side, p - side] {
-                        assert!(at(w) >= at(p) + gc.tank.step_max_m, "seme {seed}: parete del canalone di {} m", at(w) - at(p));
+                for j in k / 4..3 * k / 4 {
+                    let side = (gully[j + 1] - gully[j - 1]).normalize_or_zero().perp() * 2.3;
+                    let p = gully[j];
+                    if off_road(p) {
+                        for w in [p + side, p - side] {
+                            assert!(at(w) >= at(p) + gc.tank.step_max_m, "seme {seed}: parete del canalone di {} m", at(w) - at(p));
+                        }
                     }
                 }
             }
@@ -3306,10 +3311,14 @@ mod tests {
             assert!(g.hull_reach, "seme {seed}: il carro non arriva all'uscita");
             assert!(!g.hull_without[0], "seme {seed}: il carro sale anche senza i tornanti");
             assert!(g.foot_goals[0], "seme {seed}: a piedi non si arriva al fortino");
-            let mut free = gc.clone();
-            (free.tank.pitch_max, free.tank.roll_max) = (0.0, 0.0);
-            let g = super::super::quality::gates(&map, &land, &gc.pathing, &gc.quality, &gate_hull(&free), &cut, &goal);
-            assert!(g.hull_without[0], "seme {seed}: senza limite di pendenza il carro saliva anche fuori dai tornanti");
+            // (on the height's stage it is the slope that holds it: the shoulder's scree is no step; on the pass's the
+            // head wall's rock and the massifs hold it whatever its pitch)
+            if layout == super::super::mountain::ALTURA {
+                let mut free = gc.clone();
+                (free.tank.pitch_max, free.tank.roll_max) = (0.0, 0.0);
+                let g = super::super::quality::gates(&map, &land, &gc.pathing, &gc.quality, &gate_hull(&free), &cut, &goal);
+                assert!(g.hull_without[0], "seme {seed}: senza limite di pendenza il carro saliva anche fuori dai tornanti");
+            }
             // snow on the heights, none in the valley
             let snow = map.materials.id_of("GRASS~e9edf1").expect("a snow material");
             let v = map.voxel_m;
