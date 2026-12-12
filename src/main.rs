@@ -159,7 +159,10 @@ fn main() -> ExitCode {
             Ok(c) => c,
             Err(e) => return fail(&format!("{}: {e}", path.display()), interactive),
         };
-        // --biome names the stage's look (verde, deserto, allagato); without it the seed picks one
+        if let Err(e) = rustline::world::modular::check_looks(&c) {
+            return fail(&format!("{}: {e}", path.display()), interactive);
+        }
+        // --biome names the stage's look (verde, deserto, allagato, montagna); without it the seed picks one
         if let Some(id) = &look_id {
             if !c.looks.iter().any(|l| &l.id == id) {
                 return fail(&format!("--biome {id}: aspetti {}", c.looks.iter().map(|l| l.id.as_str()).collect::<Vec<_>>().join(", ")), interactive);
