@@ -87,6 +87,10 @@ fn one() -> f32 {
 }
 
 /// The infantry's rules, `[infantry]` in config/game.toml.
+fn one_f() -> f32 {
+    1.0
+}
+
 #[derive(Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct InfantryCfg {
@@ -158,6 +162,16 @@ pub struct InfantryCfg {
     pub retreat_odds: f32,
     /// Speed share in a ford.
     pub ford_k: f32,
+    /// S1 (design/montagna.md): uphill a man slows by `slope_k` for each unit of grade over `slope_free`, to no less
+    /// than `slope_min_k` (0 for `slope_k`: no slowing; the 1 m step already stops him past 100 %).
+    #[serde(default)]
+    pub slope_free: f32,
+    /// See `slope_free`.
+    #[serde(default)]
+    pub slope_k: f32,
+    /// See `slope_free`.
+    #[serde(default = "one_f")]
+    pub slope_min_k: f32,
     /// Metres a second a climber goes up or down a rock face (js `climb_rate`, unitstep.js climbStep).
     pub climb_rate: f32,
     /// Where the squad starts: metres behind the tank; the spiral's first radius and its growth a soldier; the most
@@ -1108,9 +1122,12 @@ impl Soldier {
             return;
         }
         let ford = nav.cell_at(self.pos).is_some_and(|c| nav.water[c.x as usize + nav.n[0] * c.y as usize] > pc.ford_m);
-        let v = if ford { speed * cfg.ford_k } else { speed };
         let to = next - self.pos;
         let d = to.length();
+        // S1: uphill he slows (the rise to his next point over its distance)
+        let grade = nav.cell_at(next).map_or(0.0, |c| (nav.top_at(c) - self.y) / d.max(0.5));
+        let up = (1.0 - cfg.slope_k * (grade - cfg.slope_free).max(0.0)).max(cfg.slope_min_k);
+        let v = if ford { speed * cfg.ford_k } else { speed } * up;
         let last = self.path.len() == 1;
         if (last && d < cfg.arrive_m) || (!last && d <= v * dt) {
             if !last {
@@ -1341,6 +1358,9 @@ pub(crate) mod tests {
             retreat_alive: 0.5,
             retreat_odds: 2.5,
             ford_k: 0.55,
+            slope_free: 0.0,
+            slope_k: 0.0,
+            slope_min_k: 1.0,
             climb_rate: 1.1,
             spawn_behind_m: 6.0,
             spawn_ring_m: 1.5,

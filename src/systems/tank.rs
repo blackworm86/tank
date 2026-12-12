@@ -44,6 +44,23 @@ pub struct TankCfg {
     pub step_max_m: f32,
     /// The footprint's spread of heights may not grow past this, metres.
     pub slope_span_m: f32,
+    /// S1 (design/montagna.md): uphill the hull slows by `slope_k` for each unit of grade over `slope_free`, to no less
+    /// than `slope_min_k` of its speed (0 for `slope_k`: no slowing).
+    #[serde(default)]
+    pub slope_free: f32,
+    /// See `slope_free`.
+    #[serde(default)]
+    pub slope_k: f32,
+    /// See `slope_free`.
+    #[serde(default = "one")]
+    pub slope_min_k: f32,
+    /// S1: the steepest the hull climbs nose up or down (a grade, 0.6 = 60 %) and leans to a side; a move that would
+    /// tilt it past either, and more than it is tilted now, is refused (0: no limit).
+    #[serde(default)]
+    pub pitch_max: f32,
+    /// See `pitch_max`.
+    #[serde(default)]
+    pub roll_max: f32,
     /// Water from this depth slows the hull by `ford_slow`; from `deep_water_m` it stops it.
     pub ford_depth_m: f32,
     pub ford_slow: f32,
@@ -287,6 +304,20 @@ struct Now {
     heights: [f32; MAX_FOOT_POINTS],
     tops: [f32; MAX_FOOT_POINTS],
     spread: f32,
+    /// Its tilt nose up and to a side, grades (S1).
+    tilt: (f32, f32),
+}
+
+/// The footprint's tilt from its heights (`along` rows of `across` points, rear row first): the grade nose up (front
+/// row over rear row) and to the right (right column over left column).
+fn tilt(cfg: &TankCfg, h: &[f32]) -> (f32, f32) {
+    let (a, l) = (cfg.points_across.max(1), cfg.points_along.max(1));
+    if h.len() < a * l || a < 2 || l < 2 {
+        return (0.0, 0.0);
+    }
+    let row = |j: usize| h[j * a..j * a + a].iter().sum::<f32>() / a as f32;
+    let col = |i: usize| (0..l).map(|j| h[j * a + i]).sum::<f32>() / l as f32;
+    ((row(l - 1) - row(0)) / (2.0 * cfg.half_length_m), (col(a - 1) - col(0)) / (2.0 * cfg.half_width_m))
 }
 
 impl Tank {
@@ -370,7 +401,7 @@ impl Tank {
             *t = if s.is_some_and(|g| swimming(cfg, g.1)) { *h } else { ground.top(f.at.x, f.at.y).unwrap_or(*h) };
             n += 1;
         }
-        Now { heights, tops, spread: spread(&heights[..n]) }
+        Now { heights, tops, spread: spread(&heights[..n]), tilt: tilt(cfg, &heights[..n]) }
     }
 
     /// Whether the hull fits at (pos, heading) from the pose now (js/systems/tank.js tankFits).
@@ -383,6 +414,8 @@ impl Tank {
             return false;
         }
         let (mut lo, mut hi) = (f32::INFINITY, f32::NEG_INFINITY);
+        let mut hs = [0.0f32; MAX_FOOT_POINTS];
+        let mut n = 0;
         for (k, f) in footprint(cfg, pos, heading, cfg.points_across, cfg.points_along).take(MAX_FOOT_POINTS).enumerate() {
             let Some((g, water)) = ground.sample(f.at.x, f.at.y) else { return false };
             let afloat = swimming(cfg, water);
@@ -399,8 +432,18 @@ impl Tank {
             }
             lo = lo.min(g);
             hi = hi.max(g);
+            hs[k] = g;
+            n = k + 1;
         }
         let span = hi - lo;
+        // S1: no steeper nose up or down, no more leaning than the hull takes, unless it already is; past the limit no
+        // move may tilt it any further (with a margin of 5 mm a metre, slides of a few centimetres a frame crept up a
+        // 90 % slope)
+        let (p, r) = tilt(cfg, &hs[..n]);
+        let over = |v: f32, max: f32, was: f32| max > 0.0 && v.abs() > max && v.abs() > was.abs() + 1e-5;
+        if over(p, cfg.pitch_max, now.tilt.0) || over(r, cfg.roll_max, now.tilt.1) {
+            return false;
+        }
         !(span > cfg.slope_span_m && span > now.spread + 0.01)
     }
 
@@ -408,6 +451,14 @@ impl Tank {
     /// settles on the ground.
     pub fn drive(&mut self, cfg: &TankCfg, ground: &impl Ground, input: DriveInput, dt: f32) {
         let wet = ground.sample(self.pos.x, self.pos.y).map_or(1.0, |(_, w)| water_k(cfg, w));
+        // S1: uphill the hull slows (the grade along its length, the way it drives)
+        let dir = Vec2::new(self.heading.sin(), self.heading.cos()) * cfg.half_length_m;
+        let grade = match (ground.sample(self.pos.x + dir.x, self.pos.y + dir.y), ground.sample(self.pos.x - dir.x, self.pos.y - dir.y)) {
+            (Some((f, _)), Some((b, _))) => (f - b) / (2.0 * cfg.half_length_m),
+            _ => 0.0,
+        };
+        let up = |g: f32| (1.0 - cfg.slope_k * (g - cfg.slope_free).max(0.0)).max(cfg.slope_min_k);
+        let wet = wet * if input.fwd > 0.0 { up(grade) } else if input.fwd < 0.0 { up(-grade) } else { 1.0 };
         let target = if input.fwd > 0.0 {
             let top = if input.fast { cfg.speed_m_s } else { cfg.speed_m_s.min(cfg.march_m_s) };
             top * wet
@@ -610,6 +661,33 @@ mod tests {
         assert!(t.pos.y > 60.0, "it kept going: z {}", t.pos.y);
         assert!(t.pitch < -0.2, "nose up: pitch {}", t.pitch);
         assert_eq!(t.unsticks, 0);
+    }
+
+    /// S1 (design/montagna.md): a slope past its pitch stops it at the foot, though it has no step it could not climb
+    /// (with no limit to its pitch it went up); a gentler one it climbs, slower than on the flat.
+    #[test]
+    fn a_slope_past_its_pitch_stops_it_and_a_gentler_one_slows_it() {
+        // Arrange: 90 % and 40 % up along +z from z 40, and the flat
+        let c = cfg();
+        let steep = Fake(|_, z| ((z - 40.0).max(0.0) * 0.9, 0.0));
+        let gentle = Fake(|_, z| ((z - 40.0).max(0.0) * 0.4, 0.0));
+        let flat = Fake(|_, _| (0.0, 0.0));
+        let mut free = c.clone();
+        (free.pitch_max, free.roll_max) = (0.0, 0.0);
+        // Act
+        let mut a = Tank::new(&c, &steep, Vec2::new(100.0, 30.0), 0.0);
+        run(&mut a, &c, &steep, FWD, 8.0);
+        let mut b = Tank::new(&free, &steep, Vec2::new(100.0, 30.0), 0.0);
+        run(&mut b, &free, &steep, FWD, 8.0);
+        let mut u = Tank::new(&c, &gentle, Vec2::new(100.0, 30.0), 0.0);
+        run(&mut u, &c, &gentle, FWD, 8.0);
+        let mut f = Tank::new(&c, &flat, Vec2::new(100.0, 30.0), 0.0);
+        run(&mut f, &c, &flat, FWD, 8.0);
+        // Assert
+        assert!(a.pos.y < 40.0 + c.half_length_m + 1.0, "stopped at the foot of 90 %: z {}", a.pos.y);
+        assert!(b.pos.y > 55.0, "with no limit it went up: z {}", b.pos.y);
+        assert!(u.pos.y > 55.0, "it climbs 40 %: z {}", u.pos.y);
+        assert!(u.pos.y - 30.0 < (f.pos.y - 30.0) * 0.8, "slower up 40 % ({}) than on the flat ({})", u.pos.y, f.pos.y);
     }
 
     #[test]
