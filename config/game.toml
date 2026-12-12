@@ -160,6 +160,8 @@ look_k = 0.22                # play.js: 0.22 of the way to the mouse ...
 look_max_m = 12.0            # ... at most 12 m
 turn_step_deg = 90.0         # play.js: Q and E turn the view a quarter (iteration 122: no chase camera)
 turn_ease = 9.75             # view.js: 0.15 of the way a frame at 60 fps, as a rate (1/s)
+drag_deg_px = 0.15           # the middle button held turns the view freely: degrees a pixel of sideways drag ...
+drag_boost_px = 20.0         # ... faster with a faster drag (twice at 20 px a frame), on the real clock: also in the pause
 
 # ---- The tank (P2) ----------------------------------------------------------------------------------------------------
 # The voxel damage every shot uses: spike.toml [damage], which follows js/structs.js structHurt @fc9b0d0 (the same at

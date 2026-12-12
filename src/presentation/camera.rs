@@ -160,6 +160,10 @@ pub struct CameraCfg {
     /// Q and E turn the view by this many degrees; the view eases there at this rate (1/s).
     pub turn_step_deg: f32,
     pub turn_ease: f32,
+    /// With the middle button held, the view turns this many degrees for each pixel the mouse moves sideways ...
+    pub drag_deg_px: f32,
+    /// ... and faster as it moves faster: twice as fast at this many pixels a frame, three times at twice that.
+    pub drag_boost_px: f32,
 }
 
 /// The rig on the camera entity.
@@ -202,6 +206,22 @@ impl RtsCamera {
         let k = (rate * dt).min(1.0);
         self.focus += (at - self.focus) * k;
         self.focus_y += (y - self.focus_y) * k;
+    }
+
+    /// Turns the view at once by a mouse drag of `dx` pixels this frame (the middle button held): `deg_px` degrees a
+    /// pixel, growing with the drag's speed so a small move turns finely and a big one fast; no easing, the target
+    /// follows.
+    ///
+    /// ```
+    /// use rustline::presentation::camera::RtsCamera;
+    /// let mut rig = RtsCamera { focus: bevy::math::Vec2::ZERO, focus_y: 0.0, yaw: 0.0, yaw_target: 0.0, dist: 80.0 };
+    /// rig.drag(10.0, 0.1, 20.0);
+    /// assert!((rig.yaw.to_degrees() - 1.5).abs() < 1e-4 && rig.yaw == rig.yaw_target);
+    /// ```
+    pub fn drag(&mut self, dx: f32, deg_px: f32, boost_px: f32) {
+        let turn = (dx * deg_px * (1.0 + dx.abs() / boost_px.max(1.0))).to_radians();
+        self.yaw += turn;
+        self.yaw_target = self.yaw;
     }
 
     /// Eases the yaw toward its target.
@@ -254,12 +274,16 @@ pub fn rig_transform(cfg: &CameraCfg, rig: &RtsCamera) -> Transform {
 }
 
 /// The wheel zooms; Q and E turn the view a quarter, eased (E not while the letters give orders: it is the role's
-/// special then, squad_view.rs `orders_keys`).
+/// special then, squad_view.rs `orders_keys`); the middle button held turns it freely with the mouse
+/// ([`RtsCamera::drag`]). All of it on the real clock, so the view turns in the tactical pause too.
+#[allow(clippy::too_many_arguments)]
 pub fn rts_control(
     cfg: Res<crate::config::GameConfig>,
-    time: Res<Time>,
+    real: Res<Time<Real>>,
     (vt, inf, view): (Res<Time<Virtual>>, Option<Res<crate::systems::infantry::Infantry>>, Option<Res<super::squad_view::CommandView>>),
     keys: Res<ButtonInput<KeyCode>>,
+    buttons: Res<ButtonInput<MouseButton>>,
+    motion: Res<bevy::input::mouse::AccumulatedMouseMotion>,
     scroll: Res<AccumulatedMouseScroll>,
     mut q: Query<&mut RtsCamera>,
 ) {
@@ -267,10 +291,14 @@ pub fn rts_control(
     let step = c.turn_step_deg.to_radians();
     let ordering = super::squad_view::letters_order(super::aids::orders_on(&vt), inf.as_deref(), view.as_deref());
     let turn = f32::from(u8::from(keys.just_pressed(KeyCode::KeyE) && !ordering)) - f32::from(u8::from(keys.just_pressed(KeyCode::KeyQ)));
+    let drag = if buttons.pressed(MouseButton::Middle) { motion.delta.x } else { 0.0 };
     for mut rig in &mut q {
         rig.zoom(scroll.delta.y, c);
         rig.yaw_target += turn * step;
-        rig.ease_yaw(c.turn_ease, time.delta_secs());
+        if drag != 0.0 {
+            rig.drag(drag, c.drag_deg_px, c.drag_boost_px);
+        }
+        rig.ease_yaw(c.turn_ease, real.delta_secs());
     }
 }
 
