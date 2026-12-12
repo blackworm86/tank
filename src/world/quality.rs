@@ -150,6 +150,9 @@ pub struct Hull {
     pub swims: bool,
     /// Half its width: a hull's centre keeps this far from anything that stops it, metres.
     pub half_width_m: f32,
+    /// S1 (design/montagna.md): the steepest natural ground it climbs in some heading, a grade (its nose-up and side
+    /// limits together, `hypot(pitch_max, roll_max)`); 0 for no limit.
+    pub grade_max: f32,
 }
 
 /// What a map offers, by the metrics of the module's header.
@@ -314,6 +317,8 @@ struct Ground<'a> {
     g: &'a NavGrid,
     p: &'a PathCfg,
     n: usize,
+    /// Whether the hull's grade limit is measured (S1): the stages' gates, not the old maps' metrics.
+    slopes: bool,
 }
 
 impl Ground<'_> {
@@ -454,6 +459,44 @@ fn hull_cells(gr: &Ground, h: &Hull) -> (Vec<bool>, Vec<f32>) {
                 })
         })
         .collect();
+    // S1: where the ground it drives on (decks and roads included) climbs past the steepest the hull takes in some
+    // heading (`grade_max`: its nose-up and side limits together), measured over 2 m each way, it does not go. A
+    // neighbour past a step (a wall, a cliff) is left out: the step stops the hull there already. The step is taken
+    // cell by cell: on a slope of 90 % the ground 2 m off stands 1.8 m away, past the 1.5 m step, and a window that
+    // left it out read the slope as flat (the mountain's hillside, seed 4).
+    let mut blocked = blocked;
+    if h.grade_max > 0.0 && gr.slopes {
+        let top = &gr.g.top;
+        let at = |x: i32, z: i32| (x >= 0 && z >= 0 && (x as usize) < n && (z as usize) < n).then(|| top[x as usize + n * z as usize]);
+        // the ground 2 cells off along one way, if it is within a step, or past one but reached by two steps the same
+        // way, each within the hull's (a slope; a step and then a wall, as by a quarry's haul ramp, is left out)
+        let reach = |c: f32, one: Option<f32>, two: Option<f32>| -> Option<(f32, f32)> {
+            let two = two?;
+            if (two - c).abs() <= h.step_m {
+                return Some((two, 2.0));
+            }
+            let one = one?;
+            let (d1, d2) = (one - c, two - one);
+            (d1.abs() <= h.step_m && d2.abs() <= h.step_m && d1 * d2 > 0.0).then_some((two, 2.0))
+        };
+        let grade = |c: f32, lo: Option<(f32, f32)>, hi: Option<(f32, f32)>| match (lo, hi) {
+            (Some((a, da)), Some((b, db))) => (b - a) / (da + db),
+            (None, Some((b, db))) => (b - c) / db,
+            (Some((a, da)), None) => (c - a) / da,
+            (None, None) => 0.0,
+        };
+        for z in 0..n as i32 {
+            for x in 0..n as i32 {
+                let i = x as usize + n * z as usize;
+                let c = top[i];
+                let gx = grade(c, reach(c, at(x - 1, z), at(x - 2, z)), reach(c, at(x + 1, z), at(x + 2, z)));
+                let gz = grade(c, reach(c, at(x, z - 1), at(x, z - 2)), reach(c, at(x, z + 1), at(x, z + 2)));
+                if gx.hypot(gz) > h.grade_max {
+                    blocked[i] = true;
+                }
+            }
+        }
+    }
     let cl: Vec<f32> = clearance(n, &blocked).into_iter().map(|d| d * gr.g.cell_m).collect();
     let ok = cl.iter().map(|&d| d >= h.half_width_m).collect();
     (ok, cl)
@@ -1189,7 +1232,7 @@ pub fn cell_mask(n: usize, cells: &[[i32; 2]]) -> Vec<u8> {
 pub fn measure(map: &VoxelMap, land: &MapLand, path: &PathCfg, q: &QualityCfg, hulls: &[Hull], tac: &TacRules) -> Quality {
     let g = NavGrid::from_map(map, path);
     let n = g.n[0].min(g.n[1]);
-    let gr = Ground { g: &g, p: path, n };
+    let gr = Ground { g: &g, p: path, n, slopes: false };
     let cell = g.cell_m;
     let site = |k: &[SiteKind]| land.sites.iter().find(|s| k.contains(&s.kind)).copied();
     let start = site(&[SiteKind::Start]);
@@ -1516,7 +1559,7 @@ pub fn hulls(cfg: &crate::config::GameConfig, content: &crate::content::data::Co
         .filter_map(|id| {
             let h = content.entry("armour", id)?.num("hull_height_m")? as f32;
             let def = crate::systems::hull::HullDef::from_content(content, id).ok()?;
-            Some(Hull { id: (*id).to_owned(), height_m: h, step_m: cfg.tank.step_max_m, deep_m: def.deep_water_m, swims: def.swims, half_width_m: cfg.tank.half_width_m })
+            Some(Hull { id: (*id).to_owned(), height_m: h, step_m: cfg.tank.step_max_m, deep_m: def.deep_water_m, swims: def.swims, half_width_m: cfg.tank.half_width_m, grade_max: 0.0 })
         })
         .collect()
 }
@@ -1995,7 +2038,8 @@ fn gate_grid(map: &VoxelMap, land: &MapLand, path: &PathCfg) -> NavGrid {
     for p in &land.props {
         g.stamp(Vec2::new(p.at[0] as f32, p.at[2] as f32), Vec2::splat(GATE_PROP_M), p.yaw as f32, 1.0, 1);
     }
-    // the bushes hide a man (src/systems/bushes.rs): for the open stretch they count as a light cover, none higher
+    // the bushes hide a man (src/systems/bushes.rs) but stop no bullet: stamped no higher than the ground, so the open
+    // stretch does not count them as cover (a cover must rise `cover_min_m` over the feet)
     for b in &land.bushes {
         g.stamp(Vec2::new(b[0] as f32 + 0.5, b[1] as f32 + 0.5), Vec2::splat(0.9), 0.0, 0.0, 1);
     }
@@ -2008,7 +2052,7 @@ fn gate_grid(map: &VoxelMap, land: &MapLand, path: &PathCfg) -> NavGrid {
 pub fn tops(map: &VoxelMap, land: &MapLand, path: &PathCfg, hull: &Hull, to: &[[f32; 2]], r_m: f32) -> Vec<[bool; 2]> {
     let g = gate_grid(map, land, path);
     let n = g.n[0].min(g.n[1]);
-    let gr = Ground { g: &g, p: path, n };
+    let gr = Ground { g: &g, p: path, n, slopes: true };
     let cell = g.cell_m;
     let to_cell = |x: f32, z: f32| IVec2::new((x / cell) as i32, (z / cell) as i32);
     let Some(sc) = land.sites.iter().find(|s| s.kind == SiteKind::Start).and_then(|s| g.nearest_standable(to_cell(s.x as f32 + 0.5, s.z as f32 + 0.5), 8, path)) else {
@@ -2046,7 +2090,7 @@ pub fn tops(map: &VoxelMap, land: &MapLand, path: &PathCfg, hull: &Hull, to: &[[
 pub fn gates(map: &VoxelMap, land: &MapLand, path: &PathCfg, q: &QualityCfg, hull: &Hull, cuts: &[[f32; 5]], goals: &[[f32; 2]]) -> Gates {
     let g = gate_grid(map, land, path);
     let n = g.n[0].min(g.n[1]);
-    let gr = Ground { g: &g, p: path, n };
+    let gr = Ground { g: &g, p: path, n, slopes: true };
     let cell = g.cell_m;
     let to_cell = |x: f32, z: f32| IVec2::new((x / cell) as i32, (z / cell) as i32);
     let site = |k: SiteKind| land.sites.iter().find(|s| s.kind == k).map(|s| to_cell(s.x as f32 + 0.5, s.z as f32 + 0.5));

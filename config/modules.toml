@@ -42,7 +42,7 @@ quarry_half_m = 14.0          # ... its pit this far each side of its middle
 quarry_rim_m = 3.5            # ... its rim falling this far (no hull drives, no man climbs out but by the ramp) ...
 quarry_bench_m = 1.5          # ... then benches this tall ...
 quarry_bench_w_m = 3.5        # ... and this wide
-quarry_ramp_w_m = 5.0         # ... a haul ramp this wide down to its floor
+quarry_ramp_w_m = 6.5         # ... a haul ramp this wide down to its floor (5 m left a hull 1.5 m each side of its middle once the gate read slopes cell by cell, seed 15)
 # M2 group 5
 borgo_p = 0.7                 # a village of four tiles round a square ...
 borgo_square_m = 8            # ... its square this far each side of its middle, paved, a well or a church on it ...
@@ -163,14 +163,37 @@ water_col = 0x4a8ea6          # a cold torrent ...
 grass_col = 0x6d8a58          # ... alpine grass in the valley ...
 grass_thin_col = 0x86977a
 soil_col = 0x7c7566           # ... over stony soil
-snow_above_m = 7.0            # snow over the second terrace, on the hills' and ridges' tops and the walls
+snow_above_m = 13.0           # snow on the plateau and the escarpment's upper half, the valley green
 rock_col = 0x7f858c           # grey rock in the walls ...
 strata_col = 0x676c73         # ... its strata a darker grey
-river_p = 0.8                 # a torrent, narrow, often with a stream down from the slopes
+river_p = 0.0                 # «Altura fortificata» has no water (the dam is «Gola e diga», next)
 river_w_m = [7.0, 11.0]
 branch_p = 0.6
 pond_p = 0.35                 # now and then a tarn
 canal_p = 0.1
 lots = { ruins = 0.06, farm = 0.06, wood = 0.42, field = 0.08, meadow = 0.38 }
 # the director (2026-12-12): "la montagna con la neve e con orografia più montanara"
-set = { level_m = 4.0, hills = [4, 6], hill_r = [1.4, 2.8], terrace_max = 3, long_p = 0.75, bluff_levels = 7, hill_p = 1.0, hill_h_m = [12.0, 16.0], hill_r_m = [34.0, 16.0], ridge_p = 0.85, ridge_h_m = [9.0, 12.0], ridge_ramp_m = 38.0, quarry_p = 0.35, borgo_p = 0.45, fuel_p = 0.3 }
+# the director (2026-12-12): mountains that play unlike the plains: high ground to take or to storm (design/montagna.md)
+grammar = "montagna"
+
+# design/montagna.md, «Altura fortificata» (M1): the mountain's grammar, for the looks whose grammar is "montagna"
+[mountain]
+plateau_h_m = [20.0, 26.0]    # the plateau over the valley's floor
+rim_at = [0.55, 0.65]         # the rim's mean line, a share of the stage's depth from the start
+rim_wander_m = 8.0            # the rim wanders this far off its line (nature curved)
+spur_out_m = [40.0, 54.0]     # the spur stands out of the rim this far over the valley ...
+spur_half_m = [26.0, 34.0]    # ... this wide on each side of its middle
+cliff_grade = 1.6             # the cliff's benches and ledges together: nobody goes up but the climbers
+slope_grade = 0.9             # the road's hillside: past a hull's 72 % (S1), so the hulls keep to the switchbacks
+shoulder_grade = 0.8          # the shoulder's scree: past a hull's, under a man's 1 m step a metre
+bench_m = 3.5                 # the cliff's benches: past a man's step and a hull's 1.5 m
+shoulder_w_m = 40.0           # the shoulder's width at the stage's far side
+road_grade = 0.09             # the switchbacks' grade (the secondary road's 10 % at most)
+leg_max_m = 95.0              # a switchback's leg this long at most
+leg_gap_m = 14.0              # the legs this far apart up the slope (the hairpins' radius half of it)
+gully_w_m = 2.2               # the gully's floor: under a hull's width
+gully_step_m = 0.5            # its steps: two under a man's 1 m
+gully_wall_m = 2.0            # its walls over its floor where the slope does not make them (past a hull's step)
+valley_roll_m = 2.5           # the valley rolls this much
+plateau_roll_m = 2.0          # the plateau too (flat round the fort)
+boulders = [16, 12, 4]        # boulders in the valley, at the cliff's foot, on the shoulder

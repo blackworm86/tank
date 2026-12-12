@@ -711,6 +711,22 @@ mod tests {
         assert_eq!(b.cover_at(IVec2::new(3, 6), None, &cfg()), 2, "3 m of ground");
     }
 
+    /// S3 (design/montagna.md): with the game's values a bank of a metre and a half covers the men under it (a step of
+    /// the mountain's slope, a gully's wall, a switchback's cut); with the old 3 m it did not.
+    #[test]
+    fn with_the_games_values_a_bank_of_a_metre_and_a_half_covers_the_men_under_it() {
+        // Arrange
+        let game = crate::config::GameConfig::load(concat!(env!("CARGO_MANIFEST_DIR"), "/config/game.toml").as_ref()).expect("game.toml");
+        let mut b = flat();
+        wall(&mut b, 4, 0, 20, 2.5);
+        let old = PathCfg { cliff_m: 3.0, ..game.pathing.clone() };
+        // Act
+        let (now, before) = (b.cover_at(IVec2::new(3, 6), None, &game.pathing), b.cover_at(IVec2::new(3, 6), None, &old));
+        // Assert
+        assert_eq!(now, 2, "1.5 m of ground: heavy cover");
+        assert_eq!(before, 0, "with the old 3 m: none");
+    }
+
     #[test]
     fn a_building_taller_than_cover_max_still_covers_a_cliff_that_tall_does_not() {
         // Phase 6: the brick house's roof stands up to 9.25 m over the ground before its wall (the JS's houses stayed

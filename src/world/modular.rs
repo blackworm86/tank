@@ -122,6 +122,10 @@ pub struct Look {
     /// terraces, hills and ridges); checked by `check_looks`.
     #[serde(default)]
     pub set: toml::Table,
+    /// The stage's grammar, if not the countryside's terraces: "montagna" lays the mountain's escarpment, spur and
+    /// gully (src/world/mountain.rs, design/montagna.md) with `[mountain]`'s values.
+    #[serde(default)]
+    pub grammar: Option<String>,
 }
 
 fn yes() -> bool {
@@ -271,6 +275,9 @@ pub struct ModCfg {
     /// See `looks`.
     #[serde(default)]
     pub force_look: Option<String>,
+    /// The mountain's grammar's values (design/montagna.md), for the looks whose `grammar` is "montagna".
+    #[serde(default)]
+    pub mountain: Option<super::mountain::MountCfg>,
 }
 
 /// The look a stage of `seed` takes: the one `force_look` names, or one by weight on a roll of its own (so a stage's
@@ -426,6 +433,10 @@ impl Way {
     fn new(pts: Vec<Vec2>, class: u32) -> Self {
         Self { pts, class, ford: false, stone: false, foot: false, fallen: false }
     }
+    /// A road with no crossing of its own.
+    pub(super) fn bare(pts: Vec<Vec2>, class: u32) -> Self {
+        Self::new(pts, class)
+    }
 }
 
 /// A stage's plan on its tiles, before anything is built.
@@ -486,9 +497,50 @@ pub struct Layout {
     pub borgo: Option<Vec2>,
     /// M2 group 5: the petrol station's tile, if the stage has one.
     pub fuel: Option<usize>,
+    /// The mountain's escarpment, spur and gully, on a stage of its grammar.
+    pub mount: Option<super::mountain::Mount>,
 }
 
 impl Layout {
+    /// A plan with its lots and roads and nothing else: no terraces, water, rises or sites but the camp.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn bare(g: usize, t: usize, look: usize, lot: Vec<Lot>, road_tile: Vec<bool>, ways: Vec<Way>, start: Vec2, exit: Vec2, camp: Option<Vec2>) -> Self {
+        Layout {
+            g,
+            t,
+            side: g * t,
+            look,
+            c0: 0,
+            c1: g,
+            level: vec![0; g * g],
+            lot,
+            road_tile,
+            river: Vec::new(),
+            half: Vec::new(),
+            bend: Vec::new(),
+            ways,
+            start,
+            exit,
+            camp,
+            ford_at: None,
+            depot: None,
+            wreck: None,
+            checkpoint: None,
+            stone: false,
+            fallen_at: None,
+            foot_at: None,
+            branch: Vec::new(),
+            branch_half: 0.0,
+            branch_deep: false,
+            stones_at: None,
+            canal: None,
+            pond: None,
+            rises: Vec::new(),
+            borgo: None,
+            fuel: None,
+            mount: None,
+        }
+    }
     fn tile(&self, col: usize, row: usize) -> usize {
         col + self.g * row
     }
@@ -499,7 +551,7 @@ impl Layout {
 }
 
 /// Points every `step` metres along a polyline through `corners`.
-fn resample(corners: &[Vec2], step: f32) -> Vec<Vec2> {
+pub(super) fn resample(corners: &[Vec2], step: f32) -> Vec<Vec2> {
     let mut out = vec![corners[0]];
     let mut carry = 0.0;
     for w in corners.windows(2) {
@@ -519,7 +571,7 @@ fn resample(corners: &[Vec2], step: f32) -> Vec<Vec2> {
 }
 
 /// Chaikin's corner cutting, `k` times, the ends kept.
-fn chaikin(pts: &[Vec2], k: u32) -> Vec<Vec2> {
+pub(super) fn chaikin(pts: &[Vec2], k: u32) -> Vec<Vec2> {
     let mut p = pts.to_vec();
     for _ in 0..k {
         let mut q = vec![p[0]];
@@ -538,6 +590,10 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
     let look = look_of(c, seed);
     let looked = with_look(c, look);
     let c = &looked;
+    // the mountain's grammar: its own plan (design/montagna.md)
+    if let (Some(mc), Some("montagna")) = (c.mountain.as_ref(), c.looks.get(look).and_then(|l| l.grammar.as_deref())) {
+        return super::mountain::plan(c, mc, seed, look);
+    }
     // the stage's shape (its own roll, so a square stage's plan is the same as before): square, or elongated as a
     // valley down the middle of a square of its length
     let (g, c0, c1) = {
@@ -1160,7 +1216,7 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
     }
     let start = Vec2::new(xc(start_col) + 12.0, 16.0);
     let exit = Vec2::new(xc(exit_col) + 12.0, side as f32 - 16.0);
-    Layout { g, t, side, look, c0, c1, level, lot, road_tile, river, half, bend, ways, start, exit, camp, ford_at, depot, wreck, checkpoint, stone, fallen_at, foot_at, branch, branch_half, branch_deep, stones_at, canal, pond, rises, borgo, fuel }
+    Layout { g, t, side, look, c0, c1, level, lot, road_tile, river, half, bend, ways, start, exit, camp, ford_at, depot, wreck, checkpoint, stone, fallen_at, foot_at, branch, branch_half, branch_deep, stones_at, canal, pond, rises, borgo, fuel, mount: None }
 }
 
 /// How high the ground of rise `rz` stands over its tiles' terraces at `p` (a quarry: negative, its depth), metres,
@@ -1179,7 +1235,8 @@ pub fn rise_height(c: &ModCfg, rz: &Rise, p: Vec2, seed: u64) -> Option<f32> {
             if d >= r {
                 return None;
             }
-            let mut h = (rz.h * 0.5 * (1.0 + (std::f32::consts::PI * d / r).cos()) * 1.15).min(rz.h);
+            // a steady ramp to a flat top (S1: a dome's middle reached 75 %, past the 72 % a hull climbs, seed 37)
+            let mut h = (rz.h * (r - d) / (0.8 * r)).clamp(0.0, rz.h);
             if k > 0.5 {
                 // the steps counted down from the top, so its plateau stays whole and its first fall is a full step
                 h = (rz.h - ((rz.h - h) / c.hill_step_m).ceil() * c.hill_step_m).max(0.0);
@@ -1355,7 +1412,7 @@ pub fn heights(c: &ModCfg, base_m: f32) -> (f32, f32) {
 }
 
 /// The class's whole road width and grade.
-fn width_grade(b: &super::plot::BuildCfg, class: u32) -> (f32, f32) {
+pub(super) fn width_grade(b: &super::plot::BuildCfg, class: u32) -> (f32, f32) {
     match class {
         roads::MAIN => (b.road_w_main as f32, b.road_grade_main as f32),
         roads::ROAD => (b.road_w_road as f32, b.road_grade_road as f32),
@@ -1364,7 +1421,7 @@ fn width_grade(b: &super::plot::BuildCfg, class: u32) -> (f32, f32) {
 }
 
 /// For each cell near a polyline: the distance to it and the nearest point's index (within `reach`).
-fn near_line(n: usize, pts: &[Vec2], reach: f32) -> (Vec<f32>, Vec<u32>) {
+pub(super) fn near_line(n: usize, pts: &[Vec2], reach: f32) -> (Vec<f32>, Vec<u32>) {
     let mut d = vec![f32::INFINITY; n * n];
     let mut k = vec![0u32; n * n];
     for (j, p) in pts.iter().enumerate() {
@@ -1399,6 +1456,9 @@ pub fn ground(c: &ModCfg, lay: &Layout, b: &super::plot::BuildCfg, base_m: f32, 
     // under the look the plan was laid with (the mountain's 4 m terraces)
     let looked = with_look(c, lay.look);
     let c = &looked;
+    if let Some(m) = &lay.mount {
+        return super::mountain::ground(c, lay, m, b, base_m, seed);
+    }
     let n = lay.side;
     let (g0, wl) = heights(c, base_m);
     let q = |h: f32| (h * 4.0).round() / 4.0;
@@ -1789,7 +1849,7 @@ fn roads_of(lay: &Layout, hf: &[f32], wt: &[f32], wl: f32, profiles: &[Vec<f32>]
 
 /// Whether the rectangle is on the map, off the roads (with `clear` cells to spare), the water and the buildings,
 /// and on one terrace.
-fn free(p: &Plot, x0: i32, z0: i32, w: i32, d: i32, clear: i32) -> bool {
+pub(super) fn free(p: &Plot, x0: i32, z0: i32, w: i32, d: i32, clear: i32) -> bool {
     let mut lo = i32::MAX;
     let mut hi = i32::MIN;
     for z in z0 - clear..z0 + d + clear {
@@ -1819,7 +1879,7 @@ fn face_road(p: &Plot, x0: i32, z0: i32, w: i32, d: i32) -> [f64; 2] {
 }
 
 /// A row of sandbags, `len` metres from (x, z) along x (`ax`) or z, 1 m tall, two bags thick.
-fn sandbags(p: &mut Plot, x: i32, z: i32, len: i32, ax: bool, g: i32) {
+pub(super) fn sandbags(p: &mut Plot, x: i32, z: i32, len: i32, ax: bool, g: i32) {
     let (w, d) = if ax { (len, 1) } else { (1, len) };
     let s = p.obj_struct("sacchi di sabbia", x, z, w, d, g, 2);
     let (xf, zf, gf) = (f64::from(x), f64::from(z), f64::from(g));
@@ -2474,7 +2534,7 @@ pub fn gate_marks(c: &ModCfg, seed: u32, land: &MapLand) -> (Vec<[f32; 5]>, Vec<
 
 /// The hull the gates drive: the tank's footprint and limits (`[tank]` in config/game.toml), no swimming.
 pub fn gate_hull(cfg: &GameConfig) -> super::quality::Hull {
-    super::quality::Hull { id: "carro".into(), height_m: 2.0, step_m: cfg.tank.step_max_m, deep_m: cfg.tank.deep_water_m, swims: false, half_width_m: cfg.tank.half_width_m }
+    super::quality::Hull { id: "carro".into(), height_m: 2.0, step_m: cfg.tank.step_max_m, deep_m: cfg.tank.deep_water_m, swims: false, half_width_m: cfg.tank.half_width_m, grade_max: cfg.tank.pitch_max.hypot(cfg.tank.roll_max) }
 }
 
 /// The gates of step M1 on a stage built from `seed`: what it fails, in words (empty: it passes).
@@ -2633,6 +2693,9 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
         let mut made = Made::default();
         let mut wood = vec![0u8; n * n];
         fill_lots(&mut p, &lay, c, u64::from(seed), &mut wood, &mut made);
+        if let Some(m) = &lay.mount {
+            super::mountain::dress(&mut p, &lay, m, c, u64::from(seed));
+        }
         // a sandbag nest at each head of every bridge, beside its road: the deck is the way's longest bare stretch
         // (seed 3: 45 m from the ramp over the deck)
         for (k, br) in bridges.iter().enumerate() {
@@ -2939,6 +3002,10 @@ mod tests {
         // Arrange
         let (c, gc) = (cfg(), game());
         for seed in 1..=12u32 {
+            // (the mountain's grammar has its own test and the gates' report: its stages are retried like any)
+            if plan(&c, u64::from(seed)).mount.is_some() {
+                continue;
+            }
             // Act
             let (map, land) = build(&gc, &c, seed, &mut |_| {}).expect("the stage builds");
             let (cuts, goals) = gate_marks(&c, seed, &land);
@@ -3187,45 +3254,83 @@ mod tests {
         assert_eq!(land.land.spec.biome.as_ref().map(|b| b.id.as_str()), Some("desert"));
     }
 
-    /// The director (2026-12-12): a mountain look, under snow and more mountainous. Its values lift the terraces to
-    /// 4 m and the valley's walls to 28 m; the ground over its snow line is white and none under it; its hills and ridges
-    /// stand only where a hull reaches their foot (on 4 m terraces they stood on plateaus no hull reached: the gates
-    /// turned down seeds 4, 28 and 31).
+    /// design/montagna.md, «Altura fortificata»: the mountain is its own grammar, not the plain's terraces. The fort
+    /// stands on its spur 18 m or more over the start; the gully climbs to it in steps a man takes, between walls a
+    /// hull does not get over; the hull goes up only by the switchbacks (with a leg of them closed it does not reach
+    /// the exit, and it did with no limit to its pitch and roll: S1); the men reach the fort; the heights are white
+    /// and the valley is not; the stage passes the gates.
     #[test]
-    fn the_mountain_lifts_its_terraces_lies_under_snow_and_keeps_its_rises_within_a_hulls_reach() {
+    fn the_mountain_stands_its_fort_on_a_spur_and_the_hull_goes_up_only_by_the_switchbacks() {
         // Arrange
         let (mut c, gc) = (cfg(), game());
         c.force_look = Some("montagna".into());
         let m = c.looks.iter().position(|l| l.id == "montagna").expect("a mountain look");
+        assert_eq!(c.looks[m].grammar.as_deref(), Some("montagna"));
         let looked = with_look(&c, m);
         let (g0, _) = heights(&looked, gc.gis.base_m as f32);
         let line = g0 + c.looks[m].snow_above_m.expect("a snow line");
-        // Act
-        let (map, land) = build(&gc, &c, 4, &mut |_| {}).expect("the mountain builds");
-        let snow = map.materials.id_of("GRASS~e9edf1").expect("a snow material");
-        let (n, v) = (land.land.n, map.voxel_m);
-        let (mut high, mut white, mut low_white) = (0, 0, 0);
-        for z in (0..n).step_by(3) {
-            for x in (0..n).step_by(3) {
-                let h = land.land.hf[x + n * z];
-                let (vx, vz) = (((x as f32 + 0.5) / v) as i32, ((z as f32 + 0.5) / v) as i32);
-                let top = ((h + 3.0) / v) as i32;
-                let mat = (0..=top).rev().map(|y| map.world.get(vx, y, vz).0).find(|&k| k != 0).unwrap_or(0);
-                if h > line + 2.0 {
-                    high += 1;
-                    white += usize::from(mat == snow);
-                }
-                low_white += usize::from(h < line - 2.0 && mat == snow);
-            }
-        }
-        // Assert
-        assert_eq!((looked.level_m, looked.bluff_levels), (4.0, 7));
-        assert_eq!(land.land.spec.biome.as_ref().map(|b| b.id.as_str()), Some("ice"));
-        assert!(high > 100, "solo {high} punti sopra la linea della neve");
-        assert!(white * 10 >= high * 7, "neve su {white} dei {high} punti sopra la linea");
-        assert_eq!(low_white, 0, "neve sotto la linea");
-        for seed in [4u32, 28, 31] {
+        for seed in [4u32, 9] {
+            // Act
+            let lay = plan(&c, u64::from(seed));
+            let mt = lay.mount.clone().expect("a mountain's plan");
             let (map, land) = build(&gc, &c, seed, &mut |_| {}).expect("the mountain builds");
+            let n = land.land.n;
+            let hf = &land.land.hf;
+            let at = |p: Vec2| hf[(p.x.max(0.0) as usize).min(n - 1) + n * (p.y.max(0.0) as usize).min(n - 1)];
+            let road = &lay.ways[0].pts;
+            let off_road = |p: Vec2| road.iter().all(|r| r.distance(p) > 8.0);
+            // Assert: the fort over the start
+            assert!(at(mt.fort) - at(lay.start) >= 18.0, "seme {seed}: il fortino {} m sopra la partenza", at(mt.fort) - at(lay.start));
+            // the gully: steps a man climbs, walls a hull does not get over
+            let k = mt.gully.len();
+            for j in 4..k - 4 {
+                let (a, b) = (mt.gully[j - 1], mt.gully[j]);
+                if off_road(a) && off_road(b) {
+                    assert!((at(b) - at(a)).abs() <= 1.0, "seme {seed}: gradino di {} m nel canalone", (at(b) - at(a)).abs());
+                }
+            }
+            for j in k / 4..3 * k / 4 {
+                let side = (mt.gully[j + 1] - mt.gully[j - 1]).normalize_or_zero().perp() * 2.3;
+                let p = mt.gully[j];
+                if off_road(p) {
+                    for w in [p + side, p - side] {
+                        assert!(at(w) >= at(p) + gc.tank.step_max_m, "seme {seed}: parete del canalone di {} m", at(w) - at(p));
+                    }
+                }
+            }
+            // the hull up only by the switchbacks; the men to the fort
+            let mid = road[(mt.climb.0 + mt.climb.1) / 2];
+            let cut = [[mid.x, mid.y, mid.x, mid.y, 9.0]];
+            let goal = [mt.fort.to_array()];
+            let g = super::super::quality::gates(&map, &land, &gc.pathing, &gc.quality, &gate_hull(&gc), &cut, &goal);
+            assert!(g.hull_reach, "seme {seed}: il carro non arriva all'uscita");
+            assert!(!g.hull_without[0], "seme {seed}: il carro sale anche senza i tornanti");
+            assert!(g.foot_goals[0], "seme {seed}: a piedi non si arriva al fortino");
+            let mut free = gc.clone();
+            (free.tank.pitch_max, free.tank.roll_max) = (0.0, 0.0);
+            let g = super::super::quality::gates(&map, &land, &gc.pathing, &gc.quality, &gate_hull(&free), &cut, &goal);
+            assert!(g.hull_without[0], "seme {seed}: senza limite di pendenza il carro saliva anche fuori dai tornanti");
+            // snow on the heights, none in the valley
+            let snow = map.materials.id_of("GRASS~e9edf1").expect("a snow material");
+            let v = map.voxel_m;
+            let (mut high, mut white, mut low_white) = (0, 0, 0);
+            for z in (0..n).step_by(3) {
+                for x in (0..n).step_by(3) {
+                    let h = hf[x + n * z];
+                    let (vx, vz) = (((x as f32 + 0.5) / v) as i32, ((z as f32 + 0.5) / v) as i32);
+                    let top = ((h + 3.0) / v) as i32;
+                    let mat = (0..=top).rev().map(|y| map.world.get(vx, y, vz).0).find(|&k| k != 0).unwrap_or(0);
+                    if h > line + 2.0 {
+                        high += 1;
+                        white += usize::from(mat == snow);
+                    }
+                    low_white += usize::from(h < line - 2.0 && mat == snow);
+                }
+            }
+            assert_eq!(land.land.spec.biome.as_ref().map(|b| b.id.as_str()), Some("ice"));
+            assert!(high > 100, "seme {seed}: solo {high} punti sopra la linea della neve");
+            assert!(white * 10 >= high * 7, "seme {seed}: neve su {white} dei {high} punti sopra la linea");
+            assert_eq!(low_white, 0, "seme {seed}: neve sotto la linea");
             let fails = gate_failures(&gc, &c, seed, &map, &land);
             assert!(fails.is_empty(), "seme {seed}: {fails:?}");
         }
@@ -3275,8 +3380,11 @@ mod tests {
         let (c, gc) = (cfg(), game());
         let tile = c.tile_m as f32;
         for seed in 1..=12u32 {
-            // Act
+            // Act (the mountain's grammar lays none of the three: its fort is its point of interest)
             let lay = plan(&c, u64::from(seed));
+            if lay.mount.is_some() {
+                continue;
+            }
             let (map_, land) = build(&gc, &c, seed, &mut |_| {}).expect("the stage builds");
             // Assert
             let depot = lay.depot.expect("a depot");
