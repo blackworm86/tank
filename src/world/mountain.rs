@@ -15,7 +15,7 @@
 //! shoulder (men, long and open). The plan is a [`Layout`] like the countryside's, so the rest of the stage's building
 //! (lots, sites, trees, the gates) is the same; [`ground`] lays the escarpment instead of the terraces.
 
-use bevy::math::Vec2;
+use bevy::math::{Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 
 use super::{
@@ -128,6 +128,178 @@ pub struct MountCfg {
     /// Stone herders' houses on the middle terraces (M8).
     #[serde(default = "malghe_default")]
     pub malghe: u32,
+    /// S6: rockslides marked on a stage at most ...
+    #[serde(default)]
+    pub slides: usize,
+    /// ... the road's one where the slope stands this much over the road within 18 m, metres ...
+    #[serde(default = "slide_drop_default")]
+    pub slide_drop_m: f32,
+    /// ... this wide, metres.
+    #[serde(default = "slide_w_default")]
+    pub slide_w_m: f32,
+}
+
+fn slide_drop_default() -> f32 {
+    4.0
+}
+fn slide_w_default() -> f32 {
+    9.0
+}
+
+/// A rockslide's mark (S6): the slope it tears from (`top`), where it comes to rest (`foot`), its width, metres, and
+/// whether it falls on a road (else on a shoulder's scree, on whoever climbs it).
+#[derive(Clone, Debug, PartialEq)]
+pub struct SlideMark {
+    pub top: Vec2,
+    pub foot: Vec2,
+    pub w: f32,
+    pub road: bool,
+}
+
+/// The rockslides of a mountain stage (S6), from its plan and its ground `hf` (`n` metres a side): over each road's
+/// climb, the first point about its middle with the slope `slide_drop_m` over it within 18 m off the road (the slide
+/// falls on the road), then on the shoulder's scree, from near its rim to past its foot; `slides` at most.
+pub fn slide_marks(lay: &Layout, m: &Mount, hf: &[f32], n: usize, mc: &MountCfg) -> Vec<SlideMark> {
+    let mut out = Vec::new();
+    if mc.slides == 0 {
+        return out;
+    }
+    let h = |p: Vec2| hf[(p.x.max(0.0) as usize).min(n - 1) + n * (p.y.max(0.0) as usize).min(n - 1)];
+    let inside = |p: Vec2| p.x > 4.0 && p.y > 4.0 && p.x < n as f32 - 4.0 && p.y < n as f32 - 4.0;
+    if let Some(w) = lay.ways.first() {
+        let off_road = |q: Vec2| w.pts.iter().all(|r| r.distance(q) > 6.0);
+        let climbs: Vec<(usize, usize)> = if m.benches.is_empty() { vec![m.climb] } else { m.benches.iter().map(|b| b.climb).collect() };
+        'climbs: for (c0, c1) in climbs {
+            if c1 <= c0 + 8 || c1 >= w.pts.len() {
+                continue;
+            }
+            for f in [0.5f32, 0.4, 0.6, 0.3, 0.7] {
+                let k = c0 + ((c1 - c0) as f32 * f) as usize;
+                let (p, d) = (w.pts[k], (w.pts[k + 1] - w.pts[k.saturating_sub(1)]).normalize_or(Vec2::X));
+                for side in [1.0f32, -1.0] {
+                    for dist in 8..=18 {
+                        let q = p + d.perp() * side * dist as f32;
+                        if inside(q) && off_road(q) && h(q) - h(p) >= mc.slide_drop_m {
+                            out.push(SlideMark { top: q, foot: p, w: mc.slide_w_m, road: true });
+                            break 'climbs;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // the shoulder's scree: its middle column
+    let cols: Vec<usize> = (0..n).filter(|&x| m.sector.get(x) == Some(&SHOULDER)).collect();
+    if out.len() < mc.slides && !cols.is_empty() {
+        let x = cols[cols.len() / 2];
+        let top = Vec2::new(x as f32 + 0.5, m.rim[x] - m.run[x] * 0.2);
+        let foot = Vec2::new(x as f32 + 0.5, m.rim[x] - m.run[x] - 5.0);
+        if inside(top) && inside(foot) && h(top) - h(foot) >= mc.slide_drop_m {
+            out.push(SlideMark { top, foot, w: mc.slide_w_m, road: false });
+        }
+    }
+    out.truncate(mc.slides);
+    out
+}
+
+/// The world's top solid voxel over column (x, z), or -1 (water is not solid).
+pub fn col_top(world: &super::brickmap::VoxelWorld, x: i32, z: i32, water: u8) -> i32 {
+    let [nx, ny, nz] = world.dims().map(|v| v as i32);
+    if x < 0 || z < 0 || x >= nx || z >= nz {
+        return -1;
+    }
+    (0..ny).rev().find(|&y| {
+        let m = world.get(x, y, z).0;
+        m != 0 && m != water
+    }).unwrap_or(-1)
+}
+
+/// The rockslide of `mark` comes down (S6): a scar `scar_l` metres long and `depth` deep in its middle torn out of
+/// the slope at its top, a heap `heap_l` long and `heap_h` tall in its middle of earth (an HE digs through it) at its
+/// foot, wider than the slide by 3 m each side (over a road's width), `blocks` rock blocks of 1-1.5 m on it. Returns
+/// the points of its way down, on the ground every 2.5 m, for the harm it does. The caller commits.
+#[allow(clippy::too_many_arguments)]
+pub fn bring_down(world: &mut super::brickmap::VoxelWorld, vm: f32, ids: &super::materials::GroundIds, mark: &SlideMark, scar_l: f32, depth: f32, heap_l: f32, heap_h: f32, blocks: u32, seed: u32) -> Vec<Vec3> {
+    let mut gone = Vec::new();
+    tear_scar(world, vm, ids, mark, scar_l, depth, &mut gone);
+    lay_heap(world, vm, ids, mark, heap_l, heap_h, blocks, seed)
+}
+
+/// The ellipse round `c` (half `a` along `u`, `b` across) on the voxels' columns, each with its share of the middle's
+/// depth.
+fn ellipse_cols(vm: f32, c: Vec2, u: Vec2, a: f32, b: f32) -> Vec<(i32, i32, f32)> {
+    let vox = |m: f32| (m / vm).round() as i32;
+    let v = u.perp();
+    let r = a.max(b) + 1.0;
+    let (x0, x1, z0, z1) = (vox(c.x - r), vox(c.x + r), vox(c.y - r), vox(c.y + r));
+    let mut out = Vec::new();
+    for z in z0..=z1 {
+        for x in x0..=x1 {
+            let q = Vec2::new((x as f32 + 0.5) * vm, (z as f32 + 0.5) * vm) - c;
+            let e = (q.dot(u) / a).powi(2) + (q.dot(v) / b).powi(2);
+            if e < 1.0 {
+                out.push((x, z, 1.0 - e));
+            }
+        }
+    }
+    out
+}
+
+/// The first half of [`bring_down`]: the scar torn out of the slope at the mark's top; the voxels gone (for the chips
+/// that fly down the slope) in `gone`.
+pub fn tear_scar(world: &mut super::brickmap::VoxelWorld, vm: f32, ids: &super::materials::GroundIds, mark: &SlideMark, scar_l: f32, depth: f32, gone: &mut Vec<(bevy::math::IVec3, u8)>) {
+    let u = (mark.top - mark.foot).normalize_or(Vec2::Y);
+    let vox = |m: f32| (m / vm).round() as i32;
+    for (x, z, k) in ellipse_cols(vm, mark.top, u, scar_l / 2.0, mark.w / 2.0) {
+        let top = col_top(world, x, z, ids.water);
+        let cut = vox(depth * k.sqrt());
+        for y in (top - cut + 1).max(1)..=top {
+            let m = world.get(x, y, z).0;
+            if world.set(x, y, z, 0, 0).is_ok() && m != 0 {
+                gone.push((bevy::math::IVec3::new(x, y, z), m));
+            }
+        }
+    }
+}
+
+/// The second half of [`bring_down`]: the heap at the mark's foot and its blocks; the points of the slide's way.
+#[allow(clippy::too_many_arguments)]
+pub fn lay_heap(world: &mut super::brickmap::VoxelWorld, vm: f32, ids: &super::materials::GroundIds, mark: &SlideMark, heap_l: f32, heap_h: f32, blocks: u32, seed: u32) -> Vec<Vec3> {
+    let u = (mark.top - mark.foot).normalize_or(Vec2::Y);
+    let v = u.perp();
+    let vox = |m: f32| (m / vm).round() as i32;
+    let mut rng = LandRng::new(seed ^ 0x51de);
+    for (x, z, k) in ellipse_cols(vm, mark.foot, u, heap_l / 2.0, mark.w / 2.0 + 3.0) {
+        let top = col_top(world, x, z, ids.water);
+        if top < 0 {
+            continue;
+        }
+        let rough = 0.8 + 0.4 * rng.next_f64() as f32;
+        let add = vox(heap_h * k.sqrt() * rough);
+        for y in top + 1..=top + add {
+            let _ = world.set(x, y, z, ids.dirt, 0);
+        }
+    }
+    for _ in 0..blocks {
+        let (a, b) = (rng.next_f64() as f32 - 0.5, rng.next_f64() as f32 - 0.5);
+        let c = mark.foot + u * a * heap_l * 0.7 + v * b * (mark.w + 2.0);
+        let side = vox(1.0 + 0.5 * rng.next_f64() as f32);
+        let (cx, cz) = (vox(c.x), vox(c.y));
+        let base = col_top(world, cx, cz, ids.water);
+        if base < 0 {
+            continue;
+        }
+        let _ = world.fill_box([cx - side / 2, base - 1, cz - side / 2], [cx + side / 2, base - 1 + side, cz + side / 2], ids.rock);
+    }
+    let len = mark.top.distance(mark.foot).max(1.0);
+    let steps = (len / 2.5).ceil() as usize;
+    (0..=steps)
+        .map(|i| {
+            let p = mark.top.lerp(mark.foot, i as f32 / steps as f32);
+            let y = col_top(world, vox(p.x), vox(p.y), ids.water).max(0) as f32 * vm + vm;
+            Vec3::new(p.x, y, p.y)
+        })
+        .collect()
 }
 
 fn steps_default() -> [usize; 2] {
@@ -1356,6 +1528,17 @@ fn chamfer(n: usize, inside: &[bool]) -> Vec<f32> {
 pub fn dress(p: &mut Plot, lay: &Layout, m: &Mount, c: &ModCfg, seed: u64) {
     let Some(mc) = c.mountain.as_ref() else { return };
     let n = lay.side;
+    // S6: the slides' marks, loose blocks perched over their tops (the slope that will come down reads from above)
+    for sl in slide_marks(lay, m, &p.land.hf, n, mc) {
+        let u = (sl.top - sl.foot).normalize_or(Vec2::Y);
+        for (k, off) in [-0.3f32, 0.0, 0.3].into_iter().enumerate() {
+            let q = sl.top + u.perp() * off * sl.w + u * (1.5 * k as f32 - 1.5);
+            let (xi, zi) = (q.x as i32, q.y as i32);
+            if p.in_map(xi, zi) && modular::free(p, xi - 1, zi - 1, 3, 3, 0) {
+                kit::rock_outcrop(p, xi, zi, 1.3, 1.1);
+            }
+        }
+    }
     if let Some(dm) = &m.dam {
         build_dam(p, dm);
     }

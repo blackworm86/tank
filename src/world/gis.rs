@@ -479,6 +479,7 @@ pub fn generate(cfg: &GameConfig, pack: &GisPack, seed: u32, stage: &mut dyn FnM
         first_wall: plan.first_wall,
         wrecks: plan.wrecks,
         dam: None,
+        slides: Vec::new(),
         bridges: plan.bridges,
         lots: plan.lots,
         founds: plan.founds,
