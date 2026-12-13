@@ -227,6 +227,7 @@ pub fn painting(tex: &str) -> (u32, u32, &'static str) {
         "ratti" => (0x1e1e1e, 0xd0c0b0, "RATTI"),
         "village" => (0xe8e0cc, 0x3a5a2a, "I POZZI"),
         "cult" => (0x2a1408, 0xe8905a, "RUGGINE"),
+        "mines" => (0xb8281e, 0xf2ece0, "MINE"),
         _ => (0x3a2c22, 0xe8e0cc, ""),
     }
 }

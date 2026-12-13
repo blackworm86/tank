@@ -480,6 +480,8 @@ pub fn generate(cfg: &GameConfig, pack: &GisPack, seed: u32, stage: &mut dyn FnM
         wrecks: plan.wrecks,
         dam: None,
         slides: Vec::new(),
+        palms: Vec::new(),
+        minefields: Vec::new(),
         bridges: plan.bridges,
         lots: plan.lots,
         founds: plan.founds,

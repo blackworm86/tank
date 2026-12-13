@@ -1954,6 +1954,21 @@ pub fn signboard(p: &mut Plot, x: i32, z: i32, g: i32, yaw: f64, tex: &'static s
     p.props.push(b);
 }
 
+/// A minefield's warning sign (design/deserto.md D5): a thin wooden stake 1.3 m tall, its small painted plate on top
+/// facing along `yaw` (both faces painted).
+pub fn mine_sign(p: &mut Plot, x: i32, z: i32, g: i32, yaw: f64) {
+    // a stake 25 cm thick as a power pole's, its foot a metre into the ground (a stake floating over the finer ground
+    // has no support and falls, and its plate with it)
+    let s = p.obj_struct_sunk("cartello", x - 1, z - 1, 3, 3, g, 3, 1);
+    let (cx, cz, gf) = (f64::from(x) + 0.5, f64::from(z) + 0.5, f64::from(g));
+    p.structs[s].fbox(cx - 0.125, gf - 1.0, cz - 0.125, cx + 0.125, gf + 1.3, cz + 0.125, fm::WOOD);
+    let mut b = Prop::new(PropKind::Sign, cx, gf + 1.55, cz);
+    b.yaw = yaw;
+    b.anchor = [x, g, z];
+    b.sign = Some(Sign { tex: "mines", w: 1.2, h: 0.6 });
+    p.props.push(b);
+}
+
 /// A shop's sign on the front wall over its windows, gone when that wall is (js `shopSign`).
 pub fn shop_sign(p: &mut Plot, x: i32, z: i32, w: i32, d: i32, g: i32, face: [f64; 2]) {
     let [fx, fz] = face;

@@ -359,7 +359,8 @@ pub const LAYOUTS: &[LayoutChoice] = &[
     LayoutChoice { grammar: "montagna", id: "gradoni", name: "Altopiano a gradoni", index: super::mountain::STEPS, new: false },
     LayoutChoice { grammar: "deserto", id: "dune", name: "Mare di dune", index: super::desert::DUNES, new: false },
     LayoutChoice { grammar: "deserto", id: "mese", name: "Piana e mese", index: super::desert::MESAS, new: false },
-    LayoutChoice { grammar: "deserto", id: "uadi", name: "Uadi", index: super::desert::WADI, new: true },
+    LayoutChoice { grammar: "deserto", id: "uadi", name: "Uadi", index: super::desert::WADI, new: false },
+    LayoutChoice { grammar: "deserto", id: "oasi", name: "Oasi", index: super::desert::OASIS, new: true },
 ];
 
 /// The impianti of look `look`'s grammar (none for a look without one: the countryside's plan).
@@ -2020,7 +2021,9 @@ fn stores(p: &mut Plot, kind: PropKind, x: f64, z: f64) {
 /// each quarter a house facing the square across each of its sides and one walled in its yard at the corner, of one to
 /// three storeys, some in ruins; in one quarter the church and its bell tower in place of a house, half the time; a
 /// wreck and a barricade of sandbags in the square.
-fn borgo(p: &mut Plot, c: &ModCfg, at: Vec2, made: &mut Made) {
+/// `adobe`: the oasis's village (design/deserto.md «Oasi»): its houses of mud brick with flat roofs this many storeys,
+/// each behind its courtyard's wall, no church; else the countryside's of brick and plaster under tiled roofs.
+fn borgo(p: &mut Plot, c: &ModCfg, at: Vec2, made: &mut Made, adobe: Option<[i32; 2]>) {
     use super::plot::Pave;
     let (cx, cz) = (at.x as i32, at.y as i32);
     let s = c.borgo_square_m;
@@ -2041,26 +2044,34 @@ fn borgo(p: &mut Plot, c: &ModCfg, at: Vec2, made: &mut Made) {
         }
     }
     p.keep_area(cx - s, cz - s, 2 * s, 2 * s, 1);
-    kit::fine_cylinder(p, f64::from(cx), f64::from(cz), 1.6, f64::from(g), 1.0, fm::CONC, None, None, None);
-    let mut well = Prop::new(PropKind::Well, f64::from(cx) + 0.5, f64::from(g) + 1.0, f64::from(cz) + 0.5);
+    // the well in the square's middle, or in a corner of it when a road crosses the square (the oasis's track)
+    let road_in = p.in_map(cx, cz) && p.road[p.idx(cx, cz)] != 0;
+    let (wx, wz) = if road_in { (cx + s - 3, cz + s - 3) } else { (cx, cz) };
+    kit::fine_cylinder(p, f64::from(wx), f64::from(wz), 1.6, f64::from(g), 1.0, if adobe.is_some() { fm::ADOBE } else { fm::CONC }, None, None, None);
+    let mut well = Prop::new(PropKind::Well, f64::from(wx) + 0.5, f64::from(g) + 1.0, f64::from(wz) + 0.5);
     well.anchor[1] = g;
     p.props.push(well);
-    let church = p.r() < 0.5;
+    let church = adobe.is_none() && p.r() < 0.5;
     let mut church_built = false;
-    let floors = |p: &mut Plot| c.borgo_floors[0] + (p.r() * f64::from(c.borgo_floors[1] - c.borgo_floors[0] + 1)) as i32;
+    let fl = adobe.unwrap_or(c.borgo_floors);
+    let floors = |p: &mut Plot| fl[0] + (p.r() * f64::from(fl[1] - fl[0] + 1)) as i32;
     let mut house_at = |p: &mut Plot, x0: i32, z0: i32, w: i32, d: i32, face: [f64; 2], yard: bool| {
-        if !free(p, x0, z0, w, d, 0) {
+        // a metre clear round it (its eaves and parapet stand out over its footprint), moved a metre off the square
+        // if a road along an alley takes that metre
+        let (ox, oz) = ((x0 + w / 2 - cx).signum(), (z0 + d / 2 - cz).signum());
+        let Some((x0, z0)) = [(x0, z0), (x0 + ox, z0), (x0, z0 + oz), (x0 + ox, z0 + oz)].into_iter().find(|&(x, z)| free(p, x - 1, z - 1, w + 2, d + 2, 0)) else {
             return;
-        }
+        };
         p.level_ground(x0 - 1, z0 - 1, w + 2, d + 2, g, 1);
         let ruin = (p.r() < c.borgo_ruin_p).then(|| 0.4 + p.r() * 0.4);
         let brick = p.r() < 0.6;
+        let mud = adobe.is_some();
         let h = House {
-            name: "casa del borgo",
-            wall: if brick { fm::BRICK } else { fm::PLAST },
-            corner: Some(fm::BRICK),
-            roof: Roof::Gable,
-            roof_t: Some(fm::TILE),
+            name: if mud { "casa di mattoni crudi" } else { "casa del borgo" },
+            wall: if mud { fm::ADOBE } else if brick { fm::BRICK } else { fm::PLAST },
+            corner: Some(if mud { fm::ADOBE } else { fm::BRICK }),
+            roof: if mud { Roof::Flat } else { Roof::Gable },
+            roof_t: Some(if mud { fm::ADOBE } else { fm::TILE }),
             floors: floors(p).min(if ruin.is_some() { 2 } else { 3 }),
             lived: Some(Lived::Folk),
             ruin,
@@ -2068,7 +2079,7 @@ fn borgo(p: &mut Plot, c: &ModCfg, at: Vec2, made: &mut Made) {
             ..Default::default()
         };
         house::build(p, x0, z0, w, d, g, &h);
-        if yard && p.r() < 0.7 {
+        if (yard || adobe.is_some()) && p.r() < if adobe.is_some() { 0.8 } else { 0.7 } && (adobe.is_none() || free(p, x0 - 2, z0 - 2, w + 4, d + 4, 0)) {
             kit::plot_ring(p, x0 - 2, z0 - 2, w + 4, d + 4, face, true);
         }
         made.places += 1;
@@ -2111,7 +2122,9 @@ fn borgo(p: &mut Plot, c: &ModCfg, at: Vec2, made: &mut Made) {
         2 => (cx - 2, cz + s + 1, true),
         _ => (cx - 2, cz - s - 2, true),
     };
-    sandbags(p, bx, bz, 4, ax, g);
+    if free(p, bx, bz, if ax { 4 } else { 1 }, if ax { 1 } else { 4 }, 0) {
+        sandbags(p, bx, bz, 4, ax, g);
+    }
     p.cover.push([cx, cz]);
     made.places += u32::from(church_built);
 }
@@ -2392,7 +2405,7 @@ fn fill_lots(p: &mut Plot, lay: &Layout, c: &ModCfg, seed: u64, wood: &mut [u8],
                     if let Some(at) = lay.borgo
                         && (at.x as i32, at.y as i32) == (tx + t, tz + t)
                     {
-                        borgo(p, c, at, made);
+                        borgo(p, c, at, made, lay.sand.as_ref().and(c.desert.as_ref()).map(|d| d.oasis_floors));
                     }
                 }
                 Lot::Fuel => fuel_station(p, lay, c, col, row, made),
@@ -2766,6 +2779,7 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
     let lip = f64::from(c.lip_m);
     // (the old stone bridge's too: over the banks it left the road a step of 1.1 m past its ends, seed 4)
     (build.bridge_clear_wood, build.bridge_clear_conc, build.bridge_clear_steel, build.bridge_clear_stone) = (lip, lip, lip, lip);
+    let palms: Vec<[i32; 2]>;
     let plan = {
         let mut p = Plot::new(&mut land, vh, fine_f, wl.floor() as i32, build, seed ^ 0x57a6_e000);
         p.road = roads.mask.clone();
@@ -2945,6 +2959,10 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
         // along a wood's edge (its cells within two metres of open ground)
         let shrubs: Vec<u8> = wood.iter().map(|&w| u8::from(w == 3)).collect();
         trees.extend(tree_cells(&shrubs, &keep, n, c.bush_tree_density, seed as i32 ^ 0x5a5c));
+        // «Oasi»: the palm grove (mask 5), its palms drawn as such
+        let grove: Vec<u8> = wood.iter().map(|&w| u8::from(w == 5)).collect();
+        palms = tree_cells(&grove, &keep, n, c.desert.as_ref().map_or(0.0, |d| d.palm_density), seed as i32 ^ 0x5a5e);
+        trees.extend(palms.iter().copied());
         let at = |x: i32, z: i32| if x >= 0 && z >= 0 && x < ni && z < ni { wood[x as usize + n * z as usize] } else { 0 };
         let mut low = shrubs;
         for (l, &w) in low.iter_mut().zip(wood.iter()) {
@@ -3095,6 +3113,8 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
         wrecks: plan.wrecks,
         dam,
         slides,
+        palms,
+        minefields: lay.sand.as_ref().and_then(|sd| sd.oasis.as_ref()).map(|o| vec![o.field.clone()]).unwrap_or_default(),
         bridges: plan.bridges,
         lots: None,
         founds: plan.founds,
@@ -3306,6 +3326,10 @@ mod tests {
         for seed in 1..=16u32 {
             // Act
             let lay = plan(&c, u64::from(seed));
+            // (the countryside's: a desert's or a mountain's stage is its own grammar)
+            if lay.sand.is_some() || lay.mount.is_some() {
+                continue;
+            }
             let (_map, land) = build(&gc, &c, seed, &mut |_| {}).expect("the stage builds");
             // Assert
             assert!(land.bushes.len() > 300, "seme {seed}: solo {} cespugli", land.bushes.len());
@@ -3336,7 +3360,8 @@ mod tests {
         let mut long = 0;
         for seed in 1..=20u32 {
             let lay = plan(&c, u64::from(seed));
-            if lay.c0 == 0 && lay.c1 == lay.g {
+            // (the countryside's valley: «Uadi» and «Salita al passo» are elongated in their own grammar)
+            if (lay.c0 == 0 && lay.c1 == lay.g) || lay.sand.is_some() || lay.mount.is_some() {
                 continue;
             }
             long += 1;
@@ -3701,6 +3726,57 @@ mod tests {
             let up = super::super::quality::tops(&map, &land, &gc.pathing, &gate_hull(&gc), &tops, 2.0);
             assert!(up[0][1], "seme {seed}: il carro non scende sul fondo dell'uadi");
             assert!(up[1..].iter().all(|t| !t[0] && !t[1]), "seme {seed}: [a piedi, carro] sulle scarpate {up:?}");
+            let fail = gate_failures(&gc, &c, seed, &map, &land);
+            assert!(fail.is_empty(), "seme {seed}: {}", fail.join("; "));
+        }
+    }
+
+    /// design/deserto.md, «Oasi» (step 4 and D5): a village of six houses or more round its square; a grove of palms
+    /// round it (each a tree, drawn as a palm), none on the track; its pool's water and two ditches or more; the
+    /// minefield before the camp, its mines in it and none within 15 m of the track, and its signs; the hull reaches
+    /// the exit, the men the camp and the village's square; the stage passes the gates.
+    #[test]
+    fn the_oasis_stands_a_mud_village_in_its_palm_grove_and_a_marked_minefield_before_the_camp() {
+        // Arrange
+        let (mut c, gc) = (cfg(), game());
+        c.force_look = Some("deserto".into());
+        let dc = c.desert.clone().expect("the desert's values");
+        c.desert.as_mut().expect("the desert's values").force_layout = Some(super::super::desert::OASIS);
+        for seed in [2u32, 4, 7] {
+            // Act
+            let lay = plan(&c, u64::from(seed));
+            let sd = lay.sand.clone().expect("a desert's plan");
+            let o = sd.oasis.clone().expect("an oasis");
+            let (map, land) = build(&gc, &c, seed, &mut |_| {}).expect("the oasis builds");
+            let n = land.land.n;
+            let cell = |i: usize| Vec2::new((i % n) as f32 + 0.5, (i / n) as f32 + 0.5);
+            let road = &lay.ways[0].pts;
+            let near_road = |q: Vec2, r: f32| road.iter().any(|p| p.distance(q) < r);
+            // Assert: the village and its grove
+            let houses = land.buildings.iter().filter(|b| Vec2::new((b.x0 + b.w / 2) as f32, (b.z0 + b.d / 2) as f32).distance(o.at) < 34.0).count();
+            assert!(houses >= 6, "seme {seed}: {houses} case nel villaggio");
+            assert!(land.palms.len() >= 60, "seme {seed}: {} palme", land.palms.len());
+            assert!(land.palms.iter().all(|p| land.trees.contains(p)), "seme {seed}: una palma che non è un albero");
+            assert!(land.palms.iter().all(|&[x, z]| !near_road(Vec2::new(x as f32 + 0.5, z as f32 + 0.5), 2.5)), "seme {seed}: una palma sulla pista");
+            let pool = (0..n * n).filter(|&i| land.land.wt[i] >= 0.0 && cell(i).distance(o.pool) < dc.pool_r_m + 1.0).count();
+            assert!(pool > 30, "seme {seed}: {pool} celle d'acqua nella pozza");
+            assert!(o.canals.len() >= 2, "seme {seed}: {} canali", o.canals.len());
+            // the minefield
+            assert_eq!(land.minefields.len(), 1, "seme {seed}: campi minati");
+            let f = &land.minefields[0];
+            assert_eq!(f.mines.len() as u32, dc.mines_at + dc.mines_ap, "seme {seed}: mine");
+            assert!(f.mines.iter().all(|m| f.holds(m.at, 0.0) && !near_road(m.at, 15.0)), "seme {seed}: una mina fuori dal campo o presso la pista");
+            let signs: Vec<_> = land.props.iter().filter(|p| p.sign.is_some_and(|s| s.tex == "mines")).collect();
+            assert!(signs.len() >= 8, "seme {seed}: {} cartelli del campo minato", signs.len());
+            // each on its stake (a plate with no voxel under it is not drawn)
+            let fallen = signs.iter().filter(|p| !crate::presentation::props_view::anchor_stands(&map, p.anchor)).count();
+            assert_eq!(fallen, 0, "seme {seed}: {fallen} cartelli senza palo");
+            // the hull to the exit, the men to the camp and the square, the gates
+            let goals = [sd.camp.to_array(), o.at.to_array()];
+            let cut: [[f32; 5]; 0] = [];
+            let g = super::super::quality::gates(&map, &land, &gc.pathing, &gc.quality, &gate_hull(&gc), &cut, &goals);
+            assert!(g.hull_reach, "seme {seed}: il carro non arriva all'uscita");
+            assert!(g.foot_goals.iter().all(|&r| r), "seme {seed}: a piedi {:?} (campo, piazza)", g.foot_goals);
             let fail = gate_failures(&gc, &c, seed, &map, &land);
             assert!(fail.is_empty(), "seme {seed}: {}", fail.join("; "));
         }

@@ -174,6 +174,8 @@ pub struct GameConfig {
     pub flood_men: crate::systems::dam::FloodMenCfg,
     /// `[slides]`: the rockslides an HE brings down (S6).
     pub slides: crate::systems::slides::SlideCfg,
+    /// `[minefield]`: the stages' marked minefields (design/deserto.md D5).
+    pub minefield: crate::systems::minefield::MineCfg,
     /// `[treads]`: the hulls' tread marks on the ground and their dust (design/deserto.md D3).
     pub treads: crate::systems::treads::TreadCfg,
     /// Smoke, flames and sparks (P6).
