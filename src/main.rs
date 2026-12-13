@@ -171,33 +171,11 @@ fn main() -> ExitCode {
             }
             c.force_look = Some(id.clone());
         }
-        if let Some(id) = &layout_id {
-            // the desert's impianti
-            let dk = match id.as_str() {
-                "dune" => Some(rustline::world::desert::DUNES),
-                "mese" => Some(rustline::world::desert::MESAS),
-                "uadi" => Some(rustline::world::desert::WADI),
-                _ => None,
-            };
-            if let Some(k) = dk {
-                match c.desert.as_mut() {
-                    Some(d) => d.force_layout = Some(k),
-                    None => return fail("--layout: config/modules.toml non ha il deserto ([desert])", interactive),
-                }
-            }
-            let k = match id.as_str() {
-                _ if dk.is_some() => usize::MAX,
-                "altura" => rustline::world::mountain::ALTURA,
-                "passo" => rustline::world::mountain::PASS,
-                "diga" => rustline::world::mountain::DAM,
-                "gradoni" => rustline::world::mountain::STEPS,
-                _ => return fail(&format!("--layout {id}: impianti della montagna altura, passo, diga, gradoni; del deserto dune, mese, uadi"), interactive),
-            };
-            match c.mountain.as_mut() {
-                _ if k == usize::MAX => {}
-                Some(m) => m.force_layout = Some(k),
-                None => return fail("--layout: config/modules.toml non ha la montagna ([mountain])", interactive),
-            }
+        // --layout names an impianto of a grammar (src/world/modular.rs LAYOUTS: the development menu reads the same)
+        if let Some(id) = &layout_id
+            && let Err(e) = rustline::world::modular::force_layout(&mut c, id)
+        {
+            return fail(&e, interactive);
         }
         let look = &c.looks[rustline::world::modular::look_of(&c, u64::from(seed.0))];
         println!("rustline moduli: {} seme {}, aspetto {}", c.name, seed.0, look.name);

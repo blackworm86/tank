@@ -333,6 +333,55 @@ fn set_values(c: &ModCfg, set: &toml::Table) -> Result<ModCfg, String> {
     serde_json::from_value(v).map_err(|e| e.to_string())
 }
 
+/// One impianto of a grammar (design/montagna.md, design/deserto.md): the look's grammar it belongs to, its id for
+/// `--layout`, its name for the development menu, its index in that grammar's plan, and whether it is new (the menu
+/// marks it). The one list both `--layout` and the title's development menu read: an impianto added here shows in
+/// both.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LayoutChoice {
+    /// The look's grammar ("montagna", "deserto").
+    pub grammar: &'static str,
+    /// Its id for `--layout`.
+    pub id: &'static str,
+    /// Its name.
+    pub name: &'static str,
+    /// Its index among its grammar's impianti.
+    pub index: usize,
+    /// Added in the last steps: the development menu marks it.
+    pub new: bool,
+}
+
+/// Every impianto, by grammar ([`LayoutChoice`]).
+pub const LAYOUTS: &[LayoutChoice] = &[
+    LayoutChoice { grammar: "montagna", id: "altura", name: "Altura fortificata", index: super::mountain::ALTURA, new: false },
+    LayoutChoice { grammar: "montagna", id: "passo", name: "Salita al passo", index: super::mountain::PASS, new: false },
+    LayoutChoice { grammar: "montagna", id: "diga", name: "Gola e diga", index: super::mountain::DAM, new: false },
+    LayoutChoice { grammar: "montagna", id: "gradoni", name: "Altopiano a gradoni", index: super::mountain::STEPS, new: false },
+    LayoutChoice { grammar: "deserto", id: "dune", name: "Mare di dune", index: super::desert::DUNES, new: false },
+    LayoutChoice { grammar: "deserto", id: "mese", name: "Piana e mese", index: super::desert::MESAS, new: false },
+    LayoutChoice { grammar: "deserto", id: "uadi", name: "Uadi", index: super::desert::WADI, new: true },
+];
+
+/// The impianti of look `look`'s grammar (none for a look without one: the countryside's plan).
+pub fn layouts_of(c: &ModCfg, look: usize) -> Vec<LayoutChoice> {
+    let g = c.looks.get(look).and_then(|l| l.grammar.as_deref());
+    LAYOUTS.iter().copied().filter(|l| Some(l.grammar) == g).collect()
+}
+
+/// Every stage takes impianto `id` ([`LAYOUTS`]) of its grammar; an error names the ids when there is no such one, or
+/// when `config/modules.toml` lacks its grammar's values.
+pub fn force_layout(c: &mut ModCfg, id: &str) -> Result<(), String> {
+    let Some(l) = LAYOUTS.iter().find(|l| l.id == id) else {
+        return Err(format!("--layout {id}: impianti {}", LAYOUTS.iter().map(|l| format!("{} ({})", l.id, l.grammar)).collect::<Vec<_>>().join(", ")));
+    };
+    match l.grammar {
+        "montagna" => c.mountain.as_mut().ok_or("--layout: config/modules.toml non ha la montagna ([mountain])")?.force_layout = Some(l.index),
+        "deserto" => c.desert.as_mut().ok_or("--layout: config/modules.toml non ha il deserto ([desert])")?.force_layout = Some(l.index),
+        g => return Err(format!("--layout {id}: grammatica {g} sconosciuta")),
+    }
+    Ok(())
+}
+
 /// Every look's `set` names values the stage has, of the right kind: a wrong one stops the game at its start.
 ///
 /// ```

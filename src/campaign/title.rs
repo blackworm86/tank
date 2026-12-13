@@ -10,6 +10,12 @@
 //!
 //! Left out from the JS's title: its level test panel and the development scenes (test map, vehicle test, firing
 //! range, model bench), which the port reaches from the command line.
+//!
+//! **Sviluppo: mappe (M)** (the director, 2026-12-13: "un sotto menù dal menu principale, solo per lo sviluppo, da cui
+//! posso selezionare una mappa da testare, ogni volta che si aggiorni con le opzioni nuove"): the stages of modules to
+//! try, their look, impianto and seed picked by buttons, started in a new process as `--moduli` would. The looks come
+//! from config/modules.toml and the impianti from [`crate::world::modular::LAYOUTS`], the list `--layout` reads too:
+//! a new look or impianto shows here by itself, the newest marked NUOVO.
 
 use bevy::{prelude::*, window::PrimaryWindow};
 
@@ -52,6 +58,75 @@ pub enum TitleAct {
     UnlockAll,
     /// The sandbox with the hull picked (src/systems/sandbox.rs): the test map, outside the campaign.
     Prova,
+    /// Development: open the maps' menu ([`DevMaps`]) ...
+    DevOpen,
+    /// ... back to the title ...
+    DevBack,
+    /// ... a look (`None`: the seed picks) ...
+    DevLook(Option<usize>),
+    /// ... an impianto of the look's grammar (`None`: the seed picks) ...
+    DevLayout(Option<usize>),
+    /// ... the seed moved by this much ...
+    DevSeed(i32),
+    /// ... a seed at random ...
+    DevSeedRandom,
+    /// ... and the stage started with the hull picked.
+    DevLaunch,
+}
+
+/// The development menu of the maps: what is picked.
+#[derive(Clone, Debug)]
+pub struct DevMaps {
+    /// config/modules.toml (its looks and impianti), or why it could not be read.
+    pub cfg: Result<crate::world::modular::ModCfg, String>,
+    /// The look picked, an index of its looks (`None`: the seed picks).
+    pub look: Option<usize>,
+    /// The impianto picked, an index of the look's impianti (`None`: the seed picks).
+    pub layout: Option<usize>,
+    /// The seed.
+    pub seed: u32,
+}
+
+impl DevMaps {
+    /// The menu on `cfg` (config/modules.toml read), seed 1, nothing else picked.
+    pub fn new(cfg: Result<crate::world::modular::ModCfg, String>) -> Self {
+        Self { cfg, look: None, layout: None, seed: 1 }
+    }
+
+    /// The menu on the game's config/modules.toml.
+    pub fn load() -> Self {
+        let cwd = std::env::current_dir().unwrap_or_default();
+        let exe = std::env::current_exe().ok();
+        let cfg = crate::config::find_config(&cwd, exe.as_deref().and_then(std::path::Path::parent), std::path::Path::is_file)
+            .ok_or_else(|| "config/game.toml non trovato".to_string())
+            .map(|p| crate::config::game_root(&p).join("config/modules.toml"))
+            .and_then(|p| std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display())))
+            .and_then(|t| toml::from_str(&t).map_err(|e| format!("config/modules.toml: {e}")));
+        Self::new(cfg)
+    }
+
+    /// The impianti of the look picked (none for no look, or a look without a grammar).
+    pub fn layouts(&self) -> Vec<crate::world::modular::LayoutChoice> {
+        match (&self.cfg, self.look) {
+            (Ok(c), Some(l)) => crate::world::modular::layouts_of(c, l),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The game's arguments for the stage picked with hull `hull`.
+    pub fn args(&self, hull: &str) -> Vec<String> {
+        let mut a = vec!["--moduli".to_string()];
+        if let (Ok(c), Some(l)) = (&self.cfg, self.look)
+            && let Some(look) = c.looks.get(l)
+        {
+            a.extend(["--biome".to_string(), look.id.clone()]);
+        }
+        if let Some(lay) = self.layout.and_then(|k| self.layouts().get(k).copied()) {
+            a.extend(["--layout".to_string(), lay.id.to_string()]);
+        }
+        a.extend(["--seed".to_string(), self.seed.to_string(), "--hull".to_string(), hull.to_string()]);
+        a
+    }
 }
 
 /// The title's state, while it is open.
@@ -77,6 +152,8 @@ pub struct Title {
     pub dirty: bool,
     /// See `dirty`.
     pub hits: Vec<(Rect, TitleAct)>,
+    /// The development menu of the maps, while it is open.
+    pub dev: Option<DevMaps>,
 }
 
 impl Title {
@@ -123,6 +200,28 @@ pub fn title_input(
         && let Some(m) = windows.single().ok().and_then(Window::cursor_position)
     {
         acts.extend(t.hits.iter().rev().find(|(r, _)| r.contains(m)).map(|(_, a)| *a));
+    }
+    // the maps' menu: Enter starts the stage, Esc goes back, the arrows move the seed
+    if t.dev.is_some() {
+        if keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]) {
+            acts.push(TitleAct::DevLaunch);
+        }
+        if keys.just_pressed(KeyCode::Escape) {
+            acts.push(TitleAct::DevBack);
+        }
+        if keys.any_just_pressed([KeyCode::ArrowRight, KeyCode::ArrowUp]) {
+            acts.push(TitleAct::DevSeed(1));
+        }
+        if keys.any_just_pressed([KeyCode::ArrowLeft, KeyCode::ArrowDown]) {
+            acts.push(TitleAct::DevSeed(-1));
+        }
+        for a in acts {
+            act(&mut run, a, &mut vt, &mut exit);
+        }
+        return;
+    }
+    if keys.just_pressed(KeyCode::KeyM) {
+        acts.push(TitleAct::DevOpen);
     }
     if keys.any_just_pressed([KeyCode::ArrowRight, KeyCode::ArrowDown]) {
         t.step(1);
@@ -178,6 +277,42 @@ fn act(run: &mut CampaignRun, a: TitleAct, vt: &mut Time<Virtual>, exit: &mut Me
         TitleAct::Start => {
             start(run, vt, exit);
             return;
+        }
+        TitleAct::DevOpen => t.dev = Some(DevMaps::load()),
+        TitleAct::DevBack => t.dev = None,
+        TitleAct::DevLook(l) => {
+            if let Some(d) = t.dev.as_mut() {
+                d.look = l;
+                d.layout = None;
+            }
+        }
+        TitleAct::DevLayout(k) => {
+            if let Some(d) = t.dev.as_mut() {
+                d.layout = k;
+            }
+        }
+        TitleAct::DevSeed(by) => {
+            if let Some(d) = t.dev.as_mut() {
+                d.seed = (i64::from(d.seed) + i64::from(by)).clamp(1, i64::from(u32::MAX)) as u32;
+            }
+        }
+        TitleAct::DevSeedRandom => {
+            if let Some(d) = t.dev.as_mut() {
+                let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(7, |d| d.subsec_nanos());
+                d.seed = 1 + n % 9999;
+            }
+        }
+        TitleAct::DevLaunch => {
+            // a new process on the stage picked, straight to play (as `--moduli` from the command line)
+            if let Some(d) = t.dev.as_ref() {
+                let args = d.args(&t.pick);
+                match std::env::current_exe().and_then(|exe| std::process::Command::new(exe).args(&args).env("RUSTLINE_NO_TITLE", "1").spawn()) {
+                    Ok(_) => {
+                        exit.write(AppExit::Success);
+                    }
+                    Err(e) => t.msg = format!("La mappa non parte: {e}"),
+                }
+            }
         }
         TitleAct::Prova => {
             // a new process on the test map: the campaign's arguments would refuse `--sandbox` (one run at a time)
@@ -249,6 +384,17 @@ pub fn title_shot(mut commands: Commands, mut run: ResMut<CampaignRun>, real: Re
             }
             if let Ok(p) = std::env::var("RUSTLINE_TITLE_PICK") {
                 t.pick = p;
+            }
+            // `RUSTLINE_TITLE_DEV=<look>,<impianto>,<seed>`: the maps' menu open on that pick (its evidence)
+            if let Ok(v) = std::env::var("RUSTLINE_TITLE_DEV") {
+                let mut d = DevMaps::load();
+                let parts: Vec<&str> = v.split(',').collect();
+                if let Ok(c) = &d.cfg {
+                    d.look = parts.first().and_then(|id| c.looks.iter().position(|l| l.id == *id));
+                }
+                d.layout = parts.get(1).and_then(|id| d.layouts().iter().position(|l| l.id == *id));
+                d.seed = parts.get(2).and_then(|s| s.parse().ok()).unwrap_or(1);
+                t.dev = Some(d);
             }
             t.dirty = true;
             *state = (1, now);
@@ -712,6 +858,10 @@ fn hull_icon(p: &mut ChildSpawnerCommands, id: &str, x: f32, y: f32, col: Color)
 
 /// Everything on the title.
 fn draw(p: &mut ChildSpawnerCommands, hits: &mut Vec<(Rect, TitleAct)>, t: &Title, w: f32, h: f32) {
+    if let Some(d) = &t.dev {
+        draw_dev(p, hits, t, d, w, h);
+        return;
+    }
     let cx = w * 0.5;
     // the lower half darker, as the JS's gradient
     rect(p, 0.0, h * 0.45, w, h * 0.55, Color::srgba(0.118, 0.063, 0.039, 0.6));
@@ -793,12 +943,92 @@ fn draw(p: &mut ChildSpawnerCommands, hits: &mut Vec<(Rect, TitleAct)>, t: &Titl
     // the sandbox: hulls, weapons, upgrades and soldiers on the test map, its enemies still till F5 (the director,
     // 2026-12-10: "un tasto apposta nel menu principale")
     button(p, hits, 16.0, 16.0, 300.0, 40.0, "Sandbox di prova  (T)", 18.0, TitleAct::Prova, true);
+    // the stages of modules to try, the newest options with them (the director, 2026-12-13)
+    button(p, hits, 16.0, 62.0, 300.0, 40.0, "Sviluppo: mappe  (M)", 18.0, TitleAct::DevOpen, true);
     let foot = if t.msg.is_empty() { "Fuggi per 8 settori fino all'esercito e resisti all'ultimo assalto dell'Orda. Nuovi mezzi solo con gli achievement." } else { t.msg.as_str() };
     text_c(p, cx, h - 96.0, foot, 12.0, hex(if t.msg.is_empty() { TEXT } else { GOLD }, 1.0));
     // development only: wipes achievements and unlocked hulls; opens every hull
     if cfg!(feature = "dev") {
         button(p, hits, w - 170.0, 16.0, 150.0, 32.0, "RESET dati", 13.0, TitleAct::Reset, false);
         button(p, hits, w - 330.0, 16.0, 150.0, 32.0, "Sblocca mezzi", 13.0, TitleAct::UnlockAll, false);
+    }
+}
+
+/// The development menu of the maps: the looks, the impianti of the look picked, the seed, the hull, the command line it
+/// stands for and the button that starts it.
+fn draw_dev(p: &mut ChildSpawnerCommands, hits: &mut Vec<(Rect, TitleAct)>, t: &Title, d: &DevMaps, w: f32, h: f32) {
+    let cx = w * 0.5;
+    let (x0, y0, pw) = (cx - 470.0, 70.0, 940.0);
+    panel(p, x0, y0, pw, (h - 140.0).max(520.0));
+    text(p, x0 + 24.0, y0 + 14.0, "Sviluppo: prova delle mappe", 26.0, hex(HEAD, 1.0));
+    text(p, x0 + 24.0, y0 + 52.0, "Aspetto, impianto e seme della tappa a moduli. Le opzioni nuove compaiono qui da sole.", 13.0, hex(DIM, 1.0));
+    let c = match &d.cfg {
+        Ok(c) => c,
+        Err(e) => {
+            text_w(p, x0 + 24.0, y0 + 100.0, pw - 48.0, &format!("Non riesco a leggere le mappe: {e}"), 15.0, hex("#e08a6a", 1.0));
+            button(p, hits, x0 + 24.0, y0 + 160.0, 220.0, 40.0, "Indietro  (Esc)", 16.0, TitleAct::DevBack, false);
+            return;
+        }
+    };
+    // the looks
+    let mut y = y0 + 92.0;
+    text(p, x0 + 24.0, y + 10.0, "Aspetto", 16.0, hex(TEXT, 1.0));
+    let mut x = x0 + 150.0;
+    button(p, hits, x, y, 120.0, 38.0, "a caso", 14.0, TitleAct::DevLook(None), d.look.is_none());
+    x += 128.0;
+    for (i, l) in c.looks.iter().enumerate() {
+        button(p, hits, x, y, 150.0, 38.0, &l.name, 14.0, TitleAct::DevLook(Some(i)), d.look == Some(i));
+        x += 158.0;
+    }
+    // the impianti of the look picked
+    y += 62.0;
+    text(p, x0 + 24.0, y + 10.0, "Impianto", 16.0, hex(TEXT, 1.0));
+    let lays = d.layouts();
+    if d.look.is_none() {
+        text(p, x0 + 150.0, y + 10.0, "scegli prima un aspetto (a caso: anche l'impianto lo sceglie il seme)", 13.0, hex(DIM, 1.0));
+    } else if lays.is_empty() {
+        text(p, x0 + 150.0, y + 10.0, "questo aspetto non ha impianti: la tappa a lotti della campagna", 13.0, hex(DIM, 1.0));
+    } else {
+        let mut x = x0 + 150.0;
+        button(p, hits, x, y, 120.0, 38.0, "a caso", 14.0, TitleAct::DevLayout(None), d.layout.is_none());
+        x += 128.0;
+        for (k, l) in lays.iter().enumerate() {
+            let label = if l.new { format!("{}  NUOVO", l.name) } else { l.name.to_string() };
+            button(p, hits, x, y, 190.0, 38.0, &label, 13.0, TitleAct::DevLayout(Some(k)), d.layout == Some(k));
+            x += 198.0;
+        }
+    }
+    // the seed
+    y += 62.0;
+    text(p, x0 + 24.0, y + 10.0, "Seme", 16.0, hex(TEXT, 1.0));
+    let mut x = x0 + 150.0;
+    for (label, by) in [("-10", -10), ("-1", -1)] {
+        button(p, hits, x, y, 56.0, 38.0, label, 15.0, TitleAct::DevSeed(by), false);
+        x += 62.0;
+    }
+    text_c(p, x + 45.0, y + 8.0, &d.seed.to_string(), 20.0, hex(GOLD, 1.0));
+    x += 96.0;
+    for (label, by) in [("+1", 1), ("+10", 10)] {
+        button(p, hits, x, y, 56.0, 38.0, label, 15.0, TitleAct::DevSeed(by), false);
+        x += 62.0;
+    }
+    button(p, hits, x + 8.0, y, 120.0, 38.0, "a caso", 14.0, TitleAct::DevSeedRandom, false);
+    text(p, x + 140.0, y + 10.0, "(frecce: seme +1 / -1)", 12.0, hex(DIM, 1.0));
+    // the hull (picked on the title)
+    y += 62.0;
+    text(p, x0 + 24.0, y + 4.0, "Mezzo", 16.0, hex(TEXT, 1.0));
+    let hull = t.cards.iter().find(|c| c.def.id == t.pick).map_or(t.pick.clone(), |c| c.def.name.clone());
+    text(p, x0 + 150.0, y + 4.0, &format!("{hull}  (si cambia nel menu principale)"), 14.0, hex(TEXT, 1.0));
+    // the command line it stands for
+    y += 44.0;
+    text(p, x0 + 24.0, y, "Da riga di comando:", 13.0, hex(DIM, 1.0));
+    text_w(p, x0 + 24.0, y + 22.0, pw - 48.0, &format!("cargo run --release -- {}", d.args(&t.pick).join(" ")), 14.0, hex("#cfe6a8", 1.0));
+    // start, back
+    y += 70.0;
+    button(p, hits, x0 + 230.0, y, 560.0, 50.0, "Avvia la mappa  (Invio)", 22.0, TitleAct::DevLaunch, true);
+    button(p, hits, x0 + 24.0, y + 6.0, 180.0, 38.0, "Indietro  (Esc)", 15.0, TitleAct::DevBack, false);
+    if !t.msg.is_empty() {
+        text_c(p, cx, y + 64.0, &t.msg, 13.0, hex(GOLD, 1.0));
     }
 }
 
@@ -831,7 +1061,7 @@ mod tests {
     fn title() -> Title {
         let (content, _) = crate::content::data::load(std::path::Path::new("data")).unwrap();
         let cards = HullDef::all(&content).into_iter().map(|def| HullCard { def, hp: 0.0, speed: 0.0, weapon: String::new(), slots: 0, seats: 0 }).collect();
-        Title { cards, pick: "apc".into(), meta: Meta::default(), meta_path: std::path::PathBuf::new(), saved: None, after: ScreenMode::Shut, old: false, msg: String::new(), dirty: false, hits: Vec::new() }
+        Title { cards, pick: "apc".into(), meta: Meta::default(), meta_path: std::path::PathBuf::new(), saved: None, after: ScreenMode::Shut, old: false, msg: String::new(), dirty: false, hits: Vec::new(), dev: None }
     }
 
     #[test]
@@ -847,5 +1077,38 @@ mod tests {
         assert_eq!(t.pick, "apc");
         t.step(-1);
         assert_eq!(t.pick, "mbt");
+    }
+
+    /// The maps' menu (the director, 2026-12-13): its looks are config/modules.toml's, its impianti the look's
+    /// grammar's from the one list `--layout` reads, so every look and impianto can be picked; what is picked becomes
+    /// the arguments `--moduli` takes; nothing picked leaves the look and the impianto to the seed.
+    #[test]
+    fn the_maps_menu_offers_every_look_and_impianto_and_starts_what_is_picked() {
+        // Arrange
+        let c: crate::world::modular::ModCfg = toml::from_str(&std::fs::read_to_string("config/modules.toml").unwrap()).unwrap();
+        let mut d = DevMaps::new(Ok(c.clone()));
+        // Act, Assert: nothing picked
+        assert_eq!(d.args("apc"), ["--moduli", "--seed", "1", "--hull", "apc"]);
+        // every impianto under its look
+        let mut offered = Vec::new();
+        for (i, _) in c.looks.iter().enumerate() {
+            d.look = Some(i);
+            offered.extend(d.layouts().iter().map(|l| l.id));
+        }
+        let mut all: Vec<&str> = crate::world::modular::LAYOUTS.iter().map(|l| l.id).collect();
+        offered.sort_unstable();
+        all.sort_unstable();
+        assert_eq!(offered, all, "ogni impianto sotto il suo aspetto");
+        // a look, an impianto and a seed picked
+        let desert = c.looks.iter().position(|l| l.id == "deserto").expect("the desert's look");
+        d.look = Some(desert);
+        d.layout = d.layouts().iter().position(|l| l.id == "uadi");
+        d.seed = 4;
+        assert_eq!(d.args("mbt"), ["--moduli", "--biome", "deserto", "--layout", "uadi", "--seed", "4", "--hull", "mbt"]);
+        // and every impianto is one `--layout` takes
+        for l in crate::world::modular::LAYOUTS {
+            let mut cc = c.clone();
+            assert!(crate::world::modular::force_layout(&mut cc, l.id).is_ok(), "--layout {}", l.id);
+        }
     }
 }
