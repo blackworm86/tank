@@ -100,3 +100,15 @@ campagna. Il deserto ha bisogno di una grammatica sua, come la montagna (design/
   - D1 sabbia molle: le dune sono di materiale DUNE; il carro ci va al 60 % della velocità, la fanteria al 75 %;
     pista, corridoi e uadi sono duri.
   - Controlli: su 40 tappe 37 passano al primo colpo, 3 vengono rifatte (tratti scoperti sopra 80 m).
+- **Passo 2 (2026-12-13): «Piana e mese».** Stesso modulo; il seme sceglie l'impianto, una volta su due, oppure
+  `--layout dune` o `--layout mese`.
+  - Una piana di ghiaia aperta con 3-5 mese, isole di roccia alte 6-15 m con raggio di 14-24 m, il contorno che si
+    gonfia e rientra, almeno 30 m di terreno aperto tra l'una e l'altra.
+  - Pareti a gradoni di roccia alti 3 m: né il carro né la fanteria le salgono.
+  - Un canalone per mesa sul lato verso la partenza, dritto lungo un asse, largo tre celle e in salita all'80 %:
+    la fanteria sale in cima, il carro no (verificato dal test con i controlli `tops`).
+  - Sulla cima due nidi di sacchi verso la partenza, fuori dallo sbocco del canalone: i posti del cecchino e del
+    cannone anticarro. Massi caduti al piede delle pareti.
+  - Una o due file di dune basse (1-2,2 m) di sabbia molle, rotte in mucchi; la pista passa tra le mese.
+  - Il campo dei predoni in fondo alla piana, accanto all'ultima mesa.
+  - Controlli: su 40 tappe 35 passano al primo colpo, 5 vengono rifatte (tratti scoperti all'inizio della piana).

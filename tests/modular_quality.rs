@@ -26,6 +26,10 @@ fn the_report_over_the_seeds_counts_the_stages_the_gates_turn_down() {
     if let (Some(k), Some(m)) = (std::env::var("QUALITY_LAYOUT").ok().and_then(|v| v.parse().ok()), mc.mountain.as_mut()) {
         m.force_layout = Some(k);
     }
+    // `QUALITY_DESERT` one desert impianto (0 dune, 1 mese)
+    if let (Some(k), Some(d)) = (std::env::var("QUALITY_DESERT").ok().and_then(|v| v.parse().ok()), mc.desert.as_mut()) {
+        d.force_layout = Some(k);
+    }
     let count: u32 = std::env::var("QUALITY_SEEDS").ok().and_then(|v| v.parse().ok()).unwrap_or(30);
     let hull = modular::gate_hull(&cfg);
     println!("seme | carro | senza ciascun attraversamento | obiettivi a piedi | scoperto m (dove) | sulla strada | ms");

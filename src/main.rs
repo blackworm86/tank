@@ -172,14 +172,28 @@ fn main() -> ExitCode {
             c.force_look = Some(id.clone());
         }
         if let Some(id) = &layout_id {
+            // the desert's impianti
+            let dk = match id.as_str() {
+                "dune" => Some(rustline::world::desert::DUNES),
+                "mese" => Some(rustline::world::desert::MESAS),
+                _ => None,
+            };
+            if let Some(k) = dk {
+                match c.desert.as_mut() {
+                    Some(d) => d.force_layout = Some(k),
+                    None => return fail("--layout: config/modules.toml non ha il deserto ([desert])", interactive),
+                }
+            }
             let k = match id.as_str() {
+                _ if dk.is_some() => usize::MAX,
                 "altura" => rustline::world::mountain::ALTURA,
                 "passo" => rustline::world::mountain::PASS,
                 "diga" => rustline::world::mountain::DAM,
                 "gradoni" => rustline::world::mountain::STEPS,
-                _ => return fail(&format!("--layout {id}: impianti della montagna altura, passo, diga, gradoni"), interactive),
+                _ => return fail(&format!("--layout {id}: impianti della montagna altura, passo, diga, gradoni; del deserto dune, mese"), interactive),
             };
             match c.mountain.as_mut() {
+                _ if k == usize::MAX => {}
                 Some(m) => m.force_layout = Some(k),
                 None => return fail("--layout: config/modules.toml non ha la montagna ([mountain])", interactive),
             }
