@@ -75,6 +75,68 @@ pub struct DesertCfg {
     pub wadi_rocks: u32,
     /// Patches of dry scrub on the dunes: the noise's threshold (higher: fewer).
     pub scrub_above: f64,
+    /// The impianti's weights, «Mare di dune» and «Piana e mese» ...
+    pub layouts: Vec<f64>,
+    /// ... or the one every seed takes ([`DUNES`], [`MESAS`]; for the tests and `--layout`).
+    #[serde(default)]
+    pub force_layout: Option<usize>,
+    /// «Piana e mese»: how many mesas stand on the plain ...
+    pub mesas: [u32; 2],
+    /// ... their mean radius, metres ...
+    pub mesa_r_m: [f32; 2],
+    /// ... their height over the plain, metres ...
+    pub mesa_h_m: [f32; 2],
+    /// ... how much their outline swells and draws in (a share of the radius for each of three lobes) ...
+    pub mesa_lobes: f32,
+    /// ... their walls' rock benches, metres tall (past a man's 1 m step and a hull's 1.5 m) ...
+    pub mesa_bench_m: f32,
+    /// ... the walls' mean grade, benches and ledges together ...
+    pub mesa_grade: f32,
+    /// ... and the open ground kept between two of them, metres (room to manoeuvre).
+    pub mesa_gap_m: f32,
+    /// A mesa's gully: half its floor's width (under a hull's) ...
+    pub gully_half_m: f32,
+    /// ... and its grade up into the mesa (past a hull's 60 %: men only).
+    pub gully_grade: f32,
+    /// The plain's low dunes (soft sand): how many lines of them ...
+    pub hummocks: [u32; 2],
+    /// ... and their height, metres.
+    pub hummock_h_m: [f32; 2],
+    /// Boulders at each mesa's foot.
+    pub scree: u32,
+}
+
+/// The impianti: «Mare di dune».
+pub const DUNES: usize = 0;
+/// «Piana e mese».
+pub const MESAS: usize = 1;
+
+/// A mesa of «Piana e mese»: an island of rock with sheer benched walls and a flat top, and its gully.
+#[derive(Clone, Debug)]
+pub struct Mesa {
+    /// Its middle.
+    pub at: Vec2,
+    /// Its mean radius at the top's rim, metres.
+    pub r: f32,
+    /// Its height over the plain, metres.
+    pub h: f32,
+    /// Its outline's three lobes: their share of the radius and their phase.
+    pub lobes: [(f32, f32); 3],
+    /// The gully: from the plain past the wall's foot (floor at the plain) up into the top (floor over it).
+    pub gully: (Vec2, Vec2),
+}
+
+impl Mesa {
+    /// The top's rim's radius toward `q`.
+    pub fn rim(&self, q: Vec2) -> f32 {
+        let d = q - self.at;
+        let a = d.y.atan2(d.x);
+        self.r * (1.0 + self.lobes.iter().enumerate().map(|(i, &(k, ph))| k * (a * (i + 2) as f32 + ph).sin()).sum::<f32>())
+    }
+    /// The farthest the rim reaches, metres.
+    pub fn reach(&self) -> f32 {
+        self.r * (1.0 + self.lobes.iter().map(|l| l.0.abs()).sum::<f32>())
+    }
 }
 
 /// The dune sea's plan, beside the [`Layout`].
@@ -98,6 +160,8 @@ pub struct Sand {
     pub start: Vec2,
     /// See `start`.
     pub exit: Vec2,
+    /// «Piana e mese»: the mesas.
+    pub mesas: Vec<Mesa>,
 }
 
 fn lerp(a: [f32; 2], v: f32) -> f32 {
@@ -109,8 +173,26 @@ fn smooth(e0: f32, e1: f32, x: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
-/// «Mare di dune»: the ridges, the saddles, the wadi, the track, the camp and the lots.
+/// The plan of a desert stage from `seed`: one of the impianti by the weights `layouts` (or `force_layout`).
 pub fn plan(c: &ModCfg, dc: &DesertCfg, seed: u64, look: usize) -> Layout {
+    let pick = dc.force_layout.unwrap_or_else(|| {
+        let total: f64 = dc.layouts.iter().sum();
+        let mut v = LandRng::new((seed as u32) ^ 0x0de5_1a70).next_f64() * total;
+        let mut k = 0;
+        while k + 1 < dc.layouts.len() && v >= dc.layouts[k] {
+            v -= dc.layouts[k];
+            k += 1;
+        }
+        k
+    });
+    match pick {
+        MESAS => plan_mesas(c, dc, seed, look),
+        _ => plan_dunes(c, dc, seed, look),
+    }
+}
+
+/// «Mare di dune»: the ridges, the saddles, the wadi, the track, the camp and the lots.
+fn plan_dunes(c: &ModCfg, dc: &DesertCfg, seed: u64, look: usize) -> Layout {
     let g = c.tiles.max(7);
     let t = c.tile_m;
     let n = g * t;
@@ -217,7 +299,7 @@ pub fn plan(c: &ModCfg, dc: &DesertCfg, seed: u64, look: usize) -> Layout {
     }
     let mut lay = Layout::bare(g, t, look, lot, road_tile, vec![Way::bare(pts, roads::TRACK)], start, exit, Some(camp));
     lay.wreck = wreck;
-    lay.sand = Some(Sand { crest, height, wadi, wadi_half, wadi_depth, ramps, camp, start, exit });
+    lay.sand = Some(Sand { crest, height, wadi, wadi_half, wadi_depth, ramps, camp, start, exit, mesas: Vec::new() });
     lay
 }
 
@@ -266,7 +348,29 @@ pub fn ground(c: &ModCfg, lay: &Layout, sd: &Sand, b: &BuildCfg, base_m: f32, se
     for z in 0..n {
         for x in 0..n {
             let roll = (fbm(x as f64 / 36.0, z as f64 / 36.0, s ^ 0x9a7d, 3) as f32 - 0.5) * dc.corridor_roll_m;
-            hf[x + n * z] = level + roll + dune_at(dc, sd, n, x, z);
+            let q = Vec2::new(x as f32 + 0.5, z as f32 + 0.5);
+            hf[x + n * z] = level + roll + dune_at(dc, sd, n, x, z).max(mesa_at(dc, sd, q, s));
+        }
+    }
+    // the mesas' gullies: a slot cut at their grade from the plain up into the top, its walls sheer
+    for m in &sd.mesas {
+        let (f, i) = m.gully;
+        let u = (i - f).normalize_or(Vec2::Y);
+        // (its climb from the wall's real foot on its line: from a fixed 3 m the outline's swell left a 1.25 m step at
+        // the foot, seed 2) and on 4 m past its planned end, so it comes out on the top whatever its roll
+        let foot = (0..80).map(|k| k as f32 * 0.5).find(|&a| mesa_at(dc, sd, f + u * a, s) > 0.2).map_or(3.0, |a| (a - 0.5).max(0.0));
+        let len = f.distance(i) + 4.0;
+        let i = f + u * len;
+        let (lo, hi) = (f.min(i) - Vec2::splat(3.0), f.max(i) + Vec2::splat(3.0));
+        for z in (lo.y.max(0.0) as usize)..=((hi.y as usize).min(n - 1)) {
+            for x in (lo.x.max(0.0) as usize)..=((hi.x as usize).min(n - 1)) {
+                let v = Vec2::new(x as f32 + 0.5, z as f32 + 0.5) - f;
+                let along = v.dot(u).clamp(0.0, len);
+                if (v - u * along).length() <= dc.gully_half_m {
+                    let k = x + n * z;
+                    hf[k] = hf[k].min(level + (along - foot).max(0.0) * dc.gully_grade);
+                }
+            }
         }
     }
     // the wadi: its floor, banks a man climbs, cut through the dunes
@@ -354,7 +458,13 @@ pub fn soft_mask(c: &ModCfg, lay: &Layout, sd: &Sand, hf: &[f32], b: &BuildCfg, 
             *r |= dv.is_finite();
         }
     }
-    (0..n * n).map(|i| !road[i] && hf[i] >= low && dune_at(dc, sd, n, i % n, i / n) > dc.soft_above_m).collect()
+    let s = 0;
+    (0..n * n)
+        .map(|i| {
+            let q = Vec2::new((i % n) as f32 + 0.5, (i / n) as f32 + 0.5);
+            !road[i] && hf[i] >= low && dune_at(dc, sd, n, i % n, i / n) > dc.soft_above_m && mesa_at(dc, sd, q, s) < 0.1
+        })
+        .collect()
 }
 
 /// The dune sea's dressing: cover scattered thin (a rock or a burnt wreck in each cell of a wide grid, none on the
@@ -369,7 +479,53 @@ pub fn dress(p: &mut Plot, lay: &Layout, sd: &Sand, c: &ModCfg, seed: u64, wood:
     let mut r = move || rng.next_f64() as f32;
     let (dw, _) = modular::near_line(n, &sd.wadi, sd.wadi_half + 6.0);
     let near_wadi = |x: i32, z: i32| dw[(x.clamp(0, ni - 1) as usize) + n * (z.clamp(0, ni - 1) as usize)].is_finite();
-    let away = |q: Vec2| q.distance(sd.camp) > 20.0 && q.distance(sd.start) > 18.0 && q.distance(sd.exit) > 16.0;
+    let on_mesa = |q: Vec2| sd.mesas.iter().any(|m| q.distance(m.at) < m.rim(q) + m.h / dc.mesa_grade + 2.0);
+    let away = |q: Vec2| q.distance(sd.camp) > 20.0 && q.distance(sd.start) > 18.0 && q.distance(sd.exit) > 16.0 && !on_mesa(q);
+    // «Piana e mese»: boulders fallen at each mesa's foot (not across its gully), a sandbag nest on its rim toward the
+    // start (the sniper's and the anti-tank gun's post)
+    for m in &sd.mesas {
+        for k in 0..dc.scree {
+            let a = (k as f32 + r()) / dc.scree as f32 * std::f32::consts::TAU;
+            let dir = Vec2::new(a.cos(), a.sin());
+            let probe = m.at + dir * m.r;
+            let q = m.at + dir * (m.rim(probe) + m.h / dc.mesa_grade + 2.0 + r() * 4.0);
+            let (xi, zi) = (q.x as i32, q.y as i32);
+            let off_gully = {
+                let (f, i) = m.gully;
+                let u = (i - f).normalize_or(Vec2::Y);
+                let v = q - f;
+                (v - u * v.dot(u).clamp(0.0, f.distance(i))).length() > 5.0
+            };
+            if off_gully && p.in_map(xi, zi) && modular::free(p, xi - 2, zi - 2, 5, 5, 1) {
+                let big = 1.3 + r() * 0.9;
+                kit::rock_outcrop(p, xi, zi, f64::from(big), f64::from(big * 0.85));
+                p.cover.push([xi, zi]);
+            }
+        }
+        // (two nests, off the gully's way out onto the top: one sat on it and shut it, seed 2)
+        let toward = (sd.start - m.at).normalize_or(Vec2::NEG_Y);
+        let (gf, gi) = m.gully;
+        let gu = (gi - gf).normalize_or(Vec2::Y);
+        let off_gully = |q: Vec2| {
+            let v = q - gf;
+            (v - gu * v.dot(gu).clamp(0.0, gf.distance(gi) + 6.0)).length() > 6.0
+        };
+        let mut nests = 0;
+        for side in [-0.5f32, 0.5, -1.0, 1.0, -0.2, 0.2] {
+            if nests == 2 {
+                break;
+            }
+            let dir = (toward + toward.perp() * side).normalize_or(toward);
+            let q = m.at + dir * (m.rim(m.at + dir * m.r) - 3.0);
+            let (xi, zi) = (q.x as i32, q.y as i32);
+            if off_gully(q) && p.in_map(xi, zi) && modular::free(p, xi - 2, zi, 4, 1, 0) {
+                nests += 1;
+                let g = p.ground(xi, zi);
+                modular::sandbags(p, xi - 2, zi, 4, dir.x.abs() < dir.y.abs(), g);
+                p.cover.push([xi, zi]);
+            }
+        }
+    }
     // the scattered cover: one in each grid cell, jittered, a rock or (one in three) a burnt wreck
     let step = dc.cover_grid_m;
     let cells = (nf / step).ceil() as i32;
@@ -467,4 +623,175 @@ pub fn dress(p: &mut Plot, lay: &Layout, sd: &Sand, c: &ModCfg, seed: u64, wood:
             }
         }
     }
+}
+
+/// A mesa's height over the plain at `q`: its top (a little rolling), its benched walls, nothing past their foot.
+pub fn mesa_at(dc: &DesertCfg, sd: &Sand, q: Vec2, seed: i32) -> f32 {
+    let mut h = 0.0f32;
+    for (k, m) in sd.mesas.iter().enumerate() {
+        let d = q.distance(m.at);
+        let run = m.h / dc.mesa_grade;
+        if d > m.reach() + run {
+            continue;
+        }
+        let rim = m.rim(q);
+        let here = if d <= rim {
+            m.h + (fbm(f64::from(q.x) / 14.0, f64::from(q.y) / 14.0, seed ^ (0x3e5a + k as i32), 2) as f32 - 0.5) * 0.6
+        } else if d < rim + run {
+            // benches: a ledge, then a sheer rise; their lines wander a little
+            let tt = 1.0 - (d - rim) / run;
+            let nb = (m.h / dc.mesa_bench_m).ceil().max(1.0);
+            let wob = (fbm(f64::from(q.x) / 7.0, f64::from(q.y) / 7.0, seed ^ (0x3e6b + k as i32), 2) as f32 - 0.5) * 0.12;
+            let u = (tt + wob).clamp(0.0, 0.999) * nb;
+            m.h * ((u.floor() + if u.fract() > 0.72 { 1.0 } else { 0.0 }) / nb).min(1.0)
+        } else {
+            0.0
+        };
+        h = h.max(here);
+    }
+    h
+}
+
+/// «Piana e mese»: an open plain of gravel with 3-5 mesas standing on it (islands of cover, the snipers' and the
+/// anti-tank guns' posts, a gully up each for the men), a few low dunes of soft sand, a track winding between the
+/// mesas from the start to the exit, the raiders' camp at the far end by the last mesa.
+fn plan_mesas(c: &ModCfg, dc: &DesertCfg, seed: u64, look: usize) -> Layout {
+    let g = c.tiles.max(7);
+    let t = c.tile_m;
+    let n = g * t;
+    let (nf, tf) = (n as f32, t as f32);
+    let mut rng = LandRng::new((seed as u32) ^ 0x3e5a_77a1);
+    let mut r = move || rng.next_f64() as f32;
+    let s = seed as i32;
+    let start = Vec2::new((((nf * (0.25 + 0.5 * r())) / tf) as usize) as f32 * tf + tf / 2.0, tf / 2.0);
+    let exit = Vec2::new((((nf * (0.25 + 0.5 * r())) / tf) as usize) as f32 * tf + tf / 2.0, nf - tf / 2.0);
+    // the mesas: placed by trial, clear of the start, the exit and one another by the gap
+    let want = dc.mesas[0] + ((r() * (dc.mesas[1] - dc.mesas[0] + 1) as f32) as u32).min(dc.mesas[1] - dc.mesas[0]);
+    let mut mesas: Vec<Mesa> = Vec::new();
+    for _ in 0..400 {
+        if mesas.len() as u32 >= want {
+            break;
+        }
+        let rad = lerp(dc.mesa_r_m, r());
+        let h = lerp(dc.mesa_h_m, r());
+        let lobes = [(dc.mesa_lobes * (0.5 + r()), r() * 6.28), (dc.mesa_lobes * (0.3 + 0.7 * r()), r() * 6.28), (dc.mesa_lobes * 0.6 * r(), r() * 6.28)];
+        let at = Vec2::new(nf * (0.12 + 0.76 * r()), nf * (0.22 + 0.62 * r()));
+        let m = Mesa { at, r: rad, h, lobes, gully: (at, at) };
+        let out = m.reach() + h / dc.mesa_grade;
+        if at.x - out < 6.0 || at.x + out > nf - 6.0 || at.distance(start) < out + 40.0 || at.distance(exit) < out + 36.0 {
+            continue;
+        }
+        if mesas.iter().any(|o| o.at.distance(at) < out + o.reach() + o.h / dc.mesa_grade + dc.mesa_gap_m) {
+            continue;
+        }
+        mesas.push(m);
+    }
+    // each mesa's gully: on a side toward the start, from 3 m past the wall's foot up into the top at its grade
+    for m in &mut mesas {
+        let toward = (start - m.at).normalize_or(Vec2::NEG_Y);
+        // (along an axis: a diagonal slot broke on the 1 m cells into single cells a man could not chain, seed 2)
+        let a = toward.y.atan2(toward.x) + (r() - 0.5) * 1.7;
+        let a = (a / std::f32::consts::FRAC_PI_2).round() * std::f32::consts::FRAC_PI_2;
+        let dir = Vec2::new(a.cos().round(), a.sin().round());
+        let foot = m.rim(m.at + dir * m.r) + m.h / dc.mesa_grade;
+        let f = m.at + dir * (foot + 3.0);
+        let len = 3.0 + (m.h + 1.0) / dc.gully_grade;
+        m.gully = (f, f - dir * len);
+    }
+    // the camp: at the far end on the plain, by the mesa nearest it, off the mesas
+    let clear = |q: Vec2, pad: f32| mesas.iter().all(|m| q.distance(m.at) > m.reach() + m.h / dc.mesa_grade + pad);
+    let mid = |i: usize| Vec2::new((i % g) as f32 * tf + tf / 2.0, (i / g) as f32 * tf + tf / 2.0);
+    let far: Vec<usize> = (g - 3..g - 1).flat_map(|row| (1..g - 1).map(move |col| col + g * row)).filter(|&i| clear(mid(i), 14.0) && mid(i).distance(exit) > 40.0).collect();
+    let last = mesas.iter().max_by(|a, b| a.at.y.total_cmp(&b.at.y)).map_or(Vec2::new(nf / 2.0, nf * 0.7), |m| m.at);
+    let camp = far.iter().copied().min_by(|&a, &b| mid(a).distance(last).total_cmp(&mid(b).distance(last))).map_or(Vec2::new(nf / 2.0, nf - 1.5 * tf), mid);
+    // the track: the cheapest way on a 4 m grid from the start to the exit round the mesas, smoothed
+    let cell = 4.0f32;
+    let m4 = (nf / cell) as usize;
+    let blocked: Vec<bool> = (0..m4 * m4).map(|i| !clear(Vec2::new((i % m4) as f32 + 0.5, (i / m4) as f32 + 0.5) * cell, 9.0)).collect();
+    let to = |p: Vec2| ((p.x / cell) as usize).min(m4 - 1) + m4 * ((p.y / cell) as usize).min(m4 - 1);
+    let (a, b) = (to(start), to(exit));
+    let mut cost = vec![f32::INFINITY; m4 * m4];
+    let mut prev = vec![usize::MAX; m4 * m4];
+    let mut heap = std::collections::BinaryHeap::new();
+    cost[a] = 0.0;
+    heap.push((std::cmp::Reverse(0u32), a));
+    while let Some((std::cmp::Reverse(cq), i)) = heap.pop() {
+        let c0 = cq as f32 / 100.0;
+        if c0 > cost[i] || i == b {
+            if i == b {
+                break;
+            }
+            continue;
+        }
+        let (x, z) = ((i % m4) as i32, (i / m4) as i32);
+        for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)] {
+            let (nx, nz) = (x + dx, z + dz);
+            if nx < 0 || nz < 0 || nx >= m4 as i32 || nz >= m4 as i32 {
+                continue;
+            }
+            let j = nx as usize + m4 * nz as usize;
+            if blocked[j] && j != b {
+                continue;
+            }
+            // a little wander (no straight edge in nature), a little more against going sideways
+            let wob = 0.3 * fbm(f64::from(nx) / 5.0, f64::from(nz) / 5.0, s ^ 0x7a2c, 2) as f32;
+            let nc = c0 + if dx != 0 && dz != 0 { 1.414 } else { 1.0 } * (1.0 + wob + if dz == 0 { 0.2 } else { 0.0 });
+            if nc < cost[j] {
+                cost[j] = nc;
+                prev[j] = i;
+                heap.push((std::cmp::Reverse((nc * 100.0) as u32), j));
+            }
+        }
+    }
+    let mut path = vec![exit];
+    let mut i = b;
+    while prev[i] != usize::MAX {
+        i = prev[i];
+        if i != a {
+            path.push(Vec2::new((i % m4) as f32 + 0.5, (i / m4) as f32 + 0.5) * cell);
+        }
+    }
+    path.push(start);
+    path.reverse();
+    let corners: Vec<Vec2> = path.iter().step_by(4).copied().chain(std::iter::once(exit)).collect();
+    let pts = modular::resample(&modular::chaikin(&corners, 3), 2.0);
+    // the plain's low dunes: a line or two of them, broken into hummocks
+    let k = (dc.hummocks[0] + ((r() * (dc.hummocks[1] - dc.hummocks[0] + 1) as f32) as u32).min(dc.hummocks[1] - dc.hummocks[0])) as usize;
+    let mut crest = Vec::with_capacity(k);
+    let mut height = Vec::with_capacity(k);
+    for j in 0..k {
+        let zm = nf * (0.3 + 0.45 * r());
+        let h = lerp(dc.hummock_h_m, r());
+        let jf = f64::from(j as u32) + 11.0;
+        crest.push((0..n).map(|x| zm + (fbm(x as f64 / 84.0, jf * 3.1, s ^ 0x7e58, 3) as f32 - 0.5) * 2.0 * dc.crest_wander_m).collect::<Vec<f32>>());
+        height.push(
+            (0..n)
+                .map(|x| {
+                    let roll = (0.6 + (fbm(f64::from(x as u32) / 30.0, jf * 5.7, s ^ 0x4e1a, 2) as f32 - 0.5) * dc.ridge_roll * 1.4).clamp(0.0, 1.2);
+                    h * roll
+                })
+                .collect::<Vec<f32>>(),
+        );
+    }
+    // the lots: open, the camp an outpost, a battle's wrecks in a middle row off the mesas
+    let tile_of = |p: Vec2| ((p.x.max(0.0) as usize) / t).min(g - 1) + g * ((p.y.max(0.0) as usize) / t).min(g - 1);
+    let mut road_tile = vec![false; g * g];
+    for p in &pts {
+        road_tile[tile_of(*p)] = true;
+    }
+    let mut lot = vec![Lot::Open; g * g];
+    lot[tile_of(camp)] = Lot::Outpost;
+    lot[tile_of(start)] = Lot::Start;
+    lot[tile_of(exit)] = Lot::Exit;
+    let mut cands: Vec<usize> = (g / 2 - 1..=g / 2 + 1).flat_map(|row| (1..g - 1).map(move |col| col + g * row)).filter(|&i| lot[i] == Lot::Open && !road_tile[i] && clear(mid(i), 16.0)).collect();
+    let mut wreck = None;
+    if !cands.is_empty() {
+        let pick = cands.swap_remove(((r() * cands.len() as f32) as usize).min(cands.len() - 1));
+        lot[pick] = Lot::Wreck;
+        wreck = Some(mid(pick));
+    }
+    let mut lay = Layout::bare(g, t, look, lot, road_tile, vec![Way::bare(pts, roads::TRACK)], start, exit, Some(camp));
+    lay.wreck = wreck;
+    lay.sand = Some(Sand { crest, height, wadi: Vec::new(), wadi_half: 0.0, wadi_depth: 2.5, ramps: Vec::new(), camp, start, exit, mesas });
+    lay
 }

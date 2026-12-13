@@ -3434,7 +3434,7 @@ mod tests {
         let d = c.looks.iter().position(|l| l.id == "deserto").expect("a desert look");
         assert_eq!(c.looks[d].grammar.as_deref(), Some("deserto"));
         let looked = with_look(&c, d);
-        let dc = looked.desert.clone().expect("the desert's values");
+        c.desert.as_mut().expect("the desert's values").force_layout = Some(super::super::desert::DUNES);
         for seed in [2u32, 4, 5] {
             // Act
             let lay = plan(&c, u64::from(seed));
@@ -3482,6 +3482,59 @@ mod tests {
             let g = super::super::quality::gates(&map, &land, &gc.pathing, &gc.quality, &gate_hull(&gc), &cut, &[sd.camp.to_array()]);
             assert!(g.hull_reach, "seme {seed}: il carro non arriva all'uscita");
             assert!(g.foot_goals[0], "seme {seed}: a piedi non si arriva al campo");
+            let fail = gate_failures(&gc, &c, seed, &map, &land);
+            assert!(fail.is_empty(), "seme {seed}: {}", fail.join("; "));
+        }
+    }
+
+    /// design/deserto.md, «Piana e mese»: 3-5 mesas 6-15 m tall on an open plain; their walls are rock benches past a
+    /// hull's step all round but for the gully; the men reach each mesa's top by its gully and the camp; the hull
+    /// reaches the exit round them; the stage passes the gates.
+    #[test]
+    fn the_mesa_plain_stands_rock_islands_the_men_climb_by_their_gullies() {
+        // Arrange
+        let (mut c, gc) = (cfg(), game());
+        c.force_look = Some("deserto".into());
+        let dc = c.desert.clone().expect("the desert's values");
+        c.desert.as_mut().expect("the desert's values").force_layout = Some(super::super::desert::MESAS);
+        for seed in [2u32, 4, 7] {
+            // Act
+            let lay = plan(&c, u64::from(seed));
+            let sd = lay.sand.clone().expect("a desert's plan");
+            let (map, land) = build(&gc, &c, seed, &mut |_| {}).expect("the mesa plain builds");
+            let n = land.land.n;
+            let hf = &land.land.hf;
+            let at = |p: Vec2| hf[(p.x.max(0.0) as usize).min(n - 1) + n * (p.y.max(0.0) as usize).min(n - 1)];
+            // Assert: the mesas
+            assert!((3..=5).contains(&sd.mesas.len()), "seme {seed}: {} mese", sd.mesas.len());
+            for m in &sd.mesas {
+                assert!((6.0..=15.0).contains(&m.h), "seme {seed}: mesa alta {:.1} m", m.h);
+                let (f, _) = m.gully;
+                let gd = (f - m.at).normalize_or(Vec2::Y);
+                let top = at(m.at + gd.perp() * 5.0);
+                assert!(top - at(f) >= m.h - 1.0, "seme {seed}: la cima {:.1} m sopra la piana", top - at(f));
+                // its walls: somewhere down each way off the top a step past the hull's (the gully's way aside)
+                for k in 0..12 {
+                    let a = k as f32 * std::f32::consts::TAU / 12.0;
+                    let dir = Vec2::new(a.cos(), a.sin());
+                    if dir.dot(gd) > 0.5 {
+                        continue;
+                    }
+                    let foot = m.rim(m.at + dir * m.r) + m.h / dc.mesa_grade + 2.0;
+                    let step = (0..foot as usize).map(|d| at(m.at + dir * d as f32) - at(m.at + dir * (d + 1) as f32)).fold(0.0f32, f32::max);
+                    assert!(step >= gc.tank.step_max_m, "seme {seed}: parete della mesa con gradini di {step:.2} m al più");
+                }
+            }
+            // the men to each top and to the camp, the hull to the exit
+            let goals: Vec<[f32; 2]> = std::iter::once(sd.camp.to_array()).chain(sd.mesas.iter().map(|m| m.at.to_array())).collect();
+            let cut: [[f32; 5]; 0] = [];
+            let g = super::super::quality::gates(&map, &land, &gc.pathing, &gc.quality, &gate_hull(&gc), &cut, &goals);
+            assert!(g.hull_reach, "seme {seed}: il carro non arriva all'uscita");
+            assert!(g.foot_goals.iter().all(|&r| r), "seme {seed}: a piedi {:?} (campo, poi le cime)", g.foot_goals);
+            // and no hull up on a mesa
+            let tops: Vec<[f32; 2]> = sd.mesas.iter().map(|m| (m.at + (m.gully.0 - m.at).normalize_or(Vec2::Y).perp() * 5.0).to_array()).collect();
+            let up = super::super::quality::tops(&map, &land, &gc.pathing, &gate_hull(&gc), &tops, 2.0);
+            assert!(up.iter().all(|t| t[0] && !t[1]), "seme {seed}: [a piedi, carro] sulle cime {up:?}");
             let fail = gate_failures(&gc, &c, seed, &map, &land);
             assert!(fail.is_empty(), "seme {seed}: {}", fail.join("; "));
         }
