@@ -683,23 +683,60 @@ pub fn follow_fog(
     mut cams: Query<(&RtsCamera, &mut bevy::pbr::DistanceFog)>,
     boxes: Query<&MeshMaterial3d<VoxelMaterial>>,
     mut materials: ResMut<Assets<VoxelMaterial>>,
+    storm: Option<Res<crate::systems::storm::Storm>>,
+    mut look: (ResMut<ClearColor>, Query<&mut DirectionalLight>),
+    mut base: Local<Option<(Vec4, f32)>>,
+    mut last_k: Local<f32>,
 ) {
     /// Below this change, in voxels, the material is left as it is.
     const FOG_EPS_VOX: f32 = 0.2;
     let Ok((rig, mut fog)) = cams.single_mut() else { return };
-    let (near, far) = fog_range(&cfg.render, rig.dist);
+    let (mut near, mut far) = fog_range(&cfg.render, rig.dist);
+    // D4: a sandstorm's haze closes in on the camera's focus, the sky and the fog go the dust's colour, the sun dims
+    // (the wall of its front already veils a little)
+    let c = &cfg.storm;
+    let k = storm.as_deref().map_or(0.0, |s| {
+        let e = s.t - s.at;
+        let wall = if (0.0..c.warn_s + c.ramp_s).contains(&e) { 0.3 * s.front(c) } else { 0.0 };
+        s.k.max(wall)
+    });
+    if k > 0.0 {
+        near += (rig.dist + c.haze_near_m - near) * k;
+        far += (rig.dist + c.haze_far_m - far) * k;
+    }
+    let dust = Color::srgb(c.dust_col[0], c.dust_col[1], c.dust_col[2]).to_linear().to_vec3();
+    let fog_col = linear_rgb(cfg.render.fog_color).lerp(dust, k);
+    let tint = (k - *last_k).abs() > 0.004 || (k == 0.0) != (*last_k == 0.0);
     if let bevy::pbr::FogFalloff::Linear { start, end } = &mut fog.falloff
         && ((*start - near).abs() > 1e-3 || (*end - far).abs() > 1e-3)
     {
         *start = near;
         *end = far;
     }
+    if tint {
+        fog.color = Color::LinearRgba(LinearRgba::from_vec3(fog_col));
+        let (clear, suns) = &mut look;
+        clear.0 = Color::LinearRgba(LinearRgba::from_vec3(linear_rgb(cfg.render.sky_color).lerp(dust, k)));
+        for mut sun in suns.iter_mut() {
+            let b = base.get_or_insert((Vec4::ZERO, sun.illuminance));
+            sun.illuminance = b.1 * (1.0 - k * (1.0 - c.sun_k));
+        }
+    }
     let Ok(handle) = boxes.single() else { return };
     let vm = cfg.world.voxel_m;
-    let changed = materials.get(&handle.0).is_some_and(|m| (m.params.fog.w - near / vm).abs() > FOG_EPS_VOX || (m.params.fog_end.x - far / vm).abs() > FOG_EPS_VOX);
+    let changed = tint || materials.get(&handle.0).is_some_and(|m| (m.params.fog.w - near / vm).abs() > FOG_EPS_VOX || (m.params.fog_end.x - far / vm).abs() > FOG_EPS_VOX);
     if changed && let Some(mut m) = materials.get_mut(&handle.0) {
         m.params.fog.w = near / vm;
         m.params.fog_end.x = far / vm;
+        if tint {
+            let b = base.get_or_insert((m.params.sun_light, 0.0));
+            if b.0 == Vec4::ZERO {
+                b.0 = m.params.sun_light;
+            }
+            m.params.sun_light = b.0 * (1.0 - k * (1.0 - c.sun_k));
+            m.params.fog = fog_col.extend(near / vm);
+            *last_k = k;
+        }
     }
 }
 

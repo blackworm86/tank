@@ -520,6 +520,13 @@ pub struct Battle {
     /// The noises of the last seconds, with when (fight seconds): the Horde's vehicles on their own hear them too (C3).
     pub heard: Vec<(Noise, f32)>,
     coax_cool: f32,
+    /// How far every eye sees and how often a shot beyond `aim_near_m` hits, as shares: 1 but in a sandstorm
+    /// ([`crate::systems::storm`]).
+    pub sight_k: f32,
+    /// See `sight_k`.
+    pub aim_k: f32,
+    /// See `sight_k`, metres.
+    pub aim_near_m: f32,
     /// The coax's heat, 0 cold to 1 locked, and whether it is locked until it cools to `mg_unjam`.
     pub coax_heat: f32,
     /// See `coax_heat`.
@@ -715,6 +722,9 @@ impl Battle {
             noises: Vec::new(),
             heard: Vec::new(),
             coax_cool: 0.0,
+            sight_k: 1.0,
+            aim_k: 1.0,
+            aim_near_m: 0.0,
             coax_heat: 0.0,
             coax_jam: false,
             coax_bear: 1.0,
@@ -1391,7 +1401,7 @@ impl Battle {
             .iter()
             .filter(|(f, _, reach)| {
                 // S2: from above he sees farther
-                let k = high_sight(r.combat, eye.y - f.y);
+                let k = high_sight(r.combat, eye.y - f.y) * self.sight_k;
                 f.xz().distance(pos) <= *reach * k && in_view(r.ai, look, heading, (f.xz() - pos) / k) && sees(&inf.nav, eye, *f)
             })
             .min_by(|a, b| a.0.xz().distance(pos).total_cmp(&b.0.xz().distance(pos)));
@@ -1937,6 +1947,10 @@ impl Battle {
                 // S2: from above he aims better and fires over low cover
                 let dh = eye.y - at.y;
                 let mut p = (hit_chance(c, acc, d, w.range_m, moving, t_moving, plunge(c, dh, cover), vehicle) * high_aim(c, dh)).min(1.0);
+                // D4: in a sandstorm a far shot hits less often
+                if d > self.aim_near_m {
+                    p *= self.aim_k;
+                }
                 // at a window, braced; a man behind a window is a small target (js unitstep.js:697, 700)
                 if inf.squads[s].soldiers[i].held.is_some() {
                     p *= r.inf.garrison.acc;

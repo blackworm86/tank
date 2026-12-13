@@ -176,6 +176,8 @@ pub struct GameConfig {
     pub slides: crate::systems::slides::SlideCfg,
     /// `[minefield]`: the stages' marked minefields (design/deserto.md D5).
     pub minefield: crate::systems::minefield::MineCfg,
+    /// `[storm]`: the desert's sandstorm (design/deserto.md D4).
+    pub storm: crate::systems::storm::StormCfg,
     /// `[treads]`: the hulls' tread marks on the ground and their dust (design/deserto.md D3).
     pub treads: crate::systems::treads::TreadCfg,
     /// Smoke, flames and sparks (P6).
