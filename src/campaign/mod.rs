@@ -337,6 +337,7 @@ fn title_of(content: &Content, config: &GameConfig, save: &RunSave, meta: crate:
         msg: String::new(),
         dirty: true,
         hits: Vec::new(),
+        dev: None,
     }
 }
 
