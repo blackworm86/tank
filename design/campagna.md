@@ -79,7 +79,7 @@ sua, come montagna e deserto.
 1. **Bocage**, con le misure C4.
 2. **C-S4**: le imboscate nelle siepi, e la verifica delle brecce (C-S3).
 3. **Cascina a corte**.
-4. **Colline a terrazze**.
+4. **Colline a terrazze**: rimandata dal direttore (2026-12-13) a dopo l'IA dei nemici, da non dimenticare.
 
 ## Stato del prototipo
 
@@ -107,3 +107,20 @@ sua, come montagna e deserto.
     carro passa. Lo prova il test della tappa.
   - Non ancora: le imboscate delle campagne a settori usano ancora i passaggi stretti della mappa tattica, non questi
     posti; non provato giocando.
+- **Passo 3 (2026-12-13): «Cascina a corte»** (`plan_bocage` con la corte in `src/world/bocage.rs`, valori `court_*`,
+  `ditch_*`, `poplar_every_m` in `[campagna]`). Il seme sceglie fra i tre impianti con i pesi 0,45 / 0,25 / 0,3.
+  - Una piana irrigua di 6 × 6 campi di 48 m, divisi da fossi larghi 3 m e profondi 2 m con un palmo d'acqua sul fondo
+    (un bordo su cinque è invece una siepe bassa); un filare di pioppi lungo un lato di ogni fosso.
+  - I fossi sono la via coperta della fanteria: dentro si sta al riparo e se ne esce solo dai gradini (uno ogni 18 m)
+    o dai tombini. Il carro li attraversa ovunque, lento, come un carro vero un fosso di 3 m (i fianchi nei voxel sono
+    a gradoni): non chiudono i campi al carro, a differenza degli argini del «Bocage».
+  - Il viale: dritto dalla partenza all'uscita, al livello dei campi, fra due fossi con i loro tombini e due filari di
+    pioppi; attraversa la corte dai suoi due portoni.
+  - La corte: 60 × 48 m, quattro ali di edifici profonde 8 m con il retro verso l'esterno (casa padronale e fienile a
+    nord, stalla a ovest, barchesse a sud e a est), i vuoti fra un edificio e l'altro murati; un portone di 8 m sul
+    viale a sud e uno a nord. Un edificio su quattro è in rovina: le brecce. Dentro, l'aia lastricata, il pozzo, un
+    rottame, fieno, sacchi a terra dietro i due portoni, la torre colombaia in un angolo e il campo dei predoni.
+  - Una fattoria piccola nella piana; le imboscate dell'Orda giù nei fossi accanto ai tombini.
+  - Controlli: su 40 tappe tutte passano al primo colpo; il tratto più lungo allo scoperto a piedi è 18 m. Il test
+    misura la corte chiusa (sopra il gradino del carro) per l'88-94% del suo perimetro esterno.
+  - Non ancora: provato solo nei test e nelle foto, non giocando.

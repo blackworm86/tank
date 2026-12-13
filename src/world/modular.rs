@@ -364,8 +364,9 @@ pub const LAYOUTS: &[LayoutChoice] = &[
     LayoutChoice { grammar: "deserto", id: "mese", name: "Piana e mese", index: super::desert::MESAS, new: false },
     LayoutChoice { grammar: "deserto", id: "uadi", name: "Uadi", index: super::desert::WADI, new: false },
     LayoutChoice { grammar: "deserto", id: "oasi", name: "Oasi", index: super::desert::OASIS, new: false },
-    LayoutChoice { grammar: "campagna", id: "bocage", name: "Bocage", index: super::bocage::BOCAGE, new: true },
+    LayoutChoice { grammar: "campagna", id: "bocage", name: "Bocage", index: super::bocage::BOCAGE, new: false },
     LayoutChoice { grammar: "campagna", id: "fiume", name: "Campi e fiume", index: super::bocage::FIELDS, new: false },
+    LayoutChoice { grammar: "campagna", id: "cascina", name: "Cascina a corte", index: super::bocage::CASCINA, new: true },
 ];
 
 /// The impianti of look `look`'s grammar (none for a look without one: the countryside's plan).
@@ -3258,6 +3259,7 @@ mod tests {
         // Arrange: under the green look (the mountain's own values, its ramps among them, are its own test's)
         let (mut c, gc) = (cfg(), game());
         c.force_look = Some("verde".into());
+        c.campagna.as_mut().expect("the countryside's values").force_layout = Some(super::super::bocage::FIELDS);
         let base = gc.gis.base_m as f32;
         let (g0, _) = heights(&c, base);
         let mut no_ramps = c.clone();
@@ -3390,8 +3392,9 @@ mod tests {
     /// the valley.
     #[test]
     fn elongated_stages_run_down_a_valley_walled_by_bluffs_that_nobody_climbs() {
-        // Arrange
-        let (c, gc) = (cfg(), game());
+        // Arrange (the countryside's look on its older plan: «Bocage» and «Cascina a corte» are square)
+        let (mut c, gc) = (cfg(), game());
+        c.campagna.as_mut().expect("the countryside's values").force_layout = Some(super::super::bocage::FIELDS);
         let mut long = 0;
         for seed in 1..=20u32 {
             let lay = plan(&c, u64::from(seed));
@@ -3928,6 +3931,100 @@ mod tests {
                 let after = (-1..=1).map(|k| top(&m2, q + u * k as f32) - foot).fold(f32::MIN, f32::max);
                 println!("seme {seed}: argine {before:.2} m sopra il campo, dopo la carica {after:.2} m ({} voxel tolti)", gone.len());
                 assert!(after < gc.tank.step_max_m, "seme {seed}: dopo la carica l'argine è ancora {after:.2} m sopra il campo");
+            }
+        }
+    }
+
+    /// design/campagna.md, «Cascina a corte»: the walled court across the drive (its wings stand tall, the camp in
+    /// its yard, its face closed but for the gates and a few ruined breaches), the irrigated fields bordered by
+    /// ditches deeper than the men climb, water in their bottom; the hull reaches the exit, the men the camp and the
+    /// farm; the raiders lie in wait down in the ditches beside the culverts; the stage passes the gates.
+    #[test]
+    fn the_cascina_stands_its_walled_court_across_a_drive_in_a_plain_of_ditches_the_men_crawl_along() {
+        // Arrange
+        let (mut c, gc) = (cfg(), game());
+        c.force_look = Some("verde".into());
+        let bc = c.campagna.clone().expect("the countryside's values");
+        c.campagna.as_mut().expect("the countryside's values").force_layout = Some(super::super::bocage::CASCINA);
+        let (hull_step, man_step) = (gc.tank.step_max_m, gc.pathing.max_step_m);
+        use super::super::bocage::BorderKind;
+        for seed in [2u32, 4, 7] {
+            // Act
+            let lay = plan(&c, u64::from(seed));
+            let fl = lay.farm.clone().expect("a cascina's plan");
+            let (cc, half) = fl.court.expect("a court");
+            let (map, land) = build(&gc, &c, seed, &mut |_| {}).expect("the cascina builds");
+            let n = land.land.n;
+            let hf = &land.land.hf;
+            let idx = |p: Vec2| (p.x.max(0.0) as usize).min(n - 1) + n * (p.y.max(0.0) as usize).min(n - 1);
+            let at = |p: Vec2| hf[idx(p)];
+            let top = |p: Vec2| {
+                let (ix, iz) = ((p.x / map.voxel_m) as i32, (p.y / map.voxel_m) as i32);
+                let [_, ny, _] = map.world.dims();
+                (0..ny as i32).rev().find(|&y| map.world.get(ix, y, iz).0 != 0).map_or(0.0, |y| (y + 1) as f32 * map.voxel_m)
+            };
+            // Assert: the ditches, deeper than anyone climbs from either side, water in them
+            let ditches = fl.borders.iter().filter(|b| b.kind == BorderKind::Ditch).count();
+            assert!(ditches >= 12, "seme {seed}: {ditches} fossi");
+            let mut seen = 0;
+            for br in fl.borders.iter().filter(|b| b.kind == BorderKind::Ditch) {
+                let len = br.a.distance(br.b);
+                let u = (br.b - br.a) / len;
+                let side = Vec2::new(-u.y, u.x) * (bc.ditch_w_m / 2.0 + 1.0);
+                for k in 1..8 {
+                    let q = (br.a + u * len * k as f32 / 8.0).floor() + Vec2::splat(0.5);
+                    let Some((dh, _, _)) = fl.border_cell(&bc, q) else { continue };
+                    let other = |p: Vec2| {
+                        let p = p.floor() + Vec2::splat(0.5);
+                        fl.border_cell(&bc, p).is_some() || fl.lane_cell(&bc, p).is_some() || fl.in_yard(p)
+                    };
+                    if dh > -br.h + 0.01 || other(q + side) || other(q - side) || fl.lane_near(q).0 < bc.lane_half_m + bc.ditch_w_m + 3.0 {
+                        continue;
+                    }
+                    seen += 1;
+                    // (from the ground: the voxels' sides step down in a V the hull crosses, as a real tank a 3 m
+                    // ditch, but no man climbs out of but at its steps)
+                    let depth = at(q + side).min(at(q - side)) - at(q);
+                    assert!(depth > man_step + 0.5, "seme {seed}: un fosso profondo {depth:.2} m a {q:?}");
+                    assert!(land.land.wt[idx(q)] > at(q), "seme {seed}: un fosso senz'acqua a {q:?}");
+                }
+            }
+            assert!(seen > 20, "seme {seed}: {seen} punti di fosso misurati");
+            // the court: its wings stand tall about the yard, the camp in it
+            // (its outer face, cell by cell, but the gates: a wall or a building over the hull's step)
+            let (hw, hd) = (half.x as i32, half.y as i32);
+            let (cx, cz) = (cc.x as i32, cc.y as i32);
+            let mut face: Vec<(Vec2, Vec2)> = Vec::new();
+            for x in cx - hw..cx + hw {
+                if (x - cx).abs() > 5 {
+                    face.push((Vec2::new(x as f32 + 0.5, (cz - hd) as f32 + 0.5), Vec2::Y));
+                    face.push((Vec2::new(x as f32 + 0.5, (cz + hd - 1) as f32 + 0.5), -Vec2::Y));
+                }
+            }
+            for z in cz - hd..cz + hd {
+                face.push((Vec2::new((cx - hw) as f32 + 0.5, z as f32 + 0.5), Vec2::X));
+                face.push((Vec2::new((cx + hw - 1) as f32 + 0.5, z as f32 + 0.5), -Vec2::X));
+            }
+            let shut = face.iter().filter(|(q, inw)| (0..2).map(|k| top(*q + *inw * k as f32)).fold(0.0, f32::max) - at(cc) > hull_step).count();
+            println!("seme {seed}: corte chiusa {shut}/{}", face.len());
+            assert!(shut as f32 >= face.len() as f32 * 0.8, "seme {seed}: corte chiusa per {shut} celle su {}", face.len());
+            assert!((fl.camp - cc).abs().cmple(half).all(), "seme {seed}: il campo fuori dalla corte");
+            // the hull to the exit; not without the drive and the culverts
+            let farms: Vec<[f32; 2]> = lay.lot.iter().enumerate().filter(|(_, l)| **l == Lot::Farm).map(|(i, _)| lay.mid(i % lay.g, i / lay.g).to_array()).collect();
+            let mut goals = vec![fl.camp.to_array()];
+            goals.extend(farms);
+            let cut: [[f32; 5]; 0] = [];
+            let g = super::super::quality::gates(&map, &land, &gc.pathing, &gc.quality, &gate_hull(&gc), &cut, &goals);
+            assert!(g.hull_reach, "seme {seed}: il carro non arriva all'uscita");
+            assert!(g.foot_goals.iter().all(|&r| r), "seme {seed}: a piedi {:?} (campo, fattoria)", g.foot_goals);
+            let fail = gate_failures(&gc, &c, seed, &map, &land);
+            assert!(fail.is_empty(), "seme {seed}: {}", fail.join("; "));
+            // the raiders in wait down in the ditches beside the culverts
+            assert!(land.ambushes.len() >= 2, "seme {seed}: {} posti d'imboscata", land.ambushes.len());
+            for a in &land.ambushes {
+                let q = Vec2::new(a[0], a[1]).floor() + Vec2::splat(0.5);
+                let ditch = matches!(fl.border_cell(&bc, q), Some((_, BorderKind::Ditch, _))) || fl.lane_cell(&bc, q).is_some_and(|(dh, _)| dh < 0.0);
+                assert!(ditch, "seme {seed}: un'imboscata a {q:?} fuori dai fossi");
             }
         }
     }
