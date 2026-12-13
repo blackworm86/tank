@@ -284,6 +284,9 @@ pub struct ModCfg {
     /// The countryside's grammar's values (design/campagna.md), for the looks whose `grammar` is "campagna".
     #[serde(default)]
     pub campagna: Option<super::bocage::BocageCfg>,
+    /// The city's grammar's values (design/citta.md), for the looks whose `grammar` is "citta".
+    #[serde(default)]
+    pub citta: Option<super::urban::UrbanCfg>,
 }
 
 /// The look a stage of `seed` takes: the one `force_look` names, or one by weight on a roll of its own (so a stage's
@@ -366,7 +369,8 @@ pub const LAYOUTS: &[LayoutChoice] = &[
     LayoutChoice { grammar: "deserto", id: "oasi", name: "Oasi", index: super::desert::OASIS, new: false },
     LayoutChoice { grammar: "campagna", id: "bocage", name: "Bocage", index: super::bocage::BOCAGE, new: false },
     LayoutChoice { grammar: "campagna", id: "fiume", name: "Campi e fiume", index: super::bocage::FIELDS, new: false },
-    LayoutChoice { grammar: "campagna", id: "cascina", name: "Cascina a corte", index: super::bocage::CASCINA, new: true },
+    LayoutChoice { grammar: "campagna", id: "cascina", name: "Cascina a corte", index: super::bocage::CASCINA, new: false },
+    LayoutChoice { grammar: "citta", id: "quartiere", name: "Quartiere in rovina", index: super::urban::QUARTIERE, new: true },
 ];
 
 /// The impianti of look `look`'s grammar (none for a look without one: the countryside's plan).
@@ -385,6 +389,7 @@ pub fn force_layout(c: &mut ModCfg, id: &str) -> Result<(), String> {
         "montagna" => c.mountain.as_mut().ok_or("--layout: config/modules.toml non ha la montagna ([mountain])")?.force_layout = Some(l.index),
         "deserto" => c.desert.as_mut().ok_or("--layout: config/modules.toml non ha il deserto ([desert])")?.force_layout = Some(l.index),
         "campagna" => c.campagna.as_mut().ok_or("--layout: config/modules.toml non ha la campagna ([campagna])")?.force_layout = Some(l.index),
+        "citta" => c.citta.as_mut().ok_or("--layout: config/modules.toml non ha la città ([citta])")?.force_layout = Some(l.index),
         g => return Err(format!("--layout {id}: grammatica {g} sconosciuta")),
     }
     Ok(())
@@ -563,6 +568,8 @@ pub struct Layout {
     pub sand: Option<super::desert::Sand>,
     /// The countryside's closed fields, on a «Bocage» stage of its grammar.
     pub farm: Option<super::bocage::Farmland>,
+    /// The city's grammar's plan (design/citta.md), `None` under the others.
+    pub town: Option<super::urban::Town>,
 }
 
 impl Layout {
@@ -605,6 +612,7 @@ impl Layout {
             mount: None,
             sand: None,
             farm: None,
+            town: None,
         }
     }
     fn tile(&self, col: usize, row: usize) -> usize {
@@ -669,6 +677,10 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
         && let Some(l) = super::bocage::plan(c, bc, seed, look)
     {
         return l;
+    }
+    // the city's grammar: its own plan (design/citta.md)
+    if let (Some(uc), Some("citta")) = (c.citta.as_ref(), c.looks.get(look).and_then(|l| l.grammar.as_deref())) {
+        return super::urban::plan(c, uc, seed, look);
     }
     // the stage's shape (its own roll, so a square stage's plan is the same as before): square, or elongated as a
     // valley down the middle of a square of its length
@@ -1292,7 +1304,7 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
     }
     let start = Vec2::new(xc(start_col) + 12.0, 16.0);
     let exit = Vec2::new(xc(exit_col) + 12.0, side as f32 - 16.0);
-    Layout { g, t, side, look, c0, c1, level, lot, road_tile, river, half, bend, ways, start, exit, camp, ford_at, depot, wreck, checkpoint, stone, fallen_at, foot_at, branch, branch_half, branch_deep, stones_at, canal, pond, rises, borgo, fuel, mount: None, sand: None, farm: None }
+    Layout { g, t, side, look, c0, c1, level, lot, road_tile, river, half, bend, ways, start, exit, camp, ford_at, depot, wreck, checkpoint, stone, fallen_at, foot_at, branch, branch_half, branch_deep, stones_at, canal, pond, rises, borgo, fuel, mount: None, sand: None, farm: None, town: None }
 }
 
 /// How high the ground of rise `rz` stands over its tiles' terraces at `p` (a quarry: negative, its depth), metres,
@@ -1569,6 +1581,9 @@ pub fn ground(c: &ModCfg, lay: &Layout, b: &super::plot::BuildCfg, base_m: f32, 
     }
     if let Some(fl) = &lay.farm {
         return super::bocage::ground(c, lay, fl, b, base_m, seed);
+    }
+    if lay.town.is_some() {
+        return super::urban::ground(c, lay, base_m);
     }
     let n = lay.side;
     let (g0, wl) = heights(c, base_m);
@@ -2858,6 +2873,9 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
         if let Some(fl) = &lay.farm {
             super::bocage::dress(&mut p, &lay, fl, c, u64::from(seed), &mut wood);
         }
+        if let Some(tn) = &lay.town {
+            super::urban::dress(&mut p, tn, c);
+        }
         // a sandbag nest at each head of every bridge, beside its road: the deck is the way's longest bare stretch
         // (seed 3: 45 m from the ramp over the deck)
         for (k, br) in bridges.iter().enumerate() {
@@ -3150,7 +3168,7 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
         slides,
         palms,
         minefields: lay.sand.as_ref().and_then(|sd| sd.oasis.as_ref()).map(|o| vec![o.field.clone()]).unwrap_or_default(),
-        ambushes: lay.farm.as_ref().map(|fl| fl.ambushes.clone()).unwrap_or_default(),
+        ambushes: lay.farm.as_ref().map(|fl| fl.ambushes.clone()).or_else(|| lay.town.as_ref().map(|tn| tn.posts.clone())).unwrap_or_default(),
         bridges: plan.bridges,
         lots: None,
         founds: plan.founds,
@@ -3222,7 +3240,7 @@ mod tests {
         let (c, gc) = (cfg(), game());
         for seed in 1..=12u32 {
             // (the mountain's grammar has its own test and the gates' report: its stages are retried like any)
-            if { let l = plan(&c, u64::from(seed)); l.mount.is_some() || l.sand.is_some() || l.farm.is_some() } {
+            if { let l = plan(&c, u64::from(seed)); l.mount.is_some() || l.sand.is_some() || l.farm.is_some() || l.town.is_some() } {
                 continue;
             }
             // Act
@@ -3364,7 +3382,7 @@ mod tests {
             // Act
             let lay = plan(&c, u64::from(seed));
             // (the countryside's: a desert's or a mountain's stage is its own grammar)
-            if lay.sand.is_some() || lay.mount.is_some() || lay.farm.is_some() {
+            if lay.sand.is_some() || lay.mount.is_some() || lay.farm.is_some() || lay.town.is_some() {
                 continue;
             }
             let (_map, land) = build(&gc, &c, seed, &mut |_| {}).expect("the stage builds");
@@ -3399,7 +3417,7 @@ mod tests {
         for seed in 1..=20u32 {
             let lay = plan(&c, u64::from(seed));
             // (the countryside's valley: «Uadi» and «Salita al passo» are elongated in their own grammar)
-            if (lay.c0 == 0 && lay.c1 == lay.g) || lay.sand.is_some() || lay.mount.is_some() || lay.farm.is_some() {
+            if (lay.c0 == 0 && lay.c1 == lay.g) || lay.sand.is_some() || lay.mount.is_some() || lay.farm.is_some() || lay.town.is_some() {
                 continue;
             }
             long += 1;
@@ -4029,6 +4047,89 @@ mod tests {
         }
     }
 
+    /// design/citta.md, «Quartiere in rovina»: a grid of blocks closed by palazzi of 2-5 storeys round courtyards the
+    /// men reach through the androni (most closed to the hulls), barricades over the hull's step on some stretches,
+    /// the hull still at the exit with any one open stretch closed (two ways), the men at the camp in the
+    /// strongpoint; the raiders in wait inside the palazzi on the avenue and the square; the stage passes the gates.
+    #[test]
+    fn the_city_closes_its_blocks_round_courtyards_bars_its_streets_and_mans_the_palazzi_on_the_avenue() {
+        // Arrange
+        let (mut c, gc) = (cfg(), game());
+        c.force_look = Some("citta".into());
+        let uc = c.citta.clone().expect("the city's values");
+        let (hull_step, man_step) = (gc.tank.step_max_m, gc.pathing.max_step_m);
+        use super::super::urban::BlockKind;
+        let mut barred_seen = 0;
+        for seed in [2u32, 4, 7] {
+            // Act
+            let lay = plan(&c, u64::from(seed));
+            let tn = lay.town.clone().expect("a city's plan");
+            let (map, land) = build(&gc, &c, seed, &mut |_| {}).expect("the city builds");
+            let n = land.land.n;
+            let at = |p: Vec2| land.land.hf[(p.x.max(0.0) as usize).min(n - 1) + n * (p.y.max(0.0) as usize).min(n - 1)];
+            let top = |p: Vec2| {
+                let (ix, iz) = ((p.x / map.voxel_m) as i32, (p.y / map.voxel_m) as i32);
+                let [_, ny, _] = map.world.dims();
+                (0..ny as i32).rev().find(|&y| map.world.get(ix, y, iz).0 != 0).map_or(0.0, |y| (y + 1) as f32 * map.voxel_m)
+            };
+            // Assert: the palazzi, 5 storeys at most; every ringed block with an androne
+            assert!(tn.palazzi.len() >= 40, "seme {seed}: {} palazzi", tn.palazzi.len());
+            assert!(tn.palazzi.iter().all(|p| p.floors <= 5), "seme {seed}: un palazzo oltre 5 piani");
+            let rings: Vec<_> = tn.blocks.iter().filter(|b| b.kind != BlockKind::Square).collect();
+            for b in &rings {
+                let has = tn.androni.iter().any(|a| a[0] as f32 >= b.lo.x - 0.5 && a[1] as f32 >= b.lo.y - 0.5 && (a[0] + a[2]) as f32 <= b.hi.x + 0.5 && (a[1] + a[3]) as f32 <= b.hi.y + 0.5);
+                assert!(has, "seme {seed}: un isolato senza androne a {:?}", b.lo);
+            }
+            // the barricades over the hull's step, their low end the men step over
+            for s in tn.stretches.iter().filter(|s| s.barred) {
+                barred_seen += 1;
+                let m = (s.a + s.b) / 2.0;
+                let along_z = (s.a.x - s.b.x).abs() < 0.5;
+                let across = if along_z { Vec2::X } else { Vec2::Y };
+                let hi = top(m.floor() + Vec2::splat(0.5) - across * 2.0) - at(m);
+                let low = top(m.floor() + Vec2::splat(0.5) + across * (uc.street_w_m / 2.0 - 1.0)) - at(m);
+                assert!(hi > hull_step, "seme {seed}: barricata alta {hi:.2} m a {m:?}");
+                assert!(low <= man_step + 0.01, "seme {seed}: il varco della barricata alto {low:.2} m a {m:?}");
+            }
+            // the courtyards: every one reached on foot, most not by the hull
+            let yards: Vec<[f32; 2]> = rings.iter().filter(|b| b.kind == BlockKind::Court && !tn.in_yard(b.lo) && !tn.in_yard(b.hi)).map(|b| ((b.lo + b.hi) / 2.0).to_array()).collect();
+            let got = super::super::quality::tops(&map, &land, &gc.pathing, &gate_hull(&gc), &yards, 3.0);
+            assert!(got.iter().all(|r| r[0]), "seme {seed}: cortili a piedi {got:?}");
+            let shut = got.iter().filter(|r| !r[1]).count();
+            assert!(shut * 2 >= got.len(), "seme {seed}: solo {shut} cortili su {} chiusi al carro", got.len());
+            // the hull to the exit, and with any one open inner stretch closed; the men to the camp
+            let nf = n as f32;
+            let cuts: Vec<[f32; 5]> = tn.stretches.iter().filter(|s| !s.barred && s.a.x > 0.5 && s.a.y > 0.5 && s.b.x < nf - 0.5 && s.b.y < nf - 0.5).map(|s| {
+                let m = (s.a + s.b) / 2.0;
+                [m.x, m.y, m.x, m.y, uc.street_w_m / 2.0 + 1.0]
+            }).collect();
+            let g = super::super::quality::gates(&map, &land, &gc.pathing, &gc.quality, &gate_hull(&gc), &cuts, &[tn.camp.to_array()]);
+            assert!(g.hull_reach, "seme {seed}: il carro non arriva all'uscita");
+            assert!(g.hull_without.iter().all(|&r| r), "seme {seed}: chiuso un tratto il carro non arriva {:?}", g.hull_without);
+            assert!(g.foot_goals.iter().all(|&r| r), "seme {seed}: a piedi al caposaldo {:?}", g.foot_goals);
+            let fail = gate_failures(&gc, &c, seed, &map, &land);
+            assert!(fail.is_empty(), "seme {seed}: {}", fail.join("; "));
+            // U-S1: the raiders in wait inside the palazzi
+            assert!(land.ambushes.len() >= 2, "seme {seed}: {} palazzi presidiati", land.ambushes.len());
+            let inside = |q: Vec2| tn.palazzi.iter().any(|p| !p.fallen && q.x >= p.x0 as f32 && q.y >= p.z0 as f32 && q.x <= (p.x0 + p.w) as f32 && q.y <= (p.z0 + p.d) as f32);
+            let mut inf = crate::systems::infantry::Infantry::spawn(&map, &gc.infantry, &gc.role, &gc.pathing, lay.start, 0.0).expect("the squad");
+            let setup = crate::systems::mission::Setup { mission: &gc.mission, enemy: &gc.enemy, combat: &gc.combat, inf: &gc.infantry, roles: &gc.role, pc: &gc.pathing, ai: &gc.ai };
+            let places = crate::systems::mission::Places { exit: Some(lay.exit), first: None, roam: None, ambush: land.ambushes.clone() };
+            let (_, mut battle) = crate::systems::mission::start(&map, &mut inf, lay.start, &setup, 7, &places).expect("the mission");
+            let mut bl = crate::systems::garrison::Buildings::new(&map, &land.buildings, &gc.infantry.garrison);
+            bl.mark(&mut inf.nav);
+            crate::systems::garrison::house_ambushes(&mut inf, &mut bl, &map, &gc, &mut battle);
+            let lying: Vec<_> = battle.bands.iter().filter(|b| b.post == crate::systems::ai::Post::Ambush).collect();
+            assert_eq!(lying.len(), land.ambushes.len().min(gc.mission.ambush_max), "seme {seed}: bande in agguato");
+            for b in lying {
+                let men = &inf.squads[b.squad].soldiers;
+                let indoors = men.iter().filter(|m| inside(m.pos)).count();
+                assert!(indoors * 2 >= men.len(), "seme {seed}: {indoors} predoni su {} dentro il palazzo", men.len());
+            }
+        }
+        assert!(barred_seen >= 2, "{barred_seen} barricate nei semi 2, 4, 7");
+    }
+
     /// design/montagna.md, «Altura fortificata» and «Salita al passo»: the mountain is its own grammar, not the
     /// plain's terraces. The fort stands 18 m or more over the start; the gullies climb in steps a man takes, between
     /// walls a hull does not get over; the hull goes up only by the switchbacks (with a leg of them closed it does not
@@ -4168,7 +4269,7 @@ mod tests {
         for seed in 1..=12u32 {
             // Act (the mountain's grammar lays none of the three: its fort is its point of interest)
             let lay = plan(&c, u64::from(seed));
-            if lay.mount.is_some() || lay.sand.is_some() || lay.farm.is_some() {
+            if lay.mount.is_some() || lay.sand.is_some() || lay.farm.is_some() || lay.town.is_some() {
                 continue;
             }
             let (map_, land) = build(&gc, &c, seed, &mut |_| {}).expect("the stage builds");
@@ -4204,8 +4305,9 @@ mod tests {
     /// under its path, half a metre and more over the water.
     #[test]
     fn the_new_crossings_carry_whom_they_should() {
-        // Arrange
-        let (c, gc) = (cfg(), game());
+        // Arrange: the green look's stages (the other looks take some seeds)
+        let (mut c, gc) = (cfg(), game());
+        c.force_look = Some("verde".into());
         let (mut stones, mut fallen, mut foot) = (0, 0, 0);
         for seed in 1..=12u32 {
             // Act

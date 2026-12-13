@@ -390,6 +390,8 @@ pub struct Band {
     /// Each man's own post (js `homeSpot`): where he was set down; a camp's men hold it on guard and go back to it at
     /// ease. Empty: the band's first waypoint.
     pub homes: Vec<Vec2>,
+    /// U-S1 (design/citta.md): a band in wait whose post lies in a building has gone in (or found it can't).
+    pub housed: bool,
     /// When the band last heard each kind of noise (gun, coax, engine): at most once every half second (js bandai.js
     /// `bandNoise`, `heardT`).
     heard_t: [f32; 4],
@@ -770,6 +772,7 @@ impl Battle {
             task: "",
             fan: None,
             homes: Vec::new(),
+            housed: false,
             heard_t: [f32::NEG_INFINITY; 4],
             charge_said: false,
             doctrine_t: 0.0,

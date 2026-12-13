@@ -160,6 +160,19 @@ lots = { ruins = 0.06, farm = 0.06, wood = 0.2, field = 0.2, meadow = 0.48 }
 
 
 [[looks]]
+id = "citta"
+name = "città in rovina"
+biome = "ash"                 # ashen light, dead trees: the post-atomic city
+weight = 0.25
+water_col = 0x3e4a4c
+grass_col = 0x6c6a52          # dry weeds in the courtyards ...
+grass_thin_col = 0x7a7562
+soil_col = 0x6a6258           # ... over grey earth
+river_p = 0.0
+# the director (2026-12-12): "la città un intrico di strade e palazzi semidistrutti in cui combattere un urban warfare"
+grammar = "citta"             # design/citta.md: «Quartiere in rovina»
+
+[[looks]]
 id = "montagna"
 name = "montagna innevata"
 biome = "ice"                 # cold light, conifers, snow on the roofs
@@ -338,3 +351,21 @@ poplar_every_m = 7.0          # a poplar every 7 m along a ditch (one side) and 
 court_half_m = [30.0, 24.0]   # the walled court: 60 m across the drive, 48 m along it ...
 court_wing_m = 8              # ... its wings 8 m deep ...
 court_at = 0.62               # ... on the lattice's line 62% of the way up
+
+[citta]                       # design/citta.md: the city's grammar
+layouts = [1.0]               # «Quartiere in rovina»
+blocks = 4                    # 4 x 4 blocks, about 62 m each ...
+street_w_m = 10.0             # ... between streets 10 m wide ...
+street_jitter_m = 6.0         # ... their lines off the even grid up to 6 m
+wing_m = [10, 12]             # a palazzo 10-12 m deep ...
+front_m = [9, 15]             # ... 9-15 m of front ...
+floors = [2, 5]               # ... 2-5 storeys (5 at most)
+androne_w_m = 3               # a block's androni: 3 m wide, on two of its sides
+androni = 2
+ruin_p = 0.35                 # a palazzo in ruins ...
+collapse_p = 0.1              # ... or fallen to a heap of rubble
+barricade_p = 0.3             # an inner stretch of street barricaded (two ways from the start to the exit always open) ...
+barricade_h_m = 1.75          # ... over the tank's 1.5 m step ...
+barricade_low_m = 0.75        # ... its low end 1.5 m wide the men step over
+posts = 3                     # U-S1: raiders inside the palazzi on the avenue and the square ...
+post_gap_m = 45.0             # ... this far apart and from the start
