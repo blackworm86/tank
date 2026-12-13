@@ -254,7 +254,7 @@ track_cover_m = [30.0, 45.0]  # a burnt wreck or a rock beside the track every 3
 track_cover_off_m = 6.0       # this far off the track's middle
 wadi_rocks = 10               # boulders on the wadi's floor
 scrub_above = 0.74            # dry scrub in patches on the dunes (higher: fewer)
-layouts = [0.5, 0.5]          # the impianti by weight: «Mare di dune», «Piana e mese»
+layouts = [0.34, 0.33, 0.33]  # the impianti by weight: «Mare di dune», «Piana e mese», «Uadi»
 # «Piana e mese»: an open plain of gravel, islands of rock standing on it
 mesas = [3, 5]                # mesas on the plain ...
 mesa_r_m = [14.0, 24.0]       # ... their mean radius at the top's rim ...
@@ -268,3 +268,16 @@ gully_grade = 0.8             # ... climbing at 80 %, past the hull's 75 % in an
 hummocks = [1, 2]             # a line or two of low dunes on the plain, broken into hummocks ...
 hummock_h_m = [1.0, 2.2]      # ... their height (soft sand)
 scree = 8                     # boulders fallen at each mesa's foot
+
+# «Uadi» (design/deserto.md step 3): an elongated valley between escarpments, a deep dry bed with its branches
+wadi_deep_m = [3.0, 5.0]      # the bed's depth under the plain
+wadi_wide_half_m = [4.0, 6.0] # half its floor: room for a hull
+branches = [2, 3]             # side branches, the men's covered ways ...
+branch_half_m = [1.5, 2.2]    # ... half their floor ...
+branch_head_m = 1.2           # ... their depth at the head on the plain (the bed's at the mouth)
+scarp_h_m = [10.0, 14.0]      # the escarpments walling the valley: rock benches no one climbs
+scarp_bench_m = 6.0           # ... in benches this tall (the voxels round a step: a lower one met at a slant is climbed)
+valley_wander_m = 10.0        # the valley's sides wander
+wadi_cover_grid_m = 64.0      # the plain's cover: sparse, up there all are seen
+wadi_nests = 3                # sandbag nests watching the bed's mouths toward the camp
+bed_col = 0x9c7c55             # the wadis' floors: darker gravel, the covered way read from above

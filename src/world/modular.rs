@@ -1332,6 +1332,35 @@ fn paint_quarry(world: &mut VoxelWorld, c: &ModCfg, rz: &Rise, voxel_m: f32, sof
     Ok(())
 }
 
+/// Repaints the top voxel of every column in the cells of `mask` (a metre a cell, `n` a side, `hf` their ground), if
+/// it is one of `lands`, as `to` (the desert's wadi floors in beaten earth: the covered way read from above).
+fn paint_mask(world: &mut VoxelWorld, hf: &[f32], mask: &[bool], n: usize, voxel_m: f32, lands: &[Option<u8>], to: u8) -> Result<(), super::brickmap::BrickmapError> {
+    let per = (1.0 / voxel_m).round().max(1.0) as i32;
+    let [dx, dy, dz] = world.dims();
+    for (i, _) in mask.iter().enumerate().filter(|(_, m)| **m) {
+        let (cx, cz) = ((i % n) as i32, (i / n) as i32);
+        let top = (((hf[i] + 3.0) / voxel_m) as i32).min(dy as i32 - 1);
+        for vz in cz * per..(cz + 1) * per {
+            for vx in cx * per..(cx + 1) * per {
+                if vx >= dx as i32 || vz >= dz as i32 {
+                    continue;
+                }
+                for y in (0..=top).rev() {
+                    let (m, _) = world.get(vx, y, vz);
+                    if m == 0 {
+                        continue;
+                    }
+                    if lands.contains(&Some(m)) {
+                        world.set(vx, y, vz, to, 0)?;
+                    }
+                    break;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The snow over `line` metres (wandering a metre and a half on a noise): the top voxel of every column of ground over
 /// it, if it is one of `lands`, turns `snow`. `hf` is the stage's ground, a metre a cell, `n` cells a side.
 #[allow(clippy::too_many_arguments)]
@@ -2950,6 +2979,18 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
     for rz in lay.rises.iter().filter(|r| r.kind == RiseKind::Quarry) {
         paint_quarry(&mut world, c, rz, cfg.world.voxel_m, &soft, ids.rock, look.track).map_err(|e| e.to_string())?;
     }
+    // the desert's wadi floors in beaten earth, so the covered way reads from above
+    if let Some(sd) = &lay.sand {
+        let bed = super::desert::bed_mask(n, sd);
+        // (the desert's ground is its biome's grass in two shades of sand, not the sand itself)
+        let lands = [Some(ids.sand), Some(ids.dune), bground.as_ref().map(|b| b.grass), bground.as_ref().map(|b| b.grass_thin)];
+        // (a shade of its own: the desert's look turns the soil itself to the sand's colour)
+        let floor = match c.desert.as_ref() {
+            Some(dc) => materials.shade(ids.dirt, dc.bed_col)?,
+            None => ids.dirt,
+        };
+        paint_mask(&mut world, &land.hf, &bed, n, cfg.world.voxel_m, &lands, floor).map_err(|e| e.to_string())?;
+    }
     // the mountain's snow over its line: the ground's tops, grass, soil and the rock's steps alike
     let lk = &c.looks[lay.look];
     if let (Some(above), Some(bg)) = (lk.snow_above_m, bground.as_ref()) {
@@ -3535,6 +3576,82 @@ mod tests {
             let tops: Vec<[f32; 2]> = sd.mesas.iter().map(|m| (m.at + (m.gully.0 - m.at).normalize_or(Vec2::Y).perp() * 5.0).to_array()).collect();
             let up = super::super::quality::tops(&map, &land, &gc.pathing, &gate_hull(&gc), &tops, 2.0);
             assert!(up.iter().all(|t| t[0] && !t[1]), "seme {seed}: [a piedi, carro] sulle cime {up:?}");
+            let fail = gate_failures(&gc, &c, seed, &map, &land);
+            assert!(fail.is_empty(), "seme {seed}: {}", fail.join("; "));
+        }
+    }
+
+    /// design/deserto.md, «Uadi»: an elongated valley between escarpments no one climbs; a bed 3-5 m deep down its
+    /// length, its floor wide and flat enough for a hull, with 2-3 branches coming down into it; the hull gets down onto
+    /// its floor (by the ramps) and to the exit; the men reach the camp and the bed; the stage passes the gates.
+    #[test]
+    fn the_wadi_valley_runs_a_deep_bed_with_branches_between_escarpments_no_one_climbs() {
+        // Arrange
+        let (mut c, gc) = (cfg(), game());
+        c.force_look = Some("deserto".into());
+        let dc = c.desert.clone().expect("the desert's values");
+        c.desert.as_mut().expect("the desert's values").force_layout = Some(super::super::desert::WADI);
+        for seed in [2u32, 4, 7] {
+            // Act
+            let lay = plan(&c, u64::from(seed));
+            let sd = lay.sand.clone().expect("a desert's plan");
+            let (map, land) = build(&gc, &c, seed, &mut |_| {}).expect("the wadi valley builds");
+            let n = land.land.n;
+            let hf = &land.land.hf;
+            let at = |p: Vec2| hf[(p.x.max(0.0) as usize).min(n - 1) + n * (p.y.max(0.0) as usize).min(n - 1)];
+            // Assert: elongated, walled
+            assert!((c.long_tiles[0]..=c.long_tiles[1]).contains(&lay.g), "seme {seed}: lunga {} lotti", lay.g);
+            let v = sd.valley.clone().expect("a valley");
+            assert!((dc.scarp_h_m[0]..=dc.scarp_h_m[1]).contains(&v.h), "seme {seed}: scarpate di {:.1} m", v.h);
+            // the bed: deep under both banks, its floor flat across a hull's width
+            assert!((dc.wadi_deep_m[0]..=dc.wadi_deep_m[1]).contains(&sd.wadi_depth), "seme {seed}: uadi di {:.1} m", sd.wadi_depth);
+            let k = sd.wadi.len();
+            let mut checked = 0;
+            for j in (20..k.saturating_sub(20)).step_by(20) {
+                let q = sd.wadi[j];
+                if q.y < 20.0 || q.y > n as f32 - 20.0 || sd.ramps.iter().any(|r| r.distance(q) < 24.0) || sd.branches.iter().any(|b| b.line.iter().any(|m| m.distance(q) < sd.wadi_half + sd.wadi_depth / dc.wadi_bank_grade + b.half + 8.0)) {
+                    continue;
+                }
+                let side = (sd.wadi[j + 1] - sd.wadi[j - 1]).normalize_or_zero().perp();
+                let bank = sd.wadi_half + sd.wadi_depth / dc.wadi_bank_grade + 4.0;
+                let lip = at(q + side * bank).min(at(q - side * bank)) - at(q);
+                assert!(lip >= sd.wadi_depth - 0.6, "seme {seed}: sponde di {lip:.2} m a {q}");
+                let flat = (at(q + side * (sd.wadi_half - 1.0)) - at(q)).abs().max((at(q - side * (sd.wadi_half - 1.0)) - at(q)).abs());
+                assert!(flat <= 0.3, "seme {seed}: fondo non piano ({flat:.2} m) a {q}");
+                checked += 1;
+            }
+            assert!(checked >= 4, "seme {seed}: solo {checked} punti del fondo");
+            // the branches come down into it
+            assert!((2..=3).contains(&sd.branches.len()), "seme {seed}: {} rami", sd.branches.len());
+            for b in &sd.branches {
+                let mouth = *b.line.last().expect("a branch's line");
+                let to_bed = sd.wadi.iter().map(|w| w.distance(mouth)).fold(f32::INFINITY, f32::min);
+                assert!(to_bed <= sd.wadi_half + 1.0, "seme {seed}: ramo a {to_bed:.1} m dal letto");
+                let mid = b.line[b.line.len() / 2];
+                assert!(at(b.line[0] + Vec2::Y * 0.0) > at(mid) - 0.01, "seme {seed}: il ramo non scende verso il letto");
+            }
+            // the escarpments: past each side a step no hull takes, their top far over the plain
+            for z in [n / 4, n / 2, 3 * n / 4] {
+                for (edge, dir) in [(v.left[z], -1.0f32), (v.right[z], 1.0)] {
+                    let base = Vec2::new(edge, z as f32 + 0.5);
+                    let run = v.h / dc.mesa_grade + 4.0;
+                    let step = (0..run as usize).map(|d| (at(base + Vec2::X * dir * (d + 1) as f32) - at(base + Vec2::X * dir * d as f32)).abs()).fold(0.0f32, f32::max);
+                    assert!(step >= gc.tank.step_max_m, "seme {seed}: scarpata con gradini di {step:.2} m al più");
+                    assert!(at(base + Vec2::X * dir * run) - at(base - Vec2::X * dir * 4.0) >= v.h - 1.5, "seme {seed}: scarpata bassa a z {z}");
+                }
+            }
+            // the hull to the exit and down onto the bed's floor; the men to the camp and the bed
+            let floor = sd.wadi[k / 2];
+            let goals = [sd.camp.to_array(), floor.to_array()];
+            let cut: [[f32; 5]; 0] = [];
+            let g = super::super::quality::gates(&map, &land, &gc.pathing, &gc.quality, &gate_hull(&gc), &cut, &goals);
+            assert!(g.hull_reach, "seme {seed}: il carro non arriva all'uscita");
+            assert!(g.foot_goals.iter().all(|&r| r), "seme {seed}: a piedi {:?} (campo, letto)", g.foot_goals);
+            let z = n / 2;
+            let tops = [floor.to_array(), [v.left[z] - v.h / dc.mesa_grade - 6.0, z as f32], [v.right[z] + v.h / dc.mesa_grade + 6.0, z as f32]];
+            let up = super::super::quality::tops(&map, &land, &gc.pathing, &gate_hull(&gc), &tops, 2.0);
+            assert!(up[0][1], "seme {seed}: il carro non scende sul fondo dell'uadi");
+            assert!(up[1..].iter().all(|t| !t[0] && !t[1]), "seme {seed}: [a piedi, carro] sulle scarpate {up:?}");
             let fail = gate_failures(&gc, &c, seed, &map, &land);
             assert!(fail.is_empty(), "seme {seed}: {}", fail.join("; "));
         }

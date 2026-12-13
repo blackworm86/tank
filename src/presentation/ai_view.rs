@@ -246,6 +246,7 @@ pub fn draw_ai(
             (NoiseKind::Gun, Color::srgba(1.0, 0.5, 0.1, 0.6)),
             (NoiseKind::Mg, Color::srgba(1.0, 0.7, 0.4, 0.6)),
             (NoiseKind::Engine, Color::srgba(0.7, 0.7, 0.7, 0.6)),
+            (NoiseKind::Dust, Color::srgba(0.85, 0.7, 0.45, 0.6)),
         ] {
             ring(&mut gizmos, lead.pos, y, ai.hearing(kind).0, col);
         }

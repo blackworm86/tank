@@ -112,3 +112,26 @@ campagna. Il deserto ha bisogno di una grammatica sua, come la montagna (design/
   - Una o due file di dune basse (1-2,2 m) di sabbia molle, rotte in mucchi; la pista passa tra le mese.
   - Il campo dei predoni in fondo alla piana, accanto all'ultima mesa.
   - Controlli: su 40 tappe 35 passano al primo colpo, 5 vengono rifatte (tratti scoperti all'inizio della piana).
+- **Passo 3 (2026-12-13): «Uadi», D3 polvere e le tracce dei cingoli.** Il seme sceglie tra i tre impianti, circa
+  uno su tre ciascuno; `--layout uadi` lo impone.
+  - Una tappa allungata (12-13 lotti di 32 m per 7-8 di larghezza), una valle chiusa ai lati da scarpate di roccia
+    alte 10-14 m a gradoni di 6 m: nessuno le sale (con gradoni di 2,7 m i voxel arrotondati diventavano una scala
+    presa di sbieco dalla fanteria).
+  - Sopra, una piana di ghiaia piatta e quasi vuota: un riparo ogni 64 m, una o nessuna fila di dune basse.
+  - Il letto: profondo 3-5 m da un bordo all'altro, il fondo largo 8-12 m e piano (ci sta il carro), sponde al
+    100 % che la fanteria sale e il carro no; tre rampe per il carro (vicino alla partenza, a metà, prima del campo);
+    massi sul fondo. Il fondo degli uadi (anche di quello del «Mare di dune») è ghiaia più scura: dall'alto la via
+    coperta si legge come una striscia bruna.
+  - 2-3 rami che partono dalla piana a 1,2 m di profondità e scendono fino al fondo del letto: le vie coperte della
+    fanteria. La pista passa sulla piana dal lato del campo e scende nei rami che incontra.
+  - Il campo dei predoni sulla sponda in fondo; fino a tre nidi di sacchi sulla sponda sorvegliano gli sbocchi verso
+    il campo (le rampe e i rami oltre la metà).
+  - Controlli: su 40 tappe 40 passano al primo colpo (il cammino a piedi passa dal letto, coperto).
+  - **D3 polvere:** un mezzo (il carro, i mezzi dell'Orda, i trasporti) oltre 4 m/s alza uno sbuffo di polvere ogni
+    0,25 s: nel deserto su ogni terreno asciutto, altrove solo su sabbia e piste sterrate (non dai prati); la polvere
+    del carro è un rumore che l'Orda sente da 90 m.
+    Valori in `[treads]` di `config/game.toml` e `ai_hear_dust` in `data/base/rules/ai.toml`.
+  - **Tracce dei cingoli (il direttore: «sui vari tipi di terreno, non solo sabbia e polvere»):** ogni mezzo lascia
+    due solchi su ogni terreno, con le costole dei cingoli di traverso, che svaniscono in 150 s. La neve fa un'ombra
+    azzurra, l'erba si schiaccia e ingiallisce, sabbia, terra e ghiaia si scuriscono, l'asfalto e la roccia si
+    segnano appena.

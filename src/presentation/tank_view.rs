@@ -201,6 +201,23 @@ pub fn script_controls(
     c.trigger = time.elapsed_secs() > r.script_fire_after_s;
 }
 
+/// The treads' film (`RUSTLINE_TREAD_DEMO=<seconds>`, design/deserto.md D3): the tank drives itself at full speed in
+/// long S-bends, its turn swapping every `<seconds>`, the gun looking ahead, and the camera close over it, so its
+/// tread marks and its dust show behind it.
+pub fn tread_demo(time: Res<Time>, map: Res<VoxelMap>, tanks: Query<&Tank>, mut rigs: Query<&mut super::camera::RtsCamera>, mut c: ResMut<PlayerControls>) {
+    let Some(swap) = std::env::var("RUSTLINE_TREAD_DEMO").ok().and_then(|v| v.parse::<f32>().ok()) else { return };
+    let Ok(tank) = tanks.single() else { return };
+    let t = time.elapsed_secs();
+    let turn = if (t / swap.max(0.5)) as u32 % 2 == 0 { 0.55 } else { -0.55 };
+    c.drive = crate::systems::tank::DriveInput { fwd: 1.0, turn, fast: true };
+    let p = tank.pos + Vec2::new(tank.heading.sin(), tank.heading.cos()) * 30.0;
+    c.mouse = Some(Vec3::new(p.x, map.height_at(p.x, p.y), p.y));
+    c.trigger = false;
+    for mut rig in &mut rigs {
+        rig.dist = 46.0;
+    }
+}
+
 /// The slope's proof (`RUSTLINE_TANK_SLOPE=1` with `--shot`, the evidence of production/qa/evidence): once, the tank set
 /// on the steepest dry ground within 40 m of where it starts, its nose 45 degrees off the fall line so it both pitches
 /// and rolls; then the turret held 90 degrees to the right of the hull and the trigger off.
