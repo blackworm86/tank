@@ -209,6 +209,7 @@ slope_k = 1.2                # ... then loses 1.2 of it a unit of grade (at 40 %
 slope_min_k = 0.35           # ... never under 0.35
 ford_depth_m = 0.12          # js/water.js: a ford from 12 cm ...
 ford_slow = 0.6              # tank.js: ... slows the hull to 0.6
+sand_k = 0.6                 # design/deserto.md D1: on a dune's soft sand the hull keeps this share of its speed
 deep_water_m = 1.3           # config.js water_deep: no way through
 slide_rad = [0.3, -0.3, 0.65, -0.65, 1.0, -1.0, 1.35, -1.35]  # tank.js: the slide's bearings
 glance_deg_s = 70.0          # config.js tank_glance
@@ -348,6 +349,14 @@ color = 0xd8a560
 hp = 6.0
 armor_mm = 6.0
 fuel = 0.12                  # config.js fuel_sand @1f3bb8a: bare sand, a few dry tufts
+
+[[material]]
+id = 40
+name = "DUNE"                # design/deserto.md D1: a dune's soft sand, slow under hulls and feet
+color = 0xe2b36a
+hp = 5.0
+armor_mm = 5.0
+fuel = 0.05
 
 [[material]]
 id = 3
@@ -1159,6 +1168,7 @@ ford_k = 0.55                # unitstep.js:373: x 0.55 in a ford
 slope_free = 0.15            # S1 (design/montagna.md): uphill a man keeps his pace to 15 % ...
 slope_k = 0.9                # ... then loses 0.9 of it a unit of grade (at 60 %: x 0.6) ...
 slope_min_k = 0.4            # ... never under 0.4
+sand_k = 0.75                # design/deserto.md D1: on a dune's soft sand a man keeps this share of his pace
 spawn_behind_m = 6.0         # run.js:34: 6 m behind the tank
 spawn_ring_m = 1.5           # entities.js:123 spotNear: radius 1.5 + i x 0.3 ...
 spawn_ring_step_m = 0.3

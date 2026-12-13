@@ -506,6 +506,7 @@ mod tests {
             canals: Vec::new(),
             quay: Vec::new(),
             road_walls: Vec::new(),
+            soft: Vec::new(),
             spec: MapSpec::test(),
             frame: Frame::new(N, 0.0),
         }

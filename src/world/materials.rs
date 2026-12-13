@@ -202,6 +202,8 @@ pub struct GroundIds {
     pub red: u8,
     /// Water.
     pub water: u8,
+    /// A dune's soft sand (design/deserto.md D1); the sand's id where the table has no DUNE.
+    pub dune: u8,
 }
 
 impl GroundIds {
@@ -218,6 +220,7 @@ impl GroundIds {
             rock: id("ROCK")?,
             red: id("RED")?,
             water: id("WATER")?,
+            dune: t.id_of("DUNE").map_or_else(|| id("SAND"), Ok)?,
         })
     }
 }

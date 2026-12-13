@@ -170,6 +170,8 @@ pub struct Relief {
     /// T4 (road revision): the main roads' retaining walls, each a cell by a carriageway with the foot and the top of
     /// its wall, metres (the last laid of a cell counts); the layout builds them (`kit::road_walls`).
     pub road_walls: Vec<(usize, f32, f32)>,
+    /// design/deserto.md D1: the cells of a dune's soft sand (empty: none); the columns top them with DUNE.
+    pub soft: Vec<bool>,
 }
 
 impl Relief {
@@ -660,7 +662,7 @@ fn build(base: &ReliefCfg, seed: u32, pick: Option<(&MapPick, &MapCfg)>) -> Reli
 
 
     let mesa = if cfg.mesa { mesa } else { Vec::new() };
-    Relief { n, hf, wt, wriv, river, fords, streams, crossings, lakes, mesa, terrace_th, ns, wlake, wall, spec, frame, canals, quay, road_walls: Vec::new() }
+    Relief { n, hf, wt, wriv, river, fords, streams, crossings, lakes, mesa, terrace_th, ns, wlake, wall, spec, frame, canals, quay, road_walls: Vec::new(), soft: Vec::new() }
 }
 
 /// The ruined city's districts (B1, js `cityGrid`): where its street grid is laid, the cells whose slow noise passes

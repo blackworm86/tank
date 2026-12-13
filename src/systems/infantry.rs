@@ -172,6 +172,9 @@ pub struct InfantryCfg {
     /// See `slope_free`.
     #[serde(default = "one_f")]
     pub slope_min_k: f32,
+    /// design/deserto.md D1: on a dune's soft sand a man keeps this share of his pace.
+    #[serde(default = "one_f")]
+    pub sand_k: f32,
     /// Metres a second a climber goes up or down a rock face (js `climb_rate`, unitstep.js climbStep).
     pub climb_rate: f32,
     /// Where the squad starts: metres behind the tank; the spiral's first radius and its growth a soldier; the most
@@ -1127,7 +1130,9 @@ impl Soldier {
         // S1: uphill he slows (the rise to his next point over its distance)
         let grade = nav.cell_at(next).map_or(0.0, |c| (nav.top_at(c) - self.y) / d.max(0.5));
         let up = (1.0 - cfg.slope_k * (grade - cfg.slope_free).max(0.0)).max(cfg.slope_min_k);
-        let v = if ford { speed * cfg.ford_k } else { speed } * up;
+        // D1: a dune's soft sand
+        let sand = nav.cell_at(self.pos).is_some_and(|c| nav.dune.get(c.x as usize + nav.n[0] * c.y as usize).copied().unwrap_or(false));
+        let v = if ford { speed * cfg.ford_k } else { speed } * up * if sand { cfg.sand_k } else { 1.0 };
         let last = self.path.len() == 1;
         if (last && d < cfg.arrive_m) || (!last && d <= v * dt) {
             if !last {
@@ -1361,6 +1366,7 @@ pub(crate) mod tests {
             slope_free: 0.0,
             slope_k: 0.0,
             slope_min_k: 1.0,
+            sand_k: 1.0,
             climb_rate: 1.1,
             spawn_behind_m: 6.0,
             spawn_ring_m: 1.5,

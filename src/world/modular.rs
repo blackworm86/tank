@@ -278,6 +278,9 @@ pub struct ModCfg {
     /// The mountain's grammar's values (design/montagna.md), for the looks whose `grammar` is "montagna".
     #[serde(default)]
     pub mountain: Option<super::mountain::MountCfg>,
+    /// The desert's grammar's values (design/deserto.md), for the looks whose `grammar` is "deserto".
+    #[serde(default)]
+    pub desert: Option<super::desert::DesertCfg>,
 }
 
 /// The look a stage of `seed` takes: the one `force_look` names, or one by weight on a roll of its own (so a stage's
@@ -499,6 +502,8 @@ pub struct Layout {
     pub fuel: Option<usize>,
     /// The mountain's escarpment, spur and gully, on a stage of its grammar.
     pub mount: Option<super::mountain::Mount>,
+    /// The desert's dunes and wadi, on a stage of its grammar.
+    pub sand: Option<super::desert::Sand>,
 }
 
 impl Layout {
@@ -539,6 +544,7 @@ impl Layout {
             borgo: None,
             fuel: None,
             mount: None,
+            sand: None,
         }
     }
     fn tile(&self, col: usize, row: usize) -> usize {
@@ -593,6 +599,10 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
     // the mountain's grammar: its own plan (design/montagna.md)
     if let (Some(mc), Some("montagna")) = (c.mountain.as_ref(), c.looks.get(look).and_then(|l| l.grammar.as_deref())) {
         return super::mountain::plan(c, mc, seed, look);
+    }
+    // the desert's grammar: its own plan (design/deserto.md)
+    if let (Some(dc), Some("deserto")) = (c.desert.as_ref(), c.looks.get(look).and_then(|l| l.grammar.as_deref())) {
+        return super::desert::plan(c, dc, seed, look);
     }
     // the stage's shape (its own roll, so a square stage's plan is the same as before): square, or elongated as a
     // valley down the middle of a square of its length
@@ -1216,7 +1226,7 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
     }
     let start = Vec2::new(xc(start_col) + 12.0, 16.0);
     let exit = Vec2::new(xc(exit_col) + 12.0, side as f32 - 16.0);
-    Layout { g, t, side, look, c0, c1, level, lot, road_tile, river, half, bend, ways, start, exit, camp, ford_at, depot, wreck, checkpoint, stone, fallen_at, foot_at, branch, branch_half, branch_deep, stones_at, canal, pond, rises, borgo, fuel, mount: None }
+    Layout { g, t, side, look, c0, c1, level, lot, road_tile, river, half, bend, ways, start, exit, camp, ford_at, depot, wreck, checkpoint, stone, fallen_at, foot_at, branch, branch_half, branch_deep, stones_at, canal, pond, rises, borgo, fuel, mount: None, sand: None }
 }
 
 /// How high the ground of rise `rz` stands over its tiles' terraces at `p` (a quarry: negative, its depth), metres,
@@ -1458,6 +1468,9 @@ pub fn ground(c: &ModCfg, lay: &Layout, b: &super::plot::BuildCfg, base_m: f32, 
     let c = &looked;
     if let Some(m) = &lay.mount {
         return super::mountain::ground(c, lay, m, b, base_m, seed);
+    }
+    if let Some(sd) = &lay.sand {
+        return super::desert::ground(c, lay, sd, b, base_m, seed);
     }
     let n = lay.side;
     let (g0, wl) = heights(c, base_m);
@@ -2644,6 +2657,10 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
     let (hf, wt, profiles) = ground(c, &lay, &cfg.build, base, u64::from(seed));
     land.hf = hf;
     land.wt = wt;
+    // D1: the dunes' soft sand
+    if let Some(sd) = &lay.sand {
+        land.soft = super::desert::soft_mask(c, &lay, sd, &land.hf, &cfg.build, base);
+    }
     land.wriv = land.wt.iter().map(|&w| u8::from(w >= 0.0)).collect();
     land.wlake = vec![0; n * n];
     land.lakes.clear();
@@ -2723,6 +2740,9 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
         fill_lots(&mut p, &lay, c, u64::from(seed), &mut wood, &mut made);
         if let Some(m) = &lay.mount {
             super::mountain::dress(&mut p, &lay, m, c, u64::from(seed));
+        }
+        if let Some(sd) = &lay.sand {
+            super::desert::dress(&mut p, &lay, sd, c, u64::from(seed), &mut wood);
         }
         // a sandbag nest at each head of every bridge, beside its road: the deck is the way's longest bare stretch
         // (seed 3: 45 m from the ramp over the deck)
@@ -3056,7 +3076,7 @@ mod tests {
         let (c, gc) = (cfg(), game());
         for seed in 1..=12u32 {
             // (the mountain's grammar has its own test and the gates' report: its stages are retried like any)
-            if plan(&c, u64::from(seed)).mount.is_some() {
+            if { let l = plan(&c, u64::from(seed)); l.mount.is_some() || l.sand.is_some() } {
                 continue;
             }
             // Act
@@ -3402,6 +3422,71 @@ mod tests {
         }
     }
 
+    /// design/deserto.md, «Mare di dune» (D1): 4-5 ridges of dunes 2-4.5 m tall, three crests or more between the
+    /// start and the camp; soft sand (DUNE) on the dunes, firm ground on the track; a wadi 2.4 m or more under the
+    /// corridors whose banks stop a hull; the hull reaches the exit, the men the camp; the stage passes the gates.
+    #[test]
+    fn the_dune_sea_lays_ridges_of_soft_sand_and_a_wadi_whose_banks_stop_a_hull() {
+        use crate::systems::tank::Ground as _;
+        // Arrange
+        let (mut c, gc) = (cfg(), game());
+        c.force_look = Some("deserto".into());
+        let d = c.looks.iter().position(|l| l.id == "deserto").expect("a desert look");
+        assert_eq!(c.looks[d].grammar.as_deref(), Some("deserto"));
+        let looked = with_look(&c, d);
+        let dc = looked.desert.clone().expect("the desert's values");
+        for seed in [2u32, 4, 5] {
+            // Act
+            let lay = plan(&c, u64::from(seed));
+            let sd = lay.sand.clone().expect("a desert's plan");
+            let (map, land) = build(&gc, &c, seed, &mut |_| {}).expect("the desert builds");
+            let n = land.land.n;
+            let hf = &land.land.hf;
+            let at = |p: Vec2| hf[(p.x.max(0.0) as usize).min(n - 1) + n * (p.y.max(0.0) as usize).min(n - 1)];
+            // Assert: the ridges
+            assert!((4..=5).contains(&sd.crest.len()), "seme {seed}: {} cordoni", sd.crest.len());
+            let before = sd.crest.iter().filter(|l| l[n / 2] < sd.camp.y - 20.0).count();
+            assert!(before >= 3, "seme {seed}: {before} creste prima del campo");
+            let tallest = sd.height.iter().flatten().fold(0.0f32, |a, &b| a.max(b));
+            assert!((2.0..=4.51).contains(&tallest), "seme {seed}: duna alta {tallest:.1} m");
+            // soft sand on a dune's top, firm on the track
+            assert_ne!(map.ids.dune, map.ids.sand, "nessun materiale DUNE");
+            // (a crest's rock stands on some of them)
+            let soft: Vec<usize> = (0..n * n).step_by(3).filter(|&i| land.land.soft.get(i).copied().unwrap_or(false)).collect();
+            let sandy = soft.iter().filter(|&&i| map.soft((i % n) as f32 + 0.5, (i / n) as f32 + 0.5)).count();
+            assert!(soft.len() > n * n / 60, "seme {seed}: {} celle di sabbia molle", soft.len());
+            assert!(sandy * 10 >= soft.len() * 9, "seme {seed}: {sandy} di {} celle molli in cima di DUNE", soft.len());
+            let road = &lay.ways[0].pts;
+            let mid = road[road.len() / 2];
+            assert!(!map.soft(mid.x, mid.y), "seme {seed}: la pista è sabbia molle");
+            // the wadi: deep, its banks over a hull's step (away from the ramps)
+            let (g0, _) = heights(&looked, gc.gis.base_m as f32);
+            let level = g0 + sd.wadi_depth + 1.0;
+            let k = sd.wadi.len();
+            let mut banks = 0;
+            for j in (k / 5..4 * k / 5).step_by(9) {
+                let p = sd.wadi[j];
+                if sd.ramps.iter().any(|r| r.distance(p) < 14.0) || road.iter().any(|r| r.distance(p) < 14.0) {
+                    continue;
+                }
+                assert!(at(p) <= level - 2.4, "seme {seed}: l'uadi profondo {:.1} m", level - at(p));
+                let side = (sd.wadi[j + 1] - sd.wadi[j - 1]).normalize_or_zero().perp() * (sd.wadi_half + 2.5);
+                for w in [p + side, p - side] {
+                    assert!(at(w) >= at(p) + gc.tank.step_max_m, "seme {seed}: sponda dell'uadi di {:.1} m", at(w) - at(p));
+                }
+                banks += 1;
+            }
+            assert!(banks >= 5, "seme {seed}: solo {banks} sponde misurate");
+            // the hull to the exit, the men to the camp, the gates
+            let cut: [[f32; 5]; 0] = [];
+            let g = super::super::quality::gates(&map, &land, &gc.pathing, &gc.quality, &gate_hull(&gc), &cut, &[sd.camp.to_array()]);
+            assert!(g.hull_reach, "seme {seed}: il carro non arriva all'uscita");
+            assert!(g.foot_goals[0], "seme {seed}: a piedi non si arriva al campo");
+            let fail = gate_failures(&gc, &c, seed, &map, &land);
+            assert!(fail.is_empty(), "seme {seed}: {}", fail.join("; "));
+        }
+    }
+
     /// design/montagna.md, «Altura fortificata» and «Salita al passo»: the mountain is its own grammar, not the
     /// plain's terraces. The fort stands 18 m or more over the start; the gullies climb in steps a man takes, between
     /// walls a hull does not get over; the hull goes up only by the switchbacks (with a leg of them closed it does not
@@ -3539,7 +3624,7 @@ mod tests {
         for seed in 1..=12u32 {
             // Act (the mountain's grammar lays none of the three: its fort is its point of interest)
             let lay = plan(&c, u64::from(seed));
-            if lay.mount.is_some() {
+            if lay.mount.is_some() || lay.sand.is_some() {
                 continue;
             }
             let (map_, land) = build(&gc, &c, seed, &mut |_| {}).expect("the stage builds");
