@@ -267,6 +267,7 @@ fn mission_places(cfg: &GameConfig, land: Option<&MapLand>, choice: Option<&MapC
         exit: land.sites.iter().find(|s| matches!(s.kind, SiteKind::Exit | SiteKind::Fortress)).map(centre),
         first: land.first_wall.map(|w| Vec2::from(w.patrol)),
         roam: start.map(|a| (a, (cfg.build.patrol_count * k).round().max(0.0) as u32)),
+        ambush: land.ambushes.clone(),
     }
 }
 

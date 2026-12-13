@@ -1,6 +1,6 @@
 # Campagna: la mappa e i sistemi che la rendono giocabile
 
-**Stato:** bozza del 2026-12-13, da approvare. Il passo 1 è costruito come prototipo, come per montagna e deserto
+**Stato:** approvato dal direttore il 2026-12-13. Il passo 1 è costruito come prototipo, come per montagna e deserto
 (vedi «Stato del prototipo» in fondo).
 
 Il direttore, 2026-12-12: *«la campagna piena di muretti e siepi dietro cui la fanteria avanza coprendo i carri e
@@ -97,3 +97,13 @@ sua, come montagna e deserto.
   - Controlli: su 40 tappe 39 passano al primo colpo, una viene rifatta (41 m allo scoperto).
   - Non ancora: le imboscate dell'Orda nelle siepi (C-S4) e la verifica delle brecce (C-S3); gli impianti «Cascina a
     corte» e «Colline a terrazze».
+- **Passo 2 (2026-12-13): imboscate nelle siepi (C-S4) e brecce (C-S3).**
+  - Il piano segna fino a 3 posti d'imboscata (`ambushes` in `[campagna]`): dietro un argine, 2,5 m oltre il ciglio e
+    7 m di lato da un cancello o da un cancello della carrareccia, sul lato lontano dalla partenza, i più lontani prima,
+    almeno 40 m dalla partenza e fra loro.
+  - La missione vi mette una squadra di predoni ferma (fucili e lanciarazzi, `ambush_*` in `[mission]` di
+    `config/game.toml`) con l'ordine d'imboscata: aspetta nascosta e apre il fuoco quando il carro passa il cancello.
+  - Brecce: una carica del genio sul ciglio di un argine da 1,75 m lo scava fino a 1,25 m sotto il campo (seme 4): il
+    carro passa. Lo prova il test della tappa.
+  - Non ancora: le imboscate delle campagne a settori usano ancora i passaggi stretti della mappa tattica, non questi
+    posti; non provato giocando.

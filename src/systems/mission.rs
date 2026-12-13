@@ -35,6 +35,12 @@ pub struct MissionCfg {
     pub search_cells: i32,
     /// The patrol's middle: this share of the way from the tank to the exit.
     pub patrol_along: f32,
+    /// C-S4: at most this many bands lie in wait on the stage's ambush posts, each of these trades, of this quality.
+    pub ambush_max: usize,
+    /// See `ambush_max`.
+    pub ambush_kinds: Vec<String>,
+    /// See `ambush_max`.
+    pub ambush_quality: u8,
     /// How many raiders it has, and its waypoints: `patrol_wps` of them on a circle of `patrol_r_m` round the middle.
     pub patrol_n: usize,
     /// See `patrol_n`.
@@ -157,7 +163,7 @@ fn standable_near(nav: &NavGrid, pc: &PathCfg, p: Vec2, r: i32) -> Option<Vec2> 
 
 /// Where a big map puts the mission (its sites, js world.js `sites`); all `None` on the test map, which takes
 /// `[mission]`'s shares of its side.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Places {
     /// The exit site's centre, metres.
     pub exit: Option<Vec2>,
@@ -166,6 +172,8 @@ pub struct Places {
     /// The start site's centre and how many patrols roam the map (js `wgPatrols`: `patrol_count` times the sector's
     /// `patrolK`).
     pub roam: Option<(Vec2, u32)>,
+    /// The stage's ambush posts (C-S4, [`crate::world::MapLand::ambushes`]): where (x, z) and the bearing to watch.
+    pub ambush: Vec<[f32; 3]>,
 }
 
 /// Starts the mission on `map` with the tank at `tank_pos`: the exit, the raider patrols added to `inf`, the fight with
@@ -208,6 +216,21 @@ pub fn start(map: &VoxelMap, inf: &mut Infantry, tank_pos: Vec2, s: &Setup, seed
         let kinds = squad_kinds(bc.quality, "orda", bc.men, &mut roll);
         assign(s.roles, inf, squad, &kinds);
         battle.add_band(s.ai, squad, bc.men, bc.quality, wps);
+    }
+    // C-S4: a band lying in wait on each of the stage's ambush posts (an anti-tank team behind a hedgerow's bank by
+    // its gate), facing what it watches
+    let ambush_kinds: Vec<&str> = m.ambush_kinds.iter().map(String::as_str).collect();
+    for a in at.ambush.iter().take(m.ambush_max) {
+        let Some(p) = standable_near(&inf.nav, s.pc, Vec2::new(a[0], a[1]), m.search_cells) else { continue };
+        let squad = inf.spawn_band(map, s.inf, s.roles, s.pc, p, &s.enemy.role, ambush_kinds.len(), s.enemy.hp, Side::Raider)?;
+        assign(s.roles, inf, squad, &ambush_kinds);
+        battle.add_band(s.ai, squad, ambush_kinds.len(), m.ambush_quality, vec![p]);
+        if let Some(b) = battle.bands.last_mut() {
+            b.post = super::ai::Post::Ambush;
+        }
+        for man in &mut inf.squads[squad].soldiers {
+            man.heading = a[2];
+        }
     }
     let mut vehicles = Vec::new();
     // The roaming patrols, away from the start (js world.js `wgPatrols`): 40 tries each for dry ground a man stands

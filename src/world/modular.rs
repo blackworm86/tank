@@ -3149,6 +3149,7 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
         slides,
         palms,
         minefields: lay.sand.as_ref().and_then(|sd| sd.oasis.as_ref()).map(|o| vec![o.field.clone()]).unwrap_or_default(),
+        ambushes: lay.farm.as_ref().map(|fl| fl.ambushes.clone()).unwrap_or_default(),
         bridges: plan.bridges,
         lots: None,
         founds: plan.founds,
@@ -3886,6 +3887,48 @@ mod tests {
             assert!(g.foot_goals.iter().all(|&r| r), "seme {seed}: a piedi {:?} (campo, fattorie)", g.foot_goals);
             let fail = gate_failures(&gc, &c, seed, &map, &land);
             assert!(fail.is_empty(), "seme {seed}: {}", fail.join("; "));
+            // C-S4: ambush posts at a bank's foot beside a gate, away from the start, facing the gate; the mission
+            // lays a band in wait on each
+            assert!(land.ambushes.len() >= 2, "seme {seed}: {} posti d'imboscata", land.ambushes.len());
+            for a in &land.ambushes {
+                let at_p = Vec2::new(a[0], a[1]);
+                let by_bank = (-3..=3).flat_map(|dz| (-3..=3).map(move |dx| (dx, dz))).any(|(dx, dz)| {
+                    let q = (at_p + Vec2::new(dx as f32, dz as f32)).floor() + Vec2::splat(0.5);
+                    matches!(fl.border_cell(&bc, q), Some((_, BorderKind::Bank, true))) || fl.lane_cell(&bc, q).is_some_and(|(_, crown)| crown)
+                });
+                assert!(by_bank, "seme {seed}: un'imboscata a {at_p:?} lontana da un argine");
+                assert!(at_p.distance(lay.start) >= bc.ambush_gap_m, "seme {seed}: un'imboscata vicina alla partenza");
+            }
+            let mut inf = crate::systems::infantry::Infantry::spawn(&map, &gc.infantry, &gc.role, &gc.pathing, lay.start, 0.0).expect("the squad");
+            let setup = crate::systems::mission::Setup { mission: &gc.mission, enemy: &gc.enemy, combat: &gc.combat, inf: &gc.infantry, roles: &gc.role, pc: &gc.pathing, ai: &gc.ai };
+            let places = crate::systems::mission::Places { exit: Some(lay.exit), first: None, roam: None, ambush: land.ambushes.clone() };
+            let (_, battle) = crate::systems::mission::start(&map, &mut inf, lay.start, &setup, 7, &places).expect("the mission");
+            let lying = battle.bands.iter().filter(|b| b.post == crate::systems::ai::Post::Ambush).count();
+            assert_eq!(lying, land.ambushes.len().min(gc.mission.ambush_max), "seme {seed}: bande in agguato");
+            // C-S3: an engineer's charge on a bank's crown opens a breach a hull drives through
+            if seed == 4 {
+                let br = fl.borders.iter().find(|b| b.kind == BorderKind::Bank && b.a.distance(b.b) > 30.0).expect("a long bank");
+                let u = (br.b - br.a).normalize();
+                let side = Vec2::new(-u.y, u.x);
+                let q = (1..20)
+                    .map(|k| (br.a + u * (k as f32 * 2.0)).floor() + Vec2::splat(0.5))
+                    .find(|&q| matches!(fl.border_cell(&bc, q), Some((_, BorderKind::Bank, true))) && fl.border_cell(&bc, (q + side * 3.0).floor() + Vec2::splat(0.5)).is_none() && fl.border_cell(&bc, (q - side * 3.0).floor() + Vec2::splat(0.5)).is_none())
+                    .expect("a bank's crown with fields beside it");
+                // (the column scanned: the heights' cache follows the edits only once they are committed in play)
+                let top = |m: &VoxelMap, p: Vec2| {
+                    let (ix, iz) = ((p.x / m.voxel_m) as i32, (p.y / m.voxel_m) as i32);
+                    let [_, ny, _] = m.world.dims();
+                    (0..ny as i32).rev().find(|&y| m.world.get(ix, y, iz).0 != 0).map_or(0.0, |y| (y + 1) as f32 * m.voxel_m)
+                };
+                let foot = top(&map, q + side * 3.0).max(top(&map, q - side * 3.0));
+                let mut m2 = map.clone();
+                let mut gone = Vec::new();
+                crate::systems::gunnery::blast_crater(&mut m2, &gc.damage, bevy::math::Vec3::new(q.x, top(&map, q), q.y), gc.charge.kg, &mut gone);
+                let before = top(&map, q) - foot;
+                let after = (-1..=1).map(|k| top(&m2, q + u * k as f32) - foot).fold(f32::MIN, f32::max);
+                println!("seme {seed}: argine {before:.2} m sopra il campo, dopo la carica {after:.2} m ({} voxel tolti)", gone.len());
+                assert!(after < gc.tank.step_max_m, "seme {seed}: dopo la carica l'argine è ancora {after:.2} m sopra il campo");
+            }
         }
     }
 
