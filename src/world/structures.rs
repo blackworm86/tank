@@ -526,7 +526,7 @@ mod tests {
     }
 
     fn ground_ids() -> GroundIds {
-        GroundIds { bed: 1, sand: 2, dirt: DIRT, rock: 4, red: 5, water: WATER }
+        GroundIds { bed: 1, sand: 2, dirt: DIRT, rock: 4, red: 5, water: WATER, dune: 2 }
     }
 
     /// The shipped `[structures]` values (config/game.toml), with fewer and smaller box buildings.

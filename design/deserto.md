@@ -1,0 +1,102 @@
+# Deserto: la mappa e i sistemi che la rendono giocabile
+
+**Stato:** bozza del 2026-12-13, da approvare. Il passo 1 è costruito come prototipo (vedi «Stato del prototipo» in
+fondo), come per la montagna.
+
+Il direttore, 2026-12-12: *«il deserto: spazi ampi e poche coperture, in cui manovrare coi carri»*. L'aspetto
+«deserto» di oggi è la campagna ricolorata (campi irrigati, fattorie, prati di sterpaglia): si gioca come la
+campagna. Il deserto ha bisogno di una grammatica sua, come la montagna (design/montagna.md M0).
+
+## D0. Principi
+
+1. **Il carro è il re, ma è nudo.** Si vede lontano e si spara lontano: le distanze di tiro sono le più lunghe del
+   gioco. Il carro vive di manovra e di posizioni a scafo coperto; la fanteria vive di pieghe del terreno.
+2. **Il riparo è il terreno, non gli oggetti.** Creste di duna, uadi, rocce, relitti. Pochi, grandi, leggibili
+   dall'alto. Tra un riparo e l'altro c'è campo aperto vero (fino a 80 m), non 40 m come in campagna.
+3. **Il fondo conta.** Sabbia molle sulle dune (lenta), ghiaia dura tra le dune (veloce): la strada più breve non è
+   la più rapida. Il carro sceglie il percorso, non solo la direzione.
+4. **Ogni cresta è una linea.** Chi sta sulla cresta vede e spara; chi ci passa sopra si staglia contro il cielo.
+5. **Mappa e sistemi insieme**, come in montagna: una regola di mappa che chiede un sistema nuovo lo nomina (D1-D5).
+
+## D1. Impianti
+
+| Impianto | Forma | La sfida |
+|---|---|---|
+| **Mare di dune** | quadrata; 4-6 cordoni di dune di traverso alla marcia, alti 2-5 m, tra loro corridoi di ghiaia; un uadi asciutto che li taglia | avanzare di cresta in cresta: ogni cresta è una posizione a scafo coperto, ogni corridoio un campo di tiro; l'uadi è la via coperta |
+| **Piana e mese** | quadrata; una piana di ghiaia aperta con 3-5 mese (isole di roccia di 6-15 m a pareti ripide) | manovrare tra le isole di riparo; le mese sono i posti dei cecchini e dei cannoni anticarro |
+| **Uadi** | allungata; un letto asciutto profondo 3-5 m attraversa la tappa con i suoi rami, sopra la piana piatta | sopra si è esposti a tutto, dentro si è coperti ma ciechi e gli sbocchi sono sorvegliati |
+| **Oasi** | quadrata; un villaggio di mattoni crudi con palmeto e pozzi in mezzo al vuoto | un nodo di combattimento ravvicinato in mezzo al campo aperto: prenderlo, o passarci intorno sotto il suo tiro |
+
+## D2. Il vocabolario dei lotti
+
+| Lotto | Ripari | Pericoli | Chi passa |
+|---|---|---|---|
+| **Cordone di dune** | la cresta (scafo coperto), il versante sottovento | sabbia molle (D1), chi sta in cresta si vede da lontano | tutti, lenti |
+| **Corridoio di ghiaia** | quasi nessuno: un relitto, un masso | campo di tiro aperto | tutti, veloci |
+| **Uadi** | le sponde (2-5 m), massi sul fondo | sbocchi sorvegliati | tutti sul fondo; il carro entra ed esce dalle rampe |
+| **Roccia o mesa** | pareti, massi ai piedi | — | la fanteria sale dove c'è un canalone; il carro no |
+| **Relitti di una battaglia** | carcasse di carri e camion bruciati | — | tutti |
+| **Accampamento predone** | sacchi, container, tende, un pozzo | — | tutti |
+| **Villaggio di mattoni crudi** | muri spessi, tetti piani, cortili | vicoli stretti | la fanteria ovunque, il carro sulle vie |
+| **Palmeto** | tronchi, canali d'irrigazione | vista corta | tutti |
+
+## D3. I modi di attraversare la mappa
+
+- **Il corridoio di ghiaia**: veloce, aperto, sotto il tiro delle creste.
+- **La cresta**: lenta (sabbia), alta, vede lontano ma si fa vedere.
+- **L'uadi**: coperto per la fanteria e, dove è largo, anche per il carro; sbocca vicino all'obiettivo.
+- Dall'ingresso all'obiettivo ci sono sempre almeno queste tre vie.
+
+## D4. Ripari chiari e pericoli evidenti
+
+- **Pesanti:** la cresta di una duna per chi sta dietro (oltre 1 m), le sponde dell'uadi, le rocce, i relitti, i muri
+  di mattoni crudi.
+- **Leggeri:** cespugli secchi, tende, la sterpaglia.
+- **Pericoli:** il campo aperto (si legge dall'alto: ghiaia chiara e liscia), la sabbia molle (dorata), i pozzi e il
+  carburante dell'accampamento, i campi minati segnati (D5, dopo).
+
+## D5. Misure (la tappa viene rifatta se non le passa)
+
+| Misura | Soglia |
+|---|---|
+| Il carro arriva all'uscita | sì |
+| Gli obiettivi a piedi | tutti |
+| Tratto allo scoperto sul cammino a piedi | 80 m al massimo (40 m in campagna) |
+| Creste tra ingresso e obiettivo | almeno 3 |
+
+## S. I sistemi da adeguare insieme alla mappa
+
+| | Oggi | Proposta |
+|---|---|---|
+| **D1. Sabbia molle** | il fondo non conta: sabbia, terra e ghiaia sono uguali | un materiale «DUNE» sulle dune: il carro va al 60 % della velocità, la fanteria al 75 %. Valori in `config/`. |
+| **D2. Il profilo sul cielo** | stare in alto aiuta a vedere (S2 della montagna) | chi è fermo su una cresta vede di più (S2 vale già); chi la passa si vede da più lontano. |
+| **D3. Polvere** | nessuna | un mezzo veloce sulla sabbia alza una scia di polvere che lo tradisce nella nebbia di guerra. |
+| **D4. Tempesta di sabbia** | nessuna | un evento che accorcia la vista di tutti per un minuto: il momento di attraversare il campo aperto. |
+| **D5. Campi minati segnati** | nessuno | un campo minato con i suoi cartelli davanti all'accampamento; il genio lo sgombra. |
+
+## Ordine di costruzione proposto
+
+1. **D1** e l'impianto «Mare di dune», con l'uadi: il fondo che conta e le creste che coprono, provati sulla stessa
+   tappa.
+2. L'impianto «Piana e mese».
+3. L'impianto «Uadi» e **D3** polvere.
+4. L'impianto «Oasi» (il villaggio di mattoni crudi) e **D5**.
+5. **D4**, se le prime quattro reggono.
+
+## Stato del prototipo
+
+- **Passo 1 (2026-12-13): D1 e «Mare di dune».** `src/world/desert.rs`, valori in `[desert]` di
+  `config/modules.toml`; l'aspetto «deserto» ha ora `grammar = "deserto"` e tratti scoperti fino a 80 m.
+  - 4-5 cordoni di dune alti 2-4,5 m di traverso alla marcia, il lato al vento dolce verso la partenza e quello
+    sottovento più ripido (al massimo 38 %, circa 51 % dove la cresta curva: sotto il 60 % del carro), creste che
+    serpeggiano, cordoni che si gonfiano, si assottigliano e a tratti si interrompono, una sella per cordone (a volte
+    due), corridoi di ghiaia tra un cordone e l'altro.
+  - Un uadi asciutto da un bordo all'altro, profondo 2,5-4 m, sponde al 100 % che la fanteria sale e il carro no,
+    due rampe per il carro: vicino alla partenza e prima del campo.
+  - Una pista di terra dalla partenza alle selle fino all'uscita: fondo duro, la via veloce del carro.
+  - Il campo dei predoni sulla sponda dell'uadi in fondo alla tappa; un lotto di relitti a metà.
+  - Ripari: una roccia sulle creste ogni 20-36 m, un relitto o una roccia ai lati della pista ogni 30-45 m, pochi
+    altri sparsi (uno ogni 52 m), 10 massi sul fondo dell'uadi, poca sterpaglia a chiazze sulle dune.
+  - D1 sabbia molle: le dune sono di materiale DUNE; il carro ci va al 60 % della velocità, la fanteria al 75 %;
+    pista, corridoi e uadi sono duri.
+  - Controlli: su 40 tappe 37 passano al primo colpo, 3 vengono rifatte (tratti scoperti sopra 80 m).

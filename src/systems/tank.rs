@@ -64,6 +64,9 @@ pub struct TankCfg {
     /// Water from this depth slows the hull by `ford_slow`; from `deep_water_m` it stops it.
     pub ford_depth_m: f32,
     pub ford_slow: f32,
+    /// design/deserto.md D1: on a dune's soft sand ([`Ground::soft`]) the hull keeps this share of its speed.
+    #[serde(default = "one")]
+    pub sand_k: f32,
     pub deep_water_m: f32,
     /// An amphibious hull (the APC, `hull.<id>.swims`) swims in deep water instead of stopping: at `swim_slow` of its
     /// speed, floating `swim_draft_m` under the water's surface. Set from the hull picked ([`crate::systems::hull`]).
@@ -146,6 +149,11 @@ pub trait Ground {
     fn built_top(&self, _x: f32, _z: f32) -> bool {
         false
     }
+
+    /// Whether the ground at (x, z) is a dune's soft sand (design/deserto.md D1). By default not.
+    fn soft(&self, _x: f32, _z: f32) -> bool {
+        false
+    }
 }
 
 impl Ground for VoxelMap {
@@ -177,6 +185,17 @@ impl Ground for VoxelMap {
         let (x1, z1) = ((x0 + 1).min(nx - 1), (z0 + 1).min(nz - 1));
         let g = [(x0, z0), (x1, z0), (x0, z1), (x1, z1)].iter().map(|&(ix, iz)| self.column(ix, iz).0).max().unwrap_or(0);
         Some(f32::from(g) * self.voxel_m)
+    }
+
+    fn soft(&self, x: f32, z: f32) -> bool {
+        let side = self.side_m();
+        if self.ids.dune == self.ids.sand || !(0.0..side).contains(&x) || !(0.0..side).contains(&z) {
+            return false;
+        }
+        let [nx, _, _] = self.world.dims();
+        let (ix, iz) = ((x / self.voxel_m) as usize, (z / self.voxel_m) as usize);
+        let h = i32::from(self.world.heights()[ix + nx * iz]);
+        h > 0 && self.world.get(ix as i32, h - 1, iz as i32).0 == self.ids.dune
     }
 }
 
@@ -451,6 +470,8 @@ impl Tank {
     /// settles on the ground.
     pub fn drive(&mut self, cfg: &TankCfg, ground: &impl Ground, input: DriveInput, dt: f32) {
         let wet = ground.sample(self.pos.x, self.pos.y).map_or(1.0, |(_, w)| water_k(cfg, w));
+        // D1: a dune's soft sand
+        let wet = if ground.soft(self.pos.x, self.pos.y) { wet * cfg.sand_k } else { wet };
         // S1: uphill the hull slows (the grade along its length, the way it drives)
         let dir = Vec2::new(self.heading.sin(), self.heading.cos()) * cfg.half_length_m;
         let grade = match (ground.sample(self.pos.x + dir.x, self.pos.y + dir.y), ground.sample(self.pos.x - dir.x, self.pos.y - dir.y)) {
@@ -620,6 +641,18 @@ mod tests {
         }
     }
 
+    /// A flat ground whose sand is soft past z 60 (design/deserto.md D1).
+    struct Sandy;
+
+    impl Ground for Sandy {
+        fn sample(&self, x: f32, z: f32) -> Option<(f32, f32)> {
+            ((0.0..=200.0).contains(&x) && (0.0..=200.0).contains(&z)).then_some((0.0, 0.0))
+        }
+        fn soft(&self, _x: f32, z: f32) -> bool {
+            z > 60.0
+        }
+    }
+
     const DT: f32 = 1.0 / 60.0;
 
     fn run(t: &mut Tank, c: &TankCfg, g: &impl Ground, input: DriveInput, secs: f32) {
@@ -661,6 +694,24 @@ mod tests {
         assert!(t.pos.y > 60.0, "it kept going: z {}", t.pos.y);
         assert!(t.pitch < -0.2, "nose up: pitch {}", t.pitch);
         assert_eq!(t.unsticks, 0);
+    }
+
+    /// design/deserto.md D1: on a dune's soft sand it goes at its `sand_k` share of its firm ground's speed.
+    #[test]
+    fn on_soft_sand_it_slows_to_its_share_of_the_firm_speed() {
+        // Arrange
+        let c = cfg();
+        assert!(c.sand_k < 1.0, "sand_k {}", c.sand_k);
+        let g = Sandy;
+        let mut firm = Tank::new(&c, &g, Vec2::new(100.0, 4.0), 0.0);
+        let mut soft = Tank::new(&c, &g, Vec2::new(100.0, 70.0), 0.0);
+        // Act
+        run(&mut firm, &c, &g, FWD, 4.0);
+        run(&mut soft, &c, &g, FWD, 4.0);
+        // Assert
+        assert!(firm.pos.y < 60.0, "still on firm ground: z {}", firm.pos.y);
+        assert!((firm.speed - c.speed_m_s).abs() < 1e-3, "firm speed {}", firm.speed);
+        assert!((soft.speed - c.speed_m_s * c.sand_k).abs() < 1e-3, "soft speed {} (firm {})", soft.speed, c.speed_m_s);
     }
 
     /// S1 (design/montagna.md): a slope past its pitch stops it at the foot, though it has no step it could not climb

@@ -134,6 +134,9 @@ pond_p = 0.1
 canal_p = 0.8                 # ... but the fields are irrigated
 bluff_wood = false            # bare bluffs
 lots = { ruins = 0.16, farm = 0.1, wood = 0.04, field = 0.2, meadow = 0.5 }
+# the director (2026-12-12): "il deserto spazi ampi e poche coperture, in cui manovrare coi carri" (design/deserto.md)
+grammar = "deserto"
+set = { open_max_m = 80.0 }   # D5: open ground between covers, up to 80 m on the way on foot
 
 [[looks]]
 id = "allagato"
@@ -225,3 +228,29 @@ slide_drop_m = 4.0            # ... the road's one where the slope stands this m
 slide_w_m = 9.0               # ... this wide
 malghe = 2                    # stone herders' houses on the middle terraces (M8)
 gate_breach = 0.08            # the gate gives way when this share of its steel is gone (an 8 kg charge in its niche takes 11 %)
+
+# design/deserto.md, «Mare di dune» (D1): the desert's grammar, for the looks whose grammar is "deserto"
+[desert]
+ridges = [4, 5]               # ridges of dunes across the way
+ridges_at = [0.16, 0.72]      # the first and the last ridge, shares of the depth from the start
+ridge_h_m = [2.0, 4.5]        # a ridge's height
+windward_k = [3.2, 5.0]       # the windward side's run, k0 * h + k1 metres (gentle, toward the start)
+lee_k = [3.4, 2.5]            # the lee side's run: its steepest grade 1.5 h / run, 0.38 at 4.5 m (0.51 across a winding crest: hull 60 %)
+crest_wander_m = 24.0         # crests wander off their line (nature curved)
+ridge_roll = 3.2              # ridges swell, thin and now and then break along their length
+saddle_h = 0.2                # a saddle keeps a fifth of its ridge's height ...
+saddle_w_m = 12.0             # ... over this half width
+corridor_roll_m = 0.4         # the gravel corridors' roll
+wadi_depth_m = [2.5, 4.0]     # the dry wadi's depth under the corridors
+wadi_half_m = [3.0, 4.5]      # half its floor's width
+wadi_bank_grade = 1.0         # its banks: past a hull's 60 %, a man's steps
+wadi_wander_m = 24.0          # it wanders off its line
+ramp_grade = 0.2              # the hulls' ramps out of it ...
+ramp_half_m = 3.5             # ... half their width
+soft_above_m = 0.4            # soft sand where a dune stands this much over the corridors
+cover_grid_m = 52.0           # few covers off the crests: one rock or burnt wreck in each 52 m cell
+crest_cover_m = [20.0, 36.0]  # a rock on each crest every 20-36 m: advance from crest to crest
+track_cover_m = [30.0, 45.0]  # a burnt wreck or a rock beside the track every 30-45 m, the sides in turn
+track_cover_off_m = 6.0       # this far off the track's middle
+wadi_rocks = 10               # boulders on the wadi's floor
+scrub_above = 0.74            # dry scrub in patches on the dunes (higher: fewer)

@@ -95,6 +95,8 @@ pub struct NavGrid {
     pub water: Vec<f32>,
     /// What each cell's top is made of: [`TOP_GROUND`], [`TOP_SOFT`] or [`TOP_HARD`].
     pub made: Vec<u8>,
+    /// design/deserto.md D1: the cells whose top is a dune's soft sand (empty: none read yet).
+    pub dune: Vec<bool>,
     /// Voxels a cell, and the world's column counts the grid was read at (see [`crate::world::brickmap::VoxelWorld::col_gen`]).
     k: usize,
     gens: Vec<u32>,
@@ -145,6 +147,7 @@ impl NavGrid {
             top: vec![0.0; len],
             water: vec![0.0; len],
             made: vec![TOP_GROUND; len],
+            dune: vec![false; len],
             k,
             gens: map.world.col_gen().to_vec(),
             smokes: Vec::new(),
@@ -162,7 +165,7 @@ impl NavGrid {
     /// A flat, dry grid of `n` x `n` cells of `cell_m` metres, 1 m high, bare ground: for tests and tools. It follows
     /// no map ([`Self::refresh`] does nothing).
     pub fn flat(n: usize, cell_m: f32) -> Self {
-        Self { n: [n, n], cell_m, top: vec![1.0; n * n], water: vec![0.0; n * n], made: vec![TOP_GROUND; n * n], k: 1, gens: Vec::new(), smokes: Vec::new(), bld: Vec::new(), props: Default::default(), hulls: Vec::new(), hull_reach_m: 0.0, veil: Vec::new(), veil_see_m: 0.0 }
+        Self { n: [n, n], cell_m, top: vec![1.0; n * n], water: vec![0.0; n * n], made: vec![TOP_GROUND; n * n], dune: Vec::new(), k: 1, gens: Vec::new(), smokes: Vec::new(), bld: Vec::new(), props: Default::default(), hulls: Vec::new(), hull_reach_m: 0.0, veil: Vec::new(), veil_see_m: 0.0 }
     }
 
     /// Reads the cells [lo, hi) from the map.
@@ -185,6 +188,9 @@ impl NavGrid {
                 self.top[i] = f32::from(t) * map.voxel_m;
                 self.water[i] = f32::from(w) * map.voxel_m;
                 let m = map.world.get(at.0 as i32, i32::from(t) - 1, at.1 as i32).0;
+                if let Some(d) = self.dune.get_mut(i) {
+                    *d = m == map.ids.dune && map.ids.dune != map.ids.sand;
+                }
                 self.made[i] = if !map.world.is_built(m) {
                     TOP_GROUND
                 } else if map.materials.get(m).is_some_and(|d| d.soft >= cfg.soft_min) {

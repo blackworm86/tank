@@ -57,6 +57,8 @@ struct Column {
     wt: f32,
     /// No neighbour a metre away stands higher: a cliff's rim, not a step down its face.
     rim: bool,
+    /// A dune's soft sand (design/deserto.md D1).
+    soft: bool,
 }
 
 /// Ground height of the relief at (x, z) metres, bilinear between the 1 m cells' centres.
@@ -101,7 +103,7 @@ pub fn build(
     // One row of cells (all cx at one cz): the cells that hold anything, each (cx, cy) and its B³ materials.
     let row = |cz: usize| -> Vec<(usize, usize, Box<[u8; B * B * B]>)> {
         let mut out = Vec::new();
-        let mut cols = [Column { ground: 0, water: 0, slope_m: 0.0, sandy: false, grass: 0, wt: -1.0, rim: true }; B * B];
+        let mut cols = [Column { ground: 0, water: 0, slope_m: 0.0, sandy: false, grass: 0, wt: -1.0, rim: true, soft: false }; B * B];
         for cx in 0..cd[0] {
             // The 64 columns of this cell column.
             let (mut lowest, mut highest) = (usize::MAX, 0);
@@ -121,7 +123,8 @@ pub fn build(
                         < cfg.sandy_below;
                     let patch = if biome.is_some() { smooth(0.42, 0.62, fbm(f64::from(xm) / 9.0, f64::from(zm) / 9.0, 502, 3)) } else { 0.0 };
                     let grass = if patch > 0.6 { 2 } else { u8::from(patch > 0.2) };
-                    cols[lx + B * lz] = Column { ground, water, slope_m, sandy, grass, wt, rim };
+                    let soft = r.soft.get(cell).copied().unwrap_or(false);
+                    cols[lx + B * lz] = Column { ground, water, slope_m, sandy, grass, wt, rim, soft };
                     lowest = lowest.min(ground);
                     highest = highest.max(ground.max(water));
                 }
@@ -202,6 +205,8 @@ fn voxel(c: Column, y: usize, voxel_m: f32, cfg: &ColumnsCfg, ids: GroundIds, bi
             biome.map_or(ids.dirt, |b| b.mud) // under the water
         } else if rocky {
             strata(ym)
+        } else if c.soft {
+            ids.dune // D1: a dune's soft sand, top to bottom of the top layer
         } else if wet && h <= c.wt + cfg.beach_m && top {
             ids.sand // a beach's top: sand, not the grass patches
         } else if let (true, 1.., Some(b)) = (top, c.grass, biome) {
@@ -224,7 +229,7 @@ fn voxel(c: Column, y: usize, voxel_m: f32, cfg: &ColumnsCfg, ids: GroundIds, bi
 mod tests {
     use super::*;
 
-    const IDS: GroundIds = GroundIds { bed: 1, sand: 2, dirt: 3, rock: 4, red: 5, water: 7 };
+    const IDS: GroundIds = GroundIds { bed: 1, sand: 2, dirt: 3, rock: 4, red: 5, water: 7, dune: 6 };
     /// Voxels of 25 cm per metre.
     const VPM: i32 = 4;
 
@@ -254,6 +259,7 @@ mod tests {
             canals: Vec::new(),
             quay: Vec::new(),
             road_walls: Vec::new(),
+            soft: Vec::new(),
             spec: crate::world::geography::MapSpec::test(),
             frame: crate::world::relief::Frame::new(n, 0.0),
         }
