@@ -979,6 +979,25 @@ drown_m = 1.3                 # over this depth (over his head, crouched in the 
 drown_hp_s = 20.0             # ... this much a second
 check_s = 0.25                # the dam's gate looked at this often
 
+[storm]                         # design/deserto.md D4: the desert's sandstorm, everyone's sight short for a minute
+biomes = ["desert"]             # the biomes it blows in (data/base/lands.toml)
+first_s = [70.0, 130.0]         # the first warning this many seconds into the fight
+every_s = [150.0, 240.0]        # the next this many seconds after one ends
+warn_s = 6.0                    # the radio warns this long before the dust ...
+ramp_s = 8.0                    # ... which thickens in this long ...
+blow_s = 60.0                   # ... blows full this long ...
+fade_s = 10.0                   # ... and thins out in this long
+sight_k = 0.32                  # at its height an eye sees this share of its sight (34 m -> 11 m)
+aim_k = 0.6                     # ... and a shot beyond aim_near_m hits this share as often
+aim_near_m = 8.0
+haze_near_m = -16.0             # the haze starts this far past the camera's focus (negative: before it) ...
+haze_far_m = 24.0               # ... and is whole this far past it
+dust_col = [0.80, 0.64, 0.44]   # the dust, sRGB
+sun_k = 0.45                    # the sun's light at its height, as a share
+wind_ms = 9.0                   # the wind carrying the dust, m/s
+puffs_s = 70.0                  # dust puffs a second round the camera at its height ...
+clear_m = 16.0                  # ... none this near its focus (the haze alone veils our own)
+
 [minefield]                     # design/deserto.md D5: the stages' marked minefields
 hull_trigger_m = 2.35           # our hull this near any mine sets it off (data/base/rules/world.toml's mines the same)
 man_trigger_m = 0.9             # one of our men this near an anti-personnel mine sets it off

@@ -627,7 +627,7 @@ pub fn think(
     let tank = tanks.single().ok();
     let now = b.t;
     // a crew's sight (js bandai.js bandSight: `e.veh ? tune.ai_veh_sight`)
-    let (sight, eye) = (rule(&c, "ai", "ai_veh_sight"), cfg.combat.eye_m);
+    let (sight, eye) = (rule(&c, "ai", "ai_veh_sight") * b.sight_k, cfg.combat.eye_m);
     let w = ways(&c, &others(&fleet.vehs, tank.map(|t| (t, cfg.tank.half_length_m)), now, fleet.wreck_s));
     let hd = fleet.hd.get_or_insert_with(|| HdRules::from_content(&c)).clone();
     let Some(r) = fleet.rules.clone() else { return };

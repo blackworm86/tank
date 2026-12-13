@@ -156,3 +156,13 @@ campagna. Il deserto ha bisogno di una grammatica sua, come la montagna (design/
     predone è in vista e lui è fermo, va da solo verso una mina segnata entro 25 m e la disinnesca in 3 s.
     I predoni conoscono il loro campo e non fanno saltare nulla.
   - Controlli: su 40 tappe 39 passano al primo colpo, una viene rifatta (81 m allo scoperto).
+- **Passo 5 (2026-12-13): D4, la tempesta di sabbia (`src/systems/storm.rs`, valori in `[storm]` di
+  `config/game.toml`).** Solo nelle tappe del deserto. La prima arriva 70-130 s dopo l'inizio dello scontro, le altre
+  150-240 s dopo la fine della precedente.
+  - La radio avvisa 6 s prima; da un lato della mappa arriva un muro di polvere; in 8 s la tempesta monta, soffia piena
+    per 60 s e cala in 10 s; la radio dice quando passa.
+  - Al culmine **tutti** vedono il 32% della loro vista (34 m → circa 11 m): i predoni a piedi e sui mezzi, e la
+    nostra nebbia di guerra. Un colpo oltre 8 m colpisce il 60% delle volte.
+  - L'aspetto: foschia color sabbia che si chiude attorno al centro della vista, cielo dello stesso colore, sole al
+    45%, sbuffi di polvere portati dal vento (mai a meno di 16 m dal centro, per non coprire i nostri).
+  - Non ancora: le tracce dei cingoli non si cancellano prima durante la tempesta.

@@ -481,6 +481,15 @@ impl Fx {
         }
     }
 
+    /// A puff of a sandstorm's dust ([`crate::systems::storm`]) at `at`, carried by the wind at `v` m/s, `s` metres
+    /// wide, of colour `col` (sRGB 0-1).
+    pub fn gust(&mut self, cfg: &FxCfg, at: Vec3, v: Vec2, col: [f32; 3], s: f32) {
+        let c = |x: f32| (x.clamp(0.0, 1.0) * 255.0).round() as u32;
+        let col = c(col[0]) << 16 | c(col[1]) << 8 | c(col[2]);
+        let life = 2.6 + self.roll() * 1.6;
+        self.push(cfg, Puff { kind: Kind::Smoke, at, t: 0.0, life, s, rise: 0.6, col, heat: 0.0, v });
+    }
+
     /// Dust rises where a building gives way (js/structs.js: a grey-brown billow that swells and settles).
     pub fn dust(&mut self, cfg: &FxCfg, at: Vec3) {
         let (life, s) = (1.4 + self.roll(), 0.9 + self.roll() * 0.8);
@@ -563,7 +572,7 @@ impl Fx {
                     let a = (k / 0.1).min(1.0) * (1.0 - k).powf(1.3) * thick;
                     let dr = f.t * (0.4 + k * 1.6);
                     let churn = Vec3::new((f.t * 0.9 + h * 18.8).sin(), 0.0, (f.t * 0.8 + h * 12.6).cos()) * 0.3 * k;
-                    let at = f.at + w * dr + churn + Vec3::Y * f.rise * ease;
+                    let at = f.at + w * dr + churn + Vec3::Y * f.rise * ease + Vec3::new(f.v.x, 0.0, f.v.y) * f.t;
                     let heat = f.heat * (1.0 - k * 2.2).max(0.0).powi(2);
                     let rot = h * std::f32::consts::TAU + f.t * (h - 0.5) * 0.6;
                     out.push(Sprite { at, size: sz, rgba: [c[0], c[1], c[2], a], add: false, rot, heat });

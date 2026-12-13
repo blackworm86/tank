@@ -528,6 +528,7 @@ pub fn update_fog(
     fog: Option<ResMut<Fog>>,
     tanks: Query<&Tank>,
     time: Res<Time>,
+    battle: Option<Res<crate::systems::combat::Battle>>,
 ) {
     let (Some(map), Some(content)) = (map, content) else { return };
     // The ground the fog sees over is the raiders' own: the walkable tops of the infantry's grid, and its buildings
@@ -560,7 +561,10 @@ pub fn update_fog(
     }
     let fc = fog_cfg(&content, cat.as_deref(), lo.as_deref());
     fog.wait_s = fc.every_s;
-    let eyes = fog_eyes(&cfg, &fc, &inf, tanks.single().ok());
+    let mut eyes = fog_eyes(&cfg, &fc, &inf, tanks.single().ok());
+    // D4: a sandstorm shortens our eyes as it does the raiders'
+    let k = battle.map_or(1.0, |b| b.sight_k);
+    eyes.iter_mut().for_each(|e| e.r *= k);
     fog.look(&eyes, fc.on);
 }
 
