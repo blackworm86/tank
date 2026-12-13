@@ -176,7 +176,8 @@ fn main() -> ExitCode {
                 "altura" => rustline::world::mountain::ALTURA,
                 "passo" => rustline::world::mountain::PASS,
                 "diga" => rustline::world::mountain::DAM,
-                _ => return fail(&format!("--layout {id}: impianti della montagna altura, passo, diga"), interactive),
+                "gradoni" => rustline::world::mountain::STEPS,
+                _ => return fail(&format!("--layout {id}: impianti della montagna altura, passo, diga, gradoni"), interactive),
             };
             match c.mountain.as_mut() {
                 Some(m) => m.force_layout = Some(k),
