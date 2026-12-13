@@ -281,6 +281,9 @@ pub struct ModCfg {
     /// The desert's grammar's values (design/deserto.md), for the looks whose `grammar` is "deserto".
     #[serde(default)]
     pub desert: Option<super::desert::DesertCfg>,
+    /// The countryside's grammar's values (design/campagna.md), for the looks whose `grammar` is "campagna".
+    #[serde(default)]
+    pub campagna: Option<super::bocage::BocageCfg>,
 }
 
 /// The look a stage of `seed` takes: the one `force_look` names, or one by weight on a roll of its own (so a stage's
@@ -360,7 +363,9 @@ pub const LAYOUTS: &[LayoutChoice] = &[
     LayoutChoice { grammar: "deserto", id: "dune", name: "Mare di dune", index: super::desert::DUNES, new: false },
     LayoutChoice { grammar: "deserto", id: "mese", name: "Piana e mese", index: super::desert::MESAS, new: false },
     LayoutChoice { grammar: "deserto", id: "uadi", name: "Uadi", index: super::desert::WADI, new: false },
-    LayoutChoice { grammar: "deserto", id: "oasi", name: "Oasi", index: super::desert::OASIS, new: true },
+    LayoutChoice { grammar: "deserto", id: "oasi", name: "Oasi", index: super::desert::OASIS, new: false },
+    LayoutChoice { grammar: "campagna", id: "bocage", name: "Bocage", index: super::bocage::BOCAGE, new: true },
+    LayoutChoice { grammar: "campagna", id: "fiume", name: "Campi e fiume", index: super::bocage::FIELDS, new: false },
 ];
 
 /// The impianti of look `look`'s grammar (none for a look without one: the countryside's plan).
@@ -378,6 +383,7 @@ pub fn force_layout(c: &mut ModCfg, id: &str) -> Result<(), String> {
     match l.grammar {
         "montagna" => c.mountain.as_mut().ok_or("--layout: config/modules.toml non ha la montagna ([mountain])")?.force_layout = Some(l.index),
         "deserto" => c.desert.as_mut().ok_or("--layout: config/modules.toml non ha il deserto ([desert])")?.force_layout = Some(l.index),
+        "campagna" => c.campagna.as_mut().ok_or("--layout: config/modules.toml non ha la campagna ([campagna])")?.force_layout = Some(l.index),
         g => return Err(format!("--layout {id}: grammatica {g} sconosciuta")),
     }
     Ok(())
@@ -554,6 +560,8 @@ pub struct Layout {
     pub mount: Option<super::mountain::Mount>,
     /// The desert's dunes and wadi, on a stage of its grammar.
     pub sand: Option<super::desert::Sand>,
+    /// The countryside's closed fields, on a «Bocage» stage of its grammar.
+    pub farm: Option<super::bocage::Farmland>,
 }
 
 impl Layout {
@@ -595,6 +603,7 @@ impl Layout {
             fuel: None,
             mount: None,
             sand: None,
+            farm: None,
         }
     }
     fn tile(&self, col: usize, row: usize) -> usize {
@@ -653,6 +662,12 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
     // the desert's grammar: its own plan (design/deserto.md)
     if let (Some(dc), Some("deserto")) = (c.desert.as_ref(), c.looks.get(look).and_then(|l| l.grammar.as_deref())) {
         return super::desert::plan(c, dc, seed, look);
+    }
+    // the countryside's grammar: «Bocage» (design/campagna.md), or the older plan below («Campi e fiume»)
+    if let (Some(bc), Some("campagna")) = (c.campagna.as_ref(), c.looks.get(look).and_then(|l| l.grammar.as_deref()))
+        && let Some(l) = super::bocage::plan(c, bc, seed, look)
+    {
+        return l;
     }
     // the stage's shape (its own roll, so a square stage's plan is the same as before): square, or elongated as a
     // valley down the middle of a square of its length
@@ -1276,7 +1291,7 @@ pub fn plan(c: &ModCfg, seed: u64) -> Layout {
     }
     let start = Vec2::new(xc(start_col) + 12.0, 16.0);
     let exit = Vec2::new(xc(exit_col) + 12.0, side as f32 - 16.0);
-    Layout { g, t, side, look, c0, c1, level, lot, road_tile, river, half, bend, ways, start, exit, camp, ford_at, depot, wreck, checkpoint, stone, fallen_at, foot_at, branch, branch_half, branch_deep, stones_at, canal, pond, rises, borgo, fuel, mount: None, sand: None }
+    Layout { g, t, side, look, c0, c1, level, lot, road_tile, river, half, bend, ways, start, exit, camp, ford_at, depot, wreck, checkpoint, stone, fallen_at, foot_at, branch, branch_half, branch_deep, stones_at, canal, pond, rises, borgo, fuel, mount: None, sand: None, farm: None }
 }
 
 /// How high the ground of rise `rz` stands over its tiles' terraces at `p` (a quarry: negative, its depth), metres,
@@ -1550,6 +1565,9 @@ pub fn ground(c: &ModCfg, lay: &Layout, b: &super::plot::BuildCfg, base_m: f32, 
     }
     if let Some(sd) = &lay.sand {
         return super::desert::ground(c, lay, sd, b, base_m, seed);
+    }
+    if let Some(fl) = &lay.farm {
+        return super::bocage::ground(c, lay, fl, b, base_m, seed);
     }
     let n = lay.side;
     let (g0, wl) = heights(c, base_m);
@@ -2836,6 +2854,9 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
         if let Some(sd) = &lay.sand {
             super::desert::dress(&mut p, &lay, sd, c, u64::from(seed), &mut wood);
         }
+        if let Some(fl) = &lay.farm {
+            super::bocage::dress(&mut p, &lay, fl, c, u64::from(seed), &mut wood);
+        }
         // a sandbag nest at each head of every bridge, beside its road: the deck is the way's longest bare stretch
         // (seed 3: 45 m from the ramp over the deck)
         for (k, br) in bridges.iter().enumerate() {
@@ -2924,7 +2945,8 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
         }
         // the trees: off the roads by `road_clear_m`, the buildings, the water and the sites' pads
         let mut keep = vec![0u8; n * n];
-        let clear = c.road_clear_m;
+        // («Bocage»: the lane's banks stand off its carriageway and bear their hedgerows right to its edge)
+        let clear = if lay.farm.is_some() { 0 } else { c.road_clear_m };
         for z in 0..ni {
             for x in 0..ni {
                 let i = p.idx(x, z);
@@ -3058,6 +3080,18 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
         };
         paint_mask(&mut world, &land.hf, &bed, n, cfg.world.voxel_m, &lands, floor).map_err(|e| e.to_string())?;
     }
+    // «Bocage»: the ploughed fields' soil and furrows, the wheat, the dry stone walls' grey stone
+    if let (Some(fl), Some(bc), Some(bg)) = (&lay.farm, c.campagna.as_ref(), bground.as_ref()) {
+        let [plough, furrow, wheat, wall] = super::bocage::paint_masks(c, fl, n);
+        let lands = [Some(ids.dirt), Some(bg.grass), Some(bg.grass_thin)];
+        let soil = materials.shade(ids.dirt, bc.plough_col)?;
+        let furrows = materials.shade(ids.dirt, bc.furrow_col)?;
+        let grain = materials.shade(bg.grass, bc.wheat_col)?;
+        let stone = materials.shade(ids.rock, bc.wall_col)?;
+        for (mask, to) in [(&plough, soil), (&furrow, furrows), (&wheat, grain), (&wall, stone)] {
+            paint_mask(&mut world, &land.hf, mask, n, cfg.world.voxel_m, &lands, to).map_err(|e| e.to_string())?;
+        }
+    }
     // the mountain's snow over its line: the ground's tops, grass, soil and the rock's steps alike
     let lk = &c.looks[lay.look];
     if let (Some(above), Some(bg)) = (lk.snow_above_m, bground.as_ref()) {
@@ -3186,7 +3220,7 @@ mod tests {
         let (c, gc) = (cfg(), game());
         for seed in 1..=12u32 {
             // (the mountain's grammar has its own test and the gates' report: its stages are retried like any)
-            if { let l = plan(&c, u64::from(seed)); l.mount.is_some() || l.sand.is_some() } {
+            if { let l = plan(&c, u64::from(seed)); l.mount.is_some() || l.sand.is_some() || l.farm.is_some() } {
                 continue;
             }
             // Act
@@ -3327,7 +3361,7 @@ mod tests {
             // Act
             let lay = plan(&c, u64::from(seed));
             // (the countryside's: a desert's or a mountain's stage is its own grammar)
-            if lay.sand.is_some() || lay.mount.is_some() {
+            if lay.sand.is_some() || lay.mount.is_some() || lay.farm.is_some() {
                 continue;
             }
             let (_map, land) = build(&gc, &c, seed, &mut |_| {}).expect("the stage builds");
@@ -3361,7 +3395,7 @@ mod tests {
         for seed in 1..=20u32 {
             let lay = plan(&c, u64::from(seed));
             // (the countryside's valley: «Uadi» and «Salita al passo» are elongated in their own grammar)
-            if (lay.c0 == 0 && lay.c1 == lay.g) || lay.sand.is_some() || lay.mount.is_some() {
+            if (lay.c0 == 0 && lay.c1 == lay.g) || lay.sand.is_some() || lay.mount.is_some() || lay.farm.is_some() {
                 continue;
             }
             long += 1;
@@ -3782,6 +3816,79 @@ mod tests {
         }
     }
 
+    /// design/campagna.md, «Bocage»: closed fields, each border a bank no hull and no man climbs (its gates and foot
+    /// gaps apart), a dry stone wall 1 m high (cover, stepped over by the men), or a low hedge; the sunken lane between
+    /// its banks; the hull reaches the exit, the men the camp and the farms; the stage passes the gates.
+    #[test]
+    fn bocage_closes_its_fields_with_banks_no_one_climbs_walls_the_men_step_over_and_a_sunken_lane() {
+        // Arrange
+        let (mut c, gc) = (cfg(), game());
+        c.force_look = Some("verde".into());
+        let bc = c.campagna.clone().expect("the countryside's values");
+        c.campagna.as_mut().expect("the countryside's values").force_layout = Some(super::super::bocage::BOCAGE);
+        let (hull_step, man_step) = (gc.tank.step_max_m, gc.pathing.max_step_m);
+        for seed in [2u32, 4, 7] {
+            // Act
+            let lay = plan(&c, u64::from(seed));
+            let fl = lay.farm.clone().expect("a bocage's plan");
+            let (map, land) = build(&gc, &c, seed, &mut |_| {}).expect("the bocage builds");
+            let n = land.land.n;
+            let hf = &land.land.hf;
+            let at = |p: Vec2| hf[(p.x.max(0.0) as usize).min(n - 1) + n * (p.y.max(0.0) as usize).min(n - 1)];
+            // Assert: every kind of border, the banks over what anyone climbs, the walls 1 m
+            use super::super::bocage::BorderKind;
+            let count = |k: BorderKind| fl.borders.iter().filter(|b| b.kind == k).count();
+            assert!(count(BorderKind::Bank) >= 8 && count(BorderKind::Wall) >= 3 && count(BorderKind::Hedge) >= 3, "seme {seed}: bordi {} {} {}", count(BorderKind::Bank), count(BorderKind::Wall), count(BorderKind::Hedge));
+            let mut banks_seen = 0;
+            for br in &fl.borders {
+                let len = br.a.distance(br.b);
+                let u = (br.b - br.a) / len;
+                let side = Vec2::new(-u.y, u.x);
+                for k in 1..8 {
+                    let q = (br.a + u * len * k as f32 / 8.0).floor() + Vec2::splat(0.5);
+                    let Some((dh, kind, _)) = fl.border_cell(&bc, q) else { continue };
+                    if kind == BorderKind::Hedge || dh < br.h - 0.01 {
+                        continue;
+                    }
+                    let off = if kind == BorderKind::Bank { bc.bank_w_m / 2.0 + 1.0 } else { 1.5 };
+                    // (clear of the lane's banks and of another border's, where the foot is not the field's)
+                    let other = |p: Vec2| {
+                        let p = p.floor() + Vec2::splat(0.5);
+                        fl.border_cell(&bc, p).is_some() || fl.lane_cell(&bc, p).is_some()
+                    };
+                    if other(q + side * off) || other(q - side * off) {
+                        continue;
+                    }
+                    let (hi, lo) = (at(q + side * off).max(at(q - side * off)), at(q + side * off).min(at(q - side * off)));
+                    match kind {
+                        BorderKind::Bank => {
+                            banks_seen += 1;
+                            let rise = at(q) - hi;
+                            assert!(rise > hull_step && rise > man_step, "seme {seed}: un argine di {rise:.2} m a {q:?}");
+                        }
+                        // a wall: a full metre of cover from either side, stepped over at least from one
+                        _ => assert!(at(q) - hi >= 0.99 && at(q) - lo <= man_step + 0.26, "seme {seed}: un muretto di {:.2}-{:.2} m a {q:?}", at(q) - hi, at(q) - lo),
+                    }
+                }
+            }
+            assert!(banks_seen > 20, "seme {seed}: {banks_seen} punti d'argine misurati");
+            // the lane sunk under the fields beside it
+            let mid = lay.ways[0].pts[lay.ways[0].pts.len() / 2];
+            assert!(at(mid) < at(mid + Vec2::new(9.0, 0.0)).max(at(mid + Vec2::new(0.0, 9.0))), "seme {seed}: la carrareccia non è incassata");
+            // the hull to the exit, the men to the camp and the farms, the gates
+            let farms: Vec<[f32; 2]> = lay.lot.iter().enumerate().filter(|(_, l)| **l == Lot::Farm).map(|(i, _)| lay.mid(i % lay.g, i / lay.g).to_array()).collect();
+            assert!(!farms.is_empty(), "seme {seed}: nessuna fattoria");
+            let mut goals = vec![fl.camp.to_array()];
+            goals.extend(farms);
+            let cut: [[f32; 5]; 0] = [];
+            let g = super::super::quality::gates(&map, &land, &gc.pathing, &gc.quality, &gate_hull(&gc), &cut, &goals);
+            assert!(g.hull_reach, "seme {seed}: il carro non arriva all'uscita");
+            assert!(g.foot_goals.iter().all(|&r| r), "seme {seed}: a piedi {:?} (campo, fattorie)", g.foot_goals);
+            let fail = gate_failures(&gc, &c, seed, &map, &land);
+            assert!(fail.is_empty(), "seme {seed}: {}", fail.join("; "));
+        }
+    }
+
     /// design/montagna.md, «Altura fortificata» and «Salita al passo»: the mountain is its own grammar, not the
     /// plain's terraces. The fort stands 18 m or more over the start; the gullies climb in steps a man takes, between
     /// walls a hull does not get over; the hull goes up only by the switchbacks (with a leg of them closed it does not
@@ -3878,9 +3985,11 @@ mod tests {
     /// at least three fuel drums. Both turn up in seeds 1-20.
     #[test]
     fn the_villages_stand_round_their_square_and_the_petrol_stations_hold_their_drums() {
-        // Arrange: under the green look (the others have fewer villages: the mountain's are rarer)
+        // Arrange: under the green look's «Campi e fiume» (the others have fewer villages: the mountain's are rarer;
+        // «Bocage» has farms and no village)
         let (mut c, gc) = (cfg(), game());
         c.force_look = Some("verde".into());
+        c.campagna.as_mut().expect("the countryside's values").force_layout = Some(super::super::bocage::FIELDS);
         let t = c.tile_m as f32;
         let (mut villages, mut stations) = (0, 0);
         for seed in 1..=20u32 {
@@ -3919,7 +4028,7 @@ mod tests {
         for seed in 1..=12u32 {
             // Act (the mountain's grammar lays none of the three: its fort is its point of interest)
             let lay = plan(&c, u64::from(seed));
-            if lay.mount.is_some() || lay.sand.is_some() {
+            if lay.mount.is_some() || lay.sand.is_some() || lay.farm.is_some() {
                 continue;
             }
             let (map_, land) = build(&gc, &c, seed, &mut |_| {}).expect("the stage builds");

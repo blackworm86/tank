@@ -30,6 +30,10 @@ fn the_report_over_the_seeds_counts_the_stages_the_gates_turn_down() {
     if let (Some(k), Some(d)) = (std::env::var("QUALITY_DESERT").ok().and_then(|v| v.parse().ok()), mc.desert.as_mut()) {
         d.force_layout = Some(k);
     }
+    // `QUALITY_CAMPAGNA` one countryside impianto (0 bocage, 1 campi e fiume)
+    if let (Some(k), Some(b)) = (std::env::var("QUALITY_CAMPAGNA").ok().and_then(|v| v.parse().ok()), mc.campagna.as_mut()) {
+        b.force_layout = Some(k);
+    }
     let count: u32 = std::env::var("QUALITY_SEEDS").ok().and_then(|v| v.parse().ok()).unwrap_or(30);
     let hull = modular::gate_hull(&cfg);
     println!("seme | carro | senza ciascun attraversamento | obiettivi a piedi | scoperto m (dove) | sulla strada | ms");

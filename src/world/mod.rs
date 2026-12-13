@@ -6,6 +6,7 @@
 
 pub mod basins;
 pub mod biome;
+pub mod bocage;
 pub mod brickmap;
 pub mod bridges;
 pub mod checks;
