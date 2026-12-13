@@ -117,6 +117,8 @@ water_col = 0x2c7db8          # the diorama's saturated blue
 grass_col = 0x6e9e3c          # the diorama's fresh green ...
 grass_thin_col = 0x86a84a     # ... where it is thin
 soil_col = 0x7f8a45           # ... and the ground between its patches
+# the director (2026-12-12): "la campagna piena di muretti e siepi dietro cui la fanteria avanza coprendo i carri"
+grammar = "campagna"          # design/campagna.md: «Bocage», or the older plan («Campi e fiume»)
 
 [[looks]]
 id = "deserto"
@@ -297,3 +299,29 @@ minefield_m = [30.0, 10.0]    # D5: the minefield before the camp, its length an
 minefield_off_m = 30.0        # ... this far out from the camp toward the open flank ...
 mines_at = 5                  # ... its anti-tank mines (a hull sets one off) ...
 mines_ap = 8                  # ... and its anti-personnel ones (a man sets one off)
+
+[campagna]                    # design/campagna.md: the countryside's grammar
+layouts = [0.6, 0.4]          # «Bocage», «Campi e fiume» (the older plan above)
+lattice = 7                   # fields a side: 41 m each on a 288 m stage
+jitter_m = 8.0                # a field's corner strays this far: broken straight borders
+bank_h_m = [1.75, 2.0]        # a hedgerow's earth bank: over the tank's 1.5 m step and the men's 1 m
+bank_w_m = 2.5
+wall_h_m = 1.0                # a dry stone wall: the men step over it and crouch behind it
+borders = [0.5, 0.25, 0.25]   # bank, wall, low hedge
+gate_w_m = 5.5                # a gate in a bank or a wall, wide enough for a hull ...
+extra_gate_p = 0.3            # ... and the chance of one more where the hulls' way does not need it
+foot_every_m = 18.0           # a foot gap in a bank every 18 m, 1.5 m wide, the bank left 0.5 m high in it
+foot_w_m = 1.5
+foot_h_m = 0.5
+lane_half_m = 2.5             # the sunken lane: 5 m wide, 0.5 m under the fields, between two banks ...
+lane_sink_m = 0.5
+lane_gate_p = 0.45            # ... a gate on each flank of a stretch at this chance (at least one each side)
+roll_m = 0.6                  # the fields' gentle roll
+bank_tree_p = 0.03            # a tree among the bushes on a bank's crown
+copses = [1, 2]
+fields = [0.35, 0.3, 0.35]    # ploughed, wheat, pasture
+plough_col = 0x6b4a2e         # the ploughed soil ...
+furrow_col = 0x4c3220         # ... its furrows ...
+wheat_col = 0xc9a94a          # ... and the wheat
+pasture_trees = 3
+wall_col = 0x9a958a           # the dry stone walls' grey
