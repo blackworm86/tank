@@ -70,6 +70,16 @@ pub struct BocageCfg {
     pub pasture_trees: u32,
     /// A dry stone wall's grey, sRGB.
     pub wall_col: u32,
+    /// C-S4: the raiders' ambush posts, at most this many, at a bank's foot beside its gate on the side away from the
+    /// start, this far along from the gate's middle and this far from the bank's line, metres, this far apart and
+    /// from the start at least.
+    pub ambushes: usize,
+    /// See `ambushes`.
+    pub ambush_along_m: f32,
+    /// See `ambushes`.
+    pub ambush_off_m: f32,
+    /// See `ambushes`.
+    pub ambush_gap_m: f32,
 }
 
 /// «Bocage».
@@ -135,6 +145,9 @@ pub struct Farmland {
     pub fields: Vec<FieldKind>,
     /// Ground no border crosses (the farms', the camp's, the start's and the exit's tiles), min and max corners.
     pub yards: Vec<(Vec2, Vec2)>,
+    /// C-S4: the raiders' ambush posts, each where it lies (x, z) and its bearing to the gate it watches (radians, 0
+    /// toward +z).
+    pub ambushes: Vec<[f32; 3]>,
     /// The camp, the start and the exit.
     pub camp: Vec2,
     /// See `camp`.
@@ -497,9 +510,45 @@ fn plan_bocage(c: &ModCfg, bc: &BocageCfg, seed: u64, look: usize) -> Layout {
         let f = copse_c.swap_remove(((r() * copse_c.len() as f32) as usize).min(copse_c.len() - 1));
         fields[f] = FieldKind::Copse;
     }
+    // C-S4: the ambush posts: beside a gate in a bank (a field's or the lane's), at the bank's foot on the side away
+    // from the start, watching the gate the hulls must come through; the farther gates first, kept apart
+    let mut gates: Vec<(Vec2, Vec2, Vec2)> = Vec::new();
+    for br in borders.iter().filter(|b| b.kind == BorderKind::Bank) {
+        let u = (br.b - br.a).normalize_or(Vec2::X);
+        for &gd in &br.gates {
+            let gp = br.a + u * gd;
+            let side = Vec2::new(-u.y, u.x);
+            let far = if side.dot(gp - start) >= 0.0 { side } else { -side };
+            gates.push((gp, u, far));
+        }
+    }
+    for (s, sg) in lane_gates.iter().enumerate() {
+        let u = (lane[s + 1] - lane[s]).normalize_or(Vec2::Y);
+        for (side, list) in sg.iter().enumerate() {
+            let out = if side == 0 { Vec2::new(-u.y, u.x) } else { Vec2::new(u.y, -u.x) };
+            for &gd in list {
+                gates.push((lane[s] + u * gd + out * (bc.lane_half_m + bc.bank_w_m / 2.0), u, out));
+            }
+        }
+    }
+    gates.sort_by(|a, b| b.0.distance(start).total_cmp(&a.0.distance(start)));
+    let mut ambushes: Vec<[f32; 3]> = Vec::new();
+    for (gp, u, far) in gates {
+        if ambushes.len() >= bc.ambushes || gp.distance(start) < bc.ambush_gap_m {
+            continue;
+        }
+        let along = if r() < 0.5 { bc.ambush_along_m } else { -bc.ambush_along_m };
+        let at = gp + far * bc.ambush_off_m + u * along;
+        let inside = at.x > 4.0 && at.y > 4.0 && at.x < nf - 4.0 && at.y < nf - 4.0;
+        if !inside || yards.iter().any(|(lo, hi)| at.x >= lo.x && at.y >= lo.y && at.x <= hi.x && at.y <= hi.y) || ambushes.iter().any(|a| Vec2::new(a[0], a[1]).distance(at) < bc.ambush_gap_m) {
+            continue;
+        }
+        let face = (gp.x - at.x).atan2(gp.y - at.y);
+        ambushes.push([at.x, at.y, face]);
+    }
     let lane_bank_h = lerp(bc.bank_h_m, r());
     let mut lay = Layout::bare(g, t, look, lot, road_tile, vec![Way::bare(pts, roads::TRACK)], start, exit, Some(camp));
-    lay.farm = Some(Farmland { k, corners, borders, lane, lane_bank_h, lane_gates, fields, yards, camp, start, exit });
+    lay.farm = Some(Farmland { k, corners, borders, lane, lane_bank_h, lane_gates, fields, yards, ambushes, camp, start, exit });
     lay
 }
 
