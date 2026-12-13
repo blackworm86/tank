@@ -12,7 +12,8 @@
 //! camera looks instead, to see and measure them alone. `RUSTLINE_PLUME_VIDEO=<folder>` films the run (the lab or
 //! the game) frame by frame; `RUSTLINE_PLUME_VIDEO_WARM` and `RUSTLINE_PLUME_VIDEO_FRAMES` set the frames skipped
 //! before and the frames filmed, `RUSTLINE_PLUME_VIDEO_STEP` the game's seconds a frame (1/30 by default; more makes a
-//! time-lapse). `RUSTLINE_DAM_DEMO=<s>` on a stage of «Gola e diga» frames the dam and the camp under it and sets a
+//! time-lapse). `RUSTLINE_SLIDE_DEMO=<s>` frames a mountain's first rockslide over a road and sets a charge on its top
+//! (S6). `RUSTLINE_DAM_DEMO=<s>` on a stage of «Gola e diga» frames the dam and the camp under it and sets a
 //! charge in the gate's niche with that fuse (design/montagna.md M7: the flood, filmed).
 
 use bevy::prelude::*;
@@ -504,6 +505,35 @@ fn dam_demo(mut demo: ResMut<DamDemo>, land: Option<Res<crate::world::MapLand>>,
     }
 }
 
+/// `RUSTLINE_SLIDE_DEMO`: the charge's fuse, and whether it is set.
+#[derive(Resource, Debug)]
+struct SlideDemo {
+    fuse: f32,
+    set: bool,
+}
+
+/// The rockslide's demo (S6): the camera on the first slide over a road, from below it (the slope facing the camera),
+/// and once a charge on its top.
+fn slide_demo(mut demo: ResMut<SlideDemo>, land: Option<Res<crate::world::MapLand>>, charges: Option<ResMut<crate::systems::charges::Charges>>, mut rigs: Query<&mut RtsCamera>) {
+    let Some(land) = land else { return };
+    let Some(mark) = land.slides.iter().find(|m| m.road).or(land.slides.first()) else { return };
+    let toward = (mark.top - mark.foot).normalize_or(Vec2::Y);
+    for mut rig in &mut rigs {
+        rig.focus = mark.foot.lerp(mark.top, 0.4);
+        rig.dist = 85.0;
+        let yaw = toward.x.atan2(-toward.y);
+        (rig.yaw, rig.yaw_target) = (yaw, yaw);
+    }
+    if !demo.set
+        && let Some(mut c) = charges
+    {
+        let n = land.land.n;
+        let h = land.land.hf[(mark.top.x.max(0.0) as usize).min(n - 1) + n * (mark.top.y.max(0.0) as usize).min(n - 1)];
+        c.0.push(crate::systems::charges::Charge { at: Vec3::new(mark.top.x, h + 0.5, mark.top.y), left_s: demo.fuse });
+        demo.set = true;
+    }
+}
+
 /// The plumes, and the lab when `RUSTLINE_PLUME_LAB` names a case.
 pub struct PlumesPlugin;
 
@@ -530,6 +560,10 @@ impl Plugin for PlumesPlugin {
         if let Some(fuse) = std::env::var("RUSTLINE_DAM_DEMO").ok().and_then(|v| v.parse::<f32>().ok()) {
             app.insert_resource(DamDemo { fuse, set: false })
                 .add_systems(Update, dam_demo.after(super::camera::follow_tank).before(super::camera::rts_apply));
+        }
+        if let Some(fuse) = std::env::var("RUSTLINE_SLIDE_DEMO").ok().and_then(|v| v.parse::<f32>().ok()) {
+            app.insert_resource(SlideDemo { fuse, set: false })
+                .add_systems(Update, slide_demo.after(super::camera::follow_tank).before(super::camera::rts_apply));
         }
         app.add_systems(Update, (gather.run_if(not(resource_exists::<Lab>)), run_lab, feed).chain().after(super::glow::light_lamps));
     }

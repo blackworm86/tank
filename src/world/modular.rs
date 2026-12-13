@@ -2963,6 +2963,11 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
             breach: c.mountain.as_ref().map_or(0.08, |mc| mc.gate_breach),
         }
     });
+    // S6: the rockslides marked on the slopes
+    let slides = match (lay.mount.as_ref(), c.mountain.as_ref()) {
+        (Some(m), Some(mc)) => super::mountain::slide_marks(&lay, m, &land.hf, n, mc),
+        _ => Vec::new(),
+    };
     let out = MapLand {
         land,
         drain: super::drain::DrainStats::default(),
@@ -2979,6 +2984,7 @@ pub fn build(cfg: &GameConfig, c: &ModCfg, seed: u32, stage: &mut dyn FnMut(usiz
         first_wall: None,
         wrecks: plan.wrecks,
         dam,
+        slides,
         bridges: plan.bridges,
         lots: None,
         founds: plan.founds,
@@ -3299,6 +3305,32 @@ mod tests {
         assert!((1..=10).all(|s| plan(&forced, s).look == d), "--biome deserto non forzato");
         let (_, land) = build(&gc, &forced, 2, &mut |_| {}).expect("the desert stage builds");
         assert_eq!(land.land.spec.biome.as_ref().map(|b| b.id.as_str()), Some("desert"));
+    }
+
+    /// design/montagna.md S6: a mountain's slopes carry rockslide marks, one over a road's climb; brought down, it
+    /// tears a scar out of the slope and heaps earth on the road past a hull's step (the road is cut).
+    #[test]
+    fn a_marked_slope_brought_down_heaps_earth_on_the_road_past_a_hulls_step() {
+        // Arrange
+        let (mut c, gc) = (cfg(), game());
+        c.force_look = Some("montagna".into());
+        for (layout, seed) in [(super::super::mountain::ALTURA, 4u32), (super::super::mountain::STEPS, 4), (super::super::mountain::PASS, 7)] {
+            c.mountain.as_mut().expect("the mountain").force_layout = Some(layout);
+            let (mut map, land) = build(&gc, &c, seed, &mut |_| {}).expect("the stage builds");
+            let mark = land.slides.iter().find(|m| m.road).cloned().unwrap_or_else(|| panic!("impianto {layout}, seme {seed}: nessuna frana sulla strada"));
+            let vm = map.voxel_m;
+            let ids = map.ids.clone();
+            let top_m = |map: &VoxelMap, p: Vec2| super::super::mountain::col_top(&map.world, (p.x / vm) as i32, (p.y / vm) as i32, ids.water) as f32 * vm;
+            let (foot0, top0) = (top_m(&map, mark.foot), top_m(&map, mark.top));
+            // Act
+            let sc = &gc.slides;
+            let way = super::super::mountain::bring_down(&mut map.world, vm, &ids, &mark, sc.scar_l_m, sc.scar_depth_m, sc.heap_l_m, sc.heap_h_m, sc.blocks, seed);
+            // Assert: the heap on the road past the hull's step, the scar up the slope, its way from top to foot
+            let foot1 = top_m(&map, mark.foot);
+            assert!(foot1 - foot0 > gc.tank.step_max_m, "impianto {layout}, seme {seed}: il cumulo alto {:.2} m", foot1 - foot0);
+            assert!(top0 - top_m(&map, mark.top) >= sc.scar_depth_m * 0.8, "impianto {layout}, seme {seed}: la cicatrice profonda {:.2} m", top0 - top_m(&map, mark.top));
+            assert!(way.len() >= 3, "impianto {layout}, seme {seed}: {} punti di caduta", way.len());
+        }
     }
 
     /// design/montagna.md M1, «Altopiano a gradoni»: 3-4 terraces, the top one 20-30 m over the start with the fort; each

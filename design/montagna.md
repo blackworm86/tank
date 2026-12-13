@@ -1,6 +1,6 @@
 # Montagna: la mappa e i sistemi che la rendono giocabile
 
-**Stato:** bozza del 2026-12-12; **M0-M3 approvati** dal direttore il 2026-12-12 («Approvo, non fermarti finché non c'è un prototipo che io possa testare»); M4-M10 e S1-S6 in prova nel prototipo. **Passi 1 e 2 costruiti** il 2026-12-12, **passi 3 e 4** il 2026-12-13 (vedi «Stato del prototipo» in fondo).
+**Stato:** bozza del 2026-12-12; **M0-M3 approvati** dal direttore il 2026-12-12 («Approvo, non fermarti finché non c'è un prototipo che io possa testare»); M4-M10 e S1-S6 in prova nel prototipo. **Passi 1 e 2 costruiti** il 2026-12-12, **passi 3, 4 e 5** il 2026-12-13 (vedi «Stato del prototipo» in fondo).
 **Fonti:** il direttore il 2026-12-12 («le mappe di montagna mi sembrano molto "piatte"… ogni bioma dovrebbe proporre
 delle sfide tattiche diverse… la montagna colline e montagne, pendii, cercare di assumere una posizione sopraelevata,
 oppure trovare il modo di assaltare un nemico che si trova più in alto, o demolire una diga per travolgere il campo
@@ -251,7 +251,14 @@ Passo 1 costruito: `--moduli --biome montagna` (src/world/mountain.rs, `[mountai
 - **Edifici di montagna** (M8), solo in questo impianto per ora: 2 malghe (casa e stalla di pietra, muro a secco) sui
   ripiani di mezzo e un borgo a gradoni a cavallo di un ciglio, una fila di case sotto la parete e due sopra, il vicolo
   di scalini in un canalone; le case alte guardano sopra i tetti di quelle basse (S2).
-- **Non ancora**: le frane (S6); edifici di montagna negli altri impianti; il crollo del muro di sostegno che fa
+- **Passo 5, S6 frane**: il generatore segna fino a 2 frane per tappa di montagna: una sopra la salita della strada
+  (dove il pendio sta almeno 4 m sopra la strada entro 18 m) e una sul ghiaione della spalla. Massi in bilico ne
+  segnano la cima. Un colpo HE del cannone o una carica entro 5 m dalla cima (cratere di almeno 0,5 m: non le
+  granate) la stacca: una cicatrice di 10 m profonda 1,5 m, le schegge che volano a valle, la polvere; 0,9 s dopo un
+  cumulo di terra lungo 12 m e alto 2,8 m al piede, con 6 blocchi di roccia, più largo della strada. Il carro non lo
+  supera finché l'HE non lo scava; la fanteria lo scavalca. Chi sta sulla sua strada, uomini e mezzi delle due parti,
+  è travolto. La radio avvisa. Valori in `[slides]` di config/game.toml e in `[mountain]` di config/modules.toml.
+- **Non ancora**: edifici di montagna negli altri impianti; il crollo del muro di sostegno che fa
   crollare la casa sopra; le misure M10 come controlli (oggi la tappa è rifatta per i controlli generali: il carro
   all'uscita, gli obiettivi a piedi, 40 m al massimo allo scoperto); la piena non danneggia ancora
   i mezzi, non spegne i fuochi e non porta via tende e casse; la carica non si vede piazzata; in «Altura
