@@ -27,3 +27,6 @@
 # .gitattributes governs the INDEX. It does not retro-fix a working tree that
 # predates the rule -- run `git add --renormalize .` for that.
 .claude/**/*.md text eol=lf
+
+# Windows batch files need CRLF, or cmd misreads labels and blocks.
+*.bat text eol=crlf

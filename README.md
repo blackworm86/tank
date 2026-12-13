@@ -62,6 +62,12 @@ Per passarle, lancia lo script dalla cartella del gioco: `powershell -ExecutionP
 Se manca `winget` (Windows 10 vecchio), installa **Programma di installazione app** dal Microsoft Store
 (https://apps.microsoft.com/detail/9NBLGGH4NNS1), riapri PowerShell e rilancia.
 
+## Aggiornare e giocare con un doppio clic
+
+Dopo la prima installazione, nella cartella del gioco c'è **`Aggiorna e gioca.bat`**. Un doppio clic scarica
+l'ultima versione, la compila e apre il gioco. Nel titolo, **M** apre «Sviluppo: mappe», da cui si sceglie e
+si avvia ogni mappa nuova senza riga di comando. Se qualcosa va storto, la finestra resta aperta con il messaggio.
+
 ## Il modo a mano, passo per passo
 
 ### 1. Visual Studio Build Tools (il compilatore C++ che Rust usa su Windows)
